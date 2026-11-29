@@ -23,7 +23,7 @@ test('首次配置本地语义回忆必装，其他增强仍可跳过，共用�
  const html=data('lib/management-console.html'),js=data('lib/management-console.js'),index=data('index.js')
  for(const id of ['quick-embedding-section','quick-embedding-install','quick-embedding-status','quick-embedding-progress'])assert.match(html,new RegExp('id="'+id+'"'))
  const quick=html.slice(html.indexOf('id="quick-embedding-section"'),html.indexOf('id="fs-enhancements"'));
- assert.match(quick,/无需安装 Ollama 或 Python/);assert.match(quick,/llama\.cpp CPU 运行时/);
+ assert.match(quick,/无需安装 Ollama 或 Python/);assert.match(quick,/llama\.cpp 运行时（GPU 优先，CPU 兼容回退）/);
  assert.match(js,/无需安装 Ollama 或 Python。插件将下载/);
  assert.match(js,/推荐安装内置视觉模型；若已安装Ollama，可以使用Ollama安装视觉模型/);assert.match(js,/若要使用远程视觉模型，可稍后在AI模型页中配置/);
  assert.match(html,/首次配置必需/);assert.match(html,/不开启时仍可用词法回忆/);assert.match(html,/Qwen3-Embedding-0\.6B/)

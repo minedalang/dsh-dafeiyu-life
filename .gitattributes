@@ -1,2 +1,4 @@
 *.bat text eol=crlf
 docs/architecture/life-system-current-view.md text eol=lf
+
+docs/architecture/diagrams/life-*-current.mmd text eol=lf
