@@ -719,6 +719,9 @@ mainSessionWorkCommand135["DSH 原生 /fishforce 命令：仅绑定主 Agent，c
 %% @code mainSessionWorkBinding135 | lib/main-session-work-command.mjs | trustedMainSessionWorkCommandId
 mainSessionWorkBinding135["真实命令来源绑定：当前 Agent、消息 ID、任务正文摘要及 commandId 与领取轮次一致"]
 %% @code mainSessionWorkScope135 | lib/life-willingness.mjs | verifyOwnerWorkScope
-mainSessionWorkScope135["/fishforce 范围核验：不做 Life 意愿投票，保留目标/账号/渠道/平台门禁"]
+mainSessionWorkScope135["外部写入：独立范围核验，保留对象/渠道/平台门禁"]
+%% @code mainSessionWorkRead141 | lib/life-agent-read-runtime.mjs | executeMainSessionPrivateRead
+mainSessionWorkRead141["内部读取：主 Agent 理解语境，原工具/账号门禁，无重复模型审批"]
+mainSessionWorkBinding135 --> mainSessionWorkRead141
 mainSessionWorkCommand135 --> mainSessionWorkBinding135 --> mainSessionWorkScope135
 mainSessionWorkBinding135 -->|普通模式| intentions

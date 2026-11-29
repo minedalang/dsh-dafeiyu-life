@@ -206,26 +206,25 @@ test('dev82 semantic DM admission: the actual Life model confirms target before 
  assert.equal(actor.status().admission.held,false)
 })
 
-test('dev135 /fishforce private reads bypass Life voting but require a current task-scope match',async t=>{
- const home=mkdtempSync(join(tmpdir(),'dev135-work-read-'));t.after(()=>rmSync(home,{recursive:true,force:true}))
- let lifeVotes=0,scopeChecks=0,reads=0,live=true,answer=true
- const actor=createLifeWillingness({dataDir:home,getAccountTag:()=> 'a'.repeat(16),getContext:()=>({voice:'鱼鱼'}),invokeModel:async prompt=>{
-   scopeChecks++;assert.match(prompt,/不是 Life 意愿层/);assert.match(prompt,/当前认证主人 \/fishforce 原始任务/)
-   return JSON.stringify({matches:answer})
- }})
- const ownerTurn=Object.assign(()=>live,{mode:'work',request:'重新发给我刚刚分享的那张图片',workEvidence:()=>[{tool:'dafeiyu_recent_observations',observations:[{id:'obs-1',file:'focus-00.jpg'}]}],recordWorkEvidence(){}})
- const result=await executeMainSessionPrivateRead({willingness:{...actor,decide:async()=>{lifeVotes++;throw Error('Life vote must not run')}},
-   isCurrent:()=>live,claim:()=>true,settleClaim:()=>{},request:ownerTurn.request,ownerTurn,
-   tool:'dafeiyu_observation_detail',args:{id:'obs-1',file:'focus-00.jpg'},read:async args=>{reads++;assert.deepEqual(args,{id:'obs-1',file:'focus-00.jpg'});return {ok:true,id:'obs-1',file:'focus-00.jpg'}}})
- assert.equal(result.ok,true);assert.equal(lifeVotes,0);assert.equal(scopeChecks,0);assert.equal(reads,1)
- answer=false
- const outOfScope=await executeMainSessionPrivateRead({willingness:actor,isCurrent:()=>live,claim:()=>true,request:ownerTurn.request,ownerTurn,
-   tool:'dafeiyu_memory_recall',args:{query:'与当前图片无关的私人记忆'},read:async()=>{reads++;return {ok:true}}})
- assert.equal(outOfScope.reason,'owner-work-scope-mismatch');assert.equal(reads,1);assert.equal(lifeVotes,0);assert.equal(scopeChecks,1)
- live=false
- const stale=await executeMainSessionPrivateRead({willingness:actor,isCurrent:()=>live,claim:()=>true,request:ownerTurn.request,ownerTurn,
-   tool:'dafeiyu_observation_detail',args:{id:'obs-1',file:'focus-00.jpg'},read:async()=>{reads++;return {ok:true}}})
- assert.equal(stale.ok,false);assert.equal(reads,1)
+test('dev141 /fishforce reads use the bound task without a second semantic model, but keep exact tool and current scope',async()=>{
+ let votes=0,reads=0,live=true,settled=[]
+ const forbidden=()=>{votes++;throw Error('secondary model must not run')}
+ const ownerTurn=Object.assign(()=>live,{mode:'work',request:'继续整理刚才那些资料',recordWorkEvidence(){}})
+ const run=(tool,args,extra={})=>executeMainSessionPrivateRead({willingness:{decide:forbidden,verifyOwnerWorkScope:forbidden,inspectOwnerWorkScope:forbidden},
+   isCurrent:()=>live,claim:()=>true,settleClaim:ok=>settled.push(ok),request:ownerTurn.request,ownerTurn,tool,args,
+   read:async()=>{reads++;return {ok:true}},...extra})
+ for(const [tool,args] of [['dafeiyu_observation_detail',{id:'obs-1',file:'focus-00.jpg'}],['dafeiyu_memory_recall',{query:'旧资料'}],['dafeiyu_life_recall',{query:'昨天'}],['bili_favorite_lists',{}],['dafeiyu_todo_list',{}]])assert.equal((await run(tool,args)).ok,true)
+ assert.equal((await run('bili_read_dm',{}, {uid:'42',limit:10})).ok,true)
+ assert.equal((await run('dafeiyu_memory_recall',{query:'旧资料'},{willingness:null})).ok,true)
+ assert.equal(votes,0);assert.equal(reads,7);assert.deepEqual(settled,Array(7).fill(true))
+ assert.equal((await run('bili_video_like_manual',{})).ok,false)
+ assert.equal((await run('bili_read_dm',{},{uid:'invalid',limit:10})).ok,false)
+ assert.equal((await run('dafeiyu_memory_recall',{query:'旧资料'},{ownerTurn:Object.assign(()=>false,{mode:'work'})})).ok,false)
+ assert.equal((await run('dafeiyu_memory_recall',{query:'旧资料'},{claim:()=>false})).ok,false)
+ assert.equal(reads,7)
+ const stale=await run('dafeiyu_memory_recall',{query:'旧资料'},{read:async()=>{reads++;live=false;return {ok:true,context:'PRIVATE'}}})
+ assert.equal(stale.ok,false);assert.equal(stale.context,undefined);assert.equal(settled.at(-1),false)
+ assert.equal((await run('dafeiyu_memory_recall',{query:'旧资料'})).ok,false);assert.equal(reads,8);assert.equal(votes,0)
 })
 
 test('dev135 ordinary mode makes one Life decision for a selected observation phase, then reuses it only for one exact detail',async t=>{
@@ -291,7 +290,8 @@ test('dev135 work-scope verifier is not a Life vote and fails closed on malforme
  const home=mkdtempSync(join(tmpdir(),'dev135-work-scope-'));t.after(()=>rmSync(home,{recursive:true,force:true}))
  let answer='{"matches":true}',live=true,calls=0
  const actor=createLifeWillingness({dataDir:home,getAccountTag:()=> 'c'.repeat(16),getContext:()=>({}),invokeModel:async()=>{calls++;return answer}})
- const input={request:'学习剪辑并制作方案',action:{kind:'private-read',tool:'dafeiyu_memory_recall',target:{query:'剪辑软件'}},evidence:[],isCurrent:()=>live}
+ const input={request:'给指定视频点赞',action:{kind:'external-write',tool:'bili_video_like_manual',target:{bvid:'BV19SJi6VEj1'}},evidence:[],isCurrent:()=>live}
+ assert.equal(await actor.verifyOwnerWorkScope({...input,action:{kind:'private-read',tool:'dafeiyu_memory_recall'}}),false);assert.equal(calls,0)
  assert.equal(await actor.verifyOwnerWorkScope(input),true)
  answer='{"matches":true,"reason":"maybe"}';assert.equal(await actor.verifyOwnerWorkScope(input),false)
  answer='not json';assert.equal(await actor.verifyOwnerWorkScope(input),false)

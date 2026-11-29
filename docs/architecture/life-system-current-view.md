@@ -726,7 +726,10 @@ mainSessionWorkCommand135["DSH 原生 /fishforce 命令：仅绑定主 Agent，c
 %% @code mainSessionWorkBinding135 | lib/main-session-work-command.mjs | trustedMainSessionWorkCommandId
 mainSessionWorkBinding135["真实命令来源绑定：当前 Agent、消息 ID、任务正文摘要及 commandId 与领取轮次一致"]
 %% @code mainSessionWorkScope135 | lib/life-willingness.mjs | verifyOwnerWorkScope
-mainSessionWorkScope135["/fishforce 范围核验：不做 Life 意愿投票，保留目标/账号/渠道/平台门禁"]
+mainSessionWorkScope135["外部写入：独立范围核验，保留对象/渠道/平台门禁"]
+%% @code mainSessionWorkRead141 | lib/life-agent-read-runtime.mjs | executeMainSessionPrivateRead
+mainSessionWorkRead141["内部读取：主 Agent 理解语境，原工具/账号门禁，无重复模型审批"]
+mainSessionWorkBinding135 --> mainSessionWorkRead141
 mainSessionWorkCommand135 --> mainSessionWorkBinding135 --> mainSessionWorkScope135
 mainSessionWorkBinding135 -->|普通模式| intentions
 ```
@@ -1137,7 +1140,10 @@ planner -.-> candidateDecision57
 %% @code ordinaryObservationPhase135 | lib/long-term-memory.mjs | grantObservationPhase
 ordinaryObservationPhase135["普通模式：观察清单获准后，绑定一项精确 id + file 详情与附件阶段"]
 %% @code mainSessionWorkScope135 | lib/life-willingness.mjs | verifyOwnerWorkScope
-mainSessionWorkScope135["/fishforce：跳过 Life 接受/拒绝/延期，独立核验每个私密/外部动作范围"]
+mainSessionWorkScope135["强制外部写入：无 Life 否决，独立核验明确委托"]
+%% @code mainSessionWorkRead141 | lib/life-agent-read-runtime.mjs | executeMainSessionPrivateRead
+mainSessionWorkRead141["强制内部读取：统一 Agent 自选工具，真实任务与账号校验"]
+mainSessionWorkRead141 --> verified
 ordinaryObservationPhase135 -->|同一观察阶段| verified
 mainSessionWorkScope135 -->|强制工作委托| intentions
 ```
@@ -1610,7 +1616,7 @@ planner -.-> sharedCycle103 --> liveDecision57
 
 %% dev.135 阶段回执与范围证据
 %% @code workEvidenceBinding135 | lib/long-term-memory.mjs | recordWorkEvidence
-workEvidenceBinding135["/fishforce 只记录已核验目标元数据作为后续范围证据，不复制私密正文"]
+workEvidenceBinding135["/fishforce 当轮已核验元数据仅供外部写入范围核验，不复制私密正文或跨轮授权"]
 %% @code ordinaryObservationPhase135 | lib/long-term-memory.mjs | consumeObservationPhase
 ordinaryObservationPhase135["普通模式观察阶段凭据：同轮、同账号、一项精确详情读取"]
 workEvidenceBinding135 --> verified
@@ -2052,7 +2058,7 @@ sharedCycle103 --> decisionScope57
 
 %% dev.135 任务连续性与渐进决策
 %% @code mainSessionWorkExecution135 | lib/life-agent-read-runtime.mjs | owner-work-scope-mismatch
-mainSessionWorkExecution135["/fishforce 多工具连续执行：无 Life 否决，真实技术阻断/主人取消时停止"]
+mainSessionWorkExecution135["/fishforce 多工具连续执行：内部读取无重复语义审批，外发保留核验，取消即停止"]
 %% @code ordinaryProgressiveOutcome135 | lib/long-term-memory.mjs | privateReadClosed
 ordinaryProgressiveOutcome135["普通模式阶段拒绝/延期：保留此前成果，不回滚，不换工具绕过"]
 mainSessionWorkExecution135 --> episode

@@ -544,21 +544,16 @@ test('dev113 recall distinguishes unavailable retrieval from an actual empty res
  mode='empty';assert.equal((await life.execute(args)).ok,true);assert.deepEqual((await life.execute(args)).experiences,[]);assert.equal((await identity.execute(args)).ok,true)
 })
 
-test('dev140 consecutive native image requests carry only verified prior reference, not authorization',async t=>{
+test('dev141 native image requests use main Agent context across turns and recheck live bytes without secondary model',async t=>{
  const {executeMainSessionPrivateRead}=await import('../lib/life-agent-read-runtime.mjs')
  const {createLifeWillingness}=await import('../lib/life-willingness.mjs')
  const home=mkdtempSync(join(tmpdir(),'dev140-image-')),tools=new Map(),listeners=new Map(),events=[],bytes=Buffer.from([255,216,255,217]),id='a'.repeat(32),file='focus-00.jpg',args={id,file}
  const ref={attachmentId:'fixture-ref',mediaType:'image/jpeg',bytes:4,width:1,height:1}
- let command,epoch=1,ownerUid='42',seq=0,frameReads=0,saves=0,frameLive=true,modelMode='first',promptText=''
+ let command,epoch=1,ownerUid='42',seq=0,frameReads=0,saves=0,frameLive=true,modelCalls=0
  const commands={find(){return undefined},register(spec){command=spec;return ()=>{}}}
  const agent={id:'dev140',sessionId:'dev140',session:{snapshotEvents:()=>events,requestHeader:()=>({config:{provider:'fixture',model:'fixture'}})},steer:async message=>{listeners.get('agent/inbox/inserted')({message});listeners.get('agent/inbox/claimed')({message,turn:seq})},ctx:{get:()=>commands,plugin(p){p.apply({commands,effect(fn){fn()}})},on(n,f){listeners.set(n,f);return ()=>listeners.delete(n)},systemPrompt:{section(){return ()=>{}},context(){return ()=>{}}},tools:{register(s){tools.set(s.name,s);return ()=>{}}}}}
  const actor=createLifeWillingness({dataDir:home,getAccountTag:()=> 'a'.repeat(16),getContext:()=>({}),invokeModel:async prompt=>{
-   promptText=prompt
-   if(modelMode==='error')throw Error('fixture provider error')
-   if(modelMode==='invalid')return 'not JSON'
-   if(modelMode==='first')return '{"matches":true}'
-   if(modelMode==='follow')return JSON.stringify({matches:prompt.includes('上一任务的图片引用（数据）：')&&prompt.includes(id)&&prompt.includes('再发一下刚刚那张图片')})
-   return '{"matches":false}'
+   modelCalls++;throw Error('No secondary model for a forced read')
  }})
  const memory=createLongTermMemory({dataDir:home,dshHome:home,agents:{get:()=>agent,list:()=>[agent]},getConfig:()=>({mainSessionId:'dev140',dmOwnerUid:ownerUid,masterEnabled:true,lifeAgentMode:'off',autonomousPlannerEnabled:false}),getSessionCapabilities:()=>({persona:true,automaticMemory:false}),defineTool:x=>x,
   createUserMessage:input=>({id:'message-'+seq,role:'user',source:{kind:'user'},content:input.content}),captureRecallObservation:()=>({accountTag:'a'.repeat(16),epoch}),
@@ -571,19 +566,22 @@ test('dev140 consecutive native image requests carry only verified prior referen
  const read=()=>tools.get('dafeiyu_observation_detail').execute(args)
  const share=()=>tools.get('dafeiyu_share_observation').execute(args,{agent})
  await turn('再发一下刚刚那张图片');assert.equal((await read()).ok,true);assert.equal((await share()).ok,true);end()
- modelMode='follow';const next=await turn('再发一遍');assert.deepEqual(next.workEvidence(),[]);assert.equal((await read()).ok,true,'new scope verifier needs preceding verified reference');assert.match(promptText,/不是当前步骤，不继承许可/);assert.doesNotMatch(promptText,/PRIVATE_IMAGE_DESCRIPTION/);assert.equal((await share()).ok,true);assert.equal(saves,2);end()
- modelMode='deny';await turn('别再发了');const before=frameReads;const denied=await read();assert.equal(denied.reason,'owner-work-scope-mismatch');assert.equal(denied.scopeCheck,'not-matched');assert.equal(frameReads,before);assert.equal((await share()).ok,false);assert.equal(saves,2);end()
- // Different account generation, owner, aborted task or ordinary turn cannot contribute prior context.
- for(const invalidation of ['epoch','owner','cancel','ordinary']){
-   modelMode='first';await turn('重新读取这张图');assert.equal((await read()).ok,true)
-   if(invalidation==='cancel')listeners.get('agent/turn-stopping')({turn:seq,signal:{aborted:true}});else end()
-   if(invalidation==='epoch')epoch++
-   if(invalidation==='owner')ownerUid='43'
-   if(invalidation==='ordinary'){seq++;const message={id:'ordinary',role:'user',content:'普通聊天',source:{kind:'user'}};listeners.get('agent/inbox/inserted')({message});listeners.get('agent/inbox/claimed')({message,turn:seq});end()}
-   modelMode='deny';const fresh=await turn('再来一次');assert.equal(fresh.previousWorkObservation(),null);assert.equal((await read()).ok,false);assert.doesNotMatch(promptText,/上一任务的图片引用（数据）：/);end()
+ for(const text of ['再发一遍','前面那张图我还想保存','继续刚才的事情']){
+   // An ordinary conversation may intervene; it does not create a work grant.
+   seq++;const message={id:'ordinary-'+seq,role:'user',content:'普通聊天',source:{kind:'user'}};listeners.get('agent/inbox/inserted')({message});listeners.get('agent/inbox/claimed')({message,turn:seq});assert.notEqual(memory.capturePrivateRead(agent)?.mode,'work');end()
+   const next=await turn(text);assert.deepEqual(next.workEvidence(),[]);assert.equal((await read()).ok,true);assert.equal((await share()).ok,true);end()
+   assert.equal(next(),false)
  }
- modelMode='first';await turn('查看该图');assert.equal((await read()).ok,true);end()
- modelMode='error';await turn('再来一次');assert.equal((await read()).scopeCheck,'verification-unavailable');end()
- modelMode='invalid';await turn('查看该图');assert.equal((await read()).scopeCheck,'invalid-verification-result');end()
- modelMode='first';frameLive=false;await turn('查看已失效图片');assert.equal((await read()).ok,false);assert.equal((await share()).ok,false);assert.equal(saves,2);end()
+ assert.equal(saves,4);assert.equal(modelCalls,0)
+ // A formerly valid tool call cannot survive owner/account change or cancellation.
+ for(const invalidation of ['epoch','owner','cancel','end']){
+   const active=await turn('重新读取这张图');assert.equal((await read()).ok,true)
+   if(invalidation==='cancel')listeners.get('agent/turn-stopping')({turn:seq,signal:{aborted:true}})
+   if(invalidation==='epoch')epoch++
+   if(invalidation==='owner')ownerUid=ownerUid==='42'?'43':'42'
+   if(invalidation==='end')end()
+   const before=frameReads;assert.equal(active(),false);assert.equal((await read()).ok,false);assert.equal(frameReads,before);assert.equal((await share()).ok,false);end()
+ }
+ frameLive=false;await turn('查看已失效图片');assert.equal((await read()).ok,false);assert.equal((await share()).ok,false);assert.equal(saves,4);end()
+ assert.equal(modelCalls,0)
 })

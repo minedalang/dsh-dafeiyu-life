@@ -401,6 +401,9 @@ planner -.-> candidateDecision57
 %% @code ordinaryObservationPhase135 | lib/long-term-memory.mjs | grantObservationPhase
 ordinaryObservationPhase135["普通模式：观察清单获准后，绑定一项精确 id + file 详情与附件阶段"]
 %% @code mainSessionWorkScope135 | lib/life-willingness.mjs | verifyOwnerWorkScope
-mainSessionWorkScope135["/fishforce：跳过 Life 接受/拒绝/延期，独立核验每个私密/外部动作范围"]
+mainSessionWorkScope135["强制外部写入：无 Life 否决，独立核验明确委托"]
+%% @code mainSessionWorkRead141 | lib/life-agent-read-runtime.mjs | executeMainSessionPrivateRead
+mainSessionWorkRead141["强制内部读取：统一 Agent 自选工具，真实任务与账号校验"]
+mainSessionWorkRead141 --> verified
 ordinaryObservationPhase135 -->|同一观察阶段| verified
 mainSessionWorkScope135 -->|强制工作委托| intentions
