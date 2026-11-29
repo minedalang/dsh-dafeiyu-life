@@ -74,7 +74,7 @@ test('Life action tree prioritizes recent real executed video step above parent 
  assert.match(ui,/x\.action===selected/)
  const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
  assert.match(html,/<details id="life-video-attempt-panel"[^>]*><summary>最近视觉尝试/)
- assert.match(ui,/recentVideoRows\.map\(formatVideoAttempt\)/)
+ assert.match(ui,/renderVisualAttemptHistory\(snapshot\.runs\)/)
  assert.match(ui,/focus_video','局部复查视频画面/)
  assert.match(ui,/decoded-frame-provenance-rejected/)
  assert.match(ui,/真实局部视频分镜拼图/)

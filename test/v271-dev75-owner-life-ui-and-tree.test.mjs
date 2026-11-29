@@ -30,7 +30,7 @@ test('life timeline is contained in behavior map and pace remains collapsed by d
 test('behavior map follows real read-only decision traces, not a fake autoplay or write action',()=>{
   assert.match(js,/const loadLifeBehaviorTree=async\(\)=>/)
   const start=js.indexOf('const loadLifeBehaviorTree=async()=>')
-  const end=js.indexOf("$('life-behavior-refresh')",start)
+  const end=js.indexOf("const loadLifeDecisionTraces=",start)
   const segment=js.slice(start,end)
   assert.match(segment,/request\('\/life-agent\/decision-traces'\)/)
   assert.match(segment,/type==='execution-plan'/)

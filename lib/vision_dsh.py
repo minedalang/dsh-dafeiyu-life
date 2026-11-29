@@ -497,6 +497,12 @@ def describe_with_dsh(bvid, home, env=None, runner=None, *, focus_start=None, fo
         if modern:
             receipts,complete=_dsh_board_receipts(observed,body)
             if not complete:
+                if debug_capture and observed.get('debugCapture'):
+                    from preview_vision import _save_failed_storyboard_raw
+                    markers=list(_DESC.finditer(output))
+                    if markers:
+                        raw=output[markers[-1].end():]
+                        _save_failed_storyboard_raw(home,observed['debugCapture'],[{'path':'dsh-final','boardIndices':[r['index'] for r in receipts],'text':raw[:32000],'truncated':len(raw)>32000}])
                 # A free-form overview or subset is explicitly incomplete, not
                 # fabricated per-cell evidence and not a complete cache entry.
                 return {'ok':True,'status':'vision_incomplete','bvid':bvid,'times':observed['times'][:48],

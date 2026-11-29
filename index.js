@@ -75,7 +75,7 @@ import { fileURLToPath } from 'node:url'
 import { McpClient } from './lib/mcp.mjs'
 import { verifyRecent, appendVerifyToReport } from './lib/verify.mjs'
 import { stateDirOf, readJson, writeJson, ensureHomeFiles, ensureCharter, charterPath, dayKey } from './lib/state.mjs'
-import {originalStateDir,storageLocationStatus,inspectStorageTarget,storageCategories} from './lib/storage-location.mjs'
+import {originalStateDir,storageLocationStatus,inspectStorageTarget,storageCategories,validateLocalDataPath} from './lib/storage-location.mjs'
 import {storageDataPath,storageDomainRoot,storagePythonRuntimeRoot,storageLayoutStatus,inspectDomainMigration,inspectDomainReturnHome,storageDomainsUsage,storageMigrationGroups} from './lib/storage-layout.mjs'
 import {largeDataStatus,inspectLargeDataMigration} from './lib/storage-large-data-v2.mjs'
 import {inspectRetainedModelCopies} from './lib/storage-maintenance.mjs'
@@ -317,6 +317,7 @@ export const Config = !z ? undefined : z.object({
   memeMemoryMaxEntries: z.natural().default(300).extra('volatile', true),
   /** 受限 B站播放器低清预览识图，默认关闭。 */
   visionEnabled: z.boolean().default(false).extra('volatile', true),
+  localModelCpuOnly: z.boolean().default(false).extra('volatile', true),
   /** DSH 视觉 Provider 或本机 Ollama 视觉模型，两种明确选择。 */
   visionMode: z.string().default('independent_dsh').extra('volatile', true),
   /** Optional absolute path to an explicitly trusted, healthy vision-only Python. */
@@ -910,7 +911,7 @@ function reportMeta() {
     dmStrangerText: '',
     personaPrompt: DEFAULT_PERSONA_PROMPT, characterLore: '',
     perDay: 50, pickPerRound: 5, peakValley: false, lifeAgentMode: 'off', lifeAgentSocialContextOptIn:false, commentPublicProfileReadEnabled:true, peakWindows: '[]', peakIntervalMinutes: 30, autoComment: true, transcribe: false, asrModel: 'small', asrLanguage:'auto',
-    commentSyncDynamic: true, dynamicDailyLimit: 3, commentDailyLimit: 500, memeMemoryEnabled: true, memeMemoryMaxEntries: 300, visionEnabled: false, diagMentionEnabled: true, diagDynamicEnabled: true, diagVisionEnabled: true, diagMemeEnabled: true, diagAtInviteEnabled: true, diagReplyInboxEnabled: true, visionMode: 'independent_dsh', visionPythonPath: '', visionDebug: false, visionModelProvider: '', visionReasoningEffort: '', visionModelId: '', visionLocalModel: '', visionLocalThinking: 'off', visionFrames: 24, visionBoardTiles: 12, ffmpegPath:'', asrModelPath:'', visionPrompt: '', commentMemesEnabled: true, commentMemesDebug: false, commentMemesPerDay: 2, commentMemesPerRound: 1, commentMemePrompt: '',
+    commentSyncDynamic: true, dynamicDailyLimit: 3, commentDailyLimit: 500, memeMemoryEnabled: true, memeMemoryMaxEntries: 300, visionEnabled: false, localModelCpuOnly: false, diagMentionEnabled: true, diagDynamicEnabled: true, diagVisionEnabled: true, diagMemeEnabled: true, diagAtInviteEnabled: true, diagReplyInboxEnabled: true, visionMode: 'independent_dsh', visionPythonPath: '', visionDebug: false, visionModelProvider: '', visionReasoningEffort: '', visionModelId: '', visionLocalModel: '', visionLocalThinking: 'off', visionFrames: 24, visionBoardTiles: 12, ffmpegPath:'', asrModelPath:'', visionPrompt: '', commentMemesEnabled: true, commentMemesDebug: false, commentMemesPerDay: 2, commentMemesPerRound: 1, commentMemePrompt: '',
     homeRecommendationsEnabled: true, keywords: [], coreInterestTopics:'[]', minVideoViews: 1000, minVideoLikes: 10, minVideoReplies: 3, commentPerRound: 5, mentionName: '', mentionTargets: '', mentionProfiles: '{}', friendDirectory: '[]', mentionMode: 'ai', pythonPath: 'python', dshBin: '', headlessProfile: 'headless', overlayMcp: true, workspace: '', reportLevel: 'full', favFolderId: 0, autoVideoLike: true, autoVideoLikeDailyLimit: 10, autoVideoCollect: true, autoFavoriteVisibility: 'auto', autoFavoriteDelete: true, agentFollowEnabled: true, incomingImageRecognitionEnabled: true, dailyDynamicEnabled: true, dailyDynamicDailyLimit: 1, dailyDynamicDraftOnly: false, dailyDynamicModelProvider:'',dailyDynamicModelId:'',dailyDynamicReasoningEffort:'',
   }
   // Retire the historical report-DM routing without mutating independent comment permission.
@@ -964,7 +965,7 @@ function reportMeta() {
     if ('commentMemePrompt' in p) p.commentMemePrompt=normalizeCommentMemePrompt(p.commentMemePrompt)
     if ('memeRulesPrompt' in p) p.memeRulesPrompt=normalizeMemeRuleAIPrompt(p.memeRulesPrompt)
     if ('visionPrompt' in p) p.visionPrompt=storedRead?normalizeVisionPrompt(p.visionPrompt):validateVisionPromptUpdate(p.visionPrompt)
-    for (const k of ['visionEnabled','visionDebug','diagMentionEnabled','diagDynamicEnabled','diagVisionEnabled','diagMemeEnabled','diagAtInviteEnabled','diagReplyInboxEnabled']) if (k in p) p[k]=p[k]===true
+    for (const k of ['visionEnabled','visionDebug','localModelCpuOnly','diagMentionEnabled','diagDynamicEnabled','diagVisionEnabled','diagMemeEnabled','diagAtInviteEnabled','diagReplyInboxEnabled']) if (k in p) p[k]=p[k]===true
     if ('visionMode' in p) { if(!['independent_dsh','independent_local','independent_native'].includes(p.visionMode)) { p.visionMode='independent_dsh'; p.visionEnabled=false } }
     if ('visionModelProvider' in p) p.visionModelProvider=String(p.visionModelProvider||'').trim().replace(/[\r\n\0]/g,'').slice(0,160)
     if ('visionReasoningEffort' in p) p.visionReasoningEffort=String(p.visionReasoningEffort||'').trim().replace(/[\r\n\0]/g,'').slice(0,160)
@@ -2515,6 +2516,16 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const parsedInfo=parseMaybeJson(info),parsedVisual=parseMaybeJson(vision)
     const initialCapture=safeVideoDebugCapture(parsedVisual?.debugCapture,bvid)
     if(initialCapture)debugImages.push(initialCapture)
+    // Transfer a visible-answer sidecar only to the host-owned current trace;
+    // neither the MCP response nor the model-visible evidence receives raw text.
+    if(parsedVisual?.status==='vision_incomplete'&&initialCapture&&galleryCurrent()&&typeof internal.onVisualDiagnosticRaw==='function')try{
+      const folder=join(stateDir,'vision-perception-captures',initialCapture.id),manifest=join(folder,'receipt.json'),rawFile=join(folder,'failed-storyboard.vision')
+      validateLocalDataPath(folder)
+      for(const path of [manifest,rawFile]){const st=lstatSync(path);if(!st.isFile()||st.nlink!==1||st.size>RUNTIME_LOG_RETENTION.maxBytes)throw Error('unsafe')}
+      const proof=JSON.parse(readFileSync(manifest,'utf8'))
+      if(proof.id!==initialCapture.id||proof.bvid!==bvid||proof.createdAt!==initialCapture.createdAt)throw Error('capture mismatch')
+      if(galleryCurrent())internal.onVisualDiagnosticRaw(JSON.parse(readFileSync(rawFile,'utf8')))
+    }catch{}
     // The in-process debug JPEG receipt is deliberately removed from the
     // model-visible evidence and the durable experience.
     if(parsedVisual&&typeof parsedVisual==='object')delete parsedVisual.debugCapture
@@ -5166,11 +5177,11 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const current=()=>{const p=getSessionIntegration();return epoch===accountBinding.generation()&&p.mode===policy.mode&&p.revision===policy.revision&&currentSharedVideoTarget(input,lifeSharedBiliLinks.get(row.id,scope),scope)}
     let trace
     try{trace=lifeDecisionTrace.begin({mode:'active',trigger:'shared-video-read'});trace.step('model-choice',{action:'observe_video',code:'model-accepted',origin:'social-event'});trace.step('action-start',{action:'observe_video'})}catch{}
-    let observed,sharedGalleryId=''
+    let observed,sharedGalleryId='',visualDiagnosticRef=null
     try{
       const result=await lifeResourceScheduler.run({lane:'continuation',resources:{vision:1},waitMs:12_000},()=>withLifeVideoVisualLease(stateDir,{accountTag:scope,bvid:row.bvid},async()=>{
         if(!current())return {ok:false,reason:'authorization-changed'}
-        return executeWatchVideo({bvid:row.bvid,record_session:false,include_comments:false,include_danmaku:false,view_depth:'standard',explorationPurpose:'shared-video-observation'},{lifeChoiceVerified:true,sharedLinkId:row.id,readCurrent:current,galleryReadCurrent:()=>current()&&socialPolicyGate.actor(input.uid).role==='owner',onGallerySaved:id=>{sharedGalleryId=id}})
+        return executeWatchVideo({bvid:row.bvid,record_session:false,include_comments:false,include_danmaku:false,view_depth:'standard',explorationPurpose:'shared-video-observation'},{lifeChoiceVerified:true,sharedLinkId:row.id,readCurrent:current,galleryReadCurrent:()=>current()&&socialPolicyGate.actor(input.uid).role==='owner',onGallerySaved:id=>{sharedGalleryId=id},onVisualDiagnosticRaw:raw=>{if(current()&&socialPolicyGate.actor(input.uid).role==='owner')visualDiagnosticRef=trace?.recordVisualRaw(raw)}})
       }))
       if(!current())observed=sharedVideoReadFailure('authorization-changed')
       else if(result?.ok!==true)observed=sharedVideoReadFailure(result?.reason)
@@ -5187,6 +5198,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     try{
       const failure=observed.visualFailure
       trace?.step('execution-result',{action:'observe_video',result:observed.visualObserved?'verified':observed.speechAvailable?'speech-only':'failed',code,
+        ...(!observed.visualObserved&&visualDiagnosticRef?{visualDiagnosticRef}:{}),
         ...(!observed.visualObserved?{visualStatus:failure?.status||'visual-read-unverified',visionFailureCode:failure?.code,visionBoardsTotal:failure?.boardsTotal,visionBoardsFailed:failure?.boardsFailed}: {})})
       trace?.finish({state:'finished',action:'observe_video',result:code})
     }catch{}
@@ -7628,7 +7640,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   },logger:{warn:m=>log('人生记忆：'+m)}})
   ctx.effect(()=>()=>lifeMemory?.close(),'bili-duty: 只读内存 FTS 关闭')
   const managedModelStorage=largeDataStatus(stateDir)
-  embeddingRuntime=createEmbeddingRuntimeManager({dataDir:stateDir,rootDir:storageDataPath(stateDir,'embedding-runtime'),
+  embeddingRuntime=createEmbeddingRuntimeManager({dataDir:stateDir,cpuOnly:cfg.localModelCpuOnly===true,rootDir:storageDataPath(stateDir,'embedding-runtime'),
     modelDir:managedModelStorage.embeddingModelDir||undefined,visionModelDir:managedModelStorage.visionModelDir||undefined,
     resumeScope:[managedModelStorage.target||'',managedModelStorage.verifiedAt||''],
     assertModelStorage:()=>{
@@ -8725,7 +8737,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       ['independent_dsh','independent_local','independent_native'].includes(resolvedVisionMode())&&
       lifeOpportunityAccountReady()&&!accountBinding.status().blocked},
     withLifeVisualObservationLease:(target,run)=>withLifeVideoVisualLease(stateDir,target,run),
-    executeLifeVideoObservation:async({bvid,viewDepth,accountTag,focusWindow,globalVisualNotes,previousVerifiedFocusWindows,networkBudgetBytes,frameBudgetLimit,galleryGroupId,isCurrent=()=>false})=>{
+    executeLifeVideoObservation:async({bvid,viewDepth,accountTag,focusWindow,globalVisualNotes,previousVerifiedFocusWindows,networkBudgetBytes,frameBudgetLimit,galleryGroupId,onVisualDiagnosticRaw,isCurrent=()=>false})=>{
       refreshCfg()
       if(cfg.masterEnabled!==true||cfg.lifeAgentMode!=='active'||cfg.visionEnabled!==true||
          !['independent_dsh','independent_local','independent_native'].includes(resolvedVisionMode())||
@@ -8741,7 +8753,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
           {lifeChoiceVerified:true,
             lifeGlobalNotes:focusWindow?globalVisualNotes:undefined,
             previousVerifiedFocusWindows:focusWindow?previousVerifiedFocusWindows:undefined,
-            lifeFocusAccountTag:accountTag,lifeGalleryGroupId:galleryGroupId,readCurrent:isCurrent})}).catch(()=>({ok:false,reason:'life-vision-resource-unavailable'}))
+            lifeFocusAccountTag:accountTag,lifeGalleryGroupId:galleryGroupId,onVisualDiagnosticRaw,readCurrent:isCurrent})}).catch(()=>({ok:false,reason:'life-vision-resource-unavailable'}))
     },
     recordLifeVideoVisual:(id,proof,tag)=>lifeOpportunities.recordVideoVisual(id,proof,tag),
     hasVerifiedLifeVideoVisual:(bvid,tag)=>lifeOpportunities.hasVerifiedVideoVisual(bvid,tag),
@@ -9660,7 +9672,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     const setupAccess = (req.method==='GET'&&['/api/bili-duty/runtime-logs','/api/bili-duty/runtime-controls'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/runtime-controls','/api/bili-duty/runtime-diagnostics-export'].includes(path)) || (req.method==='GET' && path==='/api/bili-duty/activity-feed') || path==='/api/bili-duty/status' || (req.method==='GET'&&path==='/api/bili-duty/life-agent/scheduler-snapshot') || path==='/api/bili-duty/config' || path==='/api/bili-duty/onboarding/status' ||
       path.startsWith('/api/bili-duty/onboarding/') || path.startsWith('/api/bili-duty/headless-model/') ||
       path.startsWith('/api/bili-duty/login/') || path.startsWith('/api/bili-duty/account/') || (req.method==='GET' && path==='/api/bili-duty/main-session') || (req.method==='GET' && path==='/api/bili-duty/main-session/sessions') || (req.method==='POST' && path==='/api/bili-duty/main-session/bind') || path==='/api/bili-duty/manage' || path==='/api/bili-duty/manage.js' || path==='/api/bili-duty/life-character.png' || (req.method==='GET' && path==='/api/bili-duty/embedding/status') ||
-      (req.method==='GET'&&['/api/bili-duty/llama-vision/status','/api/bili-duty/local-vision/selftest-image'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/llama-vision/install','/api/bili-duty/llama-vision/verify','/api/bili-duty/llama-vision/select','/api/bili-duty/llama-vision/cancel','/api/bili-duty/llama-vision/delete','/api/bili-duty/llama-vision/reject'].includes(path)) || path==='/api/bili-duty/dsh-vision/repair' || path==='/api/bili-duty/install' || path==='/api/bili-duty/install/status' || path==='/api/bili-duty/install-asr' || path==='/api/bili-duty/video-dependencies/ffmpeg/install' || path==='/api/bili-duty/local-vision/ensure' || path==='/api/bili-duty/open' ||
+      (req.method==='POST'&&path==='/api/bili-duty/runtime-local-model-mode') || (req.method==='GET'&&['/api/bili-duty/llama-vision/status','/api/bili-duty/local-vision/selftest-image'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/llama-vision/install','/api/bili-duty/llama-vision/verify','/api/bili-duty/llama-vision/select','/api/bili-duty/llama-vision/cancel','/api/bili-duty/llama-vision/delete','/api/bili-duty/llama-vision/reject'].includes(path)) || path==='/api/bili-duty/dsh-vision/repair' || path==='/api/bili-duty/install' || path==='/api/bili-duty/install/status' || path==='/api/bili-duty/install-asr' || path==='/api/bili-duty/video-dependencies/ffmpeg/install' || path==='/api/bili-duty/local-vision/ensure' || path==='/api/bili-duty/open' ||
       path==='/api/bili-duty/diagnose' || path==='/api/bili-duty/selfcheck' || path==='/api/bili-duty/check' || path==='/api/bili-duty/mcp-integrity' || (req.method==='GET'&&['/api/bili-duty/video-dependencies/status','/api/bili-duty/video-dependencies/whisper/status'].includes(path)) || (req.method==='POST'&&path==='/api/bili-duty/video-dependencies/whisper/delete') || (req.method==='POST'&&path==='/api/bili-duty/video-dependencies/paths') || (req.method==='POST'&&path==='/api/bili-duty/video-dependencies/ffmpeg/test')
     if(req.method==='POST'&&sessionIntegration.getCapabilities()?.platform!==true&&(path.startsWith('/api/bili-duty/login/')||path==='/api/bili-duty/account/confirm'||path==='/api/bili-duty/account/resume'||path==='/api/bili-duty/onboarding/bili/verify'||path==='/api/bili-duty/onboarding/complete'))return sendJson(res,423,{ok:false,blocked:true,error:'平台接入未启用或能力配置待重启'})
     const firstGuideSetupAccess=firstStart.status().completed&&firstStart.status().firstGuidePending&&(
@@ -11061,6 +11073,12 @@ logger:{warn:m=>log('社交意图：'+m)}
         return sendJson(res,200,result)
       }
     }
+    if(req.method==='GET'&&path==='/api/bili-duty/runtime-vision-attempt'){
+      if(!explicitManagementIntent(req)||!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||''))||!trustedLifeAccountTag()||accountBinding.status().blocked)return sendJson(res,403,{ok:false,error:'仅允许当前已核验账号的主人本机管理中心查看'})
+      const query=new URL(req.url,'http://localhost').searchParams
+      const result=lifeDecisionTrace.getVisualRaw(query.get('traceId'),query.get('ref'))
+      res.writeHead(result.ok?200:404,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(result));return
+    }
     if(req.method==='GET'&&path==='/api/bili-duty/life-agent/decision-traces'){
       try{return sendJson(res,200,lifeDecisionTrace.list({limit:30}))}
       catch(e){return sendJson(res,409,{ok:false,error:'Life 决策诊断暂不可用：'+String(e?.message||e).slice(0,100)})}
@@ -11597,8 +11615,19 @@ logger:{warn:m=>log('社交意图：'+m)}
       }catch(error){return sendJson(res,409,{ok:false,error:String(error?.message||error).slice(0,200)})}
     }
     // Owner-managed native model preparation and explicit activation.
+    if(req.method==='POST'&&path==='/api/bili-duty/runtime-local-model-mode'){
+      if(!explicitManagementIntent(req)||!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||'')))return sendJson(res,403,{ok:false,error:'仅允许本机管理中心操作'})
+      try{
+        const body=await readBody(req)
+        if(!['auto','cpu'].includes(body?.mode)||Object.keys(body||{}).some(k=>k!=='mode'))return sendJson(res,400,{ok:false,error:'无效运行模式'})
+        const cpuOnly=body.mode==='cpu'
+        saveCfg({localModelCpuOnly:cpuOnly});markOverride(['localModelCpuOnly'],true);refreshCfg()
+        if(savedCfg().localModelCpuOnly!==cpuOnly||cfg.localModelCpuOnly!==cpuOnly)throw Error('运行模式回读不一致')
+        return sendJson(res,200,{ok:true,requestedRuntimeMode:body.mode,restartRequired:embeddingRuntime.status().runtime.mode!==body.mode})
+      }catch{return sendJson(res,409,{ok:false,error:'运行模式未确认保存'})}
+    }
     if(req.method==='GET'&&path==='/api/bili-duty/llama-vision/status'){
-      try{return sendJson(res,200,{...await embeddingRuntime.visionStatus(),active:cfg.visionMode==='independent_native'?cfg.visionLocalModel:'',visionEnabled:cfg.visionEnabled===true,incomingImageRecognitionEnabled:cfg.incomingImageRecognitionEnabled===true})}
+      try{return sendJson(res,200,{...await embeddingRuntime.visionStatus(),requestedRuntimeMode:cfg.localModelCpuOnly===true?'cpu':'auto',active:cfg.visionMode==='independent_native'?cfg.visionLocalModel:'',visionEnabled:cfg.visionEnabled===true,incomingImageRecognitionEnabled:cfg.incomingImageRecognitionEnabled===true})}
       catch(error){return sendJson(res,409,{ok:false,error:String(error?.message||error).slice(0,180)})}
     }
     if(req.method==='POST'&&['/api/bili-duty/llama-vision/install','/api/bili-duty/llama-vision/verify','/api/bili-duty/llama-vision/select','/api/bili-duty/llama-vision/cancel','/api/bili-duty/llama-vision/delete','/api/bili-duty/llama-vision/reject'].includes(path)){
@@ -11639,7 +11668,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       return sendJson(res,202,{ok:true,started:true,model:id})
     }
     if (req.method === 'GET' && path === '/api/bili-duty/embedding/status') {
-      try{return sendJson(res,200,{...await embeddingRuntime.inspect(),enabled:cfg.mainSessionMemoryEmbeddingEnabled===true,index:embeddingIndex.status()})}
+      try{return sendJson(res,200,{...await embeddingRuntime.inspect(),requestedRuntimeMode:cfg.localModelCpuOnly===true?'cpu':'auto',enabled:cfg.mainSessionMemoryEmbeddingEnabled===true,index:embeddingIndex.status()})}
       catch(error){return sendJson(res,409,{ok:false,error:String(error?.message||error).slice(0,180)})}
     }
     if (req.method === 'POST' && ['/api/bili-duty/embedding/install','/api/bili-duty/embedding/disable','/api/bili-duty/embedding/rebuild','/api/bili-duty/embedding/cancel','/api/bili-duty/embedding/delete','/api/bili-duty/embedding/import-model'].includes(path)) {

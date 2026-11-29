@@ -581,3 +581,20 @@ def test_raw_model_answer_only_in_isolated_owner_debug():
         assert ('debugRawAttempts' in r[0])==(flag=='1')
         if flag=='1':assert r[0]['debugRawAttempts'][0]['text']==raw
         assert r[0]['status']=='incomplete'
+
+
+def test_failed_raw_handoff_preserves_original_without_receipt_leak(tmp_path):
+    import json
+    b={'rank':0,'second':11,'tile_times':[11,16],'grid_cols':2,'grid_rows':1}
+    raw='R1 C1：原文。\nR9C9：错误格号。'
+    attempts=[]
+    with patch.dict(os.environ,{'DSH_OWNER_VIDEO_DEBUG_STAGE':'0'}),patch.object(pv,'_owner_debug_deadline',return_value=None),patch.object(pv,'_call_local_ollama',return_value=raw):
+        _,receipts=pv._analyze_local_storyboards([b],'qwen3.5:2b',_diagnostic_attempts=attempts)
+    assert receipts[0]['status']=='incomplete'
+    assert 'debugRawAttempts' not in receipts[0]
+    assert attempts[0]['text']==raw
+    capture={'id':'a'*32,'bvid':'BV1234567890'}
+    folder=tmp_path/'vision-perception-captures'/capture['id'];folder.mkdir(parents=True)
+    (folder/'receipt.json').write_text(json.dumps(capture),encoding='utf8')
+    pv._save_failed_storyboard_raw(tmp_path,capture,attempts)
+    assert json.loads((folder/'failed-storyboard.vision').read_text(encoding='utf8'))['attempts'][0]['text']==raw

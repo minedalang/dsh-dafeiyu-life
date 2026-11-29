@@ -616,7 +616,7 @@ class NativeVisionSession:
             raise ValueError('内置视觉模型与运行时租约不一致')
         return session
 
-    def _transport(self, payload, timeout):
+    def _transport(self, payload, timeout, *, board_mode=False):
         if payload['model'] != self.model:
             raise ValueError('视觉模型与运行时租约不一致')
         message = payload['messages'][0]
@@ -661,7 +661,7 @@ class NativeVisionSession:
                 raise ValueError()
         except (ValueError, TypeError, KeyError, AttributeError):
             raise ValueError('内置视觉服务未返回有效可见回答') from None
-        if finish != 'stop':
+        if finish != 'stop' and not board_mode:
             raise ValueError('分镜描述因生成长度限制而中断，不视为完成')
         return json.dumps({'message': {'content': content}, 'done_reason': finish,
             'done': True, 'eval_count': tokens}).encode('utf8')
@@ -670,7 +670,7 @@ class NativeVisionSession:
         if model != self.model:
             raise ValueError('视觉模型与运行时租约不一致')
         return _call_local_ollama(frames, model, image_source=image_source,
-                                  _lab_transport=self._transport, _lab_thinking='off')
+                                  _lab_transport=lambda payload, timeout: self._transport(payload, timeout, board_mode=any(f.get('tile_count',1)>1 for f in frames)), _lab_thinking='off')
 
 
 def _local_vision_infer(provider, model, native_session):
@@ -763,7 +763,7 @@ def _call_local_ollama(frames, model, *, image_source='B站低清预览', _lab_t
                                      'outputTokens':int(data.get('eval_count') or 0),
                                      'predictBudget':predict,'thinkingMode':mode}
         answer=data.get('message',{}).get('content','')
-        if os.environ.get('DSH_OWNER_VIDEO_DEBUG_STAGE')=='1' and isinstance(answer,str):frames[0]['_debug_raw_answer']=answer
+        if (os.environ.get('DSH_OWNER_VIDEO_DEBUG_STAGE')=='1' or frames[0].get('_retain_diagnostic_raw')) and isinstance(answer,str):frames[0]['_debug_raw_answer']=answer
         if not isinstance(answer,str) or not answer.strip():
             if board_mode and data.get('done_reason') in ('length','max_tokens'):
                 raise ValueError('生成额度被耗尽，但没有可用画面描述（可能消耗在思考输出）；请尝试关闭思考、缩短描述或检查Ollama版本')
@@ -971,7 +971,7 @@ def _parse_board_receipt(description,board):
     return {'status':'analyzed','description':canonical},diagnostic,None
 
 
-def _analyze_local_storyboards(frames,model,*,image_source="B站低清预览",_lab_infer=None):
+def _analyze_local_storyboards(frames,model,*,image_source="B站低清预览",_lab_infer=None, _diagnostic_attempts=None):
     """Verify each sampled board; selectively recover malformed replies without relaxing proof."""
     infer=_call_local_ollama if _lab_infer is None else _lab_infer
     deadline=time.monotonic()+540
@@ -1036,9 +1036,10 @@ def _analyze_local_storyboards(frames,model,*,image_source="B站低清预览",_l
         'ollama_model_missing','ollama_connection_failed','ollama_http_error'))
     terminal_error=None
     def debug_raw(idx,answer,indices,path):
-        if os.environ.get('DSH_OWNER_VIDEO_DEBUG_STAGE')!='1' or not isinstance(answer,str):return
-        reports[idx].setdefault('debugRawAttempts',[]).append({'path':path,'boardIndices':indices,
-            'text':answer[:32000],'truncated':len(answer)>32000})
+        if not isinstance(answer,str) or not answer.strip():return
+        raw={'path':path,'boardIndices':indices,'text':answer[:32000],'truncated':len(answer)>32000}
+        if _diagnostic_attempts is not None:_diagnostic_attempts.append(raw)
+        if os.environ.get('DSH_OWNER_VIDEO_DEBUG_STAGE')=='1':reports[idx].setdefault('debugRawAttempts',[]).append(raw)
     # dev.72 real Debug: Qwen3.5 2B confused rows with separate images.
     # Use one board per call for this exact allowlisted model; other models
     # keep paired inference and bounded repair. All use the same parser.
@@ -1051,7 +1052,7 @@ def _analyze_local_storyboards(frames,model,*,image_source="B站低清预览",_l
             continue
         batch=frames[start:start+batch_size]
         if len(batch)>1 and deadline-time.monotonic()>=4:
-            current=[{**b,'_inference_timeout_seconds':min(140,deadline-time.monotonic())} for b in batch]
+            current=[{**b,'_retain_diagnostic_raw':_diagnostic_attempts is not None,'_inference_timeout_seconds':min(140,deadline-time.monotonic())} for b in batch]
             for i in range(start,start+len(batch)):
                 reports[i]['modelAttempts']+=1
             try:
@@ -1081,7 +1082,7 @@ def _analyze_local_storyboards(frames,model,*,image_source="B站低清预览",_l
             if remaining<4:
                 fail(i,ValueError('逐张分镜总时限已到，后续图片未完成识图'))
                 continue
-            current={**frames[i],'_inference_timeout_seconds':min(140,remaining),'_retain_partial_board':True}
+            current={**frames[i],'_inference_timeout_seconds':min(140,remaining),'_retain_partial_board':True,'_retain_diagnostic_raw':_diagnostic_attempts is not None}
             reports[i]['modelAttempts']+=1
             try:
                 text=(infer([current],model,image_source=image_source)
@@ -1479,9 +1480,11 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
         if before_model is not None:before_model(answer)
         _record_vision_attempt(home)
         if storyboard:
-            description,receipts=_analyze_local_storyboards(frames,model,**({'_lab_infer':_native_session.infer} if provider=='llama.cpp' else {}))
+            diagnostic_attempts=[] if answer.get('debugCapture') else None
+            description,receipts=_analyze_local_storyboards(frames,model,_diagnostic_attempts=diagnostic_attempts,**({'_lab_infer':_native_session.infer} if provider=='llama.cpp' else {}))
             answer['visionBoardReceipts']=receipts
             if len(receipts)!=len(frames) or any(r['status']!='analyzed' for r in receipts):
+                _save_failed_storyboard_raw(home,answer.get('debugCapture'),diagnostic_attempts)
                 answer.update(status='vision_incomplete',model=model,
                     visionPartialDescription=description[:4800],
                     error='并非所有分镜都得到完整、与本张时刻集合匹配的视觉回执；不作为完整视觉证据')
@@ -1505,6 +1508,19 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
         return answer
     except Exception as e:
         return {'ok':False,'bvid':bvid,'error':str(e)[:240]}
+
+def _save_failed_storyboard_raw(home, capture, attempts):
+    """Private short-lived handoff, never serialized in the MCP result or vision cache."""
+    if not capture or not attempts or not re.fullmatch(r'[a-f0-9]{32}',str(capture.get('id',''))):return
+    try:
+        root=Path(home)/'vision-perception-captures'
+        folder=root/capture['id']
+        if any(p.is_symlink() or getattr(p.lstat(),'st_file_attributes',0)&0x400 for p in (root,folder)):return
+        if json.loads((folder/'receipt.json').read_text(encoding='utf8'))!=capture:return
+        payload=json.dumps({'attempts':attempts},ensure_ascii=False).encode('utf8')
+        if len(payload)>2*1024*1024:return
+        with (folder/'failed-storyboard.vision').open('xb') as target:target.write(payload)
+    except (OSError,ValueError,TypeError):pass
 
 def _capture_actual_video_images(home, bvid, boards, focus_images, focus, source):
     """30-minute local diagnostic, never a Life/model image payload.
@@ -1737,10 +1753,12 @@ def _analyze_perception_impl(bvid, home, *, perception_source='preview', enabled
             error='原视频分镜元数据不完整，拒绝未经逐格校验的视觉描述')
         return result
     if structured:
+        diagnostic_attempts=[] if debug and capture else None
         description,receipts=_analyze_local_storyboards(
-            frames,model,image_source=result['image_source'],**({'_lab_infer':_native_session.infer} if provider=='llama.cpp' else {}))
+            frames,model,image_source=result['image_source'],_diagnostic_attempts=diagnostic_attempts,**({'_lab_infer':_native_session.infer} if provider=='llama.cpp' else {}))
         result['visionBoardReceipts']=receipts
         if len(receipts)!=len(frames) or any(r['status']!='analyzed' for r in receipts):
+            _save_failed_storyboard_raw(home,capture,diagnostic_attempts)
             result.update(status='vision_incomplete',
                 visionPartialDescription=description[:4800],
                 error='真实解码画面未全部取得逐格、时间对齐的模型回执；不能当作完整视觉证据')

@@ -150,7 +150,7 @@ def read_json(path, limit=1500000):
 MEMORY_DIRS = {'life-memory', 'long-term-memory', 'detail-protection', 'embedding-memory-index'}
 EXCLUDED_DIRS = {'node_modules', '.git', '.cache', '.hf-cache', 'uv-cache', 'uv-python', 'uv-tools',
                  'pip-cache', 'embedding-runtime', 'projects', 'backups', 'backup', 'tmp', 'temp',
-                 'vision-cache', 'asr-transcript-cache', 'modeldata', 'pythondata', '.vision-venv', '__pycache__'}
+                 'vision-attempt-diagnostics', 'vision-cache', 'asr-transcript-cache', 'modeldata', 'pythondata', '.vision-venv', '__pycache__'}
 AUTH_NAME = re.compile(r'(^|[-_.])(cookies?|credentials?|secrets?|passwords?|access[-_]?token|refresh[-_]?token|api[-_]?key|auth[-_]?token|sessdata|bili_jct)([-_.]|$)', re.I)
 AUTH_KEY = re.compile(r'cookie|credential|password|secret|access.?token|refresh.?token|api.?key|authorization|sessdata|bili.?jct|(^|[_.-])token$', re.I)
 DB_FILE = re.compile(r'\.(sqlite3?|db)(-wal|-shm|-journal)?$', re.I)
@@ -308,6 +308,7 @@ def collect_full():
             for name in names:
                 src = here / name
                 rel = prefix + src.relative_to(base).as_posix()
+                if name.lower()=='failed-storyboard.vision':continue
                 if rel.split('/')[0].casefold() in ('_diagnostics', '_export_readme.txt', '_expanded-state', 'sqlite-snapshots'):
                     continue
                 try:
@@ -1452,6 +1453,7 @@ sys.exit(0)
     if (-not $expanded -and $rootVerified) { $files = Get-ChildItem -LiteralPath $root -Recurse -Force -File -ErrorAction SilentlyContinue -ErrorVariable +scanErrors }
     foreach ($file in $files) {
       $rel = $file.FullName.Substring($root.Length + 1)
+      if ($file.Name -eq 'failed-storyboard.vision' -or $rel -match '(^|\\)vision-attempt-diagnostics(\\|$)') { continue }
       $isAccount = $rel -match '^accounts\\'
       # Live SQLite files, WAL and SHM are NEVER copied directly. A coherent
       # Python sqlite3 backup is added below under the original archive path.
