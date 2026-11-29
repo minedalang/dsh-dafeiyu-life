@@ -388,11 +388,11 @@ test('dev70 shared privacy turn: DM, recall, todo and gallery cannot re-vote aft
 })
 
 
-test('dev135 native /work command is agent-scoped, authenticated by command/run, and binds the exact claimed task',async t=>{
+test('dev137 native /fiat command is agent-scoped, authenticated by command/run, and binds the exact claimed task',async t=>{
  const {isTrustedMainSessionWorkMessage}=await import('../lib/main-session-work-command.mjs')
  const home=mkdtempSync(join(tmpdir(),'dev135-work-command-')),listeners=new Map(),events=[],queued=[];let messageSeq=0,failSteer=false,tamperTask=false,failedMessage=null
  let definition=null,commandDispose=null,pluginCalls=0
- const commands={register(spec){definition=spec;return ()=>{definition=null}}}
+ const commands={find(){return undefined},register(spec){definition=spec;return ()=>{definition=null}}}
  const agent={id:'work-main',sessionId:'work-main',session:{snapshotEvents:()=>events},steer:async message=>{if(failSteer){failedMessage=message;throw Error('isolated queue failure')}queued.push(message)},ctx:{
   get(name){return name==='commands'?commands:null},
   plugin(plugin){pluginCalls++;assert.ok(plugin.inject.includes('commands'));plugin.apply({commands,effect(fn){commandDispose=fn();return commandDispose}})},
@@ -403,9 +403,9 @@ test('dev135 native /work command is agent-scoped, authenticated by command/run,
   getConfig:()=>({mainSessionId:'work-main'}),getSessionCapabilities:()=>({persona:true,automaticMemory:false}),createUserMessage:input=>({id:'work-msg-'+(++messageSeq),role:'user',source:{kind:'user'},content:tamperTask?[{type:'text',text:'changed by host'}]:input.content}),defineTool:x=>x,logger:{warn(){}}})
  t.after(()=>{memory.stop();commandDispose?.();rmSync(home,{recursive:true,force:true})})
  memory.start()
- assert.equal(pluginCalls,1);assert.equal(definition?.name,'work');assert.equal(definition?.recordInput,false)
+ assert.equal(pluginCalls,1);assert.equal(definition?.name,'fiat');assert.equal(definition?.recordInput,false)
  assert.match(definition.description,/强制执行/)
- events.push({type:'command/run',data:{commandId:'cmd-work-1',name:'work',source:{kind:'user'}}})
+ events.push({type:'command/run',data:{commandId:'cmd-work-1',name:'fiat',source:{kind:'user'}}})
  const result=await definition.handler({agent,rawInput:'  再发一下刚刚那张图片  ',signal:{aborted:false},commandId:'cmd-work-1'})
  assert.equal(result.kind,'success');assert.equal(queued.length,1)
  const message=queued[0]
@@ -428,6 +428,13 @@ test('dev135 native /work command is agent-scoped, authenticated by command/run,
  assert.equal(turn.request,'再发一下刚刚那张图片');assert.equal(turn.writeRequest,'再发一下刚刚那张图片')
  assert.equal(turn.claim({tool:'dafeiyu_observation_detail',args:{id:'observation-1',file:'focus-00.jpg'}}),true)
  turn.settle(true)
+ // The binding remains valid for the active round, but not after its end.
+ listeners.get('agent/inbox/claimed')?.({message,turn:1})
+ assert.equal(memory.capturePrivateRead(agent).mode,'work')
+ listeners.get('session/event')?.(agent.session,{type:'turn/end',data:{turn:1}})
+ assert.equal(isTrustedMainSessionWorkMessage(agent,message),false,'completed work binding must expire')
+ listeners.get('agent/inbox/inserted')?.({message});listeners.get('agent/inbox/claimed')?.({message,turn:2})
+ assert.equal(memory.capturePrivateRead(agent).mode,'life','completed message replay cannot regrant forced execution')
  // A plain message, even if it contains the retired text prefix, remains ordinary Life mode.
  const ordinary={id:'ordinary-2',role:'user',content:[{type:'text',text:'work: 再发一下图片'}],source:{kind:'user'}}
  listeners.get('agent/inbox/inserted')?.({message:ordinary});listeners.get('agent/inbox/claimed')?.({message:ordinary,turn:2})
@@ -435,18 +442,45 @@ test('dev135 native /work command is agent-scoped, authenticated by command/run,
  const injected={...ordinary,id:'forged-work-3',source:{kind:'user',workCommandId:'cmd-work-1'}}
  listeners.get('agent/inbox/inserted')?.({message:injected});listeners.get('agent/inbox/claimed')?.({message:injected,turn:3})
  assert.equal(memory.capturePrivateRead(agent).mode,'life','a spoofed historical marker must not reach the forced execution path')
- events.push({type:'command/run',data:{commandId:'cmd-work-fail',name:'work',source:{kind:'user'}}})
+ events.push({type:'command/run',data:{commandId:'cmd-work-fail',name:'fiat',source:{kind:'user'}}})
  failSteer=true
  assert.equal((await definition.handler({agent,rawInput:'未能排入的任务',commandId:'cmd-work-fail'})).kind,'error')
  assert.ok(failedMessage);assert.equal(isTrustedMainSessionWorkMessage(agent,{...failedMessage,source:{kind:'user',workCommandId:'cmd-work-fail'}}),false,'a failed steer revokes the binding even if the host preserves the source marker')
  failSteer=false;tamperTask=true
- events.push({type:'command/run',data:{commandId:'cmd-work-changed',name:'work',source:{kind:'user'}}})
+ events.push({type:'command/run',data:{commandId:'cmd-work-changed',name:'fiat',source:{kind:'user'}}})
  assert.equal((await definition.handler({agent,rawInput:'原始任务',commandId:'cmd-work-changed'})).kind,'error')
  assert.equal(queued.length,1,'an altered generated message must not enter the queue')
  tamperTask=false
+ events.push({type:'command/run',data:{commandId:'legacy-cmd',name:'work',source:{kind:'user'}}})
+ assert.equal((await definition.handler({agent,rawInput:'旧命令',commandId:'legacy-cmd'})).kind,'error')
+ for(const [i,termination] of ['stopping','replacement','unmount'].entries()){
+   const cmd='cmd-fiat-life-'+i
+   events.push({type:'command/run',data:{commandId:cmd,name:'fiat',source:{kind:'user'}}})
+   assert.equal((await definition.handler({agent,rawInput:'执行任务 '+i,commandId:cmd})).kind,'success')
+   const active=queued.at(-1),turnNumber=10+i
+   listeners.get('agent/inbox/inserted')?.({message:active});listeners.get('agent/inbox/claimed')?.({message:active,turn:turnNumber})
+   assert.equal(memory.capturePrivateRead(agent).mode,'work')
+   if(termination==='stopping')listeners.get('agent/turn-stopping')?.({turn:turnNumber,signal:{aborted:true}})
+   if(termination==='replacement')listeners.get('agent/inbox/inserted')?.({message:{...ordinary,id:'replacement'}})
+   if(termination==='unmount')memory.stop()
+   assert.equal(isTrustedMainSessionWorkMessage(agent,active),false,termination+' revokes original binding')
+ }
  const other={id:'other',session:{snapshotEvents:()=>events},steer:async()=>{}}
  assert.equal((await definition.handler({agent:other,rawInput:'执行其他工作',signal:{aborted:false},commandId:'cmd-work-1'})).kind,'error')
  assert.equal((await definition.handler({agent,rawInput:'   ',signal:{aborted:false},commandId:'cmd-work-2'})).kind,'error')
+})
+
+test('dev137 fiat registration refuses occupied or unverifiable command names',async()=>{
+ const {registerMainSessionWorkCommand}=await import('../lib/main-session-work-command.mjs')
+ const agent={},occupied={name:'fiat'},checks=[];let registrations=0
+ const opts={boundAgent:agent,createUserMessage:()=>{},logger:{warn(){}}}
+ const ctx={commands:{find(a,n){checks.push([a,n]);return occupied},register(){registrations++}}}
+ assert.equal(registerMainSessionWorkCommand({...opts,ctx}),null)
+ assert.deepEqual(checks,[[agent,'fiat']]);assert.equal(registrations,0)
+ assert.equal(registerMainSessionWorkCommand({...opts,ctx:{commands:{register(){registrations++}}}}),null)
+ assert.equal(registrations,0)
+ ctx.commands.find=()=>undefined;ctx.commands.register=spec=>{registrations++;assert.equal(spec.name,'fiat');return ()=>{}}
+ assert.equal(typeof registerMainSessionWorkCommand({...opts,ctx}),'function');assert.equal(registrations,1)
 })
 
 test('dev82 authenticated DM clarification carries previous utterance only, no authority, and expires on scope change',t=>{

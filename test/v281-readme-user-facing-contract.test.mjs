@@ -30,9 +30,9 @@ test('AGENTS retains mandatory user README editorial rule',()=>{
   assert.match(agents,/长期特色功能/)
   assert.match(agents,/未来规划须固定在致谢正上方/)
   assert.match(agents,/README 的读者是安装与使用大肥鱼的人/)
-  assert.match(agents,/DSH 原生 `\/work` 强制模式/)
+  assert.match(agents,/DSH 原生 `\/fiat` 强制模式/)
   assert.match(agents,/不调用 Life 接受\/拒绝\/延期意愿投票/)
-  assert.match(agents,/旧 `work:` 文本前缀退役/)
+  assert.match(agents,/旧 `\/work` 命令和 `work:` 文本前缀退役/)
 })
 
 
@@ -45,10 +45,11 @@ test('2.8.3 user-facing feature introduction is honest and uses a self-contained
  const willEnd=readme.indexOf('在「鱼鱼正在做」查看观察回放',willStart);
  assert.ok(willStart>readme.indexOf('## 🆕 2.8.3 让经历成为记忆')&&willEnd>willStart,'Main Session examples belong to the current feature section');
  const will=readme.slice(willStart,willEnd);
- for(const phrase of ['暂时不重发这张图','暂时不继续补看','不把那段内容带到公开评论里','不是固定回复模板','真实绑定的主 Session','/work','B站私信、评论、动态里的 `/work` 只是普通文字','脱敏诊断事实'])assert.ok(will.includes(phrase),`Main Session will/receipt boundary missing: ${phrase}`);
- assert.match(will,/不自动扩大任务权限|不是万能授权/,'/work must not be presented as blanket permission');
+ for(const phrase of ['暂时不重发这张图','暂时不继续补看','不把那段内容带到公开评论里','不是固定回复模板','真实绑定的主 Session','/fiat','B站私信、评论、动态里的 `/fiat` 只是普通文字','脱敏诊断事实'])assert.ok(will.includes(phrase),`Main Session will/receipt boundary missing: ${phrase}`);
+ assert.match(will,/不自动扩大任务权限|不是万能授权/,'/fiat must not be presented as blanket permission');
  assert.match(will,/不宣称真实意识/,'role autonomy must not be framed as literal consciousness')
- assert.match(will,/不调用 Life 的接受、拒绝或延期意愿投票/,'/work must be documented as force execution')
+ assert.match(will,/不调用 Life 的接受、拒绝或延期意愿投票/,'/fiat must be documented as force execution')
+ assert.match(will,/旧 `\/work` 已退役，不注册别名/);
  assert.match(will,/旧的 `work:` 文本前缀不再识别/,'legacy work: must be retired')
  assert.match(will,/开放式任务不会在开始时就对所有未知权限做一次总投票/,'ordinary mode must use progressive intention decisions');
  const svg=readFileSync(new URL('../docs/architecture/assets/283-perception-memory.svg',import.meta.url),'utf8');assert.match(svg,/<svg[^>]+viewBox=/);assert.match(svg,/<title /);assert.match(svg,/<desc /);assert.match(svg,/非实机截图/);assert.doesNotMatch(svg,/<script|<foreignObject|<image|(?:href=|xlink:href=)["']https?:\/\//);
