@@ -1,3 +1,4 @@
+%% dev.117：Life Memory 与 Social outbox 的入队、投影和结算共享跨进程异步文件锁；崩溃恢复只重放原 event/source 幂等键，不新增原始私信日志。
 %% dev.111：原主人自愿缓存图片通过无损 JSON 附件描述和宿主 image block；准备成功不代表客户端显示，原权限、证据、意愿、遗忘不变。
 %% dev.110：原补看作用域延续至视觉 MCP 实际请求；受信宿主错误阶段脱敏，不改变 Life 意愿、记忆准入或遗忘。
 %% dev.109：主 Session 原精确意愿领取前规范化宿主空回忆参数，原 Gateway、意愿、账号/隐私、遗忘不变；神经搜索默认三维命中。
@@ -163,6 +164,11 @@ flowchart TB
   wake["匿名 Life 事件引用｜仅提醒下轮考虑"]
   bridge["原进程回调 await 接收记忆入队｜不发送第二次"]
   outbox["原 Life Memory 协调器持久化补偿队列"]
+  outboxLock117["Life Memory outbox：入队/逐 sink 投影/结算共享跨进程异步锁"]
+  socialOutboxLock117["Social outbox：跨进程串行投影；已成功 sink 依原事件键幂等"]
+  replay117["进程崩溃后按原 eventKey/sourceKey/reflectionKey 安全重放"]
+  outbox --> outboxLock117 --> replay117
+  socialOutboxLock117 --> replay117
   episode["可衰减情节｜唯一视频槽与独立观察｜账号/私密/删除边界"]
   pending["可补偿；诊断不伪装已写入"]
   recall["实时账号/权限/遗忘过滤，再词法/向量检索"]

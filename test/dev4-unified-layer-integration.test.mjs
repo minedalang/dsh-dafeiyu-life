@@ -10,6 +10,8 @@ import {createSocialContextAssembler} from '../lib/social-context-assembler.mjs'
 import {createMemoryConsolidator} from '../lib/memory-consolidation.mjs'
 import {createLongTermMemory,__test as ltmTest} from '../lib/long-term-memory.mjs'
 import {allowedPath} from '../lib/data-backup.mjs'
+import {privateSessionReadTools,sessionOwnerWriteTools} from '../lib/life-action-protocol.mjs'
+import {registeredLifeTools,registeredLifeWrites} from '../lib/life-agent-read-runtime.mjs'
 
 const home=()=>mkdtempSync(join(tmpdir(),'dafeiyu-dev4-integrity-'))
 const BV='BV1bWHT6xEJg'
@@ -71,6 +73,46 @@ test('A03/A06: 仅认证主人 DM 可取得 owner-private；公开评论和陌�
  assert.equal(policy.canTrustComment({uid:'200',kind:'at'}),true)
  assert.equal(policy.canTrustComment({uid:'300',kind:'at'}),false)
  assert.equal(policy.shouldReadHot({kind:'at'}),true)
+})
+
+
+test('A07: 所有私密主 Session 读取都必须有统一披露路由，所有手动写工具都必须经过主人写入闸门',()=>{
+ const tools=registeredLifeTools('main-session'),byName=new Map(tools.map(x=>[x.action,x]))
+ for(const name of privateSessionReadTools())assert.equal(byName.get(name)?.disclosure,'private',`${name} must remain a registered private read`)
+ assert.deepEqual(tools.filter(x=>x.disclosure==='private').map(x=>x.action).sort(),privateSessionReadTools().sort())
+ const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const guarded=new Set([...source.matchAll(/callOwnerManual\('([^']+)'/g)].map(x=>x[1]))
+ assert.deepEqual([...guarded].sort(),sessionOwnerWriteTools().sort(),'every manual owner write adapter must route through callOwnerManual')
+ const autonomousWrites=registeredLifeWrites('episode')
+ assert.deepEqual(autonomousWrites.map(x=>x.action).sort(),['collect_video','comment_video','follow_creator','like_video'])
+ assert.ok(autonomousWrites.every(x=>x.risk==='write'&&typeof x.permissionFlag==='string'&&x.executorTool))
+ assert.deepEqual(registeredLifeWrites('main-session'),[],'Episode auto-writes cannot be silently exposed as main-session manual writes')
+})
+
+
+test('A05: 两个 Life Memory coordinator 实例并发入队时不丢事件或重复投影',async()=>{
+ const dir=home(),seen={life:[],candidate:[]}
+ try{
+  const make=()=>createLifeMemoryCoordinator({dataDir:dir,logger:{warn(){}},
+   memoryGateway:{recordEvents:events=>{seen.life.push(...events.map(x=>x.key));return {ok:true}}},
+   lifeReflection:{addEvents:events=>{seen.candidate.push(...events.map(x=>x.key));return {ok:true}}}})
+  const a=make(),b=make(),one={kind:'social',key:'social:200:parallel-one',actorUid:'200',bvid:BV,text:'公开事件一',at:1001},two={kind:'social',key:'social:200:parallel-two',actorUid:'200',bvid:BV,text:'公开事件二',at:1002}
+  const results=await Promise.all([a.recordEvents([one]),b.recordEvents([two])])
+  assert.ok(results.every(x=>x.ok),JSON.stringify(results))
+  assert.equal(a.status().pending,0);assert.deepEqual(seen.life.sort(),[one.key,two.key].sort());assert.deepEqual(seen.candidate.sort(),[one.key,two.key].sort())
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('A05: 两个 Social coordinator 实例并发入队时不覆盖彼此的 durable outbox',async()=>{
+ const dir=home(),seen=[]
+ try{
+  const make=()=>createSocialInteractionCoordinator({dataDir:dir,logger:{warn(){}},recordRelationship:async row=>{await new Promise(resolve=>setTimeout(resolve,8));seen.push(row.eventId);return {ok:true}}})
+  const a=make(),b=make(),at=Date.now()
+  const results=await Promise.all([a.record({type:'incoming',source:'dm',role:'friend',actorUid:'200',eventKey:'parallel-dm-a',at}),
+   b.record({type:'incoming',source:'dm',role:'friend',actorUid:'200',eventKey:'parallel-dm-b',at:at+1})])
+  assert.ok(results.every(x=>x.ok),JSON.stringify(results))
+  assert.equal(a.status().pending,0);assert.equal(new Set(seen).size,2);assert.equal(seen.length,2)
+ }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
 test('A11: 默认每天30条，旧事实替换、重复强化不占新增额度',()=>{

@@ -1,3 +1,4 @@
+%% dev.117：Universal Episode 步骤结构严格校验，损坏行 fail closed 保留原账本；Planner 每小时按当前账号清理过期临时 Episode session。
 %% dev.111：原主人自愿缓存图片通过无损 JSON 附件描述和宿主 image block；准备成功不代表客户端显示，原权限、证据、意愿、遗忘不变。
 %% dev.110：原补看作用域延续至视觉 MCP 实际请求；受信宿主错误阶段脱敏，不改变 Life 意愿、记忆准入或遗忘。
 %% dev.109：主 Session 原精确意愿领取前规范化宿主空回忆参数，原 Gateway、意愿、账号/隐私、遗忘不变；神经搜索默认三维命中。
@@ -146,6 +147,10 @@ flowchart TB
   reflectionReceipt["反思批次真实处理回执：零条长期认识也算真实反思"]
   videoFeedback["新视频启动冷却中：Life 仍可只读考虑已完成轮次反馈"]
   record["createUniversalLifeEpisodes｜只保存当前账号匿名摘要/因果步骤 + 允许的归属枚举"]
+  strictStepValidation117["Episode row/step 严格结构校验；损坏行不静默过滤或覆盖"]
+  episodeSessionPrune117["临时 Episode session：Planner 每小时清理当前账号过期文件"]
+  record --> strictStepValidation117 --> context
+  menu -.-> episodeSessionPrune117
   context["当前片段最多五个已核验步骤；历史可跨段关联"]
   due["有原账号可执行目标且至少两分钟后才优先唤醒"]
   menu["Life 自选合法原动作/休息；视频可选 observe_video standard/deep，不自动取帧；不增加权限"]
