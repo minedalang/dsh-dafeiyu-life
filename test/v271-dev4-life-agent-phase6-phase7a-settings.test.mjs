@@ -104,6 +104,9 @@ test('independent owner controls preserve schedule and grants; stale scope canno
  const life=planRuntimeControl(cfg,{control:'life',enabled:true,revision:s.revision},scope,true)
  assert.deepEqual(life,{lifeAgentMode:'active',autonomousPlannerEnabled:true,peakValley:false})
  const next={...cfg,...life};assert.equal(next.autonomousPlannerMinutes,90);assert.equal(next.dmStrangerAutonomyEnabled,false)
+ const lifePaused={...next,...planRuntimeControl(next,{control:'life',enabled:false,revision:runtimeControls(next,scope,true).revision},scope,true)}
+ assert.equal(runtimeControls(lifePaused,scope,true).lifeEnabled,false);assert.equal(runtimeControls(lifePaused,scope,true).repliesEnabled,true)
+ assert.equal(createSocialPolicyGate({getConfig:()=>lifePaused}).canSendDm({uid:'123',trusted:true}).allowed,true)
  const state=runtimeControls(next,scope,true),body={control:'replies',enabled:false,revision:state.revision}
  assert.throws(()=>planRuntimeControl(next,body,'2:scope',true),/状态已变化/)
  const paused={...next,...planRuntimeControl(next,body,scope,true)};assert.equal(runtimeControls(paused,scope,true).lifeEnabled,true)

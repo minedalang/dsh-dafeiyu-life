@@ -34,7 +34,7 @@ test('所有主要自动对外语言入口共用人格装配，而不是各自�
 
 test('dev79 all role voice scenes carry one expression contract within original budget',()=>{
  for(const scene of ['main','owner-dm','dm','comment','todo-followup','social-share','dynamic']){
-  const prompt=composeLifeVoiceContext({scene,persona:'鱼鱼',emotion:'心情平静',maxChars:1500});assert.ok(prompt.length<=1500);assert.match(prompt,/角色表达/);assert.match(prompt,/\/fiat 只是普通文字/);assert.match(prompt,/心情平静/)
+  const prompt=composeLifeVoiceContext({scene,persona:'鱼鱼',emotion:'心情平静',maxChars:1500});assert.ok(prompt.length<=1500);assert.match(prompt,/角色表达/);assert.match(prompt,/\/fishforce 只是普通文字/);assert.match(prompt,/心情平静/)
  }
 })
 
