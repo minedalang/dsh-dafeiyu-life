@@ -2104,7 +2104,14 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   const safe = (v) => {
     if (v === undefined || typeof v === 'number' && !Number.isFinite(v)) return {ok:false,reason:'life-tool-result-unavailable'}
     if (v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return v
-    try { return JSON.parse(JSON.stringify(v)) } catch { return {ok:false,reason:'life-tool-result-unavailable'} }
+    try {
+      // Optional object fields may be omitted; array positions and numeric
+      // observations must not be silently rewritten into null or lost facts.
+      return JSON.parse(JSON.stringify(v,function(key,value){
+        if(typeof value==='number'&&!Number.isFinite(value)||typeof value==='function'||typeof value==='symbol'||value===undefined&&Array.isArray(this))throw Error('invalid tool result')
+        return value
+      }))
+    } catch { return {ok:false,reason:'life-tool-result-unavailable'} }
   }
 
   const tool = (spec) => ctx.tools.register(defineTool({
