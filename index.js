@@ -136,7 +136,7 @@ import { selectSearchVideos } from './lib/owner-dm-agent.mjs'
 import { selectRelevantSearchVideos } from './lib/todo-search-context.mjs'
 import { createOwnerDmActionLedger, OWNER_DM_ACTION_FLAGS } from './lib/owner-dm-actions.mjs'
 import { createOwnerDmAgent } from './lib/owner-dm-agent.mjs'
-import {observedVideoFromRead,verifiedVideoObservation,unifiedLegacySocialChoice} from './lib/life-action-protocol.mjs'
+import {observedVideoFromRead,verifiedVideoObservation,unifiedLegacySocialChoice,isPrivateSessionRead} from './lib/life-action-protocol.mjs'
 import { validateOwnerRosterUpdate } from './lib/owner-identity.mjs'
 import { collectLocalLifeEvents } from './lib/local-life-source.mjs'
 import {buildVideoExplorationEvent,buildFreshVideoDetails} from './lib/video-experience.mjs'
@@ -2104,7 +2104,13 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     ...spec,
     output: textOutput,
     async execute(args, exec) {
-      const privateRead=registeredLifeTool('main-session',spec.name)?.disclosure==='private'
+      const registeredTool=registeredLifeTool('main-session',spec.name)
+      // A host adapter added to the private-read inventory must never fall
+      // through to its raw executor when the unified main-session route is
+      // missing. Fail closed instead of silently bypassing Life disclosure.
+      if(isPrivateSessionRead(spec.name)&&registeredTool?.disclosure!=='private')
+        return safe({ok:false,blocked:true,reason:'private-read-not-registered'})
+      const privateRead=registeredTool?.disclosure==='private'
       const rolePrivate=privateRead&&sessionIntegration.getCapabilities()?.persona===true
       const privateTurn=privateRead?longTermMemory?.capturePrivateRead(exec?.agent):null
       const present=result=>safe(rolePrivate?projectBoundPrivateReadForRole(result,privateTurn):result)
@@ -7684,7 +7690,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     },
     invokeModel: (prompt,maxChars,opt={}) => invokeInteractionPrompt(prompt,maxChars,{...opt,modelRoute:'reflection'}),
     commitMemories: (items) => longTermMemory.addReflectedMemories(items),
-    onEmotion: ({mood,intensity,source='life-reflection',summary=''})=>{try{emotionalState.update({mood,intensity,source,summary});if(emotionRecall){scheduleEmotionRecall()}}catch(e){log('人生反思情绪更新失败：'+String(e?.message||e).slice(0,100))}},
+    onEmotion: ({mood,intensity,source='life-reflection',summary='',eventKey=''})=>{try{const result=emotionalState.update({mood,intensity,source,summary,eventKey});if(result?.duplicate!==true&&emotionRecall){scheduleEmotionRecall()}return result}catch(e){log('人生反思情绪更新失败：'+String(e?.message||e).slice(0,100));return {ok:false}}},
     logger: {warn:(m)=>log('⚠️ '+m),info:(m)=>log(m)},
   })
   lifeReflection.start()

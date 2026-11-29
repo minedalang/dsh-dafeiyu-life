@@ -1,3 +1,4 @@
+%% dev.117：反思候选文件读改写加锁，模型反思跨进程单实例；私密认识使用 batch/slot reflectionKey，情绪投影使用持久 appliedEventKeys；重启可安全幂等重放。
 %% dev.111：原主人自愿缓存图片通过无损 JSON 附件描述和宿主 image block；准备成功不代表客户端显示，原权限、证据、意愿、遗忘不变。
 %% dev.110：原补看作用域延续至视觉 MCP 实际请求；受信宿主错误阶段脱敏，不改变 Life 意愿、记忆准入或遗忘。
 %% dev.109：主 Session 原精确意愿领取前规范化宿主空回忆参数，原 Gateway、意愿、账号/隐私、遗忘不变；神经搜索默认三维命中。
@@ -165,6 +166,11 @@ flowchart LR
     video["video：browse_home／use_capability；不是已观看数"]
     reviewFeedback["review_video_feedback：读已完成轮次反馈；不会再启动或外发"]
     reflection["reflection：真实可执行反思；不是 pending 大于阈值"]
+    reflectionClaim117["反思跨进程 claim + 候选文件短锁；同一批只允许一个模型调用"]
+    privateReplay117["私密认识 reflectionKey=batch/slot；进程重启重放不重复写入"]
+    emotionReceipt117["emotional-state.appliedEventKeys：持久情绪幂等回执；reset 保留回执"]
+    reflection --> reflectionClaim117 --> privateReplay117
+    reflectionClaim117 --> emotionReceipt117
     ownerChat["talk_to_owner：已核验经历或自发谈话意愿；允许跳过、不保证送达"]
     eventRefs["eventRefs：匿名事件引用 + 公平重考虑；不代表成功回执"]
   end

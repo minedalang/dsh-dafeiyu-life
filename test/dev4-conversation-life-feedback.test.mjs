@@ -94,3 +94,15 @@ test('dev.4 main Session optional mood tool needs a genuine new user turn, is bo
  assert.equal(observed.filter(x=>x.incoming).length,2)
  m.stop()
 }))
+
+test('dev117: life-reflection mood projection is idempotent after a committed reflection is replayed',()=>run(dir=>{
+ const key='c'.repeat(32),first=createEmotionalState({dataDir:dir,now:()=>Date.parse('2026-11-28T12:00:00Z')}),second=createEmotionalState({dataDir:dir,now:()=>Date.parse('2026-11-28T12:01:00Z')})
+ const committed=first.update({mood:'warm',intensity:2,source:'life-reflection',summary:'来自一次真实反思',eventKey:key})
+ assert.equal(committed.ok,true);assert.equal(committed.duplicate,undefined)
+ for(let i=0;i<120;i++)second.update({mood:'curious',intensity:1,source:'social-reflection',eventKey:(i+1).toString(16).padStart(32,'0')})
+ const replayed=second.update({mood:'sad',intensity:3,source:'life-reflection',summary:'重试时模型产生了不同表述',eventKey:key})
+ assert.equal(replayed.ok,true);assert.equal(replayed.duplicate,true)
+ const after=second.snapshot();assert.equal(after.mood,'curious');assert.equal(after.history.length,24)
+ assert.doesNotMatch(JSON.stringify(after),/eventKey|cccccccccccccccccccccccccccccccc/)
+ second.reset();assert.equal(second.update({mood:'sad',intensity:3,source:'life-reflection',eventKey:key}).duplicate,true)
+}))

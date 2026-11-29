@@ -734,6 +734,24 @@ test('partial source admission rejects invented anchors and private samples rema
 })
 
 
+
+test('async durable ledger lock remains held across awaited sinks and serializes a second writer',async()=>{
+ const {withDurableFileLockAsync}=await import('../lib/durable-file-lock.mjs')
+ const dir=mkdtempSync(join(tmpdir(),'async-durable-lock-')),lock=join(dir,'ledger.lock')
+ let releaseFirst,startedFirst
+ const started=new Promise(resolve=>{startedFirst=resolve}),gate=new Promise(resolve=>{releaseFirst=resolve})
+ let secondEntered=false
+ try{
+  const first=withDurableFileLockAsync(lock,async()=>{startedFirst();await gate;return 'first'},{staleMs:5000})
+  await started
+  const second=withDurableFileLockAsync(lock,async()=>{secondEntered=true;return 'second'},{staleMs:5000,waitMs:1000,retryMs:10})
+  await new Promise(resolve=>setTimeout(resolve,30))
+  assert.equal(secondEntered,false,'the lock must not be released when the callback first returns a Promise')
+  releaseFirst()
+  assert.equal(await first,'first');assert.equal(await second,'second');assert.equal(secondEntered,true);assert.equal(existsSync(lock),false)
+ }finally{releaseFirst?.();rmSync(dir,{recursive:true,force:true})}
+})
+
 test('detail revocations preserve the union across independent stores and reject a busy revocation writer',async()=>{
  const {createLifeMemoryDetailStore}=await import('../lib/life-memory-details.mjs')
  const {withDurableFileLock}=await import('../lib/durable-file-lock.mjs')

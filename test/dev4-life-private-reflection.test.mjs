@@ -96,3 +96,55 @@ test('dev116: social projection read failure cannot permanently latch busy',asyn
   assert.equal((await social.flush()).pending,0);assert.equal(writes,2)
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+
+test('dev117: concurrent reflection instances share one durable claim and only one model call',async()=>{
+ const dir=mk(),memory=createLifeMemoryGateway({dataDir:dir,getConfig:config,now:()=>at,getAccountTag:()=>ACCOUNT_TAG})
+ const one=preparePrivateLifeEvent({source:'friend-dm',role:'friend',uid:'456',accountTag:ACCOUNT_TAG,eventId:'parallel-one',text:'我们以前一起玩游戏',at})
+ const two=preparePrivateLifeEvent({source:'friend-dm',role:'friend',uid:'456',accountTag:ACCOUNT_TAG,eventId:'parallel-two',text:'我们之前一起讨论过游戏',at:at+1})
+ let calls=0
+ const make=()=>createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:memory,now:()=>at+10,getAccountTag:()=>ACCOUNT_TAG,commitMemories:()=>({added:0,rows:[]}),
+  invokeModel:async()=>{calls++;await new Promise(resolve=>setTimeout(resolve,30));return JSON.stringify({memories:[],note:'完成本轮评估',mood_update:{mood:'neutral',intensity:0}})},logger:{warn(){}}})
+ try{
+  memory.recordEvents([one,two]);const a=make(),b=make();a.addEvents([one,two],{accountTag:ACCOUNT_TAG});b.addEvents([one,two],{accountTag:ACCOUNT_TAG})
+  const [first,second]=await Promise.all([a.reflect({force:true}),b.reflect({force:true})])
+  assert.equal(first.ok,true);assert.equal(second.skipped,'busy');assert.equal(calls,1)
+  assert.equal(a.list().filter(x=>x.status==='pending').length,0)
+ }finally{memory.close();rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev117: private reflection replay after a committed-write interruption is idempotent across instances',async()=>{
+ const dir=mk(),memory=createLifeMemoryGateway({dataDir:dir,getConfig:config,now:()=>at,getAccountTag:()=>ACCOUNT_TAG})
+ const first=preparePrivateLifeEvent({source:'friend-dm',role:'friend',uid:'456',accountTag:ACCOUNT_TAG,eventId:'crash-one',text:'我们以前一起玩游戏',at})
+ const second=preparePrivateLifeEvent({source:'friend-dm',role:'friend',uid:'456',accountTag:ACCOUNT_TAG,eventId:'crash-two',text:'我们之前一起讨论过游戏',at:at+1})
+ let modelCalls=0,interrupt=true
+ const original=memory.recordPrivateInsights.bind(memory)
+ memory.recordPrivateInsights=items=>{const result=original(items);if(interrupt){interrupt=false;throw Error('simulated-process-loss-after-private-commit')}return result}
+ const make=()=>createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:memory,now:()=>at+10,getAccountTag:()=>ACCOUNT_TAG,
+  commitMemories:()=>{throw Error('private insights must never enter public identity memory')},
+  invokeModel:async prompt=>{modelCalls++;const rows=JSON.parse(prompt.match(/<candidate_data>(.*?)<\/candidate_data>/s)[1]);return JSON.stringify({memories:[{candidate_ids:rows.map(x=>x.id),kind:'shared-experience',insight:modelCalls===1?'我记得对方曾与我一起讨论游戏，这是第一次提交的认识':'我发现对方曾与我一起玩游戏，这是重启后的不同表述',behavior:'',importance:.62,tags:[]}],note:'',mood_update:{mood:'neutral',intensity:0}})},logger:{warn(){}}})
+ try{
+  memory.recordEvents([first,second])
+  const a=make();a.addEvents([first,second],{accountTag:ACCOUNT_TAG})
+  const interrupted=await a.reflect({force:true});assert.equal(interrupted.ok,false);assert.equal(interrupted.failureCode,'reflection-storage-failed')
+  assert.equal(memory.privateInsights({domain:'bili-dm',role:'friend',actorUid:'456',query:'游戏'}).length,1)
+  const b=make();b.addEvents([first,second],{accountTag:ACCOUNT_TAG})
+  const recovered=await b.reflect({force:true});assert.equal(recovered.ok,true);assert.equal(modelCalls,2)
+  const insights=memory.privateInsights({domain:'bili-dm',role:'friend',actorUid:'456',query:'游戏'})
+  assert.equal(insights.length,1);assert.match(insights[0].text,/第一次提交/);assert.doesNotMatch(insights[0].text,/重启后的不同表述/)
+  const stored=JSON.parse(readFileSync(join(dir,'life-memory','private-insights.json'),'utf8'))
+  assert.equal(stored.rows.filter(x=>x.reflectionKey).length,1)
+ }finally{memory.close();rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev117: reflection status reports an unavailable candidate ledger instead of a false empty success',()=>{
+ const dir=mk(),memory=createLifeMemoryGateway({dataDir:dir,getConfig:config,now:()=>at,getAccountTag:()=>ACCOUNT_TAG})
+ const reflection=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:memory,commitMemories:()=>({added:0,rows:[]}),invokeModel:async()=>{throw Error('model must not be called')},now:()=>at,logger:{warn(){}}})
+ try{
+  writeFileSync(reflection.file,'{"schema":1,"candidates":{}}\\n')
+  const before=readFileSync(reflection.file,'utf8'),status=reflection.status()
+  assert.equal(status.ok,false);assert.equal(status.ledgerAvailable,false);assert.equal(status.reason,'candidate-ledger-unavailable');assert.equal(status.pending,null)
+  assert.equal(readFileSync(reflection.file,'utf8'),before,'diagnostics must not replace the unreadable ledger')
+  assert.match(readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8'),/data\.ledgerAvailable===false/,'the UI must not present an unreadable ledger as an empty queue')
+ }finally{memory.close();rmSync(dir,{recursive:true,force:true})}
+})

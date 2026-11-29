@@ -5,6 +5,7 @@
 ## 一、系统全景
 
 ```mermaid
+%% dev.117：主 Session 私密读取清单缺失注册时 fail closed；主人手动写工具清单完整覆盖原授权入口；反思与经历 outbox 使用跨进程锁和稳定幂等回执。
 %% dev.111：原主人自愿缓存图片通过无损 JSON 附件描述和宿主 image block；准备成功不代表客户端显示，原权限、证据、意愿、遗忘不变。
 %% dev.110：原补看作用域延续至视觉 MCP 实际请求；受信宿主错误阶段脱敏，不改变 Life 意愿、记忆准入或遗忘。
 %% dev.109：主 Session 原精确意愿领取前规范化宿主空回忆参数，原 Gateway、意愿、账号/隐私、遗忘不变；神经搜索默认三维命中。
@@ -220,6 +221,11 @@ flowchart TB
   privateExtract24["私信片段提炼：原代际、短锁认领、记忆协调器"]
   autoSessionScope24 -.-> todoFollowup24
   autoSessionScope24 -.-> privateExtract24
+  privateReadRegistry117["主 Session 私密读取注册表：缺失披露路由时拒绝原始工具回退"]
+  ownerWriteRegistry117["主人手动写工具清单：每项必须经 callOwnerManual 与原一次性授权"]
+  autoSessionScope24 -.-> privateReadRegistry117
+  privateReadRegistry117 -.->|统一披露与原代际复核| privateExtract24
+  ownerWriteRegistry117 -.->|不新增权限，只检查原写入闸门完整性| socialWrite
   dynamicScope24["自主动态：意愿与草稿代际；发布前门禁"]
   invitationScope24["社交邀请：自动只读审阅代际；显式诊断不发起读取"]
   localCollect24["初次/定时经历扫描：原协调器；已完成视频仍结算"]
@@ -701,6 +707,7 @@ episodeContinuation -.-> decisionBoundary57
 ## 二、八类候选细目
 
 ```mermaid
+%% dev.117：反思候选文件读改写加锁，模型反思跨进程单实例；私密认识使用 batch/slot reflectionKey，情绪投影使用持久 appliedEventKeys；重启可安全幂等重放。
 %% dev.111：原主人自愿缓存图片通过无损 JSON 附件描述和宿主 image block；准备成功不代表客户端显示，原权限、证据、意愿、遗忘不变。
 %% dev.110：原补看作用域延续至视觉 MCP 实际请求；受信宿主错误阶段脱敏，不改变 Life 意愿、记忆准入或遗忘。
 %% dev.109：主 Session 原精确意愿领取前规范化宿主空回忆参数，原 Gateway、意愿、账号/隐私、遗忘不变；神经搜索默认三维命中。
@@ -868,6 +875,11 @@ flowchart LR
     video["video：browse_home／use_capability；不是已观看数"]
     reviewFeedback["review_video_feedback：读已完成轮次反馈；不会再启动或外发"]
     reflection["reflection：真实可执行反思；不是 pending 大于阈值"]
+    reflectionClaim117["反思跨进程 claim + 候选文件短锁；同一批只允许一个模型调用"]
+    privateReplay117["私密认识 reflectionKey=batch/slot；进程重启重放不重复写入"]
+    emotionReceipt117["emotional-state.appliedEventKeys：持久情绪幂等回执；reset 保留回执"]
+    reflection --> reflectionClaim117 --> privateReplay117
+    reflectionClaim117 --> emotionReceipt117
     ownerChat["talk_to_owner：已核验经历或自发谈话意愿；允许跳过、不保证送达"]
     eventRefs["eventRefs：匿名事件引用 + 公平重考虑；不代表成功回执"]
   end
@@ -1084,6 +1096,7 @@ planner -.-> candidateDecision57
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% dev.117：Life Memory 与 Social outbox 的入队、投影和结算共享跨进程异步文件锁；崩溃恢复只重放原 event/source 幂等键，不新增原始私信日志。
 %% dev.111：原主人自愿缓存图片通过无损 JSON 附件描述和宿主 image block；准备成功不代表客户端显示，原权限、证据、意愿、遗忘不变。
 %% dev.110：原补看作用域延续至视觉 MCP 实际请求；受信宿主错误阶段脱敏，不改变 Life 意愿、记忆准入或遗忘。
 %% dev.109：主 Session 原精确意愿领取前规范化宿主空回忆参数，原 Gateway、意愿、账号/隐私、遗忘不变；神经搜索默认三维命中。
@@ -1249,6 +1262,11 @@ flowchart TB
   wake["匿名 Life 事件引用｜仅提醒下轮考虑"]
   bridge["原进程回调 await 接收记忆入队｜不发送第二次"]
   outbox["原 Life Memory 协调器持久化补偿队列"]
+  outboxLock117["Life Memory outbox：入队/逐 sink 投影/结算共享跨进程异步锁"]
+  socialOutboxLock117["Social outbox：跨进程串行投影；已成功 sink 依原事件键幂等"]
+  replay117["进程崩溃后按原 eventKey/sourceKey/reflectionKey 安全重放"]
+  outbox --> outboxLock117 --> replay117
+  socialOutboxLock117 --> replay117
   episode["可衰减情节｜唯一视频槽与独立观察｜账号/私密/删除边界"]
   pending["可补偿；诊断不伪装已写入"]
   recall["实时账号/权限/遗忘过滤，再词法/向量检索"]
@@ -1531,6 +1549,7 @@ planner -.-> sharedCycle103 --> liveDecision57
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% dev.117：Universal Episode 步骤结构严格校验，损坏行 fail closed 保留原账本；Planner 每小时按当前账号清理过期临时 Episode session。
 %% dev.111：原主人自愿缓存图片通过无损 JSON 附件描述和宿主 image block；准备成功不代表客户端显示，原权限、证据、意愿、遗忘不变。
 %% dev.110：原补看作用域延续至视觉 MCP 实际请求；受信宿主错误阶段脱敏，不改变 Life 意愿、记忆准入或遗忘。
 %% dev.109：主 Session 原精确意愿领取前规范化宿主空回忆参数，原 Gateway、意愿、账号/隐私、遗忘不变；神经搜索默认三维命中。
@@ -1679,6 +1698,10 @@ flowchart TB
   reflectionReceipt["反思批次真实处理回执：零条长期认识也算真实反思"]
   videoFeedback["新视频启动冷却中：Life 仍可只读考虑已完成轮次反馈"]
   record["createUniversalLifeEpisodes｜只保存当前账号匿名摘要/因果步骤 + 允许的归属枚举"]
+  strictStepValidation117["Episode row/step 严格结构校验；损坏行不静默过滤或覆盖"]
+  episodeSessionPrune117["临时 Episode session：Planner 每小时清理当前账号过期文件"]
+  record --> strictStepValidation117 --> context
+  menu -.-> episodeSessionPrune117
   context["当前片段最多五个已核验步骤；历史可跨段关联"]
   due["有原账号可执行目标且至少两分钟后才优先唤醒"]
   menu["Life 自选合法原动作/休息；视频可选 observe_video standard/deep，不自动取帧；不增加权限"]

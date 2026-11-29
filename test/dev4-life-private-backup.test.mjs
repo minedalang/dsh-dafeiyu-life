@@ -4,8 +4,9 @@ import {mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
+import {createEmotionalState} from '../lib/emotional-state.mjs'
 import {preparePrivateLifeEvent} from '../lib/life-private-policy.mjs'
-import {createBackup,createLifeMemoryBackup,restoreBackupFiles} from '../lib/data-backup.mjs'
+import {createBackup,createLifeMemoryBackup,restoreBackupFiles,restoreLifeMemoryBackup} from '../lib/data-backup.mjs'
 
 const at=Date.parse('2026-11-01T00:00:00Z')
 const fixture=()=>{
@@ -37,4 +38,25 @@ test('导入通用备份不会把本机私密可衰减经历误删除或复活',
   assert.equal(memory.recall({query:'轻松',domain:'main-session',role:'owner'}).length,1)
   assert.equal(memory.privateInsights({domain:'main-session',role:'owner',query:'尊重'}).length,1)
  }finally{memory.close();rmSync(root,{recursive:true,force:true})}
+})
+
+
+test('dev117 private reflection and mood idempotency receipts survive an explicit private-memory backup',()=>{
+ const source=mkdtempSync(join(tmpdir(),'dsh-private-backup-receipts-')),target=mkdtempSync(join(tmpdir(),'dsh-private-restore-receipts-'))
+ const account='a'.repeat(16),reflectionKey='pr-'+'b'.repeat(64)+'-0',eventKey='c'.repeat(32)
+ const memory=createLifeMemoryGateway({dataDir:source,getConfig:()=>({}),now:()=>at,getAccountTag:()=>account})
+ const event=preparePrivateLifeEvent({source:'owner-dm',role:'owner',uid:'123',accountTag:account,eventId:'receipt-backup',text:'我今天累了，想轻松聊天',at})
+ try{
+  memory.recordEvents([event]);memory.recordPrivateInsights([{sourceKey:event.key,visibility:event.visibility,subjectUid:event.subjectUid,
+   text:'我发现尊重对方明确表达的交流节奏很重要，以后我会更耐心地交流',reflectionKey}])
+  const emotion=createEmotionalState({dataDir:source,now:()=>at});emotion.update({mood:'warm',intensity:2,source:'life-reflection',eventKey})
+  const backup=createLifeMemoryBackup(source)
+  assert.equal(JSON.parse(backup.files['life-memory/private-insights.json']).rows[0].reflectionKey,reflectionKey)
+  assert.ok(JSON.parse(backup.files['life-memory/emotional-state.json']).appliedEventKeys.includes(eventKey))
+  restoreLifeMemoryBackup(target,backup)
+  const restoredEmotion=createEmotionalState({dataDir:target,now:()=>at+1000})
+  assert.equal(restoredEmotion.update({mood:'sad',intensity:3,source:'life-reflection',eventKey}).duplicate,true)
+  const restoredMemory=createLifeMemoryGateway({dataDir:target,getConfig:()=>({}),now:()=>at,getAccountTag:()=>account})
+  try{assert.equal(restoredMemory.privateInsights({domain:'main-session',role:'owner',query:'交流'}).length,1)}finally{restoredMemory.close()}
+ }finally{memory.close();rmSync(source,{recursive:true,force:true});rmSync(target,{recursive:true,force:true})}
 })
