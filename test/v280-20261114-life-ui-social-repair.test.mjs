@@ -58,7 +58,7 @@ test('verified B站 comment pictures preserve up to three independent images wit
  assert.deepEqual(wrapped[0].imageUrls,[P0,P1])
  assert.match(index,/imageUrls:\[\.\.\.new Set\(\[\.\.\.\(Array\.isArray\(row\.imageUrls\)/)
  assert.match(index,/const visualReq=await addIncomingPictureObservation\(req\)/)
- assert.match(index,/const visualRow=await addIncomingPictureObservation/)
+ assert.match(index,/const visualRow=ctx\.privacyGuard\?row:await addIncomingPictureObservation/)
 })
 
 test('a top-level verified comment is visibly distinguished from a reply but no cause is fabricated',()=>{

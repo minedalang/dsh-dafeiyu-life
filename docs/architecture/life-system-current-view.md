@@ -5,6 +5,7 @@
 ## 一、系统全景
 
 ```mermaid
+%% dev.121：公开表达仅最小熟悉度；受保护普通批次及可信评论使用独立语义审查，原意愿/授权不变。
 %% dev.120：既有隐私 guard 贯穿批处理、Voice 和最终真实外发格式；原工具及授权不变。
 %% dev.119：原主 Session JSON 嵌套无效值拒绝；社交上下文最终 persona 后复核原账号/代际/角色。
 %% dev.118：原注册路由不变；数字目标严格保留、无效结果失败、私密回执与角色表达分离。
@@ -710,6 +711,7 @@ episodeContinuation -.-> decisionBoundary57
 ## 二、八类候选细目
 
 ```mermaid
+%% dev.121：受保护可信评论跳过可选材料与图片观察，Voice 不接收联系人 UID；真实作用域复核。
 %% dev.120：受保护批次不派发可选检索；失败场景或缺失按需读取行不冒充空结果。
 %% dev.119：公开回忆行仅公开评论投影，不把私信内部回忆标记公开；原意愿、人格与候选策略不变。
 %% dev.118：合并意愿保留当前真实候选证据，隔离混合私信场景材料；原 current 回调贯穿模型，失效不交付。
@@ -1102,6 +1104,7 @@ planner -.-> candidateDecision57
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% dev.121：公开回忆不再向表达交付私密主题、认识或遗留私密行，仅布尔熟悉线索。
 %% dev.120：原 Life/Social outbox 只保留故障阶段，Life 导出诊断脱敏；周期补偿合并在途请求。
 %% dev.119：社交上下文及批处理日志保留原故障阶段，省略任意 provider 异常正文；原回执和记忆生命周期不变。
 %% dev.118：原持久准入 token 结束后结算，首个真实发送回执失败时仅补偿原回执；符号链接锁拒绝回收。
@@ -1337,7 +1340,7 @@ flowchart TB
   privateBatch["安静期/话题收尾/容量触发：完整生活代际提炼；暂停释放原认领，失败退避、成功删除原文"]
   privateFading["原 private-social 可衰减记忆：账号标记 + 私密域/UID 隔离"]
   privateReflection["私密反思：有来源的共同话题 → 受限 privateInsights；不写公开长期记忆"]
-  privateUnderstanding["compact 公开评论：同账号同 UID 的私下熟悉线索；按需回忆"]
+  privateUnderstanding["公开评论：同账号同 UID 的布尔熟悉线索；仅公开回忆"]
   publicReplyFence["公开表达边界：可自然熟悉，禁止透露私聊；原发送权限与回执不变"]
   privateMode24["原代际复核：暂停保留原片段和期限；已接受经历照常结算"]
   privateMode24 -.-> privateBatch
@@ -1348,14 +1351,14 @@ flowchart TB
 %% @code privateMode24 | lib/private-conversation-experiences.mjs | const releasePaused=
   privateFading -.-> privateReflection
   privateFading -.->|未遗忘且可访问| privateUnderstanding
-  privateReflection -.->|受限认识，只用于内部理解| privateUnderstanding
+  privateReflection -.->|受限认识，仅投影是否熟悉| privateUnderstanding
   privateUnderstanding -.-> publicReplyFence
   %% @code verifiedDmInput | index.js | onConfirmedMessage:async
   %% @code privateBuffer | lib/private-conversation-experiences.mjs | export function createPrivateConversationExperiences
   %% @code privateBatch | lib/private-conversation-experiences.mjs | async function tick()
   %% @code privateFading | lib/life-memory-gateway.mjs | function accessible
   %% @code privateReflection | lib/life-reflection.mjs | function validateOutput
-  %% @code privateUnderstanding | lib/social-context-assembler.mjs | privateUnderstandingContext
+  %% @code privateUnderstanding | lib/social-context-assembler.mjs | privateFamiliarity
   %% @code publicReplyFence | lib/interaction-privacy.mjs | export function publicPrivateDisclosureRisk
   universalCausal -.->|仅提供可信行为上下文| planner
   episode --> growth
@@ -1558,6 +1561,7 @@ planner -.-> sharedCycle103 --> liveDecision57
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% dev.121：语义审查仅确认拟发送内容，不生成动作、替代回复或第二意愿；原 Episode 不变。
 %% dev.120：受保护表达不产生主动续聊建议；原 Episode、意愿和未知外发冻结不变。
 %% dev.119：原工具循环与跨轮接线不变；社交最终作用域、工具结果和隐私投影补齐，不增加权限。
 %% dev.118：原共享目录与 Episode 写授权不变；当前/过期作用域及跨场景派发矩阵复核，不扩大写入或跨轮权限。
