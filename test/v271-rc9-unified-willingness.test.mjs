@@ -262,3 +262,20 @@ test('dev116: original owner turn revoked synchronously during proof verificatio
  const result=await runManual({actor},turn,async(tool,args,{beforeDispatch})=>{if(beforeDispatch(tool,args)){sends++;return goodManualReceipt()}return {ok:false}})
  assert.equal(sends,0);assert.equal(result.ok,false);assert.equal(receipt,'not-sent')
 })
+
+
+test('dev130 verified platform write with failed admission settlement closes this owner turn',async()=>{
+ const turn=manualTurn();let sends=0,receipts=0
+ const actor={decide:async()=>({ok:true,candidateId:'owner-write',proof:{id:'test'}}),verify:()=>({ok:true}),receipt:(_p,r)=>{receipts++;assert.equal(r.status,'verified');return {ok:false,reason:'life-admission-release-failed'}}}
+ const dispatch=async(tool,args,{beforeDispatch})=>{assert.equal(beforeDispatch(tool,args),true);sends++;return goodManualReceipt()}
+ assert.equal((await runManual({actor},turn,dispatch)).ok,true,'real platform receipt remains true')
+ assert.equal((await runManual({actor},turn,dispatch,{...manualArgs,text:'another comment'})).ok,false)
+ assert.equal(sends,1);assert.equal(receipts,1)
+})
+
+test('dev130 scope revoked during receipt settlement cannot deliver old-account write result',async()=>{
+ const turn=manualTurn();let receipts=0
+ const actor={decide:async()=>({ok:true,candidateId:'owner-write',proof:{id:'test'}}),verify:()=>({ok:true}),receipt:()=>{receipts++;turn.revoke();return {ok:true}}}
+ const r=await runManual({actor},turn,async(tool,args,{beforeDispatch})=>{assert.ok(beforeDispatch(tool,args));return goodManualReceipt()})
+ assert.equal(r.ok,false);assert.equal(r.receiptStatus,'verified');assert.equal(r.no_retry,true);assert.equal(r.bvid,undefined);assert.equal(receipts,1)
+})

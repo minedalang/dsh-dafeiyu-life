@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync,existsSync,readFileSync,writeFileSync,mkdirSync,utimesSync} from 'node:fs'
+import {mkdtempSync,rmSync,existsSync,readFileSync,writeFileSync,mkdirSync,utimesSync,symlinkSync,lstatSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
@@ -783,3 +783,64 @@ test('dev118 rejected async durable operation releases its owned lock for the ne
  await assert.rejects(withDurableFileLockAsync(lock,async()=>{throw Error('fixture write failure')}),/fixture write failure/)
  assert.equal(existsSync(lock),false);assert.equal(await withDurableFileLockAsync(lock,async()=>42),42)
 })
+
+
+test('dev130 broken detail link is unavailable, not a missing detail available for a new observation',async t=>setup(({dir,gateway,memoryId})=>{
+ // Keep the test synchronous with setup; use the imported synchronous helper below.
+ const file=join(dir,'life-memory','details','v1',A,memoryId+'.json')
+ assert.equal(gateway.attachMemoryDetails({memoryId,accountTag:A,fragments,sourceProof:{internalToken:'test-only'}}).ok,true)
+ rmSync(file)
+ try{symlinkSync(join(dir,'missing-detail.json'),file,'file')}catch(e){if(['EPERM','EACCES','ENOSYS'].includes(e.code)){t.skip('requires file symlink permission');return}throw e}
+ assert.equal(gateway.expandMemoryDetail({memoryId,accountTag:A}).reason,'detail-invalid')
+ assert.equal(gateway.attachMemoryDetails({memoryId,accountTag:A,fragments,sourceProof:{internalToken:'test-only'}}).ok,false)
+ assert.equal(lstatSync(file).isSymbolicLink(),true)
+}))
+
+test('dev130 dangling revocation ledger cannot disclose or replace a forgotten detail',t=>setup(({dir,gateway,memoryId})=>{
+ assert.equal(gateway.attachMemoryDetails({memoryId,accountTag:A,fragments,sourceProof:{internalToken:'test-only'}}).ok,true)
+ const folder=join(dir,'detail-protection');mkdirSync(folder,{recursive:true});const file=join(folder,'revocations-v1.json')
+ try{symlinkSync(join(dir,'missing-revocations.json'),file,'file')}catch(e){if(['EPERM','EACCES','ENOSYS'].includes(e.code)){t.skip('requires file symlink permission');return}throw e}
+ assert.equal(gateway.expandMemoryDetail({memoryId,accountTag:A}).ok,false)
+ assert.equal(gateway.attachMemoryDetails({memoryId,accountTag:A,fragments,sourceProof:{internalToken:'test-only'}}).ok,false)
+ assert.equal(lstatSync(file).isSymbolicLink(),true)
+}))
+
+test('dev130 failed forgetting protection cannot publish a clear-to-fuzzy transition without a tombstone',()=>setup(({dir,gateway,memoryId,setTime})=>{
+ assert.equal(gateway.attachMemoryDetails({memoryId,accountTag:A,fragments,sourceProof:{internalToken:'test-only'}}).ok,true)
+ const folder=join(dir,'detail-protection');mkdirSync(folder,{recursive:true});const file=join(folder,'revocations-v1.json')
+ writeFileSync(file,'INVALID')
+ const live=join(dir,'life-memory','episodic.json'),before=readFileSync(live,'utf8')
+ setTime(NOW+14*DAY)
+ assert.throws(()=>gateway.decay())
+ assert.equal(readFileSync(live,'utf8'),before,'must not publish forgetting without durable revocation')
+ rmSync(file);gateway.decay()
+ assert.ok(JSON.parse(readFileSync(file,'utf8')).ids.includes(memoryId))
+ assert.equal(gateway.expandMemoryDetail({memoryId,accountTag:A}).ok,false)
+}))
+
+test('dev130 model evidence admission that changes account cannot leave a replayable deep-write intent',()=>{
+ for(const kind of ['attach','focus','fresh']){
+  const dir=mkdtempSync(join(tmpdir(),'detail-scope-fence-'));let account=A
+  const gate=createLifeMemoryGateway({dataDir:dir,now:()=>NOW+5000,getAccountTag:()=>account,admitMemoryDetails:()=>{account=B;return true},logger:{warn(){}}})
+  try{
+   let result
+   if(kind==='fresh')result=gate.recordEvents([{...event,visualObservationState:'fresh'}],{detailAdmission:{fragments,sourceProof:{},sourceRef:fragments[0].sourceRef}}).detailWrite
+   else{
+    gate.recordEvents([event]);const memoryId=gate.videoEvidenceTrace({accountTag:A,bvid:BV})[0].memoryId
+    result=kind==='attach'?gate.attachMemoryDetails({memoryId,accountTag:A,fragments,sourceProof:{}}):gate.recordVerifiedFocusRevision({memoryId,accountTag:A,bvid:BV,sourceProof:{},sourceRef:'focus:'+'c'.repeat(32),review:{reviewStatus:'model-observation-not-independent-semantic-proof',startMs:1000,endMs:8000,frameTimesMs:[3000],description:'有树木的街角'}})
+   }
+   assert.equal(result.ok,false,kind)
+   account=A;const id=gate.videoEvidenceTrace({accountTag:A,bvid:BV})[0].memoryId
+   assert.equal(gate.recoverPendingVisualDetails().pending,0,kind)
+   assert.equal(gate.expandMemoryDetail({memoryId:id,accountTag:A}).ok,false,kind)
+  }finally{gate.close();rmSync(dir,{recursive:true,force:true})}
+ }
+})
+
+test('dev130 invalid present detail JSON cannot be mistaken for absent evidence',()=>setup(({dir,gateway,memoryId})=>{
+ assert.equal(gateway.attachMemoryDetails({memoryId,accountTag:A,fragments,sourceProof:{internalToken:'test-only'}}).ok,true)
+ const file=join(dir,'life-memory','details','v1',A,memoryId+'.json');writeFileSync(file,'null')
+ assert.equal(gateway.expandMemoryDetail({memoryId,accountTag:A}).reason,'identity-mismatch')
+ assert.equal(gateway.attachMemoryDetails({memoryId,accountTag:A,fragments,sourceProof:{internalToken:'test-only'}}).ok,false)
+ assert.equal(readFileSync(file,'utf8'),'null')
+}))

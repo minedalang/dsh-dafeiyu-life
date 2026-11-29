@@ -251,3 +251,21 @@ for(const mode of ['decision-replaced','decision-stop-replaced','generation','vi
  else if(mode==='valid-focus'){assert.equal(visualReads,2);assert.equal(settled,1);assert.equal(result.continuation.executed,2,JSON.stringify(result));assert.equal(pauses,1)}
  else {assert.equal(visualReads,1);assert.equal(settled,0);assert.equal(result.continuation.executed,0);assert.equal(result.continuation.reason,mode==='generation'?'account-changed':'life-read-scope-changed')}
 }))
+
+test('dev130 rejects conflicting nested video identities and malformed evidence sources',()=>{
+ for(const key of ['info','visual','videoEvidence','perceptionHandoff']){
+  const result=validVisual();result[key].bvid=OTHER
+  assert.equal(verifyEpisodeVideoVisual({result,bvid:BV,depth:'standard'}),null,key)
+ }
+ const result=validVisual();result.perceptionHandoff.video.bvid=OTHER
+ assert.equal(verifyEpisodeVideoVisual({result,bvid:BV,depth:'standard'}),null)
+ result.perceptionHandoff.video.bvid=BV;result.videoEvidence.sources={}
+ assert.equal(verifyEpisodeVideoVisual({result,bvid:BV,depth:'standard'}),null)
+})
+test('dev130 contradictory visual identity does not become a verified Life observation',()=>home(async dir=>{
+ const observed=validVisual();observed.visual.bvid=OTHER
+ const f=setup(dir,{select:true,observed});await f.planner.tick()
+ assert.equal(f.videoCalls,1)
+ assert.equal(f.store.hasVerifiedVideoVisual(BV,account),false)
+ assert.ok(!f.store.timelineEvidence({days:3}).some(x=>x.action==='observe-video'))
+}))
