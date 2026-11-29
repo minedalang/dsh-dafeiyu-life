@@ -141,7 +141,7 @@ test('2.8.2 视觉设置：待选型号与后台实际启用严格分开，并�
   assert.match(needReview.selected,/尚未人工认可/)
   const disconnected=context.describeLocalVisionChoice({...state,running:false},'qwen3.5-2b')
   assert.equal(disconnected.canActivate,false)
-  assert.match(disconnected.effective,/Ollama 未连接/)
+  assert.match(disconnected.effective,/Ollama 本地 API 无法连接/)
   const disabled=context.describeLocalVisionChoice({...state,visionEnabled:false},'qwen3.5-4b')
   assert.equal(disabled.canActivate,true)
   assert.match(disabled.effective,/视频观察开关关闭/)

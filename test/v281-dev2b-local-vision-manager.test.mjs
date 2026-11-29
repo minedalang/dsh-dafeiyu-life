@@ -303,3 +303,13 @@ test('model list probe distinguishes refusal from unknown failure without revoki
  const manager=createLocalVisionModelManager({fetchImpl:async()=>{if(outcome==='ready')return json({models:[]});if(outcome==='refused')throw new TypeError('fetch failed',{cause:{code:'ECONNREFUSED'}});throw new DOMException('timeout','TimeoutError')}})
  assert.equal((await manager.list()).serviceStatus,'connection-refused');outcome='timeout';assert.equal((await manager.list()).serviceStatus,'unconfirmed');outcome='ready';assert.equal((await manager.list()).serviceStatus,'ready')
 })
+
+
+test('dev122 fresh Ollama list supersedes prior cached failure and distinguishes unconfirmed',async()=>{
+ let calls=0;const probe=createOllamaHealthProbe({list:async()=>{calls++;return {running:false,serviceStatus:'connection-refused'}},inspectListeners:async()=>null});
+ assert.equal((await probe.inspect('one')).state,'unavailable');assert.equal(calls,1);
+ assert.equal((await probe.inspect('one',{running:true,models:[{id:'one',installed:true,verified:true}]})).state,'ready');
+ assert.equal((await probe.inspect('one')).state,'ready');assert.equal(calls,1);
+ assert.equal((await probe.inspect('one',{running:false,serviceStatus:'unconfirmed'})).state,'unconfirmed');
+ assert.equal((await probe.inspect('one')).state,'unconfirmed');
+})

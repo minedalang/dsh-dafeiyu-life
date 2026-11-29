@@ -45,7 +45,7 @@ window.__ModuleLoader__.load({
       } catch { /* 不是 JSON 时保留明确 HTTP 状态 */ }
       throw new Error('HTTP ' + res.status + (reason ? '：' + reason : '（本地接口拒绝，原因未返回）'))
     }
-    const jget = async (p) => asJson(await fetch(API + p, { credentials: 'same-origin', referrerPolicy:'no-referrer' }))
+    const jget = async (p, signal) => asJson(await fetch(API + p, { credentials: 'same-origin', referrerPolicy:'no-referrer', ...(signal?{signal}:{}) }))
     const jpost = async (p, body, signal) => asJson(await fetch(API + p, {
       method: 'POST', signal,
       credentials: 'same-origin',
@@ -167,6 +167,7 @@ window.__ModuleLoader__.load({
 [data-bd-msg][data-good]{color:#22c55e;}
 [data-bd-migration-spin]{display:inline-block;width:20px;height:20px;margin-right:10px;border:3px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:middle;animation:bd-migration-rotate .8s linear infinite}
 @keyframes bd-migration-rotate{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){[data-bd-migration-spin]{animation:none}}
 [data-bd-qr]{display:flex;gap:14px;align-items:flex-start;}
 [data-bd-qr] img{width:150px;height:150px;border-radius:8px;background:#fff;padding:6px;}
 [data-bd-pre]{margin:6px 0 0;padding:8px 9px;border-radius:8px;max-height:170px;overflow:auto;font-size:11px;
@@ -286,25 +287,33 @@ window.__ModuleLoader__.load({
       const [fails, setFails] = React.useState(0)
       const [maintenance, setMaintenance] = React.useState(null)
       React.useEffect(() => {
-        let alive = true
+        let alive = true, inFlight = false, controller = null
         const tick = async () => {
+          if (!alive || inFlight) return
+          inFlight = true
+          // Same GET timeout as the management console; no overlapping polls.
+          controller = typeof AbortController==='function'?new AbortController():null
+          const timeout = controller?setTimeout(()=>controller.abort(),120000):null
           try {
-            const d = await jget('/status')
+          try {
+            const d = await jget('/status?view=settings',controller?.signal)
             if (!alive) return
             if (d && d.ok) { setSt(d); setFails(0); setMaintenance(null); return }
           } catch { /* Try the independent maintenance-only endpoint below. */ }
+          if (!alive) return
           try {
-            const m = await jget('/migration/status')
+            const m = await jget('/migration/status',controller?.signal)
             if (!alive) return
             if (m?.ok && (m.maintenance || ['completed','cancelled','failed'].includes(m.status))) {
               setMaintenance(m);setFails(0);return
             }
           } catch { /* No maintenance route means a normal startup issue. */ }
           if (alive) {setMaintenance(null);setFails(n=>n+1)}
+          } finally { if(timeout!==null)clearTimeout(timeout);controller=null;inFlight=false }
         }
         tick()
         const t = setInterval(tick, 2500)
-        return () => { alive = false; clearInterval(t) }
+        return () => { alive = false; clearInterval(t);controller?.abort() }
       }, [intervalMs])
       return [st, setSt, fails, maintenance, setMaintenance]
     }
@@ -909,10 +918,10 @@ window.__ModuleLoader__.load({
             h('div',{'data-bd-note':'',style:{marginTop:'10px'}},'原数据保留，绝不拿未完成的副本接管缓存；取消不能中断已进入最终提交的步骤。')))
       }
       if (!cfg) {
+        if(fails<3)return h('div',{'data-bd-page':'',role:'status','aria-live':'polite',style:{padding:'24px 12px',display:'flex',alignItems:'center',justifyContent:'center'}},
+          h('span',{'data-bd-migration-spin':'','aria-hidden':'true'}),h('span',{'data-bd-note':''},'正在读取设置…'))
         return h('div', { 'data-bd-page': '' },
-          h('div', { 'data-bd-note': '' }, fails >= 3
-            ? '读不到插件配置（已经试了 ' + fails + ' 次）。插件配置接口可能尚未挂载或插件启动失败；升级后若未重启 DSH，请先重启。'
-            : '读设置中…'),
+          h('div', { 'data-bd-note': '' }, '读不到插件配置（已经试了 ' + fails + ' 次）。插件配置接口可能尚未挂载或插件启动失败；升级后若未重启 DSH，请先重启。'),
           fails >= 6 ? h('div', { 'data-bd-note': '' },
             '请核对安装版本与实际加载版本，勿反复重装或清空数据；仍失败请导出插件日志和 DSH 宿主的插件激活错误。详情见 ' +
             '%USERPROFILE%\\.dsh\\bili-duty\\duty.log，另请检查 DSH 宿主插件加载错误日志。') : null, browserRecovery({statusPending:true}))

@@ -338,10 +338,10 @@ test('fresh and established Desktop users render the same full native settings, 
     const host={location:{protocol:'dsh-app:',host:'app'}};let panel
     runInNewContext(src,{window:{...host,__ModuleLoader__:{load:spec=>{panel=spec.factory(()=>react).Panel}}},testStatus:st,URL,AbortController,setTimeout,clearTimeout})
     assert.equal(typeof panel,'function');const tree=panel(),nodes=all(tree),text=JSON.stringify(tree)
+    if(!st){assert.equal(tree.props.role,'status');assert.match(text,/正在读取设置/);assert.doesNotMatch(text,/浏览器授权与故障恢复|在独立浏览器中打开管理中心/);continue}
     const auth=nodes.findIndex(n=>n.props?.['aria-label']==='管理中心浏览器授权')
     assert.ok(auth>=0);assert.doesNotMatch(text,/在自己的浏览器中打开管理中心|通常无需手动登录/);assert.doesNotMatch(text,/当前 DSH 主人身份/);assert.match(text,/浏览器也能访问完整的 DSH 功能/);assert.match(text,/浏览器授权与故障恢复/);assert.ok(nodes.some(n=>n.props?.['aria-expanded']===false));assert.match(text,/打开 DSH 官方登录页/);assert.match(text,/八位浏览器配对码/);assert.match(text,/在 DSH 内打开管理中心/);assert.match(text,/不用另一台设备/);assert.doesNotMatch(text,/欢迎来到大肥鱼 · 首次配置/)
     if(st){const master=nodes.findIndex(n=>n.props?.label==='🐳 大肥鱼总开关');assert.ok(master>auth);assert.match(text,/账号与运行环境/);if(!st.onboarding.welcomeCompleted)assert.match(text,/首次使用：点击打开管理中心/)}
-    else assert.match(text,/在独立浏览器中打开管理中心/)
   }
   assert.match(source,/onOpenManage\(setupTab,setupAnchor\)/)
   assert.match(source,/setupAnchor=needsSetup&&!st\.venvReady\?'fs-deps-card'/)
@@ -387,4 +387,23 @@ test('automatic launcher waits for real owner HTML, never treats a login respons
     if(outcome==='timeout')now=30001;else response=outcome==='denial'?403:200
     tick();await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(navigated,outcome==='success'?['/api/bili-duty/manage?tab=firststart#fs-deps-card']:[]);assert.equal(tick,null)
   }
+})
+
+test('dev122 native settings poll is lightweight, single-flight and aborts on unmount', async()=>{
+  const hook=source.slice(source.indexOf('    function useStatus('),source.indexOf('    /* ────────────── 设置页正文'))
+  let tick,cleanup; const requests=[],updates=[]
+  const React={useState:init=>[init,v=>updates.push(v)],useEffect:fn=>{cleanup=fn()}}
+  const use=runInNewContext(hook+'\nuseStatus',{React,jget:(path,signal)=>new Promise(resolve=>requests.push({path,signal,resolve})),AbortController,setTimeout:()=>1,clearTimeout(){},setInterval:fn=>{tick=fn;return 2},clearInterval(){}})
+  use(5000); const overlap=tick(); assert.equal(requests.length,1); await overlap
+  assert.equal(requests[0].path,'/status?view=settings');requests[0].resolve({ok:true,config:{}})
+  await new Promise(r=>setImmediate(r));const next=tick();assert.equal(requests.length,2)
+  cleanup();assert.equal(requests[1].signal.aborted,true);const count=updates.length
+  requests[1].resolve({ok:true});await next;assert.equal(updates.length,count)
+})
+
+test('dev122 native initial loading hides recovery and navigation until genuine failures',()=>{
+  const start=source.indexOf('      if (!cfg) {'),end=source.indexOf('      // Native settings remain reachable',start)
+  const render=fails=>runInNewContext('(function(){'+source.slice(start,end)+'})()',{cfg:null,fails,h:(type,props,...children)=>({type,props,children}),browserRecovery:()=>({recovery:true})})
+  assert.equal(render(0).props.role,'status');assert.match(JSON.stringify(render(0)),/data-bd-migration-spin/);assert.doesNotMatch(JSON.stringify(render(0)),/recovery|button/)
+  assert.match(JSON.stringify(render(3)),/recovery/)
 })

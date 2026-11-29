@@ -9,7 +9,7 @@ const DAY=86_400_000,T=Date.parse('2026-11-11T00:00:00Z'),quiet={warn(){},error(
 async function workspace(fn){const dir=await mkdtemp(join(tmpdir(),'dsh-dev60-social-retry-'));try{return await fn(dir)}finally{await rm(dir,{recursive:true,force:true})}}
 const notice=(id,t=T)=>({user:{mid:123,uname:'viewer'},item:{business:'评论',business_id:1,subject_id:987654321,source_id:String(id),root_id:777,target_id:777,source_content:'鱼还在吗',target_reply_content:'我先前的留言',timestamp:Math.floor(t/1000)}});
 const localState=(dir,fn)=>readFile(join(dir,fn),'utf8').then(JSON.parse);
-const makeComment=(dir,opts={})=>createCommentInteract({dataDir:dir,logger:quiet,now:opts.now,selfUid:()=> '900',getConfig:()=>({watchReplies:true,watchTop:false,watchAt:false,replyPerPoll:5,replyPerDay:50,globalDailyLimit:100,diagReplyInboxEnabled:true}),
+const makeComment=(dir,opts={})=>createCommentInteract({dataDir:dir,logger:opts.logger||quiet,now:opts.now,selfUid:()=> '900',getConfig:()=>({watchReplies:true,watchTop:false,watchAt:false,replyPerPoll:5,replyPerDay:50,globalDailyLimit:100,diagReplyInboxEnabled:true}),
  getOwnComments:async()=>({top:new Set(['777']),nested:new Set()}),getNotifications:async()=>({data:{items:opts.items}}),getVideos:async()=>[],getVideoContext:async()=>({usable:true,text:'核实的视频描述'}),getComments:async()=>({comments:[]}),
  socialTier:()=> 'stranger',generateReply:opts.generateReply,send:async()=>{throw Error('不得在未授权测试中发送')}});
 test('旧陌生人24h计数不再阻止新评论进入 Life 自主判断',()=>workspace(async dir=>{
@@ -85,4 +85,12 @@ test('public comment adapter forwards the original live memory guard and release
  getOwnComments:async()=>({top:new Set(['777']),nested:new Set()}),getNotifications:async()=>({data:{items}}),getVideos:async()=>[],getVideoContext:async()=>({usable:true,text:'核实的视频描述'}),getComments:async()=>({comments:[]}),socialTier:()=> 'stranger',
  generateReply:async()=>({action:'reply',messages:['还记得风筝'],validateRevisit:()=>live}),send:async({validateRevisit})=>{sends++;assert.equal(validateRevisit(),true);live=false;assert.equal(validateRevisit(),false);return {ok:false,notAttempted:true,reason:'video-recall-evidence-changed'}}})
  await x.poll();items.push(notice(200010));await x.poll();const db=await localState(dir,'comment-interact-state.json');assert.equal(sends,1);assert.equal(db.seen['comment:200010'],undefined);assert.ok(db.preflightDefers['comment:200010']>T)
+}));
+
+
+test('dev122 normal Life choice contention logs info and preserves original retry',()=>workspace(async dir=>{
+ let t=T,items=[],calls=0;const logs={info:[],warn:[]};const x=makeComment(dir,{items,now:()=>t,logger:{info:m=>logs.info.push(m),warn:m=>logs.warn.push(m),error(){}},generateReply:async()=>{calls++;if(calls===1)throw Object.assign(Error('Life 评论表达授权不可用：life-choice-in-progress'),{admissionReason:'life-choice-in-progress'});return 'SKIP'}});
+ await x.poll();items.push(notice(200123));await x.poll();const state=await localState(dir,'comment-interact-state.json');
+ assert.equal(state.seen['comment:200123'],undefined);assert.equal(state.preflightDefers['comment:200123'],T+5*60_000);assert.equal(state.replyDiagnostics.at(-1).reason,'life_authorization_blocked');assert.ok(logs.info.some(x=>x.includes('等待当前意愿决策结算')));assert.ok(!logs.warn.some(x=>x.includes('life-choice-in-progress')));
+ await x.poll();assert.equal(calls,1);t+=5*60_000+1;await x.poll();assert.equal(calls,2);
 }));
