@@ -660,6 +660,7 @@ export function apply(ctx, config) {
     HF_HOME:storageDataPath(stateDir,'.hf-cache'),
     DSH_WHISPER_LIBRARY_HOME:largeDataStatus(stateDir).whisperHome||'',
     DSH_MEDIA_CACHE_HOME:storageDomainRoot(stateDir,'media'),
+    BILI_VIDEO_VISION_GUARD_REQUIRED:'1',
   })
   // Determine whether this is an upgrade BEFORE allocating the vision TEMP folder.
   // Otherwise the folder itself makes a pristine installation look like a legacy one,
@@ -1782,6 +1783,22 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     else rmSync(repliesPauseFile,{force:true})
     lastRepliesPauseState=paused
   }
+  const videoVisionStateFile=join(stateDir,'.bili-duty-video-vision.json')
+  let videoVisionState=null
+  const readVideoVisionState=()=>{
+    try{const st=lstatSync(videoVisionStateFile);if(!st.isFile()||st.isSymbolicLink()||st.nlink!==1)return null;return readJson(videoVisionStateFile,null)}catch{return null}
+  }
+  const syncVideoVisionState=(enabled=cfg.visionEnabled===true)=>{
+    const actual=readVideoVisionState()
+    if(videoVisionState?.enabled===enabled&&actual?.enabled===enabled&&actual.epoch===videoVisionState.epoch)return
+    const next={enabled,epoch:randomUUID()}
+    const temp=videoVisionStateFile+'.'+next.epoch+'.tmp'
+    try{validateLocalDataPath(stateDir);let st;try{st=lstatSync(videoVisionStateFile)}catch(e){if(e?.code!=='ENOENT')throw e}if(st&&(!st.isFile()||st.isSymbolicLink()||st.nlink!==1))throw Error('视频感知状态文件不安全');writeFileSync(temp,JSON.stringify(next),{flag:'wx',mode:0o600});renameSync(temp,videoVisionStateFile);videoVisionState=next}
+    finally{rmSync(temp,{force:true})}
+  }
+  const videoVisionCurrent=epoch=>{
+    try{if(typeof epoch!=='string'||!epoch)return false;refreshCfg();const actual=readVideoVisionState();return cfg.visionEnabled===true&&videoVisionState?.epoch===epoch&&actual?.enabled===true&&actual.epoch===epoch}catch{return false}
+  }
   let lastPauseState = null
   let cancelActiveDuty = () => {}
   const syncPauseState = (force = false) => {
@@ -1794,10 +1811,12 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     lastPauseState = paused
   }
   try { syncPauseState(true) } catch (e) { log('⚠️ 总开关状态文件同步失败：' + String(e?.message || e)) }
+  try { syncVideoVisionState() } catch(e) { log('视频感知状态文件同步失败：'+String(e?.message||e)) }
   // ⭐ 配置是"随时可能被设置页就地改掉"的东西 ⇒ 每个入口用之前重算一遍（cfg 这个对象要一直指向同一份）
   const refreshCfg = () => {
     Object.assign(cfg, scopedSocialGrants.effective(loadCfg()))
     try { syncPauseState() } catch (e) { log('总开关文件同步失败：' + String(e?.message || e)) }
+    try { syncVideoVisionState() } catch(e) { log('视频感知状态文件同步失败：'+String(e?.message||e)) }
   }
   const saveCfg = (patch) => {
     scopedSocialGrants.saveExplicit(patch)
@@ -1805,6 +1824,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     // ⭐ 记下"这些键由插件面板说了算"（0.1.11：loadCfg 拿它决定谁赢）
     for (const k of Object.keys(patch || {})) if (k in DEFAULTS) touchedKeys.add(k)
     writeJson(cfgFile, { ...cfg, _videoReportRetired:1, _set: [...touchedKeys] })
+    if(Object.hasOwn(patch,'visionEnabled'))syncVideoVisionState()
   }
   /**
    * ⭐ 同时写一份到宿主：不写的话会出现死结 —— 某个键一旦在原生设置页设过就由宿主说了算，
@@ -1865,7 +1885,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       if (clean.masterEnabled === false) cancelActiveDuty()
     }
     if(clean.interactionRepliesEnabled===false)syncRepliesPause(true,true)
+    if(clean.visionEnabled===false)syncVideoVisionState(false)
     saveCfg(clean)
+    // Prevent a concurrent refresh from resurrecting the old native setting while mirroring.
+    if(Object.hasOwn(clean,'visionEnabled'))markOverride(['visionEnabled'],true)
     const host = await saveCfgHost(clean)
     // 宿主写成功 ⇒ 恢复对账；失败 ⇒ 记成"本地优先"，别让界面把它们压回去
     // ⭐ 无条件本地优先（2026-10-18 第二次修）：
@@ -1993,6 +2016,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const currentDispatch=()=>{const p=getSessionIntegration();return p.mode===startMode.mode&&p.revision===startMode.revision&&automaticSession.current()}
     refreshCfg()
     if (cfg.masterEnabled !== true) throw new Error('大肥鱼已暂停：请先开启总开关')
+    const visualCall=toolName==='bili_preview_vision',visualEpoch=videoVisionState?.epoch
+    const checkVision=()=>{if(visualCall&&!videoVisionCurrent(visualEpoch))throw new VideoReadFailure('vision-scope-changed','视频感知已关闭或执行范围已变化')}
+    checkVision()
+    if(visualCall){const prior=opts?.isCurrent;opts={...opts,isCurrent:()=>videoVisionCurrent(visualEpoch)&&(!prior||prior()===true)}}
     // The ordinary in-process MCP is deliberately route-less. Its environment
     // cannot receive a one-shot Desktop Host visual bearer token; route vision
     // through an isolated, read-only MCP with an ephemeral host instead.
@@ -2046,7 +2073,9 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const action=readToolAction(toolName,args)
     const context=readActionContext.getStore()||{}
     const alreadyReserved=action&&context.preReservedAction?.operation===action.operation&&context.preReservedAction?.target===action.target
-    return action&&!alreadyReserved?await readActionGate.run({...action,source:context.source,sourceId:context.sourceId,obligationId:context.obligationId},dispatch):await dispatch()
+    const result=action&&!alreadyReserved?await readActionGate.run({...action,source:context.source,sourceId:context.sourceId,obligationId:context.obligationId},dispatch):await dispatch()
+    checkVision()
+    return result
     } finally {release()}
   }
 
@@ -2063,12 +2092,15 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       refreshCfg()
       if(cfg.masterEnabled!==true||cfg.visionEnabled!==true||resolvedVisionMode()!=='independent_local')
         throw Error('视频调试的本地视觉路由已改变')
+      const visualEpoch=videoVisionState?.epoch
+      if(!videoVisionCurrent(visualEpoch))throw Error('视频感知已关闭')
       const startedAt=Date.now()
       onStage?.('worker-starting')
       const source=await ensureMcp() // verified production executable and environment
       // Leave time for owned-process cleanup and the 8m page watchdog.
       const remainingMs=450_000-(Date.now()-startedAt)
       if(remainingMs<1000)throw Error('视频 Debug 启动阶段已超过安全等待上限，未启动本次独立识图')
+      if(!videoVisionCurrent(visualEpoch))throw Error('视频感知已关闭或执行范围已变化')
       let result
       try{result=await ownerDebugLocalVision(source,args,{onStage,onDiagnostic,timeoutMs:Math.min(420_000,Math.floor(remainingMs))})}
       catch(error){
@@ -2082,6 +2114,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         }
         throw error
       }
+      if(!videoVisionCurrent(visualEpoch))throw Error('视频感知已关闭或执行范围已变化')
       if(originalAccount!==trustedLifeAccountTag()||accountBinding.status().blocked)
         throw Error('视频调试期间账号已切换，拒绝使用旧账号视觉结果')
       return result
@@ -2356,7 +2389,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const initialAccount=videoDebugAccount()
     const initialLifeAccountTag=trustedLifeAccountTag()
     const readCurrent=()=>{try{return typeof internal.readCurrent!=='function'||internal.readCurrent()===true}catch{return false}}
-    const galleryCurrent=()=>{try{return !dryRun&&!!initialAccount&&!!initialLifeAccountTag&&initialLifeAccountTag===trustedLifeAccountTag()&&initialAccount===videoDebugAccount()&&platformReady()&&cfg.masterEnabled===true&&cfg.visionEnabled===true&&readCurrent()&&(typeof internal.galleryReadCurrent==='function'?internal.galleryReadCurrent()===true:internal.lifeChoiceVerified===true&&args.record_session===false)}catch{return false}}
+    let visualEpoch
+    const galleryCurrent=()=>{try{return !dryRun&&!!initialAccount&&!!initialLifeAccountTag&&initialLifeAccountTag===trustedLifeAccountTag()&&initialAccount===videoDebugAccount()&&platformReady()&&cfg.masterEnabled===true&&videoVisionCurrent(visualEpoch)&&readCurrent()&&(typeof internal.galleryReadCurrent==='function'?internal.galleryReadCurrent()===true:internal.lifeChoiceVerified===true&&args.record_session===false)}catch{return false}}
     const activeDebugJob=dryRun?videoDebugJob:null
     const stage=(label,step)=>{if(activeDebugJob&&videoDebugJob===activeDebugJob&&activeDebugJob.status==='running'){
       activeDebugJob.stage=label;if(Number.isInteger(step))activeDebugJob.step=step
@@ -2395,6 +2429,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     // A selected standard/deep visual read does NOT depend on whether speech
     // exists. Start it while subtitles/ASR are being fetched. The final Life
     // handoff still waits for both and independently validates each receipt.
+    refreshCfg()
+    visualEpoch=videoVisionState?.epoch
     const earlyVisionPlan=visionDecision({enabled:cfg.visionEnabled===true,
       visualQuestion:args.visual_question===true,depth:args.view_depth})
     const willInvokeVision=earlyVisionPlan.attempt&&
@@ -2510,6 +2546,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     try{
     if(willInvokeVision){
       vision=await visualPromise
+      if(!videoVisionCurrent(visualEpoch))vision={ok:false,status:'vision-disabled',reason:'vision-scope-changed'}
     }else if(visionPlan.kind==='unavailable'){
       vision={ok:false,status:'vision-budget-unavailable',reason:visionPlan.reason}
     }
@@ -2595,13 +2632,14 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
           const merged=await synthesizeFocusVisualMemory({
             overviewNotes:internal.lifeGlobalNotes,focusDescription:confirmed.description,
             invokeModel:(prompt,maxChars)=>invokeInteractionPrompt(prompt,maxChars,{modelRoute:'videoSummary'})})
-          if(merged.ok&&readCurrent()&&trustedLifeAccountTag()===initialLifeAccountTag&&cfg.masterEnabled===true){
+          if(merged.ok&&videoVisionCurrent(visualEpoch)&&readCurrent()&&trustedLifeAccountTag()===initialLifeAccountTag&&cfg.masterEnabled===true){
             integratedVisualNotes=merged.notes
             log('Life 视觉记忆整合：新增局部证据核验后完成文字摘要（无工具调用）')
           }else if(!merged.ok)log('Life 视觉记忆整合：本次未生成摘要，沿用已有可信观察笔记')
         }else log('Life 视觉记忆整合：本轮全局笔记不足，跳过文字整合但保留已核验局部观察')
       }
     }
+    if(willInvokeVision&&!videoVisionCurrent(visualEpoch)){vision={ok:false,status:'vision-disabled',reason:'vision-scope-changed'};focusIsVerifiedAndNovel=false;integratedVisualNotes=[];focusPlan=null;focusReviewStatus='vision-disabled';debugImages.length=0}
     // A Life focus with no newly verified sample is not a new memory event.
     // The planner's independent proof check will still explain its failure.
     if(isLifeEpisodeFocus)settleInitialRawAttempt(!focusIsVerifiedAndNovel)
@@ -2623,7 +2661,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         autonomousSelected:internal.lifeChoiceVerified===true&&args.record_session===false})
       if(event&&readCurrent()&&(!initialLifeAccountTag||initialLifeAccountTag===trustedLifeAccountTag())){
         if((args.record_session!==false||internal.lifeChoiceVerified===true)&&(normalized(vision)?.status==='analyzed'||event.experience?.partialVisualReceipt)){
-          const detail=await persistFreshVideoDetail({event,bvid,info:normalized(info),visual:normalized(vision),account:initialLifeAccountTag,readCurrent})
+          const detail=await persistFreshVideoDetail({event,bvid,info:normalized(info),visual:normalized(vision),account:initialLifeAccountTag,readCurrent:()=>readCurrent()&&videoVisionCurrent(visualEpoch)})
           memoryWrite={status:detail.eventStatus,detailStatus:detail.ok?'recorded':detail.pending?'pending':'not-recorded',...(detail.ok?{memoryId:detail.memoryId}:{detailReason:detail.reason||'write-failed'})}
           log('Life 深层观察附件：'+(detail.ok?'已写入 '+detail.memoryId:String(detail.reason||'write-failed')))
         }else{
@@ -4153,6 +4191,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       '          BILI_MCP_TOOLS: '+yq(isSelftest?'bili_vision_selftest':'bili_preview_vision'),
       ...(isSelftest?['          BILI_VISION_SELFTEST_ALLOWED: '+yq('1'), '          BILI_VISION_TEST_ASSET: '+yq(posix(join(pluginDir,'lib','assets','local-vision-selftest-dafeiyu.png')))]:['          BILI_VISION_CHILD: '+yq('1')]),
       '          BILI_DUTY_HOME: '+yq(posix(stateDir)),
+      '          BILI_VIDEO_VISION_GUARD_REQUIRED: '+yq('1'),
+      ...(kind==='vision'&&videoVisionState?.epoch?['          BILI_VIDEO_VISION_EXPECTED_EPOCH: '+yq(videoVisionState.epoch)]:[]),
       ...Object.entries(sessionChildEnv()).map(([key,value])=>'          '+key+': '+yq(value)),
       '          HF_HOME: '+yq(posix(storageDataPath(stateDir,'.hf-cache'))),
       '          DSH_WHISPER_LIBRARY_HOME: '+yq(posix(largeDataStatus(stateDir).whisperHome||'')),
@@ -4472,6 +4512,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         '          BILI_COMMENT_DAILY_LIMIT: ' + yq(cfg.commentDailyLimit),
         '          BILI_DUTY_AUTO_COMMENT_REVIEW: ' + yq(cfg.autoComment && Number(cfg.commentPerRound)>0 && Number(cfg.commentDailyLimit)>0 && lifeVideoActionBridge?.status().ready===true ? '1':'0'),
         '          BILI_DUTY_HOME: ' + yq(posix(stateDir)),
+        '          BILI_VIDEO_VISION_GUARD_REQUIRED: ' + yq('1'),
         ...Object.entries(sessionChildEnv()).map(([key,value])=>'          '+key+': '+yq(value)),
         '          HF_HOME: ' + yq(posix(storageDataPath(stateDir,'.hf-cache'))),
         '          DSH_WHISPER_LIBRARY_HOME: ' + yq(posix(largeDataStatus(stateDir).whisperHome||'')),
@@ -4815,6 +4856,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
    if(!currentVideoMode())return {started:false,why,paused:true,reason:'session-integration-paused'}
    let videoResourceRelease=()=>{}
    let productionVisionExecutor=null
+   refreshCfg()
+   const videoRoundVisualEpoch=videoVisionState?.epoch
    let videoRoundReceiptId=''
    let videoRoundLifeAccountTag=''
    try {
@@ -4868,7 +4911,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         home:stateDir,exe:route.command,cli:route.args[1],baseOverlay:baseVisionOverlay,
         workdir:process.cwd(),env:visionEnv({...route.env,BILI_DUTY_HOME:stateDir}),
         visualInstruction:visionObservationFocus(cfg.visionPrompt),
-        allowRequest:()=>currentVideoMode()&&trustedLifeAccountTag()===expectedAccount&&!accountBinding.status().blocked,
+        allowRequest:()=>videoVisionCurrent(videoRoundVisualEpoch)&&currentVideoMode()&&trustedLifeAccountTag()===expectedAccount&&!accountBinding.status().blocked,
       })
     }
     if(!currentVideoMode()){
@@ -4893,7 +4936,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     if(cfg.visionEnabled===true&&resolvedVisionMode()==='independent_native'&&videoRoundReceiptId){
       const expectedAccount=videoRoundLifeAccountTag,expectedModel=cfg.visionLocalModel,roundId=videoRoundReceiptId
       productionVisionExecutor=await startNativeVisionRoundHost({
-        isCurrent:()=>{refreshCfg();return currentVideoMode()&&trustedLifeAccountTag()===expectedAccount&&!accountBinding.status().blocked&&cfg.masterEnabled===true&&cfg.visionEnabled===true&&resolvedVisionMode()==='independent_native'&&cfg.visionLocalModel===expectedModel},
+        isCurrent:()=>{refreshCfg();return videoVisionCurrent(videoRoundVisualEpoch)&&currentVideoMode()&&trustedLifeAccountTag()===expectedAccount&&!accountBinding.status().blocked&&cfg.masterEnabled===true&&cfg.visionEnabled===true&&resolvedVisionMode()==='independent_native'&&cfg.visionLocalModel===expectedModel},
         isSelected:bvid=>selectedInExactRound(ownedSelectionSnapshot(),bvid,roundId),
         observe:async(args,opts)=>parseMaybeJson(await call('bili_preview_vision',args,{...opts,expectedNativeModel:expectedModel})),
       })
@@ -12467,6 +12510,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         const body=await readBackupBody(req,2048),current=state()
         const patch=planRuntimeControl(cfg,body,String(accountBinding.generation())+':'+trustedLifeAccountTag(),current.ready,current.masterAvailable)
         const persisted=await persistCfg(patch)
+        if(Object.hasOwn(patch,'visionEnabled')){const actual=readVideoVisionState();if(actual?.enabled!==patch.visionEnabled||actual?.epoch!==videoVisionState?.epoch)throw Error('视频感知运行状态未同步')}
         if(patch.lifeAgentMode==='off'||patch.masterEnabled===false)lifeSocialShadow.revoke()
         return sendJson(res,200,{ok:true,...state(),localVerified:persisted.localVerified===true})
       }catch(e){return sendJson(res,409,{ok:false,error:String(e?.message||e).slice(0,160)})}

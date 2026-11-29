@@ -198,3 +198,19 @@ test('resource sampling distinguishes absent counters, multi-GPU totals and inva
  assert.deepEqual(parseNvidiaMemory('1024, 8192\r\n2048, 4096\r\n'),{used:3072*1048576,total:12288*1048576,count:2,source:'nvidia-smi'})
  for(const text of ['', 'N/A, 8192','9000, 8192','0, 0','1, 10\nN/A, 20'])assert.equal(parseNvidiaMemory(text),null,text)
 })
+
+test('video vision runtime control persists a new epoch without changing speech or replies',async()=>{
+ const fx=fixture(),headers={host:'127.0.0.1:7012','x-dafeiyu-management-intent':'1'}
+ try{
+  const config=await fx.call('POST','config',{visionEnabled:true,transcribe:true});assert.equal(config.code,200,config.text)
+  const path=join(fx.home,'bili-duty','.bili-duty-video-vision.json'),original=JSON.parse(readFileSync(path,'utf8'))
+  assert.equal(original.enabled,true)
+  const before=(await fx.call('GET','runtime-controls',undefined,headers)).json();assert.equal(before.visionEnabled,true)
+  const result=await fx.call('POST','runtime-controls',{control:'vision',enabled:false,revision:before.revision},headers)
+  assert.equal(result.code,200,result.text);assert.equal(result.json().visionEnabled,false);assert.equal(result.json().localVerified,true)
+  const after=JSON.parse(readFileSync(path,'utf8'));assert.equal(after.enabled,false);assert.notEqual(after.epoch,original.epoch)
+  const stored=(await fx.call('GET','config')).json().config;assert.equal(stored.transcribe,true);assert.equal(stored.visionEnabled,false)
+  assert.equal(result.json().repliesEnabled,before.repliesEnabled)
+  assert.equal((await fx.call('POST','runtime-controls',{control:'vision',enabled:true,revision:before.revision},headers)).code,409)
+ }finally{fx.close()}
+})

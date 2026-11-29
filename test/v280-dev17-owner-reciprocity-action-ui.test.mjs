@@ -19,10 +19,10 @@ test('主人聊天可以接过对方话题自主展开，但不强迫反问或�
  assert.deepEqual(ownerDmLimitBackToBackQuestions(['原来是排骨米饭！','那轮到你猜，如果我点餐会挑什么？']),['原来是排骨米饭！','那轮到你猜，如果我点餐会挑什么？'])
  assert.match(owner,/ownerDmLimitBackToBackQuestions\(normalizeMessageBurst/)
 })
-test('顶部搜索位于刷新当前页左侧且旧设置搜索功能保留',()=>{
+test('顶部保留设置搜索和视频感知开关，移除刷新当前页',()=>{
  const start=html.indexOf('<header class="top">'),end=html.indexOf('</header>',start)
  const header=html.slice(start,end)
- assert.ok(header.indexOf('id="settings-finder-input"')<header.indexOf('id="refresh"'))
+ assert.ok(header.includes('id="settings-finder-input"'));assert.ok(!header.includes('id="refresh"'));assert.ok(header.includes('id="runtime-vision"'))
  assert.match(html,/top-actions \.settings-finder\{width:clamp\(180px,21vw,258px\)/)
  assert.match(script,/buildSettingsIndex/)
 })

@@ -1412,10 +1412,14 @@ async def bili_watch_video(bvid: str, view_depth: str = 'standard') -> str:
         return {'ok': False, 'source': 'none',
                 'reason': 'subtitles-unavailable-asr-disabled'}
 
+    from preview_vision import video_vision_stamp, video_vision_assert_current, VideoVisionPaused
+    visual_epoch=None
     async def read_visual():
+        nonlocal visual_epoch
         if os.environ.get('BILI_VISION_ENABLED') != '1':
             return {'ok': False, 'attempted': False, 'reason': 'vision-disabled'}, []
         try:
+            visual_epoch=video_vision_stamp(_DUTY_HOME)
             raw = await bili_preview_vision(bv, perception_source='adaptive', view_depth=view_depth)
             images = []
             if isinstance(raw, CallToolResult):
@@ -1441,6 +1445,10 @@ async def bili_watch_video(bvid: str, view_depth: str = 'standard') -> str:
             return {'ok': False, 'attempted': True, 'reason': 'vision-tool-failed'}, []
 
     (speech, (visual, images)) = await asyncio.gather(read_speech(), read_visual())
+    if visual.get('ok') or images:
+        try:video_vision_assert_current(_DUTY_HOME,visual_epoch)
+        except VideoVisionPaused:
+            visual={'ok':False,'attempted':True,'reason':'vision-disabled'};images=[]
     summary = {'ok': speech['ok'] is True or visual['ok'] is True,
                'bvid': bv, 'speech': speech, 'visual': visual,
                'can_claim_full_video_watched': False, 'can_claim_audio_listened': False}
@@ -1586,6 +1594,7 @@ def _fetch_preview_frames_reserved(bvid, focus_start=None, focus_end=None, perce
             return result
 
 
+_VISION_FRAMES_EPOCH = {}
 _VISION_FRAMES_SERVED = {}  # 单轮内实际经 MCP 返回图片的 BV 时间点；不含图片正文
 
 def _record_production_vision_attempt(result, mode, model, debug=False):
@@ -1666,6 +1675,7 @@ async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focu
     if (e := _guard("bili_preview_vision")): return e
     if os.environ.get('BILI_VISION_ENABLED') != '1':
         return json.dumps({'ok':False,'error':'视觉识图已关闭'}, ensure_ascii=False)
+    from preview_vision import video_vision_scope, video_vision_checkpoint, VideoVisionPaused, video_vision_paused_result
     if perception_source not in ('preview','adaptive'):
         return json.dumps({'ok':False,'status':'invalid_source','error':'未知视频画面来源'},ensure_ascii=False)
     if view_depth not in ('skim','standard','deep'):
@@ -1689,146 +1699,160 @@ async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focu
         else:focus=_normalize_focus_window(focus_start_seconds,focus_end_seconds)
     except ValueError as exc:
         return json.dumps({'ok':False,'status':'invalid_focus_window','error':str(exc)},ensure_ascii=False)
-    if bvid not in _VISION_BVS_PER_RUN:
-        _VISION_BVS_PER_RUN.add(bvid)
     try:
-        from preview_vision import analyze_perception
-        mode = os.environ.get('BILI_VISION_MODE', 'separate')
-        if mode == 'independent_native':
-            if (os.environ.get('BILI_DUTY_VIDEO_PICK_FLOW') == '1' and perception_source == 'adaptive'
-                and focus is None and not network_budget_bytes and not frame_budget_limit
-                and not capture_for_debug and not capture_for_gallery and _selected_in_current_video_round(bvid)):
-                return await asyncio.to_thread(_native_round_observe, bvid, view_depth)
-            return json.dumps({'ok':False,'status':'vision_model_unavailable','error':'内置视觉需由可信宿主发起专用运行时调用'},ensure_ascii=False)
-        if mode == 'independent_local':
-            native_session = None
-            if os.environ.get('BILI_VISION_PROVIDER') == 'llama.cpp':
-                from preview_vision import NativeVisionSession
-                try: native_session = NativeVisionSession.from_scoped_worker()
-                except ValueError:
-                    return json.dumps({'ok':False,'status':'vision_model_unavailable','error':'内置视觉未取得匹配的专用运行时租约'},ensure_ascii=False)
-            _owner_debug_stage('tool-started')
-            from preview_vision import record_vision_event
-            def run_local_vision():
-                # The B站 reservation covers network frame acquisition only.
-                # Close both scopes *in the same worker thread* immediately
-                # before Ollama inference starts. On early return or failure,
-                # the finally block settles them without marking vision success.
-                from contextlib import ExitStack
-                _owner_debug_stage('reservation-waiting')
-                with ExitStack() as platform_read:
-                    receipt = platform_read.enter_context(shared_read_budget(_DUTY_HOME,'bili_preview_frames'))
-                    platform_read.enter_context(public_read_reservation('bili_preview_frames', {'bvid': bvid}, home=_DUTY_HOME))
-                    _owner_debug_stage('frames-reading')
-                    read_settled = False
-                    def frames_ready(frame_result):
-                        nonlocal read_settled
-                        receipt(frame_result)
-                        platform_read.close()
-                        read_settled = True
-                        _owner_debug_stage('frames-settled')
-                        _owner_debug_stage('model-running')
-                    result = analyze_perception(bvid,_DUTY_HOME,enabled=True,provider='llama.cpp' if native_session is not None else 'ollama',perception_source=perception_source,
-                        model=os.environ.get('BILI_VISION_MODEL',''),debug=capture_for_debug is True or capture_for_gallery is True,retain_diagnostic_raw=capture_for_gallery is True,
-                        focus_start=focus['startSeconds'] if focus else None,focus_end=focus['endSeconds'] if focus else None,view_depth=view_depth,
-                        network_budget_bytes=budget_override,frame_budget_limit=frames_override,before_model=frames_ready,
-                        **({'_native_session':native_session} if native_session is not None else {}))
-                    if not read_settled:receipt(result)
-                    return result
-            result = await asyncio.to_thread(run_local_vision)
-            _owner_debug_stage('tool-finished')
-            result['mode']='independent_local'
-            if native_session is not None:result['provider']='llama.cpp'
-            _record_production_vision_attempt(result, 'independent_local', os.environ.get('BILI_VISION_MODEL', ''), capture_for_debug)
-            record_vision_event(_DUTY_HOME,bvid,result.get('status','vision_error'),
-                                source='adaptive_local_result' if perception_source=='adaptive' else 'independent_local_result',
-                                ok=result.get('ok'),error=result.get('error') or result.get('cacheErrorCode') or '',times=result.get('times'))
-            return json.dumps(result,ensure_ascii=False)
-        if mode == 'independent_dsh':
-            from preview_vision import record_vision_event
-            # The main MCP can still run under an older UV Python. For DSH vision,
-            # execute the trusted vision wrapper in the health-checked interpreter.
-            # Failure is read-only; never retry platform writes or accept raw argv.
-            vision_python=os.environ.get('BILI_VISION_PYTHON','')
-            if os.environ.get('BILI_VISION_PYTHON_REQUIRED')=='1' and not vision_python:
-                return json.dumps({'ok':False,'status':'python_runtime_unavailable',
-                    'error':'DSH 视觉 Python 未通过读写/依赖健康检查'},ensure_ascii=False)
-            if vision_python:
-                def run_healthy_vision():
-                    script=(_DUTY_HOME/'vision_dsh.py').resolve()
-                    if script.name!='vision_dsh.py' or script.parent!=_DUTY_HOME.resolve() or script.is_symlink():
-                        return {'ok':False,'status':'vision_wrapper_untrusted'}
-                    request=json.dumps({'bvid':bvid,'perception_source':perception_source,
-                        'focus_start':focus['startSeconds'] if focus else None,
-                        'focus_end':focus['endSeconds'] if focus else None,'view_depth':view_depth,
-                        'network_budget_bytes':budget_override,'frame_budget_limit':frames_override,
-                        'debug_capture':capture_for_debug is True or capture_for_gallery is True,
-                        'manual_debug':capture_for_debug is True,'retain_diagnostic_raw':capture_for_gallery is True})
-                    try:
-                        run=subprocess.run([vision_python,str(script),'--describe-stdin','--home',str(_DUTY_HOME)],
-                            input=request,encoding='utf8',stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
-                            cwd=str(_DUTY_HOME),env=os.environ.copy(),timeout=230,check=False,
-                            **_hidden_windows_child())
-                        if run.returncode or len(run.stdout)>500000:return {'ok':False,'status':'vision_wrapper_failed'}
-                        parsed=json.loads(run.stdout)
-                        if not isinstance(parsed,dict) or type(parsed.get('ok')) is not bool:raise ValueError()
-                        return parsed
-                    except (OSError,ValueError,subprocess.TimeoutExpired):
-                        return {'ok':False,'status':'vision_wrapper_failed'}
-                result=await asyncio.to_thread(run_healthy_vision)
-            else:
-                from vision_dsh import describe_with_dsh
-                result=await asyncio.to_thread(describe_with_dsh,bvid,_DUTY_HOME,perception_source=perception_source,
-                    focus_start=focus['startSeconds'] if focus else None,focus_end=focus['endSeconds'] if focus else None,view_depth=view_depth,
-                    network_budget_bytes=budget_override,frame_budget_limit=frames_override,
-                    debug_capture=capture_for_debug is True or capture_for_gallery is True,manual_debug=capture_for_debug is True,
-                    retain_diagnostic_raw=capture_for_gallery is True)
-            _record_production_vision_attempt(result, 'independent_dsh', os.environ.get('BILI_VISION_DSH_MODEL', ''), capture_for_debug)
-            record_vision_event(_DUTY_HOME,bvid,result.get('status','vision_error'),
-                                source='independent_dsh_result',ok=result.get('ok'),
-                                error=result.get('error',''),times=result.get('times'))
-            return json.dumps(result,ensure_ascii=False)
-        if mode == 'reuse_video_model' and os.environ.get('BILI_VISION_CHILD') == '1':
-            # MCP SDK translates real image blocks to the video model route through DSH's
-            # attachment bridge. No independent vision API or DPAPI key is accessed here.
-            result = await asyncio.to_thread(_fetch_preview_frames_reserved, bvid,
-                focus['startSeconds'] if focus else None,focus['endSeconds'] if focus else None,perception_source,view_depth,budget_override)
-            if not result.get('ok'):
-                return json.dumps(result, ensure_ascii=False)
-            frames = result.pop('frames', [])
-            if not frames:
-                return json.dumps({'ok':False,'status':'no_frames','error':'未取得图片帧'},ensure_ascii=False)
-            result['status']='frames_ready'
-            result['mode']='reuse_video_model'
-            result['notice']='仅为所选来源稀疏画面，未验证完整播放、音频或完整剧情。'
-            _VISION_FRAMES_SERVED[bvid] = list(result.get('times',[]))
-            # Only the independent read-only DSH vision child uses this one-shot receipt.
-            # It confirms the MCP server returned image blocks, NOT that a remote model
-            # understood the pixels. A model's description remains marked unverified.
-            proof_file = os.environ.get('BILI_VISION_PROOF_FILE','')
-            if proof_file:
-                try:
-                    proof_path=Path(proof_file).resolve()
-                    if proof_path.parent == (_DUTY_HOME/'vision-proof').resolve() and re.fullmatch(r'[a-f0-9]{32}\.json',proof_path.name):
-                        proof_path.write_text(json.dumps({'bvid':bvid,'times':result['times'],
-                            'sampling':result.get('sampling'),'ocr':result.get('ocr'),'focus_window':focus,
-                            'boardLayouts':[{'rank':i,'tile_times':f.get('tile_times',[f['second']]),
-                                'grid_cols':f.get('grid_cols',1),'grid_rows':f.get('grid_rows',1),
-                                'tile_count':f.get('tile_count',1)} for i,f in enumerate(frames)],
-                            'perception_source_requested':perception_source,'view_depth':view_depth,
-                            'image_source':result.get('image_source'),
-                            'adaptive_fallback':result.get('adaptive_fallback'),
-                            'debugCapture':result.get('debugCapture')},ensure_ascii=False),encoding='utf8')
-                except OSError: pass
-            blocks = [TextContent(type='text', text=json.dumps(result,ensure_ascii=False))]
-            for i,frame in enumerate(frames):
-                blocks.append(TextContent(type='text',text=f'视频分镜图 {i+1}/{len(frames)}：采样时刻 {frame.get("tile_times",[frame["second"]])} 秒；布局 {frame.get("grid_rows",1)} 行 × {frame.get("grid_cols",1)} 列，实际 {frame.get("tile_count",1)} 格（来源：{result.get("image_source")}）'))
-                blocks.append(ImageContent(type='image', mimeType='image/jpeg',
-                                           data=base64.b64encode(frame['bytes']).decode('ascii')))
-            return CallToolResult(content=blocks)
-        return json.dumps(await asyncio.to_thread(analyze_perception,bvid,_DUTY_HOME,perception_source=perception_source),ensure_ascii=False)
-    except Exception as e:
-        return json.dumps({'ok':False,'error':'预览视觉分析失败：'+str(e)[:180]},ensure_ascii=False)
+        with video_vision_scope(_DUTY_HOME) as vision_epoch:
+            if bvid not in _VISION_BVS_PER_RUN:
+                _VISION_BVS_PER_RUN.add(bvid)
+            try:
+                from preview_vision import analyze_perception
+                mode = os.environ.get('BILI_VISION_MODE', 'separate')
+                if mode == 'independent_native':
+                    if (os.environ.get('BILI_DUTY_VIDEO_PICK_FLOW') == '1' and perception_source == 'adaptive'
+                        and focus is None and not network_budget_bytes and not frame_budget_limit
+                        and not capture_for_debug and not capture_for_gallery and _selected_in_current_video_round(bvid)):
+                        result=await asyncio.to_thread(_native_round_observe, bvid, view_depth)
+                        video_vision_checkpoint()
+                        return result
+                    return json.dumps({'ok':False,'status':'vision_model_unavailable','error':'内置视觉需由可信宿主发起专用运行时调用'},ensure_ascii=False)
+                if mode == 'independent_local':
+                    native_session = None
+                    if os.environ.get('BILI_VISION_PROVIDER') == 'llama.cpp':
+                        from preview_vision import NativeVisionSession
+                        try: native_session = NativeVisionSession.from_scoped_worker()
+                        except ValueError:
+                            return json.dumps({'ok':False,'status':'vision_model_unavailable','error':'内置视觉未取得匹配的专用运行时租约'},ensure_ascii=False)
+                    _owner_debug_stage('tool-started')
+                    from preview_vision import record_vision_event
+                    def run_local_vision():
+                        # The B站 reservation covers network frame acquisition only.
+                        # Close both scopes *in the same worker thread* immediately
+                        # before Ollama inference starts. On early return or failure,
+                        # the finally block settles them without marking vision success.
+                        from contextlib import ExitStack
+                        _owner_debug_stage('reservation-waiting')
+                        with ExitStack() as platform_read:
+                            receipt = platform_read.enter_context(shared_read_budget(_DUTY_HOME,'bili_preview_frames'))
+                            platform_read.enter_context(public_read_reservation('bili_preview_frames', {'bvid': bvid}, home=_DUTY_HOME))
+                            _owner_debug_stage('frames-reading')
+                            read_settled = False
+                            def frames_ready(frame_result):
+                                nonlocal read_settled
+                                receipt(frame_result)
+                                platform_read.close()
+                                read_settled = True
+                                _owner_debug_stage('frames-settled')
+                                _owner_debug_stage('model-running')
+                            result = analyze_perception(bvid,_DUTY_HOME,enabled=True,provider='llama.cpp' if native_session is not None else 'ollama',perception_source=perception_source,
+                                model=os.environ.get('BILI_VISION_MODEL',''),debug=capture_for_debug is True or capture_for_gallery is True,retain_diagnostic_raw=capture_for_gallery is True,
+                                focus_start=focus['startSeconds'] if focus else None,focus_end=focus['endSeconds'] if focus else None,view_depth=view_depth,
+                                network_budget_bytes=budget_override,frame_budget_limit=frames_override,before_model=frames_ready,
+                                **({'_native_session':native_session} if native_session is not None else {}))
+                            if not read_settled:receipt(result)
+                            return result
+                    result = await asyncio.to_thread(run_local_vision)
+                    video_vision_checkpoint()
+                    _owner_debug_stage('tool-finished')
+                    result['mode']='independent_local'
+                    if native_session is not None:result['provider']='llama.cpp'
+                    _record_production_vision_attempt(result, 'independent_local', os.environ.get('BILI_VISION_MODEL', ''), capture_for_debug)
+                    record_vision_event(_DUTY_HOME,bvid,result.get('status','vision_error'),
+                                        source='adaptive_local_result' if perception_source=='adaptive' else 'independent_local_result',
+                                        ok=result.get('ok'),error=result.get('error') or result.get('cacheErrorCode') or '',times=result.get('times'))
+                    return json.dumps(result,ensure_ascii=False)
+                if mode == 'independent_dsh':
+                    from preview_vision import record_vision_event
+                    # The main MCP can still run under an older UV Python. For DSH vision,
+                    # execute the trusted vision wrapper in the health-checked interpreter.
+                    # Failure is read-only; never retry platform writes or accept raw argv.
+                    vision_python=os.environ.get('BILI_VISION_PYTHON','')
+                    if os.environ.get('BILI_VISION_PYTHON_REQUIRED')=='1' and not vision_python:
+                        return json.dumps({'ok':False,'status':'python_runtime_unavailable',
+                            'error':'DSH 视觉 Python 未通过读写/依赖健康检查'},ensure_ascii=False)
+                    if vision_python:
+                        def run_healthy_vision():
+                            script=(_DUTY_HOME/'vision_dsh.py').resolve()
+                            if script.name!='vision_dsh.py' or script.parent!=_DUTY_HOME.resolve() or script.is_symlink():
+                                return {'ok':False,'status':'vision_wrapper_untrusted'}
+                            request=json.dumps({'bvid':bvid,'perception_source':perception_source,
+                                'focus_start':focus['startSeconds'] if focus else None,
+                                'focus_end':focus['endSeconds'] if focus else None,'view_depth':view_depth,
+                                'network_budget_bytes':budget_override,'frame_budget_limit':frames_override,
+                                'debug_capture':capture_for_debug is True or capture_for_gallery is True,
+                                'manual_debug':capture_for_debug is True,'retain_diagnostic_raw':capture_for_gallery is True})
+                            try:
+                                run=subprocess.run([vision_python,str(script),'--describe-stdin','--home',str(_DUTY_HOME)],
+                                    input=request,encoding='utf8',stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
+                                    cwd=str(_DUTY_HOME),env={**os.environ,'BILI_VIDEO_VISION_EXPECTED_EPOCH':vision_epoch or ''},timeout=230,check=False,
+                                    **_hidden_windows_child())
+                                if run.returncode or len(run.stdout)>500000:return {'ok':False,'status':'vision_wrapper_failed'}
+                                parsed=json.loads(run.stdout)
+                                if not isinstance(parsed,dict) or type(parsed.get('ok')) is not bool:raise ValueError()
+                                return parsed
+                            except (OSError,ValueError,subprocess.TimeoutExpired):
+                                return {'ok':False,'status':'vision_wrapper_failed'}
+                        result=await asyncio.to_thread(run_healthy_vision)
+                    else:
+                        from vision_dsh import describe_with_dsh
+                        result=await asyncio.to_thread(describe_with_dsh,bvid,_DUTY_HOME,perception_source=perception_source,
+                            focus_start=focus['startSeconds'] if focus else None,focus_end=focus['endSeconds'] if focus else None,view_depth=view_depth,
+                            network_budget_bytes=budget_override,frame_budget_limit=frames_override,
+                            debug_capture=capture_for_debug is True or capture_for_gallery is True,manual_debug=capture_for_debug is True,
+                            retain_diagnostic_raw=capture_for_gallery is True)
+                    video_vision_checkpoint()
+                    _record_production_vision_attempt(result, 'independent_dsh', os.environ.get('BILI_VISION_DSH_MODEL', ''), capture_for_debug)
+                    record_vision_event(_DUTY_HOME,bvid,result.get('status','vision_error'),
+                                        source='independent_dsh_result',ok=result.get('ok'),
+                                        error=result.get('error',''),times=result.get('times'))
+                    return json.dumps(result,ensure_ascii=False)
+                if mode == 'reuse_video_model' and os.environ.get('BILI_VISION_CHILD') == '1':
+                    # MCP SDK translates real image blocks to the video model route through DSH's
+                    # attachment bridge. No independent vision API or DPAPI key is accessed here.
+                    result = await asyncio.to_thread(_fetch_preview_frames_reserved, bvid,
+                        focus['startSeconds'] if focus else None,focus['endSeconds'] if focus else None,perception_source,view_depth,budget_override)
+                    video_vision_checkpoint()
+                    if not result.get('ok'):
+                        return json.dumps(result, ensure_ascii=False)
+                    frames = result.pop('frames', [])
+                    if not frames:
+                        return json.dumps({'ok':False,'status':'no_frames','error':'未取得图片帧'},ensure_ascii=False)
+                    result['status']='frames_ready'
+                    result['mode']='reuse_video_model'
+                    result['notice']='仅为所选来源稀疏画面，未验证完整播放、音频或完整剧情。'
+                    _VISION_FRAMES_SERVED[bvid] = list(result.get('times',[]))
+                    _VISION_FRAMES_EPOCH[bvid]=vision_epoch
+                    # Only the independent read-only DSH vision child uses this one-shot receipt.
+                    # It confirms the MCP server returned image blocks, NOT that a remote model
+                    # understood the pixels. A model's description remains marked unverified.
+                    proof_file = os.environ.get('BILI_VISION_PROOF_FILE','')
+                    if proof_file:
+                        try:
+                            proof_path=Path(proof_file).resolve()
+                            if proof_path.parent == (_DUTY_HOME/'vision-proof').resolve() and re.fullmatch(r'[a-f0-9]{32}\.json',proof_path.name):
+                                proof_path.write_text(json.dumps({'bvid':bvid,'times':result['times'],
+                                    'sampling':result.get('sampling'),'ocr':result.get('ocr'),'focus_window':focus,
+                                    'boardLayouts':[{'rank':i,'tile_times':f.get('tile_times',[f['second']]),
+                                        'grid_cols':f.get('grid_cols',1),'grid_rows':f.get('grid_rows',1),
+                                        'tile_count':f.get('tile_count',1)} for i,f in enumerate(frames)],
+                                    'perception_source_requested':perception_source,'view_depth':view_depth,
+                                    'image_source':result.get('image_source'),
+                                    'adaptive_fallback':result.get('adaptive_fallback'),
+                                    'debugCapture':result.get('debugCapture')},ensure_ascii=False),encoding='utf8')
+                        except OSError: pass
+                    blocks = [TextContent(type='text', text=json.dumps(result,ensure_ascii=False))]
+                    for i,frame in enumerate(frames):
+                        blocks.append(TextContent(type='text',text=f'视频分镜图 {i+1}/{len(frames)}：采样时刻 {frame.get("tile_times",[frame["second"]])} 秒；布局 {frame.get("grid_rows",1)} 行 × {frame.get("grid_cols",1)} 列，实际 {frame.get("tile_count",1)} 格（来源：{result.get("image_source")}）'))
+                        blocks.append(ImageContent(type='image', mimeType='image/jpeg',
+                                                   data=base64.b64encode(frame['bytes']).decode('ascii')))
+                    return CallToolResult(content=blocks)
+                result=await asyncio.to_thread(analyze_perception,bvid,_DUTY_HOME,perception_source=perception_source)
+                video_vision_checkpoint()
+                return json.dumps(result,ensure_ascii=False)
+            except VideoVisionPaused:
+                return json.dumps(video_vision_paused_result(),ensure_ascii=False)
+            except Exception as e:
+                return json.dumps({'ok':False,'error':'预览视觉分析失败：'+str(e)[:180]},ensure_ascii=False)
+    except VideoVisionPaused:
+        return json.dumps(video_vision_paused_result(),ensure_ascii=False)
 
 
 @tool()
@@ -1839,6 +1863,8 @@ async def bili_preview_observation(bvid: str, description: str) -> str:
         bv = _valid_bv(bvid)
         if os.environ.get('BILI_VISION_MODE','separate') != 'reuse_video_model' or os.environ.get('BILI_VISION_CHILD') != '1':
             raise ValueError('仅复用视频模型模式支持该工具')
+        from preview_vision import video_vision_assert_current
+        video_vision_assert_current(_DUTY_HOME,_VISION_FRAMES_EPOCH.get(bv))
         if bv not in _VISION_FRAMES_SERVED:
             raise ValueError('本轮未为该 BV 返回过真实图片，拒绝记录视觉观察')
         note = _safe_line(description, 240)
