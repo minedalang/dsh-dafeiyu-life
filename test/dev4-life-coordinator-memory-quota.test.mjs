@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createLifeMemoryCoordinator} from '../lib/life-memory-coordinator.mjs'
-import {__test as memory} from '../lib/long-term-memory.mjs'
+import {createLongTermMemory,__test as memory} from '../lib/long-term-memory.mjs'
 import {createMemoryConsolidator} from '../lib/memory-consolidation.mjs'
 const temp=()=>mkdtempSync(join(tmpdir(),'dafeiyu-life-sync-'))
 
@@ -73,5 +73,78 @@ test('queued event account is captured before asynchronous serialization, never 
   const event=i=>({kind:'watch',key:'queue-account:'+i,bvid:'BV1bWHT6xEJg',title:'公开观察',at:Date.now()})
   const a=c.recordEvents([event(1)]);tag=B;const b=c.recordEvents([event(2)]);tag='';const unknown=c.recordEvents([event(3)]);tag=B
   await Promise.all([a,b,unknown]);assert.deepEqual(scopes,[A,B,'']);c.stop()
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+// Use the actual identity store and the same synchronous commit adapter as index.js.
+function consolidationFixture(dir,{protectedTarget=false}={}){
+ const store=createLongTermMemory({dataDir:dir,getConfig:()=>({mainSessionId:'owner',mainSessionMemoryEnabled:true}),defineTool:x=>x})
+ const text='Owner enjoys telescope astronomy and night sky photography'
+ const rows=['winter','summer','autumn'].map((season,i)=>({id:'chat-'+i,source:'main-session-ai',category:'event',importance:.6,
+  text:`Owner enjoys astronomy telescope observations and night sky photography during ${season}`,createdAt:'2026-10-01T00:00:00Z',tags:[]}))
+ const target={id:'protected',source:'life-reflection',category:'stable_profile',importance:.98,text,createdAt:'2026-10-01T00:00:00Z',tags:[],evidenceKeys:['original-reflection']}
+ store.restoreBackup({version:3,memories:protectedTarget?[target,...rows]:rows,traces:[],deleted:[]})
+ const make=invokeModel=>createMemoryConsolidator({getMemories:()=>store.activeMemories(),commit:input=>store.consolidate(input),invokeModel,logger:{warn(){}}})
+ return {store,rows,text,make}
+}
+
+test('dev114: condensation cannot replace source memories with a duplicate protected reflection',async()=>{
+ const dir=temp();try{
+  const {store,text,make}=consolidationFixture(dir,{protectedTarget:true}),before=store.exportBackup().memory
+  const r=await make(async()=>JSON.stringify({text,skip:false})).run({force:true})
+  assert.equal(r.ok,false);assert.equal(r.added,0);assert.equal(r.failed,1)
+  assert.deepEqual(store.exportBackup().memory,before,'no replacements, reinforcement or lost source references')
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev114: restoring changed contents under the same IDs during model wait invalidates the old condensation',async()=>{
+ const dir=temp();try{
+  const {store,rows,text,make}=consolidationFixture(dir)
+  let resolveModel,started=false
+  const worker=make(()=>{started=true;return new Promise(resolve=>{resolveModel=resolve})})
+  const pending=worker.run({force:true});assert.equal(started,true)
+  assert.equal((await worker.run({force:true})).reason,'busy')
+  store.restoreBackup({version:3,memories:rows.map((row,i)=>({...row,text:`Owner now focuses on unrelated gardening project ${i}`})),traces:[],deleted:[]})
+  const restored=store.exportBackup().memory
+  resolveModel(JSON.stringify({text,skip:false}));const r=await pending
+  assert.equal(r.ok,false);assert.equal(r.added,0);assert.equal(r.failed,1)
+  assert.deepEqual(store.exportBackup().memory,restored)
+  assert.equal(worker.status().busy,false)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev114: successful condensation creates its own summary and preserves all original evidence IDs',async()=>{
+ const dir=temp();try{
+  const {store,rows,text,make}=consolidationFixture(dir)
+  const r=await make(async()=>JSON.stringify({text,skip:false})).run({force:true})
+  assert.equal(r.ok,true);assert.equal(r.added,1)
+  const all=store.exportBackup().memory.memories,summary=all.find(row=>row.source==='memory-consolidation')
+  assert.ok(summary);assert.deepEqual(summary.evidenceKeys,rows.map(row=>row.id));assert.equal(all.length,4)
+  assert.ok(rows.every(row=>all.find(item=>item.id===row.id)?.已被取代?.by===summary.id))
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev114: condensation at existing storage capacity must not evict an original memory',async()=>{
+ const dir=temp();try{
+  const {store,rows,text,make}=consolidationFixture(dir)
+  const fillers=Array.from({length:4997},(_,i)=>({id:'old-'+i,source:'owner-manual',category:'event',importance:.5,text:'Archived unrelated entry '+i,tags:[]}))
+  store.restoreBackup({version:3,memories:[...rows,...fillers],traces:[],deleted:[]})
+  const before=store.exportBackup().memory
+  const r=await make(async()=>JSON.stringify({text,skip:false})).run({force:true})
+  assert.equal(r.ok,false);assert.equal(r.added,0)
+  assert.deepEqual(store.exportBackup().memory,before)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev114: a later group removed during the first model call never enters another model request',async()=>{
+ const dir=temp();try{
+  const {store,rows,make}=consolidationFixture(dir)
+  const other=['winter','summer','autumn'].map((season,i)=>({...rows[i],id:'other-'+i,text:`Baking vegetables bread recipes kitchen dishes with herbs ${season}`}))
+  store.restoreBackup({version:3,memories:[...rows,...other],traces:[],deleted:[]})
+  let calls=0
+  const worker=make(async()=>{calls++;if(calls===1)store.restoreBackup({version:3,memories:[],traces:[],deleted:[]});return JSON.stringify({skip:true})})
+  const r=await worker.run({force:true})
+  assert.equal(calls,1);assert.equal(r.added,0);assert.equal(r.attempted,1);assert.equal(r.failed,1)
+  assert.deepEqual(store.activeMemories(),[])
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
