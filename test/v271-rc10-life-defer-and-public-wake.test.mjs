@@ -22,7 +22,7 @@ test('only a confirmed public reply queues a bounded Life dynamic opportunity, n
   const confirmed=send.indexOf('if(ack?.ok!==true)return ack')
   const wake=send.indexOf('wakeDynamicAfterConfirmedComment()',confirmed)
   assert.ok(confirmed>0&&wake>confirmed)
-  assert.match(index,/lifeWillingness\?\.receipt\(proof,\{status,receiptId\}/)
+  assert.match(index,/lifeWillingness\.receipt\(proof,\{status,kind,receiptId:status==='verified'/)
   assert.match(index,/commentDynamicWakeTimer=setTimeout/)
   assert.match(index,/trustedLifeAccountTag\(\)!==scope/)
   assert.match(index,/cfg\.commentSyncDynamic!==true/)

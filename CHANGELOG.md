@@ -2,6 +2,14 @@
 
 用户向图文亮点见 [近期版本新功能](docs/近期版本新功能.md)。本文件按版本描述实现、关键架构、兼容和安全边界；详细技术方案及验收另见仓库文档。
 
+## 2.8.3-dev.124 · 无平台本地记忆回忆纳入统一 Life 意愿
+
+- 主 Session 在未连接 B站、没有可用 B站账号作用域时，`dafeiyu_memory_recall` 与 `dafeiyu_life_recall` 不再直接绕过 Life 意愿读取私密记忆；改用绑定当前主 Session ID、集成模式和修订号的匿名本地作用域，复用同一个 LifeWillingness、原 admission、短期 proof、receipt 与决策 trace。
+- 本地合成作用域仅允许上述两种身份级本地记忆读取；B站私信、社交机会、视频动作、平台写入及其他授权均被 LifeWillingness 内部拒绝。账号/主 Session/集成修订变化、模型失败、拒绝或延期均不交付私密正文。
+- 本地私密读取继续写入原脱敏决策与行动状态审计；不创建第二个 Life、第二套权限或新调度器，不改变 `work:` 主人私信委托及已有账号绑定流程。
+- 无平台意愿模型调用复用已验收的独立记忆模型和原 owner-memory 调度，决策上下文不装配 B站资料；未验收或原作用域失效时技术阻断，不冒充自主拒绝。实际 apply 宿主接口夹具覆盖拒绝、同意、模型验收失效。
+- 离线回归覆盖同意、拒绝、延期、无账号作用域、B站私信/社交/写入拒绝及审计投影。真实 DSH 无平台 Session、真实模型与 Windows full 仍待验收；全渠道 A07 和其他私密工具仍未全部关闭，`releaseReady:false`。
+
 ## 2.8.3-dev.123 · 内置视觉 GPU 优先与正式版范围冻结
 
 - 内置 Qwen 2B/4B 原图与正式视觉共用 GPU 优先运行时：同版 b12110 固定 Vulkan 资产（Windows/Linux x64/arm64）、Apple Silicon Metal，保留独立原 CPU 路线和 Embedding。使用上游 `--n-gpu-layers auto --fit on --mmproj-offload`，不新增显存阈值；保留原上下文、视觉证据/权限/预算。

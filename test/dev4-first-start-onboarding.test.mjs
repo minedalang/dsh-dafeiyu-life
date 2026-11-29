@@ -400,3 +400,35 @@ test('首次引导暂停跨重启保留，旧安装已完成生活推荐但未�
   delete saved.completedGuideRevision;delete saved.lifeSetupPending;writeFileSync(stateFile,JSON.stringify(saved));assert.equal(createFirstStart(args).isReady(),true);
  }finally{rmSync(home,{recursive:true,force:true})}
 })
+
+test('dev124 real host wiring: local role recall uses the verified owner-memory model lane and never platform tools',async t=>{
+ const home=mkdtempSync(join(tmpdir(),'fish-dev124-local-host-')),stateDir=join(home,'bili-duty'),listeners=new Map(),tools=new Map(),requests=[],cleanups=[]
+ let handler,decision='act'
+ const agent={id:'local-role',sessionId:'local-role',session:{id:'local-role',snapshotEvents:()=>[]},ctx:{on(n,f){listeners.set(n,f);return()=>listeners.delete(n)},tools:{register(s){tools.set(s.name,s);return()=>tools.delete(s.name)}},systemPrompt:{section(){return()=>{}},context(){return()=>{}}}}}
+ const llm={listProviders:()=>[{id:'claude'}],async *stream(req){requests.push(req);const prompt=req.messages[0].content[0].text
+  let answer
+  if(prompt.includes('准确披露目标'))answer={action:decision,candidateId:'private-read',reason:'自主决定'}
+  else {const rows=JSON.parse(prompt.split('<memory_index>')[1].split('</memory_index>')[0]);answer={memory_ids:[rows[0].id],confidence:.9}}
+  yield {type:'text-delta',text:JSON.stringify(answer)};yield {type:'finish',reason:{kind:'stop'}}}}
+ t.after(()=>{for(const f of cleanups.reverse())try{f()}catch{};rmSync(home,{recursive:true,force:true})})
+ mkdirSync(stateDir,{recursive:true});writeFileSync(join(stateDir,SESSION_INTEGRATION_FILE),JSON.stringify({version:2,capabilities:{platform:false,autonomous:false,persona:true,automaticMemory:true,bridge:false},revision:1,pending:null}))
+ const desktop=join(home,'profiles','desktop','cordis.patch.yml'),target=join(home,'profiles','headless','cordis.patch.yml')
+ mkdirSync(join(home,'profiles','desktop'),{recursive:true});mkdirSync(join(home,'profiles','headless'),{recursive:true})
+ writeFileSync(desktop,'- id: llm-pi-ai\n  config:\n    providers:\n      claude:\n        api: anthropic-messages\n        models: [{id: claude-haiku-5-5}]\n');writeFileSync(target,'[]\n')
+ const fingerprint=createHash('sha256').update(JSON.stringify(['desktop',readFileSync(desktop,'utf8'),'',readFileSync(target,'utf8')])).digest('hex')
+ const verifiedFile=join(stateDir,'headless-model-verified.json'),verified=JSON.stringify({version:1,verified:[{profile:'desktop',provider:'claude',model:'claude-haiku-5-5',fingerprint}]})
+ writeFileSync(verifiedFile,verified)
+ writeFileSync(join(stateDir,'config.json'),JSON.stringify({masterEnabled:true,mainSessionId:'local-role',mainSessionMemoryEnabled:true,mainSessionMemorySemanticEnabled:true,mainSessionMemoryModelProvider:'claude',mainSessionMemoryModelId:'claude-haiku-5-5'}))
+ const ctx={get:k=>k==='llm'?llm:k==='dshHomePath'?(...xs)=>join(home,...xs):undefined,agents:{get:id=>id==='local-role'||id==='session-local-role'?agent:null,list:()=>[agent]},logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>{const off=f();if(typeof off==='function')cleanups.push(off)},settings:{describe(){return []}}}
+ apply(ctx,{masterEnabled:true,mainSessionId:'local-role',mainSessionMemoryEnabled:true,mainSessionMemorySemanticEnabled:true,mainSessionMemoryModelProvider:'claude',mainSessionMemoryModelId:'claude-haiku-5-5'})
+ const call=async(method,path,body)=>{const req=Readable.from(body?[Buffer.from(JSON.stringify(body))]:[]);req.method=method;req.url='/api/bili-duty/'+path;req.headers={host:'127.0.0.1:8011',origin:'http://127.0.0.1:8011'};let status=200,payload='';await handler(req,{writeHead(x){status=x},end(x){payload=String(x||'')}});return {status,json:()=>JSON.parse(payload)}}
+ const status=(await call('GET','onboarding/status')).json();assert.equal(status.platformReady,false);assert.equal(status.standaloneMemoryModelReady,true)
+ assert.equal((await call('POST','main-session/memory/add',{text:'独立记忆里的珊瑚标本',importance:.8})).status,200)
+ const tool=tools.get('dafeiyu_memory_recall');assert.ok(tool,'actual mounted memory tool')
+ const turn=n=>{const message={role:'user',content:'愿意回忆珊瑚标本吗？'};listeners.get('agent/inbox/inserted')?.({message});listeners.get('agent/inbox/claimed')?.({message,turn:n})}
+ decision='skip';turn(1);const refused=await tool.execute({query:'珊瑚标本'},{agent});assert.equal(refused.ok,false);assert.equal(refused.choice,'prefer-not-to-share',JSON.stringify({refused,requests:requests.length}));assert.equal(refused.ownerDiagnostic.lifeAction,'skip');assert.equal(requests.length,1);assert.doesNotMatch(JSON.stringify(refused),/独立记忆里的珊瑚标本/)
+ decision='act';turn(2);const allowed=await tool.execute({query:'珊瑚标本'},{agent});assert.equal(allowed.ok,true,JSON.stringify(allowed));assert.match(allowed.context,/独立记忆里的珊瑚标本/)
+ assert.equal(requests.filter(r=>r.messages[0].content[0].text.includes('准确披露目标')).length,2);assert.ok(requests.every(r=>Array.isArray(r.tools)&&r.tools.length===0))
+ assert.ok(requests.filter(r=>r.messages[0].content[0].text.includes('准确披露目标')).every(r=>!r.messages[0].content[0].text.includes('独立记忆里的珊瑚标本')))
+ writeFileSync(target,'# verification invalidated\n[]\n');turn(3);const before=requests.length;const blocked=await tool.execute({query:'珊瑚标本'},{agent});assert.equal(blocked.ok,false);assert.equal(blocked.choice,'unavailable',JSON.stringify(blocked));assert.equal(blocked.ownerDiagnostic?.lifeAction,'blocked');assert.equal(requests.length,before);assert.doesNotMatch(JSON.stringify(blocked),/独立记忆里的珊瑚标本/)
+})
