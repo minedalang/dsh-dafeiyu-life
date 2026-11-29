@@ -349,3 +349,54 @@ test('V2 leaves an unexpectedly populated target and the original route untouche
  assert.equal(largeDataStatus(root).target,first)
  assert.equal(readFileSync(join(target,'user.txt'),'utf8'),'keep')
 }))
+
+// Source checks must distinguish missing optional assets from broken paths.
+function sourceLink(t,from,to,type){
+ try{symlinkSync(from,to,type);return true}catch(e){if(['EPERM','EACCES'].includes(e?.code)){t.skip('symlinks disabled');return false}throw e}
+}
+test('V2 refuses dangling Whisper root rather than migrating an empty library',t=>fixture(({t:tmp,root,at})=>{
+ const target=join(tmp,'next')
+ if(!sourceLink(t,join(tmp,'missing'),at('.hf-cache'),'junction'))return
+ assert.throws(()=>inspectLargeDataMigration({root,target}),/符号链接/)
+ assert.throws(()=>migrate(root,target),/符号链接/)
+ assert.equal(largeDataStatus(root).configured,false);assert.equal(existsSync(target),false)
+}))
+test('V2 refuses a dangling active embedding weight even when a retained local copy exists',t=>fixture(({t:tmp,root,at})=>{
+ baseModels(at);const first=join(tmp,'first'),next=join(tmp,'next');migrate(root,first)
+ const file=join(first,'embedding-model','Qwen3-Embedding-0.6B-Q8_0.gguf');rmSync(file)
+ if(!sourceLink(t,join(tmp,'missing-weight'),file,'file'))return
+ assert.throws(()=>inspectLargeDataMigration({root,target:next}),/符号链接/)
+ assert.throws(()=>migrate(root,next),/符号链接/)
+ assert.equal(largeDataStatus(root).target,first);assert.equal(existsSync(next),false)
+ assert.equal(readFileSync(at('embedding-runtime','Qwen3-Embedding-0.6B-Q8_0.gguf'),'utf8'),'gguf-weight')
+}))
+test('V2 refuses embedding sources behind a linked parent instead of copying foreign files',t=>fixture(({t:tmp,root,at})=>{
+ const foreign=join(tmp,'foreign'),target=join(tmp,'next');put(join(foreign,'Qwen3-Embedding-0.6B-Q8_0.gguf'),'foreign')
+ if(!sourceLink(t,foreign,at('embedding-runtime'),'junction'))return
+ assert.throws(()=>inspectLargeDataMigration({root,target}),/符号链接/)
+ assert.throws(()=>migrate(root,target),/符号链接/)
+ assert.equal(largeDataStatus(root).configured,false);assert.equal(existsSync(target),false)
+}))
+test('V2 refuses vision sources hidden behind a dangling model directory',t=>fixture(({t:tmp,root,at})=>{
+ baseModels(at);const target=join(tmp,'next'),dir=at('embedding-runtime','vision-models','qwen3.5-2b');mkdirSync(dirname(dir),{recursive:true})
+ if(!sourceLink(t,join(tmp,'missing-dir'),dir,'junction'))return
+ assert.throws(()=>inspectLargeDataMigration({root,target}),/符号链接/)
+ assert.throws(()=>migrate(root,target),/符号链接/)
+ assert.equal(largeDataStatus(root).configured,false);assert.equal(existsSync(target),false)
+}))
+test('V2 still permits absent optional assets and internal Whisper snapshot file links',t=>fixture(({t:tmp,root,at})=>{
+ const blob=at('.hf-cache','hub','blobs','weight'),snapshot=at('.hf-cache','hub','snapshots','model.bin'),target=join(tmp,'next');put(blob,'model');mkdirSync(dirname(snapshot),{recursive:true})
+ if(!sourceLink(t,blob,snapshot,'file'))return
+ assert.equal(inspectLargeDataMigration({root,target}).files,2)
+ assert.equal(migrate(root,target).ok,true)
+ assert.equal(readFileSync(join(target,'whisper','.hf-cache','hub','snapshots','model.bin'),'utf8'),'model')
+}))
+test('V2 rechecks optional model paths during copying before publishing the pointer',t=>fixture(({t:tmp,root,at})=>{
+ const target=join(tmp,'next'),foreign=join(tmp,'missing')
+ if(!sourceLink(t,foreign,join(tmp,'probe'),'junction'))return
+ rmSync(join(tmp,'probe'))
+ assert.throws(()=>migrateLargeDataOffline({root,target,confirmedStopped:true,python:'fixture',runtimeProbe:()=>{
+  symlinkSync(foreign,at('.hf-cache'),'junction');return true
+ }}),/符号链接/)
+ assert.equal(largeDataStatus(root).configured,false);assert.equal(existsSync(target),false)
+}))
