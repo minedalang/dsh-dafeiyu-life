@@ -5,6 +5,7 @@
 ## 一、系统全景
 
 ```mermaid
+%% dev.120：既有隐私 guard 贯穿批处理、Voice 和最终真实外发格式；原工具及授权不变。
 %% dev.119：原主 Session JSON 嵌套无效值拒绝；社交上下文最终 persona 后复核原账号/代际/角色。
 %% dev.118：原注册路由不变；数字目标严格保留、无效结果失败、私密回执与角色表达分离。
 %% dev.117：主 Session 私密读取清单缺失注册时 fail closed；主人手动写工具清单完整覆盖原授权入口；反思与经历 outbox 使用跨进程锁和稳定幂等回执。
@@ -709,6 +710,7 @@ episodeContinuation -.-> decisionBoundary57
 ## 二、八类候选细目
 
 ```mermaid
+%% dev.120：受保护批次不派发可选检索；失败场景或缺失按需读取行不冒充空结果。
 %% dev.119：公开回忆行仅公开评论投影，不把私信内部回忆标记公开；原意愿、人格与候选策略不变。
 %% dev.118：合并意愿保留当前真实候选证据，隔离混合私信场景材料；原 current 回调贯穿模型，失效不交付。
 %% dev.117：反思候选文件读改写加锁，模型反思跨进程单实例；私密认识使用 batch/slot reflectionKey，情绪投影使用持久 appliedEventKeys；重启可安全幂等重放。
@@ -1100,6 +1102,7 @@ planner -.-> candidateDecision57
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% dev.120：原 Life/Social outbox 只保留故障阶段，Life 导出诊断脱敏；周期补偿合并在途请求。
 %% dev.119：社交上下文及批处理日志保留原故障阶段，省略任意 provider 异常正文；原回执和记忆生命周期不变。
 %% dev.118：原持久准入 token 结束后结算，首个真实发送回执失败时仅补偿原回执；符号链接锁拒绝回收。
 %% dev.117：Life Memory 与 Social outbox 的入队、投影和结算共享跨进程异步文件锁；崩溃恢复只重放原 event/source 幂等键，不新增原始私信日志。
@@ -1555,6 +1558,7 @@ planner -.-> sharedCycle103 --> liveDecision57
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% dev.120：受保护表达不产生主动续聊建议；原 Episode、意愿和未知外发冻结不变。
 %% dev.119：原工具循环与跨轮接线不变；社交最终作用域、工具结果和隐私投影补齐，不增加权限。
 %% dev.118：原共享目录与 Episode 写授权不变；当前/过期作用域及跨场景派发矩阵复核，不扩大写入或跨轮权限。
 %% dev.117：Universal Episode 步骤结构严格校验，损坏行 fail closed 保留原账本；Planner 每小时按当前账号清理过期临时 Episode session。

@@ -172,3 +172,30 @@ test('dev116: a successful later event must not erase the error of an unfinished
   fail=false;const repaired=await c.flush();assert.equal(repaired.pending,0);assert.equal(repaired.lastError,'');c.stop()
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+test('dev120 Life outbox error diagnostics cannot contain provider private text, including legacy export',async()=>{
+ const dir=temp(),secret='synthetic-private-diagnostic-xyz',warnings=[];let fail=true
+ try{
+  const c=createLifeMemoryCoordinator({dataDir:dir,memoryGateway:{recordEvents:()=>{if(fail)throw Error(secret);return {ok:true}}},lifeReflection:{addEvents:()=>({ok:true})},logger:{warn:m=>warnings.push(m)}})
+  const result=await c.recordEvents([{kind:'social',key:'diagnostic',text:'公开观察',at:Date.now()}]);assert.equal(result.pending,1);assert.ok(result.lastError);assert.ok(c.status().lastError)
+  assert.ok(!JSON.stringify(result).includes(secret));assert.ok(!readFileSync(c.file,'utf8').includes(secret));assert.ok(warnings.every(m=>!m.includes(secret)))
+  const old=JSON.parse(readFileSync(c.file,'utf8'));old.lastError=secret;writeFileSync(c.file,JSON.stringify(old))
+  assert.ok(!c.status().lastError.includes(secret));assert.equal(JSON.parse(readFileSync(c.file,'utf8')).lastError,secret,'read-only diagnosis must not rewrite old data')
+  const {collectBackupFiles}=await import('../lib/data-backup.mjs');for(const includePrivate of [false,true]){const backup=collectBackupFiles(dir,{includePrivate});assert.ok(!JSON.stringify(backup).includes(secret))}
+  fail=false;assert.equal((await c.flush()).pending,0);assert.equal(c.status().lastError,'')
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev120 Life periodic compensation coalesces queued ticks without skipping a manual flush',async t=>{
+ const dir=temp();let calls=0,tick;let release
+ const {withDurableFileLockAsync}=await import('../lib/durable-file-lock.mjs')
+ const c=createLifeMemoryCoordinator({dataDir:dir,memoryGateway:{recordEvents:()=>{calls++;return {ok:false}}},lifeReflection:{addEvents:()=>({ok:true})},logger:{warn(){}}})
+ try{
+  await c.recordEvents([{kind:'social',key:'periodic',text:'公开观察',at:Date.now()}]);calls=0
+  let entered;const ready=new Promise(r=>entered=r),gate=new Promise(r=>release=r)
+  const locked=withDurableFileLockAsync(c.file+'.lock',async()=>{entered();await gate});await ready
+  t.mock.method(globalThis,'setInterval',fn=>{tick=fn;return {unref(){}}});t.mock.method(globalThis,'clearInterval',()=>{})
+  c.start();for(let i=0;i<5;i++)tick();c.stop();release();await locked
+  const r=await c.flush();assert.equal(r.pending,1);assert.equal(calls,2,'one periodic attempt plus one explicit flush')
+ }finally{release?.();c.stop();rmSync(dir,{recursive:true,force:true})}
+})
