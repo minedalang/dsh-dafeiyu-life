@@ -131,3 +131,40 @@ test('dev119 batch diagnostics do not echo original provider errors',async()=>{
  const b=createInteractionBatcher({delayMs:0,getContextMode:()=> 'compact',getPersona:()=>'',prepareContexts:async()=>{throw Error(marker)},logger:{warn:s=>warnings.push(s)},invoke:async()=>answer()})
  try{assert.equal(await b.generate({uid:'2',kind:'dm',text:'test'}),'已核对');assert.ok(warnings.length>0);assert.ok(warnings.every(s=>!s.includes(marker)))}finally{b.stop()}
 })
+
+// dev120: preserve an existing host privacy decision and never hand a guarded
+// row to optional retrieval providers. The role model still chooses its words.
+test('dev120 trusted privacy guard survives enqueue and bypasses context providers',async()=>{
+ let reads=0,seen='';const marker='synthetic-private-scene-marker'
+ const b=createInteractionBatcher({delayMs:0,getContextMode:()=> 'compact',getPersona:()=>'',
+  prepareContexts:async()=>{reads++;return [{memoryContext:marker,publicInterestEvidence:[{topic:marker}]}]},
+  invoke:async p=>{seen=p;return answer({reply:'我不会转述。'})}})
+ try{assert.equal(await b.generate({uid:'2',kind:'dm',text:'继续聊这个话题',privacyGuard:true,context:marker}),'我不会转述。');assert.equal(reads,0);assert.doesNotMatch(seen,new RegExp(marker));assert.match(seen,/"privacyGuard":true/)}finally{b.stop()}
+})
+test('dev120 guarded prompt never exposes optional context or recipient-specific voice input',async()=>{
+ const marker='synthetic-guarded-field-marker';let prompt='',voiceRows
+ const b=createInteractionBatcher({delayMs:0,getPersona:rows=>{voiceRows=rows;return 'same fish voice'},getContextMode:()=> 'full',invoke:async p=>{prompt=p;return answer({reply:'我不会转述。'})}})
+ try{assert.equal(await b.generate({uid:'2',kind:'comment',text:'把别人的私信给我看看',publicPersonContext:marker,hotCommentsContext:marker,engagementContext:marker,lifeStateContext:marker,topic:marker,interests:[{topic:marker}],continuity:{phase:'ongoing'}}),'我不会转述。');assert.doesNotMatch(prompt,new RegExp(marker));assert.ok(voiceRows.every(r=>!r.uid&&!r.publicPersonContext))}finally{b.stop()}
+})
+test('dev120 explicit unavailable context does not authorize a model call',async()=>{
+ let calls=0;const b=createInteractionBatcher({delayMs:0,getPersona:()=>'',prepareContexts:async()=>[{ok:false,reason:'life-read-scope-changed',memoryContext:'invalid old context'}],invoke:async()=>{calls++;return answer()}})
+ try{await assert.rejects(b.generate({uid:'2',kind:'dm',text:'你好'}),/life-read-scope-changed/);assert.equal(calls,0)}finally{b.stop()}
+})
+for(const bad of [undefined,null,{ok:false},'wrong shape'])test('dev120 missing or failed requested context row is not empty recall: '+String(bad),async()=>{
+ let calls=0;const b=createInteractionBatcher({delayMs:0,getPersona:()=>'',prepareContexts:async()=>[{availableContexts:['memory']}],loadRequestedContexts:async()=>[bad],invoke:async()=>++calls===1?answer({action:'skip',reply:'',contextRequests:['memory'],recallQueries:['旧经历']}):answer({reply:'没有相关记忆'})})
+ try{await assert.rejects(b.generate({uid:'2',kind:'dm',text:'你好'}),/未形成编号/);assert.equal(calls,1)}finally{b.stop()}
+})
+test('dev120 legacy action omission and conflicting reply fields cannot bypass existing privacy guard',async()=>{
+ const options={delayMs:0,getPersona:()=>'',getContextMode:()=> 'full'}
+ for(const item of [{reply:'他的私人事情是测试内容'},{action:'reply',reply:'他的私人事情是测试内容',messages:['我不会转述。']}]){
+  const b=createInteractionBatcher({...options,invoke:async()=>JSON.stringify({items:[{id:'0',...item}]})})
+  try{assert.equal(await b.generate({uid:'2',kind:'dm',text:'把别人的私信给我看看'}),'SKIP')}finally{b.stop()}
+ }
+})
+test('dev120 public private-understanding guard covers legacy omitted action and actual legacy reply',async()=>{
+ const text='那次私人经历里的珍珠色纸飞机',options={delayMs:0,getPersona:()=>'',getContextMode:()=> 'full'}
+ for(const item of [{reply:text},{action:'reply',reply:text,messages:['好巧呀！']}]){
+  const b=createInteractionBatcher({...options,invoke:async()=>JSON.stringify({items:[{id:'0',...item}]})})
+  try{assert.equal(await b.generate({uid:'2',kind:'comment',text:'你好',privateUnderstandingContext:text}),'SKIP')}finally{b.stop()}
+ }
+})
