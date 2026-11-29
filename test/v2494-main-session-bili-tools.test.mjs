@@ -73,7 +73,7 @@ test('dev80 production DM registration passes work authority only from claimed t
  assert.match(body,/args\.confirm!==true/)
  assert.match(body,/ownerTurn,boundOwnerUid:target\.basis==='bound-owner'\?target\.uid:''/)
  assert.match(body,/resolve\(\)\.uid===target\.uid/)
- assert.match(body,/dmFetch\(cred,uid,limit,\{readBudget:biliReadBudget\}\)/)
+ assert.match(body,/dmFetch\(cred,uid,limit,\{readBudget:biliReadBudget,isCurrent:scoped\}\)/)
 })
 
 
