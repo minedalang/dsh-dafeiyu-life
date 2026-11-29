@@ -59,3 +59,11 @@ test('storage UI only schedules V2 large-data migration, no live root relocation
  assert.match(host,/storage\/check/)
  assert.doesNotMatch(host,/migrateStorageOffline\(/)
 })
+test('missing destination is allowed but a dangling directory link is not',t=>withRoot(root=>{
+ const {source}=fixture(root),target=join(root,'target'),missing=join(root,'missing')
+ assert.equal(inspectStorageTarget({source,target}).target,target)
+ try{symlinkSync(missing,target,'dir')}catch(e){if(['EPERM','EACCES'].includes(e?.code)){t.skip('symlinks disabled');return}throw e}
+ assert.throws(()=>inspectStorageTarget({source,target}),/符号链接/)
+ assert.throws(()=>inspectStorageTarget({source,target:join(target,'child')}),/符号链接/)
+ assert.equal(existsSync(missing),false)
+}))
