@@ -316,3 +316,36 @@ test('dev.92 cold model-only inventory admits only complete pinned GGUF/mmproj p
  assert.throws(()=>selectModelInventory({files:[files[0],{...files[1],sha256:'0'.repeat(64)}],dirs}),/没有可恢复/);
  assert.throws(()=>selectModelInventory({files:[files[0],{...files[1],bytes:1}],dirs}),/没有可恢复/);
 })
+
+test('V2 publishes to a user-created empty directory and retains original models and Life',()=>fixture(({t,root,at})=>{
+ baseModels(at);const target=join(t,'empty');mkdirSync(target)
+ assert.equal(inspectLargeDataMigration({root,target}).changesNow,false)
+ assert.equal(migrate(root,target).ok,true)
+ assert.equal(largeDataStatus(root).target,target)
+ assert.equal(readFileSync(join(target,'embedding-model','Qwen3-Embedding-0.6B-Q8_0.gguf'),'utf8'),'gguf-weight')
+ assert.equal(readFileSync(at('embedding-runtime','Qwen3-Embedding-0.6B-Q8_0.gguf'),'utf8'),'gguf-weight')
+ assert.equal(readFileSync(at('life-memory','episodic.json'),'utf8'),'irreplaceable-memory')
+}))
+test('V2 never treats a dangling active manifest as an unconfigured install',t=>fixture(({t:tmp,root,at})=>{
+ baseModels(at);const manifest=at('storage-large-data-v2.json'),target=join(tmp,'target')
+ try{symlinkSync(join(tmp,'missing-manifest'),manifest,'file')}catch(e){if(['EPERM','EACCES'].includes(e?.code)){t.skip('symlinks disabled');return}throw e}
+ assert.throws(()=>largeDataStatus(root),/身份文件不安全/)
+ assert.throws(()=>storageDataPath(root,'vision-cache','new.json'),/身份文件不安全/)
+ assert.throws(()=>inspectStorageTarget({source:root,target}),/V2/)
+ assert.throws(()=>createColdSnapshot({root,destination:target,stoppedConfirmed:true}),/分层存储/)
+ assert.equal(existsSync(target),false)
+}))
+test('V2 rejects a target replaced by a directory link before publication',t=>fixture(({t:tmp,root,at})=>{
+ baseModels(at);const target=join(tmp,'target'),foreign=join(tmp,'foreign');mkdirSync(foreign)
+ try{symlinkSync(foreign,join(tmp,'probe'),'junction');rmSync(join(tmp,'probe'))}catch(e){if(['EPERM','EACCES'].includes(e?.code)){t.skip('symlinks disabled');return}throw e}
+ assert.throws(()=>migrateLargeDataOffline({root,target,confirmedStopped:true,python:'fixture',runtimeProbe:()=>true,ensureStopped:()=>symlinkSync(foreign,target,'junction')}),/符号链接/)
+ assert.equal(largeDataStatus(root).configured,false)
+ assert.deepEqual(readdirSync(foreign),[])
+ assert.equal(readFileSync(at('life-memory','episodic.json'),'utf8'),'irreplaceable-memory')
+}))
+test('V2 leaves an unexpectedly populated target and the original route untouched',()=>fixture(({t,root,at})=>{
+ baseModels(at);const first=join(t,'first'),target=join(t,'next');migrate(root,first);mkdirSync(target)
+ assert.throws(()=>migrateLargeDataOffline({root,target,confirmedStopped:true,python:'fixture',runtimeProbe:()=>true,ensureStopped:()=>put(join(target,'user.txt'),'keep')}),/被占用/)
+ assert.equal(largeDataStatus(root).target,first)
+ assert.equal(readFileSync(join(target,'user.txt'),'utf8'),'keep')
+}))

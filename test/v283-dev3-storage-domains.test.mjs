@@ -973,3 +973,20 @@ test('cold restore keeps business rollback protection but never replays old mode
   put(path('private-business.json'),'newer');assert.throws(()=>splitRestore(root,snapshot),/不能安全回退/)
  })
 })
+
+test('legacy model group and single-domain migration accept existing empty targets',()=>fixture(({t,root,path})=>{
+ put(path('embedding-runtime','model.gguf'),'weights');put(path('life-memory','episodic.json'),'life')
+ const model=join(t,'model'),memory=join(t,'memory');mkdirSync(model);mkdirSync(memory)
+ assert.equal(migrateDomainOffline({root,domain:'model',target:model,confirmedStopped:true}).ok,true)
+ assert.equal(migrateDomainOffline({root,domain:'memory',target:memory,confirmedStopped:true}).ok,true)
+ assert.equal(readFileSync(join(model,'embedding-runtime','model.gguf'),'utf8'),'weights')
+ assert.equal(readFileSync(storageDataPath(root,'life-memory','episodic.json'),'utf8'),'life')
+ assert.equal(readFileSync(path('life-memory','episodic.json'),'utf8'),'life')
+}))
+test('dangling legacy layout cannot silently route Life back to old memory',t=>fixture(({t:tmp,root,path})=>{
+ put(path('life-memory','episodic.json'),'old')
+ try{symlinkSync(join(tmp,'missing-layout'),path('storage-layout-v1.json'),'file')}catch(e){if(['EPERM','EACCES'].includes(e?.code)){t.skip('symlinks disabled');return}throw e}
+ assert.throws(()=>storageLayoutStatus(root),/配置不安全/)
+ assert.throws(()=>storageDataPath(root,'life-memory','episodic.json'),/配置不安全/)
+ assert.throws(()=>migrateStorageOffline({source:root,target:join(tmp,'new'),confirmedStopped:true}),/分区存储/)
+}))
