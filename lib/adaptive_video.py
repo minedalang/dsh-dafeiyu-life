@@ -509,6 +509,8 @@ def _download_dash_samples(source, folder, windows, focus, budget, deadline=None
 
 def _download_video(url, path, expected_size, *, budget=VIDEO_FILE_MAX, deadline=None):
     """Streaming hard cap, verified redirect chain, no auth headers or cookies."""
+    from preview_vision import video_vision_checkpoint
+    video_vision_checkpoint()
     url = _cdn_url(url)
     class SecureRedirect(request.HTTPRedirectHandler):
         hops = 0
@@ -541,6 +543,7 @@ def _download_video(url, path, expected_size, *, budget=VIDEO_FILE_MAX, deadline
                 transfer_end = min(transfer_end, deadline)
             with open(path, 'xb') as handle:
                 while True:
+                    video_vision_checkpoint()
                     if time.monotonic() > transfer_end:
                         raise AdaptiveUnavailable('video_download_timeout')
                     if total >= budget:
@@ -604,7 +607,9 @@ class _SparseRangeVideo:
     def fetch(self, start, end):
         if not (0 <= start <= end < self.size):
             raise AdaptiveUnavailable('invalid_video_range', fallback=False)
+        from preview_vision import video_vision_checkpoint
         for a, b in self._missing(start, end):
+            video_vision_checkpoint()
             count = b - a + 1
             if count > self.budget - self.downloaded:
                 raise AdaptiveUnavailable('video_network_budget_exhausted', fallback=False)

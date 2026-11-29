@@ -16,7 +16,8 @@ import re
 import sqlite3
 import stat
 import tempfile
-from contextlib import closing
+from contextlib import closing, contextmanager
+from contextvars import ContextVar
 import struct
 import time
 import sys
@@ -24,6 +25,56 @@ import urllib.parse
 import urllib.request
 from urllib.error import HTTPError, URLError
 from video_traffic import count_bytes, traffic_scope
+
+# Runtime projection of the existing owner visionEnabled setting. A snapshot
+# binds an entire read (including fallback and per-board retry) to one epoch.
+# Older standalone laboratory fixtures may omit the projection; real host
+# children explicitly require it. Missing, malformed and closed fail closed.
+_VIDEO_VISION_SCOPE = ContextVar('video_vision_scope', default=None)
+
+class VideoVisionPaused(RuntimeError):
+    pass
+
+def video_vision_stamp(home):
+    path=Path(home)/'.bili-duty-video-vision.json'
+    try:
+        st=path.lstat()
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink!=1 or getattr(st,'st_file_attributes',0)&0x400:
+            raise VideoVisionPaused('video-vision-state-unavailable')
+        row=json.loads(path.read_text(encoding='utf8'))
+        if not isinstance(row,dict) or row.get('enabled') is not True or not isinstance(row.get('epoch'),str) or not row['epoch']:
+            raise VideoVisionPaused('video-vision-disabled')
+        expected=os.environ.get('BILI_VIDEO_VISION_EXPECTED_EPOCH')
+        if expected and expected!=row['epoch']:raise VideoVisionPaused('video-vision-scope-changed')
+        return row['epoch']
+    except FileNotFoundError:
+        if os.environ.get('BILI_VIDEO_VISION_GUARD_REQUIRED')!='1':return None
+        raise VideoVisionPaused('video-vision-state-unavailable') from None
+    except (OSError,ValueError):
+        raise VideoVisionPaused('video-vision-state-unavailable') from None
+
+def video_vision_assert_current(home, stamp):
+    if video_vision_stamp(home)!=stamp:
+        raise VideoVisionPaused('video-vision-scope-changed')
+
+def video_vision_checkpoint():
+    current=_VIDEO_VISION_SCOPE.get()
+    if current is not None:video_vision_assert_current(*current)
+
+@contextmanager
+def video_vision_scope(home):
+    prior=_VIDEO_VISION_SCOPE.get()
+    if prior is not None:
+        video_vision_checkpoint()
+        yield prior[1]
+        return
+    stamp=video_vision_stamp(home)
+    token=_VIDEO_VISION_SCOPE.set((home,stamp))
+    try:yield stamp
+    finally:_VIDEO_VISION_SCOPE.reset(token)
+
+def video_vision_paused_result():
+    return {'ok':False,'status':'vision-disabled','error':'视频感知已关闭或本次执行范围已变化'}
 
 BV_RE = re.compile(r'^BV[0-9A-Za-z]{10}$')
 IMAGE_HOST_RE = re.compile(r'^(?:i\d+\.hdslb\.com|i\d+\.bilivideo\.com|(?:bimp|boss)\.hdslb\.com)$', re.I)
@@ -125,6 +176,7 @@ ADAPTIVE_BOARD_PROMPT = (
 
 def _safe_api_get(url, max_bytes=3_000_000, image=False, index_file=False):
     """Read only fixed Bilibili API and CDN resources, validating each redirect."""
+    video_vision_checkpoint()
     if image and index_file:
         raise ValueError('下载类型冲突')
     is_asset = image or index_file
@@ -623,6 +675,7 @@ class NativeVisionSession:
         return session
 
     def _transport(self, payload, timeout, *, board_mode=False):
+        video_vision_checkpoint()
         if payload['model'] != self.model:
             raise ValueError('视觉模型与运行时租约不一致')
         message = payload['messages'][0]
@@ -694,6 +747,7 @@ def _call_local_ollama(frames, model, *, image_source='B站低清预览', _lab_t
     the native runtime adapter. No MCP parameter can select a callable. All
     observation validation below remains shared.
     """
+    video_vision_checkpoint()
     if model not in ('qwen3.5:2b','qwen3.5:4b','openbmb/minicpm-v4.7:1b'):
         raise ValueError('本地视觉模型不在安全白名单中')
     if not frames or len(frames)>4:
@@ -1051,6 +1105,7 @@ def _analyze_local_storyboards(frames,model,*,image_source="B站低清预览",_l
     # keep paired inference and bounded repair. All use the same parser.
     batch_size=1 if model=='qwen3.5:2b' else 2
     for start in range(0,len(frames),batch_size):
+        video_vision_checkpoint()
         if terminal_error is not None:
             for i in range(start,min(start+batch_size,len(frames))):
                 fail(i,terminal_error)
@@ -1080,6 +1135,7 @@ def _analyze_local_storyboards(frames,model,*,image_source="B站低清预览",_l
         # Service transport failures are terminal for THIS read, not permanent
         # circuit breakers. Subsequent independent user/Life reads remain gated.
         for i in range(start,start+len(batch)):
+            video_vision_checkpoint()
             if reports[i]['status']=='analyzed':continue
             if terminal_error is not None:
                 if reports[i]['modelAttempts']==0:
@@ -1103,6 +1159,7 @@ def _analyze_local_storyboards(frames,model,*,image_source="B站低清预览",_l
                 fail(i,exc,current.get('_debug_attempt_id',0))
                 if isinstance(exc,VisionServiceError) and exc.code in terminal_codes:
                     terminal_error=exc
+    video_vision_checkpoint()
     completed=[r for r in reports if r['status']=='analyzed']
     text='\n\n'.join(f'分镜图{r["index"]}（模型生成；时间与画面语义未经逐帧核实）：\n{r["description"]}' for r in completed)
     return text,reports
@@ -1205,6 +1262,7 @@ def _save_vision_cache(cache, record, *, progress=None):
             try:
                 if cache.is_symlink() or (cache.exists() and not cache.is_file()):
                     return 'vision_cache_write_failed'
+                video_vision_checkpoint()
                 os.replace(staged,cache)
                 break
             except PermissionError as exc:
@@ -1342,6 +1400,7 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
         scan_limit='none'
         skip_new_sheets=False
         for i in candidates:
+            video_vision_checkpoint()
             if len(available)>=PREVIEW_BOARD_MAX_TILES:
                 scan_incomplete=True
                 scan_limit='tile-cap'
@@ -1465,6 +1524,7 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
                          'B站低清预览回退仅按时间均匀覆盖与局部去重，不使用旧高能预览选帧功能'}
         if not frames:raise ValueError('预览拼图与索引不匹配，无法提取图片')
         folder=None
+        video_vision_checkpoint()
         if debug and not storyboard:
             folder=home/'vision-debug'/bvid
             folder.mkdir(parents=True,exist_ok=True)
@@ -1486,6 +1546,7 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
         if prefetch_only or not enabled:return answer
         # The platform frames are complete. The caller may settle and release
         # its durable Bilibili read reservation before any slow Ollama request.
+        video_vision_checkpoint()
         if before_model is not None:before_model(answer)
         _record_vision_attempt(home)
         if storyboard:
@@ -1509,6 +1570,7 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
                 answer.update(status='vision_unavailable',error=str(e)[:240])
                 if isinstance(e,VisionServiceError):answer['errorCode']=e.code
                 return answer
+        video_vision_checkpoint()
         answer.update(status='analyzed',description=description,model=model)
         # Owner diagnostics must not commit durable model cache entries.
         # They still return the verified in-memory answer and the separate
@@ -1737,6 +1799,7 @@ def _analyze_perception_impl(bvid, home, *, perception_source='preview', enabled
                 'error':'公开视频自适应取帧发生内部错误，没有完成识图'}
     # Preserve only bounded local JPEG diagnostics. They are NOT included in
     # the Life result JSON or the long-term memory/interest ledger.
+    video_vision_checkpoint()
     focus_images=result.pop('debug_moments',[])
     capture=_capture_actual_video_images(home,bvid,result.get('frames',[]),focus_images,focus,result.get('image_source'))
     if capture:result['debugCapture']=capture
@@ -1746,6 +1809,7 @@ def _analyze_perception_impl(bvid, home, *, perception_source='preview', enabled
     if provider not in ('ollama','llama.cpp') or not model:
         return {'ok':False,'bvid':bvid,'status':'vision_model_unavailable',
                 'error':'自适应画面识图需要已配置的本地视觉模型'}
+    video_vision_checkpoint()
     if before_model is not None:before_model(result)
     _record_vision_attempt(home)
     frames=result.pop('frames')
@@ -1788,6 +1852,7 @@ def _analyze_perception_impl(bvid, home, *, perception_source='preview', enabled
             result.update(status='vision_unavailable',error='自适应画面已解码，但本地模型未完成分析',
                 errorCode=_vision_board_error_code(exc))
             return result
+    video_vision_checkpoint()
     result['status']='analyzed'
     # Debug is a read-only verification, not a durable vision-cache commit.
     # In particular, a migrated cache directory must not block its final MCP
@@ -1828,13 +1893,18 @@ def record_vision_event(home, bvid, status, *, source='preview', ok=False, debug
 def analyze_preview(bvid, home, *, enabled=None, debug=None, max_frames=None, provider=None, model=None, return_frames=False, prefetch_only=False, focus_start=None, focus_end=None, storyboard=False, network_budget_bytes=None, board_tiles=None, before_model=None, retain_diagnostic_raw=False, _native_session=None):
     # The manual preview button and the actual vision tool share this receipt.
     source='manual_preview' if prefetch_only else ('video_agent_frames' if return_frames else 'vision_provider')
-    with traffic_scope(home):
-        result=_analyze_preview_core(bvid,home,enabled=enabled,debug=debug,
-                                     max_frames=max_frames,provider=provider,
-                                     model=model,return_frames=return_frames,
-                                     prefetch_only=prefetch_only,focus_start=focus_start,focus_end=focus_end,
-                                     storyboard=storyboard,network_budget_bytes=network_budget_bytes,board_tiles=board_tiles,
-                                     before_model=before_model,retain_diagnostic_raw=retain_diagnostic_raw,**({'_native_session':_native_session} if _native_session is not None else {}))
+    try:
+        with video_vision_scope(home):
+            with traffic_scope(home):
+                result=_analyze_preview_core(bvid,home,enabled=enabled,debug=debug,
+                                             max_frames=max_frames,provider=provider,
+                                             model=model,return_frames=return_frames,
+                                             prefetch_only=prefetch_only,focus_start=focus_start,focus_end=focus_end,
+                                             storyboard=storyboard,network_budget_bytes=network_budget_bytes,board_tiles=board_tiles,
+                                             before_model=before_model,retain_diagnostic_raw=retain_diagnostic_raw,**({'_native_session':_native_session} if _native_session is not None else {}))
+            video_vision_checkpoint()
+    except VideoVisionPaused:
+        return video_vision_paused_result()
     record_vision_event(home,bvid,result.get('status') or ('preview_failed' if not result.get('ok') else 'preview_only'),
                         source=source,ok=result.get('ok'),debug_saved=bool(result.get('debug_dir')),
                         error=result.get('error') or result.get('cacheErrorCode') or '',times=result.get('times'))
@@ -1845,15 +1915,21 @@ def analyze_preview(bvid, home, *, enabled=None, debug=None, max_frames=None, pr
 def analyze_perception(bvid, home, **kwargs):
     # One scope spans adaptive attempts plus videoshot recovery; a failed full
     # transfer is not erased from the usage ledger when the source changes.
-    with traffic_scope(home) as traffic:
-        result=_analyze_perception_impl(bvid, home, **kwargs)
-        # Explicitly identify bytes downloaded by *this* invocation. Cached
-        # results have no new transport cost even if previous media is large.
-        if isinstance(result,dict):
-            sampling=result.get('sampling')
-            if isinstance(sampling,dict):
-                sampling['transport_response_bytes_this_run']=sum(traffic[k] for k in ('original','preview','metadata'))
-        return result
+    try:
+        with video_vision_scope(home):
+            with traffic_scope(home) as traffic:
+                result=_analyze_perception_impl(bvid, home, **kwargs)
+                video_vision_checkpoint()
+                # Explicitly identify bytes downloaded by *this* invocation. Cached
+                # results have no new transport cost even if previous media is large.
+                if isinstance(result,dict):
+                    sampling=result.get('sampling')
+                    if isinstance(sampling,dict):
+                        sampling['transport_response_bytes_this_run']=sum(traffic[k] for k in ('original','preview','metadata'))
+                return result
+    except VideoVisionPaused:
+        return video_vision_paused_result()
+
 
 
 if __name__=='__main__':

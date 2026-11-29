@@ -122,3 +122,14 @@ test('master control duplicates original config authority and preserves configur
  assert.throws(()=>planRuntimeControl(off,{control:'master',enabled:true,revision:runtimeControls(off,scope,false,false).revision},scope,false,false),/核验/)
  assert.deepEqual(planRuntimeControl(off,{control:'master',enabled:true,revision:s.revision},scope,true,true),{masterEnabled:true})
 })
+
+test('video vision switch changes only vision, rejects stale revision, permits stopping even when unavailable',()=>{
+ const c={...seed(),visionEnabled:true,transcribe:true,incomingImageRecognitionEnabled:true},scope='fixture'
+ const state=runtimeControls(c,scope,false,false)
+ assert.equal(state.visionEnabled,true);assert.equal(state.visionAvailable,false)
+ const body={control:'vision',enabled:false,revision:state.revision}
+ assert.deepEqual(planRuntimeControl(c,body,scope,false,false),{visionEnabled:false})
+ const next={...c,visionEnabled:false};assert.throws(()=>planRuntimeControl(next,body,scope,false,false),/变化/)
+ assert.throws(()=>planRuntimeControl(next,{control:'vision',enabled:true,revision:runtimeControls(next,scope,false,false).revision},scope,false,false),/总开关/)
+ assert.deepEqual(planRuntimeControl(next,{control:'vision',enabled:true,revision:runtimeControls(next,scope,true,true).revision},scope,true,true),{visionEnabled:true})
+})

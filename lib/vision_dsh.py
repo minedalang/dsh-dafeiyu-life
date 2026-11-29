@@ -352,7 +352,11 @@ def describe_with_dsh(bvid, home, env=None, runner=None, *, focus_start=None, fo
         return {'ok':False,'status':'skipped_by_fish','error':'鱼鱼选择略看，不申请视觉观察'}
     home=Path(home).resolve()
     env=dict(os.environ if env is None else env)
+    from preview_vision import video_vision_stamp, video_vision_assert_current, VideoVisionPaused, video_vision_paused_result
     try:
+        stamp=video_vision_stamp(home)
+        expected=env.get('BILI_VIDEO_VISION_EXPECTED_EPOCH')
+        if expected and stamp!=expected:raise VideoVisionPaused('video-vision-scope-changed')
         argv=json.loads(env.get('BILI_VISION_DSH_ARGV','[]'))
         if not isinstance(argv,list) or not 3<=len(argv)<=16 or not all(isinstance(x,str) and 0<len(x)<=3000 for x in argv):
             raise ValueError('DSH 视觉模型执行路由未配置')
@@ -397,6 +401,7 @@ def describe_with_dsh(bvid, home, env=None, runner=None, *, focus_start=None, fo
                     and d.get('frame_budget_limit')==frame_budget_limit and d.get('description')
                     and d.get('perception_source_requested','preview')==perception_source
                     and (perception_source!='adaptive' or d.get('image_source')=='B站公开视频片段（离线解码）')):
+                    video_vision_assert_current(home,stamp)
                     return {'ok':True,'status':'cached','bvid':bvid,'description':d['description'],
                             'times':d.get('times',[]),'sampling':d.get('sampling'),'ocr':d.get('ocr'),'focus_window':focus,
                             'visionBoardReceipts':d.get('visionBoardReceipts',[]),
@@ -460,6 +465,7 @@ def describe_with_dsh(bvid, home, env=None, runner=None, *, focus_start=None, fo
                 '如果模型/路由不支持图片、工具调用失败、没拿到真实图片，最终只输出 VISION_FAILED。'
                 '完成后最终回复以 VISION_DESC: 单独一行开头，随后逐张分镜逐格描述；如需复查候选，在其后逐行输出复查候选；最后另起一行输出视觉记忆摘要，不输出其他文字。')
         child_env.pop('BILI_VISION_DSH_ARGV',None)
+        video_vision_assert_current(home,stamp)
         _record_model_launch(home, 'vision')
         execute=runner or subprocess.run
         try:
@@ -472,6 +478,7 @@ def describe_with_dsh(bvid, home, env=None, runner=None, *, focus_start=None, fo
             return {'ok':False,'status':'timeout','error':'独立 DSH 视觉模型超时；未验证图片理解结果'}
         except (OSError,ValueError) as exc:
             return {'ok':False,'status':'subagent_error','error':'无法运行独立 DSH 视觉会话：'+type(exc).__name__}
+        video_vision_assert_current(home,stamp)
         if result.returncode!=0:
             return {'ok':False,'status':'subagent_error','error':'独立 DSH 视觉会话异常退出（code='+str(result.returncode)+'），请检查 DSH 模型路由和图片能力'}
         try:
@@ -538,6 +545,7 @@ def describe_with_dsh(bvid, home, env=None, runner=None, *, focus_start=None, fo
         from preview_vision import _save_vision_cache
         cache_error=None
         debug_only=manual_debug is True or env.get('DSH_OWNER_VIDEO_DEBUG_STAGE')=='1'
+        video_vision_assert_current(home,stamp)
         if not debug_only:cache_error=_save_vision_cache(cached,record)
         return {'ok':True,'status':'analyzed','bvid':bvid,'description':description,
                 'times':record['times'],'sampling':record.get('sampling'),'ocr':record.get('ocr'),'focus_window':focus,
@@ -547,6 +555,8 @@ def describe_with_dsh(bvid, home, env=None, runner=None, *, focus_start=None, fo
                 'cacheSaved':cache_error is None and not debug_only,
                 **({'cacheErrorCode':cache_error} if cache_error else {}),
                 'notice':'独立 DSH 视觉模型根据采样图片自述观察，尚未独立核实'}
+    except VideoVisionPaused:
+        return video_vision_paused_result()
     except Exception as exc:
         return {'ok':False,'status':'vision_config_error','error':str(exc)[:180]}
     finally:
