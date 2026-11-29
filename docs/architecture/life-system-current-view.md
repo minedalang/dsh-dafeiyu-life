@@ -5,6 +5,7 @@
 ## 一、系统全景
 
 ```mermaid
+%% dev.118：原注册路由不变；数字目标严格保留、无效结果失败、私密回执与角色表达分离。
 %% dev.117：主 Session 私密读取清单缺失注册时 fail closed；主人手动写工具清单完整覆盖原授权入口；反思与经历 outbox 使用跨进程锁和稳定幂等回执。
 %% dev.111：原主人自愿缓存图片通过无损 JSON 附件描述和宿主 image block；准备成功不代表客户端显示，原权限、证据、意愿、遗忘不变。
 %% dev.110：原补看作用域延续至视觉 MCP 实际请求；受信宿主错误阶段脱敏，不改变 Life 意愿、记忆准入或遗忘。
@@ -707,6 +708,7 @@ episodeContinuation -.-> decisionBoundary57
 ## 二、八类候选细目
 
 ```mermaid
+%% dev.118：合并意愿保留当前真实候选证据，隔离混合私信场景材料；原 current 回调贯穿模型，失效不交付。
 %% dev.117：反思候选文件读改写加锁，模型反思跨进程单实例；私密认识使用 batch/slot reflectionKey，情绪投影使用持久 appliedEventKeys；重启可安全幂等重放。
 %% dev.111：原主人自愿缓存图片通过无损 JSON 附件描述和宿主 image block；准备成功不代表客户端显示，原权限、证据、意愿、遗忘不变。
 %% dev.110：原补看作用域延续至视觉 MCP 实际请求；受信宿主错误阶段脱敏，不改变 Life 意愿、记忆准入或遗忘。
@@ -1096,6 +1098,7 @@ planner -.-> candidateDecision57
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% dev.118：原持久准入 token 结束后结算，首个真实发送回执失败时仅补偿原回执；符号链接锁拒绝回收。
 %% dev.117：Life Memory 与 Social outbox 的入队、投影和结算共享跨进程异步文件锁；崩溃恢复只重放原 event/source 幂等键，不新增原始私信日志。
 %% dev.111：原主人自愿缓存图片通过无损 JSON 附件描述和宿主 image block；准备成功不代表客户端显示，原权限、证据、意愿、遗忘不变。
 %% dev.110：原补看作用域延续至视觉 MCP 实际请求；受信宿主错误阶段脱敏，不改变 Life 意愿、记忆准入或遗忘。
@@ -1549,6 +1552,7 @@ planner -.-> sharedCycle103 --> liveDecision57
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% dev.118：原共享目录与 Episode 写授权不变；当前/过期作用域及跨场景派发矩阵复核，不扩大写入或跨轮权限。
 %% dev.117：Universal Episode 步骤结构严格校验，损坏行 fail closed 保留原账本；Planner 每小时按当前账号清理过期临时 Episode session。
 %% dev.111：原主人自愿缓存图片通过无损 JSON 附件描述和宿主 image block；准备成功不代表客户端显示，原权限、证据、意愿、遗忘不变。
 %% dev.110：原补看作用域延续至视觉 MCP 实际请求；受信宿主错误阶段脱敏，不改变 Life 意愿、记忆准入或遗忘。

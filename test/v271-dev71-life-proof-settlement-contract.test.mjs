@@ -45,3 +45,15 @@ test('Life 授权复核状态进入诊断，不再显示为模型生成失败',(
   assert.match(index,/自主延期 /)
   assert.match(index,/Life 授权账本待离线复核/)
 })
+
+test('dev118 original known or uncertain receipt remains retryable after ledger settlement failure',()=>{
+ const index=read('../index.js'),source=index.slice(index.indexOf('  const lifeProofSettler=proof=>'),index.indexOf('  let lifeVideoActionBridge = null'))
+ for(const status of ['verified','uncertain','not-sent']){
+  const calls=[];const actor={receipt:(_proof,value)=>{calls.push({...value});return {ok:calls.length>1}}}
+  const settle=new Function('lifeWillingness',source+';return lifeProofSettler') (actor)({id:'fixture'})
+  assert.equal(settle(status,'receipt-id').ok,false)
+  assert.equal(settle('not-sent').ok,true)
+  assert.deepEqual(calls,[{status,receiptId:'receipt-id'},{status,receiptId:'receipt-id'}])
+  assert.equal(settle('not-sent').skipped,true);assert.equal(calls.length,2)
+ }
+})

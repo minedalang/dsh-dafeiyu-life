@@ -764,3 +764,22 @@ test('detail revocations preserve the union across independent stores and reject
   b.purge([second]);assert.deepEqual([...a.revokedIds()].sort(),[first,second]);assert.deepEqual([...b.revokedIds()].sort(),[first,second]);assert.equal(existsSync(lock),false)
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+test('dev118 stale symlink is not an owned durable lock and must not be reclaimed',async t=>{
+ const {withDurableFileLock}=await import('../lib/durable-file-lock.mjs')
+ const {symlinkSync,lstatSync}=await import('node:fs')
+ const dir=mkdtempSync(join(tmpdir(),'dev118-link-lock-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const target=join(dir,'other.json'),lock=join(dir,'ledger.lock')
+ const dead=spawnSync(process.execPath,['-e','process.exit(0)']).pid
+ writeFileSync(target,JSON.stringify({pid:dead,token:'a'.repeat(32)}));utimesSync(target,new Date(0),new Date(0))
+ try{symlinkSync(target,lock,'file')}catch(e){if(['EPERM','EACCES'].includes(e.code)){t.skip('OS does not allow creating symlinks');return}throw e}
+ assert.throws(()=>withDurableFileLock(lock,()=>assert.fail('unexpected lock acquisition'),{now:()=>Date.now()+60_000}),e=>e.code==='LEDGER_BUSY')
+ assert.equal(lstatSync(lock).isSymbolicLink(),true);assert.equal(JSON.parse(readFileSync(target,'utf8')).token,'a'.repeat(32))
+})
+
+test('dev118 rejected async durable operation releases its owned lock for the next writer',async t=>{
+ const {withDurableFileLockAsync}=await import('../lib/durable-file-lock.mjs')
+ const dir=mkdtempSync(join(tmpdir(),'dev118-async-release-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));const lock=join(dir,'ledger.lock')
+ await assert.rejects(withDurableFileLockAsync(lock,async()=>{throw Error('fixture write failure')}),/fixture write failure/)
+ assert.equal(existsSync(lock),false);assert.equal(await withDurableFileLockAsync(lock,async()=>42),42)
+})
