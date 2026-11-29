@@ -123,3 +123,11 @@ test('dev118 host JSON adapter returns structured failure for absent or unserial
  for(const value of [null,false,0,'',[],{ok:false,reason:'real'}])assert.deepEqual(safe(value),value)
  assert.deepEqual(safe({ok:true,optional:undefined,items:[1]}),{ok:true,items:[1]})
 })
+
+test('dev119 host JSON adapter never turns invalid nested numbers or array holes into successful null facts',()=>{
+ const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const safe=new Function(source.slice(source.indexOf('  const safe = (v) => {'),source.indexOf('  const tool = (spec) =>'))+';return safe')()
+ const failure={ok:false,reason:'life-tool-result-unavailable'}
+ for(const value of [{ok:true,items:[{duration:NaN}]},{ok:true,items:[Infinity]},{ok:true,items:[undefined]},{ok:true,items:Array(1)},{ok:true,items:[()=>1]},{ok:true,details:{value:Symbol('invalid')}}])assert.deepEqual(safe(value),failure)
+ assert.deepEqual(safe({ok:true,optional:undefined,items:[null,0,false,{count:2}]}),{ok:true,items:[null,0,false,{count:2}]})
+})

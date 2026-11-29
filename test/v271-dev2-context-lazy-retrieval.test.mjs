@@ -105,3 +105,29 @@ test('诊断只有请求种类和结果，不记录 uid/正文/回忆文本',asy
  assert.equal(report.actualLazyReads,1);assert.equal(report.continued,true)
  assert.doesNotMatch(JSON.stringify(report),/memory-2|测试敏感|12345678|\"uid\"/);b.stop()
 })
+
+test('dev119 social provider exceptions cannot copy private material into diagnostic logs',async()=>{
+ const privateMarker='synthetic-private-source-marker',warnings=[],fail=()=>{throw Error(privateMarker)}
+ const a=createSocialContextAssembler({policy,memoryRetriever:{socialContext:fail},getPrivateLifeContext:fail,getMeme:fail,getPortrait:fail,getLifeStateContext:fail,getPublicInterests:fail,videoContext:{forReply:fail},logger:{warn:s=>warnings.push(s)}})
+ const dm=await a.message({uid:'2',kind:'dm',text:'test'});assert.equal(dm.ok,true);assert.ok(dm.loadErrors.includes('memory'));assert.ok(dm.loadErrors.includes('meme'))
+ const comment=await a.comment({uid:'2',text:'test'});assert.equal(comment.ok,true);assert.ok(warnings.length>=5)
+ assert.ok(warnings.every(s=>!s.includes(privateMarker)))
+})
+test('dev119 deferred public recall evidence cannot label private DM memories as public',async()=>{
+ const a=createSocialContextAssembler({policy,memoryRetriever:{socialContext:()=> 'public evidence'},getPrivateLifeContext:()=> 'private evidence',logger:{warn(){}}})
+ const dm=await a.message({uid:'2',kind:'dm',text:'test',deferRecallObservation:true});assert.match(dm.memoryContext,/private evidence/);assert.equal(dm.publicRecallLines,undefined)
+ const comment=await a.message({uid:'2',kind:'comment',text:'test',deferRecallObservation:true});assert.deepEqual(comment.publicRecallLines,['public evidence']);assert.doesNotMatch(comment.publicRecallLines.join(' '),/private evidence/)
+})
+test('dev119 comment and owner-DM final persona callbacks cannot return an expired account scope',async()=>{
+ for(const kind of ['comment','dm']){
+  let epoch=1
+  const a=createSocialContextAssembler({policy,getAccountTag:()=> 'a'.repeat(16),getAccountEpoch:()=>epoch,getPersona:()=>{epoch++;return 'old persona'},logger:{warn(){}}})
+  const result=await (kind==='comment'?a.comment({uid:'2',text:'test'}):a.ownerDm({uid:'1',text:'test'}))
+  assert.equal(result.ok,false);assert.equal(result.reason,'life-read-scope-changed');assert.equal(result.persona,undefined)
+ }
+})
+test('dev119 batch diagnostics do not echo original provider errors',async()=>{
+ const marker='synthetic-private-provider-body',warnings=[]
+ const b=createInteractionBatcher({delayMs:0,getContextMode:()=> 'compact',getPersona:()=>'',prepareContexts:async()=>{throw Error(marker)},logger:{warn:s=>warnings.push(s)},invoke:async()=>answer()})
+ try{assert.equal(await b.generate({uid:'2',kind:'dm',text:'test'}),'已核对');assert.ok(warnings.length>0);assert.ok(warnings.every(s=>!s.includes(marker)))}finally{b.stop()}
+})
