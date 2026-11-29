@@ -9,6 +9,8 @@ import vm from 'node:vm'
 const ui=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
 const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
 const planner=readFileSync(new URL('../lib/autonomous-planner.mjs',import.meta.url),'utf8')
+const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+const mcp=readFileSync(new URL('../vendor/bilibili-mcp/mcp_server.py',import.meta.url),'utf8')
 // Execute only the isolated pure description function, not the DOM or API UI.
 const start=ui.indexOf('  const describeLifeVideoAttempt=(run,startIndex=null)=>{')
 const stop=ui.indexOf('  // Gallery evidence is read-only',start)
@@ -55,6 +57,38 @@ test('Tree and timeline surface recent attempts separately from durable Life exp
   assert.match(ui,/视觉子动作：/)
   assert.match(ui,/上层元数据成功不代表这次识图成功/)
   assert.match(planner,/if\(!visualObservation\|\|visualObservation\.bvid!==choice\.bvid/)
+})
+
+
+test('missing raw-answer message distinguishes unknown model call, no call, cache reuse and legacy records',()=>{
+ const run=modelRun=>({id:'trace-raw-reason',at:100,state:'finished',steps:[
+  event('action-start',{action:'focus_video'},110),
+  event('video-visual-attempt',{action:'focus_video',attemptKind:'new-focus-evidence',modelRun,verification:'unverified'},120),
+  event('blocked',{action:'focus_video',code:'focus-evidence-unverified',visualStatus:'vision_incomplete'},130)
+ ]})
+ assert.match(describe(run('unknown')).rawUnavailable,/模型是否实际调用未知/)
+ assert.match(describe(run('not-invoked')).rawUnavailable,/未调用视觉模型/)
+ assert.match(describe(run('cache-hit-reported')).rawUnavailable,/复用了识图缓存/)
+ assert.match(describe(run('attempt-reported')).rawUnavailable,/没有取得可留存的原始正文/)
+ assert.match(describe({id:'legacy',at:100,steps:[event('action-start',{action:'focus_video'},110),event('blocked',{action:'focus_video',code:'focus-evidence-unverified'},130)]}).rawUnavailable,/历史记录没有保存原始回答/)
+})
+
+test('raw model answer handoff is evaluated after host proof for overview and focus, not only parser truncation',()=>{
+ assert.match(index,/let settleInitialRawAttempt=\(\)=>\{\}/)
+ assert.match(index,/settleInitialRawAttempt\(!focusIsVerifiedAndNovel\)/)
+ assert.match(index,/if\(!retain\).*rmSync\(current\.path/)
+ assert.match(index,/settleInitialRawAttempt\(!episodeVisualProof\)/)
+ assert.match(planner,/return visualDiagnosticRef=decisionTrace\?\.recordVisualRaw\(raw\)/)
+ assert.match(mcp,/retain_diagnostic_raw=capture_for_gallery is True/)
+ const start=index.indexOf('let initialRawAttemptCapture=null'),end=index.indexOf('settleInitialRawAttempt=retain=>',start)
+ assert.ok(start>0&&end>start)
+ assert.doesNotMatch(index.slice(start,end),/parsedVisual\?\.status==='vision_incomplete'/)
+ const py=readFileSync(new URL('../lib/preview_vision.py',import.meta.url),'utf8')
+ const local=py.indexOf('if diagnostic_attempts is not None:'),incomplete=py.indexOf("if len(receipts)!=len(frames) or any(r['status']!='analyzed' for r in receipts):",local)
+ assert.ok(local>0&&incomplete>local,'raw sidecar must be written before parser completeness is decided')
+ const dsh=readFileSync(new URL('../lib/vision_dsh.py',import.meta.url),'utf8')
+ const dshRaw=dsh.indexOf("_save_failed_storyboard_raw(home,observed['debugCapture']"),dshIncomplete=dsh.indexOf('if not complete:',dshRaw)
+ assert.ok(dshRaw>0&&dshIncomplete>dshRaw,'DSH final raw answer must also be handed to the host proof gate')
 })
 
 test('Only bounded anonymized board counts survive the trace journal sanitizer',()=>{

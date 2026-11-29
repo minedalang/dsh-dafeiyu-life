@@ -2,6 +2,12 @@
 
 用户向图文亮点见 [近期版本新功能](docs/近期版本新功能.md)。本文件按版本描述实现、关键架构、兼容和安全边界；详细技术方案及验收另见仓库文档。
 
+## 2.8.3-dev.132 · Session 白屏修复与日志诊断收口
+
+- 修正轮末贡献的 key/kind 不一致导致宿主投影失败；无实际分享时不贡献数据，保留原图片授权、工具卡及回执，不修改聊天历史。
+- 简单日志 ZIP 打包四个原始运行日志，完整日志保留业务记录、排除私信与记忆文件；保留既有凭据及视觉原文诊断隔离。网页最近 80 条、内部滚动。
+- 视觉模型实际返回原文先暂存，最终失败才进入原限期诊断，成功清理；无原文区分已知调用状态，不降低证据核验。真实 DSH 与 Windows full 待验，releaseReady:false。
+
 ## 2.8.3-dev.131 · 主 Session 观察图片直接展示
 
 - 维护者实机确认 dev.112 工具卡已显示真实图片，但折叠 Called tools 后不可见。新增宿主原生 completed-turn list 入口 `conversation.chat.turnTail`：按会话原始追加事件将同一轮、同一步的 `dafeiyu_share_observation` 成功 image block 投影到回复下方，原工具卡仍可展开查看；使用宿主 `uiConversation.imageUrl(sessionId, attachment)` 及原图片重试组件，不新增 HTTP、附件保存或分享动作。

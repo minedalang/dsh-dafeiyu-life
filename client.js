@@ -133,9 +133,10 @@ window.__ModuleLoader__.load({
     }
     // Host-owned, replayable turn data, independent of collapsed tool rows.
     // Only the actual root share call and its appended result can contribute.
-    const observationShareKey='dafeiyuObservationShares'
+    // DSH requires location data.key === definition.kind; a mismatch aborts the entire transcript.
+    const observationShareKey='dafeiyu-observation-shares'
     const observationShareDefinition={
-      kind:'dafeiyu-observation-shares',
+      kind:observationShareKey,
       match(event){
         if(!Number.isSafeInteger(event?.data?.turn))return null
         const id=String(event.data.turn)
@@ -169,7 +170,7 @@ window.__ModuleLoader__.load({
         return {...state,calls,images:[...state.images,{key,attachment}]}
       },
       buildLocationData({state},scope,previous){
-        if(scope!=='turn'||!state)return null
+        if(scope!=='turn'||!state||!state.images.length)return null
         if(previous?.kind==='turn'&&previous.turn===state.turn&&previous.key===observationShareKey&&previous.value===state.images)return previous
         return {kind:'turn',turn:state.turn,key:observationShareKey,value:state.images}
       },
@@ -177,7 +178,7 @@ window.__ModuleLoader__.load({
     function registerObservationTurnTail(ctx,slots){
       const conversation=ctx.uiConversation||(typeof ctx.get==='function'?ctx.get('uiConversation'):undefined)
       if(typeof conversation?.events?.register!=='function'||typeof conversation?.imageUrl!=='function')return
-      function ObservationTurnTail({turn,sessionId}){
+      function ObservationTurnTail({turn,sessionId}={}){
         const loadImage=React.useMemo(()=>attachment=>conversation.imageUrl(sessionId,attachment),[sessionId])
         const images=turn?.data?.get?.(observationShareKey)
         if(typeof sessionId!=='string'||!sessionId||!Array.isArray(images)||!images.length)return null

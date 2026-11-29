@@ -1729,7 +1729,7 @@ async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focu
                         _owner_debug_stage('frames-settled')
                         _owner_debug_stage('model-running')
                     result = analyze_perception(bvid,_DUTY_HOME,enabled=True,provider='llama.cpp' if native_session is not None else 'ollama',perception_source=perception_source,
-                        model=os.environ.get('BILI_VISION_MODEL',''),debug=capture_for_debug is True or capture_for_gallery is True,
+                        model=os.environ.get('BILI_VISION_MODEL',''),debug=capture_for_debug is True or capture_for_gallery is True,retain_diagnostic_raw=capture_for_gallery is True,
                         focus_start=focus['startSeconds'] if focus else None,focus_end=focus['endSeconds'] if focus else None,view_depth=view_depth,
                         network_budget_bytes=budget_override,frame_budget_limit=frames_override,before_model=frames_ready,
                         **({'_native_session':native_session} if native_session is not None else {}))
@@ -1763,7 +1763,7 @@ async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focu
                         'focus_end':focus['endSeconds'] if focus else None,'view_depth':view_depth,
                         'network_budget_bytes':budget_override,'frame_budget_limit':frames_override,
                         'debug_capture':capture_for_debug is True or capture_for_gallery is True,
-                        'manual_debug':capture_for_debug is True})
+                        'manual_debug':capture_for_debug is True,'retain_diagnostic_raw':capture_for_gallery is True})
                     try:
                         run=subprocess.run([vision_python,str(script),'--describe-stdin','--home',str(_DUTY_HOME)],
                             input=request,encoding='utf8',stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
@@ -1781,7 +1781,8 @@ async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focu
                 result=await asyncio.to_thread(describe_with_dsh,bvid,_DUTY_HOME,perception_source=perception_source,
                     focus_start=focus['startSeconds'] if focus else None,focus_end=focus['endSeconds'] if focus else None,view_depth=view_depth,
                     network_budget_bytes=budget_override,frame_budget_limit=frames_override,
-                    debug_capture=capture_for_debug is True or capture_for_gallery is True,manual_debug=capture_for_debug is True)
+                    debug_capture=capture_for_debug is True or capture_for_gallery is True,manual_debug=capture_for_debug is True,
+                    retain_diagnostic_raw=capture_for_gallery is True)
             _record_production_vision_attempt(result, 'independent_dsh', os.environ.get('BILI_VISION_DSH_MODEL', ''), capture_for_debug)
             record_vision_event(_DUTY_HOME,bvid,result.get('status','vision_error'),
                                 source='independent_dsh_result',ok=result.get('ok'),

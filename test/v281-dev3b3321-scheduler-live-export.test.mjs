@@ -4,9 +4,12 @@ import {mkdtempSync,mkdirSync,readFileSync,rmSync,writeFileSync,existsSync,utime
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {spawn} from 'node:child_process'
+import {inflateRawSync} from 'node:zlib'
 import {createServer} from 'node:http'
 import {once,EventEmitter} from 'node:events'
 import {collectManagementDiagnostics} from '../lib/management-diagnostics.mjs'
+import {createRuntimeLogArchive} from '../lib/runtime-log-archive.mjs'
+import {readRuntimeLogs} from '../lib/runtime-log-view.mjs'
 import {Readable} from 'node:stream'
 import {apply} from '../index.js'
 
@@ -18,14 +21,14 @@ const end=exporter.indexOf("\n'@\n  [System.IO.File]::WriteAllText($helper",star
 assert.ok(start>0&&end>start,'Find embedded offline diagnostic helper')
 const python=exporter.slice(start+"  $pythonBody = @'\n".length,end)
 
-async function helper(t,url,{prepare=()=>{},full=false,binary=false,expected=0,snapshotFile=''}={}){
+async function helper(t,url,{prepare=()=>{},full=false,binary=false,excludePrivate=false,expected=0,snapshotFile=''}={}){
  const dir=mkdtempSync(join(tmpdir(),'dafeiyu-live-export-'))
  t.after(()=>rmSync(dir,{recursive:true,force:true}))
  const duty=join(dir,'duty'),out=join(dir,'out')
  mkdirSync(duty);mkdirSync(out)
  await prepare({dir,duty,out})
  const file=join(dir,'helper.py');writeFileSync(file,python)
- const child=spawn(pythonExecutable,[file,duty,out,url||''],{env:{...process.env,BILI_EXPORT_LIVE_SNAPSHOT_FILE:snapshotFile,BILI_EXPORT_FULL_MEMORY:full?'1':'0',BILI_EXPORT_BINARY_EVIDENCE:binary?'1':'0',HTTP_PROXY:'http://127.0.0.1:1',HTTPS_PROXY:'http://127.0.0.1:1'},stdio:['ignore','ignore','pipe']})
+ const child=spawn(pythonExecutable,[file,duty,out,url||''],{env:{...process.env,BILI_EXPORT_LIVE_SNAPSHOT_FILE:snapshotFile,BILI_EXPORT_FULL_MEMORY:full?'1':'0',BILI_EXPORT_EXCLUDE_PRIVATE:excludePrivate?'1':'0',BILI_EXPORT_BINARY_EVIDENCE:binary?'1':'0',HTTP_PROXY:'http://127.0.0.1:1',HTTPS_PROXY:'http://127.0.0.1:1'},stdio:['ignore','ignore','pipe']})
  let stderr='';child.stderr.on('data',v=>{stderr+=v.toString()})
  const [code]=await once(child,'close')
  assert.equal(code,expected,stderr.slice(-1500))
@@ -96,10 +99,17 @@ test('runtime scheduler endpoint reports the actual timer without ensureStarted 
   effect:fn=>fn(),settings:{describe(){return []}}},{})
  const request=async (path,{method='GET',body,origin='http://127.0.0.1:8761'}={})=>{
   const req=Readable.from(body===undefined?[]:[Buffer.from(JSON.stringify(body))]);req.method=method;req.url='/api/bili-duty/'+path
-  req.headers={host:'127.0.0.1:8761',origin,'content-type':'application/json'}
+  req.headers={host:'127.0.0.1:8761',origin,'content-type':'application/json','x-dafeiyu-management-intent':'1'}
   let code,output
   await handler(req,{writeHead(c){code=c},end(s){output=JSON.parse(s)}})
   return {code,output}
+ }
+ const requestRaw=async path=>{
+  const req=Readable.from([]);req.method='POST';req.url='/api/bili-duty/'+path
+  req.headers={host:'127.0.0.1:8761',origin:'http://127.0.0.1:8761','content-type':'application/json','x-dafeiyu-management-intent':'1'}
+  let code,headers={},output=Buffer.alloc(0)
+  await handler(req,{writeHead(c,h={}){code=c;headers=h},end(s){output=Buffer.isBuffer(s)?s:Buffer.from(s||'')}})
+  return {code,headers,output}
  }
  const first=await request('life-agent/scheduler-snapshot')
  assert.equal(first.code,200)
@@ -112,6 +122,11 @@ test('runtime scheduler endpoint reports the actual timer without ensureStarted 
  assert.equal(typeof first.output.planner.schedulerPulse.stale,'boolean')
  assert.ok(!Object.hasOwn(first.output,'config'))
  assert.ok(!Object.hasOwn(first.output,'account'))
+ const logRoot=join(home,'bili-duty');writeFileSync(join(logRoot,'duty.log'),'API_RAW_DUTY_LOG\n')
+ const simple=await requestRaw('runtime-logs-export')
+ assert.equal(simple.code,200);assert.match(simple.headers['Content-Type']||simple.headers['content-type'],/application\/zip/)
+ assert.equal(simple.output.readUInt32LE(0),0x04034b50)
+ assert.match([...unzipEntries(simple.output).values()].map(x=>x.toString()).join('\n'),/API_RAW_DUTY_LOG/)
  assert.equal((await request('runtime-diagnostics-export',{method:'POST',body:{confirmation:'EXPORT_PRIVATE_DIAGNOSTICS'},origin:'https://example.invalid'})).code,403)
  assert.equal((await request('runtime-diagnostics-export',{method:'POST',body:{confirmation:'not-confirmed'}})).code,400)
  if(process.platform!=='win32')assert.equal((await request('runtime-diagnostics-export',{method:'POST',body:{confirmation:'EXPORT_PRIVATE_DIAGNOSTICS'}})).code,503)
@@ -180,6 +195,100 @@ test('explicit full memory export follows verified relocated core and memory par
  assert.equal(coverage.sqliteSnapshots[0].integrityCheck,'ok')
 })
 
+
+test('management business-log profile excludes private messages and personal memory while retaining business records',async t=>{
+ const {out,read}=await helper(t,'',{excludePrivate:true,prepare:({duty})=>{
+  const put=(name,value='fixture')=>{const p=join(duty,name);mkdirSync(join(p,'..'),{recursive:true});writeFileSync(p,value)}
+  put('accounts/test/runtime/dm-life-inbox.json',JSON.stringify({rows:[{text:'PRIVATE_DM_BODY'}]}))
+  put('accounts/test/runtime/dm-detail-queue.json','PRIVATE_DM_QUEUE')
+  put('accounts/test/runtime/owner-dm-agent.json',JSON.stringify({messages:['PRIVATE_OWNER_DM']}))
+  put('accounts/test/runtime/unified-life-dm-owner-cutover.json','PRIVATE_DM_CUTOVER_STATE')
+  put('accounts/test/runtime/owner-comment-agent.json',JSON.stringify({comments:['PUBLIC_COMMENT_BUSINESS_RECORD']}))
+  put('accounts/test/runtime/relationship-channels/evidence.sqlite3','PRIVATE_RELATIONSHIP_DB')
+  put('life-memory/episodic.json','PRIVATE_LIFE_MEMORY')
+  put('long-term-memory/dafeiyu.json','PRIVATE_LONG_MEMORY')
+  put('social-relationships/relationships.sqlite3','PRIVATE_RELATIONSHIP_MEMORY')
+  put('social-continuity/intentions.json','PRIVATE_SOCIAL_MEMORY')
+  put('neural-recall-activity.json','PRIVATE_RECALL_INDEX')
+  put('video-actions.sqlite3','BUSINESS_VIDEO_DB')
+  put('public-comment-quota.sqlite3','BUSINESS_COMMENT_DB')
+  put('meme-memory.sqlite3','BUSINESS_MEME_CATALOG')
+  put('activity/feed.json',JSON.stringify({events:['BUSINESS_ACTIVITY']}))
+  put('out/2026-11-28.md','BUSINESS_DAILY_REPORT')
+  put('config.json',JSON.stringify({masterEnabled:true,dmWatch:true,dmActivePollEnabled:true,visionEnabled:true}))
+ }})
+ const config=read('life-video-launch-state.json').persistedConfig
+ assert.equal(config.masterEnabled,true)
+ assert.equal(Object.keys(config).some(k=>k.toLowerCase().startsWith('dm')||k.toLowerCase().startsWith('ownerdm')||k.toLowerCase().startsWith('ownerspontaneouschat')),false)
+ const coverage=read('diagnostic-coverage.json')
+ assert.equal(Object.hasOwn(coverage.perQuestion,'naturalConversation'),false)
+ assert.equal(Object.hasOwn(coverage.evidenceCounts,'ownerDmRecords'),false)
+ assert.equal(Object.hasOwn(coverage.evidenceCounts,'normalDmLastTurnStates'),false)
+ const manifest=read('sqlite-snapshot-manifest.json')
+ const paths=manifest.databaseStatuses.map(x=>x.path.replaceAll('\\','/'))
+ assert.ok(paths.some(x=>x==='video-actions.sqlite3'))
+ assert.ok(paths.some(x=>x==='public-comment-quota.sqlite3'))
+ assert.ok(paths.some(x=>x==='meme-memory.sqlite3'))
+ assert.equal(paths.some(x=>x.includes('relationship-channels')||x.includes('social-relationships')),false)
+ assert.equal(existsSync(join(out,'_diagnostics','dm-expression-overview.json')),false)
+ assert.equal(existsSync(join(out,'_diagnostics','dm-inbound-outcomes.json')),false)
+ assert.equal(existsSync(join(out,'_diagnostics','dm-life-queue-summary.json')),false)
+ assert.equal(existsSync(join(out,'_diagnostics','natural-chat-diagnostics.json')),false)
+ const payload=[readFileSync(join(out,'_diagnostics','diagnostic-coverage.json'),'utf8'),readFileSync(join(out,'_diagnostics','life-video-launch-state.json'),'utf8')].join('\n')
+ assert.doesNotMatch(payload,/PRIVATE_DM|PRIVATE_OWNER_DM|PRIVATE_DM_CUTOVER_STATE|PRIVATE_LIFE_MEMORY|PRIVATE_LONG_MEMORY|PRIVATE_SOCIAL_MEMORY|PRIVATE_RECALL_INDEX/)
+ assert.match(exporter,/BILI_EXPORT_EXCLUDE_PRIVATE/)
+ assert.match(exporter,/relationship-channels/)
+ assert.match(exporter,/social-continuity/);assert.match(exporter,/unified-life-dm-/);assert.doesNotMatch(exporter,/isVisionDiagnostic/);assert.match(exporter,/vision-attempt-diagnostics/)
+ assert.match(exporter,/private messages and personal memory are excluded/)
+})
+
+function unzipEntries(bytes){
+ const eocd=bytes.lastIndexOf(Buffer.from([0x50,0x4b,0x05,0x06]));assert.ok(eocd>=0,'ZIP end record')
+ const count=bytes.readUInt16LE(eocd+10);let offset=bytes.readUInt32LE(eocd+16);const entries=new Map()
+ for(let i=0;i<count;i++){
+  assert.equal(bytes.readUInt32LE(offset),0x02014b50,'central directory record')
+  const method=bytes.readUInt16LE(offset+10),compressedSize=bytes.readUInt32LE(offset+20),nameLength=bytes.readUInt16LE(offset+28),extraLength=bytes.readUInt16LE(offset+30),commentLength=bytes.readUInt16LE(offset+32),localOffset=bytes.readUInt32LE(offset+42)
+  const name=bytes.subarray(offset+46,offset+46+nameLength).toString('utf8')
+  const localNameLength=bytes.readUInt16LE(localOffset+26),localExtraLength=bytes.readUInt16LE(localOffset+28),dataStart=localOffset+30+localNameLength+localExtraLength
+  const compressed=bytes.subarray(dataStart,dataStart+compressedSize)
+  entries.set(name,method===8?inflateRawSync(compressed):compressed)
+  offset+=46+nameLength+extraLength+commentLength
+ }
+ return entries
+}
+
+test('simple runtime log export is a raw ZIP of the four bounded log files, not a web summary',t=>{
+ const d=mkdtempSync(join(tmpdir(),'runtime-simple-zip-'));t.after(()=>rmSync(d,{recursive:true,force:true}))
+ for(const [name,text] of [['duty.log','DUTY_RAW_LINE\n'],['duty.log.1','DUTY_ROTATED_RAW\n'],['install.log','INSTALL_RAW_LINE\n'],['asr-install.log','ASR_RAW_LINE\n']])writeFileSync(join(d,name),text)
+ writeFileSync(join(d,'config.json'),'NOT_IN_LOG_EXPORT');mkdirSync(join(d,'accounts'));writeFileSync(join(d,'accounts','private.json'),'NOT_PRIVATE_EXPORT')
+ const archive=createRuntimeLogArchive(d,{now:Date.parse('2026-11-29T12:00:00Z')})
+ assert.equal(archive.filename,'dafeiyu-simple-logs.zip')
+ const entries=unzipEntries(archive.bytes)
+ assert.deepEqual([...entries.keys()].sort(),['asr-install.log','duty.log','duty.log.1','install.log','导出清单.txt'].sort())
+ assert.equal(entries.get('duty.log').toString(),'DUTY_RAW_LINE\n')
+ assert.equal(entries.get('duty.log.1').toString(),'DUTY_ROTATED_RAW\n')
+ assert.equal(entries.get('install.log').toString(),'INSTALL_RAW_LINE\n')
+ assert.equal(entries.get('asr-install.log').toString(),'ASR_RAW_LINE\n')
+ assert.match(entries.get('导出清单.txt').toString(),/duty\.log\.1/)
+ assert.doesNotMatch([...entries.values()].map(x=>x.toString()).join('\n'),/NOT_IN_LOG_EXPORT|NOT_PRIVATE_EXPORT/)
+})
+
+test('runtime log page shows only the latest 80 events inside a bounded internal scroller',t=>{
+ const d=mkdtempSync(join(tmpdir(),'runtime-recent-window-'));t.after(()=>rmSync(d,{recursive:true,force:true}))
+ const lines=Array.from({length:120},(_,i)=>`2026-11-29T12:${String(Math.floor(i/60)).padStart(2,'0')}:${String(i%60).padStart(2,'0')}Z INFO event-${i}`)
+ writeFileSync(join(d,'duty.log'),lines.join('\n')+'\n')
+ const summary=readRuntimeLogs(d)
+ assert.equal(summary.rows.length,80);assert.equal(summary.omitted,40);assert.equal(summary.rows[0].time,'2026-11-29T12:01:59Z')
+ const html=readFileSync(join(root,'lib','management-console.html'),'utf8')
+ assert.match(html,/\.runtime-log-list\{[^}]*max-height:min\(54vh,520px\)[^}]*overflow-y:auto/)
+ assert.match(html,/id="report-export" type="button">导出简单日志/);assert.match(html,/id="report-export-full" type="button">导出完整日志/)
+ assert.doesNotMatch(html,/导出运行日志摘要|导出完整诊断 ZIP/)
+ const js=readFileSync(join(root,'lib','management-console.js'),'utf8')
+ assert.match(js,/runtime-logs-export/);assert.match(js,/dafeiyu-simple-logs\.zip/)
+ assert.match(js,/导出运行日志、业务记录和近期视觉诊断记录，打包为 ZIP；不包含私信和记忆/)
+ assert.doesNotMatch(js,/包含私信、业务记录和记忆等私密信息|沿用原导出器的凭据排除规则/)
+})
+
 test('binary evidence opt-in retains resource files without enabling auth or cache export',async t=>{
  assert.match(exporter,/--include-binary-evidence" \(\n  set "BILI_EXPORT_FULL_MEMORY=1"\n  set "BILI_EXPORT_BINARY_EVIDENCE=1"/)
  const {out,read}=await helper(t,'',{full:true,binary:true,prepare:({duty})=>{
@@ -216,7 +325,6 @@ test('legacy or malformed live version remains unknown rather than inferred from
  for(const input of [undefined,'secret SHOULD_NOT_EXPORT']){version=input;const {read}=await helper(t,`http://127.0.0.1:${server.address().port}/api/bili-duty/manage`);const live=read('live-status-snapshot.json');assert.equal(live.pluginVersion,null);assert.doesNotMatch(JSON.stringify(live),/SHOULD_NOT_EXPORT/);}
 })
 
-import {readRuntimeLogs} from '../lib/runtime-log-view.mjs'
 test('runtime summary reads rotated/install windows but never exports arbitrary private payload',t=>{
  const d=mkdtempSync(join(tmpdir(),'runtime-summary-'));t.after(()=>rmSync(d,{recursive:true,force:true}))
  writeFileSync(join(d,'duty.log.1'),'2026-11-27T15:00:00.000+08:00 error ECONNRESET SECRET_COOKIE=abc\n')
@@ -268,7 +376,7 @@ test('management exporter reuses original payload with bounded live snapshot and
  const dir=mkdtempSync(join(tmpdir(),'dafeiyu-management-export-test-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));const script=join(dir,'export.bat');writeFileSync(script,exporter);let temporary;
  const zip=Buffer.from('504b03041400000000000000210083dcefb70100000001000000010000007831504b010214001400000000000000210083dcefb7010000000100000001000000000000000000000000000000000078504b050600000000010001002f000000200000000000','hex');
  const snapshot={ok:true,schemaVersion:1,observedAt:1800000000000,pluginVersion:'2.8.3-dev.42',interaction:{ownerPriority:{idleSeconds:60,activeSeconds:30,checks:3,secret:'PRIVATE_SNAPSHOT'}}};
- const fake=(exe,args,opts)=>{assert.match(exe,/WindowsPowerShell/);assert.equal(opts.shell,false);assert.equal(opts.env.BILI_EXPORT_SCRIPT,script);assert.equal(opts.env.BILI_EXPORT_ROOT,dir);assert.equal(opts.env.BILI_EXPORT_FULL_MEMORY,'1');assert.equal(opts.env.BILI_EXPORT_BINARY_EVIDENCE,'0');assert.equal(opts.env.BILI_EXPORT_STATUS_URL,'');assert.match(args.at(-1),/POWERSHELL_PAYLOAD_BEGIN/);temporary=opts.env.BILI_EXPORT_DIR;assert.deepEqual(JSON.parse(readFileSync(opts.env.BILI_EXPORT_LIVE_SNAPSHOT_FILE,'utf8')),snapshot);const child=new EventEmitter();child.kill=()=>{};queueMicrotask(()=>{writeFileSync(join(temporary,'bili-duty-logs-20261127-211151-532.zip'),zip);child.emit('close',0)});return child};
+ const fake=(exe,args,opts)=>{assert.match(exe,/WindowsPowerShell/);assert.equal(opts.shell,false);assert.equal(opts.env.BILI_EXPORT_SCRIPT,script);assert.equal(opts.env.BILI_EXPORT_ROOT,dir);assert.equal(opts.env.BILI_EXPORT_FULL_MEMORY,'0');assert.equal(opts.env.BILI_EXPORT_EXCLUDE_PRIVATE,'1');assert.equal(opts.env.BILI_EXPORT_BINARY_EVIDENCE,'0');assert.equal(opts.env.BILI_EXPORT_STATUS_URL,'');assert.match(args.at(-1),/POWERSHELL_PAYLOAD_BEGIN/);temporary=opts.env.BILI_EXPORT_DIR;assert.deepEqual(JSON.parse(readFileSync(opts.env.BILI_EXPORT_LIVE_SNAPSHOT_FILE,'utf8')),snapshot);const child=new EventEmitter();child.kill=()=>{};queueMicrotask(()=>{writeFileSync(join(temporary,'bili-duty-logs-20261127-211151-532.zip'),zip);child.emit('close',0)});return child};
  const result=await collectManagementDiagnostics({root:dir,script,snapshot,platform:'win32',spawnProcess:fake});assert.deepEqual(result.bytes,zip);assert.equal(existsSync(temporary),false);
  await assert.rejects(collectManagementDiagnostics({root:dir,script,snapshot,platform:'linux',spawnProcess:()=>assert.fail('unsupported platform spawned')}),/不支持/);
  const snapshotFile=join(dir,'snapshot.json');writeFileSync(snapshotFile,JSON.stringify(snapshot));const {read}=await helper(t,'',{snapshotFile});const live=read('live-status-snapshot.json');assert.equal(live.captureSource,'management-local');assert.equal(live.ownerPriority.idleSeconds,60);assert.equal(live.ownerPriority.activeSeconds,30);assert.doesNotMatch(JSON.stringify(live),/PRIVATE_SNAPSHOT/);

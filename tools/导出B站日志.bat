@@ -124,6 +124,7 @@ from urllib.request import build_opener, ProxyHandler, Request, HTTPRedirectHand
 original_root = Path(os.path.abspath(sys.argv[1]))
 root = original_root
 full_memory = os.environ.get("BILI_EXPORT_FULL_MEMORY") == "1" or len(sys.argv) > 4 and sys.argv[4] == "1"
+exclude_private = os.environ.get("BILI_EXPORT_EXCLUDE_PRIVATE") == "1"
 include_binary = full_memory and os.environ.get("BILI_EXPORT_BINARY_EVIDENCE") == "1"
 out = Path(sys.argv[2]).resolve()
 status_url = (sys.argv[3] if len(sys.argv) > 3 else '').strip()
@@ -131,7 +132,16 @@ out.mkdir(parents=True, exist_ok=True)
 (diag := out / '_diagnostics').mkdir(parents=True, exist_ok=True)
 
 
+PRIVATE_DIAGNOSTIC_OUTPUTS = {'dm-expression-overview.json','dm-inbound-outcomes.json',
+    'dm-life-queue-summary.json','natural-chat-diagnostics.json'}
+
 def dump(name, obj):
+    if exclude_private and name in PRIVATE_DIAGNOSTIC_OUTPUTS:
+        return
+    if exclude_private and name == 'polling-and-model-budget.json' and isinstance(obj, dict):
+        obj = dict(obj)
+        obj.pop('dmPollCursorAccounts', None)
+        obj.pop('dmBackoffReasons', None)
     (diag / name).write_text(json.dumps(obj, ensure_ascii=False, indent=2, sort_keys=True) + '\n', encoding='utf-8')
 
 
@@ -148,6 +158,23 @@ def read_json(path, limit=1500000):
 # Full mode is explicit local-owner troubleshooting, not a restore or an API.
 # Resolve exactly the current roots; never fall back to stale pre-migration state.
 MEMORY_DIRS = {'life-memory', 'long-term-memory', 'detail-protection', 'embedding-memory-index'}
+PRIVATE_EXPORT_DIRS = MEMORY_DIRS | {'social-relationships','relationship-channels','social-continuity'}
+PRIVATE_EXPORT_FILE = re.compile(r'^(?:dm-|owner-dm-|unified-life-dm-)', re.I)
+def excluded_private_export_path(path):
+    if not exclude_private:
+        return False
+    try:
+        relative = Path(path).relative_to(root).as_posix()
+    except ValueError:
+        relative = Path(path).as_posix()
+    parts = [part.casefold() for part in relative.split('/') if part]
+    if any(part in PRIVATE_EXPORT_DIRS for part in parts):
+        return True
+    if any(PRIVATE_EXPORT_FILE.match(part) for part in parts):
+        return True
+    if parts and parts[-1] in {'neural-recall-activity.json','owner-todo-followups.json','natural-expression.json','natural-expression-cooldown.json'}:
+        return True
+    return False
 EXCLUDED_DIRS = {'node_modules', '.git', '.cache', '.hf-cache', 'uv-cache', 'uv-python', 'uv-tools',
                  'pip-cache', 'embedding-runtime', 'projects', 'backups', 'backup', 'tmp', 'temp',
                  'vision-attempt-diagnostics', 'vision-cache', 'asr-transcript-cache', 'modeldata', 'pythondata', '.vision-venv', '__pycache__'}
@@ -465,6 +492,12 @@ if isinstance(planner, dict):
         (k, v) for k in ['at','action','result','status','code','mode','reason','blocked']
         if (v := x.get(k)) is not None and (number(v) is not None or code(v) is not None))
         for x in recent[-20:] if isinstance(x, dict)] if isinstance(recent, list) else []
+if exclude_private:
+    for config_view in (snapshot.get('persistedConfig'), snapshot.get('localOverride')):
+        if isinstance(config_view, dict):
+            for key in list(config_view):
+                if key.casefold().startswith('dm') or key.casefold().startswith('ownerdm') or key.casefold().startswith('ownerspontaneouschat'):
+                    config_view.pop(key, None)
 snapshot['visionSelection'] = {'persisted': vision_config_diag(cfg),
     'localOverride': vision_config_diag(override)}
 dump('life-video-launch-state.json', snapshot)
@@ -692,7 +725,8 @@ for f in [root/'duty.log',root/'duty.log.1']:
     except OSError:pass
 log_stats['videoLaunchClues']={k:v for k,v in counts.items() if k.startswith('video-')}
 log_stats['commentReviewRoundOutcomes']=dict(comment_counts)
-log_stats['dmNetworkErrors']={k:v for k,v in counts.items() if k.startswith('dm-')}
+if not exclude_private:
+    log_stats['dmNetworkErrors']={k:v for k,v in counts.items() if k.startswith('dm-')}
 dump('log-observation-counts.json',log_stats)
 
 # Actual per-turn model generation stages are not persisted in dev16.
@@ -792,7 +826,7 @@ if isinstance(a,dict):
         if not isinstance(claim,dict):continue
         stage=code(claim.get('stage'));channel=code(claim.get('channel'))
         if stage in ('considering','approved'):
-            active.append({'stage':stage,'channel':channel if channel in ('dm','comment','video','other') else 'unknown',
+            active.append({'stage':stage,**({} if exclude_private else {'channel':channel if channel in ('dm','comment','video','other') else 'unknown'}),
                 'used':claim.get('used') if type(claim.get('used')) is bool else None,
                 'expired':(number(claim.get('until')) or 0)<int(time.time()*1000)})
     for row in releases.values():
@@ -1008,7 +1042,7 @@ if status_url or snapshot_file:
               'scheduler':safe_planner,
               'pollChecks':{k:dict(pick(v,['lastStartedAt','lastFinishedAt','enabled','polling','intervalMinutes','intervalSeconds','nextAt']),
                          lastResult=code(v.get('lastResult')) or 'unclassified')
-                            for k,v in checks.items() if k in ('dm','dmFast','dmOwner','replies','mentions') and isinstance(v,dict)},
+                            for k,v in checks.items() if k in (('replies','mentions') if exclude_private else ('dm','dmFast','dmOwner','replies','mentions')) and isinstance(v,dict)},
               'ownerPriority':pick(interaction.get('ownerPriority') if isinstance(interaction.get('ownerPriority'),dict) else {},['enabled','checks','lastCheckedAt','lastFinishedAt','durationMs','idleSeconds','activeSeconds','intervalSeconds','nextAt']),
               'captureSource':'management-local' if snapshot_file else 'loopback-http',
               'observationNote':'One read-only runtime snapshot; no timer restart, Life tick, model call or platform read.'}
@@ -1042,6 +1076,7 @@ else:
         for filename in filenames:
             if not filename.lower().endswith(('.sqlite','.sqlite3','.db')):continue
             path=Path(base)/filename
+            if excluded_private_export_path(path):continue
             if not path.is_symlink():files.append(path)
     snapshot_paths = [(src, src.relative_to(root)) for src in sorted(set(files))]
 for src, relative in snapshot_paths:
@@ -1085,20 +1120,19 @@ source_counts={
           if (root/'outbound-action-executions').is_dir() else 0,
     'readExecutionFiles':len(list((root/'read-action-executions').rglob('*.json')))
           if (root/'read-action-executions').is_dir() else 0,
-    'normalDmLastTurnStates':normal_turns,
-    'ownerDmRecords':owner_turns,
+    **({} if exclude_private else {'normalDmLastTurnStates':normal_turns,'ownerDmRecords':owner_turns}),
     'ownerCommentRecords':sum(owner_comment_stats.values()),
     'sqliteDatabasesDetected':len(files),
     'sqliteDatabasesSnapshotVerified':sum(row['status']=='ok' for row in manifest),
 }
-critical_dbs={'video-actions':[],'public-comment-quota':[],
+critical_dbs={'video-actions':[],'public-comment-quota':[]} if exclude_private else {'video-actions':[],'public-comment-quota':[],
               'relationship-channels':[],'social-relationships':[]}
 for db in manifest:
     path=db['path'].lower()
     if 'video-actions' in path:critical_dbs['video-actions'].append(db)
     if 'public-comment-quota' in path:critical_dbs['public-comment-quota'].append(db)
-    if 'relationship-channels' in path:critical_dbs['relationship-channels'].append(db)
-    if 'social-relationships' in path:critical_dbs['social-relationships'].append(db)
+    if not exclude_private and 'relationship-channels' in path:critical_dbs['relationship-channels'].append(db)
+    if not exclude_private and 'social-relationships' in path:critical_dbs['social-relationships'].append(db)
 db_health={name:{'found':len(rows),'snapshotsOk':sum(row['status']=='ok' for row in rows),
              'status':'not-found' if not rows else
                       'complete' if all(row['status']=='ok' for row in rows) else 'failed'}
@@ -1112,20 +1146,20 @@ readiness={
                         'platformReceiptEvidence':source_counts['outboundReceiptFiles']>0,
                         'videoActionLedger':db_health['video-actions']['status'],
                         'quotaLedger':db_health['public-comment-quota']['status']},
- 'naturalConversation':{'normalDmTurnState':normal_turns>0,
+ **({} if exclude_private else {'naturalConversation':{'normalDmTurnState':normal_turns>0,
                         'ownerDmHistory':owner_turns>0,
                         'ownerCommentHistory':source_counts['ownerCommentRecords']>0,
                         'progressivePostSendStagesAvailable':bool(progressive_phases or normal_progressive),
                         'liveFastPollState':live_info['captured'],
-                        'messageTextQualityNeedsAuthorizedPrivateReview':True}}
+                        'messageTextQualityNeedsAuthorizedPrivateReview':True}})}
 partial=[]
 if not trace_rows:partial.append('life-decision-traces-missing')
 if not rounds:partial.append('video-round-history-missing')
 if source_counts['outboundReceiptFiles']==0:partial.append('outbound-receipts-missing')
-if not (owner_turns or normal_turns):partial.append('dm-conversation-state-missing')
+if not exclude_private and not (owner_turns or normal_turns):partial.append('dm-conversation-state-missing')
 if not live_info['captured']:partial.append('live-scheduler-status-not-captured')
-if not (progressive_phases or normal_progressive):partial.append('post-send-stage-evidence-not-yet-recorded')
-for name in ('video-actions','public-comment-quota','relationship-channels','social-relationships'):
+if not exclude_private and not (progressive_phases or normal_progressive):partial.append('post-send-stage-evidence-not-yet-recorded')
+for name in (('video-actions','public-comment-quota') if exclude_private else ('video-actions','public-comment-quota','relationship-channels','social-relationships')):
     if db_health[name]['status']!='complete':partial.append('db-'+name+'-'+db_health[name]['status'])
 if any(row['status']!='ok' for row in manifest):partial.append('one-or-more-sqlite-snapshots-failed')
 if full_memory:
@@ -1134,7 +1168,7 @@ if full_memory:
     dump('memory-export-coverage.json', full_report)
     if not full_report['complete']:partial.append('full-memory-export-incomplete')
 dump('diagnostic-coverage.json',{
-    'scope':'video agent launch, original main comment, natural DM/chat and progressive continuation',
+    'scope':'video observation, public comment, business actions and model runtime diagnostics' if exclude_private else 'video agent launch, original main comment, natural DM/chat and progressive continuation',
     'evidenceCounts':source_counts,'criticalDatabases':db_health,
     'perQuestion':readiness,'missingOrUnobservable':partial,
     'fullCausalCoverage':not partial,
@@ -1142,7 +1176,7 @@ dump('diagnostic-coverage.json',{
       'When Life declined an action, no platform receipt should exist.',
       'Old program versions cannot retroactively supply absent model decision-stage events.',
       'Live scheduler state requires a reachable local DSH management URL at export time; no process/timer inference from disk.',
-      'Raw ZIP may contain private messages and identifying fields: do not share publicly.']})
+      *(['Private-message and personal-memory files are excluded by the management export profile.'] if exclude_private else ['Raw ZIP may contain private messages and identifying fields: do not share publicly.'])]})
 
 result={'completedAt':dt.datetime.now().astimezone().isoformat(),
         'lifePlannerFound':(root/'autonomous-planner.json').is_file(),
@@ -1151,7 +1185,7 @@ result={'completedAt':dt.datetime.now().astimezone().isoformat(),
         'sqliteSnapshotsOk':sum(x['status']=='ok' for x in manifest),
         'missingSqliteSnapshots':[row['path'] for row in manifest if row['status']!='ok'],
         'liveStatusCaptured':live_info['captured'],
-        'readme':'These are bounded diagnostics. The rest of the main archive may still contain sensitive original logs.'}
+        'readme':'Business logs and diagnostics; private messages and personal memory are excluded.' if exclude_private else 'These are bounded diagnostics. The rest of the main archive may still contain sensitive original logs.'}
 dump('export-health.json',result)
 print(json.dumps({'databaseCount':len(manifest),'snapshotsOk':result['sqliteSnapshotsOk'],
                   'liveStatusCaptured':live_info['captured'],'plannerFound':result['lifePlannerFound']},ensure_ascii=False))
@@ -1351,8 +1385,8 @@ sys.exit(0)
       $rawConfig=LoadExportJson (Join-Path $root 'config.json')
       $whitelist=@('masterEnabled','autonomousPlannerEnabled','autonomousPlannerDailyLimit',
         'videoAgentMinIntervalMinutes','homeRecommendationsEnabled','autoComment',
-        'commentPerRound','commentDailyLimit','dmWatch','dmWatchMinutes',
-        'dmActivePollEnabled','dmActivePollSeconds','dmActiveWindowSeconds')
+        'commentPerRound','commentDailyLimit')
+      if ($env:BILI_EXPORT_EXCLUDE_PRIVATE -ne '1') { $whitelist+=@('dmWatch','dmWatchMinutes','dmActivePollEnabled','dmActivePollSeconds','dmActiveWindowSeconds') }
       $safeConfig=PickExportProps $rawConfig $whitelist
       if ($rawConfig -and $rawConfig.lifeAgentMode -in @('active','shadow','off')) {$safeConfig.lifeAgentMode=$rawConfig.lifeAgentMode}
       ExportSafeJson 'life-video-launch-state.json' @{
@@ -1386,6 +1420,7 @@ sys.exit(0)
         offeredOriginalCommentMenus=$commentMenuCount;selectedOriginalComment=$commentChosen;
         recentTraces=@($recent | Sort-Object at | Select-Object -Last 60)
       }
+      if ($env:BILI_EXPORT_EXCLUDE_PRIVATE -ne '1') {
       $normal=@()
       foreach ($p in @(Get-ChildItem -Path (Join-Path $root 'accounts') -Filter 'dm-autoreply-state.json' -File -Recurse -ErrorAction SilentlyContinue)) {
         $dm=LoadExportJson $p.FullName
@@ -1413,6 +1448,7 @@ sys.exit(0)
         ownerProgressiveStageCounts=$ownerStages;
         warning='New version can persist post-send phase labels. Old turns and in-process 10-second fast-poll counters are not reconstructible from old disk files.'
       }
+      }
     } catch {
       $errors.Add('PowerShell fallback diagnostic failed: '+ $_.Exception.GetType().Name)
     }
@@ -1420,10 +1456,9 @@ sys.exit(0)
       diagnosticSource='powershell-fallback';fullCausalCoverage=$false;
       perQuestion=@{
         videoAgentNotInvoked=@{decisionEvidence=(Test-Path (Join-Path $fallbackFolder 'life-decision-overview.json'));currentRuntimeGateProof=$false};
-        originalMainCommentNotSent=@{decisionEvidence=(Test-Path (Join-Path $fallbackFolder 'life-decision-overview.json'));coherentSqliteProof=$false};
-        naturalConversation=@{legacyStateEvidence=(Test-Path (Join-Path $fallbackFolder 'dm-expression-overview.json'));postSendStageAndLiveFastPollProof=$false}
+        originalMainCommentNotSent=@{decisionEvidence=(Test-Path (Join-Path $fallbackFolder 'life-decision-overview.json'));coherentSqliteProof=$false}
       };missingOrUnobservable=@('sqlite-online-backup-not-done','live-scheduler-not-captured','python-enhanced-timelines-not-available');
-      note='Raw logs and PowerShell summaries exported. NOT enough to guarantee complete root-cause debugging; re-export with a verified Python and live status if available.'
+      note='Business logs and PowerShell summaries exported. Private messages and personal memory are excluded. NOT enough to guarantee complete root-cause debugging; re-export with a verified Python and live status if available.'
     }
     # An unavailable interpreter must never make a partial ZIP look complete.
     $diagnosticsFolder = Join-Path $generated '_diagnostics'
@@ -1453,13 +1488,19 @@ sys.exit(0)
     if (-not $expanded -and $rootVerified) { $files = Get-ChildItem -LiteralPath $root -Recurse -Force -File -ErrorAction SilentlyContinue -ErrorVariable +scanErrors }
     foreach ($file in $files) {
       $rel = $file.FullName.Substring($root.Length + 1)
+      if ($env:BILI_EXPORT_EXCLUDE_PRIVATE -eq '1') {
+        $parts = @($rel.Replace('\','/').Split('/') | ForEach-Object { $_.ToLowerInvariant() })
+        $privateDirs = @('life-memory','long-term-memory','detail-protection','embedding-memory-index','social-relationships','relationship-channels','social-continuity')
+        $privateName = $parts | Where-Object { $_ -match '^(dm-|owner-dm-|unified-life-dm-)' } | Select-Object -First 1
+        if (($parts | Where-Object { $privateDirs -contains $_ }).Count -gt 0 -or $privateName -or $parts[-1] -in @('neural-recall-activity.json','owner-todo-followups.json','natural-expression.json','natural-expression-cooldown.json')) { continue }
+      }
       if ($file.Name -eq 'failed-storyboard.vision' -or $rel -match '(^|\\)vision-attempt-diagnostics(\\|$)') { continue }
       $isAccount = $rel -match '^accounts\\'
       # Live SQLite files, WAL and SHM are NEVER copied directly. A coherent
       # Python sqlite3 backup is added below under the original archive path.
       if ($file.Name -match '(?i)\.(sqlite3?|db)(-wal|-shm|-journal)?$') { continue }
       if (-not $isAccount -and $rel -match '(^|\\)(\.venv[^\\]*|\.vision-(?:env|retired)-[^\\]*|uv-cache|uv-python|node_modules|\.git|\.hf-cache|embedding-runtime|backup-before-reinstall[^\\]*|projects)(\\|$)') { continue }
-      if (-not $isAccount -and $rel -match '(?i)(credential|cookie|token|secret|password|config)') { continue }
+      if ((-not $isAccount -or $env:BILI_EXPORT_EXCLUDE_PRIVATE -eq '1') -and $rel -match '(?i)(credential|cookie|token|secret|password|config)') { continue }
       $include = $isAccount -or $file.Name -match '(?i)\.log(\.\d+)?$|\.jsonl$' -or
         $rel -match '^(life-decision-traces|model-invocations|model-usage|mention-diagnostics|meme-diagnostics|read-action-executions|outbound-action-executions|life-agent-events|activity|out|reports)(\\|$)'
       if (-not $include) { continue }
@@ -1474,6 +1515,7 @@ sys.exit(0)
     $extra = Get-ChildItem -LiteralPath $generated -Recurse -Force -File -ErrorAction Stop
     foreach ($file in $extra) {
       $rel = $file.FullName.Substring($generated.Length + 1).Replace('\','/')
+      if ($env:BILI_EXPORT_EXCLUDE_PRIVATE -eq '1' -and $rel -match '(^|/)(dm-[^/]*|owner-dm-[^/]*|unified-life-dm-[^/]*|dm-expression-overview\.json|dm-inbound-outcomes\.json|dm-life-queue-summary\.json|natural-chat-diagnostics\.json)$') { continue }
       if ($rel.StartsWith('sqlite-snapshots/')) { $rel = $rel.Substring('sqlite-snapshots/'.Length) }
       if ($rel.StartsWith('_expanded-state/')) { $rel = $rel.Substring('_expanded-state/'.Length) }
       try {
@@ -1484,18 +1526,18 @@ sys.exit(0)
     $entry = $zip.CreateEntry('_export_readme.txt')
     $writer = New-Object System.IO.StreamWriter($entry.Open(), [System.Text.Encoding]::UTF8)
     try {
-      $writer.WriteLine('Bili-duty evidence export (updated): original logs, Life traces, receipts, and bounded diagnostic summaries in _diagnostics/.')
-      $writer.WriteLine('Full memory diagnostics requested: ' + $env:BILI_EXPORT_FULL_MEMORY + '; captured: ' + $expanded)
-      $writer.WriteLine('FULL MODE: inspect _diagnostics/memory-export-coverage.json for active roots, file inventory, recall activity, missing or changed files. Memory, details, revocations, reflections and vector index metadata are included when available. Binary vectors and gallery/capture/meme/scene media are omitted by default; --include-binary-evidence opts in. The binaryEvidence and skipped fields list intentional omissions and raw bytes. This is diagnostic evidence, NOT a restorable backup. No model weights, dependency caches or old backup directories. Authentication filenames and recognized config credential keys are excluded; free text and raw logs may still contain secrets.')
+      $writer.WriteLine('Bili-duty evidence export: original logs, business records and bounded diagnostic summaries in _diagnostics/.')
+      if ($env:BILI_EXPORT_EXCLUDE_PRIVATE -eq '1') { $writer.WriteLine('Management export profile: private messages and personal memory are excluded; business records are retained.') } else { $writer.WriteLine('Full memory diagnostics requested: ' + $env:BILI_EXPORT_FULL_MEMORY + '; captured: ' + $expanded) }
+      if ($env:BILI_EXPORT_EXCLUDE_PRIVATE -ne '1') { $writer.WriteLine('FULL MODE: inspect _diagnostics/memory-export-coverage.json for active roots, file inventory, recall activity, missing or changed files. Memory, details, revocations, reflections and vector index metadata are included when available. Binary vectors and gallery/capture/meme/scene media are omitted by default; --include-binary-evidence opts in. The binaryEvidence and skipped fields list intentional omissions and raw bytes. This is diagnostic evidence, NOT a restorable backup. No model weights, dependency caches or old backup directories. Authentication filenames and recognized config credential keys are excluded; free text and raw logs may still contain secrets.') }
       $writer.WriteLine('Binary evidence requested: ' + $env:BILI_EXPORT_BINARY_EVIDENCE)
       $writer.WriteLine('NEW: life-video-launch-state.json reads root autonomous-planner.json, state.json and whitelisted config fields; live-status-snapshot.json requires a reachable running DSH and does not restart its timer.')
       $writer.WriteLine('DIAG COVERAGE: see _diagnostics/diagnostic-coverage.json; missing data means incomplete investigation, even when archive export succeeded.')
-      $writer.WriteLine('PYTHON DIAGNOSTICS: video-agent-decision-timeline.json, life-comment-decision-timeline.json, natural-chat-diagnostics.json, polling-and-model-budget.json, and coherent SQLite snapshots.')
-      $writer.WriteLine('POWER SHELL FALLBACK: life-decision-overview.json and dm-expression-overview.json. The fallback does NOT cover all three debugging chains completely.')
+      if ($env:BILI_EXPORT_EXCLUDE_PRIVATE -eq '1') { $writer.WriteLine('PYTHON DIAGNOSTICS: video and public-comment decision timelines, business action receipts, model usage, coherent business SQLite snapshots and visual-attempt status (not raw answers).') } else { $writer.WriteLine('PYTHON DIAGNOSTICS: video-agent-decision-timeline.json, life-comment-decision-timeline.json, natural-chat-diagnostics.json, polling-and-model-budget.json, and coherent SQLite snapshots.') }
+      if ($env:BILI_EXPORT_EXCLUDE_PRIVATE -ne '1') { $writer.WriteLine('POWER SHELL FALLBACK: life-decision-overview.json and dm-expression-overview.json. The fallback does NOT cover all three debugging chains completely.') }
       $writer.WriteLine('SQLite: when Python works, online sqlite3 backup; otherwise NO SQLite snapshot and PowerShell-only fallback summaries. Check export-launch-health.json.')
       $writer.WriteLine('Actual Life timer.running and schedulerPulse are captured only with an explicit local DSH management URL (--status-url or interactive prompt); without it evidence is PARTIAL.')
       $writer.WriteLine('Post-send progressive bubble stages are available only for newer runs that persist them; older runs cannot be reconstructed.')
-      $writer.WriteLine('WARNING: THIS ZIP IS NOT SANITIZED. Existing account runtime files, logs and receipts may contain credentials, private messages and secrets. Do not publish.')
+      if ($env:BILI_EXPORT_EXCLUDE_PRIVATE -eq '1') { $writer.WriteLine('The management export excludes private-message and personal-memory files. Review business records and original log text before sharing.') } else { $writer.WriteLine('WARNING: THIS ZIP IS NOT SANITIZED. Existing account runtime files, logs and receipts may contain credentials, private messages and secrets. Do not publish.') }
       $writer.WriteLine('Files are captured while the service may be running; separate non-SQLite files can be at different times.')
       $writer.WriteLine('Helper executed: ' + $usedPython + '; diagnostic completed: ' + $diagCompleted)
       $writer.WriteLine('Files included: ' + $count)
@@ -1513,7 +1555,7 @@ sys.exit(0)
   elseif ($diagCompleted) { Write-Warning 'Diagnostics: PARTIAL COVERAGE. Python summaries and available online SQLite backups saved; see diagnostic-coverage.json for missing evidence.' }
   else { Write-Warning 'Diagnostics: PARTIAL (PowerShell summaries only; NO coherent SQLite snapshot). The three debugging chains are NOT fully covered.' }
   if (-not $diagCompleted -and $env:BILI_EXPORT_STRICT -eq '1') { Write-Warning 'Strict mode: required diagnostics incomplete.' }
-  Write-Host 'WARNING: Archive is not sanitized and may contain private account information. Check before sharing.'
+  if ($env:BILI_EXPORT_EXCLUDE_PRIVATE -eq '1') { Write-Host 'Management export profile: private messages and personal memory excluded; business records retained.' } else { Write-Host 'WARNING: Archive is not sanitized and may contain private account information. Check before sharing.' }
   if ($errors.Count -gt 0) { Write-Warning 'File export failed. See _export_readme.txt for errors.'; exit 1 }
   if ($count -eq 0) { Write-Error 'No matching files found.'; exit 1 }
   # Optional diagnostics being unavailable must not make a successfully written

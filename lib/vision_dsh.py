@@ -341,7 +341,7 @@ def _dsh_board_receipts(observed, body):
     return reports,all(r['status']=='analyzed' for r in reports)
 
 
-def describe_with_dsh(bvid, home, env=None, runner=None, *, focus_start=None, focus_end=None, perception_source="preview", view_depth="standard", network_budget_bytes=None, frame_budget_limit=None, debug_capture=False, manual_debug=False):
+def describe_with_dsh(bvid, home, env=None, runner=None, *, focus_start=None, focus_end=None, perception_source="preview", view_depth="standard", network_budget_bytes=None, frame_budget_limit=None, debug_capture=False, manual_debug=False, retain_diagnostic_raw=False):
     if not _BV.fullmatch(str(bvid)):
         return {'ok':False,'status':'invalid_bvid','error':'BV 号格式不正确'}
     if perception_source not in ('preview','adaptive'):
@@ -496,13 +496,13 @@ def describe_with_dsh(bvid, home, env=None, runner=None, *, focus_start=None, fo
         receipts=[]
         if modern:
             receipts,complete=_dsh_board_receipts(observed,body)
+            if retain_diagnostic_raw and debug_capture and observed.get('debugCapture'):
+                from preview_vision import _save_failed_storyboard_raw
+                markers=list(_DESC.finditer(output))
+                if markers:
+                    raw=output[markers[-1].end():]
+                    _save_failed_storyboard_raw(home,observed['debugCapture'],[{'path':'dsh-final','boardIndices':[r['index'] for r in receipts],'text':raw[:32000],'truncated':len(raw)>32000}])
             if not complete:
-                if debug_capture and observed.get('debugCapture'):
-                    from preview_vision import _save_failed_storyboard_raw
-                    markers=list(_DESC.finditer(output))
-                    if markers:
-                        raw=output[markers[-1].end():]
-                        _save_failed_storyboard_raw(home,observed['debugCapture'],[{'path':'dsh-final','boardIndices':[r['index'] for r in receipts],'text':raw[:32000],'truncated':len(raw)>32000}])
                 # A free-form overview or subset is explicitly incomplete, not
                 # fabricated per-cell evidence and not a complete cache entry.
                 return {'ok':True,'status':'vision_incomplete','bvid':bvid,'times':observed['times'][:48],
@@ -1072,14 +1072,15 @@ if __name__=='__main__':
             if len(raw)>4096:raise ValueError('oversize')
             request=json.loads(raw.decode('utf8'))
             if not isinstance(request,dict) or not _BV.fullmatch(str(request.get('bvid',''))):raise ValueError('invalid_bvid')
-            if not {'perception_source','view_depth','debug_capture','manual_debug','network_budget_bytes','frame_budget_limit','focus_start','focus_end'}.issuperset(request.keys()-{'bvid'}):
+            if not {'perception_source','view_depth','debug_capture','manual_debug','retain_diagnostic_raw','network_budget_bytes','frame_budget_limit','focus_start','focus_end'}.issuperset(request.keys()-{'bvid'}):
                 raise ValueError('bad_fields')
-            if type(request.get('debug_capture',False)) is not bool or type(request.get('manual_debug',False)) is not bool:raise ValueError('bad_debug')
+            if type(request.get('debug_capture',False)) is not bool or type(request.get('manual_debug',False)) is not bool or type(request.get('retain_diagnostic_raw',False)) is not bool:raise ValueError('bad_debug')
             result=describe_with_dsh(request['bvid'],args.home,perception_source=request.get('perception_source','preview'),
                 focus_start=request.get('focus_start'),focus_end=request.get('focus_end'),
                 view_depth=request.get('view_depth','standard'),network_budget_bytes=request.get('network_budget_bytes'),
                 frame_budget_limit=request.get('frame_budget_limit'),
-                debug_capture=request.get('debug_capture',False),manual_debug=request.get('manual_debug',False))
+                debug_capture=request.get('debug_capture',False),manual_debug=request.get('manual_debug',False),
+                retain_diagnostic_raw=request.get('retain_diagnostic_raw',False))
             print(json.dumps(result,ensure_ascii=False))
         except (OSError,ValueError,TypeError,UnicodeDecodeError,KeyError):
             print(json.dumps({'ok':False,'status':'invalid_vision_worker_request'}))

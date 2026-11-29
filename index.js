@@ -9,6 +9,7 @@ import {projectLifeSettings} from './lib/life-settings-projection.mjs'
 import {sharedVideoTargetAllowed,projectSharedVideoObservation,sharedVideoReadFailure,sharedLinkTurnRows} from './lib/shared-video-observation.mjs'
 import {runtimeControls,planRuntimeControl,interactionRepliesAllowed,isReplyDispatch} from './lib/runtime-controls.mjs'
 import {readRuntimeLogs} from './lib/runtime-log-view.mjs'
+import {createRuntimeLogArchive} from './lib/runtime-log-archive.mjs'
 import {appendRuntimeLog,pruneRuntimeLogs,RUNTIME_LOG_RETENTION} from './lib/runtime-log-retention.mjs'
 import {collectManagementDiagnostics} from './lib/management-diagnostics.mjs'
 import {lifeSettingsV2,planLifeSettingsV2,assertLegacyVideoPatchCompatible,assertLegacyLifeSettingsPatchCompatible} from './lib/life-settings-control.mjs'
@@ -2504,6 +2505,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     // Captures are consumed by both the Debug response and Life receipt after
     // the observation try/finally. Keep their lifetime in this function scope.
     const debugImages=[]
+    let settleInitialRawAttempt=()=>{}
     try{
     if(willInvokeVision){
       vision=await visualPromise
@@ -2516,16 +2518,31 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const parsedInfo=parseMaybeJson(info),parsedVisual=parseMaybeJson(vision)
     const initialCapture=safeVideoDebugCapture(parsedVisual?.debugCapture,bvid)
     if(initialCapture)debugImages.push(initialCapture)
-    // Transfer a visible-answer sidecar only to the host-owned current trace;
-    // neither the MCP response nor the model-visible evidence receives raw text.
-    if(parsedVisual?.status==='vision_incomplete'&&initialCapture&&galleryCurrent()&&typeof internal.onVisualDiagnosticRaw==='function')try{
+    // Read the raw-answer sidecar only for the current owner-scoped Life trace.
+    // It stays in the 30-minute capture area until the independent proof gate
+    // decides whether to promote it to the 7-day diagnostic store.
+    let initialRawAttemptCapture=null
+    if(initialCapture&&galleryCurrent()&&typeof internal.onVisualDiagnosticRaw==='function')try{
       const folder=join(stateDir,'vision-perception-captures',initialCapture.id),manifest=join(folder,'receipt.json'),rawFile=join(folder,'failed-storyboard.vision')
       validateLocalDataPath(folder)
-      for(const path of [manifest,rawFile]){const st=lstatSync(path);if(!st.isFile()||st.nlink!==1||st.size>RUNTIME_LOG_RETENTION.maxBytes)throw Error('unsafe')}
+      const folderStat=lstatSync(folder),manifestStat=lstatSync(manifest),rawStat=lstatSync(rawFile)
+      if(!folderStat.isDirectory()||folderStat.isSymbolicLink()||!manifestStat.isFile()||manifestStat.nlink!==1||manifestStat.size>16*1024||
+         !rawStat.isFile()||rawStat.nlink!==1||rawStat.size>RUNTIME_LOG_RETENTION.maxBytes||rawStat.mtimeMs<initialCapture.createdAt-60_000||rawStat.mtimeMs>Date.now()+60_000)throw Error('unsafe')
       const proof=JSON.parse(readFileSync(manifest,'utf8'))
-      if(proof.id!==initialCapture.id||proof.bvid!==bvid||proof.createdAt!==initialCapture.createdAt)throw Error('capture mismatch')
-      if(galleryCurrent())internal.onVisualDiagnosticRaw(JSON.parse(readFileSync(rawFile,'utf8')))
+      if(proof.id!==initialCapture.id||proof.bvid!==bvid||proof.createdAt!==initialCapture.createdAt||proof.kind!==initialCapture.kind)throw Error('capture mismatch')
+      const raw=JSON.parse(readFileSync(rawFile,'utf8'))
+      if(Array.isArray(raw.attempts)&&raw.attempts.some(row=>typeof row?.text==='string'&&row.text.trim()))initialRawAttemptCapture={raw,path:rawFile}
     }catch{}
+    settleInitialRawAttempt=retain=>{
+      if(!initialRawAttemptCapture)return
+      const current=initialRawAttemptCapture;initialRawAttemptCapture=null
+      if(!retain){try{rmSync(current.path,{force:true})}catch{};return}
+      let promoted=false
+      try{if(galleryCurrent()&&typeof internal.onVisualDiagnosticRaw==='function')promoted=Boolean(internal.onVisualDiagnosticRaw(current.raw))}catch{}
+      if(promoted)try{rmSync(current.path,{force:true})}catch{}
+      // If promotion failed, leave the owner-scoped capture sidecar for its
+      // existing 30-minute cache cleanup instead of silently discarding it.
+    }
     // The in-process debug JPEG receipt is deliberately removed from the
     // model-visible evidence and the durable experience.
     if(parsedVisual&&typeof parsedVisual==='object')delete parsedVisual.debugCapture
@@ -2586,6 +2603,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     }
     // A Life focus with no newly verified sample is not a new memory event.
     // The planner's independent proof check will still explain its failure.
+    if(isLifeEpisodeFocus)settleInitialRawAttempt(!focusIsVerifiedAndNovel)
     if(isLifeEpisodeFocus&&!focusIsVerifiedAndNovel)
       log('Life 局部视觉：未取得可核验的新增采样，不登记新观看经历')
     // A successful, verifiable exploration is a B站 life experience even when
@@ -2667,6 +2685,9 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       lifePayload.observationInitiator='owner-manual-debug'
       lifePayload.debugPerceptionSourceRequested=debugPerceptionSource
     }
+    const episodeVisualProof=isLifeEpisodeFocus?null:verifyEpisodeVideoVisual({result:lifePayload,bvid,depth:visionPlan.depth})
+    if(!isLifeEpisodeFocus&&internal.lifeChoiceVerified===true&&args.record_session===false)
+      settleInitialRawAttempt(!episodeVisualProof)
     // Share previous actual Life visual reads across Episode and non-Episode
     // entrypoints. This does NOT record metadata-only, cached diagnostic probes,
     // the user's Debug, or explicit moment rechecks as a new full observation.
@@ -2675,7 +2696,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       args.explorationPurpose!=='life-voluntary-focus-read'&&
       initialAccount&&initialAccount===videoDebugAccount()&&
       initialLifeAccountTag&&initialLifeAccountTag===trustedLifeAccountTag())try{
-      const proof=verifyEpisodeVideoVisual({result:lifePayload,bvid,depth:visionPlan.depth})
+      const proof=episodeVisualProof
       if(proof&&(!internal.sharedLinkId||lifePayload.visual?.status==='analyzed')){
         // The DM choice and the existing Life Episode refer to the same exact
         // verified share. Commit its fresh visual step before global dedup.
@@ -2699,7 +2720,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     // A gallery entry is never treated as a durable or recallable memory.
     if(galleryCurrent()&&debugImages.length&&parseMaybeJson(vision)?.status==='analyzed'){
       try{
-        const proof=verifyEpisodeVideoVisual({result:lifePayload,bvid,depth:visionPlan.depth})
+        const proof=episodeVisualProof
         if(proof||focusIsVerifiedAndNovel){
           const result=addLifeVideoGallery(stateDir,{account:initialLifeAccountTag,bvid,
             captures:debugImages,verified:true,phase:args.explorationPurpose?.includes('focus')?'focus':'global',
@@ -5181,7 +5202,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     try{
       const result=await lifeResourceScheduler.run({lane:'continuation',resources:{vision:1},waitMs:12_000},()=>withLifeVideoVisualLease(stateDir,{accountTag:scope,bvid:row.bvid},async()=>{
         if(!current())return {ok:false,reason:'authorization-changed'}
-        return executeWatchVideo({bvid:row.bvid,record_session:false,include_comments:false,include_danmaku:false,view_depth:'standard',explorationPurpose:'shared-video-observation'},{lifeChoiceVerified:true,sharedLinkId:row.id,readCurrent:current,galleryReadCurrent:()=>current()&&socialPolicyGate.actor(input.uid).role==='owner',onGallerySaved:id=>{sharedGalleryId=id},onVisualDiagnosticRaw:raw=>{if(current()&&socialPolicyGate.actor(input.uid).role==='owner')visualDiagnosticRef=trace?.recordVisualRaw(raw)}})
+        return executeWatchVideo({bvid:row.bvid,record_session:false,include_comments:false,include_danmaku:false,view_depth:'standard',explorationPurpose:'shared-video-observation'},{lifeChoiceVerified:true,sharedLinkId:row.id,readCurrent:current,galleryReadCurrent:()=>current()&&socialPolicyGate.actor(input.uid).role==='owner',onGallerySaved:id=>{sharedGalleryId=id},onVisualDiagnosticRaw:raw=>{if(current()&&socialPolicyGate.actor(input.uid).role==='owner')return visualDiagnosticRef=trace?.recordVisualRaw(raw);return null}})
       }))
       if(!current())observed=sharedVideoReadFailure('authorization-changed')
       else if(result?.ok!==true)observed=sharedVideoReadFailure(result?.reason)
@@ -9685,13 +9706,13 @@ logger:{warn:m=>log('社交意图：'+m)}
     })().finally(()=>{resourceFlight=null})
     return resourceFlight
   }
-  let diagnosticExportBusy=false
+  let diagnosticExportBusy=false,runtimeLogExportBusy=false
   const handle = async (req, res, url) => {
     refreshCfg()
     const path = url.pathname
     // Global fail-closed gate; setup/status/management stay accessible. Never
     // unlock business APIs merely because the user can load the settings UI.
-    const setupAccess = (req.method==='GET'&&['/api/bili-duty/runtime-logs','/api/bili-duty/runtime-controls','/api/bili-duty/runtime-status'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/runtime-controls','/api/bili-duty/runtime-diagnostics-export'].includes(path)) || (req.method==='GET' && path==='/api/bili-duty/activity-feed') || path==='/api/bili-duty/status' || (req.method==='GET'&&path==='/api/bili-duty/life-agent/scheduler-snapshot') || path==='/api/bili-duty/config' || path==='/api/bili-duty/onboarding/status' ||
+    const setupAccess = (req.method==='GET'&&['/api/bili-duty/runtime-logs','/api/bili-duty/runtime-controls','/api/bili-duty/runtime-status'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/runtime-controls','/api/bili-duty/runtime-diagnostics-export','/api/bili-duty/runtime-logs-export'].includes(path)) || (req.method==='GET' && path==='/api/bili-duty/activity-feed') || path==='/api/bili-duty/status' || (req.method==='GET'&&path==='/api/bili-duty/life-agent/scheduler-snapshot') || path==='/api/bili-duty/config' || path==='/api/bili-duty/onboarding/status' ||
       path.startsWith('/api/bili-duty/onboarding/') || path.startsWith('/api/bili-duty/headless-model/') ||
       path.startsWith('/api/bili-duty/login/') || path.startsWith('/api/bili-duty/account/') || (req.method==='GET' && path==='/api/bili-duty/main-session') || (req.method==='GET' && path==='/api/bili-duty/main-session/sessions') || (req.method==='POST' && path==='/api/bili-duty/main-session/bind') || path==='/api/bili-duty/manage' || path==='/api/bili-duty/manage.js' || path==='/api/bili-duty/life-character.png' || (req.method==='GET' && path==='/api/bili-duty/embedding/status') ||
       (req.method==='POST'&&path==='/api/bili-duty/runtime-local-model-mode') || (req.method==='GET'&&['/api/bili-duty/llama-vision/status','/api/bili-duty/local-vision/selftest-image'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/llama-vision/install','/api/bili-duty/llama-vision/verify','/api/bili-duty/llama-vision/select','/api/bili-duty/llama-vision/cancel','/api/bili-duty/llama-vision/delete','/api/bili-duty/llama-vision/reject'].includes(path)) || path==='/api/bili-duty/dsh-vision/repair' || path==='/api/bili-duty/install' || path==='/api/bili-duty/install/status' || path==='/api/bili-duty/install-asr' || path==='/api/bili-duty/video-dependencies/ffmpeg/install' || path==='/api/bili-duty/local-vision/ensure' || path==='/api/bili-duty/open' ||
@@ -12378,17 +12399,30 @@ logger:{warn:m=>log('社交意图：'+m)}
         owner:result?.ok===true?'life-agent':undefined,
         platformCalls:0,modelCalls:0,permissionsChanged:false,requiresRealPlatformAcceptance:true})
     }
+    if(path==='/api/bili-duty/runtime-logs-export'&&req.method==='POST'){
+      if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'需要主人本机同源操作'})
+      if(runtimeLogExportBusy)return sendJson(res,409,{ok:false,error:'运行日志导出正在执行'})
+      runtimeLogExportBusy=true;const generation=accountBinding.generation(),scope=trustedLifeAccountTag()
+      try{
+        pruneRuntimeLogs(stateDir,{activeRoundId:currentVideoCommentDiagnostics?.roundId||''})
+        const result=createRuntimeLogArchive(stateDir)
+        refreshCfg();if(generation!==accountBinding.generation()||scope!==trustedLifeAccountTag())return sendJson(res,409,{ok:false,error:'导出期间账号或存储范围已变化，未下载，请重试'})
+        res.writeHead(200,{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="'+result.filename+'"','Content-Length':result.bytes.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});return res.end(result.bytes)
+      }catch(e){return sendJson(res,503,{ok:false,error:String(e?.message||'简单日志导出失败').slice(0,140)})}
+      finally{runtimeLogExportBusy=false}
+    }
     if(path==='/api/bili-duty/runtime-diagnostics-export'&&req.method==='POST'){
       if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'需要主人本机同源操作'})
       const body=await readBackupBody(req,1024)
-      if(body?.confirmation!=='EXPORT_PRIVATE_DIAGNOSTICS')return sendJson(res,400,{ok:false,error:'请确认导出含私密业务与记忆数据的完整诊断包'})
-      if(diagnosticExportBusy)return sendJson(res,409,{ok:false,error:'诊断导出正在执行'})
+      if(!['EXPORT_BUSINESS_LOGS','EXPORT_PRIVATE_DIAGNOSTICS'].includes(body?.confirmation))return sendJson(res,400,{ok:false,error:'请确认导出运行日志和业务诊断记录'})
+      if(diagnosticExportBusy)return sendJson(res,409,{ok:false,error:'完整日志导出正在执行'})
       diagnosticExportBusy=true;const generation=accountBinding.generation(),scope=trustedLifeAccountTag()
       try{
+        pruneRuntimeLogs(stateDir,{activeRoundId:currentVideoCommentDiagnostics?.roundId||''})
         const result=await collectManagementDiagnostics({root:stateDir,script:join(pluginDir,'tools','导出B站日志.bat'),python:cfg.pythonPath||'',snapshot:diagnosticSchedulerSnapshot()})
         refreshCfg();if(generation!==accountBinding.generation()||scope!==trustedLifeAccountTag())return sendJson(res,409,{ok:false,error:'导出期间账号已变化，未下载，请重试'})
         res.writeHead(200,{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="'+result.filename+'"','Content-Length':result.bytes.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});return res.end(result.bytes)
-      }catch(e){return sendJson(res,503,{ok:false,error:String(e?.message||'诊断导出失败').slice(0,140)})}
+      }catch(e){return sendJson(res,503,{ok:false,error:String(e?.message||'完整日志导出失败').slice(0,140)})}
       finally{diagnosticExportBusy=false}
     }
     if(path==='/api/bili-duty/runtime-status'&&req.method==='GET'){

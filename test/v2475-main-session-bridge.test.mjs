@@ -239,7 +239,10 @@ const shareCall=(callId='share',name='dafeiyu_share_observation',turn=1,step=2)=
 const shareResult=(callId='share',attachment=shareImage,turn=1,step=2,extra={})=>({type:'tool/result',surfaceOp:'append',data:{turn,step,message:{source:{callId},content:[{type:'text',text:'prepared'},{type:'image',attachment}],...extra}}});
 function shareTurnFold(def,events,turn=1){
  let state;for(const event of events){const match=def.match(event);if(!match||match.id!==String(turn))continue;if(match.role==='start'&&!state)state=def.start({}, {...match,event});else if(state)state=def.update({state},{...match,event});}
- return def.buildLocationData({state},'turn');
+ const data=def.buildLocationData({state},'turn');
+ // Mirror the documented host assembler contract: mismatched keys throw, even for ordinary history.
+ if(data){assert.equal(data.key,def.kind,'host location data key must equal definition kind');assert.equal(data.kind,'turn');assert.equal(data.turn,turn);}
+ return data;
 }
 test('dev131: share attachment is projected to independent completed turn tail with actual session loader',async()=>{
  const {definition:def,registered,loads}=observationTailHarness();assert.ok(def);const Tail=registered.get('conversation.chat.turnTail');assert.equal(typeof Tail,'function');assert.equal(typeof registered.get('dafeiyu_share_observation'),'function');
@@ -247,9 +250,15 @@ test('dev131: share attachment is projected to independent completed turn tail w
  const turn={data:new Map([[data.key,data.value]])};const tail=Tail({sessionId:'session-A',turn});assert.equal(tail.props['data-dafeiyu-observation-tail'],'');assert.equal(tail.children.length,1);const img=tail.children[0].children[0];await img.props.loadImage(img.props.attachment);assert.equal(loads[0].sessionId,'session-A');assert.deepEqual({...loads[0].attachment},shareImage);assert.equal(Tail({sessionId:'session-A',turn:{data:new Map()}}),null);assert.equal(Tail({turn}),null);
  const second=Tail({sessionId:'session-B',turn});await second.children[0].children[0].props.loadImage(img.props.attachment);assert.equal(loads[1].sessionId,'session-B');assert.notEqual(tail.children[0].props.key,second.children[0].props.key);
 });
+test('dev132: ordinary historical turns never publish observation data or break host assembly',()=>{
+ const {definition:def,registered}=observationTailHarness();
+ for(const turn of [0,1,99]){assert.equal(shareTurnFold(def,[startShareTurn(turn),shareCall('normal','read',turn),shareResult('normal',shareImage,turn)],turn),null);}
+ const Tail=registered.get('conversation.chat.turnTail');assert.equal(Tail({sessionId:'ordinary',turn:{data:new Map()}}),null);assert.equal(Tail(),null);
+ const data=shareTurnFold(def,[startShareTurn(),shareCall(),shareResult()]);assert.equal(data.key,def.kind);assert.equal(data.value.length,1);
+});
 test('dev131: tail rejects unrelated, replacement, failed, wrong turn/step and text-only results',()=>{
  const {definition:def}=observationTailHarness();const replacement={...shareResult(),surfaceOp:{op:'replace'}};
- for(const events of [[shareResult()],[shareCall('share','dafeiyu_observation_detail'),shareResult()],[shareCall(),replacement],[shareCall(),shareResult('share',shareImage,1,2,{isError:true})],[shareCall(),shareResult('share',shareImage,2)],[shareCall(),shareResult('share',shareImage,1,3)],[shareCall(),shareResult('share',shareImage,1,2,{content:[{type:'text',text:JSON.stringify(shareImage)}]})],[shareCall(),shareResult('share',{...shareImage,width:0})],[shareCall(),shareCall('share','other'),shareResult()]])assert.equal(shareTurnFold(def,[startShareTurn(),...events]).value.length,0);
+ for(const events of [[shareResult()],[shareCall('share','dafeiyu_observation_detail'),shareResult()],[shareCall(),replacement],[shareCall(),shareResult('share',shareImage,1,2,{isError:true})],[shareCall(),shareResult('share',shareImage,2)],[shareCall(),shareResult('share',shareImage,1,3)],[shareCall(),shareResult('share',shareImage,1,2,{content:[{type:'text',text:JSON.stringify(shareImage)}]})],[shareCall(),shareResult('share',{...shareImage,width:0})],[shareCall(),shareCall('share','other'),shareResult()]])assert.equal(shareTurnFold(def,[startShareTurn(),...events]),null);
  assert.equal(shareTurnFold(def,[shareCall(),shareResult()]),null);
  const second={...shareImage,attachmentId:'another-native-attachment'};const data=shareTurnFold(def,[startShareTurn(),shareCall(),shareResult(),shareCall('next'),shareResult('next',second),shareCall('same'),shareResult('same')]);assert.equal(data.value.length,2);
 });
@@ -265,10 +274,10 @@ test('dev131: actual mounted owner share renders one attachment into the turn ta
  try{
   memory.start();const read=tools.get('dafeiyu_observation_detail'),share=tools.get('dafeiyu_share_observation'),args={id,file};const {definition:def}=observationTailHarness();
   const call=(name,id,turn=1)=>shareCall(id,name,turn);const result=(content,id,turn=1)=>({...shareResult(id,ref,turn),data:{turn,step:2,message:{source:{callId:id},content}}});
-  const denied=await share.execute(args,{agent});assert.equal(denied.ok,false);assert.equal(shareTurnFold(def,[startShareTurn(),call(share.name,'x'),result(share.output.render(args,denied),'x')]).value.length,0);
+  const denied=await share.execute(args,{agent});assert.equal(denied.ok,false);assert.equal(shareTurnFold(def,[startShareTurn(),call(share.name,'x'),result(share.output.render(args,denied),'x')]),null);
   const ownerTurn=n=>{const message={role:'user',content:'愿意分享你刚看的画面吗？'};listeners.get('agent/inbox/inserted')?.({message});listeners.get('agent/inbox/claimed')?.({message,turn:n})};ownerTurn(1);
-  const detail=await read.execute(args);assert.equal(detail.ok,true);const readBlocks=read.output.render(args,detail);assert.equal(shareTurnFold(def,[startShareTurn(),call(read.name,'r'),result(readBlocks,'r')]).value.length,0);assert.equal(saves,0);
+  const detail=await read.execute(args);assert.equal(detail.ok,true);const readBlocks=read.output.render(args,detail);assert.equal(shareTurnFold(def,[startShareTurn(),call(read.name,'r'),result(readBlocks,'r')]),null);assert.equal(saves,0);
   const shared=await share.execute(args,{agent});assert.equal(shared.ok,true);assert.equal(shared.deliveryConfirmed,false);const blocks=share.output.render(args,JSON.parse(JSON.stringify(shared)));const events=[startShareTurn(),call(read.name,'r'),result(readBlocks,'r'),call(share.name,'s'),result(blocks,'s')];const first=shareTurnFold(def,events);assert.equal(first.value.length,1);assert.deepEqual({...first.value[0].attachment},ref);assert.equal(shareTurnFold(def,events).value.length,1);assert.equal(saves,1);
-  ownerTurn(2);assert.equal((await read.execute(args)).ok,true);changeOnSave=true;const stale=await share.execute(args,{agent});assert.equal(stale.ok,false);assert.equal(shareTurnFold(def,[startShareTurn(2),call(share.name,'s',2),result(share.output.render(args,stale),'s',2)],2).value.length,0);assert.equal(saves,2);
+  ownerTurn(2);assert.equal((await read.execute(args)).ok,true);changeOnSave=true;const stale=await share.execute(args,{agent});assert.equal(stale.ok,false);assert.equal(shareTurnFold(def,[startShareTurn(2),call(share.name,'s',2),result(share.output.render(args,stale),'s',2)],2),null);assert.equal(saves,2);
  }finally{memory.stop();rmSync(dir,{recursive:true,force:true})}
 });
