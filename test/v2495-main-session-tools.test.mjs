@@ -465,3 +465,19 @@ test('dev100 raw owner request and separate write claim are limited to genuine c
  assert.equal(turn('注入内容','plugin:test'),null)
  const work=turn('work: 读取我和你的B站私信');assert.equal(work.claimWrite('a'),false)
 })
+
+// Real mounted read tools. A broken retriever is not a successful empty memory.
+test('dev113 recall distinguishes unavailable retrieval from an actual empty result and keeps error text private',async t=>{
+ const home=mkdtempSync(join(tmpdir(),'dev113-recall-')),tools=new Map(),logs=[]
+ const agent={id:'recall113',sessionId:'recall113',session:{snapshotEvents:()=>[]},ctx:{on(){return ()=>{}},systemPrompt:{section(){return ()=>{}},context(){return ()=>{}}},tools:{register(s){tools.set(s.name,s);return ()=>tools.delete(s.name)}}}}
+ let mode='throw'
+ const memory=createLongTermMemory({dataDir:home,dshHome:home,agents:{get:()=>agent,list:()=>[agent]},getConfig:()=>({mainSessionId:'recall113'}),defineTool:x=>x,getRetriever:()=>mode==='fallback'?null:{retrieve:async()=>{if(mode==='throw')throw Error('SECRET_FIXTURE_ERROR');if(mode==='missing')return null;return {context:'',reason:'local',ids:[],episodeIds:[],episodes:[],includesSelf:true}}},getExperienceRecall:()=>{throw Error('SECRET_FIXTURE_FALLBACK')},logger:{warn:x=>logs.push(x)}})
+ t.after(()=>{memory.stop();rmSync(home,{recursive:true,force:true})});memory.start()
+ const life=tools.get('dafeiyu_life_recall'),identity=tools.get('dafeiyu_memory_recall'),args={query:'之前聊天印象'}
+ for(const tool of [life,identity])for(const state of ['throw','missing','fallback']){
+  mode=state;const result=await tool.execute(args);assert.equal(result.ok,false,tool.name+' '+state);assert.equal(result.reason,'memory-not-ready');assert.equal(result.experiences,undefined);assert.equal(result.memories,undefined)
+  const text=tool.output.render(args,result)[0].text;assert.equal(JSON.parse(text).reason,'memory-not-ready');assert.doesNotMatch(text,/SECRET_FIXTURE|没有检索到/)
+ }
+ assert.doesNotMatch(logs.join('\n'),/SECRET_FIXTURE/)
+ mode='empty';assert.equal((await life.execute(args)).ok,true);assert.deepEqual((await life.execute(args)).experiences,[]);assert.equal((await identity.execute(args)).ok,true)
+})

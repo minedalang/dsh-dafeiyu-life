@@ -205,3 +205,20 @@ test('dev82 semantic DM admission: the actual Life model confirms target before 
  live=false;assert.equal((await run('我们聊过的话')).ok,false);assert.equal(reads,3)
  assert.equal(actor.status().admission.held,false)
 })
+
+// The real HTTP adapter must keep the original owner scope through the shared
+// read lane and retry delay. A post-I/O disclosure gate alone is insufficient.
+test('dev113 owner DM scope is rechecked at each actual HTTP dispatch, including queued and retry requests',async()=>{
+ const original=globalThis.fetch,cred={sessdata:'fixture',bili_jct:'fixture',dedeuserid:7}
+ let live=true,calls=0,acquires=0,errors=0,mode='normal'
+ const budget={schedule:async(_kind,run)=>{if(mode==='queue-revoked')live=false;return run()},acquire(){acquires++;if(mode==='acquire-revoked')live=false},noteError(){errors++},noteSuccess(){}}
+ const args={talker_uid:'42',limit:5,confirm:true}
+ const read=()=>readOwnerConversation(args,{accountUid:'7',isCurrent:()=>live,chooseRead:({read})=>read(),readConversation:(uid,limit)=>fetchMsgs(cred,uid,limit,{readBudget:budget,isCurrent:()=>live})})
+ globalThis.fetch=async()=>{calls++;if(mode==='retry-revoked'){live=false;throw new TypeError('fetch failed',{cause:Object.assign(Error('fixture reset'),{code:'ECONNRESET'})})}return {status:200,json:async()=>({code:0,data:{messages:[{msg_type:1,sender_uid:42,timestamp:1,msg_key:1,content:JSON.stringify({content:'真实夹具私信'})}]}})}}
+ try{
+  mode='queue-revoked';const queued=await read();assert.equal(queued.reason,'session-or-account-not-current');assert.equal(queued.messages,undefined);assert.equal(calls,0);assert.equal(acquires,0);assert.equal(errors,0)
+  live=true;mode='acquire-revoked';const admitted=await read();assert.equal(admitted.reason,'session-or-account-not-current');assert.equal(admitted.messages,undefined);assert.equal(calls,0);assert.equal(acquires,1);assert.equal(errors,0)
+  live=true;mode='retry-revoked';const retry=await read();assert.equal(retry.reason,'session-or-account-not-current');assert.equal(retry.messages,undefined);assert.equal(calls,1);assert.equal(acquires,2);assert.equal(errors,1)
+  live=true;mode='normal';const result=await read();assert.equal(result.ok,true);assert.equal(result.messages[0].text,'真实夹具私信');assert.equal(calls,2);assert.equal(acquires,3)
+ }finally{globalThis.fetch=original}
+})

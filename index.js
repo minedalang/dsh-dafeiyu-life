@@ -2255,7 +2255,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         const scoped=()=>{try{return current()&&String(accountBinding.assertReady().activeUid)===accountUid&&dmCred(stateDir)?.sessdata===cred.sessdata&&String(cfg.dmOwnerUid||'')===initialOwnerUid&&resolve().uid===target.uid}catch{return false}}
         return await readOwnerConversation({...args,talker_uid:target.uid},{isCurrent:scoped,accountUid,
           chooseRead:({uid,limit,read})=>executeMainSessionPrivateRead({willingness:lifeWillingness,isCurrent:scoped,claim:ownerTurn.claim,settleClaim:ownerTurn.settle,request:ownerTurn.request,uid,limit,ownerTurn,boundOwnerUid:target.basis==='bound-owner'?target.uid:'',dmSemanticContext:{reference:String(args.contact||args.talker_uid||''),basis:target.basis,isBoundOwner:target.uid===initialOwnerUid,previousRequest:ownerTurn.previousDmRequest||''},read}),
-          readConversation:async(uid,limit)=>{const release=accountBinding.enterPlatformOperation();try{if(!scoped())throw Error('session-or-account-not-current');return await dmFetch(cred,uid,limit,{readBudget:biliReadBudget})}finally{release()}}})
+          readConversation:async(uid,limit)=>{const release=accountBinding.enterPlatformOperation();try{if(!scoped())throw Error('session-or-account-not-current');return await dmFetch(cred,uid,limit,{readBudget:biliReadBudget,isCurrent:scoped})}finally{release()}}})
       }catch{return {ok:false,reason:'account-not-ready'}}
     }
   })
