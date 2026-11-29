@@ -221,3 +221,54 @@ test('观察分享专用工具卡只加载宿主真实图片附件，支持失�
  assert.match(render().children[0],/正在加载/);await flush();let result=render();assert.match(result.children[0],/未能加载/);assert.equal(requests[0],attachment);answer=()=>Promise.resolve('blob:authorized-image');result.children[1].props.onClick();render();await flush();result=render();assert.equal(result.type,'img');assert.equal(result.props.src,'blob:authorized-image');assert.equal(requests.length,2);
  const other={attachmentId:'other'};let resolveOld;answer=()=>new Promise(r=>{resolveOld=r});const old=row({block:{content:[{type:'image',attachment:other}]}}).children[1];assert.match(render(old).children[0],/正在加载/);await flush();const fresh=row({loadImage:async()=> 'blob:new-session'}).children[1];assert.match(render(fresh).children[0],/正在加载/);await flush();resolveOld('blob:old-session');await flush();assert.equal(render(fresh).props.src,'blob:new-session');cleanup?.();
 });
+
+function observationTailHarness({legacy=false,missing=false}={}){
+ const source=readFileSync(new URL('../client.js',import.meta.url),'utf8');let module,definition;const registered=new Map(),loads=[];
+ const React={createElement:(type,props,...children)=>({type,props,children}),useMemo:fn=>fn()};
+ const slots={inject:(_n,fn)=>fn(),register:(spec,component)=>{if(legacy&&spec.name==='conversation.chat.turnTail')throw Error('not a list slot');registered.set(spec.key??spec.name,component)}};
+ const conversation={events:{register:def=>{definition=def;return ()=>{definition=undefined}}},imageUrl:(sessionId,attachment)=>{loads.push({sessionId,attachment});return Promise.resolve('blob:host-authorized')}};
+ runInNewContext(source,{window:{__ModuleLoader__:{load:m=>{module=m}}},document:{createElement:()=>({setAttribute(){},remove(){}}),head:{appendChild(){}}},fetch:()=>{throw Error('unexpected plugin fetch')}});
+ const plugin=module.factory(name=>{if(name==='react')return React;throw Error('optional primitive unavailable')});
+ const ctx={get:name=>name==='slots'?slots:name==='uiConversation'&&!missing?conversation:undefined,effect:fn=>fn()};
+ plugin.apply({...ctx,inject:(_names,fn)=>{if(!missing)fn(ctx)}});
+ return {definition,registered,loads};
+}
+const shareImage={attachmentId:'native-attachment',mediaType:'image/jpeg',bytes:19053,width:640,height:360};
+const startShareTurn=(turn=1)=>({type:'turn/start',data:{turn}});
+const shareCall=(callId='share',name='dafeiyu_share_observation',turn=1,step=2)=>({type:'tool/call',data:{turn,step,callId,name}});
+const shareResult=(callId='share',attachment=shareImage,turn=1,step=2,extra={})=>({type:'tool/result',surfaceOp:'append',data:{turn,step,message:{source:{callId},content:[{type:'text',text:'prepared'},{type:'image',attachment}],...extra}}});
+function shareTurnFold(def,events,turn=1){
+ let state;for(const event of events){const match=def.match(event);if(!match||match.id!==String(turn))continue;if(match.role==='start'&&!state)state=def.start({}, {...match,event});else if(state)state=def.update({state},{...match,event});}
+ return def.buildLocationData({state},'turn');
+}
+test('dev131: share attachment is projected to independent completed turn tail with actual session loader',async()=>{
+ const {definition:def,registered,loads}=observationTailHarness();assert.ok(def);const Tail=registered.get('conversation.chat.turnTail');assert.equal(typeof Tail,'function');assert.equal(typeof registered.get('dafeiyu_share_observation'),'function');
+ const data=shareTurnFold(def,[startShareTurn(),shareCall(),shareResult(),shareResult()]);assert.equal(data.kind,'turn');assert.equal(data.turn,1);assert.equal(data.value.length,1);assert.equal(data.value[0].attachment.attachmentId,shareImage.attachmentId);
+ const turn={data:new Map([[data.key,data.value]])};const tail=Tail({sessionId:'session-A',turn});assert.equal(tail.props['data-dafeiyu-observation-tail'],'');assert.equal(tail.children.length,1);const img=tail.children[0].children[0];await img.props.loadImage(img.props.attachment);assert.equal(loads[0].sessionId,'session-A');assert.deepEqual({...loads[0].attachment},shareImage);assert.equal(Tail({sessionId:'session-A',turn:{data:new Map()}}),null);assert.equal(Tail({turn}),null);
+ const second=Tail({sessionId:'session-B',turn});await second.children[0].children[0].props.loadImage(img.props.attachment);assert.equal(loads[1].sessionId,'session-B');assert.notEqual(tail.children[0].props.key,second.children[0].props.key);
+});
+test('dev131: tail rejects unrelated, replacement, failed, wrong turn/step and text-only results',()=>{
+ const {definition:def}=observationTailHarness();const replacement={...shareResult(),surfaceOp:{op:'replace'}};
+ for(const events of [[shareResult()],[shareCall('share','dafeiyu_observation_detail'),shareResult()],[shareCall(),replacement],[shareCall(),shareResult('share',shareImage,1,2,{isError:true})],[shareCall(),shareResult('share',shareImage,2)],[shareCall(),shareResult('share',shareImage,1,3)],[shareCall(),shareResult('share',shareImage,1,2,{content:[{type:'text',text:JSON.stringify(shareImage)}]})],[shareCall(),shareResult('share',{...shareImage,width:0})],[shareCall(),shareCall('share','other'),shareResult()]])assert.equal(shareTurnFold(def,[startShareTurn(),...events]).value.length,0);
+ assert.equal(shareTurnFold(def,[shareCall(),shareResult()]),null);
+ const second={...shareImage,attachmentId:'another-native-attachment'};const data=shareTurnFold(def,[startShareTurn(),shareCall(),shareResult(),shareCall('next'),shareResult('next',second),shareCall('same'),shareResult('same')]);assert.equal(data.value.length,2);
+});
+test('dev131: missing conversation service or legacy tail slot preserves native settings and tool card',()=>{
+ for(const opts of [{legacy:true},{missing:true}]){const {registered}=observationTailHarness(opts);assert.equal(registered.has('conversation.chat.turnTail'),false);assert.equal(typeof registered.get('settings.section'),'function');assert.equal(typeof registered.get('dafeiyu_share_observation'),'function')}
+});
+
+test('dev131: actual mounted owner share renders one attachment into the turn tail, never a read or denied share',async()=>{
+ const {createLongTermMemory}=await import('../lib/long-term-memory.mjs');const dir=temp(),tools=new Map(),listeners=new Map();let epoch=1,saves=0,changeOnSave=false;
+ const id='a'.repeat(32),file='focus-00.jpg',bytes=Buffer.from([255,216,255,217]),ref={attachmentId:'host-share',mediaType:'image/jpeg',bytes:4,width:1,height:1};
+ const agent={id:'main131',sessionId:'main131',session:{snapshotEvents:()=>[],requestHeader:()=>({config:{provider:'fixture',model:'fixture'}})},ctx:{on(n,f){listeners.set(n,f);return ()=>{}},systemPrompt:{section(){return ()=>{}},context(){return ()=>{}}},tools:{register(s){tools.set(s.name,s);return ()=>{}}}}};
+ const memory=createLongTermMemory({dataDir:dir,dshHome:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:()=>({mainSessionId:'main131',mainSessionMemoryEnabled:true}),defineTool:x=>x,captureRecallObservation:()=>({accountTag:'a'.repeat(16),epoch}),getObservationFrame:()=>({ok:true,bytes,receipt:{id,file,bvid:'BV1234567890',at:Date.now(),times:[1],imageBytesVerified:true,previousDescriptions:[],newVisualInference:false}}),getAttachmentService:n=>n==='llm'?{resolveModelInfo:async()=>({inputModalities:['image']})}:{saveImages:async()=>{saves++;if(changeOnSave)epoch++;return [ref]}},logger:{warn(){}}});
+ try{
+  memory.start();const read=tools.get('dafeiyu_observation_detail'),share=tools.get('dafeiyu_share_observation'),args={id,file};const {definition:def}=observationTailHarness();
+  const call=(name,id,turn=1)=>shareCall(id,name,turn);const result=(content,id,turn=1)=>({...shareResult(id,ref,turn),data:{turn,step:2,message:{source:{callId:id},content}}});
+  const denied=await share.execute(args,{agent});assert.equal(denied.ok,false);assert.equal(shareTurnFold(def,[startShareTurn(),call(share.name,'x'),result(share.output.render(args,denied),'x')]).value.length,0);
+  const ownerTurn=n=>{const message={role:'user',content:'愿意分享你刚看的画面吗？'};listeners.get('agent/inbox/inserted')?.({message});listeners.get('agent/inbox/claimed')?.({message,turn:n})};ownerTurn(1);
+  const detail=await read.execute(args);assert.equal(detail.ok,true);const readBlocks=read.output.render(args,detail);assert.equal(shareTurnFold(def,[startShareTurn(),call(read.name,'r'),result(readBlocks,'r')]).value.length,0);assert.equal(saves,0);
+  const shared=await share.execute(args,{agent});assert.equal(shared.ok,true);assert.equal(shared.deliveryConfirmed,false);const blocks=share.output.render(args,JSON.parse(JSON.stringify(shared)));const events=[startShareTurn(),call(read.name,'r'),result(readBlocks,'r'),call(share.name,'s'),result(blocks,'s')];const first=shareTurnFold(def,events);assert.equal(first.value.length,1);assert.deepEqual({...first.value[0].attachment},ref);assert.equal(shareTurnFold(def,events).value.length,1);assert.equal(saves,1);
+  ownerTurn(2);assert.equal((await read.execute(args)).ok,true);changeOnSave=true;const stale=await share.execute(args,{agent});assert.equal(stale.ok,false);assert.equal(shareTurnFold(def,[startShareTurn(2),call(share.name,'s',2),result(share.output.render(args,stale),'s',2)],2).value.length,0);assert.equal(saves,2);
+ }finally{memory.stop();rmSync(dir,{recursive:true,force:true})}
+});
