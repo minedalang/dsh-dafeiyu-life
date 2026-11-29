@@ -539,3 +539,13 @@ test('dev125 embedding inspect reads shared GPU manifest without network or clai
  const root=await mkdtemp(join(tmpdir(),'dsh-embedding-gpu-inspect-'))
  try{const manager=createEmbeddingRuntimeManager({dataDir:root,platform:'win32',arch:'x64',fetchImpl:()=>assert.fail('status cannot download')});const gpu=__test.visionGpuAsset('win32','x64'),dir=manager.paths.runtimeDir+'-vulkan';let status=await manager.inspect();assert.equal(status.runtime.gpuInstalled,false);assert.equal(status.server.acceleration,null);await mkdir(dir,{recursive:true});await writeFile(join(dir,'llama-server.exe'),'fixture');await writeFile(join(dir,'dsh-runtime-manifest.json'),JSON.stringify({schema:1,version:'b12110',platform:'win32-x64',binary:'llama-server.exe',sha256:gpu.sha256}));status=await manager.inspect();assert.equal(status.runtime.gpuInstalled,true);assert.equal(status.runtime.gpuBackend,'vulkan');assert.equal(status.server.acceleration,null);assert.equal(status.server.ready,false)}finally{await rm(root,{recursive:true,force:true})}
 })
+
+
+test('dev126 shared CPU preference keeps installed GPU assets but reports the same effective mode for both models',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'dsh-cpu-mode-'))
+ try{
+  const manager=createEmbeddingRuntimeManager({dataDir:root,platform:'win32',arch:'x64',cpuOnly:true,fetchImpl:()=>assert.fail('inspection must not download')});const gpu=__test.visionGpuAsset('win32','x64'),dir=manager.paths.runtimeDir+'-vulkan';await mkdir(dir,{recursive:true});await writeFile(join(dir,'llama-server.exe'),'fixture');await writeFile(join(dir,'dsh-runtime-manifest.json'),JSON.stringify({schema:1,version:'b12110',platform:'win32-x64',binary:'llama-server.exe',sha256:gpu.sha256}));
+  for(const status of [await manager.inspect(),await manager.visionStatus()]){assert.equal(status.runtime.mode,'cpu');assert.equal(status.runtime.gpuInstalled,true)}
+  const auto=createEmbeddingRuntimeManager({dataDir:root,platform:'win32',arch:'x64'});assert.equal((await auto.inspect()).runtime.mode,'auto');assert.equal((await auto.visionStatus()).runtime.mode,'auto');
+ }finally{await rm(root,{recursive:true,force:true})}
+})

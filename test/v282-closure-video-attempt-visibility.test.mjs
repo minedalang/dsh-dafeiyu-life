@@ -10,7 +10,7 @@ const ui=readFileSync(new URL('../lib/management-console.js',import.meta.url),'u
 const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
 const planner=readFileSync(new URL('../lib/autonomous-planner.mjs',import.meta.url),'utf8')
 // Execute only the isolated pure description function, not the DOM or API UI.
-const start=ui.indexOf('  const describeLifeVideoAttempt=run=>{')
+const start=ui.indexOf('  const describeLifeVideoAttempt=(run,startIndex=null)=>{')
 const stop=ui.indexOf('  // Gallery evidence is read-only',start)
 assert.ok(start>0&&stop>start)
 const describe=vm.runInNewContext(ui.slice(start,stop)+'\ndescribeLifeVideoAttempt',Object.freeze({}))
@@ -51,7 +51,7 @@ test('For multi-window focus show last unsuccessful window, not an older success
 test('Tree and timeline surface recent attempts separately from durable Life experiences',()=>{
   assert.match(html,/id="life-video-attempt-panel"[^>]+hidden/)
   assert.match(html,/id="life-video-attempt-history"/)
-  assert.match(ui,/const history=\$\('life-video-attempt-history'\),attemptPanel=\$\('life-video-attempt-panel'\)/)
+  assert.match(ui,/const history=\$\('life-video-attempt-history'\),panel=\$\('life-video-attempt-panel'\)/)
   assert.match(ui,/视觉子动作：/)
   assert.match(ui,/上层元数据成功不代表这次识图成功/)
   assert.match(planner,/if\(!visualObservation\|\|visualObservation\.bvid!==choice\.bvid/)
@@ -110,5 +110,22 @@ test('local grid mismatch after a verified window retains exact last failure and
    assert.equal(r.success,false);assert.match(r.result,/分镜格号缺失或错误.*分镜完成 0\/1/)
    assert.equal(latest.steps.filter(s=>s.type==='action-result'&&s.action==='focus_video').length,1)
    assert.doesNotMatch(JSON.stringify(latest),/PRIVATE MODEL TEXT/)
+ }finally{rmSync(home,{recursive:true,force:true})}
+})
+
+
+test('dev126 original answers stay outside trace, scoped to exact failed attempt and expire',async()=>{
+ const {pruneRuntimeLogs}=await import('../lib/runtime-log-retention.mjs');const {existsSync,readdirSync}=await import('node:fs');
+ const home=mkdtempSync(join(tmpdir(),'vision-raw-'));let account='a'.repeat(16),now=Date.now();
+ try{
+  const journal=createLifeDecisionTrace({dataDir:home,getAccountTag:()=>account,now:()=>now});const row=journal.begin({mode:'active'});
+  const text='R1C1：<script>raw original</script>\nR9C9：不正确格号';const ref=row.recordVisualRaw({attempts:[{path:'single',boardIndices:[2],text,truncated:false}]});assert.ok(ref);
+  assert.equal(journal.getVisualRaw(row.id,ref).ok,false,'no linked failure yet');
+  row.step('action-start',{action:'observe_video'});row.step('blocked',{visualStatus:'vision_incomplete',visualDiagnosticRef:ref});
+  assert.equal(journal.getVisualRaw(row.id,ref).attempts[0].text,text);assert.doesNotMatch(JSON.stringify(journal.list()),/raw original/);
+  assert.equal(describe(journal.list().runs[0]).diagnosticRef,ref);assert.equal(journal.getVisualRaw(row.id,'../x').ok,false);
+  account='b'.repeat(16);assert.equal(journal.getVisualRaw(row.id,ref).ok,false);assert.equal(row.recordVisualRaw({attempts:[{path:'single',boardIndices:[1],text}]}),null);
+  account='a'.repeat(16);now+=8*86400000;assert.equal(journal.getVisualRaw(row.id,ref).ok,false);assert.equal(pruneRuntimeLogs(home,{now}).failed,0);
+  const base=join(home,'vision-attempt-diagnostics'),dir=join(base,readdirSync(base)[0]);assert.equal(readdirSync(dir).length,0);assert.ok(existsSync(base));
  }finally{rmSync(home,{recursive:true,force:true})}
 })

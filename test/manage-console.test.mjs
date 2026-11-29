@@ -158,3 +158,16 @@ test('local backup HTTP exports deliver real stages, final on-disk receipt and l
   const master=await fx.call('GET','runtime-controls',undefined,headers);const pause=await fx.call('POST','runtime-controls',{control:'master',enabled:false,revision:master.json().revision},headers);assert.equal(pause.code,200,pause.text);assert.equal(pause.json().masterEnabled,false);assert.equal((await fx.call('GET','config')).json().config.masterEnabled,false)
  }finally{fx.close()}
 })
+
+test('shared native runtime mode saves only explicit local owner intent; current mode remains until restart',async()=>{
+ const fx=fixture();try{
+  const headers={host:'127.0.0.1:7012','x-dafeiyu-management-intent':'1'},opts={local:true};
+  assert.equal((await fx.call('POST','runtime-local-model-mode',{mode:'cpu'},headers)).code,403);
+  assert.equal((await fx.call('POST','runtime-local-model-mode',{mode:'cpu'},undefined,opts)).code,403);
+  assert.equal((await fx.call('POST','runtime-local-model-mode',{mode:'gpu'},headers,opts)).code,400);
+  assert.equal((await fx.call('GET','runtime-vision-attempt?traceId=x&ref=y',undefined,headers,opts)).code,403);
+  const result=await fx.call('POST','runtime-local-model-mode',{mode:'cpu'},headers,opts);assert.equal(result.code,200,result.text);assert.equal(result.json().restartRequired,true);
+  for(const path of ['embedding/status','llama-vision/status']){const r=await fx.call('GET',path);assert.equal(r.code,200,r.text);assert.equal(r.json().requestedRuntimeMode,'cpu');assert.equal(r.json().runtime.mode,'auto');}
+  assert.equal((await fx.call('POST','runtime-local-model-mode',{mode:'auto'},headers,opts)).json().restartRequired,false);
+ }finally{fx.close()}
+})

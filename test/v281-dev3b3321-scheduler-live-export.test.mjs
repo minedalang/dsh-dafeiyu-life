@@ -183,14 +183,14 @@ test('explicit full memory export follows verified relocated core and memory par
 test('binary evidence opt-in retains resource files without enabling auth or cache export',async t=>{
  assert.match(exporter,/--include-binary-evidence" \(\n  set "BILI_EXPORT_FULL_MEMORY=1"\n  set "BILI_EXPORT_BINARY_EVIDENCE=1"/)
  const {out,read}=await helper(t,'',{full:true,binary:true,prepare:({duty})=>{
-  for(const folder of ['life-memory','embedding-memory-index','life-video-gallery','vision-perception-captures','comment-memes','dafeiyu-scene-test','__pycache__'])mkdirSync(join(duty,folder))
+  for(const folder of ['life-memory','embedding-memory-index','life-video-gallery','vision-perception-captures','vision-attempt-diagnostics','comment-memes','dafeiyu-scene-test','__pycache__'])mkdirSync(join(duty,folder))
   writeFileSync(join(duty,'life-memory','episodic.json'),'{}')
-  for(const path of ['embedding-memory-index/vectors-test.f32','life-video-gallery/storyboard.jpg','vision-perception-captures/storyboard.jpg','comment-memes/meme.png','dafeiyu-scene-test/public-video.mp4','comment-memes/cookie.png','__pycache__/test.pyc','model.gguf'])writeFileSync(join(duty,path),'fixture')
+  for(const path of ['embedding-memory-index/vectors-test.f32','life-video-gallery/storyboard.jpg','vision-perception-captures/storyboard.jpg','comment-memes/meme.png','dafeiyu-scene-test/public-video.mp4','comment-memes/cookie.png','__pycache__/test.pyc','model.gguf','vision-attempt-diagnostics/private.vision','vision-perception-captures/failed-storyboard.vision'])writeFileSync(join(duty,path),'fixture')
  }})
  const raw=join(out,'_expanded-state'),coverage=read('memory-export-coverage.json')
  assert.equal(coverage.complete,true,JSON.stringify(coverage.errors));assert.equal(coverage.binaryEvidence.includedByRequest,true);assert.equal(coverage.binaryEvidence.omittedFiles,0)
  for(const path of ['embedding-memory-index/vectors-test.f32','life-video-gallery/storyboard.jpg','vision-perception-captures/storyboard.jpg','comment-memes/meme.png','dafeiyu-scene-test/public-video.mp4'])assert.equal(readFileSync(join(raw,path),'utf8'),'fixture')
- for(const path of ['comment-memes/cookie.png','__pycache__/test.pyc','model.gguf'])assert.equal(existsSync(join(raw,path)),false)
+ for(const path of ['comment-memes/cookie.png','__pycache__/test.pyc','model.gguf','vision-attempt-diagnostics/private.vision','vision-perception-captures/failed-storyboard.vision'])assert.equal(existsSync(join(raw,path)),false)
 })
 
 test('full exporter never reads stale memory after split disk loss; invalid core pointer refuses old root',async t=>{

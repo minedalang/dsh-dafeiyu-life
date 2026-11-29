@@ -228,9 +228,9 @@ class NativeProductionAdapterTests(unittest.TestCase):
                 out=json.loads(asyncio.run(ns['bili_preview_vision'](BV,perception_source='adaptive')))
                 self.assertEqual(out['status'],'vision_model_unavailable');self.assertEqual(receipts,[])
             transport=pv.NativeVisionSession._transport
-            def checked(session,payload,timeout):
+            def checked(session,payload,timeout,**kwargs):
                 self.assertEqual(active,[]);self.assertEqual(len(receipts),1)
-                return transport(session,payload,timeout)
+                return transport(session,payload,timeout,**kwargs)
             with patch.dict(os.environ,env,clear=True),patch.object(pv.NativeVisionSession,'_transport',checked):
                 out=json.loads(asyncio.run(ns['bili_preview_vision'](BV,perception_source='adaptive')))
                 self.assertEqual(out['status'],'analyzed',out);self.assertEqual(out['provider'],'llama.cpp')
