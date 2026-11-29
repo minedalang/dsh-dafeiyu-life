@@ -52,6 +52,9 @@ test('2.8.3 user-facing feature introduction is honest and uses a self-contained
  assert.match(will,/旧 `\/work` 已退役，不注册别名/);
  assert.match(will,/旧的 `work:` 文本前缀不再识别/,'legacy work: must be retired')
  assert.match(will,/开放式任务不会在开始时就对所有未知权限做一次总投票/,'ordinary mode must use progressive intention decisions');
+ const largeTask=will.slice(will.indexOf('### 大型普通任务：按阶段形成意愿'));
+ assert.match(largeTask,/建议等 2\.9\.x 的「自由工作台」推出后再深入探索/);
+ assert.match(largeTask,/自由工作台仍在规划中/);
  const svg=readFileSync(new URL('../docs/architecture/assets/283-perception-memory.svg',import.meta.url),'utf8');assert.match(svg,/<svg[^>]+viewBox=/);assert.match(svg,/<title /);assert.match(svg,/<desc /);assert.match(svg,/非实机截图/);assert.doesNotMatch(svg,/<script|<foreignObject|<image|(?:href=|xlink:href=)["']https?:\/\//);
 })
 
