@@ -449,3 +449,65 @@ test('dev110 native vision checks original scope at MCP request and preserves on
   await assert.rejects(callScopedNativeVision({...opts,runtime:{withVisionRuntime(){throw new VideoReadFailure('vision-native-runtime-busy','busy')}}}),e=>videoReadDiagnostic(e).code==='vision-native-runtime-busy')
  }finally{await rm(home,{recursive:true,force:true})}
 })
+
+test('dev123 GPU runtime pinned assets are distinct and old CPU install stays usable',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'dsh-vision-gpu-catalog-'))
+ try{
+  const gpu=__test.visionGpuAsset('win32','x64');assert.equal(gpu.file,'llama-b12110-bin-win-vulkan-x64.zip');assert.equal(gpu.sha256,'9732a5e48887ca54d0bfe4af4324dc85fd56cd8cda19b52df3542fa6ebe6874f')
+  for(const [platform,arch] of [['win32','arm64'],['linux','x64'],['linux','arm64']]){const asset=__test.visionGpuAsset(platform,arch);assert.match(asset.sha256,/^[0-9a-f]{64}$/);assert.notEqual(asset.sha256,__test.runtimeAsset(platform,arch).sha256)}
+  const manager=createEmbeddingRuntimeManager({dataDir:root,platform:'win32',arch:'x64',fetchImpl:()=>assert.fail('status must not download')})
+  const cpu=manager.paths.runtimeDir,gpuDir=cpu+'-vulkan';const manifest={schema:1,version:'b12110',platform:'win32-x64',binary:'llama-server.exe'}
+  for(const [dir,hash] of [[cpu,__test.runtimeAsset('win32','x64').sha256],[gpuDir,'wrong']]){await mkdir(dir,{recursive:true});await writeFile(join(dir,manifest.binary),'fixture');await writeFile(join(dir,'dsh-runtime-manifest.json'),JSON.stringify({...manifest,sha256:hash}))}
+  let status=await manager.visionStatus();assert.equal(status.runtime.installed,true);assert.equal(status.runtime.gpuInstalled,false);assert.equal(status.runtime.mode,'auto');assert.equal(status.runtime.lastLaunch,null)
+  await writeFile(join(gpuDir,'dsh-runtime-manifest.json'),JSON.stringify({...manifest,sha256:gpu.sha256}));status=await manager.visionStatus();assert.equal(status.runtime.gpuInstalled,true);assert.equal(status.runtime.gpuBackend,'vulkan');assert.equal(status.runtime.lastLaunch,null)
+  assert.equal(await readFile(join(cpu,manifest.binary),'utf8'),'fixture')
+ }finally{await rm(root,{recursive:true,force:true})}
+})
+
+async function dev123RuntimeFixture({failure='',offload='positive',controller=new AbortController()}={}){
+ const {EventEmitter}=await import('node:events'),{PassThrough}=await import('node:stream'),{LLAMA_VISION_MODELS}=await import('../lib/llama-vision-experiment.mjs')
+ const launched=[],closed=[],receipts=[],calls=[]
+ let child
+ const options={binary:'/fixture/cpu/llama-server',gpuBinary:'/fixture/gpu/llama-server',gpuBackend:'vulkan',weights:'/fixture/weights.gguf',mmproj:'/fixture/proj.gguf',model:LLAMA_VISION_MODELS[0],port:12345,signal:controller.signal,onRuntime:r=>receipts.push(r),prepareFallback:async()=>{assert.equal(closed.length,1);return 12346},spawnImpl:(file,args,opts)=>{
+  launched.push({file,args,opts});child=new EventEmitter();child.stderr=new PassThrough();const own=child;own.kill=()=>{closed.push(file);own.emit('exit',0);own.emit('close',0);return true};return own
+ },fetchImpl:async(url,opts)=>{
+  calls.push(url);if(url.endsWith('/health')){
+   if(launched.length===1&&failure==='start'){child.kill();throw Error('fixture failed startup')}
+   if(launched.length===1&&failure==='cancel'){controller.abort();throw Error('cancelled')}
+   if(launched.length===1&&offload==='positive'){child.stderr.write('load_tensors: offloaded 8/');child.stderr.write('12 layers to GPU\n'+'x'.repeat(3000))}
+   if(launched.length===1&&offload==='zero')child.stderr.write('load_tensors: offloaded 0/12 layers to GPU\n')
+   return new Response(JSON.stringify({status:'ok'}))
+  }
+  return new Response(JSON.stringify({choices:[{finish_reason:'stop',message:{content:'fixture image'}}]}))
+ }}
+ return {options,launched,closed,receipts,calls}
+}
+test('dev123 both vision image test and production lease prefer GPU auto with explicit CPU isolation',async()=>{
+ const {withPreferredLlamaVisionRuntime,runLlamaVisionImageTest}=await import('../lib/llama-vision-experiment.mjs')
+ const f=await dev123RuntimeFixture();assert.equal(await withPreferredLlamaVisionRuntime(f.options,async lease=>{assert.equal(lease.acceleration.mode,'gpu');return 'done'}),'done')
+ assert.equal(f.launched.length,1);const args=f.launched[0].args;assert.equal(args[args.indexOf('--n-gpu-layers')+1],'auto');assert.equal(args[args.indexOf('--fit')+1],'on');assert.ok(args.includes('--mmproj-offload'));assert.ok(!args.includes('--device'));assert.equal(f.receipts[0].layers,8);assert.equal(f.receipts[0].total,12);assert.equal(f.closed.length,1)
+ const img=await dev123RuntimeFixture();assert.deepEqual(await runLlamaVisionImageTest(img.options),{answer:'fixture image',finishReason:'stop'});assert.equal(img.receipts[0].mode,'gpu');assert.equal(img.launched.length,1);assert.equal(img.closed.length,1)
+ const cpu=await dev123RuntimeFixture();delete cpu.options.gpuBinary;await withPreferredLlamaVisionRuntime(cpu.options,()=>true);const a=cpu.launched[0].args;assert.equal(a[a.indexOf('--n-gpu-layers')+1],'0');assert.equal(a[a.indexOf('--device')+1],'none');assert.ok(a.includes('--no-mmproj-offload'));assert.equal(cpu.receipts[0].mode,'cpu')
+})
+test('dev123 confirmed failed GPU startup falls back once on a fresh port, never repeats consumer',async()=>{
+ const {withPreferredLlamaVisionRuntime}=await import('../lib/llama-vision-experiment.mjs');const f=await dev123RuntimeFixture({failure:'start'});let count=0
+ assert.equal(await withPreferredLlamaVisionRuntime(f.options,lease=>{count++;assert.equal(lease.port,12346);assert.equal(lease.acceleration.mode,'cpu');return true}),true)
+ assert.equal(count,1);assert.equal(f.launched.length,2);assert.equal(f.closed.length,2);assert.equal(f.receipts[0].fallback,true);assert.equal(f.launched[1].file,f.options.binary)
+})
+test('dev123 absent or zero GPU offload proof never becomes confirmed GPU use',async()=>{
+ const {withPreferredLlamaVisionRuntime}=await import('../lib/llama-vision-experiment.mjs');for(const offload of ['missing','zero']){const f=await dev123RuntimeFixture({offload});await withPreferredLlamaVisionRuntime(f.options,()=>true);assert.equal(f.receipts[0].mode,'unknown');assert.equal(f.launched.length,1);if(offload==='zero')assert.equal(f.receipts[0].layers,0)}
+})
+test('dev123 cancellation and consumer failure cannot trigger CPU retry',async()=>{
+ const {withPreferredLlamaVisionRuntime}=await import('../lib/llama-vision-experiment.mjs'),{VideoReadFailure}=await import('../lib/video-visual-failure.mjs')
+ const canceled=await dev123RuntimeFixture({failure:'cancel'});await assert.rejects(withPreferredLlamaVisionRuntime(canceled.options,()=>assert.fail('cancelled')));assert.equal(canceled.launched.length,1);assert.equal(canceled.closed.length,1)
+ const consumer=await dev123RuntimeFixture();await assert.rejects(withPreferredLlamaVisionRuntime(consumer.options,()=>{throw new VideoReadFailure('vision-native-start-failed','consumer failed')}),/consumer failed/);assert.equal(consumer.launched.length,1);assert.equal(consumer.closed.length,1)
+})
+
+test('dev123 synchronous GPU spawn failure selects CPU but unknown process exit cannot select CPU',async()=>{
+ const {withPreferredLlamaVisionRuntime}=await import('../lib/llama-vision-experiment.mjs');const {EventEmitter}=await import('node:events')
+ const f=await dev123RuntimeFixture();const spawn=f.options.spawnImpl;let attempts=0;f.options.spawnImpl=(...args)=>{if(++attempts===1)throw Error('spawn unavailable');return spawn(...args)};f.options.prepareFallback=async()=>12346
+ assert.equal(await withPreferredLlamaVisionRuntime(f.options,()=>true),true);assert.equal(attempts,2);assert.equal(f.receipts[0].fallback,true)
+ // A child may emit error without close; never assume it has ended.
+ const g=await dev123RuntimeFixture();let starts=0;g.options.spawnImpl=()=>{starts++;const child=new EventEmitter();queueMicrotask(()=>child.emit('error',Error('unconfirmed exit')));return child};g.options.fetchImpl=async()=>new Response('{}')
+ await assert.rejects(withPreferredLlamaVisionRuntime(g.options,()=>assert.fail('unready consumer')),e=>e.code==='vision-native-close-unconfirmed');assert.equal(starts,1)
+})
