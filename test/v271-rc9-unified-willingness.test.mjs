@@ -201,3 +201,10 @@ test('dev100 only exact manual payload shapes and no arbitrary/autonomous sender
  assert.equal(exactSessionOwnerWrite({tool:ownerTool,args:{...manualArgs,rpid:'0'}}),null)
  assert.equal(sessionOwnerWriteKey({tool:'bili_video_like_manual',args:examples.bili_video_like_manual}),sessionOwnerWriteKey({tool:'bili_video_like_manual',args:{...examples.bili_video_like_manual,reason:'changed'}}))
 })
+
+test('dev116: original owner turn revoked synchronously during proof verification cannot dispatch',async()=>{
+ const turn=manualTurn();let sends=0,receipt
+ const actor={decide:async()=>({ok:true,candidateId:'owner-write',proof:{id:'test'}}),verify:()=>{turn.revoke();return {ok:true}},receipt:(_proof,r)=>{receipt=r.status;return {ok:true}}}
+ const result=await runManual({actor},turn,async(tool,args,{beforeDispatch})=>{if(beforeDispatch(tool,args)){sends++;return goodManualReceipt()}return {ok:false}})
+ assert.equal(sends,0);assert.equal(result.ok,false);assert.equal(receipt,'not-sent')
+})

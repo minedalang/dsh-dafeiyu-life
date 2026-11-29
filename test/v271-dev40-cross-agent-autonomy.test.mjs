@@ -264,3 +264,8 @@ test('dev57 owner disclosure continuation cannot hide an unknown unfinished tool
  const b=createInteractionBatcher({delayMs:1,requireVoluntaryReads:true,getPersona:()=>'',logger:{warn(){}},prepareContexts:async()=>[{availableContexts:['memory']}],loadRequestedContexts:async()=>[{memoryContext:'私下印象'}],invoke:async()=>{calls++;return answer(calls===1?{action:'skip',contextRequests:['memory'],recallQueries:['印象']}:calls===2?{reply:'私下印象',memoryDisclosure:'retain'}:{reply:'不应发送的草稿',contextRequests:['unregistered_tool']})}})
  try{await assert.rejects(b.generate({kind:'dm',role:'owner',uid:'123',text:'想聊聊吗'}),/最终决定/);assert.equal(calls,3)}finally{b.stop()}
 })
+
+test('dev116: an emotion projection revoking the original turn cannot release a stale reply',async()=>{
+ let live=true;const b=createInteractionBatcher({delayMs:1,getPersona:()=>'',getContextMode:()=> 'compact',logger:{warn(){}},captureReadScope:()=>()=>live,invoke:async()=>answer({reply:'自然回应',mood:'warm',intensity:1}),onEmotion:()=>{live=false;return {ok:true,at:T}}})
+ try{await assert.rejects(b.generate({kind:'dm',uid:'123',role:'friend',text:'你好'}),/life-read-scope-changed/)}finally{b.stop()}
+})

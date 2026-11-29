@@ -139,3 +139,35 @@ test('dev115: restored pending pointer with same ID cannot be overwritten by sta
   const actual=JSON.parse(readFileSync(life.file,'utf8')).candidates.find(x=>x.id===restored.id);assert.deepEqual(actual,restored)
  }finally{gateway.close();rmSync(dir,{recursive:true,force:true})}
 })
+
+test('dev116: a valid JSON object with invalid candidate structure is not a new empty ledger',()=>{
+ const dir=temp();try{
+  const life=createLifeReflection({dataDir:dir,getConfig:config,invokeModel:async()=>'{"memories":[]}',commitMemories:()=>({added:0,rows:[]}),logger:{warn(){}}})
+  life.addEvents(events);const broken=JSON.stringify({version:1,candidates:{unexpected:'preserve me'},runs:[]});writeFileSync(life.file,broken)
+  assert.throws(()=>life.addEvents(events));assert.equal(readFileSync(life.file,'utf8'),broken)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev116: a failed candidate settlement after a real memory commit resumes without another model or write',async()=>{
+ const dir=temp(),gateway=createLifeMemoryGateway({dataDir:dir,getConfig:config,getAccountTag:()=>ACCOUNT_TAG});let calls=0,writes=0,reports=0,original
+ try{
+  const mem=memoryAt(dir);gateway.recordEvents(events)
+  const life=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:gateway,logger:{warn(){}},
+   invokeModel:async()=>{calls++;return JSON.stringify({memories:[{candidate_ids:life.list('pending').map(x=>x.id),insight:'我发现过去反复接触独立游戏开发的经历令我更关注创作过程。',behavior:'下次遇到相关主题，我希望先了解真实创作内容再表达看法。',importance:.78}]})},
+   commitMemories:items=>{writes++;const r=mem.addReflectedMemories(items);original=readFileSync(life.file,'utf8');writeFileSync(life.file,'{broken');return r},onResult:()=>{reports++}})
+  life.addEvents(events);const r=await life.reflect({force:true});assert.equal(r.ok,false);assert.equal(r.failureCode,'reflection-storage-failed');assert.equal(reports,0);assert.equal(mem.list().length,1)
+  writeFileSync(life.file,original);const recovered=await life.reflect({force:true});assert.equal(recovered.ok,true);assert.equal(calls,1);assert.equal(writes,1);assert.equal(reports,1);assert.equal(life.status().pending,0);assert.equal(mem.list().length,1)
+ }finally{gateway.close();rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev116: delayed candidate settlement cannot release the previous account result',async()=>{
+ const dir=temp(),gateway=createLifeMemoryGateway({dataDir:dir,getConfig:config,getAccountTag:()=>ACCOUNT_TAG});let calls=0,writes=0,reports=0,original,tag=ACCOUNT_TAG
+ try{
+  const mem=memoryAt(dir);gateway.recordEvents(events)
+  const life=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:gateway,getAccountTag:()=>tag,logger:{warn(){}},
+   invokeModel:async()=>{calls++;return JSON.stringify({memories:[{candidate_ids:life.list('pending').map(x=>x.id),insight:'我发现过去反复接触独立游戏开发的经历令我更关注创作过程。',behavior:'下次遇到相关主题，我希望先了解真实创作内容再表达看法。',importance:.78}]})},
+   commitMemories:items=>{writes++;const r=mem.addReflectedMemories(items);original=readFileSync(life.file,'utf8');writeFileSync(life.file,'{broken');return r},onResult:()=>{reports++}})
+  life.addEvents(events);const r=await life.reflect({force:true});assert.equal(r.ok,false);assert.equal(r.failureCode,'reflection-storage-failed');assert.equal(reports,0);assert.equal(mem.list().length,1)
+  writeFileSync(life.file,original);tag='b'.repeat(16);const recovered=await life.reflect({force:true});assert.equal(recovered.ok,false);assert.equal(recovered.memoryIds,undefined);assert.equal(recovered.note,undefined);assert.equal(calls,1);assert.equal(writes,1);assert.equal(reports,0);assert.equal(life.status().pending,0);assert.equal(mem.list().length,1)
+ }finally{gateway.close();rmSync(dir,{recursive:true,force:true})}
+})
