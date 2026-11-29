@@ -131,6 +131,67 @@ window.__ModuleLoader__.load({
         result&&content.some(part=>part?.type==='text')?h('details',null,h('summary',null,'分享回执'),
           h('pre',{style:{whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:'0.85em'}},content.filter(part=>part?.type==='text').map(part=>part.text).join('\n'))):null)
     }
+    // Host-owned, replayable turn data, independent of collapsed tool rows.
+    // Only the actual root share call and its appended result can contribute.
+    const observationShareKey='dafeiyuObservationShares'
+    const observationShareDefinition={
+      kind:'dafeiyu-observation-shares',
+      match(event){
+        if(!Number.isSafeInteger(event?.data?.turn))return null
+        const id=String(event.data.turn)
+        if(event.type==='turn/start')return {id,role:'start'}
+        if(event.type==='tool/call'||event.type==='tool/result'&&event.surfaceOp==='append')return {id,role:'update'}
+        return null
+      },
+      start(_context,{event}){return {turn:event.data.turn,calls:new Map(),images:[]}},
+      update({state},{event}){
+        const data=event.data
+        if(!state||data.turn!==state.turn||!Number.isSafeInteger(data.step))return state
+        const rawId=event.type==='tool/call'?data.callId:data.message?.source?.callId
+        if((typeof rawId!=='string'&&typeof rawId!=='number')||String(rawId)==='')return state
+        const key=JSON.stringify([data.step,String(rawId)])
+        const calls=new Map(state.calls)
+        if(event.type==='tool/call'){
+          if(data.name==='dafeiyu_share_observation')calls.set(key,true)
+          else calls.delete(key)
+          return {...state,calls}
+        }
+        if(event.type!=='tool/result'||event.surfaceOp!=='append'||!calls.delete(key))return state
+        const message=data.message
+        const parts=Array.isArray(message?.content)?message.content.filter(part=>part?.type==='image'):[]
+        const a=parts.length===1?parts[0].attachment:null
+        if(message?.isError===true||!a||typeof a.attachmentId!=='string'||!a.attachmentId||
+          !['image/jpeg','image/png','image/webp','image/gif'].includes(a.mediaType)||
+          ![a.bytes,a.width,a.height].every(n=>Number.isSafeInteger(n)&&n>0))return {...state,calls}
+        // Keep only the host's documented attachment coordinates, never text or URLs.
+        const attachment={attachmentId:a.attachmentId,mediaType:a.mediaType,bytes:a.bytes,width:a.width,height:a.height}
+        if(state.images.some(item=>item.key===key||item.attachment.attachmentId===attachment.attachmentId))return {...state,calls}
+        return {...state,calls,images:[...state.images,{key,attachment}]}
+      },
+      buildLocationData({state},scope,previous){
+        if(scope!=='turn'||!state)return null
+        if(previous?.kind==='turn'&&previous.turn===state.turn&&previous.key===observationShareKey&&previous.value===state.images)return previous
+        return {kind:'turn',turn:state.turn,key:observationShareKey,value:state.images}
+      },
+    }
+    function registerObservationTurnTail(ctx,slots){
+      const conversation=ctx.uiConversation||(typeof ctx.get==='function'?ctx.get('uiConversation'):undefined)
+      if(typeof conversation?.events?.register!=='function'||typeof conversation?.imageUrl!=='function')return
+      function ObservationTurnTail({turn,sessionId}){
+        const loadImage=React.useMemo(()=>attachment=>conversation.imageUrl(sessionId,attachment),[sessionId])
+        const images=turn?.data?.get?.(observationShareKey)
+        if(typeof sessionId!=='string'||!sessionId||!Array.isArray(images)||!images.length)return null
+        return h('section',{'data-dafeiyu-observation-tail':'',style:{display:'flex',flexDirection:'column',gap:10,margin:'10px 0',maxWidth:'100%',minWidth:0}},
+          ...images.map(({key,attachment})=>h('figure',{key:JSON.stringify([sessionId,key,attachment.attachmentId]),style:{margin:0,maxWidth:'100%'}},
+            h(ObservationImage,{attachment,loadImage}),
+            h('figcaption',{style:{fontSize:'0.8em',opacity:0.8,marginTop:5}},'大肥鱼分享的观察图片 · 视频采样画面'))))
+      }
+      ctx.effect(()=>conversation.events.register(observationShareDefinition),'dsh-dafeiyu-life: observation turn data')
+      slots.inject('conversation.chat.turnTail',()=>{
+        // Old chain-style/missing slots must not replace another feature's tail.
+        try{return slots.register({name:'conversation.chat.turnTail',id:'dafeiyu-life.observation-shares'},ObservationTurnTail)}catch{/* original tool card remains */}
+      })
+    }
     const CSS = `
 [data-bd-page]{display:flex;flex-direction:column;gap:18px;padding:2px 2px 8px;max-width:640px;}
     [data-bd-page][data-bd-wide]{max-width:none;width:100%;}
@@ -1285,6 +1346,15 @@ window.__ModuleLoader__.load({
         try{slots.inject('tool.call.toolview',()=>slots.register({
           name:'tool.call.toolview',key:'dafeiyu_share_observation',
         },ObservationShareToolRow))}catch{/* optional host slot */}
+
+        // Optional list contribution. Keep the existing settings/tool card even
+        // if an older host has no conversation event or image service.
+        try{
+          if(typeof ctx.inject==='function')ctx.inject(['uiConversation'],child=>{
+            try{registerObservationTurnTail(child,slots)}catch{/* optional host service */}
+          })
+          else registerObservationTurnTail(ctx,slots)
+        }catch{/* optional host service */}
 
   // 会话视图保持为原生 Chat；视频与已确认评论足迹仍可在管理中心查看。
       },

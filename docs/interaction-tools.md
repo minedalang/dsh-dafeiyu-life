@@ -213,6 +213,10 @@ Planner 顶层原模型、可选注册深层回忆及原精确补看/续步模�
 
 实际宿主界面是否显示仍须主人确认；不将图片附件准备成功当作 B站投递。
 
+## dev.131 · 主 Session 观察附件的轮末展示
+
+维护者报告现有专用工具卡已能显示真实像素，但默认折叠导致正常回复不可见。客户端复用 DSH 官方 [turnTail list slot](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/client/ui-chat/src/client/contract/slots.ts)、[事件 Definition 与位置数据](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/client/ui-deliverables/src/client/turn-deliverables.ts) 及 [会话授权图片服务](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/client/ui-conversation/README.md)：原 `turn/start`、`tool/call`、追加 `tool/result` 形成同轮同步只读投影，配对同一步真实分享调用，仅实际非错误 image block 五字段进入轮末显示。按会话 ID 调宿主 loader；原图片组件处理加载、拒绝与重试，旧图片请求不会进入新会话。历史回放缺少原调用、替换事件、其他工具、普通读取、失败均不显示；不创建永久副本或全局缓存。注册 list contribution 不替换宿主其他轮末功能；旧宿主缺少服务/插槽保留原工具卡。完成轮次的回复下方显示，不冒充模型正文 image block；不自动展开 Called tools，也不改变原 `deliveryConfirmed:false` 或调用权限、原图、记忆生命周期、私信发送。当前支持有原始根调用事件的宿主，完整 PTC 子调用及真实 Windows/DSH 仍待验收。
+
 ## dev.112 · 主 Session 观察图片预览
 
 维护者 dev.111 实机日志已出现真实缓存采样 140.5 秒、附件准备成功、640×360、19053 bytes 和 SHA-256，但 deliveryConfirmed:false 且主人报告不可见。DSH 官方客户端契约中未注册的工具使用通用卡，仅输出附件引用与尺寸；客户端原来未注册 dafeiyu_share_observation 的专用视图。新增独立 keyed tool.call.toolview，通过原宿主 ToolResultNode.content 的 image block 与会话授权 loadImage 渲染真实图片；不从模型文字解析 ID，不访问本地路径、不新增 HTTP 路由、不重新抓取B站或重复执行分享、不修改权限、附件协议、持久化或 Life 决策。失败、旧客户端无 loader、未完成显示可核验状态及原工具回执。只承诺工具卡展示路径，不冒充助手正文图片或已送达。真实 DSH/Windows 客户端待验收。
