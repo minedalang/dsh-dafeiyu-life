@@ -171,3 +171,30 @@ test('shared native runtime mode saves only explicit local owner intent; current
   assert.equal((await fx.call('POST','runtime-local-model-mode',{mode:'auto'},headers,opts)).json().restartRequired,false);
  }finally{fx.close()}
 })
+
+test('plugin status uses local owner management fence and returns only bounded read-only projections',async()=>{
+ const fx=fixture();try{
+   const headers={host:'127.0.0.1:7012','x-dafeiyu-management-intent':'1'}
+   assert.equal((await fx.call('GET','runtime-status')).code,403)
+   assert.equal((await fx.call('GET','runtime-status',undefined,{...headers,origin:'https://evil.example'})).code,403)
+   const result=await fx.call('GET','runtime-status',undefined,headers,{local:true})
+   assert.equal(result.code,200,result.text);const data=result.json()
+   assert.equal(data.ok,true);assert.ok(Number.isFinite(data.at));assert.equal(data.resources.cpu,null)
+   assert.ok(data.resources.ram.total>0);assert.ok(data.resources.ram.used>=0)
+   assert.deepEqual(Object.keys(data).sort(),['at','backup','bridge','health','life','models','ok','platform','resources','runtime','storage'].sort())
+   assert.doesNotMatch(result.text,/"(?:config|credential|apiKey|selectedId|sessions|answer|modelPath|home|root|target|port)"/)
+   const next=await fx.call('GET','runtime-status',undefined,headers,{local:true});assert.equal(next.code,200)
+   assert.ok(next.json().resources.cpu===null||next.json().resources.cpu>=0&&next.json().resources.cpu<=100)
+   const logs=await fx.call('GET','runtime-logs',undefined,headers,{local:true});assert.equal(logs.code,200)
+ }finally{fx.close()}
+})
+
+test('resource sampling distinguishes absent counters, multi-GPU totals and invalid vendor output',async()=>{
+ const {cpuSample,parseNvidiaMemory}=await import('../lib/system-health-projection.mjs')
+ assert.equal(cpuSample(null,{count:4,total:100,idle:60}),null)
+ assert.equal(cpuSample({count:4,total:100,idle:60},{count:4,total:200,idle:130}),30)
+ assert.equal(cpuSample({count:4,total:100,idle:60},{count:8,total:200,idle:130}),null)
+ assert.equal(cpuSample({count:4,total:100,idle:60},{count:4,total:99,idle:61}),null)
+ assert.deepEqual(parseNvidiaMemory('1024, 8192\r\n2048, 4096\r\n'),{used:3072*1048576,total:12288*1048576,count:2,source:'nvidia-smi'})
+ for(const text of ['', 'N/A, 8192','9000, 8192','0, 0','1, 10\nN/A, 20'])assert.equal(parseNvidiaMemory(text),null,text)
+})
