@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
+import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createLifeMemoryCoordinator} from '../lib/life-memory-coordinator.mjs'
@@ -146,5 +146,19 @@ test('dev114: a later group removed during the first model call never enters ano
   const r=await worker.run({force:true})
   assert.equal(calls,1);assert.equal(r.added,0);assert.equal(r.attempted,1);assert.equal(r.failed,1)
   assert.deepEqual(store.activeMemories(),[])
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev115: outbox read failure releases busy and permits recovery of the original queue',async()=>{
+ const dir=temp();let writes=0,fail=true
+ try{
+  const c=createLifeMemoryCoordinator({dataDir:dir,memoryGateway:{recordEvents:()=>{writes++;return {ok:true}}},lifeReflection:{addEvents:()=>({ok:!fail})},logger:{warn(){}}})
+  const e={kind:'watch',key:'outbox-recovery',bvid:'BV1bWHT6xEJg',title:'公开观察'}
+  assert.equal((await c.recordEvents([e])).pending,1)
+  const original=readFileSync(c.file,'utf8');writeFileSync(c.file,'{broken')
+  await assert.rejects(c.flush());assert.equal(readFileSync(c.file,'utf8'),'{broken')
+  writeFileSync(c.file,original);fail=false
+  const r=await c.flush();assert.equal(r.ok,true);assert.equal(r.pending,0);assert.equal(writes,1)
+  assert.equal((await c.recordEvents([e])).duplicate,true)
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
