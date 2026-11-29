@@ -87,6 +87,13 @@ test('A07: 所有私密主 Session 读取都必须有统一披露路由，所有
  assert.deepEqual(autonomousWrites.map(x=>x.action).sort(),['collect_video','comment_video','follow_creator','like_video'])
  assert.ok(autonomousWrites.every(x=>x.risk==='write'&&typeof x.permissionFlag==='string'&&x.executorTool))
  assert.deepEqual(registeredLifeWrites('main-session'),[],'Episode auto-writes cannot be silently exposed as main-session manual writes')
+ const localGate=source.slice(source.indexOf('authorizePrivateRead:({tool,args,ownerTurn,isCurrent,scope,read})=>{'),source.indexOf('dataDir: stateDir,',source.indexOf('authorizePrivateRead:({tool,args,ownerTurn,isCurrent,scope,read})=>{')))
+ assert.match(localGate,/localSessionWillingnessScope\(\)/,'offline identity memory must have a session-bound willingness scope')
+ assert.match(localGate,/executeMainSessionPrivateRead\(\{willingness:lifeWillingness/,'offline private memory must use the existing Life willingness engine')
+ assert.doesNotMatch(localGate,/return read\(args\)/,'offline private memory must not bypass willingness')
+ assert.match(source,/isLocalReadScope:isLocalLifeWillingnessScope/,'synthetic local scope must be restricted inside the Life arbiter')
+ assert.match(source,/createLifeActionRecords\(\{dataDir:stateDir,getAccountTag:lifeWillingnessScope\}\)/,'local private-read decisions must retain the existing redacted action audit')
+ assert.match(source,/\['unavailable','work'\]\.includes\(integration\?\.mode\)/,'synthetic local scope must not enable Life decisions in work mode')
 })
 
 

@@ -70,6 +70,60 @@ test('no verified scope, malformed source, unsupported capability or unsafe budg
  writeFileSync(join(x.dir,'autonomous-planner.json'),'corrupted')
  assert.equal((await x.decide()).ok,false);assert.equal(x.calls(),0)
 })
+test('dev124 local main-session memory recall still uses Life willingness without a platform account',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'life-local-read-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const local='c'.repeat(16);let calls=0,scope=local
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope})
+ const actor=createLifeWillingness({dataDir:dir,getAccountTag:()=>scope,isLocalReadScope:value=>value===local,
+  enabled:()=>true,getContext:()=>({voice:'鱼鱼仍然是自己',world:{mood:'calm'}}),beginTrace:args=>trace.begin(args),
+  invokeModel:async prompt=>{calls++;assert.match(prompt,/私人资料披露候选/);return JSON.stringify({action:'act',candidateId:'private-read',reason:'愿意回忆'})}})
+ const input={scene:'main',trigger:'main-session-private-read',sourceKey:'local-session-private-read:owner-turn-1',
+  candidates:[{id:'private-read',kind:'session_private_read',label:'向主人回忆自己的经历'}],
+  evidence:{sessionPrivateRead:{tool:'dafeiyu_life_recall',args:{query:'以前聊过的经历'}}},isCurrent:()=>true}
+ const choice=await actor.decide(input)
+ assert.equal(choice.ok,true);assert.equal(calls,1)
+ assert.equal(actor.verify(choice.proof,'session_private_read',{tool:'dafeiyu_life_recall',args:{query:'以前聊过的经历'}}).ok,true)
+ assert.equal(actor.verify(choice.proof,'session_private_read',{tool:'bili_read_dm',uid:'123',limit:5}).ok,false)
+ assert.equal(actor.receipt(choice.proof,{status:'verified'}).ok,true)
+ assert.equal(trace.list().runs[0].trigger,'main-session-private-read')
+ const stale=await actor.decide({...input,sourceKey:'local-session-private-read:owner-turn-2'})
+ assert.equal(stale.ok,true)
+ scope='f'.repeat(16) // a different selected Session / integration generation
+ assert.equal(actor.verify(stale.proof,'session_private_read',{tool:'dafeiyu_life_recall',args:{query:'以前聊过的经历'}}).ok,false)
+})
+test('dev124 offline local memory disclosure still respects Life skip/defer before reading any private body',async t=>{
+ const {executeMainSessionPrivateRead}=await import('../lib/life-agent-read-runtime.mjs')
+ for(const action of ['skip','defer']){
+  const dir=mkdtempSync(join(tmpdir(),'life-local-read-choice-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const local='e'.repeat(16);let reads=0,settled=null,calls=0
+  const actor=createLifeWillingness({dataDir:dir,getAccountTag:()=>local,isLocalReadScope:value=>value===local,
+   enabled:()=>true,getContext:()=>({voice:'魚魚仍然是自己',world:{}}),
+   invokeModel:async()=>{calls++;return JSON.stringify({action,reason:'這次先不回憶'})}})
+  const ownerTurn=Object.assign(()=>true,{request:'你還記得以前的經歷嗎？',claim:()=>true,settle:value=>{settled=value}})
+  const result=await executeMainSessionPrivateRead({willingness:actor,isCurrent:()=>true,claim:ownerTurn.claim,
+   settleClaim:ownerTurn.settle,request:ownerTurn.request,tool:'dafeiyu_life_recall',args:{query:'以前的經歷'},
+   read:async()=>{reads++;return {ok:true,context:'私密经历正文'}}})
+  assert.equal(result.lifeAction,action)
+  assert.equal(reads,0);assert.equal(calls,1);assert.equal(settled,false)
+ }
+})
+test('dev124 local main-session scope cannot authorize platform private reads, social choices or writes',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'life-local-read-only-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const local='d'.repeat(16);let calls=0
+ const actor=createLifeWillingness({dataDir:dir,getAccountTag:()=>local,isLocalReadScope:value=>value===local,
+  enabled:()=>true,getContext:()=>({voice:'鱼鱼',world:{}}),invokeModel:async()=>{calls++;return JSON.stringify({action:'act',candidateId:'reply',reason:'执行'})}})
+ const social=await actor.decide({scene:'dm',trigger:'dm-received',sourceKey:'local-scope-social:1',
+  candidates:[{id:'reply',kind:'dm_reply',label:'回复'}]})
+ assert.equal(social.ok,false);assert.equal(social.reason,'life-local-session-read-only')
+ const dm=await actor.decide({scene:'main',trigger:'main-session-private-read',sourceKey:'local-scope-private-dm:1',
+  candidates:[{id:'private-read',kind:'session_private_read',label:'读取私信'}],
+  evidence:{sessionPrivateRead:{tool:'bili_read_dm',uid:'123',limit:5}},isCurrent:()=>true})
+ assert.equal(dm.ok,false);assert.equal(dm.reason,'life-local-session-read-only')
+ const write=actor.adoptVideoDecision({sourceKey:'local-scope-write:1',kind:'video_like',target:'BV1abcde1234'})
+ assert.equal(write.ok,false);assert.equal(write.reason,'life-local-session-read-only')
+ assert.equal(actor.inspectSocialReadiness().ok,false)
+ assert.equal(calls,0)
+})
 test('prior real world state is passed to the same chooser, without storing raw world in traces',async t=>{
  const prompts=[];const x=fixture(t,{response:p=>{prompts.push(p);return JSON.stringify({action:'skip',reason:'想休息'})}})
  assert.equal((await x.decide()).action,'skip')

@@ -3729,13 +3729,30 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   // portrait under the newly scanned credentials. Binding requires restart.
   const lifeOpportunityAccountReady=()=>{try{return accountBinding.status().blocked!==true}catch{return false}}
   const trustedLifeAccountTag=()=>lifeOpportunityAccountReady()?currentLifeAccountScope({dataDir:stateDir,accountBinding,credential:dmCred(stateDir)}):''
+  // Identity-level memory remains available when Bilibili is not connected,
+  // but its private recall must still pass the SAME Life willingness engine.
+  // The synthetic scope is bound to the selected main Session and integration
+  // revision; it is never an account identity and cannot authorize platform
+  // reads, social actions, or writes (enforced again inside LifeWillingness).
+  const localSessionWillingnessScope=()=>{
+    try{
+      if(trustedLifeAccountTag())return ''
+      refreshCfg()
+      const integration=getSessionIntegration(),capabilities=sessionIntegration.getCapabilities()
+      const sessionId=String(cfg.mainSessionId||'').replace(/^session-/,'').trim()
+      if(cfg.masterEnabled!==true||!sessionId||['unavailable','work'].includes(integration?.mode)||capabilities?.persona!==true)return ''
+      return createHash('sha256').update(`dsh-local-life-session-v1\0${sessionId}\0${integration.mode}\0${String(integration.revision??'')}`).digest('hex').slice(0,16)
+    }catch{return ''}
+  }
+  const lifeWillingnessScope=()=>trustedLifeAccountTag()||localSessionWillingnessScope()
+  const isLocalLifeWillingnessScope=scope=>Boolean(scope&&!trustedLifeAccountTag()&&scope===localSessionWillingnessScope())
   // Cross-activity causal context; the existing memories and platform ledgers
   // remain authoritative. This does not introduce another scheduler or writer.
   const universalLifeEpisodes=createUniversalLifeEpisodes({stateDir,getAccountTag:trustedLifeAccountTag})
   const lifeActionAttribution=createLifeActionAttribution({episodes:universalLifeEpisodes,getAccountTag:trustedLifeAccountTag,logger:{warn:log}})
   // One account-isolated, redacted ledger across the Life willingness gateway.
   // It is a view of intent and receipt state, not a second execution authority.
-  const lifeActionRecords=createLifeActionRecords({dataDir:stateDir,getAccountTag:trustedLifeAccountTag})
+  const lifeActionRecords=createLifeActionRecords({dataDir:stateDir,getAccountTag:lifeWillingnessScope})
   const lifeOpportunities=createLifeOpportunities({stateDir,getCredential:()=>lifeOpportunityAccountReady()?dmCred(stateDir):null,
     getAccountTag:trustedLifeAccountTag,
     getInterestEvidence:tag=>lifeOpportunityAccountReady()?
@@ -7475,9 +7492,20 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     getSessionIntegration,
     getSessionCapabilities:sessionIntegration.getCapabilities,
     authorizePrivateRead:({tool,args,ownerTurn,isCurrent,scope,read})=>{
-      // Standalone identity memory has no platform Life scope; keep its existing
-      // explicit local recall contract until account-independent willingness lands.
-      if(!scope?.accountTag&&['dafeiyu_memory_recall','dafeiyu_life_recall'].includes(tool)&&(!platformReady()||!hasCredential()))return read(args)
+      // Local identity memory has no Bilibili account scope, but it is still a
+      // private disclosure opportunity. Keep it behind the same Life choice
+      // instead of silently bypassing willingness when the platform is offline.
+      if(!scope?.accountTag&&!trustedLifeAccountTag()&&['dafeiyu_memory_recall','dafeiyu_life_recall'].includes(tool)){
+        const localScope=localSessionWillingnessScope()
+        const current=()=>{
+          refreshCfg()
+          return Boolean(localScope&&cfg.masterEnabled===true&&isCurrent()&&ownerTurn?.()===true&&
+            !trustedLifeAccountTag()&&localSessionWillingnessScope()===localScope)
+        }
+        if(!current())return {ok:false,reason:'life-private-read-unavailable',lifeAction:'blocked'}
+        return executeMainSessionPrivateRead({willingness:lifeWillingness,isCurrent:current,
+          claim:ownerTurn?.claim,settleClaim:ownerTurn?.settle,request:ownerTurn?.request,tool,args,read})
+      }
       const current=()=>{refreshCfg();return Boolean(isCurrent()&&ownerTurn?.()&&scope?.accountTag&&cfg.masterEnabled===true&&platformReady()&&integrationAvailable()&&scope.accountTag===trustedLifeAccountTag()&&scope.epoch===accountBinding.generation())}
       return executeMainSessionPrivateRead({willingness:lifeWillingness,isCurrent:current,claim:ownerTurn?.claim,settleClaim:ownerTurn?.settle,request:ownerTurn?.request,tool,args,read})
     },
@@ -7819,11 +7847,13 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     },
 
   }])
-  const lifeDecisionTrace=createLifeDecisionTrace({dataDir:stateDir,getAccountTag:trustedLifeAccountTag,onChange:stage=>lifeManagementEvents.publish(stage==='finish'?'timeline':'life')})
+  const lifeDecisionTrace=createLifeDecisionTrace({dataDir:stateDir,getAccountTag:lifeWillingnessScope,onChange:stage=>lifeManagementEvents.publish(stage==='finish'?'timeline':'life')})
   lifeWillingness=createLifeWillingness({
     dataDir:stateDir,
-    getAccountTag:trustedLifeAccountTag,
-    enabled:()=>{refreshCfg();return cfg.masterEnabled===true&&platformReady()&&!accountBinding.status().blocked},
+    getAccountTag:lifeWillingnessScope,
+    isLocalReadScope:isLocalLifeWillingnessScope,
+    enabled:()=>{refreshCfg();const scope=lifeWillingnessScope();return cfg.masterEnabled===true&&
+      (isLocalLifeWillingnessScope(scope)||platformReady()&&!accountBinding.status().blocked)},
     beginTrace:params=>lifeDecisionTrace.begin(params),
     onActionState:event=>{lifeActionRecords.update(event)},
     getContext:async({scene,uid,evidence,sourceKey,kind})=>{
@@ -7831,6 +7861,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       // Only an unbuildable base identity remains fail-closed; degraded categories
       // are recorded without private text, UIDs, or underlying file paths.
       const degradedStages=[]
+      // Without a verified platform identity, keep the decision in the local
+      // role domain. Do not assemble Bilibili evidence or contact materials.
+      if(isLocalLifeWillingnessScope(lifeWillingnessScope()))return {voice:lifeVoiceContext({scene:'main',maxChars:2900}),world:{},experience:evidence}
       let interests=[]
       try{interests=selectionInterests(stateDir,Date.now(),4,cfg.coreInterestTopics)}
       catch{degradedStages.push('interests');log('Life 上下文：兴趣线索暂不可用，继续使用基础人格')}
@@ -7899,7 +7932,19 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(!voice.trim())throw Error('life-base-identity-unavailable')
       return {voice,world,experience,degradedStages,validateRecall,observeRecall,offerRecallAssociation}
     },
-    invokeModel:(prompt,maxChars)=>invokeInteractionPrompt(prompt,maxChars,{modelRoute:'behaviorDecision'}),
+    invokeModel:async(prompt,maxChars)=>{
+      const scope=lifeWillingnessScope()
+      if(isLocalLifeWillingnessScope(scope)){
+        // The platform scheduler and hostText deliberately require Bilibili.
+        // Reuse the existing verified, tool-free standalone memory model and
+        // its owner-memory resource slot; do not fabricate a platform scope.
+        if(!standaloneMemoryModelReady())throw Error('life-local-model-unavailable')
+        const result=await invokeMemoryPrompt(prompt,maxChars)
+        if(!isLocalLifeWillingnessScope(scope))throw sessionIntegrationPaused()
+        return result
+      }
+      return invokeInteractionPrompt(prompt,maxChars,{modelRoute:'behaviorDecision'})
+    },
     // Completion notifications are non-executing, account-bound and de-duped
     // in the same durable Life event ledger. Proofs originate only from the
     // already verified original channel/transaction, never a model claim.
