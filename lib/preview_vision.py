@@ -582,6 +582,12 @@ class VisionServiceError(ValueError):
         self.code=code
 
 
+def _is_storyboard_request(frames):
+    # A one-cell grid remains a storyboard: the existing assembler and parser
+    # require its actual cell identifier, even when only one sample exists.
+    return any(f.get('tile_count',1)>1 or ('tile_times' in f and 'grid_cols' in f and 'grid_rows' in f) for f in frames)
+
+
 class NativeVisionSession:
     """Private in-process adapter for an already-owned llama.cpp server.
 
@@ -670,7 +676,7 @@ class NativeVisionSession:
         if model != self.model:
             raise ValueError('视觉模型与运行时租约不一致')
         return _call_local_ollama(frames, model, image_source=image_source,
-                                  _lab_transport=lambda payload, timeout: self._transport(payload, timeout, board_mode=any(f.get('tile_count',1)>1 for f in frames)), _lab_thinking='off')
+                                  _lab_transport=lambda payload, timeout: self._transport(payload, timeout, board_mode=_is_storyboard_request(frames)), _lab_thinking='off')
 
 
 def _local_vision_infer(provider, model, native_session):
@@ -692,7 +698,7 @@ def _call_local_ollama(frames, model, *, image_source='B站低清预览', _lab_t
         raise ValueError('本地视觉模型不在安全白名单中')
     if not frames or len(frames)>4:
         raise ValueError('本地视觉请求分镜数量超出受控上限')
-    board_mode=any(f.get('tile_count',1)>1 for f in frames)
+    board_mode=_is_storyboard_request(frames)
     notes=[]
     for i,frame in enumerate(frames):
         at=frame.get('tile_times',[frame['second']])
@@ -1065,7 +1071,9 @@ def _analyze_local_storyboards(frames,model,*,image_source="B站低清预览",_l
             except Exception as exc:
                 debug_raw(start,current[0].pop('_debug_raw_answer',None),list(range(start+1,start+len(batch)+1)),'paired')
                 for i in range(start,start+len(batch)):
-                    if reports[i]['status']!='analyzed':fail(i,exc,current[0].get('_debug_attempt_id',0))
+                    if reports[i]['status']!='analyzed':
+                        if current[0].get('_model_receipt'):reports[i].update(current[0]['_model_receipt'])
+                        fail(i,exc,current[0].get('_debug_attempt_id',0))
                 if isinstance(exc,VisionServiceError) and exc.code in terminal_codes:
                     terminal_error=exc
         # Selective repair: successful boards never consume another model call.
@@ -1091,6 +1099,7 @@ def _analyze_local_storyboards(frames,model,*,image_source="B站低清预览",_l
                 validate(i,text,'single-recovery' if len(batch)>1 else 'single',current.get('_model_receipt'),current.get('_debug_attempt_id',0))
             except Exception as exc:
                 debug_raw(i,current.pop('_debug_raw_answer',None),[i+1],'single-recovery' if len(batch)>1 else 'single')
+                if current.get('_model_receipt'):reports[i].update(current['_model_receipt'])
                 fail(i,exc,current.get('_debug_attempt_id',0))
                 if isinstance(exc,VisionServiceError) and exc.code in terminal_codes:
                     terminal_error=exc

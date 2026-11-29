@@ -193,6 +193,22 @@ class NativeProductionAdapterTests(unittest.TestCase):
                     session.infer([{'second':2,'bytes':b'img'}], session.model)
                 self.assertEqual(len(seen), 1)
 
+    def test_native_one_cell_storyboard_uses_existing_board_prompt_and_budget(self):
+        board={'second':0,'tile_times':[0],'tile_count':1,'grid_cols':4,'grid_rows':1,'rank':0,'bytes':b'img'}
+        for response, status in [(reply(cells(1)), 'analyzed'), (reply(cells(1),'length'), 'incomplete'), (reply('R1C2：模拟可见图形描述。'), 'incomplete')]:
+            with self.subTest(status=status,response=response), fake_llama([response]) as (port,seen):
+                session=pv.NativeVisionSession(port,'d'*64,'qwen3.5-2b')
+                raw=[]
+                _, receipts=pv._analyze_local_storyboards([board],session.model,_lab_infer=session.infer,_diagnostic_attempts=raw)
+                self.assertEqual(receipts[0]['status'],status,receipts)
+                self.assertEqual(len(seen),1)
+                body=seen[0][2]
+                self.assertIn('R1C1',body['messages'][0]['content'][0]['text'])
+                self.assertEqual(body['max_tokens'],pv._local_board_predict_budget(1,'off'))
+                self.assertEqual(receipts[0]['doneReason'],response[1]['choices'][0]['finish_reason'])
+                self.assertEqual(raw[0]['text'],response[1]['choices'][0]['message']['content'])
+                if status=='incomplete':self.assertNotIn('description',receipts[0])
+
     def test_native_credentials_are_not_configurable_urls(self):
         for port,key,model in [(0,'a'*64,'qwen3.5-2b'),(1234,'http://example.com','qwen3.5-2b'),(1234,'a'*64,'../weights')]:
             with self.assertRaises(ValueError): pv.NativeVisionSession(port,key,model)
