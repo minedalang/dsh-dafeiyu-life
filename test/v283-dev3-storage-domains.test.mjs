@@ -990,3 +990,35 @@ test('dangling legacy layout cannot silently route Life back to old memory',t=>f
  assert.throws(()=>storageDataPath(root,'life-memory','episodic.json'),/配置不安全/)
  assert.throws(()=>migrateStorageOffline({source:root,target:join(tmp,'new'),confirmedStopped:true}),/分区存储/)
 }))
+
+// Use only isolated state and deterministic stop-proof boundaries; never
+// clear a different maintenance operation's durable startup fence.
+for(const legacy of [false,true])for(const at of ['before switch','before settlement']){
+ test(`cold restore preserves replaced transaction fence (${legacy?'legacy':'split'}, ${at})`,()=>fixture(({t,root,path})=>{
+  const snapshot=join(t,'snapshot'),rel=['.hf-cache','hub','models--fixture','snapshots','r1','model.bin'];put(path(...rel),'snapshot')
+  if(legacy)createColdSnapshot({root,destination:snapshot,stoppedConfirmed:true,checkStopped:offline});else splitBackup(root,snapshot)
+  put(path(...rel),'current')
+  const fence=coldRestoreFencePath(root);let calls=0,replacement
+  const restore=legacy?restoreColdSnapshot:restoreSplitColdSnapshot
+  assert.throws(()=>restore({root,snapshot,stoppedConfirmed:true,confirm:'RESTORE_FULL_DSH_STATE',checkStopped:()=>{
+   if(++calls===(at==='before switch'?2:legacy?3:4)){
+    const j=JSON.parse(readFileSync(fence,'utf8'));replacement=JSON.stringify({...j,id:'99999999-9999-4999-8999-999999999999'})+'\n';put(fence,replacement)
+   }
+   return {ok:true}
+  }}),/保持.*冻结/)
+  assert.equal(readFileSync(fence,'utf8'),replacement)
+  assert.equal(readFileSync(path(...rel),'utf8'),at==='before switch'?'current':'snapshot')
+  assert.throws(()=>assertColdRestoreClear(root),/冷恢复事务/)
+ }))
+}
+test('cold restore rollback preserves a replacement fence before reversing a switched partition',()=>fixture(({t,root,path})=>{
+ const rel=['.hf-cache','hub','models--fixture','snapshots','r1','model.bin'],snapshot=join(t,'snapshot');put(path(...rel),'snapshot');splitBackup(root,snapshot);put(path(...rel),'current')
+ const code=`import {restoreSplitColdSnapshot} from ${JSON.stringify(new URL('../lib/cold-state-snapshot.mjs',import.meta.url).href)};let scans=0;restoreSplitColdSnapshot({root:${JSON.stringify(root)},snapshot:${JSON.stringify(snapshot)},stoppedConfirmed:true,confirm:'RESTORE_FULL_DSH_STATE',checkStopped:()=>{if(++scans===2)process.exit(75);return {ok:true}}})`
+ assert.equal(spawnSync(process.execPath,['--input-type=module','-e',code]).status,75)
+ const fence=coldRestoreFencePath(root),j=JSON.parse(readFileSync(fence,'utf8')),saved=root+'.pre-restore-'+j.id
+ renameSync(root,saved);renameSync(root+'.cold-stage-'+j.id,root)
+ const replacement=JSON.stringify({...j,id:'99999999-9999-4999-8999-999999999999'})+'\n';let calls=0
+ assert.throws(()=>rollbackSplitColdRestore({root,stoppedConfirmed:true,confirm:'ROLLBACK_FULL_DSH_STATE',checkStopped:()=>{if(++calls===3)put(fence,replacement);return {ok:true}}}),/保持冻结/)
+ assert.equal(readFileSync(fence,'utf8'),replacement);assert.equal(readFileSync(path(...rel),'utf8'),'snapshot');assert.equal(readFileSync(join(saved,...rel),'utf8'),'current')
+ assert.throws(()=>assertColdRestoreClear(root),/冷恢复事务/)
+}))
