@@ -1253,7 +1253,7 @@ def _mark_cache_write_result(answer, code):
         answer['cacheSaved']=True
 
 
-def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=None, provider=None, model=None, return_frames=False, prefetch_only=False, focus_start=None, focus_end=None, storyboard=False, network_budget_bytes=None, board_tiles=None, before_model=None, _native_session=None):
+def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=None, provider=None, model=None, return_frames=False, prefetch_only=False, focus_start=None, focus_end=None, storyboard=False, network_budget_bytes=None, board_tiles=None, before_model=None, retain_diagnostic_raw=False, _native_session=None):
     """返回经过长度钳制的结构化文本；debug 才保存 JPEG，缓存只存分析文字。"""
     if not BV_RE.fullmatch(str(bvid or '')):return {'ok':False,'error':'BV号格式不正确'}
     home=Path(home).resolve()
@@ -1489,11 +1489,15 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
         if before_model is not None:before_model(answer)
         _record_vision_attempt(home)
         if storyboard:
-            diagnostic_attempts=[] if answer.get('debugCapture') else None
+            diagnostic_attempts=[] if answer.get('debugCapture') and retain_diagnostic_raw else None
             description,receipts=_analyze_local_storyboards(frames,model,_diagnostic_attempts=diagnostic_attempts,**({'_lab_infer':_native_session.infer} if provider=='llama.cpp' else {}))
             answer['visionBoardReceipts']=receipts
-            if len(receipts)!=len(frames) or any(r['status']!='analyzed' for r in receipts):
+            # Keep a short-lived raw sidecar for every actual model response.
+            # The host promotes it to the 7-day owner diagnostic only if its
+            # independent evidence proof fails; successful observations discard it.
+            if diagnostic_attempts is not None:
                 _save_failed_storyboard_raw(home,answer.get('debugCapture'),diagnostic_attempts)
+            if len(receipts)!=len(frames) or any(r['status']!='analyzed' for r in receipts):
                 answer.update(status='vision_incomplete',model=model,
                     visionPartialDescription=description[:4800],
                     error='并非所有分镜都得到完整、与本张时刻集合匹配的视觉回执；不作为完整视觉证据')
@@ -1519,8 +1523,9 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
         return {'ok':False,'bvid':bvid,'error':str(e)[:240]}
 
 def _save_failed_storyboard_raw(home, capture, attempts):
-    """Private short-lived handoff, never serialized in the MCP result or vision cache."""
+    """Private short-lived raw-answer handoff; only failed host proofs are promoted."""
     if not capture or not attempts or not re.fullmatch(r'[a-f0-9]{32}',str(capture.get('id',''))):return
+    if not any(isinstance(row,dict) and isinstance(row.get('text'),str) and row['text'].strip() for row in attempts):return
     try:
         root=Path(home)/'vision-perception-captures'
         folder=root/capture['id']
@@ -1630,7 +1635,7 @@ def _capture_actual_video_images(home, bvid, boards, focus_images, focus, source
 
 def _analyze_perception_impl(bvid, home, *, perception_source='preview', enabled=None, debug=False,
                        max_frames=None, provider=None, model=None, board_tiles=None, return_frames=False,
-                       focus_start=None, focus_end=None, view_depth='standard', network_budget_bytes=None, frame_budget_limit=None, before_model=None, _native_session=None):
+                       focus_start=None, focus_end=None, view_depth='standard', network_budget_bytes=None, frame_budget_limit=None, before_model=None, retain_diagnostic_raw=False, _native_session=None):
     """User-selected source: real bounded public video or existing videoshot fallback.
 
     The caller chooses the source, never an auto-escalation from missing subtitles.
@@ -1650,7 +1655,7 @@ def _analyze_perception_impl(bvid, home, *, perception_source='preview', enabled
                                max_frames=chosen, provider=provider, model=model,
                                return_frames=return_frames, focus_start=focus_start,
                                focus_end=focus_end,storyboard=board,board_tiles=board_tiles,
-                               before_model=before_model,**({'_native_session':_native_session} if _native_session is not None else {}))
+                               before_model=before_model,retain_diagnostic_raw=retain_diagnostic_raw,**({'_native_session':_native_session} if _native_session is not None else {}))
     if not BV_RE.fullmatch(str(bvid or '')):
         return {'ok':False,'status':'invalid_bvid','error':'BV号格式不正确'}
     try:
@@ -1717,7 +1722,7 @@ def _analyze_perception_impl(bvid, home, *, perception_source='preview', enabled
                                 provider=provider, model=model,
                                 return_frames=return_frames,focus_start=focus_start,
                                 focus_end=focus_end,storyboard=True,network_budget_bytes=network_budget_bytes,board_tiles=board_tiles,
-                                before_model=before_model,**({'_native_session':_native_session} if _native_session is not None else {}))
+                                before_model=before_model,retain_diagnostic_raw=retain_diagnostic_raw,**({'_native_session':_native_session} if _native_session is not None else {}))
         preview['perception_source_requested']='adaptive'
         preview['adaptive_fallback']={'reason':exc.code,'actual_source':'videoshot',
             **({'attemptedStages':list(exc.attempted_stages)} if getattr(exc,'attempted_stages',None) else {}),
@@ -1762,12 +1767,14 @@ def _analyze_perception_impl(bvid, home, *, perception_source='preview', enabled
             error='原视频分镜元数据不完整，拒绝未经逐格校验的视觉描述')
         return result
     if structured:
-        diagnostic_attempts=[] if debug and capture else None
+        diagnostic_attempts=[] if debug and capture and retain_diagnostic_raw else None
         description,receipts=_analyze_local_storyboards(
             frames,model,image_source=result['image_source'],_diagnostic_attempts=diagnostic_attempts,**({'_lab_infer':_native_session.infer} if provider=='llama.cpp' else {}))
         result['visionBoardReceipts']=receipts
-        if len(receipts)!=len(frames) or any(r['status']!='analyzed' for r in receipts):
+        # As above, defer the final retain/discard decision to the host proof gate.
+        if diagnostic_attempts is not None:
             _save_failed_storyboard_raw(home,capture,diagnostic_attempts)
+        if len(receipts)!=len(frames) or any(r['status']!='analyzed' for r in receipts):
             result.update(status='vision_incomplete',
                 visionPartialDescription=description[:4800],
                 error='真实解码画面未全部取得逐格、时间对齐的模型回执；不能当作完整视觉证据')
@@ -1818,7 +1825,7 @@ def record_vision_event(home, bvid, status, *, source='preview', ok=False, debug
         pass  # diagnostics must never prevent the read-only vision tool
 
 
-def analyze_preview(bvid, home, *, enabled=None, debug=None, max_frames=None, provider=None, model=None, return_frames=False, prefetch_only=False, focus_start=None, focus_end=None, storyboard=False, network_budget_bytes=None, board_tiles=None, before_model=None, _native_session=None):
+def analyze_preview(bvid, home, *, enabled=None, debug=None, max_frames=None, provider=None, model=None, return_frames=False, prefetch_only=False, focus_start=None, focus_end=None, storyboard=False, network_budget_bytes=None, board_tiles=None, before_model=None, retain_diagnostic_raw=False, _native_session=None):
     # The manual preview button and the actual vision tool share this receipt.
     source='manual_preview' if prefetch_only else ('video_agent_frames' if return_frames else 'vision_provider')
     with traffic_scope(home):
@@ -1827,7 +1834,7 @@ def analyze_preview(bvid, home, *, enabled=None, debug=None, max_frames=None, pr
                                      model=model,return_frames=return_frames,
                                      prefetch_only=prefetch_only,focus_start=focus_start,focus_end=focus_end,
                                      storyboard=storyboard,network_budget_bytes=network_budget_bytes,board_tiles=board_tiles,
-                                     before_model=before_model,**({'_native_session':_native_session} if _native_session is not None else {}))
+                                     before_model=before_model,retain_diagnostic_raw=retain_diagnostic_raw,**({'_native_session':_native_session} if _native_session is not None else {}))
     record_vision_event(home,bvid,result.get('status') or ('preview_failed' if not result.get('ok') else 'preview_only'),
                         source=source,ok=result.get('ok'),debug_saved=bool(result.get('debug_dir')),
                         error=result.get('error') or result.get('cacheErrorCode') or '',times=result.get('times'))

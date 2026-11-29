@@ -224,3 +224,8 @@ Planner 顶层原模型、可选注册深层回忆及原精确补看/续步模�
 测试4 未执行平台写入，但假设性请求不应被口头描述为已授权；测试5 私密回忆 unavailable 是技术未完成，不是拒绝；work: 读取 session-or-account-not-current 仍需真实宿主作用域排查，不得放宽。主人聊天凝练只处理既有 main-session-ai 普通语义记录（非 Life 反思或私信），当前合格 0 不需执行；原手动凝练按钮位于记忆参数折叠组，人生反思按钮位于“鱼鱼怎样整理这些经历？”折叠组。保留原功能与候选阈值、默认开关。架构接线未变；原债务保留，releaseReady:false。
 
 宿主参考：[工具卡 keyed slot](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/client/ui-tool/README.md)。
+
+
+## dev.132 · 宿主投影与诊断收口
+
+dev.132：修正主 Session 轮末投影 key 与 kind 一致，无附件轮次返回 null，原工具卡兼容；失败视觉原文仅限原账号限期诊断，成功删除临时原文，不进入记忆和日志导出；管理日志按明确范围打包。真实 DSH 待验。

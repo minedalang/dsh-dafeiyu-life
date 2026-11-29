@@ -31,6 +31,37 @@ class PerBoardVision(unittest.TestCase):
                                         enabled=True, model='openbmb/minicpm-v4.7:1b',debug=True)
             return output, worker.call_args_list
 
+
+    def test_raw_answer_sidecar_is_available_for_host_level_proof_failures(self):
+        source = Path(pv.__file__).read_text(encoding='utf-8')
+        for function_name in ('_analyze_preview_core', '_analyze_perception_impl'):
+            start = source.index('def ' + function_name + '(')
+            next_def = source.find('\ndef ', start + 5)
+            function_source = source[start:next_def if next_def > 0 else len(source)]
+            save = function_source.index('_save_failed_storyboard_raw(')
+            completeness = function_source.index("if len(receipts)!=len(frames) or any(r['status']!='analyzed' for r in receipts):")
+            self.assertLess(save, completeness)
+        self.assertIn("diagnostic_attempts=[] if answer.get('debugCapture') and retain_diagnostic_raw else None", source)
+        self.assertIn("diagnostic_attempts=[] if debug and capture and retain_diagnostic_raw else None", source)
+        dsh = (ROOT / 'lib' / 'vision_dsh.py').read_text(encoding='utf-8')
+        save = dsh.index("_save_failed_storyboard_raw(home,observed['debugCapture']")
+        completeness = dsh.index('if not complete:', save)
+        self.assertLess(save, completeness)
+        self.assertIn("if retain_diagnostic_raw and debug_capture and observed.get('debugCapture'):", dsh)
+        mcp = (ROOT / 'vendor' / 'bilibili-mcp' / 'mcp_server.py').read_text(encoding='utf-8')
+        self.assertIn('retain_diagnostic_raw=capture_for_gallery is True', mcp)
+
+        capture = {'id': 'b' * 32, 'bvid': 'BV1234567890', 'kind': 'storyboard', 'createdAt': 123}
+        raw = 'R1C1：模型返回的完整原始描述。'
+        attempts = [{'path': 'paired', 'boardIndices': [1], 'text': raw, 'truncated': False}]
+        with TemporaryDirectory() as home:
+            root = Path(home) / 'vision-perception-captures' / capture['id']
+            root.mkdir(parents=True)
+            (root / 'receipt.json').write_text(json.dumps(capture), encoding='utf-8')
+            pv._save_failed_storyboard_raw(home, capture, attempts)
+            saved = json.loads((root / 'failed-storyboard.vision').read_text(encoding='utf-8'))
+            self.assertEqual(saved['attempts'][0]['text'], raw)
+
     def test_host_binds_exact_cells_to_fractional_sample_clocks(self):
         boards=[{'rank':j,'second':6010.4+j*13,'tile_count':12,'bytes':bytes([65+j]),
                  'tile_times':[6010.4+j*13+i for i in range(12)],'grid_cols':4,'grid_rows':3} for j in range(2)]
