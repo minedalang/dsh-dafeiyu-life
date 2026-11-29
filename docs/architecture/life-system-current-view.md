@@ -40,9 +40,9 @@
 %% dev.84：确认回复仅保留原真实接触弱观察，表达/耐心/边界不按词语计分，原反思提案与证据核验保留；社交异步语义回忆的公开视频命中不再被固定语言门禁否决，原实时域、预算、排除与安全过滤不变。
 %% dev.83：退役入站关键词情绪旁路，复用原主 Session 自主 feel、主人私信确认投递及社交模型情绪；主人私信待办提示按原权限提供，移除句式猜测任务/口头承诺回退，原结构化提案与证据/意愿门禁不变。
 %% dev.82：可信人物定位只作候选；原 Life 同次语义确认与意愿；澄清仅下一有效轮次语境；主人私信原社交模型理解诊断追问，其他渠道隔离不变。
-%% dev.81：可信私下主人默认自然表达、明确追问可获有效脱敏诊断；其他人及公开渠道输入隔离与外发检查；B站无 work:，原意愿/权限不变。
+%% dev.81：可信私下主人默认自然表达、明确追问可获有效脱敏诊断；其他人及公开渠道输入隔离与外发检查；B站不识别 /work，原意愿/权限不变。
 %% dev.80：真实主 Session 精确主人自身私信委托使用原单轮 claim 和共享读执行，不投意愿；其余原权限、意愿与非主 Session 表达边界不变。
-%% dev.79：原 Life Voice 与私密回执角色投影；社交未同意披露的续写隔离旧草稿/记忆；技术标记阻断外发。仅有效主 Session work: 允许技术呈现，B站无工作命令，原权限及意愿不变；全工具覆盖尚未完成。
+%% dev.79：原 Life Voice 与私密回执角色投影；社交未同意披露的续写隔离旧草稿/记忆；技术标记阻断外发。历史 dev.79 主 Session work: 仅技术呈现（dev.135 已退役）；当前由 DSH 原生 /work 强制任务取代，B站无工作命令。
 %% dev.76：原分享真实回执单独登记，完整采样/有效缓存退出待考虑分享，局部/字幕不冒充完成；独立好奇线索保持自主选择。后台原 Life 回忆菜单可考虑最多3个清晰公开精确局部缺口，先查详情再自愿补看，账号/来源/时间/预算/原意愿门禁保留；不新增任务池、不改写旧经历。
 %% dev.75：真实部分格子经原事件/Gateway 保存有限浅层笔记与采样足迹，永久档案剥离；原撤销保护，非完整视觉或深层准入。原主 Session 明确公开缺口候选复用原补看意愿、来源及租约；无自动任务或新增权限，其他渠道跨轮仍待接线。
 %% dev.74：同源覆盖区分采样/描述/缺口；主 Session 观看最终只读投影去重，内部原回执与完整准入不变，低清复查候选时间分层去重。
@@ -717,6 +717,16 @@ episodeContinuation -.-> decisionBoundary57
 %% dev.95: V2 native image acceptance uses the managed runtime; round closure waits for admitted observation exit; Life gates unchanged.
 
   reflectDetail27 -.->|原反思首轮与深层续步| sharedCycle103
+
+%% dev.135 主 Session 双模式入口
+%% @code mainSessionWorkCommand135 | lib/main-session-work-command.mjs | registerMainSessionWorkCommand
+mainSessionWorkCommand135["DSH 原生 /work 命令：仅绑定主 Agent，command/run + createUserMessage + agent.steer"]
+%% @code mainSessionWorkBinding135 | lib/main-session-work-command.mjs | trustedMainSessionWorkCommandId
+mainSessionWorkBinding135["真实命令来源绑定：commandId 与当前 claimed owner turn 一致"]
+%% @code mainSessionWorkScope135 | lib/life-willingness.mjs | verifyOwnerWorkScope
+mainSessionWorkScope135["/work 范围核验：不做 Life 意愿投票，保留目标/账号/渠道/平台门禁"]
+mainSessionWorkCommand135 --> mainSessionWorkBinding135 --> mainSessionWorkScope135
+mainSessionWorkBinding135 -->|普通模式| intentions
 ```
 
 ## 二、八类候选细目
@@ -757,9 +767,9 @@ episodeContinuation -.-> decisionBoundary57
 %% dev.84：确认回复仅保留原真实接触弱观察，表达/耐心/边界不按词语计分，原反思提案与证据核验保留；社交异步语义回忆的公开视频命中不再被固定语言门禁否决，原实时域、预算、排除与安全过滤不变。
 %% dev.83：退役入站关键词情绪旁路，复用原主 Session 自主 feel、主人私信确认投递及社交模型情绪；主人私信待办提示按原权限提供，移除句式猜测任务/口头承诺回退，原结构化提案与证据/意愿门禁不变。
 %% dev.82：可信人物定位只作候选；原 Life 同次语义确认与意愿；澄清仅下一有效轮次语境；主人私信原社交模型理解诊断追问，其他渠道隔离不变。
-%% dev.81：可信私下主人默认自然表达、明确追问可获有效脱敏诊断；其他人及公开渠道输入隔离与外发检查；B站无 work:，原意愿/权限不变。
+%% dev.81：可信私下主人默认自然表达、明确追问可获有效脱敏诊断；其他人及公开渠道输入隔离与外发检查；B站不识别 /work，原意愿/权限不变。
 %% dev.80：真实主 Session 精确主人自身私信委托使用原单轮 claim 和共享读执行，不投意愿；其余原权限、意愿与非主 Session 表达边界不变。
-%% dev.79：原 Life Voice 与私密回执角色投影；社交未同意披露的续写隔离旧草稿/记忆；技术标记阻断外发。仅有效主 Session work: 允许技术呈现，B站无工作命令，原权限及意愿不变；全工具覆盖尚未完成。
+%% dev.79：原 Life Voice 与私密回执角色投影；社交未同意披露的续写隔离旧草稿/记忆；技术标记阻断外发。历史 dev.79 主 Session work: 仅技术呈现（dev.135 已退役）；当前由 DSH 原生 /work 强制任务取代，B站无工作命令。
 %% dev.76：原分享真实回执单独登记，完整采样/有效缓存退出待考虑分享，局部/字幕不冒充完成；独立好奇线索保持自主选择。后台原 Life 回忆菜单可考虑最多3个清晰公开精确局部缺口，先查详情再自愿补看，账号/来源/时间/预算/原意愿门禁保留；不新增任务池、不改写旧经历。
 %% dev.75：真实部分格子经原事件/Gateway 保存有限浅层笔记与采样足迹，永久档案剥离；原撤销保护，非完整视觉或深层准入。原主 Session 明确公开缺口候选复用原补看意愿、来源及租约；无自动任务或新增权限，其他渠道跨轮仍待接线。
 %% dev.74：同源覆盖区分采样/描述/缺口；主 Session 观看最终只读投影去重，内部原回执与完整准入不变，低清复查候选时间分层去重。
@@ -1118,6 +1128,14 @@ planner -.-> candidateDecision57
 %% dev.95: V2 native image acceptance uses the managed runtime; round closure waits for admitted observation exit; Life gates unchanged.
 
   reflectDetail27 -.->|原反思首轮与深层续步| sharedCycle103
+
+%% dev.135 普通渐进式意愿与强制工作模式
+%% @code ordinaryObservationPhase135 | lib/long-term-memory.mjs | grantObservationPhase
+ordinaryObservationPhase135["普通模式：观察清单获准后，绑定一项精确 id + file 详情与附件阶段"]
+%% @code mainSessionWorkScope135 | lib/life-willingness.mjs | verifyOwnerWorkScope
+mainSessionWorkScope135["/work：跳过 Life 接受/拒绝/延期，独立核验每个私密/外部动作范围"]
+ordinaryObservationPhase135 -->|同一观察阶段| verified
+mainSessionWorkScope135 -->|强制工作委托| intentions
 ```
 
 ## 三、可信回执与记忆闭环
@@ -1158,9 +1176,9 @@ planner -.-> candidateDecision57
 %% dev.84：确认回复仅保留原真实接触弱观察，表达/耐心/边界不按词语计分，原反思提案与证据核验保留；社交异步语义回忆的公开视频命中不再被固定语言门禁否决，原实时域、预算、排除与安全过滤不变。
 %% dev.83：退役入站关键词情绪旁路，复用原主 Session 自主 feel、主人私信确认投递及社交模型情绪；主人私信待办提示按原权限提供，移除句式猜测任务/口头承诺回退，原结构化提案与证据/意愿门禁不变。
 %% dev.82：可信人物定位只作候选；原 Life 同次语义确认与意愿；澄清仅下一有效轮次语境；主人私信原社交模型理解诊断追问，其他渠道隔离不变。
-%% dev.81：可信私下主人默认自然表达、明确追问可获有效脱敏诊断；其他人及公开渠道输入隔离与外发检查；B站无 work:，原意愿/权限不变。
+%% dev.81：可信私下主人默认自然表达、明确追问可获有效脱敏诊断；其他人及公开渠道输入隔离与外发检查；B站不识别 /work，原意愿/权限不变。
 %% dev.80：真实主 Session 精确主人自身私信委托使用原单轮 claim 和共享读执行，不投意愿；其余原权限、意愿与非主 Session 表达边界不变。
-%% dev.79：原 Life Voice 与私密回执角色投影；社交未同意披露的续写隔离旧草稿/记忆；技术标记阻断外发。仅有效主 Session work: 允许技术呈现，B站无工作命令，原权限及意愿不变；全工具覆盖尚未完成。
+%% dev.79：原 Life Voice 与私密回执角色投影；社交未同意披露的续写隔离旧草稿/记忆；技术标记阻断外发。历史 dev.79 主 Session work: 仅技术呈现（dev.135 已退役）；当前由 DSH 原生 /work 强制任务取代，B站无工作命令。
 %% dev.76：原分享真实回执单独登记，完整采样/有效缓存退出待考虑分享，局部/字幕不冒充完成；独立好奇线索保持自主选择。后台原 Life 回忆菜单可考虑最多3个清晰公开精确局部缺口，先查详情再自愿补看，账号/来源/时间/预算/原意愿门禁保留；不新增任务池、不改写旧经历。
 %% dev.75：真实部分格子经原事件/Gateway 保存有限浅层笔记与采样足迹，永久档案剥离；原撤销保护，非完整视觉或深层准入。原主 Session 明确公开缺口候选复用原补看意愿、来源及租约；无自动任务或新增权限，其他渠道跨轮仍待接线。
 %% dev.74：同源覆盖区分采样/描述/缺口；主 Session 观看最终只读投影去重，内部原回执与完整准入不变，低清复查候选时间分层去重。
@@ -1583,6 +1601,17 @@ planner -.-> sharedCycle103 --> liveDecision57
 %% dev.95: V2 native image acceptance uses the managed runtime; round closure waits for admitted observation exit; Life gates unchanged.
 
   reflectDetail27 -.->|原反思首轮与深层续步| sharedCycle103
+
+%% dev.135 阶段回执与范围证据
+%% @code workEvidenceBinding135 | lib/long-term-memory.mjs | recordWorkEvidence
+workEvidenceBinding135["/work 只记录已核验目标元数据作为后续范围证据，不复制私密正文"]
+%% @code ordinaryObservationPhase135 | lib/long-term-memory.mjs | consumeObservationPhase
+ordinaryObservationPhase135["普通模式观察阶段凭据：同轮、同账号、一项精确详情读取"]
+workEvidenceBinding135 --> verified
+ordinaryObservationPhase135 --> verified
+%% @code recallCursorPhase135 | lib/long-term-memory.mjs | grantRecallContinuation
+recallCursorPhase135["同一深层详情的签名 nextCursor 连续页：固定目标与账号，逐页前进"]
+recallCursorPhase135 --> verified
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -1623,9 +1652,9 @@ planner -.-> sharedCycle103 --> liveDecision57
 %% dev.84：确认回复仅保留原真实接触弱观察，表达/耐心/边界不按词语计分，原反思提案与证据核验保留；社交异步语义回忆的公开视频命中不再被固定语言门禁否决，原实时域、预算、排除与安全过滤不变。
 %% dev.83：退役入站关键词情绪旁路，复用原主 Session 自主 feel、主人私信确认投递及社交模型情绪；主人私信待办提示按原权限提供，移除句式猜测任务/口头承诺回退，原结构化提案与证据/意愿门禁不变。
 %% dev.82：可信人物定位只作候选；原 Life 同次语义确认与意愿；澄清仅下一有效轮次语境；主人私信原社交模型理解诊断追问，其他渠道隔离不变。
-%% dev.81：可信私下主人默认自然表达、明确追问可获有效脱敏诊断；其他人及公开渠道输入隔离与外发检查；B站无 work:，原意愿/权限不变。
+%% dev.81：可信私下主人默认自然表达、明确追问可获有效脱敏诊断；其他人及公开渠道输入隔离与外发检查；B站不识别 /work，原意愿/权限不变。
 %% dev.80：真实主 Session 精确主人自身私信委托使用原单轮 claim 和共享读执行，不投意愿；其余原权限、意愿与非主 Session 表达边界不变。
-%% dev.79：原 Life Voice 与私密回执角色投影；社交未同意披露的续写隔离旧草稿/记忆；技术标记阻断外发。仅有效主 Session work: 允许技术呈现，B站无工作命令，原权限及意愿不变；全工具覆盖尚未完成。
+%% dev.79：原 Life Voice 与私密回执角色投影；社交未同意披露的续写隔离旧草稿/记忆；技术标记阻断外发。历史 dev.79 主 Session work: 仅技术呈现（dev.135 已退役）；当前由 DSH 原生 /work 强制任务取代，B站无工作命令。
 %% dev.76：原分享真实回执单独登记，完整采样/有效缓存退出待考虑分享，局部/字幕不冒充完成；独立好奇线索保持自主选择。后台原 Life 回忆菜单可考虑最多3个清晰公开精确局部缺口，先查详情再自愿补看，账号/来源/时间/预算/原意愿门禁保留；不新增任务池、不改写旧经历。
 %% dev.75：真实部分格子经原事件/Gateway 保存有限浅层笔记与采样足迹，永久档案剥离；原撤销保护，非完整视觉或深层准入。原主 Session 明确公开缺口候选复用原补看意愿、来源及租约；无自动任务或新增权限，其他渠道跨轮仍待接线。
 %% dev.74：同源覆盖区分采样/描述/缺口；主 Session 观看最终只读投影去重，内部原回执与完整准入不变，低清复查候选时间分层去重。
@@ -2012,4 +2041,12 @@ sharedCycle103 --> decisionScope57
 %% dev.95: V2 native image acceptance uses the managed runtime; round closure waits for admitted observation exit; Life gates unchanged.
 
   reflectDetail27 -.->|原反思首轮与深层续步| sharedCycle103
+
+%% dev.135 任务连续性与渐进决策
+%% @code mainSessionWorkExecution135 | lib/life-agent-read-runtime.mjs | owner-work-scope-mismatch
+mainSessionWorkExecution135["/work 多工具连续执行：无 Life 否决，真实技术阻断/主人取消时停止"]
+%% @code ordinaryProgressiveOutcome135 | lib/long-term-memory.mjs | privateReadClosed
+ordinaryProgressiveOutcome135["普通模式阶段拒绝/延期：保留此前成果，不回滚，不换工具绕过"]
+mainSessionWorkExecution135 --> episode
+ordinaryProgressiveOutcome135 --> episode
 ```

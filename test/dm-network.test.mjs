@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { listSessions, fetchMsgs, readOwnerConversation } from '../lib/dm.mjs';
-import {executeMainSessionPrivateRead,ownerTurnMode,projectPrivateReadForRole,projectBoundPrivateReadForRole} from '../lib/life-agent-read-runtime.mjs';
+import {executeMainSessionPrivateRead,executeMainSessionOwnerWrite,projectPrivateReadForRole,projectBoundPrivateReadForRole} from '../lib/life-agent-read-runtime.mjs';
 import {createLifeWillingness} from '../lib/life-willingness.mjs';
 import {resolveSessionDmTarget} from '../lib/manual-dm-contact.mjs';
 import {mkdtempSync,rmSync,readFileSync,readdirSync} from 'node:fs';
@@ -131,16 +131,16 @@ test('dev78 role presentation retains genuine choice but omits internal reason a
  assert.equal(projectPrivateReadForRole({ok:false,reason:'contact-needs-clarification',suggestedName:'老大'}).suggestedName,'老大')
  assert.equal(projectPrivateReadForRole({ok:false,reason:'invalid-detail-selector'}).reason,'invalid-detail-selector')
  const success={ok:true,messages:[{text:'实际正文'}]};assert.equal(projectPrivateReadForRole(success),success)
- assert.equal(ownerTurnMode('work: 看看私信'),'work');for(const s of [' work: 看看私信','引用 work: 看看私信','work:','WORK: 查看','\nwork: 查看'])assert.equal(ownerTurnMode(s),'life')
+ assert.equal(projectPrivateReadForRole({ok:false,reason:'life-private-read-declined',lifeAction:'skip'},'life').choice,'prefer-not-to-share')
 })
 
 
 test('dev78 resolved owner and configured alias enter the original precise willingness gate; work is not a bypass',async t=>{
- const home=mkdtempSync(join(tmpdir(),'dev78-private-resolved-'));t.after(()=>rmSync(home,{recursive:true,force:true}));let reads=0,models=0,answer='skip',current=true,request='work: 查看我和你的私信'
+ const home=mkdtempSync(join(tmpdir(),'dev78-private-resolved-'));t.after(()=>rmSync(home,{recursive:true,force:true}));let reads=0,models=0,answer='skip',current=true,request='查看我和你的私信'
  const actor=createLifeWillingness({dataDir:home,getAccountTag:()=> 'a'.repeat(16),getContext:()=>({voice:'鱼鱼'}),invokeModel:async()=>{models++;return JSON.stringify({action:answer,candidateId:'private-read',reason:'自主选择'})}})
  const resolve=contact=>resolveSessionDmTarget({request,contact,ownerUid:'42',accountUid:'7',runtimeDir:home,roster:[{uid:'43',name:'老大'}]})
  const run=async contact=>{const target=resolve(contact);if(!target.ok)return target;return readOwnerConversation({talker_uid:target.uid,limit:10,confirm:true},{accountUid:'7',isCurrent:()=>current&&resolve(contact).uid===target.uid,readConversation:async uid=>{reads++;return [{fromMe:false,text:'仅在同意后读取 '+uid}]},chooseRead:({uid,limit,read})=>executeMainSessionPrivateRead({willingness:actor,isCurrent:()=>current&&resolve(contact).uid===target.uid,claim:()=>true,request,uid,limit,read})})}
- const refusal=await run('owner');assert.equal(refusal.lifeAction,'skip');assert.equal(models,1);assert.equal(reads,0);assert.equal(projectPrivateReadForRole(refusal,ownerTurnMode(request)).reason,'life-private-read-declined')
+ const refusal=await run('owner');assert.equal(refusal.lifeAction,'skip');assert.equal(models,1);assert.equal(reads,0);assert.equal(projectPrivateReadForRole(refusal,'life').choice,'prefer-not-to-share')
  request='看看老大的私信';answer='act';const result=await run('老大');assert.equal(result.ok,true);assert.equal(result.talker_uid,'43');assert.equal(reads,1)
  request='看看陌生人的私信';assert.equal((await run('陌生人')).ok,false);assert.equal(models,2);assert.equal(reads,1)
  current=false;request='看看我和你的私信';assert.equal((await run('owner')).ok,false);assert.equal(reads,1)
@@ -204,6 +204,99 @@ test('dev82 semantic DM admission: the actual Life model confirms target before 
  assert.equal(reads,3)
  live=false;assert.equal((await run('我们聊过的话')).ok,false);assert.equal(reads,3)
  assert.equal(actor.status().admission.held,false)
+})
+
+test('dev135 /work private reads bypass Life voting but require a current task-scope match',async t=>{
+ const home=mkdtempSync(join(tmpdir(),'dev135-work-read-'));t.after(()=>rmSync(home,{recursive:true,force:true}))
+ let lifeVotes=0,scopeChecks=0,reads=0,live=true,answer=true
+ const actor=createLifeWillingness({dataDir:home,getAccountTag:()=> 'a'.repeat(16),getContext:()=>({voice:'鱼鱼'}),invokeModel:async prompt=>{
+   scopeChecks++;assert.match(prompt,/不是 Life 意愿层/);assert.match(prompt,/当前认证主人 \/work 原始任务/)
+   return JSON.stringify({matches:answer})
+ }})
+ const ownerTurn=Object.assign(()=>live,{mode:'work',request:'重新发给我刚刚分享的那张图片',workEvidence:()=>[{tool:'dafeiyu_recent_observations',observations:[{id:'obs-1',file:'focus-00.jpg'}]}],recordWorkEvidence(){}})
+ const result=await executeMainSessionPrivateRead({willingness:{...actor,decide:async()=>{lifeVotes++;throw Error('Life vote must not run')}},
+   isCurrent:()=>live,claim:()=>true,settleClaim:()=>{},request:ownerTurn.request,ownerTurn,
+   tool:'dafeiyu_observation_detail',args:{id:'obs-1',file:'focus-00.jpg'},read:async args=>{reads++;assert.deepEqual(args,{id:'obs-1',file:'focus-00.jpg'});return {ok:true,id:'obs-1',file:'focus-00.jpg'}}})
+ assert.equal(result.ok,true);assert.equal(lifeVotes,0);assert.equal(scopeChecks,0);assert.equal(reads,1)
+ answer=false
+ const outOfScope=await executeMainSessionPrivateRead({willingness:actor,isCurrent:()=>live,claim:()=>true,request:ownerTurn.request,ownerTurn,
+   tool:'dafeiyu_memory_recall',args:{query:'与当前图片无关的私人记忆'},read:async()=>{reads++;return {ok:true}}})
+ assert.equal(outOfScope.reason,'owner-work-scope-mismatch');assert.equal(reads,1);assert.equal(lifeVotes,0);assert.equal(scopeChecks,1)
+ live=false
+ const stale=await executeMainSessionPrivateRead({willingness:actor,isCurrent:()=>live,claim:()=>true,request:ownerTurn.request,ownerTurn,
+   tool:'dafeiyu_observation_detail',args:{id:'obs-1',file:'focus-00.jpg'},read:async()=>{reads++;return {ok:true}}})
+ assert.equal(stale.ok,false);assert.equal(reads,1)
+})
+
+test('dev135 ordinary mode makes one Life decision for a selected observation phase, then reuses it only for one exact detail',async t=>{
+ let decisions=0,reads=0,phaseTargets=new Set(),phaseUsed=new Set(),live=true,secondAction='defer'
+ const ownerTurn=Object.assign(()=>live,{mode:'life',request:'把刚刚那张图片重新发给我',
+  grantObservationPhase:(tool,result)=>{if(tool!=='dafeiyu_recent_observations'||result?.ok!==true)return false;for(const row of result.rows||[])for(const image of row.images||[])phaseTargets.add(JSON.stringify([row.id,image.file]));return phaseTargets.size>0},
+  consumeObservationPhase:target=>{const key=JSON.stringify([target?.args?.id||'',target?.args?.file||'']);if(phaseUsed.size||!phaseTargets.has(key)||!live)return false;phaseUsed.add(key);return true}})
+ const willingness={decide:async()=>{decisions++;return decisions===1?{ok:true,candidateId:'private-read',proof:'proof-1'}:{ok:false,voluntary:true,action:secondAction}},
+  verify:()=>({ok:true}),receipt:()=>({ok:true})}
+ const list=await executeMainSessionPrivateRead({willingness,isCurrent:()=>live,claim:()=>true,settleClaim:()=>{},request:ownerTurn.request,ownerTurn,
+  tool:'dafeiyu_recent_observations',args:{limit:4},read:async()=>{reads++;return {ok:true,rows:[{id:'obs-1',images:[{file:'focus-00.jpg'}]}]}}})
+ assert.equal(list.ok,true);assert.equal(decisions,1);assert.equal(reads,1)
+ const detail=await executeMainSessionPrivateRead({willingness,isCurrent:()=>live,claim:()=>true,settleClaim:()=>{},request:ownerTurn.request,ownerTurn,
+  tool:'dafeiyu_observation_detail',args:{id:'obs-1',file:'focus-00.jpg'},read:async args=>{reads++;assert.equal(args.id,'obs-1');return {ok:true,id:args.id,file:args.file}}})
+ assert.equal(detail.ok,true);assert.equal(decisions,1);assert.equal(reads,2)
+ secondAction='defer'
+ const other=await executeMainSessionPrivateRead({willingness,isCurrent:()=>live,claim:()=>true,settleClaim:()=>{},request:ownerTurn.request,ownerTurn,
+  tool:'dafeiyu_observation_detail',args:{id:'obs-2',file:'focus-01.jpg'},read:async()=>{reads++;return {ok:true}}})
+ assert.equal(other.lifeAction,'defer');assert.equal(decisions,2);assert.equal(reads,2)
+})
+
+test('dev135 ordinary Life-approved video-detail cursor pages reuse one exact private-read phase',async t=>{
+ let decisions=0,reads=0,live=true,continuation=null
+ const base={query:'回忆刚才的视频画面',detail_bvid:'BV1234567890',detail_start_ms:0,detail_end_ms:8000,detail_budget_bytes:4096}
+ const withoutCursor=args=>{const row={...args};delete row.detail_cursor;delete row.detail_budget_bytes;return row}
+ const ownerTurn=Object.assign(()=>live,{mode:'life',request:'回忆刚才的视频画面',
+  grantRecallContinuation:(tool,target,result)=>{if(tool!=='dafeiyu_life_recall'||result?.ok!==true||!result.hasMore||!result.nextCursor)return false;continuation={base:withoutCursor(target.args),expected:result.nextCursor,pending:false,pages:0};return true},
+  consumeRecallContinuation:target=>{if(!live||target?.tool!=='dafeiyu_life_recall'||!continuation||continuation.pending||continuation.pages>=12||target.args.detail_cursor!==continuation.expected||JSON.stringify(withoutCursor(target.args))!==JSON.stringify(continuation.base))return false;continuation.pending=true;return true},
+  advanceRecallContinuation:(target,result)=>{if(!continuation?.pending)return false;continuation.pending=false;if(result?.ok&&result.hasMore&&result.nextCursor){continuation.expected=result.nextCursor;continuation.pages++;return true}continuation=null;return result?.ok===true}})
+ const willingness={decide:async()=>{decisions++;return decisions===1?{ok:true,candidateId:'private-read',proof:'recall-proof'}:{ok:false,voluntary:true,action:'defer'}},verify:()=>({ok:true}),receipt:()=>({ok:true})}
+ const first=await executeMainSessionPrivateRead({willingness,isCurrent:()=>live,claim:()=>true,settleClaim:()=>{},request:ownerTurn.request,ownerTurn,
+  tool:'dafeiyu_life_recall',args:base,read:async args=>{reads++;assert.deepEqual(args,base);return {ok:true,recallPage:true,hasMore:true,nextCursor:'signed-cursor-1',fragments:[{content:'第一页'}]}}})
+ assert.equal(first.ok,true);assert.equal(decisions,1);assert.equal(reads,1)
+ const nextArgs={...base,detail_budget_bytes:8192,detail_cursor:'signed-cursor-1'}
+ const second=await executeMainSessionPrivateRead({willingness,isCurrent:()=>live,claim:()=>true,settleClaim:()=>{},request:ownerTurn.request,ownerTurn,
+  tool:'dafeiyu_life_recall',args:nextArgs,read:async args=>{reads++;assert.equal(args.detail_cursor,'signed-cursor-1');return {ok:true,recallPage:true,hasMore:false,fragments:[{content:'第二页'}]}}})
+ assert.equal(second.ok,true);assert.equal(decisions,1);assert.equal(reads,2)
+ const wrong=await executeMainSessionPrivateRead({willingness,isCurrent:()=>live,claim:()=>true,settleClaim:()=>{},request:ownerTurn.request,ownerTurn,
+  tool:'dafeiyu_life_recall',args:{...base,detail_cursor:'unrelated-cursor'},read:async()=>{reads++;return {ok:true}}})
+ assert.equal(wrong.lifeAction,'defer');assert.equal(decisions,2);assert.equal(reads,2)
+})
+
+test('dev135 /work external writes skip Life willingness but verify exact task scope and actual dispatch receipt',async t=>{
+ const home=mkdtempSync(join(tmpdir(),'dev135-work-write-'));t.after(()=>rmSync(home,{recursive:true,force:true}))
+ let lifeVotes=0,scopeChecks=0,dispatches=0,live=true,match=true,settled=[]
+ const actor=createLifeWillingness({dataDir:home,getAccountTag:()=> 'b'.repeat(16),getContext:()=>({voice:'鱼鱼'}),invokeModel:async prompt=>{
+   scopeChecks++;assert.match(prompt,/外部写入必须核对动作、目标、接收者/);return JSON.stringify({matches:match})
+ }})
+ const args={bvid:'BV19SJi6VEj1',reason:'主人要求点赞'}
+ const ownerTurn=Object.assign(()=>live,{mode:'work',writeRequest:'/work 给 BV19SJi6VEj1 点赞',workEvidence:()=>[],claimWrite:()=>true,settleWrite:ok=>settled.push(ok)})
+ const result=await executeMainSessionOwnerWrite({willingness:{...actor,decide:async()=>{lifeVotes++;throw Error('Life vote must not run')},verify:()=>{lifeVotes++;throw Error('Life proof must not run')},receipt:()=>{lifeVotes++;throw Error('Life receipt must not run')}},
+  ownerTurn,isCurrent:()=>live,tool:'bili_video_like_manual',args,dispatch:async(tool,payload,{beforeDispatch})=>{
+   assert.equal(tool,'bili_video_like_manual');assert.deepEqual(payload,args);assert.equal(beforeDispatch(tool,payload),true);dispatches++;return {ok:true,liked:true,bvid:args.bvid}
+  }})
+ assert.equal(result.ok,true);assert.equal(dispatches,1);assert.equal(scopeChecks,1);assert.equal(lifeVotes,0);assert.deepEqual(settled,[true])
+ match=false;settled=[]
+ const denied=await executeMainSessionOwnerWrite({willingness:actor,ownerTurn,isCurrent:()=>live,tool:'bili_video_like_manual',args,
+  dispatch:async()=>{dispatches++;return {ok:true,liked:true,bvid:args.bvid}}})
+ assert.equal(denied.reason,'owner-work-scope-mismatch');assert.equal(dispatches,1);assert.deepEqual(settled,[false])
+})
+
+test('dev135 work-scope verifier is not a Life vote and fails closed on malformed or stale output',async t=>{
+ const home=mkdtempSync(join(tmpdir(),'dev135-work-scope-'));t.after(()=>rmSync(home,{recursive:true,force:true}))
+ let answer='{"matches":true}',live=true,calls=0
+ const actor=createLifeWillingness({dataDir:home,getAccountTag:()=> 'c'.repeat(16),getContext:()=>({}),invokeModel:async()=>{calls++;return answer}})
+ const input={request:'学习剪辑并制作方案',action:{kind:'private-read',tool:'dafeiyu_memory_recall',target:{query:'剪辑软件'}},evidence:[],isCurrent:()=>live}
+ assert.equal(await actor.verifyOwnerWorkScope(input),true)
+ answer='{"matches":true,"reason":"maybe"}';assert.equal(await actor.verifyOwnerWorkScope(input),false)
+ answer='not json';assert.equal(await actor.verifyOwnerWorkScope(input),false)
+ answer='{"matches":true}';live=false;assert.equal(await actor.verifyOwnerWorkScope(input),false)
+ assert.equal(calls,3);assert.equal(actor.status().admission.held,false)
 })
 
 // The real HTTP adapter must keep the original owner scope through the shared
