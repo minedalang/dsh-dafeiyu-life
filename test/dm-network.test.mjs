@@ -222,3 +222,25 @@ test('dev113 owner DM scope is rechecked at each actual HTTP dispatch, including
   live=true;mode='normal';const result=await read();assert.equal(result.ok,true);assert.equal(result.messages[0].text,'真实夹具私信');assert.equal(calls,2);assert.equal(acquires,3)
  }finally{globalThis.fetch=original}
 })
+
+test('dev118 role projection never passes adapter error prose or arbitrary detail fields; pagination remains usable',()=>{
+ const current=Object.assign(()=>true,{mode:'life'}),work=Object.assign(()=>true,{mode:'work'})
+ const raw={ok:false,reason:'detail-budget-too-small',minimumBytes:5000,totalFragments:2,budgetBytes:4096,recallPage:true,hasMore:true,error:'PRIVATE_DEV118_RAW',body:'PRIVATE_DEV118_BODY',note:'PRIVATE_DEV118_NOTE'}
+ const view=projectBoundPrivateReadForRole(raw,current)
+ assert.equal(view.minimumBytes,5000);assert.equal(view.hasMore,true);assert.equal(view.reason,'detail-budget-too-small');assert.doesNotMatch(JSON.stringify(view),/PRIVATE_DEV118/)
+ assert.equal(projectBoundPrivateReadForRole(raw,work),raw)
+ const adapter={error:'PRIVATE_DEV118_UPSTREAM_ERROR'}
+ const failure=projectBoundPrivateReadForRole(adapter,current)
+ assert.equal(failure.choice,'unavailable');assert.equal(failure.ownerDiagnostic.status,'not-completed');assert.doesNotMatch(JSON.stringify(failure),/PRIVATE_DEV118/)
+ assert.equal(projectPrivateReadForRole({ok:false,reason:'detail-PRIVATE_DEV118_SECRET'}).choice,'unavailable')
+ const actualEmpty={medias:[]};assert.equal(projectPrivateReadForRole(actualEmpty),actualEmpty)
+})
+
+test('dev118 explicit failed private adapter does not settle a successful disclosure',async()=>{
+ const receipts=[],claims=[];const proof={id:'fixture'}
+ const actor={decide:async()=>({ok:true,candidateId:'private-read',proof}),verify:()=>({ok:true}),receipt:(_p,r)=>{receipts.push(r.status);return {ok:true}}}
+ const run=value=>executeMainSessionPrivateRead({willingness:actor,isCurrent:()=>true,claim:()=>true,settleClaim:delivered=>claims.push(delivered),request:'查指定收藏夹',tool:'bili_favorite_content',args:{media_id:123},read:async()=>value})
+ for(const value of [{ok:false,reason:'fixture'},{error:'fixture'}])assert.deepEqual(await run(value),value)
+ const empty={medias:[]};assert.deepEqual(await run(empty),empty)
+ assert.deepEqual(receipts,['failed','failed','verified']);assert.deepEqual(claims,[false,false,true])
+})

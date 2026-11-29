@@ -94,3 +94,32 @@ test('dev100 MCP proof is consumed after startup, immediately before the actual 
  const result=await client.call('bili_reply_manual',{text:'exact'},{beforeRequest:(name,args)=>{assert.equal(name,'bili_reply_manual');assert.equal(args.text,'exact');current=false;return true}})
  assert.equal(result.ok,true);assert.equal(writes,1);assert.deepEqual(seen[0].params,{name:'bili_reply_manual',arguments:{text:'exact'}})
 })
+
+test('dev118 actual read adapter preserves exact object IDs and never calls MCP for invalid targets',async()=>{
+ const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const end=source.indexOf('// Private content is never mounted')
+ const originalStart=source.indexOf('  const readTool = (spec) => {')
+ const helperStart=source.lastIndexOf('  // An object identity is not a page-size preference:',originalStart)
+ const adapter=source.slice(helperStart>=0?helperStart:originalStart,end)
+ const tools={},calls=[]
+ new Function('tool','call','refreshCfg','cfg','hasCredential',adapter)(spec=>tools[spec.name]=spec,async(name,args)=>{calls.push({name,args});return {ok:true}},()=>{},{masterEnabled:true},()=>true)
+ for(const [name,key] of [['bili_user_info','uid'],['bili_user_videos','uid'],['bili_comment_thread','root'],['bili_favorite_content','media_id']]){
+  for(const value of [undefined,0,-2,1.5,NaN,Number.MAX_SAFE_INTEGER+1,true,'bad']){
+   const before=calls.length;const result=await tools[name].execute({[key]:value,bvid:BV});assert.equal(result.ok,false,`${name}/${value}`);assert.equal(calls.length,before)
+  }
+  await tools[name].execute({[key]:12345,bvid:BV});assert.equal(calls.at(-1).args[key],12345)
+ }
+ for(const [name,key] of [['bili_favorite_lists','uid'],['bili_comment_thread','target_rpid']]){
+  const before=calls.length;assert.equal((await tools[name].execute({[key]:-1,root:5,bvid:BV})).ok,false);assert.equal(calls.length,before)
+  await tools[name].execute({root:5,bvid:BV});assert.equal(calls.at(-1).args[key],0)
+ }
+})
+
+test('dev118 host JSON adapter returns structured failure for absent or unserializable top-level output',()=>{
+ const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const safe=new Function(source.slice(source.indexOf('  const safe = (v) => {'),source.indexOf('  const tool = (spec) =>'))+';return safe')()
+ const circular={};circular.self=circular
+ for(const value of [undefined,NaN,Infinity,1n,circular,()=>{}])assert.deepEqual(safe(value),{ok:false,reason:'life-tool-result-unavailable'})
+ for(const value of [null,false,0,'',[],{ok:false,reason:'real'}])assert.deepEqual(safe(value),value)
+ assert.deepEqual(safe({ok:true,optional:undefined,items:[1]}),{ok:true,items:[1]})
+})

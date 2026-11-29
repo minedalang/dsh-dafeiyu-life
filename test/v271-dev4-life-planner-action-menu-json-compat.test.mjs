@@ -399,3 +399,26 @@ test('dev107 planner registered recall and revisit stay scene scoped',async()=>{
  }})
  assert.equal(ran,1);assert.equal(result.ok,false)
 })
+
+test('dev118 every registered scene route preserves return shape, rejects absent receipts and foreign aliases',async()=>{
+ const {registeredLifeReads,registeredLifeRead,registeredLifeWrites,executeRegisteredLifeRead,executeRegisteredLifeWrite}=await import('../lib/life-agent-read-runtime.mjs')
+ const scenes=['social','episode','main-session','reflection','planner']
+ for(const scene of scenes)for(const {action} of registeredLifeReads(scene)){
+  const run=(read,isCurrent=()=>true)=>executeRegisteredLifeRead({scene,actions:[action],read,isCurrent})
+  for(const value of [{ok:false,reason:'fixture'},[],null,false,'text',0]){
+   assert.deepEqual(await run(async()=>value),{ok:true,value},`${scene}/${action}`)
+  }
+  assert.deepEqual(await run(async()=>undefined),{ok:false,reason:'life-read-unavailable'},`${scene}/${action}`)
+  let live=true,calls=0
+  assert.equal((await run(async()=>{calls++;live=false;return []},()=>live)).ok,false)
+  assert.equal((await run(async()=>{calls++;return []},()=>live)).ok,false);assert.equal(calls,1)
+  for(const other of scenes)if(!registeredLifeRead(other,action)){
+   assert.equal((await executeRegisteredLifeRead({scene:other,actions:[action],isCurrent:()=>true,read:()=>{throw Error('foreign alias ran')}})).ok,false)
+  }
+ }
+ for(const {action} of registeredLifeWrites('episode')){
+  const receipt={ok:false,status:'uncertain',attempted:true};let live=true
+  assert.equal(await executeRegisteredLifeWrite({scene:'episode',action,isCurrent:()=>live,write:async()=>{live=false;return receipt}}),receipt)
+  assert.equal((await executeRegisteredLifeWrite({scene:'episode',action,isCurrent:()=>live,write:()=>{throw Error('stale write ran')}})).attempted,false)
+ }
+})

@@ -92,3 +92,21 @@ test('slow model keeps overlapping windows from producing a second Life approval
   assert.equal((await will.decide(offer('reply_dm','dm_reply','verified-dm:fourth'))).ok,true)
   assert.equal(calls,2)
 })
+
+test('dev118 batched video choices retain their verified evidence without another recipient private hint',async t=>{
+ const x=setup(t,{choose:'q1_focus'})
+ const a={...offer('reply_dm','dm_reply','verified-dm:private'),scene:'dm',uid:'42',hint:'PRIVATE_DEV118_HINT',evidence:{socialReply:{incoming:'PRIVATE_DEV118_INCOMING',draftMessages:['PRIVATE_DEV118_DRAFT']},candidateEvidence:{note:'PRIVATE_DEV118_EVIDENCE'}}}
+ const b={...offer('focus','explore_video','verified-video:focus'),scene:'main',evidence:{candidateEvidence:{source:'verified-preview-overview',bvid:'BV1234567890',windows:{focus:{atSeconds:140.5,windowSeconds:[138,144],visualModelHypothesis:'UNVERIFIED_CUE'},other:{atSeconds:999}}}}}
+ const [dm,video]=await Promise.all([x.will.decide(a),x.will.decide(b)])
+ assert.equal(video.ok,true);assert.equal(dm.ok,false);assert.equal(x.calls(),1)
+ assert.match(x.prompts[0],/BV1234567890/);assert.match(x.prompts[0],/140\.5/);assert.match(x.prompts[0],/UNVERIFIED_CUE/)
+ assert.doesNotMatch(x.prompts[0],/PRIVATE_DEV118|999/)
+ assert.equal(x.will.receipt(video.proof,{status:'not-sent'}).ok,true)
+})
+
+test('dev118 same-window candidate with expired scene cannot authorize grouped action',async t=>{
+ const x=setup(t);const a={...offer('reply_dm','dm_reply','verified-dm:stale'),isCurrent:()=>false}
+ const b=offer('reply_comment','comment_reply','verified-comment:still-live')
+ const results=await Promise.all([x.will.decide(a),x.will.decide(b)])
+ assert.equal(x.calls(),0);assert.ok(results.every(v=>v.ok===false));assert.equal(x.will.status().admission.held,false)
+})

@@ -133,3 +133,27 @@ test('离线批量恢复要求停机和平台事务核对，检查结果不泄�
   const recovered=recoverLifeWillingnessOffline({dataDir:dir,allScopes:true,confirmedAllStopped:true,platformTransactionReviewed:true})
   assert.equal(recovered.ok,true);assert.equal(recovered.removedCount,1)
 })
+
+test('dev118 expired consideration still settles after status prunes the local slot',async t=>{
+  const dir=temp(t);let at=Date.now(),finish,started,calls=0
+  const entered=new Promise(r=>started=r)
+  const choice=JSON.stringify({action:'act',candidateId:'observation',reason:'想反思'})
+  const actor=build(dir,{clock:()=>at,invoke:()=>{calls++;if(calls>1)return choice;return new Promise(r=>{finish=r;started()})}})
+  const pending=actor.decide(offer());await entered
+  at+=11*60_000
+  assert.equal(actor.status().activeAccounts,0)
+  finish(choice)
+  const expired=await pending;assert.equal(expired.ok,false);assert.equal(expired.reason,'life-choice-expired')
+  assert.equal(actor.status().admission.held,false,'expired model finished: original unused durable claim must be released')
+  const next=await actor.decide(offer());assert.equal(next.ok,true)
+  assert.equal(actor.receipt(next.proof,{status:'not-sent'}).ok,true)
+})
+
+test('dev118 nonprivate decision uses the supplied live guard before and after the model',async t=>{
+  const dir=temp(t);let live=false,calls=0
+  const actor=build(dir,{invoke:async()=>{calls++;live=false;return JSON.stringify({action:'act',candidateId:'observation',reason:'想反思'})}})
+  const input={...offer(),isCurrent:()=>live}
+  assert.equal((await actor.decide(input)).ok,false);assert.equal(calls,0)
+  live=true;assert.equal((await actor.decide(input)).ok,false);assert.equal(calls,1)
+  assert.equal(actor.status().admission.held,false)
+})
