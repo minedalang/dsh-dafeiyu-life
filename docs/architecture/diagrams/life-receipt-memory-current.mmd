@@ -463,7 +463,7 @@ planner -.-> sharedCycle103 --> liveDecision57
 
 %% dev.135 阶段回执与范围证据
 %% @code workEvidenceBinding135 | lib/long-term-memory.mjs | recordWorkEvidence
-workEvidenceBinding135["/fishforce 只记录已核验目标元数据作为后续范围证据，不复制私密正文"]
+workEvidenceBinding135["/fishforce 当轮已核验元数据仅供外部写入范围核验，不复制私密正文或跨轮授权"]
 %% @code ordinaryObservationPhase135 | lib/long-term-memory.mjs | consumeObservationPhase
 ordinaryObservationPhase135["普通模式观察阶段凭据：同轮、同账号、一项精确详情读取"]
 workEvidenceBinding135 --> verified
