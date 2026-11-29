@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,existsSync,rmSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,existsSync,rmSync,symlinkSync,lstatSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {Readable} from 'node:stream'
@@ -11,7 +11,8 @@ import {queueDomainMigration,readMigrationJob,runQueuedMigration,assertMigration
  requestMigrationCancellation,readMigrationCancellation,reconcileInterruptedMigration} from '../lib/storage-migration-queue.mjs'
 import {migrationMaintenanceView,registerMigrationMaintenance} from '../lib/storage-migration-maintenance.mjs'
 import {writeMaintenanceLease,readMaintenanceExemptPid,removeMaintenanceLease} from '../lib/storage-migration-maintenance-state.mjs'
-import {runtimeProcessesStopped} from '../lib/storage-cleanup-queue.mjs'
+import {runtimeProcessesStopped,readCleanupJob} from '../lib/storage-cleanup-queue.mjs'
+import {readLifeCleanupJob} from '../lib/storage-life-cleanup-queue.mjs'
 import {storageLayoutStatus} from '../lib/storage-layout.mjs'
 const spawnFake=()=>({pid:43218,unref(){}})
 const stopped=()=>({ok:true,conflicts:[]})
@@ -168,3 +169,15 @@ test('native DSH settings and standalone page show animated wait plus cancellabl
  assert.match(script,/setInterval\(refresh,2000\)/)
  assert.doesNotMatch(script,/\.innerHTML\s*=/)
 })
+
+
+test('dangling migration and cleanup transaction markers are not treated as idle or absent',async t=>fixture(async({root,temp})=>{
+ const cases=[['.dafeiyu-domain-migration-job-v1.json',()=>readMigrationJob(root)],['.dafeiyu-domain-migration-cancel-v1.json',()=>readMigrationCancellation(root,'fixture')],['.dafeiyu-model-cleanup-job-v1.json',()=>readCleanupJob(root)],['.dafeiyu-life-cleanup-job-v1.json',()=>readLifeCleanupJob(root)],['.dafeiyu-life-cleanup-job-v1.json',()=>assertMigrationStartupSafe(root)]]
+ for(const [name,read] of cases){
+  const path=join(root,name)
+  try{symlinkSync(join(temp,'missing-target'),path,'file')}catch(e){if(['EPERM','EACCES','ENOSYS'].includes(e.code)){t.skip('symlink unavailable');return}throw e}
+  assert.throws(read,/不可信|不安全/);assert.equal(lstatSync(path).isSymbolicLink(),true)
+  rmSync(path)
+ }
+ assert.equal(readMigrationJob(root).status,'idle');assert.equal(readCleanupJob(root).status,'idle');assert.equal(readLifeCleanupJob(root).status,'idle');assert.equal(readMigrationCancellation(root,'fixture'),false)
+}))

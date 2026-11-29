@@ -214,3 +214,33 @@ test('video vision runtime control persists a new epoch without changing speech 
   assert.equal((await fx.call('POST','runtime-controls',{control:'vision',enabled:true,revision:before.revision},headers)).code,409)
  }finally{fx.close()}
 })
+
+
+test('video preference can be re-enabled even with master paused; runtime remains unavailable',async()=>{
+ const fx=fixture(),headers={host:'127.0.0.1:7012','x-dafeiyu-management-intent':'1'}
+ try{
+  const first=(await fx.call('GET','runtime-controls',undefined,headers)).json()
+  const paused=await fx.call('POST','runtime-controls',{control:'master',enabled:false,revision:first.revision},headers);assert.equal(paused.code,200,paused.text)
+  const off=await fx.call('POST','runtime-controls',{control:'vision',enabled:false,revision:paused.json().revision},headers);assert.equal(off.code,200,off.text)
+  const on=await fx.call('POST','runtime-controls',{control:'vision',enabled:true,revision:off.json().revision},headers)
+  assert.equal(on.code,200,on.text);assert.equal(on.json().visionEnabled,true);assert.equal(on.json().visionAvailable,false);assert.equal(on.json().masterEnabled,false)
+  assert.equal(on.json().localVerified,true);assert.equal((await fx.call('GET','config')).json().config.visionEnabled,true)
+  const js=await fx.call('GET','manage.js');assert.equal(js.code,200);assert.match(js.text,/vision\.disabled=typeof state\.visionEnabled!=='boolean';/)
+ }finally{fx.close()}
+})
+
+
+test('MCP integrity endpoint names mismatch, rejects unconfirmed repair and returns verified installed bytes',async()=>{
+ const fx=fixture(),headers={host:'127.0.0.1:7012','x-dafeiyu-management-intent':'1'}
+ try{
+  const file=join(fx.home,'bili-duty','shared_read_budget.py'),old='# fixture old module\n';writeFileSync(file,old)
+  const before=await fx.call('GET','mcp-integrity');assert.equal(before.code,200,before.text);assert.equal(before.json().matched,false)
+  assert.deepEqual(before.json().files.filter(x=>!x.matched).map(x=>x.name),['shared_read_budget.py'])
+  assert.equal((await fx.call('POST','mcp-integrity',{confirm:'BACKUP_AND_INSTALL_BUNDLED_MCP'})).code,403)
+  assert.equal((await fx.call('POST','mcp-integrity',{confirm:'BACKUP_AND_INSTALL_BUNDLED_MCP'},{...headers,origin:'https://example.org'})).code,403)
+  assert.equal((await fx.call('POST','mcp-integrity',{confirm:false},headers)).code,409);assert.equal(readFileSync(file,'utf8'),old)
+  const result=await fx.call('POST','mcp-integrity',{confirm:'BACKUP_AND_INSTALL_BUNDLED_MCP'},headers);assert.equal(result.code,200,result.text);assert.equal(result.json().backupCreated,true)
+  assert.equal((await fx.call('GET','mcp-integrity')).json().matched,true)
+  assert.equal(readFileSync(file,'utf8'),readFileSync(new URL('../vendor/bilibili-mcp/shared_read_budget.py',import.meta.url),'utf8'))
+ }finally{fx.close()}
+})
