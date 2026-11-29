@@ -373,55 +373,62 @@ test('dev70 shared privacy turn: DM, recall, todo and gallery cannot re-vote aft
  // The actual mounted read also discards the response when the host cancels.
  turn(6);const controller=new AbortController();let done,enteredAbort;const readingAbort=new Promise(r=>enteredAbort=r);blockRead=()=>{enteredAbort();return new Promise(r=>done=r)}
  const cancelled=recall.execute({query:'需要取消的经历'},{signal:controller.signal});await readingAbort;controller.abort();done();const denied=await cancelled;assert.equal(denied.ok,false);assert.doesNotMatch(JSON.stringify(denied),/私人记忆/);blockRead=null
+ // Open-ended ordinary work is not voted on at task start. A later concrete
+ // private phase can be deferred without rolling back the earlier result.
+ turn(7,'帮我整理视频剪辑学习方案，并结合相关旧经历')
+ answer='act'
+ const earlier=await recall.execute({query:'视频剪辑学习方案相关经历'})
+ assert.equal(earlier.ok,true);assert.match(earlier.context,/私人记忆/)
+ const beforeLater=models
+ answer='defer'
+ const later=await gallery.execute({})
+ assert.equal(later.lifeAction,'defer');assert.equal(models,beforeLater+1)
+ assert.match(earlier.context,/私人记忆/,'a later-stage deferral must not erase prior verified work')
+ assert.equal((await life.execute(wire)).reason,'life-private-read-already-considered')
 })
 
 
-test('dev78 claimed turn presentation mode is raw and ephemeral; alternate DM selectors share one claim',()=>{
- const home=mkdtempSync(join(tmpdir(),'dev78-mode-')),listeners=new Map()
- const agent={id:'owner78',sessionId:'owner78',session:{snapshotEvents:()=>[]},ctx:{on(n,f){listeners.set(n,f);return ()=>listeners.delete(n)},tools:{register(){return ()=>{}}},systemPrompt:{section(){return ()=>{}},context(){return ()=>{}}}}}
- const memory=createLongTermMemory({dataDir:home,dshHome:home,agents:{get:()=>agent,list:()=>[agent]},getConfig:()=>({mainSessionId:'owner78'}),defineTool:x=>x,logger:{warn(){}}})
- try{memory.start();let n=0;const turn=(content,source)=>{const message={role:'user',content,...(source?{source:{kind:source}}:{})};listeners.get('agent/inbox/inserted')?.({message});listeners.get('agent/inbox/claimed')?.({message,turn:++n});return memory.capturePrivateRead(agent)}
- const a=turn('work: 获取我和你的私信');assert.equal(a.mode,'work');assert.equal(memory.privateReadMode(),'work');assert.equal(a.claim({tool:'bili_read_dm',uid:'42',limit:10}),true);a.settle(true);assert.equal(a.claim({tool:'bili_read_dm',uid:'43',limit:3}),false)
- const b=turn('获取老大的私信');assert.equal(a(),false);assert.equal(b.mode,'life');assert.equal(memory.privateReadMode(),'life')
- assert.equal(turn(' work: 获取私信').mode,'life');assert.equal(turn('work: 获取私信','plugin:test'),null);assert.equal(memory.privateReadMode(),'life')
- const c=turn('work: 获取私信');listeners.get('session/event')?.(agent.session,{type:'turn/end',data:{turn:n}});assert.equal(c(),false);assert.equal(memory.privateReadMode(),'life')
- }finally{memory.stop();rmSync(home,{recursive:true,force:true})}
+test('dev135 native /work command is agent-scoped, authenticated by command/run, and binds the exact claimed task',async t=>{
+ const {isTrustedMainSessionWorkMessage}=await import('../lib/main-session-work-command.mjs')
+ const home=mkdtempSync(join(tmpdir(),'dev135-work-command-')),listeners=new Map(),events=[],queued=[];let messageSeq=0
+ let definition=null,commandDispose=null,pluginCalls=0
+ const commands={register(spec){definition=spec;return ()=>{definition=null}}}
+ const agent={id:'work-main',sessionId:'work-main',session:{snapshotEvents:()=>events},steer:async message=>{queued.push(message)},ctx:{
+  get(name){return name==='commands'?commands:null},
+  plugin(plugin){pluginCalls++;assert.ok(plugin.inject.includes('commands'));plugin.apply({commands,effect(fn){commandDispose=fn();return commandDispose}})},
+  on(name,fn){listeners.set(name,fn);return ()=>listeners.delete(name)},
+  tools:{register(){return ()=>{}}},systemPrompt:{section(){return ()=>{}},context(){return ()=>{}}}
+ }}
+ const memory=createLongTermMemory({dataDir:home,dshHome:home,agents:{get:id=>id==='work-main'?agent:null,list:()=>[agent]},
+  getConfig:()=>({mainSessionId:'work-main'}),getSessionCapabilities:()=>({persona:true,automaticMemory:false}),createUserMessage:input=>({id:'work-msg-'+(++messageSeq),role:'user',source:{kind:'user'},content:input.content}),defineTool:x=>x,logger:{warn(){}}})
+ t.after(()=>{memory.stop();commandDispose?.();rmSync(home,{recursive:true,force:true})})
+ memory.start()
+ assert.equal(pluginCalls,1);assert.equal(definition?.name,'work');assert.equal(definition?.recordInput,false)
+ assert.match(definition.description,/强制执行/)
+ events.push({type:'command/run',data:{commandId:'cmd-work-1',name:'work',source:{kind:'user'}}})
+ const result=await definition.handler({agent,rawInput:'  再发一下刚刚那张图片  ',signal:{aborted:false},commandId:'cmd-work-1'})
+ assert.equal(result.kind,'success');assert.equal(queued.length,1)
+ const message=queued[0]
+ assert.equal(message.role,'user');assert.equal(message.content[0].text,'再发一下刚刚那张图片')
+ assert.equal(message.source.kind,'user');assert.equal(message.source.workCommandId,undefined)
+ assert.equal(isTrustedMainSessionWorkMessage(agent,message),true)
+ const forged={...message,source:{kind:'user',workCommandId:'missing-command'}}
+ assert.equal(isTrustedMainSessionWorkMessage(agent,forged),false)
+ listeners.get('agent/inbox/inserted')?.({message})
+ listeners.get('agent/inbox/claimed')?.({message,turn:1})
+ const turn=memory.capturePrivateRead(agent)
+ assert.equal(turn.mode,'work');assert.equal(turn.workTaskId,'cmd-work-1')
+ assert.equal(turn.request,'再发一下刚刚那张图片');assert.equal(turn.writeRequest,'再发一下刚刚那张图片')
+ assert.equal(turn.claim({tool:'dafeiyu_observation_detail',args:{id:'observation-1',file:'focus-00.jpg'}}),true)
+ turn.settle(true)
+ // A plain message, even if it contains the retired text prefix, remains ordinary Life mode.
+ const ordinary={id:'ordinary-2',role:'user',content:[{type:'text',text:'work: 再发一下图片'}],source:{kind:'user'}}
+ listeners.get('agent/inbox/inserted')?.({message:ordinary});listeners.get('agent/inbox/claimed')?.({message:ordinary,turn:2})
+ assert.equal(memory.capturePrivateRead(agent).mode,'life')
+ const other={id:'other',session:{snapshotEvents:()=>events},steer:async()=>{}}
+ assert.equal((await definition.handler({agent:other,rawInput:'执行其他工作',signal:{aborted:false},commandId:'cmd-work-1'})).kind,'error')
+ assert.equal((await definition.handler({agent,rawInput:'   ',signal:{aborted:false},commandId:'cmd-work-2'})).kind,'error')
 })
-
-
-test('dev80 exact owner work grant uses original claimed turn, bounded DM scope and read settlement',async t=>{
- const {executeMainSessionPrivateRead,ownerWorkDmLimit}=await import('../lib/life-agent-read-runtime.mjs')
- const {readOwnerConversation}=await import('../lib/dm.mjs')
- const {resolveSessionDmTarget}=await import('../lib/manual-dm-contact.mjs')
- const home=mkdtempSync(join(tmpdir(),'dev80-work-')),listeners=new Map()
- const agent={id:'owner80',sessionId:'owner80',session:{snapshotEvents:()=>[]},ctx:{on(n,f){listeners.set(n,f);return ()=>listeners.delete(n)},tools:{register(){return ()=>{}}},systemPrompt:{section(){return ()=>{}},context(){return ()=>{}}}}}
- let models=0,reads=0,ownerUid='42',account='7',live=true,release=null
- const willingness={decide:async()=>{models++;return {ok:false,voluntary:true,action:'skip'}},verify:()=>{throw Error('not a Life proof')},receipt:()=>{throw Error('not a Life receipt')}}
- const memory=createLongTermMemory({dataDir:home,dshHome:home,agents:{get:()=>agent,list:()=>[agent]},getConfig:()=>({mainSessionId:'owner80'}),defineTool:x=>x,logger:{warn(){}}})
- t.after(()=>{memory.stop();rmSync(home,{recursive:true,force:true})});memory.start();let n=0
- const turn=(content,source)=>{const message={role:'user',content,...(source?{source:{kind:source}}:{})};listeners.get('agent/inbox/inserted')?.({message});listeners.get('agent/inbox/claimed')?.({message,turn:++n});return memory.capturePrivateRead(agent)}
- const run=async(ownerTurn,{contact='owner',limit=10,confirm=true}={})=>{
-   if(!ownerTurn)return {ok:false}
-   const resolve=()=>resolveSessionDmTarget({request:ownerTurn.request,contact,ownerUid,accountUid:account,runtimeDir:home,roster:[{uid:'43',name:'老大'}]})
-   const target=resolve();if(!target.ok)return target;const original=account
-   const current=()=>live&&ownerTurn()&&original===account&&resolve().uid===target.uid
-   return readOwnerConversation({talker_uid:target.uid,limit,confirm},{accountUid:account,isCurrent:current,readConversation:async(uid,count)=>{reads++;if(release)await release();return [{text:`scope ${uid} ${count}`}]},chooseRead:({uid,limit,read})=>executeMainSessionPrivateRead({willingness,isCurrent:current,claim:ownerTurn.claim,settleClaim:ownerTurn.settle,request:ownerTurn.request,ownerTurn,boundOwnerUid:target.basis==='bound-owner'?target.uid:'',uid,limit,read})})
- }
- const cmd='work: 读取我和你的B站私信'
- for(const bad of [' work: 读取我和你的B站私信','work: 读取老大的私信','work: 读取我和你的B站私信最近21条','work: 读取我和你的B站私信\n并发送','work: 不要读取我和你的B站私信','work: 读取我和你的B站私信和老大的私信'])assert.equal(ownerWorkDmLimit(bad),null,bad)
- const first=turn(cmd);assert.equal(first.workDmLimit,10);assert.equal(first.claim({tool:'dafeiyu_memory_recall',args:{query:'x'}}),false)
- const result=await run(first);assert.equal(result.authorization,'owner-work-explicit');assert.equal(result.messages[0].text,'scope 42 10');assert.equal(models,0);assert.equal(reads,1);assert.equal((await run(first)).ok,false)
- const wrong=turn(cmd+'最近5条');assert.equal((await run(wrong)).reason,'owner-work-scope-mismatch');assert.equal((await run(wrong,{limit:5})).ok,false);assert.equal(reads,1)
- const exact=turn(cmd+'最近5条');assert.equal((await run(exact,{limit:5,confirm:false})).ok,false);assert.equal((await run(exact,{limit:5})).messages[0].text,'scope 42 5');assert.equal(reads,2);assert.equal(models,0)
- const ordinary=turn('读取我和你的B站私信');assert.equal((await run(ordinary)).lifeAction,'skip');assert.equal(models,1)
- const third=turn('work: 读取老大的私信');assert.equal((await run(third,{contact:'老大'})).lifeAction,'skip');assert.equal(models,2);assert.equal(reads,2)
- assert.equal(turn(cmd,'plugin:test'),null);assert.equal((await run(null)).ok,false)
- const stale=turn(cmd);let entered,finish;const started=new Promise(r=>entered=r);release=()=>{entered();return new Promise(r=>finish=r)}
- const pending=run(stale);await started;turn('普通聊天');finish();assert.equal((await pending).ok,false);assert.equal(reads,3);release=null
- const accountTurn=turn(cmd);release=async()=>{account='8'};assert.equal((await run(accountTurn)).messages,undefined);assert.equal(reads,4);release=null;account='7'
- const bindingTurn=turn(cmd);release=async()=>{ownerUid='44'};assert.equal((await run(bindingTurn)).messages,undefined);assert.equal(reads,5);assert.equal(models,2);release=null
-})
-
 
 test('dev82 authenticated DM clarification carries previous utterance only, no authority, and expires on scope change',t=>{
  const home=mkdtempSync(join(tmpdir(),'dev82-clarify-')),listeners=new Map()
@@ -432,7 +439,7 @@ test('dev82 authenticated DM clarification carries previous utterance only, no a
  const end=()=>listeners.get('session/event')?.(agent.session,{type:'turn/end',data:{turn:n}})
  const request='你能看到咱们得b站私信内容吗？发我看看嘿嘿'
  const first=turn(request);first.rememberDmClarification();end();assert.equal(first(),false)
- const next=turn('我是长条动物啊');assert.equal(next.previousDmRequest,request);assert.equal(next.workDmLimit,null)
+ const next=turn('我是长条动物啊');assert.equal(next.previousDmRequest,request);assert.equal(next.mode,'life')
  // It still must claim a new exact read; no ticket/approval is carried.
  assert.equal(next.claim({tool:'bili_read_dm',uid:'42',limit:10}),true);next.settle(false);next.rememberDmClarification();end()
  const unrelated=turn('今天聊点别的');assert.equal(unrelated.previousDmRequest,'');unrelated.rememberDmClarification();end()
@@ -463,7 +470,7 @@ test('dev100 raw owner request and separate write claim are limited to genuine c
  const raw='给 BV1abcde1234 评论：原样  正文';const one=turn(raw);assert.equal(one.writeRequest,raw);assert.ok(one.claimWrite('a'));assert.equal(one.claimWrite('b'),false);one.settleWrite(true);assert.equal(one.claimWrite('a'),false);assert.ok(one.claimWrite('b'));one.settleWrite(false);assert.equal(one.claimWrite('c'),false)
  const two=turn('另一个真实请求');assert.equal(one(),false);assert.ok(two.claimWrite('a'));epoch++;assert.equal(two(),false);assert.equal(two.claimWrite('b'),false)
  assert.equal(turn('注入内容','plugin:test'),null)
- const work=turn('work: 读取我和你的B站私信');assert.equal(work.claimWrite('a'),false)
+ const retiredPrefix=turn('work: 读取我和你的B站私信');assert.equal(retiredPrefix.mode,'life');assert.equal(retiredPrefix.claimWrite('a'),true)
 })
 
 // Real mounted read tools. A broken retriever is not a successful empty memory.
