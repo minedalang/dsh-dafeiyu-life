@@ -13,6 +13,12 @@
 
 [现行技术架构](docs/architecture/2.8.3-current-architecture.md) · [Life 四图与调用边界](docs/architecture/life-system-current-view.md) · [记忆技术说明](docs/LIFE_MEMORY_2_TECHNICAL.md) · [正式发布门禁](docs/release/2.8.3-release-checklist.md)
 
+## 2.8.3-dev.112 · 主 Session 观察图片原生工具卡
+
+维护者 dev.111 实机日志已出现真实缓存采样 140.5 秒、附件准备成功、640×360、19053 bytes 和 SHA-256，但 deliveryConfirmed:false 且主人报告不可见。DSH 官方客户端契约中未注册的工具使用通用卡，仅输出附件引用与尺寸；客户端原来未注册 dafeiyu_share_observation 的专用视图。新增独立 keyed tool.call.toolview，通过原宿主 ToolResultNode.content 的 image block 与会话授权 loadImage 渲染真实图片；不从模型文字解析 ID，不访问本地路径、不新增 HTTP 路由、不重新抓取B站或重复执行分享、不修改权限、附件协议、持久化或 Life 决策。失败、旧客户端无 loader、未完成显示可核验状态及原工具回执。只承诺工具卡展示路径，不冒充助手正文图片或已送达。真实 DSH/Windows 客户端待验收。
+
+测试4 未执行平台写入，但假设性请求不应被口头描述为已授权；测试5 私密回忆 unavailable 是技术未完成，不是拒绝；work: 读取 session-or-account-not-current 仍需真实宿主作用域排查，不得放宽。主人聊天凝练只处理既有 main-session-ai 普通语义记录（非 Life 反思或私信），当前合格 0 不需执行；原手动凝练按钮位于记忆参数折叠组，人生反思按钮位于“鱼鱼怎样整理这些经历？”折叠组。保留原功能与候选阈值、默认开关。架构接线未变；原债务保留，releaseReady:false。
+
 ## 2.8.3-dev.111 · 主 Session 图片附件无损回执
 
 - 维护者报告 dev.110 主 Session 140 秒附近真实局部补看成功；随后 `dafeiyu_observation_detail` 核验缓存图 `focus-07.jpg` 的采样时间 140.5 秒及真实字节，但 `dafeiyu_share_observation` 返回宿主 `value is not lossless JSON`。原附件成功分支写入 `receipt.previousDescriptions:undefined`，必然不能无损 JSON 往返；原挂载测试只调用 render，没有经过序列化校验。
