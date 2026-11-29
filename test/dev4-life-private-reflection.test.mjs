@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,readFileSync,readdirSync,rmSync} from 'node:fs'
+import {mkdtempSync,readFileSync,readdirSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {preparePrivateLifeEvent,canReadPrivate} from '../lib/life-private-policy.mjs'
@@ -84,5 +84,15 @@ test('社交协调器可补偿好友私信派生经历，不在 outbox 保存原
   assert.equal((await social.flush()).pending,0)
   assert.equal((await social.record({type:'incoming',source:'dm',role:'friend',actorUid:'456',eventKey:'m1',at,lifeEvent:event})).duplicate,true)
   memory.close()
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev116: social projection read failure cannot permanently latch busy',async()=>{
+ const dir=mk();try{
+  let fail=true,writes=0;const social=createSocialInteractionCoordinator({dataDir:dir,recordLifeEvent:()=>{writes++;return {ok:!fail}},logger:{warn(){}}})
+  const event=preparePrivateLifeEvent({source:'friend-dm',role:'friend',uid:'456',accountTag:ACCOUNT_TAG,eventId:'m1',text:'我不想你主动联系我',at})
+  assert.equal((await social.record({type:'incoming',source:'dm',role:'friend',actorUid:'456',eventKey:'m1',at,lifeEvent:event})).ok,false)
+  const original=readFileSync(social.file,'utf8');writeFileSync(social.file,'{broken');await assert.rejects(social.flush());writeFileSync(social.file,original);fail=false
+  assert.equal((await social.flush()).pending,0);assert.equal(writes,2)
  }finally{rmSync(dir,{recursive:true,force:true})}
 })

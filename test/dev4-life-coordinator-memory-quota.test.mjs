@@ -162,3 +162,13 @@ test('dev115: outbox read failure releases busy and permits recovery of the orig
   assert.equal((await c.recordEvents([e])).duplicate,true)
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+test('dev116: a successful later event must not erase the error of an unfinished Life projection',async()=>{
+ const dir=temp();let fail=true
+ try{
+  const c=createLifeMemoryCoordinator({dataDir:dir,memoryGateway:{recordEvents:rows=>{if(fail&&rows[0].key==='failed')return {ok:false};return {ok:true}}},lifeReflection:{addEvents:()=>({ok:true})},logger:{warn(){}}})
+  const event=key=>({kind:'social',key,text:'公开观察',at:Date.now()})
+  await c.recordEvents([event('failed')]);const r=await c.recordEvents([event('later')]);assert.equal(r.pending,1);assert.equal(r.ok,false);assert.ok(r.lastError);assert.ok(c.status().lastError)
+  fail=false;const repaired=await c.flush();assert.equal(repaired.pending,0);assert.equal(repaired.lastError,'');c.stop()
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})

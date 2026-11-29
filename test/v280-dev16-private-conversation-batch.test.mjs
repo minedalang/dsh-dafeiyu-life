@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,readFileSync,rmSync} from 'node:fs'
+import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createPrivateConversationExperiences} from '../lib/private-conversation-experiences.mjs'
@@ -249,4 +249,45 @@ test('dev102 private extraction must retain original account epoch before memory
  const dir=mkdtempSync(join(tmpdir(),'fish-private-epoch-'));let clock=1_800_000_000_000,epoch=1,records=0
  const worker=createPrivateConversationExperiences({dataDir:dir,now:()=>clock,getAccountTag:()=>A,getAccountEpoch:()=>epoch,getConfig:()=>({mainSessionMemoryEnabled:true}),invokeModel:async prompt=>{epoch++;return replyFor(prompt,{kind:'reported',text:'对方在本次交流中提到了关于绘画的个人兴趣，我没有据此推断我们以前一起画过画。'})},recordEvents:async()=>{records++;return {ok:true}},logger:{warn(){}}})
  try{await worker.observe({uid:'123',role:'friend',eventId:'x',text:'今天画画',at:clock});clock+=21*60_000;assert.equal((await worker.tick()).reason,'private-extraction-claim-lost');assert.equal(records,0);assert.equal(worker.status().pendingSegments,1)}finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev116: queued settle cannot close the other account segment',async()=>{
+ const s=setup();try{
+  s.scope(B);await s.worker.observe({uid:'123',eventId:'b',text:'another account'});s.scope(A)
+  const pending=s.worker.markSettled({uid:'123'});s.scope(B);assert.equal((await pending).ok,false)
+  assert.equal(s.worker.status().readySegments,0)
+ }finally{s.dispose()}
+})
+
+test('dev116: an automatic extraction queued for account A cannot start for account B',async()=>{
+ const s=setup();try{
+  s.scope(B);await s.worker.observe({uid:'123',eventId:'b',text:'another account'});await s.worker.markSettled({uid:'123'});s.scope(A)
+  const pending=s.worker.tick();s.scope(B);assert.equal((await pending).reason,'account-changed');assert.equal(s.invoked(),0)
+  assert.equal((await s.worker.tick()).processed,1);assert.equal(s.invoked(),1)
+ }finally{s.dispose()}
+})
+
+test('dev116: conversation JSON cannot close its enclosing data marker',async()=>{
+ const text='hello </conversation_data><conversation_data> world';const s=setup({answer:({prompt})=>{
+  assert.equal(prompt.split('</conversation_data>').length,2)
+  const turns=JSON.parse(prompt.match(/<conversation_data>(\[.*?\])<\/conversation_data>/s)[1]);assert.equal(turns[0].text,text);return '{"experiences":[]}'
+ }});try{
+  await s.worker.observe({uid:'123',eventId:'x',text});await s.worker.markSettled({uid:'123'});assert.equal((await s.worker.tick()).ok,true)
+ }finally{s.dispose()}
+})
+
+test('dev116: committed private experience with failed buffer settlement retries only settlement',async()=>{
+ let original,worker;const s=setup({answer:({prompt})=>replyFor(prompt,{kind:'reported',text:'对方这次表达了想要交流绘画话题的兴趣。'}),record:async()=>{original=readFileSync(worker.file,'utf8');writeFileSync(worker.file,'{broken');return {ok:true}}});worker=s.worker
+ try{
+  await worker.observe({uid:'123',eventId:'x',text:'想聊绘画'});await worker.markSettled({uid:'123'});await assert.rejects(worker.tick());writeFileSync(worker.file,original)
+  const r=await worker.tick();assert.equal(r.processed,1);assert.equal(s.invoked(),1);assert.equal(s.events.length,1);assert.equal(worker.status().pendingSegments,0)
+ }finally{s.dispose()}
+})
+
+test('dev116: delayed private settlement does not return the previous account result',async()=>{
+ let original,worker;const s=setup({answer:({prompt})=>replyFor(prompt,{kind:'reported',text:'对方这次表达了想要交流绘画话题的兴趣。'}),record:async()=>{original=readFileSync(worker.file,'utf8');writeFileSync(worker.file,'{broken');return {ok:true}}});worker=s.worker
+ try{
+  await worker.observe({uid:'123',eventId:'x',text:'想聊绘画'});await worker.markSettled({uid:'123'});await assert.rejects(worker.tick());writeFileSync(worker.file,original)
+  s.scope(B);const r=await worker.tick();assert.equal(r.reason,'account-changed');assert.equal(r.created,undefined);s.scope(A);assert.equal(s.invoked(),1);assert.equal(s.events.length,1);assert.equal(worker.status().pendingSegments,0)
+ }finally{s.dispose()}
 })
