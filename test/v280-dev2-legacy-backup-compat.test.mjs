@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
-import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,rmSync,existsSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,rmSync,existsSync,symlinkSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {createBackup,createLifeMemoryBackup,inspectLifeMemoryBackup,
@@ -101,5 +101,22 @@ test('旧用户完整离线冷快照不依赖新兴趣 schema，能逐字节校�
   assert.equal(readFileSync(join(root,'accounts/333/private.bin'),'utf8'),'private but needs to survive\n')
   assert.equal(JSON.parse(readFileSync(join(root,'restore-freeze.json'),'utf8')).reviewRequired,true)
   assert.equal(readFileSync(join(restored.safeguardPath,'life-memory/interests.json'),'utf8'),original)
+ }finally{rmSync(parent,{recursive:true,force:true})}
+})
+
+
+test('dev137 legacy cold snapshot rejects linked ancestors for source, destination and verification',()=>{
+ const parent=temp(),real=join(parent,'real'),alias=join(parent,'alias'),root=join(real,'state'),snapshot=join(real,'backup')
+ try{
+  mkdirSync(root,{recursive:true});put(root,'business.json',{value:1})
+  symlinkSync(real,alias,'junction')
+  const offline=()=>({ok:true})
+  assert.throws(()=>createColdSnapshot({root:join(alias,'state'),destination:join(parent,'bad-source'),stoppedConfirmed:true,checkStopped:offline}),/链接/)
+  assert.equal(existsSync(join(parent,'bad-source')),false)
+  assert.throws(()=>createColdSnapshot({root,destination:join(alias,'bad-destination'),stoppedConfirmed:true,checkStopped:offline}),/链接/)
+  assert.equal(existsSync(join(real,'bad-destination')),false)
+  assert.equal(createColdSnapshot({root,destination:snapshot,stoppedConfirmed:true,checkStopped:offline}).files,1)
+  assert.throws(()=>verifyColdSnapshot(join(alias,'backup')),/链接/)
+  assert.equal(verifyColdSnapshot(snapshot).files,1)
  }finally{rmSync(parent,{recursive:true,force:true})}
 })

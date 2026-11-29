@@ -206,11 +206,11 @@ test('dev82 semantic DM admission: the actual Life model confirms target before 
  assert.equal(actor.status().admission.held,false)
 })
 
-test('dev135 /work private reads bypass Life voting but require a current task-scope match',async t=>{
+test('dev135 /fiat private reads bypass Life voting but require a current task-scope match',async t=>{
  const home=mkdtempSync(join(tmpdir(),'dev135-work-read-'));t.after(()=>rmSync(home,{recursive:true,force:true}))
  let lifeVotes=0,scopeChecks=0,reads=0,live=true,answer=true
  const actor=createLifeWillingness({dataDir:home,getAccountTag:()=> 'a'.repeat(16),getContext:()=>({voice:'鱼鱼'}),invokeModel:async prompt=>{
-   scopeChecks++;assert.match(prompt,/不是 Life 意愿层/);assert.match(prompt,/当前认证主人 \/work 原始任务/)
+   scopeChecks++;assert.match(prompt,/不是 Life 意愿层/);assert.match(prompt,/当前认证主人 \/fiat 原始任务/)
    return JSON.stringify({matches:answer})
  }})
  const ownerTurn=Object.assign(()=>live,{mode:'work',request:'重新发给我刚刚分享的那张图片',workEvidence:()=>[{tool:'dafeiyu_recent_observations',observations:[{id:'obs-1',file:'focus-00.jpg'}]}],recordWorkEvidence(){}})
@@ -268,14 +268,14 @@ test('dev135 ordinary Life-approved video-detail cursor pages reuse one exact pr
  assert.equal(wrong.lifeAction,'defer');assert.equal(decisions,2);assert.equal(reads,2)
 })
 
-test('dev135 /work external writes skip Life willingness but verify exact task scope and actual dispatch receipt',async t=>{
+test('dev135 /fiat external writes skip Life willingness but verify exact task scope and actual dispatch receipt',async t=>{
  const home=mkdtempSync(join(tmpdir(),'dev135-work-write-'));t.after(()=>rmSync(home,{recursive:true,force:true}))
  let lifeVotes=0,scopeChecks=0,dispatches=0,live=true,match=true,settled=[]
  const actor=createLifeWillingness({dataDir:home,getAccountTag:()=> 'b'.repeat(16),getContext:()=>({voice:'鱼鱼'}),invokeModel:async prompt=>{
    scopeChecks++;assert.match(prompt,/外部写入必须核对动作、目标、接收者/);return JSON.stringify({matches:match})
  }})
  const args={bvid:'BV19SJi6VEj1',reason:'主人要求点赞'}
- const ownerTurn=Object.assign(()=>live,{mode:'work',writeRequest:'/work 给 BV19SJi6VEj1 点赞',workEvidence:()=>[],claimWrite:()=>true,settleWrite:ok=>settled.push(ok)})
+ const ownerTurn=Object.assign(()=>live,{mode:'work',writeRequest:'/fiat 给 BV19SJi6VEj1 点赞',workEvidence:()=>[],claimWrite:()=>true,settleWrite:ok=>settled.push(ok)})
  const result=await executeMainSessionOwnerWrite({willingness:{...actor,decide:async()=>{lifeVotes++;throw Error('Life vote must not run')},verify:()=>{lifeVotes++;throw Error('Life proof must not run')},receipt:()=>{lifeVotes++;throw Error('Life receipt must not run')}},
   ownerTurn,isCurrent:()=>live,tool:'bili_video_like_manual',args,dispatch:async(tool,payload,{beforeDispatch})=>{
    assert.equal(tool,'bili_video_like_manual');assert.deepEqual(payload,args);assert.equal(beforeDispatch(tool,payload),true);dispatches++;return {ok:true,liked:true,bvid:args.bvid}
