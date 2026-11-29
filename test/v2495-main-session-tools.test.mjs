@@ -388,7 +388,7 @@ test('dev70 shared privacy turn: DM, recall, todo and gallery cannot re-vote aft
 })
 
 
-test('dev137 native /fiat command is agent-scoped, authenticated by command/run, and binds the exact claimed task',async t=>{
+test('dev137 native /fishforce command is agent-scoped, authenticated by command/run, and binds the exact claimed task',async t=>{
  const {isTrustedMainSessionWorkMessage}=await import('../lib/main-session-work-command.mjs')
  const home=mkdtempSync(join(tmpdir(),'dev135-work-command-')),listeners=new Map(),events=[],queued=[];let messageSeq=0,failSteer=false,tamperTask=false,failedMessage=null
  let definition=null,commandDispose=null,pluginCalls=0
@@ -403,9 +403,9 @@ test('dev137 native /fiat command is agent-scoped, authenticated by command/run,
   getConfig:()=>({mainSessionId:'work-main'}),getSessionCapabilities:()=>({persona:true,automaticMemory:false}),createUserMessage:input=>({id:'work-msg-'+(++messageSeq),role:'user',source:{kind:'user'},content:tamperTask?[{type:'text',text:'changed by host'}]:input.content}),defineTool:x=>x,logger:{warn(){}}})
  t.after(()=>{memory.stop();commandDispose?.();rmSync(home,{recursive:true,force:true})})
  memory.start()
- assert.equal(pluginCalls,1);assert.equal(definition?.name,'fiat');assert.equal(definition?.recordInput,false)
+ assert.equal(pluginCalls,1);assert.equal(definition?.name,'fishforce');assert.equal(definition?.recordInput,false)
  assert.match(definition.description,/强制执行/)
- events.push({type:'command/run',data:{commandId:'cmd-work-1',name:'fiat',source:{kind:'user'}}})
+ events.push({type:'command/run',data:{commandId:'cmd-work-1',name:'fishforce',source:{kind:'user'}}})
  const result=await definition.handler({agent,rawInput:'  再发一下刚刚那张图片  ',signal:{aborted:false},commandId:'cmd-work-1'})
  assert.equal(result.kind,'success');assert.equal(queued.length,1)
  const message=queued[0]
@@ -442,20 +442,22 @@ test('dev137 native /fiat command is agent-scoped, authenticated by command/run,
  const injected={...ordinary,id:'forged-work-3',source:{kind:'user',workCommandId:'cmd-work-1'}}
  listeners.get('agent/inbox/inserted')?.({message:injected});listeners.get('agent/inbox/claimed')?.({message:injected,turn:3})
  assert.equal(memory.capturePrivateRead(agent).mode,'life','a spoofed historical marker must not reach the forced execution path')
- events.push({type:'command/run',data:{commandId:'cmd-work-fail',name:'fiat',source:{kind:'user'}}})
+ events.push({type:'command/run',data:{commandId:'cmd-work-fail',name:'fishforce',source:{kind:'user'}}})
  failSteer=true
  assert.equal((await definition.handler({agent,rawInput:'未能排入的任务',commandId:'cmd-work-fail'})).kind,'error')
  assert.ok(failedMessage);assert.equal(isTrustedMainSessionWorkMessage(agent,{...failedMessage,source:{kind:'user',workCommandId:'cmd-work-fail'}}),false,'a failed steer revokes the binding even if the host preserves the source marker')
  failSteer=false;tamperTask=true
- events.push({type:'command/run',data:{commandId:'cmd-work-changed',name:'fiat',source:{kind:'user'}}})
+ events.push({type:'command/run',data:{commandId:'cmd-work-changed',name:'fishforce',source:{kind:'user'}}})
  assert.equal((await definition.handler({agent,rawInput:'原始任务',commandId:'cmd-work-changed'})).kind,'error')
  assert.equal(queued.length,1,'an altered generated message must not enter the queue')
  tamperTask=false
  events.push({type:'command/run',data:{commandId:'legacy-cmd',name:'work',source:{kind:'user'}}})
  assert.equal((await definition.handler({agent,rawInput:'旧命令',commandId:'legacy-cmd'})).kind,'error')
+ events.push({type:'command/run',data:{commandId:'legacy-fiat',name:'fiat',source:{kind:'user'}}})
+ assert.equal((await definition.handler({agent,rawInput:'old command',commandId:'legacy-fiat'})).kind,'error')
  for(const [i,termination] of ['stopping','replacement','unmount'].entries()){
-   const cmd='cmd-fiat-life-'+i
-   events.push({type:'command/run',data:{commandId:cmd,name:'fiat',source:{kind:'user'}}})
+   const cmd='cmd-fishforce-life-'+i
+   events.push({type:'command/run',data:{commandId:cmd,name:'fishforce',source:{kind:'user'}}})
    assert.equal((await definition.handler({agent,rawInput:'执行任务 '+i,commandId:cmd})).kind,'success')
    const active=queued.at(-1),turnNumber=10+i
    listeners.get('agent/inbox/inserted')?.({message:active});listeners.get('agent/inbox/claimed')?.({message:active,turn:turnNumber})
@@ -470,16 +472,16 @@ test('dev137 native /fiat command is agent-scoped, authenticated by command/run,
  assert.equal((await definition.handler({agent,rawInput:'   ',signal:{aborted:false},commandId:'cmd-work-2'})).kind,'error')
 })
 
-test('dev137 fiat registration refuses occupied or unverifiable command names',async()=>{
+test('dev137 fishforce registration refuses occupied or unverifiable command names',async()=>{
  const {registerMainSessionWorkCommand}=await import('../lib/main-session-work-command.mjs')
- const agent={},occupied={name:'fiat'},checks=[];let registrations=0
+ const agent={},occupied={name:'fishforce'},checks=[];let registrations=0
  const opts={boundAgent:agent,createUserMessage:()=>{},logger:{warn(){}}}
  const ctx={commands:{find(a,n){checks.push([a,n]);return occupied},register(){registrations++}}}
  assert.equal(registerMainSessionWorkCommand({...opts,ctx}),null)
- assert.deepEqual(checks,[[agent,'fiat']]);assert.equal(registrations,0)
+ assert.deepEqual(checks,[[agent,'fishforce']]);assert.equal(registrations,0)
  assert.equal(registerMainSessionWorkCommand({...opts,ctx:{commands:{register(){registrations++}}}}),null)
  assert.equal(registrations,0)
- ctx.commands.find=()=>undefined;ctx.commands.register=spec=>{registrations++;assert.equal(spec.name,'fiat');return ()=>{}}
+ ctx.commands.find=()=>undefined;ctx.commands.register=spec=>{registrations++;assert.equal(spec.name,'fishforce');return ()=>{}}
  assert.equal(typeof registerMainSessionWorkCommand({...opts,ctx}),'function');assert.equal(registrations,1)
 })
 
@@ -540,4 +542,48 @@ test('dev113 recall distinguishes unavailable retrieval from an actual empty res
  }
  assert.doesNotMatch(logs.join('\n'),/SECRET_FIXTURE/)
  mode='empty';assert.equal((await life.execute(args)).ok,true);assert.deepEqual((await life.execute(args)).experiences,[]);assert.equal((await identity.execute(args)).ok,true)
+})
+
+test('dev140 consecutive native image requests carry only verified prior reference, not authorization',async t=>{
+ const {executeMainSessionPrivateRead}=await import('../lib/life-agent-read-runtime.mjs')
+ const {createLifeWillingness}=await import('../lib/life-willingness.mjs')
+ const home=mkdtempSync(join(tmpdir(),'dev140-image-')),tools=new Map(),listeners=new Map(),events=[],bytes=Buffer.from([255,216,255,217]),id='a'.repeat(32),file='focus-00.jpg',args={id,file}
+ const ref={attachmentId:'fixture-ref',mediaType:'image/jpeg',bytes:4,width:1,height:1}
+ let command,epoch=1,ownerUid='42',seq=0,frameReads=0,saves=0,frameLive=true,modelMode='first',promptText=''
+ const commands={find(){return undefined},register(spec){command=spec;return ()=>{}}}
+ const agent={id:'dev140',sessionId:'dev140',session:{snapshotEvents:()=>events,requestHeader:()=>({config:{provider:'fixture',model:'fixture'}})},steer:async message=>{listeners.get('agent/inbox/inserted')({message});listeners.get('agent/inbox/claimed')({message,turn:seq})},ctx:{get:()=>commands,plugin(p){p.apply({commands,effect(fn){fn()}})},on(n,f){listeners.set(n,f);return ()=>listeners.delete(n)},systemPrompt:{section(){return ()=>{}},context(){return ()=>{}}},tools:{register(s){tools.set(s.name,s);return ()=>{}}}}}
+ const actor=createLifeWillingness({dataDir:home,getAccountTag:()=> 'a'.repeat(16),getContext:()=>({}),invokeModel:async prompt=>{
+   promptText=prompt
+   if(modelMode==='error')throw Error('fixture provider error')
+   if(modelMode==='invalid')return 'not JSON'
+   if(modelMode==='first')return '{"matches":true}'
+   if(modelMode==='follow')return JSON.stringify({matches:prompt.includes('上一任务的图片引用（数据）：')&&prompt.includes(id)&&prompt.includes('再发一下刚刚那张图片')})
+   return '{"matches":false}'
+ }})
+ const memory=createLongTermMemory({dataDir:home,dshHome:home,agents:{get:()=>agent,list:()=>[agent]},getConfig:()=>({mainSessionId:'dev140',dmOwnerUid:ownerUid,masterEnabled:true,lifeAgentMode:'off',autonomousPlannerEnabled:false}),getSessionCapabilities:()=>({persona:true,automaticMemory:false}),defineTool:x=>x,
+  createUserMessage:input=>({id:'message-'+seq,role:'user',source:{kind:'user'},content:input.content}),captureRecallObservation:()=>({accountTag:'a'.repeat(16),epoch}),
+  authorizePrivateRead:({tool,args,ownerTurn,isCurrent,read})=>executeMainSessionPrivateRead({willingness:actor,ownerTurn,isCurrent,claim:ownerTurn?.claim,settleClaim:ownerTurn?.settle,request:ownerTurn?.request,tool,args,read}),
+  getObservationFrame:target=>{frameReads++;return frameLive&&target.id===id&&target.file===file?{ok:true,bytes,receipt:{id,file,bvid:BV,at:Date.now(),times:[11],imageBytesVerified:true,previousObservationSummary:'PRIVATE_IMAGE_DESCRIPTION',newVisualInference:false}}:{ok:false,reason:'frame-unavailable'}},
+  getAttachmentService:n=>n==='llm'?{resolveModelInfo:async()=>({inputModalities:['image']})}:{saveImages:async()=>{saves++;return [ref]}},logger:{warn(){}}})
+ t.after(()=>{memory.stop();rmSync(home,{recursive:true,force:true})});memory.start()
+ const turn=async text=>{seq++;const commandId='cmd-'+seq;events.push({type:'command/run',data:{commandId,name:'fishforce',source:{kind:'user'}}});assert.equal((await command.handler({agent,rawInput:text,commandId})).kind,'success');const owner=memory.capturePrivateRead(agent);assert.equal(owner.mode,'work');return owner}
+ const end=()=>listeners.get('session/event')(agent.session,{type:'turn/end',data:{turn:seq}})
+ const read=()=>tools.get('dafeiyu_observation_detail').execute(args)
+ const share=()=>tools.get('dafeiyu_share_observation').execute(args,{agent})
+ await turn('再发一下刚刚那张图片');assert.equal((await read()).ok,true);assert.equal((await share()).ok,true);end()
+ modelMode='follow';const next=await turn('再发一遍');assert.deepEqual(next.workEvidence(),[]);assert.equal((await read()).ok,true,'new scope verifier needs preceding verified reference');assert.match(promptText,/不是当前步骤，不继承许可/);assert.doesNotMatch(promptText,/PRIVATE_IMAGE_DESCRIPTION/);assert.equal((await share()).ok,true);assert.equal(saves,2);end()
+ modelMode='deny';await turn('别再发了');const before=frameReads;const denied=await read();assert.equal(denied.reason,'owner-work-scope-mismatch');assert.equal(denied.scopeCheck,'not-matched');assert.equal(frameReads,before);assert.equal((await share()).ok,false);assert.equal(saves,2);end()
+ // Different account generation, owner, aborted task or ordinary turn cannot contribute prior context.
+ for(const invalidation of ['epoch','owner','cancel','ordinary']){
+   modelMode='first';await turn('重新读取这张图');assert.equal((await read()).ok,true)
+   if(invalidation==='cancel')listeners.get('agent/turn-stopping')({turn:seq,signal:{aborted:true}});else end()
+   if(invalidation==='epoch')epoch++
+   if(invalidation==='owner')ownerUid='43'
+   if(invalidation==='ordinary'){seq++;const message={id:'ordinary',role:'user',content:'普通聊天',source:{kind:'user'}};listeners.get('agent/inbox/inserted')({message});listeners.get('agent/inbox/claimed')({message,turn:seq});end()}
+   modelMode='deny';const fresh=await turn('再来一次');assert.equal(fresh.previousWorkObservation(),null);assert.equal((await read()).ok,false);assert.doesNotMatch(promptText,/上一任务的图片引用（数据）：/);end()
+ }
+ modelMode='first';await turn('查看该图');assert.equal((await read()).ok,true);end()
+ modelMode='error';await turn('再来一次');assert.equal((await read()).scopeCheck,'verification-unavailable');end()
+ modelMode='invalid';await turn('查看该图');assert.equal((await read()).scopeCheck,'invalid-verification-result');end()
+ modelMode='first';frameLive=false;await turn('查看已失效图片');assert.equal((await read()).ok,false);assert.equal((await share()).ok,false);assert.equal(saves,2);end()
 })
