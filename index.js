@@ -1950,14 +1950,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   const assertSecureMcp = () => {
     // 安全升级必须拒绝继续使用旧/用户自行修改但未经复核的 MCP 副本。
     // state.mjs 会将冲突新版保存成 mcp_server.py.new，不会悄悄覆盖用户修改。
-    const actual = join(stateDir, 'mcp_server.py')
-    const shipped = join(pluginDir, 'vendor', 'bilibili-mcp', 'mcp_server.py')
-    try {
-      const helpers = ['read_action_gate.py','shared_read_budget.py','vision_fallback_evidence.py','life_metadata_diagnostics.py','outbound_action_gate.py']
-      if (readFileSync(actual, 'utf8') === readFileSync(shipped, 'utf8') &&
-          helpers.every(helper=>readFileSync(join(stateDir,helper),'utf8') ===
-            readFileSync(join(pluginDir,'vendor','bilibili-mcp',helper),'utf8'))) return true
-    } catch { /* 任一脚本未就绪都禁止启动 */ }
+    try { if(mcpIntegrity({stateDir,pluginDir}).matched)return true } catch { /* 任一脚本未就绪都禁止启动 */ }
     log('🔒 安全保护：家目录 Python MCP 与当前安装包的已审脚本不同，已拒绝执行。请到电脑管理中心「运行诊断」确认备份并修复；用户自定义代码不会被静默覆盖。')
     return false
   }
@@ -9837,8 +9830,8 @@ logger:{warn:m=>log('社交意图：'+m)}
           return sendJson(res,403,{ok:false,error:'只能由电脑本机管理中心同源确认 MCP 安全修复'})
         try {
           const body=await readBody(req,1024)
+          if(body?.confirm==='BACKUP_AND_INSTALL_BUNDLED_MCP'&&mcp){mcp.stop();mcp=null;mcpKey=''}
           const result=repairReviewedMcp({stateDir,pluginDir,confirm:body?.confirm})
-          if(mcp){mcp.stop();mcp=null;mcpKey=''}
           log('MCP 安全修复：用户已确认备份并替换为当前插件内置脚本；请重启插件')
           return sendJson(res,200,result)
         }catch(e){return sendJson(res,409,{ok:false,error:String(e?.message||e).slice(0,200)})}

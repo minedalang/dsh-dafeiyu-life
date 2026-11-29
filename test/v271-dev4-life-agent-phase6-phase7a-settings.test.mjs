@@ -133,6 +133,9 @@ test('video vision switch changes only vision, rejects stale revision, permits s
  const body={control:'vision',enabled:false,revision:state.revision}
  assert.deepEqual(planRuntimeControl(c,body,scope,false,false),{visionEnabled:false})
  const next={...c,visionEnabled:false};assert.throws(()=>planRuntimeControl(next,body,scope,false,false),/变化/)
- assert.throws(()=>planRuntimeControl(next,{control:'vision',enabled:true,revision:runtimeControls(next,scope,false,false).revision},scope,false,false),/总开关/)
+ const pending=runtimeControls(next,scope,false,false)
+ const on=planRuntimeControl(next,{control:'vision',enabled:true,revision:pending.revision},scope,false,false)
+ assert.deepEqual(on,{visionEnabled:true});assert.equal(runtimeControls({...next,...on},scope,false,false).visionAvailable,false)
+ assert.throws(()=>planRuntimeControl(next,{control:'vision',enabled:true,revision:pending.revision},'other-scope',false,false),/变化/)
  assert.deepEqual(planRuntimeControl(next,{control:'vision',enabled:true,revision:runtimeControls(next,scope,true,true).revision},scope,true,true),{visionEnabled:true})
 })
