@@ -722,7 +722,7 @@ episodeContinuation -.-> decisionBoundary57
 %% @code mainSessionWorkCommand135 | lib/main-session-work-command.mjs | registerMainSessionWorkCommand
 mainSessionWorkCommand135["DSH 原生 /work 命令：仅绑定主 Agent，command/run + createUserMessage + agent.steer"]
 %% @code mainSessionWorkBinding135 | lib/main-session-work-command.mjs | trustedMainSessionWorkCommandId
-mainSessionWorkBinding135["真实命令来源绑定：commandId 与当前 claimed owner turn 一致"]
+mainSessionWorkBinding135["真实命令来源绑定：当前 Agent、消息 ID、任务正文摘要及 commandId 与领取轮次一致"]
 %% @code mainSessionWorkScope135 | lib/life-willingness.mjs | verifyOwnerWorkScope
 mainSessionWorkScope135["/work 范围核验：不做 Life 意愿投票，保留目标/账号/渠道/平台门禁"]
 mainSessionWorkCommand135 --> mainSessionWorkBinding135 --> mainSessionWorkScope135

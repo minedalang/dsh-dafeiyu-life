@@ -1,5 +1,12 @@
 # 完整更新记录（开发者）
 
+## 2.8.3-dev.136 · 原生强制任务来源绑定收口
+
+- 修复 A01/A06/A07：历史真实 `commandId` 或消息来源字段本身不能授权另一条消息；原生命令处理器必须实际建立当前 Agent、消息 ID、命令 ID 与原任务正文摘要的内存绑定，再核验真实 `command/run` 人类来源。
+- 宿主保留或裁剪 `source.workCommandId` 均可兼容；存在时必须一致。拒绝正文被替换、额外内容及其他 Agent 复用凭据，入队失败撤销本地绑定，不额外持久化任务正文。
+- README 明确普通输入同样可委托工作；`/work` 仅用于强制执行。候选改名待维护者确认，当前命令名及双模式、任务范围、Life 意愿、平台权限与架构接线不变。
+- 增强现有命令注册与领取行为回归；真实 DSH 宿主、跨进程恢复及 Windows full 仍待验收，`releaseReady:false`。
+
 ## 2.8.3-dev.135
 
 - 主 Session 新增 DSH 原生 `/work` 强制工作命令，仅注册在当前启用 Life 的绑定主 Agent 子上下文；通过 `command/run`、commandId、宿主 `createUserMessage()`、`agent.steer()` 与来源标记绑定真实命令轮次，旧 `work:` 文本前缀已退役。
