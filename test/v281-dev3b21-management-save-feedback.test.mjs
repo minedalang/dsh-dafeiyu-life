@@ -30,3 +30,10 @@ test('不自动保存公开发送权限；只在确认成功提交时清除待�
  assert.match(js,/mobileViewOnly\|\|!field\?\.matches/)
  assert.match(js,/field\.closest\('dialog,\.settings-finder,\.headless-sync-board,#panel-diagnostics'\)/)
 })
+
+test('保存提示、操作错误和通信指示共享一个底部容器',()=>{
+ const stack=html.slice(html.indexOf('<div id="management-feedback-stack">'),html.indexOf('<dialog id="backup-restore-dialog"'));
+ for(const id of ['request-indicator','action-toast','settings-save-hint'])assert.ok(stack.includes('id="'+id+'"'));
+ assert.match(html,/#management-feedback-stack\{position:fixed[^}]*flex-direction:column/);
+ assert.match(html,/#settings-save-hint\{pointer-events:auto/);
+})
