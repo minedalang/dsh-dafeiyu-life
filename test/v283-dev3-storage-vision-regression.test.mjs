@@ -153,3 +153,10 @@ test('三种视觉状态按已保存路由独立显示，资源和人工认可�
  const remote=systemHealthSnapshot({now,vision:{configured:true,mode:'independent_dsh',remoteProbe:{verified:true}}});assert.equal(remote.channels.find(c=>c.id==='dsh-vision-service').state,'ok');assert.equal(remote.channels.find(c=>c.id==='video-vision').state,'unknown');
  const missing=systemHealthSnapshot({now,vision:{configured:true,mode:'independent_native',nativeProbe:{ready:false}}});assert.equal(missing.channels.find(c=>c.id==='native-vision-service').state,'failed');
 })
+
+
+test('dev122 uncertain service probe never labels Ollama stopped or turns failed local vision into success',()=>{
+ const now=Date.now();const state=systemHealthSnapshot({now,vision:{configured:true,mode:'independent_local',at:now,ok:false,localProbe:{at:now,state:'unconfirmed'}}});
+ assert.equal(state.channels.find(c=>c.id==='ollama-service').state,'unknown');assert.equal(state.channels.find(c=>c.id==='video-vision').state,'failed');
+ const issue=state.issues.find(i=>i.id==='vision');assert.equal(issue.code,'ollama-service-unconfirmed');assert.equal(issue.canCheckOllama,true);assert.equal(issue.canRestoreOllama,false);
+})

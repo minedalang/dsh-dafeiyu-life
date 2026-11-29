@@ -55,7 +55,7 @@ const hostDeps = await loadHostDeps()
 const z = hostDeps.z
 const defineTool = hostDeps.defineTool
 import { spawn } from 'node:child_process'
-import {readOwnedVideoLedger,readOwnedVideoLedgerForComment,explainCommentSelection,recoverableCommentCandidates,selectedInExactRound} from './lib/video-owned-ledger.mjs'
+import {readOwnedVideoLedger,readOwnedVideoLedgerAsync,readOwnedVideoLedgerForComment,explainCommentSelection,recoverableCommentCandidates,selectedInExactRound} from './lib/video-owned-ledger.mjs'
 import {resolveExistingDmContact,resolveSessionDmTarget} from './lib/manual-dm-contact.mjs'
 import { makeSafeDshLaunch } from './lib/dsh-launcher.mjs'
 import { randomUUID, createHash, randomBytes } from 'node:crypto'
@@ -7068,7 +7068,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
             ' used='+(admission.used===null||admission.used===undefined?'unknown':String(admission.used))+
             ' expired='+String(admission.needsReview===true)+' ageMs='+String(Number(admission.ageMs)||0))
         }
-        throw Error('Life 评论表达授权不可用：'+String(sealed?.reason||'missing'))
+        throw Object.assign(Error('Life 评论表达授权不可用：'+String(sealed?.reason||'missing')),{admissionReason:sealed?.reason})
       }
       if(!automaticSession.current()){lifeProofSettler(sealed.proof)('not-sent');throw sessionIntegrationPaused()}
       if(!evidenceCurrent()){lifeProofSettler(sealed.proof)('not-sent');throw Error('video-recall-evidence-changed')}
@@ -9365,8 +9365,15 @@ logger:{warn:m=>log('社交意图：'+m)}
 
   let updateCache = null            // { at, latest } —— 检查更新的结果缓存
 
-  const status = () => {
+  const status = async ({includePickedToday=true}={}) => {
     refreshCfg()
+    const original=accountBinding.status(),epoch=accountBinding.generation()
+    const uid=original?.blocked?'':String(original?.activeUid||'')
+    const owned=includePickedToday?await readOwnedVideoLedgerAsync({home:stateDir,uid,python:cfg.pythonPath||'python'}):null
+    refreshCfg()
+    const current=accountBinding.status()
+    if(epoch!==accountBinding.generation()||Boolean(current?.blocked)!==Boolean(original?.blocked)||String(current?.activeUid||'')!==String(original?.activeUid||''))
+      return {ok:false,error:'账号状态已变化，请刷新设置'}
     const st = readJson(dutyStateFile, {})
     const today = dayKey()
     return {
@@ -9378,7 +9385,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       windows: readPeakWindows(cfg.peakWindows),
       today,
       ranToday: st.day === today ? Number(st.count || 0) : 0,   // 今天跑了几轮
-      pickedToday: countPickedToday(),                          // 今天挑到几条（从报告里数）
+      ...(includePickedToday?{pickedToday:owned?.ok===true?owned.rows.filter(row=>row.picked===true&&row.day===today).length:0}:{}), // 只读显示；不改变选片门禁
       canPickThisRound: true,
       dynamicSyncUsage: (() => {
         const folder = join(stateDir, 'dynamic-sync')
@@ -9934,7 +9941,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     if (req.method === 'GET' && path === '/api/bili-duty/status') {
       if(platformReady())try { rollSeen() } catch (e) { /* 归档失败不影响状态接口 */ }
       if(platformReady())try { syncNotes() } catch (e) { /* 笔记失败不影响状态接口 */ }
-      return sendJson(res, 200, status())
+      return sendJson(res, 200, await status({includePickedToday:url.searchParams.get('view')!=='settings'}))
     }
     if (req.method === 'GET' && path === '/api/bili-duty/mention-diagnostics') {
       // 只读取当天固定路径的本地日志（不能传文件名）。不含评论正文、Cookie、目标 UID。
@@ -11416,7 +11423,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       ollamaHealth.invalidate()
       const state=await localVisionModels.list()
       const probe=await ollamaHealth.inspect(cfg.visionLocalModel||'qwen3.5-2b',state)
-      return sendJson(res,200,{ok:true,running:state.running===true&&probe?.state!=='port-conflict',portConflict:probe?.state==='port-conflict',message:probe?.state==='port-conflict'?'Ollama 存在重复监听，请自行退出重复服务后检查':state.running?'Ollama 服务可访问':'Ollama 未运行，请自行启动后检查'})
+      return sendJson(res,200,{ok:true,running:state.running===true&&probe?.state!=='port-conflict',portConflict:probe?.state==='port-conflict',message:probe?.state==='port-conflict'?'Ollama 存在重复监听，请自行退出重复服务后检查':state.running?'Ollama 服务可访问':state.serviceStatus==='unconfirmed'?'Ollama 本次模型清单暂未确认，请稍后刷新或检查现有服务':'Ollama 本地 API 无法连接，请检查已有进程与端口'})
     }
     const whisperStatus=()=>({
       ...readWhisperReadiness({stateDir,model:cfg.asrModel||'small',modelPath:cfg.asrModelPath||'',
