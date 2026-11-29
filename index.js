@@ -6022,6 +6022,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     onEmotionContext:({at,source,incoming,generated,observation})=>{try{emotionalState.attachContext({at,source,incoming,generated})}catch(e){log('情绪来源片段记录失败：'+String(e?.message||e).slice(0,100))}
       if(observation&&!accountBinding.status().blocked)try{lifeMemory?.recordEpisodeEmotion(observation)}catch(e){log('经历情绪证据保存失败：'+String(e?.message||e).slice(0,100))}},
     invoke:prompt=>invokeInteractionPrompt(prompt,24000),
+    reviewPrivacy:prompt=>invokeInteractionPrompt(prompt,2600,{modelRoute:'interaction'}),
     getPersona:batch=>buildInteractionPersona(batch),
     logger:{warn:m=>log('互动 AI：'+m)},
   })
@@ -6632,7 +6633,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     decideAgency:({uid,messageId,text,intent,bvid,thread})=>decideLegacySocial({source:'bili-comment',uid,messageId,text,intent,target:bvid,thread}),
     getRole:uid=>socialPolicyGate.actor(uid).role,
     interpretSocial:async(row)=>{
+      const originalScope=trustedLifeAccountTag(),originalEpoch=accountBinding.generation(),originalRole=socialPolicyGate.actor(row.uid).role
+      const current=()=>originalScope&&originalScope===trustedLifeAccountTag()&&originalEpoch===accountBinding.generation()&&!accountBinding.status().blocked&&cfg.masterEnabled===true&&socialPolicyGate.actor(row.uid).role===originalRole&&(originalRole!=='owner'||cfg.ownerCommentAgentEnabled===true)
+      if(!current())return {ok:false,reason:'public-recall-changed'}
       const ctx=await socialContextAssembler.comment(row)
+      if(!current()||ctx.role!==originalRole)return {ok:false,reason:'public-recall-changed'}
       if(!ctx.ok||!ctx.video?.usable)throw Error('可信评论缺少真实可用的视频/评论上下文')
       const verified=ctx.video.verifiedVideo
       const currentScope=trustedLifeAccountTag()
@@ -6645,14 +6650,14 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       // The owner-invoked trusted-comment route is separate from the ordinary
       // comment batch. It must receive the same verified image observation,
       // not merely an image URL the text model cannot inspect.
-      const visualRow=await addIncomingPictureObservation({...row,
+      const visualRow=ctx.privacyGuard?row:await addIncomingPictureObservation({...row,
         imageUrl:row.imageUrl||ctx.video.imageUrl||'',
         imageUrls:[...new Set([...(Array.isArray(row.imageUrls)?row.imageUrls:[]),ctx.video.imageUrl].filter(Boolean))].slice(0,3)})
       return interpretTrustedSocial({
-        row:{...visualRow,context:ctx.context,threadPreview:ctx.video.threadPreview,rootPreview:ctx.video.rootPreview},
-        role:ctx.role,emotion:emotionalState.snapshot(),style:ctx.persona,
-        memoryContext:ctx.memoryContext,memeContext:ctx.memeContext,privateUnderstandingContext:ctx.privateUnderstandingContext,
-        relationship:ctx.relationshipContext,history:dualContextAgency.context({uid:row.uid,thread:row.thread,target:row.bvid}),
+        row:{...visualRow,privacyGuard:ctx.privacyGuard,context:ctx.context,threadPreview:ctx.video.threadPreview,rootPreview:ctx.video.rootPreview},
+        role:ctx.role,emotion:emotionalState.snapshot(),style:ctx.persona,isCurrent:()=>Boolean(current()),
+        memoryContext:ctx.memoryContext,memeContext:ctx.memeContext,privateFamiliarity:ctx.privateFamiliarity,
+        relationship:ctx.relationshipContext,history:ctx.privacyGuard?{}:dualContextAgency.context({uid:row.uid,thread:row.thread,target:row.bvid}),
         // Owner public-comment history and public Life recall are distinct reads.
         // Neither route grants owner-private memory access or new actions.
         recallMemory:['owner','friend'].includes(ctx.role)?async({queries,recallRequest})=>{
@@ -6665,9 +6670,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
             context:ctx.context,bvid:row.bvid,incomingRpid:row.rpid,timestampMs:row.timestampMs,recallQueries:queries,recallRequest,deferRecallObservation:true},
             {mode:'compact',requested:['memory']})
           if(!read.ok||read.loadErrors?.length||!current())return {ok:false,reason:'memory-read-unavailable',items:[]}
-          return {ok:true,validateRecall:()=>current()&&(!read.validateRecall||read.validateRecall()===true),observeDelivered:items=>{if(current())read.observeDelivered?.(items)},offerAssociation:lines=>current()?read.offerAssociation?.(lines):null,items:[...(read.memoryContext?(read.publicRecallLines||[]).map((summary,i)=>({id:'social-public-memory:'+i,kind:'public-safe',summary,source:'live-memory-only'})):[]),
-            ...(read.privateUnderstandingContext?[{id:'private-understanding',kind:'private-context-non-disclosable',
-            summary:read.privateUnderstandingContext,source:'live-private-memory-only'}]:[])]}
+          return {ok:true,validateRecall:()=>current()&&(!read.validateRecall||read.validateRecall()===true),observeDelivered:items=>{if(current())read.observeDelivered?.(items)},offerAssociation:lines=>current()?read.offerAssociation?.(lines):null,items:read.memoryContext?(read.publicRecallLines||[]).map((summary,i)=>({id:'social-public-memory:'+i,kind:'public-safe',summary,source:'live-memory-only'})):[],privateFamiliarity:read.privateFamiliarity===true}
         }:null,
         recallPublic:ctx.role==='owner'?({query,scope})=>{
           refreshCfg()
@@ -6677,6 +6680,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
             bvid:scope==='current-video'?row.bvid:'',beforeAt:row.timestampMs})
         }:null,
         invoke:p=>invokeInteractionPrompt(p,2600,{modelRoute:'interaction'}),
+        reviewPrivacy:p=>invokeInteractionPrompt(p,2600,{modelRoute:'interaction'}),
       })
     },
     recordAgency:({uid,messageId,text,intent,action,bvid,thread,decision})=>dualContextAgency.recordAI({

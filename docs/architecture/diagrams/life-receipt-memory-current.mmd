@@ -1,3 +1,4 @@
+%% dev.121：公开回忆不再向表达交付私密主题、认识或遗留私密行，仅布尔熟悉线索。
 %% dev.120：原 Life/Social outbox 只保留故障阶段，Life 导出诊断脱敏；周期补偿合并在途请求。
 %% dev.119：社交上下文及批处理日志保留原故障阶段，省略任意 provider 异常正文；原回执和记忆生命周期不变。
 %% dev.118：原持久准入 token 结束后结算，首个真实发送回执失败时仅补偿原回执；符号链接锁拒绝回收。
@@ -233,7 +234,7 @@ flowchart TB
   privateBatch["安静期/话题收尾/容量触发：完整生活代际提炼；暂停释放原认领，失败退避、成功删除原文"]
   privateFading["原 private-social 可衰减记忆：账号标记 + 私密域/UID 隔离"]
   privateReflection["私密反思：有来源的共同话题 → 受限 privateInsights；不写公开长期记忆"]
-  privateUnderstanding["compact 公开评论：同账号同 UID 的私下熟悉线索；按需回忆"]
+  privateUnderstanding["公开评论：同账号同 UID 的布尔熟悉线索；仅公开回忆"]
   publicReplyFence["公开表达边界：可自然熟悉，禁止透露私聊；原发送权限与回执不变"]
   privateMode24["原代际复核：暂停保留原片段和期限；已接受经历照常结算"]
   privateMode24 -.-> privateBatch
@@ -244,14 +245,14 @@ flowchart TB
 %% @code privateMode24 | lib/private-conversation-experiences.mjs | const releasePaused=
   privateFading -.-> privateReflection
   privateFading -.->|未遗忘且可访问| privateUnderstanding
-  privateReflection -.->|受限认识，只用于内部理解| privateUnderstanding
+  privateReflection -.->|受限认识，仅投影是否熟悉| privateUnderstanding
   privateUnderstanding -.-> publicReplyFence
   %% @code verifiedDmInput | index.js | onConfirmedMessage:async
   %% @code privateBuffer | lib/private-conversation-experiences.mjs | export function createPrivateConversationExperiences
   %% @code privateBatch | lib/private-conversation-experiences.mjs | async function tick()
   %% @code privateFading | lib/life-memory-gateway.mjs | function accessible
   %% @code privateReflection | lib/life-reflection.mjs | function validateOutput
-  %% @code privateUnderstanding | lib/social-context-assembler.mjs | privateUnderstandingContext
+  %% @code privateUnderstanding | lib/social-context-assembler.mjs | privateFamiliarity
   %% @code publicReplyFence | lib/interaction-privacy.mjs | export function publicPrivateDisclosureRisk
   universalCausal -.->|仅提供可信行为上下文| planner
   episode --> growth
