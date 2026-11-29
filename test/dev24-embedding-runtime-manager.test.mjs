@@ -511,3 +511,31 @@ test('dev123 synchronous GPU spawn failure selects CPU but unknown process exit 
  const g=await dev123RuntimeFixture();let starts=0;g.options.spawnImpl=()=>{starts++;const child=new EventEmitter();queueMicrotask(()=>child.emit('error',Error('unconfirmed exit')));return child};g.options.fetchImpl=async()=>new Response('{}')
  await assert.rejects(withPreferredLlamaVisionRuntime(g.options,()=>assert.fail('unready consumer')),e=>e.code==='vision-native-close-unconfirmed');assert.equal(starts,1)
 })
+
+
+test('dev125 semantic model preserves vector contract with shared automatic GPU selection',async()=>{
+ const {createLlamaOffloadTracker}=await import('../lib/llama-vision-experiment.mjs')
+ const options={modelPath:'/fixture/model.gguf',port:12345,apiKey:'fixture',cpu:4}
+ const gpu=__test.embeddingLaunchArgs({...options,backend:'vulkan'}),cpu=__test.embeddingLaunchArgs({...options,backend:'cpu'})
+ assert.deepEqual(gpu.slice(0,gpu.indexOf('--n-gpu-layers')),cpu.slice(0,cpu.indexOf('--n-gpu-layers')))
+ assert.deepEqual(gpu.slice(-4),['--n-gpu-layers','auto','--fit','on']);assert.deepEqual(cpu.slice(-4),['--n-gpu-layers','0','--device','none'])
+ for(const [flag,value] of [['--model',options.modelPath],['--alias','dsh-qwen3-embedding'],['--pooling','last'],['--embd-normalize','2'],['--ctx-size','8192']])assert.equal(gpu[gpu.indexOf(flag)+1],value)
+ assert.ok(gpu.includes('--embedding'));assert.ok(!gpu.includes('--mmproj'))
+ for(const backend of ['vulkan','metal','cpu']){const t=createLlamaOffloadTracker(backend);assert.equal(t.receipt().mode,backend==='cpu'?'cpu':'unknown');t.observe(Buffer.from('load_tensors: offloaded 0/28 layers to GPU'));assert.notEqual(t.receipt().mode,'gpu');t.observe(Buffer.from('\nload_tensors: offloaded 18/'));t.observe(Buffer.from('28 layers to GPU\n'));t.finish();assert.equal(t.receipt().mode,backend==='cpu'?'cpu':'gpu');if(backend!=='cpu')assert.equal(t.receipt().layers,18);t.observe(Buffer.from('load_tensors: offloaded 0/28 layers to GPU'));assert.equal(t.receipt().mode,backend==='cpu'?'cpu':'gpu')}
+})
+
+test('dev125 semantic startup falls back once only after confirmed cleanup; preserves cancellation and scope',async()=>{
+ const fail=()=>Object.assign(Error('fixture startup failure'),{code:'EMBEDDING_START_FAILED'})
+ const run=async(mode)=>{const events=[],controller=new AbortController();let current=true
+  const result=__test.startPreferredEmbedding({gpuBinary:mode==='missing'?'':'gpu',gpuBackend:'vulkan',cpuBinary:'cpu',signal:controller.signal,assertCurrent(){if(!current)throw Error('scope changed')},stopAndWait:async()=>{events.push('stop');if(mode==='unconfirmed')throw Error('exit unconfirmed');if(mode==='scope')current=false},launch:async(binary,backend,fallback)=>{events.push([binary,backend,fallback]);if(binary==='gpu'&&mode!=='success'){if(mode==='cancel')controller.abort();if(mode==='other')throw Error('other failure');throw fail()}if(mode==='cpu-error')throw fail();return backend}})
+  if(['cancel','scope','unconfirmed','other','cpu-error'].includes(mode))await assert.rejects(result);else assert.equal(await result,mode==='success'?'vulkan':'cpu')
+  return events
+ }
+ const gpu=['gpu','vulkan',false],cpu=['cpu','cpu',true]
+ assert.deepEqual(await run('success'),[gpu]);assert.deepEqual(await run('missing'),[['cpu','cpu',false]]);assert.deepEqual(await run('fallback'),[gpu,'stop',cpu]);assert.deepEqual(await run('cpu-error'),[gpu,'stop',cpu]);for(const mode of ['cancel','scope','unconfirmed','other'])assert.deepEqual(await run(mode),[gpu,'stop'])
+})
+
+test('dev125 embedding inspect reads shared GPU manifest without network or claiming GPU execution',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'dsh-embedding-gpu-inspect-'))
+ try{const manager=createEmbeddingRuntimeManager({dataDir:root,platform:'win32',arch:'x64',fetchImpl:()=>assert.fail('status cannot download')});const gpu=__test.visionGpuAsset('win32','x64'),dir=manager.paths.runtimeDir+'-vulkan';let status=await manager.inspect();assert.equal(status.runtime.gpuInstalled,false);assert.equal(status.server.acceleration,null);await mkdir(dir,{recursive:true});await writeFile(join(dir,'llama-server.exe'),'fixture');await writeFile(join(dir,'dsh-runtime-manifest.json'),JSON.stringify({schema:1,version:'b12110',platform:'win32-x64',binary:'llama-server.exe',sha256:gpu.sha256}));status=await manager.inspect();assert.equal(status.runtime.gpuInstalled,true);assert.equal(status.runtime.gpuBackend,'vulkan');assert.equal(status.server.acceleration,null);assert.equal(status.server.ready,false)}finally{await rm(root,{recursive:true,force:true})}
+})
