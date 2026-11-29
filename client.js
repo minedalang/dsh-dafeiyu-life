@@ -96,6 +96,41 @@ window.__ModuleLoader__.load({
       const label=busy?'正在绑定…':isBound?'★ 当前大肥鱼主 Session':'设为大肥鱼主 Session'
       return MenuItemButton?h(MenuItemButton,{separatorBefore:true,disabled:busy||isBound,onSelect:select},label):h('button',{type:'button',role:'menuitem','data-bd-btn':'',disabled:busy||isBound,onClick:select},label)
     }
+    // The host's generic tool row prints image metadata, not pixels. Own only
+    // our share tool's card; use the Session-scoped host loader, never a file
+    // path, an attachment ID supplied by model text, or a new HTTP route.
+    function ObservationImage({attachment,loadImage}){
+      const [attempt,retry]=React.useState(0)
+      const [state,setState]=React.useState({status:'loading'})
+      React.useEffect(()=>{
+        let active=true
+        const request={attachment,loadImage,attempt}
+        setState({...request,status:'loading'})
+        Promise.resolve().then(()=>loadImage(attachment)).then(url=>{
+          if(active)setState(typeof url==='string'&&url?{...request,status:'ready',url}:{...request,status:'error'})
+        }).catch(()=>{if(active)setState({...request,status:'error'})})
+        return ()=>{active=false}
+      },[attachment,loadImage,attempt])
+      const current=state.attachment===attachment&&state.loadImage===loadImage&&state.attempt===attempt
+      if(current&&state.status==='error')return h('div',{role:'status'},'图片未能加载。',h('button',{type:'button','data-bd-btn':'',onClick:()=>retry(n=>n+1)},'重试预览'))
+      if(!current||state.status!=='ready')return h('p',{role:'status'},'正在加载已分享的观察图片…')
+      return h('img',{src:state.url,alt:'大肥鱼分享的视频观察图片',style:{display:'block',maxWidth:'100%',maxHeight:'60vh',width:'auto',height:'auto',objectFit:'contain',borderRadius:8},onError:()=>setState(previous=>previous===state?{...state,status:'error',url:undefined}:previous)})
+    }
+    function ObservationShareToolRow({phase,block,callId,loadImage,inspect}){
+      const result=phase==='result'
+      const content=result&&Array.isArray(block?.content)?block.content:[]
+      const images=content.filter(part=>part?.type==='image'&&part.attachment)
+      const attachment=result&&block&&!block.isError&&images.length===1?images[0].attachment:null
+      return h('section',{'data-dafeiyu-observation-share':'',style:{padding:'8px 0',maxWidth:'100%',overflowWrap:'anywhere'}},
+        h('div',{style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}},
+          h('strong',null,'大肥鱼 · 分享观察图片'),
+          typeof inspect==='function'?h('button',{type:'button','data-bd-btn':'',onClick:inspect},'查看工具回执'):null),
+        !result?h('p',{role:'status'},'等待分享结果…'):attachment&&typeof loadImage==='function'?
+          h(ObservationImage,{key:callId+':'+attachment.attachmentId,attachment,loadImage}):
+          h('p',{role:'status'},attachment?'当前客户端未提供会话图片加载能力。':'本次没有可展示的图片。'),
+        result&&content.some(part=>part?.type==='text')?h('details',null,h('summary',null,'分享回执'),
+          h('pre',{style:{whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:'0.85em'}},content.filter(part=>part?.type==='text').map(part=>part.text).join('\n'))):null)
+    }
     const CSS = `
 [data-bd-page]{display:flex;flex-direction:column;gap:18px;padding:2px 2px 8px;max-width:640px;}
     [data-bd-page][data-bd-wide]{max-width:none;width:100%;}
@@ -1236,6 +1271,11 @@ window.__ModuleLoader__.load({
         try{slots.inject('sidebar.workspaces.session.menu.item',()=>slots.register({
           name:'sidebar.workspaces.session.menu.item',id:'dafeiyu-life.bind-main-session',order:500,
         },BindMainSessionMenu))}catch{/* optional host slot */}
+
+        // Optional keyed native view; missing host support leaves the original tool row.
+        try{slots.inject('tool.call.toolview',()=>slots.register({
+          name:'tool.call.toolview',key:'dafeiyu_share_observation',
+        },ObservationShareToolRow))}catch{/* optional host slot */}
 
   // 会话视图保持为原生 Chat；视频与已确认评论足迹仍可在管理中心查看。
       },

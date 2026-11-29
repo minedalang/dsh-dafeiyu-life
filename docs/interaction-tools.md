@@ -197,3 +197,11 @@ Planner 顶层原模型、可选注册深层回忆及原精确补看/续步模�
 主 Session 原附件适配器在 execute 返回前直接省略旧逐格描述字段，已验证的宿主附件描述投影为原 attachmentId/mediaType/bytes/width/height 五字段普通 JSON 对象，不直接暴露宿主服务返回的未知属性或二进制；原模型图像输入能力、真实主人轮次、id/file/字节摘要、账号与缓存有效性复核、独立自愿选择、原渲染 image block 不变。保留 attachmentPrepared 与 deliveryConfirmed:false，不将准备或回执冒充客户端已显示；不自动重发、不新增视觉观察或 B站写入。旧观察窗口摘要不是单帧核验描述，缺少逐格描述时明确未知。
 
 实际宿主界面是否显示仍须主人确认；不将图片附件准备成功当作 B站投递。
+
+## dev.112 · 主 Session 观察图片预览
+
+维护者 dev.111 实机日志已出现真实缓存采样 140.5 秒、附件准备成功、640×360、19053 bytes 和 SHA-256，但 deliveryConfirmed:false 且主人报告不可见。DSH 官方客户端契约中未注册的工具使用通用卡，仅输出附件引用与尺寸；客户端原来未注册 dafeiyu_share_observation 的专用视图。新增独立 keyed tool.call.toolview，通过原宿主 ToolResultNode.content 的 image block 与会话授权 loadImage 渲染真实图片；不从模型文字解析 ID，不访问本地路径、不新增 HTTP 路由、不重新抓取B站或重复执行分享、不修改权限、附件协议、持久化或 Life 决策。失败、旧客户端无 loader、未完成显示可核验状态及原工具回执。只承诺工具卡展示路径，不冒充助手正文图片或已送达。真实 DSH/Windows 客户端待验收。
+
+测试4 未执行平台写入，但假设性请求不应被口头描述为已授权；测试5 私密回忆 unavailable 是技术未完成，不是拒绝；work: 读取 session-or-account-not-current 仍需真实宿主作用域排查，不得放宽。主人聊天凝练只处理既有 main-session-ai 普通语义记录（非 Life 反思或私信），当前合格 0 不需执行；原手动凝练按钮位于记忆参数折叠组，人生反思按钮位于“鱼鱼怎样整理这些经历？”折叠组。保留原功能与候选阈值、默认开关。架构接线未变；原债务保留，releaseReady:false。
+
+宿主参考：[工具卡 keyed slot](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/client/ui-tool/README.md)。
