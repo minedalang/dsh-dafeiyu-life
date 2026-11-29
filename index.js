@@ -54,7 +54,7 @@ import { loadHostDeps } from './lib/hostdeps.mjs'
 const hostDeps = await loadHostDeps()
 const z = hostDeps.z
 const defineTool = hostDeps.defineTool
-import { spawn } from 'node:child_process'
+import { spawn, execFile } from 'node:child_process'
 import {readOwnedVideoLedger,readOwnedVideoLedgerAsync,readOwnedVideoLedgerForComment,explainCommentSelection,recoverableCommentCandidates,selectedInExactRound} from './lib/video-owned-ledger.mjs'
 import {resolveExistingDmContact,resolveSessionDmTarget} from './lib/manual-dm-contact.mjs'
 import { makeSafeDshLaunch } from './lib/dsh-launcher.mjs'
@@ -67,9 +67,9 @@ import {listBackupFiles,inspectBackupInDirectory,deleteBackupInDirectory,hasToda
 import {pruneVideoCaches,VIDEO_CACHE_RETENTION} from './lib/video-cache-retention.mjs'
 import {addLifeVideoGallery,listLifeVideoGallery,recentLifeObservations,readLifeObservationFrame,lifeObservationShareSelection,readLifeVideoGalleryImage,pruneLifeVideoGallery,LIFE_GALLERY_RETENTION_HOURS} from './lib/life-video-gallery.mjs'
 import {planOwnerGalleryRevisit} from './lib/owner-video-revisit.mjs'
-import { appendFileSync, existsSync, mkdirSync, readdirSync, lstatSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, lstatSync, readFileSync, renameSync, rmSync, statSync, statfsSync, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
-import { homedir } from 'node:os'
+import { homedir, cpus, totalmem, freemem } from 'node:os'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { McpClient } from './lib/mcp.mjs'
@@ -266,7 +266,7 @@ import { createLifeMemoryGateway, relationshipMemoryHalfLifeDays } from './lib/l
 import {interestNeuralEvidence} from './lib/life-interests.mjs'
 import { memoryGardenSnapshot } from './lib/memory-garden-view.mjs'
 import { memoryNeuralProjection, neuralProjectionKey, createNeuralActivationTracker, projectNeuralActivation } from './lib/memory-neural-projection.mjs'
-import { systemHealthSnapshot } from './lib/system-health-projection.mjs'
+import { systemHealthSnapshot, parseNvidiaMemory, cpuSample } from './lib/system-health-projection.mjs'
 import {readProductionVisionStatus} from './lib/vision-production-status.mjs'
 import {planVideoMomentFollowup,proposeVideoRecallFollowup,resolveLiveVideoCue,validateVideoRecallGap,runContextualVideoRevisit,hasExplicitVideoTime} from './lib/video-moment-followup.mjs'
 import {modelTestFailure} from './lib/model-failure-diagnostics.mjs'
@@ -9663,13 +9663,35 @@ logger:{warn:m=>log('社交意图：'+m)}
               lastStoppedAt:asMs(pulse.lastStoppedAt),stale:pulse.stale===true}},
           interaction:{checks,ownerPriority:Object.fromEntries(Object.entries(scheduler.ownerPriority||{}).filter(([key,value])=>['enabled','checks','lastCheckedAt','lastFinishedAt','durationMs','idleSeconds','activeSeconds','intervalSeconds','nextAt'].includes(key)&&(typeof value==='boolean'||Number.isSafeInteger(value)&&value>=0)))}}
   }
+  // Management-only projection: no new Life scheduler, no persistent resource history.
+  let resourcePrevious=null,resourceFlight=null
+  const readResources=()=>{
+    if(resourceFlight)return resourceFlight
+    resourceFlight=(async()=>{
+      const rows=cpus(),sample={count:rows.length,total:0,idle:0}
+      for(const row of rows){sample.idle+=row.times.idle;sample.total+=Object.values(row.times).reduce((a,b)=>a+b,0)}
+      const now=process.hrtime.bigint(),usage=process.cpuUsage(),previous=resourcePrevious
+      resourcePrevious={sample,now,usage}
+      const elapsed=previous?Number(now-previous.now)/1000:0
+      const hostCpu=elapsed>0&&rows.length>0?Math.min(100,Math.max(0,Math.round(100*((usage.user-previous.usage.user)+(usage.system-previous.usage.system))/elapsed/rows.length))):null
+      const total=totalmem(),free=freemem()
+      const gpu=await new Promise(resolve=>{
+        // Absolute vendor paths only, no shell or caller-controlled command. Other GPUs remain unknown.
+        const candidates=process.platform==='win32'?[join(process.env.SystemRoot||'C:/Windows','System32','nvidia-smi.exe'),join(process.env.ProgramFiles||'C:/Program Files','NVIDIA Corporation','NVSMI','nvidia-smi.exe')]:process.platform==='linux'?['/usr/bin/nvidia-smi']:[]
+        const bin=candidates.find(x=>existsSync(x));if(!bin)return resolve(null)
+        execFile(bin,['--query-gpu=memory.used,memory.total','--format=csv,noheader,nounits'],{windowsHide:true,timeout:2500,maxBuffer:8192},(error,stdout)=>resolve(error?null:parseNvidiaMemory(stdout)))
+      })
+      return {cpu:cpuSample(previous?.sample,sample),ram:total>0&&free>=0&&free<=total?{used:total-free,total}:null,gpu,hostCpu,hostRam:process.memoryUsage().rss}
+    })().finally(()=>{resourceFlight=null})
+    return resourceFlight
+  }
   let diagnosticExportBusy=false
   const handle = async (req, res, url) => {
     refreshCfg()
     const path = url.pathname
     // Global fail-closed gate; setup/status/management stay accessible. Never
     // unlock business APIs merely because the user can load the settings UI.
-    const setupAccess = (req.method==='GET'&&['/api/bili-duty/runtime-logs','/api/bili-duty/runtime-controls'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/runtime-controls','/api/bili-duty/runtime-diagnostics-export'].includes(path)) || (req.method==='GET' && path==='/api/bili-duty/activity-feed') || path==='/api/bili-duty/status' || (req.method==='GET'&&path==='/api/bili-duty/life-agent/scheduler-snapshot') || path==='/api/bili-duty/config' || path==='/api/bili-duty/onboarding/status' ||
+    const setupAccess = (req.method==='GET'&&['/api/bili-duty/runtime-logs','/api/bili-duty/runtime-controls','/api/bili-duty/runtime-status'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/runtime-controls','/api/bili-duty/runtime-diagnostics-export'].includes(path)) || (req.method==='GET' && path==='/api/bili-duty/activity-feed') || path==='/api/bili-duty/status' || (req.method==='GET'&&path==='/api/bili-duty/life-agent/scheduler-snapshot') || path==='/api/bili-duty/config' || path==='/api/bili-duty/onboarding/status' ||
       path.startsWith('/api/bili-duty/onboarding/') || path.startsWith('/api/bili-duty/headless-model/') ||
       path.startsWith('/api/bili-duty/login/') || path.startsWith('/api/bili-duty/account/') || (req.method==='GET' && path==='/api/bili-duty/main-session') || (req.method==='GET' && path==='/api/bili-duty/main-session/sessions') || (req.method==='POST' && path==='/api/bili-duty/main-session/bind') || path==='/api/bili-duty/manage' || path==='/api/bili-duty/manage.js' || path==='/api/bili-duty/life-character.png' || (req.method==='GET' && path==='/api/bili-duty/embedding/status') ||
       (req.method==='POST'&&path==='/api/bili-duty/runtime-local-model-mode') || (req.method==='GET'&&['/api/bili-duty/llama-vision/status','/api/bili-duty/local-vision/selftest-image'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/llama-vision/install','/api/bili-duty/llama-vision/verify','/api/bili-duty/llama-vision/select','/api/bili-duty/llama-vision/cancel','/api/bili-duty/llama-vision/delete','/api/bili-duty/llama-vision/reject'].includes(path)) || path==='/api/bili-duty/dsh-vision/repair' || path==='/api/bili-duty/install' || path==='/api/bili-duty/install/status' || path==='/api/bili-duty/install-asr' || path==='/api/bili-duty/video-dependencies/ffmpeg/install' || path==='/api/bili-duty/local-vision/ensure' || path==='/api/bili-duty/open' ||
@@ -12368,6 +12390,32 @@ logger:{warn:m=>log('社交意图：'+m)}
         res.writeHead(200,{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="'+result.filename+'"','Content-Length':result.bytes.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});return res.end(result.bytes)
       }catch(e){return sendJson(res,503,{ok:false,error:String(e?.message||'诊断导出失败').slice(0,140)})}
       finally{diagnosticExportBusy=false}
+    }
+    if(path==='/api/bili-duty/runtime-status'&&req.method==='GET'){
+      if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'需要主人本机同源操作'})
+      res.setHeader?.('Cache-Control','no-store')
+      const generation=accountBinding.generation(),revision=getSessionIntegration().revision
+      const snapshot=async fn=>{try{return await fn()}catch{return null}}
+      const disk=path=>{try{const f=statfsSync(path);return f.bsize>0&&f.blocks>0?{free:f.bavail*f.bsize,total:f.blocks*f.bsize}:null}catch{return null}}
+      const backend=a=>a?.mode==='gpu'?'GPU':a?.mode==='cpu'?'CPU':a?'未确认':null
+      const progress=p=>{const total=p?.modelTotalBytes||p?.totalBytes,done=p?.modelTotalBytes?p.modelDownloadedBytes:p?.downloadedBytes;return Number.isFinite(total)&&total>0&&Number.isFinite(done)&&done>=0&&done<=total?Math.round(100*done/total):null}
+      const modelMode=cfg.visionMode,selected=cfg.visionLocalModel,visionEnabled=cfg.visionEnabled===true,embeddingEnabled=cfg.mainSessionMemoryEmbeddingEnabled===true,requested=cfg.localModelCpuOnly===true?'cpu':'auto'
+      const [resources,e,v,w,storage,bridge]=await Promise.all([
+        snapshot(readResources),snapshot(()=>embeddingRuntime.inspect()),snapshot(()=>embeddingRuntime.visionStatus()),
+        snapshot(()=>readWhisperReadiness({stateDir,model:cfg.asrModel||'small',modelPath:cfg.asrModelPath||'',pythonAvailable:existsSync(asrPython()),packageAvailable:hasPkg(asrDir,'faster_whisper')})),
+        snapshot(()=>{const l=largeDataStatus(stateDir);return {configured:l.configured,core:disk(l.root),large:l.configured?disk(l.target):null}}),
+        snapshot(()=>{const b=mainSessionBridge.sessionDirectory();return {bound:Boolean(b.selectedId),live:b.targetLive===true,archived:b.targetArchived===true}})
+      ])
+      refreshCfg()
+      if(generation!==accountBinding.generation()||revision!==getSessionIntegration().revision||modelMode!==cfg.visionMode||selected!==cfg.visionLocalModel||visionEnabled!==(cfg.visionEnabled===true)||embeddingEnabled!==(cfg.mainSessionMemoryEmbeddingEnabled===true)||requested!==(cfg.localModelCpuOnly===true?'cpu':'auto'))return sendJson(res,409,{ok:false,error:'运行作用域已变化，请刷新'})
+      const model=v?.models?.find(m=>m.id===selected),launch=v?.runtime?.lastLaunch
+      const planner=autonomousPlanner.status(),scheduler=interactionScheduler.status()
+      const health=(()=>{try{return systemHealthSnapshot({planner,scheduler,send:socialSendTransaction.inspect(),vision:{configured:visionEnabled,mode:resolvedVisionMode(),...((attempt)=>attempt?{at:attempt.at,ok:attempt.ok,status:attempt.status,lastAttempt:attempt}:{})(readProductionVisionStatus(stateDir)||lastLifeVisionActivity)},schedulerExpected:platformReady()&&cfg.masterEnabled===true&&(cfg.dmWatch===true||cfg.commentWatchReplies===true||cfg.commentAtEnabled===true),lifeExpected:platformReady()&&cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'})}catch{return null}})()
+      return sendJson(res,200,{ok:true,at:Date.now(),resources,storage,bridge,runtime:{requested,effective:e?.runtime?.mode||v?.runtime?.mode||null},
+        models:{embedding:e?{state:e.server?.ready?'ready':e.server?.running?'starting':e.progress?.phase==='error'?'failed':e.model?.installed&&e.runtime?.installed?'assets':['preparing','downloading','verifying-assets','extracting-runtime','importing-model','starting-runtime'].includes(e.progress?.phase)?'preparing':'missing',enabled:embeddingEnabled,backend:backend(e.server?.acceleration),progress:e.progress?.phase==='downloading'?progress(e.progress):null,indexReady:embeddingIndex.status().ready===true}:null,
+          vision:v?{name:model?.name||'Qwen3.5 2B / 4B',enabled:visionEnabled&&modelMode==='independent_native',state:v.productionBusy?'running':v.visionBusy?'preparing':v.progress?.phase==='error'&&v.progress?.model===selected?'failed':model?.filesPresent&&v.runtime?.installed?'assets':'missing',backend:null,lastBackend:launch&&launch.model===selected?backend(launch):null,progress:v.progress?.phase==='downloading'?progress(v.progress):null}:null,
+          whisper:w?{name:w.model,enabled:cfg.transcribe===true,state:installingAsr?'preparing':asrProgress.phase==='failed'?'failed':w.environmentReady&&w.modelCached?'assets':'missing',progress:asrProgress.phase==='download'?progress({downloadedBytes:asrProgress.currentBytes,totalBytes:asrProgress.totalBytes}):null}:null},
+        life:{running:planner.running===true,busy:planner.busy===true,mode:planner.lifeAgentMode},platform:{enabled:sessionIntegration.getCapabilities()?.platform===true,ready:platformReady()},backup:{enabled:cfg.backupAutoEnabled===true,configured:Boolean(cfg.backupDirectory)},health:health?{state:health.state,issues:health.issues.map(x=>({title:x.title,severity:x.severity}))}:null})
     }
     if(path==='/api/bili-duty/runtime-logs'&&req.method==='GET'){
       if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'需要主人本机同源操作'})
