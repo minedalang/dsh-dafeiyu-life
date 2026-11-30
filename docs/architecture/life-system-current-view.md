@@ -737,6 +737,8 @@ mainSessionWorkCommand135 --> mainSessionWorkBinding135 --> mainSessionWorkScope
 mainSessionWorkBinding135 -->|普通模式| intentions
 
 %% dev.156: 原运行活动接收本次视觉失败/证据结果；主 Session 与行动树投影脱敏失败原因，原账号限期实际采样与正式图库分离。
+
+%% dev.159: 本地低清/解码共用自然视觉主体提示，独立 DSH 保留精确协议；明确时间补看忽略宿主空候选占位。主 Session 原账号 SQLite 逐次观看回执持有本次已核验图库 ID，手账仅精确关联，不授权选片或写入。
 ```
 
 ## 二、八类候选细目
@@ -1156,6 +1158,8 @@ ordinaryObservationPhase135 -->|同一观察阶段| verified
 mainSessionWorkScope135 -->|强制工作委托| intentions
 
 %% dev.156: 原运行活动接收本次视觉失败/证据结果；主 Session 与行动树投影脱敏失败原因，原账号限期实际采样与正式图库分离。
+
+%% dev.159: 本地低清/解码共用自然视觉主体提示，独立 DSH 保留精确协议；明确时间补看忽略宿主空候选占位。主 Session 原账号 SQLite 逐次观看回执持有本次已核验图库 ID，手账仅精确关联，不授权选片或写入。
 ```
 
 ## 三、可信回执与记忆闭环
@@ -1639,6 +1643,8 @@ recallCursorPhase135["同一深层详情的签名 nextCursor 连续页：固定�
 recallCursorPhase135 --> verified
 
 %% dev.156: 原运行活动接收本次视觉失败/证据结果；主 Session 与行动树投影脱敏失败原因，原账号限期实际采样与正式图库分离。
+
+%% dev.159: 本地低清/解码共用自然视觉主体提示，独立 DSH 保留精确协议；明确时间补看忽略宿主空候选占位。主 Session 原账号 SQLite 逐次观看回执持有本次已核验图库 ID，手账仅精确关联，不授权选片或写入。
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -2083,4 +2089,6 @@ mainSessionWorkExecution135 --> episode
 ordinaryProgressiveOutcome135 --> episode
 
 %% dev.156: 原运行活动接收本次视觉失败/证据结果；主 Session 与行动树投影脱敏失败原因，原账号限期实际采样与正式图库分离。
+
+%% dev.159: 本地低清/解码共用自然视觉主体提示，独立 DSH 保留精确协议；明确时间补看忽略宿主空候选占位。主 Session 原账号 SQLite 逐次观看回执持有本次已核验图库 ID，手账仅精确关联，不授权选片或写入。
 ```

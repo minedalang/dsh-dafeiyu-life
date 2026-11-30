@@ -2394,6 +2394,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const dryRun=args.__debugDryRun===true
     const initialAccount=videoDebugAccount()
     const initialLifeAccountTag=trustedLifeAccountTag()
+    const ownerWatchId=!dryRun&&args.record_session!==false?randomUUID().replaceAll('-',''):''
+    let ownerWatchGalleryId=''
     const readCurrent=()=>{try{return typeof internal.readCurrent!=='function'||internal.readCurrent()===true}catch{return false}}
     let visualEpoch
     const galleryCurrent=()=>{try{return !dryRun&&!!initialAccount&&!!initialLifeAccountTag&&initialLifeAccountTag===trustedLifeAccountTag()&&initialAccount===videoDebugAccount()&&platformReady()&&cfg.masterEnabled===true&&videoVisionCurrent(visualEpoch)&&readCurrent()&&(typeof internal.galleryReadCurrent==='function'?internal.galleryReadCurrent()===true:internal.lifeChoiceVerified===true&&args.record_session===false)}catch{return false}}
@@ -2705,10 +2707,6 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     if(perceptionHandoff?.speech)perceptionHandoff.speech.attempt=speechAttempt
     // Debug probes never write memory, owner task ledger or session watch history.
     // Only explicit main-Session watches may create main-Session history.
-    if(!dryRun&&args.record_session!==false){
-      try{await call('bili_ledger_mark',{bvid,title:String(info?.title||bvid),up:String(info?.author||''),status:'主 Session 指定观看'})}catch(e){log('主 Session 指定观看判重记账失败：'+String(e?.message||e).slice(0,100))}
-      try{await call('bili_session_watch_mark',{bvid,title:String(info?.title||bvid),up:String(info?.author||'')})}catch(e){log('主 Session 指定观看经历记账失败：'+String(e?.message||e).slice(0,100))}
-    }
     const lifePayload={ok:true,action:'watch',bvid,memoryWrite,viewDepth:visionPlan.depth,visionDecision:visionPlan.reason,info,videoEvidence,perceptionTimeline,perceptionHandoff,subtitle:subtitle||{message:'未取得字幕'},comments:comments||{message:'未读取评论'},danmaku:danmaku||{message:'未读取弹幕'},visual:vision||{status:cfg.visionEnabled?'视觉模式未提供独立文本结果':'未启用可供主 Session 使用的独立视觉识别'},
       focusReviewStatus:focusReviewStatus||'not-needed',
       ...(focusPlan?.status==='ready' ? {focusReviewSuggestion:{
@@ -2785,9 +2783,24 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
             note:String(perceptionHandoff?.video?.modelDescription||'').slice(0,380),
             analysis:parseMaybeJson(vision)?.description,boardReceipts:parseMaybeJson(vision)?.visionBoardReceipts,memoryWrite})
           if(result.ok!==true)log('Life 视觉回放图片未保存：'+String(result.reason||'unknown'))
-          else{stopLiveVideoObservation.recordGallery?.(result);log('Life 视觉回放：真实观察缓存已保存（12小时有效）');internal.onGallerySaved?.(result.id)}
+          else{if(ownerWatchId)ownerWatchGalleryId=result.id;stopLiveVideoObservation.recordGallery?.(result);log('Life 视觉回放：真实观察缓存已保存（12小时有效）');internal.onGallerySaved?.(result.id)}
         }
       }catch(error){log('Life 视觉回放图片异常：'+String(error.message||error).slice(0,100))}
+    }
+    // The owner diary uses a distinct per-operation receipt in the existing account ledger.
+    // Only the gallery returned by THIS verified capture is attached; never search by BV/time.
+    const ownerWatchCurrent=()=>Boolean(ownerWatchId&&initialAccount&&initialLifeAccountTag&&
+      initialAccount===videoDebugAccount()&&initialLifeAccountTag===trustedLifeAccountTag()&&readCurrent()&&
+      internal.galleryReadCurrent?.()===true)
+    if(ownerWatchCurrent()&&verifyLifePublicMetadata(bvid,parseMaybeJson(info)).ok){
+      const metadata=parseMaybeJson(info)
+      const argsForLedger={bvid,title:String(metadata.title||bvid),up:String(metadata.author||'')}
+      try{await call('bili_ledger_mark',{...argsForLedger,status:'主 Session 指定观看'},{isCurrent:ownerWatchCurrent})}catch(e){log('主 Session 指定观看判重记账失败：'+String(e?.message||e).slice(0,100))}
+      if(ownerWatchCurrent())try{
+        const saved=parseMaybeJson(await call('bili_session_watch_mark',{...argsForLedger,observation_id:ownerWatchId,
+          visual_gallery_id:ownerWatchGalleryId,expected_account:initialAccount},{isCurrent:ownerWatchCurrent}))
+        if(saved?.ok!==true)log('主 Session 指定观看经历未取得记账回执')
+      }catch(e){log('主 Session 指定观看经历记账失败：'+String(e?.message||e).slice(0,100))}
     }
     if(dryRun&&videoDebugJob?.account===initialAccount)videoDebugJob.images=debugImages
     stage('Life 输入已生成（调试试运行：未记账、未写记忆）',6)
@@ -3007,7 +3020,9 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       if(!requestedAccount||!scopeCurrent())return {ok:false,reason:'video-account-not-ready'}
       const readPublicDetails=options=>lifeMemory?.recallVideoDetails({bvid,accountTag:requestedAccount,ownerSession:false,visibility:'public-event',maxBytes:8192,...options})
       const recallId=args.recall_memory_id
-      const gapRequested=recallId!==undefined||args.recall_start_ms!==undefined||args.recall_end_ms!==undefined
+      const gapRequested=(recallId!==undefined&&recallId!=='')||
+        (args.recall_start_ms!==undefined&&args.recall_start_ms!==0)||
+        (args.recall_end_ms!==undefined&&args.recall_end_ms!==0)
       const gapStillValid=()=>!gapRequested||validateVideoRecallGap({bvid,memoryId:recallId,startMs:args.recall_start_ms,endMs:args.recall_end_ms,
         atSeconds:args.at_seconds,afterSeconds:args.after_seconds,eventCue:args.event_cue,
         trace:[...(lifeMemory?.videoEvidenceTrace({accountTag:requestedAccount,bvid,memoryId:recallId,visualOnly:true,limit:1,ownerSession:false})||[]),
@@ -7570,10 +7585,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   }
   // dev.61: B站账号级 SQLite 是唯一的有效选片证据。
   // 旧 seen.md / 日报只用于人工归档，绝不用于权限、判重、记忆或当前账号生活统计。
-  const ownedSelectionSnapshot=()=>{
+  const ownedSelectionSnapshot=({includeOwnerWatches=false}={})=>{
     let uid=''
     try{const binding=accountBinding.status();uid=binding?.blocked?'':String(binding?.activeUid||'')}catch{}
-    return readOwnedVideoLedger({home:stateDir,uid,python:cfg.pythonPath||'python'})
+    return readOwnedVideoLedger({home:stateDir,uid,python:cfg.pythonPath||'python',includeOwnerWatches})
   }
   const parseSeenTable=()=>{
     const snap=ownedSelectionSnapshot()
@@ -12092,8 +12107,9 @@ logger:{warn:m=>log('社交意图：'+m)}
           episodeRows=universalLifeEpisodes?.list({limit:20,includeClosed:true})||[]
           explorationEvidence=lifeOpportunities?.timelineEvidence({days,limit:300})||[]
         }}catch(e){log('Life 可信回执诊断暂不可用：'+String(e?.message||e).slice(0,80))}
-        const watched=parseSeenTable()
-        const rows=buildLifeTimeline({watched,videoRounds,lifeDecisions,comments,emotionHistory:emotion.history,relationshipRows:relationships,episodes:episodeRows,explorationEvidence,days,limit:160})
+        const watchSnapshot=ownedSelectionSnapshot({includeOwnerWatches:true})
+        const watched=watchSnapshot.ok===true?watchSnapshot.rows:[]
+        const rows=buildLifeTimeline({watched,ownerWatches:watchSnapshot.ownerWatches||[],videoRounds,lifeDecisions,comments,emotionHistory:emotion.history,relationshipRows:relationships,episodes:episodeRows,explorationEvidence,days,limit:160})
         const continuity=groupLifeTimeline(rows)
         const counts=Object.fromEntries(['video','video-round','life-read','life-write','life-reflection','life-rest','life-action','comment','life-idle','life-consider','emotion','relationship'].map(k=>[k,rows.filter(row=>row.type===k).length]))
         return sendJson(res,200,{ok:true,days,rows,continuity,counts,commentReadiness,privacy:'仅展示公开经历与情绪类别；不展示私信正文或私人画像内容。未出现的动作不能据此推断发生过。'})

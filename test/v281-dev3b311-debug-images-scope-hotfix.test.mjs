@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
+import {randomUUID} from 'node:crypto'
+import {verifyLifePublicMetadata} from '../lib/life-public-metadata.mjs'
 import {verifyEpisodeVideoVisual} from '../lib/life-episode-video-visual.mjs'
 import {explainVideoVisionFailure,videoObservationOutcome,videoReadDiagnostic} from '../lib/video-visual-failure.mjs'
 
@@ -152,4 +154,27 @@ test('fresh shared-video receipt is bound to the exact existing Life episode bef
  m.ctx.verifyEpisodeVideoVisual=()=>proof
  m.ctx.lifeOpportunities={intentions:()=>[{id:'other',sourceId:'friend-shared-bili-link:'+'b'.repeat(24),selectedBvid:m.bv},{id:'correct',sourceId:'friend-shared-bili-link:'+share,selectedBvid:m.bv}],recordVideoVisual:(id,p,scope)=>{writes.push([id,p,scope]);return {ok:true}},rememberVerifiedVideoVisual:()=>{throw Error('should not duplicate exact episode receipt')}}
  const result=await m.run({bvid:m.bv,view_depth:'standard',record_session:false,include_comments:false,include_danmaku:false,explorationPurpose:'shared-video-observation'},{lifeChoiceVerified:true,sharedLinkId:share,readCurrent:()=>true,galleryReadCurrent:()=>false});assert.equal(result.ok,true);assert.deepEqual(writes,[['correct',proof,'account-tag']])
+})
+
+// Actual host watch handler: the gallery returned by this invocation, not the last BV match.
+test('main Session diary uses the exact gallery receipt after saving; no gallery on failure or account change',async()=>{
+ const m=mockWatch({vision:true,dryRun:false}),saved=[],order=[]
+ m.ctx.randomUUID=randomUUID;m.ctx.verifyLifePublicMetadata=verifyLifePublicMetadata
+ m.ctx.platformReady=()=>true;m.ctx.verifyEpisodeVideoVisual=()=>({frameCount:1})
+ let gallery='a'.repeat(32),account='owner'
+ m.ctx.videoDebugAccount=()=>account
+ m.ctx.addLifeVideoGallery=()=>{order.push('gallery');return gallery?{ok:true,id:gallery}:{ok:false,reason:'save-failed'}}
+ const original=m.ctx.call
+ m.ctx.call=async(name,args,opts)=>{
+  if(name==='bili_video_info')return {bvid:m.bv,title:'测试视频',author:'example',duration:30}
+  if(name==='bili_session_watch_mark'){assert.equal(opts.isCurrent(),true);order.push('ledger');saved.push(args);return {ok:true}}
+  return original(name,args,opts)
+ }
+ const run=()=>m.run({bvid:m.bv,view_depth:'standard',include_comments:false,include_danmaku:false},{galleryReadCurrent:()=>true})
+ assert.equal((await run()).ok,true);gallery='b'.repeat(32);assert.equal((await run()).ok,true);gallery='';assert.equal((await run()).ok,true)
+ assert.deepEqual(saved.map(x=>x.visual_gallery_id),['a'.repeat(32),'b'.repeat(32),''])
+ assert.equal(new Set(saved.map(x=>x.observation_id)).size,3);assert.deepEqual(order,['gallery','ledger','gallery','ledger','gallery','ledger'])
+ assert.ok(saved.every(x=>x.expected_account==='owner'&&x.bvid===m.bv))
+ m.ctx.addLifeVideoGallery=()=>{account='other';return {ok:true,id:'c'.repeat(32)}}
+ await run();assert.equal(saved.length,3,'account change cannot bind previous observation to new account')
 })
