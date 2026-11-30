@@ -367,7 +367,7 @@ window.__ModuleLoader__.load({
             const m = await jget('/migration/status',controller?.signal)
             if (!alive) return
             if (m?.ok && (m.maintenance || ['completed','cancelled','failed'].includes(m.status))) {
-              setMaintenance(m);setFails(0);return
+              setSt(null);setMaintenance(m);setFails(0);return
             }
           } catch { /* No maintenance route means a normal startup issue. */ }
           if (alive) {setMaintenance(null);setFails(n=>n+1)}
@@ -953,10 +953,10 @@ window.__ModuleLoader__.load({
 
       if (maintenance && !cfg) {
         const pending=maintenance.status==='waiting'||maintenance.status==='running'
-        const label=({python:'Python 包管理缓存',model:'模型与视觉缓存',memory:'Life 记忆'})[maintenance.domain]||'数据'
+        const restoring=maintenance.kind==='restore',label=restoring?(maintenance.scope==='memory'?'人生记忆回退':'灾难恢复'):({python:'Python 包管理缓存',model:'模型与视觉缓存',memory:'Life 记忆'})[maintenance.domain]||'数据'
         const cancel=async()=>{
-          if(!pending||maintenance.cancelRequested)return
-          if(!window.confirm('取消这次迁移？系统只会请求安全停止，不删除旧数据或强制切换目录。'))return
+          if(!pending||maintenance.cancelRequested||(restoring&&!maintenance.canCancel))return
+          if(!window.confirm(restoring?'取消恢复预约？原资料保留，重新启动后可手动开启总开关。':'取消这次迁移？系统只会请求安全停止，不删除旧数据或强制切换目录。'))return
           setBusy('migration-cancel')
           try {
             await jpost('/migration/cancel',{jobId:maintenance.id,confirm:true})
@@ -968,15 +968,15 @@ window.__ModuleLoader__.load({
         return h('div',{'data-bd-page':'','data-bd-sec':'',role:'status','aria-live':'polite'},
           h('div',{'data-bd-msg':'',style:{padding:'16px',borderRadius:'12px'}},
             pending?h('span',{'data-bd-migration-spin':'','aria-hidden':'true'}):null,
-            h('strong',null,label+' · '+(pending?'正在安全迁移':maintenance.status==='completed'?'迁移完成':maintenance.status==='cancelled'?'已安全取消':'迁移已停止')),
+            h('strong',null,label+' · '+(restoring?(pending?'正在安全恢复':maintenance.status==='completed'?'恢复完成':maintenance.status==='cancelled'?'预约已取消':'恢复已停止'):(pending?'正在安全迁移':maintenance.status==='completed'?'迁移完成':maintenance.status==='cancelled'?'已安全取消':'迁移已停止'))),
             h('div',{'data-bd-note':'',style:{marginTop:'12px'}},pending?
               maintenance.cancelRequested?'已请求取消，正在等待安全检查点结算。':
-              'DSH 处于迁移维护模式：业务模块暂停，进度每约 2.5 秒自动刷新。'+(maintenance.status==='waiting'?'当前仍在等待旧进程退出。':'正在复制或验证数据。'):
-              (maintenance.reason||'当前迁移已结算。')+' 请重新启动 DSH，恢复完整插件。'),
+              (restoring?'DSH 处于恢复维护模式：总开关锁定关闭，业务模块暂停。'+(maintenance.recoveryUncertain?'恢复事务结算无法核验；请保留原件及冻结记录。':maintenance.reason||maintenance.phase||'')+' · ':'DSH 处于迁移维护模式：业务模块暂停，进度每约 2.5 秒自动刷新。')+(maintenance.status==='waiting'?'当前仍在等待旧进程退出。':'正在复制或验证数据。'):
+              (maintenance.reason||'当前迁移已结算。')+(restoring?' 请重新启动 DSH，核验后可手动打开总开关。':' 请重新启动 DSH，恢复完整插件。')),
             h('div',{'data-bd-row':'',style:{marginTop:'12px'}},
-              pending?h('button',{type:'button','data-bd-btn':'',disabled:!!maintenance.cancelRequested||busy==='migration-cancel',onClick:cancel},
-                maintenance.cancelRequested?'等待安全取消…':'取消迁移'):null,
-              h('button',{type:'button','data-bd-btn':'',onClick:()=>window.open(API+'/manage','_blank','noopener')},'查看迁移等待页 ↗')),
+              pending?h('button',{type:'button','data-bd-btn':'',disabled:!!maintenance.cancelRequested||busy==='migration-cancel'||(restoring&&!maintenance.canCancel),onClick:cancel},
+                maintenance.cancelRequested?'等待安全取消…':restoring?'后悔 · 取消预约':'取消迁移'):null,
+              h('button',{type:'button','data-bd-btn':'',onClick:()=>window.open(API+'/manage','_blank','noopener')},restoring?'查看恢复等待页 ↗':'查看迁移等待页 ↗')),
             h('div',{'data-bd-note':'',style:{marginTop:'10px'}},'原数据保留，绝不拿未完成的副本接管缓存；取消不能中断已进入最终提交的步骤。')))
       }
       if (!cfg) {
@@ -1046,7 +1046,8 @@ window.__ModuleLoader__.load({
         h('div', { 'data-bd-sec': '', style: {padding:'12px',border:'1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.24))',borderRadius:'12px'} },
           h(ToggleRow, {
             label: '🐳 大肥鱼总开关',
-            note: cfg.masterEnabled === false
+            disabled: st?.disasterPending===true,
+            note: st?.disasterPending===true?'恢复预约尚未结算，总开关锁定关闭；请在管理中心取消或等待恢复。':cfg.masterEnabled === false
               ? '已暂停：不再刷视频、发私信、发评论、同步动态或收藏。设置和历史保留。'
               : '运行中：下面各项功能仍分别受自己的开关控制；关闭总开关可一键暂停全部自动行为。',
             on: cfg.masterEnabled !== false,
