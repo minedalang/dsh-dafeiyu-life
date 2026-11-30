@@ -420,7 +420,7 @@ export const Config = !z ? undefined : z.object({
   dmActivePollEnabled: z.boolean().default(true).extra('volatile', true),
   dmActivePollSeconds: z.natural().default(60).extra('volatile', true),
   dmOwnerPollEnabled: z.boolean().default(true).extra('volatile', true),
-  dmOwnerPollSeconds: z.natural().default(60).extra('volatile', true),
+  dmOwnerPollSeconds: z.natural().default(120).extra('volatile', true),
   dmOwnerActivePollSeconds: z.natural().default(30).extra('volatile', true),
   dmDetailMaxSessions: z.natural().default(3).extra('volatile', true),
   dmDetailSpacingMs: z.natural().default(1500).extra('volatile', true),
@@ -903,7 +903,7 @@ function reportMeta() {
     biliReadMinuteLimit:30,biliReadHourLimit:450,
     masterEnabled: true,
     interactionRepliesEnabled:true,
-    dmWatch: true, dmWatchMinutes: 5, dmQuietMaxMinutes: 5, dmActivePollEnabled:true, dmActivePollSeconds:60, dmOwnerPollEnabled:true, dmOwnerPollSeconds:60, dmOwnerActivePollSeconds:30, dmDetailMaxSessions:3, dmDetailSpacingMs:1500, dmActiveWindowSeconds:180, commentReplyWatchMinutes: 2, commentAtWatchMinutes: 2, commentTopWatchMinutes: 5, dmReplyPerDay: 200, quotaPreset:'custom', dmContextMessages: 40, dmOwnerUid: 0,
+    dmWatch: true, dmWatchMinutes: 5, dmQuietMaxMinutes: 5, dmActivePollEnabled:true, dmActivePollSeconds:60, dmOwnerPollEnabled:true, dmOwnerPollSeconds:120, dmOwnerActivePollSeconds:30, dmDetailMaxSessions:3, dmDetailSpacingMs:1500, dmActiveWindowSeconds:180, commentReplyWatchMinutes: 2, commentAtWatchMinutes: 2, commentTopWatchMinutes: 5, dmReplyPerDay: 200, quotaPreset:'custom', dmContextMessages: 40, dmOwnerUid: 0,
     dmWhitelist: '', dmStrangerOnce: false, dmStrangerAutonomyEnabled: false, dmP6Enabled: true, dmP6MaxBubbles: 3, naturalThoughtOwnerMinutes:2, naturalThoughtIntimateMinutes:5, naturalThoughtFamiliarMinutes:10, naturalThoughtStrangerMinutes:30, naturalThoughtChancePercent:25, dmStrangerMaxReplies: 1, dmStrangerFirstFixed: false,
     dmApprovalEnabled: false, dmApprovalPhrase: '白饭🍚',
     pluginDefaultModelProvider: '', pluginDefaultModelId: '', pluginDefaultModelReasoningEffort: 'medium', videoModelProvider: '', videoModelId: '', videoReasoningEffort: '', behaviorDecisionModelProvider: '', behaviorDecisionModelId: '', behaviorDecisionReasoningEffort: '', interactionModelProvider: '', interactionModelId: '', interactionReasoningEffort: '', interactionContextMode: 'compact', memeRulesModelProvider:'', memeRulesModelId:'', memeRulesReasoningEffort:'', memeRulesPrompt:'',
@@ -12453,12 +12453,12 @@ logger:{warn:m=>log('社交意图：'+m)}
     if(path==='/api/bili-duty/runtime-diagnostics-export'&&req.method==='POST'){
       if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'需要主人本机同源操作'})
       const body=await readBackupBody(req,1024)
-      if(!['EXPORT_BUSINESS_LOGS','EXPORT_PRIVATE_DIAGNOSTICS'].includes(body?.confirmation))return sendJson(res,400,{ok:false,error:'请确认导出运行日志和业务诊断记录'})
+      if(!['EXPORT_BUSINESS_LOGS','EXPORT_PRIVATE_DIAGNOSTICS','EXPORT_PRIVATE_MEMORY_DIAGNOSTICS'].includes(body?.confirmation))return sendJson(res,400,{ok:false,error:'请确认导出运行日志和业务诊断记录'})
       if(diagnosticExportBusy)return sendJson(res,409,{ok:false,error:'完整日志导出正在执行'})
       diagnosticExportBusy=true;const generation=accountBinding.generation(),scope=trustedLifeAccountTag()
       try{
         pruneRuntimeLogs(stateDir,{activeRoundId:currentVideoCommentDiagnostics?.roundId||''})
-        const result=await collectManagementDiagnostics({root:stateDir,script:join(pluginDir,'tools','导出B站日志.bat'),python:cfg.pythonPath||'',snapshot:diagnosticSchedulerSnapshot()})
+        const result=await collectManagementDiagnostics({root:stateDir,script:join(pluginDir,'tools','导出B站日志.bat'),python:cfg.pythonPath||'',snapshot:diagnosticSchedulerSnapshot(),profile:body.confirmation==='EXPORT_PRIVATE_MEMORY_DIAGNOSTICS'?'private':'business'})
         refreshCfg();if(generation!==accountBinding.generation()||scope!==trustedLifeAccountTag())return sendJson(res,409,{ok:false,error:'导出期间账号已变化，未下载，请重试'})
         res.writeHead(200,{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="'+result.filename+'"','Content-Length':result.bytes.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});return res.end(result.bytes)
       }catch(e){return sendJson(res,503,{ok:false,error:String(e?.message||'完整日志导出失败').slice(0,140)})}

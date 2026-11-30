@@ -305,7 +305,7 @@ test('最新完整引导使用独立版本凭据：旧查看或基础完成不�
 
 test('dev.33 教程复用实时生活形象，导航最多两处/页、支持退出，且无配置或授权请求',()=>{
  const html=read('lib/management-console.html'),js=read('lib/management-console.js');
- const hero=html.slice(html.indexOf('FISH LIFE · 实时生活大动画'),html.indexOf('id="life-behavior-title"'));
+ const hero=html.match(/<div id="shared-life-banner"[^\r\n]+/)[0];
  const card=html.slice(html.indexOf('id="setup-tour"'),html.indexOf('id="setup-tour"')+1400);
  assert.match(hero,/src="\/api\/bili-duty\/life-character\.png"/);assert.match(card,/src="\/api\/bili-duty\/life-character\.png"/);
  const code=js.slice(js.indexOf('  const setupTourStops='),js.indexOf('  const selectedCapabilities='));

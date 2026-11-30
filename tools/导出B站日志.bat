@@ -1344,6 +1344,7 @@ sys.exit(0)
   }
   if (-not $rootVerified) { $errors.Add('Effective data root not verified; stale source will not be exported.'); $root = Join-Path $work 'unverified-source-not-read' }
   $expanded = $diagCompleted -and $env:BILI_EXPORT_FULL_MEMORY -eq '1' -and (Test-Path -LiteralPath (Join-Path $generated '_diagnostics\memory-export-coverage.json'))
+  if ($env:BILI_EXPORT_MANAGEMENT_PRIVATE -eq '1' -and -not $expanded) { throw 'Private management export requires the filtered Python memory helper. Use a working interpreter and retry.' }
   if ($env:BILI_EXPORT_FULL_MEMORY -eq '1' -and -not $expanded) {
     $warnings.Add('Full memory diagnostics unavailable; see export-launch-health.json and use a working Python interpreter.')
   }

@@ -25,7 +25,8 @@ test('Life overview has single primary navigation with technical cards collapsed
 })
 test('memory and whitelist have illustrated, responsive cards without replacing real data IDs',()=>{
   assert.match(html,/class="life-hero life-memory-hero"/)
-  assert.match(html,/class="life-memory-character" src="\/api\/bili-duty\/life-character.png"/)
+  assert.doesNotMatch(html,/class="life-memory-character" src=/)
+  assert.match(html,/<div id="shared-life-banner"[^\r\n]+src="\/api\/bili-duty\/life-character\.png"/)
   assert.match(html,/id="memory-now-title">此刻还记得的事/)
   assert.doesNotMatch(html,/<nav class="memory-journey-nav"/)
   assert.match(html,/id="friend-directory-editor"/)
