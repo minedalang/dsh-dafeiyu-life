@@ -89,6 +89,7 @@ import {queueLifeCleanup,queueExternalLifeCleanup,readLifeCleanupJob} from './li
 import {inspectExternalLifeCopy} from './lib/storage-external-life-retired.mjs'
 import {queueModelCleanup,readCleanupJob} from './lib/storage-cleanup-queue.mjs'
 import {queueDomainMigration,readMigrationJob,readMigrationCancellation,requestMigrationCancellation,assertMigrationStartupSafe} from './lib/storage-migration-queue.mjs'
+import {portableDisasterPreview,queuePortableDisaster,readPortableDisasterJob,reconcilePortableDisasterJob,cancelPortableDisaster} from './lib/portable-disaster-queue.mjs'
 import {registerMigrationMaintenance} from './lib/storage-migration-maintenance.mjs'
 import {managementOwnerStatus,managementAuthError,explicitManagementIntent,managementPath,managementBrowserUrl,managementBrowserLanding} from './lib/management-host-auth.mjs'
 import {storageTargetSuggestions} from './lib/storage-platform.mjs'
@@ -685,7 +686,8 @@ export function apply(ctx, config) {
   const platformReady=()=>sessionIntegration.getCapabilities()?.platform===true&&firstStart.isReady()
   const platformMessage=()=>sessionIntegration.getCapabilities()?.platform===false?'B站平台接入已关闭；本地记忆仍可使用。':firstStart.message()
   const bridgePolicy=()=>{const p=getSessionIntegration(),c=sessionIntegration.getCapabilities();return {...p,mode:p.mode==='unavailable'?'unavailable':c?.bridge&&c?.persona&&c?.autonomous&&platformReady()?'autonomous-life':'memory-foundation'}}
-  const automaticSession=createAutomaticSessionScope(()=>platformReady()?getSessionIntegration():{mode:'unavailable',revision:-1})
+  let semanticPauseReason=''
+  const automaticSession=createAutomaticSessionScope(()=>platformReady()&&!semanticPauseReason?getSessionIntegration():{mode:'unavailable',revision:-1})
   const sessionChildEnv=()=>{const p=getSessionIntegration(),scoped=automaticSession.scopedRevision();return {BILI_SESSION_INTEGRATION_REVISION:String(scoped??p.revision),BILI_SESSION_INTEGRATION_MODE:scoped===undefined?p.mode:'autonomous-life'}}
   // An ephemeral proof ties nested Python MCP reads to this exact Node adapter.
   // The token is never stored on disk or sent back to the UI.
@@ -1801,9 +1803,32 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   }
   let lastPauseState = null
   let cancelActiveDuty = () => {}
+  // Required after explicit semantic setup, including a completed new guide.
+  // Do not interrupt a first-run download or reinterpret legacy pre-guide preferences.
+  const disasterPending=()=>{try{return ['waiting','running'].includes(readPortableDisasterJob(stateDir).status)}catch{return true}}
+  const semanticRequired=()=>cfg.mainSessionMemoryEmbeddingEnabled===true||touchedKeys.has('mainSessionMemoryEmbeddingEnabled')||firstStart.status().guideRequired===false
+  const semanticIssue=()=>{
+    if(!semanticRequired())return ''
+    if(cfg.mainSessionMemoryEmbeddingEnabled!==true)return 'embedding-model-disabled'
+    return embeddingRuntime?.modelAssetStatus()?.reason||(!embeddingRuntime?'embedding-model-check-pending':'')
+  }
+  const enforceSemanticPause=()=>{
+    if(!embeddingRuntime)return
+    const reason=semanticIssue(),previous=semanticPauseReason
+    semanticPauseReason=reason
+    if(!reason||firstStart.status().firstGuidePending)return
+    if(cfg.masterEnabled===true){
+      cfg.masterEnabled=false
+      // Publish the Python pause before persisting; never leave a stale external writer enabled.
+      syncPauseState(true);cancelActiveDuty()
+      try{saveCfg({masterEnabled:false});markOverride(['masterEnabled'],true)}catch(e){log('语义模型缺失：总开关已暂停，但配置保存失败：'+String(e?.message||e).slice(0,120))}
+      log('必需本地语义模型不可用（'+reason+'），已关闭大肥鱼总开关；请修复模型后手动开启。')
+    }else if(previous!==reason)log('必需本地语义模型不可用（'+reason+'）；大肥鱼保持暂停。')
+    if(reason!=='embedding-model-disabled'&&embeddingRuntime.status().server.running)embeddingRuntime.stop()
+  }
   const syncPauseState = (force = false) => {
-    syncRepliesPause(!platformReady()||!interactionRepliesAllowed(cfg),force)
-    const paused = cfg.masterEnabled !== true || !platformReady() || !integrationAvailable()
+    syncRepliesPause(!platformReady()||!interactionRepliesAllowed(cfg)||Boolean(semanticIssue())||disasterPending(),force)
+    const paused = cfg.masterEnabled !== true || !platformReady() || !integrationAvailable() || Boolean(semanticIssue()) || disasterPending()
     if (!force && lastPauseState === paused) return
     // 同一目录中的 Python MCP 进程，每次对外发送前也检查这个文件。
     if (paused) writeFileSync(pauseFile, 'paused\n', 'utf8')
@@ -1821,6 +1846,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       try{syncVideoVisionState(false)}catch{}
       throw error
     }
+    if(disasterPending())cfg.masterEnabled=false
+    try { enforceSemanticPause() } catch (e) { cfg.masterEnabled=false;semanticPauseReason='embedding-model-storage-unavailable';log('本地语义模型保护检查失败：'+String(e?.message||e).slice(0,120)) }
     try { syncPauseState() } catch (e) { log('总开关文件同步失败：' + String(e?.message || e)) }
     try { syncVideoVisionState() } catch(e) { log('视频感知状态文件同步失败：'+String(e?.message||e)) }
   }
@@ -1884,6 +1911,9 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const quotaPatch=resolveQuotaPresetPatch(cfg,mergedPatch)
     const clean = clampPatch('mentionProfiles' in quotaPatch ? {...quotaPatch, mentionTargets: quotaPatch.mentionTargets ?? cfg.mentionTargets, friendDirectory: quotaPatch.friendDirectory ?? cfg.friendDirectory, mentionName: quotaPatch.mentionName ?? cfg.mentionName} : quotaPatch)
     assertLegacyVideoPatchCompatible(cfg,clean)
+    if(clean.mainSessionMemoryEmbeddingEnabled===false&&semanticRequired())clean.masterEnabled=false
+    if(clean.masterEnabled===true&&disasterPending())throw Error('灾难恢复尚未结算，不能开启总开关')
+    if(clean.masterEnabled===true&&!stageFirstGuide&&(semanticIssue()||semanticRequired()&&!embeddingRuntime?.status().server.ready))throw Error('必需本地语义模型不可用，请先在 AI 模型页修复后再开启总开关')
     if (clean.masterEnabled===true && !platformReady()&&!(stageFirstGuide&&firstStart.status().completed&&firstStart.status().firstGuidePending))throw Error(platformMessage())
     if ('masterEnabled' in clean) {
       // 先同步文件，再持久化；写入失败必须报错，不能出现界面显示已暂停而 Python 仍可外发。
@@ -7754,6 +7784,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(current.target!==managedModelStorage.target||current.verifiedAt!==managedModelStorage.verifiedAt)throw Error('大型模型位置已变化，请完整重启 DSH')
     },logger:{warn:m=>log('本地语义运行时：'+m)}})
   embeddingIndex=createEmbeddingMemoryIndex({dataDir:stateDir,provider:embeddingRuntime,logger:{warn:m=>log('本地语义索引：'+m)}})
+  // Independent of browser visibility and Life cadence; reuse the same refresh
+  // guard used immediately before work and platform dispatch.
+  refreshCfg()
+  const semanticAssetTimer=setInterval(()=>{try{refreshCfg()}catch{}},4000)
+  semanticAssetTimer.unref?.()
+  ctx.effect(()=>()=>clearInterval(semanticAssetTimer),'bili-duty: 必需语义模型健康检查关闭')
   ctx.effect(()=>()=>{void embeddingRuntime?.shutdown().catch(error=>log('本地模型关闭失败：'+String(error?.message||error).slice(0,140)))},'bili-duty: 本地 Embedding Runtime 关闭')
   personalityEvolution=createPersonalityEvolution({dataDir:stateDir,memoryGateway:lifeMemory,logger:{warn:m=>log('人格成长：'+m)}})
   // Only NEW installations default to growth enabled. Explicit existing off remains off.
@@ -7809,7 +7845,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const result=await embeddingIndex.sync(memoryRetriever.embeddingCorpus())
       if(result?.ok)log(`本地语义回忆已就绪：${result.indexed} 条索引，新增向量 ${result.embedded} 条`)
       else log('本地语义索引同步失败：'+String(result?.error||'未知错误').slice(0,160))
-    }catch(error){log('本地语义回忆未启动，继续使用原有词法回忆：'+String(error?.message||error).slice(0,180))}
+    }catch(error){log('本地语义回忆未启动，请检查本地语义模型：'+String(error?.message||error).slice(0,180))}
   })()
 
   const scheduleEmotionRecall=()=>{
@@ -9797,7 +9833,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     const path = url.pathname
     // Global fail-closed gate; setup/status/management stay accessible. Never
     // unlock business APIs merely because the user can load the settings UI.
-    const setupAccess = (req.method==='GET'&&['/api/bili-duty/runtime-logs','/api/bili-duty/runtime-controls','/api/bili-duty/runtime-status'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/runtime-controls','/api/bili-duty/runtime-diagnostics-export','/api/bili-duty/runtime-logs-export'].includes(path)) || (req.method==='GET' && path==='/api/bili-duty/activity-feed') || path==='/api/bili-duty/status' || (req.method==='GET'&&path==='/api/bili-duty/life-agent/scheduler-snapshot') || path==='/api/bili-duty/config' || path==='/api/bili-duty/onboarding/status' ||
+    const setupAccess = path.startsWith('/api/bili-duty/disaster-restore/') || (req.method==='GET'&&['/api/bili-duty/runtime-logs','/api/bili-duty/runtime-controls','/api/bili-duty/runtime-status'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/runtime-controls','/api/bili-duty/runtime-diagnostics-export','/api/bili-duty/runtime-logs-export'].includes(path)) || (req.method==='GET' && path==='/api/bili-duty/activity-feed') || path==='/api/bili-duty/status' || (req.method==='GET'&&path==='/api/bili-duty/life-agent/scheduler-snapshot') || path==='/api/bili-duty/config' || path==='/api/bili-duty/onboarding/status' ||
       path.startsWith('/api/bili-duty/onboarding/') || path.startsWith('/api/bili-duty/headless-model/') ||
       path.startsWith('/api/bili-duty/login/') || path.startsWith('/api/bili-duty/account/') || (req.method==='GET' && path==='/api/bili-duty/main-session') || (req.method==='GET' && path==='/api/bili-duty/main-session/sessions') || (req.method==='POST' && path==='/api/bili-duty/main-session/bind') || path==='/api/bili-duty/manage' || path==='/api/bili-duty/manage.js' || path==='/api/bili-duty/life-character.png' || (req.method==='GET' && path==='/api/bili-duty/embedding/status') ||
       (req.method==='POST'&&path==='/api/bili-duty/runtime-local-model-mode') || (req.method==='GET'&&['/api/bili-duty/llama-vision/status','/api/bili-duty/local-vision/selftest-image'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/llama-vision/install','/api/bili-duty/llama-vision/verify','/api/bili-duty/llama-vision/select','/api/bili-duty/llama-vision/cancel','/api/bili-duty/llama-vision/delete','/api/bili-duty/llama-vision/reject','/api/bili-duty/llama-vision/import-model'].includes(path)) || path==='/api/bili-duty/dsh-vision/repair' || path==='/api/bili-duty/install' || path==='/api/bili-duty/install/status' || path==='/api/bili-duty/install-asr' || path==='/api/bili-duty/video-dependencies/ffmpeg/install' || path==='/api/bili-duty/local-vision/ensure' || path==='/api/bili-duty/open' ||
@@ -9996,6 +10032,28 @@ logger:{warn:m=>log('社交意图：'+m)}
           }finally{storageModelVerificationBusy=false}
         }
       }catch(error){return sendJson(res,400,{ok:false,error:String(error?.message||error).slice(0,180)})}
+    }
+    // Explicit owner-only disaster restore, also accessible before first setup.
+    if(path.startsWith('/api/bili-duty/disaster-restore/')){
+      if(!explicitManagementIntent(req)||!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||'')))return sendJson(res,403,{ok:false,error:'灾难恢复仅允许本机主人明确操作'})
+      res.setHeader?.('Cache-Control','no-store')
+      try{
+        const action=path.split('/').pop()
+        if(req.method==='GET'&&action==='status')return sendJson(res,200,{ok:true,job:reconcilePortableDisasterJob(stateDir)})
+        if(req.method!=='POST')return sendJson(res,405,{ok:false,error:'恢复请求方法不支持'})
+        if(action==='cancel'){const body=await readBackupBody(req,2048);return sendJson(res,200,cancelPortableDisaster(stateDir,body.id))}
+        if(!['preview','schedule'].includes(action))return sendJson(res,404,{ok:false,error:'未知恢复操作'})
+        const body=await readBackupBody(req,320_000_000),preview=portableDisasterPreview(stateDir,body.business||null,body.memory||null)
+        if(action==='preview')return sendJson(res,200,{ok:true,preview})
+        if(body.confirmed!==true||body.revision!==preview.revision)throw Error('请先核验并确认覆盖风险')
+        if(autoBackupBusy||manualBackupBusy||portableRestoreBusy||disasterPending())throw Error('已有备份或恢复任务，请先等待结算')
+        portableRestoreBusy=true
+        try{
+          await persistCfg({masterEnabled:false});syncPauseState(true);cancelActiveDuty();lifeSocialShadow.revoke()
+          const result=queuePortableDisaster({root:stateDir,business:body.business||null,memory:body.memory||null,revision:body.revision,confirmed:true,workerScript:join(pluginDir,'tools','cold-maintenance.mjs')})
+          return sendJson(res,202,result)
+        }finally{portableRestoreBusy=false}
+      }catch(e){return sendJson(res,409,{ok:false,error:String(e?.message||e).slice(0,240)})}
     }
     // v2.4.69: user-configured backup directory and SQLite memory snapshots; never use OS Temp.
     if (req.method === 'POST' && ['/api/bili-duty/data-backup/location', '/api/bili-duty/data-backup/export', '/api/bili-duty/data-backup/inspect', '/api/bili-duty/data-backup/restore','/api/bili-duty/data-backup/list','/api/bili-duty/data-backup/preview','/api/bili-duty/data-backup/auto','/api/bili-duty/data-backup/delete'].includes(path)) {
@@ -12573,10 +12631,11 @@ logger:{warn:m=>log('社交意图：'+m)}
     if(path==='/api/bili-duty/runtime-controls'&&['GET','POST'].includes(req.method)){
       if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'需要主人本机同源操作'})
       res.setHeader?.('Cache-Control','no-store')
-      const state=()=>{refreshCfg();return runtimeControls(cfg,String(accountBinding.generation())+':'+trustedLifeAccountTag(),platformReady()&&integrationAvailable()&&!accountBinding.status().blocked&&sessionIntegration.getCapabilities()?.autonomous===true&&firstStart.status().requiredReady===true,platformReady())}
+      const state=()=>{refreshCfg();const issue=semanticIssue()||(!cfg.masterEnabled&&semanticRequired()&&!embeddingRuntime?.status().server.ready?'embedding-model-not-ready':'');return {...runtimeControls(cfg,String(accountBinding.generation())+':'+trustedLifeAccountTag(),!issue&&platformReady()&&integrationAvailable()&&!accountBinding.status().blocked&&sessionIntegration.getCapabilities()?.autonomous===true&&firstStart.status().requiredReady===true,!issue&&!disasterPending()&&platformReady()),semanticIssue:firstStart.status().firstGuidePending?'':issue,disasterPending:disasterPending()}}
       if(req.method==='GET')return sendJson(res,200,{ok:true,...state()})
       try{
         const body=await readBackupBody(req,2048),current=state()
+        if(body?.control==='master'&&body.enabled===true&&current.semanticIssue)throw Error('必需本地语义模型不可用，请先修复模型')
         const patch=planRuntimeControl(cfg,body,String(accountBinding.generation())+':'+trustedLifeAccountTag(),current.ready,current.masterAvailable)
         const persisted=await persistCfg(patch)
         if(Object.hasOwn(patch,'visionEnabled')){const actual=readVideoVisionState();if(actual?.enabled!==patch.visionEnabled||actual?.epoch!==videoVisionState?.epoch)throw Error('视频感知运行状态未同步')}

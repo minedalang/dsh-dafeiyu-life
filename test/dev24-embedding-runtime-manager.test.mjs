@@ -598,3 +598,14 @@ test('内置视觉导入限定型号与文件，错误数据不写入迁移目�
     const final=await manager.visionStatus();assert.equal(final.busy,false);assert.equal(final.models[0].filesPresent,false);assert.equal(final.progress.phase,'error')
   }finally{await rm(root,{recursive:true,force:true})}
 })
+
+test('已安装模型被外部删除后，状态和推理立即拒绝旧文件',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'dsh-embedding-deleted-'))
+ try{
+  const m=createEmbeddingRuntimeManager({dataDir:root,platform:'linux',arch:'x64'})
+  await mkdir(m.paths.modelRoot,{recursive:true});const f=await (await import('node:fs/promises')).open(m.paths.modelPath,'w');await f.truncate(__test.MODEL.bytes);await f.close()
+  assert.equal(m.status().model.installed,true)
+  await rm(m.paths.modelPath);assert.equal(m.status().model.installed,false);assert.equal(m.status().server.ready,false);assert.ok(m.modelAssetStatus().reason)
+  await assert.rejects(m.embedDocuments(['test']),/未就绪|缺失/)
+ }finally{await rm(root,{recursive:true,force:true})}
+})
