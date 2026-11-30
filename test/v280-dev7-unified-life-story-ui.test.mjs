@@ -1,14 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import vm from 'node:vm'
 const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
 const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
 const count=id=>(html.match(new RegExp('id="'+id+'"','g'))||[]).length
 const panel=html.slice(html.indexOf('<section id="panel-life-agent"'),html.indexOf('<section id="panel-plans"'))
 const plans=html.slice(html.indexOf('<section id="panel-plans"'),html.indexOf('</section>',html.indexOf('<section id="panel-plans"')))
 
-test('action tree and day timeline share one life card with real chronology below the tree',()=>{
+test('action tree and mood share one row with real chronology below',()=>{
   const card=panel.slice(panel.indexOf('<section class="life-behavior-card"'),panel.indexOf('<div id="life-now-recent"'))
+  assert.match(panel,/class="life-ocean-grid"/)
+  assert.ok(panel.indexOf('id="life-behavior-tree"')<panel.indexOf('id="emotion-current"'))
+  assert.ok(panel.indexOf('id="emotion-current"')<panel.indexOf('id="life-timeline-list"'))
   assert.match(card,/id="life-behavior-tree"/)
   assert.match(card,/class="life-now-timeline life-behavior-timeline"/)
   assert.match(card,/id="life-timeline-list"/)
@@ -25,11 +29,11 @@ test('action tree and day timeline share one life card with real chronology belo
 test('timeline and tree share one reconciliation path using existing read-only business endpoint and SSE',()=>{
   assert.match(js,/request\('\/life-timeline\?days='/)
   assert.match(js,/\$\('life-timeline-days'\)\.addEventListener\('change'/)
-  assert.match(js,/tasks\.push\(reconcileVisibleLife\(\),loadLifeVideoGallery\(\)\)/)
-  assert.match(js,/const loadLifeNowTimeline=\(\)=>/)
+  assert.match(js,/tasks\.push\(reconcileVisibleLife\(\),loadLifeVideoGallery\(\{background:true\}\)\)/)
+  assert.match(js,/const loadLifeNowTimeline=\(\{background=false\}=\{\}\)=>/)
   assert.match(js,/EventSource/)
   assert.doesNotMatch(panel,/href="#life-timeline-section"/,'用户要求删除重复的标题与时间线跳转')
-  assert.match(js,/setInterval\(\(\)=>\{void reconcileVisibleLife\(\)\},4000\)/)
+  assert.match(js,/setInterval\(\(\)=>\{void reconcileVisibleLife\(\);void refreshPluginStatus\(\)\},4000\)/)
 })
 
 test('life records are parallel, compact selectable categories, not a funnel',()=>{
@@ -67,10 +71,13 @@ test('action tree evidence follows a progressive route with live stage merged in
   assert.match(html,/@keyframes life-edge-grow/)
 })
 
-test('existing timeline cards animate reordering and exit while memory nodes appear in evidence-backed batches',()=>{
+test('existing timeline cards retain identity and animate reordering while memory nodes appear in evidence-backed batches',()=>{
   assert.match(js,/oldRects=new Map\(/)
   assert.match(js,/card\.animate\(\[\{transform:/)
-  assert.match(js,/life-timeline-exit-ghost/)
+  assert.match(js,/priorNodes=new Map/)
+  assert.match(js,/target\.insertBefore\(el,cursor\)/)
+  assert.match(js,/if\(!retained\.has\(el\)\)el\.remove\(\)/)
+  assert.match(js,/galleryForTimelineButton\(open\)/)
   assert.match(js,/neuralStarBirths=new Map\(\)/)
   assert.match(js,/neuralCanvasStarStart=performance\.now\(\)/)
   assert.match(js,/age<1800/)
@@ -79,3 +86,15 @@ test('existing timeline cards animate reordering and exit while memory nodes app
   assert.match(html,/<details class="neural-guidance">/)
   assert.match(html,/@media\(prefers-reduced-motion:reduce\)/)
 })
+
+
+test('background read is quiet, foreground and writes still show communication state',async()=>{
+  const body=js.slice(js.indexOf('  const request=async'),js.indexOf('  // A save assistant'));
+  const indicator={hidden:true};let resolveFetch;
+  const ctx=vm.createContext({$ :()=>indicator,pendingRequests:0,saveWriteCount:0,mobileViewOnly:false,API:'',setTimeout,clearTimeout,AbortController,fetch:()=>new Promise(r=>{resolveFetch=r})});
+  vm.runInContext(body+'\n globalThis.req=request;',ctx);
+  const finish=()=>resolveFetch({ok:true,status:200,json:async()=>({ok:true})});
+  let p=ctx.req('/live-activity',undefined,{background:true});assert.equal(indicator.hidden,true);finish();await p;
+  p=ctx.req('/live-activity');assert.equal(indicator.hidden,false);finish();await p;assert.equal(indicator.hidden,true);
+  p=ctx.req('/config',{enabled:true},{background:true});assert.equal(indicator.hidden,false);finish();await p;assert.equal(indicator.hidden,true);
+});

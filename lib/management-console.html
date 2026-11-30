@@ -2267,6 +2267,7 @@ body{background:color-mix(in srgb,var(--page) 88%,#e6f3f9)}
   <div class="fs-notice-copy"><strong id="fs-warning-title">正在检查快速设置</strong><span id="fs-warning-text">正在读取必需配置与版本引导状态…</span></div>
   <div class="fs-notice-actions"><button type="button" id="fs-warning-open" data-open-tab="firststart">打开快速设置 ↗</button><button type="button" id="fs-quick-ack" class="primary" hidden>我已查看本版快速设置</button><button type="button" id="fs-complete" class="primary" hidden>完成快速设置</button></div>
 </aside>
+<div id="shared-life-banner" class="shared-life-banner" hidden role="status" aria-live="polite"><div><span class="page-eyebrow">FISH LIFE · 此刻的鱼鱼</span><strong id="shared-life-title">正在核对鱼鱼的行动…</strong><small id="shared-life-detail"></small><small id="shared-life-sync"></small></div><img src="/api/bili-duty/life-character.png" alt="" decoding="async"></div>
 <section id="panel-firststart" hidden>
   <div class="fs-hero" id="fs-integration-hero"><h2>快速设置</h2><p>完成必要配置，其他能力随时调整。</p><div class="toolbar"><button id="fs-wizard-launch" type="button">打开逐步配置引导</button><button id="setup-tour-replay" type="button">重新看教程</button></div></div>
   <section id="fs-guided-setup" class="card guided-setup" aria-labelledby="fs-guide-title" hidden>
@@ -3026,6 +3027,7 @@ body{background:color-mix(in srgb,var(--page) 88%,#e6f3f9)}
 <p class="muted">升级不会清空旧任务、记忆、好友关系或平台回执；旧「谷时刷视频」字段仅为历史兼容保留，无法重新启用。停止新生活决策<strong>不会撤销先前单独开启的社交自动发送授权</strong>，需要在社交页调整。</p>
 </div>
 </details>
+<div class="life-ocean-grid">
 <section class="life-behavior-card" aria-labelledby="life-behavior-title">
 <div class="life-behavior-header"><div><span class="page-eyebrow">LIFE ACTION MAP · 真实回执驱动</span><h3 id="life-behavior-title">🌳 鱼鱼的行动树</h3><p>从真实候选到 Life 选择，再到专业执行和回执。点亮路径有证据；流动光线仅在本轮实际进行时出现。</p></div></div>
 <div class="life-behavior-status" id="life-behavior-status" role="status" aria-live="polite">正在读取真实决策记录…</div>
@@ -3058,28 +3060,31 @@ body{background:color-mix(in srgb,var(--page) 88%,#e6f3f9)}
 </div>
 <div class="life-tree-legend"><span>◎ 五类常驻行为</span><span>◉ 真正发生的动作才显示分支</span><span>≈ 运行中动态</span><span>✓ 结果须有真实回执</span></div>
 <p class="muted">行为树展示的是源码支持的动作类别及最近的匿名真实决策，不等同于每一轮可用的完整动作菜单。只有合格候选才进入实际模型菜单；视频 Agent 的下游动作由专业工具与发送门禁执行。下方生活记录按真实回执时间排序；并行读取的完成顺序不代表先后决定了看什么。</p>
+</section>
+<section class="life-now-emotion" aria-label="现在的心情">
+<div id="life-emotion-section" class="settings-section life-section"><div class="toolbar"><h4 style="margin:0">💗 鱼鱼现在的心情</h4><span id="emotion-status" class="live-badge">● 正在读取情绪状态</span></div>
+<p class="muted">心情随经历变化；角色模拟状态，不是生理测量或真实意识证明。</p>
+<div id="emotion-current" class="grid emotion-grid" aria-live="polite"></div>
+<details class="life-subdetails emotion-advanced"><summary>趋势、社交意愿与心情设置</summary><label class="checkline"><input role="switch" class="ui-toggle" id="emotion-enabled" type="checkbox" checked>持续记录心情</label><div id="emotion-agency-activity" class="emotion-trend" aria-live="polite"><strong>🐟 社交意愿与最近决策</strong><p class="muted">正在读取最近 7 天的意愿评估…</p></div>
+<div class="toolbar"><button id="emotion-save" class="life-action life-green">保存情绪设置</button><button id="emotion-reset" class="life-action life-amber">重置为平稳</button></div>
+<h4 style="margin-top:15px">真实状态变化</h4><p class="muted">根据真实记录展示心情和活力的变化。</p><div id="emotion-trend" class="emotion-trend" role="img" aria-label="近期五项情绪与社交状态变化趋势"></div><details class="life-subdetails"><summary>查看完整情绪记录</summary><div id="emotion-history" class="records records-scroll"></div></details>
+</details></div>
+
+</section>
+</div>
 <div class="life-now-timeline life-behavior-timeline" aria-label="行动树关联的实时生活记录">
-<div id="life-timeline-section" class="settings-section life-section"><div class="toolbar life-timeline-controls"><span class="life-timeline-live-dot" aria-hidden="true"></span><span class="life-timeline-update-state" id="life-timeline-update-state" role="status">实时同步 · 每 4 秒对账</span><select id="life-timeline-days" aria-label="时间线范围"><option value="7">最近 7 天</option><option value="30" selected>最近 30 天</option><option value="90">最近 90 天</option></select></div>
+<div id="life-timeline-section" class="settings-section life-section"><div class="journal-heading"><div><span class="page-eyebrow">LIFE JOURNAL · 真实经历</span><h3>鱼鱼的生活手账</h3></div></div><div class="toolbar life-timeline-controls"><span class="life-timeline-live-dot" aria-hidden="true"></span><span class="life-timeline-update-state" id="life-timeline-update-state" role="status">实时同步 · 每 4 秒对账</span><select id="life-timeline-days" aria-label="时间线范围"><option value="7">最近 7 天</option><option value="30" selected>最近 30 天</option><option value="90">最近 90 天</option></select></div>
 <p id="life-timeline-summary" class="muted" role="status" hidden></p>
+<div class="journal-filter-row"><label for="life-journal-filter">事件类型</label><select id="life-journal-filter"><option value="all">全部</option><option value="explore">探索与观察</option><option value="social">社交与关系</option><option value="emotion">心情变化</option><option value="reflection">自主反思</option><option value="choice">生活安排</option></select><span id="life-journal-filter-empty" class="muted" hidden>当前筛选没有记录</span></div>
 
 <div id="life-timeline-list" class="records records-scroll tall" aria-label="真实生活时间线滚动列表" aria-live="polite" aria-relevant="additions"></div></div>
 </div>
-</section>
+
 <div id="life-now-recent" class="life-now-recent" aria-label="最近已确认的活动"></div>
 
 
 
-<details class="life-now-emotion" open><summary>💗 现在的心情</summary>
-<div id="life-emotion-section" class="settings-section life-section"><div class="toolbar"><h4 style="margin:0">💗 鱼鱼现在的心情</h4><span id="emotion-status" class="live-badge">● 正在读取情绪状态</span></div>
-<p class="muted">心情随经历变化；角色模拟状态，不是生理测量或真实意识证明。</p>
-<label class="checkline"><input role="switch" class="ui-toggle" id="emotion-enabled" type="checkbox" checked>持续记录心情</label>
-<div id="emotion-current" class="grid emotion-grid" aria-live="polite"></div>
-<div id="emotion-agency-activity" class="emotion-trend" aria-live="polite"><strong>🐟 社交意愿与最近决策</strong><p class="muted">正在读取最近 7 天的意愿评估…</p></div>
-<div class="toolbar"><button id="emotion-save" class="life-action life-green">保存情绪设置</button><button id="emotion-reset" class="life-action life-amber">重置为平稳</button></div>
-<h4 style="margin-top:15px">真实状态变化</h4><p class="muted">根据真实记录展示心情和活力的变化。</p><div id="emotion-trend" class="emotion-trend" role="img" aria-label="近期五项情绪与社交状态变化趋势"></div><details class="life-subdetails"><summary>查看完整情绪记录</summary><div id="emotion-history" class="records records-scroll"></div></details>
-</div>
 
-</details>
 <details class="life-technical-details"><summary>系统数据与决策诊断 <small>高级 · 不影响鱼鱼生活</small></summary><div class="life-command-state" role="group" aria-label="自主生活状态">
 <article class="life-command-card"><strong>🌱 当前生活</strong><p id="life-link-planner" class="muted">读取中…</p></article>
 <article class="life-command-card"><strong>🧠 可回忆经历</strong><p id="life-link-memory" class="muted">读取中…</p></article>
@@ -4376,4 +4381,65 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 #runtime-controls{display:flex;gap:6px;flex-wrap:wrap;align-items:center}#runtime-controls[hidden]{display:none!important}#runtime-controls button{font-size:12px;white-space:nowrap}#runtime-controls button[aria-pressed="true"]{border-color:#3b9a82;color:var(--ink);background:color-mix(in srgb,#3b9a82 15%,var(--panel))}#runtime-controls button[aria-pressed="false"]{color:var(--muted)}#runtime-controls #runtime-vision[aria-pressed="false"]:not(:disabled){color:var(--ink);cursor:pointer}#runtime-controls #runtime-vision:disabled{opacity:.55;cursor:not-allowed}
 #panel-life #neural-memory-svg:focus:not(:focus-visible),#panel-life #neural-memory-canvas:focus:not(:focus-visible){outline:none;box-shadow:none}#panel-life #neural-memory-svg:focus-visible{outline:2px solid #3c92be;outline-offset:-3px}
 @container(max-width:760px){#panel-life .neural-recall-board:not(.is-expanded):not(:fullscreen) .neural-recall-layout{height:clamp(600px,100dvh,1000px)}}
+
+/* dev.145 · Ocean cabin: one UI projection of existing Life state, no new behavior source. */
+:root{--fish-mood-a:#dfeef3;--fish-mood-b:#e4edf5;--fish-mood-accent:#5b91ad;--fish-mood-deep:#285878;--fish-mood-light:#88bbc9}
+:root[data-fish-mood="joyful"]{--fish-mood-a:#fff1cb;--fish-mood-b:#f9dfd2;--fish-mood-accent:#c18745;--fish-mood-deep:#785024;--fish-mood-light:#e7b87d}
+:root[data-fish-mood="curious"]{--fish-mood-a:#e4efff;--fish-mood-b:#e2dcfa;--fish-mood-accent:#8272be;--fish-mood-deep:#514585;--fish-mood-light:#9b9ed8}
+:root[data-fish-mood="warm"]{--fish-mood-a:#fde5e6;--fish-mood-b:#efe0f5;--fish-mood-accent:#bd7895;--fish-mood-deep:#854461;--fish-mood-light:#d3a2b9}
+:root[data-fish-mood="calm"]{--fish-mood-a:#def1e9;--fish-mood-b:#d9edf0;--fish-mood-accent:#569b91;--fish-mood-deep:#28675e;--fish-mood-light:#83beb3}
+:root[data-fish-mood="tired"]{--fish-mood-a:#e6e6f2;--fish-mood-b:#e5e9ee;--fish-mood-accent:#8b91ac;--fish-mood-deep:#565372;--fish-mood-light:#9aa6ba}
+:root[data-fish-mood="sad"]{--fish-mood-a:#dee7f5;--fish-mood-b:#e2e2f0;--fish-mood-accent:#7899bf;--fish-mood-deep:#455c83;--fish-mood-light:#8ba8cd}
+:root[data-fish-mood="irritated"]{--fish-mood-a:#fae3da;--fish-mood-b:#f3dedf;--fish-mood-accent:#c47d70;--fish-mood-deep:#864741;--fish-mood-light:#d4a097}
+:root[data-fish-mood="neutral"]{--fish-mood-a:#e6eef4;--fish-mood-b:#dfe9ee;--fish-mood-accent:#81a5b8;--fish-mood-deep:#486a82;--fish-mood-light:#a1bccb}
+:root[data-fish-mood] body{background:linear-gradient(135deg,color-mix(in srgb,var(--fish-mood-a) 34%,var(--page)),color-mix(in srgb,var(--fish-mood-b) 28%,var(--page))) fixed}
+:root[data-fish-mood] #management-shell :is(.top,.tabs){background:color-mix(in srgb,var(--fish-mood-a) 9%,var(--panel));border-color:color-mix(in srgb,var(--fish-mood-accent) 23%,var(--stroke))}
+:root[data-fish-mood] #management-shell .tabs [aria-selected="true"]{background:var(--fish-mood-deep);color:#fff;border-color:var(--fish-mood-deep)}
+:root[data-fish-mood] #management-shell :is(.card,.settings-section,.life-behavior-card,.life-now-emotion){border-color:color-mix(in srgb,var(--fish-mood-accent) 16%,var(--stroke))}
+.shared-life-banner{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:102px;padding:15px 20px;margin:0 0 16px;overflow:hidden;border-radius:18px;border:1px solid var(--stroke);background:linear-gradient(115deg,color-mix(in srgb,var(--fish-mood-a) 35%,var(--panel)),color-mix(in srgb,var(--fish-mood-b) 45%,var(--panel)))}
+.shared-life-banner[hidden],#management-shell[data-setup-wizard="true"] .shared-life-banner{display:none!important}.shared-life-banner>div{min-width:0;flex:1}.shared-life-banner strong,.shared-life-banner small{display:block;overflow-wrap:anywhere}.shared-life-banner strong{font-size:19px;margin:4px 0}.shared-life-banner small{font-size:12px;color:var(--muted)}.shared-life-banner .page-eyebrow{color:var(--muted)}.shared-life-banner img{width:78px;height:92px;object-fit:contain;filter:drop-shadow(0 0 15px var(--fish-mood-light));flex:none}
+#panel-life-agent .life-command-hero{min-height:218px;padding:22px 30px;background:linear-gradient(115deg,var(--fish-mood-deep),color-mix(in srgb,var(--fish-mood-deep) 73%,var(--fish-mood-accent)) 58%,var(--fish-mood-accent));transition:background .35s}
+#panel-life-agent .life-hero-character{filter:drop-shadow(0 0 24px var(--fish-mood-light));height:205px}
+#panel-life-agent .life-ocean-grid{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(0,1fr);gap:14px;align-items:start;margin:16px 0}
+#panel-life-agent .life-ocean-grid>.life-behavior-card,#panel-life-agent .life-ocean-grid>.life-now-emotion{min-width:0;margin:0;padding:15px;border-radius:20px}
+#panel-life-agent .life-ocean-grid .life-choice-rail{grid-template-columns:repeat(2,minmax(0,1fr))}
+#panel-life-agent .life-ocean-grid .life-tree-viewport{background:color-mix(in srgb,var(--fish-mood-a) 13%,var(--panel));box-shadow:none;overflow-x:auto}
+#panel-life-agent .life-ocean-grid #life-behavior-tree{min-width:580px;width:100%;height:auto;display:block}
+#panel-life-agent .life-ocean-grid .life-tree-node.is-selected{stroke:var(--fish-mood-accent)}
+#panel-life-agent .life-ocean-grid .life-tree-flow-overlay{stroke:var(--fish-mood-accent)}
+#panel-life-agent .life-now-emotion #life-emotion-section{padding:0;border:0;box-shadow:none;background:transparent;margin:0}
+#panel-life-agent .life-now-emotion #emotion-current{display:grid;grid-template-columns:1fr;gap:8px;margin:12px 0}
+#panel-life-agent .life-now-emotion #emotion-current .mood-atmosphere{background:linear-gradient(120deg,color-mix(in srgb,var(--fish-mood-a) 40%,var(--panel)),color-mix(in srgb,var(--fish-mood-b) 48%,var(--panel)));min-height:96px;padding:12px;position:relative;overflow:hidden}
+#panel-life-agent .life-now-emotion #emotion-current .emotion-card:not(.mood-atmosphere){display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 10px;padding:7px 9px;background:transparent;box-shadow:none;border:0}
+#panel-life-agent .life-now-emotion #emotion-current .emotion-card:not(.mood-atmosphere) .emotion-meter{grid-column:1/-1;height:6px;margin:1px 0;background:var(--stroke)}
+#panel-life-agent .life-now-emotion #emotion-current .emotion-card:not(.mood-atmosphere) .muted{grid-column:1/-1;margin:0;font-size:11px;line-height:1.35}
+#panel-life-agent .life-now-emotion #emotion-current .emotion-meter span{background:var(--fish-mood-accent)}
+#panel-life-agent .emotion-advanced{margin-top:12px}
+#panel-life-agent .life-behavior-timeline{padding:15px 19px;margin:16px 0;border:1px solid var(--stroke);border-radius:20px;background:var(--panel);box-shadow:none}
+#panel-life-agent .life-behavior-timeline #life-timeline-section{padding:0;border:0;margin:0;background:transparent}
+#panel-life-agent .journal-heading h3{margin:4px 0 8px;font-size:21px}
+#panel-life-agent #life-timeline-list.life-continuity-layout{display:block;max-height:640px;overflow:auto;padding:3px 8px 8px 2px;position:relative;scrollbar-gutter:stable}
+#panel-life-agent #life-timeline-list .life-independent-heading{border:0;margin:10px 0;padding:4px 0;color:var(--muted);font-size:13px}
+#panel-life-agent #life-timeline-list>.record{display:block;position:relative;margin:0 0 0 17px;padding:12px 15px 17px 24px;border:0;border-left:2px solid var(--stroke);border-radius:0;background:transparent;box-shadow:none;min-height:0;overflow:visible}
+#panel-life-agent #life-timeline-list>.record:before{display:block;content:attr(data-journal-icon);position:absolute;left:-13px;top:10px;width:24px;height:24px;line-height:22px;text-align:center;border:1px solid var(--stroke);border-radius:50%;background:var(--panel);color:var(--fish-mood-deep);font-size:13px}
+#panel-life-agent #life-timeline-list>.record[data-journal-type="emotion"]:before{color:#bd7895}
+#panel-life-agent #life-timeline-list>.record .title-line{font-size:12px;color:var(--muted);margin:0 0 5px}
+#panel-life-agent #life-timeline-list>.record strong{font-size:15px;line-height:1.5}
+#panel-life-agent #life-timeline-list>.record .journal-quote{display:block;padding:10px 12px;background:var(--tint);border-radius:10px;font-weight:500;margin:5px 0}
+#panel-life-agent .journal-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}#panel-life-agent .journal-tags span{font-size:11px;padding:3px 8px;border-radius:12px;background:color-mix(in srgb,var(--fish-mood-a) 20%,var(--panel));color:var(--muted)}
+#panel-life-agent #life-timeline-list>.record.is-arriving{animation:life-entry-arrive .55s ease both;box-shadow:none}
+#panel-life-agent #life-timeline-list>.record.is-arriving:after{display:none}
+@media(max-width:950px){#panel-life-agent .life-ocean-grid{grid-template-columns:1fr}#panel-life-agent .life-ocean-grid #life-behavior-tree{min-width:560px}}
+@media(max-width:580px){.shared-life-banner{padding:10px 12px;min-height:82px}.shared-life-banner img{height:65px;width:57px}.shared-life-banner strong{font-size:15px}#panel-life-agent .life-command-hero{min-height:205px;padding:18px 17px}#panel-life-agent .life-hero-character{height:175px}#panel-life-agent .life-ocean-grid{gap:10px}#panel-life-agent .life-behavior-timeline{padding:12px}#panel-life-agent #life-timeline-list>.record{padding-left:17px}}
+@media(prefers-color-scheme:dark){:root[data-fish-mood] body{background:linear-gradient(130deg,color-mix(in srgb,var(--fish-mood-deep) 18%,var(--page)),var(--page)) fixed}.shared-life-banner{background:linear-gradient(120deg,color-mix(in srgb,var(--fish-mood-deep) 24%,var(--panel)),var(--panel))}#panel-life-agent .life-now-emotion #emotion-current .mood-atmosphere{background:color-mix(in srgb,var(--fish-mood-deep) 28%,var(--panel))}#panel-life-agent #life-timeline-list>.record:before{color:var(--fish-mood-light)}}
+@media(prefers-reduced-motion:reduce){#panel-life-agent .life-command-hero,#panel-life-agent #life-timeline-list>.record{animation:none!important;transition:none!important}}
+
+/* Visual pass: compact navigation and role stage; use the existing mascot without recoloring its pixels. */
+@media(min-width:701px){.tabs .tab-cluster{padding:0;gap:3px}.tabs .tab-cluster button{padding-top:6px;padding-bottom:6px;min-height:30px}}
+#panel-life-agent .life-command-hero .life-hero-copy{gap:6px}#panel-life-agent .life-command-hero h2{font-size:clamp(22px,3vw,36px);margin:7px 0}#panel-life-agent .life-hero-character img{filter:drop-shadow(0 0 16px var(--fish-mood-light)) drop-shadow(0 7px 13px #112b5755)}
+#panel-life-agent .life-now-emotion .mood-atmosphere strong{font-size:24px;position:relative;z-index:1}#panel-life-agent .life-now-emotion .mood-orbit{position:absolute;right:13px;top:15px;width:62px;height:62px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 33% 27%,var(--fish-mood-light),var(--fish-mood-accent));box-shadow:0 0 0 8px color-mix(in srgb,var(--fish-mood-accent) 14%,transparent);font-size:26px;pointer-events:none}#panel-life-agent .life-now-emotion .mood-atmosphere{padding-right:88px!important}
+#panel-life-agent .emotion-bipolar{position:relative}#panel-life-agent .emotion-bipolar:after{content:'';position:absolute;left:50%;top:0;bottom:0;border-left:1px solid var(--muted)}#panel-life-agent .emotion-bipolar span{position:absolute;top:0;height:100%}
+#panel-life-agent .journal-filter-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:6px 0 12px;font-size:12px;color:var(--muted)}#panel-life-agent .journal-filter-row select{max-width:180px}#panel-life-agent #life-timeline-list>[hidden]{display:none!important}
+#panel-life-agent .life-hero-character .life-glow{background:radial-gradient(ellipse,var(--fish-mood-light),transparent 70%)}
+@media(prefers-color-scheme:dark){#panel-life-agent .life-ocean-grid .life-choice-stage{background:var(--panel);color:var(--ink);border-color:var(--stroke)}#panel-life-agent .life-ocean-grid .life-choice-stage[data-state="live"]{background:color-mix(in srgb,#5595a5 25%,var(--panel));border-color:#6495a3}#panel-life-agent .life-ocean-grid .life-choice-stage[data-state="finished"]{background:color-mix(in srgb,#4d9b82 20%,var(--panel));border-color:#70b39c}#panel-life-agent .life-ocean-grid .life-choice-stage[data-state="blocked"]{background:color-mix(in srgb,#b78d4c 20%,var(--panel));border-color:#b78d4c}#panel-life-agent .life-ocean-grid .life-choice-stage[data-state="unsent"]{background:color-mix(in srgb,#b66c86 20%,var(--panel));border-color:#b66c86}}
 </style>
