@@ -9591,6 +9591,8 @@ logger:{warn:m=>log('社交意图：'+m)}
       config: cfg,
       masterEnabled: cfg.masterEnabled === true,
       disasterPending:disasterPending(),
+      // Only a coarse terminal receipt here; detailed paths/reasons stay in the local owner restore API.
+      disasterOutcome:(()=>{try{const job=readPortableDisasterJob(stateDir);return ['completed','cancelled','failed'].includes(job.status)?{status:job.status,scope:job.scope==='memory'?'memory':'disaster'}:null}catch{return null}})(),
       windows: readPeakWindows(cfg.peakWindows),
       today,
       ranToday: st.day === today ? Number(st.count || 0) : 0,   // 今天跑了几轮
