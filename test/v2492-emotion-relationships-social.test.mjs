@@ -21,7 +21,7 @@ test('情绪状态持久化、自然衰减、只存类别不存私信正文或 U
   const mood=createEmotionalState({dataDir:home,now:()=>now,isEnabled:()=>enabled})
   assert.equal(mood.snapshot().mood,'neutral')
   assert.equal(mood.update({mood:'warm',intensity:2,source:'dm'}).ok,true)
-  const s=mood.snapshot();assert.equal(s.mood,'warm');assert.ok(s.sociality>45);assert.equal(s.history.length,1)
+  const s=mood.snapshot();assert.equal(s.mood,'warm');assert.ok(s.sociality>45);assert.equal(s.history.length,1);assert.equal(mood.snapshot({includeHistory:false}).history,undefined);assert.equal(mood.snapshot({includeHistory:false}).mood,s.mood)
   const raw=readFileSync(join(home,'life-memory','emotional-state.json'),'utf8')
   assert.doesNotMatch(raw,/secret message|11111|private chat text/i)
   now+=24*3600_000;assert.ok(mood.snapshot().intensity<s.intensity)

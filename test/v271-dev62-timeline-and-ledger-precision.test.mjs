@@ -200,3 +200,19 @@ test('continuation stages survive the actual account-scoped journal, reject unkn
   assert.equal(events.status().timeline.length,0,'a different account cannot see the original decision states')
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+test('dev147 创作者探索必须来自真实 continuation，不能使用时间最近的另一创作者',()=>{
+ const ref='a'.repeat(16),other='b'.repeat(16),at=t+5000
+ const decision={at,mode:'active',action:'inspect_creator_space',result:'verified-creator-videos',continuation:ref}
+ const correct={at:at-300,action:'inspect-creator-space',episodeRef:ref,bvid:BV,creatorUid:'123'}
+ const wrong={at:at-1,action:'inspect-creator-space',episodeRef:other,bvid:'BV1abcde9999',creatorUid:'456'}
+ const rows=buildLifeTimeline({now:at+500,lifeDecisions:[decision],explorationEvidence:[correct,wrong]})
+ assert.ok(rows.some(x=>x.creatorUid==='123'));assert.ok(!rows.some(x=>x.creatorUid==='456'))
+ const unknown=buildLifeTimeline({now:at+500,lifeDecisions:[{...decision,continuation:''}],explorationEvidence:[correct,wrong]})
+ assert.ok(!unknown.some(x=>x.creatorUid||x.bvid))
+})
+test('dev147 观察画面使用同一回执提供的图库 ID',()=>{
+ const ref='a'.repeat(16),gallery='b'.repeat(32),at=t+5000
+ const rows=buildLifeTimeline({now:at+500,explorationEvidence:[{action:'observe-video',at,bvid:BV,episodeRef:ref,frameCount:4,visualGalleryId:gallery}]})
+ assert.equal(rows.find(x=>x.type==='life-visual')?.visualGalleryId,gallery)
+})

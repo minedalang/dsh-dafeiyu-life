@@ -12,7 +12,7 @@ const at=Date.parse('2026-11-01T00:00:00Z')
 const fixture=()=>{
  const root=mkdtempSync(join(tmpdir(),'dsh-private-backup-'))
  const memory=createLifeMemoryGateway({dataDir:root,getConfig:()=>({}),now:()=>at})
- const event=preparePrivateLifeEvent({source:'owner-dm',role:'owner',uid:'123',eventId:'m1',text:'我今天累了，想轻松聊天',at})
+ const event=preparePrivateLifeEvent({source:'owner-dm',role:'owner',uid:'123',eventId:'m1',text:'我今天累了，想轻松聊天',semanticSummary:'对方希望当下进行轻松交流；应尊重这一交流选择。',at})
  memory.recordEvents([event]);memory.recordPrivateInsights([{sourceKey:event.key,visibility:event.visibility,subjectUid:event.subjectUid,
   text:'我发现尊重对方明确表达的交流节奏很重要，以后我会更耐心地交流'}])
  return {root,memory,event}
@@ -45,7 +45,7 @@ test('dev117 private reflection and mood idempotency receipts survive an explici
  const source=mkdtempSync(join(tmpdir(),'dsh-private-backup-receipts-')),target=mkdtempSync(join(tmpdir(),'dsh-private-restore-receipts-'))
  const account='a'.repeat(16),reflectionKey='pr-'+'b'.repeat(64)+'-0',eventKey='c'.repeat(32)
  const memory=createLifeMemoryGateway({dataDir:source,getConfig:()=>({}),now:()=>at,getAccountTag:()=>account})
- const event=preparePrivateLifeEvent({source:'owner-dm',role:'owner',uid:'123',accountTag:account,eventId:'receipt-backup',text:'我今天累了，想轻松聊天',at})
+ const event=preparePrivateLifeEvent({source:'owner-dm',role:'owner',uid:'123',accountTag:account,eventId:'receipt-backup',text:'我今天累了，想轻松聊天',semanticSummary:'对方希望当下进行轻松交流；应尊重这一交流选择。',at})
  try{
   memory.recordEvents([event]);memory.recordPrivateInsights([{sourceKey:event.key,visibility:event.visibility,subjectUid:event.subjectUid,
    text:'我发现尊重对方明确表达的交流节奏很重要，以后我会更耐心地交流',reflectionKey}])

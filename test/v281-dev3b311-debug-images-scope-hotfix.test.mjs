@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
+import {verifyEpisodeVideoVisual} from '../lib/life-episode-video-visual.mjs'
 import {explainVideoVisionFailure} from '../lib/video-visual-failure.mjs'
 
 // Execute the actual production function body against fully mocked, read-only
@@ -21,8 +22,9 @@ function mockWatch({vision=true,dryRun=true}={}){
     images:[{kind:'storyboard',file:'storyboard-01.jpg',times:[0],resolution:'384x216'}]}
   const ctx={
     cfg:{masterEnabled:true,visionEnabled:vision,transcribe:false},
+    videoVisionState:{epoch:'fixture-epoch'},videoVisionCurrent:epoch=>epoch==='fixture-epoch'&&vision,
     videoDebugJob:currentJob,videoDebugExpiry:1800000,lastLifeVideoDebug:null,stateDir:'/tmp/stub',
-    lastLifeVisionActivity:null,readProductionVisionStatus:()=>null,explainVideoVisionFailure,
+    lastLifeVisionActivity:null,readProductionVisionStatus:()=>null,explainVideoVisionFailure,verifyEpisodeVideoVisual,
     videoDebugAccount:()=> 'owner',trustedLifeAccountTag:()=> 'account-tag',refreshCfg:()=>{},
     hasCredential:()=>true,validBv:x=>x===bv,
     call:async(name,args)=>{

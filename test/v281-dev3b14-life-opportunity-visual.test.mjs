@@ -60,7 +60,7 @@ test('entering a verified video does not silently sample frames when Life choose
  assert.ok(!f.store.timelineEvidence({days:3}).some(x=>x.action==='observe-video'))
 }))
 test('explicit Life standard overview records verified preview frames and permits resting next',()=>home(async dir=>{
- const f=setup(dir,{select:true}),r=await f.planner.tick()
+ const gallery='e'.repeat(32),f=setup(dir,{select:true,onExecute:args=>args.onGallerySaved(gallery)}),r=await f.planner.tick()
  assert.equal(r.result,'verified-metadata');assert.equal(f.videoCalls,1)
  assert.equal(f.modelCalls,3)
  assert.match(r.continuation.reason,/^fish-chose-rest/)
@@ -69,6 +69,7 @@ test('explicit Life standard overview records verified preview frames and permit
  assert.ok(rows.some(x=>x.action==='observe-video'&&x.frameCount===2&&x.viewDepth==='standard'))
  const diary=buildLifeTimeline({explorationEvidence:rows,now:NOW+1_000})
  assert.ok(diary.some(x=>x.label==='观察视频画面'&&x.bvid===BV))
+ assert.equal(diary.find(x=>x.type==='life-visual')?.visualGalleryId,gallery)
  assert.ok(!JSON.stringify(f.store.intentions({includeClosed:true})[0]).includes('有实际场景变化'))
  const subdir=mkdtempSync(join(tmpdir(),'life-video-off-'))
  try{const disabled=setup(subdir,{select:true,enabled:false});const x=await disabled.planner.tick()

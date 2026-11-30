@@ -197,3 +197,12 @@ test('shared action uses exact gallery ID and never falls back to a nearby obser
  assert.match(server,/onGallerySaved:id=>\{sharedGalleryId=id\}/)
  assert.match(server,/visualGalleryId:code==='shared-video-visual-observed'&&socialPolicyGate.actor\(input.uid\).role==='owner'\?sharedGalleryId/)
 })
+
+test('dev147 历史手账无精确图库或 BV 不匹配时不回退到相近画面',()=>{
+ const start=js.indexOf('  const galleryForTimelineButton='),end=js.indexOf('  const refreshGalleryTimelineActions=',start),id='a'.repeat(32),bvid='BV1234567890'
+ const ctx={lifeGalleryRecords:[{id,bvid,at:Date.now()}],galleryForAction:()=>{throw Error('不得猜测历史画面')}}
+ runInNewContext(js.slice(start,end)+'globalThis.find=galleryForTimelineButton',ctx)
+ assert.equal(ctx.find({dataset:{bvid,observedAt:String(Date.now())}}),null)
+ assert.equal(ctx.find({dataset:{galleryId:id,bvid:'BV9999999999'}}),null)
+ assert.equal(ctx.find({dataset:{galleryId:id,bvid}}).id,id)
+})

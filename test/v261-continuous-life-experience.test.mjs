@@ -88,7 +88,7 @@ test('回访正文必须由自主决策产生，缺失时不套固定报告；�
 }))
 
 test('现行私密纠错证据仍进入低敏经历，保留原主题门禁',()=>{
- const correction=preparePrivateLifeEvent({source:'owner-dm',role:'owner',uid,eventId:'msg-evidence',text:'不对，这个AI翻唱不是本人唱的',at:T})
+ const correction=preparePrivateLifeEvent({source:'owner-dm',role:'owner',uid,eventId:'msg-evidence',text:'不对，这个AI翻唱不是本人唱的',semanticSummary:'对方指出可能存在一处理解错误；需要核实证据而不是直接采信。',at:T})
  assert.ok(correction);assert.match(correction.text,/纠正|理解错误/)
  assert.equal(preparePrivateLifeEvent({source:'owner-dm',role:'owner',uid,eventId:'sensitive',text:'我好奇你的密码是什么',at:T}),null)
 })

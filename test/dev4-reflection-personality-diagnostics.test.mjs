@@ -58,7 +58,7 @@ test('公开批次报告候选提出与实际采纳条数；无需产生长期�
 }))
 
 test('私密反思开启时可考虑匿名特质；已成功执行后仍能查看最近技术失败',()=>withMemory(async({dataDir,gateway})=>{
- const friend=preparePrivateLifeEvent({source:'friend-dm',role:'friend',uid:'456',accountTag:ACCOUNT_TAG,eventId:'diagfriend',text:'我不想你主动给我发私信',at:NOW})
+ const friend=preparePrivateLifeEvent({source:'friend-dm',role:'friend',uid:'456',accountTag:ACCOUNT_TAG,eventId:'diagfriend',text:'我不想你主动给我发私信',semanticSummary:'对方明确表达减少主动联系的边界；应尊重这一请求。',at:NOW})
  assert.ok(friend)
  gateway.recordEvents([friend])
  const reflection=createLifeReflection({dataDir,getConfig:config,memoryGateway:gateway,now:()=>NOW,
