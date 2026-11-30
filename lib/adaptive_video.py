@@ -1095,7 +1095,7 @@ def _make_storyboards(items):
             x=(j%4)*tile_w;y=(j//4)*tile_h
             grid.paste(item['image'],(x,y))
             t=item['second']
-            paint.text((x+5,y+tile_height+2), '%02d:%02d'%(int(t//60),int(t%60)),fill=(247,247,247))
+            paint.text((x+5,y+tile_height+2), f'R{j//4+1}C{j%4+1} {int(t//60):02d}:{int(t%60):02d}',fill=(247,247,247))
         out=BytesIO();grid.save(out,format='JPEG',quality=86,optimize=True)
         output.append({'second':chunk[0]['second'],'bytes':out.getvalue(),
                        'rank':len(output),'tile_times':[x['second'] for x in chunk],

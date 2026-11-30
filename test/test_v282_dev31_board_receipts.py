@@ -175,6 +175,20 @@ class PerBoardVision(unittest.TestCase):
         self.assertFalse(pv._local_board_grid_valid(answer.replace('R2C1','R1C1',1),board))
         self.assertFalse(pv._local_board_grid_valid(answer.replace('：清晰可见的独立画面。','：',1),board))
 
+    def test_preview_board_prints_real_grid_identifiers_including_partial_row(self):
+        from PIL import ImageDraw
+        items=[{'second':float(i),'tile':Image.new('RGB',(160,90),'gray')} for i in range(5)]
+        texts=[]
+        original=ImageDraw.ImageDraw.text
+        def capture(draw,xy,text,*args,**kwargs):
+            texts.append(text)
+            return original(draw,xy,text,*args,**kwargs)
+        with patch.object(ImageDraw.ImageDraw,'text',capture):
+            board=pv._make_preview_boards(items)[0]
+        self.assertEqual(texts,['R1C1 00:00','R1C2 00:01','R1C3 00:02','R1C4 00:03','R2C1 00:04'])
+        self.assertEqual(board['tile_count'],5)
+        self.assertEqual(board['grid_rows'],2)
+
     def test_real_missing_cells_remain_incomplete_without_new_calls(self):
         items=[{'second':float(i),'tile':Image.new('RGB',(32,18),'gray')}
                for i in range(12)]
@@ -584,7 +598,9 @@ class PerBoardVision(unittest.TestCase):
                 reqdata=json.loads(req.data)
                 message=reqdata['messages'][0]
                 selfOuter.assertEqual(len(message['images']),1)
-                selfOuter.assertIn('R1C1 R1C2 R1C3 R1C4 R2C1 R2C2',message['content'])
+                selfOuter.assertIn('R1C1 R1C2 R1C3 R1C4\nR2C1 R2C2 R2C3 R2C4\nR3C1 R3C2 R3C3 R3C4',message['content'])
+                selfOuter.assertIn('最后一个格号是 R3C4',message['content'])
+                selfOuter.assertIn('不要继续编列号',message['content'])
                 selfOuter.assertNotIn('R2C2=[01:05]',message['content'])
                 selfOuter.assertGreaterEqual(reqdata['options']['num_predict'],1200)
                 return Reply()
@@ -594,6 +610,31 @@ class PerBoardVision(unittest.TestCase):
             answer=pv._call_local_ollama([board],'qwen3.5:4b')
         self.assertIn('R2C2 [01:05]',answer)
         self.assertTrue(pv._local_board_cell_times_valid(answer,board))
+
+    def test_rc2_generated_board_labels_match_actual_grid(self):
+        from PIL import ImageDraw
+        import adaptive_video as av
+        calls=[]
+        original=ImageDraw.ImageDraw.text
+        def record(self,xy,text,*args,**kwargs):
+            calls.append((xy,text))
+            return original(self,xy,text,*args,**kwargs)
+        items=[{'tile':Image.new('RGB',(96,54),'gray'),'image':Image.new('RGB',(96,54),'gray'),'second':i} for i in range(12)]
+        with patch.object(ImageDraw.ImageDraw,'text',record):
+            for make in (pv._make_preview_boards,av._make_storyboards):
+                calls.clear()
+                board=make(items)[0]
+                self.assertEqual([label for _,label in calls],[f'R{i//4+1}C{i%4+1} 00:{i:02d}' for i in range(12)])
+                self.assertEqual(board['tile_times'],list(range(12)))
+                self.assertEqual(board['grid_cols'],4)
+        board=pv._make_preview_boards(items[:6],6)[0]
+        self.assertEqual((board['grid_rows'],board['grid_cols'],board['tile_count']),(2,4,6))
+
+    def test_rc2_invalid_extra_grid_stays_invalid(self):
+        board={'second':10,'tile_times':list(range(10,22)),'grid_cols':4,'grid_rows':3}
+        valid=self.render_board(board)
+        self.assertTrue(pv._local_board_grid_valid(valid,board))
+        self.assertFalse(pv._local_board_grid_valid(valid+'\nR3C5：不存在的格子',board))
 
     def test_floored_grid_timestamp_matches_fractional_source_index(self):
         self.assertTrue(pv._local_board_time_valid('R2C2 [01:05] 在楼梯附近。',[65.4]))

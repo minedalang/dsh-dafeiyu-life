@@ -4,6 +4,7 @@ import {mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {normalizeRecallRequest,normalizeRecallTime,isRecallRecordEligible} from '../lib/recall-request.mjs'
+import {createLongTermMemory} from '../lib/long-term-memory.mjs'
 import {createMemoryRetriever} from '../lib/memory-retriever.mjs'
 import {parseAgentStep,createOwnerDmAgent} from '../lib/owner-dm-agent.mjs'
 import {createInteractionBatcher} from '../lib/interaction-batch.mjs'
@@ -201,4 +202,41 @@ test('公开社交的结构化视频查询不回落到其它事件类型',async(
  const {retriever:offline}=fixture({semantic:async()=>({ready:false,items:[]})})
  assert.equal(await offline.socialContextAsync({...request,queries:['完全无关']},options),'')
  assert.equal(offline.socialContext({...request,queries:['完全无关']},options),'')
+})
+
+test('RC2 主 Session 实际回忆工具转交日期范围，不混入无关事实或退回自由查询',async()=>{
+ const home=mkdtempSync(join(tmpdir(),'dsh-rc2-recall-')),tools=new Map()
+ const {retriever}=fixture()
+ const agent={id:'main-time',sessionId:'main-time',session:{snapshotEvents:()=>[]},ctx:{on(){return ()=>{}},systemPrompt:{section(){return ()=>{}},context(){return ()=>{}}},tools:{register(spec){tools.set(spec.name,spec);return ()=>{}}}}}
+ const memory=createLongTermMemory({dataDir:home,dshHome:home,agents:{get:()=>agent,list:()=>[agent]},getConfig:()=>({...fakeConfig(),mainSessionId:'main-time'}),getRetriever:()=>retriever,defineTool:x=>x,logger:{warn(){},info(){}}})
+ try{
+  memory.start();const tool=tools.get('dafeiyu_life_recall');assert.ok(tool)
+  assert.ok(tool.parameters.recall_relative);assert.ok(tool.parameters.recall_day)
+  for(const selector of [{recall_relative:'yesterday'},{recall_day:'2026-11-06'},{recall_from_day:'2026-11-06',recall_to_day:'2026-11-06'}]){
+   const r=await tool.execute({query:'昨天做过什么',recall_intent:'activity_recall',...selector});assert.equal(r.ok,true);assert.match(r.memories,/昨晚挑选/);assert.doesNotMatch(r.memories,/吉他|职业规划|音乐视频/);assert.ok(r.experiences.length>0);assert.ok(r.experiences.every(e=>!e.summary.includes('音乐视频')))
+  }
+  const empty=await tool.execute({query:'生活经历',recall_day:'2026-11-05'});assert.equal(empty.ok,true);assert.deepEqual(empty.experiences,[]);assert.match(empty.memories,/没有检索到所选范围/)
+  assert.equal((await tool.execute({query:'生活经历',recall_relative:'tomorrow'})).ok,false)
+  assert.equal((await tool.execute({query:'生活经历',recall_relative:'today',recall_day:'2026-11-06'})).ok,false)
+  const free=await tool.execute({query:'吉他',recall_relative:'',recall_day:null});assert.equal(free.ok,true);assert.match(free.memories,/吉他/)
+ }finally{memory.stop();rmSync(home,{recursive:true,force:true})}
+})
+
+test('RC2 主 Session 日期回忆不使用其他日期的记录补空',async t=>{
+ const home=mkdtempSync(join(tmpdir(),'rc2-dated-tool-')),tools=new Map()
+ const agent={id:'rc2',sessionId:'rc2',session:{snapshotEvents:()=>[]},ctx:{on(){return ()=>{}},systemPrompt:{section(){return ()=>{}},context(){return ()=>{}}},tools:{register(s){tools.set(s.name,s);return ()=>tools.delete(s.name)}}}}
+ const {retriever}=fixture()
+ const memory=createLongTermMemory({dataDir:home,dshHome:home,agents:{get:()=>agent,list:()=>[agent]},getConfig:()=>({...fakeConfig(),mainSessionId:'rc2'}),defineTool:x=>x,getRetriever:()=>retriever,logger:{warn(){}}})
+ t.after(()=>{memory.stop();rmSync(home,{recursive:true,force:true})});memory.start()
+ const life=tools.get('dafeiyu_life_recall'),call=args=>life.execute(args)
+ assert.ok(life.parameters.recall_relative);assert.ok(life.parameters.recall_day)
+ const today=await call({query:'今天的生活',recall_intent:'activity_recall',recall_relative:'today'})
+ assert.equal(today.ok,true);assert.equal(today.experiences.length,1);assert.match(today.experiences[0].summary,/音乐视频/);assert.doesNotMatch(today.memories,/吉他|职业规划|昨晚/)
+ const yesterday=await call({query:'前一天干了啥',recall_intent:'activity_recall',recall_day:'2026-11-06'})
+ assert.equal(yesterday.ok,true);assert.equal(yesterday.experiences.length,3);assert.doesNotMatch(yesterday.memories,/音乐视频|职业规划/)
+ const empty=await call({query:'吉他',recall_day:'2026-11-05'})
+ assert.equal(empty.ok,true);assert.deepEqual(empty.experiences,[]);assert.doesNotMatch(empty.memories,/吉他|职业规划/)
+ for(const args of [{recall_day:'2026-02-29'},{recall_from_day:'2026-11-05'},{recall_day:'2026-11-06',recall_relative:'today'}])assert.equal((await call({query:'生活',...args})).reason,'invalid-recall-request')
+ assert.equal((await call({query:'生活',recall_day:'2026-11-06',visual_query:'雨伞'})).reason,'invalid-recall-request')
+ assert.equal((await call({query:'音乐视频',recall_day:'',recall_relative:'',recall_intent:''})).ok,true)
 })

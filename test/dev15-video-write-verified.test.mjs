@@ -42,14 +42,14 @@ test('dev15 failed write never queries platform; uncertain read is not promoted'
  const b=await x.post('/life-action-result',{grant:two.grant,uid:UID,ok:false})
  assert.equal(b.status,'uncertain');assert.equal(calls,1)
 })
-test('dev15 account changed while verifier awaits: result stays unverified',async t=>{
- let release
- const wait=new Promise(ok=>release=ok)
- const x=create(t,async()=>{await wait;return true})
+test('dev15 account changed while verifier awaits: result stays unverified',{timeout:5000},async t=>{
+ let release,entered
+ const wait=new Promise(ok=>release=ok),started=new Promise(ok=>entered=ok)
+ const x=create(t,async()=>{entered();await wait;return true})
  await x.bridge.start()
  const g=await x.post('/life-action',{tool:'bili_video_collect',target:BV,uid:UID})
  const promise=x.post('/life-action-result',{grant:g.grant,uid:UID,ok:true})
- await new Promise(r=>setTimeout(r,10))
+ assert.equal(await Promise.race([started.then(()=>true),promise.then(()=>false)]),true,'verifier must be entered before changing scope')
  x.setScope('b'.repeat(16));release()
  assert.notEqual((await promise).status,'verified')
  assert.ok(x.results.every(r=>r[1]!=='verified'))
