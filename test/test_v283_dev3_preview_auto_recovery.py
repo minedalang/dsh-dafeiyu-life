@@ -75,7 +75,10 @@ class PreviewRecoveryTests(unittest.TestCase):
                 'img_x_len':1,'img_y_len':1,'img_x_size':320,'img_y_size':180,'index':[0,5]}
             return {'pages':[{'cid':5}]}
         order=[]
-        def ready(_result):order.append('frames_ready')
+        def ready(result):
+            self.assertGreater(result['sampling']['image_payload_bytes'],0)
+            self.assertEqual(result['sampling']['image_payload_count'],1)
+            order.append('frames_ready')
         def model(*args,**kwargs):
             self.assertEqual(order,['frames_ready'],'model must not start while frame lock is held')
             order.append('model')
@@ -93,6 +96,16 @@ class PreviewRecoveryTests(unittest.TestCase):
                 max_frames=1,debug=False,before_model=ready)
         self.assertEqual(cached['status'],'cached')
         self.assertEqual(order,['frames_ready','model'])
+
+    def test_empty_adaptive_payload_never_starts_model_or_handoff(self):
+        for frames in ([], [{'bytes':b''}], [{'bytes':b'x'}, {'bytes':None}]):
+            with (patch('adaptive_video.acquire_adaptive_frames',return_value={'ok':True,'status':'frames_ready','frames':frames,'sampling':{}}),
+                  patch.object(preview_vision,'_record_vision_attempt',side_effect=AssertionError('no model attempt')),
+                  patch.object(preview_vision,'_capture_actual_video_images',side_effect=AssertionError('no image handoff'))):
+                result=preview_vision._analyze_perception_impl(BV,self.home,perception_source='adaptive',enabled=True,model='mock')
+            self.assertFalse(result['ok'])
+            self.assertEqual(result['status'],'no_frames')
+            self.assertNotIn('frames',result)
 
     def test_production_local_mode_uses_the_same_thread_phase_boundary(self):
         source=(ROOT/'vendor'/'bilibili-mcp'/'mcp_server.py').read_text(encoding='utf8')

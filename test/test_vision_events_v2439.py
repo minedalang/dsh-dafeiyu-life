@@ -13,7 +13,18 @@ def test_manual_preview_logs_success_without_bytes(tmp_path,monkeypatch):
     path=next((tmp_path/'vision-events').glob('*.jsonl'))
     content=path.read_text('utf8'); event=json.loads(content)
     assert event['source']=='video_agent_frames';assert event['debug_saved']
+    assert len(event['previewSourceSha256'])==64
     assert 'SECRET' not in content;assert 'bytes' not in content
+
+def test_handoff_event_logs_counts_not_image_payload(tmp_path):
+    import preview_vision as mod
+    mod.record_vision_event(tmp_path,'BV1234567890','frames_ready',source='mcp_image_blocks',ok=True,
+                            payload_metrics={'image_payload_count':2,'image_payload_bytes':123,'frames':b'SECRET'},
+                            mcp_source_sha256='a'*64)
+    content=next((tmp_path/'vision-events').glob('*.jsonl')).read_text('utf8')
+    event=json.loads(content)
+    assert event['image_payload_count']==2 and event['image_payload_bytes']==123
+    assert event['mcpSourceSha256']=='a'*64 and 'SECRET' not in content
 
 def test_preview_failure_is_logged(tmp_path,monkeypatch):
     root=Path(__file__).resolve().parents[1]

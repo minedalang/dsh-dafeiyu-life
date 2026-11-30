@@ -5,6 +5,7 @@
 """
 import argparse
 import errno
+import hashlib
 import base64
 from datetime import datetime
 from io import BytesIO
@@ -31,6 +32,10 @@ from video_traffic import count_bytes, traffic_scope
 # Older standalone laboratory fixtures may omit the projection; real host
 # children explicitly require it. Missing, malformed and closed fail closed.
 _VIDEO_VISION_SCOPE = ContextVar('video_vision_scope', default=None)
+try:
+    _PREVIEW_SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+except OSError:
+    _PREVIEW_SOURCE_SHA256 = None
 
 class VideoVisionPaused(RuntimeError):
     pass
@@ -1310,6 +1315,15 @@ def _mark_cache_write_result(answer, code):
         answer['cacheSaved']=True
 
 
+def _frame_payload_metrics(frames):
+    """Actual in-process image payload, not a network/tool-return receipt."""
+    if not isinstance(frames, list) or not frames or any(
+        not isinstance(frame, dict) or not isinstance(frame.get('bytes'), bytes) or not frame['bytes']
+        for frame in frames):
+        return None
+    return {'image_payload_count':len(frames), 'image_payload_bytes':sum(len(frame['bytes']) for frame in frames)}
+
+
 def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=None, provider=None, model=None, return_frames=False, prefetch_only=False, focus_start=None, focus_end=None, storyboard=False, network_budget_bytes=None, board_tiles=None, before_model=None, retain_diagnostic_raw=False, _native_session=None):
     """返回经过长度钳制的结构化文本；debug 才保存 JPEG，缓存只存分析文字。"""
     if not BV_RE.fullmatch(str(bvid or '')):return {'ok':False,'error':'BV号格式不正确'}
@@ -1521,7 +1535,10 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
                       'sprite_bytes':sprite_bytes,'low_resolution':True} if storyboard else {}),
                   'note':'官方 videoshot 分镜按时间和图像差异取帧；可选PBP热度只辅助后续局部候选排序，不改变取帧或代表真实内容；不是原视频解码' if storyboard else
                          'B站低清预览回退仅按时间均匀覆盖与局部去重，不使用旧高能预览选帧功能'}
-        if not frames:raise ValueError('预览拼图与索引不匹配，无法提取图片')
+        payload=_frame_payload_metrics(frames)
+        if payload is None:
+            return {'ok':False,'bvid':bvid,'status':'no_frames','error':'预览采样没有取得完整的非空图片字节'}
+        sampling.update(payload)
         folder=None
         video_vision_checkpoint()
         if debug and not storyboard:
@@ -1547,6 +1564,7 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
         # its durable Bilibili read reservation before any slow Ollama request.
         video_vision_checkpoint()
         if before_model is not None:before_model(answer)
+        record_vision_event(home,bvid,'frames_ready',source='preview_model_handoff',ok=True,times=answer['times'],payload_metrics=payload)
         _record_vision_attempt(home)
         if storyboard:
             diagnostic_attempts=[] if answer.get('debugCapture') and retain_diagnostic_raw else None
@@ -1799,6 +1817,10 @@ def _analyze_perception_impl(bvid, home, *, perception_source='preview', enabled
     # Preserve only bounded local JPEG diagnostics. They are NOT included in
     # the Life result JSON or the long-term memory/interest ledger.
     video_vision_checkpoint()
+    payload=_frame_payload_metrics(result.get('frames'))
+    if payload is None:
+        return {'ok':False,'bvid':bvid,'status':'no_frames','error':'解码采样没有取得完整的非空图片字节'}
+    result['sampling'].update(payload)
     focus_images=result.pop('debug_moments',[])
     capture=_capture_actual_video_images(home,bvid,result.get('frames',[]),focus_images,focus,result.get('image_source'))
     if capture:result['debugCapture']=capture
@@ -1810,7 +1832,7 @@ def _analyze_perception_impl(bvid, home, *, perception_source='preview', enabled
                 'error':'自适应画面识图需要已配置的本地视觉模型'}
     video_vision_checkpoint()
     if before_model is not None:before_model(result)
-    _record_vision_attempt(home)
+    record_vision_event(home,bvid,'frames_ready',source='adaptive_model_handoff',ok=True,times=result.get('times'),payload_metrics=payload)
     frames=result.pop('frames')
     # Decoded video usually arrives as 12-cell boards. Unlike the old direct
     # _call_local_ollama route, require exact per-board/timestamp evidence.
@@ -1829,6 +1851,7 @@ def _analyze_perception_impl(bvid, home, *, perception_source='preview', enabled
         result.update(status='vision_incomplete',errorCode='vision_board_unclassified',
             error='原视频分镜元数据不完整，拒绝未经逐格校验的视觉描述')
         return result
+    _record_vision_attempt(home)
     if structured:
         diagnostic_attempts=[] if debug and capture and retain_diagnostic_raw else None
         description,receipts=_analyze_local_storyboards(
@@ -1869,7 +1892,7 @@ def _analyze_perception_impl(bvid, home, *, perception_source='preview', enabled
     return result
 
 
-def record_vision_event(home, bvid, status, *, source='preview', ok=False, debug_saved=False, error='', times=None):
+def record_vision_event(home, bvid, status, *, source='preview', ok=False, debug_saved=False, error='', times=None, payload_metrics=None, mcp_source_sha256=None):
     """Bounded local diagnostic only. No credentials, image bytes or arbitrary paths."""
     try:
         if os.environ.get('BILI_VISION_DIAG_ENABLED','1') == '0':
@@ -1883,6 +1906,12 @@ def record_vision_event(home, bvid, status, *, source='preview', ok=False, debug
                'source':str(source)[:36], 'status':str(status)[:48],
                'ok':bool(ok), 'debug_saved':bool(debug_saved),
                'times':list(times or [])[:48], 'error':str(error)[:180]}
+        if _PREVIEW_SOURCE_SHA256:event['previewSourceSha256']=_PREVIEW_SOURCE_SHA256
+        if isinstance(mcp_source_sha256,str) and re.fullmatch(r'[a-f0-9]{64}',mcp_source_sha256):
+            event['mcpSourceSha256']=mcp_source_sha256
+        if isinstance(payload_metrics,dict):
+            for key in ('image_payload_count','image_payload_bytes'):
+                if type(payload_metrics.get(key)) is int and payload_metrics[key]>0:event[key]=payload_metrics[key]
         with (directory/(now.strftime('%Y-%m-%d')+'.jsonl')).open('a',encoding='utf8') as f:
             f.write(json.dumps(event,ensure_ascii=False)+'\n')
     except (OSError,TypeError,ValueError):
