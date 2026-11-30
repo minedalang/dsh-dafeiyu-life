@@ -1102,47 +1102,47 @@ def _scene_candidates(images, starts, *, heat=None, limit=24, focus=False):
             'windows_covered':len(buckets), 'frames_selected':len(picked),
             'focus_selection_policy':'timeline-coverage-then-motion-v1',
             'focus_target_frames':desired,
+            'frame_target':min(12,limit),
+            'frame_shortfall_reason':('none' if len(picked)==min(12,limit) else
+                'insufficient-distinct-timestamps'),
             'focus_time_bins_filled':len(picked),
             'focus_frame_shortfall_reason':('limited-decoded-frames' if len(entries)<min(12,limit)
                 else 'timestamp-spacing' if len(picked)<desired else 'none')}
-    # Uniformly cover all sampled windows. A static shot needs one observation.
+    # Cover each sampled window first. Novelty and spacing rank candidates,
+    # never veto a genuinely distinct decoded timestamp. No additional I/O.
     chosen=[]
-    def add(item):
-        if item in chosen:
-            return False
-        if any(abs(item['second']-prev['second'])<.45 for prev in chosen):
-            return False
-        # Avoid duplicate static shots even across separate timeline windows.
-        if any(_frame_difference(item['thumb'],prev['thumb'])<.013 for prev in chosen):
+    selected_times=set()
+    entries=[(i,item) for i,bucket in enumerate(buckets) for item in bucket]
+    counts=[0]*len(buckets)
+    novelty=[1.0]*len(entries)
+    distance=[float('inf')]*len(entries)
+    def add(bucket_index,item):
+        if item['second'] in selected_times or len(chosen)>=limit:
             return False
         chosen.append(item)
+        selected_times.add(item['second'])
+        counts[bucket_index]+=1
+        for j,(_,candidate) in enumerate(entries):
+            if candidate['second'] not in selected_times:
+                novelty[j]=min(novelty[j],_frame_difference(candidate['thumb'],item['thumb']))
+                distance[j]=min(distance[j],abs(candidate['second']-item['second']))
         return True
-    for bucket in buckets:
-        add(bucket[len(bucket)//2])
+    for i,bucket in enumerate(buckets):
+        add(i,bucket[len(bucket)//2])
     per_window_cap=max(2,math.ceil(limit/len(buckets)*1.75))
-    per_window_counts={id(bucket):0 for bucket in buckets}
-    for bucket in buckets:
-        per_window_counts[id(bucket)]=sum(x in chosen for x in bucket)
-    # Candidate weighting retains weak uniform coverage and avoids concentrating on one peak.
     while len(chosen)<limit:
         ranked=[]
-        for bucket in buckets:
-            if per_window_counts[id(bucket)]>=per_window_cap:
-                continue
-            for item in bucket:
-                if item in chosen or any(abs(item['second']-x['second'])<1.5 for x in chosen):
-                    continue
-                if chosen and min(_frame_difference(item['thumb'],x['thumb']) for x in chosen) < .025:
-                    continue
-                score=item['score']+ .18*min(1, min(abs(item['second']-x['second']) for x in chosen)/15)
-                score-=.09*per_window_counts[id(bucket)]
-                ranked.append((score,-item['second'],bucket,item))
-        if not ranked:
-            break
-        ranked.sort(key=lambda x:(x[0],x[1]),reverse=True)
-        _,__,bucket,item=ranked[0]
-        if not add(item):break
-        per_window_counts[id(bucket)]+=1
+        for j,(i,item) in enumerate(entries):
+            if item['second'] in selected_times:continue
+            # Preserve broad spacing/balance when possible, but let the
+            # remaining already decoded frames fill empty slots if needed.
+            preferred=counts[i]<per_window_cap and distance[j]>=1.5
+            score=item['score']+novelty[j]+.18*min(1,distance[j]/15)-.09*counts[i]
+            ranked.append((preferred,score,-item['second'],j))
+        if not ranked:break
+        _,_,_,j=max(ranked)
+        i,item=entries[j]
+        add(i,item)
     chosen.sort(key=lambda x:x['second'])
     return chosen, {'scene_change_seconds':[x['second'] for bucket in buckets for x in bucket if x['jump']][:24],
                    'motion_hotspots_seconds':[x['second'] for x in sorted(
@@ -1151,7 +1151,8 @@ def _scene_candidates(images, starts, *, heat=None, limit=24, focus=False):
                    'heat_candidates_seconds':[x['second'] for x in chosen if x['audience']>=.7][:12],
                    'candidates_examined':sum(map(len,buckets)),
                    'windows_covered':len(buckets),
-                   'frames_selected':len(chosen)}
+                   'frames_selected':len(chosen),
+                   'frame_shortfall_reason':'none' if len(chosen)==limit else 'insufficient-distinct-timestamps'}
 
 
 def _make_storyboards(items):
@@ -1366,7 +1367,7 @@ def _acquire_adaptive_frames_impl(bvid, *, max_frames=24, focus=None, depth='sta
               'sampled_duration_seconds':coverage,'video_duration_seconds':duration,
               'heat_source':heat['source'] if heat else 'unavailable',
               'viewer_heat_is_content_evidence':False,'depth':depth,
-              'frame_plan':configured,'frame_budget':limit,'storyboard_count':len(boards),
+              'frame_plan':configured,'frame_budget':limit,'frame_target':min(12,limit) if focus else limit,'storyboard_count':len(boards),
               'frame_pixel_size':[FOCUS_W,FOCUS_H] if focus else [FRAME_W,FRAME_H],
               'frame_budget_limit':frame_budget_limit,
               'sample_interval_seconds':1/FRAME_RATE,

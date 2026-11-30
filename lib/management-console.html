@@ -2138,7 +2138,7 @@ body{background:color-mix(in srgb,var(--page) 88%,#e6f3f9)}
 #panel-backup .storage-mode-option strong{display:block;font-size:12px}
 #panel-backup .storage-mode-option small{display:block;color:var(--muted);font-size:11px;line-height:1.55;margin-top:3px}
 @media(max-width:600px){#panel-backup .storage-choose-row{grid-template-columns:1fr}}
-#panel-backup .storage-controls{display:flex;gap:9px;flex-wrap:wrap}
+#panel-backup .storage-controls{display:flex;gap:9px;flex-wrap:wrap}#panel-backup .storage-controls[hidden]{display:none!important}
 #panel-backup .storage-controls input{min-width:180px;flex:1;padding:10px;box-sizing:border-box}
 #panel-backup .storage-command{white-space:pre-wrap;overflow-wrap:anywhere;border-radius:10px;padding:12px;background:var(--tint);font-size:12px;max-height:160px;overflow:auto}
 #panel-backup .storage-alert{font-size:12px;line-height:1.65;margin-top:12px}
@@ -2700,7 +2700,7 @@ body{background:color-mix(in srgb,var(--page) 88%,#e6f3f9)}
    <span class="storage-v2-small">当前实际生效目录</span><code class="storage-v2-path" id="storage-large-v2-current">正在读取…</code>
    <label for="storage-large-v2-target">新的大型数据文件夹</label>
    <div class="storage-controls"><input id="storage-large-v2-target" type="text" autocomplete="off" spellcheck="false" placeholder="例如 D:\DSHData\bili-duty\data"><button id="storage-large-v2-check" type="button">检查目标目录</button></div>
-   <p class="muted">选择空目录或已核验的历史模型目录（旧副本将隔离保留）；自动复制所有已登记且符合安全条件的模型文件。不会删除源文件。</p>
+   <p class="muted">选择新目录或空目录；非空目录（包括历史模型目录）不可作为迁移目标。自动复制所有已登记且符合安全条件的模型文件。不会删除源文件。</p>
    <div id="storage-large-v2-result" class="storage-status" data-state="neutral" role="status" aria-live="polite">尚未检查目标目录。</div>
    <div id="storage-large-v2-confirm" hidden><button id="storage-large-v2-schedule" type="button" class="primary">预约一键迁移全部大型模型</button> <button id="storage-large-v2-back" type="button">返回修改目录</button><p class="muted">预约后请完整退出 DSH，离线助手确认停机并完成校验后才切换生效路径。</p></div>
   </section>

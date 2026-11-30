@@ -71,7 +71,7 @@ test('owner Debug source is an explicit allowlisted choice, preview by default; 
   assert.match(index,/const debugPerceptionSource=requestedMode==='adaptive'\?'adaptive':'preview'/)
   assert.match(index,/__debugDryRun:true\},\s*\{debugPerceptionSource,debugTwoStageGlobalOverview:\['life-two-stage','owner-focus'\]\.includes\(requestedMode\)\}/)
   assert.match(index,/lifePayload\.visionDecision='owner-debug-'\+visionPlan\.depth/)
-  assert.match(index,/if\(!dryRun&&args\.record_session!==false\)/)
+  assert.match(index,/const ownerWatchId=!dryRun&&args\.record_session!==false\?randomUUID\(\)/)
   assert.match(html,/<option value="life-two-stage">完整两阶段/)
   assert.match(index,/runVideoDebugTwoStage\(\{bvid,account,job,overview:result\}\)/)
   assert.match(ui,/Life 看后多候选自主探索/)

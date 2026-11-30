@@ -438,7 +438,14 @@ def _select_board_tiles(available, primary, slots, wanted):
         keys=sorted(by_idx)
         n=min(wanted,12,len(keys))
         anchor=[keys[min(len(keys)-1,int((j+.5)*len(keys)/n))] for j in range(n)]
-    chosen=list(dict.fromkeys(anchor))[:wanted]
+    # Distinct official time anchors, not distinct-looking images.
+    chosen=[]
+    selected_times=set()
+    for k in anchor:
+        if len(chosen)>=wanted:break
+        if by_idx[k]['second'] not in selected_times:
+            chosen.append(k)
+            selected_times.add(by_idx[k]['second'])
     thumbs={k:v['tile'].resize((24,24),Image.Resampling.BILINEAR).convert('RGB')
             for k,v in by_idx.items()}
     last=max(x['second'] for x in available)
@@ -464,9 +471,8 @@ def _select_board_tiles(available, primary, slots, wanted):
     while len(chosen)<wanted:
         options=[]
         for k in novelty_min:
-            if k in chosen_set:continue
+            if k in chosen_set or by_idx[k]['second'] in selected_times:continue
             novelty=novelty_min[k]
-            if novelty<0.012:continue
             separation=distance_min[k]
             score=novelty+0.065*min(1.,separation/(span/max(1,wanted)))
             options.append((score,novelty,-k,k))
@@ -474,6 +480,7 @@ def _select_board_tiles(available, primary, slots, wanted):
         picked=max(options)[-1]
         chosen.append(picked)
         chosen_set.add(picked)
+        selected_times.add(by_idx[picked]['second'])
         update_from(picked)
     return sorted((by_idx[k] for k in chosen),key=lambda x:(x['second'],x['index']))
 
@@ -1542,7 +1549,11 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
                       'review_candidate_hints':review_hints,
                       'frame_change_hints':frame_change_hints,
                       'heat_hints':heat_hints,'heat_source':heat_source,
-                      'frame_budget':max_frames,'storyboard_count':len(frames),'tiles_per_storyboard':board_tiles,
+                      'frame_budget':max_frames,'frame_target':max_frames,
+                      'frame_shortfall_reason':('none' if len(selected)==max_frames else
+                          'preview-scan-limited' if scan_incomplete or len(images)>PREVIEW_BOARD_MAX_SHEETS else
+                          'insufficient-distinct-timestamps'),
+                      'storyboard_count':len(frames),'tiles_per_storyboard':board_tiles,
                       'sprite_bytes':sprite_bytes,'low_resolution':True} if storyboard else {}),
                   'note':'官方 videoshot 分镜按时间和图像差异取帧；可选PBP热度只辅助后续局部候选排序，不改变取帧或代表真实内容；不是原视频解码' if storyboard else
                          'B站低清预览回退仅按时间均匀覆盖与局部去重，不使用旧高能预览选帧功能'}

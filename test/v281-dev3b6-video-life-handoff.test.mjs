@@ -68,7 +68,7 @@ test('production returns exactly projected handoff and read-only debug run skips
   assert.match(server,/perceptionHandoff=buildVideoPerceptionHandoff/)
   assert.match(server,/return lifePayload/)
   assert.match(server,/if\(!dryRun&&readCurrent\(\)&&\(!isLifeEpisodeFocus\|\|focusIsVerifiedAndNovel\)&&\s*!\(args\.record_session===false&&parseMaybeJson\(vision\)\?\.status==='cached'\)\)try\{/)
-  assert.match(server,/if\(!dryRun&&args\.record_session!==false\)/)
+  assert.match(server,/const ownerWatchId=!dryRun&&args\.record_session!==false\?randomUUID\(\)/)
   assert.match(server,/__debugDryRun:true/)
   assert.match(server,/videoDebugExpiry=VIDEO_CACHE_RETENTION\.capture/)
   assert.match(server,/req\.socket\?\.remoteAddress/)
