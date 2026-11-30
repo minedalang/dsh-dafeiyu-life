@@ -194,3 +194,22 @@ test('dev121 可信评论受保护时不调用可选私密/关系/画像 provide
  const ctx=await a.comment({uid:'456',text:protectedIncoming})
  assert.equal(ctx.ok,true);assert.equal(ctx.privacyGuard,true);assert.equal(reads,0);assert.deepEqual(voiceRows,[{kind:'comment',text:protectedIncoming}]);assert.equal(ctx.privateFamiliarity,false)
 })
+
+
+test('dev150 explicit owner recall includes existing private insight within the shared budget, not public or automatic context',()=>usingDir(async dir=>{
+ const mem=scoped(dir)
+ try{
+  const event=preparePrivateLifeEvent({source:'owner-dm',role:'owner',uid:'456',eventId:'dev150-owner',text:'昨天聊到海边散步',semanticSummary:'主人提到海边散步的经历。',at:T,accountTag:A})
+  assert.ok(event);mem.recordEvents([event])
+  const saved=mem.recordPrivateInsights([{sourceKey:event.key,visibility:'owner-private',subjectUid:'owner',text:'和主人聊起海边散步让我想到宁静的海浪。',importance:.65}])
+  assert.equal(saved.added,1)
+  const marker='宁静的海浪';const id=saved.rows[0].id
+  let max=2
+  const r=createMemoryRetriever({getMemories:()=>[{id:'resident',text:'主人的称呼是测试主人',category:'stable_profile',importance:.99}],getConfig:()=>({...config(),mainSessionMemoryMaxItems:max,mainSessionMemoryMaxChars:800}),getPrivateInsights:o=>mem.privateInsights(o)})
+  const explicit=await r.retrieve('海边散步','chat',{includeSelf:true})
+  assert.match(explicit.context,new RegExp(marker));assert.deepEqual(explicit.privateInsightIds,[id]);assert.ok(explicit.ids.length+explicit.episodeIds.length+explicit.privateInsightIds.length<=max)
+  assert.doesNotMatch((await r.retrieve('海边散步','chat')).context,new RegExp(marker))
+  for(const scene of ['comment','dm','video'])assert.doesNotMatch((await r.retrieve('海边散步',scene,{includeSelf:true})).context,new RegExp(marker))
+  max=1;const bounded=await r.retrieve('海边散步','chat',{includeSelf:true});assert.match(bounded.context,new RegExp(marker));assert.equal(bounded.ids.length+bounded.episodeIds.length+bounded.privateInsightIds.length,1)
+ }finally{mem.close()}
+}))

@@ -106,3 +106,15 @@ test('comment model is directed to resolve the referent from the actual video in
    assert.match(prompts[0],/龙龙这是不是你呀可爱的小笨龙/)
  }finally{batch.stop()}
 })
+
+
+test('dev150 daily dashboard keeps diagnostics collapsed and trends visible, with explicit replay states',()=>{
+ const start=html.indexOf('<section id="panel-life-agent"');const end=html.indexOf('id="life-timeline-list"',start);const page=html.slice(start,end)
+ assert.match(page,/<details class="life-subdetails life-stage-details"><summary>查看行动细节<\/summary>/)
+ assert.ok(page.indexOf('id="emotion-trend"')<page.indexOf('查看完整情绪记录'))
+ assert.doesNotMatch(page,/id="emotion-enabled"|趋势、社交意愿与心情设置|行为树展示的是源码支持的动作类别/)
+ assert.match(js,/tabAvailable\('life-agent',state\)\?'life-agent':'home'/)
+ for(const state of ['ready','unlinked','pending','error','expired','unavailable'])assert.ok(js.includes("state='"+state+"'"))
+ assert.match(js,/open.dataset.replayState==='error'\)await loadLifeVideoGallery\(\)/)
+ assert.match(js,/open.dataset.galleryId=row.visualGalleryId/)
+})

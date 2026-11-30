@@ -44,7 +44,8 @@ test('tree shows genuinely wired Life branches and clearly distinguishes profess
     assert.ok(planner.includes(`'${action}'`),`supported by planner: ${action}`)
     assert.ok(js.includes(`'${action}'`),`shown in map: ${action}`)
   }
-  assert.match(html,/专业工具与发送门禁/)
+  // dev150 removes the explanatory paragraph, not the actual professional branch or execution boundary.
+  assert.doesNotMatch(html,/行为树展示的是源码支持的动作类别/);assert.match(js,/title:'专业协助',ids:\['use_capability'\]/);assert.match(html,/专业执行和回执/)
 })
 test('Headless explicit verification path is separate from preview-then-confirm sync',()=>{
   assert.match(js,/同步到 Headless →/)
