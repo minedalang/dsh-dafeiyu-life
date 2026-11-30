@@ -5,7 +5,8 @@ import {fileURLToPath} from 'node:url';
 import {join, dirname} from 'node:path';
 const root=dirname(dirname(fileURLToPath(import.meta.url)));
 const read=f=>readFileSync(join(root,f),'utf8');
-const html=read('lib/management-console.html');
+const fullHtml=read('lib/management-console.html');
+const html=fullHtml;
 const js=read('lib/management-console.js');
 const server=read('index.js');
 
@@ -23,6 +24,10 @@ test('原管理页四组顶部横向导航、页签 ID 均保留，没有注入�
 test('角色来自本地素材，同源静态资源明确纳入首次设置访问路径',()=>{
   const image=readFileSync(join(root,'lib/assets/deepseek-girl-front.png'));
   assert.deepEqual(image.subarray(0,8),Buffer.from([137,80,78,71,13,10,26,10]));
+  // Preserve the original three asset placements and separately verify the shared banner.
+  const shared=fullHtml.match(/<div id="shared-life-banner"[^\r\n]+/)[0];
+  assert.equal((shared.match(/src="\/api\/bili-duty\/life-character\.png"/g)||[]).length,1);
+  const html=fullHtml.replace(shared,'');
   // dev.63 removes the redundant animated fish in Fish Life; keep the one
   // hero character and the separate existing character preview elsewhere.
   assert.equal((html.match(/src="\/api\/bili-duty\/life-character\.png"/g)||[]).length,3);
@@ -36,10 +41,10 @@ test('角色来自本地素材，同源静态资源明确纳入首次设置访�
 test('首进 Life 页面即读取时间线，展开和切换范围可再次加载',()=>{
   assert.doesNotMatch(js,/lifeNowTimelineDetails\?\.addEventListener\('toggle'/);
   assert.match(js,/reconcileVisibleLife/);
-  assert.match(js,/Promise\.allSettled\(\[refreshLiveNow\(\),loadLifeBehaviorTree\(\),loadLifeNowTimeline\(\)\]\)/);
+  assert.match(js,/tasks\.push\(loadLifeBehaviorTree\(\{background:true\}\),loadLifeNowTimeline\(\{background:true\}\)\)/);
   assert.match(js,/life-timeline-days'\)\.addEventListener\('change'/);
   assert.match(js,/时间线读取失败，将随行动树自动重试/);
-  assert.match(js,/renderLifeTimeline=async\(\)=>/);
+  assert.match(js,/renderLifeTimeline=async\(\{background=false\}=\{\}\)=>/);
 });
 
 test('心情五条曲线和重置按钮作用于真正的 Life 页面，同时遵守低动态偏好',()=>{

@@ -38,7 +38,7 @@ test('clicking real Life tab runs the production switchTab path and reveals its 
     dataset:{tab:t},attributes:{},setAttribute(name,value){this.attributes[name]=value},
     addEventListener(name,fn){this[name]=fn}
   }]))
-  const loads=[],urls=[]
+  const loads=[],urls=[],liveUpdates=[]
   const document={
     querySelector(selector){return buttons[selector.match(/data-tab="([^"]+)"/)?.[1]]||null},
     querySelectorAll(selector){assert.equal(selector,'[data-tab]');return Object.values(buttons)}
@@ -47,6 +47,8 @@ test('clicking real Life tab runs the production switchTab path and reveals its 
     "let active='persona',firstNavigation=false,favoriteEditing=false",
     'const haltSandboxTimer=()=>{}',
     'const loadRuntimeControls=()=>{loads.push("runtime-controls");return Promise.resolve()}',
+    'const syncSharedLifeBanner=()=>{liveUpdates.push("banner")}',
+    'const reconcileVisibleLife=()=>{liveUpdates.push("live-sync");return Promise.resolve()}',
     'const restoreWizardControls=()=>{loads.push("restore-wizard")}',
     'const message=()=>{}',
     'const settingDrafts=new Map()',
@@ -55,7 +57,7 @@ test('clicking real Life tab runs the production switchTab path and reveals its 
     'const run=fn=>fn()',
     switchTabSource,"onboarding={ok:true,welcomeCompleted:true,requiredReady:true,localMemoryReady:true,capabilities:{ok:true,available:true,active:{platform:true,autonomous:true,persona:true,automaticMemory:true,bridge:true},requested:{platform:true,autonomous:true,persona:true,automaticMemory:true,bridge:true},revision:0,restartRequired:false}}",registration[0]
   ].join('\n'),{
-    panels,document,loads,URL,
+    panels,document,loads,liveUpdates,URL,
     location:{href:'http://localhost/manage?tab=home'},
     history:{state:null,replaceState(_state,_title,url){urls.push(String(url))}}
   })
@@ -66,6 +68,7 @@ test('clicking real Life tab runs the production switchTab path and reveals its 
   assert.equal(buttons['life-agent'].attributes['aria-selected'],'true')
   assert.equal(panels['management-shell'].dataset.setupWizard,'false')
   assert.deepEqual(loads,['restore-wizard','runtime-controls','life-agent'],'runtime control and Life loaders must be invoked')
+  assert.deepEqual(liveUpdates,['banner','live-sync'],'shared banner and real-time read are updated on navigation')
   assert.ok(urls.at(-1).includes('tab=life-agent'),'deep link must preserve Life tab')
   buttons.life.click()
   assert.equal(panels['panel-life-agent'].hidden,true)

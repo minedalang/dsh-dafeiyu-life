@@ -12,16 +12,16 @@ const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'u
 const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
 const BV='BV1EWxd6sExz',P0='https://i0.hdslb.com/bfs/new/a.png',P1='https://i1.hdslb.com/bfs/new/b.jpg'
 
-test('the Life action tree and responsive two-column diary are one permanently visible area',()=>{
+test('the Life action tree, mood and journal are one permanently visible area',()=>{
  const page=html.slice(html.indexOf('<section id="panel-life-agent"'),html.indexOf('<div id="life-now-recent"'))
  assert.ok(page.indexOf('id="life-behavior-tree"')<page.indexOf('id="life-timeline-list"'))
  assert.ok(!page.includes('📅 大肥鱼的一天'))
  assert.doesNotMatch(page,/<details class="life-now-timeline|点击收起或展开/)
- assert.match(html,/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/)
- assert.match(html,/@media\(max-width:760px\).*grid-template-columns:1fr/)
+ assert.match(html,/\.life-ocean-grid\{display:grid;grid-template-columns:minmax\(0,1\.85fr\) minmax\(0,1fr\)/)
+ assert.match(html,/@media\(max-width:950px\).*life-ocean-grid\{grid-template-columns:1fr/)
  assert.match(html,/prefers-reduced-motion:reduce/)
- assert.match(js,/typeof setInterval==='function'\?setInterval\(\(\)=>\{void reconcileVisibleLife\(\)\},4000\)/)
- assert.match(js,/document\.hidden\|\|active!=='life-agent'/)
+ assert.match(js,/typeof setInterval==='function'\?setInterval\(\(\)=>\{void reconcileVisibleLife\(\);void refreshPluginStatus\(\)\},4000\)/)
+ assert.match(js,/document\.hidden\|\|!platformUIReady\(onboarding\)\|\|lifeReconcileBusy/)
  assert.match(js,/lifeTimelineKnownIds/)
  assert.match(js,/lastLifeTreeFingerprint/)
  assert.match(js,/lifeTimelineFingerprint=''/)
