@@ -563,3 +563,38 @@ test('ModelScope first for Embedding and both native vision assets, original sou
     assert.deepEqual(calls,[`https://www.modelscope.cn/models/${model.repo}/resolve/master/${model.weights.file}`,url.replace('https://huggingface.co/','https://hf-mirror.com/'),url])}
  }finally{await rm(root,{recursive:true,force:true})}
 })
+
+
+test('受管本地导入仅发布完整固定资产，损坏或中断保留原文件',async()=>{
+  const root=await mkdtemp(join(tmpdir(),'dsh-managed-import-'))
+  try{
+    const {Readable}=await import('node:stream'),{createHash}=await import('node:crypto'),{readdir}=await import('node:fs/promises')
+    const bytes=Buffer.from('known asset'),asset={file:'fixed.gguf',bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')},target=join(root,asset.file)
+    await writeFile(target,'previous')
+    const wrong=Buffer.alloc(bytes.length,1)
+    await assert.rejects(__test.importFixedAsset(Readable.from([wrong]),target,asset),/SHA-256/)
+    assert.equal(await readFile(target,'utf8'),'previous')
+    const interrupt=new AbortController();interrupt.abort()
+    await assert.rejects(__test.importFixedAsset(Readable.from([bytes]),target,asset,{signal:interrupt.signal}))
+    assert.equal(await readFile(target,'utf8'),'previous')
+    assert.deepEqual(await readdir(root),[asset.file])
+    const result=await __test.importFixedAsset(Readable.from([bytes.subarray(0,4),bytes.subarray(4)]),target,asset)
+    assert.equal(result.sha256,asset.sha256);assert.deepEqual(await readFile(target),bytes)
+    assert.deepEqual(await readdir(root),[asset.file])
+  }finally{await rm(root,{recursive:true,force:true})}
+})
+
+test('内置视觉导入限定型号与文件，错误数据不写入迁移目录有效资产',async()=>{
+  const root=await mkdtemp(join(tmpdir(),'dsh-native-import-'))
+  try{
+    const {Readable}=await import('node:stream'),{readdir}=await import('node:fs/promises')
+    const visionRoot=join(root,'relocated','vision-models'),manager=createEmbeddingRuntimeManager({dataDir:join(root,'state'),visionModelDir:visionRoot,platform:'linux',arch:'x64',fetchImpl:async()=>{throw Error('unexpected network')}})
+    assert.throws(()=>manager.importVisionModel('../escape','weights',Readable.from(['x'])),/不支持/)
+    assert.throws(()=>manager.importVisionModel('qwen3.5-2b','../escape',Readable.from(['x'])),/不支持/)
+    const state=await manager.visionStatus(),model=state.models[0],dir=join(visionRoot,model.id)
+    await mkdir(dir,{recursive:true});const path=join(dir,model.assets.weights.file);await writeFile(path,'previous')
+    await assert.rejects(manager.importVisionModel(model.id,'weights',Readable.from(['wrong'])),/校验失败/)
+    assert.equal(await readFile(path,'utf8'),'previous');assert.deepEqual(await readdir(dir),[model.assets.weights.file])
+    const final=await manager.visionStatus();assert.equal(final.busy,false);assert.equal(final.models[0].filesPresent,false);assert.equal(final.progress.phase,'error')
+  }finally{await rm(root,{recursive:true,force:true})}
+})
