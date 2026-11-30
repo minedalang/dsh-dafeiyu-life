@@ -179,6 +179,9 @@ def _write_once(path, item):
 
 
 def _account_scope(home):
+    from shared_read_budget import assert_account_review_clear, ReadBudgetDeferred
+    try:assert_account_review_clear(home)
+    except ReadBudgetDeferred:raise ValueError('当前 B站账号或凭据作用域未完成核验') from None
     ledger = _safe_read(home / 'account-binding.json')
     cred = _safe_read(home / 'bili_credential.json', 4096)
     uid = str(cred.get('dedeuserid', ''))

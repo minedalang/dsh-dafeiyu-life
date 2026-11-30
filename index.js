@@ -76,7 +76,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { McpClient } from './lib/mcp.mjs'
 import { verifyRecent, appendVerifyToReport } from './lib/verify.mjs'
-import { stateDirOf, readJson, writeJson, ensureHomeFiles, ensureCharter, charterPath, dayKey } from './lib/state.mjs'
+import { stateDirOf, readJson, writeJson, readLocalConfig, writeLocalConfig, ensureHomeFiles, ensureCharter, charterPath, dayKey } from './lib/state.mjs'
 import {originalStateDir,storageLocationStatus,inspectStorageTarget,storageCategories,validateLocalDataPath} from './lib/storage-location.mjs'
 import {storageDataPath,storageDomainRoot,storagePythonRuntimeRoot,storageLayoutStatus,inspectDomainMigration,inspectDomainReturnHome,storageDomainsUsage,storageMigrationGroups} from './lib/storage-layout.mjs'
 import {largeDataStatus,inspectLargeDataMigration} from './lib/storage-large-data-v2.mjs'
@@ -1140,7 +1140,7 @@ function reportMeta() {
 
   const scopedSocialGrants=createAccountSocialGrants({dataDir:stateDir,accountBinding})
   const hostCfg = () => normalize(config, { ...DEFAULTS })       // 宿主那份（schema 校验过、默认值已填）
-  const savedCfg = () => normalize(readJson(cfgFile, {}), legacyInstall
+  const savedCfg = () => normalize(readLocalConfig(cfgFile), legacyInstall
     ? { ...DEFAULTS, ...legacyExperienceDefaults, ...legacySocialRecommendationDefaults } : { ...DEFAULTS })
   /**
    * ⭐⭐ 0.1.11（2026-10-19 · 第三批用户报"开关还是回弹"之后改的）
@@ -1161,7 +1161,7 @@ function reportMeta() {
   const LEGACY_REFLECTION_SCHEDULER_DEFAULTS = {mainSessionReflectionBatchSize:16,mainSessionReflectionIntervalHours:6,mainSessionReflectionDailyBatches:2}
   const isLegacyReflectionSchedulerDefault = raw => Object.entries(LEGACY_REFLECTION_SCHEDULER_DEFAULTS).every(([k,v]) => raw?.[k] !== undefined && Number(raw[k]) === v)
   let touchedKeys = (() => {
-    const raw = readJson(cfgFile, {})
+    const raw = readLocalConfig(cfgFile)
     if (Array.isArray(raw._set)) return new Set(raw._set)
     const legacyDefaults = isLegacyReflectionSchedulerDefault(raw)
     return new Set(Object.keys(DEFAULTS).filter((k) => k in raw && JSON.stringify(raw[k]) !== JSON.stringify(DEFAULTS[k]) && !(legacyDefaults && k in LEGACY_REFLECTION_SCHEDULER_DEFAULTS)))
@@ -1814,16 +1814,24 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   try { syncVideoVisionState() } catch(e) { log('视频感知状态文件同步失败：'+String(e?.message||e)) }
   // ⭐ 配置是"随时可能被设置页就地改掉"的东西 ⇒ 每个入口用之前重算一遍（cfg 这个对象要一直指向同一份）
   const refreshCfg = () => {
-    Object.assign(cfg, scopedSocialGrants.effective(loadCfg()))
+    try{Object.assign(cfg, scopedSocialGrants.effective(loadCfg()))}
+    catch(error){
+      cfg.masterEnabled=false;cfg.visionEnabled=false
+      try{syncPauseState(true)}catch{}
+      try{syncVideoVisionState(false)}catch{}
+      throw error
+    }
     try { syncPauseState() } catch (e) { log('总开关文件同步失败：' + String(e?.message || e)) }
     try { syncVideoVisionState() } catch(e) { log('视频感知状态文件同步失败：'+String(e?.message||e)) }
   }
   const saveCfg = (patch) => {
+    readLocalConfig(cfgFile)
     scopedSocialGrants.saveExplicit(patch)
-    Object.assign(cfg, normalize(patch, cfg))
+    const next=normalize(patch,cfg)
     // ⭐ 记下"这些键由插件面板说了算"（0.1.11：loadCfg 拿它决定谁赢）
     for (const k of Object.keys(patch || {})) if (k in DEFAULTS) touchedKeys.add(k)
-    writeJson(cfgFile, { ...cfg, _videoReportRetired:1, _set: [...touchedKeys] })
+    writeLocalConfig(cfgFile, { ...next, _videoReportRetired:1, _set: [...touchedKeys] })
+    Object.assign(cfg,next)
     if(Object.hasOwn(patch,'visionEnabled'))syncVideoVisionState()
   }
   /**

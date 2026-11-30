@@ -180,3 +180,13 @@ test('first login requires real UID confirmation, restart and review; online rec
   finish({uid:'10001'})
   await assert.rejects(check,/身份或凭证已变化/)
 }))
+
+test('dev146 恢复冻结的失效链接和 null 均不能当作没有冻结',t=>fixture(async dir=>{
+  const a=open(dir),p=join(dir,'restore-freeze.json')
+  const {symlinkOrSkip}=await import('./test-platform-fixtures.mjs')
+  const {lstatSync}=await import('node:fs')
+  writeFileSync(p,'null');assert.throws(()=>a.status(),/损坏/)
+  rmSync(p);if(!symlinkOrSkip(t,join(dir,'missing'),p))return
+  assert.throws(()=>a.status());assert.equal(lstatSync(p).isSymbolicLink(),true)
+  rmSync(p);assert.equal(a.status().reason,'ready')
+}))

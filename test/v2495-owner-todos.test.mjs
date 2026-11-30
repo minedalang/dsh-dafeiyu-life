@@ -93,3 +93,10 @@ test('dev107 persisted admission checks exact offered row under original lock',a
   assert.equal(executed,1)
  }finally{rmSync(home,{recursive:true,force:true})}
 })
+
+test('dev146 待办账本失效链接不允许重置队列',async t=>{
+ const home=mk();try{const e=createOwnerTodoEngine({dataDir:home,getAccountUid:()=> '123'});assert.equal(e.add({type:'watch_video',bvid:BV}).created,true);rmSync(e.file)
+ const {symlinkOrSkip}=await import('./test-platform-fixtures.mjs');const {lstatSync}=await import('node:fs');if(!symlinkOrSkip(t,join(home,'missing'),e.file))return
+ assert.throws(()=>e.list());assert.throws(()=>e.add({type:'watch_video',bvid:'BV2222222222'}));assert.equal(lstatSync(e.file).isSymbolicLink(),true)
+ }finally{rmSync(home,{recursive:true,force:true})}
+})
