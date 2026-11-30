@@ -320,8 +320,8 @@ export const Config = !z ? undefined : z.object({
   /** 受限 B站播放器低清预览识图，默认关闭。 */
   visionEnabled: z.boolean().default(false).extra('volatile', true),
   localModelCpuOnly: z.boolean().default(false).extra('volatile', true),
-  /** DSH 视觉 Provider 或本机 Ollama 视觉模型，两种明确选择。 */
-  visionMode: z.string().default('independent_dsh').extra('volatile', true),
+  /** 默认提供内置视觉；已保存的视觉路线及启用状态保持不变。 */
+  visionMode: z.string().default('independent_native').extra('volatile', true),
   /** Optional absolute path to an explicitly trusted, healthy vision-only Python. */
   visionPythonPath: z.string().default('').extra('volatile', true),
   /** 保存实际预览 JPEG 到插件家目录 vision-debug，默认关闭。 */
@@ -914,7 +914,7 @@ function reportMeta() {
     dmStrangerText: '',
     personaPrompt: DEFAULT_PERSONA_PROMPT, characterLore: '',
     perDay: 50, pickPerRound: 5, peakValley: false, lifeAgentMode: 'off', lifeAgentSocialContextOptIn:false, commentPublicProfileReadEnabled:true, peakWindows: '[]', peakIntervalMinutes: 30, autoComment: true, transcribe: false, asrModel: 'small', asrLanguage:'auto',
-    commentSyncDynamic: true, dynamicDailyLimit: 3, commentDailyLimit: 500, memeMemoryEnabled: true, memeMemoryMaxEntries: 300, visionEnabled: false, localModelCpuOnly: false, diagMentionEnabled: true, diagDynamicEnabled: true, diagVisionEnabled: true, diagMemeEnabled: true, diagAtInviteEnabled: true, diagReplyInboxEnabled: true, visionMode: 'independent_dsh', visionPythonPath: '', visionDebug: false, visionModelProvider: '', visionReasoningEffort: '', visionModelId: '', visionLocalModel: '', visionLocalThinking: 'off', visionFrames: 24, visionBoardTiles: 12, ffmpegPath:'', asrModelPath:'', visionPrompt: '', commentMemesEnabled: true, commentMemesDebug: false, commentMemesPerDay: 2, commentMemesPerRound: 1, commentMemePrompt: '',
+    commentSyncDynamic: true, dynamicDailyLimit: 3, commentDailyLimit: 500, memeMemoryEnabled: true, memeMemoryMaxEntries: 300, visionEnabled: false, localModelCpuOnly: false, diagMentionEnabled: true, diagDynamicEnabled: true, diagVisionEnabled: true, diagMemeEnabled: true, diagAtInviteEnabled: true, diagReplyInboxEnabled: true, visionMode: 'independent_native', visionPythonPath: '', visionDebug: false, visionModelProvider: '', visionReasoningEffort: '', visionModelId: '', visionLocalModel: '', visionLocalThinking: 'off', visionFrames: 24, visionBoardTiles: 12, ffmpegPath:'', asrModelPath:'', visionPrompt: '', commentMemesEnabled: true, commentMemesDebug: false, commentMemesPerDay: 2, commentMemesPerRound: 1, commentMemePrompt: '',
     homeRecommendationsEnabled: true, keywords: [], coreInterestTopics:'[]', minVideoViews: 1000, minVideoLikes: 10, minVideoReplies: 3, commentPerRound: 5, mentionName: '', mentionTargets: '', mentionProfiles: '{}', friendDirectory: '[]', mentionMode: 'ai', pythonPath: 'python', dshBin: '', headlessProfile: 'headless', overlayMcp: true, workspace: '', reportLevel: 'full', favFolderId: 0, autoVideoLike: true, autoVideoLikeDailyLimit: 10, autoVideoCollect: true, autoFavoriteVisibility: 'auto', autoFavoriteDelete: true, agentFollowEnabled: true, incomingImageRecognitionEnabled: true, dailyDynamicEnabled: true, dailyDynamicDailyLimit: 1, dailyDynamicDraftOnly: false, dailyDynamicModelProvider:'',dailyDynamicModelId:'',dailyDynamicReasoningEffort:'',
   }
   // Retire the historical report-DM routing without mutating independent comment permission.
@@ -1141,7 +1141,7 @@ function reportMeta() {
   const scopedSocialGrants=createAccountSocialGrants({dataDir:stateDir,accountBinding})
   const hostCfg = () => normalize(config, { ...DEFAULTS })       // 宿主那份（schema 校验过、默认值已填）
   const savedCfg = () => normalize(readLocalConfig(cfgFile), legacyInstall
-    ? { ...DEFAULTS, ...legacyExperienceDefaults, ...legacySocialRecommendationDefaults } : { ...DEFAULTS })
+    ? { ...DEFAULTS, visionMode:'independent_dsh', ...legacyExperienceDefaults, ...legacySocialRecommendationDefaults } : { ...DEFAULTS })
   /**
    * ⭐⭐ 0.1.11（2026-10-19 · 第三批用户报"开关还是回弹"之后改的）
    *   0.1.9 / 0.1.10 一直想"跟宿主对账"：宿主那边有值就以宿主为准 —— 但 DSH 0.2.1 的某些启动方式下
@@ -9800,7 +9800,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     const setupAccess = (req.method==='GET'&&['/api/bili-duty/runtime-logs','/api/bili-duty/runtime-controls','/api/bili-duty/runtime-status'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/runtime-controls','/api/bili-duty/runtime-diagnostics-export','/api/bili-duty/runtime-logs-export'].includes(path)) || (req.method==='GET' && path==='/api/bili-duty/activity-feed') || path==='/api/bili-duty/status' || (req.method==='GET'&&path==='/api/bili-duty/life-agent/scheduler-snapshot') || path==='/api/bili-duty/config' || path==='/api/bili-duty/onboarding/status' ||
       path.startsWith('/api/bili-duty/onboarding/') || path.startsWith('/api/bili-duty/headless-model/') ||
       path.startsWith('/api/bili-duty/login/') || path.startsWith('/api/bili-duty/account/') || (req.method==='GET' && path==='/api/bili-duty/main-session') || (req.method==='GET' && path==='/api/bili-duty/main-session/sessions') || (req.method==='POST' && path==='/api/bili-duty/main-session/bind') || path==='/api/bili-duty/manage' || path==='/api/bili-duty/manage.js' || path==='/api/bili-duty/life-character.png' || (req.method==='GET' && path==='/api/bili-duty/embedding/status') ||
-      (req.method==='POST'&&path==='/api/bili-duty/runtime-local-model-mode') || (req.method==='GET'&&['/api/bili-duty/llama-vision/status','/api/bili-duty/local-vision/selftest-image'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/llama-vision/install','/api/bili-duty/llama-vision/verify','/api/bili-duty/llama-vision/select','/api/bili-duty/llama-vision/cancel','/api/bili-duty/llama-vision/delete','/api/bili-duty/llama-vision/reject'].includes(path)) || path==='/api/bili-duty/dsh-vision/repair' || path==='/api/bili-duty/install' || path==='/api/bili-duty/install/status' || path==='/api/bili-duty/install-asr' || path==='/api/bili-duty/video-dependencies/ffmpeg/install' || path==='/api/bili-duty/local-vision/ensure' || path==='/api/bili-duty/open' ||
+      (req.method==='POST'&&path==='/api/bili-duty/runtime-local-model-mode') || (req.method==='GET'&&['/api/bili-duty/llama-vision/status','/api/bili-duty/local-vision/selftest-image'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/llama-vision/install','/api/bili-duty/llama-vision/verify','/api/bili-duty/llama-vision/select','/api/bili-duty/llama-vision/cancel','/api/bili-duty/llama-vision/delete','/api/bili-duty/llama-vision/reject','/api/bili-duty/llama-vision/import-model'].includes(path)) || path==='/api/bili-duty/dsh-vision/repair' || path==='/api/bili-duty/install' || path==='/api/bili-duty/install/status' || path==='/api/bili-duty/install-asr' || path==='/api/bili-duty/video-dependencies/ffmpeg/install' || path==='/api/bili-duty/local-vision/ensure' || path==='/api/bili-duty/open' ||
       path==='/api/bili-duty/diagnose' || path==='/api/bili-duty/selfcheck' || path==='/api/bili-duty/check' || path==='/api/bili-duty/mcp-integrity' || (req.method==='GET'&&['/api/bili-duty/video-dependencies/status','/api/bili-duty/video-dependencies/whisper/status'].includes(path)) || (req.method==='POST'&&path==='/api/bili-duty/video-dependencies/whisper/delete') || (req.method==='POST'&&path==='/api/bili-duty/video-dependencies/paths') || (req.method==='POST'&&path==='/api/bili-duty/video-dependencies/ffmpeg/test')
     if(req.method==='POST'&&sessionIntegration.getCapabilities()?.platform!==true&&(path.startsWith('/api/bili-duty/login/')||path==='/api/bili-duty/account/confirm'||path==='/api/bili-duty/account/resume'||path==='/api/bili-duty/onboarding/bili/verify'||path==='/api/bili-duty/onboarding/complete'))return sendJson(res,423,{ok:false,blocked:true,error:'平台接入未启用或能力配置待重启'})
     const firstGuideSetupAccess=firstStart.status().completed&&firstStart.status().firstGuidePending&&(
@@ -9951,7 +9951,7 @@ logger:{warn:m=>log('社交意图：'+m)}
               visionPython:productionVisionPython({mode:resolvedVisionMode(),mainPython:cfg.pythonPath,
                 selectedVisionPython:selectedVisionRuntime.ok?selectedVisionRuntime.path:''}),
               visionPythonEnv:visionEnv({BILI_DUTY_HOME:stateDir}),
-              asrModel:cfg.asrModel||'small',asrModelPath:cfg.asrModelPath||'',embeddingRuntime,
+              asrModel:cfg.asrModel||'small',asrModelPath:cfg.asrModelPath||'',embeddingRuntime,verifyCurrentCustomWhisper:true,
               visionEnabled:cfg.visionEnabled===true,visionMode:resolvedVisionMode(),
               visionDshReview:dshVisionReview,visionLocalModels:localVisionModels,
               visionLocalModel:cfg.visionLocalModel||'',visionThinking:cfg.visionLocalThinking||'off',onProgress:progress})
@@ -11773,12 +11773,25 @@ logger:{warn:m=>log('社交意图：'+m)}
       try{return sendJson(res,200,{...await embeddingRuntime.visionStatus(),requestedRuntimeMode:cfg.localModelCpuOnly===true?'cpu':'auto',active:cfg.visionMode==='independent_native'?cfg.visionLocalModel:'',visionEnabled:cfg.visionEnabled===true,incomingImageRecognitionEnabled:cfg.incomingImageRecognitionEnabled===true})}
       catch(error){return sendJson(res,409,{ok:false,error:String(error?.message||error).slice(0,180)})}
     }
-    if(req.method==='POST'&&['/api/bili-duty/llama-vision/install','/api/bili-duty/llama-vision/verify','/api/bili-duty/llama-vision/select','/api/bili-duty/llama-vision/cancel','/api/bili-duty/llama-vision/delete','/api/bili-duty/llama-vision/reject'].includes(path)){
+    if(req.method==='POST'&&['/api/bili-duty/llama-vision/install','/api/bili-duty/llama-vision/verify','/api/bili-duty/llama-vision/select','/api/bili-duty/llama-vision/cancel','/api/bili-duty/llama-vision/delete','/api/bili-duty/llama-vision/reject','/api/bili-duty/llama-vision/import-model'].includes(path)){
       if(!explicitManagementIntent(req)||String(req.headers['sec-fetch-site']||'').toLowerCase()==='cross-site')
         return sendJson(res,403,{ok:false,error:'内置视觉管理仅允许电脑端同源操作'})
       if(path.endsWith('/cancel')){
         if((await embeddingRuntime.visionStatus()).productionBusy)return sendJson(res,409,{ok:false,error:'当前为后台视觉观察，不是安装或图片测试任务'})
         return sendJson(res,200,{ok:true,cancelled:embeddingRuntime.cancelVision({allowProduction:false})})
+      }
+      if(path.endsWith('/import-model')){
+        try{
+          const type=String(req.headers['content-type']||'').split(';')[0].trim().toLowerCase()
+          if(type!=='application/octet-stream')return sendJson(res,415,{ok:false,error:'模型导入必须使用 application/octet-stream'})
+          const id=url.searchParams.get('model')||'',assetKey=url.searchParams.get('asset')||''
+          const model=getLlamaVisionModel(id),asset=['weights','mmproj'].includes(assetKey)?model?.[assetKey]:null
+          if(!asset)return sendJson(res,400,{ok:false,error:'请选择内置视觉型号及对应权重或投影文件'})
+          const contentLength=Number(req.headers['content-length'])||0
+          if(contentLength&&contentLength!==asset.bytes)return sendJson(res,400,{ok:false,error:'所选模型文件大小不匹配'})
+          const result=await embeddingRuntime.importVisionModel(id,assetKey,req,{contentLength})
+          return sendJson(res,200,{ok:true,importedBytes:result.bytes,model:id,asset:assetKey})
+        }catch(error){return sendJson(res,409,{ok:false,error:String(error?.message||error).slice(0,180)})}
       }
       const data=await readBody(req,1024),id=String(data?.model||'')
       if(path.endsWith('/delete')||path.endsWith('/reject')){

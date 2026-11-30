@@ -35,6 +35,19 @@ test('one-click verifier loads migrated Whisper snapshot and requires a real 102
  assert.equal(result.checks.vision.notApplicable,true)
  assert.equal(findLocalWhisperModel({root,model:'small'}),calls[0].modelDir)
 }))
+test('current runtime verification uses an external custom Whisper without certifying migration',()=>withMigration(async({root,temp})=>{
+ const custom=join(temp,'custom Whisper');put(join(custom,'model.bin'),'weight');put(join(custom,'config.json'),'{}')
+ const calls=[],base={root,asrPython:process.execPath,asrModelPath:custom,embeddingRuntime:fakeEmbed(root),
+  pythonProbe:async x=>{calls.push(x.modelDir);return {ok:true}},visionEnabled:false}
+ const strict=await verifyRelocatedModelRuntime(base)
+ assert.equal(strict.checks.whisper.ok,false);assert.equal(calls.length,0)
+ const current=await verifyRelocatedModelRuntime({...base,verifyCurrentCustomWhisper:true})
+ assert.equal(current.ready,true);assert.equal(current.checks.whisper.source,'custom-path')
+ assert.equal(current.checks.whisper.migrationVerified,false);assert.deepEqual(calls,[custom])
+ rmSync(join(custom,'model.bin'))
+ const missing=await verifyRelocatedModelRuntime({...base,verifyCurrentCustomWhisper:true})
+ assert.equal(missing.checks.whisper.ok,false);assert.equal(calls.length,1)
+}))
 test('embedding verification rejects a healthy server still bound to its old model path',()=>withMigration(async({root})=>{
  const stale=fakeEmbed(root)
  stale.paths.root=join(root,'embedding-runtime')
