@@ -2588,7 +2588,10 @@ def _action_conn():
         account TEXT NOT NULL, observation_id TEXT NOT NULL, bvid TEXT NOT NULL,
         day TEXT NOT NULL, title TEXT NOT NULL, up TEXT NOT NULL,
         recorded_at_ms INTEGER NOT NULL, visual_gallery_id TEXT NOT NULL DEFAULT '',
+        observation_kind TEXT NOT NULL DEFAULT 'watch',
         PRIMARY KEY(account,observation_id))''')
+    if 'observation_kind' not in {r[1] for r in con.execute('PRAGMA table_info(session_watch_receipts)')}:
+        con.execute("ALTER TABLE session_watch_receipts ADD COLUMN observation_kind TEXT NOT NULL DEFAULT 'watch'")
     con.execute('''CREATE TABLE IF NOT EXISTS created_folders (
         uid TEXT NOT NULL, title TEXT NOT NULL, fid INTEGER NOT NULL,
         day TEXT NOT NULL, PRIMARY KEY(uid,title))''')
@@ -3833,27 +3836,28 @@ async def bili_favorite_folder_delete(fid: int, reason: str = '') -> str:
 
 @tool()
 async def bili_session_watch_mark(bvid: str, title: str = '', up: str = '',
-                                  observation_id: str = '', visual_gallery_id: str = '', expected_account: str = '') -> str:
+                                  observation_id: str = '', visual_gallery_id: str = '', expected_account: str = '', observation_kind: str = 'watch') -> str:
     """记录主 Session 按主人要求实际检查过的公开视频；宿主可附带本次观察与图库引用，旧调用仍保存日期记录。"""
     if (e:=_guard('bili_session_watch_mark')): return e
     try:
         if os.environ.get('BILI_SESSION_MANUAL_ACTIONS_ENABLED') != '1':
             raise ValueError('主 Session 指定观看记录未授权')
         bv=_valid_bv(bvid); get_cred()
-        if observation_id or visual_gallery_id or expected_account:
+        if observation_id or visual_gallery_id or expected_account or observation_kind != 'watch':
             # Host-only exact receipt. No legacy date/BV matching, and no selection authority.
             if not re.fullmatch(r'[a-f0-9]{32}', observation_id) or (visual_gallery_id and not re.fullmatch(r'[a-f0-9]{32}', visual_gallery_id)):
                 raise ValueError('观看回执标识不正确')
+            if observation_kind not in ('watch','focus'): raise ValueError('观看回执类型不正确')
             account=_current_account_uid()
             if account!=expected_account: raise ValueError('观看回执账号已变化')
             now=datetime.now(); day=now.strftime('%Y-%m-%d')
             con=_action_conn()
             try:
                 with con:
-                    con.execute('INSERT OR IGNORE INTO session_watch_receipts VALUES(?,?,?,?,?,?,?,?)',
-                                (account,observation_id,bv,day,_safe_line(title,130),_safe_line(up,60),int(now.timestamp()*1000),visual_gallery_id))
-                    row=con.execute('SELECT bvid,visual_gallery_id FROM session_watch_receipts WHERE account=? AND observation_id=?',(account,observation_id)).fetchone()
-                    if not row or tuple(row)!=(bv,visual_gallery_id): raise ValueError('观看回执冲突')
+                    con.execute('INSERT OR IGNORE INTO session_watch_receipts(account,observation_id,bvid,day,title,up,recorded_at_ms,visual_gallery_id,observation_kind) VALUES(?,?,?,?,?,?,?,?,?)',
+                                (account,observation_id,bv,day,_safe_line(title,130),_safe_line(up,60),int(now.timestamp()*1000),visual_gallery_id,observation_kind))
+                    row=con.execute('SELECT bvid,visual_gallery_id,observation_kind FROM session_watch_receipts WHERE account=? AND observation_id=?',(account,observation_id)).fetchone()
+                    if not row or tuple(row)!=(bv,visual_gallery_id,observation_kind): raise ValueError('观看回执冲突')
                 return json.dumps({'ok':True,'recorded':True,'bvid':bv,'observationId':observation_id},ensure_ascii=False)
             finally: con.close()
         path=(_DUTY_HOME/'session-watch-history.json').resolve()

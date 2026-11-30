@@ -70,6 +70,31 @@ class ManualActionLedgerTests(unittest.TestCase):
         self.assertEqual(load(self.tmp.name,'456',True)['ownerWatches'][0]['visualGalleryId'],gallery_b)
         self.assertNotIn('ownerWatches',load(self.tmp.name,'123'))
         self.assertEqual(load(self.tmp.name,'123')['rows'],[],'not selection authority')
+    def test_focus_receipt_upgrades_existing_table_and_stays_distinct(self):
+        import asyncio, runpy
+        bv='BV1pXHK6mE6z'; ident='a'*32; focus='b'*32; gallery='c'*32
+        con=self.scope['_action_conn']()
+        with con:
+            con.execute('DROP TABLE session_watch_receipts')
+            con.execute("CREATE TABLE session_watch_receipts(account TEXT NOT NULL, observation_id TEXT NOT NULL, bvid TEXT NOT NULL, day TEXT NOT NULL, title TEXT NOT NULL, up TEXT NOT NULL, recorded_at_ms INTEGER NOT NULL, visual_gallery_id TEXT NOT NULL DEFAULT '', PRIMARY KEY(account,observation_id))")
+            con.execute('INSERT INTO session_watch_receipts VALUES(?,?,?,?,?,?,?,?)',('123',ident,bv,'2026-11-30','旧记录','UP',1796020000000,gallery))
+        con.close()
+        load=runpy.run_path(str(ROOT/'lib/video-owned-ledger-read.py'))['load']
+        self.assertEqual(load(self.tmp.name,'123',True)['ownerWatches'][0]['observationKind'],'watch')
+        with patch.dict(os.environ,{'BILI_SESSION_MANUAL_ACTIONS_ENABLED':'1'}):
+            fn=self.scope['bili_session_watch_mark']
+            def mark(i,kind='watch',account='123'):
+                return json.loads(asyncio.run(fn(bv,'视频','UP',i,gallery,account,kind)))
+            self.assertTrue(mark(ident)['ok'])
+            self.assertTrue(mark(focus,'focus')['ok'])
+            self.assertTrue(mark(focus,'focus')['ok'])
+            self.assertFalse(mark(focus,'watch')['ok'])
+            self.assertFalse(mark('d'*32,'focus','456')['ok'])
+            self.assertFalse(mark('e'*32,'unknown')['ok'])
+        load=runpy.run_path(str(ROOT/'lib/video-owned-ledger-read.py'))['load']
+        rows=load(self.tmp.name,'123',True)['ownerWatches']
+        self.assertEqual({r['observationId']:r['observationKind'] for r in rows},{ident:'watch',focus:'focus'})
+        self.assertEqual([r['visualGalleryId'] for r in rows],[gallery,gallery])
     def test_source_guards_manual_tools_and_whitelist(self):
         for name in ['bili_video_collect_manual','bili_follow_creator_manual','bili_unfollow_creator_manual','bili_reply_manual','bili_send_message_manual']:
             match=next((n for n in TREE.body if isinstance(n,ast.AsyncFunctionDef) and n.name==name),None)

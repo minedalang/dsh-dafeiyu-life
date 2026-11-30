@@ -37,7 +37,7 @@ test('actual autonomous revisit handler runs without owner job, uses lease, and 
   const {withLifeVideoVisualLease}=await import('../lib/life-planner-atomic.mjs')
   const {mkdtempSync,rmSync}=await import('node:fs');const {tmpdir}=await import('node:os');const {join}=await import('node:path')
   const dir=mkdtempSync(join(tmpdir(),'life-revisit-actual-')),account='a'.repeat(16),bvid='BV1234567890'
-  let spec,visualStatus='analyzed',observations=0,events=0,updates=0,choice='act',activeAccount=account,receipt,epoch=1,revision=1,metadata=0,afterVote=null,afterMetadata=null,afterVisual=null,visualError=null,focusVerified=true
+  let diary=[],galleryCapture=false,allowDiary=true;let spec,visualStatus='analyzed',observations=0,events=0,updates=0,choice='act',activeAccount=account,receipt,epoch=1,revision=1,metadata=0,afterVote=null,afterMetadata=null,afterVisual=null,visualError=null,focusVerified=true
   const recallId='e-'+'a'.repeat(18),trace={memoryId:recallId,bvid,visibility:'public-event',visual:{source:'decoded-public-video'},sources:['visual-model-observation']}
   const gap={bvid,at_seconds:7,recall_memory_id:recallId,recall_start_ms:6000,recall_end_ms:8000}
   const part={memoryId:recallId,visibility:'public-event',certainty:'model-observation',sourceRef:'verified:sample',fragmentId:'frame-1',content:'画面中有一只红色风筝',timeAnchorMs:[7000,7000]}
@@ -45,11 +45,11 @@ test('actual autonomous revisit handler runs without owner job, uses lease, and 
   const proofSet=new WeakSet(),plan={ok:true,status:'ready',startSeconds:1,endSeconds:13,anchorSeconds:7,origin:'explicit-time'}
   const context={tool:x=>{spec=x},cfg:{masterEnabled:true,visionEnabled:true,visionFrames:12},refreshCfg(){},hasCredential:()=>true,
     resolvedVisionMode:()=> 'independent_local',validBv:()=>true,accountBinding:{status:()=>({blocked:false}),generation:()=>epoch},trustedLifeAccountTag:()=>activeAccount,
-    getSessionIntegration:()=>({mode:'autonomous-life',revision}),integrationAvailable:()=>true,platformReady:()=>true,
-    parseMaybeJson:x=>x,call:async(name,args,opts)=>{if(name==='bili_video_info'){metadata++;afterMetadata?.();return {duration:60}}assert.equal(opts.isCurrent(),true);observations++;afterVisual?.();if(visualError)throw visualError;return {status:visualStatus,errorCode:'vision_board_grid_mismatch'}},videoReadDiagnostic,explainVideoVisionFailure,
+    getSessionIntegration:()=>({mode:'autonomous-life',revision}),integrationAvailable:()=>true,platformReady:()=>true,videoDebugAccount:()=> '123',longTermMemory:{isBoundAgent:()=>allowDiary},verifyLifePublicMetadata:()=>({ok:true}),
+    parseMaybeJson:x=>x,call:async(name,args,opts)=>{if(name==='bili_video_info'){metadata++;afterMetadata?.();return {duration:60}}if(name==='bili_session_watch_mark'){assert.equal(opts.isCurrent(),true);diary.push(args);return {ok:true}}assert.equal(opts.isCurrent(),true);observations++;afterVisual?.();if(visualError)throw visualError;return {status:visualStatus,errorCode:'vision_board_grid_mismatch'}},videoReadDiagnostic,explainVideoVisionFailure,
     planVideoMomentFollowup,resolveLiveVideoCue,validateVideoRecallGap,runLifeChosenVideoRead,withLifeVideoVisualLease,stateDir:dir,
     lifeWillingness:{decide:async()=>{afterVote?.();return choice==='act'?{ok:true,candidateId:'focus-read',proof:{}}:{ok:false,reason:'life-deferred'}},verify:()=>({ok:true}),receipt:(_p,r)=>{receipt=r.status}},
-    liveLifeActivity:{start:()=>()=>{}},safeVideoDebugCapture:()=>null,buildVideoEvidenceBundle:()=>({}),
+    liveLifeActivity:{start:()=>()=>{}},safeVideoDebugCapture:()=>galleryCapture?{id:'a'.repeat(32)}:null,addLifeVideoGallery:()=>({ok:true,id:'b'.repeat(32)}),buildVideoEvidenceBundle:()=>({}),
     verifyVideoFocusReview:()=>focusVerified?({startMs:1000,endMs:13000,frameTimesMs:[7000],description:'局部画面'}):null,
     buildFreshVideoDetails:({sourceRef})=>[{fragmentId:'frame-1',type:'observed-scene',sourceRef,certainty:'model-observation',content:'局部画面',timeAnchorMs:[7000,7000]}],
     buildVideoExplorationEvent:({operationId,accountTag})=>({key:'video-explore:'+operationId,accountTag,experience:{}}),
@@ -96,6 +96,10 @@ test('actual autonomous revisit handler runs without owner job, uses lease, and 
     assert.equal((await spec.execute({...placeholder,recall_end_ms:8000})).reason,'recall-source-unavailable')
     assert.equal((await spec.execute({...placeholder,recall_memory_id:'e-'+'f'.repeat(18)})).reason,'recall-source-unavailable')
     assert.equal(observations,beforeInvalid,'real or malformed gap references still require proof')
+    const beforeDiary=diary.length;visualStatus='analyzed';galleryCapture=true;
+    const focused=await spec.execute({bvid,at_seconds:7});assert.equal(focused.ok,true);assert.equal(diary.length,beforeDiary+1);assert.equal(diary.at(-1).observation_kind,'focus');assert.equal(diary.at(-1).visual_gallery_id,'b'.repeat(32));
+    visualStatus='cached';await spec.execute({bvid,at_seconds:7});assert.equal(diary.length,beforeDiary+1);
+    allowDiary=false;visualStatus='analyzed';await spec.execute({bvid,at_seconds:7});assert.equal(diary.length,beforeDiary+1);
 
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
