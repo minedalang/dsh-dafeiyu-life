@@ -89,7 +89,8 @@ import {queueLifeCleanup,queueExternalLifeCleanup,readLifeCleanupJob} from './li
 import {inspectExternalLifeCopy} from './lib/storage-external-life-retired.mjs'
 import {queueModelCleanup,readCleanupJob} from './lib/storage-cleanup-queue.mjs'
 import {queueDomainMigration,readMigrationJob,readMigrationCancellation,requestMigrationCancellation,assertMigrationStartupSafe} from './lib/storage-migration-queue.mjs'
-import {portableDisasterPreview,queuePortableDisaster,readPortableDisasterJob,reconcilePortableDisasterJob,cancelPortableDisaster} from './lib/portable-disaster-queue.mjs'
+import {withDurableFileLockAsync} from './lib/durable-file-lock.mjs'
+import {portableDisasterPreview,queuePortableDisaster,readPortableDisasterJob,reconcilePortableDisasterJob,cancelPortableDisaster,offlineReservationLock} from './lib/portable-disaster-queue.mjs'
 import {registerMigrationMaintenance} from './lib/storage-migration-maintenance.mjs'
 import {managementOwnerStatus,managementAuthError,explicitManagementIntent,managementPath,managementBrowserUrl,managementBrowserLanding} from './lib/management-host-auth.mjs'
 import {storageTargetSuggestions} from './lib/storage-platform.mjs'
@@ -645,6 +646,12 @@ export function apply(ctx, config) {
     try { myVer = String(JSON.parse(readFileSync(join(pluginDir, 'package.json'), 'utf8')).version || '') } catch { myVer = '' }
     return myVer
   }
+  // A restore can temporarily rename the live root. Check the sibling request
+  // before stateDirOf creates directories or checks the cold-transaction fence.
+  const bootRoot=originalStateDir(ctx)
+  if(['waiting','running'].includes(readPortableDisasterJob(bootRoot).status)&&registerMigrationMaintenance(ctx,{root:bootRoot,pluginDir}))return
+  const bootLocation=storageLocationStatus(bootRoot)
+  if(bootLocation.relocated&&['waiting','running'].includes(readPortableDisasterJob(bootLocation.currentDir).status)&&registerMigrationMaintenance(ctx,{root:bootLocation.currentDir,pluginDir}))return
   const stateDir = stateDirOf(ctx)
   // Migration maintenance is a deliberately read-only activation. No Life,
   // Python, MCP, cache initialization or authoritative data write may follow
@@ -1805,7 +1812,9 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   let cancelActiveDuty = () => {}
   // Required after explicit semantic setup, including a completed new guide.
   // Do not interrupt a first-run download or reinterpret legacy pre-guide preferences.
-  const disasterPending=()=>{try{return ['waiting','running'].includes(readPortableDisasterJob(stateDir).status)}catch{return true}}
+  let disasterScheduling=false
+  const disasterPending=()=>{try{return disasterScheduling||['waiting','running'].includes(readPortableDisasterJob(stateDir).status)}catch{return true}}
+  const migrationPending=()=>{try{return ['waiting','running'].includes(readMigrationJob(stateDir).status)}catch{return true}}
   const semanticRequired=()=>cfg.mainSessionMemoryEmbeddingEnabled===true||touchedKeys.has('mainSessionMemoryEmbeddingEnabled')||firstStart.status().guideRequired===false
   const semanticIssue=()=>{
     if(!semanticRequired())return ''
@@ -9581,6 +9590,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       account: accountBinding.status(),
       config: cfg,
       masterEnabled: cfg.masterEnabled === true,
+      disasterPending:disasterPending(),
       windows: readPeakWindows(cfg.peakWindows),
       today,
       ranToday: st.day === today ? Number(st.count || 0) : 0,   // 今天跑了几轮
@@ -9688,7 +9698,7 @@ logger:{warn:m=>log('社交意图：'+m)}
   // Same local export endpoint, optional streaming milestones. A stage is
   // announced before its real work; no fabricated time/byte percentages.
   const manualBackupExport=async(req,res,kind)=>{
-    if(manualBackupBusy||autoBackupBusy||portableRestoreBusy)return sendJson(res,409,{ok:false,error:'另一个备份或恢复正在进行，请稍后刷新'})
+    if(manualBackupBusy||autoBackupBusy||portableRestoreBusy||disasterPending()||migrationPending())return sendJson(res,409,{ok:false,error:'另一个备份或恢复正在进行，请稍后刷新'})
     const streaming=String(req.headers.accept||'').includes('application/x-ndjson')&&typeof res.write==='function'
     let started=false
     const emit=event=>{if(!res.destroyed&&!res.writableEnded)res.write(JSON.stringify(event)+'\n')}
@@ -9719,7 +9729,7 @@ logger:{warn:m=>log('社交意图：'+m)}
   }
   let autoBackupState={lastAttemptAt:'',lastError:'',lastSuccessAt:''}
   const runDailyBackup=async()=>{
-    if(autoBackupBusy||portableRestoreBusy||manualBackupBusy)return
+    if(autoBackupBusy||portableRestoreBusy||manualBackupBusy||disasterPending()||migrationPending())return
     refreshCfg()
     if(cfg.backupAutoEnabled!==true||!cfg.backupDirectory||!integrationAvailable()||(!platformReady()&&!localMemoryReady()))return
     autoBackupBusy=true
@@ -9967,12 +9977,13 @@ logger:{warn:m=>log('社交意图：'+m)}
         if(path==='/api/bili-duty/storage/schedule-migration'){
           if(body?.domain!=='large'||body?.returnHome===true)throw Error('旧版分区迁移与回迁已移除，只支持大型数据统一迁移')
           if(body?.confirm!=='SCHEDULE_STOPPED_MIGRATION')throw Error('请明确确认退出 DSH 后执行迁移')
+          if(disasterPending()||portableRestoreBusy||autoBackupBusy||manualBackupBusy||storageModelVerificationBusy)throw Error('已有备份、恢复或模型实测，请先等待结算')
           return sendJson(res,200,queueDomainMigration({root:stateDir,domain:'large',
             target:body.target,workerScript:join(pluginDir,'scripts','migrate-bili-duty-after-exit.mjs'),parentPid:process.pid}))
         }
         if(path==='/api/bili-duty/storage/verify-model-runtime'){
-          if(['waiting','running'].includes(readMigrationJob(stateDir).status))
-            throw Error('离线迁移尚未结束，暂停模型实测')
+          if(migrationPending()||disasterPending()||portableRestoreBusy)
+            throw Error('离线维护尚未结束，暂停模型实测')
           if(storageModelVerificationBusy)throw Error('模型运行实测已经在进行，请勿重复启动')
           storageModelVerificationBusy=true;storageModelVerification=null
           const streaming=String(req.headers.accept||'').includes('application/x-ndjson')&&typeof res.write==='function'
@@ -10039,20 +10050,20 @@ logger:{warn:m=>log('社交意图：'+m)}
       res.setHeader?.('Cache-Control','no-store')
       try{
         const action=path.split('/').pop()
-        if(req.method==='GET'&&action==='status')return sendJson(res,200,{ok:true,job:reconcilePortableDisasterJob(stateDir)})
+        if(req.method==='GET'&&action==='status')return sendJson(res,200,{ok:true,job:reconcilePortableDisasterJob(stateDir),migrationPending:migrationPending()})
         if(req.method!=='POST')return sendJson(res,405,{ok:false,error:'恢复请求方法不支持'})
         if(action==='cancel'){const body=await readBackupBody(req,2048);return sendJson(res,200,cancelPortableDisaster(stateDir,body.id))}
         if(!['preview','schedule'].includes(action))return sendJson(res,404,{ok:false,error:'未知恢复操作'})
-        const body=await readBackupBody(req,320_000_000),preview=portableDisasterPreview(stateDir,body.business||null,body.memory||null)
+        const body=await readBackupBody(req,320_000_000),preview=portableDisasterPreview(stateDir,body.business||null,body.memory||null,body.scope||'disaster')
         if(action==='preview')return sendJson(res,200,{ok:true,preview})
         if(body.confirmed!==true||body.revision!==preview.revision)throw Error('请先核验并确认覆盖风险')
-        if(autoBackupBusy||manualBackupBusy||portableRestoreBusy||disasterPending())throw Error('已有备份或恢复任务，请先等待结算')
-        portableRestoreBusy=true
+        if(autoBackupBusy||manualBackupBusy||portableRestoreBusy||disasterPending()||migrationPending()||storageModelVerificationBusy)throw Error('已有备份、恢复、迁移或模型实测，请先等待结算')
+        portableRestoreBusy=true;disasterScheduling=true
         try{
           await persistCfg({masterEnabled:false});syncPauseState(true);cancelActiveDuty();lifeSocialShadow.revoke()
-          const result=queuePortableDisaster({root:stateDir,business:body.business||null,memory:body.memory||null,revision:body.revision,confirmed:true,workerScript:join(pluginDir,'tools','cold-maintenance.mjs')})
+          const result=queuePortableDisaster({root:stateDir,business:body.business||null,memory:body.memory||null,revision:body.revision,confirmed:true,scope:body.scope||'disaster',workerScript:join(pluginDir,'tools','cold-maintenance.mjs')})
           return sendJson(res,202,result)
-        }finally{portableRestoreBusy=false}
+        }finally{portableRestoreBusy=false;disasterScheduling=false}
       }catch(e){return sendJson(res,409,{ok:false,error:String(e?.message||e).slice(0,240)})}
     }
     // v2.4.69: user-configured backup directory and SQLite memory snapshots; never use OS Temp.
@@ -10109,7 +10120,8 @@ logger:{warn:m=>log('社交意图：'+m)}
         const body = await readBackupBody(req, 320_000_000)
         const data = body?.backup
         const summary = validateBackup(data)
-        validateRestoreIdentity(stateDir,data)
+        // Classified settings are transferable; legacy whole-restore API retains identity guard.
+        if(action!=='inspect'&&!Object.hasOwn(body,'selection'))validateRestoreIdentity(stateDir,data)
         // Inspect must not write anything. The browser shows scope + a second confirmation.
         const lifeRestoreScope=()=>({characterId:accountBinding.characterId(),accountTag:trustedLifeAccountTag(),halfLifeDays:cfg.mainSessionMemoryHalfLifeDays,scopeRevision:accountBinding.generation()+':'+getSessionIntegration().revision,canResume:platformReady()&&sessionIntegration.getCapabilities()?.autonomous===true&&firstStart.status().requiredReady===true&&!accountBinding.status().blocked})
         const verifyRestoreGroup=(id,patch,current)=>{
@@ -10148,8 +10160,10 @@ logger:{warn:m=>log('社交意图：'+m)}
         // writing any file; only explicitly editable settings/rules may change.
         refreshCfg()
         const folder = requireBackupDirectory(cfg.backupDirectory)
-        if(portableRestoreBusy||autoBackupBusy||manualBackupBusy)throw Error('另一个备份或恢复操作正在进行，请稍后重新预览')
+        if(portableRestoreBusy||autoBackupBusy||manualBackupBusy||disasterPending()||migrationPending())throw Error('已有备份、恢复或迁移，请先取消或等待结算')
         portableRestoreBusy=true;restoreHeld=true
+        return await withDurableFileLockAsync(offlineReservationLock(stateDir),async()=>{
+        if(disasterPending()||migrationPending())throw Error('已有离线预约，请先取消或等待结算')
         const safeguard = await snapshotBusinessBackup()
         refreshCfg()
         const classified=Object.hasOwn(body,'selection')||Object.hasOwn(body,'restoreRevision')
@@ -10191,6 +10205,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           }
           throw Error('恢复失败；'+(rollbackErrors.length?'部分回滚未完成，恢复前备份已保留：'+rollbackErrors.join('；'):'已尝试恢复操作前的设置与文件')+'；原始错误：'+String(restoreError?.message||restoreError).slice(0,100))
         }
+        })
       } catch(e) {return sendJson(res,400,{ok:false,error:'数据备份操作失败：'+String(e?.message||e).slice(0,300)})}finally{if(restoreHeld)portableRestoreBusy=false}
     }
     if (req.method === 'GET' && path === '/api/bili-duty/status') {
@@ -11991,8 +12006,10 @@ logger:{warn:m=>log('社交意图：'+m)}
         const repairOptions=()=>({sameCharacter:JSON.parse(backup.files['character-identity.json']||'null')?.id===accountBinding.characterId(),accountTag:trustedLifeAccountTag(),halfLifeDays:cfg.mainSessionMemoryHalfLifeDays})
         if(action==='inspect'){const current=createLifeMemoryBackup(stateDir);return sendJson(res,200,{ok:true,summary,memoryPreview:previewPortableMemoryRepair(current,backup,scope(),repairOptions())})}
         if(body?.confirm!=='RESTORE_DAFEIYU_MEMORY')return sendJson(res,400,{ok:false,error:'未完成记忆恢复前人工确认'})
-        if(portableRestoreBusy||autoBackupBusy||manualBackupBusy)throw Error('另一个备份或恢复操作正在进行，请稍后重新预览')
+        if(portableRestoreBusy||autoBackupBusy||manualBackupBusy||disasterPending()||migrationPending())throw Error('已有备份、恢复或迁移，请先取消或等待结算')
         portableRestoreBusy=true;restoreHeld=true
+        return await withDurableFileLockAsync(offlineReservationLock(stateDir),async()=>{
+        if(disasterPending()||migrationPending())throw Error('已有离线预约，请先取消或等待结算')
         const safeguard=createLifeMemoryBackup(stateDir)
         const currentPreview=previewPortableMemoryRepair(safeguard,backup,scope(),repairOptions())
         if(Object.hasOwn(body,'restoreRevision')&&(!explicitManagementIntent(req)||body.restoreRevision!==currentPreview.revision))throw Error('记忆修复候选已变化，请重新选择备份并核验')
@@ -12008,6 +12025,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         const folder=requireBackupDirectory(cfg.backupDirectory),safeguardPath=saveBackupJson(folder,safeguard,'pre-memory-restore')
         const restoredFiles=repairPortableMemoryDetails(stateDir,plan)
         return sendJson(res,200,{ok:true,summary:{...summary,restoredFiles},retainedRecords:plan.retainedRecords+plan.repairs.length-restoredFiles,safeguardPath,unchanged:restoredFiles===0,restartRequired:restoredFiles>0})
+        })
       }catch(e){return sendJson(res,400,{ok:false,error:'长期记忆备份操作失败：'+String(e?.message||e).slice(0,300)})}finally{if(restoreHeld)portableRestoreBusy=false}
     }
 

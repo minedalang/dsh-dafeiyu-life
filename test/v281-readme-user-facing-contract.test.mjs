@@ -49,8 +49,8 @@ test('2.8.3 user-facing feature introduction is honest and uses a self-contained
  assert.match(will,/不自动扩大任务权限|不是万能授权/,'/fishforce must not be presented as blanket permission');
  assert.match(will,/不宣称真实意识/,'role autonomy must not be framed as literal consciousness')
  assert.match(will,/不调用 Life 的接受、拒绝或延期意愿投票/,'/fishforce must be documented as force execution')
- assert.match(will,/旧 `\/fiat`、`\/work` 已退役，不注册别名/);
- assert.match(will,/旧的 `work:` 文本前缀不再识别/,'legacy work: must be retired')
+ assert.doesNotMatch(will,/`\/fiat`|`\/work`|`work:`/);
+ assert.match(agents,/最近已发布正式版为比较基线/)
  assert.match(will,/开放式任务不会在开始时就对所有未知权限做一次总投票/,'ordinary mode must use progressive intention decisions');
  const largeTask=will.slice(will.indexOf('### 大型普通任务：按阶段形成意愿'));
  assert.match(largeTask,/建议等 2\.9\.x 的「自由工作台」推出后再深入探索/);
