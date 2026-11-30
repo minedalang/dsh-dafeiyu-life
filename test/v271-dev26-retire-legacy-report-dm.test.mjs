@@ -83,3 +83,7 @@ test('retirement removes both user interfaces and automatic video DM tool, witho
  assert.match(index,/const owner = Number\(cfg\.dmOwnerUid\) \|\| 0/)
  assert.match(index,/_videoReportRetired:1/)
 })
+
+test('dev146 配置损坏不允许回退默认或覆盖旧文件',async()=>{
+ const {readLocalConfig,writeLocalConfig}=await import('../lib/state.mjs');const {mkdtempSync,writeFileSync,readFileSync,rmSync}=await import('node:fs');const {join}=await import('node:path');const {tmpdir}=await import('node:os');const d=mkdtempSync(join(tmpdir(),'fish-config-'));try{const p=join(d,'config.json');assert.deepEqual(readLocalConfig(p),{});writeLocalConfig(p,{masterEnabled:false});assert.equal(readLocalConfig(p).masterEnabled,false);for(const bad of ['{"masterEnabled":','null','[]']){writeFileSync(p,bad);assert.throws(()=>readLocalConfig(p));assert.throws(()=>writeLocalConfig(p,{masterEnabled:true}));assert.equal(readFileSync(p,'utf8'),bad)}}finally{rmSync(d,{recursive:true,force:true})}
+})

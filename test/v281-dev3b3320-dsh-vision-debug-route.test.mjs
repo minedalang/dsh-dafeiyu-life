@@ -163,3 +163,8 @@ test('dev110 visual diagnostic uses real MCP transport stage and suppresses prov
   }
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+test('dev146 两个并发读取共同等待真实子进程握手',async()=>{
+ const worker=`const rl=require('readline').createInterface({input:process.stdin});let ready=false;rl.on('line',line=>{const m=JSON.parse(line);const send=x=>console.log(JSON.stringify({jsonrpc:'2.0',id:m.id,...x}));if(m.method==='initialize')setTimeout(()=>send({result:{}}),120);else if(m.method==='notifications/initialized')ready=true;else if(m.method==='tools/call')send(ready?{result:{content:[{text:'{"ok":true}'}]}}:{error:{code:-32000,message:'fixture-before-initialized'}})});`
+ const c=new McpClient({command:process.execPath,args:['-e',worker]});try{assert.deepEqual(await Promise.all([c.call('first',{}, {timeoutMs:2000}),c.call('second',{}, {timeoutMs:2000})]),[{ok:true},{ok:true}])}finally{await c.stopAndWait()}
+})

@@ -185,3 +185,27 @@ print('ok')`
   const proc=spawnSync(pythonExecutable,['-c',code],{encoding:'utf8'})
   assert.equal(proc.status,0,proc.stderr)
 })
+
+test('dev146 Node 与独立 Python 对损坏账本、通知保护和恢复冻结保持一致',async t=>{
+ const dir=root(),home=join(dir,'duty'),runtime=join(home,'accounts','123','runtime');mkdirSync(runtime,{recursive:true});const p=join(runtime,'bili-read-budget.json')
+ try{
+ const py=spawnSync(pythonExecutable,['--version']);if(py.status!==0){t.skip('Python unavailable');return}
+ writeFileSync(join(home,'account-binding.json'),JSON.stringify({activeUid:'123',generation:1,reviewRequired:false,restartRequired:false}));writeFileSync(join(home,'bili_credential.json'),JSON.stringify({dedeuserid:'123',sessdata:'fixture'}))
+ const call=code=>spawnSync(pythonExecutable,['-c',`import sys;sys.path.insert(0,${JSON.stringify(resolve('vendor/bilibili-mcp'))});import shared_read_budget as b;from pathlib import Path;import read_action_gate as g;h=Path(${JSON.stringify(home)});p=Path(${JSON.stringify(p)});${code}`],{encoding:'utf8'})
+ assert.equal(call("b._runtime(h);b._acquire(p,'mcp:bili_video_info')").status,0)
+ const at=Date.now();writeFileSync(p,JSON.stringify({version:1,attempts:[],blockedUntil:0,backoffCount:0,socialProtectionUntil:at+900000,socialSafeUntil:at+21600000,lastReadAtByKind:{'mcp:bili_unread_messages':at}}));const budget=createBiliReadBudget({dataDir:runtime,logger:noop});assert.throws(()=>budget.acquire('mcp:bili_unread_messages'));assert.notEqual(call("b._acquire(p,'mcp:bili_unread_messages')").status,0)
+ writeFileSync(join(home,'restore-freeze.json'),JSON.stringify({version:1,reviewRequired:true}));assert.notEqual(call('b._runtime(h)').status,0);assert.notEqual(call('g._account_scope(h)').status,0)
+ rmSync(p);const {symlinkOrSkip}=await import('./test-platform-fixtures.mjs');const {lstatSync}=await import('node:fs');if(!symlinkOrSkip(t,join(runtime,'missing'),p))return
+ assert.throws(()=>createBiliReadBudget({dataDir:runtime}));assert.notEqual(call('b._ledger(p)').status,0);assert.equal(lstatSync(p).isSymbolicLink(),true)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev146 Node 与 Python 共享过期锁回收门禁，不能删除并发写者的锁',async t=>{
+ const {withDurableFileLock}=await import('../lib/durable-file-lock.mjs');const {utimesSync,existsSync}=await import('node:fs');const dir=root(),file=join(dir,'budget.json'),lock=file+'.read-lock',guard=lock+'.reclaim'
+ try{const child=spawnSync(process.execPath,['-e','console.log(process.pid)'],{encoding:'utf8'});assert.equal(child.status,0);const pid=Number(child.stdout.trim());if(process.platform==='win32'){t.skip('Windows 进程死亡判定依赖宿主权限，另有专门用例');return}
+  const stale=JSON.stringify({pid,token:'a'.repeat(32),at:1});writeFileSync(lock,stale);utimesSync(lock,new Date(0),new Date(0));writeFileSync(guard,'reclaim in progress')
+  assert.throws(()=>withDurableFileLock(lock,()=>assert.fail('must wait')),e=>e.code==='LEDGER_BUSY');assert.equal(readFileSync(lock,'utf8'),stale)
+  const py=spawnSync(pythonExecutable,['-c',`import sys;sys.path.insert(0,${JSON.stringify(resolve('vendor/bilibili-mcp'))});import shared_read_budget as b;from pathlib import Path;b._acquire(Path(${JSON.stringify(file)}),'mcp:bili_video_info')`],{encoding:'utf8'});assert.notEqual(py.status,0);assert.equal(readFileSync(lock,'utf8'),stale)
+  rmSync(guard);assert.equal(withDurableFileLock(lock,()=>42),42);assert.equal(existsSync(lock),false);assert.equal(existsSync(guard),false)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
