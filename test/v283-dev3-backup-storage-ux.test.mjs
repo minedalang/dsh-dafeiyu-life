@@ -64,3 +64,40 @@ test('actual staged model UI consumes real stream milestones, review, error and 
  const interrupted=request('/storage/verify-model-runtime','model');const rejection=assert.rejects(interrupted,/连接中断/);await new Promise(r=>setImmediate(r));await send({type:'progress',stage:'visionCache',state:'active'});await send({type:'error',error:'连接中断'});controller.close();await rejection
  assert.equal(rows()[0].dataset.state,'interrupted');assert.match(rows()[0].children[1].textContent,/未取得结果/);assert.equal(head()[1].textContent,'0 / 5')
 })
+
+test('覆盖式灾难恢复：跨角色替换、保留归属和旧目录、失败后回滚',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
+ const {createBackup,createLifeMemoryBackup,restoreLifeMemoryBackup}=await import('../lib/data-backup.mjs')
+ const {inspectPortableDisaster,restorePortableDisaster}=await import('../lib/cold-state-snapshot.mjs')
+ const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-portable-overwrite-')),src=join(tmp,'source'),root=join(tmp,'target'),business=join(tmp,'business.json'),memory=join(tmp,'memory.json')
+ const original='11111111-1111-4111-8111-111111111111',current='22222222-2222-4222-8222-222222222222',tag='a'.repeat(16)
+ const put=(base,name,data)=>{const p=join(base,name);fs.mkdirSync(join(p,'..'),{recursive:true});fs.writeFileSync(p,typeof data==='string'?data:JSON.stringify(data))}
+ try{
+  put(src,'character-identity.json',{version:1,id:original,createdAt:1000});put(src,'account-binding.json',{version:1,characterId:original,accounts:[{uid:'123'}]});put(src,'accounts/123/life-account-scope.json',{version:1,uid:'123',tag});put(src,'duty.md','original duty')
+  put(root,'character-identity.json',{version:1,id:current,createdAt:2000});put(root,'duty.md','current duty');put(root,'bili_credential.json','current credential')
+  const b=createBackup({root:src,config:{masterEnabled:true,personaPrompt:'original persona'},sqlite:{}}),m=createLifeMemoryBackup(src)
+  put(tmp,'business.json',b);put(tmp,'memory.json',m)
+  assert.throws(()=>restoreLifeMemoryBackup(root,m),/角色|身份/)
+  const args={root,snapshot:business,memory,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})}
+  const preview=inspectPortableDisaster(args);assert.equal(preview.currentCharacterId,current);assert.equal(preview.characterId,original);assert.deepEqual(preview.knownAccounts,['123'])
+  assert.throws(()=>restorePortableDisaster({...args,progress:s=>{if(s==='verify-live')throw Error('injected')}}),/回退原资料/)
+  assert.equal(JSON.parse(fs.readFileSync(join(root,'character-identity.json'))).id,current);assert.equal(fs.readFileSync(join(root,'duty.md'),'utf8'),'current duty')
+  const result=restorePortableDisaster(args);assert.equal(result.ok,true);assert.equal(JSON.parse(fs.readFileSync(join(root,'character-identity.json'))).id,original);assert.equal(fs.readFileSync(join(root,'duty.md'),'utf8'),'original duty');assert.equal(JSON.parse(fs.readFileSync(join(root,'accounts/123/life-account-scope.json'))).tag,tag)
+  assert.equal(JSON.parse(fs.readFileSync(join(root,'config.json'))).masterEnabled,false);assert.equal(fs.existsSync(join(root,'bili_credential.json')),false);assert.equal(fs.readFileSync(join(result.safeguardPaths[0],'duty.md'),'utf8'),'current duty')
+ }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+})
+
+test('离线覆盖预约必须确认预览版本，取消不修改角色，实际助手完成后持久回执',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
+ const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs')
+ const {portableDisasterPreview,queuePortableDisaster,cancelPortableDisaster,runPortableDisasterJob,readPortableDisasterJob}=await import('../lib/portable-disaster-queue.mjs')
+ const temp=fs.mkdtempSync(join(tmpdir(),'dsh-disaster-queue-')),src=join(temp,'old'),root=join(temp,'current'),a='11111111-1111-4111-8111-111111111111',b='22222222-2222-4222-8222-222222222222'
+ try{
+  for(const [path,id] of [[src,a],[root,b]]){fs.mkdirSync(path);fs.writeFileSync(join(path,'character-identity.json'),JSON.stringify({version:1,id,createdAt:1000}))}
+  const memory=createLifeMemoryBackup(src),preview=portableDisasterPreview(root,null,memory)
+  const args={root,memory,revision:preview.revision,confirmed:true,workerScript:'fake',parentPid:91231,spawnImpl:()=>({pid:43218,unref(){}})}
+  assert.throws(()=>queuePortableDisaster({...args,confirmed:false}),/确认/)
+  const queued=queuePortableDisaster(args);assert.equal(readPortableDisasterJob(root).status,'waiting');assert.equal(cancelPortableDisaster(root,queued.id).status,'cancelled');assert.equal(JSON.parse(fs.readFileSync(join(root,'character-identity.json'))).id,b)
+  const next=queuePortableDisaster(args);const result=await runPortableDisasterJob({root,jobId:next.id,isAlive:()=>false,inspectProcesses:()=>({ok:true})});assert.equal(result.ok,true,JSON.stringify(result));assert.equal(readPortableDisasterJob(root).status,'completed');assert.equal(JSON.parse(fs.readFileSync(join(root,'character-identity.json'))).id,a)
+ }finally{fs.rmSync(temp,{recursive:true,force:true})}
+})

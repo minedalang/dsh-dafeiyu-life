@@ -244,3 +244,20 @@ test('MCP integrity endpoint names mismatch, rejects unconfirmed repair and retu
   assert.equal(readFileSync(file,'utf8'),readFileSync(new URL('../vendor/bilibili-mcp/shared_read_budget.py',import.meta.url),'utf8'))
  }finally{fx.close()}
 })
+
+test('运行期间必需语义模型被删除，持久关闭总开关并拒绝恢复',async()=>{
+ const fx=fixture(),headers={host:'127.0.0.1:7012','x-dafeiyu-management-intent':'1'}
+ try{
+  const fs=await import('node:fs'),root=join(fx.home,'bili-duty'),cfg=join(root,'config.json')
+  const file=join(root,'embedding-runtime','Qwen3-Embedding-0.6B-Q8_0.gguf')
+  fs.mkdirSync(join(file,'..'),{recursive:true});fs.writeFileSync(file,'');fs.truncateSync(file,639150592)
+  fs.writeFileSync(cfg,JSON.stringify({masterEnabled:true,mainSessionMemoryEmbeddingEnabled:true,_set:['masterEnabled','mainSessionMemoryEmbeddingEnabled']}))
+  const before=(await fx.call('GET','runtime-controls',undefined,headers)).json();assert.equal(before.masterEnabled,true,JSON.stringify(before))
+  fs.unlinkSync(file)
+  await new Promise(r=>setTimeout(r,4400))
+  assert.equal(JSON.parse(fs.readFileSync(cfg)).masterEnabled,false,"independent health timer persists pause without UI request")
+  const after=(await fx.call('GET','runtime-controls',undefined,headers)).json();assert.equal(after.masterEnabled,false);assert.match(after.semanticIssue,/embedding-model-/);assert.equal(after.masterAvailable,false)
+  assert.equal(JSON.parse(fs.readFileSync(cfg)).masterEnabled,false);assert.ok(fs.existsSync(join(root,'.bili-duty-paused')))
+  const res=await fx.call('POST','runtime-controls',{control:'master',enabled:true,revision:after.revision},headers);assert.notEqual(res.code,200,res.text)
+ }finally{fx.close()}
+})

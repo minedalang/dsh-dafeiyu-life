@@ -2216,6 +2216,7 @@ body{background:color-mix(in srgb,var(--page) 88%,#e6f3f9)}
 <body><main class="wrap" id="management-shell" data-platform="checking" data-platform-ready="false">
 <div class="manage-return-bar" hidden><a class="button mobile-back" href="/" aria-label="返回 DSH 主界面">← 返回 DSH 主界面</a><span class="muted">在 DSH 内打开时，请使用此按钮返回聊天；窗口 × 仅关闭或隐藏窗口。</span></div>
 <header class="top"><div><h1 id="workspace-title">🐳 大肥鱼 · DSH 生活系统</h1><p class="muted" id="workspace-description">管理中心 · 生活成长、B站探索与社交、角色设置及数据维护</p></div><div class="top-actions"><div id="runtime-controls" role="group" aria-label="运行总控" hidden><button id="runtime-master" type="button" role="switch" aria-checked="false" aria-pressed="false" disabled>🐳 大肥鱼总开关 · 未知</button><button id="runtime-life" type="button" aria-pressed="false" disabled>自主生活 · 未知</button><button id="runtime-replies" type="button" aria-pressed="false" disabled>互动回复 · 未知</button><button id="runtime-vision" type="button" aria-pressed="false" disabled>视频感知 · 未知</button></div><div class="settings-finder" role="search"><label for="settings-finder-input">查找设置</label><input id="settings-finder-input" type="search" placeholder="搜索设置…" autocomplete="off" aria-controls="settings-finder-results" aria-expanded="false"><div id="settings-finder-results" class="settings-finder-results" role="listbox" hidden></div></div></div></header>
+<p id="required-semantic-warning" class="fs-warning" role="alert" hidden>必需本地语义模型不可用，大肥鱼总开关已暂停。请前往 AI 模型页重新下载或导入，验证后手动开启。 <button type="button" data-open-tab="models">前往 AI 模型</button></p>
 <details id="local-model-tasks" class="quick-config-section" hidden><summary>本地模型任务 · <span id="local-model-task-count">待检查</span></summary>
   <p class="muted">下载任务由服务端运行，切换配置页面不会取消。共享运行时只准备一次；最终就绪以实际检查为准。</p>
   <div><span class="local-model-task-label"><strong>语义回忆</strong> · <span id="local-task-embedding-status" role="status">待检查</span></span><progress id="local-task-embedding-progress" max="100" hidden aria-label="语义模型准备进度"></progress> <button type="button" id="local-task-embedding-cancel" disabled>取消安装</button></div>
@@ -2271,6 +2272,7 @@ body{background:color-mix(in srgb,var(--page) 88%,#e6f3f9)}
 </aside>
 <div id="shared-life-banner" class="shared-life-banner" hidden><div class="shared-life-copy"><span class="page-eyebrow" id="shared-life-page">FISH LIFE · 管理中心</span><div id="shared-life-status" role="status" aria-live="polite" aria-atomic="true"><h2 id="life-now-title">正在核对鱼鱼的行动…</h2><p id="life-now-detail" class="muted"></p><small id="life-now-time"></small><small id="shared-life-sync"></small></div><button id="life-integration-refresh" type="button">刷新生活状态</button></div><img src="/api/bili-duty/life-character.png" alt="" decoding="async"></div>
 <section id="panel-firststart" hidden>
+<div class="setting-note">已有旧备份？更换电脑或重新安装时可直接恢复原鱼鱼。 <button type="button" id="disaster-open-firststart">灾难恢复（覆盖式）</button></div>
   <div class="fs-hero" id="fs-integration-hero"><h2>快速设置</h2><p>完成必要配置，其他能力随时调整。</p><div class="toolbar"><button id="fs-wizard-launch" type="button">打开逐步配置引导</button><button id="setup-tour-replay" type="button">重新看教程</button></div></div>
   <section id="fs-guided-setup" class="card guided-setup" aria-labelledby="fs-guide-title" hidden>
     <div class="guided-head"><div><span id="fs-guide-kicker" class="guided-kicker">首次使用</span><h3 id="fs-guide-title">开始使用大肥鱼</h3></div><div class="wizard-head-actions"><span id="fs-guide-count" class="guided-count" role="status">检测中</span><button id="fs-wizard-exit" type="button">退出引导 / 调整能力</button></div></div>
@@ -2774,6 +2776,7 @@ body{background:color-mix(in srgb,var(--page) 88%,#e6f3f9)}
     <details class="backup-fold backup-restore-fold" id="backup-recovery-tools">
       <summary><span class="backup-card-icon backup-icon-amber">🔄</span><span class="backup-summary-text"><strong>从备份恢复</strong><small>不常用 · 需要确认与重启</small></span><span class="backup-chevron" aria-hidden="true">⌄</span></summary>
       <div class="backup-fold-body">
+        <div class="backup-recovery-choice"><h4>灾难恢复（覆盖式）</h4><p>允许覆盖不同角色，恢复备份中的身份及资料。须停机执行，保留原目录，历史外发任务不会自动重发。</p><button type="button" id="disaster-open-backup" class="backup-danger-action">打开灾难恢复</button></div>
         <p class="backup-warning">⚠️ 恢复前请暂停自主生活。程序会检查备份，只有安全的改动才会保存；如有改动，完成后请重启 DSH。</p>
         <div class="backup-recovery-choice">
           <h4>恢复业务数据</h4>
@@ -3860,6 +3863,19 @@ POST   /api/bili-duty/pet-bridge/v1/world/observations   # 面向未来 3D 世�
 <div id="action-toast" class="action-toast" role="status" aria-live="polite" hidden></div>
 <aside id="settings-save-hint" role="status" aria-live="polite" hidden><span id="settings-save-hint-text">此处修改尚未保存。</span><button id="settings-save-hint-action" type="button" class="primary">保存本组设置</button></aside>
 </div>
+<dialog id="disaster-restore-dialog" class="action-confirm-dialog backup-restore-dialog" aria-labelledby="disaster-restore-title">
+ <div class="confirm-head"><div><h3 id="disaster-restore-title">灾难恢复（覆盖式）</h3><p>换电脑、重装、误删资料或恢复旧角色。不同角色允许覆盖，原数据会单独保留，不混合人生。</p></div></div>
+ <div class="backup-restore-scroll">
+  <label>业务备份（可选）<input id="disaster-business-file" type="file" accept=".json,.gz,application/json,application/gzip"></label>
+  <label>独立人生记忆备份（可选）<input id="disaster-memory-file" type="file" accept=".json,.gz,application/json,application/gzip"></label>
+  <p>至少选择一份；两份同时使用时须属于同一角色，独立记忆备份优先。备份未包含的内容不能恢复。旧登录凭据与授权不会自动启用，历史待执行事务保留为档案。</p>
+  <button type="button" id="disaster-preview">核验备份与当前角色</button>
+  <pre id="disaster-preview-result" class="setting-note" style="white-space:pre-wrap" role="status" aria-live="polite">尚未核验</pre>
+  <label><input id="disaster-confirm" type="checkbox" disabled>我已核验备份信息，确认整体替换当前角色及资料，未包含的数据不会继续作为新角色的数据。</label>
+  <p id="disaster-job-status" role="status" aria-live="polite"></p><button type="button" id="disaster-job-refresh">刷新恢复状态</button><button type="button" id="disaster-job-cancel" hidden>取消待执行恢复</button>
+ </div>
+ <div class="confirm-footer"><button type="button" id="disaster-close">关闭</button><button type="button" id="disaster-schedule" class="backup-danger-action" disabled>确认覆盖并预约停机恢复</button></div>
+</dialog>
 <dialog id="backup-restore-dialog" class="action-confirm-dialog backup-restore-dialog" aria-labelledby="backup-restore-title">
  <div class="confirm-head"><span class="confirm-sparkle">↻</span><div><h3 id="backup-restore-title">备份恢复预览</h3><p id="backup-restore-meta"></p></div></div>
  <div id="backup-restore-notice" class="backup-restore-notice" role="status" aria-live="polite" hidden></div><div class="backup-restore-scroll"><div id="backup-restore-overview"></div><div id="backup-restore-groups"></div><p id="backup-restore-caution" class="muted"></p></div>
