@@ -1022,3 +1022,19 @@ test('cold restore rollback preserves a replacement fence before reversing a swi
  assert.equal(readFileSync(fence,'utf8'),replacement);assert.equal(readFileSync(path(...rel),'utf8'),'snapshot');assert.equal(readFileSync(join(saved,...rel),'utf8'),'current')
  assert.throws(()=>assertColdRestoreClear(root),/冷恢复事务/)
 }))
+
+test('dev.144 live cold restore excludes a competing rollback process without consuming its journal',()=>fixture(({t,root,path})=>{
+ put(path('fixture'),'unchanged');const snapshot=join(t,'snapshot');splitBackup(root,snapshot)
+ let scans=0,checked=false
+ const result=splitRestore(root,snapshot,{checkStopped:()=>{
+   if(++scans===2){
+     const before=readFileSync(coldRestoreFencePath(root),'utf8')
+     const code=`import {rollbackSplitColdRestore} from ${JSON.stringify(new URL('../lib/cold-state-snapshot.mjs',import.meta.url).href)};try{rollbackSplitColdRestore({root:${JSON.stringify(root)},stoppedConfirmed:true,confirm:'ROLLBACK_FULL_DSH_STATE',checkStopped:()=>({ok:true})});process.exit(3)}catch(e){if(!e.message.includes('其他维护操作')){console.error(e);process.exit(4)}}`
+     const child=spawnSync(process.execPath,['--input-type=module','-e',code],{encoding:'utf8'})
+     assert.equal(child.status,0,child.stderr);assert.equal(readFileSync(coldRestoreFencePath(root),'utf8'),before);checked=true
+   }
+   return {ok:true}
+ }})
+ assert.equal(checked,true);assert.equal(result.restored,true);assert.equal(existsSync(coldRestoreFencePath(root)),false)
+ assert.equal(existsSync(coldRestoreFencePath(root)+'.lock'),false);assert.equal(readFileSync(path('fixture'),'utf8'),'unchanged')
+}))
