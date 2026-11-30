@@ -216,3 +216,17 @@ test('dev147 观察画面使用同一回执提供的图库 ID',()=>{
  const rows=buildLifeTimeline({now:at+500,explorationEvidence:[{action:'observe-video',at,bvid:BV,episodeRef:ref,frameCount:4,visualGalleryId:gallery}]})
  assert.equal(rows.find(x=>x.type==='life-visual')?.visualGalleryId,gallery)
 })
+
+// Real owner receipts are per-operation, unlike the aggregate selection ledger.
+test('owner watch diary keeps exact gallery IDs across repeated BV and metadata-only read',()=>{
+ const at=t+1000,day='2026-11-11',base={bvid:BV,day,title:'同一视频'}
+ const rows=buildLifeTimeline({now:at+5000,watched:[{...base,status:'主 Session 指定观看',observedAt:at+200}],ownerWatches:[
+   {...base,observationId:'a'.repeat(32),observedAt:at,visualGalleryId:'d'.repeat(32)},
+   {...base,observationId:'b'.repeat(32),observedAt:at+100,visualGalleryId:'e'.repeat(32)},
+   {...base,observationId:'c'.repeat(32),observedAt:at+200,visualGalleryId:''}]})
+ const watches=rows.filter(x=>x.label==='主人指定查看视频')
+ assert.equal(watches.length,3)
+ assert.equal(watches.find(x=>x.id==='owner-watch:'+'a'.repeat(32)).visualGalleryId,'d'.repeat(32))
+ assert.equal(watches.find(x=>x.id==='owner-watch:'+'b'.repeat(32)).visualGalleryId,'e'.repeat(32))
+ assert.equal(watches.find(x=>x.id==='owner-watch:'+'c'.repeat(32)).visualGalleryId,undefined)
+})

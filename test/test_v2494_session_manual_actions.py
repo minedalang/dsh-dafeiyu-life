@@ -19,7 +19,7 @@ class ManualActionLedgerTests(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
         self.scope={'sqlite3':sqlite3,'datetime':datetime,'Path':Path,'hashlib':hashlib,'json':json,'os':os,
                     '_DUTY_HOME':Path(self.tmp.name).resolve(),'_ACTION_DB_NAME':'video-actions.sqlite3',
-                    '_guard':lambda name:'','_valid_bv':lambda value:value if re.fullmatch(r'BV[0-9A-Za-z]{10}',str(value or '')) else (_ for _ in ()).throw(ValueError('BV号格式错误')),
+                    're':re,'_current_account_uid':lambda:'123','_guard':lambda name:'','_valid_bv':lambda value:value if re.fullmatch(r'BV[0-9A-Za-z]{10}',str(value or '')) else (_ for _ in ()).throw(ValueError('BV号格式错误')),
                     '_safe_line':lambda value,limit=150:str(value or '').replace('\n',' ')[:limit],
                     'get_cred':lambda:object()}
         exec(COMPILED,self.scope)
@@ -52,6 +52,24 @@ class ManualActionLedgerTests(unittest.TestCase):
         self.assertEqual(len(data['entries']),1)
         self.assertEqual(data['entries'][0]['bvid'],'BV1pXHK6mE6z')
         self.assertNotIn('subtitle',str(data));self.assertNotIn('私信',str(data))
+    def test_current_account_receipts_preserve_repeats_and_exact_gallery(self):
+        import asyncio, runpy
+        bv='BV1pXHK6mE6z'; a='a'*32; b='b'*32; c='c'*32; gallery_a='d'*32; gallery_b='e'*32
+        with patch.dict(os.environ,{'BILI_SESSION_MANUAL_ACTIONS_ENABLED':'1'}):
+            fn=self.scope['bili_session_watch_mark']
+            def mark(ident, gallery, account='123'):
+                return json.loads(asyncio.run(fn(bv,'公开视频','UP主',ident,gallery,account)))
+            self.assertTrue(mark(a,gallery_a)['ok']);self.assertTrue(mark(b,gallery_b)['ok'])
+            self.assertTrue(mark(a,gallery_a)['ok']);self.assertFalse(mark(a,gallery_b)['ok'])
+            self.assertFalse(mark(c,'','456')['ok']);self.assertTrue(mark(c,'')['ok'])
+            self.scope['_current_account_uid']=lambda:'456'
+            self.assertTrue(mark(a,gallery_b,'456')['ok'])
+        load=runpy.run_path(str(ROOT/'lib/video-owned-ledger-read.py'))['load']
+        rows=load(self.tmp.name,'123',True)['ownerWatches']
+        self.assertEqual({r['observationId']:r['visualGalleryId'] for r in rows},{a:gallery_a,b:gallery_b,c:''})
+        self.assertEqual(load(self.tmp.name,'456',True)['ownerWatches'][0]['visualGalleryId'],gallery_b)
+        self.assertNotIn('ownerWatches',load(self.tmp.name,'123'))
+        self.assertEqual(load(self.tmp.name,'123')['rows'],[],'not selection authority')
     def test_source_guards_manual_tools_and_whitelist(self):
         for name in ['bili_video_collect_manual','bili_follow_creator_manual','bili_unfollow_creator_manual','bili_reply_manual','bili_send_message_manual']:
             match=next((n for n in TREE.body if isinstance(n,ast.AsyncFunctionDef) and n.name==name),None)

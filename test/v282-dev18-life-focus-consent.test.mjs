@@ -87,6 +87,15 @@ test('actual autonomous revisit handler runs without owner job, uses lease, and 
     visualError=Error('PRIVATE raw provider');const unknown=await spec.execute({bvid,at_seconds:7});assert.equal(unknown.readDiagnostic.code,'vision-dispatch-unavailable');assert.doesNotMatch(JSON.stringify(unknown),/PRIVATE/)
     visualError=null;visualStatus='vision_incomplete';focusVerified=false;const mismatch=await spec.execute({bvid,at_seconds:7});assert.equal(mismatch.readStatus,'vision_board_grid_mismatch');assert.equal(events,2);assert.equal(receipt,'failed')
     const beforeCancel=observations;const cancelled=await spec.execute({bvid,at_seconds:7},{signal:{aborted:true}});assert.equal(cancelled.ok,false);assert.equal(observations,beforeCancel)
+    // DSH supplies all optional fields, even for an ordinary explicit time request.
+    visualStatus='cached';focusVerified=true
+    const placeholder={bvid,at_seconds:7,after_seconds:20,event_cue:'',recall_memory_id:'',recall_start_ms:0,recall_end_ms:0}
+    const resumed=await spec.execute(placeholder);assert.equal(resumed.ok,true,JSON.stringify(resumed));assert.equal(observations,beforeCancel+1)
+    assert.equal((await spec.execute({...placeholder,at_seconds:0})).ok,true,'zero is a valid explicit video time')
+    const beforeInvalid=observations
+    assert.equal((await spec.execute({...placeholder,recall_end_ms:8000})).reason,'recall-source-unavailable')
+    assert.equal((await spec.execute({...placeholder,recall_memory_id:'e-'+'f'.repeat(18)})).reason,'recall-source-unavailable')
+    assert.equal(observations,beforeInvalid,'real or malformed gap references still require proof')
 
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
