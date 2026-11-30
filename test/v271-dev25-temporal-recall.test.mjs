@@ -169,3 +169,36 @@ test('社交装配器携带时间请求时保持 UID 和公开渠道约束',asyn
  assert.match(r.memoryContext,/昨晚挑选|朋友聊过天气/)
  assert.doesNotMatch(r.memoryContext,/私信 UID|不应该出现/)
 })
+test('主人私信的无命中日期回忆不退回常驻身份或其它日期',async()=>{
+ const stable={id:'resident',category:'stable_profile',text:'主人长期喜欢青茶',importance:1}
+ const {retriever}=fixture({records:[],memories:[stable]})
+ assert.match(retriever.localContext('青茶','chat'),/青茶/,'普通无日期回忆仍可读常驻事实')
+ assert.equal((await retriever.retrieve(timed,'chat')).context,'')
+ assert.equal(await retriever.localContextAsync(timed,'chat'),'')
+ const policy={actor:()=>({role:'owner'}),memoryScope:()=> 'owner-private',canViewIdentity:()=>false,canViewRelationship:()=>false}
+ const assembler=createSocialContextAssembler({policy,memoryRetriever:retriever})
+ const result=await assembler.message({kind:'dm',uid:OWNER,text:'昨天有什么经历',recallQueries:timed.queries,recallRequest:timed},{mode:'compact',requested:['memory']})
+ assert.equal(result.memoryContext,'');assert.deepEqual(result.loadErrors,[])
+ assert.equal(await retriever.localContextAsync({...timed,time:{relative:'tomorrow'}},'chat'),'')
+ assert.match(await retriever.localContextAsync('青茶','chat'),/青茶/)
+})
+test('明确指定视频经历时，私信附加的私人交流检索不扩大类型范围',async()=>{
+ const {retriever}=fixture({semantic:async(q,rows)=>({ready:true,items:rows.map(x=>({id:x.id,score:1}))})})
+ const watchOnly={intent:'topic_recall',queries:['生活小事'],kinds:['watch']}
+ assert.equal(await retriever.privateContextAsync({uid:FRIEND,role:'friend',query:watchOnly}),'')
+ const allowed=await retriever.privateContextAsync({uid:FRIEND,role:'friend',query:{...watchOnly,kinds:['private-social']}})
+ assert.match(allowed,/UID 90001/)
+})
+
+test('公开社交的结构化视频查询不回落到其它事件类型',async()=>{
+ const {retriever}=fixture()
+ const request={intent:'topic_recall',queries:['视频','天气'],kinds:['watch']}
+ const options={actorUid:FRIEND,role:'friend',maxItems:6,maxChars:1200}
+ const r=await retriever.socialContextAsync(request,options)
+ assert.match(r,/视频/);assert.doesNotMatch(r,/朋友聊过天气|私信 UID/)
+ const lexical=retriever.socialContext(request,options)
+ assert.match(lexical,/视频/);assert.doesNotMatch(lexical,/朋友聊过天气|私信 UID/)
+ const {retriever:offline}=fixture({semantic:async()=>({ready:false,items:[]})})
+ assert.equal(await offline.socialContextAsync({...request,queries:['完全无关']},options),'')
+ assert.equal(offline.socialContext({...request,queries:['完全无关']},options),'')
+})
