@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {buildVideoEvidenceBundle} from '../lib/video-evidence-bundle.mjs'
-import {buildVideoPerceptionHandoff,projectVideoModelView,projectVideoTodoModelView} from '../lib/video-perception-handoff.mjs'
+import {buildVideoPerceptionHandoff,projectVideoModelView,projectVideoTodoModelView,projectVideoRevisitModelView} from '../lib/video-perception-handoff.mjs'
 
 const BV='BV1234567890'
 const times=[10,25,35,40,55,65,70,80,90,115,120,131,146,161,171,176,186,201,211,231,256,281,291,311]
@@ -144,6 +144,10 @@ test('partial observation reports real sampling and gaps without granting comple
  assert.equal(coverage.sampledFrameCount,24);assert.equal(coverage.describedFrameCount,21)
  assert.deepEqual(coverage.missingFrameTimesMs,missing.map(i=>times[11+i]*1000))
  assert.equal(coverage.completeObservation,false);assert.equal(h.video.visionStatus,'not-analyzed')
+ const role=projectVideoModelView({ok:true,action:'watch',bvid:BV,visual:v,videoEvidence:evidence,perceptionHandoff:h})
+ assert.equal(role.perceptionHandoff.video.observationCoverage.status,'partial')
+ assert.equal(role.perceptionHandoff.video.observationOrigin,undefined)
+ assert.deepEqual(role.perceptionHandoff.video.partialCellObservations.map(x=>x.atMs),h.video.partialCellObservations.map(x=>x.atMs))
  assert.equal(evidence.sources.some(s=>s.kind==='preview_visual_analysis'),false)
  const {verifyEpisodeVideoVisual}=await import('../lib/life-episode-video-visual.mjs')
  assert.equal(verifyEpisodeVideoVisual({result:{ok:true,bvid:BV,viewDepth:'deep',visual:v,videoEvidence:evidence,perceptionHandoff:h,info:{duration:324}},bvid:BV,depth:'deep'}),null)
@@ -161,9 +165,9 @@ test('model view removes repeated visual prose and raw debug without mutating in
  const result={ok:true,action:'watch',bvid:BV,visual:v,videoEvidence:evidence,perceptionHandoff:h}
  const before=structuredClone(result),projected=projectVideoModelView(result)
  assert.deepEqual(result,before)
- assert.equal(projected.modelView,'life-video-model-view/v1')
- assert.equal(projected.visual.description,undefined)
- assert.equal(projected.visual.visionBoardReceipts[0].debugRawAttempts,undefined)
+ assert.equal(projected.modelView,'life-video-role-view/v2')
+ assert.equal(projected.visual,undefined)
+ assert.equal(projected.videoEvidence,undefined)
  assert.equal(projected.perceptionHandoff.video.observationCoverage.status,'complete-sampled')
  const serialized=JSON.stringify(projected)
  for(const r of v.visionBoardReceipts)assert.equal(serialized.split(r.description).length-1,1)
@@ -175,7 +179,8 @@ test('model view removes repeated visual prose and raw debug without mutating in
  assert.equal(view.perceptionHandoff.video.boardInterpretations[0].description,old.visionBoardReceipts[0].description)
  assert.equal(view.perceptionHandoff.video.observations[0].description,undefined)
  assert.equal(view.perceptionHandoff.video.observations[0].descriptionRef,'perceptionHandoff.video.boardInterpretations[index=1].description')
- const failure={ok:false,error:'unavailable'};assert.equal(projectVideoModelView(failure),failure)
+ const failure={ok:false,error:'unavailable'};assert.equal(projectVideoModelView(failure).ok,false)
+ assert.equal(projectVideoModelView(failure).error,undefined)
 })
 
 
@@ -183,13 +188,13 @@ test('mounted TODO watch result uses the same compact view after settlement; oth
  const v=make(),{evidence,handoff:h}=handoff(v)
  const task={ok:true,item:{status:'done'},result:{ok:true,data:{ok:true,action:'watch',bvid:BV,visual:v,videoEvidence:evidence,perceptionHandoff:h}}}
  const view=projectVideoTodoModelView(task)
- assert.equal(view.result.data.modelView,'life-video-model-view/v1')
- assert.equal(view.result.data.visual.description,undefined)
+ assert.equal(view.result.data.modelView,'life-video-role-view/v2')
+ assert.equal(view.result.data.visual,undefined)
  assert.equal(task.result.data.visual.description,v.description)
  assert.equal(view.item,task.item)
  const other={ok:true,result:{ok:true,data:{ok:true,action:'like'}}};assert.equal(projectVideoTodoModelView(other),other)
  const server=readFileSync(new URL('../index.js',import.meta.url),'utf8')
- assert.match(server,/runTodo: async \(id\) => projectVideoTodoModelView\(await runOwnerTodoWithFollowup\(id\)\)/)
+ assert.match(server,/runTodo: async \(id\) => projectVideoTodoModelView\(await runOwnerTodoWithFollowup\(id\),\{role:sessionIntegration.getCapabilities\(\)\?\.persona===true\}\)/)
 })
 
 
@@ -217,4 +222,52 @@ test('fresh incomplete sampling builds a bounded partial memory receipt without 
  assert.equal(buildVideoExplorationEvent({...args,visual:bad}).experience.partialVisualReceipt,undefined)
  const cached={...v,status:'cached'}
  assert.equal(buildVideoExplorationEvent({...args,visual:cached}).experience.partialVisualReceipt,undefined)
+})
+
+
+test('role watch projection retains independently admitted material, not technical receipts',()=>{
+ const v=make();v.status='cached';v.debugCapture={path:'SECRET_LOCAL_PATH'}
+ const info={bvid:BV,title:'路边摊',description:'炸鸡饭',author:'作者',duration:324}
+ const subtitle={bvid:BV,source:'local-asr',text:'语音文字',segments:[{startSeconds:1,endSeconds:2,text:'语音文字'}]}
+ const comments={bvid:BV,comments:[{content:'观众猜测',mid:'PRIVATE_IDENTIFIER',top_replies:[{content:'回复'}]}]}
+ const danmaku={bvid:BV,danmakus:[{text:'弹幕',time:1}]}
+ const evidence=buildVideoEvidenceBundle({bvid:BV,info,subtitle,visual:v,comments,danmaku})
+ const h=buildVideoPerceptionHandoff({bvid:BV,info,subtitle,visual:v,evidence,timeline:{schema:'life-video-perception-timeline/v1',bvid:BV,anchors:[]}})
+ const focus={startMs:1000,endMs:3000,frameTimesMs:[1500],description:'锅边有黑手套',source:'decoded-public-video-focus',reviewStatus:'model-observation-not-independent-semantic-proof',inputBytes:999,pixelSize:[100,100]}
+ const original={ok:true,action:'watch',bvid:BV,info,subtitle,comments,danmaku,visual:v,videoEvidence:evidence,perceptionHandoff:h,
+  phaseDiagnostics:{elapsed:800,token:'RAW_DIAGNOSTIC'},memoryWrite:{status:'write-failed'},speechAttempt:{reason:'debug'},visionDecision:'debug',postOverviewFocus:{reviews:[focus],usage:{bytes:999}},focusReviewStatus:'life-focused'}
+ const before=structuredClone(original),view=projectVideoModelView(original),text=JSON.stringify(view)
+ const technical=projectVideoModelView(original,{role:false});assert.equal(technical.modelView,'life-video-model-view/v1');assert.equal(technical.phaseDiagnostics,original.phaseDiagnostics)
+ assert.deepEqual(original,before)
+ assert.equal(view.info.description,'炸鸡饭');assert.equal(view.perceptionHandoff.video.observationOrigin,'cached')
+ assert.equal(view.perceptionHandoff.video.modelDescription,v.description)
+ assert.equal(view.perceptionHandoff.speech.source,'machine-asr');assert.equal(view.perceptionHandoff.speech.text,'语音文字')
+ assert.equal(view.perceptionHandoff.coverageAssessment.videoIsFullyObserved,false);assert.equal(view.perceptionHandoff.coverageAssessment.originalAudioHeard,false)
+ assert.equal(view.publicComments[0].content,'观众猜测');assert.equal(view.danmaku[0].text,'弹幕')
+ assert.equal(view.perceptionHandoff.video.focusReviews[0].description,focus.description)
+ for(const forbidden of ['phaseDiagnostics','memoryWrite','speechAttempt','visionDecision','inputBytes','pixelSize','RAW_DIAGNOSTIC','SECRET_LOCAL_PATH','PRIVATE_IDENTIFIER','visionBoardReceipts','postOverviewFocus'])assert.ok(!text.includes(forbidden),forbidden)
+ assert.equal(projectVideoModelView({...original,perceptionHandoff:null}).ok,false)
+ assert.equal(projectVideoModelView({...original,perceptionHandoff:{...h,bvid:'BV1234567891'}}).ok,false)
+ // Metadata-only/failed media must remain unknown. Raw content is not an observation.
+ const absent=buildVideoEvidenceBundle({bvid:BV,info})
+ const empty=buildVideoPerceptionHandoff({bvid:BV,info,evidence:absent,timeline:{schema:'life-video-perception-timeline/v1',bvid:BV,anchors:[]}})
+ const metadataOnly=projectVideoModelView({...original,videoEvidence:absent,perceptionHandoff:empty,postOverviewFocus:undefined})
+ assert.equal(metadataOnly.perceptionHandoff.video.modelDescription,'');assert.equal(metadataOnly.perceptionHandoff.speech.source,'unavailable');assert.equal(metadataOnly.publicComments,undefined)
+})
+
+test('revisit keeps real observation and cached status but not memory or resource receipts; failed reads are not invented choices',()=>{
+ const raw={ok:true,bvid:BV,status:'reused-cached-window',review:{startMs:1000,endMs:2000,frameTimesMs:[1500],description:'桌上的盘子',inputBytes:123},deepMemory:{memoryId:'private-id'},experienceState:'not-recorded-cached'}
+ const view=projectVideoRevisitModelView(raw)
+ assert.equal(projectVideoRevisitModelView(raw,{role:false}),raw)
+ assert.equal(view.status,'reused-cached-window');assert.equal(view.review.description,'桌上的盘子');assert.equal(view.review.inputBytes,undefined);assert.equal(view.deepMemory,undefined)
+ assert.ok(view.limits.includes('new-observation-does-not-prove-prior-knowledge'))
+ const fail=projectVideoRevisitModelView({ok:false,reason:'life-video-read-failed',error:'SECRET',readDiagnostic:{code:'vision-worker-tool-error'}})
+ assert.equal(fail.ok,false);assert.equal(fail.lifeAction,undefined);assert.ok(!JSON.stringify(fail).includes('SECRET'))
+ assert.equal(fail.readDiagnostic.code,'vision-worker-tool-error')
+ assert.equal(projectVideoRevisitModelView({ok:false,readDiagnostic:{code:'unknown',stage:'SECRET'}}).readDiagnostic,undefined)
+ assert.equal(projectVideoRevisitModelView({ok:false,lifeAction:'defer',reason:'life-chose-not-to-read'}).lifeAction,'defer')
+ const server=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ assert.match(server,/name==='bili_video_revisit_moment'\?projectVideoRevisitModelView\(value,options\)/)
+ assert.match(server,/videoModelView\(spec.name,result.value\)/)
+ assert.match(server,/videoModelView\(spec.name,value\)/)
 })
