@@ -334,10 +334,10 @@ test('网络 AbortError 不是用户取消：固定源继续尝试，已下载�
  try{
   const {LLAMA_VISION_MODELS}=await import('../lib/llama-vision-experiment.mjs'),model=LLAMA_VISION_MODELS[0],packageRoot=join(root,'package'),bundle=join(packageRoot,'vendor','embedding-runtime','linux-x64');await mkdir(bundle,{recursive:true});await writeFile(join(bundle,'llama-server'),'fixture');await writeFile(join(bundle,'dsh-runtime-manifest.json'),JSON.stringify({schema:1,version:__test.RUNTIME.version,platform:'linux-x64',sha256:__test.RUNTIME.assets['linux-x64'].sha256,binary:'llama-server'}))
   const calls=[];let networkFailure=false;const manager=createEmbeddingRuntimeManager({dataDir:join(root,'state'),packageRoot,platform:'linux',arch:'x64',logger:{warn(){}},fetchImpl:async(url)=>{calls.push(url);if(networkFailure||calls.length===1)throw new DOMException('transport aborted','AbortError');return new Response('partial')}})
-  await assert.rejects(manager.runVision('install',model.id),/文件大小不匹配/);assert.equal(calls.length,2);assert.match(calls[0],/hf-mirror/);assert.match(calls[1],/huggingface.co/)
+  await assert.rejects(manager.runVision('install',model.id),/文件大小不匹配/);assert.equal(calls.length,3);assert.match(calls[0],/modelscope\.cn/);assert.match(calls[1],/hf-mirror/);assert.match(calls[2],/huggingface.co/)
   let state=await manager.visionStatus();assert.equal(state.progress.phase,'error');assert.equal(state.models[0].hasResources,true);assert.equal(state.models[0].filesPresent,false)
   const dir=join(manager.paths.visionRoot,model.id);await writeFile(join(dir,'unrelated.txt'),'keep');await manager.removeVisionAssets(model.id);assert.equal(await readFile(join(dir,'unrelated.txt'),'utf8'),'keep');assert.equal(await readFile(join(bundle,'llama-server'),'utf8'),'fixture');state=await manager.visionStatus();assert.equal(state.models[0].hasResources,false)
-  networkFailure=true;const before=calls.length;await assert.rejects(manager.runVision('install',model.id),/transport aborted/);assert.equal(calls.length-before,4);assert.equal((await manager.visionStatus()).progress.phase,'error')
+  networkFailure=true;const before=calls.length;await assert.rejects(manager.runVision('install',model.id),/transport aborted/);assert.equal(calls.length-before,6);assert.equal((await manager.visionStatus()).progress.phase,'error')
  }finally{await rm(root,{recursive:true,force:true})}
 })
 
@@ -409,7 +409,7 @@ test('HTTP 206 续传拒绝错误偏移、总大小和短片段；保留合法�
   let range=`bytes 1-2/${model.weights.bytes}`
   const a=await preparationFixture(root,async(url,opts)=>{calls.push(opts.headers.Range);return new Response('ab',{status:206,headers:{'content-range':range,'content-length':'2'}})})
   const folder=join(a.paths.visionRoot,model.id);await mkdir(folder,{recursive:true});const part=join(folder,model.weights.file+'.part');await writeFile(part,'abc')
-  await assert.rejects(a.runVision('install',model.id),/响应范围不匹配/);assert.equal(await readFile(part,'utf8'),'abc');assert.deepEqual(calls,['bytes=3-','bytes=3-'])
+  await assert.rejects(a.runVision('install',model.id),/响应范围不匹配/);assert.equal(await readFile(part,'utf8'),'abc');assert.deepEqual(calls,['bytes=3-','bytes=3-','bytes=3-'])
   range=`bytes 3-4/${model.weights.bytes+1}`;await assert.rejects(a.runVision('install',model.id),/响应范围不匹配/);assert.equal(await readFile(part,'utf8'),'abc')
   range=`bytes 3-4/${model.weights.bytes}`;await assert.rejects(a.runVision('install',model.id),/响应范围不匹配/);assert.equal(await readFile(part,'utf8'),'abcab')
   assert.equal((await a.visionStatus()).models[0].filesPresent,false)
@@ -547,5 +547,19 @@ test('dev126 shared CPU preference keeps installed GPU assets but reports the sa
   const manager=createEmbeddingRuntimeManager({dataDir:root,platform:'win32',arch:'x64',cpuOnly:true,fetchImpl:()=>assert.fail('inspection must not download')});const gpu=__test.visionGpuAsset('win32','x64'),dir=manager.paths.runtimeDir+'-vulkan';await mkdir(dir,{recursive:true});await writeFile(join(dir,'llama-server.exe'),'fixture');await writeFile(join(dir,'dsh-runtime-manifest.json'),JSON.stringify({schema:1,version:'b12110',platform:'win32-x64',binary:'llama-server.exe',sha256:gpu.sha256}));
   for(const status of [await manager.inspect(),await manager.visionStatus()]){assert.equal(status.runtime.mode,'cpu');assert.equal(status.runtime.gpuInstalled,true)}
   const auto=createEmbeddingRuntimeManager({dataDir:root,platform:'win32',arch:'x64'});assert.equal((await auto.inspect()).runtime.mode,'auto');assert.equal((await auto.visionStatus()).runtime.mode,'auto');
+ }finally{await rm(root,{recursive:true,force:true})}
+})
+
+
+test('ModelScope first for Embedding and both native vision assets, original sources remain available',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'dsh-modelscope-order-'))
+ try{
+  const calls=[];const a=await preparationFixture(root,async url=>{calls.push(url);return new Response('not the model',{status:404})})
+  await assert.rejects(a.install(),/HTTP 404/)
+  assert.deepEqual(calls,[`https://www.modelscope.cn/models/${__test.MODEL.id}/resolve/master/${__test.MODEL.file}`,String(process.env.DSH_EMBEDDING_MODEL_MIRROR_URL||'').trim()||`${String(process.env.DSH_EMBEDDING_MODEL_MIRROR_BASE||'https://hf-mirror.com').trim().replace(/\/$/,'')}/${__test.MODEL.id}/resolve/${__test.MODEL.revision}/${__test.MODEL.file}`,__test.MODEL.url])
+  const {LLAMA_VISION_MODELS,llamaVisionAssetUrl}=await import('../lib/llama-vision-experiment.mjs')
+  for(const model of LLAMA_VISION_MODELS){calls.length=0;await assert.rejects(a.runVision('install',model.id),/HTTP 404/)
+    const url=llamaVisionAssetUrl(model,model.weights)
+    assert.deepEqual(calls,[`https://www.modelscope.cn/models/${model.repo}/resolve/master/${model.weights.file}`,url.replace('https://huggingface.co/','https://hf-mirror.com/'),url])}
  }finally{await rm(root,{recursive:true,force:true})}
 })

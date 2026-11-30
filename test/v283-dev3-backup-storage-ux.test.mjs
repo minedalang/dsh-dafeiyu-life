@@ -15,7 +15,7 @@ test('backup and restore remain available and separate from data migration',()=>
  assert.match(host,/\/api\/bili-duty\/data-backup\/export/)
 })
 test('V2 models can be tested without old-copy SHA/delete workflows',()=>{
- assert.match(ui,/request\('\/storage\/verify-model-runtime'/)
+ assert.match(ui,/requestStagedOperation\('\/storage\/verify-model-runtime','model'\)/)
  assert.match(ui,/request\('\/storage\/review-model-vision'/)
  assert.doesNotMatch(ui,/request\('\/storage\/(verify-retained-model|schedule-model-cleanup)'/)
  assert.doesNotMatch(html,/id="storage-retained-model-copy-check"/)
@@ -40,4 +40,27 @@ test('普通用户备份不暴露冷快照命令，npm 仅分发新维护入口'
 test('dev.30 storage UI has no dedicated retired vision environment operation or API',()=>{
  assert.doesNotMatch(html,/id="storage-vision-env(?:ironments|-)/);assert.doesNotMatch(ui,/storage-vision-env|storage\/vision-environments/);assert.doesNotMatch(host,/storage\/vision-environments/)
  assert.match(html,/id="storage-retained-model-check"/);assert.match(html,/id="storage-large-v2-schedule"/)
+})
+
+test('actual staged model UI consumes real stream milestones, review, error and interruption without inventing completion',async()=>{
+ const {runInNewContext}=await import('node:vm')
+ const elements=new Map(),make=()=>({dataset:{},style:{},attrs:{},children:[],textContent:'',hidden:true,append(...x){this.children.push(...x)},replaceChildren(){this.children=[]},setAttribute(k,v){this.attrs[k]=v}})
+ const $=id=>{if(!elements.has(id))elements.set(id,make());return elements.get(id)}
+ const node=(tag,text='')=>Object.assign(make(),{textContent:text})
+ let controller
+ const ctx={$,node,AbortController,TextDecoder,setTimeout,clearTimeout,API:'/api/bili-duty',mobileViewOnly:false,
+  fetch:async()=>new Response(new ReadableStream({start(c){controller=c}}),{headers:{'content-type':'application/x-ndjson'}})}
+ const labels=ui.slice(ui.indexOf('  const modelCheckLabels='),ui.indexOf('  const renderModelChecks='))
+ const code=ui.slice(ui.indexOf('  const backupStageNames='),ui.indexOf('  // Backup import/export stays entirely local.'))
+ const request=runInNewContext(labels+code+'\nrequestStagedOperation',ctx)
+ const panel=$('storage-model-check-stages'),head=()=>panel.children[0].children,track=()=>panel.children[1],rows=()=>panel.children[2].children
+ const send=async e=>{controller.enqueue(new TextEncoder().encode(JSON.stringify(e)+'\n'));await new Promise(r=>setImmediate(r))}
+ const pending=request('/storage/verify-model-runtime','model');await new Promise(r=>setImmediate(r))
+ await send({type:'progress',stage:'visionCache',state:'active'});assert.equal(rows()[0].dataset.state,'active');assert.equal(head()[1].textContent,'0 / 5')
+ await send({type:'progress',stage:'visionCache',state:'done'});await send({type:'progress',stage:'visionPipeline',state:'error'});assert.equal(head()[1].textContent,'2 / 5');assert.equal(track().attrs['aria-valuenow'],'2')
+ await send({type:'progress',stage:'whisper',state:'skipped'});await send({type:'progress',stage:'embedding',state:'done'});await send({type:'progress',stage:'vision',state:'review'});
+ await send({type:'result',data:{ok:true,ticket:'fixture',ready:false,review:{reviewId:'fixture'},checks:{visionCache:{ok:true},visionPipeline:{ok:false},whisper:{notApplicable:true,ok:true},embedding:{ok:true},vision:{pendingReview:true,ok:false}}}});controller.close();await pending
+ assert.equal(head()[0].textContent,'模型实测结束 · 视觉待确认');assert.equal(head()[1].textContent,'5 / 5');assert.deepEqual(rows().map(x=>x.dataset.state),['done','error','skipped','done','review'])
+ const interrupted=request('/storage/verify-model-runtime','model');const rejection=assert.rejects(interrupted,/连接中断/);await new Promise(r=>setImmediate(r));await send({type:'progress',stage:'visionCache',state:'active'});await send({type:'error',error:'连接中断'});controller.close();await rejection
+ assert.equal(rows()[0].dataset.state,'interrupted');assert.match(rows()[0].children[1].textContent,/未取得结果/);assert.equal(head()[1].textContent,'0 / 5')
 })

@@ -24,9 +24,10 @@ const withMigration=async fn=>{
 }
 const fakeEmbed=root=>({paths:{root:storageDataPath(root,'embedding-runtime')},status:()=>({server:{ready:false}}),start:async()=>{},embedQuery:async()=>new Float32Array(1024).fill(.4),stopAndWait:async()=>{}})
 test('one-click verifier loads migrated Whisper snapshot and requires a real 1024-dimensional embedding query',()=>withMigration(async({root,target})=>{
- const calls=[]
+ const calls=[],progress=[]
  const result=await verifyRelocatedModelRuntime({root,asrPython:process.execPath,embeddingRuntime:fakeEmbed(root),
-  pythonProbe:async x=>{calls.push(x);return {ok:true,reason:'real probe mocked for unit test'}},visionEnabled:false})
+  pythonProbe:async x=>{calls.push(x);return {ok:true,reason:'real probe mocked for unit test'}},visionEnabled:false,onProgress:async(stage,state)=>progress.push([stage,state])})
+ assert.deepEqual(progress,[['visionCache','active'],['visionCache','done'],['visionPipeline','active'],['visionPipeline','skipped'],['whisper','active'],['whisper','done'],['embedding','active'],['embedding','done'],['vision','active'],['vision','skipped']])
  assert.equal(result.ready,true)
  assert.equal(result.target,target)
  assert.equal(calls.length,1)

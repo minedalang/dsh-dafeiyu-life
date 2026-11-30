@@ -60,10 +60,11 @@ test('fresh install: status remains unready and QR start is blocked before depen
 
 test('core dependency probe is independent of optional FFmpeg/Whisper probes',()=>{
   const js=read('lib/management-console.js')
-  const section=js.slice(js.indexOf('const refreshSetupDependencies=async()=>{'),js.indexOf("$('fs-main-deps-refresh').addEventListener"))
-  assert.match(section,/try\{main=await request\('\/status\?view=settings'\)\}catch\(e\)\{setupMainReady=null;setupMainInstalling=false;\$\('fs-bili-start'\)\.disabled=true;renderSetupGuide\(onboarding\);throw e\}/)
+  const section=js.slice(js.indexOf('const refreshSetupDependencies=async('),js.indexOf("$('fs-main-deps-refresh').addEventListener"))
+  assert.match(section,/try\{main=await request\('\/status\?view=settings',undefined,\{background:setupMainInstalling===true\}\)\}catch\(e\)\{setupMainReady=null;\$\('fs-bili-start'\)\.disabled=true;renderSetupGuide\(onboarding\);if\(setupMainInstalling\)scheduleSetupDepsPoll\(\);throw e\}/)
   assert.match(section,/\$\('fs-bili-start'\)\.disabled=!mainReady/)
   assert.match(section,/try\{[\s\S]*?request\('\/video-dependencies\/status'\)/)
+  assert.match(section,/if\(main.installing\)\{scheduleSetupDepsPoll\(\);if\(coreOnly\)return \{main\};\}/)
   assert.match(section,/catch\(e\)\{[\s\S]*?不影响主依赖安装与 B站扫码/)
   assert.ok(section.indexOf("$('fs-bili-start').disabled")<section.indexOf("request('/video-dependencies/status')"), 'QR readiness is rendered before probing optional addons')
 })
@@ -241,4 +242,18 @@ test('main dependency progress has a dedicated real-stage bar and failure log di
   for(const id of ['fs-main-deps-progress-wrap','fs-main-deps-progress','fs-main-deps-stage','fs-main-deps-count','fs-main-deps-details'])assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1)
   assert.match(js,/const p=main\.installProgress\|\|\{\}/);assert.match(js,/phase==='ready'\?4:steps/)
   assert.match(js,/lastMainInstallPhase!=='failed'\)\$\('fs-main-deps-details'\)\.open=true/)
+})
+
+test('production setup progress opens real logs, polls core status and stops animation only on real settlement',async()=>{
+ const {runInNewContext}=await import('node:vm')
+ const js=read('lib/management-console.js'),elements=new Map(),timers=[]
+ const $=id=>{if(!elements.has(id))elements.set(id,{hidden:false,open:false,dataset:{},classList:{toggle(){}},scrollHeight:100,removeAttribute(k){delete this[k]},parentElement:{classList:{toggle(){}}}});return elements.get(id)}
+ let main={installing:true,installProgress:{phase:'packages',completed:2},installTail:'pip starting'},optional=0,fail=false
+ const ctx={$,setTimeout:f=>{timers.push(f);return timers.length},request:async path=>{if(path==='/status?view=settings'){if(fail)throw Error('connection lost');return main}if(path==='/video-dependencies/status')optional++;return {config:{}}},mobileViewOnly:false,renderSetupGuide(){},onboarding:{},setupMainReady:null,setupMainInstalling:true}
+ const code=js.slice(js.indexOf('  let setupDepsPoll='),js.indexOf("  $('fs-main-deps-refresh').addEventListener"))
+ const refresh=runInNewContext(code+'\nrefreshSetupDependencies',ctx)
+ await refresh({coreOnly:true});assert.equal($('fs-main-deps-details').open,true);assert.equal($('fs-main-deps-live').hidden,false);assert.equal($('fs-main-deps-log').textContent,'pip starting');assert.equal($('fs-main-deps-progress').value,2);assert.equal(optional,0);assert.equal(timers.length,1)
+ main={...main,installTail:'pip finished'};timers.shift()();await new Promise(r=>setImmediate(r));assert.equal($('fs-main-deps-log').textContent,'pip finished');assert.equal(optional,0);assert.equal($('fs-main-deps-log').scrollTop,100)
+ fail=true;timers.shift()();await new Promise(r=>setImmediate(r));assert.match($('fs-main-deps-status').textContent,/重新连接/);assert.equal(timers.length,1);assert.equal($('fs-bili-start').disabled,true)
+ fail=false;main={installing:false,venvReady:true,installProgress:{phase:'ready',completed:4},installTail:'verified'};timers.shift()();await new Promise(r=>setImmediate(r));assert.equal($('fs-main-deps-progress').value,4);assert.equal($('fs-main-deps-live').hidden,true);assert.equal($('fs-main-deps-log').textContent,'verified');assert.equal(optional,1);assert.equal(timers.length,0)
 })
