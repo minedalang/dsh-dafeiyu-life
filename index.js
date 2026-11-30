@@ -153,7 +153,7 @@ import {planVideoFocusReview,planGlobalPreviewFocusCandidates,verifyVideoFocusRe
 import {verifiedOwnerFocusAnchors,planOwnerFocusDebugWindow} from './lib/video-owner-focus-debug.mjs'
 import {videoExplorationTier} from './lib/video-exploration-budget.mjs'
 import {createOllamaHealthProbe,checkOllamaVideoReadiness,ollamaExecutable,ollamaDesktopExecutable} from './lib/ollama-service.mjs'
-import {explainVideoVisionFailure,VideoReadFailure,videoReadDiagnostic,videoWorkerFailure} from './lib/video-visual-failure.mjs'
+import {explainVideoVisionFailure,VideoReadFailure,videoReadDiagnostic,videoWorkerFailure,videoObservationOutcome} from './lib/video-visual-failure.mjs'
 import {ASR_MODELS,probeFFmpeg,testFFmpegDecode,readWhisperReadiness,openFFmpegInstaller,ffmpegInstallStatus,validateFFmpegSelection,inspectWhisperModelDirectory} from './lib/video-dependencies.mjs'
 import {listWhisperModels,deleteWhisperModel} from './lib/whisper-model-cache.mjs'
 import {privacyTechnicalReport,EXTERNAL_PRIVACY_POLICY} from './lib/interaction-privacy.mjs'
@@ -2474,7 +2474,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
           visionFinishedAt=Date.now();visualReadMs=elapsed
         }).catch(e=>({ok:false,...(dryRun&&e?.code==='owner_debug_visual_timeout'?{
           status:'vision_unavailable',errorCode:'owner_debug_visual_timeout'}:{}),
-          error:String(e?.message||e).slice(0,180)}))
+          readDiagnostic:videoReadDiagnostic(e),error:String(e?.message||e).slice(0,180)}))
       :Promise.resolve(null)
     stage(willInvokeVision?'字幕／Whisper 与已获授权的视觉读取并行中':'读取字幕／检查本地 Whisper 转写条件',2)
     const speechStartedAt=Date.now()
@@ -2615,7 +2615,11 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     // before any focused read. Debug/owner sessions never auto-focus either.
     if(focusPlan?.status==='ready')focusReviewStatus='life-decision-required'
     else if(focusPlan)focusReviewStatus=focusPlan.reason
-    }finally{stopLiveVideoObservation()}
+    }finally{
+      stopLiveVideoObservation()
+      if(willInvokeVision&&initialLifeAccountTag===trustedLifeAccountTag()&&initialAccount===videoDebugAccount()&&readCurrent())
+        stopLiveVideoObservation.recordObservation?.(videoVisionCurrent(visualEpoch)?parseMaybeJson(vision):{status:'vision-disabled'})
+    }
     // Only a verified, independently chosen Life focus may invoke the existing
     // video TEXT model for synthesis. The model gets sanitized notes, not images,
     // a URL, a tool, or archived/forgotten memories; failure is optional.
@@ -2713,6 +2717,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         reason:focusPlan.reason,tool:'bili_video_revisit_moment',
         notice:'此为已核验视频采样候选，未执行额外观看；只有 Life 重新选择且通过既有只读门禁后才能复查。'}} : {}),
       speechAttempt,
+      ...(willInvokeVision||visionPlan.kind==='unavailable'?{visualOutcome:videoObservationOutcome(parseMaybeJson(vision))}:{}),
       phaseDiagnostics:{schema:'life-video-phase-diagnostics/v1',metadataMs,
         visualRequestedDepth:visionPlan.depth,
         visualSamplerDepth:willInvokeVision?samplerDepth:'not-invoked',
@@ -2731,6 +2736,12 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       lifePayload.debugPerceptionSourceRequested=debugPerceptionSource
     }
     const episodeVisualProof=isLifeEpisodeFocus?null:verifyEpisodeVideoVisual({result:lifePayload,bvid,depth:visionPlan.depth})
+    if(willInvokeVision&&readCurrent()&&videoVisionCurrent(visualEpoch)&&initialLifeAccountTag===trustedLifeAccountTag()&&initialAccount===videoDebugAccount()){
+      if(episodeVisualProof||focusIsVerifiedAndNovel)stopLiveVideoObservation.recordVerified?.()
+      else stopLiveVideoObservation.recordUnverified?.()
+    }
+    if(lifePayload.visualOutcome?.code==='awaiting-evidence'&&!episodeVisualProof&&!focusIsVerifiedAndNovel)
+      lifePayload.visualOutcome={status:'failed',stage:'evidence',code:'visual-evidence-unverified'}
     if(!isLifeEpisodeFocus&&internal.lifeChoiceVerified===true&&args.record_session===false)
       settleInitialRawAttempt(!episodeVisualProof)
     // Share previous actual Life visual reads across Episode and non-Episode
@@ -2763,6 +2774,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     // dev.4: genuine Life observation JPEG copies are display-only, scoped to
     // the verified current account and automatically expire within 12h.
     // A gallery entry is never treated as a durable or recallable memory.
+    if(galleryCurrent()&&debugImages.length)stopLiveVideoObservation.recordCaptures?.(debugImages)
     if(galleryCurrent()&&debugImages.length&&parseMaybeJson(vision)?.status==='analyzed'){
       try{
         const proof=episodeVisualProof
@@ -2847,15 +2859,17 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
             focus_start_seconds:plan.startSeconds,focus_end_seconds:plan.endSeconds,
             network_budget_bytes:networkBudgetBytes,frame_budget_limit:frameBudgetLimit,
             capture_for_gallery:true}))}
-          catch{return {ok:false,reason:'focus-read-failed'}}
-          finally{stop()}
+          catch(e){visual={ok:false,readDiagnostic:videoReadDiagnostic(e)};return {ok:false,reason:'focus-read-failed'}}
+          finally{stop();if(account===trustedLifeAccountTag()&&!accountBinding.status().blocked)stop.recordObservation?.(visual)}
           if(account!==trustedLifeAccountTag())return {ok:false,reason:'account-changed'}
           const focusCapture=safeVideoDebugCapture(visual?.debugCapture,bvid)
           if(visual&&typeof visual==='object')delete visual.debugCapture
           const focusedEvidence=buildVideoEvidenceBundle({bvid,info:overview.info,visual})
           const review=verifyVideoFocusReview({bvid,
             plan:{...plan,status:'ready',networkBudgetBytes},result:visual,evidence:focusedEvidence})
-          if(!review)return {ok:false,reason:'focused-evidence-not-verified'}
+          if(focusCapture&&account===trustedLifeAccountTag()&&!accountBinding.status().blocked&&cfg.masterEnabled===true&&cfg.visionEnabled===true)stop.recordCaptures?.([focusCapture])
+          if(!review){stop.recordUnverified?.();return {ok:false,reason:'focused-evidence-not-verified'}}
+          stop.recordVerified?.()
           let memoryWrite={status:visual?.status==='cached'?'not-recorded-cached':'not-recorded'}
           try{
             const event=buildVideoExplorationEvent({bvid,info:overview.info,visual,
@@ -3034,8 +3048,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
             try{visual=parseMaybeJson(await call('bili_preview_vision',{bvid,perception_source:'adaptive',
               view_depth:'deep',focus_start_seconds:plan.startSeconds,focus_end_seconds:plan.endSeconds,
               network_budget_bytes:budget,capture_for_gallery:true},{isCurrent:()=>{refreshCfg();return cfg.masterEnabled===true&&cfg.visionEnabled===true&&hasCredential()&&recallStillValid()},signal:channel.signal}))}
-            catch(e){const readDiagnostic=videoReadDiagnostic(e);log('Life 局部复查未取得回执：'+readDiagnostic.code+' / '+readDiagnostic.stage);return {ok:false,reason:'focus-read-failed',readDiagnostic}}
-            finally{stopVideoObserve()}
+            catch(e){const readDiagnostic=videoReadDiagnostic(e);visual={ok:false,readDiagnostic};log('Life 局部复查未取得回执：'+readDiagnostic.code+' / '+readDiagnostic.stage);return {ok:false,reason:'focus-read-failed',readDiagnostic}}
+            finally{stopVideoObserve();if(scopeCurrent()&&recallStillValid())stopVideoObserve.recordObservation?.(visual)}
             refreshCfg()
             if(account!==requestedAccount||!scopeCurrent()||cfg.masterEnabled!==true||cfg.visionEnabled!==true||!hasCredential()||!['independent_dsh','independent_local','independent_native'].includes(resolvedVisionMode()))return {ok:false,reason:'video-read-no-longer-authorized'}
             if(!recallStillValid())return {ok:false,reason:'recall-source-unavailable'}
@@ -3043,7 +3057,9 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
             if(visual&&typeof visual==='object')delete visual.debugCapture
             const evidence=buildVideoEvidenceBundle({bvid,info,visual})
             const confirmed=verifyVideoFocusReview({bvid,plan:{...plan,networkBudgetBytes:budget},result:visual,evidence})
-            if(!confirmed){const failure=explainVideoVisionFailure(visual);if(failure)log('Life 局部复查证据未通过：'+failure.code);return {ok:false,reason:(!channel.scene||channel.scene==='main')&&failure?failure.code:'focus-receipt-unverified'}}
+            if(focusCapture&&scopeCurrent()&&recallStillValid())stopVideoObserve.recordCaptures?.([focusCapture])
+            if(!confirmed){stopVideoObserve.recordUnverified?.();const failure=explainVideoVisionFailure(visual);if(failure)log('Life 局部复查证据未通过：'+failure.code);return {ok:false,reason:(!channel.scene||channel.scene==='main')&&failure?failure.code:'focus-receipt-unverified'}}
+            stopVideoObserve.recordVerified?.()
             if(visual.status==='cached')return {ok:true,bvid,source:'decoded-public-video-focus',status:'reused-cached-window',review:confirmed,experienceState:'not-recorded-cached',noExternalActions:true}
             // Store bounded model observations under the exact new episode. Raw
             // answers and image bytes are not permanent memory; do not guess a
@@ -10234,8 +10250,8 @@ logger:{warn:m=>log('社交意图：'+m)}
             focus_start_seconds:plan.startSeconds,focus_end_seconds:plan.endSeconds,
             network_budget_bytes:budget,frame_budget_limit:Math.min(12,Math.max(4,Number(cfg.visionFrames)||12)),
             capture_for_gallery:true}))}
-          catch(error){log('主人补看视觉读取失败：'+String(error?.code||error?.message||'unknown').slice(0,120));return {ok:false,reason:'focus-tool-failed'}}
-          finally{stop()}
+          catch(error){visual={ok:false,readDiagnostic:videoReadDiagnostic(error)};log('主人补看视觉读取失败：'+String(error?.code||error?.message||'unknown').slice(0,120));return {ok:false,reason:'focus-tool-failed'}}
+          finally{stop();if(scope())stop.recordObservation?.(visual)}
           if(!scope())return {ok:false,reason:'account-changed'}
           job.stage='verification';job.updatedAt=Date.now()
           const capture=safeVideoDebugCapture(visual?.debugCapture,bvid)
@@ -10243,8 +10259,10 @@ logger:{warn:m=>log('社交意图：'+m)}
           const evidence=buildVideoEvidenceBundle({bvid,info,visual})
           const review=verifyVideoFocusReview({bvid,plan:{...plan,networkBudgetBytes:budget},
             result:visual,evidence})
-          if(!review)return {ok:false,reason:diagnoseVideoFocusReceipt({bvid,
-            plan:{...plan,networkBudgetBytes:budget},result:visual,evidence}).code}
+          if(capture&&scope())stop.recordCaptures?.([capture])
+          if(!review){stop.recordUnverified?.();return {ok:false,reason:diagnoseVideoFocusReceipt({bvid,
+            plan:{...plan,networkBudgetBytes:budget},result:visual,evidence}).code}}
+          stop.recordVerified?.()
           if(!scope())return {ok:false,reason:'account-changed'}
           job.stage='memory-write';job.updatedAt=Date.now()
           let gallerySaved=false
@@ -10268,7 +10286,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           if(capture&&scope()){const saved=addLifeVideoGallery(stateDir,{account,bvid,captures:[capture],
             verified:true,phase:'focus',groupId:gallery.groupId||gallery.id,
             note:String(review.description||'').slice(0,360),analysis:visual?.description,boardReceipts:visual?.visionBoardReceipts,memoryWrite:{status:memoryState,detailStatus:memory.status,detailReason:memory.reason}})
-            gallerySaved=saved.ok===true}
+            gallerySaved=saved.ok===true;stop.recordGallery?.(saved)}
           return {ok:true,review,mem:memory,gallerySaved}
         })
       }).then(outcome=>{
@@ -10335,7 +10353,8 @@ logger:{warn:m=>log('社交意图：'+m)}
         if(!match)return sendJson(res,404,{ok:false,error:'诊断图片不存在'})
         const [_,id,file]=match
         const allowed=[videoDebugJob,lastLifeVideoDebug].some(row=>row?.account===account&&now-row.at<videoDebugExpiry&&
-          row.images?.some(c=>c.id===id&&c.images.some(img=>img.file===file)))
+          row.images?.some(c=>c.id===id&&c.images.some(img=>img.file===file)))||
+          (!accountBinding.status().blocked&&liveLifeActivity.allowsCapture(trustedLifeAccountTag(),id,file))
         if(!allowed)return sendJson(res,404,{ok:false,error:'诊断图片不存在或已过期'})
         const root=join(stateDir,'vision-perception-captures'),folder=join(root,id),target=join(folder,file)
         try{

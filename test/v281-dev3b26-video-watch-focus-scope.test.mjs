@@ -11,7 +11,7 @@ test('watch-video focus receipt remains in scope for non-debug Life memory write
   assert.ok(fn.length>1000)
   const declaration=fn.indexOf('let focusReview=null,focusReviewStatus=null')
   const guardedRead=fn.indexOf('try{\n    if(willInvokeVision)')
-  const guardedClose=fn.indexOf('}finally{stopLiveVideoObservation()}')
+  const guardedClose=fn.indexOf('}finally{\n      stopLiveVideoObservation()')
   const memoryWrite=fn.indexOf('accountTag:initialLifeAccountTag,focusReview,')
   const handoff=fn.indexOf('if(focusReview&&videoEvidence&&perceptionHandoff)')
   assert.ok(declaration>=0&&declaration<guardedRead, 'focusReview must be declared outside observation try block')

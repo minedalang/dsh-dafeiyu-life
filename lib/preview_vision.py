@@ -1598,8 +1598,10 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
             'visionBoardReceipts':[{k:v for k,v in r.items() if k!='debugRawAttempts'} for r in answer.get('visionBoardReceipts',[])]})
         _mark_cache_write_result(answer,code)
         return answer
+    except VideoVisionPaused:
+        raise
     except Exception as e:
-        return {'ok':False,'bvid':bvid,'error':str(e)[:240]}
+        return {'ok':False,'bvid':bvid,'status':'preview_failed','error':str(e)[:240]}
 
 def _save_failed_storyboard_raw(home, capture, attempts):
     """Private short-lived raw-answer handoff; only failed host proofs are promoted."""
@@ -1954,6 +1956,8 @@ def analyze_perception(bvid, home, **kwargs):
                     sampling=result.get('sampling')
                     if isinstance(sampling,dict):
                         sampling['transport_response_bytes_this_run']=sum(traffic[k] for k in ('original','preview','metadata'))
+                if isinstance(result,dict) and result.get('ok') is False and kwargs.get('perception_source')=='adaptive':
+                    record_vision_event(home,bvid,result.get('status') or 'sampling_unavailable',source='adaptive_result',ok=False)
                 return result
     except VideoVisionPaused:
         return video_vision_paused_result()

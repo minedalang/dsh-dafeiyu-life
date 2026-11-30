@@ -271,3 +271,14 @@ test('revisit keeps real observation and cached status but not memory or resourc
  assert.match(server,/videoModelView\(spec.name,result.value\)/)
  assert.match(server,/videoModelView\(spec.name,value\)/)
 })
+
+
+test('actual sampling failure reaches the role without diagnostic toggle, raw error or fabricated observation',()=>{
+ const visual={ok:false,bvid:BV,status:'dash_sidx_invalid',error:'private path'}
+ const {evidence,handoff:h}=handoff(visual)
+ const view=projectVideoModelView({ok:true,action:'watch',bvid:BV,visual,videoEvidence:evidence,perceptionHandoff:h,visualOutcome:{status:'failed',stage:'sampling',code:'dash_sidx_invalid'}})
+ assert.deepEqual(view.perceptionHandoff.video.observationFailure,{stage:'sampling',code:'dash_sidx_invalid'})
+ assert.equal(view.perceptionHandoff.video.source,'none')
+ assert.equal(view.perceptionHandoff.video.modelDescription,'')
+ assert.doesNotMatch(JSON.stringify(view),/private path/)
+})

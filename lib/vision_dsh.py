@@ -341,6 +341,12 @@ def _dsh_board_receipts(observed, body):
     return reports,all(r['status']=='analyzed' for r in reports)
 
 
+# A failed sampling receipt is explicitly NOT image proof. The same one-shot
+# nonce and exact request scope bind the failure to the parent; no raw error.
+_VIDEO_SAMPLING_FAILURE_CODES=('dash_fragment_invalid', 'dash_fragment_too_short', 'dash_indexed_video_unavailable', 'dash_initialization_invalid', 'dash_range_probe_failed', 'dash_range_probe_http_error', 'dash_segment_budget_insufficient', 'dash_segmentbase_invalid', 'dash_segmentbase_unavailable', 'dash_sidx_invalid', 'dash_sidx_unavailable', 'dash_sidx_unusable', 'dash_stream_unavailable', 'dash_timeline_not_indexed', 'decode_frame_limit_exceeded', 'ffmpeg_not_installed', 'ffprobe_not_installed', 'invalid_bvid', 'invalid_focus_window', 'invalid_frame_budget_limit', 'invalid_frame_plan', 'invalid_network_budget', 'invalid_video_range', 'invalid_view_depth', 'no_decoded_frames', 'platform_rate_limited', 'public_playurl_unavailable', 'public_video_metadata_unavailable', 'too_many_video_redirects', 'unsafe_video_source', 'video_cdn_connection_failed', 'video_decode_failed', 'video_decode_unavailable', 'video_download_failed', 'video_download_timeout', 'video_duration_outside_supported_range', 'video_duration_unavailable', 'video_http_error', 'video_identity_mismatch', 'video_mp4_index_invalid', 'video_mp4_index_probe_failed', 'video_mp4_index_too_large', 'video_mp4_index_unavailable', 'video_mp4_keyframes_unavailable', 'video_network_budget_exhausted', 'video_range_container_unsupported', 'video_range_download_failed', 'video_range_http_error', 'video_range_identity_mismatch', 'video_range_length_mismatch', 'video_range_multipart_unexpected', 'video_range_not_supported', 'video_range_truncated', 'video_sampling_budget_exhausted', 'video_size_invalid', 'video_size_mismatch', 'video_size_outside_supported_range', 'video_size_unavailable', 'video_source_authority_rejected', 'video_source_dns_unavailable', 'video_source_domain_rejected', 'video_source_format_rejected', 'video_source_ip_rejected', 'video_source_path_rejected', 'video_source_scheme_rejected', 'video_window_budget_insufficient', 'window_outside_video', 'preview_failed', 'sampling_unavailable', 'no_frames', 'adaptive_internal_error', 'vision-disabled')
+def video_sampling_failure_code(value):
+    return value if isinstance(value,str) and value in _VIDEO_SAMPLING_FAILURE_CODES else 'sampling_unavailable'
+
 def describe_with_dsh(bvid, home, env=None, runner=None, *, focus_start=None, focus_end=None, perception_source="preview", view_depth="standard", network_budget_bytes=None, frame_budget_limit=None, debug_capture=False, manual_debug=False, retain_diagnostic_raw=False):
     if not _BV.fullmatch(str(bvid)):
         return {'ok':False,'status':'invalid_bvid','error':'BV 号格式不正确'}
@@ -479,11 +485,19 @@ def describe_with_dsh(bvid, home, env=None, runner=None, *, focus_start=None, fo
         except (OSError,ValueError) as exc:
             return {'ok':False,'status':'subagent_error','error':'无法运行独立 DSH 视觉会话：'+type(exc).__name__}
         video_vision_assert_current(home,stamp)
-        if result.returncode!=0:
-            return {'ok':False,'status':'subagent_error','error':'独立 DSH 视觉会话异常退出（code='+str(result.returncode)+'），请检查 DSH 模型路由和图片能力'}
         try:
             observed=json.loads(proof.read_text(encoding='utf8'))
         except (OSError,ValueError):
+            observed={}
+        if not isinstance(observed,dict):observed={}
+        if (observed.get('kind')=='sampling-failure' and observed.get('bvid')==bvid
+            and observed.get('focus_window')==focus and observed.get('perception_source_requested')==perception_source
+            and observed.get('view_depth')==view_depth):
+            return {'ok':False,'bvid':bvid,'status':video_sampling_failure_code(observed.get('status')),
+                    'error':'本次图片采样未完成；没有形成视觉证据'}
+        if result.returncode!=0:
+            return {'ok':False,'status':'subagent_error','error':'独立 DSH 视觉会话异常退出（code='+str(result.returncode)+'），请检查 DSH 模型路由和图片能力'}
+        if not observed or observed.get('kind')=='sampling-failure':
             return {'ok':False,'status':'no_images_confirmed','error':'没有证据表明独立视觉会话真正取得图片工具结果'}
         if (observed.get('bvid')!=bvid or not observed.get('times')
             or observed.get('focus_window')!=focus
@@ -495,7 +509,7 @@ def describe_with_dsh(bvid, home, env=None, runner=None, *, focus_start=None, fo
         output=(result.stdout or b'')[-128000:].decode('utf8',errors='replace')
         body,suggested,summary_lines=_extract_final_vision_description(output)
         if not body:
-            return {'ok':False,'status':'no_vision_result','error':'独立模型没有提供有效画面观察正文'}
+            return {'ok':False,'status':'no_vision_result','bvid':bvid,'debugCapture':observed.get('debugCapture'),'error':'独立模型没有提供有效画面观察正文'}
         allowed={int(t) for t in observed['times'] if type(t) in (int,float)}
         suggested=[line for line in suggested if (lambda m:int(m[1])*60+int(m[2]))(re.search(r'\[(\d+):(\d+)\]',line)) in allowed]
         sample=observed.get('sampling') or {}
