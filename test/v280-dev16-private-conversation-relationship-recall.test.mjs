@@ -213,3 +213,25 @@ test('dev150 explicit owner recall includes existing private insight within the 
   max=1;const bounded=await r.retrieve('海边散步','chat',{includeSelf:true});assert.match(bounded.context,new RegExp(marker));assert.equal(bounded.ids.length+bounded.episodeIds.length+bounded.privateInsightIds.length,1)
  }finally{mem.close()}
 }))
+
+
+test('主人主动回忆可通过现有本地向量找回不同措辞的私信领悟，不注入自动或公开语境',()=>usingDir(async dir=>{
+ const mem=scoped(dir)
+ try{
+  const event=preparePrivateLifeEvent({source:'owner-dm',role:'owner',uid:'456',eventId:'dev152-owner',text:'聊起海边散步',semanticSummary:'主人提到海边散步的经历。',at:T,accountTag:A})
+  assert.ok(event);mem.recordEvents([event])
+  const saved=mem.recordPrivateInsights([{sourceKey:event.key,visibility:'owner-private',subjectUid:'owner',text:'和主人聊起海边散步让我想到宁静的海浪。',importance:.65}])
+  assert.equal(saved.added,1)
+  const id=saved.rows[0].id,term='潮汐边的闲逛',observed=[];let available=true,embedding=true
+  assert.deepEqual(mem.privateInsights({query:term}),[],'不同措辞不命中现有词法检索')
+  const r=createMemoryRetriever({getMemories:()=>[{id:'resident',text:'主人长期称呼',importance:.9,category:'stable_profile'}],getConfig:()=>({...config(),mainSessionMemoryEmbeddingEnabled:embedding,mainSessionMemoryMaxItems:2,mainSessionMemoryMaxChars:800}),getPrivateInsights:o=>mem.privateInsights(o),getPrivateInsightCandidates:o=>available?mem.privateInsightCandidates(o):[],
+   semanticSearch:async(q,rows)=>{observed.push(rows.map(e=>e.id));return {ready:true,items:[{id:'private-insight:'+id,score:.9}]}}})
+  const result=await r.retrieve(term,'chat',{includeSelf:true})
+  assert.match(result.context,/宁静的海浪/);assert.deepEqual(result.privateInsightIds,[id]);assert.ok(result.ids.length+result.episodeIds.length+result.privateInsightIds.length<=2)
+  assert.ok(observed[0].includes('private-insight:'+id))
+  assert.doesNotMatch((await r.retrieve(term,'chat')).context,/宁静的海浪/);assert.ok(!observed.at(-1).includes('private-insight:'+id))
+  for(const scene of ['video','comment','dm'])assert.doesNotMatch((await r.retrieve(term,scene,{includeSelf:true})).context,/宁静的海浪/)
+  available=false;assert.doesNotMatch((await r.retrieve(term,'chat',{includeSelf:true})).context,/宁静的海浪/)
+  available=true;embedding=false;assert.doesNotMatch((await r.retrieve(term,'chat',{includeSelf:true})).context,/宁静的海浪/)
+ }finally{mem.close()}
+}))

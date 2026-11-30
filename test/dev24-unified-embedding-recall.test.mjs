@@ -113,3 +113,27 @@ test('显式跨类别回忆共享预算，自述不进入共享向量或自动�
  const ordinary=await retriever.retrieve('珍珠贝母','video',{includeSelf:true});assert.doesNotMatch(ordinary.context,/珍珠贝母/)
  rows=[];assert.doesNotMatch((await retriever.retrieve('珍珠贝母','manual',{includeSelf:true})).context,/珍珠贝母/)
 })
+
+
+test('主人私信的词法备用回忆在向量等待中更新后不复述旧事实或旧经历',async()=>{
+ let memories=[{id:'m-corrected',text:'小猫以前叫团子',source:'owner-manual',importance:.8}]
+ let records=[{id:'e-corrected',summary:'小猫以前住在北边',kind:'social',stage:'clear',at:'2026-10-05T00:00:00.000Z'}]
+ let semanticCalls=0
+ const r=createMemoryRetriever({getMemories:()=>memories,getConfig:()=>({mainSessionMemoryEnabled:true,mainSessionMemoryEmbeddingEnabled:true}),
+  getEpisodes:()=>records,getEpisodeCandidates:opts=>records.filter(e=>!opts.ids||opts.ids.includes(e.id)),
+  semanticSearch:async()=>{semanticCalls++;memories=[{...memories[0],text:'小猫现在叫栗子'}];records=[{...records[0],summary:'小猫现在住在南边'}];return {ready:true,items:[]}}})
+ const result=await r.ownerSearchAsync('小猫')
+ assert.equal(semanticCalls,1)
+ assert.equal(result.items.length,2)
+ const text=result.items.map(x=>x.summary).join(' ')
+ assert.match(text,/栗子/);assert.match(text,/南边/)
+ assert.doesNotMatch(text,/团子|北边/)
+})
+
+test('主人私信的词法备用回忆在事实修订后不再相关时不强行填充',async()=>{
+ let memories=[{id:'m-corrected',text:'喜欢海边散步',source:'owner-manual',importance:.8}]
+ const r=createMemoryRetriever({getMemories:()=>memories,getConfig:()=>({mainSessionMemoryEnabled:true,mainSessionMemoryEmbeddingEnabled:true}),
+  semanticSearch:async()=>{memories=[{...memories[0],text:'喜欢森林徒步'}];return {ready:true,items:[]}}})
+ const result=await r.ownerSearchAsync('海边散步')
+ assert.deepEqual(result.items,[])
+})
