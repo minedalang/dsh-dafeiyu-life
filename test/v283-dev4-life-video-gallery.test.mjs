@@ -155,3 +155,15 @@ test('recent observation selection excludes missing image files without inventin
  rmSync(join(root,'life-video-gallery',tag,saved.id,file));const missing=recentLifeObservations(root,tag,{now});assert.equal(missing.rows.length,0);assert.equal(missing.reason,'no-current-observation-frames');assert.equal(readLifeObservationFrame(root,tag,{id:saved.id,file,now}).ok,false);
  }finally{rmSync(root,{recursive:true,force:true})}
 })
+
+test('dev147 已保存观察的原字节被替换时拒绝，历史无摘要不得伪造验证，暂存不被清理',async()=>{
+ const {readLifeObservationFrame}=await import('../lib/life-video-gallery.mjs');const {readFileSync}=await import('node:fs');const root=mkdtempSync(join(tmpdir(),'fish-dev147-'))
+ try{const captureId='a'.repeat(32),dir=join(root,'vision-perception-captures',captureId);mkdirSync(dir,{recursive:true});writeFileSync(join(dir,'focus-00.jpg'),jpeg)
+ const saved=addLifeVideoGallery(root,{account:tag,bvid,verified:true,at:now,captures:[{id:captureId,kind:'focus',images:[{file:'focus-00.jpg',times:[1]}]}]});assert.equal(saved.ok,true)
+ const record=join(root,'life-video-gallery',tag,saved.id),file=join(record,'focus-00.jpg'),manifest=join(record,'manifest.json')
+ assert.equal(readLifeObservationFrame(root,tag,{id:saved.id,file:'focus-00.jpg',now}).receipt.imageBytesVerified,true)
+ writeFileSync(file,Buffer.from([0xff,0xd8,1,0xff,0xd9]));assert.equal(readLifeObservationFrame(root,tag,{id:saved.id,file:'focus-00.jpg',now}).ok,false)
+ writeFileSync(file,jpeg);const old=JSON.parse(readFileSync(manifest,'utf8'));delete old.images[0].sha256;writeFileSync(manifest,JSON.stringify(old));assert.equal(readLifeObservationFrame(root,tag,{id:saved.id,file:'focus-00.jpg',now}).ok,false)
+ const staging=join(root,'life-video-gallery',tag,'.staging-'+'c'.repeat(32));mkdirSync(staging);pruneLifeVideoGallery(root,tag,{now});assert.equal(existsSync(staging),true);assert.equal(existsSync(record),true)
+ }finally{rmSync(root,{recursive:true,force:true})}
+})

@@ -33,7 +33,7 @@ test('timeline and tree share one reconciliation path using existing read-only b
   assert.match(js,/const loadLifeNowTimeline=\(\{background=false\}=\{\}\)=>/)
   assert.match(js,/EventSource/)
   assert.doesNotMatch(panel,/href="#life-timeline-section"/,'用户要求删除重复的标题与时间线跳转')
-  assert.match(js,/setInterval\(\(\)=>\{void reconcileVisibleLife\(\);void refreshPluginStatus\(\)\},4000\)/)
+  assert.match(js,/setInterval\(\(\)=>\{void reconcileVisibleLife\(\);void refreshPluginStatus\(\{background:true\}\)\},4000\)/)
 })
 
 test('life records are parallel, compact selectable categories, not a funnel',()=>{

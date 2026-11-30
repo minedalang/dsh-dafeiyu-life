@@ -125,8 +125,8 @@ test('顶部提示栏按三种真实用户状态展示正确动作，不让新�
     return nodes.get(id)
   }
   const context={
-    syncFavoriteNav:()=>{},onboarding:null,quickOptions:null,localEmbeddingEnabled:false,mobileViewOnly:false,firstNavigation:true,active:'firststart',tabNames:['firststart','models','home','life','social','life-agent','plans','backup'],
-    $:element,document:{querySelector:selector=>element(selector)}
+    syncFavoriteNav:()=>{},syncSharedLifeBanner:()=>{},onboarding:null,quickOptions:null,localEmbeddingEnabled:false,mobileViewOnly:false,firstNavigation:true,active:'firststart',tabNames:['firststart','models','home','life','social','life-agent','plans','backup'],
+    $:element,document:{documentElement:element('html'),querySelector:selector=>element(selector)}
   }
   const policy=js.slice(js.indexOf('  const capabilityKeys='),js.indexOf('  const skipFirstStart='));
   const production=js.slice(begin,end).replace(/const mountWizardPage=stage=>\{[\s\S]*?\r?\n  \};\r?\n  const renderSetupGuide=/,'const mountWizardPage=stage=>{wizardMounted=stage};\n  const renderSetupGuide=');

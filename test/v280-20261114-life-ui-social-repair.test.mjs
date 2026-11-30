@@ -20,7 +20,7 @@ test('the Life action tree, mood and journal are one permanently visible area',(
  assert.match(html,/\.life-ocean-grid\{display:grid;grid-template-columns:minmax\(0,1\.85fr\) minmax\(0,1fr\)/)
  assert.match(html,/@media\(max-width:950px\).*life-ocean-grid\{grid-template-columns:1fr/)
  assert.match(html,/prefers-reduced-motion:reduce/)
- assert.match(js,/typeof setInterval==='function'\?setInterval\(\(\)=>\{void reconcileVisibleLife\(\);void refreshPluginStatus\(\)\},4000\)/)
+ assert.match(js,/typeof setInterval==='function'\?setInterval\(\(\)=>\{void reconcileVisibleLife\(\);void refreshPluginStatus\(\{background:true\}\)\},4000\)/)
  assert.match(js,/document\.hidden\|\|!platformUIReady\(onboarding\)\|\|lifeReconcileBusy/)
  assert.match(js,/lifeTimelineKnownIds/)
  assert.match(js,/lastLifeTreeFingerprint/)

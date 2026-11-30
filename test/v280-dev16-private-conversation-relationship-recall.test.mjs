@@ -16,7 +16,19 @@ const A='a'.repeat(16),B='b'.repeat(16)
 const config=()=>({mainSessionMemoryEnabled:true,mainSessionMemoryAutoBili:true,mainSessionReflectionAuto:true,mainSessionReflectionMinCandidates:2,mainSessionMemoryHalfLifeDays:30})
 const scoped=(dir,accountTag=A)=>createLifeMemoryGateway({dataDir:dir,getConfig:config,getAccountTag:()=>accountTag,now:()=>T})
 const usingDir=async fn=>{const dir=mkdtempSync(join(tmpdir(),'dafeiyu-relationship-recall-'));try{return await fn(dir)}finally{rmSync(dir,{recursive:true,force:true})}}
-const evt=(text,eventId='a',uid='456',tag=A)=>preparePrivateLifeEvent({source:'friend-dm',role:'friend',uid,eventId,text,at:T,accountTag:tag})
+// Explicit fixture outputs from a hypothetical semantic extractor, not production keyword rules.
+const summaryFixtures={
+ '上次我们一起讨论的那个视频，我还记得':'对方提到曾共同讨论视频与B站作品；细节未核实。',
+ '今天聊得好开心，没想到我们都有同样的爱好':'对方表示相处愉快，并谈到共同爱好。',
+ '我喜欢这种轻松的聊天方式，也喜欢游戏':'对方明确表达轻松交流和游戏的偏好。',
+ '我们一起讨论视频':'对方提到共同讨论视频；具体经历未核实。',
+ '上次我们一起讨论那个音乐视频，还记得吗':'对方提到曾共同讨论音乐视频；细节未核实。',
+ '我们一起打游戏':'对方提到共同玩游戏；具体经历未核实。',
+ '我们以前共同画画':'对方提到共同画画；具体经历未核实。',
+ '我们一起讨论歌曲':'对方提到共同讨论歌曲；具体经历未核实。',
+ '上次我们一起讨论过一个视频，现在想起那次交流':'对方提到回想曾共同讨论视频的经历；具体细节未核实。',
+ '我最喜欢聊音乐了':'对方表达对音乐话题的偏好。'}
+const evt=(text,eventId='a',uid='456',tag=A)=>preparePrivateLifeEvent({source:'friend-dm',role:'friend',uid,eventId,text,semanticSummary:summaryFixtures[text],at:T,accountTag:tag})
 
 test('私信主题和共同交流进入衰减经历，不复制来信原文；敏感、陌生内容继续拒绝',()=>usingDir(async dir=>{
  const shared=evt('上次我们一起讨论的那个视频，我还记得','shared')

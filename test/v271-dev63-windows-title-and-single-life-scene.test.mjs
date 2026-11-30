@@ -60,7 +60,7 @@ test('Fish Life is the only animated fish and the one live status container',()=
  assert.doesNotMatch(panel,/fish-scene|fish-avatar|life-now-stage|life-now-refresh/)
  assert.match(panel,/FISH LIFE · 实时生活大动画/)
  assert.match(panel,/aria-live="polite"/)
- assert.match(js,/setInterval\(\(\)=>\{void reconcileVisibleLife\(\);void refreshPluginStatus\(\)\},4000\)/)
+ assert.match(js,/setInterval\(\(\)=>\{void reconcileVisibleLife\(\);void refreshPluginStatus\(\{background:true\}\)\},4000\)/)
  assert.match(js,/Promise\.all\(\[refreshLiveNow\(\),loadLifeIntegration\(\),loadUnifiedLifeSettings\(\)\]\)/)
  assert.doesNotMatch(js,/\$\('life-now-refresh'\)/)
 })

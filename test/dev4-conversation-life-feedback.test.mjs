@@ -58,7 +58,7 @@ test('dev.4 selected main Session observes verified owner inbox and unmounts cle
 test('dev.83 production has no incoming keyword emotion writer; existing model paths remain',()=>{
  const fs=(path)=>readFileSync(new URL(path,import.meta.url),'utf8')
  const index=fs('../index.js')
- assert.match(index,/onOwnerMessage:async\(/)
+ assert.doesNotMatch(index,/onOwnerMessage:async\(|onOwnerMemorySaved:async\(|preparePrivateLifeEvent/)
  assert.doesNotMatch(index,/conversationLifeFeedback|conversation-life-feedback/)
  assert.match(index,/onOwnerEmotion:/)
  assert.match(index,/onReplyEmotion:/)
