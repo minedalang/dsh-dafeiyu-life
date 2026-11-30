@@ -2,12 +2,12 @@
 
 > **坚持鱼的自由发展。** 我们不想把鱼鱼做成一条只会听命执行的机器鱼。她可以陪你聊天、帮你做事，也会在得到允许的 B站生活中探索、认识人、积累经历，慢慢形成自己的兴趣与表达方式。她可以接受建议，也可以说“不想”、稍后再做，或安静休息。
 
-> **当前版本源码：2.8.3-dev.142（正式版收口候选，2.8.3 尚未正式发布）。** 发布门禁见 [2.8.3 验收清单](docs/release/2.8.3-release-checklist.md)。
+> **当前版本源码：2.8.3-dev.143（收口候选，2.8.3 尚未正式发布）。** 发布门禁见 [2.8.3 验收清单](docs/release/2.8.3-release-checklist.md)。
 
 本地语义回忆与内置视觉均优先 GPU：Windows/Linux 共用固定 Vulkan 运行时，Apple Silicon 复用 Metal 构建，保留 CPU 兼容回退。已有 CPU 版用户可暂停语义回忆后重新启动，或重新识图一次补充 GPU 运行时；不重复下载完整模型，不改动向量索引及分盘位置。实际卸载以运行回执及实机验收为准。
 
 
-🎉 **已收录 [DSHMarket 插件市场](https://dshmarket.com/zh/)**。在 DSH 的 `dshmarket` 中搜索 **`dsh-dafeiyu-life`**（大肥鱼 · DSH 生活系统）即可找到本项目。若搜索不到，请刷新市场索引并确认市场显示的实际版本。
+🎉 **已收录 [DSHMarket 插件市场](https://dshmarket.com/zh/)**。在 `dshmarket` 搜索 **`dsh-dafeiyu-life`**（大肥鱼 · DSH 生活系统）即可找到本项目。若搜索不到，请刷新市场索引并确认市场显示的实际版本。
 
 [![npm 版本](https://img.shields.io/npm/v/dsh-dafeiyu-life?label=npm)](https://www.npmjs.com/package/dsh-dafeiyu-life) [![npm 月下载](https://img.shields.io/npm/dm/dsh-dafeiyu-life)](https://www.npmjs.com/package/dsh-dafeiyu-life) [![npm 年下载](https://img.shields.io/npm/dy/dsh-dafeiyu-life)](https://www.npmjs.com/package/dsh-dafeiyu-life)
 
@@ -70,7 +70,7 @@
 | 新特色 | 你会体验到什么 |
 |---|---|
 | 🐟 **统一 Life Agent 与双模式执行** | 普通模式保留 Life 自主接受、拒绝与延期；主 Session 的 `/fishforce` 强制执行主人明确委托。两种模式共用同一个 Agent、工具和回执链路，不为每个机械子步骤重复投票。 |
-| 💬 **自然表达与技术回执分离** | 普通聊天自然表达选择，不主动报告工具错误码、模型原文或私密诊断。真实绑定主 Session 的 DSH 原生 `/fishforce` 是强制工作入口；B站私信、评论里的同样文字不会触发它。可信主人私下追问时，只解释已有脱敏诊断事实。 |
+| 💬 **自然表达与技术回执分离** | 围绕所见和感受自然交流，不例行汇报工具流程；没看清就直说。强制委托也保持角色口吻。真实绑定主 Session 的 DSH 原生 `/fishforce` 是强制工作入口；B站私信、评论里的同样文字不会触发它。可信主人私下追问时，只解释已有脱敏诊断事实。 |
 | 🌱 **自然语义优先** | 已接线的私信理解、情绪、待办与人格反思减少词表判断；语义回忆不必使用固定说法（逐步迁移，待实机）。 |
 | 🧠 **神经回忆场升级** | 搜索分页聚焦阅读，最近联想与关系全图分开看：真实候选逐段点亮，已有关系用实线，临时联系用金色虚线；无召回不画线。公开经历的真实情绪证据经反思认可可形成情绪关系（待实机）。 |
 | 🎞️ **看得见的视频感知** | 在行动树里回看全局分镜、局部高清画面和识图文字；时间线可放大单帧，也可切回原始拼图。需要时可以指定时间补看。 |
