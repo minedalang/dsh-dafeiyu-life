@@ -43,6 +43,14 @@ test('a valid audited fallback must account for total traffic and selected track
     assert.equal(check(v).provenanceReason,'transfer-bytes')
   }
 })
+test('separate official DASH backups share traffic but not the final resource size',()=>{
+  const sampling={...source,input_bytes:12_000_000,dash_source_attempts:2}
+  assert.equal(decodedFrameProvenanceReason({...visual,sampling}),'accepted')
+  for(const n of [undefined,0,1,4,'2']){
+    assert.equal(decodedFrameProvenanceReason({...visual,sampling:{...sampling,dash_source_attempts:n}}),'transfer-bytes')
+  }
+  assert.equal(decodedFrameProvenanceReason({...visual,sampling:{...sampling,selected_track_input_bytes:9_000_000}}),'transfer-bytes')
+})
 test('legacy receipts without explicit final-track bytes keep historical strict behavior',()=>{
   const old={...visual,sampling:{...source,input_bytes:12_000_000,
     source_attempts:['durl-complete','dash-indexed'],remote_video_bytes:8_083_591,
