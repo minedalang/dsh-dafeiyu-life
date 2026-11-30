@@ -10,8 +10,8 @@ test('行动节点/时间线关联12小时画面，拼图按视频时间排序�
   for(const id of ['life-gallery-open-latest','life-gallery-modal','life-gallery-grid','life-gallery-zoom','life-gallery-close','life-gallery-open-current','life-gallery-back','life-gallery-large-image','life-gallery-tile-canvas','life-gallery-view-frames','life-gallery-view-boards','life-gallery-boards'])
     assert.match(html,new RegExp('id="'+id+'"'))
   assert.match(js,/const openLifeGallery=row=>/)
-  assert.match(js,/const galleryForAction=\(bvid,at\)=>/)
-  assert.match(js,/Math\.abs\(row\.at-at\)<=5\*60_000/)
+  assert.match(js,/const galleryForAction=\(bvid,id\)=>/)
+  assert.doesNotMatch(js,/Math\.abs\(row\.at-at\)<=5\*60_000/)
   assert.match(js,/life-timeline-gallery-open/)
   assert.match(js,/const tiles=related\.flatMap/, '逐张生成真实拼图格及局部帧')
   assert.match(js,/item\.times\.map\(\(t,index\)=>\(\{entry,item,index/, '每个有效时间码一张画面卡')
@@ -205,4 +205,20 @@ test('dev147 历史手账无精确图库或 BV 不匹配时不回退到相近画
  assert.equal(ctx.find({dataset:{bvid,observedAt:String(Date.now())}}),null)
  assert.equal(ctx.find({dataset:{galleryId:id,bvid:'BV9999999999'}}),null)
  assert.equal(ctx.find({dataset:{galleryId:id,bvid}}).id,id)
+})
+
+
+test('dev148 current action only opens the exact published gallery, never a same-BV near match',()=>{
+ const start=js.indexOf('  const galleryForAction='),end=js.indexOf('  // A new shared-DM',start)
+ const bvid='BV1234567890',wanted='a'.repeat(32),other='b'.repeat(32),ctx={lifeGalleryRecords:[{id:other,bvid,at:Date.now()},{id:wanted,bvid,at:Date.now()-1000}]}
+ runInNewContext(js.slice(start,end)+'globalThis.find=galleryForAction',ctx)
+ assert.equal(ctx.find(bvid,undefined),null)
+ assert.equal(ctx.find(bvid,wanted).id,wanted)
+ assert.equal(ctx.find('BV9999999999',wanted),null)
+ ctx.lifeGalleryRecords[1].at=Date.now()-12*3600_000
+ assert.equal(ctx.find(bvid,wanted),null)
+ assert.equal(ctx.find(bvid,'c'.repeat(32)),null)
+ assert.match(server,/stopLiveVideoObservation\.recordGallery\?\.\(result\)/)
+ assert.match(server,/stopVideoObserve\.recordGallery\?\.\(saved\)/)
+ assert.match(server,/stop\.recordGallery\?\.\(saved\)/)
 })

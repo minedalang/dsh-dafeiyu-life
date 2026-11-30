@@ -585,3 +585,21 @@ test('dev141 native image requests use main Agent context across turns and reche
  frameLive=false;await turn('查看已失效图片');assert.equal((await read()).ok,false);assert.equal((await share()).ok,false);assert.equal(saves,4);end()
  assert.equal(modelCalls,0)
 })
+
+
+test('dev148 meaningful ordinary conversation can remain a private fading self-report without changing owner facts',async()=>{
+ const home=mkdtempSync(join(tmpdir(),'dafeiyu-conversation-report-'));let f
+ try{
+  f=selfRecordFixture(home);f.ownerText('今天我们一起讨论了海边旅行的回忆。')
+  const text='今天聊到海边旅行，我对沿途的风景产生了好奇。'
+  const report=await f.remember.execute({memory_kind:'experience',text,importance:.55,tags:['海边旅行']})
+  assert.equal(report.ok,true);assert.equal(f.counts().ownerWrites,0);assert.deepEqual(f.memory.activeMemories(),[])
+  assert.match((await f.recall.execute({query:'海边旅行',memory_kind:'experience'})).context,/海边旅行/)
+  assert.equal(f.memory.list('海边旅行')[0].publicApproved,false)
+  assert.equal(f.memory.remove(report.id),true)
+  assert.equal((await f.recall.execute({query:'海边旅行',memory_kind:'experience'})).context,'')
+  assert.equal((await f.remember.execute({memory_kind:'experience',text})).ok,false)
+ }finally{f?.memory.stop();rmSync(home,{recursive:true,force:true})}
+ const source=readFileSync(new URL('../lib/long-term-memory.mjs',import.meta.url),'utf8')
+ assert.match(source,/日常相处中真正给你留下印象的交流经历或感受[\s\S]*?memory_kind=experience/)
+})

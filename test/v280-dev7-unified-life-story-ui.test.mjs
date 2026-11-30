@@ -64,7 +64,7 @@ test('action tree evidence follows a progressive route with live stage merged in
   assert.match(js,/class:'life-tree-active-branch'/)
   assert.match(js,/class:'life-tree-active-leaf'/)
   assert.match(js,/retiringAction\.classList\.add\('is-leaving'\)/)
-  assert.match(js,/life-tree-video-target'\)\?\.dataset\.since/)
+  assert.match(js,/life-tree-video-target'\)\?\.dataset\.galleryId/)
   assert.doesNotMatch(panel,/id="life-timeline-live-activity"/)
   assert.doesNotMatch(panel,/id="life-release-evidence-section"/)
   assert.match(panel,/id="life-video-attempt-panel"[^>]+hidden/)

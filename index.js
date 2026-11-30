@@ -2773,7 +2773,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
             note:String(perceptionHandoff?.video?.modelDescription||'').slice(0,380),
             analysis:parseMaybeJson(vision)?.description,boardReceipts:parseMaybeJson(vision)?.visionBoardReceipts,memoryWrite})
           if(result.ok!==true)log('Life 视觉回放图片未保存：'+String(result.reason||'unknown'))
-          else{log('Life 视觉回放：真实观察缓存已保存（12小时有效）');internal.onGallerySaved?.(result.id)}
+          else{stopLiveVideoObservation.recordGallery?.(result);log('Life 视觉回放：真实观察缓存已保存（12小时有效）');internal.onGallerySaved?.(result.id)}
         }
       }catch(error){log('Life 视觉回放图片异常：'+String(error.message||error).slice(0,100))}
     }
@@ -2868,8 +2868,9 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
               log('Life 批量局部深层附件：'+(detail.ok?'已写入 '+detail.memoryId:String(detail.reason||'write-failed')))}
           }catch{memoryWrite={status:'write-failed'};log('Life 真实局部复查记忆待补偿；不影响只读视觉回执')}
           if(focusCapture&&account===trustedLifeAccountTag()&&!accountBinding.status().blocked)try{
-            addLifeVideoGallery(stateDir,{account,bvid,captures:[focusCapture],verified:true,groupId:visualGroupId,
+            const saved=addLifeVideoGallery(stateDir,{account,bvid,captures:[focusCapture],verified:true,groupId:visualGroupId,
               phase:'focus',note:String(review.description||'').slice(0,380),analysis:visual?.description,boardReceipts:visual?.visionBoardReceipts,memoryWrite})
+            stop.recordGallery?.(saved)
           }catch(e){log('Life 局部图片展示副本保存失败：'+String(e?.message||e).slice(0,100))}
           return {ok:true,review}
         }})
@@ -3063,8 +3064,9 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
             }catch(e){log('Life 补看证据记账暂不可用：'+String(e?.message||e).slice(0,90))}
             if(!scopeCurrent(true,deepMemory))return {ok:false,reason:'video-read-no-longer-authorized'}
             if(focusCapture&&scopeCurrent(true,deepMemory))try{
-              addLifeVideoGallery(stateDir,{account,bvid,captures:[focusCapture],verified:true,
+              const saved=addLifeVideoGallery(stateDir,{account,bvid,captures:[focusCapture],verified:true,
                 phase:'focus',note:String(confirmed.description||'').slice(0,380),analysis:visual?.description,boardReceipts:visual?.visionBoardReceipts,memoryWrite:{status:memoryState,detailStatus:deepMemory.status,detailReason:deepMemory.reason}})
+              stopVideoObserve.recordGallery?.(saved)
             }catch(e){log('Life 指定时刻回放图片保存失败：'+String(e?.message||e).slice(0,100))}
             return {ok:true,bvid,source:'decoded-public-video-focus',status:'observed-new-window',
               anchorSeconds:plan.anchorSeconds,origin:plan.origin,review:confirmed,experienceState:memoryState,deepMemory,

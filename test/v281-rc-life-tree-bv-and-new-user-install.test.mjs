@@ -29,8 +29,8 @@ test('life action tree links only live verified-format BV and never invents a vi
   const server=read('index.js')
   assert.match(html,/id="life-tree-video-target"[^>]*hidden/)
   assert.match(ui,/currentVideoObservation\?\.bvid/)
-  assert.match(ui,/videoTarget\.hidden=!targetBv/)
-  assert.match(ui,/https:\/\/www\.bilibili\.com\/video\/['"]?\+targetBv/)
+  assert.match(ui,/videoTarget\.hidden=!displayBv/)
+  assert.match(ui,/https:\/\/www\.bilibili\.com\/video\/['"]?\+displayBv/)
   assert.match(server,/liveLifeActivity\.start\(\s*dryRun\?'video-observe-debug':'video-observe',initialLifeAccountTag,\s*\{maxAgeMs:10\*60_000,bvid\}\)/)
 })
 
