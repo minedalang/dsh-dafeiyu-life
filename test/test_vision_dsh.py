@@ -439,3 +439,29 @@ def test_dsh_real_layout_two_board_receipts_share_parser_and_cache(tmp_path):
     # A free-form overview, wrong identity or unavailable layout is never invented as a complete board.
     for bad_proof,bad_raw in [(proof,'VISION_DESC:\n第一张分镜展示了鸟类插图。'),({**proof,'boardLayouts':[]},raw),({**proof,'times':list(reversed(times))},raw)]:
         reports,complete=module._dsh_board_receipts(bad_proof,module._extract_final_vision_description(bad_raw)[0]);assert not complete
+
+
+def test_sampling_failure_receipt_survives_dsh_without_admitting_description(tmp_path):
+    env=configured(tmp_path)
+    def runner(argv,**kwargs):
+        Path(kwargs['env']['BILI_VISION_PROOF_FILE']).write_text(json.dumps({
+            'kind':'sampling-failure','status':'video_range_identity_mismatch','bvid':'BV1234567890',
+            'focus_window':None,'perception_source_requested':'adaptive','view_depth':'standard'}),encoding='utf8')
+        return SimpleNamespace(returncode=0,stdout=b'VISION_DESC: fake visual claim',stderr=b'')
+    with patch('preview_vision._record_vision_attempt',return_value=True):
+        result=module.describe_with_dsh('BV1234567890',tmp_path,env=env,runner=runner,perception_source='adaptive')
+    assert result['ok'] is False and result['status']=='video_range_identity_mismatch'
+    assert 'description' not in result
+    assert not list((tmp_path/'vision-cache').glob('*.json'))
+    assert not list((tmp_path/'vision-proof').glob('*.json'))
+
+def test_sampling_failure_receipt_scope_mismatch_cannot_be_image_proof(tmp_path):
+    env=configured(tmp_path)
+    def runner(argv,**kwargs):
+        Path(kwargs['env']['BILI_VISION_PROOF_FILE']).write_text(json.dumps({
+            'kind':'sampling-failure','status':'video_range_identity_mismatch','bvid':'BV1234567891',
+            'focus_window':None,'perception_source_requested':'adaptive','view_depth':'standard','times':[1.0]}),encoding='utf8')
+        return SimpleNamespace(returncode=0,stdout=b'VISION_DESC: fake visual claim',stderr=b'')
+    with patch('preview_vision._record_vision_attempt',return_value=True):
+        result=module.describe_with_dsh('BV1234567890',tmp_path,env=env,runner=runner,perception_source='adaptive')
+    assert result['ok'] is False and result['status']=='no_images_confirmed'

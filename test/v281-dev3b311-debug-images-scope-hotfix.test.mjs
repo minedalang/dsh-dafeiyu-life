@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 import {verifyEpisodeVideoVisual} from '../lib/life-episode-video-visual.mjs'
-import {explainVideoVisionFailure} from '../lib/video-visual-failure.mjs'
+import {explainVideoVisionFailure,videoObservationOutcome,videoReadDiagnostic} from '../lib/video-visual-failure.mjs'
 
 // Execute the actual production function body against fully mocked, read-only
 // tool receipts. A text-only / regex assertion cannot detect a block-scoped
@@ -24,7 +24,7 @@ function mockWatch({vision=true,dryRun=true}={}){
     cfg:{masterEnabled:true,visionEnabled:vision,transcribe:false},
     videoVisionState:{epoch:'fixture-epoch'},videoVisionCurrent:epoch=>epoch==='fixture-epoch'&&vision,
     videoDebugJob:currentJob,videoDebugExpiry:1800000,lastLifeVideoDebug:null,stateDir:'/tmp/stub',
-    lastLifeVisionActivity:null,readProductionVisionStatus:()=>null,explainVideoVisionFailure,verifyEpisodeVideoVisual,
+    lastLifeVisionActivity:null,readProductionVisionStatus:()=>null,explainVideoVisionFailure,verifyEpisodeVideoVisual,videoObservationOutcome,videoReadDiagnostic,
     videoDebugAccount:()=> 'owner',trustedLifeAccountTag:()=> 'account-tag',refreshCfg:()=>{},
     hasCredential:()=>true,validBv:x=>x===bv,
     call:async(name,args)=>{

@@ -36,7 +36,7 @@ test('actual Life path initiates independent read before Promise.all speech awai
   assert.ok(body.indexOf('await Promise.all(tasks)')<body.indexOf('vision=await visualPromise'));
   assert.match(body,/const earlyVisionPlan=visionDecision\(\{enabled:cfg\.visionEnabled===true/);
   assert.match(body,/willInvokeVision=earlyVisionPlan\.attempt/);
-  assert.match(body,/speechAttempt,\s*phaseDiagnostics:/);
+  assert.match(body,/speechAttempt,\s*\.\.\.\(.*?visualOutcome:videoObservationOutcome.*?\),\s*phaseDiagnostics:/);
   assert.ok(!body.includes('await call(\'bili_preview_vision\', {'), 'no second serial first-pass visual invocation');
 });
 

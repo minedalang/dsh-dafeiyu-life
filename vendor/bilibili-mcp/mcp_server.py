@@ -1814,14 +1814,29 @@ async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focu
                     result = await asyncio.to_thread(_fetch_preview_frames_reserved, bvid,
                         focus['startSeconds'] if focus else None,focus['endSeconds'] if focus else None,perception_source,view_depth,budget_override)
                     video_vision_checkpoint()
+                    def report_sampling_failure(result):
+                        from vision_dsh import video_sampling_failure_code
+                        from preview_vision import record_vision_event
+                        status=video_sampling_failure_code(result.get('status'))
+                        record_vision_event(_DUTY_HOME,bvid,status,source='video_agent_frames',ok=False,mcp_source_sha256=_MCP_SOURCE_SHA256)
+                        proof_file=os.environ.get('BILI_VISION_PROOF_FILE','')
+                        if proof_file:
+                            try:
+                                proof_path=Path(proof_file).resolve()
+                                if proof_path.parent==(_DUTY_HOME/'vision-proof').resolve() and re.fullmatch(r'[a-f0-9]{32}\.json',proof_path.name):
+                                    # Never overwrite a previously returned image proof.
+                                    with proof_path.open('x',encoding='utf8') as stream:
+                                        json.dump({'kind':'sampling-failure','status':status,'bvid':bvid,'focus_window':focus,
+                                            'perception_source_requested':perception_source,'view_depth':view_depth},stream,ensure_ascii=False)
+                            except OSError:pass
+                        return json.dumps(result,ensure_ascii=False)
                     if not result.get('ok'):
-                        return json.dumps(result, ensure_ascii=False)
+                        return report_sampling_failure(result)
                     frames = result.pop('frames', [])
                     from preview_vision import _frame_payload_metrics, record_vision_event
                     payload=_frame_payload_metrics(frames)
                     if payload is None:
-                        record_vision_event(_DUTY_HOME,bvid,'no_frames',source='video_agent_frames',ok=False,mcp_source_sha256=_MCP_SOURCE_SHA256)
-                        return json.dumps({'ok':False,'status':'no_frames','error':'未取得完整非空图片帧'},ensure_ascii=False)
+                        return report_sampling_failure({'ok':False,'status':'no_frames','error':'未取得完整非空图片帧'})
                     if isinstance(result.get('sampling'),dict):result['sampling'].update(payload)
                     result['status']='frames_ready'
                     result['mode']='reuse_video_model'
@@ -1859,7 +1874,7 @@ async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focu
             except VideoVisionPaused:
                 return json.dumps(video_vision_paused_result(),ensure_ascii=False)
             except Exception as e:
-                return json.dumps({'ok':False,'error':'预览视觉分析失败：'+str(e)[:180]},ensure_ascii=False)
+                return json.dumps({'ok':False,'status':'vision_execution_failed','error':'预览视觉分析失败：'+str(e)[:180]},ensure_ascii=False)
     except VideoVisionPaused:
         return json.dumps(video_vision_paused_result(),ensure_ascii=False)
 

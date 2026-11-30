@@ -237,7 +237,7 @@ class NativeProductionAdapterTests(unittest.TestCase):
             try: yield lambda result: receipts.append(result)
             finally: active.pop()
         with TemporaryDirectory() as home, fake_llama([reply(cells())]) as (port, seen), patch.object(av, 'acquire_adaptive_frames', side_effect=lambda *a, **kw: fake_frames([board(0)])), patch.object(pv, '_capture_actual_video_images', return_value=None):
-            ns=dict(os=os,re=re,json=json,asyncio=asyncio,_guard=lambda *_:None,_DUTY_HOME=Path(home),_VISION_BVS_PER_RUN=set(),_owner_debug_stage=lambda *_:None,shared_read_budget=reserve,public_read_reservation=reserve,_record_production_vision_attempt=lambda *a:attempts.append(a))
+            ns=dict(os=os,re=re,json=json,asyncio=asyncio,_guard=lambda *_:None,_DUTY_HOME=Path(home),_VISION_BVS_PER_RUN=set(),_owner_debug_stage=lambda *_:None,shared_read_budget=reserve,public_read_reservation=reserve,_record_production_vision_attempt=lambda *a:attempts.append(a),_MCP_SOURCE_SHA256=__import__('hashlib').sha256((Path(__file__).resolve().parents[1]/'vendor/bilibili-mcp/mcp_server.py').read_bytes()).hexdigest())
             exec(compile(ast.Module(body=[fn],type_ignores=[]),'mcp-test','exec'),ns)
             env=dict(BILI_VISION_ENABLED='1',BILI_VISION_MODE='independent_local',BILI_VISION_PROVIDER='llama.cpp',BILI_VISION_MODEL='qwen3.5:2b',BILI_MCP_TOOLS='bili_preview_vision',BILI_JS_MCP_ADAPTER='0',DSH_NATIVE_VISION_PORT=str(port),DSH_NATIVE_VISION_KEY='a'*64,DSH_NATIVE_VISION_MODEL='qwen3.5-2b')
             with patch.dict(os.environ,dict(env,DSH_NATIVE_VISION_KEY=''),clear=True):

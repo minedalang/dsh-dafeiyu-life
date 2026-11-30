@@ -735,6 +735,8 @@ mainSessionWorkRead141["内部读取：主 Agent 理解语境，原工具/账号
 mainSessionWorkBinding135 --> mainSessionWorkRead141
 mainSessionWorkCommand135 --> mainSessionWorkBinding135 --> mainSessionWorkScope135
 mainSessionWorkBinding135 -->|普通模式| intentions
+
+%% dev.156: 原运行活动接收本次视觉失败/证据结果；主 Session 与行动树投影脱敏失败原因，原账号限期实际采样与正式图库分离。
 ```
 
 ## 二、八类候选细目
@@ -1152,6 +1154,8 @@ mainSessionWorkRead141["强制内部读取：统一 Agent 自选工具，真实�
 mainSessionWorkRead141 --> verified
 ordinaryObservationPhase135 -->|同一观察阶段| verified
 mainSessionWorkScope135 -->|强制工作委托| intentions
+
+%% dev.156: 原运行活动接收本次视觉失败/证据结果；主 Session 与行动树投影脱敏失败原因，原账号限期实际采样与正式图库分离。
 ```
 
 ## 三、可信回执与记忆闭环
@@ -1633,6 +1637,8 @@ ordinaryObservationPhase135 --> verified
 %% @code recallCursorPhase135 | lib/long-term-memory.mjs | grantRecallContinuation
 recallCursorPhase135["同一深层详情的签名 nextCursor 连续页：固定目标与账号，逐页前进"]
 recallCursorPhase135 --> verified
+
+%% dev.156: 原运行活动接收本次视觉失败/证据结果；主 Session 与行动树投影脱敏失败原因，原账号限期实际采样与正式图库分离。
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -2075,4 +2081,6 @@ mainSessionWorkExecution135["/fishforce 多工具连续执行：内部读取无�
 ordinaryProgressiveOutcome135["普通模式阶段拒绝/延期：保留此前成果，不回滚，不换工具绕过"]
 mainSessionWorkExecution135 --> episode
 ordinaryProgressiveOutcome135 --> episode
+
+%% dev.156: 原运行活动接收本次视觉失败/证据结果；主 Session 与行动树投影脱敏失败原因，原账号限期实际采样与正式图库分离。
 ```
