@@ -128,6 +128,7 @@ test('runtime scheduler endpoint reports the actual timer without ensureStarted 
  assert.equal(simple.output.readUInt32LE(0),0x04034b50)
  assert.match([...unzipEntries(simple.output).values()].map(x=>x.toString()).join('\n'),/API_RAW_DUTY_LOG/)
  assert.equal((await request('runtime-diagnostics-export',{method:'POST',body:{confirmation:'EXPORT_PRIVATE_DIAGNOSTICS'},origin:'https://example.invalid'})).code,403)
+ assert.equal((await request('runtime-diagnostics-export',{method:'POST',body:{confirmation:'EXPORT_PRIVATE_MEMORY_DIAGNOSTICS'},origin:'https://example.invalid'})).code,403)
  assert.equal((await request('runtime-diagnostics-export',{method:'POST',body:{confirmation:'not-confirmed'}})).code,400)
  if(process.platform!=='win32')assert.equal((await request('runtime-diagnostics-export',{method:'POST',body:{confirmation:'EXPORT_PRIVATE_DIAGNOSTICS'}})).code,503)
 
@@ -281,12 +282,12 @@ test('runtime log page shows only the latest 80 events inside a bounded internal
  assert.equal(summary.rows.length,80);assert.equal(summary.omitted,40);assert.equal(summary.rows[0].time,'2026-11-29T12:01:59Z')
  const html=readFileSync(join(root,'lib','management-console.html'),'utf8')
  assert.match(html,/\.runtime-log-list\{[^}]*max-height:min\(54vh,520px\)[^}]*overflow-y:auto/)
- assert.match(html,/id="report-export" type="button">导出简单日志/);assert.match(html,/id="report-export-full" type="button">导出完整日志/)
- assert.doesNotMatch(html,/导出运行日志摘要|导出完整诊断 ZIP/)
+ assert.match(html,/id="report-export" type="button">导出简单日志/);assert.match(html,/id="report-export-full" type="button" class="primary">完整运行诊断/)
+ assert.match(html,/id="report-export-private" type="button">完整私人诊断/);assert.doesNotMatch(html,/导出运行日志摘要|导出完整诊断 ZIP/)
  const js=readFileSync(join(root,'lib','management-console.js'),'utf8')
  assert.match(js,/runtime-logs-export/);assert.match(js,/dafeiyu-simple-logs\.zip/)
- assert.match(js,/导出运行日志、业务记录和近期视觉诊断记录，打包为 ZIP；不包含私信和记忆/)
- assert.doesNotMatch(js,/包含私信、业务记录和记忆等私密信息|沿用原导出器的凭据排除规则/)
+ assert.match(js,/排除私信和私人记忆文件/);assert.match(js,/包含私信正文、私人记忆、关系、业务记录和实时调度诊断/)
+ assert.match(js,/EXPORT_PRIVATE_MEMORY_DIAGNOSTICS/);assert.match(exporter,/BILI_EXPORT_MANAGEMENT_PRIVATE/)
 })
 
 test('binary evidence opt-in retains resource files without enabling auth or cache export',async t=>{
@@ -373,11 +374,13 @@ test('runtime severity follows event outcomes, not diagnostic zero counters or a
 
 
 test('management exporter reuses original payload with bounded live snapshot and cleans private temporary files',async t=>{
- const dir=mkdtempSync(join(tmpdir(),'dafeiyu-management-export-test-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));const script=join(dir,'export.bat');writeFileSync(script,exporter);let temporary;
+ const dir=mkdtempSync(join(tmpdir(),'dafeiyu-management-export-test-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));const script=join(dir,'export.bat');writeFileSync(script,exporter);let temporary,expectedPrivate=false;
  const zip=Buffer.from('504b03041400000000000000210083dcefb70100000001000000010000007831504b010214001400000000000000210083dcefb7010000000100000001000000000000000000000000000000000078504b050600000000010001002f000000200000000000','hex');
  const snapshot={ok:true,schemaVersion:1,observedAt:1800000000000,pluginVersion:'2.8.3-dev.42',interaction:{ownerPriority:{idleSeconds:60,activeSeconds:30,checks:3,secret:'PRIVATE_SNAPSHOT'}}};
- const fake=(exe,args,opts)=>{assert.match(exe,/WindowsPowerShell/);assert.equal(opts.shell,false);assert.equal(opts.env.BILI_EXPORT_SCRIPT,script);assert.equal(opts.env.BILI_EXPORT_ROOT,dir);assert.equal(opts.env.BILI_EXPORT_FULL_MEMORY,'0');assert.equal(opts.env.BILI_EXPORT_EXCLUDE_PRIVATE,'1');assert.equal(opts.env.BILI_EXPORT_BINARY_EVIDENCE,'0');assert.equal(opts.env.BILI_EXPORT_STATUS_URL,'');assert.match(args.at(-1),/POWERSHELL_PAYLOAD_BEGIN/);temporary=opts.env.BILI_EXPORT_DIR;assert.deepEqual(JSON.parse(readFileSync(opts.env.BILI_EXPORT_LIVE_SNAPSHOT_FILE,'utf8')),snapshot);const child=new EventEmitter();child.kill=()=>{};queueMicrotask(()=>{writeFileSync(join(temporary,'bili-duty-logs-20261127-211151-532.zip'),zip);child.emit('close',0)});return child};
+ const fake=(exe,args,opts)=>{assert.match(exe,/WindowsPowerShell/);assert.equal(opts.shell,false);assert.equal(opts.env.BILI_EXPORT_SCRIPT,script);assert.equal(opts.env.BILI_EXPORT_ROOT,dir);assert.equal(opts.env.BILI_EXPORT_FULL_MEMORY,expectedPrivate?'1':'0');assert.equal(opts.env.BILI_EXPORT_EXCLUDE_PRIVATE,expectedPrivate?'0':'1');assert.equal(opts.env.BILI_EXPORT_MANAGEMENT_PRIVATE,expectedPrivate?'1':'0');assert.equal(opts.env.BILI_EXPORT_BINARY_EVIDENCE,'0');assert.equal(opts.env.BILI_EXPORT_STATUS_URL,'');assert.match(args.at(-1),/POWERSHELL_PAYLOAD_BEGIN/);temporary=opts.env.BILI_EXPORT_DIR;assert.deepEqual(JSON.parse(readFileSync(opts.env.BILI_EXPORT_LIVE_SNAPSHOT_FILE,'utf8')),snapshot);const child=new EventEmitter();child.kill=()=>{};queueMicrotask(()=>{writeFileSync(join(temporary,'bili-duty-logs-20261127-211151-532.zip'),zip);child.emit('close',0)});return child};
  const result=await collectManagementDiagnostics({root:dir,script,snapshot,platform:'win32',spawnProcess:fake});assert.deepEqual(result.bytes,zip);assert.equal(existsSync(temporary),false);
+ expectedPrivate=true;const privateResult=await collectManagementDiagnostics({root:dir,script,snapshot,profile:'private',platform:'win32',spawnProcess:fake});assert.deepEqual(privateResult.bytes,zip);assert.equal(existsSync(temporary),false);
+ await assert.rejects(collectManagementDiagnostics({root:dir,script,snapshot,profile:'unknown',platform:'win32',spawnProcess:()=>assert.fail('invalid profile spawned')}),/未知诊断/);
  await assert.rejects(collectManagementDiagnostics({root:dir,script,snapshot,platform:'linux',spawnProcess:()=>assert.fail('unsupported platform spawned')}),/不支持/);
  const snapshotFile=join(dir,'snapshot.json');writeFileSync(snapshotFile,JSON.stringify(snapshot));const {read}=await helper(t,'',{snapshotFile});const live=read('live-status-snapshot.json');assert.equal(live.captureSource,'management-local');assert.equal(live.ownerPriority.idleSeconds,60);assert.equal(live.ownerPriority.activeSeconds,30);assert.doesNotMatch(JSON.stringify(live),/PRIVATE_SNAPSHOT/);
 });

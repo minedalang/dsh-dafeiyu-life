@@ -1849,6 +1849,13 @@
       "newCheck": "assert.match(js,/if\\(q\\)\\$\\('neural-view-mode'\\)\\.value='search'/);",
       "date": "2026-11-28",
       "reason": "Maintainer requests 3D memory points on search; explicit focus view remains and its pagination tests are preserved."
+    },
+    {
+      "file": "v271-topnav-life-ui-trial.test.mjs",
+      "oldCheck": "assert.equal((html.match(/src=\"\\/api\\/bili-duty\\/life-character\\.png\"/g)||[]).length,3);",
+      "newCheck": "assert.equal((html.match(/src=\"\\/api\\/bili-duty\\/life-character\\.png\"/g)||[]).length,1);",
+      "date": "2026-11-30",
+      "reason": "Maintainer approved one shared role banner across operational tabs. The remaining non-shared illustration is onboarding only; the canonical shared stage has its own exactly-one assertion."
     }
   ]
 }

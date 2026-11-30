@@ -52,14 +52,17 @@ test('Fish Life is the only animated fish and the one live status container',()=
  const start=html.indexOf('<section id="panel-life-agent"'),end=html.indexOf('<div class="life-now-timeline life-behavior-timeline"',start)
  assert.ok(start>=0&&end>start,'exact Life panel boundaries')
  const panel=html.slice(start,end)
+ const shared=html.match(/<div id="shared-life-banner"[^\r\n]+/)[0]
  assert.ok(panel.length>0)
  for(const id of ['life-now-title','life-now-detail','life-now-time','life-integration-refresh']){
-  assert.equal((panel.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id)
+  assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id)
+  assert.ok(shared.includes('id="'+id+'"'));assert.ok(!panel.includes('id="'+id+'"'))
  }
- assert.equal((panel.match(/src="\/api\/bili-duty\/life-character\.png"/g)||[]).length,1,'only one fish illustration')
+ assert.equal((shared.match(/src="\/api\/bili-duty\/life-character\.png"/g)||[]).length,1,'only one fish illustration')
  assert.doesNotMatch(panel,/fish-scene|fish-avatar|life-now-stage|life-now-refresh/)
- assert.match(panel,/FISH LIFE · 实时生活大动画/)
- assert.match(panel,/aria-live="polite"/)
+ assert.match(shared,/FISH LIFE · 管理中心/)
+ assert.doesNotMatch(panel,/src="\/api\/bili-duty\/life-character\.png"/)
+ assert.match(shared,/aria-live="polite"/)
  assert.match(js,/setInterval\(\(\)=>\{void reconcileVisibleLife\(\);void refreshPluginStatus\(\{background:true\}\)\},4000\)/)
  assert.match(js,/Promise\.all\(\[refreshLiveNow\(\),loadLifeIntegration\(\),loadUnifiedLifeSettings\(\)\]\)/)
  assert.doesNotMatch(js,/\$\('life-now-refresh'\)/)
