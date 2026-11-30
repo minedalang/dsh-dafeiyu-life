@@ -55,7 +55,7 @@ class VideoRecoveryTrafficTests(unittest.TestCase):
         def sparse(url,path,size,windows,budget,**kw):
             self.assertEqual(budget,30*MB)
             count_bytes('original',5*MB)
-            return 5*MB, windows, 6
+            return 5*MB, windows, 6, size
         receipt,calls=self.run_task(full=full,sparse=sparse)
         self.assertEqual(receipt['sampling']['download_mode'],'indexed-mp4-byte-ranges')
         self.assertEqual(receipt['sampling']['input_bytes'],25*MB)
@@ -72,15 +72,16 @@ class VideoRecoveryTrafficTests(unittest.TestCase):
         def dash(source,folder,windows,focus,budget,**kw):
             self.assertEqual(budget,45*MB)
             count_bytes('original',4*MB)
-            return [(Path(folder)/'fragment.mp4',1.,2.,0.)],4*MB,2,120*MB
+            from PIL import Image
+            return [(Path(folder)/'fragment.mp4',1.,2.,0.)],4*MB,2,120*MB,[[Image.new('RGB',(192,108),'gray')]]
         receipt,calls=self.run_task(full=full,sparse=sparse,dash=dash)
         self.assertEqual(receipt['sampling']['source_type'],'bili-public-playurl-dash')
         self.assertEqual(receipt['sampling']['input_bytes'],9*MB)
         self.assertEqual(receipt['sampling']['source_attempts'],['durl-complete','durl-mp4-indexed','dash-indexed'])
         self.assertTrue(any(x[0]=='playurl' and x[1].get('force_dash') for x in calls))
 
-    def test_bad_identity_or_platform_block_never_switches_track(self):
-        for code in ('platform_rate_limited','video_range_identity_mismatch','video_network_budget_exhausted'):
+    def test_platform_or_budget_block_never_switches_track(self):
+        for code in ('platform_rate_limited','video_identity_mismatch','video_network_budget_exhausted'):
             with self.subTest(code=code):
                 def full(*a,**kw):
                     raise av.AdaptiveUnavailable('video_download_timeout')

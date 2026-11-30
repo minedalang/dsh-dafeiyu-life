@@ -76,7 +76,7 @@ class OfficialDynamicStreamTests(unittest.TestCase):
             if url==PRIMARY: raise av.AdaptiveUnavailable('dash_range_probe_failed')
             if url==BACKUP: raise av.AdaptiveUnavailable('dash_range_probe_http_error')
             return (98765,'etag','')
-        def fake_media(url,*args):
+        def fake_media(url,*args,**kwargs):
             self.assertEqual(url,FALLBACK)
             raise RuntimeError('reached authorized backup before any media download')
         with patch.object(av,'_dash_probe_size',side_effect=probe),\
@@ -85,10 +85,10 @@ class OfficialDynamicStreamTests(unittest.TestCase):
                 av._download_dash_samples(source,'/tmp',[],None,24*1048576)
         self.assertEqual(attempted,[PRIMARY,BACKUP,FALLBACK])
 
-    def test_platform_limit_or_identity_mismatch_does_not_retry(self):
+    def test_platform_limit_or_source_rejection_does_not_retry(self):
         source={'kind':'dash','url':PRIMARY,'urls':[PRIMARY,BACKUP,FALLBACK],
                 'initial':(0,934),'index':(935,4250)}
-        for code in ('platform_rate_limited','video_range_identity_mismatch','video_source_ip_rejected'):
+        for code in ('platform_rate_limited','video_source_ip_rejected','video_network_budget_exhausted'):
             called=[]
             def probe(url):
                 called.append(url)

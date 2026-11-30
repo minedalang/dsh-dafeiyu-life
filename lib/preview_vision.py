@@ -1783,7 +1783,11 @@ def _analyze_perception_impl(bvid, home, *, perception_source='preview', enabled
         if not exc.fallback:
             explanations = {
                 'video_range_not_supported':'视频 CDN 不支持字节 Range；已停止，未冒认真实画面，也未降级为三张低清图。',
-                'video_range_identity_mismatch':'CDN 分段内容身份或大小不一致；为防止混合不同文件，已停止。',
+                'video_range_identity_mismatch':'CDN 分段内容身份不一致；本次官方来源恢复未完成。',
+                'video_range_header_invalid':'CDN 未返回有效的字节区间头。',
+                'video_range_offset_mismatch':'CDN 返回的字节区间与请求不符。',
+                'video_range_total_changed':'同一临时采样中视频总大小改变，已丢弃该来源数据。',
+                'video_range_etag_changed':'同一临时采样中视频资源标识改变，已丢弃该来源数据。',
                 'video_network_budget_exhausted':'分段网络读取已达到本档单视频预算；未取得足够可信画面。',
                 'video_window_budget_insufficient':'本档单视频预算不足以覆盖所选真实画面窗口；未改用三张低清预览。',
                 'video_range_container_unsupported':'该流的容器暂不支持可信随机时间分段解码；不会假称深入观看成功。',

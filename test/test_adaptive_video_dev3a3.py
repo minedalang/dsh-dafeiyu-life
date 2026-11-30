@@ -124,8 +124,11 @@ class AdaptiveTests(unittest.TestCase):
             self.assertEqual(result,2048)
             self.assertEqual((Path(tmp)/'public.mp4').stat().st_size,2048)
             self.assertNotIn('Cookie',opener.assert_value[0].headers)
-            with self.assertRaisesRegex(av.AdaptiveUnavailable,'video_size_mismatch'):
-                av._download_video(url, Path(tmp)/'another.mp4',2000)
+            self.assertEqual(av._download_video(url, Path(tmp)/'another.mp4',2000),2048)
+            # API hints may differ, but the actual HTTP body must match its own length.
+            with patch.object(Body,'headers',{'Content-Length':'2050'}):
+                with self.assertRaisesRegex(av.AdaptiveUnavailable,'video_range_length_mismatch'):
+                    av._download_video(url, Path(tmp)/'truncated.mp4',2000)
             self.assertFalse((Path(tmp)/'stolen.mp4').exists())
         self.assertEqual(request.Request(url).full_url,url)
 

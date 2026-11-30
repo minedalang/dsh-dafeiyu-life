@@ -40,7 +40,7 @@ class Opener:
         assert 'Cookie' not in req.headers and 'Authorization' not in req.headers
         a,b=map(int,req.headers['Range'].removeprefix('bytes=').split('-'))
         self.calls.append((a,b))
-        return Response(self.data,a,b,bad=('identity' if self.bad=='identity' and len(self.calls)>1 else self.bad if self.bad!='identity' else ''),etag='"changed"' if self.etag_change and len(self.calls)>1 else '"same"')
+        return Response(self.data,a,b,bad=('identity' if self.bad=='identity' and len(self.calls)>2 else self.bad if self.bad!='identity' else ''),etag='"changed"' if self.etag_change and len(self.calls)>2 else '"same"')
 
 @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'requires local ffmpeg')
 class EndToEndDash(unittest.TestCase):
@@ -62,7 +62,7 @@ class EndToEndDash(unittest.TestCase):
     def test_four_time_ranges_decode_real_frames_not_full_download(self):
         opener=Opener(self.data)
         with tempfile.TemporaryDirectory() as tmp,patch.object(av.request,'build_opener',return_value=opener):
-            jobs,downloaded,_,size=av._download_dash_samples(self.source,tmp,[(3,6),(13,16),(23,26),(33,36)],None,1_048_576)
+            jobs,downloaded,_,size,_=av._download_dash_samples(self.source,tmp,[(3,6),(13,16),(23,26),(33,36)],None,1_048_576)
             self.assertEqual(len(jobs),4)
             self.assertLess(downloaded,len(self.data))
             self.assertEqual(size,len(self.data))
@@ -86,7 +86,7 @@ class EndToEndDash(unittest.TestCase):
         opener=Opener(self.data)
         focus={'startSeconds':15.2,'endSeconds':24.4}
         with tempfile.TemporaryDirectory() as tmp,patch.object(av.request,'build_opener',return_value=opener):
-            jobs,_,_,_=av._download_dash_samples(self.source,tmp,[(15.2,24.4)],focus,1_048_576)
+            jobs,_,_,_,_=av._download_dash_samples(self.source,tmp,[(15.2,24.4)],focus,1_048_576)
             self.assertTrue(jobs)
             for filename,start,length,offset in jobs:
                 self.assertGreaterEqual(start,focus['startSeconds'])
@@ -100,6 +100,39 @@ class EndToEndDash(unittest.TestCase):
                     av._download_dash_samples(self.source,tmp,[(3,5)],None,1_048_576)
                 self.assertFalse(caught.exception.fallback)
                 self.assertLess(sum(b-a+1 for a,b in opener.calls),len(self.data))
+    def test_official_backup_independently_decodes_different_size_after_range_conflict(self):
+        from video_traffic import traffic_scope, original_bytes
+        backup=URL.replace('/mock/', '/backup/')
+        # A different valid representation may include an extra trailing free box.
+        first=self.data
+        second=first+b'\x00\x00\x00\x0cfreedata'
+        calls=[]
+        class SwitchingOpener:
+            def open(self,req,timeout):
+                url=req.full_url
+                a,b=map(int,req.headers['Range'].removeprefix('bytes=').split('-'))
+                calls.append((url,a,b))
+                primary=url==URL
+                count=sum(x[0]==url for x in calls)
+                payload=first if primary else second
+                r=Response(payload,a,b,bad='identity' if primary and count==3 else '',
+                           etag='"primary"' if primary else '"backup"')
+                r.url=url
+                r.headers['Last-Modified']=f'changed-{count}'
+                return r
+        source={**self.source,'urls':[URL,backup]}
+        with tempfile.TemporaryDirectory() as tmp,patch.object(av.request,'build_opener',return_value=SwitchingOpener()),traffic_scope(None):
+            attempts=[]
+            jobs,selected,_,size,images=av._download_dash_samples(source,tmp,[(3,6)],None,1_048_576,
+                decode_deadline=av.time.monotonic()+40,source_attempts=attempts)
+            self.assertEqual(size,len(second))
+            self.assertEqual(attempts,['dash-indexed','dash-indexed'])
+            self.assertGreater(original_bytes(),selected)
+            self.assertLessEqual(original_bytes(),1_048_576)
+            self.assertEqual(len(list(Path(tmp).glob('dash-attempt-*'))),1)
+            self.assertTrue(jobs and images and images[0])
+            self.assertTrue(any(url==backup for url,_,_ in calls))
+
     def test_budget_cannot_partially_fetch_fragment(self):
         opener=Opener(self.data)
         with tempfile.TemporaryDirectory() as tmp,patch.object(av.request,'build_opener',return_value=opener):
