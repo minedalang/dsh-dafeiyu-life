@@ -36,6 +36,10 @@ import hashlib
 import hmac
 import inspect
 from functools import wraps
+try:
+    _MCP_SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+except OSError:
+    _MCP_SOURCE_SHA256 = None
 def _hidden_windows_child():
     # Used by MCP memory/ASR/DSH subprocesses: preserve stdio-compatible
     # CREATE_NO_WINDOW policy. These are NOT offline decoder processes.
@@ -1757,7 +1761,7 @@ async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focu
                     _record_production_vision_attempt(result, 'independent_local', os.environ.get('BILI_VISION_MODEL', ''), capture_for_debug)
                     record_vision_event(_DUTY_HOME,bvid,result.get('status','vision_error'),
                                         source='adaptive_local_result' if perception_source=='adaptive' else 'independent_local_result',
-                                        ok=result.get('ok'),error=result.get('error') or result.get('cacheErrorCode') or '',times=result.get('times'))
+                                        ok=result.get('ok'),error=result.get('error') or result.get('cacheErrorCode') or '',times=result.get('times'),mcp_source_sha256=_MCP_SOURCE_SHA256)
                     return json.dumps(result,ensure_ascii=False)
                 if mode == 'independent_dsh':
                     from preview_vision import record_vision_event
@@ -1802,7 +1806,7 @@ async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focu
                     _record_production_vision_attempt(result, 'independent_dsh', os.environ.get('BILI_VISION_DSH_MODEL', ''), capture_for_debug)
                     record_vision_event(_DUTY_HOME,bvid,result.get('status','vision_error'),
                                         source='independent_dsh_result',ok=result.get('ok'),
-                                        error=result.get('error',''),times=result.get('times'))
+                                        error=result.get('error',''),times=result.get('times'),mcp_source_sha256=_MCP_SOURCE_SHA256)
                     return json.dumps(result,ensure_ascii=False)
                 if mode == 'reuse_video_model' and os.environ.get('BILI_VISION_CHILD') == '1':
                     # MCP SDK translates real image blocks to the video model route through DSH's
@@ -1813,8 +1817,12 @@ async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focu
                     if not result.get('ok'):
                         return json.dumps(result, ensure_ascii=False)
                     frames = result.pop('frames', [])
-                    if not frames:
-                        return json.dumps({'ok':False,'status':'no_frames','error':'未取得图片帧'},ensure_ascii=False)
+                    from preview_vision import _frame_payload_metrics, record_vision_event
+                    payload=_frame_payload_metrics(frames)
+                    if payload is None:
+                        record_vision_event(_DUTY_HOME,bvid,'no_frames',source='video_agent_frames',ok=False,mcp_source_sha256=_MCP_SOURCE_SHA256)
+                        return json.dumps({'ok':False,'status':'no_frames','error':'未取得完整非空图片帧'},ensure_ascii=False)
+                    if isinstance(result.get('sampling'),dict):result['sampling'].update(payload)
                     result['status']='frames_ready'
                     result['mode']='reuse_video_model'
                     result['notice']='仅为所选来源稀疏画面，未验证完整播放、音频或完整剧情。'
@@ -1843,6 +1851,7 @@ async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focu
                         blocks.append(TextContent(type='text',text=f'视频分镜图 {i+1}/{len(frames)}：采样时刻 {frame.get("tile_times",[frame["second"]])} 秒；布局 {frame.get("grid_rows",1)} 行 × {frame.get("grid_cols",1)} 列，实际 {frame.get("tile_count",1)} 格（来源：{result.get("image_source")}）'))
                         blocks.append(ImageContent(type='image', mimeType='image/jpeg',
                                                    data=base64.b64encode(frame['bytes']).decode('ascii')))
+                    record_vision_event(_DUTY_HOME,bvid,'frames_ready',source='mcp_image_blocks',ok=True,times=result.get('times'),payload_metrics=payload,mcp_source_sha256=_MCP_SOURCE_SHA256)
                     return CallToolResult(content=blocks)
                 result=await asyncio.to_thread(analyze_perception,bvid,_DUTY_HOME,perception_source=perception_source)
                 video_vision_checkpoint()

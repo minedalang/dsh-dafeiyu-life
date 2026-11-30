@@ -52,6 +52,7 @@ test('source diagnostics are bounded enums and do not claim exact model billing'
     {attemptKind:'reused-cache',modelRun:'cache-hit-reported',verification:'verified'})
   assert.deepEqual(visualAttemptDiagnostic({action:'focus_video',status:'analyzed',verified:true}),
     {attemptKind:'new-focus-evidence',modelRun:'analysis-reported',verification:'verified'})
+  assert.equal(visualAttemptDiagnostic({action:'observe_video',status:'no_frames'}).modelRun,'not-invoked')
   assert.equal(visualAttemptDiagnostic({action:'observe_video',status:'bad',previousFailure:true}).attemptKind,'retry-after-failure')
   assert.equal(visualAttemptDiagnostic({action:'observe_video',status:'vision_incomplete',modelAttempted:true}).modelRun,'attempt-reported')
   assert.equal(visualAttemptDiagnostic({action:'observe_video',existingMemory:true}).modelRun,'not-invoked')
