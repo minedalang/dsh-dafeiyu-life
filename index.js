@@ -2161,7 +2161,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       const privateRead=registeredTool?.disclosure==='private'
       const rolePrivate=privateRead&&sessionIntegration.getCapabilities()?.persona===true
       const privateTurn=privateRead?longTermMemory?.capturePrivateRead(exec?.agent):null
-      const present=result=>safe(rolePrivate?projectBoundPrivateReadForRole(result,privateTurn):result)
+      const present=result=>safe(rolePrivate?projectBoundPrivateReadForRole(result,privateTurn,spec.name):result)
       if(!platformReady())return present({ok:false,blocked:true,error:platformMessage()});
       if(!integrationAvailable())return present({ok:false,blocked:true,error:'模式切换待重启或不可用'});
       if(spec.name!=='bili_read_dm'&&registeredLifeTool('main-session',spec.name)?.disclosure==='private'){
@@ -7592,7 +7592,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     defineTool:(options)=>defineTool({...options,async execute(...args){
       const rolePrivate=sessionIntegration.getCapabilities()?.persona===true&&(registeredLifeTool('main-session',options.name)?.disclosure==='private'||options.name==='dafeiyu_share_observation')
       const turn=rolePrivate?longTermMemory?.captureBoundPrivateRead?.():null
-      const present=result=>rolePrivate?projectBoundPrivateReadForRole(result,turn):result
+      const present=result=>rolePrivate?projectBoundPrivateReadForRole(result,turn,options.name):result
       if(!integrationAvailable())return present({ok:false,blocked:true,error:'模式切换待重启或不可用'})
       const localMemory=['dafeiyu_remember','dafeiyu_memory_recall','dafeiyu_life_recall'].includes(options.name)
       if(!platformReady()&&!localMemory&&!(options.name==='dafeiyu_feel'&&sessionIntegration.getCapabilities()?.persona===true))return present({ok:false,blocked:true,error:platformMessage()})

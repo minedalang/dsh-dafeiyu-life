@@ -132,3 +132,14 @@ test('reviewed MCP repair preflights every file before touching earlier scripts,
  assert.equal(readdirSync(stateDir).some(x=>x.includes('.before-repair-')),false)
  assert.throws(()=>mcpIntegrity({stateDir,pluginDir:pluginRoot}),/安全/)
 }))
+
+test('dev.144 reviewed repair of matching scripts refreshes all version markers without replacing scripts',()=>mcpFixture(stateDir=>{
+ const names=mcpIntegrity({stateDir,pluginDir:pluginRoot}).files.map(x=>x.name)
+ const bytes=names.map(n=>readFileSync(join(stateDir,n)))
+ for(const name of names)writeFileSync(join(stateDir,'.shipped-'+name+'.sha'),'obsolete\n')
+ const result=repairReviewedMcp({stateDir,pluginDir:pluginRoot,confirm:'BACKUP_AND_INSTALL_BUNDLED_MCP'})
+ assert.equal(result.repaired,false);assert.equal(result.backupCreated,false)
+ for(const [i,name] of names.entries()){
+   assert.deepEqual(readFileSync(join(stateDir,name)),bytes[i]);assert.equal(readFileSync(join(stateDir,'.shipped-'+name+'.sha'),'utf8').trim(),sha(bytes[i]))
+ }
+}))

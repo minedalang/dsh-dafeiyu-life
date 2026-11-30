@@ -124,7 +124,7 @@ test('dev70 generic private target binds tool and exact parameters, disallows al
 test('dev78 role presentation retains genuine choice but omits internal reason and arbitrary prose',()=>{
  const raw={ok:false,reason:'life-private-read-declined',lifeAction:'skip',message:'内部检查',private:'secret'}
  const view=projectPrivateReadForRole(raw);assert.equal(view.choice,'prefer-not-to-share');assert.doesNotMatch(JSON.stringify(view),/life-private-read|内部检查|secret/)
- assert.deepEqual(projectPrivateReadForRole(raw,'work'),raw)
+ assert.equal(projectPrivateReadForRole(raw,'work').choice,'unavailable');assert.doesNotMatch(JSON.stringify(projectPrivateReadForRole(raw,'work')),/内部检查|secret/)
  assert.equal(projectPrivateReadForRole({ok:false,reason:'life-private-read-deferred',lifeAction:'defer'}).choice,'not-now')
  assert.equal(projectPrivateReadForRole({ok:false,reason:'life-private-read-declined',lifeAction:'blocked'}).choice,'unavailable')
  assert.equal(projectPrivateReadForRole({ok:false,reason:'dm-read-failed',error:'401'}).choice,'unavailable')
@@ -147,10 +147,10 @@ test('dev78 resolved owner and configured alias enter the original precise willi
 })
 
 
-test('dev79 only the still-current original host work turn receives raw private receipt',()=>{
+test('dev144 both current owner modes receive role facts and bounded diagnostics, never raw failure receipts',()=>{
  const raw={ok:false,reason:'life-private-read-declined',lifeAction:'skip',message:'PRIVATE_DEV79_INTERNAL'}
  let live=true;const turn=Object.assign(()=>live,{mode:'work'})
- assert.equal(projectBoundPrivateReadForRole(raw,turn),raw)
+ assert.equal(projectBoundPrivateReadForRole(raw,turn).choice,'unavailable');assert.equal(projectBoundPrivateReadForRole(raw,turn).ownerDiagnostic.reason,'life-private-read-declined');assert.doesNotMatch(JSON.stringify(projectBoundPrivateReadForRole(raw,turn)),/PRIVATE_DEV79_INTERNAL/)
  live=false;const stale=projectBoundPrivateReadForRole(raw,turn);assert.equal(stale.choice,'unavailable');assert.doesNotMatch(JSON.stringify(stale),/PRIVATE_DEV79_INTERNAL|life-private-read/)
  const missing=projectBoundPrivateReadForRole(raw,null);assert.equal(missing.choice,'prefer-not-to-share');assert.doesNotMatch(JSON.stringify(missing),/PRIVATE_DEV79_INTERNAL/)
  const throwing=Object.assign(()=>{throw Error('stale')},{mode:'work'});assert.equal(projectBoundPrivateReadForRole(raw,throwing).choice,'unavailable')
@@ -321,7 +321,7 @@ test('dev118 role projection never passes adapter error prose or arbitrary detai
  const raw={ok:false,reason:'detail-budget-too-small',minimumBytes:5000,totalFragments:2,budgetBytes:4096,recallPage:true,hasMore:true,error:'PRIVATE_DEV118_RAW',body:'PRIVATE_DEV118_BODY',note:'PRIVATE_DEV118_NOTE'}
  const view=projectBoundPrivateReadForRole(raw,current)
  assert.equal(view.minimumBytes,5000);assert.equal(view.hasMore,true);assert.equal(view.reason,'detail-budget-too-small');assert.doesNotMatch(JSON.stringify(view),/PRIVATE_DEV118/)
- assert.equal(projectBoundPrivateReadForRole(raw,work),raw)
+ assert.equal(projectBoundPrivateReadForRole(raw,work).minimumBytes,5000);assert.doesNotMatch(JSON.stringify(projectBoundPrivateReadForRole(raw,work)),/PRIVATE_DEV118/)
  const adapter={error:'PRIVATE_DEV118_UPSTREAM_ERROR'}
  const failure=projectBoundPrivateReadForRole(adapter,current)
  assert.equal(failure.choice,'unavailable');assert.equal(failure.ownerDiagnostic.status,'not-completed');assert.doesNotMatch(JSON.stringify(failure),/PRIVATE_DEV118/)
@@ -336,4 +336,32 @@ test('dev118 explicit failed private adapter does not settle a successful disclo
  for(const value of [{ok:false,reason:'fixture'},{error:'fixture'}])assert.deepEqual(await run(value),value)
  const empty={medias:[]};assert.deepEqual(await run(empty),empty)
  assert.deepEqual(receipts,['failed','failed','verified']);assert.deepEqual(claims,[false,false,true])
+})
+
+
+test('dev144 successful authorized private content remains available in both modes, without unrelated receipt fields',()=>{
+ const rows=[
+  ['bili_read_dm',{ok:true,talker_uid:'42',messages:[{text:'主人可见的真实私信'}],count:1},'messages'],
+  ['dafeiyu_memory_recall',{ok:true,context:'主人可见记忆',source:'local-self-report'},'context'],
+  ['dafeiyu_life_recall',{ok:true,recallPage:true,fragments:[{content:'真实细节'}],nextCursor:'original-signed-cursor',hasMore:true},'fragments'],
+  ['dafeiyu_todo_list',{ok:true,items:[{id:'task',status:'open',updatedAt:42}]},'items'],
+  ['dafeiyu_observation_detail',{ok:true,id:'observation',file:'focus-00.jpg',imageBytesVerified:true,previousDescriptions:[{text:'真实画面'}]},'previousDescriptions'],
+  ['dafeiyu_share_observation',{ok:true,attachmentPrepared:true,deliveryConfirmed:false,attachment:{attachmentId:'host',mediaType:'image/jpeg',bytes:42,width:1,height:1}},'attachment'],
+  ['bili_favorite_content',{media_id:123,has_more:true,medias:[{bvid:'BV1WW411h7dP'}]},'medias'],
+  ['bili_home_recommendations',{ok:true,source:'homepage_recommend',videos:[{title:'真实推荐'}],api:'internal'},'videos']
+ ]
+ for(const mode of ['life','work'])for(const [tool,facts,key] of rows){
+  const turn=Object.assign(()=>true,{mode}),raw={...facts,debug:'INTERNAL_DEV144',cookie:'SECRET_DEV144'}
+  const view=projectBoundPrivateReadForRole(raw,turn,tool)
+  assert.deepEqual(view[key],facts[key]);assert.doesNotMatch(JSON.stringify(view),/INTERNAL_DEV144|SECRET_DEV144/)
+  assert.equal(raw.debug,'INTERNAL_DEV144');assert.equal(projectBoundPrivateReadForRole(raw,Object.assign(()=>false,{mode}),tool)[key],undefined)
+  if(facts.nextCursor)assert.equal(view.nextCursor,facts.nextCursor)
+  if(tool==='dafeiyu_share_observation')assert.equal(view.deliveryConfirmed,false)
+ }
+ const work=Object.assign(()=>true,{mode:'work'})
+ const partial=projectBoundPrivateReadForRole({at:{data:{items:[{text:'真实通知'}]}},likes_error:'PRIVATE_RAW'},work,'bili_received_at_and_likes')
+ assert.equal(partial.at.data.items[0].text,'真实通知');assert.equal(partial.likesUnavailable,true);assert.doesNotMatch(JSON.stringify(partial),/PRIVATE_RAW/)
+ const gap={ok:false,reason:'no-detail-in-time-range',revisitCandidate:{tool:'bili_video_revisit_moment',args:{bvid:'BV1WW411h7dP'}}}
+ assert.deepEqual(projectBoundPrivateReadForRole(gap,work,'dafeiyu_life_recall').revisitCandidate,gap.revisitCandidate)
+ assert.equal(projectBoundPrivateReadForRole(JSON.stringify({ok:false,error:'PRIVATE_RAW'}),work,'bili_read_dm').choice,'unavailable')
 })
