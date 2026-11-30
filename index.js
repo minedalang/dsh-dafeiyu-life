@@ -9939,7 +9939,12 @@ logger:{warn:m=>log('社交意图：'+m)}
             throw Error('离线迁移尚未结束，暂停模型实测')
           if(storageModelVerificationBusy)throw Error('模型运行实测已经在进行，请勿重复启动')
           storageModelVerificationBusy=true;storageModelVerification=null
+          const streaming=String(req.headers.accept||'').includes('application/x-ndjson')&&typeof res.write==='function'
+          let started=false
+          const emit=event=>{if(!res.destroyed&&!res.writableEnded)res.write(JSON.stringify(event)+'\n')}
+          const progress=async(stage,state)=>{if(streaming){emit({type:'progress',stage,state});await new Promise(resolve=>setImmediate(resolve))}}
           try{
+            if(streaming){res.writeHead(200,{'content-type':'application/x-ndjson; charset=utf-8','cache-control':'no-store','x-accel-buffering':'no'});started=true}
             const configBefore=storageModelVerificationKey()
             const selectedVisionRuntime=selectHealthyVisionPython({fresh:true})
             const result=await verifyRelocatedModelRuntime({root:stateDir,asrPython:asrPython(),
@@ -9949,7 +9954,7 @@ logger:{warn:m=>log('社交意图：'+m)}
               asrModel:cfg.asrModel||'small',asrModelPath:cfg.asrModelPath||'',embeddingRuntime,
               visionEnabled:cfg.visionEnabled===true,visionMode:resolvedVisionMode(),
               visionDshReview:dshVisionReview,visionLocalModels:localVisionModels,
-              visionLocalModel:cfg.visionLocalModel||'',visionThinking:cfg.visionLocalThinking||'off'})
+              visionLocalModel:cfg.visionLocalModel||'',visionThinking:cfg.visionLocalThinking||'off',onProgress:progress})
             if(configBefore!==storageModelVerificationKey())
               throw Error('实测期间模型配置改变，结果作废，请重新验证')
             const ticket=randomUUID()
@@ -9960,9 +9965,12 @@ logger:{warn:m=>log('社交意图：'+m)}
               vision.mode==='independent_native'?await nativeMigrationReviewEvidence({root:stateDir,runtime:embeddingRuntime,model:vision.model,reviewId:vision.reviewId}):
               localVisionModels.reviewEvidence(vision.model)):null
             if(configBefore!==storageModelVerificationKey()){storageModelVerification=null;throw Error('实测期间模型配置改变，结果作废，请重新验证')}
-            return sendJson(res,200,{...result,ticket,cleanupEligible:false,
-              review:vision.pendingReview?{reviewId:vision.reviewId,answer:String(evidence?.answer||''),mode:vision.mode}:null})
-          }finally{storageModelVerificationBusy=false}
+            const payload={...result,ticket,cleanupEligible:false,
+              review:vision.pendingReview?{reviewId:vision.reviewId,answer:String(evidence?.answer||''),mode:vision.mode}:null}
+            if(started){emit({type:'result',data:payload});if(!res.destroyed&&!res.writableEnded)res.end();return}
+            return sendJson(res,200,payload)
+          }catch(e){if(!started)throw e;emit({type:'error',error:String(e?.message||e).slice(0,180)});if(!res.destroyed&&!res.writableEnded)res.end();return}
+          finally{storageModelVerificationBusy=false}
         }
         if(path==='/api/bili-duty/storage/review-model-vision'){
           if(storageModelVerificationBusy||!storageModelVerification||body?.ticket!==storageModelVerification.ticket||
