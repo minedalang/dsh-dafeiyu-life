@@ -87,6 +87,67 @@ test('覆盖式灾难恢复：跨角色替换、保留归属和旧目录、失�
  }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 })
 
+test('portable overwrite retains runtime directory links without following or copying them, including rollback',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
+ const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs')
+ const {restorePortableDisaster,createSplitColdSnapshot}=await import('../lib/cold-state-snapshot.mjs')
+ const {coldRestoreFencePath}=await import('../lib/cold-restore-fence.mjs')
+ const temp=fs.mkdtempSync(join(tmpdir(),'dsh-portable-links-')),src=join(temp,'old'),root=join(temp,'current'),external=join(temp,'runtime'),link=join(root,'.venv','Lib'),file=join(temp,'memory.json')
+ const a='11111111-1111-4111-8111-111111111111',b='22222222-2222-4222-8222-222222222222'
+ try{
+  for(const [dir,id] of [[src,a],[root,b]]){fs.mkdirSync(dir);fs.writeFileSync(join(dir,'character-identity.json'),JSON.stringify({version:1,id,createdAt:1000}))}
+  fs.mkdirSync(external);fs.writeFileSync(join(external,'do-not-copy.txt'),'outside');fs.mkdirSync(join(root,'.venv'))
+  fs.symlinkSync(external,link,process.platform==='win32'?'junction':'dir')
+  const originalLink=fs.readlinkSync(link)
+  if(process.platform!=='win32')fs.symlinkSync('missing-file',join(root,'.venv','dangling'))
+  fs.writeFileSync(file,JSON.stringify(createLifeMemoryBackup(src)))
+  const args={root,memory:file,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})}
+  assert.throws(()=>createSplitColdSnapshot({root,destination:join(temp,'strict-snapshot'),stoppedConfirmed:true,checkStopped:()=>({ok:true})}),/链接/)
+  assert.throws(()=>restorePortableDisaster({...args,progress:stage=>{if(stage==='verify-live')throw Error('after rename')}}),/已回退原资料/)
+  assert.equal(fs.readlinkSync(link),originalLink);assert.equal(JSON.parse(fs.readFileSync(join(root,'character-identity.json'))).id,b);assert.equal(fs.existsSync(coldRestoreFencePath(root)),false)
+  const phases=[],result=restorePortableDisaster({...args,progress:phase=>phases.push(phase)})
+  assert.equal(result.ok,true);assert.deepEqual(phases,['validate','inventory','stage','verify','switch','verify-live','done'])
+  assert.equal(JSON.parse(fs.readFileSync(join(root,'character-identity.json'))).id,a);assert.equal(fs.existsSync(join(root,'.venv')),false)
+  assert.equal(fs.readlinkSync(join(result.safeguardPaths[0],'.venv','Lib')),originalLink);assert.equal(fs.readFileSync(join(external,'do-not-copy.txt'),'utf8'),'outside')
+  if(process.platform!=='win32')assert.equal(fs.readlinkSync(join(result.safeguardPaths[0],'.venv','dangling')),'missing-file')
+ }finally{fs.rmSync(temp,{recursive:true,force:true})}
+})
+
+test('restore maintenance stages distinguish actual phase, failure, unknown and completed',async()=>{
+ const {restoreMaintenanceStages}=await import('../lib/storage-migration-maintenance.mjs')
+ const states=row=>restoreMaintenanceStages(row).map(x=>x.state)
+ assert.deepEqual(states({status:'waiting',phase:'wait-exit'}),['active','pending','pending','pending','pending','pending','pending'])
+ assert.deepEqual(states({status:'running',phase:'inventory'}),['done','done','active','pending','pending','pending','pending'])
+ assert.deepEqual(states({status:'failed',phase:'inventory'}),['done','done','failed','pending','pending','pending','pending'])
+ assert.deepEqual(states({status:'cancelled',phase:'wait-exit'}),['cancelled','pending','pending','pending','pending','pending','pending'])
+ assert.ok(states({status:'completed',phase:'done'}).every(x=>x==='done'))
+ assert.ok(restoreMaintenanceStages({status:'running',phase:'switch'},{uncertain:true}).every(x=>x.state==='unknown'))
+ assert.equal(restoreMaintenanceStages({scope:'memory',status:'running',phase:'stage'}).length,6)
+ assert.match(source('client.js'),/maintenance.stages.map/);assert.match(source('lib/migration-wait.js'),/row.stages/)
+})
+
+test('production wait script and native maintenance branch render the same real stage states',async()=>{
+ const {runInNewContext}=await import('node:vm'),{restoreMaintenanceStages}=await import('../lib/storage-migration-maintenance.mjs')
+ const nodes=new Map(),element=()=>({dataset:{},children:[],textContent:'',hidden:false,disabled:false,append(...x){this.children.push(...x)},replaceChildren(){this.children=[]},addEventListener(name,fn){this[name]=fn}})
+ const $=id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id)}
+ const job=(status,phase)=>({ok:true,kind:'restore',scope:'disaster',id:'fixture',status,phase,canCancel:status==='waiting',stages:restoreMaintenanceStages({status,phase})})
+ let row=job('running','stage'),tick,posted=false
+ runInNewContext(source('lib/migration-wait.js'),{document:{getElementById:$,createElement:element},fetch:async(url,options)=>{
+  if(options?.method==='POST'){posted=true;assert.equal(JSON.parse(options.body).jobId,'fixture');row=job('cancelled','wait-exit');return {ok:true,json:async()=>({ok:true})}}
+  return {ok:true,json:async()=>row}
+ },setInterval:fn=>{tick=fn},confirm:()=>true,Date})
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.equal($('restore-stages').children.length,7);assert.equal($('restore-stages').children[3].children[1].textContent,'执行中');assert.equal($('cancel').disabled,true)
+ row=job('failed','inventory');row.reason='测试失败路径';await tick();assert.equal($('restore-stages').children[2].children[1].textContent,'未通过');assert.match($('detail').textContent,/测试失败路径/);assert.equal($('spinner').hidden,true)
+ row=job('waiting','wait-exit');await tick();assert.equal($('cancel').disabled,false);await $('cancel').click();assert.equal(posted,true);assert.match($('heading').textContent,/预约已取消/)
+ row=job('completed','done');await tick();assert.ok($('restore-stages').children.every(x=>x.dataset.state==='done'))
+ const client=source('client.js'),branch=client.slice(client.indexOf('      if (maintenance && !cfg) {'),client.indexOf('      if (!cfg) {',client.indexOf('      if (maintenance && !cfg) {')))
+ const h=(type,props,...children)=>({type,props,children}),render=maintenance=>runInNewContext('(function(){'+branch+'})()',{maintenance,cfg:null,h,busy:'',API:'/api/bili-duty'})
+ const flatten=node=>node==null?'':typeof node==='object'?node.children.map(flatten).join(' '):String(node)
+ const running=flatten(render(job('running','stage')));assert.match(running,/正在恢复肥鱼资料/);assert.match(running,/构建恢复临时目录 执行中/)
+ const failed=flatten(render({...job('failed','inventory'),reason:'测试失败路径'}));assert.match(failed,/核验待保留原资料 未通过/);assert.match(failed,/测试失败路径/)
+})
+
 test('离线覆盖预约必须确认预览版本，取消不修改角色，实际助手完成后持久回执',async()=>{
  const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
  const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs')

@@ -968,16 +968,17 @@ window.__ModuleLoader__.load({
         return h('div',{'data-bd-page':'','data-bd-sec':'',role:'status','aria-live':'polite'},
           h('div',{'data-bd-msg':'',style:{padding:'16px',borderRadius:'12px'}},
             pending?h('span',{'data-bd-migration-spin':'','aria-hidden':'true'}):null,
-            h('strong',null,label+' · '+(restoring?(pending?'正在安全恢复':maintenance.status==='completed'?'恢复完成':maintenance.status==='cancelled'?'预约已取消':'恢复已停止'):(pending?'正在安全迁移':maintenance.status==='completed'?'迁移完成':maintenance.status==='cancelled'?'已安全取消':'迁移已停止'))),
+            h('strong',null,label+' · '+(restoring?(pending?(maintenance.status==='waiting'?'等待原进程退出':'正在恢复肥鱼资料'):maintenance.status==='completed'?'恢复完成':maintenance.status==='cancelled'?'预约已取消':'恢复已停止'):(pending?'正在安全迁移':maintenance.status==='completed'?'迁移完成':maintenance.status==='cancelled'?'已安全取消':'迁移已停止'))),
             h('div',{'data-bd-note':'',style:{marginTop:'12px'}},pending?
               maintenance.cancelRequested?'已请求取消，正在等待安全检查点结算。':
-              (restoring?'DSH 处于恢复维护模式：总开关锁定关闭，业务模块暂停。'+(maintenance.recoveryUncertain?'恢复事务结算无法核验；请保留原件及冻结记录。':maintenance.reason||maintenance.phase||'')+' · ':'DSH 处于迁移维护模式：业务模块暂停，进度每约 2.5 秒自动刷新。')+(maintenance.status==='waiting'?'当前仍在等待旧进程退出。':'正在复制或验证数据。'):
-              (maintenance.reason||'当前迁移已结算。')+(restoring?' 请重新启动 DSH，核验后可手动打开总开关。':' 请重新启动 DSH，恢复完整插件。')),
+              (restoring?'DSH 处于恢复维护模式：总开关锁定关闭，业务模块暂停。'+(maintenance.recoveryUncertain?'恢复事务结算无法核验；请保留原件及冻结记录。':maintenance.reason||(maintenance.stages||[]).find(x=>x.state==='active')?.label||'')+' · ':'DSH 处于迁移维护模式：业务模块暂停，进度每约 2.5 秒自动刷新。')+(maintenance.status==='waiting'?'当前仍在等待旧进程退出。':restoring?'根据离线助手的真实状态自动刷新。':'正在复制或验证数据。'):
+              restoring&&maintenance.recoveryUncertain?'恢复事务未能核验；保留原件及冻结记录，请勿强行启动。':(maintenance.reason||'当前维护已结算。')+(restoring?' 请重新启动 DSH，核验后可手动打开总开关。':' 请重新启动 DSH，恢复完整插件。')),
+            restoring&&Array.isArray(maintenance.stages)?h('div',{'aria-label':'实际恢复阶段',style:{marginTop:'16px',display:'grid',gap:'8px'}},...maintenance.stages.map(stage=>h('div',{key:stage.id,style:{display:'flex',alignItems:'center',gap:'12px',justifyContent:'space-between',padding:'6px 0',fontWeight:stage.state==='active'?600:400}},h('span',null,stage.label),h('span',{'data-bd-note':''},({done:'完成',active:'执行中',pending:'等待',failed:'未通过',cancelled:'已取消',unknown:'未核验'})[stage.state]||'未核验')))):null,
             h('div',{'data-bd-row':'',style:{marginTop:'12px'}},
               pending?h('button',{type:'button','data-bd-btn':'',disabled:!!maintenance.cancelRequested||busy==='migration-cancel'||(restoring&&!maintenance.canCancel),onClick:cancel},
                 maintenance.cancelRequested?'等待安全取消…':restoring?'后悔 · 取消预约':'取消迁移'):null,
               h('button',{type:'button','data-bd-btn':'',onClick:()=>window.open(API+'/manage','_blank','noopener')},restoring?'查看恢复等待页 ↗':'查看迁移等待页 ↗')),
-            h('div',{'data-bd-note':'',style:{marginTop:'10px'}},'原数据保留，绝不拿未完成的副本接管缓存；取消不能中断已进入最终提交的步骤。')))
+            h('div',{'data-bd-note':'',style:{marginTop:'10px'}},restoring?'原目录整体保留供回退；恢复不会跟随原目录内的链接。仅等待阶段可取消。':'原数据保留，绝不拿未完成的副本接管缓存；取消不能中断已进入最终提交的步骤。')))
       }
       if (!cfg) {
         if(fails<3)return h('div',{'data-bd-page':'',role:'status','aria-live':'polite',style:{padding:'24px 12px',display:'flex',alignItems:'center',justifyContent:'center'}},
@@ -1041,6 +1042,11 @@ window.__ModuleLoader__.load({
               npmUpdateState.status==='checking'?'正在查询 npm 仓库版本（不会自动更新）…':
               npmUpdateState.status==='error'?'npm 查询失败：'+npmUpdateState.error+'。请检查网络后手动重试。':
               'npm 未发现更高正式版（本地 v'+(st.version||'?')+'；仓库 v'+(npmUpdateState.latest||'?')+'）。')),
+
+        st.disasterOutcome&&cfg.masterEnabled===false?h('div',{'data-bd-msg':'',role:'status'},
+          h('strong',null,(st.disasterOutcome.scope==='memory'?'人生记忆回退':'灾难恢复')+' · '+({completed:'恢复完成',cancelled:'预约已取消',failed:'恢复未完成'})[st.disasterOutcome.status]),
+          h('div',{'data-bd-note':''},st.disasterOutcome.status==='completed'?'恢复已结算，请在管理中心核验资料和运行条件后手动开启总开关。':st.disasterOutcome.status==='cancelled'?'预约已取消，运行条件满足后可手动开启总开关。':'请在管理中心查看失败原因，核验原资料及运行条件后再开启。'),
+          h('button',{type:'button','data-bd-btn':'',onClick:()=>window.open(API+'/manage','_blank','noopener')},'查看恢复结果 ↗')):null,
 
         /* ── 大肥鱼总开关：永久展示，不隐藏设置，不清除历史 ── */
         h('div', { 'data-bd-sec': '', style: {padding:'12px',border:'1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.24))',borderRadius:'12px'} },
