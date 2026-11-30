@@ -50,16 +50,20 @@ test('V2 repeated migration moves the complete current library and preserves bot
  assert.equal(readFileSync(join(second,'embedding-model','Qwen3-Embedding-0.6B-Q8_0.gguf'),'utf8'),'gguf-weight')
  assert.equal(existsSync(at('embedding-runtime','Qwen3-Embedding-0.6B-Q8_0.gguf')),true)
 }))
-test('V2 safely returns E to previously occupied D without overwriting the retained D history',()=>fixture(({t,root,at})=>{
+test('previously used nonempty model directory is rejected at preflight and execution without renaming or overwriting',()=>fixture(({t,root,at})=>{
  baseModels(at)
- const first=join(t,'D','data'),second=join(t,'E','data')
+ const first=join(t,'D','data'),second=join(t,'E','data'),third=join(t,'F','data')
  migrate(root,first);migrate(root,second)
- const result=migrate(root,first)
- assert.equal(result.ok,true)
- assert.ok(result.priorHistoricalArchive&&existsSync(result.priorHistoricalArchive))
- assert.equal(largeDataStatus(root).target,first)
+ const before=readFileSync(join(first,'.dafeiyu-large-data-v2.json'),'utf8')
+ assert.throws(()=>inspectLargeDataMigration({root,target:first}),/目标目录非空/)
+ assert.throws(()=>migrate(root,first),/目标目录非空/)
+ assert.equal(largeDataStatus(root).target,second)
+ assert.equal(readFileSync(join(first,'.dafeiyu-large-data-v2.json'),'utf8'),before)
  assert.equal(readFileSync(join(first,'embedding-model','Qwen3-Embedding-0.6B-Q8_0.gguf'),'utf8'),'gguf-weight')
- assert.equal(existsSync(join(second,'embedding-model','Qwen3-Embedding-0.6B-Q8_0.gguf')),true)
+ assert.deepEqual(readdirSync(dirname(first)),['data'])
+ assert.equal(migrate(root,third).ok,true)
+ assert.equal(largeDataStatus(root).target,third)
+ assert.ok(existsSync(join(second,'embedding-model','Qwen3-Embedding-0.6B-Q8_0.gguf')))
 }))
 test('V2 adopts v1 modelData without migrating its media or embedding executable',()=>fixture(({t,root,at})=>{
  baseModels(at)
@@ -79,7 +83,7 @@ test('V2 identity and destination guards fail closed, no implicit fallback to st
  baseModels(at)
  assert.throws(()=>inspectLargeDataMigration({root,target:join(root,'inside'),legacy:storageLayoutStatus(root)}),/嵌套/)
  const target=join(t,'D','data');put(join(target,'unexpected.txt'),'do not touch')
- assert.throws(()=>migrate(root,target),/不是已核验的历史模型目录/)
+ assert.throws(()=>migrate(root,target),/目标目录非空/)
  rmSync(target,{recursive:true,force:true});migrate(root,target)
  rmSync(join(target,'.dafeiyu-large-data-v2.json'))
  assert.throws(()=>largeDataStatus(root),/标记/)
@@ -291,7 +295,9 @@ test('V2 copies known native vision weights and projection from core and current
  put(join(first,'vision-models','qwen3.5-4b','Qwen3.5-4B-Q4_K_M.gguf'),'second-model')
  migrate(root,second);assert.equal(readFileSync(join(second,'vision-models','qwen3.5-4b','Qwen3.5-4B-Q4_K_M.gguf'),'utf8'),'second-model')
  assert.equal(readFileSync(join(local,'Qwen3.5-2B-Q4_K_M.gguf'),'utf8'),'weights')
- assert.equal(migrate(root,first).ok,true)
+ assert.throws(()=>migrate(root,first),/目标目录非空/)
+ assert.equal(largeDataStatus(root).target,second)
+ assert.equal(readFileSync(join(first,'vision-models','qwen3.5-4b','Qwen3.5-4B-Q4_K_M.gguf'),'utf8'),'second-model')
 }))
 test('V2 native vision same-name conflict fails before route publication',()=>fixture(({t,root,at})=>{
  const path=at('embedding-runtime','vision-models','qwen3.5-2b','mmproj-F16.gguf'),first=join(t,'first'),second=join(t,'second')
@@ -401,12 +407,12 @@ test('V2 rechecks optional model paths during copying before publishing the poin
  assert.equal(largeDataStatus(root).configured,false);assert.equal(existsSync(target),false)
 }))
 
-test('preflight distinguishes ordinary nonempty, empty and verified historical destinations and reports real source paths',()=>fixture(({t,root,at})=>{
+test('preflight rejects all nonempty destinations and reports real source paths for empty targets',()=>fixture(({t,root,at})=>{
  baseModels(at);const occupied=join(t,'occupied'),empty=join(t,'empty'),old=join(t,'old'),next=join(t,'next');
  mkdirSync(occupied);put(join(occupied,'unrelated.txt'),'keep');mkdirSync(empty);
- assert.throws(()=>inspectLargeDataMigration({root,target:occupied}),/目标非空/);
+ assert.throws(()=>inspectLargeDataMigration({root,target:occupied}),/目标目录非空/);
  const plan=inspectLargeDataMigration({root,target:empty});assert.equal(plan.targetKind,'empty-or-new');assert.equal(plan.reuseHistorical,false);assert.ok(plan.retainedSourcePaths.includes(at('.hf-cache')));
  assert.equal(migrate(root,old).ok,true);const result=migrate(root,next);assert.equal(result.ok,true);assert.ok(result.retainedSourcePaths.includes(join(old,'whisper','.hf-cache')));
- const historical=inspectLargeDataMigration({root,target:old});assert.equal(historical.targetKind,'verified-history');assert.equal(historical.reuseHistorical,true);
+ assert.throws(()=>inspectLargeDataMigration({root,target:old}),/目标目录非空/);assert.equal(largeDataStatus(root).target,next);
  assert.equal(readFileSync(join(occupied,'unrelated.txt'),'utf8'),'keep');
 }))

@@ -437,7 +437,7 @@ class PerBoardVision(unittest.TestCase):
                 _,rows=pv._analyze_local_storyboards([b],'qwen3.5:2b')
                 self.assertEqual(rows[0]['status']=='analyzed',expected)
 
-    def test_cached_thumbnail_novelty_matches_legacy_greedy_choice(self):
+    def test_cached_thumbnail_novelty_matches_greedy_ranking_without_veto(self):
         rng=random.Random(2048)
         rows=[]
         for i in range(65):
@@ -445,8 +445,7 @@ class PerBoardVision(unittest.TestCase):
             rows.append({'index':i,'second':i*3.0,'tile':tile})
         anchors=[0,5,10,15,20,25,30,35,40,45,50,55]
         wanted=24
-        # Exact previous greedy algorithm, used only as an oracle to ensure
-        # caching minimum distances does not change which evidence was sampled.
+        # Independent greedy oracle: novelty ranks candidates but does not veto them.
         by_idx={x['index']:x for x in rows}
         chosen=list(dict.fromkeys(anchors))[:wanted]
         thumbs={k:v['tile'].resize((24,24),Image.Resampling.BILINEAR).convert('RGB')
@@ -457,7 +456,6 @@ class PerBoardVision(unittest.TestCase):
             for k,v in by_idx.items():
                 if k in chosen:continue
                 novelty=min((pv._thumb_difference(thumbs[k],thumbs[old]) for old in chosen),default=1.)
-                if novelty<0.012:continue
                 separation=min((abs(v['second']-by_idx[old]['second']) for old in chosen),default=span)
                 score=novelty+0.065*min(1.,separation/(span/max(1,wanted)))
                 options.append((score,novelty,-k,k))
@@ -465,6 +463,16 @@ class PerBoardVision(unittest.TestCase):
             chosen.append(max(options)[-1])
         optimized=pv._select_board_tiles(rows,anchors,slots=30,wanted=wanted)
         self.assertEqual([x['index'] for x in optimized],sorted(chosen))
+
+    def test_similar_preview_tiles_fill_requested_count_with_distinct_times(self):
+        rows=[{'index':i,'second':i//2,'tile':Image.new('RGB',(40,22),'gray')} for i in range(100)]
+        for wanted in (24,48):
+            selected=pv._select_board_tiles(rows,list(range(12)),slots=100,wanted=wanted)
+            self.assertEqual(len(selected),wanted)
+            self.assertEqual(len({r['second'] for r in selected}),wanted)
+            self.assertTrue(all(r in rows for r in selected))
+        selected=pv._select_board_tiles(rows[:6],list(range(6)),slots=100,wanted=24)
+        self.assertEqual(len(selected),3)
 
     def test_thumbnail_comparison_count_is_linear_in_selected_frames(self):
         rng=random.Random(42)

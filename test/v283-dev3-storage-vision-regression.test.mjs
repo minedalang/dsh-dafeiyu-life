@@ -26,7 +26,7 @@ test('video Debug labels saved Ollama route separately from actual visual result
 
 
 function storageHarness(response){
-  const start=ui.indexOf('  const loadStorageLocation=async()=>{')
+  const start=ui.indexOf("  let largeV2CheckedTarget=''")
   const end=ui.indexOf("  $('storage-refresh').addEventListener",start)
   assert.ok(start>0&&end>start,'actual V2 management loader found')
   const script=ui.slice(start,end)
@@ -36,13 +36,13 @@ function storageHarness(response){
       replaceChildren(){},appendChild(){},querySelector(){return {textContent:''}}})
     return elements.get(id)
   }
-  const request=async()=>{if(response instanceof Error)throw response;return response}
+  let current=response;const request=async()=>{if(current instanceof Error)throw current;return typeof current==='function'?current():current}
   const storageNotice=(...args)=>notices.push(args)
-  const runner=new Function('$','request','storageNotice',`let storageModelCheckTicket='',storageMigrationJobId='';
-    const node=()=>({});const add=()=>{};const storageSize=n=>String(n||0);
+  const runner=new Function('$','request','storageNotice',`const node=()=>({});const add=()=>{};const storageSize=n=>String(n||0);
     ${script}
-    return loadStorageLocation;`)
-  return {load:runner($,request,storageNotice),$,notices}
+    const resetLargeCheck=()=>{largeV2CheckedTarget='';largeCheckedInput='';$('storage-large-v2-confirm').hidden=true;};
+    return {load:loadStorageLocation,poll:pollStorageCancellation};`)
+  return {...runner($,request,storageNotice),$,notices,setResponse:x=>{current=x}}
 }
 test('V2 storage loader renders the actual core/model paths and reports read errors, without legacy archive actions',async()=>{
   const x={currentDir:'C:/core',largeDataV2:{configured:true,target:'D:/large'},migrationJob:{status:'idle'},usage:{buckets:[]}}
@@ -164,6 +164,8 @@ test('dev122 uncertain service probe never labels Ollama stopped or turns failed
 test('migration UI preserves active cancellation and shows recorded retained paths, never guesses legacy external paths',async()=>{
  const base={currentDir:'C:/core',largeDataV2:{configured:true,target:'D:/new'},usage:{buckets:[]}};
  const waiting=storageHarness({...base,migrationJob:{status:'waiting',id:'job'}});await waiting.load();assert.equal(waiting.$('storage-migration-actions').hidden,false);assert.equal(waiting.$('storage-migration-cancel').disabled,false);
- const requested=storageHarness({...base,migrationJob:{status:'waiting',id:'job',cancelRequested:true}});await requested.load();assert.equal(requested.$('storage-migration-cancel').disabled,true);assert.match(requested.notices.find(n=>n[0]==='storage-migration-job-status')[3],/已请求取消/);
+ const requested=storageHarness({...base,migrationJob:{status:'waiting',id:'job',cancelRequested:true}});await requested.load();assert.equal(requested.$('storage-migration-cancel').disabled,true);assert.match(requested.notices.find(n=>n[0]==='storage-migration-job-status')[3],/已请求取消/);assert.equal(requested.$('storage-overview-title').textContent,'正在安全取消');assert.equal(requested.notices.find(n=>n[0]==='storage-large-v2-result')[2],'正在安全取消');assert.equal(requested.$('storage-large-v2-target').disabled,true);
+ let reads=0;requested.setResponse(()=>{reads++;return {...base,migrationJob:{status:'cancelled',id:'job'}}});await requested.poll();assert.equal(reads,1);assert.equal(requested.$('storage-large-v2-target').disabled,false);assert.equal(requested.$('storage-migration-actions').hidden,true);assert.equal(requested.notices.filter(n=>n[0]==='storage-large-v2-result').at(-1)[2],'迁移已安全取消');await requested.poll();assert.equal(reads,1);
+ const race=storageHarness({...base,migrationJob:{status:'waiting',id:'job',cancelRequested:true}});await race.load();let release;race.setResponse(()=>new Promise(resolve=>{release=resolve}));const stale=race.poll();race.setResponse({...base,migrationJob:{status:'cancelled',id:'job'}});await race.load();release({...base,migrationJob:{status:'waiting',id:'job',cancelRequested:true}});await stale;assert.equal(race.$('storage-large-v2-target').disabled,false);assert.equal(race.notices.filter(n=>n[0]==='storage-large-v2-result').at(-1)[2],'迁移已安全取消');
  const done=storageHarness({...base,migrationJob:{status:'completed',notice:'V2 大型模型位置已切换',retainedSourcePaths:['C:/core/.hf-cache']}});await done.load();assert.equal(done.$('storage-migration-retained').hidden,false);assert.equal(done.$('storage-migration-actions').hidden,true);assert.doesNotMatch(done.notices.find(n=>n[0]==='storage-migration-job-status')[3],/V2/);
 })
