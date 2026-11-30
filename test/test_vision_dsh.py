@@ -412,7 +412,7 @@ def test_dsh_real_layout_two_board_receipts_share_parser_and_cache(tmp_path):
     env=configured(tmp_path);times=[11,16,22,28,51,57,92,120,131,166,172,189,207,241,264,282,299,317,340,357,392,398,427,432]
     proof={'bvid':'BV1234567890','times':times,'sampling':{'sampler_version':14,'strategy':'videoshot-storyboard-stratified','storyboard_count':2,'frames_selected':24,'tiles_per_storyboard':12},
            'boardLayouts':[{'rank':i,'tile_times':times[i*12:(i+1)*12],'grid_cols':4,'grid_rows':3,'tile_count':12} for i in range(2)]}
-    raw='VISION_DESC:\n'+'\n'.join(f'## 分镜图 {b+1}：画面如下\n'+'\n'.join(f'R{i//4+1} C{i%4+1}：可见鸟类图片和屏幕文字。' for i in range(12)) for b in range(2))
+    raw='VISION_DESC:\n'+'\n'.join(f'## 分镜图 {b+1}：画面如下\n'+(' ' if b==0 else '\n').join(f'格号：R{i//4+1} C{i%4+1}：可见鸟类图片和屏幕文字。' for i in range(12)) for b in range(2))
     def runner(args,**kw):
         Path(kw['env']['BILI_VISION_PROOF_FILE']).write_text(json.dumps(proof),encoding='utf8')
         return SimpleNamespace(returncode=0,stdout=raw.encode(),stderr=b'')

@@ -107,6 +107,38 @@ class PerBoardVision(unittest.TestCase):
                 self.assertEqual(work.call_count,1)
                 self.assertNotIn('description',receipts[0])
 
+    def test_explicit_cell_label_formats_do_not_discard_real_observations(self):
+        boards=[{'rank':i,'second':i*20+10,'tile_times':list(range(i*20+10,i*20+22)),
+                 'grid_cols':4,'grid_rows':3,'tile_count':12,'bytes':b'jpeg'} for i in range(2)]
+        def render(b):
+            if b['rank']==0:
+                return ' '.join(f'格号：R{i//4+1}C{i%4+1} 场景：雪地开阔地。 动作：人物站立。' for i in range(12))
+            return '\n'.join(f'格号：R{i//4+1}C{i%4+1}：蓝发少女在窗边，字幕显示“现在求饶已经晚了”。' for i in range(12))
+        with patch.object(pv,'_call_local_ollama',side_effect=lambda group,*a,**kw:render(group[0])) as model:
+            _,receipts=pv._analyze_local_storyboards(boards,'qwen3.5:2b')
+        self.assertEqual(model.call_count,2)
+        self.assertEqual([r['status'] for r in receipts],['analyzed','analyzed'])
+        for b,r in zip(boards,receipts):
+            self.assertEqual(r['parseDiagnostics']['parsedCells'],12)
+            self.assertTrue(pv._local_board_cell_times_valid(r['description'],b))
+            self.assertIn('R3C4',r['description'])
+
+    def test_labeled_cells_do_not_invent_missing_or_misaligned_evidence(self):
+        b={'rank':0,'second':10,'tile_times':[10,14],'grid_cols':2,'grid_rows':1}
+        good='格号：R1C1：树叶。 格号：R1C2：羽毛。'
+        self.assertIsNone(pv._parse_board_receipt(good,b)[2])
+        for bad in (good.replace('R1C2','R1C1'),good.replace('R1C2','R9C9'),
+                    good.replace('R1C2：','R1C2 [00:10]：'),good.replace('羽毛。','未识别。'),
+                    '格号：R1C1：屏幕写着“示例 格号：R1C2：羽毛。”',
+                    '格号：R1C1：树叶。 格号：R1C2：'):
+            with self.subTest(raw=bad):
+                parsed,_,error=pv._parse_board_receipt(bad,b)
+                self.assertIsNotNone(error)
+                self.assertNotEqual(parsed.get('status'),'analyzed')
+        parsed,_,error=pv._parse_board_receipt('格号：R1C2：羽毛。',b)
+        self.assertIsNotNone(error)
+        self.assertEqual(parsed['partialCells'],[{'cellIndex':2,'time':14,'description':'R1C2 [00:14]：羽毛。'}])
+
     def test_fenced_reordered_cells_and_ascii_summary_bind_without_retry(self):
         b={'second':10,'tile_times':[10.4,14.8],'grid_cols':2,'grid_rows':1,'tile_count':2,'bytes':b'jpeg'}
         raw='```markdown\nR1C2：看到羽毛。\nR1C1：看到一只鸟。\n视觉记忆摘要: 画面中有鸟。\n```'
