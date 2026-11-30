@@ -30,11 +30,12 @@ def load(home: str, account: str, include_owner_watches=False):
                 WHERE account=? ORDER BY day DESC LIMIT 2000''', (account,)).fetchall()
             owner_watches = []
             if include_owner_watches and con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='session_watch_receipts'").fetchone():
-                for ident,bv,day,title,up,at,gallery in con.execute('''SELECT observation_id,bvid,day,title,up,recorded_at_ms,visual_gallery_id
+                kind_column = 'observation_kind' if 'observation_kind' in {r[1] for r in con.execute('PRAGMA table_info(session_watch_receipts)')} else "'watch'"
+                for ident,bv,day,title,up,at,gallery,kind in con.execute(f'''SELECT observation_id,bvid,day,title,up,recorded_at_ms,visual_gallery_id,{kind_column}
                     FROM session_watch_receipts WHERE account=? ORDER BY recorded_at_ms DESC LIMIT 160''', (account,)):
                     if re.fullmatch(r'[a-f0-9]{32}', str(ident)) and re.fullmatch(r'BV[0-9A-Za-z]{10}', str(bv)):
                         owner_watches.append({'observationId':ident,'bvid':bv,'day':day,'title':str(title)[:160],'up':str(up)[:90],
-                                              'observedAt':int(at or 0),'visualGalleryId':gallery if re.fullmatch(r'[a-f0-9]{32}',str(gallery)) else ''})
+                                              'observedAt':int(at or 0),'observationKind':kind if kind in ('watch','focus') else 'watch','visualGalleryId':gallery if re.fullmatch(r'[a-f0-9]{32}',str(gallery)) else ''})
             sent = {r[0] for r in con.execute('SELECT DISTINCT bvid FROM comment_receipts WHERE account=?', (account,))}
             try:
                 review_state = {r[0]: r[1] for r in con.execute(

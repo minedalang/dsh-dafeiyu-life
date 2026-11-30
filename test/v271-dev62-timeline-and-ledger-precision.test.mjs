@@ -230,3 +230,10 @@ test('owner watch diary keeps exact gallery IDs across repeated BV and metadata-
  assert.equal(watches.find(x=>x.id==='owner-watch:'+'b'.repeat(32)).visualGalleryId,'e'.repeat(32))
  assert.equal(watches.find(x=>x.id==='owner-watch:'+'c'.repeat(32)).visualGalleryId,undefined)
 })
+
+test('focus diary and original watch use separate exact galleries without erasing older aggregate watch',()=>{
+ const at=t+1000,day='2026-11-11',base={bvid:BV,day,title:'同一视频'};
+ const rows=buildLifeTimeline({now:at+5000,watched:[{...base,status:'主 Session 指定观看',observedAt:at}],ownerWatches:[{...base,observationId:'b'.repeat(32),observationKind:'focus',observedAt:at+100,visualGalleryId:'e'.repeat(32)}]});
+ assert.equal(rows.filter(x=>x.label==='主人指定查看视频').length,1);
+ const focus=rows.find(x=>x.label==='主人指定补看视频');assert.equal(focus.visualGalleryId,'e'.repeat(32));assert.equal(focus.detail,'主 Session 局部补看 · 本次画面回执已保存');
+})

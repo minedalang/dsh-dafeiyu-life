@@ -88,7 +88,7 @@ import {inspectRetainedLifeCopies} from './lib/storage-life-retained.mjs'
 import {queueLifeCleanup,queueExternalLifeCleanup,readLifeCleanupJob} from './lib/storage-life-cleanup-queue.mjs'
 import {inspectExternalLifeCopy} from './lib/storage-external-life-retired.mjs'
 import {queueModelCleanup,readCleanupJob} from './lib/storage-cleanup-queue.mjs'
-import {queueDomainMigration,readMigrationJob,assertMigrationStartupSafe} from './lib/storage-migration-queue.mjs'
+import {queueDomainMigration,readMigrationJob,readMigrationCancellation,requestMigrationCancellation,assertMigrationStartupSafe} from './lib/storage-migration-queue.mjs'
 import {registerMigrationMaintenance} from './lib/storage-migration-maintenance.mjs'
 import {managementOwnerStatus,managementAuthError,explicitManagementIntent,managementPath,managementBrowserUrl,managementBrowserLanding} from './lib/management-host-auth.mjs'
 import {storageTargetSuggestions} from './lib/storage-platform.mjs'
@@ -2809,8 +2809,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
 
   tool({
     name:'bili_watch_video',
-    description:'当你自主愿意回应主人“去看/看看这个视频”的建议时调用；可以拒绝、延期或选择范围；若问画面、动作、字幕或内容，请选择 standard 而非仅标题简介。读取真实视频详情、字幕（如有）、热门评论与少量弹幕，完成后返回可核验的内容材料并记一条“主 Session 指定观看”经历。画面、字幕、简介和评论分别作为感知材料交给你；根据所见自然交流，不把未观察到的部分说成亲历。descriptionRef 是本次材料内引用。',
-    parameters:{bvid:{type:'string',description:'主人指定的真实 BV 号'},include_comments:{type:'boolean',description:'是否读取热门评论，默认 true'},include_danmaku:{type:'boolean',description:'是否读取少量弹幕，默认 true'},view_depth:{type:'string',description:'由鱼鱼决定理解深度：skim 略看资料（默认，不识图）；standard 正常了解（可用视觉时识图）；deep 深入探索（可用视觉时识图，并可随后按时间窗复查）。不强制选择后两项。'},visual_question:{type:'boolean',description:'旧接口兼容：主动提出视觉疑问时相当于 standard；显式 skim 优先'}},
+    description:'当你自主愿意回应主人“去看/看看这个视频”的建议时调用；可以拒绝、延期或选择范围；若问画面、动作、字幕或内容，可选择 standard 或 deep 而非仅标题简介。已有观察时，结合当前对话或 dafeiyu_life_recall 的实际采样时刻，优先考虑还没观察的地方或感兴趣的细节，可自主使用 bili_video_revisit_moment，也可以再次全局观看；没有强制切换。读取真实视频详情、字幕（如有）、热门评论与少量弹幕，完成后返回可核验的内容材料并记一条“主 Session 指定观看”经历。画面、字幕、简介和评论分别作为感知材料交给你；根据所见自然交流，不把未观察到的部分说成亲历。descriptionRef 是本次材料内引用。',
+    parameters:{bvid:{type:'string',description:'主人指定的真实 BV 号'},include_comments:{type:'boolean',description:'是否读取热门评论，默认 true'},include_danmaku:{type:'boolean',description:'是否读取少量弹幕，默认 true'},view_depth:{type:'string',description:'由鱼鱼决定理解深度：skim 略看资料（默认，不识图）；standard 正常了解（最多12个采样时刻）；deep 深入探索（按当前配置允许最多12/24/48个采样时刻，可随后按时间窗复查）。已有观察时结合已知采样位置选择新范围或细节，也可重看原画面；不强制选择深度或局部。'},visual_question:{type:'boolean',description:'旧接口兼容：主动提出视觉疑问时相当于 standard；显式 skim 优先'}},
     async execute(args={},exec) {
       const epoch=accountBinding.generation(),policy=getSessionIntegration()
       return executeWatchVideo(args,{galleryReadCurrent:()=>{const p=getSessionIntegration();return !exec?.signal?.aborted&&epoch===accountBinding.generation()&&p.mode===policy.mode&&p.revision===policy.revision&&longTermMemory?.isBoundAgent(exec?.agent)===true}})
@@ -2822,7 +2822,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   // explore; the original watch pipeline still owns memory and evidence.
   tool({
     name:'bili_life_consider_video',
-    description:'给 Life 一次自主决定是否了解某条真实公开视频的机会，即使之前完全没看过也可以考虑观看。先自主决定略看或看全片缩略图；全局结果出来后才再次由 Life 决定是否深入真实局部、选择哪一个时间锚点。只读，不提供点赞评论授权。结合 perceptionHandoff 的所见内容与未知部分自然交流；descriptionRef 是本次材料内引用。主人明确指定观看也不是命令；自主愿意直接观看时可使用 bili_watch_video。',
+    description:'给 Life 一次自主决定是否了解某条真实公开视频的机会，即使之前完全没看过也可以考虑观看。先自主决定略看或看全片缩略图；全局结果出来后才再次由 Life 决定是否深入真实局部、选择哪一个时间锚点。只读，不提供点赞评论授权。结合 perceptionHandoff 的所见内容与未知部分自然交流；descriptionRef 是本次材料内引用。主人明确指定观看也不是命令；自主愿意直接观看时可使用 bili_watch_video。已有观察时可结合当前记忆选择未观察的时间或感兴趣的细节，亦可按意愿复看全局或原画面，不强制补看。',
     parameters:{bvid:{type:'string',description:'真实 BV，不可从模糊描述猜测'}},
     async execute(args={}){
       refreshCfg()
@@ -2996,9 +2996,9 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   // new read, not a rewrite of past memories or automatic social write.
   const videoRevisitSpec={
     name:'bili_video_revisit_moment',
-    description:'只读补看之前视频中没有观察清楚的一段。Life 可自主考虑上次真正观察结果的 focusReviewSuggestion.at_seconds，必须重新通过 Life 意愿决策，可拒绝或延期；主人明确给出的时间点也可传 at_seconds。没有可靠锚点不能猜测时间。重新解码公开视频时间窗，不会评论、点赞或覆盖旧记忆。',
+    description:'只读补看之前视频中没有观察清楚的一段。Life 可自主考虑上次真正观察结果的 focusReviewSuggestion.at_seconds，必须重新通过 Life 意愿决策，可拒绝或延期；主人明确给出的时间点也可传 at_seconds；也可在已核实视频时长内自主选择具体的新采样时刻，不把尚未看过的时间说成已知情节。若按回忆中的事件定位，仍须有可靠锚点。重新解码公开视频时间窗，不会评论、点赞或覆盖旧记忆。',
     parameters:{bvid:{type:'string',description:'从当前消息或可信记忆找到的真实 BV，不可猜'},
-      at_seconds:{type:'number',description:'明确提及或已核实观察到的时间（秒）'},
+      at_seconds:{type:'number',description:'主人明确给出或自主选择的实际视频内时间（秒）；按事件定位时不得猜测对应时间'},
       after_seconds:{type:'number',description:'请求了解这个已确认时刻之后多少秒，最多60，默认0'},
       event_cue:{type:'string',description:'若没有明确时间，可用当前账号仍清晰的公开深层观察中的精确事件短语；必须完整核验唯一时间锚点，否则询问，不猜测'},
       recall_memory_id:{type:'string',description:'仅使用回忆工具返回的补看候选中的公开经历 ID；不可猜测'},
@@ -3094,11 +3094,16 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
               }
             }catch(e){log('Life 补看证据记账暂不可用：'+String(e?.message||e).slice(0,90))}
             if(!scopeCurrent(true,deepMemory))return {ok:false,reason:'video-read-no-longer-authorized'}
+            let focusGalleryId='';
             if(focusCapture&&scopeCurrent(true,deepMemory))try{
               const saved=addLifeVideoGallery(stateDir,{account,bvid,captures:[focusCapture],verified:true,
                 phase:'focus',note:String(confirmed.description||'').slice(0,380),analysis:visual?.description,boardReceipts:visual?.visionBoardReceipts,memoryWrite:{status:memoryState,detailStatus:deepMemory.status,detailReason:deepMemory.reason}})
               stopVideoObserve.recordGallery?.(saved)
+              if(saved.ok===true)focusGalleryId=saved.id;
             }catch(e){log('Life 指定时刻回放图片保存失败：'+String(e?.message||e).slice(0,100))}
+            if(scopeCurrent(true,deepMemory)&&typeof channel.recordOwnerDiary==='function')try{
+              await channel.recordOwnerDiary({bvid,info,galleryId:focusGalleryId,observationId:randomUUID().replaceAll('-',''),account,readCurrent:()=>scopeCurrent(true,deepMemory)})
+            }catch(e){log('主 Session 补看手账未能登记：'+String(e?.message||e).slice(0,100))}
             return {ok:true,bvid,source:'decoded-public-video-focus',status:'observed-new-window',
               anchorSeconds:plan.anchorSeconds,origin:plan.origin,review:confirmed,experienceState:memoryState,deepMemory,
               limits:['sampled-window-only','not-full-video-playback','no-audio-perception',
@@ -3107,7 +3112,17 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         }})
     }
   }
-  tool({...videoRevisitSpec,execute:(args,exec)=>videoRevisitSpec.execute(args,{current:()=>!exec?.signal?.aborted,afterCurrent:()=>!exec?.signal?.aborted,signal:exec?.signal})})
+  tool({...videoRevisitSpec,execute:(args,exec)=>{
+    const initialAccount=videoDebugAccount(),epoch=accountBinding.generation(),policy=getSessionIntegration();
+    const diaryCurrent=()=>{const p=getSessionIntegration();return !exec?.signal?.aborted&&!!initialAccount&&initialAccount===videoDebugAccount()&&epoch===accountBinding.generation()&&p.mode===policy.mode&&p.revision===policy.revision&&longTermMemory?.isBoundAgent(exec?.agent)===true};
+    return videoRevisitSpec.execute(args,{current:()=>!exec?.signal?.aborted,afterCurrent:()=>!exec?.signal?.aborted,signal:exec?.signal,
+      recordOwnerDiary:async({bvid,info,galleryId,observationId,account,readCurrent})=>{
+        const current=()=>diaryCurrent()&&account===trustedLifeAccountTag()&&readCurrent();
+        if(!current()||!verifyLifePublicMetadata(bvid,info).ok)return;
+        const saved=parseMaybeJson(await call('bili_session_watch_mark',{bvid,title:String(info.title||bvid),up:String(info.author||''),observation_id:observationId,visual_gallery_id:galleryId,expected_account:initialAccount,observation_kind:'focus'},{isCurrent:current}));
+        if(saved?.ok!==true)log('主 Session 补看手账未取得记账回执');
+      }})
+  }})
   // Host-only adapters for the original in-flight DM/Planner turn. Model JSON
   // is just a request; channel, identity and generation are captured here.
   const contextualRevisit=({request,offeredBvids,scene='main',uid='',incomingText='',partialGap=null,authorized})=>{
@@ -9890,7 +9905,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         (req.method==='POST'&&['/api/bili-duty/storage/check',
           '/api/bili-duty/storage/verify-model-runtime',
           '/api/bili-duty/storage/review-model-vision',
-          '/api/bili-duty/storage/schedule-migration'].includes(path))) {
+          '/api/bili-duty/storage/schedule-migration','/api/bili-duty/migration/cancel'].includes(path))) {
       const peer=String(req.socket?.remoteAddress||'')
       const origin=String(req.headers.origin||''),host=String(req.headers.host||'')
       if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(peer)||
@@ -9899,13 +9914,17 @@ logger:{warn:m=>log('社交意图：'+m)}
          String(req.headers['sec-fetch-site']||'').toLowerCase()==='cross-site')
         return sendJson(res,403,{ok:false,error:'仅允许电脑本机同源管理中心操作存储'})
       try{
-        if(req.method==='GET')return sendJson(res,200,{ok:true,
+        if(req.method==='GET'){const job=readMigrationJob(stateDir);return sendJson(res,200,{ok:true,
           currentDir:stateDir,usage:storageCategories(stateDir),
-          largeDataV2:largeDataStatus(stateDir),migrationJob:readMigrationJob(stateDir),
-          platform:process.platform})
+          largeDataV2:largeDataStatus(stateDir),migrationJob:{...job,cancelRequested:['waiting','running'].includes(job.status)&&readMigrationCancellation(stateDir,job.id)},
+          platform:process.platform})}
         const body=await readBody(req,2048)
+        if(path==='/api/bili-duty/migration/cancel'){
+          if(body?.confirm!==true)throw Error('取消需要明确确认');
+          return sendJson(res,202,requestMigrationCancellation({root:stateDir,jobId:body.jobId}));
+        }
         if(path==='/api/bili-duty/storage/check'){
-          if(body?.domain!=='large'||body?.returnHome===true)throw Error('仅支持 V2 大型数据统一迁移')
+          if(body?.domain!=='large'||body?.returnHome===true)throw Error('仅支持大型数据统一迁移')
           const result=inspectLargeDataMigration({root:stateDir,target:body.target})
           return sendJson(res,200,{...result,offlineMigrationOnly:true})
         }

@@ -38,7 +38,7 @@ function storageHarness(response){
   }
   const request=async()=>{if(response instanceof Error)throw response;return response}
   const storageNotice=(...args)=>notices.push(args)
-  const runner=new Function('$','request','storageNotice',`let storageModelCheckTicket='';
+  const runner=new Function('$','request','storageNotice',`let storageModelCheckTicket='',storageMigrationJobId='';
     const node=()=>({});const add=()=>{};const storageSize=n=>String(n||0);
     ${script}
     return loadStorageLocation;`)
@@ -159,4 +159,11 @@ test('dev122 uncertain service probe never labels Ollama stopped or turns failed
  const now=Date.now();const state=systemHealthSnapshot({now,vision:{configured:true,mode:'independent_local',at:now,ok:false,localProbe:{at:now,state:'unconfirmed'}}});
  assert.equal(state.channels.find(c=>c.id==='ollama-service').state,'unknown');assert.equal(state.channels.find(c=>c.id==='video-vision').state,'failed');
  const issue=state.issues.find(i=>i.id==='vision');assert.equal(issue.code,'ollama-service-unconfirmed');assert.equal(issue.canCheckOllama,true);assert.equal(issue.canRestoreOllama,false);
+})
+
+test('migration UI preserves active cancellation and shows recorded retained paths, never guesses legacy external paths',async()=>{
+ const base={currentDir:'C:/core',largeDataV2:{configured:true,target:'D:/new'},usage:{buckets:[]}};
+ const waiting=storageHarness({...base,migrationJob:{status:'waiting',id:'job'}});await waiting.load();assert.equal(waiting.$('storage-migration-actions').hidden,false);assert.equal(waiting.$('storage-migration-cancel').disabled,false);
+ const requested=storageHarness({...base,migrationJob:{status:'waiting',id:'job',cancelRequested:true}});await requested.load();assert.equal(requested.$('storage-migration-cancel').disabled,true);assert.match(requested.notices.find(n=>n[0]==='storage-migration-job-status')[3],/已请求取消/);
+ const done=storageHarness({...base,migrationJob:{status:'completed',notice:'V2 大型模型位置已切换',retainedSourcePaths:['C:/core/.hf-cache']}});await done.load();assert.equal(done.$('storage-migration-retained').hidden,false);assert.equal(done.$('storage-migration-actions').hidden,true);assert.doesNotMatch(done.notices.find(n=>n[0]==='storage-migration-job-status')[3],/V2/);
 })

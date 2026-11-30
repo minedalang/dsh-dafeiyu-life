@@ -79,7 +79,7 @@ test('V2 identity and destination guards fail closed, no implicit fallback to st
  baseModels(at)
  assert.throws(()=>inspectLargeDataMigration({root,target:join(root,'inside'),legacy:storageLayoutStatus(root)}),/嵌套/)
  const target=join(t,'D','data');put(join(target,'unexpected.txt'),'do not touch')
- assert.throws(()=>migrate(root,target),/不是 V2 历史分区/)
+ assert.throws(()=>migrate(root,target),/不是已核验的历史模型目录/)
  rmSync(target,{recursive:true,force:true});migrate(root,target)
  rmSync(join(target,'.dafeiyu-large-data-v2.json'))
  assert.throws(()=>largeDataStatus(root),/标记/)
@@ -399,4 +399,14 @@ test('V2 rechecks optional model paths during copying before publishing the poin
   symlinkSync(foreign,at('.hf-cache'),'junction');return true
  }}),/符号链接/)
  assert.equal(largeDataStatus(root).configured,false);assert.equal(existsSync(target),false)
+}))
+
+test('preflight distinguishes ordinary nonempty, empty and verified historical destinations and reports real source paths',()=>fixture(({t,root,at})=>{
+ baseModels(at);const occupied=join(t,'occupied'),empty=join(t,'empty'),old=join(t,'old'),next=join(t,'next');
+ mkdirSync(occupied);put(join(occupied,'unrelated.txt'),'keep');mkdirSync(empty);
+ assert.throws(()=>inspectLargeDataMigration({root,target:occupied}),/目标非空/);
+ const plan=inspectLargeDataMigration({root,target:empty});assert.equal(plan.targetKind,'empty-or-new');assert.equal(plan.reuseHistorical,false);assert.ok(plan.retainedSourcePaths.includes(at('.hf-cache')));
+ assert.equal(migrate(root,old).ok,true);const result=migrate(root,next);assert.equal(result.ok,true);assert.ok(result.retainedSourcePaths.includes(join(old,'whisper','.hf-cache')));
+ const historical=inspectLargeDataMigration({root,target:old});assert.equal(historical.targetKind,'verified-history');assert.equal(historical.reuseHistorical,true);
+ assert.equal(readFileSync(join(occupied,'unrelated.txt'),'utf8'),'keep');
 }))
