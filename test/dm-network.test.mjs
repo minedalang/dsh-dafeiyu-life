@@ -365,3 +365,20 @@ test('dev144 successful authorized private content remains available in both mod
  assert.deepEqual(projectBoundPrivateReadForRole(gap,work,'dafeiyu_life_recall').revisitCandidate,gap.revisitCandidate)
  assert.equal(projectBoundPrivateReadForRole(JSON.stringify({ok:false,error:'PRIVATE_RAW'}),work,'bili_read_dm').choice,'unavailable')
 })
+
+
+test('dev153 private read settlement and role projection agree on MCP payloads in both modes',async()=>{
+ const receipts=[],claims=[]
+ const actor={decide:async()=>({ok:true,candidateId:'private-read',proof:'fixture'}),verify:()=>({ok:true}),receipt:(_p,r)=>{receipts.push(r.status);return {ok:true}}}
+ for(const mode of ['life','work']){
+  const turn=Object.assign(()=>true,{mode,request:'查看收藏夹'})
+  const run=value=>executeMainSessionPrivateRead({willingness:actor,isCurrent:()=>true,claim:()=>true,settleClaim:delivered=>claims.push(delivered),request:turn.request,ownerTurn:turn,tool:'bili_favorite_content',args:{media_id:123},read:async()=>value})
+  receipts.length=0;claims.length=0
+  const invalid=await run('unstructured response');assert.equal(invalid.ok,false);assert.equal(projectBoundPrivateReadForRole(invalid,turn,'bili_favorite_content').choice,'unavailable')
+  const failed=await run(JSON.stringify({ok:false,error:'adapter failure'}));assert.equal(failed.ok,false)
+  const array=await run([]);assert.equal(projectBoundPrivateReadForRole(array,turn,'bili_favorite_content').choice,'unavailable')
+  const valid=await run({media_id:123,medias:[],has_more:false});assert.deepEqual(projectBoundPrivateReadForRole(valid,turn,'bili_favorite_content').medias,[])
+  const json=await run(JSON.stringify({media_id:123,medias:[{title:'真实条目'}]}));assert.equal(projectBoundPrivateReadForRole(json,turn,'bili_favorite_content').medias[0].title,'真实条目')
+  assert.deepEqual(claims,[false,false,false,true,true]);assert.deepEqual(receipts,mode==='life'?['failed','failed','failed','verified','verified']:[])
+ }
+})

@@ -603,3 +603,29 @@ test('dev148 meaningful ordinary conversation can remain a private fading self-r
  const source=readFileSync(new URL('../lib/long-term-memory.mjs',import.meta.url),'utf8')
  assert.match(source,/日常相处中真正给你留下印象的交流经历或感受[\s\S]*?memory_kind=experience/)
 })
+
+
+test('dev153 ordinary mounted Life read reuses exact observation and recall phases without revoting',async t=>{
+ const {executeMainSessionPrivateRead}=await import('../lib/life-agent-read-runtime.mjs')
+ const {createLifeWillingness}=await import('../lib/life-willingness.mjs')
+ const home=mkdtempSync(join(tmpdir(),'dev153-life-phase-')),listeners=new Map(),tools=new Map()
+ const tag='a'.repeat(16),id='a'.repeat(32),file='focus-00.jpg',args={id,file}
+ let votes=0,reads=0,seq=0,answer='act'
+ const agent={id:'phase153',sessionId:'phase153',session:{snapshotEvents:()=>[]},ctx:{on(n,f){listeners.set(n,f);return ()=>listeners.delete(n)},tools:{register(s){tools.set(s.name,s);return ()=>tools.delete(s.name)}},systemPrompt:{section(){return ()=>{}},context(){return ()=>{}}}}}
+ const actor=createLifeWillingness({dataDir:home,getAccountTag:()=>tag,getContext:()=>({}),invokeModel:async()=>{votes++;return JSON.stringify({action:answer,candidateId:'private-read',reason:'自主选择'})}})
+ const memory=createLongTermMemory({dataDir:home,dshHome:home,agents:{get:()=>agent,list:()=>[agent]},getConfig:()=>({mainSessionId:'phase153',dmOwnerUid:'42'}),defineTool:x=>x,captureRecallObservation:()=>({accountTag:tag,epoch:1}),
+  authorizePrivateRead:({tool,args,ownerTurn,isCurrent,read})=>executeMainSessionPrivateRead({willingness:actor,ownerTurn,isCurrent,claim:ownerTurn?.claim,settleClaim:ownerTurn?.settle,request:ownerTurn?.request,tool,args,read}),
+  getRecentObservations:()=>({ok:true,rows:[{id,images:[{file}]}]}),
+  getObservationFrame:target=>{reads++;return {ok:true,bytes:Buffer.from([255,216,255,217]),receipt:{id:target.id,file:target.file,bvid:BV,imageBytesVerified:true}}},
+  getVideoDetailRecall:async({cursor})=>({ok:true,recallPage:true,hasMore:!cursor,nextCursor:cursor?'':'fixture-cursor',fragments:[{content:cursor?'第二页':'第一页'}]}),logger:{warn(){}}})
+ t.after(()=>{memory.stop();rmSync(home,{recursive:true,force:true})});memory.start()
+ const turn=text=>{const message={id:'phase-'+(++seq),role:'user',content:text,source:{kind:'user'}};listeners.get('agent/inbox/inserted')({message});listeners.get('agent/inbox/claimed')({message,turn:seq})}
+ const call=(tool,params)=>tools.get(tool).execute(params)
+ turn('看看刚才的画面');assert.equal((await call('dafeiyu_recent_observations',{})).ok,true);assert.equal(votes,1)
+ assert.equal((await call('dafeiyu_observation_detail',args)).ok,true);assert.equal(votes,1);assert.equal(reads,1)
+ answer='defer';const other=await call('dafeiyu_observation_detail',{id:'b'.repeat(32),file});assert.equal(other.lifeAction,'defer');assert.equal(votes,2);assert.equal(reads,1)
+ turn('回忆这个视频的具体片段');answer='act';const base={query:'之前的画面',detail_bvid:BV,detail_start_ms:0,detail_end_ms:8000,detail_budget_bytes:4096}
+ const first=await call('dafeiyu_life_recall',base);assert.equal(first.hasMore,true);assert.equal(votes,3)
+ const next=await call('dafeiyu_life_recall',{...base,detail_budget_bytes:8192,detail_cursor:first.nextCursor});assert.equal(next.fragments[0].content,'第二页');assert.equal(votes,3)
+ turn('再查一遍');answer='skip';const again=await call('dafeiyu_life_recall',base);assert.equal(again.lifeAction,'skip');assert.equal(votes,4)
+})
