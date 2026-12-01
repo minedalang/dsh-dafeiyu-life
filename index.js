@@ -65,7 +65,7 @@ import {mcpIntegrity,repairReviewedMcp} from './lib/mcp-reviewed-repair.mjs'
 import { createBackup, createBackupWithProgress, validateBackup, validateRestoreIdentity, restorePortableSettingsFiles, planBusinessRestore, previewBusinessLifeRestore, businessRestorePreview, memoryRepairSource, previewPortableMemoryRepair, planPortableMemoryRepair, repairPortableMemoryDetails, repairMissingPublicEpisodes, createLifeMemoryBackup, createLifeMemoryBackupWithProgress, inspectLifeMemoryBackup } from './lib/data-backup.mjs'
 import { readJsonRequest } from './lib/http-json-body.mjs'
 import { requireBackupDirectory, saveBackupJson } from './lib/backup-directory.mjs'
-import {listBackupFiles,inspectBackupInDirectory,deleteBackupInDirectory,hasTodaysAutomatic,saveAutomaticBackup,pruneAutomaticBackups} from './lib/backup-rotation.mjs'
+import {listBackupFiles,inspectBackupInDirectory,readBackupRestoreReference,deleteBackupInDirectory,hasTodaysAutomatic,saveAutomaticBackup,pruneAutomaticBackups} from './lib/backup-rotation.mjs'
 import {pruneVideoCaches,VIDEO_CACHE_RETENTION} from './lib/video-cache-retention.mjs'
 import {addLifeVideoGallery,listLifeVideoGallery,recentLifeObservations,readLifeObservationFrame,lifeObservationShareSelection,readLifeVideoGalleryImage,pruneLifeVideoGallery,LIFE_GALLERY_RETENTION_HOURS} from './lib/life-video-gallery.mjs'
 import {planOwnerGalleryRevisit} from './lib/owner-video-revisit.mjs'
@@ -7459,6 +7459,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // Both restore endpoints must fail closed on malformed or truncated uploads.
   // The normal management APIs retain their historical permissive {} behavior.
   const readBackupBody = (req, maxBytes) => readJsonRequest(req, maxBytes, {strict:true})
+  // Resolve a library source on every preview/confirmation; never send the full local private bundle to the browser.
+  const resolveRestoreBackup=(req,body,key='backup')=>{
+    const ref=body?.[key+'Ref'];if(ref===undefined)return body?.[key]||null
+    if(body?.[key]!=null||!explicitManagementIntent(req))throw Error('本地备份恢复需要明确的主人同源选择，不能混用来源')
+    refreshCfg();return readBackupRestoreReference(requireBackupDirectory(cfg.backupDirectory),ref)
+  }
 
 
   const readRawBody = (req, maxBytes=128*1024*1024) => new Promise((resolve) => {
@@ -10075,7 +10081,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         if(action==='acknowledge'){const body=await readBackupBody(req,2048),job=readPortableDisasterJob(stateDir);return sendJson(res,200,acknowledgePortableDisaster(stateDir,body.id,{verified:recoveryVerificationComplete(job)}))}
         if(action==='cancel'){const body=await readBackupBody(req,2048);return sendJson(res,200,cancelPortableDisaster(stateDir,body.id))}
         if(!['preview','schedule'].includes(action))return sendJson(res,404,{ok:false,error:'未知恢复操作'})
-        const body=await readBackupBody(req,320_000_000),preview=portableDisasterPreview(stateDir,body.business||null,body.memory||null,body.scope||'disaster')
+        const body=await readBackupBody(req,320_000_000),business=resolveRestoreBackup(req,body,'business'),memory=resolveRestoreBackup(req,body,'memory'),preview=portableDisasterPreview(stateDir,business,memory,body.scope||'disaster')
         if(action==='preview'){const a=accountBinding.status();return sendJson(res,200,{ok:true,preview:{...preview,localAccountUid:preview.scope==='disaster'&&a.reason==='ready'?a.activeUid:''}})}
         if(body.confirmed!==true||body.revision!==preview.revision)throw Error('请先核验并确认覆盖风险')
         if(autoBackupBusy||manualBackupBusy||portableRestoreBusy||disasterPending()||migrationPending()||storageModelVerificationBusy)throw Error('已有备份、恢复、迁移或模型实测，请先等待结算')
@@ -10083,13 +10089,13 @@ logger:{warn:m=>log('社交意图：'+m)}
         try{
           const localAccountChoice=body.reuseLocalAccount===true&&preview.scope==='disaster'?await accountBinding.prepareRestoreLogin(body.localAccountUid):null
           await persistCfg({masterEnabled:false});syncPauseState(true);cancelActiveDuty();lifeSocialShadow.revoke()
-          const result=queuePortableDisaster({root:stateDir,localAccountChoice,business:body.business||null,memory:body.memory||null,revision:body.revision,confirmed:true,scope:body.scope||'disaster',workerScript:join(pluginDir,'tools','cold-maintenance.mjs')})
+          const result=queuePortableDisaster({root:stateDir,localAccountChoice,business,memory,revision:body.revision,confirmed:true,scope:body.scope||'disaster',workerScript:join(pluginDir,'tools','cold-maintenance.mjs')})
           return sendJson(res,202,result)
         }finally{portableRestoreBusy=false;disasterScheduling=false}
       }catch(e){return sendJson(res,409,{ok:false,error:String(e?.message||e).slice(0,240)})}
     }
     // v2.4.69: user-configured backup directory and SQLite memory snapshots; never use OS Temp.
-    if (req.method === 'POST' && ['/api/bili-duty/data-backup/location', '/api/bili-duty/data-backup/export', '/api/bili-duty/data-backup/inspect', '/api/bili-duty/data-backup/restore','/api/bili-duty/data-backup/list','/api/bili-duty/data-backup/preview','/api/bili-duty/data-backup/auto','/api/bili-duty/data-backup/delete'].includes(path)) {
+    if (req.method === 'POST' && ['/api/bili-duty/data-backup/source','/api/bili-duty/data-backup/location', '/api/bili-duty/data-backup/export', '/api/bili-duty/data-backup/inspect', '/api/bili-duty/data-backup/restore','/api/bili-duty/data-backup/list','/api/bili-duty/data-backup/preview','/api/bili-duty/data-backup/auto','/api/bili-duty/data-backup/delete'].includes(path)) {
       const origin = String(req.headers.origin || '')
       const host = String(req.headers.host || '')
       if (origin && (!host || ![ `http://${host}`, `https://${host}` ].includes(origin)))
@@ -10099,7 +10105,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       const action = path.split('/').pop()
       // Backup browsing returns memory texts and file inventory; the local
       // desktop session is the only authorized reader of these new endpoints.
-      if(['preview','list','auto','delete','export','restore','inspect','location'].includes(action)&&
+      if(['source','preview','list','auto','delete','export','restore','inspect','location'].includes(action)&&
          !['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||'')))
         return sendJson(res,403,{ok:false,error:'备份内容仅允许本机管理中心查看'})
       let restoreHeld=false
@@ -10136,11 +10142,19 @@ logger:{warn:m=>log('社交意图：'+m)}
         if (action === 'preview') {
           const body=await readBody(req,2048)
           refreshCfg()
-          return sendJson(res,200,{ok:true,...inspectBackupInDirectory(requireBackupDirectory(cfg.backupDirectory),body?.name)})
+          if(body?.forRestore===true&&!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'需要明确的主人同源操作'})
+          if(body?.forRestore===true)res.setHeader?.('Cache-Control','no-store')
+          return sendJson(res,200,{ok:true,...inspectBackupInDirectory(requireBackupDirectory(cfg.backupDirectory),body?.name,{forRestore:body?.forRestore===true})})
         }
         if (action === 'export') return await manualBackupExport(req,res,'business')
         const body = await readBackupBody(req, 320_000_000)
-        const data = body?.backup
+        const data = resolveRestoreBackup(req,body)
+        if(action==='source'){
+          if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'需要明确的主人同源操作'})
+          const kind=data?.format==='dafeiyu-life-memory-backup'?'memory':'business'
+          res.setHeader?.('Cache-Control','no-store')
+          return sendJson(res,200,{ok:true,kind,summary:kind==='memory'?inspectLifeMemoryBackup(data):validateBackup(data)})
+        }
         const summary = validateBackup(data)
         // Classified settings are transferable; legacy whole-restore API retains identity guard.
         if(action!=='inspect'&&!Object.hasOwn(body,'selection'))validateRestoreIdentity(stateDir,data)
@@ -12020,7 +12034,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       try{
         refreshCfg()
         if(action==='export')return await manualBackupExport(req,res,'memory')
-        const body=await readBackupBody(req,320_000_000),source=body?.backup
+        const body=await readBackupBody(req,320_000_000),source=resolveRestoreBackup(req,body)
         if(source?.format!=='dafeiyu-life-memory-backup')validateRestoreIdentity(stateDir,source)
         const backup=memoryRepairSource(source,{characterId:accountBinding.characterId()})
         const summary=inspectLifeMemoryBackup(backup)

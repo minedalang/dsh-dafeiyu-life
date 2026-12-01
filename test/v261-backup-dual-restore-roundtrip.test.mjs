@@ -150,7 +150,9 @@ test('大备份：旧用户 seen.md 与专项候选可同时存在；两种恢�
     const code=readFileSync(server,'utf8')
     assert.match(code,/const readBackupBody = \(req, maxBytes\) => readJsonRequest\(req, maxBytes, \{strict:true\}\)/)
     assert.match(code,/const body = await readBackupBody\(req, 320_000_000\)/)
-    assert.match(code,/const body=await readBackupBody\(req,320_000_000\),source=body\?\.backup/)
+    assert.match(code,/const body=await readBackupBody\(req,320_000_000\),source=resolveRestoreBackup\(req,body\)/)
+    assert.match(code,/const ref=body\?\.\[key\+'Ref'\];if\(ref===undefined\)return body\?\.\[key\]\|\|null/)
+    assert.match(code,/body\?\.\[key\]!=null\|\|!explicitManagementIntent\(req\)/)
   }finally{for(const dir of [root,dest])rmSync(dir,{recursive:true,force:true})}
 })
 

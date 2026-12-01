@@ -700,7 +700,34 @@ button.mobile-locked,button.mobile-locked:disabled,input.mobile-locked,select.mo
 #panel-backup button#backup-export:hover{background:#0d715d}
 #panel-backup .backup-result{background:var(--tint);border-radius:10px;padding:10px 12px;font-size:12px}
 #panel-backup .backup-footnote{color:var(--muted);font-size:12px;line-height:1.7;margin:11px 0 0}
-#panel-backup .backup-more-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:13px}
+#panel-backup .backup-more-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:13px}
+#panel-backup .backup-create-grid,#panel-backup .backup-restore-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#panel-backup .backup-restore-mode{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0;border:1px solid var(--stroke);border-radius:12px;background:var(--panel);padding:16px}
+#panel-backup .backup-restore-mode h4,#panel-backup .backup-restore-mode p{margin:0}
+#panel-backup .backup-restore-mode p{flex:1;line-height:1.6}
+#panel-backup .backup-restore-mode button{margin-top:6px;min-height:40px}
+#panel-backup .backup-restore-mode.is-danger{border-color:#b96a76}
+#disaster-source-form label[hidden],#disaster-selected-source[hidden]{display:none!important}
+#panel-backup .backup-selected-source{overflow-wrap:anywhere}
+#panel-backup .backup-source-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#panel-backup .backup-source-actions input{min-width:0;flex:1}
+#panel-backup .backup-create-heading{margin:22px 0 8px}
+#panel-backup .backup-create-card{min-width:0;display:flex;flex-direction:column}
+#panel-backup .backup-create-card .backup-primary-action{margin-top:0;flex:1;align-content:space-between}
+#panel-backup .backup-memory-action{background:var(--tint);border-color:var(--stroke)}
+#panel-backup .backup-memory-action strong{color:var(--ink)}
+#panel-backup .backup-memory-action span{color:var(--muted)}
+#panel-backup .backup-health-fold{margin-top:12px}
+#panel-backup .backup-restore-grid[data-kind=memory]{grid-template-columns:repeat(3,minmax(0,1fr))}
+#panel-backup .backup-restore-mode button:disabled{opacity:.65;cursor:not-allowed}
+#panel-backup #backup-restore:disabled{background:var(--tint);color:var(--muted);border-color:var(--stroke)}
+#panel-backup #backup-restore-progress:empty{display:none}
+#panel-backup .backup-source-actions input[type=file]{width:auto;max-width:100%;min-width:0}
+#panel-backup .backup-library-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#panel-backup .backup-library-actions button{padding:6px 9px;font-size:12px}
+
+@media(max-width:850px){#panel-backup .backup-restore-grid[data-kind=memory]{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){#panel-backup .backup-create-grid,#panel-backup .backup-restore-grid{grid-template-columns:minmax(0,1fr)}#panel-backup .backup-source-actions input[type=file]{flex-basis:100%;width:100%}}
 #panel-backup .backup-fold{border:1px solid var(--stroke);border-radius:16px;background:var(--panel);overflow:hidden;min-width:0}
 #panel-backup .backup-fold>summary{display:flex;align-items:center;gap:11px;padding:15px;cursor:pointer;list-style:none;min-height:75px}
 #panel-backup .backup-fold>summary::-webkit-details-marker{display:none}
@@ -1934,7 +1961,7 @@ body{background:color-mix(in srgb,var(--page) 88%,#e6f3f9)}
 #panel-backup .backup-auto-heading p{font-size:12px;margin:0;max-width:550px}
 #panel-backup .backup-browser-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:14px;margin-top:10px}
 #panel-backup .backup-file-list{border:1px solid var(--stroke);border-radius:13px;max-height:420px;min-height:140px;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:10px}
-#panel-backup .backup-file-row{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start;min-width:0;margin:0;padding:8px;border:1px solid var(--stroke);border-radius:12px;background:var(--panel)}
+#panel-backup .backup-file-row{flex:none;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start;min-width:0;margin:0;padding:8px;border:1px solid var(--stroke);border-radius:12px;background:var(--panel)}
 #panel-backup .backup-file-row .backup-delete{margin:0;white-space:nowrap;align-self:center}
 #panel-backup .backup-file-entry{min-width:0;width:100%;margin:0;text-align:left;padding:11px;border:1px solid var(--stroke);background:var(--panel);border-radius:10px;display:grid;gap:3px;cursor:pointer;color:var(--ink);white-space:normal;overflow-wrap:anywhere}
 #panel-backup .backup-file-entry[aria-pressed=true]{border-color:var(--action);background:var(--tint)}
@@ -2742,17 +2769,24 @@ body{background:color-mix(in srgb,var(--page) 88%,#e6f3f9)}
     <label for="backup-directory">本地备份目录</label>
     <div class="backup-path-row"><input id="backup-directory" type="text" placeholder="请选择本机备份目录" autocomplete="off"><button id="backup-directory-save" type="button">确认备份目录</button></div>
     <p id="backup-directory-status" class="muted backup-status" role="status" aria-live="polite">尚未设置备份目录</p>
-    <div class="backup-primary-action">
-      <div><strong>✨ 完整业务资料备份</strong><span>保存业务设置、角色、公开经历、成长、梗知识和业务记录。排除登录凭据、部分私密资料、模型和运行环境；可按恢复目标使用。</span></div>
-      <button id="backup-export" class="primary" type="button">立即备份</button>
+    <h4 class="backup-create-heading">创建备份</h4>
+    <div class="backup-create-grid">
+      <section class="backup-create-card">
+        <div class="backup-primary-action"><div><strong>✨ 完整业务资料备份</strong><span>保存业务设置、角色、公开经历、成长、梗知识和业务记录。排除登录凭据、部分私密资料、模型和运行环境。</span></div><button id="backup-export" class="primary" type="button">立即备份</button></div>
+        <div id="backup-export-stages" class="backup-stage-panel" hidden></div><p id="backup-progress" class="backup-status backup-result" role="status" aria-live="polite">备份保存在上面设置的目录，不触发浏览器下载。</p>
+      </section>
+      <section class="backup-create-card" id="backup-memory-tools">
+        <div class="backup-primary-action backup-memory-action"><div><strong>🧠 独立人生记忆备份</strong><span>单独保存永久真实档案、可衰减经历、反思候选及长期认识，可能包含仅管理员可见的敏感历史。</span></div><button id="memory-backup-export" class="backup-accent-btn" type="button">单独备份人生记忆</button></div>
+        <div id="memory-export-stages" class="backup-stage-panel" hidden></div><p id="memory-backup-export-status" class="backup-status backup-result" role="status" aria-live="polite">尚未执行专项备份</p>
+      </section>
     </div>
-    <div id="backup-export-stages" class="backup-stage-panel" hidden></div><p id="backup-progress" class="backup-status backup-result" role="status" aria-live="polite">创建后，备份文件会保存在上面设置的目录，不会触发浏览器下载。</p>
+    <details class="backup-fold backup-health-fold"><summary><span class="backup-card-icon backup-icon-purple">🩺</span><span class="backup-summary-text"><strong>记忆健康概览</strong><small>查看当前记忆状态</small></span><span class="backup-chevron" aria-hidden="true">⌄</span></summary><div class="backup-fold-body"><p id="life-memory-health" class="muted" role="status" aria-live="polite">加载中…</p><button id="life-memory-health-refresh" type="button">刷新记忆状态</button><p class="backup-footnote">清晰、模糊和遗忘描述的是鱼鱼当前可用的记忆；历史档案不会绕过遗忘规则。</p></div></details>
     <section class="backup-auto-section" aria-labelledby="backup-auto-heading">
       <div class="backup-auto-heading"><div><h4 id="backup-auto-heading">📆 每日自动备份</h4><p class="muted">每天保存一份业务备份，保留最近两天。手动备份和恢复前备份不会自动删除。</p></div><label class="checkline"><input role="switch" class="ui-toggle" type="checkbox" id="backup-auto-enabled" checked> 开启自动备份</label></div>
       <p id="backup-auto-status" class="muted" role="status">正在读取自动备份状态…</p>
     </section>
     <section class="backup-library-section" aria-label="全部备份文件">
-      <div class="backup-library-head"><div><h4>备份文件管理</h4><p class="muted">查看此目录中的全部备份，支持内容与生成方式组合筛选。选择文件只读预览；也可确认删除单个备份文件，不执行恢复。</p></div>
+      <div class="backup-library-head"><div><h4>备份文件管理</h4><p class="muted">查看此目录中的全部备份，支持内容与生成方式组合筛选。选择文件只读预览；可明确选入下方恢复流程，或确认删除单个备份文件。</p></div>
       <div class="backup-library-filters">
         <label>备份内容<select id="backup-content-filter"><option value="all">全部内容</option><option value="business">全部业务数据</option><option value="memory">人生记忆</option></select></label>
         <label>生成方式<select id="backup-origin-filter"><option value="all">全部方式</option><option value="automatic">自动备份</option><option value="manual">手动备份</option><option value="recovery">恢复前保护</option></select></label>
@@ -2765,43 +2799,27 @@ body{background:color-mix(in srgb,var(--page) 88%,#e6f3f9)}
       <p class="backup-footnote">每日自动备份与手动业务备份保存相同内容，默认只保留最近两天；手动备份不会自动删除。</p>
     </section>
     <p class="backup-footnote">自动备份鱼鱼当前使用的业务数据，不复制可重新安装的模型、程序或临时文件。登录信息不随备份转移。</p>
-    <p class="backup-footnote">私密经历可使用下方「人生记忆」单独保存，表情包图片可在「表情包管理」导出。备份中可能含个人信息，请保存在自己的电脑上，不要公开分享。</p>
+    <p class="backup-footnote">私密经历可使用「人生记忆」单独保存，表情包图片可在「表情包管理」导出。备份中可能含个人信息，请保存在自己的电脑上，不要公开分享。</p>
   </div>
   <div class="backup-more-grid">
-    <details class="backup-fold" id="backup-memory-tools">
-      <summary><span class="backup-card-icon backup-icon-purple">🧠</span><span class="backup-summary-text"><strong>人生记忆</strong><small>仅需单独保存完整记忆时使用</small></span><span class="backup-chevron" aria-hidden="true">⌄</span></summary>
-      <div class="backup-fold-body">
-        <p class="muted">单独保存永久真实档案、可衰减经历、反思候选及长期认识，可能包含仅管理员可见的敏感历史。永久档案不会因此变成日常 AI 可读取的记忆。</p>
-        <button id="memory-backup-export" class="backup-accent-btn" type="button">单独备份人生记忆</button>
-        <div id="memory-export-stages" class="backup-stage-panel" hidden></div><p id="memory-backup-export-status" class="muted backup-status" role="status" aria-live="polite">尚未执行专项备份</p>
-        <div class="backup-divider"></div>
-        <div class="backup-subheading">🩺 记忆健康概览</div>
-        <p id="life-memory-health" class="muted" role="status" aria-live="polite">加载中…</p>
-        <button id="life-memory-health-refresh" type="button">刷新记忆状态</button>
-        <p class="backup-footnote">清晰、模糊和遗忘描述的是鱼鱼当前可用的记忆；历史档案不会绕过遗忘规则。</p>
-      </div>
-    </details>
     <details class="backup-fold backup-restore-fold" id="backup-recovery-tools">
-      <summary><span class="backup-card-icon backup-icon-amber">🔄</span><span class="backup-summary-text"><strong>从备份恢复</strong><small>不常用 · 需要确认与重启</small></span><span class="backup-chevron" aria-hidden="true">⌄</span></summary>
+      <summary><span class="backup-card-icon backup-icon-amber">🔄</span><span class="backup-summary-text"><strong>从备份恢复</strong><small>选择一次文件 · 按目标恢复</small></span><span class="backup-chevron" aria-hidden="true">⌄</span></summary>
       <div class="backup-fold-body">
-        <div class="backup-recovery-choice"><h4>灾难恢复（覆盖式）</h4><p>允许覆盖不同角色，恢复备份中的身份及资料。须停机执行，保留原目录，历史外发任务不会自动重发。</p><button type="button" id="disaster-open-backup" class="backup-danger-action">打开灾难恢复</button></div>
-        <p class="backup-warning">⚠️ 恢复前请暂停自主生活。程序会检查备份，只有安全的改动才会保存；如有改动，完成后请重启 DSH。</p>
         <div class="backup-recovery-choice">
-          <h4>从完整业务备份恢复</h4>
-          <p class="muted">选择一份业务备份后，可分别恢复业务设置、增量补缺、核验人生记忆回退或预约灾难恢复。历史业务整体接入尚不支持。旧授权和任务不会自动激活。</p>
-          <label for="backup-import-file">选择业务备份文件</label>
-          <input id="backup-import-file" type="file" accept=".json,.gz,.json.gz,application/json,application/gzip" aria-label="选择大肥鱼数据备份文件">
-          <p id="backup-inspect" class="muted backup-status" role="status" aria-live="polite">尚未选择文件</p>
-          <div class="toolbar"><button id="backup-restore" class="backup-danger-action" type="button" disabled>预览与恢复业务设置</button><button id="backup-memory-repair" type="button" data-readiness-disabled="true" disabled>记忆增量补缺</button><button id="backup-memory-rollback" type="button" data-readiness-disabled="true" disabled>人生记忆停机回退</button><button id="backup-disaster-selected" type="button" data-readiness-disabled="true" disabled>使用此备份灾难恢复</button></div>
+          <h4>1. 选择备份</h4>
+          <label for="backup-import-file">完整业务资料备份或独立人生记忆备份</label>
+          <div class="backup-source-actions"><input id="backup-import-file" type="file" accept=".json,.gz,.json.gz,application/json,application/gzip" aria-label="选择大肥鱼数据备份文件"><button id="backup-source-clear" type="button" disabled data-readiness-disabled="true">清除选择</button></div>
+          <p id="backup-inspect" class="muted backup-status backup-selected-source" role="status" aria-live="polite">尚未选择文件。也可从上方历史备份列表选择。</p>
+          <p class="backup-warning">恢复前请暂停自主生活。停机回退及覆盖恢复须完全退出 DSH；恢复完成前不要重新启动。旧授权及外发任务不会自动激活。</p>
         </div>
-        <div class="backup-recovery-choice">
-          <h4>恢复人生记忆</h4>
-          <p class="muted">业务包与独立记忆包均可增量补缺；停机回退还须核验完整记忆范围。回退替换记忆及派生索引，不回退业务授权和已发生的外部行为；原件保留。</p>
-          <label for="memory-backup-import-file">选择业务备份或独立人生记忆备份</label>
-          <input id="memory-backup-import-file" type="file" accept=".json,.gz,application/json,application/gzip" aria-label="选择大肥鱼长期记忆备份文件">
-          <p id="memory-backup-inspect" class="muted backup-status" role="status" aria-live="polite">尚未选择记忆备份</p>
-          <div class="toolbar"><button id="memory-backup-restore" class="backup-danger-action" type="button" disabled>人生记忆停机回退</button><button id="memory-backup-repair" type="button" data-readiness-disabled="true" disabled>记忆增量补缺</button></div>
+        <h4>2. 选择恢复方式</h4>
+        <div class="backup-restore-grid" id="backup-restore-modes">
+          <section class="backup-restore-mode" id="backup-business-mode"><h4>业务资料恢复</h4><p class="muted">恢复可选业务配置及受支持资料，保留当前人生记忆。历史业务整体接入尚不支持。</p><button id="backup-restore" class="primary" type="button" data-readiness-disabled="true" disabled>预览业务差异</button></section>
+          <section class="backup-restore-mode"><h4>记忆增量补缺</h4><p class="muted">保留现有人生，核验意外缺失的公开经历和深层附件，不复活已遗忘记录。</p><button id="backup-memory-repair" type="button" data-readiness-disabled="true" disabled>预览可补回记忆</button></section>
+          <section class="backup-restore-mode"><h4>人生记忆回退</h4><p class="muted">核验同角色与完整记忆范围后停机回退；保留当前业务配置、本机登录和原件。</p><button id="backup-memory-rollback" type="button" data-readiness-disabled="true" disabled>核验与预览回退</button></section>
+          <section class="backup-restore-mode is-danger"><h4>灾难恢复（覆盖式）</h4><p class="muted">恢复备份范围内的角色及业务资料，允许不同角色覆盖。可在弹窗补充另一类备份；须停机，保留原件。</p><button id="backup-disaster-selected" class="backup-danger-action" type="button" data-readiness-disabled="true" disabled>开始灾难恢复</button></section>
         </div>
+        <p id="backup-restore-progress" class="backup-status backup-result" role="status" aria-live="polite"></p>
       </div>
     </details>
   </div>
@@ -3875,8 +3893,9 @@ POST   /api/bili-duty/pet-bridge/v1/world/observations   # 面向未来 3D 世�
  <div class="confirm-head"><div><h3 id="disaster-restore-title">灾难恢复（覆盖式）</h3><p>换电脑、重装、误删资料或恢复旧角色。不同角色允许覆盖，原数据会单独保留，不混合人生。</p></div></div>
  <div class="backup-restore-scroll">
   <div class="fs-warning" role="note"><strong>预约后请完全退出 DSH，恢复完成前不要重新启动（包括托盘）。</strong><p>离线助手页面无需 DSH 或网络，可直接查看进度。误启动时请立即退出，不要强行开启总开关。</p></div><div id="disaster-job-card" class="restore-job-card" role="status"><span id="disaster-job-spin" class="restore-job-spin" hidden aria-hidden="true"></span><div><strong id="disaster-job-status">正在读取预约状态…</strong><p id="disaster-job-hint" class="muted"></p></div></div><div class="model-import-row"><button type="button" id="disaster-offline-open" class="primary" hidden>打开独立恢复助手 ↗</button><button type="button" id="disaster-job-refresh">刷新恢复状态</button><button type="button" id="disaster-job-cancel" hidden>后悔 · 取消预约</button></div><div id="disaster-source-form">
-  <label>业务备份（可选）<input id="disaster-business-file" type="file" accept=".json,.gz,application/json,application/gzip"></label>
-  <label>独立人生记忆备份（可选）<input id="disaster-memory-file" type="file" accept=".json,.gz,application/json,application/gzip"></label>
+  <p id="disaster-selected-source" class="setting-note" hidden></p>
+  <label id="disaster-business-label">业务备份（可选）<input id="disaster-business-file" type="file" accept=".json,.gz,application/json,application/gzip"></label>
+  <label id="disaster-memory-label">独立人生记忆备份（可选）<input id="disaster-memory-file" type="file" accept=".json,.gz,application/json,application/gzip"></label>
   <p>至少选择一份；两份同时使用时须属于同一角色，独立记忆备份优先。备份未包含的内容不能恢复。旧登录凭据与授权不会自动启用，历史待执行事务保留为档案。</p>
   <button type="button" id="disaster-preview">核验备份与当前角色</button>
   <pre id="disaster-preview-result" class="setting-note" style="white-space:pre-wrap" role="status" aria-live="polite">尚未核验</pre>

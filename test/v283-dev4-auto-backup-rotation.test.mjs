@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,existsSync,rmSync,writeFileSync,readFileSync,utimesSync,symlinkSync,mkdirSync} from 'node:fs'
-import {join} from 'node:path'
+import {join,basename} from 'node:path'
+import {saveBackupJson} from '../lib/backup-directory.mjs'
 import {tmpdir} from 'node:os'
-import {createBackup} from '../lib/data-backup.mjs'
-import {saveAutomaticBackup,listBackupFiles,inspectBackupInDirectory,pruneAutomaticBackups,deleteBackupInDirectory,hasTodaysAutomatic} from '../lib/backup-rotation.mjs'
+import {createBackup,createLifeMemoryBackup} from '../lib/data-backup.mjs'
+import {saveAutomaticBackup,listBackupFiles,inspectBackupInDirectory,readBackupRestoreReference,pruneAutomaticBackups,deleteBackupInDirectory,hasTodaysAutomatic} from '../lib/backup-rotation.mjs'
 
 test('每日最多一份自动业务备份；保留两日；不清理手动文件',()=>{
  const dir=mkdtempSync(join(tmpdir(),'dsh-auto-'))
@@ -99,4 +100,25 @@ test('损坏的当日文件不能冒充成功或清除最后一份有效备份�
   assert.equal(hasTodaysAutomatic(dir,at(16),{characterId:A}),false)
   assert.equal(saveAutomaticBackup(dir,a,{now:at(16),characterId:A}).created,true)
  }finally{rmSync(root,{recursive:true,force:true});rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('本机历史备份以真实类型和原始字节摘要选入恢复，不返回完整私密包；改变来源拒绝',()=>{
+ const root=mkdtempSync(join(tmpdir(),'dsh-backup-source-')),dir=mkdtempSync(join(tmpdir(),'dsh-backup-source-out-')),other=mkdtempSync(join(tmpdir(),'dsh-backup-source-other-'))
+ try{
+  const business=createBackup({root,config:{masterEnabled:false},sqlite:{}})
+  const memory=createLifeMemoryBackup(root)
+  for(const [kind,backup,prefix] of [['business',business,'dafeiyu-backup'],['memory',memory,'dafeiyu-memory']]){
+   const path=saveBackupJson(dir,backup,prefix),name=basename(path)
+   const view=inspectBackupInDirectory(dir,name,{forRestore:true})
+   assert.equal(view.kind,kind);assert.equal(view.summary.integrity,'sha256-verified');assert.match(view.ref.sha256,/^[a-f0-9]{64}$/)
+   assert.deepEqual(Object.keys(view).sort(),['kind','name','ref','summary']);assert.deepEqual(readBackupRestoreReference(dir,view.ref),backup)
+   assert.throws(()=>readBackupRestoreReference(other,view.ref),/目录已变化/)
+   assert.throws(()=>readBackupRestoreReference(dir,{...view.ref,name:'../config.json'}),/有效/)
+   assert.throws(()=>readBackupRestoreReference(dir,{...view.ref,sha256:'0'.repeat(64)}),/已变化/)
+   // Same valid logical content, different physical bytes is a changed source as well.
+   if(kind==='memory'){writeFileSync(path,JSON.stringify(backup,null,2));assert.throws(()=>readBackupRestoreReference(dir,view.ref),/已变化/)}
+   rmSync(path);assert.throws(()=>readBackupRestoreReference(dir,view.ref))
+  }
+ }finally{for(const d of [root,dir,other])rmSync(d,{recursive:true,force:true})}
 })
