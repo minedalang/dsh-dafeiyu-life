@@ -376,3 +376,49 @@ test('portable disaster refuses an offline worker whose CWD is inside the direct
   assert.equal(fs.existsSync(root+'.cold-restore-pending-v1.json'),false)
  }finally{process.chdir(original);fs.rmSync(temp,{recursive:true,force:true})}
 })
+
+test('覆盖恢复保留本机安装，凭据仅待在线确认，原资料回退完整',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
+ const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs')
+ const {restorePortableDisaster}=await import('../lib/cold-state-snapshot.mjs')
+ const {createAccountBinding}=await import('../lib/account-binding.mjs')
+ const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-local-install-')),src=join(tmp,'source'),root=join(tmp,'target'),memory=join(tmp,'memory.json')
+ const put=(base,name,data)=>{const p=join(base,name);fs.mkdirSync(join(p,'..'),{recursive:true});fs.writeFileSync(p,typeof data==='string'?data:JSON.stringify(data))}
+ const python=process.platform==='win32'?'.venv/Scripts/python.exe':'.venv/bin/python'
+ const local=[python,'.venv/fixture/bilibili_api/__init__.py','.venv-asr/fixture','.vision-venv/fixture','uv-python/fixture','uv-tools/fixture','embedding-runtime/embedding-model/model.gguf','embedding-runtime/vision-models/model.gguf','.hf-cache/fixture']
+ const cred={dedeuserid:'12345',sessdata:'fixture-session',bili_jct:'fixture-csrf',buvid3:'fixture'}
+ const make=(dir,verifier=async c=>({uid:c.dedeuserid,username:'fixture'}))=>createAccountBinding({dataDir:dir,verifier})
+ try{
+  fs.mkdirSync(src);fs.mkdirSync(root);const old=make(src).characterId()
+  put(root,'bili_credential.json',cred);const current=make(root).characterId();assert.notEqual(current,old)
+  for(const name of local)put(root,name,'local:'+name)
+  put(root,'accounts/12345/runtime/old-task.json','not imported')
+  put(tmp,'memory.json',createLifeMemoryBackup(src))
+  const args={root,memory,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})}
+  assert.throws(()=>restorePortableDisaster({...args,progress:stage=>{if(stage==='verify-live')throw Error('fixture failure')}}),/已回退原资料/)
+  assert.equal(make(root).characterId(),current);assert.equal(make(root).status().reason,'ready')
+  for(const name of local)assert.equal(fs.readFileSync(join(root,name),'utf8'),'local:'+name)
+  const result=restorePortableDisaster(args);assert.equal(result.ok,true);assert.equal(result.localLoginStaged,true);assert.equal(result.localInstallation.retained.length,7)
+  assert.equal(make(root).characterId(),old);assert.equal(fs.existsSync(join(root,'bili_credential.json')),false)
+  assert.equal(fs.existsSync(join(root,'accounts/12345/runtime/old-task.json')),false)
+  for(const name of local){assert.equal(fs.readFileSync(join(root,name),'utf8'),'local:'+name);assert.equal(fs.readFileSync(join(result.safeguardPaths[0],name),'utf8'),'local:'+name)}
+  assert.equal(JSON.parse(fs.readFileSync(join(root,'config.json'))).pythonPath,join(root,python))
+  const wrong=make(root,async()=>({uid:'99999'}));assert.equal(wrong.status().reason,'login-staged');await assert.rejects(()=>wrong.activate({expectedUid:'12345'}),/在线登录身份/)
+  assert.equal(fs.existsSync(join(root,'bili_credential.json')),false)
+  const account=make(root);await account.activate({expectedUid:'12345'});assert.equal(account.status().restartRequired,true)
+  const restarted=make(root);restarted.acknowledgeRestart();assert.equal(restarted.status().reason,'restore-review-required');assert.equal(restarted.status().blocked,true)
+  restarted.resume({expectedUid:'12345'});assert.equal(restarted.status().reason,'ready')
+  // A dev.172-style completed receipt can recover whole missing trees only.
+  const {runColdMaintenance}=await import('../lib/cold-maintenance.mjs')
+  put(tmp,'target.portable-disaster-request.json',{version:1,id:'11111111-1111-4111-8111-111111111111',status:'completed',scope:'disaster',parentPid:123,currentCharacterId:current,result})
+  fs.rmSync(join(root,'embedding-runtime'),{recursive:true,force:true});put(root,python,'new active interpreter')
+  const maintain=(command,extra={},ok=true)=>runColdMaintenance(command,{root,...extra},{checkStopped:()=>({ok})})
+  const preview=maintain('plan-local-install-reuse');assert.deepEqual(preview.missing,['embedding-runtime']);assert.equal(fs.existsSync(join(root,'embedding-runtime')),false)
+  assert.throws(()=>maintain('reuse-local-install'),/明确确认/)
+  const opts={stoppedConfirmed:true,confirm:'REUSE_LOCAL_INSTALLATION'}
+  assert.throws(()=>maintain('reuse-local-install',opts,false),/仍有 DSH/)
+  const repaired=maintain('reuse-local-install',opts);assert.deepEqual(repaired.restored,['embedding-runtime'])
+  assert.equal(fs.readFileSync(join(root,python),'utf8'),'new active interpreter');assert.equal(fs.readFileSync(join(root,local.at(-2)),'utf8'),'local:'+local.at(-2))
+  assert.equal(make(root).status().reason,'ready');assert.deepEqual(maintain('reuse-local-install',opts).restored,[])
+ }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+})

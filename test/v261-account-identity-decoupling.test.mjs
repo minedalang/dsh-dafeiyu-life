@@ -103,3 +103,27 @@ test('首次设置尚未解锁 B站视频探索导航时，仍可显式确认扫
  assert.match(js,/const cancelPendingAccount=async\(\)=>/)
  assert.doesNotMatch(js,/扫码凭证已暂存[^\n]*\n\s*switchTab\('bili'\)/)
 })
+
+test('灾难恢复账号向导按凭据、待确认、重启和复核真实状态显示操作',async()=>{
+ const {runInNewContext}=await import('node:vm')
+ const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
+ const client=readFileSync(new URL('../client.js',import.meta.url),'utf8')
+ const web=js.slice(js.indexOf('  const loadBiliAccount=async()=>{'),js.indexOf("  $('bili-account-refresh')"))
+ const native=client.slice(client.indexOf('      const nativeAccountRecovery = () => {'),client.indexOf('      const onFavToday'))
+ const h=(type,props,...children)=>({type,props,children}),flatten=x=>x==null?'':typeof x==='object'?x.children.map(flatten).join(' '):String(x)
+ const states=[
+  [{activeUid:'',credentialUid:'',reason:'unbound',reviewRequired:true},true,false,false],
+  [{activeUid:'123',credentialUid:'999',reason:'uid-mismatch',reviewRequired:true},true,false,false],
+  [{pendingUid:'123',reason:'login-staged',reviewRequired:true},false,false,true],
+  [{activeUid:'123',credentialUid:'123',restartRequired:true,reason:'restart-required',reviewRequired:true},false,false,false],
+  [{activeUid:'123',credentialUid:'123',reason:'restore-review-required',reviewRequired:true},false,true,false]
+ ]
+ for(const [a,scan,resume,confirm] of states){
+  a.blocked=true;const elements=new Map(),$=id=>{if(!elements.has(id))elements.set(id,{hidden:false,textContent:''});return elements.get(id)}
+  await runInNewContext(web+'\nloadBiliAccount()',{$,request:async()=>a})
+  assert.equal(!$('fs-bili-start').hidden,scan,a.reason);assert.equal(!$('fs-account-resume').hidden,resume,a.reason);assert.equal(!$('fs-account-confirm').hidden,confirm,a.reason)
+  if(scan)assert.match($('fs-account-state').textContent,/无需为此重启/)
+  const text=flatten(runInNewContext(native+'\nnativeAccountRecovery()', {h,st:{account:a,venvReady:true,onboarding:{biliVerified:false}},busy:'',login:null,loginState:'',loginTone:'',recoverAccount(){},onLoginStart(){}}))
+  assert.equal(text.includes('重新扫码登录'),scan,a.reason);assert.equal(text.includes('已复核权限，恢复账号'),resume,a.reason);assert.equal(text.includes('核验并确认 UID'),confirm,a.reason)
+ }
+})
