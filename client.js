@@ -410,7 +410,7 @@ window.__ModuleLoader__.load({
           try {
             const d = await jget('/status?view=settings',controller?.signal)
             if (!alive) return
-            if (d && d.ok) { setSt(d); setFails(0); setMaintenance(null); return }
+            if (d && d.ok) { setSt(d); setFails(0); setMaintenance(null);if(d.disasterOutcome?.verificationComplete===true&&!d.disasterOutcome.acknowledged)void jpost('/disaster-restore/acknowledge',{id:d.disasterOutcome.id}).catch(()=>{}); return }
           } catch { /* Try the independent maintenance-only endpoint below. */ }
           if (!alive) return
           try {
@@ -435,6 +435,9 @@ window.__ModuleLoader__.load({
     function Panel() {
       const [st, setSt, fails, maintenance, setMaintenance] = useStatus(5000)
       const [busy, setBusy] = React.useState('')
+      const [pendingIdentity,setPendingIdentity]=React.useState(null)
+      const pendingRestoreUid=st?.account?.restoreReview?st.account.pendingUid:''
+      React.useEffect(()=>{let live=true;setPendingIdentity(null);if(pendingRestoreUid)void jpost('/account/pending-identity',{uid:pendingRestoreUid}).then(p=>{if(live&&p?.ok===true&&p.uid===pendingRestoreUid)setPendingIdentity(p)}).catch(()=>{});return()=>{live=false}},[pendingRestoreUid])
       const [msg, setMsg] = React.useState('')
       const [manageError, setManageError] = React.useState('')
       const [manageBrowser,setManageBrowser] = React.useState(null)
@@ -649,12 +652,15 @@ window.__ModuleLoader__.load({
             // use the official login URL once. Its fragment survives the 303
             // to the authenticated index and immediately navigates the same tab.
             // Known working authority still probes existing browser cookies first.
-            let direct=false
-            if(probeId&&result.singleTab===true&&manageBrowserReadyOrigin.current!==external.origin){
+            const handoffFragment=()=>{
               const fragment=new URLSearchParams({ 'dafeiyu-manage':'1',probe:probeId })
               if(safeTab)fragment.set('tab',safeTab)
               if(safeAnchor)fragment.set('anchor',safeAnchor)
-              direct=await tryOfficialBrowserLogin(external.origin,controller.signal,fragment.toString())
+              return fragment.toString()
+            }
+            let direct=false
+            if(probeId&&result.singleTab===true&&manageBrowserReadyOrigin.current!==external.origin){
+              direct=await tryOfficialBrowserLogin(external.origin,controller.signal,handoffFragment())
             }
             if(!direct)openExternalManagementLink(external.href)
             setManageNotice(direct?'正在通过 DSH 官方授权进入同一管理中心标签…':'正在检查浏览器授权…')
@@ -664,7 +670,11 @@ window.__ModuleLoader__.load({
               try{state=await waitForBrowserProbe(probeId,controller.signal)}catch{/* clean browser guide remains available */}
               if(controller.signal.aborted)return
               if(state==='needs-login'&&!direct){
-                if(await tryOfficialBrowserLogin(external.origin,controller.signal)){
+                // An expired cookie on a known authority still uses the official
+                // index handoff when supported. Do not open a third manager tab.
+                const handoff=result.singleTab===true
+                if(await tryOfficialBrowserLogin(external.origin,controller.signal,handoff?handoffFragment():undefined)){
+                  direct=handoff
                   setManageNotice('DSH 授权已打开，正在等待浏览器完成登录…')
                   try{state=await waitForBrowserProbe(probeId,controller.signal)}catch{state='unavailable'}
                 }else state='unavailable'
@@ -1006,6 +1016,7 @@ window.__ModuleLoader__.load({
             if(result?.biliVerified!==true)throw Error('首次设置尚未确认 B站验证成功')
           }
           const fresh=await jget('/account/status')
+          if(action==='refresh'&&fresh.restoreReview&&fresh.pendingUid){try{const proof=await jpost('/account/pending-identity',{uid:fresh.pendingUid});if(proof?.ok&&proof.uid===fresh.pendingUid)setPendingIdentity(proof)}catch{setPendingIdentity(null)}}
           setSt(old=>({...old,account:fresh,...(action==='verify'?{onboarding:result}:{})}))
           setLoginTone(fresh.blocked?'warn':'good')
           setLoginState(fresh.restartRequired?'已绑定，请完全退出并重启 DSH 后复核授权。':fresh.blocked?'账号仍处于冻结状态，请按下方提示继续。':'账号绑定已就绪；首次设置的 B站验证及其他必需项目请按状态完成。')
@@ -1019,12 +1030,12 @@ window.__ModuleLoader__.load({
         const labels={unbound:'尚未绑定','credential-missing':'缺少凭证','uid-mismatch':'身份不匹配','login-staged':'登录待确认','restart-required':'必须重启 DSH','review-required':'等待权限复核','restore-review-required':'恢复后等待权限复核',ready:'账号已就绪'}
         return h('div',{'data-bd-sec':'',style:{border:'1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.24))',borderRadius:'12px',padding:'12px'}},
           h('div',{'data-bd-label':''},'B站账号安全恢复 · 管理中心打不开时可在此操作'),
-          h('div',{'data-bd-note':''},(a.restoreReview&&a.pendingUid?'恢复期间已有待确认登录；有效凭据无需重复扫码。确认绑定后按实际提示重启并复核。可取消后重新扫码。 ':a.restoreReview&&canResume?'无需再次扫码或重启；在线核验并复核授权。 ':'')+'状态：'+(labels[a.reason]||a.reason)+' · 当前 UID：'+(a.activeUid||'未绑定')+' · 待确认 UID：'+(a.pendingUid||'无')),
+          h('div',{'data-bd-note':''},(a.restoreReview&&a.pendingUid?'恢复待确认账号 UID '+a.pendingUid+' · 昵称：'+(pendingIdentity?.uid===a.pendingUid&&pendingIdentity.username||'未在线核验')+'。可继续使用此账号，或直接重新扫码。 ':a.restoreReview&&canResume?'无需再次扫码或重启；在线核验并复核授权。 ':'')+'状态：'+(labels[a.reason]||a.reason)+' · 当前 UID：'+(a.activeUid||'未绑定')+' · 待确认 UID：'+(a.pendingUid||'无')),
           h('div',{'data-bd-row':''},
-            a.pendingUid?h('button',{'data-bd-btn':'',disabled:!!busy,onClick:()=>recoverAccount('confirm')},'核验并确认 UID '+a.pendingUid):null,
-            a.pendingUid?h('button',{'data-bd-btn':'',disabled:!!busy,onClick:()=>recoverAccount('cancel')},'取消待确认扫码'):null,
+            a.pendingUid?h('button',{'data-bd-btn':'',disabled:!!busy||!!login,onClick:()=>recoverAccount('confirm')},(a.restoreReview?'继续使用此账号 · UID ':'核验并确认 UID ')+a.pendingUid):null,
+            a.pendingUid?h('button',{'data-bd-btn':'',disabled:!!busy||!!login,onClick:()=>recoverAccount('cancel')},'取消待确认扫码'):null,
             canResume?h('button',{'data-bd-btn':'',disabled:!!busy,onClick:()=>recoverAccount('resume')},'已复核权限，恢复账号'):null,
-            a.blocked&&!a.pendingUid&&!a.restartRequired&&(!canResume||a.restoreReview)&&st.venvReady?h('button',{'data-bd-btn':'',disabled:!!busy||!!login,onClick:onLoginStart},'重新扫码登录'):null,
+            a.blocked&&(!a.pendingUid||a.restoreReview)&&!a.restartRequired&&(!canResume||a.restoreReview)&&st.venvReady?h('button',{'data-bd-btn':'',disabled:!!busy||!!login,onClick:onLoginStart},'重新扫码登录'):null,
             !a.blocked&&st?.onboarding?.biliVerified!==true?h('button',{'data-bd-btn':'',disabled:!!busy,onClick:()=>recoverAccount('verify')},'验证 B站登录'):null,
             h('button',{'data-bd-btn':'',disabled:!!busy,onClick:()=>recoverAccount('refresh')},'刷新账号状态')),
           login?.qr?h('img',{src:login.qr,alt:'B站登录二维码',style:{width:'180px',maxWidth:'100%'}}):null,
@@ -1143,10 +1154,11 @@ window.__ModuleLoader__.load({
               npmUpdateState.status==='error'?'npm 查询失败：'+npmUpdateState.error+'。请检查网络后手动重试。':
               'npm 未发现更高正式版（本地 v'+(st.version||'?')+'；仓库 v'+(npmUpdateState.latest||'?')+'）。')),
 
-        st.disasterOutcome&&cfg.masterEnabled===false?h('div',{'data-bd-msg':'',role:'status'},
+        st.disasterOutcome&&st.disasterOutcome.verificationComplete!==true&&!st.disasterOutcome.acknowledged?h('div',{'data-bd-msg':'',role:'status'},
           h('strong',null,(st.disasterOutcome.scope==='memory'?'人生记忆回退':'灾难恢复')+' · '+({completed:'恢复完成',cancelled:'预约已取消',failed:'恢复未完成'})[st.disasterOutcome.status]),
           h('div',{'data-bd-note':''},st.disasterOutcome.status==='completed'?'恢复已结算，请在管理中心核验资料和运行条件后手动开启总开关。':st.disasterOutcome.status==='cancelled'?'预约已取消，运行条件满足后可手动开启总开关。':'请在管理中心查看失败原因，核验原资料及运行条件后再开启。'),
-          h('button',{type:'button','data-bd-btn':'',onClick:()=>window.open(API+'/manage','_blank','noopener')},'查看恢复结果 ↗')):null,
+          h('button',{type:'button','data-bd-btn':'',onClick:()=>onOpenManage()},'查看恢复结果 ↗'),
+          ['failed','cancelled'].includes(st.disasterOutcome.status)?h('button',{type:'button','data-bd-btn':'',disabled:!!busy,onClick:async()=>{try{const r=await jpost('/disaster-restore/acknowledge',{id:st.disasterOutcome.id});if(r?.ok)setSt(old=>old?.disasterOutcome?.id===st.disasterOutcome.id?({...old,disasterOutcome:{...old.disasterOutcome,acknowledged:true}}):old);else say(r?.error||'恢复提示尚不能关闭','warn')}catch(e){say(String(e?.message||e),'warn')}}},'已知悉 · 关闭提示'):null):null,
 
         /* ── 大肥鱼总开关：永久展示，不隐藏设置，不清除历史 ── */
         h('div', { 'data-bd-sec': '', style: {padding:'12px',border:'1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.24))',borderRadius:'12px'} },

@@ -154,15 +154,15 @@ test('production wait script and native maintenance branch render the same real 
 test('离线覆盖预约必须确认预览版本，取消不修改角色，实际助手完成后持久回执',async()=>{
  const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
  const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs')
- const {portableDisasterPreview,queuePortableDisaster,cancelPortableDisaster,runPortableDisasterJob,readPortableDisasterJob}=await import('../lib/portable-disaster-queue.mjs')
+ const {portableDisasterPreview,queuePortableDisaster,cancelPortableDisaster,runPortableDisasterJob,readPortableDisasterJob,acknowledgePortableDisaster}=await import('../lib/portable-disaster-queue.mjs')
  const temp=fs.mkdtempSync(join(tmpdir(),'dsh-disaster-queue-')),src=join(temp,'old'),root=join(temp,'current'),a='11111111-1111-4111-8111-111111111111',b='22222222-2222-4222-8222-222222222222'
  try{
   for(const [path,id] of [[src,a],[root,b]]){fs.mkdirSync(path);fs.writeFileSync(join(path,'character-identity.json'),JSON.stringify({version:1,id,createdAt:1000}))}
   const memory=createLifeMemoryBackup(src),preview=portableDisasterPreview(root,null,memory)
   const args={root,memory,revision:preview.revision,confirmed:true,workerScript:'fake',parentPid:91231,spawnImpl:()=>({pid:43218,unref(){}})}
   assert.throws(()=>queuePortableDisaster({...args,confirmed:false}),/确认/)
-  const queued=queuePortableDisaster(args);assert.equal(readPortableDisasterJob(root).status,'waiting');assert.equal(cancelPortableDisaster(root,queued.id).status,'cancelled');assert.equal(JSON.parse(fs.readFileSync(join(root,'character-identity.json'))).id,b)
-  const next=queuePortableDisaster(args);const result=await runPortableDisasterJob({root,jobId:next.id,isAlive:()=>false,inspectProcesses:()=>({ok:true})});assert.equal(result.ok,true,JSON.stringify(result));assert.equal(readPortableDisasterJob(root).status,'completed');assert.equal(JSON.parse(fs.readFileSync(join(root,'character-identity.json'))).id,a)
+  const queued=queuePortableDisaster(args);assert.equal(readPortableDisasterJob(root).status,'waiting');assert.throws(()=>acknowledgePortableDisaster(root,queued.id),/仍在执行/);assert.equal(cancelPortableDisaster(root,queued.id).status,'cancelled');acknowledgePortableDisaster(root,queued.id);assert.ok(readPortableDisasterJob(root).acknowledgedAt);assert.equal(JSON.parse(fs.readFileSync(join(root,'character-identity.json'))).id,b)
+  const next=queuePortableDisaster(args);const result=await runPortableDisasterJob({root,jobId:next.id,isAlive:()=>false,inspectProcesses:()=>({ok:true})});assert.equal(result.ok,true,JSON.stringify(result));assert.equal(readPortableDisasterJob(root).status,'completed');assert.throws(()=>acknowledgePortableDisaster(root,next.id),/核验/);acknowledgePortableDisaster(root,next.id,{verified:true});assert.ok(readPortableDisasterJob(root).acknowledgedAt);assert.equal(JSON.parse(fs.readFileSync(join(root,'character-identity.json'))).id,a)
  }finally{fs.rmSync(temp,{recursive:true,force:true})}
 })
 
@@ -287,7 +287,7 @@ test('portable disaster reconnects scoped watch receipts and negative action led
   assert.equal(Object.hasOwn(b.files,'session-watch-receipts-v1.json'),false)
   put(tmp,'business.json',b);put(tmp,'memory.json',m)
   const args={root,snapshot:business,memory,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})}
-  assert.throws(()=>restorePortableDisaster({...args,progress:s=>{if(s==='verify-live')throw Error('rollback fixture')}}),/回退原资料/)
+  const tries=new Map(),waits=[];assert.throws(()=>restorePortableDisaster({...args,rollbackRetry:{platform:'win32',pause:ms=>waits.push(ms),rename:(from,to)=>{const count=(tries.get(from)||0)+1;tries.set(from,count);if(count===1)throw Object.assign(Error('EPERM fixture'),{code:'EPERM'});fs.renameSync(from,to)}},progress:s=>{if(s==='verify-live')throw Error('rollback fixture')}}),/回退原资料/);assert.deepEqual([...tries.values()],[2,2]);assert.deepEqual(waits,[500,500])
   assert.equal(JSON.parse(fs.readFileSync(join(root,'character-identity.json'))).id,current)
   const result=restorePortableDisaster(args);assert.equal(result.activatedHistory.rows.actions,1);assert.equal(result.activatedHistory.watchHistory.inserted,0)
   assert.deepEqual(fs.readFileSync(join(root,'disaster-history/sqlite/video-actions.sqlite3')),raw)
