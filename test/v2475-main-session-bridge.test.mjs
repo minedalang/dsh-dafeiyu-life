@@ -281,3 +281,31 @@ test('dev131: actual mounted owner share renders one attachment into the turn ta
   ownerTurn(2);assert.equal((await read.execute(args)).ok,true);changeOnSave=true;const stale=await share.execute(args,{agent});assert.equal(stale.ok,false);assert.equal(shareTurnFold(def,[startShareTurn(2),call(share.name,'s',2),result(share.output.render(args,stale),'s',2)],2),null);assert.equal(saves,2);
  }finally{memory.stop();rmSync(dir,{recursive:true,force:true})}
 });
+
+// Native slot components run with isolated hook instances, controlled timers and real
+// production fetch/selection handlers. No platform or model request is issued.
+function nativeMarkHarness({legacy=false}={}){
+ const registered=new Map(),timers=new Map(),requests=[];let module,active,clock=0;
+ let answer={status:200,data:{ok:true,directoryProtocol:4,selectedId:'abc',targetArchived:false,targetLive:false}};
+ const React={createElement:(type,props,...children)=>({type,props:props||{},children}),useState:init=>{const a=active,i=a.index++;if(!a.hooks[i]){const cell={value:typeof init==='function'?init():init};cell.set=v=>{cell.value=typeof v==='function'?v(cell.value):v};a.hooks[i]=cell}const cell=a.hooks[i];return [cell.value,cell.set]},useRef:init=>{const a=active,i=a.index++;return a.hooks[i]??(a.hooks[i]={current:init})},useEffect:(fn,deps)=>{const a=active,i=a.index++,old=a.hooks[i];if(!old||deps.some((v,j)=>v!==old.deps[j])){const cell={deps};a.hooks[i]=cell;a.effects.push(()=>{old?.cleanup?.();cell.cleanup=fn()})}}};
+ const slots={inject:(_n,fn)=>fn(),register:(spec,component)=>{if(legacy&&['conversation.view','sidebar.session.row.trailing'].includes(spec.name))throw Error('unsupported');registered.set(spec.name,{spec,component})}};
+ const source=readFileSync(new URL('../client.js',import.meta.url),'utf8');
+ runInNewContext(source,{window:{__ModuleLoader__:{load:m=>module=m}},document:{createElement:()=>({setAttribute(){},remove(){}}),head:{appendChild(){}}},AbortController,setTimeout:(fn,ms)=>{timers.set(++clock,{fn,ms});return clock},clearTimeout:id=>timers.delete(id),fetch:async(url,options)=>{requests.push({url,options});const row=answer;return {status:row.status,ok:row.status===200,json:async()=>row.data}}});
+ module.factory(n=>{if(n==='react')return React;throw Error('optional')}).apply({get:n=>n==='slots'?slots:undefined,effect:fn=>fn()});
+ function mount(component,props){const a={hooks:[],effects:[],index:0};return {render(next=props){props=next;active=a;a.index=0;const output=component(props);active=null;for(const e of a.effects.splice(0))e();return output},unmount(){for(const cell of a.hooks)cell?.cleanup?.()}}}
+ return {registered,requests,timers,mount,setAnswer:v=>answer=v,advance(ms){for(const [id,t] of [...timers])if(t.ms===ms){timers.delete(id);t.fn()}},flush:()=>new Promise(r=>setImmediate(r))};
+}
+test('原生主 Session 角色标记共享绑定查询，改绑、解除、归档、维护和旧宿主安全降级',async()=>{
+ const h=nativeMarkHarness(),mark=h.registered.get('sidebar.session.row.trailing').component;assert.equal(h.registered.has('conversation.view'),false);
+ const a=h.mount(mark,{sessionId:'session-abc'}),b=h.mount(mark,{sessionId:'session-other'});
+ assert.equal(a.render(),null);assert.equal(b.render(),null);await h.flush();assert.equal(h.requests.length,1);
+ const badge=a.render();assert.equal(badge.children[0].props.src,'/api/bili-duty/life-character.png');assert.equal(badge.children[0].props.style.objectFit,'contain');assert.equal(b.render(),null);
+ h.setAnswer({status:200,data:{ok:true,directoryProtocol:4,selectedId:'other',targetArchived:false,masterEnabled:false}});h.advance(4000);await h.flush();assert.equal(a.render(),null);assert.ok(b.render());
+ h.setAnswer({status:200,data:{ok:true,directoryProtocol:4,selectedId:'other',targetArchived:true}});h.advance(4000);await h.flush();assert.equal(b.render(),null);
+ h.setAnswer({status:200,data:{ok:true,directoryProtocol:4,selectedId:'other',targetArchived:false}});h.advance(4000);await h.flush();assert.ok(b.render());
+ h.setAnswer({status:200,data:{ok:true,directoryProtocol:4,selectedId:''}});h.advance(4000);await h.flush();assert.equal(b.render(),null);
+ h.setAnswer({status:423,data:{maintenance:true}});h.advance(4000);await h.flush();assert.equal(b.render(),null);
+ h.setAnswer({status:403,data:{ok:false}});h.advance(4000);await h.flush();assert.equal(a.render(),null);assert.equal(b.render(),null);
+ a.unmount();b.unmount();assert.equal(h.timers.size,0);assert.ok(h.requests.every(r=>!r.options.method));
+ const old=nativeMarkHarness({legacy:true});assert.ok(old.registered.has('settings.section'));assert.ok(old.registered.has('sidebar.workspaces.session.menu.item'));assert.equal(old.registered.has('conversation.view'),false);
+});

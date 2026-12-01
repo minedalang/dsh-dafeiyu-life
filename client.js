@@ -54,6 +54,53 @@ window.__ModuleLoader__.load({
       body: JSON.stringify(body || {}),
     }))
 
+    // One read-only binding snapshot shared by all native rows.
+    // The persisted binding, not the title, master switch or active Agent, owns identity.
+    const CHARACTER=API+'/life-character.png'
+    let bindingSnapshot={state:'loading',id:''},bindingFlight=null,bindingTimer=null,bindingEpoch=0
+    const bindingListeners=new Set()
+    const publishBinding=next=>{
+      if(next.state===bindingSnapshot.state&&next.id===bindingSnapshot.id)return
+      bindingSnapshot=next;for(const listener of bindingListeners)listener(next)
+    }
+    const refreshBinding=()=>{
+      if(!bindingListeners.size||bindingFlight)return
+      const epoch=bindingEpoch,controller=new AbortController()
+      bindingFlight=controller
+      const timeout=setTimeout(()=>controller.abort(),10000)
+      Promise.resolve().then(async()=>{
+        const response=await fetch(API+'/main-session?directory=1',{credentials:'same-origin',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal})
+        const data=await response.json()
+        if(epoch!==bindingEpoch)return
+        if(response.status===423&&data?.maintenance===true){publishBinding({state:'maintenance',id:''});return}
+        if(!response.ok||data?.ok!==true||data.directoryProtocol!==4||typeof data.selectedId!=='string')throw Error('binding unavailable')
+        publishBinding({state:'ready',id:data.targetArchived===true?'':data.selectedId})
+      }).catch(()=>{if(epoch===bindingEpoch)publishBinding({state:'unavailable',id:''})}).finally(()=>{
+        clearTimeout(timeout)
+        if(bindingFlight===controller)bindingFlight=null
+        if(epoch===bindingEpoch&&bindingListeners.size)bindingTimer=setTimeout(refreshBinding,4000)
+      })
+    }
+    const invalidateBinding=()=>{
+      bindingEpoch++;clearTimeout(bindingTimer);bindingTimer=null;bindingFlight?.abort();bindingFlight=null
+      publishBinding({state:'loading',id:''});refreshBinding()
+    }
+    function useBoundMainSession(){
+      const [value,setValue]=React.useState(()=>bindingSnapshot)
+      React.useEffect(()=>{
+        const first=!bindingListeners.size;bindingListeners.add(setValue);setValue(bindingSnapshot)
+        if(first)refreshBinding()
+        return ()=>{bindingListeners.delete(setValue);if(!bindingListeners.size)invalidateBinding()}
+      },[])
+      return value
+    }
+    const isMainSession=(binding,sessionId)=>binding.state==='ready'&&!!binding.id&&typeof sessionId==='string'&&sessionId.replace(/^session-/,'')===binding.id
+    const fishImage=(size,alt='')=>h('img',{src:CHARACTER,alt,referrerPolicy:'no-referrer',draggable:false,style:{display:'block',width:size,height:size,objectFit:'contain',flexShrink:0}})
+    function MainSessionMark({sessionId}){
+      const binding=useBoundMainSession()
+      return isMainSession(binding,sessionId)?h('span',{title:'大肥鱼主 Session','aria-label':'大肥鱼主 Session',style:{display:'inline-flex',alignItems:'center',flexShrink:0}},fishImage(24,'大肥鱼主 Session')):null
+    }
+
     // Official optional sidebar slot. No session creation/navigation or DOM hacks.
     // Resolve the optional primitive only when the row actually renders.
     const bindNativeMainSession=async(sessionId)=>{
@@ -61,6 +108,7 @@ window.__ModuleLoader__.load({
       if(current?.directoryProtocol!==4||current.nativeBindingAvailable!==true||typeof current.selectedId!=='string')throw Error('当前后端或宿主不支持原生绑定，请使用管理页手动选择。')
       const result=await jpost('/main-session/bind',{confirm:'BIND_EXISTING_MAIN_SESSION',sessionId,expectedId:current.selectedId})
       if(result?.ok!==true||result.selectedId!==String(sessionId).replace(/^session-/,''))throw Error('绑定未获确认，请在管理页核对。')
+      if(bindingListeners.size)invalidateBinding()
       return result
     }
     function BindMainSessionMenu({sessionId,useMenuOpenState}){
@@ -1365,6 +1413,10 @@ window.__ModuleLoader__.load({
         }catch{/* optional host service */}
 
   // 会话视图保持为原生 Chat；视频与已确认评论足迹仍可在管理中心查看。
+        // Optional host decoration: no conversation view or title mutation.
+        try{slots.inject('sidebar.session.row.trailing',()=>slots.register({
+          name:'sidebar.session.row.trailing',id:'dafeiyu-life.main-session-mark',order:50,
+        },MainSessionMark))}catch{/* optional host slot */}
       },
     }
   },
