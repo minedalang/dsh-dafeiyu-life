@@ -246,3 +246,62 @@ test('scoped rollback leaves external runtime junctions untouched and survives a
   assert.equal(fs.existsSync(join(result.safeguardPaths[0],'embedding-runtime')),false)
  }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 })
+
+test('portable disaster reconnects scoped watch receipts and negative action ledger, never restores selection grants or todo queue',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path'),{DatabaseSync}=await import('node:sqlite'),{spawnSync}=await import('node:child_process'),{fileURLToPath}=await import('node:url')
+ const {createBackup,createLifeMemoryBackup}=await import('../lib/data-backup.mjs')
+ const {restorePortableDisaster}=await import('../lib/cold-state-snapshot.mjs')
+ const {createOwnerTodoEngine}=await import('../lib/owner-todos.mjs')
+ const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-portable-history-')),src=join(tmp,'source'),root=join(tmp,'target'),memoryOnly=join(tmp,'memory-only'),business=join(tmp,'business.json'),memory=join(tmp,'memory.json')
+ const original='11111111-1111-4111-8111-111111111111',current='22222222-2222-4222-8222-222222222222',tag='a'.repeat(16),bv='BV1234567890',watch='b'.repeat(32),gallery='c'.repeat(32)
+ const task='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',unknown='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+ const put=(base,name,data)=>{const p=join(base,name);fs.mkdirSync(join(p,'..'),{recursive:true});fs.writeFileSync(p,typeof data==='string'?data:JSON.stringify(data))}
+ try{
+  put(src,'character-identity.json',{version:1,id:original,createdAt:1000});put(src,'account-binding.json',{version:1,characterId:original,accounts:[{uid:'123'}]});put(src,'accounts/123/life-account-scope.json',{version:1,uid:'123',tag});
+  for(const path of [root,memoryOnly])put(path,'character-identity.json',{version:1,id:current,createdAt:2000})
+  put(src,'owner-todos.json',{version:1,items:[{id:task,type:'watch_video',bvid:bv,title:'old accepted task',accountUid:'123',ownerAuthorized:true,status:'running',createdAt:10,sourceKey:'old'},{id:unknown,type:'watch_video',bvid:bv,title:'unknown',accountUid:'999',ownerAuthorized:false,status:'open',createdAt:11}]})
+  const path=join(src,'video-actions.sqlite3'),db=new DatabaseSync(path)
+  db.exec(`CREATE TABLE actions(uid TEXT,bvid TEXT,kind TEXT,day TEXT,status TEXT,detail TEXT);
+    CREATE TABLE selected_videos(account TEXT,bvid TEXT,day TEXT,round_id TEXT,status TEXT,recorded_at_ms INTEGER);
+    CREATE TABLE seen_observations(account TEXT,bvid TEXT,day TEXT,title TEXT,up TEXT,status TEXT);
+    CREATE TABLE session_watch_receipts(account TEXT,observation_id TEXT,bvid TEXT,day TEXT,title TEXT,up TEXT,recorded_at_ms INTEGER,visual_gallery_id TEXT);
+    CREATE TABLE created_folders(uid TEXT,title TEXT,fid INTEGER,day TEXT);
+    CREATE TABLE video_comment_reviews(account TEXT,bvid TEXT,state TEXT,updated_at_ms INTEGER);
+    CREATE TRIGGER old_trigger AFTER INSERT ON actions BEGIN DELETE FROM seen_observations; END;`)
+  db.prepare('INSERT INTO actions VALUES(?,?,?,?,?,?)').run('123',bv,'like','2026-11-30','pending','unknown receipt')
+  db.prepare('INSERT INTO actions VALUES(?,?,?,?,?,?)').run('999',bv,'like','2026-11-30','ok','other account')
+  db.prepare('INSERT INTO selected_videos VALUES(?,?,?,?,?,?)').run('123',bv,'2026-11-30','old-round','挑中',1234)
+  for(const uid of ['123','999']){
+    db.prepare('INSERT INTO seen_observations VALUES(?,?,?,?,?,?)').run(uid,bv,'2026-11-30','old title','author','看过')
+    db.prepare('INSERT INTO session_watch_receipts VALUES(?,?,?,?,?,?,?,?)').run(uid,watch,bv,'2026-11-30','old title','author',1234,gallery)
+  }
+  db.prepare('INSERT INTO created_folders VALUES(?,?,?,?)').run('123','old folder',42,'2026-11-30')
+  db.prepare('INSERT INTO video_comment_reviews VALUES(?,?,?,?)').run('123',bv,'pending',1234);db.close()
+  const raw=fs.readFileSync(path),b=createBackup({root:src,config:{},sqlite:{'video-actions.sqlite3':raw.toString('base64')}}),m=createLifeMemoryBackup(src)
+  assert.equal(JSON.parse(m.files['session-watch-receipts-v1.json']).rows.length,1);assert.equal(JSON.parse(m.files['session-watch-receipts-v1.json']).rows[0].visual_gallery_id,gallery)
+  assert.equal(Object.hasOwn(b.files,'session-watch-receipts-v1.json'),false)
+  put(tmp,'business.json',b);put(tmp,'memory.json',m)
+  const args={root,snapshot:business,memory,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})}
+  assert.throws(()=>restorePortableDisaster({...args,progress:s=>{if(s==='verify-live')throw Error('rollback fixture')}}),/回退原资料/)
+  assert.equal(JSON.parse(fs.readFileSync(join(root,'character-identity.json'))).id,current)
+  const result=restorePortableDisaster(args);assert.equal(result.activatedHistory.rows.actions,1);assert.equal(result.activatedHistory.watchHistory.inserted,0)
+  assert.deepEqual(fs.readFileSync(join(root,'disaster-history/sqlite/video-actions.sqlite3')),raw)
+  const live=new DatabaseSync(join(root,'video-actions.sqlite3'),{readOnly:true})
+  try{
+   assert.equal(live.prepare('SELECT count(*) n FROM selected_videos').get().n,0);assert.equal(live.prepare('SELECT count(*) n FROM created_folders').get().n,0)
+   assert.equal(live.prepare('SELECT count(*) n FROM video_comment_reviews').get().n,0)
+   assert.equal(live.prepare('SELECT count(*) n FROM sqlite_master WHERE type=\'trigger\'').get().n,0)
+   assert.equal(live.prepare('SELECT status FROM actions').get().status,'pending');assert.equal(live.prepare('SELECT recorded_at_ms FROM seen_observations').get().recorded_at_ms,0)
+   assert.equal(live.prepare('SELECT observation_kind FROM session_watch_receipts').get().observation_kind,'watch')
+  }finally{live.close()}
+  const reader=spawnSync(process.platform==='win32'?'python':'python3',[fileURLToPath(new URL('../lib/video-owned-ledger-read.py',import.meta.url)),root,'123','owner-watches'],{encoding:'utf8'})
+  assert.equal(reader.status,0,reader.stderr);const observed=JSON.parse(reader.stdout);assert.equal(observed.ok,true);assert.equal(observed.rows[0].picked,false);assert.equal(observed.ownerWatches[0].visualGalleryId,gallery)
+  const todos=createOwnerTodoEngine({dataDir:root,getAccountUid:()=> '123'})
+  assert.deepEqual(todos.list({includeClosed:true}),[]);assert.deepEqual(todos.context(),[]);assert.equal(todos.page({filter:'active'}).total,0)
+  const page=todos.page({filter:'finished'});assert.equal(page.total,1);assert.equal(page.items[0].status,'running');assert.equal(page.items[0].restoredHistory,true);assert.equal(page.items[0].ownerAuthorized,false)
+  assert.equal(todos.begin(task).ok,false);assert.equal(todos.update(task,'reopen').ok,false);assert.equal(todos.finish(task,{ok:true}).ok,false);assert.equal(todos.recoverInterrupted().recovered,0)
+  assert.equal(todos.add({type:'watch_video',bvid:bv,sourceKey:'old'}).created,true)
+  const only=restorePortableDisaster({...args,root:memoryOnly,snapshot:undefined});assert.equal(only.activatedHistory.watchHistory.inserted,1)
+  const onlyDb=new DatabaseSync(join(memoryOnly,'video-actions.sqlite3'),{readOnly:true});try{assert.equal(onlyDb.prepare('SELECT count(*) n FROM actions').get().n,0);assert.equal(onlyDb.prepare('SELECT count(*) n FROM session_watch_receipts').get().n,1)}finally{onlyDb.close()}
+ }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+})
