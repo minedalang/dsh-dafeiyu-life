@@ -467,7 +467,7 @@ test('dev174 real portable restore retries first rename and reverts when activat
   const args={root,memory:file,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})},error=()=>Object.assign(Error('simulated Windows lock'),{code:'EPERM'});let attempts=0
   assert.throws(()=>restorePortableDisaster({...args,switchRetry:{platform:'win32',pause:()=>{},rename:(from,to)=>{if(to===root){attempts++;throw error()}fs.renameSync(from,to)}}}),/已回退原资料/);assert.equal(attempts,5);assert.equal(fs.readFileSync(join(root,'original.txt'),'utf8'),'keep');assertColdRestoreClear(root)
   const phases=[];attempts=0;const result=restorePortableDisaster({...args,progress:(phase,detail)=>phases.push([phase,detail]),switchRetry:{platform:'win32',pause:()=>{},rename:(from,to)=>{if(from===root&&++attempts===1)throw error();fs.renameSync(from,to)}}})
-  assert.equal(result.ok,true);assert.equal(attempts,2);assert.ok(phases.some(([p,d])=>p==='switch-wait'&&d.errorCode==='EPERM'));assert.equal(fs.readFileSync(join(result.safeguardPaths[0],'original.txt'),'utf8'),'keep');assertColdRestoreClear(root)
+  assert.equal(result.ok,true);assert.equal(result.reusedStage,true);assert.equal(attempts,2);assert.ok(phases.some(([p,d])=>p==='stage'&&d.reusedStage===true));assert.ok(phases.some(([p,d])=>p==='switch-wait'&&d.errorCode==='EPERM'));assert.equal(fs.readFileSync(join(result.safeguardPaths[0],'original.txt'),'utf8'),'keep');assertColdRestoreClear(root)
  }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 })
 
@@ -494,4 +494,33 @@ test('dev175 owner preconfirms matching local login before restore and online re
 test('dev175 recovery warning and local account choice are reachable from actual management and maintenance UI',()=>{
  for(const id of ['disaster-local-account','disaster-local-account-text','disaster-offline-open','restore-reservation-offline'])assert.ok(html.includes(`id="${id}"`),id)
  assert.match(html,/恢复完成前不要重新启动/);assert.match(ui,/reuseLocalAccount:\$\('disaster-local-account'\)\.checked/);assert.match(ui,/disaster-local-account-row'\)\.hidden=!p\.localAccountUid/);assert.match(ui,/\/disaster-restore\/open-status/);assert.match(host,/accountBinding\.resumeVerified/);assert.match(source('lib/migration-wait.js'),/api\+'\/open-status'/)
+})
+
+
+test('完整业务包可直接预约同角色记忆回退，但不能覆盖其未备份的私密数据',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path');const {createBackup}=await import('../lib/data-backup.mjs');const {portableDisasterPreview,queuePortableDisaster,runPortableDisasterJob}=await import('../lib/portable-disaster-queue.mjs')
+ const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-business-memory-')),root=join(tmp,'live'),id='11111111-1111-4111-8111-111111111111'
+ const put=(name,value)=>{const p=join(root,name);fs.mkdirSync(join(p,'..'),{recursive:true});fs.writeFileSync(p,typeof value==='string'?value:JSON.stringify(value))}
+ const ep=text=>({version:1,episodes:[{id:'ep-demo',kind:'watch',stage:'clear',text,at:1772450000000}],archiveKeys:[],updatedAt:1772450001000})
+ try{
+  put('character-identity.json',{version:1,id,createdAt:1000});put('life-memory/episodic.json',ep('备份'));put('long-term-memory/dafeiyu.json',{version:3,memories:[],traces:[],deleted:[]});const backup=createBackup({root,config:{personaPrompt:'旧配置'}})
+  put('life-memory/episodic.json',ep('当前'));put('duty.md','保留当前规则');put('config.json',{masterEnabled:false,personaPrompt:'当前配置'})
+  put('life-memory/private-insights.json',{version:1,insights:[{id:'private'}]});assert.throws(()=>portableDisasterPreview(root,backup,null,'memory'),/私密记忆/);fs.rmSync(join(root,'life-memory/private-insights.json'))
+  const preview=portableDisasterPreview(root,backup,null,'memory');assert.equal(preview.memorySource,'business');assert.equal(preview.scope,'memory')
+  const queued=queuePortableDisaster({root,business:backup,scope:'memory',revision:preview.revision,confirmed:true,workerScript:'fake',parentPid:91231,spawnImpl:()=>({pid:process.pid,unref(){}})})
+  const result=await runPortableDisasterJob({root,jobId:queued.id,isAlive:()=>false,inspectProcesses:()=>({ok:true})});assert.equal(result.ok,true,JSON.stringify(result));assert.equal(JSON.parse(fs.readFileSync(join(root,'life-memory/episodic.json'))).episodes[0].text,'备份');assert.equal(fs.readFileSync(join(root,'duty.md'),'utf8'),'保留当前规则');assert.equal(JSON.parse(fs.readFileSync(join(root,'config.json'))).personaPrompt,'当前配置');assert.equal(JSON.parse(fs.readFileSync(join(result.safeguardPaths[0],'life-memory/episodic.json'))).episodes[0].text,'当前')
+ }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+})
+
+
+test('portable stage reuse requires exact current original and verified stage; altered stage is not activated',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path');const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs');const {restorePortableDisaster}=await import('../lib/cold-state-snapshot.mjs')
+ const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-stage-proof-')),src=join(tmp,'src'),root=join(tmp,'root'),file=join(tmp,'backup.json')
+ try{
+  for(const [dir,id] of [[src,'11111111-1111-4111-8111-111111111111'],[root,'22222222-2222-4222-8222-222222222222']]){fs.mkdirSync(dir);fs.writeFileSync(join(dir,'character-identity.json'),JSON.stringify({version:1,id,createdAt:1000}))}
+  fs.writeFileSync(file,JSON.stringify(createLifeMemoryBackup(src)));const args={root,memory:file,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})},blocked={platform:'win32',pause:()=>{},rename:()=>{throw Object.assign(Error('locked'),{code:'EPERM'})}}
+  assert.throws(()=>restorePortableDisaster({...args,switchRetry:blocked}),/已回退原资料/);const receipt=()=>JSON.parse(fs.readFileSync(root+'.portable-disaster-stage-v1.json','utf8'));const first=receipt().id
+  fs.writeFileSync(join(root,'changed.txt'),'new data');assert.throws(()=>restorePortableDisaster({...args,switchRetry:blocked}),/已回退原资料/);const second=receipt().id;assert.notEqual(first,second)
+  fs.writeFileSync(join(root+'.cold-stage-'+second,'tampered.txt'),'do not activate');const result=restorePortableDisaster(args);assert.equal(result.ok,true);assert.equal(result.reusedStage,false);assert.equal(fs.existsSync(join(root,'tampered.txt')),false);assert.ok(fs.existsSync(root+'.cold-stage-'+first));assert.ok(fs.existsSync(root+'.cold-stage-'+second));assert.equal(fs.readFileSync(join(result.safeguardPaths[0],'changed.txt'),'utf8'),'new data')
+ }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 })

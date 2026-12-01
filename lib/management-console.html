@@ -2743,7 +2743,7 @@ body{background:color-mix(in srgb,var(--page) 88%,#e6f3f9)}
     <div class="backup-path-row"><input id="backup-directory" type="text" placeholder="请选择本机备份目录" autocomplete="off"><button id="backup-directory-save" type="button">确认备份目录</button></div>
     <p id="backup-directory-status" class="muted backup-status" role="status" aria-live="polite">尚未设置备份目录</p>
     <div class="backup-primary-action">
-      <div><strong>✨ 完整业务备份</strong><span>保存日常设置、公开经历、成长、梗知识和业务记录。不复制模型或运行环境。</span></div>
+      <div><strong>✨ 完整业务资料备份</strong><span>保存业务设置、角色、公开经历、成长、梗知识和业务记录。排除登录凭据、部分私密资料、模型和运行环境；可按恢复目标使用。</span></div>
       <button id="backup-export" class="primary" type="button">立即备份</button>
     </div>
     <div id="backup-export-stages" class="backup-stage-panel" hidden></div><p id="backup-progress" class="backup-status backup-result" role="status" aria-live="polite">创建后，备份文件会保存在上面设置的目录，不会触发浏览器下载。</p>
@@ -2787,20 +2787,20 @@ body{background:color-mix(in srgb,var(--page) 88%,#e6f3f9)}
         <div class="backup-recovery-choice"><h4>灾难恢复（覆盖式）</h4><p>允许覆盖不同角色，恢复备份中的身份及资料。须停机执行，保留原目录，历史外发任务不会自动重发。</p><button type="button" id="disaster-open-backup" class="backup-danger-action">打开灾难恢复</button></div>
         <p class="backup-warning">⚠️ 恢复前请暂停自主生活。程序会检查备份，只有安全的改动才会保存；如有改动，完成后请重启 DSH。</p>
         <div class="backup-recovery-choice">
-          <h4>恢复业务数据</h4>
-          <p class="muted">先查看各设置分类的差异和记忆概况，再选择恢复。权限、总开关及现有任务不会被旧备份覆盖。</p>
+          <h4>从完整业务备份恢复</h4>
+          <p class="muted">选择一份业务备份后，可分别恢复业务设置、增量补缺、核验人生记忆回退或预约灾难恢复。历史业务整体接入尚不支持。旧授权和任务不会自动激活。</p>
           <label for="backup-import-file">选择业务备份文件</label>
           <input id="backup-import-file" type="file" accept=".json,.gz,.json.gz,application/json,application/gzip" aria-label="选择大肥鱼数据备份文件">
           <p id="backup-inspect" class="muted backup-status" role="status" aria-live="polite">尚未选择文件</p>
-          <button id="backup-restore" class="backup-danger-action" type="button" disabled>预览与恢复</button>
+          <div class="toolbar"><button id="backup-restore" class="backup-danger-action" type="button" disabled>预览与恢复业务设置</button><button id="backup-memory-repair" type="button" data-readiness-disabled="true" disabled>记忆增量补缺</button><button id="backup-memory-rollback" type="button" data-readiness-disabled="true" disabled>人生记忆停机回退</button><button id="backup-disaster-selected" type="button" data-readiness-disabled="true" disabled>使用此备份灾难恢复</button></div>
         </div>
         <div class="backup-recovery-choice">
           <h4>恢复人生记忆</h4>
-          <p class="muted">将同一角色的人生记忆回退至独立备份状态，替换记忆及派生索引，不回退业务授权和已发生的外部行为。原资料保留以供回滚；需完全退出 DSH。</p>
-          <label for="memory-backup-import-file">选择独立人生记忆备份</label>
+          <p class="muted">业务包与独立记忆包均可增量补缺；停机回退还须核验完整记忆范围。回退替换记忆及派生索引，不回退业务授权和已发生的外部行为；原件保留。</p>
+          <label for="memory-backup-import-file">选择业务备份或独立人生记忆备份</label>
           <input id="memory-backup-import-file" type="file" accept=".json,.gz,application/json,application/gzip" aria-label="选择大肥鱼长期记忆备份文件">
           <p id="memory-backup-inspect" class="muted backup-status" role="status" aria-live="polite">尚未选择记忆备份</p>
-          <button id="memory-backup-restore" class="backup-danger-action" type="button" disabled>预览记忆恢复</button>
+          <div class="toolbar"><button id="memory-backup-restore" class="backup-danger-action" type="button" disabled>人生记忆停机回退</button><button id="memory-backup-repair" type="button" data-readiness-disabled="true" disabled>记忆增量补缺</button></div>
         </div>
       </div>
     </details>

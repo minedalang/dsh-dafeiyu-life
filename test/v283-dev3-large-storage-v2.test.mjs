@@ -416,3 +416,19 @@ test('preflight rejects all nonempty destinations and reports real source paths 
  assert.throws(()=>inspectLargeDataMigration({root,target:old}),/目标目录非空/);assert.equal(largeDataStatus(root).target,next);
  assert.equal(readFileSync(join(occupied,'unrelated.txt'),'utf8'),'keep');
 }))
+
+
+test('model route rollback retries a temporary Windows sharing denial and rechecks the current fence',()=>recoveryFixture(({root,at,old,destination,args})=>{
+ const route=readFileSync(at('storage-large-data-v2.json'));let scans=0
+ assert.throws(()=>recoverSnapshotModels({...args,checkStopped:()=>({ok:++scans<4})}),/保持冻结/)
+ assert.equal(largeDataStatus(root).target,destination);let attempts=0
+ const result=rollbackSplitColdRestore({root,stoppedConfirmed:true,confirm:'ROLLBACK_FULL_DSH_STATE',checkStopped:stopped,retryOptions:{platform:'win32',pause:()=>{},rename:(a,b)=>{if(++attempts===1)throw Object.assign(Error('fixture sharing denial'),{code:'EPERM'});renameSync(a,b)}}})
+ assert.equal(attempts,2);assert.equal(result.rolledBack,true);assert.deepEqual(readFileSync(at('storage-large-data-v2.json')),route);assert.equal(largeDataStatus(root).target,old);assert.ok(existsSync(destination));assert.equal(existsSync(coldRestoreFencePath(root)),false)
+}))
+
+
+test('partial retained model inventory only fills missing pinned assets, never overwrites or mixes a mismatched pair',async()=>{
+ const {planRetainedModelAssets}=await import('../lib/cold-state-snapshot.mjs'),{LLAMA_VISION_MODELS}=await import('../lib/llama-vision-catalog.mjs'),{EMBEDDING_MODEL_ASSET}=await import('../lib/embedding-runtime-manager.mjs');const model=LLAMA_VISION_MODELS[0]
+ const file=(path,asset)=>({path,bytes:asset.bytes,sha256:asset.sha256,mode:0o600}),weight=file('embedding-runtime/vision-models/'+model.id+'/'+model.weights.file,model.weights),projector=file('embedding-runtime/vision-models/'+model.id+'/'+model.mmproj.file,model.mmproj),embedding=file('embedding-runtime/'+EMBEDDING_MODEL_ASSET.file,EMBEDDING_MODEL_ASSET),unknown={path:'embedding-runtime/unknown.gguf',bytes:1,sha256:'0'.repeat(64)}
+ const inventory={files:[weight,projector,embedding,unknown]};assert.deepEqual(planRetainedModelAssets(inventory,path=>path===weight.path?weight:null),[embedding,projector]);assert.deepEqual(planRetainedModelAssets(inventory,path=>path===weight.path?{...weight,sha256:'0'.repeat(64)}:null),[embedding]);assert.deepEqual(planRetainedModelAssets({files:[weight,unknown]},()=>null),[]);assert.deepEqual(planRetainedModelAssets(inventory,path=>inventory.files.find(f=>f.path===path)),[])
+})
