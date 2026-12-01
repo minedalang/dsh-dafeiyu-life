@@ -693,7 +693,8 @@ export function apply(ctx, config) {
   const platformReady=()=>sessionIntegration.getCapabilities()?.platform===true&&firstStart.isReady()
   const platformMessage=()=>sessionIntegration.getCapabilities()?.platform===false?'B站平台接入已关闭；本地记忆仍可使用。':firstStart.message()
   const bridgePolicy=()=>{const p=getSessionIntegration(),c=sessionIntegration.getCapabilities();return {...p,mode:p.mode==='unavailable'?'unavailable':c?.bridge&&c?.persona&&c?.autonomous&&platformReady()?'autonomous-life':'memory-foundation'}}
-  let semanticPauseReason=''
+  let semanticPauseReason='embedding-model-check-pending'
+  let semanticBootPending=true,semanticTransientPause=false
   const automaticSession=createAutomaticSessionScope(()=>platformReady()&&!semanticPauseReason?getSessionIntegration():{mode:'unavailable',revision:-1})
   const sessionChildEnv=()=>{const p=getSessionIntegration(),scoped=automaticSession.scopedRevision();return {BILI_SESSION_INTEGRATION_REVISION:String(scoped??p.revision),BILI_SESSION_INTEGRATION_MODE:scoped===undefined?p.mode:'autonomous-life'}}
   // An ephemeral proof ties nested Python MCP reads to this exact Node adapter.
@@ -1810,30 +1811,37 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   }
   let lastPauseState = null
   let cancelActiveDuty = () => {}
-  // Required after explicit semantic setup, including a completed new guide.
-  // Do not interrupt a first-run download or reinterpret legacy pre-guide preferences.
+  // The mandatory semantic model applies equally to upgrades and new roles.
+  // A verified asset may be starting normally; pause dispatch without turning
+  // that ordinary restart into a durable user-visible OFF preference.
   let disasterScheduling=false
   const disasterPending=()=>{try{return disasterScheduling||['waiting','running'].includes(readPortableDisasterJob(stateDir).status)}catch{return true}}
   const migrationPending=()=>{try{return ['waiting','running'].includes(readMigrationJob(stateDir).status)}catch{return true}}
-  const semanticRequired=()=>cfg.mainSessionMemoryEmbeddingEnabled===true||touchedKeys.has('mainSessionMemoryEmbeddingEnabled')||firstStart.status().guideRequired===false
   const semanticIssue=()=>{
-    if(!semanticRequired())return ''
     if(cfg.mainSessionMemoryEmbeddingEnabled!==true)return 'embedding-model-disabled'
-    return embeddingRuntime?.modelAssetStatus()?.reason||(!embeddingRuntime?'embedding-model-check-pending':'')
+    if(!embeddingRuntime)return 'embedding-model-check-pending'
+    const asset=embeddingRuntime.modelAssetStatus()
+    if(!asset.installed)return asset.reason||'embedding-model-missing'
+    const server=embeddingRuntime.status().server
+    if(server.ready)return ''
+    return semanticBootPending||server.preparing?'embedding-model-starting':'embedding-model-not-ready'
   }
   const enforceSemanticPause=()=>{
     if(!embeddingRuntime)return
     const reason=semanticIssue(),previous=semanticPauseReason
     semanticPauseReason=reason
+    semanticTransientPause=reason==='embedding-model-starting'
     if(!reason||firstStart.status().firstGuidePending)return
     if(cfg.masterEnabled===true){
       cfg.masterEnabled=false
       // Publish the Python pause before persisting; never leave a stale external writer enabled.
       syncPauseState(true);cancelActiveDuty()
-      try{saveCfg({masterEnabled:false});markOverride(['masterEnabled'],true)}catch(e){log('语义模型缺失：总开关已暂停，但配置保存失败：'+String(e?.message||e).slice(0,120))}
-      log('必需本地语义模型不可用（'+reason+'），已关闭大肥鱼总开关；请修复模型后手动开启。')
+      if(!semanticTransientPause){
+        try{saveCfg({masterEnabled:false});markOverride(['masterEnabled'],true)}catch(e){log('语义模型不可用：总开关已暂停，但配置保存失败：'+String(e?.message||e).slice(0,120))}
+        log('必需本地语义模型不可用（'+reason+'），已关闭大肥鱼总开关；请修复模型后手动开启。')
+      }
     }else if(previous!==reason)log('必需本地语义模型不可用（'+reason+'）；大肥鱼保持暂停。')
-    if(reason!=='embedding-model-disabled'&&embeddingRuntime.status().server.running)embeddingRuntime.stop()
+    if(!semanticTransientPause&&reason!=='embedding-model-disabled'&&!embeddingRuntime.modelAssetStatus().installed&&embeddingRuntime.status().server.running)embeddingRuntime.stop()
   }
   const syncPauseState = (force = false) => {
     syncRepliesPause(!platformReady()||!interactionRepliesAllowed(cfg)||Boolean(semanticIssue())||disasterPending(),force)
@@ -1863,11 +1871,12 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   const saveCfg = (patch) => {
     readLocalConfig(cfgFile)
     scopedSocialGrants.saveExplicit(patch)
-    const next=normalize(patch,cfg)
+    const next=normalize(patch,semanticTransientPause&&!Object.hasOwn(patch,'masterEnabled')?{...cfg,masterEnabled:loadCfg().masterEnabled}:cfg)
     // ⭐ 记下"这些键由插件面板说了算"（0.1.11：loadCfg 拿它决定谁赢）
     for (const k of Object.keys(patch || {})) if (k in DEFAULTS) touchedKeys.add(k)
     writeLocalConfig(cfgFile, { ...next, _videoReportRetired:1, _set: [...touchedKeys] })
     Object.assign(cfg,next)
+    if(semanticTransientPause)cfg.masterEnabled=false
     if(Object.hasOwn(patch,'visionEnabled'))syncVideoVisionState()
   }
   /**
@@ -1920,9 +1929,9 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const quotaPatch=resolveQuotaPresetPatch(cfg,mergedPatch)
     const clean = clampPatch('mentionProfiles' in quotaPatch ? {...quotaPatch, mentionTargets: quotaPatch.mentionTargets ?? cfg.mentionTargets, friendDirectory: quotaPatch.friendDirectory ?? cfg.friendDirectory, mentionName: quotaPatch.mentionName ?? cfg.mentionName} : quotaPatch)
     assertLegacyVideoPatchCompatible(cfg,clean)
-    if(clean.mainSessionMemoryEmbeddingEnabled===false&&semanticRequired())clean.masterEnabled=false
+    if(clean.mainSessionMemoryEmbeddingEnabled===false)clean.masterEnabled=false
     if(clean.masterEnabled===true&&disasterPending())throw Error('灾难恢复尚未结算，不能开启总开关')
-    if(clean.masterEnabled===true&&!stageFirstGuide&&(semanticIssue()||semanticRequired()&&!embeddingRuntime?.status().server.ready))throw Error('必需本地语义模型不可用，请先在 AI 模型页修复后再开启总开关')
+    if(clean.masterEnabled===true&&!(stageFirstGuide&&firstStart.status().firstGuidePending)&&semanticIssue())throw Error('必需本地语义模型不可用，请先在 AI 模型页修复后再开启总开关')
     if (clean.masterEnabled===true && !platformReady()&&!(stageFirstGuide&&firstStart.status().completed&&firstStart.status().firstGuidePending))throw Error(platformMessage())
     if ('masterEnabled' in clean) {
       // 先同步文件，再持久化；写入失败必须报错，不能出现界面显示已暂停而 Python 仍可外发。
@@ -1953,7 +1962,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       JSON.stringify(stored[k])!==JSON.stringify(clean[k])||
       JSON.stringify(effective[k])!==JSON.stringify(clean[k]))
     if(mismatch.length)throw Error('插件设置回读失败，请不要认为已保存：'+mismatch.slice(0,8).join(', '))
-    if('interactionRepliesEnabled' in clean)syncRepliesPause(!platformReady()||clean.interactionRepliesEnabled!==true,true)
+    if('interactionRepliesEnabled' in clean||'masterEnabled' in clean||'mainSessionMemoryEmbeddingEnabled' in clean)refreshCfg()
     // The optional host mirror can be absent in Desktop. The local config
     // already passed an independent readback; never flood the log each save.
     return {clean,host:{...host,role:'optional-native-mirror'},localVerified:true}
@@ -7840,7 +7849,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // Resume only a prior explicitly requested preparation in the same storage scope.
   // Ordinary startup still does not initiate new downloads or approve a visual model.
   void (async()=>{
-    await embeddingIndex.initialize()
+    try{await embeddingIndex.initialize()}catch(error){log('本地语义索引初始化失败：'+String(error?.message||error).slice(0,160))}
     refreshCfg()
     const enabled=cfg.mainSessionMemoryEmbeddingEnabled===true
     let resumed=null
@@ -7848,7 +7857,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     const startup=enabled?(resumed||embeddingRuntime.start()):null
     const resumeVision=()=>{try{const vision=embeddingRuntime.resumeVisionInstall();if(vision)void vision.catch(error=>log('视觉模型准备恢复失败：'+String(error?.message||error).slice(0,140)))}catch(error){log('视觉模型准备恢复失败：'+String(error?.message||error).slice(0,140))}}
     if(!enabled||resumed)resumeVision();else void startup.then(resumeVision,resumeVision)
-    if(!enabled)return
+    if(!enabled){semanticBootPending=false;refreshCfg();return}
     try{
       await startup
       if(cfg.mainSessionMemoryEmbeddingEnabled!==true)return
@@ -7856,7 +7865,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(result?.ok)log(`本地语义回忆已就绪：${result.indexed} 条索引，新增向量 ${result.embedded} 条`)
       else log('本地语义索引同步失败：'+String(result?.error||'未知错误').slice(0,160))
     }catch(error){log('本地语义回忆未启动，请检查本地语义模型：'+String(error?.message||error).slice(0,180))}
-  })()
+    finally{semanticBootPending=false;refreshCfg()}
+  })().catch(error=>{semanticBootPending=false;try{refreshCfg()}catch{};log('语义启动核验失败：'+String(error?.message||error).slice(0,140))})
 
   const scheduleEmotionRecall=()=>{
     const policy=automaticSession.capture()
@@ -12652,7 +12662,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     if(path==='/api/bili-duty/runtime-controls'&&['GET','POST'].includes(req.method)){
       if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'需要主人本机同源操作'})
       res.setHeader?.('Cache-Control','no-store')
-      const state=()=>{refreshCfg();const issue=semanticIssue()||(!cfg.masterEnabled&&semanticRequired()&&!embeddingRuntime?.status().server.ready?'embedding-model-not-ready':'');return {...runtimeControls(cfg,String(accountBinding.generation())+':'+trustedLifeAccountTag(),!issue&&platformReady()&&integrationAvailable()&&!accountBinding.status().blocked&&sessionIntegration.getCapabilities()?.autonomous===true&&firstStart.status().requiredReady===true,!issue&&!disasterPending()&&platformReady()),semanticIssue:firstStart.status().firstGuidePending?'':issue,disasterPending:disasterPending()}}
+      const state=()=>{refreshCfg();const issue=semanticIssue();return {...runtimeControls(cfg,String(accountBinding.generation())+':'+trustedLifeAccountTag(),!issue&&platformReady()&&integrationAvailable()&&!accountBinding.status().blocked&&sessionIntegration.getCapabilities()?.autonomous===true&&firstStart.status().requiredReady===true,!issue&&!disasterPending()&&platformReady()),semanticIssue:firstStart.status().firstGuidePending?'':issue,disasterPending:disasterPending()}}
       if(req.method==='GET')return sendJson(res,200,{ok:true,...state()})
       try{
         const body=await readBackupBody(req,2048),current=state()

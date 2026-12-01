@@ -252,12 +252,27 @@ test('运行期间必需语义模型被删除，持久关闭总开关并拒绝�
   const file=join(root,'embedding-runtime','Qwen3-Embedding-0.6B-Q8_0.gguf')
   fs.mkdirSync(join(file,'..'),{recursive:true});fs.writeFileSync(file,'');fs.truncateSync(file,639150592)
   fs.writeFileSync(cfg,JSON.stringify({masterEnabled:true,mainSessionMemoryEmbeddingEnabled:true,_set:['masterEnabled','mainSessionMemoryEmbeddingEnabled']}))
-  const before=(await fx.call('GET','runtime-controls',undefined,headers)).json();assert.equal(before.masterEnabled,true,JSON.stringify(before))
+  const before=(await fx.call('GET','runtime-controls',undefined,headers)).json();assert.equal(before.masterEnabled,false,'a sparse unstarted model is not ready');assert.equal(before.masterAvailable,false)
+  // Simulate a durable native ON preference independently of UI admission.
+  fs.writeFileSync(cfg,JSON.stringify({masterEnabled:true,mainSessionMemoryEmbeddingEnabled:true,_set:['masterEnabled','mainSessionMemoryEmbeddingEnabled']}))
   fs.unlinkSync(file)
   await new Promise(r=>setTimeout(r,4400))
   assert.equal(JSON.parse(fs.readFileSync(cfg)).masterEnabled,false,"independent health timer persists pause without UI request")
   const after=(await fx.call('GET','runtime-controls',undefined,headers)).json();assert.equal(after.masterEnabled,false);assert.match(after.semanticIssue,/embedding-model-/);assert.equal(after.masterAvailable,false)
   assert.equal(JSON.parse(fs.readFileSync(cfg)).masterEnabled,false);assert.ok(fs.existsSync(join(root,'.bili-duty-paused')))
   const res=await fx.call('POST','runtime-controls',{control:'master',enabled:true,revision:after.revision},headers);assert.notEqual(res.code,200,res.text)
+ }finally{fx.close()}
+})
+
+ test('旧版用户未配置必需语义模型也必须持久暂停，快速设置不能绕过准入',async()=>{
+ const fx=fixture(),headers={host:'127.0.0.1:7012','x-dafeiyu-management-intent':'1'}
+ try{
+  const root=join(fx.home,'bili-duty'),file=join(root,'config.json')
+  writeFileSync(file,JSON.stringify({masterEnabled:true,_set:['masterEnabled']}))
+  const before=(await fx.call('GET','runtime-controls',undefined,headers)).json()
+  assert.equal(before.masterEnabled,false);assert.equal(before.masterAvailable,false);assert.equal(before.semanticIssue,'embedding-model-disabled')
+  assert.equal(JSON.parse(readFileSync(file)).masterEnabled,false)
+  const result=await fx.call('POST','runtime-controls',{control:'master',enabled:true,revision:before.revision},headers)
+  assert.notEqual(result.code,200)
  }finally{fx.close()}
 })
