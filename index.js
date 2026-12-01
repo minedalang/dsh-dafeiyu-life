@@ -48,6 +48,7 @@ import {resolveBiliShareLink} from './lib/bili-share-link.mjs'
 import {createLifeFriendInitiatives} from './lib/life-friend-initiatives.mjs'
 import {readVerifiedCreatorPortfolio,readVerifiedPublicPersonPortfolio,readVerifiedCommenterPublicVideos} from './lib/life-public-capabilities.mjs'
 import { loadHostDeps } from './lib/hostdeps.mjs'
+import {createCachedPythonRuntimeProbe,probePythonRuntime,probeSQLitePythonCandidates} from './lib/python-runtime-health.mjs'
 
 // ⭐ 这两样从**宿主那棵树**里取（拿不到就退到自己的依赖；再拿不到，defineTool 用本地等价实现）。
 //    起因（2026-10-16 用户递来的完整报告 + 本机复现）：它们是 optional peer，
@@ -56,7 +57,7 @@ const hostDeps = await loadHostDeps()
 const z = hostDeps.z
 const defineTool = hostDeps.defineTool
 const createUserMessage = hostDeps.createUserMessage
-import { spawn, execFile } from 'node:child_process'
+import { spawn, spawnSync, execFile } from 'node:child_process'
 import {readOwnedVideoLedger,readOwnedVideoLedgerAsync,readOwnedVideoLedgerForComment,explainCommentSelection,recoverableCommentCandidates,selectedInExactRound} from './lib/video-owned-ledger.mjs'
 import {resolveExistingDmContact,resolveSessionDmTarget} from './lib/manual-dm-contact.mjs'
 import { makeSafeDshLaunch } from './lib/dsh-launcher.mjs'
@@ -817,8 +818,15 @@ export function apply(ctx, config) {
   //    ⇒ 三个都得有：bilibili_api（查数据）· mcp（跑那一轮的 MCP 服务器）· qrcode（画登录二维码）
   const VENV_DEPS = ['bilibili_api', 'mcp', 'qrcode']
   const missingVenvDeps = () => VENV_DEPS.filter((n) => !hasPkg(storageDataPath(stateDir,'.venv'), n))
-  const venvReadyNow = () => existsSync(venvPython()) && missingVenvDeps().length === 0
-  const asrReadyNow = () => existsSync(asrPython()) && hasPkg(asrDir, 'faster_whisper')
+  // Directory/package presence is not runtime readiness: uv's trampoline can
+  // remain on disk after its pyvenv.cfg `home` interpreter was removed.
+  // Probe the actual executable (including sqlite3 and imports) with a short TTL.
+  const mainPythonRuntimeProbe=createCachedPythonRuntimeProbe({requiredModules:VENV_DEPS,ttlMs:15000})
+  const asrPythonRuntimeProbe=createCachedPythonRuntimeProbe({requiredModules:['faster_whisper'],ttlMs:15000})
+  const venvRuntimeHealth=()=>mainPythonRuntimeProbe(venvPython(),{cwd:stateDir})
+  const asrRuntimeHealth=()=>asrPythonRuntimeProbe(asrPython(),{cwd:stateDir})
+  const venvReadyNow = () => existsSync(venvPython()) && missingVenvDeps().length === 0 && venvRuntimeHealth().ok===true
+  const asrReadyNow = () => existsSync(asrPython()) && hasPkg(asrDir, 'faster_whisper') && asrRuntimeHealth().ok===true
   const cfgFile = join(stateDir, 'config.json')
   // dev.15 新安装采用更有生活感的默认值；已有用户即使旧 config.json 缺少这些键，
   // 也必须延续旧版默认值，绝不因为插件升级自动开始后台模型任务。
@@ -9411,7 +9419,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       } finally {
         if(asrProgress.phase!=='finished'&&asrProgress.phase!=='failed')
           setAsrProgress('failed',{finishedAt:new Date().toISOString(),reason:'environment-or-package-install-failed'})
-        installingAsr=false
+        installingAsr=false;asrPythonRuntimeProbe.clear()
       }
     })()
     return { ok: true, started: true, log: asrLogFile, hint: '正在后台装转写依赖 —— 进度显示在下面（要下几百 MB 模型，慢一点正常）' }
@@ -9470,7 +9478,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         // security policy even when uv/pip report a successful install.
         // Explicit installer action: preserve the old environment before repair.
         const currentHealth=process.platform!=='win32'
-          ?{ok:existsSync(venvPy),reason:'platform_not_checked'}
+          ?probePythonRuntime(venvPy,{cwd:stateDir})
           :existsSync(venvPy)
             ?probeVisionPython(venvPy,{home:stateDir,env:storagePyEnv(),requiresMcp:false})
             :{ok:false,reason:'missing_runtime'}
@@ -9522,7 +9530,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         }
         const afterCreation=process.platform==='win32'
           ?probeVisionPython(venvPy,{home:stateDir,env:storagePyEnv(),requiresMcp:false})
-          :{ok:existsSync(venvPy),reason:'platform_not_checked'}
+          :probePythonRuntime(venvPy,{cwd:stateDir})
         if(!afterCreation.ok){
           appendInstall('Python 环境普通权限检查未通过：'+afterCreation.reason+(afterCreation.stage?' / '+afterCreation.stage:'')+'；拒绝把它标记为就绪。\n')
           restoreIfFailed();installOutcome='failed';installFailureHint='新 Python 运行时未通过写入检查';return
@@ -9551,6 +9559,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           appendInstall(`已把 pythonPath 设为 ${venvPy}（DSH 那边${r?.host?.ok ? '已同步' : '没写成：' + (r?.host?.error || '未知原因')}）\n`)
         }
         {
+          mainPythonRuntimeProbe.clear()
           const miss = missingVenvDeps()
           appendInstall(`=== 结束（exit ${code}，venvReady=${venvReadyNow()}${miss.length ? '，缺：' + miss.join(' / ') : ''}）===\n`)
           log(`装依赖结束：exit=${code} venvReady=${venvReadyNow()}${miss.length ? ' 缺：' + miss.join(',') : ''}`)
@@ -9567,7 +9576,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       } finally {
         if(installOutcome==='ready')installStage('ready',4)
         else installStage('failed',installProgress.completed)
-        installing = false; visionPythonCache=null
+        installing = false; visionPythonCache=null; mainPythonRuntimeProbe.clear(); asrPythonRuntimeProbe.clear()
       }
     })()
     return { ok: true, started: true, log: installLogFile, hint: '正在后台装依赖 —— 进度就显示在下面（走国内镜像，通常几十秒到一两分钟）' }
@@ -9633,6 +9642,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       onboarding:firstStart.status(),
       activityFeed:activityFeed.list({limit:8}),
       venvReady: venvReadyNow(),
+      venvRuntimeHealth:(()=>{const r=venvRuntimeHealth();return {ok:r.ok===true,reason:r.reason||'unknown',missingModules:r.missingModules||[]}})(),
       visionPythonRuntime:(()=>{const r=visionPythonCache?.result;return {status:r?.ok?'healthy':r?'unhealthy':'unchecked',
         source:r?.source||'none',reason:r?.reason||'not_run',stage:r?.stage||''}})(),
       version: myVersion(),
@@ -9666,6 +9676,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       installProgress:{...installProgress},
       // ── 本地转写那一套的状态（设置页要显示进度）──
       asrReady: asrReadyNow(),
+      asrRuntimeHealth:(()=>{const r=asrRuntimeHealth();return {ok:r.ok===true,reason:r.reason||'unknown',missingModules:r.missingModules||[]}})(),
       // 模型下没下（免得界面写"就绪"、其实还得现下）
       asrModelReady: readWhisperReadiness({stateDir,model:cfg.asrModel,modelPath:cfg.asrModelPath||'',pythonAvailable:existsSync(asrPython()),packageAvailable:hasPkg(asrDir,'faster_whisper')}).modelCached,
       asrInstalling: installingAsr,
@@ -9682,10 +9693,22 @@ logger:{warn:m=>log('社交意图：'+m)}
   // dev.4: one portable business snapshot per local day; never includes credentials or private-memory-only archives.
   // An unsuccessful snapshot never advances the day or removes older backups.
     // SQLite snapshot is made in memory, not in Windows / Python temp directories.
-    const py = existsSync(venvPython()) ? venvPython() : String(cfg.pythonPath || 'python')
     const sqliteHelper = join(pluginDir, 'lib', 'data-backup-sqlite.py')
-    const runSqlite = (op, data) => new Promise((resolve, reject) => {
-      const child = spawn(py, [sqliteHelper, op, stateDir], {windowsHide:true, stdio:['pipe','pipe','pipe']})
+    const selectBackupSQLitePython=()=>{
+      const candidates=[
+        {command:venvPython(),source:'managed-venv'},
+        {command:String(cfg.pythonPath||''),source:'configured-python'},
+        {command:String(cfg.visionPythonPath||''),source:'configured-vision-python'},
+        ...visionPythonCandidates({preferred:cfg.visionPythonPath||'',configured:cfg.pythonPath||'',home:stateDir,workdir:process.cwd(),env:process.env}).map(command=>({command,source:'installed-python'})),
+        {command:'python',source:'PATH-python'},
+        ...(process.platform==='win32'?[{command:'py',args:['-3'],source:'windows-python-launcher'}]:[{command:'python3',source:'PATH-python3'}]),
+      ]
+      const selected=probeSQLitePythonCandidates(candidates,{cwd:stateDir,env:process.env,spawnImpl:spawnSync,timeoutMs:2500})
+      if(!selected.ok)throw Error('完整业务备份无法启动 SQLite 工具：当前虚拟环境可能损坏，且没有找到可用的备用 Python 3.10–3.13。没有修改、重装或替换任何本机运行环境。候选检测：'+selected.checked.map(row=>row.source+'='+row.reason).join('；'))
+      return selected
+    }
+    const runSqlite = (op, data, python) => new Promise((resolve, reject) => {
+      const child = spawn(python.command, [...python.args, '-B', '-I', sqliteHelper, op, stateDir], {cwd:stateDir,env:process.env,shell:false,windowsHide:true, stdio:['pipe','pipe','pipe']})
       let stdout='',stderr='',settled=false
       const fail=e=>{if(!settled){settled=true;reject(e)}}
       child.on('error', e=>fail(Error('无法启动 SQLite 备份工具：'+String(e?.message||e))))
@@ -9708,7 +9731,10 @@ logger:{warn:m=>log('社交意图：'+m)}
       verifySnapshotScope()
       if(progress)await progress('sqlite')
       verifySnapshotScope()
-      const sqlite = (await runSqlite('export')).sqlite
+      // Probe actual interpreters in order; a stale uv trampoline must not mask
+      // another already-installed Python capable of the stdlib SQLite snapshot.
+      const sqlitePython=selectBackupSQLitePython()
+      const sqlite = (await runSqlite('export',undefined,sqlitePython)).sqlite
       if(progress)await progress('files')
       verifySnapshotScope()
       // All effective settings, including relationships, prompts and quotas.

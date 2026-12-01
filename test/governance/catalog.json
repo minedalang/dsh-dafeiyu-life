@@ -920,6 +920,11 @@
       "owner": "storage-management",
       "kind": "security",
       "intent": "验证分层存储V2大型模型迁移、路径切换与安全回滚"
+    },
+    "v283-dev9-python-runtime-health.test.mjs": {
+      "owner": "runtime-recovery",
+      "kind": "security",
+      "intent": "Verify disaster restore preserves opaque local runtime trees and junctions, readiness probes execute Python rather than trust files, and SQLite backups select only an already-installed usable interpreter."
     }
   },
   "protected": [

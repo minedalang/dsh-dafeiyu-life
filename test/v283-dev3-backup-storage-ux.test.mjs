@@ -107,9 +107,9 @@ test('portable overwrite retains runtime directory links without following or co
   assert.equal(fs.readlinkSync(link),originalLink);assert.equal(JSON.parse(fs.readFileSync(join(root,'character-identity.json'))).id,b);assert.equal(fs.existsSync(coldRestoreFencePath(root)),false)
   const phases=[],result=restorePortableDisaster({...args,progress:phase=>phases.push(phase)})
   assert.equal(result.ok,true);assert.deepEqual(phases,['validate','inventory','stage','verify','switch','switch','verify-live','done'])
-  assert.equal(JSON.parse(fs.readFileSync(join(root,'character-identity.json'))).id,a);assert.equal(fs.existsSync(join(root,'.venv')),false)
-  assert.equal(fs.readlinkSync(join(result.safeguardPaths[0],'.venv','Lib')),originalLink);assert.equal(fs.readFileSync(join(external,'do-not-copy.txt'),'utf8'),'outside')
-  if(process.platform!=='win32')assert.equal(fs.readlinkSync(join(result.safeguardPaths[0],'.venv','dangling')),'missing-file')
+  assert.equal(JSON.parse(fs.readFileSync(join(root,'character-identity.json'))).id,a);assert.equal(fs.existsSync(join(root,'.venv')),true)
+  assert.equal(fs.readlinkSync(join(root,'.venv','Lib')),originalLink);assert.equal(fs.existsSync(join(result.safeguardPaths[0],'.venv')),false);assert.equal(fs.readFileSync(join(external,'do-not-copy.txt'),'utf8'),'outside')
+  if(process.platform!=='win32')assert.equal(fs.readlinkSync(join(root,'.venv','dangling')),'missing-file')
  }finally{fs.rmSync(temp,{recursive:true,force:true})}
 })
 
@@ -182,9 +182,11 @@ test('same-character rollback replaces changed and new memories, retains unrelat
   assert.throws(()=>restorePortableMemoryRollback({...args,progress:s=>{if(s==='verify-live')throw Error('injected')}}),/已恢复原资料/)
   assert.equal(JSON.parse(fs.readFileSync(join(root,'life-memory/episodic.json'))).episodes.length,2)
   const preview=portableDisasterPreview(root,null,backup,'memory'),queued=queuePortableDisaster({root,memory:backup,scope:'memory',revision:preview.revision,confirmed:true,workerScript:'fake',parentPid:91231,spawnImpl:()=>({pid:process.pid,unref(){}})})
+  const waitingPage=fs.readFileSync(queued.offlineStatusPath,'utf8');assert.match(waitingPage,/人生记忆回退 · 已预约/);assert.match(waitingPage,/核验当前记忆原件/);assert.doesNotMatch(waitingPage,/灾难恢复 · 已预约/)
   assert.throws(()=>queueDomainMigration({root,domain:'large',target:join(tmp,'large'),workerScript:'fake',spawnImpl:()=>({pid:process.pid,unref(){}})}),/待执行恢复/)
   assert.throws(()=>queuePortableDisaster({root,memory:backup,scope:'memory',revision:preview.revision,confirmed:true,workerScript:'fake'}),/待执行灾难恢复/)
   const result=await runPortableDisasterJob({root,jobId:queued.id,isAlive:()=>false,inspectProcesses:()=>({ok:true})});assert.equal(result.ok,true,JSON.stringify(result));assert.equal(readPortableDisasterJob(root).status,'completed')
+  const completedPage=fs.readFileSync(queued.offlineStatusPath,'utf8');assert.match(completedPage,/人生记忆回退 · 恢复完成/);assert.match(completedPage,/业务配置、存储路由和账号绑定保持不变/)
   assert.deepEqual(JSON.parse(fs.readFileSync(join(root,'life-memory/episodic.json'))).episodes,ep('correct').episodes)
   assert.equal(fs.existsSync(join(root,'embedding-memory-index/manifest.json')),false);assert.equal(fs.existsSync(join(root,'life-memory/archive/2026-11.jsonl')),false)
   assert.equal(fs.readFileSync(join(root,'duty.md'),'utf8'),'keep business');assert.equal(fs.readFileSync(join(root,'accounts/123/receipt.json'),'utf8'),'keep receipt');assert.equal(JSON.parse(fs.readFileSync(join(root,'config.json'))).personaPrompt,'current settings');assert.equal(JSON.parse(fs.readFileSync(join(root,'config.json'))).masterEnabled,false)
@@ -252,7 +254,7 @@ test('scoped rollback leaves external runtime junctions untouched and survives a
  }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 })
 
-test('portable disaster reconnects scoped watch receipts and negative action ledger, never restores selection grants or todo queue',async()=>{
+test('portable disaster reconnects scoped watch receipts and negative action ledger, never restores selection grants or todo queue',async t=>{
  const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path'),{DatabaseSync}=await import('node:sqlite'),{spawnSync}=await import('node:child_process'),{fileURLToPath}=await import('node:url')
  const {createBackup,createLifeMemoryBackup}=await import('../lib/data-backup.mjs')
  const {restorePortableDisaster}=await import('../lib/cold-state-snapshot.mjs')
@@ -299,8 +301,27 @@ test('portable disaster reconnects scoped watch receipts and negative action led
    assert.equal(live.prepare('SELECT status FROM actions').get().status,'pending');assert.equal(live.prepare('SELECT recorded_at_ms FROM seen_observations').get().recorded_at_ms,0)
    assert.equal(live.prepare('SELECT observation_kind FROM session_watch_receipts').get().observation_kind,'watch')
   }finally{live.close()}
-  const reader=spawnSync(process.platform==='win32'?'python':'python3',[fileURLToPath(new URL('../lib/video-owned-ledger-read.py',import.meta.url)),root,'123','owner-watches'],{encoding:'utf8'})
-  assert.equal(reader.status,0,reader.stderr);const observed=JSON.parse(reader.stdout);assert.equal(observed.ok,true);assert.equal(observed.rows[0].picked,false);assert.equal(observed.ownerWatches[0].visualGalleryId,gallery)
+  // Do not let a WindowsApps python alias (exit 9009) make the restore
+  // regression fail on machines whose DSH-managed Python is intentionally
+  // broken. Prefer an explicitly configured or activated Conda interpreter,
+  // then probe ordinary launchers before deciding whether this subprocess
+  // assertion can run. Node-side SQLite assertions above remain mandatory.
+  const pythonCandidates=process.env.DSH_TEST_SKIP_PYTHON==='1'?[]:[
+    ...(process.env.PYTHON?[[process.env.PYTHON,[]]]:[]),
+    ...(process.env.CONDA_PREFIX?[[join(process.env.CONDA_PREFIX,process.platform==='win32'?'python.exe':'bin/python'),[]]]:[]),
+    ...(process.platform==='win32'?[['python',[]],['py',['-3']],['python3',[]]]:[['python3',[]],['python',[]]])
+  ]
+  let pythonRunner=null
+  for(const [program,prefix] of pythonCandidates){
+    const probe=spawnSync(program,[...prefix,'-c','import sqlite3,sys;print(sys.version_info.major)'],{encoding:'utf8',timeout:5000,windowsHide:true})
+    if(probe.status===0&&probe.stdout?.trim()==='3'){pythonRunner={program,prefix};break}
+  }
+  if(pythonRunner){
+    const reader=spawnSync(pythonRunner.program,[...pythonRunner.prefix,fileURLToPath(new URL('../lib/video-owned-ledger-read.py',import.meta.url)),root,'123','owner-watches'],{encoding:'utf8',timeout:5000,windowsHide:true})
+    assert.equal(reader.status,0,reader.stderr||String(reader.error));const observed=JSON.parse(reader.stdout);assert.equal(observed.ok,true);assert.equal(observed.rows[0].picked,false);assert.equal(observed.ownerWatches[0].visualGalleryId,gallery)
+  }else{
+    t.diagnostic('未找到可启动的 Python 3，跳过本项跨语言子进程断言；上方 Node SQLite 恢复及账号隔离断言仍已执行。')
+  }
   const todos=createOwnerTodoEngine({dataDir:root,getAccountUid:()=> '123'})
   assert.deepEqual(todos.list({includeClosed:true}),[]);assert.deepEqual(todos.context(),[]);assert.equal(todos.page({filter:'active'}).total,0)
   const page=todos.page({filter:'finished'});assert.equal(page.total,1);assert.equal(page.items[0].status,'running');assert.equal(page.items[0].restoredHistory,true);assert.equal(page.items[0].ownerAuthorized,false)
@@ -392,6 +413,8 @@ test('覆盖恢复保留本机安装，凭据仅待在线确认，原资料回�
   fs.mkdirSync(src);fs.mkdirSync(root);const old=make(src).characterId()
   put(root,'bili_credential.json',cred);const current=make(root).characterId();assert.notEqual(current,old)
   for(const name of local)put(root,name,'local:'+name)
+  put(root,'config.json',{pythonPath:join(root,python),visionPythonPath:join(root,'.vision-venv',process.platform==='win32'?'Scripts/python.exe':'bin/python'),asrModelPath:'D:/existing-whisper',backupDirectory:'D:/DafeiyuBackups',masterEnabled:true})
+  put(root,'storage-layout-v1.json',{version:1,domains:{}})
   put(root,'accounts/12345/runtime/old-task.json','not imported')
   put(tmp,'memory.json',createLifeMemoryBackup(src))
   const args={root,memory,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})}
@@ -401,16 +424,23 @@ test('覆盖恢复保留本机安装，凭据仅待在线确认，原资料回�
   const result=restorePortableDisaster(args);assert.equal(result.ok,true);assert.equal(result.localLoginStaged,true);assert.equal(result.localInstallation.retained.length,7)
   assert.equal(make(root).characterId(),old);assert.equal(fs.existsSync(join(root,'bili_credential.json')),false)
   assert.equal(fs.existsSync(join(root,'accounts/12345/runtime/old-task.json')),false)
-  for(const name of local){assert.equal(fs.readFileSync(join(root,name),'utf8'),'local:'+name);assert.equal(fs.readFileSync(join(result.safeguardPaths[0],name),'utf8'),'local:'+name)}
-  assert.equal(JSON.parse(fs.readFileSync(join(root,'config.json'))).pythonPath,join(root,python))
+  for(const name of local){assert.equal(fs.readFileSync(join(root,name),'utf8'),'local:'+name);assert.equal(fs.existsSync(join(result.safeguardPaths[0],name)),false)}
+  const restoredConfig=JSON.parse(fs.readFileSync(join(root,'config.json')))
+  assert.equal(restoredConfig.pythonPath,join(root,python));assert.equal(restoredConfig.visionPythonPath,join(root,'.vision-venv',process.platform==='win32'?'Scripts/python.exe':'bin/python'))
+  assert.equal(restoredConfig.asrModelPath,'D:/existing-whisper');assert.equal(restoredConfig.backupDirectory,'D:/DafeiyuBackups')
+  assert.equal(fs.readFileSync(join(root,'storage-layout-v1.json'),'utf8'),JSON.stringify({version:1,domains:{}}))
+  assert.equal(result.safeguardExcludesLocalRuntime,true);assert.equal(result.localInstallation.strategy,'preserved-in-place')
   const wrong=make(root,async()=>({uid:'99999'}));assert.equal(wrong.status().reason,'login-staged');await assert.rejects(()=>wrong.activate({expectedUid:'12345'}),/在线登录身份/)
   assert.equal(fs.existsSync(join(root,'bili_credential.json')),false)
   const account=make(root);await account.activate({expectedUid:'12345'});assert.equal(account.status().restartRequired,true)
   const restarted=make(root);restarted.acknowledgeRestart();assert.equal(restarted.status().reason,'restore-review-required');assert.equal(restarted.status().blocked,true)
   restarted.resume({expectedUid:'12345'});assert.equal(restarted.status().reason,'ready')
-  // A dev.172-style completed receipt can recover whole missing trees only.
+  // Legacy dev.172-style safeguards may still contain runtime trees; the
+  // explicit reuse helper remains for those old receipts only.
   const {runColdMaintenance}=await import('../lib/cold-maintenance.mjs')
-  put(tmp,'target.portable-disaster-request.json',{version:1,id:'11111111-1111-4111-8111-111111111111',status:'completed',scope:'disaster',parentPid:123,currentCharacterId:current,result})
+  const legacyId='11111111-1111-4111-8111-111111111111',legacySource=root+'.pre-restore-'+legacyId
+  fs.mkdirSync(legacySource);put(legacySource,'character-identity.json',{version:1,id:current,createdAt:1000});put(legacySource,'embedding-runtime/embedding-model/model.gguf','legacy model')
+  put(tmp,'target.portable-disaster-request.json',{version:1,id:legacyId,status:'completed',scope:'disaster',parentPid:123,currentCharacterId:current,result:{restored:true,restoredCharacterId:old,safeguardPaths:[legacySource]}})
   fs.rmSync(join(root,'embedding-runtime'),{recursive:true,force:true});put(root,python,'new active interpreter')
   const maintain=(command,extra={},ok=true)=>runColdMaintenance(command,{root,...extra},{checkStopped:()=>({ok})})
   const preview=maintain('plan-local-install-reuse');assert.deepEqual(preview.missing,['embedding-runtime']);assert.equal(fs.existsSync(join(root,'embedding-runtime')),false)
@@ -418,7 +448,7 @@ test('覆盖恢复保留本机安装，凭据仅待在线确认，原资料回�
   const opts={stoppedConfirmed:true,confirm:'REUSE_LOCAL_INSTALLATION'}
   assert.throws(()=>maintain('reuse-local-install',opts,false),/仍有 DSH/)
   const repaired=maintain('reuse-local-install',opts);assert.deepEqual(repaired.restored,['embedding-runtime'])
-  assert.equal(fs.readFileSync(join(root,python),'utf8'),'new active interpreter');assert.equal(fs.readFileSync(join(root,local.at(-2)),'utf8'),'local:'+local.at(-2))
+  assert.equal(fs.readFileSync(join(root,python),'utf8'),'new active interpreter');assert.equal(fs.readFileSync(join(root,'embedding-runtime/embedding-model/model.gguf'),'utf8'),'legacy model')
   assert.equal(make(root).status().reason,'ready');assert.deepEqual(maintain('reuse-local-install',opts).restored,[])
  }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 })
@@ -522,5 +552,82 @@ test('portable stage reuse requires exact current original and verified stage; a
   assert.throws(()=>restorePortableDisaster({...args,switchRetry:blocked}),/已回退原资料/);const receipt=()=>JSON.parse(fs.readFileSync(root+'.portable-disaster-stage-v1.json','utf8'));const first=receipt().id
   fs.writeFileSync(join(root,'changed.txt'),'new data');assert.throws(()=>restorePortableDisaster({...args,switchRetry:blocked}),/已回退原资料/);const second=receipt().id;assert.notEqual(first,second)
   fs.writeFileSync(join(root+'.cold-stage-'+second,'tampered.txt'),'do not activate');const result=restorePortableDisaster(args);assert.equal(result.ok,true);assert.equal(result.reusedStage,false);assert.equal(fs.existsSync(join(root,'tampered.txt')),false);assert.ok(fs.existsSync(root+'.cold-stage-'+first));assert.ok(fs.existsSync(root+'.cold-stage-'+second));assert.equal(fs.readFileSync(join(result.safeguardPaths[0],'changed.txt'),'utf8'),'new data')
+ }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+})
+
+test('dev179 disaster restore preserves machine runtime trees and junction-like links without copying or following them',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
+ const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs')
+ const {restorePortableDisaster}=await import('../lib/cold-state-snapshot.mjs')
+ const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-runtime-anchor-')),src=join(tmp,'source'),root=join(tmp,'target'),external=join(tmp,'external-python'),memory=join(tmp,'memory.json')
+ const put=(base,name,data)=>{const p=join(base,name);fs.mkdirSync(join(p,'..'),{recursive:true});fs.writeFileSync(p,typeof data==='string'?data:JSON.stringify(data))}
+ const args={root,memory,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})}
+ const old='11111111-1111-4111-8111-111111111111',current='22222222-2222-4222-8222-222222222222'
+ try{
+  fs.mkdirSync(src);fs.mkdirSync(root);fs.mkdirSync(external)
+  put(src,'character-identity.json',{version:1,id:old,createdAt:1000});put(root,'character-identity.json',{version:1,id:current,createdAt:2000})
+  put(external,'python.exe','uv managed Python bytes must remain untouched')
+  put(root,'.venv/pyvenv.cfg',`home = ${join(root,'uv-python')}\nversion_info = 3.12\n`)
+  // File symlinks require Developer Mode or elevation on Windows. Exercise
+  // them where permitted; on a standard unelevated Windows runner, retain
+  // coverage through the directory junction below instead of failing setup.
+  const fileLink=join(root,'.venv/python-base');let fileLinkBefore=null
+  try{
+    if(process.env.DSH_TEST_DISABLE_FILE_SYMLINK!=='1'){fs.symlinkSync('../uv-python/python.exe',fileLink,'file');fileLinkBefore=fs.readlinkSync(fileLink)}
+  }catch(error){if(process.platform!=='win32'||!['EPERM','EACCES','UNKNOWN'].includes(error.code))throw error}
+  fs.symlinkSync(external,join(root,'uv-python'),'junction')
+  const assertFileLinkUnchanged=()=>{
+    if(fileLinkBefore!==null)assert.equal(fs.readlinkSync(fileLink),fileLinkBefore)
+    else assert.equal(fs.existsSync(fileLink),false)
+  }
+  put(root,'config.json',{pythonPath:join(root,'.venv','Scripts','python.exe'),visionPythonPath:'D:/vision/.venv/Scripts/python.exe',asrModelPath:'D:/models/whisper',masterEnabled:true})
+  put(root,'original-business.txt','keep me on rollback')
+  put(tmp,'memory.json',createLifeMemoryBackup(src))
+  const targetBefore=fs.readFileSync(join(external,'python.exe'),'utf8'),linkBefore=fs.readlinkSync(join(root,'uv-python'))
+  assert.throws(()=>restorePortableDisaster({...args,progress:phase=>{if(phase==='verify-live')throw Error('force rollback after runtime return')}}),/已回退原资料/)
+  assert.equal(fs.readFileSync(join(root,'original-business.txt'),'utf8'),'keep me on rollback')
+  assert.equal(fs.readlinkSync(join(root,'uv-python')),linkBefore)
+  assert.equal(fs.lstatSync(join(root,'uv-python')).isSymbolicLink(),true)
+  assert.equal(fs.readFileSync(join(external,'python.exe'),'utf8'),targetBefore)
+  assert.equal(fs.readFileSync(join(root,'.venv/pyvenv.cfg'),'utf8'),`home = ${join(root,'uv-python')}\nversion_info = 3.12\n`)
+  assertFileLinkUnchanged()
+  assert.equal(fs.readdirSync(tmp).some(name=>name.startsWith('target.portable-runtime-')),false)
+  assert.throws(()=>restorePortableDisaster({...args,switchRetry:{platform:'win32',pause:()=>{},rename:(from,to)=>{
+    if(from.includes('.cold-stage-')&&to===root)throw Object.assign(Error('injected activation lock'),{code:'EPERM'})
+    fs.renameSync(from,to)
+  }}}),/已回退原资料/)
+  assert.equal(JSON.parse(fs.readFileSync(join(root,'character-identity.json'))).id,current)
+  assert.equal(fs.readlinkSync(join(root,'uv-python')),linkBefore);assert.equal(fs.readFileSync(join(external,'python.exe'),'utf8'),targetBefore)
+  assertFileLinkUnchanged()
+  assert.equal(fs.readdirSync(tmp).some(name=>name.startsWith('target.portable-runtime-')),false)
+  const result=restorePortableDisaster(args)
+  assert.equal(result.ok,true);assert.equal(result.localInstallation.strategy,'preserved-in-place')
+  assert.equal(fs.readlinkSync(join(root,'uv-python')),linkBefore)
+  assert.equal(fs.lstatSync(join(root,'uv-python')).isSymbolicLink(),true)
+  assert.equal(fs.readFileSync(join(external,'python.exe'),'utf8'),targetBefore)
+  assertFileLinkUnchanged()
+  assert.equal(fs.existsSync(join(result.safeguardPaths[0],'uv-python')),false)
+  assert.equal(fs.readdirSync(tmp).some(name=>name.startsWith('target.portable-runtime-')),false)
+ }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+})
+
+test('dev179 keeps an already-broken venv exactly as-is and never recreates a missing uv-python during disaster restore',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
+ const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs')
+ const {restorePortableDisaster}=await import('../lib/cold-state-snapshot.mjs')
+ const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-broken-uv-preserve-')),src=join(tmp,'source'),root=join(tmp,'target'),memory=join(tmp,'memory.json')
+ const put=(base,name,data)=>{const p=join(base,name);fs.mkdirSync(join(p,'..'),{recursive:true});fs.writeFileSync(p,typeof data==='string'?data:JSON.stringify(data))}
+ const old='11111111-1111-4111-8111-111111111111',current='22222222-2222-4222-8222-222222222222',base=join(root,'uv-python','cpython-3.12-windows-x86_64-none')
+ try{
+  fs.mkdirSync(src);fs.mkdirSync(root);put(src,'character-identity.json',{version:1,id:old,createdAt:1000});put(root,'character-identity.json',{version:1,id:current,createdAt:2000})
+  put(root,'.venv/pyvenv.cfg',`home = ${base}\nimplementation = CPython\nversion_info = 3.12\n`);put(root,'.venv/Scripts/python.exe','existing uv trampoline bytes')
+  put(root,'config.json',{pythonPath:join(root,'.venv','Scripts','python.exe'),masterEnabled:false});put(root,'business.txt','old business')
+  put(tmp,'memory.json',createLifeMemoryBackup(src))
+  const beforeCfg=fs.readFileSync(join(root,'.venv/pyvenv.cfg'),'utf8'),beforeExe=fs.readFileSync(join(root,'.venv/Scripts/python.exe'),'utf8')
+  const result=restorePortableDisaster({root,memory,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})})
+  assert.equal(result.ok,true);assert.equal(fs.existsSync(join(root,'uv-python')),false)
+  assert.equal(fs.readFileSync(join(root,'.venv/pyvenv.cfg'),'utf8'),beforeCfg);assert.equal(fs.readFileSync(join(root,'.venv/Scripts/python.exe'),'utf8'),beforeExe)
+  assert.equal(JSON.parse(fs.readFileSync(join(root,'config.json'))).pythonPath,join(root,'.venv','Scripts','python.exe'))
+  assert.equal(result.safeguardExcludesLocalRuntime,true);assert.equal(fs.existsSync(join(result.safeguardPaths[0],'.venv')),false);assert.ok(result.localInstallation.absentAtCoreRoot.includes('uv-python'))
  }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 })
