@@ -115,15 +115,20 @@ test('灾难恢复账号向导按凭据、待确认、重启和复核真实状�
   [{activeUid:'',credentialUid:'',reason:'unbound',reviewRequired:true},true,false,false],
   [{activeUid:'123',credentialUid:'999',reason:'uid-mismatch',reviewRequired:true},true,false,false],
   [{pendingUid:'123',reason:'login-staged',reviewRequired:true},false,false,true],
+  [{pendingUid:'123',reason:'login-staged',reviewRequired:true,restoreReview:true},true,false,true],
   [{activeUid:'123',credentialUid:'123',restartRequired:true,reason:'restart-required',reviewRequired:true},false,false,false],
   [{activeUid:'123',credentialUid:'123',reason:'restore-review-required',reviewRequired:true},false,true,false]
  ]
  for(const [a,scan,resume,confirm] of states){
   a.blocked=true;const elements=new Map(),$=id=>{if(!elements.has(id))elements.set(id,{hidden:false,textContent:''});return elements.get(id)}
-  await runInNewContext(web+'\nloadBiliAccount()',{$,request:async()=>a})
+  await runInNewContext(web+'\nloadBiliAccount()',{$,firstStartTimer:null,request:async path=>path==='/account/pending-identity'?{uid:'123',username:'已核验昵称'}:a})
   assert.equal(!$('fs-bili-start').hidden,scan,a.reason);assert.equal(!$('fs-account-resume').hidden,resume,a.reason);assert.equal(!$('fs-account-confirm').hidden,confirm,a.reason)
-  if(scan)assert.match($('fs-account-state').textContent,/无需为此重启/)
-  const text=flatten(runInNewContext(native+'\nnativeAccountRecovery()', {h,st:{account:a,venvReady:true,onboarding:{biliVerified:false}},busy:'',login:null,loginState:'',loginTone:'',recoverAccount(){},onLoginStart(){}}))
-  assert.equal(text.includes('重新扫码登录'),scan,a.reason);assert.equal(text.includes('已复核权限，恢复账号'),resume,a.reason);assert.equal(text.includes('核验并确认 UID'),confirm,a.reason)
+  if(scan&&!a.pendingUid)assert.match($('fs-account-state').textContent,/无需为此重启/);if(a.restoreReview&&a.pendingUid)assert.match($('fs-account-state').textContent,/123.*已核验昵称/)
+  const text=flatten(runInNewContext(native+'\nnativeAccountRecovery()', {h,st:{account:a,venvReady:true,onboarding:{biliVerified:false}},busy:'',login:null,pendingIdentity:{uid:'123',username:'已核验昵称'},loginState:'',loginTone:'',recoverAccount(){},onLoginStart(){}}))
+  assert.equal(text.includes('重新扫码登录'),scan,a.reason);assert.equal(text.includes('已复核权限，恢复账号'),resume,a.reason);assert.equal((text.includes('核验并确认 UID')||text.includes('继续使用此账号 · UID')),confirm,a.reason)
  }
 })
+
+ test('恢复暂存身份仅在线读取，不绑定账号；不同 UID 或变化的暂存凭据不可复用',()=>withDir(async d=>{
+ const a=initial(d);a.stage(cred('20002'));const before=a.status();assert.deepEqual(await a.verifyPending({expectedUid:'20002'}),{uid:'20002',username:'已核验'});assert.deepEqual(a.status(),before);await assert.rejects(()=>a.verifyPending({expectedUid:'30003'}),/变化/);const b=make(d,{verifier:async()=>{b.stage(cred('30003'));return {uid:'20002',username:'旧'}}});await assert.rejects(()=>b.verifyPending({expectedUid:'20002'}),/变化/);assert.equal(b.status().activeUid,'10001');assert.equal(b.status().pendingUid,'30003')
+ }))

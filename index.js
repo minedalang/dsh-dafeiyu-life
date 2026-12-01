@@ -90,7 +90,7 @@ import {inspectExternalLifeCopy} from './lib/storage-external-life-retired.mjs'
 import {queueModelCleanup,readCleanupJob} from './lib/storage-cleanup-queue.mjs'
 import {queueDomainMigration,readMigrationJob,readMigrationCancellation,requestMigrationCancellation,assertMigrationStartupSafe} from './lib/storage-migration-queue.mjs'
 import {withDurableFileLockAsync} from './lib/durable-file-lock.mjs'
-import {portableDisasterPreview,queuePortableDisaster,readPortableDisasterJob,reconcilePortableDisasterJob,cancelPortableDisaster,portableDisasterNeedsMaintenance,openPortableDisasterStatus,canStopPortableDisaster,portableDisasterStopRequested,offlineReservationLock} from './lib/portable-disaster-queue.mjs'
+import {portableDisasterPreview,queuePortableDisaster,readPortableDisasterJob,reconcilePortableDisasterJob,cancelPortableDisaster,portableDisasterNeedsMaintenance,openPortableDisasterStatus,canStopPortableDisaster,portableDisasterStopRequested,offlineReservationLock,acknowledgePortableDisaster} from './lib/portable-disaster-queue.mjs'
 import {registerMigrationMaintenance} from './lib/storage-migration-maintenance.mjs'
 import {managementOwnerStatus,managementAuthError,explicitManagementIntent,managementPath,managementBrowserUrl,managementBrowserLanding,createManagementBrowserProbes,managementIndexHandoff} from './lib/management-host-auth.mjs'
 import {storageTargetSuggestions} from './lib/storage-platform.mjs'
@@ -1816,6 +1816,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   // that ordinary restart into a durable user-visible OFF preference.
   let disasterScheduling=false
   const disasterPending=()=>{try{return disasterScheduling||['waiting','running'].includes(readPortableDisasterJob(stateDir).status)}catch{return true}}
+  const recoveryVerificationComplete=job=>job?.status==='completed'&&!disasterPending()&&integrationAvailable()&&!semanticIssue()&&(job.scope==='memory'||(firstStart.status().runtimeReady&&!accountBinding.status().blocked))
   const migrationPending=()=>{try{return ['waiting','running'].includes(readMigrationJob(stateDir).status)}catch{return true}}
   const semanticIssue=()=>{
     if(cfg.mainSessionMemoryEmbeddingEnabled!==true)return 'embedding-model-disabled'
@@ -9608,7 +9609,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       masterEnabled: cfg.masterEnabled === true,
       disasterPending:disasterPending(),
       // Only a coarse terminal receipt here; detailed paths/reasons stay in the local owner restore API.
-      disasterOutcome:(()=>{try{const job=readPortableDisasterJob(stateDir);return ['completed','cancelled','failed'].includes(job.status)?{status:job.status,scope:job.scope==='memory'?'memory':'disaster'}:null}catch{return null}})(),
+      disasterOutcome:(()=>{try{const job=readPortableDisasterJob(stateDir);return ['completed','cancelled','failed'].includes(job.status)?{id:job.id,status:job.status,scope:job.scope==='memory'?'memory':'disaster',verificationComplete:recoveryVerificationComplete(job),acknowledged:Boolean(job.acknowledgedAt)}:null}catch{return null}})(),
       windows: readPeakWindows(cfg.peakWindows),
       today,
       ranToday: st.day === today ? Number(st.count || 0) : 0,   // 今天跑了几轮
@@ -9866,7 +9867,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       path.startsWith('/api/bili-duty/login/') || path.startsWith('/api/bili-duty/account/') || (req.method==='GET' && path==='/api/bili-duty/main-session') || (req.method==='GET' && path==='/api/bili-duty/main-session/sessions') || (req.method==='POST' && path==='/api/bili-duty/main-session/bind') || path==='/api/bili-duty/manage' || path==='/api/bili-duty/manage.js' || path==='/api/bili-duty/life-character.png' || (req.method==='GET' && path==='/api/bili-duty/embedding/status') ||
       (req.method==='POST'&&path==='/api/bili-duty/runtime-local-model-mode') || (req.method==='GET'&&['/api/bili-duty/llama-vision/status','/api/bili-duty/local-vision/selftest-image'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/llama-vision/install','/api/bili-duty/llama-vision/verify','/api/bili-duty/llama-vision/select','/api/bili-duty/llama-vision/cancel','/api/bili-duty/llama-vision/delete','/api/bili-duty/llama-vision/reject','/api/bili-duty/llama-vision/import-model'].includes(path)) || path==='/api/bili-duty/dsh-vision/repair' || path==='/api/bili-duty/install' || path==='/api/bili-duty/install/status' || path==='/api/bili-duty/install-asr' || path==='/api/bili-duty/video-dependencies/ffmpeg/install' || path==='/api/bili-duty/local-vision/ensure' || path==='/api/bili-duty/open' ||
       path==='/api/bili-duty/diagnose' || path==='/api/bili-duty/selfcheck' || path==='/api/bili-duty/check' || path==='/api/bili-duty/mcp-integrity' || (req.method==='GET'&&['/api/bili-duty/video-dependencies/status','/api/bili-duty/video-dependencies/whisper/status'].includes(path)) || (req.method==='POST'&&path==='/api/bili-duty/video-dependencies/whisper/delete') || (req.method==='POST'&&path==='/api/bili-duty/video-dependencies/paths') || (req.method==='POST'&&path==='/api/bili-duty/video-dependencies/ffmpeg/test')
-    if(req.method==='POST'&&sessionIntegration.getCapabilities()?.platform!==true&&(path.startsWith('/api/bili-duty/login/')||path==='/api/bili-duty/account/confirm'||path==='/api/bili-duty/account/resume'||path==='/api/bili-duty/onboarding/bili/verify'||path==='/api/bili-duty/onboarding/complete'))return sendJson(res,423,{ok:false,blocked:true,error:'平台接入未启用或能力配置待重启'})
+    if(req.method==='POST'&&sessionIntegration.getCapabilities()?.platform!==true&&(path.startsWith('/api/bili-duty/login/')||path==='/api/bili-duty/account/confirm'||path==='/api/bili-duty/account/pending-identity'||path==='/api/bili-duty/account/resume'||path==='/api/bili-duty/onboarding/bili/verify'||path==='/api/bili-duty/onboarding/complete'))return sendJson(res,423,{ok:false,blocked:true,error:'平台接入未启用或能力配置待重启'})
     const firstGuideSetupAccess=firstStart.status().completed&&firstStart.status().firstGuidePending&&(
       (req.method==='GET'&&['/api/bili-duty/local-vision/status','/api/bili-duty/local-vision/thinking','/api/bili-duty/dsh-vision/status','/api/bili-duty/embedding/status','/api/bili-duty/video-dependencies/whisper/status'].includes(path))||
       (req.method==='POST'&&['/api/bili-duty/local-vision/install','/api/bili-duty/local-vision/cancel','/api/bili-duty/local-vision/verify','/api/bili-duty/local-vision/review','/api/bili-duty/local-vision/select','/api/bili-duty/local-vision/delete','/api/bili-duty/embedding/install','/api/bili-duty/embedding/cancel','/api/bili-duty/embedding/rebuild'].includes(path)))
@@ -10068,9 +10069,10 @@ logger:{warn:m=>log('社交意图：'+m)}
       res.setHeader?.('Cache-Control','no-store')
       try{
         const action=path.split('/').pop()
-        if(req.method==='GET'&&action==='status'){const {localAccountChoice:privateChoice,...job}=reconcilePortableDisasterJob(stateDir);return sendJson(res,200,{ok:true,job:{...job,canCancel:canStopPortableDisaster(job),cancelRequested:['waiting','running'].includes(job.status)&&portableDisasterStopRequested(stateDir,job.id)},migrationPending:migrationPending()})}
+        if(req.method==='GET'&&action==='status'){const {localAccountChoice:privateChoice,...job}=reconcilePortableDisasterJob(stateDir);return sendJson(res,200,{ok:true,job:{...job,canCancel:canStopPortableDisaster(job),cancelRequested:['waiting','running'].includes(job.status)&&portableDisasterStopRequested(stateDir,job.id)},migrationPending:migrationPending(),verificationComplete:recoveryVerificationComplete(job)})}
         if(req.method!=='POST')return sendJson(res,405,{ok:false,error:'恢复请求方法不支持'})
         if(action==='open-status')return sendJson(res,200,await openPortableDisasterStatus(stateDir))
+        if(action==='acknowledge'){const body=await readBackupBody(req,2048),job=readPortableDisasterJob(stateDir);return sendJson(res,200,acknowledgePortableDisaster(stateDir,body.id,{verified:recoveryVerificationComplete(job)}))}
         if(action==='cancel'){const body=await readBackupBody(req,2048);return sendJson(res,200,cancelPortableDisaster(stateDir,body.id))}
         if(!['preview','schedule'].includes(action))return sendJson(res,404,{ok:false,error:'未知恢复操作'})
         const body=await readBackupBody(req,320_000_000),preview=portableDisasterPreview(stateDir,body.business||null,body.memory||null,body.scope||'disaster')
@@ -13307,6 +13309,13 @@ logger:{warn:m=>log('社交意图：'+m)}
     // Local management only; no credentials appear in responses.
     if (req.method === 'GET' && path === '/api/bili-duty/account/status')
       return sendJson(res,200,{ok:true,...accountBinding.status()})
+    if (req.method === 'POST' && path === '/api/bili-duty/account/pending-identity') {
+      if(!explicitManagementIntent(req)||!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||'')))return sendJson(res,403,{ok:false,error:'账号核验仅允许本机主人操作'})
+      res.setHeader?.('Cache-Control','no-store')
+      const body=await readBody(req)
+      try{return sendJson(res,200,{ok:true,...await accountBinding.verifyPending({expectedUid:body.uid})})}
+      catch{return sendJson(res,409,{ok:false,error:'待确认账号暂未通过在线核验；可重试或重新扫码'})}
+    }
     if (req.method === 'POST' && path === '/api/bili-duty/account/confirm') {
       cancelActiveDuty()
       const body=await readBody(req)

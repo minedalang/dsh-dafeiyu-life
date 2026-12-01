@@ -499,3 +499,7 @@ test('dev175 root injection routes only an exact presentation fragment, not norm
     const seen=[];runInNewContext(managementIndexHandoffScript,{URL,URLSearchParams,location:{href,replace:x=>seen.push(x)}});assert.equal(seen.length,expect?1:0);if(expect)assert.equal(seen[0],origin+'/api/bili-duty/browser?tab=firststart&probe='+launchId+'&hold=single#fs-deps-card')
   }
 })
+
+ test('dev176 known authority expired cookie uses official handoff instead of a third manager tab',async()=>{
+ const origin='http://127.0.0.1:4498';let calls=0,probe=0;const app=browser({protocol:'dsh-app:',fetchImpl:(path,opts)=>{if(path!=='/api/remoteConnection/loginUrl')return {ok:true,headers:{get:n=>n==='content-type'?'text/html':'1'}};calls++;const b=JSON.parse(opts.body);return {ok:true,headers:{get:()=> 'application/json'},json:async()=>({type:'server-response',rpcId:b.rpcId,result:{ok:true,value:origin+'/?token=synthetic'}})}},postImpl:(_,b)=>b.probeId?{ok:true,state:['ready-in-place','needs-login','ready'][probe++]}:{ok:true,openIn:'external-browser',path:'/api/bili-duty/manage',url:origin+'/api/bili-duty/browser',probeId:launchId,singleTab:true}});await app.openManage();await app.openManage();assert.equal(calls,2);assert.equal(app.navigated.length,3);assert.equal(new URL(app.navigated.at(-1)).pathname,'/');assert.equal(new URLSearchParams(new URL(app.navigated.at(-1)).hash.slice(1)).get('probe'),launchId)
+ })

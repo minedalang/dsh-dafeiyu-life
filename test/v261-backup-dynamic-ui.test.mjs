@@ -106,3 +106,17 @@ test('备份接口失败时在当前卡片展示原因，不会永远停留“�
   assert.match(exportFlow,/finally\{button\.disabled=false\}/)
   assert.match(memoryFlow,/finally\{button\.disabled=false\}/)
 })
+
+ test('恢复预览不制造不可选复选框；零安全项可关闭；真实修复候选进入记忆入口',async()=>{
+  const {runInNewContext}=await import('node:vm')
+  const source=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8');const code=source.slice(source.indexOf('  const showBackupRestorePreview='),source.indexOf("  $('memory-backup-import-file').addEventListener"))
+  function fixture(){
+    function el(tag,text=''){const events=new Map();return {tag,textContent:text,children:[],dataset:{},hidden:false,disabled:false,open:false,append(...x){this.children.push(...x)},prepend(...x){this.children.unshift(...x)},replaceChildren(...x){this.children=x},addEventListener(k,fn){events.set(k,fn)},removeEventListener(k){events.delete(k)},click(){events.get('click')?.()},close(value){this.open=false;this.returnValue=value;events.get('close')?.()},focus(){}}}
+    const nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,el('div'));return nodes.get(id)}
+    const open=runInNewContext(code+'\nshowBackupRestorePreview',{$,node:el,localBackupDate:()=>'',previewValue:String,renderBackupMemoryComparison(){},showStyledDialog(d){d.open=true},switchTab(){}})
+    const flat=x=>[x,...x.children.flatMap(flat)];return {open,$,flat}
+  }
+  const blocked={id:'protected',title:'权限',available:false,rows:[{label:'总开关',protected:true}],files:[]};
+  for(const memory of [{},{missingEpisodes:1,repairable:0}]){const {open,$,flat}=fixture();const p=open({preview:{groups:[blocked],memory}});assert.equal($('backup-restore-accept').hidden,true);assert.equal(flat($('backup-restore-groups')).filter(x=>x.tag==='input').length,0);if(memory.missingEpisodes){flat($('backup-restore-notice')).find(x=>x.textContent==='核验并修复缺失记忆').click();assert.equal(await p,'memory-repair')}else{$('backup-restore-cancel').click();assert.equal(await p,null)}}
+  const {open,$,flat}=fixture(),p=open({preview:{groups:[{id:'prefs',title:'普通设置',available:true,rows:[],files:[]}],memory:{}}});assert.equal($('backup-restore-accept').hidden,false);assert.equal($('backup-restore-accept').disabled,true);flat($('backup-restore-groups')).find(x=>x.textContent==='全选可恢复项').click();assert.equal($('backup-restore-accept').disabled,false);$('backup-restore-accept').click();assert.deepEqual(Array.from(await p),['prefs'])
+ })
