@@ -118,8 +118,8 @@ test('restore maintenance stages distinguish actual phase, failure, unknown and 
  const states=row=>restoreMaintenanceStages(row).map(x=>x.state)
  assert.deepEqual(states({status:'waiting',phase:'wait-exit'}),['active','pending','pending','pending','pending','pending','pending'])
  assert.deepEqual(states({status:'running',phase:'inventory'}),['done','done','active','pending','pending','pending','pending'])
- assert.deepEqual(states({status:'failed',phase:'inventory'}),['done','done','failed','pending','pending','pending','pending'])
- assert.deepEqual(states({status:'cancelled',phase:'wait-exit'}),['cancelled','pending','pending','pending','pending','pending','pending'])
+ assert.deepEqual(states({status:'failed',phase:'inventory'}),['done','done','failed','skipped','skipped','skipped','skipped'])
+ assert.deepEqual(states({status:'cancelled',phase:'wait-exit'}),['cancelled','skipped','skipped','skipped','skipped','skipped','skipped'])
  assert.ok(states({status:'completed',phase:'done'}).every(x=>x==='done'))
  assert.ok(restoreMaintenanceStages({status:'running',phase:'switch'},{uncertain:true}).every(x=>x.state==='unknown'))
  assert.equal(restoreMaintenanceStages({scope:'memory',status:'running',phase:'stage'}).length,6)
@@ -212,7 +212,7 @@ test('new host recovery maintenance lease, cross-job exclusion and owner cancell
 test('restore and file-selection UI exposes pending cancel, shared styling and scoped rollback',()=>{
  assert.match(html,/input\[type="file"\]::file-selector-button/);assert.match(html,/class="model-import-row"><input id="embedding-import-file"/);assert.doesNotMatch(html,/魔搭下载/)
  assert.match(html,/后悔 · 取消预约/);assert.match(html,/id="restore-reservation-banner"/);assert.match(ui,/scope:'memory',revision:preview.revision,confirmed:true/);assert.match(ui,/master.disabled=state.disasterPending===true/)
- assert.match(host,/readPortableDisasterJob\(bootRoot\).*registerMigrationMaintenance/);assert.match(source('lib/migration-wait.js'),/row.kind==='restore'/);assert.match(source('client.js'),/disabled: st\?\.disasterPending===true/)
+ assert.match(host,/portableDisasterNeedsMaintenance\(bootRoot\).*registerMigrationMaintenance/);assert.match(source('lib/migration-wait.js'),/row.kind==='restore'/);assert.match(source('client.js'),/disabled: st\?\.disasterPending===true/)
 })
 
 test('scoped rollback leaves external runtime junctions untouched and survives a killed writer after switching',async()=>{
@@ -304,4 +304,41 @@ test('portable disaster reconnects scoped watch receipts and negative action led
   const only=restorePortableDisaster({...args,root:memoryOnly,snapshot:undefined});assert.equal(only.activatedHistory.watchHistory.inserted,1)
   const onlyDb=new DatabaseSync(join(memoryOnly,'video-actions.sqlite3'),{readOnly:true});try{assert.equal(onlyDb.prepare('SELECT count(*) n FROM actions').get().n,0);assert.equal(onlyDb.prepare('SELECT count(*) n FROM session_watch_receipts').get().n,1)}finally{onlyDb.close()}
  }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+})
+
+
+test('running restore stops at the pre-switch checkpoint and retains original identity; final switch rejects stopping',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
+ const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs')
+ const {portableDisasterPreview,queuePortableDisaster,cancelPortableDisaster,runPortableDisasterJob,readPortableDisasterJob}=await import('../lib/portable-disaster-queue.mjs')
+ const {assertColdRestoreClear}=await import('../lib/cold-restore-fence.mjs')
+ const temp=fs.mkdtempSync(join(tmpdir(),'dsh-restore-stop-')),src=join(temp,'source'),root=join(temp,'live'),a='11111111-1111-4111-8111-111111111111',b='22222222-2222-4222-8222-222222222222'
+ try{
+  for(const [dir,id] of [[src,a],[root,b]]){fs.mkdirSync(dir);fs.writeFileSync(join(dir,'character-identity.json'),JSON.stringify({version:1,id,createdAt:1000}))}
+  fs.writeFileSync(join(root,'original.txt'),'original bytes')
+  const memory=createLifeMemoryBackup(src),args={root,memory,revision:portableDisasterPreview(root,null,memory).revision,confirmed:true,workerScript:'fake',parentPid:91231,spawnImpl:()=>({pid:process.pid,unref(){}})}
+  const first=queuePortableDisaster(args);let requested=false
+  const stopped=await runPortableDisasterJob({root,jobId:first.id,isAlive:()=>false,inspectProcesses:()=>{
+   const j=readPortableDisasterJob(root);if(!requested&&j.status==='running'&&j.phase==='verify'){requested=true;assert.equal(cancelPortableDisaster(root,j.id).requested,true)}return {ok:true}
+  }})
+  assert.equal(requested,true);assert.equal(stopped.cancelled,true);assert.equal(readPortableDisasterJob(root).status,'cancelled');assert.equal(fs.readFileSync(join(root,'original.txt'),'utf8'),'original bytes');assert.equal(JSON.parse(fs.readFileSync(join(root,'character-identity.json'))).id,b);assertColdRestoreClear(root)
+  const next=queuePortableDisaster(args);let denied=false
+  const completed=await runPortableDisasterJob({root,jobId:next.id,isAlive:()=>false,inspectProcesses:()=>{
+   const j=readPortableDisasterJob(root);if(j.phase==='verify-live'){assert.throws(()=>cancelPortableDisaster(root,j.id),/最终切换/);denied=true}return {ok:true}
+  }})
+  assert.equal(denied,true);assert.equal(completed.ok,true);assert.equal(readPortableDisasterJob(root).status,'completed');assert.equal(JSON.parse(fs.readFileSync(join(root,'character-identity.json'))).id,a)
+ }finally{fs.rmSync(temp,{recursive:true,force:true})}
+})
+
+test('dead restore worker with an unresolved cold fence settles failed while maintenance remains available',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
+ const {reconcilePortableDisasterJob,portableDisasterNeedsMaintenance}=await import('../lib/portable-disaster-queue.mjs')
+ const {coldRestoreFencePath,assertColdRestoreClear}=await import('../lib/cold-restore-fence.mjs')
+ const {migrationMaintenanceView}=await import('../lib/storage-migration-maintenance.mjs')
+ const temp=fs.mkdtempSync(join(tmpdir(),'dsh-restore-fence-')),root=join(temp,'live'),id='11111111-1111-4111-8111-111111111111'
+ try{
+  fs.mkdirSync(root);fs.writeFileSync(root+'.portable-disaster-request.json',JSON.stringify({version:1,id,currentCharacterId:id,parentPid:91231,workerPid:91232,status:'running',phase:'switch'}));fs.writeFileSync(coldRestoreFencePath(root),'{}')
+  assert.equal(reconcilePortableDisasterJob(root,{isAlive:()=>false}).status,'failed');assert.equal(portableDisasterNeedsMaintenance(root),true)
+  const view=migrationMaintenanceView(root,{disaster:true});assert.equal(view.status,'failed');assert.equal(view.recoveryUncertain,true);assert.equal(view.canCancel,false);assert.throws(()=>assertColdRestoreClear(root),/尚未结算/)
+ }finally{fs.rmSync(temp,{recursive:true,force:true})}
 })
