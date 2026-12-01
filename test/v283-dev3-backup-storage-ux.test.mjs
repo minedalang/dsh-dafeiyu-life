@@ -216,7 +216,7 @@ test('restore and file-selection UI exposes pending cancel, shared styling and s
  assert.match(html,/input\[type="file"\]::file-selector-button/);assert.match(html,/class="model-import-row"><input id="embedding-import-file"/);assert.doesNotMatch(html,/魔搭下载/)
  assert.match(html,/#disaster-restore-dialog\{width:min\(760px/);assert.match(html,/#disaster-source-form>label:not\(\.disaster-confirm-row\)/);assert.match(html,/class="disaster-confirm-row"/)
  assert.match(source('lib/management-console.js'),/job\.canCancel===true/);assert.match(source('lib/management-console.js'),/后悔 · 停止恢复/)
- assert.match(html,/后悔 · 取消预约/);assert.match(html,/id="restore-reservation-banner"/);assert.match(ui,/scope:'memory',revision:preview.revision,confirmed:true/);assert.match(ui,/master.disabled=state.disasterPending===true/)
+ assert.match(html,/后悔 · 取消预约/);assert.match(html,/id="restore-reservation-banner"/);assert.match(ui,/const payload=\{\.\.\.disasterBasePayload\(source\),scope:'memory'\}/);assert.match(ui,/request\('\/disaster-restore\/schedule',\{\.\.\.payload,revision:preview.revision,confirmed:true\}\)/);assert.match(ui,/master.disabled=state.disasterPending===true/)
  assert.match(host,/portableDisasterNeedsMaintenance\(bootRoot\).*registerMigrationMaintenance/);assert.match(source('lib/migration-wait.js'),/row.kind==='restore'/);assert.match(source('client.js'),/disabled: st\?\.disasterPending===true/)
 })
 

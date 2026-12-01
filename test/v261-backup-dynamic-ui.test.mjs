@@ -77,31 +77,35 @@ test('伪造/混用动态与 BV 标识、错误来源类型仍拒绝备份',()=>
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
-test('备份页面主操作直接可见，专项和危险恢复默认折叠且保留现有按钮事件 ID',()=>{
+test('两种备份创建直接可见；单一恢复选择器与四种模式，无重复上传入口',()=>{
   const html=readFileSync(fileURLToPath(new URL('../lib/management-console.html',import.meta.url)),'utf8')
   const section=html.slice(html.indexOf('<section id="panel-backup" hidden>'),html.indexOf('<section id="panel-home" hidden>'))
   assert.match(section,/id="backup-export"[^>]*>立即备份/)
   assert.match(section,/id="backup-directory"/)
-  assert.match(section,/<details class="backup-fold" id="backup-memory-tools">/)
+  assert.match(section,/<section class="backup-create-card" id="backup-memory-tools">/)
   assert.match(section,/<details class="backup-fold backup-restore-fold" id="backup-recovery-tools">/)
   assert.doesNotMatch(section,/<details[^>]+\sopen(?:\s|>)/)
   for(const id of ['backup-directory-save','backup-directory-status','backup-progress','memory-backup-export',
     'memory-backup-export-status','life-memory-health','life-memory-health-refresh',
-    'memory-backup-import-file','memory-backup-inspect','memory-backup-restore',
-    'backup-import-file','backup-inspect','backup-restore']){
+    'backup-memory-repair','backup-memory-rollback','backup-disaster-selected','backup-source-clear',
+    'backup-import-file','backup-inspect','backup-restore','backup-restore-progress']){
     assert.equal((section.match(new RegExp(`id="${id}"`,'g'))||[]).length,1,`缺少或重复绑定 ${id}`)
   }
   assert.match(section,/id="backup-restore"[^>]+disabled/)
-  assert.match(section,/id="memory-backup-restore"[^>]+disabled/)
+  assert.equal((section.match(/type="file"/g)||[]).length,1)
+  assert.doesNotMatch(section,/id="(?:memory-backup-import-file|memory-backup-repair|memory-backup-restore|disaster-open-backup)"/)
+  assert.doesNotMatch(section,/id="backup-restore"[^>]+backup-danger-action/)
+  assert.ok(section.indexOf('id="memory-backup-export"')<section.indexOf('id="backup-auto-enabled"'))
+  assert.ok(section.indexOf('id="backup-list"')<section.indexOf('id="backup-recovery-tools"'))
   assert.match(html,/@media\(prefers-color-scheme:dark\)/)
   assert.match(html,/@media\(max-width:700px\)/)
 })
 
 test('备份接口失败时在当前卡片展示原因，不会永远停留“正在保存”',()=>{
   const js=readFileSync(fileURLToPath(new URL('../lib/management-console.js',import.meta.url)),'utf8')
-  const exportFlow=js.slice(js.indexOf("$('backup-export').addEventListener"),js.indexOf("let selectedMemoryBackup=null;"))
+  const exportFlow=js.slice(js.indexOf("$('backup-export').addEventListener"),js.indexOf("$('memory-backup-export').addEventListener"))
   assert.match(exportFlow,/catch\(e\)\{[\s\S]*?backup-progress.*?备份未完成/)
-  const memoryFlow=js.slice(js.indexOf("let selectedMemoryBackup=null;"),js.indexOf("$('memory-backup-import-file').addEventListener"))
+  const memoryFlow=js.slice(js.indexOf("$('memory-backup-export').addEventListener"),js.indexOf("const localBackupDate="))
   assert.match(memoryFlow,/catch\(e\)\{[\s\S]*?memory-backup-export-status.*?专项备份未完成/)
   assert.match(exportFlow,/finally\{button\.disabled=false\}/)
   assert.match(memoryFlow,/finally\{button\.disabled=false\}/)
@@ -109,7 +113,7 @@ test('备份接口失败时在当前卡片展示原因，不会永远停留“�
 
  test('恢复预览不制造不可选复选框；零安全项可关闭；真实修复候选进入记忆入口',async()=>{
   const {runInNewContext}=await import('node:vm')
-  const source=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8');const code=source.slice(source.indexOf('  const showBackupRestorePreview='),source.indexOf("  $('memory-backup-import-file').addEventListener"))
+  const source=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8');const code=source.slice(source.indexOf('  const showBackupRestorePreview='),source.indexOf("  const toggleBackupSourceActions="))
   function fixture(){
     function el(tag,text=''){const events=new Map();return {tag,textContent:text,children:[],dataset:{},hidden:false,disabled:false,open:false,append(...x){this.children.push(...x)},prepend(...x){this.children.unshift(...x)},replaceChildren(...x){this.children=x},addEventListener(k,fn){events.set(k,fn)},removeEventListener(k){events.delete(k)},click(){events.get('click')?.()},close(value){this.open=false;this.returnValue=value;events.get('close')?.()},focus(){}}}
     const nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,el('div'));return nodes.get(id)}
@@ -120,3 +124,24 @@ test('备份接口失败时在当前卡片展示原因，不会永远停留“�
   for(const memory of [{},{missingEpisodes:1,repairable:0}]){const {open,$,flat}=fixture();const p=open({preview:{groups:[blocked],memory}});assert.equal($('backup-restore-accept').hidden,true);assert.equal(flat($('backup-restore-groups')).filter(x=>x.tag==='input').length,0);if(memory.missingEpisodes){flat($('backup-restore-notice')).find(x=>x.textContent==='核验并修复缺失记忆').click();assert.equal(await p,'memory-repair')}else{$('backup-restore-cancel').click();assert.equal(await p,null)}}
   const {open,$,flat}=fixture(),p=open({preview:{groups:[{id:'prefs',title:'普通设置',available:true,rows:[],files:[]}],memory:{}}});assert.equal($('backup-restore-accept').hidden,false);assert.equal($('backup-restore-accept').disabled,true);flat($('backup-restore-groups')).find(x=>x.textContent==='全选可恢复项').click();assert.equal($('backup-restore-accept').disabled,false);$('backup-restore-accept').click();assert.deepEqual(Array.from(await p),['prefs'])
  })
+
+
+test('统一选择器以实际校验类型展示操作，旧异步结果不得替换当前选择',async()=>{
+  const {runInNewContext}=await import('node:vm')
+  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
+  const code=js.slice(js.indexOf('  const toggleBackupSourceActions='),js.indexOf("  $('backup-source-clear').addEventListener"))
+  function el(){return {textContent:'',dataset:{},hidden:false,disabled:false,value:'',open:false,scrollIntoView(){},focus(){}}}
+  const nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,el());return nodes.get(id)}
+  const context={$: $,mobileViewOnly:false,localBackupDate:String,message(){}}
+  const api=runInNewContext('let selectedBackup=null,backupSourceGeneration=0,backupRestoreBusy=false;'+code+';({selectBackupSource,clearBackupSource,current:()=>selectedBackup})',context)
+  const business={kind:'business',name:'business',summary:{integrity:'sha256-verified',count:2,configKeys:4,databases:1}}
+  const memory={kind:'memory',name:'memory',summary:{integrity:'sha256-verified',count:3,archiveMonths:2}}
+  let settle;const earlier=api.selectBackupSource(()=>new Promise(r=>settle=r))
+  await api.selectBackupSource(async()=>memory,{fromLibrary:true});settle(business);await earlier
+  assert.equal(api.current(),memory);assert.equal($('backup-business-mode').hidden,true);assert.equal($('backup-restore').disabled,true)
+  assert.equal($('backup-memory-repair').disabled,false);assert.equal($('backup-memory-rollback').disabled,false);assert.equal($('backup-disaster-selected').disabled,false)
+  assert.equal($('backup-recovery-tools').open,true);assert.match($('backup-inspect').textContent,/独立人生记忆备份/)
+  await api.selectBackupSource(async()=>business);assert.equal($('backup-business-mode').hidden,false);assert.equal($('backup-restore').disabled,false)
+  api.clearBackupSource();assert.equal(api.current(),null);assert.equal($('backup-disaster-selected').disabled,true)
+  await assert.rejects(api.selectBackupSource(async()=>{throw Error('hash invalid')}),/hash invalid/);assert.equal(api.current(),null);assert.match($('backup-inspect').textContent,/核验未通过/)
+})
