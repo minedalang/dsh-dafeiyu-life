@@ -586,7 +586,7 @@ window.__ModuleLoader__.load({
       const waitForBrowserProbe = async (probeId, signal) => {
         // Poll only the owner-side status of this explicit launch, never the
         // browser cookie from Desktop. A report cannot grant any permission.
-        for(let i=0;i<40;i++){
+        for(let i=0;i<90;i++){
           signal.throwIfAborted()
           const r=await jpost('/open',{what:'manage',external:true,probeId},signal)
           if(r?.ok!==true||r.state!=='pending')return r?.ok===true?r.state:'unavailable'
@@ -641,18 +641,30 @@ window.__ModuleLoader__.load({
             // Browser first: the existing cookie is only visible to that browser.
             // Official login remains a separate root exchange, only after 401.
             const probeId=typeof result.probeId==='string'&&/^[a-f0-9-]{36}$/i.test(result.probeId)?result.probeId:''
-            if(probeId)external.searchParams.set('probe',probeId)
+            if(probeId){external.searchParams.set('probe',probeId);external.searchParams.set('hold','1')}
             openExternalManagementLink(external.href)
-            setManageNotice('请查看大肥鱼管理中心标签页。')
+            setManageNotice('正在检查浏览器授权…')
             if(probeId){
-              clearTimeout(timeout);timeout=setTimeout(()=>controller.abort(),25000)
+              clearTimeout(timeout);timeout=setTimeout(()=>controller.abort(),60000)
               let state='unavailable'
               try{state=await waitForBrowserProbe(probeId,controller.signal)}catch{/* clean browser guide remains available */}
               if(controller.signal.aborted)return
-              if(state==='ready')return
-              if(state==='needs-login'&&await tryOfficialBrowserLogin(external.origin,controller.signal))return
+              if(state==='needs-login'){
+                if(await tryOfficialBrowserLogin(external.origin,controller.signal)){
+                  setManageNotice('DSH 授权已打开，正在等待浏览器完成登录…')
+                  try{state=await waitForBrowserProbe(probeId,controller.signal)}catch{state='unavailable'}
+                }else state='unavailable'
+              }
+              if(controller.signal.aborted)return
+              if(state==='ready'){
+                // The launcher has held/closed itself. Open the authenticated
+                // management route last so the foreground tab is deterministic.
+                openExternalManagementLink(new URL(target,external.origin).href)
+                setManageNotice('授权成功，已打开大肥鱼管理中心。')
+                return
+              }
             }
-            if(!controller.signal.aborted){setBrowserAuthExpanded(true);setManageNotice('若未能打开管理中心，请按下方指引授权。')}
+            if(!controller.signal.aborted){setBrowserAuthExpanded(true);setManageNotice('自动授权未完成，请按下方指引手动配对。')}
           }else if(desktop){
             // Main-frame navigation preserves the official Desktop bridge. A
             // no-referrer link avoids forwarding the private scheme as Referer.

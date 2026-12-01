@@ -130,15 +130,18 @@ test('production wait script and native maintenance branch render the same real 
  const {runInNewContext}=await import('node:vm'),{restoreMaintenanceStages}=await import('../lib/storage-migration-maintenance.mjs')
  const nodes=new Map(),element=()=>({dataset:{},children:[],textContent:'',hidden:false,disabled:false,append(...x){this.children.push(...x)},replaceChildren(){this.children=[]},addEventListener(name,fn){this[name]=fn}})
  const $=id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id)}
- const job=(status,phase)=>({ok:true,kind:'restore',scope:'disaster',id:'fixture',status,phase,canCancel:status==='waiting',stages:restoreMaintenanceStages({status,phase})})
+ const job=(status,phase)=>({ok:true,kind:'restore',scope:'disaster',id:'fixture',status,phase,canCancel:status==='waiting'||status==='running'&&['validate','inventory','stage','verify'].includes(phase),cancelRequested:false,stages:restoreMaintenanceStages({status,phase})})
  let row=job('running','stage'),tick,posted=false
  runInNewContext(source('lib/migration-wait.js'),{document:{getElementById:$,createElement:element},fetch:async(url,options)=>{
   if(options?.method==='POST'){posted=true;assert.equal(JSON.parse(options.body).jobId,'fixture');row=job('cancelled','wait-exit');return {ok:true,json:async()=>({ok:true})}}
   return {ok:true,json:async()=>row}
  },setInterval:fn=>{tick=fn},confirm:()=>true,Date})
  await new Promise(resolve=>setImmediate(resolve))
- assert.equal($('restore-stages').children.length,7);assert.equal($('restore-stages').children[3].children[1].textContent,'执行中');assert.equal($('cancel').disabled,true)
- row=job('failed','inventory');row.reason='测试失败路径';await tick();assert.equal($('restore-stages').children[2].children[1].textContent,'未通过');assert.match($('detail').textContent,/测试失败路径/);assert.equal($('spinner').hidden,true)
+ assert.equal($('restore-stages').children.length,7);assert.equal($('restore-stages').children[3].children[1].textContent,'执行中');assert.equal($('cancel').disabled,false);assert.equal($('cancel').textContent,'后悔 · 停止恢复')
+ await $('cancel').click();assert.equal(posted,true);assert.match($('heading').textContent,/预约已取消/)
+ row=job('failed','inventory');row.reason='测试失败路径';await tick();assert.equal($('restore-stages').children[2].children[1].textContent,'未通过');assert.equal($('restore-stages').children[3].children[1].textContent,'未执行');assert.match($('detail').textContent,/测试失败路径/);assert.equal($('spinner').hidden,true)
+ row=job('failed','switch');row.reason='EPERM rename';await tick();assert.equal($('restore-stages').children[5].children[1].textContent,'未通过');assert.equal($('restore-stages').children[6].children[1].textContent,'未执行')
+ row=job('running','switch');await tick();assert.equal($('cancel').disabled,true)
  row=job('waiting','wait-exit');await tick();assert.equal($('cancel').disabled,false);await $('cancel').click();assert.equal(posted,true);assert.match($('heading').textContent,/预约已取消/)
  row=job('completed','done');await tick();assert.ok($('restore-stages').children.every(x=>x.dataset.state==='done'))
  const client=source('client.js'),branch=client.slice(client.indexOf('      if (maintenance && !cfg) {'),client.indexOf('      if (!cfg) {',client.indexOf('      if (maintenance && !cfg) {')))
@@ -211,6 +214,8 @@ test('new host recovery maintenance lease, cross-job exclusion and owner cancell
 
 test('restore and file-selection UI exposes pending cancel, shared styling and scoped rollback',()=>{
  assert.match(html,/input\[type="file"\]::file-selector-button/);assert.match(html,/class="model-import-row"><input id="embedding-import-file"/);assert.doesNotMatch(html,/魔搭下载/)
+ assert.match(html,/#disaster-restore-dialog\{width:min\(760px/);assert.match(html,/#disaster-source-form>label:not\(\.disaster-confirm-row\)/);assert.match(html,/class="disaster-confirm-row"/)
+ assert.match(source('lib/management-console.js'),/job\.canCancel===true/);assert.match(source('lib/management-console.js'),/后悔 · 停止恢复/)
  assert.match(html,/后悔 · 取消预约/);assert.match(html,/id="restore-reservation-banner"/);assert.match(ui,/scope:'memory',revision:preview.revision,confirmed:true/);assert.match(ui,/master.disabled=state.disasterPending===true/)
  assert.match(host,/portableDisasterNeedsMaintenance\(bootRoot\).*registerMigrationMaintenance/);assert.match(source('lib/migration-wait.js'),/row.kind==='restore'/);assert.match(source('client.js'),/disabled: st\?\.disasterPending===true/)
 })
@@ -341,4 +346,33 @@ test('dead restore worker with an unresolved cold fence settles failed while mai
   assert.equal(reconcilePortableDisasterJob(root,{isAlive:()=>false}).status,'failed');assert.equal(portableDisasterNeedsMaintenance(root),true)
   const view=migrationMaintenanceView(root,{disaster:true});assert.equal(view.status,'failed');assert.equal(view.recoveryUncertain,true);assert.equal(view.canCancel,false);assert.throws(()=>assertColdRestoreClear(root),/尚未结算/)
  }finally{fs.rmSync(temp,{recursive:true,force:true})}
+})
+
+test('offline disaster worker starts outside the live data root to avoid Windows CWD rename EPERM',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join,dirname}=await import('node:path')
+ const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs')
+ const {portableDisasterPreview,queuePortableDisaster}=await import('../lib/portable-disaster-queue.mjs')
+ const temp=fs.mkdtempSync(join(tmpdir(),'dsh-restore-worker-cwd-')),root=join(temp,'live'),id='11111111-1111-4111-8111-111111111111'
+ try{
+  fs.mkdirSync(root);fs.writeFileSync(join(root,'character-identity.json'),JSON.stringify({version:1,id,createdAt:1000}))
+  const memory=createLifeMemoryBackup(root),preview=portableDisasterPreview(root,null,memory);let options
+  queuePortableDisaster({root,memory,revision:preview.revision,confirmed:true,workerScript:'fake',parentPid:91231,spawnImpl:(_command,_args,opts)=>{options=opts;return {pid:91232,on(){},unref(){}}}})
+  assert.equal(options.cwd,dirname(root));assert.notEqual(options.cwd,root)
+ }finally{fs.rmSync(temp,{recursive:true,force:true})}
+})
+
+
+test('portable disaster refuses an offline worker whose CWD is inside the directory being replaced',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
+ const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs')
+ const {restorePortableDisaster}=await import('../lib/cold-state-snapshot.mjs')
+ const temp=fs.mkdtempSync(join(tmpdir(),'dsh-restore-cwd-guard-')),root=join(temp,'live'),id='11111111-1111-4111-8111-111111111111',original=process.cwd()
+ try{
+  fs.mkdirSync(root);fs.writeFileSync(join(root,'character-identity.json'),JSON.stringify({version:1,id,createdAt:1000}))
+  const memory=createLifeMemoryBackup(root)
+  process.chdir(root)
+  assert.throws(()=>restorePortableDisaster({root,memory,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})}),/工作目录位于待替换资料目录内/)
+  assert.equal(fs.existsSync(join(root,'character-identity.json')),true)
+  assert.equal(fs.existsSync(root+'.cold-restore-pending-v1.json'),false)
+ }finally{process.chdir(original);fs.rmSync(temp,{recursive:true,force:true})}
 })
