@@ -214,3 +214,35 @@ test('restore and file-selection UI exposes pending cancel, shared styling and s
  assert.match(html,/后悔 · 取消预约/);assert.match(html,/id="restore-reservation-banner"/);assert.match(ui,/scope:'memory',revision:preview.revision,confirmed:true/);assert.match(ui,/master.disabled=state.disasterPending===true/)
  assert.match(host,/readPortableDisasterJob\(bootRoot\).*registerMigrationMaintenance/);assert.match(source('lib/migration-wait.js'),/row.kind==='restore'/);assert.match(source('client.js'),/disabled: st\?\.disasterPending===true/)
 })
+
+test('scoped rollback leaves external runtime junctions untouched and survives a killed writer after switching',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path'),{spawnSync}=await import('node:child_process')
+ const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs')
+ const {restorePortableMemoryRollback,rollbackSplitColdRestore}=await import('../lib/cold-state-snapshot.mjs')
+ const {coldRestoreFencePath,assertColdRestoreClear}=await import('../lib/cold-restore-fence.mjs')
+ const {migrateDomainOffline,storageDataPath}=await import('../lib/storage-layout.mjs')
+ const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-memory-scope-')),root=join(tmp,'live'),file=join(tmp,'backup.json'),outside=join(tmp,'runtime'),id='11111111-1111-4111-8111-111111111111'
+ const put=(p,v)=>{fs.mkdirSync(join(p,'..'),{recursive:true});fs.writeFileSync(p,typeof v==='string'?v:JSON.stringify(v))}
+ const ep=text=>({version:1,episodes:[{id:'ep-demo',kind:'watch',stage:'clear',text,at:1772450000000}],archiveKeys:[],updatedAt:1772450000000})
+ try{
+  put(join(root,'character-identity.json'),{version:1,id,createdAt:1000});put(join(root,'life-memory/episodic.json'),ep('before'));put(join(root,'config.json'),{masterEnabled:false,personaPrompt:'keep'})
+  put(join(outside,'python.exe'),'external runtime');fs.symlinkSync(outside,join(root,'uv-python'),process.platform==='win32'?'junction':'dir')
+  const model=join(root,'embedding-runtime','large.gguf');put(model,'large model');const modelBefore=fs.statSync(model)
+  const rootBefore=fs.statSync(root),linkBefore=fs.readlinkSync(join(root,'uv-python'))
+  // The historic V1 memory topology remains supported; the legacy local copy is not modified.
+  migrateDomainOffline({root,domain:'memory',target:join(tmp,'memory'),confirmedStopped:true})
+  const memPath=storageDataPath(root,'life-memory','episodic.json');fs.writeFileSync(file,JSON.stringify(createLifeMemoryBackup(root)));put(memPath,ep('wrong new'))
+  const args={root,memory:file,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE'}
+  const moduleUrl=new URL('../lib/cold-state-snapshot.mjs',import.meta.url).href
+  const run=spawnSync(process.execPath,['--input-type=module','-e',`import {restorePortableMemoryRollback} from ${JSON.stringify(moduleUrl)};restorePortableMemoryRollback({...${JSON.stringify(args)},checkStopped:()=>({ok:true}),progress:s=>{if(s==='verify-live')process.exit(91)}})`],{encoding:'utf8'})
+  assert.equal(run.status,91,run.stderr);assert.ok(fs.existsSync(coldRestoreFencePath(root)));assert.throws(()=>assertColdRestoreClear(root),/尚未结算/)
+  assert.equal(JSON.parse(fs.readFileSync(memPath)).episodes[0].text,'before')
+  const undone=rollbackSplitColdRestore({root,stoppedConfirmed:true,confirm:'ROLLBACK_FULL_DSH_STATE',checkStopped:()=>({ok:true})});assert.equal(undone.rolledBack,true)
+  assert.equal(JSON.parse(fs.readFileSync(memPath)).episodes[0].text,'wrong new');assert.equal(fs.existsSync(coldRestoreFencePath(root)),false)
+  const result=restorePortableMemoryRollback({...args,checkStopped:()=>({ok:true})});assert.equal(result.ok,true)
+  assert.equal(JSON.parse(fs.readFileSync(memPath)).episodes[0].text,'before');assert.equal(fs.readlinkSync(join(root,'uv-python')),linkBefore);assert.equal(fs.readFileSync(join(outside,'python.exe'),'utf8'),'external runtime')
+  assert.equal(fs.statSync(root).ino,rootBefore.ino);assert.equal(fs.statSync(model).ino,modelBefore.ino);assert.equal(fs.readFileSync(model,'utf8'),'large model')
+  assert.equal(JSON.parse(fs.readFileSync(join(result.safeguardPaths[1],'life-memory/episodic.json'))).episodes[0].text,'wrong new')
+  assert.equal(fs.existsSync(join(result.safeguardPaths[0],'embedding-runtime')),false)
+ }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+})
