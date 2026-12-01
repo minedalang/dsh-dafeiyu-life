@@ -1,5 +1,7 @@
 # 发布说明与升级资料
 
+> 当前源码为 2.8.3-dev.185 正式版预发布候选；`releaseReady:false`，待最终验收，尚未发布 2.8.3。
+
 **2.8.3 正式版范围：** [版本功能说明](RELEASE_NOTES_v2.8.3.md) · [使用与升级指南](2.8.3-user-upgrade-guide.md) · [现行架构](../architecture/2.8.3-current-architecture.md)。实际源码版本以 package.json 为准。
 
 **发布门禁：** [功能/用例验收清单](2.8.3-release-checklist.md) · [维护者发布命令](2.8.3-publish-commands.md)。GitHub、npm 与 DSHMarket 是独立渠道，不以源码版本推定发布完成。

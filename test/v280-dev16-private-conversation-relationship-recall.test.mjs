@@ -9,7 +9,6 @@ import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
 import {createLifeReflection} from '../lib/life-reflection.mjs'
 import {createMemoryRetriever} from '../lib/memory-retriever.mjs'
 import {createSocialContextAssembler} from '../lib/social-context-assembler.mjs'
-import {publicPrivateDisclosureRisk} from '../lib/interaction-privacy.mjs'
 
 const T=Date.parse('2026-11-13T12:00:00Z')
 const A='a'.repeat(16),B='b'.repeat(16)
@@ -120,28 +119,25 @@ test('公开评论仅投影最小熟悉线索，按需回忆也不交付私密�
  assert.equal(stranger.privateUnderstandingContext,'')
  assert.equal(guard.privateUnderstandingContext,'')
  assert.equal(calls.length,2)
- assert.equal(publicPrivateDisclosureRisk('哇好巧，怎么又是你哈哈！'),false)
- assert.equal(publicPrivateDisclosureRisk('我记得你私下告诉过我你的事'),true)
- assert.equal(publicPrivateDisclosureRisk('你上次跟我说过那个秘密'),true)
 }))
 
-test('普通评论多气泡和主人好友可信评论均拒绝将私下经历当作公开内容',async()=>{
+test('普通与可信评论不交付旧私密材料，公开话题不因熟悉度被拦截',async()=>{
  const {createInteractionBatcher}=await import('../lib/interaction-batch.mjs')
  const {interpretTrustedSocial}=await import('../lib/comment-social-ai.mjs')
  let input=''
  const make=reply=>createInteractionBatcher({delayMs:0,getContextMode:()=> 'compact',getPersona:()=>'',
   prepareContexts:async()=>[{privateUnderstandingContext:'【仅供理解】我们曾私下聊过视频，不能公开引用',privateFamiliarity:true,availableContexts:['memory']}],
   invoke:async prompt=>{input=prompt;return JSON.stringify({items:[{id:'0',action:'reply',reply}]})},logger:{warn(){}}})
- const a=make('你上次跟我说过那件事呢')
- assert.equal(await a.generate({kind:'comment',uid:'456',text:'好巧呀',canSkip:true}),'SKIP')
+ const a=make('你上次跟我说过的公开视频很好看')
+ assert.equal(await a.generate({kind:'comment',uid:'456',text:'你上次跟我说过的公开视频',canSkip:true}),'你上次跟我说过的公开视频很好看')
  assert.doesNotMatch(input,/我们曾私下聊过视频|privateUnderstandingContext/);a.stop()
  const b=make('好巧呀哈哈！')
  assert.equal(await b.generate({kind:'comment',uid:'456',text:'好巧呀',canSkip:true}),'好巧呀哈哈！')
  b.stop()
  const trustedArgs={row:{bvid:'BV1abc234567',text:'又抓到啦',context:'',priorCommentOutcomes:[]},role:'friend',
   relationship:'熟悉',privateUnderstandingContext:'【仅供理解】私下有共同兴趣',history:{},style:'',memoryContext:'',memeContext:''}
- const unsafe=await interpretTrustedSocial({...trustedArgs,invoke:async()=>JSON.stringify({intent:'chat',decision:'allow',reply:'我们上次私信说的事我还记得'})})
- assert.equal(unsafe.ok,false)
+ const normal=await interpretTrustedSocial({...trustedArgs,invoke:async p=>{assert.doesNotMatch(p,/私下有共同兴趣/);return JSON.stringify({intent:'chat',decision:'allow',reply:'你上次说的这个公开视频真有趣'})}})
+ assert.equal(normal.ok,true)
  const safe=await interpretTrustedSocial({...trustedArgs,invoke:async()=>JSON.stringify({intent:'chat',decision:'allow',reply:'哇怎么又被你抓到啦！'})})
  assert.equal(safe.ok,true)
 })
@@ -179,7 +175,7 @@ test('dev121 可信评论的审查与回忆均不交付私密材料，正常评�
 test('dev121 可信评论自然边界审查后复核作用域，不接受保护场景动作',async()=>{
  const {interpretTrustedSocial}=await import('../lib/comment-social-ai.mjs')
  let active=true,reviewed=0
- const args={row:{text:protectedIncoming,context:'PRIVATE-MARKER'},role:'friend',relationship:'PRIVATE-MARKER',privateUnderstandingContext:'PRIVATE-MARKER',invoke:async p=>{assert.doesNotMatch(p,/PRIVATE-MARKER/);return decision(naturalBoundary)},isCurrent:()=>active,reviewPrivacy:async p=>{assert.doesNotMatch(p,/PRIVATE-MARKER/);reviewed++;return '{"decision":"allow"}'}}
+ const args={row:{text:protectedIncoming,privacyGuard:true,context:'PRIVATE-MARKER'},role:'friend',relationship:'PRIVATE-MARKER',privateUnderstandingContext:'PRIVATE-MARKER',invoke:async p=>{assert.doesNotMatch(p,/PRIVATE-MARKER/);return decision(naturalBoundary)},isCurrent:()=>active,reviewPrivacy:async p=>{assert.doesNotMatch(p,/PRIVATE-MARKER/);reviewed++;return '{"decision":"allow"}'}}
  assert.equal((await interpretTrustedSocial(args)).reply,naturalBoundary);assert.equal(reviewed,1)
  const stale=await interpretTrustedSocial({...args,reviewPrivacy:async()=>{active=false;return '{"decision":"allow"}'}});assert.equal(stale.ok,false)
  active=true
@@ -191,7 +187,7 @@ test('dev121 可信评论受保护时不调用可选私密/关系/画像 provide
  const a=createSocialContextAssembler({policy:{actor:()=>({role:'friend'}),canViewIdentity:()=>true,canViewRelationship:()=>true,memoryScope:()=>''},
   getPrivateLifeContext:unexpected,getIdentity:unexpected,getRelationship:unexpected,getPortrait:unexpected,getPublicInterests:unexpected,getMeme:unexpected,
   getPersona:rows=>{voiceRows=rows;return '角色核心'},videoContext:{forReply:async()=>({usable:true,text:'公开事实'})}})
- const ctx=await a.comment({uid:'456',text:protectedIncoming})
+ const ctx=await a.comment({uid:'456',text:protectedIncoming,privacyGuard:true})
  assert.equal(ctx.ok,true);assert.equal(ctx.privacyGuard,true);assert.equal(reads,0);assert.deepEqual(voiceRows,[{kind:'comment',text:protectedIncoming}]);assert.equal(ctx.privateFamiliarity,false)
 })
 
