@@ -31,6 +31,32 @@ test('path mismatch after migration fails fast before spawning Python or reading
  assert.equal(spawned,false)
  assert.ok(existsSync(join(target,'vision-cache','cached.json')))
 }))
+
+test('core-only installation accepts the actual core media cache route without requiring a V1/V2 migration',async()=>{
+ const tmp=mkdtempSync(join(tmpdir(),'dev3-core-vision-route-')),root=join(tmp,'duty')
+ try{
+  mkdirSync(root);put(join(root,'preview_vision.py'),'# present')
+  let started=false
+  const result=await verifyVisionPythonCacheRoute({root,python:process.execPath,env:{BILI_DUTY_HOME:root,DSH_MEDIA_CACHE_HOME:root},
+   spawnImpl:()=>{started=true;return spawn(process.execPath,['-e',"process.stdout.write('VISION_ROUTE_PROBE:ok\\n')"],{stdio:['ignore','pipe','ignore']})}})
+  assert.equal(started,true);assert.equal(result.ok,true,JSON.stringify(result));assert.equal(result.code,'verified')
+ }finally{rmSync(tmp,{recursive:true,force:true})}
+})
+
+
+test('partial V1 model-domain split remains fail-closed while core-only layout is allowed',async()=>{
+ const tmp=mkdtempSync(join(tmpdir(),'dev3-partial-v1-vision-route-')),root=join(tmp,'duty'),target=join(tmp,'modelData')
+ try{
+  mkdirSync(root);mkdirSync(target);put(join(root,'preview_vision.py'),'# present')
+  const nonce='partial-v1-fixture'
+  put(join(target,'.dafeiyu-storage-domain-v1.json'),JSON.stringify({version:1,base:root,target,domain:'whisper',nonce,verified:true,mode:'copy'}))
+  put(join(root,'storage-layout-v1.json'),JSON.stringify({version:1,domains:{whisper:{target,nonce,mode:'copy'}}}))
+  let spawned=false
+  const result=await verifyVisionPythonCacheRoute({root,python:process.execPath,env:{BILI_DUTY_HOME:root,DSH_MEDIA_CACHE_HOME:root},spawnImpl:()=>{spawned=true;throw Error('must not spawn')}})
+  assert.equal(result.ok,false);assert.equal(result.code,'media_route_mismatch');assert.equal(spawned,false)
+ }finally{rmSync(tmp,{recursive:true,force:true})}
+})
+
 test('real Python preview cache writer round trips only on relocated modelData',t=>run(async({root,target})=>{
  const py=process.platform==='win32'?'python':'python3'
  if(spawnSync(py,['-c','from PIL import Image'],{timeout:5000}).status!==0){t.skip('Python and Pillow not installed in test runner');return}
