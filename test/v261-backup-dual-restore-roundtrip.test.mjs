@@ -510,3 +510,25 @@ test('portable export refuses linked allowed files and malformed archive directo
   put(root,'life-memory/archive','not a directory');assert.throws(()=>createLifeMemoryBackup(root),/备份目录存在链接或非目录/)
  }finally{rmSync(root,{recursive:true,force:true})}
 })
+
+test('独立人生备份只检查其自身范围，保留撤销账本与私密范围，不吞掉记忆文件故障',async()=>{
+ const root=temp()
+ try{
+  makeLifeFixture(root)
+  put(root,'detail-protection/revocations-v1.json',{version:1,ids:[]})
+  put(root,'duty.md','x'.repeat(16*1024*1024+1))
+  put(root,'reports','非目录的无关业务节点')
+  const a=createLifeMemoryBackup(root), stages=[]
+  const b=await createLifeMemoryBackupWithProgress(root,s=>stages.push(s))
+  assert.deepEqual(a.files,b.files)
+  assert.deepEqual(stages,['manifest'])
+  assert.ok(a.files['detail-protection/revocations-v1.json'])
+  assert.ok(a.files['life-memory/archive/2026-11.jsonl'])
+  assert.equal(a.files['duty.md'],undefined)
+  assert.throws(()=>createBackup({root,config:{}}),/数据文件过大/)
+  rmSync(join(root,'life-memory','archive'),{recursive:true})
+  put(root,'life-memory/archive','不合法的记忆目录')
+  assert.throws(()=>createLifeMemoryBackup(root),/备份目录存在链接或非目录节点/)
+  await assert.rejects(createLifeMemoryBackupWithProgress(root,()=>{}),/备份目录存在链接或非目录节点/)
+ }finally{rmSync(root,{recursive:true,force:true})}
+})
