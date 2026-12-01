@@ -85,3 +85,17 @@ test('FFmpeg Windows winget is fixed, and macOS/Linux package commands never acc
   assert.match(script,/winget install --id Gyan\.FFmpeg\.Essentials --exact --source winget/)
   assert.doesNotMatch(script,/Invoke-WebRequest|\$env:|Set-ExecutionPolicy|--silent/i)
 })
+
+test('existing Whisper model paths are explicit; files and environment are independent',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'whisper-reuse-'))
+ try{
+  const cached=join(dir,'.hf-cache','hub','models--Systran--faster-whisper-small','snapshots','snapshot'),custom=join(dir,'custom')
+  for(const p of [cached,custom]){mkdirSync(p,{recursive:true});writeFileSync(join(p,'model.bin'),'model');writeFileSync(join(p,'config.json'),'{}')}
+  const found=readWhisperReadiness({stateDir:dir});assert.equal(found.modelDirectory,cached);assert.equal(found.environmentReady,false)
+  assert.equal(readWhisperReadiness({stateDir:dir,modelPath:custom,pythonAvailable:true,packageAvailable:true}).modelDirectory,custom)
+  const invalid=readWhisperReadiness({stateDir:dir,modelPath:join(dir,'missing')});assert.equal(invalid.modelCached,false);assert.equal(invalid.modelDirectory,null)
+  rmSync(join(cached,'model.bin'));mkdirSync(join(cached,'model.bin'));assert.equal(readWhisperReadiness({stateDir:dir}).modelCached,false)
+  assert.match(ui,/安装转写依赖（复用已有模型）/);assert.match(ui,/实际加载：/);assert.match(html,/small · 约 485 MB/)
+  assert.match(server,/if\(!assets.modelCached\)/);assert.match(server,/spawnPythonProbe\(\{python:py,modelDir:assets.modelDirectory/)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})

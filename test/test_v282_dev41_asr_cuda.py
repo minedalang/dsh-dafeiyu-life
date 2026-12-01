@@ -94,6 +94,26 @@ class TestAutoWhisperDevice(unittest.TestCase):
             self.assertEqual(receipt['inferenceDevice'],'cpu')
             self.assertEqual(receipt['computeType'],'int8')
 
+    def test_local_model_source_precedence_matches_management(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); audio=root/'local.audio';audio.write_bytes(b'fixture')
+            library=root/'library';cache=root/'cache';core=root/'core'/'.hf-cache';custom=root/'custom'
+            def populate(home):
+                folder=home/'hub'/'models--Systran--faster-whisper-small'/'snapshots'/'snapshot'
+                folder.mkdir(parents=True);(folder/'model.bin').write_bytes(b'x');(folder/'config.json').write_text('{}');return folder
+            a,b,c=[populate(home) for home in (library,cache,core)]
+            custom.mkdir();(custom/'model.bin').write_bytes(b'x');(custom/'config.json').write_text('{}')
+            calls=[]
+            class Model:
+                def __init__(self,source,**kwargs): calls.append(source)
+                def transcribe(self,src,**kwargs): return iter([]),{}
+            with patch.dict(sys.modules,{'faster_whisper':types.SimpleNamespace(WhisperModel=Model),'ctranslate2':types.SimpleNamespace(get_cuda_device_count=lambda:0)}),patch.dict(os.environ,{'BILI_ASR_DEVICE':'cpu','BILI_ASR_CACHE':'0','DSH_WHISPER_LIBRARY_HOME':str(library),'HF_HOME':str(cache),'BILI_DUTY_HOME':str(root/'core'),'BILI_ASR_MODEL_PATH':''}),patch.object(asr,'_TMP',d),patch.object(sys,'argv',['asr.py',BV,'--json']),patch.object(asr,'fetch_audio',return_value=str(audio)),patch.object(asr,'_sample_audio_windows',return_value=None),patch('sys.stdout',io.StringIO()):
+                asr.main();self.assertEqual(calls[-1],str(a))
+                (a/'model.bin').unlink();asr.main();self.assertEqual(calls[-1],str(b))
+                (b/'model.bin').unlink();asr.main();self.assertEqual(calls[-1],str(c))
+                os.environ['BILI_ASR_MODEL_PATH']=str(custom);asr.main();self.assertEqual(calls[-1],str(custom))
+                os.environ['BILI_ASR_MODEL_PATH']=str(root/'missing');self.assertEqual(asr.main(),2);self.assertEqual(calls[-1],str(custom))
+
     def test_cache_does_not_claim_current_gpu_inference(self):
         with tempfile.TemporaryDirectory() as d,patch.dict(os.environ,{'BILI_DUTY_HOME':d,'BILI_ASR_MODEL_PATH':''}):
             receipt={'bvid':BV,'source':'local-asr','text':'previous recording','timed_segments':[],

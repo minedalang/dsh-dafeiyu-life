@@ -82,7 +82,7 @@ import {originalStateDir,storageLocationStatus,inspectStorageTarget,storageCateg
 import {storageDataPath,storageDomainRoot,storagePythonRuntimeRoot,storageLayoutStatus,inspectDomainMigration,inspectDomainReturnHome,storageDomainsUsage,storageMigrationGroups} from './lib/storage-layout.mjs'
 import {largeDataStatus,inspectLargeDataMigration} from './lib/storage-large-data-v2.mjs'
 import {inspectRetainedModelCopies} from './lib/storage-maintenance.mjs'
-import {verifyRelocatedModelRuntime,nativeMigrationReviewEvidence} from './lib/storage-model-runtime-check.mjs'
+import {verifyRelocatedModelRuntime,nativeMigrationReviewEvidence,spawnPythonProbe} from './lib/storage-model-runtime-check.mjs'
 import {verifyPythonCachePaths} from './lib/storage-python-cache-check.mjs'
 import {verifyRelocatedLifeMemory} from './lib/storage-life-runtime-check.mjs'
 import {inspectRetainedLifeCopies} from './lib/storage-life-retained.mjs'
@@ -650,8 +650,10 @@ export function apply(ctx, config) {
   // A restore can temporarily rename the live root. Check the sibling request
   // before stateDirOf creates directories or checks the cold-transaction fence.
   const bootRoot=originalStateDir(ctx)
+  reconcilePortableDisasterJob(bootRoot,{refreshPresentation:true})
   if(portableDisasterNeedsMaintenance(bootRoot)&&registerMigrationMaintenance(ctx,{root:bootRoot,pluginDir}))return
   const bootLocation=storageLocationStatus(bootRoot)
+  if(bootLocation.relocated)reconcilePortableDisasterJob(bootLocation.currentDir,{refreshPresentation:true})
   if(bootLocation.relocated&&portableDisasterNeedsMaintenance(bootLocation.currentDir)&&registerMigrationMaintenance(ctx,{root:bootLocation.currentDir,pluginDir}))return
   const stateDir = stateDirOf(ctx)
   // Migration maintenance is a deliberately read-only activation. No Life,
@@ -822,7 +824,7 @@ export function apply(ctx, config) {
   // remain on disk after its pyvenv.cfg `home` interpreter was removed.
   // Probe the actual executable (including sqlite3 and imports) with a short TTL.
   const mainPythonRuntimeProbe=createCachedPythonRuntimeProbe({requiredModules:VENV_DEPS,ttlMs:15000})
-  const asrPythonRuntimeProbe=createCachedPythonRuntimeProbe({requiredModules:['faster_whisper'],ttlMs:15000})
+  const asrPythonRuntimeProbe=createCachedPythonRuntimeProbe({requiredModules:['faster_whisper','ctranslate2','av','yt_dlp'],ttlMs:15000})
   const venvRuntimeHealth=()=>mainPythonRuntimeProbe(venvPython(),{cwd:stateDir})
   const asrRuntimeHealth=()=>asrPythonRuntimeProbe(asrPython(),{cwd:stateDir})
   const venvReadyNow = () => existsSync(venvPython()) && missingVenvDeps().length === 0 && venvRuntimeHealth().ok===true
@@ -9313,9 +9315,18 @@ logger:{warn:m=>log('社交意图：'+m)}
   })
 
   /** 装"本地转写"那一套：独立环境 + faster-whisper + yt-dlp + 先把 Whisper 模型下好 */
+  let asrLoadReceipt=null
+  const whisperAssets=(model=cfg.asrModel||'small',modelPath=cfg.asrModelPath||'')=>readWhisperReadiness({stateDir,model,modelPath,
+    pythonAvailable:asrReadyNow(),packageAvailable:hasPkg(asrDir,'faster_whisper')})
+  const whisperLoadKey=assets=>{
+    if(!assets.modelDirectory||!assets.environmentReady)return null
+    try{return JSON.stringify([assets.model,assets.modelDirectory,...[asrPython(),join(assets.modelDirectory,'model.bin'),join(assets.modelDirectory,'config.json')].map(file=>{const st=statSync(file);return [st.size,st.mtimeMs]})])}catch{return null}
+  }
   const runAsrInstall = () => {
     if (installingAsr) return { ok: true, busy: true, log: asrLogFile, hint: '正在装转写依赖，别重复起' }
     installingAsr = true
+    asrLoadReceipt=null
+    const model=String(cfg.asrModel||'small'),modelPath=String(cfg.asrModelPath||'')
     asrTransferBuffer=''
     asrProgress={phase:'environment',model:String(cfg.asrModel||'small'),startedAt:new Date().toISOString(),finishedAt:null,reason:null,currentBytes:null,totalBytes:null,filename:''}
     appendAsr(`\n=== ${new Date().toISOString()} 开始装"本地转写"依赖 ===\n`)
@@ -9324,6 +9335,8 @@ logger:{warn:m=>log('社交意图：'+m)}
         const mirror = process.env.BILI_DUTY_PIP_MIRROR || 'https://pypi.tuna.tsinghua.edu.cn/simple'
         const hf = process.env.BILI_DUTY_HF_ENDPOINT || 'https://hf-mirror.com'
         const py = asrPython()
+        let code=0
+        if(!asrReadyNow()){
         const uvCmd = await resolveUv()
         if (!existsSync(py)) {
           // --seed：把 pip 也装进去（uv 默认不给）—— 不然出现问题时连 pip 都没有，没法补救 ✗
@@ -9382,14 +9395,20 @@ logger:{warn:m=>log('社交意图：'+m)}
           mirrors, uvCmd, python: py, packages: PKGS, sink: appendAsr,
           spawnTo: (cmd, args, options) => spawnTo(cmd, args, options)
         })
-        const code = packageInstall.code
+        code = packageInstall.code
         if (!packageInstall.ok) {
           appendAsr(`装包失败 —— 已尝试所有可用 PyPI 镜像，最后退出码 ${code}；查看上方镜像和超时记录。\n`)
           log('转写：装包失败'); return
         }
         appendAsr(`Python 依赖已安装：${packageInstall.runner} · ${packageInstall.mirror}\n`)
         // ⭐ 顺手把模型也下好（不然第一次跑那一轮会卡在下载上 ✗）；模型走 HuggingFace 国内镜像
-        const model = String(cfg.asrModel || 'small')
+        }
+        asrPythonRuntimeProbe.clear()
+        if(!asrReadyNow())throw Error('Python 转写环境未通过检查；请查看依赖日志')
+        let assets=whisperAssets(model,modelPath)
+        if(modelPath&&!assets.modelCached)throw Error('指定的 Whisper 模型目录不可用；不会改为下载其他模型')
+        let code2=0
+        if(!assets.modelCached){
         // 模型缓存必须放进插件家：默认的 ~/.cache 在本机拒绝写入（2026-10-14 实测 WinError 5）
         const hfHome = storageDataPath(stateDir,'.hf-cache')
         try { mkdirSync(hfHome, { recursive: true }) } catch { /* 建不了后面会给报错 */ }
@@ -9402,13 +9421,21 @@ logger:{warn:m=>log('社交意图：'+m)}
           log('转写：插件安装包缺少模型下载脚本；模型下载未启动')
           return
         }
-        const code2 = await spawnTo(py, ['-u', modelDownloadScript,model],
+        code2 = await spawnTo(py, ['-u', modelDownloadScript,model],
           {sink:appendAsrDownload, env:{HF_ENDPOINT:hf,HF_HOME:hfHome,HF_HUB_DISABLE_XET:'1'},
            idleTimeoutMs:10*60_000,totalTimeoutMs:90*60_000,
            timeoutAction:'正在终止模型下载；模型不会标记为就绪。'})
         if(asrTransferBuffer.trim())appendAsrDownload('\n')
-        const modelReady=readWhisperReadiness({stateDir,model,pythonAvailable:existsSync(asrPython()),
-          packageAvailable:hasPkg(asrDir,'faster_whisper')}).modelCached
+        }else appendAsr('已找到本机模型文件，跳过模型下载。\n')
+        assets=whisperAssets(model,modelPath)
+        let modelReady=false
+        const key=whisperLoadKey(assets)
+        if(code2===0&&key){
+          setAsrProgress('verify',{model,currentBytes:null,totalBytes:null})
+          const result=await spawnPythonProbe({python:py,modelDir:assets.modelDirectory,env:storagePyEnv()})
+          if(key===whisperLoadKey(whisperAssets())){asrLoadReceipt={key,ok:result.ok===true,reason:result.ok?'本地加载及推理通过':'本地加载或推理失败，请查看日志'};modelReady=asrLoadReceipt.ok}
+          appendAsr((result.reason||'模型加载结果未知')+'\n')
+        }
         if(code2===0&&modelReady){setAsrProgress('finished',{finishedAt:new Date().toISOString(),reason:null})}
         else setAsrProgress('failed',{finishedAt:new Date().toISOString(),reason:'model-download-or-load-failed'})
         appendAsr(`=== 结束（装包 exit ${code}，模型 exit ${code2}，asrReady=${asrReadyNow()}，modelReady=${modelReady}）===\n`)
@@ -11767,8 +11794,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       return sendJson(res,200,{ok:true,running:state.running===true&&probe?.state!=='port-conflict',portConflict:probe?.state==='port-conflict',message:probe?.state==='port-conflict'?'Ollama 存在重复监听，请自行退出重复服务后检查':state.running?'Ollama 服务可访问':state.serviceStatus==='unconfirmed'?'Ollama 本次模型清单暂未确认，请稍后刷新或检查现有服务':'Ollama 本地 API 无法连接，请检查已有进程与端口'})
     }
     const whisperStatus=()=>({
-      ...readWhisperReadiness({stateDir,model:cfg.asrModel||'small',modelPath:cfg.asrModelPath||'',
-        pythonAvailable:existsSync(asrPython()),packageAvailable:hasPkg(asrDir,'faster_whisper')}),
+      ...(()=>{const assets=whisperAssets();const key=whisperLoadKey(assets);return {...assets,loadTest:key&&asrLoadReceipt?.key===key?{ok:asrLoadReceipt.ok,reason:asrLoadReceipt.reason}:null}})(),
       enabled:cfg.transcribe===true,installing:installingAsr,installProgress:{...asrProgress},
       installedModels:listWhisperModels({stateDir,selectedModel:cfg.asrModel||'small',modelPath:cfg.asrModelPath||''}),
       installLogTail:(()=>{try{return readFileSync(asrLogFile,'utf8').slice(-6000)}catch{return ''}})()
@@ -11828,6 +11854,8 @@ logger:{warn:m=>log('社交意图：'+m)}
         const inspected=validateFFmpegSelection(selected)
         if(!inspected.ok)return sendJson(res,400,{ok:false,error:'FFmpeg 文件路径无效（需指向已有 ffmpeg.exe / ffmpeg）：'+inspected.reason})
         if(selected){const ff=probeFFmpeg({binary:selected});if(!ff.available)return sendJson(res,400,{ok:false,error:'该路径未能运行有效的 FFmpeg 版本探测'})}
+      }else if(installingAsr){
+        return sendJson(res,409,{ok:false,error:'Whisper 正在安装或验证，请结束后再更换模型目录'})
       }else if(selected){
         const inspected=inspectWhisperModelDirectory(selected)
         if(!inspected.ok)return sendJson(res,400,{ok:false,error:'Whisper 模型目录须包含 model.bin、config.json：'+inspected.reason})

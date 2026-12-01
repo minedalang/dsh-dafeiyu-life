@@ -997,7 +997,7 @@ window.__ModuleLoader__.load({
           let result
           if(action==='confirm'){
             if(!a.pendingUid)throw Error('没有待确认的扫码账号')
-            if(!window.confirm('在线核验并绑定 UID '+a.pendingUid+'？切换账号后必须重启 DSH，旧账号任务不会自动转移。')){setLoginState('已取消确认');return}
+            if(!window.confirm('在线核验并绑定 UID '+a.pendingUid+'？'+(a.activeUid===a.pendingUid&&!a.restartRequired?'同账号续登无需重启；已有授权复核要求仍保留。':'账号运行目录需重新初始化时请重启 DSH；旧账号任务不会自动转移。'))){setLoginState('已取消确认');return}
             result=await jpost('/account/confirm',{uid:a.pendingUid})
             if(result?.ok!==true||result.verifiedUid!==a.pendingUid)throw Error('未获得账号绑定确认')
           }else if(action==='cancel'){
