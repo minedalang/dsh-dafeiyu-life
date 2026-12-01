@@ -19,7 +19,7 @@ function browser({userAgent = 'Android', protocol = 'https:', fetchImpl, postImp
   const fetch = async (...args) => {requests.push(args); return fetchImpl?.(...args)}
   const jpost = async (...args) => {posts.push(args); return postImpl?.(...args)}
   const openManage = runInNewContext(handlerSource + '\nonOpenManage', {
-    window, fetch, jpost, URL, crypto:{randomUUID:()=>`rpc-${++nonce}`}, AbortController, AbortSignal, setTimeout, clearTimeout, manageOpenAbort:{current:null},setManageOpening(){},setManageNotice:v=>results.push(v),setBrowserAuthExpanded:v=>expanded.push(v),setManageBrowser() {}, setPairCode(){},setPairResult:v=>results.push(v),pairAbort:{current:null}, document:{body:{appendChild(){}},createElement(){return {click(){navigated.push(this.href)},remove(){}}}}, setManageError: text => errors.push(text), say() {},
+    window, fetch, jpost, URL, URLSearchParams, manageBrowserReadyOrigin:{current:''}, crypto:{randomUUID:()=>`rpc-${++nonce}`}, AbortController, AbortSignal, setTimeout, clearTimeout, manageOpenAbort:{current:null},setManageOpening(){},setManageNotice:v=>results.push(v),setBrowserAuthExpanded:v=>expanded.push(v),setManageBrowser() {}, setPairCode(){},setPairResult:v=>results.push(v),pairAbort:{current:null}, document:{body:{appendChild(){}},createElement(){return {click(){navigated.push(this.href)},remove(){}}}}, setManageError: text => errors.push(text), say() {},
   })
   const openLogin = runInNewContext(handlerSource + '\nonOpenBrowserLogin', {window, fetch, jpost, URL, document:{body:{appendChild(){}},createElement(){return {click(){navigated.push(this.href)},remove(){}}}}, setManageError: text => errors.push(text)})
   return {openManage, openLogin, navigated, errors, posts, requests, results, expanded}
@@ -479,4 +479,23 @@ test('dev122 native initial loading hides recovery and navigation until genuine 
   const render=fails=>runInNewContext('(function(){'+source.slice(start,end)+'})()',{cfg:null,fails,h:(type,props,...children)=>({type,props,children}),browserRecovery:()=>({recovery:true})})
   assert.equal(render(0).props.role,'status');assert.match(JSON.stringify(render(0)),/data-bd-migration-spin/);assert.doesNotMatch(JSON.stringify(render(0)),/recovery|button/)
   assert.match(JSON.stringify(render(3)),/recovery/)
+})
+
+
+test('dev175 official root handoff uses one launch and subsequent known authority probes existing cookie',async()=>{
+  const origin='http://127.0.0.1:4498', secret='synthetic-single';let calls=0;
+  const app=browser({protocol:'dsh-app:',fetchImpl:(path,opts)=>{
+    if(path!=='/api/remoteConnection/loginUrl')return {ok:true,headers:{get:n=>n==='content-type'?'text/html':'1'}}
+    calls++;const b=JSON.parse(opts.body);return {ok:true,headers:{get:()=> 'application/json'},json:async()=>({type:'server-response',rpcId:b.rpcId,result:{ok:true,value:origin+'/?token='+secret}})}
+  },postImpl:(_,b)=>b.probeId?{ok:true,state:'ready-in-place'}:{ok:true,openIn:'external-browser',path:'/api/bili-duty/manage?tab=models',url:origin+'/api/bili-duty/browser?tab=models',probeId:launchId,singleTab:true}})
+  await app.openManage('models');assert.equal(app.navigated.length,1);const url=new URL(app.navigated[0]);assert.equal(url.pathname,'/');assert.equal(url.searchParams.get('token'),secret);assert.equal(new URLSearchParams(url.hash.slice(1)).get('probe'),launchId);assert.doesNotMatch(url.hash,/synthetic/);
+  await app.openManage('models');assert.equal(calls,1);assert.equal(app.navigated.length,2);assert.equal(new URL(app.navigated[1]).pathname,'/api/bili-duty/browser')
+})
+test('dev175 root injection routes only an exact presentation fragment, not normal sessions or token URLs',async()=>{
+  const {managementIndexHandoff,managementIndexHandoffScript}=await import('../lib/management-host-auth.mjs');
+  assert.match(managementIndexHandoff('<html><head><script src="app.js"></script></head></html>'),/<head><script>\(\(\) =>/);
+  const origin='http://127.0.0.1:4498',hash='#dafeiyu-manage=1&probe='+launchId+'&tab=firststart&anchor=fs-deps-card';
+  for(const [href,expect] of [[origin+'/'+hash,true],[origin+'/',false],[origin+'/?token=synthetic'+hash,false],[origin+'/other'+hash,false],['https://example.com/'+hash,false],[origin+'/'+hash+'&tab=models',false],[origin+'/'+hash+'&token=bad',false]]){
+    const seen=[];runInNewContext(managementIndexHandoffScript,{URL,URLSearchParams,location:{href,replace:x=>seen.push(x)}});assert.equal(seen.length,expect?1:0);if(expect)assert.equal(seen[0],origin+'/api/bili-duty/browser?tab=firststart&probe='+launchId+'&hold=single#fs-deps-card')
+  }
 })
