@@ -302,13 +302,15 @@ test('public browser launcher is static and isolated from all owner routes',asyn
     assert.equal((await call(probe,'POST',probe.path,{...browserIntent,'sec-fetch-site':'cross-site'},undefined,{id:probeId,state:'needs-login'})).status,403)
     assert.equal((await call(probe,'POST',probe.path,browserIntent,undefined,{id:'unknown',state:'needs-login'})).status,404)
     assert.equal((await call(probe,'POST',probe.path,browserIntent,undefined,{id:probeId,state:'needs-login'})).status,204)
-    assert.equal((await call(probe,'POST',probe.path,browserIntent,undefined,{id:probeId,state:'ready'})).status,404)
-    const taken=await call(prefix,'POST','/api/bili-duty/open',intent,owner,poll);assert.deepEqual(JSON.parse(taken.text),{ok:true,state:'needs-login'})
+    assert.equal(JSON.parse((await call(prefix,'POST','/api/bili-duty/open',intent,owner,poll)).text).state,'needs-login')
+    assert.equal(JSON.parse((await call(prefix,'POST','/api/bili-duty/open',intent,owner,poll)).text).state,'pending')
+    assert.equal((await call(probe,'POST',probe.path,browserIntent,undefined,{id:probeId,state:'ready'})).status,204)
+    assert.equal(JSON.parse((await call(prefix,'POST','/api/bili-duty/open',intent,owner,poll)).text).state,'ready')
     assert.equal(JSON.parse((await call(prefix,'POST','/api/bili-duty/open',intent,owner,poll)).text).state,'unavailable')
 
     for(const status of [200,401,403]){
       const nodes={status:{},login:{addEventListener(){}},retry:{addEventListener(){}}}, navigated=[]
-      runInNewContext(script,{URL,AbortSignal,location:{href:'http://127.0.0.1:8603/api/bili-duty/browser?tab=models',replace:p=>navigated.push(p)},document:{getElementById:id=>nodes[id]},fetch:async()=>({ok:status===200,status,headers:{get:n=>n==='x-dafeiyu-management'?'1':'text/html'}}),clearInterval,setInterval})
+      runInNewContext(script,{URL,AbortSignal,location:{href:'http://127.0.0.1:8603/api/bili-duty/browser?tab=models',replace:p=>navigated.push(p)},window:{focus(){},close(){}},document:{getElementById:id=>nodes[id]},fetch:async()=>({ok:status===200,status,headers:{get:n=>n==='x-dafeiyu-management'?'1':'text/html'}}),clearInterval,setInterval})
       await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(navigated,status===200?['/api/bili-duty/manage?tab=models']:[])
       if(status!==200)assert.equal(nodes.login.hidden,status!==401)
     }
@@ -368,14 +370,19 @@ test('fresh and established Desktop users render the same full native settings, 
 
 
 const launchId='12345678-1234-4321-8123-123456789abc'
-test('Desktop existing browser owner session opens exactly one tab and never requests official login',async()=>{
+test('Desktop final manager URL is opened only after the external browser reports owner access',()=>{
+  assert.match(handlerSource,/state==='ready'[\s\S]*openExternalManagementLink\(new URL\(target,external.origin\)\.href\)/)
+  assert.match(handlerSource,/external.searchParams.set\('hold','1'\)/)
+})
+
+test('Desktop existing browser owner session reuses the cookie and opens the management tab last',async()=>{
   let origin='http://127.0.0.1:4498';const calls=[]
   const app=browser({protocol:'dsh-app:',fetchImpl:(path)=>{
     assert.notEqual(path,'/api/remoteConnection/loginUrl')
     return {ok:true,headers:{get:n=>n==='content-type'?'text/html':'1'}}
   },postImpl:(_,b)=>{calls.push(b);return b.probeId?{ok:true,state:'ready'}:{ok:true,openIn:'external-browser',path:'/api/bili-duty/manage?tab='+b.tab,url:origin+'/api/bili-duty/browser?tab='+b.tab,probeId:launchId}}})
-  await app.openManage('models');assert.deepEqual(app.navigated,[origin+'/api/bili-duty/browser?tab=models&probe='+launchId]);assert.equal(app.results.at(-1),'请查看大肥鱼管理中心标签页。')
-  origin='http://127.0.0.1:7823';await app.openManage('models');assert.equal(app.navigated.at(-1),origin+'/api/bili-duty/browser?tab=models&probe='+launchId)
+  await app.openManage('models');assert.deepEqual(app.navigated,[origin+'/api/bili-duty/browser?tab=models&probe='+launchId+'&hold=1',origin+'/api/bili-duty/manage?tab=models']);assert.equal(app.results.at(-1),'授权成功，已打开大肥鱼管理中心。')
+  origin='http://127.0.0.1:7823';await app.openManage('models');assert.equal(app.navigated.at(-2),origin+'/api/bili-duty/browser?tab=models&probe='+launchId+'&hold=1');assert.equal(app.navigated.at(-1),origin+'/api/bili-duty/manage?tab=models')
   assert.equal(calls.length,4);assert.equal(calls[0].browserProbe,true);assert.equal(calls[1].probeId,launchId);assert.equal(app.requests.length,2)
   await app.openManage('models','',true);assert.equal(calls.length,4);assert.equal(app.navigated.at(-1),'/api/bili-duty/manage?tab=models&inside=1')
 })
@@ -383,18 +390,22 @@ test('Desktop existing browser owner session opens exactly one tab and never req
 test('Desktop waits for a delayed browser result without minting a credential before it arrives',async()=>{
   let polls=0;const origin='http://127.0.0.1:4498'
   const app=browser({protocol:'dsh-app:',fetchImpl:path=>{assert.notEqual(path,'/api/remoteConnection/loginUrl');return {ok:true,headers:{get:n=>n==='content-type'?'text/html':'1'}}},postImpl:(_,b)=>b.probeId?{ok:true,state:++polls===1?'pending':'ready'}:{ok:true,openIn:'external-browser',path:'/api/bili-duty/manage',url:origin+'/api/bili-duty/browser',probeId:launchId}})
-  await app.openManage();assert.equal(polls,2);assert.deepEqual(app.navigated,[origin+'/api/bili-duty/browser?probe='+launchId]);assert.equal(app.requests.length,1)
+  await app.openManage();assert.equal(polls,2);assert.deepEqual(app.navigated,[origin+'/api/bili-duty/browser?probe='+launchId+'&hold=1',origin+'/api/bili-duty/manage']);assert.equal(app.requests.length,1)
 })
 
-test('Desktop initial 401 requests official owner login once after opening the clean launcher; other statuses never do',async()=>{
+test('Desktop opens official Host login only after 401, waits for cookie acceptance, then foregrounds management',async()=>{
   for(const state of ['needs-login','unavailable','ready']){
-    const origin='http://127.0.0.1:4498', secret='synthetic-first';const calls=[]
+    const origin='http://127.0.0.1:4498', secret='synthetic-first';const calls=[];let polls=0
     const app=browser({protocol:'dsh-app:',fetchImpl:(path,opts)=>{
       if(path!=='/api/remoteConnection/loginUrl')return {ok:true,headers:{get:n=>n==='content-type'?'text/html':'1'}}
       assert.equal(app.navigated.length,1);const b=JSON.parse(opts.body);calls.push(b);assert.equal(opts.credentials,'same-origin');assert.equal(opts.redirect,'error');assert.equal(opts.cache,'no-store');assert.equal(opts.referrerPolicy,'no-referrer');assert.deepEqual(b.payload,{args:{}})
       return {ok:true,headers:{get:()=> 'application/json'},json:async()=>({type:'server-response',rpcId:b.rpcId,result:{ok:true,value:origin+'/?token='+secret}})}
-    },postImpl:(_,b)=>b.probeId?{ok:true,state}:{ok:true,openIn:'external-browser',path:'/api/bili-duty/manage?tab='+b.tab,url:origin+'/api/bili-duty/browser?tab='+b.tab,probeId:launchId}})
-    await app.openManage('models');assert.deepEqual(app.navigated,[origin+'/api/bili-duty/browser?tab=models&probe='+launchId,...(state==='needs-login'?[origin+'/?token='+secret]:[])]);assert.equal(calls.length,state==='needs-login'?1:0);assert.doesNotMatch(JSON.stringify([app.errors,app.results,app.posts]),/synthetic-/)
+    },postImpl:(_,b)=>b.probeId?{ok:true,state:state==='needs-login'?(++polls===1?'needs-login':'ready'):state}:{ok:true,openIn:'external-browser',path:'/api/bili-duty/manage?tab='+b.tab,url:origin+'/api/bili-duty/browser?tab='+b.tab,probeId:launchId}})
+    await app.openManage('models')
+    const expected=[origin+'/api/bili-duty/browser?tab=models&probe='+launchId+'&hold=1',...(state==='needs-login'?[origin+'/?token='+secret]:[]),...(state==='unavailable'?[]:[origin+'/api/bili-duty/manage?tab=models'])]
+    assert.deepEqual(app.navigated,expected);assert.equal(calls.length,state==='needs-login'?1:0);assert.doesNotMatch(JSON.stringify([app.errors,app.results,app.posts]),/synthetic-/)
+    if(state==='unavailable')assert.equal(app.expanded.at(-1),true)
+    else assert.equal(app.results.at(-1),'授权成功，已打开大肥鱼管理中心。')
   }
 })
 
@@ -408,15 +419,17 @@ test('owner login failure, wrong origin/path or extra URL fields fall back witho
       if(c.http)return {ok:false,status:c.http}
       const b=JSON.parse(opts.body);return {ok:true,headers:{get:()=> 'application/json'},json:async()=>({type:'server-response',rpcId:c.badId?'bad':b.rpcId,result:c.denied?{ok:false,error:{code:'remote-connection/token-unavailable',message:'synthetic-secret'}}:{ok:true,value:c.value}})}
     },postImpl:(_,b)=>b.probeId?{ok:true,state:'needs-login'}:{ok:true,openIn:'external-browser',path:'/api/bili-duty/manage',url:clean,probeId:launchId}})
-    await app.openManage();assert.deepEqual(app.navigated,[clean+'?probe='+launchId]);assert.ok(app.expanded.at(-1));assert.equal(app.results.at(-1),'若未能打开管理中心，请按下方指引授权。');assert.doesNotMatch(JSON.stringify([app.errors,app.results,app.posts]),/synthetic-secret/)
+    await app.openManage();assert.deepEqual(app.navigated,[clean+'?probe='+launchId+'&hold=1']);assert.ok(app.expanded.at(-1));assert.equal(app.results.at(-1),'自动授权未完成，请按下方指引手动配对。');assert.doesNotMatch(JSON.stringify([app.errors,app.results,app.posts]),/synthetic-secret/)
   }
 })
 
-test('browser probe IDs are short-lived, bounded, authority-bound, one-shot status only',async()=>{
+test('browser probe carries a one-time 401 notice followed by final ready state',async()=>{
   const {createManagementBrowserProbes}=await import('../lib/management-host-auth.mjs');let now=0;const probes=createManagementBrowserProbes({now:()=>now}),origin='http://127.0.0.1:4498'
-  const id=probes.begin(origin);assert.equal(probes.take(id,origin),'pending');assert.equal(probes.take(id,'http://localhost:4498'),'unavailable');assert.equal(probes.report(id,origin,'token=secret'),false);assert.equal(probes.report(id,'http://localhost:4498','needs-login'),false);assert.equal(probes.report(id,origin,'ready'),true);assert.equal(probes.report(id,origin,'needs-login'),false);assert.equal(probes.take(id,origin),'ready');assert.equal(probes.take(id,origin),'unavailable')
-  const old=probes.begin(origin);now=30001;assert.equal(probes.report(old,origin,'needs-login'),false);assert.equal(probes.take(old,origin),'unavailable')
-  for(let i=0;i<32;i++)assert.ok(probes.begin(origin));assert.equal(probes.begin(origin),null);now=60002;assert.ok(probes.begin(origin))
+  const id=probes.begin(origin);assert.equal(probes.take(id,origin),'pending');assert.equal(probes.take(id,'http://localhost:4498'),'unavailable');assert.equal(probes.report(id,origin,'token=secret'),false);assert.equal(probes.report(id,'http://localhost:4498','needs-login'),false)
+  assert.equal(probes.report(id,origin,'needs-login'),true);assert.equal(probes.take(id,origin),'needs-login');assert.equal(probes.take(id,origin),'pending')
+  assert.equal(probes.report(id,origin,'ready'),true);assert.equal(probes.report(id,origin,'needs-login'),false);assert.equal(probes.take(id,origin),'ready');assert.equal(probes.take(id,origin),'unavailable')
+  const old=probes.begin(origin);now=90001;assert.equal(probes.report(old,origin,'needs-login'),false);assert.equal(probes.take(old,origin),'unavailable')
+  for(let i=0;i<32;i++)assert.ok(probes.begin(origin));assert.equal(probes.begin(origin),null);now=180002;assert.ok(probes.begin(origin))
 })
 
 test('new launcher reports only actual initial browser status; never opens an extra login by itself',async()=>{
@@ -424,12 +437,12 @@ test('new launcher reports only actual initial browser status; never opens an ex
   managementBrowserLanding({method:'GET'},{writeHead(){},end(x){html=x}});const script=html.match(/<script>([\s\S]+)<\/script>/)[1]
   for(const initial of [200,401,403,503,302,'network','wrong-html']){
     let tick=null,response=initial;const reports=[],navigated=[],nodes={status:{},login:{addEventListener(){}},retry:{addEventListener(){}}}
-    runInNewContext(script,{URL,AbortSignal,Date,location:{href:'http://127.0.0.1:4498/api/bili-duty/browser?tab=firststart&probe='+launchId+'#fs-deps-card',replace:p=>navigated.push(p)},document:{getElementById:id=>nodes[id]},fetch:async(path,opts)=>{
+    runInNewContext(script,{URL,AbortSignal,Date,location:{href:'http://127.0.0.1:4498/api/bili-duty/browser?tab=firststart&probe='+launchId+'&hold=1#fs-deps-card',replace:p=>navigated.push(p)},window:{close(){nodes.closed=true},focus(){nodes.focused=true}},document:{getElementById:id=>nodes[id]},fetch:async(path,opts)=>{
       if(path.endsWith('/probe')){assert.equal(opts.headers['x-dafeiyu-management-intent'],'1');assert.equal(opts.referrerPolicy,'origin');reports.push(JSON.parse(opts.body));return {status:204}}
       assert.equal(path,'/api/bili-duty/manage?tab=firststart');assert.equal(opts.credentials,'same-origin');if(response==='network')throw Error('network');return {ok:response===200||response==='wrong-html',status:response==='wrong-html'?200:response,headers:{get:n=>n==='x-dafeiyu-management'?(response==='wrong-html'?'':'1'):'text/html'}}
     },setInterval(fn){tick=fn;return 1},clearInterval(){tick=null}})
-    await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(reports,[{id:launchId,state:initial===200?'ready':initial===401?'needs-login':'unavailable'}]);assert.deepEqual(navigated,initial===200?['/api/bili-duty/manage?tab=firststart#fs-deps-card']:[])
-    if(initial===401){assert.equal(typeof tick,'function');assert.match(nodes.status.textContent,/正在尝试 DSH 官方自动授权/);response=200;tick();await new Promise(resolve=>setImmediate(resolve));assert.equal(reports.length,1);assert.deepEqual(navigated,['/api/bili-duty/manage?tab=firststart#fs-deps-card'])}
+    await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(reports,[{id:launchId,state:initial===200?'ready':initial===401?'needs-login':'unavailable'}]);assert.deepEqual(navigated,[]);if(initial===200)assert.equal(nodes.closed,true)
+    if(initial===401){assert.equal(typeof tick,'function');assert.match(nodes.status.textContent,/正在尝试 DSH 官方自动授权/);response=200;tick();await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(reports,[{id:launchId,state:'needs-login'},{id:launchId,state:'ready'}]);assert.equal(nodes.closed,true);assert.deepEqual(navigated,[])}
     assert.equal(tick,null)
   }
 })
@@ -440,9 +453,9 @@ test('automatic launcher waits for real owner HTML, never treats a login respons
   const script=html.match(/<script>([\s\S]+)<\/script>/)[1]
   for(const outcome of ['success','denial','timeout','wrong-html']){
     let tick=null,now=0,response=401;const navigated=[],nodes={status:{},login:{addEventListener(){}},retry:{addEventListener(){}}}
-    runInNewContext(script,{URL,AbortSignal,Date:{now:()=>now},location:{href:'http://127.0.0.1:4498/api/bili-duty/browser?tab=firststart&auto=1#fs-deps-card',replace:p=>navigated.push(p)},document:{getElementById:id=>nodes[id]},fetch:async(path,opts)=>{assert.equal(path,'/api/bili-duty/manage?tab=firststart');assert.equal(opts.credentials,'same-origin');return {ok:response===200,status:response,headers:{get:n=>n==='x-dafeiyu-management'?(outcome==='wrong-html'?'':'1'):'text/html'}}},setInterval(fn){tick=fn;return 1},clearInterval(){tick=null}})
+    runInNewContext(script,{URL,AbortSignal,Date:{now:()=>now},location:{href:'http://127.0.0.1:4498/api/bili-duty/browser?tab=firststart&auto=1#fs-deps-card',replace:p=>navigated.push(p)},window:{close(){},focus(){}},document:{getElementById:id=>nodes[id]},fetch:async(path,opts)=>{assert.equal(path,'/api/bili-duty/manage?tab=firststart');assert.equal(opts.credentials,'same-origin');return {ok:response===200,status:response,headers:{get:n=>n==='x-dafeiyu-management'?(outcome==='wrong-html'?'':'1'):'text/html'}}},setInterval(fn){tick=fn;return 1},clearInterval(){tick=null}})
     await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(navigated,[]);assert.equal(typeof tick,'function');assert.equal(nodes.status.textContent,'正在打开管理中心，请稍候。')
-    if(outcome==='timeout')now=30001;else response=outcome==='denial'?403:200
+    if(outcome==='timeout')now=45001;else response=outcome==='denial'?403:200
     tick();await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(navigated,outcome==='success'?['/api/bili-duty/manage?tab=firststart#fs-deps-card']:[]);assert.equal(tick,null)
   }
 })
