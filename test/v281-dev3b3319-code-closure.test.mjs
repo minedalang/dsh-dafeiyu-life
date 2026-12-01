@@ -200,12 +200,25 @@ test('dev146 Node 与独立 Python 对损坏账本、通知保护和恢复冻结
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
-test('dev146 Node 与 Python 共享过期锁回收门禁，不能删除并发写者的锁',async t=>{
+test('dev146 Node 与 Python 共享过期锁回收门禁，不能删除并发写者的锁',async()=>{
  const {withDurableFileLock}=await import('../lib/durable-file-lock.mjs');const {utimesSync,existsSync}=await import('node:fs');const dir=root(),file=join(dir,'budget.json'),lock=file+'.read-lock',guard=lock+'.reclaim'
- try{const child=spawnSync(process.execPath,['-e','console.log(process.pid)'],{encoding:'utf8'});assert.equal(child.status,0);const pid=Number(child.stdout.trim());if(process.platform==='win32'){t.skip('Windows 进程死亡判定依赖宿主权限，另有专门用例');return}
-  const stale=JSON.stringify({pid,token:'a'.repeat(32),at:1});writeFileSync(lock,stale);utimesSync(lock,new Date(0),new Date(0));writeFileSync(guard,'reclaim in progress')
-  assert.throws(()=>withDurableFileLock(lock,()=>assert.fail('must wait')),e=>e.code==='LEDGER_BUSY');assert.equal(readFileSync(lock,'utf8'),stale)
-  const py=spawnSync(pythonExecutable,['-c',`import sys;sys.path.insert(0,${JSON.stringify(resolve('vendor/bilibili-mcp'))});import shared_read_budget as b;from pathlib import Path;b._acquire(Path(${JSON.stringify(file)}),'mcp:bili_video_info')`],{encoding:'utf8'});assert.notEqual(py.status,0);assert.equal(readFileSync(lock,'utf8'),stale)
-  rmSync(guard);assert.equal(withDurableFileLock(lock,()=>42),42);assert.equal(existsSync(lock),false);assert.equal(existsSync(guard),false)
+ try{
+  const staleFor=pid=>{const value=JSON.stringify({pid,token:'a'.repeat(32),at:1});writeFileSync(lock,value);utimesSync(lock,new Date(0),new Date(0));return value}
+  const pythonAcquire=()=>spawnSync(pythonExecutable,['-c',`import sys;sys.path.insert(0,${JSON.stringify(resolve('vendor/bilibili-mcp'))});import shared_read_budget as b;from pathlib import Path;b._acquire(Path(${JSON.stringify(file)}),'mcp:bili_video_info')`],{encoding:'utf8'})
+  const assertBothBusy=value=>{
+   assert.throws(()=>withDurableFileLock(lock,()=>assert.fail('must wait')),e=>e.code==='LEDGER_BUSY');assert.equal(readFileSync(lock,'utf8'),value)
+   assert.notEqual(pythonAcquire().status,0);assert.equal(readFileSync(lock,'utf8'),value)
+  }
+  // Every platform must exercise the real live and unknown-owner protections.
+  assertBothBusy(staleFor(process.pid));assertBothBusy(staleFor(-1))
+  const child=spawnSync(process.execPath,['-e','console.log(process.pid)'],{encoding:'utf8'});assert.equal(child.status,0);const pid=Number(child.stdout.trim());assert.ok(Number.isSafeInteger(pid)&&pid>0)
+  const stale=staleFor(pid);writeFileSync(guard,'reclaim in progress');assertBothBusy(stale);assert.equal(readFileSync(guard,'utf8'),'reclaim in progress')
+  rmSync(guard)
+  // Windows may be unable to prove process death; that is a required safe
+  // refusal, not a skipped test. Reclaim only when the OS reports ESRCH.
+  let confirmedDead=false;try{process.kill(pid,0)}catch(e){confirmedDead=e?.code==='ESRCH'}
+  if(confirmedDead){assert.equal(withDurableFileLock(lock,()=>42),42);assert.equal(existsSync(lock),false)}
+  else {assert.throws(()=>withDurableFileLock(lock,()=>assert.fail('unknown owner must not be reclaimed')),e=>e.code==='LEDGER_BUSY');assert.equal(readFileSync(lock,'utf8'),stale)}
+  assert.equal(existsSync(guard),false)
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
