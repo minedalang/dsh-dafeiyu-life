@@ -106,7 +106,7 @@ test('portable overwrite retains runtime directory links without following or co
   assert.throws(()=>restorePortableDisaster({...args,progress:stage=>{if(stage==='verify-live')throw Error('after rename')}}),/已回退原资料/)
   assert.equal(fs.readlinkSync(link),originalLink);assert.equal(JSON.parse(fs.readFileSync(join(root,'character-identity.json'))).id,b);assert.equal(fs.existsSync(coldRestoreFencePath(root)),false)
   const phases=[],result=restorePortableDisaster({...args,progress:phase=>phases.push(phase)})
-  assert.equal(result.ok,true);assert.deepEqual(phases,['validate','inventory','stage','verify','switch','verify-live','done'])
+  assert.equal(result.ok,true);assert.deepEqual(phases,['validate','inventory','stage','verify','switch','switch','verify-live','done'])
   assert.equal(JSON.parse(fs.readFileSync(join(root,'character-identity.json'))).id,a);assert.equal(fs.existsSync(join(root,'.venv')),false)
   assert.equal(fs.readlinkSync(join(result.safeguardPaths[0],'.venv','Lib')),originalLink);assert.equal(fs.readFileSync(join(external,'do-not-copy.txt'),'utf8'),'outside')
   if(process.platform!=='win32')assert.equal(fs.readlinkSync(join(result.safeguardPaths[0],'.venv','dangling')),'missing-file')
@@ -420,5 +420,52 @@ test('覆盖恢复保留本机安装，凭据仅待在线确认，原资料回�
   const repaired=maintain('reuse-local-install',opts);assert.deepEqual(repaired.restored,['embedding-runtime'])
   assert.equal(fs.readFileSync(join(root,python),'utf8'),'new active interpreter');assert.equal(fs.readFileSync(join(root,local.at(-2)),'utf8'),'local:'+local.at(-2))
   assert.equal(make(root).status().reason,'ready');assert.deepEqual(maintain('reuse-local-install',opts).restored,[])
+ }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+})
+
+
+test('dev174 Windows switch retries only transient errors while paths and transaction remain safe',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
+ const {renamePortableDirectoryWithRetry}=await import('../lib/cold-state-snapshot.mjs')
+ const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-switch-retry-')),a=join(tmp,'a'),b=join(tmp,'b')
+ const blocked=code=>Object.assign(Error(code),{code})
+ try{
+  fs.mkdirSync(a);fs.writeFileSync(join(a,'original'),'safe');let calls=0;const waits=[],checks=[],events=[]
+  renamePortableDirectoryWithRetry(a,b,{platform:'win32',rename:(from,to)=>{if(++calls<3)throw blocked('EPERM');fs.renameSync(from,to)},pause:ms=>waits.push(ms),beforeAttempt:i=>checks.push(i),onBlocked:e=>events.push(e)})
+  assert.deepEqual(waits,[500,1000]);assert.deepEqual(checks,[1,2,3]);assert.equal(events.length,2);assert.equal(fs.readFileSync(join(b,'original'),'utf8'),'safe')
+  fs.renameSync(b,a);calls=0;assert.throws(()=>renamePortableDirectoryWithRetry(a,b,{platform:'win32',rename:()=>{calls++;throw blocked('EACCES')},pause:()=>{}}),/EACCES/);assert.equal(calls,5);assert.ok(fs.existsSync(a));assert.ok(!fs.existsSync(b))
+  calls=0;assert.throws(()=>renamePortableDirectoryWithRetry(a,b,{platform:'win32',rename:()=>{calls++;throw blocked('EXDEV')},pause:()=>assert.fail('unexpected retry')}),/EXDEV/);assert.equal(calls,1)
+  assert.throws(()=>renamePortableDirectoryWithRetry(a,b,{platform:'win32',rename:()=>{throw blocked('EBUSY')},pause:()=>fs.mkdirSync(b)}),/路径状态已变化/);assert.ok(fs.existsSync(a))
+ }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+})
+
+test('dev174 maintenance lease is a blocker, and offline status and events do not copy private reasons',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
+ const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs')
+ const {portableDisasterPreview,queuePortableDisaster,inspectPortableDisasterProcesses,writeDisasterMaintenanceLease,cancelPortableDisaster,canStopPortableDisaster}=await import('../lib/portable-disaster-queue.mjs')
+ const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-offline-status-')),root=join(tmp,'live'),id='11111111-1111-4111-8111-111111111111'
+ try{
+  fs.mkdirSync(root);fs.writeFileSync(join(root,'character-identity.json'),JSON.stringify({version:1,id,createdAt:1000}));const memory=createLifeMemoryBackup(root),preview=portableDisasterPreview(root,null,memory)
+  const q=queuePortableDisaster({root,memory,revision:preview.revision,confirmed:true,workerScript:'fake',parentPid:91231,spawnImpl:()=>({pid:91232,unref(){}})})
+  writeDisasterMaintenanceLease(root,{jobId:q.id,token:'local-test-secret-token',pid:91233});const scan=opts=>{assert.equal(opts.ignorePid,undefined);return {ok:true,conflicts:[],conflictProcesses:[]}}
+  assert.equal(inspectPortableDisasterProcesses(root,q.id,{scan,isAlive:()=>true}).ok,false);assert.equal(inspectPortableDisasterProcesses(root,q.id,{scan,isAlive:()=>false}).ok,true)
+  assert.equal(canStopPortableDisaster({status:'running',phase:'switch-wait',safeStop:true}),true);assert.equal(canStopPortableDisaster({status:'running',phase:'switch',safeStop:true}),false)
+  const page=fs.readFileSync(q.offlineStatusPath,'utf8');assert.match(page,/http-equiv="refresh"/);assert.match(page,/请保持 DSH 完全退出/);assert.doesNotMatch(page,/local-test-secret-token/);assert.equal(join(root,'..'),tmp)
+  cancelPortableDisaster(root,q.id);assert.match(fs.readFileSync(q.offlineStatusPath,'utf8'),/已取消/);const events=JSON.parse(fs.readFileSync(root+'.portable-disaster-events.json','utf8'));assert.equal(events.events.at(-1).status,'cancelled');assert.doesNotMatch(JSON.stringify(events),/local-test-secret-token|currentCharacterId|sources/)
+ }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+})
+
+
+test('dev174 real portable restore retries first rename and reverts when activation fails',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
+ const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs'),{restorePortableDisaster}=await import('../lib/cold-state-snapshot.mjs'),{assertColdRestoreClear}=await import('../lib/cold-restore-fence.mjs')
+ const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-integrated-retry-')),src=join(tmp,'src'),root=join(tmp,'root'),file=join(tmp,'backup.json'),a='11111111-1111-4111-8111-111111111111',b='22222222-2222-4222-8222-222222222222'
+ try{
+  for(const [dir,id] of [[src,a],[root,b]]){fs.mkdirSync(dir);fs.writeFileSync(join(dir,'character-identity.json'),JSON.stringify({version:1,id,createdAt:1000}))}
+  fs.writeFileSync(join(root,'original.txt'),'keep');fs.writeFileSync(file,JSON.stringify(createLifeMemoryBackup(src)))
+  const args={root,memory:file,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})},error=()=>Object.assign(Error('simulated Windows lock'),{code:'EPERM'});let attempts=0
+  assert.throws(()=>restorePortableDisaster({...args,switchRetry:{platform:'win32',pause:()=>{},rename:(from,to)=>{if(to===root){attempts++;throw error()}fs.renameSync(from,to)}}}),/已回退原资料/);assert.equal(attempts,5);assert.equal(fs.readFileSync(join(root,'original.txt'),'utf8'),'keep');assertColdRestoreClear(root)
+  const phases=[];attempts=0;const result=restorePortableDisaster({...args,progress:(phase,detail)=>phases.push([phase,detail]),switchRetry:{platform:'win32',pause:()=>{},rename:(from,to)=>{if(from===root&&++attempts===1)throw error();fs.renameSync(from,to)}}})
+  assert.equal(result.ok,true);assert.equal(attempts,2);assert.ok(phases.some(([p,d])=>p==='switch-wait'&&d.errorCode==='EPERM'));assert.equal(fs.readFileSync(join(result.safeguardPaths[0],'original.txt'),'utf8'),'keep');assertColdRestoreClear(root)
  }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 })

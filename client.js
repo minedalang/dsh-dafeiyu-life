@@ -1063,7 +1063,7 @@ window.__ModuleLoader__.load({
               pending?h('button',{type:'button','data-bd-btn':'',disabled:!!maintenance.cancelRequested||busy==='migration-cancel'||(restoring&&!maintenance.canCancel),onClick:cancel},
                 maintenance.cancelRequested?'等待安全取消…':restoring?(maintenance.status==='waiting'?'后悔 · 取消预约':'后悔 · 停止恢复'):'取消迁移'):null,
               h('button',{type:'button','data-bd-btn':'',onClick:()=>onOpenManage('','',true)},restoring?'查看恢复等待页 ↗':'查看迁移等待页 ↗')),
-            h('div',{'data-bd-note':'',style:{marginTop:'10px'}},restoring?'原目录整体保留供回退。最终切换前可请求安全停止；进入原子切换后不可强制中断。':'原数据保留，绝不拿未完成的副本接管缓存；取消不能中断已进入最终提交的步骤。')))
+            h('div',{'data-bd-note':'',style:{marginTop:'10px'}},restoring?('原目录整体保留供回退。最终切换前可请求安全停止；进入原子切换后不可强制中断。'+(pending&&maintenance.offlineStatusPath?' 请完全退出 DSH，在资源管理器打开：'+maintenance.offlineStatusPath:'')):'原数据保留，绝不拿未完成的副本接管缓存；取消不能中断已进入最终提交的步骤。')))
       }
       if (!cfg) {
         if(fails<3)return h('div',{'data-bd-page':'',role:'status','aria-live':'polite',style:{padding:'24px 12px',display:'flex',alignItems:'center',justifyContent:'center'}},

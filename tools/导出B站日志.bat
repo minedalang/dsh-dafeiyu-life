@@ -7,6 +7,7 @@ set "BILI_EXPORT_NO_PAUSE=0"
 set "BILI_EXPORT_PYTHON_ARG="
 set "BILI_EXPORT_STRICT=0"
 set "BILI_EXPORT_FULL_MEMORY=0"
+set "BILI_EXPORT_EXCLUDE_PRIVATE=1"
 set "BILI_EXPORT_BINARY_EVIDENCE=0"
 set "BILI_EXPORT_LIVE_SNAPSHOT_FILE="
 set "BILI_EXPORT_ROOT="
@@ -14,12 +15,14 @@ set "BILI_EXPORT_ROOT="
 if "%~1"=="" goto args_done
 if /I "%~1"=="--full-memory" (
   set "BILI_EXPORT_FULL_MEMORY=1"
+  set "BILI_EXPORT_EXCLUDE_PRIVATE=0"
   shift
   goto parse_args
 )
 if /I "%~1"=="--include-binary-evidence" (
   set "BILI_EXPORT_FULL_MEMORY=1"
   set "BILI_EXPORT_BINARY_EVIDENCE=1"
+  set "BILI_EXPORT_EXCLUDE_PRIVATE=0"
   shift
   goto parse_args
 )
@@ -65,7 +68,10 @@ if "%BILI_EXPORT_NO_PAUSE%"=="0" if "%BILI_EXPORT_FULL_MEMORY%"=="0" (
   echo For binary evidence, run with --include-binary-evidence instead.
   echo Save locally for your own troubleshooting. Do not publish or share publicly.
   choice /C YN /N /M "Include full memory diagnostics? [Y/N]: "
-  if not errorlevel 2 set "BILI_EXPORT_FULL_MEMORY=1"
+  if not errorlevel 2 (
+    set "BILI_EXPORT_FULL_MEMORY=1"
+    set "BILI_EXPORT_EXCLUDE_PRIVATE=0"
+  )
 )
 REM The management URL is not inferable reliably from archived on-disk data.
 REM Prompt in interactive mode; automated --no-pause needs --status-url explicitly.
@@ -176,7 +182,7 @@ def excluded_private_export_path(path):
         return True
     return False
 EXCLUDED_DIRS = {'node_modules', '.git', '.cache', '.hf-cache', 'uv-cache', 'uv-python', 'uv-tools',
-                 'pip-cache', 'embedding-runtime', 'projects', 'backups', 'backup', 'tmp', 'temp',
+                 'pip-cache', 'embedding-runtime', 'projects', 'backups', 'backup', 'disaster-history', 'tmp', 'temp',
                  'vision-attempt-diagnostics', 'vision-cache', 'asr-transcript-cache', 'modeldata', 'pythondata', '.vision-venv', '__pycache__'}
 AUTH_NAME = re.compile(r'(^|[-_.])(cookies?|credentials?|secrets?|passwords?|access[-_]?token|refresh[-_]?token|api[-_]?key|auth[-_]?token|sessdata|bili_jct)([-_.]|$)', re.I)
 AUTH_KEY = re.compile(r'cookie|credential|password|secret|access.?token|refresh.?token|api.?key|authorization|sessdata|bili.?jct|(^|[_.-])token$', re.I)
@@ -342,7 +348,7 @@ def collect_full():
                     if linked(src) or not src.is_file():
                         full_report['skipped'].append({'path': rel, 'reason': 'linked-or-special-file'})
                         continue
-                    if AUTH_NAME.search(name) or name.lower().startswith('.env') or src.suffix.lower() in ('.key', '.pem', '.pfx', '.p12'):
+                    if name.lower() == 'account-login-pending.json' or AUTH_NAME.search(name) or name.lower().startswith('.env') or src.suffix.lower() in ('.key', '.pem', '.pfx', '.p12'):
                         full_report['skipped'].append({'path': rel, 'reason': 'authentication-file'})
                         continue
                     if src.suffix.lower() in MODEL_EXTS or name.lower().endswith(('.part', '.lock')):
@@ -1483,6 +1489,31 @@ sys.exit(0)
     } else { $warnings.Add('Diagnostic coverage manifest missing: causal debugging completeness cannot be verified.') }
     if ($env:BILI_EXPORT_FULL_MEMORY -eq '1' -and -not $expanded) { $coverageComplete = $false }
   } catch { $warnings.Add('Unable to read diagnostic-coverage.json; treat this export as partial.') }
+  # Offline recovery evidence lives beside the effective root, not inside it.
+  # Export a bounded whitelist; never copy request files, backup payloads or raw paths.
+  if ($rootVerified) {
+    try {
+      $eventFile = $root + '.portable-disaster-events.json'
+      if (Test-Path -LiteralPath $eventFile -PathType Leaf) {
+        $item = Get-Item -LiteralPath $eventFile -Force
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0 -and $item.Length -le 131072) {
+          $doc = Get-Content -LiteralPath $eventFile -Encoding UTF8 -Raw | ConvertFrom-Json
+          if ($doc.version -eq 1 -and $doc.id -match '^[0-9a-f-]{36}$') {
+            $events = @($doc.events | Select-Object -Last 40 | ForEach-Object {
+              $row = $_
+              if ($row.status -in @('waiting','running','completed','failed','cancelled') -and $row.phase -in @('wait-exit','validate','inventory','stage','verify','switch-wait','switch','verify-live','done')) {
+                $processes = @($row.conflictProcesses | Select-Object -First 20 | ForEach-Object { @{name=([string]$_.name -replace '[^a-zA-Z0-9 ._-]','').Substring(0,[Math]::Min(80,([string]$_.name -replace '[^a-zA-Z0-9 ._-]','').Length));pid=[int]$_.pid} })
+                @{at=([string]$row.at -replace '[^0-9TZ:.+-]','');status=$row.status;phase=$row.phase;workerPid=[int]$row.workerPid;operation=$(if ($row.operation -in @('retain-original','activate-stage')) {$row.operation});attempt=[int]$row.attempt;errorCode=$(if ($row.errorCode -match '^[A-Z0-9_]{1,32}$') {$row.errorCode});retry=($row.retry -eq $true);conflictProcesses=$processes}
+              }
+            })
+            $diagFolder = Join-Path $generated '_diagnostics'
+            New-Item -ItemType Directory -Path $diagFolder -Force | Out-Null
+            @{version=1;id=$doc.id;events=$events} | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $diagFolder 'portable-restore-events.json') -Encoding UTF8
+          }
+        }
+      }
+    } catch { $warnings.Add('Offline restore event projection unavailable: ' + $_.Exception.GetType().Name) }
+  }
   $zip = [System.IO.Compression.ZipFile]::Open($dest, [System.IO.Compression.ZipArchiveMode]::Create)
   try {
     $files = @()
@@ -1501,7 +1532,7 @@ sys.exit(0)
       # Python sqlite3 backup is added below under the original archive path.
       if ($file.Name -match '(?i)\.(sqlite3?|db)(-wal|-shm|-journal)?$') { continue }
       if (-not $isAccount -and $rel -match '(^|\\)(\.venv[^\\]*|\.vision-(?:env|retired)-[^\\]*|uv-cache|uv-python|node_modules|\.git|\.hf-cache|embedding-runtime|backup-before-reinstall[^\\]*|projects)(\\|$)') { continue }
-      if ((-not $isAccount -or $env:BILI_EXPORT_EXCLUDE_PRIVATE -eq '1') -and $rel -match '(?i)(credential|cookie|token|secret|password|config)') { continue }
+      if ($file.Name -eq 'account-login-pending.json' -or $rel -match '(?i)(credential|cookie|token|secret|password|config)' -or $rel -match '(^|\\)disaster-history(\\|$)') { continue }
       $include = $isAccount -or $file.Name -match '(?i)\.log(\.\d+)?$|\.jsonl$' -or
         $rel -match '^(life-decision-traces|model-invocations|model-usage|mention-diagnostics|meme-diagnostics|read-action-executions|outbound-action-executions|life-agent-events|activity|out|reports)(\\|$)'
       if (-not $include) { continue }
