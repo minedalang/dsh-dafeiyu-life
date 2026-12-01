@@ -4320,7 +4320,12 @@ button.primary:not(:disabled):hover{filter:brightness(1.1)}button:disabled{opaci
 .wizard-head-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px}.wizard-head-actions button{font-size:12px;padding:6px 10px}
 #fs-guided-setup[data-wizard="true"] .guided-steps{margin-bottom:10px}
 #fs-guided-setup .guided-steps.local-guide-steps{display:none!important}
-#fs-wizard-content #headless-journey .headless-stages,#fs-wizard-content #headless-journey h5{display:none}
+#fs-wizard-content #headless-journey h5{display:block;font-size:13px;color:var(--muted);letter-spacing:.02em}
+#fs-wizard-content #headless-journey .headless-stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#fs-wizard-content #headless-journey .headless-stage{padding:9px 10px;min-height:66px}
+#fs-wizard-content #headless-journey .headless-stage strong{font-size:12px}
+#fs-wizard-content #headless-journey .headless-stage span{display:block;font-size:11px;line-height:1.45;margin-top:3px}
+
 #fs-wizard-content .vision-usage-permission:not(.vision-usage-video){display:none}
 #fs-wizard-content #headless-sync-links,#fs-wizard-content .headless-sync-flow{display:none!important}
 #fs-wizard-content #models-memory-usage,#fs-wizard-content #models-memory-test{display:none!important}
@@ -4335,6 +4340,7 @@ button.primary:not(:disabled):hover{filter:brightness(1.1)}button:disabled{opaci
 #fs-wizard-icon{display:grid;place-items:center;background:color-mix(in srgb,var(--action) 13%,var(--panel));border:1px solid color-mix(in srgb,var(--action) 25%,var(--stroke));border-radius:14px;width:46px;height:46px;font-size:24px}
 #fs-guided-setup[data-wizard="true"] .guided-action{padding:0;background:none;margin-bottom:12px;align-items:start}
 #fs-guided-setup[data-wizard="true"] #fs-guide-next-title{font-size:clamp(20px,3vw,27px);line-height:1.35;display:block}
+#fs-guided-setup[data-wizard="true"] #fs-guide-next-title:focus-visible{outline:2px solid var(--action);outline-offset:4px;border-radius:3px}
 #fs-guided-setup[data-wizard="true"] .guided-action p{font-size:14px;line-height:1.6}
 .wizard-content{min-width:0;display:grid;gap:12px}.wizard-content>*{min-width:0;margin:0!important}
 .wizard-page.wizard-arrive{animation:wizard-enter .36s cubic-bezier(.2,.75,.25,1) both}
@@ -4355,9 +4361,20 @@ button.primary:not(:disabled):hover{filter:brightness(1.1)}button:disabled{opaci
 #fs-wizard-content .fs-step h3{margin-top:0}
 
 #fs-wizard-content .wizard-inline-toolbar{display:flex;gap:8px;flex-wrap:wrap;padding:10px 0}
+#fs-wizard-content .wizard-headless-status{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:9px 14px;padding:14px 16px;border:1px solid var(--stroke);border-radius:14px;background:color-mix(in srgb,var(--panel) 94%,var(--ui-teal) 6%)}
+#fs-wizard-content .wizard-headless-status-head{display:flex;align-items:flex-start;gap:11px;min-width:0}
+#fs-wizard-content .wizard-headless-status-icon{display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:11px;background:color-mix(in srgb,var(--ui-teal) 15%,var(--panel));color:var(--ui-teal);font-weight:850}
+#fs-wizard-content .wizard-headless-status-copy{min-width:0}
+#fs-wizard-content .wizard-headless-status-copy strong{display:block;font-size:14px;line-height:1.4}
+#fs-wizard-content .wizard-headless-status-copy p{margin:3px 0 0;font-size:12px;line-height:1.55;color:var(--muted)}
+#fs-wizard-content .wizard-headless-status-providers{grid-column:1/-1;margin:0;padding:8px 10px;border-radius:9px;background:color-mix(in srgb,var(--stroke) 24%,var(--panel));font-size:11px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+#fs-wizard-content .wizard-headless-status-back{grid-column:2;grid-row:1;white-space:nowrap;font-size:12px;padding:7px 10px}
+#fs-wizard-content .wizard-headless-status[data-state="verified"]{border-color:color-mix(in srgb,#27996d 52%,var(--stroke));background:color-mix(in srgb,#39a87d 8%,var(--panel))}
+#fs-wizard-content .wizard-headless-status[data-state="missing"]{border-color:color-mix(in srgb,#d69a37 48%,var(--stroke));background:color-mix(in srgb,#d69a37 7%,var(--panel))}
+#fs-wizard-content .wizard-headless-status[data-state="missing"] .wizard-headless-status-icon{background:color-mix(in srgb,#d69a37 16%,var(--panel));color:#a66a12}
 #fs-guided-setup[data-wizard="true"] .guided-links{display:none}
 #fs-guided-setup[data-wizard="true"] .guided-steps li[data-state="current"]{animation:none}
-@media(max-width:620px){.wizard-footer button{flex:1 1 auto}.wizard-footer #fs-wizard-exit{margin-left:0}.wizard-content .headless-sync-board{grid-template-columns:1fr!important}.wizard-content .headless-sync-flow,.wizard-content .headless-sync-links{display:none!important}#fs-guided-setup[data-wizard="true"] .guided-steps{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}#fs-guided-setup[data-wizard="true"] .guided-steps li{padding:6px;flex-direction:column;gap:3px;text-align:center}#fs-guided-setup[data-wizard="true"] .guided-steps li>div{display:block}.wizard-content .fields{grid-template-columns:1fr!important}}
+@media(max-width:620px){.wizard-footer button{flex:1 1 auto}.wizard-footer #fs-wizard-exit{margin-left:0}.wizard-content .headless-sync-board{grid-template-columns:1fr!important}.wizard-content .headless-sync-flow,.wizard-content .headless-sync-links{display:none!important}#fs-guided-setup[data-wizard="true"] .guided-steps{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}#fs-guided-setup[data-wizard="true"] .guided-steps li{padding:6px;flex-direction:column;gap:3px;text-align:center}#fs-guided-setup[data-wizard="true"] .guided-steps li>div{display:block}.wizard-content .fields{grid-template-columns:1fr!important}#fs-wizard-content #headless-journey .headless-stages{grid-template-columns:1fr}#fs-wizard-content .wizard-headless-status{grid-template-columns:minmax(0,1fr)}#fs-wizard-content .wizard-headless-status-back{grid-column:1;grid-row:auto;width:100%}}
 @media(prefers-reduced-motion:reduce){.wizard-page.wizard-arrive{animation:none!important}#fs-guided-setup .guided-track span{transition:none!important}}
 /* First-run layout: two columns when the connector column is hidden. */
 #fs-wizard-content .headless-sync-board{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
