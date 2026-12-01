@@ -32,6 +32,8 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/api/bili-duty'
+    // Non-secret routing hint; real browser owner HTML is still checked on every launch.
+    const manageBrowserReadyOrigin={current:''}
     /* ⚠️ 原来 jget/jpost 直接 .json()、从不看 res.ok ⇒ HTTP 500 的 {ok:false,error}
      *    会被调用方当成「已保存 / 成功」，绿色提示把故障盖掉。（2026-10-16 审查修） */
     const asJson = async (res) => {
@@ -570,7 +572,7 @@ window.__ModuleLoader__.load({
         const link=document.createElement('a');link.href=href;link.target='_blank';link.rel='noopener noreferrer';link.referrerPolicy='no-referrer';link.hidden=true
         document.body.appendChild(link);try{link.click()}finally{link.remove()}
       }
-      const tryOfficialBrowserLogin = async (origin, signal) => {
+      const tryOfficialBrowserLogin = async (origin, signal, fragment = '') => {
         try {
           const raw=await pairingRpc('loginUrl',{},AbortSignal.any([signal,AbortSignal.timeout(4000)]))
           signal.throwIfAborted()
@@ -579,6 +581,7 @@ window.__ModuleLoader__.load({
           // Do not rewrite a credential for another authority, accept extra
           // query parameters, or forward it to a custom/plugin route.
           if(login.origin!==origin||login.pathname!=='/'||login.username||login.password||login.hash||login.searchParams.getAll('token').length!==1||!login.searchParams.get('token')||Array.from(login.searchParams.keys()).length!==1)return false
+          if(fragment)login.hash=fragment // presentation only, not a new token endpoint
           openExternalManagementLink(login.href)
           return true
         }catch {return false} // never surface a credential-bearing exception
@@ -639,17 +642,28 @@ window.__ModuleLoader__.load({
             if(result.ok!==true||result.openIn!=='external-browser'||result.path!==target||!['http:','https:'].includes(external.protocol)||!['127.0.0.1','localhost','[::1]'].includes(external.hostname)||external.username||external.password||external.pathname+external.search+external.hash!==target.replace('/manage','/browser'))throw Error('未取得可信本机浏览器入口')
             pairAbort.current?.abort();setPairCode('');setPairResult('');setManageBrowser({origin:external.origin,tab:safeTab,anchor:safeAnchor})
             // Browser first: the existing cookie is only visible to that browser.
-            // Official login remains a separate root exchange, only after 401.
+            // Official login stays at the Host root; an index handoff may reuse the same tab.
             const probeId=typeof result.probeId==='string'&&/^[a-f0-9-]{36}$/i.test(result.probeId)?result.probeId:''
             if(probeId){external.searchParams.set('probe',probeId);external.searchParams.set('hold','1')}
-            openExternalManagementLink(external.href)
-            setManageNotice('正在检查浏览器授权…')
+            // On a new Host authority (Desktop normally allocates a new port),
+            // use the official login URL once. Its fragment survives the 303
+            // to the authenticated index and immediately navigates the same tab.
+            // Known working authority still probes existing browser cookies first.
+            let direct=false
+            if(probeId&&result.singleTab===true&&manageBrowserReadyOrigin.current!==external.origin){
+              const fragment=new URLSearchParams({ 'dafeiyu-manage':'1',probe:probeId })
+              if(safeTab)fragment.set('tab',safeTab)
+              if(safeAnchor)fragment.set('anchor',safeAnchor)
+              direct=await tryOfficialBrowserLogin(external.origin,controller.signal,fragment.toString())
+            }
+            if(!direct)openExternalManagementLink(external.href)
+            setManageNotice(direct?'正在通过 DSH 官方授权进入同一管理中心标签…':'正在检查浏览器授权…')
             if(probeId){
               clearTimeout(timeout);timeout=setTimeout(()=>controller.abort(),60000)
               let state='unavailable'
               try{state=await waitForBrowserProbe(probeId,controller.signal)}catch{/* clean browser guide remains available */}
               if(controller.signal.aborted)return
-              if(state==='needs-login'){
+              if(state==='needs-login'&&!direct){
                 if(await tryOfficialBrowserLogin(external.origin,controller.signal)){
                   setManageNotice('DSH 授权已打开，正在等待浏览器完成登录…')
                   try{state=await waitForBrowserProbe(probeId,controller.signal)}catch{state='unavailable'}
@@ -659,7 +673,8 @@ window.__ModuleLoader__.load({
               if(state==='ready'||state==='ready-in-place'){
                 // A first-probe owner response navigates the original tab.
                 // After the root exchange, keep the existing last-open fallback.
-                if(state==='ready')openExternalManagementLink(new URL(target,external.origin).href)
+                if(state==='ready'&&!direct)openExternalManagementLink(new URL(target,external.origin).href)
+                manageBrowserReadyOrigin.current=external.origin
                 setManageNotice('授权成功，已打开大肥鱼管理中心。')
                 return
               }
@@ -1004,12 +1019,12 @@ window.__ModuleLoader__.load({
         const labels={unbound:'尚未绑定','credential-missing':'缺少凭证','uid-mismatch':'身份不匹配','login-staged':'登录待确认','restart-required':'必须重启 DSH','review-required':'等待权限复核','restore-review-required':'恢复后等待权限复核',ready:'账号已就绪'}
         return h('div',{'data-bd-sec':'',style:{border:'1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.24))',borderRadius:'12px',padding:'12px'}},
           h('div',{'data-bd-label':''},'B站账号安全恢复 · 管理中心打不开时可在此操作'),
-          h('div',{'data-bd-note':''},'状态：'+(labels[a.reason]||a.reason)+' · 当前 UID：'+(a.activeUid||'未绑定')+' · 待确认 UID：'+(a.pendingUid||'无')),
+          h('div',{'data-bd-note':''},(a.restoreReview&&a.pendingUid?'恢复期间已有待确认登录；有效凭据无需重复扫码。确认绑定后按实际提示重启并复核。可取消后重新扫码。 ':a.restoreReview&&canResume?'无需再次扫码或重启；在线核验并复核授权。 ':'')+'状态：'+(labels[a.reason]||a.reason)+' · 当前 UID：'+(a.activeUid||'未绑定')+' · 待确认 UID：'+(a.pendingUid||'无')),
           h('div',{'data-bd-row':''},
             a.pendingUid?h('button',{'data-bd-btn':'',disabled:!!busy,onClick:()=>recoverAccount('confirm')},'核验并确认 UID '+a.pendingUid):null,
             a.pendingUid?h('button',{'data-bd-btn':'',disabled:!!busy,onClick:()=>recoverAccount('cancel')},'取消待确认扫码'):null,
             canResume?h('button',{'data-bd-btn':'',disabled:!!busy,onClick:()=>recoverAccount('resume')},'已复核权限，恢复账号'):null,
-            a.blocked&&!a.pendingUid&&!a.restartRequired&&!canResume&&st.venvReady?h('button',{'data-bd-btn':'',disabled:!!busy||!!login,onClick:onLoginStart},'重新扫码登录'):null,
+            a.blocked&&!a.pendingUid&&!a.restartRequired&&(!canResume||a.restoreReview)&&st.venvReady?h('button',{'data-bd-btn':'',disabled:!!busy||!!login,onClick:onLoginStart},'重新扫码登录'):null,
             !a.blocked&&st?.onboarding?.biliVerified!==true?h('button',{'data-bd-btn':'',disabled:!!busy,onClick:()=>recoverAccount('verify')},'验证 B站登录'):null,
             h('button',{'data-bd-btn':'',disabled:!!busy,onClick:()=>recoverAccount('refresh')},'刷新账号状态')),
           login?.qr?h('img',{src:login.qr,alt:'B站登录二维码',style:{width:'180px',maxWidth:'100%'}}):null,
@@ -1062,8 +1077,8 @@ window.__ModuleLoader__.load({
             h('div',{'data-bd-row':'',style:{marginTop:'12px'}},
               pending?h('button',{type:'button','data-bd-btn':'',disabled:!!maintenance.cancelRequested||busy==='migration-cancel'||(restoring&&!maintenance.canCancel),onClick:cancel},
                 maintenance.cancelRequested?'等待安全取消…':restoring?(maintenance.status==='waiting'?'后悔 · 取消预约':'后悔 · 停止恢复'):'取消迁移'):null,
-              h('button',{type:'button','data-bd-btn':'',onClick:()=>onOpenManage('','',true)},restoring?'查看恢复等待页 ↗':'查看迁移等待页 ↗')),
-            h('div',{'data-bd-note':'',style:{marginTop:'10px'}},restoring?('原目录整体保留供回退。最终切换前可请求安全停止；进入原子切换后不可强制中断。'+(pending&&maintenance.offlineStatusPath?' 请完全退出 DSH，在资源管理器打开：'+maintenance.offlineStatusPath:'')):'原数据保留，绝不拿未完成的副本接管缓存；取消不能中断已进入最终提交的步骤。')))
+              h('button',{type:'button','data-bd-btn':'',onClick:()=>onOpenManage('','',true)},restoring?'查看维护状态 ↗':'查看迁移等待页 ↗'),restoring&&maintenance.offlineStatusPath?h('button',{type:'button','data-bd-btn':'',onClick:async()=>{try{const r=await jpost('/migration/open-status',{});if(!r?.ok)throw Error('无法打开');setMsg('已请求打开独立恢复助手。恢复完成前请完全退出 DSH。')}catch{setMsg('请用资源管理器打开下方离线进度文件。')}}},'打开独立恢复助手 ↗'):null),
+            h('div',{'data-bd-note':'',style:{marginTop:'10px'}},restoring?('原目录整体保留供回退。最终切换前可请求安全停止；进入原子切换后不可强制中断。'+(pending&&maintenance.offlineStatusPath?' ⚠ 恢复完成前不要启动 DSH；如果误启动请立即完全退出。离线助手路径：'+maintenance.offlineStatusPath:'')):'原数据保留，绝不拿未完成的副本接管缓存；取消不能中断已进入最终提交的步骤。')))
       }
       if (!cfg) {
         if(fails<3)return h('div',{'data-bd-page':'',role:'status','aria-live':'polite',style:{padding:'24px 12px',display:'flex',alignItems:'center',justifyContent:'center'}},

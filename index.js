@@ -90,9 +90,9 @@ import {inspectExternalLifeCopy} from './lib/storage-external-life-retired.mjs'
 import {queueModelCleanup,readCleanupJob} from './lib/storage-cleanup-queue.mjs'
 import {queueDomainMigration,readMigrationJob,readMigrationCancellation,requestMigrationCancellation,assertMigrationStartupSafe} from './lib/storage-migration-queue.mjs'
 import {withDurableFileLockAsync} from './lib/durable-file-lock.mjs'
-import {portableDisasterPreview,queuePortableDisaster,readPortableDisasterJob,reconcilePortableDisasterJob,cancelPortableDisaster,portableDisasterNeedsMaintenance,canStopPortableDisaster,portableDisasterStopRequested,offlineReservationLock} from './lib/portable-disaster-queue.mjs'
+import {portableDisasterPreview,queuePortableDisaster,readPortableDisasterJob,reconcilePortableDisasterJob,cancelPortableDisaster,portableDisasterNeedsMaintenance,openPortableDisasterStatus,canStopPortableDisaster,portableDisasterStopRequested,offlineReservationLock} from './lib/portable-disaster-queue.mjs'
 import {registerMigrationMaintenance} from './lib/storage-migration-maintenance.mjs'
-import {managementOwnerStatus,managementAuthError,explicitManagementIntent,managementPath,managementBrowserUrl,managementBrowserLanding,createManagementBrowserProbes} from './lib/management-host-auth.mjs'
+import {managementOwnerStatus,managementAuthError,explicitManagementIntent,managementPath,managementBrowserUrl,managementBrowserLanding,createManagementBrowserProbes,managementIndexHandoff} from './lib/management-host-auth.mjs'
 import {storageTargetSuggestions} from './lib/storage-platform.mjs'
 import {storageArchiveInventory} from './lib/storage-archive-inventory.mjs'
 import {readLifeReturnEvidence} from './lib/storage-life-return-evidence.mjs'
@@ -7442,6 +7442,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
 
   const growthGenerating = new Set()
   const managementBrowserProbes=createManagementBrowserProbes()
+  let managementIndexHandoffAvailable=false
+  // Optional official Host index hook; unsupported hosts keep the proven guide.
+  if(typeof ctx.webServer?.tapIndex==='function')try{
+    ctx.effect(()=>{const dispose=ctx.webServer.tapIndex(managementIndexHandoff);managementIndexHandoffAvailable=true;return ()=>{managementIndexHandoffAvailable=false;if(typeof dispose==='function')dispose();else dispose?.dispose?.()}},'bili-duty: 管理中心单页导航')
+  }catch{/* compatibility fallback */}
   const sendJson = (res, code, obj) => {
     res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' })
     res.end(JSON.stringify(obj))
@@ -10063,18 +10068,20 @@ logger:{warn:m=>log('社交意图：'+m)}
       res.setHeader?.('Cache-Control','no-store')
       try{
         const action=path.split('/').pop()
-        if(req.method==='GET'&&action==='status'){const job=reconcilePortableDisasterJob(stateDir);return sendJson(res,200,{ok:true,job:{...job,canCancel:canStopPortableDisaster(job),cancelRequested:['waiting','running'].includes(job.status)&&portableDisasterStopRequested(stateDir,job.id)},migrationPending:migrationPending()})}
+        if(req.method==='GET'&&action==='status'){const {localAccountChoice:privateChoice,...job}=reconcilePortableDisasterJob(stateDir);return sendJson(res,200,{ok:true,job:{...job,canCancel:canStopPortableDisaster(job),cancelRequested:['waiting','running'].includes(job.status)&&portableDisasterStopRequested(stateDir,job.id)},migrationPending:migrationPending()})}
         if(req.method!=='POST')return sendJson(res,405,{ok:false,error:'恢复请求方法不支持'})
+        if(action==='open-status')return sendJson(res,200,await openPortableDisasterStatus(stateDir))
         if(action==='cancel'){const body=await readBackupBody(req,2048);return sendJson(res,200,cancelPortableDisaster(stateDir,body.id))}
         if(!['preview','schedule'].includes(action))return sendJson(res,404,{ok:false,error:'未知恢复操作'})
         const body=await readBackupBody(req,320_000_000),preview=portableDisasterPreview(stateDir,body.business||null,body.memory||null,body.scope||'disaster')
-        if(action==='preview')return sendJson(res,200,{ok:true,preview})
+        if(action==='preview'){const a=accountBinding.status();return sendJson(res,200,{ok:true,preview:{...preview,localAccountUid:preview.scope==='disaster'&&a.reason==='ready'?a.activeUid:''}})}
         if(body.confirmed!==true||body.revision!==preview.revision)throw Error('请先核验并确认覆盖风险')
         if(autoBackupBusy||manualBackupBusy||portableRestoreBusy||disasterPending()||migrationPending()||storageModelVerificationBusy)throw Error('已有备份、恢复、迁移或模型实测，请先等待结算')
         portableRestoreBusy=true;disasterScheduling=true
         try{
+          const localAccountChoice=body.reuseLocalAccount===true&&preview.scope==='disaster'?await accountBinding.prepareRestoreLogin(body.localAccountUid):null
           await persistCfg({masterEnabled:false});syncPauseState(true);cancelActiveDuty();lifeSocialShadow.revoke()
-          const result=queuePortableDisaster({root:stateDir,business:body.business||null,memory:body.memory||null,revision:body.revision,confirmed:true,scope:body.scope||'disaster',workerScript:join(pluginDir,'tools','cold-maintenance.mjs')})
+          const result=queuePortableDisaster({root:stateDir,localAccountChoice,business:body.business||null,memory:body.memory||null,revision:body.revision,confirmed:true,scope:body.scope||'disaster',workerScript:join(pluginDir,'tools','cold-maintenance.mjs')})
           return sendJson(res,202,result)
         }finally{portableRestoreBusy=false;disasterScheduling=false}
       }catch(e){return sendJson(res,409,{ok:false,error:String(e?.message||e).slice(0,240)})}
@@ -13028,7 +13035,7 @@ logger:{warn:m=>log('社交意图：'+m)}
             const url=managementBrowserUrl(ctx.webServer,body?.tab,body?.anchor),origin=new URL(url).origin
             if(typeof body?.probeId==='string')return sendJson(res,200,{ok:true,state:managementBrowserProbes.take(body.probeId,origin)})
             const probeId=body?.browserProbe===true?managementBrowserProbes.begin(origin):null
-            return sendJson(res,200,{ok:true,path,openIn:'external-browser',url,...(probeId?{probeId}:{})})
+            return sendJson(res,200,{ok:true,path,openIn:'external-browser',url,...(probeId?{probeId,singleTab:managementIndexHandoffAvailable}:{})})
           }
           catch{return sendJson(res,503,{ok:false,error:'宿主未提供可信本机浏览器地址，请在 DSH 内打开'})}
         }
@@ -13312,7 +13319,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       return sendJson(res,200,accountBinding.cancel())
     if (req.method === 'POST' && path === '/api/bili-duty/account/resume') {
       const body=await readBody(req)
-      return sendJson(res,200,{ok:true,...accountBinding.resume({expectedUid:body.uid})})
+      return sendJson(res,200,{ok:true,...await accountBinding.resumeVerified({expectedUid:body.uid})})
     }
 
     if (req.method === 'POST' && path === '/api/bili-duty/login/start') {

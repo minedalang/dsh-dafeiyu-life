@@ -327,11 +327,11 @@ test('running restore stops at the pre-switch checkpoint and retains original id
    const j=readPortableDisasterJob(root);if(!requested&&j.status==='running'&&j.phase==='verify'){requested=true;assert.equal(cancelPortableDisaster(root,j.id).requested,true)}return {ok:true}
   }})
   assert.equal(requested,true);assert.equal(stopped.cancelled,true);assert.equal(readPortableDisasterJob(root).status,'cancelled');assert.equal(fs.readFileSync(join(root,'original.txt'),'utf8'),'original bytes');assert.equal(JSON.parse(fs.readFileSync(join(root,'character-identity.json'))).id,b);assertColdRestoreClear(root)
-  const next=queuePortableDisaster(args);let denied=false
-  const completed=await runPortableDisasterJob({root,jobId:next.id,isAlive:()=>false,inspectProcesses:()=>{
-   const j=readPortableDisasterJob(root);if(j.phase==='verify-live'){assert.throws(()=>cancelPortableDisaster(root,j.id),/最终切换/);denied=true}return {ok:true}
+  const next=queuePortableDisaster(args);let denied=false,reopened=false,waits=0
+  const completed=await runPortableDisasterJob({root,jobId:next.id,isAlive:()=>false,pauseSync:ms=>{assert.equal(ms,2000);waits++;},inspectProcesses:()=>{
+   const j=readPortableDisasterJob(root);if(j.phase==='verify'&&!reopened){reopened=true;return {ok:false,conflictProcesses:[{name:'DSH maintenance',pid:12345}]}}if(j.phase==='verify-live'){assert.throws(()=>cancelPortableDisaster(root,j.id),/最终切换/);denied=true}return {ok:true}
   }})
-  assert.equal(denied,true);assert.equal(completed.ok,true);assert.equal(readPortableDisasterJob(root).status,'completed');assert.equal(JSON.parse(fs.readFileSync(join(root,'character-identity.json'))).id,a)
+  assert.equal(denied,true);assert.equal(reopened,true);assert.equal(waits,1);assert.equal(completed.ok,true);assert.equal(readPortableDisasterJob(root).status,'completed');assert.equal(JSON.parse(fs.readFileSync(join(root,'character-identity.json'))).id,a)
  }finally{fs.rmSync(temp,{recursive:true,force:true})}
 })
 
@@ -442,7 +442,7 @@ test('dev174 Windows switch retries only transient errors while paths and transa
 test('dev174 maintenance lease is a blocker, and offline status and events do not copy private reasons',async()=>{
  const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
  const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs')
- const {portableDisasterPreview,queuePortableDisaster,inspectPortableDisasterProcesses,writeDisasterMaintenanceLease,cancelPortableDisaster,canStopPortableDisaster}=await import('../lib/portable-disaster-queue.mjs')
+ const {portableDisasterPreview,queuePortableDisaster,inspectPortableDisasterProcesses,writeDisasterMaintenanceLease,cancelPortableDisaster,canStopPortableDisaster,openPortableDisasterStatus}=await import('../lib/portable-disaster-queue.mjs')
  const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-offline-status-')),root=join(tmp,'live'),id='11111111-1111-4111-8111-111111111111'
  try{
   fs.mkdirSync(root);fs.writeFileSync(join(root,'character-identity.json'),JSON.stringify({version:1,id,createdAt:1000}));const memory=createLifeMemoryBackup(root),preview=portableDisasterPreview(root,null,memory)
@@ -450,7 +450,8 @@ test('dev174 maintenance lease is a blocker, and offline status and events do no
   writeDisasterMaintenanceLease(root,{jobId:q.id,token:'local-test-secret-token',pid:91233});const scan=opts=>{assert.equal(opts.ignorePid,undefined);return {ok:true,conflicts:[],conflictProcesses:[]}}
   assert.equal(inspectPortableDisasterProcesses(root,q.id,{scan,isAlive:()=>true}).ok,false);assert.equal(inspectPortableDisasterProcesses(root,q.id,{scan,isAlive:()=>false}).ok,true)
   assert.equal(canStopPortableDisaster({status:'running',phase:'switch-wait',safeStop:true}),true);assert.equal(canStopPortableDisaster({status:'running',phase:'switch',safeStop:true}),false)
-  const page=fs.readFileSync(q.offlineStatusPath,'utf8');assert.match(page,/http-equiv="refresh"/);assert.match(page,/请保持 DSH 完全退出/);assert.doesNotMatch(page,/local-test-secret-token/);assert.equal(join(root,'..'),tmp)
+  const page=fs.readFileSync(q.offlineStatusPath,'utf8');assert.match(page,/http-equiv="refresh"/);assert.match(page,/请保持 DSH 完全退出/);assert.doesNotMatch(page,/local-test-secret-token/);assert.equal(join(root,'..'),tmp);assert.match(page,/最后记录（本机时间）/);assert.match(page,/<time datetime="[^"]+Z" title="UTC /);assert.match(page,/恢复中请勿启动 DSH/);
+  const {EventEmitter}=await import('node:events');let opened;await openPortableDisasterStatus(root,{platform:'win32',spawnImpl:(exe,args,opts)=>{opened={exe,args,opts};const child=new EventEmitter();child.unref=()=>{};queueMicrotask(()=>child.emit('spawn'));return child}});assert.deepEqual(opened.args,[q.offlineStatusPath]);assert.equal(opened.opts.shell,false);assert.equal(opened.opts.cwd,tmp);
   cancelPortableDisaster(root,q.id);assert.match(fs.readFileSync(q.offlineStatusPath,'utf8'),/已取消/);const events=JSON.parse(fs.readFileSync(root+'.portable-disaster-events.json','utf8'));assert.equal(events.events.at(-1).status,'cancelled');assert.doesNotMatch(JSON.stringify(events),/local-test-secret-token|currentCharacterId|sources/)
  }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 })
@@ -468,4 +469,29 @@ test('dev174 real portable restore retries first rename and reverts when activat
   const phases=[];attempts=0;const result=restorePortableDisaster({...args,progress:(phase,detail)=>phases.push([phase,detail]),switchRetry:{platform:'win32',pause:()=>{},rename:(from,to)=>{if(from===root&&++attempts===1)throw error();fs.renameSync(from,to)}}})
   assert.equal(result.ok,true);assert.equal(attempts,2);assert.ok(phases.some(([p,d])=>p==='switch-wait'&&d.errorCode==='EPERM'));assert.equal(fs.readFileSync(join(result.safeguardPaths[0],'original.txt'),'utf8'),'keep');assertColdRestoreClear(root)
  }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+})
+
+
+test('dev175 owner preconfirms matching local login before restore and online review needs no second restart',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
+ const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs'),{restorePortableDisaster}=await import('../lib/cold-state-snapshot.mjs'),{createAccountBinding}=await import('../lib/account-binding.mjs')
+ const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-preconfirm-')),src=join(tmp,'source'),root=join(tmp,'target'),memory=join(tmp,'memory.json')
+ const make=(dir,verifier=async c=>({uid:c.dedeuserid,username:'fixture'}))=>createAccountBinding({dataDir:dir,verifier})
+ try{
+  fs.mkdirSync(src);fs.mkdirSync(root);const old=make(src).characterId();fs.writeFileSync(memory,JSON.stringify(createLifeMemoryBackup(src)))
+  fs.writeFileSync(join(root,'bili_credential.json'),JSON.stringify({dedeuserid:'12345',sessdata:'fixture-session',bili_jct:'fixture-csrf',buvid3:'fixture'}));const account=make(root),current=account.characterId();
+  await assert.rejects(()=>account.prepareRestoreLogin('99999'),/账号已变化/);const choice=await account.prepareRestoreLogin('12345');
+  const args={root,memory,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})};
+  assert.throws(()=>restorePortableDisaster({...args,localAccountChoice:{...choice,digest:'0'.repeat(64)}}),/登录已变化/);assert.equal(make(root).characterId(),current);
+  const result=restorePortableDisaster({...args,localAccountChoice:choice});assert.equal(result.localLoginPreconfirmed,true);assert.equal(result.localLoginStaged,false);
+  const restarted=make(root);assert.equal(restarted.characterId(),old);assert.equal(restarted.status().reason,'restore-review-required');assert.equal(restarted.status().restartRequired,false);assert.equal(restarted.status().pendingUid,'');assert.equal(restarted.status().activeUid,'12345');assert.equal(restarted.legacyOriginalAccount(),false);
+  const invalid=make(root,async()=>({uid:'99999'}));await assert.rejects(()=>invalid.resumeVerified({expectedUid:'12345'}),/在线核验未通过/);assert.ok(fs.existsSync(join(root,'restore-freeze.json')));
+  await restarted.resumeVerified({expectedUid:'12345'});assert.equal(restarted.status().reason,'ready');assert.equal(fs.existsSync(join(root,'restore-freeze.json')),false)
+ }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+})
+
+
+test('dev175 recovery warning and local account choice are reachable from actual management and maintenance UI',()=>{
+ for(const id of ['disaster-local-account','disaster-local-account-text','disaster-offline-open','restore-reservation-offline'])assert.ok(html.includes(`id="${id}"`),id)
+ assert.match(html,/恢复完成前不要重新启动/);assert.match(ui,/reuseLocalAccount:\$\('disaster-local-account'\)\.checked/);assert.match(ui,/disaster-local-account-row'\)\.hidden=!p\.localAccountUid/);assert.match(ui,/\/disaster-restore\/open-status/);assert.match(host,/accountBinding\.resumeVerified/);assert.match(source('lib/migration-wait.js'),/api\+'\/open-status'/)
 })
