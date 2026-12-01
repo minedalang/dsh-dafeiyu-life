@@ -532,3 +532,29 @@ test('独立人生备份只检查其自身范围，保留撤销账本与私密�
   await assert.rejects(createLifeMemoryBackupWithProgress(root,()=>{}),/备份目录存在链接或非目录节点/)
  }finally{rmSync(root,{recursive:true,force:true})}
 })
+
+
+test('逐条保留证明允许修复无关意外缺失，拒绝被淘汰或证据不连续的经历',()=>{
+ const root=temp(),tag='a'.repeat(16),characterId='11111111-1111-4111-8111-111111111111',now=Date.now(),options={sameCharacter:true,accountTag:tag,now:now+1000};let clock=now-2000
+ const gateway=createLifeMemoryGateway({dataDir:root,getAccountTag:()=>tag,now:()=>clock})
+ try{
+  put(root,'character-identity.json',{version:1,id:characterId,createdAt:1});put(root,'detail-protection/revocations-v1.json',{version:1,ids:[]})
+  gateway.recordEvents(['one','two','three'].map((key,i)=>({kind:'watch',key,bvid:['BV1pXHK6mE6z','BV1pXHK6mE6y','BV1pXHK6mE6x'][i],title:key,time:clock,accountTag:tag})))
+  const name='life-memory/episodic.json',old=JSON.parse(readFileSync(join(root,name),'utf8')),lost=old.episodes[0],evicted=old.episodes[1],incoming=createLifeMemoryBackup(root)
+  const live=structuredClone(old);live.episodes=live.episodes.filter(e=>e.id!==lost.id&&e.id!==evicted.id);const h=live.healthEvents.at(-1);h.retentionWitness={evictedFrom:h.evicted,evictedIds:[evicted.id],naturallyForgottenFrom:h.naturallyForgotten,naturallyForgottenIds:[]};h.evicted++
+  put(root,name,live);put(root,'detail-protection/revocations-v1.json',{version:1,ids:[evicted.id]})
+  const current=createLifeMemoryBackup(root),plan=planMissingPublicEpisodes(current,incoming,options);assert.deepEqual(plan.rows.map(e=>e.id),[lost.id],plan.reason)
+  const preview=previewPortableMemoryRepair(current,incoming,'scope',options);assert.equal(repairMissingPublicEpisodes(root,incoming,options,preview.revision,'scope'),1)
+  assert.ok(!JSON.parse(readFileSync(join(root,name),'utf8')).episodes.some(e=>e.id===evicted.id))
+  const invalid=structuredClone(live);invalid.healthEvents.at(-1).retentionWitness.evictedIds=[];put(root,name,invalid);assert.equal(planMissingPublicEpisodes(createLifeMemoryBackup(root),incoming,options).rows.length,0)
+  put(root,name,live);put(root,'detail-protection/revocations-v1.json',{version:1,ids:[]});assert.equal(planMissingPublicEpisodes(createLifeMemoryBackup(root),incoming,options).rows.length,0)
+ }finally{gateway.close();rmSync(root,{recursive:true,force:true})}
+})
+
+test('生产记忆衰减实际写入逐条证据，而健康投影不返回经历身份',async()=>{
+ const {readRetentionWitness}=await import('../lib/life-memory-gateway.mjs'),root=temp(),tag='a'.repeat(16);let clock=Date.now();const gateway=createLifeMemoryGateway({dataDir:root,getAccountTag:()=>tag,now:()=>clock})
+ try{
+  gateway.recordEvents([{kind:'watch',key:'old-watch',bvid:'BV1pXHK6mE6z',title:'old-watch',time:clock,accountTag:tag}]);const name='life-memory/episodic.json',first=JSON.parse(readFileSync(join(root,name),'utf8')),id=first.episodes[0].id
+  clock+=180*86400000;gateway.decay();const after=JSON.parse(readFileSync(join(root,name),'utf8'));assert.equal(after.episodes[0].stage,'forgotten');assert.deepEqual(readRetentionWitness(after.healthEvents.at(-1)).naturallyForgottenIds,[id]);assert.ok(!JSON.stringify(gateway.status()).includes('retentionWitness'))
+ }finally{gateway.close();rmSync(root,{recursive:true,force:true})}
+})
