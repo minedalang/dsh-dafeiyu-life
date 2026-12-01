@@ -35,6 +35,24 @@ test('one-click verifier loads migrated Whisper snapshot and requires a real 102
  assert.equal(result.checks.vision.notApplicable,true)
  assert.equal(findLocalWhisperModel({root,model:'small'}),calls[0].modelDir)
 }))
+
+test('core-only installation can verify its current Whisper and Embedding runtime before external migration',async()=>{
+ const temp=mkdtempSync(join(tmpdir(),'oneclick-core-runtime-')),root=join(temp,'bili-duty')
+ try{
+  put(join(root,'.hf-cache','hub','models--Systran--faster-whisper-small','snapshots','core-snapshot','model.bin'),'core-weight')
+  put(join(root,'.hf-cache','hub','models--Systran--faster-whisper-small','snapshots','core-snapshot','config.json'),'{}')
+  put(join(root,'embedding-runtime','Qwen3-Embedding-0.6B-Q8_0.gguf'),'core-embedding')
+  const runtime={paths:{root:storageDataPath(root,'embedding-runtime')},status:()=>({server:{ready:false}}),start:async()=>{},embedQuery:async()=>new Float32Array(1024).fill(.25),stopAndWait:async()=>{}}
+  const calls=[]
+  const result=await verifyRelocatedModelRuntime({root,asrPython:process.execPath,embeddingRuntime:runtime,
+   pythonProbe:async x=>{calls.push(x);return {ok:true,reason:'core test probe'}},visionEnabled:false})
+  assert.equal(result.ready,true,JSON.stringify(result.checks))
+  assert.equal(result.storageMode,'core');assert.equal(result.storageLabel,'核心运行区');assert.equal(result.target,root)
+  assert.equal(calls.length,1);assert.equal(calls[0].modelDir,join(root,'.hf-cache','hub','models--Systran--faster-whisper-small','snapshots','core-snapshot'))
+  assert.equal(findLocalWhisperModel({root,model:'small'}),calls[0].modelDir)
+ }finally{rmSync(temp,{recursive:true,force:true})}
+})
+
 test('current runtime verification uses an external custom Whisper without certifying migration',()=>withMigration(async({root,temp})=>{
  const custom=join(temp,'custom Whisper');put(join(custom,'model.bin'),'weight');put(join(custom,'config.json'),'{}')
  const calls=[],base={root,asrPython:process.execPath,asrModelPath:custom,embeddingRuntime:fakeEmbed(root),

@@ -58,6 +58,14 @@ test('V2 storage loader renders the actual core/model paths and reports read err
   assert.equal(failed.$('storage-overview').dataset.state,'danger')
 })
 
+
+test('model runtime verification stays enabled on a clean core-only layout before large-data migration',async()=>{
+ const h=storageHarness({currentDir:'C:/core',largeDataV2:{configured:false,target:null},migrationJob:{status:'idle'},usage:{buckets:[]}})
+ await h.load()
+ assert.equal(h.$('storage-retained-model-check').disabled,false)
+ assert.equal(h.$('storage-retained-model-check').dataset.readinessDisabled,'false')
+})
+
 test('V2 actual model runtime verification is independent from retired old-copy cleanup routes',()=>{
   const runtime=server.slice(server.indexOf("if(path==='/api/bili-duty/storage/verify-model-runtime')"),
     server.indexOf("if(path==='/api/bili-duty/storage/review-model-vision')"))
