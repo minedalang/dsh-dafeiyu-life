@@ -1628,6 +1628,7 @@ input[type="file"]{box-sizing:border-box;max-width:100%;min-width:0;width:100%;m
 input[type="file"]::file-selector-button{font:inherit;color:inherit;border:0;border-radius:6px;padding:7px 11px;margin-right:9px;background:rgba(127,127,127,.15);cursor:pointer}
 input[type="file"]:focus-visible{outline:2px solid currentColor;outline-offset:2px}input[type="file"]:disabled{opacity:.55;cursor:default}
 .model-import-row{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap;margin:6px 0}.model-import-row input[type="file"]{flex:1 1 210px;width:auto}.model-import-row button{min-height:40px;white-space:normal;margin:0}.restore-job-card{display:flex;gap:12px;align-items:center;padding:12px;border:1px solid var(--line,#84909a);border-radius:10px;margin-bottom:10px}.restore-job-card p{margin:4px 0 0}.restore-job-spin{width:20px;height:20px;flex:none;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:restore-spin .9s linear infinite}@keyframes restore-spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.restore-job-spin{animation:none}}.restore-job-spin[hidden],#disaster-source-form[hidden],#restore-reservation-banner[hidden]{display:none!important}
+#disaster-restore-dialog{width:min(760px,calc(100vw - 24px));max-width:calc(100vw - 24px);margin:auto}#disaster-restore-dialog .backup-restore-scroll{width:100%;box-sizing:border-box}#disaster-source-form{display:grid;gap:12px;min-width:0}#disaster-source-form>label:not(.disaster-confirm-row){display:flex;flex-direction:column;align-items:stretch;gap:7px;margin:0;padding:12px;border:1px solid var(--stroke);border-radius:12px;background:var(--panel);min-width:0}#disaster-source-form>label input[type=file]{width:100%;max-width:100%;min-width:0;flex:none;margin:0}#disaster-source-form>p{margin:0;line-height:1.6;color:var(--muted)}#disaster-preview{justify-self:start}#disaster-preview-result{margin:0;min-width:0;overflow-wrap:anywhere}#disaster-source-form .disaster-confirm-row{display:flex;align-items:flex-start;gap:9px;margin:0;padding:12px;border:1px solid var(--stroke);border-radius:10px;line-height:1.6}#disaster-restore-dialog .confirm-footer{flex-wrap:wrap;margin-top:10px}@media(max-width:600px){#disaster-restore-dialog .confirm-footer button{flex:1 1 auto;white-space:normal}}
 </style>
 <script defer src="/api/bili-duty/manage.js"></script>
 <style>
@@ -3879,7 +3880,7 @@ POST   /api/bili-duty/pet-bridge/v1/world/observations   # 面向未来 3D 世�
   <p>至少选择一份；两份同时使用时须属于同一角色，独立记忆备份优先。备份未包含的内容不能恢复。旧登录凭据与授权不会自动启用，历史待执行事务保留为档案。</p>
   <button type="button" id="disaster-preview">核验备份与当前角色</button>
   <pre id="disaster-preview-result" class="setting-note" style="white-space:pre-wrap" role="status" aria-live="polite">尚未核验</pre>
-  <label><input id="disaster-confirm" type="checkbox" disabled>我已核验备份信息，确认整体替换当前角色及资料，未包含的数据不会继续作为新角色的数据。</label>
+  <label class="disaster-confirm-row"><input id="disaster-confirm" type="checkbox" disabled>我已核验备份信息，确认整体替换当前角色及资料，未包含的数据不会继续作为新角色的数据。</label>
   </div>
  </div>
  <div class="confirm-footer"><button type="button" id="disaster-close">关闭</button><button type="button" id="disaster-schedule" class="backup-danger-action" disabled>确认覆盖并预约停机恢复</button></div>

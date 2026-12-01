@@ -90,7 +90,7 @@ import {inspectExternalLifeCopy} from './lib/storage-external-life-retired.mjs'
 import {queueModelCleanup,readCleanupJob} from './lib/storage-cleanup-queue.mjs'
 import {queueDomainMigration,readMigrationJob,readMigrationCancellation,requestMigrationCancellation,assertMigrationStartupSafe} from './lib/storage-migration-queue.mjs'
 import {withDurableFileLockAsync} from './lib/durable-file-lock.mjs'
-import {portableDisasterPreview,queuePortableDisaster,readPortableDisasterJob,reconcilePortableDisasterJob,cancelPortableDisaster,offlineReservationLock} from './lib/portable-disaster-queue.mjs'
+import {portableDisasterPreview,queuePortableDisaster,readPortableDisasterJob,reconcilePortableDisasterJob,cancelPortableDisaster,portableDisasterNeedsMaintenance,canStopPortableDisaster,portableDisasterStopRequested,offlineReservationLock} from './lib/portable-disaster-queue.mjs'
 import {registerMigrationMaintenance} from './lib/storage-migration-maintenance.mjs'
 import {managementOwnerStatus,managementAuthError,explicitManagementIntent,managementPath,managementBrowserUrl,managementBrowserLanding,createManagementBrowserProbes} from './lib/management-host-auth.mjs'
 import {storageTargetSuggestions} from './lib/storage-platform.mjs'
@@ -649,9 +649,9 @@ export function apply(ctx, config) {
   // A restore can temporarily rename the live root. Check the sibling request
   // before stateDirOf creates directories or checks the cold-transaction fence.
   const bootRoot=originalStateDir(ctx)
-  if(['waiting','running'].includes(readPortableDisasterJob(bootRoot).status)&&registerMigrationMaintenance(ctx,{root:bootRoot,pluginDir}))return
+  if(portableDisasterNeedsMaintenance(bootRoot)&&registerMigrationMaintenance(ctx,{root:bootRoot,pluginDir}))return
   const bootLocation=storageLocationStatus(bootRoot)
-  if(bootLocation.relocated&&['waiting','running'].includes(readPortableDisasterJob(bootLocation.currentDir).status)&&registerMigrationMaintenance(ctx,{root:bootLocation.currentDir,pluginDir}))return
+  if(bootLocation.relocated&&portableDisasterNeedsMaintenance(bootLocation.currentDir)&&registerMigrationMaintenance(ctx,{root:bootLocation.currentDir,pluginDir}))return
   const stateDir = stateDirOf(ctx)
   // Migration maintenance is a deliberately read-only activation. No Life,
   // Python, MCP, cache initialization or authoritative data write may follow
@@ -10063,7 +10063,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       res.setHeader?.('Cache-Control','no-store')
       try{
         const action=path.split('/').pop()
-        if(req.method==='GET'&&action==='status')return sendJson(res,200,{ok:true,job:reconcilePortableDisasterJob(stateDir),migrationPending:migrationPending()})
+        if(req.method==='GET'&&action==='status'){const job=reconcilePortableDisasterJob(stateDir);return sendJson(res,200,{ok:true,job:{...job,canCancel:canStopPortableDisaster(job),cancelRequested:['waiting','running'].includes(job.status)&&portableDisasterStopRequested(stateDir,job.id)},migrationPending:migrationPending()})}
         if(req.method!=='POST')return sendJson(res,405,{ok:false,error:'恢复请求方法不支持'})
         if(action==='cancel'){const body=await readBackupBody(req,2048);return sendJson(res,200,cancelPortableDisaster(stateDir,body.id))}
         if(!['preview','schedule'].includes(action))return sendJson(res,404,{ok:false,error:'未知恢复操作'})
