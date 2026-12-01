@@ -6,6 +6,7 @@ import {join} from 'node:path'
 import {resolveExistingDmContact,resolveSessionDmTarget,resolveAnchoredPerson} from '../lib/manual-dm-contact.mjs'
 import {readOwnedVideoLedgerForComment,explainCommentSelection} from '../lib/video-owned-ledger.mjs'
 import {apply} from './helpers/ready-host.mjs'
+import {manualGuardFixture} from './helpers/manual-tool-guard-fixture.mjs'
 
 const OWNER='12345',USER='3567890',NAME='入站联系人甲',BV='BV1xTxh6FEtJ',ROUND='b'.repeat(24)
 const mk=fn=>{const d=mkdtempSync(join(tmpdir(),'dev65-'));try{return fn(d)}finally{rmSync(d,{recursive:true,force:true})}}
@@ -62,12 +63,13 @@ test('main Session new reply tool is separate from ordinary whitelist-only manua
  const by=Object.fromEntries(registered.map(t=>[t.name,t]))
  assert.ok(by.bili_dm_contact_lookup);assert.ok(by.bili_reply_existing_dm_manual)
  assert.ok(by.bili_send_message_manual)
- const old=await by.bili_send_message_manual.execute({receiver_uid:Number(USER),text:'请好',confirm:true})
+ const paused=await by.bili_send_message_manual.execute({receiver_uid:Number(USER),text:'请好',confirm:true});assert.equal(paused.ok,false);assert.match(paused.error,/总开关已关闭/)
+ const old=await manualGuardFixture('bili_send_message_manual').execute({receiver_uid:Number(USER),text:'请好',confirm:true})
  assert.equal(old.ok,false);assert.match(old.error,/白名单/)
  // Without an authenticated inbound record, the exceptional owner path stays shut.
- const missing=await by.bili_reply_existing_dm_manual.execute({receiver_name:NAME,receiver_uid:USER,text:'请好',confirm:true})
+ const missing=await manualGuardFixture('bili_reply_existing_dm_manual').execute({receiver_name:NAME,receiver_uid:USER,text:'请好',confirm:true})
  assert.equal(missing.ok,false);assert.equal(missing.blocked,true)
- const noConfirm=await by.bili_reply_existing_dm_manual.execute({receiver_name:NAME,text:'请好'})
+ const noConfirm=await manualGuardFixture('bili_reply_existing_dm_manual').execute({receiver_name:NAME,text:'请好'})
  assert.equal(noConfirm.needsConfirmation,true)
  assert.match(readFileSync(new URL('../vendor/bilibili-mcp/mcp_server.py',import.meta.url),'utf8'),/BILI_SESSION_MANUAL_EXISTING_DM_REPLY_ENABLED/)
  }finally{rmSync(home,{recursive:true,force:true})}

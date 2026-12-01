@@ -401,7 +401,7 @@ test('首次引导暂停跨重启保留，旧安装已完成生活推荐但未�
  }finally{rmSync(home,{recursive:true,force:true})}
 })
 
-test('dev124 real host wiring: local role recall uses the verified owner-memory model lane and never platform tools',async t=>{
+test('dev124 real host wiring: absent mandatory embedding blocks local role recall before any model or private disclosure',async t=>{
  const home=mkdtempSync(join(tmpdir(),'fish-dev124-local-host-')),stateDir=join(home,'bili-duty'),listeners=new Map(),tools=new Map(),requests=[],cleanups=[]
  let handler,decision='act'
  const agent={id:'local-role',sessionId:'local-role',session:{id:'local-role',snapshotEvents:()=>[]},ctx:{on(n,f){listeners.set(n,f);return()=>listeners.delete(n)},tools:{register(s){tools.set(s.name,s);return()=>tools.delete(s.name)}},systemPrompt:{section(){return()=>{}},context(){return()=>{}}}}}
@@ -426,9 +426,10 @@ test('dev124 real host wiring: local role recall uses the verified owner-memory 
  assert.equal((await call('POST','main-session/memory/add',{text:'独立记忆里的珊瑚标本',importance:.8})).status,200)
  const tool=tools.get('dafeiyu_memory_recall');assert.ok(tool,'actual mounted memory tool')
  const turn=n=>{const message={role:'user',content:'愿意回忆珊瑚标本吗？'};listeners.get('agent/inbox/inserted')?.({message});listeners.get('agent/inbox/claimed')?.({message,turn:n})}
- decision='skip';turn(1);const refused=await tool.execute({query:'珊瑚标本'},{agent});assert.equal(refused.ok,false);assert.equal(refused.choice,'prefer-not-to-share',JSON.stringify({refused,requests:requests.length}));assert.equal(refused.ownerDiagnostic.lifeAction,'skip');assert.equal(requests.length,1);assert.doesNotMatch(JSON.stringify(refused),/独立记忆里的珊瑚标本/)
- decision='act';turn(2);const allowed=await tool.execute({query:'珊瑚标本'},{agent});assert.equal(allowed.ok,true,JSON.stringify(allowed));assert.match(allowed.context,/独立记忆里的珊瑚标本/)
- assert.equal(requests.filter(r=>r.messages[0].content[0].text.includes('准确披露目标')).length,2);assert.ok(requests.every(r=>Array.isArray(r.tools)&&r.tools.length===0))
- assert.ok(requests.filter(r=>r.messages[0].content[0].text.includes('准确披露目标')).every(r=>!r.messages[0].content[0].text.includes('独立记忆里的珊瑚标本')))
- writeFileSync(target,'# verification invalidated\n[]\n');turn(3);const before=requests.length;const blocked=await tool.execute({query:'珊瑚标本'},{agent});assert.equal(blocked.ok,false);assert.equal(blocked.choice,'unavailable',JSON.stringify(blocked));assert.equal(blocked.ownerDiagnostic?.lifeAction,'blocked');assert.equal(requests.length,before);assert.doesNotMatch(JSON.stringify(blocked),/独立记忆里的珊瑚标本/)
+ // This real host has verified remote text model metadata but no local embedding runtime.
+ // The positive/skip/defer choice contracts remain exercised in v271-rc9-unified-willingness.
+ for(const [n,choice] of [[1,'skip'],[2,'act']]){
+  decision=choice;turn(n);const blocked=await tool.execute({query:'珊瑚标本'},{agent});assert.equal(blocked.ok,false);assert.equal(blocked.choice,'unavailable',JSON.stringify(blocked));assert.equal(requests.length,0);assert.doesNotMatch(JSON.stringify(blocked),/独立记忆里的珊瑚标本/)
+ }
+ writeFileSync(target,'# verification invalidated\n[]\n');turn(3);const blocked=await tool.execute({query:'珊瑚标本'},{agent});assert.equal(blocked.ok,false);assert.equal(blocked.choice,'unavailable');assert.equal(requests.length,0);assert.doesNotMatch(JSON.stringify(blocked),/独立记忆里的珊瑚标本/)
 })

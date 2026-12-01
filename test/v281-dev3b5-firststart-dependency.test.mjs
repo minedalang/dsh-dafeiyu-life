@@ -113,11 +113,11 @@ test('a fake package directory is insufficient to assert a working QR: failure g
       let code=0,text='';await handler(req,{writeHead(n){code=n},end(c){text=String(c||'')}})
       return {code,text,body:JSON.parse(text)}
     }
-    const before=await call('GET','status');assert.equal(before.code,200);assert.equal(before.body.venvReady,true)
+    const before=await call('GET','status');assert.equal(before.code,200);assert.equal(before.body.venvReady,false)
     const qr=await call('POST','login/start')
-    assert.equal(qr.code,503,qr.text)
+    assert.equal(qr.code,409,qr.text)
     assert.equal(qr.body.ok,false)
-    assert.match(qr.body.error,/二维码生成失败/)
+    assert.match(qr.body.error,/B站主依赖尚未就绪/)
     assert.doesNotMatch(qr.text,/PRIVATE-QR-KEY|passport\.bilibili\.com/)
     assert.equal(existsSync(join(state,'bili_credential.json')),false)
     assert.equal(existsSync(join(state,'qrcode_login.png')),false)
@@ -202,7 +202,7 @@ async function runColdInstall({uv='uv',explicit='',base='',old=false,failProbe='
       return failProbe===(requiresMcp?'final':'initial')?{ok:false,reason:'runtime_permission_error',stage:'media_cache'}:{ok:true,reason:'healthy'}},
     spawnLogged:async(cmd,args)=>{calls.push([cmd,...args]);if(args[0]==='venv'||args[1]==='venv'){created=true;files.add(root);files.add(py);depReady=false;return failCreate?1:0}
       if(failPackages)return 1;depReady=true;return 0},persistCfg:async v=>{published.push(v);return {host:{ok:true}}},missingVenvDeps:()=>depReady?[]:['mcp'],venvReadyNow:()=>files.has(py)&&depReady,
-    installLogFile:'fixture.log',appendInstall:s=>logs.push(s),log:()=>{},installing:false,installOutcome:'',installFailureHint:'',installProgress:{phase:'idle',completed:0},visionPythonCache:null,
+    installLogFile:'fixture.log',appendInstall:s=>logs.push(s),log:()=>{},installing:false,installOutcome:'',installFailureHint:'',installProgress:{phase:'idle',completed:0},visionPythonCache:null,mainPythonRuntimeProbe:{clear(){calls.push(['clear-main-probe'])}},asrPythonRuntimeProbe:{clear(){calls.push(['clear-asr-probe'])}},
     installStage:(phase,completed)=>{sandbox.installProgress={phase,completed};stages.push([phase,completed])}}
   const accepted=runInNewContext(body+'\nrunInstall()',sandbox);assert.equal(accepted.started,true)
   for(let n=0;sandbox.installing&&n<100;n++)await new Promise(resolve=>setImmediate(resolve))
@@ -215,7 +215,7 @@ test('Windows clean install provisions pinned managed Python through uv and chec
   assert.deepEqual(r.stages,[['checking',0],['environment',1],['packages',2],['verifying',3],['ready',4]])
   assert.equal(r.sandbox.installOutcome,'ready')
   assert.deepEqual([...r.calls[0]],['uv','venv','--seed','--python','3.12','--managed-python',r.root])
-  assert.deepEqual([...r.calls[1]],['probe',r.py,false]);assert.equal(r.calls[2][1],'pip');assert.deepEqual([...r.calls.at(-1)],['probe',r.py,true])
+  assert.deepEqual([...r.calls[1]],['probe',r.py,false]);assert.equal(r.calls[2][1],'pip');assert.deepEqual([...r.calls.filter(c=>c[0]==='probe').at(-1)],['probe',r.py,true]);assert.ok(r.calls.some(c=>c[0]==='clear-main-probe'));assert.ok(r.calls.some(c=>c[0]==='clear-asr-probe'))
   assert.equal(r.published[0].pythonPath,r.py)
 })
 test('failed managed Python probe never installs packages or publishes readiness; failed candidate is preserved',async()=>{

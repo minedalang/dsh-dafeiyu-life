@@ -5,6 +5,33 @@ param([ValidateSet('quick','full','legacy')][string]$Mode = 'quick')
 $ErrorActionPreference = "Continue"
 Set-Location -LiteralPath $PSScriptRoot
 $script:VerboseOutput = $env:DAFEIYU_TEST_VERBOSE -eq '1'
+
+# Read-only preflight: do not launch test Node/Python children during an offline restore.
+# The actual restore engine retains its existing process and transaction checks.
+try {
+    $dshHome = if ($env:DSH_HOME) { $env:DSH_HOME } else { Join-Path $env:USERPROFILE '.dsh' }
+    $bootRoot = Join-Path $dshHome 'bili-duty'
+    $roots = @($bootRoot)
+    $pointer = Join-Path $dshHome '.bili-duty-location-v1.json'
+    if (Test-Path -LiteralPath $pointer) {
+        $location = Get-Content -LiteralPath $pointer -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+        if ($location.version -ne 1 -or $location.source -ne $bootRoot -or -not $location.target) { throw '核心资料迁移指针不可核验' }
+        $roots += $location.target
+    }
+    foreach ($root in $roots) {
+        if (Test-Path -LiteralPath ($root + '.cold-restore-pending-v1.json')) { throw '恢复事务未结算；请停机核验回退后再测试' }
+        $request = $root + '.portable-disaster-request.json'
+        if (Test-Path -LiteralPath $request) {
+            $job = Get-Content -LiteralPath $request -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+            if ($job.version -ne 1 -or $job.status -notin @('waiting','running','completed','failed','cancelled')) { throw '恢复预约状态不可核验' }
+            if ($job.status -in @('waiting','running')) { throw '离线恢复正在预约或运行；请先完成或安全停止恢复' }
+        }
+    }
+} catch {
+    Write-Host ('未启动测试：' + $_.Exception.Message) -ForegroundColor Red
+    exit 1
+}
+
 # Windows PowerShell 5.1 otherwise decodes Node/Python UTF-8 output as ANSI/GBK.
 try {
     $utf8 = [System.Text.UTF8Encoding]::new($false)

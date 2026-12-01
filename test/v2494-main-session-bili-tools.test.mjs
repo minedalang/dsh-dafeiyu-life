@@ -4,6 +4,7 @@ import {mkdtempSync,mkdirSync,writeFileSync,rmSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {apply} from './helpers/ready-host.mjs'
+import {manualGuardFixture} from './helpers/manual-tool-guard-fixture.mjs'
 import {watchedEvent} from '../lib/main-session-bridge.mjs'
 
 const BV='BV1pXHK6mE6z'
@@ -40,11 +41,12 @@ test('主 Session 写操作需要主人确认；私信额外要求白名单 dm �
   const x=setup()
   try{
     const byName=Object.fromEntries(x.registered.map(t=>[t.name,t]))
-    const noConfirm=await byName.bili_video_collect_manual.execute({bvid:BV,folder_title:'旅行',create_folder:true})
+    const paused=await byName.bili_video_collect_manual.execute({bvid:BV,folder_title:'旅行',confirm:true});assert.equal(paused.ok,false);assert.match(paused.error,/总开关已关闭/)
+    const noConfirm=await manualGuardFixture('bili_video_collect_manual').execute({bvid:BV,folder_title:'旅行',create_folder:true})
     assert.equal(noConfirm.ok,false);assert.equal(noConfirm.needsConfirmation,true)
-    const noDm=await byName.bili_send_message_manual.execute({receiver_uid:98765,text:'你好',confirm:true})
+    const noDm=await manualGuardFixture('bili_send_message_manual').execute({receiver_uid:98765,text:'你好',confirm:true})
     assert.equal(noDm.ok,false);assert.match(noDm.error,/白名单/)
-    const noFollowConfirm=await byName.bili_follow_creator_manual.execute({bvid:BV})
+    const noFollowConfirm=await manualGuardFixture('bili_follow_creator_manual').execute({bvid:BV})
     assert.equal(noFollowConfirm.ok,false);assert.equal(noFollowConfirm.needsConfirmation,true)
   }finally{rmSync(x.home,{recursive:true,force:true})}
 })
@@ -79,7 +81,7 @@ test('dev80 production DM registration passes work authority only from claimed t
 
 test('dev99 real registrations refuse unbound manual sends and cancelled registered reads without I/O',async()=>{
  const x=setup();try{const by=Object.fromEntries(x.registered.map(t=>[t.name,t]));const exec={agent:{id:'not-bound'}}
- for(const [name,args] of [['bili_video_collect_manual',{bvid:BV,folder_title:'旅行'}],['bili_follow_creator_manual',{bvid:BV}],['bili_unfollow_creator_manual',{uid:123}]]){const r=await by[name].execute({...args,confirm:true},exec);assert.equal(r.ok,false,name);assert.equal(r.needsConfirmation,true,name);assert.match(r.error,/真实主人会话/)}
+ for(const [name,args] of [['bili_video_collect_manual',{bvid:BV,folder_title:'旅行'}],['bili_follow_creator_manual',{bvid:BV}],['bili_unfollow_creator_manual',{uid:123}]]){const paused=await by[name].execute({...args,confirm:true},exec);assert.equal(paused.ok,false,name);assert.match(paused.error,/总开关已关闭/);const r=await manualGuardFixture(name).execute({...args,confirm:true},exec);assert.equal(r.ok,false,name);assert.equal(r.needsConfirmation,true,name);assert.match(r.error,/真实主人会话/)}
  const ac=new AbortController();ac.abort();const r=await by.bili_search.execute({keyword:'test'},{...exec,signal:ac.signal});assert.equal(r.ok,false);assert.equal(r.reason,'life-read-scope-changed')
  }finally{rmSync(x.home,{recursive:true,force:true})}
 })
