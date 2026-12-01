@@ -583,12 +583,28 @@ window.__ModuleLoader__.load({
           return true
         }catch {return false} // never surface a credential-bearing exception
       }
+      const waitForBrowserProbe = async (probeId, signal) => {
+        // Poll only the owner-side status of this explicit launch, never the
+        // browser cookie from Desktop. A report cannot grant any permission.
+        for(let i=0;i<40;i++){
+          signal.throwIfAborted()
+          const r=await jpost('/open',{what:'manage',external:true,probeId},signal)
+          if(r?.ok!==true||r.state!=='pending')return r?.ok===true?r.state:'unavailable'
+          await new Promise((resolve,reject)=>{
+            const stop=()=>{clearTimeout(timer);reject(signal.reason)}
+            const timer=setTimeout(()=>{signal.removeEventListener('abort',stop);resolve()},500)
+            signal.addEventListener('abort',stop,{once:true})
+            if(signal.aborted)stop()
+          })
+        }
+        return 'unavailable'
+      }
       // Desktop opens a clean external launcher; mobile/web keep their authenticated carrier.
       // The optional internal fallback is explicit, never silently replaces the chat window.
       const onOpenManage = async (tab = '', anchor = '', inside = false) => {
         if(manageOpenAbort.current)return
         const controller=new AbortController();manageOpenAbort.current=controller;setManageOpening(true)
-        const timeout=setTimeout(()=>controller.abort(),12000)
+        let timeout=setTimeout(()=>controller.abort(),12000)
         setManageError('');setPairResult('');setManageNotice('')
         try {
           const safeTab = ['firststart', 'models', 'home', 'life', 'life-agent'].includes(tab) ? tab : ''
@@ -617,19 +633,26 @@ window.__ModuleLoader__.load({
           // Presentation-only marker: same-tab navigation needs a route back.
           const insideTarget=path+(safeTab?'&':'?')+'inside=1'+(safeAnchor?'#'+safeAnchor:'')
           if(desktop&&!inside){
-            const result=await jpost('/open',{what:'manage',tab:safeTab,anchor:safeAnchor,external:true},controller.signal)
+            const result=await jpost('/open',{what:'manage',tab:safeTab,anchor:safeAnchor,external:true,browserProbe:true},controller.signal)
             controller.signal.throwIfAborted()
             const external=new URL(result.url)
             if(result.ok!==true||result.openIn!=='external-browser'||result.path!==target||!['http:','https:'].includes(external.protocol)||!['127.0.0.1','localhost','[::1]'].includes(external.hostname)||external.username||external.password||external.pathname+external.search+external.hash!==target.replace('/manage','/browser'))throw Error('未取得可信本机浏览器入口')
             pairAbort.current?.abort();setPairCode('');setPairResult('');setManageBrowser({origin:external.origin,tab:safeTab,anchor:safeAnchor})
-            // The official exchange is rooted at /, not at the management path.
-            // Launch it separately; the clean landing page confirms the actual
-            // owner session and navigates after the browser has the cookie.
-            const auto=await tryOfficialBrowserLogin(external.origin,controller.signal)
-            controller.signal.throwIfAborted()
-            if(auto){external.searchParams.set('auto','1');setManageNotice('请查看大肥鱼管理中心标签页。')}
-            else {setBrowserAuthExpanded(true);setManageNotice('若未能打开管理中心，请按下方指引授权。')}
+            // Browser first: the existing cookie is only visible to that browser.
+            // Official login remains a separate root exchange, only after 401.
+            const probeId=typeof result.probeId==='string'&&/^[a-f0-9-]{36}$/i.test(result.probeId)?result.probeId:''
+            if(probeId)external.searchParams.set('probe',probeId)
             openExternalManagementLink(external.href)
+            setManageNotice('请查看大肥鱼管理中心标签页。')
+            if(probeId){
+              clearTimeout(timeout);timeout=setTimeout(()=>controller.abort(),25000)
+              let state='unavailable'
+              try{state=await waitForBrowserProbe(probeId,controller.signal)}catch{/* clean browser guide remains available */}
+              if(controller.signal.aborted)return
+              if(state==='ready')return
+              if(state==='needs-login'&&await tryOfficialBrowserLogin(external.origin,controller.signal))return
+            }
+            if(!controller.signal.aborted){setBrowserAuthExpanded(true);setManageNotice('若未能打开管理中心，请按下方指引授权。')}
           }else if(desktop){
             // Main-frame navigation preserves the official Desktop bridge. A
             // no-referrer link avoids forwarding the private scheme as Referer.
@@ -718,7 +741,7 @@ window.__ModuleLoader__.load({
         manageError?h('div',{'data-bd-msg':'','data-warn':'',role:'alert'},manageError):null,
         h('button',{'data-bd-btn':'',type:'button','aria-expanded':browserAuthExpanded,onClick:()=>setBrowserAuthExpanded(v=>!v)},(browserAuthExpanded?'▾ ':'▸ ')+'浏览器授权与故障恢复'),
         h('div',{'data-bd-browser-recovery':'',hidden:!browserAuthExpanded},
-        h('div',{'data-bd-note':''},'① 直接打开 DSH 官方登录页，在浏览器选择「配对此设备」。已经登录的浏览器无需重复授权。'),
+        h('div',{'data-bd-note':''},'① 仅在管理中心自动授权失败时打开 DSH 官方登录页，选择「配对此设备」。已经登录的浏览器无需重复授权。'),
         h('div',{'data-bd-row':''},h('button',{'data-bd-btn':'',type:'button',onClick:onOpenBrowserLogin},'打开 DSH 官方登录页 ↗')),
         h('div',{'data-bd-note':''},'② 看到八位配对码后，回到这里输入并批准（不用找 DSH 的远程连接设置，也不用另一台设备）。'),
         h('div',{'data-bd-row':''},h('input',{'data-bd-input':'','aria-label':'八位浏览器配对码',autoComplete:'off',spellCheck:false,value:pairCode,maxLength:16,placeholder:'如 ABCD EFGH',onChange:e=>{setPairCode(e.target.value);setPairResult('');setManageError('')}}),h('button',{'data-bd-btn':'','data-primary':'',disabled:pairBusy||!pairCode.trim(),onClick:approveBrowser},pairBusy?'正在核对…':'核对并批准浏览器登录')),
