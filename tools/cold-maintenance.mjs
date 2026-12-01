@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** Offline, local and unencrypted. Never submit these snapshots to AI or B站. */
-import {runPortableDisasterJob,cancelPortableDisaster} from '../lib/portable-disaster-queue.mjs'
+import {runPortableDisasterJob,cancelPortableDisaster,rollbackPortableDisasterJob} from '../lib/portable-disaster-queue.mjs'
 import {runColdMaintenance} from '../lib/cold-maintenance.mjs'
 const [command,...argv]=process.argv.slice(2)
 const flags=new Map([['--root','root'],['--to','destination'],['--snapshot','snapshot'],['--memory','memory'],['--job-id','jobId'],['--confirm','confirm'],['--stopped','stoppedConfirmed']])
@@ -14,6 +14,6 @@ try{
   }
   if(command==='restore-portable-overwrite')args.progress=stage=>console.error('灾难恢复阶段：'+stage)
   if(command==='cancel-portable-overwrite-request'&&args.confirm!=='STOP_PORTABLE_RESTORE')throw Error('缺少明确取消确认')
-  const result=command==='cancel-portable-overwrite-request'?cancelPortableDisaster(args.root,args.jobId):command==='run-portable-overwrite-request'?await runPortableDisasterJob(args):runColdMaintenance(command,args)
+  const result=command==='rollback-portable-request'?rollbackPortableDisasterJob(args):command==='cancel-portable-overwrite-request'?cancelPortableDisaster(args.root,args.jobId):command==='run-portable-overwrite-request'?await runPortableDisasterJob(args):runColdMaintenance(command,args)
   console.log(JSON.stringify(result))
 }catch(error){console.error('停机维护未完成：'+String(error?.message||error));process.exitCode=1}

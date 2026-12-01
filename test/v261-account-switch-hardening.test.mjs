@@ -190,3 +190,11 @@ test('dev146 恢复冻结的失效链接和 null 均不能当作没有冻结',t=
   assert.throws(()=>a.status());assert.equal(lstatSync(p).isSymbolicLink(),true)
   rmSync(p);assert.equal(a.status().reason,'ready')
 }))
+
+test('同账号续登不要求重启；未结算的换号门禁不能通过重复扫码绕过',()=>fixture(async dir=>{
+  const a=open(dir),runtime=a.runtimeDir();a.stage(credential('10001'))
+  const renewed=await a.activate({expectedUid:'10001'});assert.equal(renewed.restartRequired,false);assert.equal(renewed.reviewRequired,false);assert.equal(a.runtimeDir(),runtime)
+  a.stage(credential('20002'));assert.equal((await a.activate({expectedUid:'20002'})).restartRequired,true)
+  a.stage(credential('20002'));const pending=await a.activate({expectedUid:'20002'});assert.equal(pending.restartRequired,true);assert.equal(pending.reviewRequired,true)
+  a.acknowledgeRestart();a.stage(credential('20002'));const review=await a.activate({expectedUid:'20002'});assert.equal(review.restartRequired,false);assert.equal(review.reviewRequired,true)
+}))

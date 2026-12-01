@@ -2,7 +2,7 @@
 
 > **坚持鱼的自由发展。** 鱼鱼陪你聊天、做事，也会在获准的 B站生活中探索、交友、形成兴趣。她可以接受建议、拒绝、延期或休息。
 
-> **2.8.3 正式版 · 当前版本源码：2.8.3-dev.182（发布验收中，尚未正式发布）。** 发布门禁见 [2.8.3 验收清单](docs/release/2.8.3-release-checklist.md)。
+> **2.8.3 正式版 · 当前版本源码：2.8.3-dev.183（发布验收中，尚未正式发布）。** 发布门禁见 [2.8.3 验收清单](docs/release/2.8.3-release-checklist.md)。
 
 🎉 **已收录 [DSHMarket 插件市场](https://dshmarket.com/zh/)**。在 `dshmarket` 搜索 **`dsh-dafeiyu-life`**（大肥鱼 · DSH 生活系统）即可找到本项目。市场版本以实际索引为准。
 
@@ -206,6 +206,10 @@ dsh plugin --profile desktop add dsh-dafeiyu-life
 模型与视频感知可能产生费用、下载量和设备资源消耗。遇到限流请等待恢复。
 
 使用中遇到问题，可以从 **运行诊断** 查明失败原因，并到 [GitHub Issues](https://github.com/minedalang/dsh-dafeiyu-life/issues) 反馈。**不要公开上传 Cookie、密钥、未脱敏私信、完整生活数据或原始日志包。**
+
+### 灾难恢复异常时的离线救援
+
+预约恢复后，核心资料目录旁会生成独立状态页与 Windows 安全回滚启动器（默认位于 `%USERPROFILE%\.dsh`）。即使管理中心打不开，也可以打开 `bili-duty.portable-disaster-status.html` 查看说明，完全退出 DSH 和相关程序后，在资源管理器双击 `bili-duty.portable-disaster-rollback.cmd` 并确认。回滚成功后刷新页面、重启并核验原资料；无需源码。请勿手动删除冻结文件或临时目录。 同账号续登通常无需重启；首次绑定或切换不同账号仍按提示重启。Whisper 可直接复用已有模型，仅补齐缺失的转写依赖，再进行离线加载自测。
 
 ## 🌱 未来规划：让生活更有故事
 

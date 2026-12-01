@@ -705,3 +705,30 @@ test('dev179 keeps an already-broken venv exactly as-is and never recreates a mi
   assert.equal(result.safeguardExcludesLocalRuntime,true);assert.equal(fs.existsSync(join(result.safeguardPaths[0],'.venv')),false);assert.ok(result.localInstallation.absentAtCoreRoot.includes('uv-python'))
  }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 })
+
+test('offline rollback launcher uses installed runtime and publishes verified rollback after a killed memory transaction',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path'),{spawnSync}=await import('node:child_process')
+ const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs')
+ const {portableDisasterPreview,queuePortableDisaster,rollbackPortableDisasterJob,readPortableDisasterJob,reconcilePortableDisasterJob,buildPortableRollbackLauncher}=await import('../lib/portable-disaster-queue.mjs')
+ const {assertColdRestoreClear}=await import('../lib/cold-restore-fence.mjs')
+ const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-rescue-')),root=join(tmp,'live'),file=join(tmp,'backup.json'),id='11111111-1111-4111-8111-111111111111'
+ const put=(p,v)=>{fs.mkdirSync(join(p,'..'),{recursive:true});fs.writeFileSync(p,JSON.stringify(v))}
+ const ep=text=>({version:1,episodes:[{id:'ep-demo',kind:'watch',stage:'clear',text,at:1772450000000}],archiveKeys:[],updatedAt:1772450000000})
+ try{
+  put(join(root,'character-identity.json'),{version:1,id,createdAt:1000});put(join(root,'life-memory/episodic.json'),ep('backup'));put(join(root,'config.json'),{masterEnabled:false})
+  const memory=createLifeMemoryBackup(root);fs.writeFileSync(file,JSON.stringify(memory));put(join(root,'life-memory/episodic.json'),ep('original'))
+  const preview=portableDisasterPreview(root,null,memory),job=queuePortableDisaster({root,memory,revision:preview.revision,confirmed:true,workerScript:'fake',parentPid:91231,spawnImpl:()=>({pid:91232,unref(){}})})
+  const args={root,memory:file,portableJobId:job.id,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE'}
+  const moduleUrl=new URL('../lib/cold-state-snapshot.mjs',import.meta.url).href
+  const run=spawnSync(process.execPath,['--input-type=module','-e',`import {restorePortableMemoryRollback} from ${JSON.stringify(moduleUrl)};restorePortableMemoryRollback({...${JSON.stringify(args)},checkStopped:()=>({ok:true}),progress:s=>{if(s==='verify-live')process.exit(91)}})`],{encoding:'utf8'})
+  assert.equal(run.status,91,run.stderr);assert.throws(()=>assertColdRestoreClear(root))
+  assert.equal(reconcilePortableDisasterJob(root,{isAlive:()=>false}).status,'failed')
+  const rollback={root,jobId:job.id,stoppedConfirmed:true,confirm:'ROLLBACK_FULL_DSH_STATE',checkStopped:()=>({ok:true})}
+  assert.throws(()=>rollbackPortableDisasterJob({...rollback,jobId:id}));assert.throws(()=>rollbackPortableDisasterJob({...rollback,checkStopped:()=>({ok:false,conflicts:['node.exe']})}));assert.throws(()=>assertColdRestoreClear(root))
+  assert.equal(rollbackPortableDisasterJob(rollback).rolledBack,true);assertColdRestoreClear(root)
+  assert.equal(JSON.parse(fs.readFileSync(join(root,'life-memory/episodic.json'))).episodes[0].text,'original')
+  assert.equal(readPortableDisasterJob(root).rollbackVerified,true);assert.match(fs.readFileSync(job.offlineStatusPath,'utf8'),/已安全回滚/);assert.equal(rollbackPortableDisasterJob(rollback).alreadySettled,true)
+  const cmd=buildPortableRollbackLauncher("C:\\鱼的资料'夹",job.id,{runtime:'C:\\DSH\\node.exe',script:'C:\\插件\\tools\\cold-maintenance.mjs'});assert.match(cmd,/^[\x00-\x7f]+$/)
+  const decoded=Buffer.from(cmd.match(/-EncodedCommand ([A-Za-z0-9+/=]+)/)[1],'base64').toString('utf16le');assert.match(decoded,/rollback-portable-request/);assert.ok(decoded.includes(job.id));assert.ok(decoded.includes("鱼的资料''夹"))
+ }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+})
