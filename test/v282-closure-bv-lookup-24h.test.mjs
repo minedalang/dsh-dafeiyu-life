@@ -56,11 +56,12 @@ test('verified full visual proof protects one account and BV for 24h, then retur
   assert.equal(life.hasVerifiedVideoVisual(TARGET,tag),false)
 }))
 
-test('Embedding is optional for Life recall; neural graph search stays disabled until ready',()=>{
+test('Required embedding gate preserves lexical retrieval fallback; neural graph search stays disabled until ready',()=>{
   const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
   const retriever=readFileSync(new URL('../lib/memory-retriever.mjs',import.meta.url),'utf8')
   const ui=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
-  assert.match(index,/本地语义回忆未启动，继续使用原有词法回忆/)
+  assert.match(index,/本地语义回忆未启动，请检查本地语义模型/)
+  assert.match(index,/必需本地语义模型不可用/)
   assert.match(retriever,/if\(!semanticAvailable\(\)\)return fallback/)
   assert.match(ui,/mask\.hidden=ready===true/)
   assert.match(ui,/if\(!localEmbeddingEnabled\)\{void refreshNeuralActivation\(\);return\}/)

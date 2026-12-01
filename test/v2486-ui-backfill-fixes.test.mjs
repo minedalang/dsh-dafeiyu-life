@@ -62,7 +62,7 @@ test('真实模拟打开模型页刷新时不会因缺失 DOM 的 checked 属性
   await new Promise(resolve=>setTimeout(resolve,15))
   assert.equal(registry.get('models-vision-enabled').checked,true)
   assert.equal(registry.get('models-vision-debug').checked,true)
-  assert.equal(registry.get('models-vision-mode').value,'independent_dsh')
+  assert.equal(registry.get('models-vision-mode').value,'independent_native')
   assert.equal(registry.get('main-memory-model-id').value,'retriever')
   assert.equal(registry.get('model-mainSessionReflectionModelProvider').value,'reflect-provider')
   assert.equal(registry.get('model-mainSessionReflectionModelId').value,'reflect-model')

@@ -356,6 +356,33 @@ test('running restore stops at the pre-switch checkpoint and retains original id
  }finally{fs.rmSync(temp,{recursive:true,force:true})}
 })
 
+test('loopback stop remains responsive while the synchronous restore thread is inside a checkpoint',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path'),{spawnSync}=await import('node:child_process')
+ const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs')
+ const {portableDisasterPreview,queuePortableDisaster,runPortableDisasterJob,readPortableDisasterJob}=await import('../lib/portable-disaster-queue.mjs')
+ const {assertColdRestoreClear}=await import('../lib/cold-restore-fence.mjs')
+ const temp=fs.mkdtempSync(join(tmpdir(),'dsh-restore-http-stop-')),src=join(temp,'source'),root=join(temp,'live'),a='11111111-1111-4111-8111-111111111111',b='22222222-2222-4222-8222-222222222222'
+ try{
+  for(const [dir,id] of [[src,a],[root,b]]){fs.mkdirSync(dir);fs.writeFileSync(join(dir,'character-identity.json'),JSON.stringify({version:1,id,createdAt:1000}))}
+  fs.writeFileSync(join(root,'original.txt'),'original bytes')
+  const memory=createLifeMemoryBackup(src),job=queuePortableDisaster({root,memory,revision:portableDisasterPreview(root,null,memory).revision,confirmed:true,workerScript:'fake',parentPid:91231,spawnImpl:()=>({pid:process.pid,unref(){}})})
+  let requested=false
+  const result=await runPortableDisasterJob({root,jobId:job.id,isAlive:()=>false,inspectProcesses:()=>{
+   const current=readPortableDisasterJob(root)
+   if(!requested&&current.phase==='verify'){
+    requested=true
+    const meta=JSON.parse(fs.readFileSync(root+'.portable-disaster-control.json','utf8')),origin='http://127.0.0.1:'+meta.port,base=origin+'/'+meta.nonce+'/'
+    const script=`const [base,origin,id]=process.argv.slice(1);const page=await fetch(base);const html=await page.text();const boot=JSON.parse(html.split('window.__dshOfflineControl=')[1].split(';</script>')[0]);const state=await (await fetch(base+'status')).json();if(!state.canStop||state.phase!=='verify')throw Error('not stoppable');const response=await fetch(base+'stop',{method:'POST',headers:{origin,'content-type':'application/json','x-dsh-offline-control':boot.token},body:JSON.stringify({id})});const result=await response.json();if(!response.ok||!result.requested)throw Error(JSON.stringify(result));console.log('stop accepted')`
+    const child=spawnSync(process.execPath,['--input-type=module','-e',script,base,origin,job.id],{encoding:'utf8',timeout:7000,windowsHide:true})
+    assert.equal(child.status,0,String(child.error||child.stderr));assert.match(child.stdout,/stop accepted/)
+   }
+   return {ok:true}
+  }})
+  assert.equal(requested,true);assert.equal(result.cancelled,true);assert.equal(readPortableDisasterJob(root).status,'cancelled');assertColdRestoreClear(root)
+  assert.equal(fs.readFileSync(join(root,'original.txt'),'utf8'),'original bytes');assert.equal(JSON.parse(fs.readFileSync(join(root,'character-identity.json'))).id,b)
+ }finally{fs.rmSync(temp,{recursive:true,force:true})}
+})
+
 test('dead restore worker with an unresolved cold fence settles failed while maintenance remains available',async()=>{
  const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
  const {reconcilePortableDisasterJob,portableDisasterNeedsMaintenance}=await import('../lib/portable-disaster-queue.mjs')
