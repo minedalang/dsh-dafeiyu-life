@@ -47,3 +47,18 @@ test('dev79 comment, progressive DM and dynamic reject private technical report 
  assert.match(dynamicContentIssue(report),/内部流程/)
  assert.equal(dynamicContentIssue(ordinary),'')
 })
+
+test('dev184 own Bilibili identity survives tight voice budgets in all scenes, not mixed with recipient',()=>{
+ const accountIdentity={blocked:false,activeUid:'12345678',credentialUid:'12345678',activeUsername:'鱼鱼的B站号'}
+ for(const scene of ['main','owner-dm','dm','comment','todo-followup','social-share','dynamic']){
+  const prompt=composeLifeVoiceContext({scene,persona:'设'.repeat(16000),emotion:'心情平静',relationship:'主人',accountIdentity,maxChars:1500})
+  assert.ok(prompt.length<=1500,`${scene}: ${prompt.length}`)
+  assert.match(prompt,/"uid":"12345678","nickname":"鱼鱼的B站号"/)
+  assert.match(prompt,/不是对方或视频人物/)
+  assert.match(prompt,/心情平静/)
+ }
+ for(const invalid of [null,{...accountIdentity,blocked:true},{...accountIdentity,credentialUid:'9876'}])
+  assert.doesNotMatch(composeLifeVoiceContext({accountIdentity:invalid}),/12345678|鱼鱼的B站号/)
+ const current=composeLifeVoiceContext({accountIdentity:{...accountIdentity,activeUid:'9876',credentialUid:'9876',activeUsername:'新账号'}})
+ assert.match(current,/新账号/);assert.doesNotMatch(current,/12345678/)
+})

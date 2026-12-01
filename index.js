@@ -1746,7 +1746,11 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     // currently addressed channel. Never turn familiarity into authorization.
     const relation=uid&&['dm','comment','todo-followup','social-share','owner-dm'].includes(scene)
       ?(scene==='comment'?publicCommentFamiliarityText(uid):relationshipText(uid)):''
-    return composeLifeVoiceContext({scene,maxChars,
+    // The binding ledger is the sole source of the current transport identity.
+    // Do not project stale/blocked credentials into any channel's persona.
+    let accountIdentity=null
+    try{if(platformReady()&&trustedLifeAccountTag())accountIdentity=accountBinding.assertReady()}catch{}
+    return composeLifeVoiceContext({scene,maxChars,accountIdentity,
       persona:effectivePersonaPrompt(cfg.personaPrompt),
       lore:normalizeCharacterLore(cfg.characterLore)||DEFAULT_CHARACTER_LORE,
       growth,personality:personalityContext(growthScene,650),

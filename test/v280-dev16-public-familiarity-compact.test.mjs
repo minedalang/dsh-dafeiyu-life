@@ -62,3 +62,14 @@ test('compact comment model sees public familiarity without a second memory retr
   assert.doesNotMatch(captured,/某次私信的私密内容/)
  }finally{batcher.stop()}
 })
+
+test('dev184 configured contact role survives both first and repeated public encounters',()=>{
+ for(const [role,name] of [['owner','主人'],['friend','好友']]){
+  for(const channels of [null,record(1,0,1),record(2,0,2),record(3,2,3)]){
+   const cue=publicCommentFamiliarity({role,scoped:true,channels})
+   assert.ok(cue.includes('这是你认识的'+name));assert.match(cue,/不公开关系来源/)
+   if(channels?.comment.outgoing)assert.match(cue,/存在双向互动/)
+   assert.equal(publicCommentFamiliarity({role,scoped:false,channels}),'')
+  }
+ }
+})
