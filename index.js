@@ -92,7 +92,7 @@ import {queueDomainMigration,readMigrationJob,readMigrationCancellation,requestM
 import {withDurableFileLockAsync} from './lib/durable-file-lock.mjs'
 import {portableDisasterPreview,queuePortableDisaster,readPortableDisasterJob,reconcilePortableDisasterJob,cancelPortableDisaster,offlineReservationLock} from './lib/portable-disaster-queue.mjs'
 import {registerMigrationMaintenance} from './lib/storage-migration-maintenance.mjs'
-import {managementOwnerStatus,managementAuthError,explicitManagementIntent,managementPath,managementBrowserUrl,managementBrowserLanding} from './lib/management-host-auth.mjs'
+import {managementOwnerStatus,managementAuthError,explicitManagementIntent,managementPath,managementBrowserUrl,managementBrowserLanding,createManagementBrowserProbes} from './lib/management-host-auth.mjs'
 import {storageTargetSuggestions} from './lib/storage-platform.mjs'
 import {storageArchiveInventory} from './lib/storage-archive-inventory.mjs'
 import {readLifeReturnEvidence} from './lib/storage-life-return-evidence.mjs'
@@ -7432,6 +7432,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   /* ─────────────── HTTP（设置页用） ─────────────── */
 
   const growthGenerating = new Set()
+  const managementBrowserProbes=createManagementBrowserProbes()
   const sendJson = (res, code, obj) => {
     res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' })
     res.end(JSON.stringify(obj))
@@ -13013,7 +13014,12 @@ logger:{warn:m=>log('社交意图：'+m)}
         const path=managementPath(body?.tab,body?.anchor)
         if(body?.external===true){
           if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'需要明确的主人操作'})
-          try{return sendJson(res,200,{ok:true,path,openIn:'external-browser',url:managementBrowserUrl(ctx.webServer,body?.tab,body?.anchor)})}
+          try{
+            const url=managementBrowserUrl(ctx.webServer,body?.tab,body?.anchor),origin=new URL(url).origin
+            if(typeof body?.probeId==='string')return sendJson(res,200,{ok:true,state:managementBrowserProbes.take(body.probeId,origin)})
+            const probeId=body?.browserProbe===true?managementBrowserProbes.begin(origin):null
+            return sendJson(res,200,{ok:true,path,openIn:'external-browser',url,...(probeId?{probeId}:{})})
+          }
           catch{return sendJson(res,503,{ok:false,error:'宿主未提供可信本机浏览器地址，请在 DSH 内打开'})}
         }
         return sendJson(res,200,{ok:true,path,openIn:'current-dsh'})
@@ -13349,6 +13355,17 @@ logger:{warn:m=>log('社交意图：'+m)}
         if(!sameOriginOk(req))return sendJson(res,403,{ok:false,error:'只接受本机同源请求'})
         return managementBrowserLanding(req,res)
       }}), 'bili-duty: browser login guide')
+    // Exact anonymous status-only endpoint: a correlation ID cannot authorize
+    // any Host or plugin operation. Owner-only /open consumes the result.
+    ctx.effect(() => ctx.webServer.register({kind:'exact',path:'/api/bili-duty/browser/probe',auth:'anonymous',
+      handler:async(req,res)=>{
+        if(req.method!=='POST'){res.writeHead(405,{'allow':'POST','cache-control':'no-store'});return res.end()}
+        const origin=String(req.headers.origin||'')
+        if(!sameOriginOk(req)||!origin||!explicitManagementIntent(req)||req.headers['x-dafeiyu-management-intent']!=='1')return sendJson(res,403,{ok:false,error:'只接受本机同源状态反馈'})
+        const body=await readBody(req,1024)
+        const accepted=managementBrowserProbes.report(body?.id,origin,body?.state)
+        res.writeHead(accepted?204:404,{'cache-control':'no-store'});return res.end()
+      }}), 'bili-duty: browser launch probe')
     ctx.effect(() => ctx.webServer.register({
       kind: 'prefix',
       path: '/api/bili-duty',
