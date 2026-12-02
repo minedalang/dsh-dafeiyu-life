@@ -7438,8 +7438,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   if(typeof ctx.webServer?.tapIndex==='function')try{
     ctx.effect(()=>{const dispose=ctx.webServer.tapIndex(managementIndexHandoff);managementIndexHandoffAvailable=true;return ()=>{managementIndexHandoffAvailable=false;if(typeof dispose==='function')dispose();else dispose?.dispose?.()}},'bili-duty: 管理中心单页导航')
   }catch{/* compatibility fallback */}
-  const sendJson = (res, code, obj) => {
-    res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' })
+  const sendJson = (res, code, obj, headers = {}) => {
+    res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', ...headers })
     res.end(JSON.stringify(obj))
   }
   // Decode request JSON *after* joining the raw bytes. Converting each TCP
@@ -9062,6 +9062,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
 logger:{warn:m=>log('社交意图：'+m)}
   })
 
+  // Opaque per-load marker distinguishes running code even when rc.1 is unchanged.
+  const compactionRuntime={protocol:2,version:loadedPluginVersion,instance:randomUUID()}
   const mainSessionCompactor = createMainSessionCompactor({
     getPolicy:()=>({id:cfg.mainSessionId,enabled:cfg.mainSessionAutoCompactEnabled,
       threshold:cfg.mainSessionAutoCompactTokens,allowed:cfg.masterEnabled===true&&integrationAvailable()&&
@@ -11481,10 +11483,10 @@ logger:{warn:m=>log('社交意图：'+m)}
     if (req.method === 'GET' && path === '/api/bili-duty/main-session') {
       // Reuse the established status URL for the light directory projection.
       // Older running plugin instances ignore the query and return legacy status.
-      return sendJson(res,200,{...(url.searchParams.get('directory')==='1'?mainSessionBridge.sessionDirectory({strict:true}):mainSessionBridge.status()),compaction:mainSessionCompactor.status()})
+      return sendJson(res,200,{...(url.searchParams.get('directory')==='1'?mainSessionBridge.sessionDirectory({strict:true}):mainSessionBridge.status()),compaction:mainSessionCompactor.status(),compactionRuntime},{'cache-control':'no-store'})
     }
     if (req.method === 'GET' && path === '/api/bili-duty/main-session/sessions') {
-      return sendJson(res,200,{...mainSessionBridge.sessionDirectory({strict:true}),compaction:mainSessionCompactor.status()})
+      return sendJson(res,200,{...mainSessionBridge.sessionDirectory({strict:true}),compaction:mainSessionCompactor.status(),compactionRuntime},{'cache-control':'no-store'})
     }
     if (req.method === 'POST' && path === '/api/bili-duty/main-session/bind') {
       const body=await readBody(req)
