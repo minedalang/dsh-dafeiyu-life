@@ -44,8 +44,8 @@ function ui(wizardMounted=''){
   ]
   const snippet=js.slice(js.indexOf('  const modelRouteControls='),js.indexOf('  const loadInteractionContextUsage='))
   let feedback=''
-  const controls=runInNewContext(`(()=>{${snippet}\nreturn {renderModelDropdowns,updateRouteDescription,previewDefaultModelChange,refreshWizardVerifiedChoices,effectiveModelForm,backgroundState,refreshModelRouteStatus}})()`,{
-    modelDefs,wizardMounted,hostModelAvailable:true,wizardReflectionFollowsDefault:true,headlessProviders:catalog,headlessCurrentCatalog:catalog,headlessDefaultModel:{provider:'claude',model:'sonnet'},mobileViewOnly:false,
+  const controls=runInNewContext(`(()=>{${snippet}\nreturn {renderModelDropdowns,updateRouteDescription,previewDefaultModelChange,refreshWizardVerifiedChoices,effectiveModelForm,backgroundState,refreshModelRouteStatus,overviewJobs,overviewJobState,overviewProbes,probeKey,setVisionState:(value)=>{llamaVisionState=value}}})()`,{
+    modelDefs,wizardMounted,llamaVisionState:null,hostModelAvailable:true,wizardReflectionFollowsDefault:true,headlessProviders:catalog,headlessCurrentCatalog:catalog,headlessDefaultModel:{provider:'claude',model:'sonnet'},mobileViewOnly:false,
     $,
     window:{addEventListener:()=>{}}, // The model-page scope now includes the Whisper install poll cleanup.
     document:{createElement:()=>new FakeElement()},
@@ -173,7 +173,7 @@ test('文字模型引导继续验证第二个 Provider 后保留待保存默认�
  assert.equal($('model-ready-vision-badge').dataset.tone,'off');
  $('models-default-model').value='sonnet';$('models-default-model').trigger('change');
  assert.equal($('model-ready-video-badge').dataset.tone,'good');assert.match($('model-ready-note').textContent,/未保存/);
- const part=html.slice(html.indexOf('id="model-readiness-overview"'),html.indexOf('id="wizard-default-model-panel"'));assert.doesNotMatch(part,/<button/);
+ const part=html.slice(html.indexOf('id="model-readiness-overview"'),html.indexOf('id="wizard-default-model-panel"'));assert.equal((part.match(/<button/g)||[]).length,1);assert.match(part,/id="model-ready-test-all"/);assert.doesNotMatch(part,/data-model-dialog-open|data-open-tab/);
  });
 
  test('服务端保存变更的视频有效路由必须复用后台验证，旧失效路线不影响无关保存',()=>{
@@ -187,4 +187,21 @@ test('文字模型引导继续验证第二个 Provider 后保留待保存默认�
  assert.equal(execute({pluginDefaultModelId:'sonnet'}).result.status,400);
  assert.equal(execute({videoModelProvider:'claude',videoModelId:'haiku'}).result,'saved');
  assert.equal(execute({pluginDefaultModelId:'sonnet'},false).result,'saved');
+ });
+
+ test('一键测试按实际 Provider、模型和调用路线去重，宿主与独立后台不可混为一次',()=>{
+ const {$,controls,catalog}=ui();controls.renderModelDropdowns({pluginDefaultModelProvider:'claude',pluginDefaultModelId:'haiku',interactionModelProvider:'claude',interactionModelId:'sonnet',mainSessionMemorySemanticEnabled:true,mainSessionMemoryModelProvider:'claude',mainSessionMemoryModelId:'haiku'});
+ const jobs=controls.overviewJobs();assert.equal(jobs.length,3);
+ const host=jobs.find(j=>j.route==='host'&&j.pair.model==='haiku');assert.ok(host.tasks.includes('memory'));assert.ok(host.tasks.includes('reflection'));
+ const other=jobs.find(j=>j.route==='host'&&j.pair.model==='sonnet');assert.ok(other.tasks.includes('behaviorDecision'));assert.ok(other.tasks.includes('interaction'));
+ const back=jobs.find(j=>j.route==='headless');assert.equal(back.pair.model,'haiku');assert.equal(controls.overviewJobState(back),'ok');
+ controls.overviewProbes.set(host.key,'ok');assert.equal(controls.overviewJobState(host),'ok');assert.equal(controls.overviewJobState(other),'unknown');
+ controls.overviewProbes.set(back.key,'failed');assert.equal(controls.overviewJobState(back),'failed');
+ catalog[0].verifiedModels=[];catalog[0].modelDetails=[{id:'haiku',headless:null,routeSynced:false}];assert.equal(controls.overviewJobState(back),'missing');
+ $('models-default-model').value='sonnet';$('models-default-model').trigger('change');assert.equal(controls.overviewJobs().length,3);
+ });
+ test('已启用的内置视觉重启后没有进程内验收记录，资源齐全仍然就绪；缺文件不能显示就绪',()=>{
+ const {$,controls}=ui();controls.renderModelDropdowns({pluginDefaultModelProvider:'claude',pluginDefaultModelId:'haiku',visionMode:'independent_native',visionEnabled:true,visionLocalModel:'qwen3.5-2b'});
+ const state={visionEnabled:true,active:'qwen3.5-2b',runtime:{installed:true},models:[{id:'qwen3.5-2b',filesPresent:true,result:null}]};controls.setVisionState(state);controls.refreshModelRouteStatus();assert.equal($('model-ready-vision-badge').dataset.tone,'good');
+ state.models[0].filesPresent=false;controls.refreshModelRouteStatus();assert.equal($('model-ready-vision-badge').dataset.tone,'bad');
  });
