@@ -14,3 +14,5 @@
 **未来与历史：** [未来路线图](ROADMAP.md) · [桌宠开放平台预告](open-platform/README.md) · [历史发布与开发快照](release/README.md)。
 
 - [交互场景与工具能力指南](interaction-tools.md)（面向使用者，含实际能力和限制）
+
+- [开发与发布流程（Git 原生补丁）](development-workflow.md)

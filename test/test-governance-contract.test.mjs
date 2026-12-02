@@ -21,10 +21,12 @@ function fixture(run) {
  } finally {rmSync(root,{recursive:true,force:true})}
 }
 
-test('governance registry refuses unknown tests and missing safety anchors, without hiding current failures',()=>fixture((root,c)=>{
+test('native discovery accepts new tests but refuses missing safety anchors, without hiding current failures',()=>fixture((root,c)=>{
  assert.equal(validateCatalog(root).ok,true);
  writeFileSync(join(root,'test','unreviewed.test.mjs'),'// new\n');
- assert.match(validateCatalog(root).errors.join('\n'),/Unregistered active test/);
+ writeFileSync(join(root,'test','test_new.py'),'# new\n');
+ assert.equal(validateCatalog(root).ok,true);
+ assert.equal(validateCatalog(root).stats.active,3);assert.equal(validateCatalog(root).stats.python,2);
  rmSync(join(root,'test','unreviewed.test.mjs'));
  rmSync(join(root,'test','security-gate.test.mjs'));
  assert.match(validateCatalog(root).errors.join('\n'),/Protected security\/architecture/);
