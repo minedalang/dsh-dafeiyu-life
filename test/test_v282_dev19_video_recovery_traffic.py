@@ -16,7 +16,7 @@ URL='https://video.example.net/test.mp4'
 MB=1024*1024
 
 class VideoRecoveryTrafficTests(unittest.TestCase):
-    def run_task(self, *, full, sparse, dash=None, size=48*MB):
+    def run_task(self, *, full, sparse, dash=None, size=48*MB, urls=None, focus=None):
         from PIL import Image
         calls=[]
         def playurl(bvid, **kwargs):
@@ -25,7 +25,7 @@ class VideoRecoveryTrafficTests(unittest.TestCase):
                 self.assertEqual(kwargs['expected_cid'],101)
                 return {'kind':'dash','url':'https://video.example.net/test.m4s',
                         'duration':1364,'cid':101,'track_selection':'lowest-bandwidth'}
-            return URL,size,1364,101
+            return av._ProgressiveSource(urls,size,1364,101) if urls else (URL,size,1364,101)
         def fake_full(url, path, expected_size, **kwargs):
             calls.append(('full', kwargs['budget']))
             return full(url,path,expected_size,**kwargs)
@@ -45,7 +45,7 @@ class VideoRecoveryTrafficTests(unittest.TestCase):
              patch.object(av,'_scene_candidates',return_value=([{'second':3.0,'image':Image.new('RGB',(192,108),'gray')}],{})), \
              patch('video_heat_signal.obtain_heat_signal',return_value=None), \
              patch('frame_ocr.extract_frame_ocr',return_value={'engine':'unavailable','attempted':0,'segments':[]}):
-            receipt=av.acquire_adaptive_frames(BV,max_frames=24,depth='deep')
+            receipt=av.acquire_adaptive_frames(BV,max_frames=24,depth='deep',focus=focus)
         return receipt, calls
 
     def test_full_download_timeout_continues_to_mp4_range_without_resetting_budget(self):
@@ -79,6 +79,45 @@ class VideoRecoveryTrafficTests(unittest.TestCase):
         self.assertEqual(receipt['sampling']['input_bytes'],9*MB)
         self.assertEqual(receipt['sampling']['source_attempts'],['durl-complete','durl-mp4-indexed','dash-indexed'])
         self.assertTrue(any(x[0]=='playurl' and x[1].get('force_dash') for x in calls))
+
+    def test_durl_backup_preserves_focus_and_total_traffic(self):
+        backup='https://other-cdn.example.net/test.mp4?sig=SECRET'
+        attempts=[]
+        def full(url,path,expected_size,**kw):
+            attempts.append((url,path,kw['budget']))
+            if url==URL:
+                path.write_bytes(b'bad')
+                count_bytes('original',MB)
+                raise av.AdaptiveUnavailable('video_http_error')
+            self.assertEqual(url,backup)
+            self.assertFalse(attempts[0][1].exists())
+            self.assertEqual(kw['budget'],49*MB)
+            count_bytes('original',2*MB)
+            return 2*MB
+        focus={'startSeconds':2.,'endSeconds':10.}
+        receipt,calls=self.run_task(full=full,sparse=lambda *a,**kw:self.fail('wrong source retried'),
+                                   size=2*MB,urls=[URL,backup],focus=focus)
+        self.assertEqual(receipt['focus_window'],focus)
+        self.assertEqual(receipt['sampling']['input_bytes'],3*MB)
+        self.assertEqual(receipt['sampling']['selected_track_input_bytes'],2*MB)
+        self.assertEqual(receipt['sampling']['durl_attempt_stages'],[['durl-complete'],['durl-complete']])
+        self.assertNotEqual(attempts[0][1],attempts[1][1])
+        self.assertNotIn('SECRET',json.dumps(receipt['sampling']))
+
+    def test_durl_rejected_ip_uses_independent_same_cid_dash(self):
+        def full(*a,**kw):
+            raise av.AdaptiveUnavailable('video_source_ip_rejected',fallback=False)
+        def dash(source,folder,windows,focus,budget,**kw):
+            self.assertEqual(source['cid'],101)
+            self.assertEqual(budget,50*MB)
+            count_bytes('original',MB)
+            from PIL import Image
+            return [(Path(folder)/'fragment.mp4',2.,3.,0.)],MB,2,4*MB,[[Image.new('RGB',(192,108),'gray')]]
+        receipt,calls=self.run_task(full=full,sparse=lambda *a,**kw:self.fail('rejected source retried'),
+                                   dash=dash,size=2*MB,focus={'startSeconds':2.,'endSeconds':10.})
+        self.assertEqual(receipt['sampling']['source_attempts'],['durl-complete','dash-indexed'])
+        self.assertEqual(receipt['sampling']['input_bytes'],MB)
+        self.assertEqual(receipt['image_source'],'B站公开视频片段（离线解码）')
 
     def test_platform_or_budget_block_never_switches_track(self):
         for code in ('platform_rate_limited','video_identity_mismatch','video_network_budget_exhausted'):

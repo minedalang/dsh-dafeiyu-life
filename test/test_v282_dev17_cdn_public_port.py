@@ -34,11 +34,21 @@ class PublicCDNPortTests(unittest.TestCase):
         good=[(socket.AF_INET,socket.SOCK_STREAM,6,'',('8.8.8.8',8443))]
         with patch.object(av.socket,'getaddrinfo',return_value=good):
             self.assertEqual(av._public_cdn_addresses('cdn.bilivideo.com',8443),[(socket.AF_INET,socket.SOCK_STREAM,6,('8.8.8.8',8443))])
-        mixed=good+[(socket.AF_INET,socket.SOCK_STREAM,6,'',('127.0.0.1',8443))]
-        with patch.object(av.socket,'getaddrinfo',return_value=mixed):
+        mixed=good+[(socket.AF_INET,socket.SOCK_STREAM,6,'',(ip,8443)) for ip in
+                    ('127.0.0.1','10.0.0.3','198.18.0.1','224.0.0.1','169.254.169.254')]+[
+                    (socket.AF_INET6,socket.SOCK_STREAM,6,'',('::ffff:127.0.0.1',8443,0,0))]
+        with av.source_diagnostics() as events,patch.object(av.socket,'getaddrinfo',return_value=mixed):
+            self.assertEqual(av._public_cdn_addresses('cdn.bilivideo.com',8443),
+                             [(socket.AF_INET,socket.SOCK_STREAM,6,('8.8.8.8',8443))])
+        self.assertEqual(events[0]['accepted'],1)
+        self.assertEqual(sum(events[0]['addressClasses'].values()),len(mixed))
+        self.assertNotIn('cdn.bilivideo.com',str(events))
+        self.assertNotIn('127.0.0.1',str(events))
+        with patch.object(av.socket,'getaddrinfo',return_value=mixed[1:]):
             with self.assertRaises(av.AdaptiveUnavailable) as err:
                 av._public_cdn_addresses('cdn.bilivideo.com',8443)
-            self.assertEqual(err.exception.code,'video_source_ip_rejected')
+        self.assertEqual(err.exception.code,'video_source_ip_rejected')
+        self.assertFalse(err.exception.fallback)
 
     def test_no_proxy_in_direct_cdn_opener(self):
         from urllib import request

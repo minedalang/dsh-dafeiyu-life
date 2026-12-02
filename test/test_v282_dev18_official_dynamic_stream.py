@@ -67,6 +67,17 @@ class OfficialDynamicStreamTests(unittest.TestCase):
         self.assertEqual(original['urls'],[PRIMARY,BACKUP,FALLBACK])
         self.assertNotIn('SECRET',str({k:v for k,v in original.items() if k not in ('url','urls')}))
 
+    def test_durl_sources_only_from_same_official_listing(self):
+        primary='https://cdn.example.net/a.mp4?sig=PRIVATE'
+        backup='https://backup.example.net/a.mp4?sig=PRIVATE'
+        def api(url):
+            if '/view?' in url:return {'bvid':BV,'pages':[{'cid':42,'duration':60}]}
+            return {'durl':[{'size':2048,'url':primary,'backup_url':[backup,'https://127.0.0.1/a.mp4',primary]}]}
+        with patch.object(pv,'_json_api',side_effect=api):
+            result=av._playurl(BV)
+        self.assertEqual(result,(primary,2048,60,42))
+        self.assertEqual(result.urls,(primary,backup))
+
     def test_primary_probe_failure_tries_same_track_backups_only(self):
         source={'kind':'dash','url':PRIMARY,'urls':[PRIMARY,BACKUP,FALLBACK],
                 'initial':(0,934),'index':(935,4250)}
@@ -85,10 +96,41 @@ class OfficialDynamicStreamTests(unittest.TestCase):
                 av._download_dash_samples(source,'/tmp',[],None,24*1048576)
         self.assertEqual(attempted,[PRIMARY,BACKUP,FALLBACK])
 
-    def test_platform_limit_or_source_rejection_does_not_retry(self):
+    def test_rejected_ip_moves_to_other_official_sources_without_reusing_data(self):
+        from tempfile import TemporaryDirectory
         source={'kind':'dash','url':PRIMARY,'urls':[PRIMARY,BACKUP,FALLBACK],
                 'initial':(0,934),'index':(935,4250)}
-        for code in ('platform_rate_limited','video_source_ip_rejected','video_network_budget_exhausted'):
+        attempted=[]
+        def probe(url):
+            attempted.append(url)
+            raise av.AdaptiveUnavailable('video_source_ip_rejected',fallback=False)
+        with TemporaryDirectory() as tmp, av.source_diagnostics() as events, patch.object(av,'_dash_probe_size',side_effect=probe):
+            with self.assertRaises(av.AdaptiveUnavailable) as caught:
+                av._download_dash_samples(source,tmp,[],None,24*1048576)
+            self.assertEqual(list(Path(tmp).iterdir()),[])
+        self.assertEqual(attempted,[PRIMARY,BACKUP,FALLBACK])
+        self.assertEqual(caught.exception.code,'video_source_ip_rejected')
+        self.assertFalse(caught.exception.fallback)
+        self.assertEqual([x['outcome'] for x in events],['rejected']*3)
+        self.assertNotIn('SECRET',str(events))
+
+    def test_rejected_primary_ip_can_reach_authorized_backup(self):
+        from tempfile import TemporaryDirectory
+        source={'kind':'dash','url':PRIMARY,'urls':[PRIMARY,BACKUP,FALLBACK],
+                'initial':(0,934),'index':(935,4250)}
+        def probe(url):
+            if url==PRIMARY: raise av.AdaptiveUnavailable('video_source_ip_rejected',fallback=False)
+            self.assertEqual(url,BACKUP)
+            return (98765,'etag','')
+        with TemporaryDirectory() as tmp,patch.object(av,'_dash_probe_size',side_effect=probe), \
+             patch.object(av,'_SparseRangeVideo',side_effect=RuntimeError('backup reached')):
+            with self.assertRaisesRegex(RuntimeError,'backup reached'):
+                av._download_dash_samples(source,tmp,[],None,24*1048576)
+
+    def test_platform_limit_or_budget_does_not_retry(self):
+        source={'kind':'dash','url':PRIMARY,'urls':[PRIMARY,BACKUP,FALLBACK],
+                'initial':(0,934),'index':(935,4250)}
+        for code in ('platform_rate_limited','video_network_budget_exhausted','video_identity_mismatch'):
             called=[]
             def probe(url):
                 called.append(url)

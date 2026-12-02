@@ -11,6 +11,9 @@ import bisect
 import math
 import http.client
 import ipaddress
+import hashlib
+from contextlib import contextmanager
+from contextvars import ContextVar
 import socket
 import os
 from pathlib import Path
@@ -129,24 +132,70 @@ def _cdn_url(url):
 # resolve to an internal address in a compromised DNS environment. Resolve and
 # connect to the SAME public address (no DNS rebinding window), while TLS still
 # authenticates the original hostname. No ambient HTTP(S) proxy is inherited.
+# Diagnostic scope belongs to one observation, never to global process state.
+# Host hashes correlate attempts without exposing CDN hostnames, addresses or URLs.
+_SOURCE_DIAGNOSTICS = ContextVar('video_source_diagnostics', default=None)
+
+
+@contextmanager
+def source_diagnostics():
+    rows = []
+    token = _SOURCE_DIAGNOSTICS.set(rows)
+    try:
+        yield rows
+    finally:
+        _SOURCE_DIAGNOSTICS.reset(token)
+
+
+def _source_event(stage, host, **fields):
+    rows = _SOURCE_DIAGNOSTICS.get()
+    if rows is not None and len(rows) < 32:
+        rows.append({'stage':stage, 'hostHash':hashlib.sha256(host.encode('utf8')).hexdigest()[:16], **fields})
+
+
+def _address_class(addr):
+    # IPv4-mapped IPv6 must be evaluated as its underlying IPv4 address.
+    if isinstance(addr, ipaddress.IPv6Address):
+        if addr.scope_id is not None:
+            return 'scoped'
+        if addr.ipv4_mapped is not None:
+            addr = addr.ipv4_mapped
+    if addr.is_loopback: return 'loopback'
+    if addr.is_link_local: return 'link-local'
+    if addr.is_multicast: return 'multicast'
+    if addr.is_unspecified: return 'unspecified'
+    if addr.is_private: return 'private-or-special'
+    if addr.is_reserved or not addr.is_global: return 'non-global'
+    return 'public'
+
+
 def _public_cdn_addresses(host, port):
     try:
         rows = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except (socket.gaierror, OSError):
+        _source_event('dns', host, code='video_source_dns_unavailable')
         raise AdaptiveUnavailable('video_source_dns_unavailable') from None
     if not rows or len(rows) > 32:
         raise AdaptiveUnavailable('video_source_dns_unavailable')
     safe = []
+    classes = {}
     for family, kind, proto, _, sockaddr in rows:
-        if family not in (socket.AF_INET, socket.AF_INET6):
-            raise AdaptiveUnavailable('video_source_ip_rejected', fallback=False)
+        category = 'malformed'
         try:
             addr = ipaddress.ip_address(sockaddr[0])
-        except ValueError:
-            raise AdaptiveUnavailable('video_source_ip_rejected', fallback=False) from None
-        if not addr.is_global:
-            raise AdaptiveUnavailable('video_source_ip_rejected', fallback=False)
-        safe.append((family, kind, proto, sockaddr))
+            if (family in (socket.AF_INET, socket.AF_INET6)
+                and addr.version == (4 if family == socket.AF_INET else 6)
+                and kind == socket.SOCK_STREAM and sockaddr[1] == port
+                and (family != socket.AF_INET6 or len(sockaddr) == 4 and sockaddr[3] == 0)):
+                category = _address_class(addr)
+        except (ValueError, TypeError, IndexError):
+            pass
+        classes[category] = classes.get(category, 0) + 1
+        if category == 'public':
+            safe.append((family, kind, proto, sockaddr))
+    _source_event('dns', host, addressClasses=classes, accepted=len(safe))
+    if not safe:
+        raise AdaptiveUnavailable('video_source_ip_rejected', fallback=False)
     return safe
 
 
@@ -156,10 +205,14 @@ class _PinnedCDNHTTPS(http.client.HTTPSConnection):
         # verification and SNI use self.host, never the resolved numeric IP.
         candidates = _public_cdn_addresses(self.host, self.port)
         last_error = None
+        connect_deadline = time.monotonic()+self.timeout if isinstance(self.timeout,(int,float)) else None
         for family, kind, proto, sockaddr in candidates[:8]:
+            remaining = connect_deadline-time.monotonic() if connect_deadline is not None else self.timeout
+            if connect_deadline is not None and remaining<=0:
+                break
             sock = socket.socket(family, kind, proto)
             try:
-                sock.settimeout(self.timeout)
+                sock.settimeout(remaining)
                 if self.source_address:
                     sock.bind(self.source_address)
                 sock.connect(sockaddr)
@@ -254,6 +307,13 @@ def _choose_dash_video(data):
             'track_selection':'lowest-bandwidth'}
 
 
+class _ProgressiveSource(tuple):
+    def __new__(cls, urls, size, duration, cid):
+        result = super().__new__(cls, (urls[0], size, duration, cid))
+        result.urls = tuple(urls)
+        return result
+
+
 def _playurl(bvid, *, force_dash=False, expected_cid=None):
     """Use official public DURL first; if absent/unsupported, request indexed DASH.
 
@@ -264,7 +324,7 @@ def _playurl(bvid, *, force_dash=False, expected_cid=None):
     try:
         info = _json_api('https://api.bilibili.com/x/web-interface/view?' + parse.urlencode({'bvid': bvid}))
     except ValueError as exc:
-        if '-509' in str(exc) or '-412' in str(exc):
+        if getattr(exc,'code',None)=='platform_rate_limited' or '-509' in str(exc) or '-412' in str(exc):
             raise AdaptiveUnavailable('platform_rate_limited', fallback=False) from None
         raise AdaptiveUnavailable('public_video_metadata_unavailable') from None
     if info.get('bvid') and info['bvid'] != bvid:
@@ -286,7 +346,7 @@ def _playurl(bvid, *, force_dash=False, expected_cid=None):
             return _json_api('https://api.bilibili.com/x/player/playurl?' + parse.urlencode({
                 'bvid': bvid, 'cid': cid, 'qn': 16, 'fnval': fnval, 'fourk': 0}))
         except ValueError as exc:
-            if '-509' in str(exc) or '-412' in str(exc):
+            if getattr(exc,'code',None)=='platform_rate_limited' or '-509' in str(exc) or '-412' in str(exc):
                 raise AdaptiveUnavailable('platform_rate_limited', fallback=False) from None
             raise AdaptiveUnavailable('public_playurl_unavailable') from None
     progressive_rejection = None
@@ -301,17 +361,23 @@ def _playurl(bvid, *, force_dash=False, expected_cid=None):
                 raise AdaptiveUnavailable('video_size_unavailable') from None
             if size <= 0 or size > MAX_REMOTE_SIZE:
                 raise AdaptiveUnavailable('video_size_outside_supported_range', fallback=False)
-            try:
-                url = _cdn_url(stream.get('url'))
-            except AdaptiveUnavailable as exc:
-                # A rejected progressive CDN URL must not stop us inspecting the
-                # *separate, official* DASH listing. Never fetch the rejected URL.
-                exc.track = 'durl'
-                progressive_rejection = exc
-            else:
-                # MP4 is seekable. Large FLV needs an indexed DASH track.
-                if not url.lower().split('?',1)[0].endswith('.flv') or size <= NETWORK_BUDGETS[12]:
-                    return url, size, duration, int(cid)
+            candidates = [stream.get('url')]
+            backups = stream.get('backup_url') or stream.get('backupUrl') or []
+            if isinstance(backups, list):
+                candidates.extend(backups[:4])
+            urls = []
+            for candidate in candidates:
+                try:
+                    url = _cdn_url(candidate)
+                except AdaptiveUnavailable as exc:
+                    exc.track = 'durl'
+                    if progressive_rejection is None:
+                        progressive_rejection = exc
+                    continue
+                if (not url.lower().split('?',1)[0].endswith('.flv') or size <= NETWORK_BUDGETS[12]) and url not in urls:
+                    urls.append(url)
+            if urls:
+                return _ProgressiveSource(urls[:3], size, duration, int(cid))
     data = playurl(16)
     try:
         dash = _choose_dash_video(data)
@@ -447,6 +513,8 @@ def _download_dash_samples(source, folder, windows, focus, budget, deadline=None
             deadline = time.monotonic() + 85
         last_error = None
         for url in urls:
+            from preview_vision import video_vision_checkpoint
+            video_vision_checkpoint()
             remaining = budget - (original_bytes() - started_bytes)
             if remaining < 2:
                 raise AdaptiveUnavailable('video_network_budget_exhausted', fallback=False)
@@ -462,8 +530,10 @@ def _download_dash_samples(source, folder, windows, focus, budget, deadline=None
                 # fragment cannot prevent trying a separate official backup.
                 images = (_decode_jobs(jobs, focus, decode_deadline, indexed=True)
                           if decode_deadline is not None else None)
+                _source_event('dash-source', parse.urlsplit(url).hostname or '', outcome='accepted')
                 return jobs, count, ranges, size, images
             except AdaptiveUnavailable as exc:
+                _source_event('dash-source', parse.urlsplit(url).hostname or '', outcome='rejected', code=exc.code)
                 shutil.rmtree(attempt)
                 if exc.code not in _RECOVERABLE_STREAM_ERRORS:
                     raise
@@ -477,7 +547,8 @@ def _download_dash_samples(source, folder, windows, focus, budget, deadline=None
 # Transport/representation failures can discard an attempt, not authorize
 # untrusted URLs, bypass platform limits or reuse an invalid byte range.
 _RECOVERABLE_STREAM_ERRORS = frozenset({
-    'video_cdn_connection_failed', 'dash_range_probe_failed', 'dash_range_probe_http_error',
+    'video_source_ip_rejected', 'video_source_dns_unavailable',
+    'video_cdn_connection_failed', 'video_http_error', 'dash_range_probe_failed', 'dash_range_probe_http_error',
     'video_range_identity_mismatch', 'video_range_header_invalid', 'video_range_offset_mismatch',
     'video_range_total_changed', 'video_range_etag_changed', 'video_range_not_supported',
     'video_range_length_mismatch', 'video_range_truncated', 'video_range_download_failed',
@@ -488,6 +559,8 @@ _RECOVERABLE_STREAM_ERRORS = frozenset({
 
 
 def _download_dash_track(source, url, folder, windows, focus, budget, deadline):
+    if time.monotonic() >= deadline:
+        raise AdaptiveUnavailable('video_sampling_budget_exhausted',fallback=False)
     size, _, _ = _dash_probe_size(url)
     # The one-byte probe is not retained. Bind identity to the first actual
     # initialization response, rather than a possibly stale probe validator.
@@ -1227,17 +1300,26 @@ def _acquire_adaptive_frames_impl(bvid, *, max_frames=24, focus=None, depth='sta
         observed_start = original_bytes()
         attempted = []
         dash_attempts = []
+        durl_attempts = []
         original_failure = None
         def remaining():
             return max(0, budget - (original_bytes() - observed_start))
         def dash_download():
             nonlocal source, windows
+            from preview_vision import video_vision_checkpoint
+            video_vision_checkpoint()
+            if time.monotonic() >= download_deadline-20:
+                raise AdaptiveUnavailable('video_sampling_budget_exhausted', fallback=False)
+            if remaining() < 2:
+                raise AdaptiveUnavailable('video_network_budget_exhausted', fallback=False)
             attempted.append('dash-indexed')
             try:
                 if not isinstance(source, dict):
                     source = _playurl(bvid,force_dash=True,expected_cid=cid)
                 if not isinstance(source,dict):
                     raise AdaptiveUnavailable('dash_indexed_video_unavailable')
+                if source.get('cid')!=cid:
+                    raise AdaptiveUnavailable('video_identity_mismatch',fallback=False)
                 jobs_, count_, ranges_, size_, images_ = _download_dash_samples(
                     source,folder,windows,focus,remaining(),deadline=download_deadline-20,
                     decode_deadline=download_deadline, source_attempts=dash_attempts)
@@ -1253,78 +1335,87 @@ def _acquire_adaptive_frames_impl(bvid, *, max_frames=24, focus=None, depth='sta
             download_mode = 'indexed-dash-sidx-byte-ranges'
             source_type = 'bili-public-playurl-dash'
         else:
-            ext = '.flv' if parse.urlsplit(url).path.lower().endswith('.flv') else '.mp4'
-            filename = Path(folder) / ('public-video' + ext)
-            original_failure = None
-            use_dash = False
-            if size <= budget:
-                attempted.append('durl-complete')
+            urls = getattr(source, 'urls', (url,))
+            source_type = None
+            last_error = None
+            for candidate in urls:
+                from preview_vision import video_vision_checkpoint
+                video_vision_checkpoint()
+                if time.monotonic() >= download_deadline-25:
+                    raise AdaptiveUnavailable('video_sampling_budget_exhausted', fallback=False)
+                if remaining() <= 0:
+                    raise AdaptiveUnavailable('video_network_budget_exhausted', fallback=False)
+                ext = '.flv' if parse.urlsplit(candidate).path.lower().endswith('.flv') else '.mp4'
+                attempt = Path(tempfile.mkdtemp(prefix='durl-attempt-', dir=folder))
+                filename = attempt / ('public-video' + ext)
+                attempt_size = size
+                attempt_windows = list(windows)
+                stages = []
+                durl_attempts.append(stages)
                 try:
-                    count = _download_video(url, filename, size, budget=remaining(),
-                                            deadline=download_deadline-25)
-                    size = count
-                    download_mode, range_count = 'complete-bounded',1
-                except AdaptiveUnavailable as exc:
-                    if exc.code not in ('video_download_timeout','video_download_failed','video_complete_transfer_too_large',
-                                        'video_range_length_mismatch'):
-                        exc.attempted_stages = tuple(attempted)
-                        raise
-                    filename.unlink(missing_ok=True)
-                    original_failure = exc.code
-            if size > budget or original_failure:
-                if ext == '.mp4':
-                    attempted.append('durl-mp4-indexed')
-                    try:
+                    full_failure = None
+                    full_completed = False
+                    if attempt_size <= remaining():
+                        attempted.append('durl-complete')
+                        stages.append('durl-complete')
+                        try:
+                            count = _download_video(candidate, filename, attempt_size, budget=remaining(),
+                                                    deadline=download_deadline-25)
+                            attempt_size = count
+                            download_mode, range_count = 'complete-bounded',1
+                            full_completed = True
+                        except AdaptiveUnavailable as exc:
+                            # IP/DNS/HTTP/connection failures go to a different
+                            # official source, never re-resolve the rejected one.
+                            if exc.code not in ('video_download_timeout','video_download_failed','video_complete_transfer_too_large','video_range_length_mismatch'):
+                                raise
+                            filename.unlink(missing_ok=True)
+                            full_failure = exc.code
+                            original_failure = exc.code
+                    if not full_completed:
+                        if ext != '.mp4':
+                            if size > budget:
+                                raise AdaptiveUnavailable('video_range_container_unsupported',fallback=False)
+                            raise AdaptiveUnavailable(full_failure or 'video_download_failed')
+                        attempted.append('durl-mp4-indexed')
+                        stages.append('durl-mp4-indexed')
                         if remaining() < 1_048_576:
                             raise AdaptiveUnavailable('video_network_budget_exhausted',fallback=False)
-                        # New sparse file: never assume the incomplete whole-file
-                        # transfer has a valid index, identity, or byte ranges.
-                        sparse = Path(folder) / 'public-sparse.mp4'
-                        count,windows,range_count,size = _download_sparse_mp4(
-                            url,sparse,size,windows,remaining(),deadline=download_deadline-20)
-                        filename = sparse
+                        filename = attempt / 'public-sparse.mp4'
+                        count,attempt_windows,range_count,attempt_size = _download_sparse_mp4(
+                            candidate,filename,size,attempt_windows,remaining(),deadline=download_deadline-20)
                         download_mode = 'indexed-mp4-byte-ranges'
-                    except AdaptiveUnavailable as exc:
-                        # Discard the sparse attempt before using a separately
-                        # authenticated official track for the same CID. Platform,
-                        # source authorization and budget failures still stop.
-                        recoverable = {'video_range_not_supported',
-                                       'video_range_download_failed',
-                                       'video_mp4_index_unavailable','video_mp4_keyframes_unavailable',
-                                       'video_mp4_index_invalid','video_mp4_index_probe_failed',
-                                       'video_window_budget_insufficient',
-                                       'ffprobe_not_installed'} | _RECOVERABLE_STREAM_ERRORS
-                        if exc.code not in recoverable or remaining() < 1_048_576:
-                            exc.attempted_stages = tuple(attempted)
-                            exc.previous_failure = original_failure
-                            exc.measured_original_bytes = original_bytes() - observed_start
-                            raise
-                        sparse.unlink(missing_ok=True)
-                        original_failure = exc.code
-                        use_dash = True
-                else:
-                    # The ordinary PlayURL selector already bypasses oversized
-                    # FLV. Preserve the fail-closed contract for injected tracks.
-                    if size > budget:
-                        raise AdaptiveUnavailable('video_range_container_unsupported',fallback=False)
-                    use_dash = True
-            if isinstance(source,dict) or use_dash:
-                jobs,count,range_count,size,all_images = dash_download()
-                download_mode = 'indexed-dash-sidx-byte-ranges'
-                source_type = 'bili-public-playurl-dash'
-            else:
-                source_type = 'bili-public-playurl-durl'
-                jobs = [(filename,start,end-start,start) for start,end in windows]
-        if source_type == 'bili-public-playurl-durl':
-            try:
-                all_images = _decode_jobs(jobs, focus, download_deadline,
-                                          indexed=download_mode.startswith('indexed-'))
-            except AdaptiveUnavailable as exc:
-                if exc.code not in ('video_decode_failed','video_decode_unavailable') or remaining() < 1_048_576:
+                    jobs = [(filename,start,end-start,start) for start,end in attempt_windows]
+                    all_images = _decode_jobs(jobs, focus, download_deadline,indexed=download_mode.startswith('indexed-'))
+                    windows, size = attempt_windows, attempt_size
+                    source_type = 'bili-public-playurl-durl'
+                    _source_event('durl-source', parse.urlsplit(candidate).hostname or '', outcome='accepted')
+                    break
+                except AdaptiveUnavailable as exc:
+                    _source_event('durl-source', parse.urlsplit(candidate).hostname or '', outcome='rejected', code=exc.code)
+                    shutil.rmtree(attempt)
+                    recoverable = {'video_mp4_index_unavailable','video_mp4_keyframes_unavailable',
+                                   'video_mp4_index_invalid','video_mp4_index_probe_failed',
+                                   'video_window_budget_insufficient','ffprobe_not_installed',
+                                   'video_download_timeout','video_download_failed','video_complete_transfer_too_large'} | _RECOVERABLE_STREAM_ERRORS
+                    if exc.code not in recoverable or remaining() < 1_048_576:
+                        exc.attempted_stages = tuple(attempted)
+                        exc.previous_failure = original_failure
+                        exc.measured_original_bytes = original_bytes() - observed_start
+                        raise
+                    last_error = exc
+                    original_failure = exc.code
+            if source_type is None:
+                try:
+                    jobs,count,range_count,size,all_images = dash_download()
+                except AdaptiveUnavailable as exc:
+                    # Preserve the strict no-preview contract for rejected IPs
+                    # even when the official alternative is unavailable.
+                    if last_error and last_error.code == 'video_source_ip_rejected' and exc.code in ('dash_stream_unavailable','dash_indexed_video_unavailable','public_playurl_unavailable'):
+                        last_error.attempted_stages = tuple(attempted)
+                        last_error.measured_original_bytes = original_bytes() - observed_start
+                        raise last_error from None
                     raise
-                filename.unlink(missing_ok=True)
-                original_failure = exc.code
-                jobs,count,range_count,size,all_images = dash_download()
                 download_mode = 'indexed-dash-sidx-byte-ranges'
                 source_type = 'bili-public-playurl-dash'
         # Only the selected source's accepted bytes, not discarded attempts.
@@ -1359,6 +1450,7 @@ def _acquire_adaptive_frames_impl(bvid, *, max_frames=24, focus=None, depth='sta
               'source_type':source_type,'input_bytes':count,
               'selected_track_input_bytes':selected_track_input_bytes,
               'source_attempts':attempted, 'dash_source_attempts':len(dash_attempts),
+              **({'durl_attempt_stages':durl_attempts} if len(durl_attempts)>1 else {}),
               'network_budget_bytes':budget,'remote_video_bytes':size,
               'download_mode':download_mode,'download_ranges':range_count,
               'track_selection':source.get('track_selection') if isinstance(source,dict) else 'progressive-low-quality',
