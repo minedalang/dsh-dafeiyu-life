@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {validateStagedCatalog,commitReview} from '../scripts/auto-test-governance.mjs';
-import {installHooks} from '../scripts/install-git-hooks.mjs';
+import {validateCatalog} from '../scripts/test-governance.mjs';
 const run=(dir,...args)=>{
  const r=spawnSync('git',args,{cwd:dir,encoding:'utf8'});
  assert.equal(r.status,0,`git ${args.join(' ')}: ${r.stderr}`);return r.stdout.trim();
@@ -18,8 +18,7 @@ function sandbox(fn) {
   mkdirSync(join(root,'test/legacy'),{recursive:true});
   mkdirSync(join(root,'.githooks'),{recursive:true});
   mkdirSync(join(root,'lib'),{recursive:true});
-  writeFileSync(join(root,'.githooks/pre-commit'),'#!/bin/sh\nnode scripts/auto-test-governance.mjs pre-commit\n');
-  chmodSync(join(root,'.githooks/pre-commit'),0o755);
+  writeFileSync(join(root,'test/current-core-tests.txt'),'security-gate.test.mjs\n');
   writeFileSync(join(root,'test/security-gate.test.mjs'),'// security gate\n');
   writeFileSync(join(root,'test/feature.test.mjs'),'// replacement-check\n');
   writeFileSync(join(root,'test/test_vision.py'),'# visual contract\n');
@@ -31,28 +30,30 @@ function sandbox(fn) {
   return fn(root,c);
  }finally{rmSync(root,{recursive:true,force:true});}
 }
-test('pre-commit checks the staged catalog, not loose working-tree contents',()=>sandbox((root,c)=>{
- assert.equal(validateStagedCatalog(root).ok,true);
+test('new Node and Python tests require no catalog edit or commit hook',()=>sandbox(root=>{
+ run(root,'config','--local','core.hooksPath','.githooks');
+ run(root,'-c','user.name=fixture','-c','user.email=fixture@example.invalid','commit','-qm','base');
+ const catalog=readFileSync(join(root,'test/governance/catalog.json'),'utf8');
  writeFileSync(join(root,'test/new-feature.test.mjs'),'// new test');
- run(root,'add','test/new-feature.test.mjs');
- let result=validateStagedCatalog(root);
- assert.equal(result.ok,false);assert.match(result.errors.join(' '),/Unregistered staged Node test/);
- // Not staged: modifying the catalog does not silently bypass commit validation.
- c.registeredActive['new-feature.test.mjs']={owner:'feature',kind:'behavior',intent:'Verify new feature is observable by the user.'};
- writeFileSync(join(root,'test/governance/catalog.json'),JSON.stringify(c));
- assert.equal(validateStagedCatalog(root).ok,false);
- run(root,'add','test/governance/catalog.json');
+ writeFileSync(join(root,'test/test_new.py'),'# new Python test');
+ run(root,'add','test/new-feature.test.mjs','test/test_new.py');
  assert.equal(validateStagedCatalog(root).ok,true);
+ assert.equal(validateCatalog(root,{base:'HEAD'}).ok,true);
+ run(root,'-c','user.name=fixture','-c','user.email=fixture@example.invalid','commit','-qm','add discovered tests');
+ assert.equal(readFileSync(join(root,'test/governance/catalog.json'),'utf8'),catalog);
+ run(root,'rm','test/new-feature.test.mjs','test/test_new.py');
+ const errors=validateCatalog(root,{base:'HEAD'}).errors.join(' ');
+ assert.match(errors,/Active Node test removed/);assert.match(errors,/Active Python test removed/);
 }));
 test('protected staged tests cannot be removed or archived',()=>sandbox((root,c)=>{
  run(root,'rm','-f','test/security-gate.test.mjs');
- assert.match(validateStagedCatalog(root).errors.join(' '),/Protected staged Node test missing/);
+ assert.match(validateStagedCatalog(root).errors.join(' '),/Protected security\/architecture test must remain active/);
  writeFileSync(join(root,'test/security-gate.test.mjs'),'// security gate\n');
  run(root,'add','test/security-gate.test.mjs');
  c.archived['security-gate.test.mjs']={reason:'Outdated implementation no longer exists.',replacement:'Current gate still must be independently tested.',date:'2026-11-01'};
  writeFileSync(join(root,'test/governance/catalog.json'),JSON.stringify(c));
  run(root,'add','test/governance/catalog.json');
- assert.match(validateStagedCatalog(root).errors.join(' '),/Protected Node test archived/);
+ assert.match(validateStagedCatalog(root).errors.join(' '),/Cannot archive protected test/);
 }));
 test('source-only commits get nonblocking impacted-test advice',()=>sandbox((root)=>{
  // First create an initial commit (fixture has no hook active).
@@ -65,37 +66,17 @@ test('source-only commits get nonblocking impacted-test advice',()=>sandbox((roo
  assert.deepEqual(result.productionChanged,['lib/action.mjs']);
  assert.equal(result.stagedChecked,false);
 }));
-test('installer activates tracked hook once without overriding custom paths',()=>sandbox(root=>{
- assert.equal(installHooks(root,{quiet:true}).status,'installed-now');
- assert.equal(run(root,'config','--local','--get','core.hooksPath'),'.githooks');
- assert.equal(installHooks(root,{quiet:true}).status,'installed');
- run(root,'config','--local','core.hooksPath','other-hooks');
- assert.equal(installHooks(root,{quiet:true}).status,'custom-hooks');
- assert.equal(run(root,'config','--local','--get','core.hooksPath'),'other-hooks');
-}));
-test('installer preserves an unrelated pre-commit hook',()=>sandbox(root=>{
- writeFileSync(join(root,'.git/hooks/pre-commit'),'#!/bin/sh\necho preserve\n');
- assert.equal(installHooks(root,{quiet:true}).status,'existing-hook');
- assert.match(readFileSync(join(root,'.git/hooks/pre-commit'),'utf8'),/preserve/);
- assert.equal(spawnSync('git',['config','--local','--get','core.hooksPath'],{cwd:root}).status,1);
-}));
-
-test('real Git commit invokes the hook and blocks an unregistered test',()=>sandbox((root,c)=>{
- mkdirSync(join(root,'scripts'),{recursive:true});
- copyFileSync(new URL('../scripts/auto-test-governance.mjs',import.meta.url),join(root,'scripts/auto-test-governance.mjs'));
- copyFileSync(new URL('../scripts/test-governance.mjs',import.meta.url),join(root,'scripts/test-governance.mjs'));
- run(root,'add','scripts');
- assert.equal(installHooks(root,{quiet:true}).status,'installed-now');
- run(root,'-c','user.name=fixture','-c','user.email=fixture@example.invalid','commit','-qm','valid baseline');
- writeFileSync(join(root,'test/not-registered.test.mjs'),'// unregistered\n');
- run(root,'add','test/not-registered.test.mjs');
- const refused=spawnSync('git',['-c','user.name=fixture','-c','user.email=fixture@example.invalid','commit','-qm','bad test'],{cwd:root,encoding:'utf8'});
- assert.notEqual(refused.status,0);
- assert.match(refused.stdout+refused.stderr,/Unregistered staged Node test/);
- c.registeredActive['not-registered.test.mjs']={owner:'tests',kind:'behavior',intent:'Ensure newly registered test files remain covered.'};
- writeFileSync(join(root,'test/governance/catalog.json'),JSON.stringify(c));
- run(root,'add','test/governance/catalog.json');
- run(root,'-c','user.name=fixture','-c','user.email=fixture@example.invalid','commit','-qm','registered test');
+test('plain git apply adds tests without a catalog conflict or custom installer',()=>sandbox(root=>{
+ run(root,'-c','user.name=fixture','-c','user.email=fixture@example.invalid','commit','-qm','baseline');
+ writeFileSync(join(root,'test/new-feature.test.mjs'),'// new test\n');
+ run(root,'add','test/new-feature.test.mjs');
+ const diff=spawnSync('git',['diff','--cached','--binary'],{cwd:root,encoding:'utf8'}).stdout;
+ run(root,'rm','-f','test/new-feature.test.mjs');
+ const patch=join(root,'feature.patch');writeFileSync(patch,diff);
+ run(root,'apply','--check','--index',patch);run(root,'apply','--index',patch);
+ assert.equal(validateStagedCatalog(root).ok,true);
+ assert.equal(validateCatalog(root,{base:'HEAD'}).ok,true);
+ assert.deepEqual(run(root,'diff','--cached','--name-only').split('\n'),['test/new-feature.test.mjs']);
 }));
 test('staged retired assertion history must be kept and must form a live forward-only chain',()=>sandbox((root,c)=>{
  const first={file:'feature.test.mjs',oldCheck:'// old feature check',newCheck:'// replacement check v1',reason:'First implementation was replaced but feature contract remains covered.',date:'2026-11-01'};
@@ -120,7 +101,7 @@ test('staged retired assertion history must be kept and must form a live forward
  c.retiredAssertions=[first,{...next,oldCheck:'// disconnected from prior replacement'}];
  writeFileSync(join(root,'test/governance/catalog.json'),JSON.stringify(c));
  run(root,'add','test/governance/catalog.json');
- assert.match(validateStagedCatalog(root).errors.join(' '),/Staged replacement assertion missing/);
+ assert.match(validateStagedCatalog(root).errors.join(' '),/Retired assertion replacement missing/);
 }));
 
 test('a commit cannot erase protected anchors from its catalog',()=>sandbox((root,c)=>{

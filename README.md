@@ -2,7 +2,7 @@
 
 > **坚持鱼的自由发展。** 鱼鱼陪你聊天、做事，也会在获准的 B站生活中探索、交友、形成兴趣。她可以接受建议、拒绝、延期或休息。
 
-> **2.8.3 正式版 · 当前版本源码：2.8.3。** [版本说明](docs/release/RELEASE_NOTES_v2.8.3.md) · [升级指南](docs/release/2.8.3-user-upgrade-guide.md)。实际发行版本以各渠道为准。
+> **最近正式版：2.8.3。** [版本说明](docs/release/RELEASE_NOTES_v2.8.3.md) · [升级指南](docs/release/2.8.3-user-upgrade-guide.md)。实际发行版本以各渠道为准。
 
 🎉 **已收录 [DSHMarket 插件市场](https://dshmarket.com/zh/)**。在 `dshmarket` 搜索 **`dsh-dafeiyu-life`**（大肥鱼 · DSH 生活系统）即可找到本项目。市场版本以实际索引为准。
 

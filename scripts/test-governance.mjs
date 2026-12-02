@@ -8,9 +8,9 @@ import { spawnSync } from 'node:child_process';
 const projectRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const namePattern = /^[A-Za-z0-9_-]+\.test\.mjs$/;
 const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
-const list = dir => existsSync(dir) ? readdirSync(dir).filter(x => namePattern.test(x)).sort() : [];
+const list = dir => existsSync(dir) ? readdirSync(dir,{withFileTypes:true}).filter(x=>x.isFile() && x.name.endsWith('.test.mjs')).map(x=>x.name).sort() : [];
 const pythonPattern = /^test[A-Za-z0-9_-]*\.py$/;
-const pythonList = dir => existsSync(dir) ? readdirSync(dir).filter(x => pythonPattern.test(x)).sort() : [];
+const pythonList = dir => existsSync(dir) ? readdirSync(dir,{withFileTypes:true}).filter(x=>x.isFile() && /^test.*\.py$/.test(x.name)).map(x=>x.name).sort() : [];
 const isText = x => typeof x === 'string' && x.trim().length >= 16;
 
 /** Historical audit records are immutable. A replacement may later be retired again,
@@ -31,14 +31,10 @@ export function activeRetiredAssertionReplacement(source, item, allRecords) {
   }
 }
 
-export function validateCatalog(root = projectRoot) {
+/** Native discovery supplies additions. The legacy catalogue protects existing
+ * coverage and records deliberate retirements; adding tests never needs a registration. */
+export function validateInventory(catalog,{active,archived,python,readTest}) {
   const errors = [];
-  let catalog;
-  try { catalog = JSON.parse(readFileSync(join(root, 'test/governance/catalog.json'), 'utf8')); }
-  catch (e) { return { ok:false, errors:['Cannot read test governance catalog: '+e.message] }; }
-  const active = list(join(root,'test'));
-  const archived = list(join(root,'test/legacy'));
-  const python = pythonList(join(root,'test'));
   if (catalog.schemaVersion !== 1 || !Array.isArray(catalog.baselineActive) ||
     !catalog.registeredActive || typeof catalog.registeredActive !== 'object' ||
     !catalog.archived || typeof catalog.archived !== 'object' || !Array.isArray(catalog.protected) ||
@@ -58,9 +54,7 @@ export function validateCatalog(root = projectRoot) {
   for (const n of [...expectedActive, ...Object.keys(catalog.archived), ...catalog.protected]) {
     if (!namePattern.test(n)) errors.push('Invalid test filename: '+n);
   }
-  for (const name of active) if (!expectedActive.includes(name)) errors.push('Unregistered active test: '+name);
   for (const name of expectedActive) if (!active.includes(name)) errors.push('Registered active test missing: '+name);
-  for (const name of python) if (!expectedPython.includes(name)) errors.push('Unregistered Python test: '+name);
   for (const name of expectedPython) if (!python.includes(name)) errors.push('Registered Python test missing: '+name);
   for (const name of catalog.pythonProtected) if (!python.includes(name)) errors.push('Protected Python safety test missing: '+name);
   for (const name of archived) if (!hasOwn(catalog.archived,name)) errors.push('Unreviewed legacy test: '+name);
@@ -75,12 +69,11 @@ export function validateCatalog(root = projectRoot) {
     if (highRisk.test(name)) errors.push('High-risk test may not be archived without rewriting active invariant coverage: '+name);
   }
   for (const item of catalog.retiredAssertions) {
-    const file = join(root,'test',String(item.file||''));
-    if (!namePattern.test(item.file??'') || !existsSync(file) || !isText(item.reason) || !item.oldCheck || !item.newCheck || !/^\d{4}-\d{2}-\d{2}$/.test(item.date??'')) {
+    if (!namePattern.test(item.file??'') || !active.includes(item.file) || !isText(item.reason) || !item.oldCheck || !item.newCheck || !/^\d{4}-\d{2}-\d{2}$/.test(item.date??'')) {
       errors.push('Retired assertion requires active file, old/new contract, reason and date: '+String(item.file));
       continue;
     }
-    const source = readFileSync(file,'utf8');
+    const source = readTest(item.file);
     if (source.includes(item.oldCheck)) errors.push('Retired assertion still active: '+item.file);
     if (!activeRetiredAssertionReplacement(source,item,catalog.retiredAssertions)) errors.push('Retired assertion replacement missing: '+item.file);
   }
@@ -91,6 +84,71 @@ export function validateCatalog(root = projectRoot) {
     if (!isText(meta?.intent) || !meta?.owner || !['behavior','contract','ui','security'].includes(meta?.kind)) errors.push('New test requires owner, kind and test intent: '+name);
   }
   return {ok:errors.length===0,errors,stats:{active:active.length,python:python.length,archived:archived.length,protected:catalog.protected.length+catalog.pythonProtected.length,registeredNew:registered.length+Object.keys(catalog.registeredPython).length,retiredAssertions:catalog.retiredAssertions.length}};
+}
+
+const catalogPath='test/governance/catalog.json';
+function gitText(root,args) {
+  const result=spawnSync('git',args,{cwd:root,encoding:'utf8',maxBuffer:16*1024*1024,windowsHide:true});
+  if(result.error || result.status!==0) throw Error(`git ${args[0]}: ${String(result.stderr||result.error?.message||result.status).trim()}`);
+  return result.stdout;
+}
+function inventoryFromPaths(paths) {
+  return {
+    active:paths.filter(x=>/^test\/[^/]+\.test\.mjs$/.test(x)).map(x=>x.slice(5)),
+    python:paths.filter(x=>/^test\/test[^/]*\.py$/.test(x)).map(x=>x.slice(5)),
+    archived:paths.filter(x=>/^test\/legacy\/[^/]+\.test\.mjs$/.test(x)).map(x=>x.slice('test/legacy/'.length))
+  };
+}
+/** Compare against the actual Git base, not an ever-growing list of every test.
+ * Even newly discovered tests cannot silently disappear in a later PR. */
+export function validateHistory(prior,current,before,after,core=[]) {
+  const errors=[];
+  for(const key of ['protected','pythonProtected']) for(const name of prior[key]??[]) {
+    if(!current[key]?.includes(name)) errors.push('Previously protected '+(key==='protected'?'Node':'Python')+' anchor removed: '+name);
+  }
+  for(const item of prior.retiredAssertions??[]) {
+    if(!current.retiredAssertions?.some(x=>x.file===item.file && x.oldCheck===item.oldCheck && x.newCheck===item.newCheck)) errors.push('Previous retired-assertion audit record was removed: '+item.file);
+  }
+  for(const name of before.active) {
+    if(after.active.includes(name)) continue;
+    if(core.includes(name)||prior.protected?.includes(name)||!after.archived.includes(name)||!hasOwn(current.archived??{},name)) errors.push('Active Node test removed without an approved archive: '+name);
+  }
+  for(const name of before.python) if(!after.python.includes(name)) errors.push('Active Python test removed: '+name);
+  for(const name of before.archived) if(!after.archived.includes(name)) errors.push('Archived test history removed: '+name);
+  return errors;
+}
+export function validateCatalog(root=projectRoot,{base}={}) {
+  try {
+    const cat=JSON.parse(readFileSync(join(root,catalogPath),'utf8'));
+    const inv={active:list(join(root,'test')),python:pythonList(join(root,'test')),archived:list(join(root,'test/legacy')),readTest:name=>readFileSync(join(root,'test',name),'utf8')};
+    const result=validateInventory(cat,inv);
+    if(base) {
+      const sha=gitText(root,['rev-parse','--verify',base+'^{commit}']).trim();
+      const prior=JSON.parse(gitText(root,['show',sha+':'+catalogPath]));
+      const before=inventoryFromPaths(gitText(root,['ls-tree','-r','--name-only','-z',sha,'--','test']).split('\0').filter(Boolean));
+      const core=gitText(root,['show',sha+':test/current-core-tests.txt']).split(/\r?\n/).map(x=>x.trim());
+      result.errors.push(...validateHistory(prior,cat,before,inv,core));
+      result.ok=result.errors.length===0;
+    }
+    return result;
+  } catch(e) {return {ok:false,errors:['Cannot check test governance: '+e.message]};}
+}
+export function validateStagedInventory(root=projectRoot) {
+  try {
+    const cat=JSON.parse(gitText(root,['show',':'+catalogPath]));
+    const inv={...inventoryFromPaths(gitText(root,['ls-files','--cached','-z','--','test']).split('\0').filter(Boolean)),readTest:name=>gitText(root,['show',':test/'+name])};
+    const result=validateInventory(cat,inv);
+    const head=spawnSync('git',['rev-parse','--verify','HEAD'],{cwd:root,encoding:'utf8',windowsHide:true});
+    if(head.status===0) {
+      const prior=JSON.parse(gitText(root,['show','HEAD:'+catalogPath]));
+      const before=inventoryFromPaths(gitText(root,['ls-tree','-r','--name-only','-z','HEAD','--','test']).split('\0').filter(Boolean));
+      // Older isolated fixtures may have no quick manifest. Real repository always does.
+      const core=spawnSync('git',['show','HEAD:test/current-core-tests.txt'],{cwd:root,encoding:'utf8',windowsHide:true});
+      result.errors.push(...validateHistory(prior,cat,before,inv,(core.status===0?core.stdout:'').split(/\r?\n/).map(x=>x.trim())));
+      result.ok=result.errors.length===0;
+    }
+    return result;
+  } catch(e) {return {ok:false,errors:['Cannot check staged test governance: '+e.message]};}
 }
 
 // Affected-test review is advisory, NOT an excuse to skip any current test.
@@ -113,8 +171,8 @@ export function impactedTests(root = projectRoot, changedFiles = null) {
   return {changed,candidates,note:'Review affected assertions for behavior changes, stale implementation snapshots and safety coverage; never archive solely to silence a failure.'};
 }
 
-function printAudit(root) {
- const a=validateCatalog(root);
+function printAudit(root,options) {
+ const a=validateCatalog(root,options);
  for (const x of a.errors) process.stderr.write('ERROR '+x+'\n');
  if (a.ok) process.stdout.write(`Test governance PASS: ${a.stats.active} Node + ${a.stats.python} Python active, ${a.stats.archived} archived, ${a.stats.protected} protected, ${a.stats.retiredAssertions} retired assertions audited.\n`);
  return a.ok;
@@ -122,7 +180,7 @@ function printAudit(root) {
 function flag(key) { const a=process.argv.find(x=>x.startsWith('--'+key+'=')); return a?.slice(key.length+3)??''; }
 function runCli() {
  const command=process.argv[2] || 'check';
- if (command==='check') { if (!printAudit(projectRoot)) process.exitCode=1; return; }
+ if (command==='check') { if (!printAudit(projectRoot,{base:flag('base')})) process.exitCode=1; return; }
  if (command==='impact') {
    const explicit=process.argv.slice(3).filter(x=>!x.startsWith('--'));
    const report=impactedTests(projectRoot,explicit.length?explicit:null);
@@ -163,7 +221,7 @@ function runCli() {
    const path=join(projectRoot,'test/governance/catalog.json');
    const c=JSON.parse(readFileSync(path,'utf8'));
    if (c.protected.includes(name) || /(?:security|symlink|identity|transaction|privacy|outbound|read-gate|crosslang|integrity|rate-limit)/i.test(name)) throw Error('Protected/high-risk test: rewrite and retain current invariants first');
-   if (!c.baselineActive.includes(name) && !c.registeredActive[name]) throw Error('Not an active registered test');
+   if (!list(join(projectRoot,'test')).includes(name)) throw Error('Not an active test');
    const from=join(projectRoot,'test',name),to=join(projectRoot,'test/legacy',name);
    if (!existsSync(from) || existsSync(to)) throw Error('Source absent or archive destination already exists');
    // Never archive a file listed in the required quick suite.
