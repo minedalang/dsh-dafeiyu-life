@@ -21,7 +21,7 @@ test('all visible tabs have a registered route, distinct panel and loader',()=>{
   assert.deepEqual([...panels].sort(),[...tabs].sort(),'every registered tab must have one page')
   assert.ok(tabs.includes('life-agent'),'Life must be registered, not only rendered as a hidden panel')
   const loaderBlock=js.slice(js.indexOf('const loaders='),js.indexOf('// 直接刷新或复制管理页链接'))
-  assert.match(loaderBlock,/'life-agent':async/,'Life route must load its data')
+  assert.match(loaderBlock,/'life-agent':s=>Promise\.all/,'Life route must load its data')
   assert.match(html,/<button data-tab="life-agent" aria-selected="false">🐟 鱼鱼正在做<\/button>/)
 })
 
@@ -32,7 +32,7 @@ test('clicking real Life tab runs the production switchTab path and reveals its 
   const switchTabSource=js.slice(start,end)
   const registration=js.match(/  document\.querySelectorAll\('\[data-tab\]'\)\.forEach\(b=>b\.addEventListener\('click',\(\)=>\{if\(!favoriteEditing\)switchTab\(b\.dataset\.tab\)\}\)\);/)
   assert.ok(registration,'production click registration must be present')
-  const panels=Object.fromEntries(tabs.map(t=>['panel-'+t,{hidden:t!=='persona'}]))
+  const panels=Object.fromEntries(tabs.map(t=>['panel-'+t,{hidden:t!=='persona',setAttribute(){},removeAttribute(){}}]))
   panels['management-shell']={dataset:{setupWizard:'true'}}
   const buttons=Object.fromEntries(tabs.map(t=>[t,{
     dataset:{tab:t},attributes:{},setAttribute(name,value){this.attributes[name]=value},
@@ -43,6 +43,8 @@ test('clicking real Life tab runs the production switchTab path and reveals its 
     querySelector(selector){return buttons[selector.match(/data-tab="([^"]+)"/)?.[1]]||null},
     querySelectorAll(selector){assert.equal(selector,'[data-tab]');return Object.values(buttons)}
   }
+  const scopeSource=js.slice(js.indexOf('  const createPageReadScope='),js.indexOf('  const request=async'));
+  const refreshSource=js.slice(js.indexOf('  const refresh=()=>'),js.indexOf('  // dev49: activity ticker removed'));
   runInNewContext([
     "let active='persona',firstNavigation=false,favoriteEditing=false",
     'const haltSandboxTimer=()=>{}',
@@ -53,11 +55,12 @@ test('clicking real Life tab runs the production switchTab path and reveals its 
     'const message=()=>{}',
     'const settingDrafts=new Map()',
     'const $=id=>panels[id]',
-    'const refresh=()=>{loads.push(active);return Promise.resolve()}',
+    scopeSource,refreshSource,
+    'const loaders={...Object.fromEntries(Object.keys(panels).filter(k=>k.startsWith("panel-")).map(k=>[k.slice(6),()=>{loads.push(k.slice(6));return Promise.resolve()}])),"life-agent":async()=>{loads.push("life-agent");await reconcileVisibleLife()}}',
     'const run=fn=>fn()',
     switchTabSource,"onboarding={ok:true,welcomeCompleted:true,requiredReady:true,localMemoryReady:true,capabilities:{ok:true,available:true,active:{platform:true,autonomous:true,persona:true,automaticMemory:true,bridge:true},requested:{platform:true,autonomous:true,persona:true,automaticMemory:true,bridge:true},revision:0,restartRequired:false}}",registration[0]
   ].join('\n'),{
-    panels,document,loads,liveUpdates,URL,
+    panels,document,loads,liveUpdates,URL,AbortController,setTimeout,
     location:{href:'http://localhost/manage?tab=home'},
     history:{state:null,replaceState(_state,_title,url){urls.push(String(url))}}
   })
@@ -67,12 +70,16 @@ test('clicking real Life tab runs the production switchTab path and reveals its 
   assert.equal(panels['panel-persona'].hidden,true,'previous page must become hidden')
   assert.equal(buttons['life-agent'].attributes['aria-selected'],'true')
   assert.equal(panels['management-shell'].dataset.setupWizard,'false')
+  await new Promise(r=>setTimeout(r,90));
   assert.deepEqual(loads,['restore-wizard','runtime-controls','life-agent'],'runtime control and Life loaders must be invoked')
   assert.deepEqual(liveUpdates,['banner','live-sync'],'shared banner and real-time read are updated on navigation')
   assert.ok(urls.at(-1).includes('tab=life-agent'),'deep link must preserve Life tab')
   buttons.life.click()
   assert.equal(panels['panel-life-agent'].hidden,true)
   assert.equal(panels['panel-life'].hidden,false)
+  buttons.models.click();buttons.life.click();await new Promise(r=>setTimeout(r,90));
+  assert.equal(loads.filter(x=>x==='models').length,0,'superseded page must not start its loader');
+  assert.equal(loads.filter(x=>x==='life').length,1,'only last navigation dispatches');
 })
 
 test('direct Life link accepts same registered route and is not removed by the onboarding guard',()=>{

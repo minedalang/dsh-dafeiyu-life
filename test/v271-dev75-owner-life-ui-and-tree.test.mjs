@@ -18,7 +18,7 @@ test('life plans retain real todo/source tools without the obsolete duplicate fl
   assert.match(html,/data-life-plan-tool="source"/)
   assert.match(js,/showLifePlanTool/)
   assert.match(js,/if\(tab==='todos'\)tab='plans'/)
-  assert.match(js,/plans:async\(\)=>\{await Promise\.all\(\[loadOwnerTodos\(\),loadLifeOpportunities\(\)\]\)\}/)
+  assert.match(js,/plans:s=>Promise\.all\(\[loadOwnerTodos\(undefined,s\),loadLifeOpportunities\(undefined,s\)\]\)/)
 })
 test('life timeline is contained in behavior map and pace remains collapsed by default',()=>{
   once('life-now-settings');once('life-timeline-section');once('life-behavior-tree')
@@ -28,11 +28,11 @@ test('life timeline is contained in behavior map and pace remains collapsed by d
   assert.match(html,/<details id="life-now-settings" class="life-now-settings">/)
 })
 test('behavior map follows real read-only decision traces, not a fake autoplay or write action',()=>{
-  assert.match(js,/const loadLifeBehaviorTree=async\(\{background=false\}=\{\}\)=>/)
-  const start=js.indexOf('const loadLifeBehaviorTree=async({background=false}={})=>')
+  assert.match(js,/const loadLifeBehaviorTree=async\(\{background=false\}=\{\},pageScope=null\)=>/)
+  const start=js.indexOf('const loadLifeBehaviorTree=async({background=false}={},pageScope=null)=>')
   const end=js.indexOf("const loadLifeDecisionTraces=",start)
   const segment=js.slice(start,end)
-  assert.match(segment,/request\('\/life-agent\/decision-traces',undefined,\{background\}\)/)
+  assert.match(segment,/request\('\/life-agent\/decision-traces',undefined,\{background,pageScope\}\)/)
   assert.match(segment,/type==='execution-plan'/)
   assert.match(segment,/type==='execution-result'/)
   assert.match(segment,/life-tree-edge/)

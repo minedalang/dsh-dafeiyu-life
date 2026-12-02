@@ -285,7 +285,7 @@ test('2.8.3 不展示其他人设记忆基座教程；原 Session 挂载状态�
   for(const name of ['dafeiyu_remember','dafeiyu_memory_recall','dafeiyu_life_recall'])assert.ok(doc.includes(name)&&read('lib/long-term-memory.mjs').includes("name:'"+name+"'"));
   assert.match(html,/id="fs-foundation-mount-state"/);assert.match(html,/id="main-session-save"/);
   assert.match(js,/mobileReadOnlySelector=.*#fs-foundation-status-refresh/);
-  assert.match(js,/const refreshSessionMount=async/);assert.match(js,/request\('\/main-session\/memory\?limit=1'\)/);
+  assert.match(js,/const refreshSessionMount=async/);assert.match(js,/request\('\/main-session\/memory\?limit=1',undefined, \{pageScope\}\)/);
 })
 
 

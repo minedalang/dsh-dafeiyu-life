@@ -29,11 +29,11 @@ test('action tree and mood share one row with real chronology below',()=>{
 test('timeline and tree share one reconciliation path using existing read-only business endpoint and SSE',()=>{
   assert.match(js,/request\('\/life-timeline\?days='/)
   assert.match(js,/\$\('life-timeline-days'\)\.addEventListener\('change'/)
-  assert.match(js,/tasks\.push\(reconcileVisibleLife\(\),loadLifeVideoGallery\(\{background:true\}\)\)/)
-  assert.match(js,/const loadLifeNowTimeline=\(\{background=false\}=\{\}\)=>/)
+  assert.match(js,/tasks\.push\(reconcileVisibleLife\(scope\),loadLifeVideoGallery\(\{background:true\},scope\)\)/)
+  assert.match(js,/const loadLifeNowTimeline=\(\{background=false\}=\{\},pageScope=null\)=>/)
   assert.match(js,/EventSource/)
   assert.doesNotMatch(panel,/href="#life-timeline-section"/,'用户要求删除重复的标题与时间线跳转')
-  assert.match(js,/setInterval\(\(\)=>\{void reconcileVisibleLife\(\);void refreshPluginStatus\(\{background:true\}\);if\(active==='backup'&&!document\.hidden\)void pollStorageCancellation\(\)\},4000\)/)
+  assert.match(js,/setInterval\(\(\)=>\{if\(!navigationScope\?\.loading\)void reconcileVisibleLife\(\);void refreshPluginStatus\(\{background:true\}\);if\(active==='backup'&&!document\.hidden\)void pollStorageCancellation\(\)\},4000\)/)
 })
 
 test('life records are parallel, compact selectable categories, not a funnel',()=>{

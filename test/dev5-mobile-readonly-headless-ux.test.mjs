@@ -60,7 +60,7 @@ test('Android 查看模式不提供验证主按钮，仍展示所需电脑端操
 })
 
 function makeRequest({status,body=null,mobileViewOnly=true}={}){
-  const start=js.indexOf('  const request=async(path,body,{background=false}={})=>{')
+  const start=js.indexOf('  const request=async(path,body,{background=false,pageScope=null,transport=false}={})=>{')
   const end=js.indexOf('  // A save assistant for the EXISTING',start)
   assert.ok(start>=0&&end>start)
   const fetches=[]

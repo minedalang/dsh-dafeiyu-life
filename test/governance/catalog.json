@@ -1889,6 +1889,342 @@
       "newCheck": "assert.match(guide,/Conventional Commits 英文类型及 scope（如 `fix\\(memory\\): 简短变更概要`）/)",
       "date": "2026-12-02",
       "reason": "Current AGENTS uses concise Chinese Conventional Commits without mandatory dev.N, and retains 3–6 Chinese body bullets. Ordinary commits use Git SHA and do not bump version."
+    },
+    {
+      "file": "dev15-management-navigation.test.mjs",
+      "oldCheck": "assert.match(js,/const loadSocial=async\\(\\)=>\\{await Promise\\.all\\(\\[loadSocialFriends\\(\\),loadSocialIntents\\(\\),loadOwnerDmAgentSettings\\(\\),loadCommentSettings\\(\\),renderEmotion\\(\\)\\]\\)\\}/);",
+      "newCheck": "assert.match(js,/const loadSocial=async\\(pageScope=null\\)=>\\{pageScope\\?\\.check\\(\\);await Promise\\.all\\(\\[loadSocialFriends\\(pageScope\\),loadSocialIntents\\(pageScope\\),loadOwnerDmAgentSettings\\(pageScope\\),loadCommentSettings\\(pageScope\\),renderEmotion\\(pageScope\\)\\]\\)\\}/);",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "dev15-management-navigation.test.mjs",
+      "oldCheck": "assert.match(js,/['\"]life-agent['\"]:async/);",
+      "newCheck": "assert.match(js,/['\"]life-agent['\"]:s=>Promise\\.all/);",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "dev4-first-start-onboarding.test.mjs",
+      "oldCheck": "assert.match(js,/const loadHome=async\\(\\)=>\\{\\s*if\\(platformSettingsUnavailable\\(\\)\\)\\{await loadMainSession\\(\\{setupOnly:true\\}\\);return;/)",
+      "newCheck": "assert.match(js,/const loadHome=async\\(pageScope=null\\)=>\\{pageScope\\?\\.check\\(\\);\\s*if\\(platformSettingsUnavailable\\(\\)\\)\\{await loadMainSession\\(\\{setupOnly:true\\},pageScope\\);return;/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "dev4-owner-dm-console-fix.test.mjs",
+      "oldCheck": "const owner=js.slice(js.indexOf(\"$('owner-dm-agent-save').addEventListener\"),js.indexOf('  const loadDmSettings=async()=>'))",
+      "newCheck": "const owner=js.slice(js.indexOf(\"$('owner-dm-agent-save').addEventListener\"),js.indexOf('  const loadDmSettings=async(pageScope=null)=>'))",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "dev4-owner-dm-console-fix.test.mjs",
+      "oldCheck": "assert.ok(js.includes('loadSocialFriends(),loadSocialIntents(),loadOwnerDmAgentSettings(),loadCommentSettings()'),'进入社交页自动读取')",
+      "newCheck": "assert.ok(js.includes('loadSocialFriends(pageScope),loadSocialIntents(pageScope),loadOwnerDmAgentSettings(pageScope),loadCommentSettings(pageScope)'),'进入社交页自动读取')",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "dev5-mobile-readonly-headless-ux.test.mjs",
+      "oldCheck": "const start=js.indexOf('  const request=async(path,body,{background=false}={})=>{')",
+      "newCheck": "const start=js.indexOf('  const request=async(path,body,{background=false,pageScope=null,transport=false}={})=>{')",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "growth-sort-v2443.test.mjs",
+      "oldCheck": "const end=web.indexOf('  const growthList=async()=>',start)",
+      "newCheck": "const end=web.indexOf('  const growthList=async(pageScope=null)=>',start)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "mention-history-ui.test.mjs",
+      "oldCheck": "assert.ok(ui.includes(\"request('/mention-diagnostics')\"))",
+      "newCheck": "assert.ok(ui.includes(\"request('/mention-diagnostics',undefined, {pageScope})\"))",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "social-interaction-page.test.mjs",
+      "oldCheck": "assert.match(js,/loadSocialFriends\\(\\),loadSocialIntents\\(\\),loadOwnerDmAgentSettings\\(\\),loadCommentSettings\\(\\)/)",
+      "newCheck": "assert.match(js,/loadSocialFriends\\(pageScope\\),loadSocialIntents\\(pageScope\\),loadOwnerDmAgentSettings\\(pageScope\\),loadCommentSettings\\(pageScope\\)/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v2472-sticker-rules-interface.test.mjs",
+      "oldCheck": "assert.match(js,/memeRulesLoaded\\?Promise\\.resolve\\(\\):loadMemeRules\\(\\)/)",
+      "newCheck": "assert.match(js,/memeRulesLoaded\\?Promise\\.resolve\\(\\):loadMemeRules\\(pageScope\\)/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v2475-main-session-bridge.test.mjs",
+      "oldCheck": "assert.match(js,/const mainSessionListTimer=.*setInterval\\(\\(\\)=>\\{if\\(!document\\.hidden&&\\(active==='home'\\|\\|wizardMounted==='session'\\)\\)void refreshMainSessionDirectory\\(\\)\\},4000\\)/)",
+      "newCheck": "assert.match(js,/const mainSessionListTimer=.*setInterval\\(\\(\\)=>\\{if\\(!document\\.hidden&&!navigationScope\\?\\.loading&&\\(active==='home'\\|\\|wizardMounted==='session'\\)\\)void refreshMainSessionDirectory\\(undefined,wizardMounted==='session'\\?null:navigationScope\\)\\.catch\\(\\(\\)=>\\{\\}\\)\\},4000\\)/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v2475-main-session-bridge.test.mjs",
+      "oldCheck": "assert.match(js,/request\\('\\/main-session\\?directory=1'\\)/)",
+      "newCheck": "assert.match(js,/request\\('\\/main-session\\?directory=1',undefined, \\{pageScope\\}\\)/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v2483-management-settings.test.mjs",
+      "oldCheck": "assert.match(j,/request\\('\\/meme-learning'\\)/)",
+      "newCheck": "assert.match(j,/request\\('\\/meme-learning',undefined, \\{pageScope\\}\\)/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v2487-reflection-model-terminology.test.mjs",
+      "oldCheck": "assert.match(js, /const data=await request\\('\\/persona-growth'\\)/)",
+      "newCheck": "assert.match(js, /const data=await request\\('\\/persona-growth',undefined, \\{pageScope\\}\\)/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v2488-model-usage-and-connection.test.mjs",
+      "oldCheck": "assert.match(ui,/await request\\('\\/model-usage'\\)/)",
+      "newCheck": "assert.match(ui,/await request\\('\\/model-usage',undefined, \\{pageScope\\}\\)/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v2498-editable-meme-rule-prompt.test.mjs",
+      "oldCheck": "assert.match(ui,/request\\('\\/comment-meme-rules\\/ai-prompt-default'\\)/)",
+      "newCheck": "assert.match(ui,/request\\('\\/comment-meme-rules\\/ai-prompt-default',undefined, \\{pageScope\\}\\)/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v260-personality-live-sandbox.test.mjs",
+      "oldCheck": "assert.match(js,/personality:async\\(\\)=>/)",
+      "newCheck": "assert.match(js,/personality:async s=>/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v261-account-identity-decoupling.test.mjs",
+      "oldCheck": "const web=js.slice(js.indexOf('  const loadBiliAccount=async()=>{'),js.indexOf(\"  $('bili-account-refresh')\"))",
+      "newCheck": "const web=js.slice(js.indexOf('  const loadBiliAccount=async(pageScope=null)=>{'),js.indexOf(\"  $('bili-account-refresh')\"))",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v271-dev4-life-agent-unified-lifestyle-migration.test.mjs",
+      "oldCheck": "assert.match(js,/['\"]life-agent['\"]:async/)",
+      "newCheck": "assert.match(js,/['\"]life-agent['\"]:s=>Promise\\.all/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v271-dev4-life-decision-trace-read-rejection.test.mjs",
+      "oldCheck": "assert.match(ui,/request\\('\\/life-agent\\/decision-traces'\\)/)",
+      "newCheck": "assert.match(ui,/request\\('\\/life-agent\\/decision-traces',undefined, \\{pageScope\\}\\)/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v271-dev53-neural-semantic-life-diagnostics.test.mjs",
+      "oldCheck": "assert.match(js,/request\\('\\/autonomous-planner'\\)/)",
+      "newCheck": "assert.match(js,/request\\('\\/autonomous-planner',undefined, \\{pageScope\\}\\)/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v271-dev59-model-invocation-journal.test.mjs",
+      "oldCheck": "assert.match(js,/request\\('\\/model-invocations'\\)/)",
+      "newCheck": "assert.match(js,/request\\('\\/model-invocations',undefined, \\{pageScope\\}\\)/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v271-dev63-windows-title-and-single-life-scene.test.mjs",
+      "oldCheck": "assert.match(js,/setInterval\\(\\(\\)=>\\{void reconcileVisibleLife\\(\\);void refreshPluginStatus\\(\\{background:true\\}\\);if\\(active==='backup'&&!document\\.hidden\\)void pollStorageCancellation\\(\\)\\},4000\\)/)",
+      "newCheck": "assert.match(js,/setInterval\\(\\(\\)=>\\{if\\(!navigationScope\\?\\.loading\\)void reconcileVisibleLife\\(\\);void refreshPluginStatus\\(\\{background:true\\}\\);if\\(active==='backup'&&!document\\.hidden\\)void pollStorageCancellation\\(\\)\\},4000\\)/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v271-dev7-life-tab-navigation.test.mjs",
+      "oldCheck": "assert.match(loaderBlock,/'life-agent':async/,'Life route must load its data')",
+      "newCheck": "assert.match(loaderBlock,/'life-agent':s=>Promise\\.all/,'Life route must load its data')",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v271-dev7-life-world-ui-integration.test.mjs",
+      "oldCheck": "assert.match(js,/['\"]life-agent['\"]:async/)",
+      "newCheck": "assert.match(js,/['\"]life-agent['\"]:s=>Promise\\.all/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v271-dev75-owner-life-ui-and-tree.test.mjs",
+      "oldCheck": "assert.match(js,/plans:async\\(\\)=>\\{await Promise\\.all\\(\\[loadOwnerTodos\\(\\),loadLifeOpportunities\\(\\)\\]\\)\\}/)",
+      "newCheck": "assert.match(js,/plans:s=>Promise\\.all\\(\\[loadOwnerTodos\\(undefined,s\\),loadLifeOpportunities\\(undefined,s\\)\\]\\)/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v271-dev75-owner-life-ui-and-tree.test.mjs",
+      "oldCheck": "assert.match(js,/const loadLifeBehaviorTree=async\\(\\{background=false\\}=\\{\\}\\)=>/)",
+      "newCheck": "assert.match(js,/const loadLifeBehaviorTree=async\\(\\{background=false\\}=\\{\\},pageScope=null\\)=>/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v271-dev75-owner-life-ui-and-tree.test.mjs",
+      "oldCheck": "const start=js.indexOf('const loadLifeBehaviorTree=async({background=false}={})=>')",
+      "newCheck": "const start=js.indexOf('const loadLifeBehaviorTree=async({background=false}={},pageScope=null)=>')",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v271-dev75-owner-life-ui-and-tree.test.mjs",
+      "oldCheck": "assert.match(segment,/request\\('\\/life-agent\\/decision-traces',undefined,\\{background\\}\\)/)",
+      "newCheck": "assert.match(segment,/request\\('\\/life-agent\\/decision-traces',undefined,\\{background,pageScope\\}\\)/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v271-dev76-comment-recovery-ui.test.mjs",
+      "oldCheck": "assert.match(js,/request\\('\\/life-agent\\/decision-traces'\\)/)",
+      "newCheck": "assert.match(js,/request\\('\\/life-agent\\/decision-traces',undefined, \\{pageScope\\}\\)/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v271-rc-organic-life-controls.test.mjs",
+      "oldCheck": "assert.match(js,/request\\('\\/social-intentions'\\)/)",
+      "newCheck": "assert.match(js,/request\\('\\/social-intentions',undefined, \\{pageScope\\}\\)/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v271-topnav-life-ui-trial.test.mjs",
+      "oldCheck": "assert.match(js,/tasks\\.push\\(loadLifeBehaviorTree\\(\\{background:true\\}\\),loadLifeNowTimeline\\(\\{background:true\\}\\)\\)/);",
+      "newCheck": "assert.match(js,/tasks\\.push\\(loadLifeBehaviorTree\\(\\{background:true\\},scope\\),loadLifeNowTimeline\\(\\{background:true\\},scope\\)\\)/);",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v271-topnav-life-ui-trial.test.mjs",
+      "oldCheck": "assert.match(js,/renderLifeTimeline=async\\(\\{background=false\\}=\\{\\}\\)=>/);",
+      "newCheck": "assert.match(js,/renderLifeTimeline=async\\(\\{background=false\\}=\\{\\},pageScope=null\\)=>/);",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v280-20261114-life-ui-social-repair.test.mjs",
+      "oldCheck": "assert.match(js,/typeof setInterval==='function'\\?setInterval\\(\\(\\)=>\\{void reconcileVisibleLife\\(\\);void refreshPluginStatus\\(\\{background:true\\}\\);if\\(active==='backup'&&!document\\.hidden\\)void pollStorageCancellation\\(\\)\\},4000\\)/)",
+      "newCheck": "assert.match(js,/typeof setInterval==='function'\\?setInterval\\(\\(\\)=>\\{if\\(!navigationScope\\?\\.loading\\)void reconcileVisibleLife\\(\\);void refreshPluginStatus\\(\\{background:true\\}\\);if\\(active==='backup'&&!document\\.hidden\\)void pollStorageCancellation\\(\\)\\},4000\\)/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v280-dev14-dm-privacy-natural-context.test.mjs",
+      "oldCheck": "const view=js.split('const loadDmRecent=async()=>{')[1]?.split('const checkMcpIntegrity=async()=>{')[0]",
+      "newCheck": "const view=js.split('const loadDmRecent=async(pageScope=null)=>{')[1]?.split('const checkMcpIntegrity=async()=>{')[0]",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v280-dev14-dm-privacy-natural-context.test.mjs",
+      "oldCheck": "assert.match(js,/const data=await request\\('\\/dm-recent'\\)/)",
+      "newCheck": "assert.match(js,/const data=await request\\('\\/dm-recent',undefined, \\{pageScope\\}\\)/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v280-dev14-dm-privacy-natural-context.test.mjs",
+      "oldCheck": "assert.doesNotMatch(js.split('const loadDmRecent=async()=>{')[1]?.split('const checkMcpIntegrity=async()=>{')[0]||'',/dm-memory-prune|dm-autoreply-state/)",
+      "newCheck": "assert.doesNotMatch(js.split('const loadDmRecent=async(pageScope=null)=>{')[1]?.split('const checkMcpIntegrity=async()=>{')[0]||'',/dm-memory-prune|dm-autoreply-state/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v280-dev7-unified-life-story-ui.test.mjs",
+      "oldCheck": "assert.match(js,/tasks\\.push\\(reconcileVisibleLife\\(\\),loadLifeVideoGallery\\(\\{background:true\\}\\)\\)/)",
+      "newCheck": "assert.match(js,/tasks\\.push\\(reconcileVisibleLife\\(scope\\),loadLifeVideoGallery\\(\\{background:true\\},scope\\)\\)/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v280-dev7-unified-life-story-ui.test.mjs",
+      "oldCheck": "assert.match(js,/const loadLifeNowTimeline=\\(\\{background=false\\}=\\{\\}\\)=>/)",
+      "newCheck": "assert.match(js,/const loadLifeNowTimeline=\\(\\{background=false\\}=\\{\\},pageScope=null\\)=>/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v280-dev7-unified-life-story-ui.test.mjs",
+      "oldCheck": "assert.match(js,/setInterval\\(\\(\\)=>\\{void reconcileVisibleLife\\(\\);void refreshPluginStatus\\(\\{background:true\\}\\);if\\(active==='backup'&&!document\\.hidden\\)void pollStorageCancellation\\(\\)\\},4000\\)/)",
+      "newCheck": "assert.match(js,/setInterval\\(\\(\\)=>\\{if\\(!navigationScope\\?\\.loading\\)void reconcileVisibleLife\\(\\);void refreshPluginStatus\\(\\{background:true\\}\\);if\\(active==='backup'&&!document\\.hidden\\)void pollStorageCancellation\\(\\)\\},4000\\)/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v280-owner-ui-release-preview.test.mjs",
+      "oldCheck": "const context={platformSettingsUnavailable:()=>false,localEmbeddingEnabled:true,$:id=>els[id],neuralScene:{positions:new Map([['a',{x:0,y:0}],['b',{x:10,y:0}]])},neuralEdges:[edge],neuralAssociationEnabled:()=>true,neuralAssociationLabels:{concept:\"concept\"},neuralAssociationColors:{concept:'#00aabb'},neuralRequestVersion:1,document:{hidden:false},window:{matchMedia:()=>({matches:false})},performance:{now:()=>elapsed},Date:{now:()=>now},requestAnimationFrame:fn=>callbacks.push(fn),setTimeout:fn=>{expiry=fn;return 1},clearTimeout(){expiry=null},svgEl:(tag,props)=>({tag,props,style:{}}),request:async()=>response,formatLocalTime:()=>'',renderNeuralScene(){},renderNeuralMemory(){reloads++}};",
+      "newCheck": "const context={platformSettingsUnavailable:()=>false,localEmbeddingEnabled:true,$:id=>els[id],neuralScene:{positions:new Map([['a',{x:0,y:0}],['b',{x:10,y:0}]])},neuralEdges:[edge],neuralAssociationEnabled:()=>true,neuralAssociationLabels:{concept:\"concept\"},neuralAssociationColors:{concept:'#00aabb'},neuralRequestVersion:1,document:{hidden:false},window:{matchMedia:()=>({matches:false})},performance:{now:()=>elapsed},Date:{now:()=>now},requestAnimationFrame:fn=>callbacks.push(fn),setTimeout:fn=>{expiry=fn;return 1},clearTimeout(){expiry=null},svgEl:(tag,props)=>({tag,props,style:{}}),request:async()=>response,formatLocalTime:()=>'',renderNeuralScene(){},async renderNeuralMemory(){reloads++}};",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v281-dev3b13-vision-asr-memory-ui.test.mjs",
+      "oldCheck": "assert.match(ui,/request\\('\\/life-memory\\/status'\\)/)",
+      "newCheck": "assert.match(ui,/request\\('\\/life-memory\\/status',undefined, \\{pageScope\\}\\)/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v281-dev3b5-firststart-dependency.test.mjs",
+      "oldCheck": "assert.match(section,/try\\{main=await request\\('\\/status\\?view=settings',undefined,\\{background:setupMainInstalling===true\\}\\)\\}catch\\(e\\)\\{setupMainReady=null;\\$\\('fs-bili-start'\\)\\.disabled=true;renderSetupGuide\\(onboarding\\);if\\(setupMainInstalling\\)scheduleSetupDepsPoll\\(\\);throw e\\}/)",
+      "newCheck": "assert.match(section,/try\\{main=await request\\('\\/status\\?view=settings',undefined,\\{background:setupMainInstalling===true,pageScope\\}\\)\\}catch\\(e\\)\\{pageScope\\?\\.check\\(\\);setupMainReady=null;\\$\\('fs-bili-start'\\)\\.disabled=true;renderSetupGuide\\(onboarding\\);if\\(setupMainInstalling\\)scheduleSetupDepsPoll\\(\\);throw e\\}/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v281-dev3b5-firststart-dependency.test.mjs",
+      "oldCheck": "assert.match(section,/try\\{[\\s\\S]*?request\\('\\/video-dependencies\\/status'\\)/)",
+      "newCheck": "assert.match(section,/try\\{[\\s\\S]*?request\\('\\/video-dependencies\\/status',undefined, \\{pageScope\\}\\)/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v281-dev3b5-firststart-dependency.test.mjs",
+      "oldCheck": "assert.ok(section.indexOf(\"$('fs-bili-start').disabled\")<section.indexOf(\"request('/video-dependencies/status')\"), 'QR readiness is rendered before probing optional addons')",
+      "newCheck": "assert.ok(section.indexOf(\"$('fs-bili-start').disabled\")<section.indexOf(\"request('/video-dependencies/status',undefined, {pageScope})\"), 'QR readiness is rendered before probing optional addons')",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v281-release-onboarding-vision-guidance.test.mjs",
+      "oldCheck": "assert.match(js,/const refreshSessionMount=async/);assert.match(js,/request\\('\\/main-session\\/memory\\?limit=1'\\)/);",
+      "newCheck": "assert.match(js,/const refreshSessionMount=async/);assert.match(js,/request\\('\\/main-session\\/memory\\?limit=1',undefined, \\{pageScope\\}\\)/);",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v282-closure-bv-lookup-24h.test.mjs",
+      "oldCheck": "assert.match(ui,/if\\(!localEmbeddingEnabled\\)\\{void refreshNeuralActivation\\(\\);return\\}/)",
+      "newCheck": "assert.match(ui,/if\\(!localEmbeddingEnabled\\)\\{void refreshNeuralActivation\\(undefined,pageScope\\)\\.catch\\(.*?\\);return\\}/)",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v282-dev19-video-traffic-ui.test.mjs",
+      "oldCheck": "assert.match(client,/request\\('\\/video-vision-traffic'\\)/);",
+      "newCheck": "assert.match(client,/request\\('\\/video-vision-traffic',undefined, \\{pageScope\\}\\)/);",
+      "date": "2026-12-02",
+      "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
     }
   ]
 }
