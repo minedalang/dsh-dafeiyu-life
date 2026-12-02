@@ -10,9 +10,9 @@ import {apply} from './helpers/ready-host.mjs'
 
 function fixture(){
  const home=mkdtempSync(join(tmpdir(),'bili-console-'))
- let handler=null
+ let handler=null;const effects=new Map()
  const ctx={get:k=>k==='dshHomePath'?(...xs)=>join(home,...xs):undefined,
-   logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>f(),settings:{describe(){return []}}}
+   logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:(f,name)=>{const dispose=f();effects.set(name,dispose);return dispose},settings:{describe(){return []}}}
  apply(ctx,{})
  async function call(method,path,body,headers={host:'127.0.0.1:7012'},options={}){
    const req=Readable.from(body?[Buffer.from(JSON.stringify(body))]:[])
@@ -22,7 +22,7 @@ function fixture(){
    await handler(req,res)
    return {code,headers:headersOut,text:payload,json(){return JSON.parse(payload)}}
  }
- return {home,call,close:()=>rmSync(home,{recursive:true,force:true})}
+ return {home,call,effects,close:()=>rmSync(home,{recursive:true,force:true})}
 }
 
 test('manage HTML and JS are served from same DSH route without extra port or process',async()=>{
@@ -274,5 +274,18 @@ test('运行期间必需语义模型被删除，持久关闭总开关并拒绝�
   assert.equal(JSON.parse(readFileSync(file)).masterEnabled,false)
   const result=await fx.call('POST','runtime-controls',{control:'master',enabled:true,revision:before.revision},headers)
   assert.notEqual(result.code,200)
+ }finally{fx.close()}
+})
+
+// A late status request during normal unload must not overwrite the user's ON preference.
+test('语义运行时退出期间晚到读取保持暂停但不持久关闭总开关',async()=>{
+ const fx=fixture(),headers={host:'127.0.0.1:7012','x-dafeiyu-management-intent':'1'}
+ try{
+  const root=join(fx.home,'bili-duty'),file=join(root,'config.json')
+  writeFileSync(file,JSON.stringify({masterEnabled:true,mainSessionMemoryEmbeddingEnabled:true,_set:['masterEnabled','mainSessionMemoryEmbeddingEnabled']}))
+  const dispose=fx.effects.get('bili-duty: 本地 Embedding Runtime 关闭');assert.equal(typeof dispose,'function');dispose()
+  const after=(await fx.call('GET','runtime-controls',undefined,headers)).json()
+  assert.equal(after.masterEnabled,false);assert.equal(after.masterAvailable,false)
+  assert.equal(JSON.parse(readFileSync(file,'utf8')).masterEnabled,true,'normal unload must preserve durable user intent')
  }finally{fx.close()}
 })

@@ -697,7 +697,7 @@ export function apply(ctx, config) {
   const platformMessage=()=>sessionIntegration.getCapabilities()?.platform===false?'B站平台接入已关闭；本地记忆仍可使用。':firstStart.message()
   const bridgePolicy=()=>{const p=getSessionIntegration(),c=sessionIntegration.getCapabilities();return {...p,mode:p.mode==='unavailable'?'unavailable':c?.bridge&&c?.persona&&c?.autonomous&&platformReady()?'autonomous-life':'memory-foundation'}}
   let semanticPauseReason='embedding-model-check-pending'
-  let semanticBootPending=true,semanticTransientPause=false
+  let semanticBootPending=true,semanticTransientPause=false,semanticRuntimeClosing=false
   const automaticSession=createAutomaticSessionScope(()=>platformReady()&&!semanticPauseReason?getSessionIntegration():{mode:'unavailable',revision:-1})
   const sessionChildEnv=()=>{const p=getSessionIntegration(),scoped=automaticSession.scopedRevision();return {BILI_SESSION_INTEGRATION_REVISION:String(scoped??p.revision),BILI_SESSION_INTEGRATION_MODE:scoped===undefined?p.mode:'autonomous-life'}}
   // An ephemeral proof ties nested Python MCP reads to this exact Node adapter.
@@ -1839,6 +1839,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   const recoveryVerificationComplete=job=>job?.status==='completed'&&!disasterPending()&&integrationAvailable()&&!semanticIssue()&&(job.scope==='memory'||(firstStart.status().runtimeReady&&!accountBinding.status().blocked))
   const migrationPending=()=>{try{return ['waiting','running'].includes(readMigrationJob(stateDir).status)}catch{return true}}
   const semanticIssue=()=>{
+    if(semanticRuntimeClosing)return 'embedding-model-starting'
     if(cfg.mainSessionMemoryEmbeddingEnabled!==true)return 'embedding-model-disabled'
     if(!embeddingRuntime)return 'embedding-model-check-pending'
     const asset=embeddingRuntime.modelAssetStatus()
@@ -1877,6 +1878,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   try { syncVideoVisionState() } catch(e) { log('视频感知状态文件同步失败：'+String(e?.message||e)) }
   // ⭐ 配置是"随时可能被设置页就地改掉"的东西 ⇒ 每个入口用之前重算一遍（cfg 这个对象要一直指向同一份）
   const refreshCfg = () => {
+    // Late asynchronous readers must not mistake normal teardown for a missing model.
+    if(semanticRuntimeClosing){cfg.masterEnabled=false;return}
     try{Object.assign(cfg, scopedSocialGrants.effective(loadCfg()))}
     catch(error){
       cfg.masterEnabled=false;cfg.visionEnabled=false
@@ -7845,7 +7848,14 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   const semanticAssetTimer=setInterval(()=>{try{refreshCfg()}catch{}},4000)
   semanticAssetTimer.unref?.()
   ctx.effect(()=>()=>clearInterval(semanticAssetTimer),'bili-duty: 必需语义模型健康检查关闭')
-  ctx.effect(()=>()=>{void embeddingRuntime?.shutdown().catch(error=>log('本地模型关闭失败：'+String(error?.message||error).slice(0,140)))},'bili-duty: 本地 Embedding Runtime 关闭')
+  ctx.effect(()=>()=>{
+    semanticRuntimeClosing=true;semanticTransientPause=true;semanticPauseReason='embedding-model-starting'
+    cfg.masterEnabled=false
+    clearInterval(semanticAssetTimer)
+    // Fence dispatch before stopping the runtime, without saving an OFF preference.
+    try{syncPauseState(true);cancelActiveDuty()}catch(error){log('退出时暂停同步失败：'+String(error?.message||error).slice(0,140))}
+    void embeddingRuntime?.shutdown().catch(error=>log('本地模型关闭失败：'+String(error?.message||error).slice(0,140)))
+  },'bili-duty: 本地 Embedding Runtime 关闭')
   personalityEvolution=createPersonalityEvolution({dataDir:stateDir,memoryGateway:lifeMemory,logger:{warn:m=>log('人格成长：'+m)}})
   // Only NEW installations default to growth enabled. Explicit existing off remains off.
   if(!existsSync(join(stateDir,'personality-evolution','v1.json')))try{personalityEvolution.setEnabled(true)}catch(e){log('初始化人格成长设置失败：'+String(e?.message||e))}
@@ -7886,6 +7896,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // Ordinary startup still does not initiate new downloads or approve a visual model.
   void (async()=>{
     try{await embeddingIndex.initialize()}catch(error){log('本地语义索引初始化失败：'+String(error?.message||error).slice(0,160))}
+    if(semanticRuntimeClosing)return
     refreshCfg()
     const enabled=cfg.mainSessionMemoryEmbeddingEnabled===true
     let resumed=null
@@ -7896,7 +7907,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     if(!enabled){semanticBootPending=false;refreshCfg();return}
     try{
       await startup
-      if(cfg.mainSessionMemoryEmbeddingEnabled!==true)return
+      if(semanticRuntimeClosing||cfg.mainSessionMemoryEmbeddingEnabled!==true)return
       const result=await embeddingIndex.sync(memoryRetriever.embeddingCorpus())
       if(result?.ok)log(`本地语义回忆已就绪：${result.indexed} 条索引，新增向量 ${result.embedded} 条`)
       else log('本地语义索引同步失败：'+String(result?.error||'未知错误').slice(0,160))
