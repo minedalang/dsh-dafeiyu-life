@@ -4,6 +4,8 @@ import { mkdirSync, mkdtempSync, writeFileSync, rmSync, readFileSync } from 'nod
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { makeSafeDshLaunch } from '../lib/dsh-launcher.mjs'
+import { createPluginUpgrade } from '../lib/plugin-upgrade.mjs'
+import { EventEmitter } from 'node:events'
 
 function fakeDesktop() {
   const root=mkdtempSync(join(tmpdir(),'fish-dsh-windows-'))
@@ -74,9 +76,47 @@ test('DSH launch calls share the resolved native route and carry its environment
   assert.match(index,/const resolveDsh = \(\) => \{/)
   assert.ok(index.includes('makeSafeDshLaunch(cli)'))
   assert.ok(index.includes('makeSafeDshLaunch(onPath)'))
-  assert.ok(index.includes('env: dsh.env || {}')) // updater
+  assert.match(index,/launch:\s*\(\)=>resolveDsh\(\),spawnTo:\s*\(\.\.\.args\)=>spawnTo\(\.\.\.args\)/) // updater uses the same resolver and runner after extraction
   const spawnCount=(index.match(/spawn\(dsh\.command,\s*args/g)||[]).length
   assert.equal(spawnCount,6) // new explicit headless provider verification also launches DSH
   const envCount=(index.match(/\.\.\.\(dsh\.env \|\| \{\}\)|\.\.\.\(dsh\.env\|\|\{\}\)/g)||[]).length
   assert.ok(envCount>=spawnCount,`All direct DSH spawns must inherit a verified native environment (spawns=${spawnCount}, env spreads=${envCount})`)
+})
+
+// Exercise the extracted updater through the real native-route resolver and the
+// production spawnTo implementation. Only the external process is a fixture.
+test('extracted updater forwards the native Electron route, exact profile and environment to spawn',async t=>{
+  const fx=fakeDesktop();t.after(()=>rmSync(fx.root,{recursive:true,force:true}))
+  const home=join(fx.root,'test-home'),stateDir=join(home,'bili-duty')
+  const name='dsh-dafeiyu-life',current='2.8.3',target='2.8.4'
+  const dir=join(home,'profiles','desktop','node_modules',name)
+  const web=join(home,'profiles','web','node_modules',name)
+  const put=(path,version)=>{mkdirSync(path,{recursive:true});writeFileSync(join(path,'package.json'),JSON.stringify({name,version}))}
+  mkdirSync(stateDir,{recursive:true});put(dir,current);put(web,current)
+  const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+  const source=index.match(/const spawnTo = [\s\S]*?\n  \}\)/)
+  assert.ok(source,'production spawnTo must be exercised')
+  const calls=[]
+  const spawn=(command,args,options)=>{
+    calls.push({command,args,options})
+    const child=new EventEmitter()
+    setImmediate(()=>{put(dir,target);child.emit('close',0)})
+    return child
+  }
+  // The isolated fixture provides the surrounding environment, not the
+  // updater's environment or argv; those must be supplied by production code.
+  const spawnTo=new Function('spawn','stateDir','uvEnv','appendInstall','ASR_INSTALL_TIMEOUT_EXIT_CODE',`${source[0]};return spawnTo`)(spawn,stateDir,extra=>({...extra,TEST_INHERITED:'1'}),()=>{},124)
+  const run=createPluginUpgrade({home,pluginDir:dir,stateDir,current,launch:()=>makeSafeDshLaunch(fx.shim,{platform:'win32'}),spawnTo})
+  assert.equal(run.start({target,source:'npm'}).phase,'installing')
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(calls.length,1)
+  assert.equal(calls[0].command,fx.exe)
+  assert.deepEqual(calls[0].args,['--expose-internals',fx.entry,'plugin','--profile','desktop','add',name+'@'+target])
+  assert.equal(calls[0].options.env.ELECTRON_RUN_AS_NODE,'1')
+  assert.equal(calls[0].options.env.DSH_HOME,home)
+  assert.equal(calls[0].options.env.TEST_INHERITED,'1')
+  assert.equal(Boolean(calls[0].options.shell),false)
+  assert.equal(run.status().phase,'restart-required')
+  assert.equal(run.status().installed,target)
+  assert.equal(JSON.parse(readFileSync(join(web,'package.json'),'utf8')).version,current)
 })
