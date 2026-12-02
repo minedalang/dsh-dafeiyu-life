@@ -25,7 +25,7 @@ test('社交互动作为独立标签，所有主要社交控件只出现一次�
 test('社交页自动加载原有设置，主人公开评论与普通评论保存互不覆盖',()=>{
  assert.match(js,/'social'[,\]]/)
  assert.match(js,/social:loadSocial/)
- assert.match(js,/loadSocialFriends\(\),loadSocialIntents\(\),loadOwnerDmAgentSettings\(\),loadCommentSettings\(\)/)
+ assert.match(js,/loadSocialFriends\(pageScope\),loadSocialIntents\(pageScope\),loadOwnerDmAgentSettings\(pageScope\),loadCommentSettings\(pageScope\)/)
  const commentSave=js.split("$('comments-settings-save').addEventListener")[1].split("$('owner-comment-settings-reload')")[0]
  assert.doesNotMatch(commentSave,/ownerCommentAgentEnabled|ownerCommentDraftEnabled/)
  const ownerSave=js.split("$('owner-comment-settings-save').addEventListener")[1].split("$('comments-load')")[0]

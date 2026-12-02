@@ -78,6 +78,7 @@ import { fileURLToPath } from 'node:url'
 import { McpClient } from './lib/mcp.mjs'
 import { verifyRecent, appendVerifyToReport } from './lib/verify.mjs'
 import { stateDirOf, readJson, writeJson, readLocalConfig, writeLocalConfig, ensureHomeFiles, ensureCharter, charterPath, dayKey } from './lib/state.mjs'
+import {createPluginUpgrade} from './lib/plugin-upgrade.mjs'
 import {originalStateDir,storageLocationStatus,inspectStorageTarget,storageCategories,validateLocalDataPath} from './lib/storage-location.mjs'
 import {storageDataPath,storageDomainRoot,storagePythonRuntimeRoot,storageLayoutStatus,inspectDomainMigration,inspectDomainReturnHome,storageDomainsUsage,storageMigrationGroups} from './lib/storage-layout.mjs'
 import {largeDataStatus,inspectLargeDataMigration} from './lib/storage-large-data-v2.mjs'
@@ -90,6 +91,7 @@ import {queueLifeCleanup,queueExternalLifeCleanup,readLifeCleanupJob} from './li
 import {inspectExternalLifeCopy} from './lib/storage-external-life-retired.mjs'
 import {queueModelCleanup,readCleanupJob} from './lib/storage-cleanup-queue.mjs'
 import {queueDomainMigration,readMigrationJob,readMigrationCancellation,requestMigrationCancellation,assertMigrationStartupSafe} from './lib/storage-migration-queue.mjs'
+import {claimSharedInstance,registerSharedInstanceBlocked} from './lib/shared-instance.mjs'
 import {withDurableFileLockAsync} from './lib/durable-file-lock.mjs'
 import {portableDisasterPreview,queuePortableDisaster,readPortableDisasterJob,reconcilePortableDisasterJob,cancelPortableDisaster,portableDisasterNeedsMaintenance,openPortableDisasterStatus,canStopPortableDisaster,portableDisasterStopRequested,offlineReservationLock,acknowledgePortableDisaster} from './lib/portable-disaster-queue.mjs'
 import {registerMigrationMaintenance} from './lib/storage-migration-maintenance.mjs'
@@ -252,6 +254,7 @@ import {callScopedNativeVision,startNativeVisionRoundHost} from './lib/scoped-na
 import {getLlamaVisionModel} from './lib/llama-vision-catalog.mjs'
 import { mergeWatchedRows } from './lib/watched.mjs'
 import { createMainSessionBridge } from './lib/main-session-bridge.mjs'
+import { createMainSessionCompactor, resolveMainSessionCompactionServices, mainSessionCompactThreshold } from './lib/main-session-compaction.mjs'
 import { createLongTermMemory } from './lib/long-term-memory.mjs'
 import { createHostSessionIntegration,createAutomaticSessionScope,sessionIntegrationPaused } from './lib/session-integration-policy.mjs'
 import { createMemoryRetriever,publicVisualAssociationContext,offerDeliveredLifeAssociation } from './lib/memory-retriever.mjs'
@@ -491,6 +494,8 @@ export const Config = !z ? undefined : z.object({
   commentOwnNestedPerUser: z.natural().default(3).extra('volatile', true),
   /** 把重要 B站经历安全同步回主人明确选择的长期 DSH Session；不扫描其它 Session 文件。 */
   mainSessionBridgeEnabled: z.boolean().default(false).extra('volatile', true),
+  mainSessionAutoCompactEnabled: z.boolean().default(true).extra('volatile', true),
+  mainSessionAutoCompactTokens: z.number().default(100000).extra('volatile', true),
   ownerSpontaneousChatEnabled: z.boolean().default(true).extra('volatile', true),
   ownerContactPreset: z.string().default('natural').extra('volatile',true),
   ownerContactStartHour: z.natural().default(9).extra('volatile',true),
@@ -647,9 +652,14 @@ export function apply(ctx, config) {
     try { myVer = String(JSON.parse(readFileSync(join(pluginDir, 'package.json'), 'utf8')).version || '') } catch { myVer = '' }
     return myVer
   }
+  // Snapshot the loaded code version before an installer can replace its manifest.
+  const loadedPluginVersion=myVersion()
   // A restore can temporarily rename the live root. Check the sibling request
   // before stateDirOf creates directories or checks the cold-transaction fence.
   const bootRoot=originalStateDir(ctx)
+  // Shared by all Profiles; acquire before recovery reconciliation or any data initialization.
+  const sharedInstance=claimSharedInstance(bootRoot)
+  if(!sharedInstance.ok){registerSharedInstanceBlocked(ctx,sharedInstance);return}
   reconcilePortableDisasterJob(bootRoot,{refreshPresentation:true})
   if(portableDisasterNeedsMaintenance(bootRoot)&&registerMigrationMaintenance(ctx,{root:bootRoot,pluginDir}))return
   const bootLocation=storageLocationStatus(bootRoot)
@@ -935,6 +945,7 @@ function reportMeta() {
     pluginDefaultModelProvider: '', pluginDefaultModelId: '', pluginDefaultModelReasoningEffort: 'medium', videoModelProvider: '', videoModelId: '', videoReasoningEffort: '', behaviorDecisionModelProvider: '', behaviorDecisionModelId: '', behaviorDecisionReasoningEffort: '', interactionModelProvider: '', interactionModelId: '', interactionReasoningEffort: '', interactionContextMode: 'compact', memeRulesModelProvider:'', memeRulesModelId:'', memeRulesReasoningEffort:'', memeRulesPrompt:'',
     commentWatchReplies: true, commentWatchTop: false, commentAtEnabled: true, socialRhythmCrossChannelMinutes: 30, socialRhythmDailyPerPerson: 0, friendAtFeedbackEnabled:false, strangerInspirationEnabled:false, socialInvitationEnabled:false, socialInvitationAutoInspectEnabled:false, ownerCommentAgentEnabled: true, ownerCommentLikeEnabled: true, ownerCommentDraftEnabled:false, ownerCommentPublishEnabled:false, ownerCommentSocialPublishEnabled: true, ownerCommentNaturalAckEnabled:false, commentAtMode:'whitelist', commentAtWhitelist:'', commentTopCount: 5, commentTopVideoCount: 3, commentReplyHotCount: 12, backupDirectory: '', backupAutoEnabled: true,
     commentAllowGeneralTop: false, commentReplyPerPoll: 12, commentReplyPerDay: 1000, commentOwnTopPerUser: 5, commentOwnNestedPerUser: 3,
+    mainSessionAutoCompactEnabled: true, mainSessionAutoCompactTokens: 100000,
     mainSessionBridgeEnabled: false, ownerSpontaneousChatEnabled:true, ownerContactPreset:'natural', ownerContactStartHour:9,ownerContactEndHour:22,ownerContactCooldownMinutes:240,ownerContactDailyLimit:2,ownerContactSilenceMinutes:45,mainSessionSilenceFollowupEnabled:true,mainSessionShortPauseEnabled:true,mainSessionShortPauseSeconds:90,ownerDmSilenceFollowupEnabled:true, mainSessionId: '', mainSessionAutoSync: true, mainSessionSyncMinutes: 60, mainSessionDailyBatches: 4, mainSessionBatchSize: 8, mainSessionIncludeComments: true,
     mainSessionMemoryEnabled: true, mainSessionMemoryAutoBili: true, mainSessionMemorySemanticEnabled: false, mainSessionMemoryEmbeddingEnabled: false, mainSessionMemoryModelProvider: '', mainSessionMemoryModelId: '', mainSessionMemoryReasoningEffort: '', mainSessionMemoryCandidates: RECOMMENDED_EXPERIENCE_GROUPS.retrieval.mainSessionMemoryCandidates, mainSessionMemorySearchDailyLimit: RECOMMENDED_EXPERIENCE_GROUPS.retrieval.mainSessionMemorySearchDailyLimit, socialOutreachEnabled:true, socialLifeIntentEnabled:true, lifeProactiveFriendDmEnabled: true, lifeNaturalDmOutreachEnabled: true, lifePublicInteractionEnabled: true, socialVideoRecommendationsAuthorizedV2:true, emotionSystemEnabled:true, socialAutoSend:true, socialOutreachDailyLimit:0, ownerTodoAutoReviewEnabled:false, ownerTodoReviewMinutes:60, ownerTodoCompletionFollowupEnabled:false, socialTodoCompletionFollowupEnabled:false, ownerTodoFollowupCooldownMinutes:60, ownerTodoFollowupDailyLimit:12, ownerTodoFollowupMinIntervalMinutes:5, ownerTodoFollowupPollMinutes:2, ownerTodoFollowupQuietEnabled:true, ownerTodoFollowupQuietStartHour:22, ownerTodoFollowupQuietEndHour:9, autonomousPlannerEnabled:true, emotionRecallEnabled:false, emotionRecallMainEnabled:false, emotionRecallDmEnabled:false, emotionRecallUnlimited:false, emotionRecallDailyLimit:1, emotionRecallCooldownHours:24, emotionRecallStartHour:9, emotionRecallEndHour:22, ownerDmAgentEnabled:true, ownerDmAgentReadMainContext: true, ownerDmAgentSyncMain: true, ownerDmAgentContextTurns:6, ownerDmAgentContextChars:1500, ownerDmAgentModelProvider:'', ownerDmAgentModelId:'', ownerDmAgentReasoningEffort:'', ownerDmReadCommandsEnabled:true, ownerDmActionsEnabled:true, ownerDmLikeEnabled:true, ownerDmCollectEnabled:true, ownerDmFollowEnabled:true, ownerDmCommentDraftEnabled:true, ownerDmCommentPublishEnabled:true, ownerDmDynamicDraftEnabled:true, ownerDmDynamicPublishEnabled:true, ownerDmFriendMessageEnabled:true, emotionRecallCandidateLimit:12, emotionRecallHistoryLimit:300, emotionRecallRecentDays:3, emotionRecallMinAgeDays:2, emotionRecallEmotionMinIntensity:30, emotionRecallEmotionMaxAgeHours:12, autonomousPlannerMinutes:180, autonomousPlannerDailyLimit:4, autonomousPlannerStartHour:9, autonomousPlannerEndHour:23, mainSessionReflectionAuto: true, mainSessionReflectionModelProvider: '', mainSessionReflectionModelId: '', mainSessionReflectionReasoningEffort: '', mainSessionReflectionMinCandidates: RECOMMENDED_EXPERIENCE_GROUPS.reflection.mainSessionReflectionMinCandidates, mainSessionReflectionBatchSize: RECOMMENDED_EXPERIENCE_GROUPS.reflection.mainSessionReflectionBatchSize, mainSessionReflectionIntervalHours: RECOMMENDED_EXPERIENCE_GROUPS.reflection.mainSessionReflectionIntervalHours, mainSessionReflectionDailyBatches: RECOMMENDED_EXPERIENCE_GROUPS.reflection.mainSessionReflectionDailyBatches, mainSessionMemoryHalfLifeDays: RECOMMENDED_EXPERIENCE_GROUPS.recall.mainSessionMemoryHalfLifeDays, socialMemoryHalfLifeNewDays:1.3, socialMemoryHalfLifeKnownDays:3, socialMemoryHalfLifeFamiliarDays:10, socialMemoryHalfLifeFriendDays:24, socialMemoryHalfLifeWhitelistDays:30, socialMemoryHalfLifeOwnerDays:50, mainSessionMemoryThreshold: RECOMMENDED_EXPERIENCE_GROUPS.recall.mainSessionMemoryThreshold, mainSessionMemoryMaxItems: RECOMMENDED_EXPERIENCE_GROUPS.recall.mainSessionMemoryMaxItems, mainSessionMemoryMaxChars: RECOMMENDED_EXPERIENCE_GROUPS.recall.mainSessionMemoryMaxChars, mainSessionMemoryDailyQuota: RECOMMENDED_EXPERIENCE_GROUPS.recall.mainSessionMemoryDailyQuota, mainSessionMemoryConsolidationEnabled:true, mainSessionMemoryFactsMax: RECOMMENDED_EXPERIENCE_GROUPS.recall.mainSessionMemoryFactsMax,
     dmStrangerText: '',
@@ -1018,6 +1029,8 @@ function reportMeta() {
     }
     if ('backupDirectory' in p) p.backupDirectory = String(p.backupDirectory || '').trim().slice(0,420)
     if ('backupAutoEnabled' in p) p.backupAutoEnabled = p.backupAutoEnabled===true
+    if ('mainSessionAutoCompactEnabled' in p) p.mainSessionAutoCompactEnabled = p.mainSessionAutoCompactEnabled === true
+    if ('mainSessionAutoCompactTokens' in p) p.mainSessionAutoCompactTokens = mainSessionCompactThreshold(Number(p.mainSessionAutoCompactTokens))
     if ('mainSessionBridgeEnabled' in p) p.mainSessionBridgeEnabled = p.mainSessionBridgeEnabled === true
     if ('ownerSpontaneousChatEnabled' in p) p.ownerSpontaneousChatEnabled = p.ownerSpontaneousChatEnabled === true
     for(const key of ['mainSessionSilenceFollowupEnabled','mainSessionShortPauseEnabled','ownerDmSilenceFollowupEnabled'])if(key in p)p[key]=p[key]===true
@@ -3706,60 +3719,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     return st.day === dayKey(now) ? Number(st.count || 0) : 0
   }
 
-  // ⭐ 一键升级：由宿主自己跑 `dsh plugin --profile web add dsh-dafeiyu-life`
-  //    ⚠️ 装完必须重启 dsh 才生效；⚠️ Windows 上"替换正在运行的插件"可能被文件占用挡住（我们踩过）
-  let upgrading = false
-  let lastUpdateSource = 'github'   // 上一次「检查更新」是从哪儿查到新版的：npm / github（一键升级按它选装法）
+  let lastUpdateSource = 'github'
   let ghUpdateCache = null
-  const runUpgrade = (requestedSource='') => {
-    const installSource=requestedSource==='npm'||requestedSource==='github'?requestedSource:lastUpdateSource
-    if (upgrading) return { ok: true, busy: true, log: installLogFile, hint: '正在升级，别重复点' }
-    upgrading = true
-    let spec = installSource === 'github' ? 'github:minedalang/dsh-dafeiyu-life' : 'dsh-dafeiyu-life'
-    ;(async () => {
-      try {
-      // ⭐ 2026-10-22（用户实证）：没装 git 的机器上 `add github:` 必失败（pnpm 要调 git ls-remote）
-      //    ⇒ 从 GitHub 升级时**直接取 Release 里的 tgz 直链**，https 下载，不需要 git ✓
-      if (installSource === 'github') {
-        try {
-          const rr = await fetch('https://api.github.com/repos/minedalang/dsh-dafeiyu-life/releases/latest', {
-            signal: AbortSignal.timeout(8000),
-            headers: { 'user-agent': 'dsh-dafeiyu-life', accept: 'application/vnd.github+json' },
-          })
-          if (rr.ok) {
-            const jj = await rr.json()
-            const tag = String(jj.tag_name || '').trim()
-            const ver = tag.replace(/^v/, '')
-            if (ver && ver !== myVersion()) {
-              const url = 'https://github.com/minedalang/dsh-dafeiyu-life/releases/download/' + tag + '/dsh-dafeiyu-life-' + ver + '.tgz'
-              spec = url
-              appendInstall('（用 Release 的 tgz 直链：' + url + '）\n')
-            }
-          }
-        } catch (e) { appendInstall('（查 Release 直链没成功，退回 github: 装法）\n') }
-      }
-      appendInstall('\n=== ' + new Date().toISOString() + ' 开始升级（add ' + spec + '）===\n')
-        const dsh = resolveDsh()
-        // ⭐ 照抄那一轮的形状：resolveDsh 返回 { command, args, shell }
-        //    （写错就退化成裸 'dsh'，而宿主 PATH 里常常没有它 ⇒ 静默失败）
-        // ⚠️ 2026-10-19：找不到 dsh 时不再硬跑，直接把要做的事说清楚
-        if (dsh.missing) {
-          appendInstall('=== 没法自动升级：找不到 dsh。' + dsh.hint + ' ===\n')
-          appendInstall('=== 也可以自己手动跑一次：dsh plugin --profile web add github:minedalang/dsh-dafeiyu-life ===\n')
-          upgrading = false
-          return
-        }
-        let cmd = dsh.command || 'dsh'
-        let args = [...(dsh.args || []), 'plugin', '--profile', 'web', 'add', spec]
-        if (dsh.shell) { args = ['/c', cmd, ...args]; cmd = 'cmd.exe' }
-        appendInstall('$ ' + cmd + ' ' + args.join(' ') + '\n')
-        const code = await spawnTo(cmd, args, { sink: appendInstall, env: dsh.env || {} })
-        if (code === 0) appendInstall('=== 升级完成 —— 重启一次 dsh 才生效 ===\n')
-        else appendInstall('=== 升级没成功（exit ' + code + '）。可以自己手动跑一次：dsh plugin --profile web add github:minedalang/dsh-dafeiyu-life ===\n')
-      } catch (e) { appendInstall('升级崩了：' + (e?.stack ?? e) + '\n') } finally { upgrading = false }
-    })()
-    return { ok: true, started: true, log: installLogFile, hint: '正在升级 —— 完成后重启一次 dsh 才生效' }
-  }
+  const pluginUpgrade=createPluginUpgrade({home:dirname(bootRoot),pluginDir,stateDir,current:loadedPluginVersion,
+    launch:()=>resolveDsh(),spawnTo:(...args)=>spawnTo(...args)})
 
   /**
    * ⭐⭐ 2026-10-19（主人："改一下，让他的 dsh 直接弄好不行吗"）：**自己去把 dsh 找出来，别让用户手填**。
@@ -7475,8 +7438,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   if(typeof ctx.webServer?.tapIndex==='function')try{
     ctx.effect(()=>{const dispose=ctx.webServer.tapIndex(managementIndexHandoff);managementIndexHandoffAvailable=true;return ()=>{managementIndexHandoffAvailable=false;if(typeof dispose==='function')dispose();else dispose?.dispose?.()}},'bili-duty: 管理中心单页导航')
   }catch{/* compatibility fallback */}
-  const sendJson = (res, code, obj) => {
-    res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' })
+  const sendJson = (res, code, obj, headers = {}) => {
+    res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', ...headers })
     res.end(JSON.stringify(obj))
   }
   // Decode request JSON *after* joining the raw bytes. Converting each TCP
@@ -9099,7 +9062,23 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
 logger:{warn:m=>log('社交意图：'+m)}
   })
 
+  // Opaque per-load marker distinguishes running code even when rc.1 is unchanged.
+  const compactionRuntime={protocol:2,version:loadedPluginVersion,instance:randomUUID()}
+  const mainSessionCompactor = createMainSessionCompactor({
+    getPolicy:()=>{
+      // Recheck effective configuration on each maintenance tick and after
+      // asynchronous metering; do not depend on management-page polling.
+      const project=allowed=>({id:cfg.mainSessionId,enabled:cfg.mainSessionAutoCompactEnabled,
+        threshold:cfg.mainSessionAutoCompactTokens,allowed})
+      try{refreshCfg();return project(cfg.masterEnabled===true&&integrationAvailable()&&
+        sessionIntegration.getCapabilities()?.persona===true&&!semanticRuntimeClosing&&!disasterPending()&&!migrationPending())}
+      catch{return project(false)}
+    },
+    getAgent:()=>mainSessionBridge?.boundLiveAgent(),
+    getServices:agent=>resolveMainSessionCompactionServices(ctx,agent),
+  })
   mainSessionBridge = createMainSessionBridge({
+    onMaintenanceTick:()=>void mainSessionCompactor.check(),
     getSessionIntegration:bridgePolicy,
     dataDir: stateDir,
     agents: ctx.agents,
@@ -9130,7 +9109,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     logger: {warn:(m)=>log('⚠️ '+m),info:(m)=>log(m)},
   })
   mainSessionBridge.start()
-  ctx.effect(() => () => mainSessionBridge.stop(), 'bili-duty: 主 Session 记忆桥')
+  ctx.effect(() => () => { mainSessionCompactor.stop(); mainSessionBridge.stop() }, 'bili-duty: 主 Session 记忆桥')
   // 情绪触发自主回忆独立于自主待办：主人分别授权主 Session 和 B站私信。
   // 决策模型没有写入工具；实际发送只能通过这里固定的主人目标和宿主 Session。
   emotionRecall=createEmotionRecall({
@@ -9946,7 +9925,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     const path = url.pathname
     // Global fail-closed gate; setup/status/management stay accessible. Never
     // unlock business APIs merely because the user can load the settings UI.
-    const setupAccess = path.startsWith('/api/bili-duty/disaster-restore/') || (req.method==='GET'&&['/api/bili-duty/runtime-logs','/api/bili-duty/runtime-controls','/api/bili-duty/runtime-status'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/runtime-controls','/api/bili-duty/runtime-diagnostics-export','/api/bili-duty/runtime-logs-export'].includes(path)) || (req.method==='GET' && path==='/api/bili-duty/activity-feed') || path==='/api/bili-duty/status' || (req.method==='GET'&&path==='/api/bili-duty/life-agent/scheduler-snapshot') || path==='/api/bili-duty/config' || path==='/api/bili-duty/onboarding/status' ||
+    const setupAccess = (req.method==='GET'&&['/api/bili-duty/update','/api/bili-duty/upgrade'].includes(path)) || (req.method==='POST'&&path==='/api/bili-duty/upgrade') || path.startsWith('/api/bili-duty/disaster-restore/') || (req.method==='GET'&&['/api/bili-duty/runtime-logs','/api/bili-duty/runtime-controls','/api/bili-duty/runtime-status'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/runtime-controls','/api/bili-duty/runtime-diagnostics-export','/api/bili-duty/runtime-logs-export'].includes(path)) || (req.method==='GET' && path==='/api/bili-duty/activity-feed') || path==='/api/bili-duty/status' || (req.method==='GET'&&path==='/api/bili-duty/life-agent/scheduler-snapshot') || path==='/api/bili-duty/config' || path==='/api/bili-duty/onboarding/status' ||
       path.startsWith('/api/bili-duty/onboarding/') || path.startsWith('/api/bili-duty/headless-model/') ||
       path.startsWith('/api/bili-duty/login/') || path.startsWith('/api/bili-duty/account/') || (req.method==='GET' && path==='/api/bili-duty/main-session') || (req.method==='GET' && path==='/api/bili-duty/main-session/sessions') || (req.method==='POST' && path==='/api/bili-duty/main-session/bind') || path==='/api/bili-duty/manage' || path==='/api/bili-duty/manage.js' || path==='/api/bili-duty/life-character.png' || (req.method==='GET' && path==='/api/bili-duty/embedding/status') ||
       (req.method==='POST'&&path==='/api/bili-duty/runtime-local-model-mode') || (req.method==='GET'&&['/api/bili-duty/llama-vision/status','/api/bili-duty/local-vision/selftest-image'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/llama-vision/install','/api/bili-duty/llama-vision/verify','/api/bili-duty/llama-vision/select','/api/bili-duty/llama-vision/cancel','/api/bili-duty/llama-vision/delete','/api/bili-duty/llama-vision/reject','/api/bili-duty/llama-vision/import-model'].includes(path)) || path==='/api/bili-duty/dsh-vision/repair' || path==='/api/bili-duty/install' || path==='/api/bili-duty/install/status' || path==='/api/bili-duty/install-asr' || path==='/api/bili-duty/video-dependencies/ffmpeg/install' || path==='/api/bili-duty/local-vision/ensure' || path==='/api/bili-duty/open' ||
@@ -11510,10 +11489,10 @@ logger:{warn:m=>log('社交意图：'+m)}
     if (req.method === 'GET' && path === '/api/bili-duty/main-session') {
       // Reuse the established status URL for the light directory projection.
       // Older running plugin instances ignore the query and return legacy status.
-      return sendJson(res,200,url.searchParams.get('directory')==='1'?mainSessionBridge.sessionDirectory({strict:true}):mainSessionBridge.status())
+      return sendJson(res,200,{...(url.searchParams.get('directory')==='1'?mainSessionBridge.sessionDirectory({strict:true}):mainSessionBridge.status()),compaction:mainSessionCompactor.status(),compactionRuntime},{'cache-control':'no-store'})
     }
     if (req.method === 'GET' && path === '/api/bili-duty/main-session/sessions') {
-      return sendJson(res,200,mainSessionBridge.sessionDirectory({strict:true}))
+      return sendJson(res,200,{...mainSessionBridge.sessionDirectory({strict:true}),compaction:mainSessionCompactor.status(),compactionRuntime},{'cache-control':'no-store'})
     }
     if (req.method === 'POST' && path === '/api/bili-duty/main-session/bind') {
       const body=await readBody(req)
@@ -12860,7 +12839,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         'diagMentionEnabled','diagDynamicEnabled','diagVisionEnabled','diagMemeEnabled','diagAtInviteEnabled','diagReplyInboxEnabled','commentMemesEnabled','commentMemesDebug','commentMemesPerDay','commentMemesPerRound','commentMemePrompt','visionPrompt','memeMemoryEnabled', 'memeMemoryMaxEntries', 'visionEnabled', 'visionDebug', 'visionMode', 'visionModelProvider', 'visionModelId', 'visionLocalModel', 'visionLocalThinking', 'visionReasoningEffort', 'visionFrames', 'visionBoardTiles', 'commentPerRound', 'mentionName', 'mentionTargets', 'mentionProfiles', 'friendDirectory', 'mentionMode', 'commentSyncDynamic', 'dynamicDailyLimit', 'commentDailyLimit',
         'pluginDefaultModelProvider','pluginDefaultModelId','pluginDefaultModelReasoningEffort','videoModelProvider','videoModelId','videoReasoningEffort','behaviorDecisionModelProvider','behaviorDecisionModelId','behaviorDecisionReasoningEffort','interactionModelProvider','interactionModelId','interactionReasoningEffort','interactionContextMode','memeRulesModelProvider','memeRulesModelId','memeRulesReasoningEffort','memeRulesPrompt',
         'keywords', 'coreInterestTopics', 'pythonPath', 'visionPythonPath', 'dshBin', 'headlessProfile', 'workspace', 'reportLevel', 'personaPrompt', 'characterLore', 'dmWatch', 'dmWatchMinutes', 'dmQuietMaxMinutes', 'dmActivePollEnabled', 'dmActivePollSeconds', 'dmOwnerPollEnabled', 'dmOwnerPollSeconds', 'dmOwnerActivePollSeconds', 'dmDetailMaxSessions', 'dmDetailSpacingMs', 'dmActiveWindowSeconds', 'commentReplyWatchMinutes', 'commentAtWatchMinutes', 'commentTopWatchMinutes', 'dmReplyPerDay', 'quotaPreset', 'dmContextMessages', 'dmOwnerUid', 'dmWhitelist', 'dmStrangerOnce', 'dmStrangerAutonomyEnabled', 'dmP6Enabled', 'dmP6MaxBubbles', 'naturalThoughtOwnerMinutes','naturalThoughtIntimateMinutes','naturalThoughtFamiliarMinutes','naturalThoughtStrangerMinutes','naturalThoughtChancePercent', 'dmStrangerText', 'dmStrangerMaxReplies', 'dmStrangerFirstFixed', 'dmApprovalEnabled','dmApprovalPhrase',
-        'commentWatchReplies', 'commentWatchTop', 'commentAtEnabled', 'socialRhythmCrossChannelMinutes', 'socialRhythmDailyPerPerson', 'friendAtFeedbackEnabled', 'strangerInspirationEnabled','socialInvitationEnabled','socialInvitationAutoInspectEnabled','ownerCommentAgentEnabled','ownerCommentLikeEnabled','ownerCommentDraftEnabled','ownerCommentPublishEnabled','ownerCommentSocialPublishEnabled','ownerCommentNaturalAckEnabled', 'commentAtMode', 'commentAtWhitelist', 'commentTopCount', 'commentTopVideoCount', 'commentReplyHotCount', 'commentAllowGeneralTop', 'commentReplyPerPoll', 'commentReplyPerDay', 'commentOwnTopPerUser', 'commentOwnNestedPerUser', 'mainSessionBridgeEnabled', 'ownerSpontaneousChatEnabled', 'ownerContactPreset','ownerContactStartHour','ownerContactEndHour','ownerContactCooldownMinutes','ownerContactDailyLimit','ownerContactSilenceMinutes','mainSessionSilenceFollowupEnabled','mainSessionShortPauseEnabled','mainSessionShortPauseSeconds','ownerDmSilenceFollowupEnabled','mainSessionId', 'mainSessionAutoSync', 'mainSessionSyncMinutes', 'mainSessionDailyBatches', 'mainSessionBatchSize', 'mainSessionIncludeComments', 'mainSessionMemoryEnabled', 'mainSessionMemoryAutoBili', 'mainSessionMemorySemanticEnabled', 'mainSessionMemoryEmbeddingEnabled', 'mainSessionMemoryModelProvider', 'mainSessionMemoryModelId', 'mainSessionMemoryReasoningEffort', 'mainSessionMemoryCandidates', 'mainSessionMemorySearchDailyLimit', 'socialOutreachEnabled', 'socialLifeIntentEnabled', 'lifeProactiveFriendDmEnabled','lifeNaturalDmOutreachEnabled','lifePublicInteractionEnabled', 'socialVideoRecommendationsAuthorizedV2', 'emotionSystemEnabled', 'socialAutoSend', 'socialOutreachDailyLimit', 'ownerTodoAutoReviewEnabled','ownerTodoReviewMinutes','ownerTodoCompletionFollowupEnabled','socialTodoCompletionFollowupEnabled','ownerTodoFollowupCooldownMinutes','ownerTodoFollowupDailyLimit','ownerTodoFollowupMinIntervalMinutes','ownerTodoFollowupPollMinutes','ownerTodoFollowupQuietEnabled','ownerTodoFollowupQuietStartHour','ownerTodoFollowupQuietEndHour','autonomousPlannerEnabled','videoAgentMinIntervalMinutes','videoAgentReadTargetPerRound','videoAgentPickTargetPerRound','emotionRecallEnabled','emotionRecallMainEnabled','emotionRecallDmEnabled','emotionRecallUnlimited','emotionRecallDailyLimit','emotionRecallCooldownHours','emotionRecallStartHour','emotionRecallEndHour','emotionRecallCandidateLimit','emotionRecallHistoryLimit','emotionRecallRecentDays','emotionRecallMinAgeDays','emotionRecallEmotionMinIntensity','emotionRecallEmotionMaxAgeHours','ownerDmAgentEnabled','ownerDmAgentReadMainContext','ownerDmAgentSyncMain','ownerDmAgentContextTurns','ownerDmAgentContextChars','ownerDmAgentModelProvider','ownerDmAgentModelId','ownerDmAgentReasoningEffort','ownerDmReadCommandsEnabled','ownerDmActionsEnabled','ownerDmLikeEnabled','ownerDmCollectEnabled','ownerDmFollowEnabled','ownerDmCommentDraftEnabled','ownerDmCommentPublishEnabled','ownerDmDynamicDraftEnabled','ownerDmDynamicPublishEnabled','ownerDmFriendMessageEnabled','dailyDynamicModelProvider','dailyDynamicModelId','dailyDynamicReasoningEffort','autonomousPlannerMinutes','autonomousPlannerDailyLimit','autonomousPlannerStartHour','autonomousPlannerEndHour', 'mainSessionReflectionAuto', 'mainSessionReflectionModelProvider', 'mainSessionReflectionModelId', 'mainSessionReflectionReasoningEffort', 'mainSessionReflectionMinCandidates', 'mainSessionReflectionBatchSize', 'mainSessionReflectionIntervalHours', 'mainSessionReflectionDailyBatches', 'mainSessionMemoryHalfLifeDays', 'socialMemoryHalfLifeNewDays', 'socialMemoryHalfLifeKnownDays', 'socialMemoryHalfLifeFamiliarDays', 'socialMemoryHalfLifeFriendDays', 'socialMemoryHalfLifeWhitelistDays', 'socialMemoryHalfLifeOwnerDays', 'mainSessionMemoryThreshold', 'mainSessionMemoryMaxItems', 'mainSessionMemoryMaxChars', 'mainSessionMemoryDailyQuota', 'mainSessionMemoryConsolidationEnabled', 'mainSessionMemoryFactsMax', 'favFolderId','autoVideoLike','autoVideoLikeDailyLimit','autoVideoCollect','autoFavoriteVisibility','autoFavoriteDelete','agentFollowEnabled','dmFollowAutonomyEnabled','incomingImageRecognitionEnabled','dailyDynamicEnabled','dailyDynamicDailyLimit','dailyDynamicDraftOnly']) {
+        'commentWatchReplies', 'commentWatchTop', 'commentAtEnabled', 'socialRhythmCrossChannelMinutes', 'socialRhythmDailyPerPerson', 'friendAtFeedbackEnabled', 'strangerInspirationEnabled','socialInvitationEnabled','socialInvitationAutoInspectEnabled','ownerCommentAgentEnabled','ownerCommentLikeEnabled','ownerCommentDraftEnabled','ownerCommentPublishEnabled','ownerCommentSocialPublishEnabled','ownerCommentNaturalAckEnabled', 'commentAtMode', 'commentAtWhitelist', 'commentTopCount', 'commentTopVideoCount', 'commentReplyHotCount', 'commentAllowGeneralTop', 'commentReplyPerPoll', 'commentReplyPerDay', 'commentOwnTopPerUser', 'commentOwnNestedPerUser', 'mainSessionBridgeEnabled','mainSessionAutoCompactEnabled','mainSessionAutoCompactTokens', 'ownerSpontaneousChatEnabled', 'ownerContactPreset','ownerContactStartHour','ownerContactEndHour','ownerContactCooldownMinutes','ownerContactDailyLimit','ownerContactSilenceMinutes','mainSessionSilenceFollowupEnabled','mainSessionShortPauseEnabled','mainSessionShortPauseSeconds','ownerDmSilenceFollowupEnabled','mainSessionId', 'mainSessionAutoSync', 'mainSessionSyncMinutes', 'mainSessionDailyBatches', 'mainSessionBatchSize', 'mainSessionIncludeComments', 'mainSessionMemoryEnabled', 'mainSessionMemoryAutoBili', 'mainSessionMemorySemanticEnabled', 'mainSessionMemoryEmbeddingEnabled', 'mainSessionMemoryModelProvider', 'mainSessionMemoryModelId', 'mainSessionMemoryReasoningEffort', 'mainSessionMemoryCandidates', 'mainSessionMemorySearchDailyLimit', 'socialOutreachEnabled', 'socialLifeIntentEnabled', 'lifeProactiveFriendDmEnabled','lifeNaturalDmOutreachEnabled','lifePublicInteractionEnabled', 'socialVideoRecommendationsAuthorizedV2', 'emotionSystemEnabled', 'socialAutoSend', 'socialOutreachDailyLimit', 'ownerTodoAutoReviewEnabled','ownerTodoReviewMinutes','ownerTodoCompletionFollowupEnabled','socialTodoCompletionFollowupEnabled','ownerTodoFollowupCooldownMinutes','ownerTodoFollowupDailyLimit','ownerTodoFollowupMinIntervalMinutes','ownerTodoFollowupPollMinutes','ownerTodoFollowupQuietEnabled','ownerTodoFollowupQuietStartHour','ownerTodoFollowupQuietEndHour','autonomousPlannerEnabled','videoAgentMinIntervalMinutes','videoAgentReadTargetPerRound','videoAgentPickTargetPerRound','emotionRecallEnabled','emotionRecallMainEnabled','emotionRecallDmEnabled','emotionRecallUnlimited','emotionRecallDailyLimit','emotionRecallCooldownHours','emotionRecallStartHour','emotionRecallEndHour','emotionRecallCandidateLimit','emotionRecallHistoryLimit','emotionRecallRecentDays','emotionRecallMinAgeDays','emotionRecallEmotionMinIntensity','emotionRecallEmotionMaxAgeHours','ownerDmAgentEnabled','ownerDmAgentReadMainContext','ownerDmAgentSyncMain','ownerDmAgentContextTurns','ownerDmAgentContextChars','ownerDmAgentModelProvider','ownerDmAgentModelId','ownerDmAgentReasoningEffort','ownerDmReadCommandsEnabled','ownerDmActionsEnabled','ownerDmLikeEnabled','ownerDmCollectEnabled','ownerDmFollowEnabled','ownerDmCommentDraftEnabled','ownerDmCommentPublishEnabled','ownerDmDynamicDraftEnabled','ownerDmDynamicPublishEnabled','ownerDmFriendMessageEnabled','dailyDynamicModelProvider','dailyDynamicModelId','dailyDynamicReasoningEffort','autonomousPlannerMinutes','autonomousPlannerDailyLimit','autonomousPlannerStartHour','autonomousPlannerEndHour', 'mainSessionReflectionAuto', 'mainSessionReflectionModelProvider', 'mainSessionReflectionModelId', 'mainSessionReflectionReasoningEffort', 'mainSessionReflectionMinCandidates', 'mainSessionReflectionBatchSize', 'mainSessionReflectionIntervalHours', 'mainSessionReflectionDailyBatches', 'mainSessionMemoryHalfLifeDays', 'socialMemoryHalfLifeNewDays', 'socialMemoryHalfLifeKnownDays', 'socialMemoryHalfLifeFamiliarDays', 'socialMemoryHalfLifeFriendDays', 'socialMemoryHalfLifeWhitelistDays', 'socialMemoryHalfLifeOwnerDays', 'mainSessionMemoryThreshold', 'mainSessionMemoryMaxItems', 'mainSessionMemoryMaxChars', 'mainSessionMemoryDailyQuota', 'mainSessionMemoryConsolidationEnabled', 'mainSessionMemoryFactsMax', 'favFolderId','autoVideoLike','autoVideoLikeDailyLimit','autoVideoCollect','autoFavoriteVisibility','autoFavoriteDelete','agentFollowEnabled','dmFollowAutonomyEnabled','incomingImageRecognitionEnabled','dailyDynamicEnabled','dailyDynamicDailyLimit','dailyDynamicDraftOnly']) {
         if (k in body) patch[k] = body[k]
       }
       // The review already binds its approval to the *resolved* DSH route.
@@ -13188,7 +13167,10 @@ logger:{warn:m=>log('社交意图：'+m)}
       return sendJson(res, 200, { ok: false, error: lastErr, dir })
     }
 
-    // 「一键升级」：点了它自己跑 add（⚠️ 之后要重启才生效）
+    // Independent upgrade receipt, using the same authenticated management route.
+    if (req.method === 'GET' && path === '/api/bili-duty/upgrade')
+      return sendJson(res,200,pluginUpgrade.status())
+    // 「一键升级」：安装指定版本并核验实际 Profile。
     if (req.method === 'POST' && path === '/api/bili-duty/upgrade') {
       const requested=await readBody(req)
       if(requested?.source!==undefined&&!['npm','github'].includes(requested.source))
@@ -13198,7 +13180,11 @@ logger:{warn:m=>log('社交意图：'+m)}
       if(requested?.source==='npm'&&(!requested.expectedLatest||
         String(requested.expectedLatest)!==String(updateCache?.latest||'')))
         return sendJson(res,409,{ok:false,error:'npm 版本信息已变化，请先重新检查更新'})
-      return sendJson(res,200,runUpgrade(requested?.source||''))
+      const source=requested?.source||lastUpdateSource
+      const target=source==='npm'?updateCache?.latest:ghUpdateCache?.latest
+      if(requested?.expectedLatest&&requested.expectedLatest!==target)
+        return sendJson(res,409,{ok:false,error:'版本信息已变化，请重新检查更新'})
+      return sendJson(res,200,pluginUpgrade.start({source,target}))
     }
 
     // 「检查更新」：⚠️ 只在用户点按钮时才联网（不偷偷发请求 ✓），结果缓存一天 ✓
@@ -13237,7 +13223,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       }
       const fresh = (c) => Boolean(c) && Date.now() - c.at < 24 * 3600 * 1000
       // ① npm（不依赖加速器，通常最快）
-      let npmVer = ''
+      let npmVer = '', npmObserved = false
       try {
         if (!refreshNpm && fresh(updateCache)) npmVer = updateCache.latest
         else {
@@ -13246,6 +13232,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           const j = await r.json()
           npmVer = String(j.version || '')
           updateCache = { at: Date.now(), latest: npmVer }
+          npmObserved = true
         }
       } catch (e) { log('查 npm 版本没成功（接着查 GitHub）：' + (e?.message ?? e)) }
       // ② GitHub（要加速器；不通就安静跳过，别打扰用户）
@@ -13253,15 +13240,18 @@ logger:{warn:m=>log('社交意图：'+m)}
       if(!npmOnly)try {
         if (fresh(ghUpdateCache)) ghVer = ghUpdateCache.latest
         else {
-          const r = await fetch('https://api.github.com/repos/minedalang/dsh-dafeiyu-life/contents/package.json', {
+          const r = await fetch('https://api.github.com/repos/minedalang/dsh-dafeiyu-life/releases/latest', {
             signal: AbortSignal.timeout(6000),
             headers: { 'user-agent': 'dsh-dafeiyu-life', accept: 'application/vnd.github+json' },
           })
           if (r.ok) {
             const j = await r.json()
-            const txt = Buffer.from(String(j.content || ''), 'base64').toString('utf8')
-            ghVer = String(JSON.parse(txt).version || '')
-            ghUpdateCache = { at: Date.now(), latest: ghVer }
+            const tag=String(j.tag_name||'')
+            const asset=`dsh-dafeiyu-life-${process.platform}-${process.arch}.tgz`
+            if(tag.startsWith('v')&&Array.isArray(j.assets)&&j.assets.some(a=>a.name===asset)){
+              ghVer=tag.slice(1)
+              ghUpdateCache = { at: Date.now(), latest: ghVer }
+            }
           }
         }
       } catch { /* 没有加速器时这里基本都失败 —— 静默，别打扰 */ }
@@ -13271,6 +13261,8 @@ logger:{warn:m=>log('社交意图：'+m)}
       if (out.source === 'github') out.page = 'https://github.com/minedalang/dsh-dafeiyu-life'
       out.hasNew = Boolean(out.latest) && cmp(out.latest, out.current) > 0
       lastUpdateSource = out.source
+      if(npmOnly&&npmObserved&&out.latest&&out.source==='npm'&&!out.hasNew)
+        pluginUpgrade.reconcileUnavailable({latest:out.latest,hasNew:out.hasNew,source:out.source})
       if (!out.latest) { out.ok = false; out.error = npmOnly?'未从 npm 仓库获取版本号（网络可能不通）':'两条源都没查到版本号（网络可能不通）' }
       return sendJson(res, 200, out)
     }

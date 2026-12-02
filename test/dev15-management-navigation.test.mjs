@@ -44,7 +44,7 @@ test('高风险权限移动到社交页但默认禁用且保存控件独立',()=
     assert.ok(!life.includes(`id="${id}"`),`outbound capability ${id} remains in life view`);
   }
   for(const id of ['emotion-recall-enabled','emotion-recall-main','emotion-recall-dm'])assert.match(social,new RegExp(`id="${id}" type="checkbox"|type="checkbox" id="${id}"`));
-  assert.match(js,/const loadSocial=async\(\)=>\{await Promise\.all\(\[loadSocialFriends\(\),loadSocialIntents\(\),loadOwnerDmAgentSettings\(\),loadCommentSettings\(\),renderEmotion\(\)\]\)\}/);
+  assert.match(js,/const loadSocial=async\(pageScope=null\)=>\{pageScope\?\.check\(\);await Promise\.all\(\[loadSocialFriends\(pageScope\),loadSocialIntents\(pageScope\),loadOwnerDmAgentSettings\(pageScope\),loadCommentSettings\(pageScope\),renderEmotion\(pageScope\)\]\)\}/);
   assert.match(js,/emotionRecallDmEnabled/);
   assert.match(js,/ownerCommentAgentEnabled/);
 });
@@ -58,7 +58,7 @@ test('保存当前房间时不会越过页面边界覆盖同步频率；同步�
   assert.doesNotMatch(syncSave,/mainSessionId|mainSessionBridgeEnabled|mainSessionAutoSync/);
   assert.doesNotMatch(js,/settings:loadPluginSettings/);
   assert.match(js,/home:loadHome/);
-  assert.match(js,/['"]life-agent['"]:async/);
+  assert.match(js,/['"]life-agent['"]:s=>Promise\.all/);
   assert.match(js,/life:loadLifeMemory/);
   assert.match(js,/home:loadHome/);
 });

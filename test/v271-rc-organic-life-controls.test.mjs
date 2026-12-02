@@ -51,7 +51,7 @@ test('视频权限改为正向推拉开关，仍写回原有配置键而不重�
  assert.match(read('index.js'),/agentFollowEnabled: z\.boolean\(\)\.default\(true\)/)
 })
 test('视频兴趣私信仍独立，允许用户手动核查中断的只读预约，其余旧内部诊断保持隐藏',()=>{
- assert.match(js,/request\('\/social-intentions'\)/)
+ assert.match(js,/request\('\/social-intentions',undefined, \{pageScope\}\)/)
  assert.match(html,/id="life-link-sharing"/)
  for(const id of ['outbound-action-executions-section','todo-transactions-section','video-discussion-acceptance']){
   assert.match(html,new RegExp('id="'+id+'"[^>]*\\bhidden\\b'))

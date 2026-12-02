@@ -31,9 +31,15 @@ jobs:
           npm run check:context-budget
       - name: Verify current test inventory and protected regressions
         run: npm run check:test-governance
+      - name: Protect test history against the PR base
+        if: github.event_name == 'pull_request'
+        run: node scripts/test-governance.mjs check --base=${{ github.event.pull_request.base.sha }}
+      - name: Protect test history on main pushes
+        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
+        run: node scripts/test-governance.mjs check --base=${{ github.event.before }}
       - name: Surface impacted test cases for this PR
         if: github.event_name == 'pull_request'
-        run: node scripts/test-governance.mjs impact --base=${{ github.event.pull_request.base.sha }} --require-review=1
+        run: node scripts/test-governance.mjs impact --base=${{ github.event.pull_request.base.sha }}
       - name: Full Node regression
         run: |
           mkdir -p test-results

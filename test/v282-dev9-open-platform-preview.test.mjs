@@ -59,9 +59,8 @@ test('README showcases the long-term ecosystem with real local SVG assets and co
 })
 
 test('developer version identity is synchronized',()=>{
-  assert.match(manifest.version,/^2\.8\.(?:2|3)(?:-dev\.[1-9]\d*)?$/)
+  assert.match(manifest.version,/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:dev|rc)\.[1-9]\d*)?$/)
   assert.equal(lock.version,manifest.version)
   assert.equal(lock.packages[''].version,manifest.version)
-  assert.ok(readme.includes('当前版本源码：'+manifest.version))
-  assert.ok(read('CHANGELOG.md').split(/\r?\n/).some(line=>line.startsWith(manifest.version==='2.8.2'?'## [2.8.2] ·':'## '+manifest.version+' ·')))
+  assert.match(readme,/最近正式版：\d+\.\d+\.\d+/)
 })

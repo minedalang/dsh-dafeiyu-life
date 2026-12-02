@@ -160,9 +160,9 @@ test('旧运行后端的状态回执仍可刷新会话目录，原生绑定后�
 
 test('主页及首次 Session 步骤每4秒刷新，其他页面或隐藏时不轮询，离开页面清除定时器',()=>{
   const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8'),html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
-  assert.match(js,/const mainSessionListTimer=.*setInterval\(\(\)=>\{if\(!document\.hidden&&\(active==='home'\|\|wizardMounted==='session'\)\)void refreshMainSessionDirectory\(\)\},4000\)/)
+  assert.match(js,/const mainSessionListTimer=.*setInterval\(\(\)=>\{if\(!document\.hidden&&!navigationScope\?\.loading&&\(active==='home'\|\|wizardMounted==='session'\)\)void refreshMainSessionDirectory\(undefined,wizardMounted==='session'\?null:navigationScope\)\.catch\(\(\)=>\{\}\)\},4000\)/)
   assert.match(js,/clearInterval\(mainSessionListTimer\)/)
-  assert.match(js,/request\('\/main-session\?directory=1'\)/)
+  assert.match(js,/request\('\/main-session\?directory=1',undefined, \{pageScope\}\)/)
   assert.match(html,/也可以在 DSH 原生界面指定主 Session/);assert.match(html,/设为大肥鱼主 Session/);assert.doesNotMatch(html,/id="main-session-(?:create|open|workspace)"/)
   for(const id of ['main-session-bound-label','main-session-bound-state','main-session-list-status','main-session-draft-status'])assert.ok(html.includes(`id="${id}"`))
 })

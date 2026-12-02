@@ -1657,6 +1657,11 @@ input[type="file"]::file-selector-button{font:inherit;color:inherit;border:0;bor
 input[type="file"]:focus-visible{outline:2px solid currentColor;outline-offset:2px}input[type="file"]:disabled{opacity:.55;cursor:default}
 .model-import-row{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap;margin:6px 0}.model-import-row input[type="file"]{flex:1 1 210px;width:auto}.model-import-row button{min-height:40px;white-space:normal;margin:0}.restore-job-card{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid var(--line,#84909a);border-radius:10px;margin-bottom:10px}.restore-job-card[data-acknowledged=true]{padding:9px 12px;margin-bottom:7px}.restore-job-content{min-width:0;flex:1}.restore-job-card p{margin:4px 0 0}.restore-job-card .restore-job-details{margin-top:8px;padding:9px 11px;border-radius:8px;background:var(--panel);white-space:pre-wrap;overflow-wrap:anywhere}.restore-job-expand{margin-top:7px;padding:5px 9px;min-height:30px;font-size:12px}.restore-job-spin{width:20px;height:20px;flex:none;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:restore-spin .9s linear infinite}@keyframes restore-spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.restore-job-spin{animation:none}}.restore-job-spin[hidden],#disaster-source-form[hidden],#restore-reservation-banner[hidden]{display:none!important}
 #disaster-restore-dialog{width:min(760px,calc(100vw - 24px));max-width:calc(100vw - 24px);margin:auto}#disaster-restore-dialog .backup-restore-scroll{width:100%;box-sizing:border-box}#disaster-source-form{display:grid;gap:12px;min-width:0}#disaster-source-form>label:not(.disaster-confirm-row){display:flex;flex-direction:column;align-items:stretch;gap:7px;margin:0;padding:12px;border:1px solid var(--stroke);border-radius:12px;background:var(--panel);min-width:0}#disaster-source-form>label input[type=file]{width:100%;max-width:100%;min-width:0;flex:none;margin:0}#disaster-source-form>p{margin:0;line-height:1.6;color:var(--muted)}#disaster-preview{justify-self:start}#disaster-preview-result{margin:0;min-width:0;overflow-wrap:anywhere}#disaster-source-form .disaster-confirm-row{display:flex;align-items:flex-start;gap:9px;margin:0;padding:12px;border:1px solid var(--stroke);border-radius:10px;line-height:1.6}#disaster-local-account-row[hidden],#disaster-offline-open[hidden]{display:none!important}#disaster-restore-dialog .confirm-footer{flex-wrap:wrap;margin-top:10px}@media(max-width:600px){#disaster-restore-dialog .confirm-footer button{flex:1 1 auto;white-space:normal}}
+/* Keep long record lists in the DOM (search, keyboard and accessibility),
+   but defer offscreen layout/paint in browsers supporting content-visibility. */
+@supports(content-visibility:auto){
+  #main-session-history > *,#main-memory-list > *,#friend-relationships-list > .relation-card{content-visibility:auto;contain-intrinsic-size:auto 100px}
+}
 </style>
 <script defer src="/api/bili-duty/manage.js"></script>
 <style>
@@ -2887,6 +2892,14 @@ body{background:color-mix(in srgb,var(--page) 88%,#e6f3f9)}
 <p id="main-session-target-status" class="muted" role="status">尚未读取</p><div class="toolbar session-mount-summary"><strong>记忆工具</strong><span id="fs-foundation-mount-state" role="status">待核验</span><button type="button" id="fs-foundation-status-refresh">刷新</button></div><p id="fs-foundation-mount-detail" class="muted"></p>
 </div>
 </div>
+<details id="home-compaction-settings" class="contextual-settings autonomous-only" open>
+<summary>主 Session 自动压缩 <span class="contextual-hint">宿主原生能力</span></summary>
+<p class="muted">仅在已绑定主 Session 空闲且宿主估算上下文达到阈值时调用原生压缩。不改写人生记忆，不影响其他 Session；压缩本身可能消耗模型 Token。</p>
+<div style="padding:8px 14px 14px;display:grid;gap:10px"><label class="main-session-control" for="main-session-compact-enabled"><span class="main-session-control-copy"><strong>自动压缩</strong><small>关闭后仍保留 DSH 自身的压缩策略</small></span><input class="ui-toggle" role="switch" id="main-session-compact-enabled" type="checkbox" checked></label>
+<div class="fields"><div><label for="main-session-compact-tokens">自动压缩阈值</label><select id="main-session-compact-tokens"><option value="64000">64,000 Token · 低延迟优先</option><option value="100000" selected>100,000 Token · 均衡（建议）</option><option value="160000">160,000 Token · 更多上下文</option><option value="0">跟随 DSH 宿主默认策略</option></select></div></div>
+<p id="main-session-compact-status" class="muted" role="status">等待宿主计量；旧版宿主可在主 Session 手动执行 /compact。</p>
+<div class="toolbar"><button id="main-session-compact-save" class="primary" type="button">保存压缩设置</button></div></div>
+</details>
 <details id="home-sync-settings" class="contextual-settings">
 <summary>⚙️ 经历同步频率 <span class="contextual-hint">按需展开 · 独立保存</span></summary>
 <p class="muted">调整鱼鱼向当前主 Session 汇报新经历的节奏，不改变聊天房间连接。</p>

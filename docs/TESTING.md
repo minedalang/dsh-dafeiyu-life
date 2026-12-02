@@ -1,6 +1,6 @@
-# 2.8.3 发布测试入口
+# 2.8.4 发布测试入口
 
-现行 [功能/用例清单](release/2.8.3-release-checklist.md) 与 [发布命令](release/2.8.3-publish-commands.md) 优先。测试治理 catalog 是活跃用例清单；云端仅运行定向回归，Windows 普通及管理员 full 是发布门禁。真实短时验收按用例执行，不把长期自然联想数量当成强制成功指标；长周期稳定性仍可另行观察。以下为 2.8.0 历史治理说明。
+现行 [功能/用例清单](release/2.8.4-release-checklist.md) 与 [发布命令](release/2.8.4-publish-commands.md) 优先。全量原生发现根目录测试，catalog 仅保留既有保护和历史审计；云端仅运行定向回归，Windows 普通及管理员 full 是发布门禁。真实短时验收按用例执行，不把长期自然联想数量当成强制成功指标；长周期稳定性仍可另行观察。日常开发无需登记、Hook 或专用安装器，参见 [开发与发布流程](development-workflow.md)。以下为 2.8.0 历史治理说明。
 
 ## GitHub Actions：查看失败原因
 

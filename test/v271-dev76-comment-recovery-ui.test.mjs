@@ -26,6 +26,6 @@ test('UI 是同源聚合而非旧三区硬搬；行动树由真实决策与回�
  assert.match(js,/lastOwnerTodos\?\.allItems/)
  assert.match(js,/lifePlansSource\?\.opportunities/)
  assert.match(js,/lifePlansSource\?\.intentions/)
- assert.match(js,/request\('\/life-agent\/decision-traces'\)/)
+ assert.match(js,/request\('\/life-agent\/decision-traces',undefined, \{pageScope\}\)/)
  assert.doesNotMatch(js,/innerHTML\s*=\s*[^'"\n]*lifePlan/)
 })

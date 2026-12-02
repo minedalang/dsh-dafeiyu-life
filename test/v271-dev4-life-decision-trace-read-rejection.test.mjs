@@ -142,7 +142,7 @@ test('production console shows one debugger entry and removes retired Dev3 butto
   const ui=readFileSync(new URL('lib/management-console.js',root),'utf8')
   const index=readFileSync(new URL('index.js',root),'utf8')
   assert.match(html,/id="life-decision-traces-section"/)
-  assert.match(ui,/request\('\/life-agent\/decision-traces'\)/)
+  assert.match(ui,/request\('\/life-agent\/decision-traces',undefined, \{pageScope\}\)/)
   assert.match(index,/path==='\/api\/bili-duty\/life-agent\/decision-traces'/)
   assert.doesNotMatch(html,/dev3-offline-test/)
   assert.doesNotMatch(index,/path==='\/api\/bili-duty\/dev3\/acceptance\/local'/)

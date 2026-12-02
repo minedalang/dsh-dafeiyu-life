@@ -37,7 +37,7 @@ test('记忆统计来自真实衰减副本，今日遗忘只统计实际新发�
  assert.match(html,/id="neural-fading-total"/)
  assert.match(html,/id="neural-fading-new"/)
  assert.match(html,/id="neural-fading-forgot"/)
- assert.match(ui,/request\('\/life-memory\/status'\)/)
+ assert.match(ui,/request\('\/life-memory\/status',undefined, \{pageScope\}\)/)
 })
 
 test('视觉生产状态只接受固定字段与合法结果，不执行识图',()=>{

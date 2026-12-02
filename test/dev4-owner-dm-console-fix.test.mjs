@@ -13,13 +13,13 @@ test('主人私信 Agent 与其他社交权限统一集中在社交互动独立�
 })
 test('独立保存不再受待办参数影响，保存后回读验证',()=>{
  const todo=js.slice(js.indexOf("$('owner-todo-settings-save').addEventListener"),js.indexOf("$('owner-todo-add').addEventListener"))
- const owner=js.slice(js.indexOf("$('owner-dm-agent-save').addEventListener"),js.indexOf('  const loadDmSettings=async()=>'))
+ const owner=js.slice(js.indexOf("$('owner-dm-agent-save').addEventListener"),js.indexOf('  const loadDmSettings=async(pageScope=null)=>'))
  assert.ok(!todo.includes('ownerDmAgentEnabled')&&!todo.includes('ownerDmActionsEnabled'))
  assert.ok(owner.includes("await request('/config',patch)"))
  assert.ok(owner.includes("await request('/config')"),'保存后重新读取配置')
  assert.ok(owner.includes('ownerDmActionsEnabled=ownerDmPermissionInputs.some'))
  assert.ok(owner.includes('Object.keys(patch).filter'))
- assert.ok(js.includes('loadSocialFriends(),loadSocialIntents(),loadOwnerDmAgentSettings(),loadCommentSettings()'),'进入社交页自动读取')
+ assert.ok(js.includes('loadSocialFriends(pageScope),loadSocialIntents(pageScope),loadOwnerDmAgentSettings(pageScope),loadCommentSettings(pageScope)'),'进入社交页自动读取')
 })
 test('内部双重权限闸门继续存在，不能通过 UI 简化绕开写权限',()=>{
  assert.match(host,/cfg\.ownerDmActionsEnabled!==true/)
