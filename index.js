@@ -13201,7 +13201,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       }
       const fresh = (c) => Boolean(c) && Date.now() - c.at < 24 * 3600 * 1000
       // ① npm（不依赖加速器，通常最快）
-      let npmVer = ''
+      let npmVer = '', npmObserved = false
       try {
         if (!refreshNpm && fresh(updateCache)) npmVer = updateCache.latest
         else {
@@ -13210,6 +13210,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           const j = await r.json()
           npmVer = String(j.version || '')
           updateCache = { at: Date.now(), latest: npmVer }
+          npmObserved = true
         }
       } catch (e) { log('查 npm 版本没成功（接着查 GitHub）：' + (e?.message ?? e)) }
       // ② GitHub（要加速器；不通就安静跳过，别打扰用户）
@@ -13238,6 +13239,8 @@ logger:{warn:m=>log('社交意图：'+m)}
       if (out.source === 'github') out.page = 'https://github.com/minedalang/dsh-dafeiyu-life'
       out.hasNew = Boolean(out.latest) && cmp(out.latest, out.current) > 0
       lastUpdateSource = out.source
+      if(npmOnly&&npmObserved&&out.latest&&out.source==='npm'&&!out.hasNew)
+        pluginUpgrade.reconcileUnavailable({latest:out.latest,hasNew:out.hasNew,source:out.source})
       if (!out.latest) { out.ok = false; out.error = npmOnly?'未从 npm 仓库获取版本号（网络可能不通）':'两条源都没查到版本号（网络可能不通）' }
       return sendJson(res, 200, out)
     }
