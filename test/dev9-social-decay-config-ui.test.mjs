@@ -37,7 +37,7 @@ test('自动继承仅来自默认或上游任务，不强行写入首个已验�
  assert.doesNotMatch(js,/models-use-recommended/)
  assert.match(js,/models-.*-effective/)
  assert.match(html,/更换默认模型不会覆盖单独指定的任务/)
- assert.match(html,/首次配置只设置默认模型及反思模型（默认沿用）；新安装同时启用 AI 辅助记忆检索/)
+ assert.match(html,/首次配置只需选择一次默认模型；其他任务以后可单独调整。新安装启用 AI 辅助记忆检索/)
  assert.match(js,/if\(!\['model','defaults'\]\.includes\(wizardMounted\)\)previewDefaultModelChange\(\)/)
  assert.match(js,/未单独指定：继承/)
  assert.match(html,/连接测试可能产生费用/)
