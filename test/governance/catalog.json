@@ -1868,6 +1868,27 @@
       "newCheck": "assert.ok(readme.includes('最近正式版：'+releasedVersion)",
       "reason": "README describes the latest published release, independent of the development manifest; its current release link is still checked.",
       "date": "2026-12-02"
+    },
+    {
+      "file": "v260-windows-dsh-launcher.test.mjs",
+      "oldCheck": "assert.ok(index.includes('env: dsh.env || {}')) // updater",
+      "newCheck": "assert.match(index,/launch:\\s*\\(\\)=>resolveDsh\\(\\),spawnTo:\\s*\\(\\.\\.\\.args\\)=>spawnTo\\(\\.\\.\\.args\\)/)",
+      "date": "2026-12-02",
+      "reason": "Updater moved from index.js to lib/plugin-upgrade.mjs. Verify shared native resolver/runner wiring and exercise the actual extracted updater through production spawnTo with a fixture child; retain direct-spawn and non-shell checks."
+    },
+    {
+      "file": "v271-dev67-life-diary-neural-visuals.test.mjs",
+      "oldCheck": "assert.match(guide,/准备单个 ZIP/)",
+      "newCheck": "assert.match(guide,/不强制 ZIP、安装器、登记程序或版本升号/)",
+      "date": "2026-12-02",
+      "reason": "Current AGENTS explicitly makes ZIP optional and requires standard Git Patch preflight; the former mandatory ZIP contract was retired by the approved development workflow refactor."
+    },
+    {
+      "file": "v271-dev67-life-diary-neural-visuals.test.mjs",
+      "oldCheck": "assert.match(guide,/`<type>\\(<scope>\\): dev\\.N/)",
+      "newCheck": "assert.match(guide,/Conventional Commits 英文类型及 scope（如 `fix\\(memory\\): 简短变更概要`）/)",
+      "date": "2026-12-02",
+      "reason": "Current AGENTS uses concise Chinese Conventional Commits without mandatory dev.N, and retains 3–6 Chinese body bullets. Ordinary commits use Git SHA and do not bump version."
     }
   ]
 }
