@@ -3,7 +3,7 @@
 未来设计（未实现）：[2.9.0 自主人格成长实施方案](architecture/2.9.0-autonomous-personality-growth-plan.md)；正式版本范围以路线图为准。
 
 
-> 当前源码为 2.8.3-dev.190 正式版预发布候选；`releaseReady:false`，待最终验收，尚未发布 2.8.3。
+> 当前源码版本：2.8.3（正式版）。实际发行状态与验收以渠道和发布清单为准。
 
 **开始使用：** [项目 README](../README.md) · [近期版本新功能](近期版本新功能.md) · [2.8.3 使用与升级指南](release/2.8.3-user-upgrade-guide.md) · [2.8.3 正式版功能说明](release/RELEASE_NOTES_v2.8.3.md)。
 
