@@ -40,10 +40,10 @@ test('角色来自本地素材，同源静态资源明确纳入首次设置访�
 test('首进 Life 页面即读取时间线，展开和切换范围可再次加载',()=>{
   assert.doesNotMatch(js,/lifeNowTimelineDetails\?\.addEventListener\('toggle'/);
   assert.match(js,/reconcileVisibleLife/);
-  assert.match(js,/tasks\.push\(loadLifeBehaviorTree\(\{background:true\}\),loadLifeNowTimeline\(\{background:true\}\)\)/);
+  assert.match(js,/tasks\.push\(loadLifeBehaviorTree\(\{background:true\},scope\),loadLifeNowTimeline\(\{background:true\},scope\)\)/);
   assert.match(js,/life-timeline-days'\)\.addEventListener\('change'/);
   assert.match(js,/时间线读取失败，将随行动树自动重试/);
-  assert.match(js,/renderLifeTimeline=async\(\{background=false\}=\{\}\)=>/);
+  assert.match(js,/renderLifeTimeline=async\(\{background=false\}=\{\},pageScope=null\)=>/);
 });
 
 test('心情五条曲线和重置按钮作用于真正的 Life 页面，同时遵守低动态偏好',()=>{

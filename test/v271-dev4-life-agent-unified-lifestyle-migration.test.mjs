@@ -71,6 +71,6 @@ test('old generic editor cannot override active Life Agent; all three modes use 
  assert.match(html,/id="life-v2-pace"/)
  assert.match(html,/id="life-settings-advanced"/)
  assert.match(js,/life:loadLifeMemory/)
- assert.match(js,/['"]life-agent['"]:async/)
+ assert.match(js,/['"]life-agent['"]:s=>Promise\.all/)
  assert.doesNotMatch(js,/autonomousPlannerMinutes:legacyOwnsPlanner/)
 })

@@ -45,7 +45,7 @@ test('当前附加到提示词的只读预览不再显示搜索框或绑定搜�
   assert.match(html, /当前附加到提示词的内容（只读）/)
   assert.doesNotMatch(html, /growth-preview-query|growth-preview-apply|growth-preview-reset/)
   assert.doesNotMatch(js, /growthPreviewQuery|growth-preview-query|growth-preview-apply|growth-preview-reset/)
-  assert.match(js, /const data=await request\('\/persona-growth'\)/)
+  assert.match(js, /const data=await request\('\/persona-growth',undefined, \{pageScope\}\)/)
 })
 
 test('记忆流向简明呈现，反思和汇报各自独立且不干扰可用记忆', () => {

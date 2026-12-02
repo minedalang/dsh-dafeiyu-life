@@ -74,6 +74,13 @@ test('unverified onboarding can read dependency status, while remote-origin Whis
       return {code,data}
     }
     assert.equal((await send('GET','video-dependencies/status')).code,200)
+    const upgradeStatus=await send('GET','upgrade')
+    assert.equal(upgradeStatus.code,200)
+    assert.equal(JSON.parse(upgradeStatus.data).phase,'idle')
+    assert.equal((await send('POST','upgrade','https://other.example')).code,403)
+    assert.equal((await send('GET','upgrade','https://other.example')).code,403)
+    // No verified registry target or actual Profile in this fixture: no CLI spawn.
+    assert.equal(JSON.parse((await send('POST','upgrade')).data).ok,false)
     const refused=await send('POST','install-asr','https://other.example')
     assert.equal(refused.code,403)
     assert.match(refused.data,/只接受本机同源请求|仅允许从本机/)

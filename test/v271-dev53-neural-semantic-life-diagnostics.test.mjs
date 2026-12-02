@@ -84,7 +84,7 @@ test('dev53: Life 额度与调度心跳可见，决策统计不调用模型或�
  assert.match(html,/life-decision-usage/)
  assert.match(html,/life-decision-next/)
  assert.match(html,/life-decision-progress/)
- assert.match(js,/request\('\/autonomous-planner'\)/)
+ assert.match(js,/request\('\/autonomous-planner',undefined, \{pageScope\}\)/)
  assert.match(js,/schedulerPulse/)
  assert.match(js,/nextDecisionAt/)
  assert.match(js,/lifeRuns/)

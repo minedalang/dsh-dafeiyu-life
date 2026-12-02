@@ -4,6 +4,8 @@ import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {Readable} from 'node:stream'
+import {spawnSync} from 'node:child_process'
+import {fileURLToPath} from 'node:url'
 import {createFirstStart} from '../lib/first-start.mjs'
 import {recommendFirstLifeSetup} from '../lib/quick-setup-options.mjs'
 import {createHostSessionIntegration,createAutomaticSessionScope,SESSION_INTEGRATION_FILE} from '../lib/session-integration-policy.mjs'
@@ -46,18 +48,25 @@ test('新用户和老用户第一次都必须看到欢迎引导；只验证凭�
 
 test('服务端初始状态禁止业务 API，保留管理页面、状态、扫码及安全检查',async()=>{
  const home=mkdtempSync(join(tmpdir(),'fish-firststart-http-'))
- let handler
+ let handler,stopBridge
  try{
-  const messages=[],archived=[],agents=[{id:'session-native-test',followup:async m=>messages.push(m),inject:async m=>messages.push(m)}];const ws={id:'default-workspace',title:'默认工作区',sessionIds:['session-native-test']};const registry={list:()=>[ws],archivedSessionIds:archived}
-  const ctx={get:k=>k==='dshHomePath'?(...p)=>join(home,...p):k==='workspaceRegistry'?registry:undefined,agents:{list:()=>agents},
-    logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>f(),settings:{describe(){return []}}}
-  apply(ctx,{})
+  const messages=[],archived=[],agents=[{id:'session-native-test',status:'idle',session:{seq:1},followup:async m=>messages.push(m),inject:async m=>messages.push(m)}];const ws={id:'default-workspace',title:'默认工作区',sessionIds:['session-native-test']};const registry={list:()=>[ws],archivedSessionIds:archived}
+  let maintenanceTick,measured=0,compacted=0,tokens=99000,measureOverride
+  const meter={measure(s){assert.equal(s,agents[0].session);measured++;return measureOverride?measureOverride():{totalTokens:tokens}}}
+  const native={async compactNow(a){assert.equal(a,agents[0]);compacted++;a.session.seq++;tokens=29000;return {summary:'fixture-native'}}}
+  const ctx={get:k=>k==='dshHomePath'?(...p)=>join(home,...p):k==='workspaceRegistry'?registry:k==='tokenMeter'?meter:k==='compaction'?native:undefined,agents:{list:()=>agents},
+    logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:(f,label)=>{const stop=f();if(label==='bili-duty: 主 Session 记忆桥')stopBridge=stop;return stop},settings:{describe(){return []}}}
+  const originalInterval=globalThis.setInterval
+  globalThis.setInterval=(fn,ms,...args)=>{if(ms===15000){assert.equal(maintenanceTick,undefined);maintenanceTick=fn}return originalInterval(fn,ms,...args)}
+  try{apply(ctx,{})}finally{globalThis.setInterval=originalInterval}
+  assert.equal(typeof maintenanceTick,'function')
+  const tick=async()=>{maintenanceTick();await new Promise(resolve=>setImmediate(resolve))}
   const call=async(method,path,body,origin='http://127.0.0.1:8011')=>{
     const req=Readable.from(body?[Buffer.from(JSON.stringify(body))]:[])
     req.method=method;req.url='/api/bili-duty/'+path;req.headers={host:'127.0.0.1:8011',origin}
-    let status=200,payload=''
-    await handler(req,{writeHead(x){status=x},end(x){payload=String(x||'')}})
-    return {status,payload,json:()=>JSON.parse(payload)}
+    let status=200,payload='',headers={}
+    await handler(req,{writeHead(x,h){status=x;headers=h||{}},end(x){payload=String(x||'')}})
+    return {status,payload,headers,json:()=>JSON.parse(payload)}
   }
   const state=await call('GET','onboarding/status')
   assert.equal(state.status,200);assert.equal(state.json().requiredReady,false)
@@ -87,7 +96,11 @@ test('服务端初始状态禁止业务 API，保留管理页面、状态、扫�
   assert.equal(typeof mainSetup.json().config,'object')
   const sessionDirectory=await call('GET','main-session?directory=1');assert.equal(sessionDirectory.status,200);assert.equal(sessionDirectory.json().nativeBindingAvailable,true)
   assert.equal(sessionDirectory.json().directoryProtocol,4);assert.equal(sessionDirectory.json().history,undefined);assert.equal(sessionDirectory.json().config,undefined)
-  assert.deepEqual((await call('GET','main-session/sessions')).json(),sessionDirectory.json())
+  const alias=await call('GET','main-session/sessions');assert.deepEqual(alias.json(),sessionDirectory.json())
+  assert.deepEqual(sessionDirectory.json().compaction,{enabled:true,threshold:100000,phase:'unbound',tokens:null,lastAttemptAt:null,meterAvailable:null,compactionAvailable:null})
+  const runtime=sessionDirectory.json().compactionRuntime;assert.equal(runtime.protocol,2);assert.equal(runtime.version,JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version);assert.ok(runtime.instance)
+  assert.deepEqual(mainSetup.json().compactionRuntime,runtime);assert.deepEqual(mainSetup.json().compaction,sessionDirectory.json().compaction)
+  for(const response of [mainSetup,sessionDirectory,alias])assert.equal(response.headers['cache-control'],'no-store')
   assert.equal((await call('GET','main-session?directory=1',undefined,'https://outside.invalid')).status,403)
   assert.equal((await call('POST','main-session/bind',{})).status,400)
   const bindBody={confirm:'BIND_EXISTING_MAIN_SESSION',sessionId:'session-native-test',expectedId:''}
@@ -95,6 +108,32 @@ test('服务端初始状态禁止业务 API，保留管理页面、状态、扫�
   assert.equal((await call('POST','main-session/bind',{...bindBody,sessionId:'unknown'})).status,409)
   const bound=await call('POST','main-session/bind',bindBody);assert.equal(bound.status,200);assert.equal(bound.json().selectedId,'native-test')
   assert.deepEqual(messages,[]);assert.equal((await call('GET','main-session')).json().config.id,'native-test')
+  const configFile=join(stateDir,'config.json'),savedConfig=readFileSync(configFile)
+  const setMaster=value=>writeFileSync(configFile,JSON.stringify({...JSON.parse(savedConfig),masterEnabled:value}))
+  const memoryFile=join(stateDir,'long-term-memory','dafeiyu.json'),memoryBefore=readFileSync(memoryFile)
+  try{
+    setMaster(true);await tick();assert.deepEqual([measured,compacted],[1,0])
+    tokens=150000;agents[0].session.seq++
+    // The timer must respect the saved switch even without any HTTP poll.
+    setMaster(false);await tick();assert.deepEqual([measured,compacted],[1,0])
+    assert.equal((await call('GET','main-session')).json().compaction.phase,'paused')
+    let resolveMeasure;measureOverride=()=>new Promise(resolve=>{resolveMeasure=resolve})
+    setMaster(true);await tick();assert.equal(typeof resolveMeasure,'function')
+    setMaster(false);resolveMeasure({totalTokens:150000});await new Promise(resolve=>setImmediate(resolve))
+    assert.deepEqual([measured,compacted],[2,0]);measureOverride=undefined
+    setMaster(true);agents[0].status='running';await tick();assert.deepEqual([measured,compacted],[2,0]);agents[0].status='idle'
+    const migrationFile=join(stateDir,'.dafeiyu-domain-migration-job-v1.json')
+    writeFileSync(migrationFile,JSON.stringify({schema:1,id:'fixture',domain:'model',status:'waiting'}))
+    try{await tick();assert.deepEqual([measured,compacted],[2,0])}finally{rmSync(migrationFile)}
+    const restoreFile=stateDir+'.portable-disaster-request.json'
+    writeFileSync(restoreFile,JSON.stringify({version:1,id:'11111111-1111-1111-1111-111111111111',currentCharacterId:'22222222-2222-2222-2222-222222222222',parentPid:process.pid,status:'waiting'}))
+    try{await tick();assert.deepEqual([measured,compacted],[2,0])}finally{rmSync(restoreFile)}
+    writeFileSync(configFile,'invalid JSON');await tick();assert.deepEqual([measured,compacted],[2,0])
+    setMaster(true);await tick();assert.deepEqual([measured,compacted],[4,1])
+    assert.equal((await call('GET','main-session')).json().compaction.phase,'settled')
+    await tick();assert.deepEqual([measured,compacted],[4,1]);assert.deepEqual(messages,[])
+    assert.deepEqual(readFileSync(memoryFile),memoryBefore,'宿主压缩不应改写独立长期记忆')
+  }finally{writeFileSync(configFile,savedConfig)}
   assert.equal((await call('POST','main-session/bind',bindBody)).status,409)
   assert.equal((await call('POST','main-session/create',{confirm:'CREATE_AND_BIND_MAIN_SESSION',expectedId:'native-test'})).status,423)
   assert.equal((await call('GET','main-session/navigation')).status,423)
@@ -104,6 +143,11 @@ test('服务端初始状态禁止业务 API，保留管理页面、状态、扫�
   assert.equal(sessionTest.status,423)
   const sessionSave=await call('POST','config',{mainSessionBridgeEnabled:false,mainSessionAutoSync:false})
   assert.equal(sessionSave.status,200)
+  const compactSave=await call('POST','config',{mainSessionAutoCompactEnabled:false,mainSessionAutoCompactTokens:64000})
+  assert.equal(compactSave.status,200);assert.equal(compactSave.json().localVerified,true)
+  assert.equal(compactSave.json().config.mainSessionAutoCompactTokens,64000)
+  const compactState=(await call('GET','main-session?directory=1')).json().compaction
+  assert.equal(compactState.enabled,false);assert.equal(compactState.threshold,64000);assert.equal(compactState.phase,'host-default')
   const forbidden=await call('GET','life-memory/status')
   assert.equal(forbidden.status,423)
   assert.match(forbidden.json().error,/快速设置/)
@@ -111,7 +155,7 @@ test('服务端初始状态禁止业务 API，保留管理页面、状态、扫�
   assert.equal(complete.status,400)
   const welcome=await call('POST','onboarding/welcome',{})
   assert.equal(welcome.status,200);assert.equal(welcome.json().welcomeSeen,true)
- }finally{rmSync(home,{recursive:true,force:true})}
+ }finally{stopBridge?.();rmSync(home,{recursive:true,force:true})}
 })
 
 test('管理中心与 DSH 插件页都提供醒目 First Start 入口及强制状态',()=>{
@@ -185,7 +229,7 @@ test('首次设置主 Session 入口不跳回欢迎页：允许配置但隐藏�
   assert.match(js,/if\(!tabAvailable\(tab\)\)tab='firststart'/)
   assert.match(js,/if\(tab==='firststart'\)return true/)
   assert.match(js,/if\(\['home','models','life','reports'\]\.includes\(tab\)\)return true/)
-  assert.match(js,/const loadHome=async\(\)=>\{\s*if\(platformSettingsUnavailable\(\)\)\{await loadMainSession\(\{setupOnly:true\}\);return;/)
+  assert.match(js,/const loadHome=async\(pageScope=null\)=>\{pageScope\?\.check\(\);\s*if\(platformSettingsUnavailable\(\)\)\{await loadMainSession\(\{setupOnly:true\},pageScope\);return;/)
   assert.match(js,/if\(setupOnly\)return;/)
   assert.match(page,/#panel-home\[data-setup-only="true"\] #main-session-test/)
   assert.match(server,/req\.method==='GET' && path==='\/api\/bili-duty\/main-session'/)
@@ -206,47 +250,23 @@ test('native settings account recovery reuses explicit same-origin endpoints wit
 })
 
 
-test('fresh install HTTP: staged scan, exact UID confirmation, restart, explicit review and online verification',async()=>{
- const home=mkdtempSync(join(tmpdir(),'fish-fresh-account-http-')),stateDir=join(home,'bili-duty')
- const originalFetch=globalThis.fetch;let handler,cleanups=[],navCalls=0
- const uid='10001'
- globalThis.fetch=async url=>{
-   const path=String(url)
-   if(path.startsWith('https://passport.bilibili.com/x/passport-login/web/qrcode/poll?'))return {
-     headers:{getSetCookie:()=>['SESSDATA=fixture-session; Path=/','bili_jct=fixture-jct; Path=/','DedeUserID='+uid+'; Path=/','buvid3=fixture-buvid; Path=/']},json:async()=>({data:{code:0}})}
-   if(path==='https://api.bilibili.com/x/web-interface/nav'){navCalls++;return {ok:true,json:async()=>({code:0,data:{isLogin:true,mid:Number(uid),uname:'fixture'}})}}
-   throw Error('offline fixture: unexpected fetch')
- }
- const start=()=>apply({get:k=>k==='dshHomePath'?(...p)=>join(home,...p):undefined,agents:{list:()=>[]},logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>{const r=f();if(typeof r==='function')cleanups.push(r);else if(r?.dispose)cleanups.push(()=>r.dispose());return r},settings:{describe(){return []}}},{})
- const stop=()=>{for(const fn of cleanups.reverse())try{fn()}catch{};cleanups=[]}
- const call=async(method,path,body,origin='http://127.0.0.1:8011')=>{
-   const req=Readable.from(body?[Buffer.from(JSON.stringify(body))]:[]);req.method=method;req.url='/api/bili-duty/'+path;req.headers={host:'127.0.0.1:8011',origin}
-   let status=200,payload='';await handler(req,{writeHead(x){status=x},end(x){payload=String(x||'')}});return {status,data:JSON.parse(payload)}
+test('fresh install HTTP: staged scan, exact UID confirmation, restart, explicit review and online verification',()=>{
+ const home=mkdtempSync(join(tmpdir(),'fish-fresh-account-http-'))
+ const worker=fileURLToPath(new URL('./fixtures/first-start-restart-worker.mjs',import.meta.url))
+ const lock=join(home,'bili-duty.instance.lock')
+ const run=phase=>{
+   const child=spawnSync(process.execPath,[worker,home,phase],{encoding:'utf8',windowsHide:true,timeout:30000})
+   assert.ifError(child.error)
+   assert.equal(child.status,0,phase+' child failed: '+child.stdout+'\n'+child.stderr)
+   return JSON.parse(readFileSync(lock,'utf8')).pid
  }
  try{
-   start()
-   assert.equal((await call('GET','account/status')).data.reason,'unbound')
-   assert.equal((await call('POST','onboarding/bili/verify',{})).status,400)
-   const staged=await call('POST','login/poll',{key:'fixture'})
-   assert.equal(staged.status,200);assert.equal(staged.data.state,'staged');assert.equal(staged.data.pendingUid,uid)
-   assert.equal((await call('GET','account/status')).data.activeUid,'');assert.equal(navCalls,0)
-   assert.equal((await call('POST','account/confirm',{uid},'https://outside.invalid')).status,403)
-   assert.notEqual((await call('POST','account/confirm',{uid:'20002'})).status,200);assert.equal(navCalls,0)
-   const confirmed=await call('POST','account/confirm',{uid});assert.equal(confirmed.status,200);assert.equal(confirmed.data.verifiedUid,uid);assert.equal(navCalls,1)
-   assert.equal((await call('GET','account/status')).data.reason,'restart-required')
-   assert.notEqual((await call('POST','account/resume',{uid})).status,200)
-   stop();start()
-   assert.equal((await call('GET','account/status')).data.reason,'review-required')
-   assert.equal((await call('POST','onboarding/bili/verify',{})).status,400)
-   assert.notEqual((await call('POST','account/resume',{uid:'20002'})).status,200)
-   assert.equal((await call('POST','account/resume',{uid})).data.blocked,false)
-   assert.equal((await call('GET','account/status')).data.reason,'ready')
-   const verified=await call('POST','onboarding/bili/verify',{});assert.equal(verified.status,200);assert.equal(verified.data.biliVerified,true);assert.equal(navCalls,2)
-   assert.equal((await call('GET','onboarding/status')).data.biliVerified,true)
-   assert.equal((await call('POST','onboarding/complete',{skipped:[]})).status,400,'headless model still required')
-   assert.equal((await call('GET','life-memory/status')).status,423,'unfinished setup cannot access business APIs')
-   const ledger=JSON.parse(readFileSync(join(stateDir,'account-binding.json'),'utf8'));assert.equal(ledger.activeUid,uid);assert.equal(ledger.accounts.length,1)
- }finally{stop();globalThis.fetch=originalFetch;rmSync(home,{recursive:true,force:true})}
+   const firstPid=run('confirm')
+   // Keep the real reservation intact. The next process must reclaim it only
+   // after the original host exited; disposal alone is not a host restart.
+   const nextPid=run('review')
+   assert.notEqual(nextPid,firstPid)
+ }finally{rmSync(home,{recursive:true,force:true})}
 })
 
 

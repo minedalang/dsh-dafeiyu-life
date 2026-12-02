@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {request as httpRequest} from 'node:http'
 import {createLifeWillingness} from '../lib/life-willingness.mjs'
 import {continuationMenu,parseContinuationDecision} from '../lib/life-continuation.mjs'
 import {createPrivateConversationExperiences} from '../lib/private-conversation-experiences.mjs'
@@ -100,8 +101,17 @@ test('同一父凭据通过真实 loopback 视频桥按两张一次性票据执�
   {kind:'video_like',target:BV,commentText:''},{kind:'video_collect',target:BV,commentText:''}]
  const p=w.adoptVideoBundleDecision({sourceKey,actions})
  assert.equal(p.ok,true,p.reason)
- const post=async(path,body)=>{const env=bridge.env();const r=await fetch(env.BILI_LIFE_ACTION_URL+path,
-  {method:'POST',headers:{authorization:'Bearer '+env.BILI_LIFE_ACTION_TOKEN,'content-type':'application/json'},body:JSON.stringify(body)});return r.json()}
+ // A fresh direct loopback socket for each request, not Undici's shared pool.
+ // Never retry a write/grant request: a transport failure may have consumed it.
+ const post=(path,body)=>new Promise((resolve,reject)=>{
+  const env=bridge.env(),payload=Buffer.from(JSON.stringify(body))
+  const fail=error=>reject(new Error(`loopback ${path}: ${error.code||error.name}: ${error.message}`,{cause:error}))
+  const req=httpRequest(env.BILI_LIFE_ACTION_URL+path,{method:'POST',agent:false,headers:{authorization:'Bearer '+env.BILI_LIFE_ACTION_TOKEN,'content-type':'application/json','content-length':payload.length}},res=>{
+   const chunks=[];res.on('data',chunk=>chunks.push(chunk));res.on('error',fail);res.on('aborted',()=>fail(new Error('response aborted')))
+   res.on('end',()=>{try{resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')))}catch(error){fail(new Error(`invalid JSON (HTTP ${res.statusCode})`,{cause:error}))}})
+  })
+  req.on('error',fail);req.setTimeout(10000,()=>req.destroy(new Error('loopback request timed out')));req.end(payload)
+ })
  for(let i=0;i<actions.length;i++){
   const child=actions[i]
   const registered=bridge.registerTrustedIntent({proof:p.proof,...child,scope:S,uid:'1234567'})

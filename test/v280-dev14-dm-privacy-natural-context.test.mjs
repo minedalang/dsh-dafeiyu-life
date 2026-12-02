@@ -9,7 +9,7 @@ const js=readFileSync(new URL('../lib/management-console.js', import.meta.url),'
 const index=readFileSync(new URL('../index.js', import.meta.url),'utf8')
 
 test('recent DM view shows no transcript text in the DOM, not even blurred raw text',()=>{
-  const view=js.split('const loadDmRecent=async()=>{')[1]?.split('const checkMcpIntegrity=async()=>{')[0]
+  const view=js.split('const loadDmRecent=async(pageScope=null)=>{')[1]?.split('const checkMcpIntegrity=async()=>{')[0]
   assert.ok(view,'recent conversation view must exist')
   assert.doesNotMatch(view,/\.recent\b|\.text\b|\.innerHTML\b/, 'view must not render any raw recent message text')
   assert.match(view,/dm-private-preview-overlay/)
@@ -20,11 +20,11 @@ test('recent DM view shows no transcript text in the DOM, not even blurred raw t
 })
 
 test('privacy only changes the management presentation, not server state or ordinary DM memory',()=>{
-  assert.match(js,/const data=await request\('\/dm-recent'\)/)
+  assert.match(js,/const data=await request\('\/dm-recent',undefined, \{pageScope\}\)/)
   assert.match(index,/dmContextMessages: z\.natural\(\)\.default\(40\)/)
   assert.match(index,/dmP6Enabled: z\.boolean\(\)\.default\(true\)/)
   assert.match(index,/ownerDmSilenceFollowupEnabled: z\.boolean\(\)\.default\(true\)/)
-  assert.doesNotMatch(js.split('const loadDmRecent=async()=>{')[1]?.split('const checkMcpIntegrity=async()=>{')[0]||'',/dm-memory-prune|dm-autoreply-state/)
+  assert.doesNotMatch(js.split('const loadDmRecent=async(pageScope=null)=>{')[1]?.split('const checkMcpIntegrity=async()=>{')[0]||'',/dm-memory-prune|dm-autoreply-state/)
 })
 
 test('previous days of verified DM context are retained within count and age limits',()=>{

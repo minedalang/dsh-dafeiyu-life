@@ -165,6 +165,9 @@ flowchart TB
   storageModelPath["Whisper / Embedding / Python / 影音缓存路径经过分区身份核验"]
   %% @code storageModelPath | lib/storage-layout.mjs | export function storageDataPath
   video -.->|取帧/转写资源的生效路径| storageModelPath
+  sharedInstance284["共享资料启动独占：同一原始 DSH_HOME 仅一个新版宿主进程"]
+%% @code sharedInstance284 | lib/shared-instance.mjs | export function claimSharedInstance
+  sharedInstance284 -.->|通过后仍须原停机检查| coldRestoreFence
   coldRestoreFence["停机封存／未结事务／隔离快照：禁止启动"]
   coldMaintenance62["人工本机停机维护：完整快照、封存补缺、同状态修复与回滚"]
 %% @code coldMaintenance62 | lib/cold-maintenance.mjs | export function runColdMaintenance
@@ -751,11 +754,19 @@ mainSessionWorkBinding135 -->|普通模式| intentions
 semanticAdmission170["必需语义模型｜实际文件、进程及推理就绪；启动暂停"]
 semanticAdmission170 -.-> modelHealthUi
 %% @code semanticAdmission170 | index.js | const semanticIssue=
+
+%% 2.8.4: 绑定主 Session 的空闲维护独立于 Life 自主选择与记忆写入。
+mainCompact284["绑定主 Session｜宿主计量 ≥100k 时空闲原生压缩，可关闭；不改写独立记忆"]
+nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史证据"]
+mainCompact284 --> nativeCompact284
+%% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor
+%% @code nativeCompact284 | lib/main-session-compaction.mjs | services.compaction.compactNow
 ```
 
 ## 二、八类候选细目
 
 ```mermaid
+%% 2.8.4：本图业务接线只在共享资料进程独占及原启动门禁通过后运行；候选、回执、意愿与权限不变。
 %% dev.190：原账本读写容量闭环、合法旧 JSON 恢复；现有意愿、回执、账号、权限与生命周期接线不变。时间线诊断独立降级。
 %% dev.186：bili-life 公开互动按当前账号、清晰公开事件与相关性跨联系人回忆；区分当前对象与其他观众，私密、遗忘、权限及外发门禁不变。
 %% dev.185：普通来信不按词语设置隐私 guard，公开回忆仅交付公开证据与熟悉线索；移除公开短语/六字重合拒发。可信显式保护场景保留语义审查，缺审查器拒发；账号、读取授权、外发与回执不变。
@@ -1180,11 +1191,19 @@ mainSessionWorkScope135 -->|强制工作委托| intentions
 %% dev.159: 本地低清/解码共用自然视觉主体提示，独立 DSH 保留精确协议；明确时间补看忽略宿主空候选占位。主 Session 原账号 SQLite 逐次观看回执持有本次已核验图库 ID，手账仅精确关联，不授权选片或写入。
 
 %% dev.160: 主 Session 真实新局部补看复用逐次观看账本及本次图库引用；深层视图按真实时间范围归组。再次观看由 Life 自主选新范围或重看，不改变采样预算。存储预检与取消复用既有离线事务。
+
+%% 2.8.4: 绑定主 Session 的空闲维护独立于 Life 自主选择与记忆写入。
+mainCompact284["绑定主 Session｜宿主计量 ≥100k 时空闲原生压缩，可关闭；不改写独立记忆"]
+nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史证据"]
+mainCompact284 --> nativeCompact284
+%% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor
+%% @code nativeCompact284 | lib/main-session-compaction.mjs | services.compaction.compactNow
 ```
 
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% 2.8.4：本图业务接线只在共享资料进程独占及原启动门禁通过后运行；候选、回执、意愿与权限不变。
 %% dev.190：原账本读写容量闭环、合法旧 JSON 恢复；现有意愿、回执、账号、权限与生命周期接线不变。时间线诊断独立降级。
 %% dev.186：bili-life 公开互动按当前账号、清晰公开事件与相关性跨联系人回忆；区分当前对象与其他观众，私密、遗忘、权限及外发门禁不变。
 %% dev.185：普通来信不按词语设置隐私 guard，公开回忆仅交付公开证据与熟悉线索；移除公开短语/六字重合拒发。可信显式保护场景保留语义审查，缺审查器拒发；账号、读取授权、外发与回执不变。
@@ -1676,11 +1695,19 @@ recallCursorPhase135 --> verified
 
 portableHistory170["停机暂存｜已知账号历史视频回执投影，不重放写入"]
 %% @code portableHistory170 | lib/portable-history.mjs | export function activatePortableVideoHistory
+
+%% 2.8.4: 绑定主 Session 的空闲维护独立于 Life 自主选择与记忆写入。
+mainCompact284["绑定主 Session｜宿主计量 ≥100k 时空闲原生压缩，可关闭；不改写独立记忆"]
+nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史证据"]
+mainCompact284 --> nativeCompact284
+%% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor
+%% @code nativeCompact284 | lib/main-session-compaction.mjs | services.compaction.compactNow
 ```
 
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% 2.8.4：本图业务接线只在共享资料进程独占及原启动门禁通过后运行；候选、回执、意愿与权限不变。
 %% dev.190：原账本读写容量闭环、合法旧 JSON 恢复；现有意愿、回执、账号、权限与生命周期接线不变。时间线诊断独立降级。
 %% dev.186：bili-life 公开互动按当前账号、清晰公开事件与相关性跨联系人回忆；区分当前对象与其他观众，私密、遗忘、权限及外发门禁不变。
 %% dev.185：普通来信不按词语设置隐私 guard，公开回忆仅交付公开证据与熟悉线索；移除公开短语/六字重合拒发。可信显式保护场景保留语义审查，缺审查器拒发；账号、读取授权、外发与回执不变。
@@ -2130,4 +2157,11 @@ ordinaryProgressiveOutcome135 --> episode
 %% dev.159: 本地低清/解码共用自然视觉主体提示，独立 DSH 保留精确协议；明确时间补看忽略宿主空候选占位。主 Session 原账号 SQLite 逐次观看回执持有本次已核验图库 ID，手账仅精确关联，不授权选片或写入。
 
 %% dev.160: 主 Session 真实新局部补看复用逐次观看账本及本次图库引用；深层视图按真实时间范围归组。再次观看由 Life 自主选新范围或重看，不改变采样预算。存储预检与取消复用既有离线事务。
+
+%% 2.8.4: 绑定主 Session 的空闲维护独立于 Life 自主选择与记忆写入。
+mainCompact284["绑定主 Session｜宿主计量 ≥100k 时空闲原生压缩，可关闭；不改写独立记忆"]
+nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史证据"]
+mainCompact284 --> nativeCompact284
+%% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor
+%% @code nativeCompact284 | lib/main-session-compaction.mjs | services.compaction.compactNow
 ```

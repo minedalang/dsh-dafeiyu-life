@@ -144,14 +144,6 @@ if (-not $nodeCommand) {
 $nodePath = $nodeCommand.Source
 if (-not $nodePath) { $nodePath = $nodeCommand.Definition }
 
-# One-time local hook bootstrap piggybacks on the existing test command.
-# Never overwrite custom hooks; hook failures are reported but not disguised as test failures.
-try {
-    & $nodePath (Join-Path $PSScriptRoot 'scripts/install-git-hooks.mjs') 2>&1 | ForEach-Object { Write-Host ([string]$_) }
-} catch {
-    Write-Host "Git Hook 自动配置未完成：$($_.Exception.Message)（CI 检查仍有效）" -ForegroundColor Yellow
-}
-
 # Locate Python. Prefer the active Conda environment, then common Conda installs.
 $pythonPath = $null
 $pythonArgsPrefix = @()
@@ -271,8 +263,7 @@ if ($pythonPath) {
     }
 }
 
-# Test catalog integrity is a hard gate: unregistered new tests, missing security
-# anchors, or undocumented retirements cannot silently reduce coverage.
+# Test discovery and protected coverage are checked; no Git config is changed.
 # Check prompt evidence truncation automatically in quick/full Windows runs.
 # This never reads accounts, messages or private files and never runs network tools.
 Invoke-NativeStep -Name "提示词上下文截断防回归检查（必须通过）" `

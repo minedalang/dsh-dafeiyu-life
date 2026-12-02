@@ -1,3 +1,4 @@
+%% 2.8.4：本图业务接线只在共享资料进程独占及原启动门禁通过后运行；候选、回执、意愿与权限不变。
 %% dev.190：原账本读写容量闭环、合法旧 JSON 恢复；现有意愿、回执、账号、权限与生命周期接线不变。时间线诊断独立降级。
 %% dev.186：bili-life 公开互动按当前账号、清晰公开事件与相关性跨联系人回忆；区分当前对象与其他观众，私密、遗忘、权限及外发门禁不变。
 %% dev.185：普通来信不按词语设置隐私 guard，公开回忆仅交付公开证据与熟悉线索；移除公开短语/六字重合拒发。可信显式保护场景保留语义审查，缺审查器拒发；账号、读取授权、外发与回执不变。
@@ -489,3 +490,10 @@ recallCursorPhase135 --> verified
 
 portableHistory170["停机暂存｜已知账号历史视频回执投影，不重放写入"]
 %% @code portableHistory170 | lib/portable-history.mjs | export function activatePortableVideoHistory
+
+%% 2.8.4: 绑定主 Session 的空闲维护独立于 Life 自主选择与记忆写入。
+mainCompact284["绑定主 Session｜宿主计量 ≥100k 时空闲原生压缩，可关闭；不改写独立记忆"]
+nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史证据"]
+mainCompact284 --> nativeCompact284
+%% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor
+%% @code nativeCompact284 | lib/main-session-compaction.mjs | services.compaction.compactNow

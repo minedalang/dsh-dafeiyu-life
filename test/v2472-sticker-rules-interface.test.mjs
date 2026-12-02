@@ -13,7 +13,7 @@ test('检索规则支持搜索、状态筛选、折叠、分页，保存捕获�
   assert.match(js,/const captureMemeRules=\(\)=>\(\{schema:1,rules:ruleSet\.rules\.map/)
   assert.match(js,/const el=node\('details'/)
   assert.match(js,/filtered\.slice\(\(memeRulePage-1\)\*size,memeRulePage\*size\)/)
-  assert.match(js,/memeRulesLoaded\?Promise\.resolve\(\):loadMemeRules\(\)/)
+  assert.match(js,/memeRulesLoaded\?Promise\.resolve\(\):loadMemeRules\(pageScope\)/)
 })
 
 test('导出所有表情包名基于全部图库数据、不是筛选结果或当前页',()=>{

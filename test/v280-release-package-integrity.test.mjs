@@ -20,18 +20,12 @@ test('npm package includes linked roadmap and correctly named Windows diagnostic
   assert.match(bat.toString('utf8'),/diagnostic-coverage/i)
 })
 
-test('official release remains blocked until preview version and release gates are cleared',()=>{
-  const notes=readFileSync(resolve(root,'docs/release/archive/RELEASE_NOTES_v2.8.0.md'),'utf8')
-  const gate=readFileSync(resolve(root,'docs/architecture/2.8.0-release-readiness.md'),'utf8')
-  const workflow=readFileSync(resolve(root,'.github/workflows/release.yml'),'utf8')
-  if(pkg.version.startsWith('2.8.0-dev.')){
-    assert.match(notes,/尚未发布到 npm|不代表已发布到 npm/)
-    assert.match(gate,/releaseReady:false/)
-    assert.match(workflow,/关于当前\.\*预览版/)
-    assert.match(workflow,/开发预览提醒/)
-  } else if(pkg.version.startsWith('2.8.1-dev.')) {
-    const plan=readFileSync(resolve(root,'docs/architecture/2.8.1-video-perception-dev3b6.md'),'utf8')
-    assert.match(plan,/正式版门禁（尚未完成）/)
-    assert.match(plan,/真实 B站/)
-  }
-})
+test('official release uses the same explicit guard for every version',()=>{
+  const workflow=readFileSync(resolve(root,'.github/workflows/release.yml'),'utf8');
+  assert.match(workflow,/node scripts\/check-release\.mjs "\$GITHUB_REF_NAME"/);
+  assert.match(workflow,/git merge-base --is-ancestor/);
+  const guard=readFileSync(resolve(root,'scripts/check-release.mjs'),'utf8');
+  assert.match(guard,/releaseReady:true/);
+  assert.match(guard,/Stable release README still identifies a preview build/);
+  assert.match(guard,/Stable release notes still identify a preview build/);
+});

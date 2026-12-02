@@ -63,34 +63,10 @@ jobs:
       - name: Verify tag matches package version
         shell: bash
         run: |
-          test "${GITHUB_REF_NAME}" = "v$(node -p "require('./package.json').version")" || {
-            echo 'Git tag must equal v<package.json version>' >&2
-            exit 1
-          }
-          test "$(node -p "require('./package.json').name")" = 'dsh-dafeiyu-life'
-          version="$(node -p "require('./package.json').version")"
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-dev\.[1-9][0-9]*|-rc\.[1-9][0-9]*)?$ ]] || {
-            echo 'Tag version must be stable or supported dev/rc prerelease' >&2
-            exit 1
-          }
-          if [[ "$version" != *-* ]]; then
-            # A stable tag must point at a commit already merged into main.
+          node scripts/check-release.mjs "$GITHUB_REF_NAME"
+          if [[ "$GITHUB_REF_NAME" != *-* ]]; then
             git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
               echo 'Stable release tag must reference a commit merged into main' >&2
-              exit 1
-            }
-            # Refuse stable tags while the CURRENT user-facing material still
-            # says preview. The old filtered grep missed actual dev.16 wording.
-            ! grep -Eq '关于当前.*预览版|当前开发版本：|尚未正式发布|尚未上架 npm' README.md || {
-              echo 'Stable release README still identifies a preview build' >&2
-              exit 1
-            }
-            test -f "docs/release/RELEASE_NOTES_${GITHUB_REF_NAME}.md" || {
-              echo 'Stable release notes are missing under docs/release/' >&2
-              exit 1
-            }
-            ! grep -Eq '开发预览提醒|开发预览，尚未发布|当前交付代码仍是|当前构建标记为.*dev' "docs/release/RELEASE_NOTES_${GITHUB_REF_NAME}.md" || {
-              echo 'Stable release notes still identify a preview build' >&2
               exit 1
             }
           fi
