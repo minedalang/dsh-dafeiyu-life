@@ -23,6 +23,11 @@ for(const profile of ['desktop','web'])test('pins target and actual '+profile+' 
  assert.equal(run.start({target,source:'npm'}).phase,'restart-required');assert.equal(calls,1)
  const stillOld=f.make(()=>assert.fail(),{current:old});assert.equal(stillOld.status().phase,'failed');assert.equal(stillOld.status().reason,'restart-not-applied')
  const restarted=f.make(()=>assert.fail(),{current:target});assert.equal(restarted.status().phase,'applied');assert.equal(restarted.status().completed,3)
+ const receiptFile=join(f.stateDir,'plugin-upgrade-'+profile+'.json'),verified=readFileSync(receiptFile,'utf8')
+ assert.equal(JSON.parse(verified).phase,'applied');assert.ok(JSON.parse(verified).appliedInstance)
+ assert.equal(restarted.status().phase,'applied');assert.equal(readFileSync(receiptFile,'utf8'),verified,'polling must not rewrite the receipt')
+ const reopened=f.make(()=>assert.fail(),{current:target});assert.equal(reopened.status().phase,'idle');assert.equal(reopened.status().current,target);assert.equal(reopened.status().installed,target)
+ assert.equal(f.make(()=>assert.fail(),{current:target}).status().phase,'idle');assert.equal(readFileSync(receiptFile,'utf8'),verified,'historical receipt is preserved')
  assert.equal(JSON.parse(readFileSync(join(f.dir(profile==='desktop'?'web':'desktop'),'package.json'))).version,old)
 })
 test('exit zero / Already up to date does not imply installed target',async t=>{
@@ -45,4 +50,22 @@ test('pnpm real path link identifies the profile; ambiguous shared store is not 
 test('an interrupted install is not a success and exact GitHub artifact is pinned',async t=>{
  const f=fixture(t),run=f.make(async(cmd,args)=>{assert.equal(args.at(-1),`https://github.com/minedalang/dsh-dafeiyu-life/releases/download/v2.8.4/dsh-dafeiyu-life-${process.platform}-${process.arch}.tgz`);return 1})
  run.start({target,source:'github'});const restarted=f.make(()=>assert.fail());assert.equal(restarted.status().reason,'interrupted');await settle();assert.equal(run.status().phase,'failed')
+})
+
+test('legacy successful receipts are reconciled once; a subsequent upgrade replaces the historical receipt',async t=>{
+ const f=fixture(t),receiptFile=join(f.stateDir,'plugin-upgrade-desktop.json'),next='2.8.5'
+ f.put('desktop',target)
+ writeFileSync(receiptFile,JSON.stringify({phase:'restart-required',target,from:old,instance:'old-host',completed:3,exitCode:0}))
+ const first=f.make(()=>assert.fail(),{current:target});assert.equal(first.status().phase,'applied')
+ const second=f.make(async()=>{f.put('desktop',next);return 0},{current:target});assert.equal(second.status().phase,'idle')
+ second.start({target:next,source:'npm'});await settle();assert.equal(second.status().phase,'restart-required')
+ const third=f.make(()=>assert.fail(),{current:next});assert.equal(third.status().phase,'applied');assert.equal(third.status().target,next)
+ assert.equal(f.make(()=>assert.fail(),{current:next}).status().phase,'idle')
+})
+test('failed and unverified restart receipts are not hidden by repeated launches',async t=>{
+ const f=fixture(t),run=f.make(async()=>{f.put('desktop',target);return 0});run.start({target,source:'npm'});await settle()
+ for(let i=0;i<2;i++){const s=f.make(()=>assert.fail()).status();assert.equal(s.phase,'failed');assert.equal(s.reason,'restart-not-applied')}
+ const first=f.make(()=>assert.fail(),{current:target});assert.equal(first.status().phase,'applied')
+ // A later external installation does not resurrect a historical success or failure.
+ f.put('desktop','2.8.5');assert.equal(f.make(()=>assert.fail(),{current:'2.8.5'}).status().phase,'idle')
 })
