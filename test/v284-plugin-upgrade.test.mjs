@@ -22,10 +22,10 @@ for(const profile of ['desktop','web'])test('pins target and actual '+profile+' 
  release();await settle();assert.equal(run.status().phase,'restart-required');assert.equal(run.status().current,old);assert.equal(run.status().installed,target)
  assert.equal(run.start({target,source:'npm'}).phase,'restart-required');assert.equal(calls,1)
  const stillOld=f.make(()=>assert.fail(),{current:old});assert.equal(stillOld.status().phase,'failed');assert.equal(stillOld.status().reason,'restart-not-applied')
- const restarted=f.make(()=>assert.fail(),{current:target});assert.equal(restarted.status().phase,'applied');assert.equal(restarted.status().completed,3)
+ const restarted=f.make(()=>assert.fail(),{current:target});assert.equal(restarted.status().phase,'idle');assert.equal(restarted.status().current,target);assert.equal(restarted.status().installed,target)
  const receiptFile=join(f.stateDir,'plugin-upgrade-'+profile+'.json'),verified=readFileSync(receiptFile,'utf8')
- assert.equal(JSON.parse(verified).phase,'applied');assert.ok(JSON.parse(verified).appliedInstance)
- assert.equal(restarted.status().phase,'applied');assert.equal(readFileSync(receiptFile,'utf8'),verified,'polling must not rewrite the receipt')
+ assert.equal(JSON.parse(verified).phase,'applied');assert.ok(JSON.parse(verified).appliedInstance);assert.equal(JSON.parse(verified).completed,3)
+ assert.equal(restarted.status().phase,'idle');assert.equal(readFileSync(receiptFile,'utf8'),verified,'polling must not rewrite the receipt')
  const reopened=f.make(()=>assert.fail(),{current:target});assert.equal(reopened.status().phase,'idle');assert.equal(reopened.status().current,target);assert.equal(reopened.status().installed,target)
  assert.equal(f.make(()=>assert.fail(),{current:target}).status().phase,'idle');assert.equal(readFileSync(receiptFile,'utf8'),verified,'historical receipt is preserved')
  assert.equal(JSON.parse(readFileSync(join(f.dir(profile==='desktop'?'web':'desktop'),'package.json'))).version,old)
@@ -56,16 +56,27 @@ test('legacy successful receipts are reconciled once; a subsequent upgrade repla
  const f=fixture(t),receiptFile=join(f.stateDir,'plugin-upgrade-desktop.json'),next='2.8.5'
  f.put('desktop',target)
  writeFileSync(receiptFile,JSON.stringify({phase:'restart-required',target,from:old,instance:'old-host',completed:3,exitCode:0}))
- const first=f.make(()=>assert.fail(),{current:target});assert.equal(first.status().phase,'applied')
+ const first=f.make(()=>assert.fail(),{current:target});assert.equal(first.status().phase,'idle')
  const second=f.make(async()=>{f.put('desktop',next);return 0},{current:target});assert.equal(second.status().phase,'idle')
  second.start({target:next,source:'npm'});await settle();assert.equal(second.status().phase,'restart-required')
- const third=f.make(()=>assert.fail(),{current:next});assert.equal(third.status().phase,'applied');assert.equal(third.status().target,next)
+ const third=f.make(()=>assert.fail(),{current:next});assert.equal(third.status().phase,'idle');assert.equal(third.status().current,next);assert.equal(JSON.parse(readFileSync(receiptFile,'utf8')).target,next)
  assert.equal(f.make(()=>assert.fail(),{current:next}).status().phase,'idle')
 })
 test('failed and unverified restart receipts are not hidden by repeated launches',async t=>{
  const f=fixture(t),run=f.make(async()=>{f.put('desktop',target);return 0});run.start({target,source:'npm'});await settle()
  for(let i=0;i<2;i++){const s=f.make(()=>assert.fail()).status();assert.equal(s.phase,'failed');assert.equal(s.reason,'restart-not-applied')}
- const first=f.make(()=>assert.fail(),{current:target});assert.equal(first.status().phase,'applied')
+ const first=f.make(()=>assert.fail(),{current:target});assert.equal(first.status().phase,'idle')
  // A later external installation does not resurrect a historical success or failure.
  f.put('desktop','2.8.5');assert.equal(f.make(()=>assert.fail(),{current:'2.8.5'}).status().phase,'idle')
+})
+
+test('already verified historical receipt from the previous candidate stays idle; a newer target is still installable',async t=>{
+ const f=fixture(t),receiptFile=join(f.stateDir,'plugin-upgrade-desktop.json'),next='2.8.5'
+ f.put('desktop',target)
+ const historical=JSON.stringify({phase:'applied',target,from:old,appliedInstance:'previous-host',completed:3,exitCode:0})
+ writeFileSync(receiptFile,historical)
+ const run=f.make(async()=>{f.put('desktop',next);return 0},{current:target})
+ assert.equal(run.status().phase,'idle');assert.equal(readFileSync(receiptFile,'utf8'),historical)
+ run.start({target:next,source:'npm'});await settle();assert.equal(run.status().phase,'restart-required')
+ assert.equal(f.make(()=>assert.fail(),{current:next}).status().phase,'idle')
 })

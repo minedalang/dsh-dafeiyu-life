@@ -481,7 +481,7 @@ window.__ModuleLoader__.load({
         return()=>{live=false;clearInterval(timer)}
       },[])
       React.useEffect(()=>{
-        if(upgradeState?.phase==='applied'&&newVer===upgradeState.current){
+        if((upgradeState?.phase==='idle'||upgradeState?.phase==='applied')&&newVer===upgradeState.current){
           setNewVer('');setNpmUpdateState(old=>({...old,status:'current',current:upgradeState.current}))
         }
       },[upgradeState?.phase,upgradeState?.current,newVer])
@@ -923,15 +923,15 @@ window.__ModuleLoader__.load({
       }
       const upgradePanel=()=>{
         const u=upgradeState||{},phase=u.phase
-        if((!phase||phase==='idle')&&!upgradeConnection)return null
-        const heading=({preparing:'准备更新',installing:'正在安装新版本',verifying:'正在核验安装版本','restart-required':'安装已核验 · 等待重启',applied:'更新成功 · 新版本已生效',failed:'更新未完成',idle:'版本更新'})[phase]||'版本更新'
+        if((!phase||phase==='idle'||phase==='applied')&&!upgradeConnection)return null
+        const heading=({preparing:'准备更新',installing:'正在安装新版本',verifying:'正在核验安装版本','restart-required':'安装已核验 · 等待重启',failed:'更新未完成',idle:'版本更新'})[phase]||'版本更新'
         const reason=({ 'version-mismatch':'安装命令结束，但目标 Profile 的版本未达到目标；不会提示更新成功。','cli-exit':'DSH 安装命令失败，请检查宿主网络或插件管理。','cli-unavailable':'无法安全启动 DSH CLI，请在宿主插件管理中更新。','restart-not-applied':'目标版本已安装，但本次仍加载旧版本；请完全退出 DSH（包括托盘）再启动。','interrupted':'上次升级未结算，请核对宿主插件管理后重试。','upgrade-error':'升级过程发生错误。','receipt-write-failed':'升级状态无法保存，请核对实际安装版本。'})[u.reason]
         return h('div',{'data-bd-upgrade':'',role:'status','aria-live':'polite',style:{marginTop:'10px',padding:'12px',border:'1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.35))',borderRadius:'10px',display:'grid',gap:'8px'}},
           h('strong',null,heading),
           h('div',{'data-bd-note':''},'当前运行：v'+(u.current||st?.version||'?')+' · 目标：v'+(u.target||newVer||'?')+(u.profile?' · Profile: '+u.profile:'')),
           h('progress',{'aria-label':'版本更新阶段',max:3,value:u.completed||0,style:{width:'100%',height:'12px',accentColor:'var(--dsw-alias-text-accent,#369b79)'}}),
           h('div',{'data-bd-note':''},'准备 → 安装 → 核验（'+(u.completed||0)+'/3 阶段；不是下载百分比）'),
-          h('div',{'data-bd-note':''},phase==='restart-required'?'已安装 v'+u.installed+'。请完全退出 DSH（包括托盘）后重新启动；重启后再次核验。':phase==='applied'?'当前实际运行 v'+u.current+'。':upgradeActive?'请保持 DSH 运行，安装耗时取决于网络。':u.error||reason||''),
+          h('div',{'data-bd-note':''},phase==='restart-required'?'已安装 v'+u.installed+'。请完全退出 DSH（包括托盘）后重新启动；重启后再次核验。':upgradeActive?'请保持 DSH 运行，安装耗时取决于网络。':u.error||reason||''),
           phase==='failed'?h('div',{'data-bd-note':''},'磁盘安装版本：'+(u.installed?'v'+u.installed:'未核验')+(u.exitCode!==null&&u.exitCode!==undefined?' · 退出码：'+u.exitCode:'')):null,
           upgradeConnection?h('div',{'data-bd-msg':'','data-warn':''},upgradeConnection):null,
           phase==='failed'&&!upgradeConnection?h('div',{'data-bd-row':''},h('button',{type:'button','data-bd-btn':'',disabled:busy==='update'||upgradeLocked,onClick:onCheckUpdate},'重新检查版本')):null)
@@ -1205,7 +1205,7 @@ window.__ModuleLoader__.load({
               h('span',null,'📖 行动日记与经历回忆'),
               h('span',null,'🛡️ 主人授权与安全边界'))),
           h('div',{'data-bd-note':'',style:{marginTop:'6px',...(newVer?{color:'#c62828'}:{})}},
-            upgradeActive||upgradeState?.phase==='restart-required'||(upgradeState?.phase==='applied'&&(!newVer||newVer===upgradeState.target))?null:npmUpdateState.status==='available'?'npm 发现新版本 v'+newVer+'；点击上方按钮更新并重启 DSH。':
+            upgradeActive||upgradeState?.phase==='restart-required'?null:npmUpdateState.status==='available'?'npm 发现新版本 v'+newVer+'；点击上方按钮更新并重启 DSH。':
               npmUpdateState.status==='checking'?'正在查询 npm 仓库版本（不会自动更新）…':
               npmUpdateState.status==='error'?'npm 查询失败：'+npmUpdateState.error+'。请检查网络后手动重试。':
               'npm 未发现更高正式版（本地 v'+(st.version||'?')+'；仓库 v'+(npmUpdateState.latest||'?')+'）。')),
