@@ -163,10 +163,10 @@ test('顶部提示栏按三种真实用户状态展示正确动作，不让新�
   assert.equal(render.getStep(),'model')
   show({...fresh,requiredReady:true,biliVerified:true,headlessVerified:true,missing:[]})
   assert.equal(render.getStep(),'model','验证后保留同步与默认模型的同一实际面板')
-  assert.equal(element('fs-wizard-step').textContent,'步骤 4 / 11')
+  assert.equal(element('fs-wizard-step').textContent,'步骤 3 / 9')
   render.setDefaultDone()
-  assert.equal(render.getStep(),'core')
-  assert.equal(element('fs-wizard-continue').disabled,false)
+  assert.equal(render.getStep(),'model','真实保存并完成服务端准入前不进入后续步骤')
+  assert.equal(element('fs-wizard-continue').hidden,true)
   assert.equal(element('fs-guide-count').textContent,'3 / 3 必要项就绪')
   const afterCore={...fresh,welcomeCompleted:true,completed:true,guideRequired:true,requiredReady:true,biliVerified:true,headlessVerified:true,missing:[]};
   render.setStep('embedding');show(afterCore);assert.equal(render.getStep(),'embedding');assert.equal(element('fs-wizard-skip').hidden,true);assert.equal(element('fs-wizard-continue').disabled,true);
@@ -174,8 +174,8 @@ test('顶部提示栏按三种真实用户状态展示正确动作，不让新�
   context.localEmbeddingEnabled=true;show(afterCore);assert.equal(element('fs-wizard-continue').disabled,false);assert.equal(element('fs-wizard-skip').hidden,true);
   render.setStep('');show({...fresh,requiredReady:true,biliVerified:true,headlessVerified:true,missing:[]});
   show({...fresh,requiredReady:false,biliVerified:true,headlessVerified:true})
-  assert.equal(render.getStep(),'core')
-  assert.equal(element('fs-wizard-continue').disabled,true,'展示检查不能绕过服务端总准入')
+  assert.equal(render.getStep(),'model')
+  assert.equal(element('fs-wizard-continue').hidden,true,'展示检查不能绕过服务端总准入')
   render.setRuntimeReady(null)
   assert.equal(render.getStep(),'runtime','依赖状态失效不能继续显示已就绪')
   render.setRuntimeReady(true)
@@ -326,43 +326,28 @@ test('dev.33 首次保存默认模型启用 AI 检索；老用户和已有专用
 })
 
 
-test('dev.180 将 Desktop→Headless 同步验证与默认模型配置拆分为连续两步',()=>{
+test('首次模型引导合并选择、同步、验证与保存，保留真实后台准入',()=>{
  const js=read('lib/management-console.js'),html=read('lib/management-console.html');
- const mountStart=js.indexOf('  const mountWizardPage=stage=>{');
- const mountEnd=js.indexOf('  const renderSetupGuide=',mountStart);
- assert.ok(mountStart>=0&&mountEnd>mountStart,'必须检查真实向导挂载函数');
- const mount=js.slice(mountStart,mountEnd);
- const modelStart=mount.indexOf("    if(stage==='model'){");
- const defaultsStart=mount.indexOf("    if(stage==='defaults'){");
- const sessionStart=mount.indexOf("    if(stage==='session'){");
- assert.ok(modelStart>=0&&defaultsStart>modelStart&&sessionStart>defaultsStart);
- const modelStep=mount.slice(modelStart,defaultsStart);
- const defaultsStep=mount.slice(defaultsStart,sessionStart);
- assert.match(modelStep,/moveWizardControl\(\$\('headless-model-sync-panel'\)\)/);
- assert.doesNotMatch(modelStep,/wizard-default-model-panel|models-reflection|fs-wizard-default-save/,
-   '步骤3只负责来源检测、同步与 Headless 验证，不提前混入默认模型表单');
- assert.match(defaultsStep,/fs-wizard-headless-status/);
- assert.match(defaultsStep,/status\.setAttribute\('role','group'\)/);
- assert.match(defaultsStep,/setAttribute\('role','status'\)/);
- assert.match(defaultsStep,/moveWizardControl\(\$\('wizard-default-model-panel'\)\)/);
- assert.match(defaultsStep,/moveWizardControl\(reflection\)/);
- assert.doesNotMatch(defaultsStep,/moveWizardControl\(\$\('headless-model-sync-panel'\)\)/,
-   '步骤4不重复挂载整个同步面板');
- assert.match(defaultsStep,/请选择当前已通过文字连接验证的默认模型/);
- assert.match(defaultsStep,/rememberWizard\('model'\);renderSetupGuide\(onboarding\)/,
-   '步骤4必须能返回步骤3继续同步其他 Provider');
- const statusStart=js.indexOf('  const renderWizardHeadlessStatus=()=>{');
- const statusEnd=js.indexOf('  const updateWizardModelFinish=',statusStart);
- const status=js.slice(statusStart,statusEnd);
- assert.match(status,/p\.verifiedModels/);
- assert.match(status,/真实文字请求/);
- assert.match(status,/fs-wizard-headless-status-icon/);
- assert.match(status,/ready\?'✓':'!'/);
- assert.match(js,/\['model','defaults'\]\.includes\(wizardMounted\)\?headlessProviders\.find\(p=>p\.id===catalog\?\.id\)\?\.verifiedModels/,
-   '向导默认模型下拉框必须只读 Headless 已验证模型');
- assert.match(js,/wizardMounted==='model'\?'继续：配置默认模型 →':'返回步骤 3 · 同步与验证'/);
- assert.match(html,/#fs-wizard-content #headless-journey \.headless-stages\{display:grid/,
-   '步骤3应展示 Desktop 检测、同步、验证三个真实阶段');
+ const mount=js.slice(js.indexOf('  const mountWizardPage=stage=>{'),js.indexOf('  const renderSetupGuide='));
+ const model=mount.slice(mount.indexOf("    if(stage==='model'){"),mount.indexOf("    if(stage==='session'){"));
+ assert.match(model,/moveWizardControl\(\$\('wizard-default-model-panel'\)\)/);
+ assert.match(model,/fs-wizard-headless-status/);
+ assert.match(model,/const panel=\$\('headless-model-sync-panel'\);moveWizardControl\(panel\)/);
+ assert.doesNotMatch(model,/moveWizardControl\(reflection\)/);
+ assert.match(model,/request\('\/headless-model\/preview'/);
+ assert.match(model,/request\('\/headless-model\/sync'/);
+ assert.match(model,/request\('\/headless-model\/verify'/);
+ assert.match(model,/未取得所选模型的有效验证回执/);
+ assert.match(model,/请选择当前已通过文字连接验证的默认模型/);
+ assert.match(model,/saved.localVerified!==true/);
+ assert.match(model,/模型回读不一致/);
+ assert.match(model,/state.requiredReady!==true\|\|setupMainReady!==true/);
+ assert.match(model,/request\('\/onboarding\/complete'/);
+ assert.match(model,/rememberWizard\('session'\)/);
+ const status=js.slice(js.indexOf('  const renderWizardHeadlessStatus=()=>{'),js.indexOf('  const syncWizardReflectionDefault='));
+ assert.match(status,/verifiedModels\?\.includes\(model\)/);
+ assert.match(status,/button.hidden=!ready/);
+ assert.match(status,/button.disabled=mobileViewOnly\|\|!ready/);
  assert.match(html,/wizard-headless-status\[data-state="verified"\]/);
  assert.match(html,/fs-guide-next-title:focus-visible/);
 })

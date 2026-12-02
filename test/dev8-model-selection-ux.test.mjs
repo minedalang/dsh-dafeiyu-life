@@ -25,6 +25,7 @@ class FakeElement {
   }
   addEventListener(name,handler){this.events.set(name,handler)}
   trigger(name){this.events.get(name)?.()}
+  getAttribute(){return null}
 }
 function ui(wizardMounted=''){
   const elements=new Map(), $=id=>{if(!elements.has(id))elements.set(id,new FakeElement());return elements.get(id)}
@@ -56,7 +57,7 @@ function ui(wizardMounted=''){
 test('官方 Provider 不是必做清单：仅首次设置要求一个真实连接回执',()=>{
   assert.match(js,/快速设置只需任选一个模型完成真实连接验证/)
   assert.match(js,/headlessGlobalVerified=r\.anyVerified===true/)
-  assert.match(js,/moveWizardControl\(\$\('headless-model-sync-panel'\)\)/)
+  assert.match(js,/const panel=\$\('headless-model-sync-panel'\);moveWizardControl\(panel\)/)
   assert.match(js,/headless-next-action/)
   assert.doesNotMatch(js,/必须点击验证，才能完成首次设置/)
   assert.match(js,/文字连接验证 · 待验证/)
@@ -121,14 +122,15 @@ test('后台状态按实际模型区分，历史目录不冒充验证',()=>{
  assert.match(controls.backgroundState('legacy','foo'),/未验证/);
 });
 
-test('首次默认模型只显示可验证路线，选择不会批量覆盖历史独立配置',()=>{
- const {$,controls}=ui('defaults');controls.renderModelDropdowns({videoModelProvider:'legacy',videoModelId:'old-video'});
- assert.deepEqual($('models-default-provider').children.map(x=>x.value),['','claude']);
+test('首次默认模型可先选择待准备路线，未验证不可保存，历史独立配置保留',()=>{
+ const {$,controls}=ui('model');controls.renderModelDropdowns({videoModelProvider:'legacy',videoModelId:'old-video'});
+ assert.deepEqual($('models-default-provider').children.map(x=>x.value),['','claude','deepseek-official','legacy']);
  $('models-default-provider').value='claude';$('models-default-provider').trigger('change');
- assert.deepEqual($('models-default-model').children.map(x=>x.value),['','haiku']);
+ assert.deepEqual($('models-default-model').children.map(x=>x.value),['','haiku','sonnet']);
+ $('models-default-model').value='sonnet';$('models-default-model').trigger('change');assert.equal($('fs-wizard-default-save').hidden,true);assert.equal($('fs-wizard-default-save').disabled,true);
  $('models-default-model').value='haiku';$('models-default-model').trigger('change');
  assert.equal($('model-videoModelProvider').value,'legacy');assert.equal($('model-videoModelId').value,'old-video');
- assert.equal($('model-mainSessionReflectionModelProvider').value,'claude');assert.equal($('model-mainSessionReflectionModelId').value,'haiku');
+ assert.equal($('fs-wizard-default-save').hidden,false);assert.equal($('fs-wizard-default-save').disabled,false);
 })
 
 test('文字模型引导继续验证第二个 Provider 后保留待保存默认选择与思考等级',()=>{
@@ -136,7 +138,7 @@ test('文字模型引导继续验证第二个 Provider 后保留待保存默认�
  catalog[1].verifiedModels.push('v4-pro');controls.refreshWizardVerifiedChoices();
  assert.deepEqual($('models-default-provider').children.map(x=>x.value),['','claude','deepseek-official']);
  assert.equal($('models-default-model').value,'haiku');assert.equal($('models-default-effort').value,'high');
- $('models-default-provider').value='deepseek-official';$('models-default-provider').trigger('change');assert.deepEqual($('models-default-model').children.map(x=>x.value),['','v4-pro']);
+ $('models-default-provider').value='deepseek-official';$('models-default-provider').trigger('change');assert.deepEqual($('models-default-model').children.map(x=>x.value),['','flash','v4-pro']);
 });
 
  test('专用模型弹窗保留原表单唯一性及快捷跳转，配置按钮按任务定位',()=>{
