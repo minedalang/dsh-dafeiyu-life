@@ -102,3 +102,18 @@ test('role sampling statistics are projected from accepted evidence only; old re
  assert.equal(project({...v,sampling:{...s,frame_budget:1}}).samplingCounts,undefined)
  assert.equal(project({...v,bvid:'BV1234567891'}).samplingCounts,undefined)
 })
+
+test('independently downloaded DURL mirrors account for failed source traffic without pretending it is selected media',()=>{
+ const receipt={...visual,sampling:{...source,source_type:'bili-public-playurl-durl',download_mode:'complete-bounded',download_ranges:1,
+   input_bytes:3_000_000,selected_track_input_bytes:2_000_000,remote_video_bytes:2_000_000,
+   source_attempts:['durl-complete','durl-complete'],dash_source_attempts:0,durl_attempt_stages:[['durl-complete'],['durl-complete']]}}
+ assert.equal(decodedFrameProvenanceReason(receipt),'accepted')
+ assert.equal(check(receipt).code,'focus-evidence-verified')
+ for(const sampling of [{...receipt.sampling,durl_attempt_stages:undefined},
+   {...receipt.sampling,durl_attempt_stages:[['durl-complete'],['dash-indexed']]},
+   {...receipt.sampling,selected_track_input_bytes:1_000_000},
+   {...receipt.sampling,input_bytes:52_428_801},
+   {...receipt.sampling,source_attempts:['durl-complete','durl-complete','durl-complete']}]){
+  assert.notEqual(decodedFrameProvenanceReason({...receipt,sampling}),'accepted')
+ }
+})

@@ -173,32 +173,39 @@ ADAPTIVE_BOARD_PROMPT = (
 )
 
 
+class PreviewSourceFailure(ValueError):
+    """Fixed machine failure code and safe message, never a raw request URL."""
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
 def _safe_api_get(url, max_bytes=3_000_000, image=False, index_file=False):
     """Read only fixed Bilibili API and CDN resources, validating each redirect."""
     video_vision_checkpoint()
     if image and index_file:
-        raise ValueError('下载类型冲突')
+        raise PreviewSourceFailure('preview_address_rejected','下载类型冲突')
     is_asset = image or index_file
     if is_asset:
         url = _asset_url(url, kind='index' if index_file else 'image')
     host = urllib.parse.urlsplit(url).hostname or ''
     if is_asset:
         if not IMAGE_HOST_RE.fullmatch(host):
-            raise ValueError('拒绝非 B站预览资源域名')
+            raise PreviewSourceFailure('preview_address_rejected','拒绝非 B站预览资源域名')
     elif host not in ('api.bilibili.com', 'bvc.bilivideo.com'):
-        raise ValueError('拒绝非 B站接口域名')
+        raise PreviewSourceFailure('preview_address_rejected','拒绝非 B站接口域名')
     if urllib.parse.urlsplit(url).scheme != 'https':
-        raise ValueError('只允许 HTTPS')
+        raise PreviewSourceFailure('preview_address_rejected','只允许 HTTPS')
 
     class SecureRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, req, fp, code, msg, headers, newurl):
             nxt = urllib.parse.urlsplit(newurl)
             if nxt.scheme != 'https':
-                raise ValueError('预览接口重定向到非 HTTPS 地址')
+                raise PreviewSourceFailure('preview_address_rejected','预览接口重定向到非 HTTPS 地址')
             if is_asset:
                 _asset_url(newurl, kind='index' if index_file else 'image')
             elif nxt.hostname not in ('api.bilibili.com', 'bvc.bilivideo.com'):
-                raise ValueError('预览接口重定向到非白名单地址')
+                raise PreviewSourceFailure('preview_address_rejected','预览接口重定向到非白名单地址')
             return super().redirect_request(req, fp, code, msg, headers, newurl)
 
     req = urllib.request.Request(url, headers={'User-Agent':'Mozilla/5.0','Referer':'https://www.bilibili.com/'})
@@ -218,13 +225,17 @@ def _safe_api_get(url, max_bytes=3_000_000, image=False, index_file=False):
         message = f'{target} 返回 HTTP {exc.code}'
         if exc.code == 403:
             message += '（服务器拒绝访问，可能是防盗链、权限或风控）'
-        raise ValueError(message) from None
+        raise PreviewSourceFailure('platform_rate_limited' if exc.code in (412,429) else 'preview_http_error',message) from None
+    except (URLError, TimeoutError, OSError):
+        raise PreviewSourceFailure('preview_network_error','预览网络连接或读取失败') from None
 
 
 def _json_api(url):
     obj = json.loads(_safe_api_get(url, max_bytes=600_000))
     if obj.get('code') != 0:
-        raise ValueError('B站接口拒绝: '+str(obj.get('code'))+' '+str(obj.get('message',''))[:100])
+        code=obj.get('code')
+        raise PreviewSourceFailure('platform_rate_limited' if code in (-509,-412) else 'preview_api_failed',
+                                   'B站接口拒绝: '+(str(code) if type(code) is int else 'unknown'))
     return obj.get('data') or {}
 
 
@@ -236,26 +247,26 @@ def _asset_url(s, *, kind):
     Only the fixed player-preview directory is allowed on boss.hdslb.com.
     """
     if not isinstance(s, str) or len(s) > 2048 or kind not in ('image', 'index'):
-        raise ValueError('预览资源地址格式错误')
+        raise PreviewSourceFailure('preview_address_rejected','预览资源地址格式错误')
     if s.startswith('//'):
         s = 'https:' + s
     p = urllib.parse.urlsplit(s)
     host = (p.hostname or '').lower()
     if not IMAGE_HOST_RE.fullmatch(host):
-        raise ValueError('非法的 B站预览图片地址：图片主机不在安全名单（主机：' + host[:80] + '）')
+        raise PreviewSourceFailure('preview_address_rejected','非法的 B站预览图片地址：图片主机不在安全名单')
     if p.scheme not in ('http', 'https') or p.username or p.password or p.port is not None or p.fragment:
-        raise ValueError('非法的 B站预览资源地址：协议或地址格式不安全')
+        raise PreviewSourceFailure('preview_address_rejected','非法的 B站预览资源地址：协议或地址格式不安全')
     suffix = r'bin' if kind == 'index' else r'(?:jpe?g|png|webp)'
     # Explicitly forbid percent escapes, traversal and arbitrary B站 asset paths.
     segment = r'[A-Za-z0-9_-][A-Za-z0-9._-]*'
     sprite_path = rf'(?:/bfs/videoshot/|/videoshotpvhdboss/)(?:{segment}/)*{segment}\.{suffix}'
     if not re.fullmatch(sprite_path, p.path, re.I) or any(part in ('.', '..') for part in p.path.split('/')):
         label = '视频预览时间索引' if kind == 'index' else '视频预览拼图'
-        raise ValueError('非法的 B站预览图片地址：不是受支持的' + label)
+        raise PreviewSourceFailure('preview_address_rejected','非法的 B站预览图片地址：不是受支持的' + label)
     # boss.hdslb.com serves other types of files too; restrict this new host
     # to player preview assets only, including in redirected requests.
     if host == 'boss.hdslb.com' and not p.path.startswith('/videoshotpvhdboss/'):
-        raise ValueError('非法的 B站预览图片地址：boss 主机只允许视频预览资源')
+        raise PreviewSourceFailure('preview_address_rejected','非法的 B站预览图片地址：boss 主机只允许视频预览资源')
     # Do not widen any CDN to arbitrary BFS pictures or other paths.
     # Legitimate old http:// URLs are upgraded *after* complete validation.
     if p.scheme == 'http':
@@ -1342,6 +1353,16 @@ def _frame_payload_metrics(frames):
     return {'image_payload_count':len(frames), 'image_payload_bytes':sum(len(frame['bytes']) for frame in frames)}
 
 
+def _preview_host_hash(url):
+    try:
+        host=urllib.parse.urlsplit(url).hostname
+        if host and len(host)<=253:
+            return hashlib.sha256(host.encode('utf8')).hexdigest()[:16]
+    except (ValueError,TypeError,AttributeError):
+        pass
+    return None
+
+
 def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=None, provider=None, model=None, return_frames=False, prefetch_only=False, focus_start=None, focus_end=None, storyboard=False, network_budget_bytes=None, board_tiles=None, before_model=None, retain_diagnostic_raw=False, _native_session=None):
     """返回经过长度钳制的结构化文本；debug 才保存 JPEG，缓存只存分析文字。"""
     if not BV_RE.fullmatch(str(bvid or '')):return {'ok':False,'error':'BV号格式不正确'}
@@ -1375,11 +1396,16 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
                 return {'ok':True,'bvid':bvid,'status':'cached','description':d['description'],'times':d.get('times',[]),'sampling':d.get('sampling'),'focus_window':focus,'image_source':'B站低清预览','visionBoardReceipts':d.get('visionBoardReceipts',[]),
                         'notice':'缓存的快照描述，不能代表完整视频'}
         except (ValueError,OSError):pass
+    stage='metadata'
+    host_hash=_preview_host_hash('https://api.bilibili.com/')
     try:
         from PIL import Image
         details=_json_api('https://api.bilibili.com/x/web-interface/view?'+urllib.parse.urlencode({'bvid':bvid}))
         cid=(details.get('pages') or [{}])[0].get('cid') or details.get('cid')
-        if not cid:raise ValueError('没有获得视频 CID')
+        if not cid:raise PreviewSourceFailure('preview_api_failed','没有获得视频 CID')
+        if details.get('bvid') and details['bvid']!=bvid:
+            raise PreviewSourceFailure('video_identity_mismatch','视频身份不一致')
+        stage='videoshot-api'
         data=_json_api('https://api.bilibili.com/x/player/videoshot?'+urllib.parse.urlencode({'bvid':bvid,'cid':cid,'index':1}))
         images=data.get('image') or []
         xlen=max(1,min(30,int(data.get('img_x_len') or 10)))
@@ -1387,10 +1413,11 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
         w=max(48,min(640,int(data.get('img_x_size') or 160)))
         h=max(32,min(480,int(data.get('img_y_size') or 90)))
         if not isinstance(images,list) or not images:
-            raise ValueError('这个视频没有提供预览图')
+            raise PreviewSourceFailure('preview_unavailable','这个视频没有提供预览图')
         # The official index maps the whole sprite library. Never truncate to
         # the first 3000 slots *before* time stratification: long videos would
         # lose their entire tail even if sheet/tile budgets remained available.
+        stage='index'
         total=len(images)*xlen*ylen
         raw=data.get('index') or []
         # index=1 JSON 索引的第一个零是占位符；没有 JSON 时使用 pvdata .bin。
@@ -1405,8 +1432,13 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
             # the response bytes rather than silently decoding only its head.
             # Oversized files fail closed instead of masquerading as a full scan.
             index_max_bytes=max(20_000,min(256_000,2*(total+1)))
-            values=_decode_bin_index(_safe_api_get(_index_url(pvdata),index_file=True,
-                                                   max_bytes=index_max_bytes),total)
+            stage='index-address'
+            host_hash=_preview_host_hash(pvdata)
+            index_url=_index_url(pvdata)
+            stage='index-download'
+            index_bytes=_safe_api_get(index_url,index_file=True,max_bytes=index_max_bytes)
+            stage='index'
+            values=_decode_bin_index(index_bytes,total)
             index_source='pvdata_bin'
         try:
             times=[max(0.0,float(v)) for v in values[:total]]
@@ -1452,7 +1484,11 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
                     skip_new_sheets=True
                     continue
                 try:
-                    raw_sheet=_safe_api_get(_image_url(images[sheet]),image=True,max_bytes=cap)
+                    stage='sprite-address'
+                    host_hash=_preview_host_hash(images[sheet])
+                    image_url=_image_url(images[sheet])
+                    stage='sprite-download'
+                    raw_sheet=_safe_api_get(image_url,image=True,max_bytes=cap)
                 except ValueError as exc:
                     if '超过大小限制' in str(exc) and available:
                         scan_incomplete=True
@@ -1462,6 +1498,7 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
                     raise
                 if storyboard:sprite_bytes+=len(raw_sheet)
                 if len(raw_sheet)>cap:raise ValueError('官方预览分镜资源超过当前网络预算')
+                stage='sprite-decode'
                 img=Image.open(BytesIO(raw_sheet))
                 if img.width*img.height>20_000_000:raise ValueError('预览拼图过大')
                 if decoded_pixels+img.width*img.height>PREVIEW_BOARD_MAX_PIXELS:
@@ -1478,6 +1515,7 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
             if left+w>sheet_img.width or top+h>sheet_img.height:continue
             available.append({'index':i,'second':round(times[i],1),
                               'tile':sheet_img.crop((left,top,left+w,top+h))})
+        stage='sampling'
         selected=(_select_board_tiles(available,primary,slots,max_frames) if storyboard else
                   _select_distinct_previews(available,primary,max_frames))
         frames=[]
@@ -1623,7 +1661,22 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
     except VideoVisionPaused:
         raise
     except Exception as e:
-        return {'ok':False,'bvid':bvid,'status':'preview_failed','error':str(e)[:240]}
+        if isinstance(e,PreviewSourceFailure):
+            code,message=e.code,str(e)
+        elif stage in ('index-address','sprite-address'):
+            code,message='preview_address_rejected','预览资源地址校验未通过'
+        elif stage=='sprite-decode':
+            code,message='preview_decode_failed','预览图片解码未完成'
+        elif stage=='index':
+            code,message='preview_index_invalid','预览时间索引不可用或格式异常'
+        elif stage in ('metadata','videoshot-api'):
+            code,message='preview_api_failed','预览接口或元数据未完成'
+        elif stage in ('index-download','sprite-download'):
+            code,message='preview_download_failed','预览资源下载或大小核验未完成'
+        else:
+            code,message='preview_failed','预览采样未完成'
+        return {'ok':False,'bvid':bvid,'status':code,'error':message,
+                'previewFailureStage':stage, 'previewHostHash':host_hash}
 
 def _save_failed_storyboard_raw(home, capture, attempts):
     """Private short-lived raw-answer handoff; only failed host proofs are promoted."""
@@ -1920,7 +1973,7 @@ def _analyze_perception_impl(bvid, home, *, perception_source='preview', enabled
     return result
 
 
-def record_vision_event(home, bvid, status, *, source='preview', ok=False, debug_saved=False, error='', times=None, payload_metrics=None, mcp_source_sha256=None):
+def record_vision_event(home, bvid, status, *, source='preview', ok=False, debug_saved=False, error='', times=None, payload_metrics=None, mcp_source_sha256=None, source_diagnostics=None, preview_failure_stage=None, adaptive_fallback_code=None, preview_host_hash=None):
     """Bounded local diagnostic only. No credentials, image bytes or arbitrary paths."""
     try:
         if os.environ.get('BILI_VISION_DIAG_ENABLED','1') == '0':
@@ -1934,6 +1987,14 @@ def record_vision_event(home, bvid, status, *, source='preview', ok=False, debug
                'source':str(source)[:36], 'status':str(status)[:48],
                'ok':bool(ok), 'debug_saved':bool(debug_saved),
                'times':list(times or [])[:48], 'error':str(error)[:180]}
+        if source_diagnostics:
+            event['sourceAttempts']=source_diagnostics[:32]
+        if preview_failure_stage in ('metadata','videoshot-api','index','index-address','index-download','sprite-address','sprite-download','sprite-decode','sampling'):
+            event['previewFailureStage']=preview_failure_stage
+        if isinstance(preview_host_hash,str) and re.fullmatch(r'[a-f0-9]{16}',preview_host_hash):
+            event['previewHostHash']=preview_host_hash
+        if isinstance(adaptive_fallback_code,str) and re.fullmatch(r'[a-z0-9_]{1,70}',adaptive_fallback_code):
+            event['adaptiveFallbackCode']=adaptive_fallback_code
         if _PREVIEW_SOURCE_SHA256:event['previewSourceSha256']=_PREVIEW_SOURCE_SHA256
         if isinstance(mcp_source_sha256,str) and re.fullmatch(r'[a-f0-9]{64}',mcp_source_sha256):
             event['mcpSourceSha256']=mcp_source_sha256
@@ -1963,7 +2024,8 @@ def analyze_preview(bvid, home, *, enabled=None, debug=None, max_frames=None, pr
         return video_vision_paused_result()
     record_vision_event(home,bvid,result.get('status') or ('preview_failed' if not result.get('ok') else 'preview_only'),
                         source=source,ok=result.get('ok'),debug_saved=bool(result.get('debug_dir')),
-                        error=result.get('error') or result.get('cacheErrorCode') or '',times=result.get('times'))
+                        error=result.get('error') or result.get('cacheErrorCode') or '',times=result.get('times'),
+                        preview_failure_stage=result.get('previewFailureStage'),preview_host_hash=result.get('previewHostHash'))
     return result
 
 
@@ -1974,7 +2036,13 @@ def analyze_perception(bvid, home, **kwargs):
     try:
         with video_vision_scope(home):
             with traffic_scope(home) as traffic:
-                result=_analyze_perception_impl(bvid, home, **kwargs)
+                if kwargs.get('perception_source')=='adaptive':
+                    from adaptive_video import source_diagnostics
+                    with source_diagnostics() as sources:
+                        result=_analyze_perception_impl(bvid, home, **kwargs)
+                else:
+                    sources=[]
+                    result=_analyze_perception_impl(bvid, home, **kwargs)
                 video_vision_checkpoint()
                 # Explicitly identify bytes downloaded by *this* invocation. Cached
                 # results have no new transport cost even if previous media is large.
@@ -1982,8 +2050,11 @@ def analyze_perception(bvid, home, **kwargs):
                     sampling=result.get('sampling')
                     if isinstance(sampling,dict):
                         sampling['transport_response_bytes_this_run']=sum(traffic[k] for k in ('original','preview','metadata'))
-                if isinstance(result,dict) and result.get('ok') is False and kwargs.get('perception_source')=='adaptive':
-                    record_vision_event(home,bvid,result.get('status') or 'sampling_unavailable',source='adaptive_result',ok=False)
+                if isinstance(result,dict) and kwargs.get('perception_source')=='adaptive' and (sources or result.get('ok') is False or result.get('adaptive_fallback')):
+                    record_vision_event(home,bvid,result.get('status') or 'sampling_unavailable',source='adaptive_result',
+                                        ok=result.get('ok'),source_diagnostics=sources,
+                                        preview_failure_stage=result.get('previewFailureStage'),preview_host_hash=result.get('previewHostHash'),
+                                        adaptive_fallback_code=(result.get('adaptive_fallback') or {}).get('reason'))
                 return result
     except VideoVisionPaused:
         return video_vision_paused_result()

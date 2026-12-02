@@ -80,14 +80,20 @@ test('direct Life link accepts same registered route and is not removed by the o
   assert.ok(tabs.includes(saved))
   // Execute the real registered-route parser, including the newer models
   // deep-link anchor branch, instead of matching the retired one-line form.
-  const routeSource=js.slice(js.indexOf('  let initialTab=null;'),js.indexOf('  (async()=>{\n    try{\n      const state=await readCapabilityState();renderFirstStart(state);'))
-  assert.ok(routeSource.includes('let legacySettingsTarget=null'))
-  const parseRoute=(href,target=null)=>runInNewContext(routeSource+'\n({initialTab,legacySettingsTarget})',{tabNames:tabs,URL,location:{href},$:()=>target})
-  assert.equal(parseRoute('http://localhost/manage?tab=life-agent').initialTab,'life-agent')
-  assert.equal(parseRoute('http://localhost/manage?tab=unknown').initialTab,null)
-  const modelTarget={id:'model-video',closest:selector=>selector==='#panel-models'?{}:null}
-  const linked=parseRoute('http://localhost/manage?tab=models#model-video',modelTarget)
-  assert.equal(linked.initialTab,'models');assert.equal(linked.legacySettingsTarget,'model-video')
+  for(const source of [js.replace(/\r\n/g,'\n'),js.replace(/\r?\n/g,'\r\n')]){
+    const normalized=source.replace(/\r\n/g,'\n')
+    const from=normalized.indexOf('  let initialTab=null;')
+    const to=normalized.indexOf('  (async()=>{\n    try{\n      const state=await readCapabilityState();renderFirstStart(state);',from)
+    assert.ok(from>=0&&to>from,'registered-route parser boundaries must exist')
+    const routeSource=normalized.slice(from,to)
+    assert.ok(routeSource.includes('let legacySettingsTarget=null'))
+    const parseRoute=(href,target=null)=>runInNewContext(routeSource+'\n({initialTab,legacySettingsTarget})',{tabNames:tabs,URL,location:{href},$:()=>target})
+    assert.equal(parseRoute('http://localhost/manage?tab=life-agent').initialTab,'life-agent')
+    assert.equal(parseRoute('http://localhost/manage?tab=unknown').initialTab,null)
+    const modelTarget={id:'model-video',closest:selector=>selector==='#panel-models'?{}:null}
+    const linked=parseRoute('http://localhost/manage?tab=models#model-video',modelTarget)
+    assert.equal(linked.initialTab,'models');assert.equal(linked.legacySettingsTarget,'model-video')
+  }
   assert.match(js,/if\(!tabAvailable\(tab\)\)tab='firststart'/)
   const start=js.indexOf('  const capabilityKeys='),end=js.indexOf('  const skipFirstStart=',start);const allowed=runInNewContext(js.slice(start,end)+'\ntabAvailable',{tabNames:tabs})
   const local={ok:true,welcomeCompleted:true,requiredReady:true,localMemoryReady:true,capabilities:{ok:true,available:true,active:{platform:false,autonomous:false,persona:false,automaticMemory:false,bridge:false},requested:{platform:false,autonomous:false,persona:false,automaticMemory:false,bridge:false},revision:0,restartRequired:false}}
