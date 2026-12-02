@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync,mkdtempSync,rmSync} from 'node:fs'
+import {readFileSync,writeFileSync,mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
 import {createPersonalityEvolution} from '../lib/personality-evolution.mjs'
+import {assertPublicPersonalityPrivacy} from './helpers/personality-privacy.mjs'
 const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8')
 const html=read('lib/management-console.html'),js=read('lib/management-console.js'),persona=read('lib/persona-default.mjs')
 test('生活页不再让用户选择旧档位，历史选项只按已保存值临时呈现',()=>{
@@ -83,6 +84,11 @@ test('真实评论回复仅形成接触观察，措辞不能自动推断表达�
   {reply:'我理解你的问题，因为要考虑前面提到的背景，比如数据来源、实际场景和上下文，所以不能只凭一句话判断。',trait:'patience'},
   {reply:'这个要求我不方便答应，请不要继续催促啦。',trait:'boundaries'},
  ]
+ const ledgerFile=join(dir,'personality-evolution/v1.json')
+ const initial=JSON.parse(readFileSync(ledgerFile,'utf8'))
+ // Synthetic valid salt chosen to reproduce a UID substring in a real HMAC.
+ initial.participantSalt='d9cf07edf7100ad067b88f2dce2b0261511f31a3f79e1f4abc20622c99ffbcf5'
+ writeFileSync(ledgerFile,JSON.stringify(initial)+'\n')
  const ev=cases.map((x,i)=>event(i+1,i))
  memory.recordEvents(ev)
  for(let i=0;i<cases.length;i++){
@@ -95,8 +101,19 @@ test('真实评论回复仅形成接触观察，措辞不能自动推断表达�
  assert.equal(personality.status().traits.find(t=>t.id==='social_openness').evidenceCount,3)
  assert.equal(personality.observeVerifiedExploration(rows).observed,0)
  const raw=readFileSync(join(dir,'personality-evolution/v1.json'),'utf8')
- for(const x of cases)assert.ok(!raw.includes(x.reply))
- for(const e of ev)assert.ok(!raw.includes(e.actorUid))
+ const proof=memory.reflectionEvidence(rows.map(r=>r.key))
+ const privacy={salt:initial.participantSalt,proof,forbidden:[...cases.map(x=>x.reply),...ev.map(e=>e.text),'BV1234567890']}
+ assert.ok(raw.includes(ev[0].actorUid),'fixture must reproduce the old substring false positive')
+ assert.ok(JSON.parse(raw).traits.social_openness.evidence[0].actor.includes(ev[0].actorUid))
+ assertPublicPersonalityPrivacy(raw,privacy)
+ // A real leak must still fail, even when hidden in an extra field or an opaque slot.
+ for(const leak of ['actor','id','extraUid','extraKey','extraReply']){
+  const bad=JSON.parse(raw),record=bad.traits.social_openness.evidence[0]
+  record[leak]=leak==='extraKey'?ev[0].key:leak==='extraReply'?cases[0].reply:ev[0].actorUid
+  assert.throws(()=>assertPublicPersonalityPrivacy(JSON.stringify(bad),privacy),{name:'AssertionError'})
+ }
+ const badSalt=JSON.parse(raw);badSalt.participantSalt=ev[0].actorUid
+ assert.throws(()=>assertPublicPersonalityPrivacy(JSON.stringify(badSalt),privacy),{name:'AssertionError'})
  assert.doesNotMatch(personality.context({scene:'dm'}),/表达不同意见|耐心倾听|社交边界/,'无模型反思不应直接改变相应表达风格')
 }))
 test('没有回执、未解决的发送和遗忘经历不能被统计为表达成长',()=>withExperience(({clock,memory,personality})=>{
