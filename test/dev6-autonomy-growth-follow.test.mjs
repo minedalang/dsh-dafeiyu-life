@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
 import {createPersonalityEvolution} from '../lib/personality-evolution.mjs'
+import {assertPublicPersonalityPrivacy} from './helpers/personality-privacy.mjs'
 import {createLifeReflection} from '../lib/life-reflection.mjs'
 
 const time=Date.parse('2026-11-02T11:00:00Z'),BV='BV1234567890'
@@ -103,11 +104,12 @@ test('dev.6 多天与不同陌生人的确认回复可累积低权重社交观�
  ]
  const gateway={reflectionEvidence:keys=>episodes.filter(e=>keys.includes(e.key))}
  const personality=createPersonalityEvolution({dataDir:dir,memoryGateway:gateway,now:()=>time});personality.setEnabled(true)
+ const salt=JSON.parse(readFileSync(join(dir,'personality-evolution/v1.json'),'utf8')).participantSalt
  const rows=episodes.map(e=>({id:'c-'+e.key,key:e.key,kind:'social'}))
  assert.equal(personality.observeVerifiedExploration(rows).observed,3)
  const trait=personality.status().traits.find(x=>x.id==='social_openness')
  assert.equal(trait.stage,'developing');assert.equal(trait.supportivePeople,2);assert.equal(trait.supportiveStrangers,2)
  assert.equal(personality.observeVerifiedExploration(rows).observed,0)
  const file=readFileSync(join(dir,'personality-evolution/v1.json'),'utf8')
- for(const forbidden of ['110001','110002','你好','鱼鱼与陌生人真实交流'])assert.ok(!file.includes(forbidden))
+ assertPublicPersonalityPrivacy(file,{salt,proof:episodes.slice(0,3),forbidden:['你好','鱼鱼与陌生人真实交流']})
 }))
