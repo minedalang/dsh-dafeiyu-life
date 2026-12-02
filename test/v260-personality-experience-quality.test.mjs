@@ -6,6 +6,7 @@ import {join} from 'node:path'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
 import {createLifeReflection,__test as reflTest} from '../lib/life-reflection.mjs'
 import {createPersonalityEvolution} from '../lib/personality-evolution.mjs'
+import {assertPublicPersonalityPrivacy} from './helpers/personality-privacy.mjs'
 
 const ACCOUNT='a'.repeat(16)
 const DAY=86400000, NOW=Date.parse('2026-10-31T00:00:00Z')
@@ -65,6 +66,7 @@ test('多个观众跨日的真实回应才可发展；影响取决于证据强�
   const e=[incoming(1,'10001',1),incoming(2,'10002',2),incoming(3,'10003',3)]
   const extra=incoming(4,'10001',1)
   gate.recordEvents([...e,extra]);growth.setEnabled(true)
+  const salt=JSON.parse(readFileSync(join(dataDir,'personality-evolution','v1.json'),'utf8')).participantSalt
   for(const item of [...e,extra])gate.recordSocialReply({actorUid:item.actorUid,bvid:item.bvid,incomingRpid:item.key.split(':').at(-1),text:'回应'})
   assert.equal(growth.applyProposals([proposal(rows([...e,extra]),.8,1)],rows([...e,extra])).added,3)
   assert.equal(growth.applyProposals([proposal(rows(e),.8,3)],rows(e)).added,0)
@@ -73,8 +75,7 @@ test('多个观众跨日的真实回应才可发展；影响取决于证据强�
   assert.equal(t.impactScore,1.8);assert.equal(t.score,59)
   assert.match(growth.context({scene:'comment'}),/更愿意结识新朋友/)
   const bytes=readFileSync(join(dataDir,'personality-evolution','v1.json'),'utf8')
-  assert.doesNotMatch(bytes,/10001|10002|10003|谢谢你认真回复|BV1234567890/)
-  assert.match(bytes,/participantSalt/)
+  assertPublicPersonalityPrivacy(bytes,{salt,proof:gate.reflectionEvidence(e.map(item=>item.key)),forbidden:['谢谢你认真回复','BV1234567890','回应']})
 }))
 
 test('普通你好和伪造高强度不能作为愉快证据，单条回复的强度封顶',()=>withStore(({gate,growth})=>{
