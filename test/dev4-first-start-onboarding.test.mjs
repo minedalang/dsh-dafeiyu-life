@@ -48,12 +48,19 @@ test('新用户和老用户第一次都必须看到欢迎引导；只验证凭�
 
 test('服务端初始状态禁止业务 API，保留管理页面、状态、扫码及安全检查',async()=>{
  const home=mkdtempSync(join(tmpdir(),'fish-firststart-http-'))
- let handler
+ let handler,stopBridge
  try{
-  const messages=[],archived=[],agents=[{id:'session-native-test',followup:async m=>messages.push(m),inject:async m=>messages.push(m)}];const ws={id:'default-workspace',title:'默认工作区',sessionIds:['session-native-test']};const registry={list:()=>[ws],archivedSessionIds:archived}
-  const ctx={get:k=>k==='dshHomePath'?(...p)=>join(home,...p):k==='workspaceRegistry'?registry:undefined,agents:{list:()=>agents},
-    logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>f(),settings:{describe(){return []}}}
-  apply(ctx,{})
+  const messages=[],archived=[],agents=[{id:'session-native-test',status:'idle',session:{seq:1},followup:async m=>messages.push(m),inject:async m=>messages.push(m)}];const ws={id:'default-workspace',title:'默认工作区',sessionIds:['session-native-test']};const registry={list:()=>[ws],archivedSessionIds:archived}
+  let maintenanceTick,measured=0,compacted=0,tokens=99000,measureOverride
+  const meter={measure(s){assert.equal(s,agents[0].session);measured++;return measureOverride?measureOverride():{totalTokens:tokens}}}
+  const native={async compactNow(a){assert.equal(a,agents[0]);compacted++;a.session.seq++;tokens=29000;return {summary:'fixture-native'}}}
+  const ctx={get:k=>k==='dshHomePath'?(...p)=>join(home,...p):k==='workspaceRegistry'?registry:k==='tokenMeter'?meter:k==='compaction'?native:undefined,agents:{list:()=>agents},
+    logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:(f,label)=>{const stop=f();if(label==='bili-duty: 主 Session 记忆桥')stopBridge=stop;return stop},settings:{describe(){return []}}}
+  const originalInterval=globalThis.setInterval
+  globalThis.setInterval=(fn,ms,...args)=>{if(ms===15000){assert.equal(maintenanceTick,undefined);maintenanceTick=fn}return originalInterval(fn,ms,...args)}
+  try{apply(ctx,{})}finally{globalThis.setInterval=originalInterval}
+  assert.equal(typeof maintenanceTick,'function')
+  const tick=async()=>{maintenanceTick();await new Promise(resolve=>setImmediate(resolve))}
   const call=async(method,path,body,origin='http://127.0.0.1:8011')=>{
     const req=Readable.from(body?[Buffer.from(JSON.stringify(body))]:[])
     req.method=method;req.url='/api/bili-duty/'+path;req.headers={host:'127.0.0.1:8011',origin}
@@ -101,6 +108,32 @@ test('服务端初始状态禁止业务 API，保留管理页面、状态、扫�
   assert.equal((await call('POST','main-session/bind',{...bindBody,sessionId:'unknown'})).status,409)
   const bound=await call('POST','main-session/bind',bindBody);assert.equal(bound.status,200);assert.equal(bound.json().selectedId,'native-test')
   assert.deepEqual(messages,[]);assert.equal((await call('GET','main-session')).json().config.id,'native-test')
+  const configFile=join(stateDir,'config.json'),savedConfig=readFileSync(configFile)
+  const setMaster=value=>writeFileSync(configFile,JSON.stringify({...JSON.parse(savedConfig),masterEnabled:value}))
+  const memoryFile=join(stateDir,'long-term-memory','dafeiyu.json'),memoryBefore=readFileSync(memoryFile)
+  try{
+    setMaster(true);await tick();assert.deepEqual([measured,compacted],[1,0])
+    tokens=150000;agents[0].session.seq++
+    // The timer must respect the saved switch even without any HTTP poll.
+    setMaster(false);await tick();assert.deepEqual([measured,compacted],[1,0])
+    assert.equal((await call('GET','main-session')).json().compaction.phase,'paused')
+    let resolveMeasure;measureOverride=()=>new Promise(resolve=>{resolveMeasure=resolve})
+    setMaster(true);await tick();assert.equal(typeof resolveMeasure,'function')
+    setMaster(false);resolveMeasure({totalTokens:150000});await new Promise(resolve=>setImmediate(resolve))
+    assert.deepEqual([measured,compacted],[2,0]);measureOverride=undefined
+    setMaster(true);agents[0].status='running';await tick();assert.deepEqual([measured,compacted],[2,0]);agents[0].status='idle'
+    const migrationFile=join(stateDir,'.dafeiyu-domain-migration-job-v1.json')
+    writeFileSync(migrationFile,JSON.stringify({schema:1,id:'fixture',domain:'model',status:'waiting'}))
+    try{await tick();assert.deepEqual([measured,compacted],[2,0])}finally{rmSync(migrationFile)}
+    const restoreFile=stateDir+'.portable-disaster-request.json'
+    writeFileSync(restoreFile,JSON.stringify({version:1,id:'11111111-1111-1111-1111-111111111111',currentCharacterId:'22222222-2222-2222-2222-222222222222',parentPid:process.pid,status:'waiting'}))
+    try{await tick();assert.deepEqual([measured,compacted],[2,0])}finally{rmSync(restoreFile)}
+    writeFileSync(configFile,'invalid JSON');await tick();assert.deepEqual([measured,compacted],[2,0])
+    setMaster(true);await tick();assert.deepEqual([measured,compacted],[4,1])
+    assert.equal((await call('GET','main-session')).json().compaction.phase,'settled')
+    await tick();assert.deepEqual([measured,compacted],[4,1]);assert.deepEqual(messages,[])
+    assert.deepEqual(readFileSync(memoryFile),memoryBefore,'宿主压缩不应改写独立长期记忆')
+  }finally{writeFileSync(configFile,savedConfig)}
   assert.equal((await call('POST','main-session/bind',bindBody)).status,409)
   assert.equal((await call('POST','main-session/create',{confirm:'CREATE_AND_BIND_MAIN_SESSION',expectedId:'native-test'})).status,423)
   assert.equal((await call('GET','main-session/navigation')).status,423)
@@ -122,7 +155,7 @@ test('服务端初始状态禁止业务 API，保留管理页面、状态、扫�
   assert.equal(complete.status,400)
   const welcome=await call('POST','onboarding/welcome',{})
   assert.equal(welcome.status,200);assert.equal(welcome.json().welcomeSeen,true)
- }finally{rmSync(home,{recursive:true,force:true})}
+ }finally{stopBridge?.();rmSync(home,{recursive:true,force:true})}
 })
 
 test('管理中心与 DSH 插件页都提供醒目 First Start 入口及强制状态',()=>{
