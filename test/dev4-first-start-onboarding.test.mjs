@@ -90,6 +90,7 @@ test('服务端初始状态禁止业务 API，保留管理页面、状态、扫�
   const sessionDirectory=await call('GET','main-session?directory=1');assert.equal(sessionDirectory.status,200);assert.equal(sessionDirectory.json().nativeBindingAvailable,true)
   assert.equal(sessionDirectory.json().directoryProtocol,4);assert.equal(sessionDirectory.json().history,undefined);assert.equal(sessionDirectory.json().config,undefined)
   assert.deepEqual((await call('GET','main-session/sessions')).json(),sessionDirectory.json())
+  assert.deepEqual(sessionDirectory.json().compaction,{enabled:true,threshold:100000,phase:'unbound',tokens:null,lastAttemptAt:null})
   assert.equal((await call('GET','main-session?directory=1',undefined,'https://outside.invalid')).status,403)
   assert.equal((await call('POST','main-session/bind',{})).status,400)
   const bindBody={confirm:'BIND_EXISTING_MAIN_SESSION',sessionId:'session-native-test',expectedId:''}
@@ -106,6 +107,11 @@ test('服务端初始状态禁止业务 API，保留管理页面、状态、扫�
   assert.equal(sessionTest.status,423)
   const sessionSave=await call('POST','config',{mainSessionBridgeEnabled:false,mainSessionAutoSync:false})
   assert.equal(sessionSave.status,200)
+  const compactSave=await call('POST','config',{mainSessionAutoCompactEnabled:false,mainSessionAutoCompactTokens:64000})
+  assert.equal(compactSave.status,200);assert.equal(compactSave.json().localVerified,true)
+  assert.equal(compactSave.json().config.mainSessionAutoCompactTokens,64000)
+  const compactState=(await call('GET','main-session?directory=1')).json().compaction
+  assert.equal(compactState.enabled,false);assert.equal(compactState.threshold,64000);assert.equal(compactState.phase,'host-default')
   const forbidden=await call('GET','life-memory/status')
   assert.equal(forbidden.status,423)
   assert.match(forbidden.json().error,/快速设置/)

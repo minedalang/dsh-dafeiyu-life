@@ -747,3 +747,10 @@ mainSessionWorkBinding135 -->|普通模式| intentions
 semanticAdmission170["必需语义模型｜实际文件、进程及推理就绪；启动暂停"]
 semanticAdmission170 -.-> modelHealthUi
 %% @code semanticAdmission170 | index.js | const semanticIssue=
+
+%% 2.8.4: 绑定主 Session 的空闲维护独立于 Life 自主选择与记忆写入。
+mainCompact284["绑定主 Session｜宿主计量 ≥100k 时空闲原生压缩，可关闭；不改写独立记忆"]
+nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史证据"]
+mainCompact284 --> nativeCompact284
+%% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor
+%% @code nativeCompact284 | lib/main-session-compaction.mjs | services.compaction.compactNow

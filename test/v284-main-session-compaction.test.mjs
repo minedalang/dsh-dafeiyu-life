@@ -1,0 +1,39 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {createMainSessionCompactor,resolveMainSessionCompactionServices,mainSessionCompactThreshold} from '../lib/main-session-compaction.mjs'
+import {boundedJson} from '../lib/context-budget.mjs'
+const fixture=()=>{
+ const p={id:'session-a',allowed:true},a={id:'session-a',status:'idle',session:{seq:1}},b={id:'session-b',status:'idle',session:{seq:1}}
+ let active=a,tokens=99999,clock=1_000_000,measurementCalls=0,compactCalls=0,measureOverride,compactOverride,signal
+ const services={tokenMeter:{measure(s){measurementCalls++;return measureOverride?measureOverride(s):{totalTokens:tokens}}},compaction:{async compactNow(agent,s){compactCalls++;signal=s;assert.equal(agent,active);if(compactOverride)return compactOverride(agent,s);agent.session.seq++;tokens=29000;return {summary:'native'}}}}
+ const c=createMainSessionCompactor({getPolicy:()=>p,getAgent:()=>active,getServices:()=>services,now:()=>clock})
+ return {p,a,b,c,services,get counts(){return [measurementCalls,compactCalls]},get signal(){return signal},set active(v){active=v},set tokens(v){tokens=v},set measure(v){measureOverride=v},set compact(v){compactOverride=v},advance(){clock+=300001}}
+}
+test('default 100k, one native idle compaction, actual readback and unchanged revision dedupe',async()=>{
+ const f=fixture();assert.equal(f.c.status().threshold,100000);await f.c.check();assert.equal(f.c.status().phase,'below-threshold');assert.deepEqual(f.counts,[1,0]);await f.c.check();assert.deepEqual(f.counts,[1,0]);
+ f.tokens=100000;f.a.session.seq++;await f.c.check();assert.equal(f.c.status().phase,'settled');assert.equal(f.c.status().tokens,29000);assert.deepEqual(f.counts,[3,1]);await f.c.check();assert.deepEqual(f.counts,[3,1]);
+ f.a.status='running';await f.c.check();assert.equal(f.c.status().phase,'busy');f.a.status='idle';await f.c.check();assert.equal(f.c.status().phase,'settled')
+})
+test('disable, follow host, unbound, maintenance, wrong agent, busy, offline: no native call',async()=>{
+ const f=fixture();f.tokens=400000;f.p.enabled=false;await f.c.check();assert.equal(f.c.status().phase,'host-default');f.p.enabled=true;f.p.threshold=0;await f.c.check();f.p.threshold=64000;f.p.allowed=false;await f.c.check();assert.equal(f.c.status().phase,'paused');f.p.allowed=true;f.p.id='';await f.c.check();assert.equal(f.c.status().phase,'unbound');f.p.id='a';f.active=f.b;await f.c.check();assert.equal(f.c.status().phase,'offline');f.active=f.a;f.a.status='running';await f.c.check();assert.equal(f.c.status().phase,'busy');assert.deepEqual(f.counts,[0,0]);assert.equal(mainSessionCompactThreshold('100000'),100000)
+})
+test('rebind or new history during measurement cannot dispatch obsolete native work',async()=>{
+ const f=fixture();let release;f.measure=()=>new Promise(r=>{release=r});const pending=f.c.check();f.p.id='b';f.active=f.b;release({totalTokens:400000});await pending;assert.deepEqual(f.counts,[1,0]);assert.equal(f.c.status().tokens,null)
+ const g=fixture();let done;g.measure=()=>new Promise(r=>{done=r});const check=g.c.check();g.a.session.seq++;done({totalTokens:400000});await check;assert.deepEqual(g.counts,[1,0])
+})
+test('native failure and no-range are not success; cooldown limits attempts on newer revisions',async()=>{
+ const f=fixture();f.tokens=400000;f.compact=()=>{throw Error('native rejection')};await f.c.check();assert.equal(f.c.status().phase,'failed');f.a.session.seq++;await f.c.check();assert.equal(f.c.status().phase,'cooldown');assert.equal(f.counts[1],1);f.advance();f.compact=()=>null;await f.c.check();assert.equal(f.c.status().phase,'no-range');assert.equal(f.counts[1],2);await f.c.check();assert.equal(f.counts[1],2)
+})
+test('stop aborts native maintenance and overlapping ticks never dispatch twice',async()=>{
+ const f=fixture();f.tokens=100000;let release;f.compact=()=>new Promise(r=>{release=r});const work=f.c.check();await Promise.resolve();await f.c.check();assert.equal(f.counts[1],1);f.c.stop();assert.equal(f.signal.aborted,true);release(null);await work;await f.c.check();assert.equal(f.counts[1],1)
+})
+test('only target preset native service is used; missing/older host degrades safely',()=>{
+ const native={compactNow(){}},meter={measure(){}},agent={ctx:{get:k=>k==='tokenMeter'?meter:undefined}},root={get:k=>k==='agentPresets'?{serviceFor:(a,n)=>{assert.equal(a,agent);assert.equal(n,'compaction');return native}}:undefined};assert.deepEqual(resolveMainSessionCompactionServices(root,agent),{compaction:native,tokenMeter:meter});assert.equal(resolveMainSessionCompactionServices({get:k=>k==='agentPresets'?{serviceFor:()=>undefined}:native},agent),null);assert.equal(resolveMainSessionCompactionServices({get(){throw Error('unsupported')}},{}),null);assert.deepEqual(resolveMainSessionCompactionServices({get:k=>k==='compaction'?native:meter},{}),{compaction:native,tokenMeter:meter})
+})
+test('root strings and fallback JSON are bounded, parseable and retain original size on fallback',()=>{
+ const text='头'.repeat(1000)+'尾'.repeat(1000);const raw=boundedJson(text,128);assert.ok(raw.length<=128);assert.match(JSON.parse(raw),/头.*尾/);const v={id:'a'.repeat(2000)};const big=boundedJson(v,120);assert.equal(JSON.parse(big).originalChars,JSON.stringify(v).length);const small=boundedJson(v,64);assert.ok(small.length<=64);assert.equal(JSON.parse(small).contextUnavailable,'exceeded-safe-prompt-budget')
+})
+test('production bridge, saved config and protected status projection are connected',()=>{
+ const index=readFileSync(new URL('../index.js',import.meta.url),'utf8'),bridge=readFileSync(new URL('../lib/main-session-bridge.mjs',import.meta.url),'utf8'),ui=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8');assert.match(index,/mainSessionAutoCompactTokens: z\.number\(\)\.default\(100000\)/);assert.match(index,/onMaintenanceTick:\(\)=>void mainSessionCompactor\.check\(\)/);assert.match(index,/compaction:mainSessionCompactor\.status\(\)/);assert.match(index,/mainSessionCompactor\.stop\(\); mainSessionBridge\.stop\(\)/);assert.match(bridge,/if\(!timer\)return;onMaintenanceTick\?\.\(\)/);assert.match(ui,/r\.config\?\.mainSessionAutoCompactTokens!==tokens/)
+})
