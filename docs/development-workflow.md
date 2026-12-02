@@ -27,4 +27,4 @@ PR 的原生全量 Node/Python、治理、架构、打包、自检和失败摘�
 
 汇总实际变更、用户向 README 与 Release Notes、CHANGELOG、升级指南和验收清单。明确签认真实实机验收；不能自动把 releaseReady 设为 true。执行 `npm version <目标正式版本> --no-git-tag-version --ignore-scripts`，检查 `node scripts/check-release.mjs v<目标正式版本>`，运行 Windows full、CI 和打包预检。正式 Tag 仅指向已合并 main 的提交，工作流仍执行原全量及打包门禁。npm 发布前也执行同一 release guard 并核对 Registry 不存在同版本。不要重打既有 Tag 或覆盖已发布版本。
 
-版本号是发行标识，不是补丁编号。已发布的 2.8.3 不重发；本流程重构归入后续开发。
+版本号是发行标识，不是补丁编号。已发布的历史版本不重发；本流程重构归入后续开发。

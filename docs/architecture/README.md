@@ -1,9 +1,9 @@
-# 2.8.3 现行入口
+# 2.8.4 现行入口
 
 未来设计（未实现）：[2.9.0 自主人格成长实施方案](2.9.0-autonomous-personality-growth-plan.md)；正式版本范围以路线图为准。
 
 
-现行功能边界见 [2.8.3 当前架构](2.8.3-current-architecture.md) 和 [发布验收](../release/2.8.3-release-checklist.md)。 dev.135 新增主 Session 双模式，dev.140 原生命令更名为 `/fishforce`（取代 dev.137 的 `/fiat`）：DSH 原生 `/fishforce` 强制执行，普通模式渐进式 Life 意愿；dev.141 内部私密读取由统一 Agent 选择，不做重复语义审批，外部写入继续任务范围核验；旧 `work:` 文本前缀已退役。当前采用独立能力配置、V2 大模型迁移与业务备份；互斥模式已退役；dev.62 恢复独立、受限的[本机停机维护](cold-maintenance.md)，旧宽泛冷备份入口仍不属于普通用户备份。下面保留原开发记录/规划，不作为当前实现或发布状态依据。
+2.8.4 的增量维护接线（主 Session 自动长度管理、实例独占）见 [Life 当前系统](life-system-current.md)；原 Life 执行统一与 Headless 退役继续列入未来规划。基础功能边界见 [2.8.3 当前架构](2.8.3-current-architecture.md) 和 [发布验收](../release/2.8.4-release-checklist.md)。 dev.135 新增主 Session 双模式，dev.140 原生命令更名为 `/fishforce`（取代 dev.137 的 `/fiat`）：DSH 原生 `/fishforce` 强制执行，普通模式渐进式 Life 意愿；dev.141 内部私密读取由统一 Agent 选择，不做重复语义审批，外部写入继续任务范围核验；旧 `work:` 文本前缀已退役。当前采用独立能力配置、V2 大模型迁移与业务备份；互斥模式已退役；dev.62 恢复独立、受限的[本机停机维护](cold-maintenance.md)，旧宽泛冷备份入口仍不属于普通用户备份。下面保留原开发记录/规划，不作为当前实现或发布状态依据。
 
 ---
 
