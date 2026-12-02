@@ -158,6 +158,9 @@ flowchart TB
   storageModelPath["Whisper / Embedding / Python / 影音缓存路径经过分区身份核验"]
   %% @code storageModelPath | lib/storage-layout.mjs | export function storageDataPath
   video -.->|取帧/转写资源的生效路径| storageModelPath
+  sharedInstance284["共享资料启动独占：同一原始 DSH_HOME 仅一个新版宿主进程"]
+%% @code sharedInstance284 | lib/shared-instance.mjs | export function claimSharedInstance
+  sharedInstance284 -.->|通过后仍须原停机检查| coldRestoreFence
   coldRestoreFence["停机封存／未结事务／隔离快照：禁止启动"]
   coldMaintenance62["人工本机停机维护：完整快照、封存补缺、同状态修复与回滚"]
 %% @code coldMaintenance62 | lib/cold-maintenance.mjs | export function runColdMaintenance

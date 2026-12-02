@@ -4,11 +4,13 @@
 
 > **最近正式版：2.8.3。** [版本说明](docs/release/RELEASE_NOTES_v2.8.3.md) · [升级指南](docs/release/2.8.3-user-upgrade-guide.md)。实际发行版本以各渠道为准。
 
+> **2.8.4 Hotfix（候选）：版本更新专项修复。** 2.8.3 的一键更新可能提示完成却仍运行旧版；首次升级至修复版，请先阅读 [2.8.4 升级指南](docs/release/2.8.4-user-upgrade-guide.md)。
+
 🎉 **已收录 [DSHMarket 插件市场](https://dshmarket.com/zh/)**。在 `dshmarket` 搜索 **`dsh-dafeiyu-life`**（大肥鱼 · DSH 生活系统）即可找到本项目。市场版本以实际索引为准。
 
 [![npm 版本](https://img.shields.io/npm/v/dsh-dafeiyu-life?label=npm)](https://www.npmjs.com/package/dsh-dafeiyu-life) [![npm 月下载](https://img.shields.io/npm/dm/dsh-dafeiyu-life)](https://www.npmjs.com/package/dsh-dafeiyu-life) [![npm 年下载](https://img.shields.io/npm/dy/dsh-dafeiyu-life)](https://www.npmjs.com/package/dsh-dafeiyu-life)
 
-[✨ 特色功能](#-鱼鱼能做什么) · [🆕 2.8.3 版本亮点](#-283从独立功能走向统一生活) · [📚 近期版本新功能](docs/近期版本新功能.md) · [🚀 开始使用](#-开始使用) · [🌊 自主成长体系](#-一条鱼慢慢长成自己的样子) · [🧩 桌宠开放平台](#-桌宠开放平台开发中) · [🌱 未来规划](#-未来规划让生活更有故事) · [完整更新记录（开发者）](CHANGELOG.md) · [反馈建议](https://github.com/minedalang/dsh-dafeiyu-life/issues)
+[✨ 特色功能](#-鱼鱼能做什么) · [2.8.4 Hotfix](#-284-hotfix版本更新修复) · [🆕 2.8.3 版本亮点](#-283从独立功能走向统一生活) · [📚 近期版本新功能](docs/近期版本新功能.md) · [🚀 开始使用](#-开始使用) · [🌊 自主成长体系](#-一条鱼慢慢长成自己的样子) · [🧩 桌宠开放平台](#-桌宠开放平台开发中) · [🌱 未来规划](#-未来规划让生活更有故事) · [完整更新记录（开发者）](CHANGELOG.md) · [反馈建议](https://github.com/minedalang/dsh-dafeiyu-life/issues)
 
 大肥鱼是 **DeepSeek Harness（DSH）** 的开源 AI 角色生活插件。鱼鱼的意愿、情绪和成长是 AI 角色行为机制，不宣称真实意识；文中的生活与对话示例展示可能的体验，不是固定回复模板。
 
@@ -27,7 +29,23 @@
 | 🗣️ **主 Session 陪伴与协作** | 在 DSH 会话里继续和同一条鱼聊天、回忆、做事。 |
 | 🔒 **生活节奏、权限和备份** | 自主生活、交流范围和可选能力都可以调整；授权可撤销，重要资料可备份。 |
 
+## 🆕 2.8.4 Hotfix：版本更新修复
+
+**本次修复插件版本更新与共享资料双开风险，不新增业务功能。** 候选版已完成定向回归，正式发行仍需 Windows/DSH 实机验收。
+
+- **进度就在更新按钮下方**：独立显示准备、安装、核验三个阶段，不用去管理中心寻找主依赖日志；阶段进度不是下载百分比。
+- **更新正确的安装位置和版本**：识别当前使用的 DSH Profile，安装明确目标版本；无法识别时提示手动更新。
+- **不再把命令退出当成升级成功**：安装版本核验一致才提示重启；完全退出 DSH（包括托盘）并重新启动后，核对实际运行版本。不一致会显示未完成及原因。
+- **同一条鱼不会被两个新版实例同时启动**：Desktop、Web 或自定义 Profile 可以安装同一插件，但同一 DSH 家目录只允许一个新版大肥鱼实例运行。切换前完全退出原宿主（含托盘），再重启另一端；原角色、记忆和分盘资料共享，不需要迁移或重新养鱼。所有已安装的 Profile 都应先升级至 2.8.4 或更新版本，旧版不识别此保护。
+- **原来的鱼鱼仍是她自己**：本次不改变角色、记忆、账号、授权、配置、分盘存储及模型依赖。
+
+**从 2.8.3 首次升级？** 旧版更新器自身存在故障。2.8.4 正式包可用后，Desktop 建议通过 DSH 原生插件管理或兼容的 DSHMarket 安装指定版本；不同宿主版本对外部 CLI 的支持不同。完全退出并重新启动 DSH 确认版本。不要卸载并清空资料。
+
+[2.8.4 版本说明](docs/release/RELEASE_NOTES_v2.8.4.md) · [升级及排查步骤](docs/release/2.8.4-user-upgrade-guide.md)。
+
 ## 🆕 2.8.3：从独立功能走向统一生活
+
+> 以下亮点与配图在 2.8.4 中完整保留，适合从更早版本升级或首次认识鱼鱼的用户。
 
 **如果说 2.8.2 重点改善了鱼鱼看视频的体验，那么 2.8.3 更希望让她拥有连贯的生活。** 从 2.8.2 或更早的正式版升级，原来的鱼鱼仍然是她自己，但看视频、社交、回忆与成长有了更紧密的联系。
 
@@ -95,17 +113,15 @@
 
 ### 1. 已经用过大肥鱼？这样升级
 
+**2.8.3 用户注意：** 首次升级到 2.8.4 请按 [专项升级指南](docs/release/2.8.4-user-upgrade-guide.md) 操作，不依赖旧版一键更新结果。2.8.4 正式包可用后再安装。
+
 2.8.0、2.8.1、2.8.2 等老用户无需重新养一条鱼。升级不会自动重置原有角色、记忆、设置或授权。**先备份，再升级，完全退出并重启 DSH Desktop**。不要删除旧目录；从设置 → 大肥鱼 → 管理中心打开，检查原有模型、登录、权限和新增的本地语义回忆是否就绪。已有登录无需重扫；首次绑定或更换账号仍须按提示重启。同账号续登通常无需重启，但仍需确认登录状态。
 
 [2.8.3 使用与升级指南](docs/release/2.8.3-user-upgrade-guide.md) · [安装网络排查](docs/release/2.8.3-user-upgrade-guide.md#安装网络排查)。不同渠道可能同步时间不同，请以 GitHub Release、npm 和 DSHMarket 的实际版本为准。
 
 ### 2. 第一次安装
 
-在 **DSH Desktop → 插件市场** 搜索 `dsh-dafeiyu-life`，或在终端执行：
-
-```bash
-dsh plugin --profile desktop add dsh-dafeiyu-life
-```
+在 **DSH Desktop → 插件管理 / 插件市场** 搜索 `dsh-dafeiyu-life` 并安装。Web 用户可在已关闭 Web 宿主时使用 `dsh plugin --profile web add dsh-dafeiyu-life`；Desktop 优先使用宿主自身的插件管理。
 
 安装后完全退出并重启 DSH，进入设置 → 大肥鱼 → 管理中心。已有浏览器访问权限可直接打开；首次自动尝试 DSH 官方授权，失败再使用「浏览器授权与故障恢复」备用配对。
 

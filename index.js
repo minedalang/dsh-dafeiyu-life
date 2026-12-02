@@ -78,6 +78,7 @@ import { fileURLToPath } from 'node:url'
 import { McpClient } from './lib/mcp.mjs'
 import { verifyRecent, appendVerifyToReport } from './lib/verify.mjs'
 import { stateDirOf, readJson, writeJson, readLocalConfig, writeLocalConfig, ensureHomeFiles, ensureCharter, charterPath, dayKey } from './lib/state.mjs'
+import {createPluginUpgrade} from './lib/plugin-upgrade.mjs'
 import {originalStateDir,storageLocationStatus,inspectStorageTarget,storageCategories,validateLocalDataPath} from './lib/storage-location.mjs'
 import {storageDataPath,storageDomainRoot,storagePythonRuntimeRoot,storageLayoutStatus,inspectDomainMigration,inspectDomainReturnHome,storageDomainsUsage,storageMigrationGroups} from './lib/storage-layout.mjs'
 import {largeDataStatus,inspectLargeDataMigration} from './lib/storage-large-data-v2.mjs'
@@ -90,6 +91,7 @@ import {queueLifeCleanup,queueExternalLifeCleanup,readLifeCleanupJob} from './li
 import {inspectExternalLifeCopy} from './lib/storage-external-life-retired.mjs'
 import {queueModelCleanup,readCleanupJob} from './lib/storage-cleanup-queue.mjs'
 import {queueDomainMigration,readMigrationJob,readMigrationCancellation,requestMigrationCancellation,assertMigrationStartupSafe} from './lib/storage-migration-queue.mjs'
+import {claimSharedInstance,registerSharedInstanceBlocked} from './lib/shared-instance.mjs'
 import {withDurableFileLockAsync} from './lib/durable-file-lock.mjs'
 import {portableDisasterPreview,queuePortableDisaster,readPortableDisasterJob,reconcilePortableDisasterJob,cancelPortableDisaster,portableDisasterNeedsMaintenance,openPortableDisasterStatus,canStopPortableDisaster,portableDisasterStopRequested,offlineReservationLock,acknowledgePortableDisaster} from './lib/portable-disaster-queue.mjs'
 import {registerMigrationMaintenance} from './lib/storage-migration-maintenance.mjs'
@@ -647,9 +649,14 @@ export function apply(ctx, config) {
     try { myVer = String(JSON.parse(readFileSync(join(pluginDir, 'package.json'), 'utf8')).version || '') } catch { myVer = '' }
     return myVer
   }
+  // Snapshot the loaded code version before an installer can replace its manifest.
+  const loadedPluginVersion=myVersion()
   // A restore can temporarily rename the live root. Check the sibling request
   // before stateDirOf creates directories or checks the cold-transaction fence.
   const bootRoot=originalStateDir(ctx)
+  // Shared by all Profiles; acquire before recovery reconciliation or any data initialization.
+  const sharedInstance=claimSharedInstance(bootRoot)
+  if(!sharedInstance.ok){registerSharedInstanceBlocked(ctx,sharedInstance);return}
   reconcilePortableDisasterJob(bootRoot,{refreshPresentation:true})
   if(portableDisasterNeedsMaintenance(bootRoot)&&registerMigrationMaintenance(ctx,{root:bootRoot,pluginDir}))return
   const bootLocation=storageLocationStatus(bootRoot)
@@ -3706,60 +3713,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     return st.day === dayKey(now) ? Number(st.count || 0) : 0
   }
 
-  // ⭐ 一键升级：由宿主自己跑 `dsh plugin --profile web add dsh-dafeiyu-life`
-  //    ⚠️ 装完必须重启 dsh 才生效；⚠️ Windows 上"替换正在运行的插件"可能被文件占用挡住（我们踩过）
-  let upgrading = false
-  let lastUpdateSource = 'github'   // 上一次「检查更新」是从哪儿查到新版的：npm / github（一键升级按它选装法）
+  let lastUpdateSource = 'github'
   let ghUpdateCache = null
-  const runUpgrade = (requestedSource='') => {
-    const installSource=requestedSource==='npm'||requestedSource==='github'?requestedSource:lastUpdateSource
-    if (upgrading) return { ok: true, busy: true, log: installLogFile, hint: '正在升级，别重复点' }
-    upgrading = true
-    let spec = installSource === 'github' ? 'github:minedalang/dsh-dafeiyu-life' : 'dsh-dafeiyu-life'
-    ;(async () => {
-      try {
-      // ⭐ 2026-10-22（用户实证）：没装 git 的机器上 `add github:` 必失败（pnpm 要调 git ls-remote）
-      //    ⇒ 从 GitHub 升级时**直接取 Release 里的 tgz 直链**，https 下载，不需要 git ✓
-      if (installSource === 'github') {
-        try {
-          const rr = await fetch('https://api.github.com/repos/minedalang/dsh-dafeiyu-life/releases/latest', {
-            signal: AbortSignal.timeout(8000),
-            headers: { 'user-agent': 'dsh-dafeiyu-life', accept: 'application/vnd.github+json' },
-          })
-          if (rr.ok) {
-            const jj = await rr.json()
-            const tag = String(jj.tag_name || '').trim()
-            const ver = tag.replace(/^v/, '')
-            if (ver && ver !== myVersion()) {
-              const url = 'https://github.com/minedalang/dsh-dafeiyu-life/releases/download/' + tag + '/dsh-dafeiyu-life-' + ver + '.tgz'
-              spec = url
-              appendInstall('（用 Release 的 tgz 直链：' + url + '）\n')
-            }
-          }
-        } catch (e) { appendInstall('（查 Release 直链没成功，退回 github: 装法）\n') }
-      }
-      appendInstall('\n=== ' + new Date().toISOString() + ' 开始升级（add ' + spec + '）===\n')
-        const dsh = resolveDsh()
-        // ⭐ 照抄那一轮的形状：resolveDsh 返回 { command, args, shell }
-        //    （写错就退化成裸 'dsh'，而宿主 PATH 里常常没有它 ⇒ 静默失败）
-        // ⚠️ 2026-10-19：找不到 dsh 时不再硬跑，直接把要做的事说清楚
-        if (dsh.missing) {
-          appendInstall('=== 没法自动升级：找不到 dsh。' + dsh.hint + ' ===\n')
-          appendInstall('=== 也可以自己手动跑一次：dsh plugin --profile web add github:minedalang/dsh-dafeiyu-life ===\n')
-          upgrading = false
-          return
-        }
-        let cmd = dsh.command || 'dsh'
-        let args = [...(dsh.args || []), 'plugin', '--profile', 'web', 'add', spec]
-        if (dsh.shell) { args = ['/c', cmd, ...args]; cmd = 'cmd.exe' }
-        appendInstall('$ ' + cmd + ' ' + args.join(' ') + '\n')
-        const code = await spawnTo(cmd, args, { sink: appendInstall, env: dsh.env || {} })
-        if (code === 0) appendInstall('=== 升级完成 —— 重启一次 dsh 才生效 ===\n')
-        else appendInstall('=== 升级没成功（exit ' + code + '）。可以自己手动跑一次：dsh plugin --profile web add github:minedalang/dsh-dafeiyu-life ===\n')
-      } catch (e) { appendInstall('升级崩了：' + (e?.stack ?? e) + '\n') } finally { upgrading = false }
-    })()
-    return { ok: true, started: true, log: installLogFile, hint: '正在升级 —— 完成后重启一次 dsh 才生效' }
-  }
+  const pluginUpgrade=createPluginUpgrade({home:dirname(bootRoot),pluginDir,stateDir,current:loadedPluginVersion,
+    launch:()=>resolveDsh(),spawnTo:(...args)=>spawnTo(...args)})
 
   /**
    * ⭐⭐ 2026-10-19（主人："改一下，让他的 dsh 直接弄好不行吗"）：**自己去把 dsh 找出来，别让用户手填**。
@@ -9946,7 +9903,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     const path = url.pathname
     // Global fail-closed gate; setup/status/management stay accessible. Never
     // unlock business APIs merely because the user can load the settings UI.
-    const setupAccess = path.startsWith('/api/bili-duty/disaster-restore/') || (req.method==='GET'&&['/api/bili-duty/runtime-logs','/api/bili-duty/runtime-controls','/api/bili-duty/runtime-status'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/runtime-controls','/api/bili-duty/runtime-diagnostics-export','/api/bili-duty/runtime-logs-export'].includes(path)) || (req.method==='GET' && path==='/api/bili-duty/activity-feed') || path==='/api/bili-duty/status' || (req.method==='GET'&&path==='/api/bili-duty/life-agent/scheduler-snapshot') || path==='/api/bili-duty/config' || path==='/api/bili-duty/onboarding/status' ||
+    const setupAccess = (req.method==='GET'&&['/api/bili-duty/update','/api/bili-duty/upgrade'].includes(path)) || (req.method==='POST'&&path==='/api/bili-duty/upgrade') || path.startsWith('/api/bili-duty/disaster-restore/') || (req.method==='GET'&&['/api/bili-duty/runtime-logs','/api/bili-duty/runtime-controls','/api/bili-duty/runtime-status'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/runtime-controls','/api/bili-duty/runtime-diagnostics-export','/api/bili-duty/runtime-logs-export'].includes(path)) || (req.method==='GET' && path==='/api/bili-duty/activity-feed') || path==='/api/bili-duty/status' || (req.method==='GET'&&path==='/api/bili-duty/life-agent/scheduler-snapshot') || path==='/api/bili-duty/config' || path==='/api/bili-duty/onboarding/status' ||
       path.startsWith('/api/bili-duty/onboarding/') || path.startsWith('/api/bili-duty/headless-model/') ||
       path.startsWith('/api/bili-duty/login/') || path.startsWith('/api/bili-duty/account/') || (req.method==='GET' && path==='/api/bili-duty/main-session') || (req.method==='GET' && path==='/api/bili-duty/main-session/sessions') || (req.method==='POST' && path==='/api/bili-duty/main-session/bind') || path==='/api/bili-duty/manage' || path==='/api/bili-duty/manage.js' || path==='/api/bili-duty/life-character.png' || (req.method==='GET' && path==='/api/bili-duty/embedding/status') ||
       (req.method==='POST'&&path==='/api/bili-duty/runtime-local-model-mode') || (req.method==='GET'&&['/api/bili-duty/llama-vision/status','/api/bili-duty/local-vision/selftest-image'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/llama-vision/install','/api/bili-duty/llama-vision/verify','/api/bili-duty/llama-vision/select','/api/bili-duty/llama-vision/cancel','/api/bili-duty/llama-vision/delete','/api/bili-duty/llama-vision/reject','/api/bili-duty/llama-vision/import-model'].includes(path)) || path==='/api/bili-duty/dsh-vision/repair' || path==='/api/bili-duty/install' || path==='/api/bili-duty/install/status' || path==='/api/bili-duty/install-asr' || path==='/api/bili-duty/video-dependencies/ffmpeg/install' || path==='/api/bili-duty/local-vision/ensure' || path==='/api/bili-duty/open' ||
@@ -13188,7 +13145,10 @@ logger:{warn:m=>log('社交意图：'+m)}
       return sendJson(res, 200, { ok: false, error: lastErr, dir })
     }
 
-    // 「一键升级」：点了它自己跑 add（⚠️ 之后要重启才生效）
+    // Independent upgrade receipt, using the same authenticated management route.
+    if (req.method === 'GET' && path === '/api/bili-duty/upgrade')
+      return sendJson(res,200,pluginUpgrade.status())
+    // 「一键升级」：安装指定版本并核验实际 Profile。
     if (req.method === 'POST' && path === '/api/bili-duty/upgrade') {
       const requested=await readBody(req)
       if(requested?.source!==undefined&&!['npm','github'].includes(requested.source))
@@ -13198,7 +13158,11 @@ logger:{warn:m=>log('社交意图：'+m)}
       if(requested?.source==='npm'&&(!requested.expectedLatest||
         String(requested.expectedLatest)!==String(updateCache?.latest||'')))
         return sendJson(res,409,{ok:false,error:'npm 版本信息已变化，请先重新检查更新'})
-      return sendJson(res,200,runUpgrade(requested?.source||''))
+      const source=requested?.source||lastUpdateSource
+      const target=source==='npm'?updateCache?.latest:ghUpdateCache?.latest
+      if(requested?.expectedLatest&&requested.expectedLatest!==target)
+        return sendJson(res,409,{ok:false,error:'版本信息已变化，请重新检查更新'})
+      return sendJson(res,200,pluginUpgrade.start({source,target}))
     }
 
     // 「检查更新」：⚠️ 只在用户点按钮时才联网（不偷偷发请求 ✓），结果缓存一天 ✓
@@ -13253,15 +13217,18 @@ logger:{warn:m=>log('社交意图：'+m)}
       if(!npmOnly)try {
         if (fresh(ghUpdateCache)) ghVer = ghUpdateCache.latest
         else {
-          const r = await fetch('https://api.github.com/repos/minedalang/dsh-dafeiyu-life/contents/package.json', {
+          const r = await fetch('https://api.github.com/repos/minedalang/dsh-dafeiyu-life/releases/latest', {
             signal: AbortSignal.timeout(6000),
             headers: { 'user-agent': 'dsh-dafeiyu-life', accept: 'application/vnd.github+json' },
           })
           if (r.ok) {
             const j = await r.json()
-            const txt = Buffer.from(String(j.content || ''), 'base64').toString('utf8')
-            ghVer = String(JSON.parse(txt).version || '')
-            ghUpdateCache = { at: Date.now(), latest: ghVer }
+            const tag=String(j.tag_name||'')
+            const asset=`dsh-dafeiyu-life-${process.platform}-${process.arch}.tgz`
+            if(tag.startsWith('v')&&Array.isArray(j.assets)&&j.assets.some(a=>a.name===asset)){
+              ghVer=tag.slice(1)
+              ghUpdateCache = { at: Date.now(), latest: ghVer }
+            }
           }
         }
       } catch { /* 没有加速器时这里基本都失败 —— 静默，别打扰 */ }

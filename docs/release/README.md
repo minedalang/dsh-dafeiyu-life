@@ -1,6 +1,8 @@
 # 发布说明与升级资料
 
-> 当前源码版本：2.8.3（正式版）。实际发行状态与验收以渠道和发布清单为准。
+> 当前源码候选：2.8.4-rc.1（仅版本更新 Hotfix），最近正式版 2.8.3。实际发行以渠道与验收为准。
+
+**2.8.4 Hotfix 候选：** [版本说明](RELEASE_NOTES_v2.8.4.md) · [升级指南](2.8.4-user-upgrade-guide.md) · [发布清单](2.8.4-release-checklist.md) · [发布命令](2.8.4-publish-commands.md)。
 
 **2.8.3 正式版范围：** [版本功能说明](RELEASE_NOTES_v2.8.3.md) · [使用与升级指南](2.8.3-user-upgrade-guide.md) · [现行架构](../architecture/2.8.3-current-architecture.md)。实际源码版本以 package.json 为准。
 
