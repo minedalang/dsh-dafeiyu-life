@@ -50,12 +50,16 @@ test('取消同步仅移除一个 Headless 模型；来源、其他模型、其�
   assert.doesNotMatch(yaml,/- id: alpha/)
   const status=await sync.status('desktop')
   const provider=status.providers.find(x=>x.id==='example')
+  assert.equal(provider.synced,false)
   assert.equal(provider.modelDetails.find(x=>x.id==='alpha').headless,null)
+  assert.equal(provider.modelDetails.find(x=>x.id==='alpha').routeSynced,false)
   assert.equal(provider.modelDetails.find(x=>x.id==='beta').routeSynced,true)
   assert.throws(()=>sync.assertReady({provider:'example',model:'alpha'}),/尚未同步/)
   await sync.verified({profile:'desktop',provider:'example',model:'beta',probe:async()=>{}})
   assert.equal(sync.assertReady({provider:'example',model:'beta'}),true)
   await assert.rejects(sync.previewUnsync({profile:'desktop',provider:'example',model:'alpha'}),/没有此模型/)
+  const restore=await sync.preview('desktop',['example']);await sync.sync({profile:'desktop',selected:['example'],previewToken:restore.previewToken});
+  const restored=(await sync.status()).providers.find(x=>x.id==='example');assert.equal(restored.synced,true);assert.equal(restored.modelDetails.find(x=>x.id==='alpha').routeSynced,true);assert.equal(readFileSync(f.desktop,'utf8'),original)
  }finally{f.dispose()}
 })
 test('Desktop 能力补充只修改来源模型，不自动写入 Headless；过期令牌必须拒绝',async()=>{

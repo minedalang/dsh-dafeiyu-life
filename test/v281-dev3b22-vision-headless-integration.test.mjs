@@ -73,7 +73,7 @@ test('3b.22 文字验证/同步/声明修改刷新真实图片状态；不允许
  assert.match(js,/await loadHeadlessModels\(\);const setupState=await loadFirstStart\(\);[^\n]*if\(!platformSettingsUnavailable\(\)\)await loadDshVisionStatus\(\)\.catch/)
  assert.match(js,/await loadHeadlessModels\(\);await loadDshVisionStatus\(\);syncMessage/)
  assert.match(js,/verifyButton\.disabled=mobileViewOnly\|\|!routeSynced/)
- assert.match(js,/routeSynced=detail\.routeSynced===true\|\|p\.synced===true/)
+ assert.match(js,/routeSynced=p\.kind==='registered'\|\|\(detail\.routeSynced\?\?p\.synced\)===true/)
  assert.doesNotMatch(js,/verifyButton\.disabled=mobileViewOnly;verifyButton\.title/)
  assert.match(js,/const seq=\+\+dshVisionStatusRequestSeq/)
  assert.match(js,/if\(seq!==dshVisionStatusRequestSeq\)return null/)
