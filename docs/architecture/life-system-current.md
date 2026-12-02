@@ -1,5 +1,7 @@
 # 2.8.3 现行入口
 
+> **2.8.4 候选（主 Session 压缩）：** `main-session-bridge.mjs` 复用原维护 tick，`main-session-compaction.mjs` 只针对真实绑定、在线且空闲的 Agent，使用宿主 `tokenMeter.measure(session)` 与对应 preset `compactNow(agent, signal)`。默认 100,000 Token，可关闭；按历史版本去重，尝试间隔 5 分钟；原生服务缺失则降级，不自行改写宿主会话。实际宿主兼容性及前后 Token 待实机验收。独立记忆、隐私、Life 决策和外发门禁不变。
+
 > **2.8.4 候选（共享资料进程互斥）：** `index.js` 在 `originalStateDir` 后、任何恢复状态修复及业务初始化前调用 `claimSharedInstance`，锁位于原始根目录外侧，不随核心资料替换或分盘移动。复用持久文件锁的排他创建、PID 存活与串行回收；进程未退出不交接，未知所有者不删除。被拒实例仅注册 owner 同源状态提示，无 Life、工具、Python/MCP、配置或迁移操作；原停机维护门禁保留。只覆盖同一原始 DSH_HOME 的新版启动链，旧版及不同 DSH_HOME 不受此锁协调；Windows 双开验收待完成。
 
 > dev.186：LifeMemoryGateway 的 `bili-life` 公开回忆按当前已核验账号、清晰公开事件及相关性跨联系人检索；回忆投影区分当前交流对象与其他观众（当时关系，非授权）。词法和语义候选共享门禁；私信、主人私密、归档、遗忘、账号及外发边界不变。无查询的普通回忆保留当前对象回退。
