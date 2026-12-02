@@ -187,7 +187,7 @@ test('首次设置主 Session 入口不跳回欢迎页：允许配置但隐藏�
   assert.match(js,/if\(!tabAvailable\(tab\)\)tab='firststart'/)
   assert.match(js,/if\(tab==='firststart'\)return true/)
   assert.match(js,/if\(\['home','models','life','reports'\]\.includes\(tab\)\)return true/)
-  assert.match(js,/const loadHome=async\(\)=>\{\s*if\(platformSettingsUnavailable\(\)\)\{await loadMainSession\(\{setupOnly:true\}\);return;/)
+  assert.match(js,/const loadHome=async\(pageScope=null\)=>\{pageScope\?\.check\(\);\s*if\(platformSettingsUnavailable\(\)\)\{await loadMainSession\(\{setupOnly:true\},pageScope\);return;/)
   assert.match(js,/if\(setupOnly\)return;/)
   assert.match(page,/#panel-home\[data-setup-only="true"\] #main-session-test/)
   assert.match(server,/req\.method==='GET' && path==='\/api\/bili-duty\/main-session'/)

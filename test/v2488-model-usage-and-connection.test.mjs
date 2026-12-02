@@ -75,7 +75,7 @@ test('页面每个当前模型都有调用统计和独立测试按钮，旧路�
   }
   assert.doesNotMatch(html,/id="models-ownerDmAgent-test"/)
   assert.match(server,/task==='ownerDmAgent'\) throw Error\('该独立模型路由已退役/)
-  assert.match(ui,/await request\('\/model-usage'\)/)
+  assert.match(ui,/await request\('\/model-usage',undefined, \{pageScope\}\)/)
   assert.match(ui,/await request\('\/model-test',\{task\}\)/)
   assert.match(server,/path === '\/api\/bili-duty\/model-test'/)
   assert.match(server,/path === '\/api\/bili-duty\/model-usage'/)

@@ -14,7 +14,7 @@ test('settings UI shows counts and reasons without another model',()=>{
   for(const phrase of ['今日 @ 诊断']) assert.ok(html.includes(phrase),phrase)
   for(const phrase of ['尝试 @','未 @','AI 决定不 @']) assert.ok(ui.includes(phrase),phrase)
   assert.ok(html.includes('尝试 @ 不保证 B站 一定通知送达'))
-  assert.ok(ui.includes("request('/mention-diagnostics')"))
+  assert.ok(ui.includes("request('/mention-diagnostics',undefined, {pageScope})"))
 })
 test('tool no longer returns verbose AI-facing mention decision, but preserves receipt',()=>{
   assert.ok(py.includes('return _result(out, bvid, rpid, mention_diagnostic)'))

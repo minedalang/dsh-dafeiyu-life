@@ -108,7 +108,7 @@ test('灾难恢复账号向导按凭据、待确认、重启和复核真实状�
  const {runInNewContext}=await import('node:vm')
  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
  const client=readFileSync(new URL('../client.js',import.meta.url),'utf8')
- const web=js.slice(js.indexOf('  const loadBiliAccount=async()=>{'),js.indexOf("  $('bili-account-refresh')"))
+ const web=js.slice(js.indexOf('  const loadBiliAccount=async(pageScope=null)=>{'),js.indexOf("  $('bili-account-refresh')"))
  const native=client.slice(client.indexOf('      const nativeAccountRecovery = () => {'),client.indexOf('      const onFavToday'))
  const h=(type,props,...children)=>({type,props,children}),flatten=x=>x==null?'':typeof x==='object'?x.children.map(flatten).join(' '):String(x)
  const states=[

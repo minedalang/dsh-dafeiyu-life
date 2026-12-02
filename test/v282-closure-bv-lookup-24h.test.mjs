@@ -64,7 +64,7 @@ test('Required embedding gate preserves lexical retrieval fallback; neural graph
   assert.match(index,/必需本地语义模型不可用/)
   assert.match(retriever,/if\(!semanticAvailable\(\)\)return fallback/)
   assert.match(ui,/mask\.hidden=ready===true/)
-  assert.match(ui,/if\(!localEmbeddingEnabled\)\{void refreshNeuralActivation\(\);return\}/)
+  assert.match(ui,/if\(!localEmbeddingEnabled\)\{void refreshNeuralActivation\(undefined,pageScope\)\.catch\(.*?\);return\}/)
   assert.doesNotMatch(ui,/\$\('main-session-history-(?:query|search)'\)\.disabled=ready!==true/)
   assert.match(index,/const exactVideoQuery=\/\^BV\[0-9A-Za-z\]\{10\}\$\//)
 })

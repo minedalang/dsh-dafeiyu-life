@@ -65,7 +65,7 @@ test('新的子页位于生活与成长下，旧表达规则保持原位置；�
   assert.match(js,/sessionStorage\.setItem\(sandboxStorageKey/)
   assert.match(js,/sandboxTimer=setInterval/)
   assert.match(js,/sandboxBusy/)
-  assert.match(js,/personality:async\(\)=>/)
+  assert.match(js,/personality:async s=>/)
   assert.match(js,/growth:growthList/)
   assert.match(index,/url\.searchParams\.get\('step'\)/)
   assert.match(index,/personalityEvolution\.simulate\(raw===null\?12:Number\(raw\)\)/)

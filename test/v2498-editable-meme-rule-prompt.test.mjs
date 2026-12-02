@@ -25,7 +25,7 @@ test('规则维护提示词清洗控制字符并限制长度',()=>{
 test('管理中心可编辑/保存/恢复提示词，服务端用已保存提示词并对正文日志脱敏',()=>{
   const html=read('lib/management-console.html'),ui=read('lib/management-console.js'),server=read('index.js')
   for(const id of ['meme-rule-ai-prompt','meme-rule-ai-prompt-save','meme-rule-ai-prompt-reset','meme-rule-ai-prompt-status'])assert.ok(html.includes(`id="${id}"`))
-  assert.match(ui,/request\('\/comment-meme-rules\/ai-prompt-default'\)/)
+  assert.match(ui,/request\('\/comment-meme-rules\/ai-prompt-default',undefined, \{pageScope\}\)/)
   assert.match(ui,/request\('\/config',isDefault\?/)
   assert.match(ui,/提示词有未保存修改/)
   assert.match(server,/memeRulesPrompt: z\.string\(\)/)

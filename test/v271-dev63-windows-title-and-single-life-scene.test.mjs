@@ -63,7 +63,7 @@ test('Fish Life is the only animated fish and the one live status container',()=
  assert.match(shared,/FISH LIFE · 管理中心/)
  assert.doesNotMatch(panel,/src="\/api\/bili-duty\/life-character\.png"/)
  assert.match(shared,/aria-live="polite"/)
- assert.match(js,/setInterval\(\(\)=>\{void reconcileVisibleLife\(\);void refreshPluginStatus\(\{background:true\}\);if\(active==='backup'&&!document\.hidden\)void pollStorageCancellation\(\)\},4000\)/)
+ assert.match(js,/setInterval\(\(\)=>\{if\(!navigationScope\?\.loading\)void reconcileVisibleLife\(\);void refreshPluginStatus\(\{background:true\}\);if\(active==='backup'&&!document\.hidden\)void pollStorageCancellation\(\)\},4000\)/)
  assert.match(js,/Promise\.all\(\[refreshLiveNow\(\),loadLifeIntegration\(\),loadUnifiedLifeSettings\(\)\]\)/)
  assert.doesNotMatch(js,/\$\('life-now-refresh'\)/)
 })
