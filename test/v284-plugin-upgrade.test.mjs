@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,mkdirSync,writeFileSync,rmSync,symlinkSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {Readable} from 'node:stream'
 import {createPluginUpgrade,findUpgradeProfile} from '../lib/plugin-upgrade.mjs'
 const name='dsh-dafeiyu-life',old='2.8.3',target='2.8.4'
 const settle=()=>new Promise(resolve=>setImmediate(resolve))
@@ -79,4 +81,57 @@ test('already verified historical receipt from the previous candidate stays idle
  assert.equal(run.status().phase,'idle');assert.equal(readFileSync(receiptFile,'utf8'),historical)
  run.start({target:next,source:'npm'});await settle();assert.equal(run.status().phase,'restart-required')
  assert.equal(f.make(()=>assert.fail(),{current:next}).status().phase,'idle')
+})
+
+
+test('old local candidate upgrade receipt retires only after a confirmed registry check, with history preserved',async t=>{
+ const f=fixture(t),current='2.8.4-rc.1',candidate='2.8.4-rc.2',receiptFile=join(f.stateDir,'plugin-upgrade-desktop.json')
+ f.put('desktop',current)
+ // Old updater did not persist its successful runtime observation; after
+ // manually reinstalling rc.1 the old rc.2 receipt appears as a failure.
+ writeFileSync(receiptFile,JSON.stringify({phase:'restart-required',target:candidate,from:current,instance:'old-host',completed:3,exitCode:0}))
+ const run=f.make(async()=>{f.put('desktop',target);return 0},{current})
+ assert.equal(run.status().phase,'failed');assert.equal(run.status().reason,'version-mismatch')
+ const unchanged=readFileSync(receiptFile,'utf8')
+ for(const check of [{latest:'',hasNew:false,source:'npm'},{latest:candidate,hasNew:true,source:'npm'},{latest:old,hasNew:false,source:'github'}])assert.equal(run.reconcileUnavailable(check),false)
+ assert.equal(readFileSync(receiptFile,'utf8'),unchanged)
+ assert.equal(run.reconcileUnavailable({latest:old,hasNew:false,source:'npm'}),true)
+ assert.equal(run.status().phase,'idle')
+ const retired=JSON.parse(readFileSync(receiptFile,'utf8'))
+ assert.equal(retired.phase,'dismissed');assert.equal(retired.previousPhase,'restart-required');assert.equal(retired.reason,'version-mismatch');assert.equal(retired.target,candidate);assert.equal(retired.exitCode,0);assert.equal(retired.checkedLatest,old);assert.equal(retired.appliedInstance,undefined)
+ assert.equal(f.make(()=>assert.fail(),{current}).status().phase,'idle')
+ run.start({target,source:'npm'});await settle();assert.equal(run.status().phase,'restart-required');assert.equal(f.make(()=>assert.fail(),{current:target}).status().phase,'idle')
+})
+
+test('registry check cannot retire a live upgrade, a disk mismatch, or a GitHub receipt',async t=>{
+ const f=fixture(t),receiptFile=join(f.stateDir,'plugin-upgrade-desktop.json'),check={latest:old,hasNew:false,source:'npm'}
+ let release
+ const run=f.make(async()=>{await new Promise(r=>release=r);return 0})
+ run.start({target,source:'npm'});assert.equal(run.reconcileUnavailable(check),false);release();await settle()
+ assert.equal(run.status().phase,'failed');assert.equal(run.reconcileUnavailable(check),false,'same instance failure stays visible')
+ f.put('desktop',target)
+ const mismatch=f.make(()=>assert.fail());assert.equal(mismatch.reconcileUnavailable(check),false);assert.equal(mismatch.status().phase,'failed')
+ f.put('desktop',old)
+ writeFileSync(receiptFile,JSON.stringify({phase:'failed',target,from:old,source:'github',reason:'cli-exit',instance:'old-host'}))
+ const github=f.make(()=>assert.fail());assert.equal(github.reconcileUnavailable(check),false);assert.equal(github.status().phase,'failed')
+})
+
+test('real authenticated update route retires the old receipt only after a successful fresh no-update check',async t=>{
+ const f=fixture(t),root=fileURLToPath(new URL('../',import.meta.url)),current=JSON.parse(readFileSync(join(root,'package.json'),'utf8')).version,candidate='99.0.0'
+ rmSync(f.dir('desktop'),{recursive:true});symlinkSync(root,f.dir('desktop'),process.platform==='win32'?'junction':'dir')
+ const receiptFile=join(f.stateDir,'plugin-upgrade-desktop.json')
+ writeFileSync(receiptFile,JSON.stringify({phase:'restart-required',target:candidate,from:current,instance:'old-host',completed:3,exitCode:0}))
+ let remote='',handler,fetches=0;const cleanups=[],originalFetch=globalThis.fetch
+ globalThis.fetch=async url=>{assert.equal(String(url),'https://registry.npmjs.org/dsh-dafeiyu-life/latest');fetches++;if(!remote)throw Error('offline');return {ok:true,json:async()=>({version:remote})}}
+ t.after(()=>{for(const fn of cleanups.reverse())try{fn()}catch{};globalThis.fetch=originalFetch})
+ const {apply}=await import('../index.js')
+ apply({get:k=>k==='dshHomePath'?(...p)=>join(f.home,...p):undefined,agents:{list:()=>[]},logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:fn=>{const r=fn();if(typeof r==='function')cleanups.push(r);else if(r?.dispose)cleanups.push(()=>r.dispose());return r},settings:{describe(){return []}}},{})
+ const call=async(path,origin='http://127.0.0.1:8011')=>{const req=Readable.from([]);req.method='GET';req.url='/api/bili-duty/'+path;req.headers={host:'127.0.0.1:8011',origin};let status=200,payload='';await handler(req,{writeHead(x){status=x},end(x){payload=String(x||'')}});return {status,data:JSON.parse(payload)}}
+ assert.equal((await call('upgrade')).data.phase,'failed')
+ assert.equal((await call('update?source=npm&refresh=1','https://outside.invalid')).status,403);assert.equal(fetches,0)
+ assert.equal((await call('update?source=npm')).data.ok,false);assert.equal((await call('upgrade')).data.phase,'failed')
+ remote=candidate;assert.equal((await call('update?source=npm&refresh=1')).data.hasNew,true);assert.equal((await call('upgrade')).data.phase,'failed')
+ remote=old;assert.equal((await call('update?source=npm')).data.hasNew,true,'cached higher version cannot clear receipt');assert.equal((await call('upgrade')).data.phase,'failed')
+ assert.equal((await call('update?source=npm&refresh=1')).data.hasNew,false);assert.equal((await call('upgrade')).data.phase,'idle')
+ assert.equal(JSON.parse(readFileSync(receiptFile,'utf8')).phase,'dismissed')
 })
