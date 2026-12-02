@@ -9065,9 +9065,15 @@ logger:{warn:m=>log('社交意图：'+m)}
   // Opaque per-load marker distinguishes running code even when rc.1 is unchanged.
   const compactionRuntime={protocol:2,version:loadedPluginVersion,instance:randomUUID()}
   const mainSessionCompactor = createMainSessionCompactor({
-    getPolicy:()=>({id:cfg.mainSessionId,enabled:cfg.mainSessionAutoCompactEnabled,
-      threshold:cfg.mainSessionAutoCompactTokens,allowed:cfg.masterEnabled===true&&integrationAvailable()&&
-        sessionIntegration.getCapabilities()?.persona===true&&!semanticRuntimeClosing&&!disasterPending()&&!migrationPending()}),
+    getPolicy:()=>{
+      // Recheck effective configuration on each maintenance tick and after
+      // asynchronous metering; do not depend on management-page polling.
+      const project=allowed=>({id:cfg.mainSessionId,enabled:cfg.mainSessionAutoCompactEnabled,
+        threshold:cfg.mainSessionAutoCompactTokens,allowed})
+      try{refreshCfg();return project(cfg.masterEnabled===true&&integrationAvailable()&&
+        sessionIntegration.getCapabilities()?.persona===true&&!semanticRuntimeClosing&&!disasterPending()&&!migrationPending())}
+      catch{return project(false)}
+    },
     getAgent:()=>mainSessionBridge?.boundLiveAgent(),
     getServices:agent=>resolveMainSessionCompactionServices(ctx,agent),
   })
