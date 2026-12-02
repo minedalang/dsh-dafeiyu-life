@@ -92,7 +92,7 @@ test('Life 续行在不同决策轮次使用同账号同 BV 的短期公开讨�
 })
 test('模型配置指南不会把高频 Life 行为决策误推荐为昂贵的强推理档',()=>{
  const page=src('lib/management-console.html')
- const guide=page.match(/<div class="settings-section" id="models-role-guide">([\s\S]*?)<h4 class="model-role-group">/)
+ const guide=page.match(/<div class="settings-section" id="models-role-guide">([\s\S]*?)<dialog class="model-config-dialog" id="model-dialog-behaviorDecision"/)
  assert.ok(guide)
  assert.match(guide[1],/高频决策重视成本/)
  assert.doesNotMatch(guide[1],/行为决策.*适合较强的推理模型/)

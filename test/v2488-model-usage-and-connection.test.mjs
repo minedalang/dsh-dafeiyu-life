@@ -6,6 +6,8 @@ import {join} from 'node:path'
 import {recordModelTask,readModelTaskUsage,MODEL_TASKS} from '../lib/model-task-usage.mjs'
 import {HEADLESS_DENY_TOOLS,writeSecureHeadlessOverlay,assertSafeHeadlessLaunch} from '../lib/headless-security.mjs'
 import {allowedPath} from '../lib/data-backup.mjs'
+import {resolveHostModelRoute} from '../lib/host-model-call.mjs'
+import {withDefaultModelEffort} from '../lib/model-routing.mjs'
 const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8')
 
 test('六种模型任务写入独立计数，重复任务多次计数，未产生过的任务显示暂无记录',()=>{
@@ -81,7 +83,7 @@ test('页面每个当前模型都有调用统计和独立测试按钮，旧路�
   const testing=server.slice(start,end)
   assert.doesNotMatch(testing,/recordModelTask\(/)
   assert.doesNotMatch(testing,/modelTestNextAt/)
-  assert.match(testing,/assertVerifiedHeadless\(args,overlay,\{kind:'model-test',stateDir\},task\)/)
+  assert.match(testing,/assertVerifiedHeadless\(args,overlay,\{kind:'model-test',stateDir\},task==='video'\?'main':task\)/)
   assert.match(testing,/DAFEIYU_MODEL_TEST_OK/)
   assert.match(html,/连接测试只检查能否访问模型，图片理解是否正确请用下方原图验收/)
   assert.match(html,/连接测试可能产生费用，不计入统计/)
@@ -95,7 +97,7 @@ test('同一模型两次顺序连接测试不设隐藏冷却，仍拒绝并行�
   assert.doesNotMatch(connectionTest,/modelTestNextAt|至少间隔 60 秒|Date\.now\(\)\s*<\s*next/)
   assert.match(connectionTest,/if \(modelTestBusy\) throw Error\('已有模型测试在运行/)
   assert.match(connectionTest,/finally \{ modelTestBusy=false \}/)
-  assert.match(ui,/finally \{button\.disabled=false;\}/)
+  assert.match(ui,/finally \{button\.disabled=mobileViewOnly\|\|/)
 })
 
 test('真实连接测试可连续成功两次，未完成时仍拒绝第二次并行调用',async()=>{
@@ -104,24 +106,24 @@ test('真实连接测试可连续成功两次，未完成时仍拒绝第二次�
   const end=source.indexOf('// Host-only model-call telemetry.',start)
   assert.ok(start>=0&&end>start)
   const functionSource=source.slice(start,end)
-  const create=new Function('deps',`const {MODEL_TASKS,refreshCfg,hostModel,hostText,cfg}=deps; let modelTestBusy=false; ${functionSource};return testConfiguredModel;`)
+  const create=new Function('deps',`const {MODEL_TASKS,refreshCfg,hostModel,hostText,cfg,resolveHostModelRoute,withDefaultModelEffort,hostSelection,resolveDsh}=deps; let modelTestBusy=false; ${functionSource};return testConfiguredModel;`)
   let calls=0
-  const testModel=create({MODEL_TASKS:['interaction'],refreshCfg:()=>{},hostModel:()=>({}),cfg:{},hostText:async()=>{
+  const testModel=create({resolveHostModelRoute,withDefaultModelEffort,hostSelection:()=>({provider:'demo',model:'text'}),MODEL_TASKS:['interaction'],refreshCfg:()=>{},hostModel:()=>({}),cfg:{},hostText:async()=>{
     calls++;return 'DAFEIYU_MODEL_TEST_OK'
   }})
-  assert.equal((await testModel('interaction')).ok,true)
-  assert.equal((await testModel('interaction')).ok,true)
+  assert.equal((await testModel('interaction')).routeKind,'host')
+  assert.equal((await testModel('interaction')).provider,'demo')
   assert.equal(calls,2,'第二次必须实际发出新的模型调用，而不是命中冷却或缓存')
   let finish
   const waiting=new Promise(resolve=>{finish=resolve})
-  const busyModel=create({MODEL_TASKS:['interaction'],refreshCfg:()=>{},hostModel:()=>({}),cfg:{},hostText:()=>waiting})
+  const busyModel=create({resolveHostModelRoute,withDefaultModelEffort,hostSelection:()=>({provider:'demo',model:'text'}),MODEL_TASKS:['interaction'],refreshCfg:()=>{},hostModel:()=>({}),cfg:{},hostText:()=>waiting})
   const pending=busyModel('interaction')
   await assert.rejects(busyModel('interaction'),/已有模型测试在运行/)
   finish('DAFEIYU_MODEL_TEST_OK')
   assert.equal((await pending).ok,true)
   assert.equal((await busyModel('interaction')).ok,true)
   let attempts=0
-  const retryAfterError=create({MODEL_TASKS:['interaction'],refreshCfg:()=>{},hostModel:()=>({}),cfg:{},hostText:async()=>{
+  const retryAfterError=create({resolveHostModelRoute,withDefaultModelEffort,hostSelection:()=>({provider:'demo',model:'text'}),MODEL_TASKS:['interaction'],refreshCfg:()=>{},hostModel:()=>({}),cfg:{},hostText:async()=>{
     if(++attempts===1)throw Error('502 Bad Gateway')
     return 'DAFEIYU_MODEL_TEST_OK'
   }})
@@ -129,6 +131,14 @@ test('真实连接测试可连续成功两次，未完成时仍拒绝第二次�
   assert.equal((await retryAfterError('interaction')).ok,true)
   assert.equal(attempts,2,'首次失败后不得隐性冷却，必须允许用户主动重试')
 })
+
+test('视频和远程视觉复测不能误用宿主连接',async()=>{
+ const source=read('index.js');const functionSource=source.slice(source.indexOf('async function testConfiguredModel('),source.indexOf('// Host-only model-call telemetry.'));
+ const create=new Function('deps',`const {MODEL_TASKS,refreshCfg,hostModel,hostText,cfg,resolveDsh}=deps;let modelTestBusy=false;${functionSource};return testConfiguredModel;`);
+ let hostCalls=0;const run=create({MODEL_TASKS:['video','vision'],refreshCfg:()=>{},hostModel:()=>({}),hostText:async()=>{hostCalls++;return 'DAFEIYU_MODEL_TEST_OK'},cfg:{},resolveDsh:()=>({missing:true})});
+ for(const task of ['video','vision'])await assert.rejects(run(task),/DSH 命令不可用/);
+ assert.equal(hostCalls,0);
+});
 
 test('视频、Life 决策、互动、反思、记忆检索等均独立记录；Python 子进程也记录',()=>{
   const server=read('index.js'),mcp=read('vendor/bilibili-mcp/mcp_server.py'),vision=read('lib/vision_dsh.py')

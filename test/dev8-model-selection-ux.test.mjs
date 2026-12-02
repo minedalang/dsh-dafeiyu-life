@@ -43,7 +43,7 @@ function ui(wizardMounted=''){
   ]
   const snippet=js.slice(js.indexOf('  const modelRouteControls='),js.indexOf('  const loadInteractionContextUsage='))
   let feedback=''
-  const controls=runInNewContext(`(()=>{${snippet}\nreturn {renderModelDropdowns,updateRouteDescription,applyDefaultModelToAllRoutes,refreshWizardVerifiedChoices}})()`,{
+  const controls=runInNewContext(`(()=>{${snippet}\nreturn {renderModelDropdowns,updateRouteDescription,previewDefaultModelChange,refreshWizardVerifiedChoices,effectiveModelForm,backgroundState,refreshModelRouteStatus}})()`,{
     modelDefs,wizardMounted,wizardReflectionFollowsDefault:true,headlessProviders:catalog,headlessCurrentCatalog:catalog,headlessDefaultModel:{provider:'claude',model:'sonnet'},mobileViewOnly:false,
     $,
     window:{addEventListener:()=>{}}, // The model-page scope now includes the Whisper install poll cleanup.
@@ -69,8 +69,9 @@ test('实际模型目录生成明确的默认模型与独立任务下拉框',()=
  assert.equal($('models-default-provider').value,'claude')
  assert.equal($('models-default-model').value,'sonnet')
  assert.equal($('models-default-effort').value,'medium')
- assert.equal($('model-videoModelProvider').value,'claude')
- assert.equal($('model-videoModelId').value,'sonnet')
+ assert.equal($('model-videoModelProvider').value,'')
+ assert.equal($('model-videoModelId').value,'')
+ assert.equal(controls.effectiveModelForm('video').model,'sonnet')
  const ids=['models-default-provider','model-videoModelProvider','model-interactionModelProvider',
    'model-dailyDynamicModelProvider','model-behaviorDecisionModelProvider',
    'model-mainSessionReflectionModelProvider','model-visionModelProvider',
@@ -101,20 +102,24 @@ test('历史 Provider 回填在默认及全部任务下拉中均保持可见，�
  assert.equal($('model-interactionModelProvider').value,'backup-gateway');
  assert.equal($('model-interactionModelId').value,'backup-model');
 })
-test('一键同步全部八项任务，同时重置思考深度',()=>{
- const {$,controls}=ui();controls.renderModelDropdowns({})
+test('更改默认模型只影响继承项，保留独立任务和思考设置',()=>{
+ const {$,controls}=ui();controls.renderModelDropdowns({videoModelProvider:'claude',videoModelId:'haiku',interactionModelProvider:'claude',interactionModelId:'sonnet'});
+ $('model-videoReasoningEffort').value='high';$('models-vision-mode').value='independent_native';
  $('models-default-provider').value='deepseek-official';$('models-default-provider').trigger('change')
  $('models-default-model').value='v4-pro';$('models-default-model').trigger('change')
- for(const group of ['video','interaction','dailyDynamic','behaviorDecision','reflection','vision','memeRules']){
-  const def=group==='reflection'?'mainSessionReflection':group
-  assert.equal($('model-'+def+'ModelProvider').value,'deepseek-official',group)
-  assert.equal($('model-'+def+'ModelId').value,'v4-pro',group)
-  assert.equal($('model-'+def+'ReasoningEffort').value,'',group)
- }
- assert.equal($('main-memory-model-provider').value,'deepseek-official')
- assert.equal($('main-memory-model-id').value,'v4-pro')
- assert.equal($('main-memory-model-effort').value,'')
-})
+ assert.equal(controls.effectiveModelForm('video').model,'haiku');assert.equal($('model-videoReasoningEffort').value,'high');
+ assert.equal(controls.effectiveModelForm('behaviorDecision').model,'sonnet');assert.equal(controls.effectiveModelForm('reflection').model,'v4-pro');
+ assert.equal(controls.effectiveModelForm('memory').model,'v4-pro');assert.equal($('main-memory-model-provider').value,'');
+ assert.equal($('models-vision-mode').value,'independent_native');
+ assert.equal($('model-default-preview-rows').children.length,8);
+});
+test('后台状态按实际模型区分，历史目录不冒充验证',()=>{
+ const {controls,catalog}=ui();catalog[0].synced=true;catalog[0].modelDetails=[{id:'sonnet',routeSynced:false}];
+ assert.equal(controls.backgroundState('claude','haiku'),'后台文字已验证');
+ assert.equal(controls.backgroundState('claude','sonnet'),'未同步或后台配置不同');
+ assert.equal(controls.backgroundState('deepseek-official','flash'),'后台文字待验证');
+ assert.match(controls.backgroundState('legacy','foo'),/未验证/);
+});
 
 test('首次默认模型只显示可验证路线，选择不会批量覆盖历史独立配置',()=>{
  const {$,controls}=ui('defaults');controls.renderModelDropdowns({videoModelProvider:'legacy',videoModelId:'old-video'});
@@ -133,3 +138,19 @@ test('文字模型引导继续验证第二个 Provider 后保留待保存默认�
  assert.equal($('models-default-model').value,'haiku');assert.equal($('models-default-effort').value,'high');
  $('models-default-provider').value='deepseek-official';$('models-default-provider').trigger('change');assert.deepEqual($('models-default-model').children.map(x=>x.value),['','v4-pro']);
 });
+
+ test('专用模型弹窗保留原表单唯一性及快捷跳转，配置按钮按任务定位',()=>{
+ const groups=['behaviorDecision','video','interaction','dailyDynamic','reflection','vision','memeRules','memory'];
+ for(const g of groups){
+  const start=html.indexOf('id="model-dialog-'+g+'"');assert.ok(start>0,g);
+  const end=html.indexOf('</dialog>',start);const body=html.slice(start,end);
+  assert.ok(body.includes('id="models-'+g+'"'),g);assert.ok(body.includes('data-model-dialog-save'),g);
+  assert.equal(html.split('id="models-'+g+'"').length,2,g);
+ }
+ assert.match(js,/const dialog=element\.closest\?\.\('\.model-config-dialog'\)/);
+ assert.match(js,/destination==='models'&&destination===active\?undefined:switchTab\(destination\)/);
+ assert.match(js,/\$\('models-save'\)\.click\(\)/);
+ assert.match(js,/data-model-dialog-status/);
+ const {$,controls}=ui();controls.renderModelDropdowns({});controls.refreshModelRouteStatus();
+ assert.deepEqual($('model-default-preview-rows').children.map(row=>row.children[2].dataset.modelDialogOpen).sort(),groups.sort());
+ });
