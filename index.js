@@ -905,6 +905,12 @@ function reportMeta() {
     try { ctx.logger?.info?.(`[bili-duty] ${msg}`) } catch { /* 没有 logger 就算了 */ }
   }
 
+  const lifeDiagnosticFailures=new Map()
+  const readLifeDiagnostic=(key,read,fallback)=>{
+    try{const value=read();lifeDiagnosticFailures.delete(key);return value}
+    catch(e){const message=String(e?.message||e).slice(0,80);if(lifeDiagnosticFailures.get(key)!==message){lifeDiagnosticFailures.set(key,message);log('Life 可信回执诊断暂不可用：'+key+'：'+message)}return fallback}
+  }
+
   // 宿主依赖是从哪儿取的（桌面版那次事故的排查看这里：duty.log 里会写明白）
   for (const n of hostDeps.notes) log(n)
 
@@ -12310,13 +12316,13 @@ logger:{warn:m=>log('社交意图：'+m)}
         // Current verified account only. A missing/unsafe lifecycle ledger
         // must not block the original watched/comment timeline.
         let videoRounds=[],lifeDecisions=[],episodeRows=[],explorationEvidence=[]
-        try{if(trustedLifeAccountTag()){
-          const ledger=lifeAgentEvents?.status()
+        if(trustedLifeAccountTag()){
+          const ledger=readLifeDiagnostic('事件',()=>lifeAgentEvents?.status(),null)
           videoRounds=ledger?.recentVideoRounds||[]
           lifeDecisions=ledger?.timeline||[]
-          episodeRows=universalLifeEpisodes?.list({limit:20,includeClosed:true})||[]
-          explorationEvidence=lifeOpportunities?.timelineEvidence({days,limit:300})||[]
-        }}catch(e){log('Life 可信回执诊断暂不可用：'+String(e?.message||e).slice(0,80))}
+          episodeRows=readLifeDiagnostic('经历',()=>universalLifeEpisodes?.list({limit:20,includeClosed:true})||[],[])
+          explorationEvidence=readLifeDiagnostic('契机',()=>lifeOpportunities?.timelineEvidence({days,limit:300})||[],[])
+        }else lifeDiagnosticFailures.clear()
         const watchSnapshot=ownedSelectionSnapshot({includeOwnerWatches:true})
         const watched=watchSnapshot.ok===true?watchSnapshot.rows:[]
         const rows=buildLifeTimeline({watched,ownerWatches:watchSnapshot.ownerWatches||[],videoRounds,lifeDecisions,comments,emotionHistory:emotion.history,relationshipRows:relationships,episodes:episodeRows,explorationEvidence,days,limit:160})

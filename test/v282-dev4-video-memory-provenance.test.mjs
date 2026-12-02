@@ -104,7 +104,7 @@ test('dev.4 旧来源不伪造可信视觉凭据，未来深层详情不被当�
 test('未来设计明确推迟，2.8.3 现行范围与发布门禁分离',()=>{
  const roadmap=readFileSync(new URL('../docs/ROADMAP.md',import.meta.url),'utf8')
  const proposal=readFileSync(new URL('../docs/architecture/future-layered-memory-progressive-recall-proposal.md',import.meta.url),'utf8')
- assert.match(roadmap,/待单独排期（2\.8\.2 之后）/)
+ assert.match(roadmap,/2\.9\.5[^\n]*本地多记忆档案[^\n]*规划/)
  assert.match(roadmap,/2\.8\.3 的实际实现及未完成验收/)
  assert.match(readFileSync(new URL('../docs/release/2.8.3-release-checklist.md',import.meta.url),'utf8'),/releaseReady:false|releaseReady:true/)
  for(const name of ['2.9.0','通用深浅分层回忆','仅静态预告页，真实 API 未实施'])assert.ok(roadmap.includes(name))
