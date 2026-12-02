@@ -70,13 +70,14 @@ test('记忆副本严格单向衰减，FTS 索引不能泄漏失去的 BV、细�
  assert.ok(readFileSync(join(dir,'life-memory','archive','2026-10.jsonl'),'utf8').includes('独角鲸'))
 }))
 
-test('检索前按已核实 UID 限权，混合 FTS 候选和 ID 二次校验不跨用户、不读当前来信',()=>withMemory(({gate})=>{
+test('混合 FTS 与 ID 复核允许同账号公开互动跨联系人，不读当前来信或未认证范围',()=>withMemory(({gate})=>{
  gate.recordEvents([social('101','1234','咱们的公开暗号是波浪糖'),social('202','2345','秘密说了珊瑚月亮')])
- assert.ok(gate.recall({query:'波浪糖',domain:'bili-life',role:'stranger',actorUid:'202'}).every(x=>!x.summary.includes('波浪糖')))
- assert.deepEqual(gate.semanticCandidates({query:'波浪糖',domain:'bili-life',role:'friend',actorUid:'202'}).filter(e=>e.summary.includes('波浪糖')),[])
+ assert.ok(gate.recall({query:'波浪糖',domain:'bili-life',role:'stranger',actorUid:'202'}).some(x=>/另一位观众.*波浪糖/.test(x.summary)))
+ assert.equal(gate.semanticCandidates({query:'波浪糖',domain:'bili-life',role:'friend',actorUid:'202'}).filter(e=>e.summary.includes('波浪糖')).length,1)
  const own=gate.semanticCandidates({query:'波浪糖',domain:'bili-life',role:'stranger',actorUid:'101'})
- assert.equal(own.length,1)
- assert.deepEqual(gate.semanticCandidates({ids:own.map(x=>x.id),domain:'bili-life',role:'friend',actorUid:'202'}),[])
+ assert.equal(own.length,2)
+ const target=own.find(x=>x.summary.includes('波浪糖'))
+ assert.match(gate.semanticCandidates({ids:[target.id],domain:'bili-life',role:'friend',actorUid:'202'})[0].summary,/另一位观众.*波浪糖/)
  assert.deepEqual(gate.recall({query:'',domain:'bili-life',role:'owner',actorUid:'101',excludeEventKey:`social:101:${BV}:1234`}),[])
  for(const invalid of ['101 OR 1=1','../101','',null])assert.deepEqual(gate.semanticCandidates({query:'',domain:'bili-life',role:'friend',actorUid:invalid}),[])
 }))
