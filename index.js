@@ -12878,6 +12878,14 @@ logger:{warn:m=>log('社交意图：'+m)}
           log('设置：' + k + ' 收到空值，但当前不是空的 ⇒ 已忽略（要清空请用「清空」按钮）')
         }
       }
+      // Configuration UX: do not replace a working video route with an unverified one.
+      // Existing invalid routes remain editable/recoverable; unrelated saves are not blocked.
+      if(sessionIntegration.getCapabilities()?.platform===true && ['videoModelProvider','videoModelId','pluginDefaultModelProvider','pluginDefaultModelId'].some(k=>Object.hasOwn(patch,k))){
+        const before=headlessSelection('main'),after=headlessSelection('main',{...cfg,...patch})
+        if(before.provider!==after.provider||before.model!==after.model){
+          try {headlessSync.assertReady(after)} catch(e){return sendJson(res,400,{ok:false,error:'视频 Agent 模型尚未就绪：'+String(e?.message||e)})}
+        }
+      }
       // ⭐ 范围钳制 + 两份都写（config.json / DSH 原生设置页），统一走 persistCfg —— 见文件上方
       // ⭐ 私信那两个字段的合法值（2026-10-17 摘 PR #9；其余范围钳制统一在 persistCfg 里）
       if ('peakWindows' in patch) {

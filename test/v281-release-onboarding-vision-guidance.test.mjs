@@ -169,6 +169,10 @@ test('顶部提示栏按三种真实用户状态展示正确动作，不让新�
   assert.equal(element('fs-wizard-continue').hidden,true)
   assert.equal(element('fs-guide-count').textContent,'3 / 3 必要项就绪')
   const afterCore={...fresh,welcomeCompleted:true,completed:true,guideRequired:true,requiredReady:true,biliVerified:true,headlessVerified:true,missing:[]};
+  render.setStep('session');show(afterCore);assert.equal(render.getStep(),'session');assert.equal(element('fs-wizard-back').hidden,false);
+  render.setStep('model');show(afterCore);assert.equal(render.getStep(),'model');assert.equal(element('fs-wizard-back').hidden,false);
+  render.setStep('account');show(afterCore);assert.equal(render.getStep(),'account');assert.equal(element('fs-wizard-continue').hidden,false);
+  render.setStep('runtime');show(afterCore);assert.equal(render.getStep(),'runtime');assert.equal(element('fs-wizard-back').hidden,true);
   render.setStep('embedding');show(afterCore);assert.equal(render.getStep(),'embedding');assert.equal(element('fs-wizard-skip').hidden,true);assert.equal(element('fs-wizard-continue').disabled,true);
   render.setEmbeddingPreparing(true);assert.equal(element('fs-wizard-continue').disabled,false,'允许真实后台准备期间继续');render.setEmbeddingPreparing(false);assert.equal(element('fs-wizard-continue').disabled,true,'安装停止或失败不能冒充就绪');
   context.localEmbeddingEnabled=true;show(afterCore);assert.equal(element('fs-wizard-continue').disabled,false);assert.equal(element('fs-wizard-skip').hidden,true);

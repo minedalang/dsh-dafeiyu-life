@@ -45,7 +45,7 @@ function ui(wizardMounted=''){
   const snippet=js.slice(js.indexOf('  const modelRouteControls='),js.indexOf('  const loadInteractionContextUsage='))
   let feedback=''
   const controls=runInNewContext(`(()=>{${snippet}\nreturn {renderModelDropdowns,updateRouteDescription,previewDefaultModelChange,refreshWizardVerifiedChoices,effectiveModelForm,backgroundState,refreshModelRouteStatus}})()`,{
-    modelDefs,wizardMounted,wizardReflectionFollowsDefault:true,headlessProviders:catalog,headlessCurrentCatalog:catalog,headlessDefaultModel:{provider:'claude',model:'sonnet'},mobileViewOnly:false,
+    modelDefs,wizardMounted,hostModelAvailable:true,wizardReflectionFollowsDefault:true,headlessProviders:catalog,headlessCurrentCatalog:catalog,headlessDefaultModel:{provider:'claude',model:'sonnet'},mobileViewOnly:false,
     $,
     window:{addEventListener:()=>{}}, // The model-page scope now includes the Whisper install poll cleanup.
     document:{createElement:()=>new FakeElement()},
@@ -155,4 +155,36 @@ test('文字模型引导继续验证第二个 Provider 后保留待保存默认�
  assert.match(js,/data-model-dialog-status/);
  const {$,controls}=ui();controls.renderModelDropdowns({});controls.refreshModelRouteStatus();
  assert.deepEqual($('model-default-preview-rows').children.map(row=>row.children[2].dataset.modelDialogOpen).sort(),groups.sort());
+ });
+
+ test('视频专用模型只可新选已验证后台路线，旧失效配置仍可见且不可重选',()=>{
+ const {$,controls,catalog}=ui();controls.renderModelDropdowns({videoModelProvider:'claude',videoModelId:'sonnet'});
+ assert.deepEqual($('model-videoModelId').children.map(o=>[o.value,o.disabled]),[['',false],['haiku',false],['sonnet',true]]);
+ assert.equal($('model-videoModelId').value,'sonnet');
+ $('model-videoModelProvider').value='deepseek-official';$('model-videoModelProvider').trigger('change');
+ assert.deepEqual($('model-videoModelId').children.map(o=>o.value),['']);
+ $('model-videoModelProvider').value='claude';$('model-videoModelProvider').trigger('change');
+ assert.deepEqual($('model-videoModelId').children.map(o=>o.value),['','haiku']);
+ catalog[0].verifiedModels.push('sonnet');controls.refreshModelRouteStatus();assert.ok($('model-videoModelId').children.some(o=>o.value==='sonnet'&&!o.disabled));
+ });
+ test('总览投影已保存路线，不把新草稿或未测宿主作为已就绪',()=>{
+ const {$,controls}=ui();controls.renderModelDropdowns({pluginDefaultModelProvider:'claude',pluginDefaultModelId:'haiku',visionEnabled:false});controls.refreshModelRouteStatus();
+ assert.equal($('model-ready-video-badge').dataset.tone,'good');assert.equal($('model-ready-host-badge').dataset.tone,'pending');
+ assert.equal($('model-ready-vision-badge').dataset.tone,'off');
+ $('models-default-model').value='sonnet';$('models-default-model').trigger('change');
+ assert.equal($('model-ready-video-badge').dataset.tone,'good');assert.match($('model-ready-note').textContent,/未保存/);
+ const part=html.slice(html.indexOf('id="model-readiness-overview"'),html.indexOf('id="wizard-default-model-panel"'));assert.doesNotMatch(part,/<button/);
+ });
+
+ test('服务端保存变更的视频有效路由必须复用后台验证，旧失效路线不影响无关保存',()=>{
+ const start=server.indexOf('      // Configuration UX: do not replace a working video route');
+ const end=server.indexOf('      // ⭐ 范围钳制',start);assert.ok(start>=0&&end>start);
+ const body=server.slice(start,end);
+ const cfg={pluginDefaultModelProvider:'claude',pluginDefaultModelId:'old'};
+ const execute=(patch,platform=true)=>{const checked=[];const result=runInNewContext(`(()=>{${body}\nreturn 'saved'})()`,{cfg,patch,sessionIntegration:{getCapabilities:()=>({platform})},headlessSelection:(_task,c=cfg)=>({provider:c.videoModelProvider||c.pluginDefaultModelProvider,model:c.videoModelId||c.pluginDefaultModelId}),headlessSync:{assertReady:route=>{checked.push(route.model);if(route.model!=='haiku')throw Error('未验证')}},res:{},sendJson:(_res,status,data)=>({status,error:data.error})});return {result,checked}};
+ assert.equal(execute({interactionModelId:'other'}).result,'saved');
+ assert.equal(execute({pluginDefaultModelId:'old'}).checked.length,0);
+ assert.equal(execute({pluginDefaultModelId:'sonnet'}).result.status,400);
+ assert.equal(execute({videoModelProvider:'claude',videoModelId:'haiku'}).result,'saved');
+ assert.equal(execute({pluginDefaultModelId:'sonnet'},false).result,'saved');
  });
