@@ -2,6 +2,10 @@
 
 现行 [功能/用例清单](release/2.8.3-release-checklist.md) 与 [发布命令](release/2.8.3-publish-commands.md) 优先。测试治理 catalog 是活跃用例清单；云端仅运行定向回归，Windows 普通及管理员 full 是发布门禁。真实短时验收按用例执行，不把长期自然联想数量当成强制成功指标；长周期稳定性仍可另行观察。以下为 2.8.0 历史治理说明。
 
+## GitHub Actions：查看失败原因
+
+PR / main 与 Tag 发布流水线仍执行完整 Node/Python 回归。Node 使用原生测试事件输出失败文件、用例、位置、简短异常及总数；在 Actions 运行页 **Summary** 查看失败汇总，Annotations 查看定位信息。完整原生 TAP 作为 `node-full-tap-<run_attempt>` 附件保存 14 天，失败时也上传。报告器不改变测试范围、跳过规则或退出码；Python 及发布门禁保持原样。旧运行不会补生成新报告。
+
 # 2.8.0 测试执行与历史测试治理
 
 ## 为什么默认测试列表缩短
