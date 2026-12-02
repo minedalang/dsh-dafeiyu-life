@@ -29,7 +29,27 @@ test('stop aborts native maintenance and overlapping ticks never dispatch twice'
  const f=fixture();f.tokens=100000;let release;f.compact=()=>new Promise(r=>{release=r});const work=f.c.check();await Promise.resolve();await f.c.check();assert.equal(f.counts[1],1);f.c.stop();assert.equal(f.signal.aborted,true);release(null);await work;await f.c.check();assert.equal(f.counts[1],1)
 })
 test('only target preset native service is used; missing/older host degrades safely',()=>{
- const native={compactNow(){}},meter={measure(){}},agent={ctx:{get:k=>k==='tokenMeter'?meter:undefined}},root={get:k=>k==='agentPresets'?{serviceFor:(a,n)=>{assert.equal(a,agent);assert.equal(n,'compaction');return native}}:undefined};assert.deepEqual(resolveMainSessionCompactionServices(root,agent),{compaction:native,tokenMeter:meter});assert.equal(resolveMainSessionCompactionServices({get:k=>k==='agentPresets'?{serviceFor:()=>undefined}:native},agent),null);assert.equal(resolveMainSessionCompactionServices({get(){throw Error('unsupported')}},{}),null);assert.deepEqual(resolveMainSessionCompactionServices({get:k=>k==='compaction'?native:meter},{}),{compaction:native,tokenMeter:meter})
+ const native={compactNow(){}},meter={measure(){}},agent={ctx:{get:k=>k==='tokenMeter'?meter:undefined}},root={get:k=>k==='agentPresets'?{serviceFor:(a,n)=>{assert.equal(a,agent);assert.equal(n,'compaction');return native}}:undefined};assert.deepEqual(resolveMainSessionCompactionServices(root,agent),{compaction:native,tokenMeter:meter});assert.deepEqual(resolveMainSessionCompactionServices({get:k=>k==='agentPresets'?{serviceFor:()=>undefined}:native},agent),{compaction:null,tokenMeter:meter});assert.deepEqual(resolveMainSessionCompactionServices({get:k=>k==='agentPresets'?{serviceFor(){throw Error('unsupported preset')}}:native},agent),{compaction:null,tokenMeter:meter});assert.deepEqual(resolveMainSessionCompactionServices({get(){throw Error('unsupported')}},{}),{compaction:null,tokenMeter:null});assert.deepEqual(resolveMainSessionCompactionServices({get:k=>k==='compaction'?native:meter},{}),{compaction:native,tokenMeter:meter})
+})
+test('meter-only host reports real tokens, then recovers native compaction on the same history',async()=>{
+ const f=fixture(),native=f.services.compaction;f.services.compaction=null;f.tokens=150000
+ await f.c.check();assert.equal(f.c.status().phase,'unavailable');assert.equal(f.c.status().tokens,150000);assert.equal(f.c.status().meterAvailable,true);assert.equal(f.c.status().compactionAvailable,false);assert.equal(f.c.status().lastAttemptAt,null)
+ await f.c.check();assert.deepEqual(f.counts,[1,0]);f.services.compaction=native;await f.c.check();assert.equal(f.c.status().phase,'settled');assert.equal(f.c.status().tokens,29000);assert.equal(f.c.status().compactionAvailable,true);assert.deepEqual(f.counts,[3,1])
+})
+test('meter-only readback remains available during cooldown without duplicating a settled native attempt',async()=>{
+ const f=fixture(),native=f.services.compaction;f.tokens=150000;await f.c.check();const attempted=f.c.status().lastAttemptAt
+ f.services.compaction=null;await f.c.check();assert.equal(f.c.status().phase,'unavailable');assert.equal(f.c.status().tokens,29000)
+ f.advance();f.services.compaction=native;await f.c.check();assert.deepEqual(f.counts,[2,1]);assert.equal(f.c.status().phase,'settled')
+ const g=fixture(),gNative=g.services.compaction;g.tokens=150000;await g.c.check();const at=g.c.status().lastAttemptAt
+ g.services.compaction=null;g.a.session.seq++;g.tokens=155000;await g.c.check();assert.equal(g.c.status().tokens,155000);assert.equal(g.c.status().lastAttemptAt,at);assert.deepEqual(g.counts,[3,1])
+ g.services.compaction=gNative;await g.c.check();assert.equal(g.c.status().phase,'cooldown');assert.deepEqual(g.counts,[3,1]);assert.equal(attempted,at)
+})
+test('meter-only measurement failure is not a native compression attempt',async()=>{
+ const f=fixture();f.services.compaction=null;f.measure=()=>{throw Error('meter failure')};await f.c.check();assert.equal(f.c.status().phase,'unavailable');assert.equal(f.c.status().tokens,null);assert.equal(f.c.status().lastAttemptAt,null);assert.deepEqual(f.counts,[1,0])
+})
+test('native compaction without metering does not execute; restored metering resumes safely',async()=>{
+ const f=fixture(),meter=f.services.tokenMeter;f.services.tokenMeter=null;f.tokens=150000;await f.c.check();assert.equal(f.c.status().phase,'unavailable');assert.equal(f.c.status().tokens,null);assert.equal(f.c.status().meterAvailable,false);assert.equal(f.c.status().compactionAvailable,true);assert.deepEqual(f.counts,[0,0])
+ f.services.tokenMeter=meter;await f.c.check();assert.equal(f.c.status().phase,'settled');assert.deepEqual(f.counts,[2,1])
 })
 test('root strings and fallback JSON are bounded, parseable and retain original size on fallback',()=>{
  const text='头'.repeat(1000)+'尾'.repeat(1000);const raw=boundedJson(text,128);assert.ok(raw.length<=128);assert.match(JSON.parse(raw),/头.*尾/);const v={id:'a'.repeat(2000)};const big=boundedJson(v,120);assert.equal(JSON.parse(big).originalChars,JSON.stringify(v).length);const small=boundedJson(v,64);assert.ok(small.length<=64);assert.equal(JSON.parse(small).contextUnavailable,'exceeded-safe-prompt-budget')

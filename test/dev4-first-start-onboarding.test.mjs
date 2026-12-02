@@ -57,9 +57,9 @@ test('服务端初始状态禁止业务 API，保留管理页面、状态、扫�
   const call=async(method,path,body,origin='http://127.0.0.1:8011')=>{
     const req=Readable.from(body?[Buffer.from(JSON.stringify(body))]:[])
     req.method=method;req.url='/api/bili-duty/'+path;req.headers={host:'127.0.0.1:8011',origin}
-    let status=200,payload=''
-    await handler(req,{writeHead(x){status=x},end(x){payload=String(x||'')}})
-    return {status,payload,json:()=>JSON.parse(payload)}
+    let status=200,payload='',headers={}
+    await handler(req,{writeHead(x,h){status=x;headers=h||{}},end(x){payload=String(x||'')}})
+    return {status,payload,headers,json:()=>JSON.parse(payload)}
   }
   const state=await call('GET','onboarding/status')
   assert.equal(state.status,200);assert.equal(state.json().requiredReady,false)
@@ -89,8 +89,11 @@ test('服务端初始状态禁止业务 API，保留管理页面、状态、扫�
   assert.equal(typeof mainSetup.json().config,'object')
   const sessionDirectory=await call('GET','main-session?directory=1');assert.equal(sessionDirectory.status,200);assert.equal(sessionDirectory.json().nativeBindingAvailable,true)
   assert.equal(sessionDirectory.json().directoryProtocol,4);assert.equal(sessionDirectory.json().history,undefined);assert.equal(sessionDirectory.json().config,undefined)
-  assert.deepEqual((await call('GET','main-session/sessions')).json(),sessionDirectory.json())
-  assert.deepEqual(sessionDirectory.json().compaction,{enabled:true,threshold:100000,phase:'unbound',tokens:null,lastAttemptAt:null})
+  const alias=await call('GET','main-session/sessions');assert.deepEqual(alias.json(),sessionDirectory.json())
+  assert.deepEqual(sessionDirectory.json().compaction,{enabled:true,threshold:100000,phase:'unbound',tokens:null,lastAttemptAt:null,meterAvailable:null,compactionAvailable:null})
+  const runtime=sessionDirectory.json().compactionRuntime;assert.equal(runtime.protocol,2);assert.equal(runtime.version,JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version);assert.ok(runtime.instance)
+  assert.deepEqual(mainSetup.json().compactionRuntime,runtime);assert.deepEqual(mainSetup.json().compaction,sessionDirectory.json().compaction)
+  for(const response of [mainSetup,sessionDirectory,alias])assert.equal(response.headers['cache-control'],'no-store')
   assert.equal((await call('GET','main-session?directory=1',undefined,'https://outside.invalid')).status,403)
   assert.equal((await call('POST','main-session/bind',{})).status,400)
   const bindBody={confirm:'BIND_EXISTING_MAIN_SESSION',sessionId:'session-native-test',expectedId:''}
