@@ -489,6 +489,7 @@ padding:11px 12px;margin:12px 0;font-size:13px;line-height:1.65;display:grid;gap
 .headless-capability-chip[data-state="declared"]{background:color-mix(in srgb,#55c98a 24%,var(--panel));color:#167346}
 .headless-capability-chip[data-state="unknown"]{background:color-mix(in srgb,#aeb8c5 24%,var(--panel));color:var(--muted)}
 .headless-model-actions{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.headless-provider-actions{margin-top:10px}
 .headless-model-actions button,.headless-provider-action{font-size:12px;padding:6px 9px}
 .headless-sync-links{position:absolute;inset:0;width:100%;height:100%;z-index:2;overflow:visible;pointer-events:none}
 .headless-pair-link{fill:none;stroke:var(--ui-teal);stroke-width:1.8;stroke-dasharray:5 5;opacity:.55;transition:opacity .18s,stroke-width .18s}
@@ -2462,12 +2463,12 @@ body{background:color-mix(in srgb,var(--page) 88%,#e6f3f9)}
 <details class="settings-section" id="model-background-disclosure"><summary><strong>独立后台模型 · 同步与验证</strong> <span class="muted">按需展开</span></summary><div class="settings-section" id="headless-model-sync-panel">
 <div class="headless-panel-heading"><h4>🔐 独立后台模型配置（Headless）</h4><span id="headless-provider-summary">检测 Desktop 模型中…</span></div>
 <p class="muted autonomous-only">视频 Agent、DSH 远程视频视觉、视频侧 AI 记忆检索需要后台文字验证；关闭 B站后使用独立 AI 记忆也需验证。日常宿主文字与日常 AI 回忆不要求后台同步，缺少后台验证时视频侧回退本地检索。官方已注册模型无需同步。<strong>未验证的后台模型不会被自动启用。</strong></p>
-<details class="visual-advanced"><summary>同步会修改哪些内容？</summary><p class="muted">只同步选择的模型定义（Provider、协议、Base URL、模型和环境变量名称），不复制 API Key、不修改 Desktop 原配置，也不开放任何 B站发布权限。</p></details>
+<details class="visual-advanced"><summary>同步会修改哪些内容？</summary><p class="muted">同步所选 Provider 的全部来源模型定义（含此前取消同步的模型、协议、Base URL 和环境变量名称），不复制 API Key、不修改 Desktop 原配置，也不开放任何 B站发布权限。</p></details>
 <div id="headless-journey" class="headless-journey" data-stage="source" aria-label="Headless 三步设置进度">
   <h5>模型配置流程</h5>
   <div class="headless-stages">
     <div id="headless-stage-source" class="headless-stage" data-state="current"><strong>✓ 检测 Desktop</strong><span>读取来源 Provider 与能力声明</span></div>
-    <div id="headless-stage-sync" class="headless-stage" data-state="pending"><strong>② 同步模型</strong><span>只同步你选择的 Provider</span></div>
+    <div id="headless-stage-sync" class="headless-stage" data-state="pending"><strong>② 同步模型</strong><span>同步所选 Provider 的全部来源模型</span></div>
     <div id="headless-stage-verify" class="headless-stage" data-state="pending"><strong>③ 验证能力</strong><span>文字连接与图片实测分开</span></div>
   </div>
   <div class="headless-next" role="status" aria-live="polite"><strong id="headless-next-title">先检测可用模型</strong><p id="headless-next-description">选择模型来源后点击「重新检测」。</p><button id="headless-next-action" type="button" class="primary headless-next-action" hidden>下一步</button></div>
