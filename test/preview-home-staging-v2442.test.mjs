@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import {mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync} from 'node:fs'
+import {mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync, mkdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {dirname,join} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -60,4 +60,20 @@ test('dev.3b.2 optional OCR helper is staged and fingerprinted without overwriti
   ensureHomeFiles(root,dir)
   assert.equal(readFileSync(join(dir,'frame_ocr.py'),'utf8'),'# owner edited OCR helper')
   assert.equal(readFileSync(join(dir,'frame_ocr.py.new'),'utf8'),expected)
+}))
+
+
+test('refresh stale shipped MCP fingerprint when installed bytes already match, then upgrade cleanly',()=>homeWith(dir=>{
+ const name='mcp_server.py',dest=join(dir,name),mark=join(dir,'.shipped-'+name+'.sha')
+ const incoming=readFileSync(join(root,'vendor','bilibili-mcp',name),'utf8')
+ writeFileSync(dest,incoming);writeFileSync(mark,hash('stale older version'))
+ ensureHomeFiles(root,dir)
+ assert.equal(readFileSync(mark,'utf8'),hash(incoming))
+ const next=mkdtempSync(join(tmpdir(),'bili-next-package-'))
+ try{
+  const vendor=join(next,'vendor','bilibili-mcp');mkdirSync(vendor,{recursive:true})
+  const upgraded=incoming+'\n# fixture next shipped version\n';writeFileSync(join(vendor,name),upgraded)
+  ensureHomeFiles(next,dir)
+  assert.equal(readFileSync(dest,'utf8'),upgraded);assert.equal(readFileSync(mark,'utf8'),hash(upgraded));assert.equal(existsSync(dest+'.new'),false)
+ }finally{rmSync(next,{recursive:true,force:true})}
 }))

@@ -52,7 +52,11 @@ class HybridPreview(unittest.TestCase):
         self.assertGreater(result['times'][-1]-result['times'][0],350)
         for t in sampler['review_candidates_seconds']:
             self.assertIn(t,result['times'])
+        self.assertLessEqual(len(sampler['review_candidate_hints']),4)
+        self.assertGreater(len(sampler['review_candidate_hints']),0)
+        self.assertEqual(len(sampler['review_candidates_seconds']),len(set(sampler['review_candidates_seconds'])))
         self.assertEqual(len(sampler['review_candidate_hints']),4)
+        self.assertGreaterEqual(sampler['review_candidates_seconds'][-1],337.5)
         self.assertEqual(sampler['review_candidates_seconds'],
                          [h['second'] for h in sampler['review_candidate_hints']])
         for h in sampler['review_candidate_hints']:
@@ -187,3 +191,33 @@ class HybridPreview(unittest.TestCase):
 
 
 if __name__=='__main__':unittest.main()
+
+
+class RuntimeVideoVisionPause(unittest.TestCase):
+    def test_disabled_or_missing_projection_blocks_before_acquisition(self):
+        import os,json
+        with TemporaryDirectory() as home,patch.dict(os.environ,{'BILI_VIDEO_VISION_GUARD_REQUIRED':'1'}),patch.object(pv,'_analyze_preview_core') as core:
+            self.assertEqual(pv.analyze_preview(BV,home)['status'],'vision-disabled')
+            (Path(home)/'.bili-duty-video-vision.json').write_text(json.dumps({'enabled':False,'epoch':'closed'}))
+            self.assertEqual(pv.analyze_preview(BV,home)['status'],'vision-disabled')
+            core.assert_not_called()
+    def test_close_reopen_rejects_inflight_visual_result_and_checkpoint(self):
+        import os,json
+        with TemporaryDirectory() as home,patch.dict(os.environ,{'BILI_VIDEO_VISION_GUARD_REQUIRED':'1'}):
+            f=Path(home)/'.bili-duty-video-vision.json'
+            f.write_text(json.dumps({'enabled':True,'epoch':'first'}))
+            def complete(*a,**kw):
+                f.write_text(json.dumps({'enabled':False,'epoch':'closed'}))
+                f.write_text(json.dumps({'enabled':True,'epoch':'new'}))
+                return {'ok':True,'status':'analyzed','description':'stale'}
+            with patch.object(pv,'_analyze_preview_core',side_effect=complete),patch.object(pv,'record_vision_event') as record:
+                self.assertEqual(pv.analyze_preview(BV,home)['status'],'vision-disabled');record.assert_not_called()
+            with patch.dict(os.environ,{'BILI_VIDEO_VISION_EXPECTED_EPOCH':'first'}):
+                self.assertEqual(pv.analyze_preview(BV,home)['status'],'vision-disabled')
+    def test_checkpoint_stops_next_stage_after_close(self):
+        import os,json
+        with TemporaryDirectory() as home,patch.dict(os.environ,{'BILI_VIDEO_VISION_GUARD_REQUIRED':'1'}):
+            f=Path(home)/'.bili-duty-video-vision.json';f.write_text(json.dumps({'enabled':True,'epoch':'a'}))
+            with pv.video_vision_scope(home):
+                f.write_text(json.dumps({'enabled':False,'epoch':'b'}))
+                with self.assertRaises(pv.VideoVisionPaused):pv.video_vision_checkpoint()

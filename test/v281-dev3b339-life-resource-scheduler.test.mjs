@@ -118,3 +118,55 @@ test('Bili read slot precedes original persistent budget and preserves -509 cool
     assert.equal(requests,1,'scheduler priority cannot bypass persisted -509 cooldown')
   }finally{s.close();rmSync(dir,{recursive:true,force:true})}
 })
+
+
+test('standalone owner memory shares model slot without admitting platform resources; stale local scope never starts',async()=>{
+  let platform='',local='owner-memory:1:0',ran=false
+  const s=createLifeResourceScheduler({getAccountTag:()=>platform,getOwnerMemoryScope:()=>local})
+  await assert.rejects(s.acquire({resources:{biliRead:1}}),/account-not-ready/)
+  await assert.rejects(s.run({resources:{model:1}},async()=>true),/account-not-ready/)
+  let release;const hold=new Promise(r=>release=r)
+  const first=s.runOwnerMemory(async()=>{await hold;return 1})
+  await tick();assert.equal(s.status().active.model,1)
+  const second=s.runOwnerMemory(async()=>{ran=true})
+  const rejected=assert.rejects(second,/account-changed/)
+  platform=S
+  const ordinary=s.run({lane:'social',resources:{model:1}},async()=>{assert.equal(s.status().active.model,1);return 2})
+  assert.equal(s.status().pending.social,1)
+  local='owner-memory:2:0';release()
+  assert.equal(await first,1);assert.equal(await ordinary,2);await rejected;assert.equal(ran,false)
+  assert.equal(s.status().active.model,0);s.close()
+})
+
+
+test('dev50 queued old generation rejected even after returning to the same persistent Life account',async()=>{
+ let generation=1,ran=0
+ const s=createLifeResourceScheduler({getAccountTag:()=>S,getAccountGeneration:()=>generation})
+ const hold=await s.acquire({resources:{model:1}})
+ const queued=s.run({lane:'continuation',resources:{model:1}},async()=>{ran++})
+ generation=3;hold()
+ await assert.rejects(queued,e=>e.code==='life-resource-account-changed'&&e.workNotStarted===true)
+ assert.equal(ran,0);assert.equal(await s.run({resources:{model:1}},async()=>++ran),1)
+ assert.equal(s.status().active.model,0);s.close()
+})
+for(const mode of ['generation','close','standalone'])test('dev50 admission-to-callback race '+mode,async()=>{
+ let generation=1,ownerScope='owner-memory:1:1',ran=false
+ const s=createLifeResourceScheduler({getAccountTag:()=>S,getAccountGeneration:()=>generation,getOwnerMemoryScope:()=>ownerScope})
+ const work=async()=>{ran=true}
+ const task=mode==='standalone'?s.runOwnerMemory(work):s.run({resources:{model:1}},work)
+ if(mode==='generation')generation++
+ if(mode==='close')s.close()
+ if(mode==='standalone')ownerScope='owner-memory:1:2'
+ await assert.rejects(task,e=>e.workNotStarted===true&&e.code===(mode==='close'?'life-resource-closed':'life-resource-account-changed'))
+ assert.equal(ran,false);assert.equal(s.status().active.model,0);s.close()
+})
+
+// Social attention is only a current model-resource boundary hint, not a grant.
+test('dev56 attention hint includes current queued/active social model; honors generation and burst fairness',async()=>{
+ let generation=0;const s=createLifeResourceScheduler({getAccountTag:()=>S,getAccountGeneration:()=>generation})
+ const release=await s.acquire({lane:'background',resources:{model:1}})
+ const pending=s.acquire({lane:'social',resources:{model:1}});assert.equal(s.shouldYieldContinuation(),true)
+ release();const first=await pending;assert.equal(s.shouldYieldContinuation(),true)
+ const second=s.acquire({lane:'social',resources:{model:1}});first();const hold=await second;assert.equal(s.shouldYieldContinuation(),false,'existing burst limit gives non-social request its chance')
+ generation++;assert.equal(s.shouldYieldContinuation(),false);hold();const active=await s.acquire({lane:'social',resources:{biliRead:1}});assert.equal(s.shouldYieldContinuation(),false,'poll/read alone is not a social model decision');active();s.close()
+})

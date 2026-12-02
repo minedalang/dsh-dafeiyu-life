@@ -200,3 +200,40 @@ test('continuation stages survive the actual account-scoped journal, reject unkn
   assert.equal(events.status().timeline.length,0,'a different account cannot see the original decision states')
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+test('dev147 创作者探索必须来自真实 continuation，不能使用时间最近的另一创作者',()=>{
+ const ref='a'.repeat(16),other='b'.repeat(16),at=t+5000
+ const decision={at,mode:'active',action:'inspect_creator_space',result:'verified-creator-videos',continuation:ref}
+ const correct={at:at-300,action:'inspect-creator-space',episodeRef:ref,bvid:BV,creatorUid:'123'}
+ const wrong={at:at-1,action:'inspect-creator-space',episodeRef:other,bvid:'BV1abcde9999',creatorUid:'456'}
+ const rows=buildLifeTimeline({now:at+500,lifeDecisions:[decision],explorationEvidence:[correct,wrong]})
+ assert.ok(rows.some(x=>x.creatorUid==='123'));assert.ok(!rows.some(x=>x.creatorUid==='456'))
+ const unknown=buildLifeTimeline({now:at+500,lifeDecisions:[{...decision,continuation:''}],explorationEvidence:[correct,wrong]})
+ assert.ok(!unknown.some(x=>x.creatorUid||x.bvid))
+})
+test('dev147 观察画面使用同一回执提供的图库 ID',()=>{
+ const ref='a'.repeat(16),gallery='b'.repeat(32),at=t+5000
+ const rows=buildLifeTimeline({now:at+500,explorationEvidence:[{action:'observe-video',at,bvid:BV,episodeRef:ref,frameCount:4,visualGalleryId:gallery}]})
+ assert.equal(rows.find(x=>x.type==='life-visual')?.visualGalleryId,gallery)
+})
+
+// Real owner receipts are per-operation, unlike the aggregate selection ledger.
+test('owner watch diary keeps exact gallery IDs across repeated BV and metadata-only read',()=>{
+ const at=t+1000,day='2026-11-11',base={bvid:BV,day,title:'同一视频'}
+ const rows=buildLifeTimeline({now:at+5000,watched:[{...base,status:'主 Session 指定观看',observedAt:at+200}],ownerWatches:[
+   {...base,observationId:'a'.repeat(32),observedAt:at,visualGalleryId:'d'.repeat(32)},
+   {...base,observationId:'b'.repeat(32),observedAt:at+100,visualGalleryId:'e'.repeat(32)},
+   {...base,observationId:'c'.repeat(32),observedAt:at+200,visualGalleryId:''}]})
+ const watches=rows.filter(x=>x.label==='主人指定查看视频')
+ assert.equal(watches.length,3)
+ assert.equal(watches.find(x=>x.id==='owner-watch:'+'a'.repeat(32)).visualGalleryId,'d'.repeat(32))
+ assert.equal(watches.find(x=>x.id==='owner-watch:'+'b'.repeat(32)).visualGalleryId,'e'.repeat(32))
+ assert.equal(watches.find(x=>x.id==='owner-watch:'+'c'.repeat(32)).visualGalleryId,undefined)
+})
+
+test('focus diary and original watch use separate exact galleries without erasing older aggregate watch',()=>{
+ const at=t+1000,day='2026-11-11',base={bvid:BV,day,title:'同一视频'};
+ const rows=buildLifeTimeline({now:at+5000,watched:[{...base,status:'主 Session 指定观看',observedAt:at}],ownerWatches:[{...base,observationId:'b'.repeat(32),observationKind:'focus',observedAt:at+100,visualGalleryId:'e'.repeat(32)}]});
+ assert.equal(rows.filter(x=>x.label==='主人指定查看视频').length,1);
+ const focus=rows.find(x=>x.label==='主人指定补看视频');assert.equal(focus.visualGalleryId,'e'.repeat(32));assert.equal(focus.detail,'主 Session 局部补看 · 本次画面回执已保存');
+})

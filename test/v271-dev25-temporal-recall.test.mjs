@@ -4,6 +4,7 @@ import {mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {normalizeRecallRequest,normalizeRecallTime,isRecallRecordEligible} from '../lib/recall-request.mjs'
+import {createLongTermMemory} from '../lib/long-term-memory.mjs'
 import {createMemoryRetriever} from '../lib/memory-retriever.mjs'
 import {parseAgentStep,createOwnerDmAgent} from '../lib/owner-dm-agent.mjs'
 import {createInteractionBatcher} from '../lib/interaction-batch.mjs'
@@ -168,4 +169,74 @@ test('社交装配器携带时间请求时保持 UID 和公开渠道约束',asyn
  const r=await a.message({kind:'comment',uid:FRIEND,text:'你昨天做了什么',recallQueries:timed.queries,recallRequest:timed},{mode:'compact',requested:['memory']})
  assert.match(r.memoryContext,/昨晚挑选|朋友聊过天气/)
  assert.doesNotMatch(r.memoryContext,/私信 UID|不应该出现/)
+})
+test('主人私信的无命中日期回忆不退回常驻身份或其它日期',async()=>{
+ const stable={id:'resident',category:'stable_profile',text:'主人长期喜欢青茶',importance:1}
+ const {retriever}=fixture({records:[],memories:[stable]})
+ assert.match(retriever.localContext('青茶','chat'),/青茶/,'普通无日期回忆仍可读常驻事实')
+ assert.equal((await retriever.retrieve(timed,'chat')).context,'')
+ assert.equal(await retriever.localContextAsync(timed,'chat'),'')
+ const policy={actor:()=>({role:'owner'}),memoryScope:()=> 'owner-private',canViewIdentity:()=>false,canViewRelationship:()=>false}
+ const assembler=createSocialContextAssembler({policy,memoryRetriever:retriever})
+ const result=await assembler.message({kind:'dm',uid:OWNER,text:'昨天有什么经历',recallQueries:timed.queries,recallRequest:timed},{mode:'compact',requested:['memory']})
+ assert.equal(result.memoryContext,'');assert.deepEqual(result.loadErrors,[])
+ assert.equal(await retriever.localContextAsync({...timed,time:{relative:'tomorrow'}},'chat'),'')
+ assert.match(await retriever.localContextAsync('青茶','chat'),/青茶/)
+})
+test('明确指定视频经历时，私信附加的私人交流检索不扩大类型范围',async()=>{
+ const {retriever}=fixture({semantic:async(q,rows)=>({ready:true,items:rows.map(x=>({id:x.id,score:1}))})})
+ const watchOnly={intent:'topic_recall',queries:['生活小事'],kinds:['watch']}
+ assert.equal(await retriever.privateContextAsync({uid:FRIEND,role:'friend',query:watchOnly}),'')
+ const allowed=await retriever.privateContextAsync({uid:FRIEND,role:'friend',query:{...watchOnly,kinds:['private-social']}})
+ assert.match(allowed,/UID 90001/)
+})
+
+test('公开社交的结构化视频查询不回落到其它事件类型',async()=>{
+ const {retriever}=fixture()
+ const request={intent:'topic_recall',queries:['视频','天气'],kinds:['watch']}
+ const options={actorUid:FRIEND,role:'friend',maxItems:6,maxChars:1200}
+ const r=await retriever.socialContextAsync(request,options)
+ assert.match(r,/视频/);assert.doesNotMatch(r,/朋友聊过天气|私信 UID/)
+ const lexical=retriever.socialContext(request,options)
+ assert.match(lexical,/视频/);assert.doesNotMatch(lexical,/朋友聊过天气|私信 UID/)
+ const {retriever:offline}=fixture({semantic:async()=>({ready:false,items:[]})})
+ assert.equal(await offline.socialContextAsync({...request,queries:['完全无关']},options),'')
+ assert.equal(offline.socialContext({...request,queries:['完全无关']},options),'')
+})
+
+test('RC2 主 Session 实际回忆工具转交日期范围，不混入无关事实或退回自由查询',async()=>{
+ const home=mkdtempSync(join(tmpdir(),'dsh-rc2-recall-')),tools=new Map()
+ const {retriever}=fixture()
+ const agent={id:'main-time',sessionId:'main-time',session:{snapshotEvents:()=>[]},ctx:{on(){return ()=>{}},systemPrompt:{section(){return ()=>{}},context(){return ()=>{}}},tools:{register(spec){tools.set(spec.name,spec);return ()=>{}}}}}
+ const memory=createLongTermMemory({dataDir:home,dshHome:home,agents:{get:()=>agent,list:()=>[agent]},getConfig:()=>({...fakeConfig(),mainSessionId:'main-time'}),getRetriever:()=>retriever,defineTool:x=>x,logger:{warn(){},info(){}}})
+ try{
+  memory.start();const tool=tools.get('dafeiyu_life_recall');assert.ok(tool)
+  assert.ok(tool.parameters.recall_relative);assert.ok(tool.parameters.recall_day)
+  for(const selector of [{recall_relative:'yesterday'},{recall_day:'2026-11-06'},{recall_from_day:'2026-11-06',recall_to_day:'2026-11-06'}]){
+   const r=await tool.execute({query:'昨天做过什么',recall_intent:'activity_recall',...selector});assert.equal(r.ok,true);assert.match(r.memories,/昨晚挑选/);assert.doesNotMatch(r.memories,/吉他|职业规划|音乐视频/);assert.ok(r.experiences.length>0);assert.ok(r.experiences.every(e=>!e.summary.includes('音乐视频')))
+  }
+  const empty=await tool.execute({query:'生活经历',recall_day:'2026-11-05'});assert.equal(empty.ok,true);assert.deepEqual(empty.experiences,[]);assert.match(empty.memories,/没有检索到所选范围/)
+  assert.equal((await tool.execute({query:'生活经历',recall_relative:'tomorrow'})).ok,false)
+  assert.equal((await tool.execute({query:'生活经历',recall_relative:'today',recall_day:'2026-11-06'})).ok,false)
+  const free=await tool.execute({query:'吉他',recall_relative:'',recall_day:null});assert.equal(free.ok,true);assert.match(free.memories,/吉他/)
+ }finally{memory.stop();rmSync(home,{recursive:true,force:true})}
+})
+
+test('RC2 主 Session 日期回忆不使用其他日期的记录补空',async t=>{
+ const home=mkdtempSync(join(tmpdir(),'rc2-dated-tool-')),tools=new Map()
+ const agent={id:'rc2',sessionId:'rc2',session:{snapshotEvents:()=>[]},ctx:{on(){return ()=>{}},systemPrompt:{section(){return ()=>{}},context(){return ()=>{}}},tools:{register(s){tools.set(s.name,s);return ()=>tools.delete(s.name)}}}}
+ const {retriever}=fixture()
+ const memory=createLongTermMemory({dataDir:home,dshHome:home,agents:{get:()=>agent,list:()=>[agent]},getConfig:()=>({...fakeConfig(),mainSessionId:'rc2'}),defineTool:x=>x,getRetriever:()=>retriever,logger:{warn(){}}})
+ t.after(()=>{memory.stop();rmSync(home,{recursive:true,force:true})});memory.start()
+ const life=tools.get('dafeiyu_life_recall'),call=args=>life.execute(args)
+ assert.ok(life.parameters.recall_relative);assert.ok(life.parameters.recall_day)
+ const today=await call({query:'今天的生活',recall_intent:'activity_recall',recall_relative:'today'})
+ assert.equal(today.ok,true);assert.equal(today.experiences.length,1);assert.match(today.experiences[0].summary,/音乐视频/);assert.doesNotMatch(today.memories,/吉他|职业规划|昨晚/)
+ const yesterday=await call({query:'前一天干了啥',recall_intent:'activity_recall',recall_day:'2026-11-06'})
+ assert.equal(yesterday.ok,true);assert.equal(yesterday.experiences.length,3);assert.doesNotMatch(yesterday.memories,/音乐视频|职业规划/)
+ const empty=await call({query:'吉他',recall_day:'2026-11-05'})
+ assert.equal(empty.ok,true);assert.deepEqual(empty.experiences,[]);assert.doesNotMatch(empty.memories,/吉他|职业规划/)
+ for(const args of [{recall_day:'2026-02-29'},{recall_from_day:'2026-11-05'},{recall_day:'2026-11-06',recall_relative:'today'}])assert.equal((await call({query:'生活',...args})).reason,'invalid-recall-request')
+ assert.equal((await call({query:'生活',recall_day:'2026-11-06',visual_query:'雨伞'})).reason,'invalid-recall-request')
+ assert.equal((await call({query:'音乐视频',recall_day:'',recall_relative:'',recall_intent:''})).ok,true)
 })

@@ -4,19 +4,20 @@ import {readFileSync} from 'node:fs'
 
 const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8')
 
-test('DSH 原生大肥鱼设置在标题下展示简洁的 2.8.2 特性',()=>{
+test('DSH 原生大肥鱼设置在标题下展示简洁的 2.8.3 特性',()=>{
   const client=read('client.js')
   const start=client.indexOf('🐳 大肥鱼 · DSH 生活系统')
   assert.ok(start>0)
-  const next=client.slice(start,start+2200)
-  for(const phrase of ['先看视频全貌，再细看喜欢的片段','看过哪些画面，有时间和记录可查','鱼鱼自己决定看几段，也可以不看','没字幕也能尝试听懂；模型更好管理'])
+  const next=client.slice(start,client.indexOf("'data-bd-feature-panel':'core'",start))
+  for(const phrase of ['统一 Agent：自主选择、工具、证据与记忆协同','多渠道自然表达与私密技术回执分离','自然语义优先：减少固定词表判断（逐步迁移）','分镜回放、按需补看与深层视觉记忆','神经回忆场、精确搜索与记忆健康面板','自主联想、反思与有边界的记忆强化','独立能力、模型分盘与鱼鱼配置导览','主人私信优先检查；后台临时会话隔离'])
     assert.ok(next.includes(phrase),`缺少 ${phrase}`)
   assert.match(client,/data-bd-281-intro/)
-  assert.match(client,/2\.8\.2 版本亮点/)
+  assert.match(client,/2\.8\.3 版本亮点/)
   assert.match(client,/大肥鱼的核心能力/)
-  assert.match(client,/首次设置检查项目/)
+  assert.match(client,/首次使用：点击打开管理中心/)
   assert.doesNotMatch(client,/aria-label':'2.8.2 特色功能'/)
   assert.match(read('README.md'),/先看全貌，再看细节/)
+  assert.match(read('README.md'),/看过哪些画面，有时间和记录可查/)
 })
 
 test('管理中心不再出现重复 2.8.2 宣传弹窗，快速设置入口和视觉引导保留',()=>{
@@ -24,14 +25,14 @@ test('管理中心不再出现重复 2.8.2 宣传弹窗，快速设置入口和�
   assert.doesNotMatch(html,/release-281-dialog|release-281-feature|release-281-top|release-281-actions/)
   assert.doesNotMatch(ui,/release281|release-281|intro-dismissed|showRelease281IfNeeded/)
   assert.match(html,/id="fs-vision-guide"/)
-  assert.match(html,/2\.8\.2 视频感知优化 · 可选/)
-  assert.match(html,/2\.8\.2 优化了视频感知流程/)
+  assert.match(html,/id="fs-wizard-video"/)
+  assert.match(html,/配置视频感知与语音/)
   // The informational update notice cannot force an already-unlocked owner
   // back through first installation; real verification failures remain separate.
   assert.match(ui,/const needsSetup=\(state\.welcomeCompleted\?\?state\.completed\)!==true/)
   assert.match(ui,/const needsRepair=unlocked&&!ready/)
-  assert.match(ui,/needsSetup\?switchTab\('firststart'\):switchTab/)
-  assert.match(ui,/const state=await loadFirstStart\(\)/)
+  assert.match(ui,/switchTab\(mustReview\?'firststart':\(needsSetup\|\|wizardOptional\)&&platformEnabled\(state\)&&!explicitTab\?'firststart':initialTab&&tabAvailable\(initialTab,state\)\?initialTab:needsSetup\|\|!platformUIReady\(state\)\?'firststart':tabAvailable\('life-agent',state\)\?'life-agent':'home'\)/)
+  assert.match(ui,/const state=await readCapabilityState\(\);renderFirstStart\(state\)/)
   assert.match(ui,/if\(!state\.welcomeSeen\)await request\('\/onboarding\/welcome'/)
 })
 

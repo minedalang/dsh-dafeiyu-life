@@ -144,3 +144,45 @@ test('DM 收件箱账本缺失时，在有计数基线/待续办证据后重新�
     assert.equal(f.dmCalls.at(-1).continuationOnly,undefined)
   }finally{f.scheduler.stop();rmSync(f.dir,{recursive:true,force:true})}
 })
+
+
+test('协作模式和无效宿主策略禁止通知、详情、快速及手动哨兵派发；恢复不清空原快照',async()=>{
+  const f=fixture();let policy={mode:'memory-foundation',revision:1},reads=0,details=0
+  const s=createInteractionScheduler({dataDir:f.dir,getAccountTag:()=> '0123456789abcdef',
+    getSessionIntegration:()=>policy,getConfig:()=>({masterEnabled:true,dmWatch:true,commentWatchReplies:true}),
+    readPrivateUnread:async()=>{reads++;return dmCounts()},readSocialUnread:async()=>{reads++;return socialCounts()},
+    dm:{poll:async()=>{details++;return {ok:true}},nextFastUid:()=> '123',hasDueContinuation:()=>true},
+    comments:{poll:async()=>{details++;return {ok:true}}},logger:{error:()=>{}},now:()=>1_800_000_000_000})
+  try{s.start();await s.tick();assert.equal((await s.checkNow()).skipped,'session-integration-paused')
+    assert.equal(s.status().checks.dm.enabled,false);assert.equal(reads+details,0)
+    policy={mode:'autonomous-life',revision:-1};await s.tick();assert.equal(reads+details,0)
+    policy={mode:'autonomous-life',revision:2};await s.tick();assert.equal(reads,1);assert.ok(details>0)
+    const snapshot=s.status().sentinels.private.unread;policy={mode:'memory-foundation',revision:3};await s.tick()
+    assert.equal(s.status().sentinels.private.unread,snapshot)
+  }finally{s.stop();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+test('在途哨兵可结算真实计数，但切走再切回不允许旧轮派发详情',async()=>{
+  const f=fixture();let policy={mode:'autonomous-life',revision:0},finish,reads=0,details=0
+  const pending=new Promise(resolve=>{finish=resolve})
+  const s=createInteractionScheduler({dataDir:f.dir,getAccountTag:()=> '0123456789abcdef',
+    getSessionIntegration:()=>policy,getConfig:()=>({masterEnabled:true,dmWatch:true,commentWatchReplies:true}),
+    readPrivateUnread:async()=>{reads++;return pending},readSocialUnread:async()=>{reads++;return socialCounts()},
+    dm:{poll:async()=>{details++;return {ok:true}},nextFastUid:()=> '123'},comments:{poll:async()=>{details++;return {ok:true}}},
+    logger:{error:()=>{}},now:()=>1_800_000_000_000})
+  try{s.start();assert.equal(reads,1);policy={mode:'memory-foundation',revision:1};policy={mode:'autonomous-life',revision:2}
+    finish(dmCounts(4));await wait();assert.equal(reads,1);assert.equal(details,0)
+    assert.equal(s.status().sentinels.private.unread,4);assert.equal(s.status().sentinels.private.pending,true)
+    await s.tick();assert.ok(details>0);assert.equal(reads,1)
+  }finally{s.stop();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+test('owner-only discovery waits for ordinary baseline and dispatches separately without changing the five-minute sentinel',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'owner-priority-scheduler-'));let time=1_800_000_000_000,ownerReady=true,blocked=false;const calls=[];let unreadCalls=0;
+ const cfg={masterEnabled:true,dmWatch:true,dmOwnerPollEnabled:true,dmActivePollEnabled:false};
+ const dm={poll:async args=>{calls.push(args||{});return {ok:true,sent:0}},pollOwner:async fastUid=>{calls.push({fastUid,ownerPriority:true});return {ok:true,sent:0}},nextOwnerUid:()=>ownerReady?'12345':'',nextFastUid:()=>'',status:()=>({ownerPriority:{enabled:true,intervalSeconds:150,nextAt:time+150000}})};
+ const scheduler=createInteractionScheduler({dm,comments:{poll:async()=>({})},dataDir:dir,getAccountTag:()=> '0123456789abcdef',getConfig:()=>cfg,now:()=>time,readPrivateUnread:async()=>{unreadCalls++;return dmCounts()},readBudget:{status:()=>({blocked,minuteLimit:30,hourLimit:450})},logger:{error(){}}});
+ try{scheduler.start();await wait();assert.deepEqual(calls,[{}]);time+=150_000;await scheduler.tick();assert.deepEqual(calls.at(-1),{fastUid:'12345',ownerPriority:true});assert.equal(unreadCalls,1);assert.equal(scheduler.status().checks.dmOwner.lastResult,'completed');
+ blocked=true;time+=150_000;await scheduler.tick();assert.equal(calls.length,2);blocked=false;ownerReady=false;await scheduler.tick();assert.equal(unreadCalls,2);
+ }finally{scheduler.stop();rmSync(dir,{recursive:true,force:true})}
+})

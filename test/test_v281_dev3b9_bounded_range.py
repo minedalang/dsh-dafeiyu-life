@@ -38,7 +38,7 @@ class RangeOpener:
         a,b=map(int,req.headers['Range'].removeprefix('bytes=').split('-'))
         self.calls.append((a,b))
         if self.bad=='200':return Fake206(self.data,a,b,code=200)
-        if self.bad=='identity':
+        if self.bad=='identity' and len(self.calls)>1:
             return Fake206(self.data,a,b,headers={'Content-Range':f'bytes {a}-{b}/{len(self.data)+2}',
                 'Content-Length':str(b-a+1)})
         return Fake206(self.data,a,b)
@@ -62,7 +62,8 @@ class RealRangeTests(unittest.TestCase):
         opener=RangeOpener(self.data)
         with tempfile.TemporaryDirectory() as directory,patch.object(av.request,'build_opener',return_value=opener):
             file=Path(directory)/'sparse.mp4'
-            count,windows,range_count=av._download_sparse_mp4(URL,file,len(self.data),[(5,9),(20,24)],2*1024*1024)
+            count,windows,range_count,actual_size=av._download_sparse_mp4(URL,file,len(self.data)+100,[(5,9),(20,24)],2*1024*1024)
+            self.assertEqual(actual_size,len(self.data))
             self.assertLess(count,len(self.data))
             self.assertLessEqual(count,2*1024*1024)
             self.assertGreaterEqual(range_count,2)
@@ -79,19 +80,19 @@ class RealRangeTests(unittest.TestCase):
         payload=tail.read_bytes();opener=RangeOpener(payload)
         with tempfile.TemporaryDirectory() as directory,patch.object(av.request,'build_opener',return_value=opener):
             file=Path(directory)/'sparse.mp4'
-            count,windows,_=av._download_sparse_mp4(URL,file,len(payload),[(3,6),(24,27)],2*1024*1024)
+            count,windows,_,_= av._download_sparse_mp4(URL,file,len(payload),[(3,6),(24,27)],2*1024*1024)
             self.assertLess(count,len(payload))
             self.assertGreaterEqual(len(av._decode_samples(file,start=windows[1][0],length=windows[1][1]-windows[1][0])),2)
 
     def test_range_200_and_incorrect_identity_rejected_no_unsafe_full_download(self):
-        for kind,reason in [('200','video_range_not_supported'),('identity','video_range_identity_mismatch')]:
+        for kind,reason in [('200','video_range_not_supported'),('identity','video_range_total_changed')]:
             with self.subTest(kind=kind),tempfile.TemporaryDirectory() as directory:
                 opener=RangeOpener(self.data,bad=kind)
                 with patch.object(av.request,'build_opener',return_value=opener):
                     with self.assertRaisesRegex(av.AdaptiveUnavailable,reason) as caught:
                         av._download_sparse_mp4(URL,Path(directory)/'sparse.mp4',len(self.data),[(5,9)],2*1024*1024)
                 self.assertFalse(caught.exception.fallback)
-                self.assertEqual(len(opener.calls),1)
+                self.assertEqual(len(opener.calls),1 if kind=='200' else 2)
 
     def test_budget_too_small_never_claims_video_playback(self):
         opener=RangeOpener(self.data)

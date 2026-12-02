@@ -41,11 +41,11 @@ test('首次配置页包含独立视觉模型流程，默认不启用、不自�
   const server=read('index.js')
   assert.match(page,/id="fs-vision-guide"/)
   assert.match(page,/id="fs-vision-state"/)
-  assert.match(page,/DSH 多模态 Provider \/ 模型/)
+  assert.match(page,/id="models-vision-mode"/)
   assert.match(page,/自动修复视觉运行环境/)
-  assert.match(page,/人工认可并启用/)
-  assert.match(page,/data-open-tab="models" data-open-anchor="models-vision-settings"/)
-  assert.match(page,/不自动下载安装/)
+  assert.match(page,/人工认可/)
+  assert.match(page,/id="fs-wizard-video"/);assert.match(js,/moveWizardControl\(\$\('models-vision-shell'\)\)/)
+  assert.match(js,/await confirmAction\(\{title:'安装 FFmpeg？'/)
   assert.match(js,/renderFirstStartVision/)
   assert.match(js,/const needsSetup=\(state\.welcomeCompleted\?\?state\.completed\)!==true/)
   assert.match(server,/visionEnabled: z\.boolean\(\)\.default\(false\)/)
@@ -55,8 +55,8 @@ test('首次配置页包含独立视觉模型流程，默认不启用、不自�
 test('旧用户升级但未确认新版引导时保持后台工作；只在管理页显示提醒',()=>{
   const js=read('lib/management-console.js')
   const firstStart=read('lib/first-start.mjs')
-  assert.match(firstStart,/isReady:\(\)=>status\(\)\.completed/)
-  assert.match(js,/notice\.hidden=state\?\.ok!==true\|\|!\(needsReview\|\|needsRepair\|\|needsWelcome\)/)
+  assert.match(firstStart,/isReady:\(\)=>status\(\)\.runtimeReady/)
+  assert.match(js,/notice\.hidden=state\?\.ok!==true\|\|!\(needsReview\|\|needsRepair\|\|needsWelcome\|\|firstGuidePending\)/)
   assert.match(js,/现有后台 Life 不会因此暂停/)
 })
 
@@ -68,7 +68,7 @@ test('npm 安装包包含 2.8.1 升级指南、发布审计说明与检查单',(
     'docs/release/RELEASE_NOTES_v2.8.1.md']){
     assert.ok(manifest.files.includes(path),`安装包遗漏 ${path}`)
   }
-  assert.match(manifest.version,/^2\.8\.(?:1|2)(?:-dev\..+)?$/,'版本只能为 2.8.1 或同版开发候选')
+  assert.match(manifest.version,/^2\.8\.(?:1|2|3)(?:-dev\..+)?$/,'版本限当前维护的 2.8.x 稳定版或开发候选')
 })
 
 
@@ -89,7 +89,7 @@ test('2.8.1 快速设置入口定位 02B 且新版视觉卡片突出；模型开
   assert.match(js,/management-jump-cue/)
   assert.match(js,/revealTarget\(target\)/)
   assert.match(page,/prefers-reduced-motion:reduce/)
-  assert.match(read('README.md'),/2\.8\.2 重点优化/)
+  assert.match(read('docs/近期版本新功能.md'),/2\.8\.2 重点优化/)
   assert.match(read('docs\/release\/RELEASE_NOTES_v2.8.1.md'),/2\.8\.1/)
   // README must state the exact package version, including a stable release candidate.
   assert.match(read('README.md'),new RegExp(JSON.parse(read('package.json')).version.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')))
@@ -110,26 +110,30 @@ test('顶部提示栏按三种真实用户状态展示正确动作，不让新�
   assert.doesNotMatch(js,/已完成 '\+Object\.values\(progress\)/)
   assert.match(js,/const current=await request\('\/onboarding\/status'\)/)
   assert.match(js,/await request\('\/onboarding\/complete',\{skipped:\[\.\.\.skipFirstStart\]\}\)/)
+  assert.doesNotMatch(html,/fs-initial-social|启用新安装推荐社交能力/)
+  assert.doesNotMatch(js,/fs-initial-social|initialSocialOffer|ENABLE_INITIAL_RECOMMENDATIONS/)
 
   // Exercise the real production render function with a minimal DOM double.
   // No independent duplicate UI policy is reimplemented inside the test.
-  const begin=js.indexOf('  const renderFirstStart = state=>{')
+  const begin=js.indexOf('  // UI-only dependency observation.')
   const end=js.indexOf('  // All dependency *installation*',begin)
   assert.ok(begin>=0&&end>begin)
   const nodes=new Map()
   const element=id=>{
-    if(!nodes.has(id))nodes.set(id,{id,hidden:false,disabled:false,dataset:{},textContent:'',className:'',title:'',attributes:{},
-      setAttribute(name,value){this.attributes[name]=String(value)}})
+    if(!nodes.has(id))nodes.set(id,{id,hidden:false,disabled:false,dataset:{},textContent:'',className:'',title:'',attributes:{},style:{},classList:{add(){},remove(){}},addEventListener(){},replaceChildren(){},removeAttribute(){},removeAttribute(name){delete this.attributes[name]},
+      setAttribute(name,value){this.attributes[name]=String(value)},appendChild(child){child.parentElement=this},after(child){child.parentElement=null},before(child){child.parentElement=null}})
     return nodes.get(id)
   }
   const context={
-    onboarding:null,mobileViewOnly:false,tabNames:['firststart','models','home','life','social'],
-    $:element,document:{querySelector:selector=>element(selector)}
+    syncFavoriteNav:()=>{},syncSharedLifeBanner:()=>{},onboarding:null,quickOptions:null,localEmbeddingEnabled:false,mobileViewOnly:false,firstNavigation:true,active:'firststart',tabNames:['firststart','models','home','life','social','life-agent','plans','backup'],
+    $:element,document:{documentElement:element('html'),querySelector:selector=>element(selector)}
   }
-  const render=runInNewContext(js.slice(begin,end)+'\nrenderFirstStart',context)
-  const show=state=>{render(state);return element('fs-warning')}
+  const policy=js.slice(js.indexOf('  const capabilityKeys='),js.indexOf('  const skipFirstStart='));
+  const production=js.slice(begin,end).replace(/const mountWizardPage=stage=>\{[\s\S]*?\r?\n  \};\r?\n  const renderSetupGuide=/,'const mountWizardPage=stage=>{wizardMounted=stage};\n  const renderSetupGuide=');
+  const render=runInNewContext(policy+production+'\n({renderFirstStart,getStep:()=>wizardMounted,setDefaultDone:()=>{wizardDefaultDone=true;renderSetupGuide(onboarding)},setRuntimeReady:value=>{setupMainReady=value;renderSetupGuide(onboarding)},setQuickOptions:value=>{quickOptions=value;renderSetupGuide(onboarding)},setStep:value=>{rememberWizard(value);renderSetupGuide(onboarding)},setEmbeddingPreparing:value=>{embeddingPreparing=value;renderSetupGuide(onboarding)}})',context)
+  const show=state=>{render.renderFirstStart(state);return element('fs-warning')}
   const old={ok:true,welcomeCompleted:true,completed:true,requiredReady:true,quickSetupSeen:false,
-    biliVerified:true,headlessVerified:true,hasCredential:true,missing:[],skipped:[]}
+    biliVerified:true,headlessVerified:true,hasCredential:true,missing:[],skipped:[],localMemoryReady:true,capabilities:{ok:true,available:true,active:{platform:true,autonomous:true,persona:true,automaticMemory:true,bridge:true},requested:{platform:true,autonomous:true,persona:true,automaticMemory:true,bridge:true},revision:0,restartRequired:false}}
   let banner=show(old)
   assert.equal(banner.hidden,false)
   assert.equal(banner.dataset.kind,'update')
@@ -142,25 +146,88 @@ test('顶部提示栏按三种真实用户状态展示正确动作，不让新�
   assert.equal(banner.hidden,true,'老用户确认后只需关闭通知')
 
   const fresh={ok:true,welcomeCompleted:false,completed:false,requiredReady:false,quickSetupSeen:false,
-    biliVerified:false,headlessVerified:false,hasCredential:false,missing:['B站登录验证','Headless 模型同步与验证'],skipped:[]}
+    biliVerified:false,headlessVerified:false,hasCredential:false,missing:['B站登录验证','Headless 模型同步与验证'],skipped:[],localMemoryReady:true,capabilities:old.capabilities}
   banner=show(fresh)
   assert.equal(banner.dataset.kind,'setup')
+  assert.equal(render.getStep(),'runtime')
+  render.setRuntimeReady(true)
+  assert.equal(render.getStep(),'account')
+  assert.equal(element('fs-guide-runtime').dataset.state,'done')
   assert.equal(element('fs-quick-ack').hidden,true)
   assert.equal(element('fs-complete').hidden,false)
-  assert.equal(element('fs-complete').disabled,false,'未完成的用户仍应点击得到准确缺项说明')
+  assert.equal(element('fs-complete').disabled,false)
   assert.equal(element('fs-warning-open').dataset.openAnchor,'fs-bili-state')
-  assert.equal(element('[data-tab="life"]').hidden,true)
+  assert.equal(element('[data-tab="life"]').hidden,false)
   show({...fresh,biliVerified:true,missing:['Headless 模型同步与验证']})
   assert.equal(element('fs-warning-open').dataset.openAnchor,'fs-headless-state')
+  assert.equal(render.getStep(),'model')
   show({...fresh,requiredReady:true,biliVerified:true,headlessVerified:true,missing:[]})
-  assert.equal(element('fs-complete').hidden,false)
-  assert.equal(element('fs-warning-open').dataset.openAnchor,'fs-final-stage')
+  assert.equal(render.getStep(),'model','验证后保留同步与默认模型的同一实际面板')
+  assert.equal(element('fs-wizard-step').textContent,'步骤 3 / 9')
+  render.setDefaultDone()
+  assert.equal(render.getStep(),'model','真实保存并完成服务端准入前不进入后续步骤')
+  assert.equal(element('fs-wizard-continue').hidden,true)
+  assert.equal(element('fs-guide-count').textContent,'3 / 3 必要项就绪')
+  const afterCore={...fresh,welcomeCompleted:true,completed:true,guideRequired:true,requiredReady:true,biliVerified:true,headlessVerified:true,missing:[]};
+  render.setStep('session');show(afterCore);assert.equal(render.getStep(),'session');assert.equal(element('fs-wizard-back').hidden,false);
+  render.setStep('model');show(afterCore);assert.equal(render.getStep(),'model');assert.equal(element('fs-wizard-back').hidden,false);
+  render.setStep('account');show(afterCore);assert.equal(render.getStep(),'account');assert.equal(element('fs-wizard-continue').hidden,false);
+  render.setStep('runtime');show(afterCore);assert.equal(render.getStep(),'runtime');assert.equal(element('fs-wizard-back').hidden,true);
+  render.setStep('embedding');show(afterCore);assert.equal(render.getStep(),'embedding');assert.equal(element('fs-wizard-skip').hidden,true);assert.equal(element('fs-wizard-continue').disabled,true);
+  render.setEmbeddingPreparing(true);assert.equal(element('fs-wizard-continue').disabled,false,'允许真实后台准备期间继续');render.setEmbeddingPreparing(false);assert.equal(element('fs-wizard-continue').disabled,true,'安装停止或失败不能冒充就绪');
+  context.localEmbeddingEnabled=true;show(afterCore);assert.equal(element('fs-wizard-continue').disabled,false);assert.equal(element('fs-wizard-skip').hidden,true);
+  render.setStep('');show({...fresh,requiredReady:true,biliVerified:true,headlessVerified:true,missing:[]});
+  show({...fresh,requiredReady:false,biliVerified:true,headlessVerified:true})
+  assert.equal(render.getStep(),'model')
+  assert.equal(element('fs-wizard-continue').hidden,true,'展示检查不能绕过服务端总准入')
+  render.setRuntimeReady(null)
+  assert.equal(render.getStep(),'runtime','依赖状态失效不能继续显示已就绪')
+  render.setRuntimeReady(true)
   banner=show({...old,completed:false,requiredReady:false,quickSetupSeen:true,headlessVerified:false,missing:['Headless 模型同步与验证']})
   assert.equal(banner.dataset.kind,'repair')
   assert.equal(element('fs-complete').hidden,true)
   assert.equal(element('fs-quick-ack').hidden,true)
-  assert.equal(element('[data-tab="life"]').hidden,true,'实际模型验证失效不等于仅需确认版本')
+  assert.equal(element('[data-tab="life"]').hidden,false,'独立记忆不受模型验证失效影响')
+  const local={...fresh,localMemoryReady:true,capabilities:{ok:true,available:true,active:{platform:false,autonomous:false,persona:false,automaticMemory:false,bridge:false},requested:{platform:false,autonomous:false,persona:false,automaticMemory:false,bridge:false},revision:1,restartRequired:false}}
+  show({...old,capabilities:local.capabilities})
+  assert.equal(element('management-shell').dataset.platform,'off')
+  for(const tab of ['social','life-agent','plans','backup'])assert.equal(element(`[data-tab="${tab}"]`).hidden,true)
+  for(const tab of ['home','models','life','firststart'])assert.equal(element(`[data-tab="${tab}"]`).hidden,false)
+  assert.equal(element('life-system-health').hidden,true)
+  show(local)
+  assert.equal(element('fs-guided-setup').hidden,true)
+  assert.equal(element('fs-cap-platform').checked,false)
+  assert.equal(element('fs-cap-autonomous').checked,false)
+  assert.equal(element('fs-integration-current').dataset.state,'active')
+  assert.equal(element('fs-integration-save').disabled,true)
+  element('fs-platform-setup').open=true
+  show(local)
+  assert.equal(element('fs-platform-setup').open,true)
+  element('fs-cap-platform').checked=true
+  show(local)
+  assert.equal(element('fs-cap-platform').checked,true,'相同代际保留草稿')
+  assert.equal(element('fs-integration-save').disabled,false)
+  assert.match(element('fs-integration-state').textContent,/尚未保存/)
+  assert.match(element('fs-integration-current').textContent,/当前配置已生效/)
+  assert.equal(element('core-quick-links').hidden,false)
+  assert.equal(element('fs-complete').hidden,true)
+  assert.match(element('fs-summary').textContent,/鱼的记忆/)
+  show({...fresh,localMemoryReady:false,capabilities:{...old.capabilities,available:false,requested:local.capabilities.active,restartRequired:true}})
+  assert.equal(element('fs-integration-save').disabled,true)
+  assert.equal(element('core-quick-links').hidden,true)
+  assert.match(element('fs-integration-state').textContent,/退出 DSH/)
+  assert.equal(element('fs-cap-platform').disabled,true)
+  assert.equal(element('fs-cap-autonomous').disabled,true)
+  assert.equal(element('fs-integration-current').dataset.state,'pending')
+  assert.equal(element('management-shell').dataset.platform,'checking')
+  for(const tab of ['home','models','life','backup','life-agent','social'])assert.equal(element(`[data-tab="${tab}"]`).hidden,true)
+  show({...fresh,capabilities:{ok:false}})
+  assert.equal(element('fs-integration-current').dataset.state,'error')
+  assert.equal(element('fs-integration-save').disabled,true)
   context.mobileViewOnly=true
+  show(local)
+  assert.equal(element('fs-cap-platform').disabled,true)
+  assert.equal(element('fs-integration-save').disabled,true)
   show(fresh)
   assert.equal(element('fs-complete').disabled,true,'手机端只读不可获得写入权限')
 })
@@ -185,6 +252,7 @@ test('新用户完成按钮先实时读取必需项，缺失时定位且不发�
       switchTab:async tab=>{jumps.push('tab:'+tab);context.active=tab},
       $:id=>({id}),
       revealTarget:node=>jumps.push('anchor:'+node.id),
+      launchWizard:()=>jumps.push('wizard'),
       loadFirstStart:async()=>status,
       message:value=>jumps.push('message:'+value)
     }
@@ -202,10 +270,88 @@ test('新用户完成按钮先实时读取必需项，缺失时定位且不发�
   const ready=create({ok:true,welcomeCompleted:false,completed:false,requiredReady:true,biliVerified:true,
     missing:[]})
   await ready.fn()
-  assert.deepEqual(ready.calls.map(x=>x[0]),['/onboarding/status','/onboarding/complete'])
-  assert.equal(ready.calls[1][1].skipped[0],'main-session')
-  assert.ok(ready.jumps.includes('tab:home'))
+  assert.deepEqual(ready.calls.map(x=>x[0]),['/onboarding/status'])
+  assert.deepEqual(ready.jumps,['tab:firststart','wizard'])
   const past=create({ok:true,welcomeCompleted:true,completed:true,requiredReady:true})
   await assert.rejects(past.fn(),/已完成首次配置/)
   assert.deepEqual(past.calls.map(x=>x[0]),['/onboarding/status'])
+})
+
+
+test('2.8.3 不展示其他人设记忆基座教程；原 Session 挂载状态及移动端保护保留',()=>{
+  const html=read('lib/management-console.html'),js=read('lib/management-console.js'),doc=read('docs/SESSION_INTEGRATION.md'),readme=read('README.md');
+  assert.doesNotMatch(html,/fs-foundation-guide-copy|fs-foundation-guide-text|作为长期记忆基座/);
+  assert.doesNotMatch(js,/fs-foundation-guide-copy|fs-foundation-guide-text/);
+  assert.doesNotMatch(readme,/SESSION_INTEGRATION\.md|主人分享的视频延期观察后|这里的心情、人格、意愿和生活经历|快速设置独立管理 B站/);
+  assert.match(doc,/延期至 2\.9 以后/);
+  for(const name of ['dafeiyu_remember','dafeiyu_memory_recall','dafeiyu_life_recall'])assert.ok(doc.includes(name)&&read('lib/long-term-memory.mjs').includes("name:'"+name+"'"));
+  assert.match(html,/id="fs-foundation-mount-state"/);assert.match(html,/id="main-session-save"/);
+  assert.match(js,/mobileReadOnlySelector=.*#fs-foundation-status-refresh/);
+  assert.match(js,/const refreshSessionMount=async/);assert.match(js,/request\('\/main-session\/memory\?limit=1'\)/);
+})
+
+
+test('最新完整引导使用独立版本凭据：旧查看或基础完成不解除新版管理中心引导',t=>{
+ const dir=mkdtempSync(join(tmpdir(),'bili-guide-6-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));const cred=join(dir,'bili_credential.json');writeFileSync(cred,'fixture')
+ const f=()=>createFirstStart({stateDir:dir,credentialPath:cred,headlessSync:{hasAnyVerified:()=>true}})
+ let gate=f();assert.equal(gate.status().guideRequired,true);gate.verifyBili();gate.complete([]);gate.acknowledgeQuickSetup()
+ gate=f();assert.equal(gate.status().guideRequired,true);assert.equal(gate.isReady(),false)
+ assert.throws(()=>gate.finishGuide({revision:5,confirm:'FINISH_GUIDE'}),/明确/)
+ assert.throws(()=>gate.finishGuide({revision:6}),/明确/)
+ assert.throws(()=>gate.finishGuide({revision:6,confirm:'FINISH_GUIDE'}),/语义回忆/);assert.equal(f().status().guideRequired,true)
+ gate.finishGuide({revision:6,confirm:'FINISH_GUIDE'},{semanticReady:true});assert.equal(f().status().guideRequired,false);assert.equal(f().isReady(),true)
+ const local=join(dir,'local');const l=createFirstStart({stateDir:local,credentialPath:join(local,'none'),headlessSync:{hasAnyVerified:()=>false}})
+ assert.throws(()=>l.finishGuide({revision:6,confirm:'FINISH_GUIDE'}),/核验/)
+ assert.throws(()=>l.finishGuide({revision:6,confirm:'FINISH_GUIDE'},{platform:false}),/语义回忆/)
+ l.finishGuide({revision:6,confirm:'FINISH_GUIDE'},{platform:false,semanticReady:true});assert.equal(l.status().guideRequired,false);assert.equal(l.isReady(),false)
+})
+
+
+test('dev.33 教程复用实时生活形象，导航最多两处/页、支持退出，且无配置或授权请求',()=>{
+ const html=read('lib/management-console.html'),js=read('lib/management-console.js');
+ const hero=html.match(/<div id="shared-life-banner"[^\r\n]+/)[0];
+ const card=html.slice(html.indexOf('id="setup-tour"'),html.indexOf('id="setup-tour"')+1400);
+ assert.match(hero,/src="\/api\/bili-duty\/life-character\.png"/);assert.match(card,/src="\/api\/bili-duty\/life-character\.png"/);
+ const code=js.slice(js.indexOf('  const setupTourStops='),js.indexOf('  const selectedCapabilities='));
+ const rows=runInNewContext(code.slice(0,code.indexOf('  const clearSetupTourTarget='))+'\nsetupTourStops');
+ assert.equal(rows.length,6);assert.ok(rows.some(([,id])=>id==='fs-owner-uid-section'));const counts=new Map();for(const [tab,id] of rows){counts.set(tab,(counts.get(tab)||0)+1);assert.ok(html.includes('id="'+id+'"'))};assert.ok([...counts.values()].every(n=>n<=2));assert.deepEqual([...counts.keys()],['life-agent','life','models','firststart']);
+ assert.doesNotMatch(code,/request\(|fetch\(|persistCfg/);assert.match(code,/event.key==='Escape'/);assert.match(code,/setup-tour-replay/);assert.match(code,/switchTab\(tab,setupTourNavigation\)/);assert.match(js,/if\(setupTourIndex>=0&&authority!==setupTourNavigation\)return/);assert.match(code,/management-shell'\)\.inert=true/);assert.match(code,/management-shell'\)\.inert=false/);assert.match(code,/setupTourEpoch\+\+;setupTourIndex=-1/);assert.match(code,/setupTourDemo\?\.remove\(\)/);assert.match(html,/id="fs-wizard-launch"[^>]*>打开逐步配置引导<\/button><button id="setup-tour-replay"[^>]*>重新看教程/);for(const kind of ['action','neural','health'])assert.match(html,new RegExp('data-setup-tour-demo="'+kind+'"'));assert.match(card,/跳过教程/);
+})
+
+
+test('dev.33 首次保存默认模型启用 AI 检索；老用户和已有专用路线保留',()=>{
+ const js=read('lib/management-console.js');const begin=js.indexOf('  const initialMemoryModelDefaults='),end=js.indexOf('  const wizardInlineButton=',begin);
+ assert.ok(begin>=0&&end>begin);const defaults=runInNewContext(js.slice(begin,end)+'\ninitialMemoryModelDefaults');
+ const plain=x=>JSON.parse(JSON.stringify(x));const fresh={lifeSetupPending:true,welcomeCompleted:false};
+ assert.deepEqual(plain(defaults(fresh,{},'p','m')),{mainSessionMemorySemanticEnabled:true,mainSessionMemoryModelProvider:'p',mainSessionMemoryModelId:'m'});
+ for(const state of [{lifeSetupPending:false,welcomeCompleted:false},{lifeSetupPending:true,welcomeCompleted:true},{}])assert.deepEqual(plain(defaults(state,{mainSessionMemorySemanticEnabled:false},'p','m')),{});
+ assert.deepEqual(plain(defaults(fresh,{mainSessionMemoryModelProvider:'existing',mainSessionMemoryModelId:'other'},'p','m')),{});
+ assert.match(js,/Object.assign\(payload,initialMemoryModelDefaults\(onboarding,current,provider,model\)\)/);
+})
+
+
+test('首次模型引导合并选择、同步、验证与保存，保留真实后台准入',()=>{
+ const js=read('lib/management-console.js'),html=read('lib/management-console.html');
+ const mount=js.slice(js.indexOf('  const mountWizardPage=stage=>{'),js.indexOf('  const renderSetupGuide='));
+ const model=mount.slice(mount.indexOf("    if(stage==='model'){"),mount.indexOf("    if(stage==='session'){"));
+ assert.match(model,/moveWizardControl\(\$\('wizard-default-model-panel'\)\)/);
+ assert.match(model,/fs-wizard-headless-status/);
+ assert.match(model,/const panel=\$\('headless-model-sync-panel'\);moveWizardControl\(panel\)/);
+ assert.doesNotMatch(model,/moveWizardControl\(reflection\)/);
+ assert.match(model,/request\('\/headless-model\/preview'/);
+ assert.match(model,/request\('\/headless-model\/sync'/);
+ assert.match(model,/request\('\/headless-model\/verify'/);
+ assert.match(model,/未取得所选模型的有效验证回执/);
+ assert.match(model,/请选择当前已通过文字连接验证的默认模型/);
+ assert.match(model,/saved.localVerified!==true/);
+ assert.match(model,/模型回读不一致/);
+ assert.match(model,/state.requiredReady!==true\|\|setupMainReady!==true/);
+ assert.match(model,/request\('\/onboarding\/complete'/);
+ assert.match(model,/rememberWizard\('session'\)/);
+ const status=js.slice(js.indexOf('  const renderWizardHeadlessStatus=()=>{'),js.indexOf('  const syncWizardReflectionDefault='));
+ assert.match(status,/verifiedModels\?\.includes\(model\)/);
+ assert.match(status,/button.hidden=!ready/);
+ assert.match(status,/button.disabled=mobileViewOnly\|\|!ready/);
+ assert.match(html,/wizard-headless-status\[data-state="verified"\]/);
+ assert.match(html,/fs-guide-next-title:focus-visible/);
 })

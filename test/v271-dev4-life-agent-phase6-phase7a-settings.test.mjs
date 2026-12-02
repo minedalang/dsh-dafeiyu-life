@@ -95,3 +95,47 @@ test('Phase 7a action result marker requires a verified read completion, not mod
   assert.equal(events.status().timeline[0].sharedInterestRead,false)
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+import {runtimeControls,planRuntimeControl,isReplyDispatch} from '../lib/runtime-controls.mjs'
+import {createSocialPolicyGate} from '../lib/social-policy-gate.mjs'
+test('independent owner controls preserve schedule and grants; stale scope cannot write',()=>{
+ const cfg={...seed(),dmWatch:true,dmOwnerUid:'123',commentWatchReplies:true};const scope='1:scope'
+ const s=runtimeControls(cfg,scope,true);assert.equal(s.repliesEnabled,true);assert.equal(s.lifeEnabled,false)
+ const life=planRuntimeControl(cfg,{control:'life',enabled:true,revision:s.revision},scope,true)
+ assert.deepEqual(life,{lifeAgentMode:'active',autonomousPlannerEnabled:true,peakValley:false})
+ const next={...cfg,...life};assert.equal(next.autonomousPlannerMinutes,90);assert.equal(next.dmStrangerAutonomyEnabled,false)
+ const lifePaused={...next,...planRuntimeControl(next,{control:'life',enabled:false,revision:runtimeControls(next,scope,true).revision},scope,true)}
+ assert.equal(runtimeControls(lifePaused,scope,true).lifeEnabled,false);assert.equal(runtimeControls(lifePaused,scope,true).repliesEnabled,true)
+ assert.equal(createSocialPolicyGate({getConfig:()=>lifePaused}).canSendDm({uid:'123',trusted:true}).allowed,true)
+ const state=runtimeControls(next,scope,true),body={control:'replies',enabled:false,revision:state.revision}
+ assert.throws(()=>planRuntimeControl(next,body,'2:scope',true),/状态已变化/)
+ const paused={...next,...planRuntimeControl(next,body,scope,true)};assert.equal(runtimeControls(paused,scope,true).lifeEnabled,true)
+ const gate=createSocialPolicyGate({getConfig:()=>paused});assert.equal(gate.canSendDm({uid:'123',trusted:true}).allowed,false);assert.equal(gate.canSendDm({uid:'456',strangerEnabled:true}).allowed,false)
+ assert.equal(isReplyDispatch('bili_dynamic_comment_manual',{target_rpid:'123'}),true);assert.equal(isReplyDispatch('bili_dynamic_comment_manual',{}),false);assert.equal(isReplyDispatch('bili_reply',{rpid:123}),true);assert.equal(isReplyDispatch('bili_send_message_manual',{}),true);assert.equal(isReplyDispatch('bili_reply',{rpid:0,root:0}),false)
+ assert.throws(()=>planRuntimeControl(cfg,{control:'life',enabled:true,revision:runtimeControls(cfg,scope,false).revision},scope,false),/先完成/)
+})
+
+
+test('master control duplicates original config authority and preserves configured life/replies while off',()=>{
+ const c={...seed(),lifeAgentMode:'active',autonomousPlannerEnabled:true,interactionRepliesEnabled:true},scope='1:scope'
+ const before=runtimeControls(c,scope,true,true),patch=planRuntimeControl(c,{control:'master',enabled:false,revision:before.revision},scope,true,true)
+ assert.deepEqual(patch,{masterEnabled:false});const off={...c,...patch},s=runtimeControls(off,scope,true,true)
+ assert.equal(s.lifeEnabled,true);assert.equal(s.lifeRunning,false);assert.equal(s.repliesEnabled,true);assert.equal(s.repliesAvailable,false)
+ assert.throws(()=>planRuntimeControl(off,{control:'master',enabled:true,revision:before.revision},scope,true,true),/变化/)
+ assert.throws(()=>planRuntimeControl(off,{control:'master',enabled:true,revision:runtimeControls(off,scope,false,false).revision},scope,false,false),/核验/)
+ assert.deepEqual(planRuntimeControl(off,{control:'master',enabled:true,revision:s.revision},scope,true,true),{masterEnabled:true})
+})
+
+test('video vision switch changes only vision, rejects stale revision, permits stopping even when unavailable',()=>{
+ const c={...seed(),visionEnabled:true,transcribe:true,incomingImageRecognitionEnabled:true},scope='fixture'
+ const state=runtimeControls(c,scope,false,false)
+ assert.equal(state.visionEnabled,true);assert.equal(state.visionAvailable,false)
+ const body={control:'vision',enabled:false,revision:state.revision}
+ assert.deepEqual(planRuntimeControl(c,body,scope,false,false),{visionEnabled:false})
+ const next={...c,visionEnabled:false};assert.throws(()=>planRuntimeControl(next,body,scope,false,false),/变化/)
+ const pending=runtimeControls(next,scope,false,false)
+ const on=planRuntimeControl(next,{control:'vision',enabled:true,revision:pending.revision},scope,false,false)
+ assert.deepEqual(on,{visionEnabled:true});assert.equal(runtimeControls({...next,...on},scope,false,false).visionAvailable,false)
+ assert.throws(()=>planRuntimeControl(next,{control:'vision',enabled:true,revision:pending.revision},'other-scope',false,false),/变化/)
+ assert.deepEqual(planRuntimeControl(next,{control:'vision',enabled:true,revision:runtimeControls(next,scope,true,true).revision},scope,true,true),{visionEnabled:true})
+})

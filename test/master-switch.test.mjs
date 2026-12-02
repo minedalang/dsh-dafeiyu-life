@@ -8,32 +8,32 @@ import { apply } from './helpers/ready-host.mjs'
 import { legacyVideoTimerAllowed } from '../lib/life-settings-control.mjs'
 
 // 真正通过假宿主 HTTP 路由保存配置；不是仅检验字符串是否存在。
-test('总开关可关闭/重启后保持/恢复：关闭时不能跑一轮，旧批量收藏已停用', async () => {
+test('总开关保持关闭：缺必需语义模型不能恢复业务，旧批量收藏已停用', async () => {
   const home = mkdtempSync(join(tmpdir(), 'dsh-master-switch-'))
   let route
   const ctx = {
     get(key) { return key === 'dshHomePath' ? (...parts) => join(home, ...parts) : undefined },
     logger: {info(){},warn(){}},
     tools: {register(){}},
-    webServer: {register(spec) {route=spec;return {dispose(){}}}},
+    connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer: {register(spec) {route=spec;return {dispose(){}}}},
     effect(callback) {return callback()},
     settings: {describe(){return []}},
   }
   try {
     apply(ctx,{})
     assert.ok(route?.handler)
-    const request = async (method,path,body) => {
+    const request = async (method,path,body,expected=200) => {
       const req=Readable.from(body?[Buffer.from(JSON.stringify(body))]:[])
       req.method=method;req.url=path;req.headers={host:'localhost'}
       let code,result
       const res={writeHead(c){code=c},end(out){result=JSON.parse(out)}}
       await route.handler(req,res)
-      assert.equal(code,200)
+      assert.equal(code,expected,JSON.stringify(result))
       return result
     }
     const state = join(home,'bili-duty')
     const pause=join(state,'.bili-duty-paused')
-    assert.equal(existsSync(pause),false)
+    assert.equal(existsSync(pause),true)
     const off=await request('POST','/api/bili-duty/config',{masterEnabled:false})
     assert.equal(off.config.masterEnabled,false)
     assert.ok(existsSync(pause))
@@ -47,9 +47,10 @@ test('总开关可关闭/重启后保持/恢复：关闭时不能跑一轮，旧
     assert.equal(run.paused,true)
     const favorite=await request('POST','/api/bili-duty/fav-today',{})
     assert.match(favorite.error,/整轮批量收藏已经取消/)
-    const on=await request('POST','/api/bili-duty/config',{masterEnabled:true})
-    assert.equal(on.config.masterEnabled,true)
-    assert.equal(existsSync(pause),false)
+    const on=await request('POST','/api/bili-duty/config',{masterEnabled:true},400)
+    assert.match(on.error,/必需本地语义模型不可用/)
+    assert.equal(existsSync(pause),true)
+    assert.equal(JSON.parse(readFileSync(join(state,'config.json'),'utf8')).masterEnabled,false)
   }finally {rmSync(home,{recursive:true,force:true})}
 })
 
@@ -65,8 +66,8 @@ test('总开关覆盖定时器、后台互动和 Python MCP 外发', () => {
   assert.equal(legacyVideoTimerAllowed({masterEnabled:true,peakValley:true,lifeAgentMode:'off'}),false)
   assert.equal(legacyVideoTimerAllowed({masterEnabled:true,peakValley:true,lifeAgentMode:'shadow'}),false)
   assert.equal(legacyVideoTimerAllowed({masterEnabled:true,peakValley:true,lifeAgentMode:'active'}),false)
-  assert.match(index,/enabled: cfg\.masterEnabled === true && cfg\.dmWatch/)
-  assert.match(index,/watchReplies: cfg\.masterEnabled === true && \(cfg\.commentWatchReplies === true \|\| cfg\.ownerCommentAgentEnabled === true\)/)
+  assert.match(index,/enabled: cfg\.masterEnabled === true && platformReady\(\) && interactionRepliesAllowed\(cfg\) && cfg\.dmWatch/)
+  assert.match(index,/watchReplies: cfg\.masterEnabled === true && platformReady\(\) && interactionRepliesAllowed\(cfg\) && \(cfg\.commentWatchReplies === true \|\| cfg\.ownerCommentAgentEnabled === true\)/)
   assert.doesNotMatch(index,/favToday\('auto'\)/)
   assert.match(mcp,/_guard\('bili_video_like'\)/)
   assert.match(mcp,/_guard\('bili_video_collect'\)/)

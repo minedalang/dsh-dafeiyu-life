@@ -44,7 +44,7 @@ test('timeline clamps captions, caps anchors, ignores invalid and unverified vis
 test('native Ollama recovery is opt-in by local mode, without PowerShell or shell input',async()=>{
  let online=false
  const calls=[]
- const launched=await ensureOllamaService({probe:async()=>({running:online}),executable:'ollama',waitFor:async()=>{online=true},spawn:(cmd,args,options)=>{
+ const launched=await ensureOllamaService({platform:'linux',probe:async()=>({running:online}),executable:'ollama',waitFor:async()=>{online=true},spawn:(cmd,args,options)=>{
    calls.push({cmd,args,options});const child=new EventEmitter();child.unref=()=>{};
    queueMicrotask(()=>child.emit('spawn'));return child
  }})
@@ -64,7 +64,9 @@ test('owner-only Ollama recovery route, unified Headless capability dialog and R
  assert.match(ui,/local-vision\/ensure/)
  for(const id of ['local-vision-ensure','headless-capability-dialog','headless-sync-links'])assert.ok(html.includes('id="'+id+'"'))
  for(const id of ['dsh-vision-config-copy','dsh-vision-capabilities-guide'])assert.equal(html.includes('id="'+id+'"'),false)
- assert.match(readme,/video-perception-current\.svg/)
+ assert.match(readme,/docs\/近期版本新功能\.md/)
+ assert.match(readme,/283-perception-memory\.svg/)
+ assert.match(read('docs/近期版本新功能.md'),/video-perception-current\.svg/)
  assert.match(readme,/先看全貌，再看细节/)
  assert.match(read('docs/architecture/assets/video-perception-current.svg'),/Life 先决定是否深入/)
  assert.ok(existsSync(new URL('../docs/architecture/assets/video-perception-current.svg',import.meta.url)))

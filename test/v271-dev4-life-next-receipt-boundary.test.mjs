@@ -194,3 +194,82 @@ test('an accepted read-only task with no success receipt is reported as failure,
   assert.equal(planner.status().runs,1)
   assert.equal(planner.status().lastResult,'execute_read / failed')
 }))
+
+test('long-running opportunity ledger recovers old oversized JSON and preserves continuation and verified receipt state',()=>makeHome(dir=>{
+  const clock={value:T},store=opportunities(dir,clock),path=join(dir,'life-opportunities',ACCOUNT+'.json')
+  const videos=Array.from({length:5},(_,i)=>({bvid:'BV'+String(i+1).padStart(10,'0'),title:'汉字画面'.repeat(21),picked:true}))
+  for(let i=0;i<20;i++)assert.equal(store.beginHomeExploration(String(i+1).padStart(24,'0'),videos,ACCOUNT).ok,true)
+  for(let i=0;i<256;i++)assert.equal(store.rememberVerifiedVideoVisual({ok:true,bvid:'BV'+String(i+100).padStart(10,'0'),depth:'standard',source:'low-resolution-preview',frameCount:12},ACCOUNT).ok,true)
+  const original=JSON.parse(readFileSync(path,'utf8'))
+  const legacy=JSON.stringify(original,null,2)+'\n'
+  // Match the user's 96509-byte report if this fixture is smaller; whitespace
+  // is legal legacy JSON. No real user data or fabricated platform calls.
+  const text=legacy+' '.repeat(Math.max(0,96509-Buffer.byteLength(legacy)))
+  writeFileSync(path,text)
+  assert.ok(Buffer.byteLength(text)>96000)
+  const reopened=opportunities(dir,clock)
+  assert.equal(reopened.intentions({includeClosed:true,limit:20}).length,20)
+  assert.equal(reopened.hasVerifiedVideoVisual('BV0000000355',ACCOUNT),true)
+  assert.equal(readFileSync(path,'utf8'),text,'read-only recovery must not rewrite original')
+  const cue=reopened.list()[0];assert.equal(reopened.decide(cue.id,'inspect',{result:'verified-metadata',title:'真实标题'}).ok,true)
+  const after=JSON.parse(readFileSync(path,'utf8'))
+  assert.deepEqual(after.intentions,original.intentions)
+  assert.deepEqual(after.visualReads,original.visualReads)
+  assert.ok(Buffer.byteLength(readFileSync(path))<1024*1024)
+  for(let i=0;i<40;i++){
+    clock.value+=86400_000
+    const live=opportunities(dir,clock)
+    assert.equal(live.beginHomeExploration(String(i+100).padStart(24,'0'),videos,ACCOUNT).ok,true)
+    assert.ok(live.status().ok)
+  }
+  assert.equal(JSON.parse(readFileSync(path,'utf8')).intentions.length,20)
+  const foreign=opportunities(dir,clock,()=>({dedeuserid:'98765',sessdata:'other'}))
+  assert.deepEqual(foreign.intentions(),[])
+}))
+
+test('opportunity oversized or malformed originals fail safely and are not replaced',()=>makeHome(dir=>{
+  const clock={value:T},store=opportunities(dir,clock),folder=join(dir,'life-opportunities'),path=join(folder,ACCOUNT+'.json')
+  mkdirSync(folder,{recursive:true})
+  for(const input of ['{invalid', ' '.repeat(1024*1024+1)]){
+    writeFileSync(path,input)
+    assert.throws(()=>store.list(),/JSON 损坏|超过安全容量/)
+    assert.throws(()=>store.beginHomeExploration('f'.repeat(24),[{bvid:BV,title:'可信标题',picked:true}],ACCOUNT),/JSON 损坏|超过安全容量/)
+    assert.equal(readFileSync(path,'utf8'),input)
+  }
+}))
+
+test('full intention window preserves review and in-flight records and prefers closed entries over live exploration',()=>makeHome(dir=>{
+  const clock={value:T},store=opportunities(dir,clock),path=join(dir,'life-opportunities',ACCOUNT+'.json')
+  const videos=[{bvid:BV,title:'可信标题',picked:true}]
+  for(let i=0;i<20;i++)assert.equal(store.beginHomeExploration(String(i+1).padStart(24,'0'),videos,ACCOUNT).ok,true)
+  const raw=JSON.parse(readFileSync(path,'utf8')),ids=raw.intentions.map(x=>x.id)
+  raw.intentions[0].status='review';raw.intentions[0].episodeStatus='review'
+  raw.intentions[1].writeBundle={id:'unsettled'}
+  raw.intentions[10].status='completed';raw.intentions[10].episodeStatus='completed'
+  writeFileSync(path,JSON.stringify(raw))
+  assert.equal(store.beginHomeExploration('a'.repeat(24),videos,ACCOUNT).ok,true)
+  const next=JSON.parse(readFileSync(path,'utf8'))
+  assert.equal(next.intentions.length,20)
+  for(const id of ids.filter((_,i)=>i!==10))assert.ok(next.intentions.some(x=>x.id===id))
+  assert.ok(!next.intentions.some(x=>x.id===ids[10]))
+  for(const entry of next.intentions){entry.status='review';entry.episodeStatus='review'}
+  const original=JSON.stringify(next);writeFileSync(path,original)
+  assert.equal(store.beginHomeExploration('b'.repeat(24),videos,ACCOUNT).ok,false)
+  assert.equal(readFileSync(path,'utf8'),original)
+}))
+
+test('UTF-8 write budget refuses growth beyond readable bytes without touching valid old ledger',()=>makeHome(dir=>{
+  const clock={value:T},store=opportunities(dir,clock),path=join(dir,'life-opportunities',ACCOUNT+'.json')
+  const videos=[{bvid:BV,title:'可信标题',picked:true}]
+  assert.equal(store.beginHomeExploration('a'.repeat(24),videos,ACCOUNT).ok,true)
+  const raw=JSON.parse(readFileSync(path,'utf8'))
+  raw.intentions[0].legacyPadding=''
+  const spare=1024*1024-Buffer.byteLength(JSON.stringify(raw))-16
+  raw.intentions[0].legacyPadding='鱼'.repeat(Math.floor(spare/3))
+  const original=JSON.stringify(raw);writeFileSync(path,original)
+  assert.ok(Buffer.byteLength(original)<=1024*1024)
+  assert.equal(store.intentions({includeClosed:true,limit:20}).length,1)
+  assert.throws(()=>store.beginHomeExploration('b'.repeat(24),videos,ACCOUNT),/写入超过安全容量/)
+  assert.equal(readFileSync(path,'utf8'),original)
+  assert.equal(store.intentions({includeClosed:true,limit:20}).length,1)
+}))

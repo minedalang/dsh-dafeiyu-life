@@ -30,29 +30,34 @@ test('clicking real Life tab runs the production switchTab path and reveals its 
   const end=js.indexOf('  // Cross-page deep links',start)
   assert.ok(start>0&&end>start)
   const switchTabSource=js.slice(start,end)
-  const registration=js.match(/  document\.querySelectorAll\('\[data-tab\]'\)\.forEach\(b=>b\.addEventListener\('click',\(\)=>switchTab\(b\.dataset\.tab\)\)\);/)
+  const registration=js.match(/  document\.querySelectorAll\('\[data-tab\]'\)\.forEach\(b=>b\.addEventListener\('click',\(\)=>\{if\(!favoriteEditing\)switchTab\(b\.dataset\.tab\)\}\)\);/)
   assert.ok(registration,'production click registration must be present')
   const panels=Object.fromEntries(tabs.map(t=>['panel-'+t,{hidden:t!=='persona'}]))
+  panels['management-shell']={dataset:{setupWizard:'true'}}
   const buttons=Object.fromEntries(tabs.map(t=>[t,{
     dataset:{tab:t},attributes:{},setAttribute(name,value){this.attributes[name]=value},
     addEventListener(name,fn){this[name]=fn}
   }]))
-  const loads=[],urls=[]
+  const loads=[],urls=[],liveUpdates=[]
   const document={
     querySelector(selector){return buttons[selector.match(/data-tab="([^"]+)"/)?.[1]]||null},
     querySelectorAll(selector){assert.equal(selector,'[data-tab]');return Object.values(buttons)}
   }
   runInNewContext([
-    "let active='persona',firstNavigation=false",
+    "let active='persona',firstNavigation=false,favoriteEditing=false",
     'const haltSandboxTimer=()=>{}',
+    'const loadRuntimeControls=()=>{loads.push("runtime-controls");return Promise.resolve()}',
+    'const syncSharedLifeBanner=()=>{liveUpdates.push("banner")}',
+    'const reconcileVisibleLife=()=>{liveUpdates.push("live-sync");return Promise.resolve()}',
+    'const restoreWizardControls=()=>{loads.push("restore-wizard")}',
     'const message=()=>{}',
     'const settingDrafts=new Map()',
     'const $=id=>panels[id]',
     'const refresh=()=>{loads.push(active);return Promise.resolve()}',
     'const run=fn=>fn()',
-    switchTabSource,registration[0]
+    switchTabSource,"onboarding={ok:true,welcomeCompleted:true,requiredReady:true,localMemoryReady:true,capabilities:{ok:true,available:true,active:{platform:true,autonomous:true,persona:true,automaticMemory:true,bridge:true},requested:{platform:true,autonomous:true,persona:true,automaticMemory:true,bridge:true},revision:0,restartRequired:false}}",registration[0]
   ].join('\n'),{
-    panels,document,loads,URL,
+    panels,document,loads,liveUpdates,URL,
     location:{href:'http://localhost/manage?tab=home'},
     history:{state:null,replaceState(_state,_title,url){urls.push(String(url))}}
   })
@@ -61,7 +66,9 @@ test('clicking real Life tab runs the production switchTab path and reveals its 
   assert.equal(panels['panel-life-agent'].hidden,false,'Life page must become visible')
   assert.equal(panels['panel-persona'].hidden,true,'previous page must become hidden')
   assert.equal(buttons['life-agent'].attributes['aria-selected'],'true')
-  assert.deepEqual(loads,['life-agent'],'Life loader must be invoked')
+  assert.equal(panels['management-shell'].dataset.setupWizard,'false')
+  assert.deepEqual(loads,['restore-wizard','runtime-controls','life-agent'],'runtime control and Life loaders must be invoked')
+  assert.deepEqual(liveUpdates,['banner','live-sync'],'shared banner and real-time read are updated on navigation')
   assert.ok(urls.at(-1).includes('tab=life-agent'),'deep link must preserve Life tab')
   buttons.life.click()
   assert.equal(panels['panel-life-agent'].hidden,true)
@@ -71,7 +78,48 @@ test('clicking real Life tab runs the production switchTab path and reveals its 
 test('direct Life link accepts same registered route and is not removed by the onboarding guard',()=>{
   const saved=new URL('http://localhost/manage?tab=life-agent').searchParams.get('tab')
   assert.ok(tabs.includes(saved))
-  assert.match(js,/else if\(tabNames\.includes\(saved\)\)initialTab=saved/)
-  assert.match(js,/!\['firststart','models','home'\]\.includes\(tab\)\)tab='firststart'/)
+  // Execute the real registered-route parser, including the newer models
+  // deep-link anchor branch, instead of matching the retired one-line form.
+  for(const source of [js.replace(/\r\n/g,'\n'),js.replace(/\r?\n/g,'\r\n')]){
+    const normalized=source.replace(/\r\n/g,'\n')
+    const from=normalized.indexOf('  let initialTab=null;')
+    const to=normalized.indexOf('  (async()=>{\n    try{\n      const state=await readCapabilityState();renderFirstStart(state);',from)
+    assert.ok(from>=0&&to>from,'registered-route parser boundaries must exist')
+    const routeSource=normalized.slice(from,to)
+    assert.ok(routeSource.includes('let legacySettingsTarget=null'))
+    const parseRoute=(href,target=null)=>runInNewContext(routeSource+'\n({initialTab,legacySettingsTarget})',{tabNames:tabs,URL,location:{href},$:()=>target})
+    assert.equal(parseRoute('http://localhost/manage?tab=life-agent').initialTab,'life-agent')
+    assert.equal(parseRoute('http://localhost/manage?tab=unknown').initialTab,null)
+    const modelTarget={id:'model-video',closest:selector=>selector==='#panel-models'?{}:null}
+    const linked=parseRoute('http://localhost/manage?tab=models#model-video',modelTarget)
+    assert.equal(linked.initialTab,'models');assert.equal(linked.legacySettingsTarget,'model-video')
+  }
+  assert.match(js,/if\(!tabAvailable\(tab\)\)tab='firststart'/)
+  const start=js.indexOf('  const capabilityKeys='),end=js.indexOf('  const skipFirstStart=',start);const allowed=runInNewContext(js.slice(start,end)+'\ntabAvailable',{tabNames:tabs})
+  const local={ok:true,welcomeCompleted:true,requiredReady:true,localMemoryReady:true,capabilities:{ok:true,available:true,active:{platform:false,autonomous:false,persona:false,automaticMemory:false,bridge:false},requested:{platform:false,autonomous:false,persona:false,automaticMemory:false,bridge:false},revision:0,restartRequired:false}}
+  assert.equal(allowed('life-agent',local),false);assert.equal(allowed('life',local),true);assert.equal(allowed('home',local),true)
+  const paused={...local,capabilities:{ok:true,available:true,active:{...local.capabilities.active,platform:true},requested:{...local.capabilities.active,platform:true},revision:0,restartRequired:false}}
+  assert.equal(allowed('life-agent',paused),false);assert.equal(allowed('life',paused),true);assert.equal(allowed('bili',paused),true)
+  assert.equal(allowed('life-agent',{...paused,capabilities:{...paused.capabilities,restartRequired:true}}),false)
   assert.match(html,/data-open-tab="life-agent"/)
+})
+
+
+test('custom favorites retain one canonical route and never duplicate settings or bypass navigation guards',()=>{
+  const primary=html.split('<div class="tab-cluster tab-primary">')[1].split('</div>')[0]
+  assert.deepEqual([...primary.matchAll(/data-(?:favorite-)?tab="([^"]+)"/g)].map(m=>m[1]),['home','firststart','models'])
+  const other=html.slice(html.indexOf('<div class="tab-cluster"><span class="tab-cluster-label">🏠'),html.indexOf('</nav>',html.indexOf('<div class="tab-cluster tab-primary">')))
+  for(const tab of ['models','life-agent','life'])assert.match(other,new RegExp(`data-tab="${tab}"`))
+  assert.doesNotMatch(other,/data-tab="(?:home|firststart)"/)
+  const start=js.indexOf('fixedFavorites=new Set('),end=js.indexOf(';',start)
+  const fixed=js.slice(start,end),normalize=js.match(/const normalizeFavorites=items=>[^;]+;/)[0]
+  const cleaned=runInNewContext('const '+fixed+';'+normalize+'normalizeFavorites(items)',{tabNames:tabs,items:['home','firststart','models','life','life-agent','diagnostics','unknown','backup','diagnostics',4]})
+  assert.deepEqual([...cleaned],['life','life-agent','diagnostics','backup'])
+  assert.match(js,/remove.dataset.favoriteRemove=t/)
+  assert.match(js,/localStorage\.setItem\(favoriteKey,JSON\.stringify\(customFavorites\)\)/)
+  assert.match(js,/b\.hidden=!tabAvailable\(t\)/)
+  assert.match(js,/if\(link&&!favoriteEditing&&tabAvailable\(link\.dataset\.favoriteTab\)\)switchTab\(link\.dataset\.favoriteTab\)/)
+  assert.match(js,/link\.dataset\.tab\|\|link\.dataset\.favoriteTab/)
+  assert.match(js,/favoriteHost\.replaceChildren\(\)/)
+  assert.match(js,/primaryNav\?\.addEventListener\('drop'/)
 })

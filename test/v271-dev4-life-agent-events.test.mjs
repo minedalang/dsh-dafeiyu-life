@@ -202,3 +202,46 @@ test('capability availability is rechecked at execution and cannot be invented b
   assert.equal(calls,0)
   assert.throws(()=>createLifeCapabilities([{id:'evil',risk:'read',available:()=>({ok:true}),execute:()=>{}}]))
 }))
+
+test('shared-link and separate video observation receipts can be journaled without fabricating a write or new wake',()=>withHome(dir=>{
+ const events=createLifeAgentEvents({stateDir:dir,getAccountTag:()=>A,now:start})
+ for(const [action,result] of [['inspect_shared_link','shared-link-inspected'],['inspect_related_content','shared-link-inspected'],['observe_video','shared-video-visual-observed'],['observe_video','shared-video-cached-observation'],['observe_video','shared-video-speech-read']])events.recordDecision({eventIds:[],action,result,targetId:'private-share-12345',mode:'active',decisionOrigin:'social'})
+ const rows=events.status().timeline;assert.equal(rows.length,5);assert.ok(rows.every(r=>r.verifiedActionKind===''&&!r.followupQueued));assert.doesNotMatch(JSON.stringify(rows),/private-share-12345/);assert.equal(events.status().pending,0)
+}))
+
+
+test('only a fresh successful shared-video decision retains the exact opaque gallery reference, scoped to the same account',()=>withHome(dir=>{
+ let account=A;const events=createLifeAgentEvents({stateDir:dir,getAccountTag:()=>account,now:start})
+ const galleryId='c'.repeat(32)
+ for(const [result,mode,failed,id] of [['shared-video-visual-observed','active',false,galleryId],['shared-video-cached-observation','active',false,galleryId],['shared-video-speech-read','active',false,galleryId],['shared-video-visual-observed','shadow',false,galleryId],['shared-video-visual-observed','active',true,galleryId],['shared-video-visual-observed','active',false,'private-invalid']])
+  events.recordDecision({action:'observe_video',result,mode,failed,visualGalleryId:id})
+ const rows=events.status().timeline.filter(r=>r.visualGalleryId)
+ assert.equal(rows.length,1);assert.equal(rows[0].visualGalleryId,galleryId)
+ account=B;assert.equal(events.status().timeline.length,0)
+ account=A;assert.equal(events.status().timeline.filter(r=>r.visualGalleryId).length,1)
+}))
+
+test('dense seven-day event and video round history survives repeated restarts without self-rejecting',()=>withHome(dir=>{
+  let time=start()
+  const open=()=>createLifeAgentEvents({stateDir:dir,getAccountTag:()=>A,now:()=>time})
+  for(let i=0;i<165;i++){
+    const ledger=open(),round=ledger.recordVideoRoundStart({source:'life-agent',entryMode:'home',readTarget:30,pickTarget:12})
+    const bvs=Array.from({length:12},(_,j)=>'BV'+String(i*12+j+1).padStart(10,'0'))
+    assert.equal(round.ok,true)
+    assert.equal(ledger.recordHomeFeedRead(round.id,{status:'candidates',candidateBvids:bvs}).ok,true)
+    assert.equal(ledger.recordVideoRoundFinish(round.id,{exitCode:0,pickedCount:12,pickedBvids:bvs,commentDiagnostics:{reviewed:12,verified:3},funnel:{source:"tool-receipts-not-complete-watching",selected:12,visualVerified:6}}).ok,true)
+    assert.equal(ledger.offer({kind:'comment-received',sourceKey:'event-'+i}).ok,true)
+    assert.equal(ledger.recordDecision({action:'skip',mode:'active',result:'voluntary-rest'}).ok,true)
+    time+=30*60_000
+    assert.ok(open().status().recentVideoRounds.length>0)
+  }
+  const file=join(dir,'life-agent-events',A+'.json'),raw=readFileSync(file,'utf8'),data=JSON.parse(raw)
+  assert.equal(data.videoRounds.length,160)
+  assert.ok(Buffer.byteLength(raw)<512*1024)
+  // Verify a large count-bounded legacy pretty JSON snapshot also remains readable.
+  const old=JSON.stringify(data,null,2)+'\n'
+  assert.ok(Buffer.byteLength(old)>128000)
+  writeFileSync(file,old)
+  assert.equal(open().recordVideoStart().ok,true)
+  assert.equal(JSON.parse(readFileSync(file,'utf8')).videoRounds.length,160)
+}))

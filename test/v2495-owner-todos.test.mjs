@@ -59,3 +59,44 @@ test('延期任务在计划时间前不会进入择机上下文，到期后重�
   now+=3600001;assert.equal(todos.context().length,1)
  }finally{rmSync(home,{recursive:true,force:true})}
 })
+
+import {listChosenOwnerTodos,updateChosenOwnerTodo} from '../lib/owner-todos.mjs'
+test('dev40 chosen todo controls reject another account, stale receipt and fake completion',()=>{
+ const home=mk();try{let t=Date.now();const engine=createOwnerTodoEngine({dataDir:home,now:()=>t});const one=engine.add({type:'watch_video',bvid:BV});const two=engine.add({type:'inspect_my_space'});assert.ok(one.ok&&two.ok);const allowed=row=>row.id===one.item.id;const [row]=listChosenOwnerTodos(engine,allowed);assert.equal(row.id,one.item.id);assert.equal(listChosenOwnerTodos(engine,allowed).length,1);assert.equal(updateChosenOwnerTodo(engine,allowed,{id:two.item.id,action:'dismiss'}).ok,false);assert.equal(updateChosenOwnerTodo(engine,allowed,{id:row.id,action:'done'}).ok,false);assert.equal(updateChosenOwnerTodo(engine,allowed,{id:row.id,action:'defer',updatedAt:row.updatedAt-1}).ok,false);t++;assert.equal(updateChosenOwnerTodo(engine,allowed,{id:row.id,action:'defer',updatedAt:row.updatedAt},t).ok,true)
+ }finally{rmSync(home,{recursive:true,force:true})}
+})
+
+test('已授权写待办只承认原 running 尝试和原精确参数，撤销后不能派发',()=>{
+ const home=mk();try{
+  const e=createOwnerTodoEngine({dataDir:home})
+  const task=e.add({type:'comment_video',bvid:BV,text:'原正文',ownerAuthorized:true}).item
+  const attempt=e.begin(task.id).item
+  assert.equal(e.isCurrentAttempt(attempt),true)
+  assert.equal(e.isCurrentAttempt({...attempt,text:'替换正文'}),false)
+  assert.equal(e.isCurrentAttempt({...attempt,bvid:'BV1abc234567'}),false)
+  assert.equal(e.isCurrentAttempt({...attempt,attemptId:'stale'}),false)
+  assert.equal(e.isCurrentAttempt({...attempt,ownerAuthorized:false}),false)
+  assert.equal(e.update(task.id,'dismiss').ok,true)
+  assert.equal(e.isCurrentAttempt(attempt),false)
+ }finally{rmSync(home,{recursive:true,force:true})}
+})
+
+test('dev107 persisted admission checks exact offered row under original lock',async()=>{
+ const home=mk();try{
+  const a=createOwnerTodoEngine({dataDir:home}),b=createOwnerTodoEngine({dataDir:home})
+  const task=a.add({type:'watch_video',bvid:BV}).item,version=JSON.stringify(task);let executed=0
+  b.update(task.id,'defer',{note:'新安排',dueAt:Date.now()+60000})
+  const r=await a.run(task.id,async()=>{executed++;return {ok:true}},{guard:row=>JSON.stringify(row)===version})
+  assert.equal(r.stale,true);assert.equal(executed,0);assert.equal(a.list()[0].attempts,0);assert.equal(a.list()[0].note,'新安排')
+  const next=a.add({type:'inspect_my_space'}).item
+  assert.equal((await a.run(next.id,async()=>{executed++;return {ok:true}},{guard:row=>JSON.stringify(row)===JSON.stringify(next)})).ok,true)
+  assert.equal(executed,1)
+ }finally{rmSync(home,{recursive:true,force:true})}
+})
+
+test('dev146 待办账本失效链接不允许重置队列',async t=>{
+ const home=mk();try{const e=createOwnerTodoEngine({dataDir:home,getAccountUid:()=> '123'});assert.equal(e.add({type:'watch_video',bvid:BV}).created,true);rmSync(e.file)
+ const {symlinkOrSkip}=await import('./test-platform-fixtures.mjs');const {lstatSync}=await import('node:fs');if(!symlinkOrSkip(t,join(home,'missing'),e.file))return
+ assert.throws(()=>e.list());assert.throws(()=>e.add({type:'watch_video',bvid:'BV2222222222'}));assert.equal(lstatSync(e.file).isSymbolicLink(),true)
+ }finally{rmSync(home,{recursive:true,force:true})}
+})

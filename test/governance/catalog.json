@@ -576,6 +576,46 @@
     "watched-merge.test.mjs"
   ],
   "registeredActive": {
+    "v283-dev6-neural-evidence-graph.test.mjs": {
+      "owner": "life-memory-neural-evidence",
+      "kind": "security",
+      "intent": "Verify exact live evidence projection, model emotion binding, account isolation, expiry, aggregation and association visualization metadata."
+    },
+    "v283-dev6-persistent-association.test.mjs": {
+      "owner": "life-memory-associations",
+      "kind": "security",
+      "intent": "Verify model-proposed public relationships, live provenance, account scope, expiry and bounded spreading activation without external side effects."
+    },
+    "v283-dev5-expanded-business-backup.test.mjs": {
+      "owner": "data-backup-and-retention",
+      "kind": "security",
+      "intent": "超越旧48MB与3000文件阈值的完整业务快照压缩、预览哈希校验、恢复及五天轮换；失败不得漏备份或误删手动备份。"
+    },
+    "v283-dev5-comments-ui-search.test.mjs": {
+      "owner": "management-console-and-readme",
+      "kind": "ui",
+      "intent": "最近评论跨页BV/评论ID/正文/已核实接收人检索、UI两列卡片、二元滑动开关和生活意向SVG可访问性。"
+    },
+    "v283-dev4-auto-backup-rotation.test.mjs": {
+      "owner": "data-backup-and-retention",
+      "kind": "security",
+      "intent": "每日便携业务备份只生成一份并仅保留最近五天自动文件，手动与恢复前备份不被清理，预览前校验SHA-256。"
+    },
+    "v283-dev4-life-video-gallery.test.mjs": {
+      "owner": "life-video-observation",
+      "kind": "security",
+      "intent": "已核验真实分镜的24小时只读回放，账号和BV隔离、图片路径白名单、失效与清理、禁止未经核验图片入库。"
+    },
+    "v283-dev4-life-gallery-console-contract.test.mjs": {
+      "owner": "life-video-observation",
+      "kind": "security",
+      "intent": "行动树画面回放与时间点预留UI的后端只读接线，不得将界面图片误判为模型记忆或提前触发补看。"
+    },
+    "v283-dev3-vision-cache-access.test.mjs": {
+      "owner": "storage-layout-and-vision-cache",
+      "kind": "security",
+      "intent": "Migration checks visual cache create/atomic replace/delete before publishing a new pointer; denied writes preserve the original source, and no other cache records or ACLs are touched."
+    },
     "v282-closure-ai-visual-summary.test.mjs": {
       "owner": "life-video-visual-text-synthesis",
       "kind": "security",
@@ -810,6 +850,81 @@
       "owner": "video-agent-selection-and-watch-staging",
       "kind": "security",
       "intent": "Enforce one metadata/description selection decision, hide individual speech/vision tools, require exact current-round selection for bundled watch, and aggregate only verified distinct evidence receipts."
+    },
+    "v283-dev2-storage-relocation.test.mjs": {
+      "owner": "storage-location-bootstrap",
+      "kind": "security",
+      "intent": "Default DSH home identity, offline-only verified migration, symlink/corrupt-pointer fail-closed behavior and compact management UI wiring."
+    },
+    "v283-dev2-life-memory-details.test.mjs": {
+      "owner": "life-memory-gateway",
+      "kind": "security",
+      "intent": "Deep detail admission closed by default, bounded fragments, account isolation, clear-to-fuzzy revocation, backup orphan reconciliation and provenance."
+    },
+    "v283-dev3-storage-domains.test.mjs": {
+      "owner": "storage-layout-and-migration",
+      "kind": "security",
+      "intent": "Fail-closed per-domain storage identity, offline copy and rollback, HF snapshots, memory backup continuity, Python rebuild, and management preflight."
+    },
+    "v283-dev3-storage-cleanup-crossplatform.test.mjs": {
+      "owner": "storage-layout-and-migration",
+      "kind": "security",
+      "intent": "Read-only current-vs-retained model audit; strict legacy-only SHA cleanup; three operator confirmations; protect Python/Life; Windows/macOS/Linux suggestions and shell quoting."
+    },
+    "v283-dev3-oneclick-cleanup.test.mjs": {
+      "owner": "storage-layout-and-migration",
+      "kind": "security",
+      "intent": "One-click model inference and owner image review; after-exit cleanup queue refuses running processes and changed SHA copies, protecting Python/Life."
+    },
+    "v283-dev3-offline-ui-migration.test.mjs": {
+      "owner": "storage-layout-and-migration",
+      "kind": "security",
+      "intent": "One-click shutdown migration queue is local-only and fail-closed: no HTTP file copy, parent/process exit proof, changed-source refusal, restart barrier, and Python/Life isolation across OSes."
+    },
+    "v283-dev3-backup-storage-ux.test.mjs": {
+      "owner": "storage-management-ux",
+      "kind": "behavior",
+      "intent": "Ensure the backup management page visibly distinguishes partitioned/default storage, pending shutdown migration/cleanup, failed protected copies and completed cleanup; retain backup/restore controls and safe text-only status updates."
+    },
+    "v283-dev3-external-life-explicit-cleanup.test.mjs": {
+      "owner": "storage-layout-and-migration",
+      "kind": "security",
+      "intent": "An occupied historical Life target is never implicitly reused; explicit user-confirmed offline cleanup requires return-home provenance, SHA-256 snapshot or legacy strict byte equality, current Life verification, process stop and unchanged data; user-added files refuse deletion."
+    },
+    "v283-dev3-storage-vision-regression.test.mjs": {
+      "owner": "storage-management-and-vision-routing",
+      "kind": "security",
+      "intent": "Regression of post-migration storage UI load error and old-copy check separation; verify local Ollama vision route and privacy-safe diagnostics do not mix DSH primary model with last vision attempt."
+    },
+    "v283-dev3-owner-debug-bounded-worker.test.mjs": {
+      "owner": "owner-video-debug-and-vision-read-gate",
+      "kind": "security",
+      "intent": "Owner-only local Ollama video Debug isolates each invocation in a bounded read-only Python MCP, never borrows the JS adapter identity or kills the shared Life worker; timeout and failure close owned worker, preserve lock gates, and yield an explicit diagnostic error."
+    },
+    "v283-dev3-preview-automatic-recovery.test.mjs": {
+      "owner": "platform-read-gates",
+      "kind": "security",
+      "intent": "Only proven-dead old video-frame reservations recover automatically, without platform replay or manual user controls; live, unknown and cross-account locks remain protected."
+    },
+    "v283-dev3-migration-maintenance.test.mjs": {
+      "owner": "storage-migration-maintenance",
+      "kind": "security",
+      "intent": "Ensure restarted DSH enters read-only migration waiting mode, shows cancellation UI, uses cross-process cancel checkpoints, confirms worker death before recovery, and never allows plugin writers during migration."
+    },
+    "v283-dev3-storage-vision-runtime-route.test.mjs": {
+      "owner": "storage-management-and-vision-routing",
+      "kind": "security",
+      "intent": "验证 modelData 迁移后视频 Python 缓存路径一致、读写回收与未通过时禁止误报识图就绪"
+    },
+    "v283-dev3-large-storage-v2.test.mjs": {
+      "owner": "storage-management",
+      "kind": "security",
+      "intent": "验证分层存储V2大型模型迁移、路径切换与安全回滚"
+    },
+    "v283-dev9-python-runtime-health.test.mjs": {
+      "owner": "runtime-recovery",
+      "kind": "security",
+      "intent": "Verify disaster restore preserves opaque local runtime trees and junctions, readiness probes execute Python rather than trust files, and SQLite backups select only an already-installed usable interpreter."
     }
   },
   "protected": [
@@ -941,6 +1056,11 @@
     "test_vision_host_owned_dev33314.py"
   ],
   "registeredPython": {
+    "test_v283_dev3_owner_debug_stages.py": {
+      "owner": "owner-video-debug-and-vision-read-gate",
+      "kind": "security",
+      "intent": "Only a dedicated owner Debug worker emits fixed stage-only stderr progress; ordinary MCP and untrusted phase content remain silent and never expose credentials or video content."
+    },
     "test_v282_vision_instruction_boundary.py": {
       "owner": "vision-dsh-host",
       "kind": "security",
@@ -1035,6 +1155,16 @@
       "owner": "python-headless-video-staged-watch",
       "kind": "behavior",
       "intent": "Account/round-scoped SQLite selection proof, simultaneous independent visual and speech reads, ASR fallback only after missing subtitles, partial evidence success, and fail-closed unselected/wrong-scene behavior."
+    },
+    "test_v283_dev3_preview_auto_recovery.py": {
+      "owner": "video-perception-read-gates",
+      "kind": "security",
+      "intent": "Python and Node share conservative dead-owner auto-recovery of aged preview reads; frame acquisition completes and releases its gate before local Ollama inference."
+    },
+    "test_v283_dev3_visual_board_alignment.py": {
+      "owner": "local-vision-adaptive-board-grounding",
+      "kind": "security",
+      "intent": "Require exact visual cell/time receipts for original decoded storyboard frames, preserve safe error codes, reject partial answers and recognize harmless Markdown cell layout."
     }
   },
   "pythonProtected": [
@@ -1395,6 +1525,342 @@
       "newCheck": "assert.equal(m,undefined,'无法关联到可信 BV 的资料核验不显示为匿名视频记录')",
       "date": "2026-11-21",
       "reason": "The prior source-linked metadata-only assertion was retired because anonymous no-BV video cards are now omitted; preserve the original historical audit and keep its current replacement anchored to the active test."
+    },
+    {
+      "file": "v282-dev4-video-memory-provenance.test.mjs",
+      "oldCheck": "rows.every(x=>x.detailStorage==='not-implemented'&&x.readOnly)",
+      "newCheck": "rows.every(x=>x.detailStorage==='no-detail'&&x.readOnly)",
+      "date": "2026-11-21",
+      "reason": "Dev.2 introduces an optional verified bounded deep-detail adapter; a clear historical watch without attached evidence now reports no-detail rather than claiming storage is unimplemented. Still asserts read-only account and forgetting boundaries."
+    },
+    {
+      "file": "v282-dev4-video-memory-provenance.test.mjs",
+      "oldCheck": "assert.match(proposal,/后两项\\*\\*目前不存在\\*\\*/)",
+      "newCheck": "assert.match(proposal,/深层读取适配在 dev\\.2 仅提供受限内部接口，尚未接入正常 Life 聊天或自主补看/)",
+      "date": "2026-11-21",
+      "reason": "Dev.2 adds a bounded, default-closed Gateway detail adapter and an offline storage bootstrap; the old statement that all deep-memory APIs are absent is no longer correct, while natural-chat use and autonomous refocus remain disabled."
+    },
+    {
+      "file": "v281-dev2b-local-vision-manager.test.mjs",
+      "oldCheck": "assert.match(page,/也可以通过 DSH 配置 Ollama Provider/)",
+      "newCheck": "assert.match(page,/查看模型大小与硬件建议/)",
+      "date": "2026-11-28",
+      "reason": "User requested a concise Ollama panel for existing installations; DSH remains available in its separate provider panel. Retain the hardware-advice coverage."
+    },
+    {
+      "file": "v281-dev2b-local-vision-manager.test.mjs",
+      "oldCheck": "assert.match(page,/模型下载|一键安装/,'Windows 指南必须有实际模型下载指引')",
+      "newCheck": "assert.match(page,/id=\"local-vision-install\"/)",
+      "date": "2026-11-28",
+      "reason": "User explicitly removed Windows proxy tutorial. Keep real download and deletion controls and current-file progress coverage."
+    },
+    {
+      "file": "dev29-embedding-share-handoff.test.mjs",
+      "oldCheck": "assert.match(html,/如未安装 Ollama，请先<a href=\"https:\\/\\/ollama\\.com\\/download\"/)",
+      "newCheck": "assert.match(js,/推荐安装内置视觉模型；若已安装Ollama，可以使用Ollama安装视觉模型/)",
+      "date": "2026-11-28",
+      "reason": "The maintainer explicitly replaced the Ollama installation tutorial with the native/Ollama/remote recommendation in dev.96. Verified the old assertion fails on unchanged dev.96; mandatory semantic recall, optional vision, and shared install API assertions remain active."
+    },
+    {
+      "file": "v281-dev3b12-debug-images-agency.test.mjs",
+      "oldCheck": "assert.match(page,/id=\"local-vision-review-jump\"/)",
+      "newCheck": "assert.match(page,/id=\"local-vision-review-open\"/);assert.doesNotMatch(page,/id=\"local-vision-review-jump\"/)",
+      "date": "2026-11-28",
+      "reason": "Maintainer explicitly requested removal of redundant numbered steps, refresh and duplicate review controls; equivalent safety/status behavior remains covered."
+    },
+    {
+      "file": "v281-dev3b13-vision-asr-memory-ui.test.mjs",
+      "oldCheck": "assert.match(html,/id=\"local-vision-review-inline\"[^>]*>\\s*<strong id=\"local-vision-review-label\">尚未人工验收<\\/strong>\\s*<button[^>]*id=\"local-vision-review-jump\"/)",
+      "newCheck": "assert.match(html,/id=\"local-vision-review-inline\"[^>]*>\\s*<strong id=\"local-vision-review-label\">尚未人工验收<\\/strong>/);assert.match(html,/id=\"local-vision-review-open\"/)",
+      "date": "2026-11-28",
+      "reason": "Maintainer explicitly requested removal of redundant numbered steps, refresh and duplicate review controls; equivalent safety/status behavior remains covered."
+    },
+    {
+      "file": "v281-dev3b13-vision-asr-memory-ui.test.mjs",
+      "oldCheck": "assert.match(html,/\\.local-vision-review-action\\{background:#fff0f0/)",
+      "newCheck": "assert.doesNotMatch(html,/id=\"local-vision-review-jump\"/)",
+      "date": "2026-11-28",
+      "reason": "Maintainer explicitly requested removal of redundant numbered steps, refresh and duplicate review controls; equivalent safety/status behavior remains covered."
+    },
+    {
+      "file": "v281-dev3b33-model-ui-simplification.test.mjs",
+      "oldCheck": "for(const step of ['choose','test','review'])assert.match(panel,new RegExp('data-step=\"'+step+'\"'))",
+      "newCheck": "for(const step of ['choose','test','review'])assert.doesNotMatch(panel,new RegExp('data-step=\"'+step+'\"'))",
+      "date": "2026-11-28",
+      "reason": "Maintainer explicitly requested removal of redundant numbered steps, refresh and duplicate review controls; equivalent safety/status behavior remains covered."
+    },
+    {
+      "file": "v281-dev3b33-model-ui-simplification.test.mjs",
+      "oldCheck": "'local-vision-delete','local-vision-refresh','models-ffmpeg-path-save'",
+      "newCheck": "'local-vision-delete','local-vision-ensure','local-vision-disable','models-ffmpeg-path-save'",
+      "date": "2026-11-28",
+      "reason": "Maintainer explicitly requested removal of redundant numbered steps, refresh and duplicate review controls; equivalent safety/status behavior remains covered."
+    },
+    {
+      "file": "v281-dev3b33-model-ui-simplification.test.mjs",
+      "oldCheck": "assert.deepEqual(steps.map(x=>x.dataset.state),['done','current','blocked'])",
+      "newCheck": "assert.equal(root.dataset.state,'ready')",
+      "date": "2026-11-28",
+      "reason": "Maintainer explicitly requested removal of redundant numbered steps, refresh and duplicate review controls; equivalent safety/status behavior remains covered."
+    },
+    {
+      "file": "v281-dev3b33-model-ui-simplification.test.mjs",
+      "oldCheck": "assert.equal(steps[2].dataset.state,'blocked')",
+      "newCheck": "assert.notEqual(root.dataset.state,'approved')",
+      "date": "2026-11-28",
+      "reason": "Maintainer explicitly requested removal of redundant numbered steps, refresh and duplicate review controls; equivalent safety/status behavior remains covered."
+    },
+    {
+      "file": "v281-dev3b33-model-ui-simplification.test.mjs",
+      "oldCheck": "assert.deepEqual(steps.map(x=>x.dataset.state),['done','done','current'])",
+      "newCheck": "assert.equal(root.dataset.state,'review')",
+      "date": "2026-11-28",
+      "reason": "Maintainer explicitly requested removal of redundant numbered steps, refresh and duplicate review controls; equivalent safety/status behavior remains covered."
+    },
+    {
+      "file": "v281-dev3b33-model-ui-simplification.test.mjs",
+      "oldCheck": "assert.deepEqual(steps.map(x=>x.dataset.state),['done','done','done'])",
+      "newCheck": "assert.equal(root.dataset.state,'approved')",
+      "date": "2026-11-28",
+      "reason": "Maintainer explicitly requested removal of redundant numbered steps, refresh and duplicate review controls; equivalent safety/status behavior remains covered."
+    },
+    {
+      "file": "v281-dev3b33-model-ui-simplification.test.mjs",
+      "oldCheck": "assert.deepEqual(steps.map(x=>x.dataset.state),['current','blocked','blocked'])",
+      "newCheck": "assert.equal(root.dataset.state,'setup')",
+      "date": "2026-11-28",
+      "reason": "Maintainer explicitly requested removal of redundant numbered steps, refresh and duplicate review controls; equivalent safety/status behavior remains covered."
+    },
+    {
+      "file": "v281-dev3b33-model-ui-simplification.test.mjs",
+      "oldCheck": "const start=html.indexOf('class=\"local-vision-activation-flow\"',base)",
+      "newCheck": "const start=html.indexOf('class=\"toolbar local-vision-primary-actions\"',base)",
+      "date": "2026-11-28",
+      "reason": "Maintainer explicitly requested removal of redundant numbered steps, refresh and duplicate review controls; equivalent safety/status behavior remains covered."
+    },
+    {
+      "file": "v281-dev3b33-model-ui-simplification.test.mjs",
+      "oldCheck": "assert.match(html,/id=\"local-vision-effective\" role=\"status\" aria-live=\"polite\"/)",
+      "newCheck": "assert.match(html,/id=\"local-vision-effective\"[^>]*role=\"status\" aria-live=\"polite\"/)",
+      "date": "2026-11-28",
+      "reason": "Maintainer explicitly requested removal of redundant numbered steps, refresh and duplicate review controls; equivalent safety/status behavior remains covered."
+    },
+    {
+      "file": "v281-dev3b33-model-ui-simplification.test.mjs",
+      "oldCheck": "assert.match(js,/\\$\\('local-vision-refresh'\\)\\.addEventListener\\('click',\\(\\)=>run\\(loadLocalVisionStatus\\)\\)/)",
+      "newCheck": "assert.match(js,/\\$\\('local-vision-ensure'\\)\\.addEventListener\\('click',\\(\\)=>run\\(checkOllama\\)\\)/);assert.doesNotMatch(html,/id=\\\"local-vision-refresh\\\"/)",
+      "date": "2026-11-28",
+      "reason": "Maintainer explicitly requested removal of redundant numbered steps, refresh and duplicate review controls; equivalent safety/status behavior remains covered."
+    },
+    {
+      "file": "v282-dev32-local-vision-controls.test.mjs",
+      "oldCheck": "'local-vision-review-label','local-vision-review-jump','local-vision-status-tail'",
+      "newCheck": "'local-vision-review-label','local-vision-review-open','local-vision-status-tail'",
+      "date": "2026-11-28",
+      "reason": "Maintainer explicitly requested removal of redundant numbered steps, refresh and duplicate review controls; equivalent safety/status behavior remains covered."
+    },
+    {
+      "file": "v282-dev31-board-provenance.test.mjs",
+      "oldCheck": "assert.deepEqual(buildFreshVideoDetails({bvid:BV,info,visual:v,event,sourceRef:'observation:'+'a'.repeat(32)}),[])",
+      "newCheck": "assert.ok(parts.length>0);assert.ok(parts.every(x=>x.coverage==='partial-sample'&&x.timeAnchorMs[0]===x.timeAnchorMs[1]&&p.describedTimesMs.includes(x.timeAnchorMs[0])))",
+      "date": "2026-11-28",
+      "reason": "Maintainer explicitly approved exact verified partial-sample attachment admission; full observation and unverified sample protections retained."
+    },
+    {
+      "file": "dynamic-ai-decision.test.mjs",
+      "oldCheck": "assert.match(index,/sync_to_dynamic: false/)",
+      "newCheck": "assert.match(index,/sync_to_dynamic\\s*:\\s*false/)",
+      "date": "2026-11-28",
+      "reason": "Maintainer approved exact owner action and body binding. Manual comments cannot add mentions, images or dynamic writes; original autonomous and Python diagnostic safeguards remain."
+    },
+    {
+      "file": "dynamic-ai-decision.test.mjs",
+      "oldCheck": "assert.match(index,/dynamic_daily_limit: cfg\\.dynamicDailyLimit/)",
+      "newCheck": "assert.match(index,/BILI_DYNAMIC_DAILY_LIMIT/)",
+      "date": "2026-11-28",
+      "reason": "Maintainer approved exact owner action and body binding. Manual comments cannot add mentions, images or dynamic writes; original autonomous and Python diagnostic safeguards remain."
+    },
+    {
+      "file": "dynamic-ai-decision.test.mjs",
+      "oldCheck": "assert.match(index,/sync_dynamic_ai_decision: args\\.sync_to_dynamic === true/)",
+      "newCheck": "assert.match(index,/args\\.sync_to_dynamic===true\\)return \\{ok:false,blocked:true/)",
+      "date": "2026-11-28",
+      "reason": "Maintainer approved exact owner action and body binding. Manual comments cannot add mentions, images or dynamic writes; original autonomous and Python diagnostic safeguards remain."
+    },
+    {
+      "file": "ai-mention-explanation.test.mjs",
+      "oldCheck": "assert.match(index,/no_mention_reason: args\\.should_mention === false/)",
+      "newCheck": "assert.match(py,/no_mention_reason if mention_reason == \"ai_declined\" else \"\"/)",
+      "date": "2026-11-28",
+      "reason": "Maintainer approved exact owner action and body binding. Manual comments cannot add mentions, images or dynamic writes; original autonomous and Python diagnostic safeguards remain."
+    },
+    {
+      "file": "ai-mention-explanation.test.mjs",
+      "oldCheck": "assert.match(index,/should_mention: args\\.should_mention === true/)",
+      "newCheck": "assert.match(index,/args\\.should_mention===true\\|\\|args\\.mention_names/)",
+      "date": "2026-11-28",
+      "reason": "Maintainer approved exact owner action and body binding. Manual comments cannot add mentions, images or dynamic writes; original autonomous and Python diagnostic safeguards remain."
+    },
+    {
+      "file": "ai-mention-explanation.test.mjs",
+      "oldCheck": "assert.match(index,/sync_to_dynamic: false/)",
+      "newCheck": "assert.match(index,/sync_to_dynamic\\s*:\\s*false/)",
+      "date": "2026-11-28",
+      "reason": "Maintainer approved exact owner action and body binding. Manual comments cannot add mentions, images or dynamic writes; original autonomous and Python diagnostic safeguards remain."
+    },
+    {
+      "file": "mention-history-ui.test.mjs",
+      "oldCheck": "assert.ok(server.includes('should_mention: args.should_mention === true'))",
+      "newCheck": "assert.ok(server.includes('args.should_mention===true||args.mention_names'))",
+      "date": "2026-11-28",
+      "reason": "Maintainer approved exact owner action and body binding. Manual comments cannot add mentions, images or dynamic writes; original autonomous and Python diagnostic safeguards remain."
+    },
+    {
+      "file": "mention-history-ui.test.mjs",
+      "oldCheck": "assert.ok(server.includes('mention_names: choice.targets.map(t=>t.name)'))",
+      "newCheck": "assert.ok(py.includes('mention_names=[],sync_to_dynamic=False'))",
+      "date": "2026-11-28",
+      "reason": "Maintainer approved exact owner action and body binding. Manual comments cannot add mentions, images or dynamic writes; original autonomous and Python diagnostic safeguards remain."
+    },
+    {
+      "file": "v270-dev8-social-todo-commitment.test.mjs",
+      "oldCheck": "assert.match(prompts[1],/accepted-todo-not-persisted/)",
+      "newCheck": "assert.match(prompts[1],/\"saved\":false,\"partial\":false,\"createdCount\":0,\"duplicateCount\":0,\"fact\":\"尚未确认全部保存\"/)",
+      "date": "2026-11-28",
+      "reason": "dev.101/102 baseline reproducibly fails obsolete internal-code prompt assertion. Existing role privacy projection uses verified structured persistence facts; preserve no saved commitment, no duplicate TODO and model voluntary revision, and assert internal error code is absent."
+    },
+    {
+      "file": "bugfix-title-only-owner-exploration.test.mjs",
+      "oldCheck": "assert.match(index,/executeWatchVideo\\(\\{bvid,include_comments:true,include_danmaku:true,record_session:false,\\s*view_depth:[^\\r\\n]+,explorationPurpose:'accepted-todo'\\}\\)/)",
+      "newCheck": "assert.match(index,/executeWatchVideo\\(\\{bvid,include_comments:true,include_danmaku:true,record_session:false,\\s*view_depth:[^\\r\\n]+,explorationPurpose:'accepted-todo'\\},\\{galleryReadCurrent:/)",
+      "date": "2026-11-28",
+      "reason": "Existing accepted todo forwards a scoped gallery guard as second argument; record_session:false remains required."
+    },
+    {
+      "file": "dev2-emotion-dynamic-help.test.mjs",
+      "oldCheck": "const controls=[...home.matchAll(/<input\\b[^>]*\\bid=\"(main-memory-[^\"]+|main-reflection-[^\"]+)\"[^>]*>/g)]",
+      "newCheck": "const controls=[...home.matchAll(/(?:<input\\b[^>]*\\bid=\"(main-memory-[^\"]+|main-reflection-[^\"]+)\"[^>]*>|<select\\b[^>]*\\bid=\"(main-memory-[^\"]+|main-reflection-[^\"]+)\"[^>]*><\\/select>)/g)]",
+      "date": "2026-11-28",
+      "reason": "Provider/model fields are select controls; audit all remaining inputs and selects, retain minimum and help text."
+    },
+    {
+      "file": "master-switch.test.mjs",
+      "oldCheck": "assert.match(index,/enabled: cfg\\.masterEnabled === true && cfg\\.dmWatch/)",
+      "newCheck": "assert.match(index,/enabled: cfg\\.masterEnabled === true && platformReady\\(\\) && interactionRepliesAllowed\\(cfg\\) && cfg\\.dmWatch/)",
+      "date": "2026-11-28",
+      "reason": "dev.96 added required platform and interaction guards; master gate retained."
+    },
+    {
+      "file": "master-switch.test.mjs",
+      "oldCheck": "assert.match(index,/watchReplies: cfg\\.masterEnabled === true && \\(cfg\\.commentWatchReplies === true \\|\\| cfg\\.ownerCommentAgentEnabled === true\\)/)",
+      "newCheck": "assert.match(index,/watchReplies: cfg\\.masterEnabled === true && platformReady\\(\\) && interactionRepliesAllowed\\(cfg\\) && \\(cfg\\.commentWatchReplies === true \\|\\| cfg\\.ownerCommentAgentEnabled === true\\)/)",
+      "date": "2026-11-28",
+      "reason": "dev.96 added required platform and interaction guards; master gate retained."
+    },
+    {
+      "file": "split-interactions.test.mjs",
+      "oldCheck": "assert.match(index,/rpid: 0,\\s*root: 0,/)",
+      "newCheck": "assert.match(index,/rpid:\\s*0,\\s*root:\\s*0,/)",
+      "date": "2026-11-28",
+      "reason": "Same top-level zero rpid/root semantics with compact syntax."
+    },
+    {
+      "file": "v2473-local-backup-meme-rules.test.mjs",
+      "oldCheck": "assert.match(index,/const filePath=kind==='business'\\?saveBackupJson\\(folder,backup\\).*\\n\\s*const result=\\{ok:true,filePath,summary\\}/)",
+      "newCheck": "assert.match(index,/const filePath=kind==='business'\\?saveBackupJson\\(folder,backup\\).*\\r?\\n\\s*const result=\\{ok:true,filePath,summary\\}/)",
+      "date": "2026-11-28",
+      "reason": "Identical backup path and result check on LF/CRLF."
+    },
+    {
+      "file": "v271-dev63-windows-title-and-single-life-scene.test.mjs",
+      "oldCheck": "const panel=html.slice(html.indexOf('<section id=\"panel-life-agent\"'),html.indexOf('<div class=\"life-now-timeline\"'))",
+      "newCheck": "const start=html.indexOf('<section id=\"panel-life-agent\"'),end=html.indexOf('<div class=\"life-now-timeline life-behavior-timeline\"',start)",
+      "date": "2026-11-28",
+      "reason": "Timeline now has two CSS classes; old indexOf returned -1 and included separate tutorial image."
+    },
+    {
+      "file": "v271-topnav-life-ui-trial.test.mjs",
+      "oldCheck": "assert.equal((html.match(/src=\"\\/api\\/bili-duty\\/life-character\\.png\"/g)||[]).length,2);",
+      "newCheck": "assert.equal((html.match(/src=\"\\/api\\/bili-duty\\/life-character\\.png\"/g)||[]).length,3);",
+      "date": "2026-11-28",
+      "reason": "Approved onboarding tour adds its own local illustration; exact separate scope, live hero remains single."
+    },
+    {
+      "file": "v271-dev71-life-proof-settlement-contract.test.mjs",
+      "oldCheck": "assert.match(willingness,/admission\\.settle\\(p\\.scope,p\\.admissionToken,\\{verified:false,reason:'unused-expired'\\}\\)/)",
+      "newCheck": "assert.match(willingness,/if\\(\\(!started\\|\\|p\\.sealedPrivateRead\\)&&p\\.admissionToken\\)\\{\\s*try\\{admission\\.settle\\(p\\.scope,p\\.admissionToken,\\{verified:false,reason:started\\?'not-sent':'unused-expired'\\}\\)\\}/)",
+      "date": "2026-11-28",
+      "reason": "Existing private read and sealed social consumption split settlement; unused proof still explicitly settled; no widening."
+    },
+    {
+      "file": "v281-dev3a3-unified-probe-ui.test.mjs",
+      "oldCheck": "assert.match(js,/if\\(visionIsNative\\(\\)\\)await reviewNativeVision\\(true\\)/);assert.match(js,/if\\(visionIsLocal\\(\\)\\)await reviewLocalVision\\(true\\);else await reviewDshVision\\(true\\)/)",
+      "newCheck": "assert.match(js,/if\\(visionIsNative\\(\\)\\)\\{[^\\r\\n]+throw Error\\([^\\r\\n]+;await reviewNativeVision\\(true\\)\\}else if\\(visionIsLocal\\(\\)\\)await reviewLocalVision\\(true,record\\);else await reviewDshVision\\(true\\)/)",
+      "date": "2026-11-28",
+      "reason": "Shared panel now rechecks native test identity and binds local approval record; preserve three dispatch branches."
+    },
+    {
+      "file": "v281-dev3b3312-visual-ui-and-repair.test.mjs",
+      "oldCheck": "assert.match(ui,/\\$\\('vision-python-auto-repair'\\)\\.hidden=false/)",
+      "newCheck": "assert.match(ui,/\\$\\('vision-python-auto-repair'\\)\\.hidden=native/);assert.match(ui,/native=visionIsNative\\(\\)/)",
+      "date": "2026-11-28",
+      "reason": "Repair visible for Ollama/DSH only, native route has separate runtime."
+    },
+    {
+      "file": "v271-dev7-life-tab-navigation.test.mjs",
+      "oldCheck": "assert.deepEqual(loads,['restore-wizard','life-agent'],'Life loader must be invoked')",
+      "newCheck": "assert.deepEqual(loads,['restore-wizard','runtime-controls','life-agent'],'runtime control and Life loaders must be invoked')",
+      "date": "2026-11-28",
+      "reason": "Production switchTab now invokes runtime controls; supply isolated dependency and verify it actually runs."
+    },
+    {
+      "file": "v271-dev37-life-action-attribution.test.mjs",
+      "oldCheck": "assert.match(idx,/runOwnerTodoWithFollowup\\(id,\\{initiator:'life',viewDepth\\}\\)/)",
+      "newCheck": "assert.match(idx,/runOwnerTodoWithFollowup\\(id,\\{initiator:'life',viewDepth,guard\\}\\)/)",
+      "date": "2026-11-28",
+      "reason": "Existing verified read and view depth wiring retained; now requires the precise original task guard through admission."
+    },
+    {
+      "file": "v281-dev3a2-autonomous-video-depth.test.mjs",
+      "oldCheck": "assert.match(planner,/executeRead\\(fresh.id,\\{viewDepth:outcome.viewDepth\\}\\)/)",
+      "newCheck": "assert.match(planner,/executeRead\\(fresh.id,\\{viewDepth:outcome.viewDepth,guard:selectedCurrent\\}\\)/)",
+      "date": "2026-11-28",
+      "reason": "Existing verified read and view depth wiring retained; now requires the precise original task guard through admission."
+    },
+    {
+      "file": "v281-release-onboarding-vision-guidance.test.mjs",
+      "oldCheck": "test('记忆基座 Session 指南与正式文档一致，复制仅本地且保留移动端只读',()=>{",
+      "newCheck": "test('2.8.3 不展示其他人设记忆基座教程；原 Session 挂载状态及移动端保护保留',()=>{",
+      "date": "2026-11-28",
+      "reason": "Maintainer explicitly defers other-persona memory foundation guide until 2.9; preserve mount status, original tools and mobile protection."
+    },
+    {
+      "file": "v283-dev2-life-memory-details.test.mjs",
+      "oldCheck": "claim(dead);assert.equal(gateway.attachMemoryDetails(args).ok,true);assert.equal(existsSync(lock),false)",
+      "newCheck": "assert.equal(actual.ok,probe==='ESRCH',JSON.stringify({probe,reason:actual.reason,error:actual.error}))",
+      "date": "2026-11-28",
+      "reason": "Windows exited child PID is not proof of ESRCH; real probe checked and deterministic ESRCH and EPERM cases independently exercise production Gateway and lock."
+    },
+    {
+      "file": "v282-dev23-life-semantic-focus.test.mjs",
+      "oldCheck": "assert.match(readme,/按需开启视频视觉[\\s\\S]*DSH 或 Ollama[\\s\\S]*不想配置视频视觉也可以使用/);",
+      "newCheck": "assert.match(readme,/按需开启视频视觉[\\s\\S]*内置视觉（推荐）[\\s\\S]*Ollama 本地视觉[\\s\\S]*远程视觉[\\s\\S]*不想配置视频视觉也可以使用/);",
+      "date": "2026-11-28",
+      "reason": "Approved native vision is the recommended option since dev.94; retain optional vision and exact sampling/cost warnings."
+    },
+    {
+      "file": "v271-dev49-neural-3d-health.test.mjs",
+      "oldCheck": "assert.match(js,/if\\(q\\)\\$\\('neural-view-mode'\\)\\.value='focus'/);",
+      "newCheck": "assert.match(js,/if\\(q\\)\\$\\('neural-view-mode'\\)\\.value='search'/);",
+      "date": "2026-11-28",
+      "reason": "Maintainer requests 3D memory points on search; explicit focus view remains and its pagination tests are preserved."
+    },
+    {
+      "file": "v271-topnav-life-ui-trial.test.mjs",
+      "oldCheck": "assert.equal((html.match(/src=\"\\/api\\/bili-duty\\/life-character\\.png\"/g)||[]).length,3);",
+      "newCheck": "assert.equal((html.match(/src=\"\\/api\\/bili-duty\\/life-character\\.png\"/g)||[]).length,1);",
+      "date": "2026-11-30",
+      "reason": "Maintainer approved one shared role banner across operational tabs. The remaining non-shared illustration is onboarding only; the canonical shared stage has its own exactly-one assertion."
     }
   ]
 }

@@ -37,3 +37,16 @@ test('edited home recommendation helper is preserved, with new version staged se
   assert.equal(readFileSync(dst, 'utf8'), '# intentionally user-edited helper\n')
   assert.equal(readFileSync(dst + '.new', 'utf8'), readFileSync(shippedHelper, 'utf8'))
 }))
+
+test('dev146 未知来源的 MCP 文件保留，完整性检查覆盖实际辅助模块',async()=>withStateDir(dir=>{
+  const original='# unknown user script\n',p=join(dir,'mcp_server.py')
+  writeFileSync(p,original);ensureHomeFiles(root,dir)
+  assert.equal(readFileSync(p,'utf8'),original)
+  assert.equal(readFileSync(p+'.new','utf8'),readFileSync(join(root,'vendor','bilibili-mcp','mcp_server.py'),'utf8'))
+}))
+test('dev146 辅助模块被修改也阻断版本门禁',async()=>{
+  const {mcpIntegrity}=await import('../lib/mcp-reviewed-repair.mjs')
+  withStateDir(dir=>{ensureHomeFiles(root,dir);assert.equal(mcpIntegrity({stateDir:dir,pluginDir:root}).matched,true)
+    for(const name of ['home_recommendations.py','preview_vision.py']){const p=join(dir,name),bytes=readFileSync(p);writeFileSync(p,'# changed');const s=mcpIntegrity({stateDir:dir,pluginDir:root});assert.equal(s.matched,false);assert.equal(s.files.find(x=>x.name===name).matched,false);writeFileSync(p,bytes)}
+  })
+})

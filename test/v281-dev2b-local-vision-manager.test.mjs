@@ -105,6 +105,7 @@ test('生产调用与通用设置不能绕过本地模式的检查',async()=>{
   const {readFileSync}=await import('node:fs')
   const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
   assert.match(source,/earlyVisionPlan\.attempt&&\s*\['independent_dsh','independent_local'\]\.includes/)
+  assert.match(source,/earlyVisionPlan\.attempt&&resolvedVisionMode\(\)==='independent_native'/)
   assert.match(source,/body\.visionLocalModel!==cfg\.visionLocalModel/)
   assert.match(source,/await localVisionModels\.review\(id,/ )
   assert.match(source,/models\.find\(x=>x\.id===id\)\?\.verified/)
@@ -147,21 +148,21 @@ test('管理中心展示三种模型的GPU显存建议和CPU内存备选',async(
   assert.match(page,/Qwen3\.5 2B · 中档/)
   assert.match(page,/无独立显卡、显存不足/)
   assert.match(page,/CPU.*系统内存运行/)
-  assert.match(page,/HTTPS_PROXY/)
-  assert.match(page,/也可以通过 DSH 配置 Ollama Provider/)
+  assert.doesNotMatch(page,/Windows 使用本地网络代理启动 Ollama 示例/)
+  assert.match(page,/查看模型大小与硬件建议/)
   assert.match(python,/openbmb\/minicpm-v4\.7:1b/)
 })
 
 
-test('Windows 下载说明使用仅本进程代理并标明当前文件层百分比',async()=>{
+test('Ollama 去除 Windows 代理教程，保留下载操作与当前文件层百分比',async()=>{
   const {readFileSync}=await import('node:fs')
   const page=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
   const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
   const readme=readFileSync(new URL('../README.md',import.meta.url),'utf8')
-  assert.match(page,/当前仅列举 Windows 环境下的方法/)
-  assert.match(page,/\$env:HTTPS_PROXY = "http:\/\/127\.0\.0\.1:7890"/)
-  assert.match(page,/ollama serve/)
-  assert.match(page,/模型下载|一键安装/,'Windows 指南必须有实际模型下载指引')
+  assert.doesNotMatch(page,/当前仅列举 Windows 环境下的方法|HTTPS_PROXY|Windows 使用本地网络代理启动 Ollama 示例/)
+  assert.match(page,/id="local-vision-install"/)
+  assert.match(page,/id="local-vision-delete"/)
+  assert.match(page,/检查 Ollama 服务/)
   assert.match(js,/非模型总进度/)
   assert.doesNotMatch(page,/梯子/)
   assert.doesNotMatch(readme,/梯子/)
@@ -262,4 +263,53 @@ test('页面展示大肥鱼原图、模型完整回复与明确的用户认可�
   assert.match(server,/getLocalVisionTestImage\(\)/)
   assert.match(server,/state\.models\.find\(x=>x\.id===id\)\?\.verified/)
   assert.doesNotMatch(js,/testImage\?\.dataUri/)
+})
+
+
+test('dev.33 Ollama 短标签与官方命名空间同时识别 2B/4B，不接受别名或冲突摘要',async()=>{
+ let rows=[{name:'qwen3.5:2b',model:'registry.ollama.ai/library/qwen3.5:2b',digest:mockDigest},{model:'library/qwen3.5:4b',digest:mockDigest},{name:'custom/qwen3.5:2b',digest:mockDigest}]
+ const manager=createLocalVisionModelManager({fetchImpl:async url=>{assert.ok(url.endsWith('/api/tags'));return json({models:rows})}})
+ let state=await manager.list();assert.equal(state.models.find(m=>m.id==='qwen3.5-2b').installed,true);assert.equal(state.models.find(m=>m.id==='qwen3.5-4b').installed,true)
+ rows.push({name:'library/qwen3.5:2b',digest:'sha256:'+'a'.repeat(64)});state=await manager.list();assert.equal(state.models.find(m=>m.id==='qwen3.5-2b').installed,false)
+ rows=[{name:'qwen3.5:2b',model:'other/qwen3.5:2b',digest:mockDigest},{name:'qwen3.5:4b-q4_K_M',digest:mockDigest}];state=await manager.list();assert.equal(state.models.filter(m=>m.installed).length,0)
+})
+
+test('dev.33 下载流中断或取消无成功回执时不得进入图片验收',async()=>{
+ let calls=0,release;const gate=new Promise(resolve=>release=resolve)
+ const manager=createLocalVisionModelManager({logger:{warn:()=>{}},fetchImpl:async url=>{if(url.endsWith('/api/pull'))return ndjson([{status:'downloading',completed:10,total:100}]);calls++;throw Error('不应进行图片验收')}})
+ await assert.rejects(manager.start('qwen3.5-2b'),/未返回成功回执/);assert.equal(manager.progress().phase,'error');assert.equal(calls,0)
+ const cancelled=createLocalVisionModelManager({logger:{warn:()=>{}},fetchImpl:async url=>{if(url.endsWith('/api/pull')){await gate;return ndjson([{status:'success'}])}calls++;throw Error('不应进行图片验收')}})
+ const job=cancelled.start('qwen3.5-4b');assert.equal(cancelled.cancel(),true);release();await assert.rejects(job,/已取消下载/);assert.equal(cancelled.progress().phase,'cancelled');assert.equal(calls,0)
+})
+
+import {createOllamaHealthProbe} from '../lib/ollama-service.mjs'
+test('management probe coalesces, expires and invalidates without inference or automatic startup',async()=>{
+ let clock=1000,calls=0,release;const probe=createOllamaHealthProbe({inspectListeners:async()=>null,now:()=>clock,list:()=>{calls++;return new Promise(r=>release=r)}})
+ const a=probe.inspect('one'),b=probe.inspect('one');await Promise.resolve();assert.equal(calls,1);release({running:false});assert.equal((await a).state,'unavailable');assert.equal((await b).state,'unavailable');assert.equal((await probe.inspect('one')).state,'unavailable');assert.equal(calls,1)
+ clock+=20001;const c=probe.inspect('one');await Promise.resolve();release({running:true,models:[{id:'one',installed:true,verified:true}]});assert.equal((await c).state,'ready');assert.equal(calls,2)
+ probe.invalidate();const d=probe.inspect('one');await Promise.resolve();probe.invalidate();release({running:true,models:[]});assert.equal(await d,null)
+ const e=probe.inspect('one');await Promise.resolve();release({running:true,models:[]});assert.equal((await e).state,'model-missing')
+ const bad=createOllamaHealthProbe({inspectListeners:async()=>null,list:()=>{throw Error('secret')}});assert.equal((await bad.inspect('one')).state,'unavailable')
+})
+
+test('dual listeners override a ready Ollama model without starting or switching service',async()=>{
+ const probe=createOllamaHealthProbe({list:async()=>({running:true,models:[{id:'one',installed:true,verified:true}]}),inspectListeners:async()=>({available:true,pids:[1,2]})})
+ assert.equal((await probe.inspect('one')).state,'port-conflict')
+})
+
+
+test('model list probe distinguishes refusal from unknown failure without revoking approval',async()=>{
+ let outcome='refused'
+ const manager=createLocalVisionModelManager({fetchImpl:async()=>{if(outcome==='ready')return json({models:[]});if(outcome==='refused')throw new TypeError('fetch failed',{cause:{code:'ECONNREFUSED'}});throw new DOMException('timeout','TimeoutError')}})
+ assert.equal((await manager.list()).serviceStatus,'connection-refused');outcome='timeout';assert.equal((await manager.list()).serviceStatus,'unconfirmed');outcome='ready';assert.equal((await manager.list()).serviceStatus,'ready')
+})
+
+
+test('dev122 fresh Ollama list supersedes prior cached failure and distinguishes unconfirmed',async()=>{
+ let calls=0;const probe=createOllamaHealthProbe({list:async()=>{calls++;return {running:false,serviceStatus:'connection-refused'}},inspectListeners:async()=>null});
+ assert.equal((await probe.inspect('one')).state,'unavailable');assert.equal(calls,1);
+ assert.equal((await probe.inspect('one',{running:true,models:[{id:'one',installed:true,verified:true}]})).state,'ready');
+ assert.equal((await probe.inspect('one')).state,'ready');assert.equal(calls,1);
+ assert.equal((await probe.inspect('one',{running:false,serviceStatus:'unconfirmed'})).state,'unconfirmed');
+ assert.equal((await probe.inspect('one')).state,'unconfirmed');
 })

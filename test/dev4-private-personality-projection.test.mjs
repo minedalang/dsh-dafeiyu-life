@@ -19,7 +19,7 @@ async function fixture(fn){
  try{return await fn({root,gate,personality})}finally{gate.close();rmSync(root,{recursive:true,force:true})}
 }
 const event=(i,source='friend-dm',uid='456',text='我不想你主动给我发私信了')=>
- preparePrivateLifeEvent({source,role:source==='friend-dm'?'friend':'owner',uid,eventId:'message'+i,at:NOW-(3-i)*DAY,text})
+ preparePrivateLifeEvent({source,role:source==='friend-dm'?'friend':'owner',uid,eventId:'message'+i,at:NOW-(3-i)*DAY,text,semanticSummary:'对方明确表达了减少主动联系或打扰的边界；我应该尊重这项请求'})
 const row=(e,i)=>({id:'c-private-'+i,key:e.key,kind:'private-social',visibility:e.visibility,subjectUid:e.subjectUid})
 const propose=(trait,rows,extra={})=>({trait,direction:1,candidateIds:rows.map(r=>r.id),confidence:.9,evidenceQuote:'',...extra})
 

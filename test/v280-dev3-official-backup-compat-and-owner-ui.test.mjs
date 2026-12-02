@@ -84,7 +84,7 @@ test('legacy restore cannot bypass modern account identity protection when evide
 test('owner preview shows local time and distinguishes unsigned old backups from signed ones',()=>{
   const js=src('lib/management-console.js'),api=src('index.js')
   assert.match(js,/toLocaleString\('zh-CN'/)
-  assert.match(js,/备份创建于/)
+  assert.match(js,/localBackupDate\(summary\?\.createdAt\)/)
   assert.match(js,/旧版无原始校验清单/)
   assert.match(js,/RESTORE_LEGACY_UNSCOPED_DATA/)
   assert.match(api,/RESTORE_LEGACY_UNSCOPED_DATA/)

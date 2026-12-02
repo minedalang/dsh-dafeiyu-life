@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,readFileSync,rmSync} from 'node:fs'
+import {mkdtempSync,readFileSync,rmSync,existsSync} from 'node:fs'
+import {runInNewContext} from 'node:vm'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createMainSessionBridge,__test} from '../lib/main-session-bridge.mjs'
@@ -78,7 +79,7 @@ test('实际源码只通过 ctx.agents 绑定主 Session，并提供管理中心
   const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
   const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
   const bridge=readFileSync(new URL('../lib/main-session-bridge.mjs',import.meta.url),'utf8')
-  assert.match(index,/inject = \['webServer', 'tools', 'settings', 'agents', 'sessionTitle', 'systemPrompt'\]/)
+  assert.match(index,/inject = \['webServer', 'connection', 'tools', 'settings', 'agents', 'sessionTitle', 'systemPrompt'\]/)
   assert.match(index,/createMainSessionBridge\(/)
   assert.match(index,/\/api\/bili-duty\/main-session\/sync/)
   assert.match(html,/data-tab="home"/);assert.match(html,/大肥鱼的家/);assert.match(js,/loadMainSession/)
@@ -88,3 +89,223 @@ test('实际源码只通过 ctx.agents 绑定主 Session，并提供管理中心
   assert.match(bridge,/plugin:dsh-dafeiyu-life/)
   assert.match(index,/name: 'bili_experience_recall'/)
 })
+
+
+function sessionBindingHarness({bind}={}){
+  const dir=temp(),cfg=baseConfig(),messages=[],writes=[]
+  const rows=[{id:'session-abc',title:'旧房间',followup:async m=>messages.push(m),inject:async m=>messages.push(m)}]
+  const ws={id:'fish-workspace',title:'大肥鱼',sessionIds:['session-abc','session-blank']},archived=[];const registry={list:()=>[ws],archivedSessionIds:archived}
+  const bridge=createMainSessionBridge({dataDir:dir,agents:{list:()=>rows},getConfig:()=>cfg,getWatched:()=>[],getComments:()=>({rows:[]}),
+    getWorkspaceRegistry:()=>registry,bindSession:async(id,expected)=>{writes.push([id,expected]);if(bind)return bind({id,expected,cfg});cfg.mainSessionId=id}})
+  return {dir,cfg,rows,bridge,messages,writes,ws,archived,registry,close:()=>rmSync(dir,{recursive:true,force:true})}
+}
+test('原生菜单仅绑定真实已有会话，空白会话未驻留也可登记，不修改其他配置或发送消息',async()=>{
+  const h=sessionBindingHarness();try{
+    const before={...h.cfg};assert.equal(h.bridge.sessionDirectory().nativeBindingAvailable,true)
+    const r=await h.bridge.bindExistingSession({sessionId:'session-blank',expectedId:'abc'})
+    assert.deepEqual(r,{ok:true,selectedId:'blank',targetLive:false});assert.deepEqual(h.writes,[['blank','abc']]);assert.deepEqual(h.cfg,{...before,mainSessionId:'blank'})
+    assert.equal(h.bridge.sessionDirectory().selectedId,'blank');assert.equal(h.messages.length,0);assert.equal(h.rows.length,1);assert.equal(existsSync(h.bridge.file),false)
+    assert.equal((await h.bridge.bindExistingSession({sessionId:'blank',expectedId:'blank'})).ok,true);assert.equal(h.writes.length,1)
+    h.rows.push({id:'session-blank',followup:async m=>h.messages.push(m)});assert.equal(h.bridge.sessionDirectory().targetLive,true)
+  }finally{h.close()}
+})
+test('未知、已归档、非法、旧绑定与归档状态未知均拒绝原生绑定',async()=>{
+  const h=sessionBindingHarness();try{
+    for(const args of [{sessionId:'missing',expectedId:'abc'},{sessionId:' session-blank',expectedId:'abc'},{sessionId:'session-blank',expectedId:'old'}])assert.equal((await h.bridge.bindExistingSession(args)).ok,false)
+    h.archived.push('session-blank');assert.equal((await h.bridge.bindExistingSession({sessionId:'session-blank',expectedId:'abc'})).ok,false)
+    delete h.registry.archivedSessionIds;assert.equal(h.bridge.sessionDirectory().nativeBindingAvailable,false);assert.equal((await h.bridge.bindExistingSession({sessionId:'abc',expectedId:'abc'})).ok,false)
+    assert.deepEqual(h.writes,[]);assert.equal(h.cfg.mainSessionId,'abc')
+  }finally{h.close()}
+})
+test('原生绑定并发保护和未确认写入不伪报成功',async()=>{
+  let resume;const h=sessionBindingHarness({bind:async({id,cfg})=>{await new Promise(r=>{resume=r});cfg.mainSessionId=id}})
+  try{const first=h.bridge.bindExistingSession({sessionId:'blank',expectedId:'abc'});assert.equal((await h.bridge.bindExistingSession({sessionId:'blank',expectedId:'abc'})).ok,false);resume();assert.equal((await first).ok,true);assert.equal(h.writes.length,1)}finally{h.close()}
+  const failed=sessionBindingHarness({bind:()=>{throw Error('disk')}});try{assert.equal((await failed.bridge.bindExistingSession({sessionId:'blank',expectedId:'abc'})).ok,false);assert.equal(failed.cfg.mainSessionId,'abc')}finally{failed.close()}
+})
+test('轻量列表不读取经历文件，宿主读取失败不伪装空会话列表',()=>{
+  const h=sessionBindingHarness();try{assert.equal(h.bridge.sessionDirectory({strict:true}).sessions.length,1);assert.equal(existsSync(h.bridge.file),false)}finally{h.close()}
+  const dir=temp();try{const bridge=createMainSessionBridge({dataDir:dir,agents:{list(){throw Error('transport')}},getConfig:baseConfig,getWatched:()=>[],getComments:()=>({rows:[]})});assert.throws(()=>bridge.sessionDirectory({strict:true}),/列表读取失败/)}finally{rmSync(dir,{recursive:true,force:true})}
+})
+function sessionPickerHarness(foundation=false){
+  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8'),start=js.indexOf("  let mainSessionSavedId="),end=js.indexOf('  const loadMainSession=',start)
+  assert.ok(start>=0&&end>start);const fields=new Map(),committed=[],requests=[]
+  const $=id=>{if(!fields.has(id))fields.set(id,{id,value:'',dataset:{},children:[],replaceChildren(){this.children=[];this.value=''},appendChild(row){this.children.push(row)}});return fields.get(id)}
+  const document={activeElement:null};let response;const api=runInNewContext(js.slice(start,end)+`\n({renderMainSessionDirectory,refreshMainSessionDirectory,updateMainSessionDraft,invalidate:()=>mainSessionEpoch++})`,{$,document,mobileViewOnly:false,platformSettingsUnavailable:()=>foundation,node:(tag,label)=>({tag,label,value:''}),settingDraftTracker:{committed:field=>committed.push(field.id)},summarizeSaveDrafts(){},request:async path=>{requests.push(path);if(typeof response==='function')return response();if(response instanceof Error)throw response;return response}})
+  return {...api,$,document,committed,requests,respond:x=>{response=x}}
+}
+const directory=(id,rows,extra={})=>({directoryProtocol:4,archiveKnown:true,workspaces:[{id:'fish-workspace',label:'大肥鱼'}],selectedId:id,sessions:rows.map(x=>({id:x,label:x})),targetLive:rows.includes(id),nativeBindingAvailable:true,...extra})
+test('主页实际列表渲染保留未保存选择与离线目标，刷新失败不清空',async()=>{
+  const h=sessionPickerHarness(),select=h.$('main-session-id');h.renderMainSessionDirectory(directory('abc',['abc','def']));assert.equal(select.value,'abc')
+  select.value='def';h.updateMainSessionDraft();assert.equal(h.$('main-session-draft-status').dataset.pending,'true')
+  h.respond(directory('abc',['abc','fresh']));await h.refreshMainSessionDirectory();assert.equal(select.value,'def');assert.ok(select.children.some(x=>x.value==='def'));assert.equal(h.$('main-session-draft-status').dataset.pending,'true');assert.deepEqual(h.committed,['main-session-id'])
+  h.respond(new Error('offline'));await h.refreshMainSessionDirectory();assert.equal(select.value,'def');assert.match(h.$('main-session-list-status').textContent,/保留上次结果/)
+  // Explicitly choosing no target is a draft too; no blank option auto-select fallback.
+  select.value='';h.renderMainSessionDirectory(directory('abc',['abc','fresh']));assert.equal(select.value,'');assert.equal(h.$('main-session-draft-status').dataset.pending,'true')
+  h.renderMainSessionDirectory(directory('fresh',['abc','fresh']),{forceSelection:true});assert.equal(select.value,'fresh');assert.equal(h.$('main-session-draft-status').dataset.pending,'false');assert.equal(h.committed.at(-1),'main-session-id')
+})
+test('列表请求去重且丢弃旧世代回执；聚焦选择器时不重建选项',async()=>{
+  const h=sessionPickerHarness(),select=h.$('main-session-id');h.renderMainSessionDirectory(directory('abc',['abc']))
+  let resume;h.respond(()=>new Promise(r=>{resume=r}));const old=h.refreshMainSessionDirectory();await h.refreshMainSessionDirectory();assert.equal(h.requests.length,1)
+  h.invalidate();h.renderMainSessionDirectory(directory('fresh',['fresh']),{forceSelection:true});resume(directory('abc',['abc']));await old;assert.equal(select.value,'fresh')
+  h.document.activeElement=select;h.renderMainSessionDirectory(directory('abc',['abc']));assert.equal(select.value,'fresh')
+  h.document.activeElement=null;h.renderMainSessionDirectory(directory('abc',['abc']));assert.equal(select.value,'abc')
+})
+
+
+test('旧运行后端的状态回执仍可刷新会话目录，原生绑定后列表自动采用新绑定',async()=>{
+  const h=sessionPickerHarness();h.respond({config:{id:'old'},targetLive:true,sessions:[{id:'old',label:'旧房间'}]});await h.refreshMainSessionDirectory()
+  assert.equal(h.requests[0],'/main-session?directory=1');assert.equal(h.$('main-session-id').value,'old');assert.match(h.$('main-session-list-status').textContent,/兼容列表/)
+  h.respond(directory('new',['old','new']));await h.refreshMainSessionDirectory();assert.equal(h.$('main-session-id').value,'new');assert.match(h.$('main-session-list-status').textContent,/已排除归档/)
+})
+
+test('主页及首次 Session 步骤每4秒刷新，其他页面或隐藏时不轮询，离开页面清除定时器',()=>{
+  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8'),html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
+  assert.match(js,/const mainSessionListTimer=.*setInterval\(\(\)=>\{if\(!document\.hidden&&\(active==='home'\|\|wizardMounted==='session'\)\)void refreshMainSessionDirectory\(\)\},4000\)/)
+  assert.match(js,/clearInterval\(mainSessionListTimer\)/)
+  assert.match(js,/request\('\/main-session\?directory=1'\)/)
+  assert.match(html,/也可以在 DSH 原生界面指定主 Session/);assert.match(html,/设为大肥鱼主 Session/);assert.doesNotMatch(html,/id="main-session-(?:create|open|workspace)"/)
+  for(const id of ['main-session-bound-label','main-session-bound-state','main-session-list-status','main-session-draft-status'])assert.ok(html.includes(`id="${id}"`))
+})
+
+
+test('归档从在线目录排除，已绑定归档目标保留身份但不能投递',async()=>{
+  const h=sessionBindingHarness();try{
+    h.archived.push('session-abc');assert.equal(h.bridge.sessionDirectory().targetArchived,true);assert.equal(h.bridge.sessionDirectory().targetLive,false)
+    assert.equal(h.bridge.sessions().length,0);assert.equal(h.bridge.canShare(),false);assert.equal((await h.bridge.test()).ok,false);assert.equal(h.messages.length,0);assert.equal(h.cfg.mainSessionId,'abc')
+  }finally{h.close()}
+})
+test('管理页显示归档绑定，继续保留工作区标签和离线绑定',()=>{
+  const h=sessionPickerHarness();const d=directory('abc',['abc']);d.sessions[0].workspaceLabel='大肥鱼';h.renderMainSessionDirectory(d);assert.match(h.$('main-session-id').children[1].label,/大肥鱼/)
+  h.renderMainSessionDirectory({...d,targetArchived:true,targetLive:false,sessions:[]});assert.equal(h.$('main-session-bound-state').textContent,'已归档');assert.match(h.$('main-session-target-status').textContent,/暂停同步/)
+})
+
+test('客户端注册官方会话菜单 slot，绑定准确的行 ID，不启动导航轮询；旧后端不提交',async()=>{
+  const h=sessionBindingHarness();try{
+    const source=readFileSync(new URL('../client.js',import.meta.url),'utf8')
+    const calls=[],alerts=[],slots=new Map();let module
+    let protocol=4
+    const React={createElement:(type,props,...children)=>({type,props,children}),useRef:v=>({current:v}),useState:v=>[v,()=>{}],useEffect:()=>{}}
+    const window={__ModuleLoader__:{load:m=>{module=m}},alert:m=>alerts.push(m)}
+    const context={window,document:{createElement:()=>({setAttribute(){},remove(){}}),head:{appendChild(){}}},fetch:async(url,opts)=>{calls.push([url,opts?.body]);const data=opts?.method==='POST'?await h.bridge.bindExistingSession(JSON.parse(opts.body)):{...h.bridge.sessionDirectory(),directoryProtocol:protocol};return {ok:data.ok,status:data.ok?200:409,json:async()=>data}}}
+    runInNewContext(source,context);const plugin=module.factory(name=>{if(name==='react')return React;throw Error('optional primitive unavailable')})
+    const service={inject:(_name,fn)=>fn(),register:(spec,component)=>slots.set(spec.name,{spec,component})}
+    plugin.apply({get:()=>service,effect:fn=>fn()});assert.equal(slots.get('sidebar.workspaces.session.menu.item').spec.id,'dafeiyu-life.bind-main-session');assert.ok(slots.has('settings.section'))
+    let closed=false;const row=slots.get('sidebar.workspaces.session.menu.item').component({sessionId:'session-blank',useMenuOpenState:()=>[true,v=>{closed=!v}]})
+    assert.equal(row.children[0],'设为大肥鱼主 Session');await row.props.onClick();assert.equal(closed,true);assert.equal(h.cfg.mainSessionId,'blank');assert.match(alerts.at(-1),/已设为/);assert.deepEqual(calls.map(x=>x[0]),['/api/bili-duty/main-session?directory=1','/api/bili-duty/main-session/bind']);assert.equal(JSON.parse(calls[1][1]).sessionId,'session-blank');assert.equal(h.messages.length,0)
+    protocol=3;const old=slots.get('sidebar.workspaces.session.menu.item').component({sessionId:'session-abc',useMenuOpenState:()=>[true,()=>{}]});await old.props.onClick();assert.equal(calls.length,3);assert.match(alerts.at(-1),/管理页手动选择/);assert.equal(h.cfg.mainSessionId,'blank')
+    assert.doesNotMatch(source,/installSessionNavigation|openSession\(target\)/)
+  }finally{h.close()}
+})
+
+test('原生菜单每次打开读取真实绑定；当前主 Session 有标记，换行或旧后端不保留旧标记',async()=>{
+ const h=sessionBindingHarness();try{
+  const source=readFileSync(new URL('../client.js',import.meta.url),'utf8'),slots=new Map();let module,protocol=4,open=true,index=0,effectCleanup,effectDeps,runEffect;const state=[];let fetches=0;
+  const React={createElement:(type,props,...children)=>({type,props,children}),useRef:v=>({current:v}),useState:v=>{const i=index++;if(!(i in state))state[i]=v;return [state[i],x=>{state[i]=x}]},useEffect:(fn,deps)=>{if(!effectDeps||deps.some((v,i)=>v!==effectDeps[i])){effectDeps=deps;runEffect=()=>{effectCleanup?.();effectCleanup=fn()}}}};
+  const window={__ModuleLoader__:{load:m=>{module=m}},alert(){}};
+  runInNewContext(source,{window,document:{createElement:()=>({setAttribute(){},remove(){}}),head:{appendChild(){}}},fetch:async()=>{fetches++;return {ok:true,json:async()=>({...h.bridge.sessionDirectory(),directoryProtocol:protocol})}}});const plugin=module.factory(name=>{if(name==='react')return React;throw Error('optional primitive unavailable')});plugin.apply({get:()=>({inject:(_n,fn)=>fn(),register:(spec,component)=>slots.set(spec.name,component)}),effect:fn=>fn()});
+  const component=slots.get('sidebar.workspaces.session.menu.item');const render=id=>{index=0;const row=component({sessionId:id,useMenuOpenState:()=>[open,()=>{}]});const f=runEffect;runEffect=null;f?.();return row};const flush=()=>new Promise(resolve=>setImmediate(resolve));
+  render('session-abc');await flush();let row=render('session-abc');assert.match(row.children[0],/当前大肥鱼主 Session/);assert.equal(row.props.disabled,true);await row.props.onClick();assert.equal(fetches,1);
+  open=false;render('session-abc');h.cfg.mainSessionId='blank';open=true;render('session-blank');await flush();row=render('session-blank');assert.match(row.children[0],/当前大肥鱼主 Session/);assert.equal(row.props.disabled,true);
+  open=false;render('session-blank');protocol=3;open=true;render('session-blank');await flush();row=render('session-blank');assert.equal(row.children[0],'设为大肥鱼主 Session');assert.equal(row.props.disabled,false);assert.equal(fetches,3);
+ }finally{h.close()}
+})
+
+test('观察分享专用工具卡只加载宿主真实图片附件，支持失败重试与旧请求隔离',async()=>{
+ const source=readFileSync(new URL('../client.js',import.meta.url),'utf8');let module;const slots=new Map(),state=[];let index=0,deps,cleanup,effect;
+ const React={createElement:(type,props,...children)=>({type,props,children}),useState:v=>{const i=index++;if(!(i in state))state[i]=v;return [state[i],x=>{state[i]=typeof x==='function'?x(state[i]):x}]},useEffect:(fn,next)=>{if(!deps||next.some((v,i)=>v!==deps[i])){deps=next;effect=()=>{cleanup?.();cleanup=fn()}}}};
+ runInNewContext(source,{window:{__ModuleLoader__:{load:m=>{module=m}}},document:{createElement:()=>({setAttribute(){},remove(){}}),head:{appendChild(){}}},fetch:()=>{throw Error('unexpected plugin fetch')}});
+ const plugin=module.factory(name=>{if(name==='react')return React;throw Error('optional primitive unavailable')});plugin.apply({get:()=>({inject:(_n,fn)=>fn(),register:(spec,component)=>slots.set(spec.key??spec.name,component)}),effect:fn=>fn()});
+ const Row=slots.get('dafeiyu_share_observation');assert.equal(typeof Row,'function');const attachment={attachmentId:'verified-image',width:640,height:360};const block={content:[{type:'text',text:'receipt'},{type:'image',attachment}]};const requests=[];let answer=()=>Promise.reject(Error('denied'));const loadImage=a=>{requests.push(a);return answer()};
+ const row=(extra={})=>Row({phase:'result',block,callId:'test-call',loadImage,...extra});assert.match(row({phase:'running'}).children[1].children[0],/等待/);assert.match(row({block:undefined}).children[1].children[0],/没有可展示/);assert.match(row({block:{...block,isError:true}}).children[1].children[0],/没有可展示/);assert.match(row({block:{content:[{type:'text',text:'verified-image'}]}}).children[1].children[0],/没有可展示/);assert.match(row({loadImage:undefined}).children[1].children[0],/未提供/);assert.equal(requests.length,0);
+ const render=(node=row().children[1])=>{index=0;const output=node.type(node.props);const f=effect;effect=null;f?.();return output};const flush=()=>new Promise(r=>setImmediate(r));
+ assert.match(render().children[0],/正在加载/);await flush();let result=render();assert.match(result.children[0],/未能加载/);assert.equal(requests[0],attachment);answer=()=>Promise.resolve('blob:authorized-image');result.children[1].props.onClick();render();await flush();result=render();assert.equal(result.type,'img');assert.equal(result.props.src,'blob:authorized-image');assert.equal(requests.length,2);
+ const other={attachmentId:'other'};let resolveOld;answer=()=>new Promise(r=>{resolveOld=r});const old=row({block:{content:[{type:'image',attachment:other}]}}).children[1];assert.match(render(old).children[0],/正在加载/);await flush();const fresh=row({loadImage:async()=> 'blob:new-session'}).children[1];assert.match(render(fresh).children[0],/正在加载/);await flush();resolveOld('blob:old-session');await flush();assert.equal(render(fresh).props.src,'blob:new-session');cleanup?.();
+});
+
+function observationTailHarness({legacy=false,missing=false}={}){
+ const source=readFileSync(new URL('../client.js',import.meta.url),'utf8');let module,definition;const registered=new Map(),loads=[];
+ const React={createElement:(type,props,...children)=>({type,props,children}),useMemo:fn=>fn()};
+ const slots={inject:(_n,fn)=>fn(),register:(spec,component)=>{if(legacy&&spec.name==='conversation.chat.turnTail')throw Error('not a list slot');registered.set(spec.key??spec.name,component)}};
+ const conversation={events:{register:def=>{definition=def;return ()=>{definition=undefined}}},imageUrl:(sessionId,attachment)=>{loads.push({sessionId,attachment});return Promise.resolve('blob:host-authorized')}};
+ runInNewContext(source,{window:{__ModuleLoader__:{load:m=>{module=m}}},document:{createElement:()=>({setAttribute(){},remove(){}}),head:{appendChild(){}}},fetch:()=>{throw Error('unexpected plugin fetch')}});
+ const plugin=module.factory(name=>{if(name==='react')return React;throw Error('optional primitive unavailable')});
+ const ctx={get:name=>name==='slots'?slots:name==='uiConversation'&&!missing?conversation:undefined,effect:fn=>fn()};
+ plugin.apply({...ctx,inject:(_names,fn)=>{if(!missing)fn(ctx)}});
+ return {definition,registered,loads};
+}
+const shareImage={attachmentId:'native-attachment',mediaType:'image/jpeg',bytes:19053,width:640,height:360};
+const startShareTurn=(turn=1)=>({type:'turn/start',data:{turn}});
+const shareCall=(callId='share',name='dafeiyu_share_observation',turn=1,step=2)=>({type:'tool/call',data:{turn,step,callId,name}});
+const shareResult=(callId='share',attachment=shareImage,turn=1,step=2,extra={})=>({type:'tool/result',surfaceOp:'append',data:{turn,step,message:{source:{callId},content:[{type:'text',text:'prepared'},{type:'image',attachment}],...extra}}});
+function shareTurnFold(def,events,turn=1){
+ let state;for(const event of events){const match=def.match(event);if(!match||match.id!==String(turn))continue;if(match.role==='start'&&!state)state=def.start({}, {...match,event});else if(state)state=def.update({state},{...match,event});}
+ const data=def.buildLocationData({state},'turn');
+ // Mirror the documented host assembler contract: mismatched keys throw, even for ordinary history.
+ if(data){assert.equal(data.key,def.kind,'host location data key must equal definition kind');assert.equal(data.kind,'turn');assert.equal(data.turn,turn);}
+ return data;
+}
+test('dev131: share attachment is projected to independent completed turn tail with actual session loader',async()=>{
+ const {definition:def,registered,loads}=observationTailHarness();assert.ok(def);const Tail=registered.get('conversation.chat.turnTail');assert.equal(typeof Tail,'function');assert.equal(typeof registered.get('dafeiyu_share_observation'),'function');
+ const data=shareTurnFold(def,[startShareTurn(),shareCall(),shareResult(),shareResult()]);assert.equal(data.kind,'turn');assert.equal(data.turn,1);assert.equal(data.value.length,1);assert.equal(data.value[0].attachment.attachmentId,shareImage.attachmentId);
+ const turn={data:new Map([[data.key,data.value]])};const tail=Tail({sessionId:'session-A',turn});assert.equal(tail.props['data-dafeiyu-observation-tail'],'');assert.equal(tail.children.length,1);const img=tail.children[0].children[0];await img.props.loadImage(img.props.attachment);assert.equal(loads[0].sessionId,'session-A');assert.deepEqual({...loads[0].attachment},shareImage);assert.equal(Tail({sessionId:'session-A',turn:{data:new Map()}}),null);assert.equal(Tail({turn}),null);
+ const second=Tail({sessionId:'session-B',turn});await second.children[0].children[0].props.loadImage(img.props.attachment);assert.equal(loads[1].sessionId,'session-B');assert.notEqual(tail.children[0].props.key,second.children[0].props.key);
+});
+test('dev132: ordinary historical turns never publish observation data or break host assembly',()=>{
+ const {definition:def,registered}=observationTailHarness();
+ for(const turn of [0,1,99]){assert.equal(shareTurnFold(def,[startShareTurn(turn),shareCall('normal','read',turn),shareResult('normal',shareImage,turn)],turn),null);}
+ const Tail=registered.get('conversation.chat.turnTail');assert.equal(Tail({sessionId:'ordinary',turn:{data:new Map()}}),null);assert.equal(Tail(),null);
+ const data=shareTurnFold(def,[startShareTurn(),shareCall(),shareResult()]);assert.equal(data.key,def.kind);assert.equal(data.value.length,1);
+});
+test('dev131: tail rejects unrelated, replacement, failed, wrong turn/step and text-only results',()=>{
+ const {definition:def}=observationTailHarness();const replacement={...shareResult(),surfaceOp:{op:'replace'}};
+ for(const events of [[shareResult()],[shareCall('share','dafeiyu_observation_detail'),shareResult()],[shareCall(),replacement],[shareCall(),shareResult('share',shareImage,1,2,{isError:true})],[shareCall(),shareResult('share',shareImage,2)],[shareCall(),shareResult('share',shareImage,1,3)],[shareCall(),shareResult('share',shareImage,1,2,{content:[{type:'text',text:JSON.stringify(shareImage)}]})],[shareCall(),shareResult('share',{...shareImage,width:0})],[shareCall(),shareCall('share','other'),shareResult()]])assert.equal(shareTurnFold(def,[startShareTurn(),...events]),null);
+ assert.equal(shareTurnFold(def,[shareCall(),shareResult()]),null);
+ const second={...shareImage,attachmentId:'another-native-attachment'};const data=shareTurnFold(def,[startShareTurn(),shareCall(),shareResult(),shareCall('next'),shareResult('next',second),shareCall('same'),shareResult('same')]);assert.equal(data.value.length,2);
+});
+test('dev131: missing conversation service or legacy tail slot preserves native settings and tool card',()=>{
+ for(const opts of [{legacy:true},{missing:true}]){const {registered}=observationTailHarness(opts);assert.equal(registered.has('conversation.chat.turnTail'),false);assert.equal(typeof registered.get('settings.section'),'function');assert.equal(typeof registered.get('dafeiyu_share_observation'),'function')}
+});
+
+test('dev131: actual mounted owner share renders one attachment into the turn tail, never a read or denied share',async()=>{
+ const {createLongTermMemory}=await import('../lib/long-term-memory.mjs');const dir=temp(),tools=new Map(),listeners=new Map();let epoch=1,saves=0,changeOnSave=false;
+ const id='a'.repeat(32),file='focus-00.jpg',bytes=Buffer.from([255,216,255,217]),ref={attachmentId:'host-share',mediaType:'image/jpeg',bytes:4,width:1,height:1};
+ const agent={id:'main131',sessionId:'main131',session:{snapshotEvents:()=>[],requestHeader:()=>({config:{provider:'fixture',model:'fixture'}})},ctx:{on(n,f){listeners.set(n,f);return ()=>{}},systemPrompt:{section(){return ()=>{}},context(){return ()=>{}}},tools:{register(s){tools.set(s.name,s);return ()=>{}}}}};
+ const memory=createLongTermMemory({dataDir:dir,dshHome:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:()=>({mainSessionId:'main131',mainSessionMemoryEnabled:true}),defineTool:x=>x,captureRecallObservation:()=>({accountTag:'a'.repeat(16),epoch}),getObservationFrame:()=>({ok:true,bytes,receipt:{id,file,bvid:'BV1234567890',at:Date.now(),times:[1],imageBytesVerified:true,previousDescriptions:[],newVisualInference:false}}),getAttachmentService:n=>n==='llm'?{resolveModelInfo:async()=>({inputModalities:['image']})}:{saveImages:async()=>{saves++;if(changeOnSave)epoch++;return [ref]}},logger:{warn(){}}});
+ try{
+  memory.start();const read=tools.get('dafeiyu_observation_detail'),share=tools.get('dafeiyu_share_observation'),args={id,file};const {definition:def}=observationTailHarness();
+  const call=(name,id,turn=1)=>shareCall(id,name,turn);const result=(content,id,turn=1)=>({...shareResult(id,ref,turn),data:{turn,step:2,message:{source:{callId:id},content}}});
+  const denied=await share.execute(args,{agent});assert.equal(denied.ok,false);assert.equal(shareTurnFold(def,[startShareTurn(),call(share.name,'x'),result(share.output.render(args,denied),'x')]),null);
+  const ownerTurn=n=>{const message={role:'user',content:'愿意分享你刚看的画面吗？'};listeners.get('agent/inbox/inserted')?.({message});listeners.get('agent/inbox/claimed')?.({message,turn:n})};ownerTurn(1);
+  const detail=await read.execute(args);assert.equal(detail.ok,true);const readBlocks=read.output.render(args,detail);assert.equal(shareTurnFold(def,[startShareTurn(),call(read.name,'r'),result(readBlocks,'r')]),null);assert.equal(saves,0);
+  const shared=await share.execute(args,{agent});assert.equal(shared.ok,true);assert.equal(shared.deliveryConfirmed,false);const blocks=share.output.render(args,JSON.parse(JSON.stringify(shared)));const events=[startShareTurn(),call(read.name,'r'),result(readBlocks,'r'),call(share.name,'s'),result(blocks,'s')];const first=shareTurnFold(def,events);assert.equal(first.value.length,1);assert.deepEqual({...first.value[0].attachment},ref);assert.equal(shareTurnFold(def,events).value.length,1);assert.equal(saves,1);
+  ownerTurn(2);assert.equal((await read.execute(args)).ok,true);changeOnSave=true;const stale=await share.execute(args,{agent});assert.equal(stale.ok,false);assert.equal(shareTurnFold(def,[startShareTurn(2),call(share.name,'s',2),result(share.output.render(args,stale),'s',2)],2),null);assert.equal(saves,2);
+ }finally{memory.stop();rmSync(dir,{recursive:true,force:true})}
+});
+
+// Native slot components run with isolated hook instances, controlled timers and real
+// production fetch/selection handlers. No platform or model request is issued.
+function nativeMarkHarness({legacy=false}={}){
+ const registered=new Map(),timers=new Map(),requests=[];let module,active,clock=0;
+ let answer={status:200,data:{ok:true,directoryProtocol:4,selectedId:'abc',targetArchived:false,targetLive:false}};
+ const React={createElement:(type,props,...children)=>({type,props:props||{},children}),useState:init=>{const a=active,i=a.index++;if(!a.hooks[i]){const cell={value:typeof init==='function'?init():init};cell.set=v=>{cell.value=typeof v==='function'?v(cell.value):v};a.hooks[i]=cell}const cell=a.hooks[i];return [cell.value,cell.set]},useRef:init=>{const a=active,i=a.index++;return a.hooks[i]??(a.hooks[i]={current:init})},useEffect:(fn,deps)=>{const a=active,i=a.index++,old=a.hooks[i];if(!old||deps.some((v,j)=>v!==old.deps[j])){const cell={deps};a.hooks[i]=cell;a.effects.push(()=>{old?.cleanup?.();cell.cleanup=fn()})}}};
+ const slots={inject:(_n,fn)=>fn(),register:(spec,component)=>{if(legacy&&['conversation.view','sidebar.session.row.trailing'].includes(spec.name))throw Error('unsupported');registered.set(spec.name,{spec,component})}};
+ const source=readFileSync(new URL('../client.js',import.meta.url),'utf8');
+ runInNewContext(source,{window:{__ModuleLoader__:{load:m=>module=m}},document:{createElement:()=>({setAttribute(){},remove(){}}),head:{appendChild(){}}},AbortController,setTimeout:(fn,ms)=>{timers.set(++clock,{fn,ms});return clock},clearTimeout:id=>timers.delete(id),fetch:async(url,options)=>{requests.push({url,options});const row=answer;return {status:row.status,ok:row.status===200,json:async()=>row.data}}});
+ module.factory(n=>{if(n==='react')return React;throw Error('optional')}).apply({get:n=>n==='slots'?slots:undefined,effect:fn=>fn()});
+ function mount(component,props){const a={hooks:[],effects:[],index:0};return {render(next=props){props=next;active=a;a.index=0;const output=component(props);active=null;for(const e of a.effects.splice(0))e();return output},unmount(){for(const cell of a.hooks)cell?.cleanup?.()}}}
+ return {registered,requests,timers,mount,setAnswer:v=>answer=v,advance(ms){for(const [id,t] of [...timers])if(t.ms===ms){timers.delete(id);t.fn()}},flush:()=>new Promise(r=>setImmediate(r))};
+}
+test('原生主 Session 角色标记共享绑定查询，改绑、解除、归档、维护和旧宿主安全降级',async()=>{
+ const h=nativeMarkHarness(),mark=h.registered.get('sidebar.session.row.trailing').component;assert.equal(h.registered.has('conversation.view'),false);
+ const a=h.mount(mark,{sessionId:'session-abc'}),b=h.mount(mark,{sessionId:'session-other'});
+ assert.equal(a.render(),null);assert.equal(b.render(),null);await h.flush();assert.equal(h.requests.length,1);
+ const badge=a.render();assert.equal(badge.children[0].props.src,'/api/bili-duty/life-character.png');assert.equal(badge.children[0].props.style.objectFit,'contain');assert.equal(b.render(),null);
+ h.setAnswer({status:200,data:{ok:true,directoryProtocol:4,selectedId:'other',targetArchived:false,masterEnabled:false}});h.advance(4000);await h.flush();assert.equal(a.render(),null);assert.ok(b.render());
+ h.setAnswer({status:200,data:{ok:true,directoryProtocol:4,selectedId:'other',targetArchived:true}});h.advance(4000);await h.flush();assert.equal(b.render(),null);
+ h.setAnswer({status:200,data:{ok:true,directoryProtocol:4,selectedId:'other',targetArchived:false}});h.advance(4000);await h.flush();assert.ok(b.render());
+ h.setAnswer({status:200,data:{ok:true,directoryProtocol:4,selectedId:''}});h.advance(4000);await h.flush();assert.equal(b.render(),null);
+ h.setAnswer({status:423,data:{maintenance:true}});h.advance(4000);await h.flush();assert.equal(b.render(),null);
+ h.setAnswer({status:403,data:{ok:false}});h.advance(4000);await h.flush();assert.equal(a.render(),null);assert.equal(b.render(),null);
+ a.unmount();b.unmount();assert.equal(h.timers.size,0);assert.ok(h.requests.every(r=>!r.options.method));
+ const old=nativeMarkHarness({legacy:true});assert.ok(old.registered.has('settings.section'));assert.ok(old.registered.has('sidebar.workspaces.session.menu.item'));assert.equal(old.registered.has('conversation.view'),false);
+});

@@ -140,3 +140,45 @@ test('dev.3 同一天准确时间事件排在日期级视频记录之前，不�
  assert.equal(video.day,'2026-10-31')
  assert.equal(video.at,'2026-10-31T00:00:00.000Z')
 })
+
+
+test('dev.24 automatic reflection pause retains candidates and charges only the started model attempt',async()=>{
+ const {createAutomaticSessionScope}=await import('../lib/session-integration-policy.mjs')
+ const dir=temp();let policy={mode:'memory-foundation',revision:1},release,started,calls=0,commits=0
+ const entered=new Promise(r=>started=r),model=new Promise(r=>release=r)
+ try{
+  const life=createLifeReflection({automaticSession:createAutomaticSessionScope(()=>policy),dataDir:dir,getConfig:baseConfig,memoryGateway:gateway,
+   now:()=>Date.parse('2026-10-31T10:00:00Z'),invokeModel:async()=>{calls++;if(calls===1){started();return model}return '{"memories":[]}'},commitMemories:()=>{commits++;return {added:0,rows:[]}}})
+  life.addEvents(events(1,2));assert.equal((await life.reflect()).skipped,'session-integration-paused');assert.equal(calls,0)
+  policy={mode:'autonomous-life',revision:2};const work=life.reflect();await entered;policy={mode:'memory-foundation',revision:3};policy={mode:'autonomous-life',revision:4};release('{"memories":[]}')
+  const result=await work;assert.equal(result.skipped,'session-integration-paused');assert.equal(result.modelCalled,true)
+  assert.equal(life.status().pending,2);assert.equal(life.status().retrying,0);assert.equal(life.status().lastError,'');assert.equal(commits,0)
+  assert.equal((await life.reflect()).skipped,'interval')
+  policy={mode:'memory-foundation',revision:5};assert.equal((await life.reflect({force:true})).ok,true);assert.equal(commits,1)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('dev.30 same-domain successful automatic reflection re-arms at most two exhausted candidates once',async()=>{
+ const dir=temp();let t=Date.parse('2026-10-31T10:00:00Z'),fail=true
+ try{
+  const life=createLife(dir,{now:()=>t,invokeModel:async()=>{if(fail)throw Error('temporary outage');return JSON.stringify({memories:[]})}})
+  life.addEvents(events(100,4))
+  for(let i=0;i<5;i++){assert.equal((await life.reflect({force:true})).ok,false);t+=3600000}
+  assert.equal(life.status().retryPaused,4)
+  fail=false;life.addEvents(events(200,2));const recovered=await life.reflect();assert.equal(recovered.ok,true);assert.equal(recovered.recoveryRearmed,2);assert.equal(life.status().retryPaused,2)
+  assert.equal(life.list('pending').filter(r=>r.recoveryRearmed===true&&r.nextRetryAt===t+12*3600000).length,2)
+  t+=12*3600000;fail=true;assert.equal((await life.reflect()).ok,false);assert.equal(life.status().retryPaused,4)
+  t+=3600000;fail=false;life.addEvents(events(300,2));assert.equal((await life.reflect()).recoveryRearmed,2)
+  assert.equal(life.list('pending').filter(r=>r.recoveryRearmed===true).length,4);assert.equal(life.status().retryPaused,2)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev.30 independent public recognition requires exact clear evidence and no invented behavior',()=>{
+ const row={id:'c-recognition',kind:'watch',associationStage:'clear',evidenceCoverage:'complete',text:'我观察到雨滴沿着窗边缓慢滑落。'}
+ const proposal={candidate_ids:[row.id],kind:'recognition',insight:'我体会到安静观察也能带来细微的乐趣',behavior:'',evidence_quote:'雨滴沿着窗边缓慢滑落',retention_reason:'这种感受值得在日常观察中记住'}
+ const check=(p,r=row)=>reflectionTest.validateOutput(JSON.stringify({memories:[p]}),[r])
+ assert.equal(check(proposal).memories.length,1);assert.equal(check(proposal).memories[0].kind,'experience');assert.equal(check(proposal).memories[0].text,proposal.insight)
+ for(const p of [{...proposal,evidence_quote:'伪造的画面连续描述'},{...proposal,behavior:'以后我一定每天去看雨'},{...proposal,retention_reason:''},{...proposal,candidate_ids:[row.id,'fake']},{...proposal,kind:'experience'}])assert.equal(check(p).memories.length,0)
+ assert.equal(check(proposal,{...row,associationStage:'fuzzy'}).memories.length,0);assert.equal(check(proposal,{...row,evidenceCoverage:'partial'}).memories.length,0);assert.equal(check(proposal,{...row,kind:'private-social'}).memories.length,0)
+})
