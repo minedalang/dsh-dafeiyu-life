@@ -59,7 +59,7 @@ test('主人私信的异步主动回忆使用本地 Embedding，并仍只返回�
  assert.ok(result.items.some(x=>x.id==='m-owner'||x.id==='memory:m-owner'))
 })
 
-test('普通社交语义候选不包含私有记忆，只检索公开记忆和当前 UID 可见经历',async()=>{
+test('普通社交语义候选不包含私有记忆，只检索当前账号可见的公开记忆和经历',async()=>{
  let observed=[]
  const {retriever}=createFixture({onSemantic:(q,candidates)=>{observed=candidates.map(x=>x.id)}})
  const result=await retriever.socialContextAsync('猫咪绘本',{actorUid:'123',role:'friend',maxItems:6})

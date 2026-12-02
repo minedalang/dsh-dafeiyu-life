@@ -58,7 +58,7 @@ test('2.5.3: 主 Session 视频探索不能自动作为公开社交记忆',()=>w
  assert.equal(gate.recall({query:BV,domain:'bili-life',role:'friend',actorUid:'123',kinds:['watch']}).length,0)
 }))
 
-test('2.5.3: 社交 UID 隔离依然有效，自身公开视频可用，不暴露其他观众原话',()=>withMemory(({gate,retriever})=>{
+test('2.5.3: 公开视频与相关公开互动可回忆，非相关留言不主动交付',()=>withMemory(({gate,retriever})=>{
  gate.recordEvents([explored(),{kind:'social',accountTag:ACCOUNT_TAG,key:`social:101:${BV}:2`,bvid:BV,actorUid:'101',text:'我们的暗号是蓝星贝壳',at:START}])
  const stranger=retriever.socialContext('神奇大肥鱼的海底冒险',{role:'stranger',actorUid:'202',currentBvid:OTHER})
  assert.match(stranger,/神奇大肥鱼/);assert.doesNotMatch(stranger,/蓝星贝壳/)
