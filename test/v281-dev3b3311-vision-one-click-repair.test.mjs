@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,writeFileSync,mkdirSync,existsSync,rmSync,readFileSync} from 'node:fs'
+import {mkdtempSync,writeFileSync,mkdirSync,existsSync,rmSync,readFileSync,readdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {join,dirname} from 'node:path'
 import {createVisionEnvironmentRepair} from '../lib/vision-environment-repair.mjs'
 import {visionPythonCandidates} from '../lib/vision-python-runtime.mjs'
 
@@ -46,6 +46,45 @@ test('unhealthy main Python is skipped; native copies and deps are verified befo
     assert.ok(invocations.some(x=>x.args[0]==='-m'&&x.args[1]==='venv'&&x.args[2]==='--copies'))
     assert.ok(invocations.every(x=>x.opts.cwd===f.home))
     assert.equal(existsSync(f.main),true);assert.ok(invocations.every(x=>x.cmd!==f.main))
+  }finally{f.clean()}
+})
+
+test('advanced Python storage partition creates the rebuilt vision environment on the selected runtime disk',async()=>{
+  const f=setup(),runtimeRoot=join(f.root,'D-drive','DSHData','pythonData');let published='',packages=false
+  try{
+    const repair=createVisionEnvironmentRepair({platform:'win32',home:f.home,runtimeRoot,requirementsFile:f.req,
+      preferred:()=>f.main,configured:()=>f.base,
+      probe:(p,{requiresMcp})=>p===f.main?status(false):p===f.base?status(!requiresMcp):status(!requiresMcp||packages),
+      run:async(_cmd,args)=>{
+        if(args[0]==='-m'&&args[1]==='venv'){
+          const target=args[3];mkdirSync(join(target,'Scripts'),{recursive:true});writeFileSync(join(target,'Scripts','python.exe'),'new visual runtime')
+        }else if(args[0]==='-m'&&args[1]==='pip')packages=true
+        return {ok:true}
+      },persist:async path=>{published=path;return true}})
+    const result=await repair.run()
+    assert.equal(result.state,'ready');assert.ok(published.startsWith(runtimeRoot))
+    assert.equal(existsSync(dirname(dirname(published))),true)
+    assert.equal(existsSync(f.base),true);assert.equal(existsSync(f.main),true)
+  }finally{f.clean()}
+})
+
+test('advanced rebuild does not reuse the previous plugin-owned vision venv from the old home',async()=>{
+  const f=setup(),runtimeRoot=join(f.root,'external-python');let saved='',packages=false
+  const oldManaged=join(f.home,'.vision-env-old','Scripts','python.exe')
+  mkdirSync(join(f.home,'.vision-env-old','Scripts'),{recursive:true});writeFileSync(oldManaged,'old managed python')
+  try{
+    const repair=createVisionEnvironmentRepair({platform:'win32',home:f.home,runtimeRoot,requirementsFile:f.req,
+      preferred:()=>oldManaged,configured:()=>f.base,
+      probe:(p,{requiresMcp})=>p===oldManaged?status(true):p===f.base?status(!requiresMcp):status(!requiresMcp||packages),
+      run:async(_cmd,args)=>{
+        if(args[0]==='-m'&&args[1]==='venv'){
+          const target=args[3];mkdirSync(join(target,'Scripts'),{recursive:true});writeFileSync(join(target,'Scripts','python.exe'),'new managed python')
+        }else if(args[0]==='-m'&&args[1]==='pip')packages=true
+        return {ok:true}
+      },persist:async path=>{saved=path;return true}})
+    const result=await repair.run()
+    assert.equal(result.state,'ready');assert.ok(saved.startsWith(runtimeRoot))
+    assert.equal(readFileSync(oldManaged,'utf8'),'old managed python')
   }finally{f.clean()}
 })
 
@@ -190,4 +229,98 @@ test('when Conda base is healthy but lacks ensurepip, uv fallback touches only t
     assert.equal(outcome.state,'ready');assert.equal(uvAttempt,1);assert.equal(bootstrapped,true)
     assert.ok(published.includes('.vision-env-'));assert.equal(existsSync(f.base),true)
   }finally{f.clean()}
+})
+
+test('Windows external modelData cannot repair with an unattested arbitrary runtime directory',async()=>{
+  const f=setup(),media=join(f.root,'relocated-modelData'),runtimeRoot=join(f.root,'custom-python-root')
+  mkdirSync(media)
+  let probes=0,installs=0,saved=0
+  try{
+    const repair=createVisionEnvironmentRepair({platform:'win32',home:f.home,runtimeRoot,requirementsFile:f.req,
+      env:{DSH_MEDIA_CACHE_HOME:media,BILI_DUTY_HOME:f.home},preferred:()=>f.base,
+      probe:()=>{probes++;return {ok:true}},run:async()=>{installs++;return {ok:true}},
+      persist:async()=>{saved++;return true}})
+    const result=await repair.run()
+    assert.equal(result.state,'failed')
+    assert.equal(result.reason,'trusted_host_runtime_required')
+    assert.equal(result.stage,'prepare_runtime')
+    assert.equal(probes,0)
+    assert.equal(installs,0)
+    assert.equal(saved,0)
+    assert.equal(existsSync(runtimeRoot),false)
+  }finally{f.clean()}
+})
+
+test('repeated unsuccessful repair is throttled without creating more environments',async()=>{
+  const f=setup();let attempt=0,now=100000
+  try{
+    const repair=createVisionEnvironmentRepair({platform:'win32',home:f.home,requirementsFile:f.req,
+      clock:()=>now,cooldownMs:600000,env:{},
+      preferred:()=>f.base,probe:(python,opts)=>({ok:python===f.base&&!opts.requiresMcp,reason:'missing_mcp_dependencies'}),
+      run:async(_cmd,args)=>{
+        if(args[0]==='-m'&&args[1]==='venv')attempt++
+        return {ok:false}
+      },persist:async()=>{throw Error('must never publish')}})
+    assert.equal((await repair.run()).state,'failed')
+    assert.equal(attempt,1)
+    assert.equal(repair.start().reason,'repair_retry_cooldown')
+    assert.equal((await repair.run()).reason,'repair_retry_cooldown')
+    assert.equal(attempt,1)
+    now+=600001
+    assert.equal((await repair.run()).state,'failed')
+    assert.equal(attempt,2)
+  }finally{f.clean()}
+})
+
+test('Windows external modelData forbids rebuilding another Low-inheriting environment inside Duty Home',async()=>{
+ const f=setup();let installs=0
+ try{
+  const external=join(f.root,'external-modelData');mkdirSync(external)
+  const repair=createVisionEnvironmentRepair({platform:'win32',home:f.home,runtimeRoot:f.home,
+    requirementsFile:f.req,env:{DSH_MEDIA_CACHE_HOME:external},
+    preferred:()=>f.base,probe:()=>status(true),run:async()=>{installs++;return {ok:true}}})
+  const result=await repair.run()
+  assert.equal(result.state,'failed')
+  assert.equal(result.reason,'trusted_host_runtime_required')
+  assert.equal(result.stage,'prepare_runtime')
+  assert.equal(installs,0)
+  assert.equal(existsSync(join(f.home,'.vision-env-')),false)
+ }finally{f.clean()}
+})
+
+test('offline environment quarantine protects explicit interpreters, dependency bases and unrelated data; no deletion',async()=>{
+ const {inspectVisionEnvironments,quarantineVisionEnvironments}=await import('../lib/vision-environment-maintenance.mjs')
+ const f=setup(),now=1800000000000
+ try{
+  const active='.vision-env-1794883710603-ba2c0851',unused='.vision-env-1794884037756-af9fda09',base='.vision-env-1794888820105-cbab4d42-0'
+  for(const name of [active,unused,base]){mkdirSync(join(f.home,name,'Scripts'),{recursive:true});writeFileSync(join(f.home,name,'Scripts','python.exe'),'test executable');writeFileSync(join(f.home,name,'pyvenv.cfg'),'home = '+f.root+'\n')}
+  writeFileSync(join(f.home,active,'pyvenv.cfg'),'home = '+join(f.home,base)+'\n')
+  const python=join(f.home,active,'Scripts','python.exe');const cfg=join(f.home,'config.json');writeFileSync(cfg,JSON.stringify({pythonPath:python,visionPythonPath:python}));mkdirSync(join(f.home,'life-memory'));writeFileSync(join(f.home,'life-memory','episodic.json'),'unchanged')
+  const options={root:f.home,configured:python,preferred:python,selected:python,env:{},platform:'win32',now}
+  const plan=inspectVisionEnvironments(options);assert.equal(plan.available,true,plan.reason);assert.equal(plan.count,1);assert.equal(plan.entries.find(r=>r.name===active).status,'protected');assert.equal(plan.entries.find(r=>r.name===base).status,'protected');assert.equal(plan.entries.find(r=>r.name===unused).status,'candidate')
+  const offline={token:plan.token,platform:'win32',env:{},now:now+1000};assert.throws(()=>quarantineVisionEnvironments({...offline,checkStopped:()=>({ok:false})}),/仍有/);assert.ok(existsSync(join(f.home,unused)))
+  writeFileSync(cfg,JSON.stringify({pythonPath:python,visionPythonPath:python,changed:true}));assert.throws(()=>quarantineVisionEnvironments({...offline,checkStopped:()=>({ok:true})}),/已变化/);assert.ok(existsSync(join(f.home,unused)))
+  writeFileSync(cfg,JSON.stringify({pythonPath:python,visionPythonPath:python}));assert.throws(()=>quarantineVisionEnvironments({...offline,now:now+31*60_000,checkStopped:()=>({ok:true})}),/失效/)
+  const result=quarantineVisionEnvironments({...offline,checkStopped:()=>({ok:true})});assert.equal(result.ok,true,result.error);assert.equal(result.moved.length,1);assert.equal(existsSync(join(f.home,unused)),false);assert.equal(readFileSync(join(f.home,unused.replace('.vision-env-','.vision-retired-'),'Scripts','python.exe'),'utf8'),'test executable');assert.ok(existsSync(python));assert.equal(readFileSync(join(f.home,'life-memory','episodic.json'),'utf8'),'unchanged')
+  const after=inspectVisionEnvironments(options);assert.equal(after.count,0);assert.ok(after.entries.some(r=>r.status==='retired'))
+  assert.equal(inspectVisionEnvironments({...options,preferred:''}).available,false);assert.equal(inspectVisionEnvironments({...options,repairBusy:true}).available,false)
+ }finally{f.clean()}
+})
+
+
+test('dev.30 failed fresh repair removes only the exclusively created unpublished directory',async()=>{
+ const f=setup(),historical=join(f.home,'.vision-env-1794883710603-ba2c0851');mkdirSync(historical);writeFileSync(join(historical,'keep'),'old')
+ try{
+  const repair=createVisionEnvironmentRepair({platform:'win32',home:f.home,requirementsFile:f.req,preferred:()=>f.base,probe:(_,{requiresMcp})=>status(!requiresMcp),run:async(_cmd,args)=>{if(args[1]==='venv')writeFileSync(join(args[3],'partial'),'new');return {ok:false,reason:'nonzero_exit'}},persist:async()=>{throw Error('never publish')}})
+  const result=await repair.run();assert.equal(result.state,'failed');assert.ok(result.removedAttempts>=1);assert.deepEqual(readdirSync(f.home).filter(x=>x.startsWith('.vision-env-')), [historical.split(/[\\/]/).at(-1)]);assert.equal(readFileSync(join(historical,'keep'),'utf8'),'old');assert.ok(existsSync(f.base))
+ }finally{f.clean()}
+})
+
+test('dev.30 timeout and uncertain publication retain the attempted runtime rather than deleting a potentially used interpreter',async()=>{
+ const f=setup();let target='',mode='timeout'
+ try{
+  const create=()=>createVisionEnvironmentRepair({platform:'win32',home:f.home,requirementsFile:f.req,preferred:()=>f.base,probe:(p,{requiresMcp})=>status(p===f.base?!requiresMcp:!!target&&p===join(target,'Scripts','python.exe')),run:async(_cmd,args)=>{if(args[1]==='venv'){target=args[3];mkdirSync(join(target,'Scripts'),{recursive:true});writeFileSync(join(target,'Scripts','python.exe'),'test');if(mode==='timeout')return {ok:false,reason:'timeout'}}return {ok:true}},persist:async()=>false})
+  let r=await create().run();assert.equal(r.state,'failed');assert.equal(r.retainedAttempts,1);assert.ok(existsSync(target));const first=target
+  mode='persist';r=await create().run();assert.equal(r.reason,'vision_path_save_failed');assert.ok(existsSync(target));assert.ok(existsSync(first));assert.ok(existsSync(f.base))
+ }finally{f.clean()}
 })

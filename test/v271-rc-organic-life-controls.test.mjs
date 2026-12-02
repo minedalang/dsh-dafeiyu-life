@@ -15,13 +15,17 @@ test('生活页不再让用户选择旧档位，历史选项只按已保存值�
  assert.match(js,/paceSelect\.value=savedPace/)
  assert.match(html,/id="life-legacy-pace-note"/)
 })
-test('新 Life 套餐只改生活和记忆反思，不含社交许可、隐私与人格原始账本',()=>{
- const code=js.slice(js.indexOf('const organicProfiles='),js.indexOf('const organicPlan='))
- for(const name of ['gentle','balanced','curious'])assert.match(code,new RegExp(name+':\\{pace:'))
- assert.doesNotMatch(code,/socialAutoSend|autoComment|autoVideoLike|autoVideoCollect|dmWhitelist|emotionRecallDmEnabled|privacy|enabled:true/)
- assert.match(js,/await proposedLifeSettings\(false\)/)
- assert.match(js,/await request\('\/config',Object\.fromEntries\(changes\)\)/)
- assert.match(html,/id="life-organic-apply"/)
+test('记忆方案使用同一后端八项预设，选择只填写草稿，不写生活配置',async()=>{
+ const {QUICK_MEMORY_PROFILES}=await import('../lib/quick-setup-options.mjs');const {runInNewContext}=await import('node:vm')
+ const fields=new Map(),el=id=>{if(!fields.has(id))fields.set(id,{id,value:'',addEventListener(n,f){this[n]=f}});return fields.get(id)}
+ const reflection=Object.fromEntries(Object.keys(QUICK_MEMORY_PROFILES.balanced).filter(k=>k.includes('Reflection')).map(k=>[k,k])),recall=Object.fromEntries(Object.keys(QUICK_MEMORY_PROFILES.balanced).filter(k=>!k.includes('Reflection')).map(k=>[k,k]))
+ const radios=['gentle','balanced','curious','custom'].map(value=>({value,addEventListener(n,f){this[n]=f}}));let chosen='',changed=0
+ const context={$:el,document:{querySelectorAll:()=>radios},recommendedFieldGroups:{reflection,recall},platformSettingsUnavailable:()=>false,mobileViewOnly:false,quickSetSelected:(_n,v)=>{chosen=v},settingDraftTracker:{capture(){},change(){changed++}},settingPanel:()=>'',summarizeSaveDrafts(){}}
+ const start=js.indexOf('  let organicProfiles='),end=js.indexOf("  $('life-v2-preview-btn')",start)
+ const init=runInNewContext(js.slice(start,end)+'\nprofiles=>{organicProfiles=profiles;describeOrganicParameters()}',context);init(QUICK_MEMORY_PROFILES)
+ for(const name of ['gentle','balanced','curious']){radios.find(r=>r.value===name).change();assert.equal(chosen,name);for(const [k,v] of Object.entries(QUICK_MEMORY_PROFILES[name]))assert.equal(Number(el(k).value),v)}
+ const key='mainSessionMemoryHalfLifeDays';el(key).value='47';el(key).input();assert.equal(chosen,'custom');assert.equal(changed,24)
+ assert.doesNotMatch(js.slice(start,end),/request\(|proposedLifeSettings|lifePace/);assert.doesNotMatch(html,/id="life-organic-apply"/)
 })
 test('管理中心全部为站内样式确认和输入，不使用系统原生对话框',()=>{
  assert.doesNotMatch(js,/(?:window\.)?\b(?:confirm|prompt|alert)\s*\(/)
@@ -46,12 +50,15 @@ test('视频权限改为正向推拉开关，仍写回原有配置键而不重�
  assert.match(html,/自主关注／取关 UP 主/)
  assert.match(read('index.js'),/agentFollowEnabled: z\.boolean\(\)\.default\(true\)/)
 })
-test('视频兴趣私信仍显示独立链路，旧四项内部调试卡不向普通用户显示',()=>{
+test('视频兴趣私信仍独立，允许用户手动核查中断的只读预约，其余旧内部诊断保持隐藏',()=>{
  assert.match(js,/request\('\/social-intentions'\)/)
  assert.match(html,/id="life-link-sharing"/)
- for(const id of ['read-action-executions-section','outbound-action-executions-section','todo-transactions-section','video-discussion-acceptance']){
+ for(const id of ['outbound-action-executions-section','todo-transactions-section','video-discussion-acceptance']){
   assert.match(html,new RegExp('id="'+id+'"[^>]*\\bhidden\\b'))
  }
+ assert.match(html,/id="read-action-executions-section" class="settings-section life-section"/);
+ assert.match(html,/id="video-debug-read-review"/);
+ assert.match(js,/read-action-executions-section\'\)\.scrollIntoView/);
  assert.match(html,/\[hidden\]\[data-retired-internal\]/)
 })
 test('默认人格不再强行规定兴趣领域，但保留原人物设定',()=>{
@@ -70,7 +77,7 @@ async function withExperience(fn){
  try{personality.setEnabled(true);return await fn({dir,clock,memory,personality})}finally{memory.close();rmSync(dir,{recursive:true,force:true})}
 }
 const event=(i,day=0)=>({kind:'social',accountTag:ACCOUNT,key:`social:${20000+i}:BV1234567890:${30000+i}`,bvid:'BV1234567890',actorUid:String(20000+i),text:'鱼鱼，能不能多聊聊这个话题，我真的想知道一些细节？',socialTier:'stranger',at:NOW-day*DAY})
-test('证实的真实评论回复才形成表达、耐心或边界的弱观察，去重且不能泄漏正文',()=>withExperience(({dir,memory,personality})=>{
+test('真实评论回复仅形成接触观察，措辞不能自动推断表达、耐心或边界，去重且不能泄漏正文',()=>withExperience(({dir,memory,personality})=>{
  const cases=[
   {reply:'我觉得这个观点挺有趣，不过我更倾向于自己的理解。',trait:'assertiveness'},
   {reply:'我理解你的问题，因为要考虑前面提到的背景，比如数据来源、实际场景和上下文，所以不能只凭一句话判断。',trait:'patience'},
@@ -82,14 +89,15 @@ test('证实的真实评论回复才形成表达、耐心或边界的弱观察�
   const x=cases[i],e=ev[i];assert.equal(memory.recordSocialReply({actorUid:e.actorUid,bvid:e.bvid,incomingRpid:e.key.split(':').at(-1),text:x.reply}).ok,true)
  }
  const rows=ev.map(e=>({key:e.key,kind:'social'}))
- assert.equal(personality.observeVerifiedExploration(rows).observed,6)
- for(const x of cases){const t=personality.status().traits.find(t=>t.id===x.trait);assert.equal(t.evidenceCount,1);assert.equal(t.stage,'observed')}
- assert.equal(personality.status().timeline.filter(row=>row.source==='verified-reply').length,3,'confirmed reply provenance must survive reload')
+ assert.equal(personality.observeVerifiedExploration(rows).observed,3)
+ for(const x of cases){const t=personality.status().traits.find(t=>t.id===x.trait);assert.equal(t.evidenceCount,0);assert.equal(t.stage,'seed')}
+ assert.equal(personality.status().timeline.filter(row=>row.source==='verified-reply').length,0)
+ assert.equal(personality.status().traits.find(t=>t.id==='social_openness').evidenceCount,3)
  assert.equal(personality.observeVerifiedExploration(rows).observed,0)
  const raw=readFileSync(join(dir,'personality-evolution/v1.json'),'utf8')
  for(const x of cases)assert.ok(!raw.includes(x.reply))
  for(const e of ev)assert.ok(!raw.includes(e.actorUid))
- assert.doesNotMatch(personality.context({scene:'dm'}),/表达不同意见|耐心倾听|社交边界/,'每项只有一次弱观察，不应直接改变相应表达风格')
+ assert.doesNotMatch(personality.context({scene:'dm'}),/表达不同意见|耐心倾听|社交边界/,'无模型反思不应直接改变相应表达风格')
 }))
 test('没有回执、未解决的发送和遗忘经历不能被统计为表达成长',()=>withExperience(({clock,memory,personality})=>{
  const e=event(40,1);memory.recordEvents([e])

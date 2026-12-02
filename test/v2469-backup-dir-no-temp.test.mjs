@@ -1,6 +1,7 @@
 import test from 'node:test'
+import {gunzipSync} from 'node:zlib'
 import assert from 'node:assert/strict'
-import {mkdtempSync,mkdirSync,existsSync,readFileSync,readdirSync,rmSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,existsSync,readFileSync,readdirSync,rmSync,symlinkSync,linkSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {spawnPython} from './helpers/python-sqlite-runner.mjs'
@@ -24,7 +25,7 @@ test('备份目录必须由用户指定，且必须可写、不能是磁盘根�
     const content=createBackup({root,config:{personaPrompt:'喜欢吃白饭'},sqlite:{}})
     const file=saveBackupJson(dest,content)
     assert.equal(existsSync(file),true)
-    assert.equal(JSON.parse(readFileSync(file,'utf8')).config.personaPrompt,'喜欢吃白饭')
+    assert.equal(JSON.parse(gunzipSync(readFileSync(file)).toString('utf8')).config.personaPrompt,'喜欢吃白饭')
     const safeguard=saveBackupJson(dest,content,'pre-restore')
     assert.notEqual(file,safeguard)
     assert.equal(readdirSync(dest).length,2)
@@ -64,8 +65,28 @@ test('管理中心提供可配置目录及诊断正文缺失说明',()=>{
   const host=readFileSync(join(root,'index.js'),'utf8')
   assert.match(html,/backup-directory-save/)
   assert.match(js,/data-backup\/location/)
-  assert.match(host,/saveBackupJson\(folder, backup\)/)
+  assert.match(host,/const folder=requireBackupDirectory\(directory\)/);assert.match(host,/kind==='business'\?saveBackupJson\(folder,backup\):saveBackupJson\(folder,backup,'dafeiyu-memory'\)/)
   assert.match(host,/requireBackupDirectory\(cfg.backupDirectory\)/)
   assert.match(js,/旧记录无法无成本补出原文/)
   assert.match(js,/仅打开视频，无法精准跳转/)
+})
+
+
+test('SQLite 备份与恢复不沿业务目录链接或硬链接越界',()=>{
+  const root=temp(),outside=temp(),incoming=temp()
+  try {
+    const db=join(outside,'dynamic-limit.sqlite3'),src=join(incoming,'dynamic-sync','dynamic-limit.sqlite3')
+    mkdirSync(join(incoming,'dynamic-sync'))
+    const create=(file,value)=>spawnPython(['-c',"import sqlite3,sys;d=sqlite3.connect(sys.argv[1]);d.execute('create table receipt (value text)');d.execute('insert into receipt values (?)',(sys.argv[2],));d.commit();d.close()",file,value],{encoding:'utf8'})
+    assert.equal(create(db,'external').status,0);assert.equal(create(src,'backup').status,0)
+    const before=readFileSync(db),snapshot=python('export',incoming)
+    assert.equal(snapshot.status,0,snapshot.stdout)
+    symlinkSync(outside,join(root,'dynamic-sync'),process.platform==='win32'?'junction':'dir')
+    assert.notEqual(python('export',root).status,0)
+    assert.notEqual(python('restore',root,snapshot.stdout).status,0)
+    assert.deepEqual(readFileSync(db),before)
+    linkSync(db,join(root,'meme-memory.sqlite3'))
+    assert.notEqual(python('export',root).status,0)
+    assert.deepEqual(readFileSync(db),before)
+  }finally{rmSync(root,{recursive:true,force:true});rmSync(outside,{recursive:true,force:true});rmSync(incoming,{recursive:true,force:true})}
 })

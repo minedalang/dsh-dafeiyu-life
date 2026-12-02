@@ -36,13 +36,13 @@ test('情绪回忆旧候选只提供索引 ID；当前清晰副本投影原始�
  }finally{f.cleanup()}
 })
 
-test('视频探索只使用自己的公开视频经历，不会拿到某个陌生人的私密共同经历',()=>{
+test('视频探索只使用自己的公开视频经历；社交回忆可查公开留言，不冒充私密经历',()=>{
  const f=fixture()
  try{
-  f.gateway.recordEvents([{accountTag:ACCOUNT_TAG,kind:'social',key:'social:123:'+video+':12345',bvid:video,uid:'123',text:'给我私密信息',day:'2026-10-27'}])
+  f.gateway.recordEvents([{accountTag:ACCOUNT_TAG,kind:'social',key:'social:123:'+video+':12345',bvid:video,uid:'123',text:'公开讨论星空',at:T}])
   const watches=f.gateway.recall({query:'系列影片',domain:'bili-explore',maxItems:4})
   assert.equal(watches.length,1);assert.equal(watches[0].kind,'watch')
-  assert.equal(f.gateway.recall({query:'私密',domain:'bili-life',role:'stranger',actorUid:'456'}).length,0)
+  assert.ok(f.gateway.recall({query:'公开讨论星空',domain:'bili-life',role:'stranger',actorUid:'456'}).some(e=>/另一位观众.*公开讨论星空/.test(e.summary)))
   assert.ok(f.gateway.recall({query:'系列影片',domain:'bili-life',role:'friend',actorUid:'123'}).some(e=>e.kind==='watch'))
   const retriever=createMemoryRetriever({getMemories:()=>[{id:'private',category:'stable_profile',text:'主人的私人住址',事实键:'主人.地址'}],getConfig:()=>({...f.cfg,mainSessionMemoryMaxItems:3}),
     getEpisodes:(q,o)=>f.gateway.recall({query:q,...o}),getEpisodeCandidates:()=>[]})
@@ -52,20 +52,20 @@ test('视频探索只使用自己的公开视频经历，不会拿到某个陌�
  }finally{f.cleanup()}
 })
 
-test('B站公开记忆最终总数上限包含公开知识 + 同一 UID 经历；不同 UID 内容不能串线',()=>{
+test('B站公开记忆总数上限包含公开知识及相关公开经历，不混淆人物',()=>{
  const f=fixture()
  try{
   const r1='social:123:'+video+':12345',r2='social:123:'+second+':54321'
   f.gateway.recordEvents([{accountTag:ACCOUNT_TAG,kind:'social',key:r1,bvid:video,uid:'123',text:'你还记得我吗',day:'2026-10-27'},
    {accountTag:ACCOUNT_TAG,kind:'social',key:r2,bvid:second,uid:'123',text:'你好我又回来啦',day:'2026-10-28'},
-   {accountTag:ACCOUNT_TAG,kind:'social',key:'social:789:'+second+':33333',bvid:second,uid:'789',text:'其他人的秘密',day:'2026-10-27'}])
+   {accountTag:ACCOUNT_TAG,kind:'social',key:'social:789:'+second+':33333',bvid:second,uid:'789',text:'公开讨论的风筝比赛',at:T}])
   const approved=Array.from({length:5},(_,i)=>({id:'pub'+i,text:'聊天与记忆的公开经验 '+i,source:'owner-public-approved',visibility:'public',publicApproved:true}))
   const retriever=createMemoryRetriever({getMemories:()=>approved,getConfig:()=>({...f.cfg,mainSessionMemoryMaxItems:6}),getEpisodes:(q,o)=>f.gateway.recall({query:q,...o}),getEpisodeCandidates:()=>[]})
   const actual=retriever.socialContext('你好我又回来啦',{actorUid:'123',role:'friend',maxItems:2,maxChars:1000})
   assert.ok(actual.split('\n').filter(s=>s.startsWith('- ')).length<=2,actual)
   assert.match(actual,/回来/)
-  assert.doesNotMatch(actual,/其他人的秘密/)
-  assert.equal(retriever.socialContext('其他人的秘密',{actorUid:'456',role:'stranger'}),'')
+  assert.doesNotMatch(actual,/风筝比赛/)
+  assert.match(retriever.socialContext('风筝比赛',{actorUid:'456',role:'stranger'}),/另一位观众.*风筝比赛/)
  }finally{f.cleanup()}
 })
 
@@ -111,4 +111,85 @@ test('主 Session 主动回忆共用一次动态召回结果，不再叠加无�
   assert.equal(result.experiences.length,1)
   assert.doesNotMatch(JSON.stringify(result),/未计配额经历/)
  }finally{mem.stop();rmSync(dir,{recursive:true,force:true})}
+})
+
+function healthFixture(){
+ const dir=mkdtempSync(join(tmpdir(),'dsh-life-memory-health-'))
+ let time=Date.parse('2026-11-01T12:00:00Z')
+ const gateway=createLifeMemoryGateway({
+  getAccountTag:()=>ACCOUNT_TAG,
+  dataDir:dir,
+  getConfig:()=>({mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:30,mainSessionMemoryThreshold:.25}),
+  now:()=>time,
+  logger:{warn(){}},
+ })
+ return {gateway,setTime:t=>{time=t},cleanup:()=>{gateway.close();rmSync(dir,{recursive:true,force:true})}}
+}
+
+test('life-memory status exposes capacity and occupancy health metrics',()=>{
+ const f=healthFixture()
+ try{
+  f.gateway.recordEvents([
+   {accountTag:ACCOUNT_TAG,kind:'watch',key:'watch:2026-11-01:BV1Q541167Qp',bvid:'BV1Q541167Qp',day:'2026-11-01',title:'清晰视频一'},
+   {accountTag:ACCOUNT_TAG,kind:'social',key:'social:123:BV1Q541167Qp:11',bvid:'BV1Q541167Qp',uid:'123',text:'你好呀',day:'2026-11-01'},
+   {accountTag:ACCOUNT_TAG,kind:'comment',key:'comment:BV1Q541167Qp:99',bvid:'BV1Q541167Qp',rpid:'99',text:'我当时写了评论',day:'2026-11-01'},
+   {accountTag:ACCOUNT_TAG,kind:'action',verified:true,action:'video_like',bvid:'BV1Q541167Qp',title:'清晰视频一',key:`life-action:${ACCOUNT_TAG}:video_like:1`,at:Date.parse('2026-11-01T12:01:00Z')}
+  ])
+  const status=f.gateway.status()
+  assert.equal(status.ok,true)
+  assert.equal(status.health.capacity.limit,3200)
+  assert.equal(status.health.capacity.used,4)
+  assert.equal(status.health.capacity.remaining,3196)
+  assert.equal(status.health.byKind.find(x=>x.key==='watch')?.count,1)
+  assert.equal(status.health.byKind.find(x=>x.key==='action')?.count,1)
+  assert.equal(status.health.byVisibility.find(x=>x.key==='public-event')?.count,4)
+  assert.ok(status.health.topOccupants.some(x=>x.key==='social-public'&&x.count===2))
+  assert.equal(status.health.topOccupants.reduce((n,r)=>n+r.count,0),status.total)
+  f.setTime(Date.parse('2027-05-01T12:00:00Z'))
+  const faded=f.gateway.status();assert.equal(faded.counts.forgotten,4);assert.equal(faded.health.topOccupants.reduce((n,r)=>n+r.count,0),4);assert.equal(faded.health.actions.length,0)
+ }
+ finally{f.cleanup()}
+})
+
+test('capacity trimming preserves meaningful clear experiences before routine actions',()=>{
+ const f=healthFixture()
+ try{
+  const anchorBvid='BV1Q541167Qp'
+  f.gateway.recordEvents([{accountTag:ACCOUNT_TAG,kind:'watch',key:`watch:2026-11-01:${anchorBvid}`,bvid:anchorBvid,day:'2026-11-01',title:'要保留的重要视频'}])
+  const actions=[]
+  for(let i=0;i<3200;i++)actions.push({
+   accountTag:ACCOUNT_TAG,
+   kind:'action',
+   verified:true,
+   action:'video_like',
+   bvid:'BV1Q541167Qg',
+   title:'日常点赞',
+   key:`life-action:${ACCOUNT_TAG}:video_like:${i}`,
+   at:Date.parse('2026-11-01T12:00:00Z')+i
+  })
+  f.gateway.recordEvents(actions)
+  const status=f.gateway.status()
+  assert.equal(status.total,3200)
+  assert.equal(status.health.capacity.used,3200)
+  assert.equal(status.health.byKind.find(x=>x.key==='watch')?.count,1)
+  assert.equal(status.health.byKind.find(x=>x.key==='action')?.count,3199)
+  const days=status.health.eventsByDay;assert.equal(days.reduce((n,x)=>n+x.added,0),3201);assert.equal(days.reduce((n,x)=>n+x.evicted,0),1);assert.equal(days.reduce((n,x)=>n+x.byKind.action,0),1);assert.equal(days.reduce((n,x)=>n+x.naturallyForgotten,0),0)
+  const recalled=f.gateway.recall({query:anchorBvid,domain:'main-session',maxItems:4,maxChars:1200})
+  assert.ok(recalled.some(row=>row.bvid===anchorBvid&&row.kind==='watch'))
+ }
+ finally{f.cleanup()}
+})
+
+test('health records observed transitions without inventing prior days or counting recall as adoption',()=>{
+ const f=fixture();try{
+ const before=f.gateway.status().health.eventsByDay;assert.equal(before.reduce((n,x)=>n+x.added,0),1)
+ const e={accountTag:ACCOUNT_TAG,kind:'watch',key:'watch:fresh-health',bvid:second,title:'我看到一只长耳兔在窗边耐心等待雨停下来',at:T}
+ f.gateway.recordEvents([e]);f.gateway.recordEvents([e]);const row=f.gateway.recall({query:second,domain:'main-session',role:'owner'})[0];assert.ok(row)
+ assert.equal(f.gateway.status().health.eventsByDay.reduce((n,x)=>n+x.added,0),2)
+ assert.equal(f.gateway.reinforceQuotedPublicEpisode({accountTag:ACCOUNT_TAG,id:row.id,quote:'编造的记忆正文不可用于实际采用证明'}).updated,0)
+ assert.equal(f.gateway.reinforceQuotedPublicEpisode({accountTag:ACCOUNT_TAG,id:row.id,quote:e.title}).updated,1)
+ assert.equal(f.gateway.reinforceQuotedPublicEpisode({accountTag:ACCOUNT_TAG,id:row.id,quote:e.title}).updated,0)
+ assert.equal(f.gateway.status().health.eventsByDay.reduce((n,x)=>n+x.reinforcedByQuote,0),1)
+ f.setTime(T+200*86400000);const after=f.gateway.status().health.eventsByDay;assert.ok(after.some(x=>x.naturallyForgotten>0));assert.equal(after.reduce((n,x)=>n+x.evicted,0),0)
+ }finally{f.cleanup()}
 })

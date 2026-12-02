@@ -5,7 +5,11 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {summarizeVideoFunnel,consumeVideoFunnel,videoFunnelReport} from '../lib/video-round-funnel.mjs'
 import {classifyVideoCommentRound} from '../lib/video-comment-readiness.mjs'
-import {mcpIntegrity} from '../lib/mcp-reviewed-repair.mjs'
+import {mcpIntegrity,repairReviewedMcp} from '../lib/mcp-reviewed-repair.mjs'
+import {ensureHomeFiles} from '../lib/state.mjs'
+import {createHash} from 'node:crypto'
+import {fileURLToPath} from 'node:url'
+import {readdirSync,symlinkSync,lstatSync} from 'node:fs'
 
 const a='BV1abcDEF123',b='BV1defABC456',c='BV1xyzDEF789'
 
@@ -57,11 +61,9 @@ test('one rejected comment review cannot be relabeled as voluntary silence',()=>
 test('repair and runtime gate require identical reviewed Python modules',()=>{
   const repair=readFileSync(new URL('../lib/mcp-reviewed-repair.mjs',import.meta.url),'utf8')
   const host=readFileSync(new URL('../index.js',import.meta.url),'utf8')
-  for(const name of ['mcp_server.py','read_action_gate.py','life_metadata_diagnostics.py',
-    'vision_fallback_evidence.py','outbound_action_gate.py']){
-    assert.match(repair,new RegExp(name.replace('.','\\.')))
-    assert.match(host,new RegExp(name.replace('.','\\.')))
-  }
+  for(const name of ['mcp_server.py','read_action_gate.py','shared_read_budget.py','life_metadata_diagnostics.py',
+    'vision_fallback_evidence.py','outbound_action_gate.py'])assert.match(repair,new RegExp(name.replace('.','\\.')))
+  assert.match(host,/if\(mcpIntegrity\(\{stateDir,pluginDir\}\)\.matched\)return true/)
   assert.equal(typeof mcpIntegrity,'function')
 })
 
@@ -103,3 +105,41 @@ test('after picking, video agent can still elect unified watch; visual evidence 
  assert.match(py,/data\.get\('status'\) in \('analyzed', 'cached'\)/)
  assert.match(py,/len\(str\(data\.get\('description'\) or ''\)\.strip\(\)\) >= 8/)
 })
+
+
+const pluginRoot=fileURLToPath(new URL('../',import.meta.url))
+const sha=bytes=>createHash('sha256').update(bytes).digest('hex')
+const mcpFixture=fn=>{const stateDir=mkdtempSync(join(tmpdir(),'mcp-reviewed-'));try{ensureHomeFiles(pluginRoot,stateDir);return fn(stateDir)}finally{rmSync(stateDir,{recursive:true,force:true})}}
+test('reviewed MCP repair diagnoses all mismatches and backs up old bytes before installing',()=>mcpFixture(stateDir=>{
+ const a='mcp_server.py',b='shared_read_budget.py',old='old or customized content\n'
+ writeFileSync(join(stateDir,a),old);rmSync(join(stateDir,b))
+ const status=mcpIntegrity({stateDir,pluginDir:pluginRoot});assert.equal(status.matched,false)
+ assert.deepEqual(status.files.filter(x=>!x.matched).map(x=>[x.name,x.present]),[[a,true],[b,false]])
+ assert.throws(()=>repairReviewedMcp({stateDir,pluginDir:pluginRoot,confirm:false}),/明确确认/)
+ assert.equal(readFileSync(join(stateDir,a),'utf8'),old)
+ const result=repairReviewedMcp({stateDir,pluginDir:pluginRoot,confirm:'BACKUP_AND_INSTALL_BUNDLED_MCP'})
+ assert.equal(result.repaired,true);assert.equal(result.backupCreated,true)
+ assert.equal(mcpIntegrity({stateDir,pluginDir:pluginRoot}).matched,true)
+ const backup=readdirSync(stateDir).find(x=>x.startsWith(a+'.before-repair-'));assert.ok(backup);assert.equal(readFileSync(join(stateDir,backup),'utf8'),old)
+ for(const name of [a,b])assert.equal(readFileSync(join(stateDir,'.shipped-'+name+'.sha'),'utf8').trim(),sha(readFileSync(join(stateDir,name))))
+}))
+test('reviewed MCP repair preflights every file before touching earlier scripts, rejects dangling links',t=>mcpFixture(stateDir=>{
+ const first=join(stateDir,'mcp_server.py'),last=join(stateDir,'outbound_action_gate.py'),old='custom code\n'
+ writeFileSync(first,old);rmSync(last)
+ try{symlinkSync(join(stateDir,'missing-target'),last,'file')}catch(e){if(['EPERM','EACCES','ENOSYS'].includes(e.code)){t.skip('symlink unavailable');return}throw e}
+ assert.throws(()=>repairReviewedMcp({stateDir,pluginDir:pluginRoot,confirm:'BACKUP_AND_INSTALL_BUNDLED_MCP'}),/安全/)
+ assert.equal(readFileSync(first,'utf8'),old);assert.equal(lstatSync(last).isSymbolicLink(),true)
+ assert.equal(readdirSync(stateDir).some(x=>x.includes('.before-repair-')),false)
+ assert.throws(()=>mcpIntegrity({stateDir,pluginDir:pluginRoot}),/安全/)
+}))
+
+test('dev.144 reviewed repair of matching scripts refreshes all version markers without replacing scripts',()=>mcpFixture(stateDir=>{
+ const names=mcpIntegrity({stateDir,pluginDir:pluginRoot}).files.map(x=>x.name)
+ const bytes=names.map(n=>readFileSync(join(stateDir,n)))
+ for(const name of names)writeFileSync(join(stateDir,'.shipped-'+name+'.sha'),'obsolete\n')
+ const result=repairReviewedMcp({stateDir,pluginDir:pluginRoot,confirm:'BACKUP_AND_INSTALL_BUNDLED_MCP'})
+ assert.equal(result.repaired,false);assert.equal(result.backupCreated,false)
+ for(const [i,name] of names.entries()){
+   assert.deepEqual(readFileSync(join(stateDir,name)),bytes[i]);assert.equal(readFileSync(join(stateDir,'.shipped-'+name+'.sha'),'utf8').trim(),sha(bytes[i]))
+ }
+}))

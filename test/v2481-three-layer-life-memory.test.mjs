@@ -106,3 +106,68 @@ test('dev.13 管理中心展示真实经历 → 当前记忆 → 留下体会，
   assert.match(html,/memory-reflection-details/);assert.match(html,/手动整理一次/)
   assert.match(js,/main-session\/reflection\/run/)
 })
+
+
+test('dev115: candidate admission refuses unreadable ledger and resumes without overwriting originals',()=>{
+ const dir=temp();try{
+  const life=createLifeReflection({dataDir:dir,getConfig:config,invokeModel:async()=>'{"memories":[]}',commitMemories:()=>({added:0,rows:[]}),logger:{warn(){}}})
+  life.addEvents([events[0]]);const original=readFileSync(life.file,'utf8');writeFileSync(life.file,'{broken')
+  assert.throws(()=>life.addEvents([events[1]]));assert.equal(readFileSync(life.file,'utf8'),'{broken')
+  writeFileSync(life.file,original);assert.equal(life.addEvents([events[1]]).added,1);assert.equal(life.status().pending,2)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev115: explicit reflection storage failure leaves sources pending for existing retry path',async()=>{
+ const dir=temp();const gateway=createLifeMemoryGateway({dataDir:dir,getConfig:config,getAccountTag:()=>ACCOUNT_TAG});let available=false,calls=0
+ try{
+  const mem=memoryAt(dir);gateway.recordEvents(events)
+  const life=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:gateway,logger:{warn(){}},
+   invokeModel:async()=>{calls++;return JSON.stringify({memories:[{candidate_ids:life.list('pending').map(x=>x.id),insight:'我发现过去反复接触独立游戏开发的经历令我更关注创作过程。',behavior:'下次遇到相关主题，我希望先了解真实创作内容再表达看法。',importance:.78}]})},
+   commitMemories:items=>available?mem.addReflectedMemories(items):({added:0,rows:[],error:'大肥鱼跨 Session 长期记忆未开启'})})
+  life.addEvents(events);const failed=await life.reflect({force:true});assert.equal(failed.ok,false);assert.equal(failed.failureCode,'reflection-storage-failed');assert.equal(life.status().pending,2);assert.equal(life.status().reviewed,0);assert.equal(mem.list().length,0)
+  available=true;const recovered=await life.reflect({force:true});assert.equal(recovered.ok,true);assert.equal(recovered.created,1);assert.equal(life.status().pending,0);assert.equal(calls,2)
+ }finally{gateway.close();rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev115: restored pending pointer with same ID cannot be overwritten by stale reflection',async()=>{
+ const dir=temp();const gateway=createLifeMemoryGateway({dataDir:dir,getConfig:config,getAccountTag:()=>ACCOUNT_TAG});let commits=0,restored
+ try{
+  gateway.recordEvents(events);const life=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:gateway,logger:{warn(){}},
+   invokeModel:async()=>{const data=JSON.parse(readFileSync(life.file,'utf8'));data.candidates[0].note='恢复后的候选备注';data.candidates[0].retryCount=2;restored=structuredClone(data.candidates[0]);writeFileSync(life.file,JSON.stringify(data));return '{"memories":[]}'},
+   commitMemories:()=>{commits++;return {added:0,rows:[]}}})
+  life.addEvents(events);const r=await life.reflect({force:true});assert.equal(r.ok,false);assert.equal(commits,0)
+  const actual=JSON.parse(readFileSync(life.file,'utf8')).candidates.find(x=>x.id===restored.id);assert.deepEqual(actual,restored)
+ }finally{gateway.close();rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev116: a valid JSON object with invalid candidate structure is not a new empty ledger',()=>{
+ const dir=temp();try{
+  const life=createLifeReflection({dataDir:dir,getConfig:config,invokeModel:async()=>'{"memories":[]}',commitMemories:()=>({added:0,rows:[]}),logger:{warn(){}}})
+  life.addEvents(events);const broken=JSON.stringify({version:1,candidates:{unexpected:'preserve me'},runs:[]});writeFileSync(life.file,broken)
+  assert.throws(()=>life.addEvents(events));assert.equal(readFileSync(life.file,'utf8'),broken)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev116: a failed candidate settlement after a real memory commit resumes without another model or write',async()=>{
+ const dir=temp(),gateway=createLifeMemoryGateway({dataDir:dir,getConfig:config,getAccountTag:()=>ACCOUNT_TAG});let calls=0,writes=0,reports=0,original
+ try{
+  const mem=memoryAt(dir);gateway.recordEvents(events)
+  const life=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:gateway,logger:{warn(){}},
+   invokeModel:async()=>{calls++;return JSON.stringify({memories:[{candidate_ids:life.list('pending').map(x=>x.id),insight:'我发现过去反复接触独立游戏开发的经历令我更关注创作过程。',behavior:'下次遇到相关主题，我希望先了解真实创作内容再表达看法。',importance:.78}]})},
+   commitMemories:items=>{writes++;const r=mem.addReflectedMemories(items);original=readFileSync(life.file,'utf8');writeFileSync(life.file,'{broken');return r},onResult:()=>{reports++}})
+  life.addEvents(events);const r=await life.reflect({force:true});assert.equal(r.ok,false);assert.equal(r.failureCode,'reflection-storage-failed');assert.equal(reports,0);assert.equal(mem.list().length,1)
+  writeFileSync(life.file,original);const recovered=await life.reflect({force:true});assert.equal(recovered.ok,true);assert.equal(calls,1);assert.equal(writes,1);assert.equal(reports,1);assert.equal(life.status().pending,0);assert.equal(mem.list().length,1)
+ }finally{gateway.close();rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev116: delayed candidate settlement cannot release the previous account result',async()=>{
+ const dir=temp(),gateway=createLifeMemoryGateway({dataDir:dir,getConfig:config,getAccountTag:()=>ACCOUNT_TAG});let calls=0,writes=0,reports=0,original,tag=ACCOUNT_TAG
+ try{
+  const mem=memoryAt(dir);gateway.recordEvents(events)
+  const life=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:gateway,getAccountTag:()=>tag,logger:{warn(){}},
+   invokeModel:async()=>{calls++;return JSON.stringify({memories:[{candidate_ids:life.list('pending').map(x=>x.id),insight:'我发现过去反复接触独立游戏开发的经历令我更关注创作过程。',behavior:'下次遇到相关主题，我希望先了解真实创作内容再表达看法。',importance:.78}]})},
+   commitMemories:items=>{writes++;const r=mem.addReflectedMemories(items);original=readFileSync(life.file,'utf8');writeFileSync(life.file,'{broken');return r},onResult:()=>{reports++}})
+  life.addEvents(events);const r=await life.reflect({force:true});assert.equal(r.ok,false);assert.equal(r.failureCode,'reflection-storage-failed');assert.equal(reports,0);assert.equal(mem.list().length,1)
+  writeFileSync(life.file,original);tag='b'.repeat(16);const recovered=await life.reflect({force:true});assert.equal(recovered.ok,false);assert.equal(recovered.memoryIds,undefined);assert.equal(recovered.note,undefined);assert.equal(calls,1);assert.equal(writes,1);assert.equal(reports,0);assert.equal(life.status().pending,0);assert.equal(mem.list().length,1)
+ }finally{gateway.close();rmSync(dir,{recursive:true,force:true})}
+})

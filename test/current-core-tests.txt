@@ -37,3 +37,6 @@ v280-dev17-dm-settings-cleanup.test.mjs
 v280-dev17-owner-reciprocity-action-ui.test.mjs
 
 test-governance-contract.test.mjs
+
+v283-dev9-python-runtime-health.test.mjs
+v283-dev3-backup-storage-ux.test.mjs

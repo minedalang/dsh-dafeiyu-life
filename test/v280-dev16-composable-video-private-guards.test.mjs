@@ -6,7 +6,6 @@ import {join} from 'node:path'
 import {createLifeWillingness} from '../lib/life-willingness.mjs'
 import {continuationMenu,parseContinuationDecision} from '../lib/life-continuation.mjs'
 import {createPrivateConversationExperiences} from '../lib/private-conversation-experiences.mjs'
-import {publicPrivateDisclosureRisk} from '../lib/interaction-privacy.mjs'
 const S='a'.repeat(16),BV='BV1abcde1234',ID='b'.repeat(24)
 const cleanup=fn=>{const dir=mkdtempSync(join(tmpdir(),'dafeiyu-bundle-'));return Promise.resolve(fn(dir)).finally(()=>rmSync(dir,{recursive:true,force:true}))}
 const kind=a=>({like_video:'video_like',collect_video:'video_collect',follow_creator:'video_follow',comment_video:'video_comment'})[a]
@@ -79,14 +78,14 @@ test('双实例同时整理同一私信片段，只会调用一次 AI',()=>clean
  assert.equal(done.ok,true);assert.equal(done.processed,1)
  assert.equal(a.status().pendingSegments,0)
 }))
-test('跨渠道理解允许自然熟悉感，但阻止私信和私人独有细节被公开披露',()=>{
- assert.equal(publicPrivateDisclosureRisk('诶！怎么你也在这里哈哈', {privateContext:'我们平常开玩笑'}),false)
- assert.equal(publicPrivateDisclosureRisk('你最近那件事后来怎么样了',{privateContext:'最近聊过烦恼'}),true)
- assert.equal(publicPrivateDisclosureRisk('我们私信讨论过这件事',{privateContext:'以前聊过'}),true)
- assert.equal(publicPrivateDisclosureRisk('这款星空青柠奶昔真特别',{
-   privateContext:'星空青柠奶昔是我们私下约定的话题',publicContext:'这是另一个公开视频'}),true)
- assert.equal(publicPrivateDisclosureRisk('这款星空青柠奶昔真特别',{
-   privateContext:'星空青柠奶昔是我们私下约定的话题',publicContext:'视频标题是星空青柠奶昔'}),false)
+test('公开评论回忆仅向模型交付公开证据；相同短语不再阻断普通交流',async()=>{
+ const {interpretTrustedSocial}=await import('../lib/comment-social-ai.mjs')
+ const marker='星空青柠奶昔是我们私下约定的话题',prompts=[];let reviews=0
+ const reply='这款星空青柠奶昔真特别'
+ const r=await interpretTrustedSocial({row:{text:'视频标题是星空青柠奶昔'},role:'friend',privateFamiliarity:true,privateUnderstandingContext:marker,
+  invoke:async p=>{prompts.push(p);return JSON.stringify({intent:'chat',decision:'allow',reply,...(prompts.length===1?{recallQueries:['奶昔']}: {})})},
+  recallMemory:async()=>({ok:true,items:[{kind:'private-context-non-disclosable',summary:marker},{kind:'public-safe',summary:'公开视频标题：星空青柠奶昔'}]}),reviewPrivacy:async()=>{reviews++;throw Error('unexpected review')}})
+ assert.equal(r.ok,true);assert.equal(r.reply,reply);assert.equal(reviews,0);assert.equal(prompts.length,2);assert.ok(prompts.every(p=>!p.includes(marker)))
 })
 
 test('同一父凭据通过真实 loopback 视频桥按两张一次性票据执行，不重复调用意愿模型',async t=>cleanup(async dir=>{

@@ -70,6 +70,60 @@ test('no verified scope, malformed source, unsupported capability or unsafe budg
  writeFileSync(join(x.dir,'autonomous-planner.json'),'corrupted')
  assert.equal((await x.decide()).ok,false);assert.equal(x.calls(),0)
 })
+test('dev124 local main-session memory recall still uses Life willingness without a platform account',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'life-local-read-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const local='c'.repeat(16);let calls=0,scope=local
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope})
+ const actor=createLifeWillingness({dataDir:dir,getAccountTag:()=>scope,isLocalReadScope:value=>value===local,
+  enabled:()=>true,getContext:()=>({voice:'鱼鱼仍然是自己',world:{mood:'calm'}}),beginTrace:args=>trace.begin(args),
+  invokeModel:async prompt=>{calls++;assert.match(prompt,/私人资料披露候选/);return JSON.stringify({action:'act',candidateId:'private-read',reason:'愿意回忆'})}})
+ const input={scene:'main',trigger:'main-session-private-read',sourceKey:'local-session-private-read:owner-turn-1',
+  candidates:[{id:'private-read',kind:'session_private_read',label:'向主人回忆自己的经历'}],
+  evidence:{sessionPrivateRead:{tool:'dafeiyu_life_recall',args:{query:'以前聊过的经历'}}},isCurrent:()=>true}
+ const choice=await actor.decide(input)
+ assert.equal(choice.ok,true);assert.equal(calls,1)
+ assert.equal(actor.verify(choice.proof,'session_private_read',{tool:'dafeiyu_life_recall',args:{query:'以前聊过的经历'}}).ok,true)
+ assert.equal(actor.verify(choice.proof,'session_private_read',{tool:'bili_read_dm',uid:'123',limit:5}).ok,false)
+ assert.equal(actor.receipt(choice.proof,{status:'verified'}).ok,true)
+ assert.equal(trace.list().runs[0].trigger,'main-session-private-read')
+ const stale=await actor.decide({...input,sourceKey:'local-session-private-read:owner-turn-2'})
+ assert.equal(stale.ok,true)
+ scope='f'.repeat(16) // a different selected Session / integration generation
+ assert.equal(actor.verify(stale.proof,'session_private_read',{tool:'dafeiyu_life_recall',args:{query:'以前聊过的经历'}}).ok,false)
+})
+test('dev124 offline local memory disclosure still respects Life skip/defer before reading any private body',async t=>{
+ const {executeMainSessionPrivateRead}=await import('../lib/life-agent-read-runtime.mjs')
+ for(const action of ['skip','defer']){
+  const dir=mkdtempSync(join(tmpdir(),'life-local-read-choice-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const local='e'.repeat(16);let reads=0,settled=null,calls=0
+  const actor=createLifeWillingness({dataDir:dir,getAccountTag:()=>local,isLocalReadScope:value=>value===local,
+   enabled:()=>true,getContext:()=>({voice:'魚魚仍然是自己',world:{}}),
+   invokeModel:async()=>{calls++;return JSON.stringify({action,reason:'這次先不回憶'})}})
+  const ownerTurn=Object.assign(()=>true,{request:'你還記得以前的經歷嗎？',claim:()=>true,settle:value=>{settled=value}})
+  const result=await executeMainSessionPrivateRead({willingness:actor,isCurrent:()=>true,claim:ownerTurn.claim,
+   settleClaim:ownerTurn.settle,request:ownerTurn.request,tool:'dafeiyu_life_recall',args:{query:'以前的經歷'},
+   read:async()=>{reads++;return {ok:true,context:'私密经历正文'}}})
+  assert.equal(result.lifeAction,action)
+  assert.equal(reads,0);assert.equal(calls,1);assert.equal(settled,false)
+ }
+})
+test('dev124 local main-session scope cannot authorize platform private reads, social choices or writes',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'life-local-read-only-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const local='d'.repeat(16);let calls=0
+ const actor=createLifeWillingness({dataDir:dir,getAccountTag:()=>local,isLocalReadScope:value=>value===local,
+  enabled:()=>true,getContext:()=>({voice:'鱼鱼',world:{}}),invokeModel:async()=>{calls++;return JSON.stringify({action:'act',candidateId:'reply',reason:'执行'})}})
+ const social=await actor.decide({scene:'dm',trigger:'dm-received',sourceKey:'local-scope-social:1',
+  candidates:[{id:'reply',kind:'dm_reply',label:'回复'}]})
+ assert.equal(social.ok,false);assert.equal(social.reason,'life-local-session-read-only')
+ const dm=await actor.decide({scene:'main',trigger:'main-session-private-read',sourceKey:'local-scope-private-dm:1',
+  candidates:[{id:'private-read',kind:'session_private_read',label:'读取私信'}],
+  evidence:{sessionPrivateRead:{tool:'bili_read_dm',uid:'123',limit:5}},isCurrent:()=>true})
+ assert.equal(dm.ok,false);assert.equal(dm.reason,'life-local-session-read-only')
+ const write=actor.adoptVideoDecision({sourceKey:'local-scope-write:1',kind:'video_like',target:'BV1abcde1234'})
+ assert.equal(write.ok,false);assert.equal(write.reason,'life-local-session-read-only')
+ assert.equal(actor.inspectSocialReadiness().ok,false)
+ assert.equal(calls,0)
+})
 test('prior real world state is passed to the same chooser, without storing raw world in traces',async t=>{
  const prompts=[];const x=fixture(t,{response:p=>{prompts.push(p);return JSON.stringify({action:'skip',reason:'想休息'})}})
  assert.equal((await x.decide()).action,'skip')
@@ -144,4 +198,84 @@ test('统一意愿模型接收受信任的结构化 Episode/关系证据，但�
  assert.match(prompt,/familiar/)
  assert.match(prompt,/verified/)
  assert.doesNotMatch(JSON.stringify(x.trace.list()),/familiar|dm_reply/)
+})
+
+ test('original video comment sees optional historical associations in the sole Life choice; stale evidence cannot authorize a comment',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'life-association-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  let valid=true,calls=0,prompt=''
+  const actor=createLifeWillingness({dataDir:dir,getAccountTag:()=>A,
+   getContext:()=>({voice:'鱼鱼',world:{optionalPastVideoAssociations:[{bvid:'BV1234567890',title:'皮影舞台',historicalDetail:{note:'朱红雨伞靠在玻璃门旁边。',timeAnchorMs:[1000,1000]},certainty:'historical-model-observation-not-current-video-fact'}]},validateRecall:()=>valid}),
+   invokeModel:async p=>{calls++;prompt=p;valid=false;return JSON.stringify({action:'act',candidateId:'comment_on_video',reason:'有感想',publicCommentText:'光影的变化很有意思'})}})
+  const result=await actor.decide({trigger:'video-comment-consideration',scene:'comment',sourceKey:'video-comment:'+ 'c'.repeat(24)+':BV0987654321',
+   candidates:[{id:'comment_on_video',kind:'video_comment',label:'是否愿意评论？'}],evidence:{publicVideoComment:{evidence:'当前作品中的角色表现',draft:''}}})
+  assert.equal(calls,1);assert.match(prompt,/皮影舞台/);assert.match(prompt,/朱红雨伞/);assert.match(prompt,/禁止把别的视频画面当作当前画面/)
+  assert.equal(result.ok,false);assert.equal(result.reason,'video-recall-evidence-changed');assert.equal(result.proof,null)
+ })
+
+
+const manualBV='BV1abcde1234',manualBody='独立的精确正文',manualArgs={bvid:manualBV,text:manualBody,rpid:0,root:0,confirm:true}
+const ownerTool='bili_reply_manual'
+const ownerDecision=(action='act',requestMatches=true)=>JSON.stringify({action,...(action==='act'?{candidateId:'owner-write'}:{}),reason:'独立决定',requestMatches})
+function manualTurn(){let live=true,busy=false,closed=false;const keys=new Set();return Object.assign(()=>live,{writeRequest:'给 '+manualBV+' 评论：'+manualBody,claimWrite(key){if(!live||busy||closed||keys.has(key))return false;keys.add(key);busy=true;return true},settleWrite(ok){busy=false;if(!ok)closed=true},revoke(){live=false}})}
+async function runManual(x,turn,dispatch,args=manualArgs,tool=ownerTool){const {executeMainSessionOwnerWrite}=await import('../lib/life-agent-read-runtime.mjs');return executeMainSessionOwnerWrite({willingness:x.actor,ownerTurn:turn,isCurrent:turn,tool,args,dispatch})}
+const goodManualReceipt=()=>({ok:true,bvid:manualBV,receipt:{success:true,rpid_str:'123'}})
+test('dev100 exact owner write uses one Life decision, consumes at real dispatch, and does not replay',async t=>{
+ const x=fixture(t,{response:p=>{assert.ok(p.includes(manualBody));assert.ok(p.includes('独立判断主人本轮'));return ownerDecision()}}),turn=manualTurn();let sends=0
+ const dispatch=async(tool,args,{beforeDispatch})=>{assert.equal(beforeDispatch(tool,{...args,text:'changed'}),false);assert.equal(beforeDispatch(tool,{...args,bvid:'BV1abcde9999'}),false);assert.equal(beforeDispatch(tool,args),true);assert.equal(beforeDispatch(tool,args),false);sends++;return goodManualReceipt()}
+ assert.equal((await runManual(x,turn,dispatch)).ok,true);assert.equal((await runManual(x,turn,dispatch)).ok,false);assert.equal(sends,1);assert.equal(x.calls(),1)
+ assert.doesNotMatch(JSON.stringify(x.trace.list()),/独立的精确正文|BV1abcde1234/)
+})
+test('dev100 mismatch, malformed decision, voluntary refusal or defer never dispatch',async t=>{
+ for(const response of [()=>ownerDecision('act',false),()=>JSON.stringify({action:'act',candidateId:'owner-write',reason:'yes'}),()=>ownerDecision('skip'),()=>ownerDecision('defer')]){
+  const x=fixture(t,{response}),turn=manualTurn();let sends=0
+  const result=await runManual(x,turn,()=>{sends++});assert.equal(result.ok,false);assert.equal(sends,0);assert.equal(x.calls(),1)
+ }
+})
+test('dev100 revoked scope before dispatch or while the model decides cannot send',async t=>{
+ const turn=manualTurn(),x=fixture(t,{response:()=>{turn.revoke();return ownerDecision()}});let sends=0
+ assert.equal((await runManual(x,turn,()=>{sends++})).ok,false);assert.equal(sends,0)
+ const turn2=manualTurn(),y=fixture(t,{response:()=>ownerDecision()})
+ const result=await runManual(y,turn2,async(tool,args,{beforeDispatch})=>{turn2.revoke();assert.equal(beforeDispatch(tool,args),false);return goodManualReceipt()});assert.equal(result.ok,false)
+})
+test('dev100 unknown or mismatched receipt is not success; dispatched old account settles without replay',async t=>{
+ for(const receipt of [{ok:true,bvid:'BV1abcde9999',receipt:{success:true}},null]){
+  const x=fixture(t,{response:()=>ownerDecision()}),turn=manualTurn();let sends=0
+  const dispatch=async(tool,args,{beforeDispatch})=>{assert.ok(beforeDispatch(tool,args));sends++;return receipt}
+  const result=await runManual(x,turn,dispatch);assert.equal(result.ok,false);assert.equal(result.no_retry,true);assert.equal((await runManual(x,turn,dispatch)).ok,false);assert.equal(sends,1)
+ }
+ const x=fixture(t,{response:()=>ownerDecision()}),turn=manualTurn()
+ const r=await runManual(x,turn,async(tool,args,{beforeDispatch})=>{assert.ok(beforeDispatch(tool,args));turn.revoke();x.changeTag(B);return goodManualReceipt()});assert.equal(r.ok,false);assert.equal(r.receiptStatus,'verified');assert.equal(r.no_retry,true);assert.equal(r.bvid,undefined)
+})
+test('dev100 only exact manual payload shapes and no arbitrary/autonomous sender',async()=>{
+ const {exactSessionOwnerWrite,sessionOwnerWriteKey}=await import('../lib/life-action-protocol.mjs')
+ const examples={bili_video_like_manual:{bvid:manualBV,reason:'a'},bili_video_collect_manual:{bvid:manualBV,folder_title:'原收藏夹',create_folder:false,reason:'a',confirm:true},bili_follow_creator_manual:{bvid:manualBV,reason:'a',confirm:true},bili_unfollow_creator_manual:{uid:123,reason:'a',confirm:true},bili_reply_manual:manualArgs,bili_dynamic_comment_manual:{dynamic_id:'1234567890123456789',target_rpid:'12',root:'12',text:'yes',confirm:true},bili_send_message_manual:{receiver_uid:42,text:'hi',confirm:true},bili_reply_existing_dm_manual:{receiver_uid:'42',receiver_name:'朋友',source_message_id:'inbound123',text:'hi',confirm:true}}
+ for(const [tool,args] of Object.entries(examples)){const value={tool,args};assert.deepEqual(exactSessionOwnerWrite(value),value);assert.equal(exactSessionOwnerWrite({tool,args:{...args,extra:true}}),null);assert.ok(sessionOwnerWriteKey(value))}
+ assert.equal(exactSessionOwnerWrite({tool:'bili_reply',args:manualArgs}),null)
+ assert.equal(exactSessionOwnerWrite({tool:ownerTool,args:{...manualArgs,text:' padded '}}),null)
+ assert.equal(exactSessionOwnerWrite({tool:ownerTool,args:{...manualArgs,rpid:'0'}}),null)
+ assert.equal(sessionOwnerWriteKey({tool:'bili_video_like_manual',args:examples.bili_video_like_manual}),sessionOwnerWriteKey({tool:'bili_video_like_manual',args:{...examples.bili_video_like_manual,reason:'changed'}}))
+})
+
+test('dev116: original owner turn revoked synchronously during proof verification cannot dispatch',async()=>{
+ const turn=manualTurn();let sends=0,receipt
+ const actor={decide:async()=>({ok:true,candidateId:'owner-write',proof:{id:'test'}}),verify:()=>{turn.revoke();return {ok:true}},receipt:(_proof,r)=>{receipt=r.status;return {ok:true}}}
+ const result=await runManual({actor},turn,async(tool,args,{beforeDispatch})=>{if(beforeDispatch(tool,args)){sends++;return goodManualReceipt()}return {ok:false}})
+ assert.equal(sends,0);assert.equal(result.ok,false);assert.equal(receipt,'not-sent')
+})
+
+
+test('dev130 verified platform write with failed admission settlement closes this owner turn',async()=>{
+ const turn=manualTurn();let sends=0,receipts=0
+ const actor={decide:async()=>({ok:true,candidateId:'owner-write',proof:{id:'test'}}),verify:()=>({ok:true}),receipt:(_p,r)=>{receipts++;assert.equal(r.status,'verified');return {ok:false,reason:'life-admission-release-failed'}}}
+ const dispatch=async(tool,args,{beforeDispatch})=>{assert.equal(beforeDispatch(tool,args),true);sends++;return goodManualReceipt()}
+ assert.equal((await runManual({actor},turn,dispatch)).ok,true,'real platform receipt remains true')
+ assert.equal((await runManual({actor},turn,dispatch,{...manualArgs,text:'another comment'})).ok,false)
+ assert.equal(sends,1);assert.equal(receipts,1)
+})
+
+test('dev130 scope revoked during receipt settlement cannot deliver old-account write result',async()=>{
+ const turn=manualTurn();let receipts=0
+ const actor={decide:async()=>({ok:true,candidateId:'owner-write',proof:{id:'test'}}),verify:()=>({ok:true}),receipt:()=>{receipts++;turn.revoke();return {ok:true}}}
+ const r=await runManual({actor},turn,async(tool,args,{beforeDispatch})=>{assert.ok(beforeDispatch(tool,args));return goodManualReceipt()})
+ assert.equal(r.ok,false);assert.equal(r.receiptStatus,'verified');assert.equal(r.no_retry,true);assert.equal(r.bvid,undefined);assert.equal(receipts,1)
 })

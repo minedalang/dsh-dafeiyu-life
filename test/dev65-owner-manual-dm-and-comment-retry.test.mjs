@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,mkdirSync,writeFileSync,rmSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {resolveExistingDmContact} from '../lib/manual-dm-contact.mjs'
+import {resolveExistingDmContact,resolveSessionDmTarget,resolveAnchoredPerson} from '../lib/manual-dm-contact.mjs'
 import {readOwnedVideoLedgerForComment,explainCommentSelection} from '../lib/video-owned-ledger.mjs'
 import {apply} from './helpers/ready-host.mjs'
+import {manualGuardFixture} from './helpers/manual-tool-guard-fixture.mjs'
 
 const OWNER='12345',USER='3567890',NAME='入站联系人甲',BV='BV1xTxh6FEtJ',ROUND='b'.repeat(24)
 const mk=fn=>{const d=mkdtempSync(join(tmpdir(),'dev65-'));try{return fn(d)}finally{rmSync(d,{recursive:true,force:true})}}
@@ -57,17 +58,18 @@ test('main Session new reply tool is separate from ordinary whitelist-only manua
  const registered=[]
  const ctx={get(key){return key==='dshHomePath'?(...parts)=>join(home,...parts):undefined},
   logger:{info(){},warn(){}},tools:{register(spec){registered.push(spec);return spec}},
-  webServer:{register(){return {dispose(){}}}},effect(fn){return fn()},settings:{describe(){return []}},slots:{inject(){},register(){}}}
+  connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(){return {dispose(){}}}},effect(fn){return fn()},settings:{describe(){return []}},slots:{inject(){},register(){}}}
  apply(ctx,{})
  const by=Object.fromEntries(registered.map(t=>[t.name,t]))
  assert.ok(by.bili_dm_contact_lookup);assert.ok(by.bili_reply_existing_dm_manual)
  assert.ok(by.bili_send_message_manual)
- const old=await by.bili_send_message_manual.execute({receiver_uid:Number(USER),text:'请好',confirm:true})
+ const paused=await by.bili_send_message_manual.execute({receiver_uid:Number(USER),text:'请好',confirm:true});assert.equal(paused.ok,false);assert.match(paused.error,/总开关已关闭/)
+ const old=await manualGuardFixture('bili_send_message_manual').execute({receiver_uid:Number(USER),text:'请好',confirm:true})
  assert.equal(old.ok,false);assert.match(old.error,/白名单/)
  // Without an authenticated inbound record, the exceptional owner path stays shut.
- const missing=await by.bili_reply_existing_dm_manual.execute({receiver_name:NAME,receiver_uid:USER,text:'请好',confirm:true})
+ const missing=await manualGuardFixture('bili_reply_existing_dm_manual').execute({receiver_name:NAME,receiver_uid:USER,text:'请好',confirm:true})
  assert.equal(missing.ok,false);assert.equal(missing.blocked,true)
- const noConfirm=await by.bili_reply_existing_dm_manual.execute({receiver_name:NAME,text:'请好'})
+ const noConfirm=await manualGuardFixture('bili_reply_existing_dm_manual').execute({receiver_name:NAME,text:'请好'})
  assert.equal(noConfirm.needsConfirmation,true)
  assert.match(readFileSync(new URL('../vendor/bilibili-mcp/mcp_server.py',import.meta.url),'utf8'),/BILI_SESSION_MANUAL_EXISTING_DM_REPLY_ENABLED/)
  }finally{rmSync(home,{recursive:true,force:true})}
@@ -102,3 +104,29 @@ test('Life video approval gateway awaits async receipt check and fails closed be
  assert.equal((await r.json()).reason,'comment-selection-ledger-unavailable')
  assert.equal(checks,1);assert.equal(llm,0)
 })
+
+
+test('dev82 anchored DM candidate: no fixed sentence semantics, exact identities only, no fuzzy execution',()=>mk(dir=>{
+ const args=fixture(dir),base={...args,ownerUid:'67890',roster:[{uid:'54321',name:'老大'},{uid:'65432',name:'海边的猫'}]}
+ const run=(request,selectors={})=>resolveSessionDmTarget({...base,request,...selectors})
+ assert.deepEqual(run('你能看到你和主人的b站私信内容吗？',{contact:'owner'}),{ok:true,uid:'67890',basis:'bound-owner'})
+ assert.equal(run('咱们得b站私信',{contact:'owner'}).uid,'67890')
+ assert.equal(run('我是长条动物啊',{contact:'owner'}).uid,'67890') // candidate only; Life must confirm request
+ assert.equal(run('看看老大的私信',{contact:'老大'}).uid,'54321')
+ assert.equal(run('老大啊',{contact:'老大'}).uid,'54321')
+ assert.equal(resolveSessionDmTarget({...base,request:'咱们聊过的内容',contact:'owner',ownerUid:''}).reason,'owner-contact-unavailable')
+ assert.equal(run('看看'+NAME+'的私信',{contact:NAME}).uid,USER)
+ assert.equal(run('请看看私信',{contact:NAME}).uid,USER) // semantic gate, not resolver, decides target match
+ assert.equal(run('看看 UID '+USER+' 的私信',{talkerUid:USER}).uid,USER)
+ assert.equal(run('看看 UID '+USER+' 的私信',{talkerUid:'54321'}).ok,false)
+ assert.equal(run('看看我和你的私信',{contact:'owner',talkerUid:'67890'}).ok,false)
+ assert.equal(run('看看海边猫的私信',{contact:'海边猫'}).suggestedName,undefined)
+ assert.equal(run('看看海边猫的私信',{contact:'海边猫'}).ok,false)
+ assert.equal(run('看看入站联系人乙的私信',{contact:'入站联系人乙'}).suggestedName,undefined)
+ assert.equal(run('看看'+NAME+'的私信',{contact:NAME}).basis,'account-inbound-name')
+ fixture(dir,p=>{p['88888']={...p[USER]}})
+ assert.equal(run('看看'+NAME+'的私信',{contact:NAME}).reason,'contact-ambiguous')
+ assert.equal(resolveAnchoredPerson('老大',[{uid:'54321',name:'老大',basis:'model-guess'}]).ok,false)
+ assert.equal(resolveAnchoredPerson('老大',[{uid:'54321',name:'老大',basis:'configured-name'},{uid:'12345',name:'老大',basis:'account-inbound-name'}]).reason,'contact-ambiguous')
+ assert.doesNotMatch(JSON.stringify(run('看看老大的私信',{contact:'老大'})),/private message/)
+}))

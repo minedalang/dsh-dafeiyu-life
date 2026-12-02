@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
+import {mkdtempSync,rmSync,readFileSync,writeFileSync,existsSync,utimesSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createUniversalLifeEpisodes} from '../lib/life-universal-episodes.mjs'
+import {createLifeEpisodeSessions} from '../lib/life-episode-session.mjs'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
 import {createAutonomousPlanner,plannerActionMenu,validateOfferedLifeAction} from '../lib/autonomous-planner.mjs'
 import {discussionAccountTag} from '../lib/video-discussion-diagnostics.mjs'
@@ -52,7 +53,31 @@ const tmp=async fn=>{const folder=mkdtempSync(join(tmpdir(),'dev36-episode-'));t
   account=A;assert.equal(x.list({includeClosed:true}).length,2)
  }))
 
- test('uncertain writes freeze only their causal Episode; skipping pauses rather than completing or forcing comment',()=>tmp(async dir=>{
+
+test('malformed nested causal step fails closed and cannot be silently erased by the next Episode write',()=>tmp(async dir=>{
+ const episodes=createUniversalLifeEpisodes({stateDir:dir,getAccountTag:()=>A,now:()=>T})
+ const first=episodes.record({accountTag:A,sourceRef:'intention:preserve-ledger',receiptId:'receipt-one',action:'browse_home',kind:'video',outcome:'verified'})
+ assert.equal(first.ok,true)
+ const file=join(dir,'life-episodes',A+'.json'),bad=JSON.parse(readFileSync(file,'utf8'))
+ bad.episodes[0].steps[0]=null;writeFileSync(file,JSON.stringify(bad)+'\n')
+ const preserved=readFileSync(file,'utf8')
+ assert.throws(()=>episodes.list(),/entries invalid/)
+ assert.throws(()=>episodes.record({sourceRef:'intention:preserve-ledger',receiptId:'receipt-two',action:'inspect_exploration',kind:'video',outcome:'verified'}),/entries invalid/)
+ assert.equal(readFileSync(file,'utf8'),preserved,'the invalid source ledger must remain available for recovery')
+}))
+
+test('autonomous planner periodically prunes expired per-intention Episode context for the current account',async()=>tmp(async dir=>{
+ const id='d'.repeat(24),sessions=createLifeEpisodeSessions({stateDir:dir,getAccountTag:()=>A,now:()=>T})
+ assert.equal(sessions.append({accountTag:A,episodeId:id,type:'decision',action:'explore_video',reason:'继续观察公开内容'}).ok,true)
+ const file=join(dir,'life-episode-sessions',A,id+'.json'),old=new Date(T-8*24*60*60_000)
+ utimesSync(file,old,old);assert.equal(existsSync(file),true)
+ const planner=createAutonomousPlanner({dataDir:dir,now:()=>T,getConfig:()=>({...config,masterEnabled:false,autonomousPlannerEnabled:false}),getTodos:()=>[],
+  invokeModel:async()=>{throw Error('model must not be called')},executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:true}),
+  getLifeAccountTag:()=>A,logger:{warn(){}}})
+ try{const result=await planner.tick();assert.equal(result.skipped,'disabled');assert.equal(existsSync(file),false)}finally{planner.stop()}
+}))
+
+test('uncertain writes freeze only their causal Episode; skipping pauses rather than completing or forcing comment',()=>tmp(async dir=>{
   let now=T;const e=createUniversalLifeEpisodes({stateDir:dir,getAccountTag:()=>A,now:()=>now})
   const row=e.record({sourceRef:'intention:aaa',receiptId:'r1',action:'inspect_exploration',kind:'video',outcome:'verified'}).episode
   assert.equal(e.record({sourceRef:'intention:aaa',receiptId:'r2',action:'comment_video',kind:'video',outcome:'unknown'}).episode.status,'review')
@@ -87,7 +112,7 @@ test('video child verified step + a fresh Life resume choice carries 3–5 linke
   {action:'inspect_exploration',id:first.id,bvid:BV},
   {action:'inspect_creator_space',id:first.id},
   {action:'inspect_exploration',id:first.id,bvid:BV2},
-  {action:'stop'}]
+  {action:'stop',stopReasonCode:'rest',resumeAfterMinutes:35}]
  const planner=createAutonomousPlanner({dataDir:dir,now:()=>time,getConfig:()=>config,getTodos:()=>[],
   getLifeAccountTag:()=>scope,getLifeEpisodeContext:()=>context.list(),isLifeEpisodeDue:()=>context.due({eligibleSources:life.continuations().map(x=>'intention:'+x.id)}),
   getLifeEpisodeSourceState:ref=>context.sourceState(ref),
@@ -114,6 +139,8 @@ test('video child verified step + a fresh Life resume choice carries 3–5 linke
  assert.match(prompts[0],/recentLifeEpisodes/)
  const e=context.list()[0]
  assert.equal(e.steps,4);assert.equal(e.status,'paused')
+ assert.equal(e.nextAt,time+35*60_000)
+ assert.equal(life.intentions({includeClosed:true}).find(x=>x.id===first.id).nextAt,e.nextAt)
  assert.deepEqual(e.history.filter(x=>x.outcome==='verified').map(x=>x.action),[
   'browse_home','inspect_exploration','inspect_creator_space','inspect_exploration'])
  assert.equal(result.continuation.reason,'fish-chose-rest')

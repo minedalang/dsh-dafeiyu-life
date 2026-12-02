@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {buildVideoEvidenceBundle,decodedFrameProvenanceReason} from '../lib/video-evidence-bundle.mjs'
 import {diagnoseVideoFocusReceipt} from '../lib/video-focus-review.mjs'
+import {buildVideoPerceptionHandoff,projectVideoModelView} from '../lib/video-perception-handoff.mjs'
 import {ownerFocusSafeReport} from '../lib/video-debug-receipt.mjs'
 
 const BV='BV1234567890'
@@ -43,6 +44,14 @@ test('a valid audited fallback must account for total traffic and selected track
     assert.equal(check(v).provenanceReason,'transfer-bytes')
   }
 })
+test('separate official DASH backups share traffic but not the final resource size',()=>{
+  const sampling={...source,input_bytes:12_000_000,dash_source_attempts:2}
+  assert.equal(decodedFrameProvenanceReason({...visual,sampling}),'accepted')
+  for(const n of [undefined,0,1,4,'2']){
+    assert.equal(decodedFrameProvenanceReason({...visual,sampling:{...sampling,dash_source_attempts:n}}),'transfer-bytes')
+  }
+  assert.equal(decodedFrameProvenanceReason({...visual,sampling:{...sampling,selected_track_input_bytes:9_000_000}}),'transfer-bytes')
+})
 test('legacy receipts without explicit final-track bytes keep historical strict behavior',()=>{
   const old={...visual,sampling:{...source,input_bytes:12_000_000,
     source_attempts:['durl-complete','dash-indexed'],remote_video_bytes:8_083_591,
@@ -77,4 +86,34 @@ test('diagnostic export preserves only finite allowlisted rule names',()=>{
   assert.ok(!JSON.stringify(report).includes('private'))
   job.ownerFocus.focusDiagnosis.provenanceReason='https://untrusted.invalid/path'
   assert.ok(!('provenanceReason' in ownerFocusSafeReport(job,'private-account')))
+})
+
+test('role sampling statistics are projected from accepted evidence only; old receipts do not invent a shortfall reason',()=>{
+ const project=v=>{
+   const evidence=getEvidence(v),handoff=buildVideoPerceptionHandoff({bvid:BV,depth:'deep',visual:v,evidence,
+     timeline:{schema:'life-video-perception-timeline/v1',bvid:BV,anchors:[]}})
+   return projectVideoModelView({ok:true,action:'watch',bvid:BV,visual:v,videoEvidence:evidence,perceptionHandoff:handoff}).perceptionHandoff.video.observationCoverage
+ }
+ const s={...source,frame_target:24,frame_shortfall_reason:'insufficient-distinct-timestamps'}
+ const v={...visual,focus_window:undefined,sampling:s}
+ assert.deepEqual(project(v).samplingCounts,{requestedDepth:'deep',configuredFrames:24,frameBudget:24,targetFrames:24,sampledFrames:12,storyboardCount:1,candidatesExamined:36,shortfallReason:'insufficient-distinct-timestamps'})
+ assert.equal(project(visual).samplingCounts.shortfallReason,undefined)
+ assert.equal(project({...v,sampling:{...s,frame_shortfall_reason:'untrusted private path'}}).samplingCounts.shortfallReason,undefined)
+ assert.equal(project({...v,sampling:{...s,frame_budget:1}}).samplingCounts,undefined)
+ assert.equal(project({...v,bvid:'BV1234567891'}).samplingCounts,undefined)
+})
+
+test('independently downloaded DURL mirrors account for failed source traffic without pretending it is selected media',()=>{
+ const receipt={...visual,sampling:{...source,source_type:'bili-public-playurl-durl',download_mode:'complete-bounded',download_ranges:1,
+   input_bytes:3_000_000,selected_track_input_bytes:2_000_000,remote_video_bytes:2_000_000,
+   source_attempts:['durl-complete','durl-complete'],dash_source_attempts:0,durl_attempt_stages:[['durl-complete'],['durl-complete']]}}
+ assert.equal(decodedFrameProvenanceReason(receipt),'accepted')
+ assert.equal(check(receipt).code,'focus-evidence-verified')
+ for(const sampling of [{...receipt.sampling,durl_attempt_stages:undefined},
+   {...receipt.sampling,durl_attempt_stages:[['durl-complete'],['dash-indexed']]},
+   {...receipt.sampling,selected_track_input_bytes:1_000_000},
+   {...receipt.sampling,input_bytes:52_428_801},
+   {...receipt.sampling,source_attempts:['durl-complete','durl-complete','durl-complete']}]){
+  assert.notEqual(decodedFrameProvenanceReason({...receipt,sampling}),'accepted')
+ }
 })

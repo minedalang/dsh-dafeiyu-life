@@ -74,17 +74,17 @@ test('模型运行期间发生真实遗忘，不能利用旧候选恢复已删�
   assert.equal(saved.text,'')
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
-test('语义候选严格限制已衰减细节、平台 UID 及陌生人隐私',()=>{
+test('语义候选允许当前账号的公开交流，仍严格限制已衰减细节及无效身份',()=>{
  const dir=make(),clock={value:T}
  try{
   const {gate}=setup(dir,clock,async()=>'{"memory_ids":[]}')
   gate.recordEvents([event(),{accountTag:ACCOUNT_TAG,kind:'social',key:'social:101:one',bvid:BV,actorUid:'101',text:'我的秘密暗号是灯笼',at:T},{accountTag:ACCOUNT_TAG,kind:'social',key:'social:202:two',bvid:BV,actorUid:'202',text:'我喜欢看鸭子',at:T}])
   assert.equal(gate.semanticCandidates({domain:'bili-life',role:'stranger',actorUid:''}).length,0)
   const own=gate.semanticCandidates({domain:'bili-life',role:'stranger',actorUid:'101'})
-  assert.equal(own.length,2)
+  assert.equal(own.length,3)
   assert.ok(own.some(x=>x.kind==='social'&&/灯笼/.test(x.summary)))
   assert.ok(own.some(x=>x.kind==='watch'&&/可爱的声音/.test(x.summary)))
-  assert.doesNotMatch(JSON.stringify(own),/鸭子/)
+  assert.ok(own.some(x=>/另一位观众.*鸭子/.test(x.summary)))
   clock.value+=85*DAY
   const aged=gate.semanticCandidates({query:'配音',domain:'main-session'})
   assert.doesNotMatch(JSON.stringify(aged),/BV1234567890|可爱的声音|灯笼/)
@@ -109,7 +109,7 @@ test('日常搜索 UI 复用现有检索路由与设置，不增加新模型字�
  assert.match(js,/searchFishMemory=async/)
  assert.match(js,/request\('\/main-session\/memory\/recall',\{query\}\)/)
  assert.match(index,/getEpisodeCandidates:\(options\)=>lifeMemory\?\.semanticCandidates\(options\)/)
- assert.match(html,/当前还记得的经历与认识/)
+ assert.match(html,/id="memory-now-title"[^>]*>此刻还记得的事/)
 })
 test('每日 AI 检索任务上限沿用持久化统计，重启不会把额度重置',async()=>{
  const dir=make(),clock={value:T},calls=[]

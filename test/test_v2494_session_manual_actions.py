@@ -19,7 +19,7 @@ class ManualActionLedgerTests(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
         self.scope={'sqlite3':sqlite3,'datetime':datetime,'Path':Path,'hashlib':hashlib,'json':json,'os':os,
                     '_DUTY_HOME':Path(self.tmp.name).resolve(),'_ACTION_DB_NAME':'video-actions.sqlite3',
-                    '_guard':lambda name:'','_valid_bv':lambda value:value if re.fullmatch(r'BV[0-9A-Za-z]{10}',str(value or '')) else (_ for _ in ()).throw(ValueError('BV号格式错误')),
+                    're':re,'_current_account_uid':lambda:'123','_guard':lambda name:'','_valid_bv':lambda value:value if re.fullmatch(r'BV[0-9A-Za-z]{10}',str(value or '')) else (_ for _ in ()).throw(ValueError('BV号格式错误')),
                     '_safe_line':lambda value,limit=150:str(value or '').replace('\n',' ')[:limit],
                     'get_cred':lambda:object()}
         exec(COMPILED,self.scope)
@@ -52,6 +52,49 @@ class ManualActionLedgerTests(unittest.TestCase):
         self.assertEqual(len(data['entries']),1)
         self.assertEqual(data['entries'][0]['bvid'],'BV1pXHK6mE6z')
         self.assertNotIn('subtitle',str(data));self.assertNotIn('私信',str(data))
+    def test_current_account_receipts_preserve_repeats_and_exact_gallery(self):
+        import asyncio, runpy
+        bv='BV1pXHK6mE6z'; a='a'*32; b='b'*32; c='c'*32; gallery_a='d'*32; gallery_b='e'*32
+        with patch.dict(os.environ,{'BILI_SESSION_MANUAL_ACTIONS_ENABLED':'1'}):
+            fn=self.scope['bili_session_watch_mark']
+            def mark(ident, gallery, account='123'):
+                return json.loads(asyncio.run(fn(bv,'公开视频','UP主',ident,gallery,account)))
+            self.assertTrue(mark(a,gallery_a)['ok']);self.assertTrue(mark(b,gallery_b)['ok'])
+            self.assertTrue(mark(a,gallery_a)['ok']);self.assertFalse(mark(a,gallery_b)['ok'])
+            self.assertFalse(mark(c,'','456')['ok']);self.assertTrue(mark(c,'')['ok'])
+            self.scope['_current_account_uid']=lambda:'456'
+            self.assertTrue(mark(a,gallery_b,'456')['ok'])
+        load=runpy.run_path(str(ROOT/'lib/video-owned-ledger-read.py'))['load']
+        rows=load(self.tmp.name,'123',True)['ownerWatches']
+        self.assertEqual({r['observationId']:r['visualGalleryId'] for r in rows},{a:gallery_a,b:gallery_b,c:''})
+        self.assertEqual(load(self.tmp.name,'456',True)['ownerWatches'][0]['visualGalleryId'],gallery_b)
+        self.assertNotIn('ownerWatches',load(self.tmp.name,'123'))
+        self.assertEqual(load(self.tmp.name,'123')['rows'],[],'not selection authority')
+    def test_focus_receipt_upgrades_existing_table_and_stays_distinct(self):
+        import asyncio, runpy
+        bv='BV1pXHK6mE6z'; ident='a'*32; focus='b'*32; gallery='c'*32
+        con=self.scope['_action_conn']()
+        with con:
+            con.execute('DROP TABLE session_watch_receipts')
+            con.execute("CREATE TABLE session_watch_receipts(account TEXT NOT NULL, observation_id TEXT NOT NULL, bvid TEXT NOT NULL, day TEXT NOT NULL, title TEXT NOT NULL, up TEXT NOT NULL, recorded_at_ms INTEGER NOT NULL, visual_gallery_id TEXT NOT NULL DEFAULT '', PRIMARY KEY(account,observation_id))")
+            con.execute('INSERT INTO session_watch_receipts VALUES(?,?,?,?,?,?,?,?)',('123',ident,bv,'2026-11-30','旧记录','UP',1796020000000,gallery))
+        con.close()
+        load=runpy.run_path(str(ROOT/'lib/video-owned-ledger-read.py'))['load']
+        self.assertEqual(load(self.tmp.name,'123',True)['ownerWatches'][0]['observationKind'],'watch')
+        with patch.dict(os.environ,{'BILI_SESSION_MANUAL_ACTIONS_ENABLED':'1'}):
+            fn=self.scope['bili_session_watch_mark']
+            def mark(i,kind='watch',account='123'):
+                return json.loads(asyncio.run(fn(bv,'视频','UP',i,gallery,account,kind)))
+            self.assertTrue(mark(ident)['ok'])
+            self.assertTrue(mark(focus,'focus')['ok'])
+            self.assertTrue(mark(focus,'focus')['ok'])
+            self.assertFalse(mark(focus,'watch')['ok'])
+            self.assertFalse(mark('d'*32,'focus','456')['ok'])
+            self.assertFalse(mark('e'*32,'unknown')['ok'])
+        load=runpy.run_path(str(ROOT/'lib/video-owned-ledger-read.py'))['load']
+        rows=load(self.tmp.name,'123',True)['ownerWatches']
+        self.assertEqual({r['observationId']:r['observationKind'] for r in rows},{ident:'watch',focus:'focus'})
+        self.assertEqual([r['visualGalleryId'] for r in rows],[gallery,gallery])
     def test_source_guards_manual_tools_and_whitelist(self):
         for name in ['bili_video_collect_manual','bili_follow_creator_manual','bili_unfollow_creator_manual','bili_reply_manual','bili_send_message_manual']:
             match=next((n for n in TREE.body if isinstance(n,ast.AsyncFunctionDef) and n.name==name),None)
@@ -64,3 +107,29 @@ class ManualActionLedgerTests(unittest.TestCase):
         self.assertIn('自主关注未满 7 天，不允许取关',SOURCE)
 
 if __name__=='__main__': unittest.main()
+
+
+class ExactManualCommentTests(unittest.IsolatedAsyncioTestCase):
+    async def test_manual_sender_context_blocks_body_rewrite_and_resets(self):
+        import asyncio
+        from contextvars import ContextVar
+        from types import SimpleNamespace
+        tree=ast.parse(SOURCE)
+        nodes=[n for n in tree.body if isinstance(n,ast.AsyncFunctionDef) and n.name in {'bili_reply','bili_reply_manual'}]
+        for node in nodes:node.decorator_list=[]
+        exact=ContextVar('exact',default=None);effects=[];settled=[]
+        class Video:
+            def __init__(self,**kwargs):pass
+            async def get_info(self):return {'aid':123}
+        def quota():effects.append('quota');raise AssertionError('rewritten text must never enter quota/send')
+        scope={'os':os,'json':json,'_MANUAL_COMMENT_EXACT':exact,'_guard':lambda _: '',
+               '_valid_bv':lambda v:v,'get_cred':lambda:SimpleNamespace(dedeuserid='123'),
+               'video':SimpleNamespace(Video=Video),'_mention_settings':lambda *_:('off',[{'name':'朋友','uid':'42'}]),
+               '_decorate_comment':lambda text,*_:(text.replace('@朋友','').strip(),False),
+               '_comment_quota_preflight':quota,
+               '_claim_session_manual_action':lambda *_:{'ok':True,'body_hash':'hash','day':'today'},
+               '_finish_session_manual_action':lambda *args:settled.append(args)}
+        exec(compile(ast.fix_missing_locations(ast.Module(body=nodes,type_ignores=[])),'<exact-sender>','exec'),scope)
+        with patch.dict(os.environ,{'BILI_SESSION_MANUAL_ACTIONS_ENABLED':'1'}):
+            result=json.loads(await scope['bili_reply_manual']('BV1abcde1234','原样 @朋友 正文',confirm=True))
+        self.assertFalse(result['ok']);self.assertIn('正文',result['error']);self.assertEqual(effects,[]);self.assertIsNone(exact.get());self.assertEqual(len(settled),1)

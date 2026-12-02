@@ -40,7 +40,7 @@ except Exception:
 #    yt-dlp 默认往 %TEMP% 写、会被直接拒掉（2026-10-14 在主人机器上实证：
 #    yt_dlp DownloadError: unable to open for writing: [Errno 13] Permission denied）
 _HOME = os.path.dirname(os.path.abspath(__file__))
-_TMP = os.path.join(_HOME, 'tmp', 'asr')
+_TMP = os.path.join(os.environ.get('DSH_MEDIA_CACHE_HOME') or _HOME, 'tmp', 'asr')
 try:
     os.makedirs(_TMP, exist_ok=True)
     tempfile.tempdir = _TMP
@@ -109,7 +109,7 @@ def _audio_duration(src):
     try:
         result = subprocess.run([ffprobe, '-v', 'error', '-show_entries',
             'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', src],
-            capture_output=True, text=True, timeout=12)
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=12, **_hidden_windows_child())
         value = float(result.stdout.strip()) if result.returncode == 0 else 0
         return value if math.isfinite(value) and 3 <= value <= 4 * 3600 else None
     except (OSError, subprocess.SubprocessError, ValueError):
@@ -148,7 +148,7 @@ def _sample_audio_windows(src, tmp, tag):
             result = subprocess.run([ffmpeg, '-hide_banner', '-loglevel', 'error',
                 '-nostdin', '-ss', str(start), '-i', src, '-t', str(length),
                 '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-y', out],
-                capture_output=True, timeout=35, **_hidden_windows_child())
+                stdin=subprocess.DEVNULL, capture_output=True, timeout=35, **_hidden_windows_child())
             if result.returncode != 0 or not os.path.isfile(out) or os.path.getsize(out) < 512:
                 return None
             samples.append((out, start, length))
@@ -160,7 +160,13 @@ def _sample_audio_windows(src, tmp, tag):
 def _hidden_windows_child():
     if os.name != 'nt':
         return {}
-    return {'creationflags': getattr(subprocess, 'CREATE_NO_WINDOW', 0)}
+    options={'creationflags': getattr(subprocess, 'DETACHED_PROCESS', 0) or getattr(subprocess, 'CREATE_NO_WINDOW', 0)}
+    if hasattr(subprocess, 'STARTUPINFO'):
+        startup=subprocess.STARTUPINFO()
+        startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        startup.wShowWindow=0
+        options['startupinfo']=startup
+    return options
 
 
 def _offset_segments(segments, offset):
@@ -213,7 +219,7 @@ def _asr_cache_file(bvid, model, lang):
     home_value=os.environ.get('BILI_DUTY_HOME','').strip()
     if not home_value or os.environ.get('BILI_ASR_MODEL_PATH','').strip():return None # do not cache source-tree runs or mutable custom models
     home=Path(home_value)
-    folder=home/'asr-transcript-cache'
+    folder=Path(os.environ.get('DSH_MEDIA_CACHE_HOME') or home)/'asr-transcript-cache'
     if folder.is_symlink() or (folder.exists() and not folder.is_dir()):return None
     return folder/(f'{bvid}-{model}-{lang}-v{_ASR_CACHE_VERSION}.json')
 
@@ -226,7 +232,7 @@ def _read_asr_cache(bvid,model,lang):
         if (item.get('version')!=_ASR_CACHE_VERSION or item.get('bvid')!=bvid or
             item.get('model')!=model or item.get('lang')!=lang or
             not isinstance(item.get('createdAt'),(int,float)) or
-            not 0<=time.time()-item['createdAt']<=_ASR_CACHE_TTL):return None
+            not 0<=time.time()-item['createdAt']<_ASR_CACHE_TTL):return None
         receipt=item.get('receipt')
         if (not isinstance(receipt,dict) or receipt.get('source')!='local-asr' or
             receipt.get('bvid')!=bvid or not isinstance(receipt.get('text'),str) or
@@ -370,7 +376,26 @@ def main() -> int:
                 return 2
             model_source = str(model_dir.resolve())
         else:
+            # V2 model library is read-only to the Low-integrity Python worker.
+            # HF_HOME remains the original sandbox-writable download cache.
             model_source = args.model
+            homes = [os.environ.get('DSH_WHISPER_LIBRARY_HOME', ''), os.environ.get('HF_HOME', '')]
+            core = os.environ.get('BILI_DUTY_HOME', '')
+            if core:
+                homes.append(str(Path(core) / '.hf-cache'))
+            if re.fullmatch(r'(tiny|base|small|medium|large-v3)', args.model):
+                for library in dict.fromkeys(h for h in homes if h):
+                    snapshots = Path(library) / 'hub' / ('models--Systran--faster-whisper-' + args.model) / 'snapshots'
+                    try:
+                        candidates = sorted(snapshots.iterdir(), key=lambda p: p.name)[:32]
+                        for snapshot in candidates:
+                            if (snapshot / 'model.bin').is_file() and (snapshot / 'config.json').is_file():
+                                model_source = str(snapshot)
+                                break
+                    except (OSError, PermissionError):
+                        pass
+                    if model_source != args.model:
+                        break
         phase_at = clock()
         from faster_whisper import WhisperModel
         print('[asr] 加载模型 %s（第一次会自动下模型，之后就是本地读）…' % args.model, file=sys.stderr)

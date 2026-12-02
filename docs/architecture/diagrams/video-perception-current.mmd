@@ -1,3 +1,4 @@
+%% dev.139：原 visionEnabled 经管理中心主人同源控制，Node/Python 视频采样及视觉回执核验运行代际；不改变 Life 意愿、历史记忆及语音线路。
 %% 2.8.2-dev.49 视频 Agent 选中前只给标题/热度/简介，入选后自主统一观看（画面与字幕/可选 ASR 独立回执）；Life Episode 可独立规划。
 flowchart TB
   budget["主人选择轻量 / 均衡 / 详查：全局分镜、候选和累计局部预算"]
@@ -25,6 +26,8 @@ flowchart TB
   gate -->|不满足| blocked["诚实记录限制，不伪装已观看"]
   ffmpeg --> evidence["累积可信画面回执、时间缺口和历史；原始全局候选池不丢失"]
   evidence -->|剩余预算与 Life 再次自主选择| choose
+  evidence --> roleView["主 Session 角色事实投影 · 原 Life Voice"]
+  evidence -.-> diagnostic["原内部回执及已有电脑端诊断"]
   classDef life fill:#fff1d6,stroke:#d6a249,color:#523c14,stroke-width:2px;
   classDef observed fill:#e3f4f0,stroke:#3d9c8a,color:#143c33;
   class life,choose life;

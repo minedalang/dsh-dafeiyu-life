@@ -8,6 +8,7 @@ import base64
 import json
 from pathlib import Path
 import sqlite3
+import stat
 import sys
 
 DBS = ('meme-memory.sqlite3', 'public-comment-quota.sqlite3', 'video-actions.sqlite3', 'dynamic-sync/dynamic-limit.sqlite3', 'daily-dynamic/publish-quota.sqlite3')
@@ -21,8 +22,37 @@ def checked_root(root):
     return root
 
 
-def snapshot(src):
-    if not src.exists():
+def checked_node(path, *, directory=False):
+    # Match the existing portable JSON backup boundary: an existing linked
+    # or special node is not missing. Windows junctions are reparse points.
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    if (stat.S_ISLNK(info.st_mode) or
+            getattr(info, 'st_file_attributes', 0) & getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0) or
+            (not stat.S_ISDIR(info.st_mode) if directory else
+             not stat.S_ISREG(info.st_mode) or info.st_nlink != 1)):
+        raise ValueError(f'SQLite 备份路径存在链接或非普通节点：{path.name}')
+    return True
+
+
+def checked_database(root, name):
+    path = root / name
+    parent = root
+    for segment in Path(name).parts[:-1]:
+        parent = parent / segment
+        if not checked_node(parent, directory=True):
+            return path, False
+    present = checked_node(path)
+    for suffix in ('-wal', '-shm', '-journal'):
+        checked_node(path.with_name(path.name + suffix))
+    return path, present
+
+
+def snapshot(root, name):
+    src, present = checked_database(root, name)
+    if not present:
         return None
     with sqlite3.connect(src.as_uri() + '?mode=ro', uri=True, timeout=10) as conn:
         with sqlite3.connect(':memory:') as dest:
@@ -34,13 +64,16 @@ def snapshot(src):
 
 
 def export(root):
-    return {p: value for p in DBS if (value := snapshot(root / p)) is not None}
+    return {p: value for p in DBS if (value := snapshot(root, p)) is not None}
 
 
 def restore(root, encoded):
     if not isinstance(encoded, dict) or any(p not in DBS for p in encoded):
         raise ValueError('备份数据库列表不合法')
     pending = []
+    # Preflight every destination before any write, including SQLite sidecars.
+    for name in encoded:
+        checked_database(root, name)
     for name, value in encoded.items():
         if not isinstance(value, str) or len(value) > MAX_SQLITE_SIZE * 2:
             raise ValueError('SQLite 备份格式或体积不合法')
@@ -60,8 +93,9 @@ def restore(root, encoded):
     try:
         # All sources checked before touching an existing user database.
         for name, source in pending:
-            dst = root / name
+            dst, _ = checked_database(root, name)
             dst.parent.mkdir(parents=True, exist_ok=True)
+            checked_database(root, name)
             with sqlite3.connect(dst, timeout=10) as target:
                 source.backup(target, pages=128, sleep=0.1)
     finally:

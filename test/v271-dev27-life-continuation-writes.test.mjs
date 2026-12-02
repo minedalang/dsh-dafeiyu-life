@@ -92,7 +92,7 @@ test('executor recognizes ONLY independently verified write result, not raw ok',
   {ok:true,status:'verified',code:'verified-platform-write'})
 })
 
-function makeLife(dir,answers,writer=async()=>({ok:true,status:'verified'})){
+function makeLife(dir,answers,writer=async()=>({ok:true,status:'verified'}),memory={}){
  let modelCalls=0,writeCalls=0
  const cred={dedeuserid:'1020304',sessdata:'dev27-credential'}
  const interest={source:'interest-milestone',topic:'电影配乐',stage:'growing',bvid:BV,
@@ -112,8 +112,9 @@ function makeLife(dir,answers,writer=async()=>({ok:true,status:'verified'})){
   executeLifeSearch:async topic=>({ok:true,topic,videos:[{bvid:BV,title:'公开视频标题'}]}),
   executeOpportunityRead:async bvid=>({ok:true,bvid,title:'公开视频标题'}),
   getLifeWriteEvidence:async()=>evidence,executeLifeWrite:async(...args)=>{writeCalls++;return writer(...args)},
+  ...memory,
   recordLifeExplorationWrite:(...args)=>life.recordExplorationWrite(...args),
-  invokeModel:async()=>JSON.stringify(answers[modelCalls++]?.(life)||{action:'stop'}),
+  invokeModel:async prompt=>JSON.stringify(answers[modelCalls++]?.(life,prompt)||{action:'stop'}),
   executeRead:async()=>({ok:false}),updateTodo:async()=>({ok:false}),reflect:async()=>({ok:false})})
  return {planner,life,get calls(){return modelCalls},get writes(){return writeCalls}}
 }
@@ -149,4 +150,146 @@ test('uncertain platform status blocks the same action on later Life ticks, no h
  assert.equal(entry.episodeStatus,'review')
  assert.equal(entry.writeOutcomes[0].status,'uncertain')
  assert.equal(continuationMenu(entry,{at:T,writeActions:['like_video']}).some(x=>x.action==='like_video'),false)
+}))
+
+ test('Episode original comment uses optional other-video associations; stale sources stop a write without a second model',async()=>{
+ for(const stale of [false,true])await home(async dir=>{
+  let read=0,valid=true,commentPrompt='',observed=[]
+  const rows=[{bvid:OTHER,title:'皮影戏舞台',sceneNotes:['光线投射出角色轮廓。'],detailCue:{part:{note:'朱红雨伞靠在玻璃门旁边。',timeAnchorMs:[2000,2000]}},recallRoute:'direct'}]
+  const x=makeLife(dir,[
+   life=>({action:'begin_exploration',id:life.explorationCues()[0].id,goal:'想了解真实公开作品'}),
+   life=>({action:'inspect_exploration',id:life.continuations()[0].id,bvid:BV}),
+   (life,prompt)=>{commentPrompt=prompt;if(stale)valid=false;return {action:'comment_video',id:life.continuations()[0].id,bvid:BV,reason:'想谈谈不同作品的创作方式',text:'这样的表现手法挺有意思'}}],
+   async()=>({ok:true,status:'verified'}),{
+    getRecentLifeVideoMemory:async opts=>{if(!opts.recentFallback&&opts.excludeBvids?.includes(BV)){read++;return rows}return []},
+    validateLifeVideoMemory:()=>valid,observeLifeVideoMemory:entry=>{if(entry.rows.length)observed.push(entry)}})
+  const result=await x.planner.tick()
+  assert.equal(read,1);assert.match(commentPrompt,/可忽略的其他公开视频旧印象/);assert.match(commentPrompt,/皮影戏舞台/);assert.match(commentPrompt,/朱红雨伞/)
+  assert.equal(observed.length,1);assert.equal(observed[0].rows[0].bvid,OTHER)
+  assert.equal(x.writes,stale?0:1)
+  if(stale)assert.equal(result.continuation.reason,'video-recall-evidence-changed')
+  else assert.equal(x.calls,4,'no additional decision model for association')
+ })
+ })
+
+
+test('dev.24 continuation writer rechecks mode after queued intent and still settles already-started receipt',async()=>{
+ const {createAutomaticSessionScope}=await import('../lib/session-integration-policy.mjs')
+ let policy={mode:'autonomous-life',revision:0},cancelled=0,writes=0,changeAt='intent'
+ const auto=createAutomaticSessionScope(()=>policy)
+ const run=createLifeContinuationWriteExecutor({canStart:auto.current,hasVerifiedVisual:()=>true,getConfig:()=>cfg,getAccountTag:()=>scope,getAccountUid:()=> '1234',
+  getIntention:()=>selected,getPublicEvidence:async()=>evidence,markSelected:()=>({ok:true}),
+  prepareIntent:async()=>{if(changeAt==='intent')policy={mode:'autonomous-life',revision:policy.revision+2};return {ok:true,ticket:'trusted-ticket'}},
+  cancelIntent:()=>{cancelled++},runWriter:async()=>{writes++;policy={mode:'memory-foundation',revision:policy.revision+1};return {ok:true,status:'verified',attempted:true}},now:()=>T})
+ const action={action:'like_video',id:ID,bvid:BV,reason:'确实欣赏这个视频公开呈现的主题'}
+ const blocked=await auto.dispatch(()=>run(action,scope));assert.equal(blocked.status,'blocked');assert.equal(blocked.attempted,false);assert.equal(writes,0);assert.equal(cancelled,1)
+ changeAt='writer';const confirmed=await auto.dispatch(()=>run(action,scope));assert.equal(confirmed.status,'verified');assert.equal(writes,1);assert.equal(cancelled,2)
+})
+
+
+test('dev53 write gateway rejects account generation, replaced intent, lost visual evidence and zero quota during admission',async()=>{
+ for(const change of ['generation','intention','visual','quota']){
+   let generation=1,visual=true,writes=0,cancelled=0,settings={...cfg},entry={...selected,selectedTitle:evidence.title}
+   const execute=createLifeContinuationWriteExecutor({hasVerifiedVisual:()=>visual,getConfig:()=>settings,getAccountTag:()=>scope,
+     getAccountUid:()=> '1234',getAccountGeneration:()=>generation,getIntention:()=>entry,getPublicEvidence:async()=>evidence,
+     markSelected:async()=>({ok:true}),prepareIntent:async(_args,{isCurrent})=>{
+       assert.equal(isCurrent(),true)
+       if(change==='generation')generation+=2
+       if(change==='intention')entry.metadataAt+=1
+       if(change==='visual')visual=false
+       if(change==='quota')settings.autoVideoLikeDailyLimit=0
+       assert.equal(isCurrent(),false)
+       return {ok:true,ticket:'test-ticket'}
+     },cancelIntent:()=>{cancelled++},runWriter:async()=>{writes++;return {ok:true,status:'verified'}},now:()=>T})
+   const result=await execute({action:'like_video',id:ID,bvid:BV,reason:'确实欣赏这个视频的创作方式'},scope)
+   assert.equal(result.status,'blocked',change);assert.equal(result.attempted,false,change);assert.equal(writes,0,change);assert.equal(cancelled,1,change)
+ }
+})
+
+test('dev53 bundle admission cancels stale proof and only executes the current registered child',async()=>{
+ let generation=1,writes=0,cancels=0,change=true,entry={...selected,selectedTitle:evidence.title}
+ const proof={kind:'video_bundle',id:'proof'},like={action:'like_video',id:ID,bvid:BV,reason:'确实欣赏这个视频的创作方式'},collect={action:'collect_video',id:ID,bvid:BV,reason:'以后还想继续欣赏这个作品',folderTitle:'公开作品'}
+ const execute=createLifeContinuationWriteExecutor({hasVerifiedVisual:()=>true,getConfig:()=>cfg,getAccountTag:()=>scope,
+   getAccountUid:()=> '1234',getAccountGeneration:()=>generation,getIntention:()=>entry,getPublicEvidence:async()=>evidence,
+   markSelected:async()=>({ok:true}),prepareBundleIntent:async()=>{if(change)generation+=2;return {ok:true,proof}},
+   cancelBundleIntent:(p,first)=>{assert.equal(p,proof);assert.equal(first.action,like.action);cancels++},
+   prepareIntent:async()=>({ok:true,ticket:'child-ticket'}),cancelIntent:()=>{},
+   runWriter:async()=>{writes++;return {ok:true,status:'verified'}},now:()=>T})
+ assert.equal((await execute.prepareBundle([like,collect],scope)).code,'authorization-changed-after-queue');assert.equal(cancels,1)
+ change=false;assert.equal((await execute.prepareBundle([like,collect],scope)).proof,proof)
+ entry={...entry,writeBundle:{id:'bundle',next:0,actions:[like.action,collect.action]}}
+ assert.equal((await execute(collect,scope,{bundleProof:proof})).code,'invalid-write-proposal');assert.equal(writes,0)
+ assert.equal((await execute(like,scope,{bundleProof:proof})).status,'verified');assert.equal(writes,1)
+ entry.writeBundle.next=1
+ assert.equal((await execute(collect,scope,{bundleProof:proof,alreadySelected:true})).status,'verified');assert.equal(writes,2)
+})
+
+test('dev53 episode writer does not convert an already-dispatched receipt into success in a new account generation',async()=>{
+ let generation=1,writes=0
+ const execute=createLifeContinuationWriteExecutor({hasVerifiedVisual:()=>true,getConfig:()=>cfg,getAccountTag:()=>scope,
+   getAccountUid:()=> '1234',getAccountGeneration:()=>generation,getIntention:()=>selected,getPublicEvidence:async()=>evidence,
+   markSelected:()=>({ok:true}),prepareIntent:()=>({ok:true,ticket:'test-ticket'}),cancelIntent:()=>{},
+   runWriter:async(_args,options)=>{assert.equal(options.accountGeneration,1);writes++;generation+=2;return {ok:true,status:'verified'}},now:()=>T})
+ const result=await execute({action:'like_video',id:ID,bvid:BV,reason:'确实欣赏这个视频的创作方式'},scope)
+ assert.equal(result.status,'uncertain');assert.equal(writes,1)
+})
+
+
+test('dev.63 writer rechecks original decision evidence during its own asynchronous admission, without a second vote',async()=>{
+ let current=true,writes=0,cancels=0,marks=0
+ const execute=createLifeContinuationWriteExecutor({hasVerifiedVisual:()=>true,getConfig:()=>cfg,getAccountTag:()=>scope,getAccountUid:()=> '1234',getIntention:()=>selected,
+  getPublicEvidence:async()=>evidence,markSelected:()=>{marks++;return {ok:true}},prepareIntent:async(_p,{isCurrent})=>{current=false;assert.equal(isCurrent(),false);return {ok:true,ticket:'test-ticket'}},cancelIntent:()=>{cancels++},runWriter:()=>{writes++;return {ok:true,status:'verified'}},now:()=>T})
+ const result=await execute({action:'like_video',id:ID,bvid:BV,reason:'确实欣赏这个公开作品的创作方式'},scope,{decisionCurrent:()=>current})
+ assert.equal(result.code,'authorization-changed-after-queue');assert.equal(result.attempted,false);assert.equal(marks,1);assert.equal(writes,0);assert.equal(cancels,1)
+})
+
+test('dev.63 planner cancels queued bundle if delivered recall is forgotten before ledger start',()=>home(async dir=>{
+ let valid=true,prepared=0,cancelled=0,begun=0,writes=0
+ const recalled=[{bvid:OTHER,title:'皮影戏舞台',sceneNotes:['光线投射出角色轮廓。'],recallRoute:'direct'}]
+ const execute=async()=>{writes++;return {ok:true,status:'verified'}}
+ execute.prepareBundle=async(_actions,_scope,{decisionCurrent})=>{prepared++;assert.equal(decisionCurrent(),true);valid=false;assert.equal(decisionCurrent(),false);return {ok:true,proof:{kind:'video_bundle'}}}
+ execute.cancelBundle=()=>{cancelled++}
+ const x=makeLife(dir,[
+  life=>({action:'begin_exploration',id:life.explorationCues()[0].id,goal:'想了解真实公开作品'}),
+  life=>({action:'inspect_exploration',id:life.continuations()[0].id,bvid:BV}),
+  life=>({action:'write_bundle',id:life.continuations()[0].id,bvid:BV,actions:[{action:'like_video',reason:'很欣赏这个公开作品的创作方向'},{action:'collect_video',reason:'想以后继续欣赏这个公开作品',folderTitle:'游戏音乐'}]})],undefined,{
+   executeLifeWrite:execute,getRecentLifeVideoMemory:async()=>recalled,validateLifeVideoMemory:()=>valid,
+   startLifeWriteBundle:()=>{begun++;return {ok:true,bundleId:'test'}},recordLifeWriteBundleChild:()=>{throw Error('must not settle')}
+ })
+ const r=await x.planner.tick();assert.equal(r.continuation.reason,'bundle-decision-scope-changed');assert.equal(prepared,1);assert.equal(cancelled,1);assert.equal(begun,0);assert.equal(writes,0)
+ assert.equal(x.life.status().intentions[0].writeBundle??null,null)
+}))
+
+
+test('dev.63 original verified bundle child survives forgetting; no second child or new model vote',()=>home(async dir=>{
+ let valid=true,prepared=0,cancelled=0,writes=0,x
+ const recalled=[{bvid:OTHER,title:'皮影戏舞台',sceneNotes:['光线投射出角色轮廓。'],recallRoute:'direct'}]
+ const execute=async(_action,_scope,{decisionCurrent})=>{assert.equal(decisionCurrent(),true);writes++;valid=false;return {ok:true,status:'verified'}}
+ execute.prepareBundle=async(_actions,_scope,{decisionCurrent})=>{prepared++;assert.equal(decisionCurrent(),true);return {ok:true,proof:{kind:'video_bundle'}}}
+ execute.cancelBundle=()=>{cancelled++}
+ x=makeLife(dir,[
+  life=>({action:'begin_exploration',id:life.explorationCues()[0].id,goal:'想了解真实公开作品'}),
+  life=>({action:'inspect_exploration',id:life.continuations()[0].id,bvid:BV}),
+  life=>({action:'write_bundle',id:life.continuations()[0].id,bvid:BV,actions:[{action:'like_video',reason:'很欣赏这个公开作品的创作方向'},{action:'collect_video',reason:'想以后继续欣赏这个公开作品',folderTitle:'游戏音乐'}]})],undefined,{
+   executeLifeWrite:execute,getRecentLifeVideoMemory:async()=>recalled,validateLifeVideoMemory:()=>valid,
+   startLifeWriteBundle:(...args)=>x.life.startWriteBundle(...args),recordLifeWriteBundleChild:(...args)=>x.life.recordWriteBundleChild(...args)
+ })
+ const r=await x.planner.tick();assert.equal(r.continuation.reason,'bundle-decision-scope-changed');assert.equal(prepared,1);assert.equal(cancelled,1);assert.equal(writes,1);assert.equal(x.calls,3)
+ const entry=x.life.status().intentions[0];assert.equal(entry.writeBundle,null);assert.equal(entry.receipt,'verified-partial-bundle');assert.deepEqual(entry.writeOutcomes.map(x=>[x.action,x.status]),[['like_video','verified']])
+}))
+
+
+test('dev103 Episode selected read cannot commit if a delivered visual association is forgotten during I/O',()=>home(async dir=>{
+ let valid=true,reads=0,settled=0,seen=''
+ const recalled=[{bvid:OTHER,title:'皮影戏舞台',sceneNotes:['光线投射出角色轮廓。'],recallRoute:'direct'}]
+ const x=makeLife(dir,[
+  life=>({action:'begin_exploration',id:life.explorationCues()[0].id,goal:'想了解真实公开作品'}),
+  life=>({action:'inspect_exploration',id:life.continuations()[0].id,bvid:BV}),
+  (life,prompt)=>{seen=prompt;return {action:'inspect_creator_space',id:life.continuations()[0].id}}],undefined,{
+   getRecentLifeVideoMemory:async()=>recalled,validateLifeVideoMemory:()=>valid,
+   executeCreatorSpace:async()=>{reads++;valid=false;return {ok:true,bvid:BV,videos:[{bvid:OTHER,title:'公开投稿'}]}},
+   inspectLifeCreatorSpace:()=>{settled++;return {ok:true}},failLifeCreatorRead:()=>{settled++;return {ok:true}}
+ })
+ const result=await x.planner.tick();assert.match(seen,/皮影戏舞台/);assert.equal(reads,1);assert.equal(settled,0)
+ assert.equal(result.continuation.reason,'video-recall-evidence-changed');assert.equal(result.continuation.executed,1);assert.equal(x.calls,3);assert.equal(x.writes,0)
 }))

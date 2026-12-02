@@ -102,7 +102,8 @@ test('结构化昨天回忆可把已核验行动视为真实发生的经历',()=
 test('本地模型已就绪时按钮只检查状态、不会再弹下载确认；进度完成后隐藏',()=>{
  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
  assert.match(js,/const inspectOrEnableEmbedding=async/)
- assert.match(js,/if\(status\.server\?\.ready===true\)\{await renderEmbeddingStatus\(\)/)
+ assert.match(js,/if\(status\.server\?\.ready===true&&status\.enabled===true&&status\.index\?\.ready===true\)\{await renderEmbeddingStatus\(\)/)
+ assert.match(js,/if\(status\.model\?\.installed===true&&status\.runtime\?\.installed===true\)\{[\s\S]*?await request\('\/embedding\/install',\{\}\)/)
  assert.match(js,/\$\('embedding-progress'\)\.parentElement\.hidden=!busy/)
  assert.match(js,/\$\('quick-embedding-progress'\)\.hidden=!busy/)
  assert.match(js,/\$\('embedding-install'\)\.addEventListener\('click',\(\)=>run\(inspectOrEnableEmbedding\)\)/)
@@ -129,7 +130,7 @@ test('跨会话主人回忆经过原 MemoryRetriever：上次推荐的 Deepseek 
   const retriever=createMemoryRetriever({getMemories:()=>[],getConfig:()=>({mainSessionMemoryEnabled:true}),
    getEpisodes:(query,options)=>life.recall({query,...options}),
    getEpisodeCandidates:options=>life.semanticCandidates(options)})
-  const response=await retriever.ownerSearchAsync('上次你给我推荐的那个 Deepseek 视频',{limit:6})
+  const response=await retriever.ownerSearchAsync(['上次你给我推荐的那个 Deepseek 视频','Deepseek'],{limit:6})
   assert.equal(response.ok,true);assert.ok(response.items.some(x=>x.summary.includes('Deepseek')&&x.summary.includes(BV)))
   assert.ok(retriever.embeddingCorpus().some(x=>x.text.includes('Deepseek')),'语义候选中应有行动记忆')
   life.close()

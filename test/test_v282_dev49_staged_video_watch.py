@@ -6,8 +6,10 @@ import os
 import re
 import sqlite3
 import tempfile
+import sys
 import unittest
 from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'lib'))
 from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -70,8 +72,11 @@ class StagedVideoWatchTest(unittest.TestCase):
             events.append('asr')
             return json.dumps({'bvid':bvid,'source':'local-asr','asr_evidence':'faster-whisper-machine-transcript',
                               'text':'真实转写文本内容','timed_segments':[]},ensure_ascii=False)
+        home=tempfile.TemporaryDirectory();self.addCleanup(home.cleanup)
+        state=Path(home.name)
+        (state/'.bili-duty-video-vision.json').write_text(json.dumps({'enabled':True,'epoch':'test-epoch'}),encoding='utf8')
         watch=extract('bili_watch_video')['bili_watch_video']
-        watch.__globals__.update(asyncio=asyncio,json=json,os=os,
+        watch.__globals__.update(asyncio=asyncio,json=json,os=os,_DUTY_HOME=state,
               _guard=lambda name:'',_valid_bv=lambda x:x,
               _selected_in_current_video_round=lambda b:picked,
               bili_subtitle=subtitle,bili_preview_vision=preview,bili_transcribe_safe=transcribe,

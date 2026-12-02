@@ -123,3 +123,22 @@ test('关系记忆参考半衰期与真实遗忘算法共享参数，不由昵�
  assert.match(js,/publicMemoryHalfLifeDays/)
  assert.match(js,/relationships\/nicknames/)
 })
+
+test('dev120 Social outbox errors retain a failure stage but no provider private text',()=>using(async({dir})=>{
+ const secret='synthetic-private-social-error',warnings=[];let fail=true
+ const c=createSocialInteractionCoordinator({dataDir:dir,recordPerson:()=>{throw Error(secret)},recordRelationship:()=>fail?{ok:false,error:secret}:{ok:true},logger:{warn:m=>warnings.push(m)}})
+ const r=await c.record({type:'incoming',source:'dm',role:'friend',actorUid:'123',eventKey:'failure'});assert.equal(r.pending,1);assert.ok(r.lastError)
+ assert.ok(!JSON.stringify(r).includes(secret));assert.ok(!readFileSync(c.file,'utf8').includes(secret));assert.ok(warnings.every(m=>!m.includes(secret)))
+ const {writeFileSync}=await import('node:fs');const old=JSON.parse(readFileSync(c.file,'utf8'));old.lastError=secret;writeFileSync(c.file,JSON.stringify(old));assert.ok(!c.status().lastError.includes(secret))
+ fail=false;assert.equal((await c.flush()).pending,0);assert.equal(c.status().lastError,'')
+}))
+
+test('dev120 Social periodic compensation does not accumulate behind a hung sink',async t=>using(async({dir})=>{
+ let calls=0,tick,release,block=false,entered;const ready=new Promise(r=>entered=r),gate=new Promise(r=>release=r)
+ const c=createSocialInteractionCoordinator({dataDir:dir,recordRelationship:async()=>{calls++;if(block){entered();await gate}return {ok:false}},logger:{warn(){}}})
+ try{
+  await c.record({type:'incoming',source:'dm',role:'friend',actorUid:'123',eventKey:'periodic'});calls=0;block=true
+  t.mock.method(globalThis,'setInterval',fn=>{tick=fn;return {unref(){}}});t.mock.method(globalThis,'clearInterval',()=>{})
+  c.start();await ready;for(let i=0;i<5;i++)tick();c.stop();release();const r=await c.flush();assert.equal(r.pending,1);assert.equal(calls,2)
+ }finally{release();c.stop()}
+}))

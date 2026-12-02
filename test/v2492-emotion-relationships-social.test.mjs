@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync,readFileSync,existsSync} from 'node:fs'
+import {mkdtempSync,rmSync,readFileSync,existsSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createEmotionalState} from '../lib/emotional-state.mjs'
@@ -21,7 +21,7 @@ test('情绪状态持久化、自然衰减、只存类别不存私信正文或 U
   const mood=createEmotionalState({dataDir:home,now:()=>now,isEnabled:()=>enabled})
   assert.equal(mood.snapshot().mood,'neutral')
   assert.equal(mood.update({mood:'warm',intensity:2,source:'dm'}).ok,true)
-  const s=mood.snapshot();assert.equal(s.mood,'warm');assert.ok(s.sociality>45);assert.equal(s.history.length,1)
+  const s=mood.snapshot();assert.equal(s.mood,'warm');assert.ok(s.sociality>45);assert.equal(s.history.length,1);assert.equal(mood.snapshot({includeHistory:false}).history,undefined);assert.equal(mood.snapshot({includeHistory:false}).mood,s.mood)
   const raw=readFileSync(join(home,'life-memory','emotional-state.json'),'utf8')
   assert.doesNotMatch(raw,/secret message|11111|private chat text/i)
   now+=24*3600_000;assert.ok(mood.snapshot().intensity<s.intensity)
@@ -167,4 +167,39 @@ test('v2.4.92 UI 和 API 接入情绪、关系、生活时间线及自主分享�
  assert.match(html,/角色模拟状态，不是生理测量或真实意识证明/)
  assert.match(html,/默认关闭/)
  assert.doesNotMatch(html,/未来情绪系统.*预留/)
+})
+
+test('legacy full friend observations remain readable and append without losing account-scoped rows',()=>{
+ const home=mk(),now=Date.parse('2026-11-30T10:00:00Z'),accountTag='a'.repeat(16),uid='11111'
+ try{
+  const file=join(home,'friend-relationship-observations.json')
+  const events=Array.from({length:1800},(_,i)=>({uid,hash:i.toString(16).padStart(20,'0'),source:'dm',direction:i%2?'incoming':'outgoing',at:now-i*1000,day:'2026-11-30',accountTag}))
+  const old=JSON.stringify({version:1,events,milestones:[]},null,2)+'\n'
+  assert.ok(Buffer.byteLength(old)>350000)
+  writeFileSync(file,old)
+  assert.equal(listFriendRelationships(home,FRIENDS,now,{accountTag})[0].count,1800)
+  assert.equal(recordFriendInteraction(home,{uid,eventId:'new-event',friendDirectory:FRIENDS,accountTag,now}).added,1)
+  assert.equal(listFriendRelationships(home,FRIENDS,now,{accountTag})[0].count,1800)
+  assert.deepEqual(listFriendRelationships(home,FRIENDS,now,{accountTag:'b'.repeat(16)}),[])
+ }finally{rmSync(home,{recursive:true,force:true})}
+})
+
+test('full emotion history and 4000 idempotency receipts survive old large snapshots and subsequent updates',()=>{
+ const home=mk(),now=Date.parse('2026-11-30T10:00:00Z')
+ try{
+  const mood=createEmotionalState({dataDir:home,now:()=>now})
+  assert.equal(mood.update({mood:'warm',source:'comment',intensity:2}).ok,true)
+  const file=join(home,'life-memory','emotional-state.json'),data=JSON.parse(readFileSync(file,'utf8'))
+  const keys=Array.from({length:4000},(_,i)=>i.toString(16).padStart(32,'0'))
+  data.appliedEventKeys=keys
+  data.history=Array.from({length:100},(_,i)=>({...data.history[0],at:now-i,eventKey:keys[3900+i],preview:{incoming:'共同经历'.repeat(15),generated:'公开交流'.repeat(15)}}))
+  const old=JSON.stringify(data,null,2)+'\n'
+  assert.ok(Buffer.byteLength(old)>150000)
+  writeFileSync(file,old)
+  assert.equal(mood.update({mood:'warm',source:'comment',intensity:2,eventKey:keys.at(-1)}).duplicate,true)
+  assert.equal(mood.update({mood:'warm',source:'comment',intensity:2,eventKey:'f'.repeat(32)}).ok,true)
+  const next=JSON.parse(readFileSync(file,'utf8'))
+  assert.equal(next.appliedEventKeys.length,4000);assert.equal(next.history.length,100)
+  assert.ok(next.appliedEventKeys.includes(keys.at(-1)))
+ }finally{rmSync(home,{recursive:true,force:true})}
 })

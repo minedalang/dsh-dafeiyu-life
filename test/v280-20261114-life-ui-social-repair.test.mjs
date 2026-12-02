@@ -12,28 +12,28 @@ const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'u
 const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
 const BV='BV1EWxd6sExz',P0='https://i0.hdslb.com/bfs/new/a.png',P1='https://i1.hdslb.com/bfs/new/b.jpg'
 
-test('the Life action tree and responsive two-column diary are one permanently visible area',()=>{
+test('the Life action tree, mood and journal are one permanently visible area',()=>{
  const page=html.slice(html.indexOf('<section id="panel-life-agent"'),html.indexOf('<div id="life-now-recent"'))
  assert.ok(page.indexOf('id="life-behavior-tree"')<page.indexOf('id="life-timeline-list"'))
  assert.ok(!page.includes('📅 大肥鱼的一天'))
  assert.doesNotMatch(page,/<details class="life-now-timeline|点击收起或展开/)
- assert.match(html,/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/)
- assert.match(html,/@media\(max-width:760px\).*grid-template-columns:1fr/)
+ assert.match(html,/\.life-ocean-grid\{display:grid;grid-template-columns:minmax\(0,1\.85fr\) minmax\(0,1fr\)/)
+ assert.match(html,/@media\(max-width:950px\).*life-ocean-grid\{grid-template-columns:1fr/)
  assert.match(html,/prefers-reduced-motion:reduce/)
- assert.match(js,/typeof setInterval==='function'\?setInterval\(\(\)=>\{void reconcileVisibleLife\(\)\},4000\)/)
- assert.match(js,/document\.hidden\|\|active!=='life-agent'/)
+ assert.match(js,/typeof setInterval==='function'\?setInterval\(\(\)=>\{void reconcileVisibleLife\(\);void refreshPluginStatus\(\{background:true\}\);if\(active==='backup'&&!document\.hidden\)void pollStorageCancellation\(\)\},4000\)/)
+ assert.match(js,/document\.hidden\|\|!platformUIReady\(onboarding\)\|\|lifeReconcileBusy/)
  assert.match(js,/lifeTimelineKnownIds/)
  assert.match(js,/lastLifeTreeFingerprint/)
  assert.match(js,/lifeTimelineFingerprint=''/)
 })
 
-test('03 begins with strongly recommended semantic memory and 04 has the requested session copy',()=>{
- const first=html.indexOf('id="quick-embedding-section"'),third=html.indexOf('<h3>03 · ')
- assert.ok(first>third)
+test('必需本地语义回忆先于推荐增强，独立会话文案保留',()=>{
+ const first=html.indexOf('id="quick-embedding-section"'),recommended=html.indexOf('id="fs-enhancements"')
+ assert.ok(first<recommended&&first<html.indexOf('id="fs-advanced-settings"'))
  assert.ok(first<html.indexOf('id="quick-life-section"'))
- assert.match(html,/强烈推荐 · 可选/)
+ assert.match(html,/首次配置必需/)
  assert.match(html,/不开启时仍可用词法回忆，但换一种说法/)
- assert.match(html,/绑定与鱼鱼交谈的session会话；以后可以在管理中心随时修改。/)
+ assert.match(html,/绑定 DSH 中的聊天会话，让鱼鱼与会话共享记忆。/)
 })
 
 test('verified B站 comment pictures preserve up to three independent images without external URLs',()=>{
@@ -58,7 +58,7 @@ test('verified B站 comment pictures preserve up to three independent images wit
  assert.deepEqual(wrapped[0].imageUrls,[P0,P1])
  assert.match(index,/imageUrls:\[\.\.\.new Set\(\[\.\.\.\(Array\.isArray\(row\.imageUrls\)/)
  assert.match(index,/const visualReq=await addIncomingPictureObservation\(req\)/)
- assert.match(index,/const visualRow=await addIncomingPictureObservation/)
+ assert.match(index,/const visualRow=ctx\.privacyGuard\?row:await addIncomingPictureObservation/)
 })
 
 test('a top-level verified comment is visibly distinguished from a reply but no cause is fabricated',()=>{
@@ -105,4 +105,16 @@ test('comment model is directed to resolve the referent from the actual video in
    assert.match(prompts[0],/不要答“不是我”/)
    assert.match(prompts[0],/龙龙这是不是你呀可爱的小笨龙/)
  }finally{batch.stop()}
+})
+
+
+test('dev150 daily dashboard keeps diagnostics collapsed and trends visible, with explicit replay states',()=>{
+ const start=html.indexOf('<section id="panel-life-agent"');const end=html.indexOf('id="life-timeline-list"',start);const page=html.slice(start,end)
+ assert.match(page,/<details class="life-subdetails life-stage-details"><summary>查看行动细节<\/summary>/)
+ assert.ok(page.indexOf('id="emotion-trend"')<page.indexOf('查看完整情绪记录'))
+ assert.doesNotMatch(page,/id="emotion-enabled"|趋势、社交意愿与心情设置|行为树展示的是源码支持的动作类别/)
+ assert.match(js,/tabAvailable\('life-agent',state\)\?'life-agent':'home'/)
+ for(const state of ['ready','unlinked','pending','error','expired','unavailable'])assert.ok(js.includes("state='"+state+"'"))
+ assert.match(js,/open.dataset.replayState==='error'\)await loadLifeVideoGallery\(\)/)
+ assert.match(js,/open.dataset.galleryId=row.visualGalleryId/)
 })

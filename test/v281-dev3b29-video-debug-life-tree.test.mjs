@@ -45,7 +45,8 @@ test('read-only video debug has a completion watchdog and does not count metadat
   assert.match(ui,/lastSummary/)
   assert.match(ui,/当前.*视频|本次资料整理已结束/)
   assert.match(ui,/const branches=\[/)
-  assert.match(html,/life-timeline-live-activity/)
+  assert.doesNotMatch(html,/id="life-timeline-live-activity"/)
+  assert.match(html,/id="life-tree-video-stage"/)
   assert.equal((ui.match(/title:'生活安排'/g)||[]).length,1)
 })
 test('local vision reuse uses bounded warm keep alive rather than forced unload on each call',()=>{
@@ -70,7 +71,7 @@ test('owner Debug source is an explicit allowlisted choice, preview by default; 
   assert.match(index,/const debugPerceptionSource=requestedMode==='adaptive'\?'adaptive':'preview'/)
   assert.match(index,/__debugDryRun:true\},\s*\{debugPerceptionSource,debugTwoStageGlobalOverview:\['life-two-stage','owner-focus'\]\.includes\(requestedMode\)\}/)
   assert.match(index,/lifePayload\.visionDecision='owner-debug-'\+visionPlan\.depth/)
-  assert.match(index,/if\(!dryRun&&args\.record_session!==false\)/)
+  assert.match(index,/const ownerWatchId=!dryRun&&args\.record_session!==false\?randomUUID\(\)/)
   assert.match(html,/<option value="life-two-stage">完整两阶段/)
   assert.match(index,/runVideoDebugTwoStage\(\{bvid,account,job,overview:result\}\)/)
   assert.match(ui,/Life 看后多候选自主探索/)

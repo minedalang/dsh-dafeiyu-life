@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
+import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createLifeMemoryCoordinator} from '../lib/life-memory-coordinator.mjs'
-import {__test as memory} from '../lib/long-term-memory.mjs'
+import {createLongTermMemory,__test as memory} from '../lib/long-term-memory.mjs'
 import {createMemoryConsolidator} from '../lib/memory-consolidation.mjs'
 const temp=()=>mkdtempSync(join(tmpdir(),'dafeiyu-life-sync-'))
 
@@ -64,4 +64,138 @@ test('记忆压缩：不达标不删除、正常凝练必须保留源 ID、不�
  assert.equal(commits.length,1)
  assert.deepEqual(commits[0].sourceIds,['a','b','c'])
  assert.ok(!commits[0].sourceIds.includes('hidden'))
+})
+
+test('queued event account is captured before asynchronous serialization, never inferred from later login',async()=>{
+ const dir=temp(),A='a'.repeat(16),B='b'.repeat(16);let tag=A;const scopes=[]
+ try{
+  const c=createLifeMemoryCoordinator({dataDir:dir,getAccountTag:()=>tag,memoryGateway:{recordEvents:rows=>{scopes.push(rows[0].accountTag||'');return {added:1}}},lifeReflection:{addEvents:()=>({added:1})},logger:{warn(){}}})
+  const event=i=>({kind:'watch',key:'queue-account:'+i,bvid:'BV1bWHT6xEJg',title:'公开观察',at:Date.now()})
+  const a=c.recordEvents([event(1)]);tag=B;const b=c.recordEvents([event(2)]);tag='';const unknown=c.recordEvents([event(3)]);tag=B
+  await Promise.all([a,b,unknown]);assert.deepEqual(scopes,[A,B,'']);c.stop()
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+// Use the actual identity store and the same synchronous commit adapter as index.js.
+function consolidationFixture(dir,{protectedTarget=false}={}){
+ const store=createLongTermMemory({dataDir:dir,getConfig:()=>({mainSessionId:'owner',mainSessionMemoryEnabled:true}),defineTool:x=>x})
+ const text='Owner enjoys telescope astronomy and night sky photography'
+ const rows=['winter','summer','autumn'].map((season,i)=>({id:'chat-'+i,source:'main-session-ai',category:'event',importance:.6,
+  text:`Owner enjoys astronomy telescope observations and night sky photography during ${season}`,createdAt:'2026-10-01T00:00:00Z',tags:[]}))
+ const target={id:'protected',source:'life-reflection',category:'stable_profile',importance:.98,text,createdAt:'2026-10-01T00:00:00Z',tags:[],evidenceKeys:['original-reflection']}
+ store.restoreBackup({version:3,memories:protectedTarget?[target,...rows]:rows,traces:[],deleted:[]})
+ const make=invokeModel=>createMemoryConsolidator({getMemories:()=>store.activeMemories(),commit:input=>store.consolidate(input),invokeModel,logger:{warn(){}}})
+ return {store,rows,text,make}
+}
+
+test('dev114: condensation cannot replace source memories with a duplicate protected reflection',async()=>{
+ const dir=temp();try{
+  const {store,text,make}=consolidationFixture(dir,{protectedTarget:true}),before=store.exportBackup().memory
+  const r=await make(async()=>JSON.stringify({text,skip:false})).run({force:true})
+  assert.equal(r.ok,false);assert.equal(r.added,0);assert.equal(r.failed,1)
+  assert.deepEqual(store.exportBackup().memory,before,'no replacements, reinforcement or lost source references')
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev114: restoring changed contents under the same IDs during model wait invalidates the old condensation',async()=>{
+ const dir=temp();try{
+  const {store,rows,text,make}=consolidationFixture(dir)
+  let resolveModel,started=false
+  const worker=make(()=>{started=true;return new Promise(resolve=>{resolveModel=resolve})})
+  const pending=worker.run({force:true});assert.equal(started,true)
+  assert.equal((await worker.run({force:true})).reason,'busy')
+  store.restoreBackup({version:3,memories:rows.map((row,i)=>({...row,text:`Owner now focuses on unrelated gardening project ${i}`})),traces:[],deleted:[]})
+  const restored=store.exportBackup().memory
+  resolveModel(JSON.stringify({text,skip:false}));const r=await pending
+  assert.equal(r.ok,false);assert.equal(r.added,0);assert.equal(r.failed,1)
+  assert.deepEqual(store.exportBackup().memory,restored)
+  assert.equal(worker.status().busy,false)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev114: successful condensation creates its own summary and preserves all original evidence IDs',async()=>{
+ const dir=temp();try{
+  const {store,rows,text,make}=consolidationFixture(dir)
+  const r=await make(async()=>JSON.stringify({text,skip:false})).run({force:true})
+  assert.equal(r.ok,true);assert.equal(r.added,1)
+  const all=store.exportBackup().memory.memories,summary=all.find(row=>row.source==='memory-consolidation')
+  assert.ok(summary);assert.deepEqual(summary.evidenceKeys,rows.map(row=>row.id));assert.equal(all.length,4)
+  assert.ok(rows.every(row=>all.find(item=>item.id===row.id)?.已被取代?.by===summary.id))
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev114: condensation at existing storage capacity must not evict an original memory',async()=>{
+ const dir=temp();try{
+  const {store,rows,text,make}=consolidationFixture(dir)
+  const fillers=Array.from({length:4997},(_,i)=>({id:'old-'+i,source:'owner-manual',category:'event',importance:.5,text:'Archived unrelated entry '+i,tags:[]}))
+  store.restoreBackup({version:3,memories:[...rows,...fillers],traces:[],deleted:[]})
+  const before=store.exportBackup().memory
+  const r=await make(async()=>JSON.stringify({text,skip:false})).run({force:true})
+  assert.equal(r.ok,false);assert.equal(r.added,0)
+  assert.deepEqual(store.exportBackup().memory,before)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev114: a later group removed during the first model call never enters another model request',async()=>{
+ const dir=temp();try{
+  const {store,rows,make}=consolidationFixture(dir)
+  const other=['winter','summer','autumn'].map((season,i)=>({...rows[i],id:'other-'+i,text:`Baking vegetables bread recipes kitchen dishes with herbs ${season}`}))
+  store.restoreBackup({version:3,memories:[...rows,...other],traces:[],deleted:[]})
+  let calls=0
+  const worker=make(async()=>{calls++;if(calls===1)store.restoreBackup({version:3,memories:[],traces:[],deleted:[]});return JSON.stringify({skip:true})})
+  const r=await worker.run({force:true})
+  assert.equal(calls,1);assert.equal(r.added,0);assert.equal(r.attempted,1);assert.equal(r.failed,1)
+  assert.deepEqual(store.activeMemories(),[])
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev115: outbox read failure releases busy and permits recovery of the original queue',async()=>{
+ const dir=temp();let writes=0,fail=true
+ try{
+  const c=createLifeMemoryCoordinator({dataDir:dir,memoryGateway:{recordEvents:()=>{writes++;return {ok:true}}},lifeReflection:{addEvents:()=>({ok:!fail})},logger:{warn(){}}})
+  const e={kind:'watch',key:'outbox-recovery',bvid:'BV1bWHT6xEJg',title:'公开观察'}
+  assert.equal((await c.recordEvents([e])).pending,1)
+  const original=readFileSync(c.file,'utf8');writeFileSync(c.file,'{broken')
+  await assert.rejects(c.flush());assert.equal(readFileSync(c.file,'utf8'),'{broken')
+  writeFileSync(c.file,original);fail=false
+  const r=await c.flush();assert.equal(r.ok,true);assert.equal(r.pending,0);assert.equal(writes,1)
+  assert.equal((await c.recordEvents([e])).duplicate,true)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev116: a successful later event must not erase the error of an unfinished Life projection',async()=>{
+ const dir=temp();let fail=true
+ try{
+  const c=createLifeMemoryCoordinator({dataDir:dir,memoryGateway:{recordEvents:rows=>{if(fail&&rows[0].key==='failed')return {ok:false};return {ok:true}}},lifeReflection:{addEvents:()=>({ok:true})},logger:{warn(){}}})
+  const event=key=>({kind:'social',key,text:'公开观察',at:Date.now()})
+  await c.recordEvents([event('failed')]);const r=await c.recordEvents([event('later')]);assert.equal(r.pending,1);assert.equal(r.ok,false);assert.ok(r.lastError);assert.ok(c.status().lastError)
+  fail=false;const repaired=await c.flush();assert.equal(repaired.pending,0);assert.equal(repaired.lastError,'');c.stop()
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev120 Life outbox error diagnostics cannot contain provider private text, including legacy export',async()=>{
+ const dir=temp(),secret='synthetic-private-diagnostic-xyz',warnings=[];let fail=true
+ try{
+  const c=createLifeMemoryCoordinator({dataDir:dir,memoryGateway:{recordEvents:()=>{if(fail)throw Error(secret);return {ok:true}}},lifeReflection:{addEvents:()=>({ok:true})},logger:{warn:m=>warnings.push(m)}})
+  const result=await c.recordEvents([{kind:'social',key:'diagnostic',text:'公开观察',at:Date.now()}]);assert.equal(result.pending,1);assert.ok(result.lastError);assert.ok(c.status().lastError)
+  assert.ok(!JSON.stringify(result).includes(secret));assert.ok(!readFileSync(c.file,'utf8').includes(secret));assert.ok(warnings.every(m=>!m.includes(secret)))
+  const old=JSON.parse(readFileSync(c.file,'utf8'));old.lastError=secret;writeFileSync(c.file,JSON.stringify(old))
+  assert.ok(!c.status().lastError.includes(secret));assert.equal(JSON.parse(readFileSync(c.file,'utf8')).lastError,secret,'read-only diagnosis must not rewrite old data')
+  const {collectBackupFiles}=await import('../lib/data-backup.mjs');for(const includePrivate of [false,true]){const backup=collectBackupFiles(dir,{includePrivate});assert.ok(!JSON.stringify(backup).includes(secret))}
+  fail=false;assert.equal((await c.flush()).pending,0);assert.equal(c.status().lastError,'')
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev120 Life periodic compensation coalesces queued ticks without skipping a manual flush',async t=>{
+ const dir=temp();let calls=0,tick;let release
+ const {withDurableFileLockAsync}=await import('../lib/durable-file-lock.mjs')
+ const c=createLifeMemoryCoordinator({dataDir:dir,memoryGateway:{recordEvents:()=>{calls++;return {ok:false}}},lifeReflection:{addEvents:()=>({ok:true})},logger:{warn(){}}})
+ try{
+  await c.recordEvents([{kind:'social',key:'periodic',text:'公开观察',at:Date.now()}]);calls=0
+  let entered;const ready=new Promise(r=>entered=r),gate=new Promise(r=>release=r)
+  const locked=withDurableFileLockAsync(c.file+'.lock',async()=>{entered();await gate});await ready
+  t.mock.method(globalThis,'setInterval',fn=>{tick=fn;return {unref(){}}});t.mock.method(globalThis,'clearInterval',()=>{})
+  c.start();for(let i=0;i<5;i++)tick();c.stop();release();await locked
+  const r=await c.flush();assert.equal(r.pending,1);assert.equal(calls,2,'one periodic attempt plus one explicit flush')
+ }finally{release?.();c.stop();rmSync(dir,{recursive:true,force:true})}
 })

@@ -47,23 +47,45 @@ def _lock(file):
     try:claim()
     except FileExistsError:
         try:
-            age=time.time()-lock.stat().st_mtime
-            previous=json.loads(lock.read_text(encoding='utf8')) if age>30 else None
+            age=time.time()-lock.lstat().st_mtime
+            previous=json.loads(lock.read_text(encoding='utf8')) if age>30 and not lock.is_symlink() and lock.is_file() else None
             if previous and re.fullmatch(r'[0-9a-f]{32}',str(previous.get('token',''))) and not _is_alive(previous.get('pid')):
-                if json.loads(lock.read_text(encoding='utf8')).get('token')==previous['token']:
-                    lock.unlink()
+                # Same exclusive stale-reclaim guard as Node. Do not recover a
+                # crashed guard automatically: ambiguity requires manual review.
+                guard=Path(str(lock)+'.reclaim')
+                try:fd=os.open(guard,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+                except OSError:raise ReadBudgetDeferred('ledger-busy') from None
+                try:
+                    if not lock.is_symlink() and lock.is_file() and time.time()-lock.lstat().st_mtime>30:
+                        current=json.loads(lock.read_text(encoding='utf8'))
+                        if current.get('token')==previous['token'] and not _is_alive(current.get('pid')):lock.unlink()
+                finally:
+                    os.close(fd)
+                    try:guard.unlink()
+                    except OSError:pass
         except (OSError,ValueError,TypeError):pass
         try:claim()
         except FileExistsError:raise ReadBudgetDeferred('ledger-busy') from None
     try:yield
     finally:
         try:
-            if json.loads(lock.read_text(encoding='utf8')).get('token')==ident:lock.unlink()
+            if not lock.is_symlink() and lock.is_file() and json.loads(lock.read_text(encoding='utf8')).get('token')==ident:lock.unlink()
         except (OSError,ValueError,TypeError):pass
+
+
+def assert_account_review_clear(root):
+    # The presence of these existing markers is sufficient to block, even when
+    # their payload or link target is damaged. Never treat an unknown entry as clear.
+    for name in ('restore-freeze.json','account-login-pending.json'):
+        try:(root/name).lstat()
+        except FileNotFoundError:continue
+        except OSError:raise ReadBudgetDeferred('account-unverified') from None
+        raise ReadBudgetDeferred('account-unverified')
 
 
 def _runtime(home):
     root=Path(home).resolve()
+    assert_account_review_clear(root)
     path=root/'account-binding.json'
     if path.is_symlink() or not path.is_file() or path.stat().st_size>20000:
         raise ReadBudgetDeferred('account-unverified')
@@ -80,13 +102,16 @@ def _runtime(home):
         if str(current.get('dedeuserid'))!=uid:raise ValueError('credential-mismatch')
     except (OSError,ValueError,KeyError,TypeError):raise ReadBudgetDeferred('account-unverified') from None
     folder=root/'accounts'/uid/'runtime'
-    if folder.is_symlink():raise ReadBudgetDeferred('unsafe-account-runtime')
+    if any(p.is_symlink() for p in (root/'accounts',root/'accounts'/uid,folder)):raise ReadBudgetDeferred('unsafe-account-runtime')
     folder.mkdir(mode=0o700,parents=True,exist_ok=True)
     return folder
 
 
 def _ledger(file):
-    if not file.exists():
+    try:entry=file.lstat()
+    except FileNotFoundError:entry=None
+    except OSError:raise ReadBudgetDeferred('ledger-invalid') from None
+    if entry is None:
         return {'version':1,'attempts':[],'blockedUntil':0,'backoffCount':0,
                 'lastReason':'','lastErrorAt':0,'lastDmListAttemptAt':0,
                 'lastDmMessagesAttemptAt':0,'dmListRateLevel':0,'lastDmRateLimitAt':0,
@@ -129,6 +154,12 @@ def _acquire(file,kind):
         fresh=[a for a in attempts if at-a['at']<60000]
         if data.get('blockedUntil',0)>at:raise ReadBudgetDeferred('platform-cooldown')
         if len(fresh)>=minute or len(attempts)>=hour:raise ReadBudgetDeferred('shared-budget')
+        # Same existing notification protection window and endpoint spacing as Node.
+        social_tools={'social-unread','mcp:bili_unread_messages','mcp:bili_received_replies','mcp:bili_received_at_and_likes','mcp:bili_dynamic_reply_inbox'}
+        if kind in social_tools and data.get('socialSafeUntil',0)>at:
+            last=max([data.get('lastReadAtByKind',{}).get(kind,0)]+[a['at'] for a in attempts if a.get('kind')==kind])
+            if max(data.get('socialProtectionUntil',0),last+600000 if last else 0)>at:
+                raise ReadBudgetDeferred('social-rate-protection')
         attempts.append({'kind':kind[:35],'at':at})
         data['attempts']=attempts[-6000:]
         data.setdefault('lastReadAtByKind',{})[kind[:35]]=at

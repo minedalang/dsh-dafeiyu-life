@@ -44,7 +44,7 @@ test('真实档案永久留存；可用记忆丢细节且遗忘不可逆',()=>{
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
-test('经过验证的 UID 只能回忆自己的公开互动，陌生人也可记得自己的经历',()=>{
+test('无查询仅回忆当前 UID；有相关查询可回忆其他公开互动，不混淆对象',()=>{
  const dir=home()
  try{
   const gate=createLifeMemoryGateway({getAccountTag:()=>ACCOUNT_TAG,dataDir:dir,getConfig:config,now:()=>t0})
@@ -59,7 +59,7 @@ test('经过验证的 UID 只能回忆自己的公开互动，陌生人也可记
   assert.equal(gate.recall({query:'',domain:'bili-life',role:'friend',actorUid:'999'}).length,0)
   const retriever=createMemoryRetriever({getMemories:()=>[],getConfig:config,getEpisodes:(query,opts)=>gate.recall({query,...opts})})
   assert.match(retriever.socialContext('你明天还记得我吗？',{role:'friend',actorUid:'101'}),/明天还记得/)
-  assert.doesNotMatch(retriever.socialContext('你明天还记得我吗？',{role:'friend',actorUid:'202'}),/明天还记得/)
+  assert.match(retriever.socialContext('你明天还记得我吗？',{role:'friend',actorUid:'202'}),/另一位观众.*明天还记得/)
   assert.match(retriever.socialContext('你明天还记得我吗？',{role:'stranger',actorUid:'101'}),/明天还记得/)
  }finally{rmSync(dir,{recursive:true,force:true})}
 })

@@ -49,11 +49,26 @@ class FocusCoverageTests(unittest.TestCase):
         self.assertEqual(info['focus_frame_shortfall_reason'],'limited-decoded-frames')
         self.assertEqual(len({r['second'] for r in rows}),3)
 
-    def test_overview_static_dedup_policy_is_unchanged(self):
-        frames=[Image.new('RGB',(36,20),'gray') for _ in range(40)]
-        rows,info=av._scene_candidates([frames],[0.],limit=24,focus=False)
-        self.assertLess(len(rows),12)
-        self.assertNotIn('focus_selection_policy',info)
+    def test_overview_fills_real_timestamps_even_when_images_are_similar(self):
+        for limit in (12,24,48):
+            with self.subTest(limit=limit):
+                frames=[[Image.new('RGB',(36,20),'gray') for _ in range(20)] for _ in range(6)]
+                starts=[0.,40.,80.,120.,160.,200.]
+                rows,info=av._scene_candidates(frames,starts,limit=limit,focus=False)
+                times=[r['second'] for r in rows]
+                self.assertEqual(len(times),limit)
+                self.assertEqual(len(set(times)),limit)
+                self.assertEqual(times,sorted(times))
+                self.assertTrue(all(any(start<=t<start+10 for t in times) for start in starts))
+                self.assertEqual(info['frame_shortfall_reason'],'none')
+                self.assertEqual(len(av._make_storyboards(rows)),limit//12)
+                self.assertNotIn('focus_selection_policy',info)
+
+    def test_overview_shortfall_reports_real_insufficient_unique_timestamps(self):
+        frames=[Image.new('RGB',(36,20),'gray') for _ in range(3)]
+        rows,info=av._scene_candidates([frames,frames],[0.,0.],limit=24,focus=False)
+        self.assertEqual([r['second'] for r in rows],[0.,.5,1.])
+        self.assertEqual(info['frame_shortfall_reason'],'insufficient-distinct-timestamps')
 
     def test_focus_board_metadata_and_prompt_cover_actual_cells(self):
         frames=[{'second':float(i),'image':Image.new('RGB',(16,9),'gray')} for i in range(12)]

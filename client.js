@@ -21,7 +21,7 @@
  * 这一页要满足使用者 2026-10-14 说的形状：
  *   · **总开关 → 打开之后配置自定义自动刷时间段**（支持跨午夜和多时段）
  *   · **数字项要能自己填**（定量刷：每天几条）
- *   · B站账号绑定及扫码登录统一由管理中心 → 首次设置管理。
+ *   · B站账号常规登录由管理中心管理；原生设置保留显式安全恢复入口。
  *   · 会发东西出去的（自动评论）、要下大模型的（本地转写）**默认关**
  * ============================================================================
  */
@@ -32,6 +32,8 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/api/bili-duty'
+    // Non-secret routing hint; real browser owner HTML is still checked on every launch.
+    const manageBrowserReadyOrigin={current:''}
     /* ⚠️ 原来 jget/jpost 直接 .json()、从不看 res.ok ⇒ HTTP 500 的 {ok:false,error}
      *    会被调用方当成「已保存 / 成功」，绿色提示把故障盖掉。（2026-10-16 审查修） */
     const asJson = async (res) => {
@@ -45,14 +47,202 @@ window.__ModuleLoader__.load({
       } catch { /* 不是 JSON 时保留明确 HTTP 状态 */ }
       throw new Error('HTTP ' + res.status + (reason ? '：' + reason : '（本地接口拒绝，原因未返回）'))
     }
-    const jget = async (p) => asJson(await fetch(API + p, { credentials: 'same-origin' }))
-    const jpost = async (p, body) => asJson(await fetch(API + p, {
-      method: 'POST',
+    const jget = async (p, signal) => asJson(await fetch(API + p, { credentials: 'same-origin', referrerPolicy:'no-referrer', ...(signal?{signal}:{}) }))
+    const jpost = async (p, body, signal) => asJson(await fetch(API + p, {
+      method: 'POST', signal,
       credentials: 'same-origin',
-      headers: { 'content-type': 'application/json' },
+      referrerPolicy:'no-referrer',
+      headers: { 'content-type': 'application/json', 'x-dafeiyu-management-intent':'1' },
       body: JSON.stringify(body || {}),
     }))
 
+    // One read-only binding snapshot shared by all native rows.
+    // The persisted binding, not the title, master switch or active Agent, owns identity.
+    const CHARACTER=API+'/life-character.png'
+    let bindingSnapshot={state:'loading',id:''},bindingFlight=null,bindingTimer=null,bindingEpoch=0
+    const bindingListeners=new Set()
+    const publishBinding=next=>{
+      if(next.state===bindingSnapshot.state&&next.id===bindingSnapshot.id)return
+      bindingSnapshot=next;for(const listener of bindingListeners)listener(next)
+    }
+    const refreshBinding=()=>{
+      if(!bindingListeners.size||bindingFlight)return
+      const epoch=bindingEpoch,controller=new AbortController()
+      bindingFlight=controller
+      const timeout=setTimeout(()=>controller.abort(),10000)
+      Promise.resolve().then(async()=>{
+        const response=await fetch(API+'/main-session?directory=1',{credentials:'same-origin',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal})
+        const data=await response.json()
+        if(epoch!==bindingEpoch)return
+        if(response.status===423&&data?.maintenance===true){publishBinding({state:'maintenance',id:''});return}
+        if(!response.ok||data?.ok!==true||data.directoryProtocol!==4||typeof data.selectedId!=='string')throw Error('binding unavailable')
+        publishBinding({state:'ready',id:data.targetArchived===true?'':data.selectedId})
+      }).catch(()=>{if(epoch===bindingEpoch)publishBinding({state:'unavailable',id:''})}).finally(()=>{
+        clearTimeout(timeout)
+        if(bindingFlight===controller)bindingFlight=null
+        if(epoch===bindingEpoch&&bindingListeners.size)bindingTimer=setTimeout(refreshBinding,4000)
+      })
+    }
+    const invalidateBinding=()=>{
+      bindingEpoch++;clearTimeout(bindingTimer);bindingTimer=null;bindingFlight?.abort();bindingFlight=null
+      publishBinding({state:'loading',id:''});refreshBinding()
+    }
+    function useBoundMainSession(){
+      const [value,setValue]=React.useState(()=>bindingSnapshot)
+      React.useEffect(()=>{
+        const first=!bindingListeners.size;bindingListeners.add(setValue);setValue(bindingSnapshot)
+        if(first)refreshBinding()
+        return ()=>{bindingListeners.delete(setValue);if(!bindingListeners.size)invalidateBinding()}
+      },[])
+      return value
+    }
+    const isMainSession=(binding,sessionId)=>binding.state==='ready'&&!!binding.id&&typeof sessionId==='string'&&sessionId.replace(/^session-/,'')===binding.id
+    const fishImage=(size,alt='')=>h('img',{src:CHARACTER,alt,referrerPolicy:'no-referrer',draggable:false,style:{display:'block',width:size,height:size,objectFit:'contain',flexShrink:0}})
+    function MainSessionMark({sessionId}){
+      const binding=useBoundMainSession()
+      return isMainSession(binding,sessionId)?h('span',{title:'大肥鱼主 Session','aria-label':'大肥鱼主 Session',style:{display:'inline-flex',alignItems:'center',flexShrink:0}},fishImage(24,'大肥鱼主 Session')):null
+    }
+
+    // Official optional sidebar slot. No session creation/navigation or DOM hacks.
+    // Resolve the optional primitive only when the row actually renders.
+    const bindNativeMainSession=async(sessionId)=>{
+      const current=await jget('/main-session?directory=1')
+      if(current?.directoryProtocol!==4||current.nativeBindingAvailable!==true||typeof current.selectedId!=='string')throw Error('当前后端或宿主不支持原生绑定，请使用管理页手动选择。')
+      const result=await jpost('/main-session/bind',{confirm:'BIND_EXISTING_MAIN_SESSION',sessionId,expectedId:current.selectedId})
+      if(result?.ok!==true||result.selectedId!==String(sessionId).replace(/^session-/,''))throw Error('绑定未获确认，请在管理页核对。')
+      if(bindingListeners.size)invalidateBinding()
+      return result
+    }
+    function BindMainSessionMenu({sessionId,useMenuOpenState}){
+      const [menuOpen,setMenuOpen]=useMenuOpenState()
+      const pending=React.useRef(false)
+      const [busy,setBusy]=React.useState(false)
+      const [binding,setBinding]=React.useState(null)
+      // Read fresh when this native menu opens. A failed/old backend never
+      // supplies a misleading bound badge; no list polling or host mutation.
+      React.useEffect(()=>{
+        let active=true
+        if(menuOpen){
+          setBinding(null)
+          jget('/main-session?directory=1').then(data=>{
+            if(active&&data?.directoryProtocol===4&&typeof data.selectedId==='string')setBinding({row:sessionId,selectedId:data.selectedId})
+          }).catch(()=>{})
+        }else setBinding(null)
+        return ()=>{active=false}
+      },[menuOpen,sessionId])
+      const isBound=menuOpen&&binding?.row===sessionId&&typeof sessionId==='string'&&!!sessionId&&binding.selectedId===sessionId.replace(/^session-/,'')
+      let MenuItemButton
+      try{MenuItemButton=require('@deepseek-ai/dsh-client-ui-primitives').MenuItemButton}catch{}
+      const select=async()=>{
+        if(pending.current||isBound||typeof sessionId!=='string'||!sessionId)return
+        pending.current=true;setBusy(true)
+        try{
+          const result=await bindNativeMainSession(sessionId)
+          setMenuOpen(false)
+          window.alert('已设为大肥鱼主 Session。'+(result.targetLive?'':'会话尚未驻留，待 DSH 激活后可同步。')+' 未改变其他设置。')
+        }catch(e){window.alert('主 Session 绑定未确认：'+String(e?.message||e).slice(0,200)+' 可在管理页手动选择。')}
+        finally{pending.current=false;setBusy(false)}
+      }
+      const label=busy?'正在绑定…':isBound?'★ 当前大肥鱼主 Session':'设为大肥鱼主 Session'
+      return MenuItemButton?h(MenuItemButton,{separatorBefore:true,disabled:busy||isBound,onSelect:select},label):h('button',{type:'button',role:'menuitem','data-bd-btn':'',disabled:busy||isBound,onClick:select},label)
+    }
+    // The host's generic tool row prints image metadata, not pixels. Own only
+    // our share tool's card; use the Session-scoped host loader, never a file
+    // path, an attachment ID supplied by model text, or a new HTTP route.
+    function ObservationImage({attachment,loadImage}){
+      const [attempt,retry]=React.useState(0)
+      const [state,setState]=React.useState({status:'loading'})
+      React.useEffect(()=>{
+        let active=true
+        const request={attachment,loadImage,attempt}
+        setState({...request,status:'loading'})
+        Promise.resolve().then(()=>loadImage(attachment)).then(url=>{
+          if(active)setState(typeof url==='string'&&url?{...request,status:'ready',url}:{...request,status:'error'})
+        }).catch(()=>{if(active)setState({...request,status:'error'})})
+        return ()=>{active=false}
+      },[attachment,loadImage,attempt])
+      const current=state.attachment===attachment&&state.loadImage===loadImage&&state.attempt===attempt
+      if(current&&state.status==='error')return h('div',{role:'status'},'图片未能加载。',h('button',{type:'button','data-bd-btn':'',onClick:()=>retry(n=>n+1)},'重试预览'))
+      if(!current||state.status!=='ready')return h('p',{role:'status'},'正在加载已分享的观察图片…')
+      return h('img',{src:state.url,alt:'大肥鱼分享的视频观察图片',style:{display:'block',maxWidth:'100%',maxHeight:'60vh',width:'auto',height:'auto',objectFit:'contain',borderRadius:8},onError:()=>setState(previous=>previous===state?{...state,status:'error',url:undefined}:previous)})
+    }
+    function ObservationShareToolRow({phase,block,callId,loadImage,inspect}){
+      const result=phase==='result'
+      const content=result&&Array.isArray(block?.content)?block.content:[]
+      const images=content.filter(part=>part?.type==='image'&&part.attachment)
+      const attachment=result&&block&&!block.isError&&images.length===1?images[0].attachment:null
+      return h('section',{'data-dafeiyu-observation-share':'',style:{padding:'8px 0',maxWidth:'100%',overflowWrap:'anywhere'}},
+        h('div',{style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}},
+          h('strong',null,'大肥鱼 · 分享观察图片'),
+          typeof inspect==='function'?h('button',{type:'button','data-bd-btn':'',onClick:inspect},'查看工具回执'):null),
+        !result?h('p',{role:'status'},'等待分享结果…'):attachment&&typeof loadImage==='function'?
+          h(ObservationImage,{key:callId+':'+attachment.attachmentId,attachment,loadImage}):
+          h('p',{role:'status'},attachment?'当前客户端未提供会话图片加载能力。':'本次没有可展示的图片。'),
+        result&&content.some(part=>part?.type==='text')?h('details',null,h('summary',null,'分享回执'),
+          h('pre',{style:{whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:'0.85em'}},content.filter(part=>part?.type==='text').map(part=>part.text).join('\n'))):null)
+    }
+    // Host-owned, replayable turn data, independent of collapsed tool rows.
+    // Only the actual root share call and its appended result can contribute.
+    // DSH requires location data.key === definition.kind; a mismatch aborts the entire transcript.
+    const observationShareKey='dafeiyu-observation-shares'
+    const observationShareDefinition={
+      kind:observationShareKey,
+      match(event){
+        if(!Number.isSafeInteger(event?.data?.turn))return null
+        const id=String(event.data.turn)
+        if(event.type==='turn/start')return {id,role:'start'}
+        if(event.type==='tool/call'||event.type==='tool/result'&&event.surfaceOp==='append')return {id,role:'update'}
+        return null
+      },
+      start(_context,{event}){return {turn:event.data.turn,calls:new Map(),images:[]}},
+      update({state},{event}){
+        const data=event.data
+        if(!state||data.turn!==state.turn||!Number.isSafeInteger(data.step))return state
+        const rawId=event.type==='tool/call'?data.callId:data.message?.source?.callId
+        if((typeof rawId!=='string'&&typeof rawId!=='number')||String(rawId)==='')return state
+        const key=JSON.stringify([data.step,String(rawId)])
+        const calls=new Map(state.calls)
+        if(event.type==='tool/call'){
+          if(data.name==='dafeiyu_share_observation')calls.set(key,true)
+          else calls.delete(key)
+          return {...state,calls}
+        }
+        if(event.type!=='tool/result'||event.surfaceOp!=='append'||!calls.delete(key))return state
+        const message=data.message
+        const parts=Array.isArray(message?.content)?message.content.filter(part=>part?.type==='image'):[]
+        const a=parts.length===1?parts[0].attachment:null
+        if(message?.isError===true||!a||typeof a.attachmentId!=='string'||!a.attachmentId||
+          !['image/jpeg','image/png','image/webp','image/gif'].includes(a.mediaType)||
+          ![a.bytes,a.width,a.height].every(n=>Number.isSafeInteger(n)&&n>0))return {...state,calls}
+        // Keep only the host's documented attachment coordinates, never text or URLs.
+        const attachment={attachmentId:a.attachmentId,mediaType:a.mediaType,bytes:a.bytes,width:a.width,height:a.height}
+        if(state.images.some(item=>item.key===key||item.attachment.attachmentId===attachment.attachmentId))return {...state,calls}
+        return {...state,calls,images:[...state.images,{key,attachment}]}
+      },
+      buildLocationData({state},scope,previous){
+        if(scope!=='turn'||!state||!state.images.length)return null
+        if(previous?.kind==='turn'&&previous.turn===state.turn&&previous.key===observationShareKey&&previous.value===state.images)return previous
+        return {kind:'turn',turn:state.turn,key:observationShareKey,value:state.images}
+      },
+    }
+    function registerObservationTurnTail(ctx,slots){
+      const conversation=ctx.uiConversation||(typeof ctx.get==='function'?ctx.get('uiConversation'):undefined)
+      if(typeof conversation?.events?.register!=='function'||typeof conversation?.imageUrl!=='function')return
+      function ObservationTurnTail({turn,sessionId}={}){
+        const loadImage=React.useMemo(()=>attachment=>conversation.imageUrl(sessionId,attachment),[sessionId])
+        const images=turn?.data?.get?.(observationShareKey)
+        if(typeof sessionId!=='string'||!sessionId||!Array.isArray(images)||!images.length)return null
+        return h('section',{'data-dafeiyu-observation-tail':'',style:{display:'flex',flexDirection:'column',gap:10,margin:'10px 0',maxWidth:'100%',minWidth:0}},
+          ...images.map(({key,attachment})=>h('figure',{key:JSON.stringify([sessionId,key,attachment.attachmentId]),style:{margin:0,maxWidth:'100%'}},
+            h(ObservationImage,{attachment,loadImage}),
+            h('figcaption',{style:{fontSize:'0.8em',opacity:0.8,marginTop:5}},'大肥鱼分享的观察图片 · 视频采样画面'))))
+      }
+      ctx.effect(()=>conversation.events.register(observationShareDefinition),'dsh-dafeiyu-life: observation turn data')
+      slots.inject('conversation.chat.turnTail',()=>{
+        // Old chain-style/missing slots must not replace another feature's tail.
+        try{return slots.register({name:'conversation.chat.turnTail',id:'dafeiyu-life.observation-shares'},ObservationTurnTail)}catch{/* original tool card remains */}
+      })
+    }
     const CSS = `
 [data-bd-page]{display:flex;flex-direction:column;gap:18px;padding:2px 2px 8px;max-width:640px;}
     [data-bd-page][data-bd-wide]{max-width:none;width:100%;}
@@ -87,6 +277,9 @@ window.__ModuleLoader__.load({
   background:var(--dsw-alias-bg-layer-4,rgba(128,128,128,.12));color:var(--dsw-alias-label-tertiary,#9aa0a6);}
 [data-bd-msg][data-warn]{color:#f59e0b;}
 [data-bd-msg][data-good]{color:#22c55e;}
+[data-bd-migration-spin]{display:inline-block;width:20px;height:20px;margin-right:10px;border:3px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:middle;animation:bd-migration-rotate .8s linear infinite}
+@keyframes bd-migration-rotate{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){[data-bd-migration-spin]{animation:none}}
 [data-bd-qr]{display:flex;gap:14px;align-items:flex-start;}
 [data-bd-qr] img{width:150px;height:150px;border-radius:8px;background:#fff;padding:6px;}
 [data-bd-pre]{margin:6px 0 0;padding:8px 9px;border-radius:8px;max-height:170px;overflow:auto;font-size:11px;
@@ -164,6 +357,11 @@ window.__ModuleLoader__.load({
 [data-bd-btn]{border-radius:10px;font-weight:650;transition:filter .15s,transform .15s;}
 [data-bd-btn]:not(:disabled):hover{transform:translateY(-1px);}
 [data-bd-btn][data-primary]{background:#187c63;border-color:#187c63;color:#fff;}
+[data-bd-browser-auth]{display:flex;flex-direction:column;gap:10px;padding:13px;border:1px solid rgba(24,124,99,.48);border-radius:12px;background:rgba(24,124,99,.065);margin:4px 0;}
+[data-bd-browser-auth] [data-bd-note]{font-size:12px;line-height:1.65;color:var(--dsw-alias-label-secondary,inherit)}
+[data-bd-browser-recovery]:not([hidden]){display:flex;flex-direction:column;gap:10px}
+[data-bd-browser-auth] [data-bd-label]{font-size:14px;font-weight:750}
+[data-bd-browser-auth] [data-bd-input]{max-width:180px;font-size:14px;letter-spacing:.08em}
 [data-bd-tabs]{border-radius:12px;}
 [data-bd-tab][aria-selected=true]{box-shadow:0 3px 10px rgba(40,88,160,.1);}
 [data-bd-item]{box-shadow:0 5px 18px rgba(26,57,98,.07);border-radius:14px;}
@@ -199,29 +397,60 @@ window.__ModuleLoader__.load({
       // ⭐ 2026-10-19（用户报"没有开关这一项，只能让 ai 帮我开"）：读不到配置时界面只显示"读设置中…"，
       //    用户会以为是开关坏了 ✗ ⇒ 数一下连续失败次数，交给界面把话说清楚（版本太旧 / 没重启 / 读不到）
       const [fails, setFails] = React.useState(0)
+      const [maintenance, setMaintenance] = React.useState(null)
       React.useEffect(() => {
-        let alive = true
+        let alive = true, inFlight = false, controller = null
         const tick = async () => {
+          if (!alive || inFlight) return
+          inFlight = true
+          // Same GET timeout as the management console; no overlapping polls.
+          controller = typeof AbortController==='function'?new AbortController():null
+          const timeout = controller?setTimeout(()=>controller.abort(),120000):null
           try {
-            const d = await jget('/status')
+          try {
+            const d = await jget('/status?view=settings',controller?.signal)
             if (!alive) return
-            if (d && d.ok) { setSt(d); setFails(0) } else setFails((n) => n + 1)
-          } catch { if (alive) setFails((n) => n + 1) }
+            if (d && d.ok) { setSt(d); setFails(0); setMaintenance(null);if(d.disasterOutcome?.verificationComplete===true&&!d.disasterOutcome.acknowledged)void jpost('/disaster-restore/acknowledge',{id:d.disasterOutcome.id}).catch(()=>{}); return }
+          } catch { /* Try the independent maintenance-only endpoint below. */ }
+          if (!alive) return
+          try {
+            const m = await jget('/migration/status',controller?.signal)
+            if (!alive) return
+            if (m?.ok && (m.maintenance || ['completed','cancelled','failed'].includes(m.status))) {
+              setSt(null);setMaintenance(m);setFails(0);return
+            }
+          } catch { /* No maintenance route means a normal startup issue. */ }
+          if (alive) {setMaintenance(null);setFails(n=>n+1)}
+          } finally { if(timeout!==null)clearTimeout(timeout);controller=null;inFlight=false }
         }
         tick()
-        const t = setInterval(tick, intervalMs || 5000)
-        return () => { alive = false; clearInterval(t) }
+        const t = setInterval(tick, 2500)
+        return () => { alive = false; clearInterval(t);controller?.abort() }
       }, [intervalMs])
-      return [st, setSt, fails]
+      return [st, setSt, fails, maintenance, setMaintenance]
     }
 
     /* ────────────── 设置页正文 ────────────── */
 
     function Panel() {
-      const [st, setSt, fails] = useStatus(5000)
+      const [st, setSt, fails, maintenance, setMaintenance] = useStatus(5000)
       const [busy, setBusy] = React.useState('')
+      const [pendingIdentity,setPendingIdentity]=React.useState(null)
+      const pendingRestoreUid=st?.account?.restoreReview?st.account.pendingUid:''
+      React.useEffect(()=>{let live=true;setPendingIdentity(null);if(pendingRestoreUid)void jpost('/account/pending-identity',{uid:pendingRestoreUid}).then(p=>{if(live&&p?.ok===true&&p.uid===pendingRestoreUid)setPendingIdentity(p)}).catch(()=>{});return()=>{live=false}},[pendingRestoreUid])
       const [msg, setMsg] = React.useState('')
       const [manageError, setManageError] = React.useState('')
+      const [manageBrowser,setManageBrowser] = React.useState(null)
+      const [pairCode,setPairCode] = React.useState('')
+      const [pairBusy,setPairBusy] = React.useState(false)
+      const [pairResult,setPairResult] = React.useState('')
+      const pairPending=React.useRef(false)
+      const pairAbort=React.useRef(null)
+      const manageOpenAbort=React.useRef(null)
+      const [manageOpening,setManageOpening]=React.useState(false)
+      const [manageNotice,setManageNotice]=React.useState('')
+      const [browserAuthExpanded,setBrowserAuthExpanded]=React.useState(false)
+      React.useEffect(()=>()=>{pairAbort.current?.abort();manageOpenAbort.current?.abort()},[])
       const [msgTone, setMsgTone] = React.useState('')
       const [kws, setKws] = React.useState(null)
       const [favFolders, setFavFolders] = React.useState(null)   // 收藏夹列表（下拉用，null = 还没读）
@@ -339,55 +568,222 @@ window.__ModuleLoader__.load({
         setRunNote(text ? { t: text, tone: tone || '' } : null)   // ⭐ 同时镜像到顶部，免得提示掉到页面最底下看不见
       }
 
-      // DSH Mobile 是手机上运行的已配对 HTTPS WebView，实际业务仍在电脑端。
-      // 后台调用系统浏览器只会在电脑上打开页面，不能作为手机的管理入口。
-      // 始终使用当前 WebView 的同源路径；不要从 Host 推断、拼接或返回本机地址。
-      const onOpenManage = async (tab = '', anchor = '') => {
-        setManageError('')
+      // Official login links confer full Host owner access. Read only on an
+      // explicit Desktop open action; never put the link into React state, plugin
+      // API responses, logs, clipboard, management URL or persistent storage.
+      const openExternalManagementLink = href => {
+        const link=document.createElement('a');link.href=href;link.target='_blank';link.rel='noopener noreferrer';link.referrerPolicy='no-referrer';link.hidden=true
+        document.body.appendChild(link);try{link.click()}finally{link.remove()}
+      }
+      const tryOfficialBrowserLogin = async (origin, signal, fragment = '') => {
+        try {
+          const raw=await pairingRpc('loginUrl',{},AbortSignal.any([signal,AbortSignal.timeout(4000)]))
+          signal.throwIfAborted()
+          if(typeof raw!=='string'||raw.length>8192)return false
+          const login=new URL(raw)
+          // Do not rewrite a credential for another authority, accept extra
+          // query parameters, or forward it to a custom/plugin route.
+          if(login.origin!==origin||login.pathname!=='/'||login.username||login.password||login.hash||login.searchParams.getAll('token').length!==1||!login.searchParams.get('token')||Array.from(login.searchParams.keys()).length!==1)return false
+          if(fragment)login.hash=fragment // presentation only, not a new token endpoint
+          openExternalManagementLink(login.href)
+          return true
+        }catch {return false} // never surface a credential-bearing exception
+      }
+      const waitForBrowserProbe = async (probeId, signal) => {
+        // Poll only the owner-side status of this explicit launch, never the
+        // browser cookie from Desktop. A report cannot grant any permission.
+        for(let i=0;i<90;i++){
+          signal.throwIfAborted()
+          const r=await jpost('/open',{what:'manage',external:true,probeId},signal)
+          if(r?.ok!==true||r.state!=='pending')return r?.ok===true?r.state:'unavailable'
+          await new Promise((resolve,reject)=>{
+            const stop=()=>{clearTimeout(timer);reject(signal.reason)}
+            const timer=setTimeout(()=>{signal.removeEventListener('abort',stop);resolve()},500)
+            signal.addEventListener('abort',stop,{once:true})
+            if(signal.aborted)stop()
+          })
+        }
+        return 'unavailable'
+      }
+      // Desktop opens a clean external launcher; mobile/web keep their authenticated carrier.
+      // The optional internal fallback is explicit, never silently replaces the chat window.
+      const onOpenManage = async (tab = '', anchor = '', inside = false) => {
+        if(manageOpenAbort.current)return
+        const controller=new AbortController();manageOpenAbort.current=controller;setManageOpening(true)
+        let timeout=setTimeout(()=>controller.abort(),12000)
+        setManageError('');setPairResult('');setManageNotice('')
         try {
           const safeTab = ['firststart', 'models', 'home', 'life', 'life-agent'].includes(tab) ? tab : ''
           const safeAnchor=safeTab==='firststart'&&anchor==='fs-deps-card'?'fs-deps-card':''
-          const ua = String(window.navigator?.userAgent || '')
-          const smallTouch = Number(window.navigator?.maxTouchPoints || 0) > 0 &&
-            Number(window.innerWidth || 1024) <= 900
-          const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || smallTouch
-          if (!isMobile) {
-            const result = await jpost('/open', {what: 'manage', tab: safeTab, anchor: safeAnchor})
-            if (result?.ok !== true) throw new Error(result?.error || '宿主没有确认打开管理中心')
-            return
-          }
-
-          // 通过 DSH Mobile 同源 HTTPS 入口时，配对、TLS 和代理 CSRF 校验由网关执行。
-          // 非 HTTP(S)（例如不带已配对网关的私有 scheme）不可跳转 127.0.0.1。
-          if (!/^https?:$/i.test(String(window.location?.protocol || '')))
-            throw new Error('当前不是 DSH Mobile 的 HTTP(S) 配对页面；请在已配对设备内打开 DSH')
+          const protocol=String(window.location?.protocol||'')
+          const desktop=protocol==='dsh-app:'&&window.location?.host==='app'
+          if (!desktop&&!/^https?:$/i.test(protocol))
+            throw new Error('当前不是受支持的 DSH Desktop 或 HTTP(S) 登录/配对页面')
           const path = '/api/bili-duty/manage' + (safeTab ? '?tab=' + encodeURIComponent(safeTab) : '')
-          const probe = await fetch(path, {credentials: 'same-origin', redirect: 'follow'})
+          const probe = await fetch(path, {credentials: 'same-origin', redirect: 'manual', cache:'no-store', referrerPolicy:'no-referrer',signal:controller.signal})
+          controller.signal.throwIfAborted()
           if (!probe.ok) {
-            let reason = ''
-            try {const json = await probe.json();if (typeof json?.error === 'string') reason = json.error.slice(0, 120)} catch {}
-            throw new Error('HTTP ' + probe.status + (reason ? '：' + reason : '：管理页面被当前移动通道拒绝'))
+            const reason=({401:'DSH 宿主尚未登录；无需重新扫码 B站',403:'当前来源或主人权限被拒绝',503:'宿主认证服务暂不可用'})[probe.status]||'没有获得管理中心页面，请检查插件是否已加载'
+            throw new Error('HTTP '+probe.status+'：'+reason)
           }
           if (!/text\/html/i.test(String(probe.headers?.get?.('content-type') || '')))
-            throw new Error('移动网关未返回管理中心 HTML 页面')
-          // 代理或认证层可能在返回 200 后显示通用登录页；必须确认响应来自本插件。
+            throw new Error('宿主未返回管理中心 HTML 页面')
           let isManage = probe.headers?.get?.('x-dafeiyu-management') === '1'
           if (!isManage && typeof probe.text === 'function') {
             const html = await probe.text()
             isManage = html.includes('<meta name="dafeiyu-management" content="1">')
           }
-          if (!isManage) throw new Error('移动访问通道返回的不是大肥鱼管理中心；请检查配对登录状态')
-          // 同一个已配对 HTTPS Origin 打开，不触发电脑浏览器、不暴露独立管理端口。
-          window.location.assign(path+(safeAnchor?'#'+safeAnchor:''))
+          if (!isManage) throw new Error('当前访问通道返回的不是大肥鱼管理中心；请检查 DSH 登录或配对状态')
+          controller.signal.throwIfAborted()
+          const target=path+(safeAnchor?'#'+safeAnchor:'')
+          // Presentation-only marker: same-tab navigation needs a route back.
+          const insideTarget=path+(safeTab?'&':'?')+'inside=1'+(safeAnchor?'#'+safeAnchor:'')
+          if(desktop&&!inside){
+            const result=await jpost('/open',{what:'manage',tab:safeTab,anchor:safeAnchor,external:true,browserProbe:true},controller.signal)
+            controller.signal.throwIfAborted()
+            const external=new URL(result.url)
+            if(result.ok!==true||result.openIn!=='external-browser'||result.path!==target||!['http:','https:'].includes(external.protocol)||!['127.0.0.1','localhost','[::1]'].includes(external.hostname)||external.username||external.password||external.pathname+external.search+external.hash!==target.replace('/manage','/browser'))throw Error('未取得可信本机浏览器入口')
+            pairAbort.current?.abort();setPairCode('');setPairResult('');setManageBrowser({origin:external.origin,tab:safeTab,anchor:safeAnchor})
+            // Browser first: the existing cookie is only visible to that browser.
+            // Official login stays at the Host root; an index handoff may reuse the same tab.
+            const probeId=typeof result.probeId==='string'&&/^[a-f0-9-]{36}$/i.test(result.probeId)?result.probeId:''
+            if(probeId){external.searchParams.set('probe',probeId);external.searchParams.set('hold','1')}
+            // On a new Host authority (Desktop normally allocates a new port),
+            // use the official login URL once. Its fragment survives the 303
+            // to the authenticated index and immediately navigates the same tab.
+            // Known working authority still probes existing browser cookies first.
+            const handoffFragment=()=>{
+              const fragment=new URLSearchParams({ 'dafeiyu-manage':'1',probe:probeId })
+              if(safeTab)fragment.set('tab',safeTab)
+              if(safeAnchor)fragment.set('anchor',safeAnchor)
+              return fragment.toString()
+            }
+            let direct=false
+            if(probeId&&result.singleTab===true&&manageBrowserReadyOrigin.current!==external.origin){
+              direct=await tryOfficialBrowserLogin(external.origin,controller.signal,handoffFragment())
+            }
+            if(!direct)openExternalManagementLink(external.href)
+            setManageNotice(direct?'正在通过 DSH 官方授权进入同一管理中心标签…':'正在检查浏览器授权…')
+            if(probeId){
+              clearTimeout(timeout);timeout=setTimeout(()=>controller.abort(),60000)
+              let state='unavailable'
+              try{state=await waitForBrowserProbe(probeId,controller.signal)}catch{/* clean browser guide remains available */}
+              if(controller.signal.aborted)return
+              if(state==='needs-login'&&!direct){
+                // An expired cookie on a known authority still uses the official
+                // index handoff when supported. Do not open a third manager tab.
+                const handoff=result.singleTab===true
+                if(await tryOfficialBrowserLogin(external.origin,controller.signal,handoff?handoffFragment():undefined)){
+                  direct=handoff
+                  setManageNotice('DSH 授权已打开，正在等待浏览器完成登录…')
+                  try{state=await waitForBrowserProbe(probeId,controller.signal)}catch{state='unavailable'}
+                }else state='unavailable'
+              }
+              if(controller.signal.aborted)return
+              if(state==='ready'||state==='ready-in-place'){
+                // A first-probe owner response navigates the original tab.
+                // After the root exchange, keep the existing last-open fallback.
+                if(state==='ready'&&!direct)openExternalManagementLink(new URL(target,external.origin).href)
+                manageBrowserReadyOrigin.current=external.origin
+                setManageNotice('授权成功，已打开大肥鱼管理中心。')
+                return
+              }
+            }
+            if(!controller.signal.aborted){setBrowserAuthExpanded(true);setManageNotice('自动授权未完成，请按下方指引手动配对。')}
+          }else if(desktop){
+            // Main-frame navigation preserves the official Desktop bridge. A
+            // no-referrer link avoids forwarding the private scheme as Referer.
+            const link=document.createElement('a');link.href=insideTarget;link.target='_self';link.rel='noreferrer';link.referrerPolicy='no-referrer';link.hidden=true
+            document.body.appendChild(link);try{link.click()}finally{link.remove()}
+          }else window.location.assign(insideTarget)
         } catch (e) {
-          const detail = String(e?.message || e)
-          const message = '打开管理中心失败：' + detail +
-            '。请确认手机已通过 DSH Mobile 配对并连接到电脑；不要直接将电脑本机 DSH 端口暴露到公网。'
-          setManageError(message)
-          say(message, 'warn')
-        }
+          const message = '打开管理中心失败：' + (controller.signal.aborted?'请求已取消或超时':String(e?.message || e)) +
+            '。请在当前 DSH 内重新登录或重启；手机请检查配对，不要直接将电脑本机 DSH 端口暴露到公网。'
+          setManageError(message);setBrowserAuthExpanded(true);say(message, 'warn')
+        } finally {clearTimeout(timeout);manageOpenAbort.current=null;setManageOpening(false)}
       }
 
+
+      // First-time authorization can start directly at the official Host root.
+      // Derive it only from the authenticated, validated local /open response.
+      const onOpenBrowserLogin = async () => {
+        setManageError('')
+        try {
+          if(window.location?.protocol!=='dsh-app:'||window.location?.host!=='app')throw Error('请在本机 DSH 原生设置中打开登录页')
+          const result=await jpost('/open',{what:'manage',external:true})
+          const external=new URL(result.url)
+          if(result.ok!==true||result.openIn!=='external-browser'||result.path!=='/api/bili-duty/manage'||!['http:','https:'].includes(external.protocol)||!['127.0.0.1','localhost','[::1]'].includes(external.hostname)||external.username||external.password||external.pathname!=='/api/bili-duty/browser'||external.search||external.hash)throw Error('未取得可信本机浏览器入口')
+          const login=new URL('/',external.origin)
+          const link=document.createElement('a');link.href=login.href;link.target='_blank';link.rel='noopener noreferrer';link.referrerPolicy='no-referrer';link.hidden=true
+          document.body.appendChild(link);try{link.click()}finally{link.remove()}
+        }catch(e){setManageError('打开 DSH 官方登录页失败：'+String(e?.message||e).slice(0,160))}
+      }
+
+      // Alpha's official HTTP Remote wire contract. Desktop hides the Remote settings
+      // component; the already authenticated same-origin bridge is independent of it.
+      // No synthesized identity, generic RPC proxy or retry of a decision. The
+      // official loginUrl response is handled only by tryOfficialBrowserLogin.
+      const pairingRpc = async (method, args, signal) => {
+        if(window.location?.protocol!=='dsh-app:'||window.location?.host!=='app')throw Error('请在本机 DSH 原生设置中批准浏览器登录')
+        if(!['loginUrl','pairingRequests','decidePairing'].includes(method))throw Error('未知配对操作')
+        signal.throwIfAborted()
+        const endpoint='remoteConnection/'+method
+        const rpcId=crypto.randomUUID()
+        const res=await fetch('/api/'+endpoint,{method:'POST',credentials:'same-origin',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',headers:{'content-type':'application/json'},body:JSON.stringify({type:'client-request',rpcId,method:endpoint,payload:{args}}),signal})
+        signal.throwIfAborted()
+        if(!res.ok)throw Error(({401:'DSH 原生会话未认证',403:'宿主拒绝当前主人权限或请求来源',404:'当前宿主未提供浏览器配对接口（旧版无需配对时请直接打开）',503:'宿主认证服务暂不可用'})[res.status]||'宿主配对接口 HTTP '+res.status)
+        if(!/application\/json/i.test(res.headers.get('content-type')||''))throw Error('宿主未返回配对 RPC 响应')
+        const reply=await res.json()
+        signal.throwIfAborted()
+        if(reply?.type!=='server-response'||reply.rpcId!==rpcId||typeof reply.result?.ok!=='boolean')throw Error('宿主配对响应格式不匹配')
+        if(reply.result.ok!==true){
+          const reason=reply.result.error?.code
+          throw Error(reason==='remote-connection/owner-required'||reason==='remote-access/denied'?'宿主拒绝主人权限':typeof reason==='string'&&/^[a-z0-9/-]{1,80}$/.test(reason)?'宿主配对接口拒绝（'+reason+'）':'宿主配对接口拒绝')
+        }
+        return reply.result.value
+      }
+      // Request list and decision stay on the official authenticated Remote.
+      // The human compares the code; never approve automatically, or pass a token.
+      const approveBrowser = async () => {
+        if(pairPending.current)return
+        const code=pairCode.trim().replace(/\s+/g,'').toUpperCase()
+        if(!/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$/.test(code)){
+          setPairResult('');setManageError('请输入浏览器「配对此设备」显示的八位配对码（可含空格）。');return
+        }
+        pairPending.current=true;setPairBusy(true);setManageError('');setPairResult('');setManageNotice('')
+        const controller=new AbortController();pairAbort.current=controller
+        const timer=setTimeout(()=>controller.abort(),10000)
+        try{
+          // Resolve the current authority even after leaving/reopening settings.
+          // Only an authenticated /open response supplies this origin.
+          const result=await jpost('/open',{what:'manage',external:true})
+          const external=new URL(result.url)
+          if(result.ok!==true||result.openIn!=='external-browser'||result.path!=='/api/bili-duty/manage'||!['http:','https:'].includes(external.protocol)||!['127.0.0.1','localhost','[::1]'].includes(external.hostname)||external.username||external.password||external.pathname!=='/api/bili-duty/browser'||external.search||external.hash)throw Error('未取得可信本机浏览器入口')
+          controller.signal.throwIfAborted()
+          const listed=await pairingRpc('pairingRequests',{},controller.signal)
+          if(!Array.isArray(listed?.requests))throw Error('无法读取宿主配对申请')
+          const matches=listed.requests.filter(row=>typeof row?.id==='string'&&row.id.length>0&&row.code===code&&row.authority===external.origin&&Number.isFinite(row.expiresInMs)&&row.expiresInMs>0)
+          if(matches.length!==1)throw Error('未找到唯一有效的本机配对码；请在浏览器重新申请后核对八位码')
+          controller.signal.throwIfAborted()
+          const approved=await pairingRpc('decidePairing',{id:matches[0].id,decision:'allow'},controller.signal)
+          if(approved!=='approved')throw Error('宿主尚未确认配对，请核对浏览器状态')
+          if(!controller.signal.aborted){setPairCode('');setPairResult('DSH 已批准。请回到浏览器等待登录完成，再点击本设置页的「打开管理中心」（使用同一浏览器）。若已打开管理中心引导页，也可点击「重新检查登录状态」。')}
+        }catch(e){if(!controller.signal.aborted)setManageError('浏览器配对未确认：'+String(e?.message||e).slice(0,160));else setManageError('配对结果尚未确认，请先核对浏览器状态。')}
+        finally{clearTimeout(timer);pairAbort.current=null;pairPending.current=false;setPairBusy(false)}
+      }
+      const browserRecovery=({statusPending=false}={})=>window.location?.protocol==='dsh-app:'&&window.location?.host==='app'?h('div',{'data-bd-browser-auth':'','aria-label':'管理中心浏览器授权'},
+        statusPending?h('div',{'data-bd-row':''},h('button',{'data-bd-btn':'','data-primary':'',disabled:manageOpening,onClick:()=>onOpenManage()},manageOpening?'正在打开…':'在独立浏览器中打开管理中心 ↗')):null,
+        manageNotice?h('div',{'data-bd-note':'',role:'status'},manageNotice):null,
+        pairResult?h('div',{'data-bd-msg':'','data-good':'',role:'status'},pairResult):null,
+        manageError?h('div',{'data-bd-msg':'','data-warn':'',role:'alert'},manageError):null,
+        h('button',{'data-bd-btn':'',type:'button','aria-expanded':browserAuthExpanded,onClick:()=>setBrowserAuthExpanded(v=>!v)},(browserAuthExpanded?'▾ ':'▸ ')+'浏览器授权与故障恢复'),
+        h('div',{'data-bd-browser-recovery':'',hidden:!browserAuthExpanded},
+        h('div',{'data-bd-note':''},'① 仅在管理中心自动授权失败时打开 DSH 官方登录页，选择「配对此设备」。已经登录的浏览器无需重复授权。'),
+        h('div',{'data-bd-row':''},h('button',{'data-bd-btn':'',type:'button',onClick:onOpenBrowserLogin},'打开 DSH 官方登录页 ↗')),
+        h('div',{'data-bd-note':''},'② 看到八位配对码后，回到这里输入并批准（不用找 DSH 的远程连接设置，也不用另一台设备）。'),
+        h('div',{'data-bd-row':''},h('input',{'data-bd-input':'','aria-label':'八位浏览器配对码',autoComplete:'off',spellCheck:false,value:pairCode,maxLength:16,placeholder:'如 ABCD EFGH',onChange:e=>{setPairCode(e.target.value);setPairResult('');setManageError('')}}),h('button',{'data-bd-btn':'','data-primary':'',disabled:pairBusy||!pairCode.trim(),onClick:approveBrowser},pairBusy?'正在核对…':'核对并批准浏览器登录')),
+        h('div',{'data-bd-note':''},'③ 登录成功后，点击「打开管理中心」。仅批准自己的请求；授权后，浏览器也能访问完整的 DSH 功能，无需重新登录 B站。'),
+        h('div',{'data-bd-row':''},h('button',{'data-bd-btn':'',onClick:()=>onOpenManage(manageBrowser?.tab||(st?.onboarding&&!(st.onboarding.welcomeCompleted??st.onboarding.completed)?'firststart':''),manageBrowser?.anchor||'',true)},'在 DSH 内打开管理中心'),h('span',{'data-bd-note':''},'浏览器暂时无法登录时使用；页面顶部可返回 DSH 主界面。')))):null
 
       const patch = async (p, what) => {
         setBusy(JSON.stringify(p))
@@ -560,16 +956,19 @@ window.__ModuleLoader__.load({
           if (!r.qr) { setLoginTone('warn'); setLoginState('没画出二维码 —— 先点上面的「重装依赖」（venv 里要有 qrcode）') }
           else setLoginState('用手机 B站 扫这张码')
           if (loginTimer.current) { clearInterval(loginTimer.current); loginTimer.current = null }   // 重复点：先把上一轮停掉
-          let n = 0
+          let n = 0, polling=false
           const stop = () => { clearInterval(timer); if (loginTimer.current === timer) loginTimer.current = null }
           const timer = setInterval(async () => {
             if (!alive.current) { stop(); return }        // 已经切走设置页了：别再问、别再 setState
-            n += 1
+            if(polling)return
+            polling=true;n += 1
             try {
               const p = await jpost('/login/poll', { key: r.key })
+              if(!alive.current||loginTimer.current!==timer)return
               if (p?.state === 'staged') {
                 stop(); setLogin(null)
-                setLoginTone('warn'); setLoginState('扫码成功但尚未启用：请进入管理中心「B站视频探索 → 鱼鱼的身份与 B站账号」，确认 UID 并在线核验。换号后需重启 DSH。')
+                setLoginTone('warn'); setLoginState('扫码成功但尚未启用：请确认待绑定 UID 并在线核验。换号后需重启 DSH。')
+                try{const account=await jget('/account/status');if(alive.current)setSt(old=>({...old,account}))}catch{}
               } else if (p?.state === 'scanned') { setLoginTone(''); setLoginState('扫到了，请在手机上确认') }
               else if (p?.state === 'expired') { stop(); setLogin(null); setLoginTone('warn'); setLoginState('二维码过期了，再点一次「扫码登录」') }
               // ⚠️ 扫码成功但响应里没有 SESSDATA 时服务端回 state='unknown'：原来没这个分支
@@ -580,11 +979,69 @@ window.__ModuleLoader__.load({
               }
               else { setLoginTone(''); setLoginState('等扫码…') }
             } catch { /* 抖动就下次再问 */ }
-            if (n > 90) { stop(); setLogin(null); setLoginTone('warn'); setLoginState('超时了，再点一次「扫码登录」') }
+            finally{polling=false}
+            if (loginTimer.current===timer&&n > 90) { stop(); setLogin(null); setLoginTone('warn'); setLoginState('超时了，再点一次「扫码登录」') }
           }, 2000)
           loginTimer.current = timer
         } catch (e) { setLoginTone('warn'); setLoginState(String(e?.message ?? e)) }
         finally { setBusy('') }
+      }
+
+      // Authenticated native settings recovery, independent of the external
+      // management browser. Reuse the exact existing explicit account gates.
+      const recoverAccount = async (action) => {
+        setBusy('account-recovery');setLoginTone('');setLoginState('正在核验账号状态…')
+        try {
+          const a=await jget('/account/status')
+          if(a?.ok!==true)throw Error('无法读取账号状态')
+          let result
+          if(action==='confirm'){
+            if(!a.pendingUid)throw Error('没有待确认的扫码账号')
+            if(!window.confirm('在线核验并绑定 UID '+a.pendingUid+'？'+(a.activeUid===a.pendingUid&&!a.restartRequired?'同账号续登无需重启；已有授权复核要求仍保留。':'账号运行目录需重新初始化时请重启 DSH；旧账号任务不会自动转移。'))){setLoginState('已取消确认');return}
+            result=await jpost('/account/confirm',{uid:a.pendingUid})
+            if(result?.ok!==true||result.verifiedUid!==a.pendingUid)throw Error('未获得账号绑定确认')
+          }else if(action==='cancel'){
+            if(!a.pendingUid||!window.confirm('取消待确认的扫码凭证？原账号不变。')){setLoginState('未取消扫码');return}
+            result=await jpost('/account/cancel',{})
+            if(result?.ok!==true)throw Error('未获得取消确认')
+          }else if(action==='resume'){
+            if(!a.activeUid||a.credentialUid!==a.activeUid)throw Error('没有匹配的登录凭据，请先扫码登录')
+            if(a.restartRequired||!a.reviewRequired)throw Error('请按实际账号状态继续')
+            if(!window.confirm('仅在已复核 UID '+a.activeUid+' 的私信、评论、发布授权后才恢复；无法复核请取消并保持冻结。旧账号任务不会转移。本操作不修改授权。确认恢复？')){setLoginState('保持冻结');return}
+            result=await jpost('/account/resume',{uid:a.activeUid})
+            if(result?.ok!==true||result.blocked!==false)throw Error('账号仍处于安全冻结状态')
+          }else if(action==='verify'){
+            if(a.blocked)throw Error('请先完成账号确认、重启和权限复核')
+            result=await jpost('/onboarding/bili/verify',{})
+            if(result?.biliVerified!==true)throw Error('首次设置尚未确认 B站验证成功')
+          }
+          const fresh=await jget('/account/status')
+          if(action==='refresh'&&fresh.restoreReview&&fresh.pendingUid){try{const proof=await jpost('/account/pending-identity',{uid:fresh.pendingUid});if(proof?.ok&&proof.uid===fresh.pendingUid)setPendingIdentity(proof)}catch{setPendingIdentity(null)}}
+          setSt(old=>({...old,account:fresh,...(action==='verify'?{onboarding:result}:{})}))
+          setLoginTone(fresh.blocked?'warn':'good')
+          setLoginState(fresh.restartRequired?'已绑定，请完全退出并重启 DSH 后复核授权。':fresh.blocked?'账号仍处于冻结状态，请按下方提示继续。':'账号绑定已就绪；首次设置的 B站验证及其他必需项目请按状态完成。')
+        }catch(e){setLoginTone('warn');setLoginState(String(e?.message||e))}
+        finally{setBusy('')}
+      }
+      const nativeAccountRecovery = () => {
+        const a=st?.account
+        if(!a||(!a.blocked&&st?.onboarding?.biliVerified===true))return null
+        const canResume=Boolean(a.activeUid&&a.credentialUid===a.activeUid&&a.reviewRequired&&!a.restartRequired&&!a.pendingUid)
+        const labels={unbound:'尚未绑定','credential-missing':'缺少凭证','uid-mismatch':'身份不匹配','login-staged':'登录待确认','restart-required':'必须重启 DSH','review-required':'等待权限复核','restore-review-required':'恢复后等待权限复核',ready:'账号已就绪'}
+        return h('div',{'data-bd-sec':'',style:{border:'1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.24))',borderRadius:'12px',padding:'12px'}},
+          h('div',{'data-bd-label':''},'B站账号安全恢复 · 管理中心打不开时可在此操作'),
+          h('div',{'data-bd-note':''},(a.restoreReview&&a.pendingUid?'恢复待确认账号 UID '+a.pendingUid+' · 昵称：'+(pendingIdentity?.uid===a.pendingUid&&pendingIdentity.username||'未在线核验')+'。可继续使用此账号，或直接重新扫码。 ':a.restoreReview&&canResume?'无需再次扫码或重启；在线核验并复核授权。 ':'')+'状态：'+(labels[a.reason]||a.reason)+' · 当前 UID：'+(a.activeUid||'未绑定')+' · 待确认 UID：'+(a.pendingUid||'无')),
+          h('div',{'data-bd-row':''},
+            a.pendingUid?h('button',{'data-bd-btn':'',disabled:!!busy||!!login,onClick:()=>recoverAccount('confirm')},(a.restoreReview?'继续使用此账号 · UID ':'核验并确认 UID ')+a.pendingUid):null,
+            a.pendingUid?h('button',{'data-bd-btn':'',disabled:!!busy||!!login,onClick:()=>recoverAccount('cancel')},'取消待确认扫码'):null,
+            canResume?h('button',{'data-bd-btn':'',disabled:!!busy,onClick:()=>recoverAccount('resume')},'已复核权限，恢复账号'):null,
+            a.blocked&&(!a.pendingUid||a.restoreReview)&&!a.restartRequired&&(!canResume||a.restoreReview)&&st.venvReady?h('button',{'data-bd-btn':'',disabled:!!busy||!!login,onClick:onLoginStart},'重新扫码登录'):null,
+            !a.blocked&&st?.onboarding?.biliVerified!==true?h('button',{'data-bd-btn':'',disabled:!!busy,onClick:()=>recoverAccount('verify')},'验证 B站登录'):null,
+            h('button',{'data-bd-btn':'',disabled:!!busy,onClick:()=>recoverAccount('refresh')},'刷新账号状态')),
+          login?.qr?h('img',{src:login.qr,alt:'B站登录二维码',style:{width:'180px',maxWidth:'100%'}}):null,
+          loginState?h('div',{'data-bd-note':'',role:'status',style:{color:loginTone==='warn'?'#c74351':undefined}},loginState):null,
+          a.restartRequired?h('div',{'data-bd-note':''},'请完全退出并重新启动 DSH，再返回本页。重启不会自动解除授权冻结。'):null,
+          a.blocked&&!st.venvReady?h('div',{'data-bd-note':''},'扫码需要主依赖就绪；已暂存的账号仍可尝试在线核验。'):null)
       }
 
       const onFavToday = async () => {
@@ -605,46 +1062,50 @@ window.__ModuleLoader__.load({
         await patch({ keywords: list, clear: list.length ? [] : ['keywords'] }, '主人额外关注词')
       }
 
+      if (maintenance && !cfg) {
+        const pending=maintenance.status==='waiting'||maintenance.status==='running'
+        const restoring=maintenance.kind==='restore',label=restoring?(maintenance.scope==='memory'?'人生记忆回退':'灾难恢复'):({python:'Python 包管理缓存',model:'模型与视觉缓存',memory:'Life 记忆'})[maintenance.domain]||'数据'
+        const cancel=async()=>{
+          if(!pending||maintenance.cancelRequested||(restoring&&!maintenance.canCancel))return
+          if(!window.confirm(restoring?'停止恢复？离线助手将在最终切换前安全结算，保留原资料。':'取消这次迁移？系统只会请求安全停止，不删除旧数据或强制切换目录。'))return
+          setBusy('migration-cancel')
+          try {
+            await jpost('/migration/cancel',{jobId:maintenance.id,confirm:true})
+            setMaintenance(old=>({...old,cancelRequested:true}))
+            setMsg('取消请求已提交，等待离线助手安全结算')
+          }catch(e){setMsg('取消请求失败：'+String(e?.message||e))}
+          finally{setBusy('')}
+        }
+        return h('div',{'data-bd-page':'','data-bd-sec':'',role:'status','aria-live':'polite'},
+          h('div',{'data-bd-msg':'',style:{padding:'16px',borderRadius:'12px'}},
+            pending?h('span',{'data-bd-migration-spin':'','aria-hidden':'true'}):null,
+            h('strong',null,label+' · '+(restoring?(pending?(maintenance.status==='waiting'?'等待原进程退出':'正在恢复肥鱼资料'):maintenance.status==='completed'?'恢复完成':maintenance.status==='cancelled'?'预约已取消':'恢复已停止'):(pending?'正在安全迁移':maintenance.status==='completed'?'迁移完成':maintenance.status==='cancelled'?'已安全取消':'迁移已停止'))),
+            h('div',{'data-bd-note':'',style:{marginTop:'12px'}},pending?
+              maintenance.cancelRequested?'已请求取消，正在等待安全检查点结算。':
+              (restoring?'DSH 处于恢复维护模式：总开关锁定关闭，业务模块暂停。'+(maintenance.recoveryUncertain?'恢复事务结算无法核验；请保留原件及冻结记录。':maintenance.reason||(maintenance.stages||[]).find(x=>x.state==='active')?.label||'')+' · ':'DSH 处于迁移维护模式：业务模块暂停，进度每约 2.5 秒自动刷新。')+(maintenance.status==='waiting'?'当前仍在等待旧进程退出。':restoring?'根据离线助手的真实状态自动刷新。':'正在复制或验证数据。'):
+              restoring&&maintenance.recoveryUncertain?'恢复事务未能核验；保留原件及冻结记录，请勿强行启动。':(maintenance.reason||'当前维护已结算。')+(restoring?' 请重新启动 DSH，核验后可手动打开总开关。':' 请重新启动 DSH，恢复完整插件。')),
+            restoring&&Array.isArray(maintenance.stages)?h('div',{'aria-label':'实际恢复阶段',style:{marginTop:'16px',display:'grid',gap:'8px'}},...maintenance.stages.map(stage=>h('div',{key:stage.id,style:{display:'flex',alignItems:'center',gap:'12px',justifyContent:'space-between',padding:'6px 0',fontWeight:stage.state==='active'?600:400}},h('span',null,stage.label),h('span',{'data-bd-note':''},({done:'完成',active:'执行中',pending:'等待',failed:'未通过',cancelled:'已取消',skipped:'未执行',unknown:'未核验'})[stage.state]||'未核验')))):null,
+            h('div',{'data-bd-row':'',style:{marginTop:'12px'}},
+              pending?h('button',{type:'button','data-bd-btn':'',disabled:!!maintenance.cancelRequested||busy==='migration-cancel'||(restoring&&!maintenance.canCancel),onClick:cancel},
+                maintenance.cancelRequested?'等待安全取消…':restoring?(maintenance.status==='waiting'?'后悔 · 取消预约':'后悔 · 停止恢复'):'取消迁移'):null,
+              h('button',{type:'button','data-bd-btn':'',onClick:()=>onOpenManage('','',true)},restoring?'查看维护状态 ↗':'查看迁移等待页 ↗'),restoring&&maintenance.offlineStatusPath?h('button',{type:'button','data-bd-btn':'',onClick:async()=>{try{const r=await jpost('/migration/open-status',{});if(!r?.ok)throw Error('无法打开');setMsg('已请求打开独立恢复助手。恢复完成前请完全退出 DSH。')}catch{setMsg('请用资源管理器打开下方离线进度文件。')}}},'打开独立恢复助手 ↗'):null),
+            h('div',{'data-bd-note':'',style:{marginTop:'10px'}},restoring?('原目录整体保留供回退。最终切换前可请求安全停止；进入原子切换后不可强制中断。'+(pending&&maintenance.offlineStatusPath?' ⚠ 恢复完成前不要启动 DSH；如果误启动请立即完全退出。离线助手路径：'+maintenance.offlineStatusPath:'')):'原数据保留，绝不拿未完成的副本接管缓存；取消不能中断已进入最终提交的步骤。')))
+      }
       if (!cfg) {
+        if(fails<3)return h('div',{'data-bd-page':'',role:'status','aria-live':'polite',style:{padding:'24px 12px',display:'flex',alignItems:'center',justifyContent:'center'}},
+          h('span',{'data-bd-migration-spin':'','aria-hidden':'true'}),h('span',{'data-bd-note':''},'正在读取设置…'))
         return h('div', { 'data-bd-page': '' },
-          h('div', { 'data-bd-note': '' }, fails >= 3
-            ? '读不到插件配置（已经试了 ' + fails + ' 次）。插件配置接口可能尚未挂载或插件启动失败；升级后若未重启 DSH，请先重启。'
-            : '读设置中…'),
+          h('div', { 'data-bd-note': '' }, '读不到插件配置（已经试了 ' + fails + ' 次）。插件配置接口可能尚未挂载或插件启动失败；升级后若未重启 DSH，请先重启。'),
           fails >= 6 ? h('div', { 'data-bd-note': '' },
             '请核对安装版本与实际加载版本，勿反复重装或清空数据；仍失败请导出插件日志和 DSH 宿主的插件激活错误。详情见 ' +
-            '%USERPROFILE%\\.dsh\\bili-duty\\duty.log，另请检查 DSH 宿主插件加载错误日志。') : null)
+            '%USERPROFILE%\\.dsh\\bili-duty\\duty.log，另请检查 DSH 宿主插件加载错误日志。') : null, browserRecovery({statusPending:true}))
       }
 
-      // A first-start welcome is required even for existing users. B站 login
-      // and Headless verification take place only in the unified management UI.
-      if(st?.onboarding && !(st.onboarding.welcomeCompleted??st.onboarding.completed)){
-        const steps=st.onboarding;
-        return h('div',{'data-bd-page':''},
-          h('div',{'data-bd-sec':'',style:{padding:'10px',borderRadius:'12px'}},
-            h('div',{'data-bd-row':''},
-              h('button',{'data-bd-btn':'',onClick:newVer?onUpgrade:onCheckUpdate,
-                disabled:busy==='update'||busy==='upgrade',
-                style:{position:'relative',...(newVer?{color:'#c62828',borderColor:'#d32f2f'}:{})}},
-                newVer?'更新至 v'+newVer:npmUpdateState.status==='checking'?'正在检查 npm…':'检查更新',
-                newVer?h('span',{title:'发现 npm 更新',style:{position:'absolute',right:'-5px',top:'-5px',width:'11px',height:'11px',borderRadius:'50%',background:'#e53935'}}):null)),
-            h('div',{'data-bd-note':''},npmUpdateState.status==='error'?'npm 查询失败：'+npmUpdateState.error:
-              newVer?'npm 有新版 v'+newVer:npmUpdateState.status==='current'?'npm 暂无比本机更高的版本':'正在核实 npm 版本')),
-          h('div',{'data-bd-sec':'',style:{padding:'20px',borderRadius:'16px',border:'2px solid #c74351',background:'rgba(218,61,73,.08)'}},
-            h('div',{'data-bd-label':'',style:{fontSize:'19px',fontWeight:800,color:'#c74351'}},'🐟 欢迎来到大肥鱼 · 首次配置'),
-            h('div',{'data-bd-note':''},'新用户和老用户都会看到一次这份向导；不会清除你的旧资料。B站账号与 Headless 模型是两项必需配置，未完成前所有业务功能锁定。'),
-            h('div',{'data-bd-281-intro':'','aria-label':'首次设置检查项目'},
-              h('span',null,'✅ B站登录核对'),h('span',null,'🧠 文字模型验证'),
-              h('span',null,'🎬 视频视觉按需开启'),h('span',null,'🔒 互动权限明确保存')),
-            h('div',{'data-bd-label':''},(steps.biliVerified?'✓':'○')+' B站账号登录并验证'+(steps.biliVerified?' · 已完成':'')),
-            h('div',{'data-bd-label':''},(steps.headlessVerified?'✓':'○')+' Headless 模型同步并验证'+(steps.headlessVerified?' · 已完成':'')),
-            h('div',{'data-bd-row':''},
-              !st.venvReady?h('div',{'data-bd-note':''},'① B站/MCP 主依赖尚未就绪：请从下面的安装入口开始。安装完成后才能扫码，不需要事先安装 Conda。'):null,
-              !st.venvReady?h('button',{'data-bd-btn':'','data-primary':'',onClick:()=>onOpenManage('firststart','fs-deps-card')},st.installing?'查看主依赖安装进度 ↗':'① 安装／修复主依赖 ↗'):null,
-              h('button',{'data-bd-btn':'',onClick:()=>onOpenManage('firststart')},st.venvReady?'打开管理中心，开始配置 · 登录及模型 ↗':'② 打开管理中心，开始配置 ↗')),
-            h('div',{'data-bd-note':''},'主 Session、人生记忆、人格成长与社交偏好可以先跳过；设置以后都能在管理中心修改。'),
-            manageError ? h('div',{'data-bd-msg':'','data-warn':''},manageError) : null))
-      }
-
+      // Native settings remain reachable even before onboarding. The server and
+      // management console still enforce account/model readiness and permission gates.
+      const needsSetup=!!st?.onboarding&&!(st.onboarding.welcomeCompleted??st.onboarding.completed)
+      const setupTab=needsSetup?'firststart':''
+      const setupAnchor=needsSetup&&!st.venvReady?'fs-deps-card':''
       const sw = (k) => Boolean(cfg[k])
 
       return h('div', { 'data-bd-page': '' },
@@ -662,15 +1123,22 @@ window.__ModuleLoader__.load({
                   npmUpdateState.status==='error'?'更新检查失败 · 重试':'检查更新',
                 newVer?h('span',{title:'npm 检测到更高版本',style:{display:'inline-block',position:'absolute',right:'-5px',top:'-5px',
                   width:'11px',height:'11px',borderRadius:'50%',background:'#e53935',boxShadow:'0 0 0 2px white'}}):null),
-              h('button',{type:'button','data-bd-btn':'',onClick:()=>onOpenManage()},'打开管理中心 ↗'))),
-          h('div',{'data-bd-feature-panel':'release','aria-label':'2.8.2 版本新增特性'},
-            h('div',{'data-bd-feature-heading':''},'✨ 2.8.2 版本亮点 · 视频感知体验优化'),
-            h('div',{'data-bd-note':''},'本次重点优化了鱼鱼看视频的流程、观看记录与自主选择，语音转写和模型管理也更方便。'),
+              h('button',{type:'button','data-bd-btn':'','data-primary':'',disabled:manageOpening,onClick:()=>onOpenManage(setupTab,setupAnchor)},manageOpening?'正在打开…':'打开管理中心 ↗'))),
+          browserRecovery(),
+          needsSetup?h('div',{'data-bd-note':'','role':'status'},window.location?.protocol==='dsh-app:'?'首次使用：点击打开管理中心，按所需能力完成逐步配置。仅用本地记忆无需 B站登录；平台功能须完成账号与模型验证。登录遇到问题时，展开浏览器授权与故障恢复。':'首次使用：请在管理中心按所需能力完成配置。平台功能须完成 B站账号与 Headless 模型验证；本地记忆不要求 B站登录。'):null,
+          window.location?.protocol!=='dsh-app:' && manageError ? h('div',{'data-bd-msg':'','data-warn':''},manageError) : null,
+          h('div',{'data-bd-feature-panel':'release','aria-label':'2.8.3 版本新增特性'},
+            h('div',{'data-bd-feature-heading':''},'✨ 2.8.3 版本亮点 · 让经历成为记忆'),
+            h('div',{'data-bd-note':''},'底层 Life Agent 重构，让自主意愿、真实行动、感知、记忆和表达逐步协同；保留独立能力与安全边界。'),
             h('div',{'data-bd-281-intro':''},
-              h('span',null,'🎬 先看视频全貌，再细看喜欢的片段'),
-              h('span',null,'🔎 看过哪些画面，有时间和记录可查'),
-              h('span',null,'🐟 鱼鱼自己决定看几段，也可以不看'),
-              h('span',null,'🎧 没字幕也能尝试听懂；模型更好管理'))),
+              h('span',null,'🐟 统一 Agent：自主选择、工具、证据与记忆协同'),
+              h('span',null,'💬 多渠道自然表达与私密技术回执分离'),
+              h('span',null,'🌱 自然语义优先：减少固定词表判断（逐步迁移）'),
+              h('span',null,'🎬 分镜回放、按需补看与深层视觉记忆'),
+              h('span',null,'🧠 神经回忆场、精确搜索与记忆健康面板'),
+              h('span',null,'🐟 自主联想、反思与有边界的记忆强化'),
+              h('span',null,'⚙️ 独立能力、模型分盘与鱼鱼配置导览'),
+              h('span',null,'💬 主人私信优先检查；后台临时会话隔离'))),
           h('div',{'data-bd-feature-panel':'core','aria-label':'大肥鱼核心能力'},
             h('div',{'data-bd-feature-heading':''},'🐳 大肥鱼的核心能力'),
             h('div',{'data-bd-281-intro':''},
@@ -684,14 +1152,20 @@ window.__ModuleLoader__.load({
             npmUpdateState.status==='available'?'npm 发现新版本 v'+newVer+'；点击上方按钮更新并重启 DSH。':
               npmUpdateState.status==='checking'?'正在查询 npm 仓库版本（不会自动更新）…':
               npmUpdateState.status==='error'?'npm 查询失败：'+npmUpdateState.error+'。请检查网络后手动重试。':
-              'npm 未发现更高正式版（本地 v'+(st.version||'?')+'；仓库 v'+(npmUpdateState.latest||'?')+'）。'),
-          manageError ? h('div',{'data-bd-msg':'','data-warn':''},manageError) : null),
+              'npm 未发现更高正式版（本地 v'+(st.version||'?')+'；仓库 v'+(npmUpdateState.latest||'?')+'）。')),
+
+        st.disasterOutcome&&st.disasterOutcome.verificationComplete!==true&&!st.disasterOutcome.acknowledged?h('div',{'data-bd-msg':'',role:'status'},
+          h('strong',null,(st.disasterOutcome.scope==='memory'?'人生记忆回退':'灾难恢复')+' · '+({completed:'恢复完成',cancelled:'预约已取消',failed:'恢复未完成'})[st.disasterOutcome.status]),
+          h('div',{'data-bd-note':''},st.disasterOutcome.status==='completed'?'恢复已结算，请在管理中心核验资料和运行条件后手动开启总开关。':st.disasterOutcome.status==='cancelled'?'预约已取消，运行条件满足后可手动开启总开关。':'请在管理中心查看失败原因，核验原资料及运行条件后再开启。'),
+          h('button',{type:'button','data-bd-btn':'',onClick:()=>onOpenManage()},'查看恢复结果 ↗'),
+          ['failed','cancelled'].includes(st.disasterOutcome.status)?h('button',{type:'button','data-bd-btn':'',disabled:!!busy,onClick:async()=>{try{const r=await jpost('/disaster-restore/acknowledge',{id:st.disasterOutcome.id});if(r?.ok)setSt(old=>old?.disasterOutcome?.id===st.disasterOutcome.id?({...old,disasterOutcome:{...old.disasterOutcome,acknowledged:true}}):old);else say(r?.error||'恢复提示尚不能关闭','warn')}catch(e){say(String(e?.message||e),'warn')}}},'已知悉 · 关闭提示'):null):null,
 
         /* ── 大肥鱼总开关：永久展示，不隐藏设置，不清除历史 ── */
         h('div', { 'data-bd-sec': '', style: {padding:'12px',border:'1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.24))',borderRadius:'12px'} },
           h(ToggleRow, {
             label: '🐳 大肥鱼总开关',
-            note: cfg.masterEnabled === false
+            disabled: st?.disasterPending===true,
+            note: st?.disasterPending===true?'恢复预约尚未结算，总开关锁定关闭；请在管理中心取消或等待恢复。':cfg.masterEnabled === false
               ? '已暂停：不再刷视频、发私信、发评论、同步动态或收藏。设置和历史保留。'
               : '运行中：下面各项功能仍分别受自己的开关控制；关闭总开关可一键暂停全部自动行为。',
             on: cfg.masterEnabled !== false,
@@ -733,7 +1207,7 @@ window.__ModuleLoader__.load({
           h('div', { 'data-bd-note': '' }, '公开评论 @ 策略：'+({ai_select:'AI 选择部分好友',ai:'AI 判断是否 @ 全部好友',off:'永不 @',always:'每次 @ 全部好友'}[cfg.mentionMode]||'AI 决定')+'；在管理中心「人设与好友」里调整。'),
           h('div', { 'data-bd-sep': '' }),
           h('div', { 'data-bd-h': '' }, '详细诊断已移至管理中心'),
-          h('div', { 'data-bd-note': '' }, '今日 @ 诊断、表情包选取原因、每日报告、后台私信记录和最近评论集中在管理中心展示，避免设置页过长。'),
+          h('div', { 'data-bd-note': '' }, '今日 @ 诊断、表情包选取原因、运行日志、后台私信记录和最近评论集中在管理中心展示，避免设置页过长。'),
           h('div', { 'data-bd-row': '' },
             h('button', { 'data-bd-btn': '', onClick: () => onOpenManage() }, '打开管理中心 ↗')),
 
@@ -815,11 +1289,12 @@ window.__ModuleLoader__.load({
           (cfg.visionEnabled||cfg.visionDebug) ? h('div',{'data-bd-sub':''},
             h('div',{'data-bd-label':''},'识图方式'),
             h('div',{'data-bd-row':''},
-              h('select',{'data-bd-input':'',value:['independent_dsh','independent_local'].includes(cfg.visionMode)?cfg.visionMode:'independent_dsh',style:{width:'100%',maxWidth:'570px'},
+              h('select',{'data-bd-input':'',value:['independent_dsh','independent_local','independent_native'].includes(cfg.visionMode)?cfg.visionMode:'independent_dsh',style:{width:'100%',maxWidth:'570px'},
                 onChange:e=>patch({visionMode:e.target.value},'视觉处理模式')},
                 h('option',{value:'independent_dsh'},'DSH 识图模型（使用 AI 模型页中指定的 Provider）'),
-                h('option',{value:'independent_local'},'本地 Ollama 视觉模型（管理中心一键下载）'))),
-            h('div',{'data-bd-note':''},'DSH 模式：根据管理中心 AI 模型页已选的视觉 Provider 与模型，运行只读识图。Ollama 模式：使用管理中心下载安装并人工验收的本地模型。两种模式都不使用旧版 Endpoint。'),
+                h('option',{value:'independent_local',disabled:cfg.visionMode!=='independent_local'},'本地 Ollama 视觉模型（管理中心启用）'),
+                h('option',{value:'independent_native',disabled:cfg.visionMode!=='independent_native'},'内置本地视觉（管理中心启用）'))),
+            h('div',{'data-bd-note':''},'DSH 模式：根据管理中心 AI 模型页已选的视觉 Provider 与模型，运行只读识图。两种本地模式均在管理中心 AI 模型页下载安装、人工验收并启用。三种模式均不使用旧版 Endpoint。'),
             cfg.visionMode==='independent_dsh' ? h('div',{'data-bd-sub':''},
               h('div',{'data-bd-label':''},'独立视觉模型（与其他模型设置相同格式）'),
               ...[['visionModelProvider','模型提供方 Provider（可留空）','如 claude'],
@@ -830,7 +1305,7 @@ window.__ModuleLoader__.load({
                     onChange:e=>setVisionDraft(old=>({...old,[key]:e.target.value})),
                     onBlur:()=>patch({[key]:(visionDraft||{})[key]||''},label)}))),
               h('div',{'data-bd-note':''},'留空时优先继承刷视频模型的相应配置。独立视觉 Agent 与主视频 Agent 是两次 DSH 模型会话，但不走旧的 API Key/DPAPI 接口。')):null,
-            h('div',{'data-bd-note':''},`当前分镜预算上限 ${cfg.visionFrames??24} 个时刻（标准了解最多12；深入探索按所选档位，低清分镜每张格数由视频探索页单独设置）；实际可少于上限。DSH 与 Ollama 不设每日调用次数硬上限；请在管理中心 → 视频探索选择采样预算卡片，缓存命中不重复识图。`),
+            h('div',{'data-bd-note':''},`当前分镜预算上限 ${cfg.visionFrames??24} 个时刻（标准了解最多12；深入探索按所选档位，低清分镜每张格数由视频探索页单独设置）；实际可少于上限。视觉模型不设每日调用次数硬上限；请在管理中心 → 视频探索选择采样预算卡片，缓存命中不重复识图。`),
             h('div',{'data-bd-note':''},'不再需要视觉 API Key。旧版本本地可能保存过 DPAPI 加密文件，升级不会读取或上传它；如需清理，可删除 bili-duty 目录中的 .vision-api-key.dpapi。'),
             h('div',{'data-bd-row':''},
               h('input',{'data-bd-input':'',placeholder:'输入一个 BV 号，测试预览图片',style:{flex:1,minWidth:'180px'},value:visionBV,
@@ -902,6 +1377,7 @@ window.__ModuleLoader__.load({
           h('div',{'data-bd-note':''},'后台互动沿用原有统一批量生成队列：私信与评论共享一个互动模型，节省重复人设提示词。'),
           h('div', { 'data-bd-sep': '' }),
           h('div', { 'data-bd-h': '' }, '环境与账号'),
+          nativeAccountRecovery(),
           h('div', { 'data-bd-row': '' },
             h('button', { 'data-bd-btn': '', onClick:()=>onOpenManage('firststart') }, '安装／修复主依赖 ↗'),
             h('button', { 'data-bd-btn': '', disabled: busy === 'check', onClick: onCheck }, '测一下'),
@@ -910,12 +1386,16 @@ window.__ModuleLoader__.load({
             h('div', { 'data-bd-note': '' },
               !st.venvReady ? (st.installFailed ? '上次安装失败 → 到首次设置修复' : '主依赖未就绪 → 前往首次设置安装')
                 : (st.loggedIn ? '已有 B站凭据，可在管理中心重新验证' : '环境好了 → 去管理中心登录 B站'))),
-          h('div', { 'data-bd-note': '' }, '运行环境安装与账号登录均已统一到管理中心 → 快速设置；本页只显示只读状态。'),
+          h('div', { 'data-bd-note': '' }, '常规安装与登录在管理中心 → 快速设置；账号被冻结时可在本页安全恢复。'),
           h('div', { 'data-bd-note': '' }, '安装进度和主依赖日志集中在管理中心 → 首次设置，避免设置页重复显示。'),
           h('div', { 'data-bd-note': '' }, '如需重新登录，请前往大肥鱼管理中心 → 首次设置。')),
           (Array.isArray(st.missingDeps) && st.missingDeps.length)
             ? h('div', { 'data-bd-note': '' }, '还缺这几项：' + st.missingDeps.join(' / ') + '（qrcode = 画登录二维码用的）—— 前往管理中心 → 快速设置修复')
             : null,
+          st.venvRuntimeHealth?.ok===false ? h('div', { 'data-bd-note': '' },
+            (st.venvRuntimeHealth.reason==='base-interpreter-missing'?'Python 虚拟环境引用的基础解释器（uv-python）不存在。':
+             st.venvRuntimeHealth.reason==='python-process-start-failed'?'Python 子进程无法启动。':
+             'Python 实际运行检查未通过。')+'请在管理中心修复主依赖；灾难恢复不会自动修改或重装本机模型。') : null,
 
         /* ── 它是怎么干活的（给他看的） ── */
         h('div', { 'data-bd-sec': '', 'data-bd-group': 'adv', 'data-bd-away': tab === 'adv' ? undefined : '' },
@@ -972,7 +1452,6 @@ window.__ModuleLoader__.load({
         style.textContent = CSS
         document.head.appendChild(style)
         ctx.effect(() => () => style.remove(), 'dsh-dafeiyu-life: 设置页样式')
-
         // ⭐ 进「设置」：label 就是左侧导航里那一项（抄 dsh-meme 的写法）
         const slots = (typeof ctx.get === 'function' ? ctx.get('slots') : undefined) || ctx.slots
         if (!slots) return
@@ -981,7 +1460,31 @@ window.__ModuleLoader__.load({
           () => h(Panel),
         ))
 
+        // Slot may not exist on older Desktop builds. Settings/manual binding
+        // remain available independently; the host owns the row and its identity.
+        try{slots.inject('sidebar.workspaces.session.menu.item',()=>slots.register({
+          name:'sidebar.workspaces.session.menu.item',id:'dafeiyu-life.bind-main-session',order:500,
+        },BindMainSessionMenu))}catch{/* optional host slot */}
+
+        // Optional keyed native view; missing host support leaves the original tool row.
+        try{slots.inject('tool.call.toolview',()=>slots.register({
+          name:'tool.call.toolview',key:'dafeiyu_share_observation',
+        },ObservationShareToolRow))}catch{/* optional host slot */}
+
+        // Optional list contribution. Keep the existing settings/tool card even
+        // if an older host has no conversation event or image service.
+        try{
+          if(typeof ctx.inject==='function')ctx.inject(['uiConversation'],child=>{
+            try{registerObservationTurnTail(child,slots)}catch{/* optional host service */}
+          })
+          else registerObservationTurnTail(ctx,slots)
+        }catch{/* optional host service */}
+
   // 会话视图保持为原生 Chat；视频与已确认评论足迹仍可在管理中心查看。
+        // Optional host decoration: no conversation view or title mutation.
+        try{slots.inject('sidebar.session.row.trailing',()=>slots.register({
+          name:'sidebar.session.row.trailing',id:'dafeiyu-life.main-session-mark',order:50,
+        },MainSessionMark))}catch{/* optional host slot */}
       },
     }
   },

@@ -72,3 +72,15 @@ test('UI controls are below all pace cards, above advanced panel, and one each',
  assert.match(js,/for\(const id of \['life-v2-minutes','life-v2-limit'\]\)/)
  assert.doesNotMatch(js,/\['life-v2-minutes','life-v2-limit','life-v2-start','life-v2-end'\]/)
 })
+
+test('部分匹配生活预设须显示自定义；保存时段不覆盖已保存的视频参数',()=>{
+ for(const [key,value] of [['videoAgentMinIntervalMinutes',17],['videoAgentReadTargetPerRound',7],['videoAgentPickTargetPerRound',4]]){
+  const c={...config(),[key]:value},v=lifeSettingsV2(c);
+  assert.equal(v.pace,'custom');
+  const r=plan(c,{pace:v.pace,advanced:{minutes:v.budget.minutes,dailyLimit:v.budget.dailyLimit},
+    videoAgentMinIntervalMinutes:v.budget.videoAgentMinIntervalMinutes,videoAgentReadTargetPerRound:v.budget.videoAgentReadTargetPerRound,videoAgentPickTargetPerRound:v.budget.videoAgentPickTargetPerRound,
+    schedule:{startHour:7,endHour:21}});
+  assert.deepEqual(r.patch,{autonomousPlannerStartHour:7,autonomousPlannerEndHour:21});
+  assert.equal(r.after.pace,'custom');assert.equal(c[key],value);
+ }
+})

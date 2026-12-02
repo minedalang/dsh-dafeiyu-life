@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtemp,readFile,readdir,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {createEmbeddingMemoryIndex} from '../lib/embedding-memory-index.mjs'
+import {createEmbeddingMemoryIndex,visualParentIndexRows,visualCorpusRows} from '../lib/embedding-memory-index.mjs'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
 
 const makeVector=text=>{
@@ -117,4 +117,73 @@ test('删除索引与后台重建串行化，删除后不得恢复旧向量',asy
     const restored=createEmbeddingMemoryIndex({dataDir:dir,provider:fakeProvider})
     assert.equal(await restored.initialize(),false)
   }finally{await rm(dir,{recursive:true,force:true})}
+})
+
+test('deep derived vectors are explicitly indexed, never lazily recreated by stale query candidates',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dsh-visual-vector-'))
+ try{
+  const index=createEmbeddingMemoryIndex({dataDir:dir,provider:fakeProvider}),deep={id:'visual-detail:e-123456789012345678',text:'画面中的小猫'}
+  assert.equal((await index.rebuild([{id:'episode:old',text:'计划'}])).ok,true)
+  const ordinary={id:'episode:new',text:'猫咪'}
+  assert.ok((await index.search('猫咪',[ordinary,deep],{minScore:.1})).items.some(x=>x.id===ordinary.id))
+  assert.equal(index.status().indexed,2)
+  await index.upsert([deep]);assert.ok((await index.search('猫咪',[deep],{minScore:.1})).items.some(x=>x.id===deep.id))
+  await index.remove([deep.id]);assert.equal((await index.search('猫咪',[deep],{minScore:.1})).items.length,0);assert.equal(index.status().indexed,2)
+ }finally{await rm(dir,{recursive:true,force:true})}
+})
+
+
+test('fragment derivatives have independent stable keys, grouped search and atomic parent replacement/removal',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dsh-fragment-vectors-'))
+ try{
+  const index=createEmbeddingMemoryIndex({dataDir:dir,provider:fakeProvider}),a='e-'+'a'.repeat(18),b='e-'+'b'.repeat(18)
+  const part=(fragmentId,note)=>({fragmentId,note})
+  const A={id:a,text:'室内猫咪',parts:[part('frame-01','小猫靠着门'),part('frame-02','猫咪睡觉')]},B={id:b,text:'另一只猫咪',parts:[part('frame-01','猫咪喝水')]}
+  const corpus=visualCorpusRows([A,B]);assert.deepEqual(corpus.map(x=>x.id),['visual-detail:'+a,'visual-detail:'+b,'visual-fragment:'+a+':frame-01','visual-fragment:'+b+':frame-01','visual-fragment:'+a+':frame-02'])
+  assert.equal((await index.sync([{id:'episode:'+a,text:'猫咪'},...corpus])).ok,true)
+  assert.equal(index.status().visualFragmentsIndexed,3);assert.equal(index.status().visualFragmentsRequestedAtSync,3)
+  const result=await index.search('猫咪',corpus,{groupVisualFragments:true,limit:10,minScore:.1,readOnly:true})
+  assert.equal(result.items.filter(x=>x.id.startsWith('visual-fragment:'+a+':')).length,1);assert.equal(result.items.filter(x=>x.id.startsWith('visual-fragment:'+b+':')).length,1)
+  const changed={...A,parts:[part('frame-03','猫咪坐在木桌上')]}
+  assert.equal((await index.replaceVisualParent(a,visualParentIndexRows(changed))).ok,true)
+  assert.equal(index.status().visualFragmentsIndexed,2)
+  assert.deepEqual((await index.search('猫咪',visualParentIndexRows(A).filter(x=>x.id.startsWith('visual-fragment:')),{minScore:.1})).items,[],'query cannot recreate removed fragment vectors')
+  assert.equal((await index.removeVisualParents([a],{includeEpisode:true})).removed,3)
+  assert.equal(index.status().visualFragmentsIndexed,1)
+  const loaded=createEmbeddingMemoryIndex({dataDir:dir,provider:fakeProvider});assert.equal(await loaded.initialize(),true);assert.equal(loaded.status().visualFragmentsIndexed,1)
+  assert.equal((await loaded.search('猫咪',visualParentIndexRows(B),{minScore:.1})).items.length,2)
+ }finally{await rm(dir,{recursive:true,force:true})}
+})
+
+test('existing index capacity protects ordinary memory; unindexed visual fragments cannot crowd out stored search rows',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dsh-fragment-capacity-'))
+ try{
+  const provider={embedDocuments:async texts=>texts.map(()=>[1,0]),embedQuery:async()=>[1,0]}
+  const index=createEmbeddingMemoryIndex({dataDir:dir,dimension:2,provider}),a='e-'+'a'.repeat(18)
+  const base=Array.from({length:9999},(_,i)=>({id:'episode:'+i,text:'普通经历'+i})),frag={id:'visual-fragment:'+a+':frame-01',text:'猫咪'}
+  assert.equal((await index.sync([...base,frag])).ok,true);assert.equal(index.status().indexed,10000)
+  const next={id:'episode:next',text:'新普通经历'};assert.equal((await index.upsert([next])).ok,true);assert.equal(index.status().indexed,10000);assert.equal(index.status().visualFragmentsIndexed,0)
+  const unindexed=Array.from({length:10002},(_,i)=>({id:'visual-fragment:'+a+':missing-'+i,text:'不存在的向量'}))
+  const result=await index.search('经历',[...unindexed,next],{minScore:.1,readOnly:true})
+  assert.deepEqual(result.items.map(x=>x.id),[next.id]);assert.equal(index.status().indexed,10000)
+ }finally{await rm(dir,{recursive:true,force:true})}
+})
+
+test('historical association ranks only supplied current hash-matched episode vectors without embedding again',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dsh-related-'));try{
+  let calls=0;const index=createEmbeddingMemoryIndex({dataDir:dir,provider:{embedDocuments:async texts=>{calls++;return texts.map(makeVector)},embedQuery:async()=>{throw Error('no query embedding allowed')}}});
+  const row=(n,text)=>({id:'episode:e-'+String(n).padStart(18,'0'),text});const seed=row(1,'猫'),related=row(2,'小猫'),stale=row(3,'猫咪'),foreign=row(4,'猫'),music=row(5,'音乐');
+  assert.equal((await index.rebuild([seed,related,stale,foreign,music])).ok,true);const before=calls;
+  const result=index.rankRelatedEpisodes([seed],[seed,related,{...stale,text:'已经修改的猫咪'},music]);assert.equal(result.ready,true);assert.equal(result.indexed,3);assert.deepEqual(result.items.map(x=>x.id),[related.id]);assert.equal(calls,before);
+  assert.equal(index.rankRelatedEpisodes([{...seed,text:'已变更'}],[related]).ready,false);assert.equal(calls,before);
+ }finally{await rm(dir,{recursive:true,force:true})}
+})
+
+test('fresh unindexed seed uses exactly one local read-only query without persisting new vectors',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dsh-related-fresh-'));try{
+  let docs=0,queries=0;const index=createEmbeddingMemoryIndex({dataDir:dir,provider:{embedDocuments:async texts=>{docs++;return texts.map(makeVector)},embedQuery:async text=>{queries++;return makeVector(text)}}});
+  const row=(n,text)=>({id:'episode:e-'+String(n).padStart(18,'0'),text});const seed=row(1,'新遇见的猫'),related=row(2,'小猫'),music=row(3,'音乐'),stale=row(4,'猫');await index.rebuild([related,music,stale]);const before=docs;
+  const result=await index.rankRelatedEpisodesWithQuery([seed],[related,music,{...stale,text:'改变后的猫'}]);assert.equal(result.ready,true);assert.equal(result.indexed,2);assert.deepEqual(result.items.map(x=>x.id),[related.id]);assert.equal(queries,1);assert.equal(docs,before);assert.equal(index.status().indexed,3);
+  await index.rankRelatedEpisodesWithQuery([seed],[{...stale,text:'改变后的猫'}]);assert.equal(queries,1);
+ }finally{await rm(dir,{recursive:true,force:true})}
 })

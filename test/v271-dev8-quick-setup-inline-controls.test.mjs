@@ -67,7 +67,7 @@ test('真实 HTTP：首次设置可保存非外发配置，新增社交和自主
   t.after(()=>rmSync(home,{recursive:true,force:true}))
   let handle
   apply({get:k=>k==='dshHomePath'?(...p)=>join(home,...p):undefined,
-    logger:{info(){},warn(){}},tools:{register(){}},webServer:{register(x){handle=x.handler;return {dispose(){}}}},effect:f=>f(),settings:{describe(){return []}}},{})
+    logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handle=x.handler;return {dispose(){}}}},effect:f=>f(),settings:{describe(){return []}}},{})
   const call=async(method,path,body,origin='http://127.0.0.1:8011')=>{
     const req=Readable.from(body?[Buffer.from(JSON.stringify(body))]:[])
     req.method=method;req.url='/api/bili-duty/'+path;req.headers={host:'127.0.0.1:8011',origin}
@@ -97,4 +97,15 @@ test('真实 HTTP：首次设置可保存非外发配置，新增社交和自主
   assert.equal((await call('POST','onboarding/quick/save',{kind:'life',mode:'active',pace:'lively',revision:after.data.life.revision,enableMaster:true,previewOnly:true})).status,400)
   assert.equal((await call('POST','onboarding/quick/save',{...memReq,previewOnly:true},'https://evil.example')).status,403)
   assert.equal((await call('GET','life-memory/status')).status,423)
+})
+
+test('快速社交卡只将完整匹配的权限组合显示为预设，不修改旧授权',()=>{
+ const c={dmWatch:true,dmStrangerAutonomyEnabled:true,dmApprovalEnabled:true,socialOutreachEnabled:true,socialLifeIntentEnabled:true,socialAutoSend:false,socialVideoRecommendationsAuthorizedV2:true};
+ const original={...c};const s=quickSocialState(c);
+ assert.equal(s.dmChoice,'custom');assert.equal(s.shareChoice,'custom');assert.deepEqual(c,original);
+ assert.equal(quickSocialState({...c,dmApprovalEnabled:false}).dmChoice,'free');
+ assert.equal(quickSocialState({...c,socialAutoSend:true}).shareChoice,'autonomous');
+ assert.equal(quickSocialState({}).shareChoice,'custom');
+ assert.equal(quickSocialState({dmWatch:false,dmStrangerAutonomyEnabled:false,dmApprovalEnabled:false}).dmChoice,'paused');
+ assert.throws(()=>quickSocialPlan(c,{channel:'share',choice:'custom',revision:s.revision,previewOnly:true},{ready:true}),/不支持/);
 })

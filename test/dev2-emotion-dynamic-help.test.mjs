@@ -11,7 +11,7 @@ function apiFixture(){
   const dir=mkdtempSync(join(tmpdir(),'dafeiyu-dev2-api-'))
   let handle
   const ctx={get:k=>k==='dshHomePath'?(...args)=>join(dir,...args):undefined,
-    logger:{info(){},warn(){}},tools:{register(){}},webServer:{register(x){handle=x.handler;return {dispose(){}}}},effect:fn=>fn(),settings:{describe(){return []}}}
+    logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handle=x.handler;return {dispose(){}}}},effect:fn=>fn(),settings:{describe(){return []}}}
   apply(ctx,{})
   const call=async(method,path,body)=>{
     const req=Readable.from(body===undefined?[]:[Buffer.from(JSON.stringify(body))])
@@ -88,7 +88,7 @@ test('人生记忆每项设置都有可阅读的浅色效果说明，旧版后�
  const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
  const home=html.split('id="settings-memory"')[1].split('id="main-memory-save"')[0]
- const controls=[...home.matchAll(/<input\b[^>]*\bid="(main-memory-[^"]+|main-reflection-[^"]+)"[^>]*>/g)]
+ const controls=[...home.matchAll(/(?:<input\b[^>]*\bid="(main-memory-[^"]+|main-reflection-[^"]+)"[^>]*>|<select\b[^>]*\bid="(main-memory-[^"]+|main-reflection-[^"]+)"[^>]*><\/select>)/g)]
  assert.ok(controls.length>=15,'固定开启的长期记忆与反思旧开关已删除，剩余可配置项仍需提供说明')
  for(const m of controls){
    const tail=home.slice(m.index+m[0].length,m.index+m[0].length+380)

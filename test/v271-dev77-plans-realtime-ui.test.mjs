@@ -27,9 +27,10 @@ test('Life changes use same-origin, payload-free SSE and close safely',()=>{
  assert.match(res.headers['content-type'],/text\/event-stream/)
  assert.match(res.headers['cache-control'],/no-cache/)
  assert.equal(stream.connected,1)
- stream.publish('life');stream.publish('plans');stream.publish('timeline');stream.publish('secret')
+ stream.publish('life');stream.publish('plans');stream.publish('timeline');stream.publish('memory-recall');stream.publish('secret')
  const text=res.chunks.join('')
- assert.equal((text.match(/event: life-change/g)||[]).length,3)
+ assert.equal((text.match(/event: life-change/g)||[]).length,4)
+ assert.match(text,/"kind":"memory-recall"/)
  assert.doesNotMatch(text,/secret|\bUID\b|cookie|password/i)
  assert.match(text,/"kind":"plans"/)
  req.emit('aborted');assert.equal(stream.connected,0)
@@ -92,4 +93,10 @@ test('SSE replaces frequent refresh timers, leaves explicit refresh and legacy v
  for(const id of ['life-behavior-tree','life-timeline-list','life-plan-hub-grid','owner-todo-list','life-opportunities-list'])assert.ok(html.includes(`id="${id}"`),id)
  for(const name of ['is-thinking','is-executing','is-completed'])assert.ok(ui.includes(name)||html.includes(name),name)
  assert.match(html,/prefers-reduced-motion/)
+})
+
+test('dev147 SSE 背压停止客户端和心跳，不无限累积消息',()=>{
+ const stream=createLifeManagementEvents({heartbeatMs:60000}),req=new EventEmitter()
+ class Res extends EventEmitter{writeHead(){}write(){return !this.slow}end(){this.ended=true;this.emit('close')}}
+ const res=new Res();stream.subscribe(req,res);assert.equal(stream.connected,1);res.slow=true;stream.publish('life');assert.equal(stream.connected,0);assert.equal(res.ended,true);assert.equal(req.listenerCount('aborted'),0);stream.close()
 })

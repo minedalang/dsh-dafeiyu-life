@@ -172,7 +172,7 @@ test('real management GET and POST reflect current UID grants, not the global pr
  account=await switchAccount(dir,account,'20002')
  let route
  const ctx={get(k){return k==='dshHomePath'?(...parts)=>join(dir,...(parts[0]==='bili-duty'?parts.slice(1):parts)):undefined},logger:{info(){},warn(){}},
-  tools:{register(){}},webServer:{register(x){route=x;return {dispose(){}}}},effect(f){return f()},settings:{describe(){return []}}}
+  tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){route=x;return {dispose(){}}}},effect(f){return f()},settings:{describe(){return []}}}
  apply(ctx,{})
  const call=async(method,url,body)=>{
   const req=Readable.from(body?[Buffer.from(JSON.stringify(body))]:[])
@@ -207,4 +207,14 @@ test('restored account must not convert portable old config to a new trusted soc
  assert.equal(account.legacyOriginalAccount(),false)
  assert.equal(createAccountSocialGrants({dataDir:dir,accountBinding:account}).effective(saved).friendDirectory,'[]')
  assert.equal(make(dir).legacyOriginalAccount(),false,'restore restriction must persist after restart')
+}))
+
+test('fresh first UID receives only individual explicit grants, no inherited roster',()=>home(async dir=>{
+ let a=createAccountBinding({dataDir:dir,verifier:async cred=>({uid:cred.dedeuserid,username:'测试鱼'})});
+ a.stage(c('20002'));await a.activate({expectedUid:'20002'});a=make(dir);a.acknowledgeRestart();a.resume({expectedUid:'20002'});
+ assert.equal(a.status().activeUsername,'测试鱼');
+ const g=createAccountSocialGrants({dataDir:dir,accountBinding:a});assert.equal(g.applyInitialRecommendations,undefined);assert.equal(g.canApplyInitialRecommendations,undefined);
+ assert.equal(g.effective(saved).commentAtEnabled,false);assert.equal(g.effective(saved).lifePublicInteractionEnabled,false);g.saveExplicit({lifePublicInteractionEnabled:true});assert.equal(g.effective(saved).commentAtEnabled,false);
+ assert.equal(g.effective(saved).lifePublicInteractionEnabled,true);assert.equal(g.effective(saved).dmWhitelist,'');assert.equal(g.effective(saved).dmStrangerAutonomyEnabled,false);
+ const b=await switchAccount(dir,a,'30003');const next=createAccountSocialGrants({dataDir:dir,accountBinding:b});assert.equal(next.effective(saved).lifePublicInteractionEnabled,false);
 }))

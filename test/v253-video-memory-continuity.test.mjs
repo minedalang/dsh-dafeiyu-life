@@ -36,8 +36,9 @@ test('2.5.3: B站 @ 邀请后的公开探索写进衰减副本，可被其他观
  assert.ok(readFileSync(join(dir,'life-memory','archive','2026-10.jsonl'),'utf8').includes('video-explore:unique-operation-1'))
 }))
 
-test('2.5.3: “这个视频”在没有明确其他标题时才使用当前平台核实 BV',()=>{
- assert.equal(videoRecallQueries('你以前看过这个视频吗',{currentBvid:BV})[0],BV)
+test('2.5.3: 指代不再由词表猜测当前 BV，精确标识仍可检索',()=>{
+ assert.deepEqual(videoRecallQueries('你以前看过这个视频吗',{currentBvid:BV}),['你以前看过这个视频吗'])
+ assert.deepEqual(videoRecallQueries(BV),[BV])
  assert.equal(videoRecallQueries('之前看过那个《小鱼吃鱼》视频吗',{currentBvid:BV})[0],'小鱼吃鱼')
  assert.equal(videoRecallQueries('看过 BV0987654321 吗',{currentBvid:BV})[0],OTHER)
  assert.ok(!videoRecallQueries('你以前看过那个《小鱼吃鱼》视频吗',{currentBvid:BV}).includes(BV))
@@ -57,7 +58,7 @@ test('2.5.3: 主 Session 视频探索不能自动作为公开社交记忆',()=>w
  assert.equal(gate.recall({query:BV,domain:'bili-life',role:'friend',actorUid:'123',kinds:['watch']}).length,0)
 }))
 
-test('2.5.3: 社交 UID 隔离依然有效，自身公开视频可用，不暴露其他观众原话',()=>withMemory(({gate,retriever})=>{
+test('2.5.3: 公开视频与相关公开互动可回忆，非相关留言不主动交付',()=>withMemory(({gate,retriever})=>{
  gate.recordEvents([explored(),{kind:'social',accountTag:ACCOUNT_TAG,key:`social:101:${BV}:2`,bvid:BV,actorUid:'101',text:'我们的暗号是蓝星贝壳',at:START}])
  const stranger=retriever.socialContext('神奇大肥鱼的海底冒险',{role:'stranger',actorUid:'202',currentBvid:OTHER})
  assert.match(stranger,/神奇大肥鱼/);assert.doesNotMatch(stranger,/蓝星贝壳/)
@@ -85,3 +86,12 @@ test('生产入口：视频经历只写入 Life Memory 协调器并使用统一�
  assert.match(src,/lifeMemoryCoordinator\.start\(\)/)
  assert.match(src,/socialContextAssembler\?\.batch\(batch,\{mode\}\)/)
 })
+
+ test('短主题词法回退使用原实时检索证据，不需要视频问题句式',()=>withMemory(({gate,retriever})=>{
+ gate.recordEvents([explored('short-topic',BV,{info:{title:'珊瑚',description:'水下生活记录'}})])
+ const opts={role:'friend',actorUid:'101'}
+ assert.match(retriever.socialContext('珊瑚',opts),/珊瑚/)
+ assert.doesNotMatch(retriever.socialContext('珊瑚',{...opts,excludeVideoBvids:[BV]}),/珊瑚/)
+ assert.equal(retriever.socialContext('量子纠缠',opts),'')
+ assert.equal(retriever.socialContext('珊瑚',{role:'friend',actorUid:''}),'')
+}))

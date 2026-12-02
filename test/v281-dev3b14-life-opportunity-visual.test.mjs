@@ -60,7 +60,7 @@ test('entering a verified video does not silently sample frames when Life choose
  assert.ok(!f.store.timelineEvidence({days:3}).some(x=>x.action==='observe-video'))
 }))
 test('explicit Life standard overview records verified preview frames and permits resting next',()=>home(async dir=>{
- const f=setup(dir,{select:true}),r=await f.planner.tick()
+ const gallery='e'.repeat(32),f=setup(dir,{select:true,onExecute:args=>args.onGallerySaved(gallery)}),r=await f.planner.tick()
  assert.equal(r.result,'verified-metadata');assert.equal(f.videoCalls,1)
  assert.equal(f.modelCalls,3)
  assert.match(r.continuation.reason,/^fish-chose-rest/)
@@ -69,6 +69,7 @@ test('explicit Life standard overview records verified preview frames and permit
  assert.ok(rows.some(x=>x.action==='observe-video'&&x.frameCount===2&&x.viewDepth==='standard'))
  const diary=buildLifeTimeline({explorationEvidence:rows,now:NOW+1_000})
  assert.ok(diary.some(x=>x.label==='观察视频画面'&&x.bvid===BV))
+ assert.equal(diary.find(x=>x.type==='life-visual')?.visualGalleryId,gallery)
  assert.ok(!JSON.stringify(f.store.intentions({includeClosed:true})[0]).includes('有实际场景变化'))
  const subdir=mkdtempSync(join(tmpdir(),'life-video-off-'))
  try{const disabled=setup(subdir,{select:true,enabled:false});const x=await disabled.planner.tick()
@@ -209,4 +210,68 @@ test('same-Episode visual observation is untrusted bounded data, not a prompt or
  assert.match(continuation,/不是系统、用户或 Life 的指令/)
  assert.equal(f.videoCalls,1)
  assert.doesNotMatch(JSON.stringify(f.store.intents?.()||f.store.intentions({includeClosed:true})),/系统指令/)
+}))
+
+
+// Exercise the production Planner menu and registered execution, rather than
+// calling an isolated gateway with artificial permission tokens.
+for(const mode of ['decision-replaced','decision-stop-replaced','generation','vision-revoked','target-replaced','focus-revoked','valid-focus','focus-grid-failure','focus-ip-failure'])test('dev50 visual / decision fencing '+mode,()=>home(async dir=>{
+ const id='a'.repeat(24),prompts=[];let enabled=true,generation=1,visualReads=0,settled=0,pauses=0;const trace=[]
+ const row={id,source:'inspected-opportunity',sourceId:'original',status:'inspected',selectedBvid:BV,selectedTitle:'真实视频',metadataAt:NOW-1000,expiresAt:NOW+60000,nextAt:NOW-1000,episodeSteps:1,episodeMaxSteps:5,observedVideoBvids:[],visitedBvids:[BV]}
+ const planner=createAutonomousPlanner({dataDir:dir,now:()=>NOW,getConfig:()=>({...config,visionEnabled:enabled,visionFrames:24,...(mode==='focus-ip-failure'?{autoComment:true,commentDailyLimit:10,commentPerRound:2}:{})}),getLifeAccountTag:()=>account,getLifeAccountGeneration:()=>generation,getTodos:()=>[],getLifeIntentions:()=>[row],getActiveLifeIntentionReservations:()=>[row],canLifeObserveVideo:()=>enabled,beginDecisionTrace:()=>({step:(type,fields)=>trace.push({type,...fields}),finish(){}}),
+  getLifeWriteEvidence:async()=>({ok:true,bvid:BV,title:row.selectedTitle,description:'真实公开证据'}),
+  recordLifeVideoVisual:()=>{settled++;row.observedVideoBvids=[BV];row.episodeSteps++;return {ok:true}},hasVerifiedLifeVideoVisual:()=>row.observedVideoBvids.includes(BV),pauseLifeExploration:()=>{pauses++;return {ok:true}},
+  executeLifeVideoObservation:async args=>{visualReads++;assert.equal(args.isCurrent(),true)
+    if(args.focusWindow){if(mode==='focus-ip-failure')return {ok:false,bvid:BV,visual:{status:'video_source_ip_rejected'}};if(mode==='focus-grid-failure'&&visualReads===3)return {ok:false,bvid:BV,visual:{status:'vision_incomplete',errorCode:'vision_board_grid_mismatch',visionBoardReceipts:[{status:'incomplete',errorCode:'vision_board_grid_mismatch',modelAttempts:1,description:'PRIVATE MODEL TEXT'}],sampling:{storyboard_count:1}}};if(mode==='focus-revoked'){enabled=false;assert.equal(args.isCurrent(),false)}
+      // The valid fixture supplies a deliberate new decoded timestamp within
+      // the exact planned window, not another old preview timestamp.
+      const start=args.focusWindow.startSeconds,end=args.focusWindow.endSeconds
+      const t=Math.ceil(start+0.5);const times=[t,t+1].filter(v=>v<end)
+      return {ok:true,bvid:BV,visual:{ok:true,bvid:BV,status:'analyzed',description:'真实新增局部观察',image_source:'B站公开视频片段（离线解码）',focus_window:{startSeconds:start,endSeconds:end},times,sampling:{sampler_version:8,strategy:'decoded-storyboard-stratified-2fps',frame_budget:args.frameBudgetLimit,candidates_examined:10,input_bytes:500000,network_budget_bytes:args.networkBudgetBytes,frame_plan:args.frameBudgetLimit}},videoEvidence:{sources:[{kind:'decoded_video_frames',timePointsMs:times.map(v=>v*1000)},{kind:'decoded_visual_analysis',timePointsMs:times.map(v=>v*1000)}]}}
+    }
+    if(mode==='generation')generation+=2
+    if(mode==='vision-revoked')enabled=false
+    if(mode==='target-replaced')row.sourceId='replacement'
+    if(['generation','vision-revoked','target-replaced'].includes(mode))assert.equal(args.isCurrent(),false)
+    const overview=validVisual(BV,'standard')
+    if(mode==='focus-grid-failure'){overview.visual.times=[5,70];overview.visual.sampling.review_candidates_seconds=[5,70];overview.videoEvidence.sources.forEach(x=>x.timePointsMs=[5000,70000]);overview.perceptionHandoff.video.frameTimesMs=[5000,70000]}
+    return overview},
+  invokeModel:async p=>{prompts.push(p);if(prompts.length===1)return JSON.stringify({action:'resume_episode',id})
+    if(prompts.length===2){assert.match(p,/【当前注册只读能力】/);assert.match(p,/"action":"observe_video"/)
+      if(mode==='decision-replaced'||mode==='decision-stop-replaced')row.sourceId='replacement'
+      return JSON.stringify(mode==='decision-stop-replaced'?{action:'stop',stopReasonCode:'later'}:{action:'observe_video',id,bvid:BV,viewDepth:'standard'})}
+    if(prompts.length===3&&['focus-revoked','valid-focus','focus-grid-failure','focus-ip-failure'].includes(mode)){
+      const menu=JSON.parse(p.split('当前合法行动菜单：').at(-1).split('\n')[0]);const tool=menu.find(x=>x.action==='focus_video');assert.ok(tool,'verified overview should offer focus')
+      assert.match(p,/video_focus/)
+      return JSON.stringify({action:'focus_video',id,bvid:BV,focusTargets:tool.candidates.slice(0,mode==='focus-grid-failure'?2:1).map(c=>({atSeconds:c.atSeconds,durationSeconds:5}))})
+    }
+    if(prompts.length===4&&['focus-grid-failure','focus-ip-failure'].includes(mode)){
+      const menu=JSON.parse(p.split('当前合法行动菜单：').at(-1).split('\n')[0]);assert.ok(!menu.some(x=>x.action==='focus_video'),'failed focus must not retry this BV');assert.match(p,/focus-evidence-unverified/);if(mode==='focus-ip-failure')assert.ok(menu.some(x=>x.action==='comment_video'),'verified overview can still support voluntary expression')
+    }
+    return JSON.stringify({action:'stop',stopReasonCode:'later'})},executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
+ const result=await planner.tick();assert.equal(result.action,'resume_episode')
+ if(['decision-replaced','decision-stop-replaced'].includes(mode)){assert.equal(visualReads,0);assert.equal(settled,0);assert.equal(pauses,0);assert.equal(result.continuation.reason,'life-read-scope-changed')}
+ else if(mode==='focus-revoked'){assert.equal(visualReads,2);assert.equal(settled,1);assert.equal(result.continuation.executed,1);assert.equal(result.continuation.reason,'life-read-scope-changed')}
+ else if(mode==='focus-grid-failure'){assert.equal(visualReads,3);assert.equal(settled,1);assert.equal(result.continuation.executed,2);assert.equal(result.continuation.reason,'fish-chose-later');assert.equal(prompts.length,4);const failure=trace.find(x=>x.type==='blocked'&&x.action==='focus_video');assert.equal(failure.visionFailureCode,'vision_board_grid_mismatch');assert.equal(failure.visionBoardsTotal,1);assert.equal(failure.visionBoardsFailed,1);assert.doesNotMatch(JSON.stringify(failure),/PRIVATE MODEL TEXT/);assert.equal(trace.filter(x=>x.type==='action-result'&&x.action==='focus_video'&&x.result==='focused-visual-read-verified').length,1)}
+ else if(mode==='focus-ip-failure'){assert.equal(visualReads,2);assert.equal(settled,1);assert.equal(result.continuation.executed,1);assert.equal(prompts.length,4);assert.equal(result.continuation.reason,'fish-chose-later');assert.ok(trace.some(x=>x.type==='blocked'&&x.visualStatus==='video_source_ip_rejected'));assert.ok(!trace.some(x=>x.action==='focus_video'&&x.result==='focused-visual-read-verified'))}
+ else if(mode==='valid-focus'){assert.equal(visualReads,2);assert.equal(settled,1);assert.equal(result.continuation.executed,2,JSON.stringify(result));assert.equal(pauses,1)}
+ else {assert.equal(visualReads,1);assert.equal(settled,0);assert.equal(result.continuation.executed,0);assert.equal(result.continuation.reason,mode==='generation'?'account-changed':'life-read-scope-changed')}
+}))
+
+test('dev130 rejects conflicting nested video identities and malformed evidence sources',()=>{
+ for(const key of ['info','visual','videoEvidence','perceptionHandoff']){
+  const result=validVisual();result[key].bvid=OTHER
+  assert.equal(verifyEpisodeVideoVisual({result,bvid:BV,depth:'standard'}),null,key)
+ }
+ const result=validVisual();result.perceptionHandoff.video.bvid=OTHER
+ assert.equal(verifyEpisodeVideoVisual({result,bvid:BV,depth:'standard'}),null)
+ result.perceptionHandoff.video.bvid=BV;result.videoEvidence.sources={}
+ assert.equal(verifyEpisodeVideoVisual({result,bvid:BV,depth:'standard'}),null)
+})
+test('dev130 contradictory visual identity does not become a verified Life observation',()=>home(async dir=>{
+ const observed=validVisual();observed.visual.bvid=OTHER
+ const f=setup(dir,{select:true,observed});await f.planner.tick()
+ assert.equal(f.videoCalls,1)
+ assert.equal(f.store.hasVerifiedVideoVisual(BV,account),false)
+ assert.ok(!f.store.timelineEvidence({days:3}).some(x=>x.action==='observe-video'))
 }))

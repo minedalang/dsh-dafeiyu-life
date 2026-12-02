@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {createLifeEpisodeSessions} from '../lib/life-episode-session.mjs'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
 import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
 import {continuationMenu,parseContinuationDecision,continuationPrompt} from '../lib/life-continuation.mjs'
@@ -55,6 +56,9 @@ test('Life may give a bounded true stop category without storing its unconstrain
  assert.equal(parseContinuationDecision(JSON.stringify({action:'stop',stopReasonCode:'invalid-category'}),menu).reason,'invalid-stop-reason')
  assert.equal(parseContinuationDecision(JSON.stringify({action:'stop'}),menu).reason,'fish-chose-rest','legacy model response remains supported')
  assert.equal(parseContinuationDecision(JSON.stringify({action:'stop'}),menu).stopReasonMissing,true,'unknown reason must not be presented as confirmed rest')
+ for(const minutes of [15,35,360])assert.deepEqual(parseContinuationDecision(JSON.stringify({action:'skip',stopReasonCode:'later',resumeAfterMinutes:minutes}),menu),{action:'stop',reason:'fish-chose-later',resumeAfterMinutes:minutes})
+ for(const minutes of [14,361,'35',20.5,null])assert.equal(parseContinuationDecision(JSON.stringify({action:'stop',resumeAfterMinutes:minutes}),menu).reason,'invalid-resume-delay')
+ assert.equal(parseContinuationDecision(JSON.stringify({action:'inspect_exploration',resumeAfterMinutes:35}),menu).reason,'unexpected-resume-delay')
  assert.match(continuationPrompt(menu),/必须额外返回一个短枚举字段 stopReasonCode/)
  assert.equal(parseContinuationDecision(JSON.stringify({action:'observe_video',stopReasonCode:'rest'}),menu).reason,'unexpected-stop-reason')
  assert.match(continuationPrompt(menu),/stopReasonCode/)
@@ -63,6 +67,7 @@ test('an invalid unoffered continuation choice remains a technical rejection rat
  const x=harness(dir,{answers:[
    life=>({action:'begin_exploration',id:life.explorationCues()[0].id,goal:'想了解更多视频'}),
    life=>({action:'inspect_exploration',id:life.continuations()[0].id,bvid:BV}),
+   {action:'observe_video',id:'wrong-id',bvid:BV,viewDepth:'standard'},
    {action:'observe_video',id:'wrong-id',bvid:BV,viewDepth:'standard'}
  ]})
  const result=await x.planner.tick()
@@ -70,7 +75,46 @@ test('an invalid unoffered continuation choice remains a technical rejection rat
  assert.equal(result.continuation.reason,'target-not-offered')
  assert.equal(result.continuation.executed,1)
  assert.equal(x.reads,1)
- assert.equal(x.calls,3,'no extra model call is made for explaining an invalid choice')
+ assert.equal(x.calls,4,'one bounded correction, never a repeated tool read')
+ const row=x.life.continuations()[0];assert.ok(row,'original opportunity remains selectable')
+ const sessions=createLifeEpisodeSessions({stateDir:dir,getAccountTag:()=>discussionAccountTag(cred),now:()=>T})
+ const events=sessions.context({episodeId:row.id}).events
+ assert.ok(events.some(e=>e.type==='result'&&e.action==='episode_stop'&&e.outcome==='blocked'))
+ assert.ok(!events.some(e=>e.type==='decision'&&e.action==='episode_stop'))
+}))
+
+test('read intent may omit unique protocol fields, never replace explicit wrong or ambiguous targets',()=>{
+ const id='a'.repeat(24),menu=[{action:'inspect_exploration',id,videos:[{bvid:BV},{bvid:OTHER}]},
+   {action:'inspect_creator_space',id},{action:'observe_video',id,bvid:BV,viewDepths:['standard']},
+   {action:'like_video',id,bvid:BV}]
+ const parse=row=>parseContinuationDecision(JSON.stringify(row),menu)
+ assert.equal(parse({action:'inspect_creator_space'}).id,id)
+ assert.deepEqual(parse({action:'observe_video'}),{action:'observe_video',id,bvid:BV,viewDepth:'standard',reason:''})
+ assert.equal(parse({action:'inspect_exploration',bvid:OTHER}).bvid,OTHER)
+ assert.equal(parse({action:'inspect_exploration'}).reason,'target-not-offered')
+ assert.equal(parse({action:'observe_video',id:'b'.repeat(24)}).reason,'target-not-offered')
+ assert.equal(parse({action:'observe_video',bvid:OTHER}).reason,'video-depth-or-target-not-offered')
+ assert.equal(parse({action:'observe_video',viewDepth:'deep'}).reason,'video-depth-or-target-not-offered')
+ assert.equal(parse({action:'like_video',reason:'这是很有价值的真实作品'}).reason,'target-not-offered')
+ assert.equal(parse({action:'stop',stopReasonCode:'later'}).reason,'fish-chose-later')
+ const ambiguous=[...menu,{action:'observe_video',id:'b'.repeat(24),bvid:OTHER,viewDepths:['standard']}]
+ assert.equal(parseContinuationDecision(JSON.stringify({action:'observe_video'}),ambiguous).reason,'target-not-offered')
+})
+
+test('invalid continuation can reselect a legal read without repeating verified metadata',()=>home(async dir=>{
+ const x=harness(dir,{answers:[
+   life=>({action:'begin_exploration',id:life.explorationCues()[0].id,goal:'想了解更多视频'}),
+   {action:'inspect_exploration',bvid:BV},
+   {action:'inspect_creator_space',id:'wrong-id'},
+   {action:'inspect_creator_space'},
+   {action:'stop',stopReasonCode:'enough_evidence'}
+ ]})
+ const result=await x.planner.tick()
+ assert.equal(result.continuation.executed,2)
+ assert.equal(x.reads,1)
+ assert.equal(x.creators,1)
+ assert.equal(x.calls,5)
+ assert.equal(result.continuation.reason,'fish-chose-enough-evidence')
 }))
 
 test('non-visual Life choice carries only a bounded enum when video observation was actually offered',()=>{

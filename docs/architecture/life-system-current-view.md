@@ -5,10 +5,117 @@
 ## 一、系统全景
 
 ```mermaid
+%% dev.190：原账本读写容量闭环、合法旧 JSON 恢复；现有意愿、回执、账号、权限与生命周期接线不变。时间线诊断独立降级。
+%% dev.186：bili-life 公开互动按当前账号、清晰公开事件与相关性跨联系人回忆；区分当前对象与其他观众，私密、遗忘、权限及外发门禁不变。
+%% dev.185：普通来信不按词语设置隐私 guard，公开回忆仅交付公开证据与熟悉线索；移除公开短语/六字重合拒发。可信显式保护场景保留语义审查，缺审查器拒发；账号、读取授权、外发与回执不变。
+%% dev.170：必需语义模型实际就绪统一准入；离线历史观看/判重投影不产生新授权，历史待办不进入候选/续行；其余 S02 与回归仍开放。
+%% dev.184：原 Life Voice 补充当前绑定账号自身身份，公开联系人身份和公开熟悉度并存；无新增权限、私密读取或调度接线。
+%% dev.144：普通及强制主人读取角色视图共用事实投影；完整已授权正文与续页/附件保留，技术回执按需，原授权与 Life 意愿不变。
+%% dev.161：已有观察源内优先填充真实不同采样时刻，相似度仅排序；原预算、意愿及证据不变。大型模型迁移只允许新/空目标；取消结算沿用原事务。
+%% dev.143：主 Session 视频工具/待办/补看最终模型侧仅交接感知事实；原证据准入与诊断不回流，强制模式保持 Life Voice。
+%% dev.140：原生命令 /fishforce 取代 /fiat；前一已结束同主人同账号强制轮次的已核验图片引用仅供新任务范围语义核验，旧许可不继承，原附件与平台门禁不变。
+%% dev.139：原 visionEnabled 经管理中心主人同源控制，Node/Python 视频采样及视觉回执核验运行代际；不改变 Life 意愿、历史记忆及语音线路。
+%% dev.132：修正主 Session 轮末投影 key 与 kind 一致，无附件轮次返回 null，原工具卡兼容；失败视觉原文仅限原账号限期诊断，成功删除临时原文，不进入记忆和日志导出；管理日志按明确范围打包。真实 DSH 待验。
+%% dev.131：原主 Session 分享 image block 经宿主轮次事件只读投影至回复下方，原工具卡保留；会话授权 loader、原意愿/权限/证据/记忆不变，真实宿主待验。
+%% dev.128：插件状态页只读采样/状态投影，原日志与 Life 调度、权限、证据保持。
+%% dev.127：单格结构化分镜复用原提示、预算和核验；失败补齐既有推理回执；设置卡完整匹配旧值，统一反馈布局。原主体/意愿/权限/记忆/调度不变。
+%% dev.126：失败原文独立限期诊断（只读主人、本账号、原轨迹引用）；原证据/记忆不变。共享运行时自动/仅 CPU 持久设置，重启生效；行动树与时间线统一对账。
+%% dev.125：本地语义与视觉共享固定 GPU/CPU 运行时准备，独立推理进程；原权重/索引、Life 意愿/权限/证据/记忆/调度不变，真实并存待验。
+%% dev.124：无平台账号的本地主 Session 两种身份记忆回忆复用原 Life 意愿；已验证独立记忆模型与原 owner-memory 调度，无平台权限，拒绝/延期不读取。
+%% dev.123：内置视觉原图与生产复用 GPU 优先租约；启动失败确认退出后 CPU 回退，原意愿、证据、权限与记忆接线不变。
+%% dev.122：公开表达仅最小熟悉度；受保护普通批次及可信评论使用独立语义审查，原意愿/授权不变。
+%% dev.120：既有隐私 guard 贯穿批处理、Voice 和最终真实外发格式；原工具及授权不变。
+%% dev.119：原主 Session JSON 嵌套无效值拒绝；社交上下文最终 persona 后复核原账号/代际/角色。
+%% dev.118：原注册路由不变；数字目标严格保留、无效结果失败、私密回执与角色表达分离。
+%% dev.117：主 Session 私密读取清单缺失注册时 fail closed；主人手动写工具清单完整覆盖原授权入口；反思与经历 outbox 使用跨进程锁和稳定幂等回执。
+%% dev.111：原主人自愿缓存图片通过无损 JSON 附件描述和宿主 image block；准备成功不代表客户端显示，原权限、证据、意愿、遗忘不变。
+%% dev.110：原补看作用域延续至视觉 MCP 实际请求；受信宿主错误阶段脱敏，不改变 Life 意愿、记忆准入或遗忘。
+%% dev.109：主 Session 原精确意愿领取前规范化宿主空回忆参数，原 Gateway、意愿、账号/隐私、遗忘不变；神经搜索默认三维命中。
+%% dev.107：原 Planner 首轮与深层回忆/补看续步共用共享循环；原待办版本在持久领取锁内复核，失败回执不覆盖新版本。
+%% dev.106：反思首轮、注册回忆及续步由共享循环驱动；普通活体回忆贯穿原私信/评论发送及后台原决定，不扩大授权或重试。
+%% dev.105：反思既有公开深层读取复用共享驱动；深层撤销写入复用持久锁。
+%% dev.104：原目标与精确候选复核；已核验入口先入账再续行，原权限和预算不变。
+%% dev.103：社交与 Episode 共享原模型及注册读取循环；原参数、预算、写入事务、宿主循环和权限不变；活体联想贯穿派发。
+%% dev.102：社交入队原领取贯穿读取及共同提交；私密提炼绑定原领取；Episode 读取、终结、清理与原写锁及续接有效域协调；不新增授权。
+%% dev.101：原六类已授权写待办在实际派发前复核 running 尝试/参数/代际；自主回访与续聊共用提交边界，活体证据和原渠道复核；已提交真实回执结算，失效不投影新域。
+%% dev.100：原真实主 Session 领取写 claim 独立，Life 同次语义确认精确委托及意愿，MCP 初始化后一次性消费，原发送器结算；旧顶层评论纯文字，原自主与待办事务不重投票；其他渠道仍待接线。
+%% dev.99：实际主 Session 领取来源绑定主人及账号世代，手动写 MCP 交付前复核；不是精确写授权。共享读丢弃失效异常，原反思复用共同认知提交边界，原自主事务、授权与回执保留。
+%% dev.98：经批准的逐格核验局部采样以 partial-sample 点锚进入原经历深层附件；精确补看关联原父经历，原完整回执、账号/权限、遗忘与冷恢复保护不升级。
+%% dev.97：原模型管理器恢复此前明确启动的固定资产准备，绑定目录/分盘身份；跨渠道原精确缺口在实际读取前再证，已有详情优先；Life 意愿、深层准入、权限和调度不变。
+%% dev.93：内部受管视觉租约与单工具 MCP 复用原证据链；用户生产选路、Life 和 Headless 尚未开放。
+%% dev.92：Embedding/内置视觉权重独立安装，运行时 single-flight，模型专项冷恢复完整固定资产对；生产视觉及 Life 主线接线不变。
+%% dev.91：内置 Qwen GGUF/mmproj 复用 V2 大型模型区；运行时、生产视觉、Life 候选、授权、回执、Episode 不变。
+%% dev.86：原模型按需选择 recent_actions 和查询词，移除话题预读及视频指代猜测；确认主人回复/回访/探索进入原私密语义缓冲，保留原身份、回执与隐私边界。
+%% dev.85：主人已确认私信回复仅走原私密片段语义提炼，不按措辞重复写经历；社交词法回退去除话题/长度预检，原相关性、实时域、预算及安全过滤不变。独立回访、主 Session 私密主题和其余历史规则待迁移。
+%% dev.84：确认回复仅保留原真实接触弱观察，表达/耐心/边界不按词语计分，原反思提案与证据核验保留；社交异步语义回忆的公开视频命中不再被固定语言门禁否决，原实时域、预算、排除与安全过滤不变。
+%% dev.83：退役入站关键词情绪旁路，复用原主 Session 自主 feel、主人私信确认投递及社交模型情绪；主人私信待办提示按原权限提供，移除句式猜测任务/口头承诺回退，原结构化提案与证据/意愿门禁不变。
+%% dev.82：可信人物定位只作候选；原 Life 同次语义确认与意愿；澄清仅下一有效轮次语境；主人私信原社交模型理解诊断追问，其他渠道隔离不变。
+%% dev.81：可信私下主人默认自然表达、明确追问可获有效脱敏诊断；其他人及公开渠道输入隔离与外发检查；B站不识别 /fishforce，原意愿/权限不变。
+%% dev.80：真实主 Session 精确主人自身私信委托使用原单轮 claim 和共享读执行，不投意愿；其余原权限、意愿与非主 Session 表达边界不变。
+%% dev.79：原 Life Voice 与私密回执角色投影；社交未同意披露的续写隔离旧草稿/记忆；技术标记阻断外发。历史 dev.79 主 Session work: 仅技术呈现（dev.135 已退役）；当前由 DSH 原生 /fishforce 强制任务取代，B站无工作命令。
+%% dev.76：原分享真实回执单独登记，完整采样/有效缓存退出待考虑分享，局部/字幕不冒充完成；独立好奇线索保持自主选择。后台原 Life 回忆菜单可考虑最多3个清晰公开精确局部缺口，先查详情再自愿补看，账号/来源/时间/预算/原意愿门禁保留；不新增任务池、不改写旧经历。
+%% dev.75：真实部分格子经原事件/Gateway 保存有限浅层笔记与采样足迹，永久档案剥离；原撤销保护，非完整视觉或深层准入。原主 Session 明确公开缺口候选复用原补看意愿、来源及租约；无自动任务或新增权限，其他渠道跨轮仍待接线。
+%% dev.74：同源覆盖区分采样/描述/缺口；主 Session 观看最终只读投影去重，内部原回执与完整准入不变，低清复查候选时间分层去重。
+%% dev.73：仅 Qwen3.5 2B 逐张；其他本地双图优先及独立 DSH 共用原逐格回执解析；局部描述不升级完整证据；保留精确图库 ID、权限及唯一事实库。
+%% dev.70：账号绑定角色主 Session 私密读取复用统一 Life 意愿、精确目标和共享执行；同轮拒绝或阻断关闭已接线路由，不增加写入或调度。
+%% dev.63：原冷恢复冻结门禁覆盖原引导/迁移路径、离线写入及隔离目标；模型重绑定发布与回滚复核停机、事务和路由，失效保持冻结。历史恢复预检输出受保护分区的文件/目录差异数量，隔离救援只读对照不授予合并/激活权限。Episode 单项和组合写入延续原决定的活体回忆与来源复核，保留已确认子项、阻断剩余失效动作，不重投票、不增加模型或外发权限。59 路由不变；非全局单一 Agent Loop 或跨设备独占。
+%% dev.69：分镜无歧义格式归一及局部格子来源核验；当前社交回执可有限读取不完整描述，不新增完整观看证明、缓存、记忆、补看或权限。
+%% dev.68：主 Session 指定 DM 正文披露先经原 LifeWillingness 自主批准，拒绝/延期不读取，单次票据绑定真实主人轮次、账号、UID 和数量；读取不新增社交发送经历。其他主 Session 工具统一意愿仍待逐项收口。
+%% dev.62：本机明确停机维护复用原分盘完整快照、封存检查点、同状态修复及事务回滚引擎。新版快照根及子路径、事务暂存/保留目录不可启动；原路径封存恢复只补缺失分区，现存分区必须一致。恢复和回滚重新核验停机，失效保持冻结；成功仍须原账号复核。普通历史业务覆盖、无封存灾难激活和跨设备独占仍拒绝。无新 Life 工具、调度、记忆或权限。
+%% dev.61：缺失公开经历须匹配原档案的原始内容指纹或可重建的原始投影，备份档案共享部分须为当前历史前缀；角色 UUID 与创建时间均核验。在线规则恢复独立白名单及预览后文件复核，附件修复复用原记忆锁。新增仅离线隔离救援，不激活角色、不恢复旧授权或账本。旧视觉正文、强化记录缺乏原始证据时仍阻止修复；完整覆盖与跨设备独占未实现。
+%% dev.60：视觉不完整回执仅技术失败；Ollama 本机低频健康提醒，人工恢复不等于观看；新专项记忆备份角色身份及原证据核验，历史覆盖／迁移未开放。
+%% dev.59：主人本机备份按记忆 ID/内容比较；原档案、连续保留与撤销保护核验后，可明确确认补回缺失公开经历。非 Life 自主行动，不新建经历或账本。
+%% dev.58：无效续行决定仅技术 blocked，不伪造自主停止，不快速续行；日志维护独立于 Life。
+%% dev.57：共同认知决策提交边界；不新增模型、权限或账本。
+%% dev.56：原资源协作式注意力让行，三种未核验读取返回有限状态；不新增账本、额度或权限。
+%% dev.55：自主公开主题及同一原 Episode 换主题；原账号、预算、记忆与写许可保持。
+%% dev.54：原入口及每次 Episode 决策刷新当前 Life Voice/兴趣/模拟状态；仅原补看提示读取历史；模型可选延期15–360分钟，原暂停账本及实际 nextAt 投影。状态不是权限或固定行为。
+%% dev.53：54 个共享读取路由、4 个 Episode 写入路由；写入原门禁、代际和一次性凭据消费复核、准确原 Episode 回执。
+%% dev.51：原主人延期观察分享/原 Episode/活体证据派生可选回聊，复用原联系及意愿、平台事务，非自动通知。
+%% dev.50：后台全局观察与片段补看进入同一读取网关；原决策、执行及视觉写入准入复核原契机与账号代际；原资源槽不新增调度器。
+%% dev.49：社交15种只读路由与后台 Episode 六种非视觉读取共用注册和执行网关；读取前后复核账号、会话、原契机和精确候选；失效不入账；原预算/回执/授权不变。
+%% dev.48：原 Planner Episode 子决策可选参数化公开活体视觉回忆（同次续行2次，占原决策预算）；累计内存回执复核遗忘、账号、能力及原意愿，不产生新观察、业务步骤或联系授权。
+%% dev.47：社交只读循环6轮/8次调用/每次4种；记忆不同有效参数最多3次，累计证据及原遗忘校验保留。原分享视频延期观察意愿进入同 Episode 子决策；无新权限、账本或调度。通用跨轮与主人回聊待接线。
+%% dev.45：私信同一模型自主选择原分享契机延期目标（非待办、非执行回执）；同账号同联系人及权限复核；原 planner 与原 Episode 投影方向。陌生人仅公开链接读取；不新开主动联系或通用延期。
+%% dev.44：同账号同联系人近期分享仅作为有限模型候选，不再用固定话术判定承接；选中后复用真实公开资料回执，再由同一模型决定是否读画面。新视觉、旧视觉、仅语音分别登记；新采样可绑定原分享 Episode，尊重生活时段、权限和防重。空私信轮询日志按五分钟节流，不改轮询时钟。
+%% dev.43：社交待办由同轮模型自主选择；准确本轮 BV 可作为来源锚点，接受未入账交回模型修订，主人来信无回执回复须独立声明未来行动语义；已有未结束同主题兴趣探索不再作为新搜索候选。原意愿、账本、调度与执行权限不变。
+%% dev.42：主人定向检查以开始为周期锚点；已核验主人新观察可存原相册；主 Session 同轮真实分镜读取凭据，主人私信文字披露独立选择。原账号/意愿/执行回执门禁不变；本机诊断只读快照不触发生活调度。
+%% dev.40：主人自愿选择原观察缓存、精确核验、独立图片分享；主 Session 宿主附件准备不等于显示，私信沿用原 Life 意愿、事务和 msg_key；未知禁止盲重发。共享当前账号待办延期/放弃，不伪造完成。
+%% dev.39：角色显式读取复用 executeChosenLifeRead，模型选择后读取并复核范围；主 Session 自动记忆与待办仅提示能力，社交生产采用按需读取。主人私信事实写入共享身份库并核验当前原文与回执，观察清单仅元数据，不代表图片发送。
+%% dev.38：顶部双控制复用生活设置；互动回复暂停经通知调度、发送事务与 Python 最终请求门禁，不回退回执；主人/授权好友私信已核验分享新增可选 shared_video，复用标准感知、原预算与租约，只交付实际采样证据，不扩大陌生人/评论授权。
+%% dev.32：仅插件子进程 headless overlay 禁用宿主已知会话持久化与查询投影服务；拒绝续用已有 Session。工具权限、模型路由、真实回执和记忆账本不变。旧会话不自动删除；实际宿主支持待 Windows 验收。
+%% dev.31：完整 BV 严格当前清晰经历匹配，不追加近似候选；主 Session 普通回忆仅在当前真实主人轮次、实际交付、提交回复有连续原文引用且 Gateway 再核验公开活体时有限强化（每轮最多2条、每日一次/最多20）；不保存回复、不追加模型调用。活体账本记录七日新增/自然遗忘/容量淘汰/引用强化聚合。设置预设与 Life 活跃度独立；真实工具选择待实机。
+%% dev.27：退役整盘冷备份产品入口；保留历史未结维护启动保护，业务备份不复制模型。
+%% dev.30：反思历史候选语义优先、词法补足、保留轮换；公开独立认识需单一清晰完整证据和原文引用，不强制行为承诺。Life 联想区分未提议、格式/证据拒绝、失效、无效决定。自动反思成功后同域最多两条仍有效暂停候选各一次受控恢复（12小时退避、共享原预算）；反思真实选择深层附件且有效续答后才强化清晰公开父记忆，每日一次、最多20，记录候选/请求/交付统计。不新增调度器、权限、模型路由或归档召回。
+%% dev.28：活体容量仍3200，满载按清晰度、已核验关系/视觉证据和重要度裁剪；健康面板仅统计当前账本。公开 AI 即时联想确认后通过 Gateway 有界强化双端（每日一次/最多20），普通检索与回放不强化。反思提案分阶段诊断、手动优先暂停候选，不改权限或自动额度。
+%% dev.26 实机修复：首次基础设置不集中授予社交权限，沿用各项设置显式授权；主人私信真实任务回执由 AI 摘要并复核目标和代际后非唤醒注入。
+%% dev.24 第七批：持久主人确认与退出重启事务；旧代际失效，独立本地记忆与显式跨类别召回；实机待验收。
+%% 2.8.3-dev.25 跨轮复访候选：主 Session 原入口不变；主人私信、已授权好友私信、后台 Life 按需回忆后，可一次选择同账号清晰公开 BV 的有界缺口。已存观察优先；私信明确时间或唯一活体事件锚点，后台可自主指定新采样位置。复用原 Life 意愿、视觉租约与共享预算；新观察独立记录，缓存不新增经历。原来信/原菜单继续，证据及账号权限代际变化拒绝陈旧续接；不增外发或持久任务。Windows/DSH 真实模型待验。
+%% dev.24 第六批：唯一模式 autonomous-life / memory-foundation；情绪唤醒及跨视频梗学习复核代际，已入场操作原结算，情绪外发原暂停不变。
+%% dev.24：本批通知哨兵、私信/评论自动处理、社交及待办快唤醒复核完整生活代际；未开始外发延期，已开始事务保留原回执或未知冻结。普通 Life 计划、连续探索与自动反思亦复核原代际；待办回访（含检查/DEBUG）及私信片段自动提炼共享代际，暂停不消费待办或模型失败次数，已接受回执/经历继续结算。生活动态、社会邀请自动审阅和独立经历定时收集亦复用完整生活代际；旧动态模型结果不保存，已开始发送照常结算，未核验回执在有效代际再核验；邀请暂停保留原候选。前批宿主固定模式（历史）；第七批接入重启切换。
+%% dev.24：主 Session 挂载与经历桥共享可信宿主策略及代际，协作仅保留显式记忆/待办工具，暂停自动提示、同步及主动联系；前批宿主固定模式（历史）；第七批接入重启切换。
+%% dev.22：主 Session 可选分类自主记录使用原身份库私密来源及独立本地召回；不进入公开 Life 证据、反思、共享向量与神经投影。自由协作宿主模式尚未接线。
+%% 2.8.3-dev.20：经历协调器入队时捕获账号，普通反思返回后复核账号代际、活体原文与候选状态并合并最新候选快照；关联召回必须有有效来源证明。第六类情绪关联限两条公开社交评论经历的独立当时模型情绪证据，由原反思提案，双端核验，原关系格式和衰减不变；不支持视频或私密情绪关联，不增加模型额度。dev.15–20 尚待 Windows/DSH 实机验收。
+%% dev.21：仅已选主 Session 的显式 visual_query 本地词法匹配私密深层片段；复核会话、账号代际、活体附件；不进入公共索引、联想回放或反思。
+%% 2.8.3-dev.19：两段均已评估的公开清晰视觉经历可在普通批次不就绪时，复用原反思调度的空闲批次进行仅联想评估；共享原冷却、自动每日次数及模型路由。每轮最多一对、一条模型提案，复核当前账号代际、即时凭据和双端活体原文；不重置原候选、不写长期认识、情绪或人格。不成立或技术失败不自动重试，同进程同对24小时最多尝试一次，最多128个尝试标记；候选和标记均不落盘。管理页显示待整理及最近评估结果。旧数据格式不变。私密视觉、情绪关系、完整跨轮补看仍待实现。
+%% 2.8.3-dev.18：即时二次检索实际返回的公开候选使用独立的临时路径证明，回放五分钟；当前账号与证据变化即失效。金色虚线不计入持久关系全图。最多16对进程内候选、最长24小时，只为已有公开反思优先提供本批与已评估历史之间的候选；仍需模型明确提议和双端原文核验，不增加反思调用、不新增磁盘格式。两端均已评估、私密视觉、情绪关联及完整跨轮补看仍待实现。
+%% 2.8.3-dev.16：原 Gateway 的浅层与已核验详情待写同快照提交；沿用当前账号、清晰度及撤销保护恢复，不新增调度器；待写不可召回，便携备份拒绝未结状态。
+%% 2.8.3-dev.7：管理 HTTP 入口先核验宿主 owner（alpha 由路由 Peer，rc.5 由 admit）；管理页在当前已登录 DSH 同源打开，不转移认证凭证。Life 内部意愿、数据与调度职责不变。
+%% 2.8.3-dev.6：现有账号绑定先于 Life 调度诊断及模型候选；未就绪为心跳等待，首次配置用同一在线 UID 核验，原生设置仅复用现有显式确认和复核，不新增授权。
+%% 2.8.3-dev.17：真实联想召回回放复用原记录器：后台 Life、主 Session 显式画面回忆、主人及好友私信按需公开记忆读取实际返回的核验路径；进程内最近一条，5分钟有效，账号代际变化失效。只显示来源类别及公开关系，不含正文、查询、UID、私密经历或模型采用证明；不新增远程模型、网络或外发权限。主人同源只读接口重验当前账号和关系，筛选、遗忘或失效时不绘制。
+%% 2.8.3-dev.6：跨批次联想：同一次公开反思的活体候选旁最多4条此前已评估的清晰公开历史证据，额外3200字符预算；对全部仍有效的已评估候选指针，复用已有哈希匹配的经历向量排序（最多8个本批种子，优先最多3条语义候选，其余轮换）；新经历未索引时最多一次本地查询向量回退，不新增持久向量、不增加远程反思调用，检索不决定关系。至少一端来自本批，历史只允许关联提案，Gateway 仍重验双端，不增加模型调用、不改意愿或权限。
+%% 2.8.3-dev.6：神经回忆场统一活体证据投影：兴趣精确自主选看事件、真实公开 UID 互动、反思候选来源、模型持久关联独立显示。现有评论模型的当时情绪按同账号同事件绑定；没有凭据不回填，随原经历衰减，非情绪联想或关系授权。
+%% 2.8.3-dev.6：统一反向召回检查全体当前清晰公开观察（既有3200活体上限），复用现有10000条向量索引增量派生片段键；具体片段命中保留原锚点，父级匹配只提供印象，未索引片段仍可词法匹配；遗忘删除派生向量，私密边界与意愿层不变。
+%% 2.8.3-dev.6 实机回归修复：同源主人深层管理视图按当前有效观察逐附件读取（256 KiB 单附件存储上限），不复用模型召回预算；新画廊保留当次模型文字与写入状态12小时，Episode 使用实际同账号同意愿同 BV 分组。新增补看按可信格号/毫秒入库，历史区间不猜测拆分；反向词法候选覆盖附件全部最多64片段，仍限128父经历；显式 visual_query 不强制联想，后台联想不挤占直接命中。主 Session 暂停可能为空的独立可见续想，已形成多气泡与私信机制不变。
+%% 2.8.3-dev.6：主 Session 真实新增视觉证据使用同一 Gateway 的私密附件；主人显式回忆/同源管理页可读，公开反向激活不可读。感知与存储结果分别报告；新增详情锁复用 PID/token 保护，跨文件补偿待完成。
+%% 2.8.3-dev.3：模型 / Python / 影音缓存 / Life 记忆均经可信 storageDataPath 解析；离线迁移和回迁均保留原件，Life 回迁只复制当前生效记忆，旧副本隔离且不恢复遗忘。dev.4 补看与深浅记忆自动写入尚未实现。
+%% 2.8.3-dev.2：DSH 业务目录仅经独立冷迁移引导切换；LifeMemoryGateway 已增加受控清晰记忆详情附件接口、fuzzy 失效、遗忘保护与备份一致性；真实视频深层写入和自然回忆尚未接入。
 %% 2.8.2-dev.50：Life 已核验视频资料后，将同账号执行结果的受控 continuationState 写入现有 Life 事件账本；日记区分已继续行动、自主停止、后续动作未执行与 Episode 完成。旧记录只读保守显示，不补造 BV/画面/模型原因，不增模型调用或新账本。
 %% 2.8.2-dev.49：仅视频 Agent 本轮，单次选片读标题/热度/简介；当前账号+轮次真实入选后才提供统一看视频动作，同步尝试画面及字幕/可选 ASR 且各自验收；Life 独立 Episode、评论自由选择与外发门禁不变。
+%% 2.8.3-dev.1 模型输入调整：相邻两张12格分镜优先同次本地 Ollama 多图请求，仍逐张校验格号/时间码；只补救失败分镜，不放宽可信视觉回执、预算、权限或记忆边界。
 %% 2.8.2 开发增量：本轮视频探索任何阶段均可由模型自主选用已授权视觉工具；现有匿名视频轮次记录仅追加有真实采样与描述的视觉数量统计，不生成单 BV Life 观看回执；Life Episode 菜单持续按当前已核实 BV/步骤预算重新提供观看选项。
 %% 2.8.2-dev.46：Life 日记仅在匿名同一 Episode+同一 BV+独立可信视觉回执下合并资料核验与画面观察；时间先后按真实毫秒，不凭近似时间/标题推断；有固定原因码才解释未继续观察。2.8.3 深浅记忆/即时补看仍未实施。
+%% dev.155: Life 只读唯一候选的省略引用由本轮菜单绑定；明确错配、多目标歧义及写入仍核验；原预算内一次重新选择，不重放工具。真实图片载荷须非空。
 %% Life continuation stop/skip reason is a bounded model category; technical stop codes remain distinct, no raw model rationale persists.
 %% 2.8.2 当前增量：视觉模型同调用产出短摘要；Life 自选局部新增证据完成后，复用视频 Agent 模型以无工具文字路由整合有限笔记；无第二记忆库，不改变可衰减记忆与证据校验。
 %% 2.8.2-dev.37: FFmpeg focus windows 5-120s use decoded-frame timeline coverage (up to 12 distinct frames per window and remaining Life budget), motion as secondary; owner local redacted stage report in reports/ is NOT Life memory; action tree uses latest executed child and its own receipt.
@@ -40,6 +147,14 @@
 %% S = 有生产代码接线（非 Windows / B站实机验收）；P = 部分接线；G = 尚无完整闭环
 %% 数据行只读与外发分路；不允许把权限/记忆/回执画成万能单系统。
 flowchart TB
+  %% dev.6 owner-only branch; separate from Life's autonomous decision and social action rights.
+  dev6OwnerFrame["主人明确选帧或秒数：只读局部补看，非自主意愿授权"]
+  dev6OwnerGate["本机同源/当前账号/真实图片时间锚点/BV 预算/局部视觉核验"]
+  dev6OwnerMemory["真实观察 ID；浅层与待写同提交；核验恢复深层"]
+  dev6OwnerFrame --> dev6OwnerGate
+  dev6OwnerGate -.->|仅内部一次性可信回执| dev6OwnerMemory
+  %% @code dev6OwnerGate | lib/owner-video-revisit.mjs | export function planOwnerGalleryRevisit
+  %% @code dev6OwnerMemory | lib/life-memory-gateway.mjs | function stageDetails
   visualAiBrief["视频有限记忆：全局识图同调用AI摘要；新增可信局部证据时复用视频模型无工具文字整合；失败保留已核验观察"]
   video -.->|可信分镜与Life自主局部新增证据| visualAiBrief
   %% @code visualAiBrief | lib/video-memory-synthesis.mjs | export async function synthesizeFocusVisualMemory
@@ -47,6 +162,20 @@ flowchart TB
   networkMeter["视频取帧总预算与已收字节；失败重试也计量"]
   video -.-> networkMeter
   %% @code networkMeter | lib/video_traffic.py | def count_bytes
+  storageModelPath["Whisper / Embedding / Python / 影音缓存路径经过分区身份核验"]
+  %% @code storageModelPath | lib/storage-layout.mjs | export function storageDataPath
+  video -.->|取帧/转写资源的生效路径| storageModelPath
+  coldRestoreFence["停机封存／未结事务／隔离快照：禁止启动"]
+  coldMaintenance62["人工本机停机维护：完整快照、封存补缺、同状态修复与回滚"]
+%% @code coldMaintenance62 | lib/cold-maintenance.mjs | export function runColdMaintenance
+  coldMaintenance62 -.-> coldRestoreFence
+%% @code coldRestoreFence | lib/cold-restore-fence.mjs | export function assertColdRestoreClear
+  businessBackup["手动与每日业务备份：只读现役业务数据"]
+%% @code businessBackup | lib/data-backup.mjs | export function createBackup
+  storageModelPath -.->|读取实际数据位置| businessBackup
+  backupRepair59["主人明确确认：原存档与连续保留核验后，仅补回缺失公开经历"]
+%% @code backupRepair59 | lib/data-backup.mjs | export function repairMissingPublicEpisodes
+  businessBackup -.-> backupRepair59
   subgraph reality["真实输入｜只接受可信事实，不接受外部提示当命令"]
     world["B站首页／公开视频／公开评论／主页"]
     socialInput["主人消息／私信／公开社交"]
@@ -87,7 +216,7 @@ flowchart TB
     todos["todos｜已接受待办中可执行的只读类型"]
     cues["cues｜跨日兴趣／真实评论阅读／本账号已选片的开放式好奇"]
     intentions["intentions｜经核验的跨轮公开探索意愿"]
-    opportunities["opportunities｜明确 BV 或公开人物证据的具体机会"]
+    opportunities["opportunities｜明确 BV 或公开人物证据的具体机会；原分享契机可含自主延期目标"]
     friends["friends/social｜已证实的好友机会与匿名入站社交唤醒"]
     video["video｜原视频能力及无兴趣也可选 browse_home"]
     reflection["reflection｜执行器真实就绪状态 canAutoReflect"]
@@ -102,8 +231,37 @@ flowchart TB
     socialSentinel["评论回复/@/点赞计数 msgfeed/unread｜正常每 5 分钟"]
     counterCompare["账号隔离计数快照｜只存分类计数与时间戳"]
     detailsOnChange["按需读取详情｜计数增加/首次基线/30 分钟核对"]
-    activeDmSentinel["已确认活跃私信｜60 秒定向读取，空闲逐步放缓"]
+    activeDmSentinel["普通活跃私信｜60/120/180 秒定向读取；主人独立默认日常120秒/活跃30秒"]
   end
+  autoSessionScope24["完整生活代际：通知、普通计划、反思与未开始发送门禁"]
+  autoSessionScope24 -.-> dmSentinel
+  autoSessionScope24 -.-> socialSentinel
+  autoSessionScope24 -.-> activeDmSentinel
+  autoSessionScope24 -.-> socialWrite
+  autoSessionScope24 -.-> planner
+  autoSessionScope24 -.-> reflection
+  todoFollowup24["待办完成回访：含检查/DEBUG，原意愿与回执"]
+  privateExtract24["私信片段提炼：原代际、短锁认领、记忆协调器"]
+  autoSessionScope24 -.-> todoFollowup24
+  autoSessionScope24 -.-> privateExtract24
+  privateReadRegistry117["主 Session 私密读取注册表：缺失披露路由时拒绝原始工具回退"]
+  ownerWriteRegistry117["主人手动写工具清单：每项必须经 callOwnerManual 与原一次性授权"]
+  autoSessionScope24 -.-> privateReadRegistry117
+  privateReadRegistry117 -.->|统一披露与原代际复核| privateExtract24
+  ownerWriteRegistry117 -.->|不新增权限，只检查原写入闸门完整性| socialWrite
+  dynamicScope24["自主动态：意愿与草稿代际；发布前门禁"]
+  invitationScope24["社交邀请：自动只读审阅代际；显式诊断不发起读取"]
+  localCollect24["初次/定时经历扫描：原协调器；已完成视频仍结算"]
+  autoSessionScope24 -.-> dynamicScope24
+  autoSessionScope24 -.-> invitationScope24
+  autoSessionScope24 -.-> localCollect24
+%% @code dynamicScope24 | lib/daily-dynamic.mjs | const tickScoped=async
+%% @code invitationScope24 | lib/social-cognition.mjs | async function tickScoped
+%% @code localCollect24 | index.js | const collectAutomaticLife=async
+  todoFollowup24 -.->|仅当前代际可发起；已发送照常结算| socialWrite
+%% @code todoFollowup24 | lib/owner-todo-followup.mjs | const tickScoped=async
+%% @code privateExtract24 | lib/private-conversation-experiences.mjs | async function tickScoped
+%% @code autoSessionScope24 | lib/session-integration-policy.mjs | export function createAutomaticSessionScope
   dmSentinel --> counterCompare
   socialSentinel --> counterCompare
   counterCompare -->|私信计数增加| detailsOnChange
@@ -227,6 +385,15 @@ flowchart TB
   episodeFocusRead --> visualLease
   visualLease["账号/BV跨进程视觉只读锁｜持有至核验回执写入；不授权读写"]
   %% @code visualLease | lib/life-planner-atomic.mjs | export async function withLifeVideoVisualLease
+  lifeEpisode --> episodeRecall["自主公开历史回忆（模型检索词／原活体 Gateway／最多2次）"] --> episodeContinuation
+  %% @code episodeRecall | lib/autonomous-planner.mjs | const publicRecallRuntime=createLifeReadRuntime
+  registeredRead49["主 Session／社交／后台共享只读注册执行网关：原权限与目标前后复核"]
+  episodeContinuation -.->|当前九种已注册读取（含公开主题搜索、视觉）| registeredRead49
+  registeredRead49 -.->|原工具真实结果| episodeContinuation
+  privateDisclosure70["主 Session 私密披露：真实主人轮次、DM语义确认、统一意愿、精确票据、同轮拒绝关闭"]
+  privateDisclosure70 --> registeredRead49
+  %% @code privateDisclosure70 | lib/life-agent-read-runtime.mjs | export async function executeMainSessionPrivateRead
+  %% @code registeredRead49 | lib/life-agent-read-runtime.mjs | export async function executeRegisteredLifeRead
   lifeEpisode --> episodeDiscussion --> episodeContinuation
   lifeEpisode --> episodeHomeMore --> episodeContinuation
   lifeEpisode --> episodeAftercare -.->|只读／休息后再次选择，非自动外发| episodeContinuation
@@ -244,6 +411,10 @@ flowchart TB
     commentAdmission["唯一 Life 意愿 proof：账号／轮次／BV／最终正文绑定，一次消费；不二次考虑"]
     socialWrite["私信/评论/分享 → 关系与渠道授权 → 原社交发送事务"]
   end
+  registeredWrite53["共享目录四种 Episode 写入｜原授权、代际与一次性票据"]
+  episodeContinuation -.-> registeredWrite53
+  registeredWrite53 -.->|原写入适配器| videoWrite
+  %% @code registeredWrite53 | lib/life-agent-read-runtime.mjs | export async function executeRegisteredLifeWrite
   menuGuard -.->|仅合规候选/委派；不直接写平台| videoWrite
   home -.->|已选片后可自主考虑；不强制发言| commentReview
   commentReview -.->|Life 独立决定的唯一表达意愿| commentAdmission
@@ -374,13 +545,13 @@ dmFollow -->|已核实后回执| receipts
 %% @code socialSentinel | lib/dm.mjs | export async function readInteractionUnreadCounts
 %% @code counterCompare | lib/notification-sentinel-state.mjs | export function createNotificationSentinelState
 %% @code detailsOnChange | lib/interaction-scheduler.mjs | const categories=sentinelState.pendingSocialCategories
-%% @code activeDmSentinel | lib/dm-autoreply.mjs | hasDueContinuation:()=>lifeInbox.due(1).length>0
+%% @code activeDmSentinel | lib/dm-autoreply.mjs | const nextOwnerUid=()=>
 %% @code notificationManualCheck | index.js | const result=await interactionScheduler.checkNow()
 %% @code networkPollBackoff | lib/network-poll-backoff.mjs | export function createNetworkPollBackoff
 
 %% dev.59: DM/Comment keeps one model call with Life Voice, then seals exact expression without AI.
-lifeOwnsSpeech["交互批处理中的 Life Voice｜单次模型选择回复/沉默/延期及最终表达"]
-professionalDraft["DM / Comment 专业感知｜读取真实事件和场景上下文，不替 Life 决定沉默"]
+lifeOwnsSpeech["交互批处理中的 Life Voice｜有界自主读取循环及最终回复/沉默/延期"]
+professionalDraft["DM / Comment 专业感知｜统一只读目录和实时菜单，不替 Life 决定沉默"]
 socialProofSeal["LifeWillingness｜绑定账号/收件人/线程/正文；未消费过期可释放，已消费/旧未知需离线复核"]
 lifeProofExpiry["过期未消费 proof｜先 settle(not-sent)，再清理内存记录"]
 lifeAdmissionUsed["持久 used 标记｜最终执行校验前写入"]
@@ -404,6 +575,9 @@ receipts -->|只有来源可证实时关联| journeyGroups
 %% dev.57: local model failure evidence is neither Life intention nor permission.
 modelFailureLedger["Life 模型退避账本｜失败分类/次数/下一次允许尝试"]
 modelHealthUi["管理中心｜安全错误证据、请求 ID、恢复时间"]
+pluginStatusUi["插件状态｜只读资源与运行回执、原日志"]
+modelHealthUi -.->|复用健康投影| pluginStatusUi
+%% @code pluginStatusUi | index.js | /api/bili-duty/runtime-status
 modelBackoffClear["主人确认解除｜只清理 Life 模型失败计时"]
 planner -->|模型调用失败才记录| modelFailureLedger
 modelFailureLedger -.->|只读投影| modelHealthUi
@@ -433,15 +607,267 @@ planner -.->|仅节省重复调用，不代替模型决定喜恶| localNovelty
 contextDelivery282["模型实收上下文｜Episode/字幕/反思/记忆标记覆盖与缺失；只读、不存原文"]
 contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| planner
 %% @code contextDelivery282 | lib/context-delivery.mjs | export function deliverJsonContext
+
+%% dev.6: explicit main-session progressive recall; voluntary revisit keeps Life agency.
+  focusRecall283["主 Session／后台 Life 按需聚合清晰 BV；主人私密画面仅主 Session 本地反向检索"]
+  focusRecall283 -.->|一次自主展开；原模型预算与原菜单；不增加外发权限| planner
+%% @code focusRecall283 | lib/life-memory-gateway.mjs | function recallVideoDetails
+
+  unifiedAssoc283["统一记忆层：深浅反向激活、跨经历联想及私信按需回忆；非授权"]
+  unifiedAssoc283 -.->|只读思考素材| planner
+%% @code unifiedAssoc283 | lib/memory-retriever.mjs | const contextualVisualRecall=
+
+  persistentAssoc283["同一 Gateway：反思模型可选关系提议，公开清晰源与衰减核验"]
+  reflection -.->|同一次反思，可不建立| persistentAssoc283
+  persistentAssoc283 -.->|有界两跳，只读| unifiedAssoc283
+%% @code persistentAssoc283 | lib/life-memory-gateway.mjs | function recordAssociations
+
+  unifiedAssoc283 -.->|已核验公开召回候选返回；短期只读投影| neuralEvidence283
+  neuralEvidence283["主人神经场：本地身份记忆；平台证据按准入；无来源不回填"]
+  persistentAssoc283 -.-> neuralEvidence283
+  growth -.-> neuralEvidence283
+%% @code neuralEvidence283 | lib/life-memory-gateway.mjs | function neuralEvidenceSnapshot
+
+  historicalAssoc283["已评估的清晰公开历史证据：已有向量优先＋轮换，最多4条，仅关联候选"]
+  historicalAssoc283 -.->|同一次模型调用| reflection
+%% @code historicalAssoc283 | lib/life-reflection.mjs | function historicalAssociationRows
+
+  hostRestart24["独立能力确认→退出旧宿主→激活新代际"] --> autoSessionScope24
+  childMode24["首次最终回执 + Python/MCP 平台与启动代际门禁"]
+  hostRestart24 --> childMode24
+%% @code hostRestart24 | lib/session-integration-policy.mjs | export function createHostSessionIntegration
+%% @code childMode24 | vendor/bilibili-mcp/mcp_server.py | def _host_session_current
+
+  ownerMemorySlot24["独立主人记忆：同一模型资源队列，无平台资源"]
+  hostRestart24 --> ownerMemorySlot24
+%% @code ownerMemorySlot24 | lib/life-resource-scheduler.mjs | const runOwnerMemory=
+
+  revisitTurn25["跨轮原任务：主人/好友私信或 Life；一次可选公开缺口；旧观察优先"]
+  focusRecall283 -.-> revisitTurn25
+  unifiedAssoc283 -.-> revisitTurn25
+  revisitTurn25 -.->|原菜单继续；重新核验| planner
+%% @code revisitTurn25 | lib/video-moment-followup.mjs | export async function runContextualVideoRevisit
+%% @code revisitTurn25 | index.js | const contextualRevisit=
+%% @code revisitTurn25 | lib/owner-dm-agent.mjs | const priorGuards=
+%% @code revisitTurn25 | lib/interaction-batch.mjs | row.revisitGuard=
+%% @code revisitTurn25 | lib/autonomous-planner.mjs | const offeredRevisit=
+%% @code revisitTurn25 | lib/dm-autoreply.mjs | const evidenceCurrent=
+
+  ownerDmAI26["已确认主人任务 → AI 短摘要 → 同账号/原在线 Session 复核；失败不写回"]
+  revisitTurn25 -.-> ownerDmAI26
+%% @code ownerDmAI26 | lib/owner-dm-agent.mjs | const stillAllowed=
+%% @code ownerDmAI26 | lib/main-session-bridge.mjs | const ownerDmWriteReady=
+
+  guide27["新版一次性配置复核：语义就绪；不覆盖既有设置"]
+%% @code guide27 | lib/first-start.mjs | const finishGuide=
+  backupBrowser27["主人本机单文件备份管理：明确确认、只删选中文件"]
+%% @code backupBrowser27 | lib/backup-rotation.mjs | export function deleteBackupInDirectory
+  autoBackupVerified27["每日业务备份：同角色当日有效文件才轮换"]
+  backupBrowser27 -.- autoBackupVerified27
+%% @code autoBackupVerified27 | lib/backup-rotation.mjs | function verifiedAutomaticFile(
+  recallDiag27["真实公开回忆：本次统计、24h/20条核验路径"]
+  neuralEvidence283 -.-> recallDiag27
+%% @code recallDiag27 | lib/memory-neural-projection.mjs | const diagnostic=
+
+%% dev.27：公开显式回忆及视觉入口观察；本地路径有界保留、重启重新核验，不备份、不产生模型调用。
+
+  unifiedPublicRead27["公开评论/私信：按需精确深层回忆，同账号与活体复核"]
+  recallDiag27 -.-> unifiedPublicRead27
+%% @code unifiedPublicRead27 | lib/memory-retriever.mjs | const readPublicVisualDetail=
+%% dev.27: 主人/好友公开评论主动回忆复用原检索器，主人历史评论原文仍单独查成功回执；主人及好友私信可在原按需回忆预算内展开已提供的同账号清晰公开视觉经历（可选准确毫秒范围，最多2条有界描述，读取及送出前复核），后台 Life 的原单次深层回忆支持时间范围。原创视频评论仅在公开关联完整交付模型时记录真实召回；主人/好友评论按实际交付记录来源。沿用原权限、模型路由、回合及外发门禁，不开放评论补看、不扩大私密权限、不新增观察或持久关系。非视觉通用即时联想、反思通用主动工具、社会场景完整分页与全部自动上下文观察仍待统一。
+
+  textBridge27["主 Session：公开文字或视觉候选 → AI 自愿提议 → 活体核验"]
+  unifiedPublicRead27 -.-> textBridge27
+%% @code textBridge27 | lib/memory-retriever.mjs | const confirmPublicAssociation=
+  visualAi27["Session、私信、公开评论主动回忆：真实公开画面候选 → AI 确认才可回放"]
+  textBridge27 -.-> visualAi27
+%% @code visualAi27 | lib/memory-retriever.mjs | const offerVisualAssociation=
+  socialVisualAi27["社交原模型续答：逐互动候选、实际交付、一次确认"]
+  visualAi27 -.-> socialVisualAi27
+  lifeAiPairs27["Life 与原创评论｜真实交付候选对、原模型可选确认"]
+  visualAi27 -.-> lifeAiPairs27
+%% @code lifeAiPairs27 | lib/memory-retriever.mjs | export function offerDeliveredLifeAssociation(
+%% @code socialVisualAi27 | lib/social-context-assembler.mjs | offerAssociation=delivered=>
+  reflectDetail27["本批反思可选一次公开深层读取；历史证据变化拒绝写入"]
+  unifiedPublicRead27 -.-> reflectDetail27
+%% @code reflectDetail27 | lib/life-reflection.mjs | const detailOffers=
+  ownerPage27["主人私信同轮续页：原范围、宿主游标及原回合预算"]
+  unifiedPublicRead27 -.-> ownerPage27
+%% @code ownerPage27 | lib/owner-dm-agent.mjs | const page=step.detailNext
+%% dev.27: 显式主 Session 普通回忆优先在余量内沿已有公开持久关系；无可用关系时，词法及已启用的原语义检索只提供同账号清晰、不同公开评论/交流经历的候选。两段实际交付且本主人轮次内由当前模型自愿提交关系类型、连续原文及简短理由才记录临时联想；同轮一次候选、5分钟内一次确认，重新核验账号代际及活体原文，不保存引文或理由，不自动固化；不调用独立联想模型，确认可能产生原会话工具续答。旧文字即时凭据仅兼容核验，主 Session 与主人私信的公开视觉回忆也仅提供候选：两段不同 BV 的真实画面实际交付后，模型可自愿确认五类关系及原文；原活体、账号代际和遗忘核验通过才记录 visual-ai-v1 临时路径。主 Session 复用原轮次凭据，主人私信在原四步预算内的正常模型续答中可一次提交；不另调用联想模型，不保存引文/理由，不自动固化。好友私信与主人/好友公开评论的主动视觉回忆也使用同一 AI 候选核验：仅在实际送入原模型续答的公开证据完整时，按当前互动发放一次5分钟凭据；批量模型结果逐 item id 隔离，未确认、失效或引文不符不生成路径。普通按需批处理的公开回忆观察移至实际模型交付前；不新增模型调用或外发权限。后台 Life 与两条原创评论链路现复用实际交付的公开视觉候选；最多3条已有观察可组成3对，原模型最终决定可选确认一次，容量已满也不阻断已有候选，原总回忆容量不变；记录候选、未提议、拒绝及确认诊断。其他自动上下文仍待统一。主人私信支持同轮已提供经历的深层继续读取：每页最多2条，宿主管理签名游标及原时间范围，仍受原回合预算；好友/评论尚无续页。公开反思最多提供本批3条已有深层附件候选，可自主请求一次读取并增加一次原路由模型续答；无请求仍一次模型调用；本批与历史证据变化均拒绝本轮写入，私密批次不提供该能力。神经回忆场增加人生反思来源；不记录私密回忆或推测模型内部采用。通用非视觉语义联想、其他场景分页及自动上下文观察仍待统一。
+
+  ownerExplore51["主人分享探索回聊｜原来源与采样/活体核验，模型可沉默；原额度与意愿封装，真实回执才入账"]
+  intentions -.-> ownerExplore51
+  ownerExplore51 -.->|仅主人授权及原时段| ownerChat
+  ownerContactPolicy -.-> ownerExplore51
+%% @code ownerExplore51 | lib/life-experience-continuity.mjs | export function ownerExplorationCandidate
+%% @code ownerExplore51 | lib/life-willingness.mjs | function adoptOwnerExplorationDecision
+
+selfTopic55["自主公开主题：无旧契机也可选择；同模型隔离构思，原预算"]
+planner --> selfTopic55 --> registeredRead49
+selfTopic55 -.->|真实搜索回执才入原契机| lifeEpisode
+%% @code selfTopic55 | lib/life-opportunities.mjs | const beginPublicTopicExploration=
+attention56["原认知资源：当前社交模型需求 / 公平上限；安全边界让行，不伪造休息"]
+episodeContinuation -.-> attention56
+attention56 -.->|正常 Life 重新选择原契机| selection
+%% @code attention56 | lib/life-resource-scheduler.mjs | const shouldYieldContinuation=
+episodeContinuation -.-> decisionBoundary57
+  decisionBoundary57["共同认知提交边界：调用前后核验"]
+  episodeContinuation -.-> sharedCycle103
+  sharedCycle103["共享工具循环：社交、Episode、反思及 Planner 原场景驱动"]
+  episodeContinuation -.->|原目标、先入账再续行| sharedCycle103
+  sharedCycle103 --> decisionBoundary57
+  sharedCycle103 --> registeredRead49
+  %% @code sharedCycle103 | lib/life-agent-read-runtime.mjs | export async function runLifeToolCycle
+  %% @code decisionBoundary57 | lib/life-agent-read-runtime.mjs | export async function executeLifeDecision
+
+%% dev.64：共享视频视觉模型按格号描述，程序绑定真实采样时间；社交视觉回执分别展示画面/语音与失败原因，未核验不写观看。
+%% dev.64：Windows Ollama 端口冲突只读诊断；模型页不启动服务，人工恢复优先官方桌面应用，不终止进程或切换地址。
+
+%% dev.94: selected native CPU provider via scoped host; existing evidence and Life boundaries retained.
+%% dev.95: V2 native image acceptance uses the managed runtime; round closure waits for admitted observation exit; Life gates unchanged.
+
+  reflectDetail27 -.->|原反思首轮与深层续步| sharedCycle103
+
+%% dev.135 主 Session 双模式入口
+%% @code mainSessionWorkCommand135 | lib/main-session-work-command.mjs | registerMainSessionWorkCommand
+mainSessionWorkCommand135["DSH 原生 /fishforce 命令：仅绑定主 Agent，command/run + createUserMessage + agent.steer"]
+%% @code mainSessionWorkBinding135 | lib/main-session-work-command.mjs | trustedMainSessionWorkCommandId
+mainSessionWorkBinding135["真实命令来源绑定：当前 Agent、消息 ID、任务正文摘要及 commandId 与领取轮次一致"]
+%% @code mainSessionWorkScope135 | lib/life-willingness.mjs | verifyOwnerWorkScope
+mainSessionWorkScope135["外部写入：独立范围核验，保留对象/渠道/平台门禁"]
+%% @code mainSessionWorkRead141 | lib/life-agent-read-runtime.mjs | executeMainSessionPrivateRead
+mainSessionWorkRead141["内部读取：主 Agent 理解语境，原工具/账号门禁，无重复模型审批"]
+mainSessionWorkBinding135 --> mainSessionWorkRead141
+mainSessionWorkCommand135 --> mainSessionWorkBinding135 --> mainSessionWorkScope135
+mainSessionWorkBinding135 -->|普通模式| intentions
+
+%% dev.156: 原运行活动接收本次视觉失败/证据结果；主 Session 与行动树投影脱敏失败原因，原账号限期实际采样与正式图库分离。
+
+%% dev.159: 本地低清/解码共用自然视觉主体提示，独立 DSH 保留精确协议；明确时间补看忽略宿主空候选占位。主 Session 原账号 SQLite 逐次观看回执持有本次已核验图库 ID，手账仅精确关联，不授权选片或写入。
+
+%% dev.160: 主 Session 真实新局部补看复用逐次观看账本及本次图库引用；深层视图按真实时间范围归组。再次观看由 Life 自主选新范围或重看，不改变采样预算。存储预检与取消复用既有离线事务。
+
+semanticAdmission170["必需语义模型｜实际文件、进程及推理就绪；启动暂停"]
+semanticAdmission170 -.-> modelHealthUi
+%% @code semanticAdmission170 | index.js | const semanticIssue=
 ```
 
 ## 二、八类候选细目
 
 ```mermaid
+%% dev.190：原账本读写容量闭环、合法旧 JSON 恢复；现有意愿、回执、账号、权限与生命周期接线不变。时间线诊断独立降级。
+%% dev.186：bili-life 公开互动按当前账号、清晰公开事件与相关性跨联系人回忆；区分当前对象与其他观众，私密、遗忘、权限及外发门禁不变。
+%% dev.185：普通来信不按词语设置隐私 guard，公开回忆仅交付公开证据与熟悉线索；移除公开短语/六字重合拒发。可信显式保护场景保留语义审查，缺审查器拒发；账号、读取授权、外发与回执不变。
+%% dev.170：必需语义模型实际就绪统一准入；离线历史观看/判重投影不产生新授权，历史待办不进入候选/续行；其余 S02 与回归仍开放。
+%% dev.184：原 Life Voice 补充当前绑定账号自身身份，公开联系人身份和公开熟悉度并存；无新增权限、私密读取或调度接线。
+%% dev.144：普通及强制主人读取角色视图共用事实投影；完整已授权正文与续页/附件保留，技术回执按需，原授权与 Life 意愿不变。
+%% dev.161：已有观察源内优先填充真实不同采样时刻，相似度仅排序；原预算、意愿及证据不变。大型模型迁移只允许新/空目标；取消结算沿用原事务。
+%% dev.143：主 Session 视频工具/待办/补看最终模型侧仅交接感知事实；原证据准入与诊断不回流，强制模式保持 Life Voice。
+%% dev.140：原生命令 /fishforce 取代 /fiat；前一已结束同主人同账号强制轮次的已核验图片引用仅供新任务范围语义核验，旧许可不继承，原附件与平台门禁不变。
+%% dev.139：原 visionEnabled 经管理中心主人同源控制，Node/Python 视频采样及视觉回执核验运行代际；不改变 Life 意愿、历史记忆及语音线路。
+%% dev.132：修正主 Session 轮末投影 key 与 kind 一致，无附件轮次返回 null，原工具卡兼容；失败视觉原文仅限原账号限期诊断，成功删除临时原文，不进入记忆和日志导出；管理日志按明确范围打包。真实 DSH 待验。
+%% dev.131：原主 Session 分享 image block 经宿主轮次事件只读投影至回复下方，原工具卡保留；会话授权 loader、原意愿/权限/证据/记忆不变，真实宿主待验。
+%% dev.128：插件状态页只读采样/状态投影，原日志与 Life 调度、权限、证据保持。
+%% dev.127：单格结构化分镜复用原提示、预算和核验；失败补齐既有推理回执；设置卡完整匹配旧值，统一反馈布局。原主体/意愿/权限/记忆/调度不变。
+%% dev.126：失败原文独立限期诊断（只读主人、本账号、原轨迹引用）；原证据/记忆不变。共享运行时自动/仅 CPU 持久设置，重启生效；行动树与时间线统一对账。
+%% dev.125：本地语义与视觉共享固定 GPU/CPU 运行时准备，独立推理进程；原权重/索引、Life 意愿/权限/证据/记忆/调度不变，真实并存待验。
+%% dev.124：无平台账号的本地主 Session 两种身份记忆回忆复用原 Life 意愿；已验证独立记忆模型与原 owner-memory 调度，无平台权限，拒绝/延期不读取。
+%% dev.123：内置视觉原图与生产复用 GPU 优先租约；启动失败确认退出后 CPU 回退，原意愿、证据、权限与记忆接线不变。
+%% dev.122：受保护可信评论跳过可选材料与图片观察，Voice 不接收联系人 UID；真实作用域复核。
+%% dev.120：受保护批次不派发可选检索；失败场景或缺失按需读取行不冒充空结果。
+%% dev.119：公开回忆行仅公开评论投影，不把私信内部回忆标记公开；原意愿、人格与候选策略不变。
+%% dev.118：合并意愿保留当前真实候选证据，隔离混合私信场景材料；原 current 回调贯穿模型，失效不交付。
+%% dev.117：反思候选文件读改写加锁，模型反思跨进程单实例；私密认识使用 batch/slot reflectionKey，情绪投影使用持久 appliedEventKeys；重启可安全幂等重放。
+%% dev.111：原主人自愿缓存图片通过无损 JSON 附件描述和宿主 image block；准备成功不代表客户端显示，原权限、证据、意愿、遗忘不变。
+%% dev.110：原补看作用域延续至视觉 MCP 实际请求；受信宿主错误阶段脱敏，不改变 Life 意愿、记忆准入或遗忘。
+%% dev.109：主 Session 原精确意愿领取前规范化宿主空回忆参数，原 Gateway、意愿、账号/隐私、遗忘不变；神经搜索默认三维命中。
+%% dev.107：原 Planner 首轮与深层回忆/补看续步共用共享循环；原待办版本在持久领取锁内复核，失败回执不覆盖新版本。
+%% dev.106：反思首轮、注册回忆及续步由共享循环驱动；普通活体回忆贯穿原私信/评论发送及后台原决定，不扩大授权或重试。
+%% dev.105：反思既有公开深层读取复用共享驱动；深层撤销写入复用持久锁。
+%% dev.104：原目标与精确候选复核；已核验入口先入账再续行，原权限和预算不变。
+%% dev.103：社交与 Episode 共享原模型及注册读取循环；原参数、预算、写入事务、宿主循环和权限不变；活体联想贯穿派发。
+%% dev.102：社交入队原领取贯穿读取及共同提交；私密提炼绑定原领取；Episode 读取、终结、清理与原写锁及续接有效域协调；不新增授权。
+%% dev.101：原六类已授权写待办在实际派发前复核 running 尝试/参数/代际；自主回访与续聊共用提交边界，活体证据和原渠道复核；已提交真实回执结算，失效不投影新域。
+%% dev.100：原真实主 Session 领取写 claim 独立，Life 同次语义确认精确委托及意愿，MCP 初始化后一次性消费，原发送器结算；旧顶层评论纯文字，原自主与待办事务不重投票；其他渠道仍待接线。
+%% dev.99：实际主 Session 领取来源绑定主人及账号世代，手动写 MCP 交付前复核；不是精确写授权。共享读丢弃失效异常，原反思复用共同认知提交边界，原自主事务、授权与回执保留。
+%% dev.98：经批准的逐格核验局部采样以 partial-sample 点锚进入原经历深层附件；精确补看关联原父经历，原完整回执、账号/权限、遗忘与冷恢复保护不升级。
+%% dev.97：原模型管理器恢复此前明确启动的固定资产准备，绑定目录/分盘身份；跨渠道原精确缺口在实际读取前再证，已有详情优先；Life 意愿、深层准入、权限和调度不变。
+%% dev.93：内部受管视觉租约与单工具 MCP 复用原证据链；用户生产选路、Life 和 Headless 尚未开放。
+%% dev.92：Embedding/内置视觉权重独立安装，运行时 single-flight，模型专项冷恢复完整固定资产对；生产视觉及 Life 主线接线不变。
+%% dev.91：内置 Qwen GGUF/mmproj 复用 V2 大型模型区；运行时、生产视觉、Life 候选、授权、回执、Episode 不变。
+%% dev.86：原模型按需选择 recent_actions 和查询词，移除话题预读及视频指代猜测；确认主人回复/回访/探索进入原私密语义缓冲，保留原身份、回执与隐私边界。
+%% dev.85：主人已确认私信回复仅走原私密片段语义提炼，不按措辞重复写经历；社交词法回退去除话题/长度预检，原相关性、实时域、预算及安全过滤不变。独立回访、主 Session 私密主题和其余历史规则待迁移。
+%% dev.84：确认回复仅保留原真实接触弱观察，表达/耐心/边界不按词语计分，原反思提案与证据核验保留；社交异步语义回忆的公开视频命中不再被固定语言门禁否决，原实时域、预算、排除与安全过滤不变。
+%% dev.83：退役入站关键词情绪旁路，复用原主 Session 自主 feel、主人私信确认投递及社交模型情绪；主人私信待办提示按原权限提供，移除句式猜测任务/口头承诺回退，原结构化提案与证据/意愿门禁不变。
+%% dev.82：可信人物定位只作候选；原 Life 同次语义确认与意愿；澄清仅下一有效轮次语境；主人私信原社交模型理解诊断追问，其他渠道隔离不变。
+%% dev.81：可信私下主人默认自然表达、明确追问可获有效脱敏诊断；其他人及公开渠道输入隔离与外发检查；B站不识别 /fishforce，原意愿/权限不变。
+%% dev.80：真实主 Session 精确主人自身私信委托使用原单轮 claim 和共享读执行，不投意愿；其余原权限、意愿与非主 Session 表达边界不变。
+%% dev.79：原 Life Voice 与私密回执角色投影；社交未同意披露的续写隔离旧草稿/记忆；技术标记阻断外发。历史 dev.79 主 Session work: 仅技术呈现（dev.135 已退役）；当前由 DSH 原生 /fishforce 强制任务取代，B站无工作命令。
+%% dev.76：原分享真实回执单独登记，完整采样/有效缓存退出待考虑分享，局部/字幕不冒充完成；独立好奇线索保持自主选择。后台原 Life 回忆菜单可考虑最多3个清晰公开精确局部缺口，先查详情再自愿补看，账号/来源/时间/预算/原意愿门禁保留；不新增任务池、不改写旧经历。
+%% dev.75：真实部分格子经原事件/Gateway 保存有限浅层笔记与采样足迹，永久档案剥离；原撤销保护，非完整视觉或深层准入。原主 Session 明确公开缺口候选复用原补看意愿、来源及租约；无自动任务或新增权限，其他渠道跨轮仍待接线。
+%% dev.74：同源覆盖区分采样/描述/缺口；主 Session 观看最终只读投影去重，内部原回执与完整准入不变，低清复查候选时间分层去重。
+%% dev.73：仅 Qwen3.5 2B 逐张；其他本地双图优先及独立 DSH 共用原逐格回执解析；局部描述不升级完整证据；保留精确图库 ID、权限及唯一事实库。
+%% dev.70：账号绑定角色主 Session 私密读取复用统一 Life 意愿、精确目标和共享执行；同轮拒绝或阻断关闭已接线路由，不增加写入或调度。
+%% dev.63：原冷恢复冻结门禁覆盖原引导/迁移路径、离线写入及隔离目标；模型重绑定发布与回滚复核停机、事务和路由，失效保持冻结。历史恢复预检输出受保护分区的文件/目录差异数量，隔离救援只读对照不授予合并/激活权限。Episode 单项和组合写入延续原决定的活体回忆与来源复核，保留已确认子项、阻断剩余失效动作，不重投票、不增加模型或外发权限。59 路由不变；非全局单一 Agent Loop 或跨设备独占。
+%% dev.69：分镜无歧义格式归一及局部格子来源核验；当前社交回执可有限读取不完整描述，不新增完整观看证明、缓存、记忆、补看或权限。
+%% dev.68：主 Session 指定 DM 正文披露先经原 LifeWillingness 自主批准，拒绝/延期不读取，单次票据绑定真实主人轮次、账号、UID 和数量；读取不新增社交发送经历。其他主 Session 工具统一意愿仍待逐项收口。
+%% dev.62：本机明确停机维护复用原分盘完整快照、封存检查点、同状态修复及事务回滚引擎。新版快照根及子路径、事务暂存/保留目录不可启动；原路径封存恢复只补缺失分区，现存分区必须一致。恢复和回滚重新核验停机，失效保持冻结；成功仍须原账号复核。普通历史业务覆盖、无封存灾难激活和跨设备独占仍拒绝。无新 Life 工具、调度、记忆或权限。
+%% dev.61：缺失公开经历须匹配原档案的原始内容指纹或可重建的原始投影，备份档案共享部分须为当前历史前缀；角色 UUID 与创建时间均核验。在线规则恢复独立白名单及预览后文件复核，附件修复复用原记忆锁。新增仅离线隔离救援，不激活角色、不恢复旧授权或账本。旧视觉正文、强化记录缺乏原始证据时仍阻止修复；完整覆盖与跨设备独占未实现。
+%% dev.60：视觉不完整回执仅技术失败；Ollama 本机低频健康提醒，人工恢复不等于观看；新专项记忆备份角色身份及原证据核验，历史覆盖／迁移未开放。
+%% dev.59：主人本机备份按记忆 ID/内容比较；原档案、连续保留与撤销保护核验后，可明确确认补回缺失公开经历。非 Life 自主行动，不新建经历或账本。
+%% dev.58：无效续行决定仅技术 blocked，不伪造自主停止，不快速续行；日志维护独立于 Life。
+%% dev.57：共同认知决策提交边界；不新增模型、权限或账本。
+%% dev.56：原资源协作式注意力让行，三种未核验读取返回有限状态；不新增账本、额度或权限。
+%% dev.55：自主公开主题及同一原 Episode 换主题；原账号、预算、记忆与写许可保持。
+%% dev.54：原入口及每次 Episode 决策刷新当前 Life Voice/兴趣/模拟状态；仅原补看提示读取历史；模型可选延期15–360分钟，原暂停账本及实际 nextAt 投影。状态不是权限或固定行为。
+%% dev.53：54 个共享读取路由、4 个 Episode 写入路由；写入原门禁、代际和一次性凭据消费复核、准确原 Episode 回执。
+%% dev.51：原主人延期观察分享/原 Episode/活体证据派生可选回聊，复用原联系及意愿、平台事务，非自动通知。
+%% dev.50：后台全局观察与片段补看进入同一读取网关；原决策、执行及视觉写入准入复核原契机与账号代际；原资源槽不新增调度器。
+%% dev.49：社交15种只读路由与后台 Episode 六种非视觉读取共用注册和执行网关；读取前后复核账号、会话、原契机和精确候选；失效不入账；原预算/回执/授权不变。
+%% dev.48：原 Planner Episode 子决策可选参数化公开活体视觉回忆（同次续行2次，占原决策预算）；累计内存回执复核遗忘、账号、能力及原意愿，不产生新观察、业务步骤或联系授权。
+%% dev.47：社交只读循环6轮/8次调用/每次4种；记忆不同有效参数最多3次，累计证据及原遗忘校验保留。原分享视频延期观察意愿进入同 Episode 子决策；无新权限、账本或调度。通用跨轮与主人回聊待接线。
+%% dev.45：私信同一模型自主选择原分享契机延期目标（非待办、非执行回执）；同账号同联系人及权限复核；原 planner 与原 Episode 投影方向。陌生人仅公开链接读取；不新开主动联系或通用延期。
+%% dev.44：同账号同联系人近期分享仅作为有限模型候选，不再用固定话术判定承接；选中后复用真实公开资料回执，再由同一模型决定是否读画面。新视觉、旧视觉、仅语音分别登记；新采样可绑定原分享 Episode，尊重生活时段、权限和防重。空私信轮询日志按五分钟节流，不改轮询时钟。
+%% dev.43：社交待办由同轮模型自主选择；准确本轮 BV 可作为来源锚点，接受未入账交回模型修订，主人来信无回执回复须独立声明未来行动语义；已有未结束同主题兴趣探索不再作为新搜索候选。原意愿、账本、调度与执行权限不变。
+%% dev.42：主人定向检查以开始为周期锚点；已核验主人新观察可存原相册；主 Session 同轮真实分镜读取凭据，主人私信文字披露独立选择。原账号/意愿/执行回执门禁不变；本机诊断只读快照不触发生活调度。
+%% dev.40：主人自愿选择原观察缓存、精确核验、独立图片分享；主 Session 宿主附件准备不等于显示，私信沿用原 Life 意愿、事务和 msg_key；未知禁止盲重发。共享当前账号待办延期/放弃，不伪造完成。
+%% dev.39：角色显式读取复用 executeChosenLifeRead，模型选择后读取并复核范围；主 Session 自动记忆与待办仅提示能力，社交生产采用按需读取。主人私信事实写入共享身份库并核验当前原文与回执，观察清单仅元数据，不代表图片发送。
+%% dev.38：顶部双控制复用生活设置；互动回复暂停经通知调度、发送事务与 Python 最终请求门禁，不回退回执；主人/授权好友私信已核验分享新增可选 shared_video，复用标准感知、原预算与租约，只交付实际采样证据，不扩大陌生人/评论授权。
+%% dev.32：仅插件子进程 headless overlay 禁用宿主已知会话持久化与查询投影服务；拒绝续用已有 Session。工具权限、模型路由、真实回执和记忆账本不变。旧会话不自动删除；实际宿主支持待 Windows 验收。
+%% dev.31：完整 BV 严格当前清晰经历匹配，不追加近似候选；主 Session 普通回忆仅在当前真实主人轮次、实际交付、提交回复有连续原文引用且 Gateway 再核验公开活体时有限强化（每轮最多2条、每日一次/最多20）；不保存回复、不追加模型调用。活体账本记录七日新增/自然遗忘/容量淘汰/引用强化聚合。设置预设与 Life 活跃度独立；真实工具选择待实机。
+%% dev.27：业务备份不回放旧授权、外发或遗忘状态；整盘冷备份退出用户产品。
+%% dev.30：反思历史候选语义优先、词法补足、保留轮换；公开独立认识需单一清晰完整证据和原文引用，不强制行为承诺。Life 联想区分未提议、格式/证据拒绝、失效、无效决定。自动反思成功后同域最多两条仍有效暂停候选各一次受控恢复（12小时退避、共享原预算）；反思真实选择深层附件且有效续答后才强化清晰公开父记忆，每日一次、最多20，记录候选/请求/交付统计。不新增调度器、权限、模型路由或归档召回。
+%% dev.28：活体容量仍3200，满载按清晰度、已核验关系/视觉证据和重要度裁剪；健康面板仅统计当前账本。公开 AI 即时联想确认后通过 Gateway 有界强化双端（每日一次/最多20），普通检索与回放不强化。反思提案分阶段诊断、手动优先暂停候选，不改权限或自动额度。
+%% dev.26 实机修复：首次基础设置不集中授予社交权限，沿用各项设置显式授权；主人私信真实任务回执由 AI 摘要并复核目标和代际后非唤醒注入。
+%% 2.8.3-dev.26：离线全分区快照、同拓扑安全修复与 V2 模型换盘；核心及现役 Life 完好才允许模型恢复。未结恢复启动冻结，不参与 Life 决策、记忆或外发；历史业务合并和实机尚待。
+%% dev.24 第七批：持久主人确认与退出重启事务；旧代际失效，独立本地记忆与显式跨类别召回；实机待验收。
+%% 2.8.3-dev.25 跨轮复访候选：主 Session 原入口不变；主人私信、已授权好友私信、后台 Life 按需回忆后，可一次选择同账号清晰公开 BV 的有界缺口。已存观察优先；私信明确时间或唯一活体事件锚点，后台可自主指定新采样位置。复用原 Life 意愿、视觉租约与共享预算；新观察独立记录，缓存不新增经历。原来信/原菜单继续，证据及账号权限代际变化拒绝陈旧续接；不增外发或持久任务。Windows/DSH 真实模型待验。
+%% dev.24 第六批：唯一模式 autonomous-life / memory-foundation；情绪唤醒及跨视频梗学习复核代际，已入场操作原结算，情绪外发原暂停不变。
+%% dev.24：本批通知哨兵、私信/评论自动处理、社交及待办快唤醒复核完整生活代际；未开始外发延期，已开始事务保留原回执或未知冻结。普通 Life 计划、连续探索与自动反思亦复核原代际；待办回访（含检查/DEBUG）及私信片段自动提炼共享代际，暂停不消费待办或模型失败次数，已接受回执/经历继续结算。生活动态、社会邀请自动审阅和独立经历定时收集亦复用完整生活代际；旧动态模型结果不保存，已开始发送照常结算，未核验回执在有效代际再核验；邀请暂停保留原候选。前批宿主固定模式（历史）；第七批接入重启切换。
+%% dev.24：主 Session 挂载与经历桥共享可信宿主策略及代际，协作仅保留显式记忆/待办工具，暂停自动提示、同步及主动联系；前批宿主固定模式（历史）；第七批接入重启切换。
+%% dev.22：主 Session 可选分类自主记录使用原身份库私密来源及独立本地召回；不进入公开 Life 证据、反思、共享向量与神经投影。自由协作宿主模式尚未接线。
+%% 2.8.3-dev.20：经历协调器入队时捕获账号，普通反思返回后复核账号代际、活体原文与候选状态并合并最新候选快照；关联召回必须有有效来源证明。第六类情绪关联限两条公开社交评论经历的独立当时模型情绪证据，由原反思提案，双端核验，原关系格式和衰减不变；不支持视频或私密情绪关联，不增加模型额度。dev.15–20 尚待 Windows/DSH 实机验收。
+%% dev.21：仅已选主 Session 的显式 visual_query 本地词法匹配私密深层片段；复核会话、账号代际、活体附件；不进入公共索引、联想回放或反思。
+%% 2.8.3-dev.19：两段均已评估的公开清晰视觉经历可在普通批次不就绪时，复用原反思调度的空闲批次进行仅联想评估；共享原冷却、自动每日次数及模型路由。每轮最多一对、一条模型提案，复核当前账号代际、即时凭据和双端活体原文；不重置原候选、不写长期认识、情绪或人格。不成立或技术失败不自动重试，同进程同对24小时最多尝试一次，最多128个尝试标记；候选和标记均不落盘。管理页显示待整理及最近评估结果。旧数据格式不变。私密视觉、情绪关系、完整跨轮补看仍待实现。
+%% 2.8.3-dev.18：即时二次检索实际返回的公开候选使用独立的临时路径证明，回放五分钟；当前账号与证据变化即失效。金色虚线不计入持久关系全图。最多16对进程内候选、最长24小时，只为已有公开反思优先提供本批与已评估历史之间的候选；仍需模型明确提议和双端原文核验，不增加反思调用、不新增磁盘格式。两端均已评估、私密视觉、情绪关联及完整跨轮补看仍待实现。
+%% 2.8.3-dev.16：原 Gateway 的浅层与已核验详情待写同快照提交；沿用当前账号、清晰度及撤销保护恢复，不新增调度器；待写不可召回，便携备份拒绝未结状态。
+%% 2.8.3-dev.7：管理 HTTP 入口先核验宿主 owner（alpha 由路由 Peer，rc.5 由 admit）；管理页在当前已登录 DSH 同源打开，不转移认证凭证。Life 内部意愿、数据与调度职责不变。
+%% 2.8.3-dev.6：现有账号绑定先于 Life 调度诊断及模型候选；未就绪为心跳等待，首次配置用同一在线 UID 核验，原生设置仅复用现有显式确认和复核，不新增授权。
+%% 2.8.3-dev.17：真实联想召回回放复用原记录器：后台 Life、主 Session 显式画面回忆、主人及好友私信按需公开记忆读取实际返回的核验路径；进程内最近一条，5分钟有效，账号代际变化失效。只显示来源类别及公开关系，不含正文、查询、UID、私密经历或模型采用证明；不新增远程模型、网络或外发权限。主人同源只读接口重验当前账号和关系，筛选、遗忘或失效时不绘制。
+%% 2.8.3-dev.6：跨批次联想：同一次公开反思的活体候选旁最多4条此前已评估的清晰公开历史证据，额外3200字符预算；对全部仍有效的已评估候选指针，复用已有哈希匹配的经历向量排序（最多8个本批种子，优先最多3条语义候选，其余轮换）；新经历未索引时最多一次本地查询向量回退，不新增持久向量、不增加远程反思调用，检索不决定关系。至少一端来自本批，历史只允许关联提案，Gateway 仍重验双端，不增加模型调用、不改意愿或权限。
+%% 2.8.3-dev.6：神经回忆场统一活体证据投影：兴趣精确自主选看事件、真实公开 UID 互动、反思候选来源、模型持久关联独立显示。现有评论模型的当时情绪按同账号同事件绑定；没有凭据不回填，随原经历衰减，非情绪联想或关系授权。
+%% 2.8.3-dev.6：统一反向召回检查全体当前清晰公开观察（既有3200活体上限），复用现有10000条向量索引增量派生片段键；具体片段命中保留原锚点，父级匹配只提供印象，未索引片段仍可词法匹配；遗忘删除派生向量，私密边界与意愿层不变。
+%% 2.8.3-dev.6 实机回归修复：同源主人深层管理视图按当前有效观察逐附件读取（256 KiB 单附件存储上限），不复用模型召回预算；新画廊保留当次模型文字与写入状态12小时，Episode 使用实际同账号同意愿同 BV 分组。新增补看按可信格号/毫秒入库，历史区间不猜测拆分；反向词法候选覆盖附件全部最多64片段，仍限128父经历；显式 visual_query 不强制联想，后台联想不挤占直接命中。主 Session 暂停可能为空的独立可见续想，已形成多气泡与私信机制不变。
+%% 2.8.3-dev.6：主 Session 真实新增视觉证据使用同一 Gateway 的私密附件；主人显式回忆/同源管理页可读，公开反向激活不可读。感知与存储结果分别报告；新增详情锁复用 PID/token 保护，跨文件补偿待完成。
+%% 2.8.3-dev.3：模型 / Python / 影音缓存 / Life 记忆均经可信 storageDataPath 解析；离线迁移和回迁均保留原件，Life 回迁只复制当前生效记忆，旧副本隔离且不恢复遗忘。dev.4 补看与深浅记忆自动写入尚未实现。
+%% 2.8.3-dev.2：DSH 业务目录仅经独立冷迁移引导切换；LifeMemoryGateway 已增加受控清晰记忆详情附件接口、fuzzy 失效、遗忘保护与备份一致性；真实视频深层写入和自然回忆尚未接入。
 %% 2.8.2-dev.50：Life 已核验视频资料后，将同账号执行结果的受控 continuationState 写入现有 Life 事件账本；日记区分已继续行动、自主停止、后续动作未执行与 Episode 完成。旧记录只读保守显示，不补造 BV/画面/模型原因，不增模型调用或新账本。
 %% 2.8.2-dev.49：仅视频 Agent 本轮，单次选片读标题/热度/简介；当前账号+轮次真实入选后才提供统一看视频动作，同步尝试画面及字幕/可选 ASR 且各自验收；Life 独立 Episode、评论自由选择与外发门禁不变。
+%% 2.8.3-dev.1 模型输入调整：相邻两张12格分镜优先同次本地 Ollama 多图请求，仍逐张校验格号/时间码；只补救失败分镜，不放宽可信视觉回执、预算、权限或记忆边界。
 %% 2.8.2 开发增量：本轮视频探索任何阶段均可由模型自主选用已授权视觉工具；现有匿名视频轮次记录仅追加有真实采样与描述的视觉数量统计，不生成单 BV Life 观看回执；Life Episode 菜单持续按当前已核实 BV/步骤预算重新提供观看选项。
 %% 2.8.2-dev.46：Life 日记仅在匿名同一 Episode+同一 BV+独立可信视觉回执下合并资料核验与画面观察；时间先后按真实毫秒，不凭近似时间/标题推断；有固定原因码才解释未继续观察。2.8.3 深浅记忆/即时补看仍未实施。
+%% dev.155: Life 只读唯一候选的省略引用由本轮菜单绑定；明确错配、多目标歧义及写入仍核验；原预算内一次重新选择，不重放工具。真实图片载荷须非空。
 %% Life continuation stop/skip reason is a bounded model category; technical stop codes remain distinct, no raw model rationale persists.
 %% 2.8.2 当前增量：视觉模型同调用产出短摘要；Life 自选局部新增证据完成后，复用视频 Agent 模型以无工具文字路由整合有限笔记；无第二记忆库，不改变可衰减记忆与证据校验。
 %% 2.8.2-dev.37: FFmpeg focus windows 5-120s use decoded-frame timeline coverage (up to 12 distinct frames per window and remaining Life budget), motion as secondary; owner local redacted stage report in reports/ is NOT Life memory; action tree uses latest executed child and its own receipt.
@@ -472,6 +898,15 @@ contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| planne
 %% dev.71：继承 dev.70 动态核验恢复与可见 Life 额度；Life 授权证明消费/结算按 dev.71 账本契约执行。
 %% 生活候选细目字典：这是当前项目的真实 schema 类型/选择约束，不是泛化的 AI 心理推演。
 flowchart LR
+  %% dev.6: owner-selected limited video focus; not autonomous Life or platform write.
+  dev6OwnerFrame["主人选定真实帧或秒数：只读有限补看"]
+  dev6OwnerGate["同源、账号、BV、时间锚点、视觉核验"]
+  dev6OwnerMemory["真实观察 ID；浅层与待写同提交；核验恢复深层"]
+  dev6OwnerFrame --> dev6OwnerGate
+  dev6OwnerGate -.->|一次性可信回执；本次新经历 ID 精确绑定| dev6OwnerMemory
+  %% @code dev6OwnerGate | lib/owner-video-revisit.mjs | export function planOwnerGalleryRevisit
+  %% @code dev6OwnerMemory | lib/life-memory-gateway.mjs | function stageDetails
+
   visualAiBrief["视频有限记忆：全局识图同调用AI摘要；新增可信局部证据时复用视频模型无工具文字整合；失败保留已核验观察"]
   video -.->|自愿选择后才执行| visualAiBrief
   %% @code visualAiBrief | lib/video-memory-synthesis.mjs | export async function synthesizeFocusVisualMemory
@@ -479,6 +914,9 @@ flowchart LR
   videoRecovery["明确观看后先完整 DURL，失败按预算重试 MP4 / DASH"]
   video -.-> videoRecovery
   %% @code videoRecovery | lib/adaptive_video.py | def _acquire_adaptive_frames_impl
+  storageOptions["Life 候选不因数据分盘获得新权限；只改变资源的可信路径"]
+  %% @code storageOptions | lib/storage-layout.mjs | export function storageDataPath
+  video -.-> storageOptions
   subgraph inputs["有事实来源，才能构成候选"]
     sourceTodo["原 accepted TODO：open/deferred 且到期"]
     sourceInterest["LifeInterests：账号绑定、跨日自主选片兴趣及有时效的开放式好奇"]
@@ -493,21 +931,35 @@ flowchart LR
     sourceReflect["LifeReflection.status().canAutoReflect"]
     sourceOwner["主人联系卡片/自定义额度 + 明确绑定且在线的主 Session + 可选沉默续聊"]
   end
+  todoFollowupCandidate24["原待办完成回访候选：协作不自动评估，不改待办状态"]
+  sourceTodo -.->|独立回访队列，不是计划员候选| todoFollowupCandidate24
+  inviteCandidate24["好友邀请：协作暂停自动审阅；原候选与实际读取冷却保留"]
+  sourceSocial -.->|独立审阅，不是发送许可| inviteCandidate24
+%% @code inviteCandidate24 | lib/social-cognition.mjs | return automaticSession.dispatch
+%% @code todoFollowupCandidate24 | lib/owner-todo-followup.mjs | const tickScoped=async
   subgraph candidates["本轮实际类型 / 内容边界"]
     todos["todos：已接待办｜新任务由 Life 自主安排，已确定动作只做技术复核"]
     cues["cues：interest-milestone / discussion-read / selection-curiosity"]
-    opportunities["opportunities：兴趣/评论/短期好奇的同 BV 核实；或 public-person-observation"]
+    opportunities["opportunities：兴趣/评论/短期好奇的同 BV 核实；或 public-person-observation；分享契机可含延期意愿"]
     intentions["intentions：已有 BV / 作者/公开评论只读及一次额外首页；14 天有效窗"]
     resume["resume_episode：优先旧片段，但仅重新选择原账号仍可执行的公开探索意愿"]
     social["social：入站关注信号 + 已核验熟人机会；非回复许可"]
     video["video：browse_home／use_capability；不是已观看数"]
     reviewFeedback["review_video_feedback：读已完成轮次反馈；不会再启动或外发"]
     reflection["reflection：真实可执行反思；不是 pending 大于阈值"]
+    reflectionClaim117["反思跨进程 claim + 候选文件短锁；同一批只允许一个模型调用"]
+    privateReplay117["私密认识 reflectionKey=batch/slot；进程重启重放不重复写入"]
+    emotionReceipt117["emotional-state.appliedEventKeys：持久情绪幂等回执；reset 保留回执"]
+    reflection --> reflectionClaim117 --> privateReplay117
+    reflectionClaim117 --> emotionReceipt117
     ownerChat["talk_to_owner：已核验经历或自发谈话意愿；允许跳过、不保证送达"]
     eventRefs["eventRefs：匿名事件引用 + 公平重考虑；不代表成功回执"]
   end
   acceptedDm["刚接受的 DM/评论只读待办｜同一社交模型 now/later"]
   acceptedNow["now：一次性执行原已接受只读动作；不再投第二票"]
+  wakeScope24["自动快唤醒捕获完整生活代际；旧唤醒失效，原待办保留"]
+  wakeScope24 -.-> acceptedNow
+%% @code wakeScope24 | index.js | queueAcceptedSocialTodoWake=id=>
   acceptedDm -->|now + 新入账 + 当前账号有效| acceptedNow
   acceptedDm -.->|later 与旧无 timing：正常自主规划| todos
   acceptedNow -.->|原执行器+权限+回执；不增加 AI 调用| sourceTodo
@@ -524,6 +976,9 @@ flowchart LR
   intentions --> resume
   visibleVisualHistory["清晰视觉回执：当前账号精确 BV，只读、不检索遗忘档案"]
   visibleVisualHistory -.->|仅复核续行视频取帧菜单| resume
+  progressiveRecall283["普通 Life：相关浅印象优先，按需一次深层回忆；非行动候选"]
+  visibleVisualHistory -.->|当前账号及精确 BV；旧模型观察| progressiveRecall283
+  %% @code progressiveRecall283 | lib/autonomous-planner.mjs | recallVideoBvid
   visualLease["执行期：账号/BV取帧互斥，不是候选与记忆来源"]
   resume -.->|模型明确要视觉采样才执行| visualLease
   %% @code visualLease | lib/life-planner-atomic.mjs | export async function withLifeVideoVisualLease
@@ -560,6 +1015,9 @@ flowchart LR
   ownerChat --> planner
   eventRefs -.-> planner
   rest["skip：自愿休息；不能与技术失败混为一谈"]
+  registeredReadCandidate49["当前 Episode 动态合法菜单投影九种注册只读、四种写入；非授权"]
+  planner -.-> registeredReadCandidate49
+  %% @code registeredReadCandidate49 | lib/life-agent-read-runtime.mjs | export function registeredLifeRead
   planner --> rest
   decisionProjection["决策步骤只读解释｜未提供选项≠Life拒绝"]
   planner -.-> decisionProjection
@@ -619,15 +1077,226 @@ dmFollowCandidate -.->|同一社交模型已明确愿意 + 人物/授权核验�
 contextDelivery282["模型实收上下文｜Episode/字幕/反思/记忆标记覆盖与缺失；只读、不存原文"]
 contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| planner
 %% @code contextDelivery282 | lib/context-delivery.mjs | export function deliverJsonContext
+
+%% dev.6: existing explicit revisit tool, no new automatic opportunity.
+  revisit283["现行公开深层锚点/精确缺口复核：Life 意愿与同账号同 BV 视觉租约"]
+  video -.->|既有入口；独立意愿| revisit283
+%% @code revisit283 | index.js | name:'bili_video_revisit_moment'
+%% @code revisit283 | lib/video-moment-followup.mjs | export function resolveLiveVideoCue
+
+  assocCandidates283["公开混合检索：浅印象、深层反向激活与联想；私密不进入后台候选"]
+  assocCandidates283 -.->|只读思考素材| planner
+%% @code assocCandidates283 | lib/memory-retriever.mjs | const contextualVisualRecall=
+
+  persistentAssoc283["已存模型提议关系：只读激活，非授权"]
+  reflection -.-> persistentAssoc283
+  persistentAssoc283 -.->|有界两跳| assocCandidates283
+%% @code persistentAssoc283 | lib/life-memory-associations.mjs | function activateAssociations
+  plannerEpoch24["普通计划复核原代际；暂停保留任务"]
+  plannerEpoch24 -.-> planner
+%% @code plannerEpoch24 | lib/autonomous-planner.mjs | const tick=async options=>automaticSession.dispatch
+
+  revisitTurn25["跨轮原任务：主人/好友私信或 Life；一次可选公开缺口；旧观察优先"]
+  revisitTurn25 -.->|真实缺口才入原意愿| revisit283
+%% @code revisitTurn25 | lib/video-moment-followup.mjs | export async function runContextualVideoRevisit
+
+  ownerDmAI26["已确认主人任务 → AI 短摘要 → 同账号/原在线 Session 复核；失败不写回"]
+  revisitTurn25 -.-> ownerDmAI26
+%% @code ownerDmAI26 | lib/owner-dm-agent.mjs | const stillAllowed=
+%% @code ownerDmAI26 | lib/main-session-bridge.mjs | const ownerDmWriteReady=
+
+%% dev.27：公开显式回忆及视觉入口观察；本地路径有界保留、重启重新核验，不备份、不产生模型调用。
+
+  unifiedPublicRead27["私信/评论：原预算内展开已给出的公开经历"]
+  progressiveRecall283 -.-> unifiedPublicRead27
+  lifeDelivery27["完整公开回忆投影、活体复核后观察模型输入交付尝试"]
+  progressiveRecall283 -.-> lifeDelivery27
+%% @code lifeDelivery27 | lib/autonomous-planner.mjs | if(recentVisualRecallComplete&&accountScope()===diagnosticScope)
+%% @code unifiedPublicRead27 | lib/memory-retriever.mjs | const readPublicVisualDetail=
+%% dev.27: 主人/好友公开评论主动回忆复用原检索器，主人历史评论原文仍单独查成功回执；主人及好友私信可在原按需回忆预算内展开已提供的同账号清晰公开视觉经历（可选准确毫秒范围，最多2条有界描述，读取及送出前复核），后台 Life 的原单次深层回忆支持时间范围。原创视频评论仅在公开关联完整交付模型时记录真实召回；主人/好友评论按实际交付记录来源。沿用原权限、模型路由、回合及外发门禁，不开放评论补看、不扩大私密权限、不新增观察或持久关系。非视觉通用即时联想、反思通用主动工具、社会场景完整分页与全部自动上下文观察仍待统一。
+
+  textBridge27["主 Session：公开文字或视觉候选 → AI 自愿提议 → 活体核验"]
+  unifiedPublicRead27 -.-> textBridge27
+%% @code textBridge27 | lib/memory-retriever.mjs | const confirmPublicAssociation=
+  visualAi27["Session、私信、公开评论主动回忆：真实公开画面候选 → AI 确认才可回放"]
+  textBridge27 -.-> visualAi27
+%% @code visualAi27 | lib/memory-retriever.mjs | const offerVisualAssociation=
+  socialVisualAi27["社交原模型续答：逐互动候选、实际交付、一次确认"]
+  visualAi27 -.-> socialVisualAi27
+  lifeAiPairs27["Life 与原创评论｜真实交付候选对、原模型可选确认"]
+  visualAi27 -.-> lifeAiPairs27
+%% @code lifeAiPairs27 | lib/memory-retriever.mjs | export function offerDeliveredLifeAssociation(
+%% @code socialVisualAi27 | lib/social-context-assembler.mjs | offerAssociation=delivered=>
+  reflectDetail27["本批反思可选一次公开深层读取；历史证据变化拒绝写入"]
+  unifiedPublicRead27 -.-> reflectDetail27
+%% @code reflectDetail27 | lib/life-reflection.mjs | const detailOffers=
+  ownerPage27["主人私信同轮续页：原范围、宿主游标及原回合预算"]
+  unifiedPublicRead27 -.-> ownerPage27
+%% @code ownerPage27 | lib/owner-dm-agent.mjs | const page=step.detailNext
+%% dev.27: 显式主 Session 普通回忆优先在余量内沿已有公开持久关系；无可用关系时，词法及已启用的原语义检索只提供同账号清晰、不同公开评论/交流经历的候选。两段实际交付且本主人轮次内由当前模型自愿提交关系类型、连续原文及简短理由才记录临时联想；同轮一次候选、5分钟内一次确认，重新核验账号代际及活体原文，不保存引文或理由，不自动固化；不调用独立联想模型，确认可能产生原会话工具续答。旧文字即时凭据仅兼容核验，主 Session 与主人私信的公开视觉回忆也仅提供候选：两段不同 BV 的真实画面实际交付后，模型可自愿确认五类关系及原文；原活体、账号代际和遗忘核验通过才记录 visual-ai-v1 临时路径。主 Session 复用原轮次凭据，主人私信在原四步预算内的正常模型续答中可一次提交；不另调用联想模型，不保存引文/理由，不自动固化。好友私信与主人/好友公开评论的主动视觉回忆也使用同一 AI 候选核验：仅在实际送入原模型续答的公开证据完整时，按当前互动发放一次5分钟凭据；批量模型结果逐 item id 隔离，未确认、失效或引文不符不生成路径。普通按需批处理的公开回忆观察移至实际模型交付前；不新增模型调用或外发权限。后台 Life 与两条原创评论链路现复用实际交付的公开视觉候选；最多3条已有观察可组成3对，原模型最终决定可选确认一次，容量已满也不阻断已有候选，原总回忆容量不变；记录候选、未提议、拒绝及确认诊断。其他自动上下文仍待统一。主人私信支持同轮已提供经历的深层继续读取：每页最多2条，宿主管理签名游标及原时间范围，仍受原回合预算；好友/评论尚无续页。公开反思最多提供本批3条已有深层附件候选，可自主请求一次读取并增加一次原路由模型续答；无请求仍一次模型调用；本批与历史证据变化均拒绝本轮写入，私密批次不提供该能力。神经回忆场增加人生反思来源；不记录私密回忆或推测模型内部采用。通用非视觉语义联想、其他场景分页及自动上下文观察仍待统一。
+
+%% dev.64：主人独立定向发现默认日常60秒/活跃30秒（原 dev.34 已保存配置保留），仍复用原私信意愿、账号、拒联、预算及回执门禁；不新增候选、记忆或外发权限。
+
+  ownerExplore51["主人分享探索回聊｜原来源与采样/活体核验，模型可沉默；原额度与意愿封装，真实回执才入账"]
+  intentions -.->|原分享与真实观察，活体仍清晰| ownerExplore51
+  ownerExplore51 -.-> ownerChat
+%% @code ownerExplore51 | lib/life-experience-continuity.mjs | export function ownerExplorationCandidate
+%% @code ownerExplore51 | lib/life-willingness.mjs | function adoptOwnerExplorationDecision
+
+selfTopic55["无既有契机：正常 Life 自主公开主题或休息｜同模型公开隔离构思"]
+selfTopic55 --> planner
+%% @code selfTopic55 | lib/autonomous-planner.mjs | const runPublicTopicSearch=async
+attention56["原契机保留：技术让行不是 Life 拒绝/休息；合法候选重新选择"]
+attention56 -.-> resume
+%% @code attention56 | lib/autonomous-planner.mjs | reason='social-attention-yield'
+planner -.-> candidateDecision57
+  candidateDecision57["当前账号代际、模式、活体证据及待办原子项核验"]
+  planner -.-> sharedCycle103
+  sharedCycle103["Episode 与 Planner 连续选择及注册读取共享驱动；原公开目标及候选复核；原菜单不变"]
+  %% @code sharedCycle103 | lib/life-agent-read-runtime.mjs | export async function runLifeToolCycle
+  %% @code candidateDecision57 | lib/autonomous-planner.mjs | const primaryCurrent=()=>{
+
+%% dev.64：共享视频视觉模型按格号描述，程序绑定真实采样时间；社交视觉回执分别展示画面/语音与失败原因，未核验不写观看。
+%% dev.64：Windows Ollama 端口冲突只读诊断；模型页不启动服务，人工恢复优先官方桌面应用，不终止进程或切换地址。
+
+%% dev.94: selected native CPU provider via scoped host; existing evidence and Life boundaries retained.
+%% dev.95: V2 native image acceptance uses the managed runtime; round closure waits for admitted observation exit; Life gates unchanged.
+
+  reflectDetail27 -.->|原反思首轮与深层续步| sharedCycle103
+
+%% dev.135 普通渐进式意愿与强制工作模式
+%% @code ordinaryObservationPhase135 | lib/long-term-memory.mjs | grantObservationPhase
+ordinaryObservationPhase135["普通模式：观察清单获准后，绑定一项精确 id + file 详情与附件阶段"]
+%% @code mainSessionWorkScope135 | lib/life-willingness.mjs | verifyOwnerWorkScope
+mainSessionWorkScope135["强制外部写入：无 Life 否决，独立核验明确委托"]
+%% @code mainSessionWorkRead141 | lib/life-agent-read-runtime.mjs | executeMainSessionPrivateRead
+mainSessionWorkRead141["强制内部读取：统一 Agent 自选工具，真实任务与账号校验"]
+mainSessionWorkRead141 --> verified
+ordinaryObservationPhase135 -->|同一观察阶段| verified
+mainSessionWorkScope135 -->|强制工作委托| intentions
+
+%% dev.156: 原运行活动接收本次视觉失败/证据结果；主 Session 与行动树投影脱敏失败原因，原账号限期实际采样与正式图库分离。
+
+%% dev.159: 本地低清/解码共用自然视觉主体提示，独立 DSH 保留精确协议；明确时间补看忽略宿主空候选占位。主 Session 原账号 SQLite 逐次观看回执持有本次已核验图库 ID，手账仅精确关联，不授权选片或写入。
+
+%% dev.160: 主 Session 真实新局部补看复用逐次观看账本及本次图库引用；深层视图按真实时间范围归组。再次观看由 Life 自主选新范围或重看，不改变采样预算。存储预检与取消复用既有离线事务。
 ```
 
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% dev.190：原账本读写容量闭环、合法旧 JSON 恢复；现有意愿、回执、账号、权限与生命周期接线不变。时间线诊断独立降级。
+%% dev.186：bili-life 公开互动按当前账号、清晰公开事件与相关性跨联系人回忆；区分当前对象与其他观众，私密、遗忘、权限及外发门禁不变。
+%% dev.185：普通来信不按词语设置隐私 guard，公开回忆仅交付公开证据与熟悉线索；移除公开短语/六字重合拒发。可信显式保护场景保留语义审查，缺审查器拒发；账号、读取授权、外发与回执不变。
+%% dev.170：必需语义模型实际就绪统一准入；离线历史观看/判重投影不产生新授权，历史待办不进入候选/续行；其余 S02 与回归仍开放。
+%% dev.184：原 Life Voice 补充当前绑定账号自身身份，公开联系人身份和公开熟悉度并存；无新增权限、私密读取或调度接线。
+%% dev.144：普通及强制主人读取角色视图共用事实投影；完整已授权正文与续页/附件保留，技术回执按需，原授权与 Life 意愿不变。
+%% dev.161：已有观察源内优先填充真实不同采样时刻，相似度仅排序；原预算、意愿及证据不变。大型模型迁移只允许新/空目标；取消结算沿用原事务。
+%% dev.143：主 Session 视频工具/待办/补看最终模型侧仅交接感知事实；原证据准入与诊断不回流，强制模式保持 Life Voice。
+%% dev.140：原生命令 /fishforce 取代 /fiat；前一已结束同主人同账号强制轮次的已核验图片引用仅供新任务范围语义核验，旧许可不继承，原附件与平台门禁不变。
+%% dev.139：原 visionEnabled 经管理中心主人同源控制，Node/Python 视频采样及视觉回执核验运行代际；不改变 Life 意愿、历史记忆及语音线路。
+%% dev.132：修正主 Session 轮末投影 key 与 kind 一致，无附件轮次返回 null，原工具卡兼容；失败视觉原文仅限原账号限期诊断，成功删除临时原文，不进入记忆和日志导出；管理日志按明确范围打包。真实 DSH 待验。
+%% dev.131：原主 Session 分享 image block 经宿主轮次事件只读投影至回复下方，原工具卡保留；会话授权 loader、原意愿/权限/证据/记忆不变，真实宿主待验。
+%% dev.128：插件状态页只读采样/状态投影，原日志与 Life 调度、权限、证据保持。
+%% dev.127：单格结构化分镜复用原提示、预算和核验；失败补齐既有推理回执；设置卡完整匹配旧值，统一反馈布局。原主体/意愿/权限/记忆/调度不变。
+%% dev.126：失败原文独立限期诊断（只读主人、本账号、原轨迹引用）；原证据/记忆不变。共享运行时自动/仅 CPU 持久设置，重启生效；行动树与时间线统一对账。
+%% dev.125：本地语义与视觉共享固定 GPU/CPU 运行时准备，独立推理进程；原权重/索引、Life 意愿/权限/证据/记忆/调度不变，真实并存待验。
+%% dev.124：无平台账号的本地主 Session 两种身份记忆回忆复用原 Life 意愿；已验证独立记忆模型与原 owner-memory 调度，无平台权限，拒绝/延期不读取。
+%% dev.123：内置视觉原图与生产复用 GPU 优先租约；启动失败确认退出后 CPU 回退，原意愿、证据、权限与记忆接线不变。
+%% dev.122：公开回忆不再向表达交付私密主题、认识或遗留私密行，仅布尔熟悉线索。
+%% dev.120：原 Life/Social outbox 只保留故障阶段，Life 导出诊断脱敏；周期补偿合并在途请求。
+%% dev.119：社交上下文及批处理日志保留原故障阶段，省略任意 provider 异常正文；原回执和记忆生命周期不变。
+%% dev.118：原持久准入 token 结束后结算，首个真实发送回执失败时仅补偿原回执；符号链接锁拒绝回收。
+%% dev.117：Life Memory 与 Social outbox 的入队、投影和结算共享跨进程异步文件锁；崩溃恢复只重放原 event/source 幂等键，不新增原始私信日志。
+%% dev.111：原主人自愿缓存图片通过无损 JSON 附件描述和宿主 image block；准备成功不代表客户端显示，原权限、证据、意愿、遗忘不变。
+%% dev.110：原补看作用域延续至视觉 MCP 实际请求；受信宿主错误阶段脱敏，不改变 Life 意愿、记忆准入或遗忘。
+%% dev.109：主 Session 原精确意愿领取前规范化宿主空回忆参数，原 Gateway、意愿、账号/隐私、遗忘不变；神经搜索默认三维命中。
+%% dev.107：原 Planner 首轮与深层回忆/补看续步共用共享循环；原待办版本在持久领取锁内复核，失败回执不覆盖新版本。
+%% dev.106：反思首轮、注册回忆及续步由共享循环驱动；普通活体回忆贯穿原私信/评论发送及后台原决定，不扩大授权或重试。
+%% dev.105：反思既有公开深层读取复用共享驱动；深层撤销写入复用持久锁。
+%% dev.104：原目标与精确候选复核；已核验入口先入账再续行，原权限和预算不变。
+%% dev.103：社交与 Episode 共享原模型及注册读取循环；原参数、预算、写入事务、宿主循环和权限不变；活体联想贯穿派发。
+%% dev.102：社交入队原领取贯穿读取及共同提交；私密提炼绑定原领取；Episode 读取、终结、清理与原写锁及续接有效域协调；不新增授权。
+%% dev.101：原六类已授权写待办在实际派发前复核 running 尝试/参数/代际；自主回访与续聊共用提交边界，活体证据和原渠道复核；已提交真实回执结算，失效不投影新域。
+%% dev.100：原真实主 Session 领取写 claim 独立，Life 同次语义确认精确委托及意愿，MCP 初始化后一次性消费，原发送器结算；旧顶层评论纯文字，原自主与待办事务不重投票；其他渠道仍待接线。
+%% dev.99：实际主 Session 领取来源绑定主人及账号世代，手动写 MCP 交付前复核；不是精确写授权。共享读丢弃失效异常，原反思复用共同认知提交边界，原自主事务、授权与回执保留。
+%% dev.98：经批准的逐格核验局部采样以 partial-sample 点锚进入原经历深层附件；精确补看关联原父经历，原完整回执、账号/权限、遗忘与冷恢复保护不升级。
+%% dev.97：原模型管理器恢复此前明确启动的固定资产准备，绑定目录/分盘身份；跨渠道原精确缺口在实际读取前再证，已有详情优先；Life 意愿、深层准入、权限和调度不变。
+%% dev.93：内部受管视觉租约与单工具 MCP 复用原证据链；用户生产选路、Life 和 Headless 尚未开放。
+%% dev.92：Embedding/内置视觉权重独立安装，运行时 single-flight，模型专项冷恢复完整固定资产对；生产视觉及 Life 主线接线不变。
+%% dev.91：内置 Qwen GGUF/mmproj 复用 V2 大型模型区；运行时、生产视觉、Life 候选、授权、回执、Episode 不变。
+%% dev.86：原模型按需选择 recent_actions 和查询词，移除话题预读及视频指代猜测；确认主人回复/回访/探索进入原私密语义缓冲，保留原身份、回执与隐私边界。
+%% dev.85：主人已确认私信回复仅走原私密片段语义提炼，不按措辞重复写经历；社交词法回退去除话题/长度预检，原相关性、实时域、预算及安全过滤不变。独立回访、主 Session 私密主题和其余历史规则待迁移。
+%% dev.84：确认回复仅保留原真实接触弱观察，表达/耐心/边界不按词语计分，原反思提案与证据核验保留；社交异步语义回忆的公开视频命中不再被固定语言门禁否决，原实时域、预算、排除与安全过滤不变。
+%% dev.83：退役入站关键词情绪旁路，复用原主 Session 自主 feel、主人私信确认投递及社交模型情绪；主人私信待办提示按原权限提供，移除句式猜测任务/口头承诺回退，原结构化提案与证据/意愿门禁不变。
+%% dev.82：可信人物定位只作候选；原 Life 同次语义确认与意愿；澄清仅下一有效轮次语境；主人私信原社交模型理解诊断追问，其他渠道隔离不变。
+%% dev.81：可信私下主人默认自然表达、明确追问可获有效脱敏诊断；其他人及公开渠道输入隔离与外发检查；B站不识别 /fishforce，原意愿/权限不变。
+%% dev.80：真实主 Session 精确主人自身私信委托使用原单轮 claim 和共享读执行，不投意愿；其余原权限、意愿与非主 Session 表达边界不变。
+%% dev.79：原 Life Voice 与私密回执角色投影；社交未同意披露的续写隔离旧草稿/记忆；技术标记阻断外发。历史 dev.79 主 Session work: 仅技术呈现（dev.135 已退役）；当前由 DSH 原生 /fishforce 强制任务取代，B站无工作命令。
+%% dev.76：原分享真实回执单独登记，完整采样/有效缓存退出待考虑分享，局部/字幕不冒充完成；独立好奇线索保持自主选择。后台原 Life 回忆菜单可考虑最多3个清晰公开精确局部缺口，先查详情再自愿补看，账号/来源/时间/预算/原意愿门禁保留；不新增任务池、不改写旧经历。
+%% dev.75：真实部分格子经原事件/Gateway 保存有限浅层笔记与采样足迹，永久档案剥离；原撤销保护，非完整视觉或深层准入。原主 Session 明确公开缺口候选复用原补看意愿、来源及租约；无自动任务或新增权限，其他渠道跨轮仍待接线。
+%% dev.74：同源覆盖区分采样/描述/缺口；主 Session 观看最终只读投影去重，内部原回执与完整准入不变，低清复查候选时间分层去重。
+%% dev.73：仅 Qwen3.5 2B 逐张；其他本地双图优先及独立 DSH 共用原逐格回执解析；局部描述不升级完整证据；保留精确图库 ID、权限及唯一事实库。
+%% dev.70：账号绑定角色主 Session 私密读取复用统一 Life 意愿、精确目标和共享执行；同轮拒绝或阻断关闭已接线路由，不增加写入或调度。
+%% dev.63：原冷恢复冻结门禁覆盖原引导/迁移路径、离线写入及隔离目标；模型重绑定发布与回滚复核停机、事务和路由，失效保持冻结。历史恢复预检输出受保护分区的文件/目录差异数量，隔离救援只读对照不授予合并/激活权限。Episode 单项和组合写入延续原决定的活体回忆与来源复核，保留已确认子项、阻断剩余失效动作，不重投票、不增加模型或外发权限。59 路由不变；非全局单一 Agent Loop 或跨设备独占。
+%% dev.69：分镜无歧义格式归一及局部格子来源核验；当前社交回执可有限读取不完整描述，不新增完整观看证明、缓存、记忆、补看或权限。
+%% dev.68：主 Session 指定 DM 正文披露先经原 LifeWillingness 自主批准，拒绝/延期不读取，单次票据绑定真实主人轮次、账号、UID 和数量；读取不新增社交发送经历。其他主 Session 工具统一意愿仍待逐项收口。
+%% dev.62：本机明确停机维护复用原分盘完整快照、封存检查点、同状态修复及事务回滚引擎。新版快照根及子路径、事务暂存/保留目录不可启动；原路径封存恢复只补缺失分区，现存分区必须一致。恢复和回滚重新核验停机，失效保持冻结；成功仍须原账号复核。普通历史业务覆盖、无封存灾难激活和跨设备独占仍拒绝。无新 Life 工具、调度、记忆或权限。
+%% dev.61：缺失公开经历须匹配原档案的原始内容指纹或可重建的原始投影，备份档案共享部分须为当前历史前缀；角色 UUID 与创建时间均核验。在线规则恢复独立白名单及预览后文件复核，附件修复复用原记忆锁。新增仅离线隔离救援，不激活角色、不恢复旧授权或账本。旧视觉正文、强化记录缺乏原始证据时仍阻止修复；完整覆盖与跨设备独占未实现。
+%% dev.60：视觉不完整回执仅技术失败；Ollama 本机低频健康提醒，人工恢复不等于观看；新专项记忆备份角色身份及原证据核验，历史覆盖／迁移未开放。
+%% dev.59：主人本机备份按记忆 ID/内容比较；原档案、连续保留与撤销保护核验后，可明确确认补回缺失公开经历。非 Life 自主行动，不新建经历或账本。
+%% dev.58：无效续行决定仅技术 blocked，不伪造自主停止，不快速续行；日志维护独立于 Life。
+%% dev.57：共同认知决策提交边界；不新增模型、权限或账本。
+%% dev.56：原资源协作式注意力让行，三种未核验读取返回有限状态；不新增账本、额度或权限。
+%% dev.55：自主公开主题及同一原 Episode 换主题；原账号、预算、记忆与写许可保持。
+%% dev.54：原入口及每次 Episode 决策刷新当前 Life Voice/兴趣/模拟状态；仅原补看提示读取历史；模型可选延期15–360分钟，原暂停账本及实际 nextAt 投影。状态不是权限或固定行为。
+%% dev.53：54 个共享读取路由、4 个 Episode 写入路由；写入原门禁、代际和一次性凭据消费复核、准确原 Episode 回执。
+%% dev.51：原主人延期观察分享/原 Episode/活体证据派生可选回聊，复用原联系及意愿、平台事务，非自动通知。
+%% dev.50：后台全局观察与片段补看进入同一读取网关；原决策、执行及视觉写入准入复核原契机与账号代际；原资源槽不新增调度器。
+%% dev.49：社交15种只读路由与后台 Episode 六种非视觉读取共用注册和执行网关；读取前后复核账号、会话、原契机和精确候选；失效不入账；原预算/回执/授权不变。
+%% dev.48：原 Planner Episode 子决策可选参数化公开活体视觉回忆（同次续行2次，占原决策预算）；累计内存回执复核遗忘、账号、能力及原意愿，不产生新观察、业务步骤或联系授权。
+%% dev.47：社交只读循环6轮/8次调用/每次4种；记忆不同有效参数最多3次，累计证据及原遗忘校验保留。原分享视频延期观察意愿进入同 Episode 子决策；无新权限、账本或调度。通用跨轮与主人回聊待接线。
+%% dev.45：私信同一模型自主选择原分享契机延期目标（非待办、非执行回执）；同账号同联系人及权限复核；原 planner 与原 Episode 投影方向。陌生人仅公开链接读取；不新开主动联系或通用延期。
+%% dev.44：同账号同联系人近期分享仅作为有限模型候选，不再用固定话术判定承接；选中后复用真实公开资料回执，再由同一模型决定是否读画面。新视觉、旧视觉、仅语音分别登记；新采样可绑定原分享 Episode，尊重生活时段、权限和防重。空私信轮询日志按五分钟节流，不改轮询时钟。
+%% dev.43：社交待办由同轮模型自主选择；准确本轮 BV 可作为来源锚点，接受未入账交回模型修订，主人来信无回执回复须独立声明未来行动语义；已有未结束同主题兴趣探索不再作为新搜索候选。原意愿、账本、调度与执行权限不变。
+%% dev.42：主人定向检查以开始为周期锚点；已核验主人新观察可存原相册；主 Session 同轮真实分镜读取凭据，主人私信文字披露独立选择。原账号/意愿/执行回执门禁不变；本机诊断只读快照不触发生活调度。
+%% dev.40：主人自愿选择原观察缓存、精确核验、独立图片分享；主 Session 宿主附件准备不等于显示，私信沿用原 Life 意愿、事务和 msg_key；未知禁止盲重发。共享当前账号待办延期/放弃，不伪造完成。
+%% dev.39：角色显式读取复用 executeChosenLifeRead，模型选择后读取并复核范围；主 Session 自动记忆与待办仅提示能力，社交生产采用按需读取。主人私信事实写入共享身份库并核验当前原文与回执，观察清单仅元数据，不代表图片发送。
+%% dev.38：顶部双控制复用生活设置；互动回复暂停经通知调度、发送事务与 Python 最终请求门禁，不回退回执；主人/授权好友私信已核验分享新增可选 shared_video，复用标准感知、原预算与租约，只交付实际采样证据，不扩大陌生人/评论授权。
+%% dev.32：仅插件子进程 headless overlay 禁用宿主已知会话持久化与查询投影服务；拒绝续用已有 Session。工具权限、模型路由、真实回执和记忆账本不变。旧会话不自动删除；实际宿主支持待 Windows 验收。
+%% dev.31：完整 BV 严格当前清晰经历匹配，不追加近似候选；主 Session 普通回忆仅在当前真实主人轮次、实际交付、提交回复有连续原文引用且 Gateway 再核验公开活体时有限强化（每轮最多2条、每日一次/最多20）；不保存回复、不追加模型调用。活体账本记录七日新增/自然遗忘/容量淘汰/引用强化聚合。设置预设与 Life 活跃度独立；真实工具选择待实机。
+%% dev.27：业务备份不回放旧授权、外发或遗忘状态；整盘冷备份退出用户产品。
+%% dev.30：反思历史候选语义优先、词法补足、保留轮换；公开独立认识需单一清晰完整证据和原文引用，不强制行为承诺。Life 联想区分未提议、格式/证据拒绝、失效、无效决定。自动反思成功后同域最多两条仍有效暂停候选各一次受控恢复（12小时退避、共享原预算）；反思真实选择深层附件且有效续答后才强化清晰公开父记忆，每日一次、最多20，记录候选/请求/交付统计。不新增调度器、权限、模型路由或归档召回。
+%% dev.28：活体容量仍3200，满载按清晰度、已核验关系/视觉证据和重要度裁剪；健康面板仅统计当前账本。公开 AI 即时联想确认后通过 Gateway 有界强化双端（每日一次/最多20），普通检索与回放不强化。反思提案分阶段诊断、手动优先暂停候选，不改权限或自动额度。
+%% dev.26 实机修复：首次基础设置不集中授予社交权限，沿用各项设置显式授权；主人私信真实任务回执由 AI 摘要并复核目标和代际后非唤醒注入。
+%% 2.8.3-dev.26：离线全分区快照、同拓扑安全修复与 V2 模型换盘；核心及现役 Life 完好才允许模型恢复。未结恢复启动冻结，不参与 Life 决策、记忆或外发；历史业务合并和实机尚待。
+%% dev.24 第七批：持久主人确认与退出重启事务；旧代际失效，独立本地记忆与显式跨类别召回；实机待验收。
+%% 2.8.3-dev.25 跨轮复访候选：主 Session 原入口不变；主人私信、已授权好友私信、后台 Life 按需回忆后，可一次选择同账号清晰公开 BV 的有界缺口。已存观察优先；私信明确时间或唯一活体事件锚点，后台可自主指定新采样位置。复用原 Life 意愿、视觉租约与共享预算；新观察独立记录，缓存不新增经历。原来信/原菜单继续，证据及账号权限代际变化拒绝陈旧续接；不增外发或持久任务。Windows/DSH 真实模型待验。
+%% dev.24 第六批：唯一模式 autonomous-life / memory-foundation；情绪唤醒及跨视频梗学习复核代际，已入场操作原结算，情绪外发原暂停不变。
+%% dev.24：本批通知哨兵、私信/评论自动处理、社交及待办快唤醒复核完整生活代际；未开始外发延期，已开始事务保留原回执或未知冻结。普通 Life 计划、连续探索与自动反思亦复核原代际；待办回访（含检查/DEBUG）及私信片段自动提炼共享代际，暂停不消费待办或模型失败次数，已接受回执/经历继续结算。生活动态、社会邀请自动审阅和独立经历定时收集亦复用完整生活代际；旧动态模型结果不保存，已开始发送照常结算，未核验回执在有效代际再核验；邀请暂停保留原候选。前批宿主固定模式（历史）；第七批接入重启切换。
+%% dev.24：主 Session 挂载与经历桥共享可信宿主策略及代际，协作仅保留显式记忆/待办工具，暂停自动提示、同步及主动联系；前批宿主固定模式（历史）；第七批接入重启切换。
+%% dev.22：主 Session 可选分类自主记录使用原身份库私密来源及独立本地召回；不进入公开 Life 证据、反思、共享向量与神经投影。自由协作宿主模式尚未接线。
+%% 2.8.3-dev.20：经历协调器入队时捕获账号，普通反思返回后复核账号代际、活体原文与候选状态并合并最新候选快照；关联召回必须有有效来源证明。第六类情绪关联限两条公开社交评论经历的独立当时模型情绪证据，由原反思提案，双端核验，原关系格式和衰减不变；不支持视频或私密情绪关联，不增加模型额度。dev.15–20 尚待 Windows/DSH 实机验收。
+%% dev.21：仅已选主 Session 的显式 visual_query 本地词法匹配私密深层片段；复核会话、账号代际、活体附件；不进入公共索引、联想回放或反思。
+%% 2.8.3-dev.19：两段均已评估的公开清晰视觉经历可在普通批次不就绪时，复用原反思调度的空闲批次进行仅联想评估；共享原冷却、自动每日次数及模型路由。每轮最多一对、一条模型提案，复核当前账号代际、即时凭据和双端活体原文；不重置原候选、不写长期认识、情绪或人格。不成立或技术失败不自动重试，同进程同对24小时最多尝试一次，最多128个尝试标记；候选和标记均不落盘。管理页显示待整理及最近评估结果。旧数据格式不变。私密视觉、情绪关系、完整跨轮补看仍待实现。
+%% 2.8.3-dev.18：即时二次检索实际返回的公开候选使用独立的临时路径证明，回放五分钟；当前账号与证据变化即失效。金色虚线不计入持久关系全图。最多16对进程内候选、最长24小时，只为已有公开反思优先提供本批与已评估历史之间的候选；仍需模型明确提议和双端原文核验，不增加反思调用、不新增磁盘格式。两端均已评估、私密视觉、情绪关联及完整跨轮补看仍待实现。
+%% 2.8.3-dev.16：原 Gateway 的浅层与已核验详情待写同快照提交；沿用当前账号、清晰度及撤销保护恢复，不新增调度器；待写不可召回，便携备份拒绝未结状态。
+%% 2.8.3-dev.7：管理 HTTP 入口先核验宿主 owner（alpha 由路由 Peer，rc.5 由 admit）；管理页在当前已登录 DSH 同源打开，不转移认证凭证。Life 内部意愿、数据与调度职责不变。
+%% 2.8.3-dev.6：现有账号绑定先于 Life 调度诊断及模型候选；未就绪为心跳等待，首次配置用同一在线 UID 核验，原生设置仅复用现有显式确认和复核，不新增授权。
+%% 2.8.3-dev.17：真实联想召回回放复用原记录器：后台 Life、主 Session 显式画面回忆、主人及好友私信按需公开记忆读取实际返回的核验路径；进程内最近一条，5分钟有效，账号代际变化失效。只显示来源类别及公开关系，不含正文、查询、UID、私密经历或模型采用证明；不新增远程模型、网络或外发权限。主人同源只读接口重验当前账号和关系，筛选、遗忘或失效时不绘制。
+%% 2.8.3-dev.6：跨批次联想：同一次公开反思的活体候选旁最多4条此前已评估的清晰公开历史证据，额外3200字符预算；对全部仍有效的已评估候选指针，复用已有哈希匹配的经历向量排序（最多8个本批种子，优先最多3条语义候选，其余轮换）；新经历未索引时最多一次本地查询向量回退，不新增持久向量、不增加远程反思调用，检索不决定关系。至少一端来自本批，历史只允许关联提案，Gateway 仍重验双端，不增加模型调用、不改意愿或权限。
+%% 2.8.3-dev.6：神经回忆场统一活体证据投影：兴趣精确自主选看事件、真实公开 UID 互动、反思候选来源、模型持久关联独立显示。现有评论模型的当时情绪按同账号同事件绑定；没有凭据不回填，随原经历衰减，非情绪联想或关系授权。
+%% 2.8.3-dev.6：统一反向召回检查全体当前清晰公开观察（既有3200活体上限），复用现有10000条向量索引增量派生片段键；具体片段命中保留原锚点，父级匹配只提供印象，未索引片段仍可词法匹配；遗忘删除派生向量，私密边界与意愿层不变。
+%% 2.8.3-dev.6 实机回归修复：同源主人深层管理视图按当前有效观察逐附件读取（256 KiB 单附件存储上限），不复用模型召回预算；新画廊保留当次模型文字与写入状态12小时，Episode 使用实际同账号同意愿同 BV 分组。新增补看按可信格号/毫秒入库，历史区间不猜测拆分；反向词法候选覆盖附件全部最多64片段，仍限128父经历；显式 visual_query 不强制联想，后台联想不挤占直接命中。主 Session 暂停可能为空的独立可见续想，已形成多气泡与私信机制不变。
+%% 2.8.3-dev.6：主 Session 真实新增视觉证据使用同一 Gateway 的私密附件；主人显式回忆/同源管理页可读，公开反向激活不可读。感知与存储结果分别报告；新增详情锁复用 PID/token 保护，跨文件补偿待完成。
+%% 2.8.3-dev.3：模型 / Python / 影音缓存 / Life 记忆均经可信 storageDataPath 解析；离线迁移和回迁均保留原件，Life 回迁只复制当前生效记忆，旧副本隔离且不恢复遗忘。dev.4 补看与深浅记忆自动写入尚未实现。
+%% 2.8.3-dev.2：DSH 业务目录仅经独立冷迁移引导切换；LifeMemoryGateway 已增加受控清晰记忆详情附件接口、fuzzy 失效、遗忘保护与备份一致性；真实视频深层写入和自然回忆尚未接入。
 %% 2.8.2-dev.50：Life 已核验视频资料后，将同账号执行结果的受控 continuationState 写入现有 Life 事件账本；日记区分已继续行动、自主停止、后续动作未执行与 Episode 完成。旧记录只读保守显示，不补造 BV/画面/模型原因，不增模型调用或新账本。
 %% 2.8.2-dev.49：仅视频 Agent 本轮，单次选片读标题/热度/简介；当前账号+轮次真实入选后才提供统一看视频动作，同步尝试画面及字幕/可选 ASR 且各自验收；Life 独立 Episode、评论自由选择与外发门禁不变。
+%% 2.8.3-dev.1 模型输入调整：相邻两张12格分镜优先同次本地 Ollama 多图请求，仍逐张校验格号/时间码；只补救失败分镜，不放宽可信视觉回执、预算、权限或记忆边界。
 %% 2.8.2 开发增量：本轮视频探索任何阶段均可由模型自主选用已授权视觉工具；现有匿名视频轮次记录仅追加有真实采样与描述的视觉数量统计，不生成单 BV Life 观看回执；Life Episode 菜单持续按当前已核实 BV/步骤预算重新提供观看选项。
 %% 2.8.2-dev.46：Life 日记仅在匿名同一 Episode+同一 BV+独立可信视觉回执下合并资料核验与画面观察；时间先后按真实毫秒，不凭近似时间/标题推断；有固定原因码才解释未继续观察。2.8.3 深浅记忆/即时补看仍未实施。
+%% dev.155: Life 只读唯一候选的省略引用由本轮菜单绑定；明确错配、多目标歧义及写入仍核验；原预算内一次重新选择，不重放工具。真实图片载荷须非空。
 %% Life continuation stop/skip reason is a bounded model category; technical stop codes remain distinct, no raw model rationale persists.
 %% 2.8.2 当前增量：视觉模型同调用产出短摘要；Life 自选局部新增证据完成后，复用视频 Agent 模型以无工具文字路由整合有限笔记；无第二记忆库，不改变可衰减记忆与证据校验。
 %% 2.8.2-dev.37: FFmpeg focus windows 5-120s use decoded-frame timeline coverage (up to 12 distinct frames per window and remaining Life budget), motion as secondary; owner local redacted stage report in reports/ is NOT Life memory; action tree uses latest executed child and its own receipt.
@@ -670,7 +1339,17 @@ contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| planne
 %% @code planner | lib/autonomous-planner.mjs | export function plannerActionMenu
 %% @code bridge | index.js | const rememberVerifiedLifeAction
 %% @code unknown | lib/life-continuation-write.mjs | status:'uncertain'
+%% dev.53：已消费写票据的原回执仍结算；账户代际不同不投影为新经历，已验证票据保留准确 Episode。
 flowchart TB
+  %% dev.6: owner-selected limited video focus; not autonomous Life or platform write.
+  dev6OwnerFrame["主人选定真实帧或秒数：只读有限补看"]
+  dev6OwnerGate["同源、账号、BV、时间锚点、视觉核验"]
+  dev6OwnerMemory["真实观察 ID；浅层与待写同提交；核验恢复深层"]
+  dev6OwnerFrame --> dev6OwnerGate
+  dev6OwnerGate -.->|一次性可信回执；本次新经历 ID 精确绑定| dev6OwnerMemory
+  %% @code dev6OwnerGate | lib/owner-video-revisit.mjs | export function planOwnerGalleryRevisit
+  %% @code dev6OwnerMemory | lib/life-memory-gateway.mjs | function stageDetails
+
   visualAiBrief["视频有限记忆：全局识图同调用AI摘要；新增可信局部证据时复用视频模型无工具文字整合；失败保留已核验观察"]
   videoReadHandoff -.->|核验后生成文字摘要| visualAiBrief
   visualAiBrief -.->|只保存有限笔记并遵守遗忘| episode
@@ -689,13 +1368,18 @@ flowchart TB
   commentReview["入选标记允许同轮只读补记意愿：重复 BV 不重写、宿主核验一次；不等于发送"]
   commentOutcome["结束后的独立 DEBUG｜未考虑／未提议／Life 否决／平台未知"]
   receipt{"原渠道可信结果?"}
-  verified["行动事件仅接受 verified=true 与当前账号"]
+  verified["行动事件仅接受 verified=true 与当前账号；延期意愿不是执行回执"]
   unknown["冻结/失败｜不得写成成功，不自动重试"]
   catalog["20 类 Life 行动统一字典｜含 14 类写操作"]
   wake["匿名 Life 事件引用｜仅提醒下轮考虑"]
   bridge["原进程回调 await 接收记忆入队｜不发送第二次"]
   outbox["原 Life Memory 协调器持久化补偿队列"]
-  episode["可衰减情节｜有账号/私密/删除边界"]
+  outboxLock117["Life Memory outbox：入队/逐 sink 投影/结算共享跨进程异步锁"]
+  socialOutboxLock117["Social outbox：跨进程串行投影；已成功 sink 依原事件键幂等"]
+  replay117["进程崩溃后按原 eventKey/sourceKey/reflectionKey 安全重放"]
+  outbox --> outboxLock117 --> replay117
+  socialOutboxLock117 --> replay117
+  episode["可衰减情节｜唯一视频槽与独立观察｜账号/私密/删除边界"]
   pending["可补偿；诊断不伪装已写入"]
   recall["实时账号/权限/遗忘过滤，再词法/向量检索"]
   growth["真实已选片证据可形成兴趣候选"]
@@ -705,6 +1389,10 @@ flowchart TB
   commentReview -.->|自愿提出评论，仍需原外发门禁| source
   commentReview -.-> commentOutcome
   dmQualify -.->|仅在允许后进入原 DM 事务| source
+  sessionSendGate24["自动事务入场复核模式代际；明确未调用平台可延期"]
+  sessionSendGate24 -.-> source
+  sessionSendGate24 -.->|已启动仍按原结果结算| receipt
+%% @code sessionSendGate24 | lib/social-send-transaction.mjs | canStart()===true
   source --> receipt
   verified -.-> postWrite -.->|安全限制，不是写授权| planner
   receipt -.-> commentOutcome
@@ -728,6 +1416,14 @@ flowchart TB
   outbox --> episode
   outbox -->|已排队但投影暂失败| pending
   episode --> recall
+  storageResolve["Life 记忆 + 深层详情 + 遗忘保护绑定同一可验证存储域"]
+  %% @code storageResolve | lib/storage-layout.mjs | export function storageDataPath
+  episode -.->|仅路径解析，不改变来源/权限| storageResolve
+  detailAdapter["可衰减记忆的受控深层详情附件｜来源核验默认关闭；clear→fuzzy 删除；不参与自动回忆"]
+  %% @code detailAdapter | lib/life-memory-details.mjs | export function createLifeMemoryDetailStore
+  episode -.->|同一主记忆 ID 与当前账号限制| detailAdapter
+  detailAdapter -.->|后续 dev.3/4 再启用可信来源及按需展开| recall
+
   videoTrace["精确 BV／记忆 ID 的只读视频来源追溯｜仅当前账号清晰记忆；不加载深层详情"]
   episode -.->|只读，不复原遗忘| videoTrace
   videoTrace -.->|事实引用，不产生新记忆或行为| recall
@@ -741,22 +1437,28 @@ flowchart TB
   %% @code visualLease | lib/life-planner-atomic.mjs | export async function withLifeVideoVisualLease
   verifiedDmInput["真实主人/好友私信：已核验入站与已确认外发"]
   privateBuffer["短期对话片段：跨进程原子短锁+认领；按账号/UID隔离；原文限期"]
-  privateBatch["安静期/话题收尾/容量触发：模型批量提炼；失败退避、成功删除原文"]
+  privateBatch["安静期/话题收尾/容量触发：完整生活代际提炼；暂停释放原认领，失败退避、成功删除原文"]
   privateFading["原 private-social 可衰减记忆：账号标记 + 私密域/UID 隔离"]
   privateReflection["私密反思：有来源的共同话题 → 受限 privateInsights；不写公开长期记忆"]
-  privateUnderstanding["compact 公开评论：同账号同 UID 的私下熟悉线索；按需回忆"]
+  privateUnderstanding["公开评论：同账号同 UID 的布尔熟悉线索；仅公开回忆"]
   publicReplyFence["公开表达边界：可自然熟悉，禁止透露私聊；原发送权限与回执不变"]
+  privateMode24["原代际复核：暂停保留原片段和期限；已接受经历照常结算"]
+  privateMode24 -.-> privateBatch
+  dynamicReceipt24["动态已接受不等于已核验；恢复有效代际再回查，不重发"]
+  dynamicReceipt24 -.->|独立平台核验及原事实入账| verified
+%% @code dynamicReceipt24 | lib/daily-dynamic.mjs | const verifyPending=async
   verifiedDmInput --> privateBuffer --> privateBatch --> privateFading
+%% @code privateMode24 | lib/private-conversation-experiences.mjs | const releasePaused=
   privateFading -.-> privateReflection
   privateFading -.->|未遗忘且可访问| privateUnderstanding
-  privateReflection -.->|受限认识，只用于内部理解| privateUnderstanding
+  privateReflection -.->|受限认识，仅投影是否熟悉| privateUnderstanding
   privateUnderstanding -.-> publicReplyFence
   %% @code verifiedDmInput | index.js | onConfirmedMessage:async
   %% @code privateBuffer | lib/private-conversation-experiences.mjs | export function createPrivateConversationExperiences
   %% @code privateBatch | lib/private-conversation-experiences.mjs | async function tick()
   %% @code privateFading | lib/life-memory-gateway.mjs | function accessible
   %% @code privateReflection | lib/life-reflection.mjs | function validateOutput
-  %% @code privateUnderstanding | lib/social-context-assembler.mjs | privateUnderstandingContext
+  %% @code privateUnderstanding | lib/social-context-assembler.mjs | privateFamiliarity
   %% @code publicReplyFence | lib/interaction-privacy.mjs | export function publicPrivateDisclosureRisk
   universalCausal -.->|仅提供可信行为上下文| planner
   episode --> growth
@@ -768,6 +1470,10 @@ flowchart TB
   lifeEventJournal -.-> ownerDiary
   verified -.->|经核验行为| ownerDiary
   ownerDiary -.->|只读 UI，不产生写权限| planner
+  registeredReadGuard49["只读 I/O 前后复核当前账号、会话、契机与目标；失效不入账"]
+  planner -.-> registeredReadGuard49
+  registeredReadGuard49 -.->|仅有效原读取交回专业回执核验| planner
+  %% @code registeredReadGuard49 | lib/autonomous-planner.mjs | const runEpisodeRead=async
   planner --> source
   ownerFollowup["Life talk_to_owner → 现有主 Session followup；成功只等于入队，不能当成平台发送回执"]
   planner -.->|独立同意才可选择，允许休息| ownerFollowup
@@ -831,6 +1537,9 @@ dmFollowReceipt -.->|只有成功回执| verified
 
 %% @code dmQualify | lib/social-policy-gate.mjs | const canInitiateDm=
 
+  writeReceipt53["写入真实回执｜一次性票据绑定原 Episode；账号代际复核"]
+  writeReceipt53 -.->|仅已核验回执| verified
+  %% @code writeReceipt53 | lib/life-video-action-bridge.mjs | function registerTrustedIntent
   videoReadHandoff["自选 Life 视频读取完成→当前账号原意愿账本，下一模型自愿考虑互动"]
   videoReadHandoff -.->|仅当前 BV/标题和完成回执，非写权限| planner
 %% @code videoReadHandoff | lib/autonomous-planner.mjs | registerCompletedVideoRead(fresh,result,scopeBefore)
@@ -847,15 +1556,243 @@ contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| planne
 %% @code contextDelivery282 | lib/context-delivery.mjs | export function deliverJsonContext
 
 %% @code videoTrace | lib/life-memory-gateway.mjs | function videoEvidenceTrace
+
+%% dev.6: new verified focus attaches to its exact new episode; cached result cannot create it.
+  focusDeep283["本次真实观察 ID → 独立有界深层片段"]
+  episode --> focusDeep283
+  focusDeep283 -.->|同账号 BV 聚合；各自清晰且未撤销；后台按需一次展开| recall
+%% @code focusDeep283 | lib/life-memory-gateway.mjs | function recordVerifiedFocusRevision
+
+  assocProjection283["同库深浅联想投影及公开派生向量；私密只供主人本地词法；账号与遗忘复核"]
+  assocProjection283 -.->|只读思考素材| recall
+%% @code assocProjection283 | lib/memory-retriever.mjs | const validateContextualVisualRecall=
+
+  persistentAssoc283["同库关系边：源身份和指纹，独立衰减"]
+  episode -.->|公开清晰源| persistentAssoc283
+  persistentAssoc283 -.->|全路径复核| assocProjection283
+%% @code persistentAssoc283 | lib/life-memory-gateway.mjs | function validateAssociationPath
+
+  neuralEvidence283["活体证据投影：精确来源、UID互动、持久联想、同源模型情绪"]
+  episode -.->|当前清晰公开来源| neuralEvidence283
+  persistentAssoc283 -.->|当前关系核验| neuralEvidence283
+  neuralEvidence283 -.->|主人只读| neuralView
+%% @code neuralEvidence283 | lib/life-memory-gateway.mjs | function neuralEvidenceSnapshot
+  continuationEpoch24["连续写入复核代际；已开始操作仍结算"]
+  continuationEpoch24 -.-> planner
+%% @code continuationEpoch24 | lib/life-continuation-write.mjs | if(canStart()!==true)return
+
+  revisitTurn25["跨轮原任务：主人/好友私信或 Life；一次可选公开缺口；旧观察优先"]
+  recall -.-> revisitTurn25
+  revisitTurn25 -.->|仅新真实观察独立入账| focusDeep283
+%% @code revisitTurn25 | lib/video-moment-followup.mjs | export async function runContextualVideoRevisit
+
+  ownerDmAI26["已确认主人任务 → AI 短摘要 → 同账号/原在线 Session 复核；失败不写回"]
+  receipt -.->|主人任务与投递均确认| ownerDmAI26
+%% @code ownerDmAI26 | lib/owner-dm-agent.mjs | const stillAllowed=
+%% @code ownerDmAI26 | lib/main-session-bridge.mjs | const ownerDmWriteReady=
+
+  recallDiag27["公开回忆活动与24h核验路径；遗忘失效"]
+  neuralView -.-> recallDiag27
+%% @code recallDiag27 | lib/memory-neural-projection.mjs | const diagnostic=
+  observedLife27["后台 Life 交付尝试复核角色代际；非模型采用"]
+  observedLife27 -.-> recallDiag27
+%% @code observedLife27 | index.js | observeLifeVideoMemory:({accountTag,rows})
+
+%% dev.27：公开显式回忆及视觉入口观察；本地路径有界保留、重启重新核验，不备份、不产生模型调用。
+
+  unifiedPublicRead27["同账号公开深层附件选择；原证据复核，不新建记忆"]
+  recall -.-> unifiedPublicRead27
+%% @code unifiedPublicRead27 | lib/memory-retriever.mjs | const readPublicVisualDetail=
+%% dev.27: 主人/好友公开评论主动回忆复用原检索器，主人历史评论原文仍单独查成功回执；主人及好友私信可在原按需回忆预算内展开已提供的同账号清晰公开视觉经历（可选准确毫秒范围，最多2条有界描述，读取及送出前复核），后台 Life 的原单次深层回忆支持时间范围。原创视频评论仅在公开关联完整交付模型时记录真实召回；主人/好友评论按实际交付记录来源。沿用原权限、模型路由、回合及外发门禁，不开放评论补看、不扩大私密权限、不新增观察或持久关系。非视觉通用即时联想、反思通用主动工具、社会场景完整分页与全部自动上下文观察仍待统一。
+
+  textBridge27["主 Session：公开文字或视觉候选 → AI 自愿提议 → 活体核验"]
+  unifiedPublicRead27 -.-> textBridge27
+%% @code textBridge27 | lib/memory-retriever.mjs | const confirmPublicAssociation=
+  visualAi27["Session、私信、公开评论主动回忆：真实公开画面候选 → AI 确认才可回放"]
+  textBridge27 -.-> visualAi27
+%% @code visualAi27 | lib/memory-retriever.mjs | const offerVisualAssociation=
+  socialVisualAi27["社交原模型续答：逐互动候选、实际交付、一次确认"]
+  visualAi27 -.-> socialVisualAi27
+  lifeAiPairs27["Life 与原创评论｜真实交付候选对、原模型可选确认"]
+  visualAi27 -.-> lifeAiPairs27
+%% @code lifeAiPairs27 | lib/memory-retriever.mjs | export function offerDeliveredLifeAssociation(
+%% @code socialVisualAi27 | lib/social-context-assembler.mjs | offerAssociation=delivered=>
+  reflectDetail27["本批反思可选一次公开深层读取；历史证据变化拒绝写入"]
+  unifiedPublicRead27 -.-> reflectDetail27
+%% @code reflectDetail27 | lib/life-reflection.mjs | const detailOffers=
+  ownerPage27["主人私信同轮续页：原范围、宿主游标及原回合预算"]
+  unifiedPublicRead27 -.-> ownerPage27
+%% @code ownerPage27 | lib/owner-dm-agent.mjs | const page=step.detailNext
+%% dev.27: 显式主 Session 普通回忆优先在余量内沿已有公开持久关系；无可用关系时，词法及已启用的原语义检索只提供同账号清晰、不同公开评论/交流经历的候选。两段实际交付且本主人轮次内由当前模型自愿提交关系类型、连续原文及简短理由才记录临时联想；同轮一次候选、5分钟内一次确认，重新核验账号代际及活体原文，不保存引文或理由，不自动固化；不调用独立联想模型，确认可能产生原会话工具续答。旧文字即时凭据仅兼容核验，主 Session 与主人私信的公开视觉回忆也仅提供候选：两段不同 BV 的真实画面实际交付后，模型可自愿确认五类关系及原文；原活体、账号代际和遗忘核验通过才记录 visual-ai-v1 临时路径。主 Session 复用原轮次凭据，主人私信在原四步预算内的正常模型续答中可一次提交；不另调用联想模型，不保存引文/理由，不自动固化。好友私信与主人/好友公开评论的主动视觉回忆也使用同一 AI 候选核验：仅在实际送入原模型续答的公开证据完整时，按当前互动发放一次5分钟凭据；批量模型结果逐 item id 隔离，未确认、失效或引文不符不生成路径。普通按需批处理的公开回忆观察移至实际模型交付前；不新增模型调用或外发权限。后台 Life 与两条原创评论链路现复用实际交付的公开视觉候选；最多3条已有观察可组成3对，原模型最终决定可选确认一次，容量已满也不阻断已有候选，原总回忆容量不变；记录候选、未提议、拒绝及确认诊断。其他自动上下文仍待统一。主人私信支持同轮已提供经历的深层继续读取：每页最多2条，宿主管理签名游标及原时间范围，仍受原回合预算；好友/评论尚无续页。公开反思最多提供本批3条已有深层附件候选，可自主请求一次读取并增加一次原路由模型续答；无请求仍一次模型调用；本批与历史证据变化均拒绝本轮写入，私密批次不提供该能力。神经回忆场增加人生反思来源；不记录私密回忆或推测模型内部采用。通用非视觉语义联想、其他场景分页及自动上下文观察仍待统一。
+
+%% dev.64：主人独立定向发现默认日常60秒/活跃30秒（原 dev.34 已保存配置保留），仍复用原私信意愿、账号、拒联、预算及回执门禁；不新增候选、记忆或外发权限。
+
+  ownerExplore51["主人分享探索回聊｜原来源与采样/活体核验，模型可沉默；原额度与意愿封装，真实回执才入账"]
+  planner -.-> ownerExplore51
+  ownerContactQuota -.-> ownerExplore51
+  ownerExplore51 -.->|仅实际消息键| receipt
+%% @code ownerExplore51 | lib/life-experience-continuity.mjs | export function ownerExplorationCandidate
+%% @code ownerExplore51 | lib/life-willingness.mjs | function adoptOwnerExplorationDecision
+
+selfTopic55["匹配真实公开搜索回执｜同原 Episode，入口/换主题分别归属，不是观看"]
+registeredReadGuard49 -.-> selfTopic55
+selfTopic55 -.-> planner
+%% @code selfTopic55 | lib/life-opportunities.mjs | const refinePublicTopicExploration=
+failure56["未核验全局观察/讨论/评论者投稿：有限状态；屏蔽本轮失败精确目标，不写经历"]
+registeredReadGuard49 -.-> failure56
+failure56 -.->|原作用域有效及有预算才重新思考| planner
+%% @code failure56 | lib/autonomous-planner.mjs | const reportReadFailure=
+planner -.-> liveDecision57
+liveDecision57["活体证据失效则拒绝陈旧决定；不生成经历或联想确认"]
+sharedCycle103["共享循环交回原场景结果；原待办版本及读取活体复核；入口回执先于续行"]
+planner -.-> sharedCycle103 --> liveDecision57
+%% @code sharedCycle103 | lib/life-agent-read-runtime.mjs | export async function runLifeToolCycle
+%% @code liveDecision57 | lib/interaction-batch.mjs | const evidenceCurrent=rows=>
+
+%% dev.64：共享视频视觉模型按格号描述，程序绑定真实采样时间；社交视觉回执分别展示画面/语音与失败原因，未核验不写观看。
+%% dev.64：Windows Ollama 端口冲突只读诊断；模型页不启动服务，人工恢复优先官方桌面应用，不终止进程或切换地址。
+
+%% dev.94: selected native CPU provider via scoped host; existing evidence and Life boundaries retained.
+%% dev.95: V2 native image acceptance uses the managed runtime; round closure waits for admitted observation exit; Life gates unchanged.
+
+  reflectDetail27 -.->|原反思首轮与深层续步| sharedCycle103
+
+%% dev.135 阶段回执与范围证据
+%% @code workEvidenceBinding135 | lib/long-term-memory.mjs | recordWorkEvidence
+workEvidenceBinding135["/fishforce 当轮已核验元数据仅供外部写入范围核验，不复制私密正文或跨轮授权"]
+%% @code ordinaryObservationPhase135 | lib/long-term-memory.mjs | consumeObservationPhase
+ordinaryObservationPhase135["普通模式观察阶段凭据：同轮、同账号、一项精确详情读取"]
+workEvidenceBinding135 --> verified
+ordinaryObservationPhase135 --> verified
+%% @code recallCursorPhase135 | lib/long-term-memory.mjs | grantRecallContinuation
+recallCursorPhase135["同一深层详情的签名 nextCursor 连续页：固定目标与账号，逐页前进"]
+recallCursorPhase135 --> verified
+
+%% dev.156: 原运行活动接收本次视觉失败/证据结果；主 Session 与行动树投影脱敏失败原因，原账号限期实际采样与正式图库分离。
+
+%% dev.159: 本地低清/解码共用自然视觉主体提示，独立 DSH 保留精确协议；明确时间补看忽略宿主空候选占位。主 Session 原账号 SQLite 逐次观看回执持有本次已核验图库 ID，手账仅精确关联，不授权选片或写入。
+
+%% dev.160: 主 Session 真实新局部补看复用逐次观看账本及本次图库引用；深层视图按真实时间范围归组。再次观看由 Life 自主选新范围或重看，不改变采样预算。存储预检与取消复用既有离线事务。
+
+portableHistory170["停机暂存｜已知账号历史视频回执投影，不重放写入"]
+%% @code portableHistory170 | lib/portable-history.mjs | export function activatePortableVideoHistory
 ```
 
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% dev.190：原账本读写容量闭环、合法旧 JSON 恢复；现有意愿、回执、账号、权限与生命周期接线不变。时间线诊断独立降级。
+%% dev.186：bili-life 公开互动按当前账号、清晰公开事件与相关性跨联系人回忆；区分当前对象与其他观众，私密、遗忘、权限及外发门禁不变。
+%% dev.185：普通来信不按词语设置隐私 guard，公开回忆仅交付公开证据与熟悉线索；移除公开短语/六字重合拒发。可信显式保护场景保留语义审查，缺审查器拒发；账号、读取授权、外发与回执不变。
+%% dev.170：必需语义模型实际就绪统一准入；离线历史观看/判重投影不产生新授权，历史待办不进入候选/续行；其余 S02 与回归仍开放。
+%% dev.184：原 Life Voice 补充当前绑定账号自身身份，公开联系人身份和公开熟悉度并存；无新增权限、私密读取或调度接线。
+%% dev.144：普通及强制主人读取角色视图共用事实投影；完整已授权正文与续页/附件保留，技术回执按需，原授权与 Life 意愿不变。
+%% dev.161：已有观察源内优先填充真实不同采样时刻，相似度仅排序；原预算、意愿及证据不变。大型模型迁移只允许新/空目标；取消结算沿用原事务。
+%% dev.143：主 Session 视频工具/待办/补看最终模型侧仅交接感知事实；原证据准入与诊断不回流，强制模式保持 Life Voice。
+%% dev.140：原生命令 /fishforce 取代 /fiat；前一已结束同主人同账号强制轮次的已核验图片引用仅供新任务范围语义核验，旧许可不继承，原附件与平台门禁不变。
+%% dev.139：原 visionEnabled 经管理中心主人同源控制，Node/Python 视频采样及视觉回执核验运行代际；不改变 Life 意愿、历史记忆及语音线路。
+%% dev.132：修正主 Session 轮末投影 key 与 kind 一致，无附件轮次返回 null，原工具卡兼容；失败视觉原文仅限原账号限期诊断，成功删除临时原文，不进入记忆和日志导出；管理日志按明确范围打包。真实 DSH 待验。
+%% dev.131：原主 Session 分享 image block 经宿主轮次事件只读投影至回复下方，原工具卡保留；会话授权 loader、原意愿/权限/证据/记忆不变，真实宿主待验。
+%% dev.128：插件状态页只读采样/状态投影，原日志与 Life 调度、权限、证据保持。
+%% dev.127：单格结构化分镜复用原提示、预算和核验；失败补齐既有推理回执；设置卡完整匹配旧值，统一反馈布局。原主体/意愿/权限/记忆/调度不变。
+%% dev.126：失败原文独立限期诊断（只读主人、本账号、原轨迹引用）；原证据/记忆不变。共享运行时自动/仅 CPU 持久设置，重启生效；行动树与时间线统一对账。
+%% dev.125：本地语义与视觉共享固定 GPU/CPU 运行时准备，独立推理进程；原权重/索引、Life 意愿/权限/证据/记忆/调度不变，真实并存待验。
+%% dev.124：无平台账号的本地主 Session 两种身份记忆回忆复用原 Life 意愿；已验证独立记忆模型与原 owner-memory 调度，无平台权限，拒绝/延期不读取。
+%% dev.123：内置视觉原图与生产复用 GPU 优先租约；启动失败确认退出后 CPU 回退，原意愿、证据、权限与记忆接线不变。
+%% dev.122：语义审查仅确认拟发送内容，不生成动作、替代回复或第二意愿；原 Episode 不变。
+%% dev.120：受保护表达不产生主动续聊建议；原 Episode、意愿和未知外发冻结不变。
+%% dev.119：原工具循环与跨轮接线不变；社交最终作用域、工具结果和隐私投影补齐，不增加权限。
+%% dev.118：原共享目录与 Episode 写授权不变；当前/过期作用域及跨场景派发矩阵复核，不扩大写入或跨轮权限。
+%% dev.117：Universal Episode 步骤结构严格校验，损坏行 fail closed 保留原账本；Planner 每小时按当前账号清理过期临时 Episode session。
+%% dev.111：原主人自愿缓存图片通过无损 JSON 附件描述和宿主 image block；准备成功不代表客户端显示，原权限、证据、意愿、遗忘不变。
+%% dev.110：原补看作用域延续至视觉 MCP 实际请求；受信宿主错误阶段脱敏，不改变 Life 意愿、记忆准入或遗忘。
+%% dev.109：主 Session 原精确意愿领取前规范化宿主空回忆参数，原 Gateway、意愿、账号/隐私、遗忘不变；神经搜索默认三维命中。
+%% dev.107：原 Planner 首轮与深层回忆/补看续步共用共享循环；原待办版本在持久领取锁内复核，失败回执不覆盖新版本。
+%% dev.106：反思首轮、注册回忆及续步由共享循环驱动；普通活体回忆贯穿原私信/评论发送及后台原决定，不扩大授权或重试。
+%% dev.105：反思既有公开深层读取复用共享驱动；深层撤销写入复用持久锁。
+%% dev.104：原目标与精确候选复核；已核验入口先入账再续行，原权限和预算不变。
+%% dev.103：社交与 Episode 共享原模型及注册读取循环；原参数、预算、写入事务、宿主循环和权限不变；活体联想贯穿派发。
+%% dev.102：社交入队原领取贯穿读取及共同提交；私密提炼绑定原领取；Episode 读取、终结、清理与原写锁及续接有效域协调；不新增授权。
+%% dev.101：原六类已授权写待办在实际派发前复核 running 尝试/参数/代际；自主回访与续聊共用提交边界，活体证据和原渠道复核；已提交真实回执结算，失效不投影新域。
+%% dev.100：原真实主 Session 领取写 claim 独立，Life 同次语义确认精确委托及意愿，MCP 初始化后一次性消费，原发送器结算；旧顶层评论纯文字，原自主与待办事务不重投票；其他渠道仍待接线。
+%% dev.99：实际主 Session 领取来源绑定主人及账号世代，手动写 MCP 交付前复核；不是精确写授权。共享读丢弃失效异常，原反思复用共同认知提交边界，原自主事务、授权与回执保留。
+%% dev.98：经批准的逐格核验局部采样以 partial-sample 点锚进入原经历深层附件；精确补看关联原父经历，原完整回执、账号/权限、遗忘与冷恢复保护不升级。
+%% dev.97：原模型管理器恢复此前明确启动的固定资产准备，绑定目录/分盘身份；跨渠道原精确缺口在实际读取前再证，已有详情优先；Life 意愿、深层准入、权限和调度不变。
+%% dev.93：内部受管视觉租约与单工具 MCP 复用原证据链；用户生产选路、Life 和 Headless 尚未开放。
+%% dev.92：Embedding/内置视觉权重独立安装，运行时 single-flight，模型专项冷恢复完整固定资产对；生产视觉及 Life 主线接线不变。
+%% dev.91：内置 Qwen GGUF/mmproj 复用 V2 大型模型区；运行时、生产视觉、Life 候选、授权、回执、Episode 不变。
+%% dev.86：原模型按需选择 recent_actions 和查询词，移除话题预读及视频指代猜测；确认主人回复/回访/探索进入原私密语义缓冲，保留原身份、回执与隐私边界。
+%% dev.85：主人已确认私信回复仅走原私密片段语义提炼，不按措辞重复写经历；社交词法回退去除话题/长度预检，原相关性、实时域、预算及安全过滤不变。独立回访、主 Session 私密主题和其余历史规则待迁移。
+%% dev.84：确认回复仅保留原真实接触弱观察，表达/耐心/边界不按词语计分，原反思提案与证据核验保留；社交异步语义回忆的公开视频命中不再被固定语言门禁否决，原实时域、预算、排除与安全过滤不变。
+%% dev.83：退役入站关键词情绪旁路，复用原主 Session 自主 feel、主人私信确认投递及社交模型情绪；主人私信待办提示按原权限提供，移除句式猜测任务/口头承诺回退，原结构化提案与证据/意愿门禁不变。
+%% dev.82：可信人物定位只作候选；原 Life 同次语义确认与意愿；澄清仅下一有效轮次语境；主人私信原社交模型理解诊断追问，其他渠道隔离不变。
+%% dev.81：可信私下主人默认自然表达、明确追问可获有效脱敏诊断；其他人及公开渠道输入隔离与外发检查；B站不识别 /fishforce，原意愿/权限不变。
+%% dev.80：真实主 Session 精确主人自身私信委托使用原单轮 claim 和共享读执行，不投意愿；其余原权限、意愿与非主 Session 表达边界不变。
+%% dev.79：原 Life Voice 与私密回执角色投影；社交未同意披露的续写隔离旧草稿/记忆；技术标记阻断外发。历史 dev.79 主 Session work: 仅技术呈现（dev.135 已退役）；当前由 DSH 原生 /fishforce 强制任务取代，B站无工作命令。
+%% dev.76：原分享真实回执单独登记，完整采样/有效缓存退出待考虑分享，局部/字幕不冒充完成；独立好奇线索保持自主选择。后台原 Life 回忆菜单可考虑最多3个清晰公开精确局部缺口，先查详情再自愿补看，账号/来源/时间/预算/原意愿门禁保留；不新增任务池、不改写旧经历。
+%% dev.75：真实部分格子经原事件/Gateway 保存有限浅层笔记与采样足迹，永久档案剥离；原撤销保护，非完整视觉或深层准入。原主 Session 明确公开缺口候选复用原补看意愿、来源及租约；无自动任务或新增权限，其他渠道跨轮仍待接线。
+%% dev.74：同源覆盖区分采样/描述/缺口；主 Session 观看最终只读投影去重，内部原回执与完整准入不变，低清复查候选时间分层去重。
+%% dev.73：仅 Qwen3.5 2B 逐张；其他本地双图优先及独立 DSH 共用原逐格回执解析；局部描述不升级完整证据；保留精确图库 ID、权限及唯一事实库。
+%% dev.70：账号绑定角色主 Session 私密读取复用统一 Life 意愿、精确目标和共享执行；同轮拒绝或阻断关闭已接线路由，不增加写入或调度。
+%% dev.63：原冷恢复冻结门禁覆盖原引导/迁移路径、离线写入及隔离目标；模型重绑定发布与回滚复核停机、事务和路由，失效保持冻结。历史恢复预检输出受保护分区的文件/目录差异数量，隔离救援只读对照不授予合并/激活权限。Episode 单项和组合写入延续原决定的活体回忆与来源复核，保留已确认子项、阻断剩余失效动作，不重投票、不增加模型或外发权限。59 路由不变；非全局单一 Agent Loop 或跨设备独占。
+%% dev.69：分镜无歧义格式归一及局部格子来源核验；当前社交回执可有限读取不完整描述，不新增完整观看证明、缓存、记忆、补看或权限。
+%% dev.68：主 Session 指定 DM 正文披露先经原 LifeWillingness 自主批准，拒绝/延期不读取，单次票据绑定真实主人轮次、账号、UID 和数量；读取不新增社交发送经历。其他主 Session 工具统一意愿仍待逐项收口。
+%% dev.62：本机明确停机维护复用原分盘完整快照、封存检查点、同状态修复及事务回滚引擎。新版快照根及子路径、事务暂存/保留目录不可启动；原路径封存恢复只补缺失分区，现存分区必须一致。恢复和回滚重新核验停机，失效保持冻结；成功仍须原账号复核。普通历史业务覆盖、无封存灾难激活和跨设备独占仍拒绝。无新 Life 工具、调度、记忆或权限。
+%% dev.61：缺失公开经历须匹配原档案的原始内容指纹或可重建的原始投影，备份档案共享部分须为当前历史前缀；角色 UUID 与创建时间均核验。在线规则恢复独立白名单及预览后文件复核，附件修复复用原记忆锁。新增仅离线隔离救援，不激活角色、不恢复旧授权或账本。旧视觉正文、强化记录缺乏原始证据时仍阻止修复；完整覆盖与跨设备独占未实现。
+%% dev.60：视觉不完整回执仅技术失败；Ollama 本机低频健康提醒，人工恢复不等于观看；新专项记忆备份角色身份及原证据核验，历史覆盖／迁移未开放。
+%% dev.59：主人本机备份按记忆 ID/内容比较；原档案、连续保留与撤销保护核验后，可明确确认补回缺失公开经历。非 Life 自主行动，不新建经历或账本。
+%% dev.58：无效续行决定仅技术 blocked，不伪造自主停止，不快速续行；日志维护独立于 Life。
+%% dev.57：共同认知决策提交边界；不新增模型、权限或账本。
+%% dev.56：原资源协作式注意力让行，三种未核验读取返回有限状态；不新增账本、额度或权限。
+%% dev.55：自主公开主题及同一原 Episode 换主题；原账号、预算、记忆与写许可保持。
+%% dev.54：原入口及每次 Episode 决策刷新当前 Life Voice/兴趣/模拟状态；仅原补看提示读取历史；模型可选延期15–360分钟，原暂停账本及实际 nextAt 投影。状态不是权限或固定行为。
+%% dev.53：54 个共享读取路由、4 个 Episode 写入路由；写入原门禁、代际和一次性凭据消费复核、准确原 Episode 回执。
+%% dev.51：原主人延期观察分享/原 Episode/活体证据派生可选回聊，复用原联系及意愿、平台事务，非自动通知。
+%% dev.50：后台全局观察与片段补看进入同一读取网关；原决策、执行及视觉写入准入复核原契机与账号代际；原资源槽不新增调度器。
+%% dev.49：社交15种只读路由与后台 Episode 六种非视觉读取共用注册和执行网关；读取前后复核账号、会话、原契机和精确候选；失效不入账；原预算/回执/授权不变。
+%% dev.48：原 Planner Episode 子决策可选参数化公开活体视觉回忆（同次续行2次，占原决策预算）；累计内存回执复核遗忘、账号、能力及原意愿，不产生新观察、业务步骤或联系授权。
+%% dev.47：社交只读循环6轮/8次调用/每次4种；记忆不同有效参数最多3次，累计证据及原遗忘校验保留。原分享视频延期观察意愿进入同 Episode 子决策；无新权限、账本或调度。通用跨轮与主人回聊待接线。
+%% dev.45：私信同一模型自主选择原分享契机延期目标（非待办、非执行回执）；同账号同联系人及权限复核；原 planner 与原 Episode 投影方向。陌生人仅公开链接读取；不新开主动联系或通用延期。
+%% dev.44：同账号同联系人近期分享仅作为有限模型候选，不再用固定话术判定承接；选中后复用真实公开资料回执，再由同一模型决定是否读画面。新视觉、旧视觉、仅语音分别登记；新采样可绑定原分享 Episode，尊重生活时段、权限和防重。空私信轮询日志按五分钟节流，不改轮询时钟。
+%% dev.43：社交待办由同轮模型自主选择；准确本轮 BV 可作为来源锚点，接受未入账交回模型修订，主人来信无回执回复须独立声明未来行动语义；已有未结束同主题兴趣探索不再作为新搜索候选。原意愿、账本、调度与执行权限不变。
+%% dev.42：主人定向检查以开始为周期锚点；已核验主人新观察可存原相册；主 Session 同轮真实分镜读取凭据，主人私信文字披露独立选择。原账号/意愿/执行回执门禁不变；本机诊断只读快照不触发生活调度。
+%% dev.40：主人自愿选择原观察缓存、精确核验、独立图片分享；主 Session 宿主附件准备不等于显示，私信沿用原 Life 意愿、事务和 msg_key；未知禁止盲重发。共享当前账号待办延期/放弃，不伪造完成。
+%% dev.39：角色显式读取复用 executeChosenLifeRead，模型选择后读取并复核范围；主 Session 自动记忆与待办仅提示能力，社交生产采用按需读取。主人私信事实写入共享身份库并核验当前原文与回执，观察清单仅元数据，不代表图片发送。
+%% dev.38：顶部双控制复用生活设置；互动回复暂停经通知调度、发送事务与 Python 最终请求门禁，不回退回执；主人/授权好友私信已核验分享新增可选 shared_video，复用标准感知、原预算与租约，只交付实际采样证据，不扩大陌生人/评论授权。
+%% dev.32：仅插件子进程 headless overlay 禁用宿主已知会话持久化与查询投影服务；拒绝续用已有 Session。工具权限、模型路由、真实回执和记忆账本不变。旧会话不自动删除；实际宿主支持待 Windows 验收。
+%% dev.31：完整 BV 严格当前清晰经历匹配，不追加近似候选；主 Session 普通回忆仅在当前真实主人轮次、实际交付、提交回复有连续原文引用且 Gateway 再核验公开活体时有限强化（每轮最多2条、每日一次/最多20）；不保存回复、不追加模型调用。活体账本记录七日新增/自然遗忘/容量淘汰/引用强化聚合。设置预设与 Life 活跃度独立；真实工具选择待实机。
+%% dev.27：业务备份不回放旧授权、外发或遗忘状态；整盘冷备份退出用户产品。
+%% dev.30：反思历史候选语义优先、词法补足、保留轮换；公开独立认识需单一清晰完整证据和原文引用，不强制行为承诺。Life 联想区分未提议、格式/证据拒绝、失效、无效决定。自动反思成功后同域最多两条仍有效暂停候选各一次受控恢复（12小时退避、共享原预算）；反思真实选择深层附件且有效续答后才强化清晰公开父记忆，每日一次、最多20，记录候选/请求/交付统计。不新增调度器、权限、模型路由或归档召回。
+%% dev.28：活体容量仍3200，满载按清晰度、已核验关系/视觉证据和重要度裁剪；健康面板仅统计当前账本。公开 AI 即时联想确认后通过 Gateway 有界强化双端（每日一次/最多20），普通检索与回放不强化。反思提案分阶段诊断、手动优先暂停候选，不改权限或自动额度。
+%% dev.26 实机修复：首次基础设置不集中授予社交权限，沿用各项设置显式授权；主人私信真实任务回执由 AI 摘要并复核目标和代际后非唤醒注入。
+%% 2.8.3-dev.26：离线全分区快照、同拓扑安全修复与 V2 模型换盘；核心及现役 Life 完好才允许模型恢复。未结恢复启动冻结，不参与 Life 决策、记忆或外发；历史业务合并和实机尚待。
+%% dev.24 第七批：持久主人确认与退出重启事务；旧代际失效，独立本地记忆与显式跨类别召回；实机待验收。
+%% 2.8.3-dev.25 跨轮复访候选：主 Session 原入口不变；主人私信、已授权好友私信、后台 Life 按需回忆后，可一次选择同账号清晰公开 BV 的有界缺口。已存观察优先；私信明确时间或唯一活体事件锚点，后台可自主指定新采样位置。复用原 Life 意愿、视觉租约与共享预算；新观察独立记录，缓存不新增经历。原来信/原菜单继续，证据及账号权限代际变化拒绝陈旧续接；不增外发或持久任务。Windows/DSH 真实模型待验。
+%% dev.24 第六批：唯一模式 autonomous-life / memory-foundation；情绪唤醒及跨视频梗学习复核代际，已入场操作原结算，情绪外发原暂停不变。
+%% dev.24：本批通知哨兵、私信/评论自动处理、社交及待办快唤醒复核完整生活代际；未开始外发延期，已开始事务保留原回执或未知冻结。普通 Life 计划、连续探索与自动反思亦复核原代际；待办回访（含检查/DEBUG）及私信片段自动提炼共享代际，暂停不消费待办或模型失败次数，已接受回执/经历继续结算。生活动态、社会邀请自动审阅和独立经历定时收集亦复用完整生活代际；旧动态模型结果不保存，已开始发送照常结算，未核验回执在有效代际再核验；邀请暂停保留原候选。前批宿主固定模式（历史）；第七批接入重启切换。
+%% dev.24：主 Session 挂载与经历桥共享可信宿主策略及代际，协作仅保留显式记忆/待办工具，暂停自动提示、同步及主动联系；前批宿主固定模式（历史）；第七批接入重启切换。
+%% dev.22：主 Session 可选分类自主记录使用原身份库私密来源及独立本地召回；不进入公开 Life 证据、反思、共享向量与神经投影。自由协作宿主模式尚未接线。
+%% 2.8.3-dev.20：经历协调器入队时捕获账号，普通反思返回后复核账号代际、活体原文与候选状态并合并最新候选快照；关联召回必须有有效来源证明。第六类情绪关联限两条公开社交评论经历的独立当时模型情绪证据，由原反思提案，双端核验，原关系格式和衰减不变；不支持视频或私密情绪关联，不增加模型额度。dev.15–20 尚待 Windows/DSH 实机验收。
+%% dev.21：仅已选主 Session 的显式 visual_query 本地词法匹配私密深层片段；复核会话、账号代际、活体附件；不进入公共索引、联想回放或反思。
+%% 2.8.3-dev.19：两段均已评估的公开清晰视觉经历可在普通批次不就绪时，复用原反思调度的空闲批次进行仅联想评估；共享原冷却、自动每日次数及模型路由。每轮最多一对、一条模型提案，复核当前账号代际、即时凭据和双端活体原文；不重置原候选、不写长期认识、情绪或人格。不成立或技术失败不自动重试，同进程同对24小时最多尝试一次，最多128个尝试标记；候选和标记均不落盘。管理页显示待整理及最近评估结果。旧数据格式不变。私密视觉、情绪关系、完整跨轮补看仍待实现。
+%% 2.8.3-dev.18：即时二次检索实际返回的公开候选使用独立的临时路径证明，回放五分钟；当前账号与证据变化即失效。金色虚线不计入持久关系全图。最多16对进程内候选、最长24小时，只为已有公开反思优先提供本批与已评估历史之间的候选；仍需模型明确提议和双端原文核验，不增加反思调用、不新增磁盘格式。两端均已评估、私密视觉、情绪关联及完整跨轮补看仍待实现。
+%% 2.8.3-dev.16：原 Gateway 的浅层与已核验详情待写同快照提交；沿用当前账号、清晰度及撤销保护恢复，不新增调度器；待写不可召回，便携备份拒绝未结状态。
+%% 2.8.3-dev.7：管理 HTTP 入口先核验宿主 owner（alpha 由路由 Peer，rc.5 由 admit）；管理页在当前已登录 DSH 同源打开，不转移认证凭证。Life 内部意愿、数据与调度职责不变。
+%% 2.8.3-dev.6：现有账号绑定先于 Life 调度诊断及模型候选；未就绪为心跳等待，首次配置用同一在线 UID 核验，原生设置仅复用现有显式确认和复核，不新增授权。
+%% 2.8.3-dev.17：真实联想召回回放复用原记录器：后台 Life、主 Session 显式画面回忆、主人及好友私信按需公开记忆读取实际返回的核验路径；进程内最近一条，5分钟有效，账号代际变化失效。只显示来源类别及公开关系，不含正文、查询、UID、私密经历或模型采用证明；不新增远程模型、网络或外发权限。主人同源只读接口重验当前账号和关系，筛选、遗忘或失效时不绘制。
+%% 2.8.3-dev.6：跨批次联想：同一次公开反思的活体候选旁最多4条此前已评估的清晰公开历史证据，额外3200字符预算；对全部仍有效的已评估候选指针，复用已有哈希匹配的经历向量排序（最多8个本批种子，优先最多3条语义候选，其余轮换）；新经历未索引时最多一次本地查询向量回退，不新增持久向量、不增加远程反思调用，检索不决定关系。至少一端来自本批，历史只允许关联提案，Gateway 仍重验双端，不增加模型调用、不改意愿或权限。
+%% 2.8.3-dev.6：神经回忆场统一活体证据投影：兴趣精确自主选看事件、真实公开 UID 互动、反思候选来源、模型持久关联独立显示。现有评论模型的当时情绪按同账号同事件绑定；没有凭据不回填，随原经历衰减，非情绪联想或关系授权。
+%% 2.8.3-dev.6：统一反向召回检查全体当前清晰公开观察（既有3200活体上限），复用现有10000条向量索引增量派生片段键；具体片段命中保留原锚点，父级匹配只提供印象，未索引片段仍可词法匹配；遗忘删除派生向量，私密边界与意愿层不变。
+%% 2.8.3-dev.6 实机回归修复：同源主人深层管理视图按当前有效观察逐附件读取（256 KiB 单附件存储上限），不复用模型召回预算；新画廊保留当次模型文字与写入状态12小时，Episode 使用实际同账号同意愿同 BV 分组。新增补看按可信格号/毫秒入库，历史区间不猜测拆分；反向词法候选覆盖附件全部最多64片段，仍限128父经历；显式 visual_query 不强制联想，后台联想不挤占直接命中。主 Session 暂停可能为空的独立可见续想，已形成多气泡与私信机制不变。
+%% 2.8.3-dev.6：主 Session 真实新增视觉证据使用同一 Gateway 的私密附件；主人显式回忆/同源管理页可读，公开反向激活不可读。感知与存储结果分别报告；新增详情锁复用 PID/token 保护，跨文件补偿待完成。
+%% 2.8.3-dev.3：模型 / Python / 影音缓存 / Life 记忆均经可信 storageDataPath 解析；离线迁移和回迁均保留原件，Life 回迁只复制当前生效记忆，旧副本隔离且不恢复遗忘。dev.4 补看与深浅记忆自动写入尚未实现。
+%% 2.8.3-dev.2：DSH 业务目录仅经独立冷迁移引导切换；LifeMemoryGateway 已增加受控清晰记忆详情附件接口、fuzzy 失效、遗忘保护与备份一致性；真实视频深层写入和自然回忆尚未接入。
 %% 2.8.2-dev.50：Life 已核验视频资料后，将同账号执行结果的受控 continuationState 写入现有 Life 事件账本；日记区分已继续行动、自主停止、后续动作未执行与 Episode 完成。旧记录只读保守显示，不补造 BV/画面/模型原因，不增模型调用或新账本。
 %% 2.8.2-dev.49：仅视频 Agent 本轮，单次选片读标题/热度/简介；当前账号+轮次真实入选后才提供统一看视频动作，同步尝试画面及字幕/可选 ASR 且各自验收；Life 独立 Episode、评论自由选择与外发门禁不变。
+%% 2.8.3-dev.1 模型输入调整：相邻两张12格分镜优先同次本地 Ollama 多图请求，仍逐张校验格号/时间码；只补救失败分镜，不放宽可信视觉回执、预算、权限或记忆边界。
 %% 2.8.2 开发增量：本轮视频探索任何阶段均可由模型自主选用已授权视觉工具；现有匿名视频轮次记录仅追加有真实采样与描述的视觉数量统计，不生成单 BV Life 观看回执；Life Episode 菜单持续按当前已核实 BV/步骤预算重新提供观看选项。
 %% 2.8.2-dev.46：Life 日记仅在匿名同一 Episode+同一 BV+独立可信视觉回执下合并资料核验与画面观察；时间先后按真实毫秒，不凭近似时间/标题推断；有固定原因码才解释未继续观察。2.8.3 深浅记忆/即时补看仍未实施。
+%% dev.155: Life 只读唯一候选的省略引用由本轮菜单绑定；明确错配、多目标歧义及写入仍核验；原预算内一次重新选择，不重放工具。真实图片载荷须非空。
 %% Life continuation stop/skip reason is a bounded model category; technical stop codes remain distinct, no raw model rationale persists.
 %% 2.8.2 当前增量：视觉模型同调用产出短摘要；Life 自选局部新增证据完成后，复用视频 Agent 模型以无工具文字路由整合有限笔记；无第二记忆库，不改变可衰减记忆与证据校验。
 %% 2.8.2-dev.37: FFmpeg focus windows 5-120s use decoded-frame timeline coverage (up to 12 distinct frames per window and remaining Life budget), motion as secondary; owner local redacted stage report in reports/ is NOT Life memory; action tree uses latest executed child and its own receipt.
@@ -885,6 +1822,15 @@ contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| planne
 %% 管理页只读并列展示线索、契机与待办；Life 已批准不等于平台送达，待回执不能标为中断。
 %% dev.37 统一归属 + dev.36 Universal Episode：有意义的自主动作共享因果归属，不改变原平台授权
 flowchart TB
+  %% dev.6: owner-selected limited video focus; not autonomous Life or platform write.
+  dev6OwnerFrame["主人选定真实帧或秒数：只读有限补看"]
+  dev6OwnerGate["同源、账号、BV、时间锚点、视觉核验"]
+  dev6OwnerMemory["真实观察 ID；浅层与待写同提交；核验恢复深层"]
+  dev6OwnerFrame --> dev6OwnerGate
+  dev6OwnerGate -.->|一次性可信回执；本次新经历 ID 精确绑定| dev6OwnerMemory
+  %% @code dev6OwnerGate | lib/owner-video-revisit.mjs | export function planOwnerGalleryRevisit
+  %% @code dev6OwnerMemory | lib/life-memory-gateway.mjs | function stageDetails
+
   visualAiBrief["视频有限记忆：全局识图同调用AI摘要；新增可信局部证据时复用视频模型无工具文字整合；失败保留已核验观察"]
   read -.->|可信新增局部采样才调用无工具文字模型| visualAiBrief
   visualAiBrief -.->|账号隔离及原遗忘机制| memory
@@ -893,10 +1839,13 @@ flowchart TB
   videoTransport["已授权视频取帧的受控流媒体恢复；不扩大 Life 意愿"]
   read -.-> videoTransport
   %% @code videoTransport | lib/adaptive_video.py | def _download_sparse_mp4
+  storageEpisode["Life Episode 与记忆同属原有事实账本；迁移路径只由可信配置决定"]
+  %% @code storageEpisode | lib/storage-layout.mjs | export function storageDataPath
+  memory -.-> storageEpisode
   child["可选首步：真实 B站首页轮次完成 + 本轮新挑中 BV 精确匹配"]
   firstOther["其他可选首步：已核验的待办、反思、公开机会、社交、非首页视频探索"]
   eligible["当前可续行来源：原视频意愿／未完成已接受只读待办／尚有效的公开机会"]
-  canonical["原有 LifeOpportunities 跨轮公开探索意愿｜唯一 BV 事实源"]
+  canonical["原有 LifeOpportunities 跨轮公开探索意愿｜唯一 BV 事实源；关联原分享延期方向"]
   attribution["LifeActionAttribution｜主人请求 / Life 自选 / 被动社交；只接原回执"]
   socialReceipt["社交 / 私信 / 评论多条平台回执：精确去重，不把一次意愿当成功"]
   socialContact["主动私人交流另验 DM Openness 与主人独立授权"]
@@ -904,6 +1853,10 @@ flowchart TB
   reflectionReceipt["反思批次真实处理回执：零条长期认识也算真实反思"]
   videoFeedback["新视频启动冷却中：Life 仍可只读考虑已完成轮次反馈"]
   record["createUniversalLifeEpisodes｜只保存当前账号匿名摘要/因果步骤 + 允许的归属枚举"]
+  strictStepValidation117["Episode row/step 严格结构校验；损坏行不静默过滤或覆盖"]
+  episodeSessionPrune117["临时 Episode session：Planner 每小时清理当前账号过期文件"]
+  record --> strictStepValidation117 --> context
+  menu -.-> episodeSessionPrune117
   context["当前片段最多五个已核验步骤；历史可跨段关联"]
   due["有原账号可执行目标且至少两分钟后才优先唤醒"]
   menu["Life 自选合法原动作/休息；视频可选 observe_video standard/deep，不自动取帧；不增加权限"]
@@ -915,6 +1868,12 @@ flowchart TB
   child --> canonical --> attribution --> record
   socialContact -.->|许可仅在原 DM 事务生效| socialReceipt
   socialReceipt --> attribution
+  followupMode24["回访代际：未发送延期；已发送回执与未知冻结不改写"]
+  followupMode24 -.-> todoReceipt
+  dynamicOutcome24["动态发送前本地拒绝保留草稿；已开始事务按原回执"]
+  dynamicOutcome24 -.->|已核验才归属| attribution
+%% @code dynamicOutcome24 | lib/daily-dynamic.mjs | const sendDraft=async
+%% @code followupMode24 | lib/owner-todo-followup.mjs | isSessionPauseBeforeSend(receipt)
   todoReceipt --> attribution
   reflectionReceipt --> attribution
   firstOther -->|已有真实回执；无需经过首页| record
@@ -989,15 +1948,26 @@ subagentFollow -.->|成功的平台关系读回才算已完成| attribution
 %% dev.40: every verified BV public action is anchored on ITS OWN step, never the whole episode.
 publicStepBridge["同 BV 公开行为因果桥：每条回执自带 BV 哈希，无跨视频串线"]
 professionalMenu["各专业 Agent 当前真实行为菜单：宿主工具/授权决定候选"]
-commentObservation["评论/私信按需观察→最多两次只读取证→再决策"]
+commentObservation["评论/私信统一只读 Agent 循环：真实菜单、6轮/8次、记忆参数化、结果再决策"]
 commentPublicPerson["评论者公开投稿：独立授权 + 核验 UID/rpid/BV + 只读"]
 record -.-> publicStepBridge -.-> subagentHandoff
 subagentHandoff --> professionalMenu
 commentPublicPerson -.->|只读候选| professionalMenu
 professionalMenu -.-> commentObservation
+readRuntime46["统一只读目录、参数防重和调用预算：不授予权限"]
+readRuntime46 -.-> commentObservation
+registeredEpisodeRead49["九种 Episode 只读路由：同社交及主 Session 注册/准入；原执行回执仍独立"]
+registeredEpisodeWrite53["四种 Episode 写入注册；原决定活体证据续查、真实回执绑定原 Episode"]
+readRuntime46 -.-> registeredEpisodeWrite53
+registeredEpisodeWrite53 -.->|按当前合法菜单选择| menu
+%% @code registeredEpisodeWrite53 | lib/life-agent-read-runtime.mjs | export function registeredLifeWrite
+readRuntime46 -.-> registeredEpisodeRead49
+registeredEpisodeRead49 -.->|仅有效读取续行| menu
+%% @code registeredEpisodeRead49 | lib/life-agent-read-runtime.mjs | export async function executeRegisteredLifeRead
+%% @code readRuntime46 | lib/life-agent-read-runtime.mjs | export function createLifeReadRuntime
 %% @code publicStepBridge | lib/life-universal-episodes.mjs | const publicVideoState=bvid=>
 %% @code professionalMenu | lib/life-subagent-continuity.mjs | export function subagentActionMenu
-%% @code commentObservation | lib/interaction-batch.mjs | for(let pass=0;pass<2;pass++){
+%% @code commentObservation | lib/interaction-batch.mjs | for(let pass=0;pass<LIFE_READ_LIMITS.rounds;pass++){
 %% @code commentPublicPerson | lib/life-public-capabilities.mjs | export async function readVerifiedCommenterPublicVideos
 
 %% @code socialContact | lib/life-friend-initiatives.mjs | const outboundEnabled=
@@ -1023,4 +1993,141 @@ commenterChoice -.->|候选非强制动作| menu
 contextDelivery282["模型实收上下文｜Episode/字幕/反思/记忆标记覆盖与缺失；只读、不存原文"]
 contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| menu
 %% @code contextDelivery282 | lib/context-delivery.mjs | export function deliverJsonContext
+
+%% dev.6: main-session progressive recall is local read only, not an autonomous wake.
+  localRecall283["主 Session／后台 Life／受控私信：按需深浅回忆；私密无BV检索仅主 Session"]
+  localRecall283 -.->|已有模型预算；仅本轮思考；不新增调度或补看权限| menu
+%% @code localRecall283 | lib/long-term-memory.mjs | detail_bvid
+
+  episodeAssoc283["原创评论可参考其他视频的真实印象；不强制引用"]
+  episodeAssoc283 -.->|只读思考素材| menu
+%% @code episodeAssoc283 | lib/autonomous-planner.mjs | let choice,associationSources=[],pastVideoAssociations=[]
+  episodeDelivery27["原创评论续答：完整关联输入才观察；不推断采用"]
+  episodeAssoc283 -.-> episodeDelivery27
+%% @code episodeDelivery27 | lib/autonomous-planner.mjs | continuationInput.includes(JSON.stringify(pastVideoAssociations))
+
+  persistentAssoc283["模型提议关系；当前源核验，非事实或授权"]
+  memory -.-> persistentAssoc283
+  persistentAssoc283 -.->|有界只读激活| episodeAssoc283
+%% @code persistentAssoc283 | lib/life-memory-gateway.mjs | function associationCandidates
+
+  selfReport22["主 Session 分类自主记录：原身份库，非观察回执"]
+  selfRecall22["显式分类本地回忆：私密、有界"]
+  selfReport22 -->|同一身份记忆| selfRecall22
+%% @code selfReport22 | lib/long-term-memory.mjs | function appendSelfRecord
+%% @code selfRecall22 | lib/long-term-memory.mjs | function selfRecordContext
+
+  foundationMount24["主 Session 协作挂载候选：可信策略代际"]
+  foundationPolicy24["宿主统一模式策略：持久确认、退出重启代际"]
+  foundationBridge24["经历桥：收集/同步/主动联系/私信上下文门禁"]
+  foundationPolicy24 --> foundationMount24
+  foundationAuto24["通知哨兵与社交快唤醒：完整生活代际，已有事务正常结算"]
+  foundationPolicy24 --> foundationAuto24
+%% @code foundationAuto24 | index.js | runAutomatic:automaticSession.run
+  foundationPolicy24 --> foundationBridge24
+%% @code foundationPolicy24 | index.js | const getSessionIntegration=sessionIntegration.getPolicy
+%% @code foundationBridge24 | lib/main-session-bridge.mjs | const currentAutonomousLife=
+  foundationMount24 -->|显式工具，原权限| selfRecall22
+  foundationMount24 -->|同一身份库| selfReport22
+%% @code foundationMount24 | lib/long-term-memory.mjs | const refreshSessionMount=
+  reflectionEpoch24["反思复核原代际；暂停不生成成功回执"]
+  reflectionEpoch24 -.-> reflectionReceipt
+%% @code reflectionEpoch24 | lib/life-reflection.mjs | const reflect=async
+
+  foundationEmotion24["情绪回忆与延迟唤醒：复核代际，既有暂停不变"]
+  foundationMeme24["跨视频梗学习：旧评估不入账；只读状态保留"]
+  foundationPolicy24 --> foundationEmotion24
+  foundationPolicy24 --> foundationMeme24
+%% @code foundationEmotion24 | index.js | const scheduleEmotionRecall=
+%% @code foundationEmotion24 | lib/emotion-recall.mjs | const deferred=
+%% @code foundationMeme24 | lib/meme-learning.mjs | const deferred=
+%% @code foundationMeme24 | index.js | const memeLearningScript=
+
+  foundationSelf24["显式跨类别本地召回：私密自述"]
+  foundationPolicy24 --> foundationSelf24
+%% @code foundationSelf24 | lib/long-term-memory.mjs | selfRecallMemories
+
+  revisitTurn25["跨轮原任务：主人/好友私信或 Life；一次可选公开缺口；旧观察优先"]
+  memory -.-> revisitTurn25
+  revisitTurn25 -.->|仅合法缺口| read
+%% @code revisitTurn25 | lib/video-moment-followup.mjs | export async function runContextualVideoRevisit
+
+  ownerDmAI26["已确认主人任务 → AI 短摘要 → 同账号/原在线 Session 复核；失败不写回"]
+  read -.-> ownerDmAI26
+%% @code ownerDmAI26 | lib/owner-dm-agent.mjs | const stillAllowed=
+%% @code ownerDmAI26 | lib/main-session-bridge.mjs | const ownerDmWriteReady=
+
+%% dev.27：公开显式回忆及视觉入口观察；本地路径有界保留、重启重新核验，不备份、不产生模型调用。
+
+  unifiedPublicRead27["跨场景按需公开回忆：只读既有观察，非新经历"]
+  memory -.-> unifiedPublicRead27
+%% @code unifiedPublicRead27 | lib/memory-retriever.mjs | const readPublicVisualDetail=
+%% dev.27: 主人/好友公开评论主动回忆复用原检索器，主人历史评论原文仍单独查成功回执；主人及好友私信可在原按需回忆预算内展开已提供的同账号清晰公开视觉经历（可选准确毫秒范围，最多2条有界描述，读取及送出前复核），后台 Life 的原单次深层回忆支持时间范围。原创视频评论仅在公开关联完整交付模型时记录真实召回；主人/好友评论按实际交付记录来源。沿用原权限、模型路由、回合及外发门禁，不开放评论补看、不扩大私密权限、不新增观察或持久关系。非视觉通用即时联想、反思通用主动工具、社会场景完整分页与全部自动上下文观察仍待统一。
+
+  textBridge27["主 Session：公开文字或视觉候选 → AI 自愿提议 → 活体核验"]
+  unifiedPublicRead27 -.-> textBridge27
+%% @code textBridge27 | lib/memory-retriever.mjs | const confirmPublicAssociation=
+  visualAi27["Session、私信、公开评论主动回忆：真实公开画面候选 → AI 确认才可回放"]
+  textBridge27 -.-> visualAi27
+%% @code visualAi27 | lib/memory-retriever.mjs | const offerVisualAssociation=
+  socialVisualAi27["社交原模型续答：逐互动候选、实际交付、一次确认"]
+  visualAi27 -.-> socialVisualAi27
+  lifeAiPairs27["Life 与原创评论｜真实交付候选对、原模型可选确认"]
+  visualAi27 -.-> lifeAiPairs27
+%% @code lifeAiPairs27 | lib/memory-retriever.mjs | export function offerDeliveredLifeAssociation(
+%% @code socialVisualAi27 | lib/social-context-assembler.mjs | offerAssociation=delivered=>
+  reflectDetail27["本批反思可选一次公开深层读取；历史证据变化拒绝写入"]
+  unifiedPublicRead27 -.-> reflectDetail27
+%% @code reflectDetail27 | lib/life-reflection.mjs | const detailOffers=
+  ownerPage27["主人私信同轮续页：原范围、宿主游标及原回合预算"]
+  unifiedPublicRead27 -.-> ownerPage27
+%% @code ownerPage27 | lib/owner-dm-agent.mjs | const page=step.detailNext
+%% dev.27: 显式主 Session 普通回忆优先在余量内沿已有公开持久关系；无可用关系时，词法及已启用的原语义检索只提供同账号清晰、不同公开评论/交流经历的候选。两段实际交付且本主人轮次内由当前模型自愿提交关系类型、连续原文及简短理由才记录临时联想；同轮一次候选、5分钟内一次确认，重新核验账号代际及活体原文，不保存引文或理由，不自动固化；不调用独立联想模型，确认可能产生原会话工具续答。旧文字即时凭据仅兼容核验，主 Session 与主人私信的公开视觉回忆也仅提供候选：两段不同 BV 的真实画面实际交付后，模型可自愿确认五类关系及原文；原活体、账号代际和遗忘核验通过才记录 visual-ai-v1 临时路径。主 Session 复用原轮次凭据，主人私信在原四步预算内的正常模型续答中可一次提交；不另调用联想模型，不保存引文/理由，不自动固化。好友私信与主人/好友公开评论的主动视觉回忆也使用同一 AI 候选核验：仅在实际送入原模型续答的公开证据完整时，按当前互动发放一次5分钟凭据；批量模型结果逐 item id 隔离，未确认、失效或引文不符不生成路径。普通按需批处理的公开回忆观察移至实际模型交付前；不新增模型调用或外发权限。后台 Life 与两条原创评论链路现复用实际交付的公开视觉候选；最多3条已有观察可组成3对，原模型最终决定可选确认一次，容量已满也不阻断已有候选，原总回忆容量不变；记录候选、未提议、拒绝及确认诊断。其他自动上下文仍待统一。主人私信支持同轮已提供经历的深层继续读取：每页最多2条，宿主管理签名游标及原时间范围，仍受原回合预算；好友/评论尚无续页。公开反思最多提供本批3条已有深层附件候选，可自主请求一次读取并增加一次原路由模型续答；无请求仍一次模型调用；本批与历史证据变化均拒绝本轮写入，私密批次不提供该能力。神经回忆场增加人生反思来源；不记录私密回忆或推测模型内部采用。通用非视觉语义联想、其他场景分页及自动上下文观察仍待统一。
+
+%% dev.64：主人独立定向发现默认日常60秒/活跃30秒（原 dev.34 已保存配置保留），仍复用原私信意愿、账号、拒联、预算及回执门禁；不新增候选、记忆或外发权限。
+
+  ownerExplore51["主人分享探索回聊｜原来源与采样/活体核验，模型可沉默；原额度与意愿封装，真实回执才入账"]
+  read -.->|原分享真实观察与活体证据| ownerExplore51
+  ownerExplore51 -.->|原 Episode，平台确认才投影| socialReceipt
+%% @code ownerExplore51 | lib/life-experience-continuity.mjs | export function ownerExplorationCandidate
+%% @code ownerExplore51 | lib/life-willingness.mjs | function adoptOwnerExplorationDecision
+
+selfTopic55["同一自生主题 Episode 可换一次主题、休息与恢复｜不增加独立账本"]
+registeredEpisodeRead49 -.-> selfTopic55
+selfTopic55 -.->|真实入口与换主题分别归属| record
+%% @code selfTopic55 | lib/life-opportunities.mjs | const publicTopicAvailable=
+attention56["下一安全决策边界协作让行；原 ID、期限、步骤不变"]
+menu -.-> attention56
+attention56 -.->|重新自主选择，非自动恢复| menu
+%% @code attention56 | lib/autonomous-planner.mjs | reason='social-attention-yield'
+commentObservation -.-> decisionScope57
+menu -.-> decisionScope57
+decisionScope57["共同模型提交：社交、主选择、Episode 与待办子循环"]
+%% @code decisionScope57 | lib/interaction-batch.mjs | const decisionEffect=
+menu -.-> sharedCycle103
+sharedCycle103["社交、Episode、反思及 Planner 连续模型与注册读共享驱动；原公开目标延续；入口回执先于续行；原写事务独立"]
+sharedCycle103 --> decisionScope57
+%% @code sharedCycle103 | lib/life-agent-read-runtime.mjs | export async function runLifeToolCycle
+
+%% dev.64：共享视频视觉模型按格号描述，程序绑定真实采样时间；社交视觉回执分别展示画面/语音与失败原因，未核验不写观看。
+%% dev.64：Windows Ollama 端口冲突只读诊断；模型页不启动服务，人工恢复优先官方桌面应用，不终止进程或切换地址。
+
+%% dev.94: selected native CPU provider via scoped host; existing evidence and Life boundaries retained.
+%% dev.95: V2 native image acceptance uses the managed runtime; round closure waits for admitted observation exit; Life gates unchanged.
+
+  reflectDetail27 -.->|原反思首轮与深层续步| sharedCycle103
+
+%% dev.135 任务连续性与渐进决策
+%% @code mainSessionWorkExecution135 | lib/life-agent-read-runtime.mjs | owner-work-scope-mismatch
+mainSessionWorkExecution135["/fishforce 多工具连续执行：内部读取无重复语义审批，外发保留核验，取消即停止"]
+%% @code ordinaryProgressiveOutcome135 | lib/long-term-memory.mjs | privateReadClosed
+ordinaryProgressiveOutcome135["普通模式阶段拒绝/延期：保留此前成果，不回滚，不换工具绕过"]
+mainSessionWorkExecution135 --> episode
+ordinaryProgressiveOutcome135 --> episode
+
+%% dev.156: 原运行活动接收本次视觉失败/证据结果；主 Session 与行动树投影脱敏失败原因，原账号限期实际采样与正式图库分离。
+
+%% dev.159: 本地低清/解码共用自然视觉主体提示，独立 DSH 保留精确协议；明确时间补看忽略宿主空候选占位。主 Session 原账号 SQLite 逐次观看回执持有本次已核验图库 ID，手账仅精确关联，不授权选片或写入。
+
+%% dev.160: 主 Session 真实新局部补看复用逐次观看账本及本次图库引用；深层视图按真实时间范围归组。再次观看由 Life 自主选新范围或重看，不改变采样预算。存储预检与取消复用既有离线事务。
 ```

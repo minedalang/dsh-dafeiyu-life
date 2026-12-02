@@ -124,3 +124,57 @@ test('受信好友公开评论仅能回忆公开安全证据，第二轮不能�
   recallMemory:async()=>({ok:true,items:[]}),invoke:async()=>JSON.stringify(++actions===1?{intent:'chat',reply:'稍等',recallQueries:['那次聊天']}:{intent:'like',decision:'allow',reply:'点赞啦'})})
  assert.equal(refused.ok,false);assert.equal(refused.reason,'public-recall-reply-invalid')
 })
+
+test('friend DM lazy visual reverse recall uses live unified retriever without BV, excludes duplicate video and rejects revoked context',async()=>{
+ let reads=0,current=true;const scope='a'.repeat(16),policy={actor:()=>({role:'friend'}),memoryScope:()=> 'public',canViewIdentity:()=>false,canViewRelationship:()=>false}
+ const retriever={contextualVisualRecall:async o=>{reads++;assert.deepEqual(o.queries,['朱红雨伞']);return [{memoryId:'e-123456789012345678',bvid:BV,title:'旧视频',sceneNotes:['室内人物'],recallRoute:'direct',detailCue:{part:{note:'朱红雨伞靠在玻璃门旁边。',timeAnchorMs:[2000,2000]}}}]},validateContextualVisualRecall:()=>current,socialContextAsync:async(q,o)=>{assert.deepEqual(o.excludeVideoBvids,[BV]);return '其他公开记忆'}}
+ const a=createSocialContextAssembler({policy,getMemoryRetriever:()=>retriever,getAccountTag:()=>scope,logger:{warn(){}}})
+ const input={uid:FRIEND,kind:'dm',text:'这把伞好看',recallQueries:['朱红雨伞']}
+ assert.equal((await a.message(input,{mode:'compact'})).memoryContext,'');assert.equal(reads,0)
+ const hit=await a.message(input,{mode:'compact',requested:['memory']});assert.match(hit.memoryContext,/朱红雨伞/);assert.equal(hit.validateRecall(),true);assert.equal(reads,1)
+ current=false;assert.equal(hit.validateRecall(),false)
+ const guarded=await a.message({...input,privacyGuard:true},{mode:'compact',requested:['memory']});assert.equal(guarded.memoryContext,'');assert.equal(reads,1)
+})
+test('revoked visual evidence during friend reply generation blocks batch output',async()=>{
+ let calls=0,live=true
+ const b=createInteractionBatcher({delayMs:0,getContextMode:()=> 'compact',getPersona:()=>'',prepareContexts:async rows=>rows.map(()=>({availableContexts:['memory']})),loadRequestedContexts:async rows=>rows.map(()=>({memoryContext:'历史画面',validateRecall:()=>live})),invoke:async()=>{if(++calls===1)return output({action:'skip',reply:'',contextRequests:['memory'],recallQueries:['朱红雨伞']});live=false;return output({reply:'历史画面'})},logger:{warn(){}}})
+ try{await assert.rejects(b.generate({uid:FRIEND,kind:'dm',text:'那把伞'}),/video-recall-evidence-changed/)}finally{b.stop()}
+})
+test('owner DM cannot send after a recalled visual source becomes invalid',()=>withDir(async dir=>{
+ let calls=0,live=true,sends=0
+ const a=makeOwner(dir,{recallMemory:async()=>({ok:true,items:[{id:'episode:known',kind:'watch',summary:'朱红雨伞'}],validateRecall:()=>live}),invokeModel:async()=>{if(++calls===1)return {action:'memory_search',queries:['朱红雨伞']};live=false;return {action:'reply',text:'我记得那把伞'}},send:async()=>{sends++;return {ok:true}}})
+ await a.processMessage(ownerMsg('那把伞呢','m-revoke'));assert.equal(sends,0)
+}))
+
+
+test('owner comment can opt into public Life recall; legacy public-comment receipts remain separate; stale model response is denied',async()=>{
+ let reads=0,ledger=0,calls=0,current=true,observed=0
+ const invoke=async()=>++calls%2===1?JSON.stringify({intent:'chat',decision:'allow',reply:'让我想想',recallQueries:['角色画面'],recallTarget:'memory',recall:{detail:{bvid:BV,startMs:1000,endMs:3000}}}):JSON.stringify({intent:'chat',decision:'allow',reply:'我记得以前看到的画面。'})
+ const args={row:{text:'你之前记得什么画面'},role:'owner',invoke,recallPublic:()=>{ledger++;return {ok:true,items:[]}},recallMemory:({recallRequest})=>{reads++;assert.deepEqual(recallRequest.detail,{bvid:BV,startMs:1000,endMs:3000});return {ok:true,items:[{id:'public',kind:'public-safe',summary:'以前看过的公开画面'}],validateRecall:()=>current,observeDelivered:items=>{assert.equal(items[0].summary,'以前看过的公开画面');observed++}}}}
+ const result=await interpretTrustedSocial(args);assert.equal(result.ok,true);assert.equal(reads,1);assert.equal(ledger,0);assert.equal(observed,1);assert.equal(result.validateRecall(),true);current=false;assert.equal(result.validateRecall(),false)
+ current=true;const stale=await interpretTrustedSocial({...args,invoke:async p=>{const value=await invoke();if(calls%2===0)current=false;return value}});assert.equal(stale.ok,false);assert.equal(stale.reason,'public-recall-changed')
+})
+test('owner detail accepts exact historical time only for previously returned memory ID',()=>withDir(async dir=>{
+ let calls=0,reads=[]
+ const agent=makeOwner(dir,{recallMemory:async args=>{reads.push(args);return {ok:true,items:[{id:'episode:known',summary:'以前看到的公开画面'}]}},invokeModel:async()=>[
+ {action:'memory_search',queries:['画面']},{action:'memory_detail',id:'episode:known',detail:{bvid:BV,startMs:1000,endMs:3000}},{action:'reply',text:'我想起来了。'}][calls++]})
+ assert.equal((await agent.processMessage(ownerMsg('之前那个画面','detail-1'))).ok,true)
+ assert.equal(reads.length,2);assert.deepEqual(reads[1].detail,{bvid:BV,startMs:1000,endMs:3000})
+}))
+
+
+test('owner DM continues only the offered signed page within the same turn, cursor is not model-visible',()=>withDir(async dir=>{
+ let calls=0,reads=[];const steps=[{action:'memory_search',queries:['画面']},{action:'memory_detail',id:'episode:known',detail:{bvid:BV,startMs:1000,endMs:3000}},{action:'memory_detail',id:'episode:known',detailNext:true},{action:'reply',text:'我想起来了。'}]
+ const agent=makeOwner(dir,{recallMemory:async args=>{reads.push(args);if(args.action==='memory_search')return {ok:true,items:[{id:'episode:known',summary:'以前看到的公开画面'}]};return {ok:true,items:[{id:'detail:'+reads.length,summary:reads.length===2?'第一页画面':'第二页画面'}],hasMore:reads.length===2,...(reads.length===2?{nextCursor:'HOST-ONLY-CURSOR'}:{}),validateRecall:()=>true}},invokeModel:async prompt=>{assert.ok(!JSON.stringify(prompt).includes('HOST-ONLY-CURSOR'));if(calls===3)assert.match(JSON.stringify(prompt),/第二页画面/);return steps[calls++]}})
+ assert.equal((await agent.processMessage(ownerMsg('之前那个画面','detail-page'))).ok,true);assert.equal(calls,4);assert.equal(reads.length,3);assert.deepEqual(reads[1].detail,reads[2].detail);assert.equal(reads[2].pageCursor,'HOST-ONLY-CURSOR');assert.equal(reads[1].pageCursor,undefined)
+}))
+
+test('dev102 owner memory scope invalidation during first lookup stops further retrieval and projection',async()=>{
+ let epoch=1,reads=0,privateReads=0
+ const policy={actor:()=>({role:'owner'}),memoryScope:()=> 'owner-private',canViewIdentity:()=>false,canViewRelationship:()=>false}
+ const a=createSocialContextAssembler({policy,getAccountTag:()=> 'a',getAccountEpoch:()=>epoch,
+  memoryRetriever:{localContext:async()=>{reads++;epoch++;return 'OLD_SCOPE_SECRET'},socialContext:()=>{throw Error('wrong domain')}},
+  getPrivateLifeContext:()=>{privateReads++;return 'OTHER_SECRET'},logger:{warn(){}}})
+ const result=await a.message({uid:OWNER,kind:'dm',text:'那个呢',recallQueries:['第一组','第二组']},{requested:['memory'],mode:'compact'})
+ assert.equal(result.ok,false);assert.equal(reads,1);assert.equal(privateReads,0);assert.doesNotMatch(JSON.stringify(result),/OLD_SCOPE_SECRET|OTHER_SECRET/)
+})

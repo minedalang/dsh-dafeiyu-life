@@ -50,14 +50,14 @@ test('收到主人消息本身不再直接写记忆；同一次模型回复通�
 test('切换主 Session 后读取同一份身份记忆；召回问题不能反向污染记忆',async()=>{
   const dir=temp(),a=fakeAgent('room-a'),b=fakeAgent('room-b');let room='room-a'
   try{
-    const mem=createLongTermMemory({dataDir:dir,dshHome:dir,agents:{get:id=>id.replace(/^session-/,'')==='room-a'?a.agent:b.agent,list:()=>[a.agent,b.agent]},getConfig:()=>config(room),defineTool,getRetriever:()=>({localContext:()=>mem.activeMemories().map(x=>x.text).join("\n")})})
+    const mem=createLongTermMemory({dataDir:dir,dshHome:dir,agents:{get:id=>id.replace(/^session-/,'')==='room-a'?a.agent:b.agent,list:()=>[a.agent,b.agent]},getConfig:()=>config(room),defineTool,getRetriever:()=>({localContext:()=>{throw Error("未选择不得读取")},retrieve:async()=>({context:mem.activeMemories().map(x=>x.text).join("\n"),reason:"local",episodes:[]})})})
     mem.start();a.handlers['agent/inbox/inserted']({message:{content:[{type:'text',text:'我现在最喜欢喝可乐。'}]}})
     let r=await a.tools[0].execute({text:'主人目前最喜欢喝「可乐」。',importance:.98,tags:['主人','饮料'],fact_key:'主人.偏好.饮料'});assert.equal(r.ok,true)
     room='room-b';await sleep(900);assert.equal(typeof b.handlers['agent/inbox/inserted'],'function')
     b.handlers['agent/inbox/inserted']({message:{content:[{type:'text',text:'我现在最喜欢喝什么？'}]}})
     r=await b.tools[0].execute({text:'主人目前最喜欢喝「什么」。',importance:.98,tags:['主人','饮料'],fact_key:'主人.偏好.饮料'});assert.equal(r.ok,false)
     assert.equal(mem.list('饮料').filter(x=>!x.已被取代).length,1);assert.match(mem.list('饮料').find(x=>!x.已被取代).text,/可乐/)
-    const recall=b.contexts.find(x=>x.name==='dafeiyu-memory')?.text?.()||'';assert.match(recall,/可乐/)
+    const recall=b.contexts.find(x=>x.name==='dafeiyu-memory')?.text?.()||'';assert.doesNotMatch(recall,/可乐/);assert.match(recall,/自主记忆/);assert.match((await b.tools.find(x=>x.name==='dafeiyu_memory_recall').execute({query:'饮料'})).context,/可乐/)
     assert.equal(mem.status().sessionId,'room-b');assert.equal(mem.status().scope,'identity');mem.stop()
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
@@ -77,7 +77,7 @@ test('v2.4.78 的多个 Session 记忆文件首次升级自动合并，旧文件
 
 test('README 的架构图与推荐设置入口有效；管理中心核心功能可用',()=>{
   const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8'),js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8'),readme=readFileSync(new URL('../README.md',import.meta.url),'utf8'),pkg=readFileSync(new URL('../package.json',import.meta.url),'utf8')
-  assert.match(html,/大肥鱼的家 · 生活总览/);assert.doesNotMatch(html,/把一个长期 DSH 会话当作“大肥鱼本人”/);assert.match(html,/一段经历，怎样变成鱼鱼的记忆/);assert.match(html,/id="memory-flow-recorded"/);assert.match(html,/id="memory-flow-remembered"/);assert.match(html,/id="memory-flow-learned"/);assert.match(html,/鱼鱼现在记得什么/);assert.match(html,/这些经历给她留下了什么/);assert.match(html,/原始记录独立封存/);assert.match(html,/<details class="memory-reflection-details"/)
+  assert.match(html,/大肥鱼的家 · 生活总览/);assert.doesNotMatch(html,/把一个长期 DSH 会话当作“大肥鱼本人”/);assert.match(html,/一段经历，怎样变成鱼鱼的记忆/);assert.match(html,/id="memory-flow-recorded"/);assert.match(html,/id="memory-flow-remembered"/);assert.match(html,/id="memory-flow-learned"/);assert.match(html,/鱼鱼现在记得什么/);assert.match(html,/鱼鱼怎样整理这些经历/);assert.match(html,/原始记录独立封存/);assert.match(html,/<details class="memory-reflection-details"/)
   assert.match(html,/导出最新表情包名称 TXT/);assert.match(html,/导出当前规则 JSON/);assert.match(html,/导出当前规则 JSON/)
   assert.match(js,/sticker-workflow-export-names/);assert.match(js,/sticker-workflow-export-rules/);assert.match(js,/renderLifeReflection/);assert.match(js,/main-session\/memory\/import-fish/)
   // README's marketing copy is intentionally free to evolve. Validate only
@@ -89,7 +89,7 @@ test('README 的架构图与推荐设置入口有效；管理中心核心功能�
   assert.equal(existsSync(resolve(repoRoot,image[1])),true,'README 引用的架构图必须真实存在')
   assert.match(readme,/docs\/ROADMAP\.md/)
   assert.match(html,/使用推荐值/)
-  assert.match(html,/保存记忆与反思设置/)
+  assert.match(html,/保存记忆设置/)
   assert.match(readme,/隐私|私密/)
-  assert.match(JSON.parse(pkg).version,/^2\.8\.(?:1|2)(?:-[0-9A-Za-z.-]+)?$/)
+  assert.match(JSON.parse(pkg).version,/^2\.8\.(?:1|2|3)(?:-[0-9A-Za-z.-]+)?$/)
 })
