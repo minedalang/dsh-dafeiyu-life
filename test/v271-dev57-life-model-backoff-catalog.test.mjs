@@ -103,3 +103,8 @@ test('management UI owns a guarded clear action and duty charter is not quota au
  assert.match(duty,/不是配额数据库或授权服务/)
  assert.match(duty,/每日选片数量没有上限/)
 })
+
+test('后台准备失败与供应商故障分离且不暴露原始错误',()=>{
+ const r=modelTestFailure(Object.assign(Error('raw secret'),{modelTestCode:'headless-not-ready'}));
+ assert.equal(r.category,'headless-not-ready');assert.match(r.error,/尚未发送模型请求/);assert.doesNotMatch(r.error,/raw secret/);
+});

@@ -243,7 +243,7 @@ import { effectiveModelSelection, withDefaultModelEffort } from './lib/model-rou
 import { createHeadlessModelSync } from './lib/headless-model-sync.mjs'
 import { resolveVisionModelRoute } from './lib/vision-model-route.mjs'
 import { createFirstStart } from './lib/first-start.mjs'
-import { hostLlmService, runHostModelText } from './lib/host-model-call.mjs'
+import { hostLlmService, resolveHostModelRoute, runHostModelText } from './lib/host-model-call.mjs'
 import { HEADLESS_DENY_TOOLS, writeSecureHeadlessOverlay, validateHeadlessOverlayFile, assertSafeHeadlessLaunch } from './lib/headless-security.mjs'
 import {createDshVisionReview} from './lib/dsh-vision-review.mjs'
 import {startManualVisionHostExecutor,startProductionVisionHostExecutor} from './lib/vision-host-owned-executor.mjs'
@@ -3913,7 +3913,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   }
   function assertVerifiedHeadless(args,overlay,meta,task) {
     if(!platformReady())throw Error(platformMessage())
-    headlessSync.assertReady(headlessSelection(task))
+    try{headlessSync.assertReady(headlessSelection(task))}
+    catch(error){if(meta?.kind==='model-test')throw Object.assign(Error('后台模型连接验证未就绪'),{modelTestCode:'headless-not-ready'});throw error}
     return assertSafeHeadlessLaunch(args,overlay,meta)
   }
 
@@ -5830,7 +5831,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     try {
       refreshCfg()
       const native = hostModel()
-      if (native) {
+      if (native && task!=='video' && task!=='vision') {
         const prefix=task==='reflection'?'mainSessionReflection':task
         let custom=task==='memory'
           ? {provider:cfg.mainSessionMemoryModelProvider||cfg.pluginDefaultModelProvider,model:cfg.mainSessionMemoryModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.mainSessionMemoryReasoningEffort}
@@ -5840,10 +5841,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         if(task==='behaviorDecision')custom={provider:cfg.behaviorDecisionModelProvider||cfg.interactionModelProvider||cfg.pluginDefaultModelProvider,model:cfg.behaviorDecisionModelId||cfg.interactionModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.behaviorDecisionReasoningEffort||cfg.interactionReasoningEffort}
         if(task==='ownerDmAgent')custom={provider:cfg.ownerDmAgentModelProvider||cfg.pluginDefaultModelProvider,model:cfg.ownerDmAgentModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.ownerDmAgentReasoningEffort}
         if(task==='dailyDynamic')custom={provider:cfg.dailyDynamicModelProvider||cfg.pluginDefaultModelProvider,model:cfg.dailyDynamicModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.dailyDynamicReasoningEffort}
-        const answer=await hostText(native,'这是一个只读模型连接自检。不要调用任何工具，不要讲解，只回复：DAFEIYU_MODEL_TEST_OK',custom,500,45_000)
+        const route=resolveHostModelRoute(hostSelection(),withDefaultModelEffort(cfg,custom))
+        const answer=await hostText(native,'这是一个只读模型连接自检。不要调用任何工具，不要讲解，只回复：DAFEIYU_MODEL_TEST_OK',route,500,45_000)
         if(!answer.includes('DAFEIYU_MODEL_TEST_OK'))throw Error('模型已响应，但没有返回预期连接标记')
-        return {ok:true,task,elapsedMs:Date.now()-started,checkedAt:new Date().toISOString(),
-          note:task==='vision'?'已验证宿主纯文本模型连接；独立 headless 的图片识别仍须另行验证':'已通过 DSH 当前宿主注册的 Provider 实际调用；未挂载任何工具'}
+        return {ok:true,task,routeKind:'host',provider:route.provider,model:route.model,elapsedMs:Date.now()-started,checkedAt:new Date().toISOString(),
+          note:'已通过 DSH 当前宿主注册的 Provider 实际调用；未挂载任何工具'}
       }
       const dsh=resolveDsh()
       if(dsh.missing)throw Error('DSH 命令不可用：'+String(dsh.hint||''))
@@ -5860,6 +5862,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(task==='behaviorDecision'){selection={provider:cfg.behaviorDecisionModelProvider||cfg.interactionModelProvider||cfg.pluginDefaultModelProvider,model:cfg.behaviorDecisionModelId||cfg.interactionModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.behaviorDecisionReasoningEffort||cfg.interactionReasoningEffort}}
       if(task==='ownerDmAgent'){selection={provider:cfg.ownerDmAgentModelProvider||cfg.pluginDefaultModelProvider,model:cfg.ownerDmAgentModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.ownerDmAgentReasoningEffort}}
       if(task==='dailyDynamic'){selection={provider:cfg.dailyDynamicModelProvider||cfg.pluginDefaultModelProvider,model:cfg.dailyDynamicModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.dailyDynamicReasoningEffort}}
+      if(task==='vision')selection=resolveVisionModelRoute(cfg,current)
       if(task==='memeRules'&&!selection.provider&&!selection.model&&selection.reasoningEffort){
         selection={provider:current?.provider||current?.providerId||'',model:current?.model||current?.modelId||'',reasoningEffort:selection.reasoningEffort}
       }
@@ -5870,7 +5873,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const overlay=writeSecureHeadlessOverlay(join(stateDir,'headless-model-test-overlay.yml'),rows.join('\n'),{kind:'model-test',stateDir})
       const prompt='这是一个只读模型连接自检。不要调用任何工具，不要讲解，只回复：DAFEIYU_MODEL_TEST_OK'
       const args=[...dsh.args,'--profile','headless','--patch',overlay,prompt]
-      assertVerifiedHeadless(args,overlay,{kind:'model-test',stateDir},task)
+      const route=headlessSelection(task==='video'?'main':task)
+      assertVerifiedHeadless(args,overlay,{kind:'model-test',stateDir},task==='video'?'main':task)
       const answer=await new Promise((resolve,reject)=>{
         const child=spawn(dsh.command,args,{cwd:stateDir,shell:dsh.shell,windowsHide:true,stdio:['ignore','pipe','pipe'],env:uvEnv({BILI_DUTY_HOME:stateDir,...(process.versions.electron?{ELECTRON_RUN_AS_NODE:'1'}:{}),...(dsh.env||{})})})
         let out='',err='',done=false
@@ -5882,7 +5886,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         child.on('close',code=>code===0?finish(null,out.trim()):finish(Error('DSH 模型测试退出 '+code+'：'+err.slice(-160))))
       })
       if(!answer.includes('DAFEIYU_MODEL_TEST_OK'))throw Error('模型已响应，但未返回预期的连接测试标记（请检查模型支持情况）')
-      return {ok:true,task,elapsedMs:Date.now()-started,checkedAt:new Date().toISOString(),
+      return {ok:true,task,routeKind:'headless',provider:route.provider,model:route.model,elapsedMs:Date.now()-started,checkedAt:new Date().toISOString(),
         note:task==='vision'?'文字连接已验证；不代表图片理解能力通过测试':'模型能正常回应；连接测试未调用 B站工具'}
     } finally { modelTestBusy=false }
   }
@@ -12442,7 +12446,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           const provider=String(current.provider||current.providerId||'').trim()
           const model=String(current.model||current.modelId||'').trim()
           // Only public route identifiers; never expose credentials/keys or guess official models.
-          return sendJson(res,200,{...status,defaultModel:provider&&model?{provider,model}:null,
+          return sendJson(res,200,{...status,hostModelAvailable:Boolean(hostModel()),defaultModel:provider&&model?{provider,model}:null,
             observedHostModel:provider&&model?{provider,model,source:'host-current-selection'}:null})
         }
         if(req.method!=='POST')return sendJson(res,405,{ok:false,error:'只允许 POST 模型同步操作'})
