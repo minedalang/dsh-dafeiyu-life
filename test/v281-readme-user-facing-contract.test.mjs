@@ -40,19 +40,20 @@ test('2.8.3 user-facing feature introduction is honest and uses a self-contained
  if(!pkg.version.startsWith('2.8.3'))return;
  const title='## 🆕 2.8.3 让经历成为记忆';assert.ok(readme.indexOf(title)>readme.indexOf('## ✨ 鱼鱼能做什么'));assert.ok(readme.indexOf(title)<readme.indexOf('## 🚀 开始使用'));
  assert.match(readme,/\[🆕 2\.8\.3 版本亮点\]\(#-283-让经历成为记忆\)/);for(const feature of ['神经回忆场升级','看得见的视频感知','深浅双层记忆','更自然的联想回忆','分层存储与自动备份'])assert.ok(readme.includes(feature),feature);
- assert.match(readme,/跨聊天场景自主补看已接线，完整体验仍待实机验收/);assert.ok(readme.length<12000, 'README remains concise while showing real user-facing dialogue examples');
+ assert.match(readme,/聊天时也可以按意愿补看尚未看清的公开视频片段；跨聊天场景的完整体验仍待实机验收/);assert.ok(readme.length<12000, 'README remains concise while showing real user-facing dialogue examples');
  const willStart=readme.indexOf('### 主 Session：她有自己的意愿，也会自然表达');
  const willEnd=readme.indexOf('在「鱼鱼正在做」查看观察回放',willStart);
  assert.ok(willStart>readme.indexOf('## 🆕 2.8.3 让经历成为记忆')&&willEnd>willStart,'Main Session examples belong to the current feature section');
  const will=readme.slice(willStart,willEnd);
- for(const phrase of ['暂时不重发这张图','暂时不继续补看','不把那段内容带到公开评论里','不是固定回复模板','真实绑定的主 Session','/fishforce','B站私信、评论、动态里的 `/fishforce` 只是普通文字','脱敏诊断事实'])assert.ok(will.includes(phrase),`Main Session will/receipt boundary missing: ${phrase}`);
+ for(const phrase of ['暂时不重发这张图','暂时不继续补看','不把那段内容带到公开评论里','不是固定回复模板','真实绑定的主 Session','/fishforce','B站私信、评论、动态里的 `/fishforce` 只是普通文字','不含敏感信息的运行情况'])assert.ok(will.includes(phrase),`Main Session will/receipt boundary missing: ${phrase}`);
  assert.match(will,/不自动扩大任务权限|不是万能授权/,'/fishforce must not be presented as blanket permission');
  assert.match(will,/不宣称真实意识/,'role autonomy must not be framed as literal consciousness')
- assert.match(will,/不调用 Life 的接受、拒绝或延期意愿投票/,'/fishforce must be documented as force execution')
+ assert.match(will,/不再单独决定是否接受、拒绝或延期/,'/fishforce must be documented as force execution')
  assert.doesNotMatch(will,/`\/fiat`|`\/work`|`work:`/);
  assert.match(agents,/最近已发布正式版为比较基线/)
- assert.match(will,/开放式任务不会在开始时就对所有未知权限做一次总投票/,'ordinary mode must use progressive intention decisions');
- const largeTask=will.slice(will.indexOf('### 大型普通任务：按阶段形成意愿'));
+ assert.match(will,/较复杂的任务不必一开始就决定所有后续步骤，可以先做公开资料准备，再决定是否读取私人素材或对外发布/,'ordinary mode must use progressive intention decisions');
+ const largeTask=will.slice(will.indexOf('目前适合先尝试小任务'));
+ assert.ok(largeTask.startsWith('目前适合先尝试小任务'));
  assert.match(largeTask,/建议等 2\.9\.x 的「自由工作台」推出后再深入探索/);
  assert.match(largeTask,/自由工作台仍在规划中/);
  const svg=readFileSync(new URL('../docs/architecture/assets/283-perception-memory.svg',import.meta.url),'utf8');assert.match(svg,/<svg[^>]+viewBox=/);assert.match(svg,/<title /);assert.match(svg,/<desc /);assert.match(svg,/非实机截图/);assert.doesNotMatch(svg,/<script|<foreignObject|<image|(?:href=|xlink:href=)["']https?:\/\//);
