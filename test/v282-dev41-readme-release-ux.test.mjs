@@ -10,7 +10,7 @@ test('2.8.3 release and video-perception optimization are clear in README, DSH s
   for (const value of ['先看全貌，再看细节','看几段，由鱼鱼自己决定','看过什么，有迹可循'])assert.ok(history.includes(value),value);
   for (const value of ['多候选视频探索与分镜核验','可回溯的真实观察经历','Life 自主多选与随时停止'])assert.ok(!client.includes(value),value);
   for(const name of ['README.md','docs/release/RELEASE_NOTES_v2.8.3.md','CHANGELOG.md','package.json']){
-    const value=read(name);assert.match(value,/统一 (?:Life )?Agent/);assert.match(value,name==='README.md'?/不再把后台运行记录当成日常聊天/:/技术回执/)
+    const value=read(name);assert.ok(/统一 (?:Life )?Agent/.test(value),`${name}: missing unified Agent wording`);assert.ok((name==='README.md'?/不再把后台运行记录当成日常聊天/:/技术回执/).test(value),`${name}: missing natural expression / technical receipt wording`)
   }
   assert.ok(doc.length<12000, 'README is a short product homepage, not a full technical protocol');
   assert.ok(history.includes('2.8.2 重点优化了视频感知流程'));assert.doesNotMatch(doc,/^## 🆕 2\.8\.2 /m)

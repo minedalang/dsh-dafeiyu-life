@@ -35,7 +35,17 @@ jobs:
         if: github.event_name == 'pull_request'
         run: node scripts/test-governance.mjs impact --base=${{ github.event.pull_request.base.sha }} --require-review=1
       - name: Full Node regression
-        run: node --test test/*.test.mjs
+        run: |
+          mkdir -p test-results
+          node --test --test-reporter=./scripts/ci-test-reporter.mjs --test-reporter=tap --test-reporter-destination=stdout --test-reporter-destination=test-results/node-full.tap test/*.test.mjs
+      - name: Upload full Node TAP log
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-full-tap-${{ github.run_attempt }}
+          path: test-results/node-full.tap
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Full Python regression
         run: python -m unittest discover -s test -p 'test*.py'
       - name: Plugin self-check and package manifest
