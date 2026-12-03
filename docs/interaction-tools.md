@@ -48,7 +48,7 @@
 | 视觉回忆/历史补看 | `visual_query`、`detail_bvid`、`bili_video_revisit_moment` | 按需回忆及核验后的公开历史复访 | 授权好友受限复访；陌生人和评论不获补看权限 |
 | 新视频观察 | `bili_watch_video` | `shared_link` / `shared_video`：核验来信分享目标后自主选择 | 授权好友受信分享；其余保持受限 |
 | 最近观察清单 | `dafeiyu_recent_observations` | `recent_observations`：主人专属按需菜单 | 不开放 |
-| 保存重要事实 | `dafeiyu_remember` | `ownerMemoryProposal`：当前来信原文核验、现有身份记忆额度 | 不新增身份记忆写入能力 |
+| 保存重要事实或经历 | `dafeiyu_remember`：显式 `memory_category` | `ownerMemoryProposal`：相同分类、当前来信原文核验、现有身份记忆额度 | 不新增身份记忆写入能力；事实修订须显式 stable_profile |
 | 探索建议与待办 | `bili_life_consider_video`、`dafeiyu_todo_list/add/update/execute`（当前账号；延期/放弃） | 原自愿待办建议；`owner_todos` 与 `ownerTodoProposal`（开放待办延期/放弃） | 原受限建议规则；不新增管理权 |
 | 公开资料 | 原 `bili_search`、`bili_comments`、`bili_subtitle` 等 | 既有按需公开菜单 | 原场景权限及预算 |
 | 图片内容和外发 | `dafeiyu_observation_detail` 核验原图与旧描述，`dafeiyu_share_observation` 独立选择宿主附件 | `observation_detail`、`shareObservation`：当前轮次的真实缓存选择与图片私信 | 不开放 |

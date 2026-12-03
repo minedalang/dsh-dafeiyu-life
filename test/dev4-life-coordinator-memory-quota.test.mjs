@@ -34,7 +34,7 @@ test('LifeMemoryCoordinator：反思 sink 失败后重启补偿，不重做已�
 
 test('主人聊天每日新增额度只影响新事实：重复强化和事实键更新可继续完成',()=>{
  const data={policy:{dailyQuota:2},memories:[],traces:[],deleted:[]}
- const write=(text,opts={})=>memory.addMemoryToStore(data,{text,source:'main-session-ai',...opts})
+ const write=(text,opts={})=>memory.addSemanticMemoryToStore(data,{text,category:'stable_profile',source:'main-session-ai',...opts})
  assert.equal(write('主人最近在学习水彩绘画').ok,true)
  assert.equal(write('主人打算系统学习交互设计').ok,true)
  const quota=write('主人决定每周学习编程课程')
