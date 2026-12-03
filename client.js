@@ -373,7 +373,12 @@ window.__ModuleLoader__.load({
 [data-bd-author-link]{display:inline-flex;align-items:center;color:#168a65;font-size:15px;font-weight:750;text-decoration:none;border:1px solid rgba(34,161,116,.3);background:rgba(41,178,120,.1);border-radius:999px;padding:6px 13px;width:fit-content;}
 [data-bd-author-link]:hover{text-decoration:underline;filter:brightness(1.1);}
 /* Project information: isolated from shared settings controls and other pages. */
-[data-bd-about]{gap:16px;min-width:0;overflow-wrap:anywhere;}
+[data-bd-about]{gap:14px;min-width:0;overflow-wrap:anywhere;}
+[data-bd-about] [data-bd-about-hero]{padding:14px;border-radius:12px;border:1px solid rgba(33,143,150,.28);background:linear-gradient(125deg,rgba(33,143,150,.12),rgba(75,116,205,.06));}
+[data-bd-about] [data-bd-about-hero] h3{font-size:17px;display:flex;align-items:center;gap:8px;color:color-mix(in srgb,#239c98 65%,var(--dsw-alias-label-primary,currentColor));}
+[data-bd-about] [data-bd-about-hero] h3::before{content:"";width:4px;height:18px;border-radius:4px;background:#239c98;flex:none;}
+[data-bd-about] [data-bd-about-block]:not([data-bd-about-hero]) h3{display:flex;align-items:center;gap:8px;color:color-mix(in srgb,#547ecc 65%,var(--dsw-alias-label-primary,currentColor));}
+[data-bd-about] [data-bd-about-block]:not([data-bd-about-hero]) h3::before{content:"";width:8px;height:8px;border-radius:3px;background:#547ecc;flex:none;}
 [data-bd-about] h3,[data-bd-about] h4{margin:0;color:var(--dsw-alias-label-primary,inherit);font-weight:700;line-height:1.4;}
 [data-bd-about] h3{font-size:15px;}
 [data-bd-about] h4{font-size:13px;}
@@ -381,11 +386,14 @@ window.__ModuleLoader__.load({
 [data-bd-about] [data-bd-about-meta]{font-size:11px;color:var(--dsw-alias-label-secondary,inherit);}
 [data-bd-about] [data-bd-about-block]{display:flex;flex-direction:column;gap:9px;min-width:0;}
 [data-bd-about] [data-bd-about-actions]{display:flex;align-items:center;flex-wrap:wrap;gap:7px;}
-[data-bd-about] a[data-bd-btn]{display:inline-flex;align-items:center;white-space:normal;text-decoration:none;line-height:1.45;padding:6px 10px;}
-[data-bd-about] [data-bd-about-author]{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:10px 12px;border-radius:10px;background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.07));}
-[data-bd-about] [data-bd-author-link]{font-size:12px;padding:5px 10px;font-weight:650;color:inherit;background:rgba(128,128,128,.1);border-color:rgba(128,128,128,.25);}
-[data-bd-about] [data-bd-about-support]{border:1px solid var(--dsw-alias-bg-layer-3,rgba(128,128,128,.22));border-radius:11px;background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.04));}
-[data-bd-about] [data-bd-about-support] summary{cursor:pointer;padding:11px 12px;font-size:13px;line-height:1.5;font-weight:650;}
+[data-bd-about] a[data-bd-btn]{display:inline-flex;align-items:center;white-space:normal;text-decoration:none;line-height:1.45;padding:6px 10px;border:1px solid rgba(33,143,150,.25);background:rgba(33,143,150,.1);color:inherit;}
+[data-bd-about] a[data-bd-btn]:hover{background:rgba(33,143,150,.19);}
+[data-bd-about] [data-bd-about-author]{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:10px 12px;border-radius:10px;border:1px solid rgba(35,156,152,.25);background:rgba(35,156,152,.07);}
+[data-bd-about] [data-bd-author-link]{font-size:12px;padding:5px 10px;font-weight:650;color:color-mix(in srgb,#239c98 65%,var(--dsw-alias-label-primary,currentColor));background:rgba(35,156,152,.13);border-color:rgba(35,156,152,.38);}
+[data-bd-about] [data-bd-about-support]{border:1px solid rgba(148,101,212,.38);border-radius:11px;background:rgba(148,101,212,.09);}
+[data-bd-about] [data-bd-about-support] summary{cursor:pointer;padding:11px 12px;font-size:13px;line-height:1.5;font-weight:700;color:color-mix(in srgb,#9465d4 65%,var(--dsw-alias-label-primary,currentColor));accent-color:#9465d4;}
+[data-bd-about] [data-bd-about-support]>summary::marker{color:#9465d4;}
+[data-bd-about] [data-bd-about-support] a[data-bd-btn]{border-color:rgba(148,101,212,.4);background:rgba(148,101,212,.14);}
 [data-bd-about] [data-bd-support-caption]{display:block;margin:3px 0 0 15px;font-size:12px;font-weight:400;color:var(--dsw-alias-label-secondary,inherit);}
 [data-bd-about] [data-bd-support-body]{display:flex;flex-direction:column;align-items:center;gap:10px;padding:8px 12px 13px;text-align:center;}
 [data-bd-about] [data-bd-support-poster]{display:block;width:340px;max-width:100%;height:auto;border-radius:9px;}
@@ -394,12 +402,21 @@ window.__ModuleLoader__.load({
 [data-bd-about] [data-bd-scan-window]{position:relative;width:210px;max-width:100%;aspect-ratio:1;margin:6px auto 0;overflow:hidden;background:white;border-radius:6px;}
 [data-bd-about] [data-bd-scan-window] img{position:absolute;width:357.142857%;max-width:none;height:auto;left:-128.571429%;top:-257.142857%;}
 [data-bd-about] [data-bd-credit-grid]{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:9px;}
-[data-bd-about] [data-bd-credit]{display:flex;flex-direction:column;gap:7px;min-width:0;padding:11px 12px;border:1px solid var(--dsw-alias-bg-layer-3,rgba(128,128,128,.2));border-radius:10px;background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.04));}
+[data-bd-about] [data-bd-credit]{display:flex;flex-direction:column;gap:7px;min-width:0;padding:11px 12px;border:1px solid rgba(var(--bd-credit-rgb,78,125,196),.28);border-top:3px solid rgba(var(--bd-credit-rgb,78,125,196),.8);border-radius:10px;background:rgba(var(--bd-credit-rgb,78,125,196),.065);}
+[data-bd-about] [data-bd-credit-tone=upstream]{--bd-credit-rgb:35,156,152;}
+[data-bd-about] [data-bd-credit-tone=embedded]{--bd-credit-rgb:71,125,205;}
+[data-bd-about] [data-bd-credit-tone=memory]{--bd-credit-rgb:148,101,212;}
+[data-bd-about] [data-bd-credit-tone=inspiration]{--bd-credit-rgb:190,130,47;}
 [data-bd-about] [data-bd-credit-name]{font-size:12px;font-weight:700;line-height:1.5;}
-[data-bd-about] [data-bd-credit-kind]{align-self:flex-start;font-size:11px;line-height:1.4;padding:3px 6px;border-radius:5px;background:rgba(128,128,128,.12);color:var(--dsw-alias-label-secondary,inherit);}
-[data-bd-about] [data-bd-credit] a{align-self:flex-start;margin-top:auto;}
+[data-bd-about] [data-bd-credit-kind]{align-self:flex-start;font-size:11px;line-height:1.4;padding:3px 6px;border-radius:5px;background:rgba(var(--bd-credit-rgb,78,125,196),.15);color:color-mix(in srgb,rgb(var(--bd-credit-rgb,78,125,196)) 65%,var(--dsw-alias-label-primary,currentColor));font-weight:650;}
+[data-bd-about] [data-bd-credit] a{align-self:flex-start;margin-top:auto;border-color:rgba(var(--bd-credit-rgb,78,125,196),.33);background:rgba(var(--bd-credit-rgb,78,125,196),.12);}
 [data-bd-about] [data-bd-about-legal]{padding-top:10px;border-top:1px solid var(--dsw-alias-bg-layer-3,rgba(128,128,128,.2));}
 [data-bd-about] a:focus-visible,[data-bd-about] summary:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#3579c7);outline-offset:3px;border-radius:5px;}
+
+[data-bd-announcement-check]{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0;}
+[data-bd-announcement-check] button{font-size:11px;font-weight:500;color:var(--dsw-alias-label-secondary,inherit);background:transparent;border:1px solid rgba(127,127,127,.22);border-radius:6px;padding:3px 8px;cursor:pointer;}
+[data-bd-announcement-check] button:focus-visible{outline:2px solid #547ecc;outline-offset:2px;}
+[data-bd-announcement-check] button:disabled{opacity:.65;cursor:default;}
 
 @media(max-width:600px){[data-bd-sec]{padding:11px 12px;}}
 
@@ -470,6 +487,7 @@ window.__ModuleLoader__.load({
       const [data,setData]=React.useState(null)
       const [pending,setPending]=React.useState(false)
       const [copied,setCopied]=React.useState('')
+      const [manualChecked,setManualChecked]=React.useState(false)
       const refreshRef=React.useRef(null)
       React.useEffect(()=>{
         let alive=true,timer=null,expiryTimer=null,controller=null,latest=null
@@ -500,7 +518,7 @@ window.__ModuleLoader__.load({
             if(result?.ok!==true||!['fresh','stale','unknown'].includes(result.state)||!Array.isArray(result.notices))throw Error('notice unavailable')
             if(alive&&controller===active){publish(result);setCopied('')}
           }catch{
-            if(alive&&controller===active)publish(latest?{...latest,state:'stale'}:null)
+            if(alive&&controller===active)publish({...latest,state:latest?.notices?.length?'stale':'unknown',notices:latest?.notices||[],localError:true})
           }finally{
             if(alive&&controller===active){controller=null;setPending(false);if(visible())timer=setTimeout(refresh,600000)}
           }
@@ -516,7 +534,27 @@ window.__ModuleLoader__.load({
         return ()=>{alive=false;clear();observer?.disconnect();refreshRef.current=null;document.removeEventListener('visibilitychange',visibility)}
       },[])
       const rows=(data?.notices||[]).filter(row=>!row.expiresAt||Date.parse(row.expiresAt)>Date.now())
-      if(!rows.length)return null
+      const checkNow=()=>{setManualChecked(true);refreshRef.current?.()}
+      const diagnostic=()=>{
+        if(pending)return '正在检查开发者公告…'
+        if(data?.localError)return '本地公告接口不可用，请确认 DSH 已重启并载入新版插件。'
+        if(!data)return '尚未取得公告状态。'
+        const d=data.diagnostics,f=d?.failure
+        if(data.state!=='fresh'){
+          const reason=f?.kind==='timeout'?'连接 GitHub 超时':f?.kind==='http'?'GitHub 返回 HTTP '+(f.status??'未知'):f?.kind==='document'?'公告文件读取或格式校验失败':f?.kind==='invalid-version'?'运行版本无法识别':f?.kind==='stopped'?'插件正在停止':f?.kind==='network'?'无法连接 GitHub':'公告暂时不可用'
+          return reason+'。'+(d?.version?'运行版本：'+d.version+'。':'')
+        }
+        if(rows.length)return '已获取 '+rows.length+' 条适用公告。'
+        if(d?.total===0)return '已连接 GitHub，当前没有开发者公告。'
+        if(d?.versionMatched===0)return '已获取公告，但没有匹配运行版本 '+(d.version||'未知')+' 的记录。'
+        if(d?.versionMatched>0&&d.expired===d.versionMatched)return '当前版本的公告均已到期。'
+        return '已检查，当前没有适用公告。'
+      }
+      // A quiet, explicitly invoked check remains available even when the
+      // notice card is hidden. No automatic error banner or new polling.
+      if(!rows.length)return h('div',{'data-bd-announcement-check':''},
+        h('button',{type:'button',disabled:pending,onClick:checkNow},pending?'检查公告…':'检查公告'),
+        manualChecked?h('span',{'data-bd-note':'',role:'status'},diagnostic()):null)
       const copy=async(row)=>{
         try{await navigator.clipboard.writeText(row.body);setCopied(row.id+':ok')}
         catch{setCopied(row.id+':failed')}
@@ -525,7 +563,8 @@ window.__ModuleLoader__.load({
         h('div',{'data-bd-row':'',style:{flexWrap:'wrap',gap:'8px'}},
           h('strong',{style:{fontSize:'12px'}},'开发者公告'),
           h('div',{'data-bd-grow':''}),
-          h('button',{type:'button','data-bd-btn':'',disabled:pending,onClick:()=>refreshRef.current?.()},pending?'正在刷新…':'刷新公告')),
+          h('button',{type:'button','data-bd-btn':'',disabled:pending,onClick:checkNow},pending?'正在刷新…':'刷新公告')),
+        manualChecked?h('div',{'data-bd-note':'',role:'status'},diagnostic()):null,
         data.state==='stale'?h('div',{'data-bd-note':''},'暂时无法获取最新公告，以下为本次运行的最近有效记录。'+(data.checkedAt!=null?' 最后更新：'+new Date(data.checkedAt).toLocaleString():'')):null,
         ...rows.map(row=>h('details',{key:row.id,style:{marginTop:'8px',minWidth:0}},
           h('summary',{style:{cursor:'pointer',fontSize:'13px',lineHeight:1.6,overflowWrap:'anywhere'}},
@@ -1577,9 +1616,9 @@ window.__ModuleLoader__.load({
             h('button', { 'data-bd-btn': '', disabled: busy === 'verify', onClick: onVerify }, '复核评论'),
             h('button', { 'data-bd-btn': '', onClick: () => copyText(st.report) }, '复制报告路径'))),
 
-        h('section', { 'data-bd-sec': '', 'data-bd-group': 'daily', 'data-bd-about': '', 'aria-label':'作者与开源致谢' },
-          h('div', {'data-bd-about-block':''},
-            h('h3', null, '作者与开源致谢'),
+        h('section', { 'data-bd-sec': '', 'data-bd-group': 'daily', 'data-bd-about': '', 'aria-label':'开源信息' },
+          h('div', {'data-bd-about-block':'','data-bd-about-hero':''},
+            h('h3', null, '开源信息'),
             h('p', null, '这不是一个只会发评论的机器人，而是一套让“大肥鱼”在 DSH 里持续生活的系统：后台出去看 B站，主 Session 作为她的家，重要经历、主人相处、朋友关系、梗和互动结果都能长期留下。'),
             h('p', {'data-bd-about-meta':''}, '项目包名：dsh-dafeiyu-life · 当前版本：v' + (st.version || '?') + '。B站只是她目前最完整的一块“生活场景”，不是整个项目的边界。'),
             h('div', {'data-bd-about-actions':''},
@@ -1603,22 +1642,22 @@ window.__ModuleLoader__.load({
             h('h3', null, '开源来源与致谢'),
             h('p', null, '下面这些开源项目提供了直接的代码基础、第三方能力或重要的架构启发；本项目保留相应许可证和署名，并明确区分“直接衍生 / 内置代码 / 架构启发”。'),
             h('div', {'data-bd-credit-grid':''},
-              h('div', {'data-bd-credit':''},
+              h('div', {'data-bd-credit':'','data-bd-credit-tone':'upstream'},
                 h('div', {'data-bd-credit-kind':''}, '直接上游 · MIT'),
                 h('div', {'data-bd-credit-name':''}, 'c1overzz/dsh-bili-scroll'),
                 h('p', null, '直接上游与代码血缘基础（MIT）。大肥鱼最初的 B站值班、报告与插件骨架来自这里。'),
                 h('a', {'data-bd-btn':'',href:'https://github.com/c1overzz/dsh-bili-scroll', target:'_blank', rel:'noopener noreferrer' }, '打开上游仓库 ↗')),
-              h('div', {'data-bd-credit':''},
+              h('div', {'data-bd-credit':'','data-bd-credit-tone':'embedded'},
                 h('div', {'data-bd-credit-kind':''}, '内置代码 · MIT'),
                 h('div', {'data-bd-credit-name':''}, 'adoresever/bilibili-mcp · AGI_Ananas'),
                 h('p', null, '内置 Python B站 MCP 的上游（MIT）。登录、视频、字幕、评论等底层能力在其基础上持续修改与加固。'),
                 h('a', {'data-bd-btn':'',href:'https://github.com/adoresever/bilibili-mcp', target:'_blank', rel:'noopener noreferrer' }, '打开上游仓库 ↗')),
-              h('div', {'data-bd-credit':''},
+              h('div', {'data-bd-credit':'','data-bd-credit-tone':'memory'},
                 h('div', {'data-bd-credit-kind':''}, '设计与部分实现 · MIT'),
                 h('div', {'data-bd-credit-name':''}, 'Yuuyuko-uu/dsh-fish-memory'),
                 h('p', null, '内置长期人格记忆的核心设计与部分实现来源（MIT）：按 Session 存储、淡忘、事实键、取代语义和相关召回。'),
                 h('a', {'data-bd-btn':'',href:'https://github.com/Yuuyuko-uu/dsh-fish-memory', target:'_blank', rel:'noopener noreferrer' }, '打开上游仓库 ↗')),
-              h('div', {'data-bd-credit':''},
+              h('div', {'data-bd-credit':'','data-bd-credit-tone':'inspiration'},
                 h('div', {'data-bd-credit-kind':''}, '架构启发'),
                 h('div', {'data-bd-credit-name':''}, 'Yuuyuko-uu/dsh-bili-subagent'),
                 h('p', null, '“AI 伙伴有一个长期的家，出去活动后再把经历带回来”的产品/架构思路给了重要启发；本项目没有把该仓库源码作为 vendor 代码打包。'),
