@@ -8009,7 +8009,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   lifeReflection.start()
   instanceShutdown.register('reflection-periodic',()=>lifeReflection.closeAndWait())
   ctx.effect(() => () => lifeReflection.stop(), 'bili-duty: 人生记忆自主反思')
-  lifeMemoryCoordinator=createLifeMemoryCoordinator({dataDir:stateDir,memoryGateway:lifeMemory,lifeReflection,getAccountTag:trustedLifeAccountTag,logger:{warn:m=>log('人生记忆协调：'+m)}})
+  lifeMemoryCoordinator=createLifeMemoryCoordinator({dataDir:stateDir,memoryGateway:lifeMemory,lifeReflection,getAccountTag:trustedLifeAccountTag,getAccountEpoch:()=>accountBinding.generation(),logger:{warn:m=>log('人生记忆协调：'+m)}})
   // A scoped temporary DM buffer (excluded from portable backups). The existing
   // reflection model route summarizes closed/idle/capacity-bounded segments;
   // Life Reflection independently decides what becomes long-term knowledge.

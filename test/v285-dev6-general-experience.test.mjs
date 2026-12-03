@@ -14,10 +14,10 @@ const input=(memoryKind='learning',extra={})=>({memoryKind,eventId:'host-source-
 const file=(root,name)=>join(root,'life-memory',name)
 const json=(root,name)=>JSON.parse(readFileSync(file(root,name),'utf8'))
 const fixture=(root,{tag=A,at=start,fail=false}={})=>{
- let scope=tag,clock=at,blocked=fail;const candidates=[]
+ let scope=tag,epoch=0,clock=at,blocked=fail;const candidates=[]
  const gateway=createLifeMemoryGateway({dataDir:root,getAccountTag:()=>scope,now:()=>clock,getConfig:()=>({mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:30}),logger:{warn(){}}})
- const coordinator=createLifeMemoryCoordinator({dataDir:root,getAccountTag:()=>scope,now:()=>clock,memoryGateway:{...gateway,recordEvents:(...args)=>{if(typeof blocked==='function'?blocked(args[0]):blocked)throw Error('simulated IO failure');return gateway.recordEvents(...args)}},lifeReflection:{addEvents:e=>{candidates.push(...e);return {added:e.length}}},logger:{warn(){}}})
- return {gateway,coordinator,candidates,scope:v=>scope=v,clock:v=>clock=v,unblock:()=>blocked=false,close:()=>{coordinator.stop();gateway.close()}}
+ const coordinator=createLifeMemoryCoordinator({dataDir:root,getAccountTag:()=>scope,getAccountEpoch:()=>epoch,now:()=>clock,memoryGateway:{...gateway,recordEvents:(...args)=>{if(typeof blocked==='function'?blocked(args[0]):blocked)throw Error('simulated IO failure');return gateway.recordEvents(...args)}},lifeReflection:{addEvents:e=>{candidates.push(...e);return {added:e.length}}},logger:{warn(){}}})
+ return {gateway,coordinator,candidates,scope:v=>{if(scope!==v)epoch++;scope=v},epoch:v=>epoch=v,clock:v=>clock=v,unblock:()=>blocked=false,close:()=>{coordinator.stop();gateway.close()}}
 }
 const generic=(f,opts={})=>f.gateway.semanticCandidates({kinds:['experience'],limit:100,...opts})
 const publicScopes=[{domain:'bili-explore'},{domain:'bili-life',role:'owner',actorUid:'123'},{domain:'bili-dm',role:'owner',actorUid:'123'},{domain:'bili-public-understanding',role:'friend',actorUid:'456'},{domain:'main-session',role:'friend',actorUid:'456'}]
@@ -161,5 +161,37 @@ test('a scope change after admission keeps captured account but does not return 
   assert.deepEqual(generic(f),[])
   f.scope(A);assert.equal(generic(f).length,1)
   assert.equal((await f.coordinator.recordExperience(input())).experienceReceipt.episode.sameSummary,true)
+ }finally{f.close();rmSync(root,{recursive:true,force:true})}
+})
+
+
+test('account generation ABA does not deliver an earlier experience receipt after switching back',async()=>{
+ const root=temp(),f=fixture(root)
+ try{
+  const pending=f.coordinator.recordExperience(input());f.scope(B);f.scope(A)
+  const result=await pending
+  assert.equal(result.ok,true);assert.equal(result.experienceReceipt,null)
+  assert.equal(f.coordinator.status().pending,0);assert.equal(generic(f).length,1)
+  const current=await f.coordinator.recordExperience(input())
+  assert.equal(current.duplicate,true);assert.equal(current.experienceReceipt.episode.sameSummary,true)
+  assert.equal(generic(f).length,1)
+ }finally{f.close();rmSync(root,{recursive:true,force:true})}
+})
+
+test('generation is rechecked after the persistence read; unavailable generation does not claim a receipt',async()=>{
+ const root=temp(),f=fixture(root,{tag:''})
+ try{
+  const first=await f.coordinator.recordExperience(input());assert.equal(first.experienceReceipt.episode.sameSummary,true,'unbound generation zero remains supported')
+  f.epoch(null)
+  const unknown=await f.coordinator.recordExperience(input('creation'))
+  assert.equal(unknown.ok,true);assert.equal(unknown.experienceReceipt,null)
+  f.epoch(1);assert.equal(generic(f).length,2)
+  // The real Gateway read can complete while a generation is being invalidated.
+  const c=createLifeMemoryCoordinator({dataDir:root,getAccountTag:()=>'',getAccountEpoch:()=>epoch,memoryGateway:{...f.gateway,inspectGeneralExperience:e=>{const row=f.gateway.inspectGeneralExperience(e);epoch++;return row}},lifeReflection:{addEvents:()=>({ok:true})},now:()=>start,logger:{warn(){}}})
+  let epoch=1
+  try{
+   const read=await c.recordExperience(input())
+   assert.equal(read.duplicate,true);assert.equal(read.experienceReceipt,null)
+  }finally{c.stop()}
  }finally{f.close();rmSync(root,{recursive:true,force:true})}
 })
