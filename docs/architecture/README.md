@@ -1,4 +1,6 @@
-# 2.8.4 现行入口
+# 2.8.5 Hotfix dev.5 现行入口
+
+[共享实例安全停机与在途任务结算](2.8.5-hotfix-instance-lifecycle.md)：正常生产卸载成功后释放自己的锁；真实 Market 验收待完成。
 
 未来设计（未实现）：[2.9.0 自主人格成长实施方案](2.9.0-autonomous-personality-growth-plan.md)；正式版本范围以路线图为准。
 

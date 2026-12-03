@@ -57,7 +57,7 @@ const hostDeps = await loadHostDeps()
 const z = hostDeps.z
 const defineTool = hostDeps.defineTool
 const createUserMessage = hostDeps.createUserMessage
-import { spawn, spawnSync, execFile } from 'node:child_process'
+import { spawn as spawnProcess, spawnSync, execFile } from 'node:child_process'
 import {readOwnedVideoLedger,readOwnedVideoLedgerAsync,readOwnedVideoLedgerForComment,explainCommentSelection,recoverableCommentCandidates,selectedInExactRound} from './lib/video-owned-ledger.mjs'
 import {resolveExistingDmContact,resolveSessionDmTarget} from './lib/manual-dm-contact.mjs'
 import { makeSafeDshLaunch } from './lib/dsh-launcher.mjs'
@@ -92,6 +92,7 @@ import {inspectExternalLifeCopy} from './lib/storage-external-life-retired.mjs'
 import {queueModelCleanup,readCleanupJob} from './lib/storage-cleanup-queue.mjs'
 import {queueDomainMigration,readMigrationJob,readMigrationCancellation,requestMigrationCancellation,assertMigrationStartupSafe} from './lib/storage-migration-queue.mjs'
 import {claimSharedInstance,registerSharedInstanceBlocked} from './lib/shared-instance.mjs'
+import {trackChildClose,createInstanceWork,createInstanceChildObserver} from './lib/instance-shutdown.mjs'
 import {withDurableFileLockAsync} from './lib/durable-file-lock.mjs'
 import {portableDisasterPreview,queuePortableDisaster,readPortableDisasterJob,reconcilePortableDisasterJob,cancelPortableDisaster,portableDisasterNeedsMaintenance,openPortableDisasterStatus,canStopPortableDisaster,portableDisasterStopRequested,offlineReservationLock,acknowledgePortableDisaster} from './lib/portable-disaster-queue.mjs'
 import {registerMigrationMaintenance} from './lib/storage-migration-maintenance.mjs'
@@ -658,8 +659,17 @@ export function apply(ctx, config) {
   // before stateDirOf creates directories or checks the cold-transaction fence.
   const bootRoot=originalStateDir(ctx)
   // Shared by all Profiles; acquire before recovery reconciliation or any data initialization.
-  const sharedInstance=claimSharedInstance(bootRoot)
+  const sharedInstance=claimSharedInstance(bootRoot,{managed:true})
   if(!sharedInstance.ok){registerSharedInstanceBlocked(ctx,sharedInstance);return}
+  const instanceShutdown=sharedInstance.shutdown
+  const instanceWork=createInstanceWork()
+  const instanceChildren=createInstanceChildObserver(spawnProcess)
+  const spawn=instanceChildren.start
+  instanceShutdown.register('admitted-work',()=>instanceWork.closeAndWait())
+  instanceShutdown.register('direct-children-snapshot',()=>instanceWork.closeAndWait().then(()=>instanceChildren.waitForCurrent()))
+  // Fallback for partial activation; normal activation also starts this at
+  // the beginning of teardown (reverse-order Host disposal).
+  ctx.effect(()=>()=>instanceShutdown.stop(),'bili-duty: 共享实例停止协调')
   reconcilePortableDisasterJob(bootRoot,{refreshPresentation:true})
   if(portableDisasterNeedsMaintenance(bootRoot)&&registerMigrationMaintenance(ctx,{root:bootRoot,pluginDir}))return
   const bootLocation=storageLocationStatus(bootRoot)
@@ -709,6 +719,7 @@ export function apply(ctx, config) {
   let semanticPauseReason='embedding-model-check-pending'
   let semanticBootPending=true,semanticTransientPause=false,semanticRuntimeClosing=false
   const automaticSession=createAutomaticSessionScope(()=>platformReady()&&!semanticPauseReason?getSessionIntegration():{mode:'unavailable',revision:-1})
+  instanceShutdown.register('automatic-session-scope',()=>automaticSession.closeAndWait())
   const sessionChildEnv=()=>{const p=getSessionIntegration(),scoped=automaticSession.scopedRevision();return {BILI_SESSION_INTEGRATION_REVISION:String(scoped??p.revision),BILI_SESSION_INTEGRATION_MODE:scoped===undefined?p.mode:'autonomous-life'}}
   // An ephemeral proof ties nested Python MCP reads to this exact Node adapter.
   // The token is never stored on disk or sent back to the UI.
@@ -737,6 +748,7 @@ export function apply(ctx, config) {
   },getAccountGeneration:()=>accountBinding.generation(),getOwnerMemoryScope:()=>{
     try{return standaloneMemoryModelReady()?'owner-memory:'+getSessionIntegration().revision+':'+accountBinding.generation():''}catch{return ''}
   }})
+  instanceShutdown.register('life-resource',()=>lifeResourceScheduler.closeAndWait())
   ctx.effect(()=>()=>lifeResourceScheduler.close(),'bili-duty: Life 资源调度清理')
   const publicVideoReadCoalescer=createLifePublicReadCoalescer()
   const dmDetailQueue=createDmDetailQueue({dataDir:accountRuntimeDir})
@@ -2036,6 +2048,17 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
 
   let mcp = null
   let mcpKey = ''
+  const retiringMcp=new Set()
+  const retireMcp=()=>{
+    if(!mcp)return
+    const old=mcp;mcp=null
+    const pending=old.shutdown();retiringMcp.add(pending)
+    void pending.then(()=>retiringMcp.delete(pending),()=>{})
+  }
+  instanceShutdown.register('shared-mcp',async()=>{
+    retireMcp()
+    await Promise.all([...retiringMcp]);return true
+  })
   const favoriteStyle=()=>favoriteStyleFromPersona(effectivePersonaPrompt(cfg.personaPrompt))
   const favoriteTopics=()=>{try{return publicFavoriteTopics(cfg.coreInterestTopics,listLifeInterests(stateDir))}catch{return publicFavoriteTopics(cfg.coreInterestTopics)}}
   const mcpKeyNow = () => `${cfg.pythonPath}|${join(stateDir, 'mcp_server.py')}|${favoriteStyle()}|${favoriteTopics()}|${cfg.commentDailyLimit}|${cfg.autoVideoLikeDailyLimit}|${cfg.diagMentionEnabled}|${cfg.diagDynamicEnabled}|${cfg.diagVisionEnabled}|${cfg.diagMemeEnabled}|${cfg.friendDirectory}|${cfg.visionEnabled}|${cfg.visionMode}|${cfg.visionFrames}|${cfg.visionBoardTiles}|${cfg.visionLocalThinking}|${cfg.ffmpegPath}|${cfg.asrModelPath}|${cfg.visionModelProvider}|${cfg.visionModelId}|${cfg.visionLocalModel}|${cfg.visionReasoningEffort}|${cfg.transcribe}|${cfg.asrModel}|${cfg.asrLanguage}|${cfg.autoFavoriteVisibility}|${cfg.autoFavoriteDelete}|${cfg.dmFollowAutonomyEnabled}|${cfg.agentFollowEnabled}`
@@ -2049,9 +2072,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   }
 
   const ensureMcp = async () => {
+    if(instanceShutdown.isStopping())throw Error('大肥鱼正在安全停止')
     if (!assertSecureMcp()) throw new Error('Python MCP 不符合安全版本要求')
     if (mcp?.running && mcpKey === mcpKeyNow()) return mcp
-    if (mcp) { mcp.stop(); mcp = null }
+    if (mcp) retireMcp()
     const script = join(stateDir, 'mcp_server.py')
     if (!existsSync(script)) throw new Error(`家里没有 mcp_server.py（应有 ${script}）—— 装上插件后重启一次 dsh 会自动铺好`)
     mcpKey = mcpKeyNow()
@@ -2245,6 +2269,9 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     ...spec,
     output: textOutput,
     async execute(args, exec) {
+      const leave=instanceWork.enter()
+      if(!leave)return safe({ok:false,blocked:true,error:'大肥鱼正在安全停止'})
+      try {
       const registeredTool=registeredLifeTool('main-session',spec.name)
       // A host adapter added to the private-read inventory must never fall
       // through to its raw executor when the unified main-session route is
@@ -2271,6 +2298,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       const value=await spec.execute(args, exec)
       if(spec.name==='bili_read_dm')return present(value)
       return safe(videoModelView(spec.name,value))
+      } finally {leave()}
     },
   }))
 
@@ -3723,6 +3751,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   let ghUpdateCache = null
   const pluginUpgrade=createPluginUpgrade({home:dirname(bootRoot),pluginDir,stateDir,current:loadedPluginVersion,
     launch:()=>resolveDsh(),spawnTo:(...args)=>spawnTo(...args)})
+  instanceShutdown.register('plugin-upgrade',()=>pluginUpgrade.closeAndWait())
 
   /**
    * ⭐⭐ 2026-10-19（主人："改一下，让他的 dsh 直接弄好不行吗"）：**自己去把 dsh 找出来，别让用户手填**。
@@ -4739,6 +4768,13 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   // ⭐⭐ 2.0.4（第三方体检第 2 条）：**同一时间只允许一轮在跑**，并且**登记这个子进程**，
   //    关页面/卸载插件时能把它一起收掉（以前它没有锁、也不归 ctx.effect 管 ✗）。
   let dutyChild = null
+  const videoChildren=new Set(),videoVerifyTimers=new Set()
+  instanceShutdown.register('video-verification-timers',()=>{for(const timer of videoVerifyTimers)clearTimeout(timer);videoVerifyTimers.clear();return true})
+  instanceShutdown.register('video-child',async()=>{
+    const children=[...videoChildren]
+    for(const row of children)if(!row.isClosed()&&row.child.exitCode===null&&row.child.signalCode===null&&!row.child.killed){try{row.child.kill()}catch{}}
+    await Promise.all(children.map(row=>row.done));return true
+  })
   // One subprocess at a time: count only authenticated host-bridge events,
   // not model prose or private comment text. Persist into existing round ledger.
   let currentVideoCommentDiagnostics=null
@@ -4941,6 +4977,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     }
   }
   const runDuty = async (why = 'window',entryMode = 'mixed') => {
+   if(instanceShutdown.isStopping())return {started:false,why,paused:true,reason:'instance-stopping'}
    const initialMode=getSessionIntegration()
    const currentVideoMode=()=>{const p=getSessionIntegration();return p.mode==='autonomous-life'&&p.revision===initialMode.revision&&automaticSession.current()}
    if(!currentVideoMode())return {started:false,why,paused:true,reason:'session-integration-paused'}
@@ -5051,6 +5088,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const cwd = stateDir
     log(`刷B站开跑（${why}）：${dsh.command} ${args.slice(0, 3).join(' ')} …  cwd=${cwd}`)
     recordModelTask(stateDir,'video')
+    if(instanceShutdown.isStopping())throw Error('大肥鱼正在安全停止')
     const releaseDuty=accountBinding.enterPlatformOperation()
     let child
     try {child = spawn(dsh.command, args, {
@@ -5076,6 +5114,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       }catch{}
       throw e
     }
+    const trackedVideoChild=trackChildClose(child);videoChildren.add(trackedVideoChild)
+    void trackedVideoChild.done.then(()=>videoChildren.delete(trackedVideoChild))
     child.once('close',releaseDuty)
     const closeVisionHost=()=>{if(productionVisionExecutor){const owned=productionVisionExecutor;productionVisionExecutor=null;
       void owned.close().catch(()=>{})}}
@@ -5225,7 +5265,9 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       // ⭐ 发完评论之后**过一会儿再核一次**（2026-10-16 加的「评论发出后复核」）：
       //    接口回"发送成功"≠ 公开可见（新号/风控会进审核）；而"不公开"时连 @ 通知都不会推 ⇒
       //    插件会以为发了、下一轮不再发 ⇒ 一条都没到人。等 90 秒再查，避免把"还在审核"误判成"没发出去"。
-      const verifyTimer = setTimeout(() => { refreshCfg(); if (cfg.masterEnabled !== true) return; Promise.resolve(runVerify('round')).catch((e) => log('复核异常：' + (e?.message ?? e))) }, 90_000)
+      if(instanceWork.isClosed())return
+      const verifyTimer = setTimeout(() => { videoVerifyTimers.delete(verifyTimer);if(instanceWork.isClosed())return;refreshCfg(); if (cfg.masterEnabled !== true) return; void instanceWork.run(()=>Promise.resolve(runVerify('round')).catch((e) => log('复核异常：' + (e?.message ?? e)))) }, 90_000)
+      videoVerifyTimers.add(verifyTimer)
       verifyTimer.unref?.()   // 别为了一次复核把宿主进程的退出拖住 90 秒
     })
     child.on('close', () => { if (dutyChild === child) dutyChild = null })
@@ -5743,9 +5785,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   const hostSelection = () => ctx.get('agentDefaultModel')?.currentSelection?.() ?? null
   const hostText = (llm, prompt, custom, maxChars, timeoutMs) => {
     if(!platformReady())throw Error(platformMessage())
-    return runHostModelText({
+    return instanceWork.run(()=>runHostModelText({
     llm, prompt, selection:hostSelection(), custom:withDefaultModelEffort(cfg,custom), maxChars, timeoutMs,
-  })
+  }))
   }
   // UI model connection checks: deliberately do not mount Bilibili, filesystem, shell,
   // memory read, or ANY model-facing MCP tool; never write normal task telemetry.
@@ -5888,7 +5930,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(!(cfg.mainSessionMemoryModelProvider||cfg.pluginDefaultModelProvider)||!(cfg.mainSessionMemoryModelId||cfg.pluginDefaultModelId))throw Error('请填写独立记忆检索模型的 Provider 与模型 ID')
       recordModelTask(stateDir,'memory')
       const prompt=boundedText(String(promptText),16500),custom={provider:cfg.mainSessionMemoryModelProvider||cfg.pluginDefaultModelProvider,model:cfg.mainSessionMemoryModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.mainSessionMemoryReasoningEffort}
-      return standalone?runHostModelText({llm:native,prompt,selection:hostSelection(),custom:withDefaultModelEffort(cfg,custom),maxChars,timeoutMs:35_000}):hostText(native,prompt,custom,maxChars,35_000)
+      return standalone?instanceWork.run(()=>runHostModelText({llm:native,prompt,selection:hostSelection(),custom:withDefaultModelEffort(cfg,custom),maxChars,timeoutMs:35_000})):hostText(native,prompt,custom,maxChars,35_000)
     }
     if(cfg.mainSessionMemoryEnabled!==true||cfg.mainSessionMemorySemanticEnabled!==true)throw Error('独立记忆检索没有开启')
     if(!(cfg.mainSessionMemoryModelProvider||cfg.pluginDefaultModelProvider)||!(cfg.mainSessionMemoryModelId||cfg.pluginDefaultModelId))throw Error('请在管理中心填写专用检索模型的 Provider 与模型 ID')
@@ -6248,7 +6290,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     },logger:{warn:m=>log('社交同步：'+m)},
   })
   // Start recovery only after the Life Memory sink is fully constructed.
-  const socialCognitionTimer=setInterval(()=>{if(!platformReady()||accountBinding.status().blocked)return;void socialCognition.tick().catch(e=>log('社会邀请检查失败：'+String(e?.message||e).slice(0,120)))},60*60_000)
+  const socialCognitionTimer=setInterval(()=>{if(!platformReady()||accountBinding.status().blocked)return;if(instanceWork.isClosed())return;void instanceWork.run(()=>socialCognition.tick().catch(e=>log('社会邀请检查失败：'+String(e?.message||e).slice(0,120))))},60*60_000)
   socialCognitionTimer.unref?.()
   ctx.effect(()=>()=>clearInterval(socialCognitionTimer),'bili-duty: dev5 社会邀请只读审阅')
   const dmVideoRecommendationContext=createDmVideoRecommendationContext({stateDir})
@@ -7417,6 +7459,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     interactionScheduler.start()
     log(`大肥鱼 ${myVersion()} 统一互动后台已启动（私信/评论共用调度与 AI 生成队列，按当前权限运行）`)
   } catch (e) { log('统一互动后台启动失败：' + String(e?.message ?? e)) }
+  instanceShutdown.register('interaction-scheduler',()=>interactionScheduler.closeAndWait())
+  instanceShutdown.register('interaction-batcher',()=>interactionBatcher.closeAndWait())
   ctx.effect(() => () => {interactionScheduler.stop();interactionBatcher.stop()}, 'bili-duty: Plus 统一互动')
 
   // ⭐ 2.0.4：插件被卸载/宿主退出时，把还在跑的那一轮一起收掉（以前它会变孤儿进程）
@@ -7697,6 +7741,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     agents: ctx.agents,
     getConfig: () => cfg,
     defineTool:(options)=>defineTool({...options,async execute(...args){
+      const leave=instanceWork.enter()
+      if(!leave)return {ok:false,blocked:true,error:'大肥鱼正在安全停止'}
+      try {
       const rolePrivate=sessionIntegration.getCapabilities()?.persona===true&&(registeredLifeTool('main-session',options.name)?.disclosure==='private'||options.name==='dafeiyu_share_observation')
       const turn=rolePrivate?longTermMemory?.captureBoundPrivateRead?.():null
       const present=result=>rolePrivate?projectBoundPrivateReadForRole(result,turn,options.name):result
@@ -7704,6 +7751,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const localMemory=['dafeiyu_remember','dafeiyu_memory_recall','dafeiyu_life_recall'].includes(options.name)
       if(!platformReady()&&!localMemory&&!(options.name==='dafeiyu_feel'&&sessionIntegration.getCapabilities()?.persona===true))return present({ok:false,blocked:true,error:platformMessage()})
       return present(await options.execute(...args))
+      } finally {leave()}
     }}),
     onOwnerEmotion:({sessionId,mood,intensity})=>{
       refreshCfg()
@@ -7811,14 +7859,21 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   const semanticAssetTimer=setInterval(()=>{try{refreshCfg()}catch{}},4000)
   semanticAssetTimer.unref?.()
   ctx.effect(()=>()=>clearInterval(semanticAssetTimer),'bili-duty: 必需语义模型健康检查关闭')
-  ctx.effect(()=>()=>{
+  let embeddingShutdownJob
+  const stopEmbeddingRuntime=()=>{
+    if(embeddingShutdownJob)return embeddingShutdownJob
     semanticRuntimeClosing=true;semanticTransientPause=true;semanticPauseReason='embedding-model-starting'
     cfg.masterEnabled=false
     clearInterval(semanticAssetTimer)
     // Fence dispatch before stopping the runtime, without saving an OFF preference.
-    try{syncPauseState(true);cancelActiveDuty()}catch(error){log('退出时暂停同步失败：'+String(error?.message||error).slice(0,140))}
-    void embeddingRuntime?.shutdown().catch(error=>log('本地模型关闭失败：'+String(error?.message||error).slice(0,140)))
-  },'bili-duty: 本地 Embedding Runtime 关闭')
+    let pauseConfirmed=true
+    try{syncPauseState(true);cancelActiveDuty()}catch(error){pauseConfirmed=false;log('退出时暂停同步失败：'+String(error?.message||error).slice(0,140))}
+    embeddingShutdownJob=embeddingRuntime.shutdown().then(()=>pauseConfirmed,error=>{log('本地模型关闭未确认：'+String(error?.message||error).slice(0,140));return false})
+    return embeddingShutdownJob
+  }
+  instanceShutdown.register('embedding-runtime',stopEmbeddingRuntime)
+  // Use the same bounded coordinator on partial activation as well.
+  ctx.effect(()=>()=>instanceShutdown.stop(),'bili-duty: 本地 Embedding Runtime 关闭')
   personalityEvolution=createPersonalityEvolution({dataDir:stateDir,memoryGateway:lifeMemory,logger:{warn:m=>log('人格成长：'+m)}})
   // Only NEW installations default to growth enabled. Explicit existing off remains off.
   if(!existsSync(join(stateDir,'personality-evolution','v1.json')))try{personalityEvolution.setEnabled(true)}catch(e){log('初始化人格成长设置失败：'+String(e?.message||e))}
@@ -7857,7 +7912,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   ctx.effect(() => () => longTermMemory.stop(), 'bili-duty: 内置长期记忆')
   // Resume only a prior explicitly requested preparation in the same storage scope.
   // Ordinary startup still does not initiate new downloads or approve a visual model.
-  void (async()=>{
+  void instanceWork.run(async()=>{
     try{await embeddingIndex.initialize()}catch(error){log('本地语义索引初始化失败：'+String(error?.message||error).slice(0,160))}
     if(semanticRuntimeClosing)return
     refreshCfg()
@@ -7876,12 +7931,14 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       else log('本地语义索引同步失败：'+String(result?.error||'未知错误').slice(0,160))
     }catch(error){log('本地语义回忆未启动，请检查本地语义模型：'+String(error?.message||error).slice(0,180))}
     finally{semanticBootPending=false;refreshCfg()}
-  })().catch(error=>{semanticBootPending=false;try{refreshCfg()}catch{};log('语义启动核验失败：'+String(error?.message||error).slice(0,140))})
+  }).catch(error=>{semanticBootPending=false;try{refreshCfg()}catch{};log('语义启动核验失败：'+String(error?.message||error).slice(0,140))})
 
+  const emotionWakeTimers=new Set()
+  instanceShutdown.register('emotion-wake-timers',()=>{for(const timer of emotionWakeTimers)clearTimeout(timer);emotionWakeTimers.clear();return true})
   const scheduleEmotionRecall=()=>{
     const policy=automaticSession.capture()
-    if(!automaticSession.current()||!automaticSession.isCurrent(policy))return
-    const wake=setTimeout(()=>{if(automaticSession.isCurrent(policy))void automaticSession.run(policy,()=>emotionRecall?.tick())?.catch(e=>log('情绪回忆唤醒失败：'+String(e?.message||e).slice(0,100)))},8000);wake.unref?.()
+    if(instanceWork.isClosed()||!automaticSession.current()||!automaticSession.isCurrent(policy))return
+    const wake=setTimeout(()=>{emotionWakeTimers.delete(wake);if(!instanceWork.isClosed()&&automaticSession.isCurrent(policy))void instanceWork.run(()=>automaticSession.run(policy,()=>emotionRecall?.tick())).catch(e=>log('情绪回忆唤醒失败：'+String(e?.message||e).slice(0,100)))},8000);emotionWakeTimers.add(wake);wake.unref?.()
   }
   let emotionRecall=null // dev.3: receive real event/emotion triggers after recall engine starts
   lifeReflection = createLifeReflection({
@@ -7932,6 +7989,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     logger: {warn:(m)=>log('⚠️ '+m),info:(m)=>log(m)},
   })
   lifeReflection.start()
+  instanceShutdown.register('reflection-periodic',()=>lifeReflection.closeAndWait())
   ctx.effect(() => () => lifeReflection.stop(), 'bili-duty: 人生记忆自主反思')
   lifeMemoryCoordinator=createLifeMemoryCoordinator({dataDir:stateDir,memoryGateway:lifeMemory,lifeReflection,getAccountTag:trustedLifeAccountTag,logger:{warn:m=>log('人生记忆协调：'+m)}})
   // A scoped temporary DM buffer (excluded from portable backups). The cheap
@@ -7946,6 +8004,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     logger:{warn:m=>log('私信经历：'+m)},
   })
   privateConversationExperiences.start()
+  instanceShutdown.register('private-conversation-periodic',()=>privateConversationExperiences.closeAndWait())
   ctx.effect(()=>()=>privateConversationExperiences?.stop(),'bili-duty: 私信片段临时经历整理')
   // A trusted source's completion is an ordinary Life memory event.
   // The coordinator performs durable deduplication; archives are NEVER queried
@@ -7959,12 +8018,13 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // Reuse their exact event keys; duplicates and forgotten copies stay closed.
   const shareMemoryBackfilled=new Set()
   const backfillVerifiedShares=()=>{
+    if(instanceWork.isClosed())return
     const tag=trustedLifeAccountTag()
     if(!/^[a-f0-9]{16}$/.test(String(tag||''))||shareMemoryBackfilled.has(tag))return
     const rows=verifiedShareMemoryEvents(stateDir,{accountTag:tag})
     shareMemoryBackfilled.add(tag)
-    if(rows.length)void lifeMemoryCoordinator.recordEvents(rows,{reflect:false})
-      .catch(e=>{shareMemoryBackfilled.delete(tag);log('历史推荐经历补录待重试：'+String(e?.message||e).slice(0,100))})
+    if(rows.length)void instanceWork.run(()=>lifeMemoryCoordinator.recordEvents(rows,{reflect:false})
+      .catch(e=>{shareMemoryBackfilled.delete(tag);log('历史推荐经历补录待重试：'+String(e?.message||e).slice(0,100))}))
   }
   backfillVerifiedShares()
   const backfillTimer=setInterval(backfillVerifiedShares,5*60_000)
@@ -7973,10 +8033,20 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   lifeMemoryCoordinator.start()
   ctx.effect(()=>()=>lifeMemoryCoordinator?.stop(),'bili-duty: Life Memory 协调器')
   socialInteractionCoordinator.start()
+  // Stop periodic admission immediately, then observe the tail again after
+  // reviewed upstream work. This is still not a proof of complete coverage.
+  instanceShutdown.register('memory-outbox-snapshot',async()=>{
+    const queues=[socialInteractionCoordinator,lifeMemoryCoordinator]
+    queues.forEach(queue=>queue.stop())
+    await Promise.all([instanceWork.closeAndWait(),automaticSession.closeAndWait(),interactionScheduler.closeAndWait(),interactionBatcher.closeAndWait(),mainSessionBridge.closeAndWait(),lifeVideoActionBridge.closeAndWait()])
+    await Promise.all([privateConversationExperiences,lifeReflection,emotionRecall,dailyDynamic,memeLearning].map(worker=>worker.closeAndWait()))
+    for(const queue of queues)await queue.stopAndWaitCurrent()
+    return true
+  })
   ctx.effect(()=>()=>socialInteractionCoordinator?.stop(),'bili-duty: 社交事件协调器')
   memoryConsolidator=createMemoryConsolidator({dataDir:stateDir,getMemories:()=>longTermMemory.activeMemories(),commit:input=>longTermMemory.consolidate(input),
     invokeModel:(prompt,maxChars)=>invokeMemoryPrompt(prompt,maxChars),getConfig:()=>cfg,logger:{warn:m=>log('记忆凝练：'+m)}})
-  const consolidationTimer=setInterval(()=>{if(!integrationAvailable()||(!platformReady()&&!standaloneMemoryModelReady()))return;void memoryConsolidator.run().catch(e=>log('记忆凝练评估失败：'+String(e?.message||e)))},60*60_000)
+  const consolidationTimer=setInterval(()=>{if(!integrationAvailable()||(!platformReady()&&!standaloneMemoryModelReady()))return;if(instanceWork.isClosed())return;void instanceWork.run(()=>memoryConsolidator.run().catch(e=>log('记忆凝练评估失败：'+String(e?.message||e).slice(0,120))))},60*60_000)
   consolidationTimer.unref?.();ctx.effect(()=>()=>clearInterval(consolidationTimer),'bili-duty: 主人聊天记忆整理')
 
   // Bounded independent agent decision. It never sends a main-Session follow-up,
@@ -8254,6 +8324,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     }),
   })
   void lifeVideoActionBridge.start().catch(error=>log('Life 视频自主动作授权服务无法启动，将禁止自主写入：'+String(error?.message||error).slice(0,130)))
+  instanceShutdown.register('video-action-bridge',()=>lifeVideoActionBridge.closeAndWait())
   ctx.effect(()=>()=>lifeVideoActionBridge?.stop(),'bili-duty: 视频 Agent Life 意愿写入网关')
   // Single evidence boundary shared by Life planning and explicit no-model diagnostics.
   // Neither path bypasses account/read budgets or claims that metadata was watched.
@@ -8951,14 +9022,17 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   const followupPollMs=()=>Math.min(60,Math.max(1,Number(cfg.ownerTodoFollowupPollMinutes)||2))*60_000
   const scheduleOwnerFollowup=(delay=followupPollMs())=>{
     if(ownerFollowupTimer)clearTimeout(ownerFollowupTimer)
+    if(instanceWork.isClosed())return
     const ms=Math.max(1000,delay)
     ownerFollowupNextAt=Date.now()+ms
     ownerFollowupTimer=setTimeout(async()=>{
       if(ownerFollowupRunning){scheduleOwnerFollowup(followupPollMs());return}
+      const leave=instanceWork.enter()
+      if(!leave)return
       ownerFollowupRunning=true
       try{if(platformReady()&&!accountBinding.status().blocked)await ownerTodoFollowup.tick()}
       catch(e){log('统一待办回访检查失败：'+String(e?.message||e).slice(0,100))}
-      finally{ownerFollowupRunning=false;refreshCfg();scheduleOwnerFollowup(followupPollMs())}
+      finally{try{ownerFollowupRunning=false;if(!instanceWork.isClosed()){refreshCfg();scheduleOwnerFollowup(followupPollMs())}}finally{leave()}}
     },ms)
     ownerFollowupTimer.unref?.()
   }
@@ -8974,7 +9048,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     }catch(e){log('本地经历反思收集失败：'+String(e?.message||e).slice(0,120));return {added:0,error:String(e?.message||e)}}
   }
   // Periodic backfill is autonomous; confirmed video completion still uses collectRealLife directly.
-  const collectAutomaticLife=async()=>automaticSession.dispatch(collectRealLife)
+  const collectAutomaticLife=async()=>instanceWork.isClosed()?undefined:instanceWork.run(()=>automaticSession.dispatch(collectRealLife))
   // First scan is idempotent, doesn't need an online Session and doesn't send messages.
   try{void collectAutomaticLife().catch(e=>log('本地经历初次同步失败：'+String(e?.message||e).slice(0,120)))}catch{}
   const lifeCollectTimer=setInterval(()=>{if(!platformReady()||accountBinding.status().blocked)return;try{void collectAutomaticLife().catch(e=>log('本地经历定时同步失败：'+String(e?.message||e).slice(0,120)))}catch{}},10*60_000)
@@ -9078,7 +9152,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     getServices:agent=>resolveMainSessionCompactionServices(ctx,agent),
   })
   mainSessionBridge = createMainSessionBridge({
-    onMaintenanceTick:()=>void mainSessionCompactor.check(),
+    onMaintenanceTick:()=>{if(!instanceWork.isClosed())void instanceWork.run(()=>mainSessionCompactor.check())},
     getSessionIntegration:bridgePolicy,
     dataDir: stateDir,
     agents: ctx.agents,
@@ -9109,6 +9183,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     logger: {warn:(m)=>log('⚠️ '+m),info:(m)=>log(m)},
   })
   mainSessionBridge.start()
+  instanceShutdown.register('main-session-bridge',()=>{mainSessionCompactor.stop();return mainSessionBridge.closeAndWait()})
   ctx.effect(() => () => { mainSessionCompactor.stop(); mainSessionBridge.stop() }, 'bili-duty: 主 Session 记忆桥')
   // 情绪触发自主回忆独立于自主待办：主人分别授权主 Session 和 B站私信。
   // 决策模型没有写入工具；实际发送只能通过这里固定的主人目标和宿主 Session。
@@ -9130,6 +9205,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     },logger:{warn:m=>log('情绪回忆：'+m)}
   })
   emotionRecall.start()
+  instanceShutdown.register('emotion-recall-periodic',()=>emotionRecall.closeAndWait())
   ctx.effect(()=>()=>emotionRecall.stop(),'bili-duty: 情绪驱动自主回忆')
 
   // 生活动态仅使用可衰减的公开经历证据：视频和鱼鱼本人已确认发表的公开文字。
@@ -9198,6 +9274,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     logger:{warn:m=>log('⚠️ '+m)},
   })
   dailyDynamic.start()
+  instanceShutdown.register('daily-dynamic-periodic',()=>dailyDynamic.closeAndWait())
   ctx.effect(()=>()=>dailyDynamic.stop(),'bili-duty: 自主生活动态')
 
   const memeLearningScript=(mode,payload)=>new Promise((resolve,reject)=>{
@@ -9234,6 +9311,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     logger:{warn:m=>log('⚠️ '+m)},
   })
   memeLearning.start()
+  instanceShutdown.register('meme-learning-periodic',()=>memeLearning.closeAndWait())
   ctx.effect(()=>()=>memeLearning.stop(),'bili-duty: 跨视频梗反思')
 
 
@@ -9327,6 +9405,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     try{return JSON.stringify([assets.model,assets.modelDirectory,...[asrPython(),join(assets.modelDirectory,'model.bin'),join(assets.modelDirectory,'config.json')].map(file=>{const st=statSync(file);return [st.size,st.mtimeMs]})])}catch{return null}
   }
   const runAsrInstall = () => {
+    if(instanceWork.isClosed())return {ok:false,error:'大肥鱼正在安全停止'}
     if (installingAsr) return { ok: true, busy: true, log: asrLogFile, hint: '正在装转写依赖，别重复起' }
     installingAsr = true
     asrLoadReceipt=null
@@ -9334,7 +9413,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     asrTransferBuffer=''
     asrProgress={phase:'environment',model:String(cfg.asrModel||'small'),startedAt:new Date().toISOString(),finishedAt:null,reason:null,currentBytes:null,totalBytes:null,filename:''}
     appendAsr(`\n=== ${new Date().toISOString()} 开始装"本地转写"依赖 ===\n`)
-    ;(async () => {
+    void instanceWork.run(async () => {
       try {
         const mirror = process.env.BILI_DUTY_PIP_MIRROR || 'https://pypi.tuna.tsinghua.edu.cn/simple'
         const hf = process.env.BILI_DUTY_HF_ENDPOINT || 'https://hf-mirror.com'
@@ -9452,18 +9531,19 @@ logger:{warn:m=>log('社交意图：'+m)}
           setAsrProgress('failed',{finishedAt:new Date().toISOString(),reason:'environment-or-package-install-failed'})
         installingAsr=false;asrPythonRuntimeProbe.clear()
       }
-    })()
+    })
     return { ok: true, started: true, log: asrLogFile, hint: '正在后台装转写依赖 —— 进度显示在下面（要下几百 MB 模型，慢一点正常）' }
   }
 
   const runInstall = () => {
+    if(instanceWork.isClosed())return {ok:false,error:'大肥鱼正在安全停止'}
     if (installing) return { ok: true, busy: true, log: installLogFile, hint: '正在装，别重复起' }
     installing = true
     installOutcome = 'started'
     installFailureHint = ''
     installStage('checking',0)
     appendInstall(`\n=== ${new Date().toISOString()} 开始装依赖 ===\n`)
-    ;(async () => {
+    void instanceWork.run(async () => {
       let rollbackRepair=()=>{}
       try {
         const reqFile = join(pluginDir, 'vendor', 'bilibili-mcp', 'requirements.txt')
@@ -9609,7 +9689,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         else installStage('failed',installProgress.completed)
         installing = false; visionPythonCache=null; mainPythonRuntimeProbe.clear(); asrPythonRuntimeProbe.clear()
       }
-    })()
+    })
     return { ok: true, started: true, log: installLogFile, hint: '正在后台装依赖 —— 进度就显示在下面（走国内镜像，通常几十秒到一两分钟）' }
   }
 
@@ -9811,9 +9891,12 @@ logger:{warn:m=>log('社交意图：'+m)}
   }
   let autoBackupState={lastAttemptAt:'',lastError:'',lastSuccessAt:''}
   const runDailyBackup=async()=>{
+    if(instanceWork.isClosed())return
     if(autoBackupBusy||portableRestoreBusy||manualBackupBusy||disasterPending()||migrationPending())return
     refreshCfg()
     if(cfg.backupAutoEnabled!==true||!cfg.backupDirectory||!integrationAvailable()||(!platformReady()&&!localMemoryReady()))return
+    const leave=instanceWork.enter()
+    if(!leave)return
     autoBackupBusy=true
     try{
       const dir=requireBackupDirectory(cfg.backupDirectory)
@@ -9827,7 +9910,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       const result=saveAutomaticBackup(dir,backup,{characterId})
       if(result.created){autoBackupState.lastSuccessAt=new Date().toISOString();autoBackupState.lastError='';log('每日自动业务备份完成，保留最近2天：'+result.filePath)}
     }catch(error){autoBackupState.lastError=String(error?.message||error).slice(0,180);log('每日自动备份暂未完成：'+autoBackupState.lastError)}
-    finally{autoBackupBusy=false}
+    finally{autoBackupBusy=false;leave()}
   }
   // Independent maintenance: applies even with masterEnabled / Life off.
   // The receipt migration above has already had a chance to finish. Only
@@ -10005,7 +10088,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           return sendJson(res,403,{ok:false,error:'只能由电脑本机管理中心同源确认 MCP 安全修复'})
         try {
           const body=await readBody(req,1024)
-          if(body?.confirm==='BACKUP_AND_INSTALL_BUNDLED_MCP'&&mcp){mcp.stop();mcp=null;mcpKey=''}
+          if(body?.confirm==='BACKUP_AND_INSTALL_BUNDLED_MCP'&&mcp){retireMcp();mcpKey=''}
           const result=repairReviewedMcp({stateDir,pluginDir,confirm:body?.confirm})
           log('MCP 安全修复：用户已确认备份并替换为当前插件内置脚本；请重启插件')
           return sendJson(res,200,result)
@@ -13128,14 +13211,14 @@ logger:{warn:m=>log('社交意图：'+m)}
         if (!/^https?:\/\//i.test(u)) return sendJson(res, 200, { ok: false, error: '只接受 http(s) 链接' })
         if (process.platform !== 'win32') {
           const opener = process.platform === 'darwin' ? 'open' : 'xdg-open'
-          const child = spawn(opener, [u], { detached: true, stdio: 'ignore' })
-          child.on('error', e => log('打开网页失败：' + String(e?.message || e)))
+          const child = spawnProcess(opener, [u], { detached: true, stdio: 'ignore' })
+          child.on('error', e => {if(!instanceShutdown.isStopping())log('打开网页失败：' + String(e?.message || e))})
           child.unref?.()
           log('打开网页：' + u)
           return sendJson(res, 200, { ok: true, opened: u })
         }
-        const child = spawn('cmd.exe', ['/c', 'start', '', u], { detached: true, stdio: 'ignore' })
-        child.on('error', e => log('打开网页失败：' + String(e?.message || e)))
+        const child = spawnProcess('cmd.exe', ['/c', 'start', '', u], { detached: true, stdio: 'ignore' })
+        child.on('error', e => {if(!instanceShutdown.isStopping())log('打开网页失败：' + String(e?.message || e))})
         child.unref?.()
         log('打开网页：' + u)
         return sendJson(res, 200, { ok: true, opened: u })
@@ -13156,7 +13239,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         const err = await new Promise((resolve) => {
           let done = false
           let child
-          try { child = spawn(cmd, args, { detached: true, stdio: 'ignore' }) } catch (e) { resolve(String(e?.message ?? e)); return }
+          try { child = spawnProcess(cmd, args, { detached: true, stdio: 'ignore' }) } catch (e) { resolve(String(e?.message ?? e)); return }
           child.on('error', (e) => { if (!done) { done = true; resolve(String(e?.message ?? e)) } })
           setTimeout(() => { if (!done) { done = true; try { child.unref() } catch { /* 无所谓 */ } resolve('') } }, 500)
         })
@@ -13414,7 +13497,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       const body=await readBody(req)
       const result=await accountBinding.activate({expectedUid:body.uid})
       // Stop the old Python MCP immediately; no inherited session is reused.
-      try{mcp?.stop()}catch{};mcp=null
+      retireMcp()
       return sendJson(res,200,result)
     }
     if (req.method === 'POST' && path === '/api/bili-duty/account/cancel')
@@ -13498,13 +13581,19 @@ logger:{warn:m=>log('社交意图：'+m)}
     }
         const status = await managementOwnerStatus(ctx, req, peer)
         if (status !== 200) return sendJson(res, status, managementAuthError(status))
+        const leave=instanceWork.enter()
+        if(!leave)return sendJson(res,503,{ok:false,error:'大肥鱼正在安全停止，请等待重启'})
         try { await handle(req, res, new URL(req.url, 'http://127.0.0.1')) } catch (e) {
           sendJson(res, 500, { ok: false, error: e?.message ?? String(e) })
-        }
+        } finally {leave()}
       },
     }), 'bili-duty: /api/bili-duty 路由')
   } catch (e) { log(`HTTP 路由没挂上：${e?.message ?? e}`) }
 
-  ctx.effect(() => () => { try { mcp?.stop() } catch { /* 收摊 */ } }, 'bili-duty: 收 MCP 子进程')
+  // Normal activation has registered the main business entrypoints and cleanup.
+  // Reuse the bounded shutdown: release only our lease after registered work
+  // settles. Partial activation/maintenance and failed or timed-out stops retain it.
+  ctx.effect(()=>()=>instanceShutdown.stop(),'bili-duty: 收 MCP 子进程及共享实例结算')
+  instanceShutdown.seal()
   log(`已挂载（家=${stateDir}，python=${cfg.pythonPath}，生活调度=${cfg.lifeAgentMode==='active'?'自主':cfg.lifeAgentMode==='shadow'?'影子':'暂停'}；旧视频定时器已退役）`)
 }
