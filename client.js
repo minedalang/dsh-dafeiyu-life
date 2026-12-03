@@ -439,11 +439,25 @@ window.__ModuleLoader__.load({
       const [copied,setCopied]=React.useState('')
       const refreshRef=React.useRef(null)
       React.useEffect(()=>{
-        let alive=true,timer=null,controller=null
+        let alive=true,timer=null,expiryTimer=null,controller=null,latest=null
         const root=pageRef?.current
         const visible=()=>!document.hidden&&(!root||root.getClientRects().length>0&&(!root.checkVisibility||root.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})))
         let wasVisible=visible()
-        const clear=()=>{clearTimeout(timer);timer=null;controller?.abort();controller=null}
+        const clearExpiry=()=>{clearTimeout(expiryTimer);expiryTimer=null}
+        const clear=()=>{clearTimeout(timer);timer=null;clearExpiry();controller?.abort();controller=null}
+        // Reproject the last local snapshot at its earliest expiry, even when
+        // GitHub is unreachable. No polling or storage for permanent notices.
+        const publish=(next)=>{
+          latest=next;clearExpiry()
+          if(!alive||!visible())return
+          const now=Date.now()
+          const notices=(latest?.notices||[]).filter(row=>!row.expiresAt||Date.parse(row.expiresAt)>now)
+          setData(latest?{...latest,notices}:null)
+          const end=Math.min(Infinity,...notices.filter(row=>row.expiresAt).map(row=>Date.parse(row.expiresAt)))
+          // Browser setTimeout is bounded to a signed 32-bit delay. Recheck
+          // long-lived notices when that delay elapses, not on a new poll.
+          if(Number.isFinite(end))expiryTimer=setTimeout(()=>publish(latest),Math.min(2147483647,Math.max(0,end-now)))
+        }
         const refresh=async(manual=false)=>{
           if(!alive||!visible()||controller)return
           clearTimeout(timer);timer=null
@@ -451,14 +465,14 @@ window.__ModuleLoader__.load({
           try{
             const result=await jget('/announcements'+(manual?'?refresh=1':''),active.signal)
             if(result?.ok!==true||!['fresh','stale','unknown'].includes(result.state)||!Array.isArray(result.notices))throw Error('notice unavailable')
-            if(alive&&controller===active){setData(result);setCopied('')}
+            if(alive&&controller===active){publish(result);setCopied('')}
           }catch{
-            if(alive&&controller===active)setData(old=>old?{...old,state:'stale'}:null)
+            if(alive&&controller===active)publish(latest?{...latest,state:'stale'}:null)
           }finally{
             if(alive&&controller===active){controller=null;setPending(false);if(visible())timer=setTimeout(refresh,600000)}
           }
         }
-        const visibility=()=>{const next=visible();if(next===wasVisible)return;wasVisible=next;if(!next){clear();setPending(false)}else void refresh()}
+        const visibility=()=>{const next=visible();if(next===wasVisible)return;wasVisible=next;if(!next){clear();setPending(false)}else{publish(latest);void refresh()}}
         // DSH may retain the settings slot while hiding its DOM. Observe only
         // this page root, not the rest of the application; no extra timer.
         const observer=root&&typeof IntersectionObserver==='function'?new IntersectionObserver(visibility):null
