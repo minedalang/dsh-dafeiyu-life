@@ -13590,9 +13590,10 @@ logger:{warn:m=>log('社交意图：'+m)}
     }), 'bili-duty: /api/bili-duty 路由')
   } catch (e) { log(`HTTP 路由没挂上：${e?.message ?? e}`) }
 
-  // Start all reviewed stop participants before the older independent disposers.
-  // Coverage is deliberately unsealed: other asynchronous writers still need
-  // review before the live instance lease may be released.
+  // Normal activation has registered the main business entrypoints and cleanup.
+  // Reuse the bounded shutdown: release only our lease after registered work
+  // settles. Partial activation/maintenance and failed or timed-out stops retain it.
   ctx.effect(()=>()=>instanceShutdown.stop(),'bili-duty: 收 MCP 子进程及共享实例结算')
+  instanceShutdown.seal()
   log(`已挂载（家=${stateDir}，python=${cfg.pythonPath}，生活调度=${cfg.lifeAgentMode==='active'?'自主':cfg.lifeAgentMode==='shadow'?'影子':'暂停'}；旧视频定时器已退役）`)
 }

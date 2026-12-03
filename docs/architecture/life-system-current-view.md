@@ -5,6 +5,7 @@
 ## 一、系统全景
 
 ```mermaid
+%% 2.8.5 Hotfix dev.5：正常生产卸载结算成功后释放原所有者租约；失败/超时保锁，真实 Market 待验。
 %% 2.8.5 Hotfix dev.4：互动批、通知轮询、主 Session 桥接和视频授权 HTTP 服务终止等待；生产未 seal。
 %% 2.8.5 Hotfix dev.2：在途工作与安装回执加入共享实例停止等待；生产未 seal，热交接仍未开放。
 %% 2.8.5 Hotfix dev.3：自动 Session 作用域终止等待、周期工作及已审计上游后的 outbox 快照；原业务归属、权限不变，生产未 seal。
@@ -171,7 +172,7 @@ flowchart TB
   sharedInstance284["共享资料启动独占：同一原始 DSH_HOME 仅一个新版宿主进程"]
 %% @code sharedInstance284 | lib/shared-instance.mjs | export function claimSharedInstance
   sharedInstance284 -.->|通过后仍须原停机检查| coldRestoreFence
-  instanceShutdown285["插件停机协调：部分在途结算，未开放热释放"]
+  instanceShutdown285["插件停机协调：主要清理成功后原所有者释放"]
 %% @code instanceShutdown285 | lib/instance-shutdown.mjs | export function createInstanceShutdown
   sharedInstance284 -.->|原所有者管理租约| instanceShutdown285
   instanceWork285["管理／工具／部分后台任务 Promise 结算"]
@@ -790,6 +791,7 @@ mainCompact284 --> nativeCompact284
 ## 二、八类候选细目
 
 ```mermaid
+%% 2.8.5 Hotfix dev.5：正常生产卸载结算成功后释放原所有者租约；失败/超时保锁，真实 Market 待验。
 %% 2.8.5 Hotfix dev.4：互动批、通知轮询、主 Session 桥接和视频授权 HTTP 服务终止等待；生产未 seal。
 %% 2.8.5 Hotfix dev.2：在途工作与安装回执加入共享实例停止等待；生产未 seal，热交接仍未开放。
 %% 2.8.5 Hotfix dev.3：自动 Session 作用域终止等待、周期工作及已审计上游后的 outbox 快照；原业务归属、权限不变，生产未 seal。
@@ -1230,6 +1232,7 @@ mainCompact284 --> nativeCompact284
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% 2.8.5 Hotfix dev.5：正常生产卸载结算成功后释放原所有者租约；失败/超时保锁，真实 Market 待验。
 %% 2.8.5 Hotfix dev.4：互动批、通知轮询、主 Session 桥接和视频授权 HTTP 服务终止等待；生产未 seal。
 %% 2.8.5 Hotfix dev.2：在途工作与安装回执加入共享实例停止等待；生产未 seal，热交接仍未开放。
 %% 2.8.5 Hotfix dev.3：自动 Session 作用域终止等待、周期工作及已审计上游后的 outbox 快照；原业务归属、权限不变，生产未 seal。
@@ -1737,6 +1740,7 @@ mainCompact284 --> nativeCompact284
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% 2.8.5 Hotfix dev.5：正常生产卸载结算成功后释放原所有者租约；失败/超时保锁，真实 Market 待验。
 %% 2.8.5 Hotfix dev.4：互动批、通知轮询、主 Session 桥接和视频授权 HTTP 服务终止等待；生产未 seal。
 %% 2.8.5 Hotfix dev.2：在途工作与安装回执加入共享实例停止等待；生产未 seal，热交接仍未开放。
 %% 2.8.5 Hotfix dev.3：自动 Session 作用域终止等待、周期工作及已审计上游后的 outbox 快照；原业务归属、权限不变，生产未 seal。

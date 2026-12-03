@@ -86,26 +86,36 @@ test('shared MCP permanent shutdown observes real child close, including already
  assert.equal(client.children.size,0);await assert.rejects(client.start(),e=>e.transportCode==='worker-closed')
 })
 
-test('production entry registers real shutdown participants but does not seal incomplete runtime coverage',()=>{
+test('production entry seals after registering main shutdown participants',()=>{
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8').replace(/\r\n/g,'\n')
  assert.match(source,/claimSharedInstance\(bootRoot,\{managed:true\}\)/)
  for(const name of ['life-resource','shared-mcp','video-child','embedding-runtime'])assert.ok(source.includes(`instanceShutdown.register('${name}'`))
  assert.match(source,/ctx\.effect\(\(\)=>\(\)=>instanceShutdown\.stop\(\)/)
- assert.doesNotMatch(source,/instanceShutdown\.seal\(/)
+ assert.ok(source.lastIndexOf('instanceShutdown.seal()')>source.lastIndexOf('instanceShutdown.register('))
 })
 
-test('real production startup and disposal pause new management work but keep unverified live lease',async t=>{
- const root=rootFor(t),home=join(root,'..'),file=root+'.instance.lock',cleanups=[]
- let route
+test('real production startup, disposal and same-process reactivation transfer the lease',async t=>{
+ const root=rootFor(t),home=join(root,'..'),file=root+'.instance.lock'
  const {apply}=await import('../index.js')
- const ctx={get:k=>k==='dshHomePath'?(...p)=>join(home,...p):undefined,agents:{list:()=>[]},logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){if(x.kind==='prefix'&&x.path==='/api/bili-duty')route=x;return {dispose(){}}}},effect:fn=>{const value=fn();if(typeof value==='function')cleanups.push(value);else if(value?.dispose)cleanups.push(()=>value.dispose());return value},settings:{describe(){return []}}}
- let stopped=false
- const stop=async()=>{if(stopped)return [];stopped=true;return Promise.allSettled(cleanups.reverse().map(fn=>{try{return fn()}catch(e){return Promise.reject(e)}}))}
- t.after(stop)
- apply(ctx,{});assert.equal(typeof route?.handler,'function');const before=readFileSync(file,'utf8')
- const request=async()=>{let status;await route.handler({method:'GET',url:'/api/bili-duty/status',headers:{host:'127.0.0.1:8011',origin:'http://127.0.0.1:8011'},socket:{remoteAddress:'127.0.0.1'}},{writeHead(code){status=code},end(){}},{principal:{kind:'owner'}});return status}
- const results=await stop()
- assert.ok(results.some(row=>row.status==='fulfilled'&&row.value?.reason==='coverage-incomplete'),'real apply returns the bounded shutdown result')
- assert.equal(await request(),503,'late old management handler is fenced')
- assert.equal(readFileSync(file,'utf8'),before);assert.equal(claimSharedInstance(root).sameProcess,true)
+ const activate=()=>{
+  const cleanups=[],tools=[];let route
+  const ctx={get:k=>k==='dshHomePath'?(...p)=>join(home,...p):undefined,agents:{list:()=>[]},logger:{info(){},warn(){}},tools:{register(spec){tools.push(spec)}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){if(x.kind==='prefix'&&x.path==='/api/bili-duty')route=x;return {dispose(){}}}},effect:fn=>{const value=fn();if(typeof value==='function')cleanups.push(value);else if(value?.dispose)cleanups.push(()=>value.dispose());return value},settings:{describe(){return []}}}
+  let stopped
+  const stop=()=>stopped??=Promise.allSettled([...cleanups].reverse().map(fn=>{try{return fn()}catch(e){return Promise.reject(e)}}))
+  t.after(stop)
+  apply(ctx,{});assert.equal(typeof route?.handler,'function')
+  const request=async()=>{let status;await route.handler({method:'GET',url:'/api/bili-duty/status',headers:{host:'127.0.0.1:8011',origin:'http://127.0.0.1:8011'},socket:{remoteAddress:'127.0.0.1'}},{writeHead(code){status=code},end(){}},{principal:{kind:'owner'}});return status}
+  return {stop,request,tools}
+ }
+ const a=activate(),before=JSON.parse(readFileSync(file,'utf8'))
+ assert.equal(await a.request(),200);assert.equal(claimSharedInstance(root).sameProcess,true)
+ const results=await a.stop()
+ assert.ok(results.some(row=>row.status==='fulfilled'&&row.value?.released===true),JSON.stringify(results))
+ assert.equal(await a.request(),503,'late old management handler is fenced')
+ assert.equal(existsSync(file),false)
+ const b=activate(),after=JSON.parse(readFileSync(file,'utf8'))
+ assert.equal(before.pid,after.pid);assert.notEqual(before.token,after.token)
+ assert.equal(await b.request(),200);await a.stop();assert.equal(JSON.parse(readFileSync(file,'utf8')).token,after.token)
+ assert.equal((await a.tools.find(x=>x.name==='bili_whoami').execute({},{})).blocked,true)
+ assert.ok((await b.stop()).some(row=>row.status==='fulfilled'&&row.value?.released===true));assert.equal(existsSync(file),false)
 })
