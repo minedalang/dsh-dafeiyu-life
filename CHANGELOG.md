@@ -1,3 +1,10 @@
+## [2.8.5] · 插件热更新与共享实例锁修复
+
+- 修复正常卸载后旧实例继续持有共享锁的问题；主要清理在既有 15 秒窗口内完成后，精确释放原所有者锁，允许新实例重新激活。超时、停止失败及不完整初始化保留原保护，不按同 PID 强抢。
+- 管理/Session 入口及周期工作停止准入；等待已登记的在途请求、互动/桥接、模型与子进程等主要清理，原数据事务、账号隔离、授权、未知外发结果和总开关持久值不变。
+- 保留 2.8.4 的内置更新器与主 Session 自动长度管理。旧版首次升级推荐完全退出共享宿主后按实际 Profile 从 npm 安装；同版 Desktop 换锁已实机观察，跨版本 Market 不冒充已验证。
+- 不引入原记忆重构，后续迁至 2.8.6。详见 [共享实例生命周期](docs/architecture/2.8.5-hotfix-instance-lifecycle.md)、[Life 架构图](docs/architecture/life-system-current-view.md) 和 [发布清单](docs/release/2.8.5-release-checklist.md)。
+
 ## 2.8.5-rc.1 · 紧急 Hotfix 实机候选
 
 - 维护者已在真实 DSH Desktop 报告 dev.5 的 `PASS_LOCK_RELOAD`：同 PID 禁用释放、重新启用换锁。原资料与实际运行版本仍须单独核验。
