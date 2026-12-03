@@ -1,6 +1,6 @@
 # 发布说明与升级资料
 
-> 当前源码：2.8.6-dev.7（合并基线，dev.8 尚未实施）；最近正式版 2.8.5，实际发行以渠道为准。
+> 当前源码：2.8.6-dev.9（dev.8 已接生产分流，dev.9 正在实施；真实宿主待验）；最近正式版 2.8.5，实际发行以渠道为准。
 
 **2.8.6 开发中（releaseReady:false）：** [20 dev 实施计划](../architecture/2.8.5-life-memory-execution-plan.md) · [开发台账](2.8.5-development-debt.md) · [正式版验收清单](2.8.6-release-checklist.md)。
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,readFileSync,readdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {PRIVATE_CONVERSATION_MAX_SEGMENTS} from '../lib/private-conversation-limits.mjs'
 import {createMainSessionSource} from '../lib/main-session-source.mjs'
 import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
 import {createLongTermMemory} from '../lib/long-term-memory.mjs'
@@ -153,11 +154,11 @@ test('dev.9 consumer reads a real observed turn and carries original self-experi
  assert.equal((await consumer.tick()).skipped,'no-new-turn');assert.equal(calls,1);source.stop()
 })
 test('dev.9 empty result is a valid autonomous decision, invalid evidence and stale model output never write',async()=>{
- for(const scenario of ['empty','wrong-evidence','oversize-summary','account-ABA','new-turn','unavailable']){
+ for(const scenario of ['empty','wrong-evidence','oversize-summary','account-ABA','gap','unavailable']){
   const {h,p,source}=fixture(),ids=observedConversation(h);let calls=0,writes=0
   const consumer=createMainSessionExperienceConsumer({source,logger:{warn(){}},invokeModel:async()=>{
    calls++;if(scenario==='account-ABA')p.epoch+=2
-   if(scenario==='new-turn')observedConversation(h)
+   if(scenario==='gap'){h.session.seq++;source.refresh()}
    if(scenario==='unavailable')throw Error('provider-failure-with-private-body')
    const row={kind:'mutual',text:scenario==='oversize-summary'?'自主经历'.repeat(70):autoSummary,evidence:scenario==='wrong-evidence'?[ids[0],'foreign']:ids}
    return JSON.stringify({experiences:scenario==='empty'?[]:[row]})
@@ -192,4 +193,50 @@ test('dev.9 sensitive or over-envelope turn never calls the configured model',as
   assert.equal((await worker.tick()).mainSession.skipped,'no-new-turn');assert.equal(calls,1)
   const index=readFileSync(new URL('../index.js',import.meta.url),'utf8');assert.match(index,/onIdle:\(\)=>mainSessionExperienceConsumer\?\.tick\(\)/);assert.match(index,/remember:input=>longTermMemory\.rememberCompletedExperience\(input\)/)
  }finally{await worker.closeAndWait();source.stop();memory.stop();coordinator.stop();gateway.close();rmSync(root,{recursive:true,force:true})}
+})
+
+// Unique real host message IDs and a current surface containing all retained turns.
+function appendConversation(h,rows,id){
+ h.begin();const u=h.user('owner-'+id);h.step();const a=h.assistant('reply-'+id);h.end('completed')
+ rows.push({...u.data,content:[{type:'text',text:'主人分享关于星空观测的想法 '+id}]},{...a.data.message,content:[{type:'text',text:'我认真讨论了星空观测方法 '+id}]})
+ h.session.deriveMessages=()=>rows
+ return [String(u.seq),String(a.seq)]
+}
+test('dev.9 pending references survive fast completed turns and a new turn during the model; exact source is consumed once in order',async()=>{
+ const {h,source}=fixture(),rows=[],first=appendConversation(h,rows,'one'),second=appendConversation(h,rows,'two'),saved=[];let calls=0,third
+ const consumer=createMainSessionExperienceConsumer({source,invokeModel:async prompt=>{
+  const ids=[first,second,third][calls++];assert.match(prompt,new RegExp('"id":"'+ids[0]+'"'));assert.doesNotMatch(prompt,/owner-one|reply-one|owner-two|reply-two/)
+  if(calls===1)third=appendConversation(h,rows,'three')
+  return JSON.stringify({experiences:[{kind:'mutual',text:autoSummary,evidence:ids,memory_kind:'learning'}]})
+ },remember:async input=>{assert.equal(input.isCurrent(),true);saved.push(input.source.messageId);return {admitted:true}}})
+ assert.equal(source.status().pendingCompletedTurns,2)
+ for(let i=0;i<3;i++)assert.equal((await consumer.tick()).admitted,1)
+ assert.deepEqual(saved,['owner-one','owner-two','owner-three']);assert.equal(source.status().pendingCompletedTurns,0);assert.equal((await consumer.tick()).skipped,'no-new-turn');assert.equal(calls,3);source.stop()
+})
+test('dev.9 temporary host read failure keeps the head; missing exact messages are not rebuilt and the following turn can proceed',async()=>{
+ const {h,source}=fixture(),rows=[],first=appendConversation(h,rows,'one'),second=appendConversation(h,rows,'two');let calls=0
+ const consumer=createMainSessionExperienceConsumer({source,invokeModel:async()=>{calls++;return JSON.stringify({experiences:[{kind:'mutual',text:autoSummary,evidence:second}]})},remember:async input=>{assert.equal(input.source.messageId,'owner-two');return {admitted:true}}})
+ h.session.deriveMessages=async()=>{throw Error('unavailable')};assert.equal((await consumer.tick()).reason,'host-read-unavailable');assert.equal(source.status().pendingCompletedTurns,2)
+ h.session.deriveMessages=()=>rows.slice(2);assert.equal((await consumer.tick()).reason,'source-unavailable');assert.equal(source.status().pendingCompletedTurns,1);assert.equal(calls,0)
+ assert.equal((await consumer.tick()).admitted,1);assert.equal(calls,1);source.stop()
+})
+test('dev.9 pending reference limit reuses the private segment ceiling, overflow and gaps are not settlement and scope changes clear pending',async()=>{
+ const {h,p,source}=fixture(),rows=[]
+ appendConversation(h,rows,'first');const first=source.nextPendingTurn()
+ for(let i=1;i<=PRIVATE_CONVERSATION_MAX_SEGMENTS;i++)appendConversation(h,rows,String(i))
+ assert.equal(source.nextPendingTurn(),first);assert.equal(source.status().pendingCompletedTurns,PRIVATE_CONVERSATION_MAX_SEGMENTS);assert.equal(source.status().droppedCompletedTurns,1);assert.equal(source.status().settlement,'not-implemented')
+ assert.equal(source.finishPendingTurn({...first}),false);assert.equal(source.finishPendingTurn(first),true);assert.equal(source.finishPendingTurn(first),false)
+ h.session.seq++;source.refresh();assert.equal(source.status().pendingCompletedTurns,0);assert.equal(source.status().droppedCompletedTurns,PRIVATE_CONVERSATION_MAX_SEGMENTS);assert.equal(source.nextPendingTurn(),null)
+ appendConversation(h,rows,'new');p.epoch+=2;assert.equal(source.nextPendingTurn(),null);source.refresh();assert.equal(source.status().pendingCompletedTurns,0);source.stop()
+})
+
+test('dev.9 edited or compacted source during model extraction cannot write old text',async()=>{
+ for(const change of ['edited','missing']){
+  const {h,source}=fixture(),rows=[],ids=appendConversation(h,rows,'before');let writes=0
+  const consumer=createMainSessionExperienceConsumer({source,invokeModel:async()=>{
+   if(change==='edited')rows[0]={...rows[0],content:[{type:'text',text:'修改后的文字'}]};else rows.shift()
+   return JSON.stringify({experiences:[{kind:'mutual',text:autoSummary,evidence:ids}]})
+  },remember:async()=>{writes++;return {admitted:true}}})
+  const result=await consumer.tick();assert.equal(result.ok,false,change);assert.equal(writes,0);assert.equal(source.status().pendingCompletedTurns,0);source.stop()
+ }
 })
