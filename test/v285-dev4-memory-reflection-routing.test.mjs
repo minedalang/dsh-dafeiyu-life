@@ -30,17 +30,18 @@ function setup(){
   mainSessionMemoryModelProvider:'recall-provider',mainSessionMemoryModelId:'recall-model',mainSessionMemoryReasoningEffort:'low',
   interactionModelProvider:'chat-provider',interactionModelId:'chat-model'}
  const requests=[],tasks=[],journal=[],lanes=[]
- let standalone=false,verified=true,current=true,epoch=1,answer=()=>'{"experiences":[]}',fail=false
+ let standalone=false,verified=true,current=true,epoch=1,mode='autonomous-life',tag='0123456789abcdef',account={blocked:false},automaticMemory=true,maintenance=false,answer=()=>'{"experiences":[]}',fail=false
  const llm={listProviders:()=>['reflect-provider','recall-provider','chat-provider'],async *stream(req){requests.push(req);if(fail)throw Error('fixture provider error');yield {type:'text-delta',text:answer(req)};yield {type:'finish',reason:{kind:'stop'}}}}
  const model=async(native,prompt,custom,maxChars,timeoutMs)=>runHostModelText({llm:native,prompt,custom:withDefaultModelEffort(cfg,custom),maxChars,timeoutMs})
  const deps={instanceWork:createInstanceWork(),cfg,localMemoryReady:()=>true,platformReady:()=>!standalone,standaloneMemoryModelReady:()=>verified,
-  getSessionIntegration:()=>({mode:'autonomous-life',revision:1}),trustedLifeAccountTag:()=> '0123456789abcdef',accountBinding:{generation:()=>epoch},automaticSession:{current:()=>current},sessionIntegrationPaused:()=>Error('session-integration-paused'),
+  getSessionIntegration:()=>({mode,revision:1}),trustedLifeAccountTag:()=>tag,accountBinding:{generation:()=>epoch,status:()=>account},sessionIntegration:{getCapabilities:()=>({automaticMemory})},integrationAvailable:()=>mode!=='unavailable',semanticRuntimeClosing:false,disasterPending:()=>maintenance,migrationPending:()=>false,automaticSession:{current:()=>current},sessionIntegrationPaused:()=>Error('session-integration-paused'),
   lifeResourceScheduler:{run:async(opt,work)=>{lanes.push(opt.lane);return work()},runOwnerMemory:async(work)=>{lanes.push('owner-memory');return work()}},lifeSocialScope:{getStore:()=>null},
   modelInvocationJournal:{record:r=>journal.push(r)},refreshCfg:()=>{},hostModel:()=>llm,hostText:model,hostSelection:()=>({}),runHostModelText,withDefaultModelEffort,boundedText:(s,n)=>s.slice(0,n),recordModelTask:(_dir,task)=>tasks.push(task),stateDir:'fixture'}
  const code=slice('  function reflectionModelConfig(', '  function headlessSelection(')+slice('  async function invokeMemoryPrompt(', '  const replyIdentityContext =')
  const reflect=callback('lifeReflection = createLifeReflection({','  lifeReflection.start()'),extract=callback('privateConversationExperiences=createPrivateConversationExperiences({','  privateConversationExperiences.start()'),consolidate=callback('memoryConsolidator=createMemoryConsolidator({','  const consolidationTimer=')
- const router=new Function(...Object.keys(deps),code+`\nreturn {reflect:${reflect},extract:${extract},consolidate:${consolidate},recall:invokeMemoryPrompt}`)(...Object.values(deps))
- return {cfg,requests,tasks,journal,lanes,router,setStandalone:v=>standalone=v,setVerified:v=>verified=v,setCurrent:v=>current=v,setAnswer:v=>answer=v,setFail:v=>fail=v,changeEpoch:()=>epoch++}
+ const independentScope=slice('    getIndependentMainSessionScope:()=>{','    onIndependentIdle:').trim().replace(/^getIndependentMainSessionScope:/,'').replace(/,$/,'')
+ const router=new Function(...Object.keys(deps),code+`\nreturn {independentScope:${independentScope},reflect:${reflect},extract:${extract},consolidate:${consolidate},recall:invokeMemoryPrompt}`)(...Object.values(deps))
+ return {cfg,requests,tasks,journal,lanes,router,setStandalone:v=>standalone=v,setVerified:v=>verified=v,setCurrent:v=>current=v,setAnswer:v=>answer=v,setFail:v=>fail=v,changeEpoch:()=>epoch++,setMode:v=>mode=v,setAccount:(t,a)=>{tag=t;account=a},setAutomaticMemory:v=>automaticMemory=v,setMaintenance:v=>maintenance=v}
 }
 
 test('reflection, private extraction and platform consolidation use the configured reflection model; retrieval remains separate',async()=>{
@@ -110,3 +111,22 @@ for(const [eol,newline] of [['LF','\n'],['CRLF','\r\n']]){
   assert.deepEqual(yml,[])
  })
 }
+
+
+test('dev.9 independent production scope allows verified local memory but cannot grant platform or maintenance access',async()=>{
+ const s=setup();const scope=s.router.independentScope
+ assert.equal(scope(),null)
+ s.setStandalone(true);s.setMode('memory-foundation');s.setAccount('',{blocked:true,reason:'unbound'});const initial=scope();assert.ok(initial)
+ const isCurrent=()=>scope()===initial
+ await s.router.recall('owner only',100,{consolidation:true,isCurrent})
+ assert.deepEqual(s.lanes,['owner-memory']);assert.equal(s.requests[0].model,'recall-model');assert.equal(s.requests[0].tools.length,0)
+ s.setAnswer(()=>{s.changeEpoch();return '{"experiences":[]}'});await assert.rejects(s.router.recall('scope changed',100,{consolidation:true,isCurrent}),/session-integration-paused/)
+ s.setVerified(false);assert.equal(scope(),null);s.setVerified(true)
+ s.setMaintenance(true);assert.equal(scope(),null);s.setMaintenance(false)
+ s.setAutomaticMemory(false);assert.equal(scope(),null);s.setAutomaticMemory(true)
+ s.cfg.masterEnabled=false;assert.equal(scope(),null);s.cfg.masterEnabled=true
+ s.setAccount('',{blocked:true,reason:'mismatch'});assert.equal(scope(),null)
+ s.setAccount('0123456789abcdef',{blocked:false});s.setStandalone(false);s.setAnswer(()=>'{"experiences":[]}');assert.ok(scope())
+ await s.router.recall('platform configured memory only',100,{consolidation:true,isCurrent:()=>Boolean(scope())});assert.equal(s.requests.at(-1).model,'reflect-model')
+ s.setMode('autonomous-life');assert.equal(scope(),null)
+})

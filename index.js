@@ -5923,12 +5923,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     if(!localMemoryReady()||platformReady()||cfg.mainSessionMemorySemanticEnabled!==true)return false
     try{headlessSync.assertReady(headlessSelection('memory'));return Boolean((cfg.mainSessionMemoryModelProvider||cfg.pluginDefaultModelProvider)&&(cfg.mainSessionMemoryModelId||cfg.pluginDefaultModelId))}catch{return false}
   }
-  async function invokeMemoryPrompt(promptText,maxChars=4200,{consolidation=false}={}) {
+  async function invokeMemoryPrompt(promptText,maxChars=4200,{consolidation=false,isCurrent=()=>true}={}) {
     const start=Date.now(),expectedScope=trustedLifeAccountTag(),mode=getSessionIntegration(),epoch=accountBinding.generation()
     const standalone=localMemoryReady()&&!platformReady()
     const route=consolidation&&!standalone?'reflection':'memory'
     const selected=()=>route==='reflection'?reflectionModelConfig():{provider:cfg.mainSessionMemoryModelProvider||cfg.pluginDefaultModelProvider,model:cfg.mainSessionMemoryModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.mainSessionMemoryReasoningEffort}
-    const stillCurrent=()=>{const p=getSessionIntegration();return p.mode===mode.mode&&p.revision===mode.revision&&accountBinding.generation()===epoch&&automaticSession.current()}
+    const stillCurrent=()=>{const p=getSessionIntegration();return p.mode===mode.mode&&p.revision===mode.revision&&accountBinding.generation()===epoch&&automaticSession.current()&&isCurrent()}
     const work=()=>{if(!stillCurrent()||standalone&&!standaloneMemoryModelReady())throw sessionIntegrationPaused();return invokeMemoryPromptRaw(promptText,maxChars,{standalone,route})}
     try{const output=standalone?await lifeResourceScheduler.runOwnerMemory(work,{waitMs:20_000}):await lifeResourceScheduler.run({lane:'background',resources:{model:1},waitMs:20_000},work)
       if(!stillCurrent())throw sessionIntegrationPaused()
@@ -8033,6 +8033,17 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     invokeModel:(prompt,maxChars)=>invokeInteractionPrompt(prompt,maxChars,{modelRoute:'reflection'}),
     recordEvents:(events,options)=>lifeMemoryCoordinator.recordEvents(events,options),
     onIdle:()=>mainSessionExperienceConsumer?.tick(),
+    getIndependentMainSessionScope:()=>{
+      refreshCfg()
+      const policy=getSessionIntegration(),caps=sessionIntegration.getCapabilities(),account=accountBinding.status(),tag=trustedLifeAccountTag()
+      if(instanceWork.isClosed()||cfg.masterEnabled!==true||cfg.mainSessionMemoryEnabled!==true||cfg.mainSessionMemorySemanticEnabled!==true||caps?.automaticMemory!==true||!integrationAvailable()||semanticRuntimeClosing||disasterPending()||migrationPending()||!(account.blocked===false&&Boolean(tag)||account.reason==='unbound'&&!tag))return null
+      const standalone=!platformReady()
+      // A disabled autonomous capability may still use the existing memory
+      // model. A temporarily paused autonomous platform must not bypass its gate.
+      if(standalone?!standaloneMemoryModelReady():policy.mode!=='memory-foundation'||!tag||!reflectionModelConfig().provider||!reflectionModelConfig().model)return null
+      return JSON.stringify([policy.mode,policy.revision,accountBinding.generation(),tag,standalone])
+    },
+    onIndependentIdle:isCurrent=>mainSessionExperienceConsumer?.tick({isCurrent,invokeModel:(prompt,maxChars)=>invokeMemoryPrompt(prompt,maxChars,{consolidation:true,isCurrent})}),
     logger:{warn:m=>log('私密经历整理：'+m),info:m=>log(m)},
   })
   privateConversationExperiences.start()
