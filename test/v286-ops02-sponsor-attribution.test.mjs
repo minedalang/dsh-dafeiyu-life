@@ -8,6 +8,8 @@ const url='https://ifdian.net/a/minedalang'
 
 test('自愿支持入口仅在原生设置页致谢之前，默认折叠，保留所有开源署名和外链',()=>{
   const about=client.slice(client.indexOf("h('section', { 'data-bd-sec': '', 'data-bd-group': 'daily', 'data-bd-about'"))
+  assert.match(about,/aria-label':'开源信息'/)
+  assert.equal((about.match(/data-bd-credit-tone/g)||[]).length,4)
   const start=about.indexOf("h('details', {'data-bd-about-support':''}")
   const end=about.indexOf("'开源来源与致谢'")
   assert.ok(start>=0 && end>start)

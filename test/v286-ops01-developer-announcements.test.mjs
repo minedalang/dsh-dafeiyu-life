@@ -47,7 +47,7 @@ test('network errors, HTTP errors, invalid UTF-8, bad schema, malformed ranges, 
  const bad=[()=>{throw Error('offline')},()=>new Response('not found',{status:404}),()=>new Response('{oops'),()=>new Response(Uint8Array.from([255])),()=>json({schema:2,notices:[]}),()=>json(doc(notice({affectedVersions:{lt:'latest'}}))),()=>json(doc(notice({affectedVersions:{bad:'2.8.6'}}))),()=>json(doc(notice({detailUrl:'javascript:alert(1)'}))),()=>json(doc(notice({detailUrl:'https://github.com.evil.test/minedalang/dsh-dafeiyu-life/'}))),()=>json(doc(notice({detailUrl:'https://github.com/minedalang/dsh-dafeiyu-life/../../other/repo'}))),()=>json(doc(notice(),notice())),()=>new Response('x',{headers:{'content-length':'65537'}}),()=>new Response('x'.repeat(65537))]
  for(const make of bad){reply=make;t+=1;const stale=await service.read({refresh:true});assert.equal(stale.state,'stale');assert.equal(stale.checkedAt,first.checkedAt);assert.deepEqual(stale.notices,first.notices)}
  reply=()=>json(doc(notice({title:'恢复'})));assert.equal((await service.read({refresh:true})).notices[0].title,'恢复')
- const cold=createEmergencyAnnouncements({version:'2.8.6',fetchImpl:async()=>{throw Error('offline')}});assert.deepEqual(await cold.read(),{ok:true,state:'unknown',checkedAt:null,notices:[]})
+ const cold=createEmergencyAnnouncements({version:'2.8.6',fetchImpl:async()=>{throw Error('offline')}});const unknown=await cold.read();assert.equal(unknown.state,'unknown');assert.equal(unknown.checkedAt,null);assert.deepEqual(unknown.notices,[]);assert.deepEqual(unknown.diagnostics.failure,{kind:'network'});assert.equal(unknown.diagnostics.total,null)
 })
 
 test('shutdown aborts the real request signal and settles; later reads never restart the network',async()=>{
@@ -83,8 +83,8 @@ test('native settings announcement refresh is scoped to component lifetime and v
  const requests=[],updates=[];let cleanup,timer=null,listener=null
  const document={hidden:false,addEventListener(name,fn){assert.equal(name,'visibilitychange');listener=fn},removeEventListener(name,fn){assert.equal(listener,fn);listener=null}}
  const React={useState:init=>[init,v=>updates.push(v)],useRef:()=>({current:null}),useEffect:fn=>{cleanup=fn()}}
- const component=runInNewContext(segment+'\nDeveloperAnnouncements',{React,document,AbortController,setTimeout(fn,ms){assert.equal(ms,600000);timer=fn;return 1},clearTimeout(){timer=null},jget:(path,signal)=>new Promise(resolve=>requests.push({path,signal,resolve}))})
- assert.equal(component(),null);assert.equal(requests.length,1);assert.equal(requests[0].path,'/announcements')
+ const component=runInNewContext(segment+'\nDeveloperAnnouncements',{React,document,AbortController,h:(tag,props,...children)=>({tag,props,children}),setTimeout(fn,ms){assert.equal(ms,600000);timer=fn;return 1},clearTimeout(){timer=null},jget:(path,signal)=>new Promise(resolve=>requests.push({path,signal,resolve}))})
+ assert.equal(component().props['data-bd-announcement-check'],'');assert.equal(requests.length,1);assert.equal(requests[0].path,'/announcements')
  requests[0].resolve({ok:true,state:'fresh',notices:[]});await nextTick();assert.equal(typeof timer,'function')
  document.hidden=true;listener();assert.equal(timer,null);document.hidden=false;listener();assert.equal(requests.length,2)
  document.hidden=true;listener();assert.equal(requests[1].signal.aborted,true);document.hidden=false;listener();assert.equal(requests.length,3)
@@ -111,8 +111,8 @@ test('retained but hidden settings DOM cancels polling, reopening resumes withou
  const root={getClientRects:()=>shown?[{}]:[],checkVisibility:()=>shown}
  const document={hidden:false,addEventListener(){},removeEventListener(){}}
  const React={useState:init=>[init,()=>{}],useRef:()=>({current:null}),useEffect:fn=>{cleanup=fn()}}
- const component=runInNewContext(segment+'\nDeveloperAnnouncements',{React,document,AbortController,IntersectionObserver:class{constructor(fn){callback=fn}observe(target){assert.equal(target,root)}disconnect(){disconnected=true}},setTimeout(fn){timer=fn;return 1},clearTimeout(){timer=null},jget:(path,signal)=>new Promise(resolve=>requests.push({path,signal,resolve}))})
- assert.equal(component({pageRef:{current:root}}),null);assert.equal(requests.length,0)
+ const component=runInNewContext(segment+'\nDeveloperAnnouncements',{React,document,AbortController,h:(tag,props,...children)=>({tag,props,children}),IntersectionObserver:class{constructor(fn){callback=fn}observe(target){assert.equal(target,root)}disconnect(){disconnected=true}},setTimeout(fn){timer=fn;return 1},clearTimeout(){timer=null},jget:(path,signal)=>new Promise(resolve=>requests.push({path,signal,resolve}))})
+ assert.equal(component({pageRef:{current:root}}).props['data-bd-announcement-check'],'');assert.equal(requests.length,0)
  shown=true;callback();assert.equal(requests.length,1);shown=false;callback();assert.equal(requests[0].signal.aborted,true);assert.equal(timer,null)
  shown=true;callback();assert.equal(requests.length,2);requests[1].resolve({ok:true,state:'fresh',notices:[]});await nextTick();assert.equal(typeof timer,'function');cleanup();assert.equal(disconnected,true);assert.equal(timer,null)
 })
@@ -137,7 +137,7 @@ test('settings local expiry timer reprojects cached notices without requests, st
  const requests=[],timers=new Map();let cleanup,listener,latest,t=now,seq=0
  const document={hidden:false,addEventListener(_name,fn){listener=fn},removeEventListener(){listener=null}}
  const React={useState:init=>[init,v=>{if(v&&Array.isArray(v.notices))latest=v}],useRef:()=>({current:null}),useEffect:fn=>{cleanup=fn()}}
- const component=runInNewContext(segment+'\nDeveloperAnnouncements',{React,document,AbortController,Date:class extends Date{static now(){return t}},setTimeout(fn,ms){timers.set(++seq,{fn,ms});return seq},clearTimeout(id){timers.delete(id)},jget:(path,signal)=>new Promise((resolve,reject)=>requests.push({path,signal,resolve,reject}))})
+ const component=runInNewContext(segment+'\nDeveloperAnnouncements',{React,document,AbortController,h:(tag,props,...children)=>({tag,props,children}),Date:class extends Date{static now(){return t}},setTimeout(fn,ms){timers.set(++seq,{fn,ms});return seq},clearTimeout(id){timers.delete(id)},jget:(path,signal)=>new Promise((resolve,reject)=>requests.push({path,signal,resolve,reject}))})
  const delays=()=>[...timers.values()].map(x=>x.ms).sort((a,b)=>a-b)
  const fire=ms=>{const found=[...timers].find(([,x])=>x.ms===ms);assert.ok(found,`timer ${ms} missing`);timers.delete(found[0]);found[1].fn()}
  const result=(...notices)=>({ok:true,state:'fresh',notices})
@@ -167,4 +167,39 @@ test('offline maintainer validator accepts shipped seed and examples, rejects ma
   const result=validate(path);assert.equal(result.status,1);assert.match(result.stderr,/invalid announcement date/)
   writeFileSync(path,Buffer.alloc(65537,32));assert.equal(validate(path).status,1)
  }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('reported announcement matches dev.7; a cached empty response can be refreshed, diagnostics distinguish expiry and version',async()=>{
+ const reported={id:'notice-20261203092111271-yqpln',title:'测试1',body:'测试2',severity:'urgent',affectedVersions:{gte:'2.8.6-dev.1',lt:'2.8.6-dev.20'},publishedAt:'2026-12-03T17:22:18.161+08:00',expiresAt:'2026-12-04T17:22:18.161+08:00'}
+ let t=Date.parse(reported.publishedAt),reply=()=>json(doc()),calls=0
+ const fetchImpl=async()=>{calls++;return reply()}
+ const service=createEmergencyAnnouncements({version:'2.8.6-dev.7',now:()=>t,fetchImpl})
+ assert.equal((await service.read()).diagnostics.total,0)
+ reply=()=>json(doc(reported));assert.deepEqual((await service.read()).notices,[]);assert.equal(calls,1)
+ const found=await service.read({refresh:true});assert.equal(calls,2);assert.equal(found.notices[0].title,'测试1');assert.equal(found.diagnostics.version,'2.8.6-dev.7');assert.equal(found.diagnostics.versionMatched,1);assert.equal(found.diagnostics.expired,0)
+ const stable=createEmergencyAnnouncements({version:'2.8.6',now:()=>t,fetchImpl});const unmatched=await stable.read();assert.deepEqual(unmatched.notices,[]);assert.equal(unmatched.diagnostics.total,1);assert.equal(unmatched.diagnostics.versionMatched,0)
+ t=Date.parse(reported.expiresAt);const expired=await service.read();assert.deepEqual(expired.notices,[]);assert.equal(expired.diagnostics.expired,1)
+})
+
+test('local diagnostics distinguish HTTP, document, network and invalid version without leaking raw exceptions or remote contents',async()=>{
+ let reply=()=>new Response('private remote body',{status:404})
+ const service=createEmergencyAnnouncements({version:'2.8.6-dev.7',fetchImpl:async()=>reply()})
+ assert.deepEqual((await service.read()).diagnostics.failure,{kind:'http',status:404})
+ reply=()=>new Response('{invalid private body');const bad=await service.read({refresh:true});assert.deepEqual(bad.diagnostics.failure,{kind:'document'});assert.doesNotMatch(JSON.stringify(bad),/private/)
+ reply=()=>{throw Error('private exception')};const offline=await service.read({refresh:true});assert.deepEqual(offline.diagnostics.failure,{kind:'network'});assert.doesNotMatch(JSON.stringify(offline),/private/)
+ const invalid=createEmergencyAnnouncements({version:'',fetchImpl:()=>{assert.fail('invalid loaded version must not fetch')}});assert.deepEqual((await invalid.read()).diagnostics.failure,{kind:'invalid-version'})
+})
+
+
+test('no notice card still offers manual check after an empty response and invokes the existing force-refresh route',async()=>{
+ const source=readFileSync(new URL('../client.js',import.meta.url),'utf8')
+ const segment=source.slice(source.indexOf('    function DeveloperAnnouncements('),source.indexOf('    /* ────────────── 设置页正文'))
+ const requests=[];let cleanup,timer=null
+ const document={hidden:false,addEventListener(){},removeEventListener(){}}
+ const React={useState:init=>[init,()=>{}],useRef:()=>({current:null}),useEffect:fn=>{cleanup=fn()}}
+ const component=runInNewContext(segment+'\nDeveloperAnnouncements',{React,document,AbortController,h:(tag,props,...children)=>({tag,props,children}),setTimeout(fn){timer=fn;return 1},clearTimeout(){timer=null},jget:(path,signal)=>new Promise(resolve=>requests.push({path,signal,resolve}))})
+ const view=component();assert.equal(view.props['data-bd-announcement-check'],'');assert.equal(view.children[0].tag,'button')
+ requests[0].resolve({ok:true,state:'fresh',notices:[]});await nextTick();assert.equal(typeof timer,'function')
+ view.children[0].props.onClick();assert.equal(requests.length,2);assert.equal(requests[1].path,'/announcements?refresh=1');cleanup();assert.equal(requests[1].signal.aborted,true)
 })
