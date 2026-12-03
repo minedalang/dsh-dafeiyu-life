@@ -240,3 +240,34 @@ test('dev.9 edited or compacted source during model extraction cannot write old 
   const result=await consumer.tick();assert.equal(result.ok,false,change);assert.equal(writes,0);assert.equal(source.status().pendingCompletedTurns,0);source.stop()
  }
 })
+
+
+test('dev.9 independent main Session uses the same source queue and real private experience store without a Bilibili account',async()=>{
+ const {h,p,source}=fixture();p.accountTag='';source.refresh()
+ const rows=[],ids=appendConversation(h,rows,'local'),root=mkdtempSync(join(tmpdir(),'fish-independent-experience-')),clock=()=>stamp+60000,logger={warn(){},info(){}}
+ const config=()=>({mainSessionId:'main',mainSessionMemoryEnabled:true,mainSessionMemorySemanticEnabled:true,masterEnabled:true})
+ const integration=()=>({mode:'memory-foundation',revision:p.revision})
+ const gateway=createLifeMemoryGateway({dataDir:root,getAccountTag:()=>p.accountTag,getConfig:config,now:clock,logger})
+ const coordinator=createLifeMemoryCoordinator({dataDir:root,memoryGateway:gateway,lifeReflection:{addEvents:()=>assert.fail('private experience not public reflection')},getAccountTag:()=>p.accountTag,getAccountEpoch:()=>p.epoch,now:clock,logger})
+ const memory=createLongTermMemory({dataDir:root,dshHome:root,defineTool:x=>x,agents:{get:()=>h.agent,list:()=>[h.agent]},getConfig:config,getSessionIntegration:integration,
+  getSessionCapabilities:()=>({persona:false,automaticMemory:true}),captureRecallObservation:()=>({accountTag:p.accountTag,epoch:p.epoch}),writeSelfExperience:(input,current)=>coordinator.recordExperience(input,current),logger})
+ let calls=0,allow=true
+ const consumer=createMainSessionExperienceConsumer({source,invokeModel:()=>assert.fail('platform model forbidden'),remember:input=>memory.rememberCompletedExperience(input),logger})
+ const worker=createPrivateConversationExperiences({dataDir:root,getAccountTag:()=>p.accountTag,getAccountEpoch:()=>p.epoch,getSessionIntegration:integration,now:clock,getConfig:config,
+  getIndependentMainSessionScope:()=>allow?'local-scope':null,invokeModel:()=>assert.fail('DM model forbidden'),recordEvents:()=>assert.fail('DM commit forbidden'),
+  onIndependentIdle:isCurrent=>consumer.tick({isCurrent,invokeModel:async()=>{calls++;return JSON.stringify({experiences:[{kind:'mutual',text:autoSummary,evidence:ids,memory_kind:'learning',importance:.7,tags:['星空']}]})}}),logger})
+ try{
+  allow=false;assert.equal((await worker.tick()).skipped,'session-integration-paused');assert.equal(source.status().pendingCompletedTurns,1);assert.equal(calls,0)
+  allow=true;const result=await worker.tick();assert.equal(result.mainSession?.admitted,1,JSON.stringify(result));assert.equal(calls,1)
+  const episodes=JSON.parse(readFileSync(join(root,'life-memory','episodic.json'),'utf8')).episodes
+  assert.equal(episodes.length,1);assert.equal(episodes[0].visibility,'private-session');assert.equal(episodes[0].accountTag,'');assert.deepEqual(episodes[0].tags,['星空'])
+  assert.equal(source.status().pendingCompletedTurns,0);assert.equal((await worker.tick()).mainSession.skipped,'no-new-turn')
+ }finally{await worker.closeAndWait();source.stop();memory.stop();coordinator.stop();gateway.close();rmSync(root,{recursive:true,force:true})}
+})
+
+test('dev.9 independent readiness revoked during model prevents the write even with the same still-readable source',async()=>{
+ const {h,source}=fixture(),rows=[],ids=appendConversation(h,rows,'revoked');let allowed=true
+ const consumer=createMainSessionExperienceConsumer({source,invokeModel:()=>assert.fail('platform model forbidden'),remember:()=>assert.fail('stale independent write'),logger:{warn(){}}})
+ const result=await consumer.tick({isCurrent:()=>allowed,invokeModel:async()=>{allowed=false;return JSON.stringify({experiences:[{kind:'mutual',text:autoSummary,evidence:ids}]})}})
+ assert.equal(result.ok,false);source.stop()
+})

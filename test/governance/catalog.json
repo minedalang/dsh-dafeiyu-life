@@ -1891,6 +1891,13 @@
       "reason": "Current AGENTS uses concise Chinese Conventional Commits without mandatory dev.N, and retains 3–6 Chinese body bullets. Ordinary commits use Git SHA and do not bump version."
     },
     {
+      "file": "v271-dev67-life-diary-neural-visuals.test.mjs",
+      "oldCheck": "assert.match(guide,/Conventional Commits 英文类型及 scope（如 `fix\\(memory\\): 简短变更概要`）/)",
+      "newCheck": "assert.match(guide,/Conventional Commits 英文类型及 scope，冒号后直接写 `package\\.json` 的完整当前版本号/)",
+      "date": "2026-12-03",
+      "reason": "维护者明确要求 Conventional Commits 标题冒号后标注 package.json 完整版本号；保留中文标题及三至六条正文，同批次不单独升号。"
+    },
+    {
       "file": "dev15-management-navigation.test.mjs",
       "oldCheck": "assert.match(js,/const loadSocial=async\\(\\)=>\\{await Promise\\.all\\(\\[loadSocialFriends\\(\\),loadSocialIntents\\(\\),loadOwnerDmAgentSettings\\(\\),loadCommentSettings\\(\\),renderEmotion\\(\\)\\]\\)\\}/);",
       "newCheck": "assert.match(js,/const loadSocial=async\\(pageScope=null\\)=>\\{pageScope\\?\\.check\\(\\);await Promise\\.all\\(\\[loadSocialFriends\\(pageScope\\),loadSocialIntents\\(pageScope\\),loadOwnerDmAgentSettings\\(pageScope\\),loadCommentSettings\\(pageScope\\),renderEmotion\\(pageScope\\)\\]\\)\\}/);",

@@ -1,8 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
+import {mkdtempSync,readFileSync,rmSync,writeFileSync,mkdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {join,dirname} from 'node:path'
 import {createPrivateConversationExperiences} from '../lib/private-conversation-experiences.mjs'
 import {allowedPath} from '../lib/data-backup.mjs'
 
@@ -340,4 +340,40 @@ test('dev.9 main model slot never holds incoming DM buffer chain; close waits fo
   const close=worker.closeAndWait().then(()=>done=true);await new Promise(r=>setImmediate(r));assert.equal(done,false)
   release();await extraction;await close;assert.equal(done,true)
  }finally{release?.();await worker.closeAndWait();rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('dev.9 independent owner-memory slot does not inspect or process the DM store and shares the original worker lifetime',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'fish-independent-main-'));let local='scope-1',epoch=0,tag='',calls=0,release,started
+ const begun=new Promise(r=>started=r),wait=new Promise(r=>release=r)
+ const worker=createPrivateConversationExperiences({dataDir:dir,getAccountTag:()=>tag,getAccountEpoch:()=>epoch,
+  getSessionIntegration:()=>({mode:'memory-foundation',revision:1}),getIndependentMainSessionScope:()=>local,
+  invokeModel:()=>assert.fail('DM model forbidden'),recordEvents:()=>assert.fail('DM commit forbidden'),onIdle:()=>assert.fail('platform slot forbidden'),
+  onIndependentIdle:async current=>{calls++;assert.equal(current(),true);started();await wait;assert.equal(current(),false);return {ok:false,reason:'source-changed'}},logger:{warn(){},info(){}}})
+ try{
+  // A corrupt DM buffer must not even be read by an independent Session job.
+  mkdirSync(dirname(worker.file),{recursive:true});writeFileSync(worker.file,'not-json')
+  const running=worker.tick();await begun
+  assert.equal((await worker.tick()).skipped,'main-session-extraction-in-flight');assert.equal(calls,1)
+  epoch++;local='scope-2';let closed=false;const stopping=worker.closeAndWait().then(()=>closed=true)
+  await new Promise(r=>setImmediate(r));assert.equal(closed,false);release()
+  assert.equal((await running).mainSession.skipped,'session-integration-paused');await stopping;assert.equal(closed,true)
+  assert.equal((await worker.tick()).skipped,'session-integration-paused');assert.equal(calls,1);assert.equal(readFileSync(worker.file,'utf8'),'not-json')
+ }finally{release?.();await worker.closeAndWait();rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev.9 missing independent readiness leaves the original automatic worker paused',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'fish-independent-disabled-'));let key=null,calls=0
+ const worker=createPrivateConversationExperiences({dataDir:dir,getAccountTag:()=>'',getSessionIntegration:()=>({mode:'memory-foundation',revision:1}),
+  getIndependentMainSessionScope:()=>key,onIndependentIdle:async()=>{calls++;return {ok:true,empty:true,admitted:0}},
+  invokeModel:()=>assert.fail('DM model forbidden'),recordEvents:()=>assert.fail('DM commit forbidden'),logger:{warn(){},info(){}}})
+ try{assert.equal((await worker.tick()).skipped,'session-integration-paused');assert.equal(calls,0);key='ready';assert.equal((await worker.tick()).mainSession.empty,true);assert.equal(calls,1)}
+ finally{await worker.closeAndWait();rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('dev.9 independent owner memory is selected even if legacy mode projection is autonomous while the platform is not ready',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'fish-independent-unready-platform-'));let calls=0
+ const worker=createPrivateConversationExperiences({dataDir:dir,getAccountTag:()=>'',getSessionIntegration:()=>({mode:'autonomous-life',revision:1}),getIndependentMainSessionScope:()=> 'verified-local',onIndependentIdle:async()=>{calls++;return {ok:true,empty:true}},runAutomatic:()=>assert.fail('platform dispatch forbidden'),invokeModel:()=>assert.fail('DM model forbidden'),recordEvents:()=>assert.fail('DM commit forbidden'),logger:{warn(){},info(){}}})
+ try{assert.equal((await worker.tick()).mainSession.empty,true);assert.equal(calls,1)}finally{await worker.closeAndWait();rmSync(dir,{recursive:true,force:true})}
 })

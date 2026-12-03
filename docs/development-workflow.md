@@ -17,6 +17,8 @@ git diff --cached --check
 if ((git config --local --get core.hooksPath) -eq '.githooks') { git config --local --unset core.hooksPath }
 ```
 
+提交文案采用 `<type>(<scope>): <version> 中文概要`，如 `feat(memory): 2.8.6-dev.9 接通独立记忆整理`；版本从当前 `package.json` 读取。同一批次内不为文案单独升号，标题后空一行并保留 3～6 条实际变更的中文 `- ` 要点。聊天文案与 `COMMIT_MESSAGE.txt` 保持一致，详见 AGENTS.md。
+
 PR 的原生全量 Node/Python、治理、架构、打包、自检和失败摘要保持；在 GitHub main 分支规则要求 CI 成功后才能合并。影响分析仅用于辅助评审，不代替测试。新增测试的删除/归档由 CI 基线对比审查。
 
 ## 新开发周期（只做一次）
