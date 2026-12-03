@@ -6,6 +6,28 @@
 
 > **2.8.4 Hotfix：修复检查更新与一键更新，新增主 Session 自动长度管理。** 2.8.3 的更新可能提示完成却仍运行旧版；首次升级至修复版，请先阅读 [2.8.4 升级指南](docs/release/2.8.4-user-upgrade-guide.md)。
 
+> **⚠️ 2.8.4 用户：DSHMarket 更新失败时请手动更新。**
+
+部分用户通过 DSHMarket 热更新时可能遇到“共享资料已被其他大肥鱼实例占用”或“更新前的构建未能验证恢复”的提示。正常使用中的 2.8.4 不必因此卸载。遇到更新失败，请先保存工作，**完全退出 DSH（Desktop 包括系统托盘，Web 请停止服务；同时退出使用同一资料目录的其他 DSH 实例）**，然后打开系统终端（PowerShell 等），按实际使用的版本选择下面一条命令：
+
+**DSH Desktop：**
+
+```powershell
+dsh plugin --profile desktop add github:minedalang/dsh-dafeiyu-life
+```
+
+**DSH Web：**
+
+```powershell
+dsh plugin --profile web add github:minedalang/dsh-dafeiyu-life
+```
+
+自定义 Profile 请替换为实际名称。只执行对应的命令，不要同时运行多个更新。以上命令安装 GitHub 默认分支当前提供的版本（不指定 `#dev`）；修复版尚未发布时可能仍安装到 2.8.4，不能据此认为热更新故障已修复。命令成功后重新启动原 DSH，进入设置 → 大肥鱼，确认实际运行版本及原有记忆、配置正常。无需卸载插件、清空资料或手动删除锁文件。
+
+若 Desktop 提示 CLI 不支持该 Profile，请使用支持 Desktop 插件管理的宿主版本与其自带的 `dsh` 命令；不要改用 Web Profile 来更新 Desktop。仍无法更新时可通过 [GitHub Issues](https://github.com/minedalang/dsh-dafeiyu-life/issues) 联系维护者。
+
+热更新兼容修复正在优先处理中。[完整升级指南](docs/release/2.8.4-user-upgrade-guide.md#dshmarket-热更新冲突)。
+
 🎉 **已收录 [DSHMarket 插件市场](https://dshmarket.com/zh/)**。在 `dshmarket` 搜索 **`dsh-dafeiyu-life`**（大肥鱼 · DSH 生活系统）即可找到本项目。市场版本以实际索引为准。
 
 [![npm 版本](https://img.shields.io/npm/v/dsh-dafeiyu-life?label=npm)](https://www.npmjs.com/package/dsh-dafeiyu-life) [![npm 月下载](https://img.shields.io/npm/dm/dsh-dafeiyu-life)](https://www.npmjs.com/package/dsh-dafeiyu-life) [![npm 年下载](https://img.shields.io/npm/dy/dsh-dafeiyu-life)](https://www.npmjs.com/package/dsh-dafeiyu-life)
