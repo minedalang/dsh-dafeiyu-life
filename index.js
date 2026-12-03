@@ -7459,6 +7459,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     interactionScheduler.start()
     log(`大肥鱼 ${myVersion()} 统一互动后台已启动（私信/评论共用调度与 AI 生成队列，按当前权限运行）`)
   } catch (e) { log('统一互动后台启动失败：' + String(e?.message ?? e)) }
+  instanceShutdown.register('interaction-scheduler',()=>interactionScheduler.closeAndWait())
+  instanceShutdown.register('interaction-batcher',()=>interactionBatcher.closeAndWait())
   ctx.effect(() => () => {interactionScheduler.stop();interactionBatcher.stop()}, 'bili-duty: Plus 统一互动')
 
   // ⭐ 2.0.4：插件被卸载/宿主退出时，把还在跑的那一轮一起收掉（以前它会变孤儿进程）
@@ -8036,7 +8038,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   instanceShutdown.register('memory-outbox-snapshot',async()=>{
     const queues=[socialInteractionCoordinator,lifeMemoryCoordinator]
     queues.forEach(queue=>queue.stop())
-    await Promise.all([instanceWork.closeAndWait(),automaticSession.closeAndWait()])
+    await Promise.all([instanceWork.closeAndWait(),automaticSession.closeAndWait(),interactionScheduler.closeAndWait(),interactionBatcher.closeAndWait(),mainSessionBridge.closeAndWait(),lifeVideoActionBridge.closeAndWait()])
     await Promise.all([privateConversationExperiences,lifeReflection,emotionRecall,dailyDynamic,memeLearning].map(worker=>worker.closeAndWait()))
     for(const queue of queues)await queue.stopAndWaitCurrent()
     return true
@@ -8322,6 +8324,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     }),
   })
   void lifeVideoActionBridge.start().catch(error=>log('Life 视频自主动作授权服务无法启动，将禁止自主写入：'+String(error?.message||error).slice(0,130)))
+  instanceShutdown.register('video-action-bridge',()=>lifeVideoActionBridge.closeAndWait())
   ctx.effect(()=>()=>lifeVideoActionBridge?.stop(),'bili-duty: 视频 Agent Life 意愿写入网关')
   // Single evidence boundary shared by Life planning and explicit no-model diagnostics.
   // Neither path bypasses account/read budgets or claims that metadata was watched.
@@ -9180,6 +9183,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     logger: {warn:(m)=>log('⚠️ '+m),info:(m)=>log(m)},
   })
   mainSessionBridge.start()
+  instanceShutdown.register('main-session-bridge',()=>{mainSessionCompactor.stop();return mainSessionBridge.closeAndWait()})
   ctx.effect(() => () => { mainSessionCompactor.stop(); mainSessionBridge.stop() }, 'bili-duty: 主 Session 记忆桥')
   // 情绪触发自主回忆独立于自主待办：主人分别授权主 Session 和 B站私信。
   // 决策模型没有写入工具；实际发送只能通过这里固定的主人目标和宿主 Session。

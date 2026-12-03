@@ -1,4 +1,4 @@
-# 2.8.5 Hotfix dev.3 现行入口
+# 2.8.5 Hotfix dev.4 现行入口
 
 [共享实例安全停机与在途任务结算](2.8.5-hotfix-instance-lifecycle.md)：部分生产路径已接入；生产未 seal，热交接仍未开放。
 
