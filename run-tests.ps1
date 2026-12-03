@@ -1,7 +1,14 @@
 ﻿#requires -Version 5.1
-param([ValidateSet('quick','full','legacy')][string]$Mode = 'quick')
-# The ordinary double-click run is an explicit CURRENT-RELEASE quick gate.
-# run-tests.bat full performs the exhaustive historical audit.
+param(
+    [ValidateSet('quick','regression','full','legacy')][string]$Mode = 'quick',
+    [string[]]$PythonTests = @()
+)
+# quick = current core; regression = all current Node + selected Python;
+# full = all maintained Node and Python. Legacy snapshots remain separate.
+if ($Mode -ne 'regression' -and $PythonTests.Count -gt 0) {
+    Write-Host '-PythonTests 仅用于 regression；full 始终发现全部 Python 测试。' -ForegroundColor Red
+    exit 2
+}
 $ErrorActionPreference = "Continue"
 Set-Location -LiteralPath $PSScriptRoot
 $script:VerboseOutput = $env:DAFEIYU_TEST_VERBOSE -eq '1'
@@ -39,7 +46,7 @@ try {
     $OutputEncoding = $utf8
 } catch { Write-Host '终端 UTF-8 初始化失败，详细文件仍会保存。' -ForegroundColor Yellow }
 
-$stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+$stamp = (Get-Date -Format "yyyyMMdd-HHmmss-fff") + "-$PID"
 $logPath = Join-Path $env:TEMP "dsh-bili-scroll-plus-tests-$stamp.log"
 $script:Results = @()
 # Always preserve the native TAP/traceback output, not only batch exit codes.
@@ -76,13 +83,17 @@ function Invoke-NativeStep {
     $detailPath = Join-Path $script:DetailDir ("step-{0:D2}.tap.log" -f $script:StepNumber)
     $outputLines = New-Object 'System.Collections.Generic.List[string]'
     try {
+        $global:LASTEXITCODE = $null
         & $FilePath @Arguments 2>&1 | ForEach-Object {
             $line = [string]$_
             $outputLines.Add($line)
             if ($script:VerboseOutput) { Write-Host $line }
         }
-        $exitCode = $LASTEXITCODE
-        if ($null -eq $exitCode) { $exitCode = 0 }
+        $exitCode = $global:LASTEXITCODE
+        if ($null -eq $exitCode) {
+            $exitCode = 1
+            $outputLines.Add("native process did not return an exit code")
+        }
     } catch {
         $outputLines.Add("diagnostic-runner-exception: $($_.Exception.Message)")
         Write-Host "执行异常：$($_.Exception.Message)" -ForegroundColor Red
@@ -125,6 +136,8 @@ function Invoke-NativeStep {
 Write-Host "大肥鱼 Plus 自动化测试（$Mode）" -ForegroundColor Cyan
 if ($Mode -eq 'quick') {
     Write-Host '当前版本核心回归：不会执行全部历史断言；正式发布必须另外执行 full。' -ForegroundColor Yellow
+} elseif ($Mode -eq 'regression') {
+    Write-Host '阶段回归：全部现行 Node + 必需及指定 Python 专项；不是正式版双全量验收。' -ForegroundColor Yellow
 } elseif ($Mode -eq 'legacy') {
     Write-Host '历史发行快照审计：预期部分旧版断言不适用于当前版本，不代表当前版验收。' -ForegroundColor Yellow
 }
@@ -143,6 +156,25 @@ if (-not $nodeCommand) {
 }
 $nodePath = $nodeCommand.Source
 if (-not $nodePath) { $nodePath = $nodeCommand.Definition }
+
+# Validate the exact regression Python plan before starting any test children.
+# Reject typos, globs, traversal, or absent mandatory files rather than letting
+# unittest discovery of a nonexistent pattern report a misleading zero-test PASS.
+$regressionPythonFiles = @()
+if ($Mode -eq 'regression') {
+    try {
+        $global:LASTEXITCODE = $null
+        $planJson = & $nodePath 'scripts/test-profile.mjs' 'regression' @PythonTests
+        if ($global:LASTEXITCODE -ne 0) { throw 'Python 专项清单核验失败' }
+        $regressionPythonFiles = @($planJson | ConvertFrom-Json -ErrorAction Stop)
+        if ($regressionPythonFiles.Count -eq 0) { throw 'Python 专项清单为空' }
+        Write-Host ('阶段回归 Python 专项（另含两项前置安全测试）：' + ($regressionPythonFiles -join ', '))
+    } catch {
+        Write-Host ('未启动测试：' + $_.Exception.Message) -ForegroundColor Red
+        try { Stop-Transcript | Out-Null } catch {}
+        exit 2
+    }
+}
 
 # Locate Python. Prefer the active Conda environment, then common Conda installs.
 $pythonPath = $null
@@ -428,11 +460,16 @@ Invoke-NativeStep -Name "插件自检" `
     -FilePath $nodePath `
     -Arguments @("selfcheck.mjs")
 
-# Python: quick gate uses current receipt/quota contracts; full runs all historical cases.
+# Python: quick/regression retain current receipt/quota contracts; full discovers all maintained cases.
 if ($pythonPath) {
     if ($Mode -eq 'quick') {
         foreach ($pattern in @('test_dev37_episode_comment_review.py', 'test_v271_dev11_unified_comment_quota.py')) {
             Invoke-NativeStep -Name "Python 当前关键契约 $pattern" -FilePath $pythonPath `
+                -Arguments @($pythonArgsPrefix + @('-m', 'unittest', 'discover', '-s', 'test', '-p', $pattern))
+        }
+    } elseif ($Mode -eq 'regression') {
+        foreach ($pattern in $regressionPythonFiles) {
+            Invoke-NativeStep -Name "Python 阶段专项 $pattern" -FilePath $pythonPath `
                 -Arguments @($pythonArgsPrefix + @('-m', 'unittest', 'discover', '-s', 'test', '-p', $pattern))
         }
     } elseif ($Mode -eq 'full') {
@@ -443,7 +480,7 @@ if ($pythonPath) {
     }
 } elseif ($Mode -ne 'legacy') {
     $script:Results += [pscustomobject]@{
-        Name = "Python 全量测试"
+        Name = "Python 必需测试（$Mode）"
         Status = "SKIP"
         ExitCode = 9009
     }
@@ -462,13 +499,13 @@ if ($Mode -eq 'full' -and $script:SecurityFixtureSkipped) {
     Write-Host '完整发布验收未完成：Windows 符号链接安全用例被跳过，不能宣布 full 通过。' -ForegroundColor Red
 }
 if ($allPassed) {
-    Write-Host "全部测试通过。" -ForegroundColor Green
+    Write-Host "本次 $Mode 模式全部测试通过。" -ForegroundColor Green
 } else {
     Write-Host "存在失败或跳过的测试；请查看上方输出和日志。" -ForegroundColor Red
 }
 Write-Host "完整日志：$logPath"
 Write-Host "逐批完整 TAP / Python traceback：$script:DetailDir"
-if ($Mode -eq 'quick') { Write-Host '注意：快速通过不是全量通过；发布前必须执行 run-tests.bat full。' -ForegroundColor Yellow }
+if ($Mode -in @('quick','regression')) { Write-Host '注意：本次不是双全量通过；发布前必须执行 run-tests.bat full。' -ForegroundColor Yellow }
 if ($script:SecurityFixtureSkipped) { Write-Host '注意：安全符号链接测试曾因 Windows 权限不足跳过。' -ForegroundColor Yellow }
 try {
     $report = New-Object 'System.Collections.Generic.List[string]'

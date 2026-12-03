@@ -1,4 +1,25 @@
-# 2.8.4 发布测试入口
+# 当前开发测试入口（2.8.5）
+
+本节为现行规范；下方 2.8.4 / 2.8.0 保留历史说明。详见 [dev.2 测试治理](architecture/2.8.5-dev2-test-governance.md)。
+
+| 模式 | Node | Python | 使用时机 |
+|---|---|---|---|
+| 定向 | 指定实际文件 | 指定实际文件 | 日常改动 |
+| quick | 现行核心清单及既有专项 | 四项既有关键测试文件 | 快速健康检查 |
+| regression | 全部现行根目录 Node（含既有独立专项） | 四项关键文件 + 显式指定文件，去重 | 阶段验收 |
+| full | 全部现行根目录 Node | 完整 `test*.py` 原生发现（另有既有前置专项） | 正式发布、跨语言/运行时/迁移恢复及影响不明 |
+| legacy | 历史归档 | 既有前置专项（如解释器可用） | 历史审计，不代表正式验收 |
+
+```powershell
+.\run-tests.bat regression
+# 额外文件请按影响审计选择；以下为真实专项示例
+.\run-tests.ps1 -Mode regression -PythonTests @('test_v282_dev18_official_dynamic_stream.py')
+.\run-tests.ps1 -Mode full
+```
+
+`-PythonTests` 仅限 regression，必须是 `test/` 下真实根目录文件名；拒绝不存在的文件、通配符及路径，不因 `Ran 0 tests` 的文件名错误而误判通过。Node 覆盖不按影响报告自动缩减。四项关键 Python 文件仍使用既有前置及末尾运行次序；重复选择前置文件不会再次运行。回归模式不是正式放行；Windows 普通及管理员 full、PR/main 和 Tag CI 仍为双全量。云端仅执行相关定向测试。
+
+# 2.8.4 发布测试入口（历史）
 
 现行 [功能/用例清单](release/2.8.4-release-checklist.md) 与 [发布命令](release/2.8.4-publish-commands.md) 优先。全量原生发现根目录测试，catalog 仅保留既有保护和历史审计；云端仅运行定向回归，Windows 普通及管理员 full 是发布门禁。真实短时验收按用例执行，不把长期自然联想数量当成强制成功指标；长周期稳定性仍可另行观察。日常开发无需登记、Hook 或专用安装器，参见 [开发与发布流程](development-workflow.md)。以下为 2.8.0 历史治理说明。
 

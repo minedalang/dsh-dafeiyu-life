@@ -1,6 +1,6 @@
-# 2.8.5-dev.1 开发入口（生产接线仍为 2.8.4 基线）
+# 2.8.5-dev.2 开发入口（生产接线仍为 2.8.4 基线）
 
-**本版开发方案（未实施）：** [20 dev 统一记忆与执行](2.8.5-life-memory-execution-plan.md) · [dev.1 基线审计](2.8.5-dev1-baseline-audit.md) · [开发台账](../release/2.8.5-development-debt.md)。
+**本版开发方案（未实施）：** [20 dev 统一记忆与执行](2.8.5-life-memory-execution-plan.md) · [dev.1 基线审计](2.8.5-dev1-baseline-audit.md) · [dev.2 测试治理](2.8.5-dev2-test-governance.md) · [开发台账](../release/2.8.5-development-debt.md)。
 
 未来设计（未实现）：[2.9.0 自主人格成长实施方案](2.9.0-autonomous-personality-growth-plan.md)；正式版本范围以路线图为准。
 

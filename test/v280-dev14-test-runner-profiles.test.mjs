@@ -27,7 +27,7 @@ test('quick test profile is explicitly bounded, current, and never silently incl
 test('quick runner cannot be reported as exhaustive full suite', () => {
   const ps = read('run-tests.ps1')
   const bat = read('run-tests.bat')
-  assert.match(ps, /ValidateSet\('quick','full','legacy'\)/)
+  assert.match(ps, /ValidateSet\('quick','regression','full','legacy'\)/)
   assert.match(ps, /current-core-tests\.txt/)
   assert.match(ps, /发布前必须执行 run-tests\.bat full/)
   assert.match(ps, /\$Mode -eq 'full'/)

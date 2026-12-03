@@ -1,3 +1,9 @@
+## 2.8.5-dev.2 · 分层测试治理
+
+- 增加阶段 regression：全部现行 Node 与必需及按影响明确选择的 Python 专项；full 与 CI 双全量门禁不变。
+- 精确校验 Python 专项文件、拒绝无效测试模式，缺少原生退出状态不得通过；保持恢复预检、符号链接及跨语言安全覆盖。
+- 固定真实 SHA-256 碰撞夹具，精确核验社交灵感隐私记录；生产架构不变。详见 [dev.2 测试治理](docs/architecture/2.8.5-dev2-test-governance.md)。
+
 ## 2.8.5-dev.1 · 统一 Life 与记忆工程开发基线
 
 - 原 2.8.4 执行统一、宿主迁移及 Headless 退役顺延至 2.8.5；固化 [20 dev 实施计划](docs/architecture/2.8.5-life-memory-execution-plan.md)、[静态基线审计](docs/architecture/2.8.5-dev1-baseline-audit.md) 与 [未完成台账](docs/release/2.8.5-development-debt.md)。
