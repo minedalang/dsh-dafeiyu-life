@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'"><title>大肥鱼 · 开发者公告生成器</title>
+<style>
+:root{color-scheme:light dark;--bg:#f5f7fa;--panel:#fff;--ink:#172332;--muted:#536476;--line:#dce3eb;--accent:#225a92;--danger:#a32f36;--soft:#eef4fa}*{box-sizing:border-box}body{margin:0;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg)}main{max-width:1180px;margin:auto;padding:28px 22px 48px}h1{font-size:27px;margin:0}h2{font-size:19px;margin:0 0 14px}h3{font-size:16px;margin:0 0 8px}p{margin:5px 0 12px}small,.muted{color:var(--muted)}.eyebrow{color:var(--accent);font-weight:700;font-size:12px;letter-spacing:1px}.layout{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:18px;align-items:start}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin:16px 0}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.between{justify-content:space-between}.field{margin:12px 0}label{display:block;font-weight:650;margin-bottom:5px}input,textarea,select,button{font:inherit;color:inherit}input:not([type=checkbox]),textarea,select{width:100%;border:1px solid var(--line);border-radius:7px;background:var(--panel);padding:8px 10px;min-width:0}textarea{resize:vertical;min-height:80px}button,.filebutton{cursor:pointer;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 13px;font-weight:600;display:inline-block;margin:0}button.primary{background:var(--accent);color:white;border-color:var(--accent)}button.danger{color:var(--danger)}button:disabled{opacity:.5;cursor:not-allowed}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}.box{border:1px solid var(--line);border-radius:9px;padding:12px;margin:10px 0;overflow-wrap:anywhere}.soft{background:var(--soft)}.status{min-height:24px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}.error{color:var(--danger)}.ok{color:var(--accent)}.list{display:grid;gap:8px}.item{border:1px solid var(--line);border-radius:8px;padding:12px;overflow-wrap:anywhere}.item p{margin:3px 0;font-size:13px}.pill{display:inline-block;border-radius:5px;background:var(--soft);padding:2px 6px;font-size:12px}.body{white-space:pre-wrap;overflow-wrap:anywhere}.json{font:12px/1.55 ui-monospace,Consolas,monospace;min-height:250px}.path{overflow-wrap:anywhere;font-family:ui-monospace,monospace;font-size:13px}details{margin:12px 0}summary{cursor:pointer;font-weight:600}[hidden]{display:none!important}@media(max-width:800px){.layout,.cols{grid-template-columns:1fr}main{padding:16px 12px}.panel{padding:14px}}@media(prefers-color-scheme:dark){:root{--bg:#151a22;--panel:#202833;--ink:#e5edf6;--muted:#a9b8c9;--line:#435061;--accent:#8bbcf0;--danger:#ffb5b7;--soft:#2a3644}button.primary{color:#122335}}
+</style></head><body><main>
+<header><div class="eyebrow">维护者专用 · OFFLINE / SCHEMA 1</div><h1>大肥鱼 · 开发者公告生成器</h1><p class="muted">导入旧公告 → 新增或编辑 → 按版本预览 → 导出完整 emergency.json。无需安装软件，不联网，不自动提交 GitHub。</p></header>
+<section class="panel"><div class="row between"><h2>1. 公告文件</h2><span id="count" class="pill"></span></div><div class="row"><label class="filebutton" for="file">导入现有 JSON</label><input id="file" type="file" accept=".json,application/json" style="position:absolute;width:1px;height:1px;opacity:0"/><button id="empty" class="danger" type="button">新建空文件</button></div><details><summary>或粘贴现有 JSON</summary><textarea id="paste" aria-label="粘贴现有 JSON" placeholder="粘贴完整 emergency.json"></textarea><button id="importPaste">导入粘贴内容</button></details><p class="muted">维护已有公告时，务必先从 announcements 分支导入最新文件。工具不会自动读取或合并远端文件。</p><div id="globalStatus" role="status" class="status"></div><div id="list" class="list"></div></section>
+<div class="layout"><section class="panel"><div class="row between"><h2 id="editTitle">2. 新增公告</h2><button id="new">新建草稿</button></div><form id="form">
+<div class="field"><label for="title">标题</label><input id="title" required placeholder="例如：部分用户无法自动更新"></div>
+<div class="cols"><div class="field"><label for="noticeId">公告 ID（唯一）</label><div class="row"><input id="noticeId" required><button id="genId" type="button">生成</button></div></div><div class="field"><label for="severity">等级</label><select id="severity"><option value="info">普通 · info</option><option value="warning">提醒 · warning</option><option value="urgent">紧急 · urgent</option></select></div></div>
+<div class="field"><label for="body">公告正文（纯文本，可换行）</label><textarea id="body" rows="5" required placeholder="填写真实问题和解决办法。"></textarea></div>
+<div class="field"><label for="scope">适用版本</label><select id="scope"><option value="all">所有支持公告的版本</option><option value="eq">仅指定版本</option><option value="lt">低于指定版本</option><option value="lte">指定版本及以下</option><option value="gt">高于指定版本</option><option value="gte">指定版本及以上</option><option value="range">区间：大于等于下限、小于上限</option><option value="custom">自定义组合（AND）</option></select></div>
+<div id="verFields" hidden><div class="field"><label id="verLabel" for="version">版本</label><input id="version" placeholder="2.8.6-dev.7"></div><div class="field" id="upperField" hidden><label for="upper">上限（不包含）</label><input id="upper" placeholder="2.9.0"></div></div><div id="customField" class="field" hidden><label for="custom">版本条件 JSON</label><input id="custom" placeholder='{"gte":"2.8.6","lte":"2.8.7"}'></div>
+<div class="field"><label for="published">发布时间（可省略，仅记录；不预约生效）</label><input id="published" placeholder="2026-12-03T18:00:00+08:00"><button id="now" type="button" style="margin-top:6px">设为现在（北京时间）</button></div>
+<div class="field"><label for="kind">展示期限</label><select id="kind"><option value="permanent">永久公告（手动撤销）</option><option value="temporary">临时公告（绝对截止时间）</option></select></div>
+<div id="expiryFields" hidden><div class="row" aria-label="快速期限"><span class="muted">从发布时间起：</span><button type="button" data-days="1">1天</button><button type="button" data-days="3">3天</button><button type="button" data-days="7">7天</button><button type="button" data-days="15">15天</button><button type="button" data-days="30">30天</button></div><div class="row" style="margin-top:8px"><input id="days" type="number" min="0.000001" step="any" placeholder="自定义天数" style="width:145px"><button id="applyDays" type="button">计算截止时间</button></div><div class="field"><label for="expires">截止时间（含时区）</label><input id="expires" placeholder="2026-12-10T18:00:00+08:00"><small>统一截止时间，不按用户首次阅读计时。</small></div></div>
+<div class="field"><label for="detail">详情链接（可选，仅本项目 GitHub HTTPS 链接）</label><input id="detail" placeholder="https://github.com/minedalang/dsh-dafeiyu-life/…"></div>
+<div class="row"><button class="primary" id="save" type="submit">加入公告列表</button><button id="cancel" type="button">取消编辑</button></div><div id="formStatus" role="status" class="status"></div></form></section>
+<div><section class="panel"><h2>3. 按版本预览</h2><div class="field"><label for="previewVersion">用户实际运行版本</label><input id="previewVersion" value="2.8.6-dev.7"></div><div class="field"><label for="previewTime">模拟查看时间（留空 = 现在）</label><input id="previewTime" placeholder="ISO 8601，含时区"></div><div id="preview" class="list"></div><p class="muted">使用与 Host 一致的版本比较和到期条件；预览仅包含已保存到列表的公告，不模拟网络缓存。</p></section>
+<section class="panel"><div class="row between"><h2>4. 导出完整 JSON</h2><span id="size" class="pill"></span></div><textarea id="output" class="json" readonly aria-label="完整公告 JSON"></textarea><div class="row"><button id="download" class="primary">下载 emergency.json</button><button id="copy">复制完整 JSON</button></div><div id="exportStatus" class="status" role="status"></div><p class="muted">导出前复用当前 Host 的 UTF-8、64 KiB、版本范围、链接、日期与 ID 校验。空列表导出表示撤销全部公告。</p><div class="box soft"><strong>发布位置</strong><div class="path">announcements / emergency.json</div><small>将完整 JSON 粘贴至 GitHub 对应文件，人工检查并提交。工具不修改插件或 Git 仓库。</small></div></section></div></div></main>
+<script>
+'use strict';
+/* HOST_PROTOCOL */
+const REFRESH_MS=600_000, MAX_BYTES=64*1024, TIMEOUT_MS=6000
+// Same numeric/prerelease ordering as the existing update check, but reject
+// malformed range endpoints rather than treating them as equal.
+const parts=v=>typeof v==='string'&&/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/.exec(v)
+function compare(a,b){
+ const x=parts(a),y=parts(b)
+ if(!x||!y)throw Error('invalid version')
+ for(let i=1;i<=3;i++){const p=BigInt(x[i]),q=BigInt(y[i]);if(p!==q)return p<q?-1:1}
+ if(!x[4]||!y[4])return x[4]? -1:y[4]?1:0
+ const p=x[4].split('.'),q=y[4].split('.')
+ for(let i=0;i<Math.max(p.length,q.length);i++){
+  if(p[i]===undefined)return -1
+  if(q[i]===undefined)return 1
+  if(p[i]===q[i])continue
+  const pn=/^\d+$/.test(p[i]),qn=/^\d+$/.test(q[i])
+  if(pn&&qn){const a=BigInt(p[i]),b=BigInt(q[i]);if(a!==b)return a<b?-1:1;continue}
+  if(pn!==qn)return pn?-1:1
+  return p[i]<q[i]?-1:1
+ }
+ return 0
+}
+const matches=(v,range)=>Object.entries(range||{}).every(([op,target])=>{
+ const c=compare(v,target)
+ return ({eq:c===0,lt:c<0,lte:c<=0,gt:c>0,gte:c>=0})[op]===true
+})
+const plainObject=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)
+function detailLink(value){
+ if(value===undefined)return undefined
+ if(typeof value!=='string')throw Error('invalid detail URL')
+ const url=new URL(value)
+ if(url.origin!=='https://github.com'||url.username||url.password||!url.pathname.startsWith('/minedalang/dsh-dafeiyu-life/'))throw Error('invalid detail URL')
+ return url.href
+}
+function parseDocument(doc){
+ if(!plainObject(doc)||doc.schema!==1||!Array.isArray(doc.notices))throw Error('invalid announcement document')
+ const ids=new Set()
+ return doc.notices.map(row=>{
+  if(!plainObject(row)||!['id','title','body'].every(k=>typeof row[k]==='string'&&row[k].trim())||ids.has(row.id)||!['info','warning','urgent'].includes(row.severity))throw Error('invalid announcement')
+  ids.add(row.id)
+  const range=row.affectedVersions
+  if(range!==undefined&&(!plainObject(range)||!Object.entries(range).every(([op,v])=>['eq','lt','lte','gt','gte'].includes(op)&&parts(v))))throw Error('invalid version range')
+  for(const key of ['publishedAt','expiresAt'])if(row[key]!==undefined&&(typeof row[key]!=='string'||!Number.isFinite(Date.parse(row[key]))))throw Error('invalid announcement date')
+  const detailUrl=detailLink(row.detailUrl)
+  return {id:row.id,severity:row.severity,title:row.title,body:row.body,affectedVersions:range,publishedAt:row.publishedAt,expiresAt:row.expiresAt,detailUrl}
+ })
+}
+// Shared by the production reader and the maintainer's offline validator.
+function decodeAnnouncementDocument(bytes){
+ if(bytes.byteLength>MAX_BYTES)throw Error('announcement too large')
+ return parseDocument(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)))
+}
+const $=id=>document.getElementById(id), enc=new TextEncoder();let doc={schema:1,notices:[]}, editing=null, dirty=false;
+const formIds=['title','noticeId','severity','body','scope','version','upper','custom','published','kind','expires','detail'];
+const status=(id,msg,bad=false)=>{$(id).textContent=msg;$(id).className='status '+(bad?'error':'ok')};
+const text=(tag,value,cls)=>{const e=document.createElement(tag);e.textContent=value;if(cls)e.className=cls;return e};
+function beijing(ms){return new Date(ms+8*3600000).toISOString().replace('Z','+08:00')}
+function newId(){return 'notice-'+new Date().toISOString().replace(/\D/g,'').slice(0,17)+'-'+Math.random().toString(36).slice(2,7)}
+function confirmDraft(){return !dirty||confirm('当前草稿尚未加入公告列表，放弃这些改动？')}
+function controls(){let s=$('scope').value;$('verFields').hidden=s==='all'||s==='custom';$('upperField').hidden=s!=='range';$('customField').hidden=s!=='custom';$('verLabel').textContent=s==='range'?'下限（包含）':'版本';$('expiryFields').hidden=$('kind').value!=='temporary'}
+function clearDraft(force=false){if(!force&&!confirmDraft())return;editing=null;$('form').reset();$('noticeId').value=newId();$('published').value=beijing(Date.now());$('editTitle').textContent='2. 新增公告';$('save').textContent='加入公告列表';dirty=false;controls();status('formStatus','');renderExport()}
+function startEdit(i){if(!confirmDraft())return;const r=doc.notices[i];editing=i;for(const [f,k] of [['title','title'],['noticeId','id'],['severity','severity'],['body','body'],['published','publishedAt'],['expires','expiresAt'],['detail','detailUrl']])$(f).value=r[k]??'';$('kind').value=r.expiresAt===undefined?'permanent':'temporary';const range=r.affectedVersions||{},keys=Object.keys(range);$('scope').value=keys.length===0?'all':keys.length===1?keys[0]:keys.length===2&&'gte'in range&&'lt'in range?'range':'custom';$('version').value=range[$('scope').value]||range.gte||'';$('upper').value=range.lt||'';$('custom').value=JSON.stringify(range);$('editTitle').textContent='2. 编辑公告';$('save').textContent='保存修改';dirty=false;controls();status('formStatus','正在编辑：'+r.id);$('title').focus();renderExport()}
+function importDoc(raw){try{const bytes=typeof raw==='string'?enc.encode(raw):raw;decodeAnnouncementDocument(bytes);const next=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));if(!confirmDraft())return;if(doc.notices.length&&!confirm('导入会替换当前列表，请确认已经导出需要保留的修改。'))return;doc=next;clearDraft(true);render();status('globalStatus','已导入 '+doc.notices.length+' 条公告，原记录字段保留。')}catch(e){status('globalStatus','导入失败，原列表未改变：'+e.message,true)}}
+$('file').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{if(f.size>MAX_BYTES)throw Error('文件超过 64 KiB');importDoc(new Uint8Array(await f.arrayBuffer()))}catch(err){status('globalStatus',err.message,true)}finally{e.target.value=''}});
+$('importPaste').onclick=()=>importDoc($('paste').value);$('empty').onclick=()=>{if(confirmDraft()&&confirm('清空整个列表？导出的空文件会撤销全部线上公告。')){doc={schema:1,notices:[]};clearDraft(true);render();status('globalStatus','已新建空文件（尚未发布）。')}};
+$('new').onclick=()=>clearDraft();$('cancel').onclick=()=>clearDraft();$('genId').onclick=()=>{$('noticeId').value=newId();dirty=true;renderExport()};$('now').onclick=()=>{$('published').value=beijing(Date.now());dirty=true;renderExport()};
+$('form').addEventListener('input',()=>{dirty=true;controls();renderExport()});$('form').addEventListener('change',()=>{dirty=true;controls();renderExport()});
+function applyDays(days){try{const input=$('published').value.trim();const base=input?Date.parse(input):Date.now();if(!Number.isFinite(base)||!(Number(days)>0))throw Error('请输入有效发布时间和正数天数。');if(!input)$('published').value=beijing(base);$('expires').value=beijing(base+Number(days)*86400000);dirty=true;status('formStatus','已计算截止时间（北京时间）。');renderExport()}catch(e){status('formStatus',e.message,true)}}
+for(const b of document.querySelectorAll('[data-days]'))b.onclick=()=>applyDays(b.dataset.days);$('applyDays').onclick=()=>applyDays($('days').value);
+$('form').onsubmit=e=>{e.preventDefault();try{const r=editing===null?{}:{...doc.notices[editing]};for(const k of ['affectedVersions','publishedAt','expiresAt','detailUrl'])delete r[k];Object.assign(r,{id:$('noticeId').value.trim(),title:$('title').value.trim(),body:$('body').value,severity:$('severity').value});const s=$('scope').value;if(s==='custom')r.affectedVersions=JSON.parse($('custom').value);else if(s==='range')r.affectedVersions={gte:$('version').value.trim(),lt:$('upper').value.trim()};else if(s!=='all')r.affectedVersions={[s]:$('version').value.trim()};if($('published').value.trim())r.publishedAt=$('published').value.trim();if($('kind').value==='temporary')r.expiresAt=$('expires').value.trim();if($('detail').value.trim())r.detailUrl=$('detail').value.trim();const next={...doc,notices:[...doc.notices]};if(editing===null)next.notices.push(r);else next.notices[editing]=r;decodeAnnouncementDocument(enc.encode(JSON.stringify(next,null,2)+'\n'));doc=next;const warning=r.expiresAt!==undefined&&Date.parse(r.expiresAt)<=Date.now();clearDraft(true);render();status('globalStatus',warning?'已保存，但该临时公告已经到期，实际不会显示。':'已保存到公告列表（尚未发布）。',warning)}catch(err){status('formStatus','保存失败：'+err.message,true)}};
+function renderList(){$('count').textContent=doc.notices.length+' 条';const root=$('list');root.replaceChildren();if(!doc.notices.length)root.append(text('p','当前列表为空。','muted'));doc.notices.forEach((r,i)=>{const item=text('div','','item'),head=text('div','','row between'),meta=text('div','');meta.append(text('strong',r.title),text('p',r.id+' · '+r.severity+' · '+(r.expiresAt===undefined?'永久':Date.parse(r.expiresAt)<=Date.now()?'已到期':'临时')));head.append(meta);const btns=text('div','','row');for(const [label,fn,cls] of [['编辑',()=>startEdit(i),''],['删除',()=>{if(!confirmDraft()||!confirm('删除公告「'+r.title+'」？'))return;doc.notices.splice(i,1);clearDraft(true);render();status('globalStatus','已删除（尚未发布）。')},'danger']]){const b=text('button',label,cls);b.onclick=fn;btns.append(b)}head.append(btns);item.append(head,text('p',r.affectedVersions?JSON.stringify(r.affectedVersions):'所有支持公告的版本','muted'));if(r.expiresAt!==undefined)item.append(text('p','截止：'+beijing(Date.parse(r.expiresAt)),'muted'));root.append(item)})}
+function renderPreview(){const root=$('preview');root.replaceChildren();try{const v=$('previewVersion').value.trim(),raw=$('previewTime').value.trim(),now=raw?Date.parse(raw):Date.now();if(!parts(v)||!Number.isFinite(now))throw Error('请填写有效版本及查看时间。');const rows=doc.notices.filter(r=>matches(v,r.affectedVersions)&&(r.expiresAt===undefined||Date.parse(r.expiresAt)>now));root.append(text('p',v+' · '+rows.length+' 条有效公告','muted'));if(!rows.length)root.append(text('div','无有效公告；设置页公告区域隐藏。','box'));for(const r of rows){const card=text('div','','box');card.append(text('span',({info:'普通',warning:'提醒',urgent:'紧急'})[r.severity],'pill'),text('h3',r.title),text('div',r.body,'body'));if(r.detailUrl)card.append(text('p',r.detailUrl,'muted'));root.append(card)}}catch(e){root.append(text('p',e.message,'error'))}}
+function renderExport(){const value=JSON.stringify(doc,null,2)+'\n',bytes=enc.encode(value);$('output').value=value;$('size').textContent=(bytes.length/1024).toFixed(2)+' / 64 KiB';let err='';try{decodeAnnouncementDocument(bytes)}catch(e){err=e.message}const blocked=!!err||dirty;$('copy').disabled=blocked;$('download').disabled=blocked;status('exportStatus',err?'无法导出：'+err:dirty?'草稿有未保存修改，请先加入列表或取消编辑。':'已通过协议校验。',!!err)}
+function render(){renderList();renderPreview();renderExport()}
+$('previewVersion').oninput=renderPreview;$('previewTime').oninput=renderPreview;$('download').onclick=()=>{const blob=new Blob([$('output').value],{type:'application/json;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='emergency.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status('exportStatus','已发起下载，请检查浏览器下载目录。')};$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('output').value);status('exportStatus','已复制完整 JSON。')}catch{ $('output').focus();$('output').select();status('exportStatus','剪贴板不可用，请按 Ctrl+C（macOS：⌘C）复制已选内容。',true)}};
+clearDraft(true);render();
+</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"7939e04a4baf43c8b86a560f74aac60e","spa":2}' crossorigin="anonymous"></script>
+</body></html>

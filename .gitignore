@@ -1,0 +1,45 @@
+# Credentials and local state: never publish
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+bili_credential.json
+config.json
+.dsh/
+.bili-duty/
+bili-duty/
+*.sqlite3
+*.sqlite
+*.db
+*.db-wal
+*.db-shm
+*.log
+*.log.*
+# Local workstation backups and git history export
+.acl-recovery/
+.persona-growth-backup/
+*.bak
+*.bak.*
+# Build/development
+node_modules/
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.zip
+.DS_Store
+# npm 打包产物
+*.tgz
+
+*.patch
+# Generated local vision/ASR preview scratch files
+lib/tmp/
+# Per-version delivery artifacts belong in the delivery ZIP, never in Git source
+/TESTING_*.md
+/TEST-RESULTS*.md
+/COMMIT_MESSAGE.txt
+/APPLY.md
+/README-交付说明.md
+/README-#U*.md

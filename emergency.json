@@ -1,4 +1,17 @@
 {
   "schema": 1,
-  "notices": []
+  "notices": [
+    {
+      "id": "notice-20261203092111271-yqpln",
+      "title": "测试1",
+      "body": "测试2",
+      "severity": "urgent",
+      "affectedVersions": {
+        "gte": "2.8.6-dev.1",
+        "lt": "2.8.6-dev.20"
+      },
+      "publishedAt": "2026-12-03T17:22:18.161+08:00",
+      "expiresAt": "2026-12-04T17:22:18.161+08:00"
+    }
+  ]
 }
