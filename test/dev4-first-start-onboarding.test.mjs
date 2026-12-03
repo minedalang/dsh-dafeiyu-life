@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,rmSync,existsSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {Readable} from 'node:stream'
@@ -258,12 +258,13 @@ test('fresh install HTTP: staged scan, exact UID confirmation, restart, explicit
    const child=spawnSync(process.execPath,[worker,home,phase],{encoding:'utf8',windowsHide:true,timeout:30000})
    assert.ifError(child.error)
    assert.equal(child.status,0,phase+' child failed: '+child.stdout+'\n'+child.stderr)
-   return JSON.parse(readFileSync(lock,'utf8')).pid
+   assert.equal(existsSync(lock),false,'normal disposal releases its own instance lock')
+   const pid=Number(child.stdout.match(/fixture-host-pid:(\d+)/)?.[1]);assert.ok(Number.isSafeInteger(pid)&&pid>0);return pid
  }
  try{
    const firstPid=run('confirm')
-   // Keep the real reservation intact. The next process must reclaim it only
-   // after the original host exited; disposal alone is not a host restart.
+   // Distinct real host processes still exercise the account restart boundary.
+   // Normal disposal now releases the instance lock; crash recovery is tested separately.
    const nextPid=run('review')
    assert.notEqual(nextPid,firstPid)
  }finally{rmSync(home,{recursive:true,force:true})}

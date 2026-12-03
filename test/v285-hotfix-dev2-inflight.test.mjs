@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,mkdirSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,rmSync,readFileSync,writeFileSync,existsSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {spawn} from 'node:child_process'
@@ -60,7 +60,7 @@ test('a rejected install still writes failure evidence before its stop receipt; 
  assert.equal(upgrade.status().phase,'failed');assert.equal(upgrade.status().reason,'upgrade-error');assert.equal(upgrade.start({target:'2.8.5',source:'npm'}).ok,false)
 })
 
-test('production apply waits for an authenticated in-flight update query; rejects new requests and tools, retains lease',async t=>{
+test('production apply waits for an authenticated in-flight update query; rejects new requests and tools, then releases lease',async t=>{
  const home=homeFor(t),root=join(home,'bili-duty'),cleanups=[],tools=[];let route
  const originalFetch=globalThis.fetch,fetchStarted=gate(),fetchFinish=gate();let requests=0
  globalThis.fetch=async url=>{assert.equal(String(url),'https://registry.npmjs.org/dsh-dafeiyu-life/latest');requests++;fetchStarted.resolve();await fetchFinish.promise;return {ok:true,json:async()=>({version:'2.8.5'})}}
@@ -76,7 +76,8 @@ test('production apply waits for an authenticated in-flight update query; reject
  let done=false;const stopping=stop().then(v=>{done=true;return v});await tick();assert.equal(done,false)
  assert.equal((await request('update?source=npm&refresh=1')).status,503);assert.equal(requests,1)
  const tool=tools.find(x=>x.name==='bili_whoami');assert.ok(tool);const result=await tool.execute({},{});assert.equal(result.blocked,true)
- fetchFinish.resolve();assert.equal((await active).status,200)
- const results=await stopping;assert.ok(results.some(row=>row.status==='fulfilled'&&row.value?.reason==='coverage-incomplete'))
  assert.equal(readFileSync(root+'.instance.lock','utf8'),before)
+ fetchFinish.resolve();assert.equal((await active).status,200)
+ const results=await stopping;assert.ok(results.some(row=>row.status==='fulfilled'&&row.value?.released===true),JSON.stringify(results))
+ assert.equal(existsSync(root+'.instance.lock'),false)
 })
