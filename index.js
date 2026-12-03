@@ -7784,6 +7784,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     },
     getRetriever: () => memoryRetriever,
     getExperienceRecall: (query,limit) => lifeMemory?.recall({query,domain:'main-session',maxItems:limit,maxChars:3000}).map(x=>({kind:x.kind,time:x.at,bvid:x.bvid,summary:x.summary}))||[],
+    // Explicit owner self-recall only. Do not widen the default retriever or DM pool.
+    getSelfExperienceRecall:({query,kind,limit,maxChars})=>{
+      const account=accountBinding.status(),accountTag=trustedLifeAccountTag()
+      if(!lifeMemory||!(account.blocked===false&&Boolean(accountTag)||account.reason==='unbound'&&!accountTag))throw Error('memory-not-ready')
+      return lifeMemory.recall({query,domain:'main-session',role:'owner',kinds:['experience'],memoryKind:kind,maxItems:limit,maxChars,reinforce:false})
+    },
     captureRecallObservation:()=>{try{return {accountTag:trustedLifeAccountTag(),epoch:accountBinding.generation()}}catch{return null}},
     observeEpisodeRecall:(scope,rows,proof)=>{
       if(!scope?.accountTag||scope.accountTag!==trustedLifeAccountTag()||scope.epoch!==accountBinding.generation()||accountBinding.status().blocked||!lifeMemory)return

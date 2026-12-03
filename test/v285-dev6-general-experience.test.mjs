@@ -4,6 +4,7 @@ import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createHash} from 'node:crypto'
+import {createLongTermMemory} from '../lib/long-term-memory.mjs'
 import {createLifeMemoryGateway,desiredStage} from '../lib/life-memory-gateway.mjs'
 import {createLifeMemoryCoordinator} from '../lib/life-memory-coordinator.mjs'
 import {GENERAL_EXPERIENCE_KINDS,prepareGeneralExperience} from '../lib/life-general-experience.mjs'
@@ -194,4 +195,33 @@ test('generation is rechecked after the persistence read; unavailable generation
    assert.equal(read.duplicate,true);assert.equal(read.experienceReceipt,null)
   }finally{c.stop()}
  }finally{f.close();rmSync(root,{recursive:true,force:true})}
+})
+
+
+test('explicit main-session classified recall shares legacy budget and reads the real fading store without widening ordinary recall',async()=>{
+ const root=temp(),f=fixture(root,{at:Date.now()});let memory,scope=A,epoch=0,selected='main',fail=false,change=false,reads=0
+ const tools=new Map(),agent={id:'main',sessionId:'main',session:{snapshotEvents:()=>[{type:'user/message',data:{message:{content:'今天自由探索一下'}}}]},ctx:{on(){return ()=>{}},systemPrompt:{section(){return ()=>{}},context(){return ()=>{}}},tools:{register(spec){tools.set(spec.name,spec);return ()=>tools.delete(spec.name)}}}}
+ try{
+  assert.equal((await f.coordinator.recordExperience(input('learning',{semanticSummary:'我学习星空观测并整理笔记甲'}))).ok,true)
+  assert.equal((await f.coordinator.recordExperience(input('creation',{semanticSummary:'我创作了一张星空观测图画乙并完成构图练习'}))).ok,true)
+  const config=()=>({mainSessionId:selected,mainSessionMemoryEnabled:true,mainSessionMemoryDailyQuota:30,mainSessionMemoryMaxChars:800,mainSessionMemoryMaxItems:6})
+  // The same adapter expression as the Host, over the actual gateway. All
+  // selected tool execution and account/turn checks remain production code.
+  const host=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+  const expression=host.slice(host.indexOf('getSelfExperienceRecall:')+'getSelfExperienceRecall:'.length,host.indexOf('    captureRecallObservation:',host.indexOf('getSelfExperienceRecall:'))).trim().replace(/,$/,'')
+  const adapter=new Function('lifeMemory','accountBinding','trustedLifeAccountTag','return ('+expression+')')(f.gateway,{status:()=>({blocked:fail||!scope,reason:fail?'mismatch':scope?'ready':'unbound'})},()=>scope)
+  memory=createLongTermMemory({dataDir:root,dshHome:root,agents:{get:id=>id==='main'?agent:null,list:()=>[agent]},getConfig:config,defineTool:x=>x,captureRecallObservation:()=>({accountTag:scope,epoch}),getRetriever:()=>({retrieve:async()=>({context:'原有长期记忆',reason:'local',ids:[],episodeIds:[],episodes:[]}),localContext:()=>''}),getSelfExperienceRecall:args=>{reads++;const result=adapter(args);if(change)epoch++;return result},logger:{warn(){}}})
+  memory.start();const recall=tools.get('dafeiyu_memory_recall'),remember=tools.get('dafeiyu_remember')
+  const query='星空观测',call=kind=>recall.execute({query,...(kind?{memory_kind:kind}:{})})
+  const typed=await call('learning');assert.equal(typed.ok,true);assert.match(typed.context,/笔记甲/);assert.doesNotMatch(typed.context,/图画乙/)
+  assert.match((await call('creation')).context,/图画乙/)
+  assert.doesNotMatch((await call()).context,/笔记甲|图画乙/);assert.equal(reads,2)
+  assert.equal((await remember.execute({text:'我阅读了星空观测的旧书丙',memory_kind:'browsing'})).ok,true)
+  const mixed=await call('all_self');assert.equal(mixed.ok,true);assert.match(mixed.context,/旧书丙/);assert.equal(mixed.context.split('\n').filter(x=>x.startsWith('- ')).length,2);assert.ok(mixed.context.length<=800)
+  fail=true;assert.match((await call('all_self')).context,/旧书丙/);assert.equal((await call('learning')).reason,'memory-not-ready');fail=false
+  change=true;assert.equal((await call('learning')).ok,false);change=false
+  scope=B;epoch++;f.scope(B);assert.equal((await call('learning')).context,'')
+  scope='';epoch++;f.scope('');assert.equal((await f.coordinator.recordExperience(input('learning',{semanticSummary:'我学习星空观测并整理无账号的笔记丁'}))).ok,true);assert.match((await call('learning')).context,/笔记丁/)
+  selected='other';assert.equal((await call('learning')).ok,false)
+ }finally{memory?.stop();f.close();rmSync(root,{recursive:true,force:true})}
 })
