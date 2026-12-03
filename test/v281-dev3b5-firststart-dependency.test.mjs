@@ -188,11 +188,12 @@ test('offline QR route uses the plugin-local Python on Windows/Linux without net
 // network access, real package install, system ACL modification or real user data.
 async function runColdInstall({uv='uv',explicit='',base='',old=false,failProbe='',failPackages=false,failCreate=false,highVersion=false}={}){
   const {runInNewContext}=await import('node:vm')
+  const {createInstanceWork}=await import('../lib/instance-shutdown.mjs')
   const source=read('index.js'),body=source.slice(source.indexOf('  const runInstall = () => {'),source.indexOf('  /** 「测一下」'))
   const home='C:/fixture',root=home+'/.venv',py=root+'/Scripts/python.exe';let files=new Set(old?[root,py]:[]),logs=[],calls=[],stages=[],published=[],renames=[]
   let depReady=old,created=false
   const rename=(from,to)=>{assert.ok(files.has(from),from);assert.ok(!files.has(to),to);files=new Set([...files].map(f=>f===from||f.startsWith(from+'/')?to+f.slice(from.length):f));renames.push([from,to])}
-  const sandbox={process:{platform:'win32',env:explicit?{BILI_DUTY_VENV_PYTHON:explicit}:{},cwd:()=>home},join:(...xs)=>xs.join('/'),pluginDir:'C:/plugin',stateDir:home,cfg:{pythonPath:'python'},
+  const sandbox={instanceWork:createInstanceWork(),process:{platform:'win32',env:explicit?{BILI_DUTY_VENV_PYTHON:explicit}:{},cwd:()=>home},join:(...xs)=>xs.join('/'),pluginDir:'C:/plugin',stateDir:home,cfg:{pythonPath:'python'},
     storageDataPath:(_home,...xs)=>home+'/'+xs.join('/'),venvPython:()=>py,existsSync:f=>files.has(f),
     readFileSync:()=>{if(highVersion)return 'version = 3.14.1';throw Error('absent')},renameSync:rename,
     resolveUv:async()=>uv,probeCmd:async()=>!!base,storagePyEnv:()=>({}),

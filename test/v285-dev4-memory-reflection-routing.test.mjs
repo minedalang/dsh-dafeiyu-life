@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync,mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {createInstanceWork} from '../lib/instance-shutdown.mjs'
 import {runHostModelText} from '../lib/host-model-call.mjs'
 import {withDefaultModelEffort} from '../lib/model-routing.mjs'
 import {createPrivateConversationExperiences} from '../lib/private-conversation-experiences.mjs'
@@ -32,7 +33,7 @@ function setup(){
  let standalone=false,verified=true,current=true,epoch=1,answer=()=>'{"experiences":[]}',fail=false
  const llm={listProviders:()=>['reflect-provider','recall-provider','chat-provider'],async *stream(req){requests.push(req);if(fail)throw Error('fixture provider error');yield {type:'text-delta',text:answer(req)};yield {type:'finish',reason:{kind:'stop'}}}}
  const model=async(native,prompt,custom,maxChars,timeoutMs)=>runHostModelText({llm:native,prompt,custom:withDefaultModelEffort(cfg,custom),maxChars,timeoutMs})
- const deps={cfg,localMemoryReady:()=>true,platformReady:()=>!standalone,standaloneMemoryModelReady:()=>verified,
+ const deps={instanceWork:createInstanceWork(),cfg,localMemoryReady:()=>true,platformReady:()=>!standalone,standaloneMemoryModelReady:()=>verified,
   getSessionIntegration:()=>({mode:'autonomous-life',revision:1}),trustedLifeAccountTag:()=> '0123456789abcdef',accountBinding:{generation:()=>epoch},automaticSession:{current:()=>current},sessionIntegrationPaused:()=>Error('session-integration-paused'),
   lifeResourceScheduler:{run:async(opt,work)=>{lanes.push(opt.lane);return work()},runOwnerMemory:async(work)=>{lanes.push('owner-memory');return work()}},lifeSocialScope:{getStore:()=>null},
   modelInvocationJournal:{record:r=>journal.push(r)},refreshCfg:()=>{},hostModel:()=>llm,hostText:model,hostSelection:()=>({}),runHostModelText,withDefaultModelEffort,boundedText:(s,n)=>s.slice(0,n),recordModelTask:(_dir,task)=>tasks.push(task),stateDir:'fixture'}

@@ -101,12 +101,13 @@ test('dev.4 旧来源不伪造可信视觉凭据，未来深层详情不被当�
  }finally{s.close()}
 })
 
-test('未来设计与 2.8.4 正式版范围、2.8.5 开发门禁分离',()=>{
+test('未来设计与 2.8.5 正式版范围、2.8.6 开发门禁分离',()=>{
  const roadmap=readFileSync(new URL('../docs/ROADMAP.md',import.meta.url),'utf8')
  const proposal=readFileSync(new URL('../docs/architecture/future-layered-memory-progressive-recall-proposal.md',import.meta.url),'utf8')
  assert.match(roadmap,/2\.9\.5[^\n]*本地多记忆档案[^\n]*规划/)
- assert.match(roadmap,/最近正式版 2\.8\.4 范围为更新故障修复、主 Session 自动长度管理/)
+ assert.match(roadmap,/最近正式版 2\.8\.5 为插件热更新与共享锁修复，继承 2\.8\.4 的更新、主 Session 自动长度管理/)
  assert.match(roadmap,/\[20 个 dev 统一记忆与执行计划\]\(architecture\/2\.8\.5-life-memory-execution-plan\.md\)/)
+ assert.match(readFileSync(new URL('../docs/release/2.8.6-release-checklist.md',import.meta.url),'utf8'),/releaseReady:false/)
  assert.match(readFileSync(new URL('../docs/release/2.8.5-release-checklist.md',import.meta.url),'utf8'),/releaseReady:false|releaseReady:true/)
  assert.match(readFileSync(new URL('../docs/release/2.8.4-release-checklist.md',import.meta.url),'utf8'),/releaseReady:false|releaseReady:true/)
  for(const name of ['2.9.0','通用深浅分层回忆','仅静态预告页，真实 API 未实施'])assert.ok(roadmap.includes(name))

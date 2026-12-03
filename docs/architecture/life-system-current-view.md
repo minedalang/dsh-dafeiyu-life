@@ -5,11 +5,16 @@
 ## 一、系统全景
 
 ```mermaid
+%% 2.8.6-dev.7 合并基线：继承原记忆开发和 2.8.5 正常卸载释放；主 Session 来源观察随 Bridge 停止，通用经历复用 outbox 串行结算；dev.8 尚未实施。
 %% 2.8.5-dev.7：绑定主 Session 的原 Bridge 生命周期接入实时宿主事件来源观察；仅最小引用与脱敏进度，无正文、历史、模型调用或持久结算，不接平台成功回执。
 %% 2.8.5-dev.6：协调器新增通用经历内部入口 → 同一 Gateway，复用原私密审核、衰减、遗忘、备份；显式内部查询，不进入旧默认回忆/公开反思与兴趣。真实消息和工具生产者待 dev.7/8，统一回忆待 dev.11。
 %% 2.8.5-dev.5：主 Session 与主人私信显式语义分类；新未分类 event，稳定事实按准确键/目标修订，历史无类型候选保留旧含义；原存储与授权接线不变。
 %% 2.8.5-dev.4：已有私信经历提炼与反思共用 reflection 配置；平台凝练复用原 memory 调度/35 秒预算但选择 reflection；独立检索、无平台凝练保留 memory 与验证，原私密证据、记忆域和事务不变。
 %% 2.8.5-dev.3：身份记忆显式分类写入与重要度分离（反思/凝练为 event）；未分类旧入口仍走旧阈值适配。原存储、Life 执行、权限、经历衰减及压缩接线不变。
+%% 2.8.5 Hotfix dev.5：正常生产卸载结算成功后释放原所有者租约；失败/超时保锁，真实 Market 待验。
+%% 2.8.5 Hotfix dev.4：互动批、通知轮询、主 Session 桥接和视频授权 HTTP 服务终止等待；历史阶段未 seal。
+%% 2.8.5 Hotfix dev.2：在途工作与安装回执加入共享实例停止等待；历史阶段未 seal，热交接仍未开放。
+%% 2.8.5 Hotfix dev.3：自动 Session 作用域终止等待、周期工作及已审计上游后的 outbox 快照；原业务归属、权限不变，历史阶段未 seal。
 %% dev.190：原账本读写容量闭环、合法旧 JSON 恢复；现有意愿、回执、账号、权限与生命周期接线不变。时间线诊断独立降级。
 %% dev.186：bili-life 公开互动按当前账号、清晰公开事件与相关性跨联系人回忆；区分当前对象与其他观众，私密、遗忘、权限及外发门禁不变。
 %% dev.185：普通来信不按词语设置隐私 guard，公开回忆仅交付公开证据与熟悉线索；移除公开短语/六字重合拒发。可信显式保护场景保留语义审查，缺审查器拒发；账号、读取授权、外发与回执不变。
@@ -173,6 +178,27 @@ flowchart TB
   sharedInstance284["共享资料启动独占：同一原始 DSH_HOME 仅一个新版宿主进程"]
 %% @code sharedInstance284 | lib/shared-instance.mjs | export function claimSharedInstance
   sharedInstance284 -.->|通过后仍须原停机检查| coldRestoreFence
+  instanceShutdown285["插件停机协调：主要清理成功后原所有者释放"]
+%% @code instanceShutdown285 | lib/instance-shutdown.mjs | export function createInstanceShutdown
+  sharedInstance284 -.->|原所有者管理租约| instanceShutdown285
+  instanceWork285["管理／工具／部分后台任务 Promise 结算"]
+%% @code instanceWork285 | lib/instance-shutdown.mjs | export function createInstanceWork
+  instanceWork285 -.->|生命周期而非业务成功| instanceShutdown285
+  autoScopeStop285["统一自动 Session scope：停止新代际并等待在途"]
+%% @code autoScopeStop285 | lib/session-integration-policy.mjs | const closeAndWait=
+  autoScopeStop285 -.-> instanceShutdown285
+  timerWork285["周期任务：取消延时并等待实际 Promise"]
+%% @code timerWork285 | lib/instance-shutdown.mjs | export function createInstanceTimerWork
+  timerWork285 -.-> instanceShutdown285
+  outboxStop285["已审计上游结束后的 outbox 串行尾快照"]
+%% @code outboxStop285 | index.js | memory-outbox-snapshot
+  outboxStop285 -.-> instanceShutdown285
+  instanceChild285["直接子进程 close 快照"]
+%% @code instanceChild285 | lib/instance-shutdown.mjs | export function createInstanceChildObserver
+  instanceChild285 -.-> instanceShutdown285
+  pluginUpgrade285["原 Profile 安装及最终回执"]
+%% @code pluginUpgrade285 | lib/plugin-upgrade.mjs | export function createPluginUpgrade
+  pluginUpgrade285 -.-> instanceShutdown285
   coldRestoreFence["停机封存／未结事务／隔离快照：禁止启动"]
   coldMaintenance62["人工本机停机维护：完整快照、封存补缺、同状态修复与回滚"]
 %% @code coldMaintenance62 | lib/cold-maintenance.mjs | export function runColdMaintenance
@@ -775,11 +801,16 @@ mainCompact284 --> nativeCompact284
 ## 二、八类候选细目
 
 ```mermaid
+%% 2.8.6-dev.7 合并基线：继承原记忆开发和 2.8.5 正常卸载释放；主 Session 来源观察随 Bridge 停止，通用经历复用 outbox 串行结算；dev.8 尚未实施。
 %% 2.8.5-dev.7：绑定主 Session 的原 Bridge 生命周期接入实时宿主事件来源观察；仅最小引用与脱敏进度，无正文、历史、模型调用或持久结算，不接平台成功回执。
 %% 2.8.5-dev.6：协调器新增通用经历内部入口 → 同一 Gateway，复用原私密审核、衰减、遗忘、备份；显式内部查询，不进入旧默认回忆/公开反思与兴趣。真实消息和工具生产者待 dev.7/8，统一回忆待 dev.11。
 %% 2.8.5-dev.5：主 Session 与主人私信显式语义分类；新未分类 event，稳定事实按准确键/目标修订，历史无类型候选保留旧含义；原存储与授权接线不变。
 %% 2.8.5-dev.4：已有私信经历提炼与反思共用 reflection 配置；平台凝练复用原 memory 调度/35 秒预算但选择 reflection；独立检索、无平台凝练保留 memory 与验证，原私密证据、记忆域和事务不变。
 %% 2.8.5-dev.3：身份记忆显式分类写入与重要度分离（反思/凝练为 event）；未分类旧入口仍走旧阈值适配。原存储、Life 执行、权限、经历衰减及压缩接线不变。
+%% 2.8.5 Hotfix dev.5：正常生产卸载结算成功后释放原所有者租约；失败/超时保锁，真实 Market 待验。
+%% 2.8.5 Hotfix dev.4：互动批、通知轮询、主 Session 桥接和视频授权 HTTP 服务终止等待；历史阶段未 seal。
+%% 2.8.5 Hotfix dev.2：在途工作与安装回执加入共享实例停止等待；历史阶段未 seal，热交接仍未开放。
+%% 2.8.5 Hotfix dev.3：自动 Session 作用域终止等待、周期工作及已审计上游后的 outbox 快照；原业务归属、权限不变，历史阶段未 seal。
 %% 2.8.4：本图业务接线只在共享资料进程独占及原启动门禁通过后运行；候选、回执、意愿与权限不变。
 %% dev.190：原账本读写容量闭环、合法旧 JSON 恢复；现有意愿、回执、账号、权限与生命周期接线不变。时间线诊断独立降级。
 %% dev.186：bili-life 公开互动按当前账号、清晰公开事件与相关性跨联系人回忆；区分当前对象与其他观众，私密、遗忘、权限及外发门禁不变。
@@ -1217,11 +1248,16 @@ mainCompact284 --> nativeCompact284
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% 2.8.6-dev.7 合并基线：继承原记忆开发和 2.8.5 正常卸载释放；主 Session 来源观察随 Bridge 停止，通用经历复用 outbox 串行结算；dev.8 尚未实施。
 %% 2.8.5-dev.7：绑定主 Session 的原 Bridge 生命周期接入实时宿主事件来源观察；仅最小引用与脱敏进度，无正文、历史、模型调用或持久结算，不接平台成功回执。
 %% 2.8.5-dev.6：协调器新增通用经历内部入口 → 同一 Gateway，复用原私密审核、衰减、遗忘、备份；显式内部查询，不进入旧默认回忆/公开反思与兴趣。真实消息和工具生产者待 dev.7/8，统一回忆待 dev.11。
 %% 2.8.5-dev.5：主 Session 与主人私信显式语义分类；新未分类 event，稳定事实按准确键/目标修订，历史无类型候选保留旧含义；原存储与授权接线不变。
 %% 2.8.5-dev.4：已有私信经历提炼与反思共用 reflection 配置；平台凝练复用原 memory 调度/35 秒预算但选择 reflection；独立检索、无平台凝练保留 memory 与验证，原私密证据、记忆域和事务不变。
 %% 2.8.5-dev.3：身份记忆显式分类写入与重要度分离（反思/凝练为 event）；未分类旧入口仍走旧阈值适配。原存储、Life 执行、权限、经历衰减及压缩接线不变。
+%% 2.8.5 Hotfix dev.5：正常生产卸载结算成功后释放原所有者租约；失败/超时保锁，真实 Market 待验。
+%% 2.8.5 Hotfix dev.4：互动批、通知轮询、主 Session 桥接和视频授权 HTTP 服务终止等待；历史阶段未 seal。
+%% 2.8.5 Hotfix dev.2：在途工作与安装回执加入共享实例停止等待；历史阶段未 seal，热交接仍未开放。
+%% 2.8.5 Hotfix dev.3：自动 Session 作用域终止等待、周期工作及已审计上游后的 outbox 快照；原业务归属、权限不变，历史阶段未 seal。
 %% 2.8.4：本图业务接线只在共享资料进程独占及原启动门禁通过后运行；候选、回执、意愿与权限不变。
 %% dev.190：原账本读写容量闭环、合法旧 JSON 恢复；现有意愿、回执、账号、权限与生命周期接线不变。时间线诊断独立降级。
 %% dev.186：bili-life 公开互动按当前账号、清晰公开事件与相关性跨联系人回忆；区分当前对象与其他观众，私密、遗忘、权限及外发门禁不变。
@@ -1728,11 +1764,16 @@ mainCompact284 --> nativeCompact284
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% 2.8.6-dev.7 合并基线：继承原记忆开发和 2.8.5 正常卸载释放；主 Session 来源观察随 Bridge 停止，通用经历复用 outbox 串行结算；dev.8 尚未实施。
 %% 2.8.5-dev.7：绑定主 Session 的原 Bridge 生命周期接入实时宿主事件来源观察；仅最小引用与脱敏进度，无正文、历史、模型调用或持久结算，不接平台成功回执。
 %% 2.8.5-dev.6：协调器新增通用经历内部入口 → 同一 Gateway，复用原私密审核、衰减、遗忘、备份；显式内部查询，不进入旧默认回忆/公开反思与兴趣。真实消息和工具生产者待 dev.7/8，统一回忆待 dev.11。
 %% 2.8.5-dev.5：主 Session 与主人私信显式语义分类；新未分类 event，稳定事实按准确键/目标修订，历史无类型候选保留旧含义；原存储与授权接线不变。
 %% 2.8.5-dev.4：已有私信经历提炼与反思共用 reflection 配置；平台凝练复用原 memory 调度/35 秒预算但选择 reflection；独立检索、无平台凝练保留 memory 与验证，原私密证据、记忆域和事务不变。
 %% 2.8.5-dev.3：身份记忆显式分类写入与重要度分离（反思/凝练为 event）；未分类旧入口仍走旧阈值适配。原存储、Life 执行、权限、经历衰减及压缩接线不变。
+%% 2.8.5 Hotfix dev.5：正常生产卸载结算成功后释放原所有者租约；失败/超时保锁，真实 Market 待验。
+%% 2.8.5 Hotfix dev.4：互动批、通知轮询、主 Session 桥接和视频授权 HTTP 服务终止等待；历史阶段未 seal。
+%% 2.8.5 Hotfix dev.2：在途工作与安装回执加入共享实例停止等待；历史阶段未 seal，热交接仍未开放。
+%% 2.8.5 Hotfix dev.3：自动 Session 作用域终止等待、周期工作及已审计上游后的 outbox 快照；原业务归属、权限不变，历史阶段未 seal。
 %% 2.8.4：本图业务接线只在共享资料进程独占及原启动门禁通过后运行；候选、回执、意愿与权限不变。
 %% dev.190：原账本读写容量闭环、合法旧 JSON 恢复；现有意愿、回执、账号、权限与生命周期接线不变。时间线诊断独立降级。
 %% dev.186：bili-life 公开互动按当前账号、清晰公开事件与相关性跨联系人回忆；区分当前对象与其他观众，私密、遗忘、权限及外发门禁不变。

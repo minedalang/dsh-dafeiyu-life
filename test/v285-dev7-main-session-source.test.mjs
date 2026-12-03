@@ -79,7 +79,7 @@ test('old host with missing sequence, Session identity or unsubscribe remains un
  h.session.seq=40;h.session.id='elsewhere';source.refresh();assert.equal(source.status().phase,'offline')
  h.session.id='main';let subscriptions=0;h.agent.ctx.on=()=>{subscriptions++};source.refresh();assert.equal(source.status().phase,'unavailable');source.refresh();assert.equal(subscriptions,1);source.stop()
 })
-test('production admission and existing bridge lifecycle work without platform login; status is content-free and directory stays lightweight',()=>{
+test('production admission and existing bridge lifecycle work without platform login; status is content-free and directory stays lightweight',async()=>{
  const home=mkdtempSync(join(tmpdir(),'dsh-dev7-source-'));let bridge
  try{
   const h=host(),cfg={mainSessionId:'main',masterEnabled:true,mainSessionBridgeEnabled:false};let account={blocked:true,reason:'unbound'},tag='',epoch=0,automaticMemory=true,maintenance=false,revision=1,refreshes=0
@@ -96,6 +96,6 @@ test('production admission and existing bridge lifecycle work without platform l
   assert.ok(!JSON.stringify(bridge.status().sourceObservation).includes('PRIVATE'));assert.deepEqual(readdirSync(home),[])
   automaticMemory=false;h.begin();assert.equal(source.status().phase,'paused');automaticMemory=true;account={blocked:true,reason:'uid-mismatch'};source.refresh();assert.equal(source.status().phase,'paused')
   account={blocked:false,reason:'ready'};tag='fedcba9876543210';epoch++;source.refresh();h.begin();h.user('bound');assert.equal(source.latestSources()[0].accountTag,tag)
-  maintenance=true;h.step();assert.equal(source.status().phase,'paused');maintenance=false;revision++;source.refresh();h.begin();h.user('again');bridge.stop();assert.equal(source.status().phase,'stopped');assert.equal(h.listeners.get('session/event').size,0)
+  maintenance=true;h.step();assert.equal(source.status().phase,'paused');maintenance=false;revision++;source.refresh();h.begin();h.user('again');assert.equal(await bridge.closeAndWait(),true);assert.equal(source.status().phase,'stopped');assert.equal(h.listeners.get('session/event').size,0);bridge.start();assert.equal(h.listeners.get('session/event').size,0)
  }finally{bridge?.stop();rmSync(home,{recursive:true,force:true})}
 })
