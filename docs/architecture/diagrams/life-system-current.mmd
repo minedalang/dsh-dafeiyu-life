@@ -1,3 +1,7 @@
+%% 2.8.5 Hotfix dev.5：正常生产卸载结算成功后释放原所有者租约；失败/超时保锁，真实 Market 待验。
+%% 2.8.5 Hotfix dev.4：互动批、通知轮询、主 Session 桥接和视频授权 HTTP 服务终止等待；生产未 seal。
+%% 2.8.5 Hotfix dev.2：在途工作与安装回执加入共享实例停止等待；生产未 seal，热交接仍未开放。
+%% 2.8.5 Hotfix dev.3：自动 Session 作用域终止等待、周期工作及已审计上游后的 outbox 快照；原业务归属、权限不变，生产未 seal。
 %% dev.190：原账本读写容量闭环、合法旧 JSON 恢复；现有意愿、回执、账号、权限与生命周期接线不变。时间线诊断独立降级。
 %% dev.186：bili-life 公开互动按当前账号、清晰公开事件与相关性跨联系人回忆；区分当前对象与其他观众，私密、遗忘、权限及外发门禁不变。
 %% dev.185：普通来信不按词语设置隐私 guard，公开回忆仅交付公开证据与熟悉线索；移除公开短语/六字重合拒发。可信显式保护场景保留语义审查，缺审查器拒发；账号、读取授权、外发与回执不变。
@@ -161,6 +165,27 @@ flowchart TB
   sharedInstance284["共享资料启动独占：同一原始 DSH_HOME 仅一个新版宿主进程"]
 %% @code sharedInstance284 | lib/shared-instance.mjs | export function claimSharedInstance
   sharedInstance284 -.->|通过后仍须原停机检查| coldRestoreFence
+  instanceShutdown285["插件停机协调：主要清理成功后原所有者释放"]
+%% @code instanceShutdown285 | lib/instance-shutdown.mjs | export function createInstanceShutdown
+  sharedInstance284 -.->|原所有者管理租约| instanceShutdown285
+  instanceWork285["管理／工具／部分后台任务 Promise 结算"]
+%% @code instanceWork285 | lib/instance-shutdown.mjs | export function createInstanceWork
+  instanceWork285 -.->|生命周期而非业务成功| instanceShutdown285
+  autoScopeStop285["统一自动 Session scope：停止新代际并等待在途"]
+%% @code autoScopeStop285 | lib/session-integration-policy.mjs | const closeAndWait=
+  autoScopeStop285 -.-> instanceShutdown285
+  timerWork285["周期任务：取消延时并等待实际 Promise"]
+%% @code timerWork285 | lib/instance-shutdown.mjs | export function createInstanceTimerWork
+  timerWork285 -.-> instanceShutdown285
+  outboxStop285["已审计上游结束后的 outbox 串行尾快照"]
+%% @code outboxStop285 | index.js | memory-outbox-snapshot
+  outboxStop285 -.-> instanceShutdown285
+  instanceChild285["直接子进程 close 快照"]
+%% @code instanceChild285 | lib/instance-shutdown.mjs | export function createInstanceChildObserver
+  instanceChild285 -.-> instanceShutdown285
+  pluginUpgrade285["原 Profile 安装及最终回执"]
+%% @code pluginUpgrade285 | lib/plugin-upgrade.mjs | export function createPluginUpgrade
+  pluginUpgrade285 -.-> instanceShutdown285
   coldRestoreFence["停机封存／未结事务／隔离快照：禁止启动"]
   coldMaintenance62["人工本机停机维护：完整快照、封存补缺、同状态修复与回滚"]
 %% @code coldMaintenance62 | lib/cold-maintenance.mjs | export function runColdMaintenance

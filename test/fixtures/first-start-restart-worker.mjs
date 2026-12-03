@@ -1,7 +1,7 @@
 // Two invocations of this fixture represent two actual host lifetimes.
 // All network replies are offline, but apply(), routes and persistent state are real.
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
+import {readFileSync,existsSync} from 'node:fs'
 import {join} from 'node:path'
 import {Readable} from 'node:stream'
 import {apply} from '../../index.js'
@@ -20,13 +20,15 @@ globalThis.fetch=async url=>{
   throw Error('offline fixture: unexpected fetch')
 }
 const start=()=>apply({get:k=>k==='dshHomePath'?(...p)=>join(home,...p):undefined,agents:{list:()=>[]},logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>{const r=f();if(typeof r==='function')cleanups.push(r);else if(r?.dispose)cleanups.push(()=>r.dispose());return r},settings:{describe(){return []}}},{})
-const stop=()=>{for(const fn of cleanups.reverse())try{fn()}catch{};cleanups=[]}
+const stop=async()=>{const results=await Promise.allSettled(cleanups.reverse().map(fn=>{try{return fn()}catch(e){return Promise.reject(e)}}));cleanups=[];return results}
 const call=async(method,path,body,origin='http://127.0.0.1:8011')=>{
   const req=Readable.from(body?[Buffer.from(JSON.stringify(body))]:[]);req.method=method;req.url='/api/bili-duty/'+path;req.headers={host:'127.0.0.1:8011',origin}
   let status=200,payload='';await handler(req,{writeHead(x){status=x},end(x){payload=String(x||'')}});return {status,data:JSON.parse(payload)}
 }
 try{
   start()
+  assert.equal(JSON.parse(readFileSync(join(home,'bili-duty.instance.lock'),'utf8')).pid,process.pid)
+  console.log('fixture-host-pid:'+process.pid)
   if(phase==='confirm'){
     assert.equal((await call('GET','account/status')).data.reason,'unbound')
     assert.equal((await call('POST','onboarding/bili/verify',{})).status,400)
@@ -51,4 +53,4 @@ try{
     assert.equal((await call('GET','life-memory/status')).status,423,'unfinished setup cannot access business APIs')
     const ledger=JSON.parse(readFileSync(join(stateDir,'account-binding.json'),'utf8'));assert.equal(ledger.activeUid,uid);assert.equal(ledger.accounts.length,1)
   }
-}finally{stop();globalThis.fetch=originalFetch}
+}finally{const results=await stop();globalThis.fetch=originalFetch;assert.ok(results.some(x=>x.status==='fulfilled'&&x.value?.released===true));assert.equal(existsSync(join(home,'bili-duty.instance.lock')),false)}
