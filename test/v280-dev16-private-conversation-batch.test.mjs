@@ -314,3 +314,30 @@ test('dev.9 full segment capacity still accepts messages fitting an existing ope
   assert.equal(s.worker.status().bufferRejected,1)
  }finally{s.dispose()}
 })
+
+test('dev.9 original extraction slot prefers eligible DM and invokes current-turn consumer only when idle',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'fish-main-idle-'));let tag=A,epoch=0,idles=0,calls=0,mode={mode:'autonomous-life',revision:0}
+ const worker=createPrivateConversationExperiences({dataDir:dir,now:()=>1_800_000_000_000,getAccountTag:()=>tag,getAccountEpoch:()=>epoch,getSessionIntegration:()=>mode,
+  invokeModel:async()=>{calls++;return '{"experiences":[]}'},recordEvents:async()=>({admitted:true}),onIdle:async()=>{idles++;return {ok:true,empty:true,admitted:0}},logger:{warn(){},info(){}}})
+ try{
+  await worker.observe({uid:'123',role:'owner',eventId:'one',text:'今天交流学习经历'});await worker.markSettled({uid:'123',role:'owner'})
+  assert.equal((await worker.tick()).processed,1);assert.equal(calls,1);assert.equal(idles,0)
+  assert.equal((await worker.tick()).mainSession.empty,true);assert.equal(idles,1);assert.equal(calls,1)
+  tag='';epoch++;assert.equal((await worker.tick()).mainSession.empty,true);assert.equal(idles,2)
+  mode={mode:'memory-foundation',revision:1};assert.equal((await worker.tick()).skipped,'session-integration-paused');assert.equal(idles,2)
+ }finally{await worker.closeAndWait();rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev.9 main model slot never holds incoming DM buffer chain; close waits for actual extraction',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'fish-main-nonblocking-'));let release,started,done=false
+ const begun=new Promise(r=>started=r),wait=new Promise(r=>release=r)
+ const worker=createPrivateConversationExperiences({dataDir:dir,now:()=>1_800_000_000_000,getAccountTag:()=>A,
+  invokeModel:async()=>'{"experiences":[]}',recordEvents:async()=>({admitted:true}),onIdle:async()=>{started();await wait;return {ok:true,empty:true,admitted:0}},logger:{warn(){},info(){}}})
+ try{
+  const extraction=worker.tick();await begun
+  const observed=await worker.observe({uid:'123',role:'owner',eventId:'while-model',text:'在主会话整理期间收到的真实新消息'});assert.equal(observed.ok,true)
+  assert.equal(worker.status().pendingMessages,1);assert.equal((await worker.tick()).skipped,'main-session-extraction-in-flight')
+  const close=worker.closeAndWait().then(()=>done=true);await new Promise(r=>setImmediate(r));assert.equal(done,false)
+  release();await extraction;await close;assert.equal(done,true)
+ }finally{release?.();await worker.closeAndWait();rmSync(dir,{recursive:true,force:true})}
+})

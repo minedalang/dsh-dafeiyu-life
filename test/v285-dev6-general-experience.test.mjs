@@ -238,6 +238,11 @@ test('production remember routes new experiences to the real fading store withou
   assert.equal((await remember.execute(proposal,exec)).ok,false)
   claim('message-one');const first=await remember.execute(proposal,exec);assert.equal(first.ok,true,JSON.stringify(first));assert.ok(first.id)
   const duplicate=await remember.execute(proposal,exec);assert.equal(duplicate.ok,true);assert.equal(duplicate.id,first.id)
+  const automaticSource={kind:'user',sessionId:'main',messageId:'message-one',time:Date.now(),revision:0,accountTag:A,epoch:0}
+  const autoInput={source:automaticSource,sourceText:'今天可以聊聊你的学习经历并自行记录',proposal:{memory_kind:proposal.memory_kind,text:proposal.text,tags:proposal.tags,importance:proposal.importance},isCurrent:()=>true}
+  const automatic=await memory.rememberCompletedExperience(autoInput);assert.equal(automatic.admitted,true,JSON.stringify(automatic));assert.equal(automatic.id,first.id);assert.equal(automatic.duplicate,true);assert.equal(generic(f).length,1)
+  assert.equal((await memory.rememberCompletedExperience({...autoInput,source:{...automaticSource,epoch:1}})).ok,false)
+  assert.equal((await memory.rememberCompletedExperience({...autoInput,isCurrent:()=>false})).ok,false)
   assert.equal((await remember.execute({...proposal,text:'学习笔记'.repeat(70)},exec)).ok,false)
   assert.equal((await remember.execute({...proposal,tags:['密码:secret']},exec)).ok,false)
   for(let i=0;i<35;i++){const result=await remember.execute({memory_category:'event',text:'今天我认真整理了一份独立学习笔记，编号'+i+'，获得一些新认识'},exec);assert.equal(result.ok,true,JSON.stringify(result))}
@@ -249,6 +254,7 @@ test('production remember routes new experiences to the real fading store withou
   assert.equal(generic(f).length,before,'stable fact does not enter fading store')
   f.clock(Date.now()+1000*DAY);f.gateway.decay();assert.deepEqual(generic(f),[])
   assert.equal((await remember.execute(proposal,exec)).ok,false,'old source must not resurrect faded episode')
+  const oldAutomatic=await memory.rememberCompletedExperience(autoInput);assert.equal(oldAutomatic.ok,false);assert.deepEqual(generic(f),[],'automatic retry must not resurrect faded episode')
   assert.ok(json(root,'episodic.json').episodes.every(e=>e.tags===undefined))
  }finally{memory?.stop();f.close();rmSync(root,{recursive:true,force:true})}
 })
@@ -266,5 +272,16 @@ test('optional tags are private, disappear at first fade, and cannot return thro
   assert.equal(json(root,'episodic.json').episodes[0].stage,'fuzzy');assert.equal(json(root,'episodic.json').episodes[0].tags,undefined)
   restoreLifeMemoryBackup(root,backup);assert.equal(json(root,'episodic.json').episodes[0].tags,undefined)
   assert.equal((await f.coordinator.recordExperience(proposal)).experienceReceipt.episode.stage,'fuzzy')
+ }finally{f.close();rmSync(root,{recursive:true,force:true})}
+})
+
+test('dev.9 guarded experience admission rechecks original scope at durable queue lock',async()=>{
+ const root=temp(),f=fixture(root)
+ try{
+  let live=true
+  const pending=f.coordinator.recordExperience(input(),()=>live);live=false
+  const result=await pending;assert.equal(result.admitted,false);assert.equal(result.reason,'source-changed');assert.equal(result.experienceReceipt,null)
+  assert.deepEqual(generic(f),[]);assert.equal(f.coordinator.status().pending,0)
+  const accepted=await f.coordinator.recordExperience(input(),()=>true);assert.equal(accepted.admitted,true);assert.equal(generic(f).length,1)
  }finally{f.close();rmSync(root,{recursive:true,force:true})}
 })
