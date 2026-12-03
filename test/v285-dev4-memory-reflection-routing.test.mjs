@@ -90,7 +90,7 @@ test('actual private buffer uses the production extraction callback and only com
  const s=setup(),dir=mkdtempSync(join(tmpdir(),'fish-dev4-reflect-route-')),now=1_800_000_000_000,events=[]
  try{
   s.setAnswer(req=>{const prompt=req.messages[0].content[0].text,turns=JSON.parse(prompt.match(/<conversation_data>(\[.*?\])<\/conversation_data>/s)[1]);assert.equal(turns.length,1);return JSON.stringify({experiences:[{kind:'reported',text:'对方在本次交流中提到了对天文观察的兴趣。',evidence:[turns[0].id]}]})})
-  const worker=createPrivateConversationExperiences({dataDir:dir,getConfig:()=>s.cfg,getAccountTag:()=> '0123456789abcdef',now:()=>now,invokeModel:s.router.extract,recordEvents:async rows=>{events.push(...rows);return {ok:true}},logger:{warn(){}}})
+  const worker=createPrivateConversationExperiences({dataDir:dir,getConfig:()=>s.cfg,getAccountTag:()=> '0123456789abcdef',now:()=>now,invokeModel:s.router.extract,recordEvents:async rows=>{events.push(...rows);return {ok:true,admitted:true}},logger:{warn(){}}})
   await worker.observe({uid:'123',role:'friend',eventId:'fixture-one',text:'我最近喜欢天文观察',at:now})
   await worker.markSettled({uid:'123',role:'friend'})
   assert.equal((await worker.tick()).created,1);assert.equal(s.requests[0].model,'reflect-model')
