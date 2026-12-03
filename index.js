@@ -255,6 +255,7 @@ import {getLlamaVisionModel} from './lib/llama-vision-catalog.mjs'
 import { mergeWatchedRows } from './lib/watched.mjs'
 import { createMainSessionBridge } from './lib/main-session-bridge.mjs'
 import { createMainSessionCompactor, resolveMainSessionCompactionServices, mainSessionCompactThreshold } from './lib/main-session-compaction.mjs'
+import { createMainSessionSource } from './lib/main-session-source.mjs'
 import { createLongTermMemory } from './lib/long-term-memory.mjs'
 import { createHostSessionIntegration,createAutomaticSessionScope,sessionIntegrationPaused } from './lib/session-integration-policy.mjs'
 import { createMemoryRetriever,publicVisualAssociationContext,offerDeliveredLifeAssociation } from './lib/memory-retriever.mjs'
@@ -9085,7 +9086,22 @@ logger:{warn:m=>log('社交意图：'+m)}
     getAgent:()=>mainSessionBridge?.boundLiveAgent(),
     getServices:agent=>resolveMainSessionCompactionServices(ctx,agent),
   })
+  // Local automatic memory is independent of the optional Bilibili bridge.
+  // Only the existing bound live Session and effective account scope are read.
+  const mainSessionSource = createMainSessionSource({
+    getPolicy:({refreshConfig=true}={})=>{
+      if(refreshConfig)refreshCfg()
+      const policy=getSessionIntegration(),caps=sessionIntegration.getCapabilities()
+      if(cfg.masterEnabled!==true||!integrationAvailable()||caps?.automaticMemory!==true||
+        semanticRuntimeClosing||disasterPending()||migrationPending())return {allowed:false}
+      const account=accountBinding.status(),accountTag=trustedLifeAccountTag()
+      return {id:cfg.mainSessionId,revision:policy.revision,epoch:accountBinding.generation(),accountTag,
+        allowed:account.blocked===false&&Boolean(accountTag)||account.reason==='unbound'&&!accountTag}
+    },
+    getAgent:()=>mainSessionBridge?.boundLiveAgent(),
+  })
   mainSessionBridge = createMainSessionBridge({
+    sourceObserver:mainSessionSource,
     onMaintenanceTick:()=>void mainSessionCompactor.check(),
     getSessionIntegration:bridgePolicy,
     dataDir: stateDir,

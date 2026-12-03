@@ -1,4 +1,6 @@
-# 2.8.5-dev.6 现行入口
+# 2.8.5-dev.7 现行入口
+
+> **2.8.5-dev.7 主 Session 实时来源：** `index.js` → `createMainSessionSource` 复用原 Bridge 生命周期和独立自动记忆准入 → 绑定宿主 `session/event` → 最小来源引用及脱敏 `sourceObservation`。观察原始追加人类输入、已接受模型消息、精确配对工具结果、轮次边界；不复制正文、不生成事实/平台回执，不接旧压缩完成条件。历史、语义与持久结算仍待后续；详见 [dev.7 来源协议](2.8.5-dev7-main-session-source.md)。
 
 > **2.8.5-dev.6 通用经历内核：** `LifeMemoryCoordinator.recordExperience` 内部入口 → 原 `recordEvents` outbox → `LifeMemoryGateway` 同库通用 `experience`（既有五种 `memoryKind`）。原私密摘要审核、四阶段衰减与原遗忘撤销保护；档案脱敏、普通业务备份排除、独立主人记忆备份兼容。仅显式内部主人 Session 及精确账号查询；不向旧默认检索、公开反思/兴趣或真实平台证据投影。实际生产来源与自主工具迁移待 dev.7/8，统一回忆反思待 dev.11。详见 [dev.6 通用经历内核](2.8.5-dev6-general-experience.md)。
 

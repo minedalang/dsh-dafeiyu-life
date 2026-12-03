@@ -1,6 +1,6 @@
-# 2.8.5-dev.6 开发入口（通用可衰减经历内核）
+# 2.8.5-dev.7 开发入口（主 Session 真实事件感知）
 
-**本版开发方案（分阶段实施）：** [20 dev 统一记忆与执行](2.8.5-life-memory-execution-plan.md) · [dev.1 基线审计](2.8.5-dev1-baseline-audit.md) · [dev.2 测试治理](2.8.5-dev2-test-governance.md) · [dev.3 分类协议基础](2.8.5-dev3-memory-classification.md) · [dev.4 共用模型配置](2.8.5-dev4-memory-reflection-routing.md) · [dev.5 语义分类与修订](2.8.5-dev5-semantic-memory.md) · [dev.6 通用经历内核](2.8.5-dev6-general-experience.md) · [开发台账](../release/2.8.5-development-debt.md)。
+**本版开发方案（分阶段实施）：** [20 dev 统一记忆与执行](2.8.5-life-memory-execution-plan.md) · [dev.1 基线审计](2.8.5-dev1-baseline-audit.md) · [dev.2 测试治理](2.8.5-dev2-test-governance.md) · [dev.3 分类协议基础](2.8.5-dev3-memory-classification.md) · [dev.4 共用模型配置](2.8.5-dev4-memory-reflection-routing.md) · [dev.5 语义分类与修订](2.8.5-dev5-semantic-memory.md) · [dev.6 通用经历内核](2.8.5-dev6-general-experience.md) · [dev.7 主 Session 来源](2.8.5-dev7-main-session-source.md) · [开发台账](../release/2.8.5-development-debt.md)。
 
 未来设计（未实现）：[2.9.0 自主人格成长实施方案](2.9.0-autonomous-personality-growth-plan.md)；正式版本范围以路线图为准。
 

@@ -5,6 +5,7 @@
 ## 一、系统全景
 
 ```mermaid
+%% 2.8.5-dev.7：绑定主 Session 的原 Bridge 生命周期接入实时宿主事件来源观察；仅最小引用与脱敏进度，无正文、历史、模型调用或持久结算，不接平台成功回执。
 %% 2.8.5-dev.6：协调器新增通用经历内部入口 → 同一 Gateway，复用原私密审核、衰减、遗忘、备份；显式内部查询，不进入旧默认回忆/公开反思与兴趣。真实消息和工具生产者待 dev.7/8，统一回忆待 dev.11。
 %% 2.8.5-dev.5：主 Session 与主人私信显式语义分类；新未分类 event，稳定事实按准确键/目标修订，历史无类型候选保留旧含义；原存储与授权接线不变。
 %% 2.8.5-dev.4：已有私信经历提炼与反思共用 reflection 配置；平台凝练复用原 memory 调度/35 秒预算但选择 reflection；独立检索、无平台凝练保留 memory 与验证，原私密证据、记忆域和事务不变。
@@ -355,6 +356,10 @@ flowchart TB
   ownerBridge["主 Session Bridge｜选中后 followup 到已绑定主 Session"]
   ownerQueue["宿主接收排队或未知｜非实际聊天送达，不计已完成平台回执"]
   menuGuard --> ownerBridge --> ownerQueue
+  mainSessionSource285["绑定宿主 Session 事件 → 最小来源/观察进度；非记忆结算"]
+  ownerBridge -.->|共用维护生命周期；独立自动记忆准入| mainSessionSource285
+%% @code mainSessionSource285 | lib/main-session-source.mjs | export function createMainSessionSource
+%% @code mainSessionSource285 | index.js | sourceObserver:mainSessionSource
 
   subgraph readlane["受控读取｜真实读取不等于完整观看"]
     readTodo["原只读待办"]
@@ -770,6 +775,7 @@ mainCompact284 --> nativeCompact284
 ## 二、八类候选细目
 
 ```mermaid
+%% 2.8.5-dev.7：绑定主 Session 的原 Bridge 生命周期接入实时宿主事件来源观察；仅最小引用与脱敏进度，无正文、历史、模型调用或持久结算，不接平台成功回执。
 %% 2.8.5-dev.6：协调器新增通用经历内部入口 → 同一 Gateway，复用原私密审核、衰减、遗忘、备份；显式内部查询，不进入旧默认回忆/公开反思与兴趣。真实消息和工具生产者待 dev.7/8，统一回忆待 dev.11。
 %% 2.8.5-dev.5：主 Session 与主人私信显式语义分类；新未分类 event，稳定事实按准确键/目标修订，历史无类型候选保留旧含义；原存储与授权接线不变。
 %% 2.8.5-dev.4：已有私信经历提炼与反思共用 reflection 配置；平台凝练复用原 memory 调度/35 秒预算但选择 reflection；独立检索、无平台凝练保留 memory 与验证，原私密证据、记忆域和事务不变。
@@ -1211,6 +1217,7 @@ mainCompact284 --> nativeCompact284
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% 2.8.5-dev.7：绑定主 Session 的原 Bridge 生命周期接入实时宿主事件来源观察；仅最小引用与脱敏进度，无正文、历史、模型调用或持久结算，不接平台成功回执。
 %% 2.8.5-dev.6：协调器新增通用经历内部入口 → 同一 Gateway，复用原私密审核、衰减、遗忘、备份；显式内部查询，不进入旧默认回忆/公开反思与兴趣。真实消息和工具生产者待 dev.7/8，统一回忆待 dev.11。
 %% 2.8.5-dev.5：主 Session 与主人私信显式语义分类；新未分类 event，稳定事实按准确键/目标修订，历史无类型候选保留旧含义；原存储与授权接线不变。
 %% 2.8.5-dev.4：已有私信经历提炼与反思共用 reflection 配置；平台凝练复用原 memory 调度/35 秒预算但选择 reflection；独立检索、无平台凝练保留 memory 与验证，原私密证据、记忆域和事务不变。
@@ -1392,6 +1399,8 @@ flowchart TB
   bundle["Life 组合意愿：同 BV 兼容多子动作；父凭据 + 精确子票据"]
   bundleGuard["逐项核验：原 Python 写入 + 原平台回读；未知冻结剩余"]
   source["真实平台操作｜原视频/评论/DM 事务"]
+  mainSessionSource285["主 Session 宿主消息/配对工具结果｜仅实时来源；不等于平台成功或结算"]
+%% @code mainSessionSource285 | lib/main-session-source.mjs | export function createMainSessionSource
   bundle --> bundleGuard --> source
   dmQualify["DM Openness：私人双向事实 + 独立授权 + 拒联检查"]
   universalCausal["匿名因果 Episode｜账号隔离、分段延续、暂停与未知冻结；不是第二记忆库"]
@@ -1719,6 +1728,7 @@ mainCompact284 --> nativeCompact284
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% 2.8.5-dev.7：绑定主 Session 的原 Bridge 生命周期接入实时宿主事件来源观察；仅最小引用与脱敏进度，无正文、历史、模型调用或持久结算，不接平台成功回执。
 %% 2.8.5-dev.6：协调器新增通用经历内部入口 → 同一 Gateway，复用原私密审核、衰减、遗忘、备份；显式内部查询，不进入旧默认回忆/公开反思与兴趣。真实消息和工具生产者待 dev.7/8，统一回忆待 dev.11。
 %% 2.8.5-dev.5：主 Session 与主人私信显式语义分类；新未分类 event，稳定事实按准确键/目标修订，历史无类型候选保留旧含义；原存储与授权接线不变。
 %% 2.8.5-dev.4：已有私信经历提炼与反思共用 reflection 配置；平台凝练复用原 memory 调度/35 秒预算但选择 reflection；独立检索、无平台凝练保留 memory 与验证，原私密证据、记忆域和事务不变。
