@@ -125,13 +125,13 @@ test('A05: 两个 Social coordinator 实例并发入队时不覆盖彼此的 dur
 test('A11: 默认每天30条，旧事实替换、重复强化不占新增额度',()=>{
  const p=ltmTest.policyOf(config);assert.equal(p.dailyQuota,30)
  const data={version:3,scope:'dafeiyu-identity',policy:{...p,dailyQuota:1},memories:[],traces:[],deleted:[]}
- const first=ltmTest.addMemoryToStore(data,{text:'主人长期喜欢独立游戏',source:'main-session-ai',importance:.6,fact_key:'主人.偏好.游戏'})
+ const first=ltmTest.addSemanticMemoryToStore(data,{category:'stable_profile',text:'主人长期喜欢独立游戏',source:'main-session-ai',importance:.6,fact_key:'主人.偏好.游戏'})
  assert.equal(first.ok,true)
- const next=ltmTest.addMemoryToStore(data,{text:'主人现在更喜欢解谜游戏',source:'main-session-ai',importance:.6,fact_key:'主人.偏好.游戏'})
+ const next=ltmTest.addSemanticMemoryToStore(data,{category:'stable_profile',text:'主人现在更喜欢解谜游戏',source:'main-session-ai',importance:.6,fact_key:'主人.偏好.游戏'})
  assert.equal(next.ok,true,'同一个事实键更新不占新名额')
- const dup=ltmTest.addMemoryToStore(data,{text:'主人现在更喜欢解谜游戏',source:'main-session-ai',importance:.6,fact_key:'主人.偏好.游戏'})
+ const dup=ltmTest.addSemanticMemoryToStore(data,{category:'stable_profile',text:'主人现在更喜欢解谜游戏',source:'main-session-ai',importance:.6,fact_key:'主人.偏好.游戏'})
  assert.equal(dup.ok,true);assert.equal(dup.duplicate,true)
- const blocked=ltmTest.addMemoryToStore(data,{text:'主人计划每周学习一个新话题',source:'main-session-ai',importance:.6})
+ const blocked=ltmTest.addSemanticMemoryToStore(data,{category:'stable_profile',text:'主人计划每周学习一个新话题',source:'main-session-ai',importance:.6})
  assert.equal(blocked.quotaExceeded,true)
 })
 

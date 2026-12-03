@@ -20,10 +20,10 @@ test('explicit identity category is independent of importance and retains its ex
  assert.ok(memory.recall(data,'和主人完成难忘的天文观测',later).scored.find(x=>x.m.id===event.id).A<1)
 })
 
-test('untyped legacy writers keep their original category behavior pending explicit semantic protocol approval',()=>{
+test('only pre-dev.5 persisted candidates retain their historical category behavior',()=>{
  const data=blank()
  for(const [text,importance,category] of [['旧接口测试稳定资料',.95,'stable_profile'],['旧接口测试普通事件',.94,'event']]){
-  const r=memory.addMemoryToStore(data,{text,importance});assert.equal(r.ok,true)
+  const r=memory.addLegacyPendingMemory(data,{text,importance});assert.equal(r.ok,true)
   assert.equal(data.memories.find(m=>m.id===r.id).category,category)
  }
 })

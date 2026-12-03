@@ -116,9 +116,9 @@ test('dev39 actual chosen read revoked while pending cannot reach continuation',
  try{await assert.rejects(b.generate(base),/scope|最终决定/);assert.equal(calls,1);assert.equal(reads,1)}finally{b.stop()}
 });
 test('dev39 owner fact write requires model decision, receipt before reply, no friend or duplicate write',async()=>{
- const proposal={action:'skip',reply:'',ownerMemoryProposal:{quote:'以后我喜欢乌龙茶'}};let writes=0,calls=0;
- const b=make(async prompt=>{calls++;if(calls===1){assert.match(prompt,/"ownerMemoryWriteAvailable":true/);return answer(proposal)}assert.match(prompt,/本轮真实记忆写入回执/);return answer({reply:'我记下了'})});
- try{assert.equal(await b.generate({...base,role:'owner',rememberOwnerFact:async()=>{writes++;return {ok:true}}}),'我记下了');assert.equal(writes,1);assert.equal(calls,2)}finally{b.stop()}
+ const proposal={action:'skip',reply:'',ownerMemoryProposal:{quote:'以后我喜欢乌龙茶',memory_category:'stable_profile',fact_key:'主人.偏好.饮料',importance:.4}};let writes=0,calls=0;
+ const b=make(async prompt=>{calls++;if(calls===1){assert.match(prompt,/"ownerMemoryWriteAvailable":true/);assert.match(prompt,/memory_category/);return answer(proposal)}assert.match(prompt,/本轮真实记忆写入回执/);return answer({reply:'我记下了'})});
+ try{assert.equal(await b.generate({...base,role:'owner',rememberOwnerFact:async p=>{assert.deepEqual(p,proposal.ownerMemoryProposal);writes++;return {ok:true}}}),'我记下了');assert.equal(writes,1);assert.equal(calls,2)}finally{b.stop()}
  const denied=make(async()=>answer(proposal));try{await assert.rejects(denied.generate({...base,role:'friend',rememberOwnerFact:async()=>{writes++;return {ok:true}}}));assert.equal(writes,1)}finally{denied.stop()}
 });
 test('dev39 verified owner recent-observation context offered only after explicit selection',async()=>{

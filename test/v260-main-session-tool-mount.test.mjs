@@ -84,7 +84,7 @@ test('Issue #6：DSH 0.2.1 输出 DSL、七项工具真实回执及 content.some
     r.memory.start()
     const byName=Object.fromEntries(r.tools.map(t=>[t.name,t]))
     assert.equal(Object.keys(byName).length,7)
-    const remembered=await byName.dafeiyu_remember.execute({text:'主人明确表示喜欢清茶',fact_key:'主人.偏好.饮料',importance:.98})
+    const remembered=await byName.dafeiyu_remember.execute({memory_category:'stable_profile',text:'主人明确表示喜欢清茶',fact_key:'主人.偏好.饮料',importance:.98})
     assert.equal(remembered.ok,true)
     assert.ok(remembered.id,'记忆写入回执包含 id，不应因 output schema 过窄而拒绝')
     const added=await byName.dafeiyu_todo_add.execute({type:'watch_video',bvid:'BV19SJi6VEj1',title:'以后看看'})

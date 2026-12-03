@@ -25,7 +25,7 @@ test('Claude/Anthropic 可见的长期记忆工具 schema 只有 ASCII 参数名
     assert.equal(f.tools[1].name,'dafeiyu_memory_recall');
     assert.deepEqual(f.tools.slice(2).map(x=>x.name),['dafeiyu_life_recall','dafeiyu_todo_list','dafeiyu_todo_add','dafeiyu_todo_update','dafeiyu_todo_execute']);assert.deepEqual(Object.keys(f.tools[1].parameters),['memory_kind','query'])
     const tool=f.tools[0];assert.equal(tool.name,'dafeiyu_remember')
-    assert.deepEqual(Object.keys(tool.parameters),['memory_kind','text','importance','tags','supersedes','fact_key'])
+    assert.deepEqual(Object.keys(tool.parameters),['memory_kind','memory_category','text','importance','tags','supersedes','fact_key'])
     assert.notEqual(tool.parameters.memory_kind.required,true);assert.notEqual(f.tools[1].parameters.memory_kind.required,true)
     for(const k of [...Object.keys(tool.parameters),...Object.keys(f.tools[1].parameters)])assert.match(k,/^[a-zA-Z0-9_-]{1,64}$/)
     assert.equal('取代' in tool.parameters,false);assert.equal('事实键' in tool.parameters,false)
@@ -38,8 +38,8 @@ test('身份级 remember 可保存、事实键自动淘汰旧值并按当前话�
   try{
     const mem=createLongTermMemory({dataDir:dir,dshHome:dsh,agents:{get:()=>f.agent,list:()=>[f.agent]},getConfig:cfg,defineTool,getRetriever:()=>({retrieve:async()=>({context:"【长期记忆｜统一检索】\n"+mem.activeMemories().map(x=>x.text).join("\n"),reason:"local",includesSelf:true})})})
     mem.start();const tool=f.tools[0]
-    let r=await tool.execute({text:'主人喜欢把大肥鱼叫白饭鱼',importance:1,tags:['主人','称呼'],fact_key:'主人.称呼'});assert.equal(r.ok,true)
-    r=await tool.execute({text:'主人以后改叫我肥鱼队长',importance:1,tags:['主人','称呼'],fact_key:'主人.称呼'});assert.equal(r.ok,true)
+    let r=await tool.execute({memory_category:'stable_profile',text:'主人喜欢把大肥鱼叫白饭鱼',importance:1,tags:['主人','称呼'],fact_key:'主人.称呼'});assert.equal(r.ok,true)
+    r=await tool.execute({memory_category:'stable_profile',text:'主人以后改叫我肥鱼队长',importance:1,tags:['主人','称呼'],fact_key:'主人.称呼'});assert.equal(r.ok,true)
     const rows=mem.list('主人');assert.equal(rows.length,2);assert.equal(rows.filter(x=>!x.已被取代).length,1);assert.match(rows.find(x=>!x.已被取代).text,/肥鱼队长/)
     f.handlers['agent/inbox/inserted']({message:{content:[{type:'text',text:'你还记得我平时怎么叫你吗？'}]}})
     const injected=f.contexts[0].text();assert.match(injected,/dafeiyu_memory_recall/);assert.doesNotMatch(injected,/肥鱼队长|白饭鱼/);const recalled=await f.tools.find(x=>x.name==='dafeiyu_memory_recall').execute({query:'称呼'});assert.equal(recalled.ok,true);assert.match(recalled.context,/肥鱼队长/);assert.doesNotMatch(recalled.context,/白饭鱼/)
