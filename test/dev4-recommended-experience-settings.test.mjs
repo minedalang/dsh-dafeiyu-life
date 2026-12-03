@@ -9,7 +9,7 @@ test('推荐值按功能组定义且全部为合法数值，不包含身份、�
   const groups=RECOMMENDED_EXPERIENCE_GROUPS
   assert.equal(RECOMMENDED_EXPERIENCE_SETTINGS.version,'2.6.0-dev.4')
   assert.deepEqual(Object.keys(groups),['reflection','recall','retrieval','commentContext','dmContext'])
-  assert.equal(groups.recall.mainSessionMemoryDailyQuota,30)
+  assert.equal(groups.recall.mainSessionMemoryDailyQuota,undefined)
   assert.equal(groups.recall.mainSessionMemoryMaxItems,8)
   assert.equal(groups.recall.mainSessionMemoryMaxChars,1200)
   assert.equal(groups.commentContext.commentReplyHotCount,12)
@@ -26,7 +26,7 @@ test('推荐值按功能组定义且全部为合法数值，不包含身份、�
 test('后台向管理中心提供与新安装默认值一致的版本化推荐值，保留老安装兼容默认',()=>{
   const index=read('index.js')
   assert.match(index,/recommendedSettings:RECOMMENDED_EXPERIENCE_SETTINGS/)
-  assert.match(index,/mainSessionMemoryDailyQuota: RECOMMENDED_EXPERIENCE_GROUPS\.recall\.mainSessionMemoryDailyQuota/)
+  assert.doesNotMatch(index,/mainSessionMemoryDailyQuota: RECOMMENDED_EXPERIENCE_GROUPS\.recall\.mainSessionMemoryDailyQuota/)
   assert.match(index,/mainSessionMemoryMaxItems: RECOMMENDED_EXPERIENCE_GROUPS\.recall\.mainSessionMemoryMaxItems/)
   assert.match(index,/mainSessionMemoryMaxChars: RECOMMENDED_EXPERIENCE_GROUPS\.recall\.mainSessionMemoryMaxChars/)
   assert.match(index,/mainSessionReflectionBatchSize: RECOMMENDED_EXPERIENCE_GROUPS\.reflection\.mainSessionReflectionBatchSize/)
@@ -38,7 +38,7 @@ test('管理中心每组都有对应按钮和全部输入框；老用户必须�
   const html=read('lib/management-console.html'),js=read('lib/management-console.js')
   const ids={
     reflection:['main-reflection-min','main-reflection-batch','main-reflection-hours','main-reflection-daily'],
-    recall:['main-memory-half-life','main-memory-threshold','main-memory-max-items','main-memory-max-chars','main-memory-daily','main-memory-facts'],
+    recall:['main-memory-half-life','main-memory-threshold','main-memory-max-items','main-memory-max-chars','main-memory-facts'],
     retrieval:['main-memory-candidates','main-memory-search-daily'],
     commentContext:['comment-reply-hot-count'],dmContext:['dm-context-messages'],
   }
@@ -50,8 +50,8 @@ test('管理中心每组都有对应按钮和全部输入框；老用户必须�
   assert.match(js,/const r=await request\('\/config'\);const preset=r\.recommendedSettings\?\.groups\?\.\[group\]/)
   assert.match(js,/el\.value=String\(preset\[key\]\)/)
   assert.doesNotMatch(js.match(/const stageRecommendedGroup=async group=>\{[\s\S]*?\n  \};/)?.[0]||'',/request\('\/config',\s*\{/)
-  assert.match(js,/mainSessionMemoryDailyQuota:boundedInt\('main-memory-daily',1,100/)
-  assert.match(html,/id="main-memory-daily" max="100"/)
+  assert.doesNotMatch(js,/mainSessionMemoryDailyQuota:boundedInt\(/)
+  assert.doesNotMatch(html,/id="main-memory-daily"/);assert.match(html,/不限制每日新增条数/);assert.match(html,/id="main-memory-search-daily"/)
   assert.equal((html.match(/class="recommended-reset" data-recommend-group="[^"]+">使用推荐值<\/button>/g)||[]).length,5)
   assert.match(html,/\.recommended-reset\{[^}]*linear-gradient/)
   assert.doesNotMatch(html,/>恢复最新推荐值<\/button>/)

@@ -2105,7 +2105,7 @@ contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| menu
   persistentAssoc283 -.->|有界只读激活| episodeAssoc283
 %% @code persistentAssoc283 | lib/life-memory-gateway.mjs | function associationCandidates
 
-  selfReport22["主 Session 分类自主记录：原身份库，非观察回执"]
+  selfReport22["历史自主记录：原身份库，原样保留"]
   selfRecall22["显式分类本地回忆：私密、有界"]
   selfReport22 -->|原身份记忆，共用旧预算| selfRecall22
   selfLiveRecall286["同账号可衰减经历：仅显式分类查询"]
@@ -2125,7 +2125,10 @@ contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| menu
 %% @code foundationPolicy24 | index.js | const getSessionIntegration=sessionIntegration.getPolicy
 %% @code foundationBridge24 | lib/main-session-bridge.mjs | const currentAutonomousLife=
   foundationMount24 -->|显式工具，原权限| selfRecall22
-  foundationMount24 -->|同一身份库| selfReport22
+  selfWrite286["新自主记忆：稳定事实留身份库，经历同账号衰减库；无每日写入额度"]
+  foundationMount24 -->|真实主人轮次；原权限| selfWrite286
+  selfWrite286 -->|经历及可选标签；单条回执| selfLiveRecall286
+%% @code selfWrite286 | index.js | writeSelfExperience:
 %% @code foundationMount24 | lib/long-term-memory.mjs | const refreshSessionMount=
   reflectionEpoch24["反思复核原代际；暂停不生成成功回执"]
   reflectionEpoch24 -.-> reflectionReceipt

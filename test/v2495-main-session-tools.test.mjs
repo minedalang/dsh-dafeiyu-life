@@ -128,7 +128,7 @@ test('分类自主记录使用真实身份记忆文件，与旧事实共存、�
  }finally{f?.memory.stop();rmSync(home,{recursive:true,force:true})}
 })
 
-test('自主记录格式、敏感内容、证据字段与共享额度保护；不排队、不覆盖旧事实',async()=>{
+test('自主记录格式、敏感内容、证据字段保护；旧额度已停用、不覆盖旧事实',async()=>{
  const home=mkdtempSync(join(tmpdir(),'dafeiyu-self-guard-'));let f
  try{
   f=selfRecordFixture(home,{quota:2});const r=f.remember
@@ -138,9 +138,9 @@ test('自主记录格式、敏感内容、证据字段与共享额度保护；�
   f.ownerText('你还记得我喜欢什么吗？');assert.equal((await r.execute(good)).ok,false);f.ownerText('今天自由学习吧')
   assert.equal((await r.execute({memory_category:'stable_profile',text:'主人明确希望我记住红茶',importance:.98,fact_key:'主人.偏好.饮料'})).ok,true)
   assert.equal((await r.execute(good)).ok,true)
-  const full=await r.execute({text:'我学习了浏览器开发者工具',memory_kind:'learning'});assert.equal(full.ok,false);assert.equal(full.quotaExceeded,true);assert.equal(f.memory.status().pendingCandidates,0)
+  const full=await r.execute({text:'我学习了浏览器开发者工具',memory_kind:'learning'});assert.equal(full.ok,true);assert.equal(full.quotaExceeded,undefined);assert.equal(f.memory.status().pendingCandidates,0)
   const self=f.memory.list('书签')[0];assert.equal(f.memory.remove(self.id),true)
-  assert.equal((await r.execute({text:'我学习了浏览器开发者工具',memory_kind:'learning'})).quotaExceeded,true)
+  assert.equal((await r.execute({text:'我学习了浏览器开发者工具',memory_kind:'learning'})).duplicate,true);assert.equal((await r.execute(good)).ok,false,'删除的历史自主记录不复活')
   const ordinary=await r.execute({memory_category:'stable_profile',text:'主人以后改喝绿茶',importance:.98,fact_key:'主人.偏好.饮料'});assert.equal(ordinary.ok,true,'原事实替换豁免保持不变');assert.equal(f.memory.activeMemories().length,1)
  }finally{f?.memory.stop();rmSync(home,{recursive:true,force:true})}
 })
