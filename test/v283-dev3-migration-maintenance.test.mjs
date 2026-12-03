@@ -128,10 +128,10 @@ test('only fresh maintenance lease PID can be exempted; other Python/DSH process
 
 test('maintenance-only plugin registers status/cancel surface without activating business API',()=>fixture(async({root,temp})=>{
  queue({root,temp})
- let handler;const disposers=[]
+ let handler,noticeReads=0;const disposers=[]
  const ctx={connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(spec){assert.equal(spec.path,'/api/bili-duty');handler=spec.handler;return ()=>{}}},effect(fn){disposers.push(fn())}}
  try{
-  assert.equal(registerMigrationMaintenance(ctx,{root,pluginDir:fileURLToPath(new URL('..',import.meta.url))}),true)
+  assert.equal(registerMigrationMaintenance(ctx,{root,pluginDir:fileURLToPath(new URL('..',import.meta.url)),announcements:{read:async()=>{noticeReads++;return {ok:true,state:'fresh',notices:[]}}}}),true)
   const row=migrationMaintenanceView(root);assert.equal(row.maintenance,true)
   assert.equal(row.status,'waiting')
   assert.equal(typeof handler,'function')
@@ -141,6 +141,13 @@ test('maintenance-only plugin registers status/cancel surface without activating
   await handler({...base,method:'GET',url:'/api/bili-duty/migration/status'},result)
   assert.equal(result.status,200)
   assert.equal(JSON.parse(result.body).status,'waiting')
+  const announcement=res(),unauthorized=res(),mutation=res()
+  await handler({...base,method:'GET',url:'/api/bili-duty/announcements'},announcement,{principal:{kind:'owner'}})
+  assert.equal(announcement.status,200);assert.equal(JSON.parse(announcement.body).state,'fresh');assert.equal(noticeReads,1)
+  await handler({...base,method:'GET',url:'/api/bili-duty/announcements'},unauthorized,{principal:{kind:'guest'}})
+  assert.equal(unauthorized.status,403)
+  await handler({...base,method:'POST',url:'/api/bili-duty/announcements'},mutation,{principal:{kind:'owner'}})
+  assert.equal(mutation.status,423);assert.equal(noticeReads,1)
   const blocked=res()
   await handler({...base,method:'GET',url:'/api/bili-duty/life-memory/status'},blocked)
   assert.equal(blocked.status,423,'all business APIs stay blocked')
