@@ -1,11 +1,11 @@
-# 大肥鱼 · 文档导航（2.8.5-dev.2）
+# 大肥鱼 · 文档导航（2.8.5-dev.3）
 
 未来设计（未实现）：[2.9.0 自主人格成长实施方案](architecture/2.9.0-autonomous-personality-growth-plan.md)；正式版本范围以路线图为准。
 
 
-> 当前源码版本：2.8.5-dev.2（测试治理开发批次）。最近正式版 2.8.4；实际发行以渠道为准。
+> 当前源码版本：2.8.5-dev.3（记忆分类协议基础，旧入口兼容待收口）。最近正式版 2.8.4；实际发行以渠道为准。
 
-**2.8.5 开发入口（未实现）：** [20 dev 方案](architecture/2.8.5-life-memory-execution-plan.md) · [基线审计](architecture/2.8.5-dev1-baseline-audit.md) · [测试治理](architecture/2.8.5-dev2-test-governance.md) · [开发台账](release/2.8.5-development-debt.md) · [验收清单](release/2.8.5-release-checklist.md)。
+**2.8.5 开发入口（分阶段实施）：** [20 dev 方案](architecture/2.8.5-life-memory-execution-plan.md) · [基线审计](architecture/2.8.5-dev1-baseline-audit.md) · [测试治理](architecture/2.8.5-dev2-test-governance.md) · [分类协议基础](architecture/2.8.5-dev3-memory-classification.md) · [开发台账](release/2.8.5-development-debt.md) · [验收清单](release/2.8.5-release-checklist.md)。
 
 **最近正式版更新：** [2.8.4 版本说明](release/RELEASE_NOTES_v2.8.4.md) · [2.8.4 升级指南](release/2.8.4-user-upgrade-guide.md)。
 
