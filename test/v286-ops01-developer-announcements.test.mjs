@@ -1,6 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
+import {readFileSync,mkdtempSync,writeFileSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {spawnSync} from 'node:child_process'
+import {fileURLToPath} from 'node:url'
 import {runInNewContext} from 'node:vm'
 import {createEmergencyAnnouncements,ANNOUNCEMENT_SOURCE,serveEmergencyAnnouncements,ANNOUNCEMENT_PATH} from '../lib/emergency-announcements.mjs'
 import {registerSharedInstanceBlocked} from '../lib/shared-instance.mjs'
@@ -13,7 +17,7 @@ const nextTick=()=>new Promise(resolve=>setImmediate(resolve))
 test('fixed public source, no personal request data, shared in-flight/cache and manual refresh; empty document retracts',async()=>{
  let calls=0,release,t=now
  const service=createEmergencyAnnouncements({version:'2.8.6-dev.7',now:()=>t,fetchImpl:(url,options)=>{
-  assert.equal(url,ANNOUNCEMENT_SOURCE);assert.equal(options.method,'GET');assert.equal(options.redirect,'error');assert.equal(options.credentials,'omit');assert.equal(options.referrerPolicy,'no-referrer');assert.equal(options.headers,undefined);assert.equal(options.body,undefined)
+  assert.equal(ANNOUNCEMENT_SOURCE,'https://raw.githubusercontent.com/minedalang/dsh-dafeiyu-life/announcements/emergency.json');assert.equal(url,ANNOUNCEMENT_SOURCE);assert.equal(options.method,'GET');assert.equal(options.redirect,'error');assert.equal(options.credentials,'omit');assert.equal(options.referrerPolicy,'no-referrer');assert.equal(options.headers,undefined);assert.equal(options.body,undefined)
   calls++;return new Promise(resolve=>{release=resolve})
  }})
  assert.equal(calls,0,'construction must not contact GitHub')
@@ -111,4 +115,56 @@ test('retained but hidden settings DOM cancels polling, reopening resumes withou
  assert.equal(component({pageRef:{current:root}}),null);assert.equal(requests.length,0)
  shown=true;callback();assert.equal(requests.length,1);shown=false;callback();assert.equal(requests[0].signal.aborted,true);assert.equal(timer,null)
  shown=true;callback();assert.equal(requests.length,2);requests[1].resolve({ok:true,state:'fresh',notices:[]});await nextTick();assert.equal(typeof timer,'function');cleanup();assert.equal(disconnected,true);assert.equal(timer,null)
+})
+
+test('permanent and temporary records coexist with independent version ranges; offline cache expires at the absolute deadline',async()=>{
+ let t=now,offline=false,calls=0
+ const rows=[notice({id:'permanent',affectedVersions:{gte:'2.8.6-dev.7'}}),notice({id:'temporary',publishedAt:new Date(now-1000).toISOString(),expiresAt:new Date(now+1000).toISOString(),affectedVersions:{eq:'2.8.6-dev.7'}}),notice({id:'stable-only',affectedVersions:{eq:'2.8.6'}})]
+ const fetchImpl=async()=>{calls++;if(offline)throw Error('offline');return json(doc(...rows))}
+ const service=createEmergencyAnnouncements({version:'2.8.6-dev.7',now:()=>t,fetchImpl})
+ const stable=createEmergencyAnnouncements({version:'2.8.6',now:()=>t,fetchImpl})
+ assert.deepEqual((await service.read()).notices.map(x=>x.id),['permanent','temporary'])
+ assert.deepEqual((await stable.read()).notices.map(x=>x.id),['permanent','stable-only'])
+ offline=true;t+=999;assert.equal((await service.read({refresh:true})).state,'stale')
+ assert.deepEqual((await service.read()).notices.map(x=>x.id),['permanent','temporary'])
+ t++;assert.deepEqual((await service.read()).notices.map(x=>x.id),['permanent']);assert.equal(calls,3)
+ assert.equal((await service.read({refresh:true})).state,'stale');assert.deepEqual((await service.read()).notices.map(x=>x.id),['permanent'])
+})
+
+test('settings local expiry timer reprojects cached notices without requests, stops when hidden, resumes and handles long deadlines',async()=>{
+ const source=readFileSync(new URL('../client.js',import.meta.url),'utf8')
+ const segment=source.slice(source.indexOf('    function DeveloperAnnouncements('),source.indexOf('    /* ────────────── 设置页正文'))
+ const requests=[],timers=new Map();let cleanup,listener,latest,t=now,seq=0
+ const document={hidden:false,addEventListener(_name,fn){listener=fn},removeEventListener(){listener=null}}
+ const React={useState:init=>[init,v=>{if(v&&Array.isArray(v.notices))latest=v}],useRef:()=>({current:null}),useEffect:fn=>{cleanup=fn()}}
+ const component=runInNewContext(segment+'\nDeveloperAnnouncements',{React,document,AbortController,Date:class extends Date{static now(){return t}},setTimeout(fn,ms){timers.set(++seq,{fn,ms});return seq},clearTimeout(id){timers.delete(id)},jget:(path,signal)=>new Promise((resolve,reject)=>requests.push({path,signal,resolve,reject}))})
+ const delays=()=>[...timers.values()].map(x=>x.ms).sort((a,b)=>a-b)
+ const fire=ms=>{const found=[...timers].find(([,x])=>x.ms===ms);assert.ok(found,`timer ${ms} missing`);timers.delete(found[0]);found[1].fn()}
+ const result=(...notices)=>({ok:true,state:'fresh',notices})
+ const ids=()=>Array.from(latest.notices,x=>x.id)
+ const temp=(id,expires)=>notice({id,expiresAt:new Date(expires).toISOString()})
+ const permanent=notice({id:'permanent'})
+ component();requests[0].resolve(result(permanent,temp('short',t+1000),temp('long',t+2147483647+10000)));await nextTick()
+ assert.deepEqual(ids(),['permanent','short','long']);assert.deepEqual(delays(),[1000,600000])
+ t+=1000;fire(1000);assert.deepEqual(ids(),['permanent','long']);assert.deepEqual(delays(),[600000,2147483647]);assert.equal(requests.length,1)
+ // A failed refresh retains the valid snapshot but does not extend expiry.
+ fire(600000);requests[1].reject(Error('offline'));await nextTick();assert.equal(latest.state,'stale')
+ document.hidden=true;listener();assert.deepEqual(delays(),[])
+ t=now+2147483647+10000;document.hidden=false;listener();assert.deepEqual(ids(),['permanent']);assert.equal(requests.length,3);assert.deepEqual(delays(),[])
+ requests[2].resolve(result(permanent));await nextTick();assert.deepEqual(delays(),[600000],'no expiry timer for permanent notices')
+ cleanup();assert.deepEqual(delays(),[]);assert.equal(listener,null)
+})
+
+test('offline maintainer validator accepts shipped seed and examples, rejects malformed document with nonzero exit',()=>{
+ const script=fileURLToPath(new URL('../scripts/validate-announcements.mjs',import.meta.url))
+ const validate=path=>spawnSync(process.execPath,[script,path],{encoding:'utf8'})
+ for(const file of ['../docs/announcements/emergency.json','../docs/announcements/examples/lifecycle.json']){
+  const result=validate(fileURLToPath(new URL(file,import.meta.url)));assert.equal(result.status,0,result.stderr)
+ }
+ const dir=mkdtempSync(join(tmpdir(),'dsh-announcement-validator-'))
+ try{
+  const path=join(dir,'emergency.json');writeFileSync(path,JSON.stringify(doc(notice({expiresAt:'not-a-date'}))))
+  const result=validate(path);assert.equal(result.status,1);assert.match(result.stderr,/invalid announcement date/)
+  writeFileSync(path,Buffer.alloc(65537,32));assert.equal(validate(path).status,1)
+ }finally{rmSync(dir,{recursive:true,force:true})}
 })
