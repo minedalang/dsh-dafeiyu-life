@@ -3856,6 +3856,9 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
 
   // Every independently launched Agent or fallback model MUST pass the verified
   // provider+model gate. Host-only text calls never pass through this gate.
+  function reflectionModelConfig(c=cfg) {
+    return {provider:c.mainSessionReflectionModelProvider||c.pluginDefaultModelProvider,model:c.mainSessionReflectionModelId||c.pluginDefaultModelId,reasoningEffort:c.mainSessionReflectionReasoningEffort}
+  }
   function headlessSelection(task,c=cfg) {
     const current=ctx.get('agentDefaultModel')?.currentSelection?.() ?? {}
     if(task==='vision'){
@@ -3866,7 +3869,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       main:{provider:c.videoModelProvider||c.pluginDefaultModelProvider,model:c.videoModelId||c.pluginDefaultModelId},
       vision:{provider:c.visionModelProvider||c.pluginDefaultModelProvider,model:c.visionModelId||c.pluginDefaultModelId},
       memory:{provider:c.mainSessionMemoryModelProvider||c.pluginDefaultModelProvider,model:c.mainSessionMemoryModelId||c.pluginDefaultModelId},
-      reflection:{provider:c.mainSessionReflectionModelProvider||c.pluginDefaultModelProvider,model:c.mainSessionReflectionModelId||c.pluginDefaultModelId},
+      reflection:reflectionModelConfig(c),
       interaction:{provider:c.interactionModelProvider||c.pluginDefaultModelProvider,model:c.interactionModelId||c.pluginDefaultModelId},
       behaviorDecision:{provider:c.behaviorDecisionModelProvider||c.interactionModelProvider||c.pluginDefaultModelProvider,model:c.behaviorDecisionModelId||c.interactionModelId||c.pluginDefaultModelId},
       dailyDynamic:{provider:c.dailyDynamicModelProvider||c.pluginDefaultModelProvider,model:c.dailyDynamicModelId||c.pluginDefaultModelId},
@@ -4529,7 +4532,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       const custom = prefix === 'dailyDynamic'
         ? {provider:cfg.dailyDynamicModelProvider||cfg.pluginDefaultModelProvider,model:cfg.dailyDynamicModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.dailyDynamicReasoningEffort}
         : prefix === 'reflection'
-        ? { provider:cfg.mainSessionReflectionModelProvider||cfg.pluginDefaultModelProvider, model:cfg.mainSessionReflectionModelId||cfg.pluginDefaultModelId, reasoningEffort:cfg.mainSessionReflectionReasoningEffort }
+        ? reflectionModelConfig()
         : prefix === 'behaviorDecision'
         ? {provider:cfg.behaviorDecisionModelProvider||cfg.interactionModelProvider||cfg.pluginDefaultModelProvider, model:cfg.behaviorDecisionModelId||cfg.interactionModelId||cfg.pluginDefaultModelId, reasoningEffort:cfg.behaviorDecisionReasoningEffort||cfg.interactionReasoningEffort}
         : prefix === 'ownerDmAgent'
@@ -4538,7 +4541,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       yml.push(...effectiveModelSelection(sel,withDefaultModelEffort(cfg,custom),yq))
     } catch (e) {
       log('⚠️ '+(dmSafe?'后台互动':'视频')+'模型配置无效：'+String(e?.message||e))
-      // 不降级到另一个未经确认的模型。让 DSH 自身选用其 profile 配置。
+      // 反思路线现在也处理私密经历与凝练；沿用独立记忆原有的
+      // 严格配置失败语义，不以未经确认的 profile 模型代替。
+      if(modelPrefixOverride==='reflection')throw e
+      // 其他既有路线保持原兼容行为。
     }
     let independentVisionArgv = ''
     let independentVisionRunAsNode = false
@@ -5864,40 +5870,44 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     if(!localMemoryReady()||platformReady()||cfg.mainSessionMemorySemanticEnabled!==true)return false
     try{headlessSync.assertReady(headlessSelection('memory'));return Boolean((cfg.mainSessionMemoryModelProvider||cfg.pluginDefaultModelProvider)&&(cfg.mainSessionMemoryModelId||cfg.pluginDefaultModelId))}catch{return false}
   }
-  async function invokeMemoryPrompt(promptText,maxChars=4200) {
+  async function invokeMemoryPrompt(promptText,maxChars=4200,{consolidation=false}={}) {
     const start=Date.now(),expectedScope=trustedLifeAccountTag(),mode=getSessionIntegration(),epoch=accountBinding.generation()
     const standalone=localMemoryReady()&&!platformReady()
+    const route=consolidation&&!standalone?'reflection':'memory'
+    const selected=()=>route==='reflection'?reflectionModelConfig():{provider:cfg.mainSessionMemoryModelProvider||cfg.pluginDefaultModelProvider,model:cfg.mainSessionMemoryModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.mainSessionMemoryReasoningEffort}
     const stillCurrent=()=>{const p=getSessionIntegration();return p.mode===mode.mode&&p.revision===mode.revision&&accountBinding.generation()===epoch&&automaticSession.current()}
-    const work=()=>{if(!stillCurrent()||standalone&&!standaloneMemoryModelReady())throw sessionIntegrationPaused();return invokeMemoryPromptRaw(promptText,maxChars,{standalone})}
+    const work=()=>{if(!stillCurrent()||standalone&&!standaloneMemoryModelReady())throw sessionIntegrationPaused();return invokeMemoryPromptRaw(promptText,maxChars,{standalone,route})}
     try{const output=standalone?await lifeResourceScheduler.runOwnerMemory(work,{waitMs:20_000}):await lifeResourceScheduler.run({lane:'background',resources:{model:1},waitMs:20_000},work)
       if(!stillCurrent())throw sessionIntegrationPaused()
-      modelInvocationJournal.record({scene:'memory',trigger:'memory',expectedScope,durationMs:Date.now()-start,
-        provider:cfg.mainSessionMemoryModelProvider||cfg.pluginDefaultModelProvider||'',
-        model:cfg.mainSessionMemoryModelId||cfg.pluginDefaultModelId||''})
+      modelInvocationJournal.record({scene:route,trigger:'memory',expectedScope,durationMs:Date.now()-start,
+        provider:selected().provider||'',
+        model:selected().model||''})
       return output
-    }catch(error){modelInvocationJournal.record({scene:'memory',trigger:'memory',expectedScope,durationMs:Date.now()-start,
-        provider:cfg.mainSessionMemoryModelProvider||cfg.pluginDefaultModelProvider||'',
-        model:cfg.mainSessionMemoryModelId||cfg.pluginDefaultModelId||'',error});throw error}
+    }catch(error){modelInvocationJournal.record({scene:route,trigger:'memory',expectedScope,durationMs:Date.now()-start,
+        provider:selected().provider||'',
+        model:selected().model||'',error});throw error}
   }
-  async function invokeMemoryPromptRaw(promptText,maxChars=4200,{standalone=false}={}) {
+  async function invokeMemoryPromptRaw(promptText,maxChars=4200,{standalone=false,route='memory'}={}) {
     refreshCfg()
     if(cfg.mainSessionMemoryEnabled!==true||cfg.mainSessionMemorySemanticEnabled!==true)throw Error('独立记忆检索没有开启')
     if(standalone&&!standaloneMemoryModelReady())throw Error('独立记忆模型尚未验证，使用本地回忆')
+    const custom=route==='reflection'?reflectionModelConfig():{provider:cfg.mainSessionMemoryModelProvider||cfg.pluginDefaultModelProvider,model:cfg.mainSessionMemoryModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.mainSessionMemoryReasoningEffort}
     const native=hostModel()
     if(native){
-      if(!(cfg.mainSessionMemoryModelProvider||cfg.pluginDefaultModelProvider)||!(cfg.mainSessionMemoryModelId||cfg.pluginDefaultModelId))throw Error('请填写独立记忆检索模型的 Provider 与模型 ID')
-      recordModelTask(stateDir,'memory')
-      const prompt=boundedText(String(promptText),16500),custom={provider:cfg.mainSessionMemoryModelProvider||cfg.pluginDefaultModelProvider,model:cfg.mainSessionMemoryModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.mainSessionMemoryReasoningEffort}
+      if(!custom.provider||!custom.model)throw Error(route==='reflection'?'请填写人生反思模型的 Provider 与模型 ID':'请填写独立记忆检索模型的 Provider 与模型 ID')
+      recordModelTask(stateDir,route)
+      const prompt=boundedText(String(promptText),16500)
       return standalone?runHostModelText({llm:native,prompt,selection:hostSelection(),custom:withDefaultModelEffort(cfg,custom),maxChars,timeoutMs:35_000}):hostText(native,prompt,custom,maxChars,35_000)
     }
     if(cfg.mainSessionMemoryEnabled!==true||cfg.mainSessionMemorySemanticEnabled!==true)throw Error('独立记忆检索没有开启')
-    if(!(cfg.mainSessionMemoryModelProvider||cfg.pluginDefaultModelProvider)||!(cfg.mainSessionMemoryModelId||cfg.pluginDefaultModelId))throw Error('请在管理中心填写专用检索模型的 Provider 与模型 ID')
+    if(!custom.provider||!custom.model)throw Error(route==='reflection'?'请在管理中心填写人生反思模型的 Provider 与模型 ID':'请在管理中心填写专用检索模型的 Provider 与模型 ID')
     const dsh=resolveDsh();if(dsh.missing)throw Error('独立记忆检索 DSH 命令不可用')
-    const overlay=ensureMemoryOverlay()
+    const overlay=route==='reflection'?ensureOverlay(true,'reflection'):ensureMemoryOverlay()
+    if(!overlay)throw Error('生成安全记忆模型 overlay 失败')
     const args=[...dsh.args,'--profile','headless','--patch',overlay,boundedText(String(promptText),16500)]
     if(standalone){headlessSync.assertReady(headlessSelection('memory'));assertSafeHeadlessLaunch(args,overlay,{kind:'memory',stateDir})}
-    else assertVerifiedHeadless(args,overlay,{kind:'memory',stateDir},'memory')
-    recordModelTask(stateDir,'memory')
+    else assertVerifiedHeadless(args,overlay,{kind:route,stateDir},route)
+    recordModelTask(stateDir,route)
     return new Promise((resolve,reject)=>{
       const child=spawn(dsh.command,args,{cwd:stateDir,shell:dsh.shell,windowsHide:true,stdio:['ignore','pipe','pipe'],env:uvEnv({BILI_DUTY_HOME:stateDir,...(process.versions.electron?{ELECTRON_RUN_AS_NODE:'1'}:{}),...(dsh.env||{})})})
       let out='',err='',done=false
@@ -5922,13 +5932,13 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(!automaticSession.current()||accountBinding.generation()!==epoch||trustedLifeAccountTag()!==expectedScope)throw Error('life-model-result-scope-changed')
       modelInvocationJournal.record({scene:route==='videoSummary'?'video-summary':route,trigger,expectedScope,durationMs:Date.now()-start,
         provider:route==='videoSummary'?cfg.videoModelProvider||cfg.pluginDefaultModelProvider||'':
-          route==='reflection'?cfg.mainSessionReflectionModelProvider||cfg.pluginDefaultModelProvider||'':
+          route==='reflection'?reflectionModelConfig().provider||'':
           route==='dailyDynamic'?cfg.dailyDynamicModelProvider||cfg.pluginDefaultModelProvider||'':
           route==='ownerDmAgent'?cfg.ownerDmAgentModelProvider||cfg.pluginDefaultModelProvider||'':
           route==='behaviorDecision'?cfg.behaviorDecisionModelProvider||cfg.interactionModelProvider||cfg.pluginDefaultModelProvider||'':
           cfg.interactionModelProvider||cfg.pluginDefaultModelProvider||'',
         model:route==='videoSummary'?cfg.videoModelId||cfg.pluginDefaultModelId||'':
-          route==='reflection'?cfg.mainSessionReflectionModelId||cfg.pluginDefaultModelId||'':
+          route==='reflection'?reflectionModelConfig().model||'':
           route==='dailyDynamic'?cfg.dailyDynamicModelId||cfg.pluginDefaultModelId||'':
           route==='ownerDmAgent'?cfg.ownerDmAgentModelId||cfg.pluginDefaultModelId||'':
           route==='behaviorDecision'?cfg.behaviorDecisionModelId||cfg.interactionModelId||cfg.pluginDefaultModelId||'':
@@ -5944,7 +5954,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       let custom={provider:cfg.interactionModelProvider||cfg.pluginDefaultModelProvider,model:cfg.interactionModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.interactionReasoningEffort}
       if(modelRoute==='behaviorDecision')custom={provider:cfg.behaviorDecisionModelProvider||cfg.interactionModelProvider||cfg.pluginDefaultModelProvider,model:cfg.behaviorDecisionModelId||cfg.interactionModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.behaviorDecisionReasoningEffort||cfg.interactionReasoningEffort}
       if(modelRoute==='videoSummary')custom={provider:cfg.videoModelProvider||cfg.pluginDefaultModelProvider,model:cfg.videoModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.videoReasoningEffort}
-      if(modelRoute==='reflection')custom={provider:cfg.mainSessionReflectionModelProvider||cfg.pluginDefaultModelProvider,model:cfg.mainSessionReflectionModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.mainSessionReflectionReasoningEffort}
+      if(modelRoute==='reflection')custom=reflectionModelConfig()
       if(modelRoute==='dailyDynamic')custom={provider:cfg.dailyDynamicModelProvider||cfg.pluginDefaultModelProvider,model:cfg.dailyDynamicModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.dailyDynamicReasoningEffort}
       if(modelRoute==='ownerDmAgent')custom={provider:cfg.ownerDmAgentModelProvider||cfg.pluginDefaultModelProvider,model:cfg.ownerDmAgentModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.ownerDmAgentReasoningEffort}
       recordModelTask(stateDir,modelRoute==='videoSummary'?'video':modelRoute)
@@ -7934,14 +7944,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   lifeReflection.start()
   ctx.effect(() => () => lifeReflection.stop(), 'bili-duty: 人生记忆自主反思')
   lifeMemoryCoordinator=createLifeMemoryCoordinator({dataDir:stateDir,memoryGateway:lifeMemory,lifeReflection,getAccountTag:trustedLifeAccountTag,logger:{warn:m=>log('人生记忆协调：'+m)}})
-  // A scoped temporary DM buffer (excluded from portable backups). The cheap
-  // interaction model summarizes only closed/idle/capacity-bounded segments;
+  // A scoped temporary DM buffer (excluded from portable backups). The existing
+  // reflection model route summarizes closed/idle/capacity-bounded segments;
   // Life Reflection independently decides what becomes long-term knowledge.
   privateConversationExperiences=createPrivateConversationExperiences({
     getSessionIntegration,runAutomatic:automaticSession.run,dataDir:stateDir,getAccountTag:trustedLifeAccountTag,getAccountEpoch:()=>accountBinding.generation(),getConfig:()=>cfg,
-    invokeModel:(prompt,maxChars)=>cfg.mainSessionMemorySemanticEnabled===true
-      ?invokeMemoryPrompt(prompt,maxChars)
-      :invokeInteractionPrompt(prompt,maxChars,{modelRoute:'interaction'}),
+    invokeModel:(prompt,maxChars)=>invokeInteractionPrompt(prompt,maxChars,{modelRoute:'reflection'}),
     recordEvents:(events,options)=>lifeMemoryCoordinator.recordEvents(events,options),
     logger:{warn:m=>log('私信经历：'+m)},
   })
@@ -7975,7 +7983,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   socialInteractionCoordinator.start()
   ctx.effect(()=>()=>socialInteractionCoordinator?.stop(),'bili-duty: 社交事件协调器')
   memoryConsolidator=createMemoryConsolidator({dataDir:stateDir,getMemories:()=>longTermMemory.activeMemories(),commit:input=>longTermMemory.consolidate(input),
-    invokeModel:(prompt,maxChars)=>invokeMemoryPrompt(prompt,maxChars),getConfig:()=>cfg,logger:{warn:m=>log('记忆凝练：'+m)}})
+    invokeModel:(prompt,maxChars)=>invokeMemoryPrompt(prompt,maxChars,{consolidation:true}),getConfig:()=>cfg,logger:{warn:m=>log('记忆凝练：'+m)}})
   const consolidationTimer=setInterval(()=>{if(!integrationAvailable()||(!platformReady()&&!standaloneMemoryModelReady()))return;void memoryConsolidator.run().catch(e=>log('记忆凝练评估失败：'+String(e?.message||e)))},60*60_000)
   consolidationTimer.unref?.();ctx.effect(()=>()=>clearInterval(consolidationTimer),'bili-duty: 主人聊天记忆整理')
 
