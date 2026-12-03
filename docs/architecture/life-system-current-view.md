@@ -5,6 +5,7 @@
 ## 一、系统全景
 
 ```mermaid
+%% 2.8.5 Hotfix dev.1：共享实例停机协调基础；生产未 seal，未开放热交接，业务接线不变。
 %% dev.190：原账本读写容量闭环、合法旧 JSON 恢复；现有意愿、回执、账号、权限与生命周期接线不变。时间线诊断独立降级。
 %% dev.186：bili-life 公开互动按当前账号、清晰公开事件与相关性跨联系人回忆；区分当前对象与其他观众，私密、遗忘、权限及外发门禁不变。
 %% dev.185：普通来信不按词语设置隐私 guard，公开回忆仅交付公开证据与熟悉线索；移除公开短语/六字重合拒发。可信显式保护场景保留语义审查，缺审查器拒发；账号、读取授权、外发与回执不变。
@@ -168,6 +169,9 @@ flowchart TB
   sharedInstance284["共享资料启动独占：同一原始 DSH_HOME 仅一个新版宿主进程"]
 %% @code sharedInstance284 | lib/shared-instance.mjs | export function claimSharedInstance
   sharedInstance284 -.->|通过后仍须原停机检查| coldRestoreFence
+  instanceShutdown285["插件停机协调：部分结算已接线，未开放热释放"]
+%% @code instanceShutdown285 | lib/instance-shutdown.mjs | export function createInstanceShutdown
+  sharedInstance284 -.->|原所有者管理租约| instanceShutdown285
   coldRestoreFence["停机封存／未结事务／隔离快照：禁止启动"]
   coldMaintenance62["人工本机停机维护：完整快照、封存补缺、同状态修复与回滚"]
 %% @code coldMaintenance62 | lib/cold-maintenance.mjs | export function runColdMaintenance
@@ -766,6 +770,7 @@ mainCompact284 --> nativeCompact284
 ## 二、八类候选细目
 
 ```mermaid
+%% 2.8.5 Hotfix dev.1：共享实例停机协调基础；生产未 seal，未开放热交接，业务接线不变。
 %% 2.8.4：本图业务接线只在共享资料进程独占及原启动门禁通过后运行；候选、回执、意愿与权限不变。
 %% dev.190：原账本读写容量闭环、合法旧 JSON 恢复；现有意愿、回执、账号、权限与生命周期接线不变。时间线诊断独立降级。
 %% dev.186：bili-life 公开互动按当前账号、清晰公开事件与相关性跨联系人回忆；区分当前对象与其他观众，私密、遗忘、权限及外发门禁不变。
@@ -1203,6 +1208,7 @@ mainCompact284 --> nativeCompact284
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% 2.8.5 Hotfix dev.1：共享实例停机协调基础；生产未 seal，未开放热交接，业务接线不变。
 %% 2.8.4：本图业务接线只在共享资料进程独占及原启动门禁通过后运行；候选、回执、意愿与权限不变。
 %% dev.190：原账本读写容量闭环、合法旧 JSON 恢复；现有意愿、回执、账号、权限与生命周期接线不变。时间线诊断独立降级。
 %% dev.186：bili-life 公开互动按当前账号、清晰公开事件与相关性跨联系人回忆；区分当前对象与其他观众，私密、遗忘、权限及外发门禁不变。
@@ -1707,6 +1713,7 @@ mainCompact284 --> nativeCompact284
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% 2.8.5 Hotfix dev.1：共享实例停机协调基础；生产未 seal，未开放热交接，业务接线不变。
 %% 2.8.4：本图业务接线只在共享资料进程独占及原启动门禁通过后运行；候选、回执、意愿与权限不变。
 %% dev.190：原账本读写容量闭环、合法旧 JSON 恢复；现有意愿、回执、账号、权限与生命周期接线不变。时间线诊断独立降级。
 %% dev.186：bili-life 公开互动按当前账号、清晰公开事件与相关性跨联系人回忆；区分当前对象与其他观众，私密、遗忘、权限及外发门禁不变。
