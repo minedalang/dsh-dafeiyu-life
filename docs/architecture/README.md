@@ -1,4 +1,4 @@
-# 2.8.6-dev.7 合并基线（原记忆重构与 2.8.5 Hotfix）
+# 2.8.6-dev.9（原记忆重构与 2.8.5 Hotfix 合并后续）
 
 **本版开发方案（分阶段实施）：** [20 dev 统一记忆与执行](2.8.5-life-memory-execution-plan.md) · [dev.1 基线审计](2.8.5-dev1-baseline-audit.md) · [dev.2 测试治理](2.8.5-dev2-test-governance.md) · [dev.3 分类协议基础](2.8.5-dev3-memory-classification.md) · [dev.4 共用模型配置](2.8.5-dev4-memory-reflection-routing.md) · [dev.5 语义分类与修订](2.8.5-dev5-semantic-memory.md) · [dev.6 通用经历内核](2.8.5-dev6-general-experience.md) · [dev.7 主 Session 来源](2.8.5-dev7-main-session-source.md) · [开发台账](../release/2.8.5-development-debt.md)。
 

@@ -11,7 +11,7 @@ git diff --cached --stat
 git diff --cached --check
 ```
 
-执行相关测试后正常提交。日常优先专项，`run-tests.bat quick` 为核心回归；阶段性验收可用 `run-tests.bat regression`（全部现行 Node、Python 必需专项），按实际影响通过 `./run-tests.ps1 -Mode regression -PythonTests @("test_v282_dev18_official_dynamic_stream.py")` 指定额外真实文件名（示例需替换）。跨语言协议、Python 运行时、迁移恢复或不明影响范围仍跑 `full`。CI 与正式发布均保留双全量；详见 [测试入口](TESTING.md)。新增测试按文件名自动发现；不编辑中央测试清单，不升版本，不改 README 或 CHANGELOG，不需要 UPDATE_DSH 或专用安装器。历史更新器只为旧包保留。原仓库 Hook 已删除；如果本地仍配置项目旧路径，可一次性清理（保留其他 Hook）：
+执行相关测试后正常提交。日常优先专项，`run-tests.bat quick` 为核心回归；阶段性验收可用 `run-tests.bat regression`（全部现行 Node、Python 必需专项），按实际影响通过 `./run-tests.ps1 -Mode regression -PythonTests @("test_v282_dev18_official_dynamic_stream.py")` 指定额外真实文件名（示例需替换）。跨语言协议、Python 运行时、迁移恢复或不明影响范围仍跑 `full`。CI 与正式发布均保留双全量；详见 [测试入口](TESTING.md)。新增测试按文件名自动发现；不编辑中央测试清单；同一编号开发批次的普通提交不升版本，不改 README 或 CHANGELOG，不需要 UPDATE_DSH 或专用安装器。历史更新器只为旧包保留。原仓库 Hook 已删除；如果本地仍配置项目旧路径，可一次性清理（保留其他 Hook）：
 
 ```powershell
 if ((git config --local --get core.hooksPath) -eq '.githooks') { git config --local --unset core.hooksPath }
@@ -21,7 +21,7 @@ PR 的原生全量 Node/Python、治理、架构、打包、自检和失败摘�
 
 ## 新开发周期（只做一次）
 
-例如开启 2.8.4 开发：`npm version 2.8.4-dev.1 --no-git-tag-version --ignore-scripts`。manifest 和 lock 自动同步。后续日常提交沿用该版本，由 Git SHA 区分。若确实对外分发多个候选包，才递增 dev/rc；每个发布的 npm 版本唯一。README 继续展示最近正式版。
+例如开启 2.8.4 开发：`npm version 2.8.4-dev.1 --no-git-tag-version --ignore-scripts`。manifest 和 lock 自动同步。正式进入路线图下一个编号 dev 批次的首个生产交付时同步更新 manifest/lock（例如进入 dev.9 即升为 `2.8.6-dev.9`），版本只标记当前实施批次，不代表已完成或验收。批次内日常提交由 Git SHA 区分；对外候选包仍须使用唯一的 npm 版本，不覆盖已发布版本。README 继续展示最近正式版。
 
 ## 正式发布（独立 PR）
 
