@@ -5,6 +5,10 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createMainSessionSource} from '../lib/main-session-source.mjs'
 import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
+import {createLongTermMemory} from '../lib/long-term-memory.mjs'
+import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
+import {createLifeMemoryCoordinator} from '../lib/life-memory-coordinator.mjs'
+import {createMainSessionExperienceConsumer,createPrivateConversationExperiences} from '../lib/private-conversation-experiences.mjs'
 
 const stamp=1780000000000
 function host(id='main',seq=20){
@@ -131,4 +135,61 @@ test('dev.9 a new completed turn or pause during host read does not deliver stal
  h.session.deriveMessages=async()=>{h.begin();h.user('next');h.step();h.assistant('next-reply');h.end('completed');return [u.data,a.data.message]}
  assert.equal((await source.readCompletedTurn(batch)).reason,'source-changed')
  const newer=source.latestCompletedTurn();h.session.deriveMessages=async()=>{p.allowed=false;return []};assert.equal((await source.readCompletedTurn(newer)).reason,'source-changed');source.stop()
+})
+
+function observedConversation(h,{input='主人今天分享了关于星空观测的想法',reply='我认真讨论了星空观测方法并提出自己的认识'}={}){
+ h.begin();const u=h.user('sensitive-host-id-human');h.step();h.call();const tool=h.result();const a=h.assistant('sensitive-host-id-assistant');h.end('completed')
+ h.session.deriveMessages=()=>[{...u.data,content:[{type:'text',text:input}]},tool.data.message,{...a.data.message,content:[{type:'text',text:reply},{type:'reasoning',text:'HIDDEN-REASONING'}]}]
+ return [String(u.seq),String(a.seq)]
+}
+const autoSummary='我记得与主人围绕星空观测的方法进行了交流，获得了新的认识。'
+test('dev.9 consumer reads a real observed turn and carries original self-experience proposal to existing writer, not raw IDs or tool data',async()=>{
+ const {h,source}=fixture(),ids=observedConversation(h),saved=[];let calls=0
+ const consumer=createMainSessionExperienceConsumer({source,invokeModel:async(prompt,limit)=>{
+  calls++;assert.equal(limit,1700);assert.match(prompt,/星空观测/);assert.doesNotMatch(prompt,/sensitive-host-id|PRIVATE-RESULT|HIDDEN-REASONING|PRIVATE-ARGS/)
+  return JSON.stringify({experiences:[{kind:'mutual',text:autoSummary,evidence:ids,memory_kind:'learning',importance:.7,tags:['星空']}]})
+ },remember:async input=>{assert.equal(input.isCurrent(),true);saved.push(input);return {admitted:true}}})
+ assert.deepEqual(await consumer.tick(),{ok:true,admitted:1,empty:false});assert.equal(saved[0].source.messageId,'sensitive-host-id-human');assert.deepEqual(saved[0].proposal,{memory_kind:'learning',text:autoSummary,importance:.7,tags:['星空']});assert.equal(saved[0].source.kind,'user')
+ assert.equal((await consumer.tick()).skipped,'no-new-turn');assert.equal(calls,1);source.stop()
+})
+test('dev.9 empty result is a valid autonomous decision, invalid evidence and stale model output never write',async()=>{
+ for(const scenario of ['empty','wrong-evidence','oversize-summary','account-ABA','new-turn','unavailable']){
+  const {h,p,source}=fixture(),ids=observedConversation(h);let calls=0,writes=0
+  const consumer=createMainSessionExperienceConsumer({source,logger:{warn(){}},invokeModel:async()=>{
+   calls++;if(scenario==='account-ABA')p.epoch+=2
+   if(scenario==='new-turn')observedConversation(h)
+   if(scenario==='unavailable')throw Error('provider-failure-with-private-body')
+   const row={kind:'mutual',text:scenario==='oversize-summary'?'自主经历'.repeat(70):autoSummary,evidence:scenario==='wrong-evidence'?[ids[0],'foreign']:ids}
+   return JSON.stringify({experiences:scenario==='empty'?[]:[row]})
+  },remember:async()=>{writes++;return {admitted:true}}})
+  const result=await consumer.tick();assert.equal(result.ok,scenario==='empty',scenario);assert.equal(writes,0,scenario);assert.equal(calls,1,scenario)
+  if(['empty','wrong-evidence','oversize-summary','unavailable'].includes(scenario)){assert.equal((await consumer.tick()).skipped,'no-new-turn');assert.equal(calls,1)}
+  source.stop()
+ }
+})
+test('dev.9 sensitive or over-envelope turn never calls the configured model',async()=>{
+ for(const input of ['我的密码：secret','学习'.repeat(2100)]){
+  const {h,source}=fixture();observedConversation(h,{input});let calls=0
+  const consumer=createMainSessionExperienceConsumer({source,invokeModel:async()=>{calls++;return '{}'},remember:async()=>{assert.fail('should not write')}})
+  assert.equal((await consumer.tick()).ok,false);assert.equal(calls,0);source.stop()
+ }
+})
+
+ test('dev.9 observed turn through shared worker and real writer persists exactly one private experience',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'dsh-dev9-main-pipeline-')), {h,p,source}=fixture(),ids=observedConversation(h),logger={warn(){},info(){}}
+ const config=()=>({mainSessionId:'main',mainSessionMemoryEnabled:true}),integration=()=>({mode:'autonomous-life',revision:p.revision}),clock=()=>stamp+1000
+ const gateway=createLifeMemoryGateway({dataDir:root,getAccountTag:()=>p.accountTag,now:clock,getConfig:config,logger})
+ const coordinator=createLifeMemoryCoordinator({dataDir:root,getAccountTag:()=>p.accountTag,getAccountEpoch:()=>p.epoch,now:clock,memoryGateway:gateway,lifeReflection:{addEvents:()=>assert.fail('private experience not public reflection')},logger})
+ const memory=createLongTermMemory({dataDir:root,dshHome:root,getConfig:config,getSessionIntegration:integration,defineTool:x=>x,captureRecallObservation:()=>({accountTag:p.accountTag,epoch:p.epoch}),writeSelfExperience:(input,isCurrent)=>coordinator.recordExperience(input,isCurrent),logger})
+ let calls=0
+ const consumer=createMainSessionExperienceConsumer({source,invokeModel:async()=>{calls++;return JSON.stringify({experiences:[{kind:'mutual',text:autoSummary,evidence:ids,memory_kind:'learning',importance:.7,tags:['星空']}]})},remember:input=>memory.rememberCompletedExperience(input),logger})
+ const worker=createPrivateConversationExperiences({dataDir:root,getAccountTag:()=>p.accountTag,getAccountEpoch:()=>p.epoch,getSessionIntegration:integration,now:clock,getConfig:config,invokeModel:()=>assert.fail('no DM batch'),recordEvents:()=>assert.fail('no DM batch'),onIdle:()=>consumer.tick(),logger})
+ try{
+  const result=await worker.tick();assert.equal(result.mainSession?.admitted,1,JSON.stringify(result));assert.equal(calls,1)
+  const episodes=JSON.parse(readFileSync(join(root,'life-memory','episodic.json'),'utf8')).episodes
+  assert.equal(episodes.length,1);assert.equal(episodes[0].visibility,'private-session');assert.equal(episodes[0].accountTag,p.accountTag);assert.deepEqual(episodes[0].tags,['星空'])
+  assert.equal(gateway.semanticCandidates({kinds:['experience']}).length,1);assert.equal(gateway.semanticCandidates({kinds:['experience'],domain:'bili-explore'}).length,0)
+  assert.equal((await worker.tick()).mainSession.skipped,'no-new-turn');assert.equal(calls,1)
+  const index=readFileSync(new URL('../index.js',import.meta.url),'utf8');assert.match(index,/onIdle:\(\)=>mainSessionExperienceConsumer\?\.tick\(\)/);assert.match(index,/remember:input=>longTermMemory\.rememberCompletedExperience\(input\)/)
+ }finally{await worker.closeAndWait();source.stop();memory.stop();coordinator.stop();gateway.close();rmSync(root,{recursive:true,force:true})}
 })
