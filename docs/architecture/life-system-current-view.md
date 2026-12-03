@@ -5,7 +5,7 @@
 ## 一、系统全景
 
 ```mermaid
-%% 2.8.6-dev.7 合并基线：继承原记忆开发和 2.8.5 正常卸载释放；主 Session 来源观察随 Bridge 停止，通用经历复用 outbox 串行结算；dev.8 已接显式分类回忆和生产写入；dev.9 最近已观察完成轮次来源交接，未整理正文或结算。
+%% 2.8.6-dev.7 合并基线：继承原记忆开发和 2.8.5 正常卸载释放；主 Session 来源观察随 Bridge 停止，通用经历复用 outbox 串行结算；dev.8 已接显式分类回忆和生产写入；dev.9 最近完成轮次引用与按需文本投影读取，私信按本批持久受理清理；未接主 Session 自动整理或结算。
 %% 2.8.5-dev.7：绑定主 Session 的原 Bridge 生命周期接入实时宿主事件来源观察；仅最小引用与脱敏进度，无正文、历史、模型调用或持久结算，不接平台成功回执。
 %% 2.8.5-dev.6：协调器新增通用经历内部入口 → 同一 Gateway，复用原私密审核、衰减、遗忘、备份；显式分类主 Session 回忆已接通，不进入旧默认回忆/公开反思与兴趣。真实消息和工具生产者待 dev.7/8，统一回忆待 dev.11。
 %% 2.8.5-dev.5：主 Session 与主人私信显式语义分类；新未分类 event，稳定事实按准确键/目标修订，历史无类型候选保留旧含义；原存储与授权接线不变。
@@ -275,7 +275,7 @@ flowchart TB
   autoSessionScope24 -.-> planner
   autoSessionScope24 -.-> reflection
   todoFollowup24["待办完成回访：含检查/DEBUG，原意愿与回执"]
-  privateExtract24["私信片段提炼：reflection 模型、原代际、短锁认领、记忆协调器"]
+  privateExtract24["私信片段提炼：reflection 模型、原代际、短锁认领、本批持久受理"]
   autoSessionScope24 -.-> todoFollowup24
   autoSessionScope24 -.-> privateExtract24
   privateReadRegistry117["主 Session 私密读取注册表：缺失披露路由时拒绝原始工具回退"]
@@ -382,7 +382,7 @@ flowchart TB
   ownerBridge["主 Session Bridge｜选中后 followup 到已绑定主 Session"]
   ownerQueue["宿主接收排队或未知｜非实际聊天送达，不计已完成平台回执"]
   menuGuard --> ownerBridge --> ownerQueue
-  mainSessionSource285["绑定宿主 Session 事件 → 最小来源/最近完成轮次；非记忆结算"]
+  mainSessionSource285["绑定宿主 Session 事件 → 最近完成轮次引用及按需文本投影；非记忆结算"]
   ownerBridge -.->|共用维护生命周期；独立自动记忆准入| mainSessionSource285
 %% @code mainSessionSource285 | lib/main-session-source.mjs | export function createMainSessionSource
 %% @code mainSessionSource285 | index.js | sourceObserver:mainSessionSource
@@ -801,7 +801,7 @@ mainCompact284 --> nativeCompact284
 ## 二、八类候选细目
 
 ```mermaid
-%% 2.8.6-dev.7 合并基线：继承原记忆开发和 2.8.5 正常卸载释放；主 Session 来源观察随 Bridge 停止，通用经历复用 outbox 串行结算；dev.8 已接显式分类回忆和生产写入；dev.9 最近已观察完成轮次来源交接，未整理正文或结算。
+%% 2.8.6-dev.7 合并基线：继承原记忆开发和 2.8.5 正常卸载释放；主 Session 来源观察随 Bridge 停止，通用经历复用 outbox 串行结算；dev.8 已接显式分类回忆和生产写入；dev.9 最近完成轮次引用与按需文本投影读取，私信按本批持久受理清理；未接主 Session 自动整理或结算。
 %% 2.8.5-dev.7：绑定主 Session 的原 Bridge 生命周期接入实时宿主事件来源观察；仅最小引用与脱敏进度，无正文、历史、模型调用或持久结算，不接平台成功回执。
 %% 2.8.5-dev.6：协调器新增通用经历内部入口 → 同一 Gateway，复用原私密审核、衰减、遗忘、备份；显式分类主 Session 回忆已接通，不进入旧默认回忆/公开反思与兴趣。真实消息和工具生产者待 dev.7/8，统一回忆待 dev.11。
 %% 2.8.5-dev.5：主 Session 与主人私信显式语义分类；新未分类 event，稳定事实按准确键/目标修订，历史无类型候选保留旧含义；原存储与授权接线不变。
@@ -1248,7 +1248,7 @@ mainCompact284 --> nativeCompact284
 ## 三、可信回执与记忆闭环
 
 ```mermaid
-%% 2.8.6-dev.7 合并基线：继承原记忆开发和 2.8.5 正常卸载释放；主 Session 来源观察随 Bridge 停止，通用经历复用 outbox 串行结算；dev.8 已接显式分类回忆和生产写入；dev.9 最近已观察完成轮次来源交接，未整理正文或结算。
+%% 2.8.6-dev.7 合并基线：继承原记忆开发和 2.8.5 正常卸载释放；主 Session 来源观察随 Bridge 停止，通用经历复用 outbox 串行结算；dev.8 已接显式分类回忆和生产写入；dev.9 最近完成轮次引用与按需文本投影读取，私信按本批持久受理清理；未接主 Session 自动整理或结算。
 %% 2.8.5-dev.7：绑定主 Session 的原 Bridge 生命周期接入实时宿主事件来源观察；仅最小引用与脱敏进度，无正文、历史、模型调用或持久结算，不接平台成功回执。
 %% 2.8.5-dev.6：协调器新增通用经历内部入口 → 同一 Gateway，复用原私密审核、衰减、遗忘、备份；显式分类主 Session 回忆已接通，不进入旧默认回忆/公开反思与兴趣。真实消息和工具生产者待 dev.7/8，统一回忆待 dev.11。
 %% 2.8.5-dev.5：主 Session 与主人私信显式语义分类；新未分类 event，稳定事实按准确键/目标修订，历史无类型候选保留旧含义；原存储与授权接线不变。
@@ -1435,7 +1435,7 @@ flowchart TB
   bundle["Life 组合意愿：同 BV 兼容多子动作；父凭据 + 精确子票据"]
   bundleGuard["逐项核验：原 Python 写入 + 原平台回读；未知冻结剩余"]
   source["真实平台操作｜原视频/评论/DM 事务"]
-  mainSessionSource285["主 Session 宿主消息/配对工具结果｜最近完成轮次来源交接；不等于平台成功或结算"]
+  mainSessionSource285["主 Session 宿主消息/配对工具结果｜最近完成轮次引用与按需文本投影；非平台成功或结算"]
 %% @code mainSessionSource285 | lib/main-session-source.mjs | export function createMainSessionSource
   bundle --> bundleGuard --> source
   dmQualify["DM Openness：私人双向事实 + 独立授权 + 拒联检查"]
@@ -1513,7 +1513,7 @@ flowchart TB
   %% @code visualLease | lib/life-planner-atomic.mjs | export async function withLifeVideoVisualLease
   verifiedDmInput["真实主人/好友私信：已核验入站与已确认外发"]
   privateBuffer["短期对话片段：跨进程原子短锁+认领；按账号/UID隔离；原文限期"]
-  privateBatch["安静期/话题收尾/容量触发：reflection 模型、完整生活代际提炼；暂停释放原认领，失败退避、成功删除原文"]
+  privateBatch["安静期/话题收尾/容量触发：reflection 模型、完整生活代际提炼；暂停释放原认领，失败退避、本批持久受理或空语义后清理原文"]
   privateFading["原 private-social 可衰减记忆：账号标记 + 私密域/UID 隔离"]
   privateReflection["私密反思：有来源的共同话题 → 受限 privateInsights；不写公开长期记忆"]
   privateUnderstanding["公开评论：同账号同 UID 的布尔熟悉线索；仅公开回忆"]
@@ -1764,7 +1764,7 @@ mainCompact284 --> nativeCompact284
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
-%% 2.8.6-dev.7 合并基线：继承原记忆开发和 2.8.5 正常卸载释放；主 Session 来源观察随 Bridge 停止，通用经历复用 outbox 串行结算；dev.8 已接显式分类回忆和生产写入；dev.9 最近已观察完成轮次来源交接，未整理正文或结算。
+%% 2.8.6-dev.7 合并基线：继承原记忆开发和 2.8.5 正常卸载释放；主 Session 来源观察随 Bridge 停止，通用经历复用 outbox 串行结算；dev.8 已接显式分类回忆和生产写入；dev.9 最近完成轮次引用与按需文本投影读取，私信按本批持久受理清理；未接主 Session 自动整理或结算。
 %% 2.8.5-dev.7：绑定主 Session 的原 Bridge 生命周期接入实时宿主事件来源观察；仅最小引用与脱敏进度，无正文、历史、模型调用或持久结算，不接平台成功回执。
 %% 2.8.5-dev.6：协调器新增通用经历内部入口 → 同一 Gateway，复用原私密审核、衰减、遗忘、备份；显式分类主 Session 回忆已接通，不进入旧默认回忆/公开反思与兴趣。真实消息和工具生产者待 dev.7/8，统一回忆待 dev.11。
 %% 2.8.5-dev.5：主 Session 与主人私信显式语义分类；新未分类 event，稳定事实按准确键/目标修订，历史无类型候选保留旧含义；原存储与授权接线不变。

@@ -108,3 +108,27 @@ test('production admission and existing bridge lifecycle work without platform l
  h.begin();h.user('next');h.session.seq++;h.step();assert.equal(source.latestCompletedTurn(),null);h.end('completed');assert.equal(source.latestCompletedTurn(),null)
  h.begin();h.user('new');h.step();h.assistant();h.end('completed');assert.ok(source.latestCompletedTurn());p.epoch++;assert.equal(source.latestCompletedTurn(),null);source.refresh();assert.equal(source.latestCompletedTurn(),null);source.stop()
  })
+
+test('dev.9 reads only the currently retained completed turn text from the actual host projection',async()=>{
+ const {h,source,p}=fixture()
+ h.begin();const u=h.user();h.user('injected','plugin:dafeiyu');h.step();const a=h.assistant();h.call();const tool=h.result();h.end('completed')
+ const batch=source.latestCompletedTurn()
+ assert.equal((await source.readCompletedTurn(batch)).reason,'host-read-unavailable')
+ h.session.deriveMessages=()=>[tool.data.message,{id:'old',role:'user',source:{kind:'user'},content:[{type:'text',text:'OLD'}]},a.data.message,{...u.data,content:[...u.data.content,{type:'reasoning',text:'HIDDEN'},{type:'image',data:'IMAGE'}]}]
+ const projected=await source.readCompletedTurn(batch)
+ assert.equal(projected.ok,true);assert.deepEqual(projected.messages.map(m=>[m.role,m.text]),[['user','PRIVATE-MESSAGE'],['assistant','PRIVATE-REPLY']]);assert.equal(projected.messages[0].source.seq,u.seq)
+ assert.ok(!JSON.stringify(projected).match(/PRIVATE-RESULT|PRIVATE-META|HIDDEN|IMAGE|OLD/));assert.ok(!JSON.stringify(source.status()).includes('PRIVATE'))
+ assert.equal((await source.readCompletedTurn({...batch})).reason,'source-changed')
+ h.session.deriveMessages=()=>[u.data];assert.equal((await source.readCompletedTurn(batch)).reason,'source-unavailable')
+ h.session.deriveMessages=()=>[u.data,u.data,a.data.message];assert.equal((await source.readCompletedTurn(batch)).reason,'source-unavailable')
+ h.session.deriveMessages=()=>[{...u.data,source:{kind:'plugin:dafeiyu'}},a.data.message];assert.equal((await source.readCompletedTurn(batch)).reason,'source-unavailable')
+ h.session.deriveMessages=async()=>{p.epoch+=2;return [u.data,a.data.message]}
+ assert.deepEqual(await source.readCompletedTurn(batch),{ok:false,reason:'source-changed',messages:[]});source.stop()
+})
+
+test('dev.9 a new completed turn or pause during host read does not deliver stale text',async()=>{
+ const {h,p,source}=fixture();h.begin();const u=h.user();h.step();const a=h.assistant();h.end('completed');const batch=source.latestCompletedTurn()
+ h.session.deriveMessages=async()=>{h.begin();h.user('next');h.step();h.assistant('next-reply');h.end('completed');return [u.data,a.data.message]}
+ assert.equal((await source.readCompletedTurn(batch)).reason,'source-changed')
+ const newer=source.latestCompletedTurn();h.session.deriveMessages=async()=>{p.allowed=false;return []};assert.equal((await source.readCompletedTurn(newer)).reason,'source-changed');source.stop()
+})

@@ -14,7 +14,7 @@ const setup=({answer,initial=1_800_000_000_000,getSessionIntegration,record}={})
  const worker=createPrivateConversationExperiences({dataDir:dir,now:()=>clock,getAccountTag:()=>tag,
   getConfig:()=>({mainSessionMemoryEnabled:true}),getSessionIntegration,
   invokeModel:async(prompt)=>{invokeCount++;prompts.push(prompt);return typeof answer==='function'?await answer({prompt,invokeCount}):answer??'{"experiences":[]}'},
-  recordEvents:async(rows)=>{events.push(...rows);return record?await record(rows):{ok:true}},logger:{warn:()=>{}}})
+  recordEvents:async(rows)=>{events.push(...rows);return record?await record(rows):{ok:true,admitted:true}},logger:{warn:()=>{}}})
  return {worker,events,prompts,dir,advance:ms=>clock+=ms,scope:x=>tag=x,invoked:()=>invokeCount,dispose:()=>rmSync(dir,{recursive:true,force:true})}
 }
 function replyFor(prompt,{kind='mutual',text='我记得这次和对方围绕游戏里有意思的角色一起讨论过，交流气氛比较轻松。'}={}){
@@ -90,7 +90,7 @@ test('输入去重、跨重启恢复，已总结输入不能反复总结',async(
   await s.worker.markSettled({uid:'123',role:'friend'})
   const another=createPrivateConversationExperiences({dataDir:s.dir,now:()=>1_800_000_000_000,getAccountTag:()=>A,
    getConfig:()=>({mainSessionMemoryEnabled:true}),invokeModel:async p=>replyFor(p,{kind:'reported',text:'对方提议过将来交流绘画话题，但没有证明以前已经一起创作过作品。'}),
-   recordEvents:async rows=>{s.events.push(...rows);return {ok:true}}})
+   recordEvents:async rows=>{s.events.push(...rows);return {ok:true,admitted:true}}})
   assert.equal((await another.tick()).created,1)
   assert.equal((await another.observe(item)).duplicate,true)
   assert.equal((await another.tick()).processed,0)
@@ -185,7 +185,7 @@ test('dev.24 私信提炼在协作模式不读模型；旧代际返回后释放�
 test('dev.24 已交给可信记忆协调器的私信经历在切换后仍结算，不重新提炼',async()=>{
  let mode={mode:'autonomous-life',revision:0}
  const s=setup({getSessionIntegration:()=>mode,answer:({prompt})=>replyFor(prompt),record:async()=>{
-  mode={mode:'memory-foundation',revision:1};return {ok:true}}})
+  mode={mode:'memory-foundation',revision:1};return {ok:true,admitted:true}}})
  try{
   await s.worker.observe({uid:'123',role:'friend',eventId:'one',text:'小猫晒太阳'})
   await s.worker.observe({uid:'123',role:'friend',direction:'outgoing',eventId:'two',text:'很有意思'})
@@ -247,7 +247,7 @@ test('确认单方表达走原提炼，不能冒充共同经历；旧账号片�
 
 test('dev102 private extraction must retain original account epoch before memory commit',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'fish-private-epoch-'));let clock=1_800_000_000_000,epoch=1,records=0
- const worker=createPrivateConversationExperiences({dataDir:dir,now:()=>clock,getAccountTag:()=>A,getAccountEpoch:()=>epoch,getConfig:()=>({mainSessionMemoryEnabled:true}),invokeModel:async prompt=>{epoch++;return replyFor(prompt,{kind:'reported',text:'对方在本次交流中提到了关于绘画的个人兴趣，我没有据此推断我们以前一起画过画。'})},recordEvents:async()=>{records++;return {ok:true}},logger:{warn(){}}})
+ const worker=createPrivateConversationExperiences({dataDir:dir,now:()=>clock,getAccountTag:()=>A,getAccountEpoch:()=>epoch,getConfig:()=>({mainSessionMemoryEnabled:true}),invokeModel:async prompt=>{epoch++;return replyFor(prompt,{kind:'reported',text:'对方在本次交流中提到了关于绘画的个人兴趣，我没有据此推断我们以前一起画过画。'})},recordEvents:async()=>{records++;return {ok:true,admitted:true}},logger:{warn(){}}})
  try{await worker.observe({uid:'123',role:'friend',eventId:'x',text:'今天画画',at:clock});clock+=21*60_000;assert.equal((await worker.tick()).reason,'private-extraction-claim-lost');assert.equal(records,0);assert.equal(worker.status().pendingSegments,1)}finally{rmSync(dir,{recursive:true,force:true})}
 })
 
@@ -277,7 +277,7 @@ test('dev116: conversation JSON cannot close its enclosing data marker',async()=
 })
 
 test('dev116: committed private experience with failed buffer settlement retries only settlement',async()=>{
- let original,worker;const s=setup({answer:({prompt})=>replyFor(prompt,{kind:'reported',text:'对方这次表达了想要交流绘画话题的兴趣。'}),record:async()=>{original=readFileSync(worker.file,'utf8');writeFileSync(worker.file,'{broken');return {ok:true}}});worker=s.worker
+ let original,worker;const s=setup({answer:({prompt})=>replyFor(prompt,{kind:'reported',text:'对方这次表达了想要交流绘画话题的兴趣。'}),record:async()=>{original=readFileSync(worker.file,'utf8');writeFileSync(worker.file,'{broken');return {ok:true,admitted:true}}});worker=s.worker
  try{
   await worker.observe({uid:'123',eventId:'x',text:'想聊绘画'});await worker.markSettled({uid:'123'});await assert.rejects(worker.tick());writeFileSync(worker.file,original)
   const r=await worker.tick();assert.equal(r.processed,1);assert.equal(s.invoked(),1);assert.equal(s.events.length,1);assert.equal(worker.status().pendingSegments,0)
@@ -285,9 +285,32 @@ test('dev116: committed private experience with failed buffer settlement retries
 })
 
 test('dev116: delayed private settlement does not return the previous account result',async()=>{
- let original,worker;const s=setup({answer:({prompt})=>replyFor(prompt,{kind:'reported',text:'对方这次表达了想要交流绘画话题的兴趣。'}),record:async()=>{original=readFileSync(worker.file,'utf8');writeFileSync(worker.file,'{broken');return {ok:true}}});worker=s.worker
+ let original,worker;const s=setup({answer:({prompt})=>replyFor(prompt,{kind:'reported',text:'对方这次表达了想要交流绘画话题的兴趣。'}),record:async()=>{original=readFileSync(worker.file,'utf8');writeFileSync(worker.file,'{broken');return {ok:true,admitted:true}}});worker=s.worker
  try{
   await worker.observe({uid:'123',eventId:'x',text:'想聊绘画'});await worker.markSettled({uid:'123'});await assert.rejects(worker.tick());writeFileSync(worker.file,original)
   s.scope(B);const r=await worker.tick();assert.equal(r.reason,'account-changed');assert.equal(r.created,undefined);s.scope(A);assert.equal(s.invoked(),1);assert.equal(s.events.length,1);assert.equal(worker.status().pendingSegments,0)
+ }finally{s.dispose()}
+})
+
+test('dev.9 unrelated pending count is not a receipt for the extracted DM segment',async()=>{
+ let accept=false
+ const s=setup({answer:({prompt})=>replyFor(prompt,{kind:'reported',text:'对方这次表达了想要交流绘画话题的兴趣。'}),record:async()=>({ok:false,pending:2,...(accept?{admitted:true}:{})})})
+ try{
+  await s.worker.observe({uid:'123',role:'friend',eventId:'one',text:'想聊绘画'});await s.worker.markSettled({uid:'123'})
+  assert.equal((await s.worker.tick()).reason,'retry-pending');assert.equal(s.worker.status().pendingMessages,1);assert.equal(s.worker.status().createdExperiences,0)
+  s.advance(6*60_000);accept=true;assert.equal((await s.worker.tick()).created,1);assert.equal(s.worker.status().pendingMessages,0)
+  assert.equal(s.events[0].key,s.events[1].key,'retry retains the same segment identity')
+ }finally{s.dispose()}
+})
+
+test('dev.9 full segment capacity still accepts messages fitting an existing open segment',async()=>{
+ const s=setup()
+ try{
+  for(let i=1;i<=120;i++)assert.equal((await s.worker.observe({uid:String(i),eventId:'first',text:'真实收到的交流'})).ok,true)
+  assert.equal(s.worker.status().pendingSegments,120)
+  assert.equal((await s.worker.observe({uid:'1',eventId:'second',text:'继续同一段交流'})).ok,true)
+  assert.equal(s.worker.status().pendingMessages,121);assert.equal(s.worker.status().pendingSegments,120)
+  assert.equal((await s.worker.observe({uid:'121',eventId:'first',text:'另一个新片段'})).reason,'buffer-full')
+  assert.equal(s.worker.status().bufferRejected,1)
  }finally{s.dispose()}
 })

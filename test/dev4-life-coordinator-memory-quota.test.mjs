@@ -199,3 +199,15 @@ test('dev120 Life periodic compensation coalesces queued ticks without skipping 
   const r=await c.flush();assert.equal(r.pending,1);assert.equal(calls,2,'one periodic attempt plus one explicit flush')
  }finally{release?.();c.stop();rmSync(dir,{recursive:true,force:true})}
 })
+
+test('dev.9 durable admission receipt applies to this batch, not the queue-wide completion flag',async()=>{
+ const dir=temp();let fail=true
+ try{
+  const c=createLifeMemoryCoordinator({dataDir:dir,logger:{warn(){}},memoryGateway:{recordEvents:()=>fail?{ok:false}:{ok:true}},lifeReflection:{addEvents:()=>({ok:true})}})
+  const row={kind:'social',key:'dev9-admission',text:'真实观察',at:Date.now()}
+  const accepted=await c.recordEvents([row]);assert.equal(accepted.ok,false);assert.equal(accepted.admitted,true);assert.equal(accepted.pending,1)
+  const invalid=await c.recordEvents([{kind:'private-social',key:'invalid'}]);assert.equal(invalid.ok,false);assert.notEqual(invalid.admitted,true)
+  fail=false;assert.equal((await c.flush()).ok,true);const repeat=await c.recordEvents([row]);assert.equal(repeat.duplicate,true);assert.equal(repeat.admitted,true)
+  c.stop()
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
