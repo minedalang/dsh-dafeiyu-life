@@ -8,7 +8,15 @@ import {withDefaultModelEffort} from '../lib/model-routing.mjs'
 import {createPrivateConversationExperiences} from '../lib/private-conversation-experiences.mjs'
 
 const src=readFileSync(new URL('../index.js',import.meta.url),'utf8')
-function slice(from,to){const start=src.indexOf(from),end=src.indexOf(to,start+from.length);assert.ok(start>=0&&end>start);return src.slice(start,end)}
+// Git may check out index.js with LF or CRLF; normalize only the test input.
+function slice(from,to,source=src){
+ const normalized=source.replace(/\r\n/g,'\n')
+ const start=normalized.indexOf(from)
+ assert.ok(start>=0,`missing source start: ${from}`)
+ const end=normalized.indexOf(to,start+from.length)
+ assert.ok(end>start,`missing source end: ${to}`)
+ return normalized.slice(start,end)
+}
 // Execute the actual production composition callbacks and router bodies, with
 // an isolated host service and admission fixture. No real providers or platform.
 function callback(section,tail){
@@ -90,11 +98,14 @@ test('actual private buffer uses the production extraction callback and only com
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
-test('invalid reflection overlay selection is not replaced with a profile default',()=>{
- const block=slice("    try {\n      const sel = ctx.get('agentDefaultModel')",'    let independentVisionArgv')
- const error=Error('invalid reflection selection')
- const build=new Function('ctx','modelPrefixOverride','dmSafe','cfg','reflectionModelConfig','effectiveModelSelection','withDefaultModelEffort','yq','yml','log',block)
- const yml=[]
- assert.throws(()=>build({get:()=>null},'reflection',true,{},()=>({provider:'reflect-provider',model:'reflect-model'}),()=>{throw error},(_c,v)=>v,String,yml,()=>{}),e=>e===error)
- assert.deepEqual(yml,[])
-})
+for(const [eol,newline] of [['LF','\n'],['CRLF','\r\n']]){
+ test(`invalid reflection overlay selection is not replaced with a profile default (${eol} source)`,()=>{
+  const source=src.replace(/\r?\n/g,newline)
+  const block=slice("    try {\n      const sel = ctx.get('agentDefaultModel')",'    let independentVisionArgv',source)
+  const error=Error('invalid reflection selection')
+  const build=new Function('ctx','modelPrefixOverride','dmSafe','cfg','reflectionModelConfig','effectiveModelSelection','withDefaultModelEffort','yq','yml','log',block)
+  const yml=[]
+  assert.throws(()=>build({get:()=>null},'reflection',true,{},()=>({provider:'reflect-provider',model:'reflect-model'}),()=>{throw error},(_c,v)=>v,String,yml,()=>{}),e=>e===error)
+  assert.deepEqual(yml,[])
+ })
+}
