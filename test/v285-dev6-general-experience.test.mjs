@@ -225,3 +225,46 @@ test('explicit main-session classified recall shares legacy budget and reads the
   selected='other';assert.equal((await call('learning')).ok,false)
  }finally{memory?.stop();f.close();rmSync(root,{recursive:true,force:true})}
 })
+
+test('production remember routes new experiences to the real fading store without daily quota or silent truncation',async()=>{
+ const root=temp(),f=fixture(root,{at:Date.now()});let memory,turn=0
+ const tools=new Map(),listeners=new Map(),agent={id:'main',sessionId:'main',session:{snapshotEvents:()=>[]},ctx:{on(name,fn){listeners.set(name,fn);return ()=>listeners.delete(name)},systemPrompt:{section(){return ()=>{}},context(){return ()=>{}}},tools:{register(spec){tools.set(spec.name,spec);return ()=>tools.delete(spec.name)}}}}
+ const host=readFileSync(new URL('../index.js',import.meta.url),'utf8'),expression=host.slice(host.indexOf('writeSelfExperience:')+'writeSelfExperience:'.length,host.indexOf('    getSelfExperienceRecall:',host.indexOf('writeSelfExperience:'))).trim().replace(/,$/,'')
+ const adapter=new Function('refreshCfg','accountBinding','trustedLifeAccountTag','lifeMemoryCoordinator','integrationAvailable','return ('+expression+')')(()=>{}, {status:()=>({blocked:false,reason:'ready'})},()=>A,f.coordinator,()=>true)
+ const claim=id=>{const message={id,role:'user',source:{kind:'user'},content:'今天可以聊聊你的学习经历并自行记录'};listeners.get('agent/inbox/inserted')?.({message});listeners.get('agent/inbox/claimed')?.({message,turn:++turn})}
+ try{
+  memory=createLongTermMemory({dataDir:root,dshHome:root,agents:{get:id=>id==='main'?agent:null,list:()=>[agent]},getConfig:()=>({mainSessionId:'main',mainSessionMemoryEnabled:true,mainSessionMemoryDailyQuota:1}),defineTool:x=>x,captureRecallObservation:()=>({accountTag:A,epoch:0}),writeSelfExperience:adapter,logger:{warn(){}}});memory.start()
+  const remember=tools.get('dafeiyu_remember'),proposal={memory_kind:'learning',text:'我尝试整理星空观测笔记并思考新的学习方法',tags:['独特木星术语'],importance:.8},exec={agent}
+  assert.equal((await remember.execute(proposal,exec)).ok,false)
+  claim('message-one');const first=await remember.execute(proposal,exec);assert.equal(first.ok,true,JSON.stringify(first));assert.ok(first.id)
+  const duplicate=await remember.execute(proposal,exec);assert.equal(duplicate.ok,true);assert.equal(duplicate.id,first.id)
+  assert.equal((await remember.execute({...proposal,text:'学习笔记'.repeat(70)},exec)).ok,false)
+  assert.equal((await remember.execute({...proposal,tags:['密码:secret']},exec)).ok,false)
+  for(let i=0;i<35;i++){const result=await remember.execute({memory_category:'event',text:'今天我认真整理了一份独立学习笔记，编号'+i+'，获得一些新认识'},exec);assert.equal(result.ok,true,JSON.stringify(result))}
+  assert.equal(generic(f).length,36)
+  assert.deepEqual(json(root,'episodic.json').episodes.find(e=>e.id===first.id).tags,proposal.tags)
+  claim('message-two');const second=await remember.execute(proposal,exec);assert.equal(second.ok,true);assert.notEqual(second.id,first.id)
+  const before=generic(f).length
+  assert.equal((await remember.execute({memory_category:'stable_profile',text:'主人明确表示自己喜欢安静的阅读环境',fact_key:'主人.偏好.阅读环境'},exec)).ok,true)
+  assert.equal(generic(f).length,before,'stable fact does not enter fading store')
+  f.clock(Date.now()+1000*DAY);f.gateway.decay();assert.deepEqual(generic(f),[])
+  assert.equal((await remember.execute(proposal,exec)).ok,false,'old source must not resurrect faded episode')
+  assert.ok(json(root,'episodic.json').episodes.every(e=>e.tags===undefined))
+ }finally{memory?.stop();f.close();rmSync(root,{recursive:true,force:true})}
+})
+
+test('optional tags are private, disappear at first fade, and cannot return through old backup',async()=>{
+ const root=temp(),f=fixture(root),proposal=input('learning',{tags:['独特木星术语']})
+ try{
+  assert.equal((await f.coordinator.recordExperience({...proposal,semanticSummary:'学习笔记'.repeat(70)})).ok,false)
+  assert.equal((await f.coordinator.recordExperience(proposal)).ok,true)
+  const backup=createLifeMemoryBackup(root),row=json(root,'episodic.json').episodes[0]
+  assert.deepEqual(row.tags,proposal.tags)
+  assert.ok(!readFileSync(file(root,'archive/2026-11.jsonl'),'utf8').includes(proposal.tags[0]))
+  for(const scope of publicScopes)assert.deepEqual(f.gateway.recall({query:proposal.tags[0],kinds:['experience'],...scope}),[])
+  f.clock(start+Math.ceil(.6*30*(.6+.8*1.35)+1)*DAY);f.gateway.decay()
+  assert.equal(json(root,'episodic.json').episodes[0].stage,'fuzzy');assert.equal(json(root,'episodic.json').episodes[0].tags,undefined)
+  restoreLifeMemoryBackup(root,backup);assert.equal(json(root,'episodic.json').episodes[0].tags,undefined)
+  assert.equal((await f.coordinator.recordExperience(proposal)).experienceReceipt.episode.stage,'fuzzy')
+ }finally{f.close();rmSync(root,{recursive:true,force:true})}
+})

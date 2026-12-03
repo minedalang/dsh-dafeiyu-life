@@ -32,14 +32,14 @@ test('LifeMemoryCoordinator：反思 sink 失败后重启补偿，不重做已�
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
-test('主人聊天每日新增额度只影响新事实：重复强化和事实键更新可继续完成',()=>{
+test('旧主动写入额度不再限制新增：重复强化和事实键更新继续有效',()=>{
  const data={policy:{dailyQuota:2},memories:[],traces:[],deleted:[]}
  const write=(text,opts={})=>memory.addSemanticMemoryToStore(data,{text,category:'stable_profile',source:'main-session-ai',...opts})
  assert.equal(write('主人最近在学习水彩绘画').ok,true)
  assert.equal(write('主人打算系统学习交互设计').ok,true)
  const quota=write('主人决定每周学习编程课程')
- assert.equal(quota.quotaExceeded,true)
- assert.equal(data.memories.length,2)
+ assert.equal(quota.ok,true);assert.equal(quota.quotaExceeded,undefined)
+ assert.equal(data.memories.length,3)
  const duplicate=write('主人最近在学习水彩绘画')
  assert.equal(duplicate.duplicate,true)
  const latest=write('主人最近改为专注油画练习',{fact_key:'主人.近期绘画项目',supersedes:data.memories[0].id})

@@ -53,18 +53,23 @@ test('same fact key updates even if new text contains old text; exact duplicate 
  }finally{f?.memory.stop();rmSync(dir,{recursive:true,force:true})}
 })
 
-test('old queue meaning survives restart; new queued categories are durable and stale queued facts cannot replace newer corrections',async()=>{
+test('old queued categories survive restart; no new daily quota queue; stale or deleted candidates cannot replace newer facts',async()=>{
  const dir=temp();let f
  try{
   f=fixture(dir,1);const a=await f.remember.execute(fact('主人喜欢无糖乌龙茶'))
-  const event=await f.remember.execute({text:'一次重要的天文观测',memory_category:'event',importance:1});assert.equal(event.queued,true)
-  const stable=await f.remember.execute({text:'主人长期使用中文文档',memory_category:'stable_profile',importance:.1});assert.equal(stable.queued,true)
-  const pending=f.memory.exportBackup();assert.deepEqual(pending.memory.pendingCandidates.map(m=>m.category),['event','stable_profile'])
+  const event=await f.remember.execute({text:'一次重要的天文观测',memory_category:'event',importance:1});assert.equal(event.ok,true);assert.equal(event.queued,undefined)
+  const stable=await f.remember.execute({text:'主人长期使用中文文档',memory_category:'stable_profile',importance:.1});assert.equal(stable.ok,true);assert.equal(stable.queued,undefined)
+  const pending=f.memory.exportBackup();assert.deepEqual(pending.memory.pendingCandidates,[])
+  pending.memory.pendingCandidates.push({text:'旧队列的真实天文观测经历',category:'event',importance:1,queuedAt:1},{text:'旧队列中的稳定认识',category:'stable_profile',importance:.2,queuedAt:1})
+  // Preserve a deletion receipt for an independent old candidate.
+  const gone=f.memory.addManual('已经明确删除的旧候选资料');assert.equal(f.memory.remove(gone.id),true)
+  pending.memory.deleted=f.memory.exportBackup().memory.deleted
+  pending.memory.pendingCandidates.push({text:'已经明确删除的旧候选资料',category:'event',importance:.7,queuedAt:1})
   pending.memory.pendingCandidates.unshift({text:'旧候选原本属于稳定资料',importance:1,queuedAt:1},{text:'旧候选中的过期饮料偏好',importance:1,fact_key:key,queuedAt:1})
   f.memory.restoreBackup(pending);f.memory.stop();f=fixture(dir,10)
   assert.equal(f.memory.status().pendingCandidates,0)
   assert.equal(f.memory.list('天文观测')[0].category,'event');assert.equal(f.memory.list('中文文档')[0].category,'stable_profile');assert.equal(f.memory.list('旧候选原本')[0].category,'stable_profile')
-  assert.equal(f.memory.list('过期饮料').length,0);assert.equal(row(f,a.id).已被取代,undefined)
+  assert.equal(f.memory.list('过期饮料').length,0);assert.equal(f.memory.list('已经明确删除').length,0);assert.equal(f.memory.list('旧队列的真实天文')[0].category,'event');assert.equal(f.memory.list('旧队列中的稳定')[0].category,'stable_profile');assert.equal(row(f,a.id).已被取代,undefined)
  }finally{f?.memory.stop();rmSync(dir,{recursive:true,force:true})}
 })
 
