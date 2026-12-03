@@ -1,3 +1,9 @@
+## 2.8.5-dev.1 · 统一 Life 与记忆工程开发基线
+
+- 原 2.8.4 执行统一、宿主迁移及 Headless 退役顺延至 2.8.5；固化 [20 dev 实施计划](docs/architecture/2.8.5-life-memory-execution-plan.md)、[静态基线审计](docs/architecture/2.8.5-dev1-baseline-audit.md) 与 [未完成台账](docs/release/2.8.5-development-debt.md)。
+- 确认 AI 语义分类、经历衰减与稳定事实修订、共用记忆与反思模型、总开关恢复补记、压缩前记忆结算为目标；尚未实现。
+- 同步开发版本号、文档导航、未来规划和发布验收清单；最近正式版仍为 2.8.4，原历史债务保留。架构接线未变，无新增固定行为规则，releaseReady:false。
+
 ## [2.8.4] · 版本更新 Hotfix 与主 Session 自动长度管理
 
 - 修复 2.8.3 检查更新及一键更新无法正常完成、命令退出却仍加载旧版的故障；升级使用实际加载插件的 Profile，锁定明确的 npm 版本或 GitHub Release 资产，不再默认写入 web Profile。
