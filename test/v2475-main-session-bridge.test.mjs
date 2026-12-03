@@ -288,7 +288,7 @@ function nativeMarkHarness({legacy=false}={}){
  const registered=new Map(),timers=new Map(),requests=[];let module,active,clock=0;
  let answer={status:200,data:{ok:true,directoryProtocol:4,selectedId:'abc',targetArchived:false,targetLive:false}};
  const React={createElement:(type,props,...children)=>({type,props:props||{},children}),useState:init=>{const a=active,i=a.index++;if(!a.hooks[i]){const cell={value:typeof init==='function'?init():init};cell.set=v=>{cell.value=typeof v==='function'?v(cell.value):v};a.hooks[i]=cell}const cell=a.hooks[i];return [cell.value,cell.set]},useRef:init=>{const a=active,i=a.index++;return a.hooks[i]??(a.hooks[i]={current:init})},useEffect:(fn,deps)=>{const a=active,i=a.index++,old=a.hooks[i];if(!old||deps.some((v,j)=>v!==old.deps[j])){const cell={deps};a.hooks[i]=cell;a.effects.push(()=>{old?.cleanup?.();cell.cleanup=fn()})}}};
- const slots={inject:(_n,fn)=>fn(),register:(spec,component)=>{if(legacy&&['conversation.view','sidebar.session.row.trailing'].includes(spec.name))throw Error('unsupported');registered.set(spec.name,{spec,component})}};
+ const slots={inject:(_n,fn)=>fn(),register:(spec,component)=>{if(legacy&&['conversation.view','sidebar.session.row.trailing','settings.section.icon'].includes(spec.name))throw Error('unsupported');registered.set(spec.name,{spec,component})}};
  const source=readFileSync(new URL('../client.js',import.meta.url),'utf8');
  runInNewContext(source,{window:{__ModuleLoader__:{load:m=>module=m}},document:{createElement:()=>({setAttribute(){},remove(){}}),head:{appendChild(){}}},AbortController,setTimeout:(fn,ms)=>{timers.set(++clock,{fn,ms});return clock},clearTimeout:id=>timers.delete(id),fetch:async(url,options)=>{requests.push({url,options});const row=answer;return {status:row.status,ok:row.status===200,json:async()=>row.data}}});
  module.factory(n=>{if(n==='react')return React;throw Error('optional')}).apply({get:n=>n==='slots'?slots:undefined,effect:fn=>fn()});
@@ -299,7 +299,7 @@ test('原生主 Session 角色标记共享绑定查询，改绑、解除、归�
  const h=nativeMarkHarness(),mark=h.registered.get('sidebar.session.row.trailing').component;assert.equal(h.registered.has('conversation.view'),false);
  const a=h.mount(mark,{sessionId:'session-abc'}),b=h.mount(mark,{sessionId:'session-other'});
  assert.equal(a.render(),null);assert.equal(b.render(),null);await h.flush();assert.equal(h.requests.length,1);
- const badge=a.render();assert.equal(badge.children[0].props.src,'/api/bili-duty/life-character.png');assert.equal(badge.children[0].props.style.objectFit,'contain');assert.equal(b.render(),null);
+ const badge=a.render();const icon=h.registered.get('settings.section.icon');assert.equal(icon.spec.id,h.registered.get('settings.section').spec.id);const img=icon.component({size:16,active:true});assert.equal(img.props.style.width,16);assert.equal(img.props.alt,'');assert.equal(img.props.src,badge.children[0].props.src);assert.deepEqual(Buffer.from(img.props.src.split(',')[1],'base64'),readFileSync(new URL('../assets/brand/dafeiyu-icon.jpg',import.meta.url)));assert.match(img.props.src,/^data:image\/jpeg;base64,/);assert.equal(badge.children[0].props.style.objectFit,'contain');assert.equal(b.render(),null);
  h.setAnswer({status:200,data:{ok:true,directoryProtocol:4,selectedId:'other',targetArchived:false,masterEnabled:false}});h.advance(4000);await h.flush();assert.equal(a.render(),null);assert.ok(b.render());
  h.setAnswer({status:200,data:{ok:true,directoryProtocol:4,selectedId:'other',targetArchived:true}});h.advance(4000);await h.flush();assert.equal(b.render(),null);
  h.setAnswer({status:200,data:{ok:true,directoryProtocol:4,selectedId:'other',targetArchived:false}});h.advance(4000);await h.flush();assert.ok(b.render());
@@ -307,5 +307,5 @@ test('原生主 Session 角色标记共享绑定查询，改绑、解除、归�
  h.setAnswer({status:423,data:{maintenance:true}});h.advance(4000);await h.flush();assert.equal(b.render(),null);
  h.setAnswer({status:403,data:{ok:false}});h.advance(4000);await h.flush();assert.equal(a.render(),null);assert.equal(b.render(),null);
  a.unmount();b.unmount();assert.equal(h.timers.size,0);assert.ok(h.requests.every(r=>!r.options.method));
- const old=nativeMarkHarness({legacy:true});assert.ok(old.registered.has('settings.section'));assert.ok(old.registered.has('sidebar.workspaces.session.menu.item'));assert.equal(old.registered.has('conversation.view'),false);
+ const old=nativeMarkHarness({legacy:true});assert.ok(old.registered.has('settings.section'));assert.equal(old.registered.has('settings.section.icon'),false);assert.ok(old.registered.has('sidebar.workspaces.session.menu.item'));assert.equal(old.registered.has('conversation.view'),false);
 });
