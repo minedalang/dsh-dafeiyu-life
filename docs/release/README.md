@@ -1,6 +1,6 @@
 # 发布说明与升级资料
 
-> 当前源码：2.8.5-dev.5（AI 显式分类与事实修订，实机待验）；最近正式版 2.8.4，实际发行以渠道为准。
+> 当前源码：2.8.5-dev.6（通用可衰减经历内核，实机待验）；最近正式版 2.8.4，实际发行以渠道为准。
 
 **2.8.5 开发中（releaseReady:false）：** [20 dev 实施计划](../architecture/2.8.5-life-memory-execution-plan.md) · [开发台账](2.8.5-development-debt.md) · [正式版验收清单](2.8.5-release-checklist.md)。尚无 2.8.5 正式版发行说明。
 
