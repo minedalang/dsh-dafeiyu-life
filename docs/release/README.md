@@ -1,6 +1,8 @@
 # 发布说明与升级资料
 
-> 当前源码：2.8.4 正式版发行形态（版本更新 Hotfix 与主 Session 自动长度管理）。实际发行以渠道与验收为准。
+> 当前源码：2.8.5 Hotfix dev.1，基于 2.8.4 稳定源码独立开发；热交接仍未开放，releaseReady:false。
+
+**2.8.5 Hotfix：** [实施及边界](../architecture/2.8.5-hotfix-instance-lifecycle.md) · [发布清单](2.8.5-release-checklist.md)。最近稳定版本仍为 2.8.4。
 
 **2.8.4 正式版范围：** [版本说明](RELEASE_NOTES_v2.8.4.md) · [升级指南](2.8.4-user-upgrade-guide.md) · [发布清单](2.8.4-release-checklist.md) · [发布命令](2.8.4-publish-commands.md)。
 
