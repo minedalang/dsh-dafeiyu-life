@@ -719,6 +719,7 @@ export function apply(ctx, config) {
   let semanticPauseReason='embedding-model-check-pending'
   let semanticBootPending=true,semanticTransientPause=false,semanticRuntimeClosing=false
   const automaticSession=createAutomaticSessionScope(()=>platformReady()&&!semanticPauseReason?getSessionIntegration():{mode:'unavailable',revision:-1})
+  instanceShutdown.register('automatic-session-scope',()=>automaticSession.closeAndWait())
   const sessionChildEnv=()=>{const p=getSessionIntegration(),scoped=automaticSession.scopedRevision();return {BILI_SESSION_INTEGRATION_REVISION:String(scoped??p.revision),BILI_SESSION_INTEGRATION_MODE:scoped===undefined?p.mode:'autonomous-life'}}
   // An ephemeral proof ties nested Python MCP reads to this exact Node adapter.
   // The token is never stored on disk or sent back to the UI.
@@ -7930,10 +7931,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     finally{semanticBootPending=false;refreshCfg()}
   }).catch(error=>{semanticBootPending=false;try{refreshCfg()}catch{};log('语义启动核验失败：'+String(error?.message||error).slice(0,140))})
 
+  const emotionWakeTimers=new Set()
+  instanceShutdown.register('emotion-wake-timers',()=>{for(const timer of emotionWakeTimers)clearTimeout(timer);emotionWakeTimers.clear();return true})
   const scheduleEmotionRecall=()=>{
     const policy=automaticSession.capture()
-    if(!automaticSession.current()||!automaticSession.isCurrent(policy))return
-    const wake=setTimeout(()=>{if(automaticSession.isCurrent(policy))void automaticSession.run(policy,()=>emotionRecall?.tick())?.catch(e=>log('情绪回忆唤醒失败：'+String(e?.message||e).slice(0,100)))},8000);wake.unref?.()
+    if(instanceWork.isClosed()||!automaticSession.current()||!automaticSession.isCurrent(policy))return
+    const wake=setTimeout(()=>{emotionWakeTimers.delete(wake);if(!instanceWork.isClosed()&&automaticSession.isCurrent(policy))void instanceWork.run(()=>automaticSession.run(policy,()=>emotionRecall?.tick())).catch(e=>log('情绪回忆唤醒失败：'+String(e?.message||e).slice(0,100)))},8000);emotionWakeTimers.add(wake);wake.unref?.()
   }
   let emotionRecall=null // dev.3: receive real event/emotion triggers after recall engine starts
   lifeReflection = createLifeReflection({
@@ -7984,6 +7987,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     logger: {warn:(m)=>log('⚠️ '+m),info:(m)=>log(m)},
   })
   lifeReflection.start()
+  instanceShutdown.register('reflection-periodic',()=>lifeReflection.closeAndWait())
   ctx.effect(() => () => lifeReflection.stop(), 'bili-duty: 人生记忆自主反思')
   lifeMemoryCoordinator=createLifeMemoryCoordinator({dataDir:stateDir,memoryGateway:lifeMemory,lifeReflection,getAccountTag:trustedLifeAccountTag,logger:{warn:m=>log('人生记忆协调：'+m)}})
   // A scoped temporary DM buffer (excluded from portable backups). The cheap
@@ -7998,6 +8002,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     logger:{warn:m=>log('私信经历：'+m)},
   })
   privateConversationExperiences.start()
+  instanceShutdown.register('private-conversation-periodic',()=>privateConversationExperiences.closeAndWait())
   ctx.effect(()=>()=>privateConversationExperiences?.stop(),'bili-duty: 私信片段临时经历整理')
   // A trusted source's completion is an ordinary Life memory event.
   // The coordinator performs durable deduplication; archives are NEVER queried
@@ -8026,6 +8031,16 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   lifeMemoryCoordinator.start()
   ctx.effect(()=>()=>lifeMemoryCoordinator?.stop(),'bili-duty: Life Memory 协调器')
   socialInteractionCoordinator.start()
+  // Stop periodic admission immediately, then observe the tail again after
+  // reviewed upstream work. This is still not a proof of complete coverage.
+  instanceShutdown.register('memory-outbox-snapshot',async()=>{
+    const queues=[socialInteractionCoordinator,lifeMemoryCoordinator]
+    queues.forEach(queue=>queue.stop())
+    await Promise.all([instanceWork.closeAndWait(),automaticSession.closeAndWait()])
+    await Promise.all([privateConversationExperiences,lifeReflection,emotionRecall,dailyDynamic,memeLearning].map(worker=>worker.closeAndWait()))
+    for(const queue of queues)await queue.stopAndWaitCurrent()
+    return true
+  })
   ctx.effect(()=>()=>socialInteractionCoordinator?.stop(),'bili-duty: 社交事件协调器')
   memoryConsolidator=createMemoryConsolidator({dataDir:stateDir,getMemories:()=>longTermMemory.activeMemories(),commit:input=>longTermMemory.consolidate(input),
     invokeModel:(prompt,maxChars)=>invokeMemoryPrompt(prompt,maxChars),getConfig:()=>cfg,logger:{warn:m=>log('记忆凝练：'+m)}})
@@ -9186,6 +9201,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     },logger:{warn:m=>log('情绪回忆：'+m)}
   })
   emotionRecall.start()
+  instanceShutdown.register('emotion-recall-periodic',()=>emotionRecall.closeAndWait())
   ctx.effect(()=>()=>emotionRecall.stop(),'bili-duty: 情绪驱动自主回忆')
 
   // 生活动态仅使用可衰减的公开经历证据：视频和鱼鱼本人已确认发表的公开文字。
@@ -9254,6 +9270,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     logger:{warn:m=>log('⚠️ '+m)},
   })
   dailyDynamic.start()
+  instanceShutdown.register('daily-dynamic-periodic',()=>dailyDynamic.closeAndWait())
   ctx.effect(()=>()=>dailyDynamic.stop(),'bili-duty: 自主生活动态')
 
   const memeLearningScript=(mode,payload)=>new Promise((resolve,reject)=>{
@@ -9290,6 +9307,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     logger:{warn:m=>log('⚠️ '+m)},
   })
   memeLearning.start()
+  instanceShutdown.register('meme-learning-periodic',()=>memeLearning.closeAndWait())
   ctx.effect(()=>()=>memeLearning.stop(),'bili-duty: 跨视频梗反思')
 
 
