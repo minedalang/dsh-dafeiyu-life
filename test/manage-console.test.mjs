@@ -278,14 +278,17 @@ test('运行期间必需语义模型被删除，持久关闭总开关并拒绝�
 })
 
 // A late status request during normal unload must not overwrite the user's ON preference.
-test('语义运行时退出期间晚到读取保持暂停但不持久关闭总开关',async()=>{
+test('语义运行时退出期间拒绝晚到读取且不持久关闭总开关',async()=>{
  const fx=fixture(),headers={host:'127.0.0.1:7012','x-dafeiyu-management-intent':'1'}
+ let stopping
  try{
   const root=join(fx.home,'bili-duty'),file=join(root,'config.json')
   writeFileSync(file,JSON.stringify({masterEnabled:true,mainSessionMemoryEmbeddingEnabled:true,_set:['masterEnabled','mainSessionMemoryEmbeddingEnabled']}))
-  const dispose=fx.effects.get('bili-duty: 本地 Embedding Runtime 关闭');assert.equal(typeof dispose,'function');dispose()
-  const after=(await fx.call('GET','runtime-controls',undefined,headers)).json()
-  assert.equal(after.masterEnabled,false);assert.equal(after.masterAvailable,false)
+  const dispose=fx.effects.get('bili-duty: 本地 Embedding Runtime 关闭');assert.equal(typeof dispose,'function');stopping=dispose()
+  const after=await fx.call('GET','runtime-controls',undefined,headers)
+  assert.equal(after.code,503,after.text);assert.equal(after.json().ok,false);assert.match(after.json().error,/正在安全停止/)
+  assert.equal(JSON.parse(readFileSync(file,'utf8')).masterEnabled,true,'late request must preserve durable user intent')
+  await stopping
   assert.equal(JSON.parse(readFileSync(file,'utf8')).masterEnabled,true,'normal unload must preserve durable user intent')
- }finally{fx.close()}
+ }finally{try{await stopping}finally{fx.close()}}
 })
