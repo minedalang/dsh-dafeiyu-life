@@ -1,3 +1,4 @@
+%% 2.8.5-dev.4：已有私信经历提炼与反思共用 reflection 配置；平台凝练复用原 memory 调度/35 秒预算但选择 reflection；独立检索、无平台凝练保留 memory 与验证，原私密证据、记忆域和事务不变。
 %% 2.8.5-dev.3：身份记忆显式分类写入与重要度分离（反思/凝练为 event）；未分类旧入口仍走旧阈值适配。原存储、Life 执行、权限、经历衰减及压缩接线不变。
 %% 2.8.4：本图业务接线只在共享资料进程独占及原启动门禁通过后运行；候选、回执、意愿与权限不变。
 %% dev.190：原账本读写容量闭环、合法旧 JSON 恢复；现有意愿、回执、账号、权限与生命周期接线不变。时间线诊断独立降级。
@@ -252,7 +253,7 @@ flowchart TB
   %% @code visualLease | lib/life-planner-atomic.mjs | export async function withLifeVideoVisualLease
   verifiedDmInput["真实主人/好友私信：已核验入站与已确认外发"]
   privateBuffer["短期对话片段：跨进程原子短锁+认领；按账号/UID隔离；原文限期"]
-  privateBatch["安静期/话题收尾/容量触发：完整生活代际提炼；暂停释放原认领，失败退避、成功删除原文"]
+  privateBatch["安静期/话题收尾/容量触发：reflection 模型、完整生活代际提炼；暂停释放原认领，失败退避、成功删除原文"]
   privateFading["原 private-social 可衰减记忆：账号标记 + 私密域/UID 隔离"]
   privateReflection["私密反思：有来源的共同话题 → 受限 privateInsights；不写公开长期记忆"]
   privateUnderstanding["公开评论：同账号同 UID 的布尔熟悉线索；仅公开回忆"]

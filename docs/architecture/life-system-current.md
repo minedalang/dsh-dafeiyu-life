@@ -1,4 +1,6 @@
-# 2.8.5-dev.3 现行入口
+# 2.8.5-dev.4 现行入口
+
+> **2.8.5-dev.4 共用模型配置：** `index.js` 的 `reflectionModelConfig` 为已有反思配置的统一投影；私信经历提炼与反思走原 `invokeInteractionPrompt` 的 reflection 路线；平台凝练复用原 `invokeMemoryPrompt` 调度与 35 秒预算但选择 reflection。独立检索及无平台凝练保留原 memory 路线与原验证门禁。原证据、私密域、缓冲、写入与衰减不变，真实宿主、关闭期补记、Session 整理、独立路线迁移尚未完成。见 [dev.4 接线](2.8.5-dev4-memory-reflection-routing.md)。
 
 > **2.8.5-dev.3 分类基础：** `long-term-memory.mjs` 的 `addClassifiedMemoryToStore` 接收既有 `category`，独立保留 `importance`。公开反思与长期记忆凝练走显式 `event`；未分类工具、手工、主人私信事实与待处理队列仍走 `addMemoryToStore` 旧阈值适配。历史记录、原去重、事实键、来源、授权和存储版本不改；未启用新的模型字段或迁移至可衰减经历。见 [分类协议基础及待确认项](2.8.5-dev3-memory-classification.md)。
 
