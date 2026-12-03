@@ -160,13 +160,16 @@ if (-not $nodePath) { $nodePath = $nodeCommand.Definition }
 # Validate the exact regression Python plan before starting any test children.
 # Reject typos, globs, traversal, or absent mandatory files rather than letting
 # unittest discovery of a nonexistent pattern report a misleading zero-test PASS.
-$regressionPythonFiles = @()
+[string[]]$regressionPythonFiles = @()
 if ($Mode -eq 'regression') {
     try {
         $global:LASTEXITCODE = $null
         $planJson = & $nodePath 'scripts/test-profile.mjs' 'regression' @PythonTests
         if ($global:LASTEXITCODE -ne 0) { throw 'Python 专项清单核验失败' }
-        $regressionPythonFiles = @($planJson | ConvertFrom-Json -ErrorAction Stop)
+        # Windows PowerShell 5.1 emits the JSON array as one pipeline object.
+        # Do not wrap that pipeline in @(): it nests the array, combining all
+        # filenames into one unittest pattern. Assign the parsed array directly.
+        $regressionPythonFiles = (ConvertFrom-Json -InputObject ($planJson -join "`n") -ErrorAction Stop)
         if ($regressionPythonFiles.Count -eq 0) { throw 'Python 专项清单为空' }
         Write-Host ('阶段回归 Python 专项（另含两项前置安全测试）：' + ($regressionPythonFiles -join ', '))
     } catch {
