@@ -1,0 +1,41 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
+const client=read('client.js')
+const asset='assets/sponsor/afdian.jpg'
+const url='https://ifdian.net/a/minedalang'
+
+test('自愿支持入口仅在原生设置页致谢之前，默认折叠，保留所有开源署名和外链',()=>{
+  const about=client.slice(client.indexOf("h('section', { 'data-bd-sec': '', 'data-bd-group': 'daily', 'data-bd-about'"))
+  const start=about.indexOf("h('details', {'data-bd-about-support':''}")
+  const end=about.indexOf("'开源来源与致谢'")
+  assert.ok(start>=0 && end>start)
+  const support=about.slice(start,end)
+  assert.doesNotMatch(support,/\bopen\s*:/)
+  assert.match(support,/src:SPONSOR_IMAGE/)
+  assert.match(support,/扫码不清晰？放大二维码/)
+  assert.match(support,/data-bd-scan-window/)
+  assert.match(support,/href:SPONSOR_URL,target:'_blank',rel:'noopener noreferrer'/)
+  assert.match(support,/赞助完全自愿，不影响任何功能与使用权限/)
+  assert.doesNotMatch(support,/\b(fetch|jget|jpost|onClick)\s*[(=:]/)
+  for(const repo of ['c1overzz/dsh-bili-scroll','adoresever/bilibili-mcp','Yuuyuko-uu/dsh-fish-memory','Yuuyuko-uu/dsh-bili-subagent']){
+    assert.ok(about.slice(end).includes('https://github.com/'+repo))
+  }
+  for(const name of ['NOTICE.md','THIRD_PARTY_NOTICES.md','CONTRIBUTORS.md','LICENSE'])assert.ok(about.includes(name))
+  for(const name of ['lib/management-console.html','lib/management-console.js','lib/migration-wait.html','lib/migration-wait.js','index.js']){
+    assert.ok(!read(name).includes(url),name)
+  }
+})
+
+test('README 底部分享图与原生设置内嵌素材逐字节一致，npm 包包含真实本地素材',()=>{
+  const raw=readFileSync(new URL('../'+asset,import.meta.url))
+  const data=client.match(/const SPONSOR_IMAGE = 'data:image\/jpeg;base64,([A-Za-z0-9+/=]+)'/)
+  assert.ok(data);assert.deepEqual(Buffer.from(data[1],'base64'),raw)
+  assert.deepEqual([...raw.subarray(0,3)],[255,216,255])
+  assert.ok(client.includes("const SPONSOR_URL = '"+url+"'"))
+  const readme=read('README.md'), section=readme.slice(readme.indexOf('### 💜 支持项目'))
+  assert.ok(readme.indexOf('### 💜 支持项目')>readme.indexOf('## ❤️ 致谢'))
+  assert.ok(section.includes('src="'+asset+'"') && section.includes('href="'+url+'"'))
+  assert.ok(JSON.parse(read('package.json')).files.includes(asset))
+})

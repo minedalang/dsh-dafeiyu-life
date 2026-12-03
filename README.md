@@ -147,3 +147,15 @@
 **License：MIT。** 大肥鱼是独立社区插件，不属于 DSH 或哔哩哔哩官方产品。
 
 [工具、使用场景及权限说明](docs/architecture/life-tool-inventory.md)
+
+### 💜 支持项目
+
+如果你喜欢大肥鱼，欢迎通过爱发电自愿支持项目的后续开发与维护。赞助完全自愿，不影响任何功能及使用权限。
+
+<p align="center">
+  <a href="https://ifdian.net/a/minedalang">
+    <img src="assets/sponsor/afdian.jpg" width="300" alt="爱发电官方分享图：不是动物朋友">
+  </a>
+</p>
+
+<p align="center"><a href="https://ifdian.net/a/minedalang">前往爱发电</a> · <a href="assets/sponsor/afdian.jpg">查看原图（扫码）</a></p>
