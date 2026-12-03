@@ -92,6 +92,7 @@ import {inspectExternalLifeCopy} from './lib/storage-external-life-retired.mjs'
 import {queueModelCleanup,readCleanupJob} from './lib/storage-cleanup-queue.mjs'
 import {queueDomainMigration,readMigrationJob,readMigrationCancellation,requestMigrationCancellation,assertMigrationStartupSafe} from './lib/storage-migration-queue.mjs'
 import {claimSharedInstance,registerSharedInstanceBlocked} from './lib/shared-instance.mjs'
+import {createEmergencyAnnouncements,serveEmergencyAnnouncements} from './lib/emergency-announcements.mjs'
 import {trackChildClose,createInstanceWork,createInstanceChildObserver} from './lib/instance-shutdown.mjs'
 import {withDurableFileLockAsync} from './lib/durable-file-lock.mjs'
 import {portableDisasterPreview,queuePortableDisaster,readPortableDisasterJob,reconcilePortableDisasterJob,cancelPortableDisaster,portableDisasterNeedsMaintenance,openPortableDisasterStatus,canStopPortableDisaster,portableDisasterStopRequested,offlineReservationLock,acknowledgePortableDisaster} from './lib/portable-disaster-queue.mjs'
@@ -661,8 +662,14 @@ export function apply(ctx, config) {
   const bootRoot=originalStateDir(ctx)
   // Shared by all Profiles; acquire before recovery reconciliation or any data initialization.
   const sharedInstance=claimSharedInstance(bootRoot,{managed:true})
-  if(!sharedInstance.ok){registerSharedInstanceBlocked(ctx,sharedInstance);return}
+  const announcements=createEmergencyAnnouncements({version:loadedPluginVersion})
+  if(!sharedInstance.ok){
+    registerSharedInstanceBlocked(ctx,sharedInstance,announcements)
+    ctx.effect(()=>()=>announcements.stop(),'bili-duty: 开发者公告请求清理')
+    return
+  }
   const instanceShutdown=sharedInstance.shutdown
+  instanceShutdown.register('developer-announcements',()=>announcements.stop())
   const instanceWork=createInstanceWork()
   const instanceChildren=createInstanceChildObserver(spawnProcess)
   const spawn=instanceChildren.start
@@ -672,15 +679,15 @@ export function apply(ctx, config) {
   // the beginning of teardown (reverse-order Host disposal).
   ctx.effect(()=>()=>instanceShutdown.stop(),'bili-duty: 共享实例停止协调')
   reconcilePortableDisasterJob(bootRoot,{refreshPresentation:true})
-  if(portableDisasterNeedsMaintenance(bootRoot)&&registerMigrationMaintenance(ctx,{root:bootRoot,pluginDir}))return
+  if(portableDisasterNeedsMaintenance(bootRoot)&&registerMigrationMaintenance(ctx,{root:bootRoot,pluginDir,announcements}))return
   const bootLocation=storageLocationStatus(bootRoot)
   if(bootLocation.relocated)reconcilePortableDisasterJob(bootLocation.currentDir,{refreshPresentation:true})
-  if(bootLocation.relocated&&portableDisasterNeedsMaintenance(bootLocation.currentDir)&&registerMigrationMaintenance(ctx,{root:bootLocation.currentDir,pluginDir}))return
+  if(bootLocation.relocated&&portableDisasterNeedsMaintenance(bootLocation.currentDir)&&registerMigrationMaintenance(ctx,{root:bootLocation.currentDir,pluginDir,announcements}))return
   const stateDir = stateDirOf(ctx)
   // Migration maintenance is a deliberately read-only activation. No Life,
   // Python, MCP, cache initialization or authoritative data write may follow
   // until the detached worker has safely settled and DSH restarts once more.
-  if(registerMigrationMaintenance(ctx,{root:stateDir,pluginDir}))return
+  if(registerMigrationMaintenance(ctx,{root:stateDir,pluginDir,announcements}))return
   assertMigrationStartupSafe(stateDir)
   // Verify every configured storage domain before any write/identity creation.
   const storageLayout = storageLayoutStatus(stateDir)
@@ -10028,6 +10035,8 @@ logger:{warn:m=>log('社交意图：'+m)}
   }
   let diagnosticExportBusy=false,runtimeLogExportBusy=false
   const handle = async (req, res, url) => {
+    const announcementResponse=serveEmergencyAnnouncements(req,res,url,announcements)
+    if(announcementResponse)return await announcementResponse
     refreshCfg()
     const path = url.pathname
     // Global fail-closed gate; setup/status/management stay accessible. Never

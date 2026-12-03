@@ -145,7 +145,7 @@ test('production wait script and native maintenance branch render the same real 
  row=job('waiting','wait-exit');await tick();assert.equal($('cancel').disabled,false);await $('cancel').click();assert.equal(posted,true);assert.match($('heading').textContent,/预约已取消/)
  row=job('completed','done');await tick();assert.ok($('restore-stages').children.every(x=>x.dataset.state==='done'))
  const client=source('client.js'),branch=client.slice(client.indexOf('      if (maintenance && !cfg) {'),client.indexOf('      if (!cfg) {',client.indexOf('      if (maintenance && !cfg) {')))
- const h=(type,props,...children)=>({type,props,children}),render=maintenance=>runInNewContext('(function(){'+branch+'})()',{maintenance,cfg:null,h,busy:'',API:'/api/bili-duty'})
+ const h=(type,props,...children)=>({type,props,children}),render=maintenance=>runInNewContext('(function(){'+branch+'})()',{maintenance,cfg:null,h,busy:'',API:'/api/bili-duty',DeveloperAnnouncements:()=>null,announcementPageRef:{current:null}})
  const flatten=node=>node==null?'':typeof node==='object'?node.children.map(flatten).join(' '):String(node)
  const running=flatten(render(job('running','stage')));assert.match(running,/正在恢复肥鱼资料/);assert.match(running,/构建恢复临时目录 执行中/)
  const failed=flatten(render({...job('failed','inventory'),reason:'测试失败路径'}));assert.match(failed,/核验待保留原资料 未通过/);assert.match(failed,/测试失败路径/)

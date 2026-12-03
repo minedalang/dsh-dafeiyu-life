@@ -431,9 +431,69 @@ window.__ModuleLoader__.load({
       return [st, setSt, fails, maintenance, setMaintenance]
     }
 
+    // Only the native settings slot mounts this component. No global polling,
+    // notifications, management-center rendering or Life input.
+    function DeveloperAnnouncements({pageRef}={}){
+      const [data,setData]=React.useState(null)
+      const [pending,setPending]=React.useState(false)
+      const [copied,setCopied]=React.useState('')
+      const refreshRef=React.useRef(null)
+      React.useEffect(()=>{
+        let alive=true,timer=null,controller=null
+        const root=pageRef?.current
+        const visible=()=>!document.hidden&&(!root||root.getClientRects().length>0&&(!root.checkVisibility||root.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})))
+        let wasVisible=visible()
+        const clear=()=>{clearTimeout(timer);timer=null;controller?.abort();controller=null}
+        const refresh=async(manual=false)=>{
+          if(!alive||!visible()||controller)return
+          clearTimeout(timer);timer=null
+          const active=new AbortController();controller=active;setPending(true)
+          try{
+            const result=await jget('/announcements'+(manual?'?refresh=1':''),active.signal)
+            if(result?.ok!==true||!['fresh','stale','unknown'].includes(result.state)||!Array.isArray(result.notices))throw Error('notice unavailable')
+            if(alive&&controller===active){setData(result);setCopied('')}
+          }catch{
+            if(alive&&controller===active)setData(old=>old?{...old,state:'stale'}:null)
+          }finally{
+            if(alive&&controller===active){controller=null;setPending(false);if(visible())timer=setTimeout(refresh,600000)}
+          }
+        }
+        const visibility=()=>{const next=visible();if(next===wasVisible)return;wasVisible=next;if(!next){clear();setPending(false)}else void refresh()}
+        // DSH may retain the settings slot while hiding its DOM. Observe only
+        // this page root, not the rest of the application; no extra timer.
+        const observer=root&&typeof IntersectionObserver==='function'?new IntersectionObserver(visibility):null
+        observer?.observe(root)
+        refreshRef.current=()=>refresh(true)
+        document.addEventListener('visibilitychange',visibility)
+        void refresh()
+        return ()=>{alive=false;clear();observer?.disconnect();refreshRef.current=null;document.removeEventListener('visibilitychange',visibility)}
+      },[])
+      const rows=(data?.notices||[]).filter(row=>!row.expiresAt||Date.parse(row.expiresAt)>Date.now())
+      if(!rows.length)return null
+      const copy=async(row)=>{
+        try{await navigator.clipboard.writeText(row.body);setCopied(row.id+':ok')}
+        catch{setCopied(row.id+':failed')}
+      }
+      return h('section',{'data-bd-developer-announcements':'','aria-label':'开发者公告','aria-live':'off',style:{border:'1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.3))',borderRadius:'10px',padding:'10px 12px',minWidth:0,overflowWrap:'anywhere'}},
+        h('div',{'data-bd-row':'',style:{flexWrap:'wrap',gap:'8px'}},
+          h('strong',{style:{fontSize:'12px'}},'开发者公告'),
+          h('div',{'data-bd-grow':''}),
+          h('button',{type:'button','data-bd-btn':'',disabled:pending,onClick:()=>refreshRef.current?.()},pending?'正在刷新…':'刷新公告')),
+        data.state==='stale'?h('div',{'data-bd-note':''},'暂时无法获取最新公告，以下为本次运行的最近有效记录。'+(data.checkedAt!=null?' 最后更新：'+new Date(data.checkedAt).toLocaleString():'')):null,
+        ...rows.map(row=>h('details',{key:row.id,style:{marginTop:'8px',minWidth:0}},
+          h('summary',{style:{cursor:'pointer',fontSize:'13px',lineHeight:1.6,overflowWrap:'anywhere'}},
+            row.severity==='urgent'?'【紧急】':row.severity==='warning'?'【提醒】':'',row.title),
+          h('div',{style:{whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:'13px',lineHeight:1.65,margin:'8px 0',userSelect:'text'}},row.body),
+          h('div',{'data-bd-row':'',style:{flexWrap:'wrap',gap:'8px'}},
+            h('button',{type:'button','data-bd-btn':'',onClick:()=>copy(row)},'复制正文'),
+            row.detailUrl?h('a',{href:row.detailUrl,target:'_blank',rel:'noopener noreferrer',style:{color:'inherit',textDecoration:'underline'}},'查看详细说明 ↗'):null),
+          copied===row.id+':ok'?h('div',{'data-bd-note':'',role:'status'},'已复制。'):copied===row.id+':failed'?h('div',{'data-bd-note':'',role:'status'},'无法访问剪贴板，请选中正文手动复制。'):null)))
+    }
+
     /* ────────────── 设置页正文 ────────────── */
 
     function Panel() {
+      const announcementPageRef=React.useRef(null)
       const [st, setSt, fails, maintenance, setMaintenance] = useStatus(5000)
       const [busy, setBusy] = React.useState('')
       const [pendingIdentity,setPendingIdentity]=React.useState(null)
@@ -1109,11 +1169,11 @@ window.__ModuleLoader__.load({
       }
 
       if (st?.instanceBlocked === true) {
-        return h('div',{'data-bd-page':'','data-bd-sec':'',role:'status','aria-live':'polite'},
+        return h('div',{'data-bd-page':'','data-bd-sec':'',ref:announcementPageRef,role:'status','aria-live':'polite'},
           h('div',{'data-bd-msg':'',style:{padding:'16px',borderRadius:'12px',color:'var(--dsw-alias-label-primary,inherit)',fontSize:'14px',lineHeight:1.65,wordBreak:'normal',overflowWrap:'anywhere'}},
             h('strong',null,'大肥鱼 · 共享资料保护'),
             h('div',{style:{marginTop:'10px'}},st.error),
-            h('div',{style:{marginTop:'8px'}},'完全退出正在运行的 DSH（包括托盘），再重启此端。不要删除锁文件、清空资料或重新创建角色。')))
+            h('div',{style:{marginTop:'8px'}},'完全退出正在运行的 DSH（包括托盘），再重启此端。不要删除锁文件、清空资料或重新创建角色。')),h(DeveloperAnnouncements,{pageRef:announcementPageRef}))
       }
       if (maintenance && !cfg) {
         const pending=maintenance.status==='waiting'||maintenance.status==='running'
@@ -1129,7 +1189,7 @@ window.__ModuleLoader__.load({
           }catch(e){setMsg('取消请求失败：'+String(e?.message||e))}
           finally{setBusy('')}
         }
-        return h('div',{'data-bd-page':'','data-bd-sec':'',role:'status','aria-live':'polite'},
+        return h('div',{'data-bd-page':'','data-bd-sec':'',ref:announcementPageRef,role:'status','aria-live':'polite'},
           h('div',{'data-bd-msg':'',style:{padding:'16px',borderRadius:'12px'}},
             pending?h('span',{'data-bd-migration-spin':'','aria-hidden':'true'}):null,
             h('strong',null,label+' · '+(restoring?(pending?(maintenance.status==='waiting'?'等待原进程退出':'正在恢复肥鱼资料'):maintenance.status==='completed'?'恢复完成':maintenance.status==='cancelled'?'预约已取消':'恢复已停止'):(pending?'正在安全迁移':maintenance.status==='completed'?'迁移完成':maintenance.status==='cancelled'?'已安全取消':'迁移已停止'))),
@@ -1142,16 +1202,16 @@ window.__ModuleLoader__.load({
               pending?h('button',{type:'button','data-bd-btn':'',disabled:!!maintenance.cancelRequested||busy==='migration-cancel'||(restoring&&!maintenance.canCancel),onClick:cancel},
                 maintenance.cancelRequested?'等待安全取消…':restoring?(maintenance.status==='waiting'?'后悔 · 取消预约':'后悔 · 停止恢复'):'取消迁移'):null,
               h('button',{type:'button','data-bd-btn':'',onClick:()=>onOpenManage('','',true)},restoring?'查看维护状态 ↗':'查看迁移等待页 ↗'),restoring&&maintenance.offlineStatusPath?h('button',{type:'button','data-bd-btn':'',onClick:async()=>{try{const r=await jpost('/migration/open-status',{});if(!r?.ok)throw Error('无法打开');setMsg('已请求打开独立恢复助手。恢复完成前请完全退出 DSH。')}catch{setMsg('请用资源管理器打开下方离线进度文件。')}}},'打开独立恢复助手 ↗'):null),
-            h('div',{'data-bd-note':'',style:{marginTop:'10px'}},restoring?('原目录整体保留供回退。最终切换前可请求安全停止；进入原子切换后不可强制中断。'+(pending&&maintenance.offlineStatusPath?' ⚠ 恢复完成前不要启动 DSH；如果误启动请立即完全退出。离线助手路径：'+maintenance.offlineStatusPath:'')):'原数据保留，绝不拿未完成的副本接管缓存；取消不能中断已进入最终提交的步骤。')))
+            h('div',{'data-bd-note':'',style:{marginTop:'10px'}},restoring?('原目录整体保留供回退。最终切换前可请求安全停止；进入原子切换后不可强制中断。'+(pending&&maintenance.offlineStatusPath?' ⚠ 恢复完成前不要启动 DSH；如果误启动请立即完全退出。离线助手路径：'+maintenance.offlineStatusPath:'')):'原数据保留，绝不拿未完成的副本接管缓存；取消不能中断已进入最终提交的步骤。')),h(DeveloperAnnouncements,{pageRef:announcementPageRef}))
       }
       if (!cfg) {
         if(fails<3)return h('div',{'data-bd-page':'',role:'status','aria-live':'polite',style:{padding:'24px 12px',display:'flex',alignItems:'center',justifyContent:'center'}},
           h('span',{'data-bd-migration-spin':'','aria-hidden':'true'}),h('span',{'data-bd-note':''},'正在读取设置…'))
-        return h('div', { 'data-bd-page': '' },
+        return h('div', { 'data-bd-page': '',ref:announcementPageRef },
           h('div', { 'data-bd-note': '' }, '读不到插件配置（已经试了 ' + fails + ' 次）。插件配置接口可能尚未挂载或插件启动失败；升级后若未重启 DSH，请先重启。'),
           fails >= 6 ? h('div', { 'data-bd-note': '' },
             '请核对安装版本与实际加载版本，勿反复重装或清空数据；仍失败请导出插件日志和 DSH 宿主的插件激活错误。详情见 ' +
-            '%USERPROFILE%\\.dsh\\bili-duty\\duty.log，另请检查 DSH 宿主插件加载错误日志。') : null, browserRecovery({statusPending:true}))
+            '%USERPROFILE%\\.dsh\\bili-duty\\duty.log，另请检查 DSH 宿主插件加载错误日志。') : null, browserRecovery({statusPending:true}),h(DeveloperAnnouncements,{pageRef:announcementPageRef}))
       }
 
       // Native settings remain reachable even before onboarding. The server and
@@ -1161,7 +1221,7 @@ window.__ModuleLoader__.load({
       const setupAnchor=needsSetup&&!st.venvReady?'fs-deps-card':''
       const sw = (k) => Boolean(cfg[k])
 
-      return h('div', { 'data-bd-page': '' },
+      return h('div', { 'data-bd-page': '',ref:announcementPageRef },
         h('div',{ 'data-bd-sec':'',style:{padding:'12px',borderRadius:'12px',border:'1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.24))'}},
           h('div',{'data-bd-header':''},
             h('div',{'data-bd-header-copy':''},
@@ -1178,6 +1238,7 @@ window.__ModuleLoader__.load({
                   width:'11px',height:'11px',borderRadius:'50%',background:'#e53935',boxShadow:'0 0 0 2px white'}}):null),
               h('button',{type:'button','data-bd-btn':'','data-primary':'',disabled:manageOpening,onClick:()=>onOpenManage(setupTab,setupAnchor)},manageOpening?'正在打开…':'打开管理中心 ↗'))),
           upgradePanel(),
+          h(DeveloperAnnouncements,{pageRef:announcementPageRef}),
           browserRecovery(),
           needsSetup?h('div',{'data-bd-note':'','role':'status'},window.location?.protocol==='dsh-app:'?'首次使用：点击打开管理中心，按所需能力完成逐步配置。仅用本地记忆无需 B站登录；平台功能须完成账号与模型验证。登录遇到问题时，展开浏览器授权与故障恢复。':'首次使用：请在管理中心按所需能力完成配置。平台功能须完成 B站账号与 Headless 模型验证；本地记忆不要求 B站登录。'):null,
           window.location?.protocol!=='dsh-app:' && manageError ? h('div',{'data-bd-msg':'','data-warn':''},manageError) : null,

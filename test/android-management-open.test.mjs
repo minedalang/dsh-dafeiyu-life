@@ -476,7 +476,7 @@ test('dev122 native settings poll is lightweight, single-flight and aborts on un
 
 test('dev122 native initial loading hides recovery and navigation until genuine failures',()=>{
   const start=source.indexOf('      if (!cfg) {'),end=source.indexOf('      // Native settings remain reachable',start)
-  const render=fails=>runInNewContext('(function(){'+source.slice(start,end)+'})()',{cfg:null,fails,h:(type,props,...children)=>({type,props,children}),browserRecovery:()=>({recovery:true})})
+  const render=fails=>runInNewContext('(function(){'+source.slice(start,end)+'})()',{cfg:null,fails,h:(type,props,...children)=>({type,props,children}),browserRecovery:()=>({recovery:true}),DeveloperAnnouncements:()=>null,announcementPageRef:{current:null}})
   assert.equal(render(0).props.role,'status');assert.match(JSON.stringify(render(0)),/data-bd-migration-spin/);assert.doesNotMatch(JSON.stringify(render(0)),/recovery|button/)
   assert.match(JSON.stringify(render(3)),/recovery/)
 })
