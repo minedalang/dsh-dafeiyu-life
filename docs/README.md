@@ -1,11 +1,11 @@
-# 大肥鱼 · 文档导航（2.8.5-dev.6）
+# 大肥鱼 · 文档导航（2.8.5-dev.7）
 
 未来设计（未实现）：[2.9.0 自主人格成长实施方案](architecture/2.9.0-autonomous-personality-growth-plan.md)；正式版本范围以路线图为准。
 
 
-> 当前源码版本：2.8.5-dev.6（通用可衰减经历内核，真实宿主待验）。最近正式版 2.8.4；实际发行以渠道为准。
+> 当前源码版本：2.8.5-dev.7（主 Session 真实事件感知，真实宿主待验）。最近正式版 2.8.4；实际发行以渠道为准。
 
-**2.8.5 开发入口（分阶段实施）：** [20 dev 方案](architecture/2.8.5-life-memory-execution-plan.md) · [基线审计](architecture/2.8.5-dev1-baseline-audit.md) · [测试治理](architecture/2.8.5-dev2-test-governance.md) · [分类协议基础](architecture/2.8.5-dev3-memory-classification.md) · [共用模型配置](architecture/2.8.5-dev4-memory-reflection-routing.md) · [语义分类与修订](architecture/2.8.5-dev5-semantic-memory.md) · [通用经历内核](architecture/2.8.5-dev6-general-experience.md) · [开发台账](release/2.8.5-development-debt.md) · [验收清单](release/2.8.5-release-checklist.md)。
+**2.8.5 开发入口（分阶段实施）：** [20 dev 方案](architecture/2.8.5-life-memory-execution-plan.md) · [基线审计](architecture/2.8.5-dev1-baseline-audit.md) · [测试治理](architecture/2.8.5-dev2-test-governance.md) · [分类协议基础](architecture/2.8.5-dev3-memory-classification.md) · [共用模型配置](architecture/2.8.5-dev4-memory-reflection-routing.md) · [语义分类与修订](architecture/2.8.5-dev5-semantic-memory.md) · [通用经历内核](architecture/2.8.5-dev6-general-experience.md) · [主 Session 来源](architecture/2.8.5-dev7-main-session-source.md) · [开发台账](release/2.8.5-development-debt.md) · [验收清单](release/2.8.5-release-checklist.md)。
 
 **最近正式版更新：** [2.8.4 版本说明](release/RELEASE_NOTES_v2.8.4.md) · [2.8.4 升级指南](release/2.8.4-user-upgrade-guide.md)。
 
