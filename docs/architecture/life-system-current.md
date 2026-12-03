@@ -1,4 +1,6 @@
-# 2.8.5-dev.5 现行入口
+# 2.8.5-dev.6 现行入口
+
+> **2.8.5-dev.6 通用经历内核：** `LifeMemoryCoordinator.recordExperience` 内部入口 → 原 `recordEvents` outbox → `LifeMemoryGateway` 同库通用 `experience`（既有五种 `memoryKind`）。原私密摘要审核、四阶段衰减与原遗忘撤销保护；档案脱敏、普通业务备份排除、独立主人记忆备份兼容。仅显式内部主人 Session 及精确账号查询；不向旧默认检索、公开反思/兴趣或真实平台证据投影。实际生产来源与自主工具迁移待 dev.7/8，统一回忆反思待 dev.11。详见 [dev.6 通用经历内核](2.8.5-dev6-general-experience.md)。
 
 > **2.8.5-dev.5 分类收口：** 主 Session `dafeiyu_remember` 与主人私信 `ownerMemoryProposal` 复用 `validateSemanticMemoryProposal` → `addSemanticMemoryToStore` → 原身份库。新未分类写入为 event，稳定事实修订按事实键或准确旧目标；仅历史无类别持久候选走 `addLegacyPendingMemory`。原权限、来源、额度、反思与执行归属保留。详见 [dev.5 语义分类与修订](2.8.5-dev5-semantic-memory.md)。
 
