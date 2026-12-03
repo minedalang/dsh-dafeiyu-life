@@ -16,7 +16,7 @@ const json=(root,name)=>JSON.parse(readFileSync(file(root,name),'utf8'))
 const fixture=(root,{tag=A,at=start,fail=false}={})=>{
  let scope=tag,clock=at,blocked=fail;const candidates=[]
  const gateway=createLifeMemoryGateway({dataDir:root,getAccountTag:()=>scope,now:()=>clock,getConfig:()=>({mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:30}),logger:{warn(){}}})
- const coordinator=createLifeMemoryCoordinator({dataDir:root,getAccountTag:()=>scope,now:()=>clock,memoryGateway:{...gateway,recordEvents:(...args)=>{if(blocked)throw Error('simulated IO failure');return gateway.recordEvents(...args)}},lifeReflection:{addEvents:e=>{candidates.push(...e);return {added:e.length}}},logger:{warn(){}}})
+ const coordinator=createLifeMemoryCoordinator({dataDir:root,getAccountTag:()=>scope,now:()=>clock,memoryGateway:{...gateway,recordEvents:(...args)=>{if(typeof blocked==='function'?blocked(args[0]):blocked)throw Error('simulated IO failure');return gateway.recordEvents(...args)}},lifeReflection:{addEvents:e=>{candidates.push(...e);return {added:e.length}}},logger:{warn(){}}})
  return {gateway,coordinator,candidates,scope:v=>scope=v,clock:v=>clock=v,unblock:()=>blocked=false,close:()=>{coordinator.stop();gateway.close()}}
 }
 const generic=(f,opts={})=>f.gateway.semanticCandidates({kinds:['experience'],limit:100,...opts})
@@ -103,5 +103,63 @@ test('shutdown snapshot waits for an admitted generic experience to reach the ex
   assert.equal(generic(f).length,1)
   assert.equal((await pending).ok,true)
   assert.deepEqual(f.candidates,[])
+ }finally{f.close();rmSync(root,{recursive:true,force:true})}
+})
+
+// dev.8 preparation: exact per-experience persistence evidence, not the
+// aggregate outbox result. No public or model-facing lookup is introduced.
+test('generic write receipt distinguishes its own pending row from unrelated failure',async()=>{
+ const root=temp(),failed=input('learning'),fresh=input('creation',{eventId:'host-source-2'})
+ const rejected=prepareGeneralExperience({...failed,accountTag:A,at:start})
+ const f=fixture(root,{fail:events=>events.some(e=>e.key===rejected.key)})
+ try{
+  const a=await f.coordinator.recordExperience(failed)
+  assert.equal(a.ok,false);assert.deepEqual(a.experienceReceipt,{episode:null,queued:true})
+  const b=await f.coordinator.recordExperience(fresh)
+  assert.equal(b.ok,false,'aggregate queue still contains the earlier failure')
+  const row=generic(f).find(e=>e.memoryKind==='creation')
+  assert.ok(row);assert.deepEqual(b.experienceReceipt,{episode:{id:row.id,stage:'clear',sameSummary:true},queued:false})
+  assert.equal(f.coordinator.status().pending,1)
+  assert.ok(!JSON.stringify(b.experienceReceipt).includes(fresh.semanticSummary))
+  f.unblock();assert.equal((await f.coordinator.flush()).ok,true)
+  const c=await f.coordinator.recordExperience(failed)
+  assert.equal(c.duplicate,true);assert.equal(c.experienceReceipt.episode.sameSummary,true);assert.equal(c.experienceReceipt.queued,false)
+ }finally{f.close();rmSync(root,{recursive:true,force:true})}
+})
+
+test('duplicate receipt cannot claim different summary, restore faded text, or expose another account',async()=>{
+ const root=temp(),f=fixture(root),proposal=input()
+ try{
+  const first=await f.coordinator.recordExperience(proposal),id=first.experienceReceipt.episode.id
+  assert.deepEqual(first.experienceReceipt,{episode:{id,stage:'clear',sameSummary:true},queued:false})
+  const different=await f.coordinator.recordExperience({...proposal,semanticSummary:'我自主阅读了另一份关于海洋生态的学习材料'})
+  assert.equal(different.duplicate,true)
+  assert.deepEqual(different.experienceReceipt,{episode:{id,stage:'clear',sameSummary:false},queued:false})
+  assert.equal(generic(f).length,1)
+  const original=prepareGeneralExperience({...proposal,at:start,accountTag:A})
+  f.scope(B);assert.equal(f.gateway.inspectGeneralExperience(original),null)
+  f.scope('');assert.equal(f.gateway.inspectGeneralExperience(original),null)
+  f.scope(A)
+  f.clock(start+1000*DAY)
+  const expired=await f.coordinator.recordExperience(proposal)
+  assert.equal(expired.duplicate,true)
+  assert.deepEqual(expired.experienceReceipt,{episode:{id,stage:'forgotten',sameSummary:null},queued:false})
+  assert.deepEqual(generic(f),[])
+  // An evicted episode is not reconstructed from the archive or outbox.
+  const snapshot=json(root,'episodic.json');snapshot.episodes=[];writeFileSync(file(root,'episodic.json'),JSON.stringify(snapshot))
+  const evicted=await f.coordinator.recordExperience(proposal)
+  assert.equal(evicted.duplicate,true);assert.deepEqual(evicted.experienceReceipt,{episode:null,queued:false})
+  assert.deepEqual(generic(f),[])
+ }finally{f.close();rmSync(root,{recursive:true,force:true})}
+})
+
+test('a scope change after admission keeps captured account but does not return a stale receipt',async()=>{
+ const root=temp(),f=fixture(root)
+ try{
+  const pending=f.coordinator.recordExperience(input());f.scope(B)
+  const result=await pending;assert.equal(result.ok,true);assert.equal(result.experienceReceipt,null)
+  assert.deepEqual(generic(f),[])
+  f.scope(A);assert.equal(generic(f).length,1)
+  assert.equal((await f.coordinator.recordExperience(input())).experienceReceipt.episode.sameSummary,true)
  }finally{f.close();rmSync(root,{recursive:true,force:true})}
 })
