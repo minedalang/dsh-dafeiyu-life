@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 360" width="900" height="360">
+<rect x="1" y="1" width="898" height="358" rx="22" fill="#f8fafc" stroke="#d7e2ed"/>
+<g font-family="system-ui,Noto Sans CJK SC,Microsoft YaHei,sans-serif" fill="#18344b">
+<text x="36" y="43" font-size="24" font-weight="700">让经历自然留下印记</text><text x="36" y="69" font-size="14" fill="#55697a">未来设计 · 自主判断、渐进遗忘、真实来源</text>
+<rect x="36" y="91" width="260" height="82" rx="12" fill="#eaf0fa" stroke="#a8bce5"/><text x="56" y="121" font-size="18" font-weight="700">认知重要度</text><text x="56" y="148" font-size="14">鱼鱼自主判断经历的意义</text>
+<rect x="320" y="91" width="260" height="82" rx="12" fill="#f7e9f0" stroke="#dcb3ce"/><text x="340" y="121" font-size="18" font-weight="700">情绪印记</text><text x="340" y="148" font-size="14">真实经历留下的情绪触动</text>
+<rect x="604" y="91" width="260" height="82" rx="12" fill="#e5f4ef" stroke="#a0cfc3"/><text x="624" y="121" font-size="18" font-weight="700">有效回忆强化</text><text x="624" y="148" font-size="14">回忆与重新理解的真实证据</text>
+<path d="M166 173v20h284m0-20v35m284-35v20H450" fill="none" stroke="#7b94a6" stroke-width="2"/><path d="M443 202l7 8 7-8" fill="none" stroke="#7b94a6" stroke-width="2"/>
+<rect x="204" y="213" width="492" height="48" rx="12" fill="#dcece8" stroke="#9fc9bf"/><text x="450" y="243" text-anchor="middle" font-size="18" font-weight="700">共同影响记忆持久性 · 不互相替代</text>
+<g font-size="16" font-weight="600" text-anchor="middle"><rect x="36" y="283" width="180" height="44" rx="10" fill="#d9f1e3"/><text x="126" y="311" fill="#166548">清晰</text><rect x="252" y="283" width="180" height="44" rx="10" fill="#f7edcc"/><text x="342" y="311" fill="#875e12">模糊</text><rect x="468" y="283" width="180" height="44" rx="10" fill="#f5e3d4"/><text x="558" y="311" fill="#995721">痕迹</text><rect x="684" y="283" width="180" height="44" rx="10" fill="#e8edf1"/><text x="774" y="311" fill="#546778">遗忘</text></g>
+<path d="M220 305h28m-6-5 6 5-6 5m194-5h28m-6-5 6 5-6 5m194-5h28m-6-5 6 5-6 5" stroke="#7b94a6" stroke-width="2" fill="none"/>
+<text x="450" y="347" text-anchor="middle" font-size="12" fill="#55697a">AI提炼当前剩余记忆与标签；完全遗忘不从历史档案恢复。方案尚未全部实施。</text>
+</g></svg>

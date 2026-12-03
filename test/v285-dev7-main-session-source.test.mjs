@@ -99,3 +99,12 @@ test('production admission and existing bridge lifecycle work without platform l
   maintenance=true;h.step();assert.equal(source.status().phase,'paused');maintenance=false;revision++;source.refresh();h.begin();h.user('again');assert.equal(await bridge.closeAndWait(),true);assert.equal(source.status().phase,'stopped');assert.equal(h.listeners.get('session/event').size,0);bridge.start();assert.equal(h.listeners.get('session/event').size,0)
  }finally{bridge?.stop();rmSync(home,{recursive:true,force:true})}
 })
+
+ test('dev.9 completed handoff retains all observed same-turn source references, never raw payload or settlement',()=>{
+ const {h,p,source}=fixture();assert.equal(source.latestCompletedTurn(),null)
+ const start=h.begin();const u=h.user();h.step();const a=h.assistant('a');h.call('one');const r=h.result('one');const a2=h.assistant('a2');assert.equal(source.latestCompletedTurn(),null);const end=h.end('completed')
+ const batch=source.latestCompletedTurn();assert.equal(batch.fromSeq,start.seq);assert.equal(batch.throughSeq,end.seq);assert.deepEqual(batch.sources.map(x=>x.seq),[u.seq,a.seq,r.seq,a2.seq]);assert.ok(Object.isFrozen(batch)&&Object.isFrozen(batch.sources));assert.ok(!JSON.stringify(batch).includes('PRIVATE'));assert.equal(source.status().settlement,'not-implemented');assert.ok(!JSON.stringify(source.status()).includes('a2'))
+ h.begin();h.user('aborted');h.end('aborted');assert.equal(source.latestCompletedTurn(),batch)
+ h.begin();h.user('next');h.session.seq++;h.step();assert.equal(source.latestCompletedTurn(),null);h.end('completed');assert.equal(source.latestCompletedTurn(),null)
+ h.begin();h.user('new');h.step();h.assistant();h.end('completed');assert.ok(source.latestCompletedTurn());p.epoch++;assert.equal(source.latestCompletedTurn(),null);source.refresh();assert.equal(source.latestCompletedTurn(),null);source.stop()
+ })

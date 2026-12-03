@@ -2,6 +2,8 @@
 
 > 原记忆重构 dev.1–7 保留，2.8.5 Hotfix 正式版已合入；dev.8 已接通显式分类自主回忆（原身份记录优先、同账号通用经历使用剩余预算）；新主 Session 自主经历已接入同账号衰减库，稳定事实留原身份库；取消主动每日写入额度，标签首次衰减清理，实机仍待验。主 Session 来源观察随 Bridge 启停，停机取消订阅并等待已准入工作；通用经历 outbox 保留串行尾等待，平台反思模型与独立检索路由保持原分离。
 
+> **dev.9 增量（当前基线）：** 原观察器增加最近已观察完成轮次的全部最小来源引用，复用原 scope 与 gap 清理；不读正文、不持久结算。Gateway 健康账本新增淘汰阶段聚合，旧未知阶段不倒推，未调整生产衰减与排序。见 [记忆容量与情绪印记专项](2.8.6-memory-retention-emotional-imprint-plan.md)。
+
 > **2.8.5-dev.7 主 Session 实时来源：** `index.js` → `createMainSessionSource` 复用原 Bridge 生命周期和独立自动记忆准入 → 绑定宿主 `session/event` → 最小来源引用及脱敏 `sourceObservation`。观察原始追加人类输入、已接受模型消息、精确配对工具结果、轮次边界；不复制正文、不生成事实/平台回执，不接旧压缩完成条件。历史、语义与持久结算仍待后续；详见 [dev.7 来源协议](2.8.5-dev7-main-session-source.md)。
 
 > **2.8.5-dev.6 通用经历内核：** `LifeMemoryCoordinator.recordExperience` 内部入口 → 原 `recordEvents` outbox → `LifeMemoryGateway` 同库通用 `experience`（既有五种 `memoryKind`）。原私密摘要审核、四阶段衰减与原遗忘撤销保护；档案脱敏、普通业务备份排除、独立主人记忆备份兼容。仅显式内部主人 Session 及精确账号查询；不向旧默认检索、公开反思/兴趣或真实平台证据投影。dev.8 已接入真实主人轮次的自主工具写入；完整历史来源结算待 dev.9–13，统一回忆、反思及 AI 语义衰减待 dev.11。详见 [dev.6 通用经历内核](2.8.5-dev6-general-experience.md)。
