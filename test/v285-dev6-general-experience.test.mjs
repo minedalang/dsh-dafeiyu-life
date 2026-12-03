@@ -92,3 +92,16 @@ test('ordinary export and restore omit generic private rows; explicit owner rest
   const invalid=structuredClone(owner),name='life-memory/episodic.json',snap=JSON.parse(invalid.files[name]);snap.episodes[0].visibility='public-event';invalid.files[name]=JSON.stringify(snap);invalid.hashes[name]=createHash('sha256').update(JSON.stringify(invalid.files[name])).digest('hex');assert.throws(()=>inspectLifeMemoryBackup(invalid),/可衰减记忆备份无效/)
  }finally{f.close();rmSync(root,{recursive:true,force:true});rmSync(other,{recursive:true,force:true})}
 })
+
+test('shutdown snapshot waits for an admitted generic experience to reach the existing private outbox',async()=>{
+ const root=temp();const f=fixture(root)
+ try{
+  const pending=f.coordinator.recordExperience(input())
+  const drained=f.coordinator.stopAndWaitCurrent()
+  assert.equal(await drained,true)
+  assert.equal(f.coordinator.status().pending,0)
+  assert.equal(generic(f).length,1)
+  assert.equal((await pending).ok,true)
+  assert.deepEqual(f.candidates,[])
+ }finally{f.close();rmSync(root,{recursive:true,force:true})}
+})

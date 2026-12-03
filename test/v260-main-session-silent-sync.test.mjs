@@ -79,7 +79,8 @@ test('并发同步不得重复发消息，且异步注入期间新收集的事�
 
 test('定时同步入口明确调用 silent 模式，不直接唤醒主 Session',()=>{
   const src=readFileSync(new URL('../lib/main-session-bridge.mjs',import.meta.url),'utf8')
-  assert.match(src,/const tick=async\(\)=>[\s\S]*?await deliver\(\{silent:true\}\)/)
+  assert.match(src,/const tick=tracked\(tickAdmitted\)/)
+  assert.match(src,/const tickAdmitted=async\(\)=>[\s\S]*?await deliver\(\{silent:true\}\)/)
 })
 
 
