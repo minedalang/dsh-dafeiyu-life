@@ -1,6 +1,6 @@
 # 发布说明与升级资料
 
-> 当前源码：2.8.5 Hotfix dev.1，基于 2.8.4 稳定源码独立开发；热交接仍未开放，releaseReady:false。
+> 当前源码：2.8.5 Hotfix dev.2，基于 2.8.4 稳定源码独立开发；热交接仍未开放，releaseReady:false。
 
 **2.8.5 Hotfix：** [实施及边界](../architecture/2.8.5-hotfix-instance-lifecycle.md) · [发布清单](2.8.5-release-checklist.md)。最近稳定版本仍为 2.8.4。
 
