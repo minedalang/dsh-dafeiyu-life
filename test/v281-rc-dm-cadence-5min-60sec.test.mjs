@@ -55,7 +55,7 @@ test('an actual HTTP adapter list read respects durable gap, manual or auto call
   }finally{globalThis.fetch=oldFetch;rmSync(dir,{recursive:true,force:true})}
 })
 
-test('one platform -509 raises account-wide pause, persists 10m list floor, and requires six hours from latest DM restriction before decay',()=>{
+test('one platform -509 raises account-wide pause, persists 10m list floor, and requires two hours from latest DM restriction before decay',()=>{
   const dir=work();let now=1_800_000_000_000
   try{
     const make=()=>createBiliReadBudget({dataDir:dir,now:()=>now,logger})
@@ -69,7 +69,7 @@ test('one platform -509 raises account-wide pause, persists 10m list floor, and 
     make().acquire('dm-list')
     make().noteSuccess('dm-list')
     assert.equal(make().status().dmListIntervalMinutes,10,'one success cannot erase the adaptive floor')
-    now+=6*60*minute
+    now+=2*60*minute
     make().noteSuccess('comment-replies')
     assert.equal(make().status().dmListIntervalMinutes,10,'unrelated endpoint success cannot lower floor')
     make().noteSuccess('dm-list')
