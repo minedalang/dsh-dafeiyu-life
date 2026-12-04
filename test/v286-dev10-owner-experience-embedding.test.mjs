@@ -1,0 +1,68 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtemp,readFile,rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {createEmbeddingMemoryIndex,ownerExperienceIndexRows,refreshOwnerExperienceVectors} from '../lib/embedding-memory-index.mjs'
+import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
+import {prepareGeneralExperience} from '../lib/life-general-experience.mjs'
+import {createMemoryRetriever} from '../lib/memory-retriever.mjs'
+import {memoryNeuralProjection,neuralProjectionKey,revalidateOwnerExperienceCorpus} from '../lib/memory-neural-projection.mjs'
+
+const A='a'.repeat(16),B='b'.repeat(16),DAY=86400000
+const summary='主人亲手做了一艘橙色小木船，取名星河七号，做完后很有成就感。'
+const scopeRows=(gateway,scope,ids=null)=>gateway.semanticCandidates({domain:'main-session',role:'owner',kinds:['experience'],expectedAccountTag:scope,ids,limit:3200})
+const cfg=()=>({mainSessionMemoryEnabled:true,mainSessionMemoryEmbeddingEnabled:true,mainSessionMemoryHalfLifeDays:30})
+const add=(gateway,tag,text,id,clock)=>{
+ const event=prepareGeneralExperience({memoryKind:'experience',eventId:id,sourceText:'主人分享了真实经历',semanticSummary:text,at:clock,accountTag:tag,importance:.65})
+ assert.ok(event);assert.equal(gateway.recordEvents([event]).added,1)
+}
+
+test('通用经历复用真实索引：同义查询余弦、重启、私密候选隔离、阶段更新与遗忘',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dsh-owner-vectors-'));let clock=Date.UTC(2026,11,4),scope=A,index,work=[]
+ const vector=text=>text.includes('星河七号')?[.8,.6,0]:[0,0,1]
+ let calls=0;const provider={embedDocuments:async texts=>{calls++;return texts.map(vector)},embedQuery:async()=>[1,0,0]}
+ const gate=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>scope,getConfig:cfg,now:()=>clock,
+  onGeneralExperiencesChanged:ids=>{if(index){const captured=scope;work.push(refreshOwnerExperienceVectors(index,ids,()=>scope===captured?scopeRows(gate,scope,ids):[]))}},
+  onEpisodesRemoved:ids=>{if(index)work.push(index.removeVisualParents(ids,{includeEpisode:true}))}})
+ const drain=async()=>{while(work.length)await Promise.all(work.splice(0))}
+ const retriever=createMemoryRetriever({getConfig:cfg,getMemories:()=>[],getEpisodeCandidates:opts=>gate.semanticCandidates(opts),getOwnerExperienceCandidates:()=>scopeRows(gate,scope)})
+ try{
+  add(gate,A,summary,'boat',clock);scope=B;add(gate,B,'主人今天学习了陶艺并尝试制作陶杯。','other',clock);scope=A
+  index=createEmbeddingMemoryIndex({dataDir:dir,provider,dimension:3,modelId:'fixture'});await index.initialize()
+  const corpus=retriever.embeddingCorpus();assert.equal(corpus.length,1);assert.match(corpus[0].text,/星河七号/)
+  assert.equal((await index.sync(corpus)).ok,true);const original=corpus[0];const row=scopeRows(gate,A)[0]
+  assert.equal(gate.semanticCandidates({domain:'main-session',role:'owner',limit:3200}).some(x=>x.kind==='experience'),false)
+  assert.deepEqual(gate.semanticCandidates({domain:'bili-life',role:'friend',actorUid:'123',kinds:['experience']}),[])
+  assert.deepEqual(scopeRows(gate,B),[])
+  const q='手作完成后的满足',ranking=await index.search(q,corpus,{readOnly:true,minScore:.30})
+  assert.equal(ranking.items[0].id,original.id);assert.ok(Math.abs(ranking.items[0].score-.8)<1e-6)
+  const nodeId=neuralProjectionKey(row),graphCorpus=[{nodeId,corpusId:original.id,text:original.text}],graph=memoryNeuralProjection({episodes:[row],query:q,showAll:true,semanticMatchIds:[nodeId],semanticScores:{[nodeId]:ranking.items[0].score},verifiedGraph:{links:[],emotions:[]}})
+  assert.deepEqual(revalidateOwnerExperienceCorpus(graphCorpus,[row],[row]),graphCorpus)
+  assert.equal(graph.nodes[0].matchType,'embedding');assert.equal(graph.nodes[0].similarity,.8);assert.equal(graph.edges.length,0)
+  index=createEmbeddingMemoryIndex({dataDir:dir,provider,dimension:3,modelId:'fixture'});assert.equal(await index.initialize(),true)
+  assert.equal((await index.search(q,corpus,{readOnly:true,minScore:.30})).items[0].id,original.id)
+  assert.equal(calls,1,'重启和只读查询不重建文档向量')
+  add(gate,A,'主人读完了一本科普书，了解了新的知识。','new',clock);await drain();assert.equal(index.status().indexed,2)
+  clock+=35*DAY;gate.decay();await drain()
+  const faded=scopeRows(gate,A).find(x=>x.id===row.id);assert.equal(faded.stage,'fuzzy');assert.doesNotMatch(faded.summary,/星河七号/)
+  assert.deepEqual((await index.search(q,[original],{readOnly:true,minScore:.30})).items,[],'旧清晰摘要不得继续命中')
+  assert.deepEqual(revalidateOwnerExperienceCorpus(graphCorpus,[row],[faded]),[],'异步查询完成后不能复用已衰减的节点分数')
+  assert.deepEqual(revalidateOwnerExperienceCorpus(graphCorpus,[row],[]),[],'已撤销的节点不得保留旧坐标')
+  const manifest=JSON.parse(await readFile(join(dir,'embedding-memory-index','manifest.json'),'utf8'))
+  assert.equal(manifest.entries.length,2);assert.doesNotMatch(JSON.stringify(manifest),/星河七号|另一账号/)
+  clock+=200*DAY;gate.decay();await drain();assert.equal(index.status().indexed,0)
+  assert.deepEqual(ownerExperienceIndexRows(scopeRows(gate,A)),[])
+ }finally{await drain();gate.close();await rm(dir,{recursive:true,force:true})}
+})
+
+test('旧向量先清除，账号变化或模型不可用时不重新写入；保留其他记忆',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dsh-owner-vectors-guard-'))
+ const index=createEmbeddingMemoryIndex({dataDir:dir,provider:{embedDocuments:async rows=>rows.map(()=>[1,0]),embedQuery:async()=>[1,0]},dimension:2,modelId:'fixture'})
+ try{
+  const id='e-'+'a'.repeat(18);await index.sync([{id:'episode:'+id,text:'旧摘要'},{id:'memory:other',text:'其他记忆'}])
+  await refreshOwnerExperienceVectors(index,[id],()=>[])
+  assert.equal(index.status().indexed,1);assert.deepEqual((await index.search('旧摘要',[{id:'episode:'+id,text:'旧摘要'}],{readOnly:true})).items,[])
+  assert.equal(ownerExperienceIndexRows([{id,kind:'experience',stage:'trace',summary:'残留'}]).length,0)
+ }finally{await rm(dir,{recursive:true,force:true})}
+})
