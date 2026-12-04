@@ -264,7 +264,7 @@ import { createHostSessionIntegration,createAutomaticSessionScope,sessionIntegra
 import { createMemoryRetriever,publicVisualAssociationContext,offerDeliveredLifeAssociation } from './lib/memory-retriever.mjs'
 import {createEmbeddingRuntimeManager} from './lib/embedding-runtime-manager.mjs'
 import {createLocalVisionModelManager,getLocalVisionModel,getLocalVisionTestImage} from './lib/local-vision-model-manager.mjs'
-import {createEmbeddingMemoryIndex,visualParentIndexRows} from './lib/embedding-memory-index.mjs'
+import {createEmbeddingMemoryIndex,visualParentIndexRows,refreshOwnerExperienceVectors} from './lib/embedding-memory-index.mjs'
 import {verifiedLifeActionEvent} from './lib/life-action-memory.mjs'
 import {verifiedShareMemoryEvents} from './lib/confirmed-video-share.mjs'
 import { createLifeReflection } from './lib/life-reflection.mjs'
@@ -277,7 +277,7 @@ import {favoriteStyleFromPersona,publicFavoriteTopics} from './lib/favorite-styl
 import { createLifeMemoryGateway, relationshipMemoryHalfLifeDays } from './lib/life-memory-gateway.mjs'
 import {interestNeuralEvidence} from './lib/life-interests.mjs'
 import { memoryGardenSnapshot } from './lib/memory-garden-view.mjs'
-import { memoryNeuralProjection, neuralProjectionKey, createNeuralActivationTracker, projectNeuralActivation } from './lib/memory-neural-projection.mjs'
+import { memoryNeuralProjection, neuralProjectionKey, revalidateOwnerExperienceCorpus, createNeuralActivationTracker, projectNeuralActivation } from './lib/memory-neural-projection.mjs'
 import { systemHealthSnapshot, parseNvidiaMemory, cpuSample } from './lib/system-health-projection.mjs'
 import {readProductionVisionStatus} from './lib/vision-production-status.mjs'
 import {planVideoMomentFollowup,proposeVideoRecallFollowup,resolveLiveVideoCue,validateVideoRecallGap,runContextualVideoRevisit,hasExplicitVideoTime} from './lib/video-moment-followup.mjs'
@@ -3946,6 +3946,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   // portrait under the newly scanned credentials. Binding requires restart.
   const lifeOpportunityAccountReady=()=>{try{return accountBinding.status().blocked!==true}catch{return false}}
   const trustedLifeAccountTag=()=>lifeOpportunityAccountReady()?currentLifeAccountScope({dataDir:stateDir,accountBinding,credential:dmCred(stateDir)}):''
+  // This is the same authenticated management scope, not a new model grant.
+  const managementExperienceScope=()=>platformReady()&&cfg.mainSessionMemoryEnabled===true&&!accountBinding.status().blocked?trustedLifeAccountTag():''
+  const ownerExperienceCandidates=({scope=managementExperienceScope(),query='',ids=null}={})=>scope&&scope===managementExperienceScope()?
+    lifeMemory?.semanticCandidates({query,domain:'main-session',role:'owner',kinds:['experience'],expectedAccountTag:scope,ids,limit:3200})||[]:[]
   const readProtectionScope=()=>{try{
     if(!platformReady()||!integrationAvailable()||disasterPending()||migrationPending()||accountBinding.generation()!==net01RuntimeGeneration||accountBinding.status().blocked)return null
     const tag=trustedLifeAccountTag();return /^[a-f0-9]{16}$/.test(tag)?`${net01RuntimeGeneration}:${tag}`:null
@@ -7893,7 +7897,19 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     admittedOwnerFocusProofs.delete(sourceProof)
     return true
   },onEpisodesRemoved:ids=>{void Promise.resolve(embeddingIndex?.removeVisualParents?.(ids,{includeEpisode:true})).catch(error=>log('遗忘向量清理失败：'+String(error?.message||error).slice(0,140)))},onDetailsInvalidated:ids=>{void Promise.resolve(embeddingIndex?.removeVisualParents?.(ids)).catch(error=>log('深层向量清理失败：'+String(error?.message||error).slice(0,140)))},
-  onDetailsChanged:id=>{
+  onGeneralExperiencesChanged:ids=>{
+    if(!embeddingIndex||instanceWork.isClosed())return
+    const scope=managementExperienceScope(),epoch=accountBinding.generation()
+    // Invalidate first, even with Embedding disabled. Re-read the surviving
+    // copy after the durable write and after the queued removal completes.
+    void instanceWork.run(async()=>{
+      const result=await refreshOwnerExperienceVectors(embeddingIndex,ids,()=>{
+        if(!scope||scope!==managementExperienceScope()||epoch!==accountBinding.generation()||semanticRuntimeClosing||cfg.mainSessionMemoryEmbeddingEnabled!==true||embeddingIndex.status().ready!==true)return []
+        return ownerExperienceCandidates({scope,ids})
+      })
+      if(!result.ok)log('通用经历向量增量更新失败：'+String(result.error||'未知错误').slice(0,140))
+    }).catch(error=>log('通用经历向量同步失败：'+String(error?.message||error).slice(0,140)))
+  },onDetailsChanged:id=>{
     if(cfg.mainSessionMemoryEmbeddingEnabled!==true||!embeddingIndex)return
     const state=embeddingIndex.status();if(!state.ready&&!['syncing','indexing'].includes(state.phase))return
     const scope=trustedLifeAccountTag(),row=lifeMemory?.visualDetailCandidates({accountTag:scope,ids:[id]})[0]
@@ -7943,6 +7959,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     invokeModel:(prompt,maxChars)=>invokeMemoryPrompt(prompt,maxChars),
     getEpisodes:(query,options)=>lifeMemory?.recall({query,domain:options?.domain||'main-session',role:options?.role||'owner',actorUid:options?.actorUid||'',excludeEventKey:options?.excludeEventKey||'',kinds:options?.kinds||null,maxItems:options?.maxItems||6,maxChars:options?.maxChars||800})||[],
     getEpisodeCandidates:(options)=>lifeMemory?.semanticCandidates(options)||[],
+    getOwnerExperienceCandidates:()=>ownerExperienceCandidates(),
     getVisualExperiences:options=>lifeMemory?.recentVisualExperienceContext(options)||[],
     getVisualDetailCandidates:options=>lifeMemory?.visualDetailCandidates(options)||[],
     getVideoDetails:options=>lifeMemory?.recallVideoDetails(options)||{ok:false,reason:'memory-unavailable'},
@@ -11735,7 +11752,6 @@ logger:{warn:m=>log('社交意图：'+m)}
     }
     // Owner management projection only. The existing authenticated local
     // management route is the caller; do not expand the shared model pool.
-    const managementExperienceScope=()=>platformReady()&&cfg.mainSessionMemoryEnabled===true&&!accountBinding.status().blocked?trustedLifeAccountTag():''
     const managementGeneralExperiences=(query,scope,limit=12)=>scope&&scope===managementExperienceScope()?
       lifeMemory?.recall({query,domain:'main-session',role:'owner',kinds:['experience'],maxItems:limit,maxChars:3000,reinforce:false})||[]:[]
     if (req.method === 'GET' && path === '/api/bili-duty/main-session/history') {
@@ -11935,12 +11951,14 @@ logger:{warn:m=>log('社交意图：'+m)}
           // Gateway still enforces account and forgetting scope; never read archives.
           const exactVideoQuery=/^BV[0-9A-Za-z]{10}$/.test(q)?q:''
           const graphAccount=platformView?trustedLifeAccountTag():''
+          const graphEpoch=accountBinding.generation(),ownerScope=managementExperienceScope()
           const rawEpisodes=platformView?(lifeMemory?.semanticCandidates({query:exactVideoQuery,domain:'main-session',
             kinds:['watch','comment','social'],limit:3200})||[]):[]
           const episodes=platformView?(lifeMemory?.videoRecallGroups(rawEpisodes)||rawEpisodes):[]
-          const allRows=[...result.rows,...episodes.map(m=>({...m,gardenKind:'experience',gardenEvidence:'fading-life-episode'}))]
+          const ownerInitial=ownerExperienceCandidates({scope:ownerScope,query:exactVideoQuery?'':q})
+          const allRows=[...result.rows,...[...episodes,...ownerInitial].map(m=>({...m,gardenKind:'experience',gardenEvidence:'fading-life-episode'}))]
           const preGraph=kind==='emotion'&&platformView?(lifeMemory?.neuralEvidenceSnapshot({accountTag:graphAccount,gardenRows:result.rows,interestEvidence:interestNeuralEvidence(stateDir,graphAccount),episodeRows:episodes})||{links:[],emotions:[]}):null
-          const pre=memoryNeuralProjection({gardenRows:result.rows,episodes,query:q,kind,limit,showAll:true,verifiedGraph:preGraph})
+          const pre=memoryNeuralProjection({gardenRows:result.rows,episodes:[...episodes,...ownerInitial],query:q,kind,limit:10000,showAll:true,verifiedGraph:preGraph})
           const allowedIds=new Set(pre.nodes.map(m=>m.id))
           // Only CURRENT owner-visible rows become graph nodes. Retrieve the
           // canonical indexed text for a matching corpus key: the interest
@@ -11976,17 +11994,22 @@ logger:{warn:m=>log('社交意图：'+m)}
               }else semanticWarning='向量查询没有可用索引，本次只使用关键词命中。'
             }catch(error){semanticWarning='向量查询暂不可用，本次退回关键词命中。'}
           }
-          if(platformView!==platformReady()||!localMemoryReady()||(platformView&&(graphAccount!==trustedLifeAccountTag()||(graphAccount&&accountBinding.status().blocked))))return sendJson(res,409,{ok:false,error:'账号状态已改变，重新读取神经回忆场'})
+          refreshCfg()
+          if(platformView!==platformReady()||!localMemoryReady()||graphEpoch!==accountBinding.generation()||ownerScope!==managementExperienceScope()||(platformView&&(graphAccount!==trustedLifeAccountTag()||(graphAccount&&accountBinding.status().blocked))))return sendJson(res,409,{ok:false,error:'账号状态已改变，重新读取神经回忆场'})
           const verifiedGraph=platformView?(lifeMemory?.neuralEvidenceSnapshot({accountTag:graphAccount,gardenRows:result.rows,interestEvidence:interestNeuralEvidence(stateDir,graphAccount),episodeRows:episodes})||{links:[],emotions:[]}):{links:[],emotions:[]}
-          // The owner's private experiences use the same scope as the
-          // management history/recall routes. Read AFTER asynchronous vector
-          // lookup so forgotten or newly unauthorized private rows are absent.
-          // Keep them out of the shared embedding corpus and verified public
-          // evidence graph; the existing lexical projection ranks them normally.
-          const ownerEpisodes=graphAccount&&graphAccount===managementExperienceScope()
-            ?lifeMemory?.semanticCandidates({query:exactVideoQuery?'':q,domain:'main-session',role:'owner',kinds:['experience'],expectedAccountTag:graphAccount,limit:3200})||[]:[]
+          // Re-read the private fading copy after the asynchronous query.
+          // A score or coordinate from an older summary/stage is not evidence
+          // about the newly faded or revoked row. No public evidence is added.
+          const ownerEpisodes=ownerExperienceCandidates({scope:ownerScope,query:exactVideoQuery?'':q})
+          const currentCorpus=revalidateOwnerExperienceCorpus(corpus,ownerInitial,ownerEpisodes)
+          const currentNodeIds=new Set(currentCorpus.map(row=>row.nodeId))
+          if(cfg.mainSessionMemoryEmbeddingEnabled!==true){semanticMatches=[];semanticScores={};semanticReady=false}
+          else{
+            semanticMatches=semanticMatches.filter(id=>currentNodeIds.has(id))
+            semanticScores=Object.fromEntries(Object.entries(semanticScores).filter(([id])=>currentNodeIds.has(id)))
+          }
           const projection=memoryNeuralProjection({gardenRows:result.rows,episodes:[...episodes,...ownerEpisodes],query:q,kind,limit,showAll:true,semanticMatchIds:semanticMatches,semanticScores,verifiedGraph})
-          const layout=cfg.mainSessionMemoryEmbeddingEnabled===true?embeddingIndex?.projectPoints(corpus,{query:semanticReady?q:''}):null
+          const layout=cfg.mainSessionMemoryEmbeddingEnabled===true?embeddingIndex?.projectPoints(currentCorpus,{query:semanticReady?q:''}):null
           const positions=layout?.coordinates||{}
           return sendJson(res,200,{...projection,
             nodes:projection.nodes.map(node=>({...node,position:positions[node.id]||null})),
