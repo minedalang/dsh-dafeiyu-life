@@ -1,0 +1,57 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {createBiliReadBudget} from '../lib/bili-read-budget.mjs'
+import {createInteractionScheduler} from '../lib/interaction-scheduler.mjs'
+import {listSessions} from '../lib/dm.mjs'
+import {createHttpDiagnostics,readScopedHttpDiagnostics} from '../lib/bili-http-diagnostics.mjs'
+const M=60_000,H=60*M
+const silent={warn(){},error(){}}
+
+test('NET-02 existing six-hour recovery bound survives restart; only completed list parsing advances it',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'net02-budget-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ let now=1_800_000_000_000
+ const make=()=>createBiliReadBudget({dataDir:dir,now:()=>now,logger:silent})
+ const first=now;make().noteError(Error('HTTP 200 code=-509'),'dm-list')
+ now+=30*M;make().noteError(Error('HTTP 200 code=-509'),'dm-list')
+ const latest=now;now+=H
+ let state=make().status();assert.equal(state.blocked,false);assert.equal(state.dmListRateLevel,2);assert.equal(state.dmListIntervalMinutes,20)
+ assert.equal(state.dmListDecayEligibleAt,latest+6*H);assert.equal(state.dmListLastDecayAt,0)
+ assert.equal(state.rateLimitEvents[0].at,first)
+ const original=globalThis.fetch;let calls=0;let payload={session_list:{invalid:true}}
+ globalThis.fetch=async()=>{calls++;return new Response(JSON.stringify({code:0,data:payload}),{status:200})}
+ try{
+  now=latest+6*H;const cred={sessdata:'fixture'}
+  await assert.rejects(()=>listSessions(cred,{readBudget:make()}),TypeError)
+  state=make().status();assert.equal(state.dmListRateLevel,2);assert.equal(state.dmListLastDecayAt,0);assert.equal(state.dmListDecayEligibleAt,now)
+  await assert.rejects(()=>listSessions(cred,{readBudget:make()}),e=>e.reason==='dm-list-interval')
+  assert.equal(calls,1,'malformed reply still consumes the original request token')
+  now+=20*M;payload={session_list:[]};assert.deepEqual(await listSessions(cred,{readBudget:make()}),[])
+  state=make().status();assert.equal(state.dmListRateLevel,1);assert.equal(state.dmListLastDecayAt,now);assert.equal(state.dmListDecayEligibleAt,now+6*H)
+  make().noteSuccess('dm-messages');assert.equal(make().status().dmListRateLevel,1)
+  now+=6*H;await listSessions(cred,{readBudget:make()});assert.equal(make().status().dmListRateLevel,0);assert.equal(make().status().dmListDecayEligibleAt,0)
+  assert.equal(make().status().rateLimitEvents.length,2)
+ }finally{globalThis.fetch=original}
+})
+
+test('NET-02 scheduler status uses actual private sentinel minimum without changing its base or dispatch',t=>{
+ const dir=mkdtempSync(join(tmpdir(),'net02-scheduler-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const now=1_800_000_000_000
+ const budget=createBiliReadBudget({dataDir:dir,now:()=>now,logger:silent});budget.noteError(Error('HTTP 200 code=-509'),'dm-list');budget.noteError(Error('HTTP 200 code=-509'),'dm-list')
+ let calls=0;const scheduler=createInteractionScheduler({dataDir:dir,now:()=>now,logger:silent,getAccountTag:()=> 'a'.repeat(16),readBudget:budget,
+  getConfig:()=>({masterEnabled:true,dmWatch:true}),dm:{poll:async()=>{calls++;return {ok:true}}},comments:{}})
+ const status=scheduler.status();assert.equal(status.checks.dm.configuredIntervalMinutes,5);assert.equal(status.checks.dm.intervalMinutes,20);assert.equal(status.sentinels.private.intervalMinutes,20);assert.equal(status.dmAdaptive.sentinelIntervalMinutes,5);assert.equal(status.dmAdaptive.effectiveSentinelIntervalMinutes,20);assert.equal(status.sentinels.interaction.intervalMinutes,5);assert.equal(calls,0)
+})
+
+test('NET-02 latest known HTTP/business success is scoped, excludes failed or blocked requests and never leaks future observations into incident report',t=>{
+ const dir=mkdtempSync(join(tmpdir(),'net02-http-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ let now=1_800_000_000_000;const obs=createHttpDiagnostics({dataDir:dir,now:()=>now});const initial=now
+ obs.begin('dm-list')({status:200,code:0});now+=1000;obs.begin('dm-list')({status:200,code:-509});now+=1000;obs.begin('dm-messages')({status:200,code:0});const detail=now
+ now+=1000;obs.begin('dm-list')({status:403,code:0});obs.begin('dm-unread')({status:200});obs.blocked('dm-list')
+ now+=1000;obs.begin('dm-list')({status:200,code:0});const last=now
+ const opts={dataDir:dir,expectedScope:'fixture',getScope:()=> 'fixture',now}
+ const got=readScopedHttpDiagnostics(opts);assert.equal(got.ok,true);assert.deepEqual(got.report.lastObservedSuccessByKind,{'dm-list':last,'dm-messages':detail});assert.deepEqual(got.beforeLatest509.lastObservedSuccessByKind,{'dm-list':initial})
+ let checks=0;assert.deepEqual(readScopedHttpDiagnostics({...opts,getScope:()=>++checks===1?'fixture':'changed'}),{ok:false,reason:'account-changed'})
+})
