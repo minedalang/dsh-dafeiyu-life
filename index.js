@@ -7,7 +7,7 @@ import {projectLifeGrowthAudit} from './lib/life-growth-audit.mjs'
 import { judgeVideoHeat } from './lib/video-heat.mjs'
 import {projectLifeSettings} from './lib/life-settings-projection.mjs'
 import {sharedVideoTargetAllowed,projectSharedVideoObservation,sharedVideoReadFailure,sharedLinkTurnRows} from './lib/shared-video-observation.mjs'
-import {runtimeControls,planRuntimeControl,interactionRepliesAllowed,isReplyDispatch} from './lib/runtime-controls.mjs'
+import {runtimeControls,projectMasterPause,planRuntimeControl,interactionRepliesAllowed,isReplyDispatch} from './lib/runtime-controls.mjs'
 import {readRuntimeLogs} from './lib/runtime-log-view.mjs'
 import {createRuntimeLogArchive} from './lib/runtime-log-archive.mjs'
 import {appendRuntimeLog,pruneRuntimeLogs,RUNTIME_LOG_RETENTION} from './lib/runtime-log-retention.mjs'
@@ -1936,7 +1936,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     }
     if(disasterPending())cfg.masterEnabled=false
     try { enforceSemanticPause() } catch (e) { cfg.masterEnabled=false;semanticPauseReason='embedding-model-storage-unavailable';log('本地语义模型保护检查失败：'+String(e?.message||e).slice(0,120)) }
-    try { syncPauseState() } catch (e) { log('总开关文件同步失败：' + String(e?.message || e)) }
+    try { syncPauseState();if(cfg.masterEnabled!==true)cancelActiveDuty() } catch (e) { log('总开关文件同步失败：' + String(e?.message || e)) }
     try { syncVideoVisionState() } catch(e) { log('视频感知状态文件同步失败：'+String(e?.message||e)) }
   }
   const saveCfg = (patch) => {
@@ -9826,6 +9826,16 @@ logger:{warn:m=>log('社交意图：'+m)}
 
   let updateCache = null            // { at, latest } —— 检查更新的结果缓存
 
+  const masterPauseStatus=()=>projectMasterPause({masterEnabled:cfg.masterEnabled,
+    pauseConfirmed:lastPauseState===true&&existsSync(pauseFile),observations:[
+      {label:'宿主后台模型',read:()=>pauseableHostModels.activeCount()},
+      {label:'自动生活流程',read:()=>automaticSession.inFlight()},
+      {label:'主 Session 桥',read:()=>mainSessionBridge.activeCount()},
+      {label:'插件发起的会话压缩',read:()=>mainSessionCompactor.activeCount()},
+      {label:'互动整理',read:()=>interactionBatcher.activeCount()},
+      {label:'实例在途工作',read:()=>instanceWork.activeCount()},
+      {label:'直接子进程（含视频 Agent）',read:()=>instanceChildren.activeCount()},
+    ]})
   const status = async ({includePickedToday=true}={}) => {
     refreshCfg()
     const original=accountBinding.status(),epoch=accountBinding.generation()
@@ -9843,6 +9853,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       account: accountBinding.status(),
       config: cfg,
       masterEnabled: cfg.masterEnabled === true,
+      pauseStatus:masterPauseStatus(),
       disasterPending:disasterPending(),
       // Only a coarse terminal receipt here; detailed paths/reasons stay in the local owner restore API.
       disasterOutcome:(()=>{try{const job=readPortableDisasterJob(stateDir);return ['completed','cancelled','failed'].includes(job.status)?{id:job.id,status:job.status,scope:job.scope==='memory'?'memory':'disaster',verificationComplete:recoveryVerificationComplete(job),acknowledged:Boolean(job.acknowledgedAt)}:null}catch{return null}})(),
@@ -12983,7 +12994,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     if(path==='/api/bili-duty/runtime-controls'&&['GET','POST'].includes(req.method)){
       if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'需要主人本机同源操作'})
       res.setHeader?.('Cache-Control','no-store')
-      const state=()=>{refreshCfg();const issue=semanticIssue();return {...runtimeControls(cfg,String(accountBinding.generation())+':'+trustedLifeAccountTag(),!issue&&platformReady()&&integrationAvailable()&&!accountBinding.status().blocked&&sessionIntegration.getCapabilities()?.autonomous===true&&firstStart.status().requiredReady===true,!issue&&!disasterPending()&&platformReady()),semanticIssue:firstStart.status().firstGuidePending?'':issue,disasterPending:disasterPending()}}
+      const state=()=>{refreshCfg();const issue=semanticIssue();return {...runtimeControls(cfg,String(accountBinding.generation())+':'+trustedLifeAccountTag(),!issue&&platformReady()&&integrationAvailable()&&!accountBinding.status().blocked&&sessionIntegration.getCapabilities()?.autonomous===true&&firstStart.status().requiredReady===true,!issue&&!disasterPending()&&platformReady()),semanticIssue:firstStart.status().firstGuidePending?'':issue,disasterPending:disasterPending(),pauseStatus:masterPauseStatus()}}
       if(req.method==='GET')return sendJson(res,200,{ok:true,...state()})
       try{
         const body=await readBackupBody(req,2048),current=state()
@@ -13145,7 +13156,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         ...('memeRulesPrompt' in clean?{memeRulesPrompt: '[表情包规则维护提示词已更新]'}:{})
       }
       log(`设置已保存并本地核验（${Object.keys(clean).length} 项；DSH 原生镜像${host.ok?'已同步':host.skipped?'本机不支持，已跳过':'未同步'}）${Object.keys(safePromptMarkers).length?'；'+JSON.stringify(safePromptMarkers):''}`)
-      return sendJson(res, 200, { ok: true, config: cfg, localVerified:true, host })
+      return sendJson(res, 200, { ok: true, config: cfg, localVerified:true, host, pauseStatus:masterPauseStatus() })
     }
 
     // 管理中心的手动连通性检查：只读会话列表，不调用模型、不发送私信。
