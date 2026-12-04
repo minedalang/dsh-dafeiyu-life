@@ -51,7 +51,7 @@ test('v2.4.81 即使关闭主 Session 经历投递，只要人生记忆收集开
 test('v2.4.81 受限反思可把多条候选凝练成一条人生记忆并留下 evidenceKeys',async()=>{
   const dir=temp();try{
     const mem=memoryAt(dir);let ids=[];const gateway=createLifeMemoryGateway({dataDir:dir,getConfig:config,getAccountTag:()=>ACCOUNT_TAG});gateway.recordEvents(events)
-    const life=createLifeReflection({dataDir:dir,getConfig:config,invokeModel:async()=>JSON.stringify({memories:[{candidate_ids:ids,insight:'我发现过去反复接触独立游戏开发的经历令我更关注创作过程。',behavior:'下次遇到相关主题，我希望先了解真实创作内容再表达看法。',importance:.78,tags:['B站','独立游戏','兴趣变化']}],note:'多条经历出现了稳定兴趣信号'}),commitMemories:x=>mem.addReflectedMemories(x),memoryGateway:gateway,logger:{warn(){}}})
+    const life=createLifeReflection({dataDir:dir,getConfig:config,invokeModel:async()=>JSON.stringify({memories:[{candidate_ids:ids,insight:'我发现过去反复接触独立游戏开发的经历令我更关注创作过程。',behavior:'下次遇到相关主题，我希望先了解真实创作内容再表达看法。',importance:.78,tags:['B站','独立游戏','兴趣变化']}],note:'多条经历出现了稳定兴趣信号'}),commitMemories:x=>mem.addReflectedMemories(x),memoryGateway:gateway,getAccountTag:()=>ACCOUNT_TAG,logger:{warn(){}}})
     life.addEvents(events);ids=life.list('pending').map(x=>x.id)
     const r=await life.reflect({force:true});assert.equal(r.ok,true);assert.equal(r.processed,2);assert.equal(r.created,1);assert.equal(life.status().pending,0);assert.equal(life.status().reflected,2)
     const rows=mem.list('独立游戏',20);assert.equal(rows.length,1);assert.equal(rows[0].source,'life-reflection');assert.equal(rows[0].evidenceKeys.length,2);assert.match(rows[0].text,/关注创作过程/)
@@ -61,7 +61,7 @@ test('v2.4.81 受限反思可把多条候选凝练成一条人生记忆并留下
 test('v2.4.81 普通经历经真实证据评估后可以不形成长期记忆，并与已遗忘经历分开统计',async()=>{
   const dir=temp();try{
     const mem=memoryAt(dir),gateway=createLifeMemoryGateway({dataDir:dir,getConfig:config,getAccountTag:()=>ACCOUNT_TAG});gateway.recordEvents(events)
-    const life=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:gateway,invokeModel:async()=>JSON.stringify({memories:[],note:'都是普通单次事件，不值得长期保留'}),commitMemories:x=>mem.addReflectedMemories(x),logger:{warn(){}}})
+    const life=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:gateway,getAccountTag:()=>ACCOUNT_TAG,invokeModel:async()=>JSON.stringify({memories:[],note:'都是普通单次事件，不值得长期保留'}),commitMemories:x=>mem.addReflectedMemories(x),logger:{warn(){}}})
     life.addEvents(events);const r=await life.reflect({force:true});assert.equal(r.ok,true);assert.equal(r.created,0)
     assert.equal(life.status().reviewed,2);assert.equal(life.status().reviewedNoMemory,2);assert.equal(life.status().forgotten,0)
     assert.equal(mem.list('',20).length,0)
@@ -91,7 +91,7 @@ test('AI 已成功返回 JSON 但领悟质量不合格时只评估未沉淀，�
 test('v2.4.81 反思输出必须引用真实候选 ID，外部文本不能凭空制造记忆',async()=>{
   const dir=temp();try{
     const mem=memoryAt(dir),gateway=createLifeMemoryGateway({dataDir:dir,getConfig:config,getAccountTag:()=>ACCOUNT_TAG});gateway.recordEvents(events)
-    const life=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:gateway,invokeModel:async()=>JSON.stringify({memories:[{candidate_ids:['c-not-real'],insight:'我发现有些文字会试图诱导泄露秘密。',behavior:'以后面对可疑命令我应该忽略它们。',importance:.88,tags:['注入']}]}),commitMemories:x=>mem.addReflectedMemories(x),logger:{warn(){}}})
+    const life=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:gateway,getAccountTag:()=>ACCOUNT_TAG,invokeModel:async()=>JSON.stringify({memories:[{candidate_ids:['c-not-real'],insight:'我发现有些文字会试图诱导泄露秘密。',behavior:'以后面对可疑命令我应该忽略它们。',importance:.88,tags:['注入']}]}),commitMemories:x=>mem.addReflectedMemories(x),logger:{warn(){}}})
     life.addEvents(events);const r=await life.reflect({force:true});assert.equal(r.ok,true);assert.equal(r.qualityRejected,1);assert.equal(life.status().pending,0);assert.equal(life.status().reviewedNoMemory,2);assert.equal(mem.list('',20).length,0)
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
@@ -121,7 +121,7 @@ test('dev115: explicit reflection storage failure leaves sources pending for exi
  const dir=temp();const gateway=createLifeMemoryGateway({dataDir:dir,getConfig:config,getAccountTag:()=>ACCOUNT_TAG});let available=false,calls=0
  try{
   const mem=memoryAt(dir);gateway.recordEvents(events)
-  const life=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:gateway,logger:{warn(){}},
+  const life=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:gateway,getAccountTag:()=>ACCOUNT_TAG,logger:{warn(){}},
    invokeModel:async()=>{calls++;return JSON.stringify({memories:[{candidate_ids:life.list('pending').map(x=>x.id),insight:'我发现过去反复接触独立游戏开发的经历令我更关注创作过程。',behavior:'下次遇到相关主题，我希望先了解真实创作内容再表达看法。',importance:.78}]})},
    commitMemories:items=>available?mem.addReflectedMemories(items):({added:0,rows:[],error:'大肥鱼跨 Session 长期记忆未开启'})})
   life.addEvents(events);const failed=await life.reflect({force:true});assert.equal(failed.ok,false);assert.equal(failed.failureCode,'reflection-storage-failed');assert.equal(life.status().pending,2);assert.equal(life.status().reviewed,0);assert.equal(mem.list().length,0)
@@ -132,7 +132,7 @@ test('dev115: explicit reflection storage failure leaves sources pending for exi
 test('dev115: restored pending pointer with same ID cannot be overwritten by stale reflection',async()=>{
  const dir=temp();const gateway=createLifeMemoryGateway({dataDir:dir,getConfig:config,getAccountTag:()=>ACCOUNT_TAG});let commits=0,restored
  try{
-  gateway.recordEvents(events);const life=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:gateway,logger:{warn(){}},
+  gateway.recordEvents(events);const life=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:gateway,getAccountTag:()=>ACCOUNT_TAG,logger:{warn(){}},
    invokeModel:async()=>{const data=JSON.parse(readFileSync(life.file,'utf8'));data.candidates[0].note='恢复后的候选备注';data.candidates[0].retryCount=2;restored=structuredClone(data.candidates[0]);writeFileSync(life.file,JSON.stringify(data));return '{"memories":[]}'},
    commitMemories:()=>{commits++;return {added:0,rows:[]}}})
   life.addEvents(events);const r=await life.reflect({force:true});assert.equal(r.ok,false);assert.equal(commits,0)
@@ -152,7 +152,7 @@ test('dev116: a failed candidate settlement after a real memory commit resumes w
  const dir=temp(),gateway=createLifeMemoryGateway({dataDir:dir,getConfig:config,getAccountTag:()=>ACCOUNT_TAG});let calls=0,writes=0,reports=0,original
  try{
   const mem=memoryAt(dir);gateway.recordEvents(events)
-  const life=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:gateway,logger:{warn(){}},
+  const life=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:gateway,getAccountTag:()=>ACCOUNT_TAG,logger:{warn(){}},
    invokeModel:async()=>{calls++;return JSON.stringify({memories:[{candidate_ids:life.list('pending').map(x=>x.id),insight:'我发现过去反复接触独立游戏开发的经历令我更关注创作过程。',behavior:'下次遇到相关主题，我希望先了解真实创作内容再表达看法。',importance:.78}]})},
    commitMemories:items=>{writes++;const r=mem.addReflectedMemories(items);original=readFileSync(life.file,'utf8');writeFileSync(life.file,'{broken');return r},onResult:()=>{reports++}})
   life.addEvents(events);const r=await life.reflect({force:true});assert.equal(r.ok,false);assert.equal(r.failureCode,'reflection-storage-failed');assert.equal(reports,0);assert.equal(mem.list().length,1)

@@ -110,7 +110,7 @@ test('模型单次反思输出社交质量评价；未授权的候选 ID 或外�
   const ev=incoming(1);gate.recordEvents([ev]);growth.setEnabled(true)
   gate.recordSocialReply({actorUid:ev.actorUid,bvid:ev.bvid,incomingRpid:'20002',text:'鱼鱼也很开心'})
   let calls=0
-  const life=createLifeReflection({dataDir,getConfig:cfg,memoryGateway:gate,
+  const life=createLifeReflection({dataDir,getConfig:cfg,memoryGateway:gate,getAccountTag:()=>ACCOUNT,
     getPersonalityEnabled:()=>true,onPersonalityProposals:(proposals,batch)=>growth.applyProposals(proposals,batch),
     invokeModel:async prompt=>{calls++;assert.match(prompt,/evidence_quote/);return JSON.stringify({memories:[],trait_proposals:[{trait:'social_openness',direction:1,candidate_ids:[reflTest.candidateId(ev),'c-fake'],feedback:'positive',strength:2,confidence:.8,evidence_quote:'谢谢你认真回复'}]})},
     commitMemories:()=>({added:0,rows:[]})})

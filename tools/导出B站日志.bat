@@ -131,6 +131,8 @@ original_root = Path(os.path.abspath(sys.argv[1]))
 root = original_root
 full_memory = os.environ.get("BILI_EXPORT_FULL_MEMORY") == "1" or len(sys.argv) > 4 and sys.argv[4] == "1"
 exclude_private = os.environ.get("BILI_EXPORT_EXCLUDE_PRIVATE") == "1"
+# Explicit exclusion wins even if a stale environment requests full memory.
+full_memory = full_memory and not exclude_private
 include_binary = full_memory and os.environ.get("BILI_EXPORT_BINARY_EVIDENCE") == "1"
 out = Path(sys.argv[2]).resolve()
 status_url = (sys.argv[3] if len(sys.argv) > 3 else '').strip()
@@ -187,6 +189,10 @@ EXCLUDED_DIRS = {'node_modules', '.git', '.cache', '.hf-cache', 'uv-cache', 'uv-
 AUTH_NAME = re.compile(r'(^|[-_.])(cookies?|credentials?|secrets?|passwords?|access[-_]?token|refresh[-_]?token|api[-_]?key|auth[-_]?token|sessdata|bili_jct)([-_.]|$)', re.I)
 AUTH_KEY = re.compile(r'cookie|credential|password|secret|access.?token|refresh.?token|api.?key|authorization|sessdata|bili.?jct|(^|[_.-])token$', re.I)
 DB_FILE = re.compile(r'\.(sqlite3?|db)(-wal|-shm|-journal)?$', re.I)
+EPISODIC_DB = 'episodic-v1.sqlite3'
+EPISODIC_REL = 'life-memory/' + EPISODIC_DB
+EPISODIC_LOCATOR = {'format':'dafeiyu-episodic-sqlite','version':1,'database':EPISODIC_DB}
+EPISODIC_JOURNAL = 'life-memory/episodic-cutover-v1.json'
 MODEL_EXTS = {'.safetensors', '.gguf', '.onnx', '.pt', '.pth', '.ckpt', '.dll', '.exe', '.so', '.pyd', '.whl', '.msi'}
 
 
@@ -415,6 +421,18 @@ def collect_full():
         'states': dict(collections.Counter(str(x.get('state')) for x in activity.get('activities', []) if isinstance(x, dict))) if isinstance(activity, dict) and isinstance(activity.get('activities'), list) else {}}
     full_report['episodic'] = {'present': isinstance(episodic, dict),
         **{k: len(episodic[k]) if isinstance(episodic, dict) and isinstance(episodic.get(k), list) else None for k in ('episodes', 'associations', 'pendingVisualDetails')}}
+    # A locator is not a memory snapshot. Never count it as an empty library.
+    db_paths = [pair for pair in full_paths if pair[1].as_posix() == EPISODIC_REL]
+    selected = isinstance(episodic, dict) and episodic.get('format') == EPISODIC_LOCATOR['format']
+    if selected or db_paths or (raw_dir / EPISODIC_JOURNAL).exists():
+        full_report['episodic'] = {'present': False, 'authority': 'unverified', 'episodes': None,
+                                   'associations': None, 'pendingVisualDetails': None}
+        if episodic == EPISODIC_LOCATOR and len(db_paths) == 1 and not (raw_dir / EPISODIC_JOURNAL).exists():
+            full_report['episodic']['authority'] = 'sqlite-pending-snapshot'
+        else:
+            full_report['errors'].append({'path': EPISODIC_REL, 'reason': 'episodic-authority-unsettled'})
+            full_paths[:] = [pair for pair in full_paths if pair[1].as_posix() != EPISODIC_REL]
+
     for path, value in [('life-memory/episodic.json', episodic), ('neural-recall-activity.json', activity)]:
         if (raw_dir / path).exists() and not isinstance(value, dict):
             full_report['errors'].append({'path': path, 'reason': 'invalid-or-oversized-json'})
@@ -1081,6 +1099,8 @@ else:
                  not (Path(base)/x).is_symlink()]
         for filename in filenames:
             if not filename.lower().endswith(('.sqlite','.sqlite3','.db')):continue
+            # A new private memory engine must not silently enter the old generic DB export.
+            if filename.casefold() == EPISODIC_DB:continue
             path=Path(base)/filename
             if excluded_private_export_path(path):continue
             if not path.is_symlink():files.append(path)
@@ -1169,8 +1189,32 @@ for name in (('video-actions','public-comment-quota') if exclude_private else ('
     if db_health[name]['status']!='complete':partial.append('db-'+name+'-'+db_health[name]['status'])
 if any(row['status']!='ok' for row in manifest):partial.append('one-or-more-sqlite-snapshots-failed')
 if full_memory:
+    if full_report.get('episodic', {}).get('authority') == 'sqlite-pending-snapshot':
+        try:
+            # Inspect only the coherent archived SQLite backup, never the live DB.
+            archived = out / 'sqlite-snapshots' / EPISODIC_REL
+            receipt = next(row for row in manifest if row['path'] == EPISODIC_REL)
+            if receipt['status'] != 'ok' or not archived.is_file():
+                raise ValueError('snapshot unavailable')
+            with closing(sqlite3.connect(archived.resolve().as_uri()+'?mode=ro',uri=True)) as db:
+                count, size = db.execute('SELECT count(*),coalesce(sum(length(CAST(body AS BLOB))),0) FROM episodic_rows').fetchone()
+                meta = db.execute('SELECT length(CAST(body AS BLOB)) FROM episodic_meta WHERE singleton=1').fetchone()
+                if meta is None or count > 3200 or size + meta[0] > 8*1024*1024:
+                    raise ValueError('snapshot capacity')
+                metadata = json.loads(db.execute('SELECT body FROM episodic_meta WHERE singleton=1').fetchone()[0])
+                if not isinstance(metadata,dict) or metadata.get('version') != 1 or not isinstance(metadata.get('archiveKeys'),list) or 'episodes' in metadata:
+                    raise ValueError('snapshot metadata')
+                for index, (identifier, position, body) in enumerate(db.execute('SELECT id,position,body FROM episodic_rows ORDER BY position')):
+                    value = json.loads(body)
+                    if position != index or not isinstance(value,dict) or value.get('id') != identifier or not isinstance(identifier,str) or not identifier:
+                        raise ValueError('snapshot row identity')
+                full_report['episodic'] = {'present': True, 'authority': 'sqlite', 'episodes': count,
+                    **{key: len(metadata[key]) if isinstance(metadata.get(key),list) else None for key in ('associations','pendingVisualDetails')}}
+        except (OSError,sqlite3.DatabaseError,ValueError,TypeError,KeyError,StopIteration):
+            full_report['episodic']['authority'] = 'unverified'
+            full_report['errors'].append({'path': EPISODIC_REL, 'reason': 'episodic-snapshot-unverified'})
     full_report['sqliteSnapshots'] = manifest
-    full_report['complete'] = full_report['complete'] and all(row['status']=='ok' for row in manifest)
+    full_report['complete'] = not full_report['errors'] and all(row['status']=='ok' for row in manifest)
     dump('memory-export-coverage.json', full_report)
     if not full_report['complete']:partial.append('full-memory-export-incomplete')
 dump('diagnostic-coverage.json',{

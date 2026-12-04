@@ -73,7 +73,7 @@ test('2.6.0-dev.1 正负证据冲突不能固定一种方向，主人可以清�
 test('2.6.0-dev.1 复用现有反思模型调用且模型候选 ID 必须有真实对应',async()=>withStore(async({gate,evolution,dir})=>{
   gate.recordEvents(events);evolution.setEnabled(true)
   let calls=0,committed=0
-  const life=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:gate,
+  const life=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:gate,getAccountTag:()=>ACCOUNT_TAG,
     getPersonalityEnabled:()=>evolution.status().enabled,
     onPersonalityProposals:(proposals,batch)=>evolution.applyProposals(proposals,batch),
     invokeModel:async(prompt)=>{

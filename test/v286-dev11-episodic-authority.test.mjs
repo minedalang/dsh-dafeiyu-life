@@ -1,0 +1,114 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,rmSync,existsSync} from 'node:fs'
+import {join,dirname} from 'node:path'
+import {tmpdir} from 'node:os'
+import {createRequire} from 'node:module'
+import {spawnSync} from 'node:child_process'
+import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
+import {createLifeMemoryCoordinator} from '../lib/life-memory-coordinator.mjs'
+import {prepareGeneralExperience} from '../lib/life-general-experience.mjs'
+import {createBackup,createLifeMemoryBackup,restoreLifeMemoryBackup,collectBackupFiles} from '../lib/data-backup.mjs'
+import {createCandidateEpisodicStore,probeEpisodicMigration} from '../lib/episodic-sqlite-migration.mjs'
+import {EPISODIC_SQLITE_LOCATOR,EPISODIC_SQLITE_FILE,readAuthoritativeEpisodicSnapshot,createAuthoritativeEpisodicStorage} from '../lib/episodic-authority.mjs'
+import {migrateDomainOffline} from '../lib/storage-layout.mjs'
+let DatabaseSync;try{({DatabaseSync}=createRequire(import.meta.url)('node:sqlite'))}catch{}
+const nativeOnly={skip:DatabaseSync?false:'当前宿主未提供 SQLite；JSON 兼容及备用预检另有真实测试'}
+const now=1700000000000,tag='a'.repeat(16)
+const empty=()=>({version:1,episodes:[],archiveKeys:[],updatedAt:0,migrated:false})
+function fixture(t){
+ const parent=mkdtempSync(join(tmpdir(),'episodic-authority-'));t.after(()=>rmSync(parent,{recursive:true,force:true}))
+ const root=join(parent,'core'),file=join(root,'life-memory','episodic.json'),db=join(dirname(file),EPISODIC_SQLITE_FILE)
+ mkdirSync(dirname(file),{recursive:true});writeFileSync(file,JSON.stringify(empty()))
+ return {parent,root,file,db}
+}
+// The fixture creates an explicit locator after an independently verified
+// import. There is deliberately no production migration publisher yet.
+function select(file,db){
+ const source=JSON.parse(readFileSync(file,'utf8')),handle=new DatabaseSync(db)
+ try{createCandidateEpisodicStore(handle).replace(source)}finally{handle.close()}
+ writeFileSync(file,JSON.stringify(EPISODIC_SQLITE_LOCATOR)+'\n');return source
+}
+const record=(id,summary)=>({memoryKind:'learning',eventId:id,semanticSummary:summary,importance:.5,at:now,accountTag:tag})
+const open=(root,clock=()=>now)=>createLifeMemoryGateway({dataDir:root,getAccountTag:()=>tag,now:clock,logger:{warn(){}}})
+test('real Gateway and portable backups select SQLite through the same locator, preserve privacy and read new records after reopen',nativeOnly,async t=>{
+ const {root,file,db}=fixture(t);let gateway=open(root),coordinator
+ const old=record('before','我曾经认真整理月亮观测笔记'),fresh=record('after','我刚刚学习了木星观测方法')
+ try{
+  gateway.recordEvents([prepareGeneralExperience(old)]);const oldId=gateway.inspectGeneralExperience(prepareGeneralExperience(old)).id
+  gateway.close();gateway=null;select(file,db);const locator=readFileSync(file)
+  gateway=open(root);assert.equal(gateway.inspectGeneralExperience(prepareGeneralExperience(old)).id,oldId)
+  coordinator=createLifeMemoryCoordinator({dataDir:root,now:()=>now,getAccountTag:()=>tag,memoryGateway:gateway,lifeReflection:{addEvents:()=>assert.fail('private experience leaked')},logger:{warn(){}}})
+  const result=await coordinator.recordExperience(fresh);assert.equal(result.ok,true)
+  const id=result.experienceReceipt.episode.id
+  const full=createLifeMemoryBackup(root),ordinary=createBackup({root,config:{},sqlite:{}})
+  assert.equal(JSON.parse(full.files['life-memory/episodic.json']).episodes.length,2)
+  assert.equal(JSON.parse(ordinary.files['life-memory/episodic.json']).episodes.length,0)
+  assert.equal(Object.keys(full.files).some(k=>k.includes('.sqlite3')),false)
+  assert.deepEqual(readFileSync(file),locator)
+  coordinator.stop();coordinator=null;gateway.close();gateway=open(root)
+  assert.equal(gateway.inspectGeneralExperience(prepareGeneralExperience(fresh)).id,id)
+ }finally{coordinator?.stop();gateway?.close()}
+})
+test('legacy portable backup restore targets selected SQLite and never revives forgotten records or overwrites locator',nativeOnly,t=>{
+ const {root,file,db}=fixture(t);let clock=now,gateway=open(root,()=>clock)
+ const input=record('older','我认真记下以前观测月亮的经历')
+ try{
+  gateway.recordEvents([prepareGeneralExperience(input)]);const old=createLifeMemoryBackup(root),id=gateway.inspectGeneralExperience(prepareGeneralExperience(input)).id
+  gateway.close();gateway=null;select(file,db);const locator=readFileSync(file)
+  gateway=open(root,()=>clock);clock=now+1000*86400000;gateway.decay();gateway.close();gateway=null
+  assert.equal(readAuthoritativeEpisodicSnapshot(file).snapshot.episodes.find(e=>e.id===id).stage,'forgotten')
+  restoreLifeMemoryBackup(root,old)
+  const restored=readAuthoritativeEpisodicSnapshot(file).snapshot.episodes.find(e=>e.id===id)
+  assert.equal(restored.stage,'forgotten');assert.equal(restored.text,'');assert.deepEqual(readFileSync(file),locator)
+  gateway=open(root,()=>clock);assert.equal(gateway.semanticCandidates({kinds:['experience']}).length,0)
+ }finally{gateway?.close()}
+})
+test('selected database missing or corrupt never initializes an empty store, exports a fake backup or reuses an old JSON copy',nativeOnly,t=>{
+ const {root,file,db}=fixture(t),legacy=readFileSync(file);select(file,db);const locator=readFileSync(file)
+ rmSync(db);assert.throws(()=>open(root),/缺失或不安全/);assert.throws(()=>collectBackupFiles(root));assert.equal(existsSync(db),false);assert.deepEqual(readFileSync(file),locator)
+ writeFileSync(db,'invalid database');assert.throws(()=>open(root));assert.throws(()=>collectBackupFiles(root));assert.deepEqual(readFileSync(file),locator)
+ writeFileSync(file,legacy);assert.throws(()=>open(root),/权威状态冲突/);assert.throws(()=>probeEpisodicMigration({dataDir:root}),{code:'SQLITE_AUTHORITY_ALREADY_PRESENT'});assert.throws(()=>collectBackupFiles(root),/权威状态冲突/);assert.deepEqual(readFileSync(file),legacy)
+ rmSync(file);assert.throws(()=>open(root),/缺少权威定位/);assert.throws(()=>collectBackupFiles(root),/缺少权威定位/);assert.equal(existsSync(file),false)
+})
+test('actual split relocation copies the locator and database together and rejects fallback after target loss',nativeOnly,t=>{
+ const {parent,root,file,db}=fixture(t),target=join(parent,'memory');select(file,db)
+ migrateDomainOffline({root,domain:'memory',target,confirmedStopped:true})
+ const live=join(target,'life-memory','episodic.json'),g=open(root)
+ try{g.recordEvents([prepareGeneralExperience(record('split','我在迁移后的磁盘学习星空知识'))]);assert.equal(readAuthoritativeEpisodicSnapshot(live).snapshot.episodes.length,1);assert.equal(readAuthoritativeEpisodicSnapshot(file).snapshot.episodes.length,0)}finally{g.close()}
+ rmSync(target,{recursive:true,force:true});assert.throws(()=>open(root));assert.equal(readAuthoritativeEpisodicSnapshot(file).snapshot.episodes.length,0)
+})
+test('SQLite writer interruption is recovered by real Gateway initialization before any new memory is written',nativeOnly,t=>{
+ const {root,file,db}=fixture(t);const g=open(root);g.recordEvents([prepareGeneralExperience(record('committed','我之前完成了星图整理学习'))]);g.close();const original=select(file,db)
+ const script=`import {DatabaseSync} from 'node:sqlite';import {createCandidateEpisodicStore} from ${JSON.stringify(new URL('../lib/episodic-sqlite-migration.mjs',import.meta.url).href)};const db=new DatabaseSync(process.argv[1]);db.exec('PRAGMA cache_size=1');const store=createCandidateEpisodicStore(db);const snapshot=store.read();snapshot.episodes=[];snapshot.archiveKeys=[];store.replace(snapshot,{beforeCommit(){process.exit(17)}});`
+ const child=spawnSync(process.execPath,['--input-type=module','-e',script,db],{encoding:'utf8'});assert.equal(child.status,17,child.stderr)
+ const reopened=open(root);try{assert.deepEqual(readAuthoritativeEpisodicSnapshot(file).snapshot,original)}finally{reopened.close()}
+})
+test('explicit locator cannot select a different path or bypass snapshot validation',nativeOnly,t=>{
+ const {root,file,db}=fixture(t);select(file,db);writeFileSync(file,JSON.stringify({...EPISODIC_SQLITE_LOCATOR,database:'../other.sqlite3'}));assert.throws(()=>open(root),/定位记录不兼容/)
+ writeFileSync(file,JSON.stringify(EPISODIC_SQLITE_LOCATOR));const handle=new DatabaseSync(db);handle.exec("INSERT INTO episodic_rows VALUES ('incorrect-id',0,'{}')");handle.close();assert.throws(()=>readAuthoritativeEpisodicSnapshot(file));assert.throws(()=>open(root))
+})
+test('ordinary JSON authority needs no SQLite runtime and retains original logical bytes',t=>{
+ const {root,file}=fixture(t),original=readFileSync(file)
+ assert.deepEqual(readAuthoritativeEpisodicSnapshot(file).bytes,original)
+ const storage=createAuthoritativeEpisodicStorage(file);storage.initialize(empty());assert.deepEqual(readFileSync(file),original)
+ const flag=process.allowedNodeEnvironmentFlags.has('--no-experimental-sqlite')?['--no-experimental-sqlite']:[]
+ const script=`import {createLifeMemoryGateway} from ${JSON.stringify(new URL('../lib/life-memory-gateway.mjs',import.meta.url).href)};const g=createLifeMemoryGateway({dataDir:process.argv[1]});g.close();`
+ const child=spawnSync(process.execPath,[...flag,'--input-type=module','-e',script,root],{encoding:'utf8'});assert.equal(child.status,0,child.stderr);assert.deepEqual(readFileSync(file),original)
+})
+
+test('SQLite read fast path preserves exact portable text and rejects noncanonical row order, body and legacy envelope overflow',nativeOnly,t=>{
+ const {file,db}=fixture(t),snapshot={...empty(),episodes:[{id:'one',text:'旧的内容\n含有引号 " 与 🌱',stage:'clear'},{id:'two',text:'另一条',stage:'clear'}],extension:{note:'根元数据'}}
+ writeFileSync(file,JSON.stringify(snapshot));select(file,db)
+ const storage=createAuthoritativeEpisodicStorage(file),logical=readAuthoritativeEpisodicSnapshot(file)
+ const {episodes,...metadata}=snapshot;assert.deepEqual(storage.read(),snapshot);assert.equal(logical.text,JSON.stringify({...metadata,episodes},null,2)+'\n');assert.deepEqual(logical.bytes,Buffer.from(logical.text))
+ const h=new DatabaseSync(db)
+ try{
+  h.prepare('UPDATE episodic_rows SET position=5 WHERE id=?').run('two');assert.throws(()=>storage.read(),{code:'SQLITE_ROUNDTRIP_MISMATCH'});h.prepare('UPDATE episodic_rows SET position=1 WHERE id=?').run('two')
+  h.prepare('UPDATE episodic_rows SET body=? WHERE id=?').run(' '+JSON.stringify(snapshot.episodes[1]),'two');assert.throws(()=>storage.read(),{code:'SQLITE_ROUNDTRIP_MISMATCH'});h.prepare('UPDATE episodic_rows SET body=? WHERE id=?').run(JSON.stringify(snapshot.episodes[1]),'two')
+  const oversized={...snapshot,episodes:Array.from({length:3200},(_,i)=>({id:'size-'+i,stage:'clear',text:'x'.repeat(2555)}))}
+  assert.ok(Buffer.byteLength(JSON.stringify(oversized))<8*1024*1024);assert.ok(Buffer.byteLength(JSON.stringify(oversized,null,2)+'\n')>8*1024*1024)
+  createCandidateEpisodicStore(h).replace(oversized)
+ }finally{h.close()}
+ assert.throws(()=>storage.read(),/既有文件上限/);assert.throws(()=>readAuthoritativeEpisodicSnapshot(file),/既有文件上限/)
+})

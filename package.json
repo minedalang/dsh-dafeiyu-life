@@ -55,6 +55,8 @@
     "tools/dev4-life-planner-offline-recovery.mjs",
     "tools/dev4-life-events-offline-review.mjs",
     "tools/cold-maintenance.mjs",
+    "tools/probe-memory-migration.mjs",
+    "tools/migrate-memory.mjs",
     "tools/portable-backup-rescue.mjs",
     "tools/diagnose-ollama-runner.bat",
     "tools/diagnose-ollama-runner.ps1",

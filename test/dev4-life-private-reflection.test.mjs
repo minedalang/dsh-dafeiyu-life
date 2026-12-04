@@ -52,7 +52,7 @@ test('分域反思：私密批次不能与公开混合，不能写入公开长�
  const dir=mk();const prompts=[],publicWrites=[],personality=[]
  try{
   const memory=createLifeMemoryGateway({dataDir:dir,getConfig:config,now:()=>at,getAccountTag:()=>ACCOUNT_TAG})
-  const reflection=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:memory,now:()=>at,
+  const reflection=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:memory,now:()=>at,getAccountTag:()=>ACCOUNT_TAG,
     commitMemories:x=>{publicWrites.push(...x);return {added:x.length,rows:[]}},
     invokeModel:async prompt=>{prompts.push(prompt);return JSON.stringify({memories:[{candidate_ids:[JSON.parse(prompt.match(/<candidate_data>(.*?)<\/candidate_data>/s)[1])[0].id],insight:'我发现倾听对方明确表达的交流边界很重要',behavior:'以后我应该在交流中尊重这些边界',kind:'relationship',importance:.7}],trait_proposals:[{trait:'social_openness',direction:1,candidate_ids:['fake']}],mood_update:{mood:'warm',intensity:2}})},
     onPersonalityProposals:x=>personality.push(...x),logger:{warn:()=>{}},getPersonalityEnabled:()=>true})
