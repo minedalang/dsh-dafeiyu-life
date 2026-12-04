@@ -99,6 +99,8 @@ test('production admission and existing bridge lifecycle work without platform l
   assert.equal(source.latestSources()[0].accountTag,'');assert.equal(bridge.status().sourceObservation.users,1);assert.equal(bridge.sessionDirectory().sourceObservation,undefined)
   const before=refreshes;source.status();assert.equal(refreshes,before)
   assert.ok(!JSON.stringify(bridge.status().sourceObservation).includes('PRIVATE'));assert.deepEqual(readdirSync(home),[])
+  cfg.masterEnabled=false;bridge.refreshSourceObservation();assert.equal(source.status().suspendedCompletedTurns,1);assert.equal(h.listeners.get('session/event').size,0)
+  cfg.masterEnabled=true;bridge.refreshSourceObservation(true);assert.equal(source.status().resumedCompletedTurns,1);assert.equal(source.status().pendingCompletedTurns,1)
   automaticMemory=false;h.begin();assert.equal(source.status().phase,'paused');automaticMemory=true;account={blocked:true,reason:'uid-mismatch'};source.refresh();assert.equal(source.status().phase,'paused')
   account={blocked:false,reason:'ready'};tag='fedcba9876543210';epoch++;source.refresh();h.begin();h.user('bound');assert.equal(source.latestSources()[0].accountTag,tag)
   maintenance=true;h.step();assert.equal(source.status().phase,'paused');maintenance=false;revision++;source.refresh();h.begin();h.user('again');assert.equal(await bridge.closeAndWait(),true);assert.equal(source.status().phase,'stopped');assert.equal(h.listeners.get('session/event').size,0);bridge.start();assert.equal(h.listeners.get('session/event').size,0)
@@ -377,4 +379,56 @@ test('dev.9 history candidates need current owner evidence, verbatim excerpts, s
   try{const result=await consumer.tick();assert.equal(calls,1,scenario);assert.equal(result.ok,['valid','new'].includes(scenario),scenario);assert.equal(writes,scenario==='new'?1:0,scenario);if(scenario==='valid')assert.equal(result.duplicates,1);if(scenario==='stale')assert.equal(result.reason,'duplicate-evidence-changed')}
   finally{source.stop()}
  }
+})
+
+test('dev.10 master pause retains untouched completed refs only, resumes same Session with new handles and no paused history',async()=>{
+ const {h,p,source}=fixture(),rows=[],ids=appendConversation(h,rows,'before-pause'),old=source.nextPendingTurn()
+ let modelCalls=0,writes=0,reads=0
+ const project=h.session.deriveMessages;h.session.deriveMessages=()=>{reads++;return project()}
+ p.allowed=false;p.pausedByMaster=true;source.refresh()
+ assert.equal(source.status().phase,'paused');assert.equal(source.status().suspendedCompletedTurns,1);assert.equal(source.nextPendingTurn(),null);assert.equal(h.listeners.get('session/event').size,0);assert.equal(reads,0)
+ appendConversation(h,rows,'while-off');source.refresh();assert.equal(source.status().suspendedCompletedTurns,1)
+ h.session.deriveMessages=()=>{reads++;return rows}
+ const consumer=createMainSessionExperienceConsumer({source,invokeModel:async prompt=>{modelCalls++;assert.doesNotMatch(prompt,/while-off/);return JSON.stringify({experiences:[{kind:'mutual',text:autoSummary,evidence:ids}]})},remember:async input=>{writes++;assert.equal(input.source.messageId,'owner-before-pause');assert.equal(input.isCurrent(),true);return {admitted:true}}})
+ assert.equal((await consumer.tick()).skipped,'no-new-turn');assert.equal(modelCalls,0);assert.equal(reads,0)
+ p.allowed=true;p.pausedByMaster=false;source.refresh();const resumed=source.nextPendingTurn()
+ assert.ok(resumed);assert.notEqual(resumed,old);assert.deepEqual(resumed,old);assert.equal(source.status().resumedCompletedTurns,1);assert.equal(source.status().gapDetected,true)
+ assert.equal((await source.readPendingTurn(old)).reason,'source-changed');assert.equal(source.finishPendingTurn(old,'admitted'),false)
+ assert.equal((await consumer.tick()).admitted,1);assert.equal(writes,1);assert.equal(modelCalls,1);assert.equal(source.nextPendingTurn(),null);source.stop()
+})
+
+test('dev.10 pause and resume never replay in-flight model result, untouched later turn survives',async()=>{
+ const {h,p,source}=fixture(),rows=[],first=appendConversation(h,rows,'first'),second=appendConversation(h,rows,'second');let release,entered,models=0,writes=[]
+ const gate=new Promise(resolve=>release=resolve),started=new Promise(resolve=>entered=resolve)
+ const consumer=createMainSessionExperienceConsumer({source,invokeModel:async()=>{models++;if(models===1){entered();await gate}return JSON.stringify({experiences:[{kind:'mutual',text:autoSummary,evidence:models===1?first:second}]})},remember:async input=>{writes.push(input.source.messageId);return {admitted:true}}})
+ const inflight=consumer.tick();await started
+ p.allowed=false;p.pausedByMaster=true;source.refresh();assert.equal(source.status().suspendedCompletedTurns,1);assert.equal(source.status().droppedCompletedTurns,1)
+ p.allowed=true;p.pausedByMaster=false;source.refresh();assert.equal(source.status().resumedCompletedTurns,1);release()
+ assert.equal((await inflight).ok,false);assert.deepEqual(writes,[]);assert.equal((await consumer.tick()).admitted,1);assert.deepEqual(writes,['owner-second']);source.stop()
+})
+
+test('dev.10 account ABA, capability revision, replacement Session, ordinary revocation and stop discard paused refs',()=>{
+ for(const scenario of ['account','revision','session','revoke','stop','rollback']){
+  const {h,p,source,setAgent}=fixture(),rows=[];appendConversation(h,rows,'old');p.allowed=false;p.pausedByMaster=true;source.refresh();assert.equal(source.status().suspendedCompletedTurns,1)
+  if(scenario==='account')p.epoch+=2
+  if(scenario==='revision')p.revision++
+  if(scenario==='session')setAgent(host('main',h.session.seq).agent)
+  if(scenario==='revoke'){p.pausedByMaster=false;source.refresh()}
+  if(scenario==='stop')source.stop()
+  if(scenario==='rollback')h.session.seq=0
+  p.allowed=true;p.pausedByMaster=false;source.refresh();assert.equal(source.nextPendingTurn(),null,scenario);assert.equal(source.status().resumedCompletedTurns,0,scenario);source.stop()
+ }
+})
+
+test('dev.10 operationally observed pause revokes old handles even without a maintenance tick',()=>{
+ const {h,p,source}=fixture(),rows=[];appendConversation(h,rows,'old');const old=source.nextPendingTurn()
+ p.allowed=false;p.pausedByMaster=true;assert.equal(source.isPendingTurn(old),false);assert.equal(source.status().suspendedCompletedTurns,1)
+ p.allowed=true;p.pausedByMaster=false;assert.equal(source.isPendingTurn(old),false);source.refresh();assert.notEqual(source.nextPendingTurn(),old);assert.equal(source.status().resumedCompletedTurns,1);source.stop()
+})
+
+test('dev.10 a resumed reference missing from the current surface is not restored from history',async()=>{
+ const {h,p,source}=fixture(),rows=[];appendConversation(h,rows,'old');p.allowed=false;p.pausedByMaster=true;source.refresh();h.session.deriveMessages=()=>[]
+ p.allowed=true;p.pausedByMaster=false;source.refresh()
+ const consumer=createMainSessionExperienceConsumer({source,invokeModel:async()=>assert.fail('must not invoke'),remember:async()=>assert.fail('must not save')})
+ assert.equal((await consumer.tick()).reason,'source-unavailable');assert.equal(source.status().unsettledCompletedTurns,1);assert.equal(source.nextPendingTurn(),null);source.stop()
 })
