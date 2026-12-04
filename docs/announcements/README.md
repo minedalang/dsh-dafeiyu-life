@@ -61,3 +61,9 @@ node scripts/validate-announcements.mjs ..\dsh-announcements\emergency.json
 ```
 
 该工具复用 Host 实际 UTF-8/JSON/schema、版本范围、日期、链接、重复 ID 和 64 KiB 检查；非零退出表示不应发布。校验成功不代表公告内容真实、版本选对或时钟正确，仍需人工预览。
+
+## 后续多源分发调查（未部署）
+
+维护者要求进一步调查免费且中国大陆普通网络稳定的公告渠道，不要求用户配置代理。优先评估 AtomGit 公开公告专用仓库：其官方 [Raw API](https://atomgit-api-doc.atomgit.com/1.repositories/35.get_raw_file.html) 明确支持匿名读取和 ref 参数；Gitee [API 文档](https://gitee.com/api/v5/swagger) 为另一国内候选；两者实际匿名请求、限频、国内各运营商连通性及同步延迟尚未实测通过。jsDelivr [分支缓存说明](https://www.jsdelivr.com/documentation) 有 12 小时缓存及清理 API，只适合作补充，不保证大陆连通性或即时撤销。腾讯云 [EdgeOne Pages](https://edgeone.cloud.tencent.com/pages/document/162936949996421120) 有免费用量套餐，但国内可用区自定义域名需备案；不作为零成本无条件承诺。当前环境无法验证国内网络，试读候选 API 未取得有效响应；不将其添加为已部署生产地址。
+
+拟保留 GitHub 唯一维护入口，自动同步仅公开公告，镜像写入密钥仅置维护端，不进入客户端；多源文档真实性、版本/撤销防回退、最近有效本地缓存及失败状态需设计并验收。不得向分发源发送用户标识、凭据、版本或记忆；不改变公告纯文本/手动操作边界。镜像仓库尚未创建或授权，签名及发布协议尚待确认。保持现有生产读取不变。

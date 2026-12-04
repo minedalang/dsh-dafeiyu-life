@@ -6,7 +6,7 @@ import {join} from 'node:path'
 import {createHash} from 'node:crypto'
 import {createEmbeddingMemoryIndex,ownerExperienceIndexRows,rankOwnerExperienceRecall} from '../lib/embedding-memory-index.mjs'
 import {createLongTermMemory} from '../lib/long-term-memory.mjs'
-import {createLifeMemoryGateway,desiredStage} from '../lib/life-memory-gateway.mjs'
+import {createLifeMemoryGateway,desiredStage,episodeHalfLife} from '../lib/life-memory-gateway.mjs'
 import {createLifeMemoryCoordinator} from '../lib/life-memory-coordinator.mjs'
 import {GENERAL_EXPERIENCE_KINDS,prepareGeneralExperience,mainSessionSourceIdentity,mainSessionExperienceEventId} from '../lib/life-general-experience.mjs'
 import {createBackup,createLifeMemoryBackup,restoreBackupFiles,restoreLifeMemoryBackup,inspectLifeMemoryBackup} from '../lib/data-backup.mjs'
@@ -209,12 +209,14 @@ test('explicit main-session classified recall shares legacy budget and reads the
   // The same adapter expression as the Host, over the actual gateway. All
   // selected tool execution and account/turn checks remain production code.
   const host=readFileSync(new URL('../index.js',import.meta.url),'utf8')
-  const expression=host.slice(host.indexOf('getSelfExperienceRecall:')+'getSelfExperienceRecall:'.length,host.indexOf('    captureRecallObservation:',host.indexOf('getSelfExperienceRecall:'))).trim().replace(/,$/,'')
-  const hostCfg={mainSessionMemoryEmbeddingEnabled:false};let vectorQueries=0,queryHook=()=>{}
+  const expression=host.slice(host.indexOf('const recallOwnerGeneralExperiences=')+'const recallOwnerGeneralExperiences='.length,host.indexOf('  longTermMemory = createLongTermMemory',host.indexOf('const recallOwnerGeneralExperiences='))).trim()
+  assert.match(host,/getSelfExperienceRecall:recallOwnerGeneralExperiences/)
+  assert.match(host,/getOwnerExperienceRecall:recallOwnerGeneralExperiences/)
+  const hostCfg={mainSessionMemoryEnabled:true,mainSessionMemoryEmbeddingEnabled:false};let vectorQueries=0,queryHook=()=>{}
   const corpus=({scope:tag,ids})=>f.gateway.semanticCandidates({domain:'main-session',role:'owner',kinds:['experience'],expectedAccountTag:tag,ids,limit:3200})
   const index=createEmbeddingMemoryIndex({dataDir:root,modelId:'fixture',dimension:2,provider:{embedDocuments:async texts=>texts.map(t=>t.includes('笔记甲')?[1,0]:[0,1]),embedQuery:async()=>{vectorQueries++;queryHook();return [1,0]}}})
   await index.sync(ownerExperienceIndexRows(corpus({scope:A})))
-  const adapter=new Function('lifeMemory','accountBinding','trustedLifeAccountTag','cfg','semanticRuntimeClosing','embeddingIndex','ownerExperienceCandidates','rankOwnerExperienceRecall','return ('+expression+')')(f.gateway,{status:()=>({blocked:fail||!scope,reason:fail?'mismatch':scope?'ready':'unbound'})},()=>scope,hostCfg,false,index,corpus,rankOwnerExperienceRecall)
+  const adapter=new Function('lifeMemory','accountBinding','trustedLifeAccountTag','cfg','semanticRuntimeClosing','embeddingIndex','ownerExperienceCandidates','rankOwnerExperienceRecall','refreshCfg','return ('+expression+')')(f.gateway,{generation:()=>epoch,status:()=>({blocked:fail||!scope,reason:fail?'mismatch':scope?'ready':'unbound'})},()=>scope,hostCfg,false,index,corpus,rankOwnerExperienceRecall,()=>{})
   memory=createLongTermMemory({dataDir:root,dshHome:root,agents:{get:id=>id==='main'?agent:null,list:()=>[agent]},getConfig:config,defineTool:x=>x,captureRecallObservation:()=>({accountTag:scope,epoch}),getRetriever:()=>({retrieve:async()=>({context:'原有长期记忆',reason:'local',ids:[],episodeIds:[],episodes:[]}),localContext:()=>''}),getSelfExperienceRecall:args=>{reads++;const result=adapter(args);if(change)epoch++;return result},logger:{warn(){}}})
   memory.start();const recall=tools.get('dafeiyu_memory_recall'),remember=tools.get('dafeiyu_remember')
   const query='星空观测',call=kind=>recall.execute({query,...(kind?{memory_kind:kind}:{})})
@@ -247,11 +249,11 @@ test('production remember routes new experiences to the real fading store withou
  const claim=id=>{const message={id,role:'user',source:{kind:'user'},content:'今天可以聊聊你的学习经历并自行记录'};listeners.get('agent/inbox/inserted')?.({message});listeners.get('agent/inbox/claimed')?.({message,turn:++turn})}
  try{
   memory=createLongTermMemory({dataDir:root,dshHome:root,agents:{get:id=>id==='main'?agent:null,list:()=>[agent]},getConfig:()=>({mainSessionId:'main',mainSessionMemoryEnabled:true,mainSessionMemoryDailyQuota:1}),defineTool:x=>x,captureRecallObservation:()=>({accountTag:A,epoch:0}),writeSelfExperience:adapter,logger:{warn(){}}});memory.start()
-  const remember=tools.get('dafeiyu_remember'),proposal={memory_kind:'learning',text:'我尝试整理星空观测笔记并思考新的学习方法',tags:['独特木星术语'],importance:.8},exec={agent}
+  const remember=tools.get('dafeiyu_remember'),proposal={memory_kind:'learning',text:'我尝试整理星空观测笔记并思考新的学习方法',tags:['独特木星术语'],importance:.8,emotion_imprint:.5},exec={agent}
   assert.equal((await remember.execute(proposal,exec)).ok,false)
   claim('message-one');const first=await remember.execute(proposal,exec);assert.equal(first.ok,true,JSON.stringify(first));assert.ok(first.id)
   const duplicate=await remember.execute(proposal,exec);assert.equal(duplicate.ok,true);assert.equal(duplicate.id,first.id)
-  assert.equal(json(root,'episodic.json').episodes[0].sourceIdentity,mainSessionSourceIdentity(A,'main','message-one'))
+  assert.equal(json(root,'episodic.json').episodes[0].sourceIdentity,mainSessionSourceIdentity(A,'main','message-one'));assert.equal(json(root,'episodic.json').episodes[0].emotionImprint,.5)
   const automaticSource={kind:'user',sessionId:'main',messageId:'message-one',time:Date.now(),revision:0,accountTag:A,epoch:0}
   const autoInput={source:automaticSource,sourceText:'今天可以聊聊你的学习经历并自行记录',proposal:{memory_kind:proposal.memory_kind,text:proposal.text,tags:proposal.tags,importance:proposal.importance},isCurrent:()=>true}
   const automatic=await memory.rememberCompletedExperience(autoInput);assert.deepEqual(fences,[{sessionId:'main',messageId:'message-one'},{sessionId:'main',messageId:'message-one'}]);assert.equal(automatic.admitted,true,JSON.stringify(automatic));assert.equal(automatic.id,first.id);assert.equal(automatic.duplicate,true);assert.equal(generic(f).length,1)
@@ -406,4 +408,29 @@ test('persisted source provenance is used for live exact owner candidates alongs
   assert.equal(read([{...ref,messageId:'different'}]).length,1)
   f.clock(start+90*DAY);assert.deepEqual(read(),[])
  }finally{f.close();rmSync(root,{recursive:true,force:true})}
+})
+
+test('approved independent imprint: new real admission, persistent half-life, old backup and full forgetting',async()=>{
+ const root=temp(),other=temp();let f=fixture(root)
+ try{
+  const baseline=await f.coordinator.recordExperience(input('learning',{eventId:'baseline'}));assert.equal(baseline.ok,true)
+  const strong=await f.coordinator.recordExperience(input('learning',{eventId:'imprint',emotionImprint:1}));assert.equal(strong.ok,true)
+  const original=json(root,'episodic.json').episodes,plain=original.find(e=>e.id===baseline.experienceReceipt.episode.id),imprinted=original.find(e=>e.id===strong.experienceReceipt.episode.id)
+  assert.equal(plain.emotionImprint,undefined);assert.equal(imprinted.emotionImprint,1);assert.equal(plain.importance,imprinted.importance)
+  const h=episodeHalfLife(plain,30);assert.equal(episodeHalfLife(imprinted,30),h*1.6)
+  for(const invalid of [-.1,1.01,NaN,'1',null])assert.equal((await f.coordinator.recordExperience(input('learning',{eventId:'invalid',emotionImprint:invalid}))).ok,false)
+  // Repeating the exact event cannot alter the initial imprint or reinforce it.
+  assert.equal((await f.coordinator.recordExperience(input('learning',{eventId:'imprint',emotionImprint:0}))).duplicate,true)
+  assert.equal(json(root,'episodic.json').episodes.find(e=>e.id===imprinted.id).emotionImprint,1)
+  const owner=createLifeMemoryBackup(root),ordinary=createBackup({root,config:{}})
+  assert.equal(JSON.parse(ordinary.files['life-memory/episodic.json']).episodes.length,0)
+  const legacy=structuredClone(owner),name='life-memory/episodic.json',snapshot=JSON.parse(legacy.files[name]);delete snapshot.episodes.find(e=>e.id===imprinted.id).emotionImprint;legacy.files[name]=JSON.stringify(snapshot);legacy.hashes[name]=createHash('sha256').update(JSON.stringify(legacy.files[name])).digest('hex')
+  restoreLifeMemoryBackup(root,legacy);assert.equal(json(root,'episodic.json').episodes.find(e=>e.id===imprinted.id).emotionImprint,1)
+  restoreLifeMemoryBackup(other,legacy);assert.equal(json(other,'episodic.json').episodes.find(e=>e.id===imprinted.id).emotionImprint,undefined)
+  const clock=start+.6*h*1.2*DAY;f.close();f=fixture(root,{at:clock});f.gateway.decay();let rows=json(root,'episodic.json').episodes
+  assert.equal(rows.find(e=>e.id===plain.id).stage,'fuzzy');assert.equal(rows.find(e=>e.id===imprinted.id).stage,'clear')
+  f.clock(start+.6*h*1.7*DAY);f.gateway.decay();rows=json(root,'episodic.json').episodes;assert.equal(rows.find(e=>e.id===imprinted.id).stage,'fuzzy');assert.equal(rows.find(e=>e.id===imprinted.id).emotionImprint,1)
+  f.clock(start+2.6*h*1.7*DAY);f.gateway.decay();rows=json(root,'episodic.json').episodes;assert.equal(rows.find(e=>e.id===imprinted.id).stage,'forgotten');assert.equal(rows.find(e=>e.id===imprinted.id).emotionImprint,undefined)
+  restoreLifeMemoryBackup(root,owner);assert.equal(json(root,'episodic.json').episodes.find(e=>e.id===imprinted.id).emotionImprint,undefined)
+ }finally{f.close();rmSync(root,{recursive:true,force:true});rmSync(other,{recursive:true,force:true})}
 })
