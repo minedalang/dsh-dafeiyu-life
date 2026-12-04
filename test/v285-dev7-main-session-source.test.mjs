@@ -89,12 +89,12 @@ test('production admission and existing bridge lifecycle work without platform l
  const home=mkdtempSync(join(tmpdir(),'dsh-dev7-source-'));let bridge
  try{
   const h=host(),cfg={mainSessionId:'main',masterEnabled:true,mainSessionBridgeEnabled:false};let account={blocked:true,reason:'unbound'},tag='',epoch=0,automaticMemory=true,maintenance=false,revision=1,refreshes=0
-  const deps={createMainSessionSource,cfg,refreshCfg:()=>refreshes++,getSessionIntegration:()=>({mode:'memory-foundation',revision}),sessionIntegration:{getCapabilities:()=>({automaticMemory})},integrationAvailable:()=>true,
-   semanticRuntimeClosing:false,disasterPending:()=>maintenance,migrationPending:()=>false,accountBinding:{status:()=>account,generation:()=>epoch},trustedLifeAccountTag:()=>tag}
+  const deps={createMainSessionSource,createMainSessionRecovery:()=>null,stateDir:home,ctx:{},cfg,refreshCfg:()=>refreshes++,getSessionIntegration:()=>({mode:'memory-foundation',revision}),sessionIntegration:{getCapabilities:()=>({automaticMemory})},integrationAvailable:()=>true,
+   semanticRuntimeClosing:false,disasterPending:()=>maintenance,migrationPending:()=>false,accountBinding:{status:()=>account,generation:()=>epoch,characterId:()=>'test-character'},trustedLifeAccountTag:()=>tag}
   const src=readFileSync(new URL('../index.js',import.meta.url),'utf8').replace(/\r\n/g,'\n')
   const start=src.indexOf('  const mainSessionSource = createMainSessionSource({'),end=src.indexOf('  mainSessionBridge = createMainSessionBridge({',start)
   assert.ok(start>=0&&end>start);assert.match(src.slice(end),/sourceObserver:mainSessionSource/)
-  const source=new Function(...Object.keys(deps),'getBridge',`let mainSessionBridge={boundLiveAgent:()=>getBridge().boundLiveAgent()};${src.slice(start,end)}\nreturn mainSessionSource`)(...Object.values(deps),()=>bridge)
+  const source=new Function(...Object.keys(deps),'getBridge',`let mainSessionRecoveryObserver;let mainSessionBridge={boundLiveAgent:()=>getBridge().boundLiveAgent()};${src.slice(start,end)}\nreturn mainSessionSource`)(...Object.values(deps),()=>bridge)
   bridge=createMainSessionBridge({dataDir:home,agents:{list:()=>[h.agent]},getConfig:()=>cfg,getWatched:()=>[],getComments:()=>({rows:[]}),sourceObserver:source})
   bridge.start();h.begin();h.user();h.step();h.assistant();h.end('completed')
   assert.equal(source.latestSources()[0].accountTag,'');assert.equal(bridge.status().sourceObservation.users,1);assert.equal(bridge.sessionDirectory().sourceObservation,undefined)
@@ -389,8 +389,8 @@ test('dev.10 master pause retains untouched completed refs only, resumes same Se
  let modelCalls=0,writes=0,reads=0
  const project=h.session.deriveMessages;h.session.deriveMessages=()=>{reads++;return project()}
  p.allowed=false;p.pausedByMaster=true;source.refresh()
- assert.equal(source.status().phase,'paused');assert.equal(source.status().suspendedCompletedTurns,1);assert.equal(source.nextPendingTurn(),null);assert.equal(h.listeners.get('session/event').size,0);assert.equal(reads,0)
- appendConversation(h,rows,'while-off');source.refresh();assert.equal(source.status().suspendedCompletedTurns,1)
+ assert.equal(source.status().phase,'paused');assert.equal(source.status().suspendedCompletedTurns,1);assert.equal(source.status().gapDetected,false);assert.equal(source.nextPendingTurn(),null);assert.equal(h.listeners.get('session/event').size,0);assert.equal(reads,0)
+ appendConversation(h,rows,'while-off');assert.equal(source.status().gapDetected,true);source.refresh();assert.equal(source.status().suspendedCompletedTurns,1);assert.equal(source.status().gapDetected,true);assert.equal(reads,0)
  h.session.deriveMessages=()=>{reads++;return rows}
  const consumer=createMainSessionExperienceConsumer({source,invokeModel:async prompt=>{modelCalls++;assert.doesNotMatch(prompt,/while-off/);return JSON.stringify({experiences:[{kind:'mutual',text:autoSummary,evidence:ids}]})},remember:async input=>{writes++;assert.equal(input.source.messageId,'owner-before-pause');assert.equal(input.isCurrent(),true);return {admitted:true}}})
  assert.equal((await consumer.tick()).skipped,'no-new-turn');assert.equal(modelCalls,0);assert.equal(reads,0)
@@ -473,6 +473,25 @@ test('dev.10 single-turn empty decision cannot report settled observation if the
   const consumer=createMainSessionExperienceConsumer({source,groupPendingTurns:true,invokeModel:async()=>{calls++;if(change==='edited')rows[0].content=[{type:'text',text:'changed owner text'}];if(change==='missing')rows.shift();return '{"experiences":[]}'},remember:()=>assert.fail('empty decision never writes')})
   try{
    const result=await consumer.tick();assert.equal(result.ok,change==='unchanged',change);assert.equal(source.status().noMemoryCompletedTurns,change==='unchanged'?1:0);assert.equal(source.status().unsettledCompletedTurns,change==='unchanged'?0:1);assert.equal(calls,1)
+  }finally{source.stop()}
+ }
+})
+
+
+test('dev.10 paused observation preserves a known gap and unfinished turn without reading history or marking settlement',()=>{
+ for(const scenario of ['existing-gap','incomplete-turn']){
+  const {h,p,source}=fixture()
+  try{
+   h.session.deriveMessages=()=>assert.fail('pause must not read history')
+   if(scenario==='existing-gap'){h.session.seq++;source.refresh()}else{h.begin();h.user()}
+   p.allowed=false;p.pausedByMaster=true;source.refresh()
+   assert.equal(source.status().gapDetected,true,scenario)
+   source.refresh();assert.equal(source.status().gapDetected,true,scenario)
+   assert.equal(source.status().settlement,'not-implemented')
+   assert.equal(source.status().pendingCompletedTurns,0)
+   p.allowed=true;p.pausedByMaster=false;source.refresh()
+   assert.equal(source.status().gapDetected,true,scenario)
+   assert.equal(source.nextPendingTurn(),null)
   }finally{source.stop()}
  }
 })

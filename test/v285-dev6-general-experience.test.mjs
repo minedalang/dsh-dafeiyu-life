@@ -242,7 +242,8 @@ test('production remember routes new experiences to the real fading store withou
  const root=temp(),f=fixture(root,{at:Date.now()});let memory,turn=0
  const tools=new Map(),listeners=new Map(),agent={id:'main',sessionId:'main',session:{snapshotEvents:()=>[]},ctx:{on(name,fn){listeners.set(name,fn);return ()=>listeners.delete(name)},systemPrompt:{section(){return ()=>{}},context(){return ()=>{}}},tools:{register(spec){tools.set(spec.name,spec);return ()=>tools.delete(spec.name)}}}}
  const host=readFileSync(new URL('../index.js',import.meta.url),'utf8'),expression=host.slice(host.indexOf('writeSelfExperience:')+'writeSelfExperience:'.length,host.indexOf('    getSelfExperienceRecall:',host.indexOf('writeSelfExperience:'))).trim().replace(/,$/,'')
- const adapter=new Function('refreshCfg','accountBinding','trustedLifeAccountTag','lifeMemoryCoordinator','integrationAvailable','return ('+expression+')')(()=>{}, {status:()=>({blocked:false,reason:'ready'})},()=>A,f.coordinator,()=>true)
+ const fences=[]
+ const adapter=new Function('refreshCfg','accountBinding','trustedLifeAccountTag','lifeMemoryCoordinator','integrationAvailable','mainSessionRecoveryObserver','return ('+expression+')')(()=>{}, {status:()=>({blocked:false,reason:'ready'})},()=>A,f.coordinator,()=>true,{guardExplicitExperience:source=>{fences.push(source);return true}})
  const claim=id=>{const message={id,role:'user',source:{kind:'user'},content:'今天可以聊聊你的学习经历并自行记录'};listeners.get('agent/inbox/inserted')?.({message});listeners.get('agent/inbox/claimed')?.({message,turn:++turn})}
  try{
   memory=createLongTermMemory({dataDir:root,dshHome:root,agents:{get:id=>id==='main'?agent:null,list:()=>[agent]},getConfig:()=>({mainSessionId:'main',mainSessionMemoryEnabled:true,mainSessionMemoryDailyQuota:1}),defineTool:x=>x,captureRecallObservation:()=>({accountTag:A,epoch:0}),writeSelfExperience:adapter,logger:{warn(){}}});memory.start()
@@ -253,7 +254,7 @@ test('production remember routes new experiences to the real fading store withou
   assert.equal(json(root,'episodic.json').episodes[0].sourceIdentity,mainSessionSourceIdentity(A,'main','message-one'))
   const automaticSource={kind:'user',sessionId:'main',messageId:'message-one',time:Date.now(),revision:0,accountTag:A,epoch:0}
   const autoInput={source:automaticSource,sourceText:'今天可以聊聊你的学习经历并自行记录',proposal:{memory_kind:proposal.memory_kind,text:proposal.text,tags:proposal.tags,importance:proposal.importance},isCurrent:()=>true}
-  const automatic=await memory.rememberCompletedExperience(autoInput);assert.equal(automatic.admitted,true,JSON.stringify(automatic));assert.equal(automatic.id,first.id);assert.equal(automatic.duplicate,true);assert.equal(generic(f).length,1)
+  const automatic=await memory.rememberCompletedExperience(autoInput);assert.deepEqual(fences,[{sessionId:'main',messageId:'message-one'},{sessionId:'main',messageId:'message-one'}]);assert.equal(automatic.admitted,true,JSON.stringify(automatic));assert.equal(automatic.id,first.id);assert.equal(automatic.duplicate,true);assert.equal(generic(f).length,1)
   assert.equal((await memory.rememberCompletedExperience({...autoInput,source:{...automaticSource,epoch:1}})).ok,false)
   assert.equal((await memory.rememberCompletedExperience({...autoInput,isCurrent:()=>false})).ok,false)
   assert.equal((await remember.execute({...proposal,text:'学习笔记'.repeat(70)},exec)).ok,false)
@@ -375,5 +376,34 @@ test('dev.10 source identity survives outbox compensation, restart and fading wi
   assert.deepEqual(generic(f),[])
   const empty=json(root,'episodic.json');empty.episodes=[];writeFileSync(file(root,'episodic.json'),JSON.stringify(empty))
   assert.equal(f.gateway.inspectMainSessionSource({...source,accountTag:A}).coverage,'unknown')
+ }finally{f.close();rmSync(root,{recursive:true,force:true})}
+})
+
+
+test('persisted source provenance is used for live exact owner candidates alongside legacy rows',async()=>{
+ const root=temp(),f=fixture(root),source={sessionId:'owner-main',messageId:'owner-message'},ref={...source,kind:'user',accountTag:A,seq:27,time:start}
+ const first='我整理了星空观测笔记并获得新的学习认识。',second='我同时创作了一份独立的星空观测插画草稿。'
+ const add=(kind,summary,where,modern=true)=>f.coordinator.recordExperience(input(kind,{eventId:mainSessionExperienceEventId(where.sessionId,where.messageId,kind,summary),semanticSummary:summary,...(modern?{mainSessionSource:where}:{})}))
+ try{
+  assert.equal((await add('learning',first,source)).ok,true)
+  assert.equal((await add('creation',second,source)).ok,true)
+  assert.equal((await add('learning',first,{...source,messageId:'different'})).ok,true)
+  assert.equal((await add('learning',first,{...source,sessionId:'legacy'},false)).ok,true)
+  const read=(refs=[ref])=>f.gateway.sameSourceExperienceCandidates({accountTag:A,sources:refs})
+  assert.deepEqual(new Set(read().map(x=>x.summary)),new Set([first,second]))
+  assert.ok(read().every(x=>x.sourceSeqs.length===1&&x.sourceSeqs[0]==='27'))
+  assert.doesNotMatch(JSON.stringify(read()),/owner-main|owner-message|sourceIdentity/)
+  assert.equal(read([{...ref,sessionId:'legacy'}]).length,1)
+  assert.deepEqual(read([{...ref,time:0}]),[])
+  assert.deepEqual(read([{...ref,accountTag:B}]),[])
+  f.scope(B);assert.deepEqual(read(),[]);f.scope(A)
+  // A current row with provenance is not re-attributed to a different
+  // source simply because a legacy summary-based key matches.
+  const doc=json(root,'episodic.json'),row=doc.episodes.find(e=>e.memoryKind==='learning'&&e.sourceIdentity===mainSessionSourceIdentity(A,source.sessionId,source.messageId))
+  row.sourceIdentity=mainSessionSourceIdentity(A,source.sessionId,'different')
+  writeFileSync(file(root,'episodic.json'),JSON.stringify(doc))
+  assert.deepEqual(read().map(x=>x.summary),[second])
+  assert.equal(read([{...ref,messageId:'different'}]).length,1)
+  f.clock(start+90*DAY);assert.deepEqual(read(),[])
  }finally{f.close();rmSync(root,{recursive:true,force:true})}
 })

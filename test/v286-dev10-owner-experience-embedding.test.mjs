@@ -86,3 +86,12 @@ test('explicit experience recall revalidates live stage, summary, kind and scope
  for(const next of ['fade','delete','summary','kind','offline','disabled','scope']){mode=next;live={...row};active=true;enabled=true;assert.deepEqual(await recall(),next==='scope'?[]:[lexical])}
  active=true;enabled=false;const before=calls;assert.deepEqual(await recall(),[lexical]);assert.equal(calls,before)
 })
+
+
+test('explicit recall keeps lexical results when embedding is disabled during final corpus revalidation',async()=>{
+ const semantic={id:'e-'+'a'.repeat(18),kind:'experience',memoryKind:'learning',stage:'clear',summary:'语义结果'}
+ const lexical={...semantic,id:'e-'+'b'.repeat(18),summary:'文本回退'}
+ let enabled=true
+ const result=await rankOwnerExperienceRecall({index:{status:()=>({ready:true}),search:async()=>({ready:true,items:[{id:'episode:'+semantic.id}]})},query:'学习',limit:2,recall:()=>[lexical],isCurrent:()=>true,isEmbeddingEnabled:()=>enabled,getCorpus:ids=>{if(ids)enabled=false;return [semantic]}})
+ assert.deepEqual(result,[lexical])
+})
