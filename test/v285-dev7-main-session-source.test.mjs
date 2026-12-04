@@ -153,7 +153,7 @@ test('dev.9 consumer reads a real observed turn and carries original self-experi
   calls++;assert.equal(limit,1700);assert.match(prompt,/星空观测/);assert.doesNotMatch(prompt,/sensitive-host-id|PRIVATE-RESULT|HIDDEN-REASONING|PRIVATE-ARGS/)
   return JSON.stringify({experiences:[{kind:'mutual',text:autoSummary,evidence:ids,memory_kind:'learning',importance:.7,tags:['星空']}]})
  },remember:async input=>{assert.equal(input.isCurrent(),true);saved.push(input);return {admitted:true}}})
- assert.deepEqual(await consumer.tick(),{ok:true,admitted:1,duplicates:0,empty:false});assert.equal(saved[0].source.messageId,'sensitive-host-id-human');assert.deepEqual(saved[0].proposal,{memory_kind:'learning',text:autoSummary,importance:.7,tags:['星空']});assert.equal(saved[0].source.kind,'user')
+ assert.deepEqual(await consumer.tick(),{ok:true,admitted:1,duplicates:0,persistence:{saved:0,queued:0,unconfirmed:1},empty:false});assert.equal(saved[0].source.messageId,'sensitive-host-id-human');assert.deepEqual(saved[0].proposal,{memory_kind:'learning',text:autoSummary,importance:.7,tags:['星空']});assert.equal(saved[0].source.kind,'user')
  assert.equal((await consumer.tick()).skipped,'no-new-turn');assert.equal(calls,1);assert.equal(source.status().admittedCompletedTurns,1);source.stop()
 })
 test('dev.9 empty result is a valid autonomous decision, invalid evidence and stale model output never write',async()=>{
@@ -189,7 +189,7 @@ test('dev.9 sensitive or over-envelope turn never calls the configured model',as
  const consumer=createMainSessionExperienceConsumer({source,invokeModel:async()=>{calls++;return JSON.stringify({experiences:[{kind:'mutual',text:autoSummary,evidence:ids,memory_kind:'learning',importance:.7,tags:['星空']}]})},remember:input=>memory.rememberCompletedExperience(input),logger})
  const worker=createPrivateConversationExperiences({dataDir:root,getAccountTag:()=>p.accountTag,getAccountEpoch:()=>p.epoch,getSessionIntegration:integration,now:clock,getConfig:config,invokeModel:()=>assert.fail('no DM batch'),recordEvents:()=>assert.fail('no DM batch'),onIdle:()=>consumer.tick(),logger})
  try{
-  const result=await worker.tick();assert.equal(result.mainSession?.admitted,1,JSON.stringify(result));assert.equal(calls,1)
+  const result=await worker.tick();assert.equal(result.mainSession?.admitted,1,JSON.stringify(result));assert.equal(calls,1);assert.deepEqual(result.mainSession.persistence,{saved:1,queued:0,unconfirmed:0})
   const episodes=JSON.parse(readFileSync(join(root,'life-memory','episodic.json'),'utf8')).episodes
   assert.equal(episodes.length,1);assert.equal(episodes[0].visibility,'private-session');assert.equal(episodes[0].accountTag,p.accountTag);assert.deepEqual(episodes[0].tags,['星空'])
   assert.equal(episodes[0].sourceIdentity,mainSessionSourceIdentity(p.accountTag,'main','sensitive-host-id-human'))
@@ -263,7 +263,7 @@ test('dev.9 independent main Session uses the same source queue and real private
   onIndependentIdle:isCurrent=>consumer.tick({isCurrent,invokeModel:async()=>{calls++;return JSON.stringify({experiences:[{kind:'mutual',text:autoSummary,evidence:ids,memory_kind:'learning',importance:.7,tags:['星空']}]})}}),logger})
  try{
   allow=false;assert.equal((await worker.tick()).skipped,'session-integration-paused');assert.equal(source.status().pendingCompletedTurns,1);assert.equal(calls,0)
-  allow=true;const result=await worker.tick();assert.equal(result.mainSession?.admitted,1,JSON.stringify(result));assert.equal(calls,1)
+  allow=true;const result=await worker.tick();assert.equal(result.mainSession?.admitted,1,JSON.stringify(result));assert.equal(calls,1);assert.deepEqual(result.mainSession.persistence,{saved:1,queued:0,unconfirmed:0})
   const episodes=JSON.parse(readFileSync(join(root,'life-memory','episodic.json'),'utf8')).episodes
   assert.equal(episodes.length,1);assert.equal(episodes[0].visibility,'private-session');assert.equal(episodes[0].accountTag,'');assert.deepEqual(episodes[0].tags,['星空'])
   assert.equal(source.status().pendingCompletedTurns,0);assert.equal((await worker.tick()).mainSession.skipped,'no-new-turn')
@@ -287,7 +287,7 @@ test('dev.9 reports known duplicate receipts separately from independently admit
   const entry={kind:'mutual',text:autoSummary,evidence:ids}
   return JSON.stringify({experiences:calls===1?[entry,entry]:[entry]})
  },remember:async({source:owner})=>{const duplicate=seen.has(owner.messageId);seen.add(owner.messageId);return {admitted:true,duplicate}}})
- try{assert.deepEqual(await consumer.tick(),{ok:true,admitted:2,duplicates:1,empty:false});assert.deepEqual(await consumer.tick(),{ok:true,admitted:1,duplicates:0,empty:false});assert.equal(seen.size,2)}finally{source.stop()}
+ try{assert.deepEqual(await consumer.tick(),{ok:true,admitted:2,duplicates:1,persistence:{saved:0,queued:0,unconfirmed:1},empty:false});assert.deepEqual(await consumer.tick(),{ok:true,admitted:1,duplicates:0,persistence:{saved:0,queued:0,unconfirmed:1},empty:false});assert.equal(seen.size,2)}finally{source.stop()}
 })
 
 
@@ -353,7 +353,7 @@ test('dev.9 actual same-source candidate from an earlier autonomous write is reu
    calls++;assert.equal(limit,1700);assert.match(prompt,/<existing_experiences>/);assert.ok(prompt.includes(candidates[0].id));assert.doesNotMatch(prompt,/sensitive-host-id/)
    return JSON.stringify({experiences:[{kind:'mutual',memory_kind:'learning',text:'我和主人交流了星空观测的学习方法，对这个话题有了新认识。',evidence:ids,duplicate_of:candidates[0].id}]})
   },remember:input=>{writes++;return memory.rememberCompletedExperience(input)},logger})
-  assert.deepEqual(await consumer.tick(),{ok:true,admitted:1,duplicates:1,empty:false});assert.equal(calls,1);assert.equal(writes,0)
+  assert.deepEqual(await consumer.tick(),{ok:true,admitted:1,duplicates:1,persistence:{saved:0,queued:0,unconfirmed:0},empty:false});assert.equal(calls,1);assert.equal(writes,0)
   assert.deepEqual(JSON.parse(readFileSync(join(root,'life-memory','episodic.json'),'utf8')).episodes,[original])
   assert.equal(source.status().admittedCompletedTurns,1)
  }finally{source.stop();memory.stop();coordinator.stop();gateway.close();rmSync(root,{recursive:true,force:true})}

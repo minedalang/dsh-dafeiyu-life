@@ -11695,6 +11695,11 @@ logger:{warn:m=>log('社交意图：'+m)}
     if (req.method === 'GET' && path === '/api/bili-duty/life-memory/status') {
       return sendJson(res,200,lifeMemory?.status()||{ok:false,error:'记忆网关尚未就绪'})
     }
+    // Owner management projection only. The existing authenticated local
+    // management route is the caller; do not expand the shared model pool.
+    const managementExperienceScope=()=>platformReady()&&cfg.mainSessionMemoryEnabled===true&&!accountBinding.status().blocked?trustedLifeAccountTag():''
+    const managementGeneralExperiences=(query,scope,limit=12)=>scope&&scope===managementExperienceScope()?
+      lifeMemory?.recall({query,domain:'main-session',role:'owner',kinds:['experience'],maxItems:limit,maxChars:3000,reinforce:false})||[]:[]
     if (req.method === 'GET' && path === '/api/bili-duty/main-session/history') {
       const q=String(url.searchParams.get('q')||'').trim().slice(0,120)
       const limit=Math.max(1,Math.min(50,Number(url.searchParams.get('limit'))||20))
@@ -11703,8 +11708,10 @@ logger:{warn:m=>log('社交意图：'+m)}
       // Both categories come ONLY from fading episodes, never the archive.
       const video=lifeMemory?.recall({query:q,domain:'main-session',kinds:['watch'],maxItems:Math.min(12,limit),maxChars:3000})||[]
       const interactions=lifeMemory?.recall({query:q,domain:'main-session',kinds:['comment','social'],maxItems:Math.min(12,Math.max(1,limit-video.length)),maxChars:3000})||[]
-      const rows=[...video,...interactions].sort((a,b)=>Date.parse(b.at||'')-Date.parse(a.at||'')||0).slice(0,limit)
-      return sendJson(res,200,{ok:true,rows,counts:{video:video.length,interactions:interactions.length},note:'仅展示目前还记得的入选视频与互动经历；不检索永久档案。'})
+      const experiences=managementGeneralExperiences(q,managementExperienceScope(),Math.min(12,limit))
+      const rows=[...video,...interactions,...experiences].sort((a,b)=>(Date.parse(b.at||'')||0)-(Date.parse(a.at||'')||0)).slice(0,limit)
+      res.setHeader?.('Cache-Control','private, no-store')
+      return sendJson(res,200,{ok:true,rows,counts:{video:video.length,interactions:interactions.length,experiences:experiences.length},note:'仅展示目前还记得的入选视频、互动与当前账号通用经历；不检索永久档案。'})
     }
     if (req.method === 'POST' && path === '/api/bili-duty/main-session/test') {
       try { return sendJson(res,200,await mainSessionBridge.test()) }
@@ -12256,8 +12263,15 @@ logger:{warn:m=>log('社交意图：'+m)}
       const body=await readBody(req)
       const query=String(body?.query||'').slice(0,180)
       if(!query.trim())return sendJson(res,400,{ok:false,error:'请输入记忆检索主题'})
+      const scope=managementExperienceScope(),epoch=accountBinding.generation()
       const r=await memoryRetriever.retrieve(query,'manual',{includeSelf:true})
-      return sendJson(res,200,{ok:true,...r,diagnostic:memoryRetriever.status()})
+      // Read private experiences only after asynchronous legacy retrieval. Recheck
+      // the captured account generation; do not submit these summaries to that model.
+      refreshCfg()
+      if(scope&&(scope!==managementExperienceScope()||epoch!==accountBinding.generation()))return sendJson(res,409,{ok:false,error:'账号或记忆状态已改变，请重新搜索'})
+      const ownerExperiences=managementGeneralExperiences(query,scope)
+      res.setHeader?.('Cache-Control','private, no-store')
+      return sendJson(res,200,{ok:true,...r,ownerExperiences,diagnostic:memoryRetriever.status()})
     }
     if (req.method === 'POST' && path === '/api/bili-duty/main-session/memory/add') {
       const body=await readBody(req)
