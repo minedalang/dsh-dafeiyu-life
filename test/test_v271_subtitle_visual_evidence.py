@@ -153,6 +153,7 @@ class EvidenceTests(unittest.TestCase):
             async def get_subtitle(self, cid):
                 return {'subtitles': [{'lan': 'zh', 'subtitle_url': 'https://example.invalid/sub.json'}]}
         class Response:
+            status = 200
             async def __aenter__(self): return self
             async def __aexit__(self, *args): return False
             async def json(self): return {'body': [{'content': '字幕 by X'}]}
@@ -160,8 +161,10 @@ class EvidenceTests(unittest.TestCase):
             async def __aenter__(self): return self
             async def __aexit__(self, *args): return False
             def get(self, _url): return Response()
+        observed = []
         ns.update({'video': SimpleNamespace(Video=lambda **_kw: Video()),
                    'get_cred': lambda: object(), 'os': os, 're': __import__('re'),
+                   'begin_media_http_observation': lambda kind: lambda **result: observed.append((kind, result)),
                    '_remember_video_context': lambda *args: saved.append(args)})
         exec(compile(ast.Module(body=[node], type_ignores=[]), str(TOOLS / 'mcp_server.py'), 'exec'), ns)
         with patch.dict(sys.modules, {'aiohttp': SimpleNamespace(ClientSession=Session)}):
@@ -169,6 +172,7 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(result['subtitle_evidence'], 'none')
         self.assertEqual(result['visual_fallback'], 'not_attempted')
         self.assertEqual(saved, [])
+        self.assertEqual(observed, [('subtitle', {'status': 200})])
 
     def test_production_wiring_and_explicit_permission_remain(self):
         source = (TOOLS / 'mcp_server.py').read_text(encoding='utf8')

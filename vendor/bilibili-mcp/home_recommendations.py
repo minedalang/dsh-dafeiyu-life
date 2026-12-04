@@ -10,6 +10,7 @@ import re
 import time
 from urllib.parse import urlencode, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.error import HTTPError
 
 _API = 'https://api.bilibili.com'
 _UA = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
@@ -42,11 +43,27 @@ def _api_get(path, params, sessdata):
         'Cookie': 'SESSDATA=' + cookie,
     })
     opener = build_opener(_NoRedirect())
-    with opener.open(req, timeout=10) as resp:
-        data = resp.read(1_048_577)
-    if len(data) > 1_048_576:
-        raise ValueError('response too large')
-    obj = json.loads(data)
+    # Optional telemetry is independent of the original request and fallback.
+    try:
+        from shared_read_budget import begin_home_http_observation
+        finish = begin_home_http_observation(path)
+    except Exception:
+        finish = lambda **kwargs: None
+    status = None
+    code = None
+    try:
+        with opener.open(req, timeout=10) as resp:
+            status = getattr(resp, 'status', None)
+            data = resp.read(1_048_577)
+        if len(data) > 1_048_576:
+            raise ValueError('response too large')
+        obj = json.loads(data)
+        if isinstance(obj, dict): code = obj.get('code')
+    except HTTPError as error:
+        status = error.code
+        raise
+    finally:
+        finish(status=status, code=code)
     if not isinstance(obj, dict) or obj.get('code') != 0:
         raise ValueError('API rejected the request')
     return obj.get('data')

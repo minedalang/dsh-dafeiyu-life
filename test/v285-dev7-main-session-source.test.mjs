@@ -150,8 +150,8 @@ test('dev.9 consumer reads a real observed turn and carries original self-experi
   calls++;assert.equal(limit,1700);assert.match(prompt,/星空观测/);assert.doesNotMatch(prompt,/sensitive-host-id|PRIVATE-RESULT|HIDDEN-REASONING|PRIVATE-ARGS/)
   return JSON.stringify({experiences:[{kind:'mutual',text:autoSummary,evidence:ids,memory_kind:'learning',importance:.7,tags:['星空']}]})
  },remember:async input=>{assert.equal(input.isCurrent(),true);saved.push(input);return {admitted:true}}})
- assert.deepEqual(await consumer.tick(),{ok:true,admitted:1,empty:false});assert.equal(saved[0].source.messageId,'sensitive-host-id-human');assert.deepEqual(saved[0].proposal,{memory_kind:'learning',text:autoSummary,importance:.7,tags:['星空']});assert.equal(saved[0].source.kind,'user')
- assert.equal((await consumer.tick()).skipped,'no-new-turn');assert.equal(calls,1);source.stop()
+ assert.deepEqual(await consumer.tick(),{ok:true,admitted:1,duplicates:0,empty:false});assert.equal(saved[0].source.messageId,'sensitive-host-id-human');assert.deepEqual(saved[0].proposal,{memory_kind:'learning',text:autoSummary,importance:.7,tags:['星空']});assert.equal(saved[0].source.kind,'user')
+ assert.equal((await consumer.tick()).skipped,'no-new-turn');assert.equal(calls,1);assert.equal(source.status().admittedCompletedTurns,1);source.stop()
 })
 test('dev.9 empty result is a valid autonomous decision, invalid evidence and stale model output never write',async()=>{
  for(const scenario of ['empty','wrong-evidence','oversize-summary','account-ABA','gap','unavailable']){
@@ -270,4 +270,111 @@ test('dev.9 independent readiness revoked during model prevents the write even w
  const consumer=createMainSessionExperienceConsumer({source,invokeModel:()=>assert.fail('platform model forbidden'),remember:()=>assert.fail('stale independent write'),logger:{warn(){}}})
  const result=await consumer.tick({isCurrent:()=>allowed,invokeModel:async()=>{allowed=false;return JSON.stringify({experiences:[{kind:'mutual',text:autoSummary,evidence:ids}]})}})
  assert.equal(result.ok,false);source.stop()
+})
+
+// Mainline: distinguish actual repeated source receipts from separate events;
+// no text-similarity or new identity rule is introduced.
+test('dev.9 reports known duplicate receipts separately from independently admitted experiences',async()=>{
+ const {h,source}=fixture(),rows=[],first=appendConversation(h,rows,'one'),second=appendConversation(h,rows,'two');let calls=0
+ const seen=new Set()
+ const consumer=createMainSessionExperienceConsumer({source,invokeModel:async()=>{
+  const ids=calls++===0?first:second
+  const entry={kind:'mutual',text:autoSummary,evidence:ids}
+  return JSON.stringify({experiences:calls===1?[entry,entry]:[entry]})
+ },remember:async({source:owner})=>{const duplicate=seen.has(owner.messageId);seen.add(owner.messageId);return {admitted:true,duplicate}}})
+ try{assert.deepEqual(await consumer.tick(),{ok:true,admitted:2,duplicates:1,empty:false});assert.deepEqual(await consumer.tick(),{ok:true,admitted:1,duplicates:0,empty:false});assert.equal(seen.size,2)}finally{source.stop()}
+})
+
+
+test('dev.9 observed queue removal is distinct from explicit empty decisions and complete admission',async()=>{
+ const {h,source}=fixture(),rows=[],ids=[appendConversation(h,rows,'partial'),appendConversation(h,rows,'empty'),appendConversation(h,rows,'success')];let models=0,writes=0
+ const consumer=createMainSessionExperienceConsumer({source,invokeModel:async()=>{
+  const n=models++,entry={kind:'mutual',text:autoSummary,evidence:ids[n]}
+  return JSON.stringify({experiences:n===0?[entry,{...entry,text:'我和主人继续讨论如何记录观察星空的真实经历。'}]:n===1?[]:[entry]})
+ },remember:async()=>{writes++;return writes===2?{admitted:'unknown'}:{admitted:true,duplicate:writes===3}}})
+ try{
+  const partial=await consumer.tick();assert.equal(partial.ok,false);assert.equal(partial.reason,'experience-not-admitted');assert.equal(partial.admitted,1)
+  assert.equal(source.status().unsettledCompletedTurns,1);assert.equal(source.status().admittedCompletedTurns,0);assert.equal(source.status().pendingCompletedTurns,2)
+  assert.equal((await consumer.tick()).empty,true);assert.equal(source.status().noMemoryCompletedTurns,1)
+  assert.equal((await consumer.tick()).duplicates,1);assert.equal(source.status().admittedCompletedTurns,1);assert.equal(source.status().pendingCompletedTurns,0);assert.equal(source.status().settlement,'not-implemented');assert.equal(models,3);assert.equal(writes,3)
+  assert.doesNotMatch(JSON.stringify(source.status()),/owner-partial|星空/);source.stop();assert.equal(source.status().unsettledCompletedTurns,0)
+ }finally{source.stop()}
+})
+
+test('dev.9 loss of exact source or model failure cannot be counted as a no-memory decision',async()=>{
+ const {h,source}=fixture(),rows=[];appendConversation(h,rows,'missing');appendConversation(h,rows,'failure');let calls=0
+ const consumer=createMainSessionExperienceConsumer({source,invokeModel:async()=>{calls++;throw Error('private-model-error')},remember:()=>assert.fail('must not write'),logger:{warn(){}}})
+ try{h.session.deriveMessages=()=>{throw Error('unavailable')};assert.equal((await consumer.tick()).reason,'host-read-unavailable');assert.equal(source.status().unsettledCompletedTurns,0);assert.equal(source.status().pendingCompletedTurns,2)
+  h.session.deriveMessages=()=>rows.slice(2);assert.equal((await consumer.tick()).reason,'source-unavailable');assert.equal(source.status().unsettledCompletedTurns,1);assert.equal((await consumer.tick()).ok,false);assert.equal(source.status().unsettledCompletedTurns,2);assert.equal(source.status().noMemoryCompletedTurns,0);assert.equal(source.status().admittedCompletedTurns,0);assert.equal(calls,1)
+ }finally{source.stop()}
+})
+
+test('dev.9 grouped production consumer uses one semantic decision with exact evidence from two turns; appended turn stays pending',async()=>{
+ const {h,source}=fixture(),rows=[],first=appendConversation(h,rows,'group-one'),second=appendConversation(h,rows,'group-two'),saved=[]
+ const consumer=createMainSessionExperienceConsumer({source,groupPendingTurns:true,invokeModel:async prompt=>{
+  const input=JSON.parse(prompt.match(/<conversation_data>(\[.*?\])<\/conversation_data>/s)[1]);assert.deepEqual(input.map(x=>x.id),[...first,...second]);assert.equal(new Set(input.map(x=>x.turnSource)).size,2)
+  appendConversation(h,rows,'new');return JSON.stringify({groupComplete:true,experiences:[{kind:'mutual',text:autoSummary,evidence:[...first,...second]}]})
+ },remember:async input=>{assert.equal(input.isCurrent(),true);saved.push(input.source.messageId);return {admitted:true}}})
+ try{assert.equal((await consumer.tick()).admitted,1);assert.deepEqual(saved,['owner-group-two']);assert.equal(source.status().admittedCompletedTurns,2);assert.equal(source.status().pendingCompletedTurns,1)}finally{source.stop()}
+})
+test('dev.9 incomplete grouped decision keeps all references; next existing tick falls back to one turn',async()=>{
+ const {h,source}=fixture(),rows=[],first=appendConversation(h,rows,'defer-one');appendConversation(h,rows,'defer-two');let calls=0,writes=0
+ const consumer=createMainSessionExperienceConsumer({source,groupPendingTurns:true,invokeModel:async prompt=>{calls++;if(calls===1)return '{"groupComplete":false,"experiences":[]}';assert.doesNotMatch(prompt,/defer-two/);return JSON.stringify({experiences:[{kind:'mutual',text:autoSummary,evidence:first}]})},remember:async()=>{writes++;return {admitted:true}}})
+ try{assert.equal((await consumer.tick()).reason,'group-incomplete');assert.equal(source.status().pendingCompletedTurns,2);assert.equal(source.status().unsettledCompletedTurns,0);assert.equal((await consumer.tick()).admitted,1);assert.equal(source.status().pendingCompletedTurns,1);assert.equal(writes,1)}finally{source.stop()}
+})
+test('dev.9 grouped empty decision cannot settle changed exact source',async()=>{
+ const {h,source}=fixture(),rows=[];appendConversation(h,rows,'edit-one');appendConversation(h,rows,'edit-two')
+ const consumer=createMainSessionExperienceConsumer({source,groupPendingTurns:true,invokeModel:async()=>{rows[2].content=[{type:'text',text:'changed owner message'}];return '{"groupComplete":true,"experiences":[]}'},remember:()=>assert.fail('no write')})
+ try{assert.equal((await consumer.tick()).reason,'source-changed');assert.equal(source.status().noMemoryCompletedTurns,0);assert.equal(source.status().unsettledCompletedTurns,2)}finally{source.stop()}
+})
+
+test('dev.9 actual same-source candidate from an earlier autonomous write is reused by the existing model without a new episode or reinforcement',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'dsh-dev9-existing-')), {h,p,source,sources}=fixture(),ids=observedConversation(h),logger={warn(){},info(){}}
+ const config=()=>({mainSessionId:'main',mainSessionMemoryEnabled:true}),integration=()=>({mode:'autonomous-life',revision:p.revision}),clock=()=>stamp+1000
+ const gateway=createLifeMemoryGateway({dataDir:root,getAccountTag:()=>p.accountTag,now:clock,getConfig:config,logger})
+ const coordinator=createLifeMemoryCoordinator({dataDir:root,getAccountTag:()=>p.accountTag,getAccountEpoch:()=>p.epoch,now:clock,memoryGateway:gateway,lifeReflection:{addEvents:()=>assert.fail('private experience not public reflection')},logger})
+ const memory=createLongTermMemory({dataDir:root,dshHome:root,getConfig:config,getSessionIntegration:integration,defineTool:x=>x,captureRecallObservation:()=>({accountTag:p.accountTag,epoch:p.epoch}),writeSelfExperience:(input,isCurrent)=>coordinator.recordExperience(input,isCurrent),logger})
+ const owner=sources.find(x=>x.kind==='user'),proposal={memory_kind:'learning',text:autoSummary}
+ let calls=0,writes=0
+ try{
+  // Use the real reviewed writer shared with live dafeiyu_remember, not an
+  // invented ID, archive, or unrelated search candidate.
+  assert.equal((await memory.rememberCompletedExperience({source:owner,sourceText:'主人分享星空观测想法',proposal,isCurrent:()=>true})).ok,true)
+  const candidates=gateway.sameSourceExperienceCandidates({accountTag:p.accountTag,sources:[owner]})
+  assert.equal(candidates.length,1);assert.deepEqual(candidates[0].sourceSeqs,[ids[0]])
+  assert.equal(candidates[0].summary,autoSummary)
+  const original=JSON.parse(readFileSync(join(root,'life-memory','episodic.json'),'utf8')).episodes[0]
+  const consumer=createMainSessionExperienceConsumer({source,lookupExisting:refs=>gateway.sameSourceExperienceCandidates({accountTag:p.accountTag,sources:refs}),invokeModel:async(prompt,limit)=>{
+   calls++;assert.equal(limit,1700);assert.match(prompt,/<existing_experiences>/);assert.ok(prompt.includes(candidates[0].id));assert.doesNotMatch(prompt,/sensitive-host-id/)
+   return JSON.stringify({experiences:[{kind:'mutual',memory_kind:'learning',text:'我和主人交流了星空观测的学习方法，对这个话题有了新认识。',evidence:ids,duplicate_of:candidates[0].id}]})
+  },remember:input=>{writes++;return memory.rememberCompletedExperience(input)},logger})
+  assert.deepEqual(await consumer.tick(),{ok:true,admitted:1,duplicates:1,empty:false});assert.equal(calls,1);assert.equal(writes,0)
+  assert.deepEqual(JSON.parse(readFileSync(join(root,'life-memory','episodic.json'),'utf8')).episodes,[original])
+  assert.equal(source.status().admittedCompletedTurns,1)
+ }finally{source.stop();memory.stop();coordinator.stop();gateway.close();rmSync(root,{recursive:true,force:true})}
+})
+
+test('dev.9 duplicate model choices require a current exact source candidate and matching kind; new experiences are not silently merged',async()=>{
+ for(const scenario of ['unknown','wrong-source','wrong-kind','stale','new']){
+  const {h,source}=fixture(),ids=observedConversation(h),candidate={id:'e-0123456789abcdef01',memoryKind:'learning',summary:autoSummary,sourceSeqs:scenario==='wrong-source'?['999']: [ids[0]]}
+  let lookups=0,writes=0,calls=0
+  const consumer=createMainSessionExperienceConsumer({source,lookupExisting:()=>++lookups>1&&scenario==='stale'?[]:[candidate],invokeModel:async()=>{
+   calls++;return JSON.stringify({experiences:[{kind:'mutual',memory_kind:scenario==='wrong-kind'?'creation':'learning',text:'我从主人的讨论中发现了一种新的实际观测思路。',evidence:ids,...(scenario==='new'?{}:{duplicate_of:scenario==='unknown'?'unknown':candidate.id})}]})
+  },remember:async()=>{writes++;return {admitted:true}},logger:{warn(){}}})
+  const result=await consumer.tick();assert.equal(calls,1,scenario);assert.equal(result.ok,scenario==='new',scenario);assert.equal(writes,scenario==='new'?1:0,scenario)
+  if(scenario==='stale')assert.equal(result.reason,'duplicate-evidence-changed')
+  if(scenario!=='new')assert.equal(source.status().unsettledCompletedTurns,1)
+  source.stop()
+ }
+})
+
+test('dev.9 history candidates need current owner evidence, verbatim excerpts, same kind and live revalidation',async()=>{
+ for(const scenario of ['valid','wrong-owner','wrong-quote','wrong-kind','stale','new']){
+  const {h,source}=fixture(),ids=observedConversation(h),candidate={id:'e-0123456789abcdef01',memoryKind:'experience',summary:'我和主人交流了星空观测的实际方法。',source:'owner-dm',at:stamp-1000};let calls=0,writes=0
+  const consumer=createMainSessionExperienceConsumer({source,lookupPriorOwner:({ids})=>ids&&scenario==='stale'?[]:[candidate],invokeModel:async prompt=>{
+   calls++;assert.match(prompt,/<prior_owner_experiences>/);return JSON.stringify({experiences:[{kind:'mutual',memory_kind:scenario==='wrong-kind'?'learning':'experience',text:'我和主人交流了星空观测的实际方法。',evidence:ids,...(scenario==='new'?{}:{duplicate_of:candidate.id,duplicate_basis:{owner_id:scenario==='wrong-owner'?ids[1]:ids[0],current_text:scenario==='wrong-quote'?'并不存在的主人消息内容':'主人今天分享了关于星空观测',stored_text:'主人交流了星空观测的实际方法'}})}]})
+  },remember:async()=>{writes++;return {admitted:true}},logger:{warn(){}}})
+  try{const result=await consumer.tick();assert.equal(calls,1,scenario);assert.equal(result.ok,['valid','new'].includes(scenario),scenario);assert.equal(writes,scenario==='new'?1:0,scenario);if(scenario==='valid')assert.equal(result.duplicates,1);if(scenario==='stale')assert.equal(result.reason,'duplicate-evidence-changed')}
+  finally{source.stop()}
+ }
 })

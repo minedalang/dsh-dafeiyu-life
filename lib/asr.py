@@ -62,7 +62,59 @@ def to_url(target: str) -> str:
     return t
 
 
-def fetch_audio(url: str, tmp: str, tag: str) -> str:
+def _observed_ytdlp(base):
+    """Observe only this downloader's urlopen boundary, never response bodies.
+
+    A call may hide redirects/backend retries. This is not a wire-level count.
+    Missing telemetry (standalone scripts, unverified scope) is a no-op.
+    """
+    try:
+        from shared_read_budget import capture_asr_http_observer
+        begin = capture_asr_http_observer()
+    except Exception:
+        return base
+
+    def status_of(value):
+        try:
+            status = getattr(value, 'status', None)
+            if type(status) is not int:
+                status = getattr(getattr(value, 'response', None), 'status', None)
+            return status if type(status) is int else None
+        except Exception:
+            return None
+
+    def is_http_request(req):
+        # The downloader also supports non-HTTP schemes. Inspect the scheme
+        # in memory only; never keep the URL or count an opaque/local request.
+        try:
+            from urllib.parse import urlsplit
+            url = req if isinstance(req, str) else getattr(req, 'url', None)
+            if not isinstance(url, str): url = getattr(req, 'full_url', None)
+            return isinstance(url, str) and urlsplit(url).scheme.lower() in ('http', 'https')
+        except Exception:
+            return False
+
+    class ObservedYoutubeDL(base):
+        def urlopen(self, *args, **kwargs):
+            req = args[0] if args else kwargs.get('req')
+            if not is_http_request(req):
+                return super().urlopen(*args, **kwargs)
+            finish = begin()
+            status = None
+            try:
+                response = super().urlopen(*args, **kwargs)
+                status = status_of(response)
+                return response
+            except Exception as error:
+                status = status_of(error)
+                raise
+            finally:
+                finish(status=status)
+
+    return ObservedYoutubeDL
+
+
+def fetch_audio(url: str, tmp: str, tag: str, *, observe=False) -> str:
     """用 yt-dlp 把音频拉下来（B站 是 DASH 音视频分离，取 bestaudio 即可，不需要 ffmpeg 合并）"""
     from yt_dlp import YoutubeDL
     opts = {
@@ -87,7 +139,8 @@ def fetch_audio(url: str, tmp: str, tag: str) -> str:
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
         },
     }
-    with YoutubeDL(opts) as ydl:
+    downloader = _observed_ytdlp(YoutubeDL) if observe else YoutubeDL
+    with downloader(opts) as ydl:
         info = ydl.extract_info(url, download=True)
         return ydl.prepare_filename(info)
 
@@ -360,7 +413,7 @@ def main() -> int:
         phase_at = clock()
         if src.lower().startswith('http') or src.upper().startswith('BV'):
             print('[asr] 先下音频…', file=sys.stderr)
-            src = fetch_audio(to_url(src), tmp, tag)
+            src = fetch_audio(to_url(src), tmp, tag, observe=args.json)
         phase_ms['audioDownloadMs'] = round((clock()-phase_at)*1000)
         if not os.path.exists(src):
             print('[asr] 找不到文件：' + src, file=sys.stderr)

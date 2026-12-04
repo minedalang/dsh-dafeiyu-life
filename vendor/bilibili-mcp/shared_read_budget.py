@@ -5,6 +5,10 @@ are recorded atomically in the same per-account JSON ledger. No credentials or
 message content are persisted here. Unknown/corrupt state fails closed.
 """
 import contextlib
+from contextvars import ContextVar
+import functools
+import inspect
+from urllib.parse import urlsplit
 import json
 import os
 import re
@@ -83,7 +87,7 @@ def assert_account_review_clear(root):
         raise ReadBudgetDeferred('account-unverified')
 
 
-def _runtime(home):
+def _runtime(home, *, with_generation=False, create=True):
     root=Path(home).resolve()
     assert_account_review_clear(root)
     path=root/'account-binding.json'
@@ -103,8 +107,196 @@ def _runtime(home):
     except (OSError,ValueError,KeyError,TypeError):raise ReadBudgetDeferred('account-unverified') from None
     folder=root/'accounts'/uid/'runtime'
     if any(p.is_symlink() for p in (root/'accounts',root/'accounts'/uid,folder)):raise ReadBudgetDeferred('unsafe-account-runtime')
-    folder.mkdir(mode=0o700,parents=True,exist_ok=True)
+    if create: folder.mkdir(mode=0o700,parents=True,exist_ok=True)
+    if with_generation:
+        generation = info.get('generation')
+        if type(generation) is not int or generation < 0:
+            raise ReadBudgetDeferred('account-unverified')
+        return folder, generation
     return folder
+
+
+# NET-01 passive diagnostics: the same 48h history horizon as the read budget,
+# separate files, no quota or authorization decisions. Capture account before
+# dispatch; never use a later account to attribute a completed request.
+_HTTP_HOME_PATHS = frozenset(('/x/web-interface/nav',
+    '/x/web-interface/wbi/index/top/feed/rcmd', '/x/web-interface/index/top/rcmd'))
+
+# Media identifiers are deliberately synthetic: signed CDN URLs, hostnames,
+# range offsets, video IDs and subtitle paths are not persisted.
+_HTTP_MEDIA_PATHS = {
+    'video-cdn': ('media.bilibili', '/video'),
+    'preview-image': ('media.bilibili', '/preview-image'),
+    'preview-index': ('media.bilibili', '/preview-index'),
+    'subtitle': ('media.bilibili', '/subtitle'),
+    # yt-dlp includes extractor/API calls as well as audio transfer.
+    'asr-ytdlp': ('media.bilibili', '/asr-ytdlp'),
+}
+_HTTP_SDK_PAIR = ('sdk.bilibili', '/client-request')
+_SDK_READ_SCOPE = ContextVar('sdk-read-http-scope', default=None)
+_HTTP_PREVIEW_PATHS = frozenset(('/x/web-interface/view', '/x/player/videoshot',
+    '/x/player/playurl', '/x/player/wbi/playurl'))
+
+def begin_home_http_observation(path):
+    return begin_http_observation('home-recommendations', 'api.bilibili.com', path)
+
+
+def begin_media_http_observation(kind):
+    pair = _HTTP_MEDIA_PATHS.get(kind)
+    return begin_http_observation(kind, *pair) if pair else lambda **kwargs: None
+
+
+def capture_asr_http_observer():
+    """Pin the original verified account for a single ASR download task.
+
+    If the binding becomes unavailable or changes, subsequent calls are not
+    attributed to the new account. The transport remains entirely unchanged.
+    """
+    try:
+        home = os.environ['BILI_DUTY_HOME']
+        scope = _runtime(home, with_generation=True)
+    except Exception:
+        return lambda: (lambda **kwargs: None)
+    def begin():
+        return begin_http_observation('asr-ytdlp', *_HTTP_MEDIA_PATHS['asr-ytdlp'],
+                                      expected_scope=scope)
+    return begin
+
+
+def begin_http_observation(kind, host, path, *, expected_scope=None):
+    try:
+        valid = ((kind == 'home-recommendations' and host == 'api.bilibili.com' and path in _HTTP_HOME_PATHS)
+                 or (kind == 'preview-metadata' and host == 'api.bilibili.com' and path in _HTTP_PREVIEW_PATHS)
+                 or _HTTP_MEDIA_PATHS.get(kind) == (host, path)
+                 or (kind == 'sdk-read-http' and (host, path) == _HTTP_SDK_PAIR))
+        if not valid or not os.environ.get('BILI_DUTY_HOME'):
+            return lambda **kwargs: None
+        home = os.environ['BILI_DUTY_HOME']
+        if expected_scope is None:
+            folder = _runtime(home)
+        else:
+            scope = _runtime(home, with_generation=True, create=False)
+            if scope != expected_scope: return lambda **kwargs: None
+            folder = scope[0]
+        at = int(time.time()*1000)
+    except Exception:
+        return lambda **kwargs: None
+    ended = False
+    def finish(status=None, code=None):
+        nonlocal ended
+        if ended: return
+        ended = True
+        try:
+            # Never follow a symlink in the diagnostic destination.
+            if any(p.is_symlink() for p in (folder, *folder.parents)): return
+            hour = at // 3600000
+            file = folder / f'bili-http-python-{hour}.jsonl'
+            if file.is_symlink() or (file.exists() and not file.is_file()): return
+            row = dict(at=at, finishedAt=int(time.time()*1000), source='python',
+                       kind=kind, host=host, path=path,
+                       status=status if type(status) is int else None,
+                       code=code if type(code) is int else None)
+            fd = os.open(file, os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os,'O_NOFOLLOW',0), 0o600)
+            try: os.write(fd, (json.dumps(row, ensure_ascii=True)+'\n').encode('utf8'))
+            finally: os.close(fd)
+            for old in folder.glob('bili-http-python-*.jsonl'):
+                match = re.fullmatch(r'bili-http-python-(\d+)\.jsonl', old.name)
+                if match and (int(match[1])+1)*3600000 <= int(time.time()*1000)-48*3600000:
+                    if not old.is_symlink() and old.is_file(): old.unlink()
+        except Exception:
+            pass  # Observability never changes the original result.
+    return finish
+
+
+def _sdk_observed_url(value):
+    # Classify only known Bilibili hosts. The URL and its parameters never
+    # reach disk or the diagnostic result; this is not a network access gate.
+    if not isinstance(value, str): return False
+    try:
+        parsed = urlsplit(value)
+        host = parsed.hostname or ''
+        return parsed.scheme in ('http', 'https') and any(host == suffix or host.endswith('.' + suffix)
+            for suffix in ('bilibili.com', 'bilibili.cn', 'hdslb.com', 'bilivideo.com', 'bilivideo.cn'))
+    except ValueError:
+        return False
+
+
+def _install_sdk_read_observer(client):
+    """Optional per-instance SDK request adapter, never a global transport hook.
+
+    Probe the actual async URL-bearing request contract; leave unsupported
+    clients untouched. No backend switch, retry or response body inspection.
+    """
+    try:
+        original = client.request
+        if getattr(original, '_dsh_net01_sdk_read', False): return True
+        if not inspect.iscoroutinefunction(original): return False
+        signature = inspect.signature(original)
+        if 'url' not in signature.parameters: return False
+        @functools.wraps(original)
+        async def observed(*args, **kwargs):
+            finish = None
+            try:
+                scope = _SDK_READ_SCOPE.get()
+                if scope and scope['active']:
+                    url = signature.bind(*args, **kwargs).arguments.get('url')
+                    if _sdk_observed_url(url):
+                        finish = begin_http_observation('sdk-read-http', *_HTTP_SDK_PAIR,
+                                                        expected_scope=scope['account'])
+            except Exception:
+                pass
+            status = None
+            try:
+                result = await original(*args, **kwargs)
+                if finish:
+                    try:
+                        # Only explicit HTTP status attributes. SDK's generic
+                        # code may mean a platform code; never assume HTTP.
+                        for attr in ('status', 'status_code'):
+                            value = getattr(result, attr, None)
+                            if type(value) is int and 100 <= value <= 599:
+                                status = value
+                                break
+                    except Exception:
+                        pass
+                return result
+            finally:
+                if finish:
+                    try: finish(status=status)
+                    except Exception: pass
+        observed._dsh_net01_sdk_read = True
+        client.request = observed
+        return True
+    except Exception:
+        return False
+
+
+@contextlib.contextmanager
+def sdk_read_http_observation(get_client=None):
+    """Activate only during an already authorized MCP read operation.
+
+    Pin the account generation at entry, then use a ContextVar so parallel
+    calls never borrow a different task's binding. An unverified or unavailable
+    SDK simply has no observations; the original read proceeds unchanged.
+    """
+    token = _SDK_READ_SCOPE.set(None)
+    scope = None
+    try:
+        home = os.environ.get('BILI_DUTY_HOME')
+        if home:
+            account = _runtime(home, with_generation=True)
+            if get_client is None:
+                from bilibili_api import get_client
+            if _install_sdk_read_observer(get_client()):
+                scope = {'account': account, 'active': True}
+                _SDK_READ_SCOPE.set(scope)
+    except Exception:
+        pass
+    try:
+        yield
+    finally:
+        if scope is not None: scope['active'] = False
+        _SDK_READ_SCOPE.reset(token)
 
 
 def _ledger(file):

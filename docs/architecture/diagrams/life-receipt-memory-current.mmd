@@ -1,4 +1,4 @@
-%% 2.8.6-dev.9（继承 dev.7 合并基线）：继承原记忆开发和 2.8.5 正常卸载释放；主 Session 来源观察随 Bridge 停止，通用经历复用 outbox 串行结算；dev.8 已接显式分类回忆和生产写入；dev.9 待整理完成轮次引用与按需文本投影读取，私信按本批持久受理清理；原私信空闲时段已接主 Session 顺序消费内存待整理引用及同轮防重；独立自动记忆复用同一时段及原 memory/reflection 路线，不读取 DM 缓冲，非持久结算。
+%% 2.8.6-dev.9（继承 dev.7 合并基线）：继承原记忆开发和 2.8.5 正常卸载释放；主 Session 来源观察随 Bridge 停止，通用经历复用 outbox 串行结算；dev.8 已接显式分类回忆和生产写入；dev.9 待整理完成轮次引用与按需文本投影读取，私信按本批持久受理清理；原私信空闲时段已接主 Session 顺序读取连续内存引用、同一输入预算内跨轮语义整理及同轮防重；批次未完整决定退回单轮，非跨渠道归并；独立自动记忆复用同一时段及原 memory/reflection 路线，不读取 DM 缓冲，非持久结算。 同一可信主人消息可用活体清晰经历原键复算提供同源候选，模型明确确认且再次核验才计重复；不强化、不恢复遗忘、不推定跨渠道同一事件。 本轮同一主人清晰历史候选也供跨消息/渠道后台语义复核，双侧片段、类型与活体再核验，不进好友/公开回忆、不读档案、不强化、非平台身份与持久结算。
 %% 2.8.5-dev.7：绑定主 Session 的原 Bridge 生命周期接入实时宿主事件来源观察；仅最小引用与脱敏进度，无正文、历史、模型调用或持久结算，不接平台成功回执。
 %% 2.8.5-dev.6：协调器新增通用经历内部入口 → 同一 Gateway，复用原私密审核、衰减、遗忘、备份；显式分类主 Session 回忆已接通，不进入旧默认回忆/公开反思与兴趣。真实消息和工具生产者待 dev.7/8，统一回忆待 dev.11。
 %% 2.8.5-dev.5：主 Session 与主人私信显式语义分类；新未分类 event，稳定事实按准确键/目标修订，历史无类型候选保留旧含义；原存储与授权接线不变。
@@ -274,7 +274,7 @@ flowchart TB
   dynamicReceipt24 -.->|独立平台核验及原事实入账| verified
 %% @code dynamicReceipt24 | lib/daily-dynamic.mjs | const verifyPending=async
   verifiedDmInput --> privateBuffer --> privateBatch --> privateFading
-  mainSessionExtract29["待整理轮次顺序语义整理：独立能力亦可用、同轮防重、来源复核"]
+  mainSessionExtract29["连续待整理轮次有界语义整理：同源及主人历史活体候选、证据复核、独立能力亦可用"]
   mainSessionSource285 --> mainSessionExtract29
   privateBatch -.->|原提炼时段（独立能力不读 DM）| mainSessionExtract29
   mainSessionExtract29 --> outbox

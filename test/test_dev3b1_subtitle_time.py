@@ -23,6 +23,7 @@ class MockVideo:
 
 
 class MockReply:
+    status = 200
     async def __aenter__(self):
         return self
 
@@ -56,7 +57,9 @@ class TimedSubtitleTests(unittest.TestCase):
         func = next(n for n in tree.body if isinstance(n, ast.AsyncFunctionDef) and n.name == 'bili_subtitle')
         func.decorator_list = []
         isolated = ast.fix_missing_locations(ast.Module(body=[func], type_ignores=[]))
-        scope = {'re': re, 'json': json, 'video': types.SimpleNamespace(Video=MockVideo),
+        observed = []
+        scope = {'begin_media_http_observation': lambda kind: lambda **result: observed.append((kind, result)),
+                 're': re, 'json': json, 'video': types.SimpleNamespace(Video=MockVideo),
                  'get_cred': lambda: None, '_remember_video_context': lambda *_: None}
         exec(compile(isolated, str(SRC), 'exec'), scope)
         fake = types.ModuleType('aiohttp')
@@ -70,6 +73,7 @@ class TimedSubtitleTests(unittest.TestCase):
                 sys.modules.pop('aiohttp', None)
             else:
                 sys.modules['aiohttp'] = previous
+        self.assertEqual(observed, [('subtitle', {'status': 200})])
         value = json.loads(reply)
         self.assertEqual(value['subtitle_evidence'], 'caption_text')
         self.assertEqual(value['timed_segments'][0],

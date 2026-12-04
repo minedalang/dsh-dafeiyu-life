@@ -847,6 +847,11 @@ button.mobile-locked,button.mobile-locked:disabled,input.mobile-locked,select.mo
 #panel-polling .polling-budget-details>summary{cursor:pointer;font-size:13px;font-weight:700}
 #panel-polling .polling-budget-breakdown{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:7px;margin-top:9px}
 #panel-polling .polling-budget-breakdown span{border:1px solid var(--stroke);border-radius:10px;background:var(--panel);padding:8px 10px;font-size:12px;color:var(--ink)}
+#panel-polling #net01-diagnostics-details{scroll-margin-top:76px}
+#panel-polling #net01-diagnostics-details .polling-budget-breakdown{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+#panel-polling #net01-diagnostics-details .polling-budget-breakdown span{white-space:pre-line;overflow-wrap:anywhere;min-width:0}
+#panel-polling #net01-diagnostics-details summary:focus-visible{outline:2px solid var(--action);outline-offset:4px}
+#panel-polling #net01-diagnostics-details h4{margin:14px 0 4px}
 :where(#panel-life,#panel-todos,#panel-personality) button:focus-visible{outline:3px solid #e3a146;outline-offset:3px}
 @media(max-width:640px){#panel-life-agent .life-hero{padding:16px}#panel-life .memory-garden-heading{align-items:flex-start}#panel-life .memory-garden-mark{width:44px;height:44px;flex-basis:44px}#panel-life #main-memory-list,#panel-life #main-session-history{grid-template-columns:1fr}}
 #panel-life .memory-garden-insight{border-left:4px solid #8b79d8;background:color-mix(in srgb,var(--panel) 88%,#c3b4f8 12%)}
@@ -3368,7 +3373,7 @@ body{background:color-mix(in srgb,var(--page) 88%,#e6f3f9)}
 <section id="panel-polling" hidden>
 <div class="toolbar"><h2 style="margin:0">消息感知与请求保护</h2><button id="polling-refresh">刷新消息感知状态</button></div>
 <p class="muted">采用统一双哨兵：私信未读计数与互动通知计数均每 5 分钟检查；没有新增计数时不读取完整列表。发现变化后按类别读取详情，并每 30 分钟进行低频一致性核对。普通活跃私信仍可每 60 秒定向检查；主人默认日常 120 秒、活跃 30 秒独立检查。以上只改变读取节奏，不授权外发。</p>
-<div class="polling-budget-card" aria-live="polite"><div><span class="page-eyebrow">BILIBILI · READ SAFETY</span><h3>🛡️ 后台读取保护</h3><p class="muted">两个未读计数哨兵、详情读取和活跃私信通道共享账号级请求预算。遇到限流或验证码会暂停读取，而不是反复重试。</p></div><div id="polling-budget-status" role="status">正在读取预算…</div><details class="polling-budget-details"><summary>查看各类读取次数</summary><div id="polling-budget-by-kind" class="polling-budget-breakdown" aria-live="polite">暂无数据</div></details></div>
+<div class="polling-budget-card" aria-live="polite"><div><span class="page-eyebrow">BILIBILI · READ SAFETY</span><h3>🛡️ 后台读取保护</h3><p class="muted">两个未读计数哨兵、详情读取和活跃私信通道共享账号级请求预算。遇到限流或验证码会暂停读取，而不是反复重试。</p></div><div id="polling-budget-status" role="status">正在读取预算…</div><details class="polling-budget-details"><summary>查看各类读取次数</summary><div id="polling-budget-by-kind" class="polling-budget-breakdown" aria-live="polite">暂无数据</div></details><details id="net01-diagnostics-details" class="polling-budget-details"><summary>网络请求诊断 · NET-01</summary><p class="muted">按最近 1、5、15、60 分钟查看已完成的客户端请求记录。只读本机最近 48 小时数据，不主动访问 B站；展开或使用上方刷新按钮更新。</p><div id="net01-diagnostics-status" role="status" class="muted">展开后读取当前账号的本地诊断。</div><div id="net01-diagnostics-content" hidden><h4>当前时间窗口</h4><div id="net01-current-windows" class="polling-budget-breakdown"></div><div id="net01-before-509" hidden><h4>最近一次已记录 -509 之前</h4><div id="net01-before-windows" class="polling-budget-breakdown"></div></div><details class="polling-budget-details"><summary>近 60 分钟端点分布</summary><div id="net01-endpoints" class="polling-budget-breakdown"></div></details></div><p class="muted">覆盖范围：Node 私信、基础查询及图片；Python 首页、预览、字幕和视频 CDN；受管 ASR 与兼容 SDK 客户端入口。未覆盖的 SDK 后端、隐式跳转、在途或记录失败请求均未知。重叠峰值不是实际连接数；同目标不等于冗余请求。零记录不代表 B站无请求或无风险。</p></details></div>
 <div class="settings-stack">
 <div class="settings-section"><h4>统一消息感知 · 双哨兵</h4>
 <p class="muted">后台不再分别轮询私信会话列表、评论回复列表和 @ 通知列表。系统先读取两个轻量级未读计数哨兵：私信未读计数每 5 分钟一次，互动通知计数每 5 分钟一次；计数出现增加时，才读取对应详情。计数下降只更新基准，不触发详情读取。</p>
