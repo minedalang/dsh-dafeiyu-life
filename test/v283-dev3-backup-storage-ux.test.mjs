@@ -170,6 +170,7 @@ test('same-character rollback replaces changed and new memories, retains unrelat
  const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
  const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs')
  const {restorePortableMemoryRollback}=await import('../lib/cold-state-snapshot.mjs')
+ const {createMainSessionRecovery,MAIN_SESSION_RECOVERY_FILE}=await import('../lib/main-session-recovery.mjs')
  const {portableDisasterPreview,queuePortableDisaster,runPortableDisasterJob,readPortableDisasterJob}=await import('../lib/portable-disaster-queue.mjs')
  const {queueDomainMigration}=await import('../lib/storage-migration-queue.mjs')
  const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-memory-revert-')),root=join(tmp,'live'),file=join(tmp,'backup.json'),id='11111111-1111-4111-8111-111111111111'
@@ -178,6 +179,7 @@ test('same-character rollback replaces changed and new memories, retains unrelat
  try{
   put('character-identity.json',{version:1,id,createdAt:1000});put('life-memory/episodic.json',ep('correct'));const backup=createLifeMemoryBackup(root);fs.writeFileSync(file,JSON.stringify(backup))
   put('life-memory/episodic.json',ep('incorrect',true));put('life-memory/archive/2026-11.jsonl',JSON.stringify({version:1,id:'new-event',event:{kind:'watch',text:'wrong'}})+'\n');put('embedding-memory-index/manifest.json','stale index');put('config.json',{masterEnabled:false,personaPrompt:'current settings'});put('duty.md','keep business');put('accounts/123/receipt.json','keep receipt');
+  const recovery=createMainSessionRecovery({dataDir:root}),key={policy:'a'.repeat(64),scope:'b'.repeat(64)};recovery.bind(key,6)
   const args={root,memory:file,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})}
   assert.throws(()=>restorePortableMemoryRollback({...args,progress:s=>{if(s==='verify-live')throw Error('injected')}}),/已恢复原资料/)
   assert.equal(JSON.parse(fs.readFileSync(join(root,'life-memory/episodic.json'))).episodes.length,2)
@@ -191,6 +193,7 @@ test('same-character rollback replaces changed and new memories, retains unrelat
   assert.equal(fs.existsSync(join(root,'embedding-memory-index/manifest.json')),false);assert.equal(fs.existsSync(join(root,'life-memory/archive/2026-11.jsonl')),false)
   assert.equal(fs.readFileSync(join(root,'duty.md'),'utf8'),'keep business');assert.equal(fs.readFileSync(join(root,'accounts/123/receipt.json'),'utf8'),'keep receipt');assert.equal(JSON.parse(fs.readFileSync(join(root,'config.json'))).personaPrompt,'current settings');assert.equal(JSON.parse(fs.readFileSync(join(root,'config.json'))).masterEnabled,false)
   assert.equal(JSON.parse(fs.readFileSync(join(result.safeguardPaths[0],'life-memory/episodic.json'))).episodes.length,2)
+  assert.equal(JSON.parse(fs.readFileSync(join(root,MAIN_SESSION_RECOVERY_FILE))).scope,null);assert.equal(recovery.bind(key,12).floor,12)
  }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 })
 

@@ -259,6 +259,7 @@ import { mergeWatchedRows } from './lib/watched.mjs'
 import { createMainSessionBridge } from './lib/main-session-bridge.mjs'
 import { createMainSessionCompactor, resolveMainSessionCompactionServices, mainSessionCompactThreshold } from './lib/main-session-compaction.mjs'
 import { createMainSessionSource } from './lib/main-session-source.mjs'
+import {createMainSessionRecovery} from './lib/main-session-recovery.mjs'
 import { createLongTermMemory } from './lib/long-term-memory.mjs'
 import { createHostSessionIntegration,createAutomaticSessionScope,sessionIntegrationPaused } from './lib/session-integration-policy.mjs'
 import { createMemoryRetriever,publicVisualAssociationContext,offerDeliveredLifeAssociation } from './lib/memory-retriever.mjs'
@@ -1765,6 +1766,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   let ownerGalleryFocusJob=null,ownerGalleryFocusBusy=false
   let privateConversationExperiences = null
   let mainSessionExperienceConsumer = null
+  let mainSessionRecoveryObserver = null
   let socialInteractionCoordinator = null
   let socialContextAssembler = null
   let memoryConsolidator = null
@@ -2035,7 +2037,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       JSON.stringify(effective[k])!==JSON.stringify(clean[k]))
     if(mismatch.length)throw Error('插件设置回读失败，请不要认为已保存：'+mismatch.slice(0,8).join(', '))
     if('interactionRepliesEnabled' in clean||'masterEnabled' in clean||'mainSessionMemoryEmbeddingEnabled' in clean)refreshCfg()
-    if('masterEnabled' in clean||'mainSessionId' in clean)mainSessionBridge?.refreshSourceObservation?.(true)
+    if('masterEnabled' in clean||'mainSessionId' in clean||'mainSessionMemoryEnabled' in clean||'mainSessionMemorySemanticEnabled' in clean)mainSessionBridge?.refreshSourceObservation?.(true)
     // The optional host mirror can be absent in Desktop. The local config
     // already passed an independent readback; never flood the log each save.
     return {clean,host:{...host,role:'optional-native-mirror'},localVerified:true}
@@ -7826,10 +7828,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     getRetriever: () => memoryRetriever,
     getExperienceRecall: (query,limit) => lifeMemory?.recall({query,domain:'main-session',maxItems:limit,maxChars:3000}).map(x=>({kind:x.kind,time:x.at,bvid:x.bvid,summary:x.summary}))||[],
     // Explicit owner self-recall only. Do not widen the default retriever or DM pool.
-    writeSelfExperience:(input,isCurrent)=>{
+    writeSelfExperience:(input,isCurrent,{internal=false}={})=>{
       refreshCfg()
       const account=accountBinding.status(),accountTag=trustedLifeAccountTag()
       if(!lifeMemoryCoordinator||!integrationAvailable()||!isCurrent?.()||!(account.blocked===false&&Boolean(accountTag)||account.reason==='unbound'&&!accountTag))return {ok:false,reason:'memory-not-ready'}
+      if(!internal&&mainSessionRecoveryObserver&&!mainSessionRecoveryObserver.guardExplicitExperience(input.mainSessionSource))return {ok:false,reason:'history-ledger-unavailable'}
       return lifeMemoryCoordinator.recordExperience(input,isCurrent)
     },
     getSelfExperienceRecall:({query,kind,limit,maxChars,isCurrent})=>{
@@ -9265,15 +9268,18 @@ logger:{warn:m=>log('社交意图：'+m)}
     getPolicy:({refreshConfig=true}={})=>{
       if(refreshConfig)refreshCfg()
       const policy=getSessionIntegration(),caps=sessionIntegration.getCapabilities()
-      if(!integrationAvailable()||caps?.automaticMemory!==true||
-        semanticRuntimeClosing||disasterPending()||migrationPending())return {allowed:false}
+      if(semanticRuntimeClosing)return {allowed:false,preserveRecovery:true}
+      if(!integrationAvailable()||caps?.automaticMemory!==true||cfg.mainSessionMemoryEnabled===false||cfg.mainSessionMemorySemanticEnabled===false||disasterPending()||migrationPending())return {allowed:false}
       const account=accountBinding.status(),accountTag=trustedLifeAccountTag()
       const trusted=account.blocked===false&&Boolean(accountTag)||account.reason==='unbound'&&!accountTag
-      return {id:cfg.mainSessionId,revision:policy.revision,epoch:accountBinding.generation(),accountTag,
+      return {id:cfg.mainSessionId,revision:policy.revision,epoch:accountBinding.generation(),accountTag,characterId:accountBinding.characterId(),
         allowed:trusted&&cfg.masterEnabled===true,pausedByMaster:trusted&&cfg.masterEnabled!==true}
     },
     getAgent:()=>mainSessionBridge?.boundLiveAgent(),
+    recovery:createMainSessionRecovery({dataDir:stateDir}),
+    readHistoryPage:(request,signal)=>{const controller=ctx.get('sessionController');if(typeof controller?.events!=='function')throw Error('history-unavailable');return controller.events(request,signal)},
   })
+  mainSessionRecoveryObserver=mainSessionSource
   mainSessionBridge = createMainSessionBridge({
     sourceObserver:mainSessionSource,
     onMaintenanceTick:()=>{if(!instanceWork.isClosed())void instanceWork.run(()=>mainSessionCompactor.check(),'会话压缩检查')},
