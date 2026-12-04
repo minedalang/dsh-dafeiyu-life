@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
+import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createBiliReadBudget,BiliReadDeferredError} from '../lib/bili-read-budget.mjs'
@@ -14,33 +14,43 @@ const account='a'.repeat(16)
 const deferred=(fn,reason)=>assert.throws(fn,e=>e instanceof BiliReadDeferredError&&e.reason===reason)
 const settle=()=>new Promise(r=>setTimeout(r,20))
 
-test('account -509 pauses comment/@ inbox separately, then allows only 10m interval probes for 6h across restarts',()=>{
+test('account -509 shares global pause, then allows 5m interval notification reads for 2h across restarts',()=>{
  const dir=work();let now=1_800_000_000_000
  try{
   const budget=()=>createBiliReadBudget({dataDir:dir,now:()=>now,logger:silent})
   budget().acquire('dm-list');budget().noteError(Error('HTTP 200 code=-509'),'dm-list')
-  const pause=budget().status()
-  assert.equal(pause.socialProtectionUntil,now+15*M)
-  assert.equal(pause.socialSafeUntil,now+6*H)
-  now+=5*M
-  deferred(()=>budget().acquire('mcp:bili_received_replies'),'social-rate-protection')
-  deferred(()=>budget().acquire('mcp:bili_received_at_and_likes'),'social-rate-protection')
-  // A necessary targeted pre-send/safety snapshot is not throttled by the
-  // notification-only slow mode once the global platform pause has expired.
+  const start=now,pause=budget().status()
+  assert.equal(pause.socialProtectionUntil,0)
+  assert.equal(pause.socialSafeUntil,now+2*H)
+  assert.equal(pause.rateProtection.globalCooldownUntil,now+5*M)
+  now+=4*M;deferred(()=>budget().acquire('mcp:bili_received_replies'),'platform-cooldown')
+  now+=M
   assert.equal(budget().acquire('dm-messages'),true)
   assert.equal(budget().status().lastDmMessagesAttemptAt,now)
-  now+=10*M
   budget().acquire('mcp:bili_received_replies')
   budget().acquire('mcp:bili_received_at_and_likes')
-  assert.equal(budget().status().socialEndpoints['mcp:bili_received_replies'],now+10*M)
-  now+=9*M
-  deferred(()=>budget().acquire('mcp:bili_received_replies'),'social-rate-protection')
-  now+=M
-  budget().acquire('mcp:bili_received_replies')
+  assert.equal(budget().status().socialEndpoints['mcp:bili_received_replies'],now+5*M)
+  now+=4*M;deferred(()=>budget().acquire('mcp:bili_received_replies'),'social-rate-protection')
+  now+=M;budget().acquire('mcp:bili_received_replies')
   assert.equal(budget().status().socialEndpoints['mcp:bili_received_at_and_likes'],0,'notification endpoints recover independently')
-  now+=6*H
-  assert.equal(budget().status().socialSafeUntil,0)
+  now=start+2*H-1;budget().acquire('mcp:bili_received_replies')
+  now++;assert.equal(budget().status().socialSafeUntil,0)
   budget().acquire('mcp:bili_received_replies')
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('legacy observation deadline migrates once without losing global cooldown, counters or incident history',()=>{
+ const dir=work();let now=1_800_000_000_000;const start=now
+ try{
+  const make=()=>createBiliReadBudget({dataDir:dir,now:()=>now,logger:silent}),file=join(dir,'bili-read-budget.json')
+  make().noteError(Error('code=-509'),'dm-list')
+  const old=JSON.parse(readFileSync(file,'utf8'));delete old.socialObservationMs;old.socialSafeUntil=start+6*H;old.socialProtectionUntil=start+15*M;writeFileSync(file,JSON.stringify(old))
+  assert.equal(make().status().socialSafeUntil,start+2*H);assert.equal(make().status().rateProtection.globalCooldownUntil,start+5*M)
+  now+=5*M;make().acquire('mcp:bili_received_replies')
+  assert.equal(make().status().socialSafeUntil,start+2*H);assert.equal(make().status().rateLimitEvents.length,1)
+  assert.equal(JSON.parse(readFileSync(file,'utf8')).socialObservationMs,2*H)
+  now+=M;make().noteError(Error('code=-509'),'mcp:bili_received_replies');assert.equal(make().status().socialSafeUntil,now+2*H)
+  assert.equal(make().status().dmListRateLevel,1,'non-DM restriction does not change DM level')
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
@@ -50,6 +60,7 @@ test('read budget stores only bounded endpoint/time metadata and does not consum
   const make=()=>createBiliReadBudget({dataDir:dir,now:()=>now,logger:silent})
   make().acquire('dm-list');make().noteError(Error('请求过于频繁 code=-509'),'dm-list')
   now+=5*M
+  make().acquire('mcp:bili_received_replies')
   const before=make().status().hourUsed
   deferred(()=>make().acquire('mcp:bili_received_replies'),'social-rate-protection')
   assert.equal(make().status().hourUsed,before)
@@ -75,15 +86,13 @@ test('scheduler keeps both notification sentinels behind account-level -509 prot
   now+=5*M;await scheduler.tick()
   assert.equal(dmSentinels,1,'after the global pause only the DM counter may probe; list detail remains pending')
   assert.equal(dm,0);assert.equal(comments,0);assert.equal(socialSentinels,0)
-  now+=10*M;await scheduler.tick()
-  assert.equal(dmSentinels,2);assert.equal(dm,1,'DM list detail follows only after its adaptive floor and recovery gate')
-  assert.equal(socialSentinels,0,'the second counter probe remains staggered after the DM probe')
   now+=15_001;await scheduler.tick()
-  assert.equal(socialSentinels,1);assert.equal(comments,1,'social detail is read only after its sentinel becomes eligible')
-  now+=2*M;await scheduler.tick();assert.equal(comments,1,'social safe interval is stronger than any legacy per-category interval')
+  assert.equal(socialSentinels,1,'social sentinel resumes after global pause and existing stagger, without extra 15m pause');assert.equal(comments,1);assert.equal(dm,0)
+  now+=2*M;await scheduler.tick();assert.equal(comments,1,'no redundant social read before the five-minute floor')
   const status=scheduler.status()
-  assert.equal(status.checks.replies.nextAt,now+8*M)
-  assert.equal(status.checks.mentions.nextAt,now+8*M)
+  assert.equal(status.checks.replies.nextAt,now+3*M)
+  assert.equal(status.checks.mentions.nextAt,now+3*M)
+  now+=8*M;await scheduler.tick();assert.equal(dmSentinels,2);assert.equal(dm,1,'DM list still observes its independent adaptive floor')
   scheduler.stop()
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
@@ -127,7 +136,8 @@ test('real DM HTTP adapter maps HTTP 200 / business -509 into persisted account-
   await assert.rejects(()=>listSessions({sessdata:'dummy'}, {readBudget:make()}),/code=-509/)
   assert.equal(calls,1)
   assert.equal(make().status().lastRateLimitKind,'dm-list')
-  assert.equal(make().status().socialProtectionUntil,now+15*M)
+  assert.equal(make().status().socialProtectionUntil,0)
+  assert.equal(make().status().socialSafeUntil,now+2*H)
   assert.equal(make().status().dmListIntervalMinutes,10)
  }finally{globalThis.fetch=oldFetch;rmSync(dir,{recursive:true,force:true})}
 })

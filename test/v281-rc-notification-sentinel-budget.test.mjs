@@ -27,15 +27,16 @@ test('互动通知哨兵与详情读取共用账号级 -509 保护，保护期�
   try{
     const make=()=>createBiliReadBudget({dataDir:home,now:()=>now,logger:silent})
     make().acquire('social-unread');make().noteError(Error('HTTP 200 code=-509'),'social-unread')
-    now+=5*M
+    now+=4*M
+    deferred(()=>make().acquire('social-unread'),'platform-cooldown')
+    deferred(()=>make().acquire('mcp:bili_received_replies'),'platform-cooldown')
+    now+=M
+    make().acquire('social-unread');make().acquire('mcp:bili_received_replies')
+    assert.equal(make().status().lastReadAtByKind['social-unread'],now)
+    now+=4*M
     deferred(()=>make().acquire('social-unread'),'social-unread-interval')
     deferred(()=>make().acquire('mcp:bili_received_replies'),'social-rate-protection')
-    now+=10*M
-    make().acquire('social-unread')
-    assert.equal(make().status().lastReadAtByKind['social-unread'],now)
-    now+=9*M
-    deferred(()=>make().acquire('social-unread'),'social-unread-interval')
-    now+=M;make().acquire('social-unread')
+    now+=M;make().acquire('social-unread');make().acquire('mcp:bili_received_replies')
   }finally{rmSync(home,{recursive:true,force:true})}
 })
 
@@ -44,10 +45,11 @@ test('DM -509 也会暂时降低互动哨兵频率，避免其他社交读取立
   try{
     const make=()=>createBiliReadBudget({dataDir:home,now:()=>now,logger:silent})
     make().acquire('dm-unread');make().noteError(Error('HTTP 200 code=-509'),'dm-unread')
-    now+=5*M
-    deferred(()=>make().acquire('social-unread'),'social-unread-interval')
-    now+=10*M
-    make().acquire('social-unread')
+    now+=4*M
+    deferred(()=>make().acquire('social-unread'),'platform-cooldown')
+    now+=M;make().acquire('social-unread')
+    now+=4*M;deferred(()=>make().acquire('social-unread'),'social-unread-interval')
+    now+=M;make().acquire('social-unread')
   }finally{rmSync(home,{recursive:true,force:true})}
 })
 
@@ -64,15 +66,18 @@ test('DM -509 来自计数哨兵时，也会为完整会话列表建立持久自
   }finally{rmSync(home,{recursive:true,force:true})}
 })
 
-test('其他模块的无端点成功回执不能清除指定接口的 -509 账号保护',()=>{
+test('其他模块的无端点成功回执不能提前清除 DM 档位及互动观察期',()=>{
   const home=dir();let now=1_800_000_000_000
   try{
     const make=()=>createBiliReadBudget({dataDir:home,now:()=>now,logger:silent})
     make().acquire('dm-unread');make().noteError(Error('HTTP 200 code=-509'),'dm-unread')
-    now+=6*M
-    make().noteSuccess() // unrelated legacy success without an endpoint identity
+    const restrictedAt=now
+    now+=4*M;make().noteSuccess();deferred(()=>make().acquire('social-unread'),'platform-cooldown')
+    now+=M;make().acquire('social-unread');make().acquire('mcp:bili_received_replies')
+    now+=M;make().noteSuccess() // unrelated legacy success without an endpoint identity
+    assert.equal(make().status().dmListRateLevel,1);assert.equal(make().status().socialSafeUntil,restrictedAt+2*H)
     deferred(()=>make().acquire('social-unread'),'social-unread-interval')
-    now+=9*M
-    make().acquire('social-unread')
+    deferred(()=>make().acquire('mcp:bili_received_replies'),'social-rate-protection')
+    now+=4*M;make().acquire('social-unread');make().acquire('mcp:bili_received_replies')
   }finally{rmSync(home,{recursive:true,force:true})}
 })

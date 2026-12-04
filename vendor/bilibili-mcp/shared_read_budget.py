@@ -299,6 +299,12 @@ def sdk_read_http_observation(get_client=None):
         _SDK_READ_SCOPE.reset(token)
 
 
+# Same policy as lib/bili-read-budget.mjs; shared persisted deadline/marker.
+_SOCIAL_OBSERVATION_MS = 2 * 60 * 60_000
+_SOCIAL_INTERVAL_MS = 5 * 60_000
+_LEGACY_SOCIAL_OBSERVATION_MS = 6 * 60 * 60_000
+
+
 def _ledger(file):
     try:entry=file.lstat()
     except FileNotFoundError:entry=None
@@ -307,7 +313,8 @@ def _ledger(file):
         return {'version':1,'attempts':[],'blockedUntil':0,'backoffCount':0,
                 'lastReason':'','lastErrorAt':0,'lastDmListAttemptAt':0,
                 'lastDmMessagesAttemptAt':0,'dmListRateLevel':0,'lastDmRateLimitAt':0,
-                'lastDmRateDecayAt':0,'socialProtectionUntil':0,'socialSafeUntil':0,'lastReadAtByKind':{}}
+                'lastDmRateDecayAt':0,'socialProtectionUntil':0,'socialSafeUntil':0,
+                'socialObservationMs':_SOCIAL_OBSERVATION_MS,'lastReadAtByKind':{}}
     if file.is_symlink() or not file.is_file() or file.stat().st_size>600000:
         raise ReadBudgetDeferred('ledger-invalid')
     try:
@@ -315,6 +322,11 @@ def _ledger(file):
         if (data.get('version')!=1 or not isinstance(data.get('attempts'),list)
            or not isinstance(data.get('blockedUntil'),int) or not isinstance(data.get('backoffCount'),int)):
             raise ValueError()
+        until=data.get('socialSafeUntil',0)
+        if not isinstance(until,int):raise ValueError()
+        if data.get('socialObservationMs') is None:
+            until=max(0,until-(_LEGACY_SOCIAL_OBSERVATION_MS-_SOCIAL_OBSERVATION_MS))
+        data.update(socialProtectionUntil=0,socialSafeUntil=until,socialObservationMs=_SOCIAL_OBSERVATION_MS)
         return data
     except (OSError,ValueError,TypeError):raise ReadBudgetDeferred('ledger-invalid') from None
 
@@ -350,7 +362,7 @@ def _acquire(file,kind):
         social_tools={'social-unread','mcp:bili_unread_messages','mcp:bili_received_replies','mcp:bili_received_at_and_likes','mcp:bili_dynamic_reply_inbox'}
         if kind in social_tools and data.get('socialSafeUntil',0)>at:
             last=max([data.get('lastReadAtByKind',{}).get(kind,0)]+[a['at'] for a in attempts if a.get('kind')==kind])
-            if max(data.get('socialProtectionUntil',0),last+600000 if last else 0)>at:
+            if last and last+_SOCIAL_INTERVAL_MS>at:
                 raise ReadBudgetDeferred('social-rate-protection')
         attempts.append({'kind':kind[:35],'at':at})
         data['attempts']=attempts[-6000:]
@@ -365,8 +377,8 @@ def _note_limit(file,kind):
         count=min(7,int(data.get('backoffCount',0))+1)
         data.update({'backoffCount':count,'blockedUntil':max(data.get('blockedUntil',0),at+min(1800000,300000*2**(count-1))),
                     'lastReason':'B站拒绝请求或要求验证','lastErrorAt':at,'lastRateLimitKind':kind[:35],
-                    'socialProtectionUntil':max(data.get('socialProtectionUntil',0),at+900000),
-                    'socialSafeUntil':max(data.get('socialSafeUntil',0),at+21600000)})
+                    'socialProtectionUntil':0,
+                    'socialSafeUntil':max(data.get('socialSafeUntil',0),at+_SOCIAL_OBSERVATION_MS)})
         _save(file,data)
 
 

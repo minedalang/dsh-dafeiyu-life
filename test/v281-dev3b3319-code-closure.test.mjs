@@ -14,13 +14,13 @@ const tag='1234567890abcdef'
 const noop={warn(){}}
 // The Windows runner exports the actual Conda Python path as PYTHON.
 const pythonExecutable=process.env.PYTHON||'python3'
-test('six-hour dm-unread success does not reduce a dm-list -509 floor',()=>{
+test('two-hour dm-unread success does not reduce a dm-list -509 floor',()=>{
   const dir=root();let now=1_800_000_000_000
   try{
     const budget=createBiliReadBudget({dataDir:dir,now:()=>now,logger:noop})
     budget.noteError(new Error('HTTP 200 code=-509'),'dm-list')
     assert.equal(budget.status().dmListIntervalMinutes,10)
-    now+=6*60*60_000+1
+    now+=2*60*60_000+1
     budget.noteSuccess('dm-unread')
     assert.equal(budget.status().dmListIntervalMinutes,10)
     budget.noteSuccess('dm-list')
