@@ -92,6 +92,7 @@ import {inspectExternalLifeCopy} from './lib/storage-external-life-retired.mjs'
 import {queueModelCleanup,readCleanupJob} from './lib/storage-cleanup-queue.mjs'
 import {queueDomainMigration,readMigrationJob,readMigrationCancellation,requestMigrationCancellation,assertMigrationStartupSafe} from './lib/storage-migration-queue.mjs'
 import {claimSharedInstance,registerSharedInstanceBlocked} from './lib/shared-instance.mjs'
+import {runEpisodicStartup} from './lib/episodic-startup.mjs'
 import {createEmergencyAnnouncements,serveEmergencyAnnouncements} from './lib/emergency-announcements.mjs'
 import {trackChildClose,createInstanceWork,createInstanceChildObserver} from './lib/instance-shutdown.mjs'
 import {withDurableFileLockAsync} from './lib/durable-file-lock.mjs'
@@ -696,6 +697,13 @@ export function apply(ctx, config) {
   assertMigrationStartupSafe(stateDir)
   // Verify every configured storage domain before any write/identity creation.
   const storageLayout = storageLayoutStatus(stateDir)
+  // Reconcile any interrupted cutover before the Gateway can initialize.
+  // Automatic publication remains gated until cold recovery/diagnostic and
+  // Windows host acceptance; the same startup path is tested with activate=true.
+  const episodicBoot=runEpisodicStartup({bootRoot,dataDir:stateDir,isCurrent:sharedInstance.isCurrent,activate:false,acceptPrepared:true})
+  if(!episodicBoot.ok)ctx.logger?.warn?.('活体记忆迁移未切换：'+episodicBoot.reason)
+  if(episodicBoot.recovered||episodicBoot.authority==='sqlite')ctx.logger?.info?.('活体记忆存储：'+episodicBoot.authority)
+
   const storagePyEnv = (extra={})=>pyEnv({
     ...extra,
     ...sessionChildEnv(),

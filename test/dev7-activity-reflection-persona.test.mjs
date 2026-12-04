@@ -52,7 +52,7 @@ const cfg=()=>({mainSessionMemoryEnabled:true,mainSessionMemoryAutoBili:true,mai
   const events=[{kind:'watch',accountTag:ACCOUNT_TAG,key:'watch:dev7:one',bvid:'BV1111111111',day:'2026-10-21',title:'普通公开视频',tier:'可以看'}]
   gate.recordEvents(events)
   let called=0;const seen=[]
-  const life=createLifeReflection({dataDir:dir,getConfig:cfg,memoryGateway:gate,now:()=>date,
+  const life=createLifeReflection({dataDir:dir,getConfig:cfg,memoryGateway:gate,now:()=>date,getAccountTag:()=>ACCOUNT_TAG,
     getPersonalityEnabled:()=>true,onResult:x=>seen.push(x),
     invokeModel:async()=>JSON.stringify({memories:[],note:'证据不足',trait_proposals:[]}),
     commitMemories:()=>{called++;return {added:0,rows:[]}}})

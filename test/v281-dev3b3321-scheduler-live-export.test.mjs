@@ -427,3 +427,21 @@ test('production maintenance runs independent of video completion and all host t
  assert.match(section,/pruneRuntimeLogs\(stateDir/);assert.match(section,/runRuntimeLogCleanup\(\)\s+const runtimeLogTimer=setInterval/);assert.match(section,/clearInterval\(runtimeLogTimer\)/);assert.doesNotMatch(section,/masterEnabled|lifeAgentMode/);
  assert.equal([...code.matchAll(/appendRuntimeLog\(stateDir,'duty\.log'/g)].length,2);assert.match(code,/appendRuntimeLog\(stateDir,'install\.log'/);assert.match(code,/appendRuntimeLog\(stateDir,'asr-install\.log'/);assert.doesNotMatch(code,/rotateLogIfBig/);
 });
+
+test('migrated private episodic SQLite is excluded from ordinary export and verified only in explicit full diagnostics',async t=>{
+ const {openCandidateEpisodicStorage,buildEpisodicMigrationCandidate,EPISODIC_SQLITE_LOCATOR}=await import('../lib/episodic-sqlite-migration.mjs')
+ const snapshot={version:1,archiveKeys:[],episodes:[{id:'fixture',kind:'experience',text:'PRIVATE_MIGRATED_EPISODE'}],associations:[],pendingVisualDetails:[]}
+ const prepare=({duty})=>{
+  const folder=join(duty,'life-memory'),scratch=join(duty,'scratch');mkdirSync(folder);mkdirSync(scratch)
+  const result=buildEpisodicMigrationCandidate(snapshot,scratch);assert.equal(result.ok,true)
+  const db=join(folder,EPISODIC_SQLITE_LOCATOR.database);writeFileSync(db,readFileSync(result.path));rmSync(scratch,{recursive:true})
+  writeFileSync(join(folder,'episodic.json'),JSON.stringify(EPISODIC_SQLITE_LOCATOR))
+ }
+ const normal=await helper(t,'',{prepare});assert.equal(normal.read('sqlite-snapshot-manifest.json').databaseStatuses.some(x=>x.path.includes(EPISODIC_SQLITE_LOCATOR.database)),false)
+ const excluded=await helper(t,'',{prepare,full:true,excludePrivate:true});assert.equal(existsSync(join(excluded.out,'_expanded-state')),false);assert.equal(excluded.read('sqlite-snapshot-manifest.json').databaseStatuses.some(x=>x.path.includes(EPISODIC_SQLITE_LOCATOR.database)),false)
+ const complete=await helper(t,'',{prepare,full:true}),coverage=complete.read('memory-export-coverage.json')
+ assert.equal(coverage.complete,true,JSON.stringify(coverage.errors));assert.equal(coverage.episodic.authority,'sqlite');assert.equal(coverage.episodic.episodes,1)
+ const db=openCandidateEpisodicStorage(join(complete.out,'sqlite-snapshots','life-memory',EPISODIC_SQLITE_LOCATOR.database));try{assert.equal(db.read().episodes[0].text,'PRIVATE_MIGRATED_EPISODE')}finally{db.close()}
+ const missing=await helper(t,'',{full:true,prepare:args=>{prepare(args);rmSync(join(args.duty,'life-memory',EPISODIC_SQLITE_LOCATOR.database))}})
+ assert.equal(missing.read('memory-export-coverage.json').complete,false);assert.equal(missing.read('memory-export-coverage.json').episodic.episodes,null)
+})

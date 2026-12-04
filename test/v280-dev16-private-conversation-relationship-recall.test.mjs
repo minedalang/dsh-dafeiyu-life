@@ -80,7 +80,7 @@ test('共同经历可形成受限私密认识，不再强求虚构未来行动�
  const another=evt('我最喜欢聊音乐了','other')
  mem.recordEvents([source,another])
  const writes=[]
- const reflection=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:mem,now:()=>T,
+ const reflection=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:mem,now:()=>T,getAccountTag:()=>A,
   commitMemories:items=>{writes.push(...items);return {added:items.length,rows:[]}},
   invokeModel:async prompt=>{
    const rows=JSON.parse(prompt.match(/<candidate_data>(.*?)<\/candidate_data>/s)[1])
