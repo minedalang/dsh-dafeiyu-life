@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtemp,readFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {createEmbeddingMemoryIndex,ownerExperienceIndexRows,refreshOwnerExperienceVectors} from '../lib/embedding-memory-index.mjs'
+import {createEmbeddingMemoryIndex,ownerExperienceIndexRows,refreshOwnerExperienceVectors,rankOwnerExperienceReview} from '../lib/embedding-memory-index.mjs'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
 import {prepareGeneralExperience} from '../lib/life-general-experience.mjs'
 import {createMemoryRetriever} from '../lib/memory-retriever.mjs'
@@ -65,4 +65,10 @@ test('旧向量先清除，账号变化或模型不可用时不重新写入；�
   assert.equal(index.status().indexed,1);assert.deepEqual((await index.search('旧摘要',[{id:'episode:'+id,text:'旧摘要'}],{readOnly:true})).items,[])
   assert.equal(ownerExperienceIndexRows([{id,kind:'experience',stage:'trace',summary:'残留'}]).length,0)
  }finally{await rm(dir,{recursive:true,force:true})}
+})
+
+test('owner review ranks live indexed candidates, retains text fallback and rejects changed scope or summary',async()=>{
+ const id='e-'+'a'.repeat(18),other='e-'+'b'.repeat(18);let active=true,stage='clear',text='主人亲手制作木船',mode='normal';const row=()=>({id,kind:'experience',stage,summary:text});const a=()=>({id,memoryKind:'experience',summary:text,source:'owner-session',at:1});const b={id:other,memoryKind:'experience',summary:'主人学习陶艺',source:'owner-session',at:2};
+ const result=()=>rankOwnerExperienceReview({query:'手作满足',isCurrent:()=>active,getCorpus:()=>[row()],review:ids=>ids===null?[b]:stage==='clear'?[a()]:[],index:{status:()=>({ready:true}),search:async(q,rows,options)=>{assert.equal(options.readOnly,true);assert.equal(rows[0].id,'episode:'+id);if(mode==='scope')active=false;if(mode==='fade')stage='fuzzy';if(mode==='changed')text='已变化的摘要';if(mode==='error')throw Error('offline');return {ready:true,items:[{id:'episode:'+id,score:.8}]}}}})
+ assert.deepEqual((await result()).map(x=>x.id),[id,other]);mode='error';assert.deepEqual(await result(),[b]);mode='fade';assert.deepEqual(await result(),[b]);stage='clear';mode='changed';assert.deepEqual(await result(),[b]);mode='scope';assert.deepEqual(await result(),[])
 })

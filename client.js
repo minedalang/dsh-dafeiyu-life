@@ -254,6 +254,24 @@ window.__ModuleLoader__.load({
     [data-bd-page][data-bd-wide]{max-width:none;width:100%;}
     [data-bd-page][data-bd-wide] [data-bd-list]{grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;}
 [data-bd-sec]{display:flex;flex-direction:column;gap:8px;}
+[data-bd-pause]{display:grid;gap:12px;padding:14px;border:1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.24));border-radius:12px;background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.045));min-width:0}
+[data-bd-pause-head]{display:flex;align-items:center;gap:10px;min-width:0}
+[data-bd-pause-symbol]{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:50%;background:rgba(127,127,127,.13);font-size:17px;font-weight:700}
+[data-bd-pause][data-phase=stopping] [data-bd-pause-symbol]{box-sizing:border-box;border:3px solid rgba(59,130,246,.24);border-top-color:#3b82f6;background:transparent;animation:bd-pause-spin 1s linear infinite}
+@keyframes bd-pause-spin{to{transform:rotate(360deg)}}
+[data-bd-pause-title]{font-size:14px;line-height:1.5;display:block}
+[data-bd-pause-list]{display:grid;gap:1px;border:1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.22));border-radius:9px;overflow:hidden}
+[data-bd-pause-row]{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;font-size:12px;line-height:1.45;min-width:0;background:var(--dsw-alias-bg-layer-1,rgba(127,127,127,.035))}
+[data-bd-pause-row]+[data-bd-pause-row]{border-top:1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.13))}
+[data-bd-pause-detail]{display:block;font-size:11px;font-weight:400;opacity:.85;line-height:1.5;margin-top:3px}
+[data-bd-pause-row]>span:first-child{min-width:0;overflow-wrap:anywhere}
+[data-bd-pause-state]{flex:none;display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;color:var(--dsw-alias-label-secondary,inherit);white-space:nowrap}
+[data-bd-pause-state]::before{content:'✓';display:grid;place-items:center;width:17px;height:17px;border-radius:50%;background:rgba(127,127,127,.14)}
+[data-bd-pause-row][data-state=active]{background:rgba(59,130,246,.09)}
+[data-bd-pause-row][data-state=active] [data-bd-pause-state]::before{content:'';box-sizing:border-box;border:2px solid rgba(59,130,246,.25);border-top-color:#3b82f6;background:none;animation:bd-pause-spin 1s linear infinite}
+[data-bd-pause-row][data-state=unknown] [data-bd-pause-state]::before{content:'?'}
+@media(prefers-reduced-motion:reduce){[data-bd-pause] *{animation:none!important}}
+
 [data-bd-h]{font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--dsw-alias-label-tertiary,#9aa0a6);}
 [data-bd-row]{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
 [data-bd-grow]{flex:1;min-width:0;}
@@ -437,6 +455,32 @@ window.__ModuleLoader__.load({
       }, h('i'))
     }
 
+    function MasterPauseStatus({snapshot,showCompletion=false}) {
+      const phaseKey=snapshot?.phase||'unknown'
+      const [visible,setVisible]=React.useState(phaseKey!=='observed-idle'||showCompletion)
+      const seen=React.useRef(phaseKey!=='observed-idle'||showCompletion)
+      React.useEffect(()=>{
+        if(phaseKey!=='observed-idle'){seen.current=true;setVisible(true);return}
+        if(!seen.current&&!showCompletion){setVisible(false);return}
+        setVisible(true)
+        const timer=setTimeout(()=>{seen.current=false;setVisible(false)},5000)
+        return ()=>clearTimeout(timer)
+      },[phaseKey,showCompletion])
+      const phase=['stopping','observed-idle'].includes(snapshot?.phase)?snapshot.phase:'unknown'
+      const rows=Array.isArray(snapshot?.rows)?snapshot.rows:[]
+      const title=phase==='stopping'?'正在等待在途任务结束':phase==='observed-idle'?'已观测任务均已结束':'无法确认停止状态'
+      const hint=phase==='stopping'?'已暂停新任务，正在等待已启动的工作实际结束。':phase==='observed-idle'?'已接入的任务均已结束，总开关仍关闭。提示将在 5 秒后收起。':'等待下一次状态刷新，暂不能确认任务是否结束。'
+      if(!visible)return null
+      return h('section',{'data-bd-pause':'','data-phase':phase,'aria-label':'停止流程'},
+        h('div',{'data-bd-pause-head':''},h('span',{'data-bd-pause-symbol':'','aria-hidden':true},phase==='stopping'?'':phase==='observed-idle'?'✓':'?'),
+          h('div',{'data-bd-grow':''},h('strong',{'data-bd-pause-title':'',role:'status'},title),h('div',{'data-bd-note':''},hint))),
+        phase!=='observed-idle'&&rows.length?h('div',{'data-bd-pause-list':''},...rows.map(row=>{
+          const state=row.active===null?'unknown':row.active>0?'active':'idle'
+          return h('div',{key:row.label,'data-bd-pause-row':'','data-state':state},h('span',null,row.label,Array.isArray(row.details)&&row.details.length?h('small',{'data-bd-pause-detail':''},row.details.map(x=>x.label+' · '+x.active+' 项').join(' / ')):null),h('span',{'data-bd-pause-state':''},state==='unknown'?'状态未知':state==='active'?'等待结束 · '+row.active+' 项':'无在途任务'))
+        })):null,
+        h('div',{'data-bd-note':''},'仅观测已接入的插件任务；计数可能重叠，不代表 DSH 所有任务均已停止。状态自动刷新。'))
+    }
+
     function ToggleRow({ label, note, on, onChange, disabled }) {
       return h('div', { 'data-bd-row': '' },
         h('div', { 'data-bd-grow': '' },
@@ -583,6 +627,11 @@ window.__ModuleLoader__.load({
     function Panel() {
       const announcementPageRef=React.useRef(null)
       const [st, setSt, fails, maintenance, setMaintenance] = useStatus(5000)
+      const wasOn=React.useRef(false)
+      const showPauseCompletion=React.useRef(false)
+      React.useEffect(()=>{
+        if(st?.config?.masterEnabled!==false){if(st?.config?.masterEnabled===true)wasOn.current=true;showPauseCompletion.current=false}
+      },[st?.config?.masterEnabled])
       const [busy, setBusy] = React.useState('')
       const [pendingIdentity,setPendingIdentity]=React.useState(null)
       const pendingRestoreUid=st?.account?.restoreReview?st.account.pendingUid:''
@@ -976,6 +1025,7 @@ window.__ModuleLoader__.load({
             }
           }
           if (Object.hasOwn(p,'masterEnabled') && (r.localVerified!==true||r.config?.masterEnabled!==p.masterEnabled)) throw new Error('总开关保存未确认，请刷新重试')
+          if(Object.hasOwn(p,'masterEnabled'))showPauseCompletion.current=p.masterEnabled===false
           if (r.config) setSt((old) => ({ ...old, config: r.config, ...(Object.hasOwn(p,'masterEnabled')?{pauseStatus:r.pauseStatus||null}:{}) }))
           // ⭐ DSH 原生设置页里显式设过的键由宿主说了算 ⇒ 我们这份也得写进去；写失败要说出来，别假装"已保存"
           if (r?.host?.ok === false && r.host?.skipped !== true) say(`${what || '设置'}已保存并通过插件配置回读；DSH 原生设置镜像未同步（${r.host.error}）`, 'good')
@@ -1381,10 +1431,7 @@ window.__ModuleLoader__.load({
               await patch({masterEnabled:v}, '大肥鱼总开关')
             },
           }),
-          cfg.masterEnabled===false?h('div',{'data-bd-sec':'',style:{marginTop:'8px',padding:'10px',border:'1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.24))',borderRadius:'8px'}},
-            h('strong',{role:'status'},fails>0?'无法确认停止状态':({'stopping':'正在等待在途任务结束','observed-idle':'已观测任务均已结束'})[st.pauseStatus?.phase]||'无法确认停止状态'),
-            ...(fails===0&&Array.isArray(st.pauseStatus?.rows)?st.pauseStatus.rows.map(row=>h('div',{key:row.label,'data-bd-row':'',style:{flexWrap:'wrap',justifyContent:'space-between'}},h('span',null,row.label),h('span',{'data-bd-note':''},row.active===null?'状态未知':row.active>0?'等待结束 · '+row.active+' 项':'当前无在途任务'))):[]),
-            h('div',{'data-bd-note':''},'仅显示已接入的插件任务，计数可能重叠，不代表 DSH 所有任务均已停止。每次状态刷新自动更新。')):null
+          cfg.masterEnabled===false?h(MasterPauseStatus,{snapshot:fails>0?null:st.pauseStatus,showCompletion:showPauseCompletion.current||wasOn.current}):null
         ),
 
         /* ── 今天 ── */
