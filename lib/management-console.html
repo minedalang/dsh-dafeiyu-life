@@ -195,6 +195,32 @@ button.is-busy:after{content:"";position:absolute;right:12px;top:calc(50% - 7px)
 .backup-restore-footer{flex-wrap:wrap;align-items:center}.backup-restore-footer span{margin-right:auto;font-size:12px;color:var(--muted)}
 @media(max-width:600px){.backup-restore-dialog.action-confirm-dialog{padding:12px;max-height:94vh}.backup-preview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.backup-preview-delta{grid-template-columns:1fr 1fr}.backup-preview-delta span:first-child{grid-column:1/-1}.backup-restore-scroll{max-height:60vh}.backup-restore-footer span{width:100%}}
 .action-confirm-dialog{color:var(--ink);background:linear-gradient(145deg,var(--panel),var(--tint));border:1px solid color-mix(in srgb,var(--ui-indigo) 38%,var(--stroke));box-shadow:0 24px 80px rgba(16,29,54,.28);border-radius:20px;max-width:min(92vw,480px);width:100%;padding:24px;line-height:1.65}
+
+#master-pause-dialog{box-sizing:border-box;width:min(520px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);overflow:auto;padding:22px;background:var(--panel)}
+#master-pause-dialog .pause-head{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+#master-pause-dialog .pause-head h3{margin:0;font-size:18px}
+#master-pause-dialog .pause-head p{margin:3px 0 0;font-size:12px;color:var(--muted)}
+#master-pause-dialog .pause-symbol{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:50%;background:var(--tint);font-size:21px;font-weight:700;color:var(--action)}
+#master-pause-dialog[data-phase=stopping] .pause-symbol{box-sizing:border-box;border:4px solid color-mix(in srgb,var(--action) 20%,transparent);border-top-color:var(--action);background:none;animation:master-pause-spin 1s linear infinite}
+@keyframes master-pause-spin{to{transform:rotate(360deg)}}
+#master-pause-summary{margin:0;font-size:15px;font-weight:700}
+#master-pause-hint{margin:4px 0 0;font-size:12px;color:var(--muted)}
+#master-pause-rows{display:grid;margin:16px 0;border:1px solid var(--stroke);border-radius:11px;overflow:hidden}
+#master-pause-rows:empty{display:none}
+#master-pause-rows .pause-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;font-size:13px;line-height:1.5}
+#master-pause-rows .pause-row+.pause-row{border-top:1px solid var(--stroke)}
+#master-pause-rows .pause-row>span:first-child{min-width:0;overflow-wrap:anywhere}
+#master-pause-rows .pause-detail{display:block;font-size:11px;color:var(--muted);overflow-wrap:anywhere;margin-top:3px}#master-pause-rows .pause-detail[hidden]{display:none}
+#master-pause-rows .pause-value{display:inline-flex;align-items:center;gap:6px;flex:none;font-size:12px;color:var(--muted);font-weight:600;white-space:nowrap}
+#master-pause-rows .pause-value::before{content:'✓';display:grid;place-items:center;border-radius:50%;width:19px;height:19px;background:var(--tint)}
+#master-pause-rows [data-state=active]{background:color-mix(in srgb,var(--action) 8%,var(--panel))}
+#master-pause-rows [data-state=active] .pause-value{color:var(--action)}
+#master-pause-rows [data-state=active] .pause-value::before{content:'';box-sizing:border-box;border:2px solid color-mix(in srgb,var(--action) 20%,transparent);border-top-color:var(--action);background:none;animation:master-pause-spin 1s linear infinite}
+#master-pause-rows [data-state=unknown] .pause-value::before{content:'?'}
+#master-pause-dialog .pause-footnote{font-size:12px;line-height:1.6;margin:10px 0 14px}
+@media(max-width:480px){#master-pause-dialog{padding:14px}#master-pause-rows .pause-row{padding:8px}}
+@media(prefers-reduced-motion:reduce){#master-pause-dialog *{animation:none!important}}
+
 .action-dialog-backdrop{position:fixed;inset:0;background:rgba(17,29,48,.62);z-index:11000}.action-confirm-dialog[open]{z-index:11001}.action-confirm-dialog::backdrop{background:rgba(17,29,48,.58);backdrop-filter:blur(3px)}
 .confirm-head{display:flex;align-items:center;gap:14px}.confirm-head h3{margin:0;font-size:19px}.confirm-head p{margin:0;color:var(--muted);font-size:12px}
 .confirm-sparkle{display:grid;place-items:center;width:48px;height:48px;flex-shrink:0;border-radius:15px;background:linear-gradient(125deg,#6079d4,#39a392);color:white;font-size:24px}
@@ -3954,11 +3980,12 @@ POST   /api/bili-duty/pet-bridge/v1/world/observations   # 面向未来 3D 世�
  <div id="backup-restore-notice" class="backup-restore-notice" role="status" aria-live="polite" hidden></div><div class="backup-restore-scroll"><div id="backup-restore-overview"></div><div id="backup-restore-groups"></div><p id="backup-restore-caution" class="muted"></p></div>
  <div class="confirm-footer backup-restore-footer"><span id="backup-restore-count" role="status" aria-live="polite"></span><button type="button" id="backup-restore-cancel">取消</button><button type="button" class="primary" id="backup-restore-accept" disabled>确认恢复所选</button></div>
 </dialog>
-<dialog id="master-pause-dialog" class="action-confirm-dialog" aria-labelledby="master-pause-title">
-  <div class="confirm-head"><span class="confirm-sparkle" aria-hidden="true">■</span><div><h3 id="master-pause-title">大肥鱼 · 停止流程</h3><p>总开关与真实任务状态</p></div></div>
+<dialog id="master-pause-dialog" class="action-confirm-dialog" aria-labelledby="master-pause-title" data-phase="unknown">
+  <div class="pause-head"><span class="pause-symbol" aria-hidden="true">?</span><div><h3 id="master-pause-title">大肥鱼 · 停止流程</h3><p>总开关与真实任务状态</p></div></div>
   <p id="master-pause-summary" role="status" aria-live="polite">正在读取状态…</p>
-  <div id="master-pause-rows" style="display:grid;gap:8px;margin-block:12px"></div>
-  <p class="muted">计数可能包含同一任务的不同阶段，不相加。仅观测插件已接入的任务；不保证 DSH 其他任务或未接入的外发事务已停止。已提交请求不能撤回。</p>
+  <p id="master-pause-hint"></p>
+  <div id="master-pause-rows"></div>
+  <p class="muted pause-footnote">计数可能包含同一任务的不同阶段，不相加。仅观测插件已接入的任务；不保证 DSH 其他任务或未接入的外发事务已停止。已提交请求不能撤回。</p>
   <div class="confirm-footer"><button type="button" id="master-pause-close">关闭窗口（不影响停止）</button></div>
 </dialog>
 <dialog id="action-confirm-dialog" class="action-confirm-dialog" aria-labelledby="action-confirm-title" aria-describedby="action-confirm-description">
