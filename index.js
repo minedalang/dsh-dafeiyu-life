@@ -3946,6 +3946,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   // portrait under the newly scanned credentials. Binding requires restart.
   const lifeOpportunityAccountReady=()=>{try{return accountBinding.status().blocked!==true}catch{return false}}
   const trustedLifeAccountTag=()=>lifeOpportunityAccountReady()?currentLifeAccountScope({dataDir:stateDir,accountBinding,credential:dmCred(stateDir)}):''
+  const readProtectionScope=()=>{try{
+    if(!platformReady()||!integrationAvailable()||disasterPending()||migrationPending()||accountBinding.generation()!==net01RuntimeGeneration||accountBinding.status().blocked)return null
+    const tag=trustedLifeAccountTag();return /^[a-f0-9]{16}$/.test(tag)?`${net01RuntimeGeneration}:${tag}`:null
+  }catch{return null}}
   // Identity-level memory remains available when Bilibili is not connected,
   // but its private recall must still pass the SAME Life willingness engine.
   // The synthetic scope is bound to the selected main Session and integration
@@ -9871,7 +9875,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       // Never return claim tokens, sender identities or model contents.
       lifeWillingnessStatus:lifeWillingness?.status()||null,
       commentInteractStatus: commentInteract.status(),
-      interactionSchedulerStatus: interactionScheduler.status(),
+      interactionSchedulerStatus: {...interactionScheduler.status(),readProtectionScope:readProtectionScope()},
       mainSessionBridgeStatus: mainSessionBridge.status(),
       // ⭐ 人设：老用户（只填过工作区）可以一键导入他那份 AGENTS.md
       personaFromWs: (() => {
@@ -10496,6 +10500,18 @@ logger:{warn:m=>log('社交意图：'+m)}
       if(platformReady())try { rollSeen() } catch (e) { /* 归档失败不影响状态接口 */ }
       if(platformReady())try { syncNotes() } catch (e) { /* 笔记失败不影响状态接口 */ }
       return sendJson(res, 200, await status({includePickedToday:url.searchParams.get('view')!=='settings'}))
+    }
+    if (req.method === 'POST' && path === '/api/bili-duty/read-protection/end-observation') {
+      if(!explicitManagementIntent(req)||!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||'')))
+        return sendJson(res,403,{ok:false,error:'仅允许主人电脑本机同源确认结束降频'})
+      const body=await readBody(req)
+      if(body?.confirm!==true||!body.expected||typeof body.expected!=='object'||Array.isArray(body.expected))
+        return sendJson(res,400,{ok:false,error:'请明确确认当前限流后降频状态'})
+      const scope=readProtectionScope()
+      if(!scope||scope!==body.scope)return sendJson(res,409,{ok:false,error:'当前账号或运行状态已变化，请重新核验并刷新'})
+      const result=biliReadBudget.clearPostLimitRecovery({expected:body.expected})
+      if(result.ok)log('主人手动结束限流后降频；保留全局冷却计数、请求预算、通道保护与历史记录，未主动请求平台。')
+      return sendJson(res,result.ok?200:409,result)
     }
     if (req.method === 'GET' && path === '/api/bili-duty/runtime-net01-diagnostics') {
       if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'需要主人本机同源操作'})
