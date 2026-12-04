@@ -2007,6 +2007,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     if(clean.interactionRepliesEnabled===false)syncRepliesPause(true,true)
     if(clean.visionEnabled===false)syncVideoVisionState(false)
     saveCfg(clean)
+    if(clean.masterEnabled===false)mainSessionBridge?.refreshSourceObservation?.()
     // Prevent a concurrent refresh from resurrecting the old native setting while mirroring.
     if(Object.hasOwn(clean,'visionEnabled'))markOverride(['visionEnabled'],true)
     const host = await saveCfgHost(clean)
@@ -2027,6 +2028,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       JSON.stringify(effective[k])!==JSON.stringify(clean[k]))
     if(mismatch.length)throw Error('插件设置回读失败，请不要认为已保存：'+mismatch.slice(0,8).join(', '))
     if('interactionRepliesEnabled' in clean||'masterEnabled' in clean||'mainSessionMemoryEmbeddingEnabled' in clean)refreshCfg()
+    if('masterEnabled' in clean||'mainSessionId' in clean)mainSessionBridge?.refreshSourceObservation?.(true)
     // The optional host mirror can be absent in Desktop. The local config
     // already passed an independent readback; never flood the log each save.
     return {clean,host:{...host,role:'optional-native-mirror'},localVerified:true}
@@ -9217,11 +9219,12 @@ logger:{warn:m=>log('社交意图：'+m)}
     getPolicy:({refreshConfig=true}={})=>{
       if(refreshConfig)refreshCfg()
       const policy=getSessionIntegration(),caps=sessionIntegration.getCapabilities()
-      if(cfg.masterEnabled!==true||!integrationAvailable()||caps?.automaticMemory!==true||
+      if(!integrationAvailable()||caps?.automaticMemory!==true||
         semanticRuntimeClosing||disasterPending()||migrationPending())return {allowed:false}
       const account=accountBinding.status(),accountTag=trustedLifeAccountTag()
+      const trusted=account.blocked===false&&Boolean(accountTag)||account.reason==='unbound'&&!accountTag
       return {id:cfg.mainSessionId,revision:policy.revision,epoch:accountBinding.generation(),accountTag,
-        allowed:account.blocked===false&&Boolean(accountTag)||account.reason==='unbound'&&!accountTag}
+        allowed:trusted&&cfg.masterEnabled===true,pausedByMaster:trusted&&cfg.masterEnabled!==true}
     },
     getAgent:()=>mainSessionBridge?.boundLiveAgent(),
   })
