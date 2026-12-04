@@ -4,6 +4,7 @@ import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createHash} from 'node:crypto'
+import {createEmbeddingMemoryIndex,ownerExperienceIndexRows,rankOwnerExperienceRecall} from '../lib/embedding-memory-index.mjs'
 import {createLongTermMemory} from '../lib/long-term-memory.mjs'
 import {createLifeMemoryGateway,desiredStage} from '../lib/life-memory-gateway.mjs'
 import {createLifeMemoryCoordinator} from '../lib/life-memory-coordinator.mjs'
@@ -209,7 +210,11 @@ test('explicit main-session classified recall shares legacy budget and reads the
   // selected tool execution and account/turn checks remain production code.
   const host=readFileSync(new URL('../index.js',import.meta.url),'utf8')
   const expression=host.slice(host.indexOf('getSelfExperienceRecall:')+'getSelfExperienceRecall:'.length,host.indexOf('    captureRecallObservation:',host.indexOf('getSelfExperienceRecall:'))).trim().replace(/,$/,'')
-  const adapter=new Function('lifeMemory','accountBinding','trustedLifeAccountTag','return ('+expression+')')(f.gateway,{status:()=>({blocked:fail||!scope,reason:fail?'mismatch':scope?'ready':'unbound'})},()=>scope)
+  const hostCfg={mainSessionMemoryEmbeddingEnabled:false};let vectorQueries=0,queryHook=()=>{}
+  const corpus=({scope:tag,ids})=>f.gateway.semanticCandidates({domain:'main-session',role:'owner',kinds:['experience'],expectedAccountTag:tag,ids,limit:3200})
+  const index=createEmbeddingMemoryIndex({dataDir:root,modelId:'fixture',dimension:2,provider:{embedDocuments:async texts=>texts.map(t=>t.includes('笔记甲')?[1,0]:[0,1]),embedQuery:async()=>{vectorQueries++;queryHook();return [1,0]}}})
+  await index.sync(ownerExperienceIndexRows(corpus({scope:A})))
+  const adapter=new Function('lifeMemory','accountBinding','trustedLifeAccountTag','cfg','semanticRuntimeClosing','embeddingIndex','ownerExperienceCandidates','rankOwnerExperienceRecall','return ('+expression+')')(f.gateway,{status:()=>({blocked:fail||!scope,reason:fail?'mismatch':scope?'ready':'unbound'})},()=>scope,hostCfg,false,index,corpus,rankOwnerExperienceRecall)
   memory=createLongTermMemory({dataDir:root,dshHome:root,agents:{get:id=>id==='main'?agent:null,list:()=>[agent]},getConfig:config,defineTool:x=>x,captureRecallObservation:()=>({accountTag:scope,epoch}),getRetriever:()=>({retrieve:async()=>({context:'原有长期记忆',reason:'local',ids:[],episodeIds:[],episodes:[]}),localContext:()=>''}),getSelfExperienceRecall:args=>{reads++;const result=adapter(args);if(change)epoch++;return result},logger:{warn(){}}})
   memory.start();const recall=tools.get('dafeiyu_memory_recall'),remember=tools.get('dafeiyu_remember')
   const query='星空观测',call=kind=>recall.execute({query,...(kind?{memory_kind:kind}:{})})
@@ -219,6 +224,13 @@ test('explicit main-session classified recall shares legacy budget and reads the
   assert.equal((await remember.execute({text:'我阅读了星空观测的旧书丙',memory_kind:'browsing'})).ok,true)
   const mixed=await call('all_self');assert.equal(mixed.ok,true);assert.match(mixed.context,/旧书丙/);assert.equal(mixed.context.split('\n').filter(x=>x.startsWith('- ')).length,2);assert.ok(mixed.context.length<=800)
   fail=true;assert.match((await call('all_self')).context,/旧书丙/);assert.equal((await call('learning')).reason,'memory-not-ready');fail=false
+  const semanticCall=(kind,term='天体研究方法')=>recall.execute({query:term,memory_kind:kind})
+  assert.equal((await semanticCall('learning')).context,'');assert.equal(vectorQueries,0)
+  hostCfg.mainSessionMemoryEmbeddingEnabled=true
+  const semantic=await semanticCall('learning');assert.equal(semantic.ok,true);assert.match(semantic.context,/笔记甲/);assert.doesNotMatch(semantic.context,/图画乙/);assert.equal(vectorQueries,1)
+  assert.equal((await semanticCall('creation')).context,'')
+  queryHook=()=>{epoch++};const late=await semanticCall('learning','夜空知识获取');assert.equal(late.ok,false);assert.equal(late.context,'');queryHook=()=>{}
+  hostCfg.mainSessionMemoryEmbeddingEnabled=false
   change=true;assert.equal((await call('learning')).ok,false);change=false
   scope=B;epoch++;f.scope(B);assert.equal((await call('learning')).context,'')
   scope='';epoch++;f.scope('');assert.equal((await f.coordinator.recordExperience(input('learning',{semanticSummary:'我学习星空观测并整理无账号的笔记丁'}))).ok,true);assert.match((await call('learning')).context,/笔记丁/)

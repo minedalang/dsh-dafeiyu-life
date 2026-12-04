@@ -435,3 +435,44 @@ test('dev.10 a resumed reference missing from the current surface is not restore
  const consumer=createMainSessionExperienceConsumer({source,invokeModel:async()=>assert.fail('must not invoke'),remember:async()=>assert.fail('must not save')})
  assert.equal((await consumer.tick()).reason,'source-unavailable');assert.equal(source.status().unsettledCompletedTurns,1);assert.equal(source.nextPendingTurn(),null);source.stop()
 })
+
+test('dev.10 existing group fallback survives master pause and keeps the single-turn retry without replaying an old handle',async()=>{
+ for(const failure of ['incomplete','invalid-evidence']){
+  const {h,p,source}=fixture(),rows=[],first=appendConversation(h,rows,'retry-one'),second=appendConversation(h,rows,'retry-two'),old=source.pendingTurns(),writes=[];let calls=0
+  const consumer=createMainSessionExperienceConsumer({source,groupPendingTurns:true,invokeModel:async prompt=>{
+   calls++
+   const input=JSON.parse(prompt.match(/<conversation_data>(\[.*?\])<\/conversation_data>/s)[1]);assert.deepEqual(input.map(x=>x.id),calls===1?[...first,...second]:calls===2?first:second)
+   if(calls===1)return failure==='incomplete'?' {"groupComplete":false,"experiences":[]} ':JSON.stringify({groupComplete:true,experiences:[{kind:'mutual',text:autoSummary,evidence:['not-a-real-message']}]})
+   return JSON.stringify({experiences:[{kind:'mutual',text:autoSummary,evidence:calls===2?first:second}]})
+  },remember:async input=>{assert.equal(input.isCurrent(),true);writes.push(input.source.messageId);return {admitted:true}}})
+  try{
+   assert.equal((await consumer.tick()).reason,failure==='incomplete'?'group-incomplete':'invalid-private-summary');assert.equal(writes.length,0)
+   assert.equal(source.status().pendingCompletedTurns,2)
+   p.allowed=false;p.pausedByMaster=true;source.refresh();assert.equal(source.status().suspendedCompletedTurns,2);assert.equal(source.status().droppedCompletedTurns,0)
+   p.allowed=true;p.pausedByMaster=false;source.refresh();assert.equal(source.status().resumedCompletedTurns,2);assert.notEqual(source.nextPendingTurn(),old[0]);assert.equal(source.retryPendingIndividually(old),false)
+   assert.equal((await consumer.tick()).admitted,1);assert.equal((await consumer.tick()).admitted,1);assert.deepEqual(writes,['owner-retry-one','owner-retry-two']);assert.equal(calls,3)
+  }finally{source.stop()}
+ }
+})
+
+test('dev.10 grouped memory writer in flight cannot acquire a single-turn retry after master pause',async()=>{
+ const {h,p,source}=fixture(),rows=[],first=appendConversation(h,rows,'write-one'),second=appendConversation(h,rows,'write-two');let release,entered,calls=0,writes=0
+ const gate=new Promise(resolve=>release=resolve),started=new Promise(resolve=>entered=resolve)
+ const consumer=createMainSessionExperienceConsumer({source,groupPendingTurns:true,invokeModel:async()=>{calls++;return JSON.stringify({groupComplete:true,experiences:[{kind:'mutual',text:autoSummary,evidence:first},{kind:'mutual',text:autoSummary,evidence:second}]})},remember:async()=>{writes++;entered();await gate;return {admitted:true}}})
+ try{
+  const inflight=consumer.tick();await started
+  p.allowed=false;p.pausedByMaster=true;source.refresh();assert.equal(source.status().suspendedCompletedTurns,0);assert.equal(source.status().droppedCompletedTurns,2)
+  p.allowed=true;p.pausedByMaster=false;source.refresh();release();assert.equal((await inflight).ok,false)
+  assert.equal((await consumer.tick()).skipped,'no-new-turn');assert.equal(writes,1);assert.equal(calls,1)
+ }finally{release();source.stop()}
+})
+
+test('dev.10 single-turn empty decision cannot report settled observation if the owner text changed during the model',async()=>{
+ for(const change of ['edited','missing','unchanged']){
+  const {h,source}=fixture(),rows=[];appendConversation(h,rows,'empty');let calls=0
+  const consumer=createMainSessionExperienceConsumer({source,groupPendingTurns:true,invokeModel:async()=>{calls++;if(change==='edited')rows[0].content=[{type:'text',text:'changed owner text'}];if(change==='missing')rows.shift();return '{"experiences":[]}'},remember:()=>assert.fail('empty decision never writes')})
+  try{
+   const result=await consumer.tick();assert.equal(result.ok,change==='unchanged',change);assert.equal(source.status().noMemoryCompletedTurns,change==='unchanged'?1:0);assert.equal(source.status().unsettledCompletedTurns,change==='unchanged'?0:1);assert.equal(calls,1)
+  }finally{source.stop()}
+ }
+})

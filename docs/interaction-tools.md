@@ -44,7 +44,7 @@
 | 能力 | 主 Session | B站主人私信 | 好友私信 / 陌生人 / 评论 |
 |---|---|---|---|
 | 强制工作委托 | DSH 原生 `/fishforce`，仅当前绑定主 Agent | 不识别；同样文字为普通消息 | 不识别；同样文字为普通内容 |
-| 真实经历和长期记忆 | 显式 `dafeiyu_life_recall`、`dafeiyu_memory_recall` | 自主 `memory` 按需读取 | 现有场景范围内；不得跨联系人披露私密经历 |
+| 真实经历和长期记忆 | 显式 `dafeiyu_life_recall`、`dafeiyu_memory_recall` | 自主 `memory` 按需读取 | 显式分类 `memory_kind` 在原主人范围及预算内复用已启用的本地通用经历向量，失败回退文本；不得跨联系人披露私密经历 |
 | 视觉回忆/历史补看 | `visual_query`、`detail_bvid`、`bili_video_revisit_moment` | 按需回忆及核验后的公开历史复访 | 授权好友受限复访；陌生人和评论不获补看权限 |
 | 新视频观察 | `bili_watch_video` | `shared_link` / `shared_video`：核验来信分享目标后自主选择 | 授权好友受信分享；其余保持受限 |
 | 最近观察清单 | `dafeiyu_recent_observations` | `recent_observations`：主人专属按需菜单 | 不开放 |

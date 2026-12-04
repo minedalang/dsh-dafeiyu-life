@@ -264,7 +264,7 @@ import { createHostSessionIntegration,createAutomaticSessionScope,sessionIntegra
 import { createMemoryRetriever,publicVisualAssociationContext,offerDeliveredLifeAssociation } from './lib/memory-retriever.mjs'
 import {createEmbeddingRuntimeManager} from './lib/embedding-runtime-manager.mjs'
 import {createLocalVisionModelManager,getLocalVisionModel,getLocalVisionTestImage} from './lib/local-vision-model-manager.mjs'
-import {createEmbeddingMemoryIndex,visualParentIndexRows,refreshOwnerExperienceVectors,rankOwnerExperienceReview} from './lib/embedding-memory-index.mjs'
+import {createEmbeddingMemoryIndex,visualParentIndexRows,refreshOwnerExperienceVectors,rankOwnerExperienceReview,rankOwnerExperienceRecall} from './lib/embedding-memory-index.mjs'
 import {verifiedLifeActionEvent} from './lib/life-action-memory.mjs'
 import {verifiedShareMemoryEvents} from './lib/confirmed-video-share.mjs'
 import { createLifeReflection } from './lib/life-reflection.mjs'
@@ -7832,10 +7832,15 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(!lifeMemoryCoordinator||!integrationAvailable()||!isCurrent?.()||!(account.blocked===false&&Boolean(accountTag)||account.reason==='unbound'&&!accountTag))return {ok:false,reason:'memory-not-ready'}
       return lifeMemoryCoordinator.recordExperience(input,isCurrent)
     },
-    getSelfExperienceRecall:({query,kind,limit,maxChars})=>{
-      const account=accountBinding.status(),accountTag=trustedLifeAccountTag()
-      if(!lifeMemory||!(account.blocked===false&&Boolean(accountTag)||account.reason==='unbound'&&!accountTag))throw Error('memory-not-ready')
-      return lifeMemory.recall({query,domain:'main-session',role:'owner',kinds:['experience'],memoryKind:kind,maxItems:limit,maxChars,reinforce:false})
+    getSelfExperienceRecall:({query,kind,limit,maxChars,isCurrent})=>{
+      const accountTag=trustedLifeAccountTag()
+      const current=()=>{const account=accountBinding.status();return isCurrent()&&accountTag===trustedLifeAccountTag()&&
+        (account.blocked===false&&Boolean(accountTag)||account.reason==='unbound'&&!accountTag)}
+      if(!lifeMemory||!current())throw Error('memory-not-ready')
+      const recall=()=>lifeMemory.recall({query,domain:'main-session',role:'owner',kinds:['experience'],memoryKind:kind,maxItems:limit,maxChars,reinforce:false})
+      const isEmbeddingEnabled=()=>Boolean(accountTag)&&cfg.mainSessionMemoryEmbeddingEnabled===true&&!semanticRuntimeClosing
+      return rankOwnerExperienceRecall({index:embeddingIndex,query,limit,recall,isCurrent:current,isEmbeddingEnabled,
+        getCorpus:ids=>current()?ownerExperienceCandidates({scope:accountTag,ids}).filter(row=>!kind||row.memoryKind===kind):[]})
     },
     captureRecallObservation:()=>{try{return {accountTag:trustedLifeAccountTag(),epoch:accountBinding.generation()}}catch{return null}},
     observeEpisodeRecall:(scope,rows,proof)=>{

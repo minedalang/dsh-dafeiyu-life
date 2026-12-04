@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtemp,readFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {createEmbeddingMemoryIndex,ownerExperienceIndexRows,refreshOwnerExperienceVectors,rankOwnerExperienceReview} from '../lib/embedding-memory-index.mjs'
+import {createEmbeddingMemoryIndex,ownerExperienceIndexRows,refreshOwnerExperienceVectors,rankOwnerExperienceReview,rankOwnerExperienceRecall} from '../lib/embedding-memory-index.mjs'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
 import {prepareGeneralExperience} from '../lib/life-general-experience.mjs'
 import {createMemoryRetriever} from '../lib/memory-retriever.mjs'
@@ -71,4 +71,18 @@ test('owner review ranks live indexed candidates, retains text fallback and reje
  const id='e-'+'a'.repeat(18),other='e-'+'b'.repeat(18);let active=true,stage='clear',text='主人亲手制作木船',mode='normal';const row=()=>({id,kind:'experience',stage,summary:text});const a=()=>({id,memoryKind:'experience',summary:text,source:'owner-session',at:1});const b={id:other,memoryKind:'experience',summary:'主人学习陶艺',source:'owner-session',at:2};
  const result=()=>rankOwnerExperienceReview({query:'手作满足',isCurrent:()=>active,getCorpus:()=>[row()],review:ids=>ids===null?[b]:stage==='clear'?[a()]:[],index:{status:()=>({ready:true}),search:async(q,rows,options)=>{assert.equal(options.readOnly,true);assert.equal(rows[0].id,'episode:'+id);if(mode==='scope')active=false;if(mode==='fade')stage='fuzzy';if(mode==='changed')text='已变化的摘要';if(mode==='error')throw Error('offline');return {ready:true,items:[{id:'episode:'+id,score:.8}]}}}})
  assert.deepEqual((await result()).map(x=>x.id),[id,other]);mode='error';assert.deepEqual(await result(),[b]);mode='fade';assert.deepEqual(await result(),[b]);stage='clear';mode='changed';assert.deepEqual(await result(),[b]);mode='scope';assert.deepEqual(await result(),[])
+})
+
+test('explicit experience recall revalidates live stage, summary, kind and scope after semantic search',async()=>{
+ const id='e-'+'a'.repeat(18),traceId='e-'+'b'.repeat(18),fallbackId='e-'+'c'.repeat(18)
+ const row={id,kind:'experience',memoryKind:'learning',stage:'clear',summary:'学习笔记'}
+ const trace={...row,id:traceId,stage:'trace',summary:'残留'}
+ const lexical={...row,id:fallbackId,summary:'文本结果'}
+ let active=true,enabled=true,mode='normal',live={...row},calls=0
+ const corpus=ids=>[live,trace].filter(Boolean).filter(r=>!ids||ids.includes(r.id))
+ const index={status:()=>({ready:true}),search:async(q,rows,opts)=>{calls++;assert.deepEqual(rows,[{id:'episode:'+id,text:row.summary}]);assert.equal(opts.readOnly,true);assert.equal(opts.minScore,.28);if(mode==='scope')active=false;if(mode==='disabled')enabled=false;if(mode==='fade')live={...row,stage:'fuzzy'};if(mode==='delete')live=null;if(mode==='summary')live={...row,summary:'新的摘要'};if(mode==='kind')live={...row,memoryKind:'creation'};if(mode==='offline')throw Error('offline');return {ready:true,items:[{id:'episode:'+id},{id:'episode:'+traceId}]}}}
+ const recall=()=>rankOwnerExperienceRecall({index,query:'自然语义查询',limit:2,getCorpus:corpus,recall:()=>[lexical],isCurrent:()=>active,isEmbeddingEnabled:()=>enabled})
+ assert.deepEqual(await recall(),[row,lexical])
+ for(const next of ['fade','delete','summary','kind','offline','disabled','scope']){mode=next;live={...row};active=true;enabled=true;assert.deepEqual(await recall(),next==='scope'?[]:[lexical])}
+ active=true;enabled=false;const before=calls;assert.deepEqual(await recall(),[lexical]);assert.equal(calls,before)
 })
