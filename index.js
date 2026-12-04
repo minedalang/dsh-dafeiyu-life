@@ -11940,7 +11940,14 @@ logger:{warn:m=>log('社交意图：'+m)}
           }
           if(platformView!==platformReady()||!localMemoryReady()||(platformView&&(graphAccount!==trustedLifeAccountTag()||(graphAccount&&accountBinding.status().blocked))))return sendJson(res,409,{ok:false,error:'账号状态已改变，重新读取神经回忆场'})
           const verifiedGraph=platformView?(lifeMemory?.neuralEvidenceSnapshot({accountTag:graphAccount,gardenRows:result.rows,interestEvidence:interestNeuralEvidence(stateDir,graphAccount),episodeRows:episodes})||{links:[],emotions:[]}):{links:[],emotions:[]}
-          const projection=memoryNeuralProjection({gardenRows:result.rows,episodes,query:q,kind,limit,showAll:true,semanticMatchIds:semanticMatches,semanticScores,verifiedGraph})
+          // The owner's private experiences use the same scope as the
+          // management history/recall routes. Read AFTER asynchronous vector
+          // lookup so forgotten or newly unauthorized private rows are absent.
+          // Keep them out of the shared embedding corpus and verified public
+          // evidence graph; the existing lexical projection ranks them normally.
+          const ownerEpisodes=graphAccount&&graphAccount===managementExperienceScope()
+            ?lifeMemory?.semanticCandidates({query:exactVideoQuery?'':q,domain:'main-session',role:'owner',kinds:['experience'],expectedAccountTag:graphAccount,limit:3200})||[]:[]
+          const projection=memoryNeuralProjection({gardenRows:result.rows,episodes:[...episodes,...ownerEpisodes],query:q,kind,limit,showAll:true,semanticMatchIds:semanticMatches,semanticScores,verifiedGraph})
           const layout=cfg.mainSessionMemoryEmbeddingEnabled===true?embeddingIndex?.projectPoints(corpus,{query:semanticReady?q:''}):null
           const positions=layout?.coordinates||{}
           return sendJson(res,200,{...projection,
@@ -11949,7 +11956,7 @@ logger:{warn:m=>log('社交意图：'+m)}
             semanticSearch:{ready:cfg.mainSessionMemoryEmbeddingEnabled===true&&embeddingIndex?.status()?.ready===true,queryEmbedded:semanticReady&&!!layout?.queryPosition,
               scoredMatches:semanticMatches.length,threshold:.30},
             warning:[result.warning,semanticWarning].filter(Boolean).join(' · '),
-            sourceCounts:{...result.sources,recallableEpisodes:episodes.length}})
+            sourceCounts:{...result.sources,recallableEpisodes:episodes.length+ownerEpisodes.length}})
         }
         return sendJson(res,200,result)
       }catch(e){return sendJson(res,500,{ok:false,error:'记忆花园读取失败：'+String(e?.message||e).slice(0,160)})}
