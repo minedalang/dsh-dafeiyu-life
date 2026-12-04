@@ -807,6 +807,8 @@ mainCompact284 --> nativeCompact284
 %% @code nativeCompact284 | lib/main-session-compaction.mjs | services.compaction.compactNow
 
 %% dev.10 NET-02：主人确认手动结束限流后降频，仅共享账本私信档位/互动观察；强制冷却、独立通道恢复、预算及历史保留；模型/连接恢复分别原入口，不主动派发。
+
+%% dev.10 停止状态：既有任务生命周期非互斥计数 → projectMasterPause → 管理弹窗/设置内联；不新增调度、授权或全局停止凭据。刷新配置发现关闭时沿用视频取消请求。
 ```
 
 ## 二、八类候选细目
@@ -1260,6 +1262,8 @@ mainCompact284 --> nativeCompact284
 %% @code nativeCompact284 | lib/main-session-compaction.mjs | services.compaction.compactNow
 
 %% dev.10 NET-02：主人确认手动结束限流后降频，仅共享账本私信档位/互动观察；强制冷却、独立通道恢复、预算及历史保留；模型/连接恢复分别原入口，不主动派发。
+
+%% dev.10 停止状态：既有任务生命周期非互斥计数 → projectMasterPause → 管理弹窗/设置内联；不新增调度、授权或全局停止凭据。刷新配置发现关闭时沿用视频取消请求。
 ```
 
 ## 三、可信回执与记忆闭环
@@ -1787,6 +1791,8 @@ mainCompact284 --> nativeCompact284
 %% @code nativeCompact284 | lib/main-session-compaction.mjs | services.compaction.compactNow
 
 %% dev.10 NET-02：主人确认手动结束限流后降频，仅共享账本私信档位/互动观察；强制冷却、独立通道恢复、预算及历史保留；模型/连接恢复分别原入口，不主动派发。
+
+%% dev.10 停止状态：既有任务生命周期非互斥计数 → projectMasterPause → 管理弹窗/设置内联；不新增调度、授权或全局停止凭据。刷新配置发现关闭时沿用视频取消请求。
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -2271,4 +2277,6 @@ mainCompact284 --> nativeCompact284
 %% @code nativeCompact284 | lib/main-session-compaction.mjs | services.compaction.compactNow
 
 %% dev.10 NET-02：主人确认手动结束限流后降频，仅共享账本私信档位/互动观察；强制冷却、独立通道恢复、预算及历史保留；模型/连接恢复分别原入口，不主动派发。
+
+%% dev.10 停止状态：既有任务生命周期非互斥计数 → projectMasterPause → 管理弹窗/设置内联；不新增调度、授权或全局停止凭据。刷新配置发现关闭时沿用视频取消请求。
 ```

@@ -975,7 +975,8 @@ window.__ModuleLoader__.load({
               throw new Error('收藏夹没有保存成功：服务端返回 ' + savedFid + '，期望 ' + wantedFid + '。请确认插件文件已更新并重启 DSH')
             }
           }
-          if (r.config) setSt((old) => ({ ...old, config: r.config }))
+          if (Object.hasOwn(p,'masterEnabled') && (r.localVerified!==true||r.config?.masterEnabled!==p.masterEnabled)) throw new Error('总开关保存未确认，请刷新重试')
+          if (r.config) setSt((old) => ({ ...old, config: r.config, ...(Object.hasOwn(p,'masterEnabled')?{pauseStatus:r.pauseStatus||null}:{}) }))
           // ⭐ DSH 原生设置页里显式设过的键由宿主说了算 ⇒ 我们这份也得写进去；写失败要说出来，别假装"已保存"
           if (r?.host?.ok === false && r.host?.skipped !== true) say(`${what || '设置'}已保存并通过插件配置回读；DSH 原生设置镜像未同步（${r.host.error}）`, 'good')
           else say(what ? `${what}：已保存并生效` : '已保存并生效', 'good')
@@ -1371,18 +1372,19 @@ window.__ModuleLoader__.load({
         h('div', { 'data-bd-sec': '', style: {padding:'12px',border:'1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.24))',borderRadius:'12px'} },
           h(ToggleRow, {
             label: '🐳 大肥鱼总开关',
-            disabled: st?.disasterPending===true,
+            disabled: st?.disasterPending===true||!!busy,
             note: st?.disasterPending===true?'恢复预约尚未结算，总开关锁定关闭；请在管理中心取消或等待恢复。':cfg.masterEnabled === false
               ? '已暂停：不再刷视频、发私信、发评论、同步动态或收藏。设置和历史保留。'
               : '运行中：下面各项功能仍分别受自己的开关控制；关闭总开关可一键暂停全部自动行为。',
             on: cfg.masterEnabled !== false,
             onChange: async (v) => {
-              const previous = cfg.masterEnabled !== false
-              setSt(old => old ? {...old, config:{...old.config,masterEnabled:v}} : old)
-              try {await patch({masterEnabled:v}, '大肥鱼总开关')}
-              catch {setSt(old => old ? {...old,config:{...old.config,masterEnabled:previous}} : old)}
+              await patch({masterEnabled:v}, '大肥鱼总开关')
             },
-          })
+          }),
+          cfg.masterEnabled===false?h('div',{'data-bd-sec':'',style:{marginTop:'8px',padding:'10px',border:'1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.24))',borderRadius:'8px'}},
+            h('strong',{role:'status'},fails>0?'无法确认停止状态':({'stopping':'正在等待在途任务结束','observed-idle':'已观测任务均已结束'})[st.pauseStatus?.phase]||'无法确认停止状态'),
+            ...(fails===0&&Array.isArray(st.pauseStatus?.rows)?st.pauseStatus.rows.map(row=>h('div',{key:row.label,'data-bd-row':'',style:{flexWrap:'wrap',justifyContent:'space-between'}},h('span',null,row.label),h('span',{'data-bd-note':''},row.active===null?'状态未知':row.active>0?'等待结束 · '+row.active+' 项':'当前无在途任务'))):[]),
+            h('div',{'data-bd-note':''},'仅显示已接入的插件任务，计数可能重叠，不代表 DSH 所有任务均已停止。每次状态刷新自动更新。')):null
         ),
 
         /* ── 今天 ── */
