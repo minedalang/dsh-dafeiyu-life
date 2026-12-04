@@ -65,7 +65,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import CallToolResult, TextContent, ImageContent
 
 from read_action_gate import public_read_reservation, ReadReservationHeld
-from shared_read_budget import shared_read_budget, ReadBudgetDeferred
+from shared_read_budget import shared_read_budget, ReadBudgetDeferred, begin_media_http_observation, sdk_read_http_observation
 from life_metadata_diagnostics import public_metadata_failure
 from outbound_action_gate import outbound_reservation, OutboundHeld
 from vision_fallback_evidence import classify_visual_fallback
@@ -717,12 +717,14 @@ def _gate_read(name):
                     # Only a verified parent reservation authorizes the Node-owned debit.
                     with public_read_reservation(name, params.arguments, home=home,adapter=True) as node_owned:
                         if not node_owned:raise ReadBudgetDeferred('adapter-not-verified')
-                        return await function(*args, **kwargs)
+                        with sdk_read_http_observation():
+                            return await function(*args, **kwargs)
                 # Defer *before* taking the durable action reservation: a local
                 # budget denial did not contact Bilibili and must not freeze it.
                 with shared_read_budget(home,name) as receipt:
                     with public_read_reservation(name,params.arguments,home=home):
-                        result=await function(*args, **kwargs)
+                        with sdk_read_http_observation():
+                            result=await function(*args, **kwargs)
                         receipt(result)
                         return result
             except ReadBudgetDeferred as exc:
@@ -1312,9 +1314,15 @@ async def bili_subtitle(bvid: str, auto_vision_on_missing: bool = False) -> str:
     if sub_url.startswith("//"):
         sub_url = "https:" + sub_url
 
-    async with aiohttp.ClientSession() as session:
-        async with session.get(sub_url) as resp:
-            sub_data = await resp.json()
+    finish = begin_media_http_observation('subtitle')
+    status = None
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(sub_url) as resp:
+                status = getattr(resp, 'status', None)
+                sub_data = await resp.json()
+    finally:
+        finish(status=status)
 
     raw_rows = sub_data.get("body", [])
     if not isinstance(raw_rows, list):

@@ -7,14 +7,14 @@ import {createPrivateConversationExperiences} from '../lib/private-conversation-
 import {allowedPath} from '../lib/data-backup.mjs'
 
 const A='0123456789abcdef', B='fedcba9876543210'
-const setup=({answer,initial=1_800_000_000_000,getSessionIntegration,record}={})=>{
+const setup=({answer,initial=1_800_000_000_000,getSessionIntegration,record,lookupPriorOwner,getConfig=()=>({mainSessionMemoryEnabled:true})}={})=>{
  const dir=mkdtempSync(join(tmpdir(),'fish-private-batch-'))
  let clock=initial,tag=A,invokeCount=0
  const events=[],prompts=[]
  const worker=createPrivateConversationExperiences({dataDir:dir,now:()=>clock,getAccountTag:()=>tag,
-  getConfig:()=>({mainSessionMemoryEnabled:true}),getSessionIntegration,
+  getConfig,getSessionIntegration,lookupPriorOwner,
   invokeModel:async(prompt)=>{invokeCount++;prompts.push(prompt);return typeof answer==='function'?await answer({prompt,invokeCount}):answer??'{"experiences":[]}'},
-  recordEvents:async(rows)=>{events.push(...rows);return record?await record(rows):{ok:true,admitted:true}},logger:{warn:()=>{}}})
+  recordEvents:async(rows,options)=>{events.push(...rows);return record?await record(rows,options):{ok:true,admitted:true}},logger:{warn:()=>{}}})
  return {worker,events,prompts,dir,advance:ms=>clock+=ms,scope:x=>tag=x,invoked:()=>invokeCount,dispose:()=>rmSync(dir,{recursive:true,force:true})}
 }
 function replyFor(prompt,{kind='mutual',text='我记得这次和对方围绕游戏里有意思的角色一起讨论过，交流气氛比较轻松。'}={}){
@@ -376,4 +376,30 @@ test('dev.9 independent owner memory is selected even if legacy mode projection 
  const dir=mkdtempSync(join(tmpdir(),'fish-independent-unready-platform-'));let calls=0
  const worker=createPrivateConversationExperiences({dataDir:dir,getAccountTag:()=>'',getSessionIntegration:()=>({mode:'autonomous-life',revision:1}),getIndependentMainSessionScope:()=> 'verified-local',onIndependentIdle:async()=>{calls++;return {ok:true,empty:true}},runAutomatic:()=>assert.fail('platform dispatch forbidden'),invokeModel:()=>assert.fail('DM model forbidden'),recordEvents:()=>assert.fail('DM commit forbidden'),logger:{warn(){},info(){}}})
  try{assert.equal((await worker.tick()).mainSession.empty,true);assert.equal(calls,1)}finally{await worker.closeAndWait();rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev.9 mixed valid and invalid private proposals retain the whole source segment without partial admission',async()=>{
+ const s=setup({answer:({prompt})=>{const parsed=JSON.parse(replyFor(prompt));parsed.experiences.push({...parsed.experiences[0],evidence:['foreign']});return JSON.stringify(parsed)}})
+ try{await s.worker.observe({uid:'123',eventId:'one',text:'游戏角色很有趣'});await s.worker.observe({uid:'123',direction:'outgoing',eventId:'two',text:'我也喜欢这个角色'});await s.worker.markSettled({uid:'123'});assert.equal((await s.worker.tick()).reason,'retry-pending');assert.equal(s.events.length,0);assert.equal(s.worker.status().pendingMessages,2)}finally{s.dispose()}
+})
+
+test('dev.9 DM admission carries live claim guard into the outbox writer',async()=>{
+ let s; s=setup({answer:({prompt})=>replyFor(prompt),record:async(_rows,opts)=>{assert.equal(opts.isCurrent(),true);s.scope(B);assert.equal(opts.isCurrent(),false);return {ok:false,admitted:false}}})
+ try{await s.worker.observe({uid:'123',eventId:'one',text:'游戏角色很有趣'});await s.worker.observe({uid:'123',direction:'outgoing',eventId:'two',text:'我也喜欢这个角色'});await s.worker.markSettled({uid:'123'});assert.equal((await s.worker.tick()).reason,'retry-pending');s.scope(A);assert.equal(s.worker.status().pendingMessages,2)}finally{s.dispose()}
+})
+
+test('owner history review is owner-only; duplicate proof must be valid and still live before clearing a DM segment',async()=>{
+ for(const scenario of ['valid','stale','wrong-quote','friend','wrong-uid']){
+  const candidate={id:'e-0123456789abcdef01',memoryKind:'experience',summary:'我和主人交流了星空观测的实际方法。',source:'owner-session',at:1799999000000};let lookups=0
+  const s=setup({getConfig:()=>({mainSessionMemoryEnabled:true,dmOwnerUid:'123'}),lookupPriorOwner:({ids})=>{lookups++;return ids&&scenario==='stale'?[]:[candidate]},answer:({prompt})=>{
+   if(['friend','wrong-uid'].includes(scenario)){assert.doesNotMatch(prompt,/<prior_owner_experiences>/);return replyFor(prompt,{kind:'reported'})}
+   assert.match(prompt,/<prior_owner_experiences>/);const turns=JSON.parse(prompt.match(/<conversation_data>(\[.*?\])<\/conversation_data>/s)[1]);return JSON.stringify({experiences:[{kind:'reported',text:'主人提到星空观测的实际方法。',evidence:[turns[0].id],duplicate_of:candidate.id,duplicate_basis:{owner_id:turns[0].id,current_text:scenario==='wrong-quote'?'不存在的消息内容片段':'今天交流了星空观测的实际方法',stored_text:'主人交流了星空观测的实际方法'}}]})
+  }})
+  const uid=scenario==='wrong-uid'?'456':'123',role=scenario==='friend'?'friend':'owner'
+  try{await s.worker.observe({uid,role,eventId:'one',text:'今天交流了星空观测的实际方法'});await s.worker.markSettled({uid,role});const r=await s.worker.tick()
+   if(scenario==='valid'){assert.equal(r.ok,true);assert.equal(s.worker.status().duplicateExperiences,1);assert.equal(s.worker.status().emptySummaries,0);assert.equal(s.events.length,0);assert.equal(s.worker.status().pendingMessages,0)}
+   else if(['friend','wrong-uid'].includes(scenario)){assert.equal(lookups,0);assert.equal(r.created,1)}
+   else{assert.equal(r.reason,'retry-pending');assert.equal(s.worker.status().pendingMessages,1);assert.equal(s.events.length,0)}
+  }finally{s.dispose()}
+ }
 })

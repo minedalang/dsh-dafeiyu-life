@@ -45,7 +45,7 @@ from urllib import parse, request
 from urllib.error import HTTPError, URLError
 
 from PIL import Image, ImageChops, ImageStat, ImageDraw
-from video_traffic import count_bytes, original_bytes, traffic_scope
+from video_traffic import count_bytes, original_bytes, traffic_scope, begin_media_http
 
 BV_RE = re.compile(r'BV[0-9A-Za-z]{10}\Z')
 VIDEO_FILE_MAX = 24 * 1024 * 1024  # Legacy small-file threshold, not a video-size gate.
@@ -226,7 +226,16 @@ class _PinnedCDNHTTPS(http.client.HTTPSConnection):
 
 class _PinnedCDNHandler(request.HTTPSHandler):
     def https_open(self, req):
-        return self.do_open(_PinnedCDNHTTPS, req)
+        # urllib invokes this handler for each approved HTTPS redirect hop.
+        # Record headers (not body completion); never log signed media URLs.
+        finish = begin_media_http('video-cdn')
+        status = None
+        try:
+            response = self.do_open(_PinnedCDNHTTPS, req)
+            status = getattr(response, 'status', None)
+            return response
+        finally:
+            finish(status=status)
 
 
 def _cdn_opener(redirect_handler):

@@ -225,6 +225,7 @@ import { createInteractionScheduler } from './lib/interaction-scheduler.mjs'
 import {createLifeResourceScheduler} from './lib/life-resource-scheduler.mjs'
 import {createLifePublicReadCoalescer} from './lib/life-public-read-coalescer.mjs'
 import { createBiliReadBudget } from './lib/bili-read-budget.mjs'
+import { readScopedHttpDiagnostics } from './lib/bili-http-diagnostics.mjs'
 import { fetchBiliCover } from './lib/bili-cover-proxy.mjs'
 import {createDmPollCursor} from './lib/dm-poll-cursor.mjs'
 import {createDmDetailQueue} from './lib/dm-detail-queue.mjs'
@@ -714,6 +715,9 @@ export function apply(ctx, config) {
   // Character identity is stable; B站 UID is a replaceable, verified transport identity.
   const accountBinding = createAccountBinding({dataDir:stateDir})
   const accountRuntimeDir = accountBinding.runtimeDir()
+  // The runtime directory is fixed for this process; after account activation
+  // a restart is required before reporting from a different runtime.
+  const net01RuntimeGeneration=accountBinding.generation()
   // Cross-process gate for reads that pass the shared JS MCP adapter.
   // Independent Python Headless MCP tools do not pass here yet.
   const readActionContext=new AsyncLocalStorage()
@@ -742,7 +746,7 @@ export function apply(ctx, config) {
   }
   const readActionGate=createReadActionExecutionGate({dataDir:stateDir,getAccountScope:verifiedActionScope,getAdapterToken:()=>readAdapterToken,logger:{warn:m=>console.warn(m)}})
   const outboundActionStatus=createOutboundActionStatus({dataDir:stateDir,getAccountScope:verifiedActionScope})
-  const biliReadBudget=createBiliReadBudget({dataDir:accountRuntimeDir,
+  const biliReadBudget=createBiliReadBudget({dataDir:accountRuntimeDir,getObservationScope:()=>accountBinding.generation(),
     getLimits:()=>({minuteLimit:cfg.biliReadMinuteLimit,hourLimit:cfg.biliReadHourLimit}),
     schedule:(kind,task)=>lifeResourceScheduler.run({
       lane:String(kind).startsWith('dm-')?'social':
@@ -6327,9 +6331,14 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         // Count all attempts, including failures, and persist platform
         // throttling signals. An unsuccessful lookup is never a valid name.
         const result=await biliReadBudget.guard('public-nickname',async()=>{
-          const res=await fetch(endpoint+uid,{headers,signal:AbortSignal.timeout(2500)})
-          const json=await res.json().catch(()=>null)
-          return {status:res.status,code:json?.code,data:json?.data}
+          const target=endpoint+uid,kind=endpoint.includes('/x/space/acc/info')?'public-nickname-space':'public-nickname-card'
+          const finish=biliReadBudget.beginHttpObservation(kind,{target})
+          try{
+            const res=await fetch(target,{headers,signal:AbortSignal.timeout(2500)})
+            const json=await res.json().catch(()=>null)
+            finish({status:res.status,code:json?.code})
+            return {status:res.status,code:json?.code,data:json?.data}
+          }catch(error){finish();throw error}
         })
         if(result.status!==200||result.code!==0)continue
         const name=String(result.data?.name||result.data?.card?.name||'').replace(/[<>\r\n\x00-\x1f]/g,' ').trim().slice(0,60)
@@ -6363,7 +6372,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         const observed=await biliReadBudget.guard('incoming-image',()=>{
           if(!current())return null
           recordModelTask(stateDir,'vision') // Count attempts, not only successes.
-          return describeIncomingBiliImage({url,llm:native,selection:hostSelection(),
+          return describeIncomingBiliImage({url,llm:native,selection:hostSelection(),beginHttpObservation:biliReadBudget.beginHttpObservation,
             custom:withDefaultModelEffort(cfg,{provider:cfg.interactionModelProvider||cfg.pluginDefaultModelProvider,
               model:cfg.interactionModelId||cfg.pluginDefaultModelId,
               reasoningEffort:cfg.interactionReasoningEffort})})
@@ -8032,6 +8041,14 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     getSessionIntegration,runAutomatic:automaticSession.run,dataDir:stateDir,getAccountTag:trustedLifeAccountTag,getAccountEpoch:()=>accountBinding.generation(),getConfig:()=>cfg,
     invokeModel:(prompt,maxChars)=>invokeInteractionPrompt(prompt,maxChars,{modelRoute:'reflection'}),
     recordEvents:(events,options)=>lifeMemoryCoordinator.recordEvents(events,options),
+    // Only this owner-only background extraction consumes private summaries;
+    // ordinary DM reply/recall paths and friend extraction remain unchanged.
+    lookupPriorOwner:({accountTag,ownerUid,query,ids})=>{
+      const epoch=accountBinding.generation(),current=()=>cfg.masterEnabled===true&&cfg.mainSessionMemoryEnabled===true&&platformReady()&&integrationAvailable()&&!semanticRuntimeClosing&&!disasterPending()&&!migrationPending()&&String(cfg.dmOwnerUid||'')===ownerUid&&accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()
+      if(!/^[a-f0-9]{16}$/.test(accountTag)||!current())return []
+      const rows=lifeMemory.ownerExperienceReviewCandidates({accountTag,query,ids})
+      return current()?rows:[]
+    },
     onIdle:()=>mainSessionExperienceConsumer?.tick(),
     getIndependentMainSessionScope:()=>{
       refreshCfg()
@@ -9240,8 +9257,20 @@ logger:{warn:m=>log('社交意图：'+m)}
     },
     logger: {warn:(m)=>log('⚠️ '+m),info:(m)=>log(m)},
   })
-  mainSessionExperienceConsumer=createMainSessionExperienceConsumer({source:mainSessionSource,
+  mainSessionExperienceConsumer=createMainSessionExperienceConsumer({source:mainSessionSource,groupPendingTurns:true,
     invokeModel:(prompt,maxChars)=>invokeInteractionPrompt(prompt,maxChars,{modelRoute:'reflection'}),
+    lookupExisting:sources=>{
+      const accountTag=trustedLifeAccountTag(),epoch=accountBinding.generation()
+      if(!sources.length||!sources.every(ref=>ref.accountTag===accountTag&&ref.epoch===epoch)||!lifeMemory)return []
+      const rows=lifeMemory.sameSourceExperienceCandidates({accountTag,sources})
+      return accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()?rows:[]
+    },
+    lookupPriorOwner:({sources,query,ids})=>{
+      const accountTag=trustedLifeAccountTag(),epoch=accountBinding.generation()
+      if(!sources.length||!sources.every(ref=>ref.kind==='user'&&ref.accountTag===accountTag&&ref.epoch===epoch)||!lifeMemory)return []
+      const rows=lifeMemory.ownerExperienceReviewCandidates({accountTag,query,ids})
+      return accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()?rows:[]
+    },
     remember:input=>longTermMemory.rememberCompletedExperience(input),
     logger:{warn:m=>log('主 Session 经历：'+m)},
   })
@@ -10453,6 +10482,18 @@ logger:{warn:m=>log('社交意图：'+m)}
       if(platformReady())try { rollSeen() } catch (e) { /* 归档失败不影响状态接口 */ }
       if(platformReady())try { syncNotes() } catch (e) { /* 笔记失败不影响状态接口 */ }
       return sendJson(res, 200, await status({includePickedToday:url.searchParams.get('view')!=='settings'}))
+    }
+    if (req.method === 'GET' && path === '/api/bili-duty/runtime-net01-diagnostics') {
+      if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'需要主人本机同源操作'})
+      res.setHeader?.('Cache-Control','no-store')
+      const getScope=()=>{
+        if(!platformReady()||!integrationAvailable()||disasterPending()||migrationPending()||accountBinding.generation()!==net01RuntimeGeneration||accountBinding.status().blocked)return null
+        const tag=trustedLifeAccountTag();return /^[a-f0-9]{16}$/.test(tag)?`${net01RuntimeGeneration}:${tag}`:null
+      }
+      let expectedScope=null;try{expectedScope=getScope()}catch{}
+      const result=readScopedHttpDiagnostics({dataDir:accountRuntimeDir,getScope,expectedScope})
+      if(!result.ok)return sendJson(res,result.reason==='diagnostics-unavailable'?503:423,{ok:false,error:result.reason==='diagnostics-unavailable'?'本地网络诊断暂不可读取':'当前账号或平台尚未核验，请重新登录或重启后刷新'})
+      return sendJson(res,200,result)
     }
     if (req.method === 'GET' && path === '/api/bili-duty/mention-diagnostics') {
       // 只读取当天固定路径的本地日志（不能传文件名）。不含评论正文、Cookie、目标 UID。

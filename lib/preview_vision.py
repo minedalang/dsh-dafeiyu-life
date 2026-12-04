@@ -25,7 +25,7 @@ import sys
 import urllib.parse
 import urllib.request
 from urllib.error import HTTPError, URLError
-from video_traffic import count_bytes, traffic_scope
+from video_traffic import count_bytes, traffic_scope, begin_media_http
 
 # Runtime projection of the existing owner visionEnabled setting. A snapshot
 # binds an entire read (including fallback and per-board retry) to one epoch.
@@ -209,8 +209,12 @@ def _safe_api_get(url, max_bytes=3_000_000, image=False, index_file=False):
             return super().redirect_request(req, fp, code, msg, headers, newurl)
 
     req = urllib.request.Request(url, headers={'User-Agent':'Mozilla/5.0','Referer':'https://www.bilibili.com/'})
+    finish = begin_media_http('preview-image' if image else 'preview-index') if is_asset else begin_media_http(
+        'preview-metadata', host=host, path=urllib.parse.urlsplit(url).path)
+    status = code = None
     try:
         with urllib.request.build_opener(SecureRedirect()).open(req, timeout=10) as resp:
+            status = getattr(resp, 'status', None)
             size = resp.headers.get('Content-Length')
             if size and int(size) > max_bytes:
                 raise ValueError('预览响应超过大小限制')
@@ -218,8 +222,15 @@ def _safe_api_get(url, max_bytes=3_000_000, image=False, index_file=False):
             count_bytes('preview' if is_asset else 'metadata', len(data))
             if len(data) > max_bytes:
                 raise ValueError('预览响应超过大小限制')
+            if not is_asset:
+                try:
+                    payload = json.loads(data)
+                    code = payload.get('code') if isinstance(payload, dict) else None
+                except Exception:
+                    pass  # Optional telemetry must not change the original response.
             return data
     except HTTPError as exc:
+        status = exc.code
         # 绝不回显 URL、响应体或 Cookie，也不误报为 DSH 宿主限制。
         target = 'B站预览图片 CDN' if image else 'B站预览时间索引 CDN' if index_file else 'B站视频/快照接口'
         message = f'{target} 返回 HTTP {exc.code}'
@@ -228,6 +239,8 @@ def _safe_api_get(url, max_bytes=3_000_000, image=False, index_file=False):
         raise PreviewSourceFailure('platform_rate_limited' if exc.code in (412,429) else 'preview_http_error',message) from None
     except (URLError, TimeoutError, OSError):
         raise PreviewSourceFailure('preview_network_error','预览网络连接或读取失败') from None
+    finally:
+        finish(status=status, code=code)
 
 
 def _json_api(url):

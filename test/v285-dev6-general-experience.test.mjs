@@ -285,3 +285,34 @@ test('dev.9 guarded experience admission rechecks original scope at durable queu
   const accepted=await f.coordinator.recordExperience(input(),()=>true);assert.equal(accepted.admitted,true);assert.equal(generic(f).length,1)
  }finally{f.close();rmSync(root,{recursive:true,force:true})}
 })
+
+test('exact source candidate projection is private, clear-only and compatible with the original key formula',async()=>{
+ const {mainSessionExperienceEventId}=await import('../lib/life-general-experience.mjs')
+ const root=temp(),f=fixture(root),ref={kind:'user',sessionId:'main',messageId:'m1',accountTag:A,seq:27,time:start}
+ const text=input().semanticSummary,old='main-session:'+createHash('sha256').update(JSON.stringify(['main','m1','learning',text])).digest('hex')
+ try{
+  assert.equal(mainSessionExperienceEventId('main','m1','learning',text+'。'),old)
+  await f.coordinator.recordExperience(input('learning',{eventId:old}))
+  await f.coordinator.recordExperience(input('learning',{eventId:mainSessionExperienceEventId('main','m2','learning',text)}))
+  const read=(sources=[ref],accountTag=A)=>f.gateway.sameSourceExperienceCandidates({sources,accountTag})
+  assert.equal(read().length,1);assert.deepEqual(read()[0].sourceSeqs,['27']);assert.equal(read()[0].summary,text)
+  assert.deepEqual(read([{...ref,messageId:'unrelated'}]),[]);assert.deepEqual(read([{...ref,kind:'assistant'}]),[])
+  assert.deepEqual(read([{...ref,accountTag:B}]),[]);assert.deepEqual(read([ref],B),[])
+  f.scope(B);assert.deepEqual(read(),[]);f.scope(A)
+  f.clock(start+90*DAY);assert.deepEqual(read(),[])
+  assert.doesNotMatch(JSON.stringify(read()),/m1|星空/)
+ }finally{f.close();rmSync(root,{recursive:true,force:true})}
+})
+
+test('owner history review exposes only current clear owner experiences, exact-ID revalidation never reads faded or other-account rows',async()=>{
+ const root=temp(),f=fixture(root)
+ try{
+  await f.coordinator.recordExperience(input('experience'))
+  const dm={kind:'private-social',key:'private:owner-dm:'+'1'.repeat(20),source:'owner-dm',visibility:'owner-private',subjectUid:'owner',accountTag:A,sensitivity:'low',privacyReviewed:true,text:'我和主人交流过星空观测笔记与学习方法。',at:start}
+  f.gateway.recordEvents([dm,{...dm,key:'private:friend-dm:'+'2'.repeat(20),source:'friend-dm',visibility:'friend-private',subjectUid:'123',text:'朋友的独立星空观测经历。'}])
+  const prior=f.gateway.ownerExperienceReviewCandidates({accountTag:A,query:'星空观测'});assert.equal(prior.length,2);assert.deepEqual(new Set(prior.map(x=>x.source)),new Set(['owner-session','owner-dm']));assert.ok(prior.every(x=>!x.summary.includes('朋友')))
+  assert.deepEqual(f.gateway.ownerExperienceReviewCandidates({accountTag:A,ids:[prior[0].id]}),[prior[0]])
+  f.scope(B);assert.deepEqual(f.gateway.ownerExperienceReviewCandidates({accountTag:A,ids:[prior[0].id]}),[]);assert.deepEqual(f.gateway.ownerExperienceReviewCandidates({accountTag:B}),[])
+  f.scope(A);f.clock(start+200*DAY);assert.deepEqual(f.gateway.ownerExperienceReviewCandidates({accountTag:A,ids:prior.map(x=>x.id)}),[])
+ }finally{f.close();rmSync(root,{recursive:true,force:true})}
+})
