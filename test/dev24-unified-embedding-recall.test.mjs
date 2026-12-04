@@ -137,3 +137,31 @@ test('主人私信的词法备用回忆在事实修订后不再相关时不强�
  const result=await r.ownerSearchAsync('海边散步')
  assert.deepEqual(result.items,[])
 })
+
+test('普通显式主人回忆复用通用经历适配器，自动及公开上下文仍不读取私有经历',async()=>{
+ const config={mainSessionMemoryEnabled:true,mainSessionMemoryEmbeddingEnabled:true,mainSessionMemoryMaxItems:6,mainSessionMemoryMaxChars:1600}
+ let calls=0
+ const r=createMemoryRetriever({getMemories:()=>[],getSelfMemories:()=>[],getConfig:()=>config,
+  getAssociationScope:()=>({accountTag:'0123456789abcdef',epoch:1}),
+  getOwnerExperienceRecall:async({query,limit,maxChars,isCurrent})=>{calls++;assert.equal(query,'天体研究');assert.equal(limit,2);assert.equal(maxChars,800);assert.equal(isCurrent(),true);return [
+   {id:'general-1',kind:'experience',stage:'fuzzy',summary:'仍记得学习星空观测的经历'},
+   {id:'general-2',kind:'experience',stage:'forgotten',summary:'不得返回的旧正文'},
+   {id:'general-3',kind:'experience',stage:'trace',summary:'关于星图的残留印象'},
+  ]}})
+ assert.doesNotMatch(r.localContext('天体研究','chat'),/星空/)
+ await r.retrieve('天体研究','chat')
+ await r.retrieve('天体研究','video',{includeSelf:true})
+ assert.equal(calls,0)
+ const result=await r.retrieve('天体研究','chat',{includeSelf:true})
+ assert.equal(calls,1);assert.match(result.context,/当前可衰减的私有经历/);assert.match(result.context,/星空观测/)
+ assert.doesNotMatch(result.context,/不得返回/);assert.deepEqual(result.episodeIds,['general-1','general-3'])
+})
+
+test('普通显式通用经历读取等待期间账号变更则丢弃整个旧读取结果',async()=>{
+ let epoch=1
+ const r=createMemoryRetriever({getMemories:()=>[],getSelfMemories:()=>[],getConfig:()=>({mainSessionMemoryEnabled:true}),
+  getAssociationScope:()=>({accountTag:'0123456789abcdef',epoch}),
+  getOwnerExperienceRecall:async({isCurrent})=>{assert.equal(isCurrent(),true);epoch++;assert.equal(isCurrent(),false);return [{id:'general-1',kind:'experience',stage:'clear',summary:'旧身份经历'}]}})
+ const result=await r.retrieve('旧身份经历','manual',{includeSelf:true})
+ assert.equal(result.reason,'disabled');assert.equal(result.context,'');assert.deepEqual(result.episodeIds,[])
+})

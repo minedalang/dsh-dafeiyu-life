@@ -7771,6 +7771,17 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // 而是保留精确档案 → 进入候选池 → 由受限反思模型凝练后，才进入 dafeiyu.json。
   // Both main Session consumers must read the same trusted host policy.
   // Local memory admission is separate from B站 platform readiness.
+  const recallOwnerGeneralExperiences=({query,kind,limit,maxChars,isCurrent=()=>true})=>{
+      refreshCfg()
+      const accountTag=trustedLifeAccountTag(),epoch=accountBinding.generation()
+      const current=()=>{refreshCfg();const account=accountBinding.status();return isCurrent()&&epoch===accountBinding.generation()&&cfg.mainSessionMemoryEnabled===true&&accountTag===trustedLifeAccountTag()&&
+        (account.blocked===false&&Boolean(accountTag)||account.reason==='unbound'&&!accountTag)}
+      if(!lifeMemory||!current())throw Error('memory-not-ready')
+      const recall=()=>lifeMemory.recall({query,domain:'main-session',role:'owner',kinds:['experience'],memoryKind:kind,maxItems:limit,maxChars,reinforce:false})
+      const isEmbeddingEnabled=()=>Boolean(accountTag)&&cfg.mainSessionMemoryEmbeddingEnabled===true&&!semanticRuntimeClosing
+      return rankOwnerExperienceRecall({index:embeddingIndex,query,limit,recall,isCurrent:current,isEmbeddingEnabled,
+        getCorpus:ids=>current()?ownerExperienceCandidates({scope:accountTag,ids}).filter(row=>!kind||row.memoryKind===kind):[]})
+    }
   longTermMemory = createLongTermMemory({
     createUserMessage,
     getRecentObservations:currentRecentObservations,
@@ -7835,16 +7846,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(!internal&&mainSessionRecoveryObserver&&!mainSessionRecoveryObserver.guardExplicitExperience(input.mainSessionSource))return {ok:false,reason:'history-ledger-unavailable'}
       return lifeMemoryCoordinator.recordExperience(input,isCurrent)
     },
-    getSelfExperienceRecall:({query,kind,limit,maxChars,isCurrent})=>{
-      const accountTag=trustedLifeAccountTag()
-      const current=()=>{const account=accountBinding.status();return isCurrent()&&accountTag===trustedLifeAccountTag()&&
-        (account.blocked===false&&Boolean(accountTag)||account.reason==='unbound'&&!accountTag)}
-      if(!lifeMemory||!current())throw Error('memory-not-ready')
-      const recall=()=>lifeMemory.recall({query,domain:'main-session',role:'owner',kinds:['experience'],memoryKind:kind,maxItems:limit,maxChars,reinforce:false})
-      const isEmbeddingEnabled=()=>Boolean(accountTag)&&cfg.mainSessionMemoryEmbeddingEnabled===true&&!semanticRuntimeClosing
-      return rankOwnerExperienceRecall({index:embeddingIndex,query,limit,recall,isCurrent:current,isEmbeddingEnabled,
-        getCorpus:ids=>current()?ownerExperienceCandidates({scope:accountTag,ids}).filter(row=>!kind||row.memoryKind===kind):[]})
-    },
+    getSelfExperienceRecall:recallOwnerGeneralExperiences,
     captureRecallObservation:()=>{try{return {accountTag:trustedLifeAccountTag(),epoch:accountBinding.generation()}}catch{return null}},
     observeEpisodeRecall:(scope,rows,proof)=>{
       if(!scope?.accountTag||scope.accountTag!==trustedLifeAccountTag()||scope.epoch!==accountBinding.generation()||accountBinding.status().blocked||!lifeMemory)return
@@ -7976,6 +7978,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     getEpisodes:(query,options)=>lifeMemory?.recall({query,domain:options?.domain||'main-session',role:options?.role||'owner',actorUid:options?.actorUid||'',excludeEventKey:options?.excludeEventKey||'',kinds:options?.kinds||null,maxItems:options?.maxItems||6,maxChars:options?.maxChars||800})||[],
     getEpisodeCandidates:(options)=>lifeMemory?.semanticCandidates(options)||[],
     getOwnerExperienceCandidates:()=>ownerExperienceCandidates(),
+    getOwnerExperienceRecall:recallOwnerGeneralExperiences,
     getVisualExperiences:options=>lifeMemory?.recentVisualExperienceContext(options)||[],
     getVisualDetailCandidates:options=>lifeMemory?.visualDetailCandidates(options)||[],
     getVideoDetails:options=>lifeMemory?.recallVideoDetails(options)||{ok:false,reason:'memory-unavailable'},
