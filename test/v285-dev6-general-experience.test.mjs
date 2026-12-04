@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto'
 import {createLongTermMemory} from '../lib/long-term-memory.mjs'
 import {createLifeMemoryGateway,desiredStage} from '../lib/life-memory-gateway.mjs'
 import {createLifeMemoryCoordinator} from '../lib/life-memory-coordinator.mjs'
-import {GENERAL_EXPERIENCE_KINDS,prepareGeneralExperience} from '../lib/life-general-experience.mjs'
+import {GENERAL_EXPERIENCE_KINDS,prepareGeneralExperience,mainSessionSourceIdentity,mainSessionExperienceEventId} from '../lib/life-general-experience.mjs'
 import {createBackup,createLifeMemoryBackup,restoreBackupFiles,restoreLifeMemoryBackup,inspectLifeMemoryBackup} from '../lib/data-backup.mjs'
 const A='a'.repeat(16),B='b'.repeat(16),DAY=86400000,start=Date.parse('2026-11-01T00:00:00Z')
 const temp=()=>mkdtempSync(join(tmpdir(),'dafeiyu-dev6-'))
@@ -238,6 +238,7 @@ test('production remember routes new experiences to the real fading store withou
   assert.equal((await remember.execute(proposal,exec)).ok,false)
   claim('message-one');const first=await remember.execute(proposal,exec);assert.equal(first.ok,true,JSON.stringify(first));assert.ok(first.id)
   const duplicate=await remember.execute(proposal,exec);assert.equal(duplicate.ok,true);assert.equal(duplicate.id,first.id)
+  assert.equal(json(root,'episodic.json').episodes[0].sourceIdentity,mainSessionSourceIdentity(A,'main','message-one'))
   const automaticSource={kind:'user',sessionId:'main',messageId:'message-one',time:Date.now(),revision:0,accountTag:A,epoch:0}
   const autoInput={source:automaticSource,sourceText:'今天可以聊聊你的学习经历并自行记录',proposal:{memory_kind:proposal.memory_kind,text:proposal.text,tags:proposal.tags,importance:proposal.importance},isCurrent:()=>true}
   const automatic=await memory.rememberCompletedExperience(autoInput);assert.equal(automatic.admitted,true,JSON.stringify(automatic));assert.equal(automatic.id,first.id);assert.equal(automatic.duplicate,true);assert.equal(generic(f).length,1)
@@ -247,6 +248,7 @@ test('production remember routes new experiences to the real fading store withou
   assert.equal((await remember.execute({...proposal,tags:['密码:secret']},exec)).ok,false)
   for(let i=0;i<35;i++){const result=await remember.execute({memory_category:'event',text:'今天我认真整理了一份独立学习笔记，编号'+i+'，获得一些新认识'},exec);assert.equal(result.ok,true,JSON.stringify(result))}
   assert.equal(generic(f).length,36)
+  assert.equal(f.gateway.inspectMainSessionSource({accountTag:A,sessionId:'main',messageId:'message-one'}).counts.clear,36)
   assert.deepEqual(json(root,'episodic.json').episodes.find(e=>e.id===first.id).tags,proposal.tags)
   claim('message-two');const second=await remember.execute(proposal,exec);assert.equal(second.ok,true);assert.notEqual(second.id,first.id)
   const before=generic(f).length
@@ -287,7 +289,6 @@ test('dev.9 guarded experience admission rechecks original scope at durable queu
 })
 
 test('exact source candidate projection is private, clear-only and compatible with the original key formula',async()=>{
- const {mainSessionExperienceEventId}=await import('../lib/life-general-experience.mjs')
  const root=temp(),f=fixture(root),ref={kind:'user',sessionId:'main',messageId:'m1',accountTag:A,seq:27,time:start}
  const text=input().semanticSummary,old='main-session:'+createHash('sha256').update(JSON.stringify(['main','m1','learning',text])).digest('hex')
  try{
@@ -314,5 +315,53 @@ test('owner history review exposes only current clear owner experiences, exact-I
   assert.deepEqual(f.gateway.ownerExperienceReviewCandidates({accountTag:A,ids:[prior[0].id]}),[prior[0]])
   f.scope(B);assert.deepEqual(f.gateway.ownerExperienceReviewCandidates({accountTag:A,ids:[prior[0].id]}),[]);assert.deepEqual(f.gateway.ownerExperienceReviewCandidates({accountTag:B}),[])
   f.scope(A);f.clock(start+200*DAY);assert.deepEqual(f.gateway.ownerExperienceReviewCandidates({accountTag:A,ids:prior.map(x=>x.id)}),[])
+ }finally{f.close();rmSync(root,{recursive:true,force:true})}
+})
+
+test('dev.10 source identity is independent of summary and kind, not a new admission gate',async()=>{
+ const root=temp(),f=fixture(root),source={sessionId:'host-session-private',messageId:'host-message-private'}
+ const identity=mainSessionSourceIdentity(A,source.sessionId,source.messageId)
+ const make=(kind,summary)=>input(kind,{eventId:mainSessionExperienceEventId(source.sessionId,source.messageId,kind,summary),mainSessionSource:source,semanticSummary:summary})
+ const inspect=(ref=source,accountTag=A)=>f.gateway.inspectMainSessionSource({...ref,accountTag})
+ try{
+  assert.notEqual(identity,mainSessionSourceIdentity(B,source.sessionId,source.messageId))
+  assert.notEqual(identity,mainSessionSourceIdentity(A,'other',source.messageId))
+  assert.notEqual(identity,mainSessionSourceIdentity(A,source.sessionId,'other'))
+  const first=make('learning','我整理了星空观测笔记并获得新的学习认识。'),second=make('creation','我同时创作了一份独立的星空观测插画草稿。')
+  assert.equal((await f.coordinator.recordExperience({...first,mainSessionSource:{...source,messageId:'forged'}})).ok,false)
+  assert.equal((await f.coordinator.recordExperience(first)).ok,true)
+  assert.equal((await f.coordinator.recordExperience(second)).ok,true)
+  assert.equal((await f.coordinator.recordExperience(first)).duplicate,true)
+  const rows=json(root,'episodic.json').episodes
+  assert.equal(rows.length,2);assert.ok(rows.every(e=>e.sourceIdentity===identity));assert.notEqual(rows[0].id,rows[1].id)
+  assert.deepEqual(inspect(),{coverage:'matching-episodes',counts:{clear:2,fuzzy:0,trace:0,forgotten:0}})
+  assert.equal(inspect({...source,messageId:'other'}).coverage,'unknown');assert.equal(inspect(source,B),null)
+  assert.ok(!JSON.stringify(rows).includes(source.sessionId)&&!JSON.stringify(rows).includes(source.messageId))
+  assert.ok(!JSON.stringify(generic(f)).includes(identity))
+  assert.ok(!readFileSync(file(root,'archive/2026-11.jsonl'),'utf8').includes(identity))
+  assert.ok(!JSON.stringify(createBackup({root,config:{}}).files).includes(identity))
+  f.scope(B);assert.equal(inspect(),null);assert.equal(inspect(source,B).coverage,'unknown')
+ }finally{f.close();rmSync(root,{recursive:true,force:true})}
+})
+
+test('dev.10 source identity survives outbox compensation, restart and fading without a replay grant',async()=>{
+ const root=temp(),source={sessionId:'main',messageId:'source-private'};let f=fixture(root,{fail:true})
+ const proposal=input('learning',{mainSessionSource:source,eventId:mainSessionExperienceEventId(source.sessionId,source.messageId,'learning',input().semanticSummary)})
+ const digest=mainSessionSourceIdentity(A,source.sessionId,source.messageId)
+ try{
+  assert.equal((await f.coordinator.recordExperience(proposal)).admitted,true)
+  const pending=json(root,'event-outbox.json').pending[0].events[0];assert.equal(pending.sourceIdentity,digest);assert.ok(!JSON.stringify(pending).includes(source.messageId))
+  f.close();f=fixture(root,{tag:B})
+  assert.equal((await f.coordinator.flush()).ok,true);assert.equal(f.gateway.inspectMainSessionSource({...source,accountTag:A}),null)
+  f.scope(A);assert.equal(f.gateway.inspectMainSessionSource({...source,accountTag:A}).counts.clear,1)
+  const before=createLifeMemoryBackup(root),legacy=structuredClone(before),name='life-memory/episodic.json',snapshot=JSON.parse(legacy.files[name]);delete snapshot.episodes[0].sourceIdentity;legacy.files[name]=JSON.stringify(snapshot);legacy.hashes[name]=createHash('sha256').update(JSON.stringify(legacy.files[name])).digest('hex')
+  restoreLifeMemoryBackup(root,legacy);assert.equal(json(root,'episodic.json').episodes[0].sourceIdentity,digest)
+  f.clock(start+200*DAY);f.gateway.decay()
+  const faded=json(root,'episodic.json').episodes[0];assert.equal(faded.stage,'forgotten');assert.equal(faded.sourceIdentity,digest);assert.equal(faded.text,'');assert.equal(faded.key,undefined)
+  restoreLifeMemoryBackup(root,before);assert.equal(json(root,'episodic.json').episodes[0].stage,'forgotten')
+  f.close();f=fixture(root,{at:start+200*DAY});assert.deepEqual(f.gateway.inspectMainSessionSource({...source,accountTag:A}),{coverage:'matching-episodes',counts:{clear:0,fuzzy:0,trace:0,forgotten:1}})
+  assert.deepEqual(generic(f),[])
+  const empty=json(root,'episodic.json');empty.episodes=[];writeFileSync(file(root,'episodic.json'),JSON.stringify(empty))
+  assert.equal(f.gateway.inspectMainSessionSource({...source,accountTag:A}).coverage,'unknown')
  }finally{f.close();rmSync(root,{recursive:true,force:true})}
 })
