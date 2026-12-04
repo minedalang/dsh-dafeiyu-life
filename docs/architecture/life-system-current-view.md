@@ -805,6 +805,8 @@ nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史
 mainCompact284 --> nativeCompact284
 %% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor
 %% @code nativeCompact284 | lib/main-session-compaction.mjs | services.compaction.compactNow
+
+%% dev.10 NET-02：主人确认手动结束限流后降频，仅共享账本私信档位/互动观察；强制冷却、独立通道恢复、预算及历史保留；模型/连接恢复分别原入口，不主动派发。
 ```
 
 ## 二、八类候选细目
@@ -1256,6 +1258,8 @@ nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史
 mainCompact284 --> nativeCompact284
 %% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor
 %% @code nativeCompact284 | lib/main-session-compaction.mjs | services.compaction.compactNow
+
+%% dev.10 NET-02：主人确认手动结束限流后降频，仅共享账本私信档位/互动观察；强制冷却、独立通道恢复、预算及历史保留；模型/连接恢复分别原入口，不主动派发。
 ```
 
 ## 三、可信回执与记忆闭环
@@ -1781,6 +1785,8 @@ nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史
 mainCompact284 --> nativeCompact284
 %% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor
 %% @code nativeCompact284 | lib/main-session-compaction.mjs | services.compaction.compactNow
+
+%% dev.10 NET-02：主人确认手动结束限流后降频，仅共享账本私信档位/互动观察；强制冷却、独立通道恢复、预算及历史保留；模型/连接恢复分别原入口，不主动派发。
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -2263,4 +2269,6 @@ nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史
 mainCompact284 --> nativeCompact284
 %% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor
 %% @code nativeCompact284 | lib/main-session-compaction.mjs | services.compaction.compactNow
+
+%% dev.10 NET-02：主人确认手动结束限流后降频，仅共享账本私信档位/互动观察；强制冷却、独立通道恢复、预算及历史保留；模型/连接恢复分别原入口，不主动派发。
 ```
