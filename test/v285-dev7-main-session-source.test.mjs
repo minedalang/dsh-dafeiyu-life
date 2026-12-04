@@ -9,6 +9,7 @@ import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
 import {createLongTermMemory} from '../lib/long-term-memory.mjs'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
 import {createLifeMemoryCoordinator} from '../lib/life-memory-coordinator.mjs'
+import {mainSessionSourceIdentity} from '../lib/life-general-experience.mjs'
 import {createMainSessionExperienceConsumer,createPrivateConversationExperiences} from '../lib/private-conversation-experiences.mjs'
 
 const stamp=1780000000000
@@ -191,6 +192,8 @@ test('dev.9 sensitive or over-envelope turn never calls the configured model',as
   const result=await worker.tick();assert.equal(result.mainSession?.admitted,1,JSON.stringify(result));assert.equal(calls,1)
   const episodes=JSON.parse(readFileSync(join(root,'life-memory','episodic.json'),'utf8')).episodes
   assert.equal(episodes.length,1);assert.equal(episodes[0].visibility,'private-session');assert.equal(episodes[0].accountTag,p.accountTag);assert.deepEqual(episodes[0].tags,['星空'])
+  assert.equal(episodes[0].sourceIdentity,mainSessionSourceIdentity(p.accountTag,'main','sensitive-host-id-human'))
+  assert.equal(gateway.inspectMainSessionSource({accountTag:p.accountTag,sessionId:'main',messageId:'sensitive-host-id-human'}).counts.clear,1)
   assert.equal(gateway.semanticCandidates({kinds:['experience']}).length,1);assert.equal(gateway.semanticCandidates({kinds:['experience'],domain:'bili-explore'}).length,0)
   assert.equal((await worker.tick()).mainSession.skipped,'no-new-turn');assert.equal(calls,1)
   const index=readFileSync(new URL('../index.js',import.meta.url),'utf8');assert.match(index,/onIdle:\(\)=>mainSessionExperienceConsumer\?\.tick\(\)/);assert.match(index,/remember:input=>longTermMemory\.rememberCompletedExperience\(input\)/)
