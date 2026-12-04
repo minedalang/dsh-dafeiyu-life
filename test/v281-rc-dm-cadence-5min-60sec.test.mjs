@@ -55,7 +55,7 @@ test('an actual HTTP adapter list read respects durable gap, manual or auto call
   }finally{globalThis.fetch=oldFetch;rmSync(dir,{recursive:true,force:true})}
 })
 
-test('one platform -509 raises account-wide pause, persists 10m list floor, and decays no faster than 6h per step',()=>{
+test('one platform -509 raises account-wide pause, persists 10m list floor, and requires six hours from latest DM restriction before decay',()=>{
   const dir=work();let now=1_800_000_000_000
   try{
     const make=()=>createBiliReadBudget({dataDir:dir,now:()=>now,logger})
