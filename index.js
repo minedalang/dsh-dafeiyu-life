@@ -248,7 +248,7 @@ import { effectiveModelSelection, withDefaultModelEffort } from './lib/model-rou
 import { createHeadlessModelSync } from './lib/headless-model-sync.mjs'
 import { resolveVisionModelRoute } from './lib/vision-model-route.mjs'
 import { createFirstStart } from './lib/first-start.mjs'
-import { hostLlmService, resolveHostModelRoute, runHostModelText } from './lib/host-model-call.mjs'
+import { hostLlmService, resolveHostModelRoute, runHostModelText, createPauseableHostModelWork } from './lib/host-model-call.mjs'
 import { HEADLESS_DENY_TOOLS, writeSecureHeadlessOverlay, validateHeadlessOverlayFile, assertSafeHeadlessLaunch } from './lib/headless-security.mjs'
 import {createDshVisionReview} from './lib/dsh-vision-review.mjs'
 import {startManualVisionHostExecutor,startProductionVisionHostExecutor} from './lib/vision-host-owned-executor.mjs'
@@ -676,7 +676,8 @@ export function apply(ctx, config) {
   const instanceWork=createInstanceWork()
   const instanceChildren=createInstanceChildObserver(spawnProcess)
   const spawn=instanceChildren.start
-  instanceShutdown.register('admitted-work',()=>instanceWork.closeAndWait())
+  const pauseableHostModels=createPauseableHostModelWork()
+  instanceShutdown.register('admitted-work',()=>{const drained=instanceWork.closeAndWait();pauseableHostModels.abort();return drained})
   instanceShutdown.register('direct-children-snapshot',()=>instanceWork.closeAndWait().then(()=>instanceChildren.waitForCurrent()))
   // Fallback for partial activation; normal activation also starts this at
   // the beginning of teardown (reverse-order Host disposal).
@@ -1906,6 +1907,12 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     if(!semanticTransientPause&&reason!=='embedding-model-disabled'&&!embeddingRuntime.modelAssetStatus().installed&&embeddingRuntime.status().server.running)embeddingRuntime.stop()
   }
   const syncPauseState = (force = false) => {
+    // Covers both persistCfg and the existing refreshCfg/native settings path.
+    // Do not cancel the owner's Agent, explicit model tests or platform receipts.
+    if(cfg.masterEnabled!==true){
+      const requested=pauseableHostModels.abort()
+      if(requested)log('总开关关闭：已请求取消后台宿主模型调用 '+requested+' 个（等待实际结束）')
+    }
     syncRepliesPause(!platformReady()||!interactionRepliesAllowed(cfg)||Boolean(semanticIssue())||disasterPending(),force)
     const paused = cfg.masterEnabled !== true || !platformReady() || !integrationAvailable() || Boolean(semanticIssue()) || disasterPending()
     if (!force && lastPauseState === paused) return
@@ -5806,11 +5813,13 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // does not offer ctx.llm; it is never used to evade an unavailable adapter.
   const hostModel = () => hostLlmService(ctx)
   const hostSelection = () => ctx.get('agentDefaultModel')?.currentSelection?.() ?? null
-  const hostText = (llm, prompt, custom, maxChars, timeoutMs) => {
-    if(!platformReady())throw Error(platformMessage())
-    return instanceWork.run(()=>runHostModelText({
-    llm, prompt, selection:hostSelection(), custom:withDefaultModelEffort(cfg,custom), maxChars, timeoutMs,
-  }))
+  const hostText = (llm, prompt, custom, maxChars, timeoutMs, {cancelOnPause=false,standalone=false}={}) => {
+    if(!standalone&&!platformReady())throw Error(platformMessage())
+    if(cancelOnPause&&cfg.masterEnabled!==true)throw Error('大肥鱼已暂停，不启动后台模型调用')
+    const invoke=signal=>runHostModelText({
+      llm, prompt, selection:hostSelection(), custom:withDefaultModelEffort(cfg,custom), maxChars, timeoutMs, signal,
+    })
+    return instanceWork.run(()=>cancelOnPause?pauseableHostModels.run(invoke):invoke())
   }
   // UI model connection checks: deliberately do not mount Bilibili, filesystem, shell,
   // memory read, or ANY model-facing MCP tool; never write normal task telemetry.
@@ -5935,7 +5944,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     const route=consolidation&&!standalone?'reflection':'memory'
     const selected=()=>route==='reflection'?reflectionModelConfig():{provider:cfg.mainSessionMemoryModelProvider||cfg.pluginDefaultModelProvider,model:cfg.mainSessionMemoryModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.mainSessionMemoryReasoningEffort}
     const stillCurrent=()=>{const p=getSessionIntegration();return p.mode===mode.mode&&p.revision===mode.revision&&accountBinding.generation()===epoch&&automaticSession.current()&&isCurrent()}
-    const work=()=>{if(!stillCurrent()||standalone&&!standaloneMemoryModelReady())throw sessionIntegrationPaused();return invokeMemoryPromptRaw(promptText,maxChars,{standalone,route})}
+    const work=()=>{if(!stillCurrent()||standalone&&!standaloneMemoryModelReady())throw sessionIntegrationPaused();return invokeMemoryPromptRaw(promptText,maxChars,{standalone,route,consolidation})}
     try{const output=standalone?await lifeResourceScheduler.runOwnerMemory(work,{waitMs:20_000}):await lifeResourceScheduler.run({lane:'background',resources:{model:1},waitMs:20_000},work)
       if(!stillCurrent())throw sessionIntegrationPaused()
       modelInvocationJournal.record({scene:route,trigger:'memory',expectedScope,durationMs:Date.now()-start,
@@ -5946,8 +5955,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         provider:selected().provider||'',
         model:selected().model||'',error});throw error}
   }
-  async function invokeMemoryPromptRaw(promptText,maxChars=4200,{standalone=false,route='memory'}={}) {
+  async function invokeMemoryPromptRaw(promptText,maxChars=4200,{standalone=false,route='memory',consolidation=false}={}) {
     refreshCfg()
+    const cancelOnPause=consolidation||automaticSession.scopedRevision?.()!==undefined
+    if(cancelOnPause&&cfg.masterEnabled!==true)throw Error('大肥鱼已暂停，不启动后台模型调用')
     if(cfg.mainSessionMemoryEnabled!==true||cfg.mainSessionMemorySemanticEnabled!==true)throw Error('独立记忆检索没有开启')
     if(standalone&&!standaloneMemoryModelReady())throw Error('独立记忆模型尚未验证，使用本地回忆')
     const custom=route==='reflection'?reflectionModelConfig():{provider:cfg.mainSessionMemoryModelProvider||cfg.pluginDefaultModelProvider,model:cfg.mainSessionMemoryModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.mainSessionMemoryReasoningEffort}
@@ -5956,7 +5967,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(!custom.provider||!custom.model)throw Error(route==='reflection'?'请填写人生反思模型的 Provider 与模型 ID':'请填写独立记忆检索模型的 Provider 与模型 ID')
       recordModelTask(stateDir,route)
       const prompt=boundedText(String(promptText),16500)
-      return standalone?instanceWork.run(()=>runHostModelText({llm:native,prompt,selection:hostSelection(),custom:withDefaultModelEffort(cfg,custom),maxChars,timeoutMs:35_000})):hostText(native,prompt,custom,maxChars,35_000)
+      return hostText(native,prompt,custom,maxChars,35_000,{standalone,cancelOnPause})
     }
     if(cfg.mainSessionMemoryEnabled!==true||cfg.mainSessionMemorySemanticEnabled!==true)throw Error('独立记忆检索没有开启')
     if(!custom.provider||!custom.model)throw Error(route==='reflection'?'请在管理中心填写人生反思模型的 Provider 与模型 ID':'请在管理中心填写专用检索模型的 Provider 与模型 ID')
@@ -6017,7 +6028,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(modelRoute==='dailyDynamic')custom={provider:cfg.dailyDynamicModelProvider||cfg.pluginDefaultModelProvider,model:cfg.dailyDynamicModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.dailyDynamicReasoningEffort}
       if(modelRoute==='ownerDmAgent')custom={provider:cfg.ownerDmAgentModelProvider||cfg.pluginDefaultModelProvider,model:cfg.ownerDmAgentModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.ownerDmAgentReasoningEffort}
       recordModelTask(stateDir,modelRoute==='videoSummary'?'video':modelRoute)
-      return hostText(native,promptText,custom,maxChars,120_000)
+      return hostText(native,promptText,custom,maxChars,120_000,{cancelOnPause:requireMasterEnabled})
     }
     const dsh = resolveDsh()
     if (dsh.missing) throw new Error('DSH 命令不可用：' + dsh.hint)
