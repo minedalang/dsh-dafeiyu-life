@@ -55,7 +55,7 @@ export function createPipeClient(input,output,{onEvent=()=>{},onLost=()=>{},time
       let msg;try{msg=JSON.parse(raw.toString('utf8'))}catch{stop();return}
       if(pending.has(msg.id)){
         const p=pending.get(msg.id);pending.delete(msg.id);clearTimeout(p.timer)
-        if(msg.error)p.reject(Error('browser-command-refused'));else p.resolve(msg.result??{})
+        if(msg.error){const error=Error('browser-command-refused');if(Number.isInteger(msg.error.code))error.cdpCode=msg.error.code;p.reject(error)}else p.resolve(msg.result??{})
       }else if(typeof msg.method==='string'){try{onEvent(msg)}catch{stop();return}}
       if(closed)return
     }
@@ -78,7 +78,7 @@ export function createPipeClient(input,output,{onEvent=()=>{},onLost=()=>{},time
 // account in the isolated browser, not to obtain or export credentials.
 export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now}){
   if(!UID.test(String(expectedUid)))throw Error('expected-uid-required')
-  let verified=false,closed=false,stopping=false,navGeneration=0,verifiedAt=null,lastReceivedAt=null
+  let verified=false,closed=false,stopping=false,navGeneration=0,verifiedAt=null,lastReceivedAt=null,document=null
   const nav=new Map(),counterHttp=new Set(),healthy=new Set(),socketSerial=new Map()
   let seq=0
   const halt=reason=>{if(stopping||closed)return;stopping=true;verified=false;emit({kind:'managed-receive-stopped',reason});stop(reason)}
@@ -101,9 +101,22 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now})
     event(method,p={}){
       if(closed||stopping)return
       const id=p.requestId
+      if(method==='Page.frameNavigated'&&!p.frame?.parentId){
+        const frame=p.frame
+        if(frame?.url!=='about:blank'&&!isOfficialDocument(frame?.url)){halt('page-left-official-origin');return}
+        // A new main document invalidates every outstanding identity/counter
+        // body read. Do not mistake an old renderer's CDP error for logout.
+        verified=false;verifiedAt=null;navGeneration=++seq;nav.clear();counterHttp.clear();ledger.discardPending()
+        healthy.clear();socketSerial.clear();lastReceivedAt=null;projection.resetDocument()
+        document=isOfficialDocument(frame?.url)?{id:frame.id,loader:frame.loaderId}:null
+        if(document)emit({kind:'managed-document-committed'})
+        return
+      }
+      if(!document)return
+      // Ignore late requests belonging to a replaced main-document loader.
+      if(method==='Network.requestWillBeSent'&&p.frameId===document.id&&document.loader&&p.loaderId!==document.loader)return
       projection.event(method,p)
       if(stopping)return
-      if(method==='Page.frameNavigated'&&!p.frame?.parentId&&p.frame?.url!=='about:blank'&&!isOfficialDocument(p.frame?.url)){halt('page-left-official-origin');return}
       if(method==='Network.requestWillBeSent'){
         counterHttp.delete(id)
         if(isCounter(p.request?.url)&&isOfficialDocument(p.documentURL)&&p.request?.method==='GET')counterHttp.add(id)
@@ -127,7 +140,10 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now})
           if(body?.code!==0||body.data?.isLogin!==true){halt('login-required');return}
           if((typeof body.data?.mid==='number'&&!Number.isSafeInteger(body.data.mid))||String(body.data?.mid)!==String(expectedUid)){halt('account-mismatch');return}
           verified=true;verifiedAt=now();emit({kind:'managed-identity-verified'})
-        },()=>{if(!closed&&!stopping&&item.generation===navGeneration)halt('identity-response-unavailable')})
+        },error=>{if(!closed&&!stopping&&item.generation===navGeneration){
+          emit({kind:'managed-identity-body-unavailable',reason:error?.message==='browser-command-timeout'?'timeout':error?.message==='browser-command-refused'?'command-refused':'unavailable',...(Number.isInteger(error?.cdpCode)?{cdpCode:error.cdpCode}:{})})
+          halt('identity-response-unavailable')
+        }})
       }
       if(verified&&!stopping)ledger.event(method,p)
     },
@@ -142,7 +158,7 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
   const release=acquireProfile(profile,{allowCreate:!headless})
   let child
   try{child=spawnImpl(browser,browserArgs(profile,headless),{stdio:['ignore','ignore','ignore','pipe','pipe'],windowsHide:headless})}catch(error){release();throw error}
-  let receiver,sessionId,rl,closing=false,reason='browser-exited',client,exitCode=0
+  let receiver,sessionId,rl,closing=false,reason='browser-exited',client,exitCode=0,blankCommitted
   let resolveExit
   const exited=new Promise(r=>{resolveExit=r})
   child.once('close',()=>{if(!closing&&headless)exitCode=1;resolveExit()});child.once('error',()=>{exitCode=1;reason='browser-launch-failed'})
@@ -158,7 +174,7 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
   const handleSignal=()=>{void close('operator-stop')}
   process.on('SIGINT',handleSignal);process.on('SIGTERM',handleSignal)
   try{
-    client=createPipeClient(child.stdio[4],child.stdio[3],{onEvent:msg=>{if(msg.method==='Target.detachedFromTarget'&&msg.params?.sessionId===sessionId&&headless&&!closing){exitCode=1;void close('browser-target-detached')}else if(msg.sessionId===sessionId&&receiver)receiver.event(msg.method,msg.params)},onLost:()=>{if(!closing){if(headless)exitCode=1;void close(headless?'browser-pipe-lost':'login-window-closed')}}})
+    client=createPipeClient(child.stdio[4],child.stdio[3],{onEvent:msg=>{if(msg.method==='Target.detachedFromTarget'&&msg.params?.sessionId===sessionId&&headless&&!closing){exitCode=1;void close('browser-target-detached')}else if(msg.sessionId===sessionId){if(msg.method==='Page.frameNavigated'&&!msg.params?.frame?.parentId&&msg.params?.frame?.url==='about:blank')blankCommitted?.();receiver?.event(msg.method,msg.params)}},onLost:()=>{if(!closing){if(headless)exitCode=1;void close(headless?'browser-pipe-lost':'login-window-closed')}}})
     const {targetInfos=[]}=await client.call('Target.getTargets')
     let pages=targetInfos.filter(t=>t.type==='page')
     // Chromium may restore the official document alongside our explicit blank
@@ -185,8 +201,21 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
     const targetId=pages[0]?.targetId??(await client.call('Target.createTarget',{url:'about:blank'})).targetId
     sessionId=(await client.call('Target.attachToTarget',{targetId,flatten:true})).sessionId
     if(headless){
+      await client.call('Page.enable',{},sessionId)
+      // Restored documents may have live requests already in progress. Move
+      // the isolated target to a local blank document before enabling Network.
+      // This does not clear the profile or issue another platform request.
+      if(pages[0]&&pageKind(pages[0])==='official'){
+        let timer
+        const committed=new Promise(resolve=>{blankCommitted=()=>resolve(true);timer=setTimeout(()=>resolve(false),10000)})
+        try{
+          const blank=await client.call('Page.navigate',{url:'about:blank'},sessionId)
+          if(blank.errorText||!await committed)throw Error('browser-document-reset-failed')
+          emit({kind:'managed-startup-document-reset'})
+        }finally{clearTimeout(timer);blankCommitted=undefined}
+      }
       receiver=createManagedReceiver({expectedUid,call:(method,params)=>client.call(method,params,sessionId),emit,stop:why=>{exitCode=1;void close(why)}})
-      await client.call('Page.enable',{},sessionId);await client.call('Network.enable',{},sessionId)
+      await client.call('Network.enable',{},sessionId)
     }
     const nav=await client.call('Page.navigate',{url:MESSAGE_PAGE},sessionId)
     if(nav.errorText)throw Error('official-page-navigation-failed')
@@ -198,7 +227,7 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
         else if(cmd.startsWith('mark ')&&receiver){try{receiver.mark(cmd.slice(5))}catch{emit({kind:'invalid-marker'})}}
       });rl.on('close',()=>{if(!closing)void close('input-closed')})
     }
-  }catch(error){exitCode=1;const safe=['official-page-navigation-failed','unexpected-browser-page','browser-command-refused','browser-command-timeout','browser-pipe-closed'];await close(safe.includes(error.message)?error.message:'browser-start-or-navigation-failed')}
+  }catch(error){exitCode=1;const safe=['official-page-navigation-failed','unexpected-browser-page','browser-command-refused','browser-command-timeout','browser-pipe-closed','browser-document-reset-failed'];await close(safe.includes(error.message)?error.message:'browser-start-or-navigation-failed')}
   finally{
     await exited;closing=true;receiver?.close();rl?.close();client?.stop();release();process.removeListener('SIGINT',handleSignal);process.removeListener('SIGTERM',handleSignal)
   }

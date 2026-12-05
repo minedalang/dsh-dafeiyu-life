@@ -8,14 +8,16 @@ import {tmpdir} from 'node:os'
 import {browserArgs,acquireProfile,createPipeClient,createManagedReceiver,runManagedBrowser} from '../tools/dev13-managed-browser-receive.mjs'
 const nav='https://api.bilibili.com/x/web-interface/nav',dm='https://api.vc.bilibili.com/session_svr/v1/session_svr/single_unread',social='https://api.vc.bilibili.com/x/im/web/msgfeed/unread',doc='https://message.bilibili.com/'
 const flush=()=>new Promise(r=>setImmediate(r))
-function request(receiver,id,url,status=200){
- receiver.event('Network.requestWillBeSent',{requestId:id,documentURL:doc,request:{url,method:'GET',headers:{Cookie:'DO_NOT_LOG'}}})
+function commit(receiver,loader='current',url=doc){receiver.event('Page.frameNavigated',{frame:{id:'main',loaderId:loader,url}})}
+function request(receiver,id,url,status=200,loader='current'){
+ receiver.event('Network.requestWillBeSent',{requestId:id,frameId:'main',loaderId:loader,documentURL:doc,request:{url,method:'GET',headers:{Cookie:'DO_NOT_LOG'}}})
  receiver.event('Network.responseReceived',{requestId:id,response:{url,status}})
  receiver.event('Network.loadingFinished',{requestId:id})
 }
-function receiverFixture(){
+function receiverFixture({committed=true}={}){
  const calls=[],rows=[],stops=[]
- const receiver=createManagedReceiver({expectedUid:'12345',call:(method,params)=>new Promise(resolve=>calls.push({method,params,resolve})),emit:r=>rows.push(r),stop:r=>stops.push(r)})
+ const receiver=createManagedReceiver({expectedUid:'12345',call:(method,params)=>new Promise((resolve,reject)=>calls.push({method,params,resolve,reject})),emit:r=>rows.push(r),stop:r=>stops.push(r)})
+ if(committed)commit(receiver)
  const answer=(i,body)=>calls[i].resolve({body:JSON.stringify(body)})
  return {receiver,calls,rows,stops,answer}
 }
@@ -79,7 +81,9 @@ test('managed process launch through native pipe contract: login, restart headle
    let result={};if(c.method==='Target.getTargets')result={targetInfos:pages};if(c.method==='Target.closeTarget'){assert.equal(c.params.targetId,'blank');pages=pages.filter(p=>p.targetId!==c.params.targetId);result={success:true}}if(c.method==='Target.attachToTarget'){assert.equal(c.params.targetId,'p');assert.equal(pages.length,1);result={sessionId:'s'}}
    if(c.method==='Network.getResponseBody')result={body:JSON.stringify(c.params.requestId==='nav'?{code:0,data:{mid:12345,isLogin:true}}:{code:0,data:{follow_unread:4,unfollow_unread:0,dustbin_unread:0}})}
    send({id:c.id,result})
-   if(c.method==='Page.navigate'&&args.includes('--headless=new'))setImmediate(()=>{
+   if(c.method==='Page.navigate'&&args.includes('--headless=new')&&c.params.url==='about:blank')setImmediate(()=>{request({event},'restored-nav',nav,200,'restored');commit({event},'blank','about:blank')})
+   if(c.method==='Page.navigate'&&args.includes('--headless=new')&&c.params.url===doc)setImmediate(()=>{
+    commit({event});request({event},'old-nav',nav,200,'restored');
     event('Network.webSocketCreated',{requestId:'ws',url:'wss://broadcast.chat.bilibili.com:7826/sub'});event('Network.webSocketHandshakeResponseReceived',{requestId:'ws',response:{status:101}})
     request({event},'nav',nav);setImmediate(()=>{event('Network.webSocketFrameReceived',{requestId:'ws',response:{opcode:2,payloadData:'DO_NOT_LOG'}});request({event},'dm',dm)})
    })
@@ -92,7 +96,7 @@ test('managed process launch through native pipe contract: login, restart headle
   assert.equal(await invoke(false),0);assert.ok(!existsSync(join(profile,'.dafeiyu-receive.lock')))
   assert.equal(await invoke(true),0);assert.ok(!existsSync(join(profile,'.dafeiyu-receive.lock')))
   assert.ok(rows.some(r=>r.kind==='managed-status'&&r.identity==='verified'&&r.receiveLedger.dm.snapshot.followUnread===4))
-  assert.ok(rows.some(r=>r.kind==='managed-startup-pages'&&r.count===2&&r.pageKinds.join(',')==='blank,official'));assert.ok(rows.some(r=>r.kind==='managed-startup-normalized'&&r.closedBlankPages===1&&r.count===1));assert.equal(launches.length,2);assert.ok(launches[1].includes('--headless=new'));assert.ok(commands.every(c=>['Target.getTargets','Target.closeTarget','Target.attachToTarget','Page.enable','Network.enable','Page.navigate','Network.getResponseBody','Browser.close'].includes(c)));assert.doesNotMatch(JSON.stringify(rows),/DO_NOT_LOG/)
+  assert.ok(rows.some(r=>r.kind==='managed-startup-pages'&&r.count===2&&r.pageKinds.join(',')==='blank,official'));assert.ok(rows.some(r=>r.kind==='managed-startup-normalized'&&r.closedBlankPages===1&&r.count===1));assert.ok(rows.some(r=>r.kind==='managed-startup-document-reset'));assert.ok(rows.some(r=>r.kind==='managed-document-committed'));assert.ok(!rows.some(r=>r.kind==='managed-receive-stopped'));assert.equal(launches.length,2);assert.ok(launches[1].includes('--headless=new'));assert.ok(commands.every(c=>['Target.getTargets','Target.closeTarget','Target.attachToTarget','Page.enable','Network.enable','Page.navigate','Network.getResponseBody','Browser.close'].includes(c)));assert.doesNotMatch(JSON.stringify(rows),/DO_NOT_LOG/)
  }finally{rmSync(root,{recursive:true,force:true})}
 })
 
@@ -155,4 +159,26 @@ test('restored official page is never attached if closing the extra blank fails 
    assert.equal(rows.at(-1).reason,'unexpected-browser-page');assert.ok(!existsSync(join(profile,'.dafeiyu-receive.lock')))
   }
  }finally{rmSync(root,{recursive:true,force:true})}
+})
+
+
+test('startup waits for current document and ignores restored or replaced identity bodies',async()=>{
+ const f=receiverFixture({committed:false}),r=f.receiver
+ try{
+  request(r,'restored',nav);assert.equal(f.calls.length,0)
+  commit(r,'first');request(r,'old',nav,200,'first');assert.equal(f.calls.length,1)
+  commit(r,'second');f.calls[0].reject(Object.assign(Error('browser-command-refused'),{cdpCode:-32000}));await flush()
+  assert.deepEqual(f.stops,[]);request(r,'late',nav,200,'first');assert.equal(f.calls.length,1)
+  request(r,'current',nav,200,'second');f.answer(1,{code:0,data:{mid:12345,isLogin:true}});await flush();assert.equal(r.status().identity,'verified')
+  request(r,'dm',dm,200,'second');commit(r,'third');f.answer(2,{code:0,data:{follow_unread:9,unfollow_unread:0,dustbin_unread:0}});await flush()
+  assert.equal(r.status().identity,'unverified');assert.equal(r.status().receiveLedger.applied,0)
+ }finally{r.close()}
+})
+test('unavailable current identity response stays fail closed with coarse diagnostics',async()=>{
+ const f=receiverFixture(),r=f.receiver
+ try{
+  request(r,'nav',nav);f.calls[0].reject(Object.assign(Error('browser-command-refused'),{cdpCode:-32000,detail:'DO_NOT_LOG'}));await flush()
+  assert.deepEqual(f.stops,['identity-response-unavailable']);assert.ok(f.rows.some(row=>row.kind==='managed-identity-body-unavailable'&&row.reason==='command-refused'&&row.cdpCode===-32000))
+  assert.equal(r.status().identity,'unverified');assert.doesNotMatch(JSON.stringify(f.rows),/DO_NOT_LOG/)
+ }finally{r.close()}
 })
