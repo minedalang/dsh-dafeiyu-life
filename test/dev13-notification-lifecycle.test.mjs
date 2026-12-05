@@ -43,3 +43,14 @@ test('verified category hints coalesce without counts, retain across unacknowled
   assert.equal(life.acceptHint(first,'dm'),false);assert.equal(life.acceptHint(second,'dm'),true)
   life.expire();assert.equal(life.source(scope).hints,null);assert.equal(life.acceptHint(second,'dm'),false)
 })
+
+
+test('connection catch-up is an optional retaining receipt and repeated ready or stale leases cannot recreate it',()=>{
+ const life=create(),first=life.begin();assert.equal(life.source(scope).catchUp,undefined)
+ life.ready(first,{requestCatchUp:true});const receipt=life.source(scope);assert.equal(receipt.catchUp,true)
+ life.acceptHint(first,'dm');assert.equal(receipt.acknowledge(),false);assert.equal(life.source(scope).catchUp,true)
+ assert.equal(life.source(scope).acknowledge(),true);assert.equal(life.source(scope).catchUp,undefined)
+ life.ready(first,{requestCatchUp:true});assert.equal(life.source(scope).catchUp,undefined)
+ life.disconnect(first);const second=life.begin();life.ready(second,{requestCatchUp:true});assert.equal(life.source(scope).catchUp,true);assert.equal(receipt.acknowledge(),false)
+ life.deny();assert.equal(life.source(scope).catchUp,undefined);assert.equal(life.source(scope).dm.mode,'blocked')
+})

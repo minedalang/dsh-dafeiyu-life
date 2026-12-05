@@ -388,3 +388,23 @@ test('关闭互动回复后不派发已排队的通知读取；开启后恢复�
  const scheduler=createInteractionScheduler({dm:{poll:async()=>({ok:true})},comments:{poll:async()=>({ok:true})},dataDir:f.dir,getAccountTag:()=> '0123456789abcdef',getConfig:()=>({masterEnabled:true,interactionRepliesEnabled:enabled,dmWatch:true,commentWatchReplies:true}),readPrivateUnread:async()=>{reads++;return dmCounts()},readSocialUnread:async()=>{reads++;return socialCounts()},runAutomatic:async(_policy,task)=>{entered();await queue;return task()},now:()=>1800000000000,logger:{error:()=>{}}});
  try{scheduler.start();await waiting;enabled=false;release();await wait();assert.equal(reads,0);assert.equal(scheduler.status().checks.dm.enabled,false);assert.equal(scheduler.status().checks.replies.enabled,false);await scheduler.tick();assert.equal(reads,0);enabled=true;await scheduler.tick();assert.equal(reads,1)}finally{await scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
 })
+
+
+test('dev13 first push connection and reconnect perform one coalesced HTTP catch-up within original floors',async()=>{
+ const life=createNotificationLifecycle({accountTag:'0123456789abcdef',generation:0});let lease=life.begin();life.ready(lease,{requestCatchUp:true})
+ const f=fixture({notificationSource:scope=>life.source(scope)})
+ const reads=kind=>f.budget.status().byKind.find(x=>x.kind===kind)?.hour||0
+ try{
+  f.scheduler.start();await wait();assert.equal(reads('dm-unread'),1);assert.equal(reads('social-unread'),0);assert.deepEqual(f.scheduler.status().notificationCatchUp,{dm:false,social:true});
+  f.advance(15_001);await f.scheduler.tick();assert.equal(reads('social-unread'),1);assert.deepEqual(f.scheduler.status().notificationCatchUp,{dm:false,social:false});
+  // Offline arrivals: reconnect before the old budget floor; no extra read.
+  life.disconnect(lease);lease=life.begin();life.ready(lease,{requestCatchUp:true});f.setDm(dmCounts(2));f.setSocial(socialCounts(1,1));await f.scheduler.tick();
+  assert.deepEqual(f.scheduler.status().notificationCatchUp,{dm:true,social:true});assert.equal(reads('dm-unread'),1);assert.equal(reads('social-unread'),1);
+  life.disconnect(lease);lease=life.begin();life.ready(lease,{requestCatchUp:true});f.advance(5*minute);await f.scheduler.tick();assert.equal(reads('dm-unread'),2);assert.equal(f.scheduler.status().sentinels.private.unread,2)
+  f.advance(15_001);await f.scheduler.tick();assert.equal(reads('social-unread'),2);assert.deepEqual(f.scheduler.status().notificationCatchUp,{dm:false,social:false});assert.equal(f.commentCalls.length,2)
+  // No ordinary 5m polling while healthy; only the existing periodic detail reconciliation.
+  f.advance(5*minute);await f.scheduler.tick();assert.equal(reads('dm-unread'),2);assert.equal(reads('social-unread'),2)
+  life.acceptHint(lease,'dm');await f.scheduler.tick();assert.equal(reads('dm-unread'),2);assert.equal(f.dmCalls.length,3)
+  life.disconnect(lease);lease=life.begin();life.ready(lease,{requestCatchUp:true});life.deny();f.advance(5*minute);await f.scheduler.tick();assert.equal(reads('dm-unread'),2);assert.equal(reads('social-unread'),2)
+ }finally{await f.scheduler.closeAndWait();life.close();rmSync(f.dir,{recursive:true,force:true})}
+})
