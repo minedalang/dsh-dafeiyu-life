@@ -243,3 +243,7 @@ Node 扩展定向回归：`node --test test/dev13-*.test.mjs test/v281-rc-notifi
 ### dev.13 第二十二阶段：受管浏览器启动页误拒绝修复
 
 Windows 维护者日志：可见登录窗口正常启动和退出；后台接收退出 `unexpected-browser-page`；真实 Edge 158 的两次 pipe-only 均通过，`profilePersistence:null`。启动目标具体 URL 未记录，不能断言实际是恢复官方页。修复仅复用已有官方文档来源校验，允许专用 profile 单一官方页作为启动目标，仍在启用观察后正常导航、核验 UID；多个页面及非官方页面依旧拒绝，不读取内容。新增脱敏 `managed-startup-pages`（count/pageKinds）与启动参数错误分类；不输出 URL 或凭据，不清空 profile。三文件 16/16：`node --test test/dev13-managed-browser-receive.test.mjs test/dev13-browser-receive-ledger.test.mjs test/dev13-browser-notification-live.test.mjs`，含恢复官方页启动的本机管道夹具及非官方/多页面拒绝。待 Windows 复测，未验证实际登录会话复用、真实后台收帧；不改变生产架构接线、网络周期或外发权限。
+
+### dev.13 第二十三阶段：恢复官方页与启动空白页兼容
+
+Windows 实测第22阶段输出 `managed-startup-pages` count=2、pageKinds=[blank,official]，随后 `unexpected-browser-page`。专用浏览器恢复官方页并保留显式启动空白页时，先关闭已明确为 `about:blank` 的多余目标，再重新获取目标列表；仅在仍为同一个官方单页时继续原观察、导航及 UID 核验。不关闭未知 URL、非官方或多个官方页面，不修改 profile 或凭据。新增 `managed-startup-normalized` 脱敏回执。运行 `node --test test/dev13-managed-browser-receive.test.mjs test/dev13-browser-receive-ledger.test.mjs test/dev13-browser-notification-live.test.mjs`，17/17 通过：本机管道夹具复现双页、账号核验及计数写入，覆盖关闭失败、目标仍存在、新页面出现及其他非允许组合。真实 Windows 后台收帧、登录持久性仍待复验。未改生产接线、UI、网络周期或权限，未发起真实 B站请求。

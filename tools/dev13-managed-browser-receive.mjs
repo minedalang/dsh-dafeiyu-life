@@ -160,13 +160,28 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
   try{
     client=createPipeClient(child.stdio[4],child.stdio[3],{onEvent:msg=>{if(msg.method==='Target.detachedFromTarget'&&msg.params?.sessionId===sessionId&&headless&&!closing){exitCode=1;void close('browser-target-detached')}else if(msg.sessionId===sessionId&&receiver)receiver.event(msg.method,msg.params)},onLost:()=>{if(!closing){if(headless)exitCode=1;void close(headless?'browser-pipe-lost':'login-window-closed')}}})
     const {targetInfos=[]}=await client.call('Target.getTargets')
-    const pages=targetInfos.filter(t=>t.type==='page')
-    // A dedicated profile may restore its previously opened official document.
-    // Reuse the same official-origin boundary as the navigation observer; never
-    // attach to unrelated pages or emit their URLs, titles or credentials.
-    const pageKinds=pages.map(t=>t.url==='about:blank'||t.url===''?'blank':isOfficialDocument(t.url)?'official':'other')
+    let pages=targetInfos.filter(t=>t.type==='page')
+    // Chromium may restore the official document alongside our explicit blank
+    // launch page. Normalize that harmless combination to the existing single
+    // document boundary, without attaching to or closing any other document.
+    const pageKind=t=>t.url==='about:blank'||t.url===''?'blank':isOfficialDocument(t.url)?'official':'other'
+    const pageKinds=pages.map(pageKind)
     emit({kind:'managed-startup-pages',count:pages.length,pageKinds})
-    if(pages.length>1||pageKinds.includes('other'))throw Error('unexpected-browser-page')
+    if(pageKinds.includes('other'))throw Error('unexpected-browser-page')
+    if(pages.length>1){
+      const official=pages.filter(t=>pageKind(t)==='official')
+      // Empty/unknown target URLs are not proof that a page is safe to close.
+      const blanks=pages.filter(t=>t.url==='about:blank')
+      if(official.length!==1||blanks.length!==pages.length-1)throw Error('unexpected-browser-page')
+      for(const page of blanks){
+        const {success}=await client.call('Target.closeTarget',{targetId:page.targetId})
+        if(success!==true)throw Error('unexpected-browser-page')
+      }
+      const current=await client.call('Target.getTargets')
+      pages=(current.targetInfos??[]).filter(t=>t.type==='page')
+      if(pages.length!==1||pages[0].targetId!==official[0].targetId||pageKind(pages[0])!=='official')throw Error('unexpected-browser-page')
+      emit({kind:'managed-startup-normalized',closedBlankPages:blanks.length,count:pages.length})
+    }
     const targetId=pages[0]?.targetId??(await client.call('Target.createTarget',{url:'about:blank'})).targetId
     sessionId=(await client.call('Target.attachToTarget',{targetId,flatten:true})).sessionId
     if(headless){
