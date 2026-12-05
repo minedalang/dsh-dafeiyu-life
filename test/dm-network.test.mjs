@@ -398,3 +398,16 @@ test('DM body errors and missing platform status are distinguishable without exp
 test('DM adapter failure diagnostic retains structured stage only, never raw message or fabricated receipt',async()=>{
  const {dmSendFailureDiagnostic}=await import('../lib/dm-send-receipt.mjs');assert.equal(dmSendFailureDiagnostic({success:false,failure_stage:'platform-code',platform_code:-509,error:'secret'}),'platform-code code=-509');assert.equal(dmSendFailureDiagnostic({success:false,failure_stage:'send-exception',error_type:'TimeoutError',error:'secret'}),'send-exception type=TimeoutError');assert.equal(dmSendFailureDiagnostic({success:false,failure_stage:'secret',error_type:'secret'}),'adapter-unconfirmed');assert.equal(dmSendFailureDiagnostic({success:true}),'receipt-missing')
 })
+
+
+test('DM SDK wire evidence retains only typed fields; it cannot alter delivery or leak request content',async()=>{
+ const {dmSendWireDiagnostic,dmSendFailureDiagnostic}=await import('../lib/dm-send-receipt.mjs')
+ const result={success:false,failure_stage:'send-exception',platform_code:137014,error_type:'ResponseCodeException',error:'PRIVATE_BODY',send_diagnostic:{wire:'form-observed',sdk_version:'17.4.1',post_count:1,text_utf8_bytes:90,http_status:200,sender_matches:true,receiver_matches:false,content_matches:true,csrf_present:true,csrf_matches:true,credential_session_present:true,private:'SECRET',sender_uid:12345678}}
+ assert.equal(dmSendFailureDiagnostic(result),'send-exception code=137014 type=ResponseCodeException')
+ const diagnostic=dmSendWireDiagnostic(result)
+ assert.match(diagnostic,/wire=form-observed sdk=17.4.1 post_count=1/)
+ assert.match(diagnostic,/receiver_matches=0/)
+ assert.doesNotMatch(diagnostic,/SECRET|PRIVATE_BODY|12345678/)
+ assert.equal(dmSendWireDiagnostic({send_diagnostic:{wire:'SECRET',sdk_version:'SECRET',post_count:'SECRET',receiver_matches:'SECRET'}}),'')
+ assert.equal(dmSendWireDiagnostic({}), '')
+})

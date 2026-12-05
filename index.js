@@ -120,7 +120,7 @@ import { resolveUid } from './lib/uid.mjs'
 import { loadCred as dmCred, listSessions as dmList, fetchMsgs as dmFetch, readOwnerConversation, readPrivateUnreadCounts, readInteractionUnreadCounts } from './lib/dm.mjs'
 import { ensureUv } from './lib/uvfetch.mjs'
 import { createDmAutoReply, ownerPollUpgrade } from './lib/dm-autoreply.mjs'
-import { extractBiliDmReceiptId, dmSendFailureDiagnostic } from './lib/dm-send-receipt.mjs'
+import { extractBiliDmReceiptId, dmSendFailureDiagnostic, dmSendWireDiagnostic } from './lib/dm-send-receipt.mjs'
 import { checkOwnerContact } from './lib/owner-contact-policy.mjs'
 import { listRecommendationCandidates } from './lib/video-recommendations.mjs'
 import { intakeAiReadProposals } from './lib/social-todo-intake.mjs'
@@ -2246,6 +2246,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const alreadyReserved=action&&context.preReservedAction?.operation===action.operation&&context.preReservedAction?.target===action.target
     const result=action&&!alreadyReserved?await readActionGate.run({...action,source:context.source,sourceId:context.sourceId,obligationId:context.obligationId},dispatch):await dispatch()
     checkVision()
+    if(toolName==='bili_send_message'){
+      const diagnostic=dmSendWireDiagnostic(result)
+      if(diagnostic)try{log('私信发送参数核验（脱敏）: '+diagnostic)}catch{}
+    }
     return result
     } finally {release()}
   }

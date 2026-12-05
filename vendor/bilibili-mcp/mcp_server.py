@@ -5517,6 +5517,159 @@ async def bili_favorite_content(media_id: int, page: int = 1, keyword: str = "")
     }, ensure_ascii=False)
 
 
+# Passive, task-scoped observation of the SDK's actual text-DM POST.
+# Never log a body, identifier, credential, URL query or arbitrary error text.
+# No change to the SDK arguments, network retries or durable send settlement.
+_DM_WIRE_SCOPE = ContextVar('dm-wire-scope', default=None)
+
+
+def _dm_wire_form(value):
+    if isinstance(value, dict):
+        return value
+    if isinstance(value, (str, bytes)):
+        try:
+            raw = value.decode('utf8') if isinstance(value, bytes) else value
+            return dict(urllib.parse.parse_qsl(raw, keep_blank_values=True))
+        except (ValueError, UnicodeError):
+            pass
+    return None
+
+
+def _dm_wire_snapshot(fields, scope):
+    url = urllib.parse.urlsplit(str(fields.get('url', '')))
+    if (url.scheme != 'https' or url.hostname != 'api.vc.bilibili.com'
+            or url.path != '/web_im/v1/web_im/send_msg'
+            or str(fields.get('method', '')).upper() != 'POST'):
+        return False
+    diag = scope['diagnostic']
+    # Last observed POST only: never combine a previous request's good
+    # fields or response with a later attempt whose form was unavailable.
+    for key in ('sender_matches', 'receiver_matches', 'receiver_type_matches',
+                'message_type_matches', 'content_matches', 'csrf_present', 'csrf_matches',
+                'timestamp_present', 'device_present', 'wbi_present', 'http_status',
+                'response_platform_code', 'response_message_present', 'form_content_utf8_bytes'):
+        diag.pop(key, None)
+    diag['post_count'] += 1
+    diag['wire'] = 'form-unavailable'
+    form = _dm_wire_form(fields.get('data'))
+    if form is None:
+        return True
+    diag['wire'] = 'form-observed'
+    cred = scope['credential']
+    sender = str(getattr(cred, 'dedeuserid', '') or '')
+    csrf = str(getattr(cred, 'bili_jct', '') or '')
+    serialized_content = form.get('msg[content]', '')
+    if isinstance(serialized_content, str):
+        diag['form_content_utf8_bytes'] = len(serialized_content.encode('utf8', errors='surrogatepass'))
+    try:
+        content = json.loads(serialized_content)
+    except (TypeError, ValueError):
+        content = None
+    query = _dm_wire_form(fields.get('params')) or {}
+    query = {**dict(urllib.parse.parse_qsl(url.query)), **query}
+    diag.update({
+        'sender_matches': bool(sender) and str(form.get('msg[sender_uid]', '')) == sender,
+        'receiver_matches': str(form.get('msg[receiver_id]', '')) == str(scope['receiver']),
+        'receiver_type_matches': str(form.get('msg[receiver_type]', '')) == '1',
+        'message_type_matches': str(form.get('msg[msg_type]', '')) == '1',
+        'content_matches': isinstance(content, dict) and content.get('content') == scope['text'],
+        'csrf_present': bool(form.get('csrf') or form.get('csrf_token')),
+        'csrf_matches': bool(csrf) and any(form.get(key) == csrf for key in ('csrf', 'csrf_token'))
+            and all(not form.get(key) or form.get(key) == csrf for key in ('csrf', 'csrf_token')),
+        'timestamp_present': bool(form.get('msg[timestamp]')),
+        'device_present': bool(form.get('msg[dev_id]')),
+        'wbi_present': bool(query.get('w_rid') and query.get('wts')),
+    })
+    return True
+
+
+def _install_dm_wire_observer(client):
+    try:
+        original = client.request
+        if getattr(original, '_dsh_dm_wire_probe', False):
+            return True
+        if not inspect.iscoroutinefunction(original):
+            return False
+        signature = inspect.signature(original)
+        if 'url' not in signature.parameters or 'method' not in signature.parameters:
+            return False
+        @wraps(original)
+        async def observed(*args, **kwargs):
+            diag = None
+            scope = None
+            sequence = None
+            try:
+                scope = _DM_WIRE_SCOPE.get()
+                if scope and scope['active']:
+                    bound = signature.bind(*args, **kwargs)
+                    fields = dict(bound.arguments)
+                    for name, param in signature.parameters.items():
+                        if param.kind == inspect.Parameter.VAR_KEYWORD:
+                            fields.update(fields.get(name) or {})
+                    if _dm_wire_snapshot(fields, scope):
+                        diag = scope['diagnostic']
+                        sequence = diag['post_count']
+            except Exception:
+                pass  # diagnostics must never prevent or duplicate a real send
+            result = await original(*args, **kwargs)
+            if diag is not None and scope['active'] and sequence == diag['post_count']:
+                try:
+                    for attr in ('status', 'status_code'):
+                        value = getattr(result, attr, None)
+                        if type(value) is int and 100 <= value <= 599:
+                            diag['http_status'] = value
+                            break
+                    # Inspect only the response of the actual DM POST. SDK
+                    # exceptions may instead originate in a preparatory read.
+                    # No raw body or arbitrary platform prose leaves this scope.
+                    body = getattr(result, 'raw', None)
+                    if isinstance(body, (bytes, str)) and len(body) <= 65536:
+                        envelope = json.loads(body)
+                        if isinstance(envelope, dict) and type(envelope.get('code')) is int:
+                            diag['response_platform_code'] = envelope['code']
+                            diag['response_message_present'] = bool(envelope.get('message') or envelope.get('msg'))
+                except Exception:
+                    pass
+            return result
+        observed._dsh_dm_wire_probe = True
+        client.request = observed
+        return True
+    except Exception:
+        return False
+
+
+async def _observed_dm_text_send(cred, receiver_uid, text, diagnostic):
+    token = _DM_WIRE_SCOPE.set(None)
+    scope = None
+    try:
+        try:
+            from importlib.metadata import version
+            diagnostic['sdk_version'] = version('bilibili-api-python')
+        except Exception:
+            pass
+        try:
+            diagnostic.update({'sender_present': bool(getattr(cred, 'dedeuserid', None)),
+                'credential_csrf_present': bool(getattr(cred, 'bili_jct', None)),
+                'credential_session_present': bool(getattr(cred, 'sessdata', None)),
+                'credential_device_present': bool(getattr(cred, 'buvid3', None)),
+                'receiver_positive_int': type(receiver_uid) is int and receiver_uid > 0,
+                'text_utf8_bytes': len(text.encode('utf8', errors='surrogatepass'))})
+            from bilibili_api import get_client
+            if _install_dm_wire_observer(get_client()):
+                diagnostic['wire'] = 'not-observed'
+                scope = {'active': True, 'credential': cred, 'receiver': receiver_uid,
+                         'text': text, 'diagnostic': diagnostic}
+                _DM_WIRE_SCOPE.set(scope)
+        except Exception:
+            pass
+        return await session.send_msg(credential=cred, receiver_id=receiver_uid,
+                                      msg_type=session.EventType.TEXT, content=text)
+    finally:
+        if scope is not None:
+            scope['active'] = False
+        _DM_WIRE_SCOPE.reset(token)
+
+
 # ========== Tool 21: 发私信 ==========
 
 @tool()
@@ -5543,12 +5696,12 @@ async def bili_send_message(receiver_uid: int, text: str) -> str:
     if not text or not text.strip():
         return json.dumps({"success": False, "error": "text 不能为空"}, ensure_ascii=False)
 
+    diagnostic = {'wire': 'observer-unavailable', 'post_count': 0}
     try:
         pause_deny = _guard("bili_send_message")
         if pause_deny: return pause_deny
         result = await _coordinated_send('dm', str(receiver_uid), text.strip(),
-            lambda: session.send_msg(credential=cred, receiver_id=receiver_uid,
-                msg_type=session.EventType.TEXT, content=text.strip()), _dm_platform_receipt)
+            lambda: _observed_dm_text_send(cred, receiver_uid, text.strip(), diagnostic), _dm_platform_receipt)
         # ⭐ 2.0.4（issue #35）：**接口没抛异常 ≠ 真的送到了** ——
         #    以前只要不抛就报 success: True，而 B站 可能出现 code=0 却没给投递回执（msg_key）的情况 ✗
         #    回执就在返回值里：有 msg_key 才算发出去；code 非 0 直接算失败 ✓
@@ -5560,6 +5713,7 @@ async def bili_send_message(receiver_uid: int, text: str) -> str:
                 "success": False,
                 "error": f"接口拒绝（code={code}）：{data.get('message') or data.get('msg') or '未知原因'}",
                 "failure_stage": "platform-code",
+                "send_diagnostic": diagnostic,
                 "platform_code": code if type(code) is int else None,
                 "data": data,
             }, ensure_ascii=False)
@@ -5568,18 +5722,20 @@ async def bili_send_message(receiver_uid: int, text: str) -> str:
                 "success": False,
                 "error": "接口未提供可核验的投递回执（msg_key），发送结果待核实",
                 "failure_stage": "receipt-missing",
+                "send_diagnostic": diagnostic,
                 "data": data,
             }, ensure_ascii=False)
         return json.dumps({
             "success": True,
             "message": f"私信已投递（回执 {str(msg_key)[:12]}…）",
+            "send_diagnostic": diagnostic,
             "data": data,
         }, ensure_ascii=False)
     except Exception as e:
         code = getattr(e, 'code', None)
         return json.dumps({"success": False, "error": str(e),
                            "failure_stage": "send-exception", "platform_code": code if type(code) is int else None,
-                           "error_type": type(e).__name__}, ensure_ascii=False)
+                           "error_type": type(e).__name__, "send_diagnostic": diagnostic}, ensure_ascii=False)
 
 
 @tool()
