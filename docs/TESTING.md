@@ -229,3 +229,13 @@ Node 22.16 定向 9 文件 123/123（69+54）；实际 Host 启动迁移旧 59/3
 沿用第十二阶段独立 Edge 测试窗口。`node tools/dev13-browser-notification-live.mjs --port 9222 --receive-ledger`，手动刷新官方消息页，正常收到私信/评论/@ 后输入 `status`，结束 `quit`。原无参数模式仍只观察元数据；新增参数才允许通过本机 DevTools 读取官方网页已完成的两种未读计数响应，复用生产计数归一化与通知账本，使用随机临时作用域，不绑定真实肥鱼账号、无回复引擎、无模型、不读取正文或凭证、不主动发 B站请求。测试期间不要切换网页账号；切换须退出、重启试验。首个快照是基线，不证明新增事件；pending 只是待核对标记，实验不执行详情同步，也不确认已读。WS 只记录元数据，计数来自网页 HTTP，不能证明同计数的新消息或直接订阅。临时账本正常退出删除，异常退出可能保留脱敏计数文件。生产接收仍 HTTP。
 
 Linux Node 22.16 定向 15 文件 137/137，含旧元数据模式与新模式本机 CDP 服务夹具联调；真实浏览器/Windows 尚未执行。治理 681 Node +109 Python，impact 10 候选全部执行，全 test/ 对相关入口、计数解析和 CDP 调用的检索 23 行/5 文件，未发现旧断言冲突。Host/Client 自检、四图/228 节点检查通过。无 UI、生产网络接线、凭证、频率或外发规则改动；未执行真实平台请求、Python/full。
+
+### dev.13 第二十一阶段：受管 Chromium 后台接收实验
+
+源码工具 `tools/dev13-managed-browser-receive.mjs` 自动查找 Chromium/Edge/Chrome，`--login` 启动专用可见窗口、由维护者自行在官方页面正常扫码，输入 `quit` 后关闭并等待进程退出；随后 `--receive --expected-uid <本次测试账号UID>` 使用同一专用 profile 无窗口运行。可选 `--browser <绝对可执行文件路径>`。不使用现有 DSH 凭据、不复制日常浏览器 Cookie、不监听调试 TCP 端口、不重放 WS 认证、不修改 UA、不开无沙箱/反检测参数。网页登录和 WebSocket 由官方网页负责；正常网页本身仍可能发起已读同步及周期 HTTP，不能称为平台侧绝对零写操作或零请求。仅限未受限、自有且明确授权的账号只读测试，不用作受限账号的替代运行路径。
+
+使用 `status` 核对 `identity:verified`（观察到官方 nav 的登录 UID 与预期一致）、`connection:handshake-confirmed`（仅握手证据）、`received`、`lastReceivedAt`、`receiveLedger`；正常收到私信/回复/@ 后 `mark dm` / `mark reply` / `mark at`。首次快照仍是基线，不证明新消息。计数只来自网页已有响应；同计数事件、正文、逐事件可靠补偿、浏览器进程级自动重启、DSH 实际调度/UI 接线均未完成。官方页面自行维持连接及普通重连；观察到明确平台拒绝、登录失效或 UID 不符则关闭实验，不自动重试或换账号。仅真实收到 nav 才启用账本，跨 iframe/OOPIF 未必可见；不可将未验证视为成功。正常 `quit`/Ctrl+C 等待退出，保留浏览器 profile，临时计数账本清除；异常退出可能留下锁/脱敏临时计数，不能盲删锁或自动导入凭据。
+
+`node tools/dev13-managed-browser-smoke.mjs --pipe-only` 使用临时 profile，两次真实浏览器启动/版本/管道/退出，不连接 B站；不证明会话持久性。去掉 `--pipe-only` 则尝试本地合成网页、WS、HTTP 响应及合成 Cookie 持久性完整联调。Linux Chromium 144 非 root 沙箱保留：pipe-only 通过；完整 loopback 页面导航被环境拒绝（另有初始页面未就绪的失败），未通过，不用关闭安全机制来规避。Windows 实机待验收。
+
+Node 扩展定向回归：`node --test test/dev13-*.test.mjs test/v281-rc-notification-sentinel-*.test.mjs test/dm-network.test.mjs test/v286-net01-http-diagnostics.test.mjs test/v286-net02-recovery-diagnostics.test.mjs`，143 项中 142 通过、1 失败（既有 `dev13-release-readiness.test.mjs`：`dmFollowAutonomyEnabled` schema=true、DEFAULTS=false，阶段18基线即存在，未擅改默认或断言）。新增受管浏览器测试八项全通过；首次新增夹具漏必需私信字段修复后通过。治理 682 Node +109 Python；impact 不收录 tools/，补扫全部 test/ 相关入口五处并执行。Host/Client 自检、四图/228 节点通过；真实 B站、Windows/DSH、Python/full 未执行。不改变生产接线、UI、凭据格式或网络频率。
