@@ -70,3 +70,14 @@ test('receive-only simulator observes real local push and fallback without any r
     assert.doesNotMatch(JSON.stringify(s),/PRIVATE_BODY_SENTINEL/)
   }finally{await sim.close()}
 })
+
+test('expired synthetic authentication blocks both transports until verified recovery; no outbound in receive-only',{timeout:15000},async()=>{
+  const sim=await createSocialSimulator({receiveOnly:true})
+  try{
+    await sim.run('dm first');let s=await sim.run('expire-auth');assert.equal(s.mode,'blocked');assert.equal(s.credential,'expired')
+    await sim.run('dm while expired');s=await sim.run('at');assert.equal(s.observedDm,1);assert.equal(s.observedMentions,0);assert.equal(s.httpCounterReads,0)
+    await assert.rejects(sim.run('connect'),/explicitly blocked/)
+    s=await sim.run('reverify-auth');assert.equal(s.mode,'push');assert.equal(s.observedDm,2);assert.equal(s.observedMentions,1);assert.equal(s.httpCounterReads,0);assert.equal(s.attempts.length,0)
+    await sim.run('block-source');await assert.rejects(sim.run('reverify-auth'),/recovery unavailable/)
+  }finally{await sim.close()}
+})
