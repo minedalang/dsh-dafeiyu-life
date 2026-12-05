@@ -26,7 +26,11 @@ const endpoints = new Map([
 const categories = new Set(['dm','reply','at','like','system'])
 const round = n => Math.round(n * 1000) / 1000
 const epoch = s => typeof s === 'string' ? Date.parse(s) / 1000 : NaN
-const frameKind = opcode => ({0:'continuation',1:'text',2:'binary',8:'close',9:'ping',10:'pong'})[opcode] ?? 'unknown'
+export const frameKind = opcode => ({0:'continuation',1:'text',2:'binary',8:'close',9:'ping',10:'pong'})[opcode] ?? 'unknown'
+
+export function notificationEndpointLabel(rawUrl) {
+  try { const url = new URL(rawUrl); return ['https:','http:'].includes(url.protocol) ? endpoints.get(url.hostname + url.pathname) ?? null : null } catch { return null }
+}
 
 export function observeNotificationHar(har, marks = []) {
   const entries = har?.log?.entries
@@ -48,7 +52,7 @@ export function observeNotificationHar(har, marks = []) {
     latest = Math.max(latest,at)
     let url
     try { url = new URL(e?.request?.url) } catch { malformed++; continue }
-    const label = endpoints.get(url.hostname+url.pathname)
+    const label = notificationEndpointLabel(url.href)
     if (label && ['https:','http:'].includes(url.protocol)) {
       counts[label] = (counts[label] ?? 0) + 1
       append(at,{kind:'http',endpoint:label,status:Number.isInteger(e?.response?.status)?e.response.status:null})

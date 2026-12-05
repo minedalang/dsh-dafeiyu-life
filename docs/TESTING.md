@@ -165,3 +165,21 @@ node tools/dev13-social-simulator.mjs --receive-only
 ```
 
 预期：失效时 `mode=blocked`、`credential=expired`、`reason=credential-expired`，观察计数不增长、HTTP 读取不增长；重新认证后 `mode=push`，补收合成事件；明确拒绝后 `reason=platform-denied`，不能重连或降级。全程无回复生成/真实外发。测试：`node --test test/dev13-notification-lifecycle.test.mjs test/dev13-social-simulator.test.mjs test/dev13-local-websocket.test.mjs test/dev13-social-offline-integration.test.mjs test/dev13-notification-observer.test.mjs test/v281-rc-notification-sentinel-scheduler.test.mjs test/v281-rc-notification-sentinel-comment-detail.test.mjs`。
+
+### dev.13 第十二阶段：独立浏览器实时通知观察（源码工具）
+
+在隔离的 Edge/Chromium 测试配置中通过官方页面正常登录自己的账号，勿绑定 DSH 生产角色或在受限账号进行发送测试。Windows PowerShell 示例（若 Edge 安装位置不同，调整可执行文件路径）：
+
+```powershell
+$edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+$profile = Join-Path $env:TEMP ("dafeiyu-observation-" + [guid]::NewGuid().ToString())
+& $edge --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 "--user-data-dir=$profile" "https://message.bilibili.com/"
+# 登录并打开唯一一个消息页后，在项目根目录另开 PowerShell：
+node tools/dev13-browser-notification-live.mjs --port 9222
+```
+
+必须使用独立浏览器数据目录，只允许本机回环调试，不使用默认浏览器配置，不共享端口、配置目录或调试 URL。调试端口本身允许其他本机程序访问该浏览器，避免在该实例打开其他敏感网页；测试结束输入 `quit` 后关闭整个测试浏览器，确认登录退出，按需要自行清理该独立配置目录。工具只连接本地 DevTools，发送 `Network.enable` 观察事件；没有 B站连接创建、Cookie 提取、协议复刻、脚本执行、外发或记忆接口。调试事件可能在本地进程瞬时携带敏感数据，工具只输出固定接口标签、帧类型、方向、状态、连接编号、人工标记与相对时间，不保存或输出原始内容。浏览器原有操作（包括网页自动已读同步）不由工具拦截，不能称为平台绝对无写入。
+
+出现 LIVE 提示后手动刷新官方消息页，等待 `websocket-handshake` 状态 101；已存在且未观察到创建事件的连接不归因，计入 `unattributedFrames`。正常收到私信、普通评论或 @ 时分别输入 `mark dm`、`mark reply`、`mark at`，输入 `status` 查看计数；只分享脱敏输出。时间相关性不证明帧语义，不是大肥鱼独立认证连接或真实消息业务处理。真实 DSH 只读接收入口及获准推送适配器仍待实施。原生产配置、记忆、HTTP 同步与发送策略不变。
+
+定向复验：`node --test test/dev13-browser-notification-live.test.mjs test/dev13-notification-observer.test.mjs test/dev13-notification-lifecycle.test.mjs`。真实本地 WebSocket CLI 联调使用合成 DevTools 服务。Linux Chromium 离线页面装载未成功形成稳定目标，故实际浏览器联调、Windows 和真实平台观察待维护者验证，不宣称通过。
