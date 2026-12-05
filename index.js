@@ -98,6 +98,7 @@ import {trackChildClose,createInstanceWork,createInstanceChildObserver} from './
 import {withDurableFileLockAsync} from './lib/durable-file-lock.mjs'
 import {portableDisasterPreview,queuePortableDisaster,readPortableDisasterJob,reconcilePortableDisasterJob,cancelPortableDisaster,portableDisasterNeedsMaintenance,openPortableDisasterStatus,canStopPortableDisaster,portableDisasterStopRequested,offlineReservationLock,acknowledgePortableDisaster} from './lib/portable-disaster-queue.mjs'
 import {registerMigrationMaintenance} from './lib/storage-migration-maintenance.mjs'
+import {createBrowserLoginManagement} from './lib/browser-login-management.mjs'
 import {managementOwnerStatus,managementAuthError,explicitManagementIntent,managementPath,managementBrowserUrl,managementBrowserLanding,createManagementBrowserProbes,managementIndexHandoff} from './lib/management-host-auth.mjs'
 import {storageTargetSuggestions} from './lib/storage-platform.mjs'
 import {storageArchiveInventory} from './lib/storage-archive-inventory.mjs'
@@ -3750,6 +3751,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     async execute(args) {
       const r = await loginPoll(String(args.key ?? ''))
       if (r.state === 'ok') {
+        await browserLoginManagement.stop()
         const staged=accountBinding.stage(r.credential)
         cancelActiveDuty()
         log('扫码身份已暂存，等待在线核验与显式确认')
@@ -8045,7 +8047,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // Independent of browser visibility and Life cadence; reuse the same refresh
   // guard used immediately before work and platform dispatch.
   refreshCfg()
-  const semanticAssetTimer=setInterval(()=>{try{refreshCfg()}catch{}},4000)
+  const browserLoginManagement=createBrowserLoginManagement({profileRoot:join(homedir(),'.dafeiyu-browser-receive-profiles'),getAccount:()=>accountBinding.status(),canStart:()=>platformReady()&&integrationAvailable()&&!disasterPending()&&!dmCapabilityRestriction().blocked&&!biliReadBudget.status().blocked})
+  instanceShutdown.register('browser-login-management',()=>browserLoginManagement.shutdown())
+  const semanticAssetTimer=setInterval(()=>{try{refreshCfg();browserLoginManagement.reconcile()}catch{}},4000)
   semanticAssetTimer.unref?.()
   ctx.effect(()=>()=>clearInterval(semanticAssetTimer),'bili-duty: 必需语义模型健康检查关闭')
   let embeddingShutdownJob
@@ -13804,6 +13808,18 @@ logger:{warn:m=>log('社交意图：'+m)}
 
     // ── 扫码登录（设置页用）──
     // Local management only; no credentials appear in responses.
+    // Explicit local setup only: no automatic browser start or notificationSource injection.
+    if(path.startsWith('/api/bili-duty/account/browser-login/')){
+      res.setHeader?.('Cache-Control','no-store')
+      if(req.method==='GET'&&path==='/api/bili-duty/account/browser-login/status')return sendJson(res,200,browserLoginManagement.status())
+      if(req.method!=='POST'||!explicitManagementIntent(req)||!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||'')))return sendJson(res,403,{ok:false,error:'实时消息登录仅允许本机主人操作'})
+      try{
+        if(path==='/api/bili-duty/account/browser-login/start')return sendJson(res,200,browserLoginManagement.login())
+        if(path==='/api/bili-duty/account/browser-login/verify')return sendJson(res,200,await browserLoginManagement.verify())
+        if(path==='/api/bili-duty/account/browser-login/stop')return sendJson(res,200,await browserLoginManagement.stop())
+        return sendJson(res,404,{ok:false,error:'未知登录操作'})
+      }catch(e){return sendJson(res,409,{ok:false,error:String(e?.message||'浏览器登录操作失败')})}
+    }
     if (req.method === 'GET' && path === '/api/bili-duty/account/status')
       return sendJson(res,200,{ok:true,...accountBinding.status()})
     if (req.method === 'POST' && path === '/api/bili-duty/account/pending-identity') {
@@ -13814,6 +13830,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       catch{return sendJson(res,409,{ok:false,error:'待确认账号暂未通过在线核验；可重试或重新扫码'})}
     }
     if (req.method === 'POST' && path === '/api/bili-duty/account/confirm') {
+      await browserLoginManagement.stop()
       cancelActiveDuty()
       const body=await readBody(req)
       const result=await accountBinding.activate({expectedUid:body.uid})
@@ -13845,6 +13862,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       const body = await readBody(req)
       const r = await loginPoll(String(body.key || ''))
       if (r.state === 'ok') {
+        await browserLoginManagement.stop()
         const staged=accountBinding.stage(r.credential)
         cancelActiveDuty()
         log('扫码身份已暂存，等待在线核验与显式确认')
