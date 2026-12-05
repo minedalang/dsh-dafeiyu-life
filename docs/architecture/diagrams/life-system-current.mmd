@@ -323,8 +323,8 @@ flowchart TB
   sharedReadBudget -.-> readAvailability
   networkPollBackoff -.-> readAvailability
   readAvailability -.-> managementReadView
-  browserLoginUI["首次设置 / 消息感知：可选网页登录、核验及状态"]
-  browserLoginSetup["受管浏览器登录管理｜仅用户显式启动、同账号核验、退出回收；不接生产通知源"]
+  browserLoginUI["首次设置 / 消息感知：内嵌扫码、核验及状态"]
+  browserLoginSetup["受管浏览器登录管理｜用户显式扫码、官方页原有登录流程、同账号核验、退出回收；不接生产通知源"]
   browserLoginUI --> browserLoginSetup
   sharedReadBudget -.->|准入状态检查| browserLoginSetup
   %% @code browserLoginUI | lib/management-console.js | const renderBrowserLogin=

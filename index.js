@@ -105,7 +105,7 @@ import {storageArchiveInventory} from './lib/storage-archive-inventory.mjs'
 import {readLifeReturnEvidence} from './lib/storage-life-return-evidence.mjs'
 import { VIDEO_PICK_POLICY } from './lib/video-pick-policy.mjs'
 import {effectiveVideoCharter} from './lib/video-charter.mjs'
-import { loginStart, loginPoll, renderQrPng } from './lib/login.mjs'
+import { loginStart, loginPoll, renderQrPng, renderBrowserLoginQr } from './lib/login.mjs'
 import { createAccountBinding } from './lib/account-binding.mjs'
 import { createReadActionExecutionGate,readToolAction } from './lib/read-action-execution-gate.mjs'
 import {createLifeDecisionTrace} from './lib/life-decision-trace.mjs'
@@ -8047,7 +8047,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // Independent of browser visibility and Life cadence; reuse the same refresh
   // guard used immediately before work and platform dispatch.
   refreshCfg()
-  const browserLoginManagement=createBrowserLoginManagement({profileRoot:join(homedir(),'.dafeiyu-browser-receive-profiles'),getAccount:()=>accountBinding.status(),canStart:()=>platformReady()&&integrationAvailable()&&!disasterPending()&&!dmCapabilityRestriction().blocked&&!biliReadBudget.status().blocked})
+  const browserLoginManagement=createBrowserLoginManagement({renderQr:url=>renderBrowserLoginQr(venvPython(),url),profileRoot:join(homedir(),'.dafeiyu-browser-receive-profiles'),getAccount:()=>accountBinding.status(),canStart:()=>platformReady()&&integrationAvailable()&&!disasterPending()&&!dmCapabilityRestriction().blocked&&!biliReadBudget.status().blocked})
   instanceShutdown.register('browser-login-management',()=>browserLoginManagement.shutdown())
   const semanticAssetTimer=setInterval(()=>{try{refreshCfg();browserLoginManagement.reconcile()}catch{}},4000)
   semanticAssetTimer.unref?.()
@@ -10248,7 +10248,7 @@ logger:{warn:m=>log('社交意图：'+m)}
               lastSkipReason:safeCode(pulse.lastSkipReason),lastErrorAt:asMs(pulse.lastErrorAt),
               startCount:asMs(pulse.startCount),lastStartedAt:asMs(pulse.lastStartedAt),
               lastStoppedAt:asMs(pulse.lastStoppedAt),stale:pulse.stale===true}},
-          interaction:{checks,ownerPriority:Object.fromEntries(Object.entries(scheduler.ownerPriority||{}).filter(([key,value])=>['enabled','checks','lastCheckedAt','lastFinishedAt','durationMs','idleSeconds','activeSeconds','intervalSeconds','nextAt'].includes(key)&&(typeof value==='boolean'||Number.isSafeInteger(value)&&value>=0)))}}
+          interaction:{checks,repliesEnabled:interactionRepliesAllowed(cfg),notificationTransport:scheduler.notificationTransport?{dm:safeCode(scheduler.notificationTransport.dm),social:safeCode(scheduler.notificationTransport.social),adapterConfigured:scheduler.notificationTransport.adapterConfigured===true}:null,ownerPriority:Object.fromEntries(Object.entries(scheduler.ownerPriority||{}).filter(([key,value])=>['enabled','checks','lastCheckedAt','lastFinishedAt','durationMs','idleSeconds','activeSeconds','intervalSeconds','nextAt'].includes(key)&&(typeof value==='boolean'||Number.isSafeInteger(value)&&value>=0)))}}
   }
   // Management-only projection: no new Life scheduler, no persistent resource history.
   let resourcePrevious=null,resourceFlight=null
@@ -13160,7 +13160,8 @@ logger:{warn:m=>log('社交意图：'+m)}
         const persisted=await persistCfg(patch)
         if(Object.hasOwn(patch,'visionEnabled')){const actual=readVideoVisionState();if(actual?.enabled!==patch.visionEnabled||actual?.epoch!==videoVisionState?.epoch)throw Error('视频感知运行状态未同步')}
         if(patch.lifeAgentMode==='off'||patch.masterEnabled===false)lifeSocialShadow.revoke()
-        return sendJson(res,200,{ok:true,...state(),localVerified:persisted.localVerified===true})
+        const actual=state();if(persisted.localVerified===true)log(`运行控制：${body.control}=${body.enabled?'on':'off'}；Life=${actual.lifeMode}，计划员=${actual.lifeEnabled?'on':'off'}，互动回复=${actual.repliesEnabled?'on':'off'}`)
+        return sendJson(res,200,{ok:true,...actual,localVerified:persisted.localVerified===true})
       }catch(e){return sendJson(res,409,{ok:false,error:String(e?.message||e).slice(0,160)})}
     }
     if (req.method === 'GET' && path === '/api/bili-duty/life-agent/settings-v2') {
@@ -13811,9 +13812,11 @@ logger:{warn:m=>log('社交意图：'+m)}
     // Explicit local setup only: no automatic browser start or notificationSource injection.
     if(path.startsWith('/api/bili-duty/account/browser-login/')){
       res.setHeader?.('Cache-Control','no-store')
-      if(req.method==='GET'&&path==='/api/bili-duty/account/browser-login/status')return sendJson(res,200,browserLoginManagement.status())
-      if(req.method!=='POST'||!explicitManagementIntent(req)||!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||'')))return sendJson(res,403,{ok:false,error:'实时消息登录仅允许本机主人操作'})
+      const operationAllowed=explicitManagementIntent(req)&&['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||''))
+      if(req.method==='GET'&&path==='/api/bili-duty/account/browser-login/status')return sendJson(res,200,{...browserLoginManagement.status({includeQr:operationAllowed}),operationAllowed})
+      if(req.method!=='POST'||!operationAllowed)return sendJson(res,403,{ok:false,error:'实时消息登录仅允许本机主人操作'})
       try{
+        if(path==='/api/bili-duty/account/browser-login/start-qr')return sendJson(res,200,browserLoginManagement.loginQr())
         if(path==='/api/bili-duty/account/browser-login/start')return sendJson(res,200,browserLoginManagement.login())
         if(path==='/api/bili-duty/account/browser-login/verify')return sendJson(res,200,await browserLoginManagement.verify())
         if(path==='/api/bili-duty/account/browser-login/stop')return sendJson(res,200,await browserLoginManagement.stop())

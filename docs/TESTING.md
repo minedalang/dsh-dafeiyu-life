@@ -272,3 +272,11 @@ Windows 对照实验（仅自有未受限账号）：普通 `node tools/dev13-ma
 定向 11 文件 114/114（`dev13-browser-login-management`, `dev13-managed-browser-receive`, `dev13-browser-receive-ledger`, `v281-rc-notification-sentinel-scheduler`, `v261-account-identity-decoupling`, `v262-polling-budget-ui`, `dev4-first-start-onboarding`, `v285-hotfix-dev1-instance-shutdown`, `v286-dev10-host-model-pause`, `management-console-polish`, `v284-management-page-performance`），新增宿主路由断言后两文件复跑 19/19；4项新管理行为测试。Chromium 加载实际 HTML/JS，离线接口夹具验证桌面浅色、窄屏深色、键盘触发、登录/核验按钮、拒绝/失效、首次设置同源状态、移动端不写入及无卡片溢出。并非真实宿主登录验收。治理 683 Node +109 Python，impact 430 候选（index.js 全局关联），全 test/ 相关入口/字段/旧调用静态检索，保持既有账号、权限及安全断言；未执行全部候选。Host/Client 自检、四图、npm pack dry-run（917项，浏览器运行依赖均包含）通过。无真实 B站主动请求，未执行 Windows/DSH/Python/full；阶段21默认值冲突仍待确认。
 
 重读维护者官方静态源码 ZIP：未读更新命令为空结构，业务处理通过 HTTP `single_unread` 和 `msgfeed/unread` 更新计数；私信负载支持内容，但不保证每次推送含正文或三类计数。目标：可信变化提示合并进入唯一调度器，按需走原 HTTP/SDK 与预算；健康推送时退役冗余轮询。未实施业务拦截、私有协议直连、长时间接收及遗漏补偿。
+
+### dev.13 第28阶段：内嵌官方扫码与接收来源诊断
+
+维护者提供 20261205-210716 日志：21:06 主 Session `bili_read_dm` 对应 `fetch_session_msgs` 成功，只证明手动 HTTP 读取；第27阶段尚无生产推送接线。日志持久化覆盖中 `lifeAgentMode=off`、`autonomousPlannerEnabled=false` 同在北京时间20:58:40 更新；实时状态采集失败，不能断言最终生效状态或用户按键。20:34–20:37 自主视频轮曾运行（4选3内容证据）。互动回复独立于自主生活；新增运行控制脱敏日志、实际传输状态投影与独立性回归，不强制恢复 Life 或修改外发许可。
+
+默认内嵌扫码：显式操作启动隔离 Chromium 官方登录页，仅观察页面自身已有生成/轮询响应，内存 QR 绘制复用原 Python qrcode 依赖，不增加平台轮询、不提取/复制 Cookie、二维码和挑战不入日志或 Life 数据。复用原二维码有效期与核验时限，当前挑战、文档与账号代际隔离；扫码确认自动关闭并核验同账号，过期、取消、错误、明确拒绝分别处理。若重定向早于正文读取，使用检测已有会话，不冒充登录成功。桌面保留原可见窗口备用；移动端仅允许尝试扫码、核验、停止，仍须通过原宿主主人、显式同源、本机鉴权；真实 DSH Go 代理可用性待测，其他移动写操作不变。旧会话无需重新扫码，可先检测。生产通知调度仍走 HTTP，不切断 `ack_sessions`/计数接口，不增加生产推送或外发权限。
+
+Node 联合 154/154（含 20 项受管浏览器测试，完整 QR 调试管道为合成夹具）；本地 Python QR PNG 绘制通过，真实 Chromium 离线生产 HTML/JS 桌面、窄屏、Android 允许/拒绝操作、首次设置与扫码状态通过。截图为合成二维码，不是真实登录数据。未执行真实 B站登录、Windows/DSH Go、全量/Python 测试套件。生产接收、共享预算、业务轮询退役及遗漏补偿仍待实现；保留原 P0 与既有默认值冲突。

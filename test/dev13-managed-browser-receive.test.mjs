@@ -5,6 +5,7 @@ import {EventEmitter} from 'node:events'
 import {mkdtempSync,rmSync,existsSync,mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
+import {createBrowserQrObserver,browserQrLoginPage} from '../lib/browser-login-qr.mjs'
 import {createBrowserNotificationHandoff} from '../lib/browser-notification-handoff.mjs'
 import {browserArgs,acquireProfile,createPipeClient,createManagedReceiver,runManagedBrowser,createBrowserTrafficSummary} from '../tools/dev13-managed-browser-receive.mjs'
 const nav='https://api.bilibili.com/x/web-interface/nav',dm='https://api.vc.bilibili.com/session_svr/v1/session_svr/single_unread',social='https://api.vc.bilibili.com/x/im/web/msgfeed/unread',doc='https://message.bilibili.com/'
@@ -259,5 +260,55 @@ test('host-owned abort stops a browser without stdin or global signal handlers a
   assert.equal(code,0);assert.equal(bridge.source(scope).dm.mode,'http');assert.equal(rows.at(-1).reason,'operator-stop');assert.ok(calls.indexOf('Fetch.enable')<calls.indexOf('Page.navigate'));assert.ok(calls.includes('Fetch.failRequest'));assert.ok(!existsSync(join(profile,'.dafeiyu-receive.lock')));assert.doesNotMatch(JSON.stringify(rows),/DO_NOT_LOG|12345/)
   assert.equal(await runManagedBrowser({headless:true,expectedUid:'12345',input:null,signal:controller.signal,spawnImpl:()=>{throw Error('unexpected spawn')}}),0)
   await assert.rejects(runManagedBrowser({headless:true,expectedUid:'12345',input:null}),/managed-stop-signal-required/)
+ }finally{rmSync(root,{recursive:true,force:true})}
+})
+
+function qrFixture(){
+ const states=[],stops=[],calls=[],observer=createBrowserQrObserver({call:(method,params)=>new Promise(resolve=>calls.push({method,params,resolve})),onState:s=>states.push(s),stop:r=>stops.push(r)})
+ const generate='https://passport.bilibili.com/x/passport-login/web/qrcode/generate',poll=key=>'https://passport.bilibili.com/x/passport-login/web/qrcode/poll?qrcode_key='+key
+ const send=(id,url,status=200,loader='current',documentURL=browserQrLoginPage)=>{
+  observer.event('Network.requestWillBeSent',{requestId:id,frameId:'main',loaderId:loader,documentURL,request:{url,method:'GET'}});observer.event('Network.responseReceived',{requestId:id,response:{url,status}});observer.event('Network.loadingFinished',{requestId:id})
+ }
+ const page=(url=browserQrLoginPage,loader='current')=>observer.event('Page.frameNavigated',{frame:{id:'main',loaderId:loader,url}})
+ const answer=(i,body)=>calls[i].resolve({body:JSON.stringify(body)})
+ const qr=key=>({code:0,data:{qrcode_key:key,url:'https://passport.bilibili.com/h5-app/passport/login/scan?qrcode_key='+key}})
+ return {observer,states,stops,calls,send,page,answer,generate,poll,qr}
+}
+test('official QR observation accepts only current document and current challenge; does not replay requests',async()=>{
+ const f=qrFixture();f.page();f.send('old',f.generate,200,'old');f.send('external',f.generate,200,'current','https://outside.invalid/');assert.equal(f.calls.length,0)
+ f.send('g',f.generate);await flush();f.answer(0,f.qr('first'));await flush();assert.equal(f.states.at(-1).phase,'qr-waiting')
+ f.send('g2',f.generate);await flush();f.answer(1,f.qr('second'));await flush();f.send('stale',f.poll('first'));await flush();f.answer(2,{code:0,data:{code:0}});await flush();assert.deepEqual(f.stops,[])
+ f.send('scan',f.poll('second'));await flush();f.answer(3,{code:0,data:{code:86090}});await flush();assert.deepEqual(f.states.at(-1),{phase:'qr-scanned'})
+ f.send('confirmed',f.poll('second'));await flush();f.answer(4,{code:0,data:{code:0,refresh_token:'NEVER_EXPORT'}});await flush();assert.deepEqual(f.stops,['qr-confirmed']);assert.deepEqual(f.states.at(-1),{phase:'qr-confirmed'});assert.ok(f.calls.every(c=>c.method==='Network.getResponseBody'));assert.doesNotMatch(JSON.stringify(f.states),/NEVER_EXPORT/);f.observer.close()
+})
+test('QR rejection, expiration, bad URL, and stale body remain isolated',async()=>{
+ for(const [response,reason] of [[{code:0,data:{code:86038}},'qr-expired'],[{code:-509},'platform-refused']]){const f=qrFixture();f.page();f.send('g',f.generate);await flush();f.answer(0,f.qr('first'));await flush();f.send('p',f.poll('first'));await flush();f.answer(1,response);await flush();assert.deepEqual(f.stops,[reason]);f.observer.close()}
+ const f=qrFixture();f.page();f.send('bad',f.generate);await flush();f.answer(0,{code:0,data:{url:'https://outside.invalid/?qrcode_key=first',qrcode_key:'first'}});await flush();assert.equal(f.states.at(-1).phase,'opening-qr');f.send('stale',f.generate);await flush();f.page(browserQrLoginPage,'new');f.answer(1,f.qr('old'));await flush();assert.equal(f.states.at(-1).phase,'opening-qr');f.send('denied',f.generate,429,'new');assert.deepEqual(f.stops,['platform-refused']);f.observer.close()
+})
+
+test('headless QR mode traverses native pipe, confirms current challenge, releases profile and never logs URL', {timeout:10000}, async()=>{
+ const root=mkdtempSync(join(tmpdir(),'dafeiyu-managed-qr-')),profile=join(root,'profile'),rows=[],states=[],commands=[]
+ const key='synthetic-private-challenge',generate='https://passport.bilibili.com/x/passport-login/web/qrcode/generate',poll='https://passport.bilibili.com/x/passport-login/web/qrcode/poll?qrcode_key='+key
+ const controller=new AbortController()
+ function fakeSpawn(_exe,args){
+  assert.ok(args.includes('--headless=new'));const child=new EventEmitter(),to=new PassThrough(),from=new PassThrough();child.stdio=[null,null,null,to,from];child.kill=()=>{queueMicrotask(()=>child.emit('close',1));return true}
+  const send=o=>from.write(JSON.stringify(o)+'\0'),event=(method,params)=>send({sessionId:'s',method,params})
+  function requestQr(id,url){event('Network.requestWillBeSent',{requestId:id,frameId:'main',loaderId:'qr',documentURL:browserQrLoginPage,request:{url,method:'GET'}});event('Network.responseReceived',{requestId:id,response:{url,status:200}});event('Network.loadingFinished',{requestId:id})}
+  to.on('data',chunk=>{for(const part of chunk.toString().split('\0').filter(Boolean)){
+   const c=JSON.parse(part);commands.push(c.method);let result={}
+   if(c.method==='Target.getTargets')result={targetInfos:[{type:'page',url:'about:blank',targetId:'p'}]}
+   if(c.method==='Target.attachToTarget')result={sessionId:'s'}
+   if(c.method==='Network.getResponseBody')result={body:JSON.stringify(c.params.requestId==='g'?{code:0,data:{qrcode_key:key,url:'https://passport.bilibili.com/h5-app/passport/login/scan?qrcode_key='+key}}:{code:0,data:{code:0,refresh_token:'NEVER_EXPORT'}})}
+   send({id:c.id,result})
+   if(c.method==='Page.navigate'){assert.equal(c.params.url,browserQrLoginPage);setImmediate(()=>{commit({event},'qr',browserQrLoginPage);requestQr('g',generate)})}
+   if(c.method==='Network.getResponseBody'&&c.params.requestId==='g')setImmediate(()=>requestQr('p',poll))
+   if(c.method==='Browser.close')setImmediate(()=>{from.end();child.emit('close',0)})
+  }})
+  return child
+ }
+ try{
+  assert.equal(await runManagedBrowser({browser:'/fixture/chromium',profile,headless:true,loginQr:true,expectedUid:'12345',input:null,signal:controller.signal,spawnImpl:fakeSpawn,emit:r=>rows.push(r),onLoginState:s=>states.push(s)}),0)
+  assert.deepEqual(states.map(s=>s.phase),['opening-qr','qr-waiting','qr-confirmed']);assert.equal(rows.at(-1).reason,'qr-confirmed');assert.ok(!existsSync(join(profile,'.dafeiyu-receive.lock')));assert.doesNotMatch(JSON.stringify(rows),/synthetic-private-challenge|NEVER_EXPORT/)
+  assert.ok(commands.every(c=>['Target.getTargets','Target.attachToTarget','Page.enable','Network.enable','Page.navigate','Network.getResponseBody','Browser.close'].includes(c)))
  }finally{rmSync(root,{recursive:true,force:true})}
 })
