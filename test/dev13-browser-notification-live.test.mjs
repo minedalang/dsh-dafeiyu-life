@@ -38,3 +38,29 @@ test('CLI attaches to local DevTools fixture, requests Network.enable only and p
     const [code]=await once(child,'close');assert.equal(code,0,stderr+stdout+JSON.stringify(received));assert.deepEqual(received,[{id:1,method:'Network.enable'}]);assert.match(stdout,/"received":1/);assert.doesNotMatch(stdout,/PRIVATE|SECRET/)
   }finally{child?.kill();peer?.destroy();await new Promise(r=>server.close(r))}
 })
+
+test('receive-ledger CLI consumes an existing official-page counter response via local CDP only',{timeout:10000},async()=>{
+  const {createServer}=await import('node:http');const {createHash}=await import('node:crypto');const {spawn}=await import('node:child_process');const {once}=await import('node:events');const {fileURLToPath}=await import('node:url')
+  let peer,child,received=[],stdout='',stderr='',quit=false
+  const url='https://api.vc.bilibili.com/x/im/web/msgfeed/unread'
+  const server=createServer((_req,res)=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify([{...tab,webSocketDebuggerUrl:`ws://127.0.0.1:${server.address().port}/devtools/page/fixture`}]))})
+  const send=value=>{const b=Buffer.from(JSON.stringify(value));peer.write(Buffer.concat([b.length<126?Buffer.from([0x81,b.length]):Buffer.from([0x81,126,b.length>>8,b.length&255]),b]))}
+  const event=(method,params)=>send({method,params})
+  server.on('upgrade',(req,socket)=>{
+    peer=socket;socket.on('error',()=>{});const accept=createHash('sha1').update(req.headers['sec-websocket-key']+'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64')
+    socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: '+accept+'\r\n\r\n')
+    let pending=Buffer.alloc(0)
+    socket.on('data',chunk=>{pending=Buffer.concat([pending,chunk]);while(pending.length>=6){const opcode=pending[0]&15,len=pending[1]&127;if(len>=126||pending.length<6+len)return;const mask=pending.subarray(2,6),b=Buffer.from(pending.subarray(6,6+len));pending=pending.subarray(6+len);for(let i=0;i<b.length;i++)b[i]^=mask[i%4];if(opcode===8){socket.end(Buffer.from([0x88,0]));return}if(opcode!==1)continue;const call=JSON.parse(b.toString());received.push(call)
+      if(call.method==='Network.enable'){
+        send({id:call.id,result:{}});event('Network.webSocketCreated',{requestId:'ws',url:'wss://broadcast.chat.bilibili.com:7826/sub'});event('Network.webSocketHandshakeResponseReceived',{requestId:'ws',response:{status:101}});event('Network.webSocketFrameReceived',{requestId:'ws',response:{opcode:2,payloadData:'SECRET'}})
+        event('Network.requestWillBeSent',{requestId:'s',documentURL:'https://message.bilibili.com/',request:{method:'GET',url}});event('Network.responseReceived',{requestId:'s',response:{url,status:200}});event('Network.loadingFinished',{requestId:'s'})
+      }else if(call.method==='Network.getResponseBody')send({id:call.id,result:{body:JSON.stringify({code:0,data:{reply:2,at:1,private:'SECRET'}})}})
+    }})
+  })
+  server.listen(0,'127.0.0.1');await once(server,'listening')
+  try{
+    child=spawn(process.execPath,[fileURLToPath(new URL('../tools/dev13-browser-notification-live.mjs',import.meta.url)),'--port',String(server.address().port),'--receive-ledger'],{stdio:['pipe','pipe','pipe']})
+    child.stdout.on('data',b=>{stdout+=b;if(!quit&&stdout.includes('browser-counter-applied')){quit=true;child.stdin.end('status\nquit\n')}});child.stderr.on('data',b=>stderr+=b)
+    const [code]=await once(child,'close');assert.equal(code,0,stderr+stdout);assert.deepEqual(received,[{id:1,method:'Network.enable'},{id:2,method:'Network.getResponseBody',params:{requestId:'s'}}]);assert.match(stdout,/"replyCount":2/);assert.match(stdout,/"atCount":1/);assert.match(stdout,/"mode":"browser-read-only"/);assert.doesNotMatch(stdout,/SECRET|payloadData/)
+  }finally{child?.kill();peer?.destroy();await new Promise(r=>server.close(r))}
+})
