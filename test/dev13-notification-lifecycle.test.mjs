@@ -4,11 +4,12 @@ import {createNotificationLifecycle} from '../tools/dev13-notification-lifecycle
 const scope={tag:'0123456789abcdef',generation:1}
 const create=()=>createNotificationLifecycle({accountTag:scope.tag,generation:1})
 const snapshot={dm:{followUnread:1},social:{replyCount:1,atCount:1}}
-test('stale socket cannot publish or disconnect the current connection; snapshots consume once',()=>{
+test('stale socket cannot publish or disconnect the current connection; snapshots remain until acknowledged',()=>{
   const life=create(),old=life.begin();life.ready(old);life.accept(old,snapshot);life.disconnect(old)
   const next=life.begin();life.ready(next);assert.equal(life.accept(old,snapshot),false);assert.equal(life.disconnect(old),false)
   assert.equal(life.accept(next,snapshot),true);assert.equal(life.source({...scope,generation:2}),null)
-  assert.deepEqual(life.source(scope).dm.snapshot,snapshot.dm);assert.equal(life.source(scope).dm.snapshot,null)
+  const receipt=life.source(scope);assert.deepEqual(receipt.dm.snapshot,snapshot.dm)
+  assert.deepEqual(life.source(scope).dm.snapshot,snapshot.dm);assert.equal(receipt.acknowledge(),true);assert.equal(receipt.acknowledge(),false);assert.equal(life.source(scope).dm.snapshot,null)
   life.close();assert.equal(life.accept(next,snapshot),false);assert.equal(life.source(scope),null)
 })
 test('expiry and explicit denial are separate from ordinary disconnect and reject stale authentication',()=>{
@@ -17,4 +18,13 @@ test('expiry and explicit denial are separate from ordinary disconnect and rejec
   assert.equal(life.reverify({accountTag:scope.tag,generation:1,verified:false}),false)
   assert.equal(life.reverify({accountTag:scope.tag,generation:1,verified:true}),true);assert.equal(life.source(scope).social.mode,'http')
   life.deny();life.expire();assert.equal(life.reverify({accountTag:scope.tag,generation:1,verified:true}),false);assert.equal(life.status().reason,'platform-denied')
+})
+
+test('late acknowledgement cannot erase a newer snapshot or connection',()=>{
+  const life=create(),first=life.begin();life.ready(first);life.accept(first,snapshot)
+  const old=life.source(scope),newer={...snapshot,dm:{followUnread:2}}
+  life.accept(first,newer);assert.equal(old.acknowledge(),false)
+  const receipt=life.source(scope);assert.deepEqual(receipt.dm.snapshot,newer.dm)
+  life.disconnect(first);const second=life.begin();life.ready(second);life.accept(second,snapshot)
+  assert.equal(receipt.acknowledge(),false);assert.deepEqual(life.source(scope).dm.snapshot,snapshot.dm)
 })

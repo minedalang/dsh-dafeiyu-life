@@ -187,16 +187,16 @@ test('owner no-extra opportunity returns one message without filler',async()=>mk
 }))
 
 // The owner lane is a discovery optimization, not a second reply engine.
-test('owner priority uses 150s idle and 30s active, filters unrelated and pre-activation history, and shares seen state',async()=>mk(async dataDir=>{
+test('owner priority uses 150s idle and 60s active, filters unrelated and pre-activation history, and shares seen state',async()=>mk(async dataDir=>{
  let clock=t0,account='999',inbox=[],sent=[],reads=[]
- const cfg={enabled:true,ownerUid:person,whitelist:[person],dmOwnerPollEnabled:true,dmOwnerPollSeconds:150,dmOwnerActivePollSeconds:30,dmActivePollEnabled:true,dmActivePollSeconds:60,dmActiveWindowSeconds:180,whitelistCooldownSeconds:0,p6Enabled:false}
+ const cfg={enabled:true,ownerUid:person,whitelist:[person],dmOwnerPollEnabled:true,dmOwnerPollSeconds:150,dmOwnerActivePollSeconds:60,dmActivePollEnabled:true,dmActivePollSeconds:60,dmActiveWindowSeconds:180,whitelistCooldownSeconds:0,p6Enabled:false}
  const engine=createDmAutoReply({dataDir,getConfig:()=>cfg,selfUid:()=>account,now:()=>clock,
    fetchIncoming:async opt=>{reads.push(opt);return inbox},send:async req=>{sent.push(req.uid);return {ok:true,receiptId:'owner-receipt-'+sent.length}},generateReply:async()=>({action:'reply',messages:['回答']}),logger:{warn(){},error(){}}})
  await engine.poll();assert.equal(engine.nextOwnerUid(),'');clock+=149_999;assert.equal(engine.nextOwnerUid(),'');clock++;
  assert.equal(engine.nextOwnerUid(),person);assert.equal(engine.nextFastUid(),'');
  inbox=[{...input('old','旧历史'),timestampMs:t0-1000},{...input('fresh','主人新消息'),timestampMs:clock},{...input('other','其他联系人'),senderUid:'33445',timestampMs:clock}]
  assert.equal((await engine.poll({fastUid:person,ownerPriority:true})).sent,1);assert.deepEqual(sent,[person]);assert.deepEqual(reads[1],{fastUid:person});assert.ok(reads.slice(2).every(r=>r.probeOnly===true&&r.forceUid===person),'pre-send safety snapshot still targets the owner');
- assert.equal(engine.status().ownerPriority.intervalSeconds,30);cfg.dmActivePollEnabled=false;assert.equal(engine.status().ownerPriority.intervalSeconds,30,'主人活跃窗口独立于普通快速检查开关');clock+=29_999;assert.equal(engine.nextOwnerUid(),'');clock++;
+ assert.equal(engine.status().ownerPriority.intervalSeconds,60);cfg.dmActivePollEnabled=false;assert.equal(engine.status().ownerPriority.intervalSeconds,60,'主人活跃窗口独立于普通快速检查开关');clock+=59_999;assert.equal(engine.nextOwnerUid(),'');clock++;
  assert.equal(engine.nextOwnerUid(),person);assert.equal(engine.nextFastUid(),'');assert.equal((await engine.poll({fastUid:person,ownerPriority:true})).sent,0);assert.equal(sent.length,1)
  clock+=150_000;assert.equal(engine.status().ownerPriority.intervalSeconds,150);assert.equal(engine.nextOwnerUid(),person)
  cfg.ownerUid='55667';assert.equal(engine.nextOwnerUid(),'');assert.equal((await engine.poll({fastUid:person,ownerPriority:true})).skipped,'inactive-owner-priority');
@@ -219,19 +219,19 @@ test('owner priority read cannot overtake an unseen historic stop boundary',asyn
  let clock=t0,inbox=[],sent=0;
  const cfg={enabled:true,ownerUid:person,whitelist:[person],dmOwnerPollEnabled:true,dmOwnerPollSeconds:120};
  const engine=createDmAutoReply({dataDir,getConfig:()=>cfg,selfUid:'999',now:()=>clock,fetchIncoming:async()=>inbox,send:async()=>{sent++;return {ok:true,receiptId:'unexpected'}},generateReply:async()=>({action:'reply',messages:['回答']}),logger:{warn(){},error(){}}});
- await engine.poll();assert.equal(engine.status().ownerPriority.idleSeconds,120);assert.equal(engine.status().ownerPriority.activeSeconds,30);clock+=50_000;assert.equal(engine.nextOwnerUid(),'','status must not initialize priority discovery');clock+=119_999;assert.equal(engine.nextOwnerUid(),'');clock++;
+ await engine.poll();assert.equal(engine.status().ownerPriority.idleSeconds,120);assert.equal(engine.status().ownerPriority.activeSeconds,120);clock+=50_000;assert.equal(engine.nextOwnerUid(),'','status must not initialize priority discovery');clock+=119_999;assert.equal(engine.nextOwnerUid(),'');clock++;
  inbox=[{...input('old-stop','不要再给我发私信'),timestampMs:t0-1000},{...input('new','新消息'),timestampMs:clock}];
  assert.equal((await engine.poll({fastUid:person,ownerPriority:true})).skipped,'owner-history-boundary-pending');assert.equal(sent,0);
 }))
 
-test('owner 60/30 cadence is anchored to discovery even when model work exceeds interval',async()=>mk(async dataDir=>{
+test('owner 60/60 cadence is anchored to discovery even when model work exceeds interval',async()=>mk(async dataDir=>{
  let clock=t0,inbox=[],sent=0;const logs=[];
- const cfg={enabled:true,ownerUid:person,whitelist:[person],dmOwnerPollEnabled:true,dmOwnerPollSeconds:60,dmOwnerActivePollSeconds:30,dmActiveWindowSeconds:180,whitelistCooldownSeconds:0,p6Enabled:false};
- const engine=createDmAutoReply({dataDir,getConfig:()=>cfg,selfUid:'999',now:()=>clock,fetchIncoming:async()=>inbox,send:async()=>{sent++;return {ok:true,receiptId:'verified-'+sent}},generateReply:async()=>{clock+=45_000;return {action:'reply',messages:['回答']}},logger:{info:x=>logs.push(x),warn(){},error(){}}});
+ const cfg={enabled:true,ownerUid:person,whitelist:[person],dmOwnerPollEnabled:true,dmOwnerPollSeconds:60,dmOwnerActivePollSeconds:60,dmActiveWindowSeconds:180,whitelistCooldownSeconds:0,p6Enabled:false};
+ const engine=createDmAutoReply({dataDir,getConfig:()=>cfg,selfUid:'999',now:()=>clock,fetchIncoming:async()=>inbox,send:async()=>{sent++;return {ok:true,receiptId:'verified-'+sent}},generateReply:async()=>{clock+=75_000;return {action:'reply',messages:['回答']}},logger:{info:x=>logs.push(x),warn(){},error(){}}});
  await engine.poll();assert.equal(engine.nextOwnerUid(),'');clock+=59_999;assert.equal(engine.nextOwnerUid(),'');clock++;assert.equal(engine.nextOwnerUid(),person);
  inbox=[{...input('fresh','主人消息'),timestampMs:clock}];const began=clock;
  assert.equal((await engine.poll({fastUid:person,ownerPriority:true})).sent,1);const row=engine.status().ownerPriority;
- assert.equal(row.lastCheckedAt,began);assert.equal(row.durationMs,45_000);assert.equal(row.activeSeconds,30);assert.equal(row.idleSeconds,60);assert.equal(row.nextAt,clock+5000);
+ assert.equal(row.lastCheckedAt,began);assert.equal(row.durationMs,75_000);assert.equal(row.activeSeconds,60);assert.equal(row.idleSeconds,60);assert.equal(row.nextAt,clock+5000);
  assert.equal(engine.nextOwnerUid(),'');clock+=4999;assert.equal(engine.nextOwnerUid(),'');clock++;assert.equal(engine.nextOwnerUid(),person);
  const logCount=logs.filter(x=>x.includes('主人私信定向检查')).length;inbox=[];await engine.poll({fastUid:person,ownerPriority:true});assert.equal(logs.filter(x=>x.includes('主人私信定向检查')).length,logCount);assert.ok(engine.status().ownerPriority.lastCheckedAt>began);
  assert.equal(logCount,0);assert.doesNotMatch(logs.join('\n'),/主人私信定向检查|22334|主人消息/);

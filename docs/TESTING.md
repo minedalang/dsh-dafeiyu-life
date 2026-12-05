@@ -201,3 +201,21 @@ node tools/dev13-browser-notification-live.mjs --port 9222
 在原 `processDmDetails` 内，等待既有本地 `needsBootstrap` 完成后再次核验同一共享读取预算和网络退避；防止其他在途操作消耗列表额度或开启保护后，旧快照仍派发全量会话扫描。已有待处理状态保持，预算恢复后按原周期正常处理，不改变阈值、Cookie 格式或权限。
 
 `node --test test/v281-rc-notification-sentinel-scheduler.test.mjs` 新增两项实际调度回归：异步基线等待期间预算阻断、列表间隔被消耗，均保持待处理并在原允许条件下恢复。联合 22 文件 160/160，治理 680 Node +109 Python，impact 27 候选；静态检索整个 test/ 的 `needsBootstrap`、`dmListNextAt`、`read-budget-blocked`、`processDmDetails` 命中 11 文件，无需变更原断言。Host/Client 自检及四图/228 节点通过。无全量或真实平台访问。生产授权 WS 仍未接入，Windows/DSH 及浏览器观察待验收。
+
+### dev.13 第十六阶段：推送快照确认与 Windows 观察结果
+
+Windows 维护者已完成第十二阶段工具实测（握手 101、连续收帧、三种通知人工标记与后续 HTTP 时序关联），不是独立 Cookie 接入测试。参见发布台账的脱敏统计与证据限制。
+
+`node --test test/dev13-notification-lifecycle.test.mjs test/v281-rc-notification-sentinel-scheduler.test.mjs test/dev13-social-simulator.test.mjs test/dev13-local-websocket.test.mjs test/dev13-social-offline-integration.test.mjs test/v281-rc-notification-sentinel-state.test.mjs test/v281-rc-notification-sentinel-comment-detail.test.mjs`。
+
+实际 40/40，验证原账本被锁占用时快照保留，释放后无新帧、无 HTTP 计数请求即可恢复处理；旧连接或被替换的快照确认不能清空新快照。原 source 接口兼容，原预算与外发保护不变。`node tools/dev13-social-simulator.mjs --receive-only --demo` 通过，模型与外发均为零。治理及全 test/ 静态巡检范围见发布台账，Host/Client 自检与四图/228 节点检查通过。未运行全量、Windows/DSH 生产接收、Python、Chromium UI 或真实平台请求。本模块尚未生产实例化，不具备独立 WS 认证、自动重连或跨进程可靠投递。
+
+### dev.13 第十七阶段：消息感知接收方式 UI
+
+- `node --test test/v281-rc-notification-sentinel-scheduler.test.mjs test/v262-polling-budget-ui.test.mjs test/v2453-polling-schedule.test.mjs test/v280-dev16-1645-fast-lane-status.test.mjs test/v280-dev16-fast-dm-progressive.test.mjs test/dev13-social-simulator.test.mjs`：64/64。
+- `node --test test/v271-dev49-neural-3d-health.test.mjs test/v281-dev3b3321-scheduler-live-export.test.mjs test/dev13-notification-lifecycle.test.mjs`：32/32。`node selfcheck.mjs`、`npm run check:life-architecture`、`node scripts/test-governance.mjs check` 通过；静态影响 316 候选、全 test/ 按 transport、dmOwner/dmFast、旧轮询文字及原 DOM ID 检索命中 5 文件，无确认需替换的旧安全断言。
+- Chromium 144 离线检查：导航被策略拒绝后使用空白文档载入原 HTML 与实际经典脚本，模拟现有本地 onboarding/status/config；未知接口返回 503。通过原导航选择消息感知，刷新按钮键盘聚焦及 Enter，核对六种状态的三张卡片、非 HTTP 不展示下次计数、卡片无横向溢出；截图包含合成时间和状态。未执行真实 B站请求或真实凭据操作；此夹具未通过宿主同源导航和完整交互验收。Windows：进入管理中心 → 消息感知，核对实际 HTTP 路径与共享读取保护；仅在获准适配器实际安装后核对推送/备用 HTTP/受限及账号状态。原保存按钮只保存已有定向设置；本轮没有更改保存契约。真实宿主视觉、移动权限、完整保存/失败、全量仍待验证。
+
+### dev.13 第十八阶段：主人 HTTP 备用检查设置
+
+Node 22.16 定向 9 文件 123/123（69+54）；实际 Host 启动迁移旧 59/30 至 120/120，旧标记已存在也迁移，保存 60/60 后重启保留。覆盖更高值保留、真实主人发现节奏、发送前原门禁、通知调度、生命周期、模拟器、备份和 UI 原行为。治理扫描 680 Node +109 Python，impact 453 候选；全 test/ 字段、迁移标记、DOM ID 及旧区间检索 23 命中行，旧行为断言仅按已批准的 120/120 与 60–300 修改；备份夹具使用自有 normalizePatch，历史备份不冒充新的合法设置。Chromium 离线生产 HTML/JS 夹具：桌面浅色和窄屏深色输入默认 120/120、60–300 范围、接收模式状态、无横向溢出；桌面 59 不派发保存、60/180 真实界面保存及合成后端回读通过。窄屏长元素截图有原固定导航覆盖，完整宿主滚动/手机权限仍待验收；不宣称视觉全验收。5 分钟计数与 30 分钟一致性核对不变。未向 B站发出请求、未执行 full/Python/Windows DSH 验收。
