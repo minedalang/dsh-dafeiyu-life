@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createInterface } from 'node:readline'
 import { createInteractionScheduler } from '../lib/interaction-scheduler.mjs'
+import { createNotificationLifecycle } from './dev13-notification-lifecycle.mjs'
 
 const tag='0123456789abcdef'
 const dmCounts=followUnread=>({followUnread,unfollowUnread:0,dustbinUnread:0,unfollowPushUnread:0,dustbinPushUnread:0,bizFollowUnread:0,bizUnfollowUnread:0,customUnread:0})
@@ -31,16 +32,18 @@ export async function createSocialSimulator({receiveOnly=false}={}){
     const accept=createHash('sha1').update(key+'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64')
     socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: '+accept+'\r\n\r\n')
   })
-  let clock=1_800_000_000_000,mode='http',snapshot=null,dmCount=0,replyCount=0,atCount=0,denied=false,unknownNext=false,reads=0,generated=0
+  const lifecycle=createNotificationLifecycle({accountTag:tag,generation:1})
+  const mode=()=>lifecycle.status().mode
+  let clock=1_800_000_000_000,dmCount=0,replyCount=0,atCount=0,denied=false,unknownNext=false,reads=0,generated=0
   const inbox=[],attempts=[],confirmed=[],comments=[],errors=[]
   const replies=[],mentions=[],commentAttempts=[],commentConfirmed=[]
   let commentGenerated=0,commentUnknownNext=false,replyReads=0,mentionReads=0
   const syntheticBv='BV17x411w7KC'
   let observedDm=0,observedReplies=0,observedMentions=0,dmDetailReads=0
-  const report=()=>({synthetic:true,receiveOnly,mode,observedDm,observedReplies,observedMentions,dmDetailReads,dmSendRestricted:denied,httpCounterReads:reads,generatedReplies:generated,
+  const report=()=>({synthetic:true,receiveOnly,...lifecycle.status(),observedDm,observedReplies,observedMentions,dmDetailReads,dmSendRestricted:denied,httpCounterReads:reads,generatedReplies:generated,
     inbound:dmCount,replyNotifications:replyCount,mentionNotifications:atCount,attempts:attempts.slice(),confirmed:confirmed.slice(),commentDispatches:comments.slice(),commentGenerated,replyReads,mentionReads,commentAttempts:commentAttempts.slice(),commentConfirmed:commentConfirmed.slice(),errors:errors.slice()})
   const close=async()=>{
-    if(closed)return;closed=true
+    if(closed)return;closed=true;lifecycle.close()
     try{await scheduler?.closeAndWait()}finally{
       peer?.destroy();ws?.close();if(server.listening)await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true})
     }
@@ -85,23 +88,24 @@ export async function createSocialSimulator({receiveOnly=false}={}){
       comments:{poll:async opts=>{comments.push({notifications:opts.notifications,mentions:opts.mentions});return commentEngine.poll(opts)}},
       getConfig:()=>({masterEnabled:true,dmWatch:true,dmOwnerPollEnabled:false,dmActivePollEnabled:false,commentWatchReplies:true,commentAtEnabled:true}),
       now:()=>clock,getAccountTag:()=>tag,getAccountGeneration:()=>1,
-      notificationSource:()=>{const next=snapshot;snapshot=null;return {accountTag:tag,generation:1,dm:{mode,snapshot:next?.dm??null},social:{mode,snapshot:next?.social??null}}},
+      notificationSource:scope=>lifecycle.source(scope),
       readPrivateUnread:async()=>{reads++;return dmCounts(dmCount)},readSocialUnread:async()=>{reads++;return socialCounts(replyCount,atCount)},logger:{error(e){errors.push(String(e))}}})
     async function connect(){
-      if(mode==='push')return
-      if(mode==='blocked')throw Error('synthetic source explicitly blocked; start a new simulator session')
-      const socket=new WebSocket(url);ws=socket;await waitEvent(socket,'open');mode='push';snapshot=null
-      socket.addEventListener('message',e=>{if(ws===socket)snapshot=JSON.parse(e.data)})
-      socket.addEventListener('close',()=>{if(ws===socket&&mode!=='blocked'){mode='http';snapshot=null}})
+      if(mode()==='push')return
+      const lease=lifecycle.begin()
+      const socket=new WebSocket(url);ws=socket
+      socket.addEventListener('message',e=>{if(ws===socket)lifecycle.accept(lease,JSON.parse(e.data))})
+      socket.addEventListener('close',()=>lifecycle.disconnect(lease))
+      try{await waitEvent(socket,'open');lifecycle.ready(lease)}catch(e){lifecycle.disconnect(lease);socket.close();throw e}
     }
     async function push(){
-      if(mode!=='push')return
+      if(mode()!=='push')return
       const received=waitEvent(ws,'message'),data=Buffer.from(JSON.stringify({dm:dmCounts(dmCount),social:socialCounts(replyCount,atCount)}))
       const header=data.length<126?Buffer.from([0x81,data.length]):Buffer.from([0x81,126,data.length>>8,data.length&255]);peer.write(Buffer.concat([header,data]));await received
     }
-    async function drop(){if(mode!=='push')return;const event=waitEvent(ws,'close');peer.destroy();await event}
+    async function drop(){if(mode()!=='push')return;const event=waitEvent(ws,'close');peer.destroy();await event}
     async function idle(){for(let i=0;i<1000&&scheduler.status().working;i++)await new Promise(r=>setTimeout(r,5));if(scheduler.status().working)throw Error('synthetic scheduler did not settle')}
-    async function step({advance=true}={}){await idle();if(advance)clock+=300_001;await push();await scheduler.tick();if(mode==='http'){clock+=15_001;await scheduler.tick()}await idle()}
+    async function step({advance=true}={}){await idle();if(advance)clock+=300_001;await push();await scheduler.tick();if(mode()==='http'){clock+=15_001;await scheduler.tick()}await idle()}
     await connect();await push();scheduler.start();await idle();await step({advance:false})
     const run=async(line)=>{
       if(closed)throw Error('simulator closed')
@@ -116,10 +120,12 @@ export async function createSocialSimulator({receiveOnly=false}={}){
         case 'deny-send': denied=true;break
         case 'unknown-next': if(receiveOnly)throw Error('receive-only: no outbound transport');unknownNext=true;break
         case 'unknown-comment-next': if(receiveOnly)throw Error('receive-only: no outbound transport');commentUnknownNext=true;break
-        case 'block-source': await drop();mode='blocked';snapshot=null;await step();break
+        case 'block-source': await drop();lifecycle.deny();await step();break
+        case 'expire-auth': await drop();lifecycle.expire();await step();break
+        case 'reverify-auth': if(!lifecycle.reverify({accountTag:tag,generation:1,verified:true}))throw Error('synthetic credential recovery unavailable');await connect();await step();break
         case 'tick': await step();break
         case 'status': break
-        default: throw Error('Commands: dm <text>, comment, at, duplicate, drop, connect, deny-send, unknown-next, unknown-comment-next, block-source, tick, status, quit')
+        default: throw Error('Commands: dm <text>, comment, at, duplicate, drop, connect, deny-send, unknown-next, unknown-comment-next, block-source, expire-auth, reverify-auth, tick, status, quit')
       }
       return report()
     }
@@ -138,7 +144,7 @@ async function main(){
     if(args.includes('--demo')){
       for(const cmd of ['dm 模拟来信','duplicate','drop','dm 断线来信','connect','comment','at','deny-send','dm 封禁后模拟来信','block-source','tick'])console.log(JSON.stringify({command:cmd,...await sim.run(cmd)}))
     }else{
-      console.log('Commands: dm <text>, comment, at, duplicate, drop, connect, deny-send, unknown-next, unknown-comment-next, block-source, tick, status, quit')
+      console.log('Commands: dm <text>, comment, at, duplicate, drop, connect, deny-send, unknown-next, unknown-comment-next, block-source, expire-auth, reverify-auth, tick, status, quit')
       const rl=createInterface({input:process.stdin,output:process.stdout,terminal:process.stdin.isTTY})
       try{for await(const line of rl){if(line.trim()==='quit')break;try{console.log(JSON.stringify(await sim.run(line)))}catch(e){console.error(e.message)}}}finally{rl.close()}
     }

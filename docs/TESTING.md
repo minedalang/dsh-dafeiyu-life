@@ -144,3 +144,24 @@ node tools/dev13-social-simulator.mjs --receive-only
 交互命令 `dm`、`comment`、`at`、`duplicate`、`drop`、`connect`、`deny-send`、`block-source`、`tick`、`status`、`quit`。只读分支不加载私信/评论回复引擎、不构造发送回调，不保留输入正文，也没有 DSH、真实凭据、真实模型或人生记忆网关。`unknown-next`、`unknown-comment-next` 在此分支明确不可用。`observedDm`、`observedReplies`、`observedMentions` 表示模拟已观察计数，`dmDetailReads` 等仅表示夹具详情读取调用，不是实际 B站 HTTP 请求。检查回复生成、发送尝试、成功回执一直为零；推送正常时不读取模拟 HTTP 计数，普通断线时按既有调度降级，明确拒绝时停止。退出清理独立临时目录。普通模拟器的原有回复测试仍保留。
 
 回归：`node --test test/dev13-social-simulator.test.mjs test/dev13-local-websocket.test.mjs test/dev13-social-offline-integration.test.mjs test/dev13-notification-observer.test.mjs test/v281-rc-notification-sentinel-scheduler.test.mjs test/v281-rc-notification-sentinel-comment-detail.test.mjs`。本工具不提供真实账号绑定、真实消息读取或管理中心入口；未经授权的网页私有协议不接入。正式宿主只读入口、真实授权接收适配器和账号/记忆隔离仍为 P0。
+
+### dev.13 第十一阶段：接收凭据失效与重连隔离（离线）
+
+原模拟器复用 `tools/dev13-notification-lifecycle.mjs` 的连接代际及一次性计数快照。普通断线进入 HTTP；`expire-auth` 模拟认证失效，阻断两种传输，不产生新详情读取；`reverify-auth` 仅表示合成的可信重新认证，随后重新连接并补收模拟来信/评论/@。`block-source` 表示明确平台拒绝，不能用重新认证命令解除。旧连接回执和旧账号绑定代际不会污染当前快照。此入口不读取真实 Cookie、不访问 B 站、不发起真实认证，不是 B 站私有协议适配器。
+
+```powershell
+node tools/dev13-social-simulator.mjs --receive-only
+# 在交互提示符中依次输入：
+# dm 模拟来信
+# expire-auth
+# dm 凭据失效期间的来信
+# comment
+# at
+# status
+# reverify-auth
+# block-source
+# tick
+# quit
+```
+
+预期：失效时 `mode=blocked`、`credential=expired`、`reason=credential-expired`，观察计数不增长、HTTP 读取不增长；重新认证后 `mode=push`，补收合成事件；明确拒绝后 `reason=platform-denied`，不能重连或降级。全程无回复生成/真实外发。测试：`node --test test/dev13-notification-lifecycle.test.mjs test/dev13-social-simulator.test.mjs test/dev13-local-websocket.test.mjs test/dev13-social-offline-integration.test.mjs test/dev13-notification-observer.test.mjs test/v281-rc-notification-sentinel-scheduler.test.mjs test/v281-rc-notification-sentinel-comment-detail.test.mjs`。
