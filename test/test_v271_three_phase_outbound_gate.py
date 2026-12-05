@@ -133,4 +133,30 @@ class ObservationImageAdapterSafety(unittest.TestCase):
             self.assertFalse(invoke()['success']);self.assertEqual(len(sent),1)
 
 
+class DmTransportReceiptSafety(unittest.TestCase):
+    setUp=ThreePhaseOutboundSafety.setUp
+    tearDown=ThreePhaseOutboundSafety.tearDown
+    def test_actual_text_adapter_preserves_unknown_claim_and_reports_reason(self):
+        import ast, asyncio, re
+        from types import SimpleNamespace
+        tree=ast.parse((Path(__file__).resolve().parents[1]/'vendor'/'bilibili-mcp'/'mcp_server.py').read_text(encoding='utf8'))
+        names={'bili_send_message','_coordinated_send','_dm_platform_receipt'}
+        funcs=[x for x in tree.body if isinstance(x,(ast.FunctionDef,ast.AsyncFunctionDef)) and x.name in names]
+        for fn in funcs: fn.decorator_list=[]
+        replies=[{'code':0,'data':{'msg_key':'12345'}},{'code':0,'data':{'msg_key':'invalid'}},{'code':-509},TimeoutError('private error')];sent=[]
+        async def send_msg(**kwargs):
+            sent.append(kwargs);raw=replies.pop(0)
+            if isinstance(raw,Exception): raise raw
+            return raw
+        env={'json':json,'os':os,'re':re,'Path':Path,'_guard':lambda name:None,'get_cred':lambda:SimpleNamespace(dedeuserid='12345'),'_DUTY_HOME':self.home,'outbound_reservation':outbound_reservation,'session':SimpleNamespace(EventType=SimpleNamespace(TEXT=1),send_msg=send_msg)}
+        exec(compile(ast.Module(body=funcs,type_ignores=[]),'production-text-adapter','exec'),env)
+        with patch.dict(os.environ,{'BILI_MCP_TOOLS':''}):
+            invoke=lambda uid:json.loads(asyncio.run(env['bili_send_message'](uid,'test message')))
+            self.assertTrue(invoke(556677)['success'])
+            self.assertEqual(invoke(556678)['failure_stage'],'receipt-missing')
+            self.assertEqual(invoke(556678)['error_type'],'OutboundHeld');self.assertEqual(len(sent),2)
+            self.assertEqual(invoke(556679)['platform_code'],-509)
+            self.assertEqual(invoke(556680)['error_type'],'TimeoutError')
+            self.assertEqual(outbound_status(self.home)['unresolved'],3)
+
 if __name__=='__main__': unittest.main()

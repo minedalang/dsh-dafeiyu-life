@@ -382,3 +382,19 @@ test('dev153 private read settlement and role projection agree on MCP payloads i
   assert.deepEqual(claims,[false,false,false,true,true]);assert.deepEqual(receipts,mode==='life'?['failed','failed','failed','verified','verified']:[])
  }
 })
+
+
+test('DM body errors and missing platform status are distinguishable without exposing body or replaying',async()=>{
+ const original=globalThis.fetch,cred={sessdata:'secret',dedeuserid:1};let calls=0,errors=[],observations=[];const budget={acquire(){},beginHttpObservation(){return v=>observations.push(v)},noteError(e){errors.push(e.message)}};
+ try{
+  globalThis.fetch=async()=>{calls++;return {status:200,json:async()=>{throw new SyntaxError('SECRET_BODY')}}};
+  await assert.rejects(listSessions(cred,{readBudget:budget}),e=>/不是有效 JSON/.test(e.message)&&!e.message.includes('SECRET_BODY'));assert.equal(calls,1);assert.equal(observations[0].status,200);
+  globalThis.fetch=async()=>({status:200,json:async()=>({data:{session_list:[]}})});await assert.rejects(listSessions(cred,{readBudget:budget}),/缺少有效平台状态码/);
+  globalThis.fetch=async()=>({status:429,json:async()=>{throw new SyntaxError('SECRET_BODY')}});await assert.rejects(listSessions(cred,{readBudget:budget}),/HTTP 429/);assert.ok(errors.includes('HTTP 429'));
+  globalThis.fetch=async()=>({status:200,json:async()=>{throw Object.assign(Error('terminated'),{code:'UND_ERR_SOCKET'})}});await assert.rejects(listSessions(cred,{readBudget:budget}),/UND_ERR_SOCKET/);assert.ok(errors.includes('terminated'));
+ }finally{globalThis.fetch=original}
+})
+
+test('DM adapter failure diagnostic retains structured stage only, never raw message or fabricated receipt',async()=>{
+ const {dmSendFailureDiagnostic}=await import('../lib/dm-send-receipt.mjs');assert.equal(dmSendFailureDiagnostic({success:false,failure_stage:'platform-code',platform_code:-509,error:'secret'}),'platform-code code=-509');assert.equal(dmSendFailureDiagnostic({success:false,failure_stage:'send-exception',error_type:'TimeoutError',error:'secret'}),'send-exception type=TimeoutError');assert.equal(dmSendFailureDiagnostic({success:false,failure_stage:'secret',error_type:'secret'}),'adapter-unconfirmed');assert.equal(dmSendFailureDiagnostic({success:true}),'receipt-missing')
+})

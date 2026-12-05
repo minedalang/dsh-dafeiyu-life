@@ -25,7 +25,7 @@ test('Claude/Anthropic 可见的长期记忆工具 schema 只有 ASCII 参数名
     assert.equal(f.tools[1].name,'dafeiyu_memory_recall');
     assert.deepEqual(f.tools.slice(2).map(x=>x.name),['dafeiyu_life_recall','dafeiyu_todo_list','dafeiyu_todo_add','dafeiyu_todo_update','dafeiyu_todo_execute']);assert.deepEqual(Object.keys(f.tools[1].parameters),['memory_kind','query'])
     const tool=f.tools[0];assert.equal(tool.name,'dafeiyu_remember')
-    assert.deepEqual(Object.keys(tool.parameters),['memory_kind','memory_category','text','importance','tags','supersedes','fact_key'])
+    assert.deepEqual(Object.keys(tool.parameters),['memory_kind','memory_category','text','importance','tags','emotion_imprint','supersedes','fact_key'])
     assert.notEqual(tool.parameters.memory_kind.required,true);assert.notEqual(f.tools[1].parameters.memory_kind.required,true)
     for(const k of [...Object.keys(tool.parameters),...Object.keys(f.tools[1].parameters)])assert.match(k,/^[a-zA-Z0-9_-]{1,64}$/)
     assert.equal('取代' in tool.parameters,false);assert.equal('事实键' in tool.parameters,false)
