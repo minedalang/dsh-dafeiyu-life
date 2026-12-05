@@ -2,7 +2,7 @@
 
 > **坚持鱼的自由发展。** 鱼鱼陪你聊天、做事，也会在获准的 B站生活中探索、交友、形成兴趣。她可以接受建议、拒绝、延期或休息。
 
-> **最近正式版：2.8.5（本源码发行目标，渠道实际上线以发布结果为准）。** [版本说明](docs/release/RELEASE_NOTES_v2.8.5.md) · [升级指南](docs/release/2.8.5-user-upgrade-guide.md)。
+> **最近正式版：2.8.5（渠道实际上线以发布结果为准）。** [版本说明](docs/release/RELEASE_NOTES_v2.8.5.md) · [升级指南](docs/release/2.8.5-user-upgrade-guide.md)。
 
 > **⚠️ 2.8.4 Market 更新失败？** 完全退出 DSH（含托盘、Web 服务和其他共享实例），按实际 Profile 执行一条命令：
 > - Desktop：`dsh plugin --profile desktop add dsh-dafeiyu-life@latest`
@@ -42,6 +42,14 @@
 真实 Desktop 同进程禁用、重新启用已验证；跨版本 Market 热更新及旧版升级的实机结果见 [发布清单](docs/release/2.8.5-release-checklist.md)。本次不提前实施记忆重构。
 
 [2.8.5 版本说明](docs/release/RELEASE_NOTES_v2.8.5.md) · [升级指南](docs/release/2.8.5-user-upgrade-guide.md) · [此前版本亮点和原配图](docs/近期版本新功能.md)。
+
+### 2.8.6 候选版：让记忆延续（尚未正式发布）
+
+- **记忆自动迁移**：核心经历库自动迁移至 SQLite，核验内容及元数据，保留旧库原件；失败时提供备用导入或停机救援。已有一次维护者 Windows 自动迁移成功记录，正式发布验收仍在进行。
+- **连续的人生经历**：主 Session 自动记忆、通用经历、自然语义回忆及符合条件的历史补记；已接入的聊天和私信经历支持情绪印记，旧记忆维持原衰减。
+- **更清晰的管理体验**：停止流程、消息感知、备份预览及更新状态改进。自动记忆尚无完整结算证明时暂缓插件主动压缩，不改变 DSH 自身策略。
+
+本版暂保留 3200 条经历及原逻辑快照容量门禁，扩容、完整 AI 语义衰减和记忆结算留待后续。迁移后不可直接降级，也不能用旧 JSON 覆盖现役数据库。联调用户请参阅 [2.8.6 升级与记忆救援指南（候选）](docs/release/2.8.6-user-upgrade-guide.md)，普通用户仍以正式发行渠道为准。
 
 ## 💬 主 Session：直接聊天，也能一起做事
 

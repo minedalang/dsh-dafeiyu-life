@@ -29,3 +29,13 @@ test('official release uses the same explicit guard for every version',()=>{
   assert.match(guard,/Stable release README still identifies a preview build/);
   assert.match(guard,/Stable release notes still identify a preview build/);
 });
+
+
+test('candidate upgrade and memory rescue guide is included in the npm package manifest',()=>{
+  const guide='docs/release/2.8.6-user-upgrade-guide.md';
+  assert.ok(included.has(guide));
+  assert.match(readFileSync(resolve(root,'README.md'),'utf8'),/2\.8\.6-user-upgrade-guide\.md/);
+  const text=readFileSync(resolve(root,guide),'utf8');
+  assert.match(text,/候选草案/);
+  assert.match(text,/tools\/migrate-memory\.mjs status/);
+});

@@ -205,3 +205,18 @@ test('cursor write failure keeps in-memory scan eligible and does not create a p
   assert.equal(cursor.shouldRead(row),true,'failed commit cannot suppress next retry')
   assert.throws(()=>readFileSync(join(dir,'dm-poll-cursor.json'),'utf8'),/ENOENT/)
 })
+
+test('polling overview retains raw evidence and uses existing status projection; owned dialog motion retains reduced-motion fallback',()=>{
+  const html=readFileSync(join(root,'lib/management-console.html'),'utf8')
+  const js=readFileSync(join(root,'lib/management-console.js'),'utf8')
+  for(const id of ['polling-overview','polling-budget-status','polling-status-list','polling-rate-flow-lanes','polling-budget-by-kind','net01-diagnostics-details'])assert.equal(html.split(`id="${id}"`).length-1,1,id)
+  assert.match(html,/id="life-health-details" type="button">查看详情/)
+  assert.match(js,/\$\('life-health-details'\)\.addEventListener\('click',\(\)=>\{document\.querySelector\('\[data-tab="polling"\]'\)/)
+  assert.match(js,/renderPollingRecent\(scheduler,data\.config\|\|\{\}\)/)
+  assert.match(js,/typeof scheduler\.running!==\x27boolean\x27/)
+  assert.match(html,/@starting-style\{dialog\[open\]/)
+  assert.match(html,/overlay var\(--dfy-exit\) allow-discrete/)
+  assert.match(html,/@media\(prefers-reduced-motion:reduce\)\{dialog,dialog::backdrop/)
+  assert.match(js,/pauseDialog\.open&&pauseDialog\.dataset\.phase==='observed-idle'\)pauseDialog\.close\(\)/)
+  assert.match(js,/pauseDialog\.addEventListener\('close',clearPauseClose\)/)
+})

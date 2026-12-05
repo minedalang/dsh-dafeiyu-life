@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, rmSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { once } from 'node:events';
 import { validateVisionBridgePacket, launchVisionBridge } from '../lib/dsh-vision-node-bridge.mjs';
 
 const setup = () => {
@@ -40,4 +43,37 @@ test('Node bridge works without shell and using a fixed, shell-free child comman
   const s=setup();
   try { assert.equal(await launchVisionBridge(s.packet,{...process.env,...s.env}),0); }
   finally { rmSync(s.dir,{recursive:true,force:true}); }
+});
+
+// Exercise the actual CLI stdin protocol, rather than passing a pre-decoded
+// JS object straight to launchVisionBridge. A real stream may split a codepoint.
+test('CLI bridge preserves UTF-8 split across writes and retains the byte limit', async () => {
+  const s=setup();
+  try {
+    const text='鱼鱼观察星空';
+    writeFileSync(s.entry,'console.log(JSON.stringify(process.argv.at(-1)))\n');
+    const packet=Buffer.from(JSON.stringify({...s.packet,argv:[...s.packet.argv.slice(0,-1),text]}));
+    const split=packet.indexOf(Buffer.from(text))+1;
+    assert.ok(split>0);
+    const run=async (chunks)=>{
+      const child=spawn(process.execPath,[fileURLToPath(new URL('../lib/dsh-vision-node-bridge.mjs',import.meta.url))],{env:{...process.env,...s.env},stdio:['pipe','pipe','pipe']});
+      const closed=once(child,'close');let stdout='',stderr='';
+      child.stdout.setEncoding('utf8');child.stdout.on('data',x=>stdout+=x);
+      child.stderr.setEncoding('utf8');child.stderr.on('data',x=>stderr+=x);
+      // The oversized case may close stdin before the parent finishes writing.
+      child.stdin.on('error',()=>{});
+      for (const chunk of chunks.slice(0,-1)) {
+        child.stdin.write(chunk);await new Promise(r=>setTimeout(r,100));
+      }
+      child.stdin.end(chunks.at(-1));
+      const [code]=await closed;
+      return {code,stdout,stderr};
+    };
+    const valid=await run([packet.subarray(0,split),packet.subarray(split)]);
+    assert.equal(valid.code,0,valid.stderr);
+    assert.equal(JSON.parse(valid.stdout.trim()),text);
+    const oversized=await run([Buffer.alloc(65001,0x20)]);
+    assert.equal(oversized.code,126);
+    assert.equal(oversized.stdout,'');
+  } finally {rmSync(s.dir,{recursive:true,force:true});}
 });

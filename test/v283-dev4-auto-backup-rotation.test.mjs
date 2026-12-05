@@ -122,3 +122,18 @@ test('本机历史备份以真实类型和原始字节摘要选入恢复，不�
   }
  }finally{for(const d of [root,dir,other])rmSync(d,{recursive:true,force:true})}
 })
+
+test('备份预览展开同一视频的多次观察，逻辑经历数量及最近摘要与实际备份一致',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'dsh-backup-preview-packed-')),dir=mkdtempSync(join(tmpdir(),'dsh-backup-preview-out-'))
+ t.after(()=>{rmSync(root,{recursive:true,force:true});rmSync(dir,{recursive:true,force:true})})
+ const {__test}=await import('../lib/life-memory-gateway.mjs')
+ const clock=Date.parse('2026-11-18T12:00:00Z'),tag='a'.repeat(16)
+ const makeWatch=i=>__test.asEpisode({kind:'watch',key:'video-explore:preview-'+i,bvid:'BV1234567890',title:'测试观察',at:clock+i*1000,accountTag:tag,experience:{source:'bili-life',metadata:true,preview:true,vision:true,evidenceSchema:'life-video-evidence/v1',visualReceipt:{source:'low-resolution-preview',frameCount:2,firstAtMs:1000,lastAtMs:9000},visualSceneNotes:['合成画面'],purpose:'自主探索'}},clock)
+ const first=makeWatch(0),second=makeWatch(1),{bvid,kind,accountTag,visibility,...child}=second
+ first.visualObservations=[child]
+ mkdirSync(join(root,'life-memory'));writeFileSync(join(root,'life-memory','episodic.json'),JSON.stringify({version:1,episodes:[first],archiveKeys:[],updatedAt:clock}))
+ const backup=createLifeMemoryBackup(root),file=saveBackupJson(dir,backup,'dafeiyu-memory')
+ const preview=inspectBackupInDirectory(dir,basename(file)),row=preview.memories.find(x=>x.filename==='life-memory/episodic.json')
+ assert.equal(JSON.parse(backup.files['life-memory/episodic.json']).episodes.length,1)
+ assert.equal(row.count,2);assert.equal(row.entries.length,2);assert.equal(row.entries[0].at,new Date(second.at).toISOString());assert.equal(row.entries[1].at,new Date(first.at).toISOString())
+})
