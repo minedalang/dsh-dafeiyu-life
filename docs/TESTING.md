@@ -86,3 +86,35 @@ python -m unittest discover -s test -p test_v271_three_phase_outbound_gate.py
 ```
 
 覆盖真实设置保存/回读/磁盘、宿主镜像故障及版本化 Life 设置入口，已确认限制在模型调用前阻止私信回复、保留来信历史且不重放，以及本地 WebSocket 与模拟 HTTP 切换。使用临时数据和模拟适配器，不要求真实账号解封；不是完整 DSH 产品模拟入口。真实平台禁止的操作不得用于验收。
+
+## dev.13 第七阶段：可手动操作的开发模拟器（源码目录）
+
+在已应用第六阶段累计补丁的源码根目录使用 Node 22：
+
+```powershell
+node tools/dev13-social-simulator.mjs --demo
+node tools/dev13-social-simulator.mjs
+```
+
+第一条自动执行一组离线场景；第二条进入交互命令行，每输入一行按 Enter 查看 JSON 结果。只输入合成内容，不输入真实私信或凭据。该工具不依赖 DSH 宿主、不读取真实配置和账号、不调用模型服务，不进入真实记忆网关。唯一网络连接为本机 `127.0.0.1` 随机端口的合成 WebSocket；HTTP 为内存模拟回调，回复为固定测试夹具，所有回执均为合成。正常退出关闭服务并删除本次独立临时目录。该工具不随普通 npm 安装分发，需从源码根目录运行。
+
+| 命令 | 预期 |
+|---|---|
+| `dm 模拟来信` | 真实私信引擎处理合成消息，两条合成气泡回执 |
+| `duplicate` | 重复通知不新增外发 |
+| `drop` | 本地 WebSocket 断开，进入 HTTP 模拟模式 |
+| `dm 断线来信` | 虚拟时间推进，HTTP 模拟补收 |
+| `connect` | 恢复本地 WebSocket，已有消息不重发 |
+| `comment` / `at` | 对应通知类别派发（不执行评论回复） |
+| `deny-send` 后 `dm 模拟来信` | 发送限制前置门禁，无回复生成、无发送尝试 |
+| `unknown-next` 后 `dm 模拟来信` | 在新的未封禁模拟会话中，首气泡投递未知，剩余停止，重复通知不重发 |
+| `block-source` 后 `tick` | 明确阻断不降级 HTTP |
+| `status` / `quit` | 查看当前模拟状态 / 关闭并清理 |
+
+每次重开工具均为全新模拟会话；时间步长只是虚拟时钟，不代表生产请求频率或等待时间。`httpCounterReads` 仅计模拟计数回调，`attempts` 与 `confirmed` 均非平台投递记录。不能据此认定真实模型、评论引擎、生产自动重连、DSH 页面、真实记忆隔离或平台授权已验收。真实受限账号不得用于发送测试。
+
+定向复验：
+
+```powershell
+node --test test/dev13-social-simulator.test.mjs test/dev13-local-websocket.test.mjs test/dev13-social-offline-integration.test.mjs test/rc5-dm-offline-simulation.test.mjs test/dm-autoreply.test.mjs test/v281-rc-notification-sentinel-scheduler.test.mjs test/v281-rc-notification-sentinel-health.test.mjs
+```
