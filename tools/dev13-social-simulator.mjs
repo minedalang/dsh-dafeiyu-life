@@ -1,0 +1,114 @@
+// Developer-only simulator. No host, credentials, real Bilibili transport,
+// model API, or real memory gateway. All events and receipts are synthetic.
+import { createServer } from 'node:http'
+import { createHash } from 'node:crypto'
+import { once } from 'node:events'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { createInterface } from 'node:readline'
+import { createInteractionScheduler } from '../lib/interaction-scheduler.mjs'
+import { createDmAutoReply } from '../lib/dm-autoreply.mjs'
+
+const tag='0123456789abcdef'
+const dmCounts=followUnread=>({followUnread,unfollowUnread:0,dustbinUnread:0,unfollowPushUnread:0,dustbinPushUnread:0,bizFollowUnread:0,bizUnfollowUnread:0,customUnread:0})
+const socialCounts=(replyCount,atCount)=>({mode:'split',replyCount,atCount,replyAtTotal:replyCount+atCount,likeCount:0})
+const waitEvent=(target,name)=>new Promise((resolve,reject)=>{
+  const controller=new AbortController();const options={once:true,signal:controller.signal}
+  const timeout=setTimeout(()=>{controller.abort();reject(Error(`synthetic WebSocket ${name} timed out`))},5000)
+  target.addEventListener(name,e=>{clearTimeout(timeout);controller.abort();resolve(e)},options)
+  if(name!=='close'&&name!=='error')target.addEventListener('error',()=>{clearTimeout(timeout);controller.abort();reject(Error('synthetic WebSocket error'))},options)
+})
+
+export async function createSocialSimulator(){
+  const dir=await mkdtemp(join(tmpdir(),'dafeiyu-dev13-simulator-'))
+  let peer,ws,scheduler,closed=false
+  const server=createServer((_req,res)=>{res.writeHead(404);res.end()})
+  server.on('upgrade',(req,socket)=>{
+    const key=req.headers['sec-websocket-key']
+    if(req.url!=='/synthetic'||typeof key!=='string'){socket.destroy();return}
+    peer?.destroy();peer=socket;socket.on('error',()=>{})
+    const accept=createHash('sha1').update(key+'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64')
+    socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: '+accept+'\r\n\r\n')
+  })
+  let clock=1_800_000_000_000,mode='http',snapshot=null,dmCount=0,replyCount=0,atCount=0,denied=false,unknownNext=false,reads=0,generated=0
+  const inbox=[],attempts=[],confirmed=[],comments=[],errors=[]
+  const report=()=>({synthetic:true,mode,dmSendRestricted:denied,httpCounterReads:reads,generatedReplies:generated,
+    inbound:dmCount,replyNotifications:replyCount,mentionNotifications:atCount,attempts:attempts.slice(),confirmed:confirmed.slice(),commentDispatches:comments.slice(),errors:errors.slice()})
+  const close=async()=>{
+    if(closed)return;closed=true
+    try{await scheduler?.closeAndWait()}finally{
+      peer?.destroy();ws?.close();if(server.listening)await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true})
+    }
+  }
+  try{
+    server.listen(0,'127.0.0.1');await once(server,'listening')
+    const url=`ws://127.0.0.1:${server.address().port}/synthetic`
+    const engine=createDmAutoReply({dataDir:dir,selfUid:'999',now:()=>clock,
+      getConfig:()=>({enabled:true,strangerEnabled:false,whitelist:['200'],whitelistCooldownSeconds:20,p6Enabled:true,p6MaxBubbles:2}),
+      fetchIncoming:async()=>structuredClone(inbox),
+      canSendDm:()=>denied?{allowed:false,reason:'platform-dm-send-restricted'}:{allowed:true},
+      generateReply:async()=>{generated++;return {action:'reply',messages:['模拟回复。','模拟补充。']}},
+      send:async({text,eventId})=>{attempts.push({text,eventId});if(unknownNext){unknownNext=false;throw Error('synthetic unknown delivery')}return {ok:true,receiptId:`synthetic-${attempts.length}`}},
+      onConfirmedMessage:async({text})=>confirmed.push(text),logger:{warn(){},error(e){errors.push(String(e))}}})
+    scheduler=createInteractionScheduler({dataDir:dir,dm:engine,
+      comments:{poll:async opts=>{comments.push({notifications:opts.notifications,mentions:opts.mentions});return {ok:true}}},
+      getConfig:()=>({masterEnabled:true,dmWatch:true,dmOwnerPollEnabled:false,dmActivePollEnabled:false,commentWatchReplies:true,commentAtEnabled:true}),
+      now:()=>clock,getAccountTag:()=>tag,getAccountGeneration:()=>1,
+      notificationSource:()=>({accountTag:tag,generation:1,dm:{mode,snapshot:snapshot?.dm??null},social:{mode,snapshot:snapshot?.social??null}}),
+      readPrivateUnread:async()=>{reads++;return dmCounts(dmCount)},readSocialUnread:async()=>{reads++;return socialCounts(replyCount,atCount)},logger:{error(e){errors.push(String(e))}}})
+    async function connect(){
+      if(mode==='push')return
+      const socket=new WebSocket(url);ws=socket;await waitEvent(socket,'open');mode='push';snapshot=null
+      socket.addEventListener('message',e=>{if(ws===socket)snapshot=JSON.parse(e.data)})
+      socket.addEventListener('close',()=>{if(ws===socket&&mode!=='blocked'){mode='http';snapshot=null}})
+    }
+    async function push(){
+      if(mode!=='push')return
+      const received=waitEvent(ws,'message'),data=Buffer.from(JSON.stringify({dm:dmCounts(dmCount),social:socialCounts(replyCount,atCount)}))
+      const header=data.length<126?Buffer.from([0x81,data.length]):Buffer.from([0x81,126,data.length>>8,data.length&255]);peer.write(Buffer.concat([header,data]));await received
+    }
+    async function drop(){if(mode!=='push')return;const event=waitEvent(ws,'close');peer.destroy();await event}
+    async function idle(){for(let i=0;i<1000&&scheduler.status().working;i++)await new Promise(r=>setTimeout(r,5));if(scheduler.status().working)throw Error('synthetic scheduler did not settle')}
+    async function step({advance=true}={}){await idle();if(advance)clock+=300_001;await push();await scheduler.tick();if(mode==='http'){clock+=15_001;await scheduler.tick()}await idle()}
+    await connect();await push();scheduler.start();await idle();await step({advance:false})
+    const run=async(line)=>{
+      if(closed)throw Error('simulator closed')
+      const [command,...args]=String(line).trim().split(/\s+/);const text=args.join(' ')
+      switch(command){
+        case 'dm': clock+=1;inbox.push({senderUid:'200',messageId:`synthetic-${++dmCount}`,timestampMs:clock,incoming:true,text:text||'模拟来信'});await step();break
+        case 'comment': replyCount++;await step();break
+        case 'at': atCount++;await step();break
+        case 'duplicate': await step({advance:false});break
+        case 'drop': await drop();break
+        case 'connect': await connect();await step();break
+        case 'deny-send': denied=true;break
+        case 'unknown-next': unknownNext=true;break
+        case 'block-source': await drop();mode='blocked';snapshot=null;await step();break
+        case 'tick': await step();break
+        case 'status': break
+        default: throw Error('Commands: dm <text>, comment, at, duplicate, drop, connect, deny-send, unknown-next, block-source, tick, status, quit')
+      }
+      return report()
+    }
+    return {run,close,status:report}
+  }catch(e){await close();throw e}
+}
+
+async function main(){
+  const args=process.argv.slice(2)
+  if(args.length>1||(args.length===1&&args[0]!=='--demo'))throw Error('Usage: node tools/dev13-social-simulator.mjs [--demo]')
+  const sim=await createSocialSimulator()
+  try{
+    console.log('OFFLINE / SYNTHETIC ONLY — no Bilibili, model API or real memory. All receipts are simulated.')
+    if(args[0]==='--demo'){
+      for(const cmd of ['dm 模拟来信','duplicate','drop','dm 断线来信','connect','comment','at','deny-send','dm 封禁后模拟来信','block-source','tick'])console.log(JSON.stringify({command:cmd,...await sim.run(cmd)}))
+    }else{
+      console.log('Commands: dm <text>, comment, at, duplicate, drop, connect, deny-send, unknown-next, block-source, tick, status, quit')
+      const rl=createInterface({input:process.stdin,output:process.stdout,terminal:process.stdin.isTTY})
+      try{for await(const line of rl){if(line.trim()==='quit')break;try{console.log(JSON.stringify(await sim.run(line)))}catch(e){console.error(e.message)}}}finally{rl.close()}
+    }
+  }finally{await sim.close()}
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href)main().catch(e=>{console.error(e);process.exitCode=1})
