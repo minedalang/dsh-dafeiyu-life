@@ -330,6 +330,12 @@ flowchart TB
   sharedReadBudget -.-> readAvailability
   networkPollBackoff -.-> readAvailability
   readAvailability -.-> managementReadView
+  browserLoginUI["首次设置 / 消息感知：可选网页登录、核验及状态"]
+  browserLoginSetup["受管浏览器登录管理｜仅用户显式启动、同账号核验、退出回收；不接生产通知源"]
+  browserLoginUI --> browserLoginSetup
+  sharedReadBudget -.->|准入状态检查| browserLoginSetup
+  %% @code browserLoginUI | lib/management-console.js | const renderBrowserLogin=
+  %% @code browserLoginSetup | lib/browser-login-management.mjs | export function createBrowserLoginManagement
   %% @code readAvailability | lib/read-availability-projection.mjs | export function projectReadAvailability
   %% @code sharedReadBudget | lib/bili-read-budget.mjs | export function createBiliReadBudget
   %% @code managementReadView | lib/management-console.js | const readAvailability=scheduler.readAvailability?.lanes

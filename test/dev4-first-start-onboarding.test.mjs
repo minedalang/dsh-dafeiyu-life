@@ -88,6 +88,9 @@ test('服务端初始状态禁止业务 API，保留管理页面、状态、扫�
   assert.equal((await call('GET','manage')).status,200)
   assert.equal((await call('GET','manage.js')).status,200)
   assert.equal((await call('GET','status')).status,200)
+  const browserSetup=await call('GET','account/browser-login/status');assert.equal(browserSetup.status,200);assert.equal(browserSetup.json().available,false);assert.equal(browserSetup.json().productionConnected,false);assert.equal(browserSetup.json().profileSaved,false)
+  assert.equal((await call('POST','account/browser-login/start',{},'https://outside.invalid')).status,403)
+  assert.equal((await call('POST','account/browser-login/start',{})).status,403)
   assert.equal((await call('POST','login/poll',{key:'fake'})).status!==423,true)
   // Config-only setup route is allowed before unlock. Executing anything
   // from the target Session is still disallowed (no early business actions).
