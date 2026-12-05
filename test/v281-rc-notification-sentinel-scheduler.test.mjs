@@ -331,3 +331,35 @@ test('dev13 retaining push adapter retries a busy ledger without a new frame or 
    assert.equal(f.budget.status().lastReadAtByKind['social-unread'],undefined)
  }finally{await f.scheduler.closeAndWait();life.close();rmSync(f.dir,{recursive:true,force:true})}
 })
+
+test('dev13 verified category hints discover new events without counter changes or another counter request',async()=>{
+ const life=createNotificationLifecycle({accountTag:'0123456789abcdef',generation:0}),lease=life.begin()
+ life.ready(lease);life.accept(lease,{dm:dmCounts(),social:socialCounts()})
+ const f=fixture({notificationSource:scope=>life.source(scope)})
+ try{
+   f.scheduler.start();await wait();assert.equal(f.dmCalls.length,1);assert.equal(f.commentCalls.length,1)
+   life.acceptHint(lease,'replies');life.acceptHint(lease,'replies');life.acceptHint(lease,'dm')
+   // Existing list budget still applies, but comments can proceed independently.
+   await f.scheduler.tick();assert.equal(f.dmCalls.length,1);assert.equal(f.scheduler.status().sentinels.private.pending,true)
+   assert.deepEqual(f.commentCalls.at(-1),{notifications:true,mentions:false,top:false});assert.equal(f.commentCalls.length,2)
+   life.acceptHint(lease,'mentions');await f.scheduler.tick();assert.deepEqual(f.commentCalls.at(-1),{notifications:false,mentions:true,top:false})
+   f.advance(5*minute);await f.scheduler.tick();assert.equal(f.dmCalls.length,2)
+   await f.scheduler.tick();assert.equal(f.dmCalls.length,2);assert.equal(f.commentCalls.length,3)
+   assert.equal(f.budget.status().lastReadAtByKind['dm-unread'],undefined);assert.equal(f.budget.status().lastReadAtByKind['social-unread'],undefined)
+ }finally{await f.scheduler.closeAndWait();life.close();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+test('dev13 hint-only source preserves discovery when the ledger is busy and has no counter baseline',async()=>{
+ const life=createNotificationLifecycle({accountTag:'0123456789abcdef',generation:0}),lease=life.begin();life.ready(lease);life.acceptHint(lease,'mentions')
+ const f=fixture({notificationSource:scope=>life.source(scope)}),lock=join(f.dir,'bili-notification-sentinels-0123456789abcdef.json.lock')
+ try{
+   writeFileSync(lock,'busy');utimesSync(lock,1_800_000_000,1_800_000_000)
+   f.scheduler.start();await wait();assert.equal(f.commentCalls.length,0);assert.deepEqual(life.source({tag:'0123456789abcdef',generation:0}).hints,{mentions:true})
+   unlinkSync(lock);await f.scheduler.tick();assert.deepEqual(f.commentCalls,[{notifications:false,mentions:true,top:false}]);assert.equal(f.dmCalls.length,0)
+   assert.equal(life.source({tag:'0123456789abcdef',generation:0}).hints,null)
+   await f.scheduler.tick();assert.equal(f.commentCalls.length,1)
+   f.advance(30*minute);await f.scheduler.tick();assert.equal(f.commentCalls.length,2)
+   assert.deepEqual(f.commentCalls.at(-1),{notifications:false,mentions:true,top:false});assert.equal(f.dmCalls.length,0)
+   assert.equal(f.budget.status().lastReadAtByKind['social-unread'],undefined)
+ }finally{await f.scheduler.closeAndWait();life.close();rmSync(f.dir,{recursive:true,force:true})}
+})

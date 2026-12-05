@@ -28,3 +28,18 @@ test('late acknowledgement cannot erase a newer snapshot or connection',()=>{
   life.disconnect(first);const second=life.begin();life.ready(second);life.accept(second,snapshot)
   assert.equal(receipt.acknowledge(),false);assert.deepEqual(life.source(scope).dm.snapshot,snapshot.dm)
 })
+
+test('verified category hints coalesce without counts, retain across unacknowledged reads and reject stale receipts',()=>{
+  const life=create(),first=life.begin()
+  assert.equal(life.acceptHint(first,'dm'),false);life.ready(first)
+  assert.equal(life.acceptHint(first,'heartbeat'),false)
+  assert.equal(life.acceptHint(first,'replies'),true)
+  const old=life.source(scope);assert.deepEqual(old.hints,{replies:true});assert.equal(old.dm.snapshot,null)
+  assert.equal(life.acceptHint(first,'mentions'),true);assert.equal(old.acknowledge(),false)
+  const receipt=life.source(scope);assert.deepEqual(receipt.hints,{replies:true,mentions:true})
+  receipt.hints.replies=false;assert.equal(life.source(scope).hints.replies,true)
+  assert.equal(receipt.acknowledge(),true);assert.equal(life.source(scope).hints,null)
+  life.disconnect(first);const second=life.begin();life.ready(second)
+  assert.equal(life.acceptHint(first,'dm'),false);assert.equal(life.acceptHint(second,'dm'),true)
+  life.expire();assert.equal(life.source(scope).hints,null);assert.equal(life.acceptHint(second,'dm'),false)
+})

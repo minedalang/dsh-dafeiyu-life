@@ -219,3 +219,7 @@ Windows 维护者已完成第十二阶段工具实测（握手 101、连续收�
 ### dev.13 第十八阶段：主人 HTTP 备用检查设置
 
 Node 22.16 定向 9 文件 123/123（69+54）；实际 Host 启动迁移旧 59/30 至 120/120，旧标记已存在也迁移，保存 60/60 后重启保留。覆盖更高值保留、真实主人发现节奏、发送前原门禁、通知调度、生命周期、模拟器、备份和 UI 原行为。治理扫描 680 Node +109 Python，impact 453 候选；全 test/ 字段、迁移标记、DOM ID 及旧区间检索 23 命中行，旧行为断言仅按已批准的 120/120 与 60–300 修改；备份夹具使用自有 normalizePatch，历史备份不冒充新的合法设置。Chromium 离线生产 HTML/JS 夹具：桌面浅色和窄屏深色输入默认 120/120、60–300 范围、接收模式状态、无横向溢出；桌面 59 不派发保存、60/180 真实界面保存及合成后端回读通过。窄屏长元素截图有原固定导航覆盖，完整宿主滚动/手机权限仍待验收；不宣称视觉全验收。5 分钟计数与 30 分钟一致性核对不变。未向 B站发出请求、未执行 full/Python/Windows DSH 验收。
+
+### dev.13 第十九阶段：可信类别变化提示（生产调度契约）
+
+`node --test test/dev13-notification-lifecycle.test.mjs test/v281-rc-notification-sentinel-scheduler.test.mjs test/v281-rc-notification-sentinel-state.test.mjs test/dev13-social-simulator.test.mjs test/v281-rc-notification-sentinel-budget.test.mjs test/v281-rc-notification-sentinel-health.test.mjs test/v281-rc-notification-sentinel-api.test.mjs test/v281-rc-notification-sentinel-comment-detail.test.mjs test/dev13-local-websocket.test.mjs test/dev13-social-offline-integration.test.mjs`：57/57。新增覆盖同计数的新事件、同轮合并、按评论/@ 分类、DM 列表预算、无计数基线提示及原 30 分钟核对、账本锁恢复、旧租约/旧回执隔离。治理 680 Node +109 Python；impact 28 候选；全 test/ 相关 `notificationSource`、`acceptHint`、待核对类别/基线/核对断言检索 22 行/5 文件，无确认需修改的旧安全断言；Host/Client 自检与四图/228 节点检查通过。未调用真实 B站，不宣称真实授权 WS、Cookie 认证、生产接线、断线补偿完成。未执行 Python/full/Windows DSH，未修改 UI。
