@@ -74,27 +74,75 @@ export function createPipeClient(input,output,{onEvent=()=>{},onLost=()=>{},time
   }
 }
 
+// Optional display-resource reduction in the dedicated headless experiment.
+// Never intercept API, document, script, authentication or WebSocket traffic.
+const displayResources=['Image','Media','Font']
+const resourceTypes=new Set(['Document','Stylesheet','Image','Media','Font','Script','TextTrack','XHR','Fetch','Prefetch','EventSource','WebSocket','Manifest','SignedExchange','Ping','CSPViolationReport','Preflight','FedCM','Other'])
+export function createBrowserTrafficSummary({lightweight=false,call,onFailure=()=>{}}={}){
+  const requests={},endpoints={},blocked={};let transferredBytes=0,completed=0,failed=0,closed=false,enabled=false
+  const inc=(obj,key)=>{obj[key]=(obj[key]??0)+1}
+  return {
+    async enable(){
+      if(!lightweight||closed)return false
+      await call('Fetch.enable',{patterns:displayResources.map(resourceType=>({resourceType,requestStage:'Request'}))})
+      enabled=true;return true
+    },
+    event(method,p={}){
+      if(closed)return
+      if(method==='Network.requestWillBeSent'){
+        inc(requests,resourceTypes.has(p.type)?p.type:'Other')
+        const endpoint=notificationEndpointLabel(p.request?.url)
+        if(endpoint)inc(endpoints,endpoint)
+        else if(isNav(p.request?.url))inc(endpoints,'nav')
+      }else if(method==='Network.loadingFinished'){
+        completed++;if(Number.isFinite(p.encodedDataLength)&&p.encodedDataLength>=0)transferredBytes+=p.encodedDataLength
+      }else if(method==='Network.loadingFailed')failed++
+      else if(method==='Fetch.requestPaused'&&lightweight){
+        // Only passive GET/HEAD display resources may be skipped. Do not
+        // manufacture success, suppress an API response, or rewrite headers.
+        let passive=false
+        try{const u=new URL(p.request?.url);passive=['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&!u.hostname.startsWith('api.')&& !notificationEndpointLabel(u.href)&&!isNav(u.href)}catch{}
+        const skip=displayResources.includes(p.resourceType)&&['GET','HEAD'].includes(p.request?.method)&&passive
+        const command=skip?'Fetch.failRequest':'Fetch.continueRequest'
+        Promise.resolve().then(()=>call(command,{requestId:p.requestId,...(skip?{errorReason:'BlockedByClient'}:{})})).then(()=>{if(skip&&!closed)inc(blocked,p.resourceType)},()=>{if(!closed)onFailure('browser-resource-control-failed')})
+      }
+    },
+    status:()=>({lightweight:enabled,requests:{...requests},endpoints:{...endpoints},blocked:{...blocked},completed,failed,transferredBytes}),
+    close(){closed=true},
+  }
+}
+
 // Observe existing page traffic only. The nav response is used as proof of the
 // account in the isolated browser, not to obtain or export credentials.
-export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now}){
+export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,onReceiveState}){
   if(!UID.test(String(expectedUid)))throw Error('expected-uid-required')
   let verified=false,closed=false,stopping=false,navGeneration=0,verifiedAt=null,lastReceivedAt=null,document=null
   const nav=new Map(),counterHttp=new Set(),healthy=new Set(),socketSerial=new Map()
-  let seq=0
-  const halt=reason=>{if(stopping||closed)return;stopping=true;verified=false;emit({kind:'managed-receive-stopped',reason});stop(reason)}
+  let seq=0, counterRevision=0, stopReason=null, counters={dm:null,social:null}
+  const receiving=new Set()
+  // Only normalized data and verified receiver state leave the trusted receiver.
+  // Never turn a raw frame, a successful handshake, or an old document's
+  // counter into a source-ready event on its own.
+  const notifyState=()=>onReceiveState?.({identity:verified?'verified':'unverified',
+    connection:receiving.size?'receiving':healthy.size?'handshake-confirmed':socketSerial.size?'connecting':'not-observed',
+    generation:navGeneration,counterRevision,snapshot:structuredClone(counters),stopReason,
+    reloginRequired:stopReason==='login-required'})
+  const resetCounters=()=>{counters={dm:null,social:null};counterRevision=0}
+  const halt=reason=>{if(stopping||closed)return;stopping=true;verified=false;stopReason=reason;resetCounters();notifyState();emit({kind:'managed-receive-stopped',reason});stop(reason)}
   const projection=createLiveNotificationProjection({emit:row=>{
     if(row.kind==='websocket-created')socketSerial.set(row.connection,true)
     if(row.kind==='websocket-handshake'){
       if(row.status===101)healthy.add(row.connection)
       else if(isDeniedHttp(row.status))halt('platform-refused')
     }
-    if(row.kind==='websocket-frame'&&row.direction==='receive'&&healthy.has(row.connection))lastReceivedAt=now()
-    if(row.kind==='websocket-closed'){healthy.delete(row.connection);socketSerial.delete(row.connection)}
+    if(row.kind==='websocket-frame'&&row.direction==='receive'&&healthy.has(row.connection)){lastReceivedAt=now();receiving.add(row.connection)}
+    if(row.kind==='websocket-closed'){healthy.delete(row.connection);socketSerial.delete(row.connection);if(receiving.delete(row.connection)&&!receiving.size){resetCounters();ledger.discardPending();lastReceivedAt=null}}
+    if(row.kind.startsWith('websocket-')&&!stopping)notifyState()
     emit(row)
   }})
   const ledger=createBrowserReceiveLedger({
     send:message=>{const generation=navGeneration;call(message.method,message.params).then(result=>{if(verified&&!closed&&!stopping&&generation===navGeneration)ledger.response({id:message.id,result})},()=>{if(verified&&!closed&&!stopping&&generation===navGeneration)ledger.response({id:message.id,error:true})})},
-    emit,
+    emit:row=>{if(row.kind==='browser-counter-applied'&&verified&&!stopping&&!closed){counters[row.lane]=row.snapshot;counterRevision++;notifyState()}emit(row)},
     onUnavailable:({status,code})=>{if(isDeniedHttp(status)||isDeniedCode(code))halt(code===-101||status===401?'login-required':'platform-refused')},
   })
   return {
@@ -107,7 +155,7 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now})
         // A new main document invalidates every outstanding identity/counter
         // body read. Do not mistake an old renderer's CDP error for logout.
         verified=false;verifiedAt=null;navGeneration=++seq;nav.clear();counterHttp.clear();ledger.discardPending()
-        healthy.clear();socketSerial.clear();lastReceivedAt=null;projection.resetDocument()
+        healthy.clear();socketSerial.clear();receiving.clear();resetCounters();lastReceivedAt=null;projection.resetDocument();notifyState()
         document=isOfficialDocument(frame?.url)?{id:frame.id,loader:frame.loaderId}:null
         if(document)emit({kind:'managed-document-committed'})
         return
@@ -125,7 +173,7 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now})
       if(method==='Network.requestWillBeSent'){
         nav.delete(id)
         if(isNav(p.request?.url)&&isOfficialDocument(p.documentURL)&&p.request?.method==='GET'){
-          verified=false;navGeneration=++seq;ledger.discardPending();nav.set(id,{generation:navGeneration,ok:false})
+          verified=false;navGeneration=++seq;resetCounters();ledger.discardPending();nav.set(id,{generation:navGeneration,ok:false});notifyState()
         }
       }else if(method==='Network.responseReceived'&&nav.has(id)){
         if(nav.get(id).generation!==navGeneration){nav.delete(id);return}
@@ -137,9 +185,10 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now})
         if(item.ok)call('Network.getResponseBody',{requestId:id}).then(result=>{
           if(closed||stopping||item.generation!==navGeneration)return
           let body;try{body=JSON.parse(result.base64Encoded?Buffer.from(result.body,'base64').toString('utf8'):result.body)}catch{halt('identity-response-invalid');return}
+          if(isDeniedCode(body?.code)&&body.code!==-101){halt('platform-refused');return}
           if(body?.code!==0||body.data?.isLogin!==true){halt('login-required');return}
           if((typeof body.data?.mid==='number'&&!Number.isSafeInteger(body.data.mid))||String(body.data?.mid)!==String(expectedUid)){halt('account-mismatch');return}
-          verified=true;verifiedAt=now();emit({kind:'managed-identity-verified'})
+          verified=true;verifiedAt=now();notifyState();emit({kind:'managed-identity-verified'})
         },error=>{if(!closed&&!stopping&&item.generation===navGeneration){
           emit({kind:'managed-identity-body-unavailable',reason:error?.message==='browser-command-timeout'?'timeout':error?.message==='browser-command-refused'?'command-refused':'unavailable',...(Number.isInteger(error?.cdpCode)?{cdpCode:error.cdpCode}:{})})
           halt('identity-response-unavailable')
@@ -148,22 +197,25 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now})
       if(verified&&!stopping)ledger.event(method,p)
     },
     mark(category){projection.mark(category)},
-    status(){return {mode:'managed-browser-read-only',identity:verified?'verified':'unverified',connection:healthy.size?'handshake-confirmed':socketSerial.size?'connecting':'not-observed',verifiedAt,lastReceivedAt,...projection.status(),receiveLedger:ledger.status()}},
-    close(){if(closed)return;closed=true;nav.clear();counterHttp.clear();healthy.clear();socketSerial.clear();projection.stop();ledger.close()},
+    status(){return {mode:'managed-browser-read-only',reloginRequired:stopReason==='login-required',stopReason,identity:verified?'verified':'unverified',connection:healthy.size?'handshake-confirmed':socketSerial.size?'connecting':'not-observed',verifiedAt,lastReceivedAt,...projection.status(),receiveLedger:ledger.status()}},
+    close(){if(closed)return;closed=true;verified=false;stopReason=stopReason||'closed';resetCounters();receiving.clear();nav.clear();counterHttp.clear();healthy.clear();socketSerial.clear();notifyState();projection.stop();ledger.close()},
   }
 }
 
-export async function runManagedBrowser({browser,profile,headless,expectedUid,emit=console.log,input=process.stdin,output=process.stdout,spawnImpl=spawn}){
+export async function runManagedBrowser({browser,profile,headless,expectedUid,emit=console.log,input=process.stdin,output=process.stdout,spawnImpl=spawn,onReceiveState,signal,lightweight=false}){
   if(headless&&!UID.test(String(expectedUid)))throw Error('expected-uid-required')
+  if(lightweight&&!headless)throw Error('usage')
+  if(input===null&&!signal)throw Error('managed-stop-signal-required')
+  if(signal?.aborted)return 0
   const release=acquireProfile(profile,{allowCreate:!headless})
   let child
   try{child=spawnImpl(browser,browserArgs(profile,headless),{stdio:['ignore','ignore','ignore','pipe','pipe'],windowsHide:headless})}catch(error){release();throw error}
-  let receiver,sessionId,rl,closing=false,reason='browser-exited',client,exitCode=0,blankCommitted
+  let receiver,traffic,sessionId,rl,closing=false,reason='browser-exited',client,exitCode=0,blankCommitted
   let resolveExit
   const exited=new Promise(r=>{resolveExit=r})
   child.once('close',()=>{if(!closing&&headless)exitCode=1;resolveExit()});child.once('error',()=>{exitCode=1;reason='browser-launch-failed'})
   const close=async why=>{
-    if(closing)return;closing=true;reason=why;receiver?.close();rl?.close()
+    if(closing)return;closing=true;reason=why;receiver?.close();traffic?.close();rl?.close()
     try{await client?.call('Browser.close')}catch{/* browser may have closed itself */}
     // Wait for actual child exit before releasing the profile lock. Never kill
     // another browser or clear a stale profile lock based on elapsed time.
@@ -172,10 +224,16 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
     if(!finished){child.kill();exitCode=1}
   }
   const handleSignal=()=>{void close('operator-stop')}
-  process.on('SIGINT',handleSignal);process.on('SIGTERM',handleSignal)
+  // A host owns cancellation; an interactive CLI keeps its existing signals.
+  if(input!==null){process.on('SIGINT',handleSignal);process.on('SIGTERM',handleSignal)}
+  signal?.addEventListener('abort',handleSignal,{once:true})
+  const ensureRunning=()=>{if(closing||signal?.aborted)throw Error('operator-stop')}
   try{
-    client=createPipeClient(child.stdio[4],child.stdio[3],{onEvent:msg=>{if(msg.method==='Target.detachedFromTarget'&&msg.params?.sessionId===sessionId&&headless&&!closing){exitCode=1;void close('browser-target-detached')}else if(msg.sessionId===sessionId){if(msg.method==='Page.frameNavigated'&&!msg.params?.frame?.parentId&&msg.params?.frame?.url==='about:blank')blankCommitted?.();receiver?.event(msg.method,msg.params)}},onLost:()=>{if(!closing){if(headless)exitCode=1;void close(headless?'browser-pipe-lost':'login-window-closed')}}})
+    client=createPipeClient(child.stdio[4],child.stdio[3],{onEvent:msg=>{if(msg.method==='Target.detachedFromTarget'&&msg.params?.sessionId===sessionId&&headless&&!closing){exitCode=1;void close('browser-target-detached')}else if(msg.sessionId===sessionId){if(msg.method==='Page.frameNavigated'&&!msg.params?.frame?.parentId&&msg.params?.frame?.url==='about:blank')blankCommitted?.();traffic?.event(msg.method,msg.params);receiver?.event(msg.method,msg.params)}},onLost:()=>{if(!closing){if(headless)exitCode=1;void close(headless?'browser-pipe-lost':'login-window-closed')}}})
+    if(signal?.aborted)void close('operator-stop')
+    ensureRunning()
     const {targetInfos=[]}=await client.call('Target.getTargets')
+    ensureRunning()
     let pages=targetInfos.filter(t=>t.type==='page')
     // Chromium may restore the official document alongside our explicit blank
     // launch page. Normalize that harmless combination to the existing single
@@ -190,6 +248,7 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
       const blanks=pages.filter(t=>t.url==='about:blank')
       if(official.length!==1||blanks.length!==pages.length-1)throw Error('unexpected-browser-page')
       for(const page of blanks){
+        ensureRunning()
         const {success}=await client.call('Target.closeTarget',{targetId:page.targetId})
         if(success!==true)throw Error('unexpected-browser-page')
       }
@@ -198,10 +257,14 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
       if(pages.length!==1||pages[0].targetId!==official[0].targetId||pageKind(pages[0])!=='official')throw Error('unexpected-browser-page')
       emit({kind:'managed-startup-normalized',closedBlankPages:blanks.length,count:pages.length})
     }
+    ensureRunning()
     const targetId=pages[0]?.targetId??(await client.call('Target.createTarget',{url:'about:blank'})).targetId
+    ensureRunning()
     sessionId=(await client.call('Target.attachToTarget',{targetId,flatten:true})).sessionId
+    ensureRunning()
     if(headless){
       await client.call('Page.enable',{},sessionId)
+      ensureRunning()
       // Restored documents may have live requests already in progress. Move
       // the isolated target to a local blank document before enabling Network.
       // This does not clear the profile or issue another platform request.
@@ -214,37 +277,41 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
           emit({kind:'managed-startup-document-reset'})
         }finally{clearTimeout(timer);blankCommitted=undefined}
       }
-      receiver=createManagedReceiver({expectedUid,call:(method,params)=>client.call(method,params,sessionId),emit,stop:why=>{exitCode=1;void close(why)}})
+      ensureRunning()
+      traffic=createBrowserTrafficSummary({lightweight,call:(method,params)=>client.call(method,params,sessionId),onFailure:why=>{exitCode=1;void close(why)}})
+      receiver=createManagedReceiver({expectedUid,onReceiveState:state=>onReceiveState?.({...state,traffic:traffic.status()}),call:(method,params)=>client.call(method,params,sessionId),emit,stop:why=>{exitCode=1;void close(why)}})
       await client.call('Network.enable',{},sessionId)
+      if(lightweight){ensureRunning();await traffic.enable();ensureRunning();emit({kind:'managed-lightweight-enabled'})}
     }
+    ensureRunning()
     const nav=await client.call('Page.navigate',{url:MESSAGE_PAGE},sessionId)
     if(nav.errorText)throw Error('official-page-navigation-failed')
     if(!closing){
       emit({kind:headless?'managed-receive-started':'managed-login-window',mode:headless?'headless':'visible'})
-      rl=createInterface({input,output});rl.on('line',line=>{
+      if(input!==null){rl=createInterface({input,output});rl.on('line',line=>{
         const cmd=line.trim();if(cmd==='quit')void close('operator-stop')
-        else if(cmd==='status'&&receiver)emit({kind:'managed-status',...receiver.status()})
+        else if(cmd==='status'&&receiver)emit({kind:'managed-status',...receiver.status(),traffic:traffic?.status()})
         else if(cmd.startsWith('mark ')&&receiver){try{receiver.mark(cmd.slice(5))}catch{emit({kind:'invalid-marker'})}}
-      });rl.on('close',()=>{if(!closing)void close('input-closed')})
+      });rl.on('close',()=>{if(!closing)void close('input-closed')})}
     }
-  }catch(error){exitCode=1;const safe=['official-page-navigation-failed','unexpected-browser-page','browser-command-refused','browser-command-timeout','browser-pipe-closed','browser-document-reset-failed'];await close(safe.includes(error.message)?error.message:'browser-start-or-navigation-failed')}
+  }catch(error){if(!closing)exitCode=1;const safe=['official-page-navigation-failed','unexpected-browser-page','browser-command-refused','browser-command-timeout','browser-pipe-closed','browser-document-reset-failed'];await close(safe.includes(error.message)?error.message:'browser-start-or-navigation-failed')}
   finally{
-    await exited;closing=true;receiver?.close();rl?.close();client?.stop();release();process.removeListener('SIGINT',handleSignal);process.removeListener('SIGTERM',handleSignal)
+    await exited;closing=true;receiver?.close();traffic?.close();rl?.close();client?.stop();release();signal?.removeEventListener('abort',handleSignal);process.removeListener('SIGINT',handleSignal);process.removeListener('SIGTERM',handleSignal)
   }
   emit({kind:'managed-browser-exited',reason});return exitCode
 }
 
 async function main(){
-  const args=process.argv.slice(2),mode=args.shift();let explicit,uid
+  const args=process.argv.slice(2),mode=args.shift();let explicit,uid,lightweight=false
   if(!['--login','--receive'].includes(mode))throw Error('usage')
-  while(args.length){const flag=args.shift(),value=args.shift();if(!value)throw Error('usage');if(flag==='--browser'&&!explicit)explicit=value;else if(flag==='--expected-uid'&&!uid)uid=value;else throw Error('usage')}
+  while(args.length){const flag=args.shift();if(flag==='--lightweight'&&!lightweight){lightweight=true;continue}const value=args.shift();if(!value)throw Error('usage');if(flag==='--browser'&&!explicit)explicit=value;else if(flag==='--expected-uid'&&!uid)uid=value;else throw Error('usage')}
   const headless=mode==='--receive';if(headless&&!UID.test(uid??''))throw Error('expected-uid-required')
   const profile=join(homedir(),'.dafeiyu-browser-receive-profile')
-  process.exitCode=await runManagedBrowser({browser:findBrowser(explicit),profile,headless,expectedUid:uid,emit:row=>console.log(JSON.stringify(row))})
+  process.exitCode=await runManagedBrowser({browser:findBrowser(explicit),profile,headless,expectedUid:uid,lightweight,emit:row=>console.log(JSON.stringify(row))})
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href)main().catch(error=>{
   const reason=error.message==='expected-uid-required'||error.message==='usage'?'invalid-arguments':error.message==='browser-not-found'?'browser-not-found':error.message==='login-required'?'login-required':error.message==='invalid-isolated-profile'?'invalid-isolated-profile':error.code==='EEXIST'?'profile-lock-or-already-exists':'browser-start-failed'
   console.error(JSON.stringify({kind:'managed-start-failed',reason}))
-  console.error('Use --login first, then --receive --expected-uid <your UID>. Optional --browser <absolute browser executable>. Check profile lock and browser installation.')
+  console.error('Use --login first, then --receive --expected-uid <your UID>. Optional --browser <absolute browser executable> and --lightweight (receive only). Check profile lock and browser installation.')
   process.exitCode=1
 })
