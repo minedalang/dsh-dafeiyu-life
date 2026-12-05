@@ -183,3 +183,21 @@ node tools/dev13-browser-notification-live.mjs --port 9222
 出现 LIVE 提示后手动刷新官方消息页，等待 `websocket-handshake` 状态 101；已存在且未观察到创建事件的连接不归因，计入 `unattributedFrames`。正常收到私信、普通评论或 @ 时分别输入 `mark dm`、`mark reply`、`mark at`，输入 `status` 查看计数；只分享脱敏输出。时间相关性不证明帧语义，不是大肥鱼独立认证连接或真实消息业务处理。真实 DSH 只读接收入口及获准推送适配器仍待实施。原生产配置、记忆、HTTP 同步与发送策略不变。
 
 定向复验：`node --test test/dev13-browser-notification-live.test.mjs test/dev13-notification-observer.test.mjs test/dev13-notification-lifecycle.test.mjs`。真实本地 WebSocket CLI 联调使用合成 DevTools 服务。Linux Chromium 离线页面装载未成功形成稳定目标，故实际浏览器联调、Windows 和真实平台观察待维护者验证，不宣称通过。
+
+### dev.13 第十三阶段：通知调度去重与传输状态（离线）
+
+`node --test test/v281-rc-notification-sentinel-scheduler.test.mjs`：续办实际消耗读取额度后即使失败，本 tick 不再进入独立定向读取；下 tick 恢复符合原条件的检查。续办使共享预算进入保护时，快速检查立即按最新预算停止。只读 `status()` 不消费适配器快照；`notificationTransport` 为最后观察到的传输模式及时间，切换账号代际或停止后不保留旧适配器观察，非 HTTP 模式下对应哨兵 `nextAt` 为 null。未接入适配器的生产环境仍为 HTTP，未改变网络周期或加入真实平台连接。
+
+本轮联合 14 文件 66/66，包含通知账本/预算/API/调度、评论、历史读取 singleflight、私信收件箱及全部 dev.13 模拟/观察工具。Windows 实际浏览器观察步骤仍见第十二阶段；无需重新应用中间补丁，待集中交付。无全量或实机验收。
+
+### dev.13 第十四阶段：HTTP 接收队列作用域贯穿（离线）
+
+`node --test test/v281-rc-notification-sentinel-api.test.mjs test/v281-rc-dm-fairness-finalize.test.mjs test/v281-rc-dm-read-amplification-and-vision-switches.test.mjs test/dm-network.test.mjs test/v271-dev45-read-budget-owner-defaults.test.mjs test/v262-auxiliary-read-budget.test.mjs test/v281-rc-notification-sentinel-scheduler.test.mjs test/dev13-social-simulator.test.mjs test/v281-rc-dm-cadence-5min-60sec.test.mjs test/v286-net01-http-diagnostics.test.mjs test/v286-net02-recovery-diagnostics.test.mjs test/v2453-polling-schedule.test.mjs test/v270-dm-autonomy.test.mjs test/v2494-main-session-bili-tools.test.mjs`。
+
+四类 HTTP 读（私信未读、互动未读、会话列表、会话详情）在队列失效时零网络请求、零额度消耗；额度获取后失效不发出网络请求；响应中失效不返回成功、不推进成功恢复观察，已发出的真实平台 -509 仍记入原保护；正常授权读取不回归。自动入口原绑定代际及会话作用域接线由源码契约断言补充，实际 HTTP 行为由合成 fetch 夹具验证；未声称 DSH 实机验证。最终 137/137；首次失败与处理、全清单静态扫描范围见发布台账。治理 680 Node +109 Python，impact 351 候选，Host/Client 自检与架构检查通过。无全量或真实平台请求。原第十二阶段浏览器实时观测测试步骤及生产接入限制不变。
+
+### dev.13 第十五阶段：异步基线核验后复读共享预算
+
+在原 `processDmDetails` 内，等待既有本地 `needsBootstrap` 完成后再次核验同一共享读取预算和网络退避；防止其他在途操作消耗列表额度或开启保护后，旧快照仍派发全量会话扫描。已有待处理状态保持，预算恢复后按原周期正常处理，不改变阈值、Cookie 格式或权限。
+
+`node --test test/v281-rc-notification-sentinel-scheduler.test.mjs` 新增两项实际调度回归：异步基线等待期间预算阻断、列表间隔被消耗，均保持待处理并在原允许条件下恢复。联合 22 文件 160/160，治理 680 Node +109 Python，impact 27 候选；静态检索整个 test/ 的 `needsBootstrap`、`dmListNextAt`、`read-budget-blocked`、`processDmDetails` 命中 11 文件，无需变更原断言。Host/Client 自检及四图/228 节点通过。无全量或真实平台访问。生产授权 WS 仍未接入，Windows/DSH 及浏览器观察待验收。

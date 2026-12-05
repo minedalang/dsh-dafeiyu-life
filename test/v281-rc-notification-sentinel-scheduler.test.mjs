@@ -9,12 +9,12 @@ const minute=60_000
 const dmCounts=(followUnread=0)=>({followUnread,unfollowUnread:0,dustbinUnread:0,unfollowPushUnread:0,dustbinPushUnread:0,bizFollowUnread:0,bizUnfollowUnread:0,customUnread:0})
 const socialCounts=(replyCount=0,atCount=0,likeCount=0)=>({mode:'split',replyCount,atCount,replyAtTotal:replyCount+atCount,likeCount})
 const wait=()=>new Promise(resolve=>setTimeout(resolve,12))
-function fixture({dmUnread=dmCounts(),socialUnread=socialCounts(),notificationSource,getAccountGeneration=()=>0}={}){
+function fixture({dmUnread=dmCounts(),socialUnread=socialCounts(),notificationSource,getAccountGeneration=()=>0,continuationResult=null,bootstrapResult=null}={}){
   const dir=mkdtempSync(join(tmpdir(),'bili-sentinel-scheduler-'));let now=1_800_000_000_000
-  const counts=new Map(),lastReadAtByKind={}
+  const counts=new Map(),lastReadAtByKind={};let blocked=false
   const budget={
     record(kind){counts.set(kind,(counts.get(kind)||0)+1);lastReadAtByKind[kind]=now},
-    status(){return {blocked:false,retryAt:0,minuteLimit:30,hourLimit:450,minuteUsed:0,hourUsed:0,
+    status(){return {blocked,retryAt:0,minuteLimit:30,hourLimit:450,minuteUsed:0,hourUsed:0,
       byKind:[...counts].map(([kind,hour])=>({kind,hour,minute:hour})),lastReadAtByKind:{...lastReadAtByKind},
       dmListIntervalMinutes:5,dmListNextAt:lastReadAtByKind['dm-list']?lastReadAtByKind['dm-list']+5*minute:0,
       dmUnreadNextAt:lastReadAtByKind['dm-unread']?lastReadAtByKind['dm-unread']+5*minute:0,
@@ -23,10 +23,10 @@ function fixture({dmUnread=dmCounts(),socialUnread=socialCounts(),notificationSo
   let dmValue=structuredClone(dmUnread),socialValue=structuredClone(socialUnread),continuationDue=false,needsBootstrap=false,fastUid=''
   const dmCalls=[],commentCalls=[]
   const dm={
-    async poll(options={}){dmCalls.push({...options});if(options.fastUid||options.continuationOnly)budget.record('dm-messages');else budget.record('dm-list');return {ok:true,sent:0,failed:0,ignored:0,freshIncomingContacts:0}},
+    async poll(options={}){dmCalls.push({...options});if(options.continuationOnly&&continuationResult)return continuationResult({budget,block:()=>{blocked=true}});if(options.fastUid||options.continuationOnly)budget.record('dm-messages');else budget.record('dm-list');return {ok:true,sent:0,failed:0,ignored:0,freshIncomingContacts:0}},
     nextFastUid(){const value=fastUid;fastUid='';return value||null},
     hasDueContinuation(){return continuationDue},
-    async needsBootstrap(){return needsBootstrap},
+    async needsBootstrap(){return bootstrapResult?bootstrapResult({block:()=>{blocked=true},budget}):needsBootstrap},
     status(){return {fast:{enabled:true,activeCount:0,nextIntervalSeconds:60,baseIntervalSeconds:60,checks:0}}},
   }
   const comments={async poll(options={}){commentCalls.push({...options});if(options.notifications)budget.record('mcp:bili_received_replies');if(options.mentions)budget.record('mcp:bili_received_at_and_likes');return {sent:0,failed:0,ignored:0}}}
@@ -35,7 +35,7 @@ function fixture({dmUnread=dmCounts(),socialUnread=socialCounts(),notificationSo
     readSocialUnread:async()=>{budget.record('social-unread');return structuredClone(socialValue)},
     getConfig:()=>({masterEnabled:true,dmWatch:true,commentWatchReplies:true,commentAtEnabled:true,
       dmActivePollEnabled:true,dmActivePollSeconds:60}),now:()=>now,logger:{error:()=>{}}})
-  return {dir,scheduler,budget,dmCalls,commentCalls,advance(ms){now+=ms},setDm(v){dmValue=structuredClone(v)},setSocial(v){socialValue=structuredClone(v)},setContinuation(v){continuationDue=v},setNeedsBootstrap(v){needsBootstrap=v},setFast(v){fastUid=v}}
+  return {dir,scheduler,budget,dmCalls,commentCalls,unblock(){blocked=false},advance(ms){now+=ms},setDm(v){dmValue=structuredClone(v)},setSocial(v){socialValue=structuredClone(v)},setContinuation(v){continuationDue=v},setNeedsBootstrap(v){needsBootstrap=v},setFast(v){fastUid=v}}
 }
 
 test('冷启动只建立两类计数基线并各做一次安全详情基线',async()=>{
@@ -250,4 +250,62 @@ test('dev13 stale sentinel completion after same account rebind does not settle 
   dm:{poll:async()=>{throw Error('unexpected detail')}},comments:{},readPrivateUnread:()=>{entered=true;return new Promise(r=>{finish=r})}})
  try{scheduler.start();await wait();assert.ok(entered);generation=3;finish(dmCounts(2));await wait();assert.equal(scheduler.status().sentinels.private.unread,null)}
  finally{await scheduler.closeAndWait();rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('dev13 a failed continuation that already read DM detail does not stack a fast read in the same tick',async()=>{
+ const f=fixture({continuationResult:({budget})=>{budget.record('dm-messages');return {ok:false,reason:'continuation-not-completed'}}})
+ try{f.scheduler.start();await wait();f.advance(15_001);await f.scheduler.tick()
+   f.setContinuation(true);f.setFast('123456');const before=f.dmCalls.length
+   await f.scheduler.tick();assert.deepEqual(f.dmCalls.slice(before),[{continuationOnly:true}])
+   f.setContinuation(false);await f.scheduler.tick();assert.deepEqual(f.dmCalls.at(-1),{fastUid:'123456'})
+ }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+test('dev13 a continuation can activate shared budget protection before fast lane dispatch',async()=>{
+ const f=fixture({continuationResult:({block})=>{block();return {skipped:'read-budget-deferred'}}})
+ try{f.scheduler.start();await wait();f.advance(15_001);await f.scheduler.tick()
+   f.setContinuation(true);f.setFast('123456');const before=f.dmCalls.length
+   await f.scheduler.tick();assert.deepEqual(f.dmCalls.slice(before),[{continuationOnly:true}])
+   assert.equal(f.scheduler.status().fastLane.reason,'read-budget-blocked')
+ }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+test('dev13 transport diagnostics do not consume a snapshot or reuse a prior account generation',async()=>{
+ let generation=1,mode='push',reads=0,reportedGeneration=1
+ const f=fixture({getAccountGeneration:()=>generation,notificationSource:({tag})=>{reads++;return {accountTag:tag,generation:reportedGeneration,dm:{mode,snapshot:dmCounts()},social:{mode,snapshot:socialCounts()}}}})
+ try{assert.equal(f.scheduler.status().notificationTransport.dm,'unknown');assert.equal(reads,0)
+   f.scheduler.start();await wait();let s=f.scheduler.status()
+   assert.equal(s.notificationTransport.dm,'push');assert.equal(s.sentinels.private.nextAt,null);assert.equal(s.sentinels.interaction.nextAt,null)
+   assert.equal(s.fastLane.reason,'push-active');assert.equal(reads,1)
+   mode='http';await f.scheduler.tick();s=f.scheduler.status();assert.equal(s.notificationTransport.dm,'http');assert.ok(s.sentinels.private.nextAt>0)
+   mode='blocked';await f.scheduler.tick();s=f.scheduler.status();assert.equal(s.notificationTransport.dm,'blocked');assert.equal(s.sentinels.private.nextAt,null)
+   generation=2;assert.equal(f.scheduler.status().notificationTransport.dm,'unknown');assert.equal(reads,3)
+   await f.scheduler.tick();assert.equal(f.scheduler.status().notificationTransport.dm,'unknown')
+   reportedGeneration=2;mode='push';await f.scheduler.tick();assert.equal(f.scheduler.status().notificationTransport.dm,'push')
+   f.scheduler.stop();assert.equal(f.scheduler.status().notificationTransport.dm,'unknown')
+ }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+
+test('dev13 asynchronous DM baseline check respects newly blocked read budget and resumes normally',async()=>{
+ let blockOnce=true
+ const f=fixture({bootstrapResult:({block})=>{if(blockOnce){blockOnce=false;block()}return true}})
+ try{f.scheduler.start();await wait()
+   assert.equal(f.dmCalls.length,0)
+   assert.equal(f.scheduler.status().sentinels.private.pending,true)
+   assert.equal(f.scheduler.status().fastLane.reason,'read-budget-blocked')
+   f.unblock();await f.scheduler.tick()
+   assert.deepEqual(f.dmCalls,[{}]);assert.equal(f.scheduler.status().sentinels.private.pending,false)
+ }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+test('dev13 asynchronous DM baseline check respects a newly consumed list interval',async()=>{
+ let recordOnce=true
+ const f=fixture({bootstrapResult:({budget})=>{if(recordOnce){recordOnce=false;budget.record('dm-list')}return true}})
+ try{f.scheduler.start();await wait();assert.equal(f.dmCalls.length,0)
+   assert.equal(f.scheduler.status().sentinels.private.pending,true)
+   f.advance(5*minute);await f.scheduler.tick()
+   assert.deepEqual(f.dmCalls,[{}]);assert.equal(f.scheduler.status().sentinels.private.pending,false)
+ }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
 })

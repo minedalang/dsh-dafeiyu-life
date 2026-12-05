@@ -5790,8 +5790,22 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   })
   // Only coalesce concurrent identical authorized reads. No TTL caching:
   // a fresh send preflight must still observe newly arrived platform messages.
-  const readDmDetail=(cred,uid,limit=50)=>dmDetailSingleflight.read({uid:String(uid),limit},
-    ()=>{if(!automaticSession.current())throw sessionIntegrationPaused();return dmFetch(cred,String(uid),limit,{readBudget:biliReadBudget})})
+  // Reuse the account binding and automatic dispatch scope through the shared
+  // read lane, not just at the caller before waiting for a network slot.
+  const captureDmReadCurrent=cred=>{
+    const generation=accountBinding.generation(),uid=String(cred?.dedeuserid||'')
+    return ()=>automaticSession.current()&&generation===accountBinding.generation()&&
+      uid===accountBinding.accountUid()&&!accountBinding.status().blocked
+  }
+  const readDmDetail=(cred,uid,limit=50)=>{
+    const isCurrent=captureDmReadCurrent(cred)
+    if(!isCurrent())throw Error('session-or-account-not-current')
+    return dmDetailSingleflight.read({uid:String(uid),limit},
+      ()=>dmFetch(cred,String(uid),limit,{readBudget:biliReadBudget,isCurrent})).then(rows=>{
+        if(!isCurrent())throw Error('session-or-account-not-current')
+        return rows
+      })
+  }
   const readScopedUnreadCounts=async reader=>{
     if(!automaticSession.current())throw sessionIntegrationPaused()
     const release=accountBinding.enterPlatformOperation()
@@ -5800,7 +5814,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       const cred=dmCred(stateDir)
       if(!cred||!Number(cred.dedeuserid))throw Error('尚未登录 B站，无法读取通知未读计数')
       const accountUid=String(cred.dedeuserid)
-      const result=await reader(cred,{readBudget:biliReadBudget})
+      const result=await reader(cred,{readBudget:biliReadBudget,isCurrent:captureDmReadCurrent(cred)})
       accountBinding.assertReady()
       if(String(dmCred(stateDir)?.dedeuserid||'')!==accountUid)throw Error('平台账号已经切换，丢弃本次通知计数')
       return result
@@ -5832,7 +5846,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     // pending intention; the next normal poll must still process that message.
     if(fastUid&&(!/^[1-9]\d{0,18}$/.test(String(fastUid))||String(fastUid)===String(cred.dedeuserid)))throw Error('快速私信目标 UID 不合法')
     if(!fastUid)dmPollCursor.discard()
-    const sessions = fastUid?[]:await dmList(cred,{readBudget:biliReadBudget})
+    const sessions = fastUid?[]:await dmList(cred,{readBudget:biliReadBudget,isCurrent:captureDmReadCurrent(cred)})
     const whitelist = [...dmConfig().whitelist]
     const incoming=fastUid
       ?await collectDmInbox({sessions:[{uid:String(fastUid),unread:0,lastTs:Date.now()}],

@@ -90,7 +90,8 @@ test('DM production adapter no longer runs the separate numeric dual-context wil
   assert.doesNotMatch(adapter,/dualContextAgency\.decide/);
   assert.match(adapter,/socialAutonomy:true/);
   assert.match(adapter,/relationshipStage/);
-  assert.match(source,/canSendDm:\s*args=>socialPolicyGate\.canSendDm\(args\)/);
+  assert.match(source,/canSendDm:\s*args=>\{[\s\S]{0,120}const permission=socialPolicyGate\.canSendDm\(args\)/);
+  assert.match(source,/if\(permission\.allowed!==true\)return permission[\s\S]{0,220}restriction\.blocked&&restriction\.observed\?\{\.\.\.permission,allowed:false,reason:'platform-dm-send-restricted'\}:permission/);
   assert.match(source,/async function getNewDmMessages\(\{probeOnly=false,forceUid=''/);
   assert.match(source,/if\(probeOnly\)\{[\s\S]{0,700}readDmDetail\(cred,target,50/);
   assert.match(source,/accountBinding\.assertReady\(\)/);
