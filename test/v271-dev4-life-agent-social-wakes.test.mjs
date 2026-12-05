@@ -121,3 +121,22 @@ test('production paths only offer social wake after a verified incoming social r
   assert.match(src,/const isVerified=req\.contentType==='dynamic'\?req\.dynamicVerified===true:/)
   assert.match(src,/const offerSocialLifeWake = \(\{kind,uid,eventId,verified=false\}\)/)
 })
+
+test('anonymous social evidence shortage is an existing bounded passover, not a completed reply decision',()=>withDir(async dir=>{
+ const r=make(dir,{model:()=>JSON.stringify({action:'skip',restReasonCode:'need-evidence',reason:'只看到匿名提示'})})
+ r.events.offer({kind:'dm-received',platform:'bilibili',sourceKey:'private-source-1'})
+ r.events.offer({kind:'comment-received',platform:'bilibili',sourceKey:'public-source-2'})
+ const first=await r.planner.tick({force:true});assert.equal(first.result,'voluntary-rest')
+ assert.equal(r.events.status().unselectedWaiting,2);assert.equal(r.writes,0)
+ assert.ok(r.events.status().recent.every(e=>e.state==='retryable'&&e.result==='not-selected-this-turn'))
+ r.advance(30*60_000+1)
+ assert.equal((await r.planner.tick({force:true})).result,'voluntary-rest');assert.equal(r.writes,0)
+ assert.ok(r.events.status().recent.every(e=>e.passovers===2))
+}))
+
+test('explicit rest on social wakes remains a real choice and never schedules an automatic response',()=>withDir(async dir=>{
+ const r=make(dir,{model:()=>JSON.stringify({action:'skip',restReasonCode:'need-rest',reason:'想休息'})})
+ r.events.offer({kind:'dm-received',platform:'bilibili',sourceKey:'private-source-1'})
+ assert.equal((await r.planner.tick({force:true})).result,'voluntary-rest')
+ assert.equal(r.events.status().recent[0].state,'considered');assert.equal(r.events.status().unselectedWaiting,0);assert.equal(r.writes,0)
+}))

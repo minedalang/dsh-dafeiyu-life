@@ -149,3 +149,15 @@ test('known local recall refusal is not a remote attempt; contradictory or froze
   const r=await deliverMessageBurst({messages:['一'],send:async()=>({...denied,...extra})});assert.equal(r.status,'unknown');assert.equal(r.attempted,1)
  }
 })
+
+test('host cadence preflight is not a delivery attempt; ambiguous receipts stay frozen',async()=>{
+ const denied={ok:false,notAttempted:true,localPreflight:'social-cadence',reason:'prior-outcome-unresolved'}
+ const first=await deliverMessageBurst({messages:['one'],send:async()=>denied})
+ assert.equal(first.status,'blocked');assert.equal(first.attempted,0)
+ const partial=await deliverMessageBurst({messages:['one','two'],send:async({index})=>index===0?{ok:true,receiptId:'r1'}:denied})
+ assert.equal(partial.status,'partial');assert.equal(partial.attempted,1);assert.deepEqual(partial.receipts,['r1'])
+ for(const extra of [{no_retry:true},{accepted:true},{receiptId:'r2'},{rpid:'123'},{notAttempted:false},{localPreflight:undefined}]){
+  const r=await deliverMessageBurst({messages:['one'],send:async()=>({...denied,...extra})})
+  assert.equal(r.status,'unknown');assert.equal(r.attempted,1)
+ }
+})
