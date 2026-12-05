@@ -8,7 +8,8 @@ import {join,resolve,isAbsolute} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {createLiveNotificationProjection} from './dev13-browser-notification-live.mjs'
 import {createBrowserReceiveLedger} from './dev13-browser-receive-ledger.mjs'
-import {notificationEndpointLabel} from './dev13-notification-observer.mjs'
+import {notificationEndpointLabel,notificationEndpointPaths} from './dev13-notification-observer.mjs'
+import {browserReadKind,createBrowserReadAdmission} from '../lib/browser-read-admission.mjs'
 import {browserQrLoginPage,isBrowserQrLoginDocument,createBrowserQrObserver} from '../lib/browser-login-qr.mjs'
 
 const MESSAGE_PAGE='https://message.bilibili.com/'
@@ -19,8 +20,8 @@ const isCounter=raw=>{try{return new URL(raw).origin==='https://api.vc.bilibili.
 const isDeniedHttp=status=>[401,403,412,429].includes(status)
 const isDeniedCode=code=>[-101,-412,-352,-509,429].includes(code)
 
-export function browserArgs(profile,headless){
-  return ['--remote-debugging-pipe',`--user-data-dir=${profile}`,'--no-first-run','--no-default-browser-check',...(headless?['--headless=new']:[]),'about:blank']
+export function browserArgs(profile,headless,{withoutStartupPage=false}={}){
+  return ['--remote-debugging-pipe',`--user-data-dir=${profile}`,'--no-first-run','--no-default-browser-check',...(headless?['--headless=new']:[]),...(headless&&withoutStartupPage?['--no-startup-window']:['about:blank'])]
 }
 export function findBrowser(explicit,env=process.env,platform=process.platform){
   const candidates=explicit?[explicit]:platform==='win32'?[env['ProgramFiles(x86)'],env.ProgramFiles,env.LOCALAPPDATA].filter(Boolean).flatMap(root=>[join(root,'Microsoft','Edge','Application','msedge.exe'),join(root,'Google','Chrome','Application','chrome.exe')]):platform==='darwin'?['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome','/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge']:['/usr/bin/chromium','/usr/bin/google-chrome','/usr/bin/microsoft-edge']
@@ -79,17 +80,21 @@ export function createPipeClient(input,output,{onEvent=()=>{},onLost=()=>{},time
 // Never intercept API, document, script, authentication or WebSocket traffic.
 const displayResources=['Image','Media','Font']
 const resourceTypes=new Set(['Document','Stylesheet','Image','Media','Font','Script','TextTrack','XHR','Fetch','Prefetch','EventSource','WebSocket','Manifest','SignedExchange','Ping','CSPViolationReport','Preflight','FedCM','Other'])
-export function createBrowserTrafficSummary({lightweight=false,call,onFailure=()=>{}}={}){
+export function createBrowserTrafficSummary({lightweight=false,call,onFailure=()=>{},readAdmission=null}={}){
   const requests={},endpoints={},blocked={};let transferredBytes=0,completed=0,failed=0,closed=false,enabled=false
   const inc=(obj,key)=>{obj[key]=(obj[key]??0)+1}
   return {
     async enable(){
-      if(!lightweight||closed)return false
-      await call('Fetch.enable',{patterns:displayResources.map(resourceType=>({resourceType,requestStage:'Request'}))})
+      if((!lightweight&&!readAdmission)||closed)return false
+      const patterns=lightweight?displayResources.map(resourceType=>({resourceType,requestStage:'Request'})):[]
+      if(readAdmission)for(const path of [...notificationEndpointPaths(),'api.vc.bilibili.com/svr_sync/v1/svr_sync/fetch_session_msgs'])if(browserReadKind('https://'+path))patterns.push({urlPattern:'https://'+path+'*',requestStage:'Request'})
+      await call('Fetch.enable',{patterns})
       enabled=true;return true
     },
     event(method,p={}){
       if(closed)return
+      readAdmission?.event(method,p)
+      if(method==='Fetch.requestPaused'&&readAdmission?.handle(p))return
       if(method==='Network.requestWillBeSent'){
         inc(requests,resourceTypes.has(p.type)?p.type:'Other')
         const endpoint=notificationEndpointLabel(p.request?.url)
@@ -98,18 +103,18 @@ export function createBrowserTrafficSummary({lightweight=false,call,onFailure=()
       }else if(method==='Network.loadingFinished'){
         completed++;if(Number.isFinite(p.encodedDataLength)&&p.encodedDataLength>=0)transferredBytes+=p.encodedDataLength
       }else if(method==='Network.loadingFailed')failed++
-      else if(method==='Fetch.requestPaused'&&lightweight){
+      else if(method==='Fetch.requestPaused'&&(lightweight||readAdmission)){
         // Only passive GET/HEAD display resources may be skipped. Do not
         // manufacture success, suppress an API response, or rewrite headers.
         let passive=false
         try{const u=new URL(p.request?.url);passive=['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&!u.hostname.startsWith('api.')&& !notificationEndpointLabel(u.href)&&!isNav(u.href)}catch{}
-        const skip=displayResources.includes(p.resourceType)&&['GET','HEAD'].includes(p.request?.method)&&passive
+        const skip=lightweight&&displayResources.includes(p.resourceType)&&['GET','HEAD'].includes(p.request?.method)&&passive
         const command=skip?'Fetch.failRequest':'Fetch.continueRequest'
         Promise.resolve().then(()=>call(command,{requestId:p.requestId,...(skip?{errorReason:'BlockedByClient'}:{})})).then(()=>{if(skip&&!closed)inc(blocked,p.resourceType)},()=>{if(!closed)onFailure('browser-resource-control-failed')})
       }
     },
-    status:()=>({lightweight:enabled,requests:{...requests},endpoints:{...endpoints},blocked:{...blocked},completed,failed,transferredBytes}),
-    close(){closed=true},
+    status:()=>({lightweight:lightweight&&enabled,requests:{...requests},endpoints:{...endpoints},blocked:{...blocked},completed,failed,transferredBytes,...(readAdmission?{sharedReadAdmission:readAdmission.status()}:{})}),
+    close(){closed=true;readAdmission?.close()},
   }
 }
 
@@ -197,22 +202,24 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
       }
       if(verified&&!stopping)ledger.event(method,p)
     },
+    fail:halt,
     mark(category){projection.mark(category)},
     status(){return {mode:'managed-browser-read-only',reloginRequired:stopReason==='login-required',stopReason,identity:verified?'verified':'unverified',connection:healthy.size?'handshake-confirmed':socketSerial.size?'connecting':'not-observed',verifiedAt,lastReceivedAt,...projection.status(),receiveLedger:ledger.status()}},
     close(){if(closed)return;closed=true;verified=false;stopReason=stopReason||'closed';resetCounters();receiving.clear();nav.clear();counterHttp.clear();healthy.clear();socketSerial.clear();notifyState();projection.stop();ledger.close()},
   }
 }
 
-export async function runManagedBrowser({browser,profile,headless,expectedUid,emit=console.log,input=process.stdin,output=process.stdout,spawnImpl=spawn,onReceiveState,signal,lightweight=false,loginQr=false,resetLogin=false,onLoginState}){
+export async function runManagedBrowser({browser,profile,headless,expectedUid,emit=console.log,input=process.stdin,output=process.stdout,spawnImpl=spawn,onReceiveState,signal,lightweight=false,loginQr=false,resetLogin=false,onLoginState,onQrDiagnostic,readBudget=null,isReadCurrent}){
   if(headless&&!UID.test(String(expectedUid)))throw Error('expected-uid-required')
   if(lightweight&&(!headless||loginQr))throw Error('usage')
   if(loginQr&&(!headless||typeof onLoginState!=='function'))throw Error('usage')
   if(resetLogin&&!loginQr)throw Error('usage')
+  if(readBudget&&(!headless||loginQr||typeof isReadCurrent!=='function'))throw Error('usage')
   if(input===null&&!signal)throw Error('managed-stop-signal-required')
   if(signal?.aborted)return 0
   const release=acquireProfile(profile,{allowCreate:!headless||loginQr})
   let child
-  try{child=spawnImpl(browser,browserArgs(profile,headless),{stdio:['ignore','ignore','ignore','pipe','pipe'],windowsHide:headless})}catch(error){release();throw error}
+  try{child=spawnImpl(browser,browserArgs(profile,headless,{withoutStartupPage:Boolean(readBudget||loginQr)}),{stdio:['ignore','ignore','ignore','pipe','pipe'],windowsHide:headless})}catch(error){release();throw error}
   let receiver,qrObserver,traffic,sessionId,rl,closing=false,reason='browser-exited',client,exitCode=0,blankCommitted
   let resolveExit
   const exited=new Promise(r=>{resolveExit=r})
@@ -282,14 +289,24 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
       }
       ensureRunning()
       if(loginQr){
-        qrObserver=createBrowserQrObserver({call:(method,params)=>client.call(method,params,sessionId),onState:onLoginState,stop:why=>{if(!['qr-confirmed','qr-redirect-verify'].includes(why))exitCode=1;void close(why)}})
+        qrObserver=createBrowserQrObserver({call:(method,params)=>client.call(method,params,sessionId),onState:onLoginState,onDiagnostic:onQrDiagnostic,stop:why=>{if(!['qr-confirmed','qr-redirect-verify'].includes(why))exitCode=1;void close(why)}})
       }else{
-      traffic=createBrowserTrafficSummary({lightweight,call:(method,params)=>client.call(method,params,sessionId),onFailure:why=>{exitCode=1;void close(why)}})
-      receiver=createManagedReceiver({expectedUid,onReceiveState:state=>onReceiveState?.({...state,traffic:traffic.status()}),call:(method,params)=>client.call(method,params,sessionId),emit,stop:why=>{exitCode=1;void close(why)}})
+      const call=(method,params)=>client.call(method,params,sessionId),onFailure=why=>{exitCode=1;if(receiver)receiver.fail(why);else void close(why)}
+      const readAdmission=readBudget?createBrowserReadAdmission({readBudget,isCurrent:()=>!closing&&isReadCurrent(),call,onFailure}):null
+      traffic=createBrowserTrafficSummary({lightweight,call,onFailure,readAdmission})
+      receiver=createManagedReceiver({expectedUid,onReceiveState:state=>onReceiveState?.({...state,traffic:traffic.status()}),call:(method,params)=>readAdmission&&method==='Network.getResponseBody'?readAdmission.readBody(params.requestId):call(method,params),emit,stop:why=>{exitCode=1;void close(why)}})
       }
       await client.call('Network.enable',{},sessionId)
-      if(resetLogin){ensureRunning();await client.call('Network.clearBrowserCookies',{},sessionId);ensureRunning();emit({kind:'managed-login-session-cleared'})}
-      if(lightweight){ensureRunning();await traffic.enable();ensureRunning();emit({kind:'managed-lightweight-enabled'})}
+      if(resetLogin){
+        ensureRunning();try{await client.call('Network.clearBrowserCookies',{},sessionId);ensureRunning();
+        for(const origin of ['https://passport.bilibili.com','https://message.bilibili.com','https://www.bilibili.com']){
+          await client.call('Storage.clearDataForOrigin',{origin,storageTypes:'all'},sessionId)
+          ensureRunning()
+        }
+        await client.call('Network.clearBrowserCache',{},sessionId)
+        ensureRunning();emit({kind:'managed-login-session-cleared'})}catch(error){if(closing||signal?.aborted)throw error;throw Error('browser-login-reset-failed')}
+      }
+      if(lightweight||readBudget){ensureRunning();await traffic.enable();ensureRunning();if(lightweight)emit({kind:'managed-lightweight-enabled'});if(readBudget)emit({kind:'managed-shared-read-admission-enabled'})}
     }
     ensureRunning()
     const nav=await client.call('Page.navigate',{url:loginQr?browserQrLoginPage:MESSAGE_PAGE},sessionId)
@@ -302,7 +319,7 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
         else if(cmd.startsWith('mark ')&&receiver){try{receiver.mark(cmd.slice(5))}catch{emit({kind:'invalid-marker'})}}
       });rl.on('close',()=>{if(!closing)void close('input-closed')})}
     }
-  }catch(error){if(!closing)exitCode=1;const safe=['official-page-navigation-failed','unexpected-browser-page','browser-command-refused','browser-command-timeout','browser-pipe-closed','browser-document-reset-failed'];await close(safe.includes(error.message)?error.message:'browser-start-or-navigation-failed')}
+  }catch(error){if(!closing)exitCode=1;const safe=['official-page-navigation-failed','unexpected-browser-page','browser-command-refused','browser-command-timeout','browser-pipe-closed','browser-document-reset-failed','browser-login-reset-failed'];await close(safe.includes(error.message)?error.message:'browser-start-or-navigation-failed')}
   finally{
     await exited;closing=true;receiver?.close();qrObserver?.close();traffic?.close();rl?.close();client?.stop();release();signal?.removeEventListener('abort',handleSignal);process.removeListener('SIGINT',handleSignal);process.removeListener('SIGTERM',handleSignal)
   }
