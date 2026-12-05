@@ -28,6 +28,8 @@ const round = n => Math.round(n * 1000) / 1000
 const epoch = s => typeof s === 'string' ? Date.parse(s) / 1000 : NaN
 export const frameKind = opcode => ({0:'continuation',1:'text',2:'binary',8:'close',9:'ping',10:'pong'})[opcode] ?? 'unknown'
 
+export const notificationEndpointPaths=()=>[...endpoints.keys()]
+
 export function notificationEndpointLabel(rawUrl) {
   try { const url = new URL(rawUrl); return ['https:','http:'].includes(url.protocol) ? endpoints.get(url.hostname + url.pathname) ?? null : null } catch { return null }
 }

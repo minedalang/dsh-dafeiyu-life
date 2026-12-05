@@ -264,7 +264,7 @@ test('host-owned abort stops a browser without stdin or global signal handlers a
 })
 
 function qrFixture(){
- const states=[],stops=[],calls=[],observer=createBrowserQrObserver({call:(method,params)=>new Promise(resolve=>calls.push({method,params,resolve})),onState:s=>states.push(s),stop:r=>stops.push(r)})
+ const states=[],stops=[],calls=[],diagnostics=[],observer=createBrowserQrObserver({call:(method,params)=>new Promise(resolve=>calls.push({method,params,resolve})),onState:s=>states.push(s),onDiagnostic:d=>diagnostics.push(d),stop:r=>stops.push(r)})
  const generate='https://passport.bilibili.com/x/passport-login/web/qrcode/generate',poll=key=>'https://passport.bilibili.com/x/passport-login/web/qrcode/poll?qrcode_key='+key
  const send=(id,url,status=200,loader='current',documentURL=browserQrLoginPage)=>{
   observer.event('Network.requestWillBeSent',{requestId:id,frameId:'main',loaderId:loader,documentURL,request:{url,method:'GET'}});observer.event('Network.responseReceived',{requestId:id,response:{url,status}});observer.event('Network.loadingFinished',{requestId:id})
@@ -272,7 +272,7 @@ function qrFixture(){
  const page=(url=browserQrLoginPage,loader='current')=>observer.event('Page.frameNavigated',{frame:{id:'main',loaderId:loader,url}})
  const answer=(i,body)=>calls[i].resolve({body:JSON.stringify(body)})
  const qr=key=>({code:0,data:{qrcode_key:key,url:'https://passport.bilibili.com/h5-app/passport/login/scan?qrcode_key='+key}})
- return {observer,states,stops,calls,send,page,answer,generate,poll,qr}
+ return {observer,states,stops,calls,diagnostics,send,page,answer,generate,poll,qr}
 }
 test('official QR observation accepts only current document and current challenge; does not replay requests',async()=>{
  const f=qrFixture();f.page();f.send('old',f.generate,200,'old');f.send('external',f.generate,200,'current','https://outside.invalid/');assert.equal(f.calls.length,0)
@@ -286,17 +286,22 @@ test('QR rejection, expiration, bad URL, and stale body remain isolated',async()
  const f=qrFixture();f.page();f.send('bad',f.generate);await flush();f.answer(0,{code:0,data:{url:'https://outside.invalid/?qrcode_key=first',qrcode_key:'first'}});await flush();assert.equal(f.states.at(-1).phase,'opening-qr');f.send('stale',f.generate);await flush();f.page(browserQrLoginPage,'new');f.answer(1,f.qr('old'));await flush();assert.equal(f.states.at(-1).phase,'opening-qr');f.send('denied',f.generate,429,'new');assert.deepEqual(f.stops,['platform-refused']);f.observer.close()
 })
 
+test('QR preparation distinguishes absent request, pending, invalid body and valid challenge without leaking it',async()=>{
+ const f=qrFixture();f.page();assert.equal(f.diagnostics.at(-1),'no-generate');f.send('g',f.generate);await flush();assert.equal(f.diagnostics.at(-1),'generate-pending');f.answer(0,{code:0,data:{}});await flush();assert.equal(f.diagnostics.at(-1),'generate-invalid');f.send('g2',f.generate);await flush();f.answer(1,f.qr('synthetic-secret'));await flush();assert.equal(f.diagnostics.at(-1),'generate-ready');assert.doesNotMatch(JSON.stringify(f.diagnostics),/synthetic-secret/);f.observer.close()
+})
+
 test('headless QR mode traverses native pipe, confirms current challenge, releases profile and never logs URL', {timeout:10000}, async()=>{
  const root=mkdtempSync(join(tmpdir(),'dafeiyu-managed-qr-')),profile=join(root,'profile'),rows=[],states=[],commands=[]
  const key='synthetic-private-challenge',generate='https://passport.bilibili.com/x/passport-login/web/qrcode/generate',poll='https://passport.bilibili.com/x/passport-login/web/qrcode/poll?qrcode_key='+key
  const controller=new AbortController()
  function fakeSpawn(_exe,args){
-  assert.ok(args.includes('--headless=new'));const child=new EventEmitter(),to=new PassThrough(),from=new PassThrough();child.stdio=[null,null,null,to,from];child.kill=()=>{queueMicrotask(()=>child.emit('close',1));return true}
+  assert.ok(args.includes('--headless=new'));assert.ok(args.includes('--no-startup-window'));const child=new EventEmitter(),to=new PassThrough(),from=new PassThrough();child.stdio=[null,null,null,to,from];child.kill=()=>{queueMicrotask(()=>child.emit('close',1));return true}
   const send=o=>from.write(JSON.stringify(o)+'\0'),event=(method,params)=>send({sessionId:'s',method,params})
   function requestQr(id,url){event('Network.requestWillBeSent',{requestId:id,frameId:'main',loaderId:'qr',documentURL:browserQrLoginPage,request:{url,method:'GET'}});event('Network.responseReceived',{requestId:id,response:{url,status:200}});event('Network.loadingFinished',{requestId:id})}
   to.on('data',chunk=>{for(const part of chunk.toString().split('\0').filter(Boolean)){
    const c=JSON.parse(part);commands.push(c.method);let result={}
-   if(c.method==='Target.getTargets')result={targetInfos:[{type:'page',url:'about:blank',targetId:'p'}]}
+   if(c.method==='Target.getTargets')result={targetInfos:[]}
+   if(c.method==='Target.createTarget')result={targetId:'p'}
    if(c.method==='Target.attachToTarget')result={sessionId:'s'}
    if(c.method==='Network.getResponseBody')result={body:JSON.stringify(c.params.requestId==='g'?{code:0,data:{qrcode_key:key,url:'https://passport.bilibili.com/h5-app/passport/login/scan?qrcode_key='+key}}:{code:0,data:{code:0,refresh_token:'NEVER_EXPORT'}})}
    send({id:c.id,result})
@@ -309,10 +314,36 @@ test('headless QR mode traverses native pipe, confirms current challenge, releas
  try{
   assert.equal(await runManagedBrowser({browser:'/fixture/chromium',profile,headless:true,loginQr:true,resetLogin:true,expectedUid:'12345',input:null,signal:controller.signal,spawnImpl:fakeSpawn,emit:r=>rows.push(r),onLoginState:s=>states.push(s)}),0)
   assert.deepEqual(states.map(s=>s.phase),['opening-qr','qr-waiting','qr-confirmed']);assert.equal(rows.at(-1).reason,'qr-confirmed');assert.ok(!existsSync(join(profile,'.dafeiyu-receive.lock')));assert.doesNotMatch(JSON.stringify(rows),/synthetic-private-challenge|NEVER_EXPORT/)
-  assert.ok(commands.every(c=>['Target.getTargets','Target.attachToTarget','Page.enable','Network.enable','Network.clearBrowserCookies','Page.navigate','Network.getResponseBody','Browser.close'].includes(c)));assert.ok(commands.indexOf('Network.clearBrowserCookies')>=0&&commands.indexOf('Network.clearBrowserCookies')<commands.indexOf('Page.navigate'))
+  assert.ok(commands.every(c=>['Target.getTargets','Target.createTarget','Target.attachToTarget','Page.enable','Network.enable','Network.clearBrowserCookies','Storage.clearDataForOrigin','Network.clearBrowserCache','Page.navigate','Network.getResponseBody','Browser.close'].includes(c)));assert.ok(commands.indexOf('Network.clearBrowserCookies')>=0&&commands.indexOf('Network.clearBrowserCookies')<commands.indexOf('Page.navigate'));assert.equal(commands.filter(c=>c==='Storage.clearDataForOrigin').length,3);assert.ok(commands.indexOf('Network.clearBrowserCache')<commands.indexOf('Page.navigate'))
  }finally{rmSync(root,{recursive:true,force:true})}
 })
 
 test('official post-challenge redirect requires identity verification, external redirect never proves login',async()=>{
  for(const [url,expected] of [['https://www.bilibili.com/','qr-redirect-verify'],['https://outside.invalid/','qr-page-left-login']]){const f=qrFixture();f.page();f.send('g',f.generate);await flush();f.answer(0,f.qr('first'));await flush();f.page(url,'next');assert.deepEqual(f.stops,[expected]);f.observer.close()}
+})
+
+test('budgeted host verification opens no startup page, enables request gate before official navigation and releases the in-flight read',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'dafeiyu-managed-budget-')),profile=join(root,'profile'),commands=[],rows=[],tokens=[];let release
+ const controller=new AbortController(),readBudget={acquire:kind=>tokens.push(kind),schedule:async(_kind,task)=>{try{return await task()}finally{release=true}}}
+ function fakeSpawn(_exe,args){
+  assert.ok(args.includes('--no-startup-window'));assert.ok(!args.includes('about:blank'))
+  const child=new EventEmitter(),to=new PassThrough(),from=new PassThrough();child.stdio=[null,null,null,to,from];child.kill=()=>{queueMicrotask(()=>child.emit('close',1));return true}
+  const send=o=>from.write(JSON.stringify(o)+'\0'),event=(method,params)=>send({sessionId:'s',method,params})
+  to.on('data',chunk=>{for(const part of chunk.toString().split('\0').filter(Boolean)){
+   const c=JSON.parse(part);commands.push(c.method);let result={}
+   if(c.method==='Target.getTargets')result={targetInfos:[]}
+   if(c.method==='Target.createTarget'){assert.equal(c.params.url,'about:blank');result={targetId:'blank'}}
+   if(c.method==='Target.attachToTarget')result={sessionId:'s'}
+   if(c.method==='Network.getResponseBody')result={body:JSON.stringify(c.params.requestId==='nav'?{code:0,data:{mid:12345,isLogin:true}}:{code:0,data:{follow_unread:4,unfollow_unread:0,dustbin_unread:0}})}
+   send({id:c.id,result})
+   if(c.method==='Page.navigate')setImmediate(()=>{commit({event});request({event},'nav',nav);setImmediate(()=>event('Fetch.requestPaused',{requestId:'f',networkId:'dm',resourceType:'XHR',request:{url:dm,method:'GET'}}))})
+   if(c.method==='Fetch.continueRequest')setImmediate(()=>request({event},'dm',dm))
+   if(c.method==='Browser.close')setImmediate(()=>{from.end();child.emit('close',0)})
+  }})
+  return child
+ }
+ try{
+  acquireProfile(profile,{allowCreate:true})();assert.equal(await runManagedBrowser({browser:'/fixture/chromium',profile,headless:true,expectedUid:'12345',input:null,signal:controller.signal,spawnImpl:fakeSpawn,readBudget,isReadCurrent:()=>!controller.signal.aborted,emit:r=>{rows.push(r);if(r.kind==='browser-counter-applied')controller.abort()}}),0)
+  assert.ok(commands.indexOf('Fetch.enable')<commands.indexOf('Page.navigate'));assert.deepEqual(tokens,['dm-unread']);assert.ok(rows.some(r=>r.kind==='managed-shared-read-admission-enabled'));assert.equal(commands.filter(c=>c==='Network.getResponseBody').length,2);assert.equal(release,true);assert.ok(!existsSync(join(profile,'.dafeiyu-receive.lock')))
+ }finally{rmSync(root,{recursive:true,force:true})}
 })

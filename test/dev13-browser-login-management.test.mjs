@@ -44,3 +44,14 @@ test('QR refusal stops the experiment, while user cancellation clears pending QR
 test('fresh QR from a saved profile clears only browser session and follows official post-scan redirect into identity verification',async t=>{
  const {manager:m,run}=setup(t);m.loginQr();await tick();assert.equal(run[0].resetLogin,false);await m.stop();m.loginQr();await tick();assert.equal(run[1].resetLogin,true);assert.equal(run[1].profile,run[0].profile);run[1].onLoginState({phase:'qr-redirect-verify'});run[1].finishQr();await tick();assert.equal(run.length,3);assert.equal(run[2].resetLogin,false);assert.equal(m.status().phase,'verifying');run[2].onReceiveState({identity:'unverified',stopReason:'account-mismatch'});await m.stop();assert.equal(m.status().phase,'account-mismatch');assert.equal(m.status().productionConnected,false)
 })
+
+
+test('host identity verification uses the shared read budget with the current job and account; QR login is unchanged',async t=>{
+ const {opts,run,setAccount}=setup(t);const budget={acquire(){}};const m=createBrowserLoginManagement({...opts,readBudget:budget});t.after(()=>m.shutdown());
+ m.login();await tick();assert.equal(run[0].readBudget,undefined);await m.stop();await m.verify();await tick();assert.equal(run[1].readBudget,budget);assert.equal(run[1].isReadCurrent(),true);
+ setAccount({generation:2});assert.equal(run[1].isReadCurrent(),false);m.reconcile();await tick();assert.equal(run[1].signal.aborted,true);assert.equal(m.status().productionConnected,false)
+})
+
+test('QR diagnostics are scoped to the active login and survive an unsuccessful attempt without exposing the challenge',async t=>{
+ const {manager:m,run}=setup(t);m.loginQr();await tick();run[0].onQrDiagnostic('generate-body-unavailable');assert.equal(m.status().qrDiagnostic,'generate-body-unavailable');run[0].onLoginState({phase:'qr-page-left-login'});run[0].finishQr();await tick();assert.equal(m.status().qrDiagnostic,'generate-body-unavailable');assert.equal(m.status().phase,'error');assert.equal(m.status().qr,undefined);m.loginQr();await tick();assert.equal(m.status().qrDiagnostic,null);run[0].onQrDiagnostic('generate-invalid');assert.equal(m.status().qrDiagnostic,null);await m.stop()
+})
