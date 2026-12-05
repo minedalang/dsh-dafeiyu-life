@@ -245,3 +245,14 @@ test('native migration notification hides ready verification while retaining rea
  const panel=render(success);assert.ok(panel);assert.ok(JSON.stringify(panel).includes('3200 条经历'));const close=panel.children[0].children[1];assert.equal(close.props['aria-label'],'关闭迁移成功提示');close.props.onClick();assert.equal(render(success),null)
  for(const state of ['legacy-retained','blocked']){const result=render({state,title:'失败',command:'test command',reason:'TEST'});assert.ok(result);assert.equal(result.children[0].children[1],null);assert.ok(JSON.stringify(result).includes('查看失败原因与停机救援'))}
 })
+
+test('offline status verifies actual closed SQLite content without modifying authority or repairing a damaged database',native,t=>{
+ const {root,file,db}=fixture(t)
+ assert.equal(offline('migrate',root).prepared,true);assert.equal(activatePrepared(root).published,true)
+ const locator=readFileSync(file),original=readFileSync(db)
+ assert.equal(offline('status',root).authority,'sqlite');assert.deepEqual(readFileSync(db),original)
+ // A regular file at the right path is not proof of a valid database.
+ writeFileSync(db,'broken database bytes');const damaged=readFileSync(db)
+ assert.throws(()=>offline('status',root));assert.deepEqual(readFileSync(file),locator);assert.deepEqual(readFileSync(db),damaged)
+ assert.equal(existsSync(root+'.instance.lock'),false)
+})

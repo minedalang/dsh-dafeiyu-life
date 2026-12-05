@@ -136,6 +136,32 @@ test('real authenticated update route retires the old receipt only after a succe
  assert.equal(JSON.parse(readFileSync(receiptFile,'utf8')).phase,'dismissed')
 })
 
+// Make the receipt path a directory: unlike permission bits this fails even
+// when the test runs as Administrator/root, without touching real user data.
+test('unwritable first receipt never advertises a transaction or starts installation',t=>{
+ const f=fixture(t),receiptFile=join(f.stateDir,'plugin-upgrade-desktop.json')
+ mkdirSync(receiptFile)
+ const run=f.make(()=>assert.fail('must not start installation without a receipt'))
+ assert.equal(run.start({target,source:'npm'}).ok,false)
+ assert.equal(run.status().phase,'idle')
+ assert.equal(run.status().installed,old)
+})
+test('failed receipt replacement preserves previous failure until durable write succeeds',t=>{
+ const f=fixture(t),receiptFile=join(f.stateDir,'plugin-upgrade-desktop.json')
+ writeFileSync(receiptFile,JSON.stringify({phase:'failed',target,from:old,source:'npm',reason:'cli-exit',instance:'previous',completed:1,exitCode:7}))
+ const run=f.make(()=>assert.fail('must not start installation without a receipt'))
+ rmSync(receiptFile);mkdirSync(receiptFile)
+ const before=run.status()
+ assert.equal(run.reconcileUnavailable({latest:old,hasNew:false,source:'npm'}),false)
+ assert.deepEqual(run.status(),before,'failed dismissal must not hide evidence')
+ assert.equal(run.start({target:'2.8.5',source:'npm'}).ok,false)
+ assert.deepEqual(run.status(),before,'failed preparation must not replace old evidence')
+ rmSync(receiptFile,{recursive:true})
+ assert.equal(run.reconcileUnavailable({latest:old,hasNew:false,source:'npm'}),true)
+ assert.equal(run.status().phase,'idle')
+ assert.equal(JSON.parse(readFileSync(receiptFile,'utf8')).phase,'dismissed')
+})
+
 test('native upgrade presentation requires a real transaction phase and retains confirmed progress on disconnect',()=>{
  const source=readFileSync(new URL('../client.js',import.meta.url),'utf8')
  const start=source.indexOf('      const upgradePanel=()=>{'),end=source.indexOf('      // A permanent, diagnosable npm version status.',start)
