@@ -67,3 +67,7 @@ node scripts/validate-announcements.mjs ..\dsh-announcements\emergency.json
 维护者要求进一步调查免费且中国大陆普通网络稳定的公告渠道，不要求用户配置代理。优先评估 AtomGit 公开公告专用仓库：其官方 [Raw API](https://atomgit-api-doc.atomgit.com/1.repositories/35.get_raw_file.html) 明确支持匿名读取和 ref 参数；Gitee [API 文档](https://gitee.com/api/v5/swagger) 为另一国内候选；两者实际匿名请求、限频、国内各运营商连通性及同步延迟尚未实测通过。jsDelivr [分支缓存说明](https://www.jsdelivr.com/documentation) 有 12 小时缓存及清理 API，只适合作补充，不保证大陆连通性或即时撤销。腾讯云 [EdgeOne Pages](https://edgeone.cloud.tencent.com/pages/document/162936949996421120) 有免费用量套餐，但国内可用区自定义域名需备案；不作为零成本无条件承诺。当前环境无法验证国内网络，试读候选 API 未取得有效响应；不将其添加为已部署生产地址。
 
 拟保留 GitHub 唯一维护入口，自动同步仅公开公告，镜像写入密钥仅置维护端，不进入客户端；多源文档真实性、版本/撤销防回退、最近有效本地缓存及失败状态需设计并验收。不得向分发源发送用户标识、凭据、版本或记忆；不改变公告纯文本/手动操作边界。镜像仓库尚未创建或授权，签名及发布协议尚待确认。保持现有生产读取不变。
+
+## 正式版收口决定
+
+本轮复查 GitHub Raw 的实际公告文档可由外部查询环境读取，jsDelivr 候选 `https://cdn.jsdelivr.net/gh/minedalang/dsh-dafeiyu-life@announcements/emergency.json` 未取得可验证文档。无法由此证明中国大陆网络可达性，AtomGit/Gitee 仍未部署验证。维护者批准无可靠免费备用源时不拖延本版；因此不增加未核验镜像、跨进程旧缓存、代理要求或信任协议。网络失败提示明确公告不影响插件/迁移/独立更新，用户可稍后重试，或使用 DSHMarket、项目社区及发行说明获取停机升级指引。公告不是更新的必要条件。

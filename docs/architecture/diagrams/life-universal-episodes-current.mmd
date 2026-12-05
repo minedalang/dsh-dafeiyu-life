@@ -1,3 +1,4 @@
+%% dev.11 未交付候选：实例独占后启动自动迁移，Node 实际宿主复核，权威不确定冻结业务；已交付 stage2 仍关闭自动新迁移。
 %% dev.11 阶段联调续批：原反思调度读取 Gateway 活体来源账号元数据，异账号候选保留待处理；私密证据与认识复核账号、旧无账号独立成批，新候选不重复存摘要；无新增模型或衰减协议，自动新迁移仍关闭。
 %% dev.11 续批：主人/好友 private-social 同一可选情绪印记及原衰减、遗忘、私密域；SQLite 权威投影复用完整核验结果，原容量不变，自动发布关闭；通用反思/AI 语义衰减未接。
 %% dev.11 最新：实例独占后启动结算 episodic-startup；停机工具只准备候选，实际宿主复核才提交；自动新迁移发布仍关闭；冷快照和诊断尊重唯一权威与隐私。
@@ -480,7 +481,7 @@ ordinaryProgressiveOutcome135 --> episode
 %% dev.160: 主 Session 真实新局部补看复用逐次观看账本及本次图库引用；深层视图按真实时间范围归组。再次观看由 Life 自主选新范围或重看，不改变采样预算。存储预检与取消复用既有离线事务。
 
 %% 2.8.4: 绑定主 Session 的空闲维护独立于 Life 自主选择与记忆写入。
-mainCompact284["绑定主 Session｜宿主计量 ≥100k 时空闲原生压缩，可关闭；不改写独立记忆"]
+mainCompact284["绑定主 Session｜自动记忆未确认结算则暂缓主动压缩；否则沿原空闲/阈值准入"]
 nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史证据"]
 mainCompact284 --> nativeCompact284
 %% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor

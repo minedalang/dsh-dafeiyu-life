@@ -57,3 +57,18 @@ test('root strings and fallback JSON are bounded, parseable and retain original 
 test('production bridge, saved config and protected status projection are connected',()=>{
  const index=readFileSync(new URL('../index.js',import.meta.url),'utf8'),bridge=readFileSync(new URL('../lib/main-session-bridge.mjs',import.meta.url),'utf8'),ui=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8');assert.match(index,/mainSessionAutoCompactTokens: z\.number\(\)\.default\(100000\)/);assert.match(index,/onMaintenanceTick:\(\)=>\{if\(!instanceWork\.isClosed\(\)\)void instanceWork\.run\(\(\)=>mainSessionCompactor\.check\(\),'会话压缩检查'\)\}/);assert.match(index,/compaction:mainSessionCompactor\.status\(\)/);assert.match(index,/mainSessionCompactor\.stop\(\); mainSessionBridge\.stop\(\)/);assert.match(bridge,/if\(!timer\|\|work\.isClosed\(\)\)return;onMaintenanceTick\?\.\(\)/);assert.match(ui,/r\.config\?\.mainSessionAutoCompactTokens!==tokens/)
 })
+
+test('approved release safety: no plugin compaction with automatic memory lacking complete settlement',async()=>{
+ const f=fixture();f.tokens=400000;f.p.memorySettlementRequired=true
+ assert.equal(f.c.status().phase,'memory-unsettled');await f.c.check();assert.deepEqual(f.counts,[0,0]);assert.equal(f.c.status().lastAttemptAt,null)
+ f.p.memorySettlementRequired=false;await f.c.check();assert.equal(f.c.status().phase,'settled');assert.equal(f.counts[1],1)
+ f.p.memorySettlementRequired=true;assert.equal(f.c.status().phase,'memory-unsettled');await f.c.check();assert.equal(f.counts[1],1)
+})
+test('automatic memory enabled during async metering blocks dispatch without consuming a native attempt',async()=>{
+ const f=fixture();let done;f.measure=()=>new Promise(r=>{done=r});const work=f.c.check();f.p.memorySettlementRequired=true;done({totalTokens:400000});await work
+ assert.deepEqual(f.counts,[1,0]);assert.equal(f.c.status().phase,'memory-unsettled');assert.equal(f.c.status().lastAttemptAt,null)
+ f.p.memorySettlementRequired=false;f.measure=()=>({totalTokens:400000});await f.c.check();assert.equal(f.counts[1],1)
+})
+test('production gate uses actual automatic-memory capability and both memory switches; UI explains host boundary',()=>{
+ const index=readFileSync(new URL('../index.js',import.meta.url),'utf8'),ui=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8');assert.match(index,/cfg\.mainSessionMemoryEnabled!==false&&cfg\.mainSessionMemorySemanticEnabled!==false&&caps\?\.automaticMemory===true\)\}/);assert.match(ui,/'memory-unsettled':'[^']*DSH 自身策略不变'/)
+})

@@ -196,6 +196,11 @@ button.is-busy:after{content:"";position:absolute;right:12px;top:calc(50% - 7px)
 @media(max-width:600px){.backup-restore-dialog.action-confirm-dialog{padding:12px;max-height:94vh}.backup-preview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.backup-preview-delta{grid-template-columns:1fr 1fr}.backup-preview-delta span:first-child{grid-column:1/-1}.backup-restore-scroll{max-height:60vh}.backup-restore-footer span{width:100%}}
 .action-confirm-dialog{color:var(--ink);background:linear-gradient(145deg,var(--panel),var(--tint));border:1px solid color-mix(in srgb,var(--ui-indigo) 38%,var(--stroke));box-shadow:0 24px 80px rgba(16,29,54,.28);border-radius:20px;max-width:min(92vw,480px);width:100%;padding:24px;line-height:1.65}
 
+#episodic-migration-banner{min-width:0;margin:12px 0;padding:14px;overflow-wrap:anywhere}
+#episodic-migration-banner[hidden],#episodic-migration-banner [hidden]{display:none!important}
+#episodic-migration-banner p{margin:5px 0;font-size:13px;line-height:1.5}
+#episodic-migration-banner summary{font-size:13px;cursor:pointer}
+#episodic-migration-command{display:block;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;padding:8px;margin:8px 0;background:var(--tint);border-radius:6px}
 #master-pause-dialog{box-sizing:border-box;width:min(520px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);overflow:auto;padding:22px;background:var(--panel)}
 #master-pause-dialog .pause-head{display:flex;align-items:center;gap:12px;margin-bottom:14px}
 #master-pause-dialog .pause-head h3{margin:0;font-size:18px}
@@ -2301,6 +2306,7 @@ body{background:color-mix(in srgb,var(--page) 88%,#e6f3f9)}
 <body><main class="wrap" id="management-shell" data-platform="checking" data-platform-ready="false">
 <div class="manage-return-bar" hidden><a class="button mobile-back" href="/" aria-label="返回 DSH 主界面">← 返回 DSH 主界面</a><span class="muted">在 DSH 内打开时，请使用此按钮返回聊天；窗口 × 仅关闭或隐藏窗口。</span></div>
 <header class="top"><div><h1 id="workspace-title">🐳 大肥鱼 · DSH 生活系统</h1><p class="muted" id="workspace-description">管理中心 · 生活成长、B站探索与社交、角色设置及数据维护</p></div><div class="top-actions"><div class="settings-finder" role="search"><label for="settings-finder-input">查找设置</label><input id="settings-finder-input" type="search" placeholder="搜索设置…" autocomplete="off" aria-controls="settings-finder-results" aria-expanded="false"><div id="settings-finder-results" class="settings-finder-results" role="listbox" hidden></div></div></div><div id="runtime-controls" role="group" aria-label="运行总控" hidden><button id="runtime-master" type="button" role="switch" aria-checked="false" aria-pressed="false" disabled>🐳 大肥鱼总开关 · 未知</button><button id="runtime-pause-details" type="button" hidden>查看停止流程</button><button id="runtime-life" type="button" aria-pressed="false" disabled>自主生活 · 未知</button><button id="runtime-replies" type="button" aria-pressed="false" disabled>互动回复 · 未知</button><button id="runtime-vision" type="button" aria-pressed="false" disabled>视频感知 · 未知</button></div></header>
+<aside id="episodic-migration-banner" class="card" role="status" aria-label="人生记忆迁移" hidden><strong id="episodic-migration-title"></strong><p id="episodic-migration-description" class="muted"></p><p id="episodic-migration-counts" class="muted" hidden></p><details id="episodic-migration-help" hidden><summary>查看失败原因与停机救援</summary><p id="episodic-migration-reason" class="muted"></p><p class="muted">修复问题后重启 DSH。仍失败，请先完整退出 DSH（包括托盘），再运行只读状态检查。</p><code id="episodic-migration-command" hidden></code><button type="button" id="episodic-migration-copy" hidden>复制状态检查命令</button><span id="episodic-migration-copy-result" class="muted"></span></details></aside>
 <p id="required-semantic-warning" class="fs-warning" role="alert" hidden><span id="required-semantic-warning-text">必需本地语义模型不可用，大肥鱼总开关已暂停。请前往 AI 模型页核验模型及运行时，修复后手动开启。</span> <button type="button" data-open-tab="models">前往 AI 模型</button></p>
 <aside id="restore-reservation-banner" class="fs-warning" role="status" hidden><span id="restore-reservation-text"></span> <button type="button" id="restore-reservation-open">查看预约 / 后悔取消</button><button type="button" class="primary" id="restore-reservation-offline" hidden>打开独立恢复助手 ↗</button><button type="button" id="restore-reservation-dismiss" hidden>已知悉 · 关闭提示</button></aside>
 <details id="local-model-tasks" class="quick-config-section" hidden><summary>本地模型任务 · <span id="local-model-task-count">待检查</span></summary>
@@ -2939,8 +2945,8 @@ body{background:color-mix(in srgb,var(--page) 88%,#e6f3f9)}
 </div>
 <details id="home-compaction-settings" class="contextual-settings autonomous-only" open>
 <summary>主 Session 自动压缩 <span class="contextual-hint">宿主原生能力</span></summary>
-<p class="muted">仅在已绑定主 Session 空闲且宿主估算上下文达到阈值时调用原生压缩。不改写人生记忆，不影响其他 Session；压缩本身可能消耗模型 Token。</p>
-<div style="padding:8px 14px 14px;display:grid;gap:10px"><label class="main-session-control" for="main-session-compact-enabled"><span class="main-session-control-copy"><strong>自动压缩</strong><small>关闭后仍保留 DSH 自身的压缩策略</small></span><input class="ui-toggle" role="switch" id="main-session-compact-enabled" type="checkbox" checked></label>
+<p class="muted">未启用自动记忆时，已绑定主 Session 空闲且达到宿主估算阈值，可请求原生压缩。不改写人生记忆，不影响其他 Session；压缩可能消耗模型 Token。</p>
+<div style="padding:8px 14px 14px;display:grid;gap:10px"><label class="main-session-control" for="main-session-compact-enabled"><span class="main-session-control-copy"><strong>自动压缩</strong><small>自动记忆开启且未确认结算时暂停插件主动压缩；DSH 自身策略不变</small></span><input class="ui-toggle" role="switch" id="main-session-compact-enabled" type="checkbox" checked></label>
 <div class="fields"><div><label for="main-session-compact-tokens">自动压缩阈值</label><select id="main-session-compact-tokens"><option value="64000">64,000 Token · 低延迟优先</option><option value="100000" selected>100,000 Token · 均衡（建议）</option><option value="160000">160,000 Token · 更多上下文</option><option value="0">跟随 DSH 宿主默认策略</option></select></div></div>
 <p id="main-session-compact-status" class="muted" role="status">等待宿主计量；旧版宿主可在主 Session 手动执行 /compact。</p>
 <div class="toolbar"><button id="main-session-compact-save" class="primary" type="button">保存压缩设置</button></div></div>

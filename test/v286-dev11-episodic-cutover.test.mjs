@@ -38,7 +38,7 @@ test('journaled migration publishes actual SQLite authority only after preservin
 test('actual Python importer is tried in a fresh candidate after native failure, not a second writable authority',nativeOnly,t=>{
  const {root,file,original}=fixture(t),pythonExecutable=process.env.PYTHON||'python'
  const result=migrateEpisodicAuthority({...options(root),pythonExecutable},{buildCandidate:(snapshot,scratch,opts)=>buildEpisodicMigrationCandidate(snapshot,scratch,opts,{probeNative(_source,path){writeFileSync(path,'incomplete native candidate');throw Error('native import failure')}})})
- assert.equal(result.published,true);assert.equal(result.backend,'python:sqlite3');assert.deepEqual(readAuthoritativeEpisodicSnapshot(file).snapshot,JSON.parse(original))
+ assert.equal(result.published,true);assert.equal(result.backend,'python:sqlite3');assert.equal(result.primaryFailed,true);assert.deepEqual(readAuthoritativeEpisodicSnapshot(file).snapshot,JSON.parse(original))
 })
 test('both importers failing or candidate runtime unavailable leaves the original usable, without a publication journal',t=>{
  const {root,file,db,journal,original}=fixture(t)

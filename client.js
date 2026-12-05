@@ -254,6 +254,11 @@ window.__ModuleLoader__.load({
     [data-bd-page][data-bd-wide]{max-width:none;width:100%;}
     [data-bd-page][data-bd-wide] [data-bd-list]{grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;}
 [data-bd-sec]{display:flex;flex-direction:column;gap:8px;}
+[data-bd-memory-migration]{display:grid;gap:8px;padding:12px;border:1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.24));border-radius:10px;background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.045));margin-top:12px;min-width:0;overflow-wrap:anywhere}
+[data-bd-memory-migration] strong{font-size:14px;line-height:1.45}
+[data-bd-memory-migration] code{display:block;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;padding:8px;border-radius:6px;background:var(--dsw-alias-bg-layer-1,rgba(127,127,127,.07))}
+[data-bd-memory-migration] summary{cursor:pointer;font-size:12px}
+[data-bd-memory-migration] [data-bd-note]{font-size:12px;line-height:1.65;color:var(--dsw-alias-label-secondary,inherit)}
 [data-bd-pause]{display:grid;gap:12px;padding:14px;border:1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.24));border-radius:12px;background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.045));min-width:0}
 [data-bd-pause-head]{display:flex;align-items:center;gap:10px;min-width:0}
 [data-bd-pause-symbol]{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:50%;background:rgba(127,127,127,.13);font-size:17px;font-weight:700}
@@ -437,6 +442,8 @@ window.__ModuleLoader__.load({
 [data-bd-announcement-check] button{font-size:11px;font-weight:500;color:var(--dsw-alias-label-secondary,inherit);background:transparent;border:1px solid rgba(127,127,127,.22);border-radius:6px;padding:3px 8px;cursor:pointer;}
 [data-bd-announcement-check] button:focus-visible{outline:2px solid #547ecc;outline-offset:2px;}
 [data-bd-announcement-check] button:disabled{opacity:.65;cursor:default;}
+[data-bd-announcement-check] [data-bd-note],[data-bd-developer-announcements] [data-bd-note]{font-size:12px;line-height:1.65;color:var(--dsw-alias-label-secondary,inherit);overflow-wrap:anywhere;min-width:0;}
+[data-bd-announcement-check] [data-bd-note]{flex-basis:100%;}
 
 @media(max-width:600px){[data-bd-sec]{padding:11px 12px;}}
 
@@ -479,6 +486,22 @@ window.__ModuleLoader__.load({
           return h('div',{key:row.label,'data-bd-pause-row':'','data-state':state},h('span',null,row.label,Array.isArray(row.details)&&row.details.length?h('small',{'data-bd-pause-detail':''},row.details.map(x=>x.label+' · '+x.active+' 项').join(' / ')):null),h('span',{'data-bd-pause-state':''},state==='unknown'?'状态未知':state==='active'?'等待结束 · '+row.active+' 项':'无在途任务'))
         })):null,
         h('div',{'data-bd-note':''},'仅观测已接入的插件任务；计数可能重叠，不代表 DSH 所有任务均已停止。状态自动刷新。'))
+    }
+
+    function EpisodicMigrationStatus({receipt,unavailable=false}) {
+      const [copied,setCopied]=React.useState('')
+      React.useEffect(()=>{setCopied('')},[receipt?.command,receipt?.state])
+      if(!receipt||!['migrated','legacy-retained','ready','blocked'].includes(receipt.state))return null
+      const failed=['legacy-retained','blocked'].includes(receipt.state)
+      const counts=receipt.state==='migrated'&&Number.isSafeInteger(receipt.verifiedEpisodes)&&Number.isSafeInteger(receipt.verifiedPackedRows)
+      const copy=async()=>{try{await navigator.clipboard.writeText(receipt.command);setCopied('已复制')}catch{setCopied('复制失败，请手动选择命令')}}
+      return h('section',{'data-bd-memory-migration':'','data-state':receipt.state,'aria-label':'人生记忆迁移',role:'status'},
+        h('strong',null,unavailable?'记忆迁移状态暂时无法确认':receipt.title),
+        h('div',{'data-bd-note':''},unavailable?'等待重新连接 DSH；请勿删除或覆盖记忆文件。':receipt.description),
+        !unavailable&&counts?h('div',{'data-bd-note':''},`切换时核验：${receipt.verifiedEpisodes} 条经历 · ${receipt.verifiedPackedRows} 条存储记录${receipt.backend==='python:sqlite3'?' · Python 备用导入':receipt.backend==='node:sqlite'?' · Node SQLite':''}`):null,
+        !unavailable&&failed?h('details',null,h('summary',null,'查看失败原因与停机救援'),
+          h('div',{'data-bd-note':''},receipt.reason),h('div',{'data-bd-note':''},receipt.state==='blocked'?'请勿清空资料或反复重启。先完整退出 DSH（包括托盘），运行只读状态检查。':'修复问题后重启 DSH。仍失败，请先完整退出 DSH（包括托盘），再运行只读状态检查。'),
+          receipt.command?h('div',null,h('code',null,receipt.command),h('button',{type:'button','data-bd-btn':'',onClick:copy},'复制状态检查命令'),h('span',{'data-bd-note':''},copied)):h('div',{'data-bd-note':''},'在插件目录执行 tools/migrate-memory.mjs --help，按实际数据目录使用维护工具。')):null)
     }
 
     function ToggleRow({ label, note, on, onChange, disabled }) {
@@ -588,7 +611,7 @@ window.__ModuleLoader__.load({
         const d=data.diagnostics,f=d?.failure
         if(data.state!=='fresh'){
           const reason=f?.kind==='timeout'?'连接 GitHub 超时':f?.kind==='http'?'GitHub 返回 HTTP '+(f.status??'未知'):f?.kind==='document'?'公告文件读取或格式校验失败':f?.kind==='invalid-version'?'运行版本无法识别':f?.kind==='stopped'?'插件正在停止':f?.kind==='network'?'无法连接 GitHub':'公告暂时不可用'
-          return reason+'。'+(d?.version?'运行版本：'+d.version+'。':'')
+          return reason+'。'+(d?.version?'运行版本：'+d.version+'。':'')+(['network','timeout','http'].includes(f?.kind)?' 公告源暂不可达，不影响插件运行、记忆迁移或独立更新；无需专门配置代理。可稍后重试，或通过 DSHMarket、项目社区获取发布与停机升级说明。'+(data.state==='stale'?' 当前仅显示本次运行中最近成功获取且未过期的公告。':''):'')
         }
         if(rows.length)return '已获取 '+rows.length+' 条适用公告。'
         if(d?.total===0)return '已连接 GitHub，当前没有开发者公告。'
@@ -1307,6 +1330,9 @@ window.__ModuleLoader__.load({
         await patch({ keywords: list, clear: list.length ? [] : ['keywords'] }, '主人额外关注词')
       }
 
+      if(st?.episodicBlocked===true){
+        return h('div',{'data-bd-page':'','data-bd-sec':'',ref:announcementPageRef},h(EpisodicMigrationStatus,{receipt:st.episodicMigration,unavailable:fails>0}),h(DeveloperAnnouncements,{pageRef:announcementPageRef}))
+      }
       if (st?.instanceBlocked === true) {
         return h('div',{'data-bd-page':'','data-bd-sec':'',ref:announcementPageRef,role:'status','aria-live':'polite'},
           h('div',{'data-bd-msg':'',style:{padding:'16px',borderRadius:'12px',color:'var(--dsw-alias-label-primary,inherit)',fontSize:'14px',lineHeight:1.65,wordBreak:'normal',overflowWrap:'anywhere'}},
@@ -1377,6 +1403,7 @@ window.__ModuleLoader__.load({
                   width:'11px',height:'11px',borderRadius:'50%',background:'#e53935',boxShadow:'0 0 0 2px white'}}):null),
               h('button',{type:'button','data-bd-btn':'','data-primary':'',disabled:manageOpening,onClick:()=>onOpenManage(setupTab,setupAnchor)},manageOpening?'正在打开…':'打开管理中心 ↗'))),
           upgradePanel(),
+          h(EpisodicMigrationStatus,{receipt:st.episodicMigration,unavailable:fails>0}),
           h(DeveloperAnnouncements,{pageRef:announcementPageRef}),
           browserRecovery(),
           needsSetup?h('div',{'data-bd-note':'','role':'status'},window.location?.protocol==='dsh-app:'?'首次使用：点击打开管理中心，按所需能力完成逐步配置。仅用本地记忆无需 B站登录；平台功能须完成账号与模型验证。登录遇到问题时，展开浏览器授权与故障恢复。':'首次使用：请在管理中心按所需能力完成配置。平台功能须完成 B站账号与 Headless 模型验证；本地记忆不要求 B站登录。'):null,
