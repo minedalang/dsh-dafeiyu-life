@@ -19,6 +19,20 @@
 
 `-PythonTests` 仅限 regression，必须是 `test/` 下真实根目录文件名；拒绝不存在的文件、通配符及路径，不因 `Ran 0 tests` 的文件名错误而误判通过。Node 覆盖不按影响报告自动缩减。四项关键 Python 文件仍使用既有前置及末尾运行次序；重复选择前置文件不会再次运行。回归模式不是正式放行；Windows 普通及管理员 full、PR/main 和 Tag CI 仍为双全量。云端仅执行相关定向测试。
 
+## 2.8.6-dev.13 · 受限账号期间的离线社交验收
+
+在源码根目录执行下列定向测试，不需要启动 DSH、扫码或访问真实 B站，不使用真实账号目录，也不调用收费模型。测试使用独立临时目录、合成来信、虚拟时间、合成回执和受控注入的推送快照；用真实通知调度器、私信引擎、原事务门禁与健康状态投影验证相应行为。评论这里只验证调度派发，不是完整评论执行器；不是产品级模拟模式，也不是实际投递证明。
+
+```powershell
+node --test test/dev13-local-websocket.test.mjs test/dev13-social-offline-integration.test.mjs test/rc5-dm-offline-simulation.test.mjs test/message-burst.test.mjs test/v281-rc-notification-sentinel-scheduler.test.mjs test/v281-rc-notification-sentinel-health.test.mjs test/v271-dev3-three-phase-execution.test.mjs test/v271-dev4-life-agent-phase6ijk-send-transactions.test.mjs
+python -m unittest discover -s test -p test_v271_three_phase_outbound_gate.py
+npm run check:test-governance
+```
+
+`test/dev13-local-websocket.test.mjs` 使用 Node 22 自带 WebSocket 客户端和仅绑定 `127.0.0.1` 随机端口的测试服务，传输自定义合成计数 JSON；真实本地握手、文本帧、断线，夹具驱动恢复连接，HTTP 降级仍为合成计数回调。覆盖断线期间新消息补收、恢复后去重、明确拒绝不降级。不复刻 B站私有协议或认证，不测试生产自动重连/心跳；运行机器需允许本地回环监听。
+
+Node 跨语言门禁测试使用自身的 Python 查找路径；若不可用应先配置测试环境，不得跳过门禁冒充通过。Python 使用可用的 Python 3；此专项无需真实 SDK 登录或网络连接。测试临时数据不会导入实际记忆，真实账号仍须遵守平台限制。预计解封日期不是恢复证据；真实平台验收仅在官方确认恢复及相应权限允许时进行，不自动补发积压消息。Windows/DSH 宿主、完整评论引擎及真实管理页面仍须单独验收。
+
 # 2.8.4 发布测试入口（历史）
 
 现行 [功能/用例清单](release/2.8.4-release-checklist.md) 与 [发布命令](release/2.8.4-publish-commands.md) 优先。全量原生发现根目录测试，catalog 仅保留既有保护和历史审计；云端仅运行定向回归，Windows 普通及管理员 full 是发布门禁。真实短时验收按用例执行，不把长期自然联想数量当成强制成功指标；长周期稳定性仍可另行观察。日常开发无需登记、Hook 或专用安装器，参见 [开发与发布流程](development-workflow.md)。以下为 2.8.0 历史治理说明。
@@ -61,3 +75,14 @@ PowerShell 可运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\run-
 ## 当前尚未解决的事项
 
 原 Windows 完整日志存在旧版本锁定断言、旧管理界面字符串、主 Session 工具契约、跨平台符号链接权限与 Python 回执模拟接口等混合失败。此次修复了可复现的测试夹具、清理顺序与运行入口；**不声称所有旧版业务断言已修复**。完整审计仍应针对各个 `not ok` 分类修复，尤其账号隔离、Life 唤醒、跨进程锁、外发回执和不可重放行为。
+
+## dev.13 第六阶段：设置回读和已知私信限制
+
+在源码根目录使用 Node 22，执行以下离线定向测试（PowerShell 同样适用）：
+
+```powershell
+node --test test/v271-dev9-config-host-mirror.test.mjs test/v271-dev41-video-agent-configurable-interval.test.mjs test/v280-management-settings-final-contract.test.mjs test/dm-autoreply.test.mjs test/dev13-local-websocket.test.mjs test/dev13-social-offline-integration.test.mjs test/rc5-dm-offline-simulation.test.mjs
+python -m unittest discover -s test -p test_v271_three_phase_outbound_gate.py
+```
+
+覆盖真实设置保存/回读/磁盘、宿主镜像故障及版本化 Life 设置入口，已确认限制在模型调用前阻止私信回复、保留来信历史且不重放，以及本地 WebSocket 与模拟 HTTP 切换。使用临时数据和模拟适配器，不要求真实账号解封；不是完整 DSH 产品模拟入口。真实平台禁止的操作不得用于验收。

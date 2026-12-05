@@ -9,7 +9,7 @@ const minute=60_000
 const dmCounts=(followUnread=0)=>({followUnread,unfollowUnread:0,dustbinUnread:0,unfollowPushUnread:0,dustbinPushUnread:0,bizFollowUnread:0,bizUnfollowUnread:0,customUnread:0})
 const socialCounts=(replyCount=0,atCount=0,likeCount=0)=>({mode:'split',replyCount,atCount,replyAtTotal:replyCount+atCount,likeCount})
 const wait=()=>new Promise(resolve=>setTimeout(resolve,12))
-function fixture({dmUnread=dmCounts(),socialUnread=socialCounts()}={}){
+function fixture({dmUnread=dmCounts(),socialUnread=socialCounts(),notificationSource,getAccountGeneration=()=>0}={}){
   const dir=mkdtempSync(join(tmpdir(),'bili-sentinel-scheduler-'));let now=1_800_000_000_000
   const counts=new Map(),lastReadAtByKind={}
   const budget={
@@ -30,7 +30,7 @@ function fixture({dmUnread=dmCounts(),socialUnread=socialCounts()}={}){
     status(){return {fast:{enabled:true,activeCount:0,nextIntervalSeconds:60,baseIntervalSeconds:60,checks:0}}},
   }
   const comments={async poll(options={}){commentCalls.push({...options});if(options.notifications)budget.record('mcp:bili_received_replies');if(options.mentions)budget.record('mcp:bili_received_at_and_likes');return {sent:0,failed:0,ignored:0}}}
-  const scheduler=createInteractionScheduler({dm,comments,readBudget:budget,dataDir:dir,getAccountTag:()=> '0123456789abcdef',
+  const scheduler=createInteractionScheduler({dm,comments,readBudget:budget,dataDir:dir,getAccountTag:()=> '0123456789abcdef',getAccountGeneration,notificationSource,
     readPrivateUnread:async()=>{budget.record('dm-unread');return structuredClone(dmValue)},
     readSocialUnread:async()=>{budget.record('social-unread');return structuredClone(socialValue)},
     getConfig:()=>({masterEnabled:true,dmWatch:true,commentWatchReplies:true,commentAtEnabled:true,
@@ -185,4 +185,69 @@ test('owner-only discovery waits for ordinary baseline and dispatches separately
  try{scheduler.start();await wait();assert.deepEqual(calls,[{}]);time+=150_000;await scheduler.tick();assert.deepEqual(calls.at(-1),{fastUid:'12345',ownerPriority:true});assert.equal(unreadCalls,1);assert.equal(scheduler.status().checks.dmOwner.lastResult,'completed');
  blocked=true;time+=150_000;await scheduler.tick();assert.equal(calls.length,2);blocked=false;ownerReady=false;await scheduler.tick();assert.equal(unreadCalls,2);
  }finally{scheduler.stop();rmSync(dir,{recursive:true,force:true})}
+})
+
+test('有待处理的统一私信同步时不叠加主人或活跃详情请求',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'shared-discovery-'));let t=1_800_000_000_000, unread=0,listFloor=0;const calls=[];
+ const scheduler=createInteractionScheduler({dataDir:dir,getAccountTag:()=> '0123456789abcdef',now:()=>t,
+  getConfig:()=>({masterEnabled:true,dmWatch:true,dmOwnerPollEnabled:true,dmActivePollEnabled:true}),
+  readPrivateUnread:async()=>dmCounts(unread),readBudget:{status:()=>({blocked:false,dmListNextAt:listFloor})},
+  dm:{poll:async(args={})=>{calls.push(args);return {ok:true}},pollOwner:async uid=>{calls.push({owner:uid});return {ok:true}},nextOwnerUid:()=> '12345',nextFastUid:()=> '34567'},
+  comments:{poll:async()=>({})},logger:{error(){}}})
+ try{scheduler.start();await wait();assert.deepEqual(calls,[{}]);
+  unread=1;t+=5*minute;listFloor=t+minute;await scheduler.tick();assert.deepEqual(calls,[{}]);assert.equal(scheduler.status().sentinels.private.pending,true);
+  t+=minute;await scheduler.tick();assert.deepEqual(calls,[{},{}]);assert.equal(scheduler.status().sentinels.private.pending,false);
+  await scheduler.tick();assert.deepEqual(calls.at(-1),{owner:'12345'});
+ }finally{await scheduler.closeAndWait();rmSync(dir,{recursive:true,force:true})}
+})
+
+test('评论详情在途时切换账号不结算新账号的待核对状态',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'social-account-switch-'));let scope='0123456789abcdef',t=1_800_000_000_000, finish,entered=false;
+ const gate=new Promise(resolve=>{finish=resolve});
+ const scheduler=createInteractionScheduler({dataDir:dir,getAccountTag:()=>scope,now:()=>t,
+  getConfig:()=>({masterEnabled:true,commentWatchReplies:true,commentAtEnabled:true}),
+  readSocialUnread:async()=>socialCounts(1),dm:{poll:async()=>({})},comments:{poll:async()=>{entered=true;return gate}},logger:{error(){}}})
+ try{scheduler.start();await wait();assert.equal(entered,true);scope='fedcba9876543210';finish({ok:true});await wait();
+  assert.equal(scheduler.status().sentinels.interaction.bootstrapped.replies,false);
+  assert.equal(scheduler.status().sentinels.interaction.bootstrapped.mentions,false);
+  scope='0123456789abcdef';assert.deepEqual(scheduler.status().sentinels.interaction.pendingCategories,['replies','mentions']);
+ }finally{finish({ok:true});await scheduler.closeAndWait();rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('dev13 trusted push snapshots use the original inbox, do not stack HTTP sentinel or fast reads; explicit HTTP fallback retains the existing floor',async()=>{
+ let mode='push',dmSnapshot=dmCounts(),socialSnapshot=socialCounts()
+ const f=fixture({notificationSource:({tag,generation})=>{
+   const source={accountTag:tag,generation,dm:{mode,snapshot:dmSnapshot},social:{mode,snapshot:socialSnapshot}}
+   dmSnapshot=socialSnapshot=null;return source
+ }})
+ try{f.scheduler.start();await wait();assert.equal(f.dmCalls.length,1);assert.equal(f.commentCalls.length,1)
+   assert.equal(f.budget.status().lastReadAtByKind['dm-unread'],undefined)
+   assert.equal(f.budget.status().lastReadAtByKind['social-unread'],undefined)
+   f.setFast('123456');await f.scheduler.tick();assert.equal(f.dmCalls.length,1)
+   f.advance(5*minute);dmSnapshot=dmCounts(1);socialSnapshot=socialCounts(0,1,0)
+   await f.scheduler.tick();assert.equal(f.dmCalls.length,2);assert.equal(f.commentCalls.length,2)
+   assert.deepEqual(f.commentCalls.at(-1),{notifications:false,mentions:true,top:false})
+   mode='http';await f.scheduler.tick();assert.equal(f.budget.status().lastReadAtByKind['dm-unread'],undefined)
+   f.advance(5*minute);await f.scheduler.tick();assert.ok(f.budget.status().lastReadAtByKind['dm-unread'])
+   f.advance(15_001);await f.scheduler.tick();assert.ok(f.budget.status().lastReadAtByKind['social-unread'])
+ }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+test('dev13 push denial never falls back to HTTP, and stale generation cannot inject snapshots',async()=>{
+ let state='blocked',generation=1,reportedGeneration=1
+ const f=fixture({getAccountGeneration:()=>generation,notificationSource:({tag})=>({accountTag:tag,generation:reportedGeneration,dm:{mode:state,snapshot:dmCounts(1)},social:{mode:state,snapshot:socialCounts(1)}})})
+ try{f.setFast('123456');f.scheduler.start();await wait();assert.equal(f.dmCalls.length,0);assert.equal(f.commentCalls.length,0);assert.deepEqual(f.budget.status().byKind,[])
+   generation=2;state='push';await f.scheduler.tick();assert.equal(f.dmCalls.length,0);assert.equal(f.commentCalls.length,0)
+   reportedGeneration=2;await f.scheduler.tick();assert.equal(f.dmCalls.length,1);assert.equal(f.commentCalls.length,1)
+ }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+test('dev13 stale sentinel completion after same account rebind does not settle fresh generation',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'sentinel-generation-'));let generation=1,finish,entered=false
+ const scheduler=createInteractionScheduler({dataDir:dir,getAccountTag:()=> '0123456789abcdef',getAccountGeneration:()=>generation,
+  now:()=>1_800_000_000_000,getConfig:()=>({masterEnabled:true,dmWatch:true,dmActivePollEnabled:false}),logger:{error(){}},
+  dm:{poll:async()=>{throw Error('unexpected detail')}},comments:{},readPrivateUnread:()=>{entered=true;return new Promise(r=>{finish=r})}})
+ try{scheduler.start();await wait();assert.ok(entered);generation=3;finish(dmCounts(2));await wait();assert.equal(scheduler.status().sentinels.private.unread,null)}
+ finally{await scheduler.closeAndWait();rmSync(dir,{recursive:true,force:true})}
 })

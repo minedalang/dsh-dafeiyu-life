@@ -8,7 +8,8 @@ import os
 import subprocess
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'vendor'/'bilibili-mcp'))
-from outbound_action_gate import outbound_reservation, OutboundHeld, outbound_status
+from outbound_action_gate import outbound_reservation, OutboundHeld, outbound_status, dm_restriction_status, record_dm_restriction
+from read_action_gate import _account_scope
 
 
 class ThreePhaseOutboundSafety(unittest.TestCase):
@@ -20,6 +21,28 @@ class ThreePhaseOutboundSafety(unittest.TestCase):
 
     def tearDown(self):
         self.temp.cleanup()
+
+    def test_explicit_dm_ban_persists_for_same_account_not_other_channels(self):
+        scope = _account_scope(self.home)
+        notice = '您的账号因多次违反社区规范，私信功能已被禁止使用，预计2026年12月11日20:00恢复私信功能。'
+        self.assertIsNone(record_dm_restriction(self.home, scope, {'code':137014,'message':'原因未明'}))
+        self.assertIsNone(record_dm_restriction(self.home, scope, {'code':0,'message':notice}))
+        self.assertIsNone(dm_restriction_status(self.home))
+        row = record_dm_restriction(self.home, scope, {'code':137014,'message':notice})
+        self.assertEqual(row['estimatedRecoveryAt'],1796990400000)
+        self.assertEqual(row['reason'],'platform-explicit-dm-ban')
+        with patch('outbound_action_gate.time.time',return_value=1900000000):
+            with self.assertRaisesRegex(OutboundHeld,'平台已明确限制'):
+                with outbound_reservation('dm','556677','new message',home=self.home):self.fail('must not send')
+        with outbound_reservation('comment','BV1abcde1234:0:0','allowed comment',home=self.home) as claim:claim.confirm('100')
+        (self.home/'account-binding.json').write_text(json.dumps({'activeUid':'12345','generation':2}))
+        (self.home/'bili_credential.json').write_text(json.dumps({'dedeuserid':'12345','sessdata':'renewed-token'}))
+        self.assertEqual(dm_restriction_status(self.home),row)
+        (self.home/'account-binding.json').write_text(json.dumps({'activeUid':'99999','generation':3}))
+        (self.home/'bili_credential.json').write_text(json.dumps({'dedeuserid':'99999','sessdata':'other-token'}))
+        self.assertIsNone(dm_restriction_status(self.home))
+        self.assertNotIn(notice,json.dumps(row,ensure_ascii=False))
+        self.assertNotIn('12345',json.dumps(row,ensure_ascii=False))
 
     def test_confirmed_delivery_blocks_same_day_duplicate_and_redacts_secrets(self):
         with outbound_reservation('dm','556677','private-body-secret',home=self.home) as action:
@@ -151,7 +174,7 @@ class DmTransportReceiptSafety(unittest.TestCase):
         replies=[{'code':0,'data':{'msg_key':'12345'}},{'code':0,'data':{'msg_key':'invalid'}},{'code':-509},TimeoutError('private error'),ResponseCodeException('private platform text'),ResponseCodeException('private preflight text')];sent=[]
         class Client:
             async def request(self, method, url, **kwargs):
-                return SimpleNamespace(status_code=200,raw=json.dumps({'code':getattr(self,'platform_code',0),'message':'private platform prose'}).encode())
+                return SimpleNamespace(status_code=200,raw=json.dumps({'code':getattr(self,'platform_code',0),'message':getattr(self,'platform_message','private platform prose')}).encode())
         client=Client()
 
         async def send_msg(**kwargs):
@@ -167,7 +190,7 @@ class DmTransportReceiptSafety(unittest.TestCase):
                 'csrf':'secret-csrf','csrf_token':'secret-csrf','msg[timestamp]':'123','msg[dev_id]':'secret-device'},params={'w_rid':'secret-signature','wts':'123'})
             if isinstance(raw,Exception): raise raw
             return raw
-        env={'json':json,'os':os,'re':re,'Path':Path,'_guard':lambda name:None,'get_cred':lambda:SimpleNamespace(dedeuserid='12345',bili_jct='secret-csrf',sessdata='secret-cookie',buvid3='secret-device'),'_DUTY_HOME':self.home,'outbound_reservation':outbound_reservation,'session':SimpleNamespace(EventType=SimpleNamespace(TEXT=1),send_msg=send_msg),'inspect':inspect,'urllib':urllib,'wraps':wraps,'_DM_WIRE_SCOPE':ContextVar('test-wire',default=None)}
+        env={'json':json,'os':os,'re':re,'Path':Path,'_guard':lambda name:None,'get_cred':lambda:SimpleNamespace(dedeuserid='12345',bili_jct='secret-csrf',sessdata='secret-cookie',buvid3='secret-device'),'_DUTY_HOME':self.home,'outbound_reservation':outbound_reservation,'record_dm_restriction':record_dm_restriction,'_account_scope':_account_scope,'session':SimpleNamespace(EventType=SimpleNamespace(TEXT=1),send_msg=send_msg),'inspect':inspect,'urllib':urllib,'wraps':wraps,'_DM_WIRE_SCOPE':ContextVar('test-wire',default=None)}
         exec(compile(ast.Module(body=funcs,type_ignores=[]),'production-text-adapter','exec'),env)
         with patch.dict(os.environ,{'BILI_MCP_TOOLS':''}), patch.dict(sys.modules,{'bilibili_api':SimpleNamespace(get_client=lambda:client)}):
             invoke=lambda uid:json.loads(asyncio.run(env['bili_send_message'](uid,'test message')))
@@ -217,5 +240,15 @@ class DmTransportReceiptSafety(unittest.TestCase):
             self.assertEqual(diag['post_count'],2)
             self.assertEqual(diag['wire'],'form-unavailable')
             self.assertNotIn('receiver_matches',diag)
+            self.assertIsNone(dm_restriction_status(self.home))
+            # Actual observed POST carries the explicit notice; code alone above did not ban.
+            replies.append(ResponseCodeException('platform refusal'))
+            client.platform_message='您的账号因多次违反社区规范，私信功能已被禁止使用，预计2026年12月11日20:00恢复私信功能。'
+            blocked=invoke(556683)
+            self.assertTrue(blocked['send_diagnostic']['platform_dm_restricted'])
+            self.assertEqual(dm_restriction_status(self.home)['platformCode'],137014)
+            self.assertEqual(invoke(556684)['error_type'],'OutboundHeld')
+            self.assertEqual(len(sent),7)
+
 
 if __name__=='__main__': unittest.main()

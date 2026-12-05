@@ -279,3 +279,14 @@ test('dev130 scope revoked during receipt settlement cannot deliver old-account 
  const r=await runManual({actor},turn,async(tool,args,{beforeDispatch})=>{assert.ok(beforeDispatch(tool,args));return goodManualReceipt()})
  assert.equal(r.ok,false);assert.equal(r.receiptStatus,'verified');assert.equal(r.no_retry,true);assert.equal(r.bvid,undefined);assert.equal(receipts,1)
 })
+
+
+test('dev13 natural owner DM reference receives trusted identity without bypassing the semantic decision',async t=>{
+ const {executeMainSessionOwnerWrite}=await import('../lib/life-agent-read-runtime.mjs')
+ for(const matches of [true,false]){
+   const x=fixture(t,{response:p=>{assert.match(p,/当前已核验的主人 B 站身份/);assert.match(p,/"uid":"42"/);return ownerDecision('act',matches)}})
+   const turn=manualTurn();turn.writeRequest='给我发条私信，内容你定';let sends=0
+   const result=await executeMainSessionOwnerWrite({willingness:x.actor,ownerTurn:turn,isCurrent:turn,boundOwnerUid:'42',tool:'bili_send_message_manual',args:{receiver_uid:42,text:'测试消息',confirm:true},dispatch:async(tool,args,{beforeDispatch})=>{assert.ok(beforeDispatch(tool,args));sends++;return {ok:true,receiver_uid:42,receipt:{success:true}}}})
+   assert.equal(result.ok,matches);assert.equal(sends,Number(matches));assert.equal(x.calls(),1)
+ }
+})

@@ -185,3 +185,13 @@ test('RC4 real DM inbox provides every original source timestamp; independent ow
  await engine.poll();now+=5000;normal=[msg(2,now-1000)];assert.equal((await engine.poll()).sent,1);assert.equal(writes,1);
  assert.equal(txn.inspect().channels.dm.uncertain,1);assert.equal((await txn.execute({channel:'dm',eventKey:'legacy-unknown'},async()=>{writes++;return {ok:true,receiptId:'duplicate'}})).ok,false);assert.equal(writes,1);
 })
+
+test('host platform restriction before transaction is local deferral, not uncertain delivery',async t=>{
+ const d=dirFor(t);let normal=[],calls=0;const old=msg(1,T-1000)
+ const e=createDmAutoReply({dataDir:d,selfUid:ME,now:()=>T,getConfig:conf,fetchIncoming:async()=>normal,
+  generateReply:async()=>({action:'reply',messages:['draft','second']}),
+  send:async()=>{calls++;return {ok:false,notAttempted:true,no_retry:true,localPreflight:'platform-capability',reason:'platform-dm-send-restricted'}},logger:{warn(){},error(){}}})
+ await e.poll();normal=[old];const r=await e.poll();assert.equal(r.sent,0);assert.equal(calls,1)
+ assert.equal(state(d).people[OWNER].lastInboundOutcome.status,'send-blocked');assert.deepEqual(state(d).people[OWNER].seen,[])
+ assert.equal(inbox(d).rows[0].status,'technical-deferred')
+})

@@ -131,3 +131,14 @@ test('soft DM preference never overrides an already-approved video proof or huma
  life.receipt(videoProof.proof,{status:'not-sent'})
  assert.equal(life.inspectSocialReadiness().ok,true)
 })
+
+
+test('dev13 DM detail coalescer never shares an old request after same-account rebinding',async()=>{
+ let generation=1,finish,calls=0
+ const single=createDmDetailSingleflight({getAccountTag:()=>TAG,getAccountGeneration:()=>generation})
+ const first=single.read({uid:'221'},()=>{calls++;return new Promise(r=>{finish=r})})
+ const failed=assert.rejects(first,/account changed/)
+ await Promise.resolve();generation=3
+ const fresh=single.read({uid:'221'},async()=>{calls++;return ['new']})
+ assert.deepEqual(await fresh,['new']);finish(['old']);await failed;assert.equal(calls,2)
+})

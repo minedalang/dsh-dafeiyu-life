@@ -217,7 +217,7 @@ test('owner priority cannot establish DM baseline, and protected reads defer wit
 
 test('owner priority read cannot overtake an unseen historic stop boundary',async()=>mk(async dataDir=>{
  let clock=t0,inbox=[],sent=0;
- const cfg={enabled:true,ownerUid:person,whitelist:[person],dmOwnerPollEnabled:true};
+ const cfg={enabled:true,ownerUid:person,whitelist:[person],dmOwnerPollEnabled:true,dmOwnerPollSeconds:120};
  const engine=createDmAutoReply({dataDir,getConfig:()=>cfg,selfUid:'999',now:()=>clock,fetchIncoming:async()=>inbox,send:async()=>{sent++;return {ok:true,receiptId:'unexpected'}},generateReply:async()=>({action:'reply',messages:['回答']}),logger:{warn(){},error(){}}});
  await engine.poll();assert.equal(engine.status().ownerPriority.idleSeconds,120);assert.equal(engine.status().ownerPriority.activeSeconds,30);clock+=50_000;assert.equal(engine.nextOwnerUid(),'','status must not initialize priority discovery');clock+=119_999;assert.equal(engine.nextOwnerUid(),'');clock++;
  inbox=[{...input('old-stop','不要再给我发私信'),timestampMs:t0-1000},{...input('new','新消息'),timestampMs:clock}];

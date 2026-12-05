@@ -411,3 +411,22 @@ test('DM SDK wire evidence retains only typed fields; it cannot alter delivery o
  assert.equal(dmSendWireDiagnostic({send_diagnostic:{wire:'SECRET',sdk_version:'SECRET',post_count:'SECRET',receiver_matches:'SECRET'}}),'')
  assert.equal(dmSendWireDiagnostic({}), '')
 })
+
+
+test('dev13 actual POST error evidence cannot be inferred from SDK exception or leak platform prose',async()=>{
+ const {dmSendFailureEvidence}=await import('../lib/dm-send-receipt.mjs')
+ const r={success:false,platform_code:137014,error:'PRIVATE_BODY',send_diagnostic:{post_count:1,response_platform_code:137014,response_message_present:true}}
+ assert.deepEqual(dmSendFailureEvidence(r),{source:'dm-post',platformCode:137014,messagePresent:true})
+ for(const row of [{...r,success:true},{...r,platform_code:-509},{...r,send_diagnostic:{post_count:0}},{...r,send_diagnostic:{...r.send_diagnostic,post_count:2}}])assert.equal(dmSendFailureEvidence(row),null)
+})
+
+test('dev13 /fishforce owner write receives identity context but preserves scope verifier',async t=>{
+ const home=mkdtempSync(join(tmpdir(),'dev13-work-identity-'));t.after(()=>rmSync(home,{recursive:true,force:true}))
+ let answer=false,calls=0,dispatches=0
+ const actor=createLifeWillingness({dataDir:home,getAccountTag:()=> 'c'.repeat(16),getContext:()=>({}),invokeModel:async prompt=>{
+   calls++;assert.match(prompt,/当前已核验的主人 B 站身份/);assert.match(prompt,/"uid":"42"/);return JSON.stringify({matches:answer})
+ }})
+ const ownerTurn=Object.assign(()=>true,{mode:'work',writeRequest:'给我的私信发一条测试消息，内容你定',workEvidence:()=>[],claimWrite:()=>true,settleWrite:()=>{}})
+ const run=()=>executeMainSessionOwnerWrite({willingness:actor,ownerTurn,isCurrent:()=>true,boundOwnerUid:'42',tool:'bili_send_message_manual',args:{receiver_uid:42,text:'测试',confirm:true},dispatch:async(tool,args,{beforeDispatch})=>{assert.ok(beforeDispatch(tool,args));dispatches++;return {ok:true,receiver_uid:42,receipt:{success:true}}}})
+ assert.equal((await run()).ok,false);assert.equal(dispatches,0);answer=true;assert.equal((await run()).ok,true);assert.equal(dispatches,1);assert.equal(calls,2)
+})

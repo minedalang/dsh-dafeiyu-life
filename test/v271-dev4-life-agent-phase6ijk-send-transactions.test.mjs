@@ -157,3 +157,14 @@ test('自动代际拒绝不占用发送事务；在途未知仍冻结，已确�
   assert.equal((await tx.execute({channel:'dm',eventKey:key+'-unknown'},send)).reason,'social-send-already-reserved')
   assert.equal(calls,0)
 })
+
+test('dev13 observed POST failure evidence persists with original unresolved transaction and cannot release replay barrier',async t=>{
+ const x=setup(t);let calls=0
+ const send=async()=>{calls++;return {ok:false,failureEvidence:{source:'dm-post',platformCode:137014,messagePresent:true,raw:'SECRET_BODY'}}}
+ const first=await x.make().execute({channel:'dm',eventKey:key},send)
+ assert.deepEqual(first.failureEvidence,{source:'dm-post',platformCode:137014,messagePresent:true})
+ assert.equal(first.no_retry,true);assert.equal(x.make().inspect().channels.dm.uncertain,1)
+ const root=join(x.dir,'social-send-transactions');const scope=readdirSync(root)[0];const dm=join(root,scope,'dm');const file=join(dm,readdirSync(dm)[0],'state.json')
+ const raw=readFileSync(file,'utf8');assert.equal(JSON.parse(raw).state,'uncertain');assert.deepEqual(JSON.parse(raw).failureEvidence,first.failureEvidence);assert.doesNotMatch(raw,/SECRET_BODY|12345|msg-id/)
+ assert.equal((await x.make().execute({channel:'dm',eventKey:key},send)).reason,'social-send-already-reserved');assert.equal(calls,1)
+})

@@ -67,7 +67,8 @@ from mcp.types import CallToolResult, TextContent, ImageContent
 from read_action_gate import public_read_reservation, ReadReservationHeld
 from shared_read_budget import shared_read_budget, ReadBudgetDeferred, begin_media_http_observation, sdk_read_http_observation
 from life_metadata_diagnostics import public_metadata_failure
-from outbound_action_gate import outbound_reservation, OutboundHeld
+from outbound_action_gate import outbound_reservation, OutboundHeld, record_dm_restriction, dm_restriction_status
+from read_action_gate import _account_scope
 from vision_fallback_evidence import classify_visual_fallback
 
 from bilibili_api import video, search, comment, Credential, dynamic, opus
@@ -435,6 +436,12 @@ def _guard(name: str) -> str:
         return json.dumps({"success": False, "blocked": True, "error": "session-integration-paused"}, ensure_ascii=False)
     if (pause_home / ".bili-duty-paused").exists():
         return json.dumps({"success": False, "blocked": True, "error": "大肥鱼总开关已关闭，拒绝对外操作"}, ensure_ascii=False)
+    if name in ('bili_send_message', 'bili_send_message_manual', 'bili_reply_existing_dm_manual', 'bili_send_observation_image'):
+        try:
+            if dm_restriction_status(pause_home):
+                return json.dumps({'success': False, 'ok': False, 'blocked': True, 'notAttempted': True, 'reason': 'platform-dm-send-restricted', 'error': '平台已明确限制私信发送，等待官方恢复及人工复核'}, ensure_ascii=False)
+        except (OSError, ValueError, TypeError, AttributeError):
+            return json.dumps({'success': False, 'ok': False, 'blocked': True, 'notAttempted': True, 'reason': 'platform-capability-state-unavailable', 'error': '无法核验当前账号私信能力状态，未发送'}, ensure_ascii=False)
     if _ALLOWED and name not in _ALLOWED:
         print(f"[bili-mcp] 拒绝调用 {name}（不在 BILI_MCP_TOOLS 白名单里）", file=sys.stderr)
         return f"这个工具没开：{name}"
@@ -5547,7 +5554,7 @@ def _dm_wire_snapshot(fields, scope):
     for key in ('sender_matches', 'receiver_matches', 'receiver_type_matches',
                 'message_type_matches', 'content_matches', 'csrf_present', 'csrf_matches',
                 'timestamp_present', 'device_present', 'wbi_present', 'http_status',
-                'response_platform_code', 'response_message_present', 'form_content_utf8_bytes'):
+                'response_platform_code', 'response_message_present', 'platform_dm_restricted', 'form_content_utf8_bytes'):
         diag.pop(key, None)
     diag['post_count'] += 1
     diag['wire'] = 'form-unavailable'
@@ -5628,6 +5635,11 @@ def _install_dm_wire_observer(client):
                         if isinstance(envelope, dict) and type(envelope.get('code')) is int:
                             diag['response_platform_code'] = envelope['code']
                             diag['response_message_present'] = bool(envelope.get('message') or envelope.get('msg'))
+                            if (sequence == 1 and diag.get('sender_matches') is True
+                                    and scope.get('account_scope')):
+                                restriction = record_dm_restriction(Path(_DUTY_HOME), scope['account_scope'], envelope)
+                                if restriction:
+                                    diag['platform_dm_restricted'] = True
                 except Exception:
                     pass
             return result
@@ -5659,6 +5671,12 @@ async def _observed_dm_text_send(cred, receiver_uid, text, diagnostic):
                 diagnostic['wire'] = 'not-observed'
                 scope = {'active': True, 'credential': cred, 'receiver': receiver_uid,
                          'text': text, 'diagnostic': diagnostic}
+                try:
+                    account_scope = _account_scope(Path(_DUTY_HOME))
+                    if account_scope.split(':', 1)[0] == str(getattr(cred, 'dedeuserid', '')):
+                        scope['account_scope'] = account_scope
+                except Exception:
+                    pass
                 _DM_WIRE_SCOPE.set(scope)
         except Exception:
             pass

@@ -161,3 +161,14 @@ test('host cadence preflight is not a delivery attempt; ambiguous receipts stay 
   assert.equal(r.status,'unknown');assert.equal(r.attempted,1)
  }
 })
+
+test('known host platform-capability preflight never counts a send; contradictory evidence remains unknown',async()=>{
+ const denied={ok:false,notAttempted:true,no_retry:true,localPreflight:'platform-capability',reason:'platform-dm-send-restricted'}
+ const first=await deliverMessageBurst({messages:['one','two'],send:async()=>denied})
+ assert.equal(first.status,'blocked');assert.equal(first.attempted,0)
+ const partial=await deliverMessageBurst({messages:['one','two','three'],send:async({index})=>index===0?{ok:true,receiptId:'one'}:denied})
+ assert.equal(partial.status,'partial');assert.equal(partial.attempted,1);assert.deepEqual(partial.receipts,['one'])
+ for(const extra of [{accepted:true},{receiptId:'contradictory'},{reason:'unknown'},{localPreflight:undefined},{notAttempted:false}]){
+  const r=await deliverMessageBurst({messages:['one'],send:async()=>({...denied,...extra})});assert.equal(r.status,'unknown');assert.equal(r.attempted,1)
+ }
+})

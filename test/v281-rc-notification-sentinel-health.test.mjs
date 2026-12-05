@@ -20,3 +20,13 @@ test('DM 自适应哨兵间隔在 -509 后继续显示保护状态，即使全�
   assert.equal(dm.retryAt,now+15*60_000)
   assert.match(dm.detail,/自适应间隔/)
 })
+
+
+test('explicit DM restriction appears in health projection with no automatic retry',()=>{
+  const expected=Date.parse('2026-12-11T20:00:00+08:00')
+  const result=systemHealthSnapshot({now:expected+1000,scheduler:{running:true},dmRestriction:{blocked:true,observed:true,platformCode:137014,observedAt:expected-60000,estimatedRecoveryAt:expected}})
+  const issue=result.issues.find(x=>x.id==='platform-dm-send')
+  assert.equal(issue.severity,'critical');assert.equal(issue.retryAt,0)
+  assert.match(issue.detail,/北京时间/);assert.match(issue.detail,/20:00/);assert.match(issue.detail,/不会自动补发/)
+  assert.equal(result.issues.some(x=>x.id==='network'),false)
+})
