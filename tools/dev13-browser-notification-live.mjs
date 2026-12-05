@@ -1,10 +1,12 @@
 // Observe metadata from the user's already-open official browser tab.
 // The only outbound transport is to the browser's local DevTools interface.
-// Never access cookies, credentials, request headers, response bodies or frame contents for output.
+// Never output cookies, credentials, headers, response bodies or frame contents.
+// The optional receive ledger reads only completed unread-counter responses via CDP.
 import { createInterface } from 'node:readline'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { notificationEndpointLabel, frameKind } from './dev13-notification-observer.mjs'
+import { createBrowserReceiveLedger } from './dev13-browser-receive-ledger.mjs'
 
 const isMessagePage = raw => {
   try { const u = new URL(raw); return u.origin === 'https://message.bilibili.com' && !u.username && !u.password } catch { return false }
@@ -58,7 +60,8 @@ export function createLiveNotificationProjection({ emit, now = () => performance
 
 async function main() {
   const args = process.argv.slice(2)
-  if (args.length !== 2 || args[0] !== '--port' || !/^\d+$/.test(args[1])) throw Error('Usage: node tools/dev13-browser-notification-live.mjs --port 9222')
+  if (![2,3].includes(args.length) || args[0] !== '--port' || !/^\d+$/.test(args[1]) || (args.length===3&&args[2]!=='--receive-ledger')) throw Error('Usage: node tools/dev13-browser-notification-live.mjs --port 9222 [--receive-ledger]')
+  const receiveLedger=args.includes('--receive-ledger')
   const port = Number(args[1]); if (port < 1 || port > 65535) throw Error('invalid port')
   const result = await fetch(`http://127.0.0.1:${port}/json/list`, {redirect:'error',signal:AbortSignal.timeout(5000)})
   if (!result.ok) throw Error('local debugger unavailable')
@@ -66,7 +69,8 @@ async function main() {
   const projection = createLiveNotificationProjection({emit:row=>console.log(JSON.stringify(row))})
   const ws = new WebSocket(endpoint)
   let closing = false, ready = false, rl
-  const finish = () => { if (closing) return; closing = true; projection.stop(); clearTimeout(timer); rl?.close(); ws.close(); process.removeListener('SIGINT',finish) }
+  const ledger=receiveLedger?createBrowserReceiveLedger({send:message=>ws.send(JSON.stringify(message)),emit:row=>console.log(JSON.stringify(row))}):null
+  const finish = () => { if (closing) return; closing = true; projection.stop(); ledger?.close(); clearTimeout(timer); rl?.close(); ws.close(); process.removeListener('SIGINT',finish) }
   const timer = setTimeout(()=>{console.error('Local DevTools attachment timed out.');process.exitCode=1;finish()},5000)
   ws.addEventListener('open',()=>ws.send(JSON.stringify({id:1,method:'Network.enable'})),{once:true})
   ws.addEventListener('message',event=>{
@@ -75,12 +79,14 @@ async function main() {
       if (data.error) {console.error('Network observation was refused.');process.exitCode=1;finish();return}
       clearTimeout(timer); ready=true
       console.log('LIVE BROWSER METADATA ONLY — refresh the official page manually to observe its new socket. mark dm / mark reply / mark at / status / quit')
+      if(ledger)console.log('BROWSER RECEIVE LEDGER — official page owns WebSocket/auth; only existing unread responses; no DSH binding, no reply or model.')
       rl=createInterface({input:process.stdin,output:process.stdout})
-      rl.on('line',line=>{ const input=line.trim(); if(input==='quit'){finish();return} if(input==='status'){console.log(JSON.stringify(projection.status()));return} if(input.startsWith('mark ')){try{projection.mark(input.slice(5))}catch{console.error('Use mark dm, mark reply or mark at')}} })
+      rl.on('line',line=>{ const input=line.trim(); if(input==='quit'){finish();return} if(input==='status'){console.log(JSON.stringify(ledger?{...projection.status(),receiveLedger:ledger.status()}:projection.status()));return} if(input.startsWith('mark ')){try{projection.mark(input.slice(5))}catch{console.error('Use mark dm, mark reply or mark at')}} })
       rl.on('close',finish)
       return
     }
-    if (ready && typeof data.method === 'string') projection.event(data.method,data.params)
+    if (ready && ledger?.response(data))return
+    if (ready && typeof data.method === 'string'){projection.event(data.method,data.params);ledger?.event(data.method,data.params)}
   })
   ws.addEventListener('error',()=>{if(!closing){console.error('Local browser observation failed.');process.exitCode=1;finish()}})
   ws.addEventListener('close',finish)

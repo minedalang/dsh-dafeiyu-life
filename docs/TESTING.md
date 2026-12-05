@@ -223,3 +223,9 @@ Node 22.16 定向 9 文件 123/123（69+54）；实际 Host 启动迁移旧 59/3
 ### dev.13 第十九阶段：可信类别变化提示（生产调度契约）
 
 `node --test test/dev13-notification-lifecycle.test.mjs test/v281-rc-notification-sentinel-scheduler.test.mjs test/v281-rc-notification-sentinel-state.test.mjs test/dev13-social-simulator.test.mjs test/v281-rc-notification-sentinel-budget.test.mjs test/v281-rc-notification-sentinel-health.test.mjs test/v281-rc-notification-sentinel-api.test.mjs test/v281-rc-notification-sentinel-comment-detail.test.mjs test/dev13-local-websocket.test.mjs test/dev13-social-offline-integration.test.mjs`：57/57。新增覆盖同计数的新事件、同轮合并、按评论/@ 分类、DM 列表预算、无计数基线提示及原 30 分钟核对、账本锁恢复、旧租约/旧回执隔离。治理 680 Node +109 Python；impact 28 候选；全 test/ 相关 `notificationSource`、`acceptHint`、待核对类别/基线/核对断言检索 22 行/5 文件，无确认需修改的旧安全断言；Host/Client 自检与四图/228 节点检查通过。未调用真实 B站，不宣称真实授权 WS、Cookie 认证、生产接线、断线补偿完成。未执行 Python/full/Windows DSH，未修改 UI。
+
+### dev.13 第二十阶段：真实浏览器计数接收账本实验（非生产 WS 直连）
+
+沿用第十二阶段独立 Edge 测试窗口。`node tools/dev13-browser-notification-live.mjs --port 9222 --receive-ledger`，手动刷新官方消息页，正常收到私信/评论/@ 后输入 `status`，结束 `quit`。原无参数模式仍只观察元数据；新增参数才允许通过本机 DevTools 读取官方网页已完成的两种未读计数响应，复用生产计数归一化与通知账本，使用随机临时作用域，不绑定真实肥鱼账号、无回复引擎、无模型、不读取正文或凭证、不主动发 B站请求。测试期间不要切换网页账号；切换须退出、重启试验。首个快照是基线，不证明新增事件；pending 只是待核对标记，实验不执行详情同步，也不确认已读。WS 只记录元数据，计数来自网页 HTTP，不能证明同计数的新消息或直接订阅。临时账本正常退出删除，异常退出可能保留脱敏计数文件。生产接收仍 HTTP。
+
+Linux Node 22.16 定向 15 文件 137/137，含旧元数据模式与新模式本机 CDP 服务夹具联调；真实浏览器/Windows 尚未执行。治理 681 Node +109 Python，impact 10 候选全部执行，全 test/ 对相关入口、计数解析和 CDP 调用的检索 23 行/5 文件，未发现旧断言冲突。Host/Client 自检、四图/228 节点检查通过。无 UI、生产网络接线、凭证、频率或外发规则改动；未执行真实平台请求、Python/full。
