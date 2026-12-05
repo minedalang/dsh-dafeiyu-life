@@ -172,6 +172,8 @@
 %% S = 有生产代码接线（非 Windows / B站实机验收）；P = 部分接线；G = 尚无完整闭环
 %% 数据行只读与外发分路；不允许把权限/记忆/回执画成万能单系统。
 flowchart TB
+%% 2.8.6-dev.13：原通知调度支持可信分类计数推送入口/HTTP 降级/明确阻断，原账号+代际复核，生产尚无授权推送适配器；主 Session 私信身份仅作语义定位；原外发事务保存真实 POST 脱敏失败证据、不解除未决。
+%% dev.13 第五阶段：普通自动 DM 复用能力预检于节奏预约及发送事务前；可信本地阻断按技术延期结算，不解除历史未决。真实回环 WebSocket 仅测试夹具，不新增生产适配器。
   %% dev.6 owner-only branch; separate from Life's autonomous decision and social action rights.
   dev6OwnerFrame["主人明确选帧或秒数：只读局部补看，非自主意愿授权"]
   dev6OwnerGate["本机同源/当前账号/真实图片时间锚点/BV 预算/局部视觉核验"]
@@ -278,9 +280,10 @@ flowchart TB
   subgraph notificationSentinels["B站消息发现｜两个计数哨兵，不再分别定时拉完整列表"]
     dmSentinel["私信未读计数 single_unread｜正常每 5 分钟"]
     socialSentinel["评论回复/@/点赞计数 msgfeed/unread｜正常每 5 分钟"]
+    notificationSourceDev13["可信推送计数入口（适配器待接）｜授权 HTTP 降级；明确阻断不降级"]
     counterCompare["账号隔离计数快照｜只存分类计数与时间戳"]
     detailsOnChange["按需读取详情｜计数增加/首次基线/30 分钟核对"]
-    activeDmSentinel["普通活跃私信｜60/120/180 秒定向读取；主人独立默认日常80秒/活跃30秒"]
+    activeDmSentinel["现有定向读取｜仅共享发现无待处理时；主人/活跃好友独立周期尚待合并"]
   end
   autoSessionScope24["完整生活代际：通知、普通计划、反思与未开始发送门禁"]
   autoSessionScope24 -.-> dmSentinel
@@ -311,6 +314,7 @@ flowchart TB
 %% @code todoFollowup24 | lib/owner-todo-followup.mjs | const tickScoped=async
 %% @code privateExtract24 | lib/private-conversation-experiences.mjs | async function tickScoped
 %% @code autoSessionScope24 | lib/session-integration-policy.mjs | export function createAutomaticSessionScope
+  notificationSourceDev13 --> counterCompare
   dmSentinel --> counterCompare
   socialSentinel --> counterCompare
   counterCompare -->|私信计数增加| detailsOnChange
@@ -605,6 +609,7 @@ dmFollow -->|已核实后回执| receipts
 %% @code ownerContactPolicy | lib/owner-contact-policy.mjs | export function ownerContactPolicy
 %% @code dmSentinel | lib/dm.mjs | export async function readPrivateUnreadCounts
 %% @code socialSentinel | lib/dm.mjs | export async function readInteractionUnreadCounts
+%% @code notificationSourceDev13 | lib/interaction-scheduler.mjs | notificationSource=null
 %% @code counterCompare | lib/notification-sentinel-state.mjs | export function createNotificationSentinelState
 %% @code detailsOnChange | lib/interaction-scheduler.mjs | const categories=sentinelState.pendingSocialCategories
 %% @code activeDmSentinel | lib/dm-autoreply.mjs | const nextOwnerUid=()=>
@@ -824,6 +829,8 @@ mainCompact284 --> nativeCompact284
 %% dev.10 NET-02：主人确认手动结束限流后降频，仅共享账本私信档位/互动观察；强制冷却、独立通道恢复、预算及历史保留；模型/连接恢复分别原入口，不主动派发。
 
 %% dev.10 停止状态：既有任务生命周期非互斥计数 → projectMasterPause → 管理弹窗/设置内联；不新增调度、授权或全局停止凭据。刷新配置发现关闭时沿用视频取消请求。
+
+%% 2.8.6-dev.13 第六阶段：已核实私信处罚进入原 DM 写权限预检，保留入站观察/历史，技术阻断不重放；现有发送事务门禁不变。配置补齐原注册字段，运行摘要复用原处罚账本。
 ```
 
 ## 二、八类候选细目
@@ -997,6 +1004,8 @@ mainCompact284 --> nativeCompact284
 %% dev.71：继承 dev.70 动态核验恢复与可见 Life 额度；Life 授权证明消费/结算按 dev.71 账本契约执行。
 %% 生活候选细目字典：这是当前项目的真实 schema 类型/选择约束，不是泛化的 AI 心理推演。
 flowchart LR
+%% 2.8.6-dev.13：原通知调度支持可信分类计数推送入口/HTTP 降级/明确阻断，原账号+代际复核，生产尚无授权推送适配器；主 Session 私信身份仅作语义定位；原外发事务保存真实 POST 脱敏失败证据、不解除未决。
+%% dev.13 第五阶段：普通自动 DM 复用能力预检于节奏预约及发送事务前；可信本地阻断按技术延期结算，不解除历史未决。真实回环 WebSocket 仅测试夹具，不新增生产适配器。
   %% dev.6: owner-selected limited video focus; not autonomous Life or platform write.
   dev6OwnerFrame["主人选定真实帧或秒数：只读有限补看"]
   dev6OwnerGate["同源、账号、BV、时间锚点、视觉核验"]
@@ -1290,6 +1299,8 @@ mainCompact284 --> nativeCompact284
 %% dev.10 NET-02：主人确认手动结束限流后降频，仅共享账本私信档位/互动观察；强制冷却、独立通道恢复、预算及历史保留；模型/连接恢复分别原入口，不主动派发。
 
 %% dev.10 停止状态：既有任务生命周期非互斥计数 → projectMasterPause → 管理弹窗/设置内联；不新增调度、授权或全局停止凭据。刷新配置发现关闭时沿用视频取消请求。
+
+%% 2.8.6-dev.13 第六阶段：已核实私信处罚进入原 DM 写权限预检，保留入站观察/历史，技术阻断不重放；现有发送事务门禁不变。配置补齐原注册字段，运行摘要复用原处罚账本。
 ```
 
 ## 三、可信回执与记忆闭环
@@ -1477,6 +1488,8 @@ mainCompact284 --> nativeCompact284
 %% @code unknown | lib/life-continuation-write.mjs | status:'uncertain'
 %% dev.53：已消费写票据的原回执仍结算；账户代际不同不投影为新经历，已验证票据保留准确 Episode。
 flowchart TB
+%% 2.8.6-dev.13：原通知调度支持可信分类计数推送入口/HTTP 降级/明确阻断，原账号+代际复核，生产尚无授权推送适配器；主 Session 私信身份仅作语义定位；原外发事务保存真实 POST 脱敏失败证据、不解除未决。
+%% dev.13 第五阶段：普通自动 DM 复用能力预检于节奏预约及发送事务前；可信本地阻断按技术延期结算，不解除历史未决。真实回环 WebSocket 仅测试夹具，不新增生产适配器。
   %% dev.6: owner-selected limited video focus; not autonomous Life or platform write.
   dev6OwnerFrame["主人选定真实帧或秒数：只读有限补看"]
   dev6OwnerGate["同源、账号、BV、时间锚点、视觉核验"]
@@ -1531,6 +1544,11 @@ flowchart TB
   sessionSendGate24 -.-> source
   sessionSendGate24 -.->|已启动仍按原结果结算| receipt
 %% @code sessionSendGate24 | lib/social-send-transaction.mjs | canStart()===true
+  dmRestriction13["明确平台私信处罚：原外发门禁按稳定账号持久暂停；已知处罚在模型前阻断外发；预计时间不自动解锁"]
+  dmRestriction13 -.-> sessionSendGate24
+  receipt -.->|实际 POST 明确处罚说明| dmRestriction13
+  dmRestriction13 -.-> ownerDiagnostics
+%% @code dmRestriction13 | lib/outbound-action-status.mjs | export function readDmCapabilityRestriction
   source --> receipt
   verified -.-> postWrite -.->|安全限制，不是写授权| planner
   receipt -.-> commentOutcome
@@ -1840,6 +1858,8 @@ mainCompact284 --> nativeCompact284
 %% dev.10 NET-02：主人确认手动结束限流后降频，仅共享账本私信档位/互动观察；强制冷却、独立通道恢复、预算及历史保留；模型/连接恢复分别原入口，不主动派发。
 
 %% dev.10 停止状态：既有任务生命周期非互斥计数 → projectMasterPause → 管理弹窗/设置内联；不新增调度、授权或全局停止凭据。刷新配置发现关闭时沿用视频取消请求。
+
+%% 2.8.6-dev.13 第六阶段：已核实私信处罚进入原 DM 写权限预检，保留入站观察/历史，技术阻断不重放；现有发送事务门禁不变。配置补齐原注册字段，运行摘要复用原处罚账本。
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -2012,6 +2032,8 @@ mainCompact284 --> nativeCompact284
 %% 管理页只读并列展示线索、契机与待办；Life 已批准不等于平台送达，待回执不能标为中断。
 %% dev.37 统一归属 + dev.36 Universal Episode：有意义的自主动作共享因果归属，不改变原平台授权
 flowchart TB
+%% 2.8.6-dev.13：原通知调度支持可信分类计数推送入口/HTTP 降级/明确阻断，原账号+代际复核，生产尚无授权推送适配器；主 Session 私信身份仅作语义定位；原外发事务保存真实 POST 脱敏失败证据、不解除未决。
+%% dev.13 第五阶段：普通自动 DM 复用能力预检于节奏预约及发送事务前；可信本地阻断按技术延期结算，不解除历史未决。真实回环 WebSocket 仅测试夹具，不新增生产适配器。
   %% dev.6: owner-selected limited video focus; not autonomous Life or platform write.
   dev6OwnerFrame["主人选定真实帧或秒数：只读有限补看"]
   dev6OwnerGate["同源、账号、BV、时间锚点、视觉核验"]
@@ -2337,4 +2359,6 @@ mainCompact284 --> nativeCompact284
 %% dev.10 NET-02：主人确认手动结束限流后降频，仅共享账本私信档位/互动观察；强制冷却、独立通道恢复、预算及历史保留；模型/连接恢复分别原入口，不主动派发。
 
 %% dev.10 停止状态：既有任务生命周期非互斥计数 → projectMasterPause → 管理弹窗/设置内联；不新增调度、授权或全局停止凭据。刷新配置发现关闭时沿用视频取消请求。
+
+%% 2.8.6-dev.13 第六阶段：已核实私信处罚进入原 DM 写权限预检，保留入站观察/历史，技术阻断不重放；现有发送事务门禁不变。配置补齐原注册字段，运行摘要复用原处罚账本。
 ```

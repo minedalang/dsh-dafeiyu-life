@@ -12,6 +12,7 @@ import os
 import re
 import time
 import uuid
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
 from read_action_gate import _account_scope, _safe_dir, _safe_read, _write_once
@@ -26,6 +27,67 @@ class OutboundHeld(Exception):
 
 def _sha(s):
     return hashlib.sha256(s.encode('utf8')).hexdigest()
+
+
+# Account-wide DM capability hold, separate from per-message delivery receipts.
+# The stable UID-derived key survives login renewal; no raw UID is stored.
+_DM_BAN_NOTICE = re.compile(r'您的账号因多次违反社区规范，私信功能已被禁止使用，预计(\d{4}年\d{1,2}月\d{1,2}日\d{1,2}:\d{2})恢复私信功能[。]?')
+
+
+def _dm_restriction_path(home, scope):
+    uid = scope.split(':', 1)[0]
+    if not re.fullmatch(r'[1-9][0-9]{0,18}', uid):
+        raise ValueError('平台能力状态缺少可信账号')
+    base = Path(home) / 'outbound-action-executions' / 'capability-restrictions'
+    for folder in (Path(home), base.parent, base):
+        _safe_dir(folder)
+    return base / (_sha('dm-capability-v1:' + uid) + '.json')
+
+
+def dm_restriction_status(home, scope=None):
+    path = _dm_restriction_path(home, scope or _account_scope(Path(home)))
+    if not path.exists() and not path.is_symlink():
+        return None
+    row = _safe_read(path, 2048)
+    if (row.get('version') != 1 or row.get('capability') != 'dm-send'
+            or row.get('reason') != 'platform-explicit-dm-ban'
+            or type(row.get('platformCode')) is not int or row['platformCode'] == 0
+            or type(row.get('observedAt')) is not int or row['observedAt'] <= 0
+            or type(row.get('estimatedRecoveryAt')) is not int or row['estimatedRecoveryAt'] <= 0):
+        raise ValueError('平台能力限制记录无效，停止私信发送')
+    return row
+
+
+def record_dm_restriction(home, scope, envelope):
+    # Only called from the observed real DM POST, never from a model or an SDK
+    # exception alone. A code without the explicit platform notice is not proof.
+    if not isinstance(envelope, dict) or type(envelope.get('code')) is not int or envelope['code'] == 0:
+        return None
+    text = envelope.get('message') or envelope.get('msg')
+    if not isinstance(text, str) or len(text) > 200:
+        return None
+    match = _DM_BAN_NOTICE.fullmatch(text.strip())
+    if not match:
+        return None
+    try:
+        recovery = int(datetime.strptime(match[1], '%Y年%m月%d日%H:%M').replace(tzinfo=timezone(timedelta(hours=8))).timestamp() * 1000)
+    except (ValueError, OverflowError):
+        return None
+    path = _dm_restriction_path(home, scope)
+    path.parent.parent.mkdir(mode=0o700, exist_ok=True)
+    path.parent.mkdir(mode=0o700, exist_ok=True)
+    row = {'version': 1, 'capability': 'dm-send', 'reason': 'platform-explicit-dm-ban',
+           'platformCode': envelope['code'], 'observedAt': int(time.time()*1000), 'estimatedRecoveryAt': recovery}
+    # Exclusive creation: never clear or silently overwrite a previous hold.
+    # An interrupted record fails closed. No raw platform prose is persisted.
+    try:
+        with path.open('x', encoding='utf8') as output:
+            json.dump(row, output, ensure_ascii=False, separators=(',', ':'))
+            output.flush()
+            os.fsync(output.fileno())
+    except FileExistsError:
+        return dm_restriction_status(home, scope)
+    return row
 
 
 class OutboundReservation:
@@ -59,6 +121,8 @@ def outbound_reservation(kind, target, content='', *, home=None):
         raise ValueError('对外动作缺少账号家目录')
     home = Path(home).resolve()
     scope = _account_scope(home)
+    if kind == 'dm' and dm_restriction_status(home, scope):
+        raise OutboundHeld('平台已明确限制私信发送，等待官方恢复及人工复核')
     day = time.strftime('%Y-%m-%d', time.localtime())
     stable = _sha(json.dumps([scope, kind, target, _sha(content)], ensure_ascii=False, separators=(',', ':')))
     key = _sha(stable + ':' + day)

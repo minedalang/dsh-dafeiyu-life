@@ -7,7 +7,7 @@ import {spawnSync} from 'node:child_process'
 import {createHmac} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 import {readToolAction,createReadActionExecutionGate,ReadActionHeldError} from '../lib/read-action-execution-gate.mjs'
-import {createOutboundActionStatus} from '../lib/outbound-action-status.mjs'
+import {createOutboundActionStatus,readDmCapabilityRestriction} from '../lib/outbound-action-status.mjs'
 import {mkdirSync,readdirSync} from 'node:fs'
 
 const BV='BV1abcde1234', python=process.env.PYTHON||(process.platform==='win32'?'python':'python3')
@@ -123,4 +123,23 @@ with outbound_reservation('comment','BV1abcde1234:12','unresolved-body',home=${J
   const other=createOutboundActionStatus({dataDir:dir,getAccountScope:()=>scope+'-other'})()
   assert.equal(other.locks,0,'diagnostics may not leak another account')
   assert.equal(other.recent.length,0)
+}))
+
+
+test('platform restriction crosses Python and Node, survives re-login and never auto-clears',()=>home(async dir=>{
+  const read=(account=scope)=>readDmCapabilityRestriction({dataDir:dir,getAccountScope:()=>account})
+  assert.equal(read().blocked,false)
+  const script=`from outbound_action_gate import record_dm_restriction
+from read_action_gate import _account_scope
+from pathlib import Path
+home=Path(${JSON.stringify(dir)})
+record_dm_restriction(home,_account_scope(home),{'code':137014,'message':'您的账号因多次违反社区规范，私信功能已被禁止使用，预计2026年12月11日20:00恢复私信功能。'})`
+  const r=py(script);assert.equal(r.status,0,r.stderr||String(r.error))
+  const row=read();assert.equal(row.blocked,true);assert.equal(row.observed,true);assert.equal(row.platformCode,137014)
+  assert.equal(read('12345:2:new-tag').blocked,true)
+  assert.equal(read('99999:3:other-tag').blocked,false)
+  assert.equal(read('').reason,'platform-capability-state-unavailable')
+  const dirPath=join(dir,'outbound-action-executions','capability-restrictions')
+  writeFileSync(join(dirPath,readdirSync(dirPath)[0]),'broken')
+  assert.equal(read().blocked,true);assert.equal(read().observed,false)
 }))

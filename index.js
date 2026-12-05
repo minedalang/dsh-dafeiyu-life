@@ -114,13 +114,13 @@ import {createLifeVideoActionBridge} from './lib/life-video-action-bridge.mjs'
 import {createModelInvocationJournal} from './lib/model-invocation-journal.mjs'
 import {createLifeContinuationWriteExecutor} from './lib/life-continuation-write.mjs'
 import {CONTINUATION_WRITES} from './lib/life-continuation.mjs'
-import { createOutboundActionStatus } from './lib/outbound-action-status.mjs'
+import { createOutboundActionStatus, readDmCapabilityRestriction } from './lib/outbound-action-status.mjs'
 import {AsyncLocalStorage} from 'node:async_hooks'
 import { resolveUid } from './lib/uid.mjs'
 import { loadCred as dmCred, listSessions as dmList, fetchMsgs as dmFetch, readOwnerConversation, readPrivateUnreadCounts, readInteractionUnreadCounts } from './lib/dm.mjs'
 import { ensureUv } from './lib/uvfetch.mjs'
 import { createDmAutoReply, ownerPollUpgrade } from './lib/dm-autoreply.mjs'
-import { extractBiliDmReceiptId, dmSendFailureDiagnostic, dmSendWireDiagnostic } from './lib/dm-send-receipt.mjs'
+import { extractBiliDmReceiptId, dmSendFailureDiagnostic, dmSendWireDiagnostic, dmSendFailureEvidence } from './lib/dm-send-receipt.mjs'
 import { checkOwnerContact } from './lib/owner-contact-policy.mjs'
 import { listRecommendationCandidates } from './lib/video-recommendations.mjs'
 import { intakeAiReadProposals } from './lib/social-todo-intake.mjs'
@@ -766,6 +766,14 @@ export function apply(ctx, config) {
   }
   const readActionGate=createReadActionExecutionGate({dataDir:stateDir,getAccountScope:verifiedActionScope,getAdapterToken:()=>readAdapterToken,logger:{warn:m=>console.warn(m)}})
   const outboundActionStatus=createOutboundActionStatus({dataDir:stateDir,getAccountScope:verifiedActionScope})
+  const dmCapabilityRestriction=()=>readDmCapabilityRestriction({dataDir:stateDir,getAccountScope:verifiedActionScope})
+  const dmCapabilityDenial=()=>{
+    const state=dmCapabilityRestriction()
+    if(!state.blocked)return null
+    return {ok:false,success:false,blocked:true,notAttempted:true,no_retry:true,
+      reason:state.observed?'platform-dm-send-restricted':'platform-capability-state-unavailable',
+      error:state.observed?'B站已明确限制私信发送，等待官方恢复及人工复核':'无法核验当前账号私信能力状态，未发送'}
+  }
   const biliReadBudget=createBiliReadBudget({dataDir:accountRuntimeDir,getObservationScope:()=>accountBinding.generation(),
     getLimits:()=>({minuteLimit:cfg.biliReadMinuteLimit,hourLimit:cfg.biliReadHourLimit}),
     schedule:(kind,task)=>lifeResourceScheduler.run({
@@ -786,7 +794,7 @@ export function apply(ctx, config) {
   ctx.effect(()=>()=>lifeResourceScheduler.close(),'bili-duty: Life 资源调度清理')
   const publicVideoReadCoalescer=createLifePublicReadCoalescer()
   const dmDetailQueue=createDmDetailQueue({dataDir:accountRuntimeDir})
-  const dmDetailSingleflight=createDmDetailSingleflight({getAccountTag:()=>trustedLifeAccountTag()})
+  const dmDetailSingleflight=createDmDetailSingleflight({getAccountTag:()=>trustedLifeAccountTag(),getAccountGeneration:()=>accountBinding.generation()})
   const dmPollCursor=createDmPollCursor({dataDir:accountRuntimeDir,
     getPriority:uid=>{
       // This is a read-scheduling preference, never a new social permission.
@@ -982,6 +990,11 @@ function reportMeta() {
    */
   const DEFAULTS = {
     autonomousSocialAttentionDailyLimit: 288,
+    videoAgentMinIntervalMinutes:30, videoAgentReadTargetPerRound:5, videoAgentPickTargetPerRound:5,
+    mainSessionMemoryDailyQuota:30,
+    // Preserve the previously effective disabled state when no explicit value was saved.
+    // The native schema default alone is not a grant to start autonomous follows.
+    dmFollowAutonomyEnabled:false,
     biliReadMinuteLimit:30,biliReadHourLimit:450,
     masterEnabled: true,
     interactionRepliesEnabled:true,
@@ -2387,6 +2400,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     return Object.assign(()=>{refreshCfg();const next=getSessionIntegration();return Boolean(ownerTurn?.()&&account&&account===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!exec?.signal?.aborted&&cfg.masterEnabled===true&&platformReady()&&integrationAvailable()&&policy.mode===next.mode&&policy.revision===next.revision)},{ownerTurn})
   }
   const callOwnerManual=(tool,args,{isCurrent,recheck=()=>true})=>{
+    if(['bili_send_message_manual','bili_reply_existing_dm_manual'].includes(tool)){const denied=dmCapabilityDenial();if(denied)return denied}
     const current=()=>{
       if(!isCurrent()||!hasCredential()||!recheck())return false
       if(tool==='bili_video_like_manual'&&Number(cfg.autoVideoLikeDailyLimit)<=0)return false
@@ -2395,7 +2409,11 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       if(tool==='bili_send_message_manual')try{return JSON.parse(normalizeFriendDirectory(cfg.friendDirectory)).some(x=>x.uid===String(args.receiver_uid)&&x.dm===true)}catch{return false}
       return true
     }
-    return executeMainSessionOwnerWrite({willingness:lifeWillingness,ownerTurn:isCurrent.ownerTurn,isCurrent:current,tool,args,dispatch:call})
+    // Use the same configured owner identity and policy as the existing DM read bridge.
+    // It is context for semantic matching, not permission to send.
+    const boundOwnerUid=['bili_send_message_manual','bili_reply_existing_dm_manual'].includes(tool)&&current()&&socialPolicyGate.actor(cfg.dmOwnerUid).role==='owner'?String(cfg.dmOwnerUid||''):''
+    const identityCurrent=()=>current()&&(!boundOwnerUid||String(cfg.dmOwnerUid||'')===boundOwnerUid&&socialPolicyGate.actor(boundOwnerUid).role==='owner')
+    return executeMainSessionOwnerWrite({willingness:lifeWillingness,ownerTurn:isCurrent.ownerTurn,isCurrent:identityCurrent,tool,args,dispatch:call,boundOwnerUid})
   }
   const manualOwnerMissing=()=>({ok:false,blocked:true,needsConfirmation:true,error:'当前真实主人会话未核验或已失效，未提交操作。'})
 
@@ -4996,6 +5014,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   // under Life ownership. The old platform adapters and human permissions stay.
   // This never converts an unverified draft into an authorization to send.
   const lifeSocialWrite=async(channel,write)=>{
+    if(channel==='dm'){const denied=dmCapabilityDenial();if(denied)return denied}
     refreshCfg();if(!interactionRepliesAllowed(cfg))return {ok:false,no_retry:true,notAttempted:true,reason:'interaction-replies-paused'}
     // All production DM/comment writes pass the same Life-owned send lane.
     // Old code paths have no fallback when a migration is blocked.
@@ -5008,6 +5027,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         expectedScope,expectedGeneration:owner.generation})
       if(!checked.ok)return {ok:false,no_retry:true,reason:checked.reason,error:'社交外发前所有权已变化，未调用平台'}
       refreshCfg();if(!interactionRepliesAllowed(cfg))return {ok:false,no_retry:true,notAttempted:true,reason:'interaction-replies-paused'}
+      if(channel==='dm'){const denied=dmCapabilityDenial();if(denied)return denied}
       return await write()
     })
   }
@@ -5029,7 +5049,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       const result=await call('bili_send_message',{receiver_uid:Number(uid),text:String(text).slice(0,450)},{isCurrent,beforeDispatch:()=>isCurrent()===true})
       const receiptId=result?.success===true?extractBiliDmReceiptId(result):''
       if(!receiptId)log('私信发送未核验：'+dmSendFailureDiagnostic(result))
-      return receiptId?{ok:true,receiptId}:{ok:false}
+      return receiptId?{ok:true,receiptId}:{ok:false,failureEvidence:dmSendFailureEvidence(result)}
     }))
   }
   const lifeSocialShadow=createLifeSocialShadow({
@@ -6505,7 +6525,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     dataDir: accountRuntimeDir,
     canProcess:()=>{refreshCfg();return platformReady()&&automaticSession.current()&&interactionRepliesAllowed(cfg)},
     getConfig: dmConfig,
-    canSendDm: args=>socialPolicyGate.canSendDm(args),
+    canSendDm: args=>{
+      const permission=socialPolicyGate.canSendDm(args)
+      if(permission.allowed!==true)return permission
+      const restriction=dmCapabilityRestriction()
+      return restriction.blocked&&restriction.observed?{...permission,allowed:false,reason:'platform-dm-send-restricted'}:permission
+    },
     canContinue:(uid,channel)=>socialPortrait.continuationAllowed(uid,{channel}),
     // Familiarity only adjusts extra model-thought cooldown, never DM permission.
     getRelationshipStage:uid=>{try{return existingRelationshipIndex()?.get(uid,relationshipOptions())?.stage||'new'}catch{return 'new'}},
@@ -6814,10 +6839,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         if(intention?.ok!==true){settleProof('not-sent');return {ok:false,notAttempted:true,no_retry:true,error:'Life 私信意愿已失效：'+(intention?.reason||'missing')}}
         const result=await runLifeSocialOperation({channel:'dm',expectedScope:owner.scope,phase:'send',requester:owner.owner,expectedGeneration:owner.generation},async()=>{
           if(cfg.masterEnabled!==true){settleProof('not-sent');return {ok:false,notAttempted:true,error:'总开关已关闭，私信发送已暂停'}}
+          const denied=dmCapabilityDenial();if(denied)return {...denied,localPreflight:'platform-capability'}
           return await cadenceSend({uid,channel:'dm',ownerIncoming},async()=>{
             const checked=socialDecisionOwnership.route({channel:'dm',requester:owner.owner,expectedScope:owner.scope,expectedGeneration:owner.generation})
             if(!checked.ok){settleProof('not-sent');return {ok:false,notAttempted:true,error:'私信发送前账号或归属已变化：'+checked.reason}}
             if(!evidenceCurrent()){settleProof('not-sent');return {ok:false,notAttempted:true,reason:'video-recall-evidence-changed'}}
+            const denied=dmCapabilityDenial();if(denied)return {...denied,localPreflight:'platform-capability'}
             const guarded=await socialSendTransaction.execute({channel:'dm',
               eventKey:/^[1-9]\d{0,18}$/.test(String(uid))&&typeof eventId==='string'&&eventId.length>2
                 ?`dm:${uid}:${eventId}`:'',expectedScope:owner.scope},async()=>{
@@ -6836,7 +6863,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
               }
               const receiptId=result?.success===true?extractBiliDmReceiptId(result):''
               if(!receiptId)log('私信发送未核验：'+dmSendFailureDiagnostic(result))
-              return receiptId?{ok:true,receiptId}:{ok:false}
+              return receiptId?{ok:true,receiptId}:{ok:false,failureEvidence:dmSendFailureEvidence(result)}
             })
             const receiptId=guarded?.ok===true&&guarded?.receiptId?'bili-dm:'+guarded.receiptId:''
             settleProof(guarded?.ok===true?'verified':guarded?.notAttempted===true?'not-sent':'uncertain',receiptId)
@@ -7559,7 +7586,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       status:()=>dmAutoreply.status(),
     }, comments: commentInteract, readPrivateUnread:readPrivateUnreadSentinel,
     readSocialUnread:readSocialUnreadSentinel,readBudget:biliReadBudget, dmCursor:dmPollCursor,
-    dataDir:accountRuntimeDir,getAccountTag:trustedLifeAccountTag,
+    dataDir:accountRuntimeDir,getAccountTag:trustedLifeAccountTag,getAccountGeneration:()=>accountBinding.generation(),
     getSessionIntegration,runAutomatic:automaticSession.run,
     getConfig: () => {refreshCfg();return {...cfg,masterEnabled:cfg.masterEnabled===true&&platformReady()&&!accountBinding.status().blocked}},
     logger: {error:(msg)=>log(msg)},
@@ -9288,7 +9315,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
           const response=await call('bili_send_message',{receiver_uid:Number(uid),text:String(text).slice(0,230)})
           const receiptId=response?.success===true?extractBiliDmReceiptId(response):''
           if(!receiptId)log('私信发送未核验：'+dmSendFailureDiagnostic(response))
-          return receiptId?{ok:true,receiptId}:{ok:false}
+          return receiptId?{ok:true,receiptId}:{ok:false,failureEvidence:dmSendFailureEvidence(response)}
         }))
         const receiptId=sent?.ok===true&&sent?.receiptId?'bili-dm:'+sent.receiptId:''
         settleProof(sent?.ok===true?'verified':sent?.notAttempted===true?'not-sent':'uncertain',receiptId)
@@ -12945,7 +12972,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         }else if(mode==='independent_dsh'){try{const r=dshVisionReview.status();remote={verified:r.verified===true,status:r.status}}catch{remote=null}}
         refreshCfg()
         return sendJson(res,200,systemHealthSnapshot({planner:autonomousPlanner.status(),
-        scheduler:interactionScheduler.status(),send:socialSendTransaction.inspect(),
+        scheduler:interactionScheduler.status(),send:socialSendTransaction.inspect(),dmRestriction:dmCapabilityRestriction(),
         vision:{configured:cfg.visionEnabled===true&&(resolvedVisionMode()==='independent_local'
             ?Boolean(getLocalVisionModel(cfg.visionLocalModel))
             :resolvedVisionMode()==='independent_native'?Boolean(getLlamaVisionModel(cfg.visionLocalModel)):Boolean(cfg.visionModelId||cfg.pluginDefaultModelId)),
@@ -13090,7 +13117,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       if(generation!==accountBinding.generation()||revision!==getSessionIntegration().revision||modelMode!==cfg.visionMode||selected!==cfg.visionLocalModel||visionEnabled!==(cfg.visionEnabled===true)||embeddingEnabled!==(cfg.mainSessionMemoryEmbeddingEnabled===true)||requested!==(cfg.localModelCpuOnly===true?'cpu':'auto'))return sendJson(res,409,{ok:false,error:'运行作用域已变化，请刷新'})
       const model=v?.models?.find(m=>m.id===selected),launch=v?.runtime?.lastLaunch
       const planner=autonomousPlanner.status(),scheduler=interactionScheduler.status()
-      const health=(()=>{try{return systemHealthSnapshot({planner,scheduler,send:socialSendTransaction.inspect(),vision:{configured:visionEnabled,mode:resolvedVisionMode(),...((attempt)=>attempt?{at:attempt.at,ok:attempt.ok,status:attempt.status,lastAttempt:attempt}:{})(readProductionVisionStatus(stateDir)||lastLifeVisionActivity)},schedulerExpected:platformReady()&&cfg.masterEnabled===true&&(cfg.dmWatch===true||cfg.commentWatchReplies===true||cfg.commentAtEnabled===true),lifeExpected:platformReady()&&cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'})}catch{return null}})()
+      const health=(()=>{try{return systemHealthSnapshot({planner,scheduler,send:socialSendTransaction.inspect(),dmRestriction:platformReady()?dmCapabilityRestriction():null,vision:{configured:visionEnabled,mode:resolvedVisionMode(),...((attempt)=>attempt?{at:attempt.at,ok:attempt.ok,status:attempt.status,lastAttempt:attempt}:{})(readProductionVisionStatus(stateDir)||lastLifeVisionActivity)},schedulerExpected:platformReady()&&cfg.masterEnabled===true&&(cfg.dmWatch===true||cfg.commentWatchReplies===true||cfg.commentAtEnabled===true),lifeExpected:platformReady()&&cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'})}catch{return null}})()
       return sendJson(res,200,{ok:true,at:Date.now(),resources,storage,bridge,runtime:{requested,effective:e?.runtime?.mode||v?.runtime?.mode||null},
         models:{embedding:e?{state:e.server?.ready?'ready':e.server?.running?'starting':e.progress?.phase==='error'?'failed':e.model?.installed&&e.runtime?.installed?'assets':['preparing','downloading','verifying-assets','extracting-runtime','importing-model','starting-runtime'].includes(e.progress?.phase)?'preparing':'missing',enabled:embeddingEnabled,backend:backend(e.server?.acceleration),progress:e.progress?.phase==='downloading'?progress(e.progress):null,indexReady:embeddingIndex.status().ready===true}:null,
           vision:v?{name:model?.name||'Qwen3.5 2B / 4B',enabled:visionEnabled&&modelMode==='independent_native',state:v.productionBusy?'running':v.visionBusy?'preparing':v.progress?.phase==='error'&&v.progress?.model===selected?'failed':model?.filesPresent&&v.runtime?.installed?'assets':'missing',backend:null,lastBackend:launch&&launch.model===selected?backend(launch):null,progress:v.progress?.phase==='downloading'?progress(v.progress):null}:null,

@@ -292,3 +292,16 @@ test('dev.74: provider 429 stays a retryable technical failure, never an autonom
   state=JSON.parse(await readFile(join(m.path,'dm-autoreply-state.json'),'utf8'));
   assert.equal(state.people['200'].seen.includes('retry-429'),true);
 });
+
+test('known platform DM restriction retains incoming history without model or send, and does not replay the blocked turn',async()=>{
+  const m=await mk();let blocked=true,observations=0,generated=0
+  const agent=m.make({canSendDm:()=>blocked?{allowed:false,reason:'platform-dm-send-restricted'}:{allowed:true},
+    onIncoming:async()=>{observations++},generateReply:async()=>{generated++;return 'reply'}})
+  await agent.poll();m.inbox.push(msg('200','restriction-test','收到的消息'))
+  assert.equal((await agent.poll()).sent,0)
+  assert.equal(generated,0);assert.equal(m.sent.length,0);assert.equal(observations,1)
+  const state=JSON.parse(await readFile(join(m.path,'dm-autoreply-state.json'),'utf8'))
+  assert.equal(state.people['200'].lastInboundOutcome.status,'send-blocked')
+  assert.equal(state.people['200'].history.at(-1).text,'收到的消息')
+  blocked=false;assert.equal((await agent.poll()).sent,0);assert.equal(generated,0)
+})
