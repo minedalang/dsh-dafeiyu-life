@@ -119,8 +119,8 @@ import {AsyncLocalStorage} from 'node:async_hooks'
 import { resolveUid } from './lib/uid.mjs'
 import { loadCred as dmCred, listSessions as dmList, fetchMsgs as dmFetch, readOwnerConversation, readPrivateUnreadCounts, readInteractionUnreadCounts } from './lib/dm.mjs'
 import { ensureUv } from './lib/uvfetch.mjs'
-import { createDmAutoReply } from './lib/dm-autoreply.mjs'
-import { extractBiliDmReceiptId } from './lib/dm-send-receipt.mjs'
+import { createDmAutoReply, ownerPollUpgrade } from './lib/dm-autoreply.mjs'
+import { extractBiliDmReceiptId, dmSendFailureDiagnostic } from './lib/dm-send-receipt.mjs'
 import { checkOwnerContact } from './lib/owner-contact-policy.mjs'
 import { listRecommendationCandidates } from './lib/video-recommendations.mjs'
 import { intakeAiReadProposals } from './lib/social-todo-intake.mjs'
@@ -432,7 +432,7 @@ export const Config = !z ? undefined : z.object({
   dmActivePollEnabled: z.boolean().default(true).extra('volatile', true),
   dmActivePollSeconds: z.natural().default(60).extra('volatile', true),
   dmOwnerPollEnabled: z.boolean().default(true).extra('volatile', true),
-  dmOwnerPollSeconds: z.natural().default(120).extra('volatile', true),
+  dmOwnerPollSeconds: z.natural().default(80).extra('volatile', true),
   dmOwnerActivePollSeconds: z.natural().default(30).extra('volatile', true),
   dmDetailMaxSessions: z.natural().default(3).extra('volatile', true),
   dmDetailSpacingMs: z.natural().default(1500).extra('volatile', true),
@@ -985,7 +985,7 @@ function reportMeta() {
     biliReadMinuteLimit:30,biliReadHourLimit:450,
     masterEnabled: true,
     interactionRepliesEnabled:true,
-    dmWatch: true, dmWatchMinutes: 5, dmQuietMaxMinutes: 5, dmActivePollEnabled:true, dmActivePollSeconds:60, dmOwnerPollEnabled:true, dmOwnerPollSeconds:120, dmOwnerActivePollSeconds:30, dmDetailMaxSessions:3, dmDetailSpacingMs:1500, dmActiveWindowSeconds:180, commentReplyWatchMinutes: 2, commentAtWatchMinutes: 2, commentTopWatchMinutes: 5, dmReplyPerDay: 200, quotaPreset:'custom', dmContextMessages: 40, dmOwnerUid: 0,
+    dmWatch: true, dmWatchMinutes: 5, dmQuietMaxMinutes: 5, dmActivePollEnabled:true, dmActivePollSeconds:60, dmOwnerPollEnabled:true, dmOwnerPollSeconds:80, dmOwnerActivePollSeconds:30, dmDetailMaxSessions:3, dmDetailSpacingMs:1500, dmActiveWindowSeconds:180, commentReplyWatchMinutes: 2, commentAtWatchMinutes: 2, commentTopWatchMinutes: 5, dmReplyPerDay: 200, quotaPreset:'custom', dmContextMessages: 40, dmOwnerUid: 0,
     dmWhitelist: '', dmStrangerOnce: false, dmStrangerAutonomyEnabled: false, dmP6Enabled: true, dmP6MaxBubbles: 3, naturalThoughtOwnerMinutes:2, naturalThoughtIntimateMinutes:5, naturalThoughtFamiliarMinutes:10, naturalThoughtStrangerMinutes:30, naturalThoughtChancePercent:25, dmStrangerMaxReplies: 1, dmStrangerFirstFixed: false,
     dmApprovalEnabled: false, dmApprovalPhrase: '白饭🍚',
     pluginDefaultModelProvider: '', pluginDefaultModelId: '', pluginDefaultModelReasoningEffort: 'medium', videoModelProvider: '', videoModelId: '', videoReasoningEffort: '', behaviorDecisionModelProvider: '', behaviorDecisionModelId: '', behaviorDecisionReasoningEffort: '', interactionModelProvider: '', interactionModelId: '', interactionReasoningEffort: '', interactionContextMode: 'compact', memeRulesModelProvider:'', memeRulesModelId:'', memeRulesReasoningEffort:'', memeRulesPrompt:'',
@@ -1288,7 +1288,13 @@ function reportMeta() {
     }
     return cfg
   }
-  const loadCfg = () => {
+  const loadCfg = ({ownerPollBeforeUpgrade=false}={}) => {
+    // Old invalid numeric values below the historical minimum are also covered by
+    // the approved one-time 80s reset. Explicit later writes stay strict.
+    const prepareOwnerPoll = value => {
+      if(ownerPollBeforeUpgrade&&Number.isFinite(value.dmOwnerPollSeconds)&&value.dmOwnerPollSeconds<60)value.dmOwnerPollSeconds=60
+      return value
+    }
     const saved = savedCfg()
     const row = settingsDesc()
     const migrateLegacyReflectionDefaults = (target,userLayer={}) => {
@@ -1298,7 +1304,7 @@ function reportMeta() {
       return target
     }
     // ⭐ 读回来统一过一遍范围：原生设置页那边我们是钳不到写的（见 clampPatch 的注释）
-    if (!row) return retireLegacyVisionMode(clampPatch(migrateLegacyReflectionDefaults({...saved}),{storedRead:true}))
+    if (!row) return retireLegacyVisionMode(clampPatch(prepareOwnerPoll(migrateLegacyReflectionDefaults({...saved})),{storedRead:true}))
     const user = row.user || {}
     // ⭐ 2026-10-19（另一位用户的 dsh 给出的更彻底的一招）：**别用闭包里那份 `config` 当宿主基准** ——
     //    桌面版里它是挂载时的快照，之后写进 `cordis.patch.yml` 的值不会热刷新进来 ✗
@@ -1337,7 +1343,16 @@ function reportMeta() {
       lastDiffSig = sig
       log(`这些键以插件面板为准（DSH 原生设置里那份不一样）：${sig}`)
     }
-    return retireLegacyVisionMode(clampPatch(migrateLegacyReflectionDefaults(out,user),{storedRead:true}))
+    return retireLegacyVisionMode(clampPatch(prepareOwnerPoll(migrateLegacyReflectionDefaults(out,user)),{storedRead:true}))
+  }
+  // Migrate the effective pre-upgrade preference once under the existing instance owner.
+  // Persist the explicit reset through the existing local-vs-host precedence; a later
+  // deliberate setting of 60–79 is valid and survives restarts.
+  const beforeOwnerPollUpgrade=readLocalConfig(cfgFile)
+  const ownerPollMigration=beforeOwnerPollUpgrade._ownerPollDefault80===1?null:ownerPollUpgrade(beforeOwnerPollUpgrade,loadCfg({ownerPollBeforeUpgrade:true}).dmOwnerPollSeconds,touchedKeys)
+  if(ownerPollMigration){
+    writeLocalConfig(cfgFile,ownerPollMigration)
+    if(Array.isArray(ownerPollMigration._set))touchedKeys=new Set(ownerPollMigration._set)
   }
   const cfg = scopedSocialGrants.effective(loadCfg())
   const socialPolicyGate=createSocialPolicyGate({getConfig:()=>cfg})
@@ -1965,7 +1980,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const next=normalize(patch,semanticTransientPause&&!Object.hasOwn(patch,'masterEnabled')?{...cfg,masterEnabled:loadCfg().masterEnabled}:cfg)
     // ⭐ 记下"这些键由插件面板说了算"（0.1.11：loadCfg 拿它决定谁赢）
     for (const k of Object.keys(patch || {})) if (k in DEFAULTS) touchedKeys.add(k)
-    writeLocalConfig(cfgFile, { ...next, _videoReportRetired:1, _set: [...touchedKeys] })
+    writeLocalConfig(cfgFile, { ...next, _videoReportRetired:1, _ownerPollDefault80:1, _set: [...touchedKeys] })
     Object.assign(cfg,next)
     if(semanticTransientPause)cfg.masterEnabled=false
     if(Object.hasOwn(patch,'visionEnabled'))syncVideoVisionState()
@@ -5007,6 +5022,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       if(isCurrent()!==true||beforeDispatch&&await beforeDispatch()!==true||isCurrent()!==true)return {ok:false,notAttempted:true}
       const result=await call('bili_send_message',{receiver_uid:Number(uid),text:String(text).slice(0,450)},{isCurrent,beforeDispatch:()=>isCurrent()===true})
       const receiptId=result?.success===true?extractBiliDmReceiptId(result):''
+      if(!receiptId)log('私信发送未核验：'+dmSendFailureDiagnostic(result))
       return receiptId?{ok:true,receiptId}:{ok:false}
     }))
   }
@@ -6740,8 +6756,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       // The existing interaction batch has already invoked the Life Voice
       // model once for the current verified message. SKIP is Life's own
       // decision inside that invocation, not a separate specialist veto.
-      if(generated==='SKIP'||generated?.action==='skip'||generated?.action==='defer'||generated?.action==='close')
+      if(generated==='SKIP'||generated?.action==='skip'||generated?.action==='defer'||generated?.action==='close'){
+        const decision=generated==='SKIP'?'skip':generated.action
+        log('评论互动决策：'+decision+(generated?.reason?'（有抑制原因，见互动诊断）':'（未发起发送）'))
         return attachSocialProof(generated,owner)
+      }
       const lines=Array.isArray(generated?.messages)&&generated.messages.length?generated.messages:
         typeof generated?.reply==='string'&&generated.reply.trim()?[generated.reply]:[]
       if(generated?.validateRevisit&&generated.validateRevisit()!==true)throw Error('video-recall-evidence-changed')
@@ -6807,6 +6826,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
                 result=await call('bili_send_message',{receiver_uid:Number(uid),text:String(text).slice(0,450)},evidenceOptions)
               }
               const receiptId=result?.success===true?extractBiliDmReceiptId(result):''
+              if(!receiptId)log('私信发送未核验：'+dmSendFailureDiagnostic(result))
               return receiptId?{ok:true,receiptId}:{ok:false}
             })
             const receiptId=guarded?.ok===true&&guarded?.receiptId?'bili-dm:'+guarded.receiptId:''
@@ -7381,6 +7401,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(!automaticSession.current()){lifeProofSettler(sealed.proof)('not-sent');throw sessionIntegrationPaused()}
       if(!evidenceCurrent()){lifeProofSettler(sealed.proof)('not-sent');throw Error('video-recall-evidence-changed')}
       if(typeof generated?.validateRevisit==='function')normalized.validateRevisit=generated.validateRevisit
+      log('评论互动决策：已准备表达（等待实际发送门禁及回执）')
       return attachSocialProof(normalized,owner,sealed.proof)
       })
       } finally {stopLiveComment()}
@@ -7497,6 +7518,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
             return ack
           })
         })
+        log('评论发送结果：'+(result?.ok===true&&validCommentId(result.rpid)?'已核验回执':result?.notAttempted===true?'发送前延期':'未核验'))
         return result
       }catch(e){settleProof('uncertain');throw e}
       finally{settleProof('not-sent')}
@@ -9251,6 +9273,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         },async()=>{
           const response=await call('bili_send_message',{receiver_uid:Number(uid),text:String(text).slice(0,230)})
           const receiptId=response?.success===true?extractBiliDmReceiptId(response):''
+          if(!receiptId)log('私信发送未核验：'+dmSendFailureDiagnostic(response))
           return receiptId?{ok:true,receiptId}:{ok:false}
         }))
         const receiptId=sent?.ok===true&&sent?.receiptId?'bili-dm:'+sent.receiptId:''

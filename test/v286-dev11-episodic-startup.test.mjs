@@ -286,3 +286,12 @@ test('new installation first writes a real experience then migrates on the next 
   assert.equal(readAuthoritativeEpisodicSnapshot(file).snapshot.episodes.length,2)
  }finally{close()}
 })
+
+
+test('actual Host applies approved one-time owner polling upgrade, and preserves later explicit 60 seconds',async t=>{
+ const {root}=fixture(t),{apply}=await import('../index.js'),configFile=join(root,'config.json')
+ writeFileSync(configFile,JSON.stringify({dmOwnerPollSeconds:59,_set:['dmOwnerPollSeconds'],masterEnabled:false}))
+ const launch=async()=>{const disposers=[];const ctx={get(name){if(name==='dshHomePath')return ()=>root},agents:{list:()=>[]},logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(){return {dispose(){}}}},effect(fn){const result=fn();if(typeof result==='function')disposers.push(result);else if(result?.dispose)disposers.push(()=>result.dispose());return result},settings:{describe(){return []}}};try{apply(ctx,{masterEnabled:false});return JSON.parse(readFileSync(configFile,'utf8'))}finally{for(const dispose of disposers.reverse())try{await dispose?.()}catch{}}}
+ const first=await launch();assert.equal(first.dmOwnerPollSeconds,80);assert.equal(first._ownerPollDefault80,1);assert.ok(first._set.includes('dmOwnerPollSeconds'))
+ writeFileSync(configFile,JSON.stringify({...first,dmOwnerPollSeconds:60}));const later=await launch();assert.equal(later.dmOwnerPollSeconds,60);assert.equal(later._ownerPollDefault80,1)
+})

@@ -5554,18 +5554,20 @@ async def bili_send_message(receiver_uid: int, text: str) -> str:
         #    回执就在返回值里：有 msg_key 才算发出去；code 非 0 直接算失败 ✓
         data = result if isinstance(result, dict) else {}
         code = data.get("code", 0)
-        inner = data.get("data")
-        msg_key = data.get("msg_key") or (inner.get("msg_key") if isinstance(inner, dict) else None)
+        msg_key = _dm_platform_receipt(data)
         if code not in (0, None):
             return json.dumps({
                 "success": False,
                 "error": f"接口拒绝（code={code}）：{data.get('message') or data.get('msg') or '未知原因'}",
+                "failure_stage": "platform-code",
+                "platform_code": code if type(code) is int else None,
                 "data": data,
             }, ensure_ascii=False)
         if not msg_key:
             return json.dumps({
                 "success": False,
-                "error": "接口回了成功，但**没有投递回执（msg_key）** ⇒ 可能没真正送到（常见于：对方不接受陌生人私信 / 被风控）",
+                "error": "接口未提供可核验的投递回执（msg_key），发送结果待核实",
+                "failure_stage": "receipt-missing",
                 "data": data,
             }, ensure_ascii=False)
         return json.dumps({
@@ -5574,7 +5576,10 @@ async def bili_send_message(receiver_uid: int, text: str) -> str:
             "data": data,
         }, ensure_ascii=False)
     except Exception as e:
-        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+        code = getattr(e, 'code', None)
+        return json.dumps({"success": False, "error": str(e),
+                           "failure_stage": "send-exception", "platform_code": code if type(code) is int else None,
+                           "error_type": type(e).__name__}, ensure_ascii=False)
 
 
 @tool()

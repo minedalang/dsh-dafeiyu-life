@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {mkdtemp,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {createDmAutoReply} from '../lib/dm-autoreply.mjs'
+import {createDmAutoReply,ownerPollUpgrade} from '../lib/dm-autoreply.mjs'
 import {subagentActionMenu,dmContactFollowCandidates,validateSubagentNextAction} from '../lib/life-subagent-continuity.mjs'
 
 const file=(name)=>readFileSync(new URL('../'+name,import.meta.url),'utf8')
@@ -35,7 +35,7 @@ test('settings no longer tell users that DM follow is friends-only',()=>{
  const html=file('lib/management-console.html')
  assert.doesNotMatch(html,/实际关注范围默认只覆盖好友/)
  assert.match(html,/关注对象不再按好友／陌生人划授权范围/)
- assert.match(html,/私信未读计数每 5 分钟一次/)
+ assert.match(html,/私信未读计数基础每 5 分钟一次/)
 })
 
 
@@ -64,4 +64,12 @@ test('DM compact model context distinguishes real fresh message time from stale 
  assert.match(batch,/currentMessageAtUTC/)
  assert.match(batch,/atUTC/)
  assert.match(batch,/跨天旧话题不得自动当作当前主题/)
+})
+
+
+test('owner daily interval upgrade is once only; preserves higher values and permits later 60s',()=>{
+ for(const value of [60,61,79]){const raw={dmOwnerPollSeconds:value,other:'keep',_set:['other']};const next=ownerPollUpgrade(raw,value,new Set(raw._set));assert.equal(next.dmOwnerPollSeconds,80);assert.deepEqual(next._set,['other','dmOwnerPollSeconds']);assert.equal(next.other,'keep');assert.equal(raw.dmOwnerPollSeconds,value);assert.equal(ownerPollUpgrade({...next,dmOwnerPollSeconds:60},60),null)}
+ for(const value of [80,120,300])assert.equal(ownerPollUpgrade({dmOwnerPollSeconds:value},value).dmOwnerPollSeconds,value);
+ assert.deepEqual(ownerPollUpgrade({},80),{_ownerPollDefault80:1});
+ const main=file('index.js'),html=file('lib/management-console.html');assert.match(main,/dmOwnerPollSeconds: z\.natural\(\)\.default\(80\)/);assert.match(main,/\['dmOwnerPollSeconds',60,300\]/);assert.match(main,/_ownerPollDefault80:1, _set:/);assert.match(html,/id="dm-owner-poll-seconds"[^>]*min="60"/);
 })
