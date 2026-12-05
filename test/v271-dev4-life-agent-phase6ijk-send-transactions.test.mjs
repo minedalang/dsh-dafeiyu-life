@@ -168,3 +168,18 @@ test('dev13 observed POST failure evidence persists with original unresolved tra
  const raw=readFileSync(file,'utf8');assert.equal(JSON.parse(raw).state,'uncertain');assert.deepEqual(JSON.parse(raw).failureEvidence,first.failureEvidence);assert.doesNotMatch(raw,/SECRET_BODY|12345|msg-id/)
  assert.equal((await x.make().execute({channel:'dm',eventKey:key},send)).reason,'social-send-already-reserved');assert.equal(calls,1)
 })
+
+
+test('management health uses current account durable DM failures, not raw exception content or a presumed ban',async t=>{
+ const {systemHealthSnapshot}=await import('../lib/system-health-projection.mjs')
+ const x=setup(t),tx=x.make();let calls=0
+ const result=await tx.execute({channel:'dm',eventKey:key},async()=>{calls++;return {ok:false,failureDiagnostic:{failure_stage:'send-exception',platform_code:137014,error_type:'ResponseCodeException',error:'SECRET_BODY'}}})
+ assert.equal(result.no_retry,true)
+ const send=x.make().inspect(),health=systemHealthSnapshot({send})
+ const issue=health.issues.find(i=>i.id==='send');assert.equal(issue.severity,'critical');assert.match(issue.detail,/137014/);assert.match(issue.detail,/ResponseCodeException/)
+ assert.doesNotMatch(issue.detail,/实际私信 POST 返回/);assert.equal(health.issues.some(i=>i.id==='platform-dm-send'),false)
+ assert.doesNotMatch(JSON.stringify(send),/SECRET_BODY|msg-id/)
+ assert.equal((await x.make().execute({channel:'dm',eventKey:key},async()=>{calls++;return {ok:true,receiptId:'duplicate'}})).ok,false);assert.equal(calls,1)
+ x.account(B);assert.equal(systemHealthSnapshot({send:x.make().inspect()}).issues.some(i=>i.id==='send'),false)
+ x.account(A);assert.equal(systemHealthSnapshot({send:x.make().inspect()}).issues.some(i=>i.id==='send'),true)
+})

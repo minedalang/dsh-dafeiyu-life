@@ -30,3 +30,13 @@ test('explicit DM restriction appears in health projection with no automatic ret
   assert.match(issue.detail,/北京时间/);assert.match(issue.detail,/20:00/);assert.match(issue.detail,/不会自动补发/)
   assert.equal(result.issues.some(x=>x.id==='network'),false)
 })
+
+
+test('channel counts drive existing alert including historical POST evidence, but not a new ban or retry',()=>{
+ const send={channels:{dm:{uncertain:1,latestFailure:{at:1000000,postCode:137014}},comment:{uncertain:2}}}
+ const health=systemHealthSnapshot({send});const issue=health.issues.find(x=>x.id==='send')
+ assert.match(issue.detail,/私信 1 笔、评论 2 笔/);assert.match(issue.detail,/POST 返回错误码 137014/);assert.equal(issue.retryAt,0)
+ assert.equal(health.issues.some(x=>x.id==='platform-dm-send'),false)
+ assert.equal(systemHealthSnapshot({send:{channels:{dm:{confirmed:2,uncertain:0},comment:{uncertain:0}}}}).issues.some(x=>x.id==='send'),false)
+ assert.equal(systemHealthSnapshot({send:{uncertain:1}}).issues.some(x=>x.id==='send'),true)
+})
