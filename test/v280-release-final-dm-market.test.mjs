@@ -67,9 +67,9 @@ test('DM compact model context distinguishes real fresh message time from stale 
 })
 
 
-test('owner daily interval upgrade is once only; preserves higher values and permits later 60s',()=>{
- for(const value of [60,61,79]){const raw={dmOwnerPollSeconds:value,other:'keep',_set:['other']};const next=ownerPollUpgrade(raw,value,new Set(raw._set));assert.equal(next.dmOwnerPollSeconds,80);assert.deepEqual(next._set,['other','dmOwnerPollSeconds']);assert.equal(next.other,'keep');assert.equal(raw.dmOwnerPollSeconds,value);assert.equal(ownerPollUpgrade({...next,dmOwnerPollSeconds:60},60),null)}
- for(const value of [80,120,300])assert.equal(ownerPollUpgrade({dmOwnerPollSeconds:value},value).dmOwnerPollSeconds,value);
- assert.deepEqual(ownerPollUpgrade({},80),{_ownerPollDefault80:1});
- const main=file('index.js'),html=file('lib/management-console.html');assert.match(main,/dmOwnerPollSeconds: z\.natural\(\)\.default\(80\)/);assert.match(main,/\['dmOwnerPollSeconds',60,300\]/);assert.match(main,/_ownerPollDefault80:1, _set:/);assert.match(html,/id="dm-owner-poll-seconds"[^>]*min="60"/);
+test('owner HTTP fallback migrates both intervals once, preserves higher values and permits later 60s',()=>{
+ for(const value of [60,61,79,80,119]){const raw={dmOwnerPollSeconds:value,dmOwnerActivePollSeconds:30,other:'keep',_set:['other'],_ownerPollDefault80:1};const next=ownerPollUpgrade(raw,raw,new Set(raw._set));assert.equal(next.dmOwnerPollSeconds,120);assert.equal(next.dmOwnerActivePollSeconds,120);assert.deepEqual(next._set,['other','dmOwnerPollSeconds','dmOwnerActivePollSeconds']);assert.equal(next.other,'keep');assert.equal(raw.dmOwnerPollSeconds,value);assert.equal(ownerPollUpgrade({...next,dmOwnerPollSeconds:60,dmOwnerActivePollSeconds:60},{dmOwnerPollSeconds:60,dmOwnerActivePollSeconds:60}),null)}
+ for(const value of [120,150,300]){const raw={dmOwnerPollSeconds:value,dmOwnerActivePollSeconds:value};const next=ownerPollUpgrade(raw,raw);assert.equal(next.dmOwnerPollSeconds,value);assert.equal(next.dmOwnerActivePollSeconds,value)}
+ assert.deepEqual(ownerPollUpgrade({},{dmOwnerPollSeconds:120,dmOwnerActivePollSeconds:120}),{_ownerPollDefault80:1,_ownerPollDefault120:1});
+ const main=file('index.js'),html=file('lib/management-console.html');assert.match(main,/dmOwnerPollSeconds: z\.natural\(\)\.default\(120\)/);assert.match(main,/dmOwnerActivePollSeconds: z\.natural\(\)\.default\(120\)/);assert.match(main,/\['dmOwnerPollSeconds',60,300\]/);assert.match(main,/\['dmOwnerActivePollSeconds',60,300\]/);assert.match(main,/_ownerPollDefault120:1, _set:/);assert.match(html,/id="dm-owner-poll-seconds"[^>]*min="60"/);assert.match(html,/id="dm-owner-active-seconds"[^>]*min="60"[^>]*max="300"/);
 })

@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync} from 'node:fs'
+import {mkdtempSync,rmSync,writeFileSync,unlinkSync,utimesSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createInteractionScheduler} from '../lib/interaction-scheduler.mjs'
+import {createNotificationLifecycle} from '../lib/notification-receive-lifecycle.mjs'
 
 const minute=60_000
 const dmCounts=(followUnread=0)=>({followUnread,unfollowUnread:0,dustbinUnread:0,unfollowPushUnread:0,dustbinPushUnread:0,bizFollowUnread:0,bizUnfollowUnread:0,customUnread:0})
@@ -278,12 +279,13 @@ test('dev13 transport diagnostics do not consume a snapshot or reuse a prior acc
    f.scheduler.start();await wait();let s=f.scheduler.status()
    assert.equal(s.notificationTransport.dm,'push');assert.equal(s.sentinels.private.nextAt,null);assert.equal(s.sentinels.interaction.nextAt,null)
    assert.equal(s.fastLane.reason,'push-active');assert.equal(reads,1)
-   mode='http';await f.scheduler.tick();s=f.scheduler.status();assert.equal(s.notificationTransport.dm,'http');assert.ok(s.sentinels.private.nextAt>0)
-   mode='blocked';await f.scheduler.tick();s=f.scheduler.status();assert.equal(s.notificationTransport.dm,'blocked');assert.equal(s.sentinels.private.nextAt,null)
+   assert.equal(s.notificationTransport.adapterConfigured,true);assert.equal(s.checks.dmFast.enabled,false);assert.equal(s.checks.dmOwner.nextAt,null)
+   mode='http';await f.scheduler.tick();s=f.scheduler.status();assert.equal(s.notificationTransport.dm,'http');assert.ok(s.sentinels.private.nextAt>0);assert.equal(s.checks.dmFast.enabled,true)
+   mode='blocked';await f.scheduler.tick();s=f.scheduler.status();assert.equal(s.notificationTransport.dm,'blocked');assert.equal(s.sentinels.private.nextAt,null);assert.equal(s.checks.dmFast.enabled,false)
    generation=2;assert.equal(f.scheduler.status().notificationTransport.dm,'unknown');assert.equal(reads,3)
    await f.scheduler.tick();assert.equal(f.scheduler.status().notificationTransport.dm,'unknown')
    reportedGeneration=2;mode='push';await f.scheduler.tick();assert.equal(f.scheduler.status().notificationTransport.dm,'push')
-   f.scheduler.stop();assert.equal(f.scheduler.status().notificationTransport.dm,'unknown')
+   f.scheduler.stop();assert.equal(f.scheduler.status().notificationTransport.dm,'unknown');assert.equal(f.scheduler.status().checks.dmFast.enabled,false)
  }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
 })
 
@@ -308,4 +310,24 @@ test('dev13 asynchronous DM baseline check respects a newly consumed list interv
    f.advance(5*minute);await f.scheduler.tick()
    assert.deepEqual(f.dmCalls,[{}]);assert.equal(f.scheduler.status().sentinels.private.pending,false)
  }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+
+test('dev13 retaining push adapter retries a busy ledger without a new frame or HTTP counter request',async()=>{
+ const life=createNotificationLifecycle({accountTag:'0123456789abcdef',generation:0}),lease=life.begin()
+ life.ready(lease);life.accept(lease,{dm:dmCounts(1),social:socialCounts(1,1)})
+ const f=fixture({notificationSource:scope=>life.source(scope)})
+ const lock=join(f.dir,'bili-notification-sentinels-0123456789abcdef.json.lock')
+ try{
+   writeFileSync(lock,'busy');utimesSync(lock,1_800_000_000,1_800_000_000)
+   f.scheduler.start();await wait()
+   assert.deepEqual(f.dmCalls,[]);assert.deepEqual(f.commentCalls,[])
+   assert.ok(life.source({tag:'0123456789abcdef',generation:0}).dm.snapshot)
+   unlinkSync(lock);await f.scheduler.tick()
+   assert.equal(f.dmCalls.length,1);assert.equal(f.commentCalls.length,1)
+   assert.equal(life.source({tag:'0123456789abcdef',generation:0}).dm.snapshot,null)
+   await f.scheduler.tick();assert.equal(f.dmCalls.length,1);assert.equal(f.commentCalls.length,1)
+   assert.equal(f.budget.status().lastReadAtByKind['dm-unread'],undefined)
+   assert.equal(f.budget.status().lastReadAtByKind['social-unread'],undefined)
+ }finally{await f.scheduler.closeAndWait();life.close();rmSync(f.dir,{recursive:true,force:true})}
 })

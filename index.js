@@ -432,8 +432,8 @@ export const Config = !z ? undefined : z.object({
   dmActivePollEnabled: z.boolean().default(true).extra('volatile', true),
   dmActivePollSeconds: z.natural().default(60).extra('volatile', true),
   dmOwnerPollEnabled: z.boolean().default(true).extra('volatile', true),
-  dmOwnerPollSeconds: z.natural().default(80).extra('volatile', true),
-  dmOwnerActivePollSeconds: z.natural().default(30).extra('volatile', true),
+  dmOwnerPollSeconds: z.natural().default(120).extra('volatile', true),
+  dmOwnerActivePollSeconds: z.natural().default(120).extra('volatile', true),
   dmDetailMaxSessions: z.natural().default(3).extra('volatile', true),
   dmDetailSpacingMs: z.natural().default(1500).extra('volatile', true),
   dmActiveWindowSeconds: z.natural().default(180).extra('volatile', true),
@@ -998,7 +998,7 @@ function reportMeta() {
     biliReadMinuteLimit:30,biliReadHourLimit:450,
     masterEnabled: true,
     interactionRepliesEnabled:true,
-    dmWatch: true, dmWatchMinutes: 5, dmQuietMaxMinutes: 5, dmActivePollEnabled:true, dmActivePollSeconds:60, dmOwnerPollEnabled:true, dmOwnerPollSeconds:80, dmOwnerActivePollSeconds:30, dmDetailMaxSessions:3, dmDetailSpacingMs:1500, dmActiveWindowSeconds:180, commentReplyWatchMinutes: 2, commentAtWatchMinutes: 2, commentTopWatchMinutes: 5, dmReplyPerDay: 200, quotaPreset:'custom', dmContextMessages: 40, dmOwnerUid: 0,
+    dmWatch: true, dmWatchMinutes: 5, dmQuietMaxMinutes: 5, dmActivePollEnabled:true, dmActivePollSeconds:60, dmOwnerPollEnabled:true, dmOwnerPollSeconds:120, dmOwnerActivePollSeconds:120, dmDetailMaxSessions:3, dmDetailSpacingMs:1500, dmActiveWindowSeconds:180, commentReplyWatchMinutes: 2, commentAtWatchMinutes: 2, commentTopWatchMinutes: 5, dmReplyPerDay: 200, quotaPreset:'custom', dmContextMessages: 40, dmOwnerUid: 0,
     dmWhitelist: '', dmStrangerOnce: false, dmStrangerAutonomyEnabled: false, dmP6Enabled: true, dmP6MaxBubbles: 3, naturalThoughtOwnerMinutes:2, naturalThoughtIntimateMinutes:5, naturalThoughtFamiliarMinutes:10, naturalThoughtStrangerMinutes:30, naturalThoughtChancePercent:25, dmStrangerMaxReplies: 1, dmStrangerFirstFixed: false,
     dmApprovalEnabled: false, dmApprovalPhrase: '白饭🍚',
     pluginDefaultModelProvider: '', pluginDefaultModelId: '', pluginDefaultModelReasoningEffort: 'medium', videoModelProvider: '', videoModelId: '', videoReasoningEffort: '', behaviorDecisionModelProvider: '', behaviorDecisionModelId: '', behaviorDecisionReasoningEffort: '', interactionModelProvider: '', interactionModelId: '', interactionReasoningEffort: '', interactionContextMode: 'compact', memeRulesModelProvider:'', memeRulesModelId:'', memeRulesReasoningEffort:'', memeRulesPrompt:'',
@@ -1169,7 +1169,7 @@ function reportMeta() {
     if ('dmWatch' in p) p.dmWatch = Boolean(p.dmWatch)
     if ('dmActivePollEnabled' in p) p.dmActivePollEnabled=p.dmActivePollEnabled===true
     if ('dmOwnerPollEnabled' in p) p.dmOwnerPollEnabled=p.dmOwnerPollEnabled===true
-    for(const [k,min,max] of [['dmOwnerPollSeconds',60,300],['dmOwnerActivePollSeconds',15,60],['dmActivePollSeconds',10,60],['dmActiveWindowSeconds',60,600],['dmDetailMaxSessions',1,12],['dmDetailSpacingMs',500,5000]])if(k in p){const n=Number(p[k]);if(!Number.isSafeInteger(n)||n<min||n>max)throw Error(k+' 必须为 '+min+'–'+max+' 的整数');p[k]=n}
+    for(const [k,min,max] of [['dmOwnerPollSeconds',60,300],['dmOwnerActivePollSeconds',60,300],['dmActivePollSeconds',10,60],['dmActiveWindowSeconds',60,600],['dmDetailMaxSessions',1,12],['dmDetailSpacingMs',500,5000]])if(k in p){const n=Number(p[k]);if(!Number.isSafeInteger(n)||n<min||n>max)throw Error(k+' 必须为 '+min+'–'+max+' 的整数');p[k]=n}
     for (const [key, fallback] of [['dmWatchMinutes',5],['dmQuietMaxMinutes',5],['commentReplyWatchMinutes',2],['commentAtWatchMinutes',2],['commentTopWatchMinutes',5]]) {
       if (key in p) {const v=Number(p[key]);p[key]=Number.isFinite(v)&&v>=1?Math.max(1,Math.min(120,Math.floor(v))):fallback}
     }
@@ -1302,10 +1302,11 @@ function reportMeta() {
     return cfg
   }
   const loadCfg = ({ownerPollBeforeUpgrade=false}={}) => {
-    // Old invalid numeric values below the historical minimum are also covered by
-    // the approved one-time 80s reset. Explicit later writes stay strict.
+    // Normalize legacy low values only for the startup migration. Explicit writes stay strict.
     const prepareOwnerPoll = value => {
-      if(ownerPollBeforeUpgrade&&Number.isFinite(value.dmOwnerPollSeconds)&&value.dmOwnerPollSeconds<60)value.dmOwnerPollSeconds=60
+      if(ownerPollBeforeUpgrade)for(const key of ['dmOwnerPollSeconds','dmOwnerActivePollSeconds']){
+        if(Number.isFinite(Number(value[key]))&&Number(value[key])<60)value[key]=60
+      }
       return value
     }
     const saved = savedCfg()
@@ -1360,9 +1361,9 @@ function reportMeta() {
   }
   // Migrate the effective pre-upgrade preference once under the existing instance owner.
   // Persist the explicit reset through the existing local-vs-host precedence; a later
-  // deliberate setting of 60–79 is valid and survives restarts.
+  // deliberate setting of 60–119 is valid and survives restarts.
   const beforeOwnerPollUpgrade=readLocalConfig(cfgFile)
-  const ownerPollMigration=beforeOwnerPollUpgrade._ownerPollDefault80===1?null:ownerPollUpgrade(beforeOwnerPollUpgrade,loadCfg({ownerPollBeforeUpgrade:true}).dmOwnerPollSeconds,touchedKeys)
+  const ownerPollMigration=beforeOwnerPollUpgrade._ownerPollDefault120===1?null:ownerPollUpgrade(beforeOwnerPollUpgrade,loadCfg({ownerPollBeforeUpgrade:true}),touchedKeys)
   if(ownerPollMigration){
     writeLocalConfig(cfgFile,ownerPollMigration)
     if(Array.isArray(ownerPollMigration._set))touchedKeys=new Set(ownerPollMigration._set)
@@ -1995,7 +1996,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const next=normalize(patch,semanticTransientPause&&!Object.hasOwn(patch,'masterEnabled')?{...cfg,masterEnabled:loadCfg().masterEnabled}:cfg)
     // ⭐ 记下"这些键由插件面板说了算"（0.1.11：loadCfg 拿它决定谁赢）
     for (const k of Object.keys(patch || {})) if (k in DEFAULTS) touchedKeys.add(k)
-    writeLocalConfig(cfgFile, { ...next, _videoReportRetired:1, _ownerPollDefault80:1, _set: [...touchedKeys] })
+    writeLocalConfig(cfgFile, { ...next, _videoReportRetired:1, _ownerPollDefault80:1, _ownerPollDefault120:1, _set: [...touchedKeys] })
     Object.assign(cfg,next)
     if(semanticTransientPause)cfg.masterEnabled=false
     if(Object.hasOwn(patch,'visionEnabled'))syncVideoVisionState()

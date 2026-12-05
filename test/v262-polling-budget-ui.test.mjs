@@ -220,3 +220,18 @@ test('polling overview retains raw evidence and uses existing status projection;
   assert.match(js,/pauseDialog\.open&&pauseDialog\.dataset\.phase==='observed-idle'\)pauseDialog\.close\(\)/)
   assert.match(js,/pauseDialog\.addEventListener\('close',clearPauseClose\)/)
 })
+
+// Exercise the real console's pure transport/time projection, without any account or network.
+test('notification receive projection keeps non-HTTP lanes free of stale polling dates',()=>{
+  const html=readFileSync(join(root,'lib/management-console.html'),'utf8')
+  const js=readFileSync(join(root,'lib/management-console.js'),'utf8')
+  for(const id of ['polling-receive-status','polling-receive-summary','polling-targeted-mode'])assert.equal(html.split(`id="${id}"`).length-1,1)
+  const start=js.indexOf('  const receiveMode='),end=js.indexOf('  const renderNotificationReceive=',start)
+  const {receiveMode,receiveNext}=new Function(js.slice(start,end)+';return {receiveMode,receiveNext}')()
+  const at=1800000000000
+  for(const mode of ['push','blocked','unknown']){const state={running:true,notificationTransport:{dm:mode,social:mode}};assert.equal(receiveNext(state,'dm',true,at),0);assert.equal(receiveNext(state,'social',true,at),0)}
+  const http={running:true,notificationTransport:{dm:'http'}}
+  assert.equal(receiveNext(http,'dm',true,at),at);assert.equal(receiveNext(http,'dm',false,at),0)
+  assert.equal(receiveMode({...http,running:false},'dm'),'stopped');assert.equal(receiveNext({...http,running:false},'dm',true,at),0)
+  assert.equal(receiveMode({},'dm'),'unknown');assert.equal(receiveNext({},'dm',true,at),0)
+})

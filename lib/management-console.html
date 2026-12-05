@@ -2323,6 +2323,16 @@ dialog[open]::backdrop{opacity:1}
 @starting-style{#action-toast:not([hidden]){opacity:0;translate:0 6px}}
 #master-pause-dialog .pause-row{transition:background-color .2s ease,color .2s ease}
 #master-pause-dialog[data-phase="observed-idle"] .pause-symbol{background:color-mix(in srgb,#348666 15%,var(--panel));color:var(--ink)}
+#panel-polling .polling-receive-card{margin:14px 0;padding:16px 20px;min-width:0;overflow-wrap:anywhere}
+#panel-polling .polling-receive-card h3{margin:4px 0}
+#panel-polling .polling-receive-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px;margin:12px 0}
+#panel-polling .polling-receive-grid article{min-width:0;padding:12px;border:1px solid var(--stroke);border-radius:12px;background:var(--panel);border-left:3px solid var(--stroke)}
+#panel-polling .polling-receive-grid article[data-mode="push"]{border-left-color:#348666}
+#panel-polling .polling-receive-grid article[data-mode="blocked"]{border-left-color:#bc873e}
+#panel-polling .polling-receive-grid article strong,#panel-polling .polling-receive-grid article small{display:block;line-height:1.5}
+#panel-polling .polling-receive-grid article .receive-mode{font-size:18px;margin:5px 0;color:var(--ink)}
+#panel-polling .polling-receive-grid article small{color:var(--muted)}
+@media(max-width:480px){#panel-polling .polling-receive-card{padding:12px}}
 #panel-polling .polling-overview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%;min-width:0}
 #panel-polling .polling-meter,#panel-polling .polling-lane-card{padding:12px;background:var(--panel);border:1px solid var(--stroke);border-radius:12px;min-width:0;overflow-wrap:anywhere}
 #panel-polling .polling-meter strong{display:block;font-size:22px;font-variant-numeric:tabular-nums;margin:4px 0}
@@ -3459,10 +3469,17 @@ dialog[open]::backdrop{opacity:1}
 </section>
 <section id="panel-polling" hidden>
 <div class="toolbar"><h2 style="margin:0">消息感知与请求保护</h2><button id="polling-refresh">刷新消息感知状态</button></div>
-<p class="muted">采用统一双哨兵：私信未读计数与互动通知计数的基础间隔均为 5 分钟；没有新增计数时不读取完整列表。发现变化后按类别读取详情，并每 30 分钟进行低频一致性核对。普通活跃私信仍可每 60 秒定向检查；主人默认日常 80 秒、活跃 30 秒独立检查。以上只改变读取节奏，不授权外发。</p>
+<p class="muted">查看私信、评论回复与 @ 的实际接收方式、必要的 HTTP 同步及读取保护。接收状态不代表发送授权或平台投递成功。</p>
+<div class="settings-section polling-receive-card" aria-labelledby="polling-receive-heading">
+<span class="page-eyebrow">BILIBILI · MESSAGE RECEIVE</span><h3 id="polling-receive-heading">消息接收通道</h3>
+<p id="polling-receive-summary" class="muted" role="status">正在读取本机调度状态…</p>
+<div id="polling-receive-status" class="polling-receive-grid" aria-label="各类通知接收方式"></div>
+<p id="polling-receive-observed" class="muted">尚未核对传输状态。</p>
+<details class="polling-budget-details"><summary>接收、同步与回复的关系</summary><p class="muted">获准的推送适配器可提供通知快照；HTTP 负责必要的详情及一致性核对。未接入推送时沿用 HTTP 未读计数与定向检查；明确拒绝接入或认证失效不通过降级绕过。收到通知后，仍由原社交引擎核验权限及 Life 意愿。普通评论和 @ 共用互动通知来源，是否处理分别受原功能设置控制。</p></details>
+</div>
 <div class="polling-budget-card" aria-live="polite"><div><span class="page-eyebrow">BILIBILI · READ SAFETY</span><h3>🛡️ 后台读取保护</h3><p class="muted">两个未读计数哨兵、详情读取和活跃私信通道共享账号级请求预算。遇到限流或验证码会暂停读取，而不是反复重试。</p></div><div id="polling-overview" class="polling-overview" aria-label="实时读取额度与通道"></div><details class="polling-budget-details"><summary>完整读取状态与历史限流快照</summary><div id="polling-budget-status" role="status">正在读取预算…</div></details><div class="rate-protection-flow" id="polling-rate-flow"><h4>限流保护机制 · 实时阶段</h4><p class="muted">三类保护并行生效，任一门禁仍可延期读取。全局冷却结束不代表平台已解除限制。</p><p id="polling-rate-flow-status" role="status" class="muted">等待当前账号状态…</p><div id="polling-rate-flow-lanes"></div><div class="rate-flow-detail"><button id="polling-end-observation" type="button" disabled>结束限流后降频</button><p id="polling-end-observation-status" class="muted" role="status">等待当前账号保护状态…</p><p class="muted">仅结束私信升档和互动观察期；不解除全局强制冷却、独立通道风控、登录限制或共享额度，不主动请求 B站。</p></div></div><details class="polling-budget-details"><summary>最近检查情况与详细调度</summary><p class="muted">时间按本机显示；重启后重新计时。流程结束不代表发送成功或通知送达。</p><div id="polling-status-list" class="grid" role="status">读取中…</div></details><details class="polling-budget-details"><summary>查看各类读取次数</summary><div id="polling-budget-by-kind" class="polling-budget-breakdown" aria-live="polite">暂无数据</div></details><details id="net01-diagnostics-details" class="polling-budget-details"><summary>网络请求诊断 · NET-01</summary><p class="muted">按最近 1、5、15、60 分钟查看已完成的客户端请求记录。只读本机最近 48 小时数据，不主动访问 B站；展开或使用上方刷新按钮更新。</p><div id="net01-diagnostics-status" role="status" class="muted">展开后读取当前账号的本地诊断。</div><div id="net01-diagnostics-content" hidden><h4>当前时间窗口</h4><div id="net01-current-windows" class="polling-budget-breakdown"></div><div id="net01-before-509" hidden><h4>最近一次已记录 -509 之前</h4><div id="net01-before-windows" class="polling-budget-breakdown"></div></div><details class="polling-budget-details"><summary>近 60 分钟端点分布</summary><div id="net01-endpoints" class="polling-budget-breakdown"></div></details></div><p class="muted">覆盖范围：Node 私信、基础查询及图片；Python 首页、预览、字幕和视频 CDN；受管 ASR 与兼容 SDK 客户端入口。未覆盖的 SDK 后端、隐式跳转、在途或记录失败请求均未知。重叠峰值不是实际连接数；同目标不等于冗余请求。零记录不代表 B站无请求或无风险。</p></details></div>
 <div class="settings-stack">
-<details class="settings-section"><summary>统一消息感知 · 双哨兵机制说明</summary>
+<details class="settings-section"><summary>HTTP 接收 · 双哨兵机制说明</summary>
 <p class="muted">后台不再分别轮询私信会话列表、评论回复列表和 @ 通知列表。系统先读取两个轻量级未读计数哨兵：私信未读计数基础每 5 分钟一次（限流时降频），互动通知计数基础每 5 分钟一次；计数出现增加时，才读取对应详情。计数下降只更新基准，不触发详情读取。</p>
 <div class="fields">
 <div><label>私信未读计数哨兵</label><p class="setting-note">基础间隔 5 分钟；限流后按自适应档位降频。发现新增未读后才读取会话列表与必要的联系人消息。活跃对话另走下方 60 秒定向通道。当前接口不包含粉丝团私信，仍沿用现有普通私信监控范围。</p></div>
@@ -3470,12 +3487,12 @@ dialog[open]::backdrop{opacity:1}
 <div><label>低频一致性核对</label><p class="setting-note">每 30 分钟进行一次必要的详情核对，防止计数抵消、其他设备已读或平台计数延迟导致漏消息。首次启用会进行一次安全基线建立，不会批量回复历史通知。</p></div>
 <div><label>限流与异常处理</label><p class="setting-note">两个哨兵及所有详情读取统一经过账号隔离、跨重启请求预算和 -509 自适应退避。接口失败不会当作未读数为 0，也不会回退到高频详情轮询。</p></div>
 </div></details>
-<div class="settings-section"><h4>活跃私信定向检查</h4><div class="fields">
+<div class="settings-section"><h4>活跃私信定向检查</h4><p id="polling-targeted-mode" class="muted">这些设置仅用于 HTTP 接收路径，推送可用时不执行独立定向检查；原配置仍保留。</p><div class="fields">
 <div><label for="dm-active-enabled">活跃对话快速检查</label><label class="switch-row"><input role="switch" class="ui-toggle" id="dm-active-enabled" type="checkbox" checked> 开启当前正在聊天联系人的定向检查</label><small class="setting-note">只针对最近真实确认活跃的联系人，不扫描全部私信。无新消息时自动放慢为 60 → 120 → 180 秒；收到新消息后恢复 60 秒。仍受统一请求预算与平台限流保护。</small></div>
 <div><label for="dm-active-seconds">活跃会话基础检查间隔（秒，10–60）</label><input id="dm-active-seconds" type="number" min="10" max="60" value="60"><p id="dm-fast-levels" class="muted">自适应档位：60 秒 → 120 秒 → 180 秒</p></div>
-<div><label for="dm-owner-poll-enabled">主人私信优先检测</label><label class="switch-row"><input role="switch" class="ui-toggle" id="dm-owner-poll-enabled" type="checkbox" checked> 单独定向检查已配置的主人</label><small class="setting-note">不扫描其他会话、不改变发送授权。停用后主人仍走原有私信通道。</small></div>
-<div><label for="dm-owner-poll-seconds">主人日常检查间隔（秒，60–300）</label><input id="dm-owner-poll-seconds" type="number" min="60" max="300" value="80"></div>
-<div><label for="dm-owner-active-seconds">主人活跃窗口检查间隔（秒，15–60）</label><input id="dm-owner-active-seconds" type="number" min="15" max="60" value="30"><small class="setting-note">主人优先检测开启时，在下方配置的活跃窗口内使用此间隔，独立于普通活跃对话开关；平台保护、任务繁忙可延后。</small></div>
+<div><label for="dm-owner-poll-enabled">主人私信备用定向检查</label><label class="switch-row"><input role="switch" class="ui-toggle" id="dm-owner-poll-enabled" type="checkbox" checked> 单独定向检查已配置的主人</label><small class="setting-note">不扫描其他会话、不改变发送授权。停用后主人仍走原有私信通道。</small></div>
+<div><label for="dm-owner-poll-seconds">主人日常检查间隔（秒，60–300）</label><input id="dm-owner-poll-seconds" type="number" min="60" max="300" value="120"></div>
+<div><label for="dm-owner-active-seconds">主人活跃窗口检查间隔（秒，60–300）</label><input id="dm-owner-active-seconds" type="number" min="60" max="300" value="120"><small class="setting-note">HTTP 接收时，主人定向检查开启后在活跃窗口内使用此间隔（默认日常与活跃均为 120 秒），独立于普通活跃对话开关；平台保护、任务繁忙可延后。</small></div>
 <div><label for="dm-detail-max-sessions">新增通知后每轮最多读取联系人详情（1–12）</label><input id="dm-detail-max-sessions" type="number" min="1" max="12" value="3"></div>
 <div><label for="dm-detail-spacing-ms">两次详情读取之间的等待（毫秒，500–5000）</label><input id="dm-detail-spacing-ms" type="number" min="500" max="5000" step="250" value="1500"><p class="muted">仅在哨兵发现新增私信、首次基线或 30 分钟一致性核对时生效。</p></div>
 <div><label for="dm-active-window">活跃时长（秒，60–600）</label><input id="dm-active-window" type="number" min="60" max="600" value="180"></div>
