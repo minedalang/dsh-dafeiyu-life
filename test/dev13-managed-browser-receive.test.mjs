@@ -5,7 +5,8 @@ import {EventEmitter} from 'node:events'
 import {mkdtempSync,rmSync,existsSync,mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
-import {browserArgs,acquireProfile,createPipeClient,createManagedReceiver,runManagedBrowser} from '../tools/dev13-managed-browser-receive.mjs'
+import {createBrowserNotificationHandoff} from '../lib/browser-notification-handoff.mjs'
+import {browserArgs,acquireProfile,createPipeClient,createManagedReceiver,runManagedBrowser,createBrowserTrafficSummary} from '../tools/dev13-managed-browser-receive.mjs'
 const nav='https://api.bilibili.com/x/web-interface/nav',dm='https://api.vc.bilibili.com/session_svr/v1/session_svr/single_unread',social='https://api.vc.bilibili.com/x/im/web/msgfeed/unread',doc='https://message.bilibili.com/'
 const flush=()=>new Promise(r=>setImmediate(r))
 function commit(receiver,loader='current',url=doc){receiver.event('Page.frameNavigated',{frame:{id:'main',loaderId:loader,url}})}
@@ -14,9 +15,9 @@ function request(receiver,id,url,status=200,loader='current'){
  receiver.event('Network.responseReceived',{requestId:id,response:{url,status}})
  receiver.event('Network.loadingFinished',{requestId:id})
 }
-function receiverFixture({committed=true}={}){
+function receiverFixture({committed=true,onReceiveState}={}){
  const calls=[],rows=[],stops=[]
- const receiver=createManagedReceiver({expectedUid:'12345',call:(method,params)=>new Promise((resolve,reject)=>calls.push({method,params,resolve,reject})),emit:r=>rows.push(r),stop:r=>stops.push(r)})
+ const receiver=createManagedReceiver({expectedUid:'12345',onReceiveState,call:(method,params)=>new Promise((resolve,reject)=>calls.push({method,params,resolve,reject})),emit:r=>rows.push(r),stop:r=>stops.push(r)})
  if(committed)commit(receiver)
  const answer=(i,body)=>calls[i].resolve({body:JSON.stringify(body)})
  return {receiver,calls,rows,stops,answer}
@@ -181,4 +182,82 @@ test('unavailable current identity response stays fail closed with coarse diagno
   assert.deepEqual(f.stops,['identity-response-unavailable']);assert.ok(f.rows.some(row=>row.kind==='managed-identity-body-unavailable'&&row.reason==='command-refused'&&row.cdpCode===-32000))
   assert.equal(r.status().identity,'unverified');assert.doesNotMatch(JSON.stringify(f.rows),/DO_NOT_LOG/)
  }finally{r.close()}
+})
+
+
+test('verified managed receiver hands only current counter pairs to original lifecycle; login stop is explicit',async()=>{
+ const scope={tag:'0123456789abcdef',generation:7},bridge=createBrowserNotificationHandoff({accountTag:scope.tag,generation:scope.generation})
+ const f=receiverFixture({onReceiveState:bridge.observe}),r=f.receiver
+ const connect=id=>{r.event('Network.webSocketCreated',{requestId:id,url:'wss://broadcast.chat.bilibili.com:7826/sub'});r.event('Network.webSocketHandshakeResponseReceived',{requestId:id,response:{status:101}})}
+ const receive=id=>r.event('Network.webSocketFrameReceived',{requestId:id,response:{opcode:2,payloadData:'DO_NOT_LOG'}})
+ const answerDm=async(id,count)=>{request(r,id,dm);f.answer(f.calls.length-1,{code:0,data:{follow_unread:count,unfollow_unread:0,dustbin_unread:0}});await flush()}
+ const answerSocial=async id=>{request(r,id,social);f.answer(f.calls.length-1,{code:0,data:{reply:0,at:0,like:0}});await flush()}
+ try{
+  connect('first');receive('first');assert.equal(bridge.source(scope).dm.mode,'http')
+  request(r,'nav',nav);f.answer(0,{code:0,data:{mid:12345,isLogin:true}});await flush()
+  await answerDm('dm',4);assert.equal(bridge.source(scope).dm.mode,'http')
+  await answerSocial('social');assert.equal(bridge.source(scope).dm.mode,'push')
+  const old=bridge.source(scope);assert.equal(old.dm.snapshot.followUnread,4);assert.equal(bridge.source({...scope,generation:8}),null)
+  await answerDm('dm2',5);assert.equal(old.acknowledge(),false);assert.equal(bridge.source(scope).dm.snapshot.followUnread,5)
+  assert.equal(bridge.source(scope).acknowledge(),true);receive('first');assert.equal(bridge.source(scope).dm.snapshot,null)
+  r.event('Network.webSocketClosed',{requestId:'first'});connect('second');receive('second');assert.equal(bridge.source(scope).dm.mode,'http')
+  await answerDm('dm3',6);await answerSocial('social2');assert.equal(bridge.source(scope).dm.mode,'push')
+  request(r,'nav2',nav);f.answer(f.calls.length-1,{code:0,data:{isLogin:false}});await flush()
+  assert.equal(bridge.status().reloginRequired,true);assert.equal(bridge.source(scope).dm.mode,'blocked');assert.deepEqual(f.stops,['login-required'])
+ }finally{r.close();bridge.close()}
+})
+
+
+test('nav business restriction is not presented as a browser rescan requirement',async()=>{
+ const states=[],f=receiverFixture({onReceiveState:s=>states.push(s)})
+ try{request(f.receiver,'nav-denied',nav);f.answer(0,{code:-509});await flush();assert.deepEqual(f.stops,['platform-refused']);assert.equal(states.at(-1).reloginRequired,false)}finally{f.receiver.close()}
+})
+
+
+test('lightweight experiment intercepts only display resources and counts traffic without URLs or bodies',async()=>{
+ const calls=[],errors=[],traffic=createBrowserTrafficSummary({lightweight:true,call:async(method,params)=>{calls.push({method,params})},onFailure:r=>errors.push(r)})
+ assert.equal(await traffic.enable(),true)
+ assert.deepEqual(calls[0].params.patterns.map(p=>p.resourceType),['Image','Media','Font'])
+ for(const [id,resourceType,url,method] of [
+  ['img','Image','https://i.example.invalid/avatar?secret=DO_NOT_LOG','GET'],['font','Font','https://i.example.invalid/font','GET'],['media','Media','https://i.example.invalid/video','GET'],
+  ['dm','XHR',dm,'GET'],['social','Fetch',social,'GET'],['nav','Image',nav,'GET'],['api','Image','https://api.vc.bilibili.com/other','GET'],['post','Image','https://i.example.invalid/other','POST'],['ws','WebSocket','wss://broadcast.chat.bilibili.com:7826/sub','GET'],['script','Script','https://i.example.invalid/main.js','GET']]){
+  traffic.event('Network.requestWillBeSent',{type:resourceType,request:{url,method}})
+  traffic.event('Fetch.requestPaused',{requestId:id,resourceType,request:{url,method,headers:{Cookie:'DO_NOT_LOG'}}})
+ }
+ traffic.event('Network.requestWillBeSent',{type:'XHR',request:{url:'https://api.vc.bilibili.com/session_svr/v1/session_svr/ack_sessions'}})
+ traffic.event('Network.loadingFinished',{encodedDataLength:123});traffic.event('Network.loadingFailed',{})
+ await flush();assert.deepEqual(calls.filter(c=>c.method==='Fetch.failRequest').map(c=>c.params.requestId),['img','font','media']);assert.equal(calls.filter(c=>c.method==='Fetch.continueRequest').length,7)
+ const status=traffic.status();assert.deepEqual(status.blocked,{Image:1,Font:1,Media:1});assert.equal(status.endpoints.ack_sessions,1);assert.equal(status.endpoints.nav,1);assert.equal(status.transferredBytes,123);assert.doesNotMatch(JSON.stringify(status),/DO_NOT_LOG|example.invalid/);assert.deepEqual(errors,[])
+ traffic.close();traffic.event('Fetch.requestPaused',{requestId:'late'});await flush();assert.equal(calls.length,11)
+})
+
+test('ordinary mode never intercepts; interception command failure is reported without false success',async()=>{
+ const calls=[],errors=[],normal=createBrowserTrafficSummary({call:async(...args)=>calls.push(args)})
+ assert.equal(await normal.enable(),false);normal.event('Fetch.requestPaused',{requestId:'img',resourceType:'Image'});await flush();assert.equal(calls.length,0)
+ const light=createBrowserTrafficSummary({lightweight:true,call:async(method)=>{if(method==='Fetch.failRequest')throw Error('DO_NOT_LOG')},onFailure:r=>errors.push(r)})
+ await light.enable();light.event('Fetch.requestPaused',{requestId:'img',resourceType:'Image',request:{url:'https://i.example.invalid/avatar',method:'GET'}});await flush();assert.deepEqual(errors,['browser-resource-control-failed']);assert.deepEqual(light.status().blocked,{})
+})
+
+test('host-owned abort stops a browser without stdin or global signal handlers and releases the profile',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'dafeiyu-managed-host-')),profile=join(root,'profile'),rows=[],calls=[],controller=new AbortController()
+ try{
+  acquireProfile(profile,{allowCreate:true})()
+  const sigint=process.listenerCount('SIGINT'),sigterm=process.listenerCount('SIGTERM')
+  const spawnImpl=()=>{
+   const child=new EventEmitter(),to=new PassThrough(),from=new PassThrough();child.stdio=[null,null,null,to,from];child.kill=()=>{queueMicrotask(()=>child.emit('close',1));return true}
+   const send=o=>from.write(JSON.stringify(o)+'\0');const event=(method,params)=>send({sessionId:'s',method,params})
+   to.on('data',chunk=>{for(const part of chunk.toString().split('\0').filter(Boolean)){
+    const c=JSON.parse(part);calls.push(c.method)
+    const result=c.method==='Target.getTargets'?{targetInfos:[{type:'page',url:'about:blank',targetId:'p'}]}:c.method==='Target.attachToTarget'?{sessionId:'s'}:c.method==='Network.getResponseBody'?{body:JSON.stringify(c.params.requestId==='nav'?{code:0,data:{mid:12345,isLogin:true}}:c.params.requestId==='dm'?{code:0,data:{follow_unread:4,unfollow_unread:0,dustbin_unread:0}}:{code:0,data:{reply:0,at:0,like:0}})}:{}
+    send({id:c.id,result})
+    if(c.method==='Page.navigate')setImmediate(()=>{commit({event});request({event},'nav',nav);setImmediate(()=>{event('Network.webSocketCreated',{requestId:'ws',url:'wss://broadcast.chat.bilibili.com:7826/sub'});event('Network.webSocketHandshakeResponseReceived',{requestId:'ws',response:{status:101}});event('Network.webSocketFrameReceived',{requestId:'ws',response:{opcode:2,payloadData:'DO_NOT_LOG'}});request({event},'dm',dm);request({event},'social',social);event('Fetch.requestPaused',{requestId:'img',resourceType:'Image',request:{url:'https://i.example.invalid/avatar',method:'GET'}})})})
+    if(c.method==='Browser.close')setImmediate(()=>{from.end();child.emit('close',0)})
+   }});return child
+  }
+  const scope={tag:'host-test',generation:1},bridge=createBrowserNotificationHandoff({accountTag:scope.tag,generation:scope.generation})
+  const code=await runManagedBrowser({browser:'/fixture/chromium',profile,headless:true,expectedUid:'12345',input:null,signal:controller.signal,lightweight:true,spawnImpl,emit:r=>rows.push(r),onReceiveState:state=>{bridge.observe(state);if(bridge.source(scope)?.dm.mode==='push'){assert.equal(state.snapshot.dm.followUnread,4);assert.equal(state.traffic.lightweight,true);assert.equal(process.listenerCount('SIGINT'),sigint);assert.equal(process.listenerCount('SIGTERM'),sigterm);setImmediate(()=>controller.abort())}}})
+  assert.equal(code,0);assert.equal(bridge.source(scope).dm.mode,'http');assert.equal(rows.at(-1).reason,'operator-stop');assert.ok(calls.indexOf('Fetch.enable')<calls.indexOf('Page.navigate'));assert.ok(calls.includes('Fetch.failRequest'));assert.ok(!existsSync(join(profile,'.dafeiyu-receive.lock')));assert.doesNotMatch(JSON.stringify(rows),/DO_NOT_LOG|12345/)
+  assert.equal(await runManagedBrowser({headless:true,expectedUid:'12345',input:null,signal:controller.signal,spawnImpl:()=>{throw Error('unexpected spawn')}}),0)
+  await assert.rejects(runManagedBrowser({headless:true,expectedUid:'12345',input:null}),/managed-stop-signal-required/)
+ }finally{rmSync(root,{recursive:true,force:true})}
 })

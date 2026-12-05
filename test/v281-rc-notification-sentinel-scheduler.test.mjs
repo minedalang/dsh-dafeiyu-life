@@ -4,6 +4,7 @@ import {mkdtempSync,rmSync,writeFileSync,unlinkSync,utimesSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createInteractionScheduler} from '../lib/interaction-scheduler.mjs'
+import {createBrowserNotificationHandoff} from '../lib/browser-notification-handoff.mjs'
 import {createNotificationLifecycle} from '../lib/notification-receive-lifecycle.mjs'
 
 const minute=60_000
@@ -362,4 +363,22 @@ test('dev13 hint-only source preserves discovery when the ledger is busy and has
    assert.deepEqual(f.commentCalls.at(-1),{notifications:false,mentions:true,top:false});assert.equal(f.dmCalls.length,0)
    assert.equal(f.budget.status().lastReadAtByKind['social-unread'],undefined)
  }finally{await f.scheduler.closeAndWait();life.close();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+
+test('browser handoff drives existing scheduler only after verified receipt and both baselines',async()=>{
+ const scope={tag:'0123456789abcdef',generation:0},handoff=createBrowserNotificationHandoff({accountTag:scope.tag,generation:scope.generation})
+ const current={identity:'verified',connection:'receiving',generation:1,counterRevision:2,snapshot:{dm:dmCounts(4),social:socialCounts(0,1)}}
+ const f=fixture({notificationSource:handoff.source})
+ try{
+  assert.equal(handoff.observe(current),true);f.scheduler.start();await wait()
+  assert.equal(f.scheduler.status().notificationTransport.dm,'push');assert.equal(f.scheduler.status().notificationTransport.social,'push')
+  assert.equal(f.budget.status().lastReadAtByKind['dm-unread']||0,0);assert.equal(f.budget.status().lastReadAtByKind['social-unread']||0,0)
+  assert.equal(f.scheduler.status().sentinels.private.unread,4);assert.equal(handoff.source(scope).dm.snapshot,null)
+  handoff.observe({...current,counterRevision:3,snapshot:{dm:dmCounts(5),social:socialCounts(0,1)}})
+  f.advance(5*minute);await f.scheduler.tick();assert.equal(f.scheduler.status().sentinels.private.unread,5)
+  handoff.observe({...current,identity:'unverified',stopReason:'platform-refused'});f.advance(5*minute);await f.scheduler.tick()
+  assert.equal(f.scheduler.status().notificationTransport.dm,'blocked');assert.equal(f.budget.status().lastReadAtByKind['dm-unread']||0,0)
+  assert.equal(handoff.observe(current),false)
+ }finally{f.scheduler.stop();handoff.close();rmSync(f.dir,{recursive:true,force:true})}
 })
