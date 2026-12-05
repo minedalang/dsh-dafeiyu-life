@@ -203,10 +203,11 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
   }
 }
 
-export async function runManagedBrowser({browser,profile,headless,expectedUid,emit=console.log,input=process.stdin,output=process.stdout,spawnImpl=spawn,onReceiveState,signal,lightweight=false,loginQr=false,onLoginState}){
+export async function runManagedBrowser({browser,profile,headless,expectedUid,emit=console.log,input=process.stdin,output=process.stdout,spawnImpl=spawn,onReceiveState,signal,lightweight=false,loginQr=false,resetLogin=false,onLoginState}){
   if(headless&&!UID.test(String(expectedUid)))throw Error('expected-uid-required')
   if(lightweight&&(!headless||loginQr))throw Error('usage')
   if(loginQr&&(!headless||typeof onLoginState!=='function'))throw Error('usage')
+  if(resetLogin&&!loginQr)throw Error('usage')
   if(input===null&&!signal)throw Error('managed-stop-signal-required')
   if(signal?.aborted)return 0
   const release=acquireProfile(profile,{allowCreate:!headless||loginQr})
@@ -281,12 +282,13 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
       }
       ensureRunning()
       if(loginQr){
-        qrObserver=createBrowserQrObserver({call:(method,params)=>client.call(method,params,sessionId),onState:onLoginState,stop:why=>{if(why!=='qr-confirmed')exitCode=1;void close(why)}})
+        qrObserver=createBrowserQrObserver({call:(method,params)=>client.call(method,params,sessionId),onState:onLoginState,stop:why=>{if(!['qr-confirmed','qr-redirect-verify'].includes(why))exitCode=1;void close(why)}})
       }else{
       traffic=createBrowserTrafficSummary({lightweight,call:(method,params)=>client.call(method,params,sessionId),onFailure:why=>{exitCode=1;void close(why)}})
       receiver=createManagedReceiver({expectedUid,onReceiveState:state=>onReceiveState?.({...state,traffic:traffic.status()}),call:(method,params)=>client.call(method,params,sessionId),emit,stop:why=>{exitCode=1;void close(why)}})
       }
       await client.call('Network.enable',{},sessionId)
+      if(resetLogin){ensureRunning();await client.call('Network.clearBrowserCookies',{},sessionId);ensureRunning();emit({kind:'managed-login-session-cleared'})}
       if(lightweight){ensureRunning();await traffic.enable();ensureRunning();emit({kind:'managed-lightweight-enabled'})}
     }
     ensureRunning()

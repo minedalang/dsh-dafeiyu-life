@@ -434,7 +434,7 @@ export const Config = !z ? undefined : z.object({
   dmActivePollSeconds: z.natural().default(60).extra('volatile', true),
   dmOwnerPollEnabled: z.boolean().default(true).extra('volatile', true),
   dmOwnerPollSeconds: z.natural().default(120).extra('volatile', true),
-  dmOwnerActivePollSeconds: z.natural().default(120).extra('volatile', true),
+  dmOwnerActivePollSeconds: z.natural().default(30).extra('volatile', true),
   dmDetailMaxSessions: z.natural().default(3).extra('volatile', true),
   dmDetailSpacingMs: z.natural().default(1500).extra('volatile', true),
   dmActiveWindowSeconds: z.natural().default(180).extra('volatile', true),
@@ -999,7 +999,7 @@ function reportMeta() {
     biliReadMinuteLimit:30,biliReadHourLimit:450,
     masterEnabled: true,
     interactionRepliesEnabled:true,
-    dmWatch: true, dmWatchMinutes: 5, dmQuietMaxMinutes: 5, dmActivePollEnabled:true, dmActivePollSeconds:60, dmOwnerPollEnabled:true, dmOwnerPollSeconds:120, dmOwnerActivePollSeconds:120, dmDetailMaxSessions:3, dmDetailSpacingMs:1500, dmActiveWindowSeconds:180, commentReplyWatchMinutes: 2, commentAtWatchMinutes: 2, commentTopWatchMinutes: 5, dmReplyPerDay: 200, quotaPreset:'custom', dmContextMessages: 40, dmOwnerUid: 0,
+    dmWatch: true, dmWatchMinutes: 5, dmQuietMaxMinutes: 5, dmActivePollEnabled:true, dmActivePollSeconds:60, dmOwnerPollEnabled:true, dmOwnerPollSeconds:120, dmOwnerActivePollSeconds:30, dmDetailMaxSessions:3, dmDetailSpacingMs:1500, dmActiveWindowSeconds:180, commentReplyWatchMinutes: 2, commentAtWatchMinutes: 2, commentTopWatchMinutes: 5, dmReplyPerDay: 200, quotaPreset:'custom', dmContextMessages: 40, dmOwnerUid: 0,
     dmWhitelist: '', dmStrangerOnce: false, dmStrangerAutonomyEnabled: false, dmP6Enabled: true, dmP6MaxBubbles: 3, naturalThoughtOwnerMinutes:2, naturalThoughtIntimateMinutes:5, naturalThoughtFamiliarMinutes:10, naturalThoughtStrangerMinutes:30, naturalThoughtChancePercent:25, dmStrangerMaxReplies: 1, dmStrangerFirstFixed: false,
     dmApprovalEnabled: false, dmApprovalPhrase: '白饭🍚',
     pluginDefaultModelProvider: '', pluginDefaultModelId: '', pluginDefaultModelReasoningEffort: 'medium', videoModelProvider: '', videoModelId: '', videoReasoningEffort: '', behaviorDecisionModelProvider: '', behaviorDecisionModelId: '', behaviorDecisionReasoningEffort: '', interactionModelProvider: '', interactionModelId: '', interactionReasoningEffort: '', interactionContextMode: 'compact', memeRulesModelProvider:'', memeRulesModelId:'', memeRulesReasoningEffort:'', memeRulesPrompt:'',
@@ -1170,7 +1170,7 @@ function reportMeta() {
     if ('dmWatch' in p) p.dmWatch = Boolean(p.dmWatch)
     if ('dmActivePollEnabled' in p) p.dmActivePollEnabled=p.dmActivePollEnabled===true
     if ('dmOwnerPollEnabled' in p) p.dmOwnerPollEnabled=p.dmOwnerPollEnabled===true
-    for(const [k,min,max] of [['dmOwnerPollSeconds',60,300],['dmOwnerActivePollSeconds',60,300],['dmActivePollSeconds',10,60],['dmActiveWindowSeconds',60,600],['dmDetailMaxSessions',1,12],['dmDetailSpacingMs',500,5000]])if(k in p){const n=Number(p[k]);if(!Number.isSafeInteger(n)||n<min||n>max)throw Error(k+' 必须为 '+min+'–'+max+' 的整数');p[k]=n}
+    for(const [k,min,max] of [['dmOwnerPollSeconds',60,300],['dmOwnerActivePollSeconds',30,300],['dmActivePollSeconds',10,60],['dmActiveWindowSeconds',60,600],['dmDetailMaxSessions',1,12],['dmDetailSpacingMs',500,5000]])if(k in p){const n=Number(p[k]);if(!Number.isSafeInteger(n)||n<min||n>max)throw Error(k+' 必须为 '+min+'–'+max+' 的整数');p[k]=n}
     for (const [key, fallback] of [['dmWatchMinutes',5],['dmQuietMaxMinutes',5],['commentReplyWatchMinutes',2],['commentAtWatchMinutes',2],['commentTopWatchMinutes',5]]) {
       if (key in p) {const v=Number(p[key]);p[key]=Number.isFinite(v)&&v>=1?Math.max(1,Math.min(120,Math.floor(v))):fallback}
     }
@@ -1305,8 +1305,8 @@ function reportMeta() {
   const loadCfg = ({ownerPollBeforeUpgrade=false}={}) => {
     // Normalize legacy low values only for the startup migration. Explicit writes stay strict.
     const prepareOwnerPoll = value => {
-      if(ownerPollBeforeUpgrade)for(const key of ['dmOwnerPollSeconds','dmOwnerActivePollSeconds']){
-        if(Number.isFinite(Number(value[key]))&&Number(value[key])<60)value[key]=60
+      if(ownerPollBeforeUpgrade)for(const [key,min] of [['dmOwnerPollSeconds',60],['dmOwnerActivePollSeconds',30]]){
+        if(Number.isFinite(Number(value[key]))&&Number(value[key])<min)value[key]=min
       }
       return value
     }
@@ -1361,8 +1361,8 @@ function reportMeta() {
     return retireLegacyVisionMode(clampPatch(prepareOwnerPoll(migrateLegacyReflectionDefaults(out,user)),{storedRead:true}))
   }
   // Migrate the effective pre-upgrade preference once under the existing instance owner.
-  // Persist the explicit reset through the existing local-vs-host precedence; a later
-  // deliberate setting of 60–119 is valid and survives restarts.
+  // Migrate only legacy idle preference. Active values remain user choices;
+  // new active default is 30s, and later explicit settings survive restarts.
   const beforeOwnerPollUpgrade=readLocalConfig(cfgFile)
   const ownerPollMigration=beforeOwnerPollUpgrade._ownerPollDefault120===1?null:ownerPollUpgrade(beforeOwnerPollUpgrade,loadCfg({ownerPollBeforeUpgrade:true}),touchedKeys)
   if(ownerPollMigration){
@@ -5795,13 +5795,13 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   // a fresh send preflight must still observe newly arrived platform messages.
   // Reuse the account binding and automatic dispatch scope through the shared
   // read lane, not just at the caller before waiting for a network slot.
-  const captureDmReadCurrent=cred=>{
+  const captureDmReadCurrent=(cred,{notification=false}={})=>{
     const generation=accountBinding.generation(),uid=String(cred?.dedeuserid||'')
-    return ()=>automaticSession.current()&&generation===accountBinding.generation()&&
-      uid===accountBinding.accountUid()&&!accountBinding.status().blocked
+    return ()=>{if(notification){refreshCfg();if(!interactionRepliesAllowed(cfg)||cfg.masterEnabled!==true)return false}return automaticSession.current()&&generation===accountBinding.generation()&&
+      uid===accountBinding.accountUid()&&!accountBinding.status().blocked}
   }
-  const readDmDetail=(cred,uid,limit=50)=>{
-    const isCurrent=captureDmReadCurrent(cred)
+  const readDmDetail=(cred,uid,limit=50,options={})=>{
+    const isCurrent=captureDmReadCurrent(cred,options)
     if(!isCurrent())throw Error('session-or-account-not-current')
     return dmDetailSingleflight.read({uid:String(uid),limit},
       ()=>dmFetch(cred,String(uid),limit,{readBudget:biliReadBudget,isCurrent})).then(rows=>{
@@ -5817,7 +5817,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       const cred=dmCred(stateDir)
       if(!cred||!Number(cred.dedeuserid))throw Error('尚未登录 B站，无法读取通知未读计数')
       const accountUid=String(cred.dedeuserid)
-      const result=await reader(cred,{readBudget:biliReadBudget,isCurrent:captureDmReadCurrent(cred)})
+      const result=await reader(cred,{readBudget:biliReadBudget,isCurrent:captureDmReadCurrent(cred,{notification:true})})
       accountBinding.assertReady()
       if(String(dmCred(stateDir)?.dedeuserid||'')!==accountUid)throw Error('平台账号已经切换，丢弃本次通知计数')
       return result
@@ -5836,7 +5836,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       const target=String(forceUid||'')
       if(!/^[1-9]\d{0,18}$/.test(target)||target===String(cred.dedeuserid||''))return []
       accountBinding.assertReady()
-      const messages=await readDmDetail(cred,target,50)
+      const messages=await readDmDetail(cred,target,50,{notification:true})
       if(!Array.isArray(messages))throw new Error('私信定向复核没有返回消息数组')
       return messages.filter(m=>m?.fromMe===false&&m.key&&Number(m.ts)>0&&(includeNonText||String(m.text||'').trim()&&String(m.text)!=='[非文字消息]'))
         .map(m=>{const ts=Number(m.ts);return {senderUid:target,senderName:'',messageId:`${target}:${String(m.key).slice(0,100)}`,
@@ -5849,17 +5849,17 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     // pending intention; the next normal poll must still process that message.
     if(fastUid&&(!/^[1-9]\d{0,18}$/.test(String(fastUid))||String(fastUid)===String(cred.dedeuserid)))throw Error('快速私信目标 UID 不合法')
     if(!fastUid)dmPollCursor.discard()
-    const sessions = fastUid?[]:await dmList(cred,{readBudget:biliReadBudget,isCurrent:captureDmReadCurrent(cred)})
+    const sessions = fastUid?[]:await dmList(cred,{readBudget:biliReadBudget,isCurrent:captureDmReadCurrent(cred,{notification:true})})
     const whitelist = [...dmConfig().whitelist]
     const incoming=fastUid
       ?await collectDmInbox({sessions:[{uid:String(fastUid),unread:0,lastTs:Date.now()}],
         ownUid:String(cred.dedeuserid),whitelist,readConversation:uid=>{
           accountBinding.assertReady()
-          return readDmDetail(cred,uid,50)
+          return readDmDetail(cred,uid,50,{notification:true})
         },maxSessions:1,failClosed:true,logger:{warn:msg=>log(msg)}})
       :await collectDmInbox({
       sessions, ownUid: Number(cred.dedeuserid), whitelist,
-      readConversation: (uid) => {accountBinding.assertReady();return readDmDetail(cred,uid,50)},
+      readConversation: (uid) => {accountBinding.assertReady();return readDmDetail(cred,uid,50,{notification:true})},
       shouldRead: dmPollCursor.shouldRead,
       onRead: dmPollCursor.observed,priorityUid:String(cfg.dmOwnerUid||''),
       // Only a bounded, serial set of details per normal round. The durable
