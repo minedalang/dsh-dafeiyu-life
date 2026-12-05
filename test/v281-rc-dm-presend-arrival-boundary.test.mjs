@@ -168,3 +168,20 @@ test('real cadence refusal does not consume the new inbound DM; existing unknown
  assert.equal(writes,1);assert.equal(txn.inspect().channels.dm.uncertain,1);
  assert.equal(txn.inspect().channels.dm.confirmed,1);
 })
+
+
+test('RC4 real DM inbox provides every original source timestamp; independent owner event passes legacy uncertain cadence',async t=>{
+ const {createSocialInteractionRhythm}=await import('../lib/social-interaction-rhythm.mjs');
+ const {createSocialSendTransaction}=await import('../lib/social-send-transaction.mjs');
+ const d=dirFor(t);let now=T,normal=[],writes=0;const rhythm=createSocialInteractionRhythm({dataDir:d,getAccountUid:()=>ME,now:()=>now});
+ const txn=createSocialSendTransaction({dataDir:d,getAccountTag:()=> 'a'.repeat(16),now:()=>now});
+ const prior=rhythm.reserve({uid:OWNER,channel:'dm'});await txn.execute({channel:'dm',eventKey:'legacy-unknown'},async()=>({ok:false}));rhythm.settle(prior.id,{outcome:'uncertain'});
+ const engine=createDmAutoReply({dataDir:d,selfUid:ME,now:()=>now,getConfig:conf,fetchIncoming:async()=>normal,
+ generateReply:async()=>({action:'reply',messages:['draft']}),send:async({uid,ownerIncoming,eventId})=>{
+ assert.deepEqual(ownerIncoming,[{id:normal[0].messageId,at:normal[0].timestampMs}]);
+ const held=rhythm.reserve({uid,channel:'dm',ownerReply:{verified:true,sources:ownerIncoming}});assert.equal(held.ok,true);
+ const ack=await txn.execute({channel:'dm',eventKey:eventId},async()=>{writes++;return {ok:true,receiptId:'new-receipt'}});rhythm.settle(held.id,{outcome:'sent',receiptId:ack.receiptId});return ack
+ },logger:{warn(){},error(){}}});
+ await engine.poll();now+=5000;normal=[msg(2,now-1000)];assert.equal((await engine.poll()).sent,1);assert.equal(writes,1);
+ assert.equal(txn.inspect().channels.dm.uncertain,1);assert.equal((await txn.execute({channel:'dm',eventKey:'legacy-unknown'},async()=>{writes++;return {ok:true,receiptId:'duplicate'}})).ok,false);assert.equal(writes,1);
+})

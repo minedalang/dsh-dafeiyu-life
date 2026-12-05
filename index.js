@@ -1843,6 +1843,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   // Every issued Life proof must be settled even when a local gate prevents
   // the sender callback from running. This releases only the account admission
   // claim; the per-event send transaction still freezes uncertain platform writes.
+  const settledUnsentLifeProofs=new WeakSet()
   const lifeProofSettler=proof=>{
     let settled=false,original=null
     return (status='not-sent',receiptId='')=>{
@@ -1854,6 +1855,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       try{
         const result=lifeWillingness?.receipt(proof,original)||{ok:false,reason:'life-willingness-unavailable'}
         settled=result.ok===true
+        if(settled&&original.status==='not-sent')settledUnsentLifeProofs.add(proof)
         return result
       }catch{return {ok:false,reason:'life-willingness-receipt-error'}}
     }
@@ -5490,12 +5492,16 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     getPolicy:()=>({crossChannelMinutes:cfg.socialRhythmCrossChannelMinutes})});
   // One real-send cadence for DM, received comments and received @. This is
   // additional to (never a replacement for) each channel's authorization.
-  const cadenceSend=async({uid,channel,verifiedReply=false},run)=>{
-    let held;try{held=socialRhythm.reserve({uid:String(uid||''),channel,verifiedReply});}
+  const cadenceSend=async({uid,channel,verifiedReply=false,ownerIncoming=null},run)=>{
+    // Owner identity is resolved again from the current verified account, not
+    // from the model, draft, or public message text.
+    const ownerReply=socialPolicyGate.actor(uid).role==='owner'&&Array.isArray(ownerIncoming)?{verified:true,sources:ownerIncoming}:null
+    let held;try{held=socialRhythm.reserve({uid:String(uid||''),channel,verifiedReply,ownerReply});}
     catch(e){return {ok:false,notAttempted:true,localPreflight:'social-cadence',reason:'social-cadence-ledger-unavailable',error:'社交发送节奏账本暂不可用，未向平台请求：'+String(e?.message||e).slice(0,100)}}
     if(!held?.ok)return {ok:false,notAttempted:true,localPreflight:'social-cadence',reason:held?.reason||'social-cadence-blocked',
       retryAt:Number(held?.retryAt)||Date.now()+15*60_000,
       error:'社交节奏核验未通过，未向 B站发送：'+String(held?.reason||'unknown')};
+    if(held.independentOwnerReply===true)log('主人新入站独立来源核验通过：保留旧未知外发，继续原发送门禁')
     try{
       const result=await run();
       const receipt=channel==='dm'?String(result?.receiptId||''):String(result?.rpid||result?.rpid_str||'');
@@ -6558,8 +6564,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     // abandoned by the original decision holder, not replayed or force-sent.
     // The original proof/account fence still verifies the release; uncertain
     // transport results are NEVER passed through this path.
-    onUnsentLifeDecision:proof=>lifeWillingness?.receipt(proof,{status:'not-sent'})||
-      {ok:false,reason:'life-willingness-unavailable'},
+    onUnsentLifeDecision:proof=>settledUnsentLifeProofs.has(proof)?{ok:true,skipped:true}:lifeProofSettler(proof)('not-sent'),
     lookupNickname: lookupBiliNickname,
     onConversationSettled:async({uid})=>{
       const role=socialPolicyGate.actor(uid).role
@@ -6793,7 +6798,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       return extended?.ok===true?reply:''
     },
     getVerifiedFacts:verifiedFactsFor,
-    send: async ({ uid, text, eventId, socialOwnerProof, lifeWillingnessProof, observationShare, validateRevisit }) => {
+    send: async ({ uid, text, eventId, ownerIncoming, socialOwnerProof, lifeWillingnessProof, observationShare, validateRevisit }) => {
       const evidenceCurrent=()=>{try{return typeof validateRevisit!=='function'||validateRevisit()===true}catch{return false}}
       const settleProof=lifeProofSettler(lifeWillingnessProof)
       try{
@@ -6805,7 +6810,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         if(intention?.ok!==true){settleProof('not-sent');return {ok:false,notAttempted:true,no_retry:true,error:'Life 私信意愿已失效：'+(intention?.reason||'missing')}}
         const result=await runLifeSocialOperation({channel:'dm',expectedScope:owner.scope,phase:'send',requester:owner.owner,expectedGeneration:owner.generation},async()=>{
           if(cfg.masterEnabled!==true){settleProof('not-sent');return {ok:false,notAttempted:true,error:'总开关已关闭，私信发送已暂停'}}
-          return await cadenceSend({uid,channel:'dm'},async()=>{
+          return await cadenceSend({uid,channel:'dm',ownerIncoming},async()=>{
             const checked=socialDecisionOwnership.route({channel:'dm',requester:owner.owner,expectedScope:owner.scope,expectedGeneration:owner.generation})
             if(!checked.ok){settleProof('not-sent');return {ok:false,notAttempted:true,error:'私信发送前账号或归属已变化：'+checked.reason}}
             if(!evidenceCurrent()){settleProof('not-sent');return {ok:false,notAttempted:true,reason:'video-recall-evidence-changed'}}
@@ -7447,6 +7452,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
               settleProof('not-sent');return {ok:false,notAttempted:true,error:'动态评论回复未授权'}
             }
             return await cadenceSend({uid:req.uid,channel:req.kind==='at'?'at':'comment',
+              ownerIncoming:!req.manual&&commentEventKey&&Number.isSafeInteger(req.incomingAt)?[{id:source+':'+String(req.rpid),at:req.incomingAt}]:null,
               verifiedReply:((intention?.ok===true&&!req.manual)||humanVerifiedRetry)&&
                 /^[1-9]\d{0,19}$/.test(String(req.rpid||''))&&/^[1-9]\d{0,18}$/.test(String(req.uid||''))},async()=>{
               const checked=socialDecisionOwnership.route({channel:'comment',requester:owner.owner,
@@ -7489,7 +7495,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
             settleProof('not-sent');return {ok:false,notAttempted:true,error:'后台评论回复已关闭'}
           }
           return await cadenceSend({uid:req.uid,channel:req.kind==='at'?'at':'comment',
-            verifiedReply:((intention?.ok===true&&!req.manual)||humanVerifiedRetry)&&
+            ownerIncoming:!req.manual&&commentEventKey&&Number.isSafeInteger(req.incomingAt)?[{id:source+':'+String(req.rpid),at:req.incomingAt}]:null,
+              verifiedReply:((intention?.ok===true&&!req.manual)||humanVerifiedRetry)&&
               /^[1-9]\d{0,19}$/.test(String(req.rpid||''))&&/^[1-9]\d{0,18}$/.test(String(req.uid||''))},async()=>{
             const checked=socialDecisionOwnership.route({channel:'comment',requester:owner.owner,
               expectedScope:owner.scope,expectedGeneration:owner.generation})

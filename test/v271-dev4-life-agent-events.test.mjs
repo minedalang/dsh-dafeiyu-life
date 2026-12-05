@@ -245,3 +245,15 @@ test('dense seven-day event and video round history survives repeated restarts w
   assert.equal(open().recordVideoStart().ok,true)
   assert.equal(JSON.parse(readFileSync(file,'utf8')).videoRounds.length,160)
 }))
+
+
+test('RC4 actual planner prompt surfaces exact home browsing option early; model may choose it or rest',()=>withHome(async dir=>{
+ let choose='skip';const r=rig(dir,{model:async prompt=>{
+ const menu=JSON.parse(prompt.split('\n')[2]);assert.ok(menu.some(x=>x.action==='browse_home'));
+ assert.ok(prompt.indexOf('browse_home')<prompt.indexOf('生活不需要先有任务'));
+ return JSON.stringify({action:choose})
+ }});r.cfg.homeRecommendationsEnabled=true;
+ assert.equal((await r.planner.tick({force:true})).result,'voluntary-rest');assert.equal(r.launches,0);
+ choose='browse_home';r.advance(3*3600_000);
+ assert.equal((await r.planner.tick({force:true})).result,'capability-launched');assert.equal(r.launches,1);
+}))

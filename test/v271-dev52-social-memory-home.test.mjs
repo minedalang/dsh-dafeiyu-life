@@ -61,3 +61,22 @@ test('project homepage is user-facing and dev updates are not prepended',()=>{
  assert.ok(doc.replace(/\n/g,'\r\n').length<10000,'README must retain Windows CRLF headroom')
  assert.doesNotMatch(doc.slice(0,300),/历史开发预览/)
 })
+
+
+test('RC4 owner incoming sources isolate old unknown outcome without unlocking it or allowing overlap',()=>{
+ const dir=temp();let now=1800000000000;try{
+ const rhythm=createSocialInteractionRhythm({dataDir:dir,getAccountUid:()=> '11111',now:()=>now,crossChannelMinutes:0})
+ const uid='22222',src=(id,at)=>({id,at}),reply=(channel,sources)=>rhythm.reserve({uid,channel,verifiedReply:true,ownerReply:{verified:true,sources}})
+ const old=reply('dm',[src('old-event',now-1000)]);assert.equal(old.ok,true)
+ now+=1000;assert.equal(reply('at',[src('during-inflight',now)]).ok,false)
+ assert.equal(rhythm.settle(old.id,{outcome:'uncertain'}).ok,true);const boundary=now
+ now+=2000
+ for(const sources of [[src('old-event',now)],[src('old-event',boundary-1000),src('new-event',now)],[src('unknown-time',0)],[src('future',now+1)],[src('same-time',boundary)]])assert.equal(reply('dm',sources).reason,'prior-outcome-unresolved')
+ assert.equal(rhythm.reserve({uid,channel:'at',verifiedReply:true}).reason,'prior-outcome-unresolved')
+ assert.equal(rhythm.reserve({uid,channel:'dm',ownerReply:{verified:false,sources:[src('untrusted',now)]}}).ok,false)
+ const fresh=reply('dm',[src('new-event',now)]);assert.equal(fresh.ok,true);rhythm.settle(fresh.id,{outcome:'sent',receiptId:'new-receipt'})
+ const comment=reply('at',[src('new-public-event',now)]);assert.equal(comment.ok,true);rhythm.settle(comment.id,{outcome:'sent',receiptId:'public-receipt'})
+ const db=JSON.parse(readFileSync(rhythm.file,'utf8'));assert.equal(db.entries.find(x=>x.id===old.id).state,'uncertain')
+ assert.doesNotMatch(JSON.stringify(db),/old-event|new-event|new-public-event/)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
