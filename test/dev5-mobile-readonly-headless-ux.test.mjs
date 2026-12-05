@@ -56,7 +56,7 @@ test('Android 查看模式不提供验证主按钮，仍展示所需电脑端操
   assert.match(app.$('headless-next-description').textContent,/电脑端操作/)
   assert.match(html,/id="mobile-view-banner"/)
   assert.match(js,/if\(!button\.disabled\)button\.disabled=true;button\.classList\.add\('mobile-locked'\)/)
-  assert.match(js,/if\(mobileViewOnly&&body!==undefined\)throw Error\(mobileDesktopHint\)/)
+  assert.match(js,/if\(mobileViewOnly&&body!==undefined&&![^\n]+\.includes\(path\)\)throw Error\(mobileDesktopHint\)/)
 })
 
 function makeRequest({status,body=null,mobileViewOnly=true}={}){
@@ -85,4 +85,9 @@ test('Android 只读接口 403 显示可执行的电脑端提示，不直接暴�
     return true
   })
   assert.equal(app.fetches.length,1)
+})
+
+test('mobile only attempts browser QR operations and still respects a rejecting gateway',async()=>{
+ const app=makeRequest({status:403});await assert.rejects(app.request('/account/browser-login/start-qr',{}),/手机端不可用.*电脑端/);assert.equal(app.fetches.length,1)
+ await assert.rejects(app.request('/account/browser-login/start',{}),/电脑端完成/);assert.equal(app.fetches.length,1)
 })

@@ -8,8 +8,8 @@ const tick=()=>new Promise(r=>setImmediate(r))
 function setup(t){
  const root=mkdtempSync(join(tmpdir(),'browser-login-ui-'));t.after(()=>rmSync(root,{recursive:true,force:true}))
  let account={characterId:'character',activeUid:'123',generation:1,blocked:false},allowed=true,run=[]
- const opts={profileRoot:root,getAccount:()=>account,canStart:()=>allowed,resolveBrowser:()=>'/browser',now:()=>123456,runBrowser:async o=>{
-  run.push(o);if(!o.headless){mkdirSync(o.profile,{recursive:true});writeFileSync(join(o.profile,'.dafeiyu-receive-profile'),'test');o.emit({kind:'managed-login-window'})}else o.emit({kind:'managed-receive-started'})
+ const opts={renderQr:async()=> 'data:image/png;base64,fixture',profileRoot:root,getAccount:()=>account,canStart:()=>allowed,resolveBrowser:()=>'/browser',now:()=>123456,runBrowser:async o=>{
+  run.push(o);if(o.loginQr){mkdirSync(o.profile,{recursive:true});writeFileSync(join(o.profile,'.dafeiyu-receive-profile'),'test');o.emit({kind:'managed-qr-started'});await new Promise(r=>{o.finishQr=r;if(o.signal.aborted)r();else o.signal.addEventListener('abort',r,{once:true})});o.emit({kind:'managed-browser-exited',reason:o.signal.aborted?'operator-stop':'qr-confirmed'});return 0}if(!o.headless){mkdirSync(o.profile,{recursive:true});writeFileSync(join(o.profile,'.dafeiyu-receive-profile'),'test');o.emit({kind:'managed-login-window'})}else o.emit({kind:'managed-receive-started'})
   if(!o.signal.aborted)await new Promise(r=>o.signal.addEventListener('abort',r,{once:true}));o.emit({kind:'managed-browser-exited',reason:'operator-stop'});return 0
  }}
  const manager=createBrowserLoginManagement(opts);t.after(()=>manager.shutdown());return {manager,opts,run,setAccount:a=>{account={...account,...a}},allow:v=>allowed=v}
@@ -26,4 +26,17 @@ test('login expiry and refusal are separate; refusal does not allow restart thro
 })
 test('read protection changes stop in-flight login, no passive status launches browser',async t=>{
  const {manager:m,run,allow}=setup(t);m.status();assert.equal(run.length,0);allow(false);assert.throws(()=>m.login(),/读取保护/);allow(true);m.login();await tick();allow(false);m.reconcile();await tick();assert.equal(run[0].signal.aborted,true);assert.equal(m.status().available,false);assert.equal(m.status().productionConnected,false)
+})
+
+test('embedded QR is transient, only exposed with explicit permission, and confirmation verifies the same UID',async t=>{
+ const {manager:m,run}=setup(t);assert.equal(m.loginQr().phase,'opening-qr');await tick();assert.equal(run[0].headless,true);assert.equal(run[0].loginQr,true);
+ run[0].onLoginState({phase:'qr-waiting',url:'fixture'});await tick();assert.equal(m.status().qr,undefined);assert.equal(m.status({includeQr:true}).qr,'data:image/png;base64,fixture');
+ run[0].onLoginState({phase:'qr-scanned'});assert.equal(m.status({includeQr:true}).qr,undefined);assert.equal(m.status().phase,'qr-scanned');
+ run[0].onLoginState({phase:'qr-confirmed'});run[0].finishQr();await tick();assert.equal(run.length,2);assert.equal(run[1].expectedUid,'123');assert.equal(run[1].loginQr,false);assert.equal(m.status().phase,'verifying');run[1].onReceiveState({identity:'verified'});await tick();assert.equal(m.status().phase,'verified');assert.equal(m.status().productionConnected,false)
+})
+test('account change invalidates QR and prevents confirmation from starting another browser',async t=>{
+ const {manager:m,run,setAccount}=setup(t);m.loginQr();await tick();run[0].onLoginState({phase:'qr-waiting',url:'fixture'});await tick();assert.ok(m.status({includeQr:true}).qr);setAccount({activeUid:'456',generation:2});m.reconcile();run[0].onLoginState({phase:'qr-confirmed'});await tick();assert.equal(m.status({includeQr:true}).qr,undefined);assert.equal(run.length,1);assert.equal(m.status().phase,'not-configured')
+})
+test('QR refusal stops the experiment, while user cancellation clears pending QR',async t=>{
+ const {manager:m,run}=setup(t);m.loginQr();await tick();run[0].onLoginState({phase:'qr-waiting',url:'fixture'});await tick();await m.stop();assert.equal(m.status({includeQr:true}).qr,undefined);m.loginQr();await tick();run[1].onLoginState({phase:'platform-refused'});run[1].finishQr();await tick();assert.equal(m.status().phase,'refused');assert.throws(()=>m.loginQr(),/拒绝/)
 })

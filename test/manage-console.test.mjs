@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os'
 import {Readable} from 'node:stream'
 import {gunzipSync} from 'node:zlib'
 import {validateBackup} from '../lib/data-backup.mjs'
+import {planRuntimeControl,runtimeControls} from '../lib/runtime-controls.mjs'
 import {apply} from './helpers/ready-host.mjs'
 
 function fixture(){
@@ -137,7 +138,7 @@ test('runtime controls and logs require owner intent and return actual persisted
   const headers={host:'127.0.0.1:7012','x-dafeiyu-management-intent':'1'};
   assert.equal((await fx.call('GET','runtime-controls')).code,403);
   const before=await fx.call('GET','runtime-controls',undefined,headers);assert.equal(before.code,200);assert.equal(before.json().repliesEnabled,true);
-  const result=await fx.call('POST','runtime-controls',{control:'replies',enabled:false,revision:before.json().revision},headers);assert.equal(result.code,200,result.text);assert.equal(result.json().localVerified,true);assert.equal(result.json().repliesEnabled,false);
+  const result=await fx.call('POST','runtime-controls',{control:'replies',enabled:false,revision:before.json().revision},headers);assert.equal(result.code,200,result.text);assert.equal(result.json().localVerified,true);assert.equal(result.json().repliesEnabled,false);assert.equal(result.json().lifeMode,before.json().lifeMode);assert.equal(result.json().lifeEnabled,before.json().lifeEnabled);
   assert.equal((await fx.call('POST','runtime-controls',{control:'replies',enabled:true,revision:before.json().revision},headers)).code,409);
   assert.equal((await fx.call('GET','runtime-controls',undefined,headers)).json().repliesEnabled,false);
   const log=await fx.call('GET','runtime-logs?level=error&export=1',undefined,headers);assert.equal(log.code,200);assert.equal(log.json().rawIncluded,false);
@@ -291,4 +292,9 @@ test('语义运行时退出期间拒绝晚到读取且不持久关闭总开关',
   await stopping
   assert.equal(JSON.parse(readFileSync(file,'utf8')).masterEnabled,true,'normal unload must preserve durable user intent')
  }finally{try{await stopping}finally{fx.close()}}
+})
+
+test('active Life and video settings are independent of the interaction reply pause',()=>{
+ const cfg={masterEnabled:true,lifeAgentMode:'active',autonomousPlannerEnabled:true,interactionRepliesEnabled:true,autoComment:true};const before=runtimeControls(cfg,'fixture',true)
+ const patch=planRuntimeControl(cfg,{control:'replies',enabled:false,revision:before.revision},'fixture',true);assert.deepEqual(patch,{interactionRepliesEnabled:false});const after=runtimeControls({...cfg,...patch},'fixture',true);assert.equal(after.lifeRunning,true);assert.equal(after.lifeEnabled,true);assert.equal(after.repliesEnabled,false)
 })

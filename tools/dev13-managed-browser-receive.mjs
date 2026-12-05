@@ -9,6 +9,7 @@ import {pathToFileURL} from 'node:url'
 import {createLiveNotificationProjection} from './dev13-browser-notification-live.mjs'
 import {createBrowserReceiveLedger} from './dev13-browser-receive-ledger.mjs'
 import {notificationEndpointLabel} from './dev13-notification-observer.mjs'
+import {browserQrLoginPage,isBrowserQrLoginDocument,createBrowserQrObserver} from '../lib/browser-login-qr.mjs'
 
 const MESSAGE_PAGE='https://message.bilibili.com/'
 const UID=/^[1-9]\d*$/
@@ -202,20 +203,21 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
   }
 }
 
-export async function runManagedBrowser({browser,profile,headless,expectedUid,emit=console.log,input=process.stdin,output=process.stdout,spawnImpl=spawn,onReceiveState,signal,lightweight=false}){
+export async function runManagedBrowser({browser,profile,headless,expectedUid,emit=console.log,input=process.stdin,output=process.stdout,spawnImpl=spawn,onReceiveState,signal,lightweight=false,loginQr=false,onLoginState}){
   if(headless&&!UID.test(String(expectedUid)))throw Error('expected-uid-required')
-  if(lightweight&&!headless)throw Error('usage')
+  if(lightweight&&(!headless||loginQr))throw Error('usage')
+  if(loginQr&&(!headless||typeof onLoginState!=='function'))throw Error('usage')
   if(input===null&&!signal)throw Error('managed-stop-signal-required')
   if(signal?.aborted)return 0
-  const release=acquireProfile(profile,{allowCreate:!headless})
+  const release=acquireProfile(profile,{allowCreate:!headless||loginQr})
   let child
   try{child=spawnImpl(browser,browserArgs(profile,headless),{stdio:['ignore','ignore','ignore','pipe','pipe'],windowsHide:headless})}catch(error){release();throw error}
-  let receiver,traffic,sessionId,rl,closing=false,reason='browser-exited',client,exitCode=0,blankCommitted
+  let receiver,qrObserver,traffic,sessionId,rl,closing=false,reason='browser-exited',client,exitCode=0,blankCommitted
   let resolveExit
   const exited=new Promise(r=>{resolveExit=r})
   child.once('close',()=>{if(!closing&&headless)exitCode=1;resolveExit()});child.once('error',()=>{exitCode=1;reason='browser-launch-failed'})
   const close=async why=>{
-    if(closing)return;closing=true;reason=why;receiver?.close();traffic?.close();rl?.close()
+    if(closing)return;closing=true;reason=why;receiver?.close();qrObserver?.close();traffic?.close();rl?.close()
     try{await client?.call('Browser.close')}catch{/* browser may have closed itself */}
     // Wait for actual child exit before releasing the profile lock. Never kill
     // another browser or clear a stale profile lock based on elapsed time.
@@ -229,7 +231,7 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
   signal?.addEventListener('abort',handleSignal,{once:true})
   const ensureRunning=()=>{if(closing||signal?.aborted)throw Error('operator-stop')}
   try{
-    client=createPipeClient(child.stdio[4],child.stdio[3],{onEvent:msg=>{if(msg.method==='Target.detachedFromTarget'&&msg.params?.sessionId===sessionId&&headless&&!closing){exitCode=1;void close('browser-target-detached')}else if(msg.sessionId===sessionId){if(msg.method==='Page.frameNavigated'&&!msg.params?.frame?.parentId&&msg.params?.frame?.url==='about:blank')blankCommitted?.();traffic?.event(msg.method,msg.params);receiver?.event(msg.method,msg.params)}},onLost:()=>{if(!closing){if(headless)exitCode=1;void close(headless?'browser-pipe-lost':'login-window-closed')}}})
+    client=createPipeClient(child.stdio[4],child.stdio[3],{onEvent:msg=>{if(msg.method==='Target.detachedFromTarget'&&msg.params?.sessionId===sessionId&&headless&&!closing){exitCode=1;void close('browser-target-detached')}else if(msg.sessionId===sessionId){if(msg.method==='Page.frameNavigated'&&!msg.params?.frame?.parentId&&msg.params?.frame?.url==='about:blank')blankCommitted?.();traffic?.event(msg.method,msg.params);receiver?.event(msg.method,msg.params);qrObserver?.event(msg.method,msg.params)}},onLost:()=>{if(!closing){if(headless)exitCode=1;void close(headless?'browser-pipe-lost':'login-window-closed')}}})
     if(signal?.aborted)void close('operator-stop')
     ensureRunning()
     const {targetInfos=[]}=await client.call('Target.getTargets')
@@ -238,7 +240,7 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
     // Chromium may restore the official document alongside our explicit blank
     // launch page. Normalize that harmless combination to the existing single
     // document boundary, without attaching to or closing any other document.
-    const pageKind=t=>t.url==='about:blank'||t.url===''?'blank':isOfficialDocument(t.url)?'official':'other'
+    const pageKind=t=>t.url==='about:blank'||t.url===''?'blank':(isOfficialDocument(t.url)||isBrowserQrLoginDocument(t.url))?'official':'other'
     const pageKinds=pages.map(pageKind)
     emit({kind:'managed-startup-pages',count:pages.length,pageKinds})
     if(pageKinds.includes('other'))throw Error('unexpected-browser-page')
@@ -278,16 +280,20 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
         }finally{clearTimeout(timer);blankCommitted=undefined}
       }
       ensureRunning()
+      if(loginQr){
+        qrObserver=createBrowserQrObserver({call:(method,params)=>client.call(method,params,sessionId),onState:onLoginState,stop:why=>{if(why!=='qr-confirmed')exitCode=1;void close(why)}})
+      }else{
       traffic=createBrowserTrafficSummary({lightweight,call:(method,params)=>client.call(method,params,sessionId),onFailure:why=>{exitCode=1;void close(why)}})
       receiver=createManagedReceiver({expectedUid,onReceiveState:state=>onReceiveState?.({...state,traffic:traffic.status()}),call:(method,params)=>client.call(method,params,sessionId),emit,stop:why=>{exitCode=1;void close(why)}})
+      }
       await client.call('Network.enable',{},sessionId)
       if(lightweight){ensureRunning();await traffic.enable();ensureRunning();emit({kind:'managed-lightweight-enabled'})}
     }
     ensureRunning()
-    const nav=await client.call('Page.navigate',{url:MESSAGE_PAGE},sessionId)
+    const nav=await client.call('Page.navigate',{url:loginQr?browserQrLoginPage:MESSAGE_PAGE},sessionId)
     if(nav.errorText)throw Error('official-page-navigation-failed')
     if(!closing){
-      emit({kind:headless?'managed-receive-started':'managed-login-window',mode:headless?'headless':'visible'})
+      emit({kind:loginQr?'managed-qr-started':headless?'managed-receive-started':'managed-login-window',mode:headless?'headless':'visible'})
       if(input!==null){rl=createInterface({input,output});rl.on('line',line=>{
         const cmd=line.trim();if(cmd==='quit')void close('operator-stop')
         else if(cmd==='status'&&receiver)emit({kind:'managed-status',...receiver.status(),traffic:traffic?.status()})
@@ -296,7 +302,7 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
     }
   }catch(error){if(!closing)exitCode=1;const safe=['official-page-navigation-failed','unexpected-browser-page','browser-command-refused','browser-command-timeout','browser-pipe-closed','browser-document-reset-failed'];await close(safe.includes(error.message)?error.message:'browser-start-or-navigation-failed')}
   finally{
-    await exited;closing=true;receiver?.close();traffic?.close();rl?.close();client?.stop();release();signal?.removeEventListener('abort',handleSignal);process.removeListener('SIGINT',handleSignal);process.removeListener('SIGTERM',handleSignal)
+    await exited;closing=true;receiver?.close();qrObserver?.close();traffic?.close();rl?.close();client?.stop();release();signal?.removeEventListener('abort',handleSignal);process.removeListener('SIGINT',handleSignal);process.removeListener('SIGTERM',handleSignal)
   }
   emit({kind:'managed-browser-exited',reason});return exitCode
 }
