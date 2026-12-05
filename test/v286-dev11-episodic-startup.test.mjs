@@ -114,3 +114,119 @@ test('explicit offline recover cancels prepared candidate without committing it'
  assert.equal(offline('migrate',root).prepared,true);assert.equal(offline('recover',root).authority,'json')
  assert.deepEqual(readFileSync(file),before);assert.equal(existsSync(db),false);assert.equal(existsSync(journal),false)
 })
+
+test('first automatic startup migrates full 3200 logical episodes with 3143 packed records and truthful receipt',native,async t=>{
+ const {root,file,db}=fixture(t),instance=boot(t,root),clock=Date.parse('2026-11-18T12:00:00Z'),tag='a'.repeat(16)
+ const {__test}=await import('../lib/life-memory-gateway.mjs')
+ const {prepareGeneralExperience}=await import('../lib/life-general-experience.mjs')
+ const {episodicStartupReceipt}=await import('../lib/episodic-startup.mjs')
+ const makeWatch=i=>__test.asEpisode({kind:'watch',key:'video-explore:synthetic-'+i,bvid:'BV1234567890',title:'测试观察',at:clock-i*1000,accountTag:tag,experience:{source:'bili-life',metadata:true,preview:true,vision:true,evidenceSchema:'life-video-evidence/v1',visualReceipt:{source:'low-resolution-preview',frameCount:2,firstAtMs:1000,lastAtMs:9000},visualSceneNotes:['合成画面'],purpose:'自主探索'}},clock)
+ const rootWatch=makeWatch(0);rootWatch.visualObservations=Array.from({length:57},(_,i)=>{const {bvid,kind,accountTag,visibility,...child}=makeWatch(i+1);return child})
+ const rows=Array.from({length:3142},(_,i)=>__test.asEpisode(prepareGeneralExperience({memoryKind:'learning',eventId:'auto-test-'+i,semanticSummary:'我整理了第'+i+'份学习笔记，记录了学习方法和后续练习。',importance:.55,at:clock-i*1000,accountTag:tag,tags:['学习']}),clock))
+ const snapshot={version:1,episodes:[rootWatch,...rows],archiveKeys:[],updatedAt:clock},raw=JSON.stringify(snapshot,null,2)+'\n';writeFileSync(file,raw)
+ const args={bootRoot:root,dataDir:root,isCurrent:instance.isCurrent,activate:true},stages=[]
+ const result=runEpisodicStartup(args,{progress:stage=>stages.push(stage)})
+ assert.equal(result.published,true,JSON.stringify(result));assert.equal(result.verifiedEpisodes,3200);assert.equal(result.verifiedPackedRows,3143)
+ assert.deepEqual(stages,['validate','seal','import','verify','publish','done']);assert.deepEqual(readAuthoritativeEpisodicSnapshot(file).snapshot,snapshot)
+ assert.equal(readFileSync(join(result.rescue,'episodic.json'),'utf8'),raw);assert.ok(existsSync(db))
+ const receipt=episodicStartupReceipt(result);assert.equal(receipt.state,'migrated');assert.equal(receipt.verifiedEpisodes,3200);assert.equal(receipt.verifiedPackedRows,3143);assert.ok(!JSON.stringify(receipt).includes(result.rescue))
+ const next=runEpisodicStartup(args);assert.equal(next.already,true);assert.equal(episodicStartupReceipt(next).state,'ready')
+})
+test('failure receipt is bounded and does not leak raw errors or claim migration',async()=>{
+ const {episodicStartupReceipt}=await import('../lib/episodic-startup.mjs')
+ const receipt=episodicStartupReceipt({ok:false,authority:'json',published:false,reason:'sensitive raw error',rescue:'secret path'})
+ assert.equal(receipt.state,'legacy-retained');assert.equal(receipt.reason,'CUTOVER_PREFLIGHT_FAILED');assert.ok(!JSON.stringify(receipt).includes('secret'));assert.equal(episodicStartupReceipt({ok:true,authority:'json',published:false}),null)
+})
+
+test('portable explicit memory rollback preserves the current SQLite original and can migrate restored logical backup on next boot',native,async t=>{
+ const {parent,root,file,db}=fixture(t),backupFile=join(parent,'memory.json')
+ const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs')
+ const {restorePortableMemoryRollback}=await import('../lib/cold-state-snapshot.mjs')
+ const {createAuthoritativeEpisodicStorage}=await import('../lib/episodic-authority.mjs')
+ writeFileSync(join(root,'character-identity.json'),JSON.stringify({version:1,id:'11111111-1111-4111-8111-111111111111',createdAt:1000}))
+ const old={version:1,episodes:[{id:'ep-old',kind:'watch',stage:'clear',text:'旧备份经历',at:1772450000000}],archiveKeys:[],updatedAt:1772450001000}
+ writeFileSync(file,JSON.stringify(old));writeFileSync(backupFile,JSON.stringify(createLifeMemoryBackup(root)))
+ assert.equal(offline('migrate',root).prepared,true);assert.equal(activatePrepared(root).published,true)
+ const current={...old,episodes:[...old.episodes,{id:'ep-new',kind:'watch',stage:'clear',text:'迁移之后的新经历',at:1772450001000}]}
+ const store=createAuthoritativeEpisodicStorage(file);try{store.replace(current)}finally{store.close?.()}
+ const currentBytes=readFileSync(db),args={root,memory:backupFile,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})}
+ assert.throws(()=>restorePortableMemoryRollback({...args,progress:s=>{if(s==='verify-live')throw Error('injected')}}),/已恢复原资料/)
+ assert.deepEqual(readFileSync(db),currentBytes);assert.deepEqual(readAuthoritativeEpisodicSnapshot(file).snapshot,current)
+ const result=restorePortableMemoryRollback(args);assert.equal(result.restored,true);assert.equal(JSON.parse(readFileSync(file,'utf8')).version,1);assert.equal(existsSync(db),false)
+ assert.deepEqual(readAuthoritativeEpisodicSnapshot(file).snapshot.episodes,old.episodes)
+ const saved=join(result.safeguardPaths[0],'life-memory','episodic-v1.sqlite3');assert.deepEqual(readFileSync(saved),currentBytes)
+ const instance=boot(t,root),again=runEpisodicStartup({bootRoot:root,dataDir:root,isCurrent:instance.isCurrent,activate:true})
+ assert.equal(again.published,true);assert.deepEqual(readAuthoritativeEpisodicSnapshot(file).snapshot.episodes,old.episodes)
+})
+
+test('portable disaster restore of logical backup preserves prior SQLite authority in cold safeguard and remigrates explicitly restored data',native,async t=>{
+ const {parent,root,file,db}=fixture(t),source=join(parent,'backup-source'),backupFile=join(parent,'backup.json')
+ const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs')
+ const {restorePortableDisaster}=await import('../lib/cold-state-snapshot.mjs')
+ const old={version:1,episodes:[{id:'old-episode',kind:'watch',stage:'clear',text:'备份来源',at:1772450000000}],archiveKeys:[],updatedAt:1772450001000}
+ const current={...old,episodes:[{...old.episodes[0],id:'current-episode',text:'当前角色'}]}
+ const identity=(dir,id)=>writeFileSync(join(dir,'character-identity.json'),JSON.stringify({version:1,id,createdAt:1000}))
+ mkdirSync(join(source,'life-memory'),{recursive:true});identity(source,'11111111-1111-4111-8111-111111111111');identity(root,'22222222-2222-4222-8222-222222222222')
+ writeFileSync(join(source,'life-memory','episodic.json'),JSON.stringify(old));writeFileSync(backupFile,JSON.stringify(createLifeMemoryBackup(source)))
+ writeFileSync(file,JSON.stringify(current));assert.equal(offline('migrate',root).prepared,true);assert.equal(activatePrepared(root).published,true)
+ const original=readFileSync(db),args={root,memory:backupFile,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})}
+ assert.throws(()=>restorePortableDisaster({...args,progress:phase=>{if(phase==='verify-live')throw Error('injected')}}),/已回退原资料/)
+ assert.deepEqual(readFileSync(db),original);assert.deepEqual(readAuthoritativeEpisodicSnapshot(file).snapshot,current)
+ const result=restorePortableDisaster(args);assert.equal(result.ok,true);assert.deepEqual(readFileSync(join(result.safeguardPaths[0],'life-memory','episodic-v1.sqlite3')),original)
+ assert.deepEqual(readAuthoritativeEpisodicSnapshot(file).snapshot.episodes,old.episodes);assert.equal(existsSync(db),false)
+ const instance=boot(t,root);assert.equal(runEpisodicStartup({bootRoot:root,dataDir:root,isCurrent:instance.isCurrent,activate:true}).published,true)
+ assert.deepEqual(readAuthoritativeEpisodicSnapshot(file).snapshot.episodes,old.episodes)
+})
+
+test('actual Host apply on conflicting authority exposes authenticated maintenance only and leaves files untouched',async t=>{
+ const {root,file,db}=fixture(t),{apply}=await import('../index.js'),disposers=[];let handler
+ writeFileSync(db,'orphan database must not be overwritten');const old=readFileSync(file),orphan=readFileSync(db)
+ const ctx={get(name){if(name==='dshHomePath')return ()=>root},webServer:{register(s){handler=s.handler;return ()=>{}}},effect(fn){disposers.push(fn())}}
+ try{
+  apply(ctx,{});assert.equal(typeof handler,'function')
+  const base={socket:{remoteAddress:'127.0.0.1'},headers:{host:'localhost:3322'}},peer={principal:{kind:'owner'}},res=()=>({status:0,body:'',writeHead(status){this.status=status},end(body){this.body=String(body)}})
+  const call=async(method,path,who=peer,extra={})=>{const out=res();await handler({...base,...extra,method,url:'/api/bili-duty/'+path},out,who);return out}
+  let out=await call('GET','status');assert.equal(out.status,200);assert.equal(JSON.parse(out.body).episodicBlocked,true);assert.equal(JSON.parse(out.body).episodicMigration.state,'blocked');assert.doesNotMatch(out.body,/原库仍可用|orphan database/)
+  out=await call('GET','manage');assert.equal(out.status,200);assert.match(out.body,/权威状态待核验/);assert.doesNotMatch(out.body,/orphan database/)
+  out=await call('GET','status',{principal:{kind:'guest'}});assert.equal(out.status,403)
+  out=await call('GET','status',peer,{socket:{remoteAddress:'192.0.2.1'}});assert.equal(out.status,403)
+  out=await call('POST','runtime-controls');assert.equal(out.status,423)
+  assert.deepEqual(readFileSync(file),old);assert.deepEqual(readFileSync(db),orphan)
+ }finally{for(const dispose of disposers.reverse())dispose?.()}
+})
+
+test('actual production Host apply automatically migrates legacy without CLI, reports real counts in authenticated routes',native,async t=>{
+ const {root,file,db}=fixture(t),{apply}=await import('../index.js'),disposers=[],logs=[];let handler
+ const {__test}=await import('../lib/life-memory-gateway.mjs'),{prepareGeneralExperience}=await import('../lib/life-general-experience.mjs')
+ const now=Date.now(),row=__test.asEpisode(prepareGeneralExperience({memoryKind:'learning',eventId:'host-auto',semanticSummary:'我整理了一份学习笔记，计划明天继续练习。',importance:.55,at:now,accountTag:'a'.repeat(16)}),now)
+ const original={version:1,episodes:[row],archiveKeys:[],updatedAt:now};writeFileSync(file,JSON.stringify(original))
+ const ctx={get(name){if(name==='dshHomePath')return ()=>root},agents:{list:()=>[]},logger:{info:s=>logs.push(s),warn:s=>logs.push(s)},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(s){handler=s.handler;return {dispose(){}}}},effect(fn){const result=fn();if(typeof result==='function')disposers.push(result);else if(result?.dispose)disposers.push(()=>result.dispose());return result},settings:{describe(){return []}}}
+ try{
+  apply(ctx,{masterEnabled:false});assert.ok(existsSync(db));assert.equal(JSON.parse(readFileSync(file,'utf8')).format,'dafeiyu-episodic-sqlite');assert.ok(readAuthoritativeEpisodicSnapshot(file).snapshot.episodes.some(x=>x.id===row.id));assert.ok(logs.some(x=>x.includes('人生记忆迁移：切换完成')))
+  for(const path of ['status?view=settings','runtime-controls']){
+   const out={status:0,body:'',writeHead(status){this.status=status},end(body){this.body=String(body)}}
+   await handler({method:'GET',url:'/api/bili-duty/'+path,socket:{remoteAddress:'127.0.0.1'},headers:{host:'localhost:3322',origin:'http://localhost:3322'}},out,{principal:{kind:'owner'}})
+   assert.equal(out.status,200,out.body);const r=JSON.parse(out.body).episodicMigration;assert.equal(r.state,'migrated');assert.equal(r.verifiedEpisodes,1);assert.equal(r.verifiedPackedRows,1);assert.doesNotMatch(JSON.stringify(r),/学习笔记|rescue/)
+  }
+ }finally{for(const dispose of disposers.reverse())try{await dispose?.()}catch{}}
+})
+
+test('latest logical backup after migration preserves new records and current metadata when restored to legacy format; not a direct downgrade',native,async t=>{
+ const {parent,root,file,db}=fixture(t),backupFile=join(parent,'latest-memory.json')
+ const {createLifeMemoryBackup,inspectLifeMemoryBackup}=await import('../lib/data-backup.mjs')
+ const {restorePortableMemoryRollback}=await import('../lib/cold-state-snapshot.mjs')
+ const {createAuthoritativeEpisodicStorage}=await import('../lib/episodic-authority.mjs')
+ const {readEpisodicSnapshot}=await import('../lib/episodic-snapshot.mjs')
+ writeFileSync(join(root,'character-identity.json'),JSON.stringify({version:1,id:'11111111-1111-4111-8111-111111111111',createdAt:1000}))
+ const old={version:1,episodes:[{id:'ep-old',kind:'watch',stage:'clear',text:'迁移前经历',at:1772450000000}],archiveKeys:[],updatedAt:1772450001000}
+ writeFileSync(file,JSON.stringify(old));assert.equal(offline('migrate',root).prepared,true);assert.equal(activatePrepared(root).published,true)
+ // Old JSON readers must not mistake the locator for a valid empty library.
+ assert.throws(()=>readEpisodicSnapshot(file),/版本不兼容/)
+ const current={...old,episodes:[{...old.episodes[0],id:'ep-new',text:'迁移后新增经历',at:1772450002000}],archiveKeys:['forgotten-old'],updatedAt:1772450003000}
+ const store=createAuthoritativeEpisodicStorage(file);store.replace(current)
+ const backup=createLifeMemoryBackup(root);assert.equal(inspectLifeMemoryBackup(backup).integrity,'sha256-verified');assert.deepEqual(JSON.parse(backup.files['life-memory/episodic.json']),current)
+ writeFileSync(backupFile,JSON.stringify(backup));const original=readFileSync(db)
+ const result=restorePortableMemoryRollback({root,memory:backupFile,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})})
+ assert.equal(result.restored,true);assert.deepEqual(readEpisodicSnapshot(file).snapshot,current);assert.equal(existsSync(db),false)
+ assert.deepEqual(readFileSync(join(result.safeguardPaths[0],'life-memory',EPISODIC_SQLITE_FILE)),original)
+})

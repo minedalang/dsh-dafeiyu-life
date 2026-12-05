@@ -92,7 +92,7 @@ import {inspectExternalLifeCopy} from './lib/storage-external-life-retired.mjs'
 import {queueModelCleanup,readCleanupJob} from './lib/storage-cleanup-queue.mjs'
 import {queueDomainMigration,readMigrationJob,readMigrationCancellation,requestMigrationCancellation,assertMigrationStartupSafe} from './lib/storage-migration-queue.mjs'
 import {claimSharedInstance,registerSharedInstanceBlocked} from './lib/shared-instance.mjs'
-import {runEpisodicStartup} from './lib/episodic-startup.mjs'
+import {runEpisodicStartup,episodicStartupReceipt,episodicBlockedReceipt} from './lib/episodic-startup.mjs'
 import {createEmergencyAnnouncements,serveEmergencyAnnouncements} from './lib/emergency-announcements.mjs'
 import {trackChildClose,createInstanceWork,createInstanceChildObserver} from './lib/instance-shutdown.mjs'
 import {withDurableFileLockAsync} from './lib/durable-file-lock.mjs'
@@ -698,11 +698,21 @@ export function apply(ctx, config) {
   // Verify every configured storage domain before any write/identity creation.
   const storageLayout = storageLayoutStatus(stateDir)
   // Reconcile any interrupted cutover before the Gateway can initialize.
-  // Automatic publication remains gated until cold recovery/diagnostic and
-  // Windows host acceptance; the same startup path is tested with activate=true.
-  const episodicBoot=runEpisodicStartup({bootRoot,dataDir:stateDir,isCurrent:sharedInstance.isCurrent,activate:false,acceptPrepared:true})
-  if(!episodicBoot.ok)ctx.logger?.warn?.('活体记忆迁移未切换：'+episodicBoot.reason)
-  if(episodicBoot.recovered||episodicBoot.authority==='sqlite')ctx.logger?.info?.('活体记忆存储：'+episodicBoot.authority)
+  // The automatic path is enabled in the unshipped developer candidate.
+  // Real Windows/DSH acceptance remains a release gate.
+  const migrationStages={validate:'核验当前记忆库',seal:'封存原始记忆',import:'导入候选数据库（必要时尝试备用引擎）',verify:'核验全部记录与元数据',publish:'提交权威数据库',done:'切换完成'}
+  let episodicBoot
+  try{episodicBoot=runEpisodicStartup({bootRoot,dataDir:stateDir,isCurrent:sharedInstance.isCurrent,activate:true,acceptPrepared:true},{progress:stage=>ctx.logger?.info?.('人生记忆迁移：'+migrationStages[stage])})}
+  catch{
+    // An uncertain authority is neither a successfully retained old library
+    // nor a normal startup. Keep owner-only maintenance visible; no Gateway.
+    const receipt=episodicBlockedReceipt({bootRoot,pluginDir})
+    registerSharedInstanceBlocked(ctx,{error:receipt.description,episodicMigration:receipt},announcements)
+    return
+  }
+  const episodicMigration=episodicStartupReceipt(episodicBoot,{bootRoot,pluginDir})
+  if(!episodicBoot.ok)try{ctx.logger?.warn?.('活体记忆迁移未切换：'+(episodicMigration?.reason||'CUTOVER_PREFLIGHT_FAILED'))}catch{}
+  if(episodicBoot.recovered||episodicBoot.authority==='sqlite')try{ctx.logger?.info?.('活体记忆存储：'+episodicBoot.authority)}catch{}
 
   const storagePyEnv = (extra={})=>pyEnv({
     ...extra,
@@ -9264,10 +9274,13 @@ logger:{warn:m=>log('社交意图：'+m)}
     getPolicy:()=>{
       // Recheck effective configuration on each maintenance tick and after
       // asynchronous metering; do not depend on management-page polling.
-      const project=allowed=>({id:cfg.mainSessionId,enabled:cfg.mainSessionAutoCompactEnabled,
-        threshold:cfg.mainSessionAutoCompactTokens,allowed})
-      try{refreshCfg();return project(cfg.masterEnabled===true&&integrationAvailable()&&
-        sessionIntegration.getCapabilities()?.persona===true&&!semanticRuntimeClosing&&!disasterPending()&&!migrationPending())}
+      const project=(allowed,memorySettlementRequired=false)=>({id:cfg.mainSessionId,enabled:cfg.mainSessionAutoCompactEnabled,
+        threshold:cfg.mainSessionAutoCompactTokens,allowed,
+        // Until complete settlement exists, observation alone is not a proof.
+        memorySettlementRequired})
+      try{refreshCfg();const caps=sessionIntegration.getCapabilities();return project(cfg.masterEnabled===true&&integrationAvailable()&&
+        caps?.persona===true&&!semanticRuntimeClosing&&!disasterPending()&&!migrationPending(),
+        cfg.mainSessionMemoryEnabled!==false&&cfg.mainSessionMemorySemanticEnabled!==false&&caps?.automaticMemory===true)}
       catch{return project(false)}
     },
     getAgent:()=>mainSessionBridge?.boundLiveAgent(),
@@ -9906,6 +9919,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       config: cfg,
       masterEnabled: cfg.masterEnabled === true,
       pauseStatus:masterPauseStatus(),
+      episodicMigration,
       disasterPending:disasterPending(),
       // Only a coarse terminal receipt here; detailed paths/reasons stay in the local owner restore API.
       disasterOutcome:(()=>{try{const job=readPortableDisasterJob(stateDir);return ['completed','cancelled','failed'].includes(job.status)?{id:job.id,status:job.status,scope:job.scope==='memory'?'memory':'disaster',verificationComplete:recoveryVerificationComplete(job),acknowledged:Boolean(job.acknowledgedAt)}:null}catch{return null}})(),
@@ -12367,7 +12381,9 @@ logger:{warn:m=>log('社交意图：'+m)}
       const query=String(body?.query||'').slice(0,180)
       if(!query.trim())return sendJson(res,400,{ok:false,error:'请输入记忆检索主题'})
       const scope=managementExperienceScope(),epoch=accountBinding.generation()
-      const r=await memoryRetriever.retrieve(query,'manual',{includeSelf:true})
+      // The management response already has a distinct ownerExperiences field.
+      // Do not duplicate that private list into the model-style context.
+      const r=await memoryRetriever.retrieve(query,'manual',{includeSelf:true,includeGeneralExperiences:false})
       // Read private experiences only after asynchronous legacy retrieval. Recheck
       // the captured account generation; do not submit these summaries to that model.
       refreshCfg()
@@ -13052,7 +13068,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     if(path==='/api/bili-duty/runtime-controls'&&['GET','POST'].includes(req.method)){
       if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'需要主人本机同源操作'})
       res.setHeader?.('Cache-Control','no-store')
-      const state=()=>{refreshCfg();const issue=semanticIssue();return {...runtimeControls(cfg,String(accountBinding.generation())+':'+trustedLifeAccountTag(),!issue&&platformReady()&&integrationAvailable()&&!accountBinding.status().blocked&&sessionIntegration.getCapabilities()?.autonomous===true&&firstStart.status().requiredReady===true,!issue&&!disasterPending()&&platformReady()),semanticIssue:firstStart.status().firstGuidePending?'':issue,disasterPending:disasterPending(),pauseStatus:masterPauseStatus()}}
+      const state=()=>{refreshCfg();const issue=semanticIssue();return {...runtimeControls(cfg,String(accountBinding.generation())+':'+trustedLifeAccountTag(),!issue&&platformReady()&&integrationAvailable()&&!accountBinding.status().blocked&&sessionIntegration.getCapabilities()?.autonomous===true&&firstStart.status().requiredReady===true,!issue&&!disasterPending()&&platformReady()),semanticIssue:firstStart.status().firstGuidePending?'':issue,disasterPending:disasterPending(),pauseStatus:masterPauseStatus(),episodicMigration}}
       if(req.method==='GET')return sendJson(res,200,{ok:true,...state()})
       try{
         const body=await readBackupBody(req,2048),current=state()
