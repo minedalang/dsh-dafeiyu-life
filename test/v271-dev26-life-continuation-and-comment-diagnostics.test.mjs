@@ -20,7 +20,7 @@ const active={masterEnabled:true,lifeAgentMode:'active',autonomousPlannerEnabled
 const interest={source:'interest-milestone',topic:'电影配乐',stage:'growing',bvid:BV,
   at:new Date(T-60_000).toISOString(),evidenceCount:4,evidenceDays:3}
 
-function harness(dir,{answers=[],account=()=>cred,read=async bvid=>({ok:true,bvid,title:'真实公开标题'}),creator=async bvid=>({ok:true,bvid,accountUid:cred.dedeuserid,creatorUid:'4567',videos:[{bvid:THIRD,title:'作者公开投稿'}]})}={}){
+function harness(dir,{answers=[],searchVideos=[{bvid:BV,title:'一段真实音乐'},{bvid:OTHER,title:'其他公开作品'}],account=()=>cred,read=async bvid=>({ok:true,bvid,title:'真实公开标题'}),creator=async bvid=>({ok:true,bvid,accountUid:cred.dedeuserid,creatorUid:'4567',videos:[{bvid:THIRD,title:'作者公开投稿'}]})}={}){
  let calls=0,reads=0,creators=0
  const life=createLifeOpportunities({stateDir:dir,now:()=>T,getCredential:account,getInterestEvidence:()=>[interest]})
  const scope=()=>discussionAccountTag(account())
@@ -30,9 +30,9 @@ function harness(dir,{answers=[],account=()=>cred,read=async bvid=>({ok:true,bvi
    beginLifeExploration:(...a)=>life.beginExploration(...a),completeLifeExploration:(...a)=>life.completeExploration(...a),
    failLifeExploration:(...a)=>life.failExplorationRead(...a),inspectLifeCreatorSpace:(...a)=>life.inspectCreatorSpace(...a),
    failLifeCreatorRead:(...a)=>life.failCreatorRead(...a),pauseLifeExploration:(...a)=>life.pauseExploration(...a),abandonLifeExploration:(...a)=>life.abandonExploration(...a),
-   executeLifeSearch:async topic=>({ok:true,topic,videos:[{bvid:BV,title:'一段真实音乐'},{bvid:OTHER,title:'其他公开作品'}]}),
+   executeLifeSearch:async topic=>({ok:true,topic,videos:searchVideos}),
    executeOpportunityRead:async bvid=>{reads++;return read(bvid)},executeCreatorSpace:async bvid=>{creators++;return creator(bvid)},
-   invokeModel:async()=>{const answer=answers[calls++];return JSON.stringify(typeof answer==='function'?answer(life):answer||{action:'skip'})},
+   invokeModel:async prompt=>{const answer=answers[calls++];return JSON.stringify(typeof answer==='function'?answer(life,prompt):answer||{action:'skip'})},
    executeRead:async()=>({ok:false}),updateTodo:async()=>({ok:false}),reflect:async()=>({ok:false})})
  return {planner,life,get calls(){return calls},get reads(){return reads},get creators(){return creators}}
 }
@@ -279,3 +279,31 @@ test('video vision stays a voluntary choice after inspecting discussion and crea
  assert.ok(!continuationMenu(eligible,{at:T,previouslyObservedBvids:[BV]}).some(x=>x.action==='observe_video'))
  assert.match(continuationPrompt(menu),/之前选择看评论、看作者或其他动作并不等于拒绝观看/)
 })
+
+
+test('Life continuation reselection explains ambiguity using only current offered targets',async()=>{
+ const {continuationReselectionFeedback}=await import('../lib/life-continuation.mjs')
+ const id='a'.repeat(24),menu=[{action:'inspect_exploration',id,videos:[{bvid:BV,title:'第一候选'},{bvid:OTHER,title:'第二候选'}]}]
+ const invalid=JSON.stringify({action:'inspect_exploration',reason:'SECRET_MODEL_OUTPUT'})
+ assert.equal(parseContinuationDecision(invalid,menu).reason,'target-not-offered')
+ const feedback=continuationReselectionFeedback(invalid,menu)
+ assert.match(feedback,/target-ambiguous/);assert.ok(feedback.includes(BV));assert.ok(feedback.includes(OTHER));assert.ok(feedback.includes('可以停止'));assert.doesNotMatch(feedback,/SECRET_MODEL_OUTPUT/)
+ assert.equal(parseContinuationDecision(JSON.stringify({action:'inspect_exploration',bvid:OTHER}),menu).bvid,OTHER)
+ const unoffered=continuationReselectionFeedback(JSON.stringify({action:'fake-private-action',bvid:'SECRET_MODEL_OUTPUT'}),menu)
+ assert.match(unoffered,/action-not-offered/);assert.doesNotMatch(unoffered,/SECRET_MODEL_OUTPUT|fake-private-action/)
+})
+
+
+test('ambiguous continuation is corrected with the same valid menu and only one bounded model reselection',()=>home(async dir=>{
+ const x=harness(dir,{searchVideos:[{bvid:BV,title:'第一作品'},{bvid:OTHER,title:'第二作品'},{bvid:THIRD,title:'第三作品'}],answers:[
+   life=>({action:'begin_exploration',id:life.explorationCues()[0].id,goal:'想比较几种公开作品'}),
+   life=>({action:'inspect_exploration',id:life.continuations()[0].id,bvid:BV}),
+   {action:'inspect_exploration'},
+   (life,prompt)=>{assert.match(prompt,/具体校验结果：target-ambiguous/);assert.ok(prompt.includes(OTHER));assert.ok(prompt.includes(THIRD));return {action:'inspect_exploration',bvid:OTHER}},
+   {action:'stop',stopReasonCode:'enough_evidence'}
+ ]})
+ const result=await x.planner.tick()
+ assert.equal(x.reads,2,'rejected choice has no tool read; corrected choice does')
+ assert.equal(result.continuation.executed,2)
+ assert.ok(x.calls<=5)
+}))

@@ -140,23 +140,82 @@ class DmTransportReceiptSafety(unittest.TestCase):
         import ast, asyncio, re
         from types import SimpleNamespace
         tree=ast.parse((Path(__file__).resolve().parents[1]/'vendor'/'bilibili-mcp'/'mcp_server.py').read_text(encoding='utf8'))
-        names={'bili_send_message','_coordinated_send','_dm_platform_receipt'}
+        names={'bili_send_message','_coordinated_send','_dm_platform_receipt','_observed_dm_text_send','_dm_wire_form','_dm_wire_snapshot','_install_dm_wire_observer'}
         funcs=[x for x in tree.body if isinstance(x,(ast.FunctionDef,ast.AsyncFunctionDef)) and x.name in names]
         for fn in funcs: fn.decorator_list=[]
-        replies=[{'code':0,'data':{'msg_key':'12345'}},{'code':0,'data':{'msg_key':'invalid'}},{'code':-509},TimeoutError('private error')];sent=[]
+        from contextvars import ContextVar
+        from functools import wraps
+        import inspect, urllib.parse
+        class ResponseCodeException(Exception):
+            code=137014
+        replies=[{'code':0,'data':{'msg_key':'12345'}},{'code':0,'data':{'msg_key':'invalid'}},{'code':-509},TimeoutError('private error'),ResponseCodeException('private platform text'),ResponseCodeException('private preflight text')];sent=[]
+        class Client:
+            async def request(self, method, url, **kwargs):
+                return SimpleNamespace(status_code=200,raw=json.dumps({'code':getattr(self,'platform_code',0),'message':'private platform prose'}).encode())
+        client=Client()
+
         async def send_msg(**kwargs):
             sent.append(kwargs);raw=replies.pop(0)
+            self.assertEqual(kwargs['msg_type'],1)
+            self.assertEqual(kwargs['content'],'test message')
+            if kwargs['receiver_id']==556682:  # SDK failure before the send POST
+                raise raw
+            client.platform_code=getattr(raw,'code',raw.get('code',0) if isinstance(raw,dict) else 0)
+            await client.request('POST','https://api.vc.bilibili.com/web_im/v1/web_im/send_msg',data={
+                'msg[sender_uid]':'12345','msg[receiver_id]':kwargs['receiver_id'], 'msg[receiver_type]':1,
+                'msg[msg_type]':1,'msg[content]':json.dumps({'content':kwargs['content']}),
+                'csrf':'secret-csrf','csrf_token':'secret-csrf','msg[timestamp]':'123','msg[dev_id]':'secret-device'},params={'w_rid':'secret-signature','wts':'123'})
             if isinstance(raw,Exception): raise raw
             return raw
-        env={'json':json,'os':os,'re':re,'Path':Path,'_guard':lambda name:None,'get_cred':lambda:SimpleNamespace(dedeuserid='12345'),'_DUTY_HOME':self.home,'outbound_reservation':outbound_reservation,'session':SimpleNamespace(EventType=SimpleNamespace(TEXT=1),send_msg=send_msg)}
+        env={'json':json,'os':os,'re':re,'Path':Path,'_guard':lambda name:None,'get_cred':lambda:SimpleNamespace(dedeuserid='12345',bili_jct='secret-csrf',sessdata='secret-cookie',buvid3='secret-device'),'_DUTY_HOME':self.home,'outbound_reservation':outbound_reservation,'session':SimpleNamespace(EventType=SimpleNamespace(TEXT=1),send_msg=send_msg),'inspect':inspect,'urllib':urllib,'wraps':wraps,'_DM_WIRE_SCOPE':ContextVar('test-wire',default=None)}
         exec(compile(ast.Module(body=funcs,type_ignores=[]),'production-text-adapter','exec'),env)
-        with patch.dict(os.environ,{'BILI_MCP_TOOLS':''}):
+        with patch.dict(os.environ,{'BILI_MCP_TOOLS':''}), patch.dict(sys.modules,{'bilibili_api':SimpleNamespace(get_client=lambda:client)}):
             invoke=lambda uid:json.loads(asyncio.run(env['bili_send_message'](uid,'test message')))
-            self.assertTrue(invoke(556677)['success'])
+            first=invoke(556677)
+            self.assertTrue(first['success'])
+            diagnostic=first['send_diagnostic']
+            self.assertEqual(diagnostic['wire'],'form-observed')
+            self.assertEqual(diagnostic['post_count'],1)
+            self.assertEqual(diagnostic['http_status'],200)
+            for field in ('sender_matches','receiver_matches','content_matches','csrf_matches','receiver_type_matches','message_type_matches','wbi_present'):
+                self.assertTrue(diagnostic[field],field)
+            for private in ('secret','test message','556677','12345'):
+                self.assertNotIn(private,json.dumps(diagnostic))
             self.assertEqual(invoke(556678)['failure_stage'],'receipt-missing')
             self.assertEqual(invoke(556678)['error_type'],'OutboundHeld');self.assertEqual(len(sent),2)
             self.assertEqual(invoke(556679)['platform_code'],-509)
             self.assertEqual(invoke(556680)['error_type'],'TimeoutError')
             self.assertEqual(outbound_status(self.home)['unresolved'],3)
+            unknown=invoke(556681)
+            self.assertEqual(unknown['platform_code'],137014)
+            self.assertEqual(unknown['failure_stage'],'send-exception')
+            self.assertFalse(unknown['success'])
+            self.assertEqual(unknown['send_diagnostic']['post_count'],1)
+            self.assertEqual(unknown['send_diagnostic']['response_platform_code'],137014)
+            self.assertTrue(unknown['send_diagnostic']['response_message_present'])
+            self.assertNotIn('private platform prose',json.dumps(unknown['send_diagnostic']))
+            self.assertTrue(unknown['send_diagnostic']['content_matches'])
+            self.assertEqual(outbound_status(self.home)['unresolved'],4)
+            self.assertEqual(len(sent),5)
+            self.assertEqual(invoke(556681)['error_type'],'OutboundHeld')
+            self.assertEqual(len(sent),5)
+            preflight=invoke(556682)
+            self.assertEqual(preflight['platform_code'],137014)
+            self.assertEqual(preflight['send_diagnostic']['wire'],'not-observed')
+            self.assertEqual(preflight['send_diagnostic']['post_count'],0)
+            self.assertNotIn('response_platform_code',preflight['send_diagnostic'])
+            self.assertEqual(outbound_status(self.home)['unresolved'],5)
+            # Observation is optional and scoped; malformed payloads are reported,
+            # never rewritten or used to approve another send.
+            diag={'wire':'not-observed','post_count':0}
+            scope={'diagnostic':diag,'credential':env['get_cred'](),'receiver':556677,'text':'test message'}
+            self.assertFalse(env['_dm_wire_snapshot']({'url':'https://api.vc.bilibili.com.evil.example/web_im/v1/web_im/send_msg','method':'POST'},scope))
+            self.assertTrue(env['_dm_wire_snapshot']({'url':'https://api.vc.bilibili.com/web_im/v1/web_im/send_msg','method':'POST','data':{'msg[receiver_id]':'wrong','msg[content]':'bad-json','csrf':'wrong'}},scope))
+            self.assertFalse(diag['receiver_matches']);self.assertFalse(diag['content_matches']);self.assertFalse(diag['csrf_matches'])
+            self.assertEqual(diag['post_count'],1)
+            self.assertTrue(env['_dm_wire_snapshot']({'url':'https://api.vc.bilibili.com/web_im/v1/web_im/send_msg','method':'POST'},scope))
+            self.assertEqual(diag['post_count'],2)
+            self.assertEqual(diag['wire'],'form-unavailable')
+            self.assertNotIn('receiver_matches',diag)
 
 if __name__=='__main__': unittest.main()
