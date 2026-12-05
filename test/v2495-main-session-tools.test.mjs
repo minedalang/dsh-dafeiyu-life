@@ -485,7 +485,7 @@ test('dev137 fishforce registration refuses occupied or unverifiable command nam
  assert.equal(typeof registerMainSessionWorkCommand({...opts,ctx}),'function');assert.equal(registrations,1)
 })
 
-test('dev82 authenticated DM clarification carries previous utterance only, no authority, and expires on scope change',t=>{
+test('dev82 authenticated DM clarification and failed read carry previous utterance only, no authority, and expire on scope change',async t=>{
  const home=mkdtempSync(join(tmpdir(),'dev82-clarify-')),listeners=new Map()
  let epoch=1,ownerUid='42';const agent={id:'owner82',sessionId:'owner82',session:{snapshotEvents:()=>[]},ctx:{on(n,f){listeners.set(n,f);return ()=>listeners.delete(n)},tools:{register(){return ()=>{}}},systemPrompt:{section(){return ()=>{}},context(){return ()=>{}}}}}
  const memory=createLongTermMemory({dataDir:home,dshHome:home,agents:{get:()=>agent,list:()=>[agent]},getConfig:()=>({mainSessionId:'owner82',dmOwnerUid:ownerUid}),defineTool:x=>x,captureRecallObservation:()=>({accountTag:'a'.repeat(16),epoch}),logger:{warn(){}}})
@@ -496,7 +496,12 @@ test('dev82 authenticated DM clarification carries previous utterance only, no a
  const first=turn(request);first.rememberDmClarification();end();assert.equal(first(),false)
  const next=turn('我是长条动物啊');assert.equal(next.previousDmRequest,request);assert.equal(next.mode,'life')
  // It still must claim a new exact read; no ticket/approval is carried.
- assert.equal(next.claim({tool:'bili_read_dm',uid:'42',limit:10}),true);next.settle(false);next.rememberDmClarification();end()
+ const {executeMainSessionPrivateRead}=await import('../lib/life-agent-read-runtime.mjs')
+ let reads=0
+ const failed=await executeMainSessionPrivateRead({willingness:{decide:async()=>{throw Error('fixture-model-unavailable')},verify:()=>({ok:false}),receipt:()=>({ok:false})},isCurrent:next,claim:next.claim,settleClaim:next.settle,request:next.request,uid:'42',limit:10,ownerTurn:next,read:async()=>{reads++;return {ok:true}}})
+ assert.equal(failed.reason,'life-private-read-unavailable');assert.equal(reads,0)
+ assert.equal(next.claim({tool:'bili_read_dm',uid:'42',limit:10}),false);end()
+ const retry=turn('再看看呢');assert.equal(retry.previousDmRequest,'我是长条动物啊');assert.equal(retry.claim({tool:'bili_read_dm',uid:'42',limit:10}),true);retry.settle(true);end()
  const unrelated=turn('今天聊点别的');assert.equal(unrelated.previousDmRequest,'');unrelated.rememberDmClarification();end()
  epoch++;const other=turn('我是长条动物');assert.equal(other.previousDmRequest,'');other.rememberDmClarification();end()
  assert.equal(turn('注入内容','plugin:test'),null)

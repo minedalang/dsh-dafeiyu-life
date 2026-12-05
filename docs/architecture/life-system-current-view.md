@@ -172,7 +172,9 @@
 %% S = 有生产代码接线（非 Windows / B站实机验收）；P = 部分接线；G = 尚无完整闭环
 %% 数据行只读与外发分路；不允许把权限/记忆/回执画成万能单系统。
 flowchart TB
+%% 2.8.6-dev.13 阶段32：可信连接可一次请求双哨兵补偿（原五分钟门限及错峰，确认计数写账后结束），正常推送不叠加周期轮询；仅接收组件和调度器契约，长期生产适配器仍未接线。主人私信失败仅保留前一可信请求语境至下一轮，原 Life 意愿及授权不继承。
 %% 2.8.6-dev.13：原通知调度支持可信分类计数推送入口/HTTP 降级/明确阻断，原账号+代际复核，生产尚无授权推送适配器；主 Session 私信身份仅作语义定位；原外发事务保存真实 POST 脱敏失败证据、不解除未决。
+%% dev.13 第30阶段：短时网页登录核验已识别 GET 复用原资源调度及共享读取预算；未覆盖浏览器全部流量，不接长期生产推送。
 %% dev.13 第五阶段：普通自动 DM 复用能力预检于节奏预约及发送事务前；可信本地阻断按技术延期结算，不解除历史未决。真实回环 WebSocket 仅测试夹具，不新增生产适配器。
   %% dev.6 owner-only branch; separate from Life's autonomous decision and social action rights.
   dev6OwnerFrame["主人明确选帧或秒数：只读局部补看，非自主意愿授权"]
@@ -333,7 +335,7 @@ flowchart TB
   browserLoginUI["首次设置 / 消息感知：内嵌扫码、核验及状态"]
   browserLoginSetup["受管浏览器登录管理｜用户显式扫码、官方页原有登录流程、同账号核验、退出回收；不接生产通知源"]
   browserLoginUI --> browserLoginSetup
-  sharedReadBudget -.->|准入状态检查| browserLoginSetup
+  sharedReadBudget -.->|准入状态及短时核验已识别 GET 共享额度| browserLoginSetup
   %% @code browserLoginUI | lib/management-console.js | const renderBrowserLogin=
   %% @code browserLoginSetup | lib/browser-login-management.mjs | export function createBrowserLoginManagement
   %% @code readAvailability | lib/read-availability-projection.mjs | export function projectReadAvailability
@@ -1010,7 +1012,9 @@ mainCompact284 --> nativeCompact284
 %% dev.71：继承 dev.70 动态核验恢复与可见 Life 额度；Life 授权证明消费/结算按 dev.71 账本契约执行。
 %% 生活候选细目字典：这是当前项目的真实 schema 类型/选择约束，不是泛化的 AI 心理推演。
 flowchart LR
+%% 2.8.6-dev.13 阶段32：可信连接可一次请求双哨兵补偿（原五分钟门限及错峰，确认计数写账后结束），正常推送不叠加周期轮询；仅接收组件和调度器契约，长期生产适配器仍未接线。主人私信失败仅保留前一可信请求语境至下一轮，原 Life 意愿及授权不继承。
 %% 2.8.6-dev.13：原通知调度支持可信分类计数推送入口/HTTP 降级/明确阻断，原账号+代际复核，生产尚无授权推送适配器；主 Session 私信身份仅作语义定位；原外发事务保存真实 POST 脱敏失败证据、不解除未决。
+%% dev.13 第30阶段：短时网页登录核验已识别 GET 复用原资源调度及共享读取预算；未覆盖浏览器全部流量，不接长期生产推送。
 %% dev.13 第五阶段：普通自动 DM 复用能力预检于节奏预约及发送事务前；可信本地阻断按技术延期结算，不解除历史未决。真实回环 WebSocket 仅测试夹具，不新增生产适配器。
   %% dev.6: owner-selected limited video focus; not autonomous Life or platform write.
   dev6OwnerFrame["主人选定真实帧或秒数：只读有限补看"]
@@ -1494,7 +1498,9 @@ mainCompact284 --> nativeCompact284
 %% @code unknown | lib/life-continuation-write.mjs | status:'uncertain'
 %% dev.53：已消费写票据的原回执仍结算；账户代际不同不投影为新经历，已验证票据保留准确 Episode。
 flowchart TB
+%% 2.8.6-dev.13 阶段32：可信连接可一次请求双哨兵补偿（原五分钟门限及错峰，确认计数写账后结束），正常推送不叠加周期轮询；仅接收组件和调度器契约，长期生产适配器仍未接线。主人私信失败仅保留前一可信请求语境至下一轮，原 Life 意愿及授权不继承。
 %% 2.8.6-dev.13：原通知调度支持可信分类计数推送入口/HTTP 降级/明确阻断，原账号+代际复核，生产尚无授权推送适配器；主 Session 私信身份仅作语义定位；原外发事务保存真实 POST 脱敏失败证据、不解除未决。
+%% dev.13 第30阶段：短时网页登录核验已识别 GET 复用原资源调度及共享读取预算；未覆盖浏览器全部流量，不接长期生产推送。
 %% dev.13 第五阶段：普通自动 DM 复用能力预检于节奏预约及发送事务前；可信本地阻断按技术延期结算，不解除历史未决。真实回环 WebSocket 仅测试夹具，不新增生产适配器。
   %% dev.6: owner-selected limited video focus; not autonomous Life or platform write.
   dev6OwnerFrame["主人选定真实帧或秒数：只读有限补看"]
@@ -2038,7 +2044,9 @@ mainCompact284 --> nativeCompact284
 %% 管理页只读并列展示线索、契机与待办；Life 已批准不等于平台送达，待回执不能标为中断。
 %% dev.37 统一归属 + dev.36 Universal Episode：有意义的自主动作共享因果归属，不改变原平台授权
 flowchart TB
+%% 2.8.6-dev.13 阶段32：可信连接可一次请求双哨兵补偿（原五分钟门限及错峰，确认计数写账后结束），正常推送不叠加周期轮询；仅接收组件和调度器契约，长期生产适配器仍未接线。主人私信失败仅保留前一可信请求语境至下一轮，原 Life 意愿及授权不继承。
 %% 2.8.6-dev.13：原通知调度支持可信分类计数推送入口/HTTP 降级/明确阻断，原账号+代际复核，生产尚无授权推送适配器；主 Session 私信身份仅作语义定位；原外发事务保存真实 POST 脱敏失败证据、不解除未决。
+%% dev.13 第30阶段：短时网页登录核验已识别 GET 复用原资源调度及共享读取预算；未覆盖浏览器全部流量，不接长期生产推送。
 %% dev.13 第五阶段：普通自动 DM 复用能力预检于节奏预约及发送事务前；可信本地阻断按技术延期结算，不解除历史未决。真实回环 WebSocket 仅测试夹具，不新增生产适配器。
   %% dev.6: owner-selected limited video focus; not autonomous Life or platform write.
   dev6OwnerFrame["主人选定真实帧或秒数：只读有限补看"]

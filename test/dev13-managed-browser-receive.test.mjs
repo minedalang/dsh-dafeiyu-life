@@ -286,6 +286,15 @@ test('QR rejection, expiration, bad URL, and stale body remain isolated',async()
  const f=qrFixture();f.page();f.send('bad',f.generate);await flush();f.answer(0,{code:0,data:{url:'https://outside.invalid/?qrcode_key=first',qrcode_key:'first'}});await flush();assert.equal(f.states.at(-1).phase,'opening-qr');f.send('stale',f.generate);await flush();f.page(browserQrLoginPage,'new');f.answer(1,f.qr('old'));await flush();assert.equal(f.states.at(-1).phase,'opening-qr');f.send('denied',f.generate,429,'new');assert.deepEqual(f.stops,['platform-refused']);f.observer.close()
 })
 
+test('new official H5 QR URL is accepted only for the current challenge; unrelated paths and origins are rejected',async()=>{
+ const f=qrFixture();f.page();const key='synthetic-private-key';const official='https://account.bilibili.com/h5/account-h5/auth/scan-web';
+ for(const [i,url] of ['https://account.bilibili.com/other?qrcode_key='+key,official+'?qrcode_key=wrong','https://account.bilibili.com.evil.invalid/h5/account-h5/auth/scan-web?qrcode_key='+key].entries()){
+  f.send('bad'+i,f.generate);await flush();f.answer(i,{code:0,data:{qrcode_key:key,url}});await flush();assert.equal(f.states.at(-1).phase,'opening-qr');assert.equal(f.diagnostics.at(-1),'generate-invalid')
+ }
+ const url=official+'?navhide=1&callback=close&qrcode_key='+key+'&from=main-fe-header';f.send('new',f.generate);await flush();f.answer(3,{code:0,data:{qrcode_key:key,url}});await flush();assert.deepEqual(f.states.at(-1),{phase:'qr-waiting',url});assert.equal(f.diagnostics.at(-1),'generate-ready');assert.doesNotMatch(JSON.stringify(f.diagnostics),/synthetic-private-key/);
+ f.send('confirmed',f.poll(key));await flush();f.answer(4,{code:0,data:{code:0}});await flush();assert.deepEqual(f.stops,['qr-confirmed']);f.observer.close()
+})
+
 test('QR preparation distinguishes absent request, pending, invalid body and valid challenge without leaking it',async()=>{
  const f=qrFixture();f.page();assert.equal(f.diagnostics.at(-1),'no-generate');f.send('g',f.generate);await flush();assert.equal(f.diagnostics.at(-1),'generate-pending');f.answer(0,{code:0,data:{}});await flush();assert.equal(f.diagnostics.at(-1),'generate-invalid');f.send('g2',f.generate);await flush();f.answer(1,f.qr('synthetic-secret'));await flush();assert.equal(f.diagnostics.at(-1),'generate-ready');assert.doesNotMatch(JSON.stringify(f.diagnostics),/synthetic-secret/);f.observer.close()
 })
