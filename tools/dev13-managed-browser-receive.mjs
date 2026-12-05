@@ -161,7 +161,12 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
     client=createPipeClient(child.stdio[4],child.stdio[3],{onEvent:msg=>{if(msg.method==='Target.detachedFromTarget'&&msg.params?.sessionId===sessionId&&headless&&!closing){exitCode=1;void close('browser-target-detached')}else if(msg.sessionId===sessionId&&receiver)receiver.event(msg.method,msg.params)},onLost:()=>{if(!closing){if(headless)exitCode=1;void close(headless?'browser-pipe-lost':'login-window-closed')}}})
     const {targetInfos=[]}=await client.call('Target.getTargets')
     const pages=targetInfos.filter(t=>t.type==='page')
-    if(pages.length>1||pages.some(t=>t.url!=='about:blank'&&t.url!==''))throw Error('unexpected-browser-page')
+    // A dedicated profile may restore its previously opened official document.
+    // Reuse the same official-origin boundary as the navigation observer; never
+    // attach to unrelated pages or emit their URLs, titles or credentials.
+    const pageKinds=pages.map(t=>t.url==='about:blank'||t.url===''?'blank':isOfficialDocument(t.url)?'official':'other')
+    emit({kind:'managed-startup-pages',count:pages.length,pageKinds})
+    if(pages.length>1||pageKinds.includes('other'))throw Error('unexpected-browser-page')
     const targetId=pages[0]?.targetId??(await client.call('Target.createTarget',{url:'about:blank'})).targetId
     sessionId=(await client.call('Target.attachToTarget',{targetId,flatten:true})).sessionId
     if(headless){
@@ -193,4 +198,9 @@ async function main(){
   const profile=join(homedir(),'.dafeiyu-browser-receive-profile')
   process.exitCode=await runManagedBrowser({browser:findBrowser(explicit),profile,headless,expectedUid:uid,emit:row=>console.log(JSON.stringify(row))})
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href)main().catch(()=>{console.error('Cannot start isolated Chromium. Use --login first, then --receive --expected-uid <your UID>. Optional --browser <absolute browser executable>. Check profile lock and browser installation.');process.exitCode=1})
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href)main().catch(error=>{
+  const reason=error.message==='expected-uid-required'||error.message==='usage'?'invalid-arguments':error.message==='browser-not-found'?'browser-not-found':error.message==='login-required'?'login-required':error.message==='invalid-isolated-profile'?'invalid-isolated-profile':error.code==='EEXIST'?'profile-lock-or-already-exists':'browser-start-failed'
+  console.error(JSON.stringify({kind:'managed-start-failed',reason}))
+  console.error('Use --login first, then --receive --expected-uid <your UID>. Optional --browser <absolute browser executable>. Check profile lock and browser installation.')
+  process.exitCode=1
+})
