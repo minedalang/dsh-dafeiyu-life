@@ -135,3 +135,17 @@ test('real authenticated update route retires the old receipt only after a succe
  assert.equal((await call('update?source=npm&refresh=1')).data.hasNew,false);assert.equal((await call('upgrade')).data.phase,'idle')
  assert.equal(JSON.parse(readFileSync(receiptFile,'utf8')).phase,'dismissed')
 })
+
+test('native upgrade presentation requires a real transaction phase and retains confirmed progress on disconnect',()=>{
+ const source=readFileSync(new URL('../client.js',import.meta.url),'utf8')
+ const start=source.indexOf('      const upgradePanel=()=>{'),end=source.indexOf('      // A permanent, diagnosable npm version status.',start)
+ assert.ok(start>=0&&end>start)
+ // Evaluate the actual presentation closure with a minimal element factory;
+ // this is a logic regression, not a React or Chromium render test.
+ const make=new Function('upgradeState','upgradeConnection','h','st','newVer','upgradeActive','busy','upgradeLocked','onCheckUpdate',source.slice(start,end)+'\nreturn upgradePanel()')
+ const render=(state,connection='')=>make(state,connection,(tag,props,...children)=>({tag,props,children}),{version:old},'',state?.phase==='installing','',!!connection,()=>{})
+ for(const phase of [undefined,'idle','applied'])assert.equal(render(phase?{phase,current:old}:null,'升级状态暂时无法读取'),null)
+ const active=render({phase:'installing',target,completed:1,current:old},'正在重新连接')
+ assert.equal(active.props['data-bd-upgrade'],'');assert.ok(JSON.stringify(active).includes('目标：v'+target));assert.ok(JSON.stringify(active).includes('正在重新连接'));assert.ok(active.children.some(n=>n?.tag==='progress'&&n.props.value===1))
+ for(const phase of ['restart-required','failed'])assert.ok(render({phase,target,current:old},'正在重新连接'))
+})
