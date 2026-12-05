@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readPrivateUnreadCounts,readInteractionUnreadCounts} from '../lib/dm.mjs'
+import {readPrivateUnreadCounts,readInteractionUnreadCounts,listSessions,fetchMsgs} from '../lib/dm.mjs'
 
 const cred={sessdata:'session-token',bili_jct:'csrf-token',buvid3:'buvid-token',dedeuserid:'12345'}
 function budgetSpy(){
@@ -60,4 +60,41 @@ test('计数哨兵遇到瞬时网络错误不进行 450ms 快速重试，避免�
   })
   assert.equal(calls,1)
   assert.equal(budget.calls.filter(x=>x[0]==='acquire'&&x[1]==='dm-unread').length,1)
+})
+
+// All existing authenticated discovery readers share the same actual dispatch
+// guard, not only the explicit owner conversation path.
+test('notification and DM readers stop queued, revoked and stale successful reads without recording a success',async()=>{
+  const cases=[
+    ['dm-unread',opts=>readPrivateUnreadCounts(cred,opts),{follow_unread:1,unfollow_unread:0,dustbin_unread:0}],
+    ['social-unread',opts=>readInteractionUnreadCounts(cred,opts),{reply:1,at:0}],
+    ['dm-list',opts=>listSessions(cred,opts),{session_list:[]}],
+    ['dm-messages',opts=>fetchMsgs(cred,42,10,opts),{messages:[]}],
+  ]
+  for(const [kind,read,data] of cases){
+    for(const phase of ['queue','acquire','response','live']){
+      let current=true,calls=0
+      const budget=budgetSpy(),acquire=budget.acquire
+      budget.schedule=async(_kind,task)=>{if(phase==='queue')current=false;return task()}
+      budget.acquire=k=>{acquire(k);if(phase==='acquire')current=false}
+      await withFetch(async()=>{calls++;return {status:200,json:async()=>{if(phase==='response')current=false;return {code:0,data}}}},async()=>{
+        const result=()=>read({readBudget:budget,isCurrent:()=>current})
+        if(phase==='live')await result()
+        else await assert.rejects(result,/session-or-account-not-current/,kind+':'+phase)
+      })
+      assert.equal(calls,['queue','acquire'].includes(phase)?0:1,kind+':'+phase)
+      assert.deepEqual(budget.calls.filter(x=>x[0]==='success'),phase==='live'?[['success',kind]]:[])
+      assert.equal(budget.calls.filter(x=>x[0]==='acquire').length,phase==='queue'?0:1)
+      assert.equal(budget.calls.filter(x=>x[0]==='error').length,0)
+    }
+  }
+})
+
+test('an actual platform throttle remains recorded even if the original read scope expires in flight',async()=>{
+  let current=true;const budget=budgetSpy()
+  await withFetch(async()=>({status:200,json:async()=>{current=false;return {code:-509,data:null}}}),async()=>{
+    await assert.rejects(()=>readPrivateUnreadCounts(cred,{readBudget:budget,isCurrent:()=>current}),/code=-509/)
+  })
+  assert.ok(budget.calls.some(x=>x[0]==='error'&&x[1]==='dm-unread'))
+  assert.equal(budget.calls.some(x=>x[0]==='success'),false)
 })
