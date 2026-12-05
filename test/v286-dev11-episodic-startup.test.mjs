@@ -256,3 +256,33 @@ test('offline status verifies actual closed SQLite content without modifying aut
  assert.throws(()=>offline('status',root));assert.deepEqual(readFileSync(file),locator);assert.deepEqual(readFileSync(db),damaged)
  assert.equal(existsSync(root+'.instance.lock'),false)
 })
+
+
+test('offline status checks the existing legacy Gateway observation constraints without repairing or rewriting JSON',t=>{
+ const {root,file,snapshot}=fixture(t)
+ const original=readFileSync(file);assert.equal(offline('status',root).authority,'json');assert.deepEqual(readFileSync(file),original)
+ for(const episodes of [[{id:'duplicate'},{id:'duplicate'}],Array.from({length:3201},(_,i)=>({id:'over-'+i}))]){
+  const invalid=Buffer.from(JSON.stringify({...snapshot,episodes}));writeFileSync(file,invalid)
+  assert.throws(()=>offline('status',root),/视频记忆身份重复|视频观察经历总量超出上限/)
+  assert.deepEqual(readFileSync(file),invalid);assert.equal(existsSync(root+'.instance.lock'),false)
+ }
+})
+
+test('new installation first writes a real experience then migrates on the next boot and retains subsequent SQLite writes',native,async t=>{
+ const {root,file,db}=fixture(t,{empty:true}),{createLifeMemoryGateway}=await import('../lib/life-memory-gateway.mjs'),{prepareGeneralExperience}=await import('../lib/life-general-experience.mjs')
+ const now=Date.now(),accountTag='a'.repeat(16),record=(eventId,semanticSummary)=>prepareGeneralExperience({memoryKind:'learning',eventId,semanticSummary,importance:.55,at:now,accountTag})
+ const first=record('first-install-learning','我曾经认真整理月亮观测笔记'),second=record('after-first-restart','我刚刚学习了木星观测方法')
+ assert.ok(first&&second,'use valid reviewed summaries, not short raw messages')
+ let lease,gateway
+ const startup=()=>{lease=reserveDurableInstanceLease(root+'.instance.lock');return runEpisodicStartup({bootRoot:root,dataDir:root,isCurrent:lease.isCurrent,activate:true})}
+ const open=()=>createLifeMemoryGateway({dataDir:root,getAccountTag:()=>accountTag,now:()=>now,logger:{warn(){}}})
+ const close=()=>{gateway?.close();gateway=null;lease?.();lease=null}
+ try{
+  assert.equal(startup().authority,'missing');gateway=open();gateway.recordEvents([first]);const id=gateway.inspectGeneralExperience(first).id;assert.ok(id);assert.equal(existsSync(db),false);close()
+  const before=readAuthoritativeEpisodicSnapshot(file).snapshot;assert.equal(before.episodes.length,1)
+  const result=startup();assert.equal(result.authority,'sqlite');assert.equal(result.verifiedEpisodes,1);assert.deepEqual(readAuthoritativeEpisodicSnapshot(file).snapshot,before)
+  gateway=open();assert.equal(gateway.inspectGeneralExperience(first).id,id);gateway.recordEvents([second]);const nextId=gateway.inspectGeneralExperience(second).id;assert.ok(nextId);close()
+  assert.equal(startup().already,true);gateway=open();assert.equal(gateway.inspectGeneralExperience(first).id,id);assert.equal(gateway.inspectGeneralExperience(second).id,nextId)
+  assert.equal(readAuthoritativeEpisodicSnapshot(file).snapshot.episodes.length,2)
+ }finally{close()}
+})
