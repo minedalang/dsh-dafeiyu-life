@@ -121,7 +121,7 @@ import { resolveUid } from './lib/uid.mjs'
 import { loadCred as dmCred, listSessions as dmList, fetchMsgs as dmFetch, readOwnerConversation, readPrivateUnreadCounts, readInteractionUnreadCounts } from './lib/dm.mjs'
 import { ensureUv } from './lib/uvfetch.mjs'
 import { createDmAutoReply, ownerPollUpgrade } from './lib/dm-autoreply.mjs'
-import { extractBiliDmReceiptId, dmSendFailureDiagnostic, dmSendWireDiagnostic, dmSendFailureEvidence } from './lib/dm-send-receipt.mjs'
+import { extractBiliDmReceiptId, dmSendFailureDiagnostic, dmSendWireDiagnostic, dmSendFailureEvidence, dmSendFailureFacts } from './lib/dm-send-receipt.mjs'
 import { checkOwnerContact } from './lib/owner-contact-policy.mjs'
 import { listRecommendationCandidates } from './lib/video-recommendations.mjs'
 import { intakeAiReadProposals } from './lib/social-todo-intake.mjs'
@@ -5056,7 +5056,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       const result=await call('bili_send_message',{receiver_uid:Number(uid),text:String(text).slice(0,450)},{isCurrent,beforeDispatch:()=>isCurrent()===true})
       const receiptId=result?.success===true?extractBiliDmReceiptId(result):''
       if(!receiptId)log('私信发送未核验：'+dmSendFailureDiagnostic(result))
-      return receiptId?{ok:true,receiptId}:{ok:false,failureEvidence:dmSendFailureEvidence(result)}
+      return receiptId?{ok:true,receiptId}:{ok:false,failureEvidence:dmSendFailureEvidence(result),failureDiagnostic:dmSendFailureFacts(result)}
     }))
   }
   const lifeSocialShadow=createLifeSocialShadow({
@@ -6884,7 +6884,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
               }
               const receiptId=result?.success===true?extractBiliDmReceiptId(result):''
               if(!receiptId)log('私信发送未核验：'+dmSendFailureDiagnostic(result))
-              return receiptId?{ok:true,receiptId}:{ok:false,failureEvidence:dmSendFailureEvidence(result)}
+              return receiptId?{ok:true,receiptId}:{ok:false,failureEvidence:dmSendFailureEvidence(result),failureDiagnostic:dmSendFailureFacts(result)}
             })
             const receiptId=guarded?.ok===true&&guarded?.receiptId?'bili-dm:'+guarded.receiptId:''
             settleProof(guarded?.ok===true?'verified':guarded?.notAttempted===true?'not-sent':'uncertain',receiptId)
@@ -9338,7 +9338,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
           const response=await call('bili_send_message',{receiver_uid:Number(uid),text:String(text).slice(0,230)})
           const receiptId=response?.success===true?extractBiliDmReceiptId(response):''
           if(!receiptId)log('私信发送未核验：'+dmSendFailureDiagnostic(response))
-          return receiptId?{ok:true,receiptId}:{ok:false,failureEvidence:dmSendFailureEvidence(response)}
+          return receiptId?{ok:true,receiptId}:{ok:false,failureEvidence:dmSendFailureEvidence(response),failureDiagnostic:dmSendFailureFacts(response)}
         }))
         const receiptId=sent?.ok===true&&sent?.receiptId?'bili-dm:'+sent.receiptId:''
         settleProof(sent?.ok===true?'verified':sent?.notAttempted===true?'not-sent':'uncertain',receiptId)
