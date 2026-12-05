@@ -490,13 +490,16 @@ window.__ModuleLoader__.load({
 
     function EpisodicMigrationStatus({receipt,unavailable=false}) {
       const [copied,setCopied]=React.useState('')
-      React.useEffect(()=>{setCopied('')},[receipt?.command,receipt?.state])
-      if(!receipt||!['migrated','legacy-retained','ready','blocked'].includes(receipt.state))return null
+      const [dismissed,setDismissed]=React.useState(false)
+      React.useEffect(()=>{setCopied('');setDismissed(false)},[receipt?.command,receipt?.state])
+      // A verified existing database is normal startup state, not a migration event.
+      if(!receipt||!['migrated','legacy-retained','blocked'].includes(receipt.state)||receipt.state==='migrated'&&dismissed)return null
       const failed=['legacy-retained','blocked'].includes(receipt.state)
       const counts=receipt.state==='migrated'&&Number.isSafeInteger(receipt.verifiedEpisodes)&&Number.isSafeInteger(receipt.verifiedPackedRows)
       const copy=async()=>{try{await navigator.clipboard.writeText(receipt.command);setCopied('已复制')}catch{setCopied('复制失败，请手动选择命令')}}
       return h('section',{'data-bd-memory-migration':'','data-state':receipt.state,'aria-label':'人生记忆迁移',role:'status'},
-        h('strong',null,unavailable?'记忆迁移状态暂时无法确认':receipt.title),
+        h('div',{'data-bd-row':''},h('strong',{'data-bd-grow':''},unavailable?'记忆迁移状态暂时无法确认':receipt.title),
+          !unavailable&&receipt.state==='migrated'?h('button',{type:'button','data-bd-btn':'','aria-label':'关闭迁移成功提示',onClick:()=>setDismissed(true)},'关闭'):null),
         h('div',{'data-bd-note':''},unavailable?'等待重新连接 DSH；请勿删除或覆盖记忆文件。':receipt.description),
         !unavailable&&counts?h('div',{'data-bd-note':''},`切换时核验：${receipt.verifiedEpisodes} 条经历 · ${receipt.verifiedPackedRows} 条存储记录${receipt.backend==='python:sqlite3'?' · Python 备用导入':receipt.backend==='node:sqlite'?' · Node SQLite':''}`):null,
         !unavailable&&failed?h('details',null,h('summary',null,'查看失败原因与停机救援'),
@@ -1145,7 +1148,9 @@ window.__ModuleLoader__.load({
       }
       const upgradePanel=()=>{
         const u=upgradeState||{},phase=u.phase
-        if((!phase||phase==='idle'||phase==='applied')&&!upgradeConnection)return null
+        // A failed status read is not evidence that installation started. Keep
+        // genuine in-progress/failure receipts visible, but never invent one.
+        if(!phase||phase==='idle'||phase==='applied')return null
         const heading=({preparing:'准备更新',installing:'正在安装新版本',verifying:'正在核验安装版本','restart-required':'安装已核验 · 等待重启',failed:'更新未完成',idle:'版本更新'})[phase]||'版本更新'
         const reason=({ 'version-mismatch':'安装命令结束，但目标 Profile 的版本未达到目标；不会提示更新成功。','cli-exit':'DSH 安装命令失败，请检查宿主网络或插件管理。','cli-unavailable':'无法安全启动 DSH CLI，请在宿主插件管理中更新。','restart-not-applied':'目标版本已安装，但本次仍加载旧版本；请完全退出 DSH（包括托盘）再启动。','interrupted':'上次升级未结算，请核对宿主插件管理后重试。','upgrade-error':'升级过程发生错误。','receipt-write-failed':'升级状态无法保存，请核对实际安装版本。'})[u.reason]
         return h('div',{'data-bd-upgrade':'',role:'status','aria-live':'polite',style:{marginTop:'10px',padding:'12px',border:'1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.35))',borderRadius:'10px',display:'grid',gap:'8px'}},
@@ -1395,7 +1400,7 @@ window.__ModuleLoader__.load({
             h('div',{'data-bd-header-actions':''},
               h('button',{type:'button','data-bd-btn':'',onClick:newVer?onUpgrade:onCheckUpdate,
                 disabled:busy==='update'||upgradeLocked,
-                title:npmUpdateState.status==='error'?npmUpdateState.error:'仅通过 npm 官方仓库检测版本，手动更新前再次确认',
+                title:upgradeConnection?'暂时无法确认升级状态，正在重新连接。':npmUpdateState.status==='error'?npmUpdateState.error:'仅通过 npm 官方仓库检测版本，手动更新前再次确认',
                 style:{position:'relative',...(newVer?{color:'#c62828',borderColor:'#d32f2f',fontWeight:'bold'}:{})}},
                 upgradeActive||busy==='upgrade'?'正在更新…':upgradeState?.phase==='restart-required'?'等待重启 DSH':newVer?'更新至 v'+newVer:npmUpdateState.status==='checking'?'正在检查版本…':
                   npmUpdateState.status==='error'?'更新检查失败 · 重试':'检查更新',
@@ -1403,6 +1408,7 @@ window.__ModuleLoader__.load({
                   width:'11px',height:'11px',borderRadius:'50%',background:'#e53935',boxShadow:'0 0 0 2px white'}}):null),
               h('button',{type:'button','data-bd-btn':'','data-primary':'',disabled:manageOpening,onClick:()=>onOpenManage(setupTab,setupAnchor)},manageOpening?'正在打开…':'打开管理中心 ↗'))),
           upgradePanel(),
+          upgradeConnection&&(!upgradeState?.phase||['idle','applied'].includes(upgradeState.phase))&&newVer?h('div',{'data-bd-note':'',role:'status'},'暂时无法确认升级状态，正在重新连接；确认后可更新。'):null,
           h(EpisodicMigrationStatus,{receipt:st.episodicMigration,unavailable:fails>0}),
           h(DeveloperAnnouncements,{pageRef:announcementPageRef}),
           browserRecovery(),

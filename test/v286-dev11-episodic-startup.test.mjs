@@ -230,3 +230,18 @@ test('latest logical backup after migration preserves new records and current me
  assert.equal(result.restored,true);assert.deepEqual(readEpisodicSnapshot(file).snapshot,current);assert.equal(existsSync(db),false)
  assert.deepEqual(readFileSync(join(result.safeguardPaths[0],'life-memory',EPISODIC_SQLITE_FILE)),original)
 })
+
+test('native migration notification hides ready verification while retaining real success and rescue states',()=>{
+ const source=readFileSync(new URL('../client.js',import.meta.url),'utf8'),start=source.indexOf('    function EpisodicMigrationStatus('),end=source.indexOf('    function ToggleRow(',start)
+ assert.ok(start>=0&&end>start)
+ const make=new Function('React','h',source.slice(start,end)+'\nreturn EpisodicMigrationStatus')
+ const h=(tag,props,...children)=>({tag,props,children})
+ let dismissed=false
+ // The actual component's visibility and dismiss callback, using a minimal
+ // hook fixture; full native browser rendering remains a separate check.
+ const render=(receipt,unavailable=false)=>{let hook=0;return make({useState(initial){return hook++===0?[initial,()=>{}]:[dismissed,v=>{dismissed=v}]},useEffect(){}},h)({receipt,unavailable})}
+ const ready={state:'ready',title:'人生记忆使用 SQLite'},success={state:'migrated',title:'迁移成功',verifiedEpisodes:3200,verifiedPackedRows:3143}
+ assert.equal(render(ready),null);assert.equal(render(ready,true),null)
+ const panel=render(success);assert.ok(panel);assert.ok(JSON.stringify(panel).includes('3200 条经历'));const close=panel.children[0].children[1];assert.equal(close.props['aria-label'],'关闭迁移成功提示');close.props.onClick();assert.equal(render(success),null)
+ for(const state of ['legacy-retained','blocked']){const result=render({state,title:'失败',command:'test command',reason:'TEST'});assert.ok(result);assert.equal(result.children[0].children[1],null);assert.ok(JSON.stringify(result).includes('查看失败原因与停机救援'))}
+})
