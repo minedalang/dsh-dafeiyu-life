@@ -39,3 +39,20 @@ test('candidate upgrade and memory rescue guide is included in the npm package m
   assert.match(text,/候选草案/);
   assert.match(text,/tools\/migrate-memory\.mjs status/);
 });
+
+
+test('2.8.6 release preparation ships both release notes and publish instructions',()=>{
+  for(const file of ['docs/release/RELEASE_NOTES_v2.8.6.md','docs/release/2.8.6-publish-commands.md']){
+    assert.ok(included.has(file),file);
+    assert.ok(readFileSync(resolve(root,file),'utf8').trim(),file);
+  }
+});
+
+
+test('RC maintainer acceptance guide is shipped and stable release remains unsigned',()=>{
+ const file='docs/release/2.8.6-rc-acceptance.md';
+ assert.ok(included.has(file));
+ const guide=readFileSync(resolve(root,file),'utf8');
+ for(const marker of ['run-tests.bat full','FULL_EXIT','B09','C01','D05','check-market-handoff.mjs','releaseReady:false'])assert.ok(guide.includes(marker),marker);
+ assert.match(readFileSync(resolve(root,'docs/release/2.8.6-release-checklist.md'),'utf8'),/\*\*状态：releaseReady:false。\*\*/);
+});
