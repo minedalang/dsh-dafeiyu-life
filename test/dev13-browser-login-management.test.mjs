@@ -40,3 +40,7 @@ test('account change invalidates QR and prevents confirmation from starting anot
 test('QR refusal stops the experiment, while user cancellation clears pending QR',async t=>{
  const {manager:m,run}=setup(t);m.loginQr();await tick();run[0].onLoginState({phase:'qr-waiting',url:'fixture'});await tick();await m.stop();assert.equal(m.status({includeQr:true}).qr,undefined);m.loginQr();await tick();run[1].onLoginState({phase:'platform-refused'});run[1].finishQr();await tick();assert.equal(m.status().phase,'refused');assert.throws(()=>m.loginQr(),/拒绝/)
 })
+
+test('fresh QR from a saved profile clears only browser session and follows official post-scan redirect into identity verification',async t=>{
+ const {manager:m,run}=setup(t);m.loginQr();await tick();assert.equal(run[0].resetLogin,false);await m.stop();m.loginQr();await tick();assert.equal(run[1].resetLogin,true);assert.equal(run[1].profile,run[0].profile);run[1].onLoginState({phase:'qr-redirect-verify'});run[1].finishQr();await tick();assert.equal(run.length,3);assert.equal(run[2].resetLogin,false);assert.equal(m.status().phase,'verifying');run[2].onReceiveState({identity:'unverified',stopReason:'account-mismatch'});await m.stop();assert.equal(m.status().phase,'account-mismatch');assert.equal(m.status().productionConnected,false)
+})

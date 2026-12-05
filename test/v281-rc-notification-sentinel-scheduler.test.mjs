@@ -382,3 +382,9 @@ test('browser handoff drives existing scheduler only after verified receipt and 
   assert.equal(handoff.observe(current),false)
  }finally{f.scheduler.stop();handoff.close();rmSync(f.dir,{recursive:true,force:true})}
 })
+
+test('关闭互动回复后不派发已排队的通知读取；开启后恢复原调度',async()=>{
+ const f=fixture();let enabled=true,release,entered;const waiting=new Promise(r=>entered=r),queue=new Promise(r=>release=r);let reads=0;
+ const scheduler=createInteractionScheduler({dm:{poll:async()=>({ok:true})},comments:{poll:async()=>({ok:true})},dataDir:f.dir,getAccountTag:()=> '0123456789abcdef',getConfig:()=>({masterEnabled:true,interactionRepliesEnabled:enabled,dmWatch:true,commentWatchReplies:true}),readPrivateUnread:async()=>{reads++;return dmCounts()},readSocialUnread:async()=>{reads++;return socialCounts()},runAutomatic:async(_policy,task)=>{entered();await queue;return task()},now:()=>1800000000000,logger:{error:()=>{}}});
+ try{scheduler.start();await waiting;enabled=false;release();await wait();assert.equal(reads,0);assert.equal(scheduler.status().checks.dm.enabled,false);assert.equal(scheduler.status().checks.replies.enabled,false);await scheduler.tick();assert.equal(reads,0);enabled=true;await scheduler.tick();assert.equal(reads,1)}finally{await scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
+})

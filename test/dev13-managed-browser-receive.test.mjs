@@ -307,8 +307,12 @@ test('headless QR mode traverses native pipe, confirms current challenge, releas
   return child
  }
  try{
-  assert.equal(await runManagedBrowser({browser:'/fixture/chromium',profile,headless:true,loginQr:true,expectedUid:'12345',input:null,signal:controller.signal,spawnImpl:fakeSpawn,emit:r=>rows.push(r),onLoginState:s=>states.push(s)}),0)
+  assert.equal(await runManagedBrowser({browser:'/fixture/chromium',profile,headless:true,loginQr:true,resetLogin:true,expectedUid:'12345',input:null,signal:controller.signal,spawnImpl:fakeSpawn,emit:r=>rows.push(r),onLoginState:s=>states.push(s)}),0)
   assert.deepEqual(states.map(s=>s.phase),['opening-qr','qr-waiting','qr-confirmed']);assert.equal(rows.at(-1).reason,'qr-confirmed');assert.ok(!existsSync(join(profile,'.dafeiyu-receive.lock')));assert.doesNotMatch(JSON.stringify(rows),/synthetic-private-challenge|NEVER_EXPORT/)
-  assert.ok(commands.every(c=>['Target.getTargets','Target.attachToTarget','Page.enable','Network.enable','Page.navigate','Network.getResponseBody','Browser.close'].includes(c)))
+  assert.ok(commands.every(c=>['Target.getTargets','Target.attachToTarget','Page.enable','Network.enable','Network.clearBrowserCookies','Page.navigate','Network.getResponseBody','Browser.close'].includes(c)));assert.ok(commands.indexOf('Network.clearBrowserCookies')>=0&&commands.indexOf('Network.clearBrowserCookies')<commands.indexOf('Page.navigate'))
  }finally{rmSync(root,{recursive:true,force:true})}
+})
+
+test('official post-challenge redirect requires identity verification, external redirect never proves login',async()=>{
+ for(const [url,expected] of [['https://www.bilibili.com/','qr-redirect-verify'],['https://outside.invalid/','qr-page-left-login']]){const f=qrFixture();f.page();f.send('g',f.generate);await flush();f.answer(0,f.qr('first'));await flush();f.page(url,'next');assert.deepEqual(f.stops,[expected]);f.observer.close()}
 })

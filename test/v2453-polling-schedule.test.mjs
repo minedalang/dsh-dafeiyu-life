@@ -39,7 +39,7 @@ test('旧轮询配置字段继续兼容读取，但不再由管理页暴露为�
   assert.match(html,/私信未读计数哨兵/)
   assert.match(html,/互动通知计数哨兵/)
   assert.match(html,/每 30 分钟进行一次必要的详情核对/)
-  assert.match(html,/活跃私信定向检查/)
+  assert.match(html,/私信定向检查（HTTP 备用）/);assert.match(html,/<details class="settings-section" open><summary>HTTP 接收<\/summary>/)
   assert.match(ui,/私信未读计数哨兵/)
   assert.match(ui,/互动通知计数哨兵/)
 })
