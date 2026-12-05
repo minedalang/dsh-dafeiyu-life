@@ -52,3 +52,28 @@ test('契约/安全抑制不冒充模型自主沉默，也不伪造自主沉默�
 test('空回复不冒充有意沉默',async()=>{
  await scenario({action:'reply',messages:[]},'empty-reply',0);
 });
+
+test('a blocked comment releases its real unused Life proof so a later comment can send',async()=>{
+ const {createLifeWillingness}=await import('../lib/life-willingness.mjs');
+ const dir=await mkdtemp(join(tmpdir(),'life-comment-proof-release-'));
+ const life=createLifeWillingness({dataDir:dir,getAccountTag:()=> 'a'.repeat(16),
+  getContext:()=>({voice:'test',world:{}}),invokeModel:async()=> '{}',now:()=>CLOCK});
+ let inbox=[],generated=0,sends=0,settled=0;
+ const engine=createCommentInteract({dataDir:dir,now:()=>CLOCK,selfUid:()=> '900',
+  getConfig:config,getOwnComments:()=>({top:new Set(['55555']),nested:new Set()}),
+  getNotifications:async()=>({data:{items:inbox}}),getVideos:async()=>[],getComments:async()=>[],
+  generateReply:async req=>{
+    const text=++generated===1?'我自己做的那期视频最近入选推荐了':'可以继续聊聊';
+    const a=life.adoptSocialDecision({kind:'comment_reply',uid:String(req.uid),sourceKey:'comment:'+req.messageId,targetKey:'comment:'+req.messageId,messages:[text]});
+    assert.equal(a.ok,true,a.reason);
+    return {action:'reply',messages:[text],lifeWillingnessProof:a.proof};
+  },onUnsentLifeDecision:p=>{settled++;return life.receipt(p,{status:'not-sent'})},
+  send:async req=>{sends++;assert.equal(life.receipt(req.lifeWillingnessProof,{status:'verified',receiptId:'r12345'}).ok,true);return {ok:true,rpid:'56789'}},
+  logger:{warn(){},error(){}}});
+ try{
+  await engine.poll();inbox=[message(900001,'第一条来信')];
+  await engine.poll();assert.equal(sends,0);assert.equal(settled,1);assert.equal(life.status().admission.held,false);
+  inbox.push(message(900002,'第二条来信'));const r=await engine.poll();
+  assert.equal(r.sent,1);assert.equal(sends,1);assert.equal(settled,1);
+ }finally{await rm(dir,{recursive:true,force:true})}
+})

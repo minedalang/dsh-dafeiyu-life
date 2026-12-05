@@ -5492,8 +5492,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   // additional to (never a replacement for) each channel's authorization.
   const cadenceSend=async({uid,channel,verifiedReply=false},run)=>{
     let held;try{held=socialRhythm.reserve({uid:String(uid||''),channel,verifiedReply});}
-    catch(e){return {ok:false,notAttempted:true,reason:'social-cadence-ledger-unavailable',error:'社交发送节奏账本暂不可用，未向平台请求：'+String(e?.message||e).slice(0,100)}}
-    if(!held?.ok)return {ok:false,notAttempted:true,reason:held?.reason||'social-cadence-blocked',
+    catch(e){return {ok:false,notAttempted:true,localPreflight:'social-cadence',reason:'social-cadence-ledger-unavailable',error:'社交发送节奏账本暂不可用，未向平台请求：'+String(e?.message||e).slice(0,100)}}
+    if(!held?.ok)return {ok:false,notAttempted:true,localPreflight:'social-cadence',reason:held?.reason||'social-cadence-blocked',
       retryAt:Number(held?.retryAt)||Date.now()+15*60_000,
       error:'社交节奏核验未通过，未向 B站发送：'+String(held?.reason||'unknown')};
     try{
@@ -6758,7 +6758,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       // decision inside that invocation, not a separate specialist veto.
       if(generated==='SKIP'||generated?.action==='skip'||generated?.action==='defer'||generated?.action==='close'){
         const decision=generated==='SKIP'?'skip':generated.action
-        log('评论互动决策：'+decision+(generated?.reason?'（有抑制原因，见互动诊断）':'（未发起发送）'))
+        log('私信互动决策：'+decision+(generated?.reason?'（有抑制原因，见互动诊断）':'（未发起发送）'))
         return attachSocialProof(generated,owner)
       }
       const lines=Array.isArray(generated?.messages)&&generated.messages.length?generated.messages:
@@ -6842,6 +6842,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
             return guarded
           })
         })
+        if(result?.localPreflight==='social-cadence'&&result.notAttempted===true)log('私信发送前延期：社交节奏门禁未放行（未调用平台）'+(result.reason==='prior-outcome-unresolved'?' [prior-outcome-unresolved]':''))
         return result
       }catch(e){settleProof('uncertain');throw e}
       finally{settleProof('not-sent')}
@@ -7369,8 +7370,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         String(req.bvid||'')+':'+String(req.rpid||req.id||'')
       // The existing social batch is one Life-voice decision, including
       // natural silence; no second social willingness model is invoked.
-      if(generated==='SKIP'||generated?.action==='skip'||generated?.action==='defer'||generated?.action==='close')
+      if(generated==='SKIP'||generated?.action==='skip'||generated?.action==='defer'||generated?.action==='close'){
+        log('评论互动决策：'+(generated==='SKIP'?'skip':generated.action)+(generated?.reason?'（有抑制原因，见互动诊断）':'（未发起发送）'))
         return attachSocialProof(generated,owner)
+      }
       // Ordinary (non-P6) comment generation returns a plain string. Convert
       // that *one existing model answer* into the exact bounded payload the
       // comment sender will use. Do not run another model or mint a proof for
@@ -7518,7 +7521,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
             return ack
           })
         })
-        log('评论发送结果：'+(result?.ok===true&&validCommentId(result.rpid)?'已核验回执':result?.notAttempted===true?'发送前延期':'未核验'))
+        log('评论发送结果：'+(result?.ok===true&&validCommentId(result.rpid)?'已核验回执':result?.notAttempted===true?'发送前延期':'未核验')+(result?.localPreflight==='social-cadence'&&result.reason==='prior-outcome-unresolved'?' [prior-outcome-unresolved]':''))
         return result
       }catch(e){settleProof('uncertain');throw e}
       finally{settleProof('not-sent')}
