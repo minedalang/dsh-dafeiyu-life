@@ -239,3 +239,7 @@ Linux Node 22.16 定向 15 文件 137/137，含旧元数据模式与新模式本
 `node tools/dev13-managed-browser-smoke.mjs --pipe-only` 使用临时 profile，两次真实浏览器启动/版本/管道/退出，不连接 B站；不证明会话持久性。去掉 `--pipe-only` 则尝试本地合成网页、WS、HTTP 响应及合成 Cookie 持久性完整联调。Linux Chromium 144 非 root 沙箱保留：pipe-only 通过；完整 loopback 页面导航被环境拒绝（另有初始页面未就绪的失败），未通过，不用关闭安全机制来规避。Windows 实机待验收。
 
 Node 扩展定向回归：`node --test test/dev13-*.test.mjs test/v281-rc-notification-sentinel-*.test.mjs test/dm-network.test.mjs test/v286-net01-http-diagnostics.test.mjs test/v286-net02-recovery-diagnostics.test.mjs`，143 项中 142 通过、1 失败（既有 `dev13-release-readiness.test.mjs`：`dmFollowAutonomyEnabled` schema=true、DEFAULTS=false，阶段18基线即存在，未擅改默认或断言）。新增受管浏览器测试八项全通过；首次新增夹具漏必需私信字段修复后通过。治理 682 Node +109 Python；impact 不收录 tools/，补扫全部 test/ 相关入口五处并执行。Host/Client 自检、四图/228 节点通过；真实 B站、Windows/DSH、Python/full 未执行。不改变生产接线、UI、凭据格式或网络频率。
+
+### dev.13 第二十二阶段：受管浏览器启动页误拒绝修复
+
+Windows 维护者日志：可见登录窗口正常启动和退出；后台接收退出 `unexpected-browser-page`；真实 Edge 158 的两次 pipe-only 均通过，`profilePersistence:null`。启动目标具体 URL 未记录，不能断言实际是恢复官方页。修复仅复用已有官方文档来源校验，允许专用 profile 单一官方页作为启动目标，仍在启用观察后正常导航、核验 UID；多个页面及非官方页面依旧拒绝，不读取内容。新增脱敏 `managed-startup-pages`（count/pageKinds）与启动参数错误分类；不输出 URL 或凭据，不清空 profile。三文件 16/16：`node --test test/dev13-managed-browser-receive.test.mjs test/dev13-browser-receive-ledger.test.mjs test/dev13-browser-notification-live.test.mjs`，含恢复官方页启动的本机管道夹具及非官方/多页面拒绝。待 Windows 复测，未验证实际登录会话复用、真实后台收帧；不改变生产架构接线、网络周期或外发权限。

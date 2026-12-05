@@ -75,7 +75,7 @@ test('managed process launch through native pipe contract: login, restart headle
   const send=o=>from.write(JSON.stringify(o)+'\0'),event=(method,params)=>send({sessionId:'s',method,params})
   to.on('data',chunk=>{for(const part of chunk.toString().split('\0').filter(Boolean)){
    const c=JSON.parse(part);commands.push(c.method)
-   let result={};if(c.method==='Target.getTargets')result={targetInfos:[{type:'page',url:'about:blank',targetId:'p'}]};if(c.method==='Target.attachToTarget')result={sessionId:'s'}
+   let result={};if(c.method==='Target.getTargets')result={targetInfos:[{type:'page',url:args.includes('--headless=new')?doc:'about:blank',targetId:'p'}]};if(c.method==='Target.attachToTarget')result={sessionId:'s'}
    if(c.method==='Network.getResponseBody')result={body:JSON.stringify(c.params.requestId==='nav'?{code:0,data:{mid:12345,isLogin:true}}:{code:0,data:{follow_unread:4,unfollow_unread:0,dustbin_unread:0}})}
    send({id:c.id,result})
    if(c.method==='Page.navigate'&&args.includes('--headless=new'))setImmediate(()=>{
@@ -91,7 +91,7 @@ test('managed process launch through native pipe contract: login, restart headle
   assert.equal(await invoke(false),0);assert.ok(!existsSync(join(profile,'.dafeiyu-receive.lock')))
   assert.equal(await invoke(true),0);assert.ok(!existsSync(join(profile,'.dafeiyu-receive.lock')))
   assert.ok(rows.some(r=>r.kind==='managed-status'&&r.identity==='verified'&&r.receiveLedger.dm.snapshot.followUnread===4))
-  assert.equal(launches.length,2);assert.ok(launches[1].includes('--headless=new'));assert.ok(commands.every(c=>['Target.getTargets','Target.attachToTarget','Page.enable','Network.enable','Page.navigate','Network.getResponseBody','Browser.close'].includes(c)));assert.doesNotMatch(JSON.stringify(rows),/DO_NOT_LOG/)
+  assert.ok(rows.some(r=>r.kind==='managed-startup-pages'&&r.count===1&&r.pageKinds[0]==='official'));assert.equal(launches.length,2);assert.ok(launches[1].includes('--headless=new'));assert.ok(commands.every(c=>['Target.getTargets','Target.attachToTarget','Page.enable','Network.enable','Page.navigate','Network.getResponseBody','Browser.close'].includes(c)));assert.doesNotMatch(JSON.stringify(rows),/DO_NOT_LOG/)
  }finally{rmSync(root,{recursive:true,force:true})}
 })
 
@@ -103,4 +103,29 @@ test('browser-owned socket replacement is observed without a plugin retry or rea
   const connect=id=>{r.event('Network.webSocketCreated',{requestId:id,url:'wss://broadcast.chat.bilibili.com:7826/sub'});r.event('Network.webSocketHandshakeResponseReceived',{requestId:id,response:{status:101}})}
   connect('old');r.event('Network.webSocketClosed',{requestId:'old'});assert.equal(r.status().connection,'not-observed');connect('new');assert.equal(r.status().connection,'handshake-confirmed');assert.equal(r.status().observedConnections,2);assert.equal(f.calls.length,0)
  }finally{r.close()}
+})
+
+
+test('unexpected startup pages remain blocked with only coarse diagnostic categories',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'dafeiyu-managed-startup-')),profile=join(root,'profile')
+ try{
+  acquireProfile(profile,{allowCreate:true})()
+  for(const urls of [['https://example.invalid/private?token=DO_NOT_LOG'],[doc,'about:blank']]){
+   const rows=[],commands=[]
+   const fakeSpawn=()=>{
+    const child=new EventEmitter(),to=new PassThrough(),from=new PassThrough();child.stdio=[null,null,null,to,from];child.kill=()=>{queueMicrotask(()=>child.emit('close',1));return true}
+    to.on('data',chunk=>{for(const part of chunk.toString().split('\0').filter(Boolean)){
+     const c=JSON.parse(part);commands.push(c.method)
+     const result=c.method==='Target.getTargets'?{targetInfos:urls.map((url,i)=>({type:'page',url,targetId:String(i)}))}:{}
+     from.write(JSON.stringify({id:c.id,result})+'\0')
+     if(c.method==='Browser.close')setImmediate(()=>{from.end();child.emit('close',0)})
+    }});return child
+   }
+   assert.equal(await runManagedBrowser({browser:'/fixture/chromium',profile,headless:true,expectedUid:'12345',input:new PassThrough(),output:new PassThrough(),spawnImpl:fakeSpawn,emit:r=>rows.push(r)}),1)
+   assert.deepEqual(commands,['Target.getTargets','Browser.close'])
+   assert.deepEqual(rows[0],{kind:'managed-startup-pages',count:urls.length,pageKinds:urls.length===1?['other']:['official','blank']})
+   assert.deepEqual(rows.at(-1),{kind:'managed-browser-exited',reason:'unexpected-browser-page'})
+   assert.doesNotMatch(JSON.stringify(rows),/example|DO_NOT_LOG/);assert.ok(!existsSync(join(profile,'.dafeiyu-receive.lock')))
+  }
+ }finally{rmSync(root,{recursive:true,force:true})}
 })
