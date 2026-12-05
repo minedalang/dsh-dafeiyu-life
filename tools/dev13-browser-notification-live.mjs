@@ -54,6 +54,7 @@ export function createLiveNotificationProjection({ emit, now = () => performance
     },
     mark(category) { if (['dm','reply','at'].includes(category)) record('manual-marker',{category}); else throw Error('Use mark dm, mark reply or mark at') },
     status() { return {observedConnections:serial, activeConnections:sockets.size, received, sent, unattributedFrames:unknownFrames} },
+    resetDocument() { requests.clear(); sockets.clear() },
     stop() { stopped = true; requests.clear(); sockets.clear() },
   }
 }

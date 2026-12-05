@@ -247,3 +247,9 @@ Windows 维护者日志：可见登录窗口正常启动和退出；后台接收
 ### dev.13 第二十三阶段：恢复官方页与启动空白页兼容
 
 Windows 实测第22阶段输出 `managed-startup-pages` count=2、pageKinds=[blank,official]，随后 `unexpected-browser-page`。专用浏览器恢复官方页并保留显式启动空白页时，先关闭已明确为 `about:blank` 的多余目标，再重新获取目标列表；仅在仍为同一个官方单页时继续原观察、导航及 UID 核验。不关闭未知 URL、非官方或多个官方页面，不修改 profile 或凭据。新增 `managed-startup-normalized` 脱敏回执。运行 `node --test test/dev13-managed-browser-receive.test.mjs test/dev13-browser-receive-ledger.test.mjs test/dev13-browser-notification-live.test.mjs`，17/17 通过：本机管道夹具复现双页、账号核验及计数写入，覆盖关闭失败、目标仍存在、新页面出现及其他非允许组合。真实 Windows 后台收帧、登录持久性仍待复验。未改生产接线、UI、网络周期或权限，未发起真实 B站请求。
+
+### dev.13 第二十四阶段：后台浏览器启动文档隔离及身份正文诊断
+
+第23阶段 Windows 实测已通过恢复页归一化（official/blank 两页，关闭空白页），后台页面产生两类未读 HTTP 200 后退出 `identity-response-unavailable`。实际失败为 CDP 正文读取拒绝/不可用，未证明 Cookie 失效或身份不符。源码存在恢复页未完成请求与重新导航竞争；是否为本次唯一原因尚待实机。专用恢复页在启用 Network 前先切换至本地 about:blank，等待主文档提交，再按原流程导航一次官方消息页；不清除 profile、不新增平台请求。仅新官方主文档提交后观察，旧主文档 loader 的请求及在途正文结果不进入账本；文档切换清理连接和待处理响应、重新核验 UID。当前身份正文读取失败仍停止，输出粗粒度原因及 CDP 数字错误码，不输出正文、URL、UID、原始错误或凭证。不修改网络周期、平台权限、生产接线或自然语言规则。
+
+Windows 更新后仍使用 `node tools/dev13-managed-browser-receive.mjs --receive --expected-uid <测试账号UID>`，无需重扫。观察 `managed-startup-document-reset`（恢复页）、`managed-document-committed`、`managed-identity-verified`、真实 101 与收帧；若失败提供 `managed-identity-body-unavailable` 或 `browser-document-reset-failed`。定向 19/19，扩展 73/73：`node --test test/dev13-managed-browser-receive.test.mjs test/dev13-browser-receive-ledger.test.mjs test/dev13-browser-notification-live.test.mjs test/dev13-notification-lifecycle.test.mjs test/dev13-social-simulator.test.mjs test/v281-rc-notification-sentinel-*.test.mjs`。治理与四图/228 节点通过。均为离线测试，未执行真实 B站、Windows/DSH、Python 或 full；当前真实后台收帧与跨进程身份仍待验收。
