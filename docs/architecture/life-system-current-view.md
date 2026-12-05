@@ -280,7 +280,7 @@ flowchart TB
   subgraph notificationSentinels["B站消息发现｜两个计数哨兵，不再分别定时拉完整列表"]
     dmSentinel["私信未读计数 single_unread｜正常每 5 分钟"]
     socialSentinel["评论回复/@/点赞计数 msgfeed/unread｜正常每 5 分钟"]
-    notificationSourceDev13["可信推送计数入口（适配器待接）｜账本成功后确认快照；授权 HTTP 降级；明确阻断不降级"]
+    notificationSourceDev13["可信推送计数/类别变化入口（适配器待接）｜账本成功后确认；授权 HTTP 降级；明确阻断不降级"]
     counterCompare["账号隔离计数快照｜只存分类计数与时间戳"]
     detailsOnChange["按需读取详情｜计数增加/首次基线/30 分钟核对"]
     activeDmSentinel["现有定向读取｜仅共享发现无待处理时；主人/活跃好友独立周期尚待合并"]
