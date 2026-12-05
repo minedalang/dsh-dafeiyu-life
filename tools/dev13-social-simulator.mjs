@@ -9,7 +9,6 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createInterface } from 'node:readline'
 import { createInteractionScheduler } from '../lib/interaction-scheduler.mjs'
-import { createDmAutoReply } from '../lib/dm-autoreply.mjs'
 
 const tag='0123456789abcdef'
 const dmCounts=followUnread=>({followUnread,unfollowUnread:0,dustbinUnread:0,unfollowPushUnread:0,dustbinPushUnread:0,bizFollowUnread:0,bizUnfollowUnread:0,customUnread:0})
@@ -21,7 +20,7 @@ const waitEvent=(target,name)=>new Promise((resolve,reject)=>{
   if(name!=='close'&&name!=='error')target.addEventListener('error',()=>{clearTimeout(timeout);controller.abort();reject(Error('synthetic WebSocket error'))},options)
 })
 
-export async function createSocialSimulator(){
+export async function createSocialSimulator({receiveOnly=false}={}){
   const dir=await mkdtemp(join(tmpdir(),'dafeiyu-dev13-simulator-'))
   let peer,ws,scheduler,closed=false
   const server=createServer((_req,res)=>{res.writeHead(404);res.end()})
@@ -34,8 +33,12 @@ export async function createSocialSimulator(){
   })
   let clock=1_800_000_000_000,mode='http',snapshot=null,dmCount=0,replyCount=0,atCount=0,denied=false,unknownNext=false,reads=0,generated=0
   const inbox=[],attempts=[],confirmed=[],comments=[],errors=[]
-  const report=()=>({synthetic:true,mode,dmSendRestricted:denied,httpCounterReads:reads,generatedReplies:generated,
-    inbound:dmCount,replyNotifications:replyCount,mentionNotifications:atCount,attempts:attempts.slice(),confirmed:confirmed.slice(),commentDispatches:comments.slice(),errors:errors.slice()})
+  const replies=[],mentions=[],commentAttempts=[],commentConfirmed=[]
+  let commentGenerated=0,commentUnknownNext=false,replyReads=0,mentionReads=0
+  const syntheticBv='BV17x411w7KC'
+  let observedDm=0,observedReplies=0,observedMentions=0,dmDetailReads=0
+  const report=()=>({synthetic:true,receiveOnly,mode,observedDm,observedReplies,observedMentions,dmDetailReads,dmSendRestricted:denied,httpCounterReads:reads,generatedReplies:generated,
+    inbound:dmCount,replyNotifications:replyCount,mentionNotifications:atCount,attempts:attempts.slice(),confirmed:confirmed.slice(),commentDispatches:comments.slice(),commentGenerated,replyReads,mentionReads,commentAttempts:commentAttempts.slice(),commentConfirmed:commentConfirmed.slice(),errors:errors.slice()})
   const close=async()=>{
     if(closed)return;closed=true
     try{await scheduler?.closeAndWait()}finally{
@@ -45,21 +48,48 @@ export async function createSocialSimulator(){
   try{
     server.listen(0,'127.0.0.1');await once(server,'listening')
     const url=`ws://127.0.0.1:${server.address().port}/synthetic`
-    const engine=createDmAutoReply({dataDir:dir,selfUid:'999',now:()=>clock,
-      getConfig:()=>({enabled:true,strangerEnabled:false,whitelist:['200'],whitelistCooldownSeconds:20,p6Enabled:true,p6MaxBubbles:2}),
-      fetchIncoming:async()=>structuredClone(inbox),
-      canSendDm:()=>denied?{allowed:false,reason:'platform-dm-send-restricted'}:{allowed:true},
-      generateReply:async()=>{generated++;return {action:'reply',messages:['模拟回复。','模拟补充。']}},
-      send:async({text,eventId})=>{attempts.push({text,eventId});if(unknownNext){unknownNext=false;throw Error('synthetic unknown delivery')}return {ok:true,receiptId:`synthetic-${attempts.length}`}},
-      onConfirmedMessage:async({text})=>confirmed.push(text),logger:{warn(){},error(e){errors.push(String(e))}}})
+    // The receive-only branch has no reply engines, outbound callbacks, model or memory.
+    // It only acknowledges synthetic counter/detail observations in the original ledger.
+    let engine,commentEngine
+    if(receiveOnly){
+      engine={poll:async()=>{dmDetailReads++;observedDm=dmCount;return {ok:true}}}
+      commentEngine={poll:async opts=>{
+        if(opts.notifications){replyReads++;observedReplies=replyCount}
+        if(opts.mentions){mentionReads++;observedMentions=atCount}
+        return {ok:true}
+      }}
+    }else{
+      const {createDmAutoReply}=await import('../lib/dm-autoreply.mjs')
+      const {createCommentInteract}=await import('../lib/comment-interact.mjs')
+      engine=createDmAutoReply({dataDir:dir,selfUid:'999',now:()=>clock,
+        getConfig:()=>({enabled:true,strangerEnabled:false,whitelist:['200'],whitelistCooldownSeconds:20,p6Enabled:true,p6MaxBubbles:2}),
+        fetchIncoming:async()=>structuredClone(inbox),
+        canSendDm:()=>denied?{allowed:false,reason:'platform-dm-send-restricted'}:{allowed:true},
+        generateReply:async()=>{generated++;return {action:'reply',messages:['模拟回复。','模拟补充。']}},
+        send:async({text,eventId})=>{attempts.push({text,eventId});if(unknownNext){unknownNext=false;throw Error('synthetic unknown delivery')}return {ok:true,receiptId:`synthetic-${attempts.length}`}},
+        onConfirmedMessage:async({text})=>confirmed.push(text),logger:{warn(){},error(e){errors.push(String(e))}}})
+      commentEngine=createCommentInteract({dataDir:dir,selfUid:()=> '999',now:()=>clock,
+        getConfig:()=>({watchReplies:true,watchAt:true,replyAt:true,watchTop:false,replyPerPoll:5,replyPerDay:20,globalDailyLimit:100,ownTopPerUser:10}),
+        getNotifications:async()=>{replyReads++;return {data:{items:structuredClone(replies)}}},
+        getAtNotifications:async()=>{mentionReads++;return {at:{data:{items:structuredClone(mentions)}}}},
+        getOwnComments:()=>({top:['123456789012'],nested:[]}),
+        getAtSource:async x=>({ok:true,uid:x.uid,rpid:x.rpid,bvid:x.bvid,text:'@模拟鱼 测试提及'}),
+        getVideoContext:async()=>({usable:true,text:'合成视频上下文（不代表真实视频）'}),
+        generateReply:async()=>{commentGenerated++;return '模拟评论回复。'},
+        send:async req=>{const row={kind:req.kind,rpid:req.rpid,text:req.text};commentAttempts.push(row);
+          if(commentUnknownNext){commentUnknownNext=false;throw Error('synthetic unknown delivery')}
+          const rpid=String(800000+commentAttempts.length);commentConfirmed.push({...row,receiptId:rpid});return {ok:true,rpid}},
+        logger:{warn(){},error(e){errors.push(String(e))}}})
+    }
     scheduler=createInteractionScheduler({dataDir:dir,dm:engine,
-      comments:{poll:async opts=>{comments.push({notifications:opts.notifications,mentions:opts.mentions});return {ok:true}}},
+      comments:{poll:async opts=>{comments.push({notifications:opts.notifications,mentions:opts.mentions});return commentEngine.poll(opts)}},
       getConfig:()=>({masterEnabled:true,dmWatch:true,dmOwnerPollEnabled:false,dmActivePollEnabled:false,commentWatchReplies:true,commentAtEnabled:true}),
       now:()=>clock,getAccountTag:()=>tag,getAccountGeneration:()=>1,
-      notificationSource:()=>({accountTag:tag,generation:1,dm:{mode,snapshot:snapshot?.dm??null},social:{mode,snapshot:snapshot?.social??null}}),
+      notificationSource:()=>{const next=snapshot;snapshot=null;return {accountTag:tag,generation:1,dm:{mode,snapshot:next?.dm??null},social:{mode,snapshot:next?.social??null}}},
       readPrivateUnread:async()=>{reads++;return dmCounts(dmCount)},readSocialUnread:async()=>{reads++;return socialCounts(replyCount,atCount)},logger:{error(e){errors.push(String(e))}}})
     async function connect(){
       if(mode==='push')return
+      if(mode==='blocked')throw Error('synthetic source explicitly blocked; start a new simulator session')
       const socket=new WebSocket(url);ws=socket;await waitEvent(socket,'open');mode='push';snapshot=null
       socket.addEventListener('message',e=>{if(ws===socket)snapshot=JSON.parse(e.data)})
       socket.addEventListener('close',()=>{if(ws===socket&&mode!=='blocked'){mode='http';snapshot=null}})
@@ -77,18 +107,19 @@ export async function createSocialSimulator(){
       if(closed)throw Error('simulator closed')
       const [command,...args]=String(line).trim().split(/\s+/);const text=args.join(' ')
       switch(command){
-        case 'dm': clock+=1;inbox.push({senderUid:'200',messageId:`synthetic-${++dmCount}`,timestampMs:clock,incoming:true,text:text||'模拟来信'});await step();break
-        case 'comment': replyCount++;await step();break
-        case 'at': atCount++;await step();break
+        case 'dm': clock+=1;dmCount++;if(!receiveOnly)inbox.push({senderUid:'200',messageId:`synthetic-${dmCount}`,timestampMs:clock,incoming:true,text:text||'模拟来信'});await step();break
+        case 'comment': replyCount++;if(!receiveOnly)replies.push({user:{mid:'201'},item:{business_id:1,subject_id:'170001',source_id:String(300000+replyCount),target_id:'123456789012',root_id:'123456789012',source_content:text||'模拟评论来信',source_time:Math.floor(clock/1000),target_reply_content:'合成原评论'}});await step();break
+        case 'at': atCount++;if(!receiveOnly)mentions.push({id:String(atCount),at_time:Math.floor(clock/1000),user:{mid:'202',nickname:'模拟用户'},item:{business_id:1,subject_id:'170001',source_id:String(400000+atCount),root_id:'0',source_content:'@模拟鱼 测试提及',uri:`https://www.bilibili.com/video/${syntheticBv}`,at_details:[{mid:'999',uname:'模拟鱼'}]}});await step();break
         case 'duplicate': await step({advance:false});break
         case 'drop': await drop();break
         case 'connect': await connect();await step();break
         case 'deny-send': denied=true;break
-        case 'unknown-next': unknownNext=true;break
+        case 'unknown-next': if(receiveOnly)throw Error('receive-only: no outbound transport');unknownNext=true;break
+        case 'unknown-comment-next': if(receiveOnly)throw Error('receive-only: no outbound transport');commentUnknownNext=true;break
         case 'block-source': await drop();mode='blocked';snapshot=null;await step();break
         case 'tick': await step();break
         case 'status': break
-        default: throw Error('Commands: dm <text>, comment, at, duplicate, drop, connect, deny-send, unknown-next, block-source, tick, status, quit')
+        default: throw Error('Commands: dm <text>, comment, at, duplicate, drop, connect, deny-send, unknown-next, unknown-comment-next, block-source, tick, status, quit')
       }
       return report()
     }
@@ -98,14 +129,16 @@ export async function createSocialSimulator(){
 
 async function main(){
   const args=process.argv.slice(2)
-  if(args.length>1||(args.length===1&&args[0]!=='--demo'))throw Error('Usage: node tools/dev13-social-simulator.mjs [--demo]')
-  const sim=await createSocialSimulator()
+  if(args.some(arg=>!['--demo','--receive-only'].includes(arg))||new Set(args).size!==args.length)throw Error('Usage: node tools/dev13-social-simulator.mjs [--demo] [--receive-only]')
+  const receiveOnly=args.includes('--receive-only')
+  const sim=await createSocialSimulator({receiveOnly})
   try{
     console.log('OFFLINE / SYNTHETIC ONLY — no Bilibili, model API or real memory. All receipts are simulated.')
-    if(args[0]==='--demo'){
+    if(receiveOnly)console.log('RECEIVE ONLY — no reply engines, outbound transport or message body retention.')
+    if(args.includes('--demo')){
       for(const cmd of ['dm 模拟来信','duplicate','drop','dm 断线来信','connect','comment','at','deny-send','dm 封禁后模拟来信','block-source','tick'])console.log(JSON.stringify({command:cmd,...await sim.run(cmd)}))
     }else{
-      console.log('Commands: dm <text>, comment, at, duplicate, drop, connect, deny-send, unknown-next, block-source, tick, status, quit')
+      console.log('Commands: dm <text>, comment, at, duplicate, drop, connect, deny-send, unknown-next, unknown-comment-next, block-source, tick, status, quit')
       const rl=createInterface({input:process.stdin,output:process.stdout,terminal:process.stdin.isTTY})
       try{for await(const line of rl){if(line.trim()==='quit')break;try{console.log(JSON.stringify(await sim.run(line)))}catch(e){console.error(e.message)}}}finally{rl.close()}
     }

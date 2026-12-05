@@ -87,7 +87,7 @@ python -m unittest discover -s test -p test_v271_three_phase_outbound_gate.py
 
 覆盖真实设置保存/回读/磁盘、宿主镜像故障及版本化 Life 设置入口，已确认限制在模型调用前阻止私信回复、保留来信历史且不重放，以及本地 WebSocket 与模拟 HTTP 切换。使用临时数据和模拟适配器，不要求真实账号解封；不是完整 DSH 产品模拟入口。真实平台禁止的操作不得用于验收。
 
-## dev.13 第七阶段：可手动操作的开发模拟器（源码目录）
+## dev.13 第七、八阶段：可手动操作的开发模拟器（源码目录）
 
 在已应用第六阶段累计补丁的源码根目录使用 Node 22：
 
@@ -105,16 +105,42 @@ node tools/dev13-social-simulator.mjs
 | `drop` | 本地 WebSocket 断开，进入 HTTP 模拟模式 |
 | `dm 断线来信` | 虚拟时间推进，HTTP 模拟补收 |
 | `connect` | 恢复本地 WebSocket，已有消息不重发 |
-| `comment` / `at` | 对应通知类别派发（不执行评论回复） |
+| `comment` / `at` | 第八阶段：对应通知类别派发，真实评论引擎核对合成来源并返回模拟评论回执 |
 | `deny-send` 后 `dm 模拟来信` | 发送限制前置门禁，无回复生成、无发送尝试 |
 | `unknown-next` 后 `dm 模拟来信` | 在新的未封禁模拟会话中，首气泡投递未知，剩余停止，重复通知不重发 |
-| `block-source` 后 `tick` | 明确阻断不降级 HTTP |
+| `unknown-comment-next` 后 `comment` | 第八阶段：评论投递未知，无确认回执；重复通知、重连及一致性核对不重发 |
+| `block-source` 后 `tick` | 明确阻断不降级 HTTP；第八阶段 `connect` 也不能解除明确阻断 |
 | `status` / `quit` | 查看当前模拟状态 / 关闭并清理 |
 
-每次重开工具均为全新模拟会话；时间步长只是虚拟时钟，不代表生产请求频率或等待时间。`httpCounterReads` 仅计模拟计数回调，`attempts` 与 `confirmed` 均非平台投递记录。不能据此认定真实模型、评论引擎、生产自动重连、DSH 页面、真实记忆隔离或平台授权已验收。真实受限账号不得用于发送测试。
+每次重开工具均为全新模拟会话；时间步长只是虚拟时钟，不代表生产请求频率或等待时间。`httpCounterReads` 仅计模拟计数回调，`attempts` 与 `confirmed` 均非平台投递记录。第八阶段增加 `commentGenerated`、`replyReads`、`mentionReads`、`commentAttempts`、`commentConfirmed`，计数和回执同为合成。评论引擎仅通过离线真实模块联调，来源核验与模型及外发适配器由夹具提供；不能据此认定真实模型、生产完整外发事务链、生产自动重连、DSH 页面、真实记忆网关隔离或平台授权已验收。真实受限账号不得用于发送测试。
 
 定向复验：
 
 ```powershell
-node --test test/dev13-social-simulator.test.mjs test/dev13-local-websocket.test.mjs test/dev13-social-offline-integration.test.mjs test/rc5-dm-offline-simulation.test.mjs test/dm-autoreply.test.mjs test/v281-rc-notification-sentinel-scheduler.test.mjs test/v281-rc-notification-sentinel-health.test.mjs
+node --test test/dev13-social-simulator.test.mjs test/dev13-local-websocket.test.mjs test/dev13-social-offline-integration.test.mjs test/rc5-dm-offline-simulation.test.mjs test/dm-autoreply.test.mjs test/v281-rc-notification-sentinel-scheduler.test.mjs test/v281-rc-notification-sentinel-health.test.mjs test/v281-rc-notification-sentinel-comment-detail.test.mjs test/comment-reply-thread-v2437.test.mjs test/v262-at-comment-recovery.test.mjs
 ```
+
+## dev.13 第九阶段：官方网页只读通知观测（源码工具）
+
+维护者批准独立只读接收测试能力；本阶段先实现不绑定账号、不访问网络的 HAR 观察工具。使用官方网页正常接收消息，记录自然到达事件时间，导出已清理的 HAR 并在本地执行：
+
+```powershell
+node tools/dev13-notification-observer.mjs "G:\Downloads\message.bilibili.com.har"
+```
+
+可附加 `--mark dm=120.5` 或 `--mark reply=180` 等人工观察标记（相对 HAR 起点的秒数，支持 dm/reply/at/like/system）。仅用于比较先后时间，不能证明因果或推送协议语义。输出仅包含固定接口标签、状态码、相对时刻、帧方向和操作码类型；不输出原 URL、查询参数、请求头、正文、二进制帧内容或账号标识。工具不加载插件、不读取记忆、不提交请求、不解析认证协议。HAR 原件仍可能敏感，避免直接分享，优先分享工具生成的 JSON。源码工具尚非 DSH 管理中心的只读模式，也不是官方 WebSocket 适配器。
+
+定向验收：`node --test test/dev13-notification-observer.test.mjs test/dev13-social-simulator.test.mjs test/dev13-local-websocket.test.mjs test/dev13-social-offline-integration.test.mjs`。真实平台接入、授权推送、生产连接生命周期及管理中心操作仍待实施/验收。
+
+## dev.13 第十阶段：隔离的只读接收模拟入口
+
+在源码目录执行（只使用本地回环连接和合成计数，不加载真实账号）：
+
+```powershell
+node tools/dev13-social-simulator.mjs --receive-only --demo
+node tools/dev13-social-simulator.mjs --receive-only
+```
+
+交互命令 `dm`、`comment`、`at`、`duplicate`、`drop`、`connect`、`deny-send`、`block-source`、`tick`、`status`、`quit`。只读分支不加载私信/评论回复引擎、不构造发送回调，不保留输入正文，也没有 DSH、真实凭据、真实模型或人生记忆网关。`unknown-next`、`unknown-comment-next` 在此分支明确不可用。`observedDm`、`observedReplies`、`observedMentions` 表示模拟已观察计数，`dmDetailReads` 等仅表示夹具详情读取调用，不是实际 B站 HTTP 请求。检查回复生成、发送尝试、成功回执一直为零；推送正常时不读取模拟 HTTP 计数，普通断线时按既有调度降级，明确拒绝时停止。退出清理独立临时目录。普通模拟器的原有回复测试仍保留。
+
+回归：`node --test test/dev13-social-simulator.test.mjs test/dev13-local-websocket.test.mjs test/dev13-social-offline-integration.test.mjs test/dev13-notification-observer.test.mjs test/v281-rc-notification-sentinel-scheduler.test.mjs test/v281-rc-notification-sentinel-comment-detail.test.mjs`。本工具不提供真实账号绑定、真实消息读取或管理中心入口；未经授权的网页私有协议不接入。正式宿主只读入口、真实授权接收适配器和账号/记忆隔离仍为 P0。
