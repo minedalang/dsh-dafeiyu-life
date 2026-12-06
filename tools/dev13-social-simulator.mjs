@@ -21,7 +21,7 @@ const waitEvent=(target,name)=>new Promise((resolve,reject)=>{
   if(name!=='close'&&name!=='error')target.addEventListener('error',()=>{clearTimeout(timeout);controller.abort();reject(Error('synthetic WebSocket error'))},options)
 })
 
-export async function createSocialSimulator({receiveOnly=false}={}){
+export async function createSocialSimulator({receiveOnly=false,generateDm=null,generateComment=null}={}){
   const dir=await mkdtemp(join(tmpdir(),'dafeiyu-dev13-simulator-'))
   let peer,ws,scheduler,closed=false
   const server=createServer((_req,res)=>{res.writeHead(404);res.end()})
@@ -35,13 +35,13 @@ export async function createSocialSimulator({receiveOnly=false}={}){
   const lifecycle=createNotificationLifecycle({accountTag:tag,generation:1})
   const mode=()=>lifecycle.status().mode
   let clock=1_800_000_000_000,dmCount=0,replyCount=0,atCount=0,denied=false,repliesPaused=false,unknownNext=false,reads=0,generated=0
-  const inbox=[],attempts=[],confirmed=[],comments=[],errors=[]
+  const inbox=[],attempts=[],confirmed=[],comments=[],errors=[],decisions=[],received=[]
   const replies=[],mentions=[],commentAttempts=[],commentConfirmed=[]
   let commentGenerated=0,commentUnknownNext=false,replyReads=0,mentionReads=0
   const syntheticBv='BV17x411w7KC'
   let observedDm=0,observedReplies=0,observedMentions=0,dmDetailReads=0
   const report=()=>({synthetic:true,receiveOnly,repliesPaused,...lifecycle.status(),observedDm,observedReplies,observedMentions,dmDetailReads,dmSendRestricted:denied,httpCounterReads:reads,generatedReplies:generated,
-    inbound:dmCount,replyNotifications:replyCount,mentionNotifications:atCount,attempts:attempts.slice(),confirmed:confirmed.slice(),commentDispatches:comments.slice(),commentGenerated,replyReads,mentionReads,commentAttempts:commentAttempts.slice(),commentConfirmed:commentConfirmed.slice(),errors:errors.slice()})
+    inbound:dmCount,replyNotifications:replyCount,mentionNotifications:atCount,attempts:attempts.slice(),confirmed:confirmed.slice(),commentDispatches:comments.slice(),commentGenerated,replyReads,mentionReads,commentAttempts:commentAttempts.slice(),commentConfirmed:commentConfirmed.slice(),errors:errors.slice(),...(generateDm||generateComment?{decisions:structuredClone(decisions),received:structuredClone(received)}:{})})
   const close=async()=>{
     if(closed)return;closed=true;lifecycle.close()
     try{await scheduler?.closeAndWait()}finally{
@@ -68,7 +68,7 @@ export async function createSocialSimulator({receiveOnly=false}={}){
         getConfig:()=>({enabled:true,strangerEnabled:false,whitelist:['200'],whitelistCooldownSeconds:20,p6Enabled:true,p6MaxBubbles:2}),
         fetchIncoming:async()=>structuredClone(inbox),
         canSendDm:()=>denied?{allowed:false,reason:'platform-dm-send-restricted'}:{allowed:true},
-        generateReply:async()=>{generated++;return {action:'reply',messages:['模拟回复。','模拟补充。']}},
+        generateReply:async req=>{generated++;const result=generateDm?await generateDm(req):{action:'reply',messages:['模拟回复。','模拟补充。']};if(generateDm)decisions.push({kind:'dm',result:structuredClone(result)});return result},
         send:async({text,eventId})=>{attempts.push({text,eventId});if(unknownNext){unknownNext=false;throw Error('synthetic unknown delivery')}return {ok:true,receiptId:`synthetic-${attempts.length}`}},
         onConfirmedMessage:async({text})=>confirmed.push(text),logger:{warn(){},error(e){errors.push(String(e))}}})
       commentEngine=createCommentInteract({dataDir:dir,selfUid:()=> '999',now:()=>clock,
@@ -76,9 +76,9 @@ export async function createSocialSimulator({receiveOnly=false}={}){
         getNotifications:async()=>{replyReads++;return {data:{items:structuredClone(replies)}}},
         getAtNotifications:async()=>{mentionReads++;return {at:{data:{items:structuredClone(mentions)}}}},
         getOwnComments:()=>({top:['123456789012'],nested:[]}),
-        getAtSource:async x=>({ok:true,uid:x.uid,rpid:x.rpid,bvid:x.bvid,text:'@模拟鱼 测试提及'}),
+        getAtSource:async x=>({ok:true,uid:x.uid,rpid:x.rpid,bvid:x.bvid,text:mentions.find(m=>String(m.item.source_id)===String(x.rpid))?.item.source_content||'@模拟鱼 测试提及'}),
         getVideoContext:async()=>({usable:true,text:'合成视频上下文（不代表真实视频）'}),
-        generateReply:async()=>{commentGenerated++;return '模拟评论回复。'},
+        generateReply:async req=>{commentGenerated++;const result=generateComment?await generateComment(req):'模拟评论回复。';if(generateComment)decisions.push({kind:req.kind||'comment',result:structuredClone(result)});return result},
         send:async req=>{const row={kind:req.kind,rpid:req.rpid,text:req.text};commentAttempts.push(row);
           if(commentUnknownNext){commentUnknownNext=false;throw Error('synthetic unknown delivery')}
           const rpid=String(800000+commentAttempts.length);commentConfirmed.push({...row,receiptId:rpid});return {ok:true,rpid}},
@@ -109,11 +109,11 @@ export async function createSocialSimulator({receiveOnly=false}={}){
     await connect();await push();scheduler.start();await idle();await step({advance:false})
     const run=async(line)=>{
       if(closed)throw Error('simulator closed')
-      const [command,...args]=String(line).trim().split(/\s+/);const text=args.join(' ')
+      const [command,...args]=typeof line==='object'&&line!==null?[line.command,line.text||'']:String(line).trim().split(/\s+/);const text=args.join(' ')
       switch(command){
-        case 'dm': clock+=1;dmCount++;if(!receiveOnly)inbox.push({senderUid:'200',messageId:`synthetic-${dmCount}`,timestampMs:clock,incoming:true,text:text||'模拟来信'});await step();break
-        case 'comment': replyCount++;if(!receiveOnly)replies.push({user:{mid:'201'},item:{business_id:1,subject_id:'170001',source_id:String(300000+replyCount),target_id:'123456789012',root_id:'123456789012',source_content:text||'模拟评论来信',source_time:Math.floor(clock/1000),target_reply_content:'合成原评论'}});await step();break
-        case 'at': atCount++;if(!receiveOnly)mentions.push({id:String(atCount),at_time:Math.floor(clock/1000),user:{mid:'202',nickname:'模拟用户'},item:{business_id:1,subject_id:'170001',source_id:String(400000+atCount),root_id:'0',source_content:'@模拟鱼 测试提及',uri:`https://www.bilibili.com/video/${syntheticBv}`,at_details:[{mid:'999',uname:'模拟鱼'}]}});await step();break
+        case 'dm': clock+=1;dmCount++;if(generateDm)received.push({kind:'dm',text:text||'模拟来信'});if(!receiveOnly)inbox.push({senderUid:'200',messageId:`synthetic-${dmCount}`,timestampMs:clock,incoming:true,text:text||'模拟来信'});await step();break
+        case 'comment': replyCount++;if(generateComment)received.push({kind:'comment',text:text||'模拟评论来信'});if(!receiveOnly)replies.push({user:{mid:'201'},item:{business_id:1,subject_id:'170001',source_id:String(300000+replyCount),target_id:'123456789012',root_id:'123456789012',source_content:text||'模拟评论来信',source_time:Math.floor(clock/1000),target_reply_content:'合成原评论'}});await step();break
+        case 'at': atCount++;if(generateComment)received.push({kind:'at',text:text||'@模拟鱼 测试提及'});if(!receiveOnly)mentions.push({id:String(atCount),at_time:Math.floor(clock/1000),user:{mid:'202',nickname:'模拟用户'},item:{business_id:1,subject_id:'170001',source_id:String(400000+atCount),root_id:'0',source_content:text||'@模拟鱼 测试提及',uri:`https://www.bilibili.com/video/${syntheticBv}`,at_details:[{mid:'999',uname:'模拟鱼'}]}});await step();break
         case 'duplicate': await step({advance:false});break
         case 'drop': await drop();break
         case 'connect': await connect();await step();break

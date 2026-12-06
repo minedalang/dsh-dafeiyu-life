@@ -3,13 +3,13 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,mkdirSync,writeFileSync,rmSync,realpathSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {installManagedChromium,managedChromium,CHROMIUM_INSTALLER} from '../lib/browser-runtime-install.mjs'
+import {installManagedChromium,managedChromium,CHROMIUM_INSTALLER,CHROMIUM_MIRROR,chromiumDownloadDiagnostic} from '../lib/browser-runtime-install.mjs'
 
 test('managed browser installation verifies launch before publishing executable marker',async()=>{
   const dir=mkdtempSync(join(realpathSync(tmpdir()),'fish-browser-'))
   try{
     const root=join(dir,'runtime'),exe=join(root,'chromium','chrome.exe'),calls=[],phases=[]
-    const result=await installManagedChromium({root,python:'fixture-python',platform:'win32',arch:'x64',onPhase:p=>phases.push(p),run:async(cmd,args,{env,onOutput})=>{
+    const result=await installManagedChromium({root,python:'fixture-python',platform:'win32',arch:'x64',environment:{},onPhase:p=>phases.push(p),run:async(cmd,args,{env,onOutput})=>{
       assert.equal(cmd,'fixture-python');assert.equal(env.PLAYWRIGHT_BROWSERS_PATH,root);calls.push(args)
       assert.equal(managedChromium(root),null)
       if(args[1]==='playwright'){mkdirSync(join(root,'chromium'));writeFileSync(exe,'synthetic executable')}
@@ -26,10 +26,40 @@ test('managed browser package, download, launch and invalid path failures never 
   try{
     for(const [fail,reason] of [[1,'browser-package-install-failed'],[2,'browser-download-failed'],[3,'browser-launch-check-failed'],[4,'browser-install-or-check-failed']]){
       const root=join(dir,String(fail));let calls=0
-      const result=await installManagedChromium({root,python:'fixture-python',platform:'win32',arch:'x64',run:async(_cmd,_args,{onOutput})=>{calls++;if(calls===fail)return 1;if(calls===3)onOutput('DAFEIYU_CHROMIUM='+JSON.stringify(join(dir,'outside.exe'))+'\n');return 0}})
-      assert.deepEqual(result,{ok:false,reason});assert.equal(managedChromium(root),null)
+      const result=await installManagedChromium({root,python:'fixture-python',platform:'win32',arch:'x64',environment:{PLAYWRIGHT_DOWNLOAD_HOST:'https://configured.example'},run:async(_cmd,_args,{onOutput})=>{calls++;if(calls===fail)return 1;if(calls===3)onOutput('DAFEIYU_CHROMIUM='+JSON.stringify(join(dir,'outside.exe'))+'\n');return 0}})
+      assert.equal(result.ok,false);assert.equal(result.reason,reason);if(reason==='browser-download-failed')assert.equal(result.source,'configured');assert.equal(managedChromium(root),null)
     }
     const unsupported=await installManagedChromium({root:join(dir,'unsupported'),platform:'freebsd',arch:'x64',run:()=>assert.fail('unsupported host must not install')})
     assert.equal(unsupported.reason,'unsupported-host')
+  }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+ test('mirror failure falls back to official source; only final verified launch publishes marker',async()=>{
+  const dir=mkdtempSync(join(realpathSync(tmpdir()),'fish-browser-mirror-'))
+  try{
+    const root=join(dir,'runtime'),exe=join(root,'chromium','chrome'),sources=[],phases=[]
+    const result=await installManagedChromium({root,python:'fixture',environment:{HTTPS_PROXY:'http://SECRET_PROXY'},onPhase:(phase,info)=>phases.push({phase,...info}),run:async(_cmd,args,{env,onOutput})=>{
+      if(args[1]==='playwright'){
+        sources.push(env.PLAYWRIGHT_DOWNLOAD_HOST||'official');assert.equal(managedChromium(root),null)
+        if(env.PLAYWRIGHT_DOWNLOAD_HOST){onOutput('ETIMEDOUT');return 1}
+        mkdirSync(join(root,'chromium'));writeFileSync(exe,'fixture')
+      }
+      if(args[0]==='-c')onOutput('DAFEIYU_CHROMIUM='+JSON.stringify(exe))
+      return 0
+    }})
+    assert.deepEqual(sources,[CHROMIUM_MIRROR,'official']);assert.equal(result.ok,true);assert.equal(managedChromium(root),exe)
+    assert.equal(phases.at(-1).source,'official');assert.equal(phases.at(-1).proxyConfigured,true);assert.doesNotMatch(JSON.stringify(phases),/SECRET_PROXY/)
+  }finally{rmSync(dir,{recursive:true,force:true})}
+})
+ test('both download sources failing expose only categorized failure without credentials',async()=>{
+  const dir=mkdtempSync(join(realpathSync(tmpdir()),'fish-browser-failure-'))
+  try{
+    const result=await installManagedChromium({root:join(dir,'runtime'),python:'fixture',environment:{},run:async(_cmd,args,{onOutput})=>{
+      if(args[1]==='pip')return 0
+      if(args[1]==='playwright'){onOutput('getaddrinfo ENOTFOUND https://user:SECRET@some.example');return 1}
+      assert.fail('failed download must not smoke test')
+    }})
+    assert.deepEqual(result,{ok:false,reason:'browser-download-failed',diagnostic:'dns',source:'official',proxyConfigured:false});assert.doesNotMatch(JSON.stringify(result),/SECRET/)
+    for(const [text,category] of [['ENOSPC','disk-space'],['EACCES','permission'],['407 Proxy Authentication','proxy-auth'],['CERT_HAS_EXPIRED','certificate'],['timeout','timeout'],['unrecognized','unknown']])assert.equal(chromiumDownloadDiagnostic(text),category)
   }finally{rmSync(dir,{recursive:true,force:true})}
 })

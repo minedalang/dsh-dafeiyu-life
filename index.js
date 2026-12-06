@@ -224,6 +224,7 @@ import { createSocialInteractionRhythm } from './lib/social-interaction-rhythm.m
 import { createCommentVideoContext } from './lib/comment-video-context.mjs'
 import { recentComments, migrateCommentReceipts, ownCommentTargets, searchVerifiedPublicComments } from './lib/recent-comments.mjs'
 import { createInteractionBatcher } from './lib/interaction-batch.mjs'
+import {createDevelopmentSocialWorkbench} from './lib/development-social-workbench.mjs'
 import {ownPublishedDynamics,ownPublishedDynamicText} from './lib/own-published-dynamics.mjs'
 import { createInteractionMemeLookup, readReplyMemeSnapshot } from './lib/interaction-meme-memory.mjs'
 import { createInteractionScheduler } from './lib/interaction-scheduler.mjs'
@@ -9815,8 +9816,8 @@ logger:{warn:m=>log('社交意图：'+m)}
 
   const prepareReceiverBrowser=async()=>{
     try{resolveReceiverBrowser();receiverBrowserInstall={phase:'ready',reason:null};return true}catch{}
-    const result=await installManagedChromium({root:receiverBrowserRoot,python:venvPython(),onPhase:phase=>{receiverBrowserInstall={phase,reason:null}},run:(cmd,args,{env,onOutput}={})=>spawnTo(cmd,args,{env,sink:chunk=>{appendInstall(chunk);onOutput?.(chunk)},idleTimeoutMs:180000,totalTimeoutMs:900000})})
-    receiverBrowserInstall={phase:result.ok?'ready':'failed',reason:result.reason};appendInstall(result.ok?'\n专用 Chromium 已通过本地启动验证。\n':'\n实时接收浏览器未就绪：'+result.reason+'；主依赖不受影响，继续使用 HTTP。\n')
+    const result=await installManagedChromium({root:receiverBrowserRoot,python:venvPython(),onPhase:(phase,details={})=>{receiverBrowserInstall={phase,reason:null,...details}},run:(cmd,args,{env,onOutput}={})=>spawnTo(cmd,args,{env,sink:chunk=>{appendInstall(chunk);onOutput?.(chunk)},idleTimeoutMs:180000,totalTimeoutMs:900000})})
+    receiverBrowserInstall={...receiverBrowserInstall,...result,phase:result.ok?'ready':'failed',reason:result.reason};appendInstall(result.ok?'\n专用 Chromium 已通过本地启动验证。\n':'\n实时接收浏览器未就绪：'+result.reason+'；主依赖不受影响，继续使用 HTTP。\n')
     if(result.ok)browserLoginManagement?.browserRuntimeReady()
     return result.ok
   }
@@ -10311,6 +10312,14 @@ logger:{warn:m=>log('社交意图：'+m)}
     })().finally(()=>{resourceFlight=null})
     return resourceFlight
   }
+  const developmentSocialWorkbench=createDevelopmentSocialWorkbench({
+    getScope:()=>{refreshCfg();const scope=trustedLifeAccountTag();return scope&&!accountBinding.status().blocked&&platformReady()&&integrationAvailable()?JSON.stringify([scope,accountBinding.generation(),getSessionIntegration().revision]):null},
+    // Reuse the model route and its resource/account checks, not the live
+    // social callbacks which record real experiences and authorization proofs.
+    invoke:prompt=>invokeInteractionPrompt(prompt,24000),
+    getPersona:()=>effectivePersonaPrompt(cfg.personaPrompt),
+  })
+  instanceShutdown.register('development-social-workbench',()=>developmentSocialWorkbench.closeAndWait())
   let diagnosticExportBusy=false,runtimeLogExportBusy=false
   const handle = async (req, res, url) => {
     const announcementResponse=serveEmergencyAnnouncements(req,res,url,announcements)
@@ -10329,7 +10338,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     }
     // Global fail-closed gate; setup/status/management stay accessible. Never
     // unlock business APIs merely because the user can load the settings UI.
-    const setupAccess = (req.method==='GET'&&['/api/bili-duty/update','/api/bili-duty/upgrade'].includes(path)) || (req.method==='POST'&&path==='/api/bili-duty/upgrade') || path.startsWith('/api/bili-duty/disaster-restore/') || (req.method==='GET'&&['/api/bili-duty/runtime-logs','/api/bili-duty/runtime-controls','/api/bili-duty/runtime-status'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/runtime-controls','/api/bili-duty/runtime-diagnostics-export','/api/bili-duty/runtime-logs-export'].includes(path)) || (req.method==='GET' && path==='/api/bili-duty/activity-feed') || path==='/api/bili-duty/status' || (req.method==='GET'&&path==='/api/bili-duty/life-agent/scheduler-snapshot') || path==='/api/bili-duty/config' || path==='/api/bili-duty/onboarding/status' ||
+    const setupAccess = (req.method==='GET'&&['/api/bili-duty/update','/api/bili-duty/upgrade'].includes(path)) || (req.method==='POST'&&path==='/api/bili-duty/upgrade') || path.startsWith('/api/bili-duty/disaster-restore/') || (req.method==='GET'&&['/api/bili-duty/runtime-logs','/api/bili-duty/runtime-controls','/api/bili-duty/runtime-status','/api/bili-duty/runtime-development-social'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/runtime-controls','/api/bili-duty/runtime-diagnostics-export','/api/bili-duty/runtime-logs-export'].includes(path)) || (req.method==='GET' && path==='/api/bili-duty/activity-feed') || path==='/api/bili-duty/status' || (req.method==='GET'&&path==='/api/bili-duty/life-agent/scheduler-snapshot') || path==='/api/bili-duty/config' || path==='/api/bili-duty/onboarding/status' ||
       path.startsWith('/api/bili-duty/onboarding/') || path.startsWith('/api/bili-duty/headless-model/') ||
       path.startsWith('/api/bili-duty/login/') || path.startsWith('/api/bili-duty/account/') || (req.method==='GET' && path==='/api/bili-duty/main-session') || (req.method==='GET' && path==='/api/bili-duty/main-session/sessions') || (req.method==='POST' && path==='/api/bili-duty/main-session/bind') || path==='/api/bili-duty/manage' || path==='/api/bili-duty/manage.js' || path==='/api/bili-duty/life-character.png' || (req.method==='GET'&&path==='/api/bili-duty/go-management-guide.jpg') || (req.method==='GET' && path==='/api/bili-duty/embedding/status') ||
       (req.method==='POST'&&path==='/api/bili-duty/runtime-local-model-mode') || (req.method==='GET'&&['/api/bili-duty/llama-vision/status','/api/bili-duty/local-vision/selftest-image'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/llama-vision/install','/api/bili-duty/llama-vision/verify','/api/bili-duty/llama-vision/select','/api/bili-duty/llama-vision/cancel','/api/bili-duty/llama-vision/delete','/api/bili-duty/llama-vision/reject','/api/bili-duty/llama-vision/import-model'].includes(path)) || path==='/api/bili-duty/dsh-vision/repair' || path==='/api/bili-duty/install' || path==='/api/bili-duty/install/status' || path==='/api/bili-duty/install-asr' || path==='/api/bili-duty/video-dependencies/ffmpeg/install' || path==='/api/bili-duty/local-vision/ensure' || path==='/api/bili-duty/open' ||
@@ -10341,6 +10350,13 @@ logger:{warn:m=>log('社交意图：'+m)}
     const localMemoryAccess=localMemoryReady()&&((req.method==='GET'&&['/api/bili-duty/main-session/memory','/api/bili-duty/main-session/memory/garden','/api/bili-duty/main-session/memory/neural'].includes(path))||(req.method==='POST'&&['/api/bili-duty/main-session/memory/recall','/api/bili-duty/main-session/memory/add','/api/bili-duty/main-session/memory/delete','/api/bili-duty/main-session/memory/consolidate','/api/bili-duty/embedding/install','/api/bili-duty/embedding/disable','/api/bili-duty/embedding/rebuild','/api/bili-duty/embedding/cancel','/api/bili-duty/embedding/delete','/api/bili-duty/embedding/import-model'].includes(path)))
     if(!platformReady() && !setupAccess&&!firstGuideSetupAccess&&!localMemoryAccess)return sendJson(res,423,{ok:false,blocked:true,error:platformMessage()})
     if(!integrationAvailable()&&!setupAccess)return sendJson(res,423,{ok:false,blocked:true,error:'模式切换待重启或不可用'})
+    if(path==='/api/bili-duty/runtime-development-social'){
+      if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'需要主人本机同源操作'})
+      if(req.method==='GET')return sendJson(res,200,{ok:true,...await developmentSocialWorkbench.status()},{'cache-control':'no-store'})
+      if(req.method!=='POST')return sendJson(res,405,{ok:false,error:'不支持的请求方法'})
+      try{return sendJson(res,200,{ok:true,...await developmentSocialWorkbench.execute(await readBody(req))},{'cache-control':'no-store'})}
+      catch{return sendJson(res,409,{ok:false,error:'模拟操作未完成；请刷新工作台状态，核实模型、账号或当前操作是否已结算。'})}
+    }
     // ⭐ 2026-10-21：每条视频一份笔记 —— **宿主拆报告**，不让模型多写一个字（零 token、不会写错）
     const notesDir = join(stateDir, 'reports')
     let notesSig = ''

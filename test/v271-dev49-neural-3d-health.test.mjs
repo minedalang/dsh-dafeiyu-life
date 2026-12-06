@@ -78,7 +78,7 @@ test('评论触发的共享读取预算也会推迟私信的实际恢复时间�
    retryAt:now+90_000,lastErrorAt:now,lastRateLimitKind:'comment-replies'},networkBackoff:{
    dm:{category:'network',streak:2,nextAt:now+60_000}}}})
  const dm=r.channels.find(x=>x.id==='dm')
- assert.equal(dm.label,'私信详情与 HTTP 备用')
+ assert.equal(dm.label,'私信接收')
  assert.equal(dm.retryAt,now+90_000)
  assert.equal(dm.state,'backoff')
  assert.equal(r.issues.some(x=>x.id==='read'),true,'全局读取预算仍单独说明其影响范围')
