@@ -174,7 +174,7 @@ test('verified metadata diary distinguishes execution, voluntary stop, no subseq
   ['life-ended','model-stop-reason-missing',/Life 选择暂时结束探索：选择结束，但模型没有/],
   ['not-started','no-eligible-action',/本轮未进入后续行动选择：本轮没有符合条件/],
   ['blocked','target-not-offered',/本轮后续行动未能执行：模型选择了本轮没有提供/],
-  ['completed','episode-step-limit',/已完成本轮探索，后续遇到新机会时可重新考虑/]
+  ['completed','episode-step-limit',/本段探索达到步骤边界，并非 Life 主动结束/]
  ]
  for(const [continuationState,continuationResultCode,pattern] of cases){
   const rows=buildLifeTimeline({now:t+3000,days:2,lifeDecisions:[{...base,continuationState,continuationResultCode}],explorationEvidence:evidence})

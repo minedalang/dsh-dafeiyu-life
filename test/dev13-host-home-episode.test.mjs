@@ -11,6 +11,7 @@ import {openLifeHomeEpisode} from '../lib/life-home-feed-evidence.mjs'
 import {createAutonomousPlanner,plannerActionMenu} from '../lib/autonomous-planner.mjs'
 import {discussionAccountTag} from '../lib/video-discussion-diagnostics.mjs'
 import {buildLifeTimeline} from '../lib/life-timeline.mjs'
+import {lifeSubagentHandoff} from '../lib/life-subagent-continuity.mjs'
 import {continuationMenu} from '../lib/life-continuation.mjs'
 const T=new Date(2026,11,6,12).getTime(), BV='BV1abcde1234', OTHER='BV1abcde1235', READ='a'.repeat(24)
 const cred={dedeuserid:'1234567',sessdata:'home-episode-fixture'}, scope=discussionAccountTag(cred)
@@ -72,6 +73,10 @@ test('normal autonomous tick uses original Life decisions for home -> metadata -
  assert.ok(r.store.timelineEvidence({days:3}).some(x=>x.action==='observe-video'&&x.frameCount===2))
  assert.equal(r.episodes.list({includeClosed:true})[0].history.some(x=>x.action==='browse_home'),true)
  assert.match(result.continuation.reason,/^fish-chose-rest/)
+ assert.deepEqual(r.episodes.publicVideoState(BV)?.history.map(x=>x.action),['observe_video'])
+ assert.equal(r.episodes.publicVideoState(OTHER),null)
+ assert.deepEqual(lifeSubagentHandoff({agent:'comment',episodes:r.episodes,linkedPublicBvid:BV}).publicVideo?.history.map(x=>x.action),['observe_video'])
+ assert.equal(lifeSubagentHandoff({agent:'dm',episodes:r.episodes,linkedPublicBvid:BV}).publicVideo,null)
 }))
 test('Life can stop after homepage discovery without selecting or observing any video',()=>temp(async dir=>{
  const r=rig(dir,{choices:['stop']}),result=await r.planner.tick()
@@ -155,4 +160,5 @@ test('manual mixed native search can voluntarily stop without searching or consu
 test('native stale generic delegation does not launch legacy video',()=>temp(async dir=>{
  const r=rig(dir,{native:true,primary:'use_capability'});const result=await r.planner.tick();
  assert.equal(result.result,'invalid-decision');assert.deepEqual(r.calls,[]);assert.equal(r.events.status().videoStartsToday,0);
+ assert.doesNotMatch(r.prompts[0],/use_capability 仅当/);assert.doesNotMatch(r.prompts[0],/delegated-existing-permissions 是原专业 Agent/);
 }))
