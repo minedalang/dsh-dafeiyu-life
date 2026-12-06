@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {createLifeAgentEvents,projectVideoRoundFeedback} from '../lib/life-agent-events.mjs'
+import {createLifeAgentEvents,projectVideoRoundFeedback,projectLifeVideoEpisodeFeedback} from '../lib/life-agent-events.mjs'
 import {createAutonomousPlanner,plannerActionMenu,validateOfferedLifeAction} from '../lib/autonomous-planner.mjs'
 
 const A='a'.repeat(16),B='b'.repeat(16)
@@ -243,4 +243,23 @@ test('read-only feedback availability is independent of video launch cooldown, a
   assert.ok(noQuota.videoFeedbackEarliestAt>t)
   assert.equal(lifeExperienceReadiness({config:cfg,planner:{runs:2},
     events:{...ev,ok:false},at:t}).videoFeedbackEarliestAt,null)
+})
+
+
+test('native canonical video feedback is bounded anonymous read evidence, not a subprocess or full view',()=>{
+ const rows=[{id:'private-intent',episodeHistory:[
+  {action:'browse-home',at:START-1000,bvid:'BV1abcde1234',title:'not exported'},
+  {action:'inspect-video',at:START-500},
+  {action:'observe-video',at:START-400,frameCount:2},
+  {action:'observe-video',at:START-300},
+  {action:'episode-chapter',at:START-200},
+  {action:'life-write-verified',at:START-100},
+  {action:'search',at:START-49*3600_000},
+  {action:'inspect-video',at:START+1}]},
+ {episodeHistory:[{action:'episode-chapter',at:START}]}]
+ const result=projectLifeVideoEpisodeFeedback(rows,{at:START});assert.equal(result.length,1)
+ assert.deepEqual(result[0],{ageMinutes:0,homeDiscoverySteps:1,publicSearchSteps:0,metadataSteps:1,creatorSteps:0,discussionSteps:0,visualObservationSteps:1,proof:'canonical-episode-steps-not-tool-totals-or-full-viewing'})
+ assert.doesNotMatch(JSON.stringify(result),/private-intent|BV1abcde1234|not exported|exitCode|pickedCount/)
+ assert.equal(projectLifeVideoEpisodeFeedback([...rows,...rows,...rows,...rows],{at:START}).length,3)
+ assert.deepEqual(projectLifeVideoEpisodeFeedback(rows,{at:START,limit:0}),[])
 })
