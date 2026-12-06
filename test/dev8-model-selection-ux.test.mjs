@@ -205,3 +205,15 @@ test('文字模型引导继续验证第二个 Provider 后保留待保存默认�
  const state={visionEnabled:true,active:'qwen3.5-2b',runtime:{installed:true},models:[{id:'qwen3.5-2b',filesPresent:true,result:null}]};controls.setVisionState(state);controls.refreshModelRouteStatus();assert.equal($('model-ready-vision-badge').dataset.tone,'good');
  state.models[0].filesPresent=false;controls.refreshModelRouteStatus();assert.equal($('model-ready-vision-badge').dataset.tone,'bad');
  });
+
+ test('一键测试使用服务端实际任务路线，同模型不同思考深度独立验证',()=>{
+ const {$,controls}=ui();const pair={provider:'claude',model:'haiku'};
+ controls.renderModelDropdowns({pluginDefaultModelProvider:pair.provider,pluginDefaultModelId:pair.model,pluginDefaultModelReasoningEffort:'low'},
+ {behaviorDecision:{...pair,reasoningEffort:'high'},interaction:{...pair,reasoningEffort:'low'},reflection:{...pair,reasoningEffort:'low'},dailyDynamic:{...pair,reasoningEffort:'low'},memeRules:{...pair,reasoningEffort:'low'}})
+ const jobs=controls.overviewJobs();assert.equal(jobs.length,2);
+ const low=jobs.find(j=>j.pair.reasoningEffort==='low'),high=jobs.find(j=>j.pair.reasoningEffort==='high');assert.ok(low&&high);assert.notEqual(low.key,high.key);assert.ok(low.tasks.includes('interaction'));assert.equal(high.tasks.join(','),'behaviorDecision');
+ controls.overviewProbes.set(low.key,'ok');assert.equal(controls.overviewJobState(low),'ok');assert.equal(controls.overviewJobState(high),'unknown');
+ controls.refreshModelRouteStatus();const titles=$('model-ready-host-routes').children.map(row=>row.children[0].textContent);assert.ok(titles.some(s=>s.includes('high'))&&titles.some(s=>s.includes('low')));
+ assert.match(js,/normalizedHostEffort\(r.reasoningEffort\)!==normalizedHostEffort\(job.pair.reasoningEffort\)/);
+ assert.match(server,/hostTaskRoutes=hostModel\(\)\?Object.fromEntries/);
+})
