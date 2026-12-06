@@ -306,3 +306,9 @@ Linux Node 定向 127/127（`dev13-browser-read-admission`, `dev13-managed-brows
 ### dev.13 第33阶段：外发未核验告警投影
 
 原发送事务按通道统计未核验记录，健康投影此前错误读取顶层计数。修正为当前账号私信/评论计数，兼容原顶层投影；原已保存 POST 证据和新发送适配器的脱敏诊断（复用日志分类）进入现有健康告警，区分 SDK 异常、已观察 POST 错误及明确平台限制。无正文、凭证、接收者或原始错误文本；无新增判禁、解冻、重试、网络请求或权限。架构接线未变，生产 WebSocket 尚未注入。定向 110/110；测试治理 684 Node + 109 Python，架构四图检查通过；未运行真实 Windows/DSH、浏览器视觉、全量。
+
+### dev.13 第34阶段：模拟暂停与分通道接收
+
+`npm run dev:simulate-social` 启动完全离线模拟器；`npm run dev:simulate-social -- --receive-only` 不加载回复引擎。输入 `pause-replies`、`dm 模拟来信`、`resume-replies`、`duplicate`、`status`、`quit` 可核对暂停期间没有生成/外发，恢复后执行一次模拟处理，重复提示不重复发送。`deny-send` 模拟私信发送限制，不解除任何真实平台限制；`drop`/`connect` 模拟传输切换。所有确认回执都是合成的；不使用真实凭据、模型、记忆或 B站接口。
+
+Chromium 安装器离线回归 `node --test test/dev13-browser-runtime-install.test.mjs` 验证三阶段安装、失败不就绪、越界可执行路径及不支持宿主；真实下载、启动、扫码需要在目标 DSH 宿主验收。

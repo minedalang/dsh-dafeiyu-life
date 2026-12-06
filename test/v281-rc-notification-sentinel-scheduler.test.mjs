@@ -384,10 +384,16 @@ test('browser handoff drives existing scheduler only after verified receipt and 
  }finally{f.scheduler.stop();handoff.close();rmSync(f.dir,{recursive:true,force:true})}
 })
 
-test('关闭互动回复后不派发已排队的通知读取；开启后恢复原调度',async()=>{
- const f=fixture();let enabled=true,release,entered;const waiting=new Promise(r=>entered=r),queue=new Promise(r=>release=r);let reads=0;
- const scheduler=createInteractionScheduler({dm:{poll:async()=>({ok:true})},comments:{poll:async()=>({ok:true})},dataDir:f.dir,getAccountTag:()=> '0123456789abcdef',getConfig:()=>({masterEnabled:true,interactionRepliesEnabled:enabled,dmWatch:true,commentWatchReplies:true}),readPrivateUnread:async()=>{reads++;return dmCounts()},readSocialUnread:async()=>{reads++;return socialCounts()},runAutomatic:async(_policy,task)=>{entered();await queue;return task()},now:()=>1800000000000,logger:{error:()=>{}}});
- try{scheduler.start();await waiting;enabled=false;release();await wait();assert.equal(reads,0);assert.equal(scheduler.status().checks.dm.enabled,false);assert.equal(scheduler.status().checks.replies.enabled,false);await scheduler.tick();assert.equal(reads,0);enabled=true;await scheduler.tick();assert.equal(reads,1)}finally{await scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
+test('关闭互动回复后已授权计数继续，详情未消费；重启保留待办及最早暂停边界',async()=>{
+ const f=fixture();let enabled=true,release,entered,clock=1800000000000,reads=0,details=[],socialDetails=[];
+ const waiting=new Promise(r=>entered=r),queue=new Promise(r=>release=r);
+ const build=runAutomatic=>createInteractionScheduler({dm:{poll:async options=>{details.push(options);return {ok:true}}},comments:{poll:async options=>{socialDetails.push(options);return {ok:true}}},dataDir:f.dir,getAccountTag:()=> '0123456789abcdef',getConfig:()=>({masterEnabled:true,interactionRepliesEnabled:enabled,dmWatch:true,commentWatchReplies:true,commentAtEnabled:true}),readPrivateUnread:async()=>{reads++;return dmCounts(1)},readSocialUnread:async()=>{reads++;return socialCounts(1,1)},...(runAutomatic?{runAutomatic}:{}),now:()=>clock,logger:{error:()=>{}}});
+ let scheduler=build(async(_policy,task)=>{entered();await queue;return task()});
+ try{scheduler.start();await waiting;enabled=false;release();await wait();assert.equal(reads,1);assert.equal(details.length,0);assert.equal(scheduler.status().checks.dm.enabled,true);assert.equal(scheduler.status().checks.dmDetails.enabled,false);assert.equal(scheduler.status().sentinels.private.pending,true);assert.equal(scheduler.status().sentinels.private.bootstrapped,false);const since=scheduler.status().sentinels.private.deferredSince;assert.equal(since,clock);
+ clock+=15001;await scheduler.tick();assert.equal(reads,2);assert.equal(socialDetails.length,0);assert.deepEqual(scheduler.status().sentinels.interaction.pendingCategories,['replies','mentions']);await scheduler.closeAndWait();
+ clock+=300001;scheduler=build();scheduler.start();await wait();assert.equal(scheduler.status().sentinels.private.deferredSince,since);assert.equal(details.length,0);assert.equal(socialDetails.length,0);
+ enabled=true;await scheduler.tick();assert.deepEqual(details,[{deferredSince:since}]);assert.equal(scheduler.status().sentinels.private.pending,false);assert.equal(scheduler.status().sentinels.private.deferredSince,0);assert.equal(socialDetails.length,1);assert.deepEqual(socialDetails[0].deferredSince,{replies:since,mentions:since});assert.deepEqual(scheduler.status().sentinels.interaction.pendingCategories,[]);
+ }finally{await scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
 })
 
 
@@ -562,4 +568,23 @@ test('official unread refresh only requests missing counters under the original 
   const details=f.commentCalls.length;f.advance(5*minute);await f.scheduler.tick();assert.equal(reads('social-unread'),1);assert.equal(f.commentCalls.length,details)
   life.requestRefresh(lease,2);life.deny();f.advance(5*minute);await f.scheduler.tick();assert.equal(reads('dm-unread'),0);assert.equal(reads('social-unread'),1)
  }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+test('official DM hint reaches the original paused scheduler before both browser counter baselines',async()=>{
+ const f=fixture(),scope={tag:'0123456789abcdef',generation:0},handoff=createBrowserNotificationHandoff({accountTag:scope.tag,generation:scope.generation});let details=0;
+ const scheduler=createInteractionScheduler({dm:{poll:async()=>{details++;return {ok:true}}},comments:{poll:async()=>{details++;return {ok:true}}},dataDir:f.dir,getAccountTag:()=>scope.tag,getConfig:()=>({masterEnabled:true,interactionRepliesEnabled:false,dmWatch:true}),getNotificationSource:()=>handoff.source,now:()=>1800000000000,logger:{error:()=>{}}});
+ try{handoff.observe({identity:'verified',connection:'receiving',generation:1,officialObserverAttached:true,snapshot:{dm:null,social:null},changeRevisions:{dm:1}});assert.deepEqual(handoff.source(scope).hints,{dm:true});scheduler.start();await wait();const status=scheduler.status();assert.equal(status.notificationTransport.adapterConfigured,true);assert.equal(status.notificationTransport.dm,'http');assert.equal(status.sentinels.private.pending,true);assert.equal(status.sentinels.private.bootstrapped,false);assert.equal(details,0);assert.equal(handoff.source(scope).hints,null);}
+ finally{await scheduler.closeAndWait();handoff.close();rmSync(f.dir,{recursive:true,force:true})}
+});
+
+for(const first of ['dm','social'])test(`verified browser ${first} baseline admits only its lane, without promoting the missing baseline`,()=>{
+ const scope={tag:'0123456789abcdef',generation:0},handoff=createBrowserNotificationHandoff({accountTag:scope.tag,generation:scope.generation,independentLanes:true});
+ const second=first==='dm'?'social':'dm',snap={dm:dmCounts(2),social:socialCounts(1,1)};
+ const initial={identity:'verified',connection:'receiving',generation:1,officialObserverAttached:true,snapshot:{[first]:snap[first]},counterRevisions:{[first]:1}};
+ try{
+  assert.equal(handoff.observe(initial),true);let r=handoff.source(scope);assert.equal(r[first].mode,'push');assert.equal(r[second].mode,'http');assert.deepEqual(r.catchUpLanes,{[first]:true});assert.equal(r.acknowledge(),true);
+  assert.equal(handoff.observe({...initial,snapshot:snap,counterRevisions:{dm:1,social:1}}),true);r=handoff.source(scope);assert.equal(r.dm.mode,'push');assert.equal(r.social.mode,'push');assert.deepEqual(r.catchUpLanes,{[second]:true});assert.equal(r.acknowledge(),true);
+  handoff.observe({...initial,connection:'disconnected'});r=handoff.source(scope);assert.equal(r.dm.mode,'http');assert.equal(r.social.mode,'http');
+  handoff.observe({...initial,stopReason:'platform-refused'});r=handoff.source(scope);assert.equal(r.dm.mode,'blocked');assert.equal(r.social.mode,'blocked');
+ }finally{handoff.close()}
 })
