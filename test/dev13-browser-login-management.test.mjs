@@ -121,3 +121,16 @@ test('late identity proof after an operator stop cannot produce a verified setup
  const job=run[1],stopping=m.stop();job.onReceiveState({identity:'verified'});await stopping
  assert.equal(m.status().phase,'saved-unverified');assert.equal(m.status().verifiedAt,null)
 })
+
+test('retained scheduler receipt rechecks the current host binding and read protection even without another status poll',async t=>{
+ const {opts,run,setAccount,allow}=setup(t)
+ const m=createBrowserLoginManagement({...opts,readBudget:{acquire(){}},getAccountTag:()=>receiveScope.tag});t.after(()=>m.shutdown())
+ m.login();await tick();await m.stop();m.startReceive();await tick();run[1].onReceiveState(readyReceive())
+ const initial=m.receiveSource(receiveScope);assert.equal(initial.acknowledge(),true)
+ run[1].onReceiveState({...readyReceive(),counterRevisions:{dm:3,social:2}})
+ const pending=m.receiveSource(receiveScope);allow(false)
+ assert.equal(pending.acknowledge(),false);assert.equal(run[1].signal.aborted,true);await tick()
+ allow(true);m.startReceive();await tick();run[2].onReceiveState(readyReceive())
+ const old=m.receiveSource(receiveScope);setAccount({generation:2})
+ assert.equal(old.acknowledge(),false);assert.equal(run[2].signal.aborted,true);await tick()
+})

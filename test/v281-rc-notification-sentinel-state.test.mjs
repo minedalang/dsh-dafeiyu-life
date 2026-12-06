@@ -63,3 +63,10 @@ test('损坏账本 fail closed，不会自动清空或重新建立零计数基�
     assert.equal(readFileSync(file,'utf8'),'{broken')
   }finally{rmSync(f.dir,{recursive:true,force:true})}
 })
+
+test('receive batch keeps single-lane freshness and persisted hints without replacing the other baseline',()=>{
+ const f=fixture();try{const s=f.create();s.recordDm(dm());s.recordSocial(social());s.markDmDetailSuccess();s.markSocialDetailSuccess(['replies','mentions']);const before=s.status();f.advance(1000)
+  s.recordReceiveBatch({dm:dm(),hints:{mentions:true}})
+  const after=f.create().status();assert.equal(after.dm.lastCheckedAt,f.now);assert.deepEqual(after.social.snapshot,before.social.snapshot);assert.equal(after.social.lastCheckedAt,before.social.lastCheckedAt);assert.deepEqual(after.social.pendingCategories,['mentions']);assert.equal(after.dm.pending,false)
+ }finally{rmSync(f.dir,{recursive:true,force:true})}
+})

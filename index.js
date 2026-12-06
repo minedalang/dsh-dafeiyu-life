@@ -7714,8 +7714,14 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     const w = (b) => appendInstall(String(b))
     c.stdout?.on('data', w)
     c.stderr?.on('data', w)
-    c.on('exit', (code) => { appendInstall(`\n--- exit ${code} ---\n`); resolve(code) })
-    c.on('error', (e) => { appendInstall(`起不来：${e?.message ?? e}\n`); resolve(1) })
+    // The installer can immediately verify or restore the environment after
+    // this receipt. Wait for close so its last stdout/stderr is retained.
+    let launchFailed=false
+    c.once('error', (e) => { launchFailed=true; appendInstall(`起不来：${e?.message ?? e}\n`) })
+    c.once('close', (code, signal) => {
+      const result=launchFailed?1:(code??1)
+      appendInstall(`\n--- exit ${result}${signal?' ('+signal+')':''} ---\n`); resolve(result)
+    })
   })
 
   // ───────── 本地转写（ASR）：**独立环境**，别把主 venv 撑成 1GB ─────────
@@ -9623,12 +9629,12 @@ logger:{warn:m=>log('社交意图：'+m)}
   /** 跟 spawnLogged 一样，但可以写进别的日志、带环境变量和可选无进展/总时限。 */
   const spawnTo = (cmd, args, { sink = appendInstall, env = null, idleTimeoutMs = 0, totalTimeoutMs = 0, timeoutAction = '正在终止当前进程。' } = {}) => new Promise((resolve) => {
     sink(`\n$ ${cmd} ${args.join(' ')}\n`)
-    let c, settled = false, timedOut = false, idleTimer = null, totalTimer = null, killTimer = null
-    const finish = code => {
+    let c, settled = false, timedOut = false, launchFailed = false, idleTimer = null, totalTimer = null, killTimer = null
+    const finish = (code, signal) => {
       if (settled) return
       settled = true
       clearTimeout(idleTimer); clearTimeout(totalTimer); clearTimeout(killTimer)
-      sink(`\n--- exit ${code} ---\n`)
+      sink(`\n--- exit ${code}${signal?' ('+signal+')':''} ---\n`)
       resolve(code)
     }
     const stopForTimeout = reason => {
@@ -9650,8 +9656,10 @@ logger:{warn:m=>log('社交意图：'+m)}
     const w = b => { sink(String(b)); armIdle() }
     c.stdout?.on('data', w)
     c.stderr?.on('data', w)
-    c.once('close', code => finish(timedOut ? ASR_INSTALL_TIMEOUT_EXIT_CODE : (code ?? 1)))
-    c.once('error', e => { sink(`起不来：${e?.message ?? e}\n`); finish(1) })
+    // Preserve the final diagnostic stream and never accept a successful
+    // close after a process error. Existing timeout handling is unchanged.
+    c.once('close', (code, signal) => finish(timedOut ? ASR_INSTALL_TIMEOUT_EXIT_CODE : launchFailed ? 1 : (code ?? 1), signal))
+    c.once('error', e => { launchFailed=true; sink(`起不来：${e?.message ?? e}\n`) })
     armIdle()
     if (totalTimeoutMs > 0) totalTimer = setTimeout(() => stopForTimeout('total'), totalTimeoutMs)
   })

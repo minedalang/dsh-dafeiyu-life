@@ -108,3 +108,10 @@ test('Linux FFmpeg package manager terminated by OS signal is reported as failur
  child.emit('close',null,'SIGTERM');await new Promise(r=>setImmediate(r))
  assert.equal(ffmpegInstallStatus().phase,'failed');assert.match(ffmpegInstallStatus().result,/SIGTERM/);assert.doesNotMatch(ffmpegInstallStatus().result,/退出码 0/)
 })
+
+test('Linux installer preflight failure remains visible in the existing status after refresh without starting an install process',async()=>{
+ const run=()=>({status:1,error:{code:'ENOENT'}});let starts=0
+ const result=await openFFmpegInstaller({platform:'linux',run,spawn:()=>{starts++;throw Error('unexpected spawn')}})
+ assert.equal(result.ok,false);assert.match(result.error,/pkexec/);assert.equal(starts,0)
+ const status=ffmpegInstallStatus();assert.equal(status.platform,'linux');assert.equal(status.phase,'failed');assert.equal(status.result,result.error);assert.equal(status.startedAt,null);assert.ok(status.finishedAt)
+})

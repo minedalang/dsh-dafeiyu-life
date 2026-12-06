@@ -104,3 +104,21 @@ test('admitted browser responses and original HTTP scheduler share the real budg
   assert.equal(calls.filter(([method,id])=>method==='Network.getResponseBody'&&id==='dm1').length,1);assert.deepEqual(failures,[])
  }finally{await scheduler.closeAndWait();await manager.shutdown();rmSync(dir,{recursive:true,force:true})}
 })
+
+test('network cancellation while a browser read waits for the shared queue never spends a token or dispatches a dead request',async t=>{
+ let proceed;const f=fixture(t,{schedule:(_kind,task)=>new Promise(resolve=>{proceed=()=>resolve(task())})})
+ assert.equal(f.gate.handle(paused('cancelled')),true);await flush()
+ f.gate.event('Network.loadingFailed',{requestId:'cancelled'});proceed();await flush()
+ assert.equal(f.budget.status().minuteUsed,0);assert.deepEqual(f.calls,[]);assert.deepEqual(f.failures,[]);assert.equal(f.gate.status().inFlight,0)
+ // The cancellation is scoped to the original request, not the whole queue.
+ f.gate.handle(paused('live'));await flush();f.gate.event('Network.loadingFailed',{requestId:'unrelated'});proceed();await flush()
+ assert.equal(f.budget.status().minuteUsed,1);assert.equal(f.calls.at(-1)[0],'Fetch.continueRequest')
+ f.gate.event('Network.loadingFailed',{requestId:'live'});await flush();assert.equal(f.gate.status().inFlight,0)
+})
+
+test('a queued read cancelled by the browser does not produce a spurious admission failure if its queue later rejects',async t=>{
+ let rejectQueue;const f=fixture(t,{schedule:()=>new Promise((_resolve,reject)=>{rejectQueue=reject})})
+ f.gate.handle(paused('cancelled'));await flush();f.gate.event('Network.loadingFailed',{requestId:'cancelled'})
+ rejectQueue(Error('queue stopped'));await flush()
+ assert.equal(f.budget.status().minuteUsed,0);assert.deepEqual(f.calls,[]);assert.deepEqual(f.failures,[])
+})

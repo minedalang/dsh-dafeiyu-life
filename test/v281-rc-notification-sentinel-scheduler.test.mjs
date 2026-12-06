@@ -444,3 +444,23 @@ test('managed receiver to original scheduler: independent freshness, transient c
   assert.equal(f.budget.status().byKind.find(x=>x.kind==='dm-unread').hour,1);assert.equal(f.budget.status().byKind.find(x=>x.kind==='social-unread').hour,1)
  }finally{r.close();handoff.close();await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
 })
+
+test('one retained push receipt is atomic across both counters and hints before acknowledgement',async()=>{
+ const scope={tag:'0123456789abcdef',generation:0};let valid=false,acknowledged=0
+ const f=fixture({notificationSource:()=>({accountTag:scope.tag,generation:scope.generation,dm:{mode:'push',snapshot:dmCounts(2)},social:{mode:'push',snapshot:valid?socialCounts(1,0):{}},hints:{mentions:true},acknowledge(){acknowledged++}})})
+ const file=join(f.dir,'bili-notification-sentinels-'+scope.tag+'.json')
+ try{
+  f.scheduler.start();await wait()
+  // A broken lane must not commit the other lane or consume the receipt.
+  assert.throws(()=>readFileSync(file,'utf8'),{code:'ENOENT'})
+  assert.equal(acknowledged,0);assert.equal(f.dmCalls.length,0);assert.equal(f.commentCalls.length,0)
+  valid=true;f.advance(1000);await f.scheduler.tick()
+  const state=JSON.parse(readFileSync(file,'utf8'))
+  assert.equal(state.dm.snapshot.followUnread,2);assert.equal(state.social.snapshot.replyCount,1)
+  assert.equal(state.dm.lastCheckedAt,state.social.lastCheckedAt);assert.equal(acknowledged,1)
+  assert.equal(f.dmCalls.length,1);assert.equal(f.commentCalls.length,1)
+  assert.deepEqual(f.commentCalls[0],{notifications:true,mentions:true,top:false})
+  assert.equal(f.budget.status().lastReadAtByKind['dm-unread']||0,0)
+  assert.equal(f.budget.status().lastReadAtByKind['social-unread']||0,0)
+ }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
+})

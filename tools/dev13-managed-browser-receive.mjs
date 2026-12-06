@@ -57,11 +57,15 @@ export function createPipeClient(input,output,{onEvent=()=>{},onLost=()=>{},time
     buffer=Buffer.concat([buffer,chunk]);let i
     while((i=buffer.indexOf(0))>=0){
       const raw=buffer.subarray(0,i);buffer=buffer.subarray(i+1)
-      let msg;try{msg=JSON.parse(raw.toString('utf8'))}catch{stop();return}
-      if(pending.has(msg.id)){
-        const p=pending.get(msg.id);pending.delete(msg.id);clearTimeout(p.timer)
-        if(msg.error){const error=Error('browser-command-refused');if(Number.isInteger(msg.error.code))error.cdpCode=msg.error.code;p.reject(error)}else p.resolve(msg.result??{})
-      }else if(typeof msg.method==='string'){try{onEvent(msg)}catch{stop();return}}
+      // Use the same pipe-loss path for decode and dispatch errors. A valid
+      // JSON value is not necessarily a CDP message (e.g. null).
+      try{
+        const msg=JSON.parse(raw.toString('utf8'))
+        if(pending.has(msg.id)){
+          const p=pending.get(msg.id);pending.delete(msg.id);clearTimeout(p.timer)
+          if(msg.error){const error=Error('browser-command-refused');if(Number.isInteger(msg.error.code))error.cdpCode=msg.error.code;p.reject(error)}else p.resolve(msg.result??{})
+        }else if(typeof msg.method==='string')onEvent(msg)
+      }catch{stop();return}
       if(closed)return
     }
   })

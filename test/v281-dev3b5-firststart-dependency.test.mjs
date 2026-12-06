@@ -292,3 +292,28 @@ test('Linux explicit interpreter is checked by Linux runtime probe, including wi
   const invalid=await runColdInstall({platform:'linux',explicit:path,uv});assert.equal(invalid.sandbox.installOutcome,'failed');assert.equal(invalid.published.length,0);assert.ok(!invalid.calls.some(c=>c.includes('venv')));if(!uv)assert.ok(invalid.logs.includes(path))
  }
 })
+
+test('main dependency installer waits for process streams to close before publishing the exit receipt',async()=>{
+ const {runInNewContext}=await import('node:vm'),{EventEmitter}=await import('node:events')
+ const source=read('index.js'),start=source.indexOf('  const spawnLogged ='),end=source.indexOf('  // ───────── 本地转写',start)
+ let child;const logs=[]
+ const run=runInNewContext(source.slice(start,end)+'\nspawnLogged',{stateDir:'/fixture',uvEnv:()=>({}),appendInstall:s=>logs.push(s),spawn:()=>{child=new EventEmitter();child.stdout=new EventEmitter();child.stderr=new EventEmitter();return child}})
+ let settled=false;const task=run('python',['-m','venv']).then(code=>{settled=true;return code})
+ child.emit('exit',0,null);await new Promise(r=>setImmediate(r));assert.equal(settled,false)
+ child.stderr.emit('data',Buffer.from('last diagnostic\n'));child.emit('close',0,null)
+ assert.equal(await task,0);assert.match(logs.join(''),/last diagnostic\n\n--- exit 0 ---/)
+ const failed=run('python',['-m','pip']);child.emit('error',Error('spawn failed'));child.emit('close',-2,null);assert.equal(await failed,1)
+ const interrupted=run('python',['-m','pip']);child.emit('exit',null,'SIGTERM');child.emit('close',null,'SIGTERM');assert.notEqual(await interrupted,0);assert.match(logs.join(''),/SIGTERM/)
+})
+
+test('shared ASR and upgrade process runner retains last output and signal on failed child close',async()=>{
+ const {runInNewContext}=await import('node:vm'),{EventEmitter}=await import('node:events')
+ const source=read('index.js'),start=source.indexOf('  const spawnTo ='),end=source.indexOf('  /** 装"本地转写"',start)
+ let child;const logs=[]
+ const run=runInNewContext(source.slice(start,end)+'\nspawnTo',{stateDir:'/fixture',uvEnv:()=>({}),appendInstall:s=>logs.push(s),ASR_INSTALL_TIMEOUT_EXIT_CODE:124,setTimeout,clearTimeout,spawn:()=>{child=new EventEmitter();child.stdout=new EventEmitter();child.stderr=new EventEmitter();return child}})
+ let settled=false;const task=run('uv',['pip','install']).then(code=>{settled=true;return code})
+ child.emit('error',Error('child launch failed'));await new Promise(r=>setImmediate(r));assert.equal(settled,false)
+ child.stderr.emit('data',Buffer.from('last diagnostic\n'));child.emit('close',0,null)
+ assert.equal(await task,1);assert.match(logs.join(''),/last diagnostic\n\n--- exit 1 ---/)
+ const killed=run('uv',['pip','install']);child.emit('close',null,'SIGTERM');assert.equal(await killed,1);assert.match(logs.join(''),/SIGTERM/)
+})
