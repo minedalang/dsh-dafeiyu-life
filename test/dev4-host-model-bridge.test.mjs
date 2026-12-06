@@ -81,3 +81,35 @@ test('宿主模型明确不支持图片时提前拒绝，未声明能力时交�
  await runHostModelText({llm,custom:{provider:'gpt',model:'unknown'},images,prompt:'hi'})
  assert.equal(llm.requests.length,1)
 })
+
+test('宿主验证凭证独立于 Headless、精确档位、重启回读及来源配置变更',async()=>{
+ const {createHostModelVerification,hostSourceFingerprint}=await import('../lib/host-model-verification.mjs')
+ const {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync}=await import('node:fs');const {tmpdir}=await import('node:os');const {join}=await import('node:path')
+ const home=mkdtempSync(join(tmpdir(),'host-proof-'));const stateDir=join(home,'state');let host={stream(){}},calls=0
+ const route={provider:'custom',model:'text',reasoningEffort:'high'}
+ const create=()=>createHostModelVerification({stateDir,getHost:()=>host,fingerprint:r=>hostSourceFingerprint(home,r)})
+ const source=join(home,'profiles','desktop','cordis.patch.yml');mkdirSync(join(home,'profiles','desktop'),{recursive:true})
+ const config=endpoint=>`- id: llm-pi-ai\n  config:\n    providers:\n      custom:\n        api: openai-completions\n        baseURL: ${endpoint}\n        models: [{id: text}]\n`
+ try{
+  writeFileSync(source,config('https://model.invalid'))
+  const proof=create();assert.equal(proof.has(route),false)
+  await assert.rejects(proof.verify(route,async()=>{throw Error('provider failure')}),/provider failure/);assert.equal(proof.has(route),false)
+  await proof.verify(route,async(actualHost,actualRoute)=>{assert.equal(actualHost,host);assert.deepEqual(actualRoute,route);calls++})
+  assert.equal(calls,1);assert.equal(create().has(route),true);assert.equal(create().has({...route,reasoningEffort:'low'}),false)
+  writeFileSync(source,config('https://model.invalid')+'- id: dsh-dafeiyu-life\n  config: {masterEnabled: true}\n');assert.equal(create().has(route),true)
+  assert.equal(readFileSync(join(stateDir,'host-model-verified-v1.json'),'utf8').includes('https://'),false)
+  mkdirSync(join(home,'profiles','headless'),{recursive:true});writeFileSync(join(home,'profiles','headless','cordis.patch.yml'),'unrelated');assert.equal(create().has(route),true)
+  await assert.rejects(proof.verify(route,async()=>{writeFileSync(source,config('https://changed.invalid'))}),/发生变化/);assert.equal(create().has(route),false)
+  await proof.verify(route,async()=>{});assert.equal(create().has(route),true)
+  await assert.rejects(proof.verify(route,async()=>{host={stream(){}}}),/发生变化/)
+  host=null;assert.equal(create().has(route),false)
+ }finally{rmSync(home,{recursive:true,force:true})}
+})
+
+test('来源配置不可读时允许真实宿主验证，但不冒充跨重启凭证',async()=>{
+ const {createHostModelVerification}=await import('../lib/host-model-verification.mjs')
+ const {mkdtempSync,existsSync,rmSync}=await import('node:fs');const {tmpdir}=await import('node:os');const {join}=await import('node:path')
+ const dir=mkdtempSync(join(tmpdir(),'host-opaque-'));let host={stream(){}},fingerprint='';const route={provider:'native',model:'text'}
+ const create=()=>createHostModelVerification({stateDir:dir,getHost:()=>host,fingerprint:()=>fingerprint})
+ try{const proof=create();const result=await proof.verify(route,async()=>{});assert.equal(result.proofScope,'current-service');assert.equal(proof.has(route),true);assert.equal(create().has(route),false);assert.equal(existsSync(join(dir,'host-model-verified-v1.json')),false);fingerprint='known-source';assert.equal(proof.has(route),false);await proof.verify(route,async()=>{});assert.equal(create().has(route),true)}finally{rmSync(dir,{recursive:true,force:true})}
+})

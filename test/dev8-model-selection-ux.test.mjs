@@ -27,7 +27,7 @@ class FakeElement {
   trigger(name){this.events.get(name)?.()}
   getAttribute(){return null}
 }
-function ui(wizardMounted=''){
+function ui(wizardMounted='',native=true){
   const elements=new Map(), $=id=>{if(!elements.has(id))elements.set(id,new FakeElement());return elements.get(id)}
   const modelDefs=[
     ['video','videoModelProvider','videoModelId','videoReasoningEffort'],
@@ -45,7 +45,7 @@ function ui(wizardMounted=''){
   const snippet=js.slice(js.indexOf('  const modelRouteControls='),js.indexOf('  const loadInteractionContextUsage='))
   let feedback=''
   const controls=runInNewContext(`(()=>{${snippet}\nreturn {renderModelDropdowns,updateRouteDescription,previewDefaultModelChange,refreshWizardVerifiedChoices,effectiveModelForm,backgroundState,refreshModelRouteStatus,overviewJobs,overviewJobState,overviewProbes,probeKey,setVisionState:(value)=>{llamaVisionState=value}}})()`,{
-    modelDefs,wizardMounted,llamaVisionState:null,hostModelAvailable:true,wizardReflectionFollowsDefault:true,headlessProviders:catalog,headlessCurrentCatalog:catalog,headlessDefaultModel:{provider:'claude',model:'sonnet'},mobileViewOnly:false,
+    modelDefs,wizardMounted,llamaVisionState:null,hostModelAvailable:native,wizardReflectionFollowsDefault:true,headlessProviders:catalog,hostVerifiedRoutes:[{provider:'claude',model:'haiku',reasoningEffort:''},{provider:'claude',model:'haiku',reasoningEffort:'high'}],headlessCurrentCatalog:catalog,headlessDefaultModel:{provider:'claude',model:'sonnet'},mobileViewOnly:false,
     $,
     window:{addEventListener:()=>{}}, // The model-page scope now includes the Whisper install poll cleanup.
     document:{createElement:()=>new FakeElement()},
@@ -169,10 +169,10 @@ test('文字模型引导继续验证第二个 Provider 后保留待保存默认�
  });
  test('总览投影已保存路线，不把新草稿或未测宿主作为已就绪',()=>{
  const {$,controls}=ui();controls.renderModelDropdowns({pluginDefaultModelProvider:'claude',pluginDefaultModelId:'haiku',visionEnabled:false});controls.refreshModelRouteStatus();
- assert.equal($('model-ready-video-badge').dataset.tone,'good');assert.equal($('model-ready-host-badge').dataset.tone,'pending');
+ assert.equal($('model-ready-video-badge').dataset.tone,'pending');assert.match($('model-ready-video-badge').textContent,/宿主文字待测试/);assert.equal($('model-ready-host-badge').dataset.tone,'pending');
  assert.equal($('model-ready-vision-badge').dataset.tone,'off');
  $('models-default-model').value='sonnet';$('models-default-model').trigger('change');
- assert.equal($('model-ready-video-badge').dataset.tone,'good');assert.match($('model-ready-note').textContent,/未保存/);
+ assert.equal($('model-ready-video-badge').dataset.tone,'pending');assert.match($('model-ready-note').textContent,/未保存/);
  const part=html.slice(html.indexOf('id="model-readiness-overview"'),html.indexOf('id="wizard-default-model-panel"'));assert.equal((part.match(/<button/g)||[]).length,1);assert.match(part,/id="model-ready-test-all"/);assert.doesNotMatch(part,/data-model-dialog-open|data-open-tab/);
  });
 
@@ -181,7 +181,7 @@ test('文字模型引导继续验证第二个 Provider 后保留待保存默认�
  const end=server.indexOf('      // ⭐ 范围钳制',start);assert.ok(start>=0&&end>start);
  const body=server.slice(start,end);
  const cfg={pluginDefaultModelProvider:'claude',pluginDefaultModelId:'old'};
- const execute=(patch,platform=true)=>{const checked=[];const result=runInNewContext(`(()=>{${body}\nreturn 'saved'})()`,{cfg,patch,sessionIntegration:{getCapabilities:()=>({platform})},headlessSelection:(_task,c=cfg)=>({provider:c.videoModelProvider||c.pluginDefaultModelProvider,model:c.videoModelId||c.pluginDefaultModelId}),headlessSync:{assertReady:route=>{checked.push(route.model);if(route.model!=='haiku')throw Error('未验证')}},res:{},sendJson:(_res,status,data)=>({status,error:data.error})});return {result,checked}};
+ const execute=(patch,platform=true)=>{const checked=[];const result=runInNewContext(`(()=>{${body}\nreturn 'saved'})()`,{cfg,patch,hostModel:()=>null,sessionIntegration:{getCapabilities:()=>({platform})},headlessSelection:(_task,c=cfg)=>({provider:c.videoModelProvider||c.pluginDefaultModelProvider,model:c.videoModelId||c.pluginDefaultModelId}),headlessSync:{assertReady:route=>{checked.push(route.model);if(route.model!=='haiku')throw Error('未验证')}},res:{},sendJson:(_res,status,data)=>({status,error:data.error})});return {result,checked}};
  assert.equal(execute({interactionModelId:'other'}).result,'saved');
  assert.equal(execute({pluginDefaultModelId:'old'}).checked.length,0);
  assert.equal(execute({pluginDefaultModelId:'sonnet'}).result.status,400);
@@ -189,15 +189,15 @@ test('文字模型引导继续验证第二个 Provider 后保留待保存默认�
  assert.equal(execute({pluginDefaultModelId:'sonnet'},false).result,'saved');
  });
 
- test('一键测试按实际 Provider、模型和调用路线去重，宿主与独立后台不可混为一次',()=>{
+ test('宿主一键测试不重复启动独立后台记忆验证，旧宿主仍保留后台验证',()=>{
  const {$,controls,catalog}=ui();controls.renderModelDropdowns({pluginDefaultModelProvider:'claude',pluginDefaultModelId:'haiku',interactionModelProvider:'claude',interactionModelId:'sonnet',mainSessionMemorySemanticEnabled:true,mainSessionMemoryModelProvider:'claude',mainSessionMemoryModelId:'haiku'});
  const jobs=controls.overviewJobs();assert.equal(jobs.length,3);
- const host=jobs.find(j=>j.route==='host'&&j.pair.model==='haiku');assert.ok(host.tasks.includes('memory'));assert.ok(host.tasks.includes('reflection'));
+ const host=jobs.find(j=>j.route==='host'&&j.pair.model==='haiku'&&j.tasks.includes('reflection'));assert.ok(host);const memory=jobs.find(j=>j.tasks.includes('memory'));assert.equal(memory.task,'memory');assert.notEqual(memory.key,host.key);
  const other=jobs.find(j=>j.route==='host'&&j.pair.model==='sonnet');assert.ok(other.tasks.includes('behaviorDecision'));assert.ok(other.tasks.includes('interaction'));
- const back=jobs.find(j=>j.route==='headless');assert.equal(back.pair.model,'haiku');assert.equal(controls.overviewJobState(back),'ok');
+ assert.equal(jobs.some(j=>j.route==='headless'),false);
  controls.overviewProbes.set(host.key,'ok');assert.equal(controls.overviewJobState(host),'ok');assert.equal(controls.overviewJobState(other),'unknown');
- controls.overviewProbes.set(back.key,'failed');assert.equal(controls.overviewJobState(back),'failed');
- catalog[0].verifiedModels=[];catalog[0].modelDetails=[{id:'haiku',headless:null,routeSynced:false}];assert.equal(controls.overviewJobState(back),'missing');
+ const legacy=ui('',false);legacy.controls.renderModelDropdowns({pluginDefaultModelProvider:'claude',pluginDefaultModelId:'haiku',mainSessionMemorySemanticEnabled:true});
+ const back=legacy.controls.overviewJobs().find(j=>j.route==='headless');assert.ok(back.tasks.includes('memory'));assert.equal(legacy.controls.overviewJobState(back),'ok');
  $('models-default-model').value='sonnet';$('models-default-model').trigger('change');assert.equal(controls.overviewJobs().length,3);
  });
  test('已启用的内置视觉重启后没有进程内验收记录，资源齐全仍然就绪；缺文件不能显示就绪',()=>{

@@ -1,0 +1,158 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
+import {createLifeAgentEvents} from '../lib/life-agent-events.mjs'
+import {createUniversalLifeEpisodes} from '../lib/life-universal-episodes.mjs'
+import {createLifeCapabilities} from '../lib/life-capabilities.mjs'
+import {openLifeHomeEpisode} from '../lib/life-home-feed-evidence.mjs'
+import {createAutonomousPlanner,plannerActionMenu} from '../lib/autonomous-planner.mjs'
+import {discussionAccountTag} from '../lib/video-discussion-diagnostics.mjs'
+import {buildLifeTimeline} from '../lib/life-timeline.mjs'
+import {continuationMenu} from '../lib/life-continuation.mjs'
+const T=new Date(2026,11,6,12).getTime(), BV='BV1abcde1234', OTHER='BV1abcde1235', READ='a'.repeat(24)
+const cred={dedeuserid:'1234567',sessdata:'home-episode-fixture'}, scope=discussionAccountTag(cred)
+const config=()=>({masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',homeRecommendationsEnabled:true,visionEnabled:true,
+ autonomousPlannerDailyLimit:24,autonomousPlannerMinutes:5,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24,interactionRepliesEnabled:false,autoComment:false,autoVideoLike:false})
+const candidates={ok:true,verified:true,videos:[{bvid:BV,title:'真实首页候选甲'},{bvid:OTHER,title:'真实首页候选乙'}]}
+const validVisual={ok:true,action:'watch',bvid:BV,viewDepth:'standard',info:{bvid:BV,title:'真实视频',duration:120},
+ visual:{ok:true,bvid:BV,status:'analyzed',times:[5,10],description:'实际观察到画面',sampling:{review_candidates_seconds:[5,10],sprite_bytes:4000}},
+ videoEvidence:{bvid:BV,verifiedContent:true,sources:[{kind:'preview_frames',status:'sampled',timePointsMs:[5000,10000]},
+ {kind:'preview_visual_analysis',status:'analyzed',timePointsMs:[5000,10000]}]},
+ perceptionHandoff:{video:{source:'low-resolution-preview',frameCount:2,frameTimesMs:[5000,10000],modelDescription:'真实场景变化'}}}
+const temp=async run=>{const dir=mkdtempSync(join(tmpdir(),'life-host-home-'));try{await run(dir)}finally{rmSync(dir,{recursive:true,force:true})}}
+function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=candidates,changeDuringRead=false,visual=validVisual,selectionMode='ok',native=false,homeEnabled=true,primary='browse_home',searchChoice='search'}={}){
+ const cfg={...config(),homeRecommendationsEnabled:homeEnabled},calls=[],prompts=[];let current=true,modelCalls=0,accountGeneration=0
+ const store=createLifeOpportunities({stateDir:dir,getCredential:()=>cred,now:()=>T})
+ const events=createLifeAgentEvents({stateDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const episodes=createUniversalLifeEpisodes({stateDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const capabilities=createLifeCapabilities([{id:'bilibili.video-explore',risk:'delegated-existing-permissions',description:'探索公开首页',available:()=>({ok:true}),execute:opts=>{
+   assert.equal(opts.entryMode,'home')
+   return openLifeHomeEpisode({readId:READ,isCurrent:()=>current,read:async()=>{calls.push('home');if(changeDuringRead)current=false;return proof},begin:(id,p)=>store.beginHomeDiscovery(id,p,scope)})
+ }}])
+ const planner=createAutonomousPlanner({dataDir:dir,now:()=>T,getConfig:()=>cfg,getTodos:()=>[],getLifeAccountTag:()=>scope,getLifeAccountGeneration:()=>accountGeneration,
+  getLifeEvents:()=>events.peek(),offerLifeWake:x=>events.offer(x),settleLifeEvents:(...a)=>events.settle(...a),getLifeEventStatus:()=>events.status(),recordVideoStart:()=>events.recordVideoStart(),
+  hasNativeVideoExploration:()=>native,getLifeCapabilities:()=>capabilities.list(),getLifeCapabilityReadiness:()=>capabilities.inspect(),runLifeCapability:(...a)=>capabilities.run(...a),
+  getLifeIntentions:()=>store.continuations(),getActiveLifeIntentionReservations:()=>store.intentions({includeClosed:true,limit:20}),getLifeEpisodeSourceState:ref=>episodes.sourceState(ref),onEpisodeAction:p=>episodes.record(p),
+  completeLifeExploration:(...a)=>store.completeExploration(...a),failLifeExploration:(...a)=>store.failExplorationRead(...a),pauseLifeExploration:(...a)=>store.pauseExploration(...a),abandonLifeExploration:(...a)=>store.abandonExploration(...a),
+  executeOpportunityRead:async bvid=>{calls.push('metadata');return {ok:true,bvid,title:'实际核验标题'}},canLifeObserveVideo:()=>true,
+  recordLifeVideoSelection:async args=>{calls.push('selection');assert.equal(args.bvid,BV);assert.equal(args.title,'实际核验标题');assert.equal(args.scope,scope);assert.equal(args.isCurrent(),true);if(selectionMode==='revoked')accountGeneration++;if(selectionMode==='error')throw Error('ledger unavailable');return {ok:selectionMode==='ok'}},
+  executeLifeVideoObservation:async args=>{calls.push('visual');assert.equal(args.bvid,BV);assert.equal(args.isCurrent(),true);return visual},
+  recordLifeVideoVisual:(...a)=>store.recordVideoVisual(...a),hasVerifiedLifeVideoVisual:(...a)=>store.hasVerifiedVideoVisual(...a),
+  canLifeSearchPublicTopic:()=>native,publicTopicAvailable:(...a)=>store.publicTopicAvailable(...a),beginLifePublicTopic:(...a)=>store.beginPublicTopicExploration(...a),
+  executeLifePublicTopicSearch:async(topic,tag,generation,isCurrent)=>{assert.equal(tag,scope);assert.equal(isCurrent(),true);calls.push('search');return {ok:true,topic,videos:candidates.videos}},
+  invokeModel:async prompt=>{prompts.push(prompt);const n=modelCalls++;if(n===0)return JSON.stringify(primary==='search_public_topic'?{action:primary}:{action:primary,reason:'想随便看看',...(primary==='use_capability'?{capability:'bilibili.video-explore'}:{})});
+    if(primary==='search_public_topic'&&n===1)return JSON.stringify(searchChoice==='stop'?{action:'stop'}:{action:'search',topic:'天文科普'});
+    const action=choices[n-(primary==='search_public_topic'?2:1)]||'stop',id=store.continuations()[0]?.id
+    return JSON.stringify(action==='stop'?{action,stopReasonCode:'rest'}:{action,id,bvid:BV,...(action==='observe_video'?{viewDepth:'standard'}:{})})},
+  executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
+ return {store,episodes,events,planner,calls,prompts,cfg,get modelCalls(){return modelCalls}}
+}
+test('host homepage candidate receipt is not a picked or visual receipt; exact replay and account scope are preserved',()=>temp(async dir=>{
+ const r=rig(dir),s=r.store
+ assert.equal(s.beginHomeDiscovery(READ,{...candidates,verified:false},scope).ok,false)
+ assert.equal(s.beginHomeDiscovery(READ,candidates,'b'.repeat(16)).ok,false)
+ assert.equal(s.beginHomeDiscovery(READ,candidates).ok,false)
+ assert.equal(s.beginHomeDiscovery(READ,{...candidates,videos:[]},scope).ok,false)
+ const opened=s.beginHomeDiscovery(READ,candidates,scope),row=s.continuations()[0]
+ assert.equal(opened.receipt,'verified-home-candidates');assert.equal(row.selectedBvid,'');assert.deepEqual(row.visitedBvids,[])
+ assert.equal(row.episodeSteps,1);assert.deepEqual(row.observedVideoBvids,[]);assert.equal(s.hasVerifiedVideoVisual(BV,scope),false)
+ assert.equal(s.beginHomeDiscovery(READ,candidates,scope).created,false)
+ assert.equal(continuationMenu(row,{at:T,writeActions:['comment_video']}).some(x=>x.action==='comment_video'),false)
+}))
+test('normal autonomous tick uses original Life decisions for home -> metadata -> visual -> voluntary stop',()=>temp(async dir=>{
+ const r=rig(dir),result=await r.planner.tick()
+ assert.equal(result.action,'browse_home');assert.equal(result.result,'verified-home-candidates')
+ assert.deepEqual(r.calls,['home','metadata','selection','visual']);assert.equal(r.modelCalls,4)
+ assert.equal(r.events.status().videoStartsToday,1);assert.equal(r.events.status().recentVideoRounds.length,0)
+ assert.equal(r.store.hasVerifiedVideoVisual(BV,scope),true)
+ assert.equal(r.store.hasVerifiedVideoVisual(OTHER,scope),false)
+ assert.ok(r.store.timelineEvidence({days:3}).some(x=>x.action==='observe-video'&&x.frameCount===2))
+ assert.equal(r.episodes.list({includeClosed:true})[0].history.some(x=>x.action==='browse_home'),true)
+ assert.match(result.continuation.reason,/^fish-chose-rest/)
+}))
+test('Life can stop after homepage discovery without selecting or observing any video',()=>temp(async dir=>{
+ const r=rig(dir,{choices:['stop']}),result=await r.planner.tick()
+ assert.equal(result.result,'verified-home-candidates');assert.deepEqual(r.calls,['home'])
+ assert.equal(r.modelCalls,2);assert.equal(r.store.hasVerifiedVideoVisual(BV,scope),false)
+ assert.equal(r.store.intentions({includeClosed:true})[0].selectedBvid,'')
+}))
+test('successful empty home feed consumes original launch budget without inventing an episode or subprocess',()=>temp(async dir=>{
+ const r=rig(dir,{proof:{ok:true,verified:true,videos:[]}}),result=await r.planner.tick()
+ assert.equal(result.result,'verified-home-empty');assert.deepEqual(r.calls,['home']);assert.equal(r.modelCalls,1)
+ assert.equal(r.events.status().videoStartsToday,1);assert.equal(r.events.status().recentVideoRounds.length,0)
+ assert.equal(r.store.intentions({includeClosed:true}).length,0)
+}))
+test('failed feed and revoked scope create no episode, no visual request and no fake launch',()=>temp(async dir=>{
+ for(const opts of [{proof:{ok:false,videos:candidates.videos}},{changeDuringRead:true}]){
+  const d=mkdtempSync(join(dir,'scenario-')),r=rig(d,opts),result=await r.planner.tick()
+  assert.equal(result.result,'capability-not-started');assert.deepEqual(r.calls,['home'])
+  assert.equal(r.events.status().videoStartsToday,0);assert.equal(r.store.intentions({includeClosed:true}).length,0)
+ }
+}))
+test('incomplete visual observation remains unverified without a same-round automatic retry',()=>temp(async dir=>{
+ const r=rig(dir,{visual:{ok:true,bvid:BV,visual:{status:'model_unavailable'}}}),result=await r.planner.tick()
+ assert.equal(result.result,'verified-home-candidates');assert.deepEqual(r.calls,['home','metadata','selection','visual'])
+ assert.equal(r.store.hasVerifiedVideoVisual(BV,scope),false)
+ assert.equal(r.store.timelineEvidence({days:3}).some(x=>x.action==='observe-video'),false)
+}))
+
+test('homepage candidates and empty receipts remain discovery, not a watched-video timeline card',()=>{
+ for(const result of ['verified-home-candidates','verified-home-empty']){
+  const rows=buildLifeTimeline({now:T,lifeDecisions:[{at:T,mode:'active',action:'browse_home',result}]})
+  assert.equal(rows.length,1);assert.match(rows[0].title,/逛了首页/);assert.equal(rows[0].bvid,undefined);assert.notEqual(rows[0].type,'video')
+ }
+})
+
+
+test('manual native homepage uses the same candidate ledger and schedules continuation without forcing a model or a view',()=>temp(async dir=>{
+ const r=rig(dir),result=await r.planner.startManualHome()
+ assert.equal(result.started,true);assert.equal(result.homeStatus,'candidates');assert.equal(result.continuationQueued,true)
+ assert.deepEqual(r.calls,['home']);assert.equal(r.modelCalls,0);assert.equal(r.events.status().videoStartsToday,1)
+ assert.equal(r.store.continuations()[0].selectedBvid,'');assert.equal(r.store.hasVerifiedVideoVisual(BV,scope),false)
+ assert.equal(r.events.peek().some(e=>e.kind==='exploration-ready'),true)
+}))
+test('manual native home empty or revoked remains distinct from successful viewing',()=>temp(async dir=>{
+ for(const opts of [{proof:{ok:true,verified:true,videos:[]}},{changeDuringRead:true}]){
+  const d=mkdtempSync(join(dir,'manual-')),r=rig(d,opts),result=await r.planner.startManualHome()
+  assert.equal(result.started,!opts.changeDuringRead);assert.equal(r.store.intentions({includeClosed:true}).length,0);assert.equal(r.modelCalls,0)
+  assert.equal(r.events.status().videoStartsToday,opts.changeDuringRead?0:1)
+ }
+}))
+
+
+test('metadata alone does not create an original selection ledger entry',()=>temp(async dir=>{
+ const r=rig(dir,{choices:['inspect_exploration','stop']});await r.planner.tick()
+ assert.deepEqual(r.calls,['home','metadata']);assert.equal(r.store.hasVerifiedVideoVisual(BV,scope),false)
+}))
+test('local selection ledger failure does not turn an authorized public observation into a refusal',()=>temp(async dir=>{
+ const r=rig(dir,{selectionMode:'error'});await r.planner.tick()
+ assert.deepEqual(r.calls,['home','metadata','selection','visual']);assert.equal(r.store.hasVerifiedVideoVisual(BV,scope),true)
+}))
+test('selection callback account generation change prevents old-scope visual read',()=>temp(async dir=>{
+ const r=rig(dir,{selectionMode:'revoked'});await r.planner.tick()
+ assert.deepEqual(r.calls,['home','metadata','selection']);assert.equal(r.store.hasVerifiedVideoVisual(BV,scope),false)
+}))
+
+
+test('native capability menu preserves direct home and public search; no legacy delegation',()=>{
+ const args={videoEligible:true,homeEnabled:true,publicSearchAvailable:true,lifeEvents:[{id:'wake',kind:'quiet-window'}],lifeSkills:[{id:'bilibili.video-explore'}]};
+ const native=plannerActionMenu({...args,nativeVideoExploration:true});
+ assert.equal(native.some(x=>x.action==='use_capability'),false);assert.ok(native.some(x=>x.action==='browse_home'));assert.ok(native.some(x=>x.action==='search_public_topic'));
+ assert.ok(plannerActionMenu(args).some(x=>x.action==='use_capability'));
+})
+test('manual mixed native exploration can choose public search when home is disabled and continue observing',()=>temp(async dir=>{
+ const r=rig(dir,{native:true,homeEnabled:false,primary:'search_public_topic'});const result=await r.planner.startManualVideo();
+ assert.equal(result.started,true,JSON.stringify(result));assert.equal(result.result,'verified-search-results');
+ assert.deepEqual(r.calls,['search','metadata','selection','visual']);assert.equal(r.events.status().videoStartsToday,1);assert.equal(r.store.hasVerifiedVideoVisual(BV,scope),true);
+}))
+test('manual mixed native search can voluntarily stop without searching or consuming video start',()=>temp(async dir=>{
+ const r=rig(dir,{native:true,homeEnabled:false,primary:'search_public_topic',searchChoice:'stop'});const result=await r.planner.startManualVideo();
+ assert.equal(result.started,false);assert.equal(result.result,'public-search-voluntary-stop');assert.deepEqual(r.calls,[]);assert.equal(r.events.status().videoStartsToday,0);
+}))
+test('native stale generic delegation does not launch legacy video',()=>temp(async dir=>{
+ const r=rig(dir,{native:true,primary:'use_capability'});const result=await r.planner.tick();
+ assert.equal(result.result,'invalid-decision');assert.deepEqual(r.calls,[]);assert.equal(r.events.status().videoStartsToday,0);
+}))

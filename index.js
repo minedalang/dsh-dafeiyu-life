@@ -1,3 +1,4 @@
+import {createHostModelVerification,hostSourceFingerprint} from './lib/host-model-verification.mjs'
 import {registerGoNativeManagement} from './lib/go-native-management.mjs'
 import {boundedJson,boundedTranscript,boundedText} from './lib/context-budget.mjs'
 import {resolveQuotaPresetPatch} from './lib/quota-preset.mjs'
@@ -135,7 +136,7 @@ import {normalizeAsrMirrors,installAsrPythonPackages,ASR_INSTALL_TIMEOUT_EXIT_CO
 import {readLifePlannerDiagnostics} from './lib/life-planner-status.mjs'
 import { projectLifeIntegrationStatus,projectLifeWorldEvidence } from './lib/life-system-integration.mjs'
 import { createLifeAgentEvents } from './lib/life-agent-events.mjs'
-import {summarizeHomeFeedResult} from './lib/life-home-feed-evidence.mjs'
+import {summarizeHomeFeedResult,openLifeHomeEpisode} from './lib/life-home-feed-evidence.mjs'
 import {consumeVideoFunnel,videoFunnelReport} from './lib/video-round-funnel.mjs'
 import {quickMemoryState,quickSocialState,recommendFirstLifeSetup,quickMemoryPlan,quickSocialPlan} from './lib/quick-setup-options.mjs'
 import { createSocialDecisionOwnership } from './lib/social-decision-ownership.mjs'
@@ -852,7 +853,13 @@ export function apply(ctx, config) {
         (typeof llm?.listProviders==='function'&&
         providerIds(llm.listProviders()).includes(id))
     }})
-  const firstStart=createFirstStart({stateDir,credentialPath:join(stateDir,'bili_credential.json'),headlessSync,newInstall:!legacyInstallAtEntry})
+  const hostVerification=createHostModelVerification({stateDir,getHost:()=>hostLlmService(ctx),fingerprint:route=>hostSourceFingerprint(dirname(stateDir),route)})
+  const hostDefaultRoute=(c=cfg)=>resolveHostModelRoute(ctx.get('agentDefaultModel')?.currentSelection?.()||{},
+    {provider:c.pluginDefaultModelProvider,model:c.pluginDefaultModelId,reasoningEffort:c.pluginDefaultModelReasoningEffort})
+  const hostTaskRoute=(task,c=cfg)=>resolveHostModelRoute(ctx.get('agentDefaultModel')?.currentSelection?.()||{},
+    withDefaultModelEffort(c,task==='vision'?resolveVisionModelRoute(c,ctx.get('agentDefaultModel')?.currentSelection?.()||{}):configuredTaskModelRoute(c,task)))
+  const firstStart=createFirstStart({stateDir,credentialPath:join(stateDir,'bili_credential.json'),headlessSync,newInstall:!legacyInstallAtEntry,
+    hostVerification:()=>({available:!!hostLlmService(ctx),verified:!!hostLlmService(ctx)&&(()=>{try{return hostVerification.has(hostDefaultRoute())}catch{return false}})()})})
   /**
    * uv/pip 下载缓存默认固定在插件数据目录，允许用户安全迁移缓存；
    * uv 工具环境和下载的 Python 解释器只有在用户明确选择高级重建时才切换，
@@ -3733,9 +3740,9 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
 
   tool({
     name: 'bili_run',
-    description: '**立刻跑一轮**（不等窗口）：起一个 headless 会话，把 duty.md 交给它去刷、写报告。会执行已开启的自动行为；仅在主人当前对话明确要求立即刷一轮时调用并设 confirm=true。',
+    description: '**立刻提供一次视频探索机会**（不等窗口）：由 Life 自主选择首页、公开主题或休息，保留原授权与预算。仅在主人当前对话明确要求立即探索时调用并设 confirm=true。',
     parameters: {confirm:{type:'boolean',description:'主人明确要求立即运行时设 true'}},
-    async execute(args={}) { if(args?.confirm!==true)return {ok:false,blocked:true,needsConfirmation:true,error:'需要主人明确要求立即刷一轮；未启动。'}; const r = await runDuty('manual'); return { ok: true, ...r } },
+    async execute(args={}) { if(args?.confirm!==true)return {ok:false,blocked:true,needsConfirmation:true,error:'需要主人明确要求立即刷一轮；未启动。'}; const r = await (hostModel()?autonomousPlanner.startManualVideo():runDuty('manual')); return { ok: true, ...r } },
   })
 
   tool({
@@ -5133,6 +5140,9 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     }
   }
   const runDuty = async (why = 'window',entryMode = 'mixed') => {
+   // Native Life has explicit homepage/search choices. Never accidentally
+   // start the legacy whole-round CLI from a native execution path.
+   if(hostModel())return {started:false,why,reason:'adapter-unavailable'}
    if(instanceShutdown.isStopping())return {started:false,why,paused:true,reason:'instance-stopping'}
    const initialMode=getSessionIntegration()
    const currentVideoMode=()=>{const p=getSessionIntegration();return p.mode==='autonomous-life'&&p.revision===initialMode.revision&&automaticSession.current()}
@@ -5985,17 +5995,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // memory read, or ANY model-facing MCP tool; never write normal task telemetry.
   // Reject concurrent requests, not intentional sequential retries.
   let modelTestBusy = false
-  // A real host probe is intentionally separate from legacy CLI proof. It is
-  // valid for this service instance and the exact configured memory route only.
-  let hostMemoryProbe = null
+  // The explicit standalone memory route uses a separate, exact host proof.
   const currentHostMemoryRoute=()=>{
     const custom=configuredTaskModelRoute(cfg,'memory')
     if(!custom.provider||!custom.model)return null
     return resolveHostModelRoute(hostSelection(),withDefaultModelEffort(cfg,custom))
-  }
-  const hostMemoryProbeReady=()=>{
-    try{return Boolean(hostMemoryProbe&&hostMemoryProbe.llm===hostModel()&&
-      hostMemoryProbe.key===JSON.stringify(currentHostMemoryRoute()))}catch{return false}
   }
   let memeRulesUpdateNextAt = 0
 
@@ -6042,19 +6046,19 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     try {
       refreshCfg()
       const native = hostModel()
-      if(task==='memory')hostMemoryProbe=null
-      if (native && task!=='video' && task!=='vision') {
-        const custom=configuredTaskModelRoute(cfg,task)
+      if (native) {
+        const custom=task==='vision'?resolveVisionModelRoute(cfg,hostSelection()||{}):configuredTaskModelRoute(cfg,task)
         const route=resolveHostModelRoute(hostSelection(),withDefaultModelEffort(cfg,custom))
-        const answer=await hostText(native,'这是一个只读模型连接自检。不要调用任何工具，不要讲解，只回复：DAFEIYU_MODEL_TEST_OK',route,500,45_000,{standalone:task==='memory'&&localMemoryReady()&&!platformReady()})
-        if(!answer.includes('DAFEIYU_MODEL_TEST_OK'))throw Error('模型已响应，但没有返回预期连接标记')
+        await hostVerification.verify(route,async(llm,actual)=>{
+          const answer=await hostText(llm,'这是一个只读模型连接自检。不要调用任何工具，不要讲解，只回复：DAFEIYU_MODEL_TEST_OK',actual,500,45_000,{standalone:task==='memory'&&localMemoryReady()&&!platformReady()})
+          if(!answer.includes('DAFEIYU_MODEL_TEST_OK'))throw Error('模型已响应，但没有返回预期连接标记')
+        })
         if(task==='memory'){
           refreshCfg()
           if(native!==hostModel()||JSON.stringify(route)!==JSON.stringify(currentHostMemoryRoute()))throw Error('记忆模型配置在验证期间发生变化，请重新测试')
-          hostMemoryProbe={llm:native,key:JSON.stringify(route)}
         }
         return {ok:true,task,routeKind:'host',provider:route.provider,model:route.model,elapsedMs:Date.now()-started,checkedAt:new Date().toISOString(),reasoningEffort:route.reasoningEffort||'',
-          note:'已通过 DSH 当前宿主注册的 Provider 实际调用；未挂载任何工具'}
+          note:task==='vision'?'已通过 DSH 宿主远程视觉路由验证文字连接；图片理解仍需原图验收':'已通过 DSH 当前宿主注册的 Provider 实际调用；未挂载任何工具'}
       }
       const dsh=resolveDsh()
       if(dsh.missing)throw Error('DSH 命令不可用：'+String(dsh.hint||''))
@@ -6105,7 +6109,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   const modelInvocationJournal=createModelInvocationJournal({dataDir:stateDir,getAccountTag:trustedLifeAccountTag})
   function standaloneMemoryModelReady(){
     if(!localMemoryReady()||platformReady()||cfg.mainSessionMemorySemanticEnabled!==true)return false
-    if(hostMemoryProbeReady())return true
+    if(hostModel()&&(()=>{try{return hostVerification.has(currentHostMemoryRoute())}catch{return false}})())return true
     // Keep old verified installations working while the other CLI-dependent
     // tasks and the durable host verification migration are not yet retired.
     try{headlessSync.assertReady(headlessSelection('memory'));return Boolean((cfg.mainSessionMemoryModelProvider||cfg.pluginDefaultModelProvider)&&(cfg.mainSessionMemoryModelId||cfg.pluginDefaultModelId))}catch{return false}
@@ -8346,10 +8350,31 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // never chooses write tools, and never treats the model's words as memory evidence.
   // Dev.4: this inbox stores only account-scoped anonymous wake signals, never life memories.
   lifeAgentEvents=createLifeAgentEvents({stateDir,getAccountTag:trustedLifeAccountTag})
+  const readLifeHome=async(expectedScope,isCurrent=()=>true)=>readActionContext.run({source:'life-planner'},async()=>{
+      refreshCfg()
+      if(!isCurrent()||cfg.homeRecommendationsEnabled!==true||!lifeOpportunityAccountReady()||
+        trustedLifeAccountTag()!==expectedScope)return {ok:false}
+      let data
+      try{data=parseMaybeJson(await call('bili_home_recommendations',{},{isCurrent}))}catch{return {ok:false}}
+      refreshCfg()
+      if(!isCurrent()||!lifeOpportunityAccountReady()||trustedLifeAccountTag()!==expectedScope||cfg.homeRecommendationsEnabled!==true||
+        data?.ok!==true||!Array.isArray(data.videos))return {ok:false}
+      // Only Bilibili-supplied public video identifiers and bounded titles.
+      const seen=new Set(),videos=[]
+      for(const row of data.videos.slice(0,12)){
+        const bvid=String(row?.bvid||''),title=String(row?.title||'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,85)
+        if(!/^BV[0-9A-Za-z]{10}$/.test(bvid)||!title||seen.has(bvid))continue
+        seen.add(bvid);videos.push({bvid,title});if(videos.length>=5)break
+      }
+      const accountUid=String(dmCred(stateDir)?.dedeuserid||'')
+      if(/^[1-9]\d{0,18}$/.test(accountUid))
+        try{lifeSharedBiliLinks.offerVerifiedPublicVideos({accountUid,origin:'home-discovery',videos})}catch{}
+      return {ok:true,verified:true,videos}
+    })
   // The video executor is a platform capability; it does not become a second life mind.
   const lifeCapabilities=createLifeCapabilities([{
     id:'bilibili.video-explore',risk:'delegated-existing-permissions',
-    description:'自主选择运行原 B站视频 Agent；原有点赞/评论/关注等权限与审计不变',
+    description:'自主探索 B站视频；宿主 Life 选择首页或公开主题，旧宿主兼容原视频入口',
     available:()=>{
       refreshCfg()
       if(!platformReady()||accountBinding.status().blocked||!trustedLifeAccountTag())return {ok:false,reason:'account-not-ready'}
@@ -8363,7 +8388,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(!lifeVideoGate(cfg,budget,Date.now()).eligible)return {ok:false,reason:'video-launch-cooldown'}
       return {ok:true}
     },
-    execute:async({entryMode='mixed',manualTrigger=false}={})=>{
+    execute:async({entryMode='mixed',manualTrigger=false,requireNative=false}={})=>{
       // The Life Planner has already made the single AI willingness choice
       // and validated this exact capability in its offered action menu. Do not
       // ask a second AI to approve the same activity. This layer performs only
@@ -8385,6 +8410,23 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const blocked=admission.blocked.find(x=>x.id==='bilibili.video-explore')
       if(blocked)return {started:false,reason:blocked.reason}
       if(trustedLifeAccountTag()!==scopeBefore)return {started:false,reason:'life-account-changed'}
+      // Home entry is now an ordinary Life read, followed by the original
+      // Episode model/tool loop. The manual button uses the same home entry.
+      // Mixed legacy rounds are unchanged.
+      const nativeHomeModel=hostModel()
+      if(requireNative&&!nativeHomeModel)return {started:false,reason:'adapter-unavailable'}
+      if(entryMode==='home'&&nativeHomeModel){
+        const generation=accountBinding.generation(),revision=getSessionIntegration().revision
+        const current=()=>{refreshCfg();return !instanceShutdown.isStopping()&&automaticSession.current()&&hostModel()===nativeHomeModel&&
+          getSessionIntegration().revision===revision&&platformReady()&&lifeOpportunityAccountReady()&&
+          trustedLifeAccountTag()===scopeBefore&&accountBinding.generation()===generation&&
+          cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&cfg.homeRecommendationsEnabled===true}
+        const release=lifeResourceScheduler.tryAcquire({lane:'exploration',resources:{video:1}})
+        if(!release)return {started:false,reason:'video-busy'}
+        try{return await openLifeHomeEpisode({isCurrent:current,read:()=>readLifeHome(scopeBefore,current),
+          begin:(id,proof)=>lifeOpportunities.beginHomeDiscovery(id,proof,scopeBefore),readId:randomBytes(12).toString('hex')})}
+        finally{release()}
+      }
       // Delegation is a technical execution of the already-approved Life
       // choice, not a second willingness decision or proof of watched media.
       if(manualTrigger===true)return {...await runDuty('manual-video-agent',entryMode==='home'?'home':'mixed'),
@@ -8869,6 +8911,18 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     })
     try{child.stdin.end(payload)}catch{try{child.kill()}catch{};finish({ok:false,status:'unconfirmed',attempted:true})}
   })
+  // Both an explicit Life watch choice and an approved Episode write use
+  // the original Python selection ledger, not a new interest/selection store.
+  // This local operation has no round auto-comment review or platform send.
+  const markLifeEpisodeSelected=async({bvid,title,scope,isCurrent=()=>true})=>{
+    const generation=accountBinding.generation()
+    const current=()=>automaticSession.current()&&isCurrent()===true&&trustedLifeAccountTag()===scope&&
+      accountBinding.generation()===generation&&!accountBinding.status().blocked
+    if(!current())return {ok:false}
+    const result=parseMaybeJson(await call('bili_ledger_mark',{bvid,title,up:'',status:'挑中'},
+      {isCurrent:current,beforeDispatch:current}))
+    return current()&&result?.ok===true?{ok:true,recorded:result.recorded_selection===true}:{ok:false}
+  }
   const lifeContinuationWrite=createLifeContinuationWriteExecutor({
     canStart:automaticSession.current,
     getConfig:()=>{refreshCfg();return cfg},getAccountTag:trustedLifeAccountTag,
@@ -8877,13 +8931,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     getIntention:id=>lifeOpportunities.continuations({limit:20}).find(x=>x.id===id),
     hasVerifiedVisual:(bvid,scope)=>lifeOpportunities.hasVerifiedVideoVisual(bvid,scope),
     getPublicEvidence:lifeContinuationEvidence,
-    markSelected:async({bvid,title,scope})=>{
-      if(trustedLifeAccountTag()!==scope)return {ok:false}
-      // Existing shared `seen.md` provenance: the Life model explicitly
-      // selected this verified video BEFORE requesting a public write.
-      const result=parseMaybeJson(await call('bili_ledger_mark',{bvid,title,up:'',status:'挑中'}))
-      return result?.ok===true?{ok:true}:{ok:false}
-    },runWriter:lifeContinuationPythonWrite,
+    markSelected:markLifeEpisodeSelected,runWriter:lifeContinuationPythonWrite,
     cancelBundleIntent:(proof,firstChild)=>lifeWillingness.receipt(proof,{status:'not-sent',
       kind:firstChild?registeredLifeWrite('episode',firstChild.action)?.kind||'':''}),
     prepareBundleIntent:async({sourceKey,actions},{scope,uid,isCurrent})=>{
@@ -8998,6 +9046,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   const autonomousPlanner=createAutonomousPlanner({
     automaticSession,
     shouldYieldContinuation:()=>lifeResourceScheduler.shouldYieldContinuation(),
+    hasNativeVideoExploration:()=>Boolean(hostModel()),
     beginDecisionTrace:({trigger,mode})=>lifeDecisionTrace.begin({trigger,mode}),
     dataDir:stateDir,getConfig:()=>{refreshCfg();return {...cfg,masterEnabled:cfg.masterEnabled===true&&platformReady()&&!accountBinding.status().blocked}},
     getTodos:(limit)=>ownerTodos.list({limit:500,includeClosed:false}).filter(x=>accountBinding.taskAllowed(x)&&READ_TODO_TYPES.has(x.type)&&(!x.dueAt||x.dueAt<=Date.now())).slice(0,limit),
@@ -9223,26 +9272,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     recordSharedBiliLinkFailure:(id,code,scope)=>recordSharedBiliLinkFailure(id,code,scope),
     recordSharedBiliLinkDeferral:(id,retryAt,scope,reason)=>recordSharedBiliLinkDeferral(id,retryAt,scope,reason),
     executeSharedDynamicWrite:params=>executeSharedDynamicWrite(params),
-    executeLifeHomeMore:async(expectedScope)=>readActionContext.run({source:'life-planner'},async()=>{
-      refreshCfg()
-      if(cfg.homeRecommendationsEnabled!==true||!lifeOpportunityAccountReady()||
-        trustedLifeAccountTag()!==expectedScope)return {ok:false}
-      let data
-      try{data=parseMaybeJson(await call('bili_home_recommendations',{}))}catch{return {ok:false}}
-      if(trustedLifeAccountTag()!==expectedScope||cfg.homeRecommendationsEnabled!==true||
-        data?.ok!==true||!Array.isArray(data.videos))return {ok:false}
-      // Only Bilibili-supplied public video identifiers and bounded titles.
-      const seen=new Set(),videos=[]
-      for(const row of data.videos.slice(0,12)){
-        const bvid=String(row?.bvid||''),title=String(row?.title||'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,85)
-        if(!/^BV[0-9A-Za-z]{10}$/.test(bvid)||!title||seen.has(bvid))continue
-        seen.add(bvid);videos.push({bvid,title});if(videos.length>=5)break
-      }
-      const accountUid=String(dmCred(stateDir)?.dedeuserid||'')
-      if(/^[1-9]\d{0,18}$/.test(accountUid))
-        try{lifeSharedBiliLinks.offerVerifiedPublicVideos({accountUid,origin:'home-discovery',videos})}catch{}
-      return {ok:true,verified:true,videos}
-    }),
+    executeLifeHomeMore:(expectedScope,isCurrent)=>readLifeHome(expectedScope,isCurrent),
     recordLifeHomeMore:(id,proof,scope)=>lifeOpportunities.browseHomeMore(id,proof,scope),
     executeVideoDiscussion:async(bvid,expectedScope)=>readActionContext.run({source:'life-planner'},async()=>{
       // The Bilibili adapter's public comment list is READ-ONLY. The result
@@ -9291,6 +9321,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
             previousVerifiedFocusWindows:focusWindow?previousVerifiedFocusWindows:undefined,
             lifeFocusAccountTag:accountTag,lifeGalleryGroupId:galleryGroupId,onGallerySaved,onVisualDiagnosticRaw,readCurrent:isCurrent})}).catch(()=>({ok:false,reason:'life-vision-resource-unavailable'}))
     },
+    recordLifeVideoSelection:markLifeEpisodeSelected,
     recordLifeVideoVisual:(id,proof,tag)=>lifeOpportunities.recordVideoVisual(id,proof,tag),
     hasVerifiedLifeVideoVisual:(bvid,tag)=>lifeOpportunities.hasVerifiedVideoVisual(bvid,tag),
     recheckWillingness:task=>dualContextAgency.assessReadExecution({task}),
@@ -9889,7 +9920,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     try{resolveReceiverBrowser();receiverBrowserInstall={phase:'ready',reason:null};return true}catch{}
     const result=await installManagedChromium({root:receiverBrowserRoot,python:venvPython(),onPhase:(phase,details={})=>{receiverBrowserInstall={phase,reason:null,...details}},run:(cmd,args,{env,onOutput}={})=>spawnTo(cmd,args,{env,sink:chunk=>{appendInstall(chunk);onOutput?.(chunk)},idleTimeoutMs:180000,totalTimeoutMs:900000})})
     receiverBrowserInstall={...receiverBrowserInstall,...result,phase:result.ok?'ready':'failed',reason:result.reason};appendInstall(result.ok?'\n专用 Chromium 已通过本地启动验证。\n':'\n实时接收浏览器未就绪：'+result.reason+'；主依赖不受影响，继续使用 HTTP。\n')
-    if(!result.ok)appendInstall('Chromium installation diagnostic: '+JSON.stringify({platform:process.platform,arch:process.arch,reason:result.reason,diagnostic:result.diagnostic,exitCode:result.exitCode,attempts:result.attempts})+'\n')
+    if(!result.ok)appendInstall('Chromium installation diagnostic: '+JSON.stringify({platform:process.platform,arch:process.arch,reason:result.reason,diagnostic:result.diagnostic,exitCode:result.exitCode,attempts:result.attempts,driverSource:result.driverSource,driverAttempts:result.driverAttempts})+'\n')
     if(result.ok)browserLoginManagement?.browserRuntimeReady()
     return result.ok
   }
@@ -10722,14 +10753,20 @@ logger:{warn:m=>log('社交意图：'+m)}
           if(id==='textModels'){
             // Reuse the host's live, fingerprint-checked verification receipts.
             // Never install a model or restore the old provider credentials.
-            if(next.visionEnabled===true&&next.visionMode==='independent_dsh'&&JSON.stringify(headlessSelection('vision',current))!==JSON.stringify(headlessSelection('vision',next)))throw Error('默认模型变化会影响现有视觉路线，请先单独完成图片验收')
+            if(next.visionEnabled===true&&next.visionMode==='independent_dsh'&&JSON.stringify(hostModel()?hostTaskRoute('vision',current):headlessSelection('vision',current))!==JSON.stringify(hostModel()?hostTaskRoute('vision',next):headlessSelection('vision',next)))throw Error('默认模型变化会影响现有视觉路线，请先单独完成图片验收')
+            if(hostModel()){
+              const check=resolve=>{const after=resolve(next);let before=null;try{before=resolve(current)}catch{};if(JSON.stringify(before)!==JSON.stringify(after))hostVerification.assertReady(after)}
+              check(hostDefaultRoute)
+              for(const task of ['video','memory','reflection','interaction','behaviorDecision','dailyDynamic','memeRules'])check(c=>hostTaskRoute(task,c))
+              return
+            }
             const defaultRoute=c=>({provider:c.pluginDefaultModelProvider,model:c.pluginDefaultModelId})
             if(JSON.stringify(defaultRoute(next))!==JSON.stringify(defaultRoute(current)))headlessSync.assertReady(defaultRoute(next))
             for(const task of ['main','memory','reflection','interaction','behaviorDecision','dailyDynamic','ownerDmAgent','memeRules']){
               const before=headlessSelection(task,current),after=headlessSelection(task,next)
               if(JSON.stringify(before)!==JSON.stringify(after))headlessSync.assertReady(after)
             }
-          }else if(id==='memory'&&patch.mainSessionMemorySemanticEnabled===true)headlessSync.assertReady(headlessSelection('memory',next))
+          }else if(id==='memory'&&patch.mainSessionMemorySemanticEnabled===true){if(hostModel())hostVerification.assertReady(hostTaskRoute('memory',next));else headlessSync.assertReady(headlessSelection('memory',next))}
           else if(id==='asr'){
             if(!ASR_MODELS.includes(next.asrModel))throw Error('备份 Whisper 型号不受支持')
             if(next.asrModel!==current.asrModel&&current.asrModelPath)throw Error('当前采用自定义 Whisper 路径，须在依赖页核验')
@@ -11951,12 +11988,13 @@ logger:{warn:m=>log('社交意图：'+m)}
           return sendJson(res,409,{ok:false,reason:'home-recommendations-disabled',error:'首页推荐读取未开启；为避免测试入口与实际探索模式不一致，本轮未启动'})
         if(!platformReady()||accountBinding.status().blocked||!trustedLifeAccountTag())
           return sendJson(res,409,{ok:false,error:'当前 B站账号或首次设置尚未通过核验'})
-        const result=await lifeCapabilities.run('bilibili.video-explore',{entryMode:'home',manualTrigger:true})
+        const result=await autonomousPlanner.startManualHome()
+        if(result?.started&&result.homeStatus)autonomousPlanner.ensureStarted()
         const started=result?.started===true
-        const reason=result?.reason||(result?.busy?'video-busy':result?.paused?'disabled':result?.blocked?'account-not-ready':started?'':'spawn-failed')
+        const reason=result?.reason||((result?.busy||result?.skipped==='busy'||result?.skipped==='planner-owner-alive')?'video-busy':result?.paused?'disabled':result?.blocked?'account-not-ready':started?'':'spawn-failed')
         return sendJson(res,started?200:409,{ok:started,diagnostic:true,started,source:'manual-video-agent',
-          reason,error:result?.error||'',
-          note:started?'已启动一轮真实视频 Agent；不强制视觉观察或发表评论。读取详情/字幕/评论不等于取得画面回执，评论成功也不证明视觉理解。所有外发仍经过原 Life 意愿审批和平台核验。':'本轮未启动；请检查返回的技术门禁原因。'})
+          reason,error:result?.error||'',homeStatus:result?.homeStatus||null,continuationQueued:result?.continuationQueued===true,
+          note:started&&result.homeStatus?(result.homeStatus==='candidates'?'已取得真实首页候选，交由原 Life 自主续接；不代表已经观看。':'首页读取成功，暂无候选。') :started?'已启动一轮真实视频 Agent；不强制视觉观察或发表评论。读取详情/字幕/评论不等于取得画面回执，评论成功也不证明视觉理解。所有外发仍经过原 Life 意愿审批和平台核验。':'本轮未启动；请检查返回的技术门禁原因。'})
       }catch(e){return sendJson(res,500,{ok:false,error:'视频 Agent 单轮诊断启动失败：'+String(e?.message||e).slice(0,120)})}
     }
     // Phase 7d: explicit no-action model comparison. This cannot dispatch B站
@@ -12984,8 +13022,19 @@ logger:{warn:m=>log('社交意图：'+m)}
       try {
         const action=path.slice('/api/bili-duty/headless-model/'.length)
         if(req.method==='GET'&&action==='status'){
-          const status=await headlessSync.status(url.searchParams.get('profile')||'desktop')
+          const native=hostModel()
           const current=ctx.get?.('agentDefaultModel')?.currentSelection?.()||{}
+          let status
+          if(native){
+            const verifiedRoutes=hostVerification.list()
+            const rows=await listLiveModels()
+            const selectedProvider=String(current.provider||current.providerId||''),selectedModel=String(current.model||current.modelId||'')
+            if(selectedProvider&&selectedModel&&!rows.some(p=>p.id===selectedProvider))rows.push({id:selectedProvider,models:[selectedModel],modelDetails:[]})
+            const providers=rows.map(p=>({...p,kind:'registered',api:'DSH 宿主模型',synced:true,targetExists:true,capabilityEditable:false,
+              modelDetails:p.models.map(id=>{const m=p.modelDetails?.find(x=>x.id===id)||{};const cap={input:m.input||null,textInputDeclared:m.input?m.input.includes('text'):null,imageInputDeclared:m.input?m.input.includes('image'):null,reasoningEfforts:m.reasoningEfforts?Object.keys(m.reasoningEfforts):null,reasoningEffortsDeclared:!!m.reasoningEfforts};return {id,source:cap,headless:cap,routeSynced:true}}),
+              verifiedModels:p.models.filter(id=>verifiedRoutes.some(v=>v.provider===p.id&&v.model===id))}))
+            status={ok:true,execution:'host',sourceProfile:url.searchParams.get('profile')||'desktop',providers,verifiedRoutes,anyVerified:providers.some(p=>p.verifiedModels.length>0),globalOverride:false,requiresSync:'宿主模型无需同步；文字验证使用实际宿主路线。'}
+          }else status=await headlessSync.status(url.searchParams.get('profile')||'desktop')
           const provider=String(current.provider||current.providerId||'').trim()
           const model=String(current.model||current.modelId||'').trim()
           // Only public route identifiers; never expose credentials/keys or guess official models.
@@ -12994,6 +13043,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         }
         if(req.method!=='POST')return sendJson(res,405,{ok:false,error:'只允许 POST 模型同步操作'})
         const body=await readBody(req)
+        if(hostModel()&&['preview','sync','unsync-preview','unsync','capabilities-preview','capabilities'].includes(action))return sendJson(res,400,{ok:false,error:'宿主模型不需要同步到 Headless；请在 DSH 模型设置管理能力，再验证文字连接。'})
         if(action==='preview')return sendJson(res,200,await headlessSync.preview(body?.profile||'desktop',body?.selected))
         if(action==='sync')return sendJson(res,200,await headlessSync.sync({profile:body?.profile||'desktop',selected:body?.selected,previewToken:body?.previewToken}))
         if(action==='unsync-preview')return sendJson(res,200,await headlessSync.previewUnsync({profile:body?.profile||'desktop',provider:body?.provider,model:body?.model}))
@@ -13014,6 +13064,18 @@ logger:{warn:m=>log('社交意图：'+m)}
           if(modelTestBusy)return sendJson(res,409,{ok:false,error:'另一个模型连接测试正在进行'})
           modelTestBusy=true
           try {
+            if(hostModel()){
+              if(!provider||!model)throw Error('请选择完整的 Provider 和模型')
+              const custom={provider,model,reasoningEffort:typeof body?.reasoningEffort==='string'?body.reasoningEffort:withDefaultModelEffort(cfg,{provider,model}).reasoningEffort||''}
+              const route=resolveHostModelRoute({},custom)
+              const result=await hostVerification.verify(route,async(llm,actual)=>{
+                try{
+                  const answer=await instanceWork.run(()=>runHostModelText({llm,selection:{},custom:actual,prompt:'这是一个只读模型连接自检。不要调用任何工具，不要讲解，只回复：DAFEIYU_MODEL_TEST_OK',maxChars:500,timeoutMs:45_000}),'宿主模型配置验证')
+                  if(!answer.includes('DAFEIYU_MODEL_TEST_OK'))throw Error('模型已响应，但没有返回预期连接标记')
+                }catch(e){throw Error(modelTestFailure(e).error)}
+              })
+              syncPauseState(true);return sendJson(res,200,result)
+            }
             const result=await headlessSync.verified({profile:body?.profile||'desktop',provider,model,probe:async(route)=>{
               const dsh=resolveDsh()
               if(dsh.missing||dsh.shell)throw Error('无法安全启动 DSH headless CLI：'+String(dsh.hint||''))
@@ -13425,7 +13487,15 @@ logger:{warn:m=>log('社交意图：'+m)}
       }
       // Configuration UX: do not replace a working video route with an unverified one.
       // Existing invalid routes remain editable/recoverable; unrelated saves are not blocked.
-      if(sessionIntegration.getCapabilities()?.platform===true && ['videoModelProvider','videoModelId','pluginDefaultModelProvider','pluginDefaultModelId'].some(k=>Object.hasOwn(patch,k))){
+      if(hostModel()&&sessionIntegration.getCapabilities()?.platform===true&&['pluginDefaultModelProvider','pluginDefaultModelId','pluginDefaultModelReasoningEffort','videoModelProvider','videoModelId','videoReasoningEffort'].some(k=>Object.hasOwn(patch,k))){
+        try{
+          const next={...cfg,...patch}
+          for(const route of [c=>hostDefaultRoute(c),c=>hostTaskRoute('video',c)]){
+            const after=route(next);let before=null;try{before=route(cfg)}catch{}
+            if(JSON.stringify(before)!==JSON.stringify(after))hostVerification.assertReady(after)
+          }
+        }catch(e){return sendJson(res,400,{ok:false,error:String(e?.message||e)})}
+      }else if(!hostModel()&&sessionIntegration.getCapabilities()?.platform===true && ['videoModelProvider','videoModelId','pluginDefaultModelProvider','pluginDefaultModelId'].some(k=>Object.hasOwn(patch,k))){
         const before=headlessSelection('main'),after=headlessSelection('main',{...cfg,...patch})
         if(before.provider!==after.provider||before.model!==after.model){
           try {headlessSync.assertReady(after)} catch(e){return sendJson(res,400,{ok:false,error:'视频 Agent 模型尚未就绪：'+String(e?.message||e)})}
@@ -13570,7 +13640,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     }
 
     if (req.method === 'POST' && path === '/api/bili-duty/run') {
-      return sendJson(res, 200, { ok: true, ...await runDuty('manual') })
+      return sendJson(res, 200, { ok: true, ...await (hostModel()?autonomousPlanner.startManualVideo():runDuty('manual')) })
     }
 
     // 建 venv + 装依赖（**不等它**：几分钟的活，进度写 install.log）

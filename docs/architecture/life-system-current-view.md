@@ -5,6 +5,9 @@
 ## 一、系统全景
 
 ```mermaid
+%% dev.13：Life 明确选择观察时复用原账号选片账本；详情核验不入选，账本失败不阻断合法观察，代际失效停止；入选不等于观看或外发。远程视觉文字连接复测使用宿主实际视觉路由，不继承不同视频模型的思考档位。
+%% dev.13：宿主模型服务可用时，首次模型目录/文字验证、默认及视频模型保存、分组设置恢复验证使用实际宿主路线；按 Provider/Model/思考深度与已知来源配置指纹保存独立宿主验证回执，来源不可核验时仅当前服务有效。旧已完成引导可保留遗留回执过渡，新安装不能将旧回执当成宿主验证。无宿主 CLI 兼容及旧整轮报告/评论恢复义务尚待收口；不改变 Life 意愿、账号、权限及预算。
+%% dev.13：自主与手动首页入口在宿主模型可用时直接读取真实候选并接入原 Life Episode；候选不等于入选或观看；空首页正常结算原启动预算；宿主混合入口使用原 Life 首页/公开主题搜索及续行，不再委派整轮 CLI；无宿主兼容与旧配置门禁仍保留。
 %% dev.13 续批：旧整轮仍 Headless；已选 BV 经原临时桥复用宿主单次远程视觉；真实入选先记回执、取消单独统计，不等于观看或评论成功。
 %% dev.11 未交付候选：实例独占后启动自动迁移，Node 实际宿主复核，权威不确定冻结业务；已交付 stage2 仍关闭自动新迁移。
 %% dev.11 阶段联调续批：原反思调度读取 Gateway 活体来源账号元数据，异账号候选保留待处理；私密证据与认识复核账号、旧无账号独立成批，新候选不重复存摘要；无新增模型或衰减协议，自动新迁移仍关闭。
@@ -432,11 +435,11 @@ flowchart TB
   subgraph readlane["受控读取｜真实读取不等于完整观看"]
     readTodo["原只读待办"]
     explore["公开搜索/视频元数据/作者作品/已证实人物"]
-    home["browse_home → 原视频 Agent → 首页候选/选片归因；无每日入选数限额"]
+    home["browse_home → 宿主首页读取；遗留入口原视频 Agent；无每日入选数限额"]
     roundFunnel["本轮视频工具回执漏斗：候选/详情/内容证据/入选/失败与取消；不等于完整观看"]
     lifeEpisode["Life Episode · 账号绑定意愿账本 · 最多 5 个已核验步骤"]
     homeCandidateMatch["首页候选 BV 与本轮新入选 BV 精确匹配；原始 BV 只瞬时返回宿主"]
-    homeEpisode["仅成功的 Life 首页轮次回执后建立 home-browse intention"]
+    homeEpisode["可信首页候选回执或旧轮次精确入选 → home-browse intention"]
     inspectedSource["Life inspect_opportunity 同 BV 核实成功／execute_read 可信 watch_video 完成"]
     episodeContinuation["Life 自选续行：先 observe_video standard 全局缩略图或休息；实际观察后才可能 focus_video · 最多 4 次"]
     episodeVisualFirst["Life 已选择首次全局：Python 资源受限扫描 videoshot · 主人档位最多12/24/48帧分镜"]
@@ -459,7 +462,8 @@ flowchart TB
   home --> receipts
   home -.->|真实工具回执、已提交入选、取消| roundFunnel
   roundFunnel -.->|汇总到原 Life 视频轮次/日报；不授予写权限| decisions
-  home --> homeCandidateMatch -->|仅本轮精确匹配入选 BV；不等于观看| homeEpisode
+  home -->|遗留轮次| homeCandidateMatch -->|仅本轮精确匹配入选 BV；不等于观看| homeEpisode
+  home -->|宿主可信候选，不等于入选或观看| homeEpisode
   homeEpisode --> lifeEpisode
   explore -.->|搜索/人物作品/视频核验成功后进入同一意愿账本| lifeEpisode
   lifeEpisode --> episodeContinuation -->|明确选定取帧及深度| episodeVisualFirst
@@ -579,6 +583,7 @@ flowchart TB
 %% @code lifeEpisode | lib/life-opportunities.mjs | const beginHomeExploration=
 %% @code episodeContinuation | lib/autonomous-planner.mjs | const continueLifeRead=async (intentionId)
 %% @code homeEpisode | index.js | const episode=lifeOpportunities.beginHomeExploration
+%% @code homeEpisode | lib/life-opportunities.mjs | const beginHomeDiscovery=
 %% @code homeCandidateMatch | lib/life-agent-events.mjs | let transientHomePickedBvids=null
 %% @code videoWrite | lib/life-continuation-write.mjs | export function createLifeContinuationWriteExecutor
 %% @code socialWrite | index.js | runFriendInitiative:
@@ -858,6 +863,9 @@ mainCompact284 --> nativeCompact284
 ## 二、八类候选细目
 
 ```mermaid
+%% dev.13：Life 明确选择观察时复用原账号选片账本；详情核验不入选，账本失败不阻断合法观察，代际失效停止；入选不等于观看或外发。远程视觉文字连接复测使用宿主实际视觉路由，不继承不同视频模型的思考档位。
+%% dev.13：宿主模型服务可用时，首次模型目录/文字验证、默认及视频模型保存、分组设置恢复验证使用实际宿主路线；按 Provider/Model/思考深度与已知来源配置指纹保存独立宿主验证回执，来源不可核验时仅当前服务有效。旧已完成引导可保留遗留回执过渡，新安装不能将旧回执当成宿主验证。无宿主 CLI 兼容及旧整轮报告/评论恢复义务尚待收口；不改变 Life 意愿、账号、权限及预算。
+%% dev.13：自主与手动首页入口在宿主模型可用时直接读取真实候选并接入原 Life Episode；候选不等于入选或观看；空首页正常结算原启动预算；宿主混合入口使用原 Life 首页/公开主题搜索及续行，不再委派整轮 CLI；无宿主兼容与旧配置门禁仍保留。
 %% dev.13 续批：旧整轮仍 Headless；已选 BV 经原临时桥复用宿主单次远程视觉；真实入选先记回执、取消单独统计，不等于观看或评论成功。
 %% dev.11 未交付候选：实例独占后启动自动迁移，Node 实际宿主复核，权威不确定冻结业务；已交付 stage2 仍关闭自动新迁移。
 %% dev.11 阶段联调续批：原反思调度读取 Gateway 活体来源账号元数据，异账号候选保留待处理；私密证据与认识复核账号、旧无账号独立成批，新候选不重复存摘要；无新增模型或衰减协议，自动新迁移仍关闭。
@@ -1077,7 +1085,7 @@ flowchart LR
     intentions["intentions：已有 BV / 作者/公开评论只读及一次额外首页；14 天有效窗"]
     resume["resume_episode：优先旧片段，但仅重新选择原账号仍可执行的公开探索意愿"]
     social["social：入站关注信号 + 已核验熟人机会；非回复许可"]
-    video["video：browse_home／use_capability；不是已观看数"]
+    video["video：browse_home 宿主候选／use_capability 遗留轮次；不是已观看数"]
     reviewFeedback["review_video_feedback：读已完成轮次反馈；不会再启动或外发"]
     reflection["reflection：真实可执行反思；不是 pending 大于阈值"]
     reflectionClaim117["反思跨进程 claim + 候选文件短锁；同一批只允许一个模型调用"]
@@ -1337,6 +1345,9 @@ mainCompact284 --> nativeCompact284
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% dev.13：Life 明确选择观察时复用原账号选片账本；详情核验不入选，账本失败不阻断合法观察，代际失效停止；入选不等于观看或外发。远程视觉文字连接复测使用宿主实际视觉路由，不继承不同视频模型的思考档位。
+%% dev.13：宿主模型服务可用时，首次模型目录/文字验证、默认及视频模型保存、分组设置恢复验证使用实际宿主路线；按 Provider/Model/思考深度与已知来源配置指纹保存独立宿主验证回执，来源不可核验时仅当前服务有效。旧已完成引导可保留遗留回执过渡，新安装不能将旧回执当成宿主验证。无宿主 CLI 兼容及旧整轮报告/评论恢复义务尚待收口；不改变 Life 意愿、账号、权限及预算。
+%% dev.13：自主与手动首页入口在宿主模型可用时直接读取真实候选并接入原 Life Episode；候选不等于入选或观看；空首页正常结算原启动预算；宿主混合入口使用原 Life 首页/公开主题搜索及续行，不再委派整轮 CLI；无宿主兼容与旧配置门禁仍保留。
 %% dev.13 续批：旧整轮仍 Headless；已选 BV 经原临时桥复用宿主单次远程视觉；真实入选先记回执、取消单独统计，不等于观看或评论成功。
 %% dev.11 未交付候选：实例独占后启动自动迁移，Node 实际宿主复核，权威不确定冻结业务；已交付 stage2 仍关闭自动新迁移。
 %% dev.11 阶段联调续批：原反思调度读取 Gateway 活体来源账号元数据，异账号候选保留待处理；私密证据与认识复核账号、旧无账号独立成批，新候选不重复存摘要；无新增模型或衰减协议，自动新迁移仍关闭。
@@ -1905,6 +1916,9 @@ mainCompact284 --> nativeCompact284
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% dev.13：Life 明确选择观察时复用原账号选片账本；详情核验不入选，账本失败不阻断合法观察，代际失效停止；入选不等于观看或外发。远程视觉文字连接复测使用宿主实际视觉路由，不继承不同视频模型的思考档位。
+%% dev.13：宿主模型服务可用时，首次模型目录/文字验证、默认及视频模型保存、分组设置恢复验证使用实际宿主路线；按 Provider/Model/思考深度与已知来源配置指纹保存独立宿主验证回执，来源不可核验时仅当前服务有效。旧已完成引导可保留遗留回执过渡，新安装不能将旧回执当成宿主验证。无宿主 CLI 兼容及旧整轮报告/评论恢复义务尚待收口；不改变 Life 意愿、账号、权限及预算。
+%% dev.13：自主与手动首页入口在宿主模型可用时直接读取真实候选并接入原 Life Episode；候选不等于入选或观看；空首页正常结算原启动预算；宿主混合入口使用原 Life 首页/公开主题搜索及续行，不再委派整轮 CLI；无宿主兼容与旧配置门禁仍保留。
 %% dev.13 续批：旧整轮仍 Headless；已选 BV 经原临时桥复用宿主单次远程视觉；真实入选先记回执、取消单独统计，不等于观看或评论成功。
 %% dev.11 未交付候选：实例独占后启动自动迁移，Node 实际宿主复核，权威不确定冻结业务；已交付 stage2 仍关闭自动新迁移。
 %% dev.11 阶段联调续批：原反思调度读取 Gateway 活体来源账号元数据，异账号候选保留待处理；私密证据与认识复核账号、旧无账号独立成批，新候选不重复存摘要；无新增模型或衰减协议，自动新迁移仍关闭。
@@ -2097,7 +2111,7 @@ flowchart TB
   storageEpisode["Life Episode 与记忆同属原有事实账本；迁移路径只由可信配置决定"]
   %% @code storageEpisode | lib/storage-layout.mjs | export function storageDataPath
   memory -.-> storageEpisode
-  child["可选首步：真实 B站首页轮次完成 + 本轮新挑中 BV 精确匹配"]
+  child["可选首步：宿主真实首页候选；旧轮次新入选 BV 精确匹配"]
   firstOther["其他可选首步：已核验的待办、反思、公开机会、社交、非首页视频探索"]
   eligible["当前可续行来源：原视频意愿／未完成已接受只读待办／尚有效的公开机会"]
   canonical["原有 LifeOpportunities 跨轮公开探索意愿｜唯一 BV 事实源；关联原分享延期方向"]
@@ -2143,6 +2157,8 @@ flowchart TB
   focusHint["概览疑点｜不等于 Life 选择"]
   focusHint -.->|Life 单独选补看才执行| menu
   menu -->|明确选择观察画面| visualLease
+  visualLease -->|明确选择观看后复用| selectedLedger13["原账号选片账本：仅入选，非观看或外发"]
+  selectedLedger13 -.->|记账失败仍可合法观察；代际失效停止| dev20Overview
   visualLease -.->|成功后仍以原可信回执记因果| record
   %% @code visualLease | lib/life-planner-atomic.mjs | export async function withLifeVideoVisualLease
   dev20Overview["首次自愿看画面：按主人12/24/48档全局低清分镜；模型语义与可用热度只排序局部候选"]

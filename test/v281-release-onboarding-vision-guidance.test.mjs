@@ -124,11 +124,11 @@ test('顶部提示栏按三种真实用户状态展示正确动作，不让新�
   }
   const context={
     syncFavoriteNav:()=>{},syncSharedLifeBanner:()=>{},onboarding:null,quickOptions:null,localEmbeddingEnabled:false,mobileViewOnly:false,firstNavigation:true,active:'firststart',tabNames:['firststart','models','home','life','social','life-agent','plans','backup'],
-    $:element,document:{documentElement:element('html'),querySelector:selector=>element(selector)}
+    settingDrafts:new Set(),$:element,document:{documentElement:element('html'),querySelector:selector=>element(selector)}
   }
   const policy=js.slice(js.indexOf('  const capabilityKeys='),js.indexOf('  const skipFirstStart='));
   const production=js.slice(begin,end).replace(/const mountWizardPage=stage=>\{[\s\S]*?\r?\n  \};\r?\n  const renderSetupGuide=/,'const mountWizardPage=stage=>{wizardMounted=stage};\n  const renderSetupGuide=');
-  const render=runInNewContext(policy+production+'\n({renderFirstStart,getStep:()=>wizardMounted,setDefaultDone:()=>{wizardDefaultDone=true;renderSetupGuide(onboarding)},setRuntimeReady:value=>{setupMainReady=value;renderSetupGuide(onboarding)},setQuickOptions:value=>{quickOptions=value;renderSetupGuide(onboarding)},setStep:value=>{rememberWizard(value);renderSetupGuide(onboarding)},setEmbeddingPreparing:value=>{embeddingPreparing=value;renderSetupGuide(onboarding)}})',context)
+  const render=runInNewContext(policy+production+'\n({renderFirstStart,getStep:()=>wizardMounted,advance:()=>wizardAdvance(),setDefaultDone:()=>{wizardDefaultDone=true;renderSetupGuide(onboarding)},setRuntimeReady:value=>{setupMainReady=value;renderSetupGuide(onboarding)},setQuickOptions:value=>{quickOptions=value;renderSetupGuide(onboarding)},setStep:value=>{rememberWizard(value);renderSetupGuide(onboarding)},setEmbeddingPreparing:value=>{embeddingPreparing=value;renderSetupGuide(onboarding)}})',context)
   const show=state=>{render.renderFirstStart(state);return element('fs-warning')}
   const old={ok:true,welcomeCompleted:true,completed:true,requiredReady:true,quickSetupSeen:false,
     biliVerified:true,headlessVerified:true,hasCredential:true,missing:[],skipped:[],localMemoryReady:true,capabilities:{ok:true,available:true,active:{platform:true,autonomous:true,persona:true,automaticMemory:true,bridge:true},requested:{platform:true,autonomous:true,persona:true,automaticMemory:true,bridge:true},revision:0,restartRequired:false}}
@@ -161,7 +161,7 @@ test('顶部提示栏按三种真实用户状态展示正确动作，不让新�
   assert.equal(render.getStep(),'model')
   show({...fresh,requiredReady:true,biliVerified:true,headlessVerified:true,missing:[]})
   assert.equal(render.getStep(),'model','验证后保留同步与默认模型的同一实际面板')
-  assert.equal(element('fs-wizard-step').textContent,'步骤 3 / 9')
+  assert.equal(element('fs-wizard-step').textContent,'步骤 3 / 10')
   render.setDefaultDone()
   assert.equal(render.getStep(),'model','真实保存并完成服务端准入前不进入后续步骤')
   assert.equal(element('fs-wizard-continue').hidden,true)
@@ -171,6 +171,7 @@ test('顶部提示栏按三种真实用户状态展示正确动作，不让新�
   render.setStep('model');show(afterCore);assert.equal(render.getStep(),'model');assert.equal(element('fs-wizard-back').hidden,false);
   render.setStep('account');show(afterCore);assert.equal(render.getStep(),'account');assert.equal(element('fs-wizard-continue').hidden,false);
   render.setStep('runtime');show(afterCore);assert.equal(render.getStep(),'runtime');assert.equal(element('fs-wizard-back').hidden,true);
+  render.setStep('receive');show(afterCore);assert.equal(render.getStep(),'receive');assert.equal(element('fs-wizard-skip').hidden,false);render.advance();assert.equal(render.getStep(),'embedding','optional receiver may advance without installation');
   render.setStep('embedding');show(afterCore);assert.equal(render.getStep(),'embedding');assert.equal(element('fs-wizard-skip').hidden,true);assert.equal(element('fs-wizard-continue').disabled,true);
   render.setEmbeddingPreparing(true);assert.equal(element('fs-wizard-continue').disabled,false,'允许真实后台准备期间继续');render.setEmbeddingPreparing(false);assert.equal(element('fs-wizard-continue').disabled,true,'安装停止或失败不能冒充就绪');
   context.localEmbeddingEnabled=true;show(afterCore);assert.equal(element('fs-wizard-continue').disabled,false);assert.equal(element('fs-wizard-skip').hidden,true);
@@ -346,8 +347,11 @@ test('首次模型引导合并选择、同步、验证与保存，保留真实�
  assert.match(model,/state.requiredReady!==true\|\|setupMainReady!==true/);
  assert.match(model,/request\('\/onboarding\/complete'/);
  assert.match(model,/rememberWizard\('session'\)/);
- const status=js.slice(js.indexOf('  const renderWizardHeadlessStatus=()=>{'),js.indexOf('  const syncWizardReflectionDefault='));
+ const status=js.slice(js.indexOf('  const wizardModelVerified='),js.indexOf('  const syncWizardReflectionDefault='));
  assert.match(status,/verifiedModels\?\.includes\(model\)/);
+ assert.match(status,/hostVerifiedRoutes\.some/);
+ assert.match(status,/normalizedHostEffort\(effort\)/);
+ assert.match(status,/const ready=wizardModelVerified\(p,m\)/);
  assert.match(status,/button.hidden=!ready/);
  assert.match(status,/button.disabled=mobileViewOnly\|\|!ready/);
  assert.match(html,/wizard-headless-status\[data-state="verified"\]/);
