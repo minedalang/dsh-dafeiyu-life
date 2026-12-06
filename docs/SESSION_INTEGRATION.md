@@ -36,6 +36,9 @@ Chromium 消息接收的运行位置跟随 DSH 引擎，而非 Go 的管理页�
 
 第34阶段性交付补充：主依赖、转写和视觉修复共用 uv 准备任务；既有 uv 需实际可执行，失败保留文件并走原有备用路径。Linux 显式 Python 路径采用原 Linux 运行时探测，不走 Windows 专用探测；安装完成仍须通过真实就绪检查才写入配置。不支持的模型平台可读取能力状态但仍禁止不支持的安装；FFmpeg 包管理器因信号终止时报告失败而非退出码 0。以上为离线实现与回归，不表示 Go 本机包安装、推理或 UI 验收通过。
 
+Go 开发者更新：在 App 连接**本机引擎**的内置终端执行 `dsh plugin --profile web add 'github:minedalang/dsh-dafeiyu-life#dev'`，完成后重启本机引擎；已安装为该 Git 分支时可用 `dsh plugin --profile web update dsh-dafeiyu-life`，用 `dsh plugin --profile web list dsh-dafeiyu-life` 核对安装来源与版本。`dev` 分支须先由维护者提交推送；同一 dev 版本的代码更新以 Git SHA/锁文件解析为准，不能只看版本号。远程主机在自己的终端按实际 profile 更新，不能把本机 web 命令用于远程 desktop。先备份真实数据，不卸载 App、不重置引擎、不删除记忆。参考 [Go 主机与安装说明](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/plugins/hosts.md) 和 [DSH CLI 参考](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/cli/reference/README.md)。本机命令待真机验证。
+
+
 ## 经历同步桥和私信任务回写的区别
 
 经历同步桥默认关闭：定期将已确认的 B站经历同步到所选在线主 Session。它不等于长期记忆工具或自动记忆上下文，关闭不影响显式回忆。

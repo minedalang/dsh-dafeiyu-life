@@ -490,3 +490,14 @@ test('reconnect and identity revalidation reset the isolated counter baseline an
   await answer('dm-4',dm,dmBody(8));assert.equal(states.at(-1).changeRevisions.dm,0);assert.equal(f.stops.length,0)
  }finally{r.close()}
 })
+
+test('malformed CDP message closes the existing pipe and rejects all pending commands without throwing out of the data listener',async()=>{
+ const input=new PassThrough(),output=new PassThrough();let lost=0
+ const client=createPipeClient(input,output,{onLost:()=>lost++})
+ try{
+  const one=client.call('Page.enable'),two=client.call('Network.enable')
+  const settled=Promise.all([assert.rejects(one,/pipe-closed/),assert.rejects(two,/pipe-closed/)])
+  assert.doesNotThrow(()=>input.write('null\0'))
+  await settled;assert.equal(lost,1);await assert.rejects(client.call('Browser.getVersion'),/pipe-closed/)
+ }finally{client.stop();input.destroy();output.destroy()}
+})
