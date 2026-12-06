@@ -197,7 +197,7 @@ function persistentReceive(t){
   o.signal.addEventListener('abort',()=>{if(!delayed)o.exit('operator-stop',0)},{once:true})
   if(o.signal.aborted&&!delayed)o.exit('operator-stop',0)
  })}
- const managers=[];const make=()=>{const m=createBrowserLoginManagement(opts);managers.push(m);return m}
+ const managers=[];const make=(extra={})=>{const m=createBrowserLoginManagement({...opts,...extra});managers.push(m);return m}
  t.after(async()=>{delayed=false;for(const o of run)o.exit('operator-stop',0);for(const m of managers)await m.shutdown();rmSync(root,{recursive:true,force:true})})
  return {make,run,file,saved:()=>JSON.parse(readFileSync(file,'utf8')),master:v=>master=v,allow:v=>allowed=v,setAccount:a=>{account={...account,...a}},delay:v=>delayed=v}
 }
@@ -252,4 +252,39 @@ test('an unconfirmed previous host exit is not a restart receipt and an explicit
 
 test('corrupt preference refuses to start rather than claiming a saved owner choice',async t=>{
  const f=persistentReceive(t);writeFileSync(f.file,'{broken');const m=f.make();assert.equal(m.status().autoReceiveError,'receive-preference-unavailable');m.maintain();assert.throws(()=>m.startReceive(),/无法保存长期接收设置/);await tick();assert.equal(f.run.length,0);assert.equal(readFileSync(f.file,'utf8'),'{broken')
+})
+
+
+// Production automatic policy: no owner-enable preference is needed, and a
+// profile marker never counts as identity or transport readiness.
+test('production QR confirms identity then automatically starts on the original maintenance tick once backend is ready',async t=>{
+ const {opts,run}=setup(t);let ready=false
+ const m=createBrowserLoginManagement({...opts,automaticLoginReceive:true,canReceive:()=>ready,readBudget:{acquire(){}},getAccountTag:()=>receiveScope.tag});t.after(()=>m.shutdown())
+ m.maintain();assert.equal(run.length,0);m.loginQr();await tick();run[0].onLoginState({phase:'qr-confirmed'});run[0].finishQr();await tick();assert.equal(run.length,2);assert.equal(m.status().phase,'verifying');run[1].onReceiveState({identity:'verified'});await tick();assert.equal(m.status().phase,'verified');m.maintain();await tick();assert.equal(run.length,2,'onboarding/runtime gate remains authoritative')
+ ready=true;m.status();await tick();assert.equal(run.length,2,'status reads do not launch');m.maintain();await tick();assert.equal(run.length,3);assert.equal(run[2].observeOfficialNotifications,true);assert.equal(m.status().productionConnected,false);run[2].onReceiveState(readyReceive());assert.equal(m.status().productionConnected,true);assert.equal(m.schedulerSource()(receiveScope).dm.mode,'push');await m.shutdown()
+})
+
+test('saved profile automatically starts without legacy preference; transport loss returns to HTTP and recovery is bounded',async t=>{
+ const f=persistentReceive(t);writeFileSync(f.file,JSON.stringify({state:'disabled',key:null}));const m=f.make({automaticLoginReceive:true,receiveIntentFile:null});assert.equal(m.status().productionConnected,false);assert.equal(m.schedulerSource(),null);m.maintain();await tick();assert.equal(f.run.length,1);assert.equal(m.schedulerSource()(receiveScope).dm.mode,'http');f.run[0].onReceiveState(readyReceive());assert.equal(m.schedulerSource()(receiveScope).dm.mode,'push');f.run[0].onReceiveState({identity:'verified',connection:'not-observed',generation:1});assert.equal(m.schedulerSource()(receiveScope).dm.mode,'http');f.run[0].onReceiveState(readyReceive());f.run[0].exit();await tick();assert.equal(m.schedulerSource(),null);m.maintain();await tick();assert.equal(f.run.length,2);f.run[1].onReceiveState(readyReceive());f.run[1].exit();await tick();m.maintain();await tick();assert.equal(f.run.length,2);assert.equal(m.schedulerSource(),null);assert.equal(f.saved().state,'disabled','obsolete preference untouched')
+})
+
+test('production technical failures use normal HTTP fallback, but verified platform refusal and auth mismatch remain blocked',async t=>{
+ for(const [reason,blocked] of [['identity-response-invalid',false],['identity-response-unavailable',false],['page-left-official-origin',false],['platform-refused',true],['account-mismatch',true],['login-required',false]]){
+  const f=persistentReceive(t);const m=f.make({automaticLoginReceive:true,receiveIntentFile:null});m.maintain();await tick();f.run[0].onReceiveState(readyReceive());f.run[0].onReceiveState({identity:'unverified',connection:'not-observed',stopReason:reason,reloginRequired:reason==='login-required'});assert.equal(m.schedulerSource()(receiveScope).dm.mode,blocked?'blocked':'http');f.run[0].exit(reason);await tick();assert.equal(Boolean(m.schedulerSource()),blocked);m.maintain();await tick();assert.equal(f.run.length,1);await m.shutdown()
+ }
+})
+
+test('production diagnostic separates raw frames, official hints and counter increases; retains evidence after exit but not account change',async t=>{
+ const f=persistentReceive(t);const m=f.make({automaticLoginReceive:true,receiveIntentFile:null});m.maintain();await tick();const j=f.run[0];j.onReceiveState({...readyReceive(),receivedFrames:3,lastReceivedAt:100,officialObserverAttached:true});j.onReceiveState({...readyReceive(),receivedFrames:3,lastReceivedAt:100,officialObserverAttached:true});let d=m.diagnostics();assert.equal(d.receivedFrames,3);assert.equal(d.lastFrameAt,100);assert.equal(d.officialHints,undefined);assert.equal(d.lastDmCounterIncreaseAt,undefined);assert.equal(d.observerAttached,true)
+ j.emit({kind:'managed-official-notify-hint',unread:true,dm:true,privateText:'must-not-appear'});j.emit({kind:'browser-counter-applied',lane:'dm',first:true,increased:true});assert.equal(m.diagnostics().lastDmCounterIncreaseAt,undefined);j.emit({kind:'browser-counter-applied',lane:'dm',first:false,increased:true});j.emit({kind:'browser-counter-applied',lane:'social',first:false,changed:['replies','mentions']});d=m.diagnostics();assert.equal(d.officialHints,1);assert.ok(d.lastOfficialDmHintAt);assert.ok(d.lastUnreadHintAt);assert.ok(d.lastDmCounterIncreaseAt);assert.ok(d.lastReplyCounterIncreaseAt);assert.ok(d.lastMentionCounterIncreaseAt);assert.doesNotMatch(JSON.stringify(d),/must-not-appear|0123456789abcdef|123:/)
+ j.exit();await tick();assert.equal(m.diagnostics().receivedFrames,3);assert.equal(m.diagnostics().productionConnected,false);f.setAccount({generation:2});assert.equal(m.diagnostics().receivedFrames,undefined);assert.equal(m.diagnostics().lastOfficialDmHintAt,undefined);j.emit({kind:'managed-official-notify-hint',dm:true});assert.equal(m.diagnostics().officialHints,undefined);f.setAccount({blocked:true});assert.equal(m.diagnostics().phase,'unknown')
+})
+
+test('production rechecks after a temporary shared protection clears, and master disable never causes an auto start while disabled',async t=>{
+ const f=persistentReceive(t);const m=f.make({automaticLoginReceive:true,receiveIntentFile:null});m.maintain();await tick();f.run[0].onReceiveState(readyReceive());f.allow(false);m.maintain();await tick();assert.equal(f.run[0].signal.aborted,true);m.maintain();await tick();assert.equal(f.run.length,1);f.allow(true);m.maintain();await tick();assert.equal(f.run.length,2);f.master(false);m.maintain();await tick();assert.equal(f.run[1].signal.aborted,true);m.maintain();await tick();assert.equal(f.run.length,2);f.master(true);m.maintain();await tick();assert.equal(f.run.length,3)
+})
+
+
+test('production refusal remains blocked across host restart while legacy disabled preference no longer gates saved session',async t=>{
+ const f=persistentReceive(t);writeFileSync(f.file,JSON.stringify({state:'disabled',key:null}));const m=f.make({automaticLoginReceive:true});m.maintain();await tick();assert.equal(f.run.length,1);f.run[0].onReceiveState(readyReceive());f.run[0].onReceiveState({identity:'unverified',connection:'not-observed',stopReason:'platform-refused'});f.run[0].exit('platform-refused');await tick();assert.equal(f.saved().state,'restricted');await m.shutdown();const next=f.make({automaticLoginReceive:true});next.maintain();await tick();assert.equal(f.run.length,1);assert.equal(next.status().phase,'refused');assert.equal(next.schedulerSource()(receiveScope).dm.mode,'blocked');assert.throws(()=>next.loginQr(),/拒绝/);assert.equal(f.saved().state,'restricted')
 })

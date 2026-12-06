@@ -282,7 +282,7 @@ flowchart TB
   subgraph notificationSentinels["B站消息发现｜两个计数哨兵，不再分别定时拉完整列表"]
     dmSentinel["私信未读计数 single_unread｜正常每 5 分钟"]
     socialSentinel["评论回复/@/点赞计数 msgfeed/unread｜正常每 5 分钟"]
-    notificationSourceDev13["可信推送计数/类别变化与未读刷新提示（主人启用长期接收）｜账本成功后确认；原预算补偿；明确阻断不降级"]
+    notificationSourceDev13["可信推送计数/类别变化与未读刷新提示（登录核验后自动接收）｜账本成功后确认；原预算补偿；明确阻断不降级"]
     counterCompare["账号隔离计数快照｜只存分类计数与时间戳"]
     detailsOnChange["按需读取详情｜计数增加/首次基线/30 分钟核对"]
     activeDmSentinel["现有定向读取｜仅共享发现无待处理时；主人/活跃好友独立周期尚待合并"]
@@ -332,10 +332,10 @@ flowchart TB
   sharedReadBudget -.-> readAvailability
   networkPollBackoff -.-> readAvailability
   readAvailability -.-> managementReadView
-  browserLoginUI["首次设置 / 消息感知：内嵌扫码、核验及状态"]
-  browserLoginSetup["受管浏览器登录管理｜用户显式扫码、官方页原有登录流程、同账号核验、退出回收；已有接收任务才接线"]
+  browserLoginUI["首次设置可选扫码 / 消息感知：核验、接收证据及状态"]
+  browserLoginSetup["受管浏览器登录管理｜用户显式扫码、官方页原有登录流程、同账号核验、退出回收；后台就绪自动接线"]
   browserLoginUI --> browserLoginSetup
-  browserLoginSetup -.->|主人显式启用；原宿主维护节拍按同账号意愿恢复| notificationSourceDev13
+  browserLoginSetup -.->|同账号核验；原维护节拍自动启动；HTTP 备用| notificationSourceDev13
   officialNotifyObserve["官方解析 data 事件只读观察｜未读刷新/私信会话变化提示，不取正文"]
   browserLoginSetup --> officialNotifyObserve
   officialNotifyObserve --> notificationSourceDev13

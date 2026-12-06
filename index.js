@@ -3693,9 +3693,9 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
 
   tool({
     name: 'bili_status',
-    description: '看它今天的状态：跑了没跑、挑了几条、额度剩多少、报告在哪、登录过没有、下次窗口什么时候开。',
+    description: '查看插件运行、登录、调度与额度；主人询问实时消息接收时，查看 notificationReceive 的真实接收证据，区分普通收帧、官方业务提示、计数变化和 HTTP 备用；没有证据不等于没有收到指定消息。',
     parameters: {},
-    async execute() {
+    async execute(_args,exec) {
       refreshCfg()
       const st = readJson(join(stateDir, 'state.json'), {})
       const now = new Date()
@@ -3718,6 +3718,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       //    ⇒ 这里只给一条**提示**（不自动改！），界面上让他一键确认 —— 自动把"私信对象"当主人等于把安全修复撤销 ✗
       ownerInfo: ownerInfo(),
       loggedIn: hasCredential(),
+      ...(captureManualOwnerTurn(exec).ownerTurn?.()?{notificationReceive:{...browserLoginManagement.diagnostics(),scheduler:interactionScheduler.status().notificationTransport,running:interactionScheduler.status().running}}:{}),
       onboarding:firstStart.status(),
         home: stateDir,
         report: join(outDir, `${dayKey(now)}.md`),
@@ -8047,7 +8048,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // Independent of browser visibility and Life cadence; reuse the same refresh
   // guard used immediately before work and platform dispatch.
   refreshCfg()
-  browserLoginManagement=createBrowserLoginManagement({getAccountTag:trustedLifeAccountTag,readBudget:biliReadBudget,renderQr:url=>renderBrowserLoginQr(venvPython(),url),profileRoot:join(homedir(),'.dafeiyu-browser-receive-profiles'),receiveIntentFile:join(stateDir,'browser-receive-intent.json'),receiveRequested:()=>loadCfg().masterEnabled===true,getAccount:()=>accountBinding.status(),canReceive:()=>{refreshCfg();return cfg.masterEnabled===true},canStart:()=>platformReady()&&integrationAvailable()&&!disasterPending()&&!dmCapabilityRestriction().blocked&&!biliReadBudget.status().blocked})
+  browserLoginManagement=createBrowserLoginManagement({getAccountTag:trustedLifeAccountTag,readBudget:biliReadBudget,renderQr:url=>renderBrowserLoginQr(venvPython(),url),profileRoot:join(homedir(),'.dafeiyu-browser-receive-profiles'),automaticLoginReceive:true,receiveIntentFile:join(stateDir,'browser-receive-intent.json'),receiveRequested:()=>loadCfg().masterEnabled===true,getAccount:()=>accountBinding.status(),canReceive:()=>{refreshCfg();return cfg.masterEnabled===true&&platformReady()},canStart:()=>sessionIntegration.getCapabilities()?.platform===true&&firstStart.status().completed&&integrationAvailable()&&!disasterPending()&&!dmCapabilityRestriction().blocked&&!biliReadBudget.status().blocked})
   instanceShutdown.register('browser-login-management',()=>browserLoginManagement.shutdown())
   const semanticAssetTimer=setInterval(()=>{try{refreshCfg();browserLoginManagement.maintain()}catch{}},4000)
   semanticAssetTimer.unref?.()
@@ -10264,7 +10265,7 @@ logger:{warn:m=>log('社交意图：'+m)}
               lastSkipReason:safeCode(pulse.lastSkipReason),lastErrorAt:asMs(pulse.lastErrorAt),
               startCount:asMs(pulse.startCount),lastStartedAt:asMs(pulse.lastStartedAt),
               lastStoppedAt:asMs(pulse.lastStoppedAt),stale:pulse.stale===true}},
-          interaction:{checks,repliesEnabled:interactionRepliesAllowed(cfg),notificationTransport:scheduler.notificationTransport?{dm:safeCode(scheduler.notificationTransport.dm),social:safeCode(scheduler.notificationTransport.social),adapterConfigured:scheduler.notificationTransport.adapterConfigured===true}:null,ownerPriority:Object.fromEntries(Object.entries(scheduler.ownerPriority||{}).filter(([key,value])=>['enabled','checks','lastCheckedAt','lastFinishedAt','durationMs','idleSeconds','activeSeconds','intervalSeconds','nextAt'].includes(key)&&(typeof value==='boolean'||Number.isSafeInteger(value)&&value>=0)))}}
+          interaction:{checks,repliesEnabled:interactionRepliesAllowed(cfg),notificationReceive:browserLoginManagement.diagnostics(),notificationTransport:scheduler.notificationTransport?{dm:safeCode(scheduler.notificationTransport.dm),social:safeCode(scheduler.notificationTransport.social),adapterConfigured:scheduler.notificationTransport.adapterConfigured===true}:null,ownerPriority:Object.fromEntries(Object.entries(scheduler.ownerPriority||{}).filter(([key,value])=>['enabled','checks','lastCheckedAt','lastFinishedAt','durationMs','idleSeconds','activeSeconds','intervalSeconds','nextAt'].includes(key)&&(typeof value==='boolean'||Number.isSafeInteger(value)&&value>=0)))}}
   }
   // Management-only projection: no new Life scheduler, no persistent resource history.
   let resourcePrevious=null,resourceFlight=null

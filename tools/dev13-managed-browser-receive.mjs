@@ -135,6 +135,7 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
   if(!UID.test(String(expectedUid)))throw Error('expected-uid-required')
   let verified=false,closed=false,stopping=false,navGeneration=0,verifiedAt=null,lastReceivedAt=null,document=null
   const nav=new Map(),counterHttp=new Set(),healthy=new Set(),socketSerial=new Map()
+  let receivedFrames=0
   let seq=0, counterRevision=0, stopReason=null, counters={dm:null,social:null}
   let counterRevisions={dm:0,social:0},changeRevisions={dm:0,replies:0,mentions:0}
   const receiving=new Set()
@@ -144,7 +145,7 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
   // counter into a source-ready event on its own.
   const connection=()=>stopping||closed?'not-observed':receiving.size?'receiving':healthy.size?'handshake-confirmed':socketSerial.size?'connecting':'not-observed'
   const receiveEvidence=()=>({connection:connection(),verifiedAt:verified?verifiedAt:null,lastReceivedAt,
-    counterRevision,officialObserverAttached:officialObserver?.status()===true,officialUnreadRevision:refreshRevision,dmBaseline:counters.dm!==null,socialBaseline:counters.social!==null})
+    receivedFrames,counterRevision,officialObserverAttached:officialObserver?.status()===true,officialUnreadRevision:refreshRevision,dmBaseline:counters.dm!==null,socialBaseline:counters.social!==null})
   const notifyState=()=>onReceiveState?.({identity:verified?'verified':'unverified',
     ...receiveEvidence(),generation:navGeneration,snapshot:structuredClone(counters),counterRevisions:{...counterRevisions},changeRevisions:{...changeRevisions},refreshRevision,counterRefreshRevisions:{...counterRefreshRevisions},stopReason,
     reloginRequired:stopReason==='login-required'})
@@ -162,7 +163,7 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
       if(row.status===101)healthy.add(row.connection)
       else if(isDeniedHttp(row.status))halt('platform-refused')
     }
-    if(row.kind==='websocket-frame'&&row.direction==='receive'&&healthy.has(row.connection)){const first=!receiving.size;lastReceivedAt=now();receiving.add(row.connection);if(first&&verified)officialObserver?.resume()}
+    if(row.kind==='websocket-frame'&&row.direction==='receive'&&healthy.has(row.connection)){const first=!receiving.size;lastReceivedAt=now();if(verified)receivedFrames++;receiving.add(row.connection);if(first&&verified)officialObserver?.resume()}
     if(row.kind==='websocket-closed'){
       healthy.delete(row.connection);socketSerial.delete(row.connection)
       const hadReceived=receiving.delete(row.connection)

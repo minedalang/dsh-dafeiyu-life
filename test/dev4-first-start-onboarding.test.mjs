@@ -459,3 +459,9 @@ test('dev124 real host wiring: absent mandatory embedding blocks local role reca
  }
  writeFileSync(target,'# verification invalidated\n[]\n');turn(3);const blocked=await tool.execute({query:'珊瑚标本'},{agent});assert.equal(blocked.ok,false);assert.equal(blocked.choice,'unavailable');assert.equal(requests.length,0);assert.doesNotMatch(JSON.stringify(blocked),/独立记忆里的珊瑚标本/)
 })
+
+test('首次引导可选实时接收扫码，管理页展示证据而非二次启用',()=>{
+ const page=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8'),js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8');
+ assert.match(js,/wizardStages=\[[^\]]*'session','receive','embedding'/);assert.match(js,/if\(stage==='receive'\)\{moveWizardControl\(\$\('fs-browser-login-heading'\)/);
+ assert.match(page,/id="fs-browser-login-qr-image"/);assert.match(page,/id="fs-browser-login-evidence"/);assert.doesNotMatch(page,/启用长期实时接收/);
+})
