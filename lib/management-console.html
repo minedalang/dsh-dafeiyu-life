@@ -1220,6 +1220,12 @@ button.mobile-locked,button.mobile-locked:disabled,input.mobile-locked,select.mo
 .life-health-banner .health-channel-chip:focus-visible{outline:2px solid var(--action);outline-offset:2px}
 .life-health-banner .health-channel-bubble{position:fixed;z-index:1200;width:max-content;max-width:min(360px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;box-sizing:border-box;padding:10px 12px;border:1px solid var(--stroke);border-radius:10px;background:var(--panel);color:var(--ink);box-shadow:0 8px 26px #0003;font-size:12px;line-height:1.65;white-space:normal;overflow-wrap:anywhere;text-align:left}
 .life-health-banner .health-channel-bubble[hidden]{display:none!important}
+.life-health-banner .health-channel-bubble{width:min(350px,calc(100vw - 16px));padding:14px;user-select:text;cursor:auto}
+.health-bubble-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--stroke);font-size:14px}
+.health-bubble-status{font-size:12px;padding:3px 8px;border:1px solid var(--stroke);border-radius:999px}
+.health-bubble-body{display:grid;gap:6px;padding:10px 0}
+.health-bubble-row{padding:6px 8px;border:1px solid var(--stroke);border-radius:7px;white-space:pre-wrap}
+.health-bubble-copy{font-size:12px;width:100%}
 
 
 /* Life evidence atlas – shared management palette; no second memory store. */
@@ -3365,7 +3371,19 @@ dialog[open]::backdrop{opacity:1}
 <p class="life-plan-boundary">Life 只会从当前合格候选中自主选择。公开写入和私信仍由独立授权与真实平台回执保护。</p>
 </section>
 
-<section id="panel-diagnostics" hidden><details class="settings-section life-section" id="video-perception-final-debug" open>
+<section id="panel-diagnostics" hidden>
+<div class="settings-section life-section" id="development-social-workbench">
+<h3>开发测试工作台</h3>
+<p class="muted">独立模拟 · 实际互动模型。测试收发不会调用 B站外发或写入真实记忆；模型调用计入真实消耗。<strong>不是全局 Life 模拟模式</strong>，真实 Life 原有运行与外发权限不受本工作台改变。</p>
+<p class="muted">完整 Life 模拟（备份、状态分支、视频观察及全外发隔离）尚未接入。</p>
+<div class="toolbar"><button id="dev-social-start" type="button" class="primary">启动模拟测试（使用模型）</button><button id="dev-social-stop" type="button" disabled>停止测试</button><button id="dev-social-refresh" type="button">刷新</button></div>
+<p id="dev-social-status" role="status" class="muted">尚未读取测试状态</p>
+<div class="inset"><h4>模拟来信</h4><label>消息类型 <select id="dev-social-kind"><option value="dm">私信</option><option value="comment">评论</option><option value="at">@ 提及</option></select></label>
+<label for="dev-social-message">消息内容</label><textarea id="dev-social-message" rows="3" placeholder="输入模拟联系人发来的消息"></textarea>
+<div class="toolbar"><button id="dev-social-inject" type="button" class="primary" disabled>注入模拟消息</button></div>
+<h4>接收与故障测试</h4><div class="toolbar" id="dev-social-faults"><button type="button" data-dev-social-action="duplicate" disabled>重复通知</button><button type="button" data-dev-social-action="drop" disabled>模拟断线</button><button type="button" data-dev-social-action="connect" disabled>模拟重连</button><button type="button" data-dev-social-action="deny-send" disabled>模拟私信发送受限</button><button type="button" data-dev-social-action="pause-replies" disabled>暂停回复</button><button type="button" data-dev-social-action="resume-replies" disabled>恢复回复</button><button type="button" data-dev-social-action="tick" disabled>推进一次</button></div></div>
+<div class="inset"><h4>模拟收件</h4><div id="dev-social-inbox" class="records records-scroll"></div><h4>模型选择</h4><div id="dev-social-decisions" class="records records-scroll"></div><h4>模拟外发回执</h4><div id="dev-social-outbox" class="records records-scroll"></div></div>
+</div><details class="settings-section life-section" id="video-perception-final-debug" open>
 <summary>🎞️ 视频感知全链路 · Life 最终输入 Debug</summary>
 <div class="inset">
 <p class="muted">本机只读验收：输入真实 BV，可选择<strong>单阶段官方 videoshot 全局概览</strong>、<strong>完整两阶段（全局预览 → Life 自主多候选规划 → 逐段原视频复查）</strong>，或单独排障原视频 FFmpeg。只有完整两阶段会在真实全局识图后由 Life 先决定是否深入、再自主选择0～多处可信时间点和观察时长；并不是主人指定看片。验收不会登记 Life 视频观看经历或公开互动，但会产生实际的 Life 意愿选择记录，并可能消耗 B站读取流量与视觉模型费用。</p>

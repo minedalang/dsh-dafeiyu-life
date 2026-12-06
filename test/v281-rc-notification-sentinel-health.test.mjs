@@ -74,7 +74,7 @@ test('top health reflects the observed socket without claiming a scheduler adapt
   assert.equal(c.statusLabel,'已连接');assert.equal(c.productionReady,false);assert.equal(c.receivedFrames,6);assert.match(c.detail,/调度器尚未观察到生产适配器/);
 });
 
-test('production health chip helper uses the same compact click and leave interaction for every label',()=>{
+test('production health chip helper keeps selected detail open until explicit dismissal',()=>{
  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8');
  const start=js.indexOf('  let activeHealthBubble=null;'),end=js.indexOf('  const loadSystemHealth=async',start);assert.ok(start>=0&&end>start);
  const element=(tag,text='',className='')=>({tag,text,className,children:[],attributes:{},dataset:{},style:{},events:{},offsetWidth:220,offsetHeight:60,
@@ -82,10 +82,10 @@ test('production health chip helper uses the same compact click and leave intera
   contains(target){return this===target||this.children.some(x=>x.contains(target))},getBoundingClientRect(){return {left:280,top:100,bottom:130}},focus(){this.focused=true}});
  const document=element('document'),window={...element('window'),innerWidth:400,innerHeight:300},channels=element('div');
  const ctx={document,window,node:element,channels};vm.createContext(ctx);
- vm.runInContext(js.slice(start,end)+`\naddHealthChip(channels,{id:'websocket-receive',label:'WebSocket 实时接收',state:'ok'},'已连接','生产推送仍待就绪');addHealthChip(channels,{id:'dm',label:'私信详情与 HTTP 备用',state:'unknown'},'待观察','详情');`,ctx);
+ vm.runInContext(js.slice(start,end)+`\naddHealthChip(channels,{id:'websocket-receive',label:'WebSocket 实时接收',state:'ok'},'已连接','生产推送仍待就绪');addHealthChip(channels,{id:'dm',label:'私信接收',state:'unknown'},'待观察','详情');`,ctx);
  const [a,b]=channels.children,[chip,bubble]=a.children,[other,otherBubble]=b.children;
  assert.equal(chip.tag,'button');assert.equal(chip.children.length,2);assert.equal(bubble.hidden,true);chip.events.click();assert.equal(bubble.hidden,false);assert.equal(chip.attributes['aria-expanded'],'true');assert.equal(bubble.style.left,'172px');
- a.events.pointerleave({pointerType:'mouse'});assert.equal(bubble.hidden,true);chip.events.click();other.events.click();assert.equal(bubble.hidden,true);assert.equal(otherBubble.hidden,false);
+ assert.equal(a.events.pointerleave,undefined);assert.equal(a.events.focusout,undefined);assert.equal(bubble.hidden,false);window.events.scroll();assert.equal(bubble.hidden,false);other.events.click();assert.equal(bubble.hidden,true);assert.equal(otherBubble.hidden,false);
  b.events.keydown({key:'Escape',stopPropagation(){}});assert.equal(otherBubble.hidden,true);assert.equal(other.focused,true);
  other.events.click();document.events.pointerdown({target:channels});assert.equal(otherBubble.hidden,true);
 });
