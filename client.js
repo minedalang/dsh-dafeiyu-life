@@ -664,6 +664,7 @@ window.__ModuleLoader__.load({
       const [msg, setMsg] = React.useState('')
       const [manageError, setManageError] = React.useState('')
       const [manageBrowser,setManageBrowser] = React.useState(null)
+      const [browserAuthMode,setBrowserAuthMode] = React.useState('pairing-or-direct')
       const [pairCode,setPairCode] = React.useState('')
       const [pairBusy,setPairBusy] = React.useState(false)
       const [pairResult,setPairResult] = React.useState('')
@@ -856,8 +857,8 @@ window.__ModuleLoader__.load({
         return 'unavailable'
       }
       // Desktop opens a clean external launcher; mobile/web keep their authenticated carrier.
-      // The optional internal fallback is explicit, never silently replaces the chat window.
-      const onOpenManage = async (tab = '', anchor = '', inside = false) => {
+      // The Desktop main frame is never replaced by a plugin HTTP page.
+      const onOpenManage = async (tab = '', anchor = '', inside = false, browserAlreadyLoggedIn = false) => {
         if(manageOpenAbort.current)return
         const controller=new AbortController();manageOpenAbort.current=controller;setManageOpening(true)
         let timeout=setTimeout(()=>controller.abort(),12000)
@@ -869,6 +870,7 @@ window.__ModuleLoader__.load({
           const desktop=protocol==='dsh-app:'&&window.location?.host==='app'
           if (!desktop&&!/^https?:$/i.test(protocol))
             throw new Error('当前不是受支持的 DSH Desktop 或 HTTP(S) 登录/配对页面')
+          if(desktop&&inside)throw Error('DSH 原生主页面不支持安全的管理中心顶层导航，请使用独立浏览器')
           const path = '/api/bili-duty/manage' + (safeTab ? '?tab=' + encodeURIComponent(safeTab) : '')
           const probe = await fetch(path, {credentials: 'same-origin', redirect: 'manual', cache:'no-store', referrerPolicy:'no-referrer',signal:controller.signal})
           controller.signal.throwIfAborted()
@@ -889,11 +891,18 @@ window.__ModuleLoader__.load({
           // Presentation-only marker: same-tab navigation needs a route back.
           const insideTarget=path+(safeTab?'&':'?')+'inside=1'+(safeAnchor?'#'+safeAnchor:'')
           if(desktop&&!inside){
-            const result=await jpost('/open',{what:'manage',tab:safeTab,anchor:safeAnchor,external:true,browserProbe:true},controller.signal)
+            const result=await jpost('/open',{what:'manage',tab:safeTab,anchor:safeAnchor,external:true,browserProbe:!browserAlreadyLoggedIn},controller.signal)
             controller.signal.throwIfAborted()
             const external=new URL(result.url)
             if(result.ok!==true||result.openIn!=='external-browser'||result.path!==target||!['http:','https:'].includes(external.protocol)||!['127.0.0.1','localhost','[::1]'].includes(external.hostname)||external.username||external.password||external.pathname+external.search+external.hash!==target.replace('/manage','/browser'))throw Error('未取得可信本机浏览器入口')
             pairAbort.current?.abort();setPairCode('');setPairResult('');setManageBrowser({origin:external.origin,tab:safeTab,anchor:safeAnchor})
+            const authMode=result.authMode||'pairing-or-direct'
+            setBrowserAuthMode(authMode)
+            const nextSettingsNotice='请在 DSH NEXT → 设置 → 桌面设置 → 浏览器访问，启用本机浏览器访问后重试打开管理中心。若自动登录不可用，可使用宿主提供的本机登录链接登录后重试。无需八位配对码。'
+            if(browserAlreadyLoggedIn){
+              openExternalManagementLink(new URL(target,external.origin).href)
+              setManageNotice('已请求浏览器打开管理中心；访问是否成功由宿主认证决定。');return
+            }
             // Browser first: the existing cookie is only visible to that browser.
             // Official login stays at the Host root; an index handoff may reuse the same tab.
             const probeId=typeof result.probeId==='string'&&/^[a-f0-9-]{36}$/i.test(result.probeId)?result.probeId:''
@@ -907,6 +916,19 @@ window.__ModuleLoader__.load({
               return fragment.toString()
             }
             let direct=false
+            const hostLogin=async()=>{
+              const opened=await jpost('/open',{what:'manage',external:true,hostLogin:true,tab:safeTab,anchor:safeAnchor,probeId},controller.signal)
+              return opened?.ok===true&&opened.submitted===true?'opened':'unavailable'
+            }
+            if(result.browserAccess==='blocked'&&authMode==='desktop-settings'){
+              setBrowserAuthExpanded(true);setManageNotice(nextSettingsNotice);return
+            }
+            if(result.browserAccess==='blocked'&&authMode==='host-launch'){
+              const opened=await hostLogin()
+              setBrowserAuthExpanded(true)
+              setManageNotice(opened==='opened'?'已请求宿主打开官方登录链接。登录后请再次打开管理中心。':'宿主官方浏览器登录未能启动，请检查系统默认浏览器及 DSH 登录。')
+              return
+            }
             openExternalManagementLink(external.href)
             setManageNotice('正在检查浏览器访问权限…')
             if(probeId){
@@ -918,10 +940,10 @@ window.__ModuleLoader__.load({
                 // An expired cookie on a known authority still uses the official
                 // index handoff when supported. Do not open a third manager tab.
                 const handoff=result.singleTab===true
-                const loginResult=await tryOfficialBrowserLogin(external.origin,controller.signal,handoff?handoffFragment():undefined)
+                const loginResult=['host-launch','desktop-settings'].includes(authMode)?await hostLogin():await tryOfficialBrowserLogin(external.origin,controller.signal,handoff?handoffFragment():undefined)
                 if(controller.signal.aborted)return
                 if(loginResult==='unsupported'){
-                  setBrowserAuthExpanded(false)
+                  setBrowserAuthMode('unavailable');setBrowserAuthExpanded(true)
                   setManageNotice('浏览器返回 HTTP 401，但当前 DSH 未提供官方配对接口。请检查宿主的浏览器访问设置；无需重新扫码 B站。')
                   return
                 }
@@ -940,12 +962,7 @@ window.__ModuleLoader__.load({
                 return
               }
             }
-            if(!controller.signal.aborted){setBrowserAuthExpanded(true);setManageNotice('浏览器访问尚未确认；如宿主提供配对，请按下方指引操作。')}
-          }else if(desktop){
-            // Main-frame navigation preserves the official Desktop bridge. A
-            // no-referrer link avoids forwarding the private scheme as Referer.
-            const link=document.createElement('a');link.href=insideTarget;link.target='_self';link.rel='noreferrer';link.referrerPolicy='no-referrer';link.hidden=true
-            document.body.appendChild(link);try{link.click()}finally{link.remove()}
+            if(!controller.signal.aborted){setBrowserAuthExpanded(true);setManageNotice(authMode==='desktop-settings'?nextSettingsNotice:authMode==='host-launch'?'尚未确认浏览器登录，请使用宿主官方登录并重试。':'浏览器访问尚未确认；如宿主提供配对，请按下方指引操作。')}
           }else window.location.assign(insideTarget)
         } catch (e) {
           const message = '打开管理中心失败：' + (controller.signal.aborted?'请求已取消或超时':String(e?.message || e)) +
@@ -964,6 +981,13 @@ window.__ModuleLoader__.load({
           const result=await jpost('/open',{what:'manage',external:true})
           const external=new URL(result.url)
           if(result.ok!==true||result.openIn!=='external-browser'||result.path!=='/api/bili-duty/manage'||!['http:','https:'].includes(external.protocol)||!['127.0.0.1','localhost','[::1]'].includes(external.hostname)||external.username||external.password||external.pathname!=='/api/bili-duty/browser'||external.search||external.hash)throw Error('未取得可信本机浏览器入口')
+          setBrowserAuthMode(result.authMode||'pairing-or-direct')
+          if(result.authMode==='desktop-settings'){setManageNotice('请在 DSH NEXT → 设置 → 桌面设置 → 浏览器访问，使用宿主提供的本机登录链接。');return}
+          if(result.authMode==='host-launch'){
+            const opened=await jpost('/open',{what:'manage',external:true,hostLogin:true})
+            if(opened?.ok!==true||opened.submitted!==true)throw Error('宿主官方浏览器登录未能启动')
+            setManageNotice('已请求宿主打开官方登录链接，登录后请重新打开管理中心。');return
+          }
           const login=new URL('/',external.origin)
           const link=document.createElement('a');link.href=login.href;link.target='_blank';link.rel='noopener noreferrer';link.referrerPolicy='no-referrer';link.hidden=true
           document.body.appendChild(link);try{link.click()}finally{link.remove()}
@@ -1012,6 +1036,7 @@ window.__ModuleLoader__.load({
           const external=new URL(result.url)
           if(result.ok!==true||result.openIn!=='external-browser'||result.path!=='/api/bili-duty/manage'||!['http:','https:'].includes(external.protocol)||!['127.0.0.1','localhost','[::1]'].includes(external.hostname)||external.username||external.password||external.pathname!=='/api/bili-duty/browser'||external.search||external.hash)throw Error('未取得可信本机浏览器入口')
           controller.signal.throwIfAborted()
+          if(result.authMode==='desktop-settings'||result.authMode==='host-launch')throw Error('当前宿主使用自己的浏览器登录入口，无需八位配对码')
           const listed=await pairingRpc('pairingRequests',{},controller.signal)
           if(!Array.isArray(listed?.requests))throw Error('无法读取宿主配对申请')
           const matches=listed.requests.filter(row=>typeof row?.id==='string'&&row.id.length>0&&row.code===code&&row.authority===external.origin&&Number.isFinite(row.expiresInMs)&&row.expiresInMs>0)
@@ -1030,12 +1055,12 @@ window.__ModuleLoader__.load({
         manageError?h('div',{'data-bd-msg':'','data-warn':'',role:'alert'},manageError):null,
         h('button',{'data-bd-btn':'',type:'button','aria-expanded':browserAuthExpanded,onClick:()=>setBrowserAuthExpanded(v=>!v)},(browserAuthExpanded?'▾ ':'▸ ')+'浏览器授权与故障恢复'),
         h('div',{'data-bd-browser-recovery':'',hidden:!browserAuthExpanded},
-        h('div',{'data-bd-note':''},'① 浏览器无法直接访问时，可打开 DSH 官方登录页。仅当宿主提供「配对此设备」时才需要配对；若没有该功能，请检查宿主访问设置。已能访问的浏览器无需重复授权。'),
-        h('div',{'data-bd-row':''},h('button',{'data-bd-btn':'',type:'button',onClick:onOpenBrowserLogin},'打开 DSH 官方登录页 ↗')),
-        h('div',{'data-bd-note':''},'② 看到八位配对码后，回到这里输入并批准（不用找 DSH 的远程连接设置，也不用另一台设备）。'),
-        h('div',{'data-bd-row':''},h('input',{'data-bd-input':'','aria-label':'八位浏览器配对码',autoComplete:'off',spellCheck:false,value:pairCode,maxLength:16,placeholder:'如 ABCD EFGH',onChange:e=>{setPairCode(e.target.value);setPairResult('');setManageError('')}}),h('button',{'data-bd-btn':'','data-primary':'',disabled:pairBusy||!pairCode.trim(),onClick:approveBrowser},pairBusy?'正在核对…':'核对并批准浏览器登录')),
-        h('div',{'data-bd-note':''},'③ 登录成功后，点击「打开管理中心」。仅批准自己的请求；授权后，浏览器也能访问完整的 DSH 功能，无需重新登录 B站。'),
-        h('div',{'data-bd-row':''},h('button',{'data-bd-btn':'',onClick:()=>onOpenManage(manageBrowser?.tab||(st?.onboarding&&!(st.onboarding.welcomeCompleted??st.onboarding.completed)?'firststart':''),manageBrowser?.anchor||'',true)},'在 DSH 内打开管理中心'),h('span',{'data-bd-note':''},'浏览器暂时无法登录时使用；页面顶部可返回 DSH 主界面。')))):null
+        h('div',{'data-bd-note':''},browserAuthMode==='desktop-settings'?'启用 DSH NEXT → 设置 → 桌面设置 → 浏览器访问后，点击打开管理中心即可尝试自动登录；若不可用，再使用宿主官方登录链接。':browserAuthMode==='host-launch'?'当前宿主支持官方启动链接，无需八位配对码。':browserAuthMode==='unavailable'?'当前宿主未提供配对接口，请检查宿主浏览器访问设置。':'浏览器无法直接访问时，可打开 DSH 官方登录页。仅当宿主提供「配对此设备」时才需要配对。已能访问的浏览器无需重复授权。'),
+        ['desktop-settings','unavailable'].includes(browserAuthMode)?null:h('div',{'data-bd-row':''},h('button',{'data-bd-btn':'',type:'button',onClick:onOpenBrowserLogin},'打开 DSH 官方登录页 ↗')),
+        browserAuthMode==='pairing-or-direct'?h('div',{'data-bd-note':''},'看到八位配对码后，回到这里输入并批准（不用另一台设备）。'):null,
+        browserAuthMode==='pairing-or-direct'?h('div',{'data-bd-row':''},h('input',{'data-bd-input':'','aria-label':'八位浏览器配对码',autoComplete:'off',spellCheck:false,value:pairCode,maxLength:16,placeholder:'如 ABCD EFGH',onChange:e=>{setPairCode(e.target.value);setPairResult('');setManageError('')}}),h('button',{'data-bd-btn':'','data-primary':'',disabled:pairBusy||!pairCode.trim(),onClick:approveBrowser},pairBusy?'正在核对…':'核对并批准浏览器登录')):null,
+        h('div',{'data-bd-note':''},'登录成功后，点击「打开管理中心」。仅批准自己的请求；授权后，浏览器也能访问完整的 DSH 功能，无需重新登录 B站。'),
+        h('div',{'data-bd-row':''},h('button',{'data-bd-btn':'',disabled:manageOpening,onClick:()=>onOpenManage(manageBrowser?.tab||(st?.onboarding&&!(st.onboarding.welcomeCompleted??st.onboarding.completed)?'firststart':''),manageBrowser?.anchor||'',false,['desktop-settings','host-launch','unavailable'].includes(browserAuthMode))},['desktop-settings','host-launch','unavailable'].includes(browserAuthMode)?'已通过宿主登录，打开管理中心':'重新打开管理中心'),h('span',{'data-bd-note':''},'保留 DSH 原生主页面。')))):null
 
       const patch = async (p, what) => {
         setBusy(JSON.stringify(p))

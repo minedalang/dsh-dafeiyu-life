@@ -68,7 +68,7 @@ test('manage HTML and JS are served from same DSH route without extra port or pr
    const client=await import('node:fs').then(m=>m.readFileSync(new URL('../client.js',import.meta.url),'utf8'))
    assert.match(client,/const onOpenManage = async/)
    assert.match(client,/fetch\(path, \{credentials: 'same-origin'/)
-   assert.match(client,/window\.location\.assign\(insideTarget\)/);assert.match(client,/insideTarget=path\+\(safeTab/);assert.match(client,/link\.href=insideTarget;link\.target='_self'/)
+   assert.match(client,/window\.location\.assign\(insideTarget\)/);assert.match(client,/insideTarget=path\+\(safeTab/);assert.doesNotMatch(client,/link\.href=insideTarget;link\.target='_self'/);assert.match(client,/desktop&&inside\)throw Error/ )
  }finally{fx.close()}
 })
 
