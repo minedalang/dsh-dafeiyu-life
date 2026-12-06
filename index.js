@@ -100,7 +100,7 @@ import {withDurableFileLockAsync} from './lib/durable-file-lock.mjs'
 import {portableDisasterPreview,queuePortableDisaster,readPortableDisasterJob,reconcilePortableDisasterJob,cancelPortableDisaster,portableDisasterNeedsMaintenance,openPortableDisasterStatus,canStopPortableDisaster,portableDisasterStopRequested,offlineReservationLock,acknowledgePortableDisaster} from './lib/portable-disaster-queue.mjs'
 import {registerMigrationMaintenance} from './lib/storage-migration-maintenance.mjs'
 import {createBrowserLoginManagement} from './lib/browser-login-management.mjs'
-import {managementOwnerStatus,managementAuthError,explicitManagementIntent,goLocalManagementPresentation,managementPath,managementBrowserUrl,managementBrowserLanding,createManagementBrowserProbes,managementIndexHandoff} from './lib/management-host-auth.mjs'
+import {managementOwnerStatus,managementAuthError,explicitManagementIntent,isGoLocalEngineRuntime,goLocalManagementPresentation,managementPath,managementBrowserUrl,managementBrowserLanding,createManagementBrowserProbes,managementIndexHandoff} from './lib/management-host-auth.mjs'
 import {storageTargetSuggestions} from './lib/storage-platform.mjs'
 import {storageArchiveInventory} from './lib/storage-archive-inventory.mjs'
 import {readLifeReturnEvidence} from './lib/storage-life-return-evidence.mjs'
@@ -13968,7 +13968,20 @@ logger:{warn:m=>log('社交意图：'+m)}
     }), 'bili-duty: /api/bili-duty 路由')
   } catch (e) { log(`HTTP 路由没挂上：${e?.message ?? e}`) }
 
-  // Go has its own native panel; do not force its settings screen to open Web.
+  // Go local engines use the official Web settings placeholder, not the
+  // automatically generated Config form. This presentation does not grant
+  // management authority. Other hosts retain their existing settings entry.
+  try {
+    if(isGoLocalEngineRuntime()&&typeof ctx.inject==='function'&&ctx.fiber)ctx.inject(['settings'],child=>{
+      if(typeof child.settings?.configure!=='function')return
+      child.effect(()=>{
+        try{return child.settings.configure({auto:false},ctx.fiber)}
+        catch{ctx.logger?.warn?.('[bili-duty] 宿主自有设置页声明暂不可用，保留原设置入口')}
+      },'bili-duty: Go 本机自有设置页呈现声明')
+    })
+  }catch{/* optional presentation API; existing entries remain available */}
+
+  // Keep the optional native overview and guide, independent of the settings policy.
   // No new owner authority is inferred from the optional bridge.
   try {
     registerGoNativeManagement(ctx,()=>({config:cfg,setup:firstStart.status(),

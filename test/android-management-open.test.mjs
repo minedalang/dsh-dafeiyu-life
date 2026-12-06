@@ -280,6 +280,24 @@ test('production prefix requires owner for HTML, JS, reads and writes on both co
   }finally{rmSync(home,{recursive:true,force:true})}
 })
 
+test('Go local engine restores the official Web settings entry without changing desktop or owner authority',async()=>{
+  const home=mkdtempSync(join(tmpdir(),'fish-go-settings-'));const previousRoot=process.env.DSH_GO_RUNTIME_ROOT
+  const fiber={},presentations=[],panels=new Map();let cleanup
+  try{
+    process.env.DSH_GO_RUNTIME_ROOT='/fixture/go-rootfs'
+    const ctx={get:k=>k==='dshHomePath'?(...p)=>join(home,...p):undefined,logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {rejection:401}}},webServer:{register(){return{dispose(){}}}},effect:f=>f(),settings:{describe(){return[]}},fiber,
+      inject(names,callback){
+        if(names[0]==='settings')callback({settings:{configure(policy,owner){presentations.push([policy,owner]);return ()=>presentations.pop()}},effect(fn){cleanup=fn()}})
+        if(names[0]==='dshGo')callback({dshGo:{panel(id,def){panels.set(id,def)}}})
+      }}
+    apply(ctx,{})
+    assert.deepEqual(presentations,process.platform==='linux'?[[{auto:false},fiber]]:[])
+    assert.deepEqual([...panels.keys()],['dafeiyu-manage','dafeiyu-setup'])
+    if(cleanup)cleanup()
+    assert.deepEqual(presentations,[])
+  }finally{if(previousRoot===undefined)delete process.env.DSH_GO_RUNTIME_ROOT;else process.env.DSH_GO_RUNTIME_ROOT=previousRoot;rmSync(home,{recursive:true,force:true})}
+})
+
 test('V2 migration maintenance requires authenticated owner and explicit cancellation intent',async()=>{
   const {mkdirSync,writeFileSync}=await import('node:fs')
   const {fileURLToPath}=await import('node:url')

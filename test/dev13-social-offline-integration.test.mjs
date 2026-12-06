@@ -25,7 +25,7 @@ for(const uncertain of [false,true])test(`offline scheduler + real DM engine: ${
   let http=0
   const scheduler=createInteractionScheduler({dataDir:dir,dm:engine,comments:{poll:async opts=>{commentCalls.push(opts);return {ok:true}}},
     getConfig:()=>config,now:()=>clock,getAccountTag:()=> '0123456789abcdef',getAccountGeneration:()=>generation,
-    notificationSource:({tag})=>{const snapshot=pending?dmCounts(count):null;const social=pending?socialCounts(0,count):null;pending=false;return {accountTag:tag,generation,dm:{mode,snapshot},social:{mode,snapshot:social}}},
+    notificationSource:({tag})=>{const observedCount=count,observedGeneration=generation,observedMode=mode;const snapshot=pending?dmCounts(count):null;const social=pending?socialCounts(0,count):null;return {accountTag:tag,generation,dm:{mode,snapshot},social:{mode,snapshot:social},acknowledge(){if(count!==observedCount||generation!==observedGeneration||mode!==observedMode)return false;pending=false;return true}}},
     readPrivateUnread:async()=>{http++;return dmCounts(count)},readSocialUnread:async()=>{http++;return socialCounts(0,count)},logger:{error(){}}})
   try{
     scheduler.start()

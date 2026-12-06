@@ -12,7 +12,7 @@ const minute=60_000
 const dmCounts=(followUnread=0)=>({followUnread,unfollowUnread:0,dustbinUnread:0,unfollowPushUnread:0,dustbinPushUnread:0,bizFollowUnread:0,bizUnfollowUnread:0,customUnread:0})
 const socialCounts=(replyCount=0,atCount=0,likeCount=0)=>({mode:'split',replyCount,atCount,replyAtTotal:replyCount+atCount,likeCount})
 const wait=()=>new Promise(resolve=>setTimeout(resolve,12))
-function fixture({dmUnread=dmCounts(),socialUnread=socialCounts(),notificationSource,getNotificationSource,getAccountGeneration=()=>0,continuationResult=null,bootstrapResult=null}={}){
+function fixture({dmUnread=dmCounts(),socialUnread=socialCounts(),notificationSource,getNotificationSource,getAccountGeneration=()=>0,continuationResult=null,bootstrapResult=null,runAutomatic}={}){
   const dir=mkdtempSync(join(tmpdir(),'bili-sentinel-scheduler-'));let now=1_800_000_000_000
   const counts=new Map(),lastReadAtByKind={};let blocked=false
   const budget={
@@ -33,7 +33,7 @@ function fixture({dmUnread=dmCounts(),socialUnread=socialCounts(),notificationSo
     status(){return {fast:{enabled:true,activeCount:0,nextIntervalSeconds:60,baseIntervalSeconds:60,checks:0}}},
   }
   const comments={async poll(options={}){commentCalls.push({...options});if(options.notifications)budget.record('mcp:bili_received_replies');if(options.mentions)budget.record('mcp:bili_received_at_and_likes');return {sent:0,failed:0,ignored:0}}}
-  const scheduler=createInteractionScheduler({dm,comments,readBudget:budget,dataDir:dir,getAccountTag:()=> '0123456789abcdef',getAccountGeneration,notificationSource,getNotificationSource,
+  const scheduler=createInteractionScheduler({dm,comments,readBudget:budget,dataDir:dir,getAccountTag:()=> '0123456789abcdef',getAccountGeneration,notificationSource,getNotificationSource,...(runAutomatic?{runAutomatic}:{}),
     readPrivateUnread:async()=>{budget.record('dm-unread');return structuredClone(dmValue)},
     readSocialUnread:async()=>{budget.record('social-unread');return structuredClone(socialValue)},
     getConfig:()=>({masterEnabled:true,dmWatch:true,commentWatchReplies:true,commentAtEnabled:true,
@@ -221,8 +221,8 @@ test('评论详情在途时切换账号不结算新账号的待核对状态',asy
 test('dev13 trusted push snapshots use the original inbox, do not stack HTTP sentinel or fast reads; explicit HTTP fallback retains the existing floor',async()=>{
  let mode='push',dmSnapshot=dmCounts(),socialSnapshot=socialCounts()
  const f=fixture({notificationSource:({tag,generation})=>{
-   const source={accountTag:tag,generation,dm:{mode,snapshot:dmSnapshot},social:{mode,snapshot:socialSnapshot}}
-   dmSnapshot=socialSnapshot=null;return source
+   const dm=dmSnapshot,social=socialSnapshot
+   return {accountTag:tag,generation,dm:{mode,snapshot:dm},social:{mode,snapshot:social},acknowledge(){if(dmSnapshot!==dm||socialSnapshot!==social)return false;dmSnapshot=socialSnapshot=null;return true}}
  }})
  try{f.scheduler.start();await wait();assert.equal(f.dmCalls.length,1);assert.equal(f.commentCalls.length,1)
    assert.equal(f.budget.status().lastReadAtByKind['dm-unread'],undefined)
@@ -278,13 +278,13 @@ test('dev13 transport diagnostics do not consume a snapshot or reuse a prior acc
  let generation=1,mode='push',reads=0,reportedGeneration=1
  const f=fixture({getAccountGeneration:()=>generation,notificationSource:({tag})=>{reads++;return {accountTag:tag,generation:reportedGeneration,dm:{mode,snapshot:dmCounts()},social:{mode,snapshot:socialCounts()}}}})
  try{assert.equal(f.scheduler.status().notificationTransport.dm,'unknown');assert.equal(reads,0)
-   f.scheduler.start();await wait();let s=f.scheduler.status()
-   assert.equal(s.notificationTransport.dm,'push');assert.equal(s.sentinels.private.nextAt,null);assert.equal(s.sentinels.interaction.nextAt,null)
-   assert.equal(s.fastLane.reason,'push-active');assert.equal(reads,1)
+   f.scheduler.start();await wait();let beforeStatus=reads,s=f.scheduler.status()
+   assert.ok(beforeStatus>0);assert.equal(s.notificationTransport.dm,'push');assert.equal(s.sentinels.private.nextAt,null);assert.equal(s.sentinels.interaction.nextAt,null)
+   assert.equal(s.fastLane.reason,'push-active');assert.equal(reads,beforeStatus)
    assert.equal(s.notificationTransport.adapterConfigured,true);assert.equal(s.checks.dmFast.enabled,false);assert.equal(s.checks.dmOwner.nextAt,null)
    mode='http';await f.scheduler.tick();s=f.scheduler.status();assert.equal(s.notificationTransport.dm,'http');assert.ok(s.sentinels.private.nextAt>0);assert.equal(s.checks.dmFast.enabled,true)
    mode='blocked';await f.scheduler.tick();s=f.scheduler.status();assert.equal(s.notificationTransport.dm,'blocked');assert.equal(s.sentinels.private.nextAt,null);assert.equal(s.checks.dmFast.enabled,false)
-   generation=2;assert.equal(f.scheduler.status().notificationTransport.dm,'unknown');assert.equal(reads,3)
+   beforeStatus=reads;generation=2;assert.equal(f.scheduler.status().notificationTransport.dm,'unknown');assert.equal(reads,beforeStatus)
    await f.scheduler.tick();assert.equal(f.scheduler.status().notificationTransport.dm,'unknown')
    reportedGeneration=2;mode='push';await f.scheduler.tick();assert.equal(f.scheduler.status().notificationTransport.dm,'push')
    f.scheduler.stop();assert.equal(f.scheduler.status().notificationTransport.dm,'unknown');assert.equal(f.scheduler.status().checks.dmFast.enabled,false)
@@ -475,4 +475,51 @@ test('dynamic production adapter defers unverified sources and uses the same sch
   f.advance(15_001);await f.scheduler.tick();assert.equal(f.scheduler.status().notificationTransport.dm,'blocked');assert.equal(f.dmCalls.length,0)
   source=null;f.advance(15_001);await f.scheduler.tick();assert.equal(f.scheduler.status().notificationTransport.adapterConfigured,false);assert.equal(f.scheduler.status().notificationTransport.dm,'http');assert.equal(f.dmCalls.length,1)
  }finally{f.scheduler.stop();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+
+test('a queued HTTP counter cannot start after the receive adapter reports platform denial',async()=>{
+ let source=null,release,entered
+ const queued=new Promise(r=>{entered=r})
+ let delay=true
+ const f=fixture({getNotificationSource:()=>source,runAutomatic:async(_policy,task)=>{if(delay){delay=false;entered();await new Promise(r=>{release=r})}return task()}})
+ try{
+  f.scheduler.start();await queued
+  source=scope=>({accountTag:scope.tag,generation:scope.generation,dm:{mode:'blocked'},social:{mode:'blocked'}})
+  release();await wait()
+  assert.equal(f.budget.status().lastReadAtByKind['dm-unread']||0,0)
+  assert.equal(f.dmCalls.length,0);assert.equal(f.commentCalls.length,0)
+  assert.equal(f.scheduler.status().notificationTransport.dm,'blocked')
+ }finally{release?.();await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+test('a platform denial during local inbox bootstrap prevents subsequent detail and social reads',async()=>{
+ let mode='push',release,entered
+ const queued=new Promise(r=>{entered=r})
+ const source=scope=>({accountTag:scope.tag,generation:scope.generation,dm:{mode,snapshot:dmCounts(2)},social:{mode,snapshot:socialCounts(1,0)}})
+ const f=fixture({getNotificationSource:()=>source,bootstrapResult:async()=>{entered();await new Promise(r=>{release=r});return true}})
+ try{
+  f.scheduler.start();await queued;mode='blocked';release();await wait()
+  assert.equal(f.dmCalls.length,0);assert.equal(f.commentCalls.length,0)
+  assert.equal(f.scheduler.status().sentinels.private.pending,true)
+  assert.deepEqual(f.scheduler.status().sentinels.interaction.pendingCategories,['replies','mentions'])
+  await f.scheduler.tick();assert.equal(f.scheduler.status().notificationTransport.dm,'blocked')
+ }finally{release?.();await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+test('connection transition to verified push while a counter waits defers the obsolete HTTP attempt',async()=>{
+ let source=null,release,entered
+ const queued=new Promise(r=>{entered=r})
+ let delay=true
+ const f=fixture({getNotificationSource:()=>source,runAutomatic:async(_policy,task)=>{if(delay){delay=false;entered();await new Promise(r=>{release=r})}return task()}})
+ try{
+  f.scheduler.start();await queued
+  const scope={tag:'0123456789abcdef',generation:0},life=createNotificationLifecycle({accountTag:scope.tag,generation:scope.generation})
+  const lease=life.begin();life.ready(lease);life.accept(lease,{dm:dmCounts(1),social:socialCounts(0,0)});source=life.source
+  release();await wait();assert.equal(f.budget.status().lastReadAtByKind['dm-unread']||0,0)
+  assert.equal(life.source(scope).dm.snapshot.followUnread,1,'dispatch check must not consume a new receipt')
+  await f.scheduler.tick();assert.equal(f.scheduler.status().notificationTransport.dm,'push');assert.equal(f.dmCalls.length,1)
+  assert.equal(life.source(scope).dm.snapshot,null,'normal ledger commit acknowledges the retained receipt')
+  assert.equal(f.budget.status().lastReadAtByKind['dm-unread']||0,0)
+ }finally{release?.();await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
 })
