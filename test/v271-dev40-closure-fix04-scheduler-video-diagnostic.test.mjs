@@ -84,7 +84,7 @@ test('manual real video diagnostic button is explicit, one-round, active-mode on
   assert.match(source,/cfg\.homeRecommendationsEnabled!==true/)
   assert.match(source,/autonomousPlanner\.startManualHome\(\)/)
   assert.match(readFileSync(new URL('../lib/autonomous-planner.mjs',import.meta.url),'utf8'),/runLifeCapability\('bilibili\.video-explore',\{entryMode:'home',manualTrigger:true,\.\.\.\(hasNativeVideoExploration\(\)===true\?\{requireNative:true\}:\{\}\)\}\)/)
-  assert.match(source,/if\(manualTrigger===true\)return \{\.\.\.await runDuty\('manual-video-agent'/)
+  assert.match(source,/if\(manualTrigger===true\)\{\s*const launched=await runDuty\('manual-video-agent'/)
   assert.match(source,/const launched=await runDuty\('life-agent'/)
   assert.match(source,/lifeVideoGate\(cfg,budget,Date\.now\(\)\)\.eligible/)
 })

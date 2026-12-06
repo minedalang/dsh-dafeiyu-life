@@ -151,3 +151,30 @@ test('mobile sticky return and tabs share the reported safe area; scroll offset 
   assert.match(block,/\.manage-return-bar:not\(\[hidden\]\)~\.tabs\{top:calc\(56px \+ var\(--management-safe-top\)\)\}/)
   assert.match(js,/nav\.getBoundingClientRect\(\)\.height\+Math\.max\(0,parseFloat\(getComputedStyle\(nav\)\.top\)\|\|0\)/)
 })
+
+test('Go runtime progress is the primary status, recovered driver exit is not presented as a current error',()=>{
+  const elements=new Map(),$=id=>{
+    if(!elements.has(id))elements.set(id,{textContent:'',dataset:{},hidden:false,disabled:false,replaceChildren(){},append(){},removeAttribute(){}})
+    return elements.get(id)
+  }
+  const start=js.indexOf('  const renderBrowserLogin=(state)=>{'),end=js.indexOf('  const loadBrowserLogin=',start)
+  const render=runInNewContext(js.slice(start,end)+'\nrenderBrowserLogin',{$,mobileViewOnly:false,formatLocalTime:v=>v,node:()=>({})})
+  const state={phase:'not-configured',operationAllowed:true,available:true},runtime={available:false,supported:true,mainReady:true,driverSource:'host-node',driverAttempts:[{source:'bundled',exitCode:127,diagnostic:'process-exit-127'},{source:'host-node',exitCode:0,diagnostic:null}],source:'mirror'}
+  render({...state,browserRuntime:{...runtime,phase:'download',downloadProgress:{percent:70,size:198,unit:'MiB'}}})
+  for(const prefix of ['fs','polling']){
+    assert.match($(prefix+'-browser-login-state').textContent,/下载 Chromium/)
+    assert.match($(prefix+'-browser-login-detail').textContent,/已通过宿主 Node/);assert.match($(prefix+'-browser-login-detail').textContent,/70%（198 MiB）/)
+    assert.doesNotMatch($(prefix+'-browser-login-detail').textContent,/127|未通过|尚未设置/)
+    assert.equal($(prefix+'-browser-login-install').disabled,true)
+  }
+  render({...state,browserRuntime:{...runtime,phase:'failed',reason:'browser-launch-check-failed',diagnostic:'system-libraries-missing',repairSystemDependenciesAllowed:true,exitCode:1}})
+  for(const prefix of ['fs','polling']){
+    assert.match($(prefix+'-browser-login-state').textContent,/已下载，缺少 Linux 运行库/)
+    assert.match($(prefix+'-browser-login-detail').textContent,/不受影响/)
+    assert.equal($(prefix+'-browser-login-install').dataset.repairSystemDependencies,'true')
+    assert.equal($(prefix+'-browser-login-install').disabled,false)
+  }
+  render({...state,browserRuntime:{...runtime,phase:'system-dependencies'}})
+  assert.match($('fs-browser-login-state').textContent,/正在安装 Linux 系统运行库/)
+  assert.equal($('fs-browser-login-install').disabled,true)
+})

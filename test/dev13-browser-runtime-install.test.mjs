@@ -121,3 +121,40 @@ test('Go driver failure is separated from CDN failure; explicit driver is not re
     }
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+test('Go downloaded Chromium missing libglib is classified as a launch dependency failure; explicit retry installs deps before cached browser check',async()=>{
+  const dir=mkdtempSync(join(realpathSync(tmpdir()),'fish-go-system-libs-'))
+  try{
+    const root=join(dir,'runtime'),exe=join(root,'chrome'),calls=[],phases=[]
+    let repaired=false,failRepair=false
+    const run=async(_cmd,args,{env,onOutput})=>{
+      calls.push(args[2]||args[0]);if(args[1]==='pip')return 0
+      if(args[2]==='--version'){onOutput('Version '+CHROMIUM_INSTALLER.split('==')[1]);return 0}
+      if(args[2]==='install-deps'){assert.equal(env.PLAYWRIGHT_NODEJS_PATH,'/fixture/node');if(failRepair){onOutput('permission denied secret-path');return 1}repaired=true;return 0}
+      if(args[2]==='install'){writeFileSync(exe,'fixture');return 0}
+      assert.match(args[1],/chromium_sandbox=True/);assert.equal(managedChromium(root),null)
+      if(!repaired){onOutput('/secret/chrome: error while loading shared libraries: libglib-2.0.so.0: cannot open shared object file: No such file or directory');return 1}
+      onOutput('DAFEIYU_CHROMIUM='+JSON.stringify(exe));return 0
+    }
+    const base={root,python:'fixture',platform:'linux',arch:'arm64',environment:{PLAYWRIGHT_NODEJS_PATH:'/fixture/node'},onPhase:p=>phases.push(p),run}
+    let result=await installManagedChromium(base)
+    assert.equal(result.reason,'browser-launch-check-failed');assert.equal(result.diagnostic,'system-libraries-missing');assert.equal(managedChromium(root),null);assert.ok(!calls.includes('install-deps'));assert.doesNotMatch(JSON.stringify(result),/secret|fixture/)
+    failRepair=true;calls.length=0;result=await installManagedChromium({...base,repairSystemDependencies:true})
+    assert.equal(result.reason,'browser-system-dependencies-failed');assert.equal(result.diagnostic,'permission');assert.ok(!calls.includes('install'));assert.equal(managedChromium(root),null)
+    failRepair=false;calls.length=0;phases.length=0;result=await installManagedChromium({...base,repairSystemDependencies:true})
+    assert.equal(result.ok,true);assert.deepEqual(phases,['packages','packages','system-dependencies','download','verifying']);assert.deepEqual(calls,['--isolated','--version','install-deps','install','-c']);assert.equal(managedChromium(root),exe)
+  }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('browser download status uses reported single-file progress across output chunks, never raw log text',async()=>{
+ const dir=mkdtempSync(join(realpathSync(tmpdir()),'fish-browser-progress-'))
+ try{
+  const root=join(dir,'runtime'),exe=join(root,'chrome'),phases=[]
+  const result=await installManagedChromium({root,python:'fixture',platform:'win32',arch:'x64',environment:{},onPhase:(phase,details)=>phases.push({phase,...details}),run:async(_cmd,args,{onOutput})=>{
+   if(args[1]==='playwright'){onOutput('secret-url | 60% of 198 ');onOutput('MiB\n');onOutput('| 70% of 198 MiB\n');writeFileSync(exe,'fixture')}
+   if(args[0]==='-c')onOutput('DAFEIYU_CHROMIUM='+JSON.stringify(exe));return 0
+  }})
+  assert.equal(result.ok,true);assert.deepEqual(phases.filter(x=>x.downloadProgress).map(x=>x.downloadProgress),[{percent:60,size:198,unit:'MiB'},{percent:70,size:198,unit:'MiB'}]);assert.equal(phases.at(-1).phase,'verifying');assert.equal(phases.at(-1).downloadProgress,undefined);assert.doesNotMatch(JSON.stringify(phases),/secret-url/)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})

@@ -591,3 +591,38 @@ test('official parsed event observer projects only coarse hints, binds main cont
   notify(unread);assert.equal(receiver.status().officialUnreadRevision,1);assert.doesNotMatch(JSON.stringify(rows),/DO_NOT_LOG|54321|12345/)
  }finally{receiver.close();bridge.close()}
 })
+
+
+test('official observer context destruction immediately clears the handoff diagnostic and rejects stale events',async()=>{
+ const scope={tag:'0123456789abcdef',generation:1},bridge=createBrowserNotificationHandoff({accountTag:scope.tag,generation:1,independentLanes:true})
+ const emitter=new EventEmitter(),context={location:{origin:doc.slice(0,-1)}}
+ context.window=context;context.top=context;context.__MESSAGE_NOTIFY__=emitter
+ let receiver,binding,contextId=7
+ receiver=createManagedReceiver({expectedUid:'12345',observeOfficialNotifications:true,onReceiveState:s=>bridge.observe(s),stop:()=>{},emit:()=>{},call:async(method,params)=>{
+  if(method==='Runtime.addBinding'){binding=params.name;context[binding]=payload=>receiver.event('Runtime.bindingCalled',{name:binding,payload,executionContextId:contextId});return {}}
+  if(method==='Runtime.enable')return {}
+  if(method==='Runtime.evaluate')return {result:{value:runInNewContext(params.expression,context)}}
+  assert.equal(method,'Network.getResponseBody')
+  return {body:JSON.stringify(params.requestId==='nav'?{code:0,data:{mid:12345,isLogin:true}}:{code:0,data:{follow_unread:0,unfollow_unread:0,dustbin_unread:0}})}
+ }})
+ const createContext=()=>receiver.event('Runtime.executionContextCreated',{context:{id:contextId,origin:context.location.origin,auxData:{isDefault:true,frameId:'main'}}})
+ try{
+  await receiver.enableOfficialObserver();commit(receiver);createContext();request(receiver,'nav',nav);await flush();await flush()
+  receiver.event('Network.webSocketCreated',{requestId:'ws',url:'wss://broadcast.chat.bilibili.com/sub'})
+  receiver.event('Network.webSocketHandshakeResponseReceived',{requestId:'ws',response:{status:101}})
+  receiver.event('Network.webSocketFrameReceived',{requestId:'ws',response:{opcode:2}})
+  request(receiver,'dm',dm);await flush();await flush()
+  assert.equal(bridge.status().officialObserverAttached,true);assert.equal(bridge.source(scope).dm.mode,'push')
+  assert.equal(bridge.source(scope).acknowledge(),true);assert.equal(bridge.source(scope).catchUp,undefined)
+  const stale=emitter.listeners('data')[0]
+  receiver.event('Runtime.executionContextDestroyed',{executionContextId:7})
+  assert.equal(bridge.status().officialObserverAttached,false);assert.equal(bridge.source(scope).dm.mode,'http')
+  stale({payload:{commandMsgs:[{updateTotalUnreadCommand:{}}]}});assert.equal(receiver.status().officialUnreadRevision,0)
+  contextId=8;createContext();await flush();await flush()
+  assert.equal(bridge.status().officialObserverAttached,true);assert.equal(bridge.source(scope).dm.mode,'push')
+  const recovery=bridge.source(scope);assert.equal(recovery.dm.snapshot,null);assert.deepEqual(recovery.catchUpLanes,{dm:true})
+  assert.equal(recovery.acknowledge(),true);assert.equal(recovery.acknowledge(),false);assert.equal(bridge.source(scope).catchUp,undefined)
+  stale({payload:{commandMsgs:[{updateTotalUnreadCommand:{}}]}});assert.equal(receiver.status().officialUnreadRevision,0)
+  emitter.emit('data',{payload:{commandMsgs:[{updateTotalUnreadCommand:{}}]}});assert.equal(receiver.status().officialUnreadRevision,1)
+ }finally{receiver.close();bridge.close()}
+})

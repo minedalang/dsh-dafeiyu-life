@@ -33,7 +33,6 @@ window.__ModuleLoader__.load({
 
     const API = '/api/bili-duty'
     // Non-secret routing hint; real browser owner HTML is still checked on every launch.
-    const manageBrowserReadyOrigin={current:''}
     /* ⚠️ 原来 jget/jpost 直接 .json()、从不看 res.ok ⇒ HTTP 500 的 {ok:false,error}
      *    会被调用方当成「已保存 / 成功」，绿色提示把故障盖掉。（2026-10-16 审查修） */
     const asJson = async (res) => {
@@ -830,15 +829,15 @@ window.__ModuleLoader__.load({
         try {
           const raw=await pairingRpc('loginUrl',{},AbortSignal.any([signal,AbortSignal.timeout(4000)]))
           signal.throwIfAborted()
-          if(typeof raw!=='string'||raw.length>8192)return false
+          if(typeof raw!=='string'||raw.length>8192)return 'unavailable'
           const login=new URL(raw)
           // Do not rewrite a credential for another authority, accept extra
           // query parameters, or forward it to a custom/plugin route.
-          if(login.origin!==origin||login.pathname!=='/'||login.username||login.password||login.hash||login.searchParams.getAll('token').length!==1||!login.searchParams.get('token')||Array.from(login.searchParams.keys()).length!==1)return false
+          if(login.origin!==origin||login.pathname!=='/'||login.username||login.password||login.hash||login.searchParams.getAll('token').length!==1||!login.searchParams.get('token')||Array.from(login.searchParams.keys()).length!==1)return 'unavailable'
           if(fragment)login.hash=fragment // presentation only, not a new token endpoint
           openExternalManagementLink(login.href)
-          return true
-        }catch {return false} // never surface a credential-bearing exception
+          return 'opened'
+        }catch(e) {return e?.code==='host-pairing-unavailable'?'unsupported':'unavailable'} // never surface a credential-bearing exception
       }
       const waitForBrowserProbe = async (probeId, signal) => {
         // Poll only the owner-side status of this explicit launch, never the
@@ -899,10 +898,8 @@ window.__ModuleLoader__.load({
             // Official login stays at the Host root; an index handoff may reuse the same tab.
             const probeId=typeof result.probeId==='string'&&/^[a-f0-9-]{36}$/i.test(result.probeId)?result.probeId:''
             if(probeId){external.searchParams.set('probe',probeId);external.searchParams.set('hold','1')}
-            // On a new Host authority (Desktop normally allocates a new port),
-            // use the official login URL once. Its fragment survives the 303
-            // to the authenticated index and immediately navigates the same tab.
-            // Known working authority still probes existing browser cookies first.
+            // Every authority probes actual browser access first. Older hosts
+            // may already allow the request and have no alpha pairing RPC.
             const handoffFragment=()=>{
               const fragment=new URLSearchParams({ 'dafeiyu-manage':'1',probe:probeId })
               if(safeTab)fragment.set('tab',safeTab)
@@ -910,11 +907,8 @@ window.__ModuleLoader__.load({
               return fragment.toString()
             }
             let direct=false
-            if(probeId&&result.singleTab===true&&manageBrowserReadyOrigin.current!==external.origin){
-              direct=await tryOfficialBrowserLogin(external.origin,controller.signal,handoffFragment())
-            }
-            if(!direct)openExternalManagementLink(external.href)
-            setManageNotice(direct?'正在通过 DSH 官方授权进入同一管理中心标签…':'正在检查浏览器授权…')
+            openExternalManagementLink(external.href)
+            setManageNotice('正在检查浏览器访问权限…')
             if(probeId){
               clearTimeout(timeout);timeout=setTimeout(()=>controller.abort(),60000)
               let state='unavailable'
@@ -924,7 +918,14 @@ window.__ModuleLoader__.load({
                 // An expired cookie on a known authority still uses the official
                 // index handoff when supported. Do not open a third manager tab.
                 const handoff=result.singleTab===true
-                if(await tryOfficialBrowserLogin(external.origin,controller.signal,handoff?handoffFragment():undefined)){
+                const loginResult=await tryOfficialBrowserLogin(external.origin,controller.signal,handoff?handoffFragment():undefined)
+                if(controller.signal.aborted)return
+                if(loginResult==='unsupported'){
+                  setBrowserAuthExpanded(false)
+                  setManageNotice('浏览器返回 HTTP 401，但当前 DSH 未提供官方配对接口。请检查宿主的浏览器访问设置；无需重新扫码 B站。')
+                  return
+                }
+                if(loginResult==='opened'){
                   direct=handoff
                   setManageNotice('DSH 授权已打开，正在等待浏览器完成登录…')
                   try{state=await waitForBrowserProbe(probeId,controller.signal)}catch{state='unavailable'}
@@ -935,12 +936,11 @@ window.__ModuleLoader__.load({
                 // A first-probe owner response navigates the original tab.
                 // After the root exchange, keep the existing last-open fallback.
                 if(state==='ready'&&!direct)openExternalManagementLink(new URL(target,external.origin).href)
-                manageBrowserReadyOrigin.current=external.origin
-                setManageNotice('授权成功，已打开大肥鱼管理中心。')
+                setManageNotice('已打开大肥鱼管理中心。')
                 return
               }
             }
-            if(!controller.signal.aborted){setBrowserAuthExpanded(true);setManageNotice('自动授权未完成，请按下方指引手动配对。')}
+            if(!controller.signal.aborted){setBrowserAuthExpanded(true);setManageNotice('浏览器访问尚未确认；如宿主提供配对，请按下方指引操作。')}
           }else if(desktop){
             // Main-frame navigation preserves the official Desktop bridge. A
             // no-referrer link avoids forwarding the private scheme as Referer.
@@ -982,7 +982,8 @@ window.__ModuleLoader__.load({
         const rpcId=crypto.randomUUID()
         const res=await fetch('/api/'+endpoint,{method:'POST',credentials:'same-origin',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',headers:{'content-type':'application/json'},body:JSON.stringify({type:'client-request',rpcId,method:endpoint,payload:{args}}),signal})
         signal.throwIfAborted()
-        if(!res.ok)throw Error(({401:'DSH 原生会话未认证',403:'宿主拒绝当前主人权限或请求来源',404:'当前宿主未提供浏览器配对接口（旧版无需配对时请直接打开）',503:'宿主认证服务暂不可用'})[res.status]||'宿主配对接口 HTTP '+res.status)
+        if(res.status===404)throw Object.assign(Error('当前宿主未提供浏览器配对接口'),{code:'host-pairing-unavailable'})
+        if(!res.ok)throw Error(({401:'DSH 原生会话未认证',403:'宿主拒绝当前主人权限或请求来源',503:'宿主认证服务暂不可用'})[res.status]||'宿主配对接口 HTTP '+res.status)
         if(!/application\/json/i.test(res.headers.get('content-type')||''))throw Error('宿主未返回配对 RPC 响应')
         const reply=await res.json()
         signal.throwIfAborted()
@@ -1029,7 +1030,7 @@ window.__ModuleLoader__.load({
         manageError?h('div',{'data-bd-msg':'','data-warn':'',role:'alert'},manageError):null,
         h('button',{'data-bd-btn':'',type:'button','aria-expanded':browserAuthExpanded,onClick:()=>setBrowserAuthExpanded(v=>!v)},(browserAuthExpanded?'▾ ':'▸ ')+'浏览器授权与故障恢复'),
         h('div',{'data-bd-browser-recovery':'',hidden:!browserAuthExpanded},
-        h('div',{'data-bd-note':''},'① 仅在管理中心自动授权失败时打开 DSH 官方登录页，选择「配对此设备」。已经登录的浏览器无需重复授权。'),
+        h('div',{'data-bd-note':''},'① 浏览器无法直接访问时，可打开 DSH 官方登录页。仅当宿主提供「配对此设备」时才需要配对；若没有该功能，请检查宿主访问设置。已能访问的浏览器无需重复授权。'),
         h('div',{'data-bd-row':''},h('button',{'data-bd-btn':'',type:'button',onClick:onOpenBrowserLogin},'打开 DSH 官方登录页 ↗')),
         h('div',{'data-bd-note':''},'② 看到八位配对码后，回到这里输入并批准（不用找 DSH 的远程连接设置，也不用另一台设备）。'),
         h('div',{'data-bd-row':''},h('input',{'data-bd-input':'','aria-label':'八位浏览器配对码',autoComplete:'off',spellCheck:false,value:pairCode,maxLength:16,placeholder:'如 ABCD EFGH',onChange:e=>{setPairCode(e.target.value);setPairResult('');setManageError('')}}),h('button',{'data-bd-btn':'','data-primary':'',disabled:pairBusy||!pairCode.trim(),onClick:approveBrowser},pairBusy?'正在核对…':'核对并批准浏览器登录')),

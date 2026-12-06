@@ -185,3 +185,18 @@ test('数组形式的宿主思考能力声明和映射形式遵循相同验证�
  await runHostModelText({llm,custom:{provider:'gpt',model:'flash'},prompt:'hi'})
  assert.equal('reasoningEffort' in llm.requests[1],false)
 })
+
+
+test('explicit effort without an explicit pair keeps blank and opaque string values instead of inheriting session effort',async()=>{
+ const selection={provider:'gpt',model:'m',reasoningEffort:'medium'},llm=mockLlm()
+ for(const value of ['',null,'   ']){
+  await runHostModelText({llm,selection,custom:{reasoningEffort:value},prompt:'test'})
+  assert.equal('reasoningEffort' in llm.requests.at(-1),false)
+ }
+ for(const value of ['high','custom_effort','0','false']){
+  await runHostModelText({llm,selection,custom:{reasoningEffort:value},prompt:'test'})
+  assert.equal(llm.requests.at(-1).reasoningEffort,value)
+ }
+ assert.equal(resolveHostModelRoute(selection,{reasoningEffort:undefined}).reasoningEffort,'medium')
+ assert.equal(resolveHostModelRoute(selection,{}).reasoningEffort,'medium')
+})

@@ -20,7 +20,7 @@ function browser({userAgent = 'Android', protocol = 'https:', fetchImpl, postImp
   const fetch = async (...args) => {requests.push(args); return fetchImpl?.(...args)}
   const jpost = async (...args) => {posts.push(args); return postImpl?.(...args)}
   const openManage = runInNewContext(handlerSource + '\nonOpenManage', {
-    window, fetch, jpost, URL, URLSearchParams, manageBrowserReadyOrigin:{current:''}, crypto:{randomUUID:()=>`rpc-${++nonce}`}, AbortController, AbortSignal, setTimeout, clearTimeout, manageOpenAbort:{current:null},setManageOpening(){},setManageNotice:v=>results.push(v),setBrowserAuthExpanded:v=>expanded.push(v),setManageBrowser() {}, setPairCode(){},setPairResult:v=>results.push(v),pairAbort:{current:null}, document:{body:{appendChild(){}},createElement(){return {click(){navigated.push(this.href)},remove(){}}}}, setManageError: text => errors.push(text), say() {},
+    window, fetch, jpost, URL, URLSearchParams, crypto:{randomUUID:()=>`rpc-${++nonce}`}, AbortController, AbortSignal, setTimeout, clearTimeout, manageOpenAbort:{current:null},setManageOpening(){},setManageNotice:v=>results.push(v),setBrowserAuthExpanded:v=>expanded.push(v),setManageBrowser() {}, setPairCode(){},setPairResult:v=>results.push(v),pairAbort:{current:null}, document:{body:{appendChild(){}},createElement(){return {click(){navigated.push(this.href)},remove(){}}}}, setManageError: text => errors.push(text), say() {},
   })
   const openLogin = runInNewContext(handlerSource + '\nonOpenBrowserLogin', {window, fetch, jpost, URL, document:{body:{appendChild(){}},createElement(){return {click(){navigated.push(this.href)},remove(){}}}}, setManageError: text => errors.push(text)})
   return {openManage, openLogin, navigated, errors, posts, requests, results, expanded}
@@ -448,7 +448,7 @@ test('Desktop existing browser owner session reuses the cookie and navigates the
     assert.notEqual(path,'/api/remoteConnection/loginUrl')
     return {ok:true,headers:{get:n=>n==='content-type'?'text/html':'1'}}
   },postImpl:(_,b)=>{calls.push(b);return b.probeId?{ok:true,state:'ready-in-place'}:{ok:true,openIn:'external-browser',path:'/api/bili-duty/manage?tab='+b.tab,url:origin+'/api/bili-duty/browser?tab='+b.tab,probeId:launchId}}})
-  await app.openManage('models');assert.deepEqual(app.navigated,[origin+'/api/bili-duty/browser?tab=models&probe='+launchId+'&hold=1']);assert.equal(app.results.at(-1),'授权成功，已打开大肥鱼管理中心。')
+  await app.openManage('models');assert.deepEqual(app.navigated,[origin+'/api/bili-duty/browser?tab=models&probe='+launchId+'&hold=1']);assert.equal(app.results.at(-1),'已打开大肥鱼管理中心。')
   origin='http://127.0.0.1:7823';await app.openManage('models');assert.equal(app.navigated.at(-1),origin+'/api/bili-duty/browser?tab=models&probe='+launchId+'&hold=1');assert.equal(app.navigated.length,2)
   assert.equal(calls.length,4);assert.equal(calls[0].browserProbe,true);assert.equal(calls[1].probeId,launchId);assert.equal(app.requests.length,2)
   await app.openManage('models','',true);assert.equal(calls.length,4);assert.equal(app.navigated.at(-1),'/api/bili-duty/manage?tab=models&inside=1')
@@ -472,7 +472,7 @@ test('Desktop opens official Host login only after 401, waits for cookie accepta
     const expected=[origin+'/api/bili-duty/browser?tab=models&probe='+launchId+'&hold=1',...(state==='needs-login'?[origin+'/?token='+secret]:[]),...(['unavailable','ready-in-place'].includes(state)?[]:[origin+'/api/bili-duty/manage?tab=models'])]
     assert.deepEqual(app.navigated,expected);assert.equal(calls.length,state==='needs-login'?1:0);assert.doesNotMatch(JSON.stringify([app.errors,app.results,app.posts]),/synthetic-/)
     if(state==='unavailable')assert.equal(app.expanded.at(-1),true)
-    else assert.equal(app.results.at(-1),'授权成功，已打开大肥鱼管理中心。')
+    else assert.equal(app.results.at(-1),'已打开大肥鱼管理中心。')
   }
 })
 
@@ -486,7 +486,7 @@ test('owner login failure, wrong origin/path or extra URL fields fall back witho
       if(c.http)return {ok:false,status:c.http}
       const b=JSON.parse(opts.body);return {ok:true,headers:{get:()=> 'application/json'},json:async()=>({type:'server-response',rpcId:c.badId?'bad':b.rpcId,result:c.denied?{ok:false,error:{code:'remote-connection/token-unavailable',message:'synthetic-secret'}}:{ok:true,value:c.value}})}
     },postImpl:(_,b)=>b.probeId?{ok:true,state:'needs-login'}:{ok:true,openIn:'external-browser',path:'/api/bili-duty/manage',url:clean,probeId:launchId}})
-    await app.openManage();assert.deepEqual(app.navigated,[clean+'?probe='+launchId+'&hold=1']);assert.ok(app.expanded.at(-1));assert.equal(app.results.at(-1),'自动授权未完成，请按下方指引手动配对。');assert.doesNotMatch(JSON.stringify([app.errors,app.results,app.posts]),/synthetic-secret/)
+    await app.openManage();assert.deepEqual(app.navigated,[clean+'?probe='+launchId+'&hold=1']);assert.equal(app.expanded.at(-1),c.http!==404);assert.equal(app.results.at(-1),c.http===404?'浏览器返回 HTTP 401，但当前 DSH 未提供官方配对接口。请检查宿主的浏览器访问设置；无需重新扫码 B站。':'浏览器访问尚未确认；如宿主提供配对，请按下方指引操作。');assert.doesNotMatch(JSON.stringify([app.errors,app.results,app.posts]),/synthetic-secret/)
   }
 })
 
@@ -549,14 +549,14 @@ test('dev122 native initial loading hides recovery and navigation until genuine 
 })
 
 
-test('dev175 official root handoff uses one launch and subsequent known authority probes existing cookie',async()=>{
+test('new authority with singleTab support still probes browser before requesting any login credential',async()=>{
   const origin='http://127.0.0.1:4498', secret='synthetic-single';let calls=0;
   const app=browser({protocol:'dsh-app:',fetchImpl:(path,opts)=>{
     if(path!=='/api/remoteConnection/loginUrl')return {ok:true,headers:{get:n=>n==='content-type'?'text/html':'1'}}
     calls++;const b=JSON.parse(opts.body);return {ok:true,headers:{get:()=> 'application/json'},json:async()=>({type:'server-response',rpcId:b.rpcId,result:{ok:true,value:origin+'/?token='+secret}})}
   },postImpl:(_,b)=>b.probeId?{ok:true,state:'ready-in-place'}:{ok:true,openIn:'external-browser',path:'/api/bili-duty/manage?tab=models',url:origin+'/api/bili-duty/browser?tab=models',probeId:launchId,singleTab:true}})
-  await app.openManage('models');assert.equal(app.navigated.length,1);const url=new URL(app.navigated[0]);assert.equal(url.pathname,'/');assert.equal(url.searchParams.get('token'),secret);assert.equal(new URLSearchParams(url.hash.slice(1)).get('probe'),launchId);assert.doesNotMatch(url.hash,/synthetic/);
-  await app.openManage('models');assert.equal(calls,1);assert.equal(app.navigated.length,2);assert.equal(new URL(app.navigated[1]).pathname,'/api/bili-duty/browser')
+  await app.openManage('models');assert.equal(app.navigated.length,1);const url=new URL(app.navigated[0]);assert.equal(url.pathname,'/api/bili-duty/browser');assert.equal(url.searchParams.get('probe'),launchId);assert.equal(url.searchParams.has('token'),false);
+  await app.openManage('models');assert.equal(calls,0);assert.equal(app.navigated.length,2);assert.equal(new URL(app.navigated[1]).pathname,'/api/bili-duty/browser')
 })
 test('dev175 root injection routes only an exact presentation fragment, not normal sessions or token URLs',async()=>{
   const {managementIndexHandoff,managementIndexHandoffScript}=await import('../lib/management-host-auth.mjs');
@@ -568,7 +568,7 @@ test('dev175 root injection routes only an exact presentation fragment, not norm
 })
 
  test('dev176 known authority expired cookie uses official handoff instead of a third manager tab',async()=>{
- const origin='http://127.0.0.1:4498';let calls=0,probe=0;const app=browser({protocol:'dsh-app:',fetchImpl:(path,opts)=>{if(path!=='/api/remoteConnection/loginUrl')return {ok:true,headers:{get:n=>n==='content-type'?'text/html':'1'}};calls++;const b=JSON.parse(opts.body);return {ok:true,headers:{get:()=> 'application/json'},json:async()=>({type:'server-response',rpcId:b.rpcId,result:{ok:true,value:origin+'/?token=synthetic'}})}},postImpl:(_,b)=>b.probeId?{ok:true,state:['ready-in-place','needs-login','ready'][probe++]}:{ok:true,openIn:'external-browser',path:'/api/bili-duty/manage',url:origin+'/api/bili-duty/browser',probeId:launchId,singleTab:true}});await app.openManage();await app.openManage();assert.equal(calls,2);assert.equal(app.navigated.length,3);assert.equal(new URL(app.navigated.at(-1)).pathname,'/');assert.equal(new URLSearchParams(new URL(app.navigated.at(-1)).hash.slice(1)).get('probe'),launchId)
+ const origin='http://127.0.0.1:4498';let calls=0,probe=0;const app=browser({protocol:'dsh-app:',fetchImpl:(path,opts)=>{if(path!=='/api/remoteConnection/loginUrl')return {ok:true,headers:{get:n=>n==='content-type'?'text/html':'1'}};calls++;const b=JSON.parse(opts.body);return {ok:true,headers:{get:()=> 'application/json'},json:async()=>({type:'server-response',rpcId:b.rpcId,result:{ok:true,value:origin+'/?token=synthetic'}})}},postImpl:(_,b)=>b.probeId?{ok:true,state:['ready-in-place','needs-login','ready'][probe++]}:{ok:true,openIn:'external-browser',path:'/api/bili-duty/manage',url:origin+'/api/bili-duty/browser',probeId:launchId,singleTab:true}});await app.openManage();await app.openManage();assert.equal(calls,1);assert.equal(app.navigated.length,3);assert.equal(new URL(app.navigated.at(-1)).pathname,'/');assert.equal(new URLSearchParams(new URL(app.navigated.at(-1)).hash.slice(1)).get('probe'),launchId)
  })
 
 
@@ -658,4 +658,17 @@ test('Go plugin detail offers honest and compact navigation, with readiness on h
   assert.equal(actions.filter(x=>x.action==='setup').length,1)
   assert.deepEqual(home.actions.setup(),{open:'panel:dafeiyu-setup'})
   assert.deepEqual(guide.actions.home(),{open:'panel:dafeiyu-manage'})
+})
+
+ test('first 401 on singleTab host uses official handoff only after the clean browser probe',async()=>{
+ const origin='http://127.0.0.1:4498';let calls=0,polls=0;const app=browser({protocol:'dsh-app:',fetchImpl:(path,opts)=>{
+  if(path!=='/api/remoteConnection/loginUrl')return {ok:true,headers:{get:n=>n==='content-type'?'text/html':'1'}};calls++;assert.equal(app.navigated.length,1);const b=JSON.parse(opts.body);return {ok:true,headers:{get:()=> 'application/json'},json:async()=>({type:'server-response',rpcId:b.rpcId,result:{ok:true,value:origin+'/?token=synthetic'}})}
+ },postImpl:(_,b)=>b.probeId?{ok:true,state:++polls===1?'needs-login':'ready'}:{ok:true,openIn:'external-browser',path:'/api/bili-duty/manage',url:origin+'/api/bili-duty/browser',probeId:launchId,singleTab:true}})
+ await app.openManage();assert.equal(calls,1);assert.equal(app.navigated.length,2);assert.equal(new URL(app.navigated[0]).pathname,'/api/bili-duty/browser');assert.equal(new URL(app.navigated[1]).pathname,'/');assert.equal(new URLSearchParams(new URL(app.navigated[1]).hash.slice(1)).get('probe'),launchId)
+})
+ test('official single-tab guide settles the existing 401 probe and navigates after real owner HTML',async()=>{
+ const {managementBrowserLanding,createManagementBrowserProbes}=await import('../lib/management-host-auth.mjs');let html;managementBrowserLanding({method:'GET'},{writeHead(){},end(x){html=x}});const script=html.match(/<script>([\s\S]+)<\/script>/)[1],origin='http://127.0.0.1:4498',probes=createManagementBrowserProbes(),id=probes.begin(origin),reports=[],nav=[],nodes={status:{},login:{addEventListener(){}},retry:{addEventListener(){}}};
+ assert.equal(probes.report(id,origin,'needs-login'),true);assert.equal(probes.take(id,origin),'needs-login');
+ runInNewContext(script,{URL,AbortSignal,Date,location:{href:origin+'/api/bili-duty/browser?probe='+id+'&hold=single',replace:x=>nav.push(x)},window:{close(){assert.fail('official tab must not close')},focus(){}},document:{getElementById:x=>nodes[x]},fetch:async(path,opts)=>{if(path.endsWith('/probe')){const row=JSON.parse(opts.body);reports.push(row.state);return {status:probes.report(row.id,origin,row.state)?204:404}}return {ok:true,status:200,headers:{get:n=>n==='x-dafeiyu-management'?'1':'text/html'}}},setInterval(){assert.fail('already authenticated')},clearInterval(){}});
+ await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(reports,['ready']);assert.deepEqual(nav,['/api/bili-duty/manage']);assert.equal(probes.take(id,origin),'ready')
 })

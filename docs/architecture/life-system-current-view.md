@@ -859,6 +859,8 @@ mainCompact284 --> nativeCompact284
 %% 2.8.6-dev.13：共用宿主文字任务路线、自检参数与独立记忆本进程宿主验证；多图桥接保留输入顺序。Life 单次视觉及固定图自检已优先走宿主；旧整轮视频 Headless 与首次引导依赖仍存在，尚未退役，不改变 Life 自主选择、工具权限及回执。
 
 %% 2.8.6-dev.13：宿主多模态经专用只读 Python 取帧、原预算和分镜校验；固定原图自检人工确认。旧整轮与旧宿主 CLI 仍未退役。
+
+%% dev.13: continuation shortlist at menu only; exact intention lookup retains canonical candidates. Observer detach publishes state; lane-only catch-up has guarded receipt.
 ```
 
 ## 二、八类候选细目
@@ -1342,6 +1344,8 @@ mainCompact284 --> nativeCompact284
 %% 2.8.6-dev.13：共用宿主文字任务路线、自检参数与独立记忆本进程宿主验证；多图桥接保留输入顺序。Life 单次视觉及固定图自检已优先走宿主；旧整轮视频 Headless 与首次引导依赖仍存在，尚未退役，不改变 Life 自主选择、工具权限及回执。
 
 %% 2.8.6-dev.13：宿主多模态经专用只读 Python 取帧、原预算和分镜校验；固定原图自检人工确认。旧整轮与旧宿主 CLI 仍未退役。
+
+%% dev.13: continuation shortlist at menu only; exact intention lookup retains canonical candidates. Observer detach publishes state; lane-only catch-up has guarded receipt.
 ```
 
 ## 三、可信回执与记忆闭环
@@ -1914,6 +1918,8 @@ mainCompact284 --> nativeCompact284
 %% 2.8.6-dev.13：共用宿主文字任务路线、自检参数与独立记忆本进程宿主验证；多图桥接保留输入顺序。Life 单次视觉及固定图自检已优先走宿主；旧整轮视频 Headless 与首次引导依赖仍存在，尚未退役，不改变 Life 自主选择、工具权限及回执。
 
 %% 2.8.6-dev.13：宿主多模态经专用只读 Python 取帧、原预算和分镜校验；固定原图自检人工确认。旧整轮与旧宿主 CLI 仍未退役。
+
+%% dev.13: continuation shortlist at menu only; exact intention lookup retains canonical candidates. Observer detach publishes state; lane-only catch-up has guarded receipt.
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -2430,4 +2436,6 @@ mainCompact284 --> nativeCompact284
 %% 2.8.6-dev.13：共用宿主文字任务路线、自检参数与独立记忆本进程宿主验证；多图桥接保留输入顺序。Life 单次视觉及固定图自检已优先走宿主；旧整轮视频 Headless 与首次引导依赖仍存在，尚未退役，不改变 Life 自主选择、工具权限及回执。
 
 %% 2.8.6-dev.13：宿主多模态经专用只读 Python 取帧、原预算和分镜校验；固定原图自检人工确认。旧整轮与旧宿主 CLI 仍未退役。
+
+%% dev.13: continuation shortlist at menu only; exact intention lookup retains canonical candidates. Observer detach publishes state; lane-only catch-up has guarded receipt.
 ```
