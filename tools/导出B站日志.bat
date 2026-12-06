@@ -1070,6 +1070,22 @@ if status_url or snapshot_file:
               'ownerPriority':pick(interaction.get('ownerPriority') if isinstance(interaction.get('ownerPriority'),dict) else {},['enabled','checks','lastCheckedAt','lastFinishedAt','durationMs','idleSeconds','activeSeconds','intervalSeconds','nextAt']),
               'captureSource':'management-local' if snapshot_file else 'loopback-http',
               'observationNote':'One read-only runtime snapshot; no timer restart, Life tick, model call or platform read.'}
+        # Retain only aggregate transport health in every export profile.
+        # No private message IDs, content, contact data or per-contact timestamps.
+        receive=interaction.get('notificationReceive')
+        if isinstance(receive,dict):
+            safe_receive={k:number(receive.get(k)) for k in ('verifiedAt','observedSince','receivedFrames','lastFrameAt','officialHints','lastOfficialHintAt') if number(receive.get(k)) is not None}
+            for k,allowed in {'phase':('push','http','blocked','unknown'),'identity':('verified','unverified'),'connection':('receiving','handshake-confirmed','connecting','not-observed')}.items():
+                if receive.get(k) in allowed:safe_receive[k]=receive[k]
+            for k in ('observerAttached','productionConnected'):
+                if isinstance(receive.get(k),bool):safe_receive[k]=receive[k]
+            live['notificationReceive']=safe_receive
+        transport=interaction.get('notificationTransport')
+        if isinstance(transport,dict):
+            live['notificationTransport']={k:transport[k] for k in ('dm','social') if transport.get(k) in ('push','http','blocked','unknown')}
+            if isinstance(transport.get('adapterConfigured'),bool):live['notificationTransport']['adapterConfigured']=transport['adapterConfigured']
+            if number(transport.get('observedAt')) is not None:live['notificationTransport']['observedAt']=transport['observedAt']
+        if isinstance(interaction.get('repliesEnabled'),bool):live['interactionRepliesEnabled']=interaction['repliesEnabled']
         dump('live-status-snapshot.json',live)
         live_info={'requested':True,'captured':True,'reason':'ok','pluginVersion':ver,
                    'schedulerRunning':p.get('running') is True,

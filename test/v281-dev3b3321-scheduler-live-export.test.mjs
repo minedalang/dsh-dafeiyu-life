@@ -45,7 +45,7 @@ test('live exporter requests only the fixed read-only loopback endpoint and limi
      secret:'SHOULD_NOT_EXPORT',config:{cookie:'SHOULD_NOT_EXPORT'},
      planner:{running:false,busy:true,masterEnabled:true,enabled:true,expected:true,mode:'active',nextDecisionAt:1800000060000,
        schedulerPulse:{checks:42,lastCheckAt:1800000000000,lastModelTurnAt:1799999900000,stale:true,lastSkipReason:'outside-hours',secret:'SHOULD_NOT_EXPORT'}},
-     interaction:{checks:{dm:{polling:false,lastStartedAt:1800000000000,lastResult:'ok',uid:'SHOULD_NOT_EXPORT'},dmOwner:{enabled:true,polling:false,intervalSeconds:30,nextAt:1800000030000,uid:'SHOULD_NOT_EXPORT'}}}}))
+     interaction:{repliesEnabled:false,notificationReceive:{phase:'push',identity:'verified',connection:'receiving',productionConnected:true,observerAttached:true,receivedFrames:12,lastFrameAt:1800000000000,officialHints:1,lastOfficialHintAt:1799999999000,lastDmCounterIncreaseAt:1799999999000,secret:'SHOULD_NOT_EXPORT'},notificationTransport:{dm:'push',social:'http',observedAt:1800000000000,adapterConfigured:true,secret:'SHOULD_NOT_EXPORT'},checks:{dm:{polling:false,lastStartedAt:1800000000000,lastResult:'ok',uid:'SHOULD_NOT_EXPORT'},dmOwner:{enabled:true,polling:false,intervalSeconds:30,nextAt:1800000030000,uid:'SHOULD_NOT_EXPORT'}}}}))
  })
  server.listen(0,'127.0.0.1');await once(server,'listening')
  t.after(()=>server.close())
@@ -63,6 +63,8 @@ test('live exporter requests only the fixed read-only loopback endpoint and limi
  assert.equal(live.pollChecks.dmOwner.nextAt,1800000030000)
  assert.equal(live.scheduler.running,false)
  assert.equal(live.scheduler.schedulerPulse.checks,42)
+ assert.equal(live.notificationReceive.receivedFrames,12);assert.equal(live.notificationReceive.productionConnected,true);assert.equal(live.notificationReceive.lastDmCounterIncreaseAt,undefined)
+ assert.deepEqual(live.notificationTransport,{dm:'push',social:'http',adapterConfigured:true,observedAt:1800000000000});assert.equal(live.interactionRepliesEnabled,false)
  assert.deepEqual(urls,['/api/bili-duty/life-agent/scheduler-snapshot'])
  assert.doesNotMatch(JSON.stringify(live),/SHOULD_NOT_EXPORT/)
 })
