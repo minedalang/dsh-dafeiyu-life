@@ -106,12 +106,15 @@ test('unified DM inbox (including owner) fails closed on parsing and preserves t
   const {resolve}=await import('node:path')
   const file=readFileSync(resolve(import.meta.dirname,'../index.js'),'utf8')
   assert.match(file,/const incoming=fastUid/)
-  assert.match(file,/dmPollCursor\.discard\(\)/)
-  assert.match(file,/onRead: dmPollCursor\.observed/)
-  assert.match(file,/detailQueue:dmDetailQueue/)
-  assert.match(file,/unifiedOwnerDmCutover\(accountRuntimeDir\)/)
+  // Production is still the default; the journal can supply its own cursor and FIFO.
+  assert.match(file,/testReadState\?\?\{cursor:dmPollCursor,detailQueue:dmDetailQueue,stateDir:accountRuntimeDir\}/)
+  assert.match(file,/if\(!fastUid\)cursor\.discard\(\)/)
+  assert.match(file,/shouldRead: cursor\.shouldRead/)
+  assert.match(file,/onRead: cursor\.observed/)
+  assert.match(file,/detailQueue,/)
+  assert.match(file,/unifiedOwnerDmCutover\(cutoverDir\)/)
   // Unified authenticated detail reads now go through same-contact singleflight.
-  assert.match(file,/readDmDetail\(cred,uid,50\)/)
+  assert.match(file,/readDmDetail\(cred,uid,50,\{notification:true\}\)/)
   assert.match(file,/dmFetch\(cred,String\(uid\),limit,\{readBudget:biliReadBudget,isCurrent\}\)/)
   const {collectDmInbox}=await import('../lib/dm-inbox.mjs')
   await assert.rejects(collectDmInbox({sessions:[{uid:'112233',unread:1,lastTs:123}],ownUid:'1',

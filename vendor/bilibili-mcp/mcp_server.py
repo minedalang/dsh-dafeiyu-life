@@ -67,7 +67,7 @@ from mcp.types import CallToolResult, TextContent, ImageContent
 from read_action_gate import public_read_reservation, ReadReservationHeld
 from shared_read_budget import shared_read_budget, ReadBudgetDeferred, begin_media_http_observation, sdk_read_http_observation
 from life_metadata_diagnostics import public_metadata_failure
-from outbound_action_gate import outbound_reservation, OutboundHeld, record_dm_restriction, dm_restriction_status
+from outbound_action_gate import outbound_reservation, OutboundHeld, record_dm_restriction, dm_restriction_status, outbound_test_blocked
 from read_action_gate import _account_scope
 from vision_fallback_evidence import classify_visual_fallback
 
@@ -436,6 +436,16 @@ def _guard(name: str) -> str:
         return json.dumps({"success": False, "blocked": True, "error": "session-integration-paused"}, ensure_ascii=False)
     if (pause_home / ".bili-duty-paused").exists():
         return json.dumps({"success": False, "blocked": True, "error": "大肥鱼总开关已关闭，拒绝对外操作"}, ensure_ascii=False)
+    if name in (
+        'bili_follow_creator', 'bili_follow_dm_contact', 'bili_unfollow_creator', 'bili_unfollow_dm_contact',
+        'bili_video_like', 'bili_video_like_manual', 'bili_video_collect_manual', 'bili_follow_creator_manual',
+        'bili_unfollow_creator_manual', 'bili_dynamic_like_life', 'bili_dynamic_comment_life',
+        'bili_dynamic_reply_inbox', 'bili_dynamic_comment_manual', 'bili_reply_manual',
+        'bili_send_message_manual', 'bili_reply_existing_dm_manual', 'bili_video_collect',
+        'bili_favorite_folder_delete', 'bili_reply', 'bili_send_message', 'bili_send_observation_image',
+    ) and outbound_test_blocked(pause_home):
+        return json.dumps({'ok': False, 'success': False, 'blocked': True, 'notAttempted': True,
+                           'platformAttempted': False, 'reason': 'outbound-test-blocked'}, ensure_ascii=False)
     if name in ('bili_send_message', 'bili_send_message_manual', 'bili_reply_existing_dm_manual', 'bili_send_observation_image'):
         try:
             if dm_restriction_status(pause_home):
@@ -4604,6 +4614,8 @@ def _reserve_dynamic_attempt(bvid, limit):
 
 
 async def _dynamic_after_comment(bvid, text, credential, requested=False, daily_limit=3):
+    if outbound_test_blocked(_DUTY_HOME):
+        return {'status': 'outbound-test-blocked', 'notAttempted': True, 'platformAttempted': False}
     if not _host_session_current(_DUTY_HOME) or (_DUTY_HOME / ".bili-duty-paused").exists():
         return {"status": "paused"}
     # 未授权时不占额度也不发；用户总开关优先于模型选择。

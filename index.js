@@ -224,6 +224,7 @@ import { createSocialInteractionRhythm } from './lib/social-interaction-rhythm.m
 import { createCommentVideoContext } from './lib/comment-video-context.mjs'
 import { recentComments, migrateCommentReceipts, ownCommentTargets, searchVerifiedPublicComments } from './lib/recent-comments.mjs'
 import { createInteractionBatcher } from './lib/interaction-batch.mjs'
+import {outboundTestScope} from './lib/outbound-test-journal.mjs'
 import {createDevelopmentSocialWorkbench} from './lib/development-social-workbench.mjs'
 import {ownPublishedDynamics,ownPublishedDynamicText} from './lib/own-published-dynamics.mjs'
 import { createInteractionMemeLookup, readReplyMemeSnapshot } from './lib/interaction-meme-memory.mjs'
@@ -1828,18 +1829,18 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   const localVisionModels=createLocalVisionModelManager({stateDir,logger:{warn:m=>log('本地视觉模型：'+m)}})
   const ollamaHealth=createOllamaHealthProbe({list:()=>localVisionModels.list()})
   let personalityEvolution = null
-  const personalityContext=(scene,maxChars)=>{
+  const personalityContext=(scene,maxChars,{readOnly=false}={})=>{
     try{
       const value=personalityEvolution?.context({scene,maxChars})||''
       // Counts prompt inclusion, NOT successful public actions or behavior proof.
-      if(value)personalityEvolution.noteContextUsed(scene)
+      if(value&&!readOnly)personalityEvolution.noteContextUsed(scene)
       return value
     }catch(e){log('成长人格读取失败，本轮沿用初始人设：'+String(e?.message||e).slice(0,110));return ''}
   }
   // All automatic speech paths share the SAME identity. Only scene-appropriate,
   // currently allowed growth/emotion/relationship projections are provided.
   // This is not a memory retrieval or a permission to message someone.
-  const lifeVoiceContext=({scene='dm',uid='',query='',maxChars=7800}={})=>{
+  const lifeVoiceContext=({scene='dm',uid='',query='',maxChars=7800,readOnly=false}={})=>{
     const growthScene=scene==='comment'?'comment':scene==='main'?'chat':'dm'
     const growth=buildGrowthContext(stateDir,{scene:growthScene,query:String(query||'').slice(0,500),maxChars:950})
     const emotion=[emotionalState.ownerContext(),emotionalState.styleHint()].filter(Boolean).join('\n')
@@ -1854,7 +1855,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     return composeLifeVoiceContext({scene,maxChars,accountIdentity,
       persona:effectivePersonaPrompt(cfg.personaPrompt),
       lore:normalizeCharacterLore(cfg.characterLore)||DEFAULT_CHARACTER_LORE,
-      growth,personality:personalityContext(growthScene,650),
+      growth,personality:personalityContext(growthScene,650,{readOnly}),
       emotion,relationship:relation})
   }
   let socialIntentEngine = null
@@ -5835,7 +5836,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   const readPrivateUnreadSentinel=()=>readScopedUnreadCounts(readPrivateUnreadCounts)
   const readSocialUnreadSentinel=()=>readScopedUnreadCounts(readInteractionUnreadCounts)
 
-  async function getNewDmMessages({probeOnly=false,forceUid='',fastUid='',includeNonText=false}={}) {
+  async function getNewDmMessages({probeOnly=false,forceUid='',fastUid='',includeNonText=false}={},testReadState=null) {
+    const {cursor,detailQueue,stateDir:cutoverDir}=testReadState??{cursor:dmPollCursor,detailQueue:dmDetailQueue,stateDir:accountRuntimeDir}
     if(!automaticSession.current())throw sessionIntegrationPaused()
     const releaseDmRead=accountBinding.enterPlatformOperation()
     try {
@@ -5857,7 +5859,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     // the reply engine is only checking whether a newer message supersedes the
     // pending intention; the next normal poll must still process that message.
     if(fastUid&&(!/^[1-9]\d{0,18}$/.test(String(fastUid))||String(fastUid)===String(cred.dedeuserid)))throw Error('快速私信目标 UID 不合法')
-    if(!fastUid)dmPollCursor.discard()
+    if(!fastUid)cursor.discard()
     const sessions = fastUid?[]:await dmList(cred,{readBudget:biliReadBudget,isCurrent:captureDmReadCurrent(cred,{notification:true})})
     const whitelist = [...dmConfig().whitelist]
     const incoming=fastUid
@@ -5869,13 +5871,13 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       :await collectDmInbox({
       sessions, ownUid: Number(cred.dedeuserid), whitelist,
       readConversation: (uid) => {accountBinding.assertReady();return readDmDetail(cred,uid,50,{notification:true})},
-      shouldRead: dmPollCursor.shouldRead,
-      onRead: dmPollCursor.observed,priorityUid:String(cfg.dmOwnerUid||''),
+      shouldRead: cursor.shouldRead,
+      onRead: cursor.observed,priorityUid:String(cfg.dmOwnerUid||''),
       // Only a bounded, serial set of details per normal round. The durable
       // FIFO keeps every other eligible conversation pending across restarts.
       maxSessions: Number(cfg.dmDetailMaxSessions)||3,
       spacingMs: Number(cfg.dmDetailSpacingMs)||1500,
-      detailQueue:dmDetailQueue,
+      detailQueue,
       logger: { warn: (msg) => log(msg) },
     })
     // dev.3b.32: every permitted contact, including the owner, goes through
@@ -5883,7 +5885,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     // owner specialist and keyword parsers no longer consume inbound messages.
     // First upgrade records a one-time cutover: old owner rows must not be
     // mistaken for newly delivered messages and replayed with a second reply.
-    const ownerCutover=unifiedOwnerDmCutover(accountRuntimeDir)
+    const ownerCutover=unifiedOwnerDmCutover(cutoverDir)
     return incoming.filter(row=>!(row?.incoming===true&&
       String(row.senderUid||'')===String(cfg.dmOwnerUid||'')&&
       Number(row.timestampMs)<ownerCutover))
@@ -6192,7 +6194,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       script:join(pluginDir,'lib','meme-memory-admin.py'),dataDir:stateDir,env:storagePyEnv()}),
     logger:{warn:(msg)=>log('互动梗检索：'+msg),info:(msg)=>log('互动梗检索：'+msg)},
   })
-  const buildInteractionPersona=(batch=[])=>{
+  const buildInteractionPersona=(batch=[],{simulation=false}={})=>{
       const scene=batch.some(x=>x.kind==='comment')?'comment':'dm'
       // 互动批次按 kind+UID 隔离；同一人连续发多条也应保留其关系
       // 和相关成长风格，不能因合并批次突然变成面对陌生人的说话方式。
@@ -6203,7 +6205,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const conciseStyle = scene === 'comment'
         ? '【公开评论强制风格】不要先复述视频/别人的话再点评；不要追加抽象总结或解释笑点；禁止为展示人设强塞白饭、Token、Claude 等设定；不用“这个笑死”等通用填充词。具体内容不够时优先 SKIP，允许一句短反应。' : ''
       const uid=oneRecipient?String(batch[0].uid||''):''
-      return [lifeVoiceContext({scene,uid,query,maxChars:scene==='comment'?2700:2900}),conciseStyle].filter(Boolean).join('\n')
+      return [lifeVoiceContext({scene,uid,query,maxChars:scene==='comment'?2700:2900,readOnly:simulation}),conciseStyle].filter(Boolean).join('\n')
     }
   // Aggregate only; no user messages, UIDs, retrieved memories or model prompts.
   const interactionContextStats={since:Date.now(),fullTurns:0,compactTurns:0,expandedTurns:0,
@@ -6285,6 +6287,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         }
         const wantsHot=requestedByIndex?.[i]?.includes('hot_comments')
         const wantsPerson=requestedByIndex?.[i]?.includes('public_person')
+        const simulation=Boolean(outboundTestScope(batch[i]))
+        // These reads commit Life social opportunities in the existing host.
+        // Until there is a test-only receipt path, do not offer their mutation.
+        if(simulation&&requests.some(kind=>['shared_link','shared_original','shared_video'].includes(kind)))return {...row,loadErrors:['outbound-test-social-read-not-isolated']}
         const wantsShared=requestedByIndex?.[i]?.includes('shared_link')&&batch[i]?.kind==='dm'
         const wantsOriginal=requestedByIndex?.[i]?.includes('shared_original')&&batch[i]?.kind==='dm'
         if(wantsShared){
@@ -6387,7 +6393,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
           getAccountTag:trustedLifeAccountTag,
           readVideos:async uid=>parseMaybeJson(await call('bili_user_videos',{uid:Number(uid),pn:1,ps:8,order:'pubdate'}))})
         if(result.ok!==true||!commentReadCurrent('public_person'))return {...row,loadErrors:[...(row.loadErrors||[]),'public_person']}
-        if(trustedLifeAccountTag()===tag&&String(accountBinding.status().activeUid||'')===activeUid)
+        if(!simulation&&trustedLifeAccountTag()===tag&&String(accountBinding.status().activeUid||'')===activeUid)
           try{lifeSharedBiliLinks.offerVerifiedPublicVideos({accountUid:activeUid,
             origin:'commenter-portfolio',videos:result.videos})}catch{}
         return {...row,publicPersonContext:boundedJson(result,900)}
@@ -6398,7 +6404,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(observation&&!accountBinding.status().blocked)try{lifeMemory?.recordEpisodeEmotion(observation)}catch(e){log('经历情绪证据保存失败：'+String(e?.message||e).slice(0,100))}},
     invoke:prompt=>invokeInteractionPrompt(prompt,24000),
     reviewPrivacy:prompt=>invokeInteractionPrompt(prompt,2600,{modelRoute:'interaction'}),
-    getPersona:batch=>buildInteractionPersona(batch),
+    getPersona:(batch,options)=>buildInteractionPersona(batch,options),
     logger:{warn:m=>log('互动 AI：'+m)},
   })
 
@@ -6509,7 +6515,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     else if(unavailable||!observations.length)notes.push('[部分图片读取或识别失败，不能猜测那些画面]')
     // Only the current authenticated sender's non-sensitive observations may
     // become a *private, tentative* memory. Never archive raw URLs or pixels.
-    if(req.privateDmImage===true&&observations.length&&(req.messageId||req.sourceMessageIds?.length)&&
+    if(!outboundTestScope(req)&&req.privateDmImage===true&&observations.length&&(req.messageId||req.sourceMessageIds?.length)&&
       /^[1-9]\d{0,18}$/.test(String(req.uid||''))&&current()){
       const role=socialPolicyGate.actor(req.uid).role
       const source=role==='owner'?'owner-dm':'friend-dm'
@@ -6708,6 +6714,21 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       try{return await runLifeSocialOperation({channel:'dm',expectedScope:owner.scope,phase:'decision',requester:owner.owner,expectedGeneration:owner.generation},async()=>{
       let relationshipStage='new'
       const tier=socialTier(req.uid,cfg.dmOwnerUid,cfg.friendDirectory)
+      // The internal simulation capability is supplied by the actual DM
+      // processor, not model output or untrusted incoming text. Use the same
+      // model/Voice and voluntary memory reads without registering new Life
+      // opportunities, owner facts, social todos or production send claims.
+      if(outboundTestScope(req)){
+        try{relationshipStage=existingRelationshipIndex()?.get(req.uid,relationshipOptions())?.stage||'new'}catch{}
+        const visualReq=await addIncomingPictureObservation({...req,privateDmImage:true})
+        const generated=await interactionBatcher.generate({...visualReq,kind:'dm',role:tier,socialAutonomy:true,threadKey:`dm:${String(req.uid)}`,relationshipStage,
+          recommendationContext:await dmVideoRecommendationContext.forReply(req),todoProgressContext:dmTodoProgressContext.forReply(req),
+          identityContext:replyIdentityContext(req.uid)})
+        if(!automaticSession.current())throw sessionIntegrationPaused()
+        const checked=socialDecisionOwnership.route({channel:'dm',requester:owner.owner,expectedScope:owner.scope,expectedGeneration:owner.generation})
+        if(!checked.ok)throw Error('私信决策期间账号或归属已变化：'+checked.reason)
+        return generated
+      }
       try{relationshipStage=relationshipIndex()?.get(req.uid,relationshipOptions())?.stage||'new'}catch{}
       const recommendationContext=await dmVideoRecommendationContext.forReply(req)
       const share= socialIntentEngine?.recentSharedVideo({uid:String(req.uid),text:String(req.text||'')}) || null
@@ -7428,6 +7449,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(!automaticSession.current())throw sessionIntegrationPaused()
       const checked=socialDecisionOwnership.route({channel:'comment',requester:owner.owner,expectedScope:owner.scope,expectedGeneration:owner.generation})
       if(!checked.ok)throw Error('评论决策期间账号或归属已变化：'+checked.reason)
+      if(outboundTestScope(req))return generated // no production willingness/send proof
       const sourceKey=req.contentType==='dynamic'?'dynamic:'+String(req.dynamicId||'')+':'+String(req.rpid||''):
         String(req.bvid||'')+':'+String(req.rpid||req.id||'')
       // The existing social batch is one Life-voice decision, including

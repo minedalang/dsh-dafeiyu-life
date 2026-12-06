@@ -9,13 +9,17 @@ import sys
 import tempfile
 
 ROOT=Path(__file__).resolve().parents[1]
+sys_path = __import__('sys').path
+sys_path.insert(0, str(ROOT/'vendor'/'bilibili-mcp'))
+from outbound_action_gate import outbound_test_blocked
+
 
 
 def test_python_write_guard_blocks_while_paused():
     src=ast.parse((ROOT/'vendor/bilibili-mcp/mcp_server.py').read_text(encoding='utf-8'))
     fns=[n for n in src.body if isinstance(n,ast.FunctionDef) and n.name in ('_host_session_current','_guard')]
     module=ast.Module(body=fns,type_ignores=[])
-    scope={'Path':Path,'os':os,'json':json,'sys':sys,'_ALLOWED':set()}
+    scope={'Path':Path,'os':os,'json':json,'sys':sys,'_ALLOWED':set(),'outbound_test_blocked':outbound_test_blocked}
     exec(compile(ast.fix_missing_locations(module),'<guard>','exec'),scope)
     with tempfile.TemporaryDirectory() as td:
         env=os.environ.get('BILI_DUTY_HOME')
@@ -50,7 +54,7 @@ def test_quota_reader_reads_actual_attempts_and_does_not_create_db():
 def test_host_child_generation_cannot_replay_after_switch(monkeypatch, tmp_path):
     src=ast.parse((ROOT/'vendor/bilibili-mcp/mcp_server.py').read_text(encoding='utf-8'))
     module=ast.Module(body=[n for n in src.body if isinstance(n,ast.FunctionDef) and n.name in ('_host_session_current','_guard')],type_ignores=[])
-    scope={'Path':Path,'os':os,'json':json,'sys':sys,'_ALLOWED':set()}
+    scope={'Path':Path,'os':os,'json':json,'sys':sys,'_ALLOWED':set(),'outbound_test_blocked':outbound_test_blocked}
     exec(compile(ast.fix_missing_locations(module),'<guard>','exec'),scope)
     monkeypatch.setenv('BILI_DUTY_HOME',str(tmp_path))
     monkeypatch.setenv('BILI_SESSION_INTEGRATION_REVISION','0')
@@ -104,3 +108,23 @@ def test_independent_reply_pause_at_final_python_send(tmp_path):
     assert calls==[]
     asyncio.run(scope['_coordinated_send']('comment','BV1rV1FzYEbP:0:0','body',send,lambda _: 'receipt'));assert len(calls)==1
     marker.unlink();asyncio.run(scope['_coordinated_send']('dm','123','body',send,lambda _: 'receipt'));assert len(calls)==2
+
+
+def test_outbound_test_guard_keeps_reads_and_blocks_known_writes(monkeypatch,tmp_path):
+    src=ast.parse((ROOT/'vendor/bilibili-mcp/mcp_server.py').read_text(encoding='utf-8'))
+    module=ast.Module(body=[n for n in src.body if isinstance(n,ast.FunctionDef) and n.name in ('_host_session_current','_guard')],type_ignores=[])
+    scope={'Path':Path,'os':os,'json':json,'sys':sys,'_ALLOWED':set(),'outbound_test_blocked':outbound_test_blocked}
+    exec(compile(ast.fix_missing_locations(module),'<guard>','exec'),scope)
+    monkeypatch.setenv('BILI_DUTY_HOME',str(tmp_path))
+    monkeypatch.delenv('BILI_SESSION_INTEGRATION_REVISION',raising=False)
+    (tmp_path/'.bili-duty-outbound-test').touch()
+    for name in ('bili_reply','bili_send_message','bili_send_observation_image','bili_dynamic_comment_life','bili_dynamic_reply_inbox','bili_video_like','bili_video_collect_manual','bili_follow_creator','bili_unfollow_creator','bili_favorite_folder_delete'):
+        row=json.loads(scope['_guard'](name))
+        assert row['reason']=='outbound-test-blocked' and row['notAttempted'] and not row['platformAttempted'] and not row['success']
+    assert scope['_guard']('bili_video_info')==''
+    from outbound_action_gate import outbound_reservation,OutboundHeld
+    import pytest
+    with pytest.raises(OutboundHeld,match='outbound-test-blocked'):
+        with outbound_reservation('dm','123','draft',home=tmp_path):
+            pytest.fail('must not reserve')
+    assert sorted(p.name for p in tmp_path.iterdir())==['.bili-duty-outbound-test']
