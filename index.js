@@ -1,3 +1,4 @@
+import {registerGoNativeManagement} from './lib/go-native-management.mjs'
 import {boundedJson,boundedTranscript,boundedText} from './lib/context-budget.mjs'
 import {resolveQuotaPresetPatch} from './lib/quota-preset.mjs'
 import {waitForDmLifeReadiness} from './lib/dm-life-readiness.mjs'
@@ -13947,19 +13948,12 @@ logger:{warn:m=>log('社交意图：'+m)}
     }), 'bili-duty: /api/bili-duty 路由')
   } catch (e) { log(`HTTP 路由没挂上：${e?.message ?? e}`) }
 
-  // Official DSH settings presentation for our existing custom settings section.
-  // Go can surface its Web settings entry instead of only projecting Config.
-  // This is presentation metadata, not an owner or management authorization.
-  // Preserve the Config and the existing fallback on older hosts.
+  // Go has its own native panel; do not force its settings screen to open Web.
+  // No new owner authority is inferred from the optional bridge.
   try {
-    if(typeof ctx.inject==='function'&&ctx.fiber)ctx.inject(['settings'],child=>{
-      if(typeof child.settings?.configure!=='function')return
-      child.effect(()=>{
-        try{return child.settings.configure({auto:false},ctx.fiber)}
-        catch{ctx.logger?.warn?.('[bili-duty] 宿主自有设置页声明暂不可用，保留原设置入口')}
-      },'bili-duty: 自有设置页呈现声明')
-    })
-  }catch{/* optional presentation API; business and existing Web entry stay available */}
+    registerGoNativeManagement(ctx,()=>({config:cfg,setup:firstStart.status(),
+      capabilities:sessionIntegration.capabilityStatus(),version:loadedPluginVersion}))
+  }catch{/* optional presentation; existing desktop and web entries stay available */}
 
   // Normal activation has registered the main business entrypoints and cleanup.
   // Reuse the bounded shutdown: release only our lease after registered work

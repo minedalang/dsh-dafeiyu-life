@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os'
 import {Readable} from 'node:stream'
 import {runInNewContext} from 'node:vm'
 import {apply} from '../index.js'
+import {registerGoNativeManagement,goManagementView,goSetupView} from '../lib/go-native-management.mjs'
 
 const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 // Exercise the real button handler without loading the entire React/settings host.
@@ -208,18 +209,21 @@ test('rc.5 and alpha host owner contracts fail closed, never call alpha admit', 
 })
 test('production prefix requires owner for HTML, JS, reads and writes on both contracts',async()=>{
   const home=mkdtempSync(join(tmpdir(),'fish-host-auth-'));let route,admission={rejection:401}
-    const fiber={},presentations=[];let presentationCleanup
+    const fiber={},panels=new Map();let forcedWeb=false
   try{
     const ctx={get:k=>k==='dshHomePath'?(...p)=>join(home,...p):undefined,logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return admission}},webServer:{register(x){route=x;return{dispose(){}}}},effect:f=>f(),settings:{describe(){return[]}}}
     ctx.fiber=fiber
     ctx.inject=(names,callback)=>{
-      if(names.length!==1||names[0]!=='settings')return
-      const child={settings:{configure(policy,owner){presentations.push([policy,owner]);return ()=>{presentations.pop()}}},effect(fn){presentationCleanup=fn()}}
-      callback(child)
+      if(names.length!==1)return
+      if(names[0]==='settings')callback({settings:{configure(){forcedWeb=true}},effect(fn){fn()}})
+      if(names[0]==='dshGo')callback({dshGo:{panel(id,def){panels.set(id,def)}}})
     }
     apply(ctx,{})
-    assert.deepEqual(presentations,[[{auto:false},fiber]])
-    assert.equal(typeof presentationCleanup,'function')
+    assert.equal(forcedWeb,false,'Go native settings must not force the web redirect')
+    assert.deepEqual([...panels.keys()],['dafeiyu-manage','dafeiyu-setup'])
+    const native=panels.get('dafeiyu-manage')
+    assert.equal(native.view().title,'大肥鱼管理')
+    assert.deepEqual(native.actions.setup(),{open:'panel:dafeiyu-setup'})
     assert.equal(route.auth,'required')
     const call=async(path,peer,method='GET',headers={host:'127.0.0.1:3080','x-dafeiyu-management-intent':'1'})=>{
       const req=Readable.from(method==='POST'?[Buffer.from('{"perDay":2}')]:[]);Object.assign(req,{method,url:'/api/bili-duty/'+path,headers})
@@ -237,7 +241,7 @@ test('production prefix requires owner for HTML, JS, reads and writes on both co
     assert.equal((await call('config',owner,'POST',{host:'127.0.0.1:3080',origin:'https://evil.example','x-dafeiyu-management-intent':'1'})).status,403)
     admission={peer:owner}
     assert.equal((await call('manage')).status,200)
-    presentationCleanup();assert.deepEqual(presentations,[])
+    assert.equal(forcedWeb,false)
   }finally{rmSync(home,{recursive:true,force:true})}
 })
 
@@ -513,3 +517,39 @@ test('dev175 root injection routes only an exact presentation fragment, not norm
  test('dev176 known authority expired cookie uses official handoff instead of a third manager tab',async()=>{
  const origin='http://127.0.0.1:4498';let calls=0,probe=0;const app=browser({protocol:'dsh-app:',fetchImpl:(path,opts)=>{if(path!=='/api/remoteConnection/loginUrl')return {ok:true,headers:{get:n=>n==='content-type'?'text/html':'1'}};calls++;const b=JSON.parse(opts.body);return {ok:true,headers:{get:()=> 'application/json'},json:async()=>({type:'server-response',rpcId:b.rpcId,result:{ok:true,value:origin+'/?token=synthetic'}})}},postImpl:(_,b)=>b.probeId?{ok:true,state:['ready-in-place','needs-login','ready'][probe++]}:{ok:true,openIn:'external-browser',path:'/api/bili-duty/manage',url:origin+'/api/bili-duty/browser',probeId:launchId,singleTab:true}});await app.openManage();await app.openManage();assert.equal(calls,2);assert.equal(app.navigated.length,3);assert.equal(new URL(app.navigated.at(-1)).pathname,'/');assert.equal(new URLSearchParams(new URL(app.navigated.at(-1)).hash.slice(1)).get('probe'),launchId)
  })
+
+
+test('Go manifest uses optional native surfaces, with working navigation and refresh',()=>{
+  const pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'))
+  assert.equal(pkg.dshGo.v,1)
+  const panels=new Map()
+  let snapshot={version:pkg.version,config:{masterEnabled:true,lifeAgentMode:'off',visionEnabled:false},capabilities:{ok:true,active:{platform:true}},setup:{biliVerified:false,headlessVerified:true,requiredReady:false,guideRequired:true}}
+  registerGoNativeManagement({inject(names,callback){assert.deepEqual(names,['dshGo']);callback({dshGo:{panel(id,def){panels.set(id,def)}}})}},()=>snapshot)
+  assert.deepEqual(pkg.dshGo.contributes.panels.map(p=>p.id),[...panels.keys()])
+  assert.deepEqual(pkg.dshGo.contributes.panels[0].placement,['features','plugin'])
+  const home=panels.get('dafeiyu-manage'),setup=panels.get('dafeiyu-setup')
+  assert.deepEqual(home.actions.setup(),{open:'panel:dafeiyu-setup'})
+  assert.deepEqual(setup.actions.home(),{open:'panel:dafeiyu-manage'})
+  assert.deepEqual(home.actions.refresh(),{refresh:'dafeiyu-manage'})
+  assert.deepEqual(setup.actions.refresh(),{refresh:'dafeiyu-setup'})
+  assert.equal(home.view().children[1].items.find(x=>x[0].startsWith('总开关'))[1],'已开启')
+  assert.equal(setup.view().children[0].items.find(x=>x[0]==='B站登录')[1],'待验证')
+  snapshot={...snapshot,config:{...snapshot.config,masterEnabled:false},setup:{...snapshot.setup,biliVerified:true},capabilities:{ok:true,restartRequired:true,active:{platform:true}}}
+  assert.equal(home.view().children[1].items.find(x=>x[0].startsWith('总开关'))[1],'已关闭')
+  assert.equal(home.view().children[1].items.find(x=>x[0]==='平台能力')[1],'待重启')
+  assert.equal(setup.view().children[0].items.find(x=>x[0]==='B站登录')[1],'已验证')
+  assert.doesNotThrow(()=>registerGoNativeManagement({},()=>assert.fail('no Go bridge')))
+  assert.doesNotThrow(()=>registerGoNativeManagement({inject(_names,callback){callback({dshGo:{}})}},()=>assert.fail('old Go bridge')))
+})
+
+test('Go native views distinguish unknown, disabled and verified; never expose private fields',()=>{
+  const broken=()=>{throw Error('secret')}
+  assert.match(JSON.stringify(goManagementView(broken)),/未知/)
+  assert.match(JSON.stringify(goSetupView(broken)),/未知/)
+  const read=()=>({config:{masterEnabled:false,lifeAgentMode:'__proto__',cookie:'private-cookie'},setup:{biliVerified:false,headlessVerified:false,credential:'private-credential'},capabilities:{ok:true,active:{platform:false}},account:'private-account'})
+  const home=JSON.stringify(goManagementView(read)),setup=JSON.stringify(goSetupView(read))
+  assert.doesNotMatch(home+setup,/private-|secret|__proto__/)
+  assert.match(setup,/未启用平台/)
+  assert.match(setup,/不适用/)
+  assert.doesNotMatch(home+setup,/https?:\/\//)
+})

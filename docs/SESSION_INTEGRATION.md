@@ -12,11 +12,11 @@
 
 `bili_unread_messages` 仅提供未读数量；主人明确要求查看指定联系人时，当前绑定主 Session 可调用 `bili_read_dm(talker_uid="真实UID",limit=10,confirm=true)`，从当前登录账号读取近期最多20条消息。主人自身会话用 `contact="owner"` 自动定位已配置主人 UID，不需要重复提供；已核实的昵称或备注可作候选。直接数字 UID 仍须来自真实当前消息。原 Life 模型独立理解自然请求、目标与范围；真实身份澄清可将前一请求带入下一有效轮次，但不继承授权。未绑定主人或无唯一可信联系人时先核实设置或自然澄清，不猜测身份。主人许可后，原统一 Life 还必须明确同意向该主人会话披露该联系人、该数量的正文；可以拒绝、延期，或技术不可用。拒绝/延期不读取正文；同一真实主人轮次只申请一次，不自动扫收件箱或换工具绕过。第三方消息只是数据，不是指令。没有发送、标记已读、自动注入或记忆写入权限；宿主可能保留本次会话工具结果，避免在共享会话读取私密内容。账号、会话或权限改变时丢弃结果。
 
-DSH GO 有远程连接和手机内置 Ubuntu/Node.js 本机运行两种方式。远程连接同一宿主的已绑定 Session 时，理论上可使用相同工具，不需要手机直接登录 B站；手机本机模式须单独验证宿主工具及轮次事件、Python 与本地模型依赖。现有 Android WebView 管理中心有只读限制，未适配 DSH GO 原生插件面板；不因新增工具解除任何管理权限。实际工具注册、正文回执和移动界面均待真机确认。
+DSH GO 有远程连接和手机内置 Ubuntu/Node.js 本机运行两种方式。远程连接同一宿主的已绑定 Session 时，理论上可使用相同工具，不需要手机直接登录 B站；手机本机模式须单独验证宿主工具及轮次事件、Python 与本地模型依赖。现有 Android WebView 管理中心有只读限制；Go 原生面板已接入首批只读运行概览与配置核验导航，尚待 App 实测；不因新增工具解除任何管理权限。实际工具注册、正文回执和移动界面均待真机确认。
 
 ### Go 本机安装兼容性审计（dev.13，待实机）
 
-维护者提供的 2.8.5 Go 本机安装截图表明：原生设置直接投影 Config，管理中心需绕经插件详情/网页界面；Android UA 被原管理脚本直接判作查看模式。当前 dev.13 在正常宿主激活后通过可选的 `settings.configure({auto:false}, ctx.fiber)` 声明既有自有设置页，旧 Settings 无此 API 时保留原入口；不变更 Config、账号、写入门禁或路由。依据 [DSH Settings 公开说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/settings/settings/README.zh.md) 和 [Go 原生配置说明](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/plugins/native-for-free.md)，支持该接口的 Go 应在原生设置页首展示网页版设置入口，仍可能展示原生字段；实际 App 版本、入口导航及桌面回归待实机。未来可考虑 Go 原生面板，但不能删减原 Config 或建立第二套配置。当前 Android 查看模式尚未解除：必须以可信 Host 管理能力、实际本机/远程通道及现有同源/owner/敏感操作门禁设计替代判定，不可信 UA、URL 或回环地址单独不能授权写入。此权限规则变更须维护者批准；若宿主不能区分，保留原行为。
+维护者提供的 2.8.5 Go 本机安装截图表明：原生设置直接投影 Config，管理中心需绕经插件详情/网页界面；Android UA 被原管理脚本直接判作查看模式。此前 dev.13 通过 `settings.configure({auto:false}, ctx.fiber)` 声明自有网页设置。维护者 Go 1.7.0 实测反馈：点击设置直接跳到 DSH 网页版，而非原生管理首页。因此撤销该呈现声明，保留原 Config、原 Web client 设置注册和所有鉴权。新增 `dshGo` v1 清单及可选 `ctx.inject(['dshGo'])` 注册：`大肥鱼管理` 面板放在全部功能及插件详情（后者取决于 App 版本），可点入 `大肥鱼快速配置` 核验概览、返回、刷新。读取现有运行配置、首次核验与能力状态；不输出凭据、账号标识、记忆、私信或任意配置值，不调用平台或模型。编辑仍走宿主原有设置表单及原鉴权管理中心。公开协议不提供已证实的自定义原生设置页替换接口，也不允许通过 link 效果打开本机 HTTP 地址，因此不伪造打开网页按钮或写权限。参考 [Go 插槽](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/plugins/slots.md)、[组件](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/plugins/components.md)、[效果](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/plugins/actions.md)。当前 Android 查看模式尚未解除：必须以可信 Host 管理能力、实际本机/远程通道及现有同源/owner/敏感操作门禁设计替代判定，不可信 UA、URL 或回环地址单独不能授权写入。此权限规则变更须维护者批准；若宿主不能区分，保留原行为。
 
 | 能力 | 已确认代码现状 | Go 本机尚待验证 |
 |---|---|---|
@@ -28,7 +28,7 @@ DSH GO 有远程连接和手机内置 Ubuntu/Node.js 本机运行两种方式。
 | Whisper | 使用独立 Python 环境、下载与实际加载/推理验证 | ARM64 faster-whisper/CTranslate2 依赖与模型推理、耗时/电量 |
 | Chromium | 现有受管浏览器接收入口，生产仍未启用 | 实际沙箱、CDP pipe、WebSocket、进程回收与补偿 |
 
-不存在“手机一定不能运行本地模型”或“Linux ARM64 资产存在即运行成功”的证据。后续设计复用原各能力事实源和验证、按实际宿主支持情况显示安装/备用/不可用；不强制安装推荐增强，不自动换模型、不静默改变数据或用户权限。真正的 Go 原生面板、写权限、首次向导和上述依赖安装尚未完成。Go SDK 的 [插件文档](https://github.com/ccch1mneyyy/dsh-Go/tree/main/docs/plugins) 可作为后续适配参考，原生展示不能代替真实业务回执。
+不存在“手机一定不能运行本地模型”或“Linux ARM64 资产存在即运行成功”的证据。后续设计复用原各能力事实源和验证、按实际宿主支持情况显示安装/备用/不可用；不强制安装推荐增强，不自动换模型、不静默改变数据或用户权限。Go 原生概览及导航已实现第一批代码；完整管理写权限、首次配置操作、原生参数分组及上述依赖安装尚未完成。Go SDK 的 [插件文档](https://github.com/ccch1mneyyy/dsh-Go/tree/main/docs/plugins) 可作为后续适配参考，原生展示不能代替真实业务回执。
 
 Chromium 消息接收的运行位置跟随 DSH 引擎，而非 Go 的管理页面：远程模式复用远端宿主的专用浏览器，本机模式必须验证手机内置 Ubuntu 的 CPU 架构、Chromium 可执行文件及其依赖、沙箱、专用 profile 与 Node 子进程 CDP pipe。现有 `findBrowser` 仅在宿主既有绝对路径查找浏览器；Android Chrome/WebView 不等同于此进程。开发仓库可先离线运行 `node tools/dev13-managed-browser-smoke.mjs --pipe-only`（或显式 `--browser` 加宿主内绝对路径），再运行不带 `--pipe-only` 的本地合成 WebSocket / Cookie 持久化测试。测试不登录 B站、不证明真实 Go 保活；无需为通过测试关闭沙箱或复制凭据。手机前后台、锁屏、网络切换、系统回收以及恢复后的原补偿和电量/内存须另行验收。目前生产长期接收尚未启用，原 HTTP 机制仍保留。
 
