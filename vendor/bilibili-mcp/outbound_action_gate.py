@@ -25,6 +25,17 @@ class OutboundHeld(Exception):
     """A same-account, same-action delivery is executing or already recorded."""
 
 
+def outbound_test_blocked(home):
+    """Shared no-write interlock; no user-facing activation yet."""
+    try:
+        (Path(home) / '.bili-duty-outbound-test').lstat()
+        return True
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+
+
 def _sha(s):
     return hashlib.sha256(s.encode('utf8')).hexdigest()
 
@@ -120,6 +131,8 @@ def outbound_reservation(kind, target, content='', *, home=None):
     if home is None:
         raise ValueError('对外动作缺少账号家目录')
     home = Path(home).resolve()
+    if outbound_test_blocked(home):
+        raise OutboundHeld('outbound-test-blocked')
     scope = _account_scope(home)
     if kind == 'dm' and dm_restriction_status(home, scope):
         raise OutboundHeld('平台已明确限制私信发送，等待官方恢复及人工复核')

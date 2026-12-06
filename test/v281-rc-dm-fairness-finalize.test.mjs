@@ -110,14 +110,14 @@ test('Life chose a reply but a pre-send Bilibili read failed: classified as tech
 test('actual production DM paths use account-scoped in-flight-only read coalescing',()=>{
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  assert.match(source,/createDmDetailSingleflight\(\{getAccountTag:/)
- assert.match(source,/const readDmDetail=\(cred,uid,limit=50\)=>\{[\s\S]{0,350}dmDetailSingleflight\.read/)
+ assert.match(source,/const readDmDetail=\(cred,uid,limit=50,options=\{\}\)=>\{[\s\S]{0,350}dmDetailSingleflight\.read/)
  assert.match(source,/if\(probeOnly\)/)
- assert.match(source,/const captureDmReadCurrent=cred=>\{[\s\S]{0,350}generation===accountBinding\.generation\(\)[\s\S]{0,120}!accountBinding\.status\(\)\.blocked/)
+ assert.match(source,/const captureDmReadCurrent=\(cred,\{notification=false,counterOnly=false\}=\{\}\)=>\{[\s\S]{0,500}generation===accountBinding\.generation\(\)[\s\S]{0,120}!accountBinding\.status\(\)\.blocked/)
  assert.match(source,/dmFetch\(cred,String\(uid\),limit,\{readBudget:biliReadBudget,isCurrent\}\)/)
- assert.match(source,/reader\(cred,\{readBudget:biliReadBudget,isCurrent:captureDmReadCurrent\(cred\)\}\)/)
- assert.match(source,/const messages=await readDmDetail\(cred,target,50\)/)
+ assert.match(source,/reader\(cred,\{readBudget:biliReadBudget,isCurrent:captureDmReadCurrent\(cred,\{notification:true,counterOnly:true\}\)\}\)/)
+ assert.match(source,/const messages=await readDmDetail\(cred,target,50,\{notification:true\}\)/)
  assert.match(source,/const remote=await readDmDetail\(cred,target,50\)/)
- assert.match(source,/readConversation:\s*\(uid\)\s*=>\s*\{accountBinding\.assertReady\(\);return readDmDetail\(cred,uid,50\)/)
+ assert.match(source,/readConversation:\s*\(uid\)\s*=>\s*\{accountBinding\.assertReady\(\);return readDmDetail\(cred,uid,50,\{notification:true\}\)/)
 })
 
 test('soft DM preference never overrides an already-approved video proof or human review fence',async t=>{
