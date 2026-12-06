@@ -132,3 +132,17 @@ test('a fifth-step real visual observation preserves optional later exploration 
  assert.ok(menu.some(x=>x.action==='inspect_video_discussion'))
  assert.ok(!menu.some(x=>x.action==='observe_video'))
 }))
+
+test('fifth-step verified public search refinement preserves a new candidate in the existing optional chapter',()=>withLife(({life,advance,at})=>{
+ const first='公开绘画主题',refined='新的公开绘画主题',C='BV1pqrsTUV56'
+ const start=life.beginPublicTopicExploration(first,{ok:true,topic:first,videos:[{bvid:A,title:'第一条'}]},scope)
+ assert.equal(start.ok,true)
+ const id=start.id
+ assert.equal(life.completeExploration(id,A,{ok:true,bvid:A,title:'第一条'},scope).ok,true)
+ assert.equal(life.inspectVideoDiscussion(id,{ok:true,verified:true,bvid:A,count:1},scope).ok,true)
+ assert.equal(life.inspectCreatorSpace(id,{ok:true,bvid:A,creatorUid:'333',accountUid:'900',videos:[{bvid:B,title:'第二条'}]},scope).ok,true)
+ const result=life.refinePublicTopicExploration(id,refined,{ok:true,topic:refined,videos:[{bvid:C,title:'第三条'}]},scope)
+ assert.equal(result.ok,true);assert.equal(result.added,1);assert.equal(result.receipt,'episode-step-limit')
+ const chapter=life.status().intentions.find(x=>x.source==='episode-carryover');assert.ok(chapter);assert.equal(chapter.chapterDepth,1);assert.ok(chapter.videos.some(x=>x.bvid===C));assert.ok(!life.continuations().some(x=>x.id===chapter.id))
+ advance(20*60_000+1);const row=life.continuations().find(x=>x.id===chapter.id);assert.ok(row);assert.ok(row.videos.some(x=>x.bvid===C));assert.ok(row.visitedBvids.includes(A))
+}))

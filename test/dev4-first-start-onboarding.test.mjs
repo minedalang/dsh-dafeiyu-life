@@ -92,6 +92,10 @@ test('服务端初始状态禁止业务 API，保留管理页面、状态、扫�
   assert.equal((await call('GET','status')).status,200)
   const browserSetup=await call('GET','account/browser-login/status');assert.equal(browserSetup.status,200);assert.equal(browserSetup.json().available,false);assert.equal(browserSetup.json().productionConnected,false);assert.equal(browserSetup.json().profileSaved,false);assert.equal(browserSetup.json().operationAllowed,false);assert.equal(browserSetup.json().qr,undefined)
   assert.equal((await call('POST','account/browser-login/start',{},'https://outside.invalid')).status,403)
+  assert.equal(browserSetup.json().browserRuntime.repairSystemDependenciesAllowed,false)
+  assert.equal((await call('POST','account/browser-login/install-browser',{repairSystemDependencies:true},'https://outside.invalid','127.0.0.1')).status,403)
+  assert.equal((await call('POST','account/browser-login/install-browser',{repairSystemDependencies:true},'http://127.0.0.1:8011','192.0.2.10')).status,403)
+  assert.equal((await call('POST','account/browser-login/install-browser',{repairSystemDependencies:true},'http://127.0.0.1:8011','127.0.0.1')).status,409)
   assert.equal((await call('POST','account/browser-login/start',{})).status,403);assert.equal((await call('POST','account/browser-login/start-qr',{})).status,403);assert.equal((await call('POST','account/browser-login/start-receive',{})).status,403);assert.equal((await call('POST','account/browser-login/start-receive',{},'https://outside.invalid')).status,403)
   assert.equal((await call('POST','login/poll',{key:'fake'})).status!==423,true)
   // Config-only setup route is allowed before unlock. Executing anything

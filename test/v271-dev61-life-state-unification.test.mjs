@@ -46,6 +46,7 @@ test('video launch failure maps to safe reason and enters local technical backof
  t+=20001
  assert.equal(reg.list().length,1)
  assert.equal(launches,1)
+ assert.equal(videoLaunchFailureReason({started:false,reason:'adapter-unavailable'}),'adapter-unavailable')
  assert.equal(videoLaunchFailureReason({started:false,error:'安全隔离 overlay 创建失败'}),'overlay-invalid')
  assert.equal(videoLaunchFailureReason({started:false,error:'请检查凭证 secret abc'}),'video-delegation-not-started')
 })
