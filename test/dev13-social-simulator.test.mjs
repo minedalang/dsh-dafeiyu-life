@@ -81,3 +81,13 @@ test('expired synthetic authentication blocks both transports until verified rec
     await sim.run('block-source');await assert.rejects(sim.run('reverify-auth'),/recovery unavailable/)
   }finally{await sim.close()}
 })
+
+test('paused synthetic replies retain incoming work for later resume without real sends',{timeout:15000},async()=>{
+ const sim=await createSocialSimulator()
+ try{
+  let s=await sim.run('pause-replies');assert.equal(s.repliesPaused,true)
+  s=await sim.run('dm paused incoming');assert.equal(s.inbound,1);assert.equal(s.generatedReplies,0);assert.equal(s.attempts.length,0)
+  s=await sim.run('resume-replies');assert.equal(s.repliesPaused,false);assert.equal(s.generatedReplies,1);assert.equal(s.confirmed.length,2)
+  s=await sim.run('duplicate');assert.equal(s.confirmed.length,2)
+ }finally{await sim.close()}
+})

@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import vm from 'node:vm'
 import {systemHealthSnapshot} from '../lib/system-health-projection.mjs'
 
 test('正常五分钟哨兵间隔不被误报为 B站限流',()=>{
@@ -57,8 +59,8 @@ test('WebSocket health separates current receiver and last scheduler mode, with 
 test('WebSocket health does not confuse handshake, frame, listener, refusal, or historical evidence with production connection',()=>{
   const c=(phase,diagnostics,extra={})=>systemHealthSnapshot({browserReceive:{phase,diagnostics,...extra}}).channels.find(x=>x.id==='websocket-receive')
   assert.equal(c('receive-starting',{connection:'handshake-confirmed'},{busy:true}).statusLabel,'握手成功，等待收帧')
-  assert.equal(c('receive-starting',{connection:'receiving',identity:'verified'},{busy:true}).statusLabel,'已收帧 · 待生产接线')
-  assert.notEqual(c('receiving',{connection:'receiving',identity:'verified',productionConnected:true}).state,'ok')
+  const connected=c('receive-starting',{connection:'receiving',identity:'verified',observerAttached:true,dmBaseline:false,socialBaseline:false},{busy:true});assert.equal(connected.statusLabel,'已连接');assert.equal(connected.connected,true);assert.equal(connected.productionReady,false);assert.match(connected.detail,/生产推送待就绪，保留 HTTP 补偿/);assert.match(connected.detail,/私信待核验，互动待核验/)
+  assert.equal(c('receiving',{connection:'receiving',identity:'verified',productionConnected:true}).state,'ok');assert.match(c('receiving',{connection:'receiving',identity:'verified',productionConnected:true}).detail,/官方事件监听未确认/)
   const blocked=c('refused',{phase:'blocked',lastFrameAt:100,connection:'receiving',identity:'verified',productionConnected:true,observerAttached:true})
   assert.equal(blocked.state,'backoff');assert.match(blocked.detail,/不通过 HTTP 绕过/)
   const failed=c('error',{phase:'http',lastFrameAt:100,connection:'not-observed'})
@@ -66,3 +68,24 @@ test('WebSocket health does not confuse handshake, frame, listener, refusal, or 
   assert.equal(c('not-configured',{phase:'http',connection:'not-observed'}).state,'disabled')
   assert.equal(systemHealthSnapshot().channels.find(x=>x.id==='websocket-receive').statusLabel,'状态不可读')
 })
+
+test('top health reflects the observed socket without claiming a scheduler adapter was consumed',()=>{
+  const c=systemHealthSnapshot({browserReceive:{phase:'receive-starting',diagnostics:{identity:'verified',connection:'receiving',phase:'http',observerAttached:true,productionConnected:false,dmBaseline:false,socialBaseline:false,receivedFrames:6}},scheduler:{running:true,notificationTransport:{dm:'http',social:'http',adapterConfigured:false,observedAt:0}}}).channels.find(x=>x.id==='websocket-receive');
+  assert.equal(c.statusLabel,'已连接');assert.equal(c.productionReady,false);assert.equal(c.receivedFrames,6);assert.match(c.detail,/调度器尚未观察到生产适配器/);
+});
+
+test('production health chip helper uses the same compact click and leave interaction for every label',()=>{
+ const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8');
+ const start=js.indexOf('  let activeHealthBubble=null;'),end=js.indexOf('  const loadSystemHealth=async',start);assert.ok(start>=0&&end>start);
+ const element=(tag,text='',className='')=>({tag,text,className,children:[],attributes:{},dataset:{},style:{},events:{},offsetWidth:220,offsetHeight:60,
+  append(...rows){for(const row of rows){row.parentElement=this;this.children.push(row)}},setAttribute(k,v){this.attributes[k]=v},addEventListener(k,v){this.events[k]=v},
+  contains(target){return this===target||this.children.some(x=>x.contains(target))},getBoundingClientRect(){return {left:280,top:100,bottom:130}},focus(){this.focused=true}});
+ const document=element('document'),window={...element('window'),innerWidth:400,innerHeight:300},channels=element('div');
+ const ctx={document,window,node:element,channels};vm.createContext(ctx);
+ vm.runInContext(js.slice(start,end)+`\naddHealthChip(channels,{id:'websocket-receive',label:'WebSocket 实时接收',state:'ok'},'已连接','生产推送仍待就绪');addHealthChip(channels,{id:'dm',label:'私信详情与 HTTP 备用',state:'unknown'},'待观察','详情');`,ctx);
+ const [a,b]=channels.children,[chip,bubble]=a.children,[other,otherBubble]=b.children;
+ assert.equal(chip.tag,'button');assert.equal(chip.children.length,2);assert.equal(bubble.hidden,true);chip.events.click();assert.equal(bubble.hidden,false);assert.equal(chip.attributes['aria-expanded'],'true');assert.equal(bubble.style.left,'172px');
+ a.events.pointerleave({pointerType:'mouse'});assert.equal(bubble.hidden,true);chip.events.click();other.events.click();assert.equal(bubble.hidden,true);assert.equal(otherBubble.hidden,false);
+ b.events.keydown({key:'Escape',stopPropagation(){}});assert.equal(otherBubble.hidden,true);assert.equal(other.focused,true);
+ other.events.click();document.events.pointerdown({target:channels});assert.equal(otherBubble.hidden,true);
+});

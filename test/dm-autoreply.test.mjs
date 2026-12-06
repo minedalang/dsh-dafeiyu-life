@@ -305,3 +305,9 @@ test('known platform DM restriction retains incoming history without model or se
   assert.equal(state.people['200'].history.at(-1).text,'收到的消息')
   blocked=false;assert.equal((await agent.poll()).sent,0);assert.equal(generated,0)
 })
+
+test('first detail scan after a reply pause does not baseline away incoming messages during the pause',async()=>{
+ const m=await mk();const pauseAt=m.params.now();m.inbox.push(msg('200','old','旧历史',{timestampMs:pauseAt-1000}),msg('200','new','暂停期间的私信',{timestampMs:pauseAt+1000}));m.clockForward(2000);
+ const result=await m.make().poll({deferredSince:pauseAt});assert.equal(result.sent,1);assert.equal(m.sent.length,1);assert.equal(m.historyCalls[0].text,'暂停期间的私信');
+ assert.equal((await m.make().poll()).sent,0);assert.equal(m.sent.length,1);
+});

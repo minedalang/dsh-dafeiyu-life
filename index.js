@@ -100,6 +100,8 @@ import {withDurableFileLockAsync} from './lib/durable-file-lock.mjs'
 import {portableDisasterPreview,queuePortableDisaster,readPortableDisasterJob,reconcilePortableDisasterJob,cancelPortableDisaster,portableDisasterNeedsMaintenance,openPortableDisasterStatus,canStopPortableDisaster,portableDisasterStopRequested,offlineReservationLock,acknowledgePortableDisaster} from './lib/portable-disaster-queue.mjs'
 import {registerMigrationMaintenance} from './lib/storage-migration-maintenance.mjs'
 import {createBrowserLoginManagement} from './lib/browser-login-management.mjs'
+import {findBrowser} from './tools/dev13-managed-browser-receive.mjs'
+import {installManagedChromium,managedChromium,chromiumSupported} from './lib/browser-runtime-install.mjs'
 import {managementOwnerStatus,managementAuthError,explicitManagementIntent,isGoLocalEngineRuntime,goLocalManagementPresentation,managementPath,managementBrowserUrl,managementBrowserLanding,createManagementBrowserProbes,managementIndexHandoff} from './lib/management-host-auth.mjs'
 import {storageTargetSuggestions} from './lib/storage-platform.mjs'
 import {storageArchiveInventory} from './lib/storage-archive-inventory.mjs'
@@ -116,7 +118,7 @@ import {createLifeVideoActionBridge} from './lib/life-video-action-bridge.mjs'
 import {createModelInvocationJournal} from './lib/model-invocation-journal.mjs'
 import {createLifeContinuationWriteExecutor} from './lib/life-continuation-write.mjs'
 import {CONTINUATION_WRITES} from './lib/life-continuation.mjs'
-import { createOutboundActionStatus, readDmCapabilityRestriction } from './lib/outbound-action-status.mjs'
+import { createOutboundActionStatus, readDmCapabilityRestriction, blocksBrowserReceive } from './lib/outbound-action-status.mjs'
 import {AsyncLocalStorage} from 'node:async_hooks'
 import { resolveUid } from './lib/uid.mjs'
 import { loadCred as dmCred, listSessions as dmList, fetchMsgs as dmFetch, readOwnerConversation, readPrivateUnreadCounts, readInteractionUnreadCounts } from './lib/dm.mjs'
@@ -5801,9 +5803,9 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   // a fresh send preflight must still observe newly arrived platform messages.
   // Reuse the account binding and automatic dispatch scope through the shared
   // read lane, not just at the caller before waiting for a network slot.
-  const captureDmReadCurrent=(cred,{notification=false}={})=>{
+  const captureDmReadCurrent=(cred,{notification=false,counterOnly=false}={})=>{
     const generation=accountBinding.generation(),uid=String(cred?.dedeuserid||'')
-    return ()=>{if(notification){refreshCfg();if(!interactionRepliesAllowed(cfg)||cfg.masterEnabled!==true)return false}return automaticSession.current()&&generation===accountBinding.generation()&&
+    return ()=>{if(notification){refreshCfg();if((!counterOnly&&!interactionRepliesAllowed(cfg))||cfg.masterEnabled!==true||!platformReady())return false}return automaticSession.current()&&generation===accountBinding.generation()&&
       uid===accountBinding.accountUid()&&!accountBinding.status().blocked}
   }
   const readDmDetail=(cred,uid,limit=50,options={})=>{
@@ -5823,7 +5825,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       const cred=dmCred(stateDir)
       if(!cred||!Number(cred.dedeuserid))throw Error('尚未登录 B站，无法读取通知未读计数')
       const accountUid=String(cred.dedeuserid)
-      const result=await reader(cred,{readBudget:biliReadBudget,isCurrent:captureDmReadCurrent(cred,{notification:true})})
+      const result=await reader(cred,{readBudget:biliReadBudget,isCurrent:captureDmReadCurrent(cred,{notification:true,counterOnly:true})})
       accountBinding.assertReady()
       if(String(dmCred(stateDir)?.dedeuserid||'')!==accountUid)throw Error('平台账号已经切换，丢弃本次通知计数')
       return result
@@ -6611,7 +6613,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         return rows;
       } finally { release(); }
     },
-    onScanSettled:()=>{if(automaticSession.current())return dmPollCursor.commit();dmPollCursor.discard()},
+    onScanSettled:()=>{refreshCfg();if(automaticSession.current()&&interactionRepliesAllowed(cfg))return dmPollCursor.commit();dmPollCursor.discard()},
     // A sealed Life DM choice that never reached any platform sender is
     // abandoned by the original decision holder, not replayed or force-sent.
     // The original proof/account fence still verifies the release; uncertain
@@ -7595,8 +7597,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     // The fast lane must use the same authenticated DM engine and lock/ledger,
     // but target one recently confirmed conversation instead of listing sessions.
     dm: {
-      poll:async({fastUid='',continuationOnly=false}={})=>{
-        const result=await dmAutoreply.poll(fastUid?{fastUid}:continuationOnly?{continuationOnly:true}:{})
+      poll:async({fastUid='',continuationOnly=false,deferredSince=0}={})=>{
+        const result=await dmAutoreply.poll(fastUid?{fastUid}:continuationOnly?{continuationOnly:true}:deferredSince?{deferredSince}:{})
         // Silence reconsideration belongs to the ordinary inbox sweep only.
         if(!fastUid&&!result?.error&&!result?.skipped){
           // Owner DM now follows the same Life DM owner; retired independent owner silence model is not invoked.
@@ -8048,7 +8050,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // Independent of browser visibility and Life cadence; reuse the same refresh
   // guard used immediately before work and platform dispatch.
   refreshCfg()
-  browserLoginManagement=createBrowserLoginManagement({getAccountTag:trustedLifeAccountTag,readBudget:biliReadBudget,renderQr:url=>renderBrowserLoginQr(venvPython(),url),profileRoot:join(homedir(),'.dafeiyu-browser-receive-profiles'),automaticLoginReceive:true,receiveIntentFile:join(stateDir,'browser-receive-intent.json'),receiveRequested:()=>loadCfg().masterEnabled===true,getAccount:()=>accountBinding.status(),canReceive:()=>{refreshCfg();return cfg.masterEnabled===true&&platformReady()},canStart:()=>sessionIntegration.getCapabilities()?.platform===true&&firstStart.status().completed&&integrationAvailable()&&!disasterPending()&&!dmCapabilityRestriction().blocked&&!biliReadBudget.status().blocked})
+  const receiverBrowserRoot=join(homedir(),'.dafeiyu-browser-runtime')
+  const resolveReceiverBrowser=()=>{try{return findBrowser()}catch{const exe=managedChromium(receiverBrowserRoot);if(exe)return exe;throw Error('browser-not-found')}}
+  let receiverBrowserInstall={phase:'idle',reason:null}
+  const receiverBrowserStatus=()=>{let available=false;try{resolveReceiverBrowser();available=true}catch{}return {...receiverBrowserInstall,available,supported:chromiumSupported(),mainReady:venvReadyNow()}}
+  browserLoginManagement=createBrowserLoginManagement({resolveBrowser:resolveReceiverBrowser,getAccountTag:trustedLifeAccountTag,readBudget:biliReadBudget,renderQr:url=>renderBrowserLoginQr(venvPython(),url),profileRoot:join(homedir(),'.dafeiyu-browser-receive-profiles'),automaticLoginReceive:true,receiveIntentFile:join(stateDir,'browser-receive-intent.json'),receiveRequested:()=>loadCfg().masterEnabled===true,getAccount:()=>accountBinding.status(),canReceive:()=>{refreshCfg();return cfg.masterEnabled===true&&platformReady()},canStart:()=>sessionIntegration.getCapabilities()?.platform===true&&firstStart.status().completed&&integrationAvailable()&&!disasterPending()&&!blocksBrowserReceive(dmCapabilityRestriction())&&!biliReadBudget.status().blocked})
   instanceShutdown.register('browser-login-management',()=>browserLoginManagement.shutdown())
   const semanticAssetTimer=setInterval(()=>{try{refreshCfg();browserLoginManagement.maintain()}catch{}},4000)
   semanticAssetTimer.unref?.()
@@ -9807,9 +9813,25 @@ logger:{warn:m=>log('社交意图：'+m)}
     return { ok: true, started: true, log: asrLogFile, hint: '正在后台装转写依赖 —— 进度显示在下面（要下几百 MB 模型，慢一点正常）' }
   }
 
+  const prepareReceiverBrowser=async()=>{
+    try{resolveReceiverBrowser();receiverBrowserInstall={phase:'ready',reason:null};return true}catch{}
+    const result=await installManagedChromium({root:receiverBrowserRoot,python:venvPython(),onPhase:phase=>{receiverBrowserInstall={phase,reason:null}},run:(cmd,args,{env,onOutput}={})=>spawnTo(cmd,args,{env,sink:chunk=>{appendInstall(chunk);onOutput?.(chunk)},idleTimeoutMs:180000,totalTimeoutMs:900000})})
+    receiverBrowserInstall={phase:result.ok?'ready':'failed',reason:result.reason};appendInstall(result.ok?'\n专用 Chromium 已通过本地启动验证。\n':'\n实时接收浏览器未就绪：'+result.reason+'；主依赖不受影响，继续使用 HTTP。\n')
+    if(result.ok)browserLoginManagement?.browserRuntimeReady()
+    return result.ok
+  }
+  const runReceiverBrowserInstall=()=>{
+    if(instanceWork.isClosed()||!integrationAvailable()||disasterPending())return {ok:false,error:'当前宿主不能安装实时接收浏览器'}
+    if(installing||['packages','download','verifying'].includes(receiverBrowserInstall.phase))return {ok:true,busy:true}
+    if(!venvReadyNow())return {ok:false,error:'请先完成主依赖安装'}
+    receiverBrowserInstall={phase:'packages',reason:null}
+    void instanceWork.run(prepareReceiverBrowser,'专用 Chromium 安装').catch(()=>{receiverBrowserInstall={phase:'failed',reason:'browser-install-or-check-failed'}})
+    return {ok:true,started:true}
+  }
+
   const runInstall = () => {
     if(instanceWork.isClosed())return {ok:false,error:'大肥鱼正在安全停止'}
-    if (installing) return { ok: true, busy: true, log: installLogFile, hint: '正在装，别重复起' }
+    if (installing||['packages','download','verifying'].includes(receiverBrowserInstall.phase)) return { ok: true, busy: true, log: installLogFile, hint: '正在装，别重复起' }
     installing = true
     installOutcome = 'started'
     installFailureHint = ''
@@ -9952,7 +9974,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           installOutcome = installedHealthy && venvReadyNow() ? 'ready' : 'failed'
           installFailureHint = installOutcome === 'failed' ? '依赖安装或 Python 写入健康检查失败；请查看本机安装日志' : ''
           if(installOutcome==='failed')restoreIfFailed()
-          else repairBackup.done=true
+          else {repairBackup.done=true;try{await prepareReceiverBrowser()}catch{receiverBrowserInstall={phase:'failed',reason:'browser-install-or-check-failed'};appendInstall('实时接收浏览器准备失败；主依赖已通过验证，仍可使用 HTTP。\n')}}
         }
       } catch (e) {
         rollbackRepair()
@@ -13847,9 +13869,10 @@ logger:{warn:m=>log('社交意图：'+m)}
     if(path.startsWith('/api/bili-duty/account/browser-login/')){
       res.setHeader?.('Cache-Control','no-store')
       const operationAllowed=explicitManagementIntent(req)&&['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||''))
-      if(req.method==='GET'&&path==='/api/bili-duty/account/browser-login/status')return sendJson(res,200,{...browserLoginManagement.status({includeQr:operationAllowed}),operationAllowed})
+      if(req.method==='GET'&&path==='/api/bili-duty/account/browser-login/status')return sendJson(res,200,{...browserLoginManagement.status({includeQr:operationAllowed}),browserRuntime:receiverBrowserStatus(),operationAllowed})
       if(req.method!=='POST'||!operationAllowed)return sendJson(res,403,{ok:false,error:'实时消息登录仅允许本机主人操作'})
       try{
+        if(path==='/api/bili-duty/account/browser-login/install-browser'){const result=runReceiverBrowserInstall();return sendJson(res,result.ok?200:409,result)}
         if(path==='/api/bili-duty/account/browser-login/start-qr')return sendJson(res,200,browserLoginManagement.loginQr())
         if(path==='/api/bili-duty/account/browser-login/start')return sendJson(res,200,browserLoginManagement.login())
         if(path==='/api/bili-duty/account/browser-login/verify')return sendJson(res,200,await browserLoginManagement.verify())

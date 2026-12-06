@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createInterface } from 'node:readline'
 import { createInteractionScheduler } from '../lib/interaction-scheduler.mjs'
-import { createNotificationLifecycle } from './dev13-notification-lifecycle.mjs'
+import { createNotificationLifecycle } from '../lib/notification-receive-lifecycle.mjs'
 
 const tag='0123456789abcdef'
 const dmCounts=followUnread=>({followUnread,unfollowUnread:0,dustbinUnread:0,unfollowPushUnread:0,dustbinPushUnread:0,bizFollowUnread:0,bizUnfollowUnread:0,customUnread:0})
@@ -34,13 +34,13 @@ export async function createSocialSimulator({receiveOnly=false}={}){
   })
   const lifecycle=createNotificationLifecycle({accountTag:tag,generation:1})
   const mode=()=>lifecycle.status().mode
-  let clock=1_800_000_000_000,dmCount=0,replyCount=0,atCount=0,denied=false,unknownNext=false,reads=0,generated=0
+  let clock=1_800_000_000_000,dmCount=0,replyCount=0,atCount=0,denied=false,repliesPaused=false,unknownNext=false,reads=0,generated=0
   const inbox=[],attempts=[],confirmed=[],comments=[],errors=[]
   const replies=[],mentions=[],commentAttempts=[],commentConfirmed=[]
   let commentGenerated=0,commentUnknownNext=false,replyReads=0,mentionReads=0
   const syntheticBv='BV17x411w7KC'
   let observedDm=0,observedReplies=0,observedMentions=0,dmDetailReads=0
-  const report=()=>({synthetic:true,receiveOnly,...lifecycle.status(),observedDm,observedReplies,observedMentions,dmDetailReads,dmSendRestricted:denied,httpCounterReads:reads,generatedReplies:generated,
+  const report=()=>({synthetic:true,receiveOnly,repliesPaused,...lifecycle.status(),observedDm,observedReplies,observedMentions,dmDetailReads,dmSendRestricted:denied,httpCounterReads:reads,generatedReplies:generated,
     inbound:dmCount,replyNotifications:replyCount,mentionNotifications:atCount,attempts:attempts.slice(),confirmed:confirmed.slice(),commentDispatches:comments.slice(),commentGenerated,replyReads,mentionReads,commentAttempts:commentAttempts.slice(),commentConfirmed:commentConfirmed.slice(),errors:errors.slice()})
   const close=async()=>{
     if(closed)return;closed=true;lifecycle.close()
@@ -86,7 +86,7 @@ export async function createSocialSimulator({receiveOnly=false}={}){
     }
     scheduler=createInteractionScheduler({dataDir:dir,dm:engine,
       comments:{poll:async opts=>{comments.push({notifications:opts.notifications,mentions:opts.mentions});return commentEngine.poll(opts)}},
-      getConfig:()=>({masterEnabled:true,dmWatch:true,dmOwnerPollEnabled:false,dmActivePollEnabled:false,commentWatchReplies:true,commentAtEnabled:true}),
+      getConfig:()=>({masterEnabled:true,interactionRepliesEnabled:!repliesPaused,dmWatch:true,dmOwnerPollEnabled:false,dmActivePollEnabled:false,commentWatchReplies:true,commentAtEnabled:true}),
       now:()=>clock,getAccountTag:()=>tag,getAccountGeneration:()=>1,
       notificationSource:scope=>lifecycle.source(scope),
       readPrivateUnread:async()=>{reads++;return dmCounts(dmCount)},readSocialUnread:async()=>{reads++;return socialCounts(replyCount,atCount)},logger:{error(e){errors.push(String(e))}}})
@@ -118,6 +118,8 @@ export async function createSocialSimulator({receiveOnly=false}={}){
         case 'drop': await drop();break
         case 'connect': await connect();await step();break
         case 'deny-send': denied=true;break
+        case 'pause-replies': repliesPaused=true;await step();break
+        case 'resume-replies': repliesPaused=false;await step();break
         case 'unknown-next': if(receiveOnly)throw Error('receive-only: no outbound transport');unknownNext=true;break
         case 'unknown-comment-next': if(receiveOnly)throw Error('receive-only: no outbound transport');commentUnknownNext=true;break
         case 'block-source': await drop();lifecycle.deny();await step();break
@@ -125,7 +127,7 @@ export async function createSocialSimulator({receiveOnly=false}={}){
         case 'reverify-auth': if(!lifecycle.reverify({accountTag:tag,generation:1,verified:true}))throw Error('synthetic credential recovery unavailable');await connect();await step();break
         case 'tick': await step();break
         case 'status': break
-        default: throw Error('Commands: dm <text>, comment, at, duplicate, drop, connect, deny-send, unknown-next, unknown-comment-next, block-source, expire-auth, reverify-auth, tick, status, quit')
+        default: throw Error('Commands: dm <text>, comment, at, duplicate, drop, connect, pause-replies, resume-replies, deny-send, unknown-next, unknown-comment-next, block-source, expire-auth, reverify-auth, tick, status, quit')
       }
       return report()
     }
@@ -144,7 +146,7 @@ async function main(){
     if(args.includes('--demo')){
       for(const cmd of ['dm 模拟来信','duplicate','drop','dm 断线来信','connect','comment','at','deny-send','dm 封禁后模拟来信','block-source','tick'])console.log(JSON.stringify({command:cmd,...await sim.run(cmd)}))
     }else{
-      console.log('Commands: dm <text>, comment, at, duplicate, drop, connect, deny-send, unknown-next, unknown-comment-next, block-source, expire-auth, reverify-auth, tick, status, quit')
+      console.log('Commands: dm <text>, comment, at, duplicate, drop, connect, pause-replies, resume-replies, deny-send, unknown-next, unknown-comment-next, block-source, expire-auth, reverify-auth, tick, status, quit')
       const rl=createInterface({input:process.stdin,output:process.stdout,terminal:process.stdin.isTTY})
       try{for await(const line of rl){if(line.trim()==='quit')break;try{console.log(JSON.stringify(await sim.run(line)))}catch(e){console.error(e.message)}}}finally{rl.close()}
     }

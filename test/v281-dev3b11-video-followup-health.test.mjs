@@ -50,7 +50,7 @@ test('视频补看工具、固定 ASR 上下游超时与运行 UI 已接入，�
  assert.match(ui,/models-local-vision-active/)
  assert.match(ui,/health-channel-chip\[data-state="failed"\]/)
  assert.match(client,/Array\.isArray\(data\.channels\)/)
- assert.match(client,/chip\.title=detail/)
+ assert.match(client,/addHealthChip\(channels,item,status,detail\)/)
 })
 
 
