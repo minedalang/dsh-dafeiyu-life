@@ -69,6 +69,7 @@ test('Linux ARM64 installer preserves distinct failed attempts and launch stage 
   try{
     const result=await installManagedChromium({root:join(dir,'runtime'),python:'fixture',platform:'linux',arch:'arm64',environment:{},run:async(_cmd,args,{env,onOutput})=>{
       if(args[1]==='pip')return 0
+      if(args[2]==='--version'){onOutput('Version '+CHROMIUM_INSTALLER.split('==')[1]);return 0}
       if(args[1]==='playwright'&&env.PLAYWRIGHT_DOWNLOAD_HOST){onOutput('getaddrinfo ENOTFOUND secret-mirror');return 1}
       if(args[1]==='playwright')return 0
       onOutput('permission denied secret-local-path');return 126
@@ -84,5 +85,39 @@ test('installer process timeout is preserved even without English downloader out
   try{
     const result=await installManagedChromium({root:join(dir,'runtime'),python:'fixture',environment:{},run:async(_cmd,args)=>args[1]==='pip'?0:124})
     assert.equal(result.reason,'browser-download-failed');assert.equal(result.diagnostic,'timeout');assert.deepEqual(result.attempts.map(x=>[x.exitCode,x.diagnostic]),[[124,'timeout'],[124,'timeout']])
+  }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('Go ARM64 driver exit 127 recovers through verified host Node before download and sandbox smoke',async()=>{
+  const dir=mkdtempSync(join(realpathSync(tmpdir()),'fish-go-driver-'))
+  try{
+    const root=join(dir,'runtime'),exe=join(root,'chromium'),hostNode='/fixture/bin/node',calls=[]
+    const result=await installManagedChromium({root,python:'fixture',platform:'linux',arch:'arm64',hostNode,environment:{},run:async(_cmd,args,{env,onOutput})=>{
+      calls.push([args[2],env.PLAYWRIGHT_NODEJS_PATH||null])
+      if(args[1]==='pip')return 0
+      if(args[2]==='--version'){if(!env.PLAYWRIGHT_NODEJS_PATH){onOutput('loader error secret-path');return 127}onOutput('Version '+CHROMIUM_INSTALLER.split('==')[1]);return 0}
+      assert.equal(env.PLAYWRIGHT_NODEJS_PATH,hostNode)
+      if(args[2]==='install'){writeFileSync(exe,'fixture');return 0}
+      assert.match(args[1],/chromium_sandbox=True/);assert.equal(managedChromium(root),null);onOutput('DAFEIYU_CHROMIUM='+JSON.stringify(exe));return 0
+    }})
+    assert.equal(result.ok,true);assert.equal(managedChromium(root),exe)
+    assert.deepEqual(calls.slice(1),[['--version',null],['--version',hostNode],['install',hostNode],[undefined,hostNode]])
+  }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('Go driver failure is separated from CDN failure; explicit driver is not replaced',async()=>{
+  const dir=mkdtempSync(join(realpathSync(tmpdir()),'fish-go-driver-fail-'))
+  try{
+    for(const environment of [{},{PLAYWRIGHT_NODEJS_PATH:'/fixture/custom-node'}]){
+      const root=join(dir,environment.PLAYWRIGHT_NODEJS_PATH?'custom':'default'),calls=[]
+      const r=await installManagedChromium({root,python:'fixture',platform:'linux',arch:'arm64',hostNode:'/fixture/bin/node',environment,run:async(_cmd,args,{env,onOutput})=>{
+        if(args[1]==='pip')return 0
+        assert.equal(args[2],'--version');calls.push(env.PLAYWRIGHT_NODEJS_PATH||null);onOutput('secret-path');return 127
+      }})
+      assert.equal(r.reason,'browser-driver-check-failed');assert.equal(r.diagnostic,'process-exit-127')
+      assert.deepEqual(calls,environment.PLAYWRIGHT_NODEJS_PATH?['/fixture/custom-node']:[null,'/fixture/bin/node'])
+      assert.equal(r.driverAttempts.length,calls.length);assert.doesNotMatch(JSON.stringify(r),/secret|fixture/);assert.equal(managedChromium(root),null)
+    }
   }finally{rmSync(dir,{recursive:true,force:true})}
 })

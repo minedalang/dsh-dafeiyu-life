@@ -106,7 +106,7 @@ test('真实连接测试可连续成功两次，未完成时仍拒绝第二次�
   const end=source.indexOf('// Host-only model-call telemetry.',start)
   assert.ok(start>=0&&end>start)
   const functionSource=source.slice(start,end)
-  const create=new Function('deps',`const {MODEL_TASKS,refreshCfg,hostModel,hostText,cfg,resolveHostModelRoute,withDefaultModelEffort,configuredTaskModelRoute,hostSelection,resolveDsh}=deps; let modelTestBusy=false; let hostMemoryProbe=null; ${functionSource};return testConfiguredModel;`)
+  const create=new Function('deps',`const {MODEL_TASKS,refreshCfg,hostModel,hostText,cfg,resolveHostModelRoute,withDefaultModelEffort,configuredTaskModelRoute,hostSelection,resolveDsh}=deps; let modelTestBusy=false; const hostVerification={verify:(route,probe)=>probe(hostModel(),route)}; ${functionSource};return testConfiguredModel;`)
   let calls=0
   const testModel=create({resolveHostModelRoute,withDefaultModelEffort,configuredTaskModelRoute,hostSelection:()=>({provider:'demo',model:'text'}),MODEL_TASKS:['interaction'],refreshCfg:()=>{},hostModel:()=>({}),cfg:{},hostText:async()=>{
     calls++;return 'DAFEIYU_MODEL_TEST_OK'
@@ -132,12 +132,14 @@ test('真实连接测试可连续成功两次，未完成时仍拒绝第二次�
   assert.equal(attempts,2,'首次失败后不得隐性冷却，必须允许用户主动重试')
 })
 
-test('视频和远程视觉复测不能误用宿主连接',async()=>{
+test('远程视觉与视频文字复测使用实际宿主路由，不启动旧 CLI',async()=>{
  const source=read('index.js');const functionSource=source.slice(source.indexOf('async function testConfiguredModel('),source.indexOf('// Host-only model-call telemetry.'));
- const create=new Function('deps',`const {MODEL_TASKS,refreshCfg,hostModel,hostText,cfg,resolveDsh}=deps;let modelTestBusy=false;${functionSource};return testConfiguredModel;`);
- let hostCalls=0;const run=create({MODEL_TASKS:['video','vision'],refreshCfg:()=>{},hostModel:()=>({}),hostText:async()=>{hostCalls++;return 'DAFEIYU_MODEL_TEST_OK'},cfg:{},resolveDsh:()=>({missing:true})});
- for(const task of ['video','vision'])await assert.rejects(run(task),/DSH 命令不可用/);
- assert.equal(hostCalls,0);
+ const {resolveVisionModelRoute}=await import('../lib/vision-model-route.mjs');
+ const create=new Function('deps',`const {MODEL_TASKS,refreshCfg,hostModel,hostText,cfg,resolveDsh,resolveHostModelRoute,withDefaultModelEffort,configuredTaskModelRoute,resolveVisionModelRoute,hostSelection}=deps;let modelTestBusy=false;const hostVerification={verify:(route,probe)=>probe(hostModel(),route)};${functionSource};return testConfiguredModel;`);
+ const routes=[];const llm={};const deps={MODEL_TASKS:['video','vision'],refreshCfg:()=>{},hostModel:()=>llm,hostText:async(_llm,_prompt,route)=>{routes.push(route);return 'DAFEIYU_MODEL_TEST_OK'},cfg:{visionModelProvider:'visual',visionModelId:'image',visionReasoningEffort:'high',videoModelProvider:'text',videoModelId:'model',videoReasoningEffort:'medium'},resolveDsh:()=>({missing:true}),resolveHostModelRoute,withDefaultModelEffort,configuredTaskModelRoute,resolveVisionModelRoute,hostSelection:()=>({provider:'host',model:'model'})};
+ const run=create(deps);const result=await run('vision');assert.equal(result.routeKind,'host');assert.match(result.note,/图片理解仍需原图验收/);assert.deepEqual(routes,[{provider:'visual',model:'image',reasoningEffort:'high'}]);
+ assert.equal((await run('video')).routeKind,'host');assert.deepEqual(routes[1],{provider:'text',model:'model',reasoningEffort:'medium'});
+ await assert.rejects(create({...deps,hostModel:()=>null})('vision'),/DSH 命令不可用/);assert.equal(routes.length,2);
 });
 
 test('视频、Life 决策、互动、反思、记忆检索等均独立记录；Python 子进程也记录',()=>{

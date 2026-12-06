@@ -477,6 +477,48 @@ test('dev124 real host wiring: absent mandatory embedding blocks local role reca
 
 test('首次引导可选实时接收扫码，管理页展示证据而非二次启用',()=>{
  const page=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8'),js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8');
- assert.match(js,/wizardStages=\[[^\]]*'session','receive','embedding'/);assert.match(js,/if\(stage==='receive'\)\{moveWizardControl\(\$\('fs-browser-login-heading'\)/);
+ assert.match(js,/wizardStages=\[[^\]]*'session','receive','embedding'/);
+ const receive=js.slice(js.indexOf("if(stage==='receive'){"),js.indexOf("if(stage==='embedding'){",js.indexOf("if(stage==='receive'){")));
+ assert.match(receive,/wizardInlineButton\('fs-wizard-receive-skip'[^\n]*wizardDraftSafe\(\)[^\n]*wizardAdvance\(\)/);
+ assert.match(receive,/const card=\$\('fs-browser-login-heading'\)\.closest\('\.settings-section'\);moveWizardControl\(card\)/);
+ assert.match(receive,/const details=\$\('fs-main-deps-details'\);moveWizardControl\(details\)/);
+ assert.match(receive,/card\.insertBefore\(details,\$\('fs-browser-login-evidence'\)\)/);
+ assert.ok(receive.indexOf('fs-wizard-receive-skip')<receive.indexOf('moveWizardControl(card)'));
+ assert.match(js,/wizardMounted==='embedding'&&!embeddingStepReady\(\)/);
  assert.match(page,/id="fs-browser-login-qr-image"/);assert.match(page,/id="fs-browser-login-evidence"/);assert.doesNotMatch(page,/启用长期实时接收/);
+})
+
+// Host-only setup must actually stream the exact draft route before saving it.
+test('无 Headless profile 的宿主首次引导：真实文字验证绑定思考深度，保存与跨站保护',async()=>{
+ const home=mkdtempSync(join(tmpdir(),'fish-host-firststart-'));const requests=[];let handler
+ const llm={listProviders:()=>[{id:'deepseek-official'}],listModels:()=>[{id:'deepseek-flash',input:['text'],reasoningEfforts:{low:{},high:{}}}],async *stream(req){requests.push(req);yield {type:'text-delta',text:'DAFEIYU_MODEL_TEST_OK'};yield {type:'finish',reason:{kind:'stop'}}}}
+ const ctx={get:k=>k==='llm'?llm:k==='dshHomePath'?(...p)=>join(home,...p):undefined,
+   logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>f(),settings:{describe(){return []}}}
+ const stateDir=join(home,'bili-duty')
+ try{
+  apply(ctx,{pluginDefaultModelProvider:'deepseek-official',pluginDefaultModelId:'deepseek-flash',pluginDefaultModelReasoningEffort:'high'})
+  const call=async(method,path,body,origin='http://127.0.0.1:8011')=>{const req=Readable.from(body?[Buffer.from(JSON.stringify(body))]:[]);req.method=method;req.url='/api/bili-duty/'+path;req.headers={host:'127.0.0.1:8011',origin};let status=200,payload='';await handler(req,{writeHead(x){status=x},end(x){payload=String(x||'')}});return {status,json:()=>JSON.parse(payload)}}
+  const route={provider:'deepseek-official',model:'deepseek-flash'}
+  const initial=await call('GET','headless-model/status');assert.equal(initial.status,200);assert.equal(initial.json().execution,'host');assert.deepEqual(initial.json().providers[0].verifiedModels,[])
+  assert.equal((await call('GET','onboarding/status')).json().hostModelVerified,false)
+  assert.equal((await call('POST','headless-model/verify',{...route,reasoningEffort:'high'},'https://outside.invalid')).status,403)
+  const invalid=await call('POST','headless-model/verify',{...route,reasoningEffort:'medium'});assert.equal(invalid.status,400);assert.equal(requests.length,0)
+  const blank=await call('POST','headless-model/verify',{...route,reasoningEffort:''});assert.equal(blank.status,200,JSON.stringify(blank.json()));assert.equal(requests[0].reasoningEffort,undefined);assert.deepEqual(requests[0].tools,[])
+  assert.equal((await call('GET','onboarding/status')).json().hostModelVerified,false)
+  const verified=await call('POST','headless-model/verify',{...route,reasoningEffort:'high'});assert.equal(verified.status,200,JSON.stringify(verified.json()));assert.equal(requests[1].reasoningEffort,'high');assert.deepEqual(requests[1].tools,[])
+  const initialSave=await call('POST','config',{pluginDefaultModelProvider:route.provider,pluginDefaultModelId:route.model,pluginDefaultModelReasoningEffort:'high'});assert.equal(initialSave.status,200,JSON.stringify(initialSave.json()));
+  const setup=(await call('GET','onboarding/status')).json();assert.equal(setup.hostModelVerified,true);assert.equal(setup.modelVerificationKind,'host');assert.equal(setup.requiredReady,false,'真实 B站验证仍必需')
+  assert.equal((await call('POST','config',{pluginDefaultModelReasoningEffort:'low'})).status,400)
+  assert.equal((await call('POST','headless-model/verify',{...route,reasoningEffort:'low'})).status,200)
+  const save=await call('POST','config',{pluginDefaultModelReasoningEffort:'low'});assert.equal(save.status,200,JSON.stringify(save.json()));assert.equal((await call('GET','onboarding/status')).json().hostModelVerified,true)
+  const cleared=await call('POST','config',{pluginDefaultModelReasoningEffort:'',clear:['pluginDefaultModelReasoningEffort']});assert.equal(cleared.status,200,JSON.stringify(cleared.json()));assert.equal((await call('GET','config')).json().config.pluginDefaultModelReasoningEffort,'');assert.equal((await call('GET','onboarding/status')).json().hostModelVerified,true);
+  assert.equal((await call('POST','headless-model/sync',{profile:'desktop',selected:[route.provider]})).status,400)
+  assert.equal(existsSync(join(home,'profiles','headless')),false);assert.equal(existsSync(join(stateDir,'headless-model-verified.json')),false)
+  const receipts=JSON.parse(readFileSync(join(stateDir,'host-model-verified-v1.json'),'utf8')).verified;assert.deepEqual(receipts.map(x=>x.reasoningEffort),['','high','low']);assert.ok(receipts.every(x=>x.fingerprint&&!x.prompt&&!x.answer))
+ }finally{rmSync(home,{recursive:true,force:true})}
+})
+
+test('首次引导不能复用旧 CLI 回执冒充宿主验证；宿主验收后不再回退旧证明',()=>{
+ const home=mkdtempSync(join(tmpdir(),'fish-native-gate-'));const credentialPath=join(home,'bili_credential.json');let verified=false
+ try{writeFileSync(credentialPath,'fixture');const gate=createFirstStart({stateDir:home,credentialPath,headlessSync:{hasAnyVerified:()=>true},hostVerification:()=>({available:true,verified})});gate.verifyBili();assert.equal(gate.status().requiredReady,false);assert.throws(()=>gate.complete([]),/不能跳过/);verified=true;assert.equal(gate.status().requiredReady,true);gate.complete([]);verified=false;assert.equal(gate.status().requiredReady,false)}finally{rmSync(home,{recursive:true,force:true})}
 })

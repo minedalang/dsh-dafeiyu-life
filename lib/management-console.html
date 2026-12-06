@@ -2578,10 +2578,10 @@ dialog[open]::backdrop{opacity:1}
 <div class="settings-section model-default-panel" id="wizard-default-model-panel"><h4>✨ 默认模型 <span class="help-tip" title="只影响沿用默认的任务。独立指定的模型和思考等级、本地视觉模式保持原样。">?</span></h4><p class="muted">更换默认模型不会覆盖单独指定的任务，也不会切换本地视觉。首次配置只需选择一次默认模型；其他任务以后可单独调整。新安装启用 AI 辅助记忆检索（按实际调用计费）。</p><div class="fields"><div><label for="models-default-provider">默认 Provider</label><select id="models-default-provider"></select></div><div><label for="models-default-model">默认模型</label><select id="models-default-model"></select></div><div><label for="models-default-effort">默认思考等级</label><input id="models-default-effort" maxlength="160" list="models-default-effort-options" value="" placeholder="留空不传档位"><datalist id="models-default-effort-options"><option value="medium">中（模型支持时）</option><option value="low">低</option><option value="high">高</option><option value="none">无（模型支持时）</option><option value="minimal">极低</option><option value="xhigh">极高</option></datalist><small class="setting-note">留空不传档位；独立任务可覆盖。实际支持档位由模型供应商决定。</small></div></div><p id="models-default-summary" class="muted">正在读取可用模型…</p><p id="models-catalog-diagnostic" class="setting-note" role="status">Provider 下拉框只显示已发现的目录、当前宿主模型或已保存设置；显示不代表连接已通过。遇到 502 请先检查中转站，不会自动切换供应商。</p><small id="models-recommendation-note" class="setting-note">保存后生效，仍可单独调整每项任务。</small></div>
 <section class="settings-section" id="model-default-preview"><h4>专用模型配置</h4><p class="muted">点击对应任务配置或测试。视频 Agent 只列出后台文字已验证的模型；未同步或待验证的模型请先在下方后台同步区准备。</p><div id="model-default-preview-rows" class="model-preview-rows"></div></section>
 <div class="toolbar model-main-actions"><button id="models-save" class="primary">保存全部模型配置</button><button id="models-refresh">重新读取</button></div>
-<details class="settings-section" id="model-background-disclosure"><summary><strong>独立后台模型 · 同步与验证</strong> <span class="muted">按需展开</span></summary><div class="settings-section" id="headless-model-sync-panel">
-<div class="headless-panel-heading"><h4>🔐 独立后台模型配置（Headless）</h4><span id="headless-provider-summary">检测 Desktop 模型中…</span></div>
-<p class="muted autonomous-only">视频 Agent、DSH 远程视频视觉、视频侧 AI 记忆检索需要后台文字验证；关闭 B站后使用独立 AI 记忆也需验证。日常宿主文字与日常 AI 回忆不要求后台同步，缺少后台验证时视频侧回退本地检索。官方已注册模型无需同步。<strong>未验证的后台模型不会被自动启用。</strong></p>
-<details class="visual-advanced"><summary>同步会修改哪些内容？</summary><p class="muted">同步所选 Provider 的全部来源模型定义（含此前取消同步的模型、协议、Base URL 和环境变量名称），不复制 API Key、不修改 Desktop 原配置，也不开放任何 B站发布权限。</p></details>
+<details class="settings-section" id="model-background-disclosure"><summary><strong>模型目录 · 连接验证</strong> <span class="muted">按需展开</span></summary><div class="settings-section" id="headless-model-sync-panel">
+<div class="headless-panel-heading"><h4 id="headless-panel-title">模型目录与文字验证</h4><span id="headless-provider-summary">检测 Desktop 模型中…</span></div>
+<p class="muted autonomous-only">支持宿主模型接口时，直接验证实际 Provider、模型及思考深度，不需要 Headless 同步。旧宿主的遗留后台路线仍使用原验证；图片理解需单独验收。</p>
+<details class="visual-advanced" id="headless-sync-help"><summary>旧宿主：同步会修改哪些内容？</summary><p class="muted">同步所选 Provider 的全部来源模型定义（含此前取消同步的模型、协议、Base URL 和环境变量名称），不复制 API Key、不修改 Desktop 原配置，也不开放任何 B站发布权限。</p></details>
 <div id="headless-journey" class="headless-journey" data-stage="source" aria-label="Headless 三步设置进度">
   <h5>模型配置流程</h5>
   <div class="headless-stages">
@@ -2595,13 +2595,13 @@ dialog[open]::backdrop{opacity:1}
 <div id="headless-sync-status" role="status" aria-live="polite" class="muted">尚未检查后台模型。</div>
 <div class="headless-sync-board" id="headless-sync-board">
   <section class="headless-sync-column headless-source-column">
-    <header><strong>▣ ① DSH Desktop · 来源模型</strong><span id="headless-source-count">检测中…</span></header>
+    <header><strong id="headless-source-heading">DSH 模型目录</strong><span id="headless-source-count">检测中…</span></header>
     <div id="headless-source-list" class="headless-provider-stack"><p class="muted">等待检测 Desktop 模型…</p></div>
   </section>
   <div class="headless-sync-flow" aria-hidden="true"><strong>↔</strong><span id="headless-sync-flow-status">待同步</span></div>
   <svg id="headless-sync-links" class="headless-sync-links" aria-hidden="true" focusable="false"></svg>
   <section class="headless-sync-column headless-target-column">
-    <header><strong>▤ DSH Headless · 后台模型</strong><span id="headless-target-count">0 个已同步</span></header>
+    <header><strong id="headless-target-heading">文字连接验证</strong><span id="headless-target-count">0 个已同步</span></header>
     <div id="headless-target-list" class="headless-provider-stack"><div class="headless-target-empty"><strong>▱</strong><span>同步后会出现在这里</span><small>Headless 能力声明可在同步后单独补充</small></div></div>
   </section>
 </div>
@@ -2609,13 +2609,13 @@ dialog[open]::backdrop{opacity:1}
   <summary>了解能力声明、文字连接和图片实测的区别</summary>
   <div class="headless-capability-legend">
     <article><strong>◇ 模型声明</strong><span>文字 / 图片 / 思考档位</span><small>模型配置中声明允许的输入能力和思考档位；未声明不等于不支持。</small></article>
-    <article><strong>↗ 文字连接</strong><span>只验证文字请求</span><small>检查 Headless 到模型的基础文字请求是否正常，不代表图片可用。</small></article>
-    <article><strong>▧ 图片实测</strong><span>验证 MCP 图片、Headless 请求和模型回答</span><small>使用固定测试图片验证完整视觉链路；最终结果仍需人工认可。</small></article>
+    <article><strong>↗ 文字连接</strong><span>只验证文字请求</span><small>检查实际执行路线到模型的基础文字请求是否正常，不代表图片可用。</small></article>
+    <article><strong>▧ 图片实测</strong><span>验证实际图片输入、模型请求和回答</span><small>使用固定测试图片验证完整视觉链路；最终结果仍需人工认可。</small></article>
   </div>
-  <p>不会擅自给第三方中转模型添加 <code>image</code> 或 <code>reasoningEfforts</code>；缺失时可在 Headless 专用能力向导中由你明确确认，只修改 Headless，不动 Desktop。</p>
+  <p>不会擅自给第三方中转模型添加 <code>image</code> 或 <code>reasoningEfforts</code>；宿主路线请在 DSH 模型设置中管理能力；旧后台路线保留原专用能力向导。</p>
 </details>
 <div class="toolbar"><button type="button" id="headless-sync-refresh">重新检测</button></div>
-<p class="model-verify-guide autonomous-only"><strong>独立后台怎样才能使用？</strong> 在左栏按需同步，在右栏验证文字连接；远程视频视觉还需在下方进行图片实测并人工确认。首次快速设置仍要求至少一个后台文字验证。</p>
+<p class="model-verify-guide autonomous-only"><strong>如何验证模型？</strong> 宿主路线直接验证文字连接；仅旧后台需要按原流程同步。远程视频视觉仍需图片实测和人工确认。首次设置须取得所选默认模型的有效验证。</p>
 </div></details>
 <details class="settings-section"><summary><strong>最近模型调用归因（仅本地宿主，零额外 AI 调用）</strong></summary>
 <p class="muted">仅记录已核验账号的宿主模型请求：场景、耗时、模型标识和脱敏失败类型，不保存提示词、输出或私信。视频 Headless 内部调用尚未覆盖；Token 和费用数据如未由宿主提供则显示「未知」，不能用调用次数推断费用。</p>
@@ -4756,6 +4756,7 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 /* Keep both sticky navigation rows below the WebView-reported safe area. */
 @media(max-width:700px){
   :root{--management-safe-top:env(safe-area-inset-top,0px)}
+  body::before{content:"";position:fixed;top:0;left:0;right:0;height:var(--management-safe-top);background:var(--page);z-index:31;pointer-events:none}
   .wrap{padding-top:calc(12px + var(--management-safe-top));padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px))}
   .manage-return-bar{top:var(--management-safe-top)}
   .tabs{top:var(--management-safe-top)}

@@ -131,3 +131,12 @@ test('插件默认思考等级继承与视觉独立档位',()=>{
  assert.equal(resolveVisionModelRoute({...cfg,pluginDefaultModelReasoningEffort:'high',visionReasoningEffort:'low'}).reasoningEffort,'low');
  assert.equal(resolveVisionModelRoute({...cfg,visionModelProvider:'other',visionModelId:'v'}).reasoningEffort,'');
 });
+
+
+test('视觉模型不继承不同视频模型的思考档位',()=>{
+ const base={pluginDefaultModelProvider:'visual',pluginDefaultModelId:'image',pluginDefaultModelReasoningEffort:'low',videoModelProvider:'text',videoModelId:'model',videoReasoningEffort:'medium'};
+ assert.equal(resolveVisionModelRoute(base).reasoningEffort,'low');
+ assert.equal(resolveVisionModelRoute({...base,visionModelProvider:'another',visionModelId:'image2'}).reasoningEffort,'');
+ assert.equal(resolveVisionModelRoute({...base,visionModelProvider:'text',visionModelId:'model'}).reasoningEffort,'medium');
+ assert.equal(resolveVisionModelRoute({...base,visionReasoningEffort:'high'}).reasoningEffort,'high');
+});
