@@ -4656,7 +4656,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     },
   })
 
-  const ensureOverlay = (dmSafe = false, modelPrefixOverride = '', videoSourceMode = 'mixed') => {
+  const ensureOverlay = (dmSafe = false, modelPrefixOverride = '', videoSourceMode = 'mixed', {hostRoundVision=false}={}) => {
     const file = join(stateDir, videoSourceMode === 'home' && !dmSafe ? 'headless-video-home-overlay.yml' : modelPrefixOverride === 'behaviorDecision' ? 'headless-life-decision-overlay.yml' : modelPrefixOverride === 'reflection' ? 'headless-reflection-overlay.yml' : modelPrefixOverride === 'videoSummary' ? 'headless-video-summary-overlay.yml' : modelPrefixOverride === 'dailyDynamic' ? 'headless-daily-dynamic-overlay.yml' : modelPrefixOverride === 'ownerDmAgent' ? 'headless-owner-dm-agent-overlay.yml' : (dmSafe ? 'headless-dm-overlay.yml' : 'headless-overlay.yml'))
     const script = join(stateDir, 'mcp_server.py')
     if (!dmSafe && !assertSecureMcp()) return null
@@ -4725,7 +4725,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     let independentVisionArgv = ''
     let independentVisionRunAsNode = false
     let productionVisionPython = ''
-    if (!dmSafe && cfg.visionEnabled && resolvedVisionMode()==='independent_dsh') {
+    if (!dmSafe && cfg.visionEnabled && resolvedVisionMode()==='independent_dsh' && !hostRoundVision) {
       try {
         const selectedRuntime=selectHealthyVisionPython()
         if(!selectedRuntime.ok)throw Error('视觉 Python 未通过读写/依赖检查：'+selectedRuntime.reason)
@@ -5165,7 +5165,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       return { started: false, why, error: msg }
     }
     const homeFirst=entryMode==='home'&&['life-agent','manual-video-agent'].includes(why)&&cfg.homeRecommendationsEnabled===true
-    const overlay = ensureOverlay(false,'',homeFirst?'home':'mixed')
+    const roundHostVision=cfg.visionEnabled===true&&resolvedVisionMode()==='independent_dsh'?hostModel():null
+    const overlay = ensureOverlay(false,'',homeFirst?'home':'mixed',{hostRoundVision:Boolean(roundHostVision)})
     const args = [...dsh.args, '--profile', 'headless']
     if (!overlay) return { started:false, why, error:'安全隔离 overlay 创建失败，已拒绝启动刷视频 Agent' }
     args.push('--patch', overlay)
@@ -5179,7 +5180,9 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     // Production DSH video visual on Windows uses the trusted plugin Node host,
     // never Python -> node.exe -> Electron. The capability exists only for the
     // current video round and is not stored in the persistent Headless overlay.
-    if(process.platform==='win32'&&cfg.visionEnabled===true&&resolvedVisionMode()==='independent_dsh'){
+    // Prefer the already-migrated host visual pipeline in the remaining legacy round.
+    // Keep the old CLI-only bridge solely for hosts without the model service.
+    if(!roundHostVision&&process.platform==='win32'&&cfg.visionEnabled===true&&resolvedVisionMode()==='independent_dsh'){
       const route=resolveDsh()
       if(route.missing||route.shell||route.source!=='desktop-native'||
          route.args?.[0]!=='--expose-internals'||!route.args?.[1])
@@ -5224,6 +5227,18 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         observe:async(args,opts)=>parseMaybeJson(await call('bili_preview_vision',args,{...opts,expectedNativeModel:expectedModel})),
       })
     }
+    if(roundHostVision&&videoRoundReceiptId){
+      const expectedAccount=videoRoundLifeAccountTag,roundId=videoRoundReceiptId
+      const expectedRoute=JSON.stringify(resolveVisionModelRoute(cfg,hostSelection()||{}))
+      productionVisionExecutor=await startNativeVisionRoundHost({
+        isCurrent:()=>{refreshCfg();return videoVisionCurrent(videoRoundVisualEpoch)&&currentVideoMode()&&trustedLifeAccountTag()===expectedAccount&&!accountBinding.status().blocked&&cfg.masterEnabled===true&&cfg.visionEnabled===true&&resolvedVisionMode()==='independent_dsh'&&roundHostVision===hostModel()&&JSON.stringify(resolveVisionModelRoute(cfg,hostSelection()||{}))===expectedRoute},
+        isSelected:bvid=>selectedInExactRound(ownedSelectionSnapshot(),bvid,roundId),
+        observe:(args,opts)=>callPluginScopedDshVision(args,opts),
+      })
+    }
+    // If host vision was selected, never fall through to a legacy visual CLI
+    // because the round receipt or selected-video capability failed to initialize.
+    if(roundHostVision&&!productionVisionExecutor)throw Error('本轮宿主视觉执行范围未建立')
     // Prompt only safe, recent, incomplete review candidates, not old selections.
     // The video Agent MUST re-read public content in this round before asking
     // Life again. This is not a post/send instruction.
@@ -5302,7 +5317,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     }
     child.stdout?.on('data', pick)
     child.stderr?.on('data', pick)
-    child.on('exit', (code) => {
+    child.on('close', (code) => {
       log(`刷B站结束（${why}，code=${code}）`)
       // Read the exact child-round tool receipts. Missing observations are
       // unknown, never model disinterest or proof of a completed watch.
@@ -5310,7 +5325,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         consumeVideoFunnel({stateDir,roundId:videoRoundReceiptId,config:cfg}):null
       if(funnel){
         log('本轮视频工具漏斗：候选 '+(funnel.candidates??'未知')+'，详情 '+funnel.metadataVerified+
-          '，内容证据 '+funnel.contentRead+'，视觉描述 '+(funnel.visualVerified??0)+'，工具入选 '+funnel.selected+'，工具错误 '+funnel.toolErrors)
+          '，内容证据 '+funnel.contentRead+'，视觉描述 '+(funnel.visualVerified??0)+'，工具入选 '+funnel.selected+'，工具错误 '+funnel.toolErrors+'，其中取消 '+funnel.toolCancelled)
         if(cfg.reportLevel!=='off')try{
           const folder=join(stateDir,'out'),file=join(folder,dayKey(new Date())+'.md')
           if(existsSync(folder)&&lstatSync(folder).isDirectory()&&!lstatSync(folder).isSymbolicLink()&&
@@ -9874,6 +9889,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     try{resolveReceiverBrowser();receiverBrowserInstall={phase:'ready',reason:null};return true}catch{}
     const result=await installManagedChromium({root:receiverBrowserRoot,python:venvPython(),onPhase:(phase,details={})=>{receiverBrowserInstall={phase,reason:null,...details}},run:(cmd,args,{env,onOutput}={})=>spawnTo(cmd,args,{env,sink:chunk=>{appendInstall(chunk);onOutput?.(chunk)},idleTimeoutMs:180000,totalTimeoutMs:900000})})
     receiverBrowserInstall={...receiverBrowserInstall,...result,phase:result.ok?'ready':'failed',reason:result.reason};appendInstall(result.ok?'\n专用 Chromium 已通过本地启动验证。\n':'\n实时接收浏览器未就绪：'+result.reason+'；主依赖不受影响，继续使用 HTTP。\n')
+    if(!result.ok)appendInstall('Chromium installation diagnostic: '+JSON.stringify({platform:process.platform,arch:process.arch,reason:result.reason,diagnostic:result.diagnostic,exitCode:result.exitCode,attempts:result.attempts})+'\n')
     if(result.ok)browserLoginManagement?.browserRuntimeReady()
     return result.ok
   }

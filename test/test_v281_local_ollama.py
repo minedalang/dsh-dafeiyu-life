@@ -275,5 +275,16 @@ class NativeProductionAdapterTests(unittest.TestCase):
             with patch.dict(os.environ,{'DSH_NATIVE_ROUND_TOKEN':''}):
                 self.assertFalse(invoke(perception_source='adaptive')['ok'])
             self.assertEqual(len(seen),1)
+        # The transitional remote-vision round reuses exactly the same selected
+        # BV scope, and does not fall back to CLI on a denied/expired token.
+        with fake_llama([(200,{'ok':True,'bvid':bv,'status':'analyzed'})]) as (port, seen), patch.dict(os.environ,dict(BILI_VISION_ENABLED='1',BILI_VISION_MODE='independent_dsh',BILI_DUTY_VIDEO_PICK_FLOW='1',DSH_NATIVE_ROUND_PORT=str(port),DSH_NATIVE_ROUND_TOKEN='a'*64),clear=True):
+            selected[0]=False
+            self.assertFalse(invoke(perception_source='adaptive')['ok']);self.assertEqual(seen,[])
+            selected[0]=True
+            self.assertTrue(invoke(perception_source='adaptive',view_depth='standard')['ok'])
+            self.assertEqual(seen,[('/observe','Bearer '+'a'*64,{'bvid':bv,'view_depth':'standard'})])
+            with patch.dict(os.environ,{'DSH_NATIVE_ROUND_TOKEN':''}):
+                self.assertFalse(invoke(perception_source='adaptive')['ok'])
+            self.assertEqual(len(seen),1)
 
 if __name__=='__main__':unittest.main()

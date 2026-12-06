@@ -47,6 +47,7 @@ class ActionFacts(unittest.TestCase):
             '_guard':lambda name:'','_valid_bv':lambda b:b if re.fullmatch(r'BV[0-9A-Za-z]{10}',b) else (_ for _ in ()).throw(ValueError('无效BV')),
             '_safe_line':lambda data,n=80:str(data).strip()[:n], '_read_home':read_home,'_append_home':append_home,
             '_set_comment_review_state': lambda *_: None,
+            '_observe_video_tool': lambda *_: None,
             '_comment_review_recovery_eligible': lambda *_: False,
             '_round_comment_evidence': lambda *_: ''}
         exec(BYTECODE,self.locals)

@@ -21,6 +21,7 @@ class LedgerCommentReviewTests(unittest.TestCase):
     def setUp(self):
         self.lines = []
         self.requests = []
+        self.observations = []
         self.pre_round_picked = set()
         self.owned_selections = set()
         self.owned_comments = set()
@@ -33,6 +34,7 @@ class LedgerCommentReviewTests(unittest.TestCase):
             '_record_owned_selection': self.record_selection,
             '_owned_seen': lambda bv: bv in self.owned_selections or any(re.search(r'\|\s*'+re.escape(bv)+r'\s*\|', line) for line in self.lines),
             '_record_owned_observation': lambda *_: None,
+            '_observe_video_tool': lambda *args: self.observations.append(args),
             '_owned_comment_exists': lambda bv: bv in self.owned_comments,
             '_read_home': lambda *_: ''.join(self.lines),
             '_append_home': lambda _path, s: self.lines.append(s),
@@ -62,6 +64,27 @@ class LedgerCommentReviewTests(unittest.TestCase):
 
     def call(self, decision='', status='挑中', bvid='BV1abcde1234'):
         return json.loads(asyncio.run(self.ctx['bili_ledger_mark'](bvid, 'video title', 'uploader', status, decision)))
+
+    def test_committed_selection_receipt_precedes_review_even_when_cancelled(self):
+        # The real marker must persist the pick before the slow model bridge.
+        # Cancellation leaves the original pending review obligation intact.
+        async def run():
+            entered = asyncio.Event()
+            async def waiting(*args):
+                entered.set()
+                await asyncio.Future()
+            with patch.dict(os.environ, {'BILI_DUTY_LIFE_ROUND_ID':'c'*24, 'BILI_DUTY_AUTO_COMMENT_REVIEW':'1'}), patch.object(asyncio, 'to_thread', waiting):
+                self.ctx['_round_comment_evidence'] = lambda bv: 'verified fixture evidence'
+                task = asyncio.create_task(self.ctx['bili_ledger_mark']('BV1abcde1234','title','up','挑中'))
+                await entered.wait()
+                self.assertEqual(len(self.observations), 1)
+                self.assertTrue(self.observations[0][2]['recorded_selection'])
+                task.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+            self.assertEqual(self.review_states['BV1abcde1234'], 'pending')
+            self.assertIn('BV1abcde1234', self.owned_selections)
+        asyncio.run(run())
 
     def test_attached_readonly_review_after_real_marker(self):
         with patch.dict(os.environ, {'BILI_DUTY_LIFE_ROUND_ID': 'c'*24}):

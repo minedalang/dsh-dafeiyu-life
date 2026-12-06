@@ -117,3 +117,37 @@ test('only server-rendered Go local presentation marker lifts Android legacy vie
  assert.equal(view('Android',{}),true);assert.equal(view('Android',{goLocalManagement:'1'}),false)
  assert.equal(view('Android',{goLocalManagement:'0'}),true);assert.equal(view('Windows',{}),false)
 })
+
+
+test('browser installer UI retains separate failed sources and launch exit code for Go',()=>{
+  const elements=new Map(),$=id=>{
+    if(!elements.has(id))elements.set(id,{textContent:'',dataset:{},hidden:false,disabled:false,replaceChildren(){},append(){},removeAttribute(){}})
+    return elements.get(id)
+  }
+  const start=js.indexOf('  const renderBrowserLogin=(state)=>{'),end=js.indexOf('  const loadBrowserLogin=',start)
+  assert.ok(start>=0&&end>start)
+  const render=runInNewContext(js.slice(start,end)+'\nrenderBrowserLogin',{$,mobileViewOnly:true,formatLocalTime:v=>v,node:()=>({})})
+  const state={phase:'not-configured',operationAllowed:true,available:true}
+  const runtime={available:false,supported:true,mainReady:true,phase:'failed',platform:'linux',arch:'arm64',source:'official',proxyConfigured:false}
+  const mirror={source:'mirror',exitCode:1,diagnostic:'dns'}
+  render({...state,browserRuntime:{...runtime,reason:'browser-download-failed',diagnostic:'timeout',attempts:[mirror,{source:'official',exitCode:124,diagnostic:'timeout'}]}})
+  for(const prefix of ['fs','polling']){
+    const detail=$(prefix+'-browser-login-detail').textContent
+    assert.match(detail,/linux \/ arm64/);assert.match(detail,/国内镜像（DNS 解析失败，退出码 1）/);assert.match(detail,/官方 CDN（下载超时，退出码 124）/)
+    assert.equal($(prefix+'-browser-login-start').disabled,true)
+  }
+  render({...state,browserRuntime:{...runtime,reason:'browser-launch-check-failed',diagnostic:'permission',exitCode:126,attempts:[mirror]}})
+  for(const prefix of ['fs','polling']){
+    const detail=$(prefix+'-browser-login-detail').textContent
+    assert.match(detail,/最终检查退出码：126/);assert.doesNotMatch(detail,/官方 CDN（下载超时/)
+    assert.equal($(prefix+'-browser-login-start').disabled,true)
+  }
+})
+
+test('mobile sticky return and tabs share the reported safe area; scroll offset includes actual sticky top',()=>{
+  const block=html.slice(html.lastIndexOf('/* Keep both sticky navigation rows'))
+  assert.match(block,/--management-safe-top:env\(safe-area-inset-top,0px\)/)
+  assert.match(block,/\.manage-return-bar\{top:var\(--management-safe-top\)\}/)
+  assert.match(block,/\.manage-return-bar:not\(\[hidden\]\)~\.tabs\{top:calc\(56px \+ var\(--management-safe-top\)\)\}/)
+  assert.match(js,/nav\.getBoundingClientRect\(\)\.height\+Math\.max\(0,parseFloat\(getComputedStyle\(nav\)\.top\)\|\|0\)/)
+})
