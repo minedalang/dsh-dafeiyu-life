@@ -13,6 +13,7 @@ import {discussionAccountTag} from '../lib/video-discussion-diagnostics.mjs'
 import {buildLifeTimeline} from '../lib/life-timeline.mjs'
 import {lifeSubagentHandoff} from '../lib/life-subagent-continuity.mjs'
 import {continuationMenu} from '../lib/life-continuation.mjs'
+import {createLifeEpisodeSessions} from '../lib/life-episode-session.mjs'
 const T=new Date(2026,11,6,12).getTime(), BV='BV1abcde1234', OTHER='BV1abcde1235', READ='a'.repeat(24)
 const cred={dedeuserid:'1234567',sessdata:'home-episode-fixture'}, scope=discussionAccountTag(cred)
 const config=()=>({masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',homeRecommendationsEnabled:true,visionEnabled:true,
@@ -24,28 +25,29 @@ const validVisual={ok:true,action:'watch',bvid:BV,viewDepth:'standard',info:{bvi
  {kind:'preview_visual_analysis',status:'analyzed',timePointsMs:[5000,10000]}]},
  perceptionHandoff:{video:{source:'low-resolution-preview',frameCount:2,frameTimesMs:[5000,10000],modelDescription:'真实场景变化'}}}
 const temp=async run=>{const dir=mkdtempSync(join(tmpdir(),'life-host-home-'));try{await run(dir)}finally{rmSync(dir,{recursive:true,force:true})}}
-function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=candidates,changeDuringRead=false,visual=validVisual,selectionMode='ok',native=false,homeEnabled=true,primary='browse_home',searchChoice='search',capabilityUnavailable=false}={}){
+function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=candidates,changeDuringRead=false,visual=validVisual,selectionMode='ok',native=false,homeEnabled=true,primary='browse_home',searchChoice='search',capabilityUnavailable=false,now=()=>T,primaryChoice=null}={}){
  const cfg={...config(),homeRecommendationsEnabled:homeEnabled},calls=[],prompts=[];let current=true,modelCalls=0,accountGeneration=0
- const store=createLifeOpportunities({stateDir:dir,getCredential:()=>cred,now:()=>T})
- const events=createLifeAgentEvents({stateDir:dir,getAccountTag:()=>scope,now:()=>T})
- const episodes=createUniversalLifeEpisodes({stateDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const store=createLifeOpportunities({stateDir:dir,getCredential:()=>cred,now})
+ const events=createLifeAgentEvents({stateDir:dir,getAccountTag:()=>scope,now})
+ const episodes=createUniversalLifeEpisodes({stateDir:dir,getAccountTag:()=>scope,now})
  const capabilities=createLifeCapabilities([{id:'bilibili.video-explore',risk:'delegated-existing-permissions',description:'探索公开首页',available:()=>({ok:true}),execute:opts=>{
    assert.equal(opts.entryMode,'home')
    if(capabilityUnavailable)return {started:false,reason:'adapter-unavailable'}
    return openLifeHomeEpisode({readId:READ,isCurrent:()=>current,read:async()=>{calls.push('home');if(changeDuringRead)current=false;return proof},begin:(id,p)=>store.beginHomeDiscovery(id,p,scope)})
  }}])
- const planner=createAutonomousPlanner({dataDir:dir,now:()=>T,getConfig:()=>cfg,getTodos:()=>[],getLifeAccountTag:()=>scope,getLifeAccountGeneration:()=>accountGeneration,
-  getLifeEvents:()=>events.peek(),offerLifeWake:x=>events.offer(x),settleLifeEvents:(...a)=>events.settle(...a),getLifeEventStatus:()=>events.status(),recordVideoStart:()=>events.recordVideoStart(),
+ const planner=createAutonomousPlanner({dataDir:dir,now,getConfig:()=>cfg,getTodos:()=>[],getLifeAccountTag:()=>scope,getLifeAccountGeneration:()=>accountGeneration,
+  getLifeEvents:()=>events.peek(),offerLifeWake:x=>events.offer(x),settleLifeEvents:(...a)=>events.settle(...a),getLifeEventStatus:()=>events.status(),recordVideoStart:()=>events.recordVideoStart(),recordLifeDecision:x=>events.recordDecision(x),
   hasNativeVideoExploration:()=>native,getLifeCapabilities:()=>capabilities.list(),getLifeCapabilityReadiness:()=>capabilities.inspect(),runLifeCapability:(...a)=>capabilities.run(...a),
   getLifeIntentions:()=>store.continuations({limit:20}),getActiveLifeIntentionReservations:()=>store.intentions({includeClosed:true,limit:20}),getLifeEpisodeSourceState:ref=>episodes.sourceState(ref),onEpisodeAction:p=>episodes.record(p),
   completeLifeExploration:(...a)=>store.completeExploration(...a),failLifeExploration:(...a)=>store.failExplorationRead(...a),pauseLifeExploration:(...a)=>store.pauseExploration(...a),abandonLifeExploration:(...a)=>store.abandonExploration(...a),
+  inspectLifeCreatorSpace:(...a)=>store.inspectCreatorSpace(...a),executeCreatorSpace:async bvid=>{calls.push('creator');return {ok:true,bvid,creatorUid:'333',accountUid:cred.dedeuserid,videos:[{bvid:'BV1abcde1259',title:'新的公开作品'}]}},
   executeOpportunityRead:async bvid=>{calls.push('metadata');return {ok:true,bvid,title:'实际核验标题'}},canLifeObserveVideo:()=>true,
   recordLifeVideoSelection:async args=>{calls.push('selection');assert.equal(args.bvid,BV);assert.equal(args.title,'实际核验标题');assert.equal(args.scope,scope);assert.equal(args.isCurrent(),true);if(selectionMode==='revoked')accountGeneration++;if(selectionMode==='error')throw Error('ledger unavailable');return {ok:selectionMode==='ok'}},
   executeLifeVideoObservation:async args=>{calls.push('visual');assert.equal(args.bvid,BV);assert.equal(args.isCurrent(),true);return visual},
   recordLifeVideoVisual:(...a)=>store.recordVideoVisual(...a),hasVerifiedLifeVideoVisual:(...a)=>store.hasVerifiedVideoVisual(...a),
   canLifeSearchPublicTopic:()=>native,publicTopicAvailable:(...a)=>store.publicTopicAvailable(...a),beginLifePublicTopic:(...a)=>store.beginPublicTopicExploration(...a),
   executeLifePublicTopicSearch:async(topic,tag,generation,isCurrent)=>{assert.equal(tag,scope);assert.equal(isCurrent(),true);calls.push('search');return {ok:true,topic,videos:candidates.videos}},
-  invokeModel:async prompt=>{prompts.push(prompt);const n=modelCalls++;if(n===0)return JSON.stringify(primary==='search_public_topic'?{action:primary}:{action:primary,reason:'想随便看看',...(primary==='use_capability'?{capability:'bilibili.video-explore'}:{})});
+  invokeModel:async prompt=>{prompts.push(prompt);const n=modelCalls++;if(n===0&&primaryChoice)return JSON.stringify(primaryChoice(store));if(n===0)return JSON.stringify(primary==='search_public_topic'?{action:primary}:{action:primary,reason:'想随便看看',...(primary==='use_capability'?{capability:'bilibili.video-explore'}:{})});
     if(primary==='search_public_topic'&&n===1)return JSON.stringify(searchChoice==='stop'?{action:'stop'}:{action:'search',topic:'天文科普'});
     const action=choices[n-(primary==='search_public_topic'?2:1)]||'stop',id=(primary==='browse_home'?store.continuations({limit:20}).find(x=>x.sourceId===READ):store.continuations()[0])?.id
     return JSON.stringify(action==='stop'?{action,stopReasonCode:'rest'}:{action,id,bvid:BV,...(action==='observe_video'?{viewDepth:'standard'}:{})})},
@@ -188,4 +190,56 @@ test('a new home episode remains executable even while three older eligible epis
  assert.deepEqual(r.calls,[]);assert.equal(r.events.status().videoStartsToday,0);assert.equal(r.store.intentions({includeClosed:true}).length,0)
  const manual=await r.planner.startManualHome();assert.equal(manual.started,false);assert.equal(manual.reason,'adapter-unavailable')
  assert.equal(r.events.status().videoStartsToday,0)
+}))
+
+// Seed through the real opportunity ledger, without fabricated private memories
+// or a model that forcibly continues. The final top-level choice is explicit.
+function boundarySeed(store){
+ const videos=[0,1,2,3,4].map(i=>({bvid:'BV1abcde126'+i,title:'公开候选 '+i}))
+ const {id}=store.beginHomeDiscovery(READ,{ok:true,verified:true,videos},scope)
+ for(const v of videos.slice(0,3))assert.equal(store.completeExploration(id,v.bvid,{ok:true,...v},scope).ok,true)
+ assert.equal(store.continuations()[0].episodeSteps,4)
+ return {id,videos}
+}
+for(const action of ['inspect_exploration','inspect_creator_space'])test('top-level '+action+' at the boundary preserves actual read and chapter context without an extra model call',()=>temp(async dir=>{
+ let seed
+ const r=rig(dir,{native:true,primaryChoice:()=>({action,id:seed.id,...(action==='inspect_exploration'?{bvid:seed.videos[3].bvid}:{}),reason:'继续了解公开主题'})})
+ seed=boundarySeed(r.store)
+ const sessions=createLifeEpisodeSessions({stateDir:dir,getAccountTag:()=>scope,now:()=>T})
+ assert.equal(sessions.append({episodeId:seed.id,type:'decision',action:'inspect_exploration',reason:'先前的公开探索兴趣'}).ok,true)
+ const result=await r.planner.tick(),rows=r.store.intentions({includeClosed:true,limit:20}),parent=rows.find(x=>x.id===seed.id),child=rows.find(x=>x.id===parent.carryForwardId)
+ assert.equal(result.action,action,JSON.stringify(result));assert.equal(result.result,action==='inspect_exploration'?'verified-metadata':'verified-creator-videos')
+ assert.equal(result.continuation.episodeCompleted,true);assert.equal(r.modelCalls,1);assert.equal(parent.receipt,'episode-step-limit');assert.ok(child)
+ assert.equal(r.calls.length,1);assert.ok(!r.store.continuations().some(x=>x.id===child.id));assert.equal(sessions.context({episodeId:seed.id}).events.length,0)
+ const context=sessions.context({episodeId:child.id});assert.equal(context.events[0].reason,'先前的公开探索兴趣');assert.equal(context.events.at(-1).action,action);assert.equal(context.events.at(-1).outcome,'verified')
+ assert.equal(context.events.at(-1).evidence.verified,true);assert.equal(r.store.hasVerifiedVideoVisual(seed.videos[3].bvid,scope),false)
+}))
+
+test('canonical child selected after restart recovers existing bounded parent context before the continuation model call',()=>temp(async dir=>{
+ let time=T,childId
+ const now=()=>time,r=rig(dir,{native:true,now,primaryChoice:()=>({action:'resume_episode',id:childId,reason:'想接着了解'}),choices:['stop']})
+ const {id,videos}=boundarySeed(r.store),sessions=createLifeEpisodeSessions({stateDir:dir,getAccountTag:()=>scope,now})
+ assert.equal(sessions.append({episodeId:id,type:'decision',action:'inspect_exploration',reason:'前段保留的探索意愿'}).ok,true)
+ // A completed canonical write, but no session transfer: interrupted process.
+ assert.equal(r.store.completeExploration(id,videos[3].bvid,{ok:true,...videos[3]},scope).ok,true)
+ childId=r.store.intentions({includeClosed:true,limit:20}).find(x=>x.id===id).carryForwardId;assert.ok(childId)
+ const prior=sessions.context({episodeId:id});time+=20*60_000+1
+ const resumed=rig(dir,{native:true,now,primaryChoice:()=>({action:'resume_episode',id:childId,reason:'想接着了解'}),choices:['stop']})
+ const result=await resumed.planner.tick();assert.equal(result.action,'resume_episode',JSON.stringify(result));assert.equal(resumed.modelCalls,2);assert.deepEqual(resumed.calls,[])
+ assert.match(resumed.prompts[1],/前段保留的探索意愿/)
+ assert.equal(sessions.context({episodeId:id}).events.length,0)
+ assert.deepEqual(sessions.context({episodeId:childId}).events[0],prior.events[0]);assert.match(result.continuation.reason,/fish-chose/)
+}))
+
+
+test('the next native Life decision receives canonical read and visual feedback without fabricated subprocess completion',()=>temp(async dir=>{
+ let time=T;const now=()=>time,r=rig(dir,{native:true,now})
+ await r.planner.tick();assert.equal(r.store.hasVerifiedVideoVisual(BV,scope),true)
+ time+=30*60_000
+ const next=rig(dir,{native:true,now,primaryChoice:()=>({action:'skip'})}),result=await next.planner.tick()
+ assert.equal(result.result,'voluntary-rest');assert.equal(next.modelCalls,1);assert.deepEqual(next.calls,[])
+ assert.match(next.prompts[0],/"recentVideoRoundFeedback":\[\]/)
+ assert.match(next.prompts[0],/"recentVideoEpisodeFeedback":\[\{"ageMinutes":30,"homeDiscoverySteps":1,"publicSearchSteps":0,"metadataSteps":1,"creatorSteps":0,"discussionSteps":0,"visualObservationSteps":1,"proof":"canonical-episode-steps-not-tool-totals-or-full-viewing"/)
+ assert.doesNotMatch(next.prompts[0],/"action":"review_video_feedback"/)
+ assert.equal(next.events.status().recentVideoRounds.length,0)
 }))
