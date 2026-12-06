@@ -59,3 +59,18 @@ test('DSH 模型错误、没有图片答案、重测和拒绝不允许留下旧�
   assert.equal(m.review({reviewId:b.reviewId,accepted:false}).verified,false)
   assert.throws(()=>m.review({reviewId:b.reviewId,accepted:true}),/已失效/)
 })
+
+test('固定图片宿主自检实际传原图且不伪造 CLI/MCP 成功，不自动人工认可',async()=>{
+  const {probeHostVisionImage}=await import('../lib/dsh-vision-review.mjs')
+  const {getLocalVisionTestImage}=await import('../lib/local-vision-model-manager.mjs')
+  const requests=[]
+  const llm={async *stream(req){requests.push(req);yield {type:'text-delta',text:'绿色衣服的卡通人物'};yield {type:'finish',reason:{kind:'stop'}}}}
+  const actual={provider:'p',model:'m',execution:'host',complete:true,headlessVerified:false}
+  const review=createDshVisionReview({getRoute:()=>actual,probe:()=>probeHostVisionImage({llm,custom:actual})})
+  const response=await review.verify()
+  assert.equal(response.awaitingReview,true);assert.equal(review.isVerified(),false)
+  assert.equal(response.diagnostics.cliProcess.status,'not_run');assert.equal(response.diagnostics.mcpImage.status,'not_run')
+  assert.equal(requests.length,1);assert.deepEqual(requests[0].tools,[])
+  assert.equal(requests[0].messages[0].content[1].data,getLocalVisionTestImage().toString('base64'))
+  assert.equal(review.review({reviewId:response.reviewId,accepted:true}).verified,true)
+})

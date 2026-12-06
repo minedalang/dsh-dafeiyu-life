@@ -465,3 +465,44 @@ def test_sampling_failure_receipt_scope_mismatch_cannot_be_image_proof(tmp_path)
     with patch('preview_vision._record_vision_attempt',return_value=True):
         result=module.describe_with_dsh('BV1234567890',tmp_path,env=env,runner=runner,perception_source='adaptive')
     assert result['ok'] is False and result['status']=='no_images_confirmed'
+
+
+def test_host_vision_preserves_two_boards_and_separate_cache(tmp_path):
+    env=configured(tmp_path)
+    env['BILI_HOST_VISION_ROUTE_KEY']='fixture-a'
+    env.pop('BILI_VISION_DSH_ARGV')
+    times=[11,16,22,28]
+    def sample():
+        return {'ok':True,'bvid':'BV1234567890','times':times,'focus_window':None,
+                'sampling':{'storyboard_count':2,'frames_selected':4},
+                'frames':[{'bytes':b'jpeg'+bytes([i]),'second':times[i*2],
+                           'tile_times':times[i*2:i*2+2],'grid_cols':2,'grid_rows':1,'tile_count':2} for i in range(2)]}
+    calls=[]
+    def infer(prompt,images):
+        calls.append([f['bytes'] for f in images])
+        assert '分镜图 2/2' in prompt
+        return 'VISION_DESC:\n分镜图1：\nR1C1：可见鸟类图片和屏幕文字。\nR1C2：画面中出现绿色叶片。\n分镜图2：\nR1C1：可见黄色鸟在树枝上。\nR1C2：鸟的旁边可见蓝色背景。'
+    def run(**kw):
+        return module.describe_with_host('BV1234567890',tmp_path,sample=sample,infer=infer,env=env,perception_source='preview',view_depth='standard',**kw)
+    out=run()
+    assert out['status']=='analyzed' and out['cacheSaved'] is True, out
+    assert calls==[[b'jpeg\x00',b'jpeg\x01']]
+    assert [r['status'] for r in out['visionBoardReceipts']]==['analyzed','analyzed']
+    assert 'R1C1 [00:22]' in out['visionBoardReceipts'][1]['description']
+    assert run()['status']=='cached' and len(calls)==1
+    env['BILI_HOST_VISION_ROUTE_KEY']='fixture-b'
+    assert run()['status']=='analyzed' and len(calls)==2
+    assert all('-host-v' in f.name for f in (tmp_path/'vision-cache').glob('*.json'))
+
+
+def test_host_vision_partial_and_failed_sampling_do_not_create_complete_cache(tmp_path):
+    env=configured(tmp_path);env['BILI_HOST_VISION_ROUTE_KEY']='fixture'
+    def sample():
+        return {'ok':True,'bvid':'BV1234567890','times':[4,8],'focus_window':None,
+                'sampling':{'storyboard_count':1,'frames_selected':2},'frames':[
+                {'bytes':b'jpeg','second':4,'tile_times':[4,8],'grid_cols':2,'grid_rows':1,'tile_count':2}]}
+    out=module.describe_with_host('BV1234567890',tmp_path,sample=sample,infer=lambda *_:'VISION_DESC:\n分镜图1：\nR1C1：可见一只黄色鸟在树枝上。',env=env,perception_source='preview',view_depth='standard')
+    assert out['status']=='vision_incomplete' and 'description' not in out,out
+    assert not list((tmp_path/'vision-cache').glob('*.json'))
+    out=module.describe_with_host('BV1234567890',tmp_path,sample=lambda:{'ok':False,'status':'no_frames'},infer=lambda *_:1/0,env=env,perception_source='preview',view_depth='standard')
+    assert out['status']=='no_frames'

@@ -1609,7 +1609,7 @@ def _owner_debug_stage(phase):
         pass
 
 _VISION_BVS_PER_RUN = set()
-def _fetch_preview_frames_reserved(bvid, focus_start=None, focus_end=None, perception_source="preview", view_depth="standard", network_budget_bytes=None, frame_budget_limit=None):
+def _fetch_preview_frames_reserved(bvid, focus_start=None, focus_end=None, perception_source="preview", view_depth="standard", network_budget_bytes=None, frame_budget_limit=None, debug=None):
     """Reserve only frame acquisition, NEVER the outer/child DSH vision call.
 
     The independent visual DSH subprocess may itself call bili_preview_vision.
@@ -1618,7 +1618,7 @@ def _fetch_preview_frames_reserved(bvid, focus_start=None, focus_end=None, perce
     from preview_vision import analyze_perception
     with shared_read_budget(_DUTY_HOME,'bili_preview_frames') as receipt:
         with public_read_reservation('bili_preview_frames', {'bvid': bvid}, home=_DUTY_HOME):
-            result=analyze_perception(bvid, _DUTY_HOME, enabled=False, return_frames=True,focus_start=focus_start,focus_end=focus_end,perception_source=perception_source,view_depth=view_depth,network_budget_bytes=network_budget_bytes,frame_budget_limit=frame_budget_limit)
+            result=analyze_perception(bvid, _DUTY_HOME, enabled=False, return_frames=True,debug=debug,focus_start=focus_start,focus_end=focus_end,perception_source=perception_source,view_depth=view_depth,network_budget_bytes=network_budget_bytes,frame_budget_limit=frame_budget_limit)
             receipt(result)
             return result
 
@@ -1787,6 +1787,25 @@ async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focu
                     record_vision_event(_DUTY_HOME,bvid,result.get('status','vision_error'),
                                         source='adaptive_local_result' if perception_source=='adaptive' else 'independent_local_result',
                                         ok=result.get('ok'),error=result.get('error') or result.get('cacheErrorCode') or '',times=result.get('times'),mcp_source_sha256=_MCP_SOURCE_SHA256)
+                    return json.dumps(result,ensure_ascii=False)
+                if mode == 'independent_dsh' and os.environ.get('BILI_HOST_VISION_PORT'):
+                    from vision_dsh import describe_with_host, infer_via_host
+                    from preview_vision import record_vision_event
+                    if os.environ.get('BILI_MCP_TOOLS') != 'bili_preview_vision' or os.environ.get('BILI_JS_MCP_ADAPTER') != '0':
+                        return json.dumps({'ok':False,'status':'vision_model_unavailable'},ensure_ascii=False)
+                    start=focus['startSeconds'] if focus else None
+                    end=focus['endSeconds'] if focus else None
+                    result=await asyncio.to_thread(describe_with_host,bvid,_DUTY_HOME,
+                        sample=lambda:_fetch_preview_frames_reserved(bvid,start,end,perception_source,view_depth,budget_override,frames_override,
+                            debug=capture_for_debug is True or capture_for_gallery is True or os.environ.get('BILI_VISION_DEBUG')=='1'),
+                        infer=infer_via_host,perception_source=perception_source,view_depth=view_depth,
+                        focus_start=start,focus_end=end,network_budget_bytes=budget_override,frame_budget_limit=frames_override,
+                        debug_capture=capture_for_debug is True or capture_for_gallery is True,manual_debug=capture_for_debug is True,
+                        retain_diagnostic_raw=capture_for_gallery is True)
+                    video_vision_checkpoint()
+                    _record_production_vision_attempt(result,'independent_dsh',os.environ.get('BILI_VISION_DSH_MODEL',''),capture_for_debug)
+                    record_vision_event(_DUTY_HOME,bvid,result.get('status','vision_error'),source='independent_dsh_result',
+                        ok=result.get('ok'),error=result.get('error',''),times=result.get('times'),mcp_source_sha256=_MCP_SOURCE_SHA256)
                     return json.dumps(result,ensure_ascii=False)
                 if mode == 'independent_dsh':
                     from preview_vision import record_vision_event

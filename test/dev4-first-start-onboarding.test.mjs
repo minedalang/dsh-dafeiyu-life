@@ -310,7 +310,7 @@ test('持久模式请求即时失效旧代际，只有退出旧宿主后的新�
 test('真实宿主路由：无 B站凭证的记忆基座可写入及回忆，平台业务仍锁定',async()=>{
  const home=mkdtempSync(join(tmpdir(),'fish-foundation-http-'))
  let handler;const requests=[]
- const llm={listProviders:()=>[{id:'claude'}],async *stream(req){requests.push(req);const rows=JSON.parse(req.messages[0].content[0].text.split('<memory_index>')[1].split('</memory_index>')[0]);yield {type:'text-delta',text:JSON.stringify({memory_ids:[rows[0].id],confidence:.9})};yield {type:'finish',reason:{kind:'stop'}}}}
+ const llm={listProviders:()=>[{id:'claude'}],async *stream(req){requests.push(req);if(req.messages[0].content[0].text.includes('DAFEIYU_MODEL_TEST_OK')){yield {type:'text-delta',text:'DAFEIYU_MODEL_TEST_OK'};yield {type:'finish',reason:{kind:'stop'}};return}const rows=JSON.parse(req.messages[0].content[0].text.split('<memory_index>')[1].split('</memory_index>')[0]);yield {type:'text-delta',text:JSON.stringify({memory_ids:[rows[0].id],confidence:.9})};yield {type:'finish',reason:{kind:'stop'}}}}
  try{
   const stateDir=join(home,'bili-duty');mkdirSync(stateDir,{recursive:true})
   writeFileSync(join(stateDir,SESSION_INTEGRATION_FILE),JSON.stringify({version:2,capabilities:{platform:false,autonomous:false,persona:false,automaticMemory:true,bridge:false},revision:1,pending:null}))
@@ -354,6 +354,21 @@ test('真实宿主路由：无 B站凭证的记忆基座可写入及回忆，平
   writeFileSync(target,'# changed\n[]\n')
   assert.equal((await call('GET','onboarding/status')).json().standaloneMemoryModelReady,false)
   assert.equal((await call('POST','main-session/memory/recall',{query:'另一主题'})).json().usedModel,false);assert.equal(requests.length,1)
+  rmSync(join(home,'profiles','headless'),{recursive:true,force:true})
+  rmSync(join(stateDir,'headless-model-verified.json'))
+  assert.equal((await call('POST','model-test',{task:'interaction'})).status,423)
+  assert.equal((await call('POST','model-test',{task:'memory'},'https://outside.invalid')).status,403)
+  assert.equal(requests.length,1)
+  const probe=await call('POST','model-test',{task:'memory'})
+  assert.equal(probe.status,200);assert.equal(probe.json().ok,true,JSON.stringify(probe.json()));assert.equal(probe.json().routeKind,'host')
+  assert.equal(requests.length,2);assert.deepEqual(requests.at(-1).tools,[])
+  assert.equal((await call('GET','onboarding/status')).json().standaloneMemoryModelReady,true)
+  const nextRecall=await call('POST','main-session/memory/recall',{query:'高山气象站'})
+  assert.equal(nextRecall.json().reason,'semantic');assert.equal(requests.length,3)
+  assert.equal((await call('POST','config',{mainSessionMemoryReasoningEffort:'high'})).status,200)
+  assert.equal((await call('GET','onboarding/status')).json().standaloneMemoryModelReady,false)
+  assert.equal((await call('POST','model-test',{task:'memory'})).json().ok,true)
+  assert.equal(requests.at(-1).reasoningEffort,'high')
   const request={capabilities:{platform:true,autonomous:false,persona:false,automaticMemory:true,bridge:false},expectedRevision:1,confirm:'REQUEST_CAPABILITIES_RESTART'}
   assert.equal((await call('POST','onboarding/capabilities',request,'https://outside.invalid')).status,403)
   const next=await call('POST','onboarding/capabilities',request);assert.equal(next.status,200);assert.equal(next.json().restartRequired,true)

@@ -108,3 +108,11 @@ test('后台准备失败与供应商故障分离且不暴露原始错误',()=>{
  const r=modelTestFailure(Object.assign(Error('raw secret'),{modelTestCode:'headless-not-ready'}));
  assert.equal(r.category,'headless-not-ready');assert.match(r.error,/尚未发送模型请求/);assert.doesNotMatch(r.error,/raw secret/);
 });
+
+test('unsupported reasoning and HTTP 400 are request errors without raw payload leakage',()=>{
+ for(const [message,status] of [[`provider "deepseek-official" model "deepseek-flash" does not support reasoning effort "medium"`,0],['DSH 宿主模型调用失败：400 bad_response_status_code 400 secret-token',400],['NO_ADAPTER secret-token',0]]){
+  const evidence=modelFailureEvidence(Error(message));assert.equal(evidence.category,'invalid-request');assert.equal(evidence.httpStatus,status);
+  assert.doesNotMatch(JSON.stringify(modelTestFailure(Error(message))),/secret-token|deepseek-flash/);
+ }
+ assert.notEqual(modelFailureEvidence(Error('input length 400')).category,'invalid-request');
+});

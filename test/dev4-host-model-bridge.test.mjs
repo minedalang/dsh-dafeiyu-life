@@ -47,3 +47,37 @@ test('默认继承 DSH 当前选定模型，思考深度支持字符串档位',(
   assert.deepEqual(resolveHostModelRoute({provider:'claude',model:'sonnet',reasoningEffort:'medium'},{}),{provider:'claude',model:'sonnet',reasoningEffort:'medium'})
   assert.throws(()=>resolveHostModelRoute({provider:'gpt',model:'m'},{reasoningEffort:'{"budget":3000}'}),/只支持字符串/)
 })
+
+test('explicit routes do not inherit thinking from another selected model or guess a default',()=>{
+ const selection={provider:'claude',model:'sonnet',reasoningEffort:'medium'}
+ assert.deepEqual(resolveHostModelRoute(selection,{provider:'gpt',model:'m'}),{provider:'gpt',model:'m'})
+ assert.deepEqual(resolveHostModelRoute(selection,{provider:'claude',model:'sonnet',reasoningEffort:''}),{provider:'claude',model:'sonnet'})
+ assert.deepEqual(resolveHostModelRoute(selection,{provider:'gpt',model:'m',reasoningEffort:'high'}),{provider:'gpt',model:'m',reasoningEffort:'high'})
+})
+test('host bridge preserves all supplied images in order and awaits provider registry',async()=>{
+ const llm=mockLlm();llm.listProviders=async()=>[{id:'gpt'}]
+ const images=[{mimeType:'image/jpeg',data:'first'},{mimeType:'image/png',data:'second'}]
+ await runHostModelText({llm,selection:{provider:'gpt',model:'m'},prompt:'compare',images})
+ assert.deepEqual(llm.requests[0].messages[0].content,[{type:'text',text:'compare'},...images.map(x=>({type:'image',...x}))])
+ assert.deepEqual(llm.requests[0].tools,[])
+ await assert.rejects(runHostModelText({llm,selection:{provider:'claude',model:'m'},prompt:'hi'}),/NO_ADAPTER/)
+ assert.equal(llm.requests.length,1)
+})
+
+test('宿主能力声明拒绝明确不支持的思考档位，不替主人选档',async()=>{
+ const llm=mockLlm();llm.listModels=async()=>({models:[{id:'flash',reasoningEfforts:{off:{},low:{},high:{},max:{}}}]})
+ await assert.rejects(runHostModelText({llm,custom:{provider:'gpt',model:'flash',reasoningEffort:'medium'},prompt:'hi'}),/does not support reasoning effort/)
+ assert.equal(llm.requests.length,0)
+ await runHostModelText({llm,custom:{provider:'gpt',model:'flash'},prompt:'hi'})
+ assert.equal('reasoningEffort' in llm.requests[0],false)
+ await runHostModelText({llm,custom:{provider:'gpt',model:'flash',reasoningEffort:'high'},prompt:'hi'})
+ assert.equal(llm.requests[1].reasoningEffort,'high')
+})
+test('宿主模型明确不支持图片时提前拒绝，未声明能力时交给真实模型调用',async()=>{
+ const llm=mockLlm();llm.listModels=async()=>[{id:'text',input:['text']},{id:'unknown'}]
+ const images=[{mimeType:'image/png',data:'fixture'}]
+ await assert.rejects(runHostModelText({llm,custom:{provider:'gpt',model:'text'},images,prompt:'hi'}),/does not support image input/)
+ assert.equal(llm.requests.length,0)
+ await runHostModelText({llm,custom:{provider:'gpt',model:'unknown'},images,prompt:'hi'})
+ assert.equal(llm.requests.length,1)
+})

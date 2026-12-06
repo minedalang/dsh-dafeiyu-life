@@ -251,15 +251,16 @@ import { parseMentionTargets, decideMentions } from './lib/mentions.mjs'
 import { DEFAULT_CHARACTER_LORE, normalizeCharacterLore, normalizeMentionProfiles, buildMentionProfilePrompt, buildSenderRelationshipContext } from './lib/character-social.mjs'
 import { normalizeFriendDirectory, directoryToLegacy } from './lib/friend-directory.mjs'
 import { shouldRunWindow, parsePeakWindows, readPeakWindows, activePeakWindow, DEFAULT_PEAK_INTERVAL_MINUTES } from './lib/peak-schedule.mjs'
-import { effectiveModelSelection, withDefaultModelEffort } from './lib/model-routing.mjs'
+import { effectiveModelSelection, withDefaultModelEffort, configuredTaskModelRoute } from './lib/model-routing.mjs'
 import { createHeadlessModelSync } from './lib/headless-model-sync.mjs'
 import { resolveVisionModelRoute } from './lib/vision-model-route.mjs'
 import { createFirstStart } from './lib/first-start.mjs'
 import { hostLlmService, resolveHostModelRoute, runHostModelText, createPauseableHostModelWork } from './lib/host-model-call.mjs'
 import { HEADLESS_DENY_TOOLS, writeSecureHeadlessOverlay, validateHeadlessOverlayFile, assertSafeHeadlessLaunch } from './lib/headless-security.mjs'
-import {createDshVisionReview} from './lib/dsh-vision-review.mjs'
+import {createDshVisionReview,probeHostVisionImage} from './lib/dsh-vision-review.mjs'
 import {startManualVisionHostExecutor,startProductionVisionHostExecutor} from './lib/vision-host-owned-executor.mjs'
 import {callScopedDshVision} from './lib/scoped-dsh-vision-read.mjs'
+import {callScopedHostVision} from './lib/scoped-host-vision-read.mjs'
 import {callScopedNativeVision,startNativeVisionRoundHost} from './lib/scoped-native-vision-read.mjs'
 import {getLlamaVisionModel} from './lib/llama-vision-catalog.mjs'
 import { mergeWatchedRows } from './lib/watched.mjs'
@@ -389,7 +390,7 @@ export const Config = !z ? undefined : z.object({
   /** AI 可选择 @ 部分好友（0/1/2/...人），与旧 ai=全体兼容 */
   pluginDefaultModelProvider: z.string().default('').extra('volatile',true),
   pluginDefaultModelId: z.string().default('').extra('volatile',true),
-  pluginDefaultModelReasoningEffort: z.string().default('medium').extra('volatile',true),
+  pluginDefaultModelReasoningEffort: z.string().default('').extra('volatile',true),
   videoModelProvider: z.string().default('').extra('volatile',true),
   videoModelId: z.string().default('').extra('volatile',true),
   videoReasoningEffort: z.string().default('').extra('volatile',true),
@@ -1007,7 +1008,7 @@ function reportMeta() {
     dmWatch: true, dmWatchMinutes: 5, dmQuietMaxMinutes: 5, dmActivePollEnabled:true, dmActivePollSeconds:60, dmOwnerPollEnabled:true, dmOwnerPollSeconds:120, dmOwnerActivePollSeconds:30, dmDetailMaxSessions:3, dmDetailSpacingMs:1500, dmActiveWindowSeconds:180, commentReplyWatchMinutes: 2, commentAtWatchMinutes: 2, commentTopWatchMinutes: 5, dmReplyPerDay: 200, quotaPreset:'custom', dmContextMessages: 40, dmOwnerUid: 0,
     dmWhitelist: '', dmStrangerOnce: false, dmStrangerAutonomyEnabled: false, dmP6Enabled: true, dmP6MaxBubbles: 3, naturalThoughtOwnerMinutes:2, naturalThoughtIntimateMinutes:5, naturalThoughtFamiliarMinutes:10, naturalThoughtStrangerMinutes:30, naturalThoughtChancePercent:25, dmStrangerMaxReplies: 1, dmStrangerFirstFixed: false,
     dmApprovalEnabled: false, dmApprovalPhrase: '白饭🍚',
-    pluginDefaultModelProvider: '', pluginDefaultModelId: '', pluginDefaultModelReasoningEffort: 'medium', videoModelProvider: '', videoModelId: '', videoReasoningEffort: '', behaviorDecisionModelProvider: '', behaviorDecisionModelId: '', behaviorDecisionReasoningEffort: '', interactionModelProvider: '', interactionModelId: '', interactionReasoningEffort: '', interactionContextMode: 'compact', memeRulesModelProvider:'', memeRulesModelId:'', memeRulesReasoningEffort:'', memeRulesPrompt:'',
+    pluginDefaultModelProvider: '', pluginDefaultModelId: '', pluginDefaultModelReasoningEffort: '', videoModelProvider: '', videoModelId: '', videoReasoningEffort: '', behaviorDecisionModelProvider: '', behaviorDecisionModelId: '', behaviorDecisionReasoningEffort: '', interactionModelProvider: '', interactionModelId: '', interactionReasoningEffort: '', interactionContextMode: 'compact', memeRulesModelProvider:'', memeRulesModelId:'', memeRulesReasoningEffort:'', memeRulesPrompt:'',
     commentWatchReplies: true, commentWatchTop: false, commentAtEnabled: true, socialRhythmCrossChannelMinutes: 30, socialRhythmDailyPerPerson: 0, friendAtFeedbackEnabled:false, strangerInspirationEnabled:false, socialInvitationEnabled:false, socialInvitationAutoInspectEnabled:false, ownerCommentAgentEnabled: true, ownerCommentLikeEnabled: true, ownerCommentDraftEnabled:false, ownerCommentPublishEnabled:false, ownerCommentSocialPublishEnabled: true, ownerCommentNaturalAckEnabled:false, commentAtMode:'whitelist', commentAtWhitelist:'', commentTopCount: 5, commentTopVideoCount: 3, commentReplyHotCount: 12, backupDirectory: '', backupAutoEnabled: true,
     commentAllowGeneralTop: false, commentReplyPerPoll: 12, commentReplyPerDay: 1000, commentOwnTopPerUser: 5, commentOwnNestedPerUser: 3,
     mainSessionAutoCompactEnabled: true, mainSessionAutoCompactTokens: 100000,
@@ -1168,7 +1169,7 @@ function reportMeta() {
     if ('mainSessionMemoryDailyQuota' in p) p.mainSessionMemoryDailyQuota = Math.max(1,Math.min(100,Math.floor(Number(p.mainSessionMemoryDailyQuota)||30)))
     if ('mainSessionMemoryFactsMax' in p) { const n=Number(p.mainSessionMemoryFactsMax); p.mainSessionMemoryFactsMax=Number.isFinite(n)?Math.max(0,Math.min(6,Math.floor(n))):2 }
     if ('reportLevel' in p) p.reportLevel = ['full', 'brief', 'off'].includes(String(p.reportLevel)) ? String(p.reportLevel) : 'full'
-    if ('pluginDefaultModelReasoningEffort' in p) p.pluginDefaultModelReasoningEffort=String(p.pluginDefaultModelReasoningEffort||'medium').trim().slice(0,160).replace(/[\r\n\0]/g,'')||'medium'
+    if ('pluginDefaultModelReasoningEffort' in p) p.pluginDefaultModelReasoningEffort=String(p.pluginDefaultModelReasoningEffort??'').trim().slice(0,160).replace(/[\r\n\0]/g,'')
     for (const k of ['pluginDefaultModelProvider','pluginDefaultModelId','dailyDynamicModelProvider','dailyDynamicModelId','dailyDynamicReasoningEffort','videoModelProvider','videoModelId','videoReasoningEffort','behaviorDecisionModelProvider','behaviorDecisionModelId','behaviorDecisionReasoningEffort','interactionModelProvider','interactionModelId','interactionReasoningEffort','interactionContextMode','memeRulesModelProvider','memeRulesModelId','memeRulesReasoningEffort']) if(k in p) p[k]=String(p[k]||'').trim().slice(0,160).replace(/[\r\n\0]/g,'')
     if ('personaPrompt' in p) p.personaPrompt = String(p.personaPrompt || '').slice(0, 18000)
     if ('characterLore' in p) p.characterLore = normalizeCharacterLore(p.characterLore)
@@ -4479,6 +4480,26 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     if(!account||!currentScope())throw new VideoReadFailure('vision-scope-changed','DSH 视觉识图账号尚未验证')
     const runtime=selectHealthyVisionPython()
     if(!runtime.ok||!runtime.path)throw new VideoReadFailure('vision-python-unavailable','DSH 视觉 Python 环境不可用：'+String(runtime.reason||'unknown').slice(0,70))
+    const native=hostModel()
+    if(native){
+      const selected=hostSelection(),custom=resolveVisionModelRoute(cfg,selected||{})
+      const route=resolveHostModelRoute(selected,custom)
+      const original=JSON.stringify(custom)
+      const current=()=>currentScope()&&native===hostModel()&&JSON.stringify(resolveVisionModelRoute(cfg,hostSelection()||{}))===original
+      if(!current())throw new VideoReadFailure('vision-scope-changed','宿主视觉范围已失效')
+      return instanceWork.run(()=>callScopedHostVision({llm:native,selection:selected,custom:route,command:runtime.path,
+        script:join(stateDir,'mcp_server.py'),home:stateDir,args,isCurrent:current,signal:opts?.signal,
+        env:visionEnv({BILI_DUTY_HOME:stateDir,BILI_SHARED_READ_MINUTE_LIMIT:String(cfg.biliReadMinuteLimit),
+          BILI_SHARED_READ_HOUR_LIMIT:String(cfg.biliReadHourLimit),BILI_VISION_PROMPT_B64:Buffer.from(visionObservationFocus(cfg.visionPrompt),'utf8').toString('base64'),
+          BILI_VISION_FRAMES:String(cfg.visionFrames),BILI_VISION_BOARD_TILES:String(cfg.visionBoardTiles),
+          BILI_VIDEO_VISION_EXPECTED_EPOCH:videoVisionState?.epoch||'',BILI_VIDEO_VISION_GUARD_REQUIRED:'1',
+          BILI_VISION_DEBUG:cfg.visionDebug?'1':'0',BILI_VISION_DIAG_ENABLED:cfg.diagVisionEnabled?'1':'0'}),
+        invoke:request=>lifeResourceScheduler.run({lane:'continuation',resources:{model:1},waitMs:12_000},()=>{
+          if(!current())throw new VideoReadFailure('vision-scope-changed','宿主视觉范围已失效')
+          recordModelTask(stateDir,'vision')
+          return pauseableHostModels.run(signal=>runHostModelText({...request,signal:AbortSignal.any([signal,request.signal])}))
+        })}),'宿主视频视觉调用')
+    }
     const dsh=resolveDsh()
     if(dsh.missing||dsh.shell)throw new VideoReadFailure('vision-dsh-route-unavailable','DSH 视觉模型执行路由不可用：未找到可信 CLI')
     if(process.platform==='win32'&&(dsh.source!=='desktop-native'||
@@ -4525,12 +4546,20 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   }
 
   // A dedicated read-only DSH image probe. It uses the same owner-supplied PNG
-  // as Ollama; headless is allowed only one fixed-image MCP tool.
+  // as Ollama. On native hosts, never require a Headless connection proof.
+  let visionReviewHost=null,visionReviewHostId=0
   const dshVisionReview=createDshVisionReview({
     stateFile:join(stateDir,'dsh-vision-selftest-last-run.json'),
     getRoute:()=>{
       const selected=ctx.get('agentDefaultModel')?.currentSelection?.()||{}
       const route=resolveVisionModelRoute(cfg,selected)
+      const native=hostLlmService(ctx)
+      if(native){
+        if(native!==visionReviewHost){visionReviewHost=native;visionReviewHostId++}
+        return {...route,execution:'host',hostInstance:visionReviewHostId,
+          visionRuntimeKey:createHash('sha256').update(String(cfg.visionPythonPath||cfg.pythonPath||'')).digest('hex').slice(0,12),
+          headlessSynced:false,headlessVerified:false}
+      }
       const details=headlessSync.describeRoute({provider:route.provider,model:route.model})
       const model=details.headlessModel||details.sourceModel||null
       const provider=details.headless||details.source||null
@@ -4550,6 +4579,12 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     probe:async()=>{
       if(resolveVisionModelRoute(cfg,ctx.get('agentDefaultModel')?.currentSelection?.()||{}).mode!=='independent_dsh')
         throw Error('当前识图方式是本地 Ollama，不能启动 DSH Headless 图片验收')
+      const native=hostLlmService(ctx)
+      if(native){
+        const selection=ctx.get('agentDefaultModel')?.currentSelection?.()||{}
+        const custom=resolveVisionModelRoute(cfg,selection)
+        return instanceWork.run(()=>probeHostVisionImage({llm:native,selection,custom}),'宿主固定图片自检')
+      }
       const dsh=resolveDsh()
       if(dsh.missing||dsh.shell)throw Error('未找到安全可执行的 DSH CLI，无法进行真实图片自检')
       const selectedRuntime=selectHealthyVisionPython({fresh:true})
@@ -4675,7 +4710,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         : prefix === 'reflection'
         ? reflectionModelConfig()
         : prefix === 'behaviorDecision'
-        ? {provider:cfg.behaviorDecisionModelProvider||cfg.interactionModelProvider||cfg.pluginDefaultModelProvider, model:cfg.behaviorDecisionModelId||cfg.interactionModelId||cfg.pluginDefaultModelId, reasoningEffort:cfg.behaviorDecisionReasoningEffort||cfg.interactionReasoningEffort}
+        ? configuredTaskModelRoute(cfg,prefix)
         : prefix === 'ownerDmAgent'
         ? { provider:cfg.ownerDmAgentModelProvider||cfg.pluginDefaultModelProvider, model:cfg.ownerDmAgentModelId||cfg.pluginDefaultModelId, reasoningEffort:cfg.ownerDmAgentReasoningEffort }
         : { provider:cfg[prefix+'ModelProvider']||cfg.pluginDefaultModelProvider, model:cfg[prefix+'ModelId']||cfg.pluginDefaultModelId, reasoningEffort:cfg[prefix+'ReasoningEffort'] }
@@ -5935,14 +5970,25 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // memory read, or ANY model-facing MCP tool; never write normal task telemetry.
   // Reject concurrent requests, not intentional sequential retries.
   let modelTestBusy = false
+  // A real host probe is intentionally separate from legacy CLI proof. It is
+  // valid for this service instance and the exact configured memory route only.
+  let hostMemoryProbe = null
+  const currentHostMemoryRoute=()=>{
+    const custom=configuredTaskModelRoute(cfg,'memory')
+    if(!custom.provider||!custom.model)return null
+    return resolveHostModelRoute(hostSelection(),withDefaultModelEffort(cfg,custom))
+  }
+  const hostMemoryProbeReady=()=>{
+    try{return Boolean(hostMemoryProbe&&hostMemoryProbe.llm===hostModel()&&
+      hostMemoryProbe.key===JSON.stringify(currentHostMemoryRoute()))}catch{return false}
+  }
   let memeRulesUpdateNextAt = 0
 
   async function invokeMemeRulesUpdatePrompt(promptText) {
     refreshCfg()
     const native = hostModel()
     if (native) {
-      const current = hostSelection()
-      const custom = { provider:cfg.memeRulesModelProvider||cfg.pluginDefaultModelProvider, model:cfg.memeRulesModelId||cfg.pluginDefaultModelId, reasoningEffort:cfg.memeRulesReasoningEffort }
+      const custom = configuredTaskModelRoute(cfg,'memeRules')
       recordModelTask(stateDir,'memeRules')
       return hostText(native, promptText, custom, 120_000, 90_000)
     }
@@ -5981,20 +6027,18 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     try {
       refreshCfg()
       const native = hostModel()
+      if(task==='memory')hostMemoryProbe=null
       if (native && task!=='video' && task!=='vision') {
-        const prefix=task==='reflection'?'mainSessionReflection':task
-        let custom=task==='memory'
-          ? {provider:cfg.mainSessionMemoryModelProvider||cfg.pluginDefaultModelProvider,model:cfg.mainSessionMemoryModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.mainSessionMemoryReasoningEffort}
-          : {provider:cfg[prefix+'ModelProvider']||cfg.pluginDefaultModelProvider,
-             model:cfg[prefix+'ModelId']||cfg.pluginDefaultModelId,
-             reasoningEffort:cfg[prefix+'ReasoningEffort']}
-        if(task==='behaviorDecision')custom={provider:cfg.behaviorDecisionModelProvider||cfg.interactionModelProvider||cfg.pluginDefaultModelProvider,model:cfg.behaviorDecisionModelId||cfg.interactionModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.behaviorDecisionReasoningEffort||cfg.interactionReasoningEffort}
-        if(task==='ownerDmAgent')custom={provider:cfg.ownerDmAgentModelProvider||cfg.pluginDefaultModelProvider,model:cfg.ownerDmAgentModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.ownerDmAgentReasoningEffort}
-        if(task==='dailyDynamic')custom={provider:cfg.dailyDynamicModelProvider||cfg.pluginDefaultModelProvider,model:cfg.dailyDynamicModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.dailyDynamicReasoningEffort}
+        const custom=configuredTaskModelRoute(cfg,task)
         const route=resolveHostModelRoute(hostSelection(),withDefaultModelEffort(cfg,custom))
-        const answer=await hostText(native,'这是一个只读模型连接自检。不要调用任何工具，不要讲解，只回复：DAFEIYU_MODEL_TEST_OK',route,500,45_000)
+        const answer=await hostText(native,'这是一个只读模型连接自检。不要调用任何工具，不要讲解，只回复：DAFEIYU_MODEL_TEST_OK',route,500,45_000,{standalone:task==='memory'&&localMemoryReady()&&!platformReady()})
         if(!answer.includes('DAFEIYU_MODEL_TEST_OK'))throw Error('模型已响应，但没有返回预期连接标记')
-        return {ok:true,task,routeKind:'host',provider:route.provider,model:route.model,elapsedMs:Date.now()-started,checkedAt:new Date().toISOString(),
+        if(task==='memory'){
+          refreshCfg()
+          if(native!==hostModel()||JSON.stringify(route)!==JSON.stringify(currentHostMemoryRoute()))throw Error('记忆模型配置在验证期间发生变化，请重新测试')
+          hostMemoryProbe={llm:native,key:JSON.stringify(route)}
+        }
+        return {ok:true,task,routeKind:'host',provider:route.provider,model:route.model,elapsedMs:Date.now()-started,checkedAt:new Date().toISOString(),reasoningEffort:route.reasoningEffort||'',
           note:'已通过 DSH 当前宿主注册的 Provider 实际调用；未挂载任何工具'}
       }
       const dsh=resolveDsh()
@@ -6009,7 +6053,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         : {provider:cfg[prefix+'ModelProvider']||cfg.pluginDefaultModelProvider,
            model:cfg[prefix+'ModelId']||cfg.pluginDefaultModelId,
            reasoningEffort:cfg[prefix+'ReasoningEffort']}
-      if(task==='behaviorDecision'){selection={provider:cfg.behaviorDecisionModelProvider||cfg.interactionModelProvider||cfg.pluginDefaultModelProvider,model:cfg.behaviorDecisionModelId||cfg.interactionModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.behaviorDecisionReasoningEffort||cfg.interactionReasoningEffort}}
+      if(task==='behaviorDecision')selection=configuredTaskModelRoute(cfg,task)
       if(task==='ownerDmAgent'){selection={provider:cfg.ownerDmAgentModelProvider||cfg.pluginDefaultModelProvider,model:cfg.ownerDmAgentModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.ownerDmAgentReasoningEffort}}
       if(task==='dailyDynamic'){selection={provider:cfg.dailyDynamicModelProvider||cfg.pluginDefaultModelProvider,model:cfg.dailyDynamicModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.dailyDynamicReasoningEffort}}
       if(task==='vision')selection=resolveVisionModelRoute(cfg,current)
@@ -6046,13 +6090,16 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   const modelInvocationJournal=createModelInvocationJournal({dataDir:stateDir,getAccountTag:trustedLifeAccountTag})
   function standaloneMemoryModelReady(){
     if(!localMemoryReady()||platformReady()||cfg.mainSessionMemorySemanticEnabled!==true)return false
+    if(hostMemoryProbeReady())return true
+    // Keep old verified installations working while the other CLI-dependent
+    // tasks and the durable host verification migration are not yet retired.
     try{headlessSync.assertReady(headlessSelection('memory'));return Boolean((cfg.mainSessionMemoryModelProvider||cfg.pluginDefaultModelProvider)&&(cfg.mainSessionMemoryModelId||cfg.pluginDefaultModelId))}catch{return false}
   }
   async function invokeMemoryPrompt(promptText,maxChars=4200,{consolidation=false,isCurrent=()=>true}={}) {
     const start=Date.now(),expectedScope=trustedLifeAccountTag(),mode=getSessionIntegration(),epoch=accountBinding.generation()
     const standalone=localMemoryReady()&&!platformReady()
     const route=consolidation&&!standalone?'reflection':'memory'
-    const selected=()=>route==='reflection'?reflectionModelConfig():{provider:cfg.mainSessionMemoryModelProvider||cfg.pluginDefaultModelProvider,model:cfg.mainSessionMemoryModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.mainSessionMemoryReasoningEffort}
+    const selected=()=>configuredTaskModelRoute(cfg,route)
     const stillCurrent=()=>{const p=getSessionIntegration();return p.mode===mode.mode&&p.revision===mode.revision&&accountBinding.generation()===epoch&&automaticSession.current()&&isCurrent()}
     const work=()=>{if(!stillCurrent()||standalone&&!standaloneMemoryModelReady())throw sessionIntegrationPaused();return invokeMemoryPromptRaw(promptText,maxChars,{standalone,route,consolidation})}
     try{const output=standalone?await lifeResourceScheduler.runOwnerMemory(work,{waitMs:20_000}):await lifeResourceScheduler.run({lane:'background',resources:{model:1},waitMs:20_000},work)
@@ -6071,7 +6118,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     if(cancelOnPause&&cfg.masterEnabled!==true)throw Error('大肥鱼已暂停，不启动后台模型调用')
     if(cfg.mainSessionMemoryEnabled!==true||cfg.mainSessionMemorySemanticEnabled!==true)throw Error('独立记忆检索没有开启')
     if(standalone&&!standaloneMemoryModelReady())throw Error('独立记忆模型尚未验证，使用本地回忆')
-    const custom=route==='reflection'?reflectionModelConfig():{provider:cfg.mainSessionMemoryModelProvider||cfg.pluginDefaultModelProvider,model:cfg.mainSessionMemoryModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.mainSessionMemoryReasoningEffort}
+    const custom=configuredTaskModelRoute(cfg,route)
     const native=hostModel()
     if(native){
       if(!custom.provider||!custom.model)throw Error(route==='reflection'?'请填写人生反思模型的 Provider 与模型 ID':'请填写独立记忆检索模型的 Provider 与模型 ID')
@@ -6106,37 +6153,23 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     const trigger=channel==='dm'?'incoming-dm':channel==='comment'?'incoming-comment':'host'
     const lane=channel==='dm'||channel==='comment'||route==='ownerDmAgent'?'social':
       route==='reflection'?'background':route==='videoSummary'?'background':route==='behaviorDecision'?'continuation':'exploration'
+    let attemptedRoute
     try{const output=await lifeResourceScheduler.run({lane,resources:{model:1},waitMs:lane==='social'?15_000:25_000},
-      ()=>{if(!automaticSession.current()||accountBinding.generation()!==epoch||trustedLifeAccountTag()!==expectedScope)throw sessionIntegrationPaused();return invokeInteractionPromptRaw(promptText,maxChars,options)})
+      ()=>{if(!automaticSession.current()||accountBinding.generation()!==epoch||trustedLifeAccountTag()!==expectedScope)throw sessionIntegrationPaused();return invokeInteractionPromptRaw(promptText,maxChars,{...options,onRoute:route=>{attemptedRoute=route}})})
       // Provider work already started: discard a stale response, without treating it as an unstarted/refundable admission.
       if(!automaticSession.current()||accountBinding.generation()!==epoch||trustedLifeAccountTag()!==expectedScope)throw Error('life-model-result-scope-changed')
       modelInvocationJournal.record({scene:route==='videoSummary'?'video-summary':route,trigger,expectedScope,durationMs:Date.now()-start,
-        provider:route==='videoSummary'?cfg.videoModelProvider||cfg.pluginDefaultModelProvider||'':
-          route==='reflection'?reflectionModelConfig().provider||'':
-          route==='dailyDynamic'?cfg.dailyDynamicModelProvider||cfg.pluginDefaultModelProvider||'':
-          route==='ownerDmAgent'?cfg.ownerDmAgentModelProvider||cfg.pluginDefaultModelProvider||'':
-          route==='behaviorDecision'?cfg.behaviorDecisionModelProvider||cfg.interactionModelProvider||cfg.pluginDefaultModelProvider||'':
-          cfg.interactionModelProvider||cfg.pluginDefaultModelProvider||'',
-        model:route==='videoSummary'?cfg.videoModelId||cfg.pluginDefaultModelId||'':
-          route==='reflection'?reflectionModelConfig().model||'':
-          route==='dailyDynamic'?cfg.dailyDynamicModelId||cfg.pluginDefaultModelId||'':
-          route==='ownerDmAgent'?cfg.ownerDmAgentModelId||cfg.pluginDefaultModelId||'':
-          route==='behaviorDecision'?cfg.behaviorDecisionModelId||cfg.interactionModelId||cfg.pluginDefaultModelId||'':
-          cfg.interactionModelId||cfg.pluginDefaultModelId||''})
+        provider:attemptedRoute?.provider||'',model:attemptedRoute?.model||''})
       return output
-    }catch(error){modelInvocationJournal.record({scene:route==='videoSummary'?'video-summary':route,trigger,expectedScope,durationMs:Date.now()-start,error});throw error}
+    }catch(error){modelInvocationJournal.record({scene:route==='videoSummary'?'video-summary':route,trigger,expectedScope,durationMs:Date.now()-start,provider:attemptedRoute?.provider||'',model:attemptedRoute?.model||'',error});throw error}
   }
-  async function invokeInteractionPromptRaw(promptText, maxChars = 450, { requireMasterEnabled = true, modelRoute = 'interaction' } = {}) {
+  async function invokeInteractionPromptRaw(promptText, maxChars = 450, { requireMasterEnabled = true, modelRoute = 'interaction', onRoute = ()=>{} } = {}) {
     refreshCfg()
     if (requireMasterEnabled && cfg.masterEnabled !== true) throw new Error('大肥鱼已暂停，不生成互动回复')
     const native=hostModel()
     if(native){
-      let custom={provider:cfg.interactionModelProvider||cfg.pluginDefaultModelProvider,model:cfg.interactionModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.interactionReasoningEffort}
-      if(modelRoute==='behaviorDecision')custom={provider:cfg.behaviorDecisionModelProvider||cfg.interactionModelProvider||cfg.pluginDefaultModelProvider,model:cfg.behaviorDecisionModelId||cfg.interactionModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.behaviorDecisionReasoningEffort||cfg.interactionReasoningEffort}
-      if(modelRoute==='videoSummary')custom={provider:cfg.videoModelProvider||cfg.pluginDefaultModelProvider,model:cfg.videoModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.videoReasoningEffort}
-      if(modelRoute==='reflection')custom=reflectionModelConfig()
-      if(modelRoute==='dailyDynamic')custom={provider:cfg.dailyDynamicModelProvider||cfg.pluginDefaultModelProvider,model:cfg.dailyDynamicModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.dailyDynamicReasoningEffort}
-      if(modelRoute==='ownerDmAgent')custom={provider:cfg.ownerDmAgentModelProvider||cfg.pluginDefaultModelProvider,model:cfg.ownerDmAgentModelId||cfg.pluginDefaultModelId,reasoningEffort:cfg.ownerDmAgentReasoningEffort}
+      const custom=configuredTaskModelRoute(cfg,modelRoute)
+      onRoute(resolveHostModelRoute(hostSelection(),withDefaultModelEffort(cfg,custom)))
       recordModelTask(stateDir,modelRoute==='videoSummary'?'video':modelRoute)
       return hostText(native,promptText,custom,maxChars,120_000,{cancelOnPause:requireMasterEnabled})
     }
@@ -6152,6 +6185,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     const overlay = ensureOverlay(true, summaryRoute ? 'videoSummary' : reflectionRoute ? 'reflection' : dynamicRoute ? 'dailyDynamic' : ownerAgentRoute ? 'ownerDmAgent' : behaviorRoute ? 'behaviorDecision' : 'interaction')
     if (!overlay) throw new Error('生成 '+modelLabel+' 安全 DSH overlay 失败')
     const args = [...dsh.args, '--profile', 'headless', '--patch', overlay, promptText]
+    onRoute(headlessSelection(summaryRoute?'main':modelRoute))
     assertVerifiedHeadless(args,overlay,{kind:summaryRoute?'videoSummary':reflectionRoute?'reflection':dynamicRoute?'dailyDynamic':ownerAgentRoute?'ownerDmAgent':behaviorRoute?'behaviorDecision':'dm',stateDir},modelRoute)
     recordModelTask(stateDir,summaryRoute?'video':modelRoute)
     return new Promise((resolve, reject) => {
@@ -10370,7 +10404,8 @@ logger:{warn:m=>log('社交意图：'+m)}
       (req.method==='GET'&&['/api/bili-duty/local-vision/status','/api/bili-duty/local-vision/thinking','/api/bili-duty/dsh-vision/status','/api/bili-duty/embedding/status','/api/bili-duty/video-dependencies/whisper/status'].includes(path))||
       (req.method==='POST'&&['/api/bili-duty/local-vision/install','/api/bili-duty/local-vision/cancel','/api/bili-duty/local-vision/verify','/api/bili-duty/local-vision/review','/api/bili-duty/local-vision/select','/api/bili-duty/local-vision/delete','/api/bili-duty/embedding/install','/api/bili-duty/embedding/cancel','/api/bili-duty/embedding/rebuild'].includes(path)))
     const localMemoryAccess=localMemoryReady()&&((req.method==='GET'&&['/api/bili-duty/main-session/memory','/api/bili-duty/main-session/memory/garden','/api/bili-duty/main-session/memory/neural'].includes(path))||(req.method==='POST'&&['/api/bili-duty/main-session/memory/recall','/api/bili-duty/main-session/memory/add','/api/bili-duty/main-session/memory/delete','/api/bili-duty/main-session/memory/consolidate','/api/bili-duty/embedding/install','/api/bili-duty/embedding/disable','/api/bili-duty/embedding/rebuild','/api/bili-duty/embedding/cancel','/api/bili-duty/embedding/delete','/api/bili-duty/embedding/import-model'].includes(path)))
-    if(!platformReady() && !setupAccess&&!firstGuideSetupAccess&&!localMemoryAccess)return sendJson(res,423,{ok:false,blocked:true,error:platformMessage()})
+    const localModelTestAccess=localMemoryReady()&&Boolean(hostModel())&&req.method==='POST'&&path==='/api/bili-duty/model-test'
+    if(!platformReady() && !setupAccess&&!firstGuideSetupAccess&&!localMemoryAccess&&!localModelTestAccess)return sendJson(res,423,{ok:false,blocked:true,error:platformMessage()})
     if(!integrationAvailable()&&!setupAccess)return sendJson(res,423,{ok:false,blocked:true,error:'模式切换待重启或不可用'})
     if(path==='/api/bili-duty/runtime-development-social'){
       if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'需要主人本机同源操作'})
@@ -13011,6 +13046,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         return sendJson(res,403,{ok:false,error:'拒绝跨站请求'})
       const body=await readBody(req)
       if(!MODEL_TASKS.includes(body?.task))return sendJson(res,400,{ok:false,error:'不支持的模型测试任务'})
+      if(!platformReady()&&(!localModelTestAccess||body.task!=='memory'))return sendJson(res,423,{ok:false,blocked:true,error:platformMessage()})
       try {return sendJson(res,200,await testConfiguredModel(body.task))}
       catch(e){return sendJson(res,200,{ok:false,...modelTestFailure(e)})}
     }

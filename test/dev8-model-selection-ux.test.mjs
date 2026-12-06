@@ -69,7 +69,7 @@ test('实际模型目录生成明确的默认模型与独立任务下拉框',()=
  const {$,controls}=ui();controls.renderModelDropdowns({})
  assert.equal($('models-default-provider').value,'claude')
  assert.equal($('models-default-model').value,'sonnet')
- assert.equal($('models-default-effort').value,'medium')
+ assert.equal($('models-default-effort').value,'')
  assert.equal($('model-videoModelProvider').value,'')
  assert.equal($('model-videoModelId').value,'')
  assert.equal(controls.effectiveModelForm('video').model,'sonnet')

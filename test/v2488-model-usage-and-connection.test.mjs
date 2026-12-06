@@ -7,7 +7,7 @@ import {recordModelTask,readModelTaskUsage,MODEL_TASKS} from '../lib/model-task-
 import {HEADLESS_DENY_TOOLS,writeSecureHeadlessOverlay,assertSafeHeadlessLaunch} from '../lib/headless-security.mjs'
 import {allowedPath} from '../lib/data-backup.mjs'
 import {resolveHostModelRoute} from '../lib/host-model-call.mjs'
-import {withDefaultModelEffort} from '../lib/model-routing.mjs'
+import {withDefaultModelEffort,configuredTaskModelRoute} from '../lib/model-routing.mjs'
 const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8')
 
 test('六种模型任务写入独立计数，重复任务多次计数，未产生过的任务显示暂无记录',()=>{
@@ -106,9 +106,9 @@ test('真实连接测试可连续成功两次，未完成时仍拒绝第二次�
   const end=source.indexOf('// Host-only model-call telemetry.',start)
   assert.ok(start>=0&&end>start)
   const functionSource=source.slice(start,end)
-  const create=new Function('deps',`const {MODEL_TASKS,refreshCfg,hostModel,hostText,cfg,resolveHostModelRoute,withDefaultModelEffort,hostSelection,resolveDsh}=deps; let modelTestBusy=false; ${functionSource};return testConfiguredModel;`)
+  const create=new Function('deps',`const {MODEL_TASKS,refreshCfg,hostModel,hostText,cfg,resolveHostModelRoute,withDefaultModelEffort,configuredTaskModelRoute,hostSelection,resolveDsh}=deps; let modelTestBusy=false; let hostMemoryProbe=null; ${functionSource};return testConfiguredModel;`)
   let calls=0
-  const testModel=create({resolveHostModelRoute,withDefaultModelEffort,hostSelection:()=>({provider:'demo',model:'text'}),MODEL_TASKS:['interaction'],refreshCfg:()=>{},hostModel:()=>({}),cfg:{},hostText:async()=>{
+  const testModel=create({resolveHostModelRoute,withDefaultModelEffort,configuredTaskModelRoute,hostSelection:()=>({provider:'demo',model:'text'}),MODEL_TASKS:['interaction'],refreshCfg:()=>{},hostModel:()=>({}),cfg:{},hostText:async()=>{
     calls++;return 'DAFEIYU_MODEL_TEST_OK'
   }})
   assert.equal((await testModel('interaction')).routeKind,'host')
@@ -116,14 +116,14 @@ test('真实连接测试可连续成功两次，未完成时仍拒绝第二次�
   assert.equal(calls,2,'第二次必须实际发出新的模型调用，而不是命中冷却或缓存')
   let finish
   const waiting=new Promise(resolve=>{finish=resolve})
-  const busyModel=create({resolveHostModelRoute,withDefaultModelEffort,hostSelection:()=>({provider:'demo',model:'text'}),MODEL_TASKS:['interaction'],refreshCfg:()=>{},hostModel:()=>({}),cfg:{},hostText:()=>waiting})
+  const busyModel=create({resolveHostModelRoute,withDefaultModelEffort,configuredTaskModelRoute,hostSelection:()=>({provider:'demo',model:'text'}),MODEL_TASKS:['interaction'],refreshCfg:()=>{},hostModel:()=>({}),cfg:{},hostText:()=>waiting})
   const pending=busyModel('interaction')
   await assert.rejects(busyModel('interaction'),/已有模型测试在运行/)
   finish('DAFEIYU_MODEL_TEST_OK')
   assert.equal((await pending).ok,true)
   assert.equal((await busyModel('interaction')).ok,true)
   let attempts=0
-  const retryAfterError=create({resolveHostModelRoute,withDefaultModelEffort,hostSelection:()=>({provider:'demo',model:'text'}),MODEL_TASKS:['interaction'],refreshCfg:()=>{},hostModel:()=>({}),cfg:{},hostText:async()=>{
+  const retryAfterError=create({resolveHostModelRoute,withDefaultModelEffort,configuredTaskModelRoute,hostSelection:()=>({provider:'demo',model:'text'}),MODEL_TASKS:['interaction'],refreshCfg:()=>{},hostModel:()=>({}),cfg:{},hostText:async()=>{
     if(++attempts===1)throw Error('502 Bad Gateway')
     return 'DAFEIYU_MODEL_TEST_OK'
   }})
