@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync,mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {probeFFmpeg,testFFmpegDecode,readWhisperReadiness,openFFmpegInstaller,ffmpegInstallCommand} from '../lib/video-dependencies.mjs'
+import {probeFFmpeg,testFFmpegDecode,readWhisperReadiness,openFFmpegInstaller,ffmpegInstallCommand,ffmpegInstallStatus} from '../lib/video-dependencies.mjs'
 const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
 const ui=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
 const server=readFileSync(new URL('../index.js',import.meta.url),'utf8')
@@ -98,4 +98,13 @@ test('existing Whisper model paths are explicit; files and environment are indep
   assert.match(ui,/安装转写依赖（复用已有模型）/);assert.match(ui,/实际加载：/);assert.match(html,/small · 约 485 MB/)
   assert.match(server,/if\(!assets.modelCached\)/);assert.match(server,/spawnPythonProbe\(\{python:py,modelDir:assets.modelDirectory/)
  }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('Linux FFmpeg package manager terminated by OS signal is reported as failure, never exit zero',async()=>{
+ const {EventEmitter}=await import('node:events');const child=new EventEmitter()
+ const run=cmd=>({status:['pkexec','apt-get'].includes(cmd)?0:1})
+ const result=await openFFmpegInstaller({platform:'linux',run,spawn:()=>child});assert.equal(result.started,true);assert.equal(ffmpegInstallStatus().phase,'installing')
+ child.emit('close',null,'SIGTERM');await new Promise(r=>setImmediate(r))
+ assert.equal(ffmpegInstallStatus().phase,'failed');assert.match(ffmpegInstallStatus().result,/SIGTERM/);assert.doesNotMatch(ffmpegInstallStatus().result,/退出码 0/)
 })

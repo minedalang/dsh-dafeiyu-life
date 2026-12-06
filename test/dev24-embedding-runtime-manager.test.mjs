@@ -609,3 +609,18 @@ test('已安装模型被外部删除后，状态和推理立即拒绝旧文件',
   await assert.rejects(m.embedDocuments(['test']),/未就绪|缺失/)
  }finally{await rm(root,{recursive:true,force:true})}
 })
+
+
+test('unsupported host keeps both asynchronous model status routes readable without downloading or starting',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dsh-runtime-unavailable-'));let network=0,spawned=0
+ try{
+  for(const platform of ['android','freebsd']){
+   const manager=createEmbeddingRuntimeManager({dataDir:dir,platform,arch:'arm64',fetchImpl:async()=>{network++;throw Error('unexpected fetch')},spawnImpl:()=>{spawned++;throw Error('unexpected spawn')}})
+   const embedding=await manager.inspect(),vision=await manager.visionStatus()
+   assert.equal(embedding.supported,false);assert.equal(embedding.runtime.installed,false);assert.equal(embedding.server.ready,false)
+   assert.equal(vision.supported,false);assert.equal(vision.runtime.installed,false);assert.equal(vision.models.length,2)
+   await assert.rejects(manager.install(),/暂不支持/);await manager.shutdown()
+  }
+  assert.equal(network,0);assert.equal(spawned,0)
+ }finally{await rm(dir,{recursive:true,force:true})}
+})

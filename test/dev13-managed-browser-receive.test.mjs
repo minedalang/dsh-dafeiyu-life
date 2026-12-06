@@ -40,6 +40,16 @@ test('pipe handles fragmentation, response and session events, closes pending ca
  input.write(data.slice(0,6));input.write(data.slice(6));assert.deepEqual(await p,{ok:true});assert.equal(rows.length,1)
  const pending=client.call('Page.enable');client.stop();await assert.rejects(pending,/pipe-closed/);await assert.rejects(client.call('Page.enable'),/pipe-closed/)
 })
+test('unexpected pipe close or writable finish settles pending CDP calls exactly once',async()=>{
+ for(const end of [(_in,out)=>out.destroy(),(input)=>input.destroy(),(_in,out)=>{out.resume();out.end()}]){
+  const input=new PassThrough(),output=new PassThrough();let lost=0
+  const client=createPipeClient(input,output,{onLost:()=>lost++})
+  const first=client.call('Page.enable'),second=client.call('Network.enable')
+  const settled=Promise.all([assert.rejects(first,/pipe-closed/),assert.rejects(second,/pipe-closed/)])
+  end(input,output);await settled;client.stop();input.destroy();output.destroy();await flush()
+  assert.equal(lost,1);await assert.rejects(client.call('Browser.getVersion'),/pipe-closed/)
+ }
+})
 test('verified browser UID gates ledger; actual handshakes, received frames, counters and disconnect are projected without secrets',async()=>{
  const f=receiverFixture(),r=f.receiver
  try{
@@ -48,7 +58,7 @@ test('verified browser UID gates ledger; actual handshakes, received frames, cou
   assert.equal(r.status().connection,'connecting')
   r.event('Network.webSocketHandshakeResponseReceived',{requestId:'socket',response:{status:101,headers:{Cookie:'DO_NOT_LOG'}}})
   r.event('Network.webSocketFrameReceived',{requestId:'socket',response:{opcode:2,payloadData:'DO_NOT_LOG'}})
-  assert.equal(r.status().connection,'handshake-confirmed');assert.ok(r.status().lastReceivedAt)
+  assert.equal(r.status().connection,'receiving');assert.ok(r.status().lastReceivedAt)
   request(r,'nav',nav);f.answer(0,{code:0,data:{mid:12345,isLogin:true,uname:'DO_NOT_LOG'}});await flush();assert.equal(r.status().identity,'verified')
   request(r,'dm',dm);f.answer(1,{code:0,data:{follow_unread:3,unfollow_unread:0,dustbin_unread:0}});request(r,'social',social);f.answer(2,{code:0,data:{reply:1,at:2,recv_reply:3}});await flush()
   assert.equal(r.status().receiveLedger.dm.snapshot.followUnread,3);assert.equal(r.status().receiveLedger.social.snapshot.atCount,2)
@@ -355,4 +365,128 @@ test('budgeted host verification opens no startup page, enables request gate bef
   acquireProfile(profile,{allowCreate:true})();assert.equal(await runManagedBrowser({browser:'/fixture/chromium',profile,headless:true,expectedUid:'12345',input:null,signal:controller.signal,spawnImpl:fakeSpawn,readBudget,isReadCurrent:()=>!controller.signal.aborted,emit:r=>{rows.push(r);if(r.kind==='browser-counter-applied')controller.abort()}}),0)
   assert.ok(commands.indexOf('Fetch.enable')<commands.indexOf('Page.navigate'));assert.deepEqual(tokens,['dm-unread']);assert.ok(rows.some(r=>r.kind==='managed-shared-read-admission-enabled'));assert.equal(commands.filter(c=>c==='Network.getResponseBody').length,2);assert.equal(release,true);assert.ok(!existsSync(join(profile,'.dafeiyu-receive.lock')))
  }finally{rmSync(root,{recursive:true,force:true})}
+})
+
+
+test('receive diagnostics agree with handoff, do not treat handshake or partial baseline as scheduler push, and clear on stop',async()=>{
+ const scope={tag:'0123456789abcdef',generation:1},bridge=createBrowserNotificationHandoff({accountTag:scope.tag,generation:1})
+ const f=receiverFixture({onReceiveState:bridge.observe}),r=f.receiver
+ try{
+  request(r,'nav',nav);f.answer(0,{code:0,data:{mid:12345,isLogin:true}});await flush()
+  r.event('Network.webSocketCreated',{requestId:'socket',url:'wss://broadcast.chat.bilibili.com/sub'})
+  r.event('Network.webSocketHandshakeResponseReceived',{requestId:'socket',response:{status:101}})
+  assert.equal(r.status().connection,'handshake-confirmed');assert.equal(bridge.status().lastReceivedAt,null);assert.equal(bridge.source(scope).dm.mode,'http')
+  r.event('Network.webSocketFrameReceived',{requestId:'socket',response:{opcode:2,payloadData:'DO_NOT_LOG'}})
+  assert.equal(r.status().connection,'receiving');assert.equal(bridge.status().connection,'receiving');assert.equal(bridge.status().lastReceivedAt,r.status().lastReceivedAt);assert.ok(bridge.status().verifiedAt)
+  request(r,'dm',dm);f.answer(1,{code:0,data:{follow_unread:3,unfollow_unread:0,dustbin_unread:0}});await flush()
+  assert.equal(bridge.status().dmBaseline,true);assert.equal(bridge.status().socialBaseline,false);assert.equal(bridge.source(scope).dm.mode,'http')
+  request(r,'social',social);f.answer(2,{code:0,data:{reply:0,at:0,like:0}});await flush()
+  assert.equal(bridge.status().socialBaseline,true);assert.equal(bridge.source(scope).dm.mode,'push');assert.equal(bridge.source(scope).catchUp,true)
+  r.fail('platform-refused');assert.equal(r.status().connection,'not-observed');assert.equal(bridge.status().connection,'not-observed');assert.equal(bridge.status().lastReceivedAt,null);assert.equal(bridge.status().verifiedAt,null);assert.equal(bridge.status().dmBaseline,false);assert.equal(bridge.source(scope).dm.mode,'blocked')
+  bridge.close();assert.equal(bridge.status().stopReason,'platform-refused');assert.equal(bridge.status().transport.mode,'blocked');assert.doesNotMatch(JSON.stringify(bridge.status()),/DO_NOT_LOG|12345/)
+ }finally{r.close();bridge.close()}
+})
+
+test('closing the handoff itself cannot leave stale online or verified diagnostics',()=>{
+ const scope={tag:'0123456789abcdef',generation:2},bridge=createBrowserNotificationHandoff({accountTag:scope.tag,generation:2})
+ bridge.observe({identity:'verified',connection:'receiving',generation:1,counterRevision:2,verifiedAt:1,lastReceivedAt:2,snapshot:{dm:{followUnread:3},social:{replyCount:1}}})
+ assert.equal(bridge.status().transport.mode,'push');bridge.close();assert.equal(bridge.status().connection,'not-observed');assert.equal(bridge.status().identity,'unverified');assert.equal(bridge.status().lastReceivedAt,null);assert.equal(bridge.source(scope),null)
+})
+
+test('verified counter updates retain real changes even when counts fall before a tick, without replaying the other lane',async()=>{
+ const scope={tag:'0123456789abcdef',generation:1},bridge=createBrowserNotificationHandoff({accountTag:scope.tag,generation:scope.generation})
+ const f=receiverFixture({onReceiveState:bridge.observe}),r=f.receiver
+ const dmBody=n=>({code:0,data:{follow_unread:n,unfollow_unread:0,dustbin_unread:0}})
+ const socialBody=(reply,at)=>({code:0,data:{reply,at,like:0}})
+ const read=async(id,url,body)=>{request(r,id,url);f.answer(f.calls.length-1,body);await flush()}
+ const socket=id=>{r.event('Network.webSocketCreated',{requestId:id,url:'wss://broadcast.chat.bilibili.com/sub'});r.event('Network.webSocketHandshakeResponseReceived',{requestId:id,response:{status:101}});r.event('Network.webSocketFrameReceived',{requestId:id,response:{opcode:2,payloadData:'DO_NOT_LOG'}})}
+ try{
+  await read('nav',nav,{code:0,data:{mid:12345,isLogin:true}});socket('one')
+  await read('dm-base',dm,dmBody(0));await read('social-base',social,socialBody(0,0))
+  const baseline=bridge.source(scope);assert.equal(baseline.hints,null);assert.equal(baseline.acknowledge(),true)
+  await read('dm-up',dm,dmBody(1));const old=bridge.source(scope);assert.equal(old.social.snapshot,null);assert.deepEqual(old.hints,{dm:true})
+  await read('dm-down',dm,dmBody(0));assert.equal(old.acknowledge(),false)
+  await read('social-up',social,socialBody(1,1));await read('social-down',social,socialBody(0,0))
+  const receipt=bridge.source(scope);assert.equal(receipt.dm.snapshot.followUnread,0);assert.equal(receipt.social.snapshot.replyCount,0);assert.deepEqual(receipt.hints,{dm:true,replies:true,mentions:true});assert.equal(receipt.acknowledge(),true)
+  r.event('Network.webSocketFrameReceived',{requestId:'one',response:{opcode:2,payloadData:'DO_NOT_LOG'}})
+  assert.equal(bridge.source(scope).hints,null);assert.equal(bridge.source(scope).dm.snapshot,null);assert.equal(bridge.source(scope).social.snapshot,null)
+  await read('social-only',social,socialBody(0,0));assert.equal(bridge.source(scope).dm.snapshot,null);assert.equal(bridge.source(scope).hints,null)
+  r.event('Network.webSocketClosed',{requestId:'one'});assert.equal(bridge.source(scope).social.snapshot,null);assert.equal(bridge.source(scope).dm.mode,'http')
+  socket('two');await read('new-dm',dm,dmBody(0));await read('new-social',social,socialBody(0,0));assert.equal(bridge.source(scope).hints,null);assert.equal(bridge.source(scope).catchUp,true)
+ }finally{r.close();bridge.close()}
+})
+
+test('unexpected child exit cancels a pending CDP startup command without waiting for timeout or issuing another command',{timeout:3000},async()=>{
+ const root=mkdtempSync(join(tmpdir(),'dafeiyu-child-exit-')),profile=join(root,'profile'),controller=new AbortController(),rows=[],commands=[]
+ try{
+  acquireProfile(profile,{allowCreate:true})()
+  const code=await runManagedBrowser({browser:'/fixture/chromium',profile,headless:true,expectedUid:'12345',input:null,signal:controller.signal,emit:r=>rows.push(r),spawnImpl:()=>{
+   const child=new EventEmitter(),to=new PassThrough(),from=new PassThrough();child.stdio=[null,null,null,to,from];child.kill=()=>assert.fail('already exited')
+   to.on('data',chunk=>{commands.push(JSON.parse(chunk.toString().split('\0')[0]).method);setImmediate(()=>child.emit('close',1))})
+   return child
+  }})
+  assert.equal(code,1);assert.deepEqual(commands,['Target.getTargets']);assert.equal(rows.at(-1).reason,'browser-exited');assert.equal(existsSync(join(profile,'.dafeiyu-receive.lock')),false)
+ }finally{rmSync(root,{recursive:true,force:true})}
+})
+
+test('real missing browser executable preserves launch failure and releases the dedicated profile',{timeout:3000},async()=>{
+ const root=mkdtempSync(join(tmpdir(),'dafeiyu-missing-browser-')),profile=join(root,'profile'),controller=new AbortController(),rows=[]
+ try{
+  acquireProfile(profile,{allowCreate:true})()
+  const code=await runManagedBrowser({browser:join(root,'nonexistent-browser'),profile,headless:true,expectedUid:'12345',input:null,signal:controller.signal,emit:r=>rows.push(r)})
+  assert.equal(code,1);assert.equal(rows.at(-1).reason,'browser-launch-failed');assert.equal(existsSync(join(profile,'.dafeiyu-receive.lock')),false)
+ }finally{rmSync(root,{recursive:true,force:true})}
+})
+
+test('child exit while waiting for restored document reset releases the profile without waiting for navigation timeout',{timeout:3000},async()=>{
+ const root=mkdtempSync(join(tmpdir(),'dafeiyu-reset-exit-')),profile=join(root,'profile'),controller=new AbortController(),rows=[],commands=[]
+ try{
+  acquireProfile(profile,{allowCreate:true})()
+  const code=await runManagedBrowser({browser:'/fixture/chromium',profile,headless:true,expectedUid:'12345',input:null,signal:controller.signal,emit:r=>rows.push(r),spawnImpl:()=>{
+   const child=new EventEmitter(),to=new PassThrough(),from=new PassThrough();child.stdio=[null,null,null,to,from];child.kill=()=>assert.fail('already exited')
+   to.on('data',chunk=>{const c=JSON.parse(chunk.toString().split('\0')[0]);commands.push(c.method)
+    const result=c.method==='Target.getTargets'?{targetInfos:[{type:'page',url:doc,targetId:'p'}]}:c.method==='Target.attachToTarget'?{sessionId:'s'}:{}
+    from.write(JSON.stringify({id:c.id,result})+'\0')
+    if(c.method==='Page.navigate'){assert.equal(c.params.url,'about:blank');setImmediate(()=>child.emit('close',1))}
+   });return child
+  }})
+  assert.equal(code,1);assert.deepEqual(commands,['Target.getTargets','Target.attachToTarget','Page.enable','Page.navigate']);assert.equal(rows.at(-1).reason,'browser-exited');assert.equal(existsSync(join(profile,'.dafeiyu-receive.lock')),false)
+ }finally{rmSync(root,{recursive:true,force:true})}
+})
+
+test('abrupt exit of a receiving browser revokes the handoff and pending receipt before profile release',{timeout:3000},async()=>{
+ const root=mkdtempSync(join(tmpdir(),'dafeiyu-live-exit-')),profile=join(root,'profile'),controller=new AbortController(),rows=[]
+ const scope={tag:'host-test',generation:1},bridge=createBrowserNotificationHandoff({accountTag:scope.tag,generation:scope.generation});let receipt,child
+ try{
+  acquireProfile(profile,{allowCreate:true})()
+  const code=await runManagedBrowser({browser:'/fixture/chromium',profile,headless:true,expectedUid:'12345',input:null,signal:controller.signal,emit:r=>rows.push(r),onReceiveState:state=>{
+   bridge.observe(state);const source=bridge.source(scope)
+   if(source?.dm.mode==='push'&&!receipt){receipt=source;setImmediate(()=>{child.emit('close',1);assert.equal(bridge.source(scope).dm.mode,'http');assert.equal(receipt.acknowledge(),false)})}
+  },spawnImpl:()=>{
+   child=new EventEmitter();const to=new PassThrough(),from=new PassThrough();child.stdio=[null,null,null,to,from];child.kill=()=>assert.fail('already exited')
+   const send=o=>from.write(JSON.stringify(o)+'\0'),event=(method,params)=>send({sessionId:'s',method,params})
+   to.on('data',chunk=>{const c=JSON.parse(chunk.toString().split('\0')[0]);const result=c.method==='Target.getTargets'?{targetInfos:[{type:'page',url:'about:blank',targetId:'p'}]}:c.method==='Target.attachToTarget'?{sessionId:'s'}:c.method==='Network.getResponseBody'?{body:JSON.stringify(c.params.requestId==='nav'?{code:0,data:{mid:12345,isLogin:true}}:c.params.requestId==='dm'?{code:0,data:{follow_unread:1,unfollow_unread:0,dustbin_unread:0}}:{code:0,data:{reply:0,at:0,like:0}})}:{}
+    send({id:c.id,result});if(c.method==='Page.navigate')setImmediate(()=>{commit({event});request({event},'nav',nav);setImmediate(()=>{event('Network.webSocketCreated',{requestId:'ws',url:'wss://broadcast.chat.bilibili.com:7826/sub'});event('Network.webSocketHandshakeResponseReceived',{requestId:'ws',response:{status:101}});event('Network.webSocketFrameReceived',{requestId:'ws',response:{opcode:2,payloadData:'DO_NOT_LOG'}});request({event},'dm',dm);request({event},'social',social)})})
+   });return child
+  }})
+  assert.ok(receipt);assert.equal(code,1);assert.equal(rows.at(-1).reason,'browser-exited');assert.equal(bridge.status().connection,'not-observed');assert.equal(existsSync(join(profile,'.dafeiyu-receive.lock')),false)
+ }finally{bridge.close();rmSync(root,{recursive:true,force:true})}
+})
+
+// A reconnect starts a fresh observation baseline, not a new notification.
+test('reconnect and identity revalidation reset the isolated counter baseline and discard late body replies',async()=>{
+ const states=[],f=receiverFixture({onReceiveState:s=>states.push(s)}),r=f.receiver
+ const connect=id=>{r.event('Network.webSocketCreated',{requestId:id,url:'wss://broadcast.chat.bilibili.com:7826/sub'});r.event('Network.webSocketHandshakeResponseReceived',{requestId:id,response:{status:101}});r.event('Network.webSocketFrameReceived',{requestId:id,response:{opcode:2,payloadData:'DO_NOT_LOG'}})}
+ const identity={code:0,data:{mid:12345,isLogin:true}},dmBody=n=>({code:0,data:{follow_unread:n,unfollow_unread:0,dustbin_unread:0}}),socialBody=n=>({code:0,data:{reply:n,at:0,recv_reply:n}})
+ const answer=async(id,url,body)=>{request(r,id,url);f.answer(f.calls.length-1,body);await flush()}
+ try{
+  await answer('nav',nav,identity);connect('old');await answer('dm-1',dm,dmBody(1));await answer('social-1',social,socialBody(1))
+  request(r,'late',dm);const late=f.calls.length-1
+  r.event('Network.webSocketClosed',{requestId:'old'});assert.equal(r.status().receiveLedger.dm.snapshot,null);assert.equal(r.status().receiveLedger.social.snapshot,null)
+  connect('new');f.answer(late,dmBody(99));await flush();assert.equal(states.at(-1).snapshot.dm,null)
+  await answer('dm-2',dm,dmBody(4));await answer('social-2',social,socialBody(5));assert.deepEqual(states.at(-1).changeRevisions,{dm:0,replies:0,mentions:0})
+  await answer('dm-3',dm,dmBody(6));assert.ok(states.at(-1).changeRevisions.dm>0)
+  request(r,'revalidate',nav);assert.equal(r.status().receiveLedger.dm.snapshot,null);f.answer(f.calls.length-1,identity);await flush()
+  await answer('dm-4',dm,dmBody(8));assert.equal(states.at(-1).changeRevisions.dm,0);assert.equal(f.stops.length,0)
+ }finally{r.close()}
 })

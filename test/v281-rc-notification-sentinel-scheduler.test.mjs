@@ -1,11 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync,writeFileSync,unlinkSync,utimesSync} from 'node:fs'
+import {mkdtempSync,rmSync,writeFileSync,unlinkSync,utimesSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createInteractionScheduler} from '../lib/interaction-scheduler.mjs'
 import {createBrowserNotificationHandoff} from '../lib/browser-notification-handoff.mjs'
 import {createNotificationLifecycle} from '../lib/notification-receive-lifecycle.mjs'
+import {createManagedReceiver} from '../tools/dev13-managed-browser-receive.mjs'
 
 const minute=60_000
 const dmCounts=(followUnread=0)=>({followUnread,unfollowUnread:0,dustbinUnread:0,unfollowPushUnread:0,dustbinPushUnread:0,bizFollowUnread:0,bizUnfollowUnread:0,customUnread:0})
@@ -407,4 +408,39 @@ test('dev13 first push connection and reconnect perform one coalesced HTTP catch
   life.acceptHint(lease,'dm');await f.scheduler.tick();assert.equal(reads('dm-unread'),2);assert.equal(f.dmCalls.length,3)
   life.disconnect(lease);lease=life.begin();life.ready(lease,{requestCatchUp:true});life.deny();f.advance(5*minute);await f.scheduler.tick();assert.equal(reads('dm-unread'),2);assert.equal(reads('social-unread'),2)
  }finally{await f.scheduler.closeAndWait();life.close();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+
+test('managed receiver to original scheduler: independent freshness, transient counter increase and retained ledger receipt',async()=>{
+ const scope={tag:'0123456789abcdef',generation:0},handoff=createBrowserNotificationHandoff({accountTag:scope.tag,generation:scope.generation})
+ const f=fixture({notificationSource:handoff.source}),doc='https://message.bilibili.com/',nav='https://api.bilibili.com/x/web-interface/nav',dm='https://api.vc.bilibili.com/session_svr/v1/session_svr/single_unread',social='https://api.vc.bilibili.com/x/im/web/msgfeed/unread'
+ const bodies=new Map(),r=createManagedReceiver({expectedUid:'12345',call:async(_method,{requestId})=>({body:JSON.stringify(bodies.get(requestId))}),emit:()=>{},stop:()=>{},onReceiveState:handoff.observe})
+ const read=async(id,url,body)=>{
+  bodies.set(id,body);r.event('Network.requestWillBeSent',{requestId:id,frameId:'main',loaderId:'current',documentURL:doc,request:{url,method:'GET'}})
+  r.event('Network.responseReceived',{requestId:id,response:{url,status:200}});r.event('Network.loadingFinished',{requestId:id});await new Promise(resolve=>setImmediate(resolve))
+ }
+ const state=()=>JSON.parse(readFileSync(join(f.dir,'bili-notification-sentinels-'+scope.tag+'.json'),'utf8'))
+ const dmBody=n=>({code:0,data:{follow_unread:n,unfollow_unread:0,dustbin_unread:0}})
+ const socialBody=n=>({code:0,data:{reply:n,at:0,like:0}})
+ try{
+  r.event('Page.frameNavigated',{frame:{id:'main',loaderId:'current',url:doc}})
+  await read('nav',nav,{code:0,data:{mid:12345,isLogin:true}})
+  r.event('Network.webSocketCreated',{requestId:'ws',url:'wss://broadcast.chat.bilibili.com/sub'});r.event('Network.webSocketHandshakeResponseReceived',{requestId:'ws',response:{status:101}});r.event('Network.webSocketFrameReceived',{requestId:'ws',response:{opcode:2}})
+  f.budget.record('dm-unread');await read('dm0',dm,dmBody(0));f.budget.record('social-unread');await read('social0',social,socialBody(0))
+  f.scheduler.start();await wait();const initial=state();assert.equal(f.dmCalls.length,1);assert.equal(f.commentCalls.length,1)
+  // These are synthetic counter-delivery events, not budget admission.
+  // The real admission + scheduler integration is in dev13-browser-read-admission.
+  f.advance(minute);await read('dm1',dm,dmBody(1));await read('dm2',dm,dmBody(0));await f.scheduler.tick()
+  const after=state();assert.equal(after.dm.snapshot.followUnread,0);assert.equal(after.dm.pending,true);assert.ok(after.dm.lastCheckedAt>initial.dm.lastCheckedAt);assert.equal(after.social.lastCheckedAt,initial.social.lastCheckedAt)
+  assert.equal(f.dmCalls.length,1);assert.equal(f.commentCalls.length,1)
+  // A genuine social counter change must survive a busy original ledger and
+  // a subsequent decrease; the acknowledged count alone would miss it.
+  const lock=join(f.dir,'bili-notification-sentinels-'+scope.tag+'.json.lock')
+  writeFileSync(lock,'busy');utimesSync(lock,1800000060,1800000060)
+  await read('social1',social,socialBody(1));await read('social2',social,socialBody(0));await f.scheduler.tick();assert.deepEqual(handoff.source(scope).hints,{replies:true})
+  unlinkSync(lock);await f.scheduler.tick();assert.deepEqual(f.commentCalls.at(-1),{notifications:true,mentions:false,top:false});assert.equal(f.commentCalls.length,2)
+  assert.equal(state().dm.lastCheckedAt,after.dm.lastCheckedAt);assert.equal(handoff.source(scope).hints,null)
+  await f.scheduler.tick();assert.equal(f.commentCalls.length,2)
+  assert.equal(f.budget.status().byKind.find(x=>x.kind==='dm-unread').hour,1);assert.equal(f.budget.status().byKind.find(x=>x.kind==='social-unread').hour,1)
+ }finally{r.close();handoff.close();await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
 })

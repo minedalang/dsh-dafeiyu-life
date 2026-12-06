@@ -7694,21 +7694,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   const installLogFile = join(stateDir, 'install.log')
   const appendInstall = (s) => { appendRuntimeLog(stateDir,'install.log',s) }
 
-  let uvOk = null
-  const haveUv = async () => {
-    if (uvOk) return true
-    const ok = await new Promise((resolve) => {
-      try {
-        const c = spawn('uv', ['--version'], { windowsHide: true, stdio: 'ignore' })
-        c.on('exit', (code) => resolve(code === 0))
-        c.on('error', () => resolve(false))
-      } catch { resolve(false) }
-    })
-    // ⭐ 只缓存"有"：把"没有"也缓存住的话，这一轮里刚下好的 uv（或用户刚装上的）会被一直当成没有，
-    //    非重启 dsh 不可 ✗（调用点只有装依赖那两处，多探一次几毫秒）
-    if (ok) uvOk = true
-    return ok
-  }
+  // Installation requests are infrequent; do not retain a stale positive result.
+  const haveUv = () => probeCmd('uv')
 
   /** 探一下某个命令在不在（用于"这台机器有没有 python"）—— 陌生人第一条坎就卡在这儿 */
   const probeCmd = (cmd) => new Promise((resolve) => {
@@ -9611,15 +9598,26 @@ logger:{warn:m=>log('社交意图：'+m)}
     }
   }
 
-  /** 找 uv：系统里的 → 插件家里下好的 → 自己下一份（给"两样都没有"的人）；主/转写两套安装共用 */
-  const resolveUv = async () => {
-    const bundled = join(stateDir, 'bin', process.platform === 'win32' ? 'uv.exe' : 'uv')
-    if (await haveUv()) return 'uv'
-    if (existsSync(bundled)) return bundled
-    appendInstall('这台机器上没有 uv —— 我下一份放进插件家目录（单文件、免管理员、约 15MB，只需要一次）…\n')
-    const got = await ensureUv({ dir: join(stateDir, 'bin'), log: appendInstall })
-    if (got) appendInstall('uv 已就位：' + got + '\n')
-    return got
+  /** 找 uv：系统里的 → 插件家里下好的 → 自己下一份；主/转写/修复共用同一次准备。 */
+  let uvResolveFlight=null
+  const resolveUv = () => {
+    if(uvResolveFlight)return uvResolveFlight
+    uvResolveFlight=(async()=>{
+      const bundled = join(stateDir, 'bin', process.platform === 'win32' ? 'uv.exe' : 'uv')
+      if (await haveUv()) return 'uv'
+      if (existsSync(bundled)) {
+        // Match the original downloaded-binary execution check on subsequent uses.
+        // Keep an unusable file for diagnosis; never report it as a working tool.
+        if(await probeCmd(bundled))return bundled
+        appendInstall('已有 uv 文件无法运行；保留原文件供检查，尝试原有 Python 安装路径。\n')
+        return null
+      }
+      appendInstall('这台机器上没有 uv —— 我下一份放进插件家目录（单文件、免管理员、约 15MB，只需要一次）…\n')
+      const got = await ensureUv({ dir: join(stateDir, 'bin'), log: appendInstall })
+      if (got) appendInstall('uv 已就位：' + got + '\n')
+      return got
+    })().finally(()=>{uvResolveFlight=null})
+    return uvResolveFlight
   }
 
   /** 跟 spawnLogged 一样，但可以写进别的日志、带环境变量和可选无进展/总时限。 */
@@ -9812,6 +9810,10 @@ logger:{warn:m=>log('社交意图：'+m)}
         const mirror = process.env.BILI_DUTY_PIP_MIRROR || 'https://pypi.tuna.tsinghua.edu.cn/simple'
         const venvPy = venvPython()
         const py = String(cfg.pythonPath || 'python')
+        const explicitlyRequested=String(process.env.BILI_DUTY_VENV_PYTHON||'').trim()
+        // A version selector is not an executable path.
+        const requestedVersion=/^3\.(10|11|12|13)(?:\.\d+)?$/.test(explicitlyRequested)?explicitlyRequested:''
+        const explicitPath=explicitlyRequested&&!requestedVersion?explicitlyRequested:''
         const repairBackup={path:'',done:false,creating:false}
         const restoreIfFailed=()=>{
           if((!repairBackup.path&&!repairBackup.creating)||repairBackup.done)return
@@ -9827,9 +9829,9 @@ logger:{warn:m=>log('社交意图：'+m)}
         }
         rollbackRepair=restoreIfFailed
 
-          const uvCmd = await resolveUv()   // ⭐ 系统里的 → 家里下好的 → 自己下一份
-        if (process.platform!=='win32' && !existsSync(venvPy) && !uvCmd && !(await probeCmd(py))) {
-          const msg = '这台机器上没有 uv，也没有可用的 python（试过 "' + py + '"），而且我自动下 uv 也没成功'
+        const uvCmd = await resolveUv()   // ⭐ 系统里的 → 家里下好的 → 自己下一份
+        if (process.platform!=='win32' && !existsSync(venvPy) && !uvCmd && !(await probeCmd(explicitPath||py))) {
+          const msg = '这台机器上没有 uv，也没有可用的 python（试过 "' + (explicitPath||py) + '"），而且我自动下 uv 也没成功'
             + '（大概是网络到不了 GitHub / PyPI 镜像）。⇒ 请手动装 uv（单个 exe：https://docs.astral.sh/uv/）'
             + '或 Python 3.10+（安装时勾 Add to PATH），然后回来再点一次「装依赖」。'
           appendInstall(msg + '\n'); log(msg); installOutcome = 'failed'; installFailureHint = '未找到可用的 Python 或 uv，请查看安装日志'; installing = false; return
@@ -9855,18 +9857,13 @@ logger:{warn:m=>log('社交意图：'+m)}
           :existsSync(venvPy)
             ?probeVisionPython(venvPy,{home:stateDir,env:storagePyEnv(),requiresMcp:false})
             :{ok:false,reason:'missing_runtime'}
-        const explicitlyRequested=String(process.env.BILI_DUTY_VENV_PYTHON||'').trim()
-        // A version selector is not a path to an existing executable. A clean
-        // install may provision a pinned managed interpreter, then must probe
-        // that exact venv before installing any MCP packages or publishing it.
-        const requestedVersion=/^3\.(10|11|12|13)(?:\.\d+)?$/.test(explicitlyRequested)?explicitlyRequested:''
-        const explicitPath=explicitlyRequested&&!requestedVersion?explicitlyRequested:''
+        // A clean install must probe the selected base and actual venv before publishing it.
         const baseChoice=process.platform==='win32'&&!currentHealth.ok&&!requestedVersion
           ?selectVisionPython({preferred:explicitPath||cfg.pythonPath,configured:cfg.visionPythonPath,
               home:stateDir,workdir:process.cwd(),env:storagePyEnv(),requiresMcp:false})
           :null
         const explicitHealth=explicitPath&&!currentHealth.ok
-          ?probeVisionPython(explicitPath,{home:stateDir,env:storagePyEnv(),requiresMcp:false}):null
+          ?(process.platform==='win32'?probeVisionPython(explicitPath,{home:stateDir,env:storagePyEnv(),requiresMcp:false}):probePythonRuntime(explicitPath,{cwd:stateDir})):null
         if(explicitHealth&&!explicitHealth.ok){
           appendInstall('指定 Python 未通过普通权限检查：'+explicitHealth.reason+(explicitHealth.stage?' / '+explicitHealth.stage:'')+'；未采用其他解释器。\n')
           restoreIfFailed();installOutcome='failed';installFailureHint='指定 Python 未通过检查，请查看日志';return
@@ -9923,7 +9920,11 @@ logger:{warn:m=>log('社交意图：'+m)}
         const finalHealth=code===0&&process.platform==='win32'
           ?probeVisionPython(venvPy,{home:stateDir,env:storagePyEnv(),requiresMcp:true}):null
         if(finalHealth&&!finalHealth.ok)appendInstall('最终 Python 检查未通过：'+finalHealth.reason+(finalHealth.stage?' / '+finalHealth.stage:'')+'\n')
-        const installedHealthy=code===0 && (process.platform!=='win32'||finalHealth?.ok===true)
+        // Do not publish the candidate interpreter until the same readiness
+        // gate used by onboarding passes, including on Linux/Go.
+        mainPythonRuntimeProbe.clear()
+        const installedHealthy=code===0 && (process.platform!=='win32'||finalHealth?.ok===true) && venvReadyNow()
+        if(code===0&&!installedHealthy){appendInstall('依赖安装命令已结束，但实际运行环境未通过就绪检查；不更新 Python 路径。\n')}
         if (installedHealthy) {
           // ⚠️ 光写 config.json 不够：DSH 原生设置里那份旧值（"python"）会在 loadCfg 时压回来
           //    （已由 loadCfg 的 HOST_WINS_EXCLUDED 解决 ✓）；这里再把宿主的同步结果说清楚，
@@ -13937,6 +13938,20 @@ logger:{warn:m=>log('社交意图：'+m)}
       },
     }), 'bili-duty: /api/bili-duty 路由')
   } catch (e) { log(`HTTP 路由没挂上：${e?.message ?? e}`) }
+
+  // Official DSH settings presentation for our existing custom settings section.
+  // Go can surface its Web settings entry instead of only projecting Config.
+  // This is presentation metadata, not an owner or management authorization.
+  // Preserve the Config and the existing fallback on older hosts.
+  try {
+    if(typeof ctx.inject==='function'&&ctx.fiber)ctx.inject(['settings'],child=>{
+      if(typeof child.settings?.configure!=='function')return
+      child.effect(()=>{
+        try{return child.settings.configure({auto:false},ctx.fiber)}
+        catch{ctx.logger?.warn?.('[bili-duty] 宿主自有设置页声明暂不可用，保留原设置入口')}
+      },'bili-duty: 自有设置页呈现声明')
+    })
+  }catch{/* optional presentation API; business and existing Web entry stay available */}
 
   // Normal activation has registered the main business entrypoints and cleanup.
   // Reuse the bounded shutdown: release only our lease after registered work
