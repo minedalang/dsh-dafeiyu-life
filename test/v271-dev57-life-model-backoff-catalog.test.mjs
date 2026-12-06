@@ -116,3 +116,9 @@ test('unsupported reasoning and HTTP 400 are request errors without raw payload 
  }
  assert.notEqual(modelFailureEvidence(Error('input length 400')).category,'invalid-request');
 });
+
+ test('宿主模型已回应但验证凭证失败，不误归类为供应商故障',()=>{
+ for(const code of ['host-proof-service-unavailable','host-proof-source-changed','host-proof-service-unconfirmed','host-proof-save-failed']){
+  const report=modelTestFailure(Object.assign(Error('private credential/path'),{modelTestCode:code}));assert.equal(report.category,code);assert.match(report.error,/模型已经响应/);assert.doesNotMatch(JSON.stringify(report),/private credential|provider-unavailable/)
+ }
+})

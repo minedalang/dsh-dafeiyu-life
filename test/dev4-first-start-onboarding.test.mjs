@@ -314,7 +314,7 @@ test('真实宿主路由：无 B站凭证的记忆基座可写入及回忆，平
  try{
   const stateDir=join(home,'bili-duty');mkdirSync(stateDir,{recursive:true})
   writeFileSync(join(stateDir,SESSION_INTEGRATION_FILE),JSON.stringify({version:2,capabilities:{platform:false,autonomous:false,persona:false,automaticMemory:true,bridge:false},revision:1,pending:null}))
-  const ctx={get:k=>k==='llm'?llm:k==='dshHomePath'?(...xs)=>join(home,...xs):undefined,
+  const ctx={get:k=>k==='llm'?new Proxy(llm,{}):k==='dshHomePath'?(...xs)=>join(home,...xs):undefined,
     logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>f(),settings:{describe(){return []}}}
   apply(ctx,{mainSessionMemorySemanticEnabled:true,mainSessionMemoryModelProvider:'claude',mainSessionMemoryModelId:'claude-haiku-5-5'})
   const call=async(method,path,body,origin='http://127.0.0.1:8011')=>{
@@ -492,7 +492,7 @@ test('首次引导可选实时接收扫码，管理页展示证据而非二次�
 test('无 Headless profile 的宿主首次引导：真实文字验证绑定思考深度，保存与跨站保护',async()=>{
  const home=mkdtempSync(join(tmpdir(),'fish-host-firststart-'));const requests=[];let handler
  const llm={listProviders:()=>[{id:'deepseek-official'}],listModels:()=>[{id:'deepseek-flash',input:['text'],reasoningEfforts:{low:{},high:{}}}],async *stream(req){requests.push(req);yield {type:'text-delta',text:'DAFEIYU_MODEL_TEST_OK'};yield {type:'finish',reason:{kind:'stop'}}}}
- const ctx={get:k=>k==='llm'?llm:k==='dshHomePath'?(...p)=>join(home,...p):undefined,
+ const ctx={get:k=>k==='llm'?new Proxy(llm,{}):k==='dshHomePath'?(...p)=>join(home,...p):undefined,
    logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>f(),settings:{describe(){return []}}}
  const stateDir=join(home,'bili-duty')
  try{
@@ -507,6 +507,7 @@ test('无 Headless profile 的宿主首次引导：真实文字验证绑定思�
   assert.equal((await call('GET','onboarding/status')).json().hostModelVerified,false)
   const verified=await call('POST','headless-model/verify',{...route,reasoningEffort:'high'});assert.equal(verified.status,200,JSON.stringify(verified.json()));assert.equal(requests[1].reasoningEffort,'high');assert.deepEqual(requests[1].tools,[])
   const initialSave=await call('POST','config',{pluginDefaultModelProvider:route.provider,pluginDefaultModelId:route.model,pluginDefaultModelReasoningEffort:'high'});assert.equal(initialSave.status,200,JSON.stringify(initialSave.json()));
+  const configured=(await call('GET','config')).json();assert.deepEqual(configured.hostTaskRoutes.interaction,{...route,reasoningEffort:'high'});
   const setup=(await call('GET','onboarding/status')).json();assert.equal(setup.hostModelVerified,true);assert.equal(setup.modelVerificationKind,'host');assert.equal(setup.requiredReady,false,'真实 B站验证仍必需')
   assert.equal((await call('POST','config',{pluginDefaultModelReasoningEffort:'low'})).status,400)
   assert.equal((await call('POST','headless-model/verify',{...route,reasoningEffort:'low'})).status,200)
@@ -515,6 +516,16 @@ test('无 Headless profile 的宿主首次引导：真实文字验证绑定思�
   assert.equal((await call('POST','headless-model/sync',{profile:'desktop',selected:[route.provider]})).status,400)
   assert.equal(existsSync(join(home,'profiles','headless')),false);assert.equal(existsSync(join(stateDir,'headless-model-verified.json')),false)
   const receipts=JSON.parse(readFileSync(join(stateDir,'host-model-verified-v1.json'),'utf8')).verified;assert.deepEqual(receipts.map(x=>x.reasoningEffort),['','high','low']);assert.ok(receipts.every(x=>x.fingerprint&&!x.prompt&&!x.answer))
+  // Complete only the isolated fixture's onboarding; no platform request or
+  // automatic Life activity is needed to exercise the actual daily test API.
+  const credential=JSON.stringify({dedeuserid:'10001',sessdata:'fixture-only',bili_jct:'fixture-only'});writeFileSync(join(stateDir,'bili_credential.json'),credential);
+  writeFileSync(join(stateDir,'first-start-v1.json'),JSON.stringify({version:1,completed:true,modelVerificationKind:'host',completedGuideRevision:6,biliCredentialHash:createHash('sha256').update(credential).digest('hex')}));
+  assert.equal((await call('POST','config',{interactionReasoningEffort:'low',behaviorDecisionReasoningEffort:'high'})).status,200);
+  const daily=(await call('GET','config')).json().hostTaskRoutes;assert.deepEqual(daily.interaction,{...route,reasoningEffort:'low'});assert.deepEqual(daily.behaviorDecision,{...route,reasoningEffort:'high'});
+  for(const [task,effort] of [['interaction','low'],['behaviorDecision','high']]){
+   const before=requests.length;const result=(await call('POST','model-test',{task})).json();assert.equal(result.ok,true,JSON.stringify(result));assert.equal(result.reasoningEffort,effort);assert.equal(requests.length,before+1);assert.equal(requests.at(-1).reasoningEffort,effort);assert.deepEqual(requests.at(-1).tools,[]);
+  }
+  const status=(await call('GET','headless-model/status')).json();assert.deepEqual(new Set(status.verifiedRoutes.map(x=>x.reasoningEffort)),new Set(['','low','high']));
  }finally{rmSync(home,{recursive:true,force:true})}
 })
 

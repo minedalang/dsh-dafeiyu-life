@@ -101,8 +101,11 @@ test('宿主验证凭证独立于 Headless、精确档位、重启回读及来�
   mkdirSync(join(home,'profiles','headless'),{recursive:true});writeFileSync(join(home,'profiles','headless','cordis.patch.yml'),'unrelated');assert.equal(create().has(route),true)
   await assert.rejects(proof.verify(route,async()=>{writeFileSync(source,config('https://changed.invalid'))}),/发生变化/);assert.equal(create().has(route),false)
   await proof.verify(route,async()=>{});assert.equal(create().has(route),true)
-  await assert.rejects(proof.verify(route,async()=>{host={stream(){}}}),/发生变化/)
-  host=null;assert.equal(create().has(route),false)
+  // The persisted receipt's identity is the known source, not a transient
+  // JS wrapper. A new wrapper (even across process restarts) must not fail.
+  await proof.verify(route,async()=>{host={stream(){}}});assert.equal(create().has(route),true)
+  await assert.rejects(proof.verify(route,async()=>{host=null}),e=>e.modelTestCode==='host-proof-service-unavailable')
+  assert.equal(create().has(route),false)
  }finally{rmSync(home,{recursive:true,force:true})}
 })
 
@@ -112,4 +115,29 @@ test('来源配置不可读时允许真实宿主验证，但不冒充跨重启�
  const dir=mkdtempSync(join(tmpdir(),'host-opaque-'));let host={stream(){}},fingerprint='';const route={provider:'native',model:'text'}
  const create=()=>createHostModelVerification({stateDir:dir,getHost:()=>host,fingerprint:()=>fingerprint})
  try{const proof=create();const result=await proof.verify(route,async()=>{});assert.equal(result.proofScope,'current-service');assert.equal(proof.has(route),true);assert.equal(create().has(route),false);assert.equal(existsSync(join(dir,'host-model-verified-v1.json')),false);fingerprint='known-source';assert.equal(proof.has(route),false);await proof.verify(route,async()=>{});assert.equal(create().has(route),true)}finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+ test('同一宿主服务的不同代理引用不应使真实连接证明失效；多个档位可同时验证',async()=>{
+ const {createHostModelVerification}=await import('../lib/host-model-verification.mjs')
+ const {mkdtempSync,rmSync,readFileSync}=await import('node:fs');const {tmpdir}=await import('node:os');const {join}=await import('node:path')
+ const dir=mkdtempSync(join(tmpdir(),'host-proxy-proof-'));const llm=mockLlm();let fingerprint='unchanged-source'
+ const create=()=>createHostModelVerification({stateDir:dir,getHost:()=>new Proxy(llm,{}),fingerprint:()=>fingerprint})
+ const route={provider:'gpt',model:'text'};const proof=create()
+ try{
+  for(const reasoningEffort of ['low','high','']){
+   const actual={...route,reasoningEffort};await proof.verify(actual,async(host,resolved)=>{assert.equal(await runHostModelText({llm:host,custom:resolved,prompt:'test'}),'已完成')})
+  }
+  assert.equal(llm.requests.length,3);assert.deepEqual(create().list().map(x=>x.reasoningEffort),['low','high',''])
+  assert.ok(['low','high',''].every(reasoningEffort=>create().has({...route,reasoningEffort})))
+  assert.equal(create().has({...route,reasoningEffort:'max'}),false)
+  await assert.rejects(proof.verify(route,async()=>{fingerprint='changed-source'}),e=>e.modelTestCode==='host-proof-source-changed')
+  assert.equal(create().list().length,0)
+  assert.doesNotMatch(readFileSync(join(dir,'host-model-verified-v1.json'),'utf8'),/已完成/)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+ test('不透明模型来源仍不把失去服务身份的结果持久化',async()=>{
+ const {createHostModelVerification}=await import('../lib/host-model-verification.mjs')
+ const {mkdtempSync,rmSync,existsSync}=await import('node:fs');const {tmpdir}=await import('node:os');const {join}=await import('node:path')
+ const dir=mkdtempSync(join(tmpdir(),'host-opaque-proxy-'));let host={stream(){}}
+ try{const proof=createHostModelVerification({stateDir:dir,getHost:()=>host,fingerprint:()=>''});await assert.rejects(proof.verify({provider:'p',model:'m'},async()=>{host={stream(){}}}),e=>e.modelTestCode==='host-proof-service-unconfirmed');assert.equal(proof.list().length,0);assert.equal(existsSync(join(dir,'host-model-verified-v1.json')),false)}finally{rmSync(dir,{recursive:true,force:true})}
 })

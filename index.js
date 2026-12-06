@@ -5983,11 +5983,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // does not offer ctx.llm; it is never used to evade an unavailable adapter.
   const hostModel = () => hostLlmService(ctx)
   const hostSelection = () => ctx.get('agentDefaultModel')?.currentSelection?.() ?? null
-  const hostText = (llm, prompt, custom, maxChars, timeoutMs, {cancelOnPause=false,standalone=false}={}) => {
+  const hostText = (llm, prompt, custom, maxChars, timeoutMs, {cancelOnPause=false,standalone=false,resolvedRoute=false}={}) => {
     if(!standalone&&!platformReady())throw Error(platformMessage())
     if(cancelOnPause&&cfg.masterEnabled!==true)throw Error('大肥鱼已暂停，不启动后台模型调用')
     const invoke=signal=>runHostModelText({
-      llm, prompt, selection:hostSelection(), custom:withDefaultModelEffort(cfg,custom), maxChars, timeoutMs, signal,
+      llm, prompt, selection:resolvedRoute?{}:hostSelection(), custom:resolvedRoute?custom:withDefaultModelEffort(cfg,custom), maxChars, timeoutMs, signal,
     })
     return instanceWork.run(()=>cancelOnPause?pauseableHostModels.run(invoke):invoke(),'宿主模型调用')
   }
@@ -6050,12 +6050,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         const custom=task==='vision'?resolveVisionModelRoute(cfg,hostSelection()||{}):configuredTaskModelRoute(cfg,task)
         const route=resolveHostModelRoute(hostSelection(),withDefaultModelEffort(cfg,custom))
         await hostVerification.verify(route,async(llm,actual)=>{
-          const answer=await hostText(llm,'这是一个只读模型连接自检。不要调用任何工具，不要讲解，只回复：DAFEIYU_MODEL_TEST_OK',actual,500,45_000,{standalone:task==='memory'&&localMemoryReady()&&!platformReady()})
+          const answer=await hostText(llm,'这是一个只读模型连接自检。不要调用任何工具，不要讲解，只回复：DAFEIYU_MODEL_TEST_OK',actual,500,45_000,{standalone:task==='memory'&&localMemoryReady()&&!platformReady(),resolvedRoute:true})
           if(!answer.includes('DAFEIYU_MODEL_TEST_OK'))throw Error('模型已响应，但没有返回预期连接标记')
         })
         if(task==='memory'){
           refreshCfg()
-          if(native!==hostModel()||JSON.stringify(route)!==JSON.stringify(currentHostMemoryRoute()))throw Error('记忆模型配置在验证期间发生变化，请重新测试')
+          if(!hostModel()||JSON.stringify(route)!==JSON.stringify(currentHostMemoryRoute()))throw Object.assign(Error('记忆模型配置在验证期间发生变化，请重新测试'),{modelTestCode:'host-proof-source-changed'})
         }
         return {ok:true,task,routeKind:'host',provider:route.provider,model:route.model,elapsedMs:Date.now()-started,checkedAt:new Date().toISOString(),reasoningEffort:route.reasoningEffort||'',
           note:task==='vision'?'已通过 DSH 宿主远程视觉路由验证文字连接；图片理解仍需原图验收':'已通过 DSH 当前宿主注册的 Provider 实际调用；未挂载任何工具'}
@@ -13419,7 +13419,13 @@ logger:{warn:m=>log('社交意图：'+m)}
     }
 
     if (req.method === 'GET' && path === '/api/bili-duty/config') {
-      return sendJson(res, 200, { ok: true, config: cfg, memoryProfiles:quickMemoryState(cfg).profiles, recommendedSettings:RECOMMENDED_EXPERIENCE_SETTINGS, windows: readPeakWindows(cfg.peakWindows), home: stateDir })
+      // The readiness overview must deduplicate exact saved host routes, not
+      // just provider/model or unsaved browser controls. Only public route IDs
+      // and the resolved effort are returned, never model credentials.
+      const hostTaskRoutes=hostModel()?Object.fromEntries(MODEL_TASKS.filter(task=>task!=='ownerDmAgent').map(task=>{
+        try{return [task,hostTaskRoute(task)]}catch{return [task,null]}
+      })):null
+      return sendJson(res, 200, { ok: true, config: cfg, hostTaskRoutes, memoryProfiles:quickMemoryState(cfg).profiles, recommendedSettings:RECOMMENDED_EXPERIENCE_SETTINGS, windows: readPeakWindows(cfg.peakWindows), home: stateDir })
     }
 
     if (req.method === 'POST' && path === '/api/bili-duty/config') {
