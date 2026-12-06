@@ -74,3 +74,9 @@ test('management UI and host API show only account-scoped host call coverage',()
   assert.match(js,/视频 Headless 内部模型次数不包含/)
   assert.match(html,/id="models-invocation-recent"/)
 })
+
+test('request validation failure retains known route and safe failure kind',t=>{
+ const {journal}=create(t);
+ journal.record({scene:'interaction',provider:'deepseek-official',model:'deepseek-flash',error:Error('does not support reasoning effort "medium" secret-token')});
+ const row=journal.recent()[0];assert.equal(row.errorKind,'invalid-request');assert.equal(row.provider,'deepseek-official');assert.equal(row.model,'deepseek-flash');assert.doesNotMatch(JSON.stringify(row),/secret-token/);
+});
