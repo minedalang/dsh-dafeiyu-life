@@ -14,6 +14,28 @@
 
 DSH GO 有远程连接和手机内置 Ubuntu/Node.js 本机运行两种方式。远程连接同一宿主的已绑定 Session 时，理论上可使用相同工具，不需要手机直接登录 B站；手机本机模式须单独验证宿主工具及轮次事件、Python 与本地模型依赖。现有 Android WebView 管理中心有只读限制，未适配 DSH GO 原生插件面板；不因新增工具解除任何管理权限。实际工具注册、正文回执和移动界面均待真机确认。
 
+### Go 本机安装兼容性审计（dev.13，待实机）
+
+维护者提供的 2.8.5 Go 本机安装截图表明：原生设置直接投影 Config，管理中心需绕经插件详情/网页界面；Android UA 被原管理脚本直接判作查看模式。当前 dev.13 在正常宿主激活后通过可选的 `settings.configure({auto:false}, ctx.fiber)` 声明既有自有设置页，旧 Settings 无此 API 时保留原入口；不变更 Config、账号、写入门禁或路由。依据 [DSH Settings 公开说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/settings/settings/README.zh.md) 和 [Go 原生配置说明](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/plugins/native-for-free.md)，支持该接口的 Go 应在原生设置页首展示网页版设置入口，仍可能展示原生字段；实际 App 版本、入口导航及桌面回归待实机。未来可考虑 Go 原生面板，但不能删减原 Config 或建立第二套配置。当前 Android 查看模式尚未解除：必须以可信 Host 管理能力、实际本机/远程通道及现有同源/owner/敏感操作门禁设计替代判定，不可信 UA、URL 或回环地址单独不能授权写入。此权限规则变更须维护者批准；若宿主不能区分，保留原行为。
+
+| 能力 | 已确认代码现状 | Go 本机尚待验证 |
+|---|---|---|
+| 文字模型 | 复用 DSH/Headless 配置及真实验证 | Go 模型 Provider、同步、子进程及真实调用 |
+| Python 主依赖 | 非 Windows 走已有 Python/uv/venv 路径 | Go Ubuntu 中 uv/Python、依赖轮子、虚拟环境和实际 MCP 启动 |
+| 记忆向量 | 已有固定 Linux ARM64 llama.cpp CPU 运行时及原模型校验 | 动态库、CPU 推理、内存、索引一致性 |
+| 本地视觉 | Linux ARM64 CPU/Vulkan 运行时目录已存在；Ollama 查找 Linux 路径，Windows 专用视觉修复不可直接复用 | 实际 GPU/CPU、GGUF+视觉投影器加载和推理、Ollama 服务、资源占用 |
+| FFmpeg | Linux 一键安装依赖 pkexec 与包管理器，已安装时可走原探测 | Go 是否具备这些工具和执行授权；已有 FFmpeg 的真实解码 |
+| Whisper | 使用独立 Python 环境、下载与实际加载/推理验证 | ARM64 faster-whisper/CTranslate2 依赖与模型推理、耗时/电量 |
+| Chromium | 现有受管浏览器接收入口，生产仍未启用 | 实际沙箱、CDP pipe、WebSocket、进程回收与补偿 |
+
+不存在“手机一定不能运行本地模型”或“Linux ARM64 资产存在即运行成功”的证据。后续设计复用原各能力事实源和验证、按实际宿主支持情况显示安装/备用/不可用；不强制安装推荐增强，不自动换模型、不静默改变数据或用户权限。真正的 Go 原生面板、写权限、首次向导和上述依赖安装尚未完成。Go SDK 的 [插件文档](https://github.com/ccch1mneyyy/dsh-Go/tree/main/docs/plugins) 可作为后续适配参考，原生展示不能代替真实业务回执。
+
+Chromium 消息接收的运行位置跟随 DSH 引擎，而非 Go 的管理页面：远程模式复用远端宿主的专用浏览器，本机模式必须验证手机内置 Ubuntu 的 CPU 架构、Chromium 可执行文件及其依赖、沙箱、专用 profile 与 Node 子进程 CDP pipe。现有 `findBrowser` 仅在宿主既有绝对路径查找浏览器；Android Chrome/WebView 不等同于此进程。开发仓库可先离线运行 `node tools/dev13-managed-browser-smoke.mjs --pipe-only`（或显式 `--browser` 加宿主内绝对路径），再运行不带 `--pipe-only` 的本地合成 WebSocket / Cookie 持久化测试。测试不登录 B站、不证明真实 Go 保活；无需为通过测试关闭沙箱或复制凭据。手机前后台、锁屏、网络切换、系统回收以及恢复后的原补偿和电量/内存须另行验收。目前生产长期接收尚未启用，原 HTTP 机制仍保留。
+
+本轮补齐运行时排查：Python 健康探测现在保留实际缺失模块回执，不把所有所需模块都误判缺失；仍需通过真实解释器及依赖核验，未安装任何手机依赖。CDP 管道 close/finish 即结算原未完成命令；真实本地 Chromium 的回环烟测当前受浏览器策略 `net::ERR_BLOCKED_BY_ADMINISTRATOR` 阻断，不能据此判定 Go 的 Chromium 可用或不可用，不绕过策略。Go 实机可先检查本机引擎、原生设置入口、实际 Host owner/权限能力、基础 Python/SQLite、文字模型，再验证各独立增强；当前 Android 查看模式和生产长期接收仍未解除/启用。
+
+第34阶段性交付补充：主依赖、转写和视觉修复共用 uv 准备任务；既有 uv 需实际可执行，失败保留文件并走原有备用路径。Linux 显式 Python 路径采用原 Linux 运行时探测，不走 Windows 专用探测；安装完成仍须通过真实就绪检查才写入配置。不支持的模型平台可读取能力状态但仍禁止不支持的安装；FFmpeg 包管理器因信号终止时报告失败而非退出码 0。以上为离线实现与回归，不表示 Go 本机包安装、推理或 UI 验收通过。
+
 ## 经历同步桥和私信任务回写的区别
 
 经历同步桥默认关闭：定期将已确认的 B站经历同步到所选在线主 Session。它不等于长期记忆工具或自动记忆上下文，关闭不影响显式回忆。

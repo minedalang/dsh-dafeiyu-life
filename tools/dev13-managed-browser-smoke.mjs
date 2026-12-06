@@ -47,7 +47,7 @@ async function round(browser,path,pipeOnly=false){
     session=(await client.call('Target.attachToTarget',{targetId,flatten:true})).sessionId
     await client.call('Page.enable',{},session);await client.call('Network.enable',{},session)
     const result=await client.call('Page.navigate',{url:`http://127.0.0.1:${server.address().port}${path}`},session)
-    if(result.errorText)throw Error('loopback navigation refused')
+    if(result.errorText)throw Error('loopback navigation refused: '+result.errorText) // synthetic local URL only
     timer=setTimeout(()=>rejectDone(Error('loopback event timeout')),10000)
     await done
     await client.call('Browser.close').catch(()=>{})

@@ -68,6 +68,13 @@ export function createBrowserReceiveLedger({send,emit,now=Date.now,onUnavailable
       return true
     },
     discardPending(){tracked.clear();waiting.clear()},
+    resetBaseline(){
+      tracked.clear();waiting.clear()
+      // This is the receiver's own mkdtemp ledger, never the host account file.
+      // Invalidate the old snapshot alongside the in-memory document state.
+      rmSync(ledger.fileForCurrentAccount(),{force:true})
+      latest.dm=latest.social=0
+    },
     status(){const state=ledger.status();return {mode:'browser-read-only',applied,rejected,dm:state.dm,social:state.social}},
     close(){if(closed)return;closed=true;tracked.clear();waiting.clear();rmSync(dir,{recursive:true,force:true})},
   }

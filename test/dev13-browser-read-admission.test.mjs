@@ -1,11 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync} from 'node:fs'
+import {mkdtempSync,rmSync,mkdirSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createBiliReadBudget} from '../lib/bili-read-budget.mjs'
 import {browserReadKind,createBrowserReadAdmission} from '../lib/browser-read-admission.mjs'
-import {createBrowserTrafficSummary} from '../tools/dev13-managed-browser-receive.mjs'
+import {createBrowserTrafficSummary,createManagedReceiver} from '../tools/dev13-managed-browser-receive.mjs'
+import {createBrowserLoginManagement} from '../lib/browser-login-management.mjs'
+import {createInteractionScheduler} from '../lib/interaction-scheduler.mjs'
 
 const flush=()=>new Promise(resolve=>setImmediate(resolve))
 const dm='https://api.vc.bilibili.com/session_svr/v1/session_svr/single_unread?fixture=private'
@@ -52,4 +54,53 @@ test('receiver and budget share one CDP body read; real restriction is persisted
 
 test('normal resource queue deferral is not a platform refusal or a request attempt',async t=>{
  const f=fixture(t,{schedule:async()=>{throw Object.assign(Error('life-resource-wait-timeout'),{name:'LifeResourceAdmissionError',workNotStarted:true})}});f.gate.handle(paused('dm'));await flush();assert.equal(f.calls[0][0],'Fetch.failRequest');assert.equal(f.budget.status().minuteUsed,0);assert.equal(f.gate.status().deferred,1);assert.deepEqual(f.failures,[])
+})
+
+
+test('admitted browser responses and original HTTP scheduler share the real budget and retain lane-specific discovery',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'browser-shared-scheduler-')),scope={tag:'0123456789abcdef',generation:1}
+ let clock=1800000000000;const now=()=>clock,minute=60000,bodies=new Map(),calls=[],failures=[],original={dm:0,social:0},details=[]
+ const budget=createBiliReadBudget({dataDir:dir,now,logger:{warn(){}}})
+ const call=async(method,params)=>{calls.push([method,params.requestId]);if(method==='Network.getResponseBody')return {body:JSON.stringify(bodies.get(params.requestId))};return {}}
+ // Only the browser process/CDP transport is simulated. The host management,
+ // receiver, budget, handoff and scheduler are the actual repository modules.
+ const profileRoot=join(dir,'profiles'),profile=join(profileRoot,'fixture','12345')
+ mkdirSync(profile,{recursive:true});writeFileSync(join(profile,'.dafeiyu-receive-profile'),'fixture')
+ let gate,receiver
+ const manager=createBrowserLoginManagement({profileRoot,getAccount:()=>({characterId:'fixture',activeUid:'12345',generation:scope.generation}),getAccountTag:()=>scope.tag,canStart:()=>!budget.status().blocked,readBudget:budget,now,resolveBrowser:()=>'/fixture/chromium',runBrowser:async options=>{
+  gate=createBrowserReadAdmission({readBudget:options.readBudget,isCurrent:options.isReadCurrent,call,onFailure:reason=>failures.push(reason)})
+  receiver=createManagedReceiver({expectedUid:options.expectedUid,call:(method,params)=>method==='Network.getResponseBody'?gate.readBody(params.requestId):call(method,params),emit:()=>{},stop:reason=>failures.push(reason),onReceiveState:options.onReceiveState,now})
+  await new Promise(resolve=>{if(options.signal.aborted)resolve();else options.signal.addEventListener('abort',resolve,{once:true})})
+  receiver.close();gate.close();return 0
+ }})
+ manager.startReceive();await flush()
+ const scheduler=createInteractionScheduler({dataDir:dir,getAccountTag:()=>scope.tag,getAccountGeneration:()=>scope.generation,notificationSource:manager.receiveSource,readBudget:budget,now,logger:{error:reason=>failures.push(reason)},getConfig:()=>({masterEnabled:true,dmWatch:true,commentWatchReplies:true,commentAtEnabled:true}),
+  readPrivateUnread:async()=>{budget.acquire('dm-unread');original.dm++;return {followUnread:0,unfollowUnread:0,dustbinUnread:0}},
+  readSocialUnread:async()=>{budget.acquire('social-unread');original.social++;return {mode:'split',replyCount:0,atCount:0,likeCount:0}},
+  dm:{poll:async()=>{budget.acquire('dm-list');details.push('dm');return {ok:true}}},comments:{poll:async({notifications,mentions})=>{if(notifications)budget.acquire('mcp:bili_received_replies');if(mentions)budget.acquire('mcp:bili_received_at_and_likes');details.push('social');return {ok:true}}}})
+ const doc='https://message.bilibili.com/',nav='https://api.bilibili.com/x/web-interface/nav'
+ const event=(method,p)=>{gate.event(method,p);receiver.event(method,p)}
+ const request=async(id,url,body,{meter=true}={})=>{
+  bodies.set(id,body);event('Network.requestWillBeSent',{requestId:id,frameId:'main',loaderId:'current',documentURL:doc,request:{url,method:'GET'}})
+  if(meter){gate.handle(paused(id,url));await flush();if(calls.at(-1)[0]==='Fetch.failRequest'){event('Network.loadingFailed',{requestId:id});return false}}
+  event('Network.responseReceived',{requestId:id,response:{url,status:200}});event('Network.loadingFinished',{requestId:id});await flush();return true
+ }
+ const dmBody=n=>({code:0,data:{follow_unread:n,unfollow_unread:0,dustbin_unread:0}})
+ const socialBody={code:0,data:{reply:0,at:0,like:0}}
+ try{
+  event('Page.frameNavigated',{frame:{id:'main',loaderId:'current',url:doc}});await request('nav',nav,{code:0,data:{isLogin:true,mid:12345}},{meter:false})
+  event('Network.webSocketCreated',{requestId:'ws',url:'wss://broadcast.chat.bilibili.com/sub'});event('Network.webSocketHandshakeResponseReceived',{requestId:'ws',response:{status:101}});event('Network.webSocketFrameReceived',{requestId:'ws',response:{opcode:2}})
+  assert.equal(await request('dm0',dm,dmBody(0)),true);assert.equal(await request('social0',social,socialBody),true)
+  scheduler.start();await flush();assert.deepEqual(details,['dm','social']);assert.deepEqual(original,{dm:0,social:0})
+  clock+=1000;assert.equal(await request('too-early',dm,dmBody(99)),false);assert.equal(manager.receiveSource(scope).hints,null)
+  clock+=5*minute;assert.equal(await request('dm1',dm,dmBody(1)),true)
+  clock+=5*minute;assert.equal(await request('dm2',dm,dmBody(0)),true)
+  assert.deepEqual(manager.receiveSource(scope).hints,{dm:true});assert.equal(manager.receiveSource(scope).social.snapshot,null)
+  await scheduler.tick();assert.deepEqual(original,{dm:0,social:1});assert.deepEqual(details,['dm','social','dm']);assert.equal(manager.receiveSource(scope).hints,null)
+  // The social catch-up was not postponed by DM-only responses. The DM
+  // HTTP catch-up still waits for its own already-approved read floor.
+  assert.deepEqual(scheduler.status().notificationCatchUp,{dm:true,social:false})
+  assert.equal(gate.status().admitted,4);assert.equal(gate.status().deferred,1);assert.equal(gate.status().inFlight,0)
+  assert.equal(calls.filter(([method,id])=>method==='Network.getResponseBody'&&id==='dm1').length,1);assert.deepEqual(failures,[])
+ }finally{await scheduler.closeAndWait();await manager.shutdown();rmSync(dir,{recursive:true,force:true})}
 })

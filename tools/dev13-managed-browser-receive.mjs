@@ -49,6 +49,9 @@ export function createPipeClient(input,output,{onEvent=()=>{},onLost=()=>{},time
   const pending=new Map()
   const stop=()=>{if(closed)return;closed=true;for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error('browser-pipe-closed'))}pending.clear();onLost()}
   input.on('error',stop);output.on('error',stop);input.on('end',stop)
+  // A pipe can be destroyed without an end/error event (e.g. process cleanup).
+  // Settle all outstanding CDP calls through the same existing loss path.
+  input.on('close',stop);output.on('close',stop);output.on('finish',stop)
   input.on('data',chunk=>{
     if(closed)return
     buffer=Buffer.concat([buffer,chunk]);let i
@@ -125,16 +128,19 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
   let verified=false,closed=false,stopping=false,navGeneration=0,verifiedAt=null,lastReceivedAt=null,document=null
   const nav=new Map(),counterHttp=new Set(),healthy=new Set(),socketSerial=new Map()
   let seq=0, counterRevision=0, stopReason=null, counters={dm:null,social:null}
+  let counterRevisions={dm:0,social:0},changeRevisions={dm:0,replies:0,mentions:0}
   const receiving=new Set()
   // Only normalized data and verified receiver state leave the trusted receiver.
   // Never turn a raw frame, a successful handshake, or an old document's
   // counter into a source-ready event on its own.
+  const connection=()=>stopping||closed?'not-observed':receiving.size?'receiving':healthy.size?'handshake-confirmed':socketSerial.size?'connecting':'not-observed'
+  const receiveEvidence=()=>({connection:connection(),verifiedAt:verified?verifiedAt:null,lastReceivedAt,
+    counterRevision,dmBaseline:counters.dm!==null,socialBaseline:counters.social!==null})
   const notifyState=()=>onReceiveState?.({identity:verified?'verified':'unverified',
-    connection:receiving.size?'receiving':healthy.size?'handshake-confirmed':socketSerial.size?'connecting':'not-observed',
-    generation:navGeneration,counterRevision,snapshot:structuredClone(counters),stopReason,
+    ...receiveEvidence(),generation:navGeneration,snapshot:structuredClone(counters),counterRevisions:{...counterRevisions},changeRevisions:{...changeRevisions},stopReason,
     reloginRequired:stopReason==='login-required'})
-  const resetCounters=()=>{counters={dm:null,social:null};counterRevision=0}
-  const halt=reason=>{if(stopping||closed)return;stopping=true;verified=false;stopReason=reason;resetCounters();notifyState();emit({kind:'managed-receive-stopped',reason});stop(reason)}
+  const resetCounters=()=>{counters={dm:null,social:null};counterRevision=0;counterRevisions={dm:0,social:0};changeRevisions={dm:0,replies:0,mentions:0}}
+  const halt=reason=>{if(stopping||closed)return;stopping=true;verified=false;stopReason=reason;resetCounters();lastReceivedAt=null;notifyState();emit({kind:'managed-receive-stopped',reason});stop(reason)}
   const projection=createLiveNotificationProjection({emit:row=>{
     if(row.kind==='websocket-created')socketSerial.set(row.connection,true)
     if(row.kind==='websocket-handshake'){
@@ -142,13 +148,26 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
       else if(isDeniedHttp(row.status))halt('platform-refused')
     }
     if(row.kind==='websocket-frame'&&row.direction==='receive'&&healthy.has(row.connection)){lastReceivedAt=now();receiving.add(row.connection)}
-    if(row.kind==='websocket-closed'){healthy.delete(row.connection);socketSerial.delete(row.connection);if(receiving.delete(row.connection)&&!receiving.size){resetCounters();ledger.discardPending();lastReceivedAt=null}}
+    if(row.kind==='websocket-closed'){healthy.delete(row.connection);socketSerial.delete(row.connection);if(receiving.delete(row.connection)&&!receiving.size){resetCounters();ledger.resetBaseline();lastReceivedAt=null}}
     if(row.kind.startsWith('websocket-')&&!stopping)notifyState()
     emit(row)
   }})
   const ledger=createBrowserReceiveLedger({
     send:message=>{const generation=navGeneration;call(message.method,message.params).then(result=>{if(verified&&!closed&&!stopping&&generation===navGeneration)ledger.response({id:message.id,result})},()=>{if(verified&&!closed&&!stopping&&generation===navGeneration)ledger.response({id:message.id,error:true})})},
-    emit:row=>{if(row.kind==='browser-counter-applied'&&verified&&!stopping&&!closed){counters[row.lane]=row.snapshot;counterRevision++;notifyState()}emit(row)},
+    emit:row=>{
+      if(row.kind==='browser-counter-applied'&&verified&&!stopping&&!closed){
+        counters[row.lane]=row.snapshot;counterRevisions[row.lane]=++counterRevision
+        // Reuse only the original sentinel's verified counter-increase result.
+        // A first baseline, frame, heartbeat or locally deferred read is not
+        // evidence of a new event. Keep increases until the handoff sees them.
+        if(!row.first){
+          if(row.lane==='dm'&&row.increased)changeRevisions.dm=counterRevision
+          if(row.lane==='social')for(const category of row.changed)changeRevisions[category]=counterRevision
+        }
+        notifyState()
+      }
+      emit(row)
+    },
     onUnavailable:({status,code})=>{if(isDeniedHttp(status)||isDeniedCode(code))halt(code===-101||status===401?'login-required':'platform-refused')},
   })
   return {
@@ -160,7 +179,7 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
         if(frame?.url!=='about:blank'&&!isOfficialDocument(frame?.url)){halt('page-left-official-origin');return}
         // A new main document invalidates every outstanding identity/counter
         // body read. Do not mistake an old renderer's CDP error for logout.
-        verified=false;verifiedAt=null;navGeneration=++seq;nav.clear();counterHttp.clear();ledger.discardPending()
+        verified=false;verifiedAt=null;navGeneration=++seq;nav.clear();counterHttp.clear();ledger.resetBaseline()
         healthy.clear();socketSerial.clear();receiving.clear();resetCounters();lastReceivedAt=null;projection.resetDocument();notifyState()
         document=isOfficialDocument(frame?.url)?{id:frame.id,loader:frame.loaderId}:null
         if(document)emit({kind:'managed-document-committed'})
@@ -179,7 +198,7 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
       if(method==='Network.requestWillBeSent'){
         nav.delete(id)
         if(isNav(p.request?.url)&&isOfficialDocument(p.documentURL)&&p.request?.method==='GET'){
-          verified=false;navGeneration=++seq;resetCounters();ledger.discardPending();nav.set(id,{generation:navGeneration,ok:false});notifyState()
+          verified=false;navGeneration=++seq;resetCounters();ledger.resetBaseline();nav.set(id,{generation:navGeneration,ok:false});notifyState()
         }
       }else if(method==='Network.responseReceived'&&nav.has(id)){
         if(nav.get(id).generation!==navGeneration){nav.delete(id);return}
@@ -204,8 +223,8 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
     },
     fail:halt,
     mark(category){projection.mark(category)},
-    status(){return {mode:'managed-browser-read-only',reloginRequired:stopReason==='login-required',stopReason,identity:verified?'verified':'unverified',connection:healthy.size?'handshake-confirmed':socketSerial.size?'connecting':'not-observed',verifiedAt,lastReceivedAt,...projection.status(),receiveLedger:ledger.status()}},
-    close(){if(closed)return;closed=true;verified=false;stopReason=stopReason||'closed';resetCounters();receiving.clear();nav.clear();counterHttp.clear();healthy.clear();socketSerial.clear();notifyState();projection.stop();ledger.close()},
+    status(){return {mode:'managed-browser-read-only',reloginRequired:stopReason==='login-required',stopReason,identity:verified?'verified':'unverified',...receiveEvidence(),...projection.status(),receiveLedger:ledger.status()}},
+    close(){if(closed)return;closed=true;verified=false;stopReason=stopReason||'closed';resetCounters();lastReceivedAt=null;receiving.clear();nav.clear();counterHttp.clear();healthy.clear();socketSerial.clear();notifyState();projection.stop();ledger.close()},
   }
 }
 
@@ -223,9 +242,16 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
   let receiver,qrObserver,traffic,sessionId,rl,closing=false,reason='browser-exited',client,exitCode=0,blankCommitted
   let resolveExit
   const exited=new Promise(r=>{resolveExit=r})
-  child.once('close',()=>{if(!closing&&headless)exitCode=1;resolveExit()});child.once('error',()=>{exitCode=1;reason='browser-launch-failed'})
+  const stopObservation=()=>{receiver?.close();qrObserver?.close();traffic?.close();rl?.close()}
+  child.once('close',()=>{
+    // An OS/process exit can arrive before a pending CDP command settles.
+    // Invalidate the observer and reject those commands immediately rather
+    // than waiting for their timeouts or trying Browser.close on a dead child.
+    if(!closing&&headless)exitCode=1
+    closing=true;blankCommitted?.(false);stopObservation();client?.stop();resolveExit()
+  });child.once('error',()=>{exitCode=1;reason='browser-launch-failed'})
   const close=async why=>{
-    if(closing)return;closing=true;reason=why;receiver?.close();qrObserver?.close();traffic?.close();rl?.close()
+    if(closing)return;closing=true;if(reason!=='browser-launch-failed')reason=why;blankCommitted?.(false);stopObservation()
     try{await client?.call('Browser.close')}catch{/* browser may have closed itself */}
     // Wait for actual child exit before releasing the profile lock. Never kill
     // another browser or clear a stale profile lock based on elapsed time.
@@ -239,7 +265,7 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
   signal?.addEventListener('abort',handleSignal,{once:true})
   const ensureRunning=()=>{if(closing||signal?.aborted)throw Error('operator-stop')}
   try{
-    client=createPipeClient(child.stdio[4],child.stdio[3],{onEvent:msg=>{if(msg.method==='Target.detachedFromTarget'&&msg.params?.sessionId===sessionId&&headless&&!closing){exitCode=1;void close('browser-target-detached')}else if(msg.sessionId===sessionId){if(msg.method==='Page.frameNavigated'&&!msg.params?.frame?.parentId&&msg.params?.frame?.url==='about:blank')blankCommitted?.();traffic?.event(msg.method,msg.params);receiver?.event(msg.method,msg.params);qrObserver?.event(msg.method,msg.params)}},onLost:()=>{if(!closing){if(headless)exitCode=1;void close(headless?'browser-pipe-lost':'login-window-closed')}}})
+    client=createPipeClient(child.stdio[4],child.stdio[3],{onEvent:msg=>{if(msg.method==='Target.detachedFromTarget'&&msg.params?.sessionId===sessionId&&headless&&!closing){exitCode=1;void close('browser-target-detached')}else if(msg.sessionId===sessionId){if(msg.method==='Page.frameNavigated'&&!msg.params?.frame?.parentId&&msg.params?.frame?.url==='about:blank')blankCommitted?.(true);traffic?.event(msg.method,msg.params);receiver?.event(msg.method,msg.params);qrObserver?.event(msg.method,msg.params)}},onLost:()=>{if(!closing){if(headless)exitCode=1;void close(headless?'browser-pipe-lost':'login-window-closed')}}})
     if(signal?.aborted)void close('operator-stop')
     ensureRunning()
     const {targetInfos=[]}=await client.call('Target.getTargets')
@@ -280,7 +306,7 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
       // This does not clear the profile or issue another platform request.
       if(pages[0]&&pageKind(pages[0])==='official'){
         let timer
-        const committed=new Promise(resolve=>{blankCommitted=()=>resolve(true);timer=setTimeout(()=>resolve(false),10000)})
+        const committed=new Promise(resolve=>{blankCommitted=resolve;timer=setTimeout(()=>resolve(false),10000)})
         try{
           const blank=await client.call('Page.navigate',{url:'about:blank'},sessionId)
           if(blank.errorText||!await committed)throw Error('browser-document-reset-failed')
@@ -321,7 +347,7 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
     }
   }catch(error){if(!closing)exitCode=1;const safe=['official-page-navigation-failed','unexpected-browser-page','browser-command-refused','browser-command-timeout','browser-pipe-closed','browser-document-reset-failed','browser-login-reset-failed'];await close(safe.includes(error.message)?error.message:'browser-start-or-navigation-failed')}
   finally{
-    await exited;closing=true;receiver?.close();qrObserver?.close();traffic?.close();rl?.close();client?.stop();release();signal?.removeEventListener('abort',handleSignal);process.removeListener('SIGINT',handleSignal);process.removeListener('SIGTERM',handleSignal)
+    await exited;closing=true;stopObservation();client?.stop();release();signal?.removeEventListener('abort',handleSignal);process.removeListener('SIGINT',handleSignal);process.removeListener('SIGTERM',handleSignal)
   }
   emit({kind:'managed-browser-exited',reason});return exitCode
 }

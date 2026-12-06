@@ -54,3 +54,17 @@ test('connection catch-up is an optional retaining receipt and repeated ready or
  life.disconnect(first);const second=life.begin();life.ready(second,{requestCatchUp:true});assert.equal(life.source(scope).catchUp,true);assert.equal(receipt.acknowledge(),false)
  life.deny();assert.equal(life.source(scope).catchUp,undefined);assert.equal(life.source(scope).dm.mode,'blocked')
 })
+
+test('independent counter lanes merge until the same receipt acknowledges them',()=>{
+ const life=create(),lease=life.begin();life.ready(lease)
+ try{
+  assert.equal(life.accept(lease,{dm:snapshot.dm}),true)
+  const stale=life.source(scope);assert.equal(stale.social.snapshot,null)
+  assert.equal(life.accept(lease,{social:snapshot.social}),true)
+  assert.equal(stale.acknowledge(),false)
+  const both=life.source(scope);assert.deepEqual(both.dm.snapshot,snapshot.dm);assert.deepEqual(both.social.snapshot,snapshot.social)
+  assert.equal(both.acknowledge(),true)
+  life.accept(lease,{dm:snapshot.dm});assert.equal(life.source(scope).social.snapshot,null)
+  life.disconnect(lease);assert.equal(life.source(scope).dm.snapshot,null)
+ }finally{life.close()}
+})

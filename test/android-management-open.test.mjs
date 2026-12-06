@@ -208,9 +208,18 @@ test('rc.5 and alpha host owner contracts fail closed, never call alpha admit', 
 })
 test('production prefix requires owner for HTML, JS, reads and writes on both contracts',async()=>{
   const home=mkdtempSync(join(tmpdir(),'fish-host-auth-'));let route,admission={rejection:401}
+    const fiber={},presentations=[];let presentationCleanup
   try{
     const ctx={get:k=>k==='dshHomePath'?(...p)=>join(home,...p):undefined,logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return admission}},webServer:{register(x){route=x;return{dispose(){}}}},effect:f=>f(),settings:{describe(){return[]}}}
+    ctx.fiber=fiber
+    ctx.inject=(names,callback)=>{
+      if(names.length!==1||names[0]!=='settings')return
+      const child={settings:{configure(policy,owner){presentations.push([policy,owner]);return ()=>{presentations.pop()}}},effect(fn){presentationCleanup=fn()}}
+      callback(child)
+    }
     apply(ctx,{})
+    assert.deepEqual(presentations,[[{auto:false},fiber]])
+    assert.equal(typeof presentationCleanup,'function')
     assert.equal(route.auth,'required')
     const call=async(path,peer,method='GET',headers={host:'127.0.0.1:3080','x-dafeiyu-management-intent':'1'})=>{
       const req=Readable.from(method==='POST'?[Buffer.from('{"perDay":2}')]:[]);Object.assign(req,{method,url:'/api/bili-duty/'+path,headers})
@@ -228,6 +237,7 @@ test('production prefix requires owner for HTML, JS, reads and writes on both co
     assert.equal((await call('config',owner,'POST',{host:'127.0.0.1:3080',origin:'https://evil.example','x-dafeiyu-management-intent':'1'})).status,403)
     admission={peer:owner}
     assert.equal((await call('manage')).status,200)
+    presentationCleanup();assert.deepEqual(presentations,[])
   }finally{rmSync(home,{recursive:true,force:true})}
 })
 
