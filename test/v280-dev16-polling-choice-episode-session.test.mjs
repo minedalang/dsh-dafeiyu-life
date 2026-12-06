@@ -83,3 +83,19 @@ test('dev102 Episode pruning defers while the existing ledger writer owns its lo
  const a=createLifeEpisodeSessions({stateDir:dir,getAccountTag:()=>A})
  try{assert.equal(a.append({episodeId:EP1,type:'decision',action:'inspect_exploration'}).ok,true);const file=join(dir,'life-episode-sessions',A,EP1+'.json');utimesSync(file,new Date(0),new Date(0));withPlannerLedgerLock(dir,()=>{assert.equal(a.prune(),0);assert.ok(readFileSync(file))});assert.equal(a.prune(),1)}finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+ test('canonical child context transfer preserves history, timestamps and account isolation without overwriting',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'fish-episode-carry-'));let account=A,time=Date.now()
+ const a=createLifeEpisodeSessions({stateDir:dir,getAccountTag:()=>account,now:()=>time})
+ try{
+  assert.equal(a.append({episodeId:EP1,type:'result',action:'inspect_exploration',outcome:'verified',evidence:{verified:true,bvid:BV,title:'公开观察'}}).ok,true)
+  const previous=a.context({episodeId:EP1});time+=60_000
+  account=B;assert.equal(a.carry({accountTag:A,episodeId:EP1,nextEpisodeId:EP2}).ok,false);account=A
+  assert.equal(a.carry({accountTag:A,episodeId:EP1,nextEpisodeId:EP2}).ok,true)
+  assert.deepEqual(a.context({episodeId:EP2}),previous);assert.equal(a.context({episodeId:EP1}).events.length,0)
+  assert.equal(a.append({episodeId:EP1,type:'decision',action:'observe_video'}).ok,true)
+  assert.equal(a.carry({accountTag:A,episodeId:EP1,nextEpisodeId:EP2}).ok,false);assert.deepEqual(a.context({episodeId:EP2}),previous)
+  account=B;assert.equal(a.context({episodeId:EP2}).events.length,0);account=A
+  time=previous.updatedAt+7*86_400_000+1;assert.equal(a.context({episodeId:EP2}).events.length,0)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})

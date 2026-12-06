@@ -206,7 +206,7 @@ flowchart TB
   videoFeedback["新视频启动冷却中：Life 仍可只读考虑已完成轮次反馈"]
   record["createUniversalLifeEpisodes｜只保存当前账号匿名摘要/因果步骤 + 允许的归属枚举"]
   strictStepValidation117["Episode row/step 严格结构校验；损坏行不静默过滤或覆盖"]
-  episodeSessionPrune117["临时 Episode session：Planner 每小时清理当前账号过期文件"]
+  episodeSessionPrune117["临时 Episode session：原账本核验可选续章后迁移有界上下文；每小时清理过期文件"]
   record --> strictStepValidation117 --> context
   menu -.-> episodeSessionPrune117
   context["当前片段最多五个已核验步骤；历史可跨段关联"]

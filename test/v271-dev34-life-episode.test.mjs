@@ -4,6 +4,7 @@ import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createUniversalLifeEpisodes} from '../lib/life-universal-episodes.mjs'
+import {createLifeEpisodeSessions} from '../lib/life-episode-session.mjs'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
 import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
 import {continuationMenu} from '../lib/life-continuation.mjs'
@@ -27,7 +28,7 @@ function makeLife(dir,now=()=>T){
   {source:'interest-milestone',topic:'电影配乐',stage:'growing',bvid:BV,at:new Date(T-60_000).toISOString(),evidenceCount:4,evidenceDays:3}
  ]})
 }
-function makePlanner(dir,life,answers,{now=()=>T}={}){
+function makePlanner(dir,life,answers,{now=()=>T,newCreatorVideo=false}={}){
  let calls=0,reads=0,creators=0;const wakes=[]
  const planner=createAutonomousPlanner({dataDir:dir,now,getConfig:()=>active,getLifeAccountTag:()=>scope,
   getTodos:()=>[],getAcceptedActionReservations:()=>[],getLifeOpportunities:()=>life.list(),
@@ -39,7 +40,7 @@ function makePlanner(dir,life,answers,{now=()=>T}={}){
   abandonLifeExploration:(...a)=>life.abandonExploration(...a),
   executeLifeSearch:async topic=>({ok:true,topic,videos:[{bvid:BV,title:'真实搜索视频 A'},{bvid:OTHER,title:'真实搜索视频 B'}]}),
   executeOpportunityRead:async bvid=>{reads++;return {ok:true,bvid,title:'已核验公开标题 '+bvid}},
-  executeCreatorSpace:async bvid=>{creators++;return {ok:true,bvid,accountUid:cred.dedeuserid,creatorUid:String(4000+creators),videos:[{bvid:THIRD,title:'作者公开投稿'}]}},
+  executeCreatorSpace:async bvid=>{creators++;return {ok:true,bvid,accountUid:cred.dedeuserid,creatorUid:String(4000+creators),videos:[{bvid:newCreatorVideo&&creators===2?FOURTH:THIRD,title:'作者公开投稿'}]}},
   invokeModel:async()=>{const answer=answers[calls++];return JSON.stringify(typeof answer==='function'?answer(life):answer||{action:'stop'})},
   executeRead:async()=>({ok:false}),updateTodo:async()=>({ok:false}),reflect:async()=>({ok:false}),
   getLifeEvents:()=>[],offerLifeWake:event=>{wakes.push(event);return {ok:true}},settleLifeEvents:()=>({ok:true}),
@@ -79,6 +80,24 @@ test('one home Life Episode can naturally continue through five verified steps, 
  assert.equal(closed.status,'completed');assert.equal(closed.episodeStatus,'completed');assert.equal(closed.episodeSteps,5)
  assert.deepEqual(closed.visitedBvids,[BV,OTHER])
  assert.equal(life.continuations().some(x=>x.id===seed.id),false)
+}))
+
+test('verified optional child inherits bounded prior episode context without another model call',()=>home(async dir=>{
+ const life=makeLife(dir),seed=life.beginHomeExploration(ROUND,picked,scope)
+ const x=makePlanner(dir,life,[
+  l=>({action:'inspect_exploration',id:seed.id,bvid:BV,reason:'先核实视频'}),
+  l=>({action:'inspect_creator_space',id:seed.id,reason:'看看作者投稿'}),
+  l=>({action:'inspect_exploration',id:seed.id,bvid:OTHER,reason:'看看另一条'}),
+  l=>({action:'inspect_creator_space',id:seed.id,reason:'了解另一个作者'})
+ ],{newCreatorVideo:true})
+ const result=await x.planner.tick();assert.equal(result.continuation.episodeCompleted,true);assert.equal(x.calls,4)
+ const child=life.intentions({includeClosed:true,limit:20}).find(row=>row.source==='episode-carryover'&&row.sourceId===seed.id)
+ assert.ok(child);assert.equal(life.continuations().some(row=>row.id===child.id),false)
+ const sessions=createLifeEpisodeSessions({stateDir:dir,getAccountTag:()=>scope,now:()=>T})
+ assert.equal(sessions.context({episodeId:seed.id}).events.length,0)
+ const events=sessions.context({episodeId:child.id}).events
+ assert.ok(events.some(e=>e.type==='decision'&&e.action==='inspect_creator_space'))
+ assert.ok(events.some(e=>e.type==='result'&&e.evidence?.verified&&e.evidence.videos?.some(v=>v.bvid===FOURTH)))
 }))
 
 test('search and public-person entry points also initialize the same five-step episode contract',()=>home(async dir=>{

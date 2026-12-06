@@ -103,7 +103,7 @@ import {registerMigrationMaintenance} from './lib/storage-migration-maintenance.
 import {createBrowserLoginManagement} from './lib/browser-login-management.mjs'
 import {findBrowser} from './tools/dev13-managed-browser-receive.mjs'
 import {installManagedChromium,managedChromium,chromiumSupported} from './lib/browser-runtime-install.mjs'
-import {managementOwnerStatus,managementAuthError,explicitManagementIntent,isGoLocalEngineRuntime,goLocalManagementPresentation,managementPath,managementBrowserUrl,managementBrowserLanding,createManagementBrowserProbes,managementIndexHandoff} from './lib/management-host-auth.mjs'
+import {managementOwnerStatus,managementAuthError,explicitManagementIntent,isGoLocalEngineRuntime,goLocalManagementPresentation,managementPath,managementBrowserUrl,managementBrowserAuthMode,managementPublicGuideAccess,launchManagementHostLogin,managementBrowserLanding,createManagementBrowserProbes,managementIndexHandoff} from './lib/management-host-auth.mjs'
 import {storageTargetSuggestions} from './lib/storage-platform.mjs'
 import {storageArchiveInventory} from './lib/storage-archive-inventory.mjs'
 import {readLifeReturnEvidence} from './lib/storage-life-return-evidence.mjs'
@@ -13785,9 +13785,15 @@ logger:{warn:m=>log('社交意图：'+m)}
           if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'需要明确的主人操作'})
           try{
             const url=managementBrowserUrl(ctx.webServer,body?.tab,body?.anchor),origin=new URL(url).origin
+            const authMode=managementBrowserAuthMode(ctx)
+            if(body?.hostLogin===true){
+              const submitted=await launchManagementHostLogin(ctx,{tab:body.tab,anchor:body.anchor,probeId:body.probeId,singleTab:managementIndexHandoffAvailable,spawn:spawnProcess})
+              return sendJson(res,200,{ok:submitted,authMode,submitted})
+            }
             if(typeof body?.probeId==='string')return sendJson(res,200,{ok:true,state:managementBrowserProbes.take(body.probeId,origin)})
             const probeId=body?.browserProbe===true?managementBrowserProbes.begin(origin):null
-            return sendJson(res,200,{ok:true,path,openIn:'external-browser',url,...(probeId?{probeId,singleTab:managementIndexHandoffAvailable}:{})})
+            const browserAccess=body?.browserProbe===true&&authMode!=='pairing-or-direct'?await managementPublicGuideAccess(url):'unknown'
+            return sendJson(res,200,{ok:true,path,openIn:'external-browser',url,authMode,browserAccess,...(probeId?{probeId,singleTab:managementIndexHandoffAvailable}:{})})
           }
           catch{return sendJson(res,503,{ok:false,error:'宿主未提供可信本机浏览器地址，请在 DSH 内打开'})}
         }
