@@ -110,3 +110,10 @@ test('mobile management diagnostics display actual receipt without granting perm
   assert.match(await probe({},true),/暂时无法读取权限回执/)
   assert.match(html,/id="mobile-management-access"/)
 })
+
+test('only server-rendered Go local presentation marker lifts Android legacy view-only UI',()=>{
+ const guard=js.match(/const mobileViewOnly=[^\n]+;/)[0]
+ const view=(ua,dataset)=>runInNewContext(guard+'\nmobileViewOnly',{navigator:{userAgent:ua},document:{documentElement:{dataset}}})
+ assert.equal(view('Android',{}),true);assert.equal(view('Android',{goLocalManagement:'1'}),false)
+ assert.equal(view('Android',{goLocalManagement:'0'}),true);assert.equal(view('Windows',{}),false)
+})

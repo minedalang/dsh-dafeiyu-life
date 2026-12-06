@@ -74,7 +74,7 @@ test('admitted browser responses and original HTTP scheduler share the real budg
   receiver.close();gate.close();return 0
  }})
  manager.startReceive();await flush()
- const scheduler=createInteractionScheduler({dataDir:dir,getAccountTag:()=>scope.tag,getAccountGeneration:()=>scope.generation,notificationSource:manager.receiveSource,readBudget:budget,now,logger:{error:reason=>failures.push(reason)},getConfig:()=>({masterEnabled:true,dmWatch:true,commentWatchReplies:true,commentAtEnabled:true}),
+ const scheduler=createInteractionScheduler({dataDir:dir,getAccountTag:()=>scope.tag,getAccountGeneration:()=>scope.generation,getNotificationSource:()=>manager.schedulerSource(),readBudget:budget,now,logger:{error:reason=>failures.push(reason)},getConfig:()=>({masterEnabled:true,dmWatch:true,commentWatchReplies:true,commentAtEnabled:true}),
   readPrivateUnread:async()=>{budget.acquire('dm-unread');original.dm++;return {followUnread:0,unfollowUnread:0,dustbinUnread:0}},
   readSocialUnread:async()=>{budget.acquire('social-unread');original.social++;return {mode:'split',replyCount:0,atCount:0,likeCount:0}},
   dm:{poll:async()=>{budget.acquire('dm-list');details.push('dm');return {ok:true}}},comments:{poll:async({notifications,mentions})=>{if(notifications)budget.acquire('mcp:bili_received_replies');if(mentions)budget.acquire('mcp:bili_received_at_and_likes');details.push('social');return {ok:true}}}})
@@ -121,4 +121,10 @@ test('a queued read cancelled by the browser does not produce a spurious admissi
  f.gate.handle(paused('cancelled'));await flush();f.gate.event('Network.loadingFailed',{requestId:'cancelled'})
  rejectQueue(Error('queue stopped'));await flush()
  assert.equal(f.budget.status().minuteUsed,0);assert.deepEqual(f.calls,[]);assert.deepEqual(f.failures,[])
+})
+
+test('closing the entire admission controller while queued prevents late budget use and CDP commands',async t=>{
+ let proceed;const f=fixture(t,{schedule:(_kind,task)=>new Promise(resolve=>{proceed=()=>resolve(task())})})
+ f.gate.handle(paused('closing'));await flush();f.gate.close();proceed();await flush()
+ assert.equal(f.budget.status().minuteUsed,0);assert.deepEqual(f.calls,[]);assert.deepEqual(f.failures,[]);assert.equal(f.gate.status().inFlight,0)
 })

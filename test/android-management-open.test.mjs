@@ -258,6 +258,22 @@ test('production prefix requires owner for HTML, JS, reads and writes on both co
     assert.equal((await call('runtime-management-access',owner,'POST')).status===200,false)
     assert.equal((await call('config',owner,'POST')).status,200)
     assert.equal((await call('config',owner,'POST',{host:'127.0.0.1:3080',origin:'https://evil.example','x-dafeiyu-management-intent':'1'})).status,403)
+    const previousRoot=process.env.DSH_GO_RUNTIME_ROOT
+    try{
+      delete process.env.DSH_GO_RUNTIME_ROOT
+      const forged=await call('manage?inside=1',owner,'GET',{host:'127.0.0.1:3080','x-dsh-go-runtime-root':'/fixture','x-forwarded-for':'127.0.0.1'},'127.0.0.1')
+      assert.doesNotMatch(forged.body,/data-go-local-management/)
+      process.env.DSH_GO_RUNTIME_ROOT='/fixture/go-rootfs'
+      const local=await call('manage?inside=1',owner,'GET',undefined,'127.0.0.1')
+      assert.equal(local.status,200)
+      assert.equal(local.body.includes('data-go-local-management="1"'),process.platform==='linux')
+      const localAccess=await call('runtime-management-access',owner,'GET',undefined,'127.0.0.1')
+      assert.equal(JSON.parse(localAccess.body).engineMode,process.platform==='linux'?'go-local-engine':'unknown')
+      assert.doesNotMatch((await call('manage?inside=1',owner,'GET',undefined,'192.0.2.5')).body,/data-go-local-management/)
+      assert.equal((await call('manage?inside=1',undefined,'GET',undefined,'127.0.0.1')).status,401)
+      assert.equal((await call('manage?inside=1',{principal:{kind:'device'}},'GET',undefined,'127.0.0.1')).status,403)
+      assert.equal((await call('manage?inside=1',owner,'GET',{host:'127.0.0.1:3080',origin:'https://evil.example'},'127.0.0.1')).status,403)
+    }finally{if(previousRoot===undefined)delete process.env.DSH_GO_RUNTIME_ROOT;else process.env.DSH_GO_RUNTIME_ROOT=previousRoot}
     admission={peer:owner}
     assert.equal((await call('manage')).status,200)
     assert.equal(forcedWeb,false)
@@ -591,3 +607,5 @@ test('Go project entries use existing public HTTPS destinations, not event suppl
   // Native v1 cannot request a local web navigation. Do not emit a fake action.
   assert.equal(rows.find(x=>x.title==='完整管理中心').action,undefined)
 })
+
+test('Go management guide uses a bundled image and real three-step path',()=>{const pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));const view=goManagementView(()=>({}));const image=view.children.find(x=>x.type==='image');assert.equal(image.src,'asset:manage-guide.jpg');assert.equal(pkg.dshGo.assets,'./assets/go-guide');assert.ok(pkg.files.includes('assets/go-guide/manage-guide.jpg'));const bytes=readFileSync(new URL('../assets/go-guide/manage-guide.jpg',import.meta.url));assert.ok(bytes.length<1024*1024);assert.equal(bytes[0],255);assert.equal(bytes[1],216);assert.match(JSON.stringify(view),/在网页版打开/);assert.match(JSON.stringify(view),/打开管理中心/);})

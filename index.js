@@ -100,7 +100,7 @@ import {withDurableFileLockAsync} from './lib/durable-file-lock.mjs'
 import {portableDisasterPreview,queuePortableDisaster,readPortableDisasterJob,reconcilePortableDisasterJob,cancelPortableDisaster,portableDisasterNeedsMaintenance,openPortableDisasterStatus,canStopPortableDisaster,portableDisasterStopRequested,offlineReservationLock,acknowledgePortableDisaster} from './lib/portable-disaster-queue.mjs'
 import {registerMigrationMaintenance} from './lib/storage-migration-maintenance.mjs'
 import {createBrowserLoginManagement} from './lib/browser-login-management.mjs'
-import {managementOwnerStatus,managementAuthError,explicitManagementIntent,managementPath,managementBrowserUrl,managementBrowserLanding,createManagementBrowserProbes,managementIndexHandoff} from './lib/management-host-auth.mjs'
+import {managementOwnerStatus,managementAuthError,explicitManagementIntent,goLocalManagementPresentation,managementPath,managementBrowserUrl,managementBrowserLanding,createManagementBrowserProbes,managementIndexHandoff} from './lib/management-host-auth.mjs'
 import {storageTargetSuggestions} from './lib/storage-platform.mjs'
 import {storageArchiveInventory} from './lib/storage-archive-inventory.mjs'
 import {readLifeReturnEvidence} from './lib/storage-life-return-evidence.mjs'
@@ -7588,7 +7588,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     },
     logger: {warn: (msg) => log('评论互动警告：'+msg),error:(msg)=>log('评论互动错误：'+msg)},
   })
+  let browserLoginManagement=null
   const interactionScheduler = createInteractionScheduler({
+    getNotificationSource:()=>browserLoginManagement?.schedulerSource()??null,
     // The fast lane must use the same authenticated DM engine and lock/ledger,
     // but target one recently confirmed conversation instead of listing sessions.
     dm: {
@@ -8045,7 +8047,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // Independent of browser visibility and Life cadence; reuse the same refresh
   // guard used immediately before work and platform dispatch.
   refreshCfg()
-  const browserLoginManagement=createBrowserLoginManagement({readBudget:biliReadBudget,renderQr:url=>renderBrowserLoginQr(venvPython(),url),profileRoot:join(homedir(),'.dafeiyu-browser-receive-profiles'),getAccount:()=>accountBinding.status(),canStart:()=>platformReady()&&integrationAvailable()&&!disasterPending()&&!dmCapabilityRestriction().blocked&&!biliReadBudget.status().blocked})
+  browserLoginManagement=createBrowserLoginManagement({getAccountTag:trustedLifeAccountTag,readBudget:biliReadBudget,renderQr:url=>renderBrowserLoginQr(venvPython(),url),profileRoot:join(homedir(),'.dafeiyu-browser-receive-profiles'),getAccount:()=>accountBinding.status(),canReceive:()=>{refreshCfg();return cfg.masterEnabled===true},canStart:()=>platformReady()&&integrationAvailable()&&!disasterPending()&&!dmCapabilityRestriction().blocked&&!biliReadBudget.status().blocked})
   instanceShutdown.register('browser-login-management',()=>browserLoginManagement.shutdown())
   const semanticAssetTimer=setInterval(()=>{try{refreshCfg();browserLoginManagement.reconcile()}catch{}},4000)
   semanticAssetTimer.unref?.()
@@ -10293,20 +10295,20 @@ logger:{warn:m=>log('社交意图：'+m)}
     refreshCfg()
     const path = url.pathname
     // Read-only evidence for the current management request. The enclosing
-    // required route already verified owner and same-origin; this does NOT
-    // identify a Go local engine or authorize any subsequent write.
+    // required route already verified owner and same-origin. The engine marker
+    // identifies its runtime, not a physical client or subsequent write authorization.
     if(req.method==='GET'&&path==='/api/bili-duty/runtime-management-access'){
       return sendJson(res,200,{ok:true,ownerVerified:true,sameOriginVerified:true,
         explicitIntent:explicitManagementIntent(req),
         loopbackTransport:['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||'')),
         platform:process.platform,arch:process.arch,version:loadedPluginVersion,
-        engineMode:'unknown'}, {'cache-control':'no-store'})
+        engineMode:goLocalManagementPresentation(req)?'go-local-engine':'unknown'}, {'cache-control':'no-store'})
     }
     // Global fail-closed gate; setup/status/management stay accessible. Never
     // unlock business APIs merely because the user can load the settings UI.
     const setupAccess = (req.method==='GET'&&['/api/bili-duty/update','/api/bili-duty/upgrade'].includes(path)) || (req.method==='POST'&&path==='/api/bili-duty/upgrade') || path.startsWith('/api/bili-duty/disaster-restore/') || (req.method==='GET'&&['/api/bili-duty/runtime-logs','/api/bili-duty/runtime-controls','/api/bili-duty/runtime-status'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/runtime-controls','/api/bili-duty/runtime-diagnostics-export','/api/bili-duty/runtime-logs-export'].includes(path)) || (req.method==='GET' && path==='/api/bili-duty/activity-feed') || path==='/api/bili-duty/status' || (req.method==='GET'&&path==='/api/bili-duty/life-agent/scheduler-snapshot') || path==='/api/bili-duty/config' || path==='/api/bili-duty/onboarding/status' ||
       path.startsWith('/api/bili-duty/onboarding/') || path.startsWith('/api/bili-duty/headless-model/') ||
-      path.startsWith('/api/bili-duty/login/') || path.startsWith('/api/bili-duty/account/') || (req.method==='GET' && path==='/api/bili-duty/main-session') || (req.method==='GET' && path==='/api/bili-duty/main-session/sessions') || (req.method==='POST' && path==='/api/bili-duty/main-session/bind') || path==='/api/bili-duty/manage' || path==='/api/bili-duty/manage.js' || path==='/api/bili-duty/life-character.png' || (req.method==='GET' && path==='/api/bili-duty/embedding/status') ||
+      path.startsWith('/api/bili-duty/login/') || path.startsWith('/api/bili-duty/account/') || (req.method==='GET' && path==='/api/bili-duty/main-session') || (req.method==='GET' && path==='/api/bili-duty/main-session/sessions') || (req.method==='POST' && path==='/api/bili-duty/main-session/bind') || path==='/api/bili-duty/manage' || path==='/api/bili-duty/manage.js' || path==='/api/bili-duty/life-character.png' || (req.method==='GET'&&path==='/api/bili-duty/go-management-guide.jpg') || (req.method==='GET' && path==='/api/bili-duty/embedding/status') ||
       (req.method==='POST'&&path==='/api/bili-duty/runtime-local-model-mode') || (req.method==='GET'&&['/api/bili-duty/llama-vision/status','/api/bili-duty/local-vision/selftest-image'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/llama-vision/install','/api/bili-duty/llama-vision/verify','/api/bili-duty/llama-vision/select','/api/bili-duty/llama-vision/cancel','/api/bili-duty/llama-vision/delete','/api/bili-duty/llama-vision/reject','/api/bili-duty/llama-vision/import-model'].includes(path)) || path==='/api/bili-duty/dsh-vision/repair' || path==='/api/bili-duty/install' || path==='/api/bili-duty/install/status' || path==='/api/bili-duty/install-asr' || path==='/api/bili-duty/video-dependencies/ffmpeg/install' || path==='/api/bili-duty/local-vision/ensure' || path==='/api/bili-duty/open' ||
       path==='/api/bili-duty/diagnose' || path==='/api/bili-duty/selfcheck' || path==='/api/bili-duty/check' || path==='/api/bili-duty/mcp-integrity' || (req.method==='GET'&&['/api/bili-duty/video-dependencies/status','/api/bili-duty/video-dependencies/whisper/status'].includes(path)) || (req.method==='POST'&&path==='/api/bili-duty/video-dependencies/whisper/delete') || (req.method==='POST'&&path==='/api/bili-duty/video-dependencies/paths') || (req.method==='POST'&&path==='/api/bili-duty/video-dependencies/ffmpeg/test')
     if(req.method==='POST'&&sessionIntegration.getCapabilities()?.platform!==true&&(path.startsWith('/api/bili-duty/login/')||path==='/api/bili-duty/account/confirm'||path==='/api/bili-duty/account/pending-identity'||path==='/api/bili-duty/account/resume'||path==='/api/bili-duty/onboarding/bili/verify'||path==='/api/bili-duty/onboarding/complete'))return sendJson(res,423,{ok:false,blocked:true,error:'平台接入未启用或能力配置待重启'})
@@ -10358,10 +10360,17 @@ logger:{warn:m=>log('社交意图：'+m)}
     if (req.method === 'GET' && path === '/api/bili-duty/manage') {
       const template=readFileSync(join(pluginDir,'lib','management-console.html'),'utf8')
       // This flag only changes navigation chrome; host owner checks are unchanged.
-      const body=url.searchParams.get('inside')==='1'?template.replace('<div class="manage-return-bar" hidden>','<div class="manage-return-bar">'):template
+      const inside=url.searchParams.get('inside')==='1'
+      const page=inside?template.replace('<div class="manage-return-bar" hidden>','<div class="manage-return-bar">'):template
+      const body=goLocalManagementPresentation(req)?page.replace('<html lang="zh-CN">','<html lang="zh-CN" data-go-local-management="1">'):page
       res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store',
         'x-dafeiyu-management':'1','referrer-policy':'no-referrer','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
       return res.end(body)
+    }
+    if(req.method==='GET'&&path==='/api/bili-duty/go-management-guide.jpg'){
+      const image=readFileSync(join(pluginDir,'assets','go-guide','manage-guide.jpg'))
+      res.writeHead(200,{'content-type':'image/jpeg','cache-control':'no-store','x-content-type-options':'nosniff'})
+      return res.end(image)
     }
     // Bundled character art for management UI. Constant filename; no user path input.
     if (req.method === 'GET' && path === '/api/bili-duty/life-character.png') {
@@ -13833,7 +13842,7 @@ logger:{warn:m=>log('社交意图：'+m)}
 
     // ── 扫码登录（设置页用）──
     // Local management only; no credentials appear in responses.
-    // Explicit local setup only: no automatic browser start or notificationSource injection.
+    // Explicit local setup and receive only; no automatic browser start.
     if(path.startsWith('/api/bili-duty/account/browser-login/')){
       res.setHeader?.('Cache-Control','no-store')
       const operationAllowed=explicitManagementIntent(req)&&['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||''))
@@ -13843,6 +13852,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         if(path==='/api/bili-duty/account/browser-login/start-qr')return sendJson(res,200,browserLoginManagement.loginQr())
         if(path==='/api/bili-duty/account/browser-login/start')return sendJson(res,200,browserLoginManagement.login())
         if(path==='/api/bili-duty/account/browser-login/verify')return sendJson(res,200,await browserLoginManagement.verify())
+        if(path==='/api/bili-duty/account/browser-login/start-receive')return sendJson(res,200,browserLoginManagement.startReceive())
         if(path==='/api/bili-duty/account/browser-login/stop')return sendJson(res,200,await browserLoginManagement.stop())
         return sendJson(res,404,{ok:false,error:'未知登录操作'})
       }catch(e){return sendJson(res,409,{ok:false,error:String(e?.message||'浏览器登录操作失败')})}
