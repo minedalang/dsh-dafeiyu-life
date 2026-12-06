@@ -10,6 +10,7 @@ import {createLiveNotificationProjection} from './dev13-browser-notification-liv
 import {createBrowserReceiveLedger} from './dev13-browser-receive-ledger.mjs'
 import {notificationEndpointLabel,notificationEndpointPaths} from './dev13-notification-observer.mjs'
 import {browserReadKind,createBrowserReadAdmission} from '../lib/browser-read-admission.mjs'
+import {createOfficialNotifyObserver} from '../lib/browser-notify-observer.mjs'
 import {browserQrLoginPage,isBrowserQrLoginDocument,createBrowserQrObserver} from '../lib/browser-login-qr.mjs'
 
 const MESSAGE_PAGE='https://message.bilibili.com/'
@@ -76,7 +77,10 @@ export function createPipeClient(input,output,{onEvent=()=>{},onLost=()=>{},time
       return new Promise((resolve,reject)=>{
         const timer=setTimeout(()=>{pending.delete(id);reject(Error('browser-command-timeout'))},timeout)
         pending.set(id,{resolve,reject,timer})
-        try{output.write(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})})+'\0')}catch{clearTimeout(timer);pending.delete(id);reject(Error('browser-pipe-write-failed'))}
+        // A failed write means this transport is no longer usable. Settle all
+        // outstanding calls through the existing pipe-loss path, including
+        // writes that fail asynchronously through the stream callback.
+        try{output.write(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})})+'\0',error=>{if(error)stop()})}catch{stop()}
       })
     },
     stop,
@@ -127,40 +131,56 @@ export function createBrowserTrafficSummary({lightweight=false,call,onFailure=()
 
 // Observe existing page traffic only. The nav response is used as proof of the
 // account in the isolated browser, not to obtain or export credentials.
-export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,onReceiveState}){
+export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,onReceiveState,observeOfficialNotifications=false}){
   if(!UID.test(String(expectedUid)))throw Error('expected-uid-required')
   let verified=false,closed=false,stopping=false,navGeneration=0,verifiedAt=null,lastReceivedAt=null,document=null
   const nav=new Map(),counterHttp=new Set(),healthy=new Set(),socketSerial=new Map()
   let seq=0, counterRevision=0, stopReason=null, counters={dm:null,social:null}
   let counterRevisions={dm:0,social:0},changeRevisions={dm:0,replies:0,mentions:0}
   const receiving=new Set()
+  let refreshRevision=0,counterRefreshRevisions={dm:0,social:0}
   // Only normalized data and verified receiver state leave the trusted receiver.
   // Never turn a raw frame, a successful handshake, or an old document's
   // counter into a source-ready event on its own.
   const connection=()=>stopping||closed?'not-observed':receiving.size?'receiving':healthy.size?'handshake-confirmed':socketSerial.size?'connecting':'not-observed'
   const receiveEvidence=()=>({connection:connection(),verifiedAt:verified?verifiedAt:null,lastReceivedAt,
-    counterRevision,dmBaseline:counters.dm!==null,socialBaseline:counters.social!==null})
+    counterRevision,officialObserverAttached:officialObserver?.status()===true,officialUnreadRevision:refreshRevision,dmBaseline:counters.dm!==null,socialBaseline:counters.social!==null})
   const notifyState=()=>onReceiveState?.({identity:verified?'verified':'unverified',
-    ...receiveEvidence(),generation:navGeneration,snapshot:structuredClone(counters),counterRevisions:{...counterRevisions},changeRevisions:{...changeRevisions},stopReason,
+    ...receiveEvidence(),generation:navGeneration,snapshot:structuredClone(counters),counterRevisions:{...counterRevisions},changeRevisions:{...changeRevisions},refreshRevision,counterRefreshRevisions:{...counterRefreshRevisions},stopReason,
     reloginRequired:stopReason==='login-required'})
-  const resetCounters=()=>{counters={dm:null,social:null};counterRevision=0;counterRevisions={dm:0,social:0};changeRevisions={dm:0,replies:0,mentions:0}}
-  const halt=reason=>{if(stopping||closed)return;stopping=true;verified=false;stopReason=reason;resetCounters();lastReceivedAt=null;notifyState();emit({kind:'managed-receive-stopped',reason});stop(reason)}
+  const resetCounters=()=>{counters={dm:null,social:null};counterRevision=0;counterRevisions={dm:0,social:0};changeRevisions={dm:0,replies:0,mentions:0};refreshRevision=0;counterRefreshRevisions={dm:0,social:0}}
+  const halt=reason=>{if(stopping||closed)return;stopping=true;verified=false;officialObserver?.invalidate();stopReason=reason;resetCounters();lastReceivedAt=null;notifyState();emit({kind:'managed-receive-stopped',reason});stop(reason)}
+  const officialObserver=observeOfficialNotifications?createOfficialNotifyObserver({call,emit,onState:notifyState,onHint:hint=>{
+    if(!verified||closed||stopping||!receiving.size)return
+    if(hint.unread)refreshRevision++
+    if(hint.dm)changeRevisions.dm=++counterRevision
+    notifyState();emit({kind:'managed-official-notify-hint',unread:hint.unread,dm:hint.dm})
+  }}):null
   const projection=createLiveNotificationProjection({emit:row=>{
     if(row.kind==='websocket-created')socketSerial.set(row.connection,true)
     if(row.kind==='websocket-handshake'){
       if(row.status===101)healthy.add(row.connection)
       else if(isDeniedHttp(row.status))halt('platform-refused')
     }
-    if(row.kind==='websocket-frame'&&row.direction==='receive'&&healthy.has(row.connection)){lastReceivedAt=now();receiving.add(row.connection)}
-    if(row.kind==='websocket-closed'){healthy.delete(row.connection);socketSerial.delete(row.connection);if(receiving.delete(row.connection)&&!receiving.size){resetCounters();ledger.resetBaseline();lastReceivedAt=null}}
+    if(row.kind==='websocket-frame'&&row.direction==='receive'&&healthy.has(row.connection)){const first=!receiving.size;lastReceivedAt=now();receiving.add(row.connection);if(first&&verified)officialObserver?.resume()}
+    if(row.kind==='websocket-closed'){
+      healthy.delete(row.connection);socketSerial.delete(row.connection)
+      const hadReceived=receiving.delete(row.connection)
+      // The existing disconnect baseline reset also applies if the last
+      // observed socket closes before its first received frame. Do not let
+      // that connection's counts qualify a replacement as push-ready.
+      if(!receiving.size&&(hadReceived||!socketSerial.size)){officialObserver?.invalidate();resetCounters();ledger.resetBaseline();lastReceivedAt=null}
+    }
     if(row.kind.startsWith('websocket-')&&!stopping)notifyState()
     emit(row)
   }})
   const ledger=createBrowserReceiveLedger({
+    getRefreshRevision:()=>refreshRevision,
     send:message=>{const generation=navGeneration;call(message.method,message.params).then(result=>{if(verified&&!closed&&!stopping&&generation===navGeneration)ledger.response({id:message.id,result})},()=>{if(verified&&!closed&&!stopping&&generation===navGeneration)ledger.response({id:message.id,error:true})})},
     emit:row=>{
       if(row.kind==='browser-counter-applied'&&verified&&!stopping&&!closed){
         counters[row.lane]=row.snapshot;counterRevisions[row.lane]=++counterRevision
+        counterRefreshRevisions[row.lane]=row.refreshRevision??0
         // Reuse only the original sentinel's verified counter-increase result.
         // A first baseline, frame, heartbeat or locally deferred read is not
         // evidence of a new event. Keep increases until the handoff sees them.
@@ -175,6 +195,7 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
     onUnavailable:({status,code})=>{if(isDeniedHttp(status)||isDeniedCode(code))halt(code===-101||status===401?'login-required':'platform-refused')},
   })
   return {
+    enableOfficialObserver:()=>officialObserver?.enable(),
     event(method,p={}){
       if(closed||stopping)return
       const id=p.requestId
@@ -186,10 +207,12 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
         verified=false;verifiedAt=null;navGeneration=++seq;nav.clear();counterHttp.clear();ledger.resetBaseline()
         healthy.clear();socketSerial.clear();receiving.clear();resetCounters();lastReceivedAt=null;projection.resetDocument();notifyState()
         document=isOfficialDocument(frame?.url)?{id:frame.id,loader:frame.loaderId}:null
+        officialObserver?.document(document?.id)
         if(document)emit({kind:'managed-document-committed'})
         return
       }
       if(!document)return
+      officialObserver?.event(method,p)
       // Ignore late requests belonging to a replaced main-document loader.
       if(method==='Network.requestWillBeSent'&&p.frameId===document.id&&document.loader&&p.loaderId!==document.loader)return
       projection.event(method,p)
@@ -202,7 +225,7 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
       if(method==='Network.requestWillBeSent'){
         nav.delete(id)
         if(isNav(p.request?.url)&&isOfficialDocument(p.documentURL)&&p.request?.method==='GET'){
-          verified=false;navGeneration=++seq;resetCounters();ledger.resetBaseline();nav.set(id,{generation:navGeneration,ok:false});notifyState()
+          verified=false;officialObserver?.invalidate();navGeneration=++seq;resetCounters();ledger.resetBaseline();nav.set(id,{generation:navGeneration,ok:false});notifyState()
         }
       }else if(method==='Network.responseReceived'&&nav.has(id)){
         if(nav.get(id).generation!==navGeneration){nav.delete(id);return}
@@ -217,7 +240,7 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
           if(isDeniedCode(body?.code)&&body.code!==-101){halt('platform-refused');return}
           if(body?.code!==0||body.data?.isLogin!==true){halt('login-required');return}
           if((typeof body.data?.mid==='number'&&!Number.isSafeInteger(body.data.mid))||String(body.data?.mid)!==String(expectedUid)){halt('account-mismatch');return}
-          verified=true;verifiedAt=now();notifyState();emit({kind:'managed-identity-verified'})
+          verified=true;verifiedAt=now();officialObserver?.verify();notifyState();emit({kind:'managed-identity-verified'})
         },error=>{if(!closed&&!stopping&&item.generation===navGeneration){
           emit({kind:'managed-identity-body-unavailable',reason:error?.message==='browser-command-timeout'?'timeout':error?.message==='browser-command-refused'?'command-refused':'unavailable',...(Number.isInteger(error?.cdpCode)?{cdpCode:error.cdpCode}:{})})
           halt('identity-response-unavailable')
@@ -228,11 +251,11 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
     fail:halt,
     mark(category){projection.mark(category)},
     status(){return {mode:'managed-browser-read-only',reloginRequired:stopReason==='login-required',stopReason,identity:verified?'verified':'unverified',...receiveEvidence(),...projection.status(),receiveLedger:ledger.status()}},
-    close(){if(closed)return;closed=true;verified=false;stopReason=stopReason||'closed';resetCounters();lastReceivedAt=null;receiving.clear();nav.clear();counterHttp.clear();healthy.clear();socketSerial.clear();notifyState();projection.stop();ledger.close()},
+    close(){if(closed)return;closed=true;verified=false;officialObserver?.close();stopReason=stopReason||'closed';resetCounters();lastReceivedAt=null;receiving.clear();nav.clear();counterHttp.clear();healthy.clear();socketSerial.clear();notifyState();projection.stop();ledger.close()},
   }
 }
 
-export async function runManagedBrowser({browser,profile,headless,expectedUid,emit=console.log,input=process.stdin,output=process.stdout,spawnImpl=spawn,onReceiveState,signal,lightweight=false,loginQr=false,resetLogin=false,onLoginState,onQrDiagnostic,readBudget=null,isReadCurrent}){
+export async function runManagedBrowser({browser,profile,headless,expectedUid,emit=console.log,input=process.stdin,output=process.stdout,spawnImpl=spawn,onReceiveState,signal,lightweight=false,loginQr=false,resetLogin=false,onLoginState,onQrDiagnostic,readBudget=null,isReadCurrent,observeOfficialNotifications=false}){
   if(headless&&!UID.test(String(expectedUid)))throw Error('expected-uid-required')
   if(lightweight&&(!headless||loginQr))throw Error('usage')
   if(loginQr&&(!headless||typeof onLoginState!=='function'))throw Error('usage')
@@ -324,8 +347,9 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
       const call=(method,params)=>client.call(method,params,sessionId),onFailure=why=>{exitCode=1;if(receiver)receiver.fail(why);else void close(why)}
       const readAdmission=readBudget?createBrowserReadAdmission({readBudget,isCurrent:()=>!closing&&isReadCurrent(),call,onFailure}):null
       traffic=createBrowserTrafficSummary({lightweight,call,onFailure,readAdmission})
-      receiver=createManagedReceiver({expectedUid,onReceiveState:state=>onReceiveState?.({...state,traffic:traffic.status()}),call:(method,params)=>readAdmission&&method==='Network.getResponseBody'?readAdmission.readBody(params.requestId):call(method,params),emit,stop:why=>{exitCode=1;void close(why)}})
+      receiver=createManagedReceiver({expectedUid,observeOfficialNotifications,onReceiveState:state=>onReceiveState?.({...state,traffic:traffic.status()}),call:(method,params)=>readAdmission&&method==='Network.getResponseBody'?readAdmission.readBody(params.requestId):call(method,params),emit,stop:why=>{exitCode=1;void close(why)}})
       }
+      if(observeOfficialNotifications&&!loginQr){await receiver.enableOfficialObserver();ensureRunning()}
       await client.call('Network.enable',{},sessionId)
       if(resetLogin){
         ensureRunning();try{await client.call('Network.clearBrowserCookies',{},sessionId);ensureRunning();

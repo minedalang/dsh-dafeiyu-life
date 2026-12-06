@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {PassThrough} from 'node:stream'
 import {EventEmitter} from 'node:events'
+import {runInNewContext} from 'node:vm'
 import {mkdtempSync,rmSync,existsSync,mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
@@ -500,4 +501,92 @@ test('malformed CDP message closes the existing pipe and rejects all pending com
   assert.doesNotThrow(()=>input.write('null\0'))
   await settled;assert.equal(lost,1);await assert.rejects(client.call('Browser.getVersion'),/pipe-closed/)
  }finally{client.stop();input.destroy();output.destroy()}
+})
+
+test('CDP writer failure rejects every pending command and enters existing transport loss path immediately',async()=>{
+ for(const failure of ['throw','callback']){
+  const input=new PassThrough(),output=new PassThrough();let lost=0,writes=0
+  const originalWrite=output.write.bind(output)
+  output.write=(data,callback)=>{
+   if(++writes===1)return originalWrite(data,callback)
+   const error=Error('fixture-write-failure')
+   if(failure==='throw')throw error
+   queueMicrotask(()=>callback?.(error));return false
+  }
+  const client=createPipeClient(input,output,{onLost:()=>lost++,timeout:200})
+  try{
+   const first=client.call('Page.enable'),second=client.call('Network.enable')
+   const receipts=await Promise.allSettled([first,second])
+   assert.deepEqual(receipts.map(x=>[x.status,x.reason?.message]),[['rejected','browser-pipe-closed'],['rejected','browser-pipe-closed']])
+   assert.equal(lost,1);await assert.rejects(client.call('Browser.getVersion'),/pipe-closed/);assert.equal(writes,2)
+  }finally{client.stop();input.destroy();output.destroy()}
+ }
+})
+
+test('socket closed before first received frame cannot lend its counter baseline to a replacement socket',async()=>{
+ const scope={tag:'0123456789abcdef',generation:1},bridge=createBrowserNotificationHandoff({accountTag:scope.tag,generation:scope.generation})
+ const f=receiverFixture({onReceiveState:s=>bridge.observe(s)}),r=f.receiver
+ const identity={code:0,data:{mid:12345,isLogin:true}},dmBody=n=>({code:0,data:{follow_unread:n,unfollow_unread:0,dustbin_unread:0}}),socialBody=n=>({code:0,data:{reply:n,at:0,recv_reply:n}})
+ const answer=async(id,url,body)=>{request(r,id,url);f.answer(f.calls.length-1,body);await flush()}
+ const handshake=id=>{r.event('Network.webSocketCreated',{requestId:id,url:'wss://broadcast.chat.bilibili.com/sub'});r.event('Network.webSocketHandshakeResponseReceived',{requestId:id,response:{status:101}})}
+ try{
+  await answer('nav',nav,identity);handshake('old');await answer('dm-old',dm,dmBody(1));await answer('social-old',social,socialBody(1));assert.equal(bridge.source(scope).dm.mode,'http')
+  request(r,'late',dm);const late=f.calls.length-1
+  r.event('Network.webSocketClosed',{requestId:'old'});assert.equal(r.status().receiveLedger.dm.snapshot,null);assert.equal(r.status().receiveLedger.social.snapshot,null)
+  handshake('new');r.event('Network.webSocketFrameReceived',{requestId:'new',response:{opcode:2,payloadData:'DO_NOT_LOG'}})
+  f.answer(late,dmBody(99));await flush();assert.equal(bridge.source(scope).dm.mode,'http');assert.equal(bridge.source(scope).dm.snapshot,null)
+  await answer('dm-new',dm,dmBody(2));assert.equal(bridge.source(scope).dm.mode,'http')
+  await answer('social-new',social,socialBody(2));const ready=bridge.source(scope);assert.equal(ready.dm.mode,'push');assert.equal(ready.dm.snapshot.followUnread,2);assert.equal(ready.social.snapshot.replyCount,2);assert.equal(ready.hints,null);assert.equal(ready.catchUp,true);assert.deepEqual(f.stops,[])
+ }finally{r.close();bridge.close()}
+})
+
+test('closing an unused parallel handshake leaves the currently receiving socket and its baseline intact',async()=>{
+ const scope={tag:'0123456789abcdef',generation:1},bridge=createBrowserNotificationHandoff({accountTag:scope.tag,generation:scope.generation})
+ const f=receiverFixture({onReceiveState:s=>bridge.observe(s)}),r=f.receiver
+ const answer=async(id,url,body)=>{request(r,id,url);f.answer(f.calls.length-1,body);await flush()}
+ const handshake=id=>{r.event('Network.webSocketCreated',{requestId:id,url:'wss://broadcast.chat.bilibili.com/sub'});r.event('Network.webSocketHandshakeResponseReceived',{requestId:id,response:{status:101}})}
+ try{
+  await answer('nav',nav,{code:0,data:{mid:12345,isLogin:true}});handshake('active');r.event('Network.webSocketFrameReceived',{requestId:'active',response:{opcode:2}})
+  await answer('dm',dm,{code:0,data:{follow_unread:1,unfollow_unread:0,dustbin_unread:0}});await answer('social',social,{code:0,data:{reply:1,at:0,recv_reply:1}})
+  assert.equal(bridge.source(scope).acknowledge(),true);handshake('parallel');r.event('Network.webSocketClosed',{requestId:'parallel'})
+  assert.equal(r.status().connection,'receiving');assert.equal(r.status().receiveLedger.dm.snapshot.followUnread,1);assert.equal(bridge.source(scope).dm.mode,'push');assert.equal(bridge.source(scope).catchUp,undefined);assert.equal(bridge.source(scope).hints,null)
+ }finally{r.close();bridge.close()}
+})
+
+test('official parsed event observer projects only coarse hints, binds main context and counts initiated after the hint',async()=>{
+ const scope={tag:'0123456789abcdef',generation:1},bridge=createBrowserNotificationHandoff({accountTag:scope.tag,generation:scope.generation})
+ const emitter=new EventEmitter(),rows=[],calls=[],deferred=new Map(),context={location:{origin:'https://message.bilibili.com'}}
+ context.window=context;context.top=context;context.__MESSAGE_NOTIFY__=emitter
+ let receiver,binding,oldListener
+ const body=(id,value)=>{const done=deferred.get(id);assert.ok(done);done({body:JSON.stringify(value)})}
+ receiver=createManagedReceiver({expectedUid:'12345',observeOfficialNotifications:true,onReceiveState:s=>bridge.observe(s),emit:r=>rows.push(r),stop:()=>{},call:async(method,params)=>{
+  calls.push(method)
+  if(method==='Runtime.addBinding'){binding=params.name;context[binding]=payload=>receiver.event('Runtime.bindingCalled',{name:binding,payload,executionContextId:7});return {}}
+  if(method==='Runtime.enable')return {}
+  if(method==='Runtime.evaluate'){assert.equal(params.contextId,7);return {result:{value:runInNewContext(params.expression,context)}}}
+  assert.equal(method,'Network.getResponseBody');return new Promise(resolve=>deferred.set(params.requestId,resolve))
+ }})
+ try{
+  await receiver.enableOfficialObserver();commit(receiver)
+  receiver.event('Runtime.executionContextCreated',{context:{id:8,origin:'https://message.bilibili.com',auxData:{isDefault:true,frameId:'other'}}})
+  receiver.event('Runtime.executionContextCreated',{context:{id:7,origin:'https://message.bilibili.com',auxData:{isDefault:true,frameId:'main'}}})
+  request(receiver,'nav',nav);body('nav',{code:0,data:{mid:12345,isLogin:true}});await flush();await flush();assert.equal(emitter.listenerCount('data'),1)
+  const notify=(payload)=>emitter.emit('data',{payload});const unread={commandMsgs:[{updateTotalUnreadCommand:{}}],instantMsg:{content:'DO_NOT_LOG'}}
+  notify(unread);assert.equal(receiver.status().officialUnreadRevision,0)
+  receiver.event('Network.webSocketCreated',{requestId:'ws',url:'wss://broadcast.chat.bilibili.com:7826/sub'})
+  receiver.event('Network.webSocketHandshakeResponseReceived',{requestId:'ws',response:{status:101}})
+  receiver.event('Network.webSocketFrameReceived',{requestId:'ws',response:{opcode:2,payloadData:'DO_NOT_LOG'}})
+  request(receiver,'d0',dm);body('d0',{code:0,data:{follow_unread:0,unfollow_unread:0,dustbin_unread:0}});request(receiver,'s0',social);body('s0',{code:0,data:{reply:0,at:0,like:0}});await flush()
+  assert.equal(bridge.source(scope).dm.mode,'push');bridge.source(scope).acknowledge()
+  request(receiver,'old-dm',dm);notify({commandMsgs:[{unknownCommand:{}}]});assert.equal(bridge.source(scope).refresh,undefined)
+  notify(unread);assert.deepEqual(bridge.source(scope).refresh,{dm:1,social:1});assert.equal(bridge.source(scope).hints,null)
+  body('old-dm',{code:0,data:{follow_unread:0,unfollow_unread:0,dustbin_unread:0}});await flush();assert.deepEqual(bridge.source(scope).refresh,{dm:1,social:1})
+  request(receiver,'new-dm',dm);body('new-dm',{code:0,data:{follow_unread:0,unfollow_unread:0,dustbin_unread:0}});await flush();assert.deepEqual(bridge.source(scope).refresh,{dm:null,social:1})
+  notify({notifyInfo:{sessionType:1,talkerId:54321},instantMsg:{content:'DO_NOT_LOG'}});assert.deepEqual(bridge.source(scope).hints,{dm:true})
+  request(receiver,'new-social',social);body('new-social',{code:0,data:{reply:0,at:0,like:0}});await flush();assert.equal(bridge.source(scope).refresh,undefined)
+  oldListener=emitter.listeners('data')[0];receiver.event('Network.webSocketClosed',{requestId:'ws'});oldListener({payload:unread});assert.equal(bridge.source(scope).refresh,undefined)
+  receiver.event('Network.webSocketCreated',{requestId:'next',url:'wss://broadcast.chat.bilibili.com:7826/sub'});receiver.event('Network.webSocketHandshakeResponseReceived',{requestId:'next',response:{status:101}});receiver.event('Network.webSocketFrameReceived',{requestId:'next',response:{opcode:2,payloadData:'DO_NOT_LOG'}});await flush();await flush()
+  assert.equal(emitter.listenerCount('data'),1);oldListener({payload:unread});assert.equal(receiver.status().officialUnreadRevision,0)
+  notify(unread);assert.equal(receiver.status().officialUnreadRevision,1);assert.doesNotMatch(JSON.stringify(rows),/DO_NOT_LOG|54321|12345/)
+ }finally{receiver.close();bridge.close()}
 })

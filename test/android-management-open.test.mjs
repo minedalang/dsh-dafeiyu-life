@@ -585,12 +585,12 @@ test('Go manifest uses optional native surfaces, with working navigation and ref
   assert.deepEqual(setup.actions.home(),{open:'panel:dafeiyu-manage'})
   assert.deepEqual(home.actions.refresh(),{refresh:'dafeiyu-manage'})
   assert.deepEqual(setup.actions.refresh(),{refresh:'dafeiyu-setup'})
-  assert.equal(home.view().children[1].items.find(x=>x[0].startsWith('总开关'))[1],'已开启')
-  assert.equal(setup.view().children[0].items.find(x=>x[0]==='B站登录')[1],'待验证')
+  assert.equal(home.view().children.find(x=>x.type==='keyValue').items.find(x=>x[0].startsWith('总开关'))[1],'已开启')
+  assert.equal(home.view().children.find(x=>x.type==='keyValue').items.find(x=>x[0]==='B站登录')[1],'待验证')
   snapshot={...snapshot,config:{...snapshot.config,masterEnabled:false},setup:{...snapshot.setup,biliVerified:true},capabilities:{ok:true,restartRequired:true,active:{platform:true}}}
-  assert.equal(home.view().children[1].items.find(x=>x[0].startsWith('总开关'))[1],'已关闭')
-  assert.equal(home.view().children[1].items.find(x=>x[0]==='平台能力')[1],'待重启')
-  assert.equal(setup.view().children[0].items.find(x=>x[0]==='B站登录')[1],'已验证')
+  assert.equal(home.view().children.find(x=>x.type==='keyValue').items.find(x=>x[0].startsWith('总开关'))[1],'已关闭')
+  assert.equal(home.view().children.find(x=>x.type==='keyValue').items.find(x=>x[0]==='平台能力')[1],'待重启')
+  assert.equal(home.view().children.find(x=>x.type==='keyValue').items.find(x=>x[0]==='B站登录')[1],'已验证')
   assert.doesNotThrow(()=>registerGoNativeManagement({},()=>assert.fail('no Go bridge')))
   assert.doesNotThrow(()=>registerGoNativeManagement({inject(_names,callback){callback({dshGo:{}})}},()=>assert.fail('old Go bridge')))
 })
@@ -602,7 +602,7 @@ test('Go native views distinguish unknown, disabled and verified; never expose p
   const read=()=>({config:{masterEnabled:false,lifeAgentMode:'__proto__',cookie:'private-cookie'},setup:{biliVerified:false,headlessVerified:false,credential:'private-credential'},capabilities:{ok:true,active:{platform:false}},account:'private-account'})
   const home=JSON.stringify(goManagementView(read)),setup=JSON.stringify(goSetupView(read))
   assert.doesNotMatch(home+setup,/private-|secret|__proto__/)
-  assert.match(setup,/未启用平台/)
+  assert.match(home,/未启用平台/)
   assert.match(setup,/不适用/)
   assert.doesNotMatch(home+setup,/https?:\/\//)
 })
@@ -623,7 +623,39 @@ test('Go project entries use existing public HTTPS destinations, not event suppl
   }
   assert.ok(desktop.includes(repo+'/blob/main/THIRD_PARTY_NOTICES.md'))
   // Native v1 cannot request a local web navigation. Do not emit a fake action.
-  assert.equal(rows.find(x=>x.title==='完整管理中心').action,undefined)
+  assert.ok(rows.every(x=>typeof x.action==='string'&&typeof home.actions[x.action]==='function'), 'no inactive navigation-like rows')
 })
 
-test('Go management guide uses a bundled image and real three-step path',()=>{const pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));const view=goManagementView(()=>({}));const image=view.children.find(x=>x.type==='image');assert.equal(image.src,'asset:manage-guide.jpg');assert.equal(pkg.dshGo.assets,'./assets/go-guide');assert.ok(pkg.files.includes('assets/go-guide/manage-guide.jpg'));const bytes=readFileSync(new URL('../assets/go-guide/manage-guide.jpg',import.meta.url));assert.ok(bytes.length<1024*1024);assert.equal(bytes[0],255);assert.equal(bytes[1],216);assert.match(JSON.stringify(view),/在网页版打开/);assert.match(JSON.stringify(view),/打开管理中心/);})
+test('Go management guide uses a bundled image and real three-step path',()=>{const pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));const view=goSetupView(()=>({}));const image=view.children.find(x=>x.type==='image');assert.equal(image.src,'asset:manage-guide.jpg');assert.equal(pkg.dshGo.assets,'./assets/go-guide');assert.ok(pkg.files.includes('assets/go-guide/manage-guide.jpg'));const bytes=readFileSync(new URL('../assets/go-guide/manage-guide.jpg',import.meta.url));assert.ok(bytes.length<1024*1024);assert.equal(bytes[0],255);assert.equal(bytes[1],216);assert.match(JSON.stringify(view),/在网页版打开/);assert.match(JSON.stringify(view),/打开管理中心/);})
+
+
+test('Go plugin detail offers honest and compact navigation, with readiness on home and guide on demand',()=>{
+  const pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'))
+  const panels=new Map()
+  let snapshot={version:pkg.version,config:{masterEnabled:true,lifeAgentMode:'off'},capabilities:{ok:true,active:{platform:true}},setup:{biliVerified:false,headlessVerified:true}}
+  registerGoNativeManagement({inject(_names,cb){cb({dshGo:{panel(id,def){panels.set(id,def)}}})}},()=>snapshot)
+  const home=panels.get('dafeiyu-manage'),guide=panels.get('dafeiyu-setup')
+  const view=home.view(),guideView=guide.view()
+  assert.doesNotMatch(JSON.stringify(view),/快速配置|编辑常用设置|完整管理中心/)
+  assert.equal(guideView.title,'管理中心使用指南')
+  assert.match(pkg.dshGo.contributes.panels.find(x=>x.id==='dafeiyu-setup').title.zh,/使用指南/)
+  assert.equal(view.children.some(x=>x.type==='image'),false,'long guide only on request')
+  assert.equal(guideView.children.filter(x=>x.type==='image').length,1)
+  assert.match(JSON.stringify(view.children.slice(0,3)),/在网页版打开/)
+  assert.match(JSON.stringify(view.children.slice(0,3)),/打开管理中心/)
+  const fields=()=>Object.fromEntries(home.view().children.find(x=>x.type==='keyValue').items)
+  assert.equal(fields()['B站登录'],'待验证')
+  assert.equal(fields()['文字模型'],'已验证')
+  snapshot={...snapshot,setup:{biliVerified:true,headlessVerified:false}}
+  assert.equal(fields()['B站登录'],'已验证')
+  assert.equal(fields()['文字模型'],'待验证')
+  for(const panel of [home,guide]){
+    for(const block of panel.view().children.filter(x=>['list','actions'].includes(x.type))){
+      for(const row of block.items)assert.equal(typeof panel.actions[row.action],'function',row.title||row.label)
+    }
+  }
+  const actions=view.children.filter(x=>x.type==='actions').flatMap(x=>x.items)
+  assert.equal(actions.filter(x=>x.action==='setup').length,1)
+  assert.deepEqual(home.actions.setup(),{open:'panel:dafeiyu-setup'})
+  assert.deepEqual(guide.actions.home(),{open:'panel:dafeiyu-manage'})
+})

@@ -68,3 +68,13 @@ test('independent counter lanes merge until the same receipt acknowledges them',
   life.disconnect(lease);assert.equal(life.source(scope).dm.snapshot,null)
  }finally{life.close()}
 })
+
+test('generic unread refresh obligations are independent, not acknowledged as message hints, and reject older completion receipts',()=>{
+ const life=create(),lease=life.begin();life.ready(lease,{requestCatchUp:true});life.requestRefresh(lease,1)
+ const first=life.source(scope);assert.deepEqual(first.refresh,{dm:1,social:1});assert.equal(first.hints,null);assert.equal(first.acknowledge(),true)
+ assert.deepEqual(life.source(scope).refresh,{dm:1,social:1});assert.equal(first.completeRefresh('dm'),true)
+ life.requestRefresh(lease,2);assert.equal(first.completeRefresh('social'),false)
+ const next=life.source(scope);assert.equal(next.completeRefresh('social'),true);assert.deepEqual(life.source(scope).refresh,{dm:2,social:null})
+ life.disconnect(lease);const second=life.begin();life.ready(second);life.requestRefresh(second,1);assert.equal(next.completeRefresh('dm'),false)
+ life.deny();assert.equal(life.source(scope).refresh,undefined)
+})

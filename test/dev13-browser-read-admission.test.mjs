@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,mkdirSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {runInNewContext} from 'node:vm'
+import {EventEmitter} from 'node:events'
 import {createBiliReadBudget} from '../lib/bili-read-budget.mjs'
 import {browserReadKind,createBrowserReadAdmission} from '../lib/browser-read-admission.mjs'
 import {createBrowserTrafficSummary,createManagedReceiver} from '../tools/dev13-managed-browser-receive.mjs'
@@ -61,17 +63,19 @@ test('admitted browser responses and original HTTP scheduler share the real budg
  const dir=mkdtempSync(join(tmpdir(),'browser-shared-scheduler-')),scope={tag:'0123456789abcdef',generation:1}
  let clock=1800000000000;const now=()=>clock,minute=60000,bodies=new Map(),calls=[],failures=[],original={dm:0,social:0},details=[]
  const budget=createBiliReadBudget({dataDir:dir,now,logger:{warn(){}}})
- const call=async(method,params)=>{calls.push([method,params.requestId]);if(method==='Network.getResponseBody')return {body:JSON.stringify(bodies.get(params.requestId))};return {}}
+ const emitter=new EventEmitter(),page={location:{origin:'https://message.bilibili.com'},__MESSAGE_NOTIFY__:emitter};page.window=page;page.top=page
+ const call=async(method,params)=>{calls.push([method,params.requestId]);if(method==='Network.getResponseBody')return {body:JSON.stringify(bodies.get(params.requestId))};if(method==='Runtime.addBinding'){page[params.name]=payload=>receiver.event('Runtime.bindingCalled',{name:params.name,payload,executionContextId:7});return {}}if(method==='Runtime.evaluate')return {result:{value:runInNewContext(params.expression,page)}};return {}}
  // Only the browser process/CDP transport is simulated. The host management,
  // receiver, budget, handoff and scheduler are the actual repository modules.
  const profileRoot=join(dir,'profiles'),profile=join(profileRoot,'fixture','12345')
  mkdirSync(profile,{recursive:true});writeFileSync(join(profile,'.dafeiyu-receive-profile'),'fixture')
- let gate,receiver
- const manager=createBrowserLoginManagement({profileRoot,getAccount:()=>({characterId:'fixture',activeUid:'12345',generation:scope.generation}),getAccountTag:()=>scope.tag,canStart:()=>!budget.status().blocked,readBudget:budget,now,resolveBrowser:()=>'/fixture/chromium',runBrowser:async options=>{
-  gate=createBrowserReadAdmission({readBudget:options.readBudget,isCurrent:options.isReadCurrent,call,onFailure:reason=>failures.push(reason)})
-  receiver=createManagedReceiver({expectedUid:options.expectedUid,call:(method,params)=>method==='Network.getResponseBody'?gate.readBody(params.requestId):call(method,params),emit:()=>{},stop:reason=>failures.push(reason),onReceiveState:options.onReceiveState,now})
-  await new Promise(resolve=>{if(options.signal.aborted)resolve();else options.signal.addEventListener('abort',resolve,{once:true})})
-  receiver.close();gate.close();return 0
+ let gate,receiver,exitBrowser,starts=0
+ const manager=createBrowserLoginManagement({profileRoot,receiveIntentFile:join(dir,'receive-intent.json'),getAccount:()=>({characterId:'fixture',activeUid:'12345',generation:scope.generation}),getAccountTag:()=>scope.tag,canStart:()=>!budget.status().blocked,readBudget:budget,now,resolveBrowser:()=>'/fixture/chromium',runBrowser:async options=>{
+  starts++;gate=createBrowserReadAdmission({readBudget:options.readBudget,isCurrent:options.isReadCurrent,call,onFailure:reason=>failures.push(reason)})
+  receiver=createManagedReceiver({expectedUid:options.expectedUid,observeOfficialNotifications:options.observeOfficialNotifications,call:(method,params)=>method==='Network.getResponseBody'?gate.readBody(params.requestId):call(method,params),emit:()=>{},stop:reason=>failures.push(reason),onReceiveState:options.onReceiveState,now})
+  await receiver.enableOfficialObserver()
+  const reason=await new Promise(resolve=>{exitBrowser=()=>resolve('browser-pipe-lost');if(options.signal.aborted)resolve('operator-stop');else options.signal.addEventListener('abort',()=>resolve('operator-stop'),{once:true})})
+  receiver.close();gate.close();options.emit({kind:'managed-browser-exited',reason});return reason==='operator-stop'?0:1
  }})
  manager.startReceive();await flush()
  const scheduler=createInteractionScheduler({dataDir:dir,getAccountTag:()=>scope.tag,getAccountGeneration:()=>scope.generation,getNotificationSource:()=>manager.schedulerSource(),readBudget:budget,now,logger:{error:reason=>failures.push(reason)},getConfig:()=>({masterEnabled:true,dmWatch:true,commentWatchReplies:true,commentAtEnabled:true}),
@@ -102,6 +106,30 @@ test('admitted browser responses and original HTTP scheduler share the real budg
   assert.deepEqual(scheduler.status().notificationCatchUp,{dm:true,social:false})
   assert.equal(gate.status().admitted,4);assert.equal(gate.status().deferred,1);assert.equal(gate.status().inFlight,0)
   assert.equal(calls.filter(([method,id])=>method==='Network.getResponseBody'&&id==='dm1').length,1);assert.deepEqual(failures,[])
+  // Recovery must reuse the SAME durable read budget and require new identity
+  // and per-connection baselines. A stale handoff cannot be acknowledged.
+  const old=manager.receiveSource(scope),before=budget.status().minuteUsed
+  exitBrowser();await flush();assert.equal(manager.status().autoReceivePending,true);assert.equal(old.acknowledge(),false)
+  manager.maintain();manager.maintain();await flush();assert.equal(starts,2);assert.equal(manager.status().productionConnected,false)
+  event('Page.frameNavigated',{frame:{id:'main',loaderId:'current',url:doc}});event('Runtime.executionContextCreated',{context:{id:7,origin:'https://message.bilibili.com',auxData:{isDefault:true,frameId:'main'}}});await request('nav-new',nav,{code:0,data:{isLogin:true,mid:12345}},{meter:false})
+  event('Network.webSocketCreated',{requestId:'ws-new',url:'wss://broadcast.chat.bilibili.com/sub'});event('Network.webSocketHandshakeResponseReceived',{requestId:'ws-new',response:{status:101}});event('Network.webSocketFrameReceived',{requestId:'ws-new',response:{opcode:2}})
+  assert.equal(await request('recover-too-early',dm,dmBody(7)),false);assert.equal(budget.status().minuteUsed,before);assert.equal(manager.status().productionConnected,false)
+  clock+=5*minute;assert.equal(await request('recover-dm',dm,dmBody(0)),true);assert.equal(manager.status().productionConnected,false)
+  assert.equal(await request('recover-social',social,socialBody),true);assert.equal(manager.status().productionConnected,true);assert.equal(manager.receiveSource(scope).catchUp,true)
+  assert.equal(manager.receiveSource(scope).hints,null);assert.equal(old.acknowledge(),false);assert.deepEqual(failures,[])
+  await scheduler.tick();assert.equal(scheduler.status().notificationTransport.dm,'push');assert.equal(scheduler.status().notificationTransport.social,'push')
+  // Allow original connection catch-up to settle first, then observe the new
+  // official generic refresh signal on the same live connection. Its later
+  // browser counter responses satisfy the event without extra HTTP polling.
+  clock+=5*minute;await scheduler.tick();clock+=15001;await scheduler.tick()
+  assert.deepEqual(scheduler.status().notificationCatchUp,{dm:false,social:false})
+  assert.equal(manager.status().receive.officialObserverAttached,true)
+  emitter.emit('data',{payload:{commandMsgs:[{updateTotalUnreadCommand:{}}],instantMsg:{content:'DO_NOT_LOG'}}})
+  assert.deepEqual(manager.receiveSource(scope).refresh,{dm:1,social:1})
+  const originalBefore={...original};await scheduler.tick();assert.deepEqual(original,originalBefore)
+  clock+=5*minute;assert.equal(await request('event-dm',dm,dmBody(0)),true);assert.equal(await request('event-social',social,socialBody),true)
+  assert.equal(manager.receiveSource(scope).refresh,undefined);await scheduler.tick();clock+=5*minute;await scheduler.tick()
+  assert.deepEqual(original,originalBefore);assert.equal(manager.status().receive.officialUnreadRevision,1);assert.deepEqual(failures,[])
  }finally{await scheduler.closeAndWait();await manager.shutdown();rmSync(dir,{recursive:true,force:true})}
 })
 
@@ -127,4 +155,51 @@ test('closing the entire admission controller while queued prevents late budget 
  let proceed;const f=fixture(t,{schedule:(_kind,task)=>new Promise(resolve=>{proceed=()=>resolve(task())})})
  f.gate.handle(paused('closing'));await flush();f.gate.close();proceed();await flush()
  assert.equal(f.budget.status().minuteUsed,0);assert.deepEqual(f.calls,[]);assert.deepEqual(f.failures,[]);assert.equal(f.gate.status().inFlight,0)
+})
+
+test('production host selector exposes real WebSocket denial to the existing scheduler throughout delayed browser cleanup',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'browser-terminal-scheduler-')),scope={tag:'0123456789abcdef',generation:1},now=()=>1800000000000
+ const budget=createBiliReadBudget({dataDir:dir,now,logger:{warn(){}}}),profileRoot=join(dir,'profiles'),profile=join(profileRoot,'fixture','12345')
+ mkdirSync(profile,{recursive:true});writeFileSync(join(profile,'.dafeiyu-receive-profile'),'fixture')
+ let receiver,finish;const stops=[],reads=[],errors=[]
+ const manager=createBrowserLoginManagement({profileRoot,getAccount:()=>({characterId:'fixture',activeUid:'12345',generation:scope.generation}),getAccountTag:()=>scope.tag,canStart:()=>!budget.status().blocked,readBudget:budget,now,resolveBrowser:()=>'/fixture/chromium',runBrowser:async options=>{
+  receiver=createManagedReceiver({expectedUid:options.expectedUid,call:async()=>({body:JSON.stringify({code:0,data:{isLogin:true,mid:12345}})}),emit:()=>{},stop:reason=>stops.push(reason),onReceiveState:options.onReceiveState,now})
+  await new Promise(resolve=>{finish=resolve});receiver.close();return 1
+ }})
+ const scheduler=createInteractionScheduler({dataDir:dir,getAccountTag:()=>scope.tag,getAccountGeneration:()=>scope.generation,getNotificationSource:manager.schedulerSource,readBudget:budget,now,logger:{error:reason=>errors.push(reason)},getConfig:()=>({masterEnabled:true,dmWatch:true,commentWatchReplies:true,commentAtEnabled:true}),
+  readPrivateUnread:async()=>{reads.push('dm-unread');return {followUnread:0}},readSocialUnread:async()=>{reads.push('social-unread');return {mode:'split',replyCount:0,atCount:0,likeCount:0}},dm:{poll:async()=>{reads.push('dm');return {ok:true}}},comments:{poll:async()=>{reads.push('social');return {ok:true}}}})
+ try{
+  manager.startReceive();await flush();const documentURL='https://message.bilibili.com/',nav='https://api.bilibili.com/x/web-interface/nav'
+  receiver.event('Page.frameNavigated',{frame:{id:'main',loaderId:'current',url:documentURL}})
+  receiver.event('Network.requestWillBeSent',{requestId:'nav',frameId:'main',loaderId:'current',documentURL,request:{url:nav,method:'GET'}})
+  receiver.event('Network.responseReceived',{requestId:'nav',response:{url:nav,status:200}});receiver.event('Network.loadingFinished',{requestId:'nav'});await flush()
+  receiver.event('Network.webSocketCreated',{requestId:'ws',url:'wss://broadcast.chat.bilibili.com/sub'});receiver.event('Network.webSocketHandshakeResponseReceived',{requestId:'ws',response:{status:403}})
+  assert.deepEqual(stops,['platform-refused']);assert.equal(manager.status().phase,'stopping')
+  const stopping=manager.stop();assert.equal(manager.status().busy,true)
+  scheduler.start();await flush();assert.equal(scheduler.status().notificationTransport.dm,'blocked');assert.equal(scheduler.status().notificationTransport.social,'blocked');assert.deepEqual(reads,[])
+  finish();await stopping;await scheduler.tick();assert.equal(manager.status().phase,'refused');assert.equal(manager.status().reason,'platform-refused');assert.equal(scheduler.status().notificationTransport.dm,'blocked');assert.deepEqual(reads,[]);assert.equal(budget.status().minuteUsed,0);assert.deepEqual(errors,[])
+ }finally{finish?.();await scheduler.closeAndWait();await manager.shutdown();rmSync(dir,{recursive:true,force:true})}
+})
+
+test('queued connection catch-up rechecks the real browser read budget without settling the pending obligation',async t=>{
+ const f=fixture(t);const dir=mkdtempSync(join(tmpdir(),'browser-catchup-queue-'));let clock=1800000000000,release,entered,delay=true,calls=0
+ const queued=new Promise(r=>{entered=r}),scope={tag:'0123456789abcdef',generation:1}
+ const life=(await import('../lib/notification-receive-lifecycle.mjs')).createNotificationLifecycle({accountTag:scope.tag,generation:scope.generation})
+ const lease=life.begin();life.ready(lease,{requestCatchUp:true})
+ // Share the real persistent admission budget; its clock remains fixed for
+ // the queue race. No actual platform traffic is generated by this fixture.
+ const scheduler=createInteractionScheduler({dataDir:dir,getAccountTag:()=>scope.tag,getAccountGeneration:()=>scope.generation,notificationSource:life.source,readBudget:f.budget,now:()=>clock,logger:{error:()=>{}},getConfig:()=>({masterEnabled:true,dmWatch:true}),
+  runAutomatic:async(_policy,task)=>{if(delay){delay=false;entered();await new Promise(r=>{release=r})}return task()},
+  readPrivateUnread:async()=>{calls++;f.budget.acquire('dm-unread');return {followUnread:0,unfollowUnread:0,dustbinUnread:0}},
+  dm:{poll:async()=>({ok:true})},comments:{poll:async()=>({ok:true})}})
+ try{
+  scheduler.start();await queued
+  assert.equal(f.gate.handle(paused('browser-wins')),true);await flush()
+  f.gate.event('Network.responseReceived',{requestId:'browser-wins',response:{status:200}});f.gate.event('Network.loadingFinished',{requestId:'browser-wins'});await flush()
+  release();await flush()
+  assert.equal(calls,0);assert.equal(f.budget.status().minuteUsed,1)
+  assert.equal(scheduler.status().checks.dm.lastResult,'skipped');assert.equal(scheduler.status().checks.dm.lastError,'')
+  assert.equal(scheduler.status().notificationCatchUp.dm,true);assert.equal(scheduler.status().sentinels.private.lastCheckedAt,0)
+  assert.deepEqual(f.failures,[])
+ }finally{release?.();await scheduler.closeAndWait();life.close();rmSync(dir,{recursive:true,force:true})}
 })
