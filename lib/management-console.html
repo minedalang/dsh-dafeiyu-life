@@ -27,7 +27,7 @@ input,textarea,select{background:var(--panel);color:var(--ink);border:1px solid 
 .manage-return-bar[hidden]{display:none!important}
 .manage-return-bar .mobile-back{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 16px;background:#305fd1;color:#fff;border:1px solid #305fd1;font-size:14px;font-weight:750;white-space:nowrap}
 .manage-return-bar .mobile-back:hover{background:#2449ac;color:#fff}.manage-return-bar .mobile-back:focus-visible{outline:3px solid var(--action);outline-offset:2px}
-@media(max-width:700px){.manage-return-bar{gap:6px}.manage-return-bar .muted{font-size:11px;line-height:1.3}}@media(max-width:580px){.manage-return-bar .muted{display:none}}
+@media(max-width:700px){.manage-return-bar{gap:6px}.manage-return-bar .muted{font-size:11px;line-height:1.3}}@media(max-width:580px){.manage-return-bar .muted{display:none}.manage-return-bar{justify-content:flex-end}.manage-return-bar .mobile-back{max-width:100%;white-space:normal;text-align:center}}
 .mobile-back{display:inline-flex}.top-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 @media(max-width:700px){.mobile-back{display:inline-flex;align-items:center}.top{align-items:flex-start;flex-wrap:wrap}.top-actions{width:100%}.top-actions>*{min-height:42px}.wrap{padding-bottom:calc(35px + env(safe-area-inset-bottom,0px));padding-top:calc(12px + env(safe-area-inset-top,0px))}}
 
@@ -2407,7 +2407,7 @@ dialog[open]::backdrop{opacity:1}
 <button data-tab="backup" aria-selected="false">数据备份</button></div>
 <button id="management-nav-toggle" type="button" aria-expanded="true" hidden>收起 ▴</button>
 </nav>
-<div id="mobile-view-banner" class="mobile-view-banner" role="note" hidden><strong>📱 手机端 · 查看模式</strong><p>DSH Mobile 通过远程网关查看管理中心。配置保存、基础 B站账号绑定、Headless 同步与验证、备份恢复仍需电脑端。实时消息扫码仅在宿主确认主人操作许可时开放；网关不允许时请在电脑端操作。你仍可切换页面、展开内容及刷新可访问的状态。</p></div>
+<div id="mobile-view-banner" class="mobile-view-banner" role="note" hidden><strong>📱 手机端 · 查看模式</strong><p>当前 Android 页面沿用旧版查看限制；这不代表当前引擎一定是远程连接。配置保存、基础 B站账号绑定、Headless 同步与验证、备份恢复仍需电脑端。实时消息扫码仅在宿主确认主人操作许可时开放。你仍可切换页面、展开内容及刷新可访问的状态。</p><details><summary>管理权限诊断</summary><p id="mobile-management-access" role="status">正在核验当前宿主请求…</p><p>此诊断不授予写权限；代理也可能使用回环连接。</p></details></div>
 <p id="message" role="status" aria-live="polite"></p>
 <aside id="fs-warning" class="fs-warning" role="status" aria-live="polite" hidden>
   <div class="fs-notice-copy"><strong id="fs-warning-title">正在检查快速设置</strong><span id="fs-warning-text">正在读取必需配置与版本引导状态…</span></div>
