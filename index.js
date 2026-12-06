@@ -10292,6 +10292,16 @@ logger:{warn:m=>log('社交意图：'+m)}
     if(announcementResponse)return await announcementResponse
     refreshCfg()
     const path = url.pathname
+    // Read-only evidence for the current management request. The enclosing
+    // required route already verified owner and same-origin; this does NOT
+    // identify a Go local engine or authorize any subsequent write.
+    if(req.method==='GET'&&path==='/api/bili-duty/runtime-management-access'){
+      return sendJson(res,200,{ok:true,ownerVerified:true,sameOriginVerified:true,
+        explicitIntent:explicitManagementIntent(req),
+        loopbackTransport:['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||'')),
+        platform:process.platform,arch:process.arch,version:loadedPluginVersion,
+        engineMode:'unknown'}, {'cache-control':'no-store'})
+    }
     // Global fail-closed gate; setup/status/management stay accessible. Never
     // unlock business APIs merely because the user can load the settings UI.
     const setupAccess = (req.method==='GET'&&['/api/bili-duty/update','/api/bili-duty/upgrade'].includes(path)) || (req.method==='POST'&&path==='/api/bili-duty/upgrade') || path.startsWith('/api/bili-duty/disaster-restore/') || (req.method==='GET'&&['/api/bili-duty/runtime-logs','/api/bili-duty/runtime-controls','/api/bili-duty/runtime-status'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/runtime-controls','/api/bili-duty/runtime-diagnostics-export','/api/bili-duty/runtime-logs-export'].includes(path)) || (req.method==='GET' && path==='/api/bili-duty/activity-feed') || path==='/api/bili-duty/status' || (req.method==='GET'&&path==='/api/bili-duty/life-agent/scheduler-snapshot') || path==='/api/bili-duty/config' || path==='/api/bili-duty/onboarding/status' ||

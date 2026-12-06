@@ -18,6 +18,14 @@ DSH GO 有远程连接和手机内置 Ubuntu/Node.js 本机运行两种方式。
 
 维护者提供的 2.8.5 Go 本机安装截图表明：原生设置直接投影 Config，管理中心需绕经插件详情/网页界面；Android UA 被原管理脚本直接判作查看模式。此前 dev.13 通过 `settings.configure({auto:false}, ctx.fiber)` 声明自有网页设置。维护者 Go 1.7.0 实测反馈：点击设置直接跳到 DSH 网页版，而非原生管理首页。因此撤销该呈现声明，保留原 Config、原 Web client 设置注册和所有鉴权。新增 `dshGo` v1 清单及可选 `ctx.inject(['dshGo'])` 注册：`大肥鱼管理` 面板放在全部功能及插件详情（后者取决于 App 版本），可点入 `大肥鱼快速配置` 核验概览、返回、刷新。读取现有运行配置、首次核验与能力状态；不输出凭据、账号标识、记忆、私信或任意配置值，不调用平台或模型。编辑仍走宿主原有设置表单及原鉴权管理中心。公开协议不提供已证实的自定义原生设置页替换接口，也不允许通过 link 效果打开本机 HTTP 地址，因此不伪造打开网页按钮或写权限。参考 [Go 插槽](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/plugins/slots.md)、[组件](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/plugins/components.md)、[效果](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/plugins/actions.md)。当前 Android 查看模式尚未解除：必须以可信 Host 管理能力、实际本机/远程通道及现有同源/owner/敏感操作门禁设计替代判定，不可信 UA、URL 或回环地址单独不能授权写入。此权限规则变更须维护者批准；若宿主不能区分，保留原行为。
 
+### Go 设置首页精确入口（宿主接入阻塞）
+
+维护者实机明确目标为 Go 原生「设置 → 大肥鱼」页面本身，而非全部功能或插件详情里的独立面板；须呈现原桌面设置的管理中心入口、版本、仓库及开源信息等。截图证实现有 WebView 可载入内置管理中心（返回 DSH 主界面按钮可见），但仍显示 Android 查看模式。现行 `client.js` 在 HTTP(S) 环境复用已授权同源页面，跳转 `/api/bili-duty/manage?inside=1`；`inside=1` 只改变返回导航，不授予身份。桌面专用浏览器授权区在 Go 网页环境不显示。无需增加授权系统。
+
+公开 [DSH Settings API](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/settings.md) 的 `configure` 只有 `auto` 呈现策略；Go [面板插槽](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/plugins/slots.md) 和 [manifest schema](https://github.com/ccch1mneyyy/dsh-Go/blob/main/sdk/plugin-kit/schema/manifest.schema.json) 未定义设置页插槽，`plugin` 是插件详情而非设置页。[动作协议](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/plugins/actions.md) 的 `open` 接受已有页面 ID / 自有面板，`link` 接受 HTTPS 外部链接并确认；尚无已证实的自有同源 HTTP 路径导航接口。不能伪造 settings placement、猜测 deep link 或全局劫持 DSH 首页。目标页需要 Go 宿主确认已有接口或提供原生设置插槽与可信当前主机 WebView 路径导航。宿主应使用所选主机已有授权，切换主机/失效时取消导航，不向插件发出 token。现行 owner、同源和各敏感操作门禁不变；不得仅凭 inside、UA、回环地址授予手机写权限。
+
+当前可实现的公有开源入口（项目仓库、问题反馈、第三方声明）已接入现有 Go 面板，复用桌面公开地址，动作只能返回固定项目 HTTPS 链接，不接收事件 URL 或凭据。这是以后迁入目标设置页可复用的组件，不算目标页已实现。Go 真机界面及外部浏览器确认未验收；不新增其他原生页面，不强制 Web 跳转。由于主机权限区分仍无可靠事实源，Android 查看模式未解除。现增加只读 `GET /api/bili-duty/runtime-management-access`：通过现有 owner/同源路由后回报显式意图、实际 socket 是否回环、宿主运行平台/架构及加载版本；不读取凭据、不写配置、不根据 UA/回环/inside 识别本机引擎或授予写权限。Android 查看提示可展开「管理权限诊断」，一次 GET 失败不影响管理中心原流程。窄屏返回栏调整为右对齐，针对实机截图中的 Go 左侧悬浮控件遮挡；无新导航或权限。当前 Chromium 容器未能成功加载页面，未完成视觉复验，仍须 Go 真机核实。生产长期接收仍未启用。
+
 | 能力 | 已确认代码现状 | Go 本机尚待验证 |
 |---|---|---|
 | 文字模型 | 复用 DSH/Headless 配置及真实验证 | Go 模型 Provider、同步、子进程及真实调用 |

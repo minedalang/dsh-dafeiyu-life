@@ -225,18 +225,37 @@ test('production prefix requires owner for HTML, JS, reads and writes on both co
     assert.equal(native.view().title,'大肥鱼管理')
     assert.deepEqual(native.actions.setup(),{open:'panel:dafeiyu-setup'})
     assert.equal(route.auth,'required')
-    const call=async(path,peer,method='GET',headers={host:'127.0.0.1:3080','x-dafeiyu-management-intent':'1'})=>{
-      const req=Readable.from(method==='POST'?[Buffer.from('{"perDay":2}')]:[]);Object.assign(req,{method,url:'/api/bili-duty/'+path,headers})
-      let status,body;await route.handler(req,{writeHead(n){status=n},end(s){body=String(s??'')}},peer);return{status,body}
+    const call=async(path,peer,method='GET',headers={host:'127.0.0.1:3080','x-dafeiyu-management-intent':'1'},remoteAddress)=>{
+      const req=Readable.from(method==='POST'?[Buffer.from('{"perDay":2}')]:[]);Object.assign(req,{method,url:'/api/bili-duty/'+path,headers,socket:{remoteAddress}})
+      let status,body,responseHeaders;await route.handler(req,{writeHead(n,h){status=n;responseHeaders=h},end(s){body=String(s??'')}},peer);return{status,body,responseHeaders}
     }
-    for(const path of ['manage','manage.js','config']){
+    for(const path of ['manage','manage?inside=1','manage.js','config','runtime-management-access']){
       assert.equal((await call(path)).status,401)
       assert.equal((await call(path,{principal:{kind:'device'}})).status,403)
     }
     assert.equal((await call('config',undefined,'POST')).status,401)
     const owner={principal:{kind:'owner'}}
     assert.equal((await call('manage',owner)).status,200)
+    const inside=await call('manage?inside=1',owner)
+    assert.equal(inside.status,200)
+    assert.match(inside.body,/<div class="manage-return-bar">/)
+    assert.match((await call('manage',owner)).body,/<div class="manage-return-bar" hidden>/)
+    assert.equal((await call('manage?inside=1',owner,'GET',{host:'127.0.0.1:3080','sec-fetch-site':'cross-site'})).status,403)
     assert.equal((await call('manage.js',owner)).status,200)
+    const access=await call('runtime-management-access',owner)
+    assert.equal(access.status,200)
+    assert.equal(access.responseHeaders['cache-control'],'no-store')
+    const loopback=await call('runtime-management-access',owner,'GET',undefined,'::ffff:127.0.0.1')
+    assert.equal(JSON.parse(loopback.body).loopbackTransport,true)
+    assert.equal(JSON.parse(loopback.body).engineMode,'unknown','a proxy can use loopback too')
+    const receipt=JSON.parse(access.body)
+    assert.deepEqual(receipt,{ok:true,ownerVerified:true,sameOriginVerified:true,explicitIntent:true,loopbackTransport:false,
+      platform:process.platform,arch:process.arch,version:JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version,engineMode:'unknown'})
+    const noIntent=await call('runtime-management-access',owner,'GET',{host:'127.0.0.1:3080','x-forwarded-for':'127.0.0.1'})
+    assert.equal(JSON.parse(noIntent.body).explicitIntent,false)
+    assert.equal(JSON.parse(noIntent.body).loopbackTransport,false)
+    assert.equal((await call('runtime-management-access',owner,'GET',{host:'127.0.0.1:3080',origin:'https://evil.example'})).status,403)
+    assert.equal((await call('runtime-management-access',owner,'POST')).status===200,false)
     assert.equal((await call('config',owner,'POST')).status,200)
     assert.equal((await call('config',owner,'POST',{host:'127.0.0.1:3080',origin:'https://evil.example','x-dafeiyu-management-intent':'1'})).status,403)
     admission={peer:owner}
@@ -552,4 +571,23 @@ test('Go native views distinguish unknown, disabled and verified; never expose p
   assert.match(setup,/未启用平台/)
   assert.match(setup,/不适用/)
   assert.doesNotMatch(home+setup,/https?:\/\//)
+})
+
+
+test('Go project entries use existing public HTTPS destinations, not event supplied URLs',()=>{
+  const pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'))
+  const repo=pkg.repository.url.replace(/^git\+/, '').replace(/\.git$/, '')
+  const desktop=readFileSync(new URL('../client.js',import.meta.url),'utf8')
+  const panels=new Map()
+  registerGoNativeManagement({inject(_names,callback){callback({dshGo:{panel(id,def){panels.set(id,def)}}})}},()=>({version:pkg.version}))
+  const home=panels.get('dafeiyu-manage')
+  const rows=home.view().children.filter(x=>x.type==='list').flatMap(x=>x.items)
+  for(const [action,url] of [['repository',repo],['notices',repo+'/blob/main/THIRD_PARTY_NOTICES.md'],['issues',pkg.bugs.url]]){
+    assert.ok(rows.some(x=>x.action===action), action)
+    assert.deepEqual(home.actions[action]({}, {value:{url:'https://evil.example/',token:'private'}}),{link:url})
+    assert.equal(new URL(url).protocol,'https:')
+  }
+  assert.ok(desktop.includes(repo+'/blob/main/THIRD_PARTY_NOTICES.md'))
+  // Native v1 cannot request a local web navigation. Do not emit a fake action.
+  assert.equal(rows.find(x=>x.title==='完整管理中心').action,undefined)
 })

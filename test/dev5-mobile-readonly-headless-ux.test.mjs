@@ -91,3 +91,22 @@ test('mobile only attempts browser QR operations and still respects a rejecting 
  const app=makeRequest({status:403});await assert.rejects(app.request('/account/browser-login/start-qr',{}),/手机端不可用.*电脑端/);assert.equal(app.fetches.length,1)
  await assert.rejects(app.request('/account/browser-login/start',{}),/电脑端完成/);assert.equal(app.fetches.length,1)
 })
+
+// Run the production receipt block, not a separate mock formatter. Neither a
+// successful host receipt nor a failed probe changes the existing UI guard.
+test('mobile management diagnostics display actual receipt without granting permission',async()=>{
+  const start=js.indexOf("    const accessReceipt=$('mobile-management-access');")
+  const end=js.indexOf('    // Some lists create buttons dynamically.',start)
+  assert.ok(start>=0&&end>start)
+  const probe=async(result,fail=false)=>{
+    const element={textContent:''};const calls=[];const scope={mobileViewOnly:true,$:id=>{assert.equal(id,'mobile-management-access');return element},request:async(...args)=>{calls.push(args);if(fail)throw Error('private');return result}}
+    runInNewContext(js.slice(start,end),scope);await new Promise(resolve=>setImmediate(resolve))
+    assert.equal(scope.mobileViewOnly,true);assert.equal(calls.length,1);assert.equal(calls[0][0],'/runtime-management-access');assert.equal(calls[0][1],undefined);assert.equal(calls[0][2].background,true)
+    return element.textContent
+  }
+  const text=await probe({ownerVerified:true,sameOriginVerified:true,explicitIntent:true,loopbackTransport:true,platform:'linux',arch:'arm64',version:'2.8.6-dev.13'})
+  assert.match(text,/主人与同源检查：通过/);assert.match(text,/linux \/ arm64/);assert.match(text,/本机／远程模式：尚不能确定/)
+  assert.match(await probe({ownerVerified:false}),/尚未取得/)
+  assert.match(await probe({},true),/暂时无法读取权限回执/)
+  assert.match(html,/id="mobile-management-access"/)
+})
