@@ -131,7 +131,7 @@ _VIDEO_FUNNEL_TOOLS = frozenset((
     'bili_subtitle', 'bili_comments', 'bili_comment_thread', 'bili_discussion_note', 'bili_transcribe_safe', 'bili_preview_vision', 'bili_watch_video', 'bili_ledger_mark'))
 
 
-def _observe_video_tool(name, args, result, failed=False):
+def _observe_video_tool(name, args, result, failed=False, cancelled=False):
     """Bounded tool receipts for one host-created round; never log source text.
 
     This is observation only, not evidence of full audiovisual consumption and
@@ -156,7 +156,8 @@ def _observe_video_tool(name, args, result, failed=False):
         if not isinstance(data, dict): data = {}
         ok = not failed and data.get('ok') is not False and not data.get('error') and not data.get('failureCode')
         bv = str(args.get('bvid') or '')
-        row = {'tool': name, 'ok': bool(ok)}
+        row = {'tool': name, 'ok': bool(ok and not cancelled)}
+        if cancelled: row['cancelled'] = True
         if re.fullmatch(r'BV[0-9A-Za-z]{10}', bv): row['bvid'] = bv
         if name in ('bili_search', 'bili_home_recommendations'):
             videos = data.get('videos')
@@ -348,6 +349,9 @@ def tool():
                     return response
                 try:
                     response = await fn(*args, **kwargs)
+                except asyncio.CancelledError:
+                    _observe_video_tool(fn.__name__, values, None, failed=True, cancelled=True)
+                    raise
                 except Exception:
                     _observe_video_tool(fn.__name__, values, None, failed=True)
                     raise
@@ -1677,7 +1681,7 @@ def _native_round_observe(bvid, view_depth):
     import urllib.request
     port = os.environ.get('DSH_NATIVE_ROUND_PORT', '')
     token = os.environ.get('DSH_NATIVE_ROUND_TOKEN', '')
-    failed = json.dumps({'ok':False,'status':'vision_model_unavailable','error':'内置视觉未取得本轮宿主观察回执'},ensure_ascii=False)
+    failed = json.dumps({'ok':False,'status':'vision_model_unavailable','error':'本轮视觉未取得宿主观察回执'},ensure_ascii=False)
     if not port.isdigit() or not 0 < int(port) < 65536 or not re.fullmatch(r'[a-f0-9]{64}', token):
         return failed
     class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -1735,14 +1739,14 @@ async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focu
             try:
                 from preview_vision import analyze_perception
                 mode = os.environ.get('BILI_VISION_MODE', 'separate')
-                if mode == 'independent_native':
+                if mode == 'independent_native' or (mode == 'independent_dsh' and (os.environ.get('DSH_NATIVE_ROUND_PORT') or os.environ.get('DSH_NATIVE_ROUND_TOKEN'))):
                     if (os.environ.get('BILI_DUTY_VIDEO_PICK_FLOW') == '1' and perception_source == 'adaptive'
                         and focus is None and not network_budget_bytes and not frame_budget_limit
                         and not capture_for_debug and not capture_for_gallery and _selected_in_current_video_round(bvid)):
                         result=await asyncio.to_thread(_native_round_observe, bvid, view_depth)
                         video_vision_checkpoint()
                         return result
-                    return json.dumps({'ok':False,'status':'vision_model_unavailable','error':'内置视觉需由可信宿主发起专用运行时调用'},ensure_ascii=False)
+                    return json.dumps({'ok':False,'status':'vision_model_unavailable','error':'本轮视觉需由可信宿主发起专用运行时调用'},ensure_ascii=False)
                 if mode == 'independent_local':
                     native_session = None
                     if os.environ.get('BILI_VISION_PROVIDER') == 'llama.cpp':
@@ -3971,6 +3975,10 @@ async def bili_ledger_mark(bvid: str, title: str, up: str = "", status: str = "�
         if not already_seen or recorded_selection:
             _append_home("seen.md", "| " + " | ".join([now,bv,_safe_line(title),_safe_line(up),st]) + " |\n")
         result = {"ok": True, "already_seen": already_seen, "recorded_selection": bool(recorded_selection)}
+        # Preserve the committed selection receipt before the optional review
+        # awaits the host model. Cancellation cannot erase this verified fact.
+        if recorded_selection:
+            _observe_video_tool('bili_ledger_mark', {'bvid': bv, 'status': st}, result)
         # On EVERY genuinely new picked video, use the existing single Life
         # decision endpoint once, in this SAME tool call. Video Agent cannot
         # suppress Life's desire by simply omitting a later review tool call.

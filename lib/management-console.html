@@ -4753,4 +4753,12 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 .model-dialog-head,.model-dialog-foot{flex:none;padding:12px 18px;background:var(--panel)}.model-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--stroke)}.model-dialog-head h3{margin:0;font-size:18px}.model-dialog-content{overflow:auto;min-height:0;padding:10px 18px;overscroll-behavior:contain}.model-dialog-foot{border-top:1px solid var(--stroke)}.model-dialog-foot p{margin:0 0 8px;overflow-wrap:anywhere}.model-dialog-foot .toolbar{margin:0;flex-wrap:wrap}.model-config-dialog .model-task{margin:0!important;border:0!important;box-shadow:none!important;background:none!important}.model-config-dialog .model-task>summary{display:none!important}.model-config-dialog .model-task-body{padding:0!important}.model-config-dialog .vision-settings-shell{padding:0;margin:0}.model-config-dialog .management-jump-cue{scroll-margin-top:12px}
 #model-dialog-vision{width:min(1080px,95vw)}
 @media(max-width:900px){#model-default-preview-rows{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:480px){#model-default-preview-rows{grid-template-columns:repeat(2,minmax(0,1fr))}.model-dialog-head,.model-dialog-foot,.model-dialog-content{padding:10px}.model-config-dialog{max-height:94dvh}.model-dialog-foot button{white-space:normal}}
+/* Keep both sticky navigation rows below the WebView-reported safe area. */
+@media(max-width:700px){
+  :root{--management-safe-top:env(safe-area-inset-top,0px)}
+  .wrap{padding-top:calc(12px + var(--management-safe-top));padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px))}
+  .manage-return-bar{top:var(--management-safe-top)}
+  .tabs{top:var(--management-safe-top)}
+  .manage-return-bar:not([hidden])~.tabs{top:calc(56px + var(--management-safe-top))}
+}
 </style>

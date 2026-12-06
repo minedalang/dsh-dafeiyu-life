@@ -42,6 +42,15 @@ test('one bundled tool receipt projects actual visual, subtitle and failures wit
   assert.equal(f.rows.find(x=>x.bvid==='BVbbbbbbbbbb').visualVerified,false)
 })
 
+test('committed selection survives cancelled review without claiming visual evidence',()=>{
+  const f=summarizeVideoFunnel([
+    {tool:'bili_ledger_mark',bvid:BV,ok:true,status:'picked',recorded:true},
+    {tool:'bili_ledger_mark',bvid:BV,ok:false,status:'picked',cancelled:true},
+    {tool:'bili_watch_video',bvid:BV,ok:false,cancelled:true}
+  ])
+  assert.equal(f.selected,1);assert.equal(f.toolErrors,2);assert.equal(f.toolCancelled,2);assert.equal(f.visualVerified,0)
+})
+
 test('video agent charter cannot pre-load subtitles, ASR, comments or raw vision before pick',()=>{
   const charter=read('prompts/duty.md')
   assert.match(charter,/挑视频仍是一轮模型决策/)

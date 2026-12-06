@@ -217,5 +217,16 @@ test('真实 MCP 子进程使用 Python 宿主图片传输函数，不启动 DSH
     const out=await callScopedHostVision({llm,custom:{provider:'p',model:'m'},command:python,script,home:dir,isCurrent:()=>true,timeoutMs:10000})
     assert.equal(out.description,'VISION_DESC: offline');assert.equal(received.length,1)
     assert.deepEqual(received[0].messages[0].content.slice(1).map(x=>Buffer.from(x.data,'base64')[2]),[1,2])
+    // Compose the exact round bridge and scoped worker used by legacy runDuty.
+    const {startNativeVisionRoundHost}=await import('../lib/scoped-native-vision-read.mjs')
+    let selected=false
+    const round=await startNativeVisionRoundHost({isCurrent:()=>true,isSelected:bvid=>selected&&bvid==='BV1234567890',
+      observe:(args,opts)=>callScopedHostVision({llm,custom:{provider:'p',model:'m'},command:python,script,home:dir,args,...opts,timeoutMs:10000})})
+    try{
+      const request=()=>fetch('http://127.0.0.1:'+round.env.DSH_NATIVE_ROUND_PORT+'/observe',{method:'POST',headers:{authorization:'Bearer '+round.env.DSH_NATIVE_ROUND_TOKEN},body:JSON.stringify({bvid:'BV1234567890',view_depth:'deep'})})
+      assert.equal((await request()).status,403);assert.equal(received.length,1)
+      selected=true;const res=await request();assert.equal(res.status,200);assert.equal((await res.json()).description,'VISION_DESC: offline')
+      assert.equal(received.length,2);assert.deepEqual(received[1].messages[0].content.slice(1).map(x=>Buffer.from(x.data,'base64')[2]),[1,2])
+    }finally{await round.close()}
   }finally{rmSync(dir,{recursive:true,force:true})}
 })

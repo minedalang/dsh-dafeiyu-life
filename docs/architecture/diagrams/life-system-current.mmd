@@ -1,3 +1,4 @@
+%% dev.13 续批：旧整轮仍 Headless；已选 BV 经原临时桥复用宿主单次远程视觉；真实入选先记回执、取消单独统计，不等于观看或评论成功。
 %% dev.11 未交付候选：实例独占后启动自动迁移，Node 实际宿主复核，权威不确定冻结业务；已交付 stage2 仍关闭自动新迁移。
 %% dev.11 阶段联调续批：原反思调度读取 Gateway 活体来源账号元数据，异账号候选保留待处理；私密证据与认识复核账号、旧无账号独立成批，新候选不重复存摘要；无新增模型或衰减协议，自动新迁移仍关闭。
 %% dev.11 续批：主人/好友 private-social 同一可选情绪印记及原衰减、遗忘、私密域；SQLite 权威投影复用完整核验结果，原容量不变，自动发布关闭；通用反思/AI 语义衰减未接。
@@ -425,7 +426,7 @@ flowchart TB
     readTodo["原只读待办"]
     explore["公开搜索/视频元数据/作者作品/已证实人物"]
     home["browse_home → 原视频 Agent → 首页候选/选片归因；无每日入选数限额"]
-    roundFunnel["本轮视频工具回执漏斗：候选/详情/内容证据/入选/失败；不等于完整观看"]
+    roundFunnel["本轮视频工具回执漏斗：候选/详情/内容证据/入选/失败与取消；不等于完整观看"]
     lifeEpisode["Life Episode · 账号绑定意愿账本 · 最多 5 个已核验步骤"]
     homeCandidateMatch["首页候选 BV 与本轮新入选 BV 精确匹配；原始 BV 只瞬时返回宿主"]
     homeEpisode["仅成功的 Life 首页轮次回执后建立 home-browse intention"]
@@ -435,6 +436,7 @@ flowchart TB
     episodeVisualModel["视觉模型首次概览：最多8条真实采样时间的语义待核实建议；不声称完整观看"]
     hostScopedVision["宿主单次远程视觉：原 Python 采样→受限本机通道→宿主无工具推理→原分镜校验"]
     episodeVisualModel -.-> hostScopedVision
+    home -.->|宿主模型可用，已选 BV 本轮临时桥| hostScopedVision
     %% @code hostScopedVision | lib/scoped-host-vision-read.mjs | export async function callScopedHostVision
     episodeLifeSecond["Life 看后结合人格/情绪/记忆与候选线索自主选择：深入/跳过/延期；错误不等于拒绝"]
     episodeFocusRead["真实 MP4/DASH Range + FFmpeg 局部取帧 · 视觉模型第二次（仅获授权）"]
@@ -448,7 +450,7 @@ flowchart TB
   readTodo --> receipts
   explore --> receipts
   home --> receipts
-  home -.->|仅真实工具返回状态| roundFunnel
+  home -.->|真实工具回执、已提交入选、取消| roundFunnel
   roundFunnel -.->|汇总到原 Life 视频轮次/日报；不授予写权限| decisions
   home --> homeCandidateMatch -->|仅本轮精确匹配入选 BV；不等于观看| homeEpisode
   homeEpisode --> lifeEpisode

@@ -59,7 +59,30 @@ test('managed browser package, download, launch and invalid path failures never 
       if(args[1]==='playwright'){onOutput('getaddrinfo ENOTFOUND https://user:SECRET@some.example');return 1}
       assert.fail('failed download must not smoke test')
     }})
-    assert.deepEqual(result,{ok:false,reason:'browser-download-failed',diagnostic:'dns',source:'official',proxyConfigured:false});assert.doesNotMatch(JSON.stringify(result),/SECRET/)
+    assert.deepEqual(result,{ok:false,reason:'browser-download-failed',diagnostic:'dns',source:'official',proxyConfigured:false,platform:process.platform,arch:process.arch,attempts:[{source:'mirror',exitCode:1,diagnostic:'dns'},{source:'official',exitCode:1,diagnostic:'dns'}]});assert.doesNotMatch(JSON.stringify(result),/SECRET/)
     for(const [text,category] of [['ENOSPC','disk-space'],['EACCES','permission'],['407 Proxy Authentication','proxy-auth'],['CERT_HAS_EXPIRED','certificate'],['timeout','timeout'],['unrecognized','unknown']])assert.equal(chromiumDownloadDiagnostic(text),category)
+  }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('Linux ARM64 installer preserves distinct failed attempts and launch stage evidence',async()=>{
+  const dir=mkdtempSync(join(realpathSync(tmpdir()),'fish-browser-arm-'))
+  try{
+    const result=await installManagedChromium({root:join(dir,'runtime'),python:'fixture',platform:'linux',arch:'arm64',environment:{},run:async(_cmd,args,{env,onOutput})=>{
+      if(args[1]==='pip')return 0
+      if(args[1]==='playwright'&&env.PLAYWRIGHT_DOWNLOAD_HOST){onOutput('getaddrinfo ENOTFOUND secret-mirror');return 1}
+      if(args[1]==='playwright')return 0
+      onOutput('permission denied secret-local-path');return 126
+    }})
+    assert.equal(result.reason,'browser-launch-check-failed');assert.equal(result.platform,'linux');assert.equal(result.arch,'arm64')
+    assert.equal(result.exitCode,126);assert.equal(result.diagnostic,'permission');assert.deepEqual(result.attempts,[{source:'mirror',exitCode:1,diagnostic:'dns'}])
+    assert.doesNotMatch(JSON.stringify(result),/secret-/);assert.equal(managedChromium(join(dir,'runtime')),null)
+  }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('installer process timeout is preserved even without English downloader output',async()=>{
+  const dir=mkdtempSync(join(realpathSync(tmpdir()),'fish-browser-timeout-'))
+  try{
+    const result=await installManagedChromium({root:join(dir,'runtime'),python:'fixture',environment:{},run:async(_cmd,args)=>args[1]==='pip'?0:124})
+    assert.equal(result.reason,'browser-download-failed');assert.equal(result.diagnostic,'timeout');assert.deepEqual(result.attempts.map(x=>[x.exitCode,x.diagnostic]),[[124,'timeout'],[124,'timeout']])
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
