@@ -523,3 +523,43 @@ test('connection transition to verified push while a counter waits defers the ob
   assert.equal(f.budget.status().lastReadAtByKind['dm-unread']||0,0)
  }finally{release?.();await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
 })
+
+for(const lane of ['dm','social'])test(`dev13 ${lane} counter dispatch reuses current read floor after queue wait`,async()=>{
+ let release,entered,delay=lane==='dm';let queued=new Promise(r=>{entered=r})
+ const f=fixture({runAutomatic:async(_policy,task)=>{if(delay){delay=false;entered();await new Promise(r=>{release=r})}return task()}})
+ const kind=lane==='dm'?'dm-unread':'social-unread'
+ const reads=()=>f.budget.status().byKind.find(x=>x.kind===kind)?.hour||0
+ try{
+  f.scheduler.start()
+  let tick
+  if(lane==='social'){
+   await wait();f.advance(15_001);delay=true;tick=f.scheduler.tick()
+  }
+  await queued
+  // The official browser spent this lane's token while the original task waited.
+  // The transport mode itself did not change. Do not invoke another counter read.
+  f.budget.record(kind);release();await tick;await wait()
+  assert.equal(reads(),1)
+  const row=f.scheduler.status().checks[lane==='dm'?'dm':'replies']
+  assert.equal(row.lastResult,'skipped');assert.equal(row.lastDetails.skipped,'read-budget-deferred')
+  assert.equal(f.scheduler.status().sentinels[lane==='dm'?'private':'interaction'].lastCheckedAt,0)
+  f.advance(5*minute+15_001);await f.scheduler.tick();f.advance(15_001);await f.scheduler.tick()
+  assert.equal(reads(),2)
+  assert.ok(f.scheduler.status().sentinels[lane==='dm'?'private':'interaction'].lastCheckedAt>0)
+ }finally{release?.();await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+test('official unread refresh only requests missing counters under the original budget, without inventing categories',async()=>{
+ const life=createNotificationLifecycle({accountTag:'0123456789abcdef',generation:0}),lease=life.begin();life.ready(lease)
+ life.accept(lease,{dm:dmCounts(),social:socialCounts()})
+ const f=fixture({notificationSource:scope=>life.source(scope)}),scope={tag:'0123456789abcdef',generation:0}
+ const reads=k=>f.budget.status().byKind.find(x=>x.kind===k)?.hour||0
+ try{
+  f.scheduler.start();await wait();life.requestRefresh(lease,1);await f.scheduler.tick();assert.equal(reads('dm-unread'),0);assert.equal(reads('social-unread'),0)
+  // Browser's verified DM count satisfies only its new event obligation.
+  life.accept(lease,{dm:dmCounts()});life.completeRefresh(lease,'dm',1);f.advance(5*minute);await f.scheduler.tick()
+  assert.equal(reads('dm-unread'),0);assert.equal(reads('social-unread'),1);assert.equal(life.source(scope).refresh,undefined)
+  const details=f.commentCalls.length;f.advance(5*minute);await f.scheduler.tick();assert.equal(reads('social-unread'),1);assert.equal(f.commentCalls.length,details)
+  life.requestRefresh(lease,2);life.deny();f.advance(5*minute);await f.scheduler.tick();assert.equal(reads('dm-unread'),0);assert.equal(reads('social-unread'),1)
+ }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
+})

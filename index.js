@@ -8047,9 +8047,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // Independent of browser visibility and Life cadence; reuse the same refresh
   // guard used immediately before work and platform dispatch.
   refreshCfg()
-  browserLoginManagement=createBrowserLoginManagement({getAccountTag:trustedLifeAccountTag,readBudget:biliReadBudget,renderQr:url=>renderBrowserLoginQr(venvPython(),url),profileRoot:join(homedir(),'.dafeiyu-browser-receive-profiles'),getAccount:()=>accountBinding.status(),canReceive:()=>{refreshCfg();return cfg.masterEnabled===true},canStart:()=>platformReady()&&integrationAvailable()&&!disasterPending()&&!dmCapabilityRestriction().blocked&&!biliReadBudget.status().blocked})
+  browserLoginManagement=createBrowserLoginManagement({getAccountTag:trustedLifeAccountTag,readBudget:biliReadBudget,renderQr:url=>renderBrowserLoginQr(venvPython(),url),profileRoot:join(homedir(),'.dafeiyu-browser-receive-profiles'),receiveIntentFile:join(stateDir,'browser-receive-intent.json'),receiveRequested:()=>loadCfg().masterEnabled===true,getAccount:()=>accountBinding.status(),canReceive:()=>{refreshCfg();return cfg.masterEnabled===true},canStart:()=>platformReady()&&integrationAvailable()&&!disasterPending()&&!dmCapabilityRestriction().blocked&&!biliReadBudget.status().blocked})
   instanceShutdown.register('browser-login-management',()=>browserLoginManagement.shutdown())
-  const semanticAssetTimer=setInterval(()=>{try{refreshCfg();browserLoginManagement.reconcile()}catch{}},4000)
+  const semanticAssetTimer=setInterval(()=>{try{refreshCfg();browserLoginManagement.maintain()}catch{}},4000)
   semanticAssetTimer.unref?.()
   ctx.effect(()=>()=>clearInterval(semanticAssetTimer),'bili-duty: 必需语义模型健康检查关闭')
   let embeddingShutdownJob
@@ -13842,7 +13842,7 @@ logger:{warn:m=>log('社交意图：'+m)}
 
     // ── 扫码登录（设置页用）──
     // Local management only; no credentials appear in responses.
-    // Explicit local setup and receive only; no automatic browser start.
+    // Explicit local setup and owner-enabled long-running receive.
     if(path.startsWith('/api/bili-duty/account/browser-login/')){
       res.setHeader?.('Cache-Control','no-store')
       const operationAllowed=explicitManagementIntent(req)&&['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||''))

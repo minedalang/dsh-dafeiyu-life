@@ -20,7 +20,7 @@ function laneFor(raw){
 }
 function officialDocument(raw){try{return new URL(raw).origin==='https://message.bilibili.com'}catch{return false}}
 
-export function createBrowserReceiveLedger({send,emit,now=Date.now,onUnavailable=()=>{}}){
+export function createBrowserReceiveLedger({send,emit,now=Date.now,onUnavailable=()=>{},getRefreshRevision=()=>undefined}){
   const dir=mkdtempSync(join(tmpdir(),'dafeiyu-browser-receive-'))
   const tag=randomBytes(8).toString('hex')
   const ledger=createNotificationSentinelState({dataDir:dir,getAccountTag:()=>tag,now})
@@ -34,7 +34,7 @@ export function createBrowserReceiveLedger({send,emit,now=Date.now,onUnavailable
       if(method==='Network.requestWillBeSent'){
         tracked.delete(id)
         const lane=laneFor(p.request?.url)
-        if(typeof id==='string'&&lane&&p.request?.method==='GET'&&officialDocument(p.documentURL))tracked.set(id,{lane,sequence:++seq,ok:false})
+        if(typeof id==='string'&&lane&&p.request?.method==='GET'&&officialDocument(p.documentURL))tracked.set(id,{lane,sequence:++seq,ok:false,refreshRevision:getRefreshRevision()})
       }else if(method==='Network.responseReceived'&&tracked.has(id)){
         const item=tracked.get(id)
         if(laneFor(p.response?.url)!==item.lane||p.response?.status!==200){tracked.delete(id);reject(item.lane,'http-unavailable',{status:p.response?.status});return}
@@ -63,7 +63,7 @@ export function createBrowserReceiveLedger({send,emit,now=Date.now,onUnavailable
         const result=lane==='dm'?ledger.recordDm(normalizePrivateUnreadCounts(value.data)):ledger.recordSocial(normalizeInteractionUnreadCounts(value.data))
         applied++
         emit({kind:'browser-counter-applied',lane,first:result.first,
-          ...(lane==='dm'?{increased:result.increased,pending:result.pending}:{changed:result.changed,pendingCategories:result.pendingCategories}),snapshot:result.snapshot})
+          ...(lane==='dm'?{increased:result.increased,pending:result.pending}:{changed:result.changed,pendingCategories:result.pendingCategories}),snapshot:result.snapshot,...(Number.isSafeInteger(item.refreshRevision)?{refreshRevision:item.refreshRevision}:{})})
       }catch{reject(lane,'counter-body-unavailable-or-invalid')}
       return true
     },

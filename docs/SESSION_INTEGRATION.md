@@ -47,6 +47,10 @@ Chromium 消息接收的运行位置跟随 DSH 引擎，而非 Go 的管理页�
 Go 开发者更新：在 App 连接**本机引擎**的内置终端执行 `dsh plugin --profile web add 'github:minedalang/dsh-dafeiyu-life#dev'`，完成后重启本机引擎；已安装为该 Git 分支时可用 `dsh plugin --profile web update dsh-dafeiyu-life`，用 `dsh plugin --profile web list dsh-dafeiyu-life` 核对安装来源与版本。`dev` 分支须先由维护者提交推送；同一 dev 版本的代码更新以 Git SHA/锁文件解析为准，不能只看版本号。远程主机在自己的终端按实际 profile 更新，不能把本机 web 命令用于远程 desktop。先备份真实数据，不卸载 App、不重置引擎、不删除记忆。参考 [Go 主机与安装说明](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/plugins/hosts.md) 和 [DSH CLI 参考](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/cli/reference/README.md)。本机命令待真机验证。
 
 
+### Go 插件详情实机反馈与现行入口（第34阶段续批）
+
+维护者确认保留 Go 原生「设置 → 大肥鱼 → 在网页版打开」占位页，暂停自定义该页及本机 HTTP 一键导航；原生插件详情已实机显示面板、公开链接和三步图片。旧「快速配置」只读核验概览，以及没有动作的「编辑常用设置」「完整管理中心」容易误导。现行详情以清晰的网页版配置路径为先，提供真实的「三步图文指南」和「刷新状态」动作；B站登录、文字模型、Life 配置、总开关、平台能力与版本直接显示为只读配置/核验记录。保留原面板 ID `dafeiyu-setup` 及导航，名称改为「管理中心使用指南」，长图和次要核验记录按需打开，避免主详情过长。项目仓库、问题反馈及第三方声明仍为原固定公开链接。刷新只重读已有快照，不触发 B站登录、模型调用或安装。所有实际编辑使用现有鉴权的 Web 管理中心；Go 本机 `auto:false` 及原已接入的服务端 Go 管理呈现判定保持不变。本轮不改变权限或消息接收链路。上述截图仅证实修改前基线；新布局须在 Go App 实机复验，不以离线组件断言冒充视觉验收。
+
 ## 经历同步桥和私信任务回写的区别
 
 经历同步桥默认关闭：定期将已确认的 B站经历同步到所选在线主 Session。它不等于长期记忆工具或自动记忆上下文，关闭不影响显式回忆。

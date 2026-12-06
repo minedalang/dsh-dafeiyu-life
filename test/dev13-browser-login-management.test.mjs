@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync,mkdirSync,writeFileSync} from 'node:fs'
+import {mkdtempSync,rmSync,mkdirSync,writeFileSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createBrowserLoginManagement} from '../lib/browser-login-management.mjs'
@@ -146,4 +146,110 @@ test('production source selector is idle by default and preserves terminal denia
 
 test('explicit receive is separately gated by the master switch; setup stays available',async t=>{
  const {opts,run}=setup(t);let enabled=false;const m=createBrowserLoginManagement({...opts,canReceive:()=>enabled,readBudget:{acquire(){}},getAccountTag:()=>receiveScope.tag});t.after(()=>m.shutdown());m.login();await tick();await m.stop();assert.equal(m.status().available,true);assert.equal(m.status().receiveAvailable,false);assert.throws(()=>m.startReceive(),/总开关/);enabled=true;assert.equal(m.status().receiveAvailable,true);m.startReceive();await tick();run[1].onReceiveState(readyReceive());assert.equal(m.status().productionConnected,true);enabled=false;m.reconcile();assert.equal(m.status().productionConnected,false);assert.equal(run[1].signal.aborted,true);await tick();assert.equal(m.status().available,true)
+})
+
+test('terminal receive receipt remains authoritative through late state updates and asynchronous shutdown',async t=>{
+ const {opts,run}=setup(t);const m=createBrowserLoginManagement({...opts,readBudget:{acquire(){}},getAccountTag:()=>receiveScope.tag});t.after(()=>m.shutdown())
+ m.login();await tick();await m.stop();m.startReceive();await tick();const job=run[1];job.onReceiveState(readyReceive())
+ const receipt=m.receiveSource(receiveScope)
+ job.onReceiveState({identity:'unverified',connection:'not-observed',stopReason:'platform-refused'});assert.equal(m.status().phase,'stopping');assert.equal(receipt.acknowledge(),false)
+ job.onReceiveState(readyReceive());assert.equal(m.status().phase,'stopping');assert.equal(m.status().productionConnected,false)
+ job.onReceiveState({identity:'unverified',connection:'not-observed',stopReason:'login-required',reloginRequired:true});assert.equal(m.receiveStatus().stopReason,'platform-refused')
+ const stopping=m.stop();assert.equal(m.schedulerSource()(receiveScope).dm.mode,'blocked');await stopping
+ assert.equal(m.status().phase,'refused');assert.equal(m.status().reason,'platform-refused');assert.equal(m.schedulerSource()(receiveScope).social.mode,'blocked');assert.throws(()=>m.startReceive(),/拒绝/)
+})
+
+test('normal receiver closure cannot be projected back to connecting by a late snapshot',async t=>{
+ const {opts,run}=setup(t);const m=createBrowserLoginManagement({...opts,readBudget:{acquire(){}},getAccountTag:()=>receiveScope.tag});t.after(()=>m.shutdown())
+ m.login();await tick();await m.stop();m.startReceive();await tick();const job=run[1];job.onReceiveState(readyReceive())
+ job.onReceiveState({identity:'unverified',connection:'not-observed',stopReason:'closed'});assert.equal(m.status().phase,'stopping')
+ job.onReceiveState(readyReceive());assert.equal(m.status().phase,'stopping');assert.equal(m.status().productionConnected,false)
+ await m.stop();assert.equal(m.status().phase,'saved-unverified');assert.equal(m.schedulerSource(),null);assert.equal(run.length,2)
+})
+
+test('verified terminal restriction remains visible to the scheduler while the browser is still stopping',async t=>{
+ const {opts,run,setAccount}=setup(t);const m=createBrowserLoginManagement({...opts,readBudget:{acquire(){}},getAccountTag:()=>receiveScope.tag});t.after(()=>m.shutdown())
+ m.login();await tick();await m.stop();m.startReceive();await tick();run[1].onReceiveState(readyReceive());run[1].onReceiveState({identity:'unverified',connection:'not-observed',stopReason:'login-required',reloginRequired:true})
+ const stopping=m.stop();const restricted=m.schedulerSource();assert.equal(restricted(receiveScope).dm.mode,'blocked');await stopping;assert.equal(restricted(receiveScope).social.mode,'blocked')
+ await m.verify();await tick();run[2].onReceiveState({identity:'verified'});await tick();assert.equal(m.status().phase,'verified');assert.equal(m.schedulerSource(),null);assert.equal(restricted(receiveScope),null)
+ setAccount({generation:2});assert.equal(m.schedulerSource(),null)
+})
+
+test('browser task rejection after a terminal refusal does not replace the verified reason with a startup error',async t=>{
+ const {opts,manager,run}=setup(t);manager.login();await tick();await manager.stop()
+ let fail
+ const m=createBrowserLoginManagement({...opts,readBudget:{acquire(){}},getAccountTag:()=>receiveScope.tag,runBrowser:o=>{run.push(o);return new Promise((_,reject)=>{fail=reject})}});t.after(()=>m.shutdown())
+ m.startReceive();await tick();const job=run[1];job.onReceiveState(readyReceive());job.onReceiveState({identity:'unverified',connection:'not-observed',stopReason:'platform-refused'})
+ fail(new Error('browser cleanup failed'));await tick();assert.equal(m.status().phase,'refused');assert.equal(m.status().reason,'platform-refused');assert.equal(m.schedulerSource()(receiveScope).dm.mode,'blocked');assert.throws(()=>m.loginQr(),/拒绝/)
+})
+
+
+// The real persisted preference is exercised through the production manager;
+// only the external Chromium process/official page events are substituted.
+function persistentReceive(t){
+ const root=mkdtempSync(join(tmpdir(),'browser-receive-intent-'))
+ const profile=join(root,'character','123'),file=join(root,'intent.json')
+ mkdirSync(profile,{recursive:true});writeFileSync(join(profile,'.dafeiyu-receive-profile'),'test')
+ let account={characterId:'character',activeUid:'123',generation:1,blocked:false},master=true,allowed=true,delayed=false
+ const run=[]
+ const opts={profileRoot:root,receiveIntentFile:file,getAccount:()=>account,getAccountTag:()=>receiveScope.tag,canStart:()=>allowed,canReceive:()=>master,readBudget:{acquire(){}},resolveBrowser:()=>'/browser',runBrowser:o=>new Promise(resolve=>{
+  run.push(o);let done=false;o.exit=(reason='browser-pipe-lost',code=1)=>{if(done)return;done=true;o.onReceiveState({identity:'unverified',connection:'not-observed',stopReason:'closed'});o.emit({kind:'managed-browser-exited',reason});resolve(code)}
+  o.signal.addEventListener('abort',()=>{if(!delayed)o.exit('operator-stop',0)},{once:true})
+  if(o.signal.aborted&&!delayed)o.exit('operator-stop',0)
+ })}
+ const managers=[];const make=()=>{const m=createBrowserLoginManagement(opts);managers.push(m);return m}
+ t.after(async()=>{delayed=false;for(const o of run)o.exit('operator-stop',0);for(const m of managers)await m.shutdown();rmSync(root,{recursive:true,force:true})})
+ return {make,run,file,saved:()=>JSON.parse(readFileSync(file,'utf8')),master:v=>master=v,allow:v=>allowed=v,setAccount:a=>{account={...account,...a}},delay:v=>delayed=v}
+}
+
+test('owner long receive persists the same binding; only host maintenance resumes after actual clean shutdown',async t=>{
+ const f=persistentReceive(t),m=f.make();m.maintain();m.status();await tick();assert.equal(f.run.length,0)
+ m.startReceive();await tick();assert.equal(f.saved().state,'active');assert.equal(m.status().autoReceiveEnabled,true);assert.equal(m.status().productionConnected,false)
+ f.run[0].onReceiveState(readyReceive());assert.equal(m.status().productionConnected,true)
+ assert.equal(await m.shutdown(),true);assert.equal(f.saved().state,'resume');assert.equal(f.run[0].signal.aborted,true)
+ const next=f.make();assert.equal(next.status().autoReceivePending,true);assert.equal(next.status().productionConnected,false);await tick();assert.equal(f.run.length,1)
+ f.allow(false);next.maintain();await tick();assert.equal(f.run.length,1);assert.equal(next.status().autoReceivePending,true)
+ f.allow(true);next.maintain();next.maintain();await tick();assert.equal(f.run.length,2);assert.equal(f.saved().state,'active');assert.equal(next.status().productionConnected,false)
+ f.run[1].onReceiveState(readyReceive());assert.equal(next.receiveSource(receiveScope).catchUp,true)
+ await next.stop();assert.equal(f.saved().state,'disabled');const final=f.make();final.maintain();await tick();assert.equal(f.run.length,2);assert.equal(final.status().autoReceiveEnabled,false)
+})
+
+test('one previously live browser exit recovers on maintenance, official page socket disconnect stays in same job, repeated exit stops',async t=>{
+ const f=persistentReceive(t),m=f.make();m.startReceive();await tick();const first=f.run[0];first.onReceiveState(readyReceive())
+ first.onReceiveState({identity:'verified',connection:'disconnected',generation:1,snapshot:{dm:null,social:null}});m.maintain();await tick();assert.equal(f.run.length,1)
+ first.onReceiveState(readyReceive());first.exit();await tick();assert.equal(m.status().autoReceivePending,true);assert.equal(m.status().productionConnected,false)
+ m.status();await tick();assert.equal(f.run.length,1);m.maintain();m.maintain();await tick();assert.equal(f.run.length,2)
+ f.run[1].onReceiveState(readyReceive());f.run[1].exit();await tick();assert.equal(m.status().autoReceiveEnabled,false);assert.equal(f.saved().state,'disabled');m.maintain();await tick();assert.equal(f.run.length,2)
+})
+
+test('initial startup failure and terminal restriction never arm automatic recovery or a later clean restart',async t=>{
+ for(const reason of ['browser-pipe-lost','platform-refused','login-required']){
+  const f=persistentReceive(t),m=f.make();m.startReceive();await tick();const first=f.run[0]
+  if(reason!=='browser-pipe-lost'){first.onReceiveState(readyReceive());first.onReceiveState({identity:'unverified',connection:'not-observed',stopReason:reason,reloginRequired:reason==='login-required'})}
+  first.exit(reason);await tick();assert.equal(m.status().autoReceiveEnabled,false);assert.equal(f.saved().state,'disabled')
+  if(reason!=='browser-pipe-lost')assert.equal(m.schedulerSource()(receiveScope).dm.mode,'blocked')
+  m.maintain();await m.shutdown();const next=f.make();next.maintain();await tick();assert.equal(f.run.length,1)
+ }
+})
+
+test('pending recovery can be stopped, and master disable or account generation change cancels durable intent',async t=>{
+ for(const cancel of ['stop','master','account','read-block']){
+  const f=persistentReceive(t),m=f.make();m.startReceive();await tick();f.run[0].onReceiveState(readyReceive())
+  if(cancel==='stop'){f.run[0].exit();await tick();assert.equal(m.status().autoReceivePending,true);await m.stop()}
+  if(cancel==='master'){f.master(false);m.maintain();await tick();f.master(true)}
+  if(cancel==='account'){f.setAccount({generation:2});m.maintain();await tick();f.setAccount({generation:1})}
+  if(cancel==='read-block'){f.allow(false);m.maintain();await tick();f.allow(true)}
+  m.maintain();await tick();assert.equal(f.run.length,1);assert.equal(f.saved().state,'disabled');assert.equal(m.status().autoReceiveEnabled,false)
+ }
+})
+
+test('an unconfirmed previous host exit is not a restart receipt and an explicit stop during shutdown wins',async t=>{
+ const f=persistentReceive(t);writeFileSync(f.file,JSON.stringify({state:'active',key:'character:123:1'}));const m=f.make();m.maintain();await tick();assert.equal(f.run.length,0)
+ m.startReceive();await tick();f.run[0].onReceiveState(readyReceive());f.delay(true)
+ const closing=m.shutdown();const stopped=m.stop();f.run[0].exit('operator-stop',0);await Promise.all([closing,stopped]);assert.equal(f.saved().state,'disabled')
+ const next=f.make();next.maintain();await tick();assert.equal(f.run.length,1)
+})
+
+test('corrupt preference refuses to start rather than claiming a saved owner choice',async t=>{
+ const f=persistentReceive(t);writeFileSync(f.file,'{broken');const m=f.make();assert.equal(m.status().autoReceiveError,'receive-preference-unavailable');m.maintain();assert.throws(()=>m.startReceive(),/无法保存长期接收设置/);await tick();assert.equal(f.run.length,0);assert.equal(readFileSync(f.file,'utf8'),'{broken')
 })

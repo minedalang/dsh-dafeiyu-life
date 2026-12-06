@@ -182,7 +182,7 @@
     "contributes": {
       "panels": [
         {"id": "dafeiyu-manage", "title": {"zh": "大肥鱼管理", "en": "Dafeiyu"}, "icon": "pet", "placement": ["features", "plugin"]},
-        {"id": "dafeiyu-setup", "title": {"zh": "大肥鱼快速配置", "en": "Dafeiyu setup"}, "icon": "bolt", "placement": ["features"]}
+        {"id": "dafeiyu-setup", "title": {"zh": "大肥鱼使用指南", "en": "Dafeiyu guide"}, "icon": "document", "placement": ["features"]}
       ]
     }
   },
