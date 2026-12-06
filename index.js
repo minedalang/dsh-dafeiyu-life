@@ -1,4 +1,4 @@
-import {createHostModelVerification,hostSourceFingerprint} from './lib/host-model-verification.mjs'
+import {createHostModelVerification,hostSourceFingerprint,createHostSourceIdentity} from './lib/host-model-verification.mjs'
 import {registerGoNativeManagement} from './lib/go-native-management.mjs'
 import {boundedJson,boundedTranscript,boundedText} from './lib/context-budget.mjs'
 import {resolveQuotaPresetPatch} from './lib/quota-preset.mjs'
@@ -292,7 +292,7 @@ import { systemHealthSnapshot, notificationReceiveHealth, parseNvidiaMemory, cpu
 import {readProductionVisionStatus} from './lib/vision-production-status.mjs'
 import {planVideoMomentFollowup,proposeVideoRecallFollowup,resolveLiveVideoCue,validateVideoRecallGap,runContextualVideoRevisit,hasExplicitVideoTime} from './lib/video-moment-followup.mjs'
 import {modelTestFailure} from './lib/model-failure-diagnostics.mjs'
-import {providerIds,modelIds} from './lib/model-catalog.mjs'
+import {providerIds,modelIds,declaredReasoningEfforts} from './lib/model-catalog.mjs'
 import {contentRef, validDynamicId, validCommentId} from './lib/bili-content-ref.mjs'
 import { createDailyDynamic } from './lib/daily-dynamic.mjs'
 import { createMemeLearning } from './lib/meme-learning.mjs'
@@ -831,9 +831,8 @@ export function apply(ctx, config) {
         const modelId=modelIds([x])[0]
         if(!modelId)return null
         const input=Array.isArray(x.input)?x.input.filter(v=>['text','image','audio','video','file'].includes(v)).slice(0,8):undefined
-        const efforts=x.reasoningEfforts&&typeof x.reasoningEfforts==='object'&&!Array.isArray(x.reasoningEfforts)
-          ?Object.fromEntries(Object.keys(x.reasoningEfforts).filter(k=>/^[a-zA-Z0-9_-]{1,40}$/.test(k)).slice(0,24).map(k=>[k,true]))
-          :undefined
+        const declared=declaredReasoningEfforts(x.reasoningEfforts)
+        const efforts=declared?Object.fromEntries(declared.map(k=>[k,true])):undefined
         return {id:modelId,...(input?{input}:{}),...(efforts?{reasoningEfforts:efforts}:{})}
       }).filter(Boolean)
       // This is only a catalog hint, not evidence that a model call succeeds.
@@ -853,6 +852,7 @@ export function apply(ctx, config) {
         (typeof llm?.listProviders==='function'&&
         providerIds(llm.listProviders()).includes(id))
     }})
+  const hostSourceIdentity=createHostSourceIdentity({getHost:()=>hostLlmService(ctx),fingerprint:route=>hostSourceFingerprint(dirname(stateDir),route)})
   const hostVerification=createHostModelVerification({stateDir,getHost:()=>hostLlmService(ctx),fingerprint:route=>hostSourceFingerprint(dirname(stateDir),route)})
   const hostDefaultRoute=(c=cfg)=>resolveHostModelRoute(ctx.get('agentDefaultModel')?.currentSelection?.()||{},
     {provider:c.pluginDefaultModelProvider,model:c.pluginDefaultModelId,reasoningEffort:c.pluginDefaultModelReasoningEffort})
@@ -4013,7 +4013,11 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     return {provider:String(selected.provider||current.provider||current.providerId||''),
       model:String(selected.model||current.model||current.modelId||'')}
   }
+  function assertLegacyHeadlessAvailable(){
+    if(firstStart.requiresHost()||hostLlmService(ctx))throw Object.assign(Error('当前安装使用 DSH 宿主模型；宿主模型服务暂不可用或执行路线已变化，不启动旧 Headless。请检查 DSH 模型服务后重试。'),{modelTestCode:'host-model-unavailable'})
+  }
   function assertVerifiedHeadless(args,overlay,meta,task) {
+    assertLegacyHeadlessAvailable()
     if(!platformReady())throw Error(platformMessage())
     try{headlessSync.assertReady(headlessSelection(task))}
     catch(error){if(meta?.kind==='model-test')throw Object.assign(Error('后台模型连接验证未就绪'),{modelTestCode:'headless-not-ready'});throw error}
@@ -4491,8 +4495,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     if(native){
       const selected=hostSelection(),custom=resolveVisionModelRoute(cfg,selected||{})
       const route=resolveHostModelRoute(selected,custom)
-      const original=JSON.stringify(custom)
-      const current=()=>currentScope()&&native===hostModel()&&JSON.stringify(resolveVisionModelRoute(cfg,hostSelection()||{}))===original
+      const original=JSON.stringify(custom),source=hostSourceIdentity(route,native)
+      const current=()=>currentScope()&&JSON.stringify(resolveVisionModelRoute(cfg,hostSelection()||{}))===original&&hostSourceIdentity(route)===source
       if(!current())throw new VideoReadFailure('vision-scope-changed','宿主视觉范围已失效')
       return instanceWork.run(()=>callScopedHostVision({llm:native,selection:selected,custom:route,command:runtime.path,
         script:join(stateDir,'mcp_server.py'),home:stateDir,args,isCurrent:current,signal:opts?.signal,
@@ -4507,6 +4511,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
           return pauseableHostModels.run(signal=>runHostModelText({...request,signal:AbortSignal.any([signal,request.signal])}))
         })}),'宿主视频视觉调用')
     }
+    assertLegacyHeadlessAvailable()
     const dsh=resolveDsh()
     if(dsh.missing||dsh.shell)throw new VideoReadFailure('vision-dsh-route-unavailable','DSH 视觉模型执行路由不可用：未找到可信 CLI')
     if(process.platform==='win32'&&(dsh.source!=='desktop-native'||
@@ -4554,7 +4559,6 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
 
   // A dedicated read-only DSH image probe. It uses the same owner-supplied PNG
   // as Ollama. On native hosts, never require a Headless connection proof.
-  let visionReviewHost=null,visionReviewHostId=0
   const dshVisionReview=createDshVisionReview({
     stateFile:join(stateDir,'dsh-vision-selftest-last-run.json'),
     getRoute:()=>{
@@ -4562,11 +4566,11 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       const route=resolveVisionModelRoute(cfg,selected)
       const native=hostLlmService(ctx)
       if(native){
-        if(native!==visionReviewHost){visionReviewHost=native;visionReviewHostId++}
-        return {...route,execution:'host',hostInstance:visionReviewHostId,
+        return {...route,execution:'host',hostInstance:hostSourceIdentity(route,native),
           visionRuntimeKey:createHash('sha256').update(String(cfg.visionPythonPath||cfg.pythonPath||'')).digest('hex').slice(0,12),
           headlessSynced:false,headlessVerified:false}
       }
+      if(firstStart.requiresHost())return {...route,execution:'host',hostInstance:null,headlessSynced:false,headlessVerified:false}
       const details=headlessSync.describeRoute({provider:route.provider,model:route.model})
       const model=details.headlessModel||details.sourceModel||null
       const provider=details.headless||details.source||null
@@ -4592,6 +4596,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         const custom=resolveVisionModelRoute(cfg,selection)
         return instanceWork.run(()=>probeHostVisionImage({llm:native,selection,custom}),'宿主固定图片自检')
       }
+      assertLegacyHeadlessAvailable()
       const dsh=resolveDsh()
       if(dsh.missing||dsh.shell)throw Error('未找到安全可执行的 DSH CLI，无法进行真实图片自检')
       const selectedRuntime=selectHealthyVisionPython({fresh:true})
@@ -4862,10 +4867,15 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   // 新电脑首次启用也会在插件加载时生成两份；真正启动 AI 前还会再次刷新并复检。
   // 这里失败不会让整个插件失活，但任何 AI 子进程都会 fail-closed。
   try {
-    const mainOverlayAtBoot=ensureOverlay(false)
-    const dmOverlayAtBoot=ensureOverlay(true)
-    if (!mainOverlayAtBoot || !dmOverlayAtBoot) log('🔒 安全 overlay 初始化不完整；后台 AI 将保持停用直到问题修复')
-    else log('后台 Session：子进程 overlay 已请求关闭会话持久化和列表投影；不改普通聊天，实际宿主支持待验收')
+    const nativeAtBoot=hostLlmService(ctx)
+    firstStart.observeHost(Boolean(nativeAtBoot))
+    if(firstStart.requiresHost())log('后台模型：使用宿主模型接口，不生成旧 Headless 执行 overlay')
+    else {
+      const mainOverlayAtBoot=ensureOverlay(false)
+      const dmOverlayAtBoot=ensureOverlay(true)
+      if (!mainOverlayAtBoot || !dmOverlayAtBoot) log('🔒 安全 overlay 初始化不完整；后台 AI 将保持停用直到问题修复')
+      else log('后台 Session：子进程 overlay 已请求关闭会话持久化和列表投影；不改普通聊天，实际宿主支持待验收')
+    }
   } catch (e) { log('🔒 安全 overlay 初始化失败：'+String(e?.message||e)) }
 
   /**
@@ -5142,7 +5152,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   const runDuty = async (why = 'window',entryMode = 'mixed') => {
    // Native Life has explicit homepage/search choices. Never accidentally
    // start the legacy whole-round CLI from a native execution path.
-   if(hostModel())return {started:false,why,reason:'adapter-unavailable'}
+   if(hostModel()||firstStart.requiresHost())return {started:false,why,reason:'adapter-unavailable'}
    if(instanceShutdown.isStopping())return {started:false,why,paused:true,reason:'instance-stopping'}
    const initialMode=getSessionIntegration()
    const currentVideoMode=()=>{const p=getSessionIntegration();return p.mode==='autonomous-life'&&p.revision===initialMode.revision&&automaticSession.current()}
@@ -5239,9 +5249,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     }
     if(roundHostVision&&videoRoundReceiptId){
       const expectedAccount=videoRoundLifeAccountTag,roundId=videoRoundReceiptId
-      const expectedRoute=JSON.stringify(resolveVisionModelRoute(cfg,hostSelection()||{}))
+      const visionRoute=resolveVisionModelRoute(cfg,hostSelection()||{})
+      const expectedRoute=JSON.stringify(visionRoute),expectedSource=hostSourceIdentity(visionRoute,roundHostVision)
       productionVisionExecutor=await startNativeVisionRoundHost({
-        isCurrent:()=>{refreshCfg();return videoVisionCurrent(videoRoundVisualEpoch)&&currentVideoMode()&&trustedLifeAccountTag()===expectedAccount&&!accountBinding.status().blocked&&cfg.masterEnabled===true&&cfg.visionEnabled===true&&resolvedVisionMode()==='independent_dsh'&&roundHostVision===hostModel()&&JSON.stringify(resolveVisionModelRoute(cfg,hostSelection()||{}))===expectedRoute},
+        isCurrent:()=>{refreshCfg();return videoVisionCurrent(videoRoundVisualEpoch)&&currentVideoMode()&&trustedLifeAccountTag()===expectedAccount&&!accountBinding.status().blocked&&cfg.masterEnabled===true&&cfg.visionEnabled===true&&resolvedVisionMode()==='independent_dsh'&&JSON.stringify(resolveVisionModelRoute(cfg,hostSelection()||{}))===expectedRoute&&hostSourceIdentity(visionRoute)===expectedSource},
         isSelected:bvid=>selectedInExactRound(ownedSelectionSnapshot(),bvid,roundId),
         observe:(args,opts)=>callPluginScopedDshVision(args,opts),
       })
@@ -5981,7 +5992,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // Prefer the active HOST's registered model adapters for tool-free tasks.
   // The headless CLI remains a compatibility fallback only if this DSH version
   // does not offer ctx.llm; it is never used to evade an unavailable adapter.
-  const hostModel = () => hostLlmService(ctx)
+  const hostModel = () => {const llm=hostLlmService(ctx);firstStart.observeHost(Boolean(llm));return llm}
   const hostSelection = () => ctx.get('agentDefaultModel')?.currentSelection?.() ?? null
   const hostText = (llm, prompt, custom, maxChars, timeoutMs, {cancelOnPause=false,standalone=false,resolvedRoute=false}={}) => {
     if(!standalone&&!platformReady())throw Error(platformMessage())
@@ -6011,6 +6022,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       recordModelTask(stateDir,'memeRules')
       return hostText(native, promptText, custom, 120_000, 90_000)
     }
+    assertLegacyHeadlessAvailable()
     const dsh=resolveDsh()
     if(dsh.missing)throw Error('DSH 命令不可用：'+String(dsh.hint||''))
     const yq=v=>"'"+String(v).replace(/'/g,"''")+"'"
@@ -6038,7 +6050,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       child.on('close',code=>code===0?finish(null,out.trim()):finish(Error('AI 规则更新模型退出 '+code+'：'+err.slice(-240))))
     })
   }
-  async function testConfiguredModel(task) {
+  async function testConfiguredModel(task,expectedRoute=null) {
     if (!MODEL_TASKS.includes(task)||task==='ownerDmAgent') throw Error('该独立模型路由已退役；主人私信使用 Life 行为决策与社交互动模型')
     if (modelTestBusy) throw Error('已有模型测试在运行，请等待当前测试结束')
     modelTestBusy = true
@@ -6049,10 +6061,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if (native) {
         const custom=task==='vision'?resolveVisionModelRoute(cfg,hostSelection()||{}):configuredTaskModelRoute(cfg,task)
         const route=resolveHostModelRoute(hostSelection(),withDefaultModelEffort(cfg,custom))
+        if(expectedRoute&&(expectedRoute.provider!==route.provider||expectedRoute.model!==route.model||String(expectedRoute.reasoningEffort||'')!==String(route.reasoningEffort||'')))throw Object.assign(Error('已保存模型路线发生变化，本次未发起请求，请重新读取配置'),{modelTestCode:'host-model-unavailable'})
         await hostVerification.verify(route,async(llm,actual)=>{
           const answer=await hostText(llm,'这是一个只读模型连接自检。不要调用任何工具，不要讲解，只回复：DAFEIYU_MODEL_TEST_OK',actual,500,45_000,{standalone:task==='memory'&&localMemoryReady()&&!platformReady(),resolvedRoute:true})
           if(!answer.includes('DAFEIYU_MODEL_TEST_OK'))throw Error('模型已响应，但没有返回预期连接标记')
         })
+        firstStart.recordHostMigration()
         if(task==='memory'){
           refreshCfg()
           if(!hostModel()||JSON.stringify(route)!==JSON.stringify(currentHostMemoryRoute()))throw Object.assign(Error('记忆模型配置在验证期间发生变化，请重新测试'),{modelTestCode:'host-proof-source-changed'})
@@ -6060,6 +6074,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         return {ok:true,task,routeKind:'host',provider:route.provider,model:route.model,elapsedMs:Date.now()-started,checkedAt:new Date().toISOString(),reasoningEffort:route.reasoningEffort||'',
           note:task==='vision'?'已通过 DSH 宿主远程视觉路由验证文字连接；图片理解仍需原图验收':'已通过 DSH 当前宿主注册的 Provider 实际调用；未挂载任何工具'}
       }
+      if(expectedRoute)throw Object.assign(Error('宿主模型服务已变化，本次未发起请求，请重新读取配置'),{modelTestCode:'host-model-unavailable'})
+      assertLegacyHeadlessAvailable()
       const dsh=resolveDsh()
       if(dsh.missing)throw Error('DSH 命令不可用：'+String(dsh.hint||''))
       if(task==='memory' && (!(cfg.mainSessionMemoryModelProvider||cfg.pluginDefaultModelProvider) || !(cfg.mainSessionMemoryModelId||cfg.pluginDefaultModelId)))
@@ -6109,29 +6125,32 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   const modelInvocationJournal=createModelInvocationJournal({dataDir:stateDir,getAccountTag:trustedLifeAccountTag})
   function standaloneMemoryModelReady(){
     if(!localMemoryReady()||platformReady()||cfg.mainSessionMemorySemanticEnabled!==true)return false
-    if(hostModel()&&(()=>{try{return hostVerification.has(currentHostMemoryRoute())}catch{return false}})())return true
-    // Keep old verified installations working while the other CLI-dependent
-    // tasks and the durable host verification migration are not yet retired.
+    const native=hostModel()
+    if(native&&(()=>{try{return hostVerification.has(currentHostMemoryRoute())}catch{return false}})())return true
+    if(native&&firstStart.status().modelVerificationKind!=='legacy-headless')return false
+    if(!native&&firstStart.requiresHost())return false
+    // Only a completed, not-yet-migrated installation can retain its old
+    // onboarding compatibility. An old proof is never a new host proof.
     try{headlessSync.assertReady(headlessSelection('memory'));return Boolean((cfg.mainSessionMemoryModelProvider||cfg.pluginDefaultModelProvider)&&(cfg.mainSessionMemoryModelId||cfg.pluginDefaultModelId))}catch{return false}
   }
   async function invokeMemoryPrompt(promptText,maxChars=4200,{consolidation=false,isCurrent=()=>true}={}) {
     const start=Date.now(),expectedScope=trustedLifeAccountTag(),mode=getSessionIntegration(),epoch=accountBinding.generation()
     const standalone=localMemoryReady()&&!platformReady()
     const route=consolidation&&!standalone?'reflection':'memory'
-    const selected=()=>configuredTaskModelRoute(cfg,route)
+    let attemptedRoute
     const stillCurrent=()=>{const p=getSessionIntegration();return p.mode===mode.mode&&p.revision===mode.revision&&accountBinding.generation()===epoch&&automaticSession.current()&&isCurrent()}
-    const work=()=>{if(!stillCurrent()||standalone&&!standaloneMemoryModelReady())throw sessionIntegrationPaused();return invokeMemoryPromptRaw(promptText,maxChars,{standalone,route,consolidation})}
+    const work=()=>{if(!stillCurrent()||standalone&&!standaloneMemoryModelReady())throw sessionIntegrationPaused();return invokeMemoryPromptRaw(promptText,maxChars,{standalone,route,consolidation,onRoute:value=>{attemptedRoute=value}})}
     try{const output=standalone?await lifeResourceScheduler.runOwnerMemory(work,{waitMs:20_000}):await lifeResourceScheduler.run({lane:'background',resources:{model:1},waitMs:20_000},work)
       if(!stillCurrent())throw sessionIntegrationPaused()
       modelInvocationJournal.record({scene:route,trigger:'memory',expectedScope,durationMs:Date.now()-start,
-        provider:selected().provider||'',
-        model:selected().model||''})
+        provider:attemptedRoute?.provider||'',
+        model:attemptedRoute?.model||''})
       return output
     }catch(error){modelInvocationJournal.record({scene:route,trigger:'memory',expectedScope,durationMs:Date.now()-start,
-        provider:selected().provider||'',
-        model:selected().model||'',error});throw error}
+        provider:attemptedRoute?.provider||'',
+        model:attemptedRoute?.model||'',error});throw error}
   }
-  async function invokeMemoryPromptRaw(promptText,maxChars=4200,{standalone=false,route='memory',consolidation=false}={}) {
+  async function invokeMemoryPromptRaw(promptText,maxChars=4200,{standalone=false,route='memory',consolidation=false,onRoute=()=>{}}={}) {
     refreshCfg()
     const cancelOnPause=consolidation||automaticSession.scopedRevision?.()!==undefined
     if(cancelOnPause&&cfg.masterEnabled!==true)throw Error('大肥鱼已暂停，不启动后台模型调用')
@@ -6141,18 +6160,22 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     const native=hostModel()
     if(native){
       if(!custom.provider||!custom.model)throw Error(route==='reflection'?'请填写人生反思模型的 Provider 与模型 ID':'请填写独立记忆检索模型的 Provider 与模型 ID')
+      const actual=resolveHostModelRoute(hostSelection(),withDefaultModelEffort(cfg,custom))
+      onRoute(actual)
       recordModelTask(stateDir,route)
       const prompt=boundedText(String(promptText),16500)
-      return hostText(native,prompt,custom,maxChars,35_000,{standalone,cancelOnPause})
+      return hostText(native,prompt,actual,maxChars,35_000,{standalone,cancelOnPause,resolvedRoute:true})
     }
     if(cfg.mainSessionMemoryEnabled!==true||cfg.mainSessionMemorySemanticEnabled!==true)throw Error('独立记忆检索没有开启')
     if(!custom.provider||!custom.model)throw Error(route==='reflection'?'请在管理中心填写人生反思模型的 Provider 与模型 ID':'请在管理中心填写专用检索模型的 Provider 与模型 ID')
+    assertLegacyHeadlessAvailable()
     const dsh=resolveDsh();if(dsh.missing)throw Error('独立记忆检索 DSH 命令不可用')
     const overlay=route==='reflection'?ensureOverlay(true,'reflection'):ensureMemoryOverlay()
     if(!overlay)throw Error('生成安全记忆模型 overlay 失败')
     const args=[...dsh.args,'--profile','headless','--patch',overlay,boundedText(String(promptText),16500)]
     if(standalone){headlessSync.assertReady(headlessSelection('memory'));assertSafeHeadlessLaunch(args,overlay,{kind:'memory',stateDir})}
     else assertVerifiedHeadless(args,overlay,{kind:route,stateDir},route)
+    onRoute(headlessSelection(route))
     recordModelTask(stateDir,route)
     return new Promise((resolve,reject)=>{
       const child=spawn(dsh.command,args,{cwd:stateDir,shell:dsh.shell,windowsHide:true,stdio:['ignore','pipe','pipe'],env:uvEnv({BILI_DUTY_HOME:stateDir,...(process.versions.electron?{ELECTRON_RUN_AS_NODE:'1'}:{}),...(dsh.env||{})})})
@@ -6188,10 +6211,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     const native=hostModel()
     if(native){
       const custom=configuredTaskModelRoute(cfg,modelRoute)
-      onRoute(resolveHostModelRoute(hostSelection(),withDefaultModelEffort(cfg,custom)))
+      const actual=resolveHostModelRoute(hostSelection(),withDefaultModelEffort(cfg,custom))
+      onRoute(actual)
       recordModelTask(stateDir,modelRoute==='videoSummary'?'video':modelRoute)
-      return hostText(native,promptText,custom,maxChars,120_000,{cancelOnPause:requireMasterEnabled})
+      return hostText(native,promptText,actual,maxChars,120_000,{cancelOnPause:requireMasterEnabled,resolvedRoute:true})
     }
+    assertLegacyHeadlessAvailable()
     const dsh = resolveDsh()
     if (dsh.missing) throw new Error('DSH 命令不可用：' + dsh.hint)
     // 互动和人生反思使用各自的安全 headless overlay；两者都不挂载 B站 MCP、文件或 Shell 工具。
@@ -8417,7 +8442,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(requireNative&&!nativeHomeModel)return {started:false,reason:'adapter-unavailable'}
       if(entryMode==='home'&&nativeHomeModel){
         const generation=accountBinding.generation(),revision=getSessionIntegration().revision
-        const current=()=>{refreshCfg();return !instanceShutdown.isStopping()&&automaticSession.current()&&hostModel()===nativeHomeModel&&
+        const current=()=>{refreshCfg();return !instanceShutdown.isStopping()&&automaticSession.current()&&Boolean(hostModel())&&
           getSessionIntegration().revision===revision&&platformReady()&&lifeOpportunityAccountReady()&&
           trustedLifeAccountTag()===scopeBefore&&accountBinding.generation()===generation&&
           cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&cfg.homeRecommendationsEnabled===true}
@@ -10761,12 +10786,12 @@ logger:{warn:m=>log('社交意图：'+m)}
               return
             }
             const defaultRoute=c=>({provider:c.pluginDefaultModelProvider,model:c.pluginDefaultModelId})
-            if(JSON.stringify(defaultRoute(next))!==JSON.stringify(defaultRoute(current)))headlessSync.assertReady(defaultRoute(next))
+            if(JSON.stringify(defaultRoute(next))!==JSON.stringify(defaultRoute(current))){assertLegacyHeadlessAvailable();headlessSync.assertReady(defaultRoute(next))}
             for(const task of ['main','memory','reflection','interaction','behaviorDecision','dailyDynamic','ownerDmAgent','memeRules']){
               const before=headlessSelection(task,current),after=headlessSelection(task,next)
-              if(JSON.stringify(before)!==JSON.stringify(after))headlessSync.assertReady(after)
+              if(JSON.stringify(before)!==JSON.stringify(after)){assertLegacyHeadlessAvailable();headlessSync.assertReady(after)}
             }
-          }else if(id==='memory'&&patch.mainSessionMemorySemanticEnabled===true){if(hostModel())hostVerification.assertReady(hostTaskRoute('memory',next));else headlessSync.assertReady(headlessSelection('memory',next))}
+          }else if(id==='memory'&&patch.mainSessionMemorySemanticEnabled===true){if(hostModel())hostVerification.assertReady(hostTaskRoute('memory',next));else{assertLegacyHeadlessAvailable();headlessSync.assertReady(headlessSelection('memory',next))}}
           else if(id==='asr'){
             if(!ASR_MODELS.includes(next.asrModel))throw Error('备份 Whisper 型号不受支持')
             if(next.asrModel!==current.asrModel&&current.asrModelPath)throw Error('当前采用自定义 Whisper 路径，须在依赖页核验')
@@ -13034,7 +13059,8 @@ logger:{warn:m=>log('社交意图：'+m)}
               modelDetails:p.models.map(id=>{const m=p.modelDetails?.find(x=>x.id===id)||{};const cap={input:m.input||null,textInputDeclared:m.input?m.input.includes('text'):null,imageInputDeclared:m.input?m.input.includes('image'):null,reasoningEfforts:m.reasoningEfforts?Object.keys(m.reasoningEfforts):null,reasoningEffortsDeclared:!!m.reasoningEfforts};return {id,source:cap,headless:cap,routeSynced:true}}),
               verifiedModels:p.models.filter(id=>verifiedRoutes.some(v=>v.provider===p.id&&v.model===id))}))
             status={ok:true,execution:'host',sourceProfile:url.searchParams.get('profile')||'desktop',providers,verifiedRoutes,anyVerified:providers.some(p=>p.verifiedModels.length>0),globalOverride:false,requiresSync:'宿主模型无需同步；文字验证使用实际宿主路线。'}
-          }else status=await headlessSync.status(url.searchParams.get('profile')||'desktop')
+          }else if(firstStart.requiresHost())return sendJson(res,503,{ok:false,error:'宿主模型服务暂不可用；已使用宿主模型的安装不会回退到 Headless。请检查 DSH 模型服务。'})
+          else status=await headlessSync.status(url.searchParams.get('profile')||'desktop')
           const provider=String(current.provider||current.providerId||'').trim()
           const model=String(current.model||current.modelId||'').trim()
           // Only public route identifiers; never expose credentials/keys or guess official models.
@@ -13043,6 +13069,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         }
         if(req.method!=='POST')return sendJson(res,405,{ok:false,error:'只允许 POST 模型同步操作'})
         const body=await readBody(req)
+        if(!hostModel()&&firstStart.requiresHost())assertLegacyHeadlessAvailable()
         if(hostModel()&&['preview','sync','unsync-preview','unsync','capabilities-preview','capabilities'].includes(action))return sendJson(res,400,{ok:false,error:'宿主模型不需要同步到 Headless；请在 DSH 模型设置管理能力，再验证文字连接。'})
         if(action==='preview')return sendJson(res,200,await headlessSync.preview(body?.profile||'desktop',body?.selected))
         if(action==='sync')return sendJson(res,200,await headlessSync.sync({profile:body?.profile||'desktop',selected:body?.selected,previewToken:body?.previewToken}))
@@ -13064,6 +13091,12 @@ logger:{warn:m=>log('社交意图：'+m)}
           if(modelTestBusy)return sendJson(res,409,{ok:false,error:'另一个模型连接测试正在进行'})
           modelTestBusy=true
           try {
+            if(body?.expectedSavedDefault===true){
+              refreshCfg()
+              if(!hostModel())throw Error('宿主模型服务已变化，本次未发起请求，请重新读取配置')
+              const expected=hostDefaultRoute()
+              if(expected.provider!==provider||expected.model!==model||String(expected.reasoningEffort||'')!==String(body.reasoningEffort||''))throw Error('已保存默认模型路线发生变化，本次未发起请求，请重新读取配置')
+            }
             if(hostModel()){
               if(!provider||!model)throw Error('请选择完整的 Provider 和模型')
               const custom={provider,model,reasoningEffort:typeof body?.reasoningEffort==='string'?body.reasoningEffort:withDefaultModelEffort(cfg,{provider,model}).reasoningEffort||''}
@@ -13074,9 +13107,11 @@ logger:{warn:m=>log('社交意图：'+m)}
                   if(!answer.includes('DAFEIYU_MODEL_TEST_OK'))throw Error('模型已响应，但没有返回预期连接标记')
                 }catch(e){throw Error(modelTestFailure(e).error)}
               })
+              firstStart.recordHostMigration()
               syncPauseState(true);return sendJson(res,200,result)
             }
             const result=await headlessSync.verified({profile:body?.profile||'desktop',provider,model,probe:async(route)=>{
+              assertLegacyHeadlessAvailable()
               const dsh=resolveDsh()
               if(dsh.missing||dsh.shell)throw Error('无法安全启动 DSH headless CLI：'+String(dsh.hint||''))
               const yq=x=>"'"+String(x).replace(/'/g,"''")+"'"
@@ -13125,7 +13160,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       const body=await readBody(req)
       if(!MODEL_TASKS.includes(body?.task))return sendJson(res,400,{ok:false,error:'不支持的模型测试任务'})
       if(!platformReady()&&(!localModelTestAccess||body.task!=='memory'))return sendJson(res,423,{ok:false,blocked:true,error:platformMessage()})
-      try {return sendJson(res,200,await testConfiguredModel(body.task))}
+      try {return sendJson(res,200,await testConfiguredModel(body.task,body.expectedRoute||null))}
       catch(e){return sendJson(res,200,{ok:false,...modelTestFailure(e)})}
     }
 
@@ -13422,8 +13457,8 @@ logger:{warn:m=>log('社交意图：'+m)}
       // The readiness overview must deduplicate exact saved host routes, not
       // just provider/model or unsaved browser controls. Only public route IDs
       // and the resolved effort are returned, never model credentials.
-      const hostTaskRoutes=hostModel()?Object.fromEntries(MODEL_TASKS.filter(task=>task!=='ownerDmAgent').map(task=>{
-        try{return [task,hostTaskRoute(task)]}catch{return [task,null]}
+      const hostTaskRoutes=hostModel()?Object.fromEntries(['default',...MODEL_TASKS.filter(task=>task!=='ownerDmAgent')].map(task=>{
+        try{return [task,task==='default'?hostDefaultRoute():hostTaskRoute(task)]}catch{return [task,null]}
       })):null
       return sendJson(res, 200, { ok: true, config: cfg, hostTaskRoutes, memoryProfiles:quickMemoryState(cfg).profiles, recommendedSettings:RECOMMENDED_EXPERIENCE_SETTINGS, windows: readPeakWindows(cfg.peakWindows), home: stateDir })
     }
@@ -13504,7 +13539,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       }else if(!hostModel()&&sessionIntegration.getCapabilities()?.platform===true && ['videoModelProvider','videoModelId','pluginDefaultModelProvider','pluginDefaultModelId'].some(k=>Object.hasOwn(patch,k))){
         const before=headlessSelection('main'),after=headlessSelection('main',{...cfg,...patch})
         if(before.provider!==after.provider||before.model!==after.model){
-          try {headlessSync.assertReady(after)} catch(e){return sendJson(res,400,{ok:false,error:'视频 Agent 模型尚未就绪：'+String(e?.message||e)})}
+          try {assertLegacyHeadlessAvailable();headlessSync.assertReady(after)} catch(e){return sendJson(res,400,{ok:false,error:'视频 Agent 模型尚未就绪：'+String(e?.message||e)})}
         }
       }
       // ⭐ 范围钳制 + 两份都写（config.json / DSH 原生设置页），统一走 persistCfg —— 见文件上方
@@ -13520,7 +13555,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       try { assertLegacyLifeSettingsPatchCompatible(cfg,validatedPatch) }
       catch(e){return sendJson(res,400,{ok:false,error:String(e?.message||e)})}
       let clean,host
-      try { ({clean,host}=await persistCfg(validatedPatch)) }
+      try { ({clean,host}=await persistCfg(validatedPatch)); if (['pluginDefaultModelProvider','pluginDefaultModelId','pluginDefaultModelReasoningEffort'].some(k=>Object.hasOwn(clean,k))) firstStart.recordHostMigration() }
       catch(e){return sendJson(res,400,{ok:false,error:String(e?.message||e).slice(0,160)})}
       // An explicit revoke must destroy plaintext immediately, even if the
       // user enables it again before the next Life Agent scheduler tick.
@@ -13947,7 +13982,11 @@ logger:{warn:m=>log('社交意图：'+m)}
     async function selfCheck() {
       const items = []
       const put = (name, ok, detail, fix) => items.push({ name, ok, detail: detail || '', fix: ok ? '' : (fix || '') })
-      // ① dsh
+      // ① current model execution route
+      if(hostModel()||firstStart.requiresHost()){
+        const available=Boolean(hostModel())
+        put('DSH 宿主模型服务',available,available?'宿主模型执行，无需 Headless overlay':'宿主模型服务暂不可用；不回退旧 Headless','检查 DSH 模型服务并重新加载插件')
+      }else {
       try { const d = resolveDsh(); put('能找到 dsh（跑一轮要用）', !d.missing, d.missing ? '没找到：' + d.hint : (d.command + ' ' + (d.args || []).join(' ')), '在设置页「dsh 路径」里填上 …/@deepseek-ai/dsh/lib/bin.js') }
       catch (e) { put('能找到 dsh（跑一轮要用）', false, String(e?.message ?? e), '同上') }
       // ② 无人值守安全 overlay：新机启动会自动生成；这里显示最终校验结果。
@@ -13970,6 +14009,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         } catch (e) {
           put('独立视觉安全 overlay',false,String(e?.message||e),'检查 DSH 路径后重启插件，视觉轮不会在不安全状态下降级运行')
         }
+      }
       }
       // ③ Python
       put('Python 主依赖装好了', venvReadyNow(), missingVenvDeps().length ? '缺：' + missingVenvDeps().join(' / ') : '就绪', '点「重装主依赖」，等它跑完再看这里')

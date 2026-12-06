@@ -141,3 +141,47 @@ test('来源配置不可读时允许真实宿主验证，但不冒充跨重启�
  const dir=mkdtempSync(join(tmpdir(),'host-opaque-proxy-'));let host={stream(){}}
  try{const proof=createHostModelVerification({stateDir:dir,getHost:()=>host,fingerprint:()=>''});await assert.rejects(proof.verify({provider:'p',model:'m'},async()=>{host={stream(){}}}),e=>e.modelTestCode==='host-proof-service-unconfirmed');assert.equal(proof.list().length,0);assert.equal(existsSync(join(dir,'host-model-verified-v1.json')),false)}finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+test('宿主视觉执行及人工图片认可使用同一来源身份，不因 Context 代理对象更新作废',async()=>{
+ const {createHostSourceIdentity}=await import('../lib/host-model-verification.mjs')
+ const {createDshVisionReview,probeHostVisionImage}=await import('../lib/dsh-vision-review.mjs')
+ const llm=mockLlm();let source='same-config',available=true,route={provider:'gpt',model:'text',reasoningEffort:'high',execution:'host',complete:true}
+ const getHost=()=>available?new Proxy(llm,{}):null
+ const identity=createHostSourceIdentity({getHost,fingerprint:r=>source+':'+r.provider+':'+r.model+':'+r.reasoningEffort})
+ const initial=identity(route,getHost())
+ assert.equal(identity(route),initial);assert.equal(identity(route),initial)
+ const review=createDshVisionReview({getRoute:()=>({...route,hostInstance:identity(route)}),probe:()=>probeHostVisionImage({llm:getHost(),custom:route})})
+ const result=await review.verify();assert.equal(result.awaitingReview,true);assert.equal(llm.requests.length,1)
+ assert.equal(review.review({reviewId:result.reviewId,accepted:true}).verified,true)
+ assert.equal(review.isVerified(),true)
+ source='changed-config';assert.notEqual(identity(route),initial);assert.equal(review.isVerified(),false)
+ const next=await review.verify();route={...route,reasoningEffort:'low'}
+ assert.throws(()=>review.review({reviewId:next.reviewId,accepted:true}),/失效/)
+ available=false;assert.equal(identity(route),null)
+})
+
+test('宿主视觉来源不可核实时仍保持当前服务身份边界',async()=>{
+ const {createHostSourceIdentity}=await import('../lib/host-model-verification.mjs')
+ let host={stream(){}};const identity=createHostSourceIdentity({getHost:()=>host,fingerprint:()=>{throw Error('opaque')}})
+ const route={provider:'p',model:'m'};const initial=identity(route)
+ assert.equal(identity(route),initial);host={stream(){}};assert.notEqual(identity(route),initial)
+ host=null;assert.equal(identity(route),null)
+})
+
+ test('宿主 finish 的 GLM INVALID_REQUEST 类型不被 message 覆盖，不泄漏原始供应商内容',async()=>{
+ const {modelFailureEvidence,modelTestFailure}=await import('../lib/model-failure-diagnostics.mjs')
+ const llm={async *stream(){yield {type:'finish',reason:{kind:'error',failure:{code:'INVALID_REQUEST',message:'该模型始终思考，不支持关闭思考；请使用 low、high 或 max。 fixture-secret'}}}}}
+ await assert.rejects(runHostModelText({llm,custom:{provider:'glm',model:'glm-5.3-flash'},prompt:'test'}),e=>{assert.equal(modelFailureEvidence(e).category,'invalid-request');assert.doesNotMatch(JSON.stringify(modelTestFailure(e)),/fixture-secret/);return true})
+ const reported=Error('INVALID_REQUEST: 400: {"code":"1210","message":"fixture-secret"}')
+ assert.equal(modelFailureEvidence(reported).httpStatus,400);assert.equal(modelFailureEvidence(reported).category,'invalid-request')
+})
+
+test('数组形式的宿主思考能力声明和映射形式遵循相同验证契约',async()=>{
+ const llm=mockLlm();llm.listModels=async()=>[{id:'flash',reasoningEfforts:['low','high','max']}]
+ for(const effort of ['medium','off'])await assert.rejects(runHostModelText({llm,custom:{provider:'gpt',model:'flash',reasoningEffort:effort},prompt:'hi'}),/does not support reasoning effort/)
+ assert.equal(llm.requests.length,0)
+ await runHostModelText({llm,custom:{provider:'gpt',model:'flash',reasoningEffort:'low'},prompt:'hi'})
+ assert.equal(llm.requests[0].reasoningEffort,'low')
+ await runHostModelText({llm,custom:{provider:'gpt',model:'flash'},prompt:'hi'})
+ assert.equal('reasoningEffort' in llm.requests[1],false)
+})

@@ -340,9 +340,9 @@ test('真实宿主路由：无 B站凭证的记忆基座可写入及回忆，平
   writeFileSync(desktop,'- id: llm-pi-ai\n  config:\n    providers:\n      claude:\n        api: anthropic-messages\n        models: [{id: claude-haiku-5-5}]\n');writeFileSync(target,'[]\n')
   const fingerprint=createHash('sha256').update(JSON.stringify(['desktop',readFileSync(desktop,'utf8'),'',readFileSync(target,'utf8')])).digest('hex')
   writeFileSync(join(stateDir,'headless-model-verified.json'),JSON.stringify({version:1,verified:[{profile:'desktop',provider:'claude',model:'claude-haiku-5-5',fingerprint}]}))
-  assert.equal((await call('GET','onboarding/status')).json().standaloneMemoryModelReady,true)
+  assert.equal((await call('GET','onboarding/status')).json().standaloneMemoryModelReady,false,'新宿主路径不能借用旧 CLI 凭证')
   const remote=await call('POST','main-session/memory/recall',{query:'远洋油轮'})
-  assert.equal(remote.status,200);assert.equal(remote.json().reason,'semantic');assert.equal(requests.length,1);assert.deepEqual(requests[0].tools,[])
+  assert.equal(remote.status,200);assert.equal(remote.json().usedModel,false);assert.equal(requests.length,0)
   assert.equal((await call('GET','life-memory/status')).status,423)
   const credential=JSON.stringify({dedeuserid:'10001',sessdata:'fixture-only',bili_jct:'fixture-only'});writeFileSync(join(stateDir,'bili_credential.json'),credential)
   writeFileSync(join(stateDir,'first-start-v1.json'),JSON.stringify({version:1,completed:true,biliCredentialHash:createHash('sha256').update(credential).digest('hex')}))
@@ -353,18 +353,18 @@ test('真实宿主路由：无 B站凭证的记忆基座可写入及回忆，平
   rmSync(join(stateDir,'bili_credential.json'))
   writeFileSync(target,'# changed\n[]\n')
   assert.equal((await call('GET','onboarding/status')).json().standaloneMemoryModelReady,false)
-  assert.equal((await call('POST','main-session/memory/recall',{query:'另一主题'})).json().usedModel,false);assert.equal(requests.length,1)
+  assert.equal((await call('POST','main-session/memory/recall',{query:'另一主题'})).json().usedModel,false);assert.equal(requests.length,0)
   rmSync(join(home,'profiles','headless'),{recursive:true,force:true})
   rmSync(join(stateDir,'headless-model-verified.json'))
   assert.equal((await call('POST','model-test',{task:'interaction'})).status,423)
   assert.equal((await call('POST','model-test',{task:'memory'},'https://outside.invalid')).status,403)
-  assert.equal(requests.length,1)
+  assert.equal(requests.length,0)
   const probe=await call('POST','model-test',{task:'memory'})
   assert.equal(probe.status,200);assert.equal(probe.json().ok,true,JSON.stringify(probe.json()));assert.equal(probe.json().routeKind,'host')
-  assert.equal(requests.length,2);assert.deepEqual(requests.at(-1).tools,[])
+  assert.equal(requests.length,1);assert.deepEqual(requests.at(-1).tools,[])
   assert.equal((await call('GET','onboarding/status')).json().standaloneMemoryModelReady,true)
   const nextRecall=await call('POST','main-session/memory/recall',{query:'高山气象站'})
-  assert.equal(nextRecall.json().reason,'semantic');assert.equal(requests.length,3)
+  assert.equal(nextRecall.json().reason,'semantic');assert.equal(requests.length,2)
   assert.equal((await call('POST','config',{mainSessionMemoryReasoningEffort:'high'})).status,200)
   assert.equal((await call('GET','onboarding/status')).json().standaloneMemoryModelReady,false)
   assert.equal((await call('POST','model-test',{task:'memory'})).json().ok,true)
@@ -447,6 +447,7 @@ test('dev124 real host wiring: absent mandatory embedding blocks local role reca
  let handler,decision='act'
  const agent={id:'local-role',sessionId:'local-role',session:{id:'local-role',snapshotEvents:()=>[]},ctx:{on(n,f){listeners.set(n,f);return()=>listeners.delete(n)},tools:{register(s){tools.set(s.name,s);return()=>tools.delete(s.name)}},systemPrompt:{section(){return()=>{}},context(){return()=>{}}}}}
  const llm={listProviders:()=>[{id:'claude'}],async *stream(req){requests.push(req);const prompt=req.messages[0].content[0].text
+  if(prompt.includes('DAFEIYU_MODEL_TEST_OK')){yield {type:'text-delta',text:'DAFEIYU_MODEL_TEST_OK'};yield {type:'finish',reason:{kind:'stop'}};return}
   let answer
   if(prompt.includes('准确披露目标'))answer={action:decision,candidateId:'private-read',reason:'自主决定'}
   else {const rows=JSON.parse(prompt.split('<memory_index>')[1].split('</memory_index>')[0]);answer={memory_ids:[rows[0].id],confidence:.9}}
@@ -463,6 +464,7 @@ test('dev124 real host wiring: absent mandatory embedding blocks local role reca
  const ctx={get:k=>k==='llm'?llm:k==='dshHomePath'?(...xs)=>join(home,...xs):undefined,agents:{get:id=>id==='local-role'||id==='session-local-role'?agent:null,list:()=>[agent]},logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>{const off=f();if(typeof off==='function')cleanups.push(off)},settings:{describe(){return []}}}
  apply(ctx,{masterEnabled:true,mainSessionId:'local-role',mainSessionMemoryEnabled:true,mainSessionMemorySemanticEnabled:true,mainSessionMemoryModelProvider:'claude',mainSessionMemoryModelId:'claude-haiku-5-5'})
  const call=async(method,path,body)=>{const req=Readable.from(body?[Buffer.from(JSON.stringify(body))]:[]);req.method=method;req.url='/api/bili-duty/'+path;req.headers={host:'127.0.0.1:8011',origin:'http://127.0.0.1:8011'};let status=200,payload='';await handler(req,{writeHead(x){status=x},end(x){payload=String(x||'')}});return {status,json:()=>JSON.parse(payload)}}
+ const probe=await call('POST','model-test',{task:'memory'});assert.equal(probe.json().ok,true);assert.equal(requests.length,1);requests.length=0
  const status=(await call('GET','onboarding/status')).json();assert.equal(status.platformReady,false);assert.equal(status.standaloneMemoryModelReady,true)
  assert.equal((await call('POST','main-session/memory/add',{text:'独立记忆里的珊瑚标本',importance:.8})).status,200)
  const tool=tools.get('dafeiyu_memory_recall');assert.ok(tool,'actual mounted memory tool')
@@ -472,7 +474,7 @@ test('dev124 real host wiring: absent mandatory embedding blocks local role reca
  for(const [n,choice] of [[1,'skip'],[2,'act']]){
   decision=choice;turn(n);const blocked=await tool.execute({query:'珊瑚标本'},{agent});assert.equal(blocked.ok,false);assert.equal(blocked.choice,'unavailable',JSON.stringify(blocked));assert.equal(requests.length,0);assert.doesNotMatch(JSON.stringify(blocked),/独立记忆里的珊瑚标本/)
  }
- writeFileSync(target,'# verification invalidated\n[]\n');turn(3);const blocked=await tool.execute({query:'珊瑚标本'},{agent});assert.equal(blocked.ok,false);assert.equal(blocked.choice,'unavailable');assert.equal(requests.length,0);assert.doesNotMatch(JSON.stringify(blocked),/独立记忆里的珊瑚标本/)
+ writeFileSync(desktop,'# verification invalidated\n'+readFileSync(desktop,'utf8'));turn(3);const blocked=await tool.execute({query:'珊瑚标本'},{agent});assert.equal(blocked.ok,false);assert.equal(blocked.choice,'unavailable');assert.equal(requests.length,0);assert.doesNotMatch(JSON.stringify(blocked),/独立记忆里的珊瑚标本/)
 })
 
 test('首次引导可选实时接收扫码，管理页展示证据而非二次启用',()=>{
@@ -490,16 +492,17 @@ test('首次引导可选实时接收扫码，管理页展示证据而非二次�
 
 // Host-only setup must actually stream the exact draft route before saving it.
 test('无 Headless profile 的宿主首次引导：真实文字验证绑定思考深度，保存与跨站保护',async()=>{
- const home=mkdtempSync(join(tmpdir(),'fish-host-firststart-'));const requests=[];let handler
- const llm={listProviders:()=>[{id:'deepseek-official'}],listModels:()=>[{id:'deepseek-flash',input:['text'],reasoningEfforts:{low:{},high:{}}}],async *stream(req){requests.push(req);yield {type:'text-delta',text:'DAFEIYU_MODEL_TEST_OK'};yield {type:'finish',reason:{kind:'stop'}}}}
- const ctx={get:k=>k==='llm'?new Proxy(llm,{}):k==='dshHomePath'?(...p)=>join(home,...p):undefined,
+ const home=mkdtempSync(join(tmpdir(),'fish-host-firststart-'));const requests=[];let handler,hostAvailable=true
+ const llm={listProviders:()=>[{id:'deepseek-official'}],listModels:()=>[{id:'deepseek-flash',input:['text'],reasoningEfforts:['low','high']}],async *stream(req){requests.push(req);yield {type:'text-delta',text:'DAFEIYU_MODEL_TEST_OK'};yield {type:'finish',reason:{kind:'stop'}}}}
+ const ctx={get:k=>k==='llm'?(hostAvailable?new Proxy(llm,{}):null):k==='dshHomePath'?(...p)=>join(home,...p):undefined,
    logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>f(),settings:{describe(){return []}}}
  const stateDir=join(home,'bili-duty')
  try{
   apply(ctx,{pluginDefaultModelProvider:'deepseek-official',pluginDefaultModelId:'deepseek-flash',pluginDefaultModelReasoningEffort:'high'})
   const call=async(method,path,body,origin='http://127.0.0.1:8011')=>{const req=Readable.from(body?[Buffer.from(JSON.stringify(body))]:[]);req.method=method;req.url='/api/bili-duty/'+path;req.headers={host:'127.0.0.1:8011',origin};let status=200,payload='';await handler(req,{writeHead(x){status=x},end(x){payload=String(x||'')}});return {status,json:()=>JSON.parse(payload)}}
   const route={provider:'deepseek-official',model:'deepseek-flash'}
-  const initial=await call('GET','headless-model/status');assert.equal(initial.status,200);assert.equal(initial.json().execution,'host');assert.deepEqual(initial.json().providers[0].verifiedModels,[])
+  const initial=await call('GET','headless-model/status');assert.equal(initial.status,200);assert.equal(initial.json().execution,'host');assert.deepEqual(initial.json().providers[0].verifiedModels,[]);assert.deepEqual(initial.json().providers[0].modelDetails[0].source.reasoningEfforts,['low','high'])
+  const readConfig=await call('GET','config');assert.equal(readConfig.status,200);assert.equal(requests.length,0,'自动配置总览不应发起模型请求')
   assert.equal((await call('GET','onboarding/status')).json().hostModelVerified,false)
   assert.equal((await call('POST','headless-model/verify',{...route,reasoningEffort:'high'},'https://outside.invalid')).status,403)
   const invalid=await call('POST','headless-model/verify',{...route,reasoningEffort:'medium'});assert.equal(invalid.status,400);assert.equal(requests.length,0)
@@ -507,7 +510,8 @@ test('无 Headless profile 的宿主首次引导：真实文字验证绑定思�
   assert.equal((await call('GET','onboarding/status')).json().hostModelVerified,false)
   const verified=await call('POST','headless-model/verify',{...route,reasoningEffort:'high'});assert.equal(verified.status,200,JSON.stringify(verified.json()));assert.equal(requests[1].reasoningEffort,'high');assert.deepEqual(requests[1].tools,[])
   const initialSave=await call('POST','config',{pluginDefaultModelProvider:route.provider,pluginDefaultModelId:route.model,pluginDefaultModelReasoningEffort:'high'});assert.equal(initialSave.status,200,JSON.stringify(initialSave.json()));
-  const configured=(await call('GET','config')).json();assert.deepEqual(configured.hostTaskRoutes.interaction,{...route,reasoningEffort:'high'});
+  const configured=(await call('GET','config')).json();assert.deepEqual(configured.hostTaskRoutes.interaction,{...route,reasoningEffort:'high'});assert.deepEqual(configured.hostTaskRoutes.default,{...route,reasoningEffort:'high'});
+  const beforeWrongDefault=requests.length;const wrongDefault=await call('POST','headless-model/verify',{...route,reasoningEffort:'low',expectedSavedDefault:true});assert.equal(wrongDefault.status,400);assert.equal(requests.length,beforeWrongDefault,'默认路线已变化时不得发出请求')
   const setup=(await call('GET','onboarding/status')).json();assert.equal(setup.hostModelVerified,true);assert.equal(setup.modelVerificationKind,'host');assert.equal(setup.requiredReady,false,'真实 B站验证仍必需')
   assert.equal((await call('POST','config',{pluginDefaultModelReasoningEffort:'low'})).status,400)
   assert.equal((await call('POST','headless-model/verify',{...route,reasoningEffort:'low'})).status,200)
@@ -526,10 +530,38 @@ test('无 Headless profile 的宿主首次引导：真实文字验证绑定思�
    const before=requests.length;const result=(await call('POST','model-test',{task})).json();assert.equal(result.ok,true,JSON.stringify(result));assert.equal(result.reasoningEffort,effort);assert.equal(requests.length,before+1);assert.equal(requests.at(-1).reasoningEffort,effort);assert.deepEqual(requests.at(-1).tools,[]);
   }
   const status=(await call('GET','headless-model/status')).json();assert.deepEqual(new Set(status.verifiedRoutes.map(x=>x.reasoningEffort)),new Set(['','low','high']));
+  assert.equal(existsSync(join(stateDir,'headless-overlay.yml')),false,'宿主启动不再生成遗留执行 overlay');
+  const beforeOutage=requests.length;hostAvailable=false;
+  const lost=await call('GET','onboarding/status');assert.equal(lost.json().requiredReady,false);assert.equal(lost.json().modelVerificationKind,'host');assert.ok(lost.json().missing.includes('宿主模型服务暂不可用'));
+  assert.equal((await call('GET','headless-model/status')).status,503);
+  assert.equal((await call('POST','headless-model/verify',{...route,reasoningEffort:'high'})).status,400);
+  assert.equal((await call('POST','headless-model/sync',{profile:'desktop',selected:[route.provider]})).status,400);
+  assert.equal(requests.length,beforeOutage);assert.equal(existsSync(join(home,'profiles','headless')),false);
+  hostAvailable=true;assert.equal((await call('GET','onboarding/status')).json().hostModelVerified,true);assert.equal((await call('GET','headless-model/status')).status,200);
  }finally{rmSync(home,{recursive:true,force:true})}
 })
 
 test('首次引导不能复用旧 CLI 回执冒充宿主验证；宿主验收后不再回退旧证明',()=>{
  const home=mkdtempSync(join(tmpdir(),'fish-native-gate-'));const credentialPath=join(home,'bili_credential.json');let verified=false
  try{writeFileSync(credentialPath,'fixture');const gate=createFirstStart({stateDir:home,credentialPath,headlessSync:{hasAnyVerified:()=>true},hostVerification:()=>({available:true,verified})});gate.verifyBili();assert.equal(gate.status().requiredReady,false);assert.throws(()=>gate.complete([]),/不能跳过/);verified=true;assert.equal(gate.status().requiredReady,true);gate.complete([]);verified=false;assert.equal(gate.status().requiredReady,false)}finally{rmSync(home,{recursive:true,force:true})}
+})
+
+test('已经完成宿主引导的安装重启时服务不可用，不读取旧 Headless 证明；真实宿主恢复后继续',()=>{
+ const home=mkdtempSync(join(tmpdir(),'fish-host-outage-'));const credentialPath=join(home,'bili_credential.json');let available=true,legacyChecks=0
+ const make=()=>createFirstStart({stateDir:home,credentialPath,headlessSync:{hasAnyVerified:()=>{legacyChecks++;return true}},hostVerification:()=>({available,verified:available})})
+ try{writeFileSync(credentialPath,'fixture');const gate=make();gate.verifyBili();gate.complete([]);gate.finishGuide({revision:6,confirm:'FINISH_GUIDE'},{semanticReady:true});assert.equal(gate.status().runtimeReady,true)
+  available=false;const restarted=make();assert.equal(restarted.requiresHost(),true);assert.equal(restarted.status().runtimeReady,false);assert.equal(restarted.status().modelVerificationKind,'host');assert.equal(legacyChecks,0)
+  assert.throws(()=>restarted.complete([]),/不能跳过/);available=true;assert.equal(restarted.status().runtimeReady,true);assert.equal(legacyChecks,0)
+ }finally{rmSync(home,{recursive:true,force:true})}
+})
+
+ test('旧完成引导的安装真实验证宿主默认路线后持久切换，重启不得借旧 CLI 回执',()=>{
+ const home=mkdtempSync(join(tmpdir(),'fish-host-migration-'));const credentialPath=join(home,'bili_credential.json');let available=false,verified=false,legacyChecks=0
+ const make=()=>createFirstStart({stateDir:home,credentialPath,headlessSync:{hasAnyVerified:()=>{legacyChecks++;return true}},hostVerification:()=>({available,verified})})
+ try{writeFileSync(credentialPath,'fixture');const old=make();old.verifyBili();old.complete([]);old.finishGuide({revision:6,confirm:'FINISH_GUIDE'},{semanticReady:true});assert.equal(old.status().runtimeReady,true)
+  available=true;const migration=make();assert.equal(migration.status().modelVerificationKind,'legacy-headless');assert.equal(migration.recordHostMigration(),false)
+  verified=true;assert.equal(migration.recordHostMigration(),true);assert.equal(migration.status().runtimeReady,true);assert.equal(migration.recordHostMigration(),false)
+  available=false;verified=false;const before=legacyChecks,restarted=make();assert.equal(restarted.requiresHost(),true);assert.equal(restarted.status().runtimeReady,false);assert.equal(legacyChecks,before)
+  available=true;verified=true;assert.equal(restarted.status().runtimeReady,true);assert.equal(legacyChecks,before)
+ }finally{rmSync(home,{recursive:true,force:true})}
 })

@@ -106,7 +106,7 @@ test('真实连接测试可连续成功两次，未完成时仍拒绝第二次�
   const end=source.indexOf('// Host-only model-call telemetry.',start)
   assert.ok(start>=0&&end>start)
   const functionSource=source.slice(start,end)
-  const create=new Function('deps',`const {MODEL_TASKS,refreshCfg,hostModel,hostText,cfg,resolveHostModelRoute,withDefaultModelEffort,configuredTaskModelRoute,hostSelection,resolveDsh}=deps; let modelTestBusy=false; const hostVerification={verify:(route,probe)=>probe(hostModel(),route)}; ${functionSource};return testConfiguredModel;`)
+  const create=new Function('deps',`const {MODEL_TASKS,refreshCfg,hostModel,hostText,cfg,resolveHostModelRoute,withDefaultModelEffort,configuredTaskModelRoute,hostSelection,resolveDsh}=deps; let modelTestBusy=false; const firstStart={recordHostMigration:()=>{}}; const hostVerification={verify:(route,probe)=>probe(hostModel(),route)}; ${functionSource};return testConfiguredModel;`)
   let calls=0
   const testModel=create({resolveHostModelRoute,withDefaultModelEffort,configuredTaskModelRoute,hostSelection:()=>({provider:'demo',model:'text'}),MODEL_TASKS:['interaction'],refreshCfg:()=>{},hostModel:()=>({}),cfg:{},hostText:async()=>{
     calls++;return 'DAFEIYU_MODEL_TEST_OK'
@@ -114,6 +114,11 @@ test('真实连接测试可连续成功两次，未完成时仍拒绝第二次�
   assert.equal((await testModel('interaction')).routeKind,'host')
   assert.equal((await testModel('interaction')).provider,'demo')
   assert.equal(calls,2,'第二次必须实际发出新的模型调用，而不是命中冷却或缓存')
+  await assert.rejects(testModel('interaction',{provider:'demo',model:'different'}),/本次未发起请求/)
+  await assert.rejects(testModel('interaction',{provider:'demo',model:'text',reasoningEffort:'high'}),/本次未发起请求/)
+  assert.equal(calls,2,'配置变化不能消耗用户未确认的模型请求')
+  assert.equal((await testModel('interaction',{provider:'demo',model:'text',reasoningEffort:''})).ok,true)
+  assert.equal(calls,3)
   let finish
   const waiting=new Promise(resolve=>{finish=resolve})
   const busyModel=create({resolveHostModelRoute,withDefaultModelEffort,configuredTaskModelRoute,hostSelection:()=>({provider:'demo',model:'text'}),MODEL_TASKS:['interaction'],refreshCfg:()=>{},hostModel:()=>({}),cfg:{},hostText:()=>waiting})
@@ -135,7 +140,7 @@ test('真实连接测试可连续成功两次，未完成时仍拒绝第二次�
 test('远程视觉与视频文字复测使用实际宿主路由，不启动旧 CLI',async()=>{
  const source=read('index.js');const functionSource=source.slice(source.indexOf('async function testConfiguredModel('),source.indexOf('// Host-only model-call telemetry.'));
  const {resolveVisionModelRoute}=await import('../lib/vision-model-route.mjs');
- const create=new Function('deps',`const {MODEL_TASKS,refreshCfg,hostModel,hostText,cfg,resolveDsh,resolveHostModelRoute,withDefaultModelEffort,configuredTaskModelRoute,resolveVisionModelRoute,hostSelection}=deps;let modelTestBusy=false;const hostVerification={verify:(route,probe)=>probe(hostModel(),route)};${functionSource};return testConfiguredModel;`);
+ const create=new Function('deps',`const {MODEL_TASKS,refreshCfg,hostModel,hostText,cfg,resolveDsh,resolveHostModelRoute,withDefaultModelEffort,configuredTaskModelRoute,resolveVisionModelRoute,hostSelection}=deps;let modelTestBusy=false;const assertLegacyHeadlessAvailable=()=>{};const firstStart={recordHostMigration:()=>{}}; const hostVerification={verify:(route,probe)=>probe(hostModel(),route)};${functionSource};return testConfiguredModel;`);
  const routes=[];const llm={};const deps={MODEL_TASKS:['video','vision'],refreshCfg:()=>{},hostModel:()=>llm,hostText:async(_llm,_prompt,route)=>{routes.push(route);return 'DAFEIYU_MODEL_TEST_OK'},cfg:{visionModelProvider:'visual',visionModelId:'image',visionReasoningEffort:'high',videoModelProvider:'text',videoModelId:'model',videoReasoningEffort:'medium'},resolveDsh:()=>({missing:true}),resolveHostModelRoute,withDefaultModelEffort,configuredTaskModelRoute,resolveVisionModelRoute,hostSelection:()=>({provider:'host',model:'model'})};
  const run=create(deps);const result=await run('vision');assert.equal(result.routeKind,'host');assert.match(result.note,/图片理解仍需原图验收/);assert.deepEqual(routes,[{provider:'visual',model:'image',reasoningEffort:'high'}]);
  assert.equal((await run('video')).routeKind,'host');assert.deepEqual(routes[1],{provider:'text',model:'model',reasoningEffort:'medium'});
