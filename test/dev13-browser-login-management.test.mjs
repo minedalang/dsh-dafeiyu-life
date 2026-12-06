@@ -67,7 +67,7 @@ test('explicit host receive shares the setup job and budget, retains live source
  m.login();await tick();await m.stop();assert.equal(m.status().profileSaved,true)
  m.startReceive();await tick();const job=run[1];assert.equal(job.expectedUid,'123');assert.equal(job.profile,run[0].profile);assert.equal(job.readBudget,budget);assert.equal(job.isReadCurrent(),true)
  assert.equal(m.receiveSource(receiveScope).dm.mode,'http');assert.equal(m.status().phase,'receive-starting');assert.equal(m.status().productionConnected,false)
- job.onReceiveState(readyReceive());assert.equal(job.signal.aborted,false);assert.equal(m.receiveStatus().transport.mode,'push');assert.equal(m.status().phase,'receiving')
+ job.onReceiveState(readyReceive());assert.equal(job.signal.aborted,false);assert.equal(m.receiveStatus().transport.mode,'push');assert.equal(m.status().phase,'receiving');assert.equal(m.status().productionConnected,true);assert.equal(m.status().receive.transport.mode,'push')
  const source=m.receiveSource(receiveScope);assert.equal(source.dm.snapshot.followUnread,2);assert.equal(source.social.snapshot.replyCount,1);assert.equal(source.catchUp,true)
  assert.equal(m.receiveSource({...receiveScope,generation:2}),null);assert.throws(()=>m.loginQr(),/尚未结束/);await assert.rejects(m.verify(),/尚未结束/)
  const stopping=m.stop();assert.equal(job.isReadCurrent(),false);assert.equal(m.receiveSource(receiveScope),null);assert.equal(source.acknowledge(),false);await stopping
@@ -133,4 +133,17 @@ test('retained scheduler receipt rechecks the current host binding and read prot
  allow(true);m.startReceive();await tick();run[2].onReceiveState(readyReceive())
  const old=m.receiveSource(receiveScope);setAccount({generation:2})
  assert.equal(old.acknowledge(),false);assert.equal(run[2].signal.aborted,true);await tick()
+})
+
+test('production source selector is idle by default and preserves terminal denial after the browser exits',async t=>{
+ const {opts,run,setAccount}=setup(t);const m=createBrowserLoginManagement({...opts,readBudget:{acquire(){}},getAccountTag:()=>receiveScope.tag});t.after(()=>m.shutdown())
+ assert.equal(m.schedulerSource(),null);m.login();await tick();assert.equal(m.schedulerSource(),null);await m.stop()
+ m.startReceive();await tick();run[1].onReceiveState(readyReceive());assert.equal(m.schedulerSource()(receiveScope).dm.mode,'push')
+ run[1].onReceiveState({identity:'unverified',connection:'not-observed',stopReason:'platform-refused'});await m.stop()
+ const blocked=m.schedulerSource();assert.equal(blocked(receiveScope).dm.mode,'blocked');assert.equal(blocked(receiveScope).social.mode,'blocked');assert.throws(()=>m.startReceive(),/拒绝/)
+ setAccount({generation:2});assert.equal(m.schedulerSource(),null);assert.equal(blocked(receiveScope),null)
+})
+
+test('explicit receive is separately gated by the master switch; setup stays available',async t=>{
+ const {opts,run}=setup(t);let enabled=false;const m=createBrowserLoginManagement({...opts,canReceive:()=>enabled,readBudget:{acquire(){}},getAccountTag:()=>receiveScope.tag});t.after(()=>m.shutdown());m.login();await tick();await m.stop();assert.equal(m.status().available,true);assert.equal(m.status().receiveAvailable,false);assert.throws(()=>m.startReceive(),/总开关/);enabled=true;assert.equal(m.status().receiveAvailable,true);m.startReceive();await tick();run[1].onReceiveState(readyReceive());assert.equal(m.status().productionConnected,true);enabled=false;m.reconcile();assert.equal(m.status().productionConnected,false);assert.equal(run[1].signal.aborted,true);await tick();assert.equal(m.status().available,true)
 })

@@ -12,7 +12,7 @@ const minute=60_000
 const dmCounts=(followUnread=0)=>({followUnread,unfollowUnread:0,dustbinUnread:0,unfollowPushUnread:0,dustbinPushUnread:0,bizFollowUnread:0,bizUnfollowUnread:0,customUnread:0})
 const socialCounts=(replyCount=0,atCount=0,likeCount=0)=>({mode:'split',replyCount,atCount,replyAtTotal:replyCount+atCount,likeCount})
 const wait=()=>new Promise(resolve=>setTimeout(resolve,12))
-function fixture({dmUnread=dmCounts(),socialUnread=socialCounts(),notificationSource,getAccountGeneration=()=>0,continuationResult=null,bootstrapResult=null}={}){
+function fixture({dmUnread=dmCounts(),socialUnread=socialCounts(),notificationSource,getNotificationSource,getAccountGeneration=()=>0,continuationResult=null,bootstrapResult=null}={}){
   const dir=mkdtempSync(join(tmpdir(),'bili-sentinel-scheduler-'));let now=1_800_000_000_000
   const counts=new Map(),lastReadAtByKind={};let blocked=false
   const budget={
@@ -33,7 +33,7 @@ function fixture({dmUnread=dmCounts(),socialUnread=socialCounts(),notificationSo
     status(){return {fast:{enabled:true,activeCount:0,nextIntervalSeconds:60,baseIntervalSeconds:60,checks:0}}},
   }
   const comments={async poll(options={}){commentCalls.push({...options});if(options.notifications)budget.record('mcp:bili_received_replies');if(options.mentions)budget.record('mcp:bili_received_at_and_likes');return {sent:0,failed:0,ignored:0}}}
-  const scheduler=createInteractionScheduler({dm,comments,readBudget:budget,dataDir:dir,getAccountTag:()=> '0123456789abcdef',getAccountGeneration,notificationSource,
+  const scheduler=createInteractionScheduler({dm,comments,readBudget:budget,dataDir:dir,getAccountTag:()=> '0123456789abcdef',getAccountGeneration,notificationSource,getNotificationSource,
     readPrivateUnread:async()=>{budget.record('dm-unread');return structuredClone(dmValue)},
     readSocialUnread:async()=>{budget.record('social-unread');return structuredClone(socialValue)},
     getConfig:()=>({masterEnabled:true,dmWatch:true,commentWatchReplies:true,commentAtEnabled:true,
@@ -463,4 +463,16 @@ test('one retained push receipt is atomic across both counters and hints before 
   assert.equal(f.budget.status().lastReadAtByKind['dm-unread']||0,0)
   assert.equal(f.budget.status().lastReadAtByKind['social-unread']||0,0)
  }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+test('dynamic production adapter defers unverified sources and uses the same scheduler for verified or blocked transport',async()=>{
+ let source=null;const f=fixture({getNotificationSource:()=>source})
+ try{
+  source=()=>null;f.scheduler.start();await wait()
+  assert.equal(f.scheduler.status().notificationTransport.adapterConfigured,true)
+  assert.equal(f.scheduler.status().notificationTransport.dm,'unknown');assert.equal(f.dmCalls.length,0)
+  source=scope=>({accountTag:scope.tag,generation:scope.generation,dm:{mode:'blocked'},social:{mode:'blocked'}})
+  f.advance(15_001);await f.scheduler.tick();assert.equal(f.scheduler.status().notificationTransport.dm,'blocked');assert.equal(f.dmCalls.length,0)
+  source=null;f.advance(15_001);await f.scheduler.tick();assert.equal(f.scheduler.status().notificationTransport.adapterConfigured,false);assert.equal(f.scheduler.status().notificationTransport.dm,'http');assert.equal(f.dmCalls.length,1)
+ }finally{f.scheduler.stop();rmSync(f.dir,{recursive:true,force:true})}
 })

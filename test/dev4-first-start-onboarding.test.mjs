@@ -61,9 +61,9 @@ test('服务端初始状态禁止业务 API，保留管理页面、状态、扫�
   try{apply(ctx,{})}finally{globalThis.setInterval=originalInterval}
   assert.equal(typeof maintenanceTick,'function')
   const tick=async()=>{maintenanceTick();await new Promise(resolve=>setImmediate(resolve))}
-  const call=async(method,path,body,origin='http://127.0.0.1:8011')=>{
+  const call=async(method,path,body,origin='http://127.0.0.1:8011',remoteAddress)=>{
     const req=Readable.from(body?[Buffer.from(JSON.stringify(body))]:[])
-    req.method=method;req.url='/api/bili-duty/'+path;req.headers={host:'127.0.0.1:8011',origin}
+    req.method=method;req.url='/api/bili-duty/'+path;req.headers={host:'127.0.0.1:8011',origin};if(remoteAddress)req.socket={remoteAddress}
     let status=200,payload='',headers={}
     await handler(req,{writeHead(x,h){status=x;headers=h||{}},end(x){payload=String(x||'')}})
     return {status,payload,headers,json:()=>JSON.parse(payload)}
@@ -87,10 +87,12 @@ test('服务端初始状态禁止业务 API，保留管理页面、状态、扫�
   rmSync(join(stateDir,'bili_credential.json'))
   assert.equal((await call('GET','manage')).status,200)
   assert.equal((await call('GET','manage.js')).status,200)
+  const guide=await call('GET','go-management-guide.jpg');assert.equal(guide.status,200);assert.equal(guide.headers['content-type'],'image/jpeg');assert.ok(guide.payload.length>1000)
+  assert.equal((await call('POST','account/browser-login/start-receive',{},'http://127.0.0.1:8011','127.0.0.1')).status,409,'owner admission cannot skip the original account/read readiness gate')
   assert.equal((await call('GET','status')).status,200)
   const browserSetup=await call('GET','account/browser-login/status');assert.equal(browserSetup.status,200);assert.equal(browserSetup.json().available,false);assert.equal(browserSetup.json().productionConnected,false);assert.equal(browserSetup.json().profileSaved,false);assert.equal(browserSetup.json().operationAllowed,false);assert.equal(browserSetup.json().qr,undefined)
   assert.equal((await call('POST','account/browser-login/start',{},'https://outside.invalid')).status,403)
-  assert.equal((await call('POST','account/browser-login/start',{})).status,403);assert.equal((await call('POST','account/browser-login/start-qr',{})).status,403)
+  assert.equal((await call('POST','account/browser-login/start',{})).status,403);assert.equal((await call('POST','account/browser-login/start-qr',{})).status,403);assert.equal((await call('POST','account/browser-login/start-receive',{})).status,403);assert.equal((await call('POST','account/browser-login/start-receive',{},'https://outside.invalid')).status,403)
   assert.equal((await call('POST','login/poll',{key:'fake'})).status!==423,true)
   // Config-only setup route is allowed before unlock. Executing anything
   // from the target Session is still disallowed (no early business actions).

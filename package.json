@@ -72,6 +72,7 @@
     "README.md",
     "assets/sponsor/afdian.jpg",
     "assets/brand/dafeiyu-icon.jpg",
+    "assets/go-guide/manage-guide.jpg",
     "docs/ROADMAP.md",
     "docs/interaction-tools.md",
     "docs/近期版本新功能.md",
@@ -177,6 +178,7 @@
     "v": 1,
     "title": {"zh": "大肥鱼", "en": "Dafeiyu"},
     "icon": "pet",
+    "assets": "./assets/go-guide",
     "contributes": {
       "panels": [
         {"id": "dafeiyu-manage", "title": {"zh": "大肥鱼管理", "en": "Dafeiyu"}, "icon": "pet", "placement": ["features", "plugin"]},
