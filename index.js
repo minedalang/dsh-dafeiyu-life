@@ -282,7 +282,7 @@ import { createLifeMemoryGateway, relationshipMemoryHalfLifeDays } from './lib/l
 import {interestNeuralEvidence} from './lib/life-interests.mjs'
 import { memoryGardenSnapshot } from './lib/memory-garden-view.mjs'
 import { memoryNeuralProjection, neuralProjectionKey, revalidateOwnerExperienceCorpus, createNeuralActivationTracker, projectNeuralActivation } from './lib/memory-neural-projection.mjs'
-import { systemHealthSnapshot, parseNvidiaMemory, cpuSample } from './lib/system-health-projection.mjs'
+import { systemHealthSnapshot, notificationReceiveHealth, parseNvidiaMemory, cpuSample } from './lib/system-health-projection.mjs'
 import {readProductionVisionStatus} from './lib/vision-production-status.mjs'
 import {planVideoMomentFollowup,proposeVideoRecallFollowup,resolveLiveVideoCue,validateVideoRecallGap,runContextualVideoRevisit,hasExplicitVideoTime} from './lib/video-moment-followup.mjs'
 import {modelTestFailure} from './lib/model-failure-diagnostics.mjs'
@@ -3693,7 +3693,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
 
   tool({
     name: 'bili_status',
-    description: '查看插件运行、登录、调度与额度；主人询问实时消息接收时，查看 notificationReceive 的真实接收证据，区分普通收帧、官方业务提示、计数变化和 HTTP 备用；没有证据不等于没有收到指定消息。',
+    description: '只读本地插件运行、登录、调度与额度，不请求 B站接口、不读取私信正文。受信主人询问实时消息接收时，查看 notificationReceive.health 和真实收帧、业务提示、计数变化证据；没有证据不等于没有收到指定消息，不能从联系人核验推断连接健康。',
     parameters: {},
     async execute(_args,exec) {
       refreshCfg()
@@ -3718,7 +3718,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       //    ⇒ 这里只给一条**提示**（不自动改！），界面上让他一键确认 —— 自动把"私信对象"当主人等于把安全修复撤销 ✗
       ownerInfo: ownerInfo(),
       loggedIn: hasCredential(),
-      ...(captureManualOwnerTurn(exec).ownerTurn?.()?{notificationReceive:{...browserLoginManagement.diagnostics(),scheduler:interactionScheduler.status().notificationTransport,running:interactionScheduler.status().running}}:{}),
+      ...(captureManualOwnerTurn(exec).ownerTurn?.()?(()=>{const browser=browserLoginManagement.status(),scheduler=interactionScheduler.status();return {notificationReceive:{...browser.diagnostics,scheduler:scheduler.notificationTransport,running:scheduler.running,health:notificationReceiveHealth(browser,scheduler)}}})():{}),
       onboarding:firstStart.status(),
         home: stateDir,
         report: join(outDir, `${dayKey(now)}.md`),
@@ -10265,7 +10265,7 @@ logger:{warn:m=>log('社交意图：'+m)}
               lastSkipReason:safeCode(pulse.lastSkipReason),lastErrorAt:asMs(pulse.lastErrorAt),
               startCount:asMs(pulse.startCount),lastStartedAt:asMs(pulse.lastStartedAt),
               lastStoppedAt:asMs(pulse.lastStoppedAt),stale:pulse.stale===true}},
-          interaction:{checks,repliesEnabled:interactionRepliesAllowed(cfg),notificationReceive:browserLoginManagement.diagnostics(),notificationTransport:scheduler.notificationTransport?{dm:safeCode(scheduler.notificationTransport.dm),social:safeCode(scheduler.notificationTransport.social),adapterConfigured:scheduler.notificationTransport.adapterConfigured===true}:null,ownerPriority:Object.fromEntries(Object.entries(scheduler.ownerPriority||{}).filter(([key,value])=>['enabled','checks','lastCheckedAt','lastFinishedAt','durationMs','idleSeconds','activeSeconds','intervalSeconds','nextAt'].includes(key)&&(typeof value==='boolean'||Number.isSafeInteger(value)&&value>=0)))}}
+          interaction:{checks,repliesEnabled:interactionRepliesAllowed(cfg),notificationReceive:browserLoginManagement.diagnostics(),notificationTransport:scheduler.notificationTransport?{dm:safeCode(scheduler.notificationTransport.dm),social:safeCode(scheduler.notificationTransport.social),observedAt:asMs(scheduler.notificationTransport.observedAt),adapterConfigured:scheduler.notificationTransport.adapterConfigured===true}:null,ownerPriority:Object.fromEntries(Object.entries(scheduler.ownerPriority||{}).filter(([key,value])=>['enabled','checks','lastCheckedAt','lastFinishedAt','durationMs','idleSeconds','activeSeconds','intervalSeconds','nextAt'].includes(key)&&(typeof value==='boolean'||Number.isSafeInteger(value)&&value>=0)))}}
   }
   // Management-only projection: no new Life scheduler, no persistent resource history.
   let resourcePrevious=null,resourceFlight=null
@@ -13025,7 +13025,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         }else if(mode==='independent_dsh'){try{const r=dshVisionReview.status();remote={verified:r.verified===true,status:r.status}}catch{remote=null}}
         refreshCfg()
         return sendJson(res,200,systemHealthSnapshot({planner:autonomousPlanner.status(),
-        scheduler:interactionScheduler.status(),send:socialSendTransaction.inspect(),dmRestriction:dmCapabilityRestriction(),
+        scheduler:interactionScheduler.status(),browserReceive:browserLoginManagement.status(),send:socialSendTransaction.inspect(),dmRestriction:dmCapabilityRestriction(),
         vision:{configured:cfg.visionEnabled===true&&(resolvedVisionMode()==='independent_local'
             ?Boolean(getLocalVisionModel(cfg.visionLocalModel))
             :resolvedVisionMode()==='independent_native'?Boolean(getLlamaVisionModel(cfg.visionLocalModel)):Boolean(cfg.visionModelId||cfg.pluginDefaultModelId)),
