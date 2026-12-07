@@ -1,0 +1,65 @@
+name: Sync developer announcements to AtomGit
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/10 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: announcements-atomgit-sync
+  cancel-in-progress: false
+jobs:
+  sync:
+    if: github.repository == 'minedalang/dsh-dafeiyu-life' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fetch current official announcement and prepare mirror
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin refs/heads/announcements:refs/remotes/origin/announcements
+          git show refs/remotes/origin/announcements:emergency.json > "$RUNNER_TEMP/emergency.json"
+          git clone --depth 1 --single-branch --branch announcements https://atomgit.com/qq_43337593/dsh-dafeiyu-announcements.git "$RUNNER_TEMP/atomgit-announcements"
+          bash .github/announcement-sync/scripts/sync-announcements-mirror.sh "$RUNNER_TEMP/emergency.json" "$RUNNER_TEMP/atomgit-announcements"
+      - name: Push only the mirror announcements branch
+        shell: bash
+        env:
+          ATOMGIT_TOKEN: ${{ secrets.ATOMGIT_ANNOUNCEMENTS_TOKEN }}
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          set -euo pipefail
+          : "${ATOMGIT_TOKEN:?Configure the repository Actions secret ATOMGIT_ANNOUNCEMENTS_TOKEN}"
+          askpass=$(mktemp)
+          trap 'rm -f "$askpass"' EXIT
+          cat > "$askpass" <<'ASKPASS'
+          #!/usr/bin/env bash
+          case "$1" in
+            *Username*) printf '%s\n' 'qq_43337593';;
+            *Password*) printf '%s\n' "$ATOMGIT_TOKEN";;
+            *) exit 1;;
+          esac
+          ASKPASS
+          chmod 700 "$askpass"
+          GIT_ASKPASS="$askpass" git -C "$RUNNER_TEMP/atomgit-announcements" -c credential.helper= -c http.followRedirects=false push origin HEAD:refs/heads/announcements
+      - name: Verify anonymous Raw API matches official bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if curl --fail --silent --show-error --connect-timeout 6 --max-time 12 --max-filesize 65536 \
+              'https://api.atomgit.com/api/v5/repos/qq_43337593/dsh-dafeiyu-announcements/raw/emergency.json?ref=announcements' \
+              -o "$RUNNER_TEMP/atomgit-raw.json" && cmp -s "$RUNNER_TEMP/emergency.json" "$RUNNER_TEMP/atomgit-raw.json"; then
+              echo 'Verified anonymous AtomGit Raw API bytes.'
+              exit 0
+            fi
+            sleep 5
+          done
+          echo 'Push may have succeeded, but anonymous Raw verification failed or is delayed.' >&2
+          exit 1
