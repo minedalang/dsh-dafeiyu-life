@@ -60,7 +60,7 @@ test('in-flight DM detail reads coalesce only for same account/contact and are N
  tag=OTHER
  await assert.rejects(p,/account changed/)
  await single.read({uid:'221'},async()=>{calls++;return []})
- assert.equal(calls,4,'account switched: no cross-account reuse')
+ assert.equal(calls,3,'account switched before dispatch: old request is never invoked')
 })
 
 test('queue capacity rejections before model start never exhaust the twelve attempted Life decisions',async t=>{

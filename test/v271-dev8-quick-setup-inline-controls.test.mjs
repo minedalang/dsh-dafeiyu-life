@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {Readable} from 'node:stream'
 import {createFirstStart} from '../lib/first-start.mjs'
-import {quickMemoryState,quickSocialState,quickMemoryPlan,quickSocialPlan} from '../lib/quick-setup-options.mjs'
+import {quickMemoryState,quickSocialState,quickMemoryPlan,quickSocialPlan,recommendFirstDmSetup} from '../lib/quick-setup-options.mjs'
 import {apply} from '../index.js'
 
 const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8')
@@ -79,6 +79,8 @@ test('真实 HTTP：首次设置可保存非外发配置，新增社交和自主
   assert.equal(before.status,200)
   assert.equal(before.data.requiredReady,false)
   assert.equal(before.data.social.values.dmStrangerAutonomyEnabled!==undefined,true)
+  assert.equal(before.data.social.recommendDm,true)
+  assert.equal(before.data.social.values.dmStrangerAutonomyEnabled,false)
   assert.equal(before.data.memory.profiles.balanced.mainSessionMemoryHalfLifeDays,30)
   const memReq={kind:'memory',choice:'curious',revision:before.data.memory.revision,memoryEnabled:!before.data.memory.values.mainSessionMemoryEnabled,reflectionEnabled:!before.data.memory.values.mainSessionReflectionAuto}
   assert.equal((await call('POST','onboarding/quick/save',{...memReq,previewOnly:true})).status,200)
@@ -108,4 +110,23 @@ test('快速社交卡只将完整匹配的权限组合显示为预设，不修�
  assert.equal(quickSocialState({}).shareChoice,'custom');
  assert.equal(quickSocialState({dmWatch:false,dmStrangerAutonomyEnabled:false,dmApprovalEnabled:false}).dmChoice,'paused');
  assert.throws(()=>quickSocialPlan(c,{channel:'share',choice:'custom',revision:s.revision,previewOnly:true},{ready:true}),/不支持/);
+})
+
+
+test('new install recommends free DM without granting it, across restart and explicit selection',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'fish-dm-recommend-'));try{
+ const args={stateDir:dir,credentialPath:join(dir,'credential'),headlessSync:{hasAnyVerified:()=>false}};
+ const cfg={dmWatch:true,dmStrangerAutonomyEnabled:false,dmStrangerOnce:false,dmApprovalEnabled:false};
+ const opts={pending:createFirstStart({...args,newInstall:true}).status().dmSetupPending,config:cfg};
+ assert.equal(recommendFirstDmSetup(opts),true);assert.equal(quickSocialState(cfg).dmChoice,'friends');
+ assert.equal(recommendFirstDmSetup({...opts,generation:2}),false);assert.equal(recommendFirstDmSetup({...opts,touchedKeys:new Set(['dmStrangerAutonomyEnabled'])}),false);
+ assert.equal(recommendFirstDmSetup({...opts,nativeUser:{dmWatch:true}}),false);assert.equal(recommendFirstDmSetup({...opts,config:{...cfg,dmWatch:false}}),false);
+ const reboot=createFirstStart(args);reboot.finishLifeSetup();assert.equal(reboot.status().dmSetupPending,true);reboot.finishDmSetup();assert.equal(createFirstStart(args).status().dmSetupPending,false);
+ assert.equal(cfg.dmStrangerAutonomyEnabled,false);
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+test('legacy single reply permission is custom until explicitly selecting the restricted DM preset',()=>{
+ const cfg={dmWatch:true,dmStrangerAutonomyEnabled:false,dmStrangerOnce:true,dmApprovalEnabled:false};const state=quickSocialState(cfg);
+ assert.equal(state.dmChoice,'custom');assert.equal(recommendFirstDmSetup({pending:true,config:cfg}),false);
+ const plan=quickSocialPlan(cfg,{channel:'dm',choice:'friends',revision:state.revision,previewOnly:true},{ready:true});assert.deepEqual(plan.patch,{dmStrangerOnce:false});assert.equal(cfg.dmStrangerOnce,true);
 })

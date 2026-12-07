@@ -138,7 +138,7 @@ import { projectLifeIntegrationStatus,projectLifeWorldEvidence } from './lib/lif
 import { createLifeAgentEvents } from './lib/life-agent-events.mjs'
 import {summarizeHomeFeedResult,openLifeHomeEpisode} from './lib/life-home-feed-evidence.mjs'
 import {consumeVideoFunnel,videoFunnelReport,readEpisodeVideoReport} from './lib/video-round-funnel.mjs'
-import {quickMemoryState,quickSocialState,recommendFirstLifeSetup,quickMemoryPlan,quickSocialPlan} from './lib/quick-setup-options.mjs'
+import {quickMemoryState,quickSocialState,recommendFirstLifeSetup,recommendFirstDmSetup,quickMemoryPlan,quickSocialPlan} from './lib/quick-setup-options.mjs'
 import { createSocialDecisionOwnership } from './lib/social-decision-ownership.mjs'
 import { createSocialHandoffFence } from './lib/social-handoff-fence.mjs'
 import { createSocialSendTransaction } from './lib/social-send-transaction.mjs'
@@ -10556,6 +10556,25 @@ logger:{warn:m=>log('社交意图：'+m)}
   })
   instanceShutdown.register('development-social-workbench',()=>developmentSocialWorkbench.closeAndWait())
   let diagnosticExportBusy=false,runtimeLogExportBusy=false
+  // The Go WebView can ignore blob: downloads. Keep only one explicitly prepared
+  // non-private archive in memory for a real, authenticated HTTP attachment.
+  // Same lifetime as the existing management verification ticket; never a bearer login.
+  let runtimeReportDownload=null,runtimeReportDownloadTimer=null
+  const clearRuntimeReportDownload=()=>{if(runtimeReportDownloadTimer)clearTimeout(runtimeReportDownloadTimer);runtimeReportDownloadTimer=null;runtimeReportDownload=null;return true}
+  instanceShutdown.register('runtime-report-download',clearRuntimeReportDownload)
+  const reportScope=()=>({generation:accountBinding.generation(),scope:trustedLifeAccountTag(),blocked:accountBinding.status().blocked})
+  const sendReportArchive=(res,result,{link=false}={})=>{
+    clearRuntimeReportDownload()
+    const headers={'Content-Type':'application/zip','Content-Disposition':'attachment; filename="'+result.filename+'"','Content-Length':result.bytes.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}
+    if(link){
+      const ticket=randomUUID(),lifetime=10*60_000
+      runtimeReportDownload={...reportScope(),ticket,expiresAt:Date.now()+lifetime,result}
+      runtimeReportDownloadTimer=setTimeout(clearRuntimeReportDownload,lifetime);runtimeReportDownloadTimer.unref?.()
+      headers['X-Dafeiyu-Report-Download']='/api/bili-duty/runtime-report-download?ticket='+ticket
+    }
+    res.writeHead(200,headers);return res.end(result.bytes)
+  }
+  const recommendDmSetup=()=>recommendFirstDmSetup({pending:firstStart.status().dmSetupPending,config:cfg,touchedKeys,nativeUser:settingsDesc()?.user,generation:accountBinding.generation()})
   const handle = async (req, res, url) => {
     const announcementResponse=serveEmergencyAnnouncements(req,res,url,announcements)
     if(announcementResponse)return await announcementResponse
@@ -10573,7 +10592,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     }
     // Global fail-closed gate; setup/status/management stay accessible. Never
     // unlock business APIs merely because the user can load the settings UI.
-    const setupAccess = (req.method==='GET'&&['/api/bili-duty/update','/api/bili-duty/upgrade'].includes(path)) || (req.method==='POST'&&path==='/api/bili-duty/upgrade') || path.startsWith('/api/bili-duty/disaster-restore/') || (req.method==='GET'&&['/api/bili-duty/runtime-logs','/api/bili-duty/runtime-controls','/api/bili-duty/runtime-status','/api/bili-duty/runtime-development-social'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/runtime-controls','/api/bili-duty/runtime-diagnostics-export','/api/bili-duty/runtime-logs-export'].includes(path)) || (req.method==='GET' && path==='/api/bili-duty/activity-feed') || path==='/api/bili-duty/status' || (req.method==='GET'&&path==='/api/bili-duty/life-agent/scheduler-snapshot') || path==='/api/bili-duty/config' || path==='/api/bili-duty/onboarding/status' ||
+    const setupAccess = (req.method==='GET'&&['/api/bili-duty/update','/api/bili-duty/upgrade'].includes(path)) || (req.method==='POST'&&path==='/api/bili-duty/upgrade') || path.startsWith('/api/bili-duty/disaster-restore/') || (req.method==='GET'&&['/api/bili-duty/runtime-logs','/api/bili-duty/runtime-report-download','/api/bili-duty/runtime-controls','/api/bili-duty/runtime-status','/api/bili-duty/runtime-development-social'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/runtime-controls','/api/bili-duty/runtime-diagnostics-export','/api/bili-duty/runtime-logs-export'].includes(path)) || (req.method==='GET' && path==='/api/bili-duty/activity-feed') || path==='/api/bili-duty/status' || (req.method==='GET'&&path==='/api/bili-duty/life-agent/scheduler-snapshot') || path==='/api/bili-duty/config' || path==='/api/bili-duty/onboarding/status' ||
       path.startsWith('/api/bili-duty/onboarding/') || path.startsWith('/api/bili-duty/headless-model/') ||
       path.startsWith('/api/bili-duty/login/') || path.startsWith('/api/bili-duty/account/') || (req.method==='GET' && path==='/api/bili-duty/main-session') || (req.method==='GET' && path==='/api/bili-duty/main-session/sessions') || (req.method==='POST' && path==='/api/bili-duty/main-session/bind') || path==='/api/bili-duty/manage' || path==='/api/bili-duty/manage.js' || path==='/api/bili-duty/life-character.png' || (req.method==='GET'&&path==='/api/bili-duty/go-management-guide.jpg') || (req.method==='GET' && path==='/api/bili-duty/embedding/status') ||
       (req.method==='POST'&&path==='/api/bili-duty/runtime-local-model-mode') || (req.method==='GET'&&['/api/bili-duty/llama-vision/status','/api/bili-duty/local-vision/selftest-image'].includes(path)) || (req.method==='POST'&&['/api/bili-duty/llama-vision/install','/api/bili-duty/llama-vision/verify','/api/bili-duty/llama-vision/select','/api/bili-duty/llama-vision/cancel','/api/bili-duty/llama-vision/delete','/api/bili-duty/llama-vision/reject','/api/bili-duty/llama-vision/import-model'].includes(path)) || path==='/api/bili-duty/dsh-vision/repair' || path==='/api/bili-duty/install' || path==='/api/bili-duty/install/status' || path==='/api/bili-duty/install-asr' || path==='/api/bili-duty/video-dependencies/ffmpeg/install' || path==='/api/bili-duty/local-vision/ensure' || path==='/api/bili-duty/open' ||
@@ -13081,7 +13100,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     }
     if(req.method==='GET' && path==='/api/bili-duty/onboarding/quick/options'){
       refreshCfg()
-      return sendJson(res,200,{ok:true,life:lifeSettingsV2(cfg),recommendLife:recommendFirstLifeSetup({pending:firstStart.status().lifeSetupPending,config:cfg,touchedKeys,nativeUser:settingsDesc()?.user}),memory:quickMemoryState(cfg),social:quickSocialState(cfg),requiredReady:firstStart.status().requiredReady})
+      return sendJson(res,200,{ok:true,life:lifeSettingsV2(cfg),recommendLife:recommendFirstLifeSetup({pending:firstStart.status().lifeSetupPending,config:cfg,touchedKeys,nativeUser:settingsDesc()?.user}),memory:quickMemoryState(cfg),social:{...quickSocialState(cfg),recommendDm:recommendDmSetup()},requiredReady:firstStart.status().requiredReady})
     }
     if(req.method==='POST' && path.startsWith('/api/bili-duty/onboarding/')){
       const origin=String(req.headers.origin||''),host=String(req.headers.host||'')
@@ -13127,6 +13146,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           else throw Error('未知的快速设置种类')
           if(body.previewOnly===true)return sendJson(res,200,{ok:true,changed:plan.changed,preview:true})
           const result=Object.keys(plan.patch).length?await persistCfg(plan.patch):{host:{ok:true},localVerified:true}
+          if(body.kind==='social'&&body.channel==='dm'&&result.localVerified===true)firstStart.finishDmSetup()
           return sendJson(res,200,{ok:true,localVerified:result.localVerified,host:result.host})
         }
         if(path.endsWith('/bili/verify')){
@@ -13463,6 +13483,18 @@ logger:{warn:m=>log('社交意图：'+m)}
         owner:result?.ok===true?'life-agent':undefined,
         platformCalls:0,modelCalls:0,permissionsChanged:false,requiresRealPlatformAcceptance:true})
     }
+    if(path==='/api/bili-duty/runtime-report-download'&&req.method==='GET'){
+      // The required management router already checks host owner and same origin.
+      // A normal browser navigation cannot set the explicit POST intent header;
+      // only the nonce issued by an explicitly authorised export can retrieve it.
+      const entry=runtimeReportDownload,current=reportScope()
+      if(!entry||entry.expiresAt<=Date.now()||entry.generation!==current.generation||entry.scope!==current.scope||entry.blocked!==current.blocked){
+        clearRuntimeReportDownload();return sendJson(res,410,{ok:false,error:'下载已过期或账号已变化，请重新导出'})
+      }
+      if(url.searchParams.get('ticket')!==entry.ticket)return sendJson(res,404,{ok:false,error:'下载入口不存在，请重新导出'})
+      const result=entry.result
+      res.writeHead(200,{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="'+result.filename+'"','Content-Length':result.bytes.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});return res.end(result.bytes)
+    }
     if(path==='/api/bili-duty/runtime-logs-export'&&req.method==='POST'){
       if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'需要主人本机同源操作'})
       if(runtimeLogExportBusy)return sendJson(res,409,{ok:false,error:'运行日志导出正在执行'})
@@ -13471,7 +13503,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         pruneRuntimeLogs(stateDir,{activeRoundId:currentVideoCommentDiagnostics?.roundId||''})
         const result=createRuntimeLogArchive(stateDir)
         refreshCfg();if(generation!==accountBinding.generation()||scope!==trustedLifeAccountTag())return sendJson(res,409,{ok:false,error:'导出期间账号或存储范围已变化，未下载，请重试'})
-        res.writeHead(200,{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="'+result.filename+'"','Content-Length':result.bytes.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});return res.end(result.bytes)
+        return sendReportArchive(res,result,{link:url.searchParams.get('delivery')==='link'})
       }catch(e){return sendJson(res,503,{ok:false,error:String(e?.message||'简单日志导出失败').slice(0,140)})}
       finally{runtimeLogExportBusy=false}
     }
@@ -13485,7 +13517,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         pruneRuntimeLogs(stateDir,{activeRoundId:currentVideoCommentDiagnostics?.roundId||''})
         const result=await collectManagementDiagnostics({root:stateDir,script:join(pluginDir,'tools','导出B站日志.bat'),python:process.platform==='win32'?(cfg.pythonPath||''):(venvReadyNow()?venvPython():cfg.pythonPath||'python3'),snapshot:diagnosticSchedulerSnapshot(),profile:body.confirmation==='EXPORT_PRIVATE_MEMORY_DIAGNOSTICS'?'private':'business'})
         refreshCfg();if(generation!==accountBinding.generation()||scope!==trustedLifeAccountTag())return sendJson(res,409,{ok:false,error:'导出期间账号已变化，未下载，请重试'})
-        res.writeHead(200,{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="'+result.filename+'"','Content-Length':result.bytes.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});return res.end(result.bytes)
+        return sendReportArchive(res,result,{link:body.confirmation==='EXPORT_BUSINESS_LOGS'&&url.searchParams.get('delivery')==='link'})
       }catch(e){return sendJson(res,503,{ok:false,error:String(e?.message||'完整日志导出失败').slice(0,140)})}
       finally{diagnosticExportBusy=false}
     }
@@ -13589,7 +13621,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       const hostTaskRoutes=hostModel()?Object.fromEntries(['default',...MODEL_TASKS.filter(task=>task!=='ownerDmAgent')].map(task=>{
         try{return [task,task==='default'?hostDefaultRoute():hostTaskRoute(task)]}catch{return [task,null]}
       })):null
-      return sendJson(res, 200, { ok: true, config: cfg, hostTaskRoutes, memoryProfiles:quickMemoryState(cfg).profiles, recommendedSettings:RECOMMENDED_EXPERIENCE_SETTINGS, windows: readPeakWindows(cfg.peakWindows), home: stateDir })
+      return sendJson(res, 200, { ok: true, config: cfg, recommendDm:recommendDmSetup(), hostTaskRoutes, memoryProfiles:quickMemoryState(cfg).profiles, recommendedSettings:RECOMMENDED_EXPERIENCE_SETTINGS, windows: readPeakWindows(cfg.peakWindows), home: stateDir })
     }
 
     if (req.method === 'POST' && path === '/api/bili-duty/config') {
@@ -13684,7 +13716,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       try { assertLegacyLifeSettingsPatchCompatible(cfg,validatedPatch) }
       catch(e){return sendJson(res,400,{ok:false,error:String(e?.message||e)})}
       let clean,host
-      try { ({clean,host}=await persistCfg(validatedPatch)); if (['pluginDefaultModelProvider','pluginDefaultModelId','pluginDefaultModelReasoningEffort'].some(k=>Object.hasOwn(clean,k))) firstStart.recordHostMigration() }
+      try { ({clean,host}=await persistCfg(validatedPatch)); if(['dmWatch','dmStrangerAutonomyEnabled','dmStrangerOnce','dmApprovalEnabled'].some(k=>Object.hasOwn(clean,k)))firstStart.finishDmSetup(); if (['pluginDefaultModelProvider','pluginDefaultModelId','pluginDefaultModelReasoningEffort'].some(k=>Object.hasOwn(clean,k))) firstStart.recordHostMigration() }
       catch(e){return sendJson(res,400,{ok:false,error:String(e?.message||e).slice(0,160)})}
       // An explicit revoke must destroy plaintext immediately, even if the
       // user enables it again before the next Life Agent scheduler tick.
