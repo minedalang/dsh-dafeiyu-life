@@ -12,7 +12,7 @@ const minute=60_000
 const dmCounts=(followUnread=0)=>({followUnread,unfollowUnread:0,dustbinUnread:0,unfollowPushUnread:0,dustbinPushUnread:0,bizFollowUnread:0,bizUnfollowUnread:0,customUnread:0})
 const socialCounts=(replyCount=0,atCount=0,likeCount=0)=>({mode:'split',replyCount,atCount,replyAtTotal:replyCount+atCount,likeCount})
 const wait=()=>new Promise(resolve=>setTimeout(resolve,12))
-function fixture({dmUnread=dmCounts(),socialUnread=socialCounts(),notificationSource,getNotificationSource,getAccountGeneration=()=>0,continuationResult=null,bootstrapResult=null,runAutomatic}={}){
+function fixture({dmUnread=dmCounts(),socialUnread=socialCounts(),notificationSource,getNotificationSource,getAccountGeneration=()=>0,continuationResult=null,bootstrapResult=null,runAutomatic,config={}}={}){
   const dir=mkdtempSync(join(tmpdir(),'bili-sentinel-scheduler-'));let now=1_800_000_000_000
   const counts=new Map(),lastReadAtByKind={};let blocked=false
   const budget={
@@ -37,7 +37,7 @@ function fixture({dmUnread=dmCounts(),socialUnread=socialCounts(),notificationSo
     readPrivateUnread:async()=>{budget.record('dm-unread');return structuredClone(dmValue)},
     readSocialUnread:async()=>{budget.record('social-unread');return structuredClone(socialValue)},
     getConfig:()=>({masterEnabled:true,dmWatch:true,commentWatchReplies:true,commentAtEnabled:true,
-      dmActivePollEnabled:true,dmActivePollSeconds:60}),now:()=>now,logger:{error:()=>{}}})
+      dmActivePollEnabled:true,dmActivePollSeconds:60,...config}),now:()=>now,logger:{error:()=>{}}})
   return {dir,scheduler,budget,dmCalls,commentCalls,unblock(){blocked=false},advance(ms){now+=ms},setDm(v){dmValue=structuredClone(v)},setSocial(v){socialValue=structuredClone(v)},setContinuation(v){continuationDue=v},setNeedsBootstrap(v){needsBootstrap=v},setFast(v){fastUid=v}}
 }
 
@@ -399,7 +399,7 @@ test('关闭互动回复后已授权计数继续，详情未消费；重启保�
 
 test('dev13 first push connection and reconnect perform one coalesced HTTP catch-up within original floors',async()=>{
  const life=createNotificationLifecycle({accountTag:'0123456789abcdef',generation:0});let lease=life.begin();life.ready(lease,{requestCatchUp:true})
- const f=fixture({notificationSource:scope=>life.source(scope)})
+ const f=fixture({notificationSource:scope=>life.source(scope),config:{dmSentinelMinutes:120,socialSentinelMinutes:120}})
  const reads=kind=>f.budget.status().byKind.find(x=>x.kind===kind)?.hour||0
  try{
   f.scheduler.start();await wait();assert.equal(reads('dm-unread'),1);assert.equal(reads('social-unread'),0);assert.deepEqual(f.scheduler.status().notificationCatchUp,{dm:false,social:true});
@@ -587,4 +587,22 @@ for(const first of ['dm','social'])test(`verified browser ${first} baseline admi
   handoff.observe({...initial,connection:'disconnected'});r=handoff.source(scope);assert.equal(r.dm.mode,'http');assert.equal(r.social.mode,'http');
   handoff.observe({...initial,stopReason:'platform-refused'});r=handoff.source(scope);assert.equal(r.dm.mode,'blocked');assert.equal(r.social.mode,'blocked');
  }finally{handoff.close()}
+})
+
+test('independent HTTP fallback counters honor long intervals, live config, original reconciliation and budget floor',async()=>{
+ const config={dmSentinelMinutes:120,socialSentinelMinutes:15},f=fixture({config});try{
+  f.scheduler.start();await wait();f.advance(15_001);await f.scheduler.tick()
+  const count=k=>f.budget.status().byKind.find(x=>x.kind===k)?.hour||0
+  const before=f.dmCalls.length
+  const first=f.scheduler.status();assert.equal(first.sentinels.private.configuredIntervalMinutes,120);assert.equal(first.sentinels.interaction.intervalMinutes,15)
+  f.advance(15*minute);await f.scheduler.tick();assert.equal(count('dm-unread'),1);assert.equal(count('social-unread'),2)
+  f.advance(15*minute);await f.scheduler.tick();assert.equal(count('dm-unread'),1);assert.equal(count('social-unread'),3);assert.ok(f.dmCalls.length>before,'independent 30-minute reconciliation remains')
+  config.dmSentinelMinutes=5;await f.scheduler.tick();assert.equal(count('dm-unread'),2)
+  config.dmSentinelMinutes=120;await f.scheduler.checkNow();assert.equal(count('dm-unread'),2)
+  assert.equal(f.scheduler.status().checks.dm.configuredIntervalMinutes,120)
+  const last=f.scheduler.status().sentinels.private.lastCheckedAt
+  assert.equal(f.scheduler.status().sentinels.private.nextAt,last+120*minute)
+  f.advance(120*minute-1);await f.scheduler.tick();assert.equal(count('dm-unread'),2)
+  f.advance(1);await f.scheduler.tick();assert.equal(count('dm-unread'),3)
+ }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
 })

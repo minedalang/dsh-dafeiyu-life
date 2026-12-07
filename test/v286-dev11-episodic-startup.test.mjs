@@ -288,7 +288,7 @@ test('new installation first writes a real experience then migrates on the next 
 })
 
 
-test('actual Host applies approved one-time owner polling upgrade, and preserves later explicit 60 seconds',async t=>{
+test('actual Host applies approved one-time owner polling upgrade, and preserves stored legacy 60 seconds without failing activation',async t=>{
  const {root}=fixture(t),{apply}=await import('../index.js'),configFile=join(root,'config.json')
  writeFileSync(configFile,JSON.stringify({dmOwnerPollSeconds:59,dmOwnerActivePollSeconds:30,_ownerPollDefault80:1,_set:['dmOwnerPollSeconds'],masterEnabled:false}))
  const launch=async()=>{const disposers=[];const ctx={get(name){if(name==='dshHomePath')return ()=>root},agents:{list:()=>[]},logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(){return {dispose(){}}}},effect(fn){const result=fn();if(typeof result==='function')disposers.push(result);else if(result?.dispose)disposers.push(()=>result.dispose());return result},settings:{describe(){return []}}};try{apply(ctx,{masterEnabled:false});return JSON.parse(readFileSync(configFile,'utf8'))}finally{for(const dispose of disposers.reverse())try{await dispose?.()}catch{}}}

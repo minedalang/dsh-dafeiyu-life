@@ -3166,7 +3166,9 @@ async def bili_video_collect_manual(bvid: str, folder_title: str, create_folder:
         if not raw_title or len(raw_title)>40 or re.search(r'[\r\n\x00/\\:]|\.\.',raw_title):
             raise ValueError('收藏夹名称无效')
         if create_folder:
-            fid,title,created=await _ensure_ai_folder(cred,uid,raw_title.removeprefix('大肥鱼·'))
+            # A folder creation is itself a platform write. Validate first,
+            # then claim the existing collection quota before any such write.
+            _folder_title(raw_title.removeprefix('大肥鱼·'))
         else:
             data=await favorite_list.get_video_favorite_list(int(uid),credential=cred)
             items=(data or {}).get('list') or []
@@ -3180,6 +3182,8 @@ async def bili_video_collect_manual(bvid: str, folder_title: str, create_folder:
         claim=_claim_video_action(uid,bv,'collect',5)
         if claim:return json.dumps(claim,ensure_ascii=False)
         try:
+            if create_folder:
+                fid,title,created=await _ensure_ai_folder(cred,uid,raw_title.removeprefix('大肥鱼·'))
             result=await video.Video(bvid=bv,credential=cred).set_favorite(add_media_ids=[fid])
             if isinstance(result,dict) and result.get('code',0) not in (0,None): raise ValueError(str(result.get('message') or result.get('code'))[:120])
             _finish_video_action(uid,bv,'collect',True,'主 Session 手动收藏：'+title+'；'+why)

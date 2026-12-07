@@ -7,7 +7,7 @@ from unittest.mock import patch
 ROOT=Path(__file__).resolve().parents[1]
 SOURCE=(ROOT/'vendor/bilibili-mcp/mcp_server.py').read_text('utf8')
 TREE=ast.parse(SOURCE)
-NAMES={'_action_conn','_claim_session_manual_action','_finish_session_manual_action','bili_session_watch_mark'}
+NAMES={'_action_conn','_claim_session_manual_action','_finish_session_manual_action','bili_session_watch_mark','bili_video_collect_manual','_claim_video_action','_finish_video_action','_folder_title'}
 BODY=[]
 for node in TREE.body:
     if isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef)) and node.name in NAMES:
@@ -95,6 +95,23 @@ class ManualActionLedgerTests(unittest.TestCase):
         rows=load(self.tmp.name,'123',True)['ownerWatches']
         self.assertEqual({r['observationId']:r['observationKind'] for r in rows},{ident:'watch',focus:'focus'})
         self.assertEqual([r['visualGalleryId'] for r in rows],[gallery,gallery])
+    def test_manual_collect_claim_precedes_folder_creation_and_no_retry(self):
+        import asyncio
+        from types import SimpleNamespace
+        bv='BV1pXHK6mE6z'; effects=[]
+        async def ensure(*args,**kwargs):
+            effects.append('folder')
+            raise TimeoutError('unknown folder result')
+        self.scope.update(get_cred=lambda:SimpleNamespace(dedeuserid='123'),_ensure_ai_folder=ensure)
+        with patch.dict(os.environ,{'BILI_SESSION_MANUAL_ACTIONS_ENABLED':'1'}):
+            fn=self.scope['bili_video_collect_manual']
+            def collect(target):return json.loads(asyncio.run(fn(target,'料理',create_folder=True,confirm=True)))
+            first=collect(bv)
+            self.assertFalse(first['ok']);self.assertTrue(first['no_retry']);self.assertEqual(effects,['folder'])
+            self.assertTrue(collect(bv)['already']);self.assertEqual(effects,['folder'])
+            for i in range(4):self.assertIsNone(self.scope['_claim_video_action']('123','BV'+str(i).zfill(10),'collect',5))
+            self.assertTrue(collect('BV0000000009')['limit']);self.assertEqual(effects,['folder'])
+
     def test_source_guards_manual_tools_and_whitelist(self):
         for name in ['bili_video_collect_manual','bili_follow_creator_manual','bili_unfollow_creator_manual','bili_reply_manual','bili_send_message_manual']:
             match=next((n for n in TREE.body if isinstance(n,ast.AsyncFunctionDef) and n.name==name),None)
