@@ -248,7 +248,9 @@ test('read-only feedback availability is independent of video launch cooldown, a
 
 test('native canonical video feedback is bounded anonymous read evidence, not a subprocess or full view',()=>{
  const rows=[{id:'private-intent',episodeHistory:[
-  {action:'browse-home',at:START-1000,bvid:'BV1abcde1234',title:'not exported'},
+  {action:'browse-home',homeReceipt:'verified-home-candidates',at:START-1000,bvid:'BV1abcde1234',title:'not exported'},
+  {action:'browse-home',homeReceipt:'verified-home-picks',at:START-900},
+  {action:'browse-home',at:START-800},
   {action:'inspect-video',at:START-500},
   {action:'observe-video',at:START-400,frameCount:2},
   {action:'observe-video',at:START-300},
@@ -258,7 +260,7 @@ test('native canonical video feedback is bounded anonymous read evidence, not a 
   {action:'inspect-video',at:START+1}]},
  {episodeHistory:[{action:'episode-chapter',at:START}]}]
  const result=projectLifeVideoEpisodeFeedback(rows,{at:START});assert.equal(result.length,1)
- assert.deepEqual(result[0],{ageMinutes:0,homeDiscoverySteps:1,publicSearchSteps:0,metadataSteps:1,creatorSteps:0,discussionSteps:0,visualObservationSteps:1,proof:'canonical-episode-steps-not-tool-totals-or-full-viewing'})
+ assert.deepEqual(result[0],{ageMinutes:0,homeDiscoverySteps:1,legacyHomeSelectionSteps:1,unknownHomeSteps:1,publicSearchSteps:0,metadataSteps:1,creatorSteps:0,discussionSteps:0,visualObservationSteps:1,proof:'canonical-episode-steps-not-tool-totals-or-full-viewing'})
  assert.doesNotMatch(JSON.stringify(result),/private-intent|BV1abcde1234|not exported|exitCode|pickedCount/)
  assert.equal(projectLifeVideoEpisodeFeedback([...rows,...rows,...rows,...rows],{at:START}).length,3)
  assert.deepEqual(projectLifeVideoEpisodeFeedback(rows,{at:START,limit:0}),[])

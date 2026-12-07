@@ -929,14 +929,34 @@ window.__ModuleLoader__.load({
               setManageNotice(opened==='opened'?'已请求宿主打开官方登录链接。登录后请再次打开管理中心。':'宿主官方浏览器登录未能启动，请检查系统默认浏览器及 DSH 登录。')
               return
             }
-            openExternalManagementLink(external.href)
-            setManageNotice('正在检查浏览器访问权限…')
+            // Some official Host versions require the root token exchange even to load the
+            // anonymous guide. In that case there is no script to report 401.
+            // Start the existing official login once, then wait for real owner HTML.
+            const rootFirst=['desktop-settings','host-launch'].includes(authMode)&&result.browserAccess==='needs-login'
+            if(rootFirst){
+              const opened=await hostLogin()
+              controller.signal.throwIfAborted()
+              if(opened!=='opened'){setBrowserAuthExpanded(true);setManageNotice(authMode==='desktop-settings'?nextSettingsNotice:'宿主官方浏览器登录未能启动，请检查系统默认浏览器及 DSH 登录。');return}
+              direct=result.singleTab===true&&!!probeId
+              setManageNotice('已请求宿主打开官方登录链接，正在等待浏览器完成登录…')
+              if(!probeId){setBrowserAuthExpanded(true);return}
+              // No index hook: retain a clean browser guide as the fallback.
+              // It uses its own cookie and never receives the root token.
+              if(!direct){external.searchParams.set('hold','single');openExternalManagementLink(external.href);direct=true}
+            }else{
+              openExternalManagementLink(external.href)
+              setManageNotice('正在检查浏览器访问权限…')
+            }
             if(probeId){
               clearTimeout(timeout);timeout=setTimeout(()=>controller.abort(),60000)
               let state='unavailable'
               try{state=await waitForBrowserProbe(probeId,controller.signal)}catch{/* clean browser guide remains available */}
               if(controller.signal.aborted)return
-              if(state==='needs-login'&&!direct){
+              if(state==='needs-login'&&rootFirst){
+                // The root exchange is already submitted; never issue a second token.
+                try{state=await waitForBrowserProbe(probeId,controller.signal)}catch{state='unavailable'}
+              }
+              if(state==='needs-login'&&!direct&&!rootFirst){
                 // An expired cookie on a known authority still uses the official
                 // index handoff when supported. Do not open a third manager tab.
                 const handoff=result.singleTab===true
@@ -982,10 +1002,9 @@ window.__ModuleLoader__.load({
           const external=new URL(result.url)
           if(result.ok!==true||result.openIn!=='external-browser'||result.path!=='/api/bili-duty/manage'||!['http:','https:'].includes(external.protocol)||!['127.0.0.1','localhost','[::1]'].includes(external.hostname)||external.username||external.password||external.pathname!=='/api/bili-duty/browser'||external.search||external.hash)throw Error('未取得可信本机浏览器入口')
           setBrowserAuthMode(result.authMode||'pairing-or-direct')
-          if(result.authMode==='desktop-settings'){setManageNotice('请在 DSH NEXT → 设置 → 桌面设置 → 浏览器访问，使用宿主提供的本机登录链接。');return}
-          if(result.authMode==='host-launch'){
+          if(['host-launch','desktop-settings'].includes(result.authMode)){
             const opened=await jpost('/open',{what:'manage',external:true,hostLogin:true})
-            if(opened?.ok!==true||opened.submitted!==true)throw Error('宿主官方浏览器登录未能启动')
+            if(opened?.ok!==true||opened.submitted!==true)throw Error(result.authMode==='desktop-settings'?'宿主官方浏览器登录未能启动，请检查 DSH NEXT 桌面设置中的浏览器访问是否开启':'宿主官方浏览器登录未能启动')
             setManageNotice('已请求宿主打开官方登录链接，登录后请重新打开管理中心。');return
           }
           const login=new URL('/',external.origin)
@@ -1050,13 +1069,14 @@ window.__ModuleLoader__.load({
       }
       const browserRecovery=({statusPending=false}={})=>window.location?.protocol==='dsh-app:'&&window.location?.host==='app'?h('div',{'data-bd-browser-auth':'','aria-label':'管理中心浏览器授权'},
         statusPending?h('div',{'data-bd-row':''},h('button',{'data-bd-btn':'','data-primary':'',disabled:manageOpening,onClick:()=>onOpenManage()},manageOpening?'正在打开…':'在独立浏览器中打开管理中心 ↗')):null,
+        h('div',{'data-bd-note':'','data-bd-next-browser-guide':''},h('strong',{},'DSH NEXT 用户：首次打开管理中心前'),h('div',{},'1. 在 DSH NEXT 主窗口进入 设置 → 桌面设置 → 浏览器访问，开启本机浏览器访问（允许打开浏览器）。'),h('div',{},'2. 返回大肥鱼设置，点击「打开管理中心」，由宿主尝试自动登录。'),h('div',{},'3. 如自动登录失败，展开下方「浏览器授权与故障恢复」，打开 DSH 官方登录页后重试。NEXT 无需八位配对码。')),
         manageNotice?h('div',{'data-bd-note':'',role:'status'},manageNotice):null,
         pairResult?h('div',{'data-bd-msg':'','data-good':'',role:'status'},pairResult):null,
         manageError?h('div',{'data-bd-msg':'','data-warn':'',role:'alert'},manageError):null,
         h('button',{'data-bd-btn':'',type:'button','aria-expanded':browserAuthExpanded,onClick:()=>setBrowserAuthExpanded(v=>!v)},(browserAuthExpanded?'▾ ':'▸ ')+'浏览器授权与故障恢复'),
         h('div',{'data-bd-browser-recovery':'',hidden:!browserAuthExpanded},
         h('div',{'data-bd-note':''},browserAuthMode==='desktop-settings'?'启用 DSH NEXT → 设置 → 桌面设置 → 浏览器访问后，点击打开管理中心即可尝试自动登录；若不可用，再使用宿主官方登录链接。':browserAuthMode==='host-launch'?'当前宿主支持官方启动链接，无需八位配对码。':browserAuthMode==='unavailable'?'当前宿主未提供配对接口，请检查宿主浏览器访问设置。':'浏览器无法直接访问时，可打开 DSH 官方登录页。仅当宿主提供「配对此设备」时才需要配对。已能访问的浏览器无需重复授权。'),
-        ['desktop-settings','unavailable'].includes(browserAuthMode)?null:h('div',{'data-bd-row':''},h('button',{'data-bd-btn':'',type:'button',onClick:onOpenBrowserLogin},'打开 DSH 官方登录页 ↗')),
+        browserAuthMode==='unavailable'?null:h('div',{'data-bd-row':''},h('button',{'data-bd-btn':'',type:'button',disabled:manageOpening,onClick:onOpenBrowserLogin},'打开 DSH 官方登录页 ↗')),
         browserAuthMode==='pairing-or-direct'?h('div',{'data-bd-note':''},'看到八位配对码后，回到这里输入并批准（不用另一台设备）。'):null,
         browserAuthMode==='pairing-or-direct'?h('div',{'data-bd-row':''},h('input',{'data-bd-input':'','aria-label':'八位浏览器配对码',autoComplete:'off',spellCheck:false,value:pairCode,maxLength:16,placeholder:'如 ABCD EFGH',onChange:e=>{setPairCode(e.target.value);setPairResult('');setManageError('')}}),h('button',{'data-bd-btn':'','data-primary':'',disabled:pairBusy||!pairCode.trim(),onClick:approveBrowser},pairBusy?'正在核对…':'核对并批准浏览器登录')):null,
         h('div',{'data-bd-note':''},'登录成功后，点击「打开管理中心」。仅批准自己的请求；授权后，浏览器也能访问完整的 DSH 功能，无需重新登录 B站。'),

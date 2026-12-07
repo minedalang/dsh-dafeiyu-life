@@ -98,6 +98,11 @@ test('verified optional child inherits bounded prior episode context without ano
  const events=sessions.context({episodeId:child.id}).events
  assert.ok(events.some(e=>e.type==='decision'&&e.action==='inspect_creator_space'))
  assert.ok(events.some(e=>e.type==='result'&&e.evidence?.verified&&e.evidence.videos?.some(v=>v.bvid===FOURTH)))
+ const authorReads=events.filter(e=>e.type==='result'&&e.action==='inspect_creator_space')
+ assert.deepEqual(authorReads.map(e=>e.evidence.videos.map(v=>v.bvid)),[[THIRD],[FOURTH]],'each result is the exact author read, not the accumulated menu')
+ const timeline=life.timelineEvidence()
+ assert.equal(timeline.find(e=>e.action==='inspect-video'&&e.bvid===BV).creatorUid,'4001')
+ assert.equal(timeline.find(e=>e.action==='inspect-video'&&e.bvid===OTHER).creatorUid,'4002')
 }))
 
 test('search and public-person entry points also initialize the same five-step episode contract',()=>home(async dir=>{
@@ -225,3 +230,29 @@ test('dev104 top-level metadata read cannot commit after original Episode paused
   const r=await planner.tick();assert.equal(r.result,'decision-scope-changed');assert.equal(commits,0);assert.equal(life.intentions({includeClosed:true})[0].episodeSteps,1)
  }
 }))
+
+ test('creator identity is derived from exact author receipts, not a mutable selected BV or merged portfolio',()=>home(async dir=>{
+ const life=makeLife(dir),{id}=life.beginHomeExploration(ROUND,picked,scope)
+ assert.equal(life.completeExploration(id,BV,{ok:true,bvid:BV,title:'A'},scope).ok,true)
+ assert.equal(life.inspectCreatorSpace(id,{ok:true,bvid:BV,accountUid:cred.dedeuserid,creatorUid:'4001',videos:[{bvid:THIRD,title:'A portfolio'}]},scope).ok,true)
+ assert.equal(life.completeExploration(id,OTHER,{ok:true,bvid:OTHER,title:'B'},scope).ok,true)
+ let rows=life.timelineEvidence()
+ assert.equal(rows.find(e=>e.action==='inspect-video'&&e.bvid===BV).creatorUid,'4001')
+ assert.equal(rows.find(e=>e.action==='inspect-video'&&e.bvid===OTHER).creatorUid,undefined,'new metadata alone must not inherit the previous author')
+ assert.equal(life.inspectCreatorSpace(id,{ok:true,bvid:OTHER,accountUid:cred.dedeuserid,creatorUid:'4002',videos:[{bvid:FOURTH,title:'B portfolio'}]},scope).ok,true)
+ rows=life.timelineEvidence()
+ assert.equal(rows.find(e=>e.action==='inspect-video'&&e.bvid===BV).creatorUid,'4001')
+ assert.equal(rows.find(e=>e.action==='inspect-video'&&e.bvid===OTHER).creatorUid,'4002')
+ assert.deepEqual(rows.filter(e=>e.action==='inspect-creator-space').map(e=>[e.creatorUid,e.relatedVideos.map(v=>v.bvid)]),[['4001',[THIRD]],['4002',[FOURTH]]])
+ assert.equal(life.timelineEvidence({day:'1900-01-01'}).length,0)
+ }))
+
+ test('home and public search continuation receipts expose only their own candidate snapshots',()=>home(async dir=>{
+ const life=makeLife(dir),{id}=life.beginHomeExploration(ROUND,picked,scope)
+ const refresh=life.browseHomeMore(id,{ok:true,verified:true,videos:[{bvid:BV,title:'old'},{bvid:THIRD,title:'new'}]},scope)
+ assert.deepEqual(refresh.verifiedVideos.map(x=>x.bvid),[THIRD])
+ const start=life.beginPublicTopicExploration('公开绘画',{ok:true,topic:'公开绘画',videos:[{bvid:BV,title:'first'}]},scope)
+ const refine=life.refinePublicTopicExploration(start.id,'公开电影',{ok:true,topic:'公开电影',videos:[{bvid:FOURTH,title:'second'}]},scope)
+ assert.deepEqual(refine.verifiedVideos.map(x=>x.bvid),[FOURTH])
+ assert.ok(life.continuations().find(x=>x.id===start.id).videos.some(v=>v.bvid===BV))
+ }))
