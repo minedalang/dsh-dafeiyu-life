@@ -642,3 +642,96 @@ test('dev13 semantic process diagnostics distinguish ARM instruction, loader and
  assert.match(reason(null,null,'EACCES'),/执行权限/);assert.match(reason(null,null,'ENOEXEC'),/架构/)
  assert.equal(reason(null,null,'https://example.invalid/?token=private'),'运行时启动或连接失败')
 })
+
+test('shared llama loader diagnostic retains only missing library or ABI version, even with split chunks',async()=>{
+ const {createLlamaLoaderDiagnostic}=await import('../lib/llama-vision-experiment.mjs')
+ const missing=createLlamaLoaderDiagnostic();missing.observe('/private/path/llama-server: error while loading shared libraries: libgo');missing.observe('mp.so.1: cannot open shared object file: No such file or directory\n--api-key private-secret')
+ assert.equal(missing.reason(),'缺少动态库 libgomp.so.1');missing.finish();missing.observe("version `GLIBC_2.39' not found");assert.equal(missing.reason(),'缺少动态库 libgomp.so.1')
+ const abi=createLlamaLoaderDiagnostic();abi.observe("/private/lib/libstdc++.so.6: version `GLIBCXX_3.4.33' not found (required by /private/llama-server)");assert.equal(abi.reason(),'系统运行库版本不兼容：需要 GLIBCXX_3.4.33')
+ const unrelated=createLlamaLoaderDiagnostic();unrelated.observe('https://private.example/?token=secret\nmodel text');assert.equal(unrelated.reason(),'')
+})
+
+test('vision startup preserves loader failure instead of generic startup error',async()=>{
+ const {withLlamaVisionRuntime}=await import('../lib/llama-vision-experiment.mjs');const {EventEmitter}=await import('node:events');const {PassThrough}=await import('node:stream')
+ const f=await dev123RuntimeFixture();const opts={...f.options,spawnImpl:()=>{const child=new EventEmitter();child.stderr=new PassThrough();queueMicrotask(()=>{child.stderr.write('llama-server: error while loading shared libraries: libgomp.so.1: cannot open shared object file: No such file or directory\n');child.emit('exit',127);child.emit('close',127)});return child},fetchImpl:async()=>new Response('{}')}
+ await assert.rejects(withLlamaVisionRuntime(opts,()=>assert.fail('unready consumer')),error=>error.code==='vision-native-start-failed'&&error.message.includes('libgomp.so.1'))
+})
+
+const goLlamaOptions=()=>({binary:'/managed/llama-server',platform:'linux',arch:'arm64',uid:0,environment:{DSH_GO_RUNTIME_ROOT:'/go/runtime'}})
+const missingGomp=()=>Object.assign(Error('fixture'),{code:127,stderr:'llama-server: error while loading shared libraries: libgomp.so.1: cannot open shared object file: No such file or directory'})
+
+test('Go explicit local runtime preparation repairs only actual missing OpenMP dependency and re-probes the same binary',async()=>{
+  const calls=[],phases=[];let repaired=false
+  const result=await __test.prepareGoLlamaSystemRuntime({...goLlamaOptions(),report:p=>phases.push(p.phase),execute:async(file,args,options)=>{
+    calls.push([file,args]);assert.equal(options.shell,false)
+    if(file==='/managed/llama-server'){assert.deepEqual(args,['--version']);if(!repaired)throw missingGomp();return {stdout:'version: b12110'}}
+    assert.equal(file,'/usr/bin/apt-get');assert.equal(args.at(-1),'libgomp1');assert.ok(args.includes('--no-remove'));assert.ok(args.includes('--no-install-recommends'));assert.ok(!args.includes('upgrade'));assert.equal(options.env.DEBIAN_FRONTEND,'noninteractive');repaired=true;return {}
+  }})
+  assert.deepEqual(result,{applicable:true,repaired:true});assert.equal(calls.length,3)
+  assert.deepEqual(phases,['checking-runtime-dependencies','installing-runtime-dependencies','checking-runtime-dependencies'])
+})
+
+test('healthy Go and ordinary hosts never invoke apt; unknown or ABI loader errors do not authorize package replacement',async()=>{
+  let calls=0
+  for(const changes of [{platform:'win32'},{arch:'x64'},{uid:1000},{environment:{}}])assert.deepEqual(await __test.prepareGoLlamaSystemRuntime({...goLlamaOptions(),...changes,execute:()=>assert.fail('must not run')}),{applicable:false})
+  assert.deepEqual(await __test.prepareGoLlamaSystemRuntime({...goLlamaOptions(),execute:async()=>{calls++;return {stdout:'version: b12110'}}}),{applicable:true,repaired:false});assert.equal(calls,1)
+  for(const [stderr,reason] of [["libstdc++.so.6: version `GLIBCXX_3.4.33' not found",/GLIBCXX_3.4.33/],['llama-server: error while loading shared libraries: libother.so.1: cannot open shared object file',/libother.so.1/],['unknown error',/退出 127/]]){
+    await assert.rejects(__test.prepareGoLlamaSystemRuntime({...goLlamaOptions(),execute:async(file)=>{assert.equal(file,'/managed/llama-server');throw Object.assign(Error('fixture'),{code:127,stderr})}}),reason)
+  }
+})
+
+test('Go stale apt index refresh is bounded and followed by the same dependency and loader check',async()=>{
+  const actions=[];let installed=false,attempt=0
+  await __test.prepareGoLlamaSystemRuntime({...goLlamaOptions(),execute:async(file,args)=>{
+    if(file==='/managed/llama-server'){actions.push('probe');if(!installed)throw missingGomp();return {}}
+    if(args.includes('update')){actions.push('update');return {}}
+    actions.push('install');if(++attempt===1)throw Object.assign(Error('fixture'),{code:100,stderr:'E: Unable to locate package libgomp1'})
+    installed=true;return {}
+  }})
+  assert.deepEqual(actions,['probe','install','update','install','probe'])
+})
+
+test('Go failed package install and still missing runtime do not report repair success or loop',async()=>{
+  let calls=0
+  await assert.rejects(__test.prepareGoLlamaSystemRuntime({...goLlamaOptions(),execute:async(file)=>{calls++;if(file==='/managed/llama-server')throw missingGomp();throw Object.assign(Error('fixture'),{code:100,stderr:'E: Could not get lock /private/path'})}}),/系统软件包管理器正忙/);assert.equal(calls,2)
+  calls=0
+  await assert.rejects(__test.prepareGoLlamaSystemRuntime({...goLlamaOptions(),execute:async(file)=>{calls++;if(file==='/managed/llama-server')throw missingGomp();return {}}}),/安装后运行时仍未通过.*libgomp/);assert.equal(calls,3)
+})
+
+test('cancellation after loader probe cannot start package installation',async()=>{
+  const controller=new AbortController();let calls=0
+  await assert.rejects(__test.prepareGoLlamaSystemRuntime({...goLlamaOptions(),signal:controller.signal,execute:async(file)=>{assert.equal(file,'/managed/llama-server');calls++;controller.abort();throw missingGomp()}}),{name:'AbortError'});assert.equal(calls,1)
+})
+
+test('Go lazy CPU backend dependency is inspected even when server version succeeds',async()=>{
+  const calls=[];let repaired=false
+  const result=await __test.prepareGoLlamaSystemRuntime({...goLlamaOptions(),listEntries:async()=>[
+    {name:'libggml-cpu-armv8.2.so',isFile:()=>true},{name:'libggml-vulkan.so',isFile:()=>true},{name:'libggml-cpu.so',isFile:()=>false}
+  ],execute:async(file,args)=>{
+    calls.push(file)
+    if(file==='/usr/bin/ldd'){assert.deepEqual(args,[join('/managed','libggml-cpu-armv8.2.so')]);return {stdout:repaired?'libgomp.so.1 => /lib/libgomp.so.1 (0x100)':'\tlibgomp.so.1 => not found\n'}}
+    if(file==='/usr/bin/apt-get')repaired=true
+    return {}
+  }})
+  assert.deepEqual(result,{applicable:true,repaired:true});assert.deepEqual(calls,['/managed/llama-server','/usr/bin/ldd','/usr/bin/apt-get','/managed/llama-server','/usr/bin/ldd'])
+})
+
+test('Go manager explicit embedding/vision preparation repairs shared runtime before model acquisition; inspect and boot do not install packages',async t=>{
+  // Use the existing host identity predicate, fixed manifest and production manager.
+  // Only apt and the runtime process are replaced by local fixture callbacks.
+  const root=await mkdtemp(join(tmpdir(),'dsh-go-model-dependency-'))
+  const previous=process.env.DSH_GO_RUNTIME_ROOT;process.env.DSH_GO_RUNTIME_ROOT='/go/fixture'
+  const hadUid=typeof process.getuid==='function';if(!hadUid)Object.defineProperty(process,'getuid',{value:()=>0,configurable:true,writable:true});const uid=t.mock.method(process,'getuid',()=>0);const events=[];let repaired=false
+  const manager=createEmbeddingRuntimeManager({dataDir:root,platform:'linux',arch:'arm64',cpuOnly:true,logger:{warn(){}},systemRuntimeExecute:async(file,args)=>{
+    if(/(?:^|[\\/])llama-server$/.test(file)){events.push('probe');if(!repaired)throw missingGomp();return {stdout:'version: b12110'}}
+    assert.equal(file,'/usr/bin/apt-get');assert.equal(args.at(-1),'libgomp1');events.push('install-libgomp1');repaired=true;return {}
+  },fetchImpl:async()=>{events.push('model-download');return new Response('',{status:404})}})
+  try{
+    const dir=manager.paths.runtimeDir,asset=__test.runtimeAsset('linux','arm64')
+    await mkdir(dir,{recursive:true});await writeFile(join(dir,'llama-server'),'fixture');await writeFile(join(dir,'dsh-runtime-manifest.json'),JSON.stringify({schema:1,version:'b12110',platform:'linux-arm64',binary:'llama-server',sha256:asset.sha256}))
+    await manager.inspect();await manager.visionStatus();await assert.rejects(manager.start(),/模型尚未安装/);assert.deepEqual(events,[])
+    await assert.rejects(manager.install(),/HTTP 404/);assert.deepEqual(events.slice(0,4),['probe','install-libgomp1','probe','model-download']);assert.equal(events.filter(e=>e==='install-libgomp1').length,1)
+    events.length=0;const vision=(await manager.visionStatus()).models[0]
+    await assert.rejects(manager.runVision('install',vision.id),/HTTP 404/);assert.deepEqual(events.slice(0,2),['probe','model-download']);assert.ok(!events.includes('install-libgomp1'))
+  }finally{await manager.shutdown();uid.mock.restore();if(!hadUid)delete process.getuid;if(previous===undefined)delete process.env.DSH_GO_RUNTIME_ROOT;else process.env.DSH_GO_RUNTIME_ROOT=previous;await rm(root,{recursive:true,force:true})}
+})

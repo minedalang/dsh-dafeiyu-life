@@ -176,3 +176,11 @@ NEXT 明确打开管理中心时，已验证的官方根登录地址和干净引
 ### dev.13 NEXT 官方登录按钮不产生网页（实测续批）
 
 维护者确认此前自动授权及独立官方登录按钮均没有打开根登录网页；手动 Browser addresses 根交换仍可用。NEXT 优先尝试原已支持的官方客户端 loginUrl RPC，经当前 Profile 外部访问门禁、owner 原生会话及可信同源根地址校验后，由原客户端外链打开；不存在可用 RPC 时保留官方 Host Provider 路线。明确拒绝及跨 authority 的返回不回退。支持 index hook 时单次根登录经导航片段交接，恢复按钮与主入口共用管理页确认和超时反馈。Windows Host 启动器以固定 UTF-16LE EncodedCommand 执行附着进程，凭据只走标准输入，以显式 ShellExecute 提交标记及成功退出共同判定提交；空回执不是成功。提交不等于网页导航或 Cookie 已建立。保持 Profile 开关、owner/同源、浏览器认证及真实管理 HTML 检查；不读取 NEXT 私有 IPC、不新增凭据返回 API、不保存凭据或注入 Cookie。Windows/NEXT 实际根导航及认证仍待实机验收。
+
+### dev.13 Go 本地推理加载器诊断（内部续批）
+
+维护者已实机确认 NEXT 管理中心可正常进入，保留上一交付的授权实现；尚未覆盖所有 NEXT 版本、重启或 rc.5 实机。Go 本地语义模型 CPU 启动实测退出 127。固定 b12110 上游 CPU ARM64 构建环境为 Ubuntu 24.04 / GCC 14，且设置 `$ORIGIN` RPATH；当前不能仅凭退出码断定缺少某个库。语义及视觉共享启动 stderr 分类，只公开实际缺失的共享库名或 GLIBC/GLIBCXX/CXXABI 等 ABI 版本号，原未知退出原因仍保留。不打印完整 stderr、文件路径、模型内容或 API key，不修改系统库搜索路径，不自动 apt 或升级 glibc，不重新下载已校验的权重。若确认缺少 libgomp.so.1，则 Ubuntu 对应包为 libgomp1；如为 ABI 版本不足，需要匹配 Go 的实际发行版及 libc/C++ ABI，而非盲目覆盖系统文件。Go 实机加载器诊断、语义自检、视觉推理及资源调度仍待验收。
+
+### dev.13 Go 本地推理 OpenMP 依赖恢复
+
+维护者终端证据：Ubuntu 24.04.5 LTS（noble）、glibc 2.39、ARM64 libstdc++.so.6 已列于 ldconfig 缓存，但未列出 libgomp.so.1。缓存缺项是强线索，不等于已取得实际 llama-server 加载器报错。Ubuntu noble 的 arm64 libgomp1 提供 OpenMP 运行库（https://packages.ubuntu.com/noble/arm64/libgomp1）。本次仅对识别为 Go 本机 Linux ARM64 root 的显式语义启动/安装、视觉准备/识图验收复用同一受管 CPU 运行时依赖预检。先执行现有 llama-server --version，再检查其同目录真实 CPU 后端库的 ldd 结果（延迟加载情形）；只在确认缺少 libgomp.so.1 时调用固定 apt-get install libgomp1，保留原软件源/签名验证、不提权、不主动全面升级系统或更换模型。仅在软件包找不到或索引陈旧的明确错误时刷新索引并重试一次，随后复验原运行时。安装失败、仍缺库或 ABI 不兼容保持真实诊断；正常后台启动/恢复下载和普通工具不运行 apt。已校验的 GGUF 权重与现有向量索引保留，运行库预检通过不等于实际模型健康/向量自检/图片验收通过。管理页展示独立依赖阶段，不用下载百分比假装系统包进度。NEXT 已实机成功，本批不改其授权。Go 真机 apt、语义与视觉推理、WebSocket 以及完整 Headless 退役仍待验证。
