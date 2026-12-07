@@ -178,3 +178,24 @@ test('main Session diary uses the exact gallery receipt after saving; no gallery
  m.ctx.addLifeVideoGallery=()=>{account='other';return {ok:true,id:'c'.repeat(32)}}
  await run();assert.equal(saved.length,3,'account change cannot bind previous observation to new account')
 })
+
+
+test('native observation propagates current-read scope to each media dispatch and discards revoked receipts',async()=>{
+ const m=mockWatch({vision:true,dryRun:false});m.ctx.cfg.transcribe=true
+ let current=true,release,started;const waiting=new Promise(r=>{started=r}),gate=new Promise(r=>{release=r}),seen=new Map(),original=m.ctx.call
+ m.ctx.call=async(name,args,opts)=>{
+  if(name==='bili_video_info')return original(name,args,opts)
+  seen.set(name,opts);assert.equal(opts.isCurrent(),true)
+  if(name==='bili_preview_vision'){assert.equal(opts.beforeDispatch,undefined);await gate;return original(name,args,opts)}
+  assert.equal(opts.beforeDispatch(),true)
+  if(name==='bili_subtitle')return {text:''}
+  if(name==='bili_transcribe_safe'){started();await gate;return {text:'late ASR receipt'}}
+  return original(name,args,opts)
+ }
+ const job=m.run({bvid:m.bv,view_depth:'standard',record_session:false},{lifeChoiceVerified:true,readCurrent:()=>current})
+ await Promise.race([waiting,job.then(()=>{throw Error('ASR did not dispatch')})])
+ current=false;for(const opts of seen.values())assert.equal(opts.isCurrent(),false)
+ release();const result=await job;assert.equal(result.ok,false);assert.equal(result.reason,'authorization-changed')
+ for(const name of ['bili_preview_vision','bili_subtitle','bili_transcribe_safe','bili_comments','bili_danmaku'])assert.ok(seen.has(name),name)
+ assert.equal(m.ctx.lastLifeVideoDebug,null)
+})
