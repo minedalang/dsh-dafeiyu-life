@@ -252,7 +252,7 @@ flowchart LR
   sourceDiscussion --> cues
   sourceInterest --> opportunities
   sourceDiscussion --> opportunities
-  legacyReview13 -->|异步复核账号与原权限，仅只读候选| opportunities
+  legacyReview13 -->|异步复核账号与原权限；明确 dismiss 复用原 pass| opportunities
 %% @code legacyReview13 | lib/autonomous-planner.mjs | const recoverySnapshot=async()=>
   sourcePerson --> opportunities
   sourceLife --> intentions
