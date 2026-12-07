@@ -444,6 +444,27 @@ window.__ModuleLoader__.load({
 [data-bd-announcement-check] [data-bd-note],[data-bd-developer-announcements] [data-bd-note]{font-size:12px;line-height:1.65;color:var(--dsw-alias-label-secondary,inherit);overflow-wrap:anywhere;min-width:0;}
 [data-bd-announcement-check] [data-bd-note]{flex-basis:100%;}
 
+/* Developer notices: scoped to the native settings slot, no external assets. */
+[data-bd-developer-announcements]{display:grid;gap:10px;padding:12px;border:1px solid rgba(35,156,152,.34);border-radius:12px;background:rgba(35,156,152,.055);min-width:0;overflow-wrap:anywhere;color:var(--dsw-alias-label-primary,inherit);}
+[data-bd-announcement-header]{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;min-width:0;}
+[data-bd-announcement-heading]{display:flex;align-items:center;gap:8px;font-size:14px;line-height:1.5;font-weight:750;}
+[data-bd-announcement-heading]::before{content:"";display:block;width:4px;height:18px;border-radius:3px;background:#239c98;flex:none;}
+[data-bd-announcement-count]{font-size:11px;font-weight:500;color:var(--dsw-alias-label-secondary,inherit);}
+[data-bd-developer-announcements] button[data-bd-announcement-refresh]{font:inherit;font-size:12px;padding:6px 10px;border:1px solid rgba(35,156,152,.42);border-radius:7px;color:var(--dsw-alias-label-primary,inherit);background:rgba(35,156,152,.12);cursor:pointer;}
+[data-bd-developer-announcements] button[data-bd-announcement-refresh]:disabled{opacity:.65;cursor:default;}
+[data-bd-announcement-card]{--bd-notice-rgb:35,156,152;min-width:0;border:1px solid rgba(var(--bd-notice-rgb),.34);border-inline-start:4px solid rgb(var(--bd-notice-rgb));border-radius:9px;background:rgba(var(--bd-notice-rgb),.065);}
+[data-bd-announcement-card=warning]{--bd-notice-rgb:192,133,43;}
+[data-bd-announcement-card=urgent]{--bd-notice-rgb:211,79,79;}
+[data-bd-announcement-card]>summary{cursor:pointer;padding:10px 12px;font-size:13px;font-weight:650;line-height:1.65;overflow-wrap:anywhere;}
+[data-bd-announcement-card]>summary::marker{color:rgb(var(--bd-notice-rgb));}
+[data-bd-announcement-severity]{display:inline-block;margin-inline:3px 8px;padding:1px 7px;border:1px solid rgba(var(--bd-notice-rgb),.35);border-radius:5px;background:rgba(var(--bd-notice-rgb),.14);color:color-mix(in srgb,rgb(var(--bd-notice-rgb)) 44%,var(--dsw-alias-label-primary,currentColor));font-size:11px;font-weight:700;vertical-align:1px;}
+[data-bd-announcement-content]{padding:10px 12px 12px;border-top:1px solid rgba(var(--bd-notice-rgb),.2);min-width:0;}
+[data-bd-announcement-body]{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.7;user-select:text;}
+[data-bd-announcement-meta]{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:9px;font-size:11px;line-height:1.5;color:var(--dsw-alias-label-secondary,inherit);}
+[data-bd-announcement-link]{display:inline-block;margin-top:10px;color:var(--dsw-alias-label-primary,inherit);font-size:12px;text-decoration:underline;text-underline-offset:3px;}
+[data-bd-developer-announcements] :is(button,summary,a):focus-visible{outline:2px solid #547ecc;outline-offset:3px;border-radius:5px;}
+
+
 @media(max-width:600px){[data-bd-sec]{padding:11px 12px;}}
 
 `
@@ -488,7 +509,6 @@ window.__ModuleLoader__.load({
     }
 
     function EpisodicMigrationStatus({receipt,unavailable=false}) {
-      const [copied,setCopied]=React.useState('')
       const [dismissed,setDismissed]=React.useState(false)
       React.useEffect(()=>{setCopied('');setDismissed(false)},[receipt?.command,receipt?.state])
       // A verified existing database is normal startup state, not a migration event.
@@ -557,7 +577,6 @@ window.__ModuleLoader__.load({
     function DeveloperAnnouncements({pageRef}={}){
       const [data,setData]=React.useState(null)
       const [pending,setPending]=React.useState(false)
-      const [copied,setCopied]=React.useState('')
       const [manualChecked,setManualChecked]=React.useState(false)
       const refreshRef=React.useRef(null)
       React.useEffect(()=>{
@@ -587,7 +606,7 @@ window.__ModuleLoader__.load({
           try{
             const result=await jget('/announcements'+(manual?'?refresh=1':''),active.signal)
             if(result?.ok!==true||!['fresh','stale','unknown'].includes(result.state)||!Array.isArray(result.notices))throw Error('notice unavailable')
-            if(alive&&controller===active){publish(result);setCopied('')}
+            if(alive&&controller===active){publish(result)}
           }catch{
             if(alive&&controller===active)publish({...latest,state:latest?.notices?.length?'stale':'unknown',notices:latest?.notices||[],localError:true})
           }finally{
@@ -627,25 +646,19 @@ window.__ModuleLoader__.load({
       if(!rows.length)return h('div',{'data-bd-announcement-check':''},
         h('button',{type:'button',disabled:pending,onClick:checkNow},pending?'检查公告…':'检查公告'),
         manualChecked?h('span',{'data-bd-note':'',role:'status'},diagnostic()):null)
-      const copy=async(row)=>{
-        try{await navigator.clipboard.writeText(row.body);setCopied(row.id+':ok')}
-        catch{setCopied(row.id+':failed')}
-      }
-      return h('section',{'data-bd-developer-announcements':'','aria-label':'开发者公告','aria-live':'off',style:{border:'1px solid var(--dsw-alias-bg-layer-3,rgba(127,127,127,.3))',borderRadius:'10px',padding:'10px 12px',minWidth:0,overflowWrap:'anywhere'}},
-        h('div',{'data-bd-row':'',style:{flexWrap:'wrap',gap:'8px'}},
-          h('strong',{style:{fontSize:'12px'}},'开发者公告'),
-          h('div',{'data-bd-grow':''}),
-          h('button',{type:'button','data-bd-btn':'',disabled:pending,onClick:checkNow},pending?'正在刷新…':'刷新公告')),
+      const dateLabel=value=>value?new Date(value).toLocaleString():null
+      return h('section',{'data-bd-developer-announcements':'','aria-label':'开发者公告'},
+        h('div',{'data-bd-announcement-header':''},
+          h('div',{'data-bd-announcement-heading':''},'开发者公告',h('span',{'data-bd-announcement-count':''},rows.length+' 条')),
+          h('button',{type:'button','data-bd-announcement-refresh':'',disabled:pending,onClick:checkNow},pending?'正在刷新…':'刷新公告')),
         manualChecked?h('div',{'data-bd-note':'',role:'status'},diagnostic()):null,
         data.state==='stale'?h('div',{'data-bd-note':''},(data.diagnostics?.source==='cdn'?'正在显示备用 CDN 的未到期临时公告，内容可能滞后。':'暂时无法获取最新公告，以下为本次运行的最近有效记录。')+(data.checkedAt!=null?' 最后更新：'+new Date(data.checkedAt).toLocaleString():'')):null,
-        ...rows.map(row=>h('details',{key:row.id,style:{marginTop:'8px',minWidth:0}},
-          h('summary',{style:{cursor:'pointer',fontSize:'13px',lineHeight:1.6,overflowWrap:'anywhere'}},
-            row.severity==='urgent'?'【紧急】':row.severity==='warning'?'【提醒】':'',row.title),
-          h('div',{style:{whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:'13px',lineHeight:1.65,margin:'8px 0',userSelect:'text'}},row.body),
-          h('div',{'data-bd-row':'',style:{flexWrap:'wrap',gap:'8px'}},
-            h('button',{type:'button','data-bd-btn':'',onClick:()=>copy(row)},'复制正文'),
-            row.detailUrl?h('a',{href:row.detailUrl,target:'_blank',rel:'noopener noreferrer',style:{color:'inherit',textDecoration:'underline'}},'查看详细说明 ↗'):null),
-          copied===row.id+':ok'?h('div',{'data-bd-note':'',role:'status'},'已复制。'):copied===row.id+':failed'?h('div',{'data-bd-note':'',role:'status'},'无法访问剪贴板，请选中正文手动复制。'):null)))
+        ...rows.map(row=>h('details',{key:row.id,'data-bd-announcement-card':row.severity,open:row.severity==='urgent'||undefined},
+          h('summary',null,h('span',{'data-bd-announcement-severity':''},row.severity==='urgent'?'紧急':row.severity==='warning'?'提醒':'通知'),h('span',null,row.title)),
+          h('div',{'data-bd-announcement-content':''},
+            h('div',{'data-bd-announcement-body':''},row.body),
+            row.publishedAt||row.expiresAt?h('div',{'data-bd-announcement-meta':''},row.publishedAt?h('span',null,'发布：'+dateLabel(row.publishedAt)):null,row.expiresAt?h('span',null,'有效至：'+dateLabel(row.expiresAt)):null):null,
+            row.detailUrl?h('a',{'data-bd-announcement-link':'',href:row.detailUrl,target:'_blank',rel:'noopener noreferrer'},'查看详细说明 ↗'):null))))
     }
 
     /* ────────────── 设置页正文 ────────────── */
