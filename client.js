@@ -917,15 +917,19 @@ window.__ModuleLoader__.load({
             }
             let direct=false
             const hostLogin=async()=>{
+              // Some NEXT hosts expose the official client RPC but not the
+              // server-side authenticatedUrl. Use the same validated root exchange.
+              if(result.hostLoginAvailable===false)return tryOfficialBrowserLogin(external.origin,controller.signal,result.singleTab===true&&probeId?handoffFragment():undefined)
               const opened=await jpost('/open',{what:'manage',external:true,hostLogin:true,tab:safeTab,anchor:safeAnchor,probeId},controller.signal)
               return opened?.ok===true&&opened.submitted===true?'opened':'unavailable'
             }
             if(result.browserAccess==='blocked'&&authMode==='desktop-settings'){
-              setBrowserAuthExpanded(true);setManageNotice(nextSettingsNotice);return
+              setManageError(nextSettingsNotice);setBrowserAuthExpanded(true);setManageNotice(nextSettingsNotice);return
             }
             if(result.browserAccess==='blocked'&&authMode==='host-launch'){
               const opened=await hostLogin()
               setBrowserAuthExpanded(true)
+              if(opened!=='opened')setManageError('宿主官方登录未启动，请检查浏览器访问权限。')
               setManageNotice(opened==='opened'?'已请求宿主打开官方登录链接。登录后请再次打开管理中心。':'宿主官方浏览器登录未能启动，请检查系统默认浏览器及 DSH 登录。')
               return
             }
@@ -936,7 +940,7 @@ window.__ModuleLoader__.load({
             if(rootFirst){
               const opened=await hostLogin()
               controller.signal.throwIfAborted()
-              if(opened!=='opened'){setBrowserAuthExpanded(true);setManageNotice(authMode==='desktop-settings'?nextSettingsNotice:'宿主官方浏览器登录未能启动，请检查系统默认浏览器及 DSH 登录。');return}
+              if(opened!=='opened'){setManageError('宿主官方浏览器登录未能启动，请检查当前 Profile 的浏览器访问开关，或从宿主已登录网页版进入。');setBrowserAuthExpanded(true);setManageNotice(authMode==='desktop-settings'?nextSettingsNotice:'宿主官方浏览器登录未能启动，请检查系统默认浏览器及 DSH 登录。');return}
               direct=result.singleTab===true&&!!probeId
               setManageNotice('已请求宿主打开官方登录链接，正在等待浏览器完成登录…')
               if(!probeId){setBrowserAuthExpanded(true);return}
@@ -951,7 +955,7 @@ window.__ModuleLoader__.load({
               clearTimeout(timeout);timeout=setTimeout(()=>controller.abort(),60000)
               let state='unavailable'
               try{state=await waitForBrowserProbe(probeId,controller.signal)}catch{/* clean browser guide remains available */}
-              if(controller.signal.aborted)return
+              controller.signal.throwIfAborted()
               if(state==='needs-login'&&rootFirst){
                 // The root exchange is already submitted; never issue a second token.
                 try{state=await waitForBrowserProbe(probeId,controller.signal)}catch{state='unavailable'}
@@ -961,9 +965,9 @@ window.__ModuleLoader__.load({
                 // index handoff when supported. Do not open a third manager tab.
                 const handoff=result.singleTab===true
                 const loginResult=['host-launch','desktop-settings'].includes(authMode)?await hostLogin():await tryOfficialBrowserLogin(external.origin,controller.signal,handoff?handoffFragment():undefined)
-                if(controller.signal.aborted)return
+                controller.signal.throwIfAborted()
                 if(loginResult==='unsupported'){
-                  setBrowserAuthMode('unavailable');setBrowserAuthExpanded(true)
+                  setBrowserAuthMode('unavailable');setBrowserAuthExpanded(true);setManageError('宿主未提供可用的官方浏览器登录接口。')
                   setManageNotice('浏览器返回 HTTP 401，但当前 DSH 未提供官方配对接口。请检查宿主的浏览器访问设置；无需重新扫码 B站。')
                   return
                 }
@@ -973,7 +977,7 @@ window.__ModuleLoader__.load({
                   try{state=await waitForBrowserProbe(probeId,controller.signal)}catch{state='unavailable'}
                 }else state='unavailable'
               }
-              if(controller.signal.aborted)return
+              controller.signal.throwIfAborted()
               if(state==='ready'||state==='ready-in-place'){
                 // A first-probe owner response navigates the original tab.
                 // After the root exchange, keep the existing last-open fallback.
@@ -982,7 +986,8 @@ window.__ModuleLoader__.load({
                 return
               }
             }
-            if(!controller.signal.aborted){setBrowserAuthExpanded(true);setManageNotice(authMode==='desktop-settings'?nextSettingsNotice:authMode==='host-launch'?'尚未确认浏览器登录，请使用宿主官方登录并重试。':'浏览器访问尚未确认；如宿主提供配对，请按下方指引操作。')}
+            controller.signal.throwIfAborted()
+            setManageError('打开管理中心未获浏览器确认（授权未完成或访问被拒绝）。请检查当前 Profile 的浏览器访问开关及官方登录状态。');setBrowserAuthExpanded(true);setManageNotice(authMode==='desktop-settings'?nextSettingsNotice:authMode==='host-launch'?'尚未确认浏览器登录，请使用宿主官方登录并重试。':'浏览器访问尚未确认；如宿主提供配对，请按下方指引操作。')
           }else window.location.assign(insideTarget)
         } catch (e) {
           const message = '打开管理中心失败：' + (controller.signal.aborted?'请求已取消或超时':String(e?.message || e)) +
@@ -1002,9 +1007,16 @@ window.__ModuleLoader__.load({
           const external=new URL(result.url)
           if(result.ok!==true||result.openIn!=='external-browser'||result.path!=='/api/bili-duty/manage'||!['http:','https:'].includes(external.protocol)||!['127.0.0.1','localhost','[::1]'].includes(external.hostname)||external.username||external.password||external.pathname!=='/api/bili-duty/browser'||external.search||external.hash)throw Error('未取得可信本机浏览器入口')
           setBrowserAuthMode(result.authMode||'pairing-or-direct')
-          if(['host-launch','desktop-settings'].includes(result.authMode)){
+          if(['host-launch','desktop-settings'].includes(result.authMode)&&result.hostLoginAvailable!==false){
             const opened=await jpost('/open',{what:'manage',external:true,hostLogin:true})
             if(opened?.ok!==true||opened.submitted!==true)throw Error(result.authMode==='desktop-settings'?'宿主官方浏览器登录未能启动，请检查 DSH NEXT 桌面设置中的浏览器访问是否开启':'宿主官方浏览器登录未能启动')
+            setManageNotice('已请求宿主打开官方登录链接，登录后请重新打开管理中心。');return
+          }
+          if(result.authMode==='desktop-settings'&&result.hostLoginAvailable===false){
+            const checked=await jpost('/open',{what:'manage',external:true,browserProbe:true})
+            if(checked?.ok!==true||!['reachable','needs-login'].includes(checked.browserAccess)||checked.url!==result.url)throw Error('无法确认当前 Profile 的浏览器访问权限，请检查 NEXT 桌面设置')
+            const outcome=await tryOfficialBrowserLogin(external.origin,AbortSignal.timeout(12000))
+            if(outcome!=='opened')throw Error('宿主未提供可用的官方浏览器登录接口')
             setManageNotice('已请求宿主打开官方登录链接，登录后请重新打开管理中心。');return
           }
           const login=new URL('/',external.origin)

@@ -17,7 +17,7 @@ test('后台采用双未读计数哨兵；完整私信/互动详情只由变化�
   assert.match(index,/readPrivateUnread:readPrivateUnreadSentinel/)
   assert.match(index,/readSocialUnread:readSocialUnreadSentinel/)
   assert.match(scheduler,/SENTINEL_INTERVAL_MS=5\*MINUTE/)
-  assert.match(scheduler,/createNotificationSentinelState/);assert.match(scheduler,/reconciliationMinutes:30/)
+  assert.match(scheduler,/createNotificationSentinelState/);assert.match(scheduler,/reconciliationMinutes:reconciliationMinutes\(cfg\.dmReconciliationMinutes\)/)
   assert.match(scheduler,/comments\.poll\(\{notifications:categories\.includes\('replies'\),/)
   assert.match(scheduler,/dm\.poll\(state\.dm\.deferredSince\?/)
   assert.doesNotMatch(scheduler,/dmQuietIntervals|commentReplyWatchMinutes|commentAtWatchMinutes/)
@@ -38,7 +38,7 @@ test('旧轮询配置字段继续兼容读取，但不再由管理页暴露为�
   for(const id of ['dm-interval','dm-quiet-max','poll-replies-minutes','poll-at-minutes','polling-choice'])assert.doesNotMatch(html,new RegExp(`id="${id}"|name="${id}"`))
   assert.match(html,/私信未读计数哨兵/)
   assert.match(html,/互动通知计数哨兵/)
-  assert.match(html,/每 30 分钟进行一次必要的详情核对/)
+  assert.match(html,/id="dm-reconciliation-minutes"[^>]*min="30"[^>]*max="120"/)
   assert.match(html,/HTTP 定向补查（主人与活跃会话）/);assert.match(html,/<details class="settings-section" open><summary>HTTP 接收<\/summary>/)
   assert.match(ui,/私信未读计数哨兵/)
   assert.match(ui,/互动通知计数哨兵/)
@@ -65,10 +65,10 @@ test('插件配置 API 保留旧轮询字段的读取与保存兼容',async()=>{
     assert.equal(c.config.dmWatchMinutes,5);assert.equal(c.config.commentReplyWatchMinutes,2)
     c=await req('POST','/api/bili-duty/config',{dmWatchMinutes:5,dmQuietMaxMinutes:40,commentReplyWatchMinutes:8,commentAtWatchMinutes:2})
     assert.equal(c.config.dmWatchMinutes,5);assert.equal(c.config.dmQuietMaxMinutes,40);assert.equal(c.config.commentReplyWatchMinutes,8)
-    c=await req('POST','/api/bili-duty/config',{dmSentinelMinutes:120,socialSentinelMinutes:15,dmOwnerPollSeconds:3600})
-    assert.equal(c.config.dmSentinelMinutes,120);assert.equal(c.config.socialSentinelMinutes,15);assert.equal(c.config.dmOwnerPollSeconds,3600)
-    for(const invalid of [{dmSentinelMinutes:4},{socialSentinelMinutes:121},{dmOwnerPollSeconds:89},{dmOwnerPollSeconds:3601}]){const rejected=await req('POST','/api/bili-duty/config',invalid);assert.equal(rejected.ok,false)}
-    c=await req('GET','/api/bili-duty/config');assert.equal(c.config.dmSentinelMinutes,120);assert.equal(c.config.socialSentinelMinutes,15);assert.equal(c.config.dmOwnerPollSeconds,3600)
+    c=await req('POST','/api/bili-duty/config',{dmSentinelMinutes:120,socialSentinelMinutes:15,dmReconciliationMinutes:120,socialReconciliationMinutes:60,dmOwnerPollSeconds:3600})
+    assert.equal(c.config.dmSentinelMinutes,120);assert.equal(c.config.socialSentinelMinutes,15);assert.equal(c.config.dmReconciliationMinutes,120);assert.equal(c.config.socialReconciliationMinutes,60);assert.equal(c.config.dmOwnerPollSeconds,3600)
+    for(const invalid of [{dmSentinelMinutes:4},{socialSentinelMinutes:121},{dmReconciliationMinutes:29},{socialReconciliationMinutes:121},{dmOwnerPollSeconds:89},{dmOwnerPollSeconds:3601}]){const rejected=await req('POST','/api/bili-duty/config',invalid);assert.equal(rejected.ok,false)}
+    c=await req('GET','/api/bili-duty/config');assert.equal(c.config.dmSentinelMinutes,120);assert.equal(c.config.socialSentinelMinutes,15);assert.equal(c.config.dmReconciliationMinutes,120);assert.equal(c.config.socialReconciliationMinutes,60);assert.equal(c.config.dmOwnerPollSeconds,3600)
     c=await req('POST','/api/bili-duty/config',{dmOwnerPollSeconds:90});assert.equal(c.config.dmOwnerPollSeconds,90)
   }finally{rmSync(home,{recursive:true,force:true})}
 })

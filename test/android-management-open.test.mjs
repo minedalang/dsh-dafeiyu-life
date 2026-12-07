@@ -14,15 +14,15 @@ const start = source.indexOf("      const openExternalManagementLink = href => {
 const end = source.indexOf('\n\n      const patch = async (p, what) => {', start)
 assert.ok(start > 0 && end > start, 'management handler exists')
 const handlerSource = source.slice(start, end)
-function browser({userAgent = 'Android', protocol = 'https:', fetchImpl, postImpl, maxTouchPoints = 0, innerWidth = 1024} = {}) {
+function browser({userAgent = 'Android', protocol = 'https:', fetchImpl, postImpl, maxTouchPoints = 0, innerWidth = 1024, timerImpl=setTimeout} = {}) {
   const navigated = [], errors = [], posts = [], requests = [], results = [], expanded = []; let nonce=0
   const window = {navigator: {userAgent, maxTouchPoints}, innerWidth, location: {protocol, host: protocol==='dsh-app:'?'app':'localhost', assign(url) {navigated.push(url)}}}
   const fetch = async (...args) => {requests.push(args); return fetchImpl?.(...args)}
   const jpost = async (...args) => {posts.push(args); return postImpl?.(...args)}
   const openManage = runInNewContext(handlerSource + '\nonOpenManage', {
-    window, fetch, jpost, URL, URLSearchParams, crypto:{randomUUID:()=>`rpc-${++nonce}`}, AbortController, AbortSignal, setTimeout, clearTimeout, manageOpenAbort:{current:null},setManageOpening(){},setManageNotice:v=>results.push(v),setBrowserAuthExpanded:v=>expanded.push(v),setManageBrowser() {}, setBrowserAuthMode(){}, setPairCode(){},setPairResult:v=>results.push(v),pairAbort:{current:null}, document:{body:{appendChild(){}},createElement(){return {click(){navigated.push(this.href)},remove(){}}}}, setManageError: text => errors.push(text), say() {},
+    window, fetch, jpost, URL, URLSearchParams, crypto:{randomUUID:()=>`rpc-${++nonce}`}, AbortController, AbortSignal, setTimeout:timerImpl, clearTimeout, manageOpenAbort:{current:null},setManageOpening(){},setManageNotice:v=>results.push(v),setBrowserAuthExpanded:v=>expanded.push(v),setManageBrowser() {}, setBrowserAuthMode(){}, setPairCode(){},setPairResult:v=>results.push(v),pairAbort:{current:null}, document:{body:{appendChild(){}},createElement(){return {click(){navigated.push(this.href)},remove(){}}}}, setManageError: text => errors.push(text), say() {},
   })
-  const openLogin = runInNewContext(handlerSource + '\nonOpenBrowserLogin', {window, fetch, jpost, URL, document:{body:{appendChild(){}},createElement(){return {click(){navigated.push(this.href)},remove(){}}}}, setManageError: text => errors.push(text),setBrowserAuthMode(){},setManageNotice:v=>results.push(v)})
+  const openLogin = runInNewContext(handlerSource + '\nonOpenBrowserLogin', {window, fetch, jpost, URL, URLSearchParams, crypto:{randomUUID:()=>`rpc-${++nonce}`}, AbortSignal, document:{body:{appendChild(){}},createElement(){return {click(){navigated.push(this.href)},remove(){}}}}, setManageError: text => errors.push(text),setBrowserAuthMode(){},setManageNotice:v=>results.push(v)})
   return {openManage, openLogin, navigated, errors, posts, requests, results, expanded}
 }
 
@@ -498,7 +498,7 @@ test('browser probe carries a one-time 401 notice followed by final ready state'
   assert.equal(probes.report(id,origin,'needs-login'),true);assert.equal(probes.take(id,origin),'needs-login');assert.equal(probes.take(id,origin),'pending')
   assert.equal(probes.report(id,origin,'ready'),true);assert.equal(probes.report(id,origin,'needs-login'),false);assert.equal(probes.take(id,origin),'ready');assert.equal(probes.take(id,origin),'unavailable')
   const direct=probes.begin(origin);assert.equal(probes.report(direct,origin,'ready-in-place'),true);assert.equal(probes.take(direct,origin),'ready-in-place');assert.equal(probes.take(direct,origin),'unavailable');
-  const race=probes.begin(origin);assert.equal(probes.report(race,origin,'needs-login'),true);assert.equal(probes.report(race,origin,'ready-in-place'),false);assert.equal(probes.report(race,origin,'ready'),true);assert.equal(probes.take(race,origin),'ready');
+  const race=probes.begin(origin);assert.equal(probes.report(race,origin,'needs-login'),true);assert.equal(probes.report(race,origin,'ready-in-place'),true);assert.equal(probes.report(race,origin,'ready'),false);assert.equal(probes.take(race,origin),'ready-in-place');
   const old=probes.begin(origin);now=90001;assert.equal(probes.report(old,origin,'needs-login'),false);assert.equal(probes.take(old,origin),'unavailable')
   for(let i=0;i<32;i++)assert.ok(probes.begin(origin));assert.equal(probes.begin(origin),null);now=180002;assert.ok(probes.begin(origin))
 })
@@ -513,7 +513,7 @@ test('new launcher reports only actual initial browser status; never opens an ex
       assert.equal(path,'/api/bili-duty/manage?tab=firststart');assert.equal(opts.credentials,'same-origin');if(response==='network')throw Error('network');return {ok:response===200||response==='wrong-html',status:response==='wrong-html'?200:response,headers:{get:n=>n==='x-dafeiyu-management'?(response==='wrong-html'?'':'1'):'text/html'}}
     },setInterval(fn){tick=fn;return 1},clearInterval(){tick=null}})
     await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(reports,[{id:launchId,state:initial===200?'ready-in-place':initial===401?'needs-login':'unavailable'}]);assert.deepEqual(navigated,initial===200?['/api/bili-duty/manage?tab=firststart#fs-deps-card']:[]);if(initial===200)assert.equal(nodes.closed,undefined)
-    if(initial===401){assert.equal(typeof tick,'function');assert.match(nodes.status.textContent,/正在尝试 DSH 官方自动授权/);response=200;tick();await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(reports,[{id:launchId,state:'needs-login'},{id:launchId,state:'ready'}]);assert.equal(nodes.closed,true);assert.deepEqual(navigated,[])}
+    if(initial===401){assert.equal(typeof tick,'function');assert.match(nodes.status.textContent,/正在尝试 DSH 官方自动授权/);response=200;tick();await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(reports,[{id:launchId,state:'needs-login'},{id:launchId,state:'ready-in-place'}]);assert.equal(nodes.closed,undefined);assert.deepEqual(navigated,['/api/bili-duty/manage?tab=firststart#fs-deps-card'])}
     assert.equal(tick,null)
   }
 })
@@ -817,4 +817,47 @@ test('rc.5 and enabled NEXT produce identical official root handoff and clean de
  url.search='';run(url.href)
  assert.deepEqual(seen,[origin+'/api/bili-duty/browser?tab=firststart&probe='+launchId+'&hold=single#fs-deps-card'])
  assert.doesNotMatch(seen[0],/fixture-shared-root-token/)
+})
+
+test('NEXT without server-side official login uses authenticated client RPC',async()=>{
+ const origin='http://127.0.0.1:4498';let polls=0
+ const app=browser({protocol:'dsh-app:',fetchImpl:(path,opts)=>{
+   if(path==='/api/remoteConnection/loginUrl')return {ok:true,headers:{get:()=> 'application/json'},json:async()=>({type:'server-response',rpcId:JSON.parse(opts.body).rpcId,result:{ok:true,value:origin+'/?token=synthetic-next'}})}
+   return {ok:true,headers:{get:n=>n==='content-type'?'text/html':'1'}}
+ },postImpl:(_,b)=>b.probeId?{ok:true,state:++polls===1?'needs-login':'ready'}:{ok:true,openIn:'external-browser',path:'/api/bili-duty/manage',url:origin+'/api/bili-duty/browser',authMode:'desktop-settings',browserAccess:'reachable',hostLoginAvailable:false,probeId:launchId}})
+ await app.openManage();assert.equal(app.posts.filter(p=>p[1].hostLogin).length,0);assert.ok(app.requests.some(r=>r[0]==='/api/remoteConnection/loginUrl'));assert.ok(app.navigated.includes(origin+'/?token=synthetic-next'))
+})
+
+test('Linux opener process spawning is not successful official browser launch when it exits nonzero',async()=>{
+ const {launchManagementHostLogin}=await import('../lib/management-host-auth.mjs');const {EventEmitter}=await import('node:events');const origin='http://127.0.0.1:4498'
+ const ctx={webServer:{getOrigin:()=>origin},connection:{requestRejection(){},authenticatedUrl:()=>origin+'/?token=synthetic'}}
+ const spawn=()=>{const child=new EventEmitter();child.unref=()=>{};queueMicrotask(()=>{child.emit('spawn');child.emit('exit',3)});return child}
+ assert.equal(await launchManagementHostLogin(ctx,{spawn,platform:'linux'}),false)
+})
+
+test('NEXT blocked Profile does not request an official credential and reports visible failure',async()=>{
+ const origin='http://127.0.0.1:4498';const app=browser({protocol:'dsh-app:',fetchImpl:()=>({ok:true,headers:{get:n=>n==='content-type'?'text/html':'1'}}),postImpl:()=>({ok:true,openIn:'external-browser',path:'/api/bili-duty/manage',url:origin+'/api/bili-duty/browser',authMode:'desktop-settings',browserAccess:'blocked',hostLoginAvailable:false,probeId:launchId})})
+ await app.openManage();assert.equal(app.posts.length,1);assert.equal(app.requests.length,1);assert.equal(app.navigated.length,0);assert.match(app.errors.at(-1),/桌面设置 → 浏览器访问/)
+})
+
+test('browser probe abort is reported in settings instead of silently clearing the busy flag',async()=>{
+ const origin='http://127.0.0.1:4498';const app=browser({protocol:'dsh-app:',timerImpl:(fn,ms)=>setTimeout(fn,ms===60000?1:ms),fetchImpl:()=>({ok:true,headers:{get:n=>n==='content-type'?'text/html':'1'}}),postImpl:(_,b)=>b.probeId?{ok:true,state:'pending'}:{ok:true,openIn:'external-browser',path:'/api/bili-duty/manage',url:origin+'/api/bili-duty/browser',authMode:'host-launch',browserAccess:'reachable',probeId:launchId}})
+ await app.openManage();assert.match(app.errors.at(-1),/超时/);assert.equal(app.expanded.at(-1),true);assert.ok(!app.results.includes('已打开大肥鱼管理中心。'))
+})
+
+test('official server login capability does not depend on legacy requestRejection',async()=>{
+ const {managementBrowserAuthMode}=await import('../lib/management-host-auth.mjs');assert.equal(managementBrowserAuthMode({connection:{authenticatedUrl(){}}}),'host-launch')
+})
+
+ test('new official launch without legacy admission API still respects blocked Profile',async()=>{
+ const {launchManagementHostLogin}=await import('../lib/management-host-auth.mjs');const ctx={webServer:{getOrigin:()=> 'http://127.0.0.1:4498'},connection:{authenticatedUrl(){assert.fail('blocked Profile must not issue token')}}};
+ assert.equal(await launchManagementHostLogin(ctx,{fetchImpl:async()=>({status:403,ok:false}),spawn(){assert.fail('must not launch')}}),false)
+})
+
+test('NEXT explicit official login recovery uses client RPC only when browser access is confirmed',async()=>{
+ const origin='http://127.0.0.1:4498';
+ for(const access of ['reachable','blocked']){
+   const app=browser({protocol:'dsh-app:',fetchImpl:(path,opts)=>{assert.equal(path,'/api/remoteConnection/loginUrl');return {ok:true,headers:{get:()=> 'application/json'},json:async()=>({type:'server-response',rpcId:JSON.parse(opts.body).rpcId,result:{ok:true,value:origin+'/?token=synthetic-next'}})}},postImpl:(_,b)=>({ok:true,openIn:'external-browser',path:'/api/bili-duty/manage',url:origin+'/api/bili-duty/browser',authMode:'desktop-settings',hostLoginAvailable:false,browserAccess:b.browserProbe?access:'unknown'})});
+   await app.openLogin();assert.equal(app.navigated.length,access==='reachable'?1:0);assert.equal(app.requests.length,access==='reachable'?1:0);if(access==='blocked')assert.match(app.errors.at(-1),/浏览器访问权限/)
+ }
 })
