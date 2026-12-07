@@ -5,6 +5,8 @@
 ## 一、系统全景
 
 ```mermaid
+%% dev.13：旧候选自主核验成功与原生 Episode 同一账本提交，继承原入选时间和 BV；当前一次性评论票据消费后、授予执行 grant 前与旧恢复共用 SQLite 条件结算。原视觉、账号、额度及外发回执不变。
+%% dev.13：旧兼容评论恢复最终 want/pass 先由宿主原 SQLite 条件事务结算后才返回；仅旧 pending 恢复，当时原生候选仍只读，账号代际绑定、未知结果不重试、不生成发送回执。
 %% dev.13 旧评论恢复接管续批：原生 Episode 一次性原创评论票据由既有环回桥核验并消费后，原 Python 写入包装器在调用发送工具前将同账号同 BV 的现存 pending 状态原子结算为 approved；不创建缺失旧记录、不覆盖终态、不产生发送成功回执，账本写失败不派发。原只读选片/评论回执/意愿状态使用同一 SQLite 读事务；旧表缺失保持未知，现存表读取失败按原不可用/忙碌处理。旧候选进入原生 Life 菜单、跨文件/进程事务原子性及完整 Headless 退役仍待实施；原权限、24 小时旧候选条件、冷却、资源预算及自主意愿不变，releaseReady:false。
 %% dev.13：原生探索报告与 Life 反馈区分真实首页发现、旧轮入选接续及来源未知的旧记录；原账本保存首页来源和评论读取条数，历史缺项不回填，视觉仅累计可信采样格数。管理中心「插件状态」按宿主日期手动只读查询原 report 接口的 episodeOnly 视图，不读取旧报告文件，不扩大权限、网络、预算或意愿；旧完整工具漏斗、评论恢复及 CLI 退役仍待续。
 %% dev.13：旧整轮报告迁移续批，首页初次发现与补充候选分别在原 LifeOpportunities 的既有 episodeHistory.videos 保留真实快照，旧合并候选不能反推单步来源；原 /api/bili-duty/report 在原主人、同源、账号代际及报告开关内增加独立 episodeReport 只读投影，按宿主本地日统计保留的探索步骤和不同 BV 的回执，不改旧报告文件及 text/exists/file，不作为记忆、工具总量、入选总数、评论回执、外发或完整观看证据。无新增调度、网络或模型调用；管理页面展示、旧工具完整漏斗、评论恢复及 CLI 退役待续。
@@ -388,6 +390,9 @@ flowchart TB
   events -.->|仅提示重新查原来源| opportunities
   cues --> selection
   intentions --> selection
+  legacyReview13["旧评论恢复：同账号原 SQLite pending 快照｜自主核验并可选原生续章"]
+  legacyReview13 --> opportunities
+%% @code legacyReview13 | index.js | readLifeCommentRecovery:async()=>
   opportunities --> selection
   todos --> selection
   friends --> selection
@@ -691,7 +696,7 @@ modelHealthUi -.->|只读本地调用记录| modelJournal
 %% @code accountChannels | lib/social-relationship-channels.mjs | export function createSocialRelationshipChannels
 
   inspectedSource -->|原机会/待办账本与视频读取证明| lifeEpisode
-%% @code inspectedSource | lib/autonomous-planner.mjs | const next=beginInspectedOpportunity
+%% @code inspectedSource | lib/autonomous-planner.mjs | :beginInspectedOpportunity(outcome.id,readResult,accountBefore)
 
 %% dev.12: the original planner keeps global agency while evidence novelty limits redundant local loops.
 localNovelty["dev.12 新增公开证据才主动唤醒额外局部推理
@@ -871,6 +876,8 @@ mainCompact284 --> nativeCompact284
 ## 二、八类候选细目
 
 ```mermaid
+%% dev.13：旧候选自主核验成功与原生 Episode 同一账本提交，继承原入选时间和 BV；当前一次性评论票据消费后、授予执行 grant 前与旧恢复共用 SQLite 条件结算。原视觉、账号、额度及外发回执不变。
+%% dev.13：旧兼容评论恢复最终 want/pass 先由宿主原 SQLite 条件事务结算后才返回；仅旧 pending 恢复，当时原生候选仍只读，账号代际绑定、未知结果不重试、不生成发送回执。
 %% dev.13：原生探索报告与 Life 反馈区分真实首页发现、旧轮入选接续及来源未知的旧记录；原账本保存首页来源和评论读取条数，历史缺项不回填，视觉仅累计可信采样格数。管理中心「插件状态」按宿主日期手动只读查询原 report 接口的 episodeOnly 视图，不读取旧报告文件，不扩大权限、网络、预算或意愿；旧完整工具漏斗、评论恢复及 CLI 退役仍待续。
 %% dev.13：旧整轮报告迁移续批，首页初次发现与补充候选分别在原 LifeOpportunities 的既有 episodeHistory.videos 保留真实快照，旧合并候选不能反推单步来源；原 /api/bili-duty/report 在原主人、同源、账号代际及报告开关内增加独立 episodeReport 只读投影，按宿主本地日统计保留的探索步骤和不同 BV 的回执，不改旧报告文件及 text/exists/file，不作为记忆、工具总量、入选总数、评论回执、外发或完整观看证据。无新增调度、网络或模型调用；管理页面展示、旧工具完整漏斗、评论恢复及 CLI 退役待续。
 %% dev.13（已批准）：五步仍为执行段边界；每段末尾有真实新证据可登记唯一可选后继，不以续章深度拒绝；继承原冷却、有效期、已读集合、账号与预算，不自动继续。
@@ -1075,6 +1082,7 @@ flowchart LR
     sourceTodo["原 accepted TODO：open/deferred 且到期"]
     sourceInterest["LifeInterests：账号绑定、跨日自主选片兴趣及有时效的开放式好奇"]
     sourceDiscussion["已有 BV 评论阅读 + 可核验主观疑问"]
+    legacyReview13["原 SQLite：近24小时 pending、无发送回执｜原最多2条"]
     sourcePerson["SocialPortrait：跨日公开双向交流证据"]
     sourceLife["LifeOpportunities 意愿账本：ready/inspected、未过期"]
     episodeState["Universal Episode｜已核验步骤 + 到期暂停恢复；不可代替原目标凭据"]
@@ -1122,9 +1130,11 @@ flowchart LR
   sourceDiscussion --> cues
   sourceInterest --> opportunities
   sourceDiscussion --> opportunities
+  legacyReview13 -->|异步复核账号与原权限，仅只读候选| opportunities
+%% @code legacyReview13 | lib/autonomous-planner.mjs | const recoverySnapshot=async()=>
   sourcePerson --> opportunities
   sourceLife --> intentions
-  opportunities -.->|Life 主动核实同 BV 成功→原账本新意愿| intentions
+  opportunities -.->|自主核实同 BV 成功→原账本意愿；旧候选原子登记续章| intentions
   todos -.->|Life 自行完成 watch_video 且有同 BV 任务回执→原账本新意愿| intentions
   episodeState -.->|持续性与优先考虑，并非新权限| resume
   intentions --> resume
@@ -1360,6 +1370,8 @@ mainCompact284 --> nativeCompact284
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% dev.13：旧候选自主核验成功与原生 Episode 同一账本提交，继承原入选时间和 BV；当前一次性评论票据消费后、授予执行 grant 前与旧恢复共用 SQLite 条件结算。原视觉、账号、额度及外发回执不变。
+%% dev.13：旧兼容评论恢复最终 want/pass 先由宿主原 SQLite 条件事务结算后才返回；仅旧 pending 恢复，当时原生候选仍只读，账号代际绑定、未知结果不重试、不生成发送回执。
 %% dev.13：原生探索报告与 Life 反馈区分真实首页发现、旧轮入选接续及来源未知的旧记录；原账本保存首页来源和评论读取条数，历史缺项不回填，视觉仅累计可信采样格数。管理中心「插件状态」按宿主日期手动只读查询原 report 接口的 episodeOnly 视图，不读取旧报告文件，不扩大权限、网络、预算或意愿；旧完整工具漏斗、评论恢复及 CLI 退役仍待续。
 %% dev.13：旧整轮报告迁移续批，首页初次发现与补充候选分别在原 LifeOpportunities 的既有 episodeHistory.videos 保留真实快照，旧合并候选不能反推单步来源；原 /api/bili-duty/report 在原主人、同源、账号代际及报告开关内增加独立 episodeReport 只读投影，按宿主本地日统计保留的探索步骤和不同 BV 的回执，不改旧报告文件及 text/exists/file，不作为记忆、工具总量、入选总数、评论回执、外发或完整观看证据。无新增调度、网络或模型调用；管理页面展示、旧工具完整漏斗、评论恢复及 CLI 退役待续。
 %% dev.13（已批准）：五步仍为执行段边界；每段末尾有真实新证据可登记唯一可选后继，不以续章深度拒绝；继承原冷却、有效期、已读集合、账号与预算，不自动继续。
@@ -1604,6 +1616,14 @@ flowchart TB
   videoFeedback["已完成轮次只读反馈：Life 可在新视频冷却期间 review_video_feedback"]
   commentReview -.->|自愿提出评论，仍需原外发门禁| source
   commentReview -.-> commentOutcome
+  legacyReview13["旧 pending 候选经 Life 自选核实公开元数据并登记原生 Episode；核验不授予外发"]
+  legacyReview13 -.-> planner
+%% @code legacyReview13 | lib/life-opportunities.mjs | const recovery=recoverySnapshot?.accountTag===key?
+  recoveredReviewSettlement13["旧兼容 want/pass 与原生恢复 comment grant：共用原 SQLite 条件结算；先提交再授权"]
+%% @code recoveredReviewSettlement13 | lib/video-owned-ledger.mjs | export async function settleRecoveredCommentReview
+  commentReview -.->|旧兼容 pending 恢复最终决定| recoveredReviewSettlement13
+  recoveredReviewSettlement13 -.->|仅意愿结算，外发仍须原门禁| commentOutcome
+%% @code recoveredReviewSettlement13 | index.js | claimRecoveredReview:async(
   dmQualify -.->|仅在允许后进入原 DM 事务| source
   sessionSendGate24["自动事务入场复核模式代际；明确未调用平台可延期"]
   sessionSendGate24 -.-> source
@@ -1938,6 +1958,8 @@ mainCompact284 --> nativeCompact284
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% dev.13：旧候选自主核验成功与原生 Episode 同一账本提交，继承原入选时间和 BV；当前一次性评论票据消费后、授予执行 grant 前与旧恢复共用 SQLite 条件结算。原视觉、账号、额度及外发回执不变。
+%% dev.13：旧兼容评论恢复最终 want/pass 先由宿主原 SQLite 条件事务结算后才返回；仅旧 pending 恢复，当时原生候选仍只读，账号代际绑定、未知结果不重试、不生成发送回执。
 %% dev.13：原生探索报告与 Life 反馈区分真实首页发现、旧轮入选接续及来源未知的旧记录；原账本保存首页来源和评论读取条数，历史缺项不回填，视觉仅累计可信采样格数。管理中心「插件状态」按宿主日期手动只读查询原 report 接口的 episodeOnly 视图，不读取旧报告文件，不扩大权限、网络、预算或意愿；旧完整工具漏斗、评论恢复及 CLI 退役仍待续。
 %% dev.13：旧整轮报告迁移续批，首页初次发现与补充候选分别在原 LifeOpportunities 的既有 episodeHistory.videos 保留真实快照，旧合并候选不能反推单步来源；原 /api/bili-duty/report 在原主人、同源、账号代际及报告开关内增加独立 episodeReport 只读投影，按宿主本地日统计保留的探索步骤和不同 BV 的回执，不改旧报告文件及 text/exists/file，不作为记忆、工具总量、入选总数、评论回执、外发或完整观看证据。无新增调度、网络或模型调用；管理页面展示、旧工具完整漏斗、评论恢复及 CLI 退役待续。
 %% dev.13（已批准）：五步仍为执行段边界；每段末尾有真实新证据可登记唯一可选后继，不以续章深度拒绝；继承原冷却、有效期、已读集合、账号与预算，不自动继续。
@@ -2175,7 +2197,10 @@ flowchart TB
   firstOther -->|已有真实回执；无需经过首页| record
   opportunityEntry["Life 选中生活契机并核实公开视频 BV／标题"]
   todoVideoEntry["Life 选择 watch_video 只读待办，并核验完成记录与同 BV 真实标题"]
-  opportunityEntry -->|原 LifeOpportunities 意愿，不是发言许可| canonical
+  opportunityEntry -->|普通契机原 LifeOpportunities 意愿，不是发言许可| canonical
+  legacyReview13["原 SQLite 旧 pending 候选：真实资料核验与原生 Episode 同时提交"]
+  legacyReview13 -.->|原真实回执，后续仍须原生意愿及原发送保护| canonical
+%% @code legacyReview13 | lib/life-opportunities.mjs | recoveryProof=null
   todoVideoEntry -->|原 LifeOpportunities 意愿，不是发言许可| canonical
   videoFeedback -.->|review_video_feedback 不产出平台新回执| menu
   nativeEpisodeFeedback["近期 canonical 视频活动步骤摘要｜不等于子进程退出或完整观看"]

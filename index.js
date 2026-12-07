@@ -60,7 +60,7 @@ const z = hostDeps.z
 const defineTool = hostDeps.defineTool
 const createUserMessage = hostDeps.createUserMessage
 import { spawn as spawnProcess, spawnSync, execFile } from 'node:child_process'
-import {readOwnedVideoLedger,readOwnedVideoLedgerAsync,readOwnedVideoLedgerForComment,explainCommentSelection,recoverableCommentCandidates,selectedInExactRound} from './lib/video-owned-ledger.mjs'
+import {readOwnedVideoLedger,readOwnedVideoLedgerAsync,readOwnedVideoLedgerForComment,settleRecoveredCommentReview,explainCommentSelection,recoverableCommentCandidates,selectedInExactRound} from './lib/video-owned-ledger.mjs'
 import {resolveExistingDmContact,resolveSessionDmTarget} from './lib/manual-dm-contact.mjs'
 import { makeSafeDshLaunch } from './lib/dsh-launcher.mjs'
 import { randomUUID, createHash, randomBytes } from 'node:crypto'
@@ -8607,6 +8607,14 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     choose:params=>lifeWillingness.decide(params,{queueIfBusy:true}),
     verify:(proof,kind,payload,options)=>lifeWillingness.verify(proof,kind,payload,options),
     receipt:(proof,result)=>lifeWillingness.receipt(proof,result),
+    claimRecoveredReview:async({uid,scope,generation,episodeId,bvid,selectedAt,isCurrent})=>{
+      const current=()=>isCurrent()===true&&scope===trustedLifeAccountTag()&&generation===accountBinding.generation()&&
+        String(accountBinding.status().activeUid||'')===uid&&!accountBinding.status().blocked
+      if(!current())return {ok:false}
+      const row=lifeOpportunities.continuations({limit:20}).find(x=>x.id===episodeId)
+      if(row?.selectedBvid!==bvid||row.recoveryReview?.bvid!==bvid||row.recoveryReview?.selectedAt!==selectedAt)return {ok:false}
+      return settleRecoveredCommentReview({home:stateDir,uid,bvid,selectedAt,decision:'want',python:cfg.pythonPath||'python'})
+    },
     onVerifiedAction:({kind,target,scope,sourceId,at,episodeId})=>{
       if(scope!==trustedLifeAccountTag())return {ok:false,reason:'account-changed'}
       const picked=/^BV[0-9A-Za-z]{10}$/.test(String(target||''))
@@ -8635,15 +8643,28 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       // A model self-report cannot manufacture an eligible selection: consult
       // the existing canonical ledger, without creating a second evidence store.
       const boundUid=String(accountBinding.status().activeUid||'')
+      const generation=accountBinding.generation()
+      const reviewCurrent=()=>currentVideoCommentDiagnostics===row&&row.scope===trustedLifeAccountTag()&&
+        row.roundId===roundId&&accountBinding.generation()===generation&&String(accountBinding.status().activeUid||'')===boundUid
+      const reviewPermitted=()=>{refreshCfg();return cfg.masterEnabled===true&&cfg.autoComment===true&&Number(cfg.commentDailyLimit)>0&&Number(cfg.commentPerRound)>0}
       const owned=await readOwnedVideoLedgerForComment({home:stateDir,uid:boundUid,python:cfg.pythonPath||'python'})
       // A slow read may cross a login/scope or video-round switch: fail closed.
-      if(currentVideoCommentDiagnostics!==row||row.scope!==trustedLifeAccountTag()||
-         row.roundId!==roundId||String(accountBinding.status().activeUid||'')!==boundUid)
-        return {ok:false,reason:'comment-review-not-current'}
+      if(!reviewCurrent())return {ok:false,reason:'comment-review-not-current'}
+      if(!reviewPermitted())return {ok:false,reason:'comment-review-permission-unavailable'}
       row.selectionLedgerCode=owned.ok===true?'':(owned.code||'selection-ledger-unavailable')
       const check=explainCommentSelection(owned,bvid,roundId,{previouslyPicked:row.previouslyPickedBvids.has(bvid)})
       if(check.ok!==true)return check
       if(checkOnly)return {ok:true}
+      // For an old pending recovery, persist the final Life decision before
+      // releasing a legacy approval. The Python caller can die before reading
+      // this response; the original ledger must not then reoffer the review.
+      if(check.recovered&&['want','pass'].includes(decision)){
+        const selectedAt=owned.rows.find(x=>x.bvid===bvid&&x.picked===true)?.selectedAt
+        const settled=await settleRecoveredCommentReview({home:stateDir,uid:boundUid,bvid,selectedAt,decision,python:cfg.pythonPath||'python'})
+        if(!reviewCurrent())return {ok:false,reason:'comment-review-not-current'}
+        if(settled.ok!==true){row.selectionLedgerCode=settled.code;return {ok:false,reason:settled.code==='comment-selection-preexisting'?'comment-selection-preexisting':'comment-selection-ledger-unavailable'}}
+        if(!reviewPermitted())return {ok:false,reason:'comment-review-permission-unavailable'}
+      }
       row.reviewBvids.add(bvid);row.reviewed++
       if(decision==='want')row.wanted++
       if(decision==='pass')row.passed++
@@ -8979,8 +9000,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(!current()){
         lifeWillingness.receipt(choice.proof,{status:'not-sent'});return {ok:false,code:'account-changed'}
       }
+      const recoveryReview=lifeOpportunities.continuations({limit:20}).find(x=>x.id===episodeId)?.recoveryReview
       const ticket=lifeVideoActionBridge.registerTrustedIntent({proof:choice.proof,
-        kind,target,commentText,scope,uid,episodeId,isCurrent:current})
+        kind,target,commentText,scope,uid,episodeId,isCurrent:current,
+        ...(kind==='video_comment'&&recoveryReview?.bvid===target?{recoveryReview}:{})})
       if(ticket?.ok!==true)lifeWillingness.receipt(choice.proof,{status:'not-sent'})
       return ticket
     },cancelIntent:ticket=>lifeVideoActionBridge.cancelTrustedIntent(ticket),
@@ -9111,7 +9134,20 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     runLifeCapability:(id,options)=>lifeCapabilities.run(id,options),
     recordVideoStart:()=>lifeAgentEvents.recordVideoStart(),
     recordLifeDecision:row=>lifeAgentEvents.recordDecision(row),
-    getLifeOpportunities:()=>[...lifeSharedBiliLinks.list({limit:6}),...lifeOpportunities.list({limit:20})].slice(0,20),
+    // Reuse the old mixed-round recovery gate and account-scoped SQLite
+    // snapshot, asynchronously. Recheck permissions and generation after I/O.
+    readLifeCommentRecovery:async()=>{
+      const enabled=()=>{refreshCfg();return cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&
+        cfg.lifeAgentMode==='active'&&cfg.autoComment===true&&Number(cfg.commentDailyLimit)>0&&Number(cfg.commentPerRound)>0&&
+        Boolean(hostModel())&&platformReady()&&automaticSession.current()&&lifeOpportunityAccountReady()&&lifeVideoActionBridge?.status().ready===true}
+      if(!enabled())return null
+      const scope=trustedLifeAccountTag(),uid=String(accountBinding.status().activeUid||''),generation=accountBinding.generation()
+      if(!scope||!uid)return null
+      const snapshot=await readOwnedVideoLedgerAsync({home:stateDir,uid,python:cfg.pythonPath||'python'})
+      return enabled()&&scope===trustedLifeAccountTag()&&generation===accountBinding.generation()&&uid===String(accountBinding.status().activeUid||'')?
+        {...snapshot,accountTag:scope}:null
+    },
+    getLifeOpportunities:({recoverySnapshot=null}={})=>[...lifeSharedBiliLinks.list({limit:6}),...lifeOpportunities.list({limit:20,recoverySnapshot})].slice(0,20),
     beginPublicPersonExploration:(...args)=>lifeOpportunities.beginPublicPersonExploration(...args),
     getFriendInitiatives:()=>lifeFriendInitiatives.eligible(),
     recordFriendInitiative:(id,choice)=>lifeFriendInitiatives.mark(id,choice),
