@@ -296,7 +296,7 @@ flowchart TB
     socialSentinel["评论回复/@/点赞计数 msgfeed/unread｜HTTP 备用 5–120 分钟，默认 5"]
     notificationSourceDev13["可信推送计数/类别变化与未读刷新提示（登录核验后自动接收、分通道就绪）｜账本成功后确认；原预算补偿；明确阻断不降级"]
     counterCompare["账号隔离计数快照｜分类计数、待核对及暂停起点，不存正文"]
-    detailsOnChange["按需读取详情｜计数增加/首次基线/30 分钟核对；回复暂停保留待办，恢复后核对"]
+    detailsOnChange["按需读取详情｜计数增加/首次基线/独立可调详情核对；回复暂停保留待办，恢复后核对"]
     activeDmSentinel["现有定向读取｜主人日常 90–3600 秒；活跃周期不变；共享发现优先"]
   end
   autoSessionScope24["完整生活代际：通知、普通计划、反思与未开始发送门禁"]
@@ -333,7 +333,7 @@ flowchart TB
   socialSentinel --> counterCompare
   counterCompare -->|私信计数增加| detailsOnChange
   counterCompare -->|互动类别计数增加| detailsOnChange
-  counterCompare -.->|30 分钟一致性核对| detailsOnChange
+  counterCompare -.->|私信/互动各30–120分钟核对| detailsOnChange
   detailsOnChange --> socialFacts
   detailsOnChange --> adapter
   socialFacts --> activeDmSentinel

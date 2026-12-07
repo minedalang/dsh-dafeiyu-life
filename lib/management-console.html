@@ -3507,7 +3507,8 @@ dialog[open]::backdrop{opacity:1}
 <div class="fields">
 <div><label for="dm-sentinel-minutes">私信未读计数哨兵（分钟，5–120）</label><input id="dm-sentinel-minutes" type="number" min="5" max="120" step="1" value="5"><p class="setting-note">仅控制 HTTP 备用计数检查；限流后按共享保护延期。发现新增未读后才读取会话列表与必要的联系人消息。活跃对话按下方定向检查设置执行。当前接口不包含粉丝团私信，仍沿用现有普通私信监控范围。</p></div>
 <div><label for="social-sentinel-minutes">互动通知计数哨兵（分钟，5–120）</label><input id="social-sentinel-minutes" type="number" min="5" max="120" step="1" value="5"><p class="setting-note">评论回复、@ 与点赞共用互动计数接口；发现对应类别增加后，才读取相应通知详情。</p></div>
-<div><label>低频一致性核对</label><p class="setting-note">独立于上述间隔，每 30 分钟进行一次必要的详情核对，防止计数抵消、其他设备已读或平台计数延迟导致漏消息。首次启用会进行一次安全基线建立，不会批量回复历史通知。</p></div>
+<div><label for="dm-reconciliation-minutes">私信详情一致性核对（分钟，30–120）</label><input id="dm-reconciliation-minutes" type="number" min="30" max="120" step="1" value="30"><p class="setting-note">检查会话列表，必要时读取消息。独立于计数哨兵；较长周期减少读取，但可能延迟发现计数未反映的变化。</p></div>
+<div><label for="social-reconciliation-minutes">互动详情一致性核对（分钟，30–120）</label><input id="social-reconciliation-minutes" type="number" min="30" max="120" step="1" value="30"><p class="setting-note">检查已启用的回复、@ 与点赞通知。首次基线、真实变化及重连补偿不受此周期延迟；默认 30 分钟。</p></div>
 <div><label>限流与异常处理</label><p class="setting-note">两个哨兵及所有详情读取统一经过账号隔离、跨重启请求预算和 -509 自适应退避。接口失败不会当作未读数为 0，也不会回退到高频详情轮询。</p></div>
 </div>
 <div class="settings-section"><h4>HTTP 定向补查（主人与活跃会话）</h4><p id="polling-targeted-mode" class="muted">以下设置只在 HTTP 备用路径中生效：用于实时消息暂不可用时补查主人与最近活跃会话，不代表高频全量轮询；实时消息可用时不会额外执行这套独立补查。</p><div class="fields">
@@ -3517,7 +3518,7 @@ dialog[open]::backdrop{opacity:1}
 <div><label for="dm-owner-poll-seconds">主人日常检查间隔（秒，90–3600）</label><input id="dm-owner-poll-seconds" type="number" min="90" max="3600" value="120"></div>
 <div><label for="dm-owner-active-seconds">主人活跃窗口检查间隔（秒，30–300）</label><input id="dm-owner-active-seconds" type="number" min="30" max="300" value="30"><small class="setting-note">HTTP 接收时，主人定向检查开启后在活跃窗口内使用此间隔（默认日常 120 秒、活跃 30 秒），独立于普通活跃对话开关；平台保护、任务繁忙可延后。</small></div>
 <div><label for="dm-detail-max-sessions">新增通知后每轮最多读取联系人详情（1–12）</label><input id="dm-detail-max-sessions" type="number" min="1" max="12" value="3"></div>
-<div><label for="dm-detail-spacing-ms">两次详情读取之间的等待（毫秒，500–5000）</label><input id="dm-detail-spacing-ms" type="number" min="500" max="5000" step="250" value="1500"><p class="muted">仅在哨兵发现新增私信、首次基线或 30 分钟一致性核对时生效。</p></div>
+<div><label for="dm-detail-spacing-ms">两次详情读取之间的等待（毫秒，500–5000）</label><input id="dm-detail-spacing-ms" type="number" min="500" max="5000" step="250" value="1500"><p class="muted">仅在哨兵发现新增私信、首次基线或按配置的一致性核对时生效。</p></div>
 <div><label for="dm-active-window">活跃时长（秒，60–600）</label><input id="dm-active-window" type="number" min="60" max="600" value="180"></div>
 </div><p class="muted">旧版「私信最短检查间隔」「收到评论回复检查」「被 @ 邀请检查」仅作为旧配置兼容字段保留，不再控制后台轮询；对应功能是否处理仍由原有私信、评论与 @ 功能开关决定。</p>
 <div class="toolbar"><button id="polling-save" class="primary">保存 HTTP 接收设置</button><button id="polling-reload">重读设置</button></div></div></details>

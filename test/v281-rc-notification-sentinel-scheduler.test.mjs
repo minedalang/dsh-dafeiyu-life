@@ -399,7 +399,7 @@ test('关闭互动回复后已授权计数继续，详情未消费；重启保�
 
 test('dev13 first push connection and reconnect perform one coalesced HTTP catch-up within original floors',async()=>{
  const life=createNotificationLifecycle({accountTag:'0123456789abcdef',generation:0});let lease=life.begin();life.ready(lease,{requestCatchUp:true})
- const f=fixture({notificationSource:scope=>life.source(scope),config:{dmSentinelMinutes:120,socialSentinelMinutes:120}})
+ const f=fixture({notificationSource:scope=>life.source(scope),config:{dmSentinelMinutes:120,socialSentinelMinutes:120,dmReconciliationMinutes:120,socialReconciliationMinutes:120}})
  const reads=kind=>f.budget.status().byKind.find(x=>x.kind===kind)?.hour||0
  try{
   f.scheduler.start();await wait();assert.equal(reads('dm-unread'),1);assert.equal(reads('social-unread'),0);assert.deepEqual(f.scheduler.status().notificationCatchUp,{dm:false,social:true});
@@ -604,5 +604,18 @@ test('independent HTTP fallback counters honor long intervals, live config, orig
   assert.equal(f.scheduler.status().sentinels.private.nextAt,last+120*minute)
   f.advance(120*minute-1);await f.scheduler.tick();assert.equal(count('dm-unread'),2)
   f.advance(1);await f.scheduler.tick();assert.equal(count('dm-unread'),3)
+ }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+test('independent reconciliation periods retain first baseline and changes before periodic deadline',async()=>{
+ const config={dmSentinelMinutes:120,socialSentinelMinutes:120,dmReconciliationMinutes:120,socialReconciliationMinutes:60},f=fixture({config});try{
+  f.scheduler.start();await wait();f.advance(15_001);await f.scheduler.tick()
+  const dm=f.dmCalls.length,social=f.commentCalls.length
+  assert.equal(dm,1);assert.equal(social,1)
+  f.advance(30*minute);await f.scheduler.tick();assert.equal(f.dmCalls.length,dm);assert.equal(f.commentCalls.length,social)
+  f.advance(30*minute);await f.scheduler.tick();assert.equal(f.dmCalls.length,dm);assert.equal(f.commentCalls.length,social+1)
+  assert.equal(f.scheduler.status().sentinels.private.reconciliationMinutes,120);assert.equal(f.scheduler.status().sentinels.interaction.reconciliationMinutes,60)
+  config.dmSentinelMinutes=5;f.setDm(dmCounts(1));await f.scheduler.tick();assert.equal(f.dmCalls.length,dm+1,'actual counter increase bypasses periodic deadline')
+  config.dmReconciliationMinutes=30;config.dmSentinelMinutes=120;f.advance(30*minute);await f.scheduler.tick();assert.equal(f.dmCalls.length,dm+2,'live period change uses latest success time')
  }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
 })

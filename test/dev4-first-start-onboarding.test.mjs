@@ -569,3 +569,13 @@ test('已经完成宿主引导的安装重启时服务不可用，不读取旧 H
   available=true;verified=true;assert.equal(restarted.status().runtimeReady,true);assert.equal(legacyChecks,before)
  }finally{rmSync(home,{recursive:true,force:true})}
 })
+
+test('boot completes already verified host migration after interrupted persistence; no second verification or CLI fallback',async()=>{
+ const home=mkdtempSync(join(tmpdir(),'fish-host-boot-migration-'));const credentialPath=join(home,'bili_credential.json');let available=false,verified=false,legacyChecks=0
+ const make=()=>createFirstStart({stateDir:home,credentialPath,headlessSync:{hasAnyVerified:()=>{legacyChecks++;return true}},hostVerification:()=>({available,verified})})
+ try{writeFileSync(credentialPath,'fixture');const old=make();old.verifyBili();old.complete([]);old.finishGuide({revision:6,confirm:'FINISH_GUIDE'},{semanticReady:true});available=true;verified=true
+  const firstStart=make(),before=legacyChecks;const src=readFileSync(new URL('../index.js',import.meta.url),'utf8');const block=src.slice(src.indexOf('    const nativeAtBoot=hostLlmService(ctx)'),src.indexOf('\n  } catch (e) { log(\'🔒 安全 overlay 初始化失败：',src.indexOf('    const nativeAtBoot=hostLlmService(ctx)')))
+  assert.match(block,/firstStart.recordHostMigration/);Function('hostLlmService','ctx','firstStart','log','ensureOverlay',block)(()=>({}),{},firstStart,()=>{},()=>assert.fail('legacy overlay must not be created'))
+  assert.equal(JSON.parse(readFileSync(join(home,'first-start-v1.json'),'utf8')).modelVerificationKind,'host');available=false;verified=false;const restarted=make();assert.equal(restarted.requiresHost(),true);assert.equal(restarted.status().runtimeReady,false);assert.equal(legacyChecks,before)
+ }finally{rmSync(home,{recursive:true,force:true})}
+})
