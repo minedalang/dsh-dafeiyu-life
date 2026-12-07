@@ -185,3 +185,43 @@ test('Go runtime progress is the primary status, recovered driver exit is not pr
   assert.match($('fs-browser-login-state').textContent,/正在安装 Linux 系统运行库/)
   assert.equal($('fs-browser-login-install').disabled,true)
 })
+
+
+test('both realtime receiver entry points show the QR before actions and folded diagnostics',()=>{
+  for(const prefix of ['fs','polling']){
+    const start=html.indexOf('aria-labelledby="'+prefix+'-browser-login-heading"');
+    const end=html.indexOf('</details></div>',start);
+    assert.ok(start>=0&&end>start);
+    const card=html.slice(start,end);
+    const position=id=>card.indexOf('id="'+prefix+'-browser-login-'+id+'"');
+    assert.ok(position('state')>=0&&position('state')<position('qr'));
+    assert.ok(position('qr')<position('start')&&position('start')<position('detail'));
+    assert.ok(position('detail')<position('diagnostics')&&position('diagnostics')<position('evidence'));
+    assert.match(card,new RegExp('<details id="'+prefix+'-browser-login-diagnostics">'));
+    assert.match(card,new RegExp('id="'+prefix+'-browser-login-qr"[^>]* hidden'));
+  }
+})
+
+test('realtime QR appears only for a currently authorized waiting session and is removed on expiry or permission change',()=>{
+  const elements=new Map(),$=id=>{
+    if(!elements.has(id))elements.set(id,{textContent:'',dataset:{},hidden:false,disabled:false,replaceChildren(){},append(){},getAttribute(k){return this[k]??null},removeAttribute(k){delete this[k]}});
+    return elements.get(id)
+  };
+  const start=js.indexOf('  const renderBrowserLogin=(state)=>{'),end=js.indexOf('  const loadBrowserLogin=',start);
+  const render=runInNewContext(js.slice(start,end)+'\nrenderBrowserLogin',{$,mobileViewOnly:false,formatLocalTime:v=>v,node:()=>({})});
+  const qr='data:image/png;base64,fixture',state={phase:'qr-waiting',operationAllowed:true,available:true,busy:true,qr,browserRuntime:{available:true}};
+  render(state);
+  for(const prefix of ['fs','polling']){
+    assert.equal($(prefix+'-browser-login-qr').hidden,false);
+    assert.equal($(prefix+'-browser-login-qr-image').src,qr);
+    assert.equal($(prefix+'-browser-login-stop').disabled,false);
+  }
+  for(const stale of [{...state,phase:'qr-scanned'},{...state,phase:'error',reason:'qr-expired'},{...state,operationAllowed:false},null]){
+    render(stale);
+    for(const prefix of ['fs','polling']){
+      assert.equal($(prefix+'-browser-login-qr').hidden,true);
+      assert.equal($(prefix+'-browser-login-qr-image').src,undefined);
+    }
+    render(state);
+  }
+})
