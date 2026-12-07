@@ -284,3 +284,15 @@ test('附件准备失败无模型请求、无秘密错误原文；宿主错误�
  assert.equal(failed.ok,false);assert.equal(failed.diagnostics.providerApi.status,'not_run');assert.equal(failed.diagnostics.attachmentBridge.status,'failed');assert.equal(calls,0);assert.doesNotMatch(JSON.stringify(failed),/fixture-secret/)
  const result=await probeHostVisionImage({llm,custom:route});assert.equal(calls,1);assert.equal(result.ok,false);assert.match(result.error,/UNSUPPORTED_CONTENT/);assert.match(result.error,/HTTP 400/);assert.doesNotMatch(JSON.stringify(result),/fixture-secret/)
 })
+
+ test('optional host model and attachment services fail closed on older or isolated Cordis scopes',async()=>{
+  const {hostAttachmentStore}=await import('../lib/host-model-call.mjs')
+  for(const get of [()=>undefined,()=>{throw Error('service unavailable')}]){
+    const ctx={get,get llm(){throw Error('cannot get property llm without inject')},get attachments(){throw Error('cannot get property attachments without inject')}}
+    assert.equal(hostLlmService(ctx),null);assert.equal(hostAttachmentStore(ctx),null)
+  }
+  const llm=mockLlm(),attachments={saveImage(){}}
+  const ctx={get:()=>null,llm,attachments};assert.equal(hostLlmService(ctx),llm);assert.equal(hostAttachmentStore(ctx),attachments)
+  const scoped={get:key=>key==='llm'?llm:attachments,get llm(){throw Error('no injection')},get attachments(){throw Error('no injection')}}
+  assert.equal(hostLlmService(scoped),llm);assert.equal(hostAttachmentStore(scoped),attachments)
+ })

@@ -146,3 +146,15 @@ test('Go apt native stream progress is real, split-line safe, sanitized, and cle
  stream.write('pmstatus:ffmpeg:arm64:150:fixture-secret\n');assert.equal(ffmpegInstallStatus().percent,12.5)
  installed=true;resolve({});await new Promise(r=>setImmediate(r));assert.equal(ffmpegInstallStatus().phase,'finished');assert.equal(ffmpegInstallStatus().percent,null);assert.match(ffmpegInstallStatus().result,/解码自测通过/)
 })
+
+test('DSHA Ubuntu root uses the same managed apt flow, not generic ARM64 or Android',()=>{
+ const env={DSHA_MANAGED_PACKAGE_PROOFS_SHA256:'a'.repeat(64)};const run=cmd=>({status:cmd==='/usr/bin/apt-get'?0:1});const opts={platform:'linux',arch:'arm64',env,uid:0,run};
+ const cmd=ffmpegInstallCommand(opts);assert.equal(cmd.binary,'/usr/bin/apt-get');assert.equal(cmd.managedUbuntu,'DSHA 内置 Ubuntu');assert.equal(cmd.go,false);assert.ok(cmd.args.includes('--no-remove'));assert.ok(cmd.args.includes('--no-upgrade'));
+ assert.match(ffmpegInstallCommand({...opts,uid:1000}).error,/不是 root/);assert.match(ffmpegInstallCommand({...opts,env:{}}).error,/pkexec/);assert.match(ffmpegInstallCommand({...opts,arch:'x64'}).error,/pkexec/);assert.match(ffmpegInstallCommand({...opts,platform:'android'}).error,/暂无受控/);
+});
+test('DSHA apt progress and terminal decode receipt preserve real readiness',async()=>{
+ const env={DSHA_MANAGED_PACKAGE_PROOFS_SHA256:'a'.repeat(64)};let installed=false;const calls=[];
+ const run=(cmd,args)=>cmd==='/usr/bin/apt-get'?{status:0}:installed?{status:0,stdout:'ffmpeg version 6.1'}:{status:1};
+ const execute=async(cmd,args,opts)=>{calls.push(args);if(calls.length===1)throw Object.assign(Error('stale'),{stderr:'E: Unable to locate package ffmpeg',code:100});if(args.includes('install'))installed=true;return {stdout:''}};
+ const r=await openFFmpegInstaller({platform:'linux',arch:'arm64',env,uid:0,run,execute});assert.equal(r.started,true);await new Promise(r=>setImmediate(r));assert.equal(ffmpegInstallStatus().phase,'finished');assert.match(ffmpegInstallStatus().result,/DSHA.*解码自测通过/);assert.equal(calls.length,3);assert.ok(calls[1].includes('update'));
+});

@@ -141,3 +141,9 @@
 - dev.13 旧评论恢复终态持久化续批：旧兼容评论恢复的 Life 最终 want/pass 在宿主返回回执之前，通过原选片 SQLite 的精确账号、BV、入选时间、pending、24小时及无发送回执条件原子结算；竞争仅一方成功，写入结果未知不重试，读模式不变。普通评论及证据不足/延期路径不结算此恢复事务。原环回桥评论考虑/授权及宿主异步复核绑定原账号代际，不把 approved 冒充发送成功。仍未接入原生旧候选的评论续章或统一发送领取；保留原外发门禁，releaseReady:false。
 
 - dev.13 原生评论恢复接续：自主核验旧 pending 候选后，将同账号同 BV 真实元数据回执与可选 Episode 一次原机会账本写入，保存原入选时间及 BV，后续续章继承。原生评论仍须原真实视觉证据、Life 一次性正文授权、资源与账号门禁；在环回桥消费票据后发 grant 前，复用旧 SQLite 条件结算，原始 pending/24 小时/无发送回执条件只允许一个胜者，失效或未知结果不自动重放。未创建新调度器、数据库、固定意愿规则或外发权限。未接管全部媒体/整轮工具统计及旧宿主 CLI 后备；真机与全量门禁保留，releaseReady:false。
+
+- dev.13 手机本机引擎兼容续批（2026-12-07）：Go Linux 容器及 Node 原生 Android 分别识别；已认证 owner 的同源环回管理页按宿主真实运行环境解除旧 Android UA 只读展示限制，未知 Linux/远程访问不因 UA 或请求头解除限制。手机宿主新配置默认 DSH 远程视觉，已明确选择不变；Go 专用 apt/Chromium/运行时仍独立。rc.1/rc.5 的旧 admit 与 Alpha Peer 路由沿用原鉴权，不增加本机信任或替代认证；真实 Mobile App/内核组合、原生 Android 依赖安装和 rc.5 桌面 401 尚待验证。宿主可选模型与附件服务访问补齐注入异常保护，生产临时视觉附件及完整 Headless 退役仍待实施。无新增 Life 行为规则、读取预算或外发权限；releaseReady:false。
+- dev.13 DSHA 本机适配（2026-12-07）：维护者实测 2.8.5 + 0.2.2-rc.5 未复现 Issue #20 的配置读取 401（不代表所有环境已恢复）；DSHA dev.13 实机 owner/同源/意图均通过且 linux/arm64 环回请求仍为查看模式。以 DSHA v0.2.2 RuntimeLauncher 官方源码的 DSHA_MANAGED_PACKAGE_PROOFS_SHA256 进程标识识别 ARM64 Linux 宿主；仅复用原 owner、同源、环回页标记，未改变路由鉴权、平台保护或权限。DSHA 继承手机远程视觉默认，显式配置保留；原生设置页从现有 status settings 视图读取运行模式，DSHA 使用通用工作台操作指引，未知客户端显示中性指引，仅已识别 Go 本机显示 Go 专图。DSHA apt/Chromium/Python/llama.cpp 仍需专项验证，不假定 Go 的运行时安装可移植；源码接口夹具及真实 Chromium 离线测试通过，待 DSHA 实机确认。releaseReady:false。
+
+
+- dev.14 阶段交付：DSHA 直接使用原生设置页打开管理中心按钮，取消冗余指引；在已识别 DSHA ARM64 Ubuntu root 环境复用既有受控 FFmpeg apt 安装及真实解码验收，不改软件源。DSHA Python、Chromium、llama.cpp 仍待专项适配和真机验收。

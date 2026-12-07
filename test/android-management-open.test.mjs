@@ -279,6 +279,58 @@ test('production prefix requires owner for HTML, JS, reads and writes on both co
       assert.equal((await call('manage?inside=1',{principal:{kind:'device'}},'GET',undefined,'127.0.0.1')).status,403)
       assert.equal((await call('manage?inside=1',owner,'GET',{host:'127.0.0.1:3080',origin:'https://evil.example'},'127.0.0.1')).status,403)
     }finally{if(previousRoot===undefined)delete process.env.DSH_GO_RUNTIME_ROOT;else process.env.DSH_GO_RUNTIME_ROOT=previousRoot}
+    // Same production handler, Android-native process.platform simulated.
+    // Real authentication is still the existing rc / alpha contract fixture.
+    const platformDescriptor=Object.getOwnPropertyDescriptor(process,'platform')
+    const originalRoot=process.env.DSH_GO_RUNTIME_ROOT
+    try{
+      Object.defineProperty(process,'platform',{...platformDescriptor,value:'android'})
+      delete process.env.DSH_GO_RUNTIME_ROOT
+      for(const contract of ['legacy','peer']){
+        admission={peer:owner}
+        const admitted=contract==='legacy'?undefined:owner
+        const mobile=await call('manage?inside=1',admitted,'GET',undefined,'127.0.0.1')
+        assert.equal(mobile.status,200);assert.match(mobile.body,/data-android-local-management="1"/);assert.doesNotMatch(mobile.body,/data-go-local-management="1"/)
+        const receipt=JSON.parse((await call('runtime-management-access',admitted,'GET',undefined,'::1')).body)
+        assert.equal(receipt.engineMode,'android-local-engine');assert.equal(receipt.ownerVerified,true)
+        assert.doesNotMatch((await call('manage',admitted,'GET',undefined,'192.0.2.5')).body,/data-android-local-management="1"/)
+        assert.equal((await call('config',admitted,'POST',undefined,'127.0.0.1')).status,200)
+        assert.equal((await call('manage',admitted,'GET',{host:'localhost',origin:'https://evil.example'},'127.0.0.1')).status,403)
+        admission={rejection:401}
+        assert.equal((await call('manage',undefined,'GET',undefined,'127.0.0.1')).status,401)
+        assert.equal((await call('manage',{principal:{kind:'device'}},'GET',undefined,'127.0.0.1')).status,403)
+      }
+    }finally{Object.defineProperty(process,'platform',platformDescriptor);if(originalRoot===undefined)delete process.env.DSH_GO_RUNTIME_ROOT;else process.env.DSH_GO_RUNTIME_ROOT=originalRoot}
+    const archDescriptor=Object.getOwnPropertyDescriptor(process,'arch')
+    const oldProof=process.env.DSHA_MANAGED_PACKAGE_PROOFS_SHA256
+    try{
+      Object.defineProperty(process,'platform',{...platformDescriptor,value:'linux'})
+      Object.defineProperty(process,'arch',{...archDescriptor,value:'arm64'})
+      delete process.env.DSH_GO_RUNTIME_ROOT
+      delete process.env.DSHA_MANAGED_PACKAGE_PROOFS_SHA256
+      admission={peer:owner}
+      assert.doesNotMatch((await call('manage',owner,'GET',{host:'localhost','x-dsha-managed-package-proofs-sha256':'a'.repeat(64)},'127.0.0.1')).body,/data-dsha-local-management/)
+      process.env.DSHA_MANAGED_PACKAGE_PROOFS_SHA256='a'.repeat(64)
+      for(const contract of ['legacy','peer']){
+        admission={peer:owner}
+        const admitted=contract==='legacy'?undefined:owner
+        const page=await call('manage?inside=1',admitted,'GET',undefined,'127.0.0.1')
+        assert.equal(page.status,200);assert.match(page.body,/data-dsha-local-management="1"/);assert.doesNotMatch(page.body,/data-go-local-management="1"/)
+        const receipt=JSON.parse((await call('runtime-management-access',admitted,'GET',undefined,'::1')).body)
+        assert.equal(receipt.engineMode,'dsha-local-engine')
+        assert.equal(JSON.parse((await call('status?view=settings',admitted,'GET',undefined,'::1')).body).managementEngineMode,'dsha-local-engine')
+        assert.doesNotMatch((await call('manage',admitted,'GET',undefined,'192.0.2.5')).body,/data-dsha-local-management/)
+        assert.equal((await call('config',admitted,'POST',undefined,'127.0.0.1')).status,200)
+        assert.equal((await call('manage',admitted,'GET',{host:'localhost',origin:'https://evil.example'},'127.0.0.1')).status,403)
+        admission={rejection:401}
+        assert.equal((await call('manage',undefined,'GET',undefined,'127.0.0.1')).status,401)
+        assert.equal((await call('manage',{principal:{kind:'device'}},'GET',undefined,'127.0.0.1')).status,403)
+      }
+    }finally{
+      Object.defineProperty(process,'platform',platformDescriptor);Object.defineProperty(process,'arch',archDescriptor)
+      if(originalRoot===undefined)delete process.env.DSH_GO_RUNTIME_ROOT;else process.env.DSH_GO_RUNTIME_ROOT=originalRoot
+      if(oldProof===undefined)delete process.env.DSHA_MANAGED_PACKAGE_PROOFS_SHA256;else process.env.DSHA_MANAGED_PACKAGE_PROOFS_SHA256=oldProof
+    }
     admission={peer:owner}
     assert.equal((await call('manage')).status,200)
     assert.equal(forcedWeb,false)
