@@ -137,7 +137,7 @@ import {readLifePlannerDiagnostics} from './lib/life-planner-status.mjs'
 import { projectLifeIntegrationStatus,projectLifeWorldEvidence } from './lib/life-system-integration.mjs'
 import { createLifeAgentEvents } from './lib/life-agent-events.mjs'
 import {summarizeHomeFeedResult,openLifeHomeEpisode} from './lib/life-home-feed-evidence.mjs'
-import {consumeVideoFunnel,videoFunnelReport} from './lib/video-round-funnel.mjs'
+import {consumeVideoFunnel,videoFunnelReport,readEpisodeVideoReport} from './lib/video-round-funnel.mjs'
 import {quickMemoryState,quickSocialState,recommendFirstLifeSetup,quickMemoryPlan,quickSocialPlan} from './lib/quick-setup-options.mjs'
 import { createSocialDecisionOwnership } from './lib/social-decision-ownership.mjs'
 import { createSocialHandoffFence } from './lib/social-handoff-fence.mjs'
@@ -13765,11 +13765,17 @@ logger:{warn:m=>log('社交意图：'+m)}
     // 「看今天的报告」：把报告的文本读出来给设置页显示（浏览器不能直接开本地文件 ✗）
     if (req.method === 'GET' && path === '/api/bili-duty/report') {
       const day = String(url.searchParams.get('day') || dayKey()).replace(/[^0-9-]/g, '') || dayKey()
+      // Keep the historic file contract intact. The Episode report is a
+      // separate read-only projection; never feed it into legacy report parsers.
+      const episodeReport=readEpisodeVideoReport({day,reportLevel:cfg.reportLevel,
+        getAccountTag:trustedLifeAccountTag,getAccountGeneration:()=>accountBinding.generation(),
+        readEvidence:()=>readLifeDiagnostic('视频探索报告',()=>lifeOpportunities.timelineEvidence({days:90,limit:300,day}),null)})
+      if(url.searchParams.get('episodeOnly')==='1')return sendJson(res,200,{ok:true,day,episodeReport},{'cache-control':'no-store'})
       const file = join(outDir, day + '.md')
       let text = ''
       let exists = false
       try { exists = existsSync(file); if (exists) text = readFileSync(file, 'utf8').slice(0, 200000) } catch { /* 读不到就给空 */ }
-      return sendJson(res, 200, { ok: true, day, exists, file, text })
+      return sendJson(res, 200, { ok: true, day, exists, file, text, episodeReport })
     }
 
     // 「打开文件夹」：浏览器开不了本地目录 ⇒ 让宿主去开（只认 out / home 两个，别的不受理）

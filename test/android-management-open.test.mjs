@@ -428,6 +428,8 @@ test('fresh and established Desktop users render the same full native settings, 
     assert.equal(typeof panel,'function');const tree=panel(),nodes=all(tree),text=JSON.stringify(tree)
     if(!st){assert.equal(tree.props.role,'status');assert.match(text,/正在读取设置/);assert.doesNotMatch(text,/浏览器授权与故障恢复|在独立浏览器中打开管理中心/);continue}
     const auth=nodes.findIndex(n=>n.props?.['aria-label']==='管理中心浏览器授权')
+    const authTree=nodes[auth];const guide=authTree?.children.find(n=>n?.props&&Object.hasOwn(n.props,'data-bd-next-browser-guide'));
+    assert.ok(guide,'NEXT prerequisite must be visible before opening management');assert.notEqual(guide.props.hidden,true);assert.match(JSON.stringify(guide),/设置 → 桌面设置 → 浏览器访问/);assert.match(JSON.stringify(guide),/开启本机浏览器访问/);assert.match(JSON.stringify(guide),/NEXT 无需八位配对码/);
     assert.ok(auth>=0);assert.doesNotMatch(text,/在自己的浏览器中打开管理中心|通常无需手动登录/);assert.doesNotMatch(text,/当前 DSH 主人身份/);assert.match(text,/浏览器也能访问完整的 DSH 功能/);assert.match(text,/浏览器授权与故障恢复/);assert.ok(nodes.some(n=>n.props?.['aria-expanded']===false));assert.match(text,/打开 DSH 官方登录页/);assert.match(text,/八位浏览器配对码/);assert.match(text,/重新打开管理中心/);assert.doesNotMatch(text,/在 DSH 内打开管理中心/);assert.match(text,/不用另一台设备/);assert.doesNotMatch(text,/欢迎来到大肥鱼 · 首次配置/)
     if(st){const master=nodes.findIndex(n=>n.props?.label==='🐳 大肥鱼总开关');assert.ok(master>auth);assert.match(text,/账号与运行环境/);if(!st.onboarding.welcomeCompleted)assert.match(text,/首次使用：点击打开管理中心/)}
   }
@@ -696,16 +698,18 @@ test('host capability and official launch only accept trusted root token; NEXT w
  const ctx={webServer:{getOrigin:()=>origin},connection:{requestRejection(){},authenticatedUrl(base){assert.equal(base,origin+'/');return raw}}}
  const spawn=(name,args,options)=>{calls.push({name,args,options});const child=new EventEmitter();child.stdin=new EventEmitter();child.stdin.end=value=>{calls.at(-1).stdin=value};child.unref=()=>{};queueMicrotask(()=>{child.emit('spawn');child.emit('exit',0)});return child}
  assert.equal(managementBrowserAuthMode(ctx),'host-launch');assert.equal(managementBrowserAuthMode({...ctx,get:k=>k==='desktopPermissions'?{}:null}),'desktop-settings');assert.equal(managementBrowserAuthMode({}),'pairing-or-direct')
- for(const status of [200,401,403,500])assert.equal(await managementPublicGuideAccess(origin+'/api/bili-duty/browser',async(url,options)=>{assert.equal(options.credentials,'omit');assert.equal(options.redirect,'manual');return {status,ok:status===200}}),status===200?'reachable':status===500?'unknown':'blocked')
+ for(const status of [200,401,403,500])assert.equal(await managementPublicGuideAccess(origin+'/api/bili-duty/browser',async(url,options)=>{assert.equal(options.credentials,'omit');assert.equal(options.redirect,'manual');return {status,ok:status===200}}),status===200?'reachable':status===401?'needs-login':status===403?'blocked':'unknown')
  assert.equal(await launchManagementHostLogin(ctx,{spawn,platform:'win32'}),true);assert.equal(calls[0].name,'powershell.exe');assert.equal(calls[0].stdin,raw);assert.doesNotMatch(JSON.stringify(calls[0].args),/synthetic-launch-secret/);assert.equal(calls[0].options.shell,false)
  assert.equal(await launchManagementHostLogin(ctx,{spawn,platform:'darwin',singleTab:true,probeId:launchId,tab:'firststart',anchor:'fs-deps-card'}),true);assert.match(calls[1].args[0],/#dafeiyu-manage=1&probe=.*&tab=firststart&anchor=fs-deps-card/)
  for(const bad of ['https://evil.example/?token='+secret,origin+'/api/bili-duty/manage?token='+secret,origin+'/?token='+secret+'&next=/',origin+'/?token=',origin+'/?token='+secret+'#bad']){raw=bad;assert.equal(await launchManagementHostLogin(ctx,{spawn,platform:'linux'}),false)}
  const next={...ctx,get:()=>({})};raw=origin+'/?token='+secret
- for(const status of [401,403,500])assert.equal(await launchManagementHostLogin(next,{spawn,fetchImpl:async()=>({status,ok:false})}),false)
+ for(const status of [403,500])assert.equal(await launchManagementHostLogin(next,{spawn,fetchImpl:async()=>({status,ok:false})}),false)
  assert.equal(calls.length,2)
  assert.equal(await launchManagementHostLogin(next,{spawn,platform:'win32',fetchImpl:async()=>({status:200,ok:true})}),true)
  assert.equal(calls[2].stdin,raw);assert.doesNotMatch(JSON.stringify(calls[2].args),/synthetic-launch-secret/)
  assert.equal(await launchManagementHostLogin(next,{spawn,fetchImpl:async()=>({status:403,ok:false})}),false);assert.equal(calls.length,3)
+ assert.equal(await launchManagementHostLogin(next,{spawn,platform:'win32',fetchImpl:async()=>({status:401,ok:false})}),true)
+ assert.equal(calls[3].stdin,raw)
 })
 
 
@@ -722,11 +726,18 @@ test('actual plugin owner route distinguishes NEXT outer gate without issuing a 
   const retry=await call(owner,intent,{...body,browserProbe:false});assert.equal(retry.result.browserAccess,'unknown');assert.equal(calls,2);assert.doesNotMatch(JSON.stringify([blocked,refused,retry]),/synthetic-secret/)
   gate=200;ctx.connection.authenticatedUrl=()=>{authCalls++;return 'https://evil.example/?token=synthetic-secret'}
   const enabled=await call(owner,intent,{...body,hostLogin:true});assert.deepEqual(enabled.result,{ok:false,authMode:'desktop-settings',submitted:false});assert.equal(authCalls,1);assert.equal(calls,3);assert.doesNotMatch(JSON.stringify(enabled),/synthetic-secret/)
+  gate=401
+  const requiresLogin=await call(owner,intent,body);assert.equal(requiresLogin.result.browserAccess,'needs-login');assert.equal(authCalls,1)
+  // A 401 permits the official exchange attempt, but a malformed URL is
+  // still rejected before any OS browser launch or credential disclosure.
+  const outer401=await call(owner,intent,{...body,hostLogin:true});assert.deepEqual(outer401.result,{ok:false,authMode:'desktop-settings',submitted:false});assert.equal(authCalls,2);assert.doesNotMatch(JSON.stringify(outer401),/synthetic-secret/)
+  gate=403
+  const deniedAgain=await call(owner,intent,{...body,hostLogin:true});assert.equal(deniedAgain.result.submitted,false);assert.equal(authCalls,2)
   // Same legacy service but no NEXT capability: reject malformed launch URL
   // before spawning a browser, and do not include the returned credential.
   ctx.get=k=>k==='dshHomePath'?(...p)=>join(home,...p):undefined
   ctx.connection.authenticatedUrl=()=>{authCalls++;return 'https://evil.example/?token=synthetic-secret'}
-  const legacy=await call(owner,intent,{...body,hostLogin:true});assert.deepEqual(legacy.result,{ok:false,authMode:'host-launch',submitted:false});assert.equal(authCalls,2);assert.doesNotMatch(JSON.stringify(legacy),/synthetic-secret/)
+  const legacy=await call(owner,intent,{...body,hostLogin:true});assert.deepEqual(legacy.result,{ok:false,authMode:'host-launch',submitted:false});assert.equal(authCalls,3);assert.doesNotMatch(JSON.stringify(legacy),/synthetic-secret/)
  }finally{for(const d of disposers)d();await new Promise(resolve=>server.close(resolve));rmSync(home,{recursive:true,force:true})}
 })
 
@@ -737,4 +748,73 @@ test('actual plugin owner route distinguishes NEXT outer gate without issuing a 
   const app=browser({protocol:'dsh-app:',fetchImpl:path=>{assert.equal(path,'/api/bili-duty/manage?tab=models');return {ok:true,headers:{get:n=>n==='content-type'?'text/html':'1'}}},postImpl:(_,b)=>b.hostLogin?{ok:true,submitted:true}:b.probeId?{ok:true,state:++polls===1?first:'ready'}:{ok:true,openIn:'external-browser',path:'/api/bili-duty/manage?tab=models',url:origin+'/api/bili-duty/browser?tab=models',authMode:'desktop-settings',browserAccess:'reachable',probeId:launchId,singleTab:true}})
   await app.openManage('models');assert.equal(app.posts.filter(p=>p[1].hostLogin).length,first==='needs-login'?1:0);assert.equal(app.requests.length,1);assert.equal(app.navigated.length,1);assert.match(app.results.at(-1),/已打开大肥鱼管理中心/)
  }
+})
+
+
+test('NEXT and rc.5 outer 401 start official root exchange once before opening any anonymous guide',async()=>{
+ const origin='http://127.0.0.1:4498'
+ for(const authMode of ['desktop-settings','host-launch'])for(const singleTab of [true,false]){
+  let polls=0;const events=[]
+  const app=browser({protocol:'dsh-app:',fetchImpl:path=>{assert.equal(path,'/api/bili-duty/manage?tab=models');return {ok:true,headers:{get:n=>n==='content-type'?'text/html':'1'}}},postImpl:(_,b)=>{
+   if(b.hostLogin){events.push('root');assert.equal(app.navigated.length,0);return {ok:true,submitted:true}}
+   if(b.probeId){events.push('poll');return {ok:true,state:++polls===1?'needs-login':'ready'}}
+   return {ok:true,openIn:'external-browser',path:'/api/bili-duty/manage?tab=models',url:origin+'/api/bili-duty/browser?tab=models',authMode,browserAccess:'needs-login',probeId:launchId,singleTab}
+  }})
+  await app.openManage('models');assert.deepEqual(events,['root','poll','poll']);assert.equal(app.requests.length,1)
+  assert.deepEqual(app.navigated,singleTab?[]:[origin+'/api/bili-duty/browser?tab=models&probe='+launchId+'&hold=single']);assert.equal(app.results.at(-1),'已打开大肥鱼管理中心。')
+ }
+})
+test('NEXT root exchange failure or missing confirmation does not claim an open manager or request another token',async()=>{
+ const origin='http://127.0.0.1:4498'
+ for(const submitted of [false,true]){
+  const app=browser({protocol:'dsh-app:',fetchImpl:()=>({ok:true,headers:{get:n=>n==='content-type'?'text/html':'1'}}),postImpl:(_,b)=>b.hostLogin?{ok:submitted,submitted}:b.probeId?{ok:true,state:'unavailable'}:{ok:true,openIn:'external-browser',path:'/api/bili-duty/manage',url:origin+'/api/bili-duty/browser',authMode:'desktop-settings',browserAccess:'needs-login',probeId:launchId,singleTab:true}})
+  await app.openManage();assert.equal(app.posts.filter(p=>p[1].hostLogin).length,1);assert.deepEqual(app.navigated,[]);assert.match(app.results.at(-1),/桌面设置 → 浏览器访问/);assert.equal(app.expanded.at(-1),true)
+ }
+})
+test('NEXT explicit official login button uses the existing Host launch route',async()=>{
+ const origin='http://127.0.0.1:4498'
+ for(const submitted of [true,false]){
+  const app=browser({protocol:'dsh-app:',postImpl:(_,b)=>b.hostLogin?{ok:submitted,submitted}:{ok:true,openIn:'external-browser',path:'/api/bili-duty/manage',url:origin+'/api/bili-duty/browser',authMode:'desktop-settings'}})
+  await app.openLogin();assert.equal(app.posts.filter(p=>p[1].hostLogin).length,1);assert.deepEqual(app.navigated,[])
+  if(submitted)assert.match(app.results.at(-1),/已请求宿主打开官方登录链接/);else assert.match(app.errors.at(-1),/浏览器访问是否开启/)
+ }
+})
+
+
+test('NEXT recovery offers the same official login button instead of a settings-only dead end',()=>{
+ const start=source.indexOf('      const browserRecovery='),end=source.indexOf('      const patch =',start)
+ const recover=runInNewContext(source.slice(start,end)+'\nbrowserRecovery',{
+   window:{location:{protocol:'dsh-app:',host:'app'}},h:(tag,props,...children)=>({tag,props,children}),
+   manageOpening:false,manageNotice:'',pairResult:'',manageError:'',browserAuthExpanded:true,
+   browserAuthMode:'desktop-settings',onOpenBrowserLogin:()=>{},setBrowserAuthExpanded(){},onOpenManage(){},manageBrowser:null,st:null
+ })
+ const walk=n=>n&&typeof n==='object'?[n,...(n.children||[]).flatMap(walk)]:[]
+ const btn=walk(recover()).find(n=>n.tag==='button'&&n.children.includes('打开 DSH 官方登录页 ↗'))
+ assert.equal(typeof btn?.props.onClick,'function');assert.equal(btn.props.disabled,false)
+})
+
+// Compare the actual official root launcher, not just the client route name.
+test('rc.5 and enabled NEXT produce identical official root handoff and clean destination',async()=>{
+ const {launchManagementHostLogin,managementBrowserAuthMode,managementIndexHandoffScript}=await import('../lib/management-host-auth.mjs')
+ const {EventEmitter}=await import('node:events'),origin='http://127.0.0.1:4498',token='fixture-shared-root-token'
+ const launch=async(next,status)=>{
+  const events=[],calls=[]
+  const ctx={webServer:{getOrigin:()=>origin},connection:{requestRejection(){},authenticatedUrl(base){events.push('official-root');assert.equal(base,origin+'/');return base+'?token='+token}},...(next?{get:k=>k==='desktopPermissions'?{}:undefined}:{})}
+  const spawn=(name,args,options)=>{const child=new EventEmitter();child.stdin=new EventEmitter();child.stdin.end=url=>calls.push({name,args,options,url});child.unref=()=>{};queueMicrotask(()=>child.emit('exit',0));return child}
+  assert.equal(managementBrowserAuthMode(ctx),next?'desktop-settings':'host-launch')
+  assert.equal(await launchManagementHostLogin(ctx,{spawn,platform:'win32',tab:'firststart',anchor:'fs-deps-card',probeId:launchId,singleTab:true,fetchImpl:async()=>{events.push('outer-gate');return {status,ok:status===200}}}),true)
+  assert.deepEqual(events,next?['outer-gate','official-root']:['official-root']);assert.equal(calls.length,1)
+  return calls[0]
+ }
+ const rc=await launch(false,401)
+ for(const status of [200,401])assert.deepEqual(await launch(true,status),rc)
+ const url=new URL(rc.url);assert.equal(url.origin,origin);assert.equal(url.pathname,'/');assert.equal(url.searchParams.get('token'),token)
+ assert.doesNotMatch(JSON.stringify(rc.args),/fixture-shared-root-token/)
+ assert.equal(new URLSearchParams(url.hash.slice(1)).get('probe'),launchId)
+ // Exercise the actual index transform before and after the synthetic Host exchange.
+ const seen=[];const run=href=>runInNewContext(managementIndexHandoffScript,{URL,URLSearchParams,location:{href,replace:x=>seen.push(x)}})
+ run(url.href);assert.deepEqual(seen,[])
+ url.search='';run(url.href)
+ assert.deepEqual(seen,[origin+'/api/bili-duty/browser?tab=firststart&probe='+launchId+'&hold=single#fs-deps-card'])
+ assert.doesNotMatch(seen[0],/fixture-shared-root-token/)
 })

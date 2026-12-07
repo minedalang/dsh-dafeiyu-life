@@ -11,6 +11,8 @@ import {openLifeHomeEpisode} from '../lib/life-home-feed-evidence.mjs'
 import {createAutonomousPlanner,plannerActionMenu} from '../lib/autonomous-planner.mjs'
 import {discussionAccountTag} from '../lib/video-discussion-diagnostics.mjs'
 import {buildLifeTimeline} from '../lib/life-timeline.mjs'
+import {projectEpisodeVideoReport} from '../lib/video-round-funnel.mjs'
+import {dayKey} from '../lib/state.mjs'
 import {lifeSubagentHandoff} from '../lib/life-subagent-continuity.mjs'
 import {continuationMenu} from '../lib/life-continuation.mjs'
 import {createLifeEpisodeSessions} from '../lib/life-episode-session.mjs'
@@ -74,6 +76,10 @@ test('normal autonomous tick uses original Life decisions for home -> metadata -
  assert.equal(r.store.hasVerifiedVideoVisual(BV,scope),true)
  assert.equal(r.store.hasVerifiedVideoVisual(OTHER,scope),false)
  assert.ok(r.store.timelineEvidence({days:3}).some(x=>x.action==='observe-video'&&x.frameCount===2))
+ const report=projectEpisodeVideoReport(r.store.timelineEvidence({days:3}),{day:dayKey(new Date(T)),now:T})
+ assert.equal(report.state,'available');assert.equal(report.counts.homeSteps,1);assert.equal(report.counts.retainedCandidateVideos,2)
+ assert.equal(report.counts.metadataVideos,1);assert.equal(report.counts.visualVideos,1);assert.equal(report.counts.discussionSteps,0)
+ assert.doesNotMatch(JSON.stringify(report),/BV1abcde|真实核验标题|exitCode|pickedCount/)
  assert.equal(r.episodes.list({includeClosed:true})[0].history.some(x=>x.action==='browse_home'),true)
  assert.match(result.continuation.reason,/^fish-chose-rest/)
  assert.deepEqual(r.episodes.publicVideoState(BV)?.history.map(x=>x.action),['observe_video'])
@@ -239,7 +245,50 @@ test('the next native Life decision receives canonical read and visual feedback 
  const next=rig(dir,{native:true,now,primaryChoice:()=>({action:'skip'})}),result=await next.planner.tick()
  assert.equal(result.result,'voluntary-rest');assert.equal(next.modelCalls,1);assert.deepEqual(next.calls,[])
  assert.match(next.prompts[0],/"recentVideoRoundFeedback":\[\]/)
- assert.match(next.prompts[0],/"recentVideoEpisodeFeedback":\[\{"ageMinutes":30,"homeDiscoverySteps":1,"publicSearchSteps":0,"metadataSteps":1,"creatorSteps":0,"discussionSteps":0,"visualObservationSteps":1,"proof":"canonical-episode-steps-not-tool-totals-or-full-viewing"/)
+ assert.match(next.prompts[0],/"recentVideoEpisodeFeedback":\[\{"ageMinutes":30,"homeDiscoverySteps":1,"legacyHomeSelectionSteps":0,"unknownHomeSteps":0,"publicSearchSteps":0,"metadataSteps":1,"creatorSteps":0,"discussionSteps":0,"visualObservationSteps":1,"proof":"canonical-episode-steps-not-tool-totals-or-full-viewing"/)
  assert.doesNotMatch(next.prompts[0],/"action":"review_video_feedback"/)
  assert.equal(next.events.status().recentVideoRounds.length,0)
 }))
+
+// At full capacity the chapter transaction must not evict its own parent.
+test('full ledger preserves the completed parent receipt and transfers context into its optional chapter',()=>temp(async dir=>{
+ let seed,time=T;const now=()=>time
+ const r=rig(dir,{native:true,now,primaryChoice:()=>({action:'inspect_exploration',id:seed.id,bvid:seed.videos[3].bvid,reason:'继续了解公开主题'})})
+ seed=boundarySeed(r.store)
+ const sessions=createLifeEpisodeSessions({stateDir:dir,getAccountTag:()=>scope,now})
+ assert.equal(sessions.append({episodeId:seed.id,type:'decision',action:'inspect_exploration',reason:'原探索兴趣仍然保留'}).ok,true)
+ // Fill the existing 20-row ledger with real public receipts and voluntary stops.
+ for(let i=1;i<20;i++){
+  const extra=r.store.beginHomeDiscovery(i.toString(16).padStart(24,'0'),candidates,scope)
+  assert.equal(extra.ok,true);assert.equal(r.store.abandonExploration(extra.id,'暂时休息',scope).ok,true)
+ }
+ assert.equal(r.store.intentions({includeClosed:true,limit:20}).length,20)
+ const result=await r.planner.tick();assert.equal(result.result,'verified-metadata',JSON.stringify(result))
+ const rows=r.store.intentions({includeClosed:true,limit:20}),parent=rows.find(x=>x.id===seed.id)
+ assert.equal(rows.length,20);assert.equal(parent?.receipt,'episode-step-limit')
+ const child=rows.find(x=>x.id===parent.carryForwardId);assert.equal(child?.sourceId,parent.id)
+ assert.equal(parent.episodeHistory.at(-1).bvid,seed.videos[3].bvid)
+ assert.equal(r.modelCalls,1);assert.deepEqual(r.calls,['metadata'])
+ assert.equal(sessions.context({episodeId:seed.id}).events.length,0)
+ assert.equal(sessions.context({episodeId:child.id}).events[0].reason,'原探索兴趣仍然保留')
+ // New chapter remains optional; a later model choice can still resume it.
+ time+=20*60_000+1
+ const resumed=rig(dir,{native:true,now,primaryChoice:()=>({action:'resume_episode',id:child.id,reason:'接着了解'}),choices:['stop']})
+ assert.equal((await resumed.planner.tick()).action,'resume_episode');assert.deepEqual(resumed.calls,[])
+ assert.match(resumed.prompts[1],/原探索兴趣仍然保留/)
+}))
+
+ test('top-level author read at the boundary carries only the current author portfolio',()=>temp(async dir=>{
+ let seed;const r=rig(dir,{native:true,primaryChoice:()=>({action:'inspect_creator_space',id:seed.id,reason:'继续了解第二位作者'})})
+ seed=r.store.beginHomeDiscovery(READ,candidates,scope)
+ assert.equal(r.store.completeExploration(seed.id,BV,{ok:true,bvid:BV,title:'第一位作者视频'},scope).ok,true)
+ assert.equal(r.store.inspectCreatorSpace(seed.id,{ok:true,bvid:BV,creatorUid:'222',accountUid:cred.dedeuserid,videos:[{bvid:'BV1abcde1258',title:'第一位作者作品'}]},scope).ok,true)
+ assert.equal(r.store.completeExploration(seed.id,OTHER,{ok:true,bvid:OTHER,title:'第二位作者视频'},scope).ok,true)
+ const result=await r.planner.tick();assert.equal(result.result,'verified-creator-videos');assert.equal(r.modelCalls,1)
+ const parent=r.store.intentions({includeClosed:true,limit:20}).find(x=>x.id===seed.id)
+ const sessions=createLifeEpisodeSessions({stateDir:dir,getAccountTag:()=>scope,now:()=>T})
+ assert.ok(parent.carryForwardId)
+ const evidence=sessions.context({episodeId:parent.carryForwardId}).events.at(-1).evidence
+ assert.deepEqual(evidence.videos.map(x=>x.bvid),['BV1abcde1259'])
+ assert.equal(evidence.bvid,OTHER)
+ }))
