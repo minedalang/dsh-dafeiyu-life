@@ -375,6 +375,18 @@ def tool():
             # account-scoped ledgers remain authoritative after Life approval.
             result = None
             try:
+                # A native Episode ticket is the same final Life decision as
+                # the old Headless comment review. Close its pending review
+                # before any platform operation, not after a successful send.
+                # A crash/timeout must not reopen the old recovery candidate.
+                if (fn.__name__ == 'bili_reply' and not approval.get('host') and
+                        os.environ.get('BILI_LIFE_PREAPPROVED_TICKET')):
+                    try:
+                        _settle_native_comment_review(values['bvid'])
+                    except Exception:
+                        result = json.dumps({'ok': False, 'blocked': True,
+                            'error': '评论意愿账本不可用，未发送'}, ensure_ascii=False)
+                        return result
                 result = await fn(*args, **kwargs)
                 return result
             finally:
@@ -2576,20 +2588,43 @@ def _set_comment_review_state(bv: str, state: str) -> bool:
     finally: con.close()
 
 
+def _settle_native_comment_review(bv: str):
+    """Project an already authorized Episode decision into the old ledger.
+
+    Only called after the bridge consumed the current exact comment ticket.
+    Update an existing pending row only; never create a recovery obligation,
+    rewrite a terminal decision, or assert a platform receipt. The native
+    runner's account-bound get_cred also guards this local write.
+    """
+    account = _current_account_uid()
+    con = _action_conn()
+    try:
+        with con:
+            con.execute("""UPDATE video_comment_reviews SET state='approved',updated_at_ms=?
+                WHERE account=? AND bvid=? AND state='pending'""",
+                (int(datetime.now().timestamp()*1000),account,bv))
+    finally:
+        con.close()
+
+
 def _comment_review_recovery_eligible(bv: str) -> bool:
-    if _comment_review_state(bv) != 'pending' or _owned_comment_exists(bv): return False
     account = _current_account_uid()
     db = _DUTY_HOME / _ACTION_DB_NAME
     if db.is_symlink() or not db.is_file(): return False
     try:
         con = sqlite3.connect(db.as_uri()+'?mode=ro',uri=True,timeout=3)
         try:
-            row = con.execute('''SELECT recorded_at_ms FROM selected_videos
-                WHERE account=? AND bvid=? AND status='挑中' ''',(account,bv)).fetchone()
+            # One account-bound snapshot of all three existing facts. In
+            # particular, an unreadable receipt table is not proof of no send.
+            row = con.execute('''SELECT s.recorded_at_ms FROM selected_videos s
+                JOIN video_comment_reviews r ON r.account=s.account AND r.bvid=s.bvid
+                WHERE s.account=? AND s.bvid=? AND s.status='挑中' AND r.state='pending'
+                AND NOT EXISTS (SELECT 1 FROM comment_receipts c
+                    WHERE c.account=s.account AND c.bvid=s.bvid)''',(account,bv)).fetchone()
             now = int(datetime.now().timestamp()*1000)
             return bool(row and row[0] and 0 <= now-int(row[0]) <= 24*60*60*1000)
         finally: con.close()
-    except sqlite3.Error: return False
+    except (OSError, sqlite3.Error): return False
 
 def _selected_for_reaction(bv: str) -> bool:
     return _selected_owned(bv)

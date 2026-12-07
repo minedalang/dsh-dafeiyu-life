@@ -5,6 +5,9 @@ import inspect
 import json
 import os
 import re
+import sqlite3
+import tempfile
+from datetime import datetime
 import unittest
 from functools import wraps
 from pathlib import Path
@@ -13,7 +16,9 @@ from unittest.mock import patch
 
 SRC = Path(__file__).resolve().parents[1] / 'vendor' / 'bilibili-mcp' / 'mcp_server.py'
 TOP = ast.parse(SRC.read_text(encoding='utf-8'))
-NAMES = {'tool', '_life_video_authorize', '_life_video_result'}
+NAMES = {'tool', '_life_video_authorize', '_life_video_result', '_settle_native_comment_review',
+         '_action_conn', '_current_account_uid', '_record_owned_selection', '_set_comment_review_state',
+         '_comment_review_state', '_comment_review_recovery_eligible', '_owned_comment_exists'}
 FUNCTIONS = []
 for node in TOP.body:
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in NAMES:
@@ -25,10 +30,13 @@ CODE = compile(ast.fix_missing_locations(ast.Module(body=FUNCTIONS, type_ignores
 
 class ToolWrapperTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix='life-native-review-')
+        self.addCleanup(self.temp.cleanup)
+        self.account = '23456'
         self.calls = []
         self.reports = []
         self.gateway_result = {'ok': True, 'grant': 'one-time'}
-        fake_cred = lambda: SimpleNamespace(dedeuserid='23456')
+        fake_cred = lambda: SimpleNamespace(dedeuserid=self.account)
         self.ns = dict(asyncio=asyncio, json=json, os=os, re=re, wraps=wraps, inspect=inspect,
                        _ALLOWED=set(),
                        _LIFE_VIDEO_WRITES={'bili_video_like', 'bili_video_collect',
@@ -36,7 +44,8 @@ class ToolWrapperTest(unittest.IsolatedAsyncioTestCase):
                            'bili_favorite_folder_delete', 'bili_reply'},
                        mcp=SimpleNamespace(tool=lambda: lambda func: func),
                        _guard=lambda name: '',
-                       get_cred=fake_cred)
+                       get_cred=fake_cred, sqlite3=sqlite3, datetime=datetime,
+                       _DUTY_HOME=Path(self.temp.name), _ACTION_DB_NAME='video-actions.sqlite3')
         async def fake_request(route, payload):
             self.calls.append((route, payload))
             if route == '/life-action-result':
@@ -120,6 +129,71 @@ class ToolWrapperTest(unittest.IsolatedAsyncioTestCase):
             result = json.loads(await fn('BV1abcde1234', '想说一句'))
         self.assertTrue(result['blocked'])
         self.assertEqual(called, [])
+
+
+    def seed_pending(self, bv='BV1abcde1234'):
+        self.assertTrue(self.ns['_record_owned_selection'](bv))
+        self.assertTrue(self.ns['_set_comment_review_state'](bv, 'pending'))
+        self.assertTrue(self.ns['_comment_review_recovery_eligible'](bv))
+
+    async def test_native_ticket_closes_pending_before_send_even_if_outcome_unknown(self):
+        bv='BV1abcde1234'
+        self.seed_pending(bv)
+        self.account='34567'
+        self.seed_pending(bv)
+        self.account='23456'
+        seen=[]
+        async def bili_reply(bvid, text, rpid=0, root=0):
+            seen.append(self.ns['_comment_review_state'](bvid))
+            raise TimeoutError('simulated unknown platform result')
+        fn=self.ns['tool']()(bili_reply)
+        with patch.dict(os.environ, {'BILI_JS_MCP_ADAPTER':'0','BILI_LIFE_PREAPPROVED_TICKET':'fixture-ticket'}):
+            with self.assertRaises(TimeoutError):
+                await fn(bv,'本次独立选择的评论')
+        self.assertEqual(seen,['approved'])
+        self.assertFalse(self.ns['_comment_review_recovery_eligible'](bv))
+        self.assertFalse(self.ns['_owned_comment_exists'](bv))
+        self.assertFalse(self.reports[0]['ok'])
+        self.assertEqual(self.calls[0][1]['intentTicket'],'fixture-ticket')
+        self.account='34567'
+        self.assertTrue(self.ns['_comment_review_recovery_eligible'](bv))
+
+    async def test_native_ticket_denial_or_ledger_failure_never_sends(self):
+        bv='BV1abcde1234'
+        self.seed_pending(bv)
+        called=[]
+        async def bili_reply(bvid,text,rpid=0,root=0):
+            called.append(bvid)
+            return json.dumps({'success':True})
+        fn=self.ns['tool']()(bili_reply)
+        with patch.dict(os.environ,{'BILI_JS_MCP_ADAPTER':'0','BILI_LIFE_PREAPPROVED_TICKET':'fixture-ticket'}):
+            self.gateway_result={'ok':False,'reason':'invalid-ticket'}
+            self.assertTrue(json.loads(await fn(bv,'评论'))['blocked'])
+            self.assertTrue(self.ns['_comment_review_recovery_eligible'](bv))
+            self.gateway_result={'ok':True,'grant':'one-time'}
+            def locked():raise sqlite3.OperationalError('database is locked')
+            self.ns['_action_conn']=locked
+            self.assertTrue(json.loads(await fn(bv,'评论'))['blocked'])
+        self.assertEqual(called,[])
+        self.assertFalse(self.reports[-1]['ok'])
+        self.assertTrue(self.ns['_comment_review_recovery_eligible'](bv))
+
+    async def test_native_projection_preserves_terminal_and_missing_review_rows(self):
+        bv='BV1abcde1234'
+        for i,state in enumerate(['passed','approved','uncertain','verified']):
+            self.account=str(10000+i)
+            self.seed_pending(bv)
+            self.assertTrue(self.ns['_set_comment_review_state'](bv,state))
+            async def bili_reply(bvid,text,rpid=0,root=0):
+                return json.dumps({'success':False})
+            fn=self.ns['tool']()(bili_reply)
+            with patch.dict(os.environ,{'BILI_JS_MCP_ADAPTER':'0','BILI_LIFE_PREAPPROVED_TICKET':'fixture-ticket'}):
+                await fn(bv,'评论')
+            self.assertEqual(self.ns['_comment_review_state'](bv),state)
+        self.account='99999'
+        with patch.dict(os.environ,{'BILI_JS_MCP_ADAPTER':'0','BILI_LIFE_PREAPPROVED_TICKET':'fixture-ticket'}):
+            await fn(bv,'评论')
+        self.assertEqual(self.ns['_comment_review_state'](bv),'')
 
 
 if __name__ == '__main__':

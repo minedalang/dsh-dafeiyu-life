@@ -155,3 +155,35 @@ test('if public portfolio evidence disappears during read, Life records a coolin
  assert.equal(store.list().length,0)
  assert.equal(store.status().opportunities[0].status,'error')
 }))
+
+test('revocable public-person origin survives later chapters and rolling parent eviction',()=>fixture(dir=>{
+ let time=NOW;const now=()=>time,portrait=publicFixture(dir,{now})
+ const store=createLifeOpportunities({stateDir:dir,now,getCredential:()=>a,getPublicPersonEvidence:()=>portrait.publicOpportunitySignals()})
+ const item=store.list()[0],scope=discussionAccountTag(a)
+ const videos=Array.from({length:5},(_,i)=>({bvid:'BV1abcde129'+i,title:'核实投稿 '+i}))
+ const root=store.beginPublicPersonExploration(item.id,{ok:true,personKey:item.personKey,videos},scope).id
+ assert.ok(root)
+ for(const v of videos.slice(0,4))assert.equal(store.completeExploration(root,v.bvid,{ok:true,...v},scope).ok,true)
+ const rows=()=>store.intentions({includeClosed:true,limit:20}),first=rows().find(x=>x.id===rows().find(x=>x.id===root).carryForwardId)
+ assert.ok(first)
+ time+=20*60_000+1
+ const v=videos[4],extra={bvid:'BV1abcde1298',title:'额外公开投稿'}
+ assert.equal(store.completeExploration(first.id,v.bvid,{ok:true,...v},scope).ok,true)
+ assert.equal(store.inspectCreatorSpace(first.id,{ok:true,bvid:v.bvid,creatorUid:'333',accountUid:ACCOUNT,videos:[extra]},scope).ok,true)
+ assert.equal(store.inspectVideoDiscussion(first.id,{ok:true,verified:true,bvid:v.bvid,count:1},scope).ok,true)
+ assert.equal(store.recordVideoVisual(first.id,{ok:true,bvid:v.bvid,depth:'standard',source:'decoded-public-video',frameCount:2},scope).receipt,'episode-step-limit')
+ const second=rows().find(x=>x.id===rows().find(x=>x.id===first.id).carryForwardId)
+ assert.ok(second);assert.equal(second.chapterDepth,2)
+ time+=20*60_000+1
+ // Use the ordinary rolling ledger, not manually edited ancestor records.
+ for(let i=1;i<=20;i++){
+  const other=store.beginHomeDiscovery(i.toString(16).padStart(24,'0'),{ok:true,verified:true,videos:[extra]},scope)
+  assert.equal(other.ok,true);assert.equal(store.abandonExploration(other.id,'暂时休息',scope).ok,true)
+ }
+ assert.ok(!rows().some(x=>x.id===root||x.id===first.id))
+ assert.ok(store.continuations({limit:20}).some(x=>x.id===second.id))
+ portrait.forget(USER)
+ assert.ok(!store.continuations({limit:20}).some(x=>x.id===second.id))
+ assert.equal(store.completeExploration(second.id,extra.bvid,{ok:true,...extra},scope).ok,false)
+ assert.equal(JSON.stringify(store.continuations()).includes(USER),false)
+}))
