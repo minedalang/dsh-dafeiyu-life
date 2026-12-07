@@ -8162,10 +8162,13 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // guard used immediately before work and platform dispatch.
   refreshCfg()
   const receiverBrowserRoot=join(homedir(),'.dafeiyu-browser-runtime')
-  const resolveReceiverBrowser=()=>{try{return findBrowser()}catch{const exe=managedChromium(receiverBrowserRoot);if(exe)return exe;throw Error('browser-not-found')}}
+  const goReceiverSystemInstallAllowed=()=>isGoLocalEngineRuntime()&&process.arch==='arm64'&&process.getuid?.()===0
+  // A root Go runtime cannot launch Chromium with its required sandbox. An
+  // executable on disk (even a previously verified one) is not readiness.
+  const resolveReceiverBrowser=()=>{if(goReceiverSystemInstallAllowed())throw Error('root-sandbox-required');try{return findBrowser()}catch{const exe=managedChromium(receiverBrowserRoot);if(exe)return exe;throw Error('browser-not-found')}}
   let receiverBrowserInstall={phase:'idle',reason:null}
-  const receiverSystemRepairAllowed=()=>isGoLocalEngineRuntime()&&process.arch==='arm64'&&process.getuid?.()===0&&receiverBrowserInstall.phase==='failed'&&((receiverBrowserInstall.reason==='browser-launch-check-failed'&&receiverBrowserInstall.diagnostic==='system-libraries-missing')||receiverBrowserInstall.reason==='browser-system-dependencies-failed')
-  const receiverBrowserStatus=()=>{let available=false;try{resolveReceiverBrowser();available=true}catch{}return {...receiverBrowserInstall,available,supported:chromiumSupported(),mainReady:venvReadyNow(),repairSystemDependenciesAllowed:!available&&receiverSystemRepairAllowed()}}
+  const receiverSystemRepairAllowed=()=>goReceiverSystemInstallAllowed()&&receiverBrowserInstall.phase==='failed'&&((receiverBrowserInstall.reason==='browser-launch-check-failed'&&receiverBrowserInstall.diagnostic==='system-libraries-missing')||receiverBrowserInstall.reason==='browser-system-dependencies-failed')
+  const receiverBrowserStatus=()=>{let available=false;try{resolveReceiverBrowser();available=true}catch{}return {...receiverBrowserInstall,available,rootSandboxBlocked:goReceiverSystemInstallAllowed(),systemDependenciesIncluded:goReceiverSystemInstallAllowed(),supported:chromiumSupported(),mainReady:venvReadyNow(),repairSystemDependenciesAllowed:!available&&receiverSystemRepairAllowed()}}
   browserLoginManagement=createBrowserLoginManagement({resolveBrowser:resolveReceiverBrowser,getAccountTag:trustedLifeAccountTag,readBudget:biliReadBudget,renderQr:url=>renderBrowserLoginQr(venvPython(),url),profileRoot:join(homedir(),'.dafeiyu-browser-receive-profiles'),automaticLoginReceive:true,receiveIntentFile:join(stateDir,'browser-receive-intent.json'),receiveRequested:()=>loadCfg().masterEnabled===true,getAccount:()=>accountBinding.status(),canReceive:()=>{refreshCfg();return cfg.masterEnabled===true&&platformReady()},canStart:()=>sessionIntegration.getCapabilities()?.platform===true&&firstStart.status().completed&&integrationAvailable()&&!disasterPending()&&!blocksBrowserReceive(dmCapabilityRestriction())&&!biliReadBudget.status().blocked})
   instanceShutdown.register('browser-login-management',()=>browserLoginManagement.shutdown())
   const semanticAssetTimer=setInterval(()=>{try{refreshCfg();browserLoginManagement.maintain()}catch{}},4000)
@@ -9157,6 +9160,13 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       return enabled()&&scope===trustedLifeAccountTag()&&generation===accountBinding.generation()&&uid===String(accountBinding.status().activeUid||'')?
         {...snapshot,accountTag:scope}:null
     },
+    settleLifeCommentRecoveryDismissal:async({scope,generation,bvid,selectedAt,isCurrent})=>{
+      refreshCfg()
+      const account=accountBinding.status(),uid=String(account.activeUid||'')
+      if(!uid||account.blocked||isCurrent()!==true||scope!==trustedLifeAccountTag()||generation!==accountBinding.generation()||
+        cfg.lifeAgentMode!=='active'||cfg.autoComment!==true||!platformReady())return {ok:false}
+      return settleRecoveredCommentReview({home:stateDir,uid,bvid,selectedAt,decision:'pass',python:cfg.pythonPath||'python'})
+    },
     getLifeOpportunities:({recoverySnapshot=null}={})=>[...lifeSharedBiliLinks.list({limit:6}),...lifeOpportunities.list({limit:20,recoverySnapshot})].slice(0,20),
     beginPublicPersonExploration:(...args)=>lifeOpportunities.beginPublicPersonExploration(...args),
     getFriendInitiatives:()=>lifeFriendInitiatives.eligible(),
@@ -10008,7 +10018,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     return {ok:true,started:true}
   }
 
-  const runInstall = () => {
+  const runInstall = ({localOwner=false}={}) => {
     if(instanceWork.isClosed())return {ok:false,error:'大肥鱼正在安全停止'}
     if (installing||['packages','system-dependencies','download','verifying'].includes(receiverBrowserInstall.phase)) return { ok: true, busy: true, log: installLogFile, hint: '正在装，别重复起' }
     installing = true
@@ -10153,7 +10163,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           installOutcome = installedHealthy && venvReadyNow() ? 'ready' : 'failed'
           installFailureHint = installOutcome === 'failed' ? '依赖安装或 Python 写入健康检查失败；请查看本机安装日志' : ''
           if(installOutcome==='failed')restoreIfFailed()
-          else {repairBackup.done=true;try{await prepareReceiverBrowser()}catch{receiverBrowserInstall={phase:'failed',reason:'browser-install-or-check-failed'};appendInstall('实时接收浏览器准备失败；主依赖已通过验证，仍可使用 HTTP。\n')}}
+          else {repairBackup.done=true;installStage('browser-runtime',3);try{await prepareReceiverBrowser({repairSystemDependencies:localOwner&&goReceiverSystemInstallAllowed()})}catch{receiverBrowserInstall={phase:'failed',reason:'browser-install-or-check-failed'};appendInstall('实时接收浏览器准备失败；主依赖已通过验证，仍可使用 HTTP。\n')}}
         }
       } catch (e) {
         rollbackRepair()
@@ -10273,6 +10283,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       installPhase: installing ? 'installing' : venvReadyNow() ? 'ready' : installOutcome === 'failed' ? 'failed' : 'not-ready',
       installFailureHint: !installing && installOutcome==='failed' ? installFailureHint : '',
       installProgress:{...installProgress},
+      browserRuntime:receiverBrowserStatus(),
       // ── 本地转写那一套的状态（设置页要显示进度）──
       asrReady: asrReadyNow(),
       asrRuntimeHealth:(()=>{const r=asrRuntimeHealth();return {ok:r.ok===true,reason:r.reason||'unknown',missingModules:r.missingModules||[]}})(),
@@ -13741,7 +13752,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         String(req.headers['sec-fetch-site']||'').toLowerCase()==='cross-site'||
         !['127.0.0.1','::1','::ffff:127.0.0.1'].includes(ip))
         return sendJson(res,403,{ok:false,error:'仅允许在本机管理中心明确操作 B站主依赖安装'});
-      return sendJson(res, 200, runInstall())
+      return sendJson(res, 200, runInstall({localOwner:true}))
     }
 
     // 装"本地转写"那套（独立环境：faster-whisper + yt-dlp + Whisper 模型）

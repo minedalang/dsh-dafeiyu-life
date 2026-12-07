@@ -247,7 +247,7 @@ flowchart TB
   legacyReview13["旧 pending 候选经 Life 自选核实公开元数据并登记原生 Episode；核验不授予外发"]
   legacyReview13 -.-> planner
 %% @code legacyReview13 | lib/life-opportunities.mjs | const recovery=recoverySnapshot?.accountTag===key?
-  recoveredReviewSettlement13["旧兼容 want/pass 与原生恢复 comment grant：共用原 SQLite 条件结算；先提交再授权"]
+  recoveredReviewSettlement13["旧兼容 want/pass、原生恢复 comment grant / 明确 dismiss：共用原 SQLite 条件结算；先提交再记回执"]
 %% @code recoveredReviewSettlement13 | lib/video-owned-ledger.mjs | export async function settleRecoveredCommentReview
   commentReview -.->|旧兼容 pending 恢复最终决定| recoveredReviewSettlement13
   recoveredReviewSettlement13 -.->|仅意愿结算，外发仍须原门禁| commentOutcome

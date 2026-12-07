@@ -238,7 +238,7 @@ flowchart TB
   opportunityEntry["Life 选中生活契机并核实公开视频 BV／标题"]
   todoVideoEntry["Life 选择 watch_video 只读待办，并核验完成记录与同 BV 真实标题"]
   opportunityEntry -->|普通契机原 LifeOpportunities 意愿，不是发言许可| canonical
-  legacyReview13["原 SQLite 旧 pending 候选：真实资料核验与原生 Episode 同时提交"]
+  legacyReview13["原 SQLite 旧 pending 候选：真实资料核验与原生 Episode 同时提交；明确 dismiss 原子 pass"]
   legacyReview13 -.->|原真实回执，后续仍须原生意愿及原发送保护| canonical
 %% @code legacyReview13 | lib/life-opportunities.mjs | recoveryProof=null
   todoVideoEntry -->|原 LifeOpportunities 意愿，不是发言许可| canonical

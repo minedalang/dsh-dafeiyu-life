@@ -288,3 +288,9 @@ test('production rechecks after a temporary shared protection clears, and master
 test('production refusal remains blocked across host restart while legacy disabled preference no longer gates saved session',async t=>{
  const f=persistentReceive(t);writeFileSync(f.file,JSON.stringify({state:'disabled',key:null}));const m=f.make({automaticLoginReceive:true});m.maintain();await tick();assert.equal(f.run.length,1);f.run[0].onReceiveState(readyReceive());f.run[0].onReceiveState({identity:'unverified',connection:'not-observed',stopReason:'platform-refused'});f.run[0].exit('platform-refused');await tick();assert.equal(f.saved().state,'restricted');await m.shutdown();const next=f.make({automaticLoginReceive:true});next.maintain();await tick();assert.equal(f.run.length,1);assert.equal(next.status().phase,'refused');assert.equal(next.schedulerSource()(receiveScope).dm.mode,'blocked');assert.throws(()=>next.loginQr(),/拒绝/);assert.equal(f.saved().state,'restricted')
 })
+
+
+test('root sandbox launch blocker is reported separately from missing browser; no browser job is started',async t=>{
+ const {opts,run}=setup(t),m=createBrowserLoginManagement({...opts,resolveBrowser:()=>{throw Error('root-sandbox-required')}})
+ t.after(()=>m.shutdown());const status=m.loginQr();assert.equal(status.reason,'root-sandbox-required');assert.equal(status.productionConnected,false);assert.equal(run.length,0)
+})

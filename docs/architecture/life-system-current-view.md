@@ -390,7 +390,7 @@ flowchart TB
   events -.->|仅提示重新查原来源| opportunities
   cues --> selection
   intentions --> selection
-  legacyReview13["旧评论恢复：同账号原 SQLite pending 快照｜自主核验并可选原生续章"]
+  legacyReview13["旧评论恢复：同账号原 SQLite pending 快照｜自主核验、可选续章或明确 dismiss 原子 pass"]
   legacyReview13 --> opportunities
 %% @code legacyReview13 | index.js | readLifeCommentRecovery:async()=>
   opportunities --> selection
@@ -1130,7 +1130,7 @@ flowchart LR
   sourceDiscussion --> cues
   sourceInterest --> opportunities
   sourceDiscussion --> opportunities
-  legacyReview13 -->|异步复核账号与原权限，仅只读候选| opportunities
+  legacyReview13 -->|异步复核账号与原权限；明确 dismiss 复用原 pass| opportunities
 %% @code legacyReview13 | lib/autonomous-planner.mjs | const recoverySnapshot=async()=>
   sourcePerson --> opportunities
   sourceLife --> intentions
@@ -1619,7 +1619,7 @@ flowchart TB
   legacyReview13["旧 pending 候选经 Life 自选核实公开元数据并登记原生 Episode；核验不授予外发"]
   legacyReview13 -.-> planner
 %% @code legacyReview13 | lib/life-opportunities.mjs | const recovery=recoverySnapshot?.accountTag===key?
-  recoveredReviewSettlement13["旧兼容 want/pass 与原生恢复 comment grant：共用原 SQLite 条件结算；先提交再授权"]
+  recoveredReviewSettlement13["旧兼容 want/pass、原生恢复 comment grant / 明确 dismiss：共用原 SQLite 条件结算；先提交再记回执"]
 %% @code recoveredReviewSettlement13 | lib/video-owned-ledger.mjs | export async function settleRecoveredCommentReview
   commentReview -.->|旧兼容 pending 恢复最终决定| recoveredReviewSettlement13
   recoveredReviewSettlement13 -.->|仅意愿结算，外发仍须原门禁| commentOutcome
@@ -2198,7 +2198,7 @@ flowchart TB
   opportunityEntry["Life 选中生活契机并核实公开视频 BV／标题"]
   todoVideoEntry["Life 选择 watch_video 只读待办，并核验完成记录与同 BV 真实标题"]
   opportunityEntry -->|普通契机原 LifeOpportunities 意愿，不是发言许可| canonical
-  legacyReview13["原 SQLite 旧 pending 候选：真实资料核验与原生 Episode 同时提交"]
+  legacyReview13["原 SQLite 旧 pending 候选：真实资料核验与原生 Episode 同时提交；明确 dismiss 原子 pass"]
   legacyReview13 -.->|原真实回执，后续仍须原生意愿及原发送保护| canonical
 %% @code legacyReview13 | lib/life-opportunities.mjs | recoveryProof=null
   todoVideoEntry -->|原 LifeOpportunities 意愿，不是发言许可| canonical

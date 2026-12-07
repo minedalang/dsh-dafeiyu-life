@@ -174,6 +174,13 @@ test('Go runtime progress is the primary status, recovered driver exit is not pr
     assert.equal($(prefix+'-browser-login-install').dataset.repairSystemDependencies,'true')
     assert.equal($(prefix+'-browser-login-install').disabled,false)
   }
+  render({...state,browserRuntime:{...runtime,phase:'failed',reason:'browser-launch-check-failed',diagnostic:'root-sandbox-required',rootSandboxBlocked:true,exitCode:1}})
+  for(const prefix of ['fs','polling']){
+    assert.match($(prefix+'-browser-login-state').textContent,/root 环境不支持沙箱启动/)
+    assert.match($(prefix+'-browser-login-detail').textContent,/重新安装 Linux 运行库不能解决/)
+    assert.equal($(prefix+'-browser-login-install').dataset.repairSystemDependencies,'false')
+    assert.equal($(prefix+'-browser-login-start').disabled,true)
+  }
   render({...state,browserRuntime:{...runtime,phase:'system-dependencies'}})
   assert.match($('fs-browser-login-state').textContent,/正在安装 Linux 系统运行库/)
   assert.equal($('fs-browser-login-install').disabled,true)

@@ -186,14 +186,14 @@ test('offline QR route uses the plugin-local Python on Windows/Linux without net
 
 // Exercise the production runInstall body on simulated Windows and Linux hosts. No
 // network access, real package install, system ACL modification or real user data.
-async function runColdInstall({uv='uv',explicit='',base='',old=false,failProbe='',failPackages=false,failCreate=false,highVersion=false,platform='win32',failReady=false}={}){
+async function runColdInstall({uv='uv',explicit='',base='',old=false,failProbe='',failPackages=false,failCreate=false,highVersion=false,platform='win32',failReady=false,go=false,localOwner=false,browserFailure=false}={}){
   const {runInNewContext}=await import('node:vm')
   const {createInstanceWork}=await import('../lib/instance-shutdown.mjs')
-  const source=read('index.js'),body=source.slice(source.indexOf('  const runInstall = () => {'),source.indexOf('  /** 「测一下」'))
+  const source=read('index.js'),body=source.slice(source.indexOf('  const runInstall = ({localOwner=false}={}) => {'),source.indexOf('  /** 「测一下」'))
   const home=platform==='win32'?'C:/fixture':'/fixture',root=home+'/.venv',py=root+(platform==='win32'?'/Scripts/python.exe':'/bin/python');let files=new Set(old?[root,py]:[]),logs=[],calls=[],stages=[],published=[],renames=[]
   let depReady=old,created=false
   const rename=(from,to)=>{assert.ok(files.has(from),from);assert.ok(!files.has(to),to);files=new Set([...files].map(f=>f===from||f.startsWith(from+'/')?to+f.slice(from.length):f));renames.push([from,to])}
-  const sandbox={instanceWork:createInstanceWork(),process:{platform,env:explicit?{BILI_DUTY_VENV_PYTHON:explicit}:{},cwd:()=>home},join:(...xs)=>xs.join('/'),pluginDir:'C:/plugin',stateDir:home,cfg:{pythonPath:'python'},
+  const sandbox={receiverBrowserInstall:{phase:'idle'},goReceiverSystemInstallAllowed:()=>go,prepareReceiverBrowser:async opts=>{calls.push(['prepare-browser',opts.repairSystemDependencies]);if(browserFailure)throw Error('fixture browser launch failed');return true},instanceWork:createInstanceWork(),process:{platform,env:explicit?{BILI_DUTY_VENV_PYTHON:explicit}:{},cwd:()=>home},join:(...xs)=>xs.join('/'),pluginDir:'C:/plugin',stateDir:home,cfg:{pythonPath:'python'},
     storageDataPath:(_home,...xs)=>home+'/'+xs.join('/'),venvPython:()=>py,existsSync:f=>files.has(f),
     readFileSync:()=>{if(highVersion)return 'version = 3.14.1';throw Error('absent')},renameSync:rename,
     resolveUv:async()=>uv,probeCmd:async p=>!!base&&p===base,storagePyEnv:()=>({}),
@@ -206,7 +206,7 @@ async function runColdInstall({uv='uv',explicit='',base='',old=false,failProbe='
       if(failPackages)return 1;depReady=true;return 0},persistCfg:async v=>{published.push(v);return {host:{ok:true}}},missingVenvDeps:()=>depReady?[]:['mcp'],venvReadyNow:()=>files.has(py)&&depReady&&!failReady,
     installLogFile:'fixture.log',appendInstall:s=>logs.push(s),log:()=>{},installing:false,installOutcome:'',installFailureHint:'',installProgress:{phase:'idle',completed:0},visionPythonCache:null,mainPythonRuntimeProbe:{clear(){calls.push(['clear-main-probe'])}},asrPythonRuntimeProbe:{clear(){calls.push(['clear-asr-probe'])}},
     installStage:(phase,completed)=>{sandbox.installProgress={phase,completed};stages.push([phase,completed])}}
-  const accepted=runInNewContext(body+'\nrunInstall()',sandbox);assert.equal(accepted.started,true)
+  const accepted=runInNewContext(body+'\nrunInstall({localOwner:'+localOwner+'})',sandbox);assert.equal(accepted.started,true)
   for(let n=0;sandbox.installing&&n<100;n++)await new Promise(resolve=>setImmediate(resolve))
   assert.equal(sandbox.installing,false)
   return {sandbox,calls,stages,logs:logs.join(''),published,renames,files,root,py}
@@ -214,7 +214,7 @@ async function runColdInstall({uv='uv',explicit='',base='',old=false,failProbe='
 
 test('Windows clean install provisions pinned managed Python through uv and checks exact new executable before packages',async()=>{
   const r=await runColdInstall()
-  assert.deepEqual(r.stages,[['checking',0],['environment',1],['packages',2],['verifying',3],['ready',4]])
+  assert.deepEqual(r.stages,[['checking',0],['environment',1],['packages',2],['verifying',3],['browser-runtime',3],['ready',4]])
   assert.equal(r.sandbox.installOutcome,'ready')
   assert.deepEqual([...r.calls[0]],['uv','venv','--seed','--python','3.12','--managed-python',r.root])
   assert.deepEqual([...r.calls[1]],['probe',r.py,false]);assert.equal(r.calls[2][1],'pip');assert.deepEqual([...r.calls.filter(c=>c[0]==='probe').at(-1)],['probe',r.py,true]);assert.ok(r.calls.some(c=>c[0]==='clear-main-probe'));assert.ok(r.calls.some(c=>c[0]==='clear-asr-probe'))
@@ -316,4 +316,16 @@ test('shared ASR and upgrade process runner retains last output and signal on fa
  child.stderr.emit('data',Buffer.from('last diagnostic\n'));child.emit('close',0,null)
  assert.equal(await task,1);assert.match(logs.join(''),/last diagnostic\n\n--- exit 1 ---/)
  const killed=run('uv',['pip','install']);child.emit('close',null,'SIGTERM');assert.equal(await killed,1);assert.match(logs.join(''),/SIGTERM/)
+})
+
+
+test('first owner install includes Go Chromium system dependencies; tool and desktop installs do not request system packages',async()=>{
+ for(const [go,localOwner,expected] of [[true,true,true],[true,false,false],[false,true,false]]){
+  const r=await runColdInstall({platform:'linux',go,localOwner,browserFailure:true})
+  assert.equal(r.sandbox.installOutcome,'ready');assert.equal(r.published.length,1)
+  assert.deepEqual(r.calls.filter(c=>c[0]==='prepare-browser'),[['prepare-browser',expected]])
+  assert.equal(r.sandbox.receiverBrowserInstall.phase,'failed');assert.match(r.logs,/仍可使用 HTTP/)
+ }
+ const failed=await runColdInstall({platform:'linux',go:true,localOwner:true,failReady:true})
+ assert.equal(failed.sandbox.installOutcome,'failed');assert.ok(!failed.calls.some(c=>c[0]==='prepare-browser'))
 })

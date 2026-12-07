@@ -158,3 +158,20 @@ test('browser download status uses reported single-file progress across output c
   assert.equal(result.ok,true);assert.deepEqual(phases.filter(x=>x.downloadProgress).map(x=>x.downloadProgress),[{percent:60,size:198,unit:'MiB'},{percent:70,size:198,unit:'MiB'}]);assert.equal(phases.at(-1).phase,'verifying');assert.equal(phases.at(-1).downloadProgress,undefined);assert.doesNotMatch(JSON.stringify(phases),/secret-url/)
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+
+test('Go system packages succeed but root sandbox launch fails; no readiness marker or sandbox downgrade',async()=>{
+ const dir=mkdtempSync(join(realpathSync(tmpdir()),'fish-go-root-'))
+ try{
+  const root=join(dir,'runtime'),calls=[]
+  const r=await installManagedChromium({root,python:'fixture',platform:'linux',arch:'arm64',repairSystemDependencies:true,hostNode:'/fixture/node',environment:{},run:async(_cmd,args,{env,onOutput})=>{
+   calls.push(args[2]||args[0]);if(args[1]==='pip')return 0
+   if(args[2]==='--version'){if(!env.PLAYWRIGHT_NODEJS_PATH){onOutput('error while loading shared libraries: libfixture');return 127}onOutput('Version '+CHROMIUM_INSTALLER.split('==')[1]);return 0}
+   if(args[2]==='install-deps'||args[2]==='install')return 0
+   assert.match(args[1],/chromium_sandbox=True/);assert.doesNotMatch(args[1],/--no-sandbox/)
+   onOutput('Running as root without --no-sandbox is not supported. See https://crbug.com/638180.');return 1
+  }})
+  assert.equal(r.reason,'browser-launch-check-failed');assert.equal(r.diagnostic,'root-sandbox-required');assert.equal(r.driverSource,'host-node');assert.equal(managedChromium(root),null)
+  assert.deepEqual(calls,['--isolated','--version','--version','install-deps','install','-c'])
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})

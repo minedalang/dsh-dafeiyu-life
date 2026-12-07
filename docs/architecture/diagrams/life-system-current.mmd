@@ -383,7 +383,7 @@ flowchart TB
   events -.->|仅提示重新查原来源| opportunities
   cues --> selection
   intentions --> selection
-  legacyReview13["旧评论恢复：同账号原 SQLite pending 快照｜自主核验并可选原生续章"]
+  legacyReview13["旧评论恢复：同账号原 SQLite pending 快照｜自主核验、可选续章或明确 dismiss 原子 pass"]
   legacyReview13 --> opportunities
 %% @code legacyReview13 | index.js | readLifeCommentRecovery:async()=>
   opportunities --> selection

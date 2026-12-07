@@ -59,12 +59,13 @@ c.execute('INSERT INTO comment_receipts VALUES(?,?,?,?)',('${UID}','${fourth}','
  }finally{rmSync(dir,{recursive:true,force:true})}
 }
 const makeStore=dir=>createLifeOpportunities({stateDir:dir,getCredential:()=>credential,getAccountTag:()=>scope,now:()=>now})
-const makeRecoveryPlanner=(dir,store,snapshot,{choose,read,mode='active',native=true,getGeneration=()=>0}={})=>{
+const makeRecoveryPlanner=(dir,store,snapshot,{choose,read,mode='active',native=true,getGeneration=()=>0,settleDismissal=null}={})=>{
  let models=0,reads=0,continuations=0,lookups=0
  const agent=createAutonomousPlanner({dataDir:dir,now:()=>now,getLifeAccountTag:()=>scope,getLifeAccountGeneration:getGeneration,
   getConfig:()=>({masterEnabled:true,lifeAgentMode:mode,autonomousPlannerEnabled:true,autonomousPlannerDailyLimit:5,
    autonomousPlannerMinutes:5,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}),hasNativeVideoExploration:()=>native,
   getTodos:()=>[],getLifeOpportunities:opts=>store.list(opts),readLifeCommentRecovery:async()=>{lookups++;return snapshot()},
+  settleLifeCommentRecoveryDismissal:settleDismissal||(({scope:tag,generation,bvid,selectedAt,isCurrent})=>tag===scope&&generation===getGeneration()&&isCurrent()?settleRecoveredCommentReview({home:dir,uid:UID,bvid,selectedAt,decision:'pass',python}):{ok:false}),
   recordOpportunityDecision:(...a)=>store.decide(...a),beginInspectedOpportunity:()=>{continuations++;throw Error('recovery must use the atomic inspection-to-episode transaction')},
   executeOpportunityRead:async bvid=>{reads++;return read?read(bvid):{ok:true,bvid,title:'真实公开资料'}},
   invokeModel:async prompt=>{models++;return JSON.stringify(await choose(prompt))},
@@ -275,4 +276,22 @@ test('native recovery account generation change during local settlement cannot r
   assert.equal((await snapshot()).rows.find(x=>x.bvid===BV).reviewState,'approved')
   assert.equal((await sendNative(bridge,a.ticket)).status,409)
  }finally{await bridge.closeAndWait()}
+}))
+
+
+test('explicit native dismissal settles only the same old pending review; defer does not settle',()=>recoveryHome(async(dir,snapshot)=>{
+ const store=makeStore(dir),id=store.list({recoverySnapshot:await snapshot()})[0].id
+ const p=makeRecoveryPlanner(dir,store,snapshot,{choose:()=>({action:'dismiss',id,reason:'不再考虑这次旧评论机会'})})
+ const result=await p.agent.tick({force:true,opportunitiesOnly:true});assert.equal(result.result,'opportunity-recorded');assert.equal(p.reads,0)
+ const snap=await snapshot();assert.equal(snap.rows.find(x=>x.bvid===BV).reviewState,'passed');assert.equal(snap.rows.find(x=>x.bvid===second).reviewState,'approved')
+ assert.equal((await snapshot(OTHER_UID)).rows.find(x=>x.bvid===second).reviewState,'pending')
+ assert.deepEqual(makeStore(dir).list({recoverySnapshot:snap}),[])
+}))
+test('native defer leaves old review pending; failed dismissal settlement cannot be shown as completed',()=>recoveryHome(async(dir,snapshot)=>{
+ const store=makeStore(dir),id=store.list({recoverySnapshot:await snapshot()})[0].id
+ let claims=0
+ const p=makeRecoveryPlanner(dir,store,snapshot,{choose:()=>({action:'dismiss',id,reason:'不再考虑'}),settleDismissal:async()=>{claims++;return {ok:false}}})
+ const result=await p.agent.tick({force:true,opportunitiesOnly:true});assert.notEqual(result.result,'opportunity-recorded');assert.equal(claims,1);assert.equal(store.list({recoverySnapshot:await snapshot()})[0].id,id)
+ const p2=makeRecoveryPlanner(dir,store,snapshot,{choose:()=>({action:'defer',id,reason:'以后再考虑'}),settleDismissal:async()=>{claims++;return {ok:false}}})
+ const deferred=await p2.agent.tick({force:true,opportunitiesOnly:true});assert.equal(deferred.result,'opportunity-recorded');assert.equal(claims,1);assert.equal((await snapshot()).rows.find(x=>x.bvid===BV).reviewState,'pending')
 }))
