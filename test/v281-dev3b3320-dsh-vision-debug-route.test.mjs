@@ -230,3 +230,12 @@ test('真实 MCP 子进程使用 Python 宿主图片传输函数，不启动 DSH
     }finally{await round.close()}
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+
+test('真实宿主视觉调用失败保留原采样回执及宿主运行阶段，不泄漏供应商错误',async()=>{
+ const {callScopedHostVision}=await import('../lib/scoped-host-vision-read.mjs');let calls=0,closed=0
+ const llm={async *stream(){calls++;throw Error('fixture-secret-provider')}}
+ const r=await callScopedHostVision({llm,custom:{provider:'p',model:'m'},command:'python',script:'mcp_server.py',home:'.',isCurrent:()=>true,
+  makeClient:config=>({call:async()=>{const res=await fetch('http://127.0.0.1:'+config.env.BILI_HOST_VISION_PORT+'/vision',{method:'POST',headers:{authorization:'Bearer '+config.env.BILI_HOST_VISION_TOKEN},body:JSON.stringify({prompt:'fixture',images:[{mimeType:'image/jpeg',data:Buffer.from([255,216,255,217]).toString('base64')}]})});assert.equal(res.status,503);assert.doesNotMatch(await res.text(),/fixture-secret/);return {ok:false,status:'vision_incomplete',visionBoardReceipts:[{status:'failed'}]}},stopAndWait:async()=>closed++})})
+ assert.equal(calls,1);assert.equal(closed,1);assert.equal(r.status,'vision_incomplete');assert.deepEqual(r.readDiagnostic,{code:'vision-dsh-host-unavailable',stage:'runtime'});assert.equal(r.visionBoardReceipts.length,1);assert.doesNotMatch(JSON.stringify(r),/fixture-secret/)
+})

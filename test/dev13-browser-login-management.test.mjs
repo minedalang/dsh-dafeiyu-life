@@ -304,3 +304,16 @@ test('verified cached runtime resumes only a saved current account and never cle
  f.run[0].onReceiveState(readyReceive());assert.equal(m.status().productionConnected,true)
  f.run[0].onReceiveState({identity:'unverified',connection:'not-observed',stopReason:'platform-refused'});f.run[0].exit('platform-refused');await tick();m.browserRuntimeReady();m.maintain();await tick();assert.equal(f.run.length,1);assert.equal(m.status().phase,'refused')
 })
+
+test('explicit QR replacement waits for receive exit, revokes old receipt, and does not let maintenance race it',async t=>{
+ const {opts,run}=setup(t);let release;const m=createBrowserLoginManagement({...opts,automaticLoginReceive:true,readBudget:{acquire(){}},getAccountTag:()=>receiveScope.tag,runBrowser:async o=>{
+   if(o.observeOfficialNotifications){run.push(o);await new Promise(r=>{release=r});return 0}return opts.runBrowser(o)
+ }});t.after(()=>m.shutdown());m.login();await tick();await m.stop();m.startReceive();await tick();run[1].onReceiveState(readyReceive());const receipt=m.receiveSource(receiveScope);assert.ok(receipt)
+ const replacement=m.restartQr();assert.equal(m.status().phase,'stopping');assert.equal(run[1].signal.aborted,true);assert.equal(receipt.acknowledge(),false);m.maintain();assert.equal(run.length,2);await assert.rejects(m.restartQr(),/重复/);release();assert.equal((await replacement).phase,'opening-qr');await tick();assert.equal(run.length,3);assert.equal(run[2].resetLogin,true);run[2].onLoginState({phase:'qr-waiting',url:'fixture'});await tick();assert.ok(m.status({includeQr:true}).qr);await m.stop()
+})
+test('account switch while waiting for receiver exit cancels replacement without launching QR',async t=>{
+ const {opts,run,setAccount}=setup(t);let release;const m=createBrowserLoginManagement({...opts,automaticLoginReceive:true,readBudget:{acquire(){}},getAccountTag:()=>receiveScope.tag,runBrowser:async o=>{if(o.observeOfficialNotifications){run.push(o);await new Promise(r=>{release=r});return 0}return opts.runBrowser(o)}});t.after(()=>m.shutdown());m.login();await tick();await m.stop();m.startReceive();await tick();const p=m.restartQr();setAccount({generation:2});release();await assert.rejects(p,/账号/);await tick();assert.equal(run.length,2)
+})
+test('saved profile lock failure reports a safe category without deleting or exposing the profile',async t=>{
+ const {opts}=setup(t);const m=createBrowserLoginManagement({...opts,runBrowser:async()=>{throw Object.assign(Error('private/path'),{code:'EEXIST'})}});t.after(()=>m.shutdown());await m.restartQr();await tick();const status=m.status();assert.equal(status.reason,'profile-lock-or-already-exists');assert.doesNotMatch(JSON.stringify(status),/private\/path/)
+})

@@ -990,3 +990,8 @@ test('Windows launcher requires fixed dispatch receipt, even on zero exit; stdin
   assert.equal(await launchManagementHostLogin(ctx,{platform:'win32',spawn,onDiagnostic:r=>diagnostic=r}),expected==='');assert.equal(sent,raw);assert.equal(diagnostic,expected)
  }
 })
+
+test('rc.5 denied owner authentication gives credential-presence evidence only, never a secret or grant',async()=>{
+ const {managementAuthError,managementOwnerStatus}=await import('../lib/management-host-auth.mjs');const req={headers:{cookie:'dsh-auth-secret=supersecret',authorization:'Bearer private'}};const ctx={connection:{requestRejection(){return 401},admit(){return {rejection:401}}}};
+ assert.equal(await managementOwnerStatus(ctx,req),401);const result=managementAuthError(401,{req});assert.deepEqual(result.authDiagnostic,{path:'legacy-admit',cookieHeader:'present',authorizationHeader:'present'});assert.doesNotMatch(JSON.stringify(result),/supersecret|Bearer private|dsh-auth-secret/);assert.equal(managementAuthError(401,{req:{headers:{}}}).authDiagnostic.cookieHeader,'absent');assert.equal(managementAuthError(403,{req}).authDiagnostic,undefined)
+})

@@ -114,3 +114,24 @@ test('typed account failure starts the existing 15-minute credential cooldown',a
     assert.throws(()=>guard.acquire('mcp:bili_video_info'),BiliReadDeferredError)
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+
+test('native Episode metadata dispatch rechecks the existing scope inside the queued MCP request',async()=>{
+ const {runInNewContext}=await import('node:vm')
+ const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const part=source.slice(source.indexOf('  const readLifeVideoMetadata=async'),source.indexOf('  // dev.27: fresh public evidence'))
+ let allowed=true,generation=1,dispatched=0,offered=0,optsSeen
+ const reader=runInNewContext(part+'\nreadLifeVideoMetadata',{
+  readActionContext:{run:(_ctx,fn)=>fn()},accountBinding:{generation:()=>generation},
+  dmCred:()=>({dedeuserid:'1234567'}),stateDir:'fixture',parseMaybeJson:x=>x,
+  verifyLifePublicMetadata,classifyLifeMetadataFailure,lifeOpportunityAccountReady:()=>true,
+  lifeSharedBiliLinks:{offerVerifiedPublicVideos(){offered++}},
+  call:async(tool,args,opts)=>{assert.equal(tool,'bili_video_info');assert.equal(args.bvid,BV);optsSeen=opts;
+   await Promise.resolve();if(opts?.beforeDispatch?.()===false)throw Error('scope changed');dispatched++;return {bvid:BV,title:'verified',owner:{mid:42}}}
+ })
+ const pending=reader(BV,()=>allowed);allowed=false
+ const stale=await pending;assert.equal(stale.code,'life-read-scope-changed');assert.equal(dispatched,0);assert.equal(offered,0)
+ allowed=true;assert.equal((await reader(BV,()=>allowed)).ok,true);assert.equal(dispatched,1);assert.equal(offered,1);assert.equal(optsSeen.isCurrent(),true)
+ generation++;assert.equal(optsSeen.isCurrent(),false)
+ assert.equal((await reader(BV)).ok,true);assert.equal(optsSeen,undefined,'unscoped read keeps existing coalescing path')
+})

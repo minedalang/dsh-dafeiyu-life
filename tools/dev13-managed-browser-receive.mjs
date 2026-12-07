@@ -11,7 +11,7 @@ import {createBrowserReceiveLedger} from './dev13-browser-receive-ledger.mjs'
 import {notificationEndpointLabel,notificationEndpointPaths} from './dev13-notification-observer.mjs'
 import {browserReadKind,createBrowserReadAdmission} from '../lib/browser-read-admission.mjs'
 import {createOfficialNotifyObserver} from '../lib/browser-notify-observer.mjs'
-import {goChromiumCompatibility} from '../lib/browser-runtime-install.mjs'
+import {goChromiumCompatibility,chromiumDownloadDiagnostic} from '../lib/browser-runtime-install.mjs'
 import {browserQrLoginPage,isBrowserQrLoginDocument,createBrowserQrObserver} from '../lib/browser-login-qr.mjs'
 
 const MESSAGE_PAGE='https://message.bilibili.com/'
@@ -267,18 +267,21 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
   if(signal?.aborted)return 0
   const release=acquireProfile(profile,{allowCreate:!headless||loginQr})
   let child
-  try{child=spawnImpl(browser,browserArgs(profile,headless,{withoutStartupPage:Boolean(readBudget||loginQr)}),{stdio:['ignore','ignore','ignore','pipe','pipe'],windowsHide:headless})}catch(error){release();throw error}
+  try{child=spawnImpl(browser,browserArgs(profile,headless,{withoutStartupPage:Boolean(readBudget||loginQr)}),{stdio:['ignore','ignore','pipe','pipe','pipe'],windowsHide:headless})}catch(error){release();throw error}
   let receiver,qrObserver,traffic,sessionId,rl,closing=false,reason='browser-exited',client,exitCode=0,blankCommitted
-  let resolveExit
+  let resolveExit,stderrTail='',processExitCode=null;let startupCompleted=false
+  child.stdio[2]?.on('data',chunk=>{stderrTail=(stderrTail+String(chunk)).slice(-8192)})
+  child.stdio[2]?.on('error',()=>{})
   const exited=new Promise(r=>{resolveExit=r})
   const stopObservation=()=>{receiver?.close();qrObserver?.close();traffic?.close();rl?.close()}
-  child.once('close',()=>{
+  child.once('close',code=>{
+    processExitCode=Number.isInteger(code)?code:null;
     // An OS/process exit can arrive before a pending CDP command settles.
     // Invalidate the observer and reject those commands immediately rather
     // than waiting for their timeouts or trying Browser.close on a dead child.
     if(!closing&&headless)exitCode=1
     closing=true;blankCommitted?.(false);stopObservation();client?.stop();resolveExit()
-  });child.once('error',()=>{exitCode=1;reason='browser-launch-failed'})
+  });child.once('error',error=>{exitCode=1;reason='browser-launch-failed';stderrTail=String(error?.code||'')})
   const close=async why=>{
     if(closing)return;closing=true;if(reason!=='browser-launch-failed')reason=why;blankCommitted?.(false);stopObservation()
     try{await client?.call('Browser.close')}catch{/* browser may have closed itself */}
@@ -368,7 +371,7 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
     const nav=await client.call('Page.navigate',{url:loginQr?browserQrLoginPage:MESSAGE_PAGE},sessionId)
     if(nav.errorText)throw Error('official-page-navigation-failed')
     if(!closing){
-      emit({kind:loginQr?'managed-qr-started':headless?'managed-receive-started':'managed-login-window',mode:headless?'headless':'visible'})
+      startupCompleted=true;emit({kind:loginQr?'managed-qr-started':headless?'managed-receive-started':'managed-login-window',mode:headless?'headless':'visible'})
       if(input!==null){rl=createInterface({input,output});rl.on('line',line=>{
         const cmd=line.trim();if(cmd==='quit')void close('operator-stop')
         else if(cmd==='status'&&receiver)emit({kind:'managed-status',...receiver.status(),traffic:traffic?.status()})
@@ -379,6 +382,7 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
   finally{
     await exited;closing=true;stopObservation();client?.stop();release();signal?.removeEventListener('abort',handleSignal);process.removeListener('SIGINT',handleSignal);process.removeListener('SIGTERM',handleSignal)
   }
+  if(!startupCompleted&&exitCode!==0){const diagnostic=chromiumDownloadDiagnostic(stderrTail,processExitCode);if(diagnostic!=='unknown')emit({kind:'managed-browser-diagnostic',diagnostic})}
   emit({kind:'managed-browser-exited',reason});return exitCode
 }
 

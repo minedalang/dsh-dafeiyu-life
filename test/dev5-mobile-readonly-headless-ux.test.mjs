@@ -133,7 +133,7 @@ test('browser installer UI retains separate failed sources and launch exit code 
   }
   const start=js.indexOf('  const renderBrowserLogin=(state)=>{'),end=js.indexOf('  const loadBrowserLogin=',start)
   assert.ok(start>=0&&end>start)
-  const render=runInNewContext(js.slice(start,end)+'\nrenderBrowserLogin',{$,mobileViewOnly:true,formatLocalTime:v=>v,node:()=>({})})
+  const render=runInNewContext(js.slice(start,end)+'\nrenderBrowserLogin',{$,mobileViewOnly:true,browserLoginActionPending:false,formatLocalTime:v=>v,node:()=>({})})
   const state={phase:'not-configured',operationAllowed:true,available:true}
   const runtime={available:false,supported:true,mainReady:true,phase:'failed',platform:'linux',arch:'arm64',source:'official',proxyConfigured:false}
   const mirror={source:'mirror',exitCode:1,diagnostic:'dns'}
@@ -165,7 +165,7 @@ test('Go runtime progress is the primary status, recovered driver exit is not pr
     return elements.get(id)
   }
   const start=js.indexOf('  const renderBrowserLogin=(state)=>{'),end=js.indexOf('  const loadBrowserLogin=',start)
-  const render=runInNewContext(js.slice(start,end)+'\nrenderBrowserLogin',{$,mobileViewOnly:false,formatLocalTime:v=>v,node:()=>({})})
+  const render=runInNewContext(js.slice(start,end)+'\nrenderBrowserLogin',{$,mobileViewOnly:false,browserLoginActionPending:false,formatLocalTime:v=>v,node:()=>({})})
   const state={phase:'not-configured',operationAllowed:true,available:true},runtime={available:false,supported:true,mainReady:true,driverSource:'host-node',driverAttempts:[{source:'bundled',exitCode:127,diagnostic:'process-exit-127'},{source:'host-node',exitCode:0,diagnostic:null}],source:'mirror'}
   render({...state,browserRuntime:{...runtime,phase:'download',downloadProgress:{percent:70,size:198,unit:'MiB'}}})
   for(const prefix of ['fs','polling']){
@@ -215,7 +215,7 @@ test('realtime QR appears only for a currently authorized waiting session and is
     return elements.get(id)
   };
   const start=js.indexOf('  const renderBrowserLogin=(state)=>{'),end=js.indexOf('  const loadBrowserLogin=',start);
-  const render=runInNewContext(js.slice(start,end)+'\nrenderBrowserLogin',{$,mobileViewOnly:false,formatLocalTime:v=>v,node:()=>({})});
+  const render=runInNewContext(js.slice(start,end)+'\nrenderBrowserLogin',{$,mobileViewOnly:false,browserLoginActionPending:false,formatLocalTime:v=>v,node:()=>({})});
   const qr='data:image/png;base64,fixture',state={phase:'qr-waiting',operationAllowed:true,available:true,busy:true,qr,browserRuntime:{available:true}};
   render(state);
   for(const prefix of ['fs','polling']){
@@ -231,4 +231,14 @@ test('realtime QR appears only for a currently authorized waiting session and is
     }
     render(state);
   }
+})
+
+test('active receiving session can be explicitly replaced by QR in both entry points, but stopping/refused cannot',()=>{
+  const elements=new Map(),$=id=>{if(!elements.has(id))elements.set(id,{textContent:'',dataset:{},hidden:false,disabled:false,replaceChildren(){},append(){},removeAttribute(){}});return elements.get(id)};
+  const start=js.indexOf('  const renderBrowserLogin=(state)=>{'),end=js.indexOf('  const loadBrowserLogin=',start);
+  const render=runInNewContext(js.slice(start,end)+'\nrenderBrowserLogin',{$,mobileViewOnly:false,browserLoginActionPending:false,formatLocalTime:v=>v,node:()=>({})});
+  const state={phase:'receiving',busy:true,profileSaved:true,available:true,operationAllowed:true,browserRuntime:{available:true}};
+  render(state);for(const prefix of ['fs','polling']){assert.equal($(prefix+'-browser-login-start').disabled,false);assert.equal($(prefix+'-browser-login-stop').hidden,false);assert.match($(prefix+'-browser-login-stop').textContent,/停止实时接收/)}
+  for(const phase of ['stopping','refused']){render({...state,phase});for(const prefix of ['fs','polling'])assert.equal($(prefix+'-browser-login-start').disabled,true)}
+  render({...state,busy:false,phase:'error',reason:'browser-launch-failed',browserDiagnostic:'system-libraries-missing',browserRuntime:{available:true,recheckAvailable:true,supported:true,mainReady:true}});for(const prefix of ['fs','polling']){assert.equal($(prefix+'-browser-login-install').hidden,false);assert.match($(prefix+'-browser-login-install').textContent,/复验/);assert.match($(prefix+'-browser-login-detail').textContent,/缺少系统运行库/)}
 })

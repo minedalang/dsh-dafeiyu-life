@@ -103,7 +103,7 @@ test('必要配置逐步展示，推荐增强与个性化高级配置始终展�
   assert.match(panel,/id="fs-wizard-session" data-open-tab="home" data-open-anchor="main-session-binding-section"/)
   assert.match(html,/id="main-session-binding-section"/)
   assert.doesNotMatch(ui,/launchWizard\('session'\)/)
-  assert.match(ui,/setupMainReady=mainReady;setupMainInstalling=main.installing===true;renderSetupGuide\(onboarding\)/)
+  assert.match(ui,/setupMainReady=mainReady;setupMainInstalling=main.installing===true;[\s\S]*?renderSetupGuide\(onboarding\)/)
   assert.match(ui,/state.requiredReady!==true\|\|setupMainReady!==true/);assert.match(ui,/await request\('\/onboarding\/complete'/)
   assert.match(html,/@media\(prefers-reduced-motion:reduce\)\{\.guided-track span\{transition:none\}/)
 })
