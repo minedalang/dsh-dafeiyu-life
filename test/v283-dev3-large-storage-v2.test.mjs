@@ -432,3 +432,16 @@ test('partial retained model inventory only fills missing pinned assets, never o
  const file=(path,asset)=>({path,bytes:asset.bytes,sha256:asset.sha256,mode:0o600}),weight=file('embedding-runtime/vision-models/'+model.id+'/'+model.weights.file,model.weights),projector=file('embedding-runtime/vision-models/'+model.id+'/'+model.mmproj.file,model.mmproj),embedding=file('embedding-runtime/'+EMBEDDING_MODEL_ASSET.file,EMBEDDING_MODEL_ASSET),unknown={path:'embedding-runtime/unknown.gguf',bytes:1,sha256:'0'.repeat(64)}
  const inventory={files:[weight,projector,embedding,unknown]};assert.deepEqual(planRetainedModelAssets(inventory,path=>path===weight.path?weight:null),[embedding,projector]);assert.deepEqual(planRetainedModelAssets(inventory,path=>path===weight.path?{...weight,sha256:'0'.repeat(64)}:null),[embedding]);assert.deepEqual(planRetainedModelAssets({files:[weight,unknown]},()=>null),[]);assert.deepEqual(planRetainedModelAssets(inventory,path=>inventory.files.find(f=>f.path===path)),[])
 })
+
+
+test('model-only and retained-install recovery accept either pinned 2B weight with the unchanged F16 projector, never crossed hash/size',async()=>{
+ const {getLlamaVisionModel}=await import('../lib/llama-vision-catalog.mjs'),{planRetainedModelAssets}=await import('../lib/cold-state-snapshot.mjs'),model=getLlamaVisionModel('qwen3.5-2b'),prefix='vision-models/'+model.id+'/'
+ const row=a=>({path:prefix+a.file,bytes:a.bytes,sha256:a.sha256,mode:0o600}),legacy=row(model.weights.legacy),current=row(model.weights),projector=row(model.mmproj),dirs=[{path:'vision-models'},{path:prefix.slice(0,-1)}]
+ for(const weight of [legacy,current]){
+  const part={files:[weight,projector,{...current,path:current.path+model.weights.partSuffix}],dirs}
+  assert.deepEqual(selectModelInventory(part),{files:[weight,projector],dirs})
+  const retained={files:[weight,projector].map(f=>({...f,path:'embedding-runtime/'+f.path}))}
+  assert.deepEqual(planRetainedModelAssets(retained,path=>path.endsWith(weight.path)?{bytes:legacy.bytes,sha256:legacy.sha256}:null),[retained.files[1]])
+ }
+ assert.throws(()=>selectModelInventory({files:[{...legacy,sha256:current.sha256},projector],dirs}),/没有可恢复/)
+})

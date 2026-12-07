@@ -263,7 +263,7 @@ import {startManualVisionHostExecutor,startProductionVisionHostExecutor} from '.
 import {callScopedDshVision} from './lib/scoped-dsh-vision-read.mjs'
 import {callScopedHostVision} from './lib/scoped-host-vision-read.mjs'
 import {callScopedNativeVision,startNativeVisionRoundHost} from './lib/scoped-native-vision-read.mjs'
-import {getLlamaVisionModel} from './lib/llama-vision-catalog.mjs'
+import {getLlamaVisionModel,visionAssetSizeMatches} from './lib/llama-vision-catalog.mjs'
 import { mergeWatchedRows } from './lib/watched.mjs'
 import { createMainSessionBridge } from './lib/main-session-bridge.mjs'
 import { createMainSessionCompactor, resolveMainSessionCompactionServices, mainSessionCompactThreshold } from './lib/main-session-compaction.mjs'
@@ -8735,11 +8735,15 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   ctx.effect(()=>()=>lifeVideoActionBridge?.stop(),'bili-duty: 视频 Agent Life 意愿写入网关')
   // Single evidence boundary shared by Life planning and explicit no-model diagnostics.
   // Neither path bypasses account/read budgets or claims that metadata was watched.
-  const readLifeVideoMetadata=async bvid=>readActionContext.run({source:'life-planner'},async()=>{
+  const readLifeVideoMetadata=async(bvid,isCurrent=()=>true)=>readActionContext.run({source:'life-planner'},async()=>{
     if(!/^BV[0-9A-Za-z]{10}$/.test(String(bvid||'')))
       return {ok:false,code:'metadata-response-invalid',diagnosticOrigin:'response-validation'}
+    const generation=accountBinding.generation(),accountUid=String(dmCred(stateDir)?.dedeuserid||'')
+    const current=()=>isCurrent()===true&&generation===accountBinding.generation()&&accountUid===String(dmCred(stateDir)?.dedeuserid||'')
     try{
+      if(!current())return {ok:false,code:'life-read-scope-changed'}
       const info=parseMaybeJson(await call('bili_video_info',{bvid}))
+      if(!current())return {ok:false,code:'life-read-scope-changed'}
       const result=verifyLifePublicMetadata(bvid,info)
       if(result?.ok!==true)return result
       const data=info?.data&&typeof info.data==='object'?info.data:info
@@ -8750,8 +8754,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const description=String(data?.desc||data?.description||'').replace(/[\u0000-\u001f\u007f<>]/g,' ').trim().slice(0,420)
       // A VERIFIED metadata read may lead to a separate, voluntary author
       // space inspection. It does not assert the video was watched, or send.
-      const accountUid=String(dmCred(stateDir)?.dedeuserid||'')
-      if(checkedUid&&lifeOpportunityAccountReady()&&/^[1-9]\d{0,18}$/.test(accountUid))
+      if(checkedUid&&current()&&lifeOpportunityAccountReady()&&/^[1-9]\d{0,18}$/.test(accountUid))
         try{lifeSharedBiliLinks.offerVerifiedPublicVideos({accountUid,origin:'video-metadata',
           videos:[{bvid,title:result.title,description,authorUid:checkedUid}],inspected:true})}catch{}
       return {...result,authorUid:checkedUid,description}
@@ -9329,33 +9332,33 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         try{lifeSharedBiliLinks.offerVerifiedPublicVideos({accountUid,origin:'interest-search',videos})}catch{}
       return {ok:true,topic,videos}
     }),
-    executePublicPersonPortfolio:async(personKey,expectedScope)=>readActionContext.run({source:'life-planner'},async()=>{
-      if(!lifeOpportunityAccountReady()||trustedLifeAccountTag()!==expectedScope)return {ok:false}
+    executePublicPersonPortfolio:async(personKey,expectedScope,isCurrent=()=>true)=>readActionContext.run({source:'life-planner'},async()=>{
+      if(isCurrent()!==true||!lifeOpportunityAccountReady()||trustedLifeAccountTag()!==expectedScope)return {ok:false}
       const getAccountUid=()=>lifeOpportunityAccountReady()?String(dmCred(stateDir)?.dedeuserid||''):''
       const accountUid=getAccountUid()
       const proof=await readVerifiedPublicPersonPortfolio({personKey,accountUid,getAccountUid,accountTag:expectedScope,
-        getAccountTag:trustedLifeAccountTag,
+        getAccountTag:trustedLifeAccountTag,isCurrent,
         resolvePerson:key=>socialPortrait.resolvePublicOpportunity(key),
         readVideos:async uid=>parseMaybeJson(await call('bili_user_videos',{
           uid:Number(uid),pn:1,ps:12,order:'pubdate'}))})
-      if(proof?.ok===true&&trustedLifeAccountTag()===expectedScope&&getAccountUid()===accountUid)
+      if(proof?.ok===true&&isCurrent()===true&&trustedLifeAccountTag()===expectedScope&&getAccountUid()===accountUid)
         try{lifeSharedBiliLinks.offerVerifiedPublicVideos({accountUid,origin:'public-person',videos:proof.videos})}catch{}
       return proof
     }),
-    executeCreatorSpace:async(bvid)=>readActionContext.run({source:'life-planner'},async()=>{
+    executeCreatorSpace:async(bvid,isCurrent=()=>true)=>readActionContext.run({source:'life-planner'},async()=>{
       // Never accept a model-generated UID. One verified BV resolves the actual
       // author through existing guarded read-only Bilibili adapters.
-      if(!lifeOpportunityAccountReady())return {ok:false,error:'账号切换未完成'}
+      if(isCurrent()!==true||!lifeOpportunityAccountReady())return {ok:false,error:'账号切换未完成或当前读取已失效'}
       const getAccountUid=()=>lifeOpportunityAccountReady()?String(dmCred(stateDir)?.dedeuserid||''):''
       const accountUid=getAccountUid()
       const accountTag=trustedLifeAccountTag()
-      const proof=await readVerifiedCreatorPortfolio({bvid,accountUid,getAccountUid,accountTag,getAccountTag:trustedLifeAccountTag,
+      const proof=await readVerifiedCreatorPortfolio({bvid,accountUid,getAccountUid,accountTag,getAccountTag:trustedLifeAccountTag,isCurrent,
         readRelation:async bv=>parseMaybeJson(await call('bili_creator_relation_status',{bvid:bv})),
         readVideos:async uid=>{
           if(!Number.isSafeInteger(Number(uid)))return {ok:false,error:'作者 UID 精度不可验证'}
           return parseMaybeJson(await call('bili_user_videos',{uid:Number(uid),pn:1,ps:12,order:'pubdate'}))
         }})
-      if(proof?.ok===true&&trustedLifeAccountTag()===accountTag&&getAccountUid()===accountUid)
+      if(proof?.ok===true&&isCurrent()===true&&trustedLifeAccountTag()===accountTag&&getAccountUid()===accountUid)
         try{lifeSharedBiliLinks.offerVerifiedPublicVideos({accountUid,origin:'creator-portfolio',videos:proof.videos})}catch{}
       return proof
     }),
@@ -9367,14 +9370,14 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     executeSharedDynamicWrite:params=>executeSharedDynamicWrite(params),
     executeLifeHomeMore:(expectedScope,isCurrent)=>readLifeHome(expectedScope,isCurrent),
     recordLifeHomeMore:(id,proof,scope)=>lifeOpportunities.browseHomeMore(id,proof,scope),
-    executeVideoDiscussion:async(bvid,expectedScope)=>readActionContext.run({source:'life-planner'},async()=>{
+    executeVideoDiscussion:async(bvid,expectedScope,isCurrent=()=>true)=>readActionContext.run({source:'life-planner'},async()=>{
       // The Bilibili adapter's public comment list is READ-ONLY. The result
       // must have the same verified BV and a fully successful list read.
-      if(!/^BV[0-9A-Za-z]{10}$/.test(String(bvid||''))||
+      if(isCurrent()!==true||!/^BV[0-9A-Za-z]{10}$/.test(String(bvid||''))||
          trustedLifeAccountTag()!==expectedScope||!lifeOpportunityAccountReady())return {ok:false}
       let result
       try{result=parseMaybeJson(await call('bili_comments',{bvid,num:10}))}catch{return {ok:false}}
-      if(trustedLifeAccountTag()!==expectedScope||!lifeOpportunityAccountReady()||
+      if(isCurrent()!==true||trustedLifeAccountTag()!==expectedScope||!lifeOpportunityAccountReady()||
         result?.error||result?.status==='partial_failure'||result?.bvid!==bvid||
         !Array.isArray(result?.comments)||!Number.isSafeInteger(result?.count)||
         result.count!==result.comments.length||result.count<0||result.count>10)return {ok:false}
@@ -12641,7 +12644,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           const model=getLlamaVisionModel(id),asset=['weights','mmproj'].includes(assetKey)?model?.[assetKey]:null
           if(!asset)return sendJson(res,400,{ok:false,error:'请选择内置视觉型号及对应权重或投影文件'})
           const contentLength=Number(req.headers['content-length'])||0
-          if(contentLength&&contentLength!==asset.bytes)return sendJson(res,400,{ok:false,error:'所选模型文件大小不匹配'})
+          if(contentLength&&!visionAssetSizeMatches(asset,contentLength))return sendJson(res,400,{ok:false,error:'所选模型文件大小不匹配'})
           const result=await embeddingRuntime.importVisionModel(id,assetKey,req,{contentLength})
           return sendJson(res,200,{ok:true,importedBytes:result.bytes,model:id,asset:assetKey})
         }catch(error){return sendJson(res,409,{ok:false,error:String(error?.message||error).slice(0,180)})}

@@ -164,12 +164,13 @@ for(const scenario of ['creator-disabled','creator-source-changed','creator-erro
  const action=actions[scenario]||'inspect_creator_space'
  const change=()=>{reads++;switch(scenario){case 'creator-disabled':case 'creator-error-after-revoke':enabled=false;break;case 'creator-source-changed':row.sourceId='replacement';break;case 'discussion-revoked':row.discussionReadBvids=[bvid];break;case 'metadata-removed':row.videos=[];break;case 'home-disabled':homeEnabled=false;break;case 'person-revoked':person.eligible=false;break;case 'creator-account-changed':scope='b'.repeat(16);break}if(scenario==='creator-error-after-revoke')throw Error('read failed after cancellation')}
  const settle=()=>{settled++;return {ok:true}}
+ const changeWithGuard=isCurrent=>{assert.equal(typeof isCurrent,'function');assert.equal(isCurrent(),true);change();assert.equal(isCurrent(),false)}
  const planner=createAutonomousPlanner({dataDir:dir,getConfig:()=>({...config(),masterEnabled:enabled,homeRecommendationsEnabled:homeEnabled}),getTodos:()=>[],now:()=>NOW,getLifeAccountTag:()=>scope,getLifeIntentions:()=>[row],getLifeOpportunities:()=>[person],
-  executeCreatorSpace:async()=>{change();return {ok:true}},inspectLifeCreatorSpace:settle,failLifeCreatorRead:settle,
-  executeVideoDiscussion:async()=>{change();return {ok:true,verified:true,bvid,count:0,comments:[]}},inspectLifeVideoDiscussion:settle,
-  executeOpportunityRead:async()=>{change();return {ok:true,bvid:other,title:'后续视频'}},completeLifeExploration:settle,failLifeExploration:settle,
+  executeCreatorSpace:async(_bv,isCurrent)=>{changeWithGuard(isCurrent);return {ok:true}},inspectLifeCreatorSpace:settle,failLifeCreatorRead:settle,
+  executeVideoDiscussion:async(_bv,_scope,isCurrent)=>{changeWithGuard(isCurrent);return {ok:true,verified:true,bvid,count:0,comments:[]}},inspectLifeVideoDiscussion:settle,
+  executeOpportunityRead:async(_bv,isCurrent)=>{changeWithGuard(isCurrent);return {ok:true,bvid:other,title:'后续视频'}},completeLifeExploration:settle,failLifeExploration:settle,
   executeLifeHomeMore:async()=>{change();return {ok:true}},recordLifeHomeMore:settle,
-  executePublicPersonPortfolio:async()=>{change();return {ok:true,personKey:'public-person'}},beginPublicPersonExploration:settle,
+  executePublicPersonPortfolio:async(_key,_scope,isCurrent)=>{changeWithGuard(isCurrent);return {ok:true,personKey:'public-person'}},beginPublicPersonExploration:settle,
   invokeModel:async p=>{prompts.push(p);if(prompts.length===1)return JSON.stringify({action:'resume_episode',id});
     assert.match(p,/【当前注册只读能力】/);const menu=JSON.parse(p.split('当前合法行动菜单：').at(-1).split('\n')[0]);assert.ok(menu.some(x=>x.action===action));
     return JSON.stringify({action,id,...(action==='inspect_exploration'?{bvid:other}:action==='inspect_video_discussion'?{bvid}:action==='inspect_commenter_works'?{personId}:{})})},
