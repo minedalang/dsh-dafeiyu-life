@@ -71,7 +71,7 @@ test('day report distinguishes distinct public BV receipts, repeated steps, inco
  ],{day:DAY,now:START})
  assert.deepEqual(report.counts,{homeSteps:1,searchSteps:1,metadataSteps:2,creatorSteps:1,discussionSteps:1,visualSteps:2,
   retainedCandidateVideos:2,candidateStepsWithoutSnapshot:0,metadataVideos:1,discussionVideos:1,visualVideos:1,
-  nativeHomeSteps:1,legacyHomeSelectionSteps:0,unknownHomeSteps:0,legacyHomeSelectedVideos:0,discussionRowsRead:0,discussionStepsWithoutCount:1,visualFrames:5})
+  nativeHomeSteps:1,legacyHomeSelectionSteps:0,unknownHomeSteps:0,legacyHomeSelectedVideos:0,discussionRowsRead:0,discussionStepsWithoutCount:1,visualFrames:5,subtitleSteps:0,asrSteps:0,visualStepsWithoutSpeechReceipt:2})
  assert.match(report.text,/不是完整工具调用漏斗/);assert.doesNotMatch(report.text,/BV1abcde/)
  assert.equal(projectEpisodeVideoReport([],{day:DAY,now:START}).state,'no-retained-evidence')
 })
@@ -154,4 +154,11 @@ test('production report controls render real state and discard outdated date/nav
  const error=load();calls[3].reject(Error('fixture'));await error;assert.equal(out.children[0].text,'探索报告读取失败，请重试。')
  const stale=load();sandbox.active='home';sandbox.navigationScope={};date.events.change();calls[4].resolve({day:DAY,episodeReport:{state:'available',text:'must not render'}});await stale
  assert.equal(out.children[0].text,'尚未读取报告。')
+})
+
+test('native report counts only retained visual-step text provenance, separately from frames',()=>{
+ const step=(speechSource)=>({action:'observe-video',bvid:BV,at:START,frameCount:2,speechSource})
+ const report=projectEpisodeVideoReport([step('official-subtitles'),step('machine-asr'),step(undefined),step('unknown')],{day:DAY,now:START})
+ assert.equal(report.counts.subtitleSteps,1);assert.equal(report.counts.asrSteps,1);assert.equal(report.counts.visualStepsWithoutSpeechReceipt,2)
+ assert.equal(report.counts.visualFrames,8);assert.match(report.text,/机器转写不代表听过原声/)
 })

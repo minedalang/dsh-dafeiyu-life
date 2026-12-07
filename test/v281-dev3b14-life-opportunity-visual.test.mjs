@@ -275,3 +275,18 @@ test('dev130 contradictory visual identity does not become a verified Life obser
  assert.equal(f.store.hasVerifiedVideoVisual(BV,account),false)
  assert.ok(!f.store.timelineEvidence({days:3}).some(x=>x.action==='observe-video'))
 }))
+
+test('native watch retains verified subtitle or ASR provenance without retaining transcript or inventing listening',()=>home(async dir=>{
+ const observed=validVisual();observed.videoEvidence.schema='life-video-evidence/v1';observed.perceptionHandoff.schema='life-video-perception-handoff/v1';observed.perceptionHandoff.bvid=BV
+ observed.perceptionHandoff.speech={source:'official-subtitles',textExcerpt:'fixture transcript not retained'}
+ observed.videoEvidence.sources.push({kind:'subtitle',status:'verified'})
+ assert.equal(verifyEpisodeVideoVisual({result:observed,bvid:BV,depth:'standard'}).speechSource,'official-subtitles')
+ const f=setup(dir,{select:true,observed});await f.planner.tick();const rows=f.store.timelineEvidence({days:3})
+ assert.equal(rows.find(x=>x.action==='observe-video').speechSource,'official-subtitles')
+ assert.doesNotMatch(JSON.stringify(f.store.intentions({includeClosed:true})),/fixture transcript/)
+ observed.perceptionHandoff.speech.source='machine-asr'
+ assert.equal(verifyEpisodeVideoVisual({result:observed,bvid:BV,depth:'standard'}).speechSource,undefined)
+ observed.videoEvidence.sources.push({kind:'asr_transcript',status:'verified'})
+ assert.equal(verifyEpisodeVideoVisual({result:observed,bvid:BV,depth:'standard'}).speechSource,'machine-asr')
+ observed.perceptionHandoff.bvid=OTHER;assert.equal(verifyEpisodeVideoVisual({result:observed,bvid:BV,depth:'standard'}),null)
+}))

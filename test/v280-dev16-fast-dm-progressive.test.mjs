@@ -224,15 +224,23 @@ test('owner priority read cannot overtake an unseen historic stop boundary',asyn
  assert.equal((await engine.poll({fastUid:person,ownerPriority:true})).skipped,'owner-history-boundary-pending');assert.equal(sent,0);
 }))
 
-test('owner 60/60 cadence is anchored to discovery even when model work exceeds interval',async()=>mk(async dataDir=>{
+test('owner 90/60 cadence is anchored to discovery even when model work exceeds interval',async()=>mk(async dataDir=>{
  let clock=t0,inbox=[],sent=0;const logs=[];
- const cfg={enabled:true,ownerUid:person,whitelist:[person],dmOwnerPollEnabled:true,dmOwnerPollSeconds:60,dmOwnerActivePollSeconds:60,dmActiveWindowSeconds:180,whitelistCooldownSeconds:0,p6Enabled:false};
+ const cfg={enabled:true,ownerUid:person,whitelist:[person],dmOwnerPollEnabled:true,dmOwnerPollSeconds:90,dmOwnerActivePollSeconds:60,dmActiveWindowSeconds:180,whitelistCooldownSeconds:0,p6Enabled:false};
  const engine=createDmAutoReply({dataDir,getConfig:()=>cfg,selfUid:'999',now:()=>clock,fetchIncoming:async()=>inbox,send:async()=>{sent++;return {ok:true,receiptId:'verified-'+sent}},generateReply:async()=>{clock+=75_000;return {action:'reply',messages:['回答']}},logger:{info:x=>logs.push(x),warn(){},error(){}}});
- await engine.poll();assert.equal(engine.nextOwnerUid(),'');clock+=59_999;assert.equal(engine.nextOwnerUid(),'');clock++;assert.equal(engine.nextOwnerUid(),person);
+ await engine.poll();assert.equal(engine.nextOwnerUid(),'');clock+=89_999;assert.equal(engine.nextOwnerUid(),'');clock++;assert.equal(engine.nextOwnerUid(),person);
  inbox=[{...input('fresh','主人消息'),timestampMs:clock}];const began=clock;
  assert.equal((await engine.poll({fastUid:person,ownerPriority:true})).sent,1);const row=engine.status().ownerPriority;
- assert.equal(row.lastCheckedAt,began);assert.equal(row.durationMs,75_000);assert.equal(row.activeSeconds,60);assert.equal(row.idleSeconds,60);assert.equal(row.nextAt,clock+5000);
+ assert.equal(row.lastCheckedAt,began);assert.equal(row.durationMs,75_000);assert.equal(row.activeSeconds,60);assert.equal(row.idleSeconds,90);assert.equal(row.nextAt,clock+5000);
  assert.equal(engine.nextOwnerUid(),'');clock+=4999;assert.equal(engine.nextOwnerUid(),'');clock++;assert.equal(engine.nextOwnerUid(),person);
  const logCount=logs.filter(x=>x.includes('主人私信定向检查')).length;inbox=[];await engine.poll({fastUid:person,ownerPriority:true});assert.equal(logs.filter(x=>x.includes('主人私信定向检查')).length,logCount);assert.ok(engine.status().ownerPriority.lastCheckedAt>began);
  assert.equal(logCount,0);assert.doesNotMatch(logs.join('\n'),/主人私信定向检查|22334|主人消息/);
+}))
+
+test('owner idle fallback supports 3600s and clamps legacy 60s to 90s without changing active cadence',async()=>mk(async dataDir=>{
+ let clock=t0;const cfg={enabled:true,ownerUid:person,dmOwnerPollEnabled:true,dmOwnerPollSeconds:3600,dmOwnerActivePollSeconds:30};
+ const engine=createDmAutoReply({dataDir,getConfig:()=>cfg,selfUid:'999',now:()=>clock,fetchIncoming:async()=>[],send:async()=>{throw Error('no send')},logger:{warn(){},error(){}}});
+ assert.equal(engine.nextOwnerUid(),'');assert.equal(engine.status().ownerPriority.idleSeconds,3600)
+ clock+=3599_999;assert.equal(engine.nextOwnerUid(),'');clock++;assert.equal(engine.nextOwnerUid(),person)
+ cfg.dmOwnerPollSeconds=60;assert.equal(engine.status().ownerPriority.idleSeconds,90);assert.equal(engine.status().ownerPriority.activeSeconds,30)
 }))
