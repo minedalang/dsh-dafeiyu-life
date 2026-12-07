@@ -626,3 +626,11 @@ test('official observer context destruction immediately clears the handoff diagn
   emitter.emit('data',{payload:{commandMsgs:[{updateTotalUnreadCommand:{}}]}});assert.equal(receiver.status().officialUnreadRevision,1)
  }finally{receiver.close();bridge.close()}
 })
+
+test('Go approved launch flag is shared by visible login and headless receive, scoped to Go ARM64 root',()=>{
+ const runtime={platform:'linux',arch:'arm64',uid:0,environment:{DSH_GO_RUNTIME_ROOT:'/fixture/go'}}
+ for(const headless of [false,true]){
+  const args=browserArgs('/fixture/profile',headless,{runtime,withoutStartupPage:true});assert.ok(args.includes('--no-sandbox'));assert.ok(args.includes('--remote-debugging-pipe'));assert.ok(!args.some(a=>/debugging-port|disable-web-security/.test(a)))
+  for(const other of [{platform:'win32'},{arch:'x64'},{uid:1000},{environment:{}}])assert.ok(!browserArgs('/fixture/profile',headless,{runtime:{...runtime,...other}}).includes('--no-sandbox'))
+ }
+})

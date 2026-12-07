@@ -294,3 +294,13 @@ test('root sandbox launch blocker is reported separately from missing browser; n
  const {opts,run}=setup(t),m=createBrowserLoginManagement({...opts,resolveBrowser:()=>{throw Error('root-sandbox-required')}})
  t.after(()=>m.shutdown());const status=m.loginQr();assert.equal(status.reason,'root-sandbox-required');assert.equal(status.productionConnected,false);assert.equal(run.length,0)
 })
+
+test('verified cached runtime resumes only a saved current account and never clears a platform restriction',async t=>{
+ const f=persistentReceive(t);let ready=false
+ const m=f.make({automaticLoginReceive:true,receiveIntentFile:null,resolveBrowser:()=>{if(!ready)throw Error('browser-not-found');return '/browser'}})
+ m.maintain();await tick();assert.equal(m.status().reason,'browser-not-found');assert.equal(f.run.length,0)
+ ready=true;m.maintain();await tick();assert.equal(f.run.length,0,'failed attempt stays settled until verification')
+ m.browserRuntimeReady();assert.equal(f.run.length,0,'no new scheduler or status-driven launch');m.maintain();await tick();assert.equal(f.run.length,1);assert.equal(m.status().productionConnected,false)
+ f.run[0].onReceiveState(readyReceive());assert.equal(m.status().productionConnected,true)
+ f.run[0].onReceiveState({identity:'unverified',connection:'not-observed',stopReason:'platform-refused'});f.run[0].exit('platform-refused');await tick();m.browserRuntimeReady();m.maintain();await tick();assert.equal(f.run.length,1);assert.equal(m.status().phase,'refused')
+})

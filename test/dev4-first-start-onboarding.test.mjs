@@ -522,6 +522,7 @@ test('无 Headless profile 的宿主首次引导：真实文字验证绑定思�
   const save=await call('POST','config',{pluginDefaultModelReasoningEffort:'low'});assert.equal(save.status,200,JSON.stringify(save.json()));assert.equal((await call('GET','onboarding/status')).json().hostModelVerified,true)
   const cleared=await call('POST','config',{pluginDefaultModelReasoningEffort:'',clear:['pluginDefaultModelReasoningEffort']});assert.equal(cleared.status,200,JSON.stringify(cleared.json()));assert.equal((await call('GET','config')).json().config.pluginDefaultModelReasoningEffort,'');assert.equal((await call('GET','onboarding/status')).json().hostModelVerified,true);
   assert.equal((await call('POST','headless-model/sync',{profile:'desktop',selected:[route.provider]})).status,400)
+  for(const action of ['source-capabilities-preview','source-capabilities']){const r=await call('POST','headless-model/'+action,{...route,profile:'desktop',addInput:['image']});assert.equal(r.status,400);assert.match(r.json().error,/宿主模型/)}
   assert.equal(existsSync(join(home,'profiles','headless')),false);assert.equal(existsSync(join(stateDir,'headless-model-verified.json')),false)
   const receipts=JSON.parse(readFileSync(join(stateDir,'host-model-verified-v1.json'),'utf8')).verified;assert.deepEqual(receipts.map(x=>x.reasoningEffort),['','high','low']);assert.ok(receipts.every(x=>x.fingerprint&&!x.prompt&&!x.answer))
   // Complete only the isolated fixture's onboarding; no platform request or
@@ -539,7 +540,8 @@ test('无 Headless profile 的宿主首次引导：真实文字验证绑定思�
   const lost=await call('GET','onboarding/status');assert.equal(lost.json().requiredReady,false);assert.equal(lost.json().modelVerificationKind,'host');assert.ok(lost.json().missing.includes('宿主模型服务暂不可用'));
   assert.equal((await call('GET','headless-model/status')).status,503);
   assert.equal((await call('POST','headless-model/verify',{...route,reasoningEffort:'high'})).status,400);
-  assert.equal((await call('POST','headless-model/sync',{profile:'desktop',selected:[route.provider]})).status,400);
+  assert.equal((await call('POST','headless-model/sync',{profile:'desktop',selected:[route.provider]})).status,400)
+  for(const action of ['source-capabilities-preview','source-capabilities']){const r=await call('POST','headless-model/'+action,{...route,profile:'desktop',addInput:['image']});assert.equal(r.status,400);assert.match(r.json().error,/宿主模型/)};
   assert.equal(requests.length,beforeOutage);assert.equal(existsSync(join(home,'profiles','headless')),false);
   hostAvailable=true;assert.equal((await call('GET','onboarding/status')).json().hostModelVerified,true);assert.equal((await call('GET','headless-model/status')).status,200);
  }finally{rmSync(home,{recursive:true,force:true})}
