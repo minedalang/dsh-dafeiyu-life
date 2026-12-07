@@ -2618,6 +2618,14 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const ownerWatchId=!dryRun&&args.record_session!==false?randomUUID().replaceAll('-',''):''
     let ownerWatchGalleryId=''
     const readCurrent=()=>{try{return typeof internal.readCurrent!=='function'||internal.readCurrent()===true}catch{return false}}
+    // The native observation may outlive its Life/owner scope while queued in
+    // a shared worker. Reuse the existing caller's current-read gate at the
+    // real dispatch boundary, not just before metadata and persistence.
+    const readMedia=(name,payload,options)=>{
+      if(!readCurrent())throw Error('原执行来源已变化，未向平台提交')
+      if(typeof internal.readCurrent!=='function')return call(name,payload,options)
+      return call(name,payload,{...options,isCurrent:readCurrent,...(name==='bili_preview_vision'?{}:{beforeDispatch:readCurrent})})
+    }
     let visualEpoch
     const galleryCurrent=()=>{try{return !dryRun&&!!initialAccount&&!!initialLifeAccountTag&&initialLifeAccountTag===trustedLifeAccountTag()&&initialAccount===videoDebugAccount()&&platformReady()&&cfg.masterEnabled===true&&videoVisionCurrent(visualEpoch)&&readCurrent()&&(typeof internal.galleryReadCurrent==='function'?internal.galleryReadCurrent()===true:internal.lifeChoiceVerified===true&&args.record_session===false)}catch{return false}}
     const activeDebugJob=dryRun?videoDebugJob:null
@@ -2683,7 +2691,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       willInvokeVision&&earlyVisionPlan.depth!=='skim'
     const samplerDepth=fullGlobalPreview?'deep':earlyVisionPlan.depth
     const visualPromise=willInvokeVision?beginVideoObservationRead(()=>
-      (dryRun?args=>callOwnerVideoDebugVision(args,{onStage:onVisualStage,onDiagnostic:onVisualDiagnostic}):args=>call('bili_preview_vision',args))({bvid,
+      (dryRun?args=>callOwnerVideoDebugVision(args,{onStage:onVisualStage,onDiagnostic:onVisualDiagnostic}):args=>readMedia('bili_preview_vision',args))({bvid,
         perception_source:lifeGlobalOverview?'preview':'adaptive',view_depth:samplerDepth,
         // Only the localhost owner Debug endpoint may choose a different
         // source; real Life and main-Session reads retain their existing gates.
@@ -2705,7 +2713,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     tasks.push((async()=>{
       try{
         const subtitleToolStarted=Date.now()
-        try{subtitle=parseMaybeJson(await call('bili_subtitle',{bvid,auto_vision_on_missing:false}))}
+        try{subtitle=parseMaybeJson(await readMedia('bili_subtitle',{bvid,auto_vision_on_missing:false}))}
         finally{subtitleToolMs=Date.now()-subtitleToolStarted}
         if(typeof subtitle?.text==='string'&&subtitle.text.trim()){
           speechAttempt={status:'official-subtitles',reason:'subtitle-text-retrieved'}
@@ -2717,7 +2725,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
           speechAttempt={status:'running',reason:'正在请求本地 Whisper 转写'}
           const asrToolStarted=Date.now()
           let asr
-          try{asr=await call('bili_transcribe_safe',{bvid},{timeoutMs:390_000})}
+          try{asr=await readMedia('bili_transcribe_safe',{bvid},{timeoutMs:390_000})}
           finally{asrToolMs=Date.now()-asrToolStarted}
           if(typeof asr==='string'){try{asr=JSON.parse(asr)}catch{}}
           // Only structurally verified, non-negative operational timings.
@@ -2757,8 +2765,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         subtitle={error:String(e?.message||e).slice(0,140)}
       }finally{speechFinishedAt=Date.now();speechReadMs=speechFinishedAt-speechStartedAt}
     })())
-    if(args.include_comments!==false)tasks.push((async()=>{try{comments=await call('bili_comments',{bvid,num:10})}catch(e){comments={error:String(e?.message||e).slice(0,140)}}})())
-    if(args.include_danmaku!==false)tasks.push((async()=>{try{danmaku=await call('bili_danmaku',{bvid,num:25})}catch(e){danmaku={error:String(e?.message||e).slice(0,140)}}})())
+    if(args.include_comments!==false)tasks.push((async()=>{try{comments=await readMedia('bili_comments',{bvid,num:10})}catch(e){comments={error:String(e?.message||e).slice(0,140)}}})())
+    if(args.include_danmaku!==false)tasks.push((async()=>{try{danmaku=await readMedia('bili_danmaku',{bvid,num:25})}catch(e){danmaku={error:String(e?.message||e).slice(0,140)}}})())
     await Promise.all(tasks)
     // Re-evaluate subtitle availability for truthful diagnostics only: the
     // fish's chosen depth and permission gate were frozen before async reads.
@@ -2843,6 +2851,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       if(willInvokeVision&&initialLifeAccountTag===trustedLifeAccountTag()&&initialAccount===videoDebugAccount()&&readCurrent())
         stopLiveVideoObservation.recordObservation?.(videoVisionCurrent(visualEpoch)?parseMaybeJson(vision):{status:'vision-disabled'})
     }
+    if(!readCurrent())return {ok:false,reason:'authorization-changed'}
     // Only a verified, independently chosen Life focus may invoke the existing
     // video TEXT model for synthesis. The model gets sanitized notes, not images,
     // a URL, a tool, or archived/forgotten memories; failure is optional.
@@ -3024,6 +3033,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       }catch(e){log('主 Session 指定观看经历记账失败：'+String(e?.message||e).slice(0,100))}
     }
     if(dryRun&&videoDebugJob?.account===initialAccount)videoDebugJob.images=debugImages
+    if(!readCurrent())return {ok:false,reason:'authorization-changed'}
     stage('Life 输入已生成（调试试运行：未记账、未写记忆）',6)
     return lifePayload
   }

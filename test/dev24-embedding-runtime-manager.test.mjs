@@ -4,6 +4,7 @@ import {createEmbeddingRuntimeManager,__test} from '../lib/embedding-runtime-man
 import {mkdtemp,mkdir,writeFile,rm,readFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {createHash} from 'node:crypto'
 
 test('Qwen3 GGUF 模型资产固定到官方 revision、文件大小和 SHA-256',()=>{
   assert.equal(__test.MODEL.id,'Qwen/Qwen3-Embedding-0.6B-GGUF')
@@ -795,4 +796,60 @@ test('视觉下载网络失败保留残片和具体网络代码，不显示底�
   const state=await manager.visionStatus();assert.match(state.progress.lastError,/ENOTFOUND/);assert.doesNotMatch(state.progress.lastError,/private proxy/)
   assert.equal(state.models[0].retainedBytes,12);assert.equal(await readFile(part,'utf8'),'saved-prefix');assert.deepEqual(calls,Array(6).fill('bytes=12-'))
  }finally{await manager?.shutdown();await rm(root,{recursive:true,force:true})}
+})
+
+
+test('固定视觉权重拒绝已知大小不符的镜像，不写残片且保留换源原因',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'dsh-vision-wrong-length-'));let manager,part,cancelled=false
+ try{
+  const {LLAMA_VISION_MODELS}=await import('../lib/llama-vision-catalog.mjs'),model=LLAMA_VISION_MODELS[0],calls=[],prefix=Buffer.from('valid-prefix')
+  manager=await preparationFixture(root,async(url,{headers})=>{
+   calls.push({url,range:headers.Range})
+   if(calls.length===1)return new Response(new ReadableStream({start(c){c.enqueue(Buffer.from('wrong'))},cancel(){cancelled=true}}),{headers:{'content-length':String(model.weights.bytes+32)}})
+   if(calls.length===2){
+    assert.equal(cancelled,true);await assert.rejects(readFile(part),{code:'ENOENT'})
+    const {progress}=await manager.visionStatus();assert.match(progress.lastError,/modelscope.cn.*固定版本不匹配/);assert.equal(progress.modelDownloadedBytes,0)
+    return new Response(prefix,{headers:{'content-length':String(model.weights.bytes)}})
+   }
+   assert.equal(headers.Range,`bytes=${prefix.length}-`);assert.deepEqual(await readFile(part),prefix)
+   throw new TypeError('fetch failed')
+  })
+  part=join(manager.paths.visionRoot,model.id,model.weights.file+'.part')
+  await assert.rejects(manager.runVision('install',model.id),/fetch failed/)
+  assert.equal(calls.length,5,'已证明不符的完整文件来源不参与原第二轮重试')
+  assert.equal(calls.filter(c=>c.url.includes('modelscope.cn')).length,1)
+  assert.equal(calls[1].range,undefined);assert.deepEqual(await readFile(part),prefix)
+  assert.equal((await manager.visionStatus()).progress.modelDownloadedBytes,prefix.length)
+ }finally{await manager?.shutdown();await rm(root,{recursive:true,force:true})}
+})
+
+test('视觉 206 响应超过声明范围时回滚本次字节，下一来源继续原偏移',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'dsh-vision-rollback-range-'));let manager
+ try{
+  const {LLAMA_VISION_MODELS}=await import('../lib/llama-vision-catalog.mjs'),model=LLAMA_VISION_MODELS[0],calls=[]
+  manager=await preparationFixture(root,async(_url,{headers})=>{
+   calls.push(headers.Range)
+   if(calls.length===1)return new Response(new ReadableStream({start(c){c.enqueue(Buffer.from('xy'));c.enqueue(Buffer.from('z'));c.close()}}),{status:206,headers:{'content-range':`bytes 3-4/${model.weights.bytes}`,'content-length':'2'}})
+   assert.equal(await readFile(part,'utf8'),'abc')
+   const {progress}=await manager.visionStatus();assert.equal(progress.modelDownloadedBytes,3);assert.match(progress.lastError,/超过预期大小/)
+   return new Response(null,{status:416})
+  })
+  const dir=join(manager.paths.visionRoot,model.id),part=join(dir,model.weights.file+'.part');await mkdir(dir,{recursive:true});await writeFile(part,'abc')
+  await assert.rejects(manager.runVision('install',model.id),/已保留残片/)
+  assert.deepEqual(calls,Array(3).fill('bytes=3-'));assert.equal(await readFile(part,'utf8'),'abc')
+ }finally{await manager?.shutdown();await rm(root,{recursive:true,force:true})}
+})
+
+test('固定资产完整摘要验证失败不能覆盖已存在文件，匹配后才发布',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'dsh-vision-publish-digest-'))
+ try{
+  const part=join(root,'asset.part'),target=join(root,'asset'),good=Buffer.from('valid'),bad=Buffer.from('wrong'),events=[]
+  const sha256=createHash('sha256').update(good).digest('hex'),opts={sha256,downloaded:good.length,total:good.length,label:'fixture',append:true,guard:()=>{},report:p=>events.push(p)}
+  await writeFile(target,'previous');await writeFile(part,bad)
+  await assert.rejects(__test.publishDownloadedPart(part,target,opts),{code:'MODEL_ASSET_HASH_MISMATCH',resumed:true})
+  assert.equal(await readFile(target,'utf8'),'previous');await assert.rejects(readFile(part),{code:'ENOENT'})
+  assert.equal(events[0].phase,'verifying-assets');assert.equal(events[0].downloadedBytes,good.length);assert.ok(events.every(p=>p.percent!==100))
+  await writeFile(part,good);assert.deepEqual(await __test.publishDownloadedPart(part,target,opts),{bytes:good.length,sha256})
+  assert.deepEqual(await readFile(target),good);assert.equal(events.at(-1).percent,100);assert.equal(events.at(-1).lastError,'')
+ }finally{await rm(root,{recursive:true,force:true})}
 })
