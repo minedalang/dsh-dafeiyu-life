@@ -115,10 +115,10 @@ test('视觉下载复用已有 Runtime，损坏文件不安装，Embedding 状�
     await mkdir(bundle,{recursive:true});await writeFile(join(bundle,'llama-server'),'fake-runtime')
     await writeFile(join(bundle,'dsh-runtime-manifest.json'),JSON.stringify({schema:1,version:__test.RUNTIME.version,platform:'linux-x64',sha256:__test.RUNTIME.assets['linux-x64'].sha256,binary:'llama-server'}))
     const requests=[]
-    const manager=createEmbeddingRuntimeManager({dataDir,packageRoot,platform:'linux',arch:'x64',logger:{warn(){}},fetchImpl:async(url,opts)=>{requests.push(url);return new Response('corrupt')}})
-    await assert.rejects(manager.runVision('install','qwen3.5-2b'),/文件大小不匹配/)
+    const manager=createEmbeddingRuntimeManager({dataDir,packageRoot,platform:'linux',arch:'x64',logger:{warn(){}},fetchImpl:async(url,opts)=>{requests.push(url);return new Response(requests.length===1?'corrupt':'different')}})
+    await assert.rejects(manager.runVision('install','qwen3.5-2b'),/未支持断点续传/)
     const state=await manager.visionStatus()
-    assert.equal(state.progress.phase,'error');assert.equal(state.models[0].filesPresent,false);assert.equal(state.models[0].result,null)
+    assert.equal(state.progress.phase,'error');assert.equal(state.models[0].filesPresent,false);assert.equal(state.models[0].retainedBytes,7);assert.equal(state.models[0].result,null)
     assert.ok(requests.length>0&&requests.every(url=>url.includes('Qwen3.5-2B-GGUF')))
     assert.equal(manager.status().progress.phase,'missing')
     assert.equal((await manager.inspect()).model.installed,false)
@@ -213,7 +213,7 @@ test('V2 native vision download uses external model directory and missing marker
     migrateLargeDataOffline({root:dataDir,target,confirmedStopped:true,python:'fixture',runtimeProbe:()=>true})
     const storage=largeDataStatus(dataDir);let calls=0
     const manager=createEmbeddingRuntimeManager({dataDir,modelDir:storage.embeddingModelDir,visionModelDir:storage.visionModelDir,assertModelStorage:()=>largeDataStatus(dataDir),packageRoot,platform:'linux',arch:'x64',fetchImpl:async()=>{calls++;return new Response('corrupt')}})
-    await assert.rejects(manager.runVision('install','qwen3.5-2b'),/文件大小不匹配/)
+    await assert.rejects(manager.runVision('install','qwen3.5-2b'),/未支持断点续传/)
     assert.equal(await readFile(join(storage.visionModelDir,'qwen3.5-2b','Qwen3.5-2B-Q4_K_M.gguf.part'),'utf8'),'corrupt')
     const {access}=await import('node:fs/promises');await assert.rejects(access(join(dataDir,'embedding-runtime','vision-models')))
     await rm(join(target,'.dafeiyu-large-data-v2.json'))
@@ -334,7 +334,7 @@ test('网络 AbortError 不是用户取消：固定源继续尝试，已下载�
  try{
   const {LLAMA_VISION_MODELS}=await import('../lib/llama-vision-experiment.mjs'),model=LLAMA_VISION_MODELS[0],packageRoot=join(root,'package'),bundle=join(packageRoot,'vendor','embedding-runtime','linux-x64');await mkdir(bundle,{recursive:true});await writeFile(join(bundle,'llama-server'),'fixture');await writeFile(join(bundle,'dsh-runtime-manifest.json'),JSON.stringify({schema:1,version:__test.RUNTIME.version,platform:'linux-x64',sha256:__test.RUNTIME.assets['linux-x64'].sha256,binary:'llama-server'}))
   const calls=[];let networkFailure=false;const manager=createEmbeddingRuntimeManager({dataDir:join(root,'state'),packageRoot,platform:'linux',arch:'x64',logger:{warn(){}},fetchImpl:async(url)=>{calls.push(url);if(networkFailure||calls.length===1)throw new DOMException('transport aborted','AbortError');return new Response('partial')}})
-  await assert.rejects(manager.runVision('install',model.id),/文件大小不匹配/);assert.equal(calls.length,3);assert.match(calls[0],/modelscope\.cn/);assert.match(calls[1],/hf-mirror/);assert.match(calls[2],/huggingface.co/)
+  await assert.rejects(manager.runVision('install',model.id),/未支持断点续传/);assert.equal(calls.length,3);assert.match(calls[0],/modelscope\.cn/);assert.match(calls[1],/hf-mirror/);assert.match(calls[2],/huggingface.co/)
   let state=await manager.visionStatus();assert.equal(state.progress.phase,'error');assert.equal(state.models[0].hasResources,true);assert.equal(state.models[0].filesPresent,false)
   const dir=join(manager.paths.visionRoot,model.id);await writeFile(join(dir,'unrelated.txt'),'keep');await manager.removeVisionAssets(model.id);assert.equal(await readFile(join(dir,'unrelated.txt'),'utf8'),'keep');assert.equal(await readFile(join(bundle,'llama-server'),'utf8'),'fixture');state=await manager.visionStatus();assert.equal(state.models[0].hasResources,false)
   networkFailure=true;const before=calls.length;await assert.rejects(manager.runVision('install',model.id),/transport aborted/);assert.equal(calls.length-before,6);assert.equal((await manager.visionStatus()).progress.phase,'error')
@@ -734,4 +734,65 @@ test('Go manager explicit embedding/vision preparation repairs shared runtime be
     events.length=0;const vision=(await manager.visionStatus()).models[0]
     await assert.rejects(manager.runVision('install',vision.id),/HTTP 404/);assert.deepEqual(events.slice(0,2),['probe','model-download']);assert.ok(!events.includes('install-libgomp1'))
   }finally{await manager.shutdown();uid.mock.restore();if(!hadUid)delete process.getuid;if(previous===undefined)delete process.env.DSH_GO_RUNTIME_ROOT;else process.env.DSH_GO_RUNTIME_ROOT=previous;await rm(root,{recursive:true,force:true})}
+})
+
+
+test('实际写入视觉下载残片后关闭与重启：200/416 镜像不覆盖残片，206 从原字节继续',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'dsh-vision-real-part-resume-'))
+ let first,second,firstJob,secondJob
+ try{
+  const {LLAMA_VISION_MODELS}=await import('../lib/llama-vision-catalog.mjs'),model=LLAMA_VISION_MODELS[0],initial=Buffer.from('first-prefix'),extra=Buffer.from('-next')
+  first=await preparationFixture(root,async(_url,{signal,headers})=>{
+   assert.equal(headers.Range,undefined)
+   return new Response(new ReadableStream({start(controller){controller.enqueue(initial);signal.addEventListener('abort',()=>controller.error(signal.reason),{once:true})}}),{status:200,headers:{'content-length':String(model.weights.bytes)}})
+  })
+  const part=join(first.paths.visionRoot,model.id,model.weights.file+'.part')
+  firstJob=first.runVision('install',model.id);firstJob.catch(()=>{})
+  const deadline=Date.now()+5000
+  while((await readFile(part).catch(()=>Buffer.alloc(0))).length!==initial.length){if(Date.now()>deadline)throw Error('partial file was not written');await new Promise(r=>setTimeout(r,10))}
+  await first.shutdown();await assert.rejects(firstJob)
+  assert.deepEqual(await readFile(part),initial)
+  const calls=[]
+  second=await preparationFixture(root,async(url,{headers})=>{
+   calls.push({url,range:headers.Range})
+   if(calls.length===1)return new Response('wrong full response',{status:200})
+   if(calls.length===2)return new Response(null,{status:416})
+   return new Response(extra,{status:206,headers:{'content-range':`bytes ${initial.length}-${initial.length+extra.length-1}/${model.weights.bytes}`,'content-length':String(extra.length)}})
+  })
+  const before=await second.visionStatus();assert.equal(before.models[0].filesPresent,false);assert.equal(calls.length,0)
+  secondJob=second.resumeVisionInstall();assert.ok(secondJob)
+  await assert.rejects(secondJob,/未覆盖完整文件/)
+  assert.deepEqual(calls.map(c=>c.range),Array(3).fill(`bytes=${initial.length}-`))
+  assert.deepEqual(await readFile(part),Buffer.concat([initial,extra]));assert.equal(before.models[0].retainedBytes,initial.length)
+  const state=await second.visionStatus();assert.equal(state.models[0].retainedBytes,initial.length+extra.length);assert.equal(state.models[0].filesPresent,false);assert.equal(state.models[0].result,null)
+ }finally{await first?.shutdown();await second?.shutdown();await rm(root,{recursive:true,force:true})}
+})
+
+test('所有下载源拒绝续传时保留原视觉残片；再次主动下载仍从相同偏移开始',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'dsh-vision-no-range-'))
+ let manager
+ try{
+  const {LLAMA_VISION_MODELS}=await import('../lib/llama-vision-catalog.mjs'),model=LLAMA_VISION_MODELS[0],calls=[]
+  manager=await preparationFixture(root,async(_url,{headers})=>{calls.push(headers.Range);return calls.length%2?new Response('different bytes',{status:200}):new Response(null,{status:416})})
+  const dir=join(manager.paths.visionRoot,model.id),part=join(dir,model.weights.file+'.part');await mkdir(dir,{recursive:true});await writeFile(part,'keep-prefix')
+  for(let i=0;i<2;i++){
+   await assert.rejects(manager.runVision('install',model.id),/已保留残片/)
+   assert.equal(await readFile(part,'utf8'),'keep-prefix');assert.equal((await manager.visionStatus()).models[0].retainedBytes,11)
+  }
+  assert.deepEqual(calls,Array(6).fill('bytes=11-'))
+  assert.equal(manager.resumeVisionInstall(),null,'ordinary failure must not trigger a boot retry loop')
+ }finally{await manager?.shutdown();await rm(root,{recursive:true,force:true})}
+})
+
+
+test('视觉下载网络失败保留残片和具体网络代码，不显示底层地址',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'dsh-vision-network-receipt-'));let manager
+ try{
+  const {LLAMA_VISION_MODELS}=await import('../lib/llama-vision-catalog.mjs'),model=LLAMA_VISION_MODELS[0],calls=[]
+  manager=await preparationFixture(root,async(_url,{headers})=>{calls.push(headers.Range);throw new TypeError('fetch failed',{cause:Object.assign(Error('private proxy address and path'),{code:'ENOTFOUND'})})})
+  const dir=join(manager.paths.visionRoot,model.id),part=join(dir,model.weights.file+'.part');await mkdir(dir,{recursive:true});await writeFile(part,'saved-prefix')
+  await assert.rejects(manager.runVision('install',model.id),/DNS 解析失败：ENOTFOUND/)
+  const state=await manager.visionStatus();assert.match(state.progress.lastError,/ENOTFOUND/);assert.doesNotMatch(state.progress.lastError,/private proxy/)
+  assert.equal(state.models[0].retainedBytes,12);assert.equal(await readFile(part,'utf8'),'saved-prefix');assert.deepEqual(calls,Array(6).fill('bytes=12-'))
+ }finally{await manager?.shutdown();await rm(root,{recursive:true,force:true})}
 })

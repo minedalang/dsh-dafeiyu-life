@@ -231,3 +231,17 @@ test('failed expiry revalidation reports received deadline rather than extending
  const service=createEmergencyAnnouncements({version:'2.8.6-dev.13',now:()=>now,fetchImpl:async url=>{if(url===ANNOUNCEMENT_API)throw Error('offline');return json(doc(expired))}})
  const result=await service.read({refresh:true});assert.equal(result.diagnostics.revalidationFailed,true);assert.equal(result.diagnostics.latestExpiry,now-1);assert.equal(result.diagnostics.evaluatedAt,now);assert.deepEqual(result.notices,[])
 })
+
+
+test('native notices use severity cards and plain selectable text without clipboard controls',()=>{
+ const source=readFileSync(new URL('../client.js',import.meta.url),'utf8')
+ const segment=source.slice(source.indexOf('    function DeveloperAnnouncements('),source.indexOf('    /* ────────────── 设置页正文'))
+ const notices=[notice({id:'urgent',expiresAt:new Date(now+1000).toISOString()}),notice({id:'warning',severity:'warning'}),notice({id:'info',severity:'info',detailUrl:'https://github.com/minedalang/dsh-dafeiyu-life/'})]
+ const React={useState:init=>[init===null?{notices,state:'fresh'}:init,()=>{}],useRef:()=>({current:null}),useEffect:()=>{}}
+ const component=runInNewContext(segment+'\nDeveloperAnnouncements',{React,Date:class extends Date{static now(){return now}},h:(tag,props,...children)=>({tag,props,children})})
+ const tree=component(),nodes=[];const walk=node=>{if(node&&typeof node==='object'){nodes.push(node);for(const child of node.children||[])walk(child)}};walk(tree)
+ const cards=nodes.filter(n=>n.tag==='details');assert.deepEqual(cards.map(n=>n.props['data-bd-announcement-card']),['urgent','warning','info']);assert.equal(cards[0].props.open,true);assert.equal(cards[1].props.open,undefined)
+ assert.equal(nodes.filter(n=>n.tag==='button').length,1);assert.doesNotMatch(segment,/navigator\.clipboard|复制正文/)
+ const bodies=nodes.filter(n=>n.props?.['data-bd-announcement-body']!==undefined);assert.equal(bodies[0].children[0],notices[0].body);assert.equal(nodes.some(n=>n.tag==='img'),false)
+ const link=nodes.find(n=>n.tag==='a');assert.equal(link.props.rel,'noopener noreferrer');assert.equal(link.props.href,notices[2].detailUrl)
+})
