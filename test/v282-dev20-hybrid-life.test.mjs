@@ -328,3 +328,27 @@ test('dev22 optional official crowd heat is a ranking hint, never a new timestam
   assert.equal(invalid.sources.some(x=>x.kind==='preview_frames'),false,
     'v7 heat receipt cannot evade the full preview proof validator')
 })
+
+// Actual registered voluntary watch entry, with the existing admission module.
+// A same-account generation change or cancellation during the first media read
+// must invalidate the receipt before an old overview can start another vote.
+test('voluntary video watch preserves caller generation and cancellation through actual media dispatch',async()=>{
+  const host=actualHost.replace(/\r\n/g,'\n')
+  const start=host.indexOf("  tool({\n    name:'bili_life_consider_video'")
+  const end=host.indexOf('  // Owner-only end-to-end',start)
+  assert.ok(start>=0&&end>start)
+  for(const scenario of ['normal','generation','cancel']){
+    let registered,epoch=1,decisions=0,seen=[];const receipts=[]
+    const controller=new AbortController()
+    const ctx={tool:v=>{registered=v},refreshCfg(){},cfg:{masterEnabled:true,visionEnabled:true,visionFrames:24},hasCredential:()=>true,validBv:()=>true,
+      randomUUID:()=> '12345678-1234-1234-1234-123456789012',trustedLifeAccountTag:()=>ACCOUNT,
+      accountBinding:{generation:()=>epoch,status:()=>({blocked:false})},getSessionIntegration:()=>({mode:'active',revision:1}),
+      runLifeChosenVideoRead,lifeWillingness:{decide:async()=>{decisions++;return {ok:true,candidateId:'skim-read',proof:{}}},verify:()=>({ok:true}),receipt:(_proof,out)=>receipts.push(out.status)},
+      executeWatchVideo:async(_args,opts)=>{seen.push(opts.readCurrent?.());if(scenario==='generation')epoch++;if(scenario==='cancel')controller.abort();seen.push(opts.readCurrent?.());return {ok:true,bvid:BV}},
+      planGlobalPreviewFocusCandidates:()=>[]}
+    runInNewContext(host.slice(start,end),ctx)
+    const result=await registered.execute({bvid:BV},{signal:controller.signal})
+    assert.equal(decisions,1);assert.deepEqual(seen,[true,scenario==='normal'])
+    assert.equal(result.ok,scenario==='normal');assert.deepEqual(receipts,[scenario==='normal'?'verified':'failed'])
+  }
+})

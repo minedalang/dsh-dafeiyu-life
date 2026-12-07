@@ -9,6 +9,7 @@ import {buildVideoExplorationEvent,buildFreshVideoDetails} from '../lib/video-ex
 import {buildVideoEvidenceBundle} from '../lib/video-evidence-bundle.mjs'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
 import {HEADLESS_DENY_TOOLS,validateHeadlessOverlayText} from '../lib/headless-security.mjs'
+import {configuredTaskModelRoute} from '../lib/model-routing.mjs'
 
 const A='a'.repeat(16),BV='BV1234567890'
 const global=['室内画面中出现两位卡通人物，背景是浅蓝色。']
@@ -95,7 +96,14 @@ test('reuse existing video model config through isolated tool-less summary overl
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
  assert.match(source,/modelRoute:'videoSummary'/)
- assert.match(source,/videoModelProvider\|\|cfg\.pluginDefaultModelProvider/)
+ assert.match(source,/modelPrefixOverride === 'videoSummary'\?'video'/)
+ assert.match(source,/provider:cfg\[prefix\+'ModelProvider'\]\|\|cfg\.pluginDefaultModelProvider/)
+ assert.match(source,/const custom=configuredTaskModelRoute\(cfg,modelRoute\)/)
+ const defaults={pluginDefaultModelProvider:'default-provider',pluginDefaultModelId:'default-model'}
+ const video={...defaults,videoModelProvider:'video-provider',videoModelId:'video-model',videoReasoningEffort:'medium'}
+ assert.deepEqual(configuredTaskModelRoute(video,'videoSummary'),configuredTaskModelRoute(video,'video'))
+ assert.equal(configuredTaskModelRoute(video,'videoSummary').provider,'video-provider')
+ assert.equal(configuredTaskModelRoute(defaults,'videoSummary').provider,'default-provider')
  assert.match(source,/summaryRoute\?'video':modelRoute/)
  assert.match(html,/视频 Agent 模型（选片、内容分析与视觉摘要整合）/)
  assert.equal((html.match(/id="models-video"/g)||[]).length,1)

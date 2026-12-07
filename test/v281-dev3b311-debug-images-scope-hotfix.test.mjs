@@ -184,7 +184,6 @@ test('native observation propagates current-read scope to each media dispatch an
  const m=mockWatch({vision:true,dryRun:false});m.ctx.cfg.transcribe=true
  let current=true,release,started;const waiting=new Promise(r=>{started=r}),gate=new Promise(r=>{release=r}),seen=new Map(),original=m.ctx.call
  m.ctx.call=async(name,args,opts)=>{
-  if(name==='bili_video_info')return original(name,args,opts)
   seen.set(name,opts);assert.equal(opts.isCurrent(),true)
   if(name==='bili_preview_vision'){assert.equal(opts.beforeDispatch,undefined);await gate;return original(name,args,opts)}
   assert.equal(opts.beforeDispatch(),true)
@@ -196,6 +195,62 @@ test('native observation propagates current-read scope to each media dispatch an
  await Promise.race([waiting,job.then(()=>{throw Error('ASR did not dispatch')})])
  current=false;for(const opts of seen.values())assert.equal(opts.isCurrent(),false)
  release();const result=await job;assert.equal(result.ok,false);assert.equal(result.reason,'authorization-changed')
- for(const name of ['bili_preview_vision','bili_subtitle','bili_transcribe_safe','bili_comments','bili_danmaku'])assert.ok(seen.has(name),name)
+ for(const name of ['bili_video_info','bili_preview_vision','bili_subtitle','bili_transcribe_safe','bili_comments','bili_danmaku'])assert.ok(seen.has(name),name)
+ assert.equal(m.ctx.lastLifeVideoDebug,null)
+})
+
+
+test('native metadata dispatch checks the same Episode scope after waiting in the worker queue',async()=>{
+ const m=mockWatch({vision:false,dryRun:false});let current=true,dispatched=0,entered=false
+ m.ctx.call=async(name,args,opts)=>{
+  assert.equal(name,'bili_video_info')
+  assert.equal(opts?.isCurrent?.(),true)
+  entered=true;current=false
+  if(opts?.beforeDispatch?.()!==false)dispatched++
+  throw Error('cancelled while queued')
+ }
+ const result=await m.run({bvid:m.bv,record_session:false},{readCurrent:()=>current})
+ assert.equal(entered,true);assert.equal(dispatched,0);assert.equal(result.reason,'authorization-changed');assert.equal(m.ctx.lastLifeVideoDebug,null)
+})
+
+test('main Session watch passes cancellation and account scope to the actual shared media handler',async()=>{
+ const start=source.indexOf("  tool({\n    name:'bili_watch_video'")
+ const end=source.indexOf('  // An unfamiliar BV',start)
+ let spec,generation=1,policy={mode:'life',revision:1},bound=true,guard
+ const ac=new AbortController(),m=mockWatch({vision:false,dryRun:false})
+ const ctx={tool:s=>{spec=s},accountBinding:{generation:()=>generation},getSessionIntegration:()=>policy,
+  longTermMemory:{isBoundAgent:()=>bound},executeWatchVideo:(args,internal)=>{
+   guard=internal.readCurrent;return m.run({...args,record_session:false},internal)
+  }}
+ runInNewContext(source.slice(start,end),ctx)
+ const original=m.ctx.call
+ m.ctx.call=async(name,args,opts)=>{
+  assert.equal(opts?.isCurrent?.(),true)
+  if(name==='bili_subtitle')ac.abort()
+  return original(name,args,opts)
+ }
+ const result=await spec.execute({bvid:m.bv,include_comments:false,include_danmaku:false},{agent:{},signal:ac.signal})
+ assert.equal(typeof guard,'function');assert.equal(guard(),false);assert.equal(result.reason,'authorization-changed')
+ assert.equal(m.ctx.lastLifeVideoDebug,null)
+})
+
+test('accepted video TODO forwards its existing account and session guard to the shared media reader',async()=>{
+ const start=source.indexOf('  const executeOwnerTodo = async task => {')
+ const end=source.indexOf("    if(task?.type==='like_video'){",start)
+ let current=true,guard
+ const task={id:'todo-fixture',type:'watch_video',bvid:'BV1234567890'}
+ const m=mockWatch({vision:false,dryRun:false})
+ const ctx={refreshCfg:()=>{},cfg:{masterEnabled:true},hasCredential:()=>true,WRITE_TODO_TYPES:new Set(),
+  readActionContext:{getStore:()=>({sourceId:task.id,galleryReadCurrent:()=>current})},
+  executeWatchVideo:(args,internal)=>{guard=internal.readCurrent;return m.run(args,internal)}}
+ const run=runInNewContext(source.slice(start,end)+'\n}; executeOwnerTodo',ctx)
+ const original=m.ctx.call
+ m.ctx.call=async(name,args,opts)=>{
+  assert.equal(opts?.isCurrent?.(),true)
+  if(name==='bili_subtitle')current=false
+  return original(name,args,opts)
+ }
+ const result=await run(task)
+ assert.equal(typeof guard,'function');assert.equal(guard(),false);assert.equal(result.ok,false)
  assert.equal(m.ctx.lastLifeVideoDebug,null)
 })

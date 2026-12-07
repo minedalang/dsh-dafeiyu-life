@@ -21,7 +21,7 @@ test('前端有三种识图方式，旧 Endpoint 的编辑项已删除',()=>{
 test('生产模型配置移除旧视觉 Endpoint、legacy 模式安全退役',()=>{
   const js=src('index.js')
   assert.doesNotMatch(js,/visionEndpoint|BILI_VISION_ENDPOINT/)
-  assert.match(js,/visionMode: z\.string\(\)\.default\('independent_native'\)/)
+  assert.match(js,/visionMode: z\.string\(\)\.default\(defaultVisionMode\(isGoLocalEngineRuntime\(\)\)\)/)
   assert.match(js,/visionEnabled: false,[^\n]*visionMode: 'independent_native'/)
   assert.match(js,/\.\.\.DEFAULTS, visionMode:'independent_dsh', \.\.\.legacyExperienceDefaults/)
   assert.match(js,/const v = src\?\.\[k\]/) // saved explicit routes are normalized, not overwritten

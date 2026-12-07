@@ -633,7 +633,7 @@ test('Go project entries use existing public HTTPS destinations, not event suppl
   assert.ok(rows.every(x=>typeof x.action==='string'&&typeof home.actions[x.action]==='function'), 'no inactive navigation-like rows')
 })
 
-test('Go management guide uses a bundled image and real three-step path',()=>{const pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));const view=goSetupView(()=>({}));const image=view.children.find(x=>x.type==='image');assert.equal(image.src,'asset:manage-guide.jpg');assert.equal(pkg.dshGo.assets,'./assets/go-guide');assert.ok(pkg.files.includes('assets/go-guide/manage-guide.jpg'));const bytes=readFileSync(new URL('../assets/go-guide/manage-guide.jpg',import.meta.url));assert.ok(bytes.length<1024*1024);assert.equal(bytes[0],255);assert.equal(bytes[1],216);assert.match(JSON.stringify(view),/在网页版打开/);assert.match(JSON.stringify(view),/打开管理中心/);})
+test('Go management guide uses a bundled image and real three-step path',()=>{const pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));const view=goSetupView(()=>({}));const image=view.children.find(x=>x.type==='image');assert.equal(image.src,'asset:manage-guide.jpg');assert.equal(pkg.dshGo.assets,'./assets/go-guide');assert.ok(pkg.files.includes('assets/go-guide/manage-guide.jpg'));const bytes=readFileSync(new URL('../assets/go-guide/manage-guide.jpg',import.meta.url));assert.ok(bytes.length<1024*1024);assert.equal(bytes[0],255);assert.equal(bytes[1],216);assert.match(JSON.stringify(view),/新对话.*双向切换图标.*DSH 网页版/);assert.match(JSON.stringify(view),/打开管理中心/);})
 
 
 test('Go plugin detail offers honest and compact navigation, with readiness on home and guide on demand',()=>{
@@ -648,7 +648,7 @@ test('Go plugin detail offers honest and compact navigation, with readiness on h
   assert.match(pkg.dshGo.contributes.panels.find(x=>x.id==='dafeiyu-setup').title.zh,/使用指南/)
   assert.equal(view.children.some(x=>x.type==='image'),false,'long guide only on request')
   assert.equal(guideView.children.filter(x=>x.type==='image').length,1)
-  assert.match(JSON.stringify(view.children.slice(0,3)),/在网页版打开/)
+  assert.match(JSON.stringify(view.children.slice(0,3)),/新对话.*双向切换图标.*DSH 网页版/)
   assert.match(JSON.stringify(view.children.slice(0,3)),/打开管理中心/)
   const fields=()=>Object.fromEntries(home.view().children.find(x=>x.type==='keyValue').items)
   assert.equal(fields()['B站登录'],'待验证')
