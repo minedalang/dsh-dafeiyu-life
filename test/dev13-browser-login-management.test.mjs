@@ -317,3 +317,21 @@ test('account switch while waiting for receiver exit cancels replacement without
 test('saved profile lock failure reports a safe category without deleting or exposing the profile',async t=>{
  const {opts}=setup(t);const m=createBrowserLoginManagement({...opts,runBrowser:async()=>{throw Object.assign(Error('private/path'),{code:'EEXIST'})}});t.after(()=>m.shutdown());await m.restartQr();await tick();const status=m.status();assert.equal(status.reason,'profile-lock-or-already-exists');assert.doesNotMatch(JSON.stringify(status),/private\/path/)
 })
+
+test('management QR replacement acknowledges stopping without waiting for the old process, then exposes the QR',async t=>{
+ const {opts,run}=setup(t);let release;const m=createBrowserLoginManagement({...opts,automaticLoginReceive:true,readBudget:{acquire(){}},getAccountTag:()=>receiveScope.tag,runBrowser:async o=>{if(o.observeOfficialNotifications){run.push(o);await new Promise(r=>{release=r});return 0}return opts.runBrowser(o)}});t.after(async()=>{release?.();await m.shutdown()})
+ m.login();await tick();await m.stop();m.startReceive();await tick();run[1].onReceiveState(readyReceive())
+ const response=await m.restartQr({waitForExit:false});assert.equal(response.phase,'stopping');assert.equal(response.busy,true);assert.equal(run.length,2);assert.equal(run[1].signal.aborted,true)
+ m.maintain();await assert.rejects(m.restartQr({waitForExit:false}),/重复/);release();await tick();assert.equal(run.length,3);assert.equal(run[2].resetLogin,true)
+ run[2].onLoginState({phase:'qr-waiting',url:'fixture'});await tick();assert.ok(m.status({includeQr:true}).qr);assert.equal(m.status().qr,undefined);await m.stop()
+})
+
+test('nonzero browser exit without an emitted reason remains diagnosable, and a later QR attempt can start',async t=>{
+ const {opts,run}=setup(t);let first=true;const m=createBrowserLoginManagement({...opts,runBrowser:async o=>{if(first){first=false;return 1}return opts.runBrowser(o)}});t.after(()=>m.shutdown())
+ await m.restartQr({waitForExit:false});await tick();assert.equal(m.status().phase,'error');assert.equal(m.status().reason,'browser-start-failed');assert.equal(m.diagnostics().reason,'browser-start-failed')
+ await m.restartQr({waitForExit:false});await tick();assert.equal(run.length,1);run[0].onLoginState({phase:'qr-waiting',url:'fixture'});await tick();assert.ok(m.status({includeQr:true}).qr);await m.stop()
+})
+
+test('QR permission changes report the interruption without exposing or retaining a challenge',async t=>{
+ const {manager:m,run,allow}=setup(t);m.loginQr();await tick();run[0].onLoginState({phase:'qr-waiting',url:'fixture'});await tick();allow(false);m.reconcile();await tick();assert.equal(m.status({includeQr:true}).qr,undefined);assert.equal(m.status().reason,'login-setup-no-longer-allowed');assert.equal(m.status().phase,'error')
+})

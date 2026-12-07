@@ -243,3 +243,23 @@ test('active receiving session can be explicitly replaced by QR in both entry po
   for(const phase of ['stopping','refused']){render({...state,phase});for(const prefix of ['fs','polling'])assert.equal($(prefix+'-browser-login-start').disabled,true)}
   render({...state,busy:false,phase:'error',reason:'browser-launch-failed',browserDiagnostic:'system-libraries-missing',browserRuntime:{available:true,recheckAvailable:true,supported:true,mainReady:true}});for(const prefix of ['fs','polling']){assert.equal($(prefix+'-browser-login-install').hidden,false);assert.match($(prefix+'-browser-login-install').textContent,/复验/);assert.match($(prefix+'-browser-login-detail').textContent,/缺少系统运行库/)}
 })
+
+test('QR status polling coalesces slow reads; explicit restart invalidates old receipt and renders new phase immediately',async()=>{
+ const start=js.indexOf('  const loadBrowserLogin=async()=>{'),end=js.indexOf("  for(const prefix of ['fs','polling']){",start);
+ assert.ok(start>=0&&end>start);
+ const calls=[],rendered=[],messages=[];
+ const {loadBrowserLogin,browserLoginAction}=runInNewContext('let browserLoginRead=0,browserLoginLoad=null,browserLoginActionPending=false;\n'+js.slice(start,end)+'\n({loadBrowserLogin,browserLoginAction})',{
+   request:(path,body)=>new Promise(resolve=>calls.push({path,body,resolve})),renderBrowserLogin:s=>rendered.push(s),message:s=>messages.push(s),wizardMounted:null,mobileViewOnly:false,$:()=>({addEventListener(){}}),
+ });
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const a=loadBrowserLogin(),b=loadBrowserLogin(),c=loadBrowserLogin();
+ assert.equal(calls.length,1,'slow status must not be replaced by each polling tick');
+ const restart=browserLoginAction('start-qr');assert.equal(calls.length,2);assert.match(messages[0],/准备二维码/);
+ calls[1].resolve({phase:'stopping',operationAllowed:true});await tick();
+ assert.equal(rendered.at(-1).phase,'stopping');assert.equal(calls.length,3);
+ calls[0].resolve({phase:'error',operationAllowed:true});await Promise.all([a,b,c]);
+ assert.equal(rendered.length,1,'old receipt must not hide new phase');
+ const d=loadBrowserLogin();assert.equal(calls.length,3);
+ calls[2].resolve({phase:'qr-waiting',operationAllowed:true,qr:'data:image/png;base64,fixture'});await Promise.all([restart,d]);
+ assert.equal(rendered.at(-1).phase,'qr-waiting');
+});
