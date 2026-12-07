@@ -18,16 +18,17 @@ test('Headless 同步与真实验证清楚分开，首次设置有可见的下�
   assert.match(js,/仅同步不算完成/)
 })
 
-function journey(mobileViewOnly=false,foundation=false){
+function journey(mobileViewOnly=false,foundation=false,hostModelAvailable=false,go=false){
   const elements=new Map()
   const $=id=>{
-    if(!elements.has(id))elements.set(id,{dataset:{},textContent:'',hidden:false,querySelector:()=>({textContent:''})})
+    if(!elements.has(id))elements.set(id,{dataset:{},textContent:'',hidden:false,setAttribute(){},querySelector:()=>({textContent:''})})
     return elements.get(id)
   }
   const start=js.indexOf('  const renderHeadlessJourney=providers=>{')
   const end=js.indexOf("  $('headless-next-action').addEventListener",start)
   assert.ok(start>=0&&end>start)
-  const fn=runInNewContext(js.slice(start,end)+'\nrenderHeadlessJourney',{ $,mobileViewOnly,hostModelAvailable:false,wizardMounted:null,platformSettingsUnavailable:()=>foundation })
+  const helper=js.slice(js.indexOf('  const preferHostCatalog='),js.indexOf('\n',js.indexOf('  const preferHostCatalog=')))
+  const fn=runInNewContext(helper+'\n'+js.slice(start,end)+'\nrenderHeadlessJourney',{ $,mobileViewOnly,hostModelAvailable,document:{documentElement:{dataset:go?{goLocalManagement:'1'}:{}}},wizardMounted:null,platformSettingsUnavailable:()=>foundation })
   return {fn,$}
 }
 test('Headless 状态机：检测 → 同步 → 验证，未验证不能显示完成',()=>{
@@ -48,6 +49,12 @@ test('Headless 状态机：检测 → 同步 → 验证，未验证不能显示�
   assert.equal(app.$('headless-next-action').hidden,true)
   app.fn([{id:'p',models:['m'],synced:true,verifiedModels:['m']},{id:'legacy',kind:'custom',models:['old'],synced:false,verifiedModels:[]}]);assert.equal(app.$('headless-journey').dataset.stage,'verified','其他 Provider 差异不得覆盖已验证状态');
   const base=journey(false,true);base.fn([{id:'p',models:['m'],synced:true,verifiedModels:['m']}]);assert.match(base.$('headless-next-description').textContent,/记忆模型/);assert.doesNotMatch(base.$('headless-next-description').textContent,/图片/)
+})
+test('Go 本机与宿主目录不因暂时失联而展示旧同步步骤',()=>{
+  for(const app of [journey(false,false,null,true),journey(false,false,true),journey(false,false,false,true)]){
+    app.fn([]);assert.equal(app.$('headless-journey').dataset.stage,'source');assert.doesNotMatch(app.$('headless-next-description').textContent,/Headless/)
+    app.fn([{id:'p',models:['m'],synced:true,verifiedModels:[]}]);assert.equal(app.$('headless-journey').dataset.stage,'verify');assert.match(app.$('headless-next-title').textContent,/宿主/)
+  }
 })
 test('Android 查看模式不提供验证主按钮，仍展示所需电脑端操作',()=>{
   const app=journey(true)

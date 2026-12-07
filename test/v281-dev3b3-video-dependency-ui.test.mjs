@@ -115,3 +115,22 @@ test('Linux installer preflight failure remains visible in the existing status a
  assert.equal(result.ok,false);assert.match(result.error,/pkexec/);assert.equal(starts,0)
  const status=ffmpegInstallStatus();assert.equal(status.platform,'linux');assert.equal(status.phase,'failed');assert.equal(status.result,result.error);assert.equal(status.startedAt,null);assert.ok(status.finishedAt)
 })
+
+test('Go Ubuntu FFmpeg uses native apt without polkit only for the real root engine, retaining desktop policy',()=>{
+ const env={DSH_GO_RUNTIME_ROOT:'/data/go/ubuntu'};const probes=[]
+ const run=cmd=>{probes.push(cmd);return {status:cmd==='/usr/bin/apt-get'?0:1}}
+ const go=ffmpegInstallCommand({platform:'linux',env,uid:0,run});assert.equal(go.binary,'/usr/bin/apt-get');assert.equal(go.go,true);assert.ok(go.args.includes('--no-remove'));assert.ok(go.args.includes('--no-upgrade'));assert.equal(go.args.at(-1),'ffmpeg');assert.deepEqual(probes,['/usr/bin/apt-get'])
+ assert.match(ffmpegInstallCommand({platform:'linux',env,uid:1000,run}).error,/不是 root/)
+ assert.match(ffmpegInstallCommand({platform:'linux',env:{},uid:0,run}).error,/pkexec/)
+})
+test('Go apt refreshes a stale package index once and confirms actual FFmpeg decode',async()=>{
+ const calls=[];let installed=false;const env={DSH_GO_RUNTIME_ROOT:'/data/go/ubuntu'}
+ const run=(cmd,args)=>cmd==='/usr/bin/apt-get'?{status:0}:installed?{status:0,stdout:'ffmpeg version 6.1'}:{status:1}
+ const execute=async(cmd,args,opts)=>{calls.push({cmd,args,opts});if(calls.length===1)throw Object.assign(Error('stale'),{stderr:'E: Unable to locate package ffmpeg',code:100});if(args.includes('install'))installed=true;return {stdout:''}}
+ const r=await openFFmpegInstaller({platform:'linux',env,uid:0,run,execute});assert.equal(r.started,true);await new Promise(r=>setImmediate(r));assert.equal(ffmpegInstallStatus().phase,'finished');assert.match(ffmpegInstallStatus().result,/解码自测通过/);assert.equal(calls.length,3);assert.ok(calls[1].args.includes('update'));assert.ok(calls.every(x=>x.cmd==='/usr/bin/apt-get'&&x.opts.shell===false&&x.opts.env.DEBIAN_FRONTEND==='noninteractive'))
+})
+test('Go apt exit zero alone does not prove FFmpeg readiness; actual decode failure is visible',async()=>{
+ const env={DSH_GO_RUNTIME_ROOT:'/data/go/ubuntu'};let installed=false
+ const run=(cmd,args)=>cmd==='/usr/bin/apt-get'?{status:0}:installed&&args[0]==='-version'?{status:0,stdout:'ffmpeg version 6.1'}:{status:1}
+ await openFFmpegInstaller({platform:'linux',env,uid:0,run,execute:async()=>{installed=true;return {}}});await new Promise(r=>setImmediate(r));assert.equal(ffmpegInstallStatus().phase,'failed');assert.match(ffmpegInstallStatus().result,/解码自测未通过/)
+})

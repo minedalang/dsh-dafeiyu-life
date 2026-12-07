@@ -1508,7 +1508,7 @@ window.__ModuleLoader__.load({
           h(EpisodicMigrationStatus,{receipt:st.episodicMigration,unavailable:fails>0}),
           h(DeveloperAnnouncements,{pageRef:announcementPageRef}),
           browserRecovery(),
-          /Android/i.test(String(window.navigator?.userAgent||''))?h('details',{'data-bd-sec':''},h('summary',{},'DSH Go：如何进入管理中心'),h('div',{'data-bd-note':''},'在原生设置点击「在网页版打开」后，从网页左侧菜单点击底部头像 → 设置 → 大肥鱼 → 打开管理中心。'),h('img',{src:'/api/bili-duty/go-management-guide.jpg',alt:'三步进入大肥鱼管理中心',loading:'lazy',style:{width:'100%',maxWidth:'480px',height:'auto',display:'block'}})):null,
+          /Android/i.test(String(window.navigator?.userAgent||''))?h('details',{'data-bd-sec':''},h('summary',{},'DSH Go：如何进入管理中心'),h('div',{'data-bd-note':''},'在 DSH Go 主界面打开左侧菜单，点击「新对话」左边的双向切换图标进入 DSH 网页版，再从网页左侧菜单点击底部头像 → 设置 → 大肥鱼 → 打开管理中心。'),h('img',{src:'/api/bili-duty/go-management-guide.jpg',alt:'三步进入大肥鱼管理中心',loading:'lazy',style:{width:'100%',maxWidth:'480px',height:'auto',display:'block'}})):null,
           needsSetup?h('div',{'data-bd-note':'','role':'status'},window.location?.protocol==='dsh-app:'?'首次使用：点击打开管理中心，按所需能力完成逐步配置。仅用本地记忆无需 B站登录；平台功能须完成账号与模型验证。登录遇到问题时，展开浏览器授权与故障恢复。':'首次使用：请在管理中心按所需能力完成配置。平台功能须完成 B站账号与 Headless 模型验证；本地记忆不要求 B站登录。'):null,
           window.location?.protocol!=='dsh-app:' && manageError ? h('div',{'data-bd-msg':'','data-warn':''},manageError) : null,
           h('div',{'data-bd-feature-panel':'release','aria-label':'2.8.4 Hotfix 与 2.8.3 版本亮点'},

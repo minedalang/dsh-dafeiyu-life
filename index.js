@@ -167,6 +167,7 @@ import {verifiedOwnerFocusAnchors,planOwnerFocusDebugWindow} from './lib/video-o
 import {videoExplorationTier} from './lib/video-exploration-budget.mjs'
 import {createOllamaHealthProbe,checkOllamaVideoReadiness,ollamaExecutable,ollamaDesktopExecutable} from './lib/ollama-service.mjs'
 import {explainVideoVisionFailure,VideoReadFailure,videoReadDiagnostic,videoWorkerFailure,videoObservationOutcome} from './lib/video-visual-failure.mjs'
+import {createHostModelImageSettings} from './lib/host-model-image-settings.mjs'
 import {ASR_MODELS,probeFFmpeg,testFFmpegDecode,readWhisperReadiness,openFFmpegInstaller,ffmpegInstallStatus,validateFFmpegSelection,inspectWhisperModelDirectory} from './lib/video-dependencies.mjs'
 import {listWhisperModels,deleteWhisperModel} from './lib/whisper-model-cache.mjs'
 import {privacyTechnicalReport,EXTERNAL_PRIVACY_POLICY} from './lib/interaction-privacy.mjs'
@@ -254,7 +255,7 @@ import { normalizeFriendDirectory, directoryToLegacy } from './lib/friend-direct
 import { shouldRunWindow, parsePeakWindows, readPeakWindows, activePeakWindow, DEFAULT_PEAK_INTERVAL_MINUTES } from './lib/peak-schedule.mjs'
 import { effectiveModelSelection, withDefaultModelEffort, configuredTaskModelRoute } from './lib/model-routing.mjs'
 import { createHeadlessModelSync } from './lib/headless-model-sync.mjs'
-import { resolveVisionModelRoute } from './lib/vision-model-route.mjs'
+import { resolveVisionModelRoute, defaultVisionMode, applyVisionModeDefault } from './lib/vision-model-route.mjs'
 import { createFirstStart } from './lib/first-start.mjs'
 import { hostLlmService, resolveHostModelRoute, runHostModelText, createPauseableHostModelWork } from './lib/host-model-call.mjs'
 import { HEADLESS_DENY_TOOLS, writeSecureHeadlessOverlay, validateHeadlessOverlayFile, assertSafeHeadlessLaunch } from './lib/headless-security.mjs'
@@ -292,7 +293,7 @@ import { systemHealthSnapshot, notificationReceiveHealth, parseNvidiaMemory, cpu
 import {readProductionVisionStatus} from './lib/vision-production-status.mjs'
 import {planVideoMomentFollowup,proposeVideoRecallFollowup,resolveLiveVideoCue,validateVideoRecallGap,runContextualVideoRevisit,hasExplicitVideoTime} from './lib/video-moment-followup.mjs'
 import {modelTestFailure} from './lib/model-failure-diagnostics.mjs'
-import {providerIds,modelIds,declaredReasoningEfforts} from './lib/model-catalog.mjs'
+import {providerIds,modelIds,modelReasoningEfforts,resolveHostModelInfo} from './lib/model-catalog.mjs'
 import {contentRef, validDynamicId, validCommentId} from './lib/bili-content-ref.mjs'
 import { createDailyDynamic } from './lib/daily-dynamic.mjs'
 import { createMemeLearning } from './lib/meme-learning.mjs'
@@ -341,7 +342,7 @@ export const Config = !z ? undefined : z.object({
   visionEnabled: z.boolean().default(false).extra('volatile', true),
   localModelCpuOnly: z.boolean().default(false).extra('volatile', true),
   /** 默认提供内置视觉；已保存的视觉路线及启用状态保持不变。 */
-  visionMode: z.string().default('independent_native').extra('volatile', true),
+  visionMode: z.string().default(defaultVisionMode(isGoLocalEngineRuntime())).extra('volatile', true),
   /** Optional absolute path to an explicitly trusted, healthy vision-only Python. */
   visionPythonPath: z.string().default('').extra('volatile', true),
   /** 保存实际预览 JPEG 到插件家目录 vision-debug，默认关闭。 */
@@ -818,6 +819,7 @@ export function apply(ctx, config) {
   // Discover live adapters, including DSH's official built-in DeepSeek route.
   // Never read API keys or copy their credentials into Headless.
   const activeLlm=()=>{try{return ctx.get?.('llm')||ctx.llm}catch{return ctx.llm}}
+  const hostImageSettings=createHostModelImageSettings({getSettings:()=>ctx.settings,getHost:()=>hostLlmService(ctx),onEffortsChanged:route=>hostVerification.invalidatePair(route)})
   let lastRegisteredProviderIds=[]
   const listLiveModels=async()=>{
     const llm=activeLlm()
@@ -831,18 +833,21 @@ export function apply(ctx, config) {
       let rawModels=[],models=[]
       try{rawModels=typeof llm.listModels==='function'?await llm.listModels(id):[];models=modelIds(rawModels)}catch{}
       const modelRows=Array.isArray(rawModels)?rawModels:Array.isArray(rawModels?.models)?rawModels.models:[]
-      const modelDetails=modelRows.filter(x=>x&&typeof x==='object'&&!Array.isArray(x)).map(x=>{
-        const modelId=modelIds([x])[0]
-        if(!modelId)return null
-        const input=Array.isArray(x.input)?x.input.filter(v=>['text','image','audio','video','file'].includes(v)).slice(0,8):undefined
-        const declared=declaredReasoningEfforts(x.reasoningEfforts)
-        const efforts=declared?Object.fromEntries(declared.map(k=>[k,true])):undefined
-        return {id:modelId,...(input?{input}:{}),...(efforts?{reasoningEfforts:efforts}:{})}
-      }).filter(Boolean)
-      // This is only a catalog hint, not evidence that a model call succeeds.
+      // The advisory catalog can omit reasoning metadata entirely. Exact
+      // model resolution is the host's own metadata API, not a paid probe.
       if((current.provider||current.providerId)===id){
         const selected=current.model||current.modelId
         if(typeof selected==='string'&&!models.includes(selected))models.push(selected)
+      }
+      const modelDetails=[]
+      for(const modelId of models){
+        const fallback=modelRows.find(x=>x&&typeof x==='object'&&modelIds([x])[0]===modelId)
+        const x=await resolveHostModelInfo(llm,id,modelId,fallback)
+        const modalities=x?.inputModalities??x?.input
+        const input=Array.isArray(modalities)?modalities.filter(v=>['text','image','audio','video','file'].includes(v)).slice(0,8):undefined
+        const declared=modelReasoningEfforts(x)
+        const efforts=declared?Object.fromEntries(declared.map(k=>[k,true])):undefined
+        modelDetails.push({id:modelId,...(input?{input}:{}),...(efforts?{reasoningEfforts:efforts}:{})})
       }
       rows.push({id,models,modelDetails})
     }
@@ -856,8 +861,8 @@ export function apply(ctx, config) {
         (typeof llm?.listProviders==='function'&&
         providerIds(llm.listProviders()).includes(id))
     }})
-  const hostSourceIdentity=createHostSourceIdentity({getHost:()=>hostLlmService(ctx),fingerprint:route=>hostSourceFingerprint(dirname(stateDir),route)})
-  const hostVerification=createHostModelVerification({stateDir,getHost:()=>hostLlmService(ctx),fingerprint:route=>hostSourceFingerprint(dirname(stateDir),route)})
+  const hostSourceIdentity=createHostSourceIdentity({getHost:()=>hostLlmService(ctx),fingerprint:route=>hostSourceFingerprint(dirname(bootRoot),route)})
+  const hostVerification=createHostModelVerification({stateDir,getHost:()=>hostLlmService(ctx),fingerprint:route=>hostSourceFingerprint(dirname(bootRoot),route)})
   const hostDefaultRoute=(c=cfg)=>resolveHostModelRoute(ctx.get('agentDefaultModel')?.currentSelection?.()||{},
     {provider:c.pluginDefaultModelProvider,model:c.pluginDefaultModelId,reasoningEffort:c.pluginDefaultModelReasoningEffort})
   const hostTaskRoute=(task,c=cfg)=>resolveHostModelRoute(ctx.get('agentDefaultModel')?.currentSelection?.()||{},
@@ -1036,7 +1041,7 @@ function reportMeta() {
   if(!legacyInstall&&!existsSync(cfgFile)){
     // Persist the installation's defaults before the mandatory account restart;
     // they remain preferences, not account-scoped outgoing grants.
-    writeFileSync(cfgFile,JSON.stringify({...DEFAULTS,_videoReportRetired:1,_set:[]},null,2),{flag:'wx',mode:0o600})
+    writeFileSync(cfgFile,JSON.stringify({...DEFAULTS,visionMode:defaultVisionMode(isGoLocalEngineRuntime()),_videoReportRetired:1,_set:[]},null,2),{flag:'wx',mode:0o600})
   }
   const normalize = (src, base) => {
     const out = { ...base }
@@ -1338,7 +1343,8 @@ function reportMeta() {
       return target
     }
     // ⭐ 读回来统一过一遍范围：原生设置页那边我们是钳不到写的（见 clampPatch 的注释）
-    if (!row) return retireLegacyVisionMode(clampPatch(prepareOwnerPoll(migrateLegacyReflectionDefaults({...saved})),{storedRead:true}))
+    const applyRuntimeVisionDefault=(target,explicit)=>applyVisionModeDefault(target,{goLocal:isGoLocalEngineRuntime(),explicit})
+    if (!row) return retireLegacyVisionMode(clampPatch(prepareOwnerPoll(migrateLegacyReflectionDefaults(applyRuntimeVisionDefault({...saved},touchedKeys.has('visionMode')||Object.hasOwn(readOverride(),'visionMode')))),{storedRead:true}))
     const user = row.user || {}
     // ⭐ 2026-10-19（另一位用户的 dsh 给出的更彻底的一招）：**别用闭包里那份 `config` 当宿主基准** ——
     //    桌面版里它是挂载时的快照，之后写进 `cordis.patch.yml` 的值不会热刷新进来 ✗
@@ -1377,7 +1383,7 @@ function reportMeta() {
       lastDiffSig = sig
       log(`这些键以插件面板为准（DSH 原生设置里那份不一样）：${sig}`)
     }
-    return retireLegacyVisionMode(clampPatch(prepareOwnerPoll(migrateLegacyReflectionDefaults(out,user)),{storedRead:true}))
+    return retireLegacyVisionMode(clampPatch(prepareOwnerPoll(migrateLegacyReflectionDefaults(applyRuntimeVisionDefault(out,touchedKeys.has('visionMode')||Object.hasOwn(ov,'visionMode')||user.visionMode!==undefined),user)),{storedRead:true}))
   }
   // Migrate the effective pre-upgrade preference once under the existing instance owner.
   // Migrate only legacy idle preference. Active values remain user choices;
@@ -2660,7 +2666,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     let speechAttempt={status:'not-checked',reason:''}
     stage('读取视频元数据',1)
     if(!readCurrent())return {ok:false,reason:'authorization-changed'}
-    try{info=await call('bili_video_info',{bvid})}catch(e){return {ok:false,reason:'video-metadata-unavailable',error:'读取视频详情失败：'+String(e?.message||e).slice(0,160)}}
+    try{info=await readMedia('bili_video_info',{bvid})}catch(e){if(!readCurrent())return {ok:false,reason:'authorization-changed'};return {ok:false,reason:'video-metadata-unavailable',error:'读取视频详情失败：'+String(e?.message||e).slice(0,160)}}
     if(!readCurrent())return {ok:false,reason:'authorization-changed'}
     metadataMs=Date.now()-watchStartedAt
     // A selected standard/deep visual read does NOT depend on whether speech
@@ -3044,7 +3050,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     parameters:{bvid:{type:'string',description:'主人指定的真实 BV 号'},include_comments:{type:'boolean',description:'是否读取热门评论，默认 true'},include_danmaku:{type:'boolean',description:'是否读取少量弹幕，默认 true'},view_depth:{type:'string',description:'由鱼鱼决定理解深度：skim 略看资料（默认，不识图）；standard 正常了解（最多12个采样时刻）；deep 深入探索（按当前配置允许最多12/24/48个采样时刻，可随后按时间窗复查）。已有观察时结合已知采样位置选择新范围或细节，也可重看原画面；不强制选择深度或局部。'},visual_question:{type:'boolean',description:'旧接口兼容：主动提出视觉疑问时相当于 standard；显式 skim 优先'}},
     async execute(args={},exec) {
       const epoch=accountBinding.generation(),policy=getSessionIntegration()
-      return executeWatchVideo(args,{galleryReadCurrent:()=>{const p=getSessionIntegration();return !exec?.signal?.aborted&&epoch===accountBinding.generation()&&p.mode===policy.mode&&p.revision===policy.revision&&longTermMemory?.isBoundAgent(exec?.agent)===true}})
+      const readCurrent=()=>{const p=getSessionIntegration();return !exec?.signal?.aborted&&epoch===accountBinding.generation()&&p.mode===policy.mode&&p.revision===policy.revision}
+      return executeWatchVideo(args,{readCurrent,galleryReadCurrent:()=>readCurrent()&&longTermMemory?.isBoundAgent(exec?.agent)===true})
     }
   })
 
@@ -3055,25 +3062,29 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     name:'bili_life_consider_video',
     description:'给 Life 一次自主决定是否了解某条真实公开视频的机会，即使之前完全没看过也可以考虑观看。先自主决定略看或看全片缩略图；全局结果出来后才再次由 Life 决定是否深入真实局部、选择哪一个时间锚点。只读，不提供点赞评论授权。结合 perceptionHandoff 的所见内容与未知部分自然交流；descriptionRef 是本次材料内引用。主人明确指定观看也不是命令；自主愿意直接观看时可使用 bili_watch_video。已有观察时可结合当前记忆选择未观察的时间或感兴趣的细节，亦可按意愿复看全局或原画面，不强制补看。',
     parameters:{bvid:{type:'string',description:'真实 BV，不可从模糊描述猜测'}},
-    async execute(args={}){
+    async execute(args={},exec={}){
       refreshCfg()
       if(cfg.masterEnabled!==true||!hasCredential())return {ok:false,reason:'video-unavailable'}
       const bvid=String(args.bvid||'').trim()
       if(!validBv(bvid))return {ok:false,reason:'invalid-bv'}
+      const epoch=accountBinding.generation(),policy=getSessionIntegration(),initialAccount=trustedLifeAccountTag()
+      const readCurrent=()=>{const p=getSessionIntegration();return !exec?.signal?.aborted&&!!initialAccount&&initialAccount===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked&&p.mode===policy.mode&&p.revision===policy.revision&&cfg.masterEnabled===true}
+      const scopedAccount=()=>readCurrent()?initialAccount:''
       const visualGroupId=randomUUID().replaceAll('-','')
-      const overview=await runLifeChosenVideoRead({willingness:lifeWillingness,getAccountTag:trustedLifeAccountTag,
+      const overview=await runLifeChosenVideoRead({willingness:lifeWillingness,getAccountTag:scopedAccount,
         bvid,mode:'new',read:async({viewDepth,account})=>{
-          if(account!==trustedLifeAccountTag())return {ok:false,reason:'account-changed'}
+          if(account!==scopedAccount())return {ok:false,reason:'account-changed'}
           const read=()=>executeWatchVideo({bvid,include_comments:true,include_danmaku:true,
             record_session:false,view_depth:viewDepth,explorationPurpose:'life-voluntary-new-video'},
-            {lifeChoiceVerified:true,lifeGalleryGroupId:visualGroupId})
+            {lifeChoiceVerified:true,lifeGalleryGroupId:visualGroupId,readCurrent})
           if(!['standard','deep'].includes(viewDepth))return read()
           return withLifeVideoVisualLease(stateDir,{accountTag:account,bvid},async()=>{
-            if(account!==trustedLifeAccountTag())return {ok:false,reason:'account-changed'}
+            if(account!==scopedAccount())return {ok:false,reason:'account-changed'}
             if(lifeOpportunities.hasVerifiedVideoVisual(bvid,account))return {ok:false,reason:'video-already-observed'}
             return read()
           })
         }})
+      if(!readCurrent())return {ok:false,reason:'authorization-changed'}
       if(overview?.ok!==true||overview.lifeViewDepth!=='standard'||
          accountBinding.status().blocked||trustedLifeAccountTag()==='')return overview
       const candidates=planGlobalPreviewFocusCandidates({bvid,overview})
@@ -3085,16 +3096,16 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       const remaining=Math.floor(totalBudget-globalBytes)
       if(remaining<1048576)return {...overview,postOverviewFocus:{status:'network-budget-exhausted'}}
       const postOverviewFocus=await runLifePostOverviewBatchReview({
-        willingness:lifeWillingness,getAccountTag:trustedLifeAccountTag,bvid,overview,candidates,
+        willingness:lifeWillingness,getAccountTag:scopedAccount,bvid,overview,candidates,
         tier:videoExplorationTier(cfg.visionFrames),globalNetworkBytes:globalBytes,
         chooseBatch:async({account,candidates:available,tier,remaining:remainingBudget})=>{
-          if(account!==trustedLifeAccountTag()||accountBinding.status().blocked||cfg.masterEnabled!==true)
+          if(account!==scopedAccount()||accountBinding.status().blocked||cfg.masterEnabled!==true)
             throw Error('account-changed')
           return invokeInteractionPrompt(lifeFocusBatchPrompt({candidates:available,tier,
             remaining:remainingBudget,overview}),1800,{modelRoute:'behaviorDecision'})
         },
         readFocus:async({account,plan,networkBudgetBytes,frameBudgetLimit})=>{
-          if(account!==trustedLifeAccountTag()||accountBinding.status().blocked||
+          if(account!==scopedAccount()||accountBinding.status().blocked||
              cfg.masterEnabled!==true||cfg.visionEnabled!==true)return {ok:false,reason:'account-or-vision-changed'}
           const stop=liveLifeActivity.start('video-observe',account,{maxAgeMs:8*60_000,bvid})
           let visual
@@ -3102,16 +3113,16 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
             bvid,perception_source:'adaptive',view_depth:'deep',
             focus_start_seconds:plan.startSeconds,focus_end_seconds:plan.endSeconds,
             network_budget_bytes:networkBudgetBytes,frame_budget_limit:frameBudgetLimit,
-            capture_for_gallery:true}))}
+            capture_for_gallery:true},{isCurrent:readCurrent}))}
           catch(e){visual={ok:false,readDiagnostic:videoReadDiagnostic(e)};return {ok:false,reason:'focus-read-failed'}}
-          finally{stop();if(account===trustedLifeAccountTag()&&!accountBinding.status().blocked)stop.recordObservation?.(visual)}
-          if(account!==trustedLifeAccountTag())return {ok:false,reason:'account-changed'}
+          finally{stop();if(account===scopedAccount()&&!accountBinding.status().blocked)stop.recordObservation?.(visual)}
+          if(account!==scopedAccount())return {ok:false,reason:'account-changed'}
           const focusCapture=safeVideoDebugCapture(visual?.debugCapture,bvid)
           if(visual&&typeof visual==='object')delete visual.debugCapture
           const focusedEvidence=buildVideoEvidenceBundle({bvid,info:overview.info,visual})
           const review=verifyVideoFocusReview({bvid,
             plan:{...plan,status:'ready',networkBudgetBytes},result:visual,evidence:focusedEvidence})
-          if(focusCapture&&account===trustedLifeAccountTag()&&!accountBinding.status().blocked&&cfg.masterEnabled===true&&cfg.visionEnabled===true)stop.recordCaptures?.([focusCapture])
+          if(focusCapture&&account===scopedAccount()&&!accountBinding.status().blocked&&cfg.masterEnabled===true&&cfg.visionEnabled===true)stop.recordCaptures?.([focusCapture])
           if(!review){stop.recordUnverified?.();return {ok:false,reason:'focused-evidence-not-verified'}}
           stop.recordVerified?.()
           let memoryWrite={status:visual?.status==='cached'?'not-recorded-cached':'not-recorded'}
@@ -3119,19 +3130,20 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
             const event=buildVideoExplorationEvent({bvid,info:overview.info,visual,
               source:'bili-life',purpose:'life-voluntary-focus-read',
               operationId:randomUUID(),autonomousSelected:true,accountTag:account})
-            if(event&&visual?.status==='analyzed'&&account===trustedLifeAccountTag()){event.experience.focusWindow={startMs:review.startMs,endMs:review.endMs,
+            if(event&&visual?.status==='analyzed'&&account===scopedAccount()){event.experience.focusWindow={startMs:review.startMs,endMs:review.endMs,
               frames:review.frameTimesMs.length,source:review.source}
-              const detail=await persistFreshVideoDetail({event,bvid,info:overview.info,visual,account})
+              const detail=await persistFreshVideoDetail({event,bvid,info:overview.info,visual,account,readCurrent})
               memoryWrite={status:detail.eventStatus,detailStatus:detail.ok?'recorded':detail.pending?'pending':'not-recorded',detailReason:detail.reason||''}
               log('Life 批量局部深层附件：'+(detail.ok?'已写入 '+detail.memoryId:String(detail.reason||'write-failed')))}
           }catch{memoryWrite={status:'write-failed'};log('Life 真实局部复查记忆待补偿；不影响只读视觉回执')}
-          if(focusCapture&&account===trustedLifeAccountTag()&&!accountBinding.status().blocked)try{
+          if(focusCapture&&account===scopedAccount()&&!accountBinding.status().blocked)try{
             const saved=addLifeVideoGallery(stateDir,{account,bvid,captures:[focusCapture],verified:true,groupId:visualGroupId,
               phase:'focus',note:String(review.description||'').slice(0,380),analysis:visual?.description,boardReceipts:visual?.visionBoardReceipts,memoryWrite})
             stop.recordGallery?.(saved)
           }catch(e){log('Life 局部图片展示副本保存失败：'+String(e?.message||e).slice(0,100))}
           return {ok:true,review}
         }})
+      if(!readCurrent())return {ok:false,reason:'authorization-changed'}
       return {...overview,postOverviewFocus,
         // The raw focused model answer is not copied into other channels.
         focusReviewStatus:['focused','partial-focused'].includes(postOverviewFocus.status)?'life-focused':
@@ -3499,8 +3511,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const writeOptions={isCurrent:currentWrite,beforeDispatch:currentWrite}
     if(WRITE_TODO_TYPES.has(task?.type)&&!currentWrite())return {ok:false,error:'待办执行尝试或账号已失效，未提交'}
     if(task?.type==='watch_video'){
+      const context=readActionContext.getStore()
+      const readCurrent=context?.sourceId===task.id&&task.id?context.galleryReadCurrent:null
       const result=await executeWatchVideo({bvid,include_comments:true,include_danmaku:true,record_session:false,
-        view_depth:readActionContext.getStore()?.viewDepth||task.viewDepth,explorationPurpose:'accepted-todo'},{galleryReadCurrent:readActionContext.getStore()?.sourceId===task.id&&task.id?readActionContext.getStore()?.galleryReadCurrent:null})
+        view_depth:context?.viewDepth||task.viewDepth,explorationPurpose:'accepted-todo'},{galleryReadCurrent:readCurrent,readCurrent})
       return result?.ok===true?{ok:true,summary:`已读取 ${result.info?.title||bvid} 的详情、可用字幕与评论材料。`,data:result}:{ok:false,error:result?.error||'查看视频失败'}
     }
     if(task?.type==='like_video'){
@@ -7223,9 +7237,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       // public publishing. Recheck role here even after AI inference.
       if(actorTier==='friend'&&!['social_invite','watch_now','watch_later'].includes(action.type))
         return {ok:false,error:'好友不能请求此公开写入动作'}
+      const readAccount=trustedLifeAccountTag(),readEpoch=accountBinding.generation()
+      const commentWatchCurrent=()=>{refreshCfg();return !!readAccount&&readAccount===trustedLifeAccountTag()&&readEpoch===accountBinding.generation()&&!accountBinding.status().blocked&&cfg.masterEnabled===true&&hasCredential()&&socialTier(action.actorUid,cfg.dmOwnerUid,cfg.friendDirectory)===actorTier}
       if(action.type==='watch_now'){
-        if(cfg.masterEnabled!==true)return {ok:false,error:'插件已暂停'}
-        const inspection=await executeWatchVideo({bvid:action.bvid,include_comments:true,include_danmaku:true,record_session:false})
+        if(!commentWatchCurrent())return {ok:false,error:'评论观察来源已失效'}
+        const inspection=await executeWatchVideo({bvid:action.bvid,include_comments:true,include_danmaku:true,record_session:false},{readCurrent:commentWatchCurrent})
+        if(!commentWatchCurrent())return {ok:false,error:'评论观察来源已失效'}
         if(inspection?.ok===true){
           const scope=trustedLifeAccountTag()
           const observation=observedVideoFromRead({source:'social-read-now',
@@ -7263,7 +7280,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(action.type==='social_invite'){
         // An invitation to look is read-only. Do not require public posting
         // consent just to inspect a video, and never use the main-Session ledger.
-        const inspection=await executeWatchVideo({bvid:action.bvid,include_comments:true,include_danmaku:true,record_session:false})
+        if(!commentWatchCurrent())return {ok:false,error:'评论观察来源已失效'}
+        const inspection=await executeWatchVideo({bvid:action.bvid,include_comments:true,include_danmaku:true,record_session:false},{readCurrent:commentWatchCurrent})
+        if(!commentWatchCurrent())return {ok:false,error:'评论观察来源已失效'}
         if(inspection?.ok!==true)return {ok:false,error:String(inspection?.error||'公开视频读取失败').slice(0,150)}
         const evidence=summarizeOwnerVideoExploration({
           info:parseMaybeJson(inspection.info),
@@ -13137,8 +13156,9 @@ logger:{warn:m=>log('社交意图：'+m)}
             const rows=await listLiveModels()
             const selectedProvider=String(current.provider||current.providerId||''),selectedModel=String(current.model||current.modelId||'')
             if(selectedProvider&&selectedModel&&!rows.some(p=>p.id===selectedProvider))rows.push({id:selectedProvider,models:[selectedModel],modelDetails:[]})
+            const editableImages=hostImageSettings.editable()
             const providers=rows.map(p=>({...p,kind:'registered',api:'DSH 宿主模型',synced:true,targetExists:true,capabilityEditable:false,
-              modelDetails:p.models.map(id=>{const m=p.modelDetails?.find(x=>x.id===id)||{};const cap={input:m.input||null,textInputDeclared:m.input?m.input.includes('text'):null,imageInputDeclared:m.input?m.input.includes('image'):null,reasoningEfforts:m.reasoningEfforts?Object.keys(m.reasoningEfforts):null,reasoningEffortsDeclared:!!m.reasoningEfforts};return {id,source:cap,headless:cap,routeSynced:true}}),
+              modelDetails:p.models.map(id=>{const m=p.modelDetails?.find(x=>x.id===id)||{};const cap={input:m.input||null,textInputDeclared:m.input?m.input.includes('text'):null,imageInputDeclared:m.input?m.input.includes('image'):null,reasoningEfforts:m.reasoningEfforts?Object.keys(m.reasoningEfforts):null,reasoningEffortsDeclared:!!m.reasoningEfforts};return {id,source:cap,headless:cap,routeSynced:true,hostImageEditable:editableImages.has(JSON.stringify([p.id,id])),hostEffortEditable:editableImages.has(JSON.stringify([p.id,id]))}}),
               verifiedModels:p.models.filter(id=>verifiedRoutes.some(v=>v.provider===p.id&&v.model===id))}))
             status={ok:true,execution:'host',sourceProfile:url.searchParams.get('profile')||'desktop',providers,verifiedRoutes,anyVerified:providers.some(p=>p.verifiedModels.length>0),globalOverride:false,requiresSync:'宿主模型无需同步；文字验证使用实际宿主路线。'}
           }else if(firstStart.requiresHost())return sendJson(res,503,{ok:false,error:'宿主模型服务暂不可用；已使用宿主模型的安装不会回退到 Headless。请检查 DSH 模型服务。'})
@@ -13151,6 +13171,18 @@ logger:{warn:m=>log('社交意图：'+m)}
         }
         if(req.method!=='POST')return sendJson(res,405,{ok:false,error:'只允许 POST 模型同步操作'})
         const body=await readBody(req)
+        if(['host-image-preview','host-image-apply'].includes(action)){
+          if(!hostModel())return sendJson(res,503,{ok:false,error:'宿主模型服务暂不可用'})
+          if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'只允许本机管理中心明确确认宿主模型能力修改'})
+          const result=action==='host-image-preview'?hostImageSettings.preview(body):await hostImageSettings.apply(body)
+          return sendJson(res,200,result)
+        }
+        if(['host-effort-read','host-effort-preview','host-effort-apply'].includes(action)){
+          if(!hostModel())return sendJson(res,503,{ok:false,error:'宿主模型服务暂不可用'})
+          if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'只允许本机管理中心明确确认宿主模型能力修改'})
+          const result=action==='host-effort-read'?hostImageSettings.readEfforts(body):action==='host-effort-preview'?hostImageSettings.previewEfforts(body):await hostImageSettings.applyEfforts(body)
+          return sendJson(res,200,result)
+        }
         if(!hostModel()&&firstStart.requiresHost())assertLegacyHeadlessAvailable()
         if(hostModel()&&['preview','sync','unsync-preview','unsync','capabilities-preview','capabilities','source-capabilities-preview','source-capabilities'].includes(action))return sendJson(res,400,{ok:false,error:'宿主模型不需要同步到 Headless；请在 DSH 模型设置管理能力，再验证文字连接。'})
         if(action==='preview')return sendJson(res,200,await headlessSync.preview(body?.profile||'desktop',body?.selected))

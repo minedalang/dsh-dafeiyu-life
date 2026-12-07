@@ -246,3 +246,12 @@ test('文字模型引导继续验证第二个 Provider 后保留待保存默认�
  test('既有同档位真实回执自动回读，但新失败优先显示且不改变配置已识别状态',()=>{
   const {$,controls,calls}=ui('',true,{verifiedRoutes:[{provider:'claude',model:'haiku',reasoningEffort:''}]});controls.renderModelDropdowns({pluginDefaultModelProvider:'claude',pluginDefaultModelId:'haiku'});const job=controls.overviewJobs()[0];assert.equal(controls.overviewJobState(job),'ok');controls.overviewProbes.set(job.key,'failed');controls.refreshModelRouteStatus();assert.equal(controls.overviewJobState(job),'failed');assert.equal($('model-ready-host-badge').textContent,'配置已识别');assert.match($('model-ready-host-routes').children[0].children[2].textContent,/连接测试失败/);assert.equal(calls.length,0);
  });
+
+
+test('effort suggestions follow exact selected route and inherited tasks while keeping manually entered value',()=>{
+ const {$,controls,catalog}=ui();catalog[0].modelDetails=[{id:'haiku',source:{reasoningEfforts:['low','max']}},{id:'sonnet',source:{reasoningEfforts:['high']}}];catalog[1].modelDetails=[{id:'flash',source:{reasoningEfforts:['off','high']}}];
+ controls.renderModelDropdowns({pluginDefaultModelProvider:'claude',pluginDefaultModelId:'haiku',pluginDefaultModelReasoningEffort:'custom_effort'});
+ assert.deepEqual($('models-default-effort-options').children.map(x=>x.value),['low','max']);assert.equal($('models-default-effort').value,'custom_effort');assert.deepEqual($('model-visionReasoningEffort-options').children.map(x=>x.value),['low','max']);
+ $('models-default-model').value='sonnet';$('models-default-model').trigger('change');assert.deepEqual($('models-default-effort-options').children.map(x=>x.value),['high']);assert.equal($('models-default-effort').value,'custom_effort');
+ $('model-visionModelProvider').value='deepseek-official';$('model-visionModelProvider').trigger('change');$('model-visionModelId').value='flash';$('model-visionModelId').trigger('change');assert.deepEqual($('model-visionReasoningEffort-options').children.map(x=>x.value),['off','high']);
+})

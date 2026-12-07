@@ -22,7 +22,7 @@ test('Life 同一次 TODO 选择可携带视频深度，不向非视频动作扩
  assert.equal(validatePlannerDecision('{"action":"execute_read","id":"read1","viewDepth":"hacked"}',rows).viewDepth,undefined)
  assert.equal(validatePlannerDecision('{"action":"skip","viewDepth":"deep"}',rows).action,'skip')
  const idx=source('index.js'), planner=source('lib/autonomous-planner.mjs')
- assert.match(idx,/view_depth:readActionContext.getStore\(\)\?\.viewDepth/)
+ assert.match(idx,/const context=readActionContext.getStore\(\)[\s\S]*?view_depth:context\?\.viewDepth\|\|task\.viewDepth/)
  assert.match(planner,/executeRead\(fresh.id,\{viewDepth:outcome.viewDepth,guard:selectedCurrent\}\)/)
  assert.match(source('prompts/duty.md'),/入选后自由行动[\s\S]*bili_watch_video/)
 })

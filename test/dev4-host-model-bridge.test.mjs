@@ -200,3 +200,67 @@ test('explicit effort without an explicit pair keeps blank and opaque string val
  assert.equal(resolveHostModelRoute(selection,{reasoningEffort:undefined}).reasoningEffort,'medium')
  assert.equal(resolveHostModelRoute(selection,{}).reasoningEffort,'medium')
 })
+
+test('native host image declaration uses revisioned settings only, preserves all sibling models and returns no credentials',async()=>{
+ const {createHostModelImageSettings}=await import('../lib/host-model-image-settings.mjs')
+ let revision=7,calls=0,live=false
+ const value={providers:{demo:{apiKey:'PRIVATE',defaultInput:['text'],models:[{id:'vision',reasoningEfforts:{low:'low'},compat:{x:true}},{id:'other',input:['text']}]},other:{models:[{id:'vision'}]}}}
+ const settings={describe:()=>[{ns:'llm-pi-ai',revision,value}],mutate:async(ns,ops,expected)=>{calls++;assert.equal(ns,'llm-pi-ai');assert.equal(expected,revision);assert.deepEqual(ops[0].path,['providers','demo','models']);assert.equal(ops.length,1);value.providers.demo.models=ops[0].value;revision++;live=true}}
+ const host={listModels:async()=>[{id:'vision',inputModalities:live?['text','image']:['text']}]}
+ const editor=createHostModelImageSettings({getHost:()=>host,getSettings:()=>settings})
+ assert.ok(editor.editable().has(JSON.stringify(['demo','vision'])));const before=editor.preview({provider:'demo',model:'vision'});assert.equal(calls,0);assert.equal(before.changed,true);assert.doesNotMatch(JSON.stringify(before),/PRIVATE/)
+ revision++;await assert.rejects(editor.apply({provider:'demo',model:'vision',previewToken:before.previewToken}),/已变化/);assert.equal(calls,0)
+ const plan=editor.preview({provider:'demo',model:'vision'});const result=await editor.apply({provider:'demo',model:'vision',previewToken:plan.previewToken});assert.equal(result.liveImageInputDeclared,true);assert.equal(calls,1);assert.deepEqual(value.providers.demo.models,[{id:'vision',reasoningEfforts:{low:'low'},compat:{x:true},input:['text','image']},{id:'other',input:['text']}]);assert.equal(value.providers.demo.apiKey,'PRIVATE');assert.deepEqual(value.providers.other,{models:[{id:'vision'}]});assert.doesNotMatch(JSON.stringify(result),/PRIVATE/)
+ assert.equal(editor.preview({provider:'demo',model:'vision'}).changed,false)
+})
+test('host capability editor refuses unavailable or unowned config and distinguishes saved from live declaration',async()=>{
+ const {createHostModelImageSettings}=await import('../lib/host-model-image-settings.mjs')
+ const value={providers:{demo:{models:[{id:'vision',input:['text']}]}}};let live=true,calls=0
+ const host={listModels:async()=>[{id:'vision',input:['text']}]};const settings={describe:()=>[{ns:'llm-pi-ai',revision:1,value}],mutate:async(ns,ops)=>{calls++;value.providers.demo.models=ops[0].value}}
+ const editor=createHostModelImageSettings({getHost:()=>live?host:null,getSettings:()=>settings});assert.throws(()=>editor.preview({provider:'missing',model:'vision'}),/没有可编辑/)
+ const plan=editor.preview({provider:'demo',model:'vision'});live=false;await assert.rejects(editor.apply({provider:'demo',model:'vision',previewToken:plan.previewToken}),/没有可编辑/);assert.equal(calls,0);live=true
+ const r=await editor.apply({provider:'demo',model:'vision',previewToken:plan.previewToken});assert.equal(r.imageInputDeclared,true);assert.equal(r.liveImageInputDeclared,false);assert.match(r.note,/尚未确认/)
+})
+
+test('current DSH exact-model reasoning metadata is preferred over advisory catalog and never silently changes selected effort',async()=>{
+ const llm=mockLlm();llm.listModels=async()=>[{id:'flash',reasoningEfforts:['medium'],input:['text']}]
+ const queries=[];llm.resolveModelInfo=async(provider,model)=>{queries.push([provider,model]);return {provider,id:model,inputModalities:['text','image'],reasoning:{efforts:[{id:'low',name:'Low'},{id:'max',name:'Max'}],defaultEffort:'low'}}}
+ await assert.rejects(runHostModelText({llm,custom:{provider:'gpt',model:'flash',reasoningEffort:'medium'},prompt:'test'}),/does not support reasoning effort/)
+ assert.equal(llm.requests.length,0)
+ await runHostModelText({llm,custom:{provider:'gpt',model:'flash',reasoningEffort:'max'},prompt:'test',images:[{mimeType:'image/png',data:'fixture'}]})
+ assert.equal(llm.requests[0].reasoningEffort,'max');assert.deepEqual(queries,[['gpt','flash'],['gpt','flash']]);assert.equal(llm.requests[0].messages[0].content[1].type,'image')
+})
+test('exact-model lookup failure retains older declared map and unknown metadata permits explicit string',async()=>{
+ const llm=mockLlm();llm.resolveModelInfo=async()=>{throw Error('old host')};llm.listModels=async()=>[{id:'flash',reasoningEfforts:{high:'ultra'}},{id:'unknown'}]
+ await assert.rejects(runHostModelText({llm,custom:{provider:'gpt',model:'flash',reasoningEffort:'ultra'},prompt:'test'}),/does not support reasoning effort/)
+ await runHostModelText({llm,custom:{provider:'gpt',model:'flash',reasoningEffort:'high'},prompt:'test'});assert.equal(llm.requests.at(-1).reasoningEffort,'high')
+ await runHostModelText({llm,custom:{provider:'gpt',model:'unknown',reasoningEffort:'custom_effort'},prompt:'test'});assert.equal(llm.requests.at(-1).reasoningEffort,'custom_effort')
+})
+test('host reasoning editor preserves wire aliases, supports replacement/removal/inheritance, and binds confirmation to exact draft and revision',async()=>{
+ const {createHostModelImageSettings}=await import('../lib/host-model-image-settings.mjs')
+ const model={id:'vision',input:['text','image'],reasoningEfforts:{low:'low',max:'ultra'},compat:{thinkingFormat:'deepseek'}}
+ const value={providers:{demo:{apiKey:'PRIVATE',models:[model,{id:'other',reasoningEfforts:{high:'high'}}]}}};let revision=1,writes=0
+ const host={listModels:async()=>[{id:'vision'}],resolveModelInfo:async(provider,id)=>({provider,id,reasoning:{efforts:Object.keys(value.providers.demo.models[0].reasoningEfforts||{}).map(id=>({id}))}})}
+ const settings={describe:()=>[{ns:'llm-pi-ai',revision,value}],mutate:async(ns,ops,expected)=>{assert.equal(expected,revision);assert.deepEqual(ops[0].path,['providers','demo','models']);value.providers.demo.models=ops[0].value;revision++;writes++}}
+ const editor=createHostModelImageSettings({getHost:()=>host,getSettings:()=>settings});const pair={provider:'demo',model:'vision'}
+ assert.deepEqual(editor.readEfforts(pair).reasoningEfforts,{low:'low',max:'ultra'})
+ const draft={...pair,reasoningEfforts:{off:null,max:'extreme'}};const plan=editor.previewEfforts(draft);assert.equal(writes,0)
+ await assert.rejects(editor.applyEfforts({...draft,reasoningEfforts:{high:'high'},previewToken:plan.previewToken}),/已变化/)
+ revision++;await assert.rejects(editor.applyEfforts({...draft,previewToken:plan.previewToken}),/已变化/);assert.equal(writes,0)
+ const result=await editor.applyEfforts({...draft,previewToken:editor.previewEfforts(draft).previewToken});assert.equal(result.liveDeclarationConfirmed,true);assert.deepEqual(result.liveReasoningEfforts,['off','max']);assert.deepEqual(value.providers.demo.models[0],{...model,reasoningEfforts:draft.reasoningEfforts});assert.deepEqual(value.providers.demo.models[1],{id:'other',reasoningEfforts:{high:'high'}});assert.equal(value.providers.demo.apiKey,'PRIVATE')
+ for(const v of [false,null]){const d={...pair,reasoningEfforts:v};await editor.applyEfforts({...d,previewToken:editor.previewEfforts(d).previewToken});assert.equal(editor.readEfforts(pair).reasoningEfforts,v)}
+ assert.equal(Object.hasOwn(value.providers.demo.models[0],'reasoningEfforts'),false);assert.throws(()=>editor.previewEfforts({...pair,reasoningEfforts:{high:{budget:1}}}),/JSON 对象/);assert.doesNotMatch(JSON.stringify(result),/PRIVATE/)
+})
+
+test('editing one model reasoning mapping revokes all of its old depth proofs and in-flight proof, not sibling routes',async()=>{
+ const {mkdtempSync,rmSync}=await import('node:fs');const {tmpdir}=await import('node:os');const {join}=await import('node:path')
+ const {createHostModelVerification}=await import('../lib/host-model-verification.mjs');const stateDir=mkdtempSync(join(tmpdir(),'fish-effort-proof-'));const host={}
+ try{
+  const create=()=>createHostModelVerification({stateDir,getHost:()=>host,fingerprint:()=> 'unchanged-disk-fingerprint'})
+  const v=create(),a={provider:'p',model:'a',reasoningEffort:'high'},b={...a,reasoningEffort:'low'},other={...a,model:'other'}
+  for(const r of [a,b,other])await v.verify(r,async()=>{})
+  let release;const pending=v.verify(a,()=>new Promise(resolve=>{release=resolve}));v.invalidatePair(a);release()
+  await assert.rejects(pending,/来源配置发生变化/);assert.equal(v.has(a),false);assert.equal(v.has(b),false);assert.equal(v.has(other),true)
+  const restored=create();assert.equal(restored.has(a),false);assert.equal(restored.has(other),true);await restored.verify(a,async()=>{});assert.equal(restored.has(a),true)
+ }finally{rmSync(stateDir,{recursive:true,force:true})}
+})

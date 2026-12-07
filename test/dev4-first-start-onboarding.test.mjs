@@ -498,7 +498,7 @@ test('首次引导可选实时接收扫码，管理页展示证据而非二次�
 // Host-only setup must actually stream the exact draft route before saving it.
 test('无 Headless profile 的宿主首次引导：真实文字验证绑定思考深度，保存与跨站保护',async()=>{
  const home=mkdtempSync(join(tmpdir(),'fish-host-firststart-'));const requests=[];let handler,hostAvailable=true
- const llm={listProviders:()=>[{id:'deepseek-official'}],listModels:()=>[{id:'deepseek-flash',input:['text'],reasoningEfforts:['low','high']}],async *stream(req){requests.push(req);yield {type:'text-delta',text:'DAFEIYU_MODEL_TEST_OK'};yield {type:'finish',reason:{kind:'stop'}}}}
+ const llm={listProviders:()=>[{id:'deepseek-official'}],listModels:()=>[{id:'deepseek-flash',input:['text']}],resolveModelInfo:async(provider,id)=>({provider,id,reasoning:{efforts:[{id:'low'},{id:'high'}]}}),async *stream(req){requests.push(req);yield {type:'text-delta',text:'DAFEIYU_MODEL_TEST_OK'};yield {type:'finish',reason:{kind:'stop'}}}}
  const ctx={get:k=>k==='llm'?(hostAvailable?new Proxy(llm,{}):null):k==='dshHomePath'?(...p)=>join(home,...p):undefined,
    logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>f(),settings:{describe(){return []}}}
  const stateDir=join(home,'bili-duty')
@@ -545,6 +545,35 @@ test('无 Headless profile 的宿主首次引导：真实文字验证绑定思�
   for(const action of ['source-capabilities-preview','source-capabilities']){const r=await call('POST','headless-model/'+action,{...route,profile:'desktop',addInput:['image']});assert.equal(r.status,400);assert.match(r.json().error,/宿主模型/)};
   assert.equal(requests.length,beforeOutage);assert.equal(existsSync(join(home,'profiles','headless')),false);
   hostAvailable=true;assert.equal((await call('GET','onboarding/status')).json().hostModelVerified,true);assert.equal((await call('GET','headless-model/status')).status,200);
+ }finally{rmSync(home,{recursive:true,force:true})}
+})
+
+test('宿主图片声明 API：主人确认、原生设置回读、过期确认及服务失效保护',async()=>{
+ const home=mkdtempSync(join(tmpdir(),'fish-host-image-settings-'));let handler,available=true,revision=1,writes=0,modelCalls=0
+ const value={providers:{demo:{apiKey:'fixture-secret',models:[{id:'vision',input:['text']},{id:'other',input:['text']}]}}}
+ const llm={listProviders:()=>[{id:'demo'}],listModels:()=>value.providers.demo.models.map(x=>({id:x.id,inputModalities:x.input})),async *stream(){modelCalls++;yield {type:'finish',reason:{kind:'stop'}}}}
+ const settings={describe:()=>[{ns:'llm-pi-ai',revision,value}],mutate:async(ns,ops,expected)=>{assert.equal(ns,'llm-pi-ai');assert.equal(expected,revision);assert.deepEqual(ops[0].path,['providers','demo','models']);value.providers.demo.models=ops[0].value;revision++;writes++}}
+ const ctx={get:k=>k==='llm'?(available?llm:null):k==='dshHomePath'?(...p)=>join(home,...p):undefined,logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>f(),settings}
+ try{
+  apply(ctx,{})
+  const call=async(method,path,body,origin='http://127.0.0.1:8011')=>{const req=Readable.from(body?[Buffer.from(JSON.stringify(body))]:[]);req.method=method;req.url='/api/bili-duty/headless-model/'+path;req.headers={host:'127.0.0.1:8011',origin};let status=200,payload='';await handler(req,{writeHead(x){status=x},end(x){payload=String(x||'')}});return {status,json:()=>JSON.parse(payload)}}
+  const route={provider:'demo',model:'vision'}
+  const before=await call('GET','status');assert.equal(before.status,200);assert.equal(before.json().providers[0].modelDetails[0].hostImageEditable,true);assert.equal(before.json().providers[0].modelDetails[0].source.imageInputDeclared,false)
+  assert.equal((await call('POST','host-image-preview',route,'https://outside.invalid')).status,403)
+  const initial=await call('POST','host-image-preview',route);assert.equal(initial.status,200,JSON.stringify(initial.json()));assert.equal(writes,0)
+  revision++;assert.equal((await call('POST','host-image-apply',{...route,previewToken:initial.json().previewToken})).status,400);assert.equal(writes,0)
+  const plan=await call('POST','host-image-preview',route);const body={...route,previewToken:plan.json().previewToken};assert.equal((await call('POST','host-image-apply',body,'')).status,403)
+  available=false;assert.equal((await call('POST','host-image-apply',body)).status,503);available=true;assert.equal(writes,0)
+  const result=await call('POST','host-image-apply',body);assert.equal(result.status,200,JSON.stringify(result.json()));assert.equal(result.json().liveImageInputDeclared,true);assert.equal(writes,1)
+  const after=await call('GET','status');assert.equal(after.json().providers[0].modelDetails[0].source.imageInputDeclared,true);assert.deepEqual(value.providers.demo.models[1],{id:'other',input:['text']});assert.equal(value.providers.demo.apiKey,'fixture-secret');assert.doesNotMatch(JSON.stringify(after.json()),/fixture-secret/);assert.equal(modelCalls,0);assert.equal(existsSync(join(home,'profiles','headless')),false)
+  assert.equal(after.json().providers[0].modelDetails[0].hostEffortEditable,true)
+  assert.equal((await call('POST','host-effort-read',route,'https://outside.invalid')).status,403)
+  assert.equal((await call('POST','host-effort-read',route)).json().reasoningEfforts,null)
+  const effortDraft={...route,reasoningEfforts:{low:'low',max:'ultra'}};const effortPlan=(await call('POST','host-effort-preview',effortDraft)).json();assert.equal(writes,1)
+  const effortBody={...effortDraft,previewToken:effortPlan.previewToken};assert.equal((await call('POST','host-effort-apply',effortBody,'')).status,403)
+  available=false;assert.equal((await call('POST','host-effort-apply',effortBody)).status,503);available=true
+  const effortApplied=await call('POST','host-effort-apply',effortBody);assert.equal(effortApplied.status,200,JSON.stringify(effortApplied.json()));assert.equal(writes,2);assert.deepEqual(value.providers.demo.models[0].reasoningEfforts,effortDraft.reasoningEfforts);assert.deepEqual(value.providers.demo.models[0].input,['text','image']);assert.equal(modelCalls,0)
+
  }finally{rmSync(home,{recursive:true,force:true})}
 })
 
