@@ -231,19 +231,28 @@ test('latest logical backup after migration preserves new records and current me
  assert.deepEqual(readFileSync(join(result.safeguardPaths[0],'life-memory',EPISODIC_SQLITE_FILE)),original)
 })
 
-test('native migration notification hides ready verification while retaining real success and rescue states',()=>{
+test('native migration notification mounts effects, resets state and retains copy, dismiss and rescue behavior',async()=>{
  const source=readFileSync(new URL('../client.js',import.meta.url),'utf8'),start=source.indexOf('    function EpisodicMigrationStatus('),end=source.indexOf('    function ToggleRow(',start)
  assert.ok(start>=0&&end>start)
- const make=new Function('React','h',source.slice(start,end)+'\nreturn EpisodicMigrationStatus')
+ const make=new Function('React','h','navigator',source.slice(start,end)+'\nreturn EpisodicMigrationStatus')
  const h=(tag,props,...children)=>({tag,props,children})
- let dismissed=false
- // The actual component's visibility and dismiss callback, using a minimal
- // hook fixture; full native browser rendering remains a separate check.
- const render=(receipt,unavailable=false)=>{let hook=0;return make({useState(initial){return hook++===0?[initial,()=>{}]:[dismissed,v=>{dismissed=v}]},useEffect(){}},h)({receipt,unavailable})}
+ const state=[],deps=[];let hook=0,effect=0,effects=[],dirty=false,clipboard='',rejectCopy=false
+ const React={useState(initial){const i=hook++;if(!(i in state))state[i]=initial;return [state[i],v=>{if(!Object.is(v,state[i])){state[i]=v;dirty=true}}]},useEffect(fn,next){const i=effect++,prev=deps[i];if(!prev||next.some((v,j)=>!Object.is(v,prev[j]))){deps[i]=next;effects.push(fn)}}}
+ const component=make(React,h,{clipboard:{async writeText(value){if(rejectCopy)throw Error('clipboard unavailable');clipboard=value}}})
+ // Run committed effects even when the component returns null, then re-render
+ // state changes. The old fixture skipped effects and missed the page crash.
+ const render=(receipt,unavailable=false)=>{let result;for(let n=0;n<5;n++){hook=effect=0;effects=[];dirty=false;result=component({receipt,unavailable});for(const fn of effects)fn();if(!dirty)return result}throw Error('unsettled migration component')}
  const ready={state:'ready',title:'人生记忆使用 SQLite'},success={state:'migrated',title:'迁移成功',verifiedEpisodes:3200,verifiedPackedRows:3143}
- assert.equal(render(ready),null);assert.equal(render(ready,true),null)
+ assert.equal(render(undefined),null);assert.equal(render(ready),null);assert.equal(render(ready,true),null)
  const panel=render(success);assert.ok(panel);assert.ok(JSON.stringify(panel).includes('3200 条经历'));const close=panel.children[0].children[1];assert.equal(close.props['aria-label'],'关闭迁移成功提示');close.props.onClick();assert.equal(render(success),null)
- for(const state of ['legacy-retained','blocked']){const result=render({state,title:'失败',command:'test command',reason:'TEST'});assert.ok(result);assert.equal(result.children[0].children[1],null);assert.ok(JSON.stringify(result).includes('查看失败原因与停机救援'))}
+ const find=(node,predicate)=>{if(!node||typeof node!=='object')return undefined;if(predicate(node))return node;for(const child of node.children||[]){const result=find(child,predicate);if(result)return result}}
+ const rescue={state:'legacy-retained',title:'失败',command:'test command',reason:'TEST'}
+ const button=tree=>find(tree,n=>n.tag==='button'&&n.children.includes('复制状态检查命令'))
+ let result=render(rescue);assert.ok(result);assert.equal(result.children[0].children[1],null);assert.ok(JSON.stringify(result).includes('查看失败原因与停机救援'))
+ await button(result).props.onClick();assert.equal(clipboard,rescue.command);assert.ok(JSON.stringify(render(rescue)).includes('已复制'))
+ rejectCopy=true;await button(render(rescue)).props.onClick();assert.ok(JSON.stringify(render(rescue)).includes('复制失败，请手动选择命令'))
+ const blocked={...rescue,state:'blocked',command:'other command'};result=render(blocked);assert.ok(result);assert.ok(!JSON.stringify(result).includes('复制失败'));assert.ok(button(result))
+ assert.equal(button(render(blocked,true)),undefined);assert.ok(render(success),'a new success receipt resets dismissal')
 })
 
 test('offline status verifies actual closed SQLite content without modifying authority or repairing a damaged database',native,t=>{
