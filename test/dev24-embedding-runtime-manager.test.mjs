@@ -624,3 +624,21 @@ test('unsupported host keeps both asynchronous model status routes readable with
   assert.equal(network,0);assert.equal(spawned,0)
  }finally{await rm(dir,{recursive:true,force:true})}
 })
+
+test('dev13 background semantic startup failure remains visible without an install task',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'dsh-semantic-boot-error-'))
+ try{
+  const manager=createEmbeddingRuntimeManager({dataDir:root,packageRoot:join(root,'unbundled'),platform:'linux',arch:'arm64',fetchImpl:()=>assert.fail('boot without assets must not download')})
+  await assert.rejects(manager.start(),/尚未安装/)
+  const state=await manager.inspect();assert.equal(state.progress.phase,'error');assert.match(state.progress.lastError,/尚未安装/);assert.equal(state.server.ready,false);assert.equal(state.server.preparing,false)
+ }finally{await rm(root,{recursive:true,force:true})}
+})
+
+test('dev13 semantic process diagnostics distinguish ARM instruction, loader and kill failures without exposing raw subprocess arguments',()=>{
+ const reason=__test.embeddingExitReason
+ assert.match(reason(null,'SIGILL'),/CPU 指令集/);assert.match(reason(132,null),/CPU 指令集/)
+ assert.match(reason(127,null),/动态库/);assert.match(reason(null,null,'ENOENT'),/动态加载器/)
+ assert.match(reason(null,'SIGKILL'),/尚未确认/);assert.match(reason(137,null),/可能/)
+ assert.match(reason(null,null,'EACCES'),/执行权限/);assert.match(reason(null,null,'ENOEXEC'),/架构/)
+ assert.equal(reason(null,null,'https://example.invalid/?token=private'),'运行时启动或连接失败')
+})

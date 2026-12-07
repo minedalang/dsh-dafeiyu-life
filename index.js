@@ -13858,10 +13858,10 @@ logger:{warn:m=>log('社交意图：'+m)}
             const url=managementBrowserUrl(ctx.webServer,body?.tab,body?.anchor),origin=new URL(url).origin
             const authMode=managementBrowserAuthMode(ctx)
             if(body?.hostLogin===true){
-              let reason=null
-              const submitted=await launchManagementHostLogin(ctx,{tab:body.tab,anchor:body.anchor,probeId:body.probeId,plainRoot:body.plainRoot===true,singleTab:managementIndexHandoffAvailable,spawn:spawnProcess,onDiagnostic:value=>{reason=value}})
+              let reason=null,guideSubmitted=false
+              const submitted=await launchManagementHostLogin(ctx,{tab:body.tab,anchor:body.anchor,probeId:body.probeId,plainRoot:body.plainRoot===true,openGuide:body.openGuide===true,singleTab:managementIndexHandoffAvailable,spawn:spawnProcess,onDiagnostic:value=>{reason=value},onGuideSubmitted:value=>{guideSubmitted=value}})
               managementBrowserProbes.markLaunch(body.probeId,origin,submitted?'submitted':reason)
-              return sendJson(res,200,{ok:submitted,authMode,submitted,...(!submitted&&reason?{reason}:{})})
+              return sendJson(res,200,{ok:submitted,authMode,submitted,...(submitted&&body.openGuide===true?{guideSubmitted}:{}),...(!submitted&&reason?{reason}:{})})
             }
             if(typeof body?.probeId==='string')return sendJson(res,200,{ok:true,state:managementBrowserProbes.take(body.probeId,origin)})
             const probeId=body?.browserProbe===true?managementBrowserProbes.begin(origin):null
