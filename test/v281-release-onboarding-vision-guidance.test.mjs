@@ -128,7 +128,9 @@ test('顶部提示栏按三种真实用户状态展示正确动作，不让新�
   }
   const policy=js.slice(js.indexOf('  const capabilityKeys='),js.indexOf('  const skipFirstStart='));
   const production=js.slice(begin,end).replace(/const mountWizardPage=stage=>\{[\s\S]*?\r?\n  \};\r?\n  const renderSetupGuide=/,'const mountWizardPage=stage=>{wizardMounted=stage};\n  const renderSetupGuide=');
-  const render=runInNewContext(policy+production+'\n({renderFirstStart,getStep:()=>wizardMounted,advance:()=>wizardAdvance(),setDefaultDone:()=>{wizardDefaultDone=true;renderSetupGuide(onboarding)},setRuntimeReady:value=>{setupMainReady=value;renderSetupGuide(onboarding)},setQuickOptions:value=>{quickOptions=value;renderSetupGuide(onboarding)},setStep:value=>{rememberWizard(value);renderSetupGuide(onboarding)},setEmbeddingPreparing:value=>{embeddingPreparing=value;renderSetupGuide(onboarding)}})',context)
+  const mobilePolicy=js.match(/^  const mobileLocal=.*$/m)?.[0];
+  assert.ok(mobilePolicy);
+  const render=runInNewContext(mobilePolicy+'\n'+policy+production+'\n({renderFirstStart,getStep:()=>wizardMounted,advance:()=>wizardAdvance(),setDefaultDone:()=>{wizardDefaultDone=true;renderSetupGuide(onboarding)},setRuntimeReady:value=>{setupMainReady=value;renderSetupGuide(onboarding)},setQuickOptions:value=>{quickOptions=value;renderSetupGuide(onboarding)},setStep:value=>{rememberWizard(value);renderSetupGuide(onboarding)},setEmbeddingPreparing:value=>{embeddingPreparing=value;renderSetupGuide(onboarding)}})',context)
   const show=state=>{render.renderFirstStart(state);return element('fs-warning')}
   const old={ok:true,welcomeCompleted:true,completed:true,requiredReady:true,quickSetupSeen:false,
     biliVerified:true,headlessVerified:true,hasCredential:true,missing:[],skipped:[],localMemoryReady:true,capabilities:{ok:true,available:true,active:{platform:true,autonomous:true,persona:true,automaticMemory:true,bridge:true},requested:{platform:true,autonomous:true,persona:true,automaticMemory:true,bridge:true},revision:0,restartRequired:false}}

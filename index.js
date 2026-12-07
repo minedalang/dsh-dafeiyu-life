@@ -103,7 +103,7 @@ import {registerMigrationMaintenance} from './lib/storage-migration-maintenance.
 import {createBrowserLoginManagement} from './lib/browser-login-management.mjs'
 import {findBrowser} from './tools/dev13-managed-browser-receive.mjs'
 import {installManagedChromium,managedChromium,chromiumSupported,goChromiumCompatibility} from './lib/browser-runtime-install.mjs'
-import {managementOwnerStatus,managementAuthError,explicitManagementIntent,isGoLocalEngineRuntime,goLocalManagementPresentation,managementPath,managementBrowserUrl,managementBrowserAuthMode,managementHostLoginAvailable,managementPublicGuideAccess,launchManagementHostLogin,managementBrowserLanding,createManagementBrowserProbes,managementIndexHandoff} from './lib/management-host-auth.mjs'
+import {managementOwnerStatus,managementAuthError,explicitManagementIntent,isGoLocalEngineRuntime,isMobileLocalEngineRuntime,mobileLocalManagementMode,renderMobileManagementPage,managementPath,managementBrowserUrl,managementBrowserAuthMode,managementHostLoginAvailable,managementPublicGuideAccess,launchManagementHostLogin,managementBrowserLanding,createManagementBrowserProbes,managementIndexHandoff} from './lib/management-host-auth.mjs'
 import {storageTargetSuggestions} from './lib/storage-platform.mjs'
 import {storageArchiveInventory} from './lib/storage-archive-inventory.mjs'
 import {readLifeReturnEvidence} from './lib/storage-life-return-evidence.mjs'
@@ -342,7 +342,7 @@ export const Config = !z ? undefined : z.object({
   visionEnabled: z.boolean().default(false).extra('volatile', true),
   localModelCpuOnly: z.boolean().default(false).extra('volatile', true),
   /** 默认提供内置视觉；已保存的视觉路线及启用状态保持不变。 */
-  visionMode: z.string().default(defaultVisionMode(isGoLocalEngineRuntime())).extra('volatile', true),
+  visionMode: z.string().default(defaultVisionMode(isMobileLocalEngineRuntime())).extra('volatile', true),
   /** Optional absolute path to an explicitly trusted, healthy vision-only Python. */
   visionPythonPath: z.string().default('').extra('volatile', true),
   /** 保存实际预览 JPEG 到插件家目录 vision-debug，默认关闭。 */
@@ -1041,7 +1041,7 @@ function reportMeta() {
   if(!legacyInstall&&!existsSync(cfgFile)){
     // Persist the installation's defaults before the mandatory account restart;
     // they remain preferences, not account-scoped outgoing grants.
-    writeFileSync(cfgFile,JSON.stringify({...DEFAULTS,visionMode:defaultVisionMode(isGoLocalEngineRuntime()),_videoReportRetired:1,_set:[]},null,2),{flag:'wx',mode:0o600})
+    writeFileSync(cfgFile,JSON.stringify({...DEFAULTS,visionMode:defaultVisionMode(isMobileLocalEngineRuntime()),_videoReportRetired:1,_set:[]},null,2),{flag:'wx',mode:0o600})
   }
   const normalize = (src, base) => {
     const out = { ...base }
@@ -1343,7 +1343,7 @@ function reportMeta() {
       return target
     }
     // ⭐ 读回来统一过一遍范围：原生设置页那边我们是钳不到写的（见 clampPatch 的注释）
-    const applyRuntimeVisionDefault=(target,explicit)=>applyVisionModeDefault(target,{goLocal:isGoLocalEngineRuntime(),explicit})
+    const applyRuntimeVisionDefault=(target,explicit)=>applyVisionModeDefault(target,{goLocal:isMobileLocalEngineRuntime(),explicit})
     if (!row) return retireLegacyVisionMode(clampPatch(prepareOwnerPoll(migrateLegacyReflectionDefaults(applyRuntimeVisionDefault({...saved},touchedKeys.has('visionMode')||Object.hasOwn(readOverride(),'visionMode')))),{storedRead:true}))
     const user = row.user || {}
     // ⭐ 2026-10-19（另一位用户的 dsh 给出的更彻底的一招）：**别用闭包里那份 `config` 当宿主基准** ——
@@ -10569,7 +10569,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         explicitIntent:explicitManagementIntent(req),
         loopbackTransport:['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||'')),
         platform:process.platform,arch:process.arch,version:loadedPluginVersion,
-        engineMode:goLocalManagementPresentation(req)?'go-local-engine':'unknown'}, {'cache-control':'no-store'})
+        engineMode:mobileLocalManagementMode(req)}, {'cache-control':'no-store'})
     }
     // Global fail-closed gate; setup/status/management stay accessible. Never
     // unlock business APIs merely because the user can load the settings UI.
@@ -10637,7 +10637,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       // This flag only changes navigation chrome; host owner checks are unchanged.
       const inside=url.searchParams.get('inside')==='1'
       const page=inside?template.replace('<div class="manage-return-bar" hidden>','<div class="manage-return-bar">'):template
-      const body=goLocalManagementPresentation(req)?page.replace('<html lang="zh-CN">','<html lang="zh-CN" data-go-local-management="1">'):page
+      const body=renderMobileManagementPage(page,req)
       res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store',
         'x-dafeiyu-management':'1','referrer-policy':'no-referrer','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
       return res.end(body)
@@ -10973,7 +10973,9 @@ logger:{warn:m=>log('社交意图：'+m)}
     if (req.method === 'GET' && path === '/api/bili-duty/status') {
       if(platformReady())try { rollSeen() } catch (e) { /* 归档失败不影响状态接口 */ }
       if(platformReady())try { syncNotes() } catch (e) { /* 笔记失败不影响状态接口 */ }
-      return sendJson(res, 200, await status({includePickedToday:url.searchParams.get('view')!=='settings'}))
+      const settingsView=url.searchParams.get('view')==='settings'
+      const result=await status({includePickedToday:!settingsView})
+      return sendJson(res,200,settingsView?{...result,managementEngineMode:mobileLocalManagementMode(req)}:result)
     }
     if (req.method === 'POST' && path === '/api/bili-duty/read-protection/end-observation') {
       if(!explicitManagementIntent(req)||!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||'')))

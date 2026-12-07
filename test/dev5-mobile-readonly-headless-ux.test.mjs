@@ -28,7 +28,8 @@ function journey(mobileViewOnly=false,foundation=false,hostModelAvailable=false,
   const end=js.indexOf("  $('headless-next-action').addEventListener",start)
   assert.ok(start>=0&&end>start)
   const helper=js.slice(js.indexOf('  const preferHostCatalog='),js.indexOf('\n',js.indexOf('  const preferHostCatalog=')))
-  const fn=runInNewContext(helper+'\n'+js.slice(start,end)+'\nrenderHeadlessJourney',{ $,mobileViewOnly,hostModelAvailable,document:{documentElement:{dataset:go?{goLocalManagement:'1'}:{}}},wizardMounted:null,platformSettingsUnavailable:()=>foundation })
+  const mobileHelper=js.match(/const mobileLocal=[^\n]+;/)[0]
+  const fn=runInNewContext(mobileHelper+'\n'+helper+'\n'+js.slice(start,end)+'\nrenderHeadlessJourney',{ $,mobileViewOnly,hostModelAvailable,document:{documentElement:{dataset:go?{goLocalManagement:'1'}:{}}},wizardMounted:null,platformSettingsUnavailable:()=>foundation })
   return {fn,$}
 }
 test('Headless 状态机：检测 → 同步 → 验证，未验证不能显示完成',()=>{
@@ -118,11 +119,11 @@ test('mobile management diagnostics display actual receipt without granting perm
   assert.match(html,/id="mobile-management-access"/)
 })
 
-test('only server-rendered Go local presentation marker lifts Android legacy view-only UI',()=>{
+test('only server-rendered recognized mobile local presentation markers lift Android legacy view-only UI',()=>{
  const guard=js.match(/const mobileViewOnly=[^\n]+;/)[0]
  const view=(ua,dataset)=>runInNewContext(guard+'\nmobileViewOnly',{navigator:{userAgent:ua},document:{documentElement:{dataset}}})
  assert.equal(view('Android',{}),true);assert.equal(view('Android',{goLocalManagement:'1'}),false)
- assert.equal(view('Android',{goLocalManagement:'0'}),true);assert.equal(view('Windows',{}),false)
+ assert.equal(view('Android',{androidLocalManagement:'1'}),false);assert.equal(view('Android',{dshaLocalManagement:'1'}),false);assert.equal(view('Android',{dshaLocalManagement:'0'}),true);assert.equal(view('Android',{androidLocalManagement:'0'}),true);assert.equal(view('Android',{goLocalManagement:'0'}),true);assert.equal(view('Windows',{}),false)
 })
 
 
