@@ -257,7 +257,7 @@ import { effectiveModelSelection, withDefaultModelEffort, configuredTaskModelRou
 import { createHeadlessModelSync } from './lib/headless-model-sync.mjs'
 import { resolveVisionModelRoute, defaultVisionMode, applyVisionModeDefault } from './lib/vision-model-route.mjs'
 import { createFirstStart } from './lib/first-start.mjs'
-import { hostLlmService, resolveHostModelRoute, runHostModelText, createPauseableHostModelWork } from './lib/host-model-call.mjs'
+import { hostLlmService, hostAttachmentStore, resolveHostModelRoute, runHostModelText, createPauseableHostModelWork } from './lib/host-model-call.mjs'
 import { HEADLESS_DENY_TOOLS, writeSecureHeadlessOverlay, validateHeadlessOverlayFile, assertSafeHeadlessLaunch } from './lib/headless-security.mjs'
 import {createDshVisionReview,probeHostVisionImage} from './lib/dsh-vision-review.mjs'
 import {startManualVisionHostExecutor,startProductionVisionHostExecutor} from './lib/vision-host-owned-executor.mjs'
@@ -4596,7 +4596,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       const route=resolveVisionModelRoute(cfg,selected)
       const native=hostLlmService(ctx)
       if(native){
-        return {...route,execution:'host',hostInstance:hostSourceIdentity(route,native),
+        return {...route,execution:'host',hostInstance:hostSourceIdentity(route,native),imageInputProtocol:hostAttachmentStore(ctx)?'attachment-ref':'legacy-inline',
           visionRuntimeKey:createHash('sha256').update(String(cfg.visionPythonPath||cfg.pythonPath||'')).digest('hex').slice(0,12),
           headlessSynced:false,headlessVerified:false}
       }
@@ -4624,7 +4624,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       if(native){
         const selection=ctx.get('agentDefaultModel')?.currentSelection?.()||{}
         const custom=resolveVisionModelRoute(cfg,selection)
-        return instanceWork.run(()=>probeHostVisionImage({llm:native,selection,custom}),'宿主固定图片自检')
+        return instanceWork.run(()=>probeHostVisionImage({llm:native,selection,custom,attachmentStore:hostAttachmentStore(ctx)}),'宿主固定图片自检')
       }
       assertLegacyHeadlessAvailable()
       const dsh=resolveDsh()
@@ -8193,11 +8193,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   const receiverBrowserRoot=join(homedir(),'.dafeiyu-browser-runtime')
   const goReceiverSystemInstallAllowed=()=>goChromiumCompatibility()
   // Go only uses the managed executable verified with the same sandbox policy.
-  const resolveReceiverBrowser=()=>{if(!goChromiumCompatibility()){try{return findBrowser()}catch{}}const exe=managedChromium(receiverBrowserRoot);if(exe)return exe;throw Error('browser-not-found')}
-  let receiverBrowserInstall={phase:'idle',reason:null}
+  const resolveReceiverBrowser=()=>{if(receiverBrowserRecheckFailed)throw Error('browser-not-found');if(!goChromiumCompatibility()){try{return findBrowser()}catch{}}const exe=managedChromium(receiverBrowserRoot);if(exe)return exe;throw Error('browser-not-found')}
+  let receiverBrowserInstall={phase:'idle',reason:null},receiverBrowserRecheckFailed=false
   const receiverSystemRepairAllowed=()=>goReceiverSystemInstallAllowed()&&receiverBrowserInstall.phase==='failed'&&((receiverBrowserInstall.reason==='browser-launch-check-failed'&&receiverBrowserInstall.diagnostic==='system-libraries-missing')||receiverBrowserInstall.reason==='browser-system-dependencies-failed')
-  const receiverBrowserStatus=()=>{let available=false;try{resolveReceiverBrowser();available=true}catch{}return {...receiverBrowserInstall,available,goSandboxCompatibility:goChromiumCompatibility(),systemDependenciesIncluded:goReceiverSystemInstallAllowed(),supported:chromiumSupported(),mainReady:venvReadyNow(),repairSystemDependenciesAllowed:!available&&receiverSystemRepairAllowed()}}
-  browserLoginManagement=createBrowserLoginManagement({resolveBrowser:resolveReceiverBrowser,getAccountTag:trustedLifeAccountTag,readBudget:biliReadBudget,renderQr:url=>renderBrowserLoginQr(venvPython(),url),profileRoot:join(homedir(),'.dafeiyu-browser-receive-profiles'),automaticLoginReceive:true,receiveIntentFile:join(stateDir,'browser-receive-intent.json'),receiveRequested:()=>loadCfg().masterEnabled===true,getAccount:()=>accountBinding.status(),canReceive:()=>{refreshCfg();return cfg.masterEnabled===true&&platformReady()},canStart:()=>sessionIntegration.getCapabilities()?.platform===true&&firstStart.status().completed&&integrationAvailable()&&!disasterPending()&&!blocksBrowserReceive(dmCapabilityRestriction())&&!biliReadBudget.status().blocked})
+  const receiverBrowserStatus=()=>{let available=false;try{resolveReceiverBrowser();available=true}catch{}return {...receiverBrowserInstall,available,recheckAvailable:Boolean(managedChromium(receiverBrowserRoot)),goSandboxCompatibility:goChromiumCompatibility(),systemDependenciesIncluded:goReceiverSystemInstallAllowed(),supported:chromiumSupported(),mainReady:venvReadyNow(),repairSystemDependenciesAllowed:!available&&receiverSystemRepairAllowed()}}
+  browserLoginManagement=createBrowserLoginManagement({resolveBrowser:resolveReceiverBrowser,getAccountTag:trustedLifeAccountTag,readBudget:biliReadBudget,renderQr:url=>renderBrowserLoginQr(venvPython(),url),profileRoot:join(homedir(),'.dafeiyu-browser-receive-profiles'),automaticLoginReceive:true,receiveIntentFile:join(stateDir,'browser-receive-intent.json'),receiveRequested:()=>loadCfg().masterEnabled===true,getAccount:()=>accountBinding.status(),canReceive:()=>{refreshCfg();return cfg.masterEnabled===true&&platformReady()},canStart:()=>!['packages','system-dependencies','download','verifying'].includes(receiverBrowserInstall.phase)&&sessionIntegration.getCapabilities()?.platform===true&&firstStart.status().completed&&integrationAvailable()&&!disasterPending()&&!blocksBrowserReceive(dmCapabilityRestriction())&&!biliReadBudget.status().blocked})
   instanceShutdown.register('browser-login-management',()=>browserLoginManagement.shutdown())
   const semanticAssetTimer=setInterval(()=>{try{refreshCfg();browserLoginManagement.maintain()}catch{}},4000)
   semanticAssetTimer.unref?.()
@@ -8754,14 +8754,16 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   ctx.effect(()=>()=>lifeVideoActionBridge?.stop(),'bili-duty: 视频 Agent Life 意愿写入网关')
   // Single evidence boundary shared by Life planning and explicit no-model diagnostics.
   // Neither path bypasses account/read budgets or claims that metadata was watched.
-  const readLifeVideoMetadata=async(bvid,isCurrent=()=>true)=>readActionContext.run({source:'life-planner'},async()=>{
+  const readLifeVideoMetadata=async(bvid,isCurrent=null)=>readActionContext.run({source:'life-planner'},async()=>{
     if(!/^BV[0-9A-Za-z]{10}$/.test(String(bvid||'')))
       return {ok:false,code:'metadata-response-invalid',diagnosticOrigin:'response-validation'}
     const generation=accountBinding.generation(),accountUid=String(dmCred(stateDir)?.dedeuserid||'')
-    const current=()=>isCurrent()===true&&generation===accountBinding.generation()&&accountUid===String(dmCred(stateDir)?.dedeuserid||'')
+    const current=()=>{try{return (isCurrent===null||isCurrent()===true)&&generation===accountBinding.generation()&&accountUid===String(dmCred(stateDir)?.dedeuserid||'')}catch{return false}}
     try{
       if(!current())return {ok:false,code:'life-read-scope-changed'}
-      const info=parseMaybeJson(await call('bili_video_info',{bvid}))
+      // Explicit Episode scopes must reach the actual queued dispatch. Calls
+      // without a caller scope keep the original public in-flight coalescer.
+      const info=parseMaybeJson(await call('bili_video_info',{bvid},typeof isCurrent==='function'?{isCurrent:current,beforeDispatch:current}:undefined))
       if(!current())return {ok:false,code:'life-read-scope-changed'}
       const result=verifyLifePublicMetadata(bvid,info)
       if(result?.ok!==true)return result
@@ -8778,6 +8780,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
           videos:[{bvid,title:result.title,description,authorUid:checkedUid}],inspected:true})}catch{}
       return {...result,authorUid:checkedUid,description}
     }catch(error){
+      if(!current())return {ok:false,code:'life-read-scope-changed'}
       return {ok:false,code:classifyLifeMetadataFailure(error),diagnosticOrigin:'mcp-adapter',failureLayer:'mcp-transport'}
     }
   })
@@ -10031,11 +10034,12 @@ logger:{warn:m=>log('社交意图：'+m)}
     return { ok: true, started: true, log: asrLogFile, hint: '正在后台装转写依赖 —— 进度显示在下面（要下几百 MB 模型，慢一点正常）' }
   }
 
-  const prepareReceiverBrowser=async({repairSystemDependencies=false,cachedOnly=false}={})=>{
-    try{resolveReceiverBrowser();receiverBrowserInstall={phase:'ready',reason:null};return true}catch{}
+  const prepareReceiverBrowser=async({repairSystemDependencies=false,cachedOnly=false,recheckExisting=false}={})=>{
+    if(!recheckExisting)try{resolveReceiverBrowser();receiverBrowserInstall={phase:'ready',reason:null};return true}catch{}
     const result=await installManagedChromium({root:receiverBrowserRoot,python:venvPython(),repairSystemDependencies,cachedOnly,onPhase:(phase,details={})=>{receiverBrowserInstall={phase,reason:null,...details}},run:(cmd,args,{env,onOutput}={})=>spawnTo(cmd,args,{env,sink:chunk=>{appendInstall(chunk);onOutput?.(chunk)},idleTimeoutMs:180000,totalTimeoutMs:900000})})
     receiverBrowserInstall={...receiverBrowserInstall,...result,phase:result.ok?'ready':'failed',reason:result.reason};appendInstall(result.ok?'\n专用 Chromium 已通过本地启动验证。\n':'\n实时接收浏览器未就绪：'+result.reason+'；主依赖不受影响，继续使用 HTTP。\n')
     if(!result.ok)appendInstall('Chromium installation diagnostic: '+JSON.stringify({platform:process.platform,arch:process.arch,reason:result.reason,diagnostic:result.diagnostic,exitCode:result.exitCode,source:result.source,attempts:result.attempts,driverSource:result.driverSource,driverAttempts:result.driverAttempts})+'\n')
+    if(recheckExisting||receiverBrowserRecheckFailed)receiverBrowserRecheckFailed=!result.ok
     if(result.ok)browserLoginManagement?.browserRuntimeReady()
     return result.ok
   }
@@ -10048,13 +10052,15 @@ logger:{warn:m=>log('社交意图：'+m)}
       await prepareReceiverBrowser({cachedOnly:true})
     },'Go 已下载 Chromium 本地启动复验').catch(()=>{receiverBrowserInstall={phase:'failed',reason:'browser-launch-check-failed'}})
   }
-  const runReceiverBrowserInstall=({repairSystemDependencies=false}={})=>{
+  const runReceiverBrowserInstall=({repairSystemDependencies=false,recheckExisting=false}={})=>{
     if(instanceWork.isClosed()||!integrationAvailable()||disasterPending())return {ok:false,error:'当前宿主不能安装实时接收浏览器'}
     if(installing||['packages','system-dependencies','download','verifying'].includes(receiverBrowserInstall.phase))return {ok:true,busy:true}
     if(!venvReadyNow())return {ok:false,error:'请先完成主依赖安装'}
     if(repairSystemDependencies&&!receiverSystemRepairAllowed())return {ok:false,error:'当前环境不允许自动补装系统运行库，请使用宿主终端或 HTTP 备用'}
-    receiverBrowserInstall={phase:'packages',reason:null}
-    void instanceWork.run(()=>prepareReceiverBrowser({repairSystemDependencies}),'专用 Chromium 安装').catch(()=>{receiverBrowserInstall={phase:'failed',reason:'browser-install-or-check-failed'}})
+    if(browserLoginManagement.status().busy)return {ok:false,error:'请先停止当前浏览器任务'}
+    if(recheckExisting&&!managedChromium(receiverBrowserRoot))return {ok:false,error:'请先停止浏览器任务，且仅支持复验已安装的专用 Chromium'}
+    receiverBrowserInstall={phase:recheckExisting?'verifying':'packages',reason:null}
+    void instanceWork.run(()=>prepareReceiverBrowser({repairSystemDependencies,recheckExisting,cachedOnly:recheckExisting}),'专用 Chromium 安装').catch(()=>{receiverBrowserInstall={phase:'failed',reason:'browser-install-or-check-failed'}})
     return {ok:true,started:true}
   }
 
@@ -12534,10 +12540,15 @@ logger:{warn:m=>log('社交意图：'+m)}
       return sendJson(res,result.ok?200:409,result)
     }
     if(req.method==='GET'&&path==='/api/bili-duty/video-dependencies/status'){
-      const whisper=whisperStatus()
+      const ffmpegOnly=url.searchParams.get('ffmpegOnly')==='1'
+      const ffmpegInstall=ffmpegInstallStatus()
+      // While apt is running, poll the receipt only. Do not spawn ffmpeg or
+      // inspect Whisper caches repeatedly; the final read checks actual readiness.
+      if(ffmpegOnly&&ffmpegInstall.phase==='installing')return sendJson(res,200,{ok:true,ffmpegInstall},{'cache-control':'no-store'})
+      const whisper=ffmpegOnly?undefined:whisperStatus()
       const ffmpeg=probeFFmpeg({binary:cfg.ffmpegPath||''})
       const decodeTest=ffmpeg.available?testFFmpegDecode({binary:cfg.ffmpegPath||''}):{ok:false,reason:ffmpeg.reason||'ffmpeg-not-found'}
-      return sendJson(res,200,{ok:true,ffmpeg:{...ffmpeg,decodeTest,selectedPath:cfg.ffmpegPath||''},ffmpegInstall:ffmpegInstallStatus(),whisper})
+      return sendJson(res,200,{ok:true,ffmpeg:{...ffmpeg,decodeTest,selectedPath:cfg.ffmpegPath||''},ffmpegInstall,...(ffmpegOnly?{}:{whisper})},{'cache-control':'no-store'})
     }
     if(req.method==='POST'&&['/api/bili-duty/video-dependencies/ffmpeg/install','/api/bili-duty/video-dependencies/ffmpeg/test'].includes(path)){
       const origin=String(req.headers.origin||''),host=String(req.headers.host||''),ip=String(req.socket?.remoteAddress||'')
@@ -14213,8 +14224,8 @@ logger:{warn:m=>log('社交意图：'+m)}
       if(req.method==='GET'&&path==='/api/bili-duty/account/browser-login/status')return sendJson(res,200,{...browserLoginManagement.status({includeQr:operationAllowed}),browserRuntime:receiverBrowserStatus(),operationAllowed})
       if(req.method!=='POST'||!operationAllowed)return sendJson(res,403,{ok:false,error:'实时消息登录仅允许本机主人操作'})
       try{
-        if(path==='/api/bili-duty/account/browser-login/install-browser'){const body=await readBody(req);const result=runReceiverBrowserInstall({repairSystemDependencies:body?.repairSystemDependencies===true});return sendJson(res,result.ok?200:409,result)}
-        if(path==='/api/bili-duty/account/browser-login/start-qr')return sendJson(res,200,browserLoginManagement.loginQr())
+        if(path==='/api/bili-duty/account/browser-login/install-browser'){const body=await readBody(req);const result=runReceiverBrowserInstall({repairSystemDependencies:body?.repairSystemDependencies===true,recheckExisting:body?.recheckExisting===true});return sendJson(res,result.ok?200:409,result)}
+        if(path==='/api/bili-duty/account/browser-login/start-qr')return sendJson(res,200,await browserLoginManagement.restartQr())
         if(path==='/api/bili-duty/account/browser-login/start')return sendJson(res,200,browserLoginManagement.login())
         if(path==='/api/bili-duty/account/browser-login/verify')return sendJson(res,200,await browserLoginManagement.verify())
         if(path==='/api/bili-duty/account/browser-login/start-receive')return sendJson(res,200,browserLoginManagement.startReceive())
@@ -14322,7 +14333,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       return
     }
         const status = await managementOwnerStatus(ctx, req, peer)
-        if (status !== 200) return sendJson(res, status, managementAuthError(status))
+        if (status !== 200) return sendJson(res, status, managementAuthError(status,{req,peer}))
         const requestUrl=new URL(req.url,'http://127.0.0.1')
         const observing=req.method==='GET'&&(requestUrl.pathname==='/api/bili-duty/runtime-controls'||requestUrl.pathname==='/api/bili-duty/status'&&requestUrl.searchParams.get('view')==='settings')
         const leave=instanceWork.enter(observing?'状态查询':'管理请求')

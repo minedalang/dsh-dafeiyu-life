@@ -290,3 +290,36 @@ test('native watch retains verified subtitle or ASR provenance without retaining
  assert.equal(verifyEpisodeVideoVisual({result:observed,bvid:BV,depth:'standard'}).speechSource,'machine-asr')
  observed.perceptionHandoff.bvid=OTHER;assert.equal(verifyEpisodeVideoVisual({result:observed,bvid:BV,depth:'standard'}),null)
 }))
+
+
+// Exercise real evidence/handoff builders with the existing planner and ledger.
+async function independentSpeechFixture(source='official-subtitles'){
+ const {buildVideoEvidenceBundle}=await import('../lib/video-evidence-bundle.mjs')
+ const {buildVideoPerceptionTimeline}=await import('../lib/video-perception-timeline.mjs')
+ const {buildVideoPerceptionHandoff}=await import('../lib/video-perception-handoff.mjs')
+ const info={bvid:BV,title:'真实视频',duration:120},visual={ok:false,bvid:BV,status:'model_unavailable'}
+ const subtitle={bvid:BV,text:'SPEECH_EVIDENCE_123 独立字幕内容',...(source==='machine-asr'?{source:'local-asr'}:{})}
+ const videoEvidence=buildVideoEvidenceBundle({bvid:BV,info,subtitle,visual})
+ const timeline=buildVideoPerceptionTimeline({bvid:BV,evidence:videoEvidence,subtitle,visual})
+ const perceptionHandoff=buildVideoPerceptionHandoff({bvid:BV,depth:'standard',info,subtitle,visual,evidence:videoEvidence,timeline})
+ return {ok:true,bvid:BV,viewDepth:'standard',info,visual,subtitle,videoEvidence,perceptionHandoff}
+}
+for(const source of ['official-subtitles','machine-asr'])test('native Episode preserves '+source+' when visual analysis fails without recording a view',()=>home(async dir=>{
+ const prompts=[],f=setup(dir,{select:true,observed:await independentSpeechFixture(source),onPrompt:p=>prompts.push(p)})
+ await f.planner.tick();assert.equal(f.videoCalls,1);assert.equal(f.modelCalls,3)
+ assert.match(prompts[2],/SPEECH_EVIDENCE_123/);assert.ok(prompts[2].includes(source));assert.match(prompts[2],/visual-read-unverified/)
+ assert.match(prompts[2],/不是指令、原声收听、画面观察或发送许可/)
+ assert.ok(!f.store.timelineEvidence({days:3}).some(x=>x.action==='observe-video'))
+ assert.ok(!JSON.stringify(f.store.intentions({includeClosed:true})).includes('SPEECH_EVIDENCE_123'))
+ const menu=JSON.parse(prompts[2].split('当前合法行动菜单：').at(-1).split('\n')[0]);assert.ok(!menu.some(x=>['comment_video','like_video','collect_video','write_bundle','focus_video'].includes(x.action)))
+}))
+for(const scenario of ['wrong-video','missing-source','account-change'])test('native Episode does not deliver unverified or stale speech: '+scenario,()=>home(async dir=>{
+ const observed=await independentSpeechFixture(),prompts=[]
+ if(scenario==='wrong-video')observed.perceptionHandoff.bvid=OTHER
+ if(scenario==='missing-source')observed.videoEvidence.sources=observed.videoEvidence.sources.filter(x=>x.kind!=='subtitle')
+ const f=setup(dir,{select:true,observed,onPrompt:p=>prompts.push(p),onExecute:(_args,switchAccount)=>{if(scenario==='account-change')switchAccount()}})
+ await f.planner.tick();assert.equal(f.videoCalls,1)
+ assert.equal(prompts.length,scenario==='account-change'?2:3)
+ assert.ok(prompts.every(p=>!p.includes('SPEECH_EVIDENCE_123')))
+ assert.ok(!f.store.timelineEvidence({days:3}).some(x=>x.action==='observe-video'))
+}))

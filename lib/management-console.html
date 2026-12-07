@@ -2732,10 +2732,11 @@ dialog[open]::backdrop{opacity:1}
   <div class="video-aux-cards">
     <div class="video-aux-card">
       <div class="video-aux-heading"><strong>🎬 FFmpeg · 真实视频解码</strong><span id="models-ffmpeg-badge" class="pill pending">检测中</span></div>
-      <p id="models-ffmpeg-status" class="muted" role="status" aria-live="polite">正在检测 FFmpeg…</p><p id="models-ffmpeg-go-note" class="setting-note" hidden>Go 本机使用内置 Ubuntu 软件包管理器安装 FFmpeg，无需图形授权。安装结束后以实际解码自测为准。</p>
+      <p id="models-ffmpeg-status" class="muted" role="status" aria-live="polite">正在检测 FFmpeg…</p><p id="models-ffmpeg-go-note" class="setting-note" hidden>Go 本机使用内置 Ubuntu 的 apt-get 与当前系统软件源安装 FFmpeg，无需图形授权。安装进度自动刷新；安装结束后以实际解码自测为准。</p>
       <p class="muted">需要 FFmpeg 才能解码真实视频画面。安装后可点击「视频解码自测」确认可用。</p>
       <details class="visual-advanced"><summary>FFmpeg 自定义路径（高级）</summary><div class="fields"><div><label for="models-ffmpeg-path">使用已安装 FFmpeg 的可执行文件路径（可选）</label><input id="models-ffmpeg-path" type="text" autocomplete="off" placeholder="例如 C:\ffmpeg\bin\ffmpeg.exe"><small class="setting-note">留空使用系统 PATH；自定义路径只从本机管理中心保存，需真实版本探测和视频解码自测。</small></div></div><div class="toolbar"><button type="button" id="models-ffmpeg-path-save">验证并使用此路径</button><button type="button" id="models-ffmpeg-path-clear">恢复系统默认路径</button></div><p id="models-ffmpeg-path-result" class="setting-note" role="status"></p></details>
 <div class="toolbar"><button type="button" id="models-ffmpeg-install">安装 FFmpeg</button><button id="models-ffmpeg-test" type="button">视频解码自测</button><button id="models-ffmpeg-refresh" type="button">重新检测</button></div>
+      <p id="models-ffmpeg-install-progress" class="setting-note" role="status" aria-live="polite"></p><progress id="models-ffmpeg-install-bar" aria-label="FFmpeg 安装进度" max="100" hidden></progress>
       <p id="models-ffmpeg-test-result" class="setting-note" role="status">尚未进行解码自测。</p>
     </div>
     <div class="video-aux-card">
@@ -4591,6 +4592,14 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 @media(prefers-reduced-motion:reduce){#local-vision-select.vision-enable-cue{animation:none}}
 @media(max-width:700px){.tabs[data-pinned="true"][data-compact="false"]{flex-wrap:wrap;overflow:auto}.tabs[data-pinned="false"]{flex-wrap:wrap;overflow:visible}.tabs[data-pinned="false"] .tab-cluster,.tabs[data-pinned="true"][data-compact="false"] .tab-cluster{flex-wrap:wrap!important;width:100%!important;white-space:normal}.tabs[data-pinned="false"] .tab-cluster-label{width:auto!important}.tabs[data-compact="true"]>.tab-primary{padding:0!important}}
 
+/* The expanded mobile toggle occupies only the first row; subsequent groups use the full width. */
+@media(max-width:700px){
+  .tabs[data-pinned="true"][data-compact="false"]{padding-right:7px;flex-direction:column;flex-wrap:nowrap!important}
+  .tabs[data-pinned="true"][data-compact="false"]>.tab-cluster{flex:0 0 auto;border-right:0;padding-right:0;box-sizing:border-box}
+  .tabs[data-pinned="true"][data-compact="false"]>.tab-primary{display:flow-root}
+  .tabs[data-pinned="true"][data-compact="false"]>.tab-primary::before{content:"";float:right;width:88px;height:42px}
+  .tabs[data-pinned="true"][data-compact="false"]>.tab-primary>button,.tabs[data-pinned="true"][data-compact="false"]>.tab-primary .favorite-shortcut{margin:2px 4px 2px 0}
+}
 /* Favorite links are copies, not moved controls; the original route registry stays unique. */
  .nav-favorites{display:contents}.tabs [data-favorite-tab][aria-current="page"]{background:var(--action);color:var(--panel);border-color:var(--action)}
 .tabs [data-favorite-tab][hidden],.tabs .favorite-shortcut[hidden],.tabs #management-nav-customize[hidden]{display:none!important}

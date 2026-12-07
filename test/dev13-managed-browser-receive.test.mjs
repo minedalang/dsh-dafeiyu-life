@@ -86,7 +86,7 @@ test('managed process launch through native pipe contract: login, restart headle
  const root=mkdtempSync(join(tmpdir(),'dafeiyu-managed-cli-')),profile=join(root,'profile'),rows=[],commands=[],launches=[]
  let input
  function fakeSpawn(_exe,args,options){
-  launches.push(args);assert.deepEqual(options.stdio,['ignore','ignore','ignore','pipe','pipe'])
+  launches.push(args);assert.deepEqual(options.stdio,['ignore','ignore','pipe','pipe','pipe'])
   const child=new EventEmitter(),to=new PassThrough(),from=new PassThrough();child.stdio=[null,null,null,to,from];child.kill=()=>{queueMicrotask(()=>child.emit('close',1));return true}
   let pages=args.includes('--headless=new')?[{type:'page',url:'about:blank',targetId:'blank'},{type:'page',url:doc,targetId:'p'}]:[{type:'page',url:'about:blank',targetId:'p'}]
   const send=o=>from.write(JSON.stringify(o)+'\0'),event=(method,params)=>send({sessionId:'s',method,params})
@@ -633,4 +633,16 @@ test('Go approved launch flag is shared by visible login and headless receive, s
   const args=browserArgs('/fixture/profile',headless,{runtime,withoutStartupPage:true});assert.ok(args.includes('--no-sandbox'));assert.ok(args.includes('--remote-debugging-pipe'));assert.ok(!args.some(a=>/debugging-port|disable-web-security/.test(a)))
   for(const other of [{platform:'win32'},{arch:'x64'},{uid:1000},{environment:{}}])assert.ok(!browserArgs('/fixture/profile',headless,{runtime:{...runtime,...other}}).includes('--no-sandbox'))
  }
+})
+
+test('Chromium startup stderr produces a safe runtime category without leaking process output',{timeout:3000},async()=>{
+ const root=mkdtempSync(join(tmpdir(),'dafeiyu-browser-stderr-')),profile=join(root,'profile'),controller=new AbortController(),rows=[]
+ try{
+  acquireProfile(profile,{allowCreate:true})()
+  const code=await runManagedBrowser({browser:'/fixture/chromium',profile,headless:true,expectedUid:'12345',input:null,signal:controller.signal,emit:r=>rows.push(r),spawnImpl:()=>{
+   const child=new EventEmitter(),err=new PassThrough(),to=new PassThrough(),from=new PassThrough();child.stdio=[null,null,err,to,from];child.kill=()=>assert.fail('already exited')
+   to.on('data',()=>setImmediate(()=>{err.write('error while loading shared libraries: /private/local/secret-profile/lib.so');child.emit('close',127)}));return child
+  }})
+  assert.equal(code,1);assert.deepEqual(rows.at(-2),{kind:'managed-browser-diagnostic',diagnostic:'system-libraries-missing'});assert.doesNotMatch(JSON.stringify(rows),/secret-profile/);assert.equal(existsSync(join(profile,'.dafeiyu-receive.lock')),false)
+ }finally{rmSync(root,{recursive:true,force:true})}
 })

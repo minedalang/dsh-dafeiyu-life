@@ -264,3 +264,23 @@ test('editing one model reasoning mapping revokes all of its old depth proofs an
   const restored=create();assert.equal(restored.has(a),false);assert.equal(restored.has(other),true);await restored.verify(a,async()=>{});assert.equal(restored.has(a),true)
  }finally{rmSync(stateDir,{recursive:true,force:true})}
 })
+
+
+test('新版宿主固定 PNG 实测先准备真实附件引用，严格 ImageBlock 不接受旧裸 base64',async()=>{
+ const {probeHostVisionImage}=await import('../lib/dsh-vision-review.mjs')
+ const {hostAttachmentStore}=await import('../lib/host-model-call.mjs')
+ const {getLocalVisionTestImage}=await import('../lib/local-vision-model-manager.mjs')
+ const bytes=getLocalVisionTestImage();let saves=0,calls=0
+ const ref={attachmentId:'sha256:'+('a'.repeat(64)),mediaType:'image/png',byteLength:bytes.length,width:64,height:64}
+ const store={async saveImage(input){saves++;assert.deepEqual(input.data,bytes);assert.equal(input.mediaType,'image/png');return ref}}
+ const llm={async *stream(req){calls++;assert.deepEqual(req.messages[0].content[1],{type:'image',attachment:ref});assert.deepEqual(req.tools,[]);assert.equal(req.reasoningEffort,'low');yield {type:'text-delta',text:'固定图描述'};yield {type:'finish',reason:{kind:'stop'}}}}
+ const result=await probeHostVisionImage({llm,custom:{provider:'account',model:'deepseek-flash',reasoningEffort:'low'},attachmentStore:hostAttachmentStore({get:key=>key==='attachments'?store:null})})
+ assert.equal(result.ok,true);assert.equal(result.diagnostics.attachmentBridge.status,'prepared');assert.equal(saves,1);assert.equal(calls,1)
+})
+test('附件准备失败无模型请求、无秘密错误原文；宿主错误码及 HTTP 状态独立保留',async()=>{
+ const {probeHostVisionImage}=await import('../lib/dsh-vision-review.mjs');let calls=0
+ const route={provider:'gpt',model:'m'};const llm={async *stream(){calls++;yield {type:'finish',reason:{kind:'error',failure:{code:'UNSUPPORTED_CONTENT',status:400,message:'fixture-secret'}}}}}
+ const failed=await probeHostVisionImage({llm,custom:route,attachmentStore:{async saveImage(){throw Error('fixture-secret')}}})
+ assert.equal(failed.ok,false);assert.equal(failed.diagnostics.providerApi.status,'not_run');assert.equal(failed.diagnostics.attachmentBridge.status,'failed');assert.equal(calls,0);assert.doesNotMatch(JSON.stringify(failed),/fixture-secret/)
+ const result=await probeHostVisionImage({llm,custom:route});assert.equal(calls,1);assert.equal(result.ok,false);assert.match(result.error,/UNSUPPORTED_CONTENT/);assert.match(result.error,/HTTP 400/);assert.doesNotMatch(JSON.stringify(result),/fixture-secret/)
+})

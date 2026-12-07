@@ -134,3 +134,15 @@ test('Go apt exit zero alone does not prove FFmpeg readiness; actual decode fail
  const run=(cmd,args)=>cmd==='/usr/bin/apt-get'?{status:0}:installed&&args[0]==='-version'?{status:0,stdout:'ffmpeg version 6.1'}:{status:1}
  await openFFmpegInstaller({platform:'linux',env,uid:0,run,execute:async()=>{installed=true;return {}}});await new Promise(r=>setImmediate(r));assert.equal(ffmpegInstallStatus().phase,'failed');assert.match(ffmpegInstallStatus().result,/解码自测未通过/)
 })
+
+
+test('Go apt native stream progress is real, split-line safe, sanitized, and clears on decoded completion',async()=>{
+ const {PassThrough}=await import('node:stream');const stream=new PassThrough();let resolve,installed=false
+ const task=new Promise(r=>{resolve=r});task.child={stdout:stream};const env={DSH_GO_RUNTIME_ROOT:'/data/go/ubuntu'}
+ const run=(cmd,args)=>cmd==='/usr/bin/apt-get'?{status:0}:installed?{status:0,stdout:'ffmpeg version 6.1'}:{status:1}
+ const r=await openFFmpegInstaller({platform:'linux',env,uid:0,run,execute:()=>task});assert.equal(r.started,true);assert.ok(r.startedAt);assert.equal(ffmpegInstallStatus().percent,null)
+ stream.write('dlstatus:1:42.');stream.write('5:fixture-secret\n');assert.equal(ffmpegInstallStatus().percent,42.5);assert.equal(ffmpegInstallStatus().progressKind,'download')
+ stream.write('pmstatus:ffmpeg:arm64:12.5:fixture-secret\n');assert.equal(ffmpegInstallStatus().percent,12.5);assert.equal(ffmpegInstallStatus().progressKind,'packages');assert.doesNotMatch(JSON.stringify(ffmpegInstallStatus()),/fixture-secret/)
+ stream.write('pmstatus:ffmpeg:arm64:150:fixture-secret\n');assert.equal(ffmpegInstallStatus().percent,12.5)
+ installed=true;resolve({});await new Promise(r=>setImmediate(r));assert.equal(ffmpegInstallStatus().phase,'finished');assert.equal(ffmpegInstallStatus().percent,null);assert.match(ffmpegInstallStatus().result,/解码自测通过/)
+})
