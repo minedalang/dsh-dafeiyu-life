@@ -162,3 +162,14 @@ test('same numeric UID but changed credentials scope during creator lookup is re
  assert.equal(result.ok,false)
  assert.equal(called,false)
 })
+
+test('creator portfolio does not dispatch the second public read after the current Episode lease is revoked',async()=>{
+ const accountUid=CRED.dedeuserid,uid='999888',calls=[];let current=true
+ const options={bvid:BV,accountUid,getAccountUid:()=>accountUid,isCurrent:()=>current,
+  readRelation:async()=>{calls.push('relation');current=false;return {ok:true,bvid:BV,accountUid,creatorUid:uid}},
+  readVideos:async()=>{calls.push('videos');return {uid,videos:[{bvid:OTHER,title:'作品'}]}}}
+ assert.equal((await readVerifiedCreatorPortfolio(options)).ok,false);assert.deepEqual(calls,['relation'])
+ current=true;calls.length=0
+ const result=await readVerifiedCreatorPortfolio({...options,readRelation:async()=>{calls.push('relation');return {ok:true,bvid:BV,accountUid,creatorUid:uid}}})
+ assert.equal(result.ok,true);assert.deepEqual(calls,['relation','videos'])
+})

@@ -1,10 +1,26 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createEmbeddingRuntimeManager,__test} from '../lib/embedding-runtime-manager.mjs'
+import {createEmbeddingRuntimeManager as createRealManager,__test} from '../lib/embedding-runtime-manager.mjs'
 import {mkdtemp,mkdir,writeFile,rm,readFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createHash} from 'node:crypto'
+import {LLAMA_VISION_MODELS as FIXTURE_MODELS} from '../lib/llama-vision-catalog.mjs'
+const FIXTURE_COMMIT='1234567890abcdef1234567890abcdef12345678'
+// Existing transport tests use synthetic matching ModelScope metadata. They
+// still exercise the real file transfer, persistence and source fallback.
+function createEmbeddingRuntimeManager(options){
+ const raw=options.fetchImpl
+ if(!raw)return createRealManager(options)
+ return createRealManager({...options,fetchImpl:(url,init)=>{
+   if(url.includes('/repo/files?')){
+     const model=FIXTURE_MODELS.find(m=>url.includes('/models/'+m.repo+'/'))
+     const assets=model?[model.weights,model.mmproj]:[__test.MODEL]
+     return Response.json({Code:200,Data:{Files:assets.map(a=>({Path:a.file,Size:a.bytes,Sha256:a.sha256,Revision:FIXTURE_COMMIT}))}})
+   }
+   return raw(url,init)
+ }})
+}
 
 test('Qwen3 GGUF 模型资产固定到官方 revision、文件大小和 SHA-256',()=>{
   assert.equal(__test.MODEL.id,'Qwen/Qwen3-Embedding-0.6B-GGUF')
@@ -215,7 +231,7 @@ test('V2 native vision download uses external model directory and missing marker
     const storage=largeDataStatus(dataDir);let calls=0
     const manager=createEmbeddingRuntimeManager({dataDir,modelDir:storage.embeddingModelDir,visionModelDir:storage.visionModelDir,assertModelStorage:()=>largeDataStatus(dataDir),packageRoot,platform:'linux',arch:'x64',fetchImpl:async()=>{calls++;return new Response('corrupt')}})
     await assert.rejects(manager.runVision('install','qwen3.5-2b'),/未支持断点续传/)
-    assert.equal(await readFile(join(storage.visionModelDir,'qwen3.5-2b','Qwen3.5-2B-Q4_K_M.gguf.part'),'utf8'),'corrupt')
+    assert.equal(await readFile(join(storage.visionModelDir,'qwen3.5-2b','Qwen3.5-2B-Q4_K_M.gguf.aaf42c8b.part'),'utf8'),'corrupt')
     const {access}=await import('node:fs/promises');await assert.rejects(access(join(dataDir,'embedding-runtime','vision-models')))
     await rm(join(target,'.dafeiyu-large-data-v2.json'))
     const previous=calls;await assert.rejects(manager.visionStatus(),/标记/);await assert.rejects(manager.inspect(),/标记/)
@@ -409,7 +425,7 @@ test('HTTP 206 续传拒绝错误偏移、总大小和短片段；保留合法�
   const {LLAMA_VISION_MODELS}=await import('../lib/llama-vision-experiment.mjs'),model=LLAMA_VISION_MODELS[0],calls=[]
   let range=`bytes 1-2/${model.weights.bytes}`
   const a=await preparationFixture(root,async(url,opts)=>{calls.push(opts.headers.Range);return new Response('ab',{status:206,headers:{'content-range':range,'content-length':'2'}})})
-  const folder=join(a.paths.visionRoot,model.id);await mkdir(folder,{recursive:true});const part=join(folder,model.weights.file+'.part');await writeFile(part,'abc')
+  const folder=join(a.paths.visionRoot,model.id);await mkdir(folder,{recursive:true});const part=join(folder,model.weights.file+(model.weights.partSuffix||'.part'));await writeFile(part,'abc')
   await assert.rejects(a.runVision('install',model.id),/响应范围不匹配/);assert.equal(await readFile(part,'utf8'),'abc');assert.deepEqual(calls,['bytes=3-','bytes=3-','bytes=3-'])
   range=`bytes 3-4/${model.weights.bytes+1}`;await assert.rejects(a.runVision('install',model.id),/响应范围不匹配/);assert.equal(await readFile(part,'utf8'),'abc')
   range=`bytes 3-4/${model.weights.bytes}`;await assert.rejects(a.runVision('install',model.id),/响应范围不匹配/);assert.equal(await readFile(part,'utf8'),'abcab')
@@ -422,7 +438,7 @@ test('等待网络响应期间目标残片被替换成符号链接，拒绝写�
   const {LLAMA_VISION_MODELS}=await import('../lib/llama-vision-experiment.mjs'),{symlink}=await import('node:fs/promises'),model=LLAMA_VISION_MODELS[0],outside=join(root,'outside');await writeFile(outside,'keep')
   const probe=join(root,'link-probe');try{await symlink(outside,probe,'file');await rm(probe)}catch(e){if(['EPERM','EACCES'].includes(e.code)){t.skip('当前系统不允许创建文件符号链接');return}throw e}
   let a,changed=false; a=await preparationFixture(root,async()=>{
-   if(!changed){changed=true;await symlink(outside,join(a.paths.visionRoot,model.id,model.weights.file+'.part'),'file')}
+   if(!changed){changed=true;await symlink(outside,join(a.paths.visionRoot,model.id,model.weights.file+(model.weights.partSuffix||'.part')),'file')}
    return new Response('malicious')
   })
   await assert.rejects(a.runVision('install',model.id),/非普通模型文件/);assert.equal(await readFile(outside,'utf8'),'keep')
@@ -557,11 +573,11 @@ test('ModelScope first for Embedding and both native vision assets, original sou
  try{
   const calls=[];const a=await preparationFixture(root,async url=>{calls.push(url);return new Response('not the model',{status:404})})
   await assert.rejects(a.install(),/HTTP 404/)
-  assert.deepEqual(calls,[`https://www.modelscope.cn/models/${__test.MODEL.id}/resolve/master/${__test.MODEL.file}`,String(process.env.DSH_EMBEDDING_MODEL_MIRROR_URL||'').trim()||`${String(process.env.DSH_EMBEDDING_MODEL_MIRROR_BASE||'https://hf-mirror.com').trim().replace(/\/$/,'')}/${__test.MODEL.id}/resolve/${__test.MODEL.revision}/${__test.MODEL.file}`,__test.MODEL.url])
+  assert.deepEqual(calls,[__test.modelScopeFileUrl(__test.MODEL.id,__test.MODEL.file,FIXTURE_COMMIT),String(process.env.DSH_EMBEDDING_MODEL_MIRROR_URL||'').trim()||`${String(process.env.DSH_EMBEDDING_MODEL_MIRROR_BASE||'https://hf-mirror.com').trim().replace(/\/$/,'')}/${__test.MODEL.id}/resolve/${__test.MODEL.revision}/${__test.MODEL.file}`,__test.MODEL.url])
   const {LLAMA_VISION_MODELS,llamaVisionAssetUrl}=await import('../lib/llama-vision-experiment.mjs')
   for(const model of LLAMA_VISION_MODELS){calls.length=0;await assert.rejects(a.runVision('install',model.id),/HTTP 404/)
     const url=llamaVisionAssetUrl(model,model.weights)
-    assert.deepEqual(calls,[`https://www.modelscope.cn/models/${model.repo}/resolve/master/${model.weights.file}`,url.replace('https://huggingface.co/','https://hf-mirror.com/'),url])}
+    assert.deepEqual(calls,[__test.modelScopeFileUrl(model.repo,model.weights.file,FIXTURE_COMMIT),url.replace('https://huggingface.co/','https://hf-mirror.com/'),url])}
  }finally{await rm(root,{recursive:true,force:true})}
 })
 
@@ -747,7 +763,7 @@ test('实际写入视觉下载残片后关闭与重启：200/416 镜像不覆盖
    assert.equal(headers.Range,undefined)
    return new Response(new ReadableStream({start(controller){controller.enqueue(initial);signal.addEventListener('abort',()=>controller.error(signal.reason),{once:true})}}),{status:200,headers:{'content-length':String(model.weights.bytes)}})
   })
-  const part=join(first.paths.visionRoot,model.id,model.weights.file+'.part')
+  const part=join(first.paths.visionRoot,model.id,model.weights.file+(model.weights.partSuffix||'.part'))
   firstJob=first.runVision('install',model.id);firstJob.catch(()=>{})
   const deadline=Date.now()+5000
   while((await readFile(part).catch(()=>Buffer.alloc(0))).length!==initial.length){if(Date.now()>deadline)throw Error('partial file was not written');await new Promise(r=>setTimeout(r,10))}
@@ -775,7 +791,7 @@ test('所有下载源拒绝续传时保留原视觉残片；再次主动下载�
  try{
   const {LLAMA_VISION_MODELS}=await import('../lib/llama-vision-catalog.mjs'),model=LLAMA_VISION_MODELS[0],calls=[]
   manager=await preparationFixture(root,async(_url,{headers})=>{calls.push(headers.Range);return calls.length%2?new Response('different bytes',{status:200}):new Response(null,{status:416})})
-  const dir=join(manager.paths.visionRoot,model.id),part=join(dir,model.weights.file+'.part');await mkdir(dir,{recursive:true});await writeFile(part,'keep-prefix')
+  const dir=join(manager.paths.visionRoot,model.id),part=join(dir,model.weights.file+(model.weights.partSuffix||'.part'));await mkdir(dir,{recursive:true});await writeFile(part,'keep-prefix')
   for(let i=0;i<2;i++){
    await assert.rejects(manager.runVision('install',model.id),/已保留残片/)
    assert.equal(await readFile(part,'utf8'),'keep-prefix');assert.equal((await manager.visionStatus()).models[0].retainedBytes,11)
@@ -791,7 +807,7 @@ test('视觉下载网络失败保留残片和具体网络代码，不显示底�
  try{
   const {LLAMA_VISION_MODELS}=await import('../lib/llama-vision-catalog.mjs'),model=LLAMA_VISION_MODELS[0],calls=[]
   manager=await preparationFixture(root,async(_url,{headers})=>{calls.push(headers.Range);throw new TypeError('fetch failed',{cause:Object.assign(Error('private proxy address and path'),{code:'ENOTFOUND'})})})
-  const dir=join(manager.paths.visionRoot,model.id),part=join(dir,model.weights.file+'.part');await mkdir(dir,{recursive:true});await writeFile(part,'saved-prefix')
+  const dir=join(manager.paths.visionRoot,model.id),part=join(dir,model.weights.file+(model.weights.partSuffix||'.part'));await mkdir(dir,{recursive:true});await writeFile(part,'saved-prefix')
   await assert.rejects(manager.runVision('install',model.id),/DNS 解析失败：ENOTFOUND/)
   const state=await manager.visionStatus();assert.match(state.progress.lastError,/ENOTFOUND/);assert.doesNotMatch(state.progress.lastError,/private proxy/)
   assert.equal(state.models[0].retainedBytes,12);assert.equal(await readFile(part,'utf8'),'saved-prefix');assert.deepEqual(calls,Array(6).fill('bytes=12-'))
@@ -814,7 +830,7 @@ test('固定视觉权重拒绝已知大小不符的镜像，不写残片且保�
    assert.equal(headers.Range,`bytes=${prefix.length}-`);assert.deepEqual(await readFile(part),prefix)
    throw new TypeError('fetch failed')
   })
-  part=join(manager.paths.visionRoot,model.id,model.weights.file+'.part')
+  part=join(manager.paths.visionRoot,model.id,model.weights.file+(model.weights.partSuffix||'.part'))
   await assert.rejects(manager.runVision('install',model.id),/fetch failed/)
   assert.equal(calls.length,5,'已证明不符的完整文件来源不参与原第二轮重试')
   assert.equal(calls.filter(c=>c.url.includes('modelscope.cn')).length,1)
@@ -834,7 +850,7 @@ test('视觉 206 响应超过声明范围时回滚本次字节，下一来源继
    const {progress}=await manager.visionStatus();assert.equal(progress.modelDownloadedBytes,3);assert.match(progress.lastError,/超过预期大小/)
    return new Response(null,{status:416})
   })
-  const dir=join(manager.paths.visionRoot,model.id),part=join(dir,model.weights.file+'.part');await mkdir(dir,{recursive:true});await writeFile(part,'abc')
+  const dir=join(manager.paths.visionRoot,model.id),part=join(dir,model.weights.file+(model.weights.partSuffix||'.part'));await mkdir(dir,{recursive:true});await writeFile(part,'abc')
   await assert.rejects(manager.runVision('install',model.id),/已保留残片/)
   assert.deepEqual(calls,Array(3).fill('bytes=3-'));assert.equal(await readFile(part,'utf8'),'abc')
  }finally{await manager?.shutdown();await rm(root,{recursive:true,force:true})}
@@ -852,4 +868,15 @@ test('固定资产完整摘要验证失败不能覆盖已存在文件，匹配�
   await writeFile(part,good);assert.deepEqual(await __test.publishDownloadedPart(part,target,opts),{bytes:good.length,sha256})
   assert.deepEqual(await readFile(target),good);assert.equal(events.at(-1).percent,100);assert.equal(events.at(-1).lastError,'')
  }finally{await rm(root,{recursive:true,force:true})}
+})
+
+test('ModelScope resolver checks full hash and exact file path, rejects unknown commits and honours cancellation',async()=>{
+ const asset=FIXTURE_MODELS[0].weights,repo=FIXTURE_MODELS[0].repo,seen=[]
+ const row={Path:asset.file,Size:asset.bytes,Sha256:asset.sha256,Revision:FIXTURE_COMMIT}
+ const fetchImpl=async url=>{seen.push(url);return Response.json({Code:200,Data:url.includes('/commits?')?{Commit:[{Id:'https://example.invalid/evil'},{Id:'master'}]}:{Files:[{...row,Path:'other/'+asset.file},{...row,Sha256:'0'.repeat(64)},{...row,Revision:'master'}]}})}
+ assert.equal(await __test.resolveModelScopeSource({repo,asset,fetchImpl}),null);assert.equal(seen.length,2);assert.ok(seen.every(url=>url.startsWith('https://www.modelscope.cn/api/v1/models/')))
+ assert.equal(await __test.resolveModelScopeSource({repo,asset,fetchImpl:async()=>new Response('oops',{status:503})}),null)
+ assert.equal(await __test.resolveModelScopeSource({repo,asset,fetchImpl:async()=>new Response('x'.repeat(2*1024*1024+1))}),null)
+ const abort=new AbortController();let attempted=false
+ await assert.rejects(__test.resolveModelScopeSource({repo,asset,signal:abort.signal,fetchImpl:async()=>{attempted=true;abort.abort();throw abort.signal.reason}}),{name:'AbortError'});assert.equal(attempted,true)
 })
