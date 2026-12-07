@@ -646,3 +646,37 @@ test('Chromium startup stderr produces a safe runtime category without leaking p
   assert.equal(code,1);assert.deepEqual(rows.at(-2),{kind:'managed-browser-diagnostic',diagnostic:'system-libraries-missing'});assert.doesNotMatch(JSON.stringify(rows),/secret-profile/);assert.equal(existsSync(join(profile,'.dafeiyu-receive.lock')),false)
  }finally{rmSync(root,{recursive:true,force:true})}
 })
+
+test('legacy PID-only locks and incomplete proof are never recovered by either entry',async()=>{
+ const {writeFileSync,readFileSync}=await import('node:fs');const {recoverProfileLock,inspectProfileLocks}=await import('../tools/dev14-browser-profile-recovery.mjs');const {newProfileLock}=await import('../lib/browser-profile-lock-proof.mjs');const root=mkdtempSync(join(tmpdir(),'fish-lock-recovery-')),profile=join(root,'character','12345');
+ try{acquireProfile(profile,{allowCreate:true})();const lock=join(profile,'.dafeiyu-receive.lock');writeFileSync(join(profile,'Cookies'),'fixture-cookie');
+  const records=['12345\n'];const proof=newProfileLock();if(proof)records.push(JSON.stringify(proof)+'\n');
+  for(const raw of records){writeFileSync(lock,raw);assert.equal(inspectProfileLocks(root).length,1);assert.throws(()=>recoverProfileLock({root}),/confirmation/);assert.throws(()=>recoverProfileLock({root,confirmed:true}),/not-proven/);assert.throws(()=>acquireProfile(profile,{recoverStale:true}),/EEXIST/);assert.equal(readFileSync(lock,'utf8'),raw)}
+  assert.equal(readFileSync(join(profile,'Cookies'),'utf8'),'fixture-cookie')
+ }finally{rmSync(root,{recursive:true,force:true})}
+})
+
+test('real Linux lock owner death does not permit recovery while its recorded browser or profile process remains alive',{skip:process.platform!=='linux',timeout:10000},async()=>{
+ const {spawn}=await import('node:child_process');const {once}=await import('node:events');const {writeFileSync,readFileSync,readdirSync,symlinkSync,unlinkSync}=await import('node:fs');const {recoverProfileLock}=await import('../tools/dev14-browser-profile-recovery.mjs');const {newProfileLock,readProfileLockEntry}=await import('../lib/browser-profile-lock-proof.mjs');assert.ok(newProfileLock(),'test requires visible kernel process identities');const root=mkdtempSync(join(tmpdir(),'fish-lock-killed-')),profile=join(root,'character','12345');const children=[];
+ const start=async(args)=>{const child=spawn(process.execPath,args,{stdio:['ignore','pipe','inherit']});children.push(child);await once(child.stdout,'data');return child};
+ const stop=async(child)=>{if(child.exitCode!==null||child.signalCode!==null)return;const exited=once(child,'exit');child.kill('SIGKILL');await exited};
+ try{
+  const browser=await start(['-e',"console.log('ready');setInterval(()=>{},1000)",'--',`--user-data-dir=${profile}`]);
+  const url=new URL('../tools/dev13-managed-browser-receive.mjs',import.meta.url).href;
+  const owner=await start(['--input-type=module','-e',`import {acquireProfile} from ${JSON.stringify(url)};const release=acquireProfile(process.argv[1],{allowCreate:true});if(!release.bindBrowser(Number(process.argv[2])))throw Error('proof missing');console.log('locked');setInterval(()=>{},1000)`,profile,String(browser.pid)]);
+  const lock=join(profile,'.dafeiyu-receive.lock'),raw=readFileSync(lock,'utf8');writeFileSync(join(profile,'Cookies'),'fixture-cookie');
+  assert.equal(readProfileLockEntry(lock).record.browser.pid,browser.pid);assert.throws(()=>acquireProfile(profile,{recoverStale:true}),/EEXIST/);await stop(owner);
+  assert.throws(()=>acquireProfile(profile,{recoverStale:true}),/EEXIST/);assert.throws(()=>recoverProfileLock({root,confirmed:true}),/not-proven/);await stop(browser);
+  const other=await start(['-e',"console.log('ready');setInterval(()=>{},1000)",'--',`--user-data-dir=${profile}`]);assert.throws(()=>acquireProfile(profile,{recoverStale:true}),/EEXIST/);await stop(other);
+  const singleton=join(profile,'SingletonLock');symlinkSync('foreign-host-12345',singleton);assert.throws(()=>acquireProfile(profile,{recoverStale:true}),/EEXIST/);unlinkSync(singleton);
+  // Same-kernel proof only. A stale file from another boot or namespace is not enough.
+  const original=JSON.parse(raw);writeFileSync(lock,JSON.stringify({...original,namespace:'pid:[1]'})+'\n');assert.throws(()=>acquireProfile(profile,{recoverStale:true}),/EEXIST/);writeFileSync(lock,raw);
+  assert.throws(()=>acquireProfile(profile),/EEXIST/);const release=acquireProfile(profile,{recoverStale:true});assert.throws(()=>acquireProfile(profile,{recoverStale:true}),/EEXIST/);
+  const backups=readdirSync(profile).filter(n=>n.startsWith('.dafeiyu-receive.lock.recovered-'));assert.equal(backups.length,1);assert.equal(readFileSync(join(profile,backups[0]),'utf8'),raw);assert.equal(readFileSync(join(profile,'Cookies'),'utf8'),'fixture-cookie');release();assert.equal(existsSync(lock),false)
+ }finally{for(const child of children)await stop(child);rmSync(root,{recursive:true,force:true})}
+})
+
+test('an old profile release cannot remove a replaced lock entry',async()=>{
+ const {renameSync,writeFileSync,readFileSync}=await import('node:fs');const root=mkdtempSync(join(tmpdir(),'fish-lock-replaced-')),profile=join(root,'profile');
+ try{const release=acquireProfile(profile,{allowCreate:true});const lock=join(profile,'.dafeiyu-receive.lock');renameSync(lock,lock+'.old');writeFileSync(lock,'12345\n');assert.throws(release,/profile-lock-ownership-changed/);assert.equal(readFileSync(lock,'utf8'),'12345\n')}finally{rmSync(root,{recursive:true,force:true})}
+})

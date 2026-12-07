@@ -263,3 +263,9 @@ test('QR status polling coalesces slow reads; explicit restart invalidates old r
  calls[2].resolve({phase:'qr-waiting',operationAllowed:true,qr:'data:image/png;base64,fixture'});await Promise.all([restart,d]);
  assert.equal(rendered.at(-1).phase,'qr-waiting');
 });
+
+test('QR POST acknowledgement is replaced by actual lock failure from status, not successful completion',async()=>{
+ const start=js.indexOf('  const loadBrowserLogin=async()=>{'),end=js.indexOf("  for(const prefix of ['fs','polling']){",start);const messages=[];const calls=[];
+ const {browserLoginAction}=runInNewContext('let browserLoginRead=0,browserLoginLoad=null,browserLoginActionPending=false;\n'+js.slice(start,end)+'\n({browserLoginAction})',{request:async(path)=>{calls.push(path);return path.endsWith('start-qr')?{phase:'opening-qr',operationAllowed:true}:{phase:'error',reason:'profile-lock-or-already-exists'}},renderBrowserLogin:()=>{},message:(text,bad)=>messages.push({text,bad}),wizardMounted:null,mobileViewOnly:false,$:()=>({addEventListener(){}})});
+ await browserLoginAction('start-qr');assert.equal(calls.length,2);assert.equal(messages.at(-1).bad,true);assert.match(messages.at(-1).text,/资料锁阻止/)
+});

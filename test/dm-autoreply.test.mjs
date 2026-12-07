@@ -311,3 +311,24 @@ test('first detail scan after a reply pause does not baseline away incoming mess
  const result=await m.make().poll({deferredSince:pauseAt});assert.equal(result.sent,1);assert.equal(m.sent.length,1);assert.equal(m.historyCalls[0].text,'暂停期间的私信');
  assert.equal((await m.make().poll()).sent,0);assert.equal(m.sent.length,1);
 });
+
+test('outcome-only unauthorized contacts remain visible without saving their incoming text', async()=>{
+  const m=await mk({config:{whitelist:[],strangerEnabled:false}});
+  const agent=m.make({canSendDm:()=>({allowed:false,reason:'stranger-dm-not-authorized'})});
+  await agent.poll();m.inbox.push(msg('301','1','private body must not appear'));
+  assert.equal((await agent.poll()).sent,0);
+  assert.equal(m.historyCalls.length,0);
+  const rows=await agent.listRecentConversations();
+  assert.equal(rows.length,1);assert.equal(rows[0].lastInboundOutcome.status,'permission-denied');
+  assert.equal(rows[0].lastInboundOutcome.policyReason,'stranger-dm-not-authorized');
+  assert.deepEqual(rows[0].recent,[]);
+  assert.doesNotMatch(JSON.stringify(rows),/private body/);
+});
+
+test('recent DM diagnostics prioritize latest inbound evidence over an old confirmed reply', async()=>{
+  const m=await mk({config:{whitelist:['200'],strangerEnabled:false}});const agent=m.make();
+  await agent.poll();m.inbox.push(msg('200','1','old permitted'));assert.equal((await agent.poll()).sent,1);
+  m.clockForward(1000);m.inbox.push(msg('300','2','new unauthorized'));assert.equal((await agent.poll()).sent,0);
+  const rows=await agent.listRecentConversations(1);
+  assert.equal(rows[0].uid,'300');assert.equal(rows[0].lastInboundOutcome.status,'permission-denied');
+});

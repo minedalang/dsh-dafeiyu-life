@@ -2232,6 +2232,13 @@
       "newCheck": "assert.match(client,/request\\('\\/video-vision-traffic',undefined, \\{pageScope\\}\\)/);",
       "date": "2026-12-02",
       "reason": "页面自动读取改为显式作用域；同步过时的调用形态与 VM 抽取锚点，保留原路由、权限、隐私、保存与真实回执断言。新增真实取消与写入生命周期专项。"
+    },
+    {
+      "file": "v281-dev3a3-unified-probe-ui.test.mjs",
+      "oldCheck": "assert.match(js,/if\\(visionIsNative\\(\\)\\)\\{[^\\r\\n]+throw Error\\([^\\r\\n]+;await reviewNativeVision\\(true\\)\\}else if\\(visionIsLocal\\(\\)\\)await reviewLocalVision\\(true,record\\);else await reviewDshVision\\(true\\)/)",
+      "newCheck": "assert.match(js,/if\\(visionIsNative\\(\\)\\)\\{[^\\r\\n]+throw Error\\([^\\r\\n]+;await reviewNativeVision\\(true\\)\\}else if\\(visionIsLocal\\(\\)\\)await reviewLocalVision\\(true,record\\);else await reviewDshVision\\(true,remoteReviewId\\)/)",
+      "date": "2026-12-07",
+      "reason": "Preserve all three dispatch branches while binding remote approval to the exact displayed review ID."
     }
   ]
 }

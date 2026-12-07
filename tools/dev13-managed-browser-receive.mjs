@@ -2,10 +2,12 @@
 // private socket client, cookie import, automated login, or social write tools.
 import {spawn} from 'node:child_process'
 import {createInterface} from 'node:readline'
-import {existsSync,mkdirSync,lstatSync,openSync,closeSync,unlinkSync,writeFileSync} from 'node:fs'
+import {existsSync,mkdirSync,lstatSync,openSync,closeSync,unlinkSync,writeFileSync,fstatSync,readFileSync,renameSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {join,resolve,isAbsolute} from 'node:path'
 import {pathToFileURL} from 'node:url'
+import {randomUUID} from 'node:crypto'
+import {newProfileLock,bindProfileBrowser,recoverProvenProfileLock} from '../lib/browser-profile-lock-proof.mjs'
 import {createLiveNotificationProjection} from './dev13-browser-notification-live.mjs'
 import {createBrowserReceiveLedger} from './dev13-browser-receive-ledger.mjs'
 import {notificationEndpointLabel,notificationEndpointPaths} from './dev13-notification-observer.mjs'
@@ -32,17 +34,37 @@ export function findBrowser(explicit,env=process.env,platform=process.platform){
   return found
 }
 // Dedicated profile only. No import from the daily browser or DSH. Lock persists
-// after abnormal termination: operator must confirm browser exit before recovery.
-export function acquireProfile(dir,{allowCreate=false}={}){
+// after abnormal termination: only recover with matching kernel/process proof.
+export function acquireProfile(dir,{allowCreate=false,recoverStale=false}={}){
   const marker=join(dir,'.dafeiyu-receive-profile'),lock=join(dir,'.dafeiyu-receive.lock')
   if(!existsSync(dir)){
     if(!allowCreate)throw Error('login-required')
     mkdirSync(dir,{mode:0o700,recursive:true});writeFileSync(marker,'isolated-browser-receive-v1\n',{flag:'wx',mode:0o600})
   }
   if(!lstatSync(dir).isDirectory()||!existsSync(marker)||!lstatSync(marker).isFile())throw Error('invalid-isolated-profile')
-  const fd=openSync(lock,'wx',0o600);try{writeFileSync(fd,String(process.pid)+'\n')}finally{closeSync(fd)}
+  let record=newProfileLock(),owner=record?JSON.stringify(record)+'\n':String(process.pid)+'\n',fd
+  try{fd=openSync(lock,'wx',0o600)}catch(error){
+    if(error.code!=='EEXIST'||!recoverStale||readFileSync(marker,'utf8')!=='isolated-browser-receive-v1\n'||!recoverProvenProfileLock(dir))throw error
+    fd=openSync(lock,'wx',0o600)
+  }
+  let identity
+  const ownsEntry=()=>{try{const st=lstatSync(lock);return Boolean(identity&&st.isFile()&&st.dev===identity.dev&&st.ino===identity.ino)}catch{return false}}
+  try{identity=fstatSync(fd);writeFileSync(fd,owner)}catch(error){try{if(ownsEntry())unlinkSync(lock)}catch{};throw error}finally{closeSync(fd)}
   let released=false
-  return ()=>{if(!released){unlinkSync(lock);released=true}}
+  const release=()=>{if(!released){if(!ownsEntry()||readFileSync(lock,'utf8')!==owner)throw Error('profile-lock-ownership-changed');unlinkSync(lock);released=true}}
+  // Write the child proof atomically. If the host dies in the launch gap, the
+  // incomplete record deliberately cannot authorize recovery.
+  release.bindBrowser=pid=>{
+    const next=bindProfileBrowser(record,pid);if(!next||released)return false
+    const tmp=lock+'.proof-'+randomUUID();let out,created=false
+    try{
+      if(!ownsEntry()||readFileSync(lock,'utf8')!==owner)return false
+      out=openSync(tmp,'wx',0o600);created=true;const nextIdentity=fstatSync(out),raw=JSON.stringify(next)+'\n';writeFileSync(out,raw);closeSync(out);out=undefined
+      if(!ownsEntry()||readFileSync(lock,'utf8')!==owner)return false
+      renameSync(tmp,lock);created=false;identity=nextIdentity;owner=raw;record=next;return true
+    }catch{return false}finally{if(out!==undefined)closeSync(out);if(created)try{unlinkSync(tmp)}catch{}}
+  }
+  return release
 }
 
 // Chromium's native NUL-delimited remote debugging pipe. No listening TCP port.
@@ -265,9 +287,10 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
   if(readBudget&&(!headless||loginQr||typeof isReadCurrent!=='function'))throw Error('usage')
   if(input===null&&!signal)throw Error('managed-stop-signal-required')
   if(signal?.aborted)return 0
-  const release=acquireProfile(profile,{allowCreate:!headless||loginQr})
+  const release=acquireProfile(profile,{allowCreate:!headless||loginQr,recoverStale:input===null})
   let child
   try{child=spawnImpl(browser,browserArgs(profile,headless,{withoutStartupPage:Boolean(readBudget||loginQr)}),{stdio:['ignore','ignore','pipe','pipe','pipe'],windowsHide:headless})}catch(error){release();throw error}
+  release.bindBrowser(child.pid)
   let receiver,qrObserver,traffic,sessionId,rl,closing=false,reason='browser-exited',client,exitCode=0,blankCommitted
   let resolveExit,stderrTail='',processExitCode=null;let startupCompleted=false
   child.stdio[2]?.on('data',chunk=>{stderrTail=(stderrTail+String(chunk)).slice(-8192)})
@@ -380,7 +403,7 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
     }
   }catch(error){if(!closing)exitCode=1;const safe=['official-page-navigation-failed','unexpected-browser-page','browser-command-refused','browser-command-timeout','browser-pipe-closed','browser-document-reset-failed','browser-login-reset-failed'];await close(safe.includes(error.message)?error.message:'browser-start-or-navigation-failed')}
   finally{
-    await exited;closing=true;stopObservation();client?.stop();release();signal?.removeEventListener('abort',handleSignal);process.removeListener('SIGINT',handleSignal);process.removeListener('SIGTERM',handleSignal)
+    await exited;closing=true;stopObservation();client?.stop();try{release()}finally{signal?.removeEventListener('abort',handleSignal);process.removeListener('SIGINT',handleSignal);process.removeListener('SIGTERM',handleSignal)}
   }
   if(!startupCompleted&&exitCode!==0){const diagnostic=chromiumDownloadDiagnostic(stderrTail,processExitCode);if(diagnostic!=='unknown')emit({kind:'managed-browser-diagnostic',diagnostic})}
   emit({kind:'managed-browser-exited',reason});return exitCode
