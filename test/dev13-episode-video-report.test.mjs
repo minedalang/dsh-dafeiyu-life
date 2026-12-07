@@ -71,7 +71,8 @@ test('day report distinguishes distinct public BV receipts, repeated steps, inco
  ],{day:DAY,now:START})
  assert.deepEqual(report.counts,{homeSteps:1,searchSteps:1,metadataSteps:2,creatorSteps:1,discussionSteps:1,visualSteps:2,
   retainedCandidateVideos:2,candidateStepsWithoutSnapshot:0,metadataVideos:1,discussionVideos:1,visualVideos:1,
-  nativeHomeSteps:1,legacyHomeSelectionSteps:0,unknownHomeSteps:0,legacyHomeSelectedVideos:0,discussionRowsRead:0,discussionStepsWithoutCount:1,visualFrames:5,subtitleSteps:0,asrSteps:0,visualStepsWithoutSpeechReceipt:2})
+  nativeHomeSteps:1,legacyHomeSelectionSteps:0,unknownHomeSteps:0,legacyHomeSelectedVideos:0,discussionRowsRead:0,discussionStepsWithoutCount:1,visualFrames:5,subtitleSteps:0,asrSteps:0,visualStepsWithoutSpeechReceipt:2,
+  contentEvidenceVideos:0,subtitleVideos:0,asrVideos:0,nonemptyDiscussionVideos:0,candidateVideosWithoutRetainedContentEvidence:2})
  assert.match(report.text,/不是完整工具调用漏斗/);assert.doesNotMatch(report.text,/BV1abcde/)
  assert.equal(projectEpisodeVideoReport([],{day:DAY,now:START}).state,'no-retained-evidence')
 })
@@ -161,4 +162,22 @@ test('native report counts only retained visual-step text provenance, separately
  const report=projectEpisodeVideoReport([step('official-subtitles'),step('machine-asr'),step(undefined),step('unknown')],{day:DAY,now:START})
  assert.equal(report.counts.subtitleSteps,1);assert.equal(report.counts.asrSteps,1);assert.equal(report.counts.visualStepsWithoutSpeechReceipt,2)
  assert.equal(report.counts.visualFrames,8);assert.match(report.text,/机器转写不代表听过原声/)
+})
+
+
+test('retained content funnel deduplicates verified speech and nonempty discussion by BV, without inferring missing reads',()=>{
+ const step=(action,bvid,extra={})=>({action,bvid,at:START,...extra})
+ const report=projectEpisodeVideoReport([
+  step('browse-home','',{homeReceipt:'verified-home-candidates',relatedVideos:[video(BV),video(NEXT),video(OTHER)]}),
+  step('inspect-video-discussion',BV,{discussionCount:2}),step('inspect-video-discussion',BV,{discussionCount:1}),
+  step('inspect-video-discussion',NEXT,{discussionCount:0}),step('inspect-video-discussion',OTHER),
+  step('observe-video',BV,{frameCount:2,speechSource:'official-subtitles'}),
+  step('observe-video',BV,{frameCount:3,speechSource:'machine-asr'}),
+  step('observe-video',NEXT,{frameCount:2,speechSource:'machine-asr'}),
+  step('observe-video',OTHER,{speechSource:'official-subtitles'}),
+  step('observe-video',OTHER,{frameCount:2,speechSource:'official-subtitles',at:START-86400000})
+ ],{day:DAY,now:START});const c=report.counts
+ assert.equal(c.contentEvidenceVideos,2);assert.equal(c.subtitleVideos,1);assert.equal(c.asrVideos,2)
+ assert.equal(c.nonemptyDiscussionVideos,1);assert.equal(c.candidateVideosWithoutRetainedContentEvidence,1)
+ assert.match(report.text,/不能据此推断未曾读取/);assert.doesNotMatch(report.text,/BV1abcde/)
 })

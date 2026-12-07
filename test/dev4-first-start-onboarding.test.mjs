@@ -11,6 +11,7 @@ import {recommendFirstLifeSetup} from '../lib/quick-setup-options.mjs'
 import {createHostSessionIntegration,createAutomaticSessionScope,SESSION_INTEGRATION_FILE} from '../lib/session-integration-policy.mjs'
 import {apply} from '../index.js'
 import {createHash} from 'node:crypto'
+import {runInNewContext} from 'node:vm'
 
 test('新用户和老用户第一次都必须看到欢迎引导；只验证凭据不能自动跳过',()=>{
  const home=mkdtempSync(join(tmpdir(),'fish-firststart-'))
@@ -488,7 +489,7 @@ test('首次引导可选实时接收扫码，管理页展示证据而非二次�
  assert.match(receive,/wizardInlineButton\('fs-wizard-receive-skip'[^\n]*wizardDraftSafe\(\)[^\n]*wizardAdvance\(\)/);
  assert.match(receive,/const card=\$\('fs-browser-login-heading'\)\.closest\('\.settings-section'\);moveWizardControl\(card\)/);
  assert.match(receive,/const details=\$\('fs-main-deps-details'\);moveWizardControl\(details\)/);
- assert.match(receive,/card\.insertBefore\(details,\$\('fs-browser-login-evidence'\)\)/);
+ assert.match(receive,/card\.insertBefore\(details,\$\('fs-browser-login-diagnostics'\)\)/);
  assert.ok(receive.indexOf('fs-wizard-receive-skip')<receive.indexOf('moveWizardControl(card)'));
  assert.match(js,/wizardMounted==='embedding'&&!embeddingStepReady\(\)/);
  assert.match(page,/id="fs-browser-login-qr-image"/);assert.match(page,/id="fs-browser-login-evidence"/);assert.doesNotMatch(page,/启用长期实时接收/);
@@ -580,4 +581,21 @@ test('boot completes already verified host migration after interrupted persisten
   assert.match(block,/firstStart.recordHostMigration/);Function('hostLlmService','ctx','firstStart','log','ensureOverlay',block)(()=>({}),{},firstStart,()=>{},()=>assert.fail('legacy overlay must not be created'))
   assert.equal(JSON.parse(readFileSync(join(home,'first-start-v1.json'),'utf8')).modelVerificationKind,'host');available=false;verified=false;const restarted=make();assert.equal(restarted.requiresHost(),true);assert.equal(restarted.status().runtimeReady,false);assert.equal(legacyChecks,before)
  }finally{rmSync(home,{recursive:true,force:true})}
+})
+
+
+test('copy diagnostics reports the actual model path and never probes legacy CLI in host mode',()=>{
+ const source=readFileSync(new URL('../index.js',import.meta.url),'utf8');
+ const start=source.indexOf('    function diagnoseText()'),end=source.indexOf('    async function selfCheck()',start);
+ assert.ok(start>=0&&end>start);let native=true,migrated=false,probes=0;
+ const diagnose=runInNewContext(source.slice(start,end)+'\ndiagnoseText',{
+  stateDir:'/fixture',outDir:'/fixture/out',join,storageDataPath:join,existsSync:()=>false,readFileSync:()=>'',
+  cfg:{pythonPath:'python'},myVersion:()=> 'fixture',process,statSync:()=>{},venvReadyNow:()=>true,
+  missingVenvDeps:()=>[],hasCredential:()=>false,dayKey:()=> '2026-12-07',
+  hostModel:()=>native?{}:null,firstStart:{requiresHost:()=>migrated},
+  resolveDsh:()=>{probes++;return {missing:true,hint:'fixture missing CLI'}}
+ });
+ assert.match(diagnose(),/DSH 宿主模型服务可用/);assert.equal(probes,0);
+ native=false;migrated=true;assert.match(diagnose(),/宿主模型服务暂不可用；不回退旧 Headless/);assert.equal(probes,0);
+ migrated=false;assert.match(diagnose(),/旧宿主兼容 Headless 路线/);assert.equal(probes,1);
 })

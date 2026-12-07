@@ -921,9 +921,9 @@ window.__ModuleLoader__.load({
               // Some NEXT hosts expose the official client RPC but not the
               // server-side authenticatedUrl. Use the same validated root exchange.
               if(result.hostLoginAvailable===false){const outcome=await tryOfficialBrowserLogin(external.origin,controller.signal,!plainRoot&&result.singleTab===true&&probeId?handoffFragment():undefined);if(outcome!=='opened')loginFailure=outcome==='unsupported'?'宿主未提供官方登录 RPC':'官方登录 RPC 或根网址验证失败';return outcome}
-              const opened=await jpost('/open',{what:'manage',external:true,hostLogin:true,tab:safeTab,anchor:safeAnchor,...(!plainRoot?{probeId}:{})},controller.signal)
+              const opened=await jpost('/open',{what:'manage',external:true,hostLogin:true,tab:safeTab,anchor:safeAnchor,probeId,...(plainRoot?{plainRoot:true}:{})},controller.signal)
               if(opened?.ok===true&&opened.submitted===true)return 'opened'
-              loginFailure=({'official-login-unavailable':'宿主未提供官方根登录接口','browser-access-blocked':'Profile 浏览器访问被拒绝','browser-access-unconfirmed':'无法确认 Profile 浏览器访问权限','official-login-request-failed':'宿主生成官方登录网址失败','official-login-invalid-url':'宿主返回的根登录网址与当前 Profile 不匹配','browser-launch-failed':'系统浏览器启动失败','browser-launch-timeout':'系统浏览器启动超时'})[opened?.reason]||'宿主官方登录未能启动'
+              loginFailure=({'official-login-unavailable':'宿主未提供官方根登录接口','browser-access-blocked':'Profile 浏览器访问被拒绝','browser-access-unconfirmed':'无法确认 Profile 浏览器访问权限','official-login-request-failed':'宿主生成官方登录网址失败','official-login-invalid-url':'宿主返回的根登录网址与当前 Profile 不匹配','official-entry-unavailable':'新 Token Provider 未提供官方登录地址','official-entry-request-failed':'新 Token Provider 登录入口收集失败','official-entry-invalid-url':'新 Token Provider 没有唯一可信的本机根登录地址','browser-launch-failed':'系统浏览器启动失败','browser-launch-timeout':'系统浏览器启动超时'})[opened?.reason]||'宿主官方登录未能启动'
               return 'unavailable'
             }
             if(result.browserAccess==='blocked'&&authMode==='desktop-settings'){

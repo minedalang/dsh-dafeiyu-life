@@ -103,7 +103,7 @@ import {registerMigrationMaintenance} from './lib/storage-migration-maintenance.
 import {createBrowserLoginManagement} from './lib/browser-login-management.mjs'
 import {findBrowser} from './tools/dev13-managed-browser-receive.mjs'
 import {installManagedChromium,managedChromium,chromiumSupported,goChromiumCompatibility} from './lib/browser-runtime-install.mjs'
-import {managementOwnerStatus,managementAuthError,explicitManagementIntent,isGoLocalEngineRuntime,goLocalManagementPresentation,managementPath,managementBrowserUrl,managementBrowserAuthMode,managementPublicGuideAccess,launchManagementHostLogin,managementBrowserLanding,createManagementBrowserProbes,managementIndexHandoff} from './lib/management-host-auth.mjs'
+import {managementOwnerStatus,managementAuthError,explicitManagementIntent,isGoLocalEngineRuntime,goLocalManagementPresentation,managementPath,managementBrowserUrl,managementBrowserAuthMode,managementHostLoginAvailable,managementPublicGuideAccess,launchManagementHostLogin,managementBrowserLanding,createManagementBrowserProbes,managementIndexHandoff} from './lib/management-host-auth.mjs'
 import {storageTargetSuggestions} from './lib/storage-platform.mjs'
 import {storageArchiveInventory} from './lib/storage-archive-inventory.mjs'
 import {readLifeReturnEvidence} from './lib/storage-life-return-evidence.mjs'
@@ -13859,13 +13859,14 @@ logger:{warn:m=>log('社交意图：'+m)}
             const authMode=managementBrowserAuthMode(ctx)
             if(body?.hostLogin===true){
               let reason=null
-              const submitted=await launchManagementHostLogin(ctx,{tab:body.tab,anchor:body.anchor,probeId:body.probeId,singleTab:managementIndexHandoffAvailable,spawn:spawnProcess,onDiagnostic:value=>{reason=value}})
+              const submitted=await launchManagementHostLogin(ctx,{tab:body.tab,anchor:body.anchor,probeId:body.probeId,plainRoot:body.plainRoot===true,singleTab:managementIndexHandoffAvailable,spawn:spawnProcess,onDiagnostic:value=>{reason=value}})
+              managementBrowserProbes.markLaunch(body.probeId,origin,submitted?'submitted':reason)
               return sendJson(res,200,{ok:submitted,authMode,submitted,...(!submitted&&reason?{reason}:{})})
             }
             if(typeof body?.probeId==='string')return sendJson(res,200,{ok:true,state:managementBrowserProbes.take(body.probeId,origin)})
             const probeId=body?.browserProbe===true?managementBrowserProbes.begin(origin):null
             const browserAccess=body?.browserProbe===true&&authMode!=='pairing-or-direct'?await managementPublicGuideAccess(url):'unknown'
-            return sendJson(res,200,{ok:true,path,openIn:'external-browser',url,authMode,browserAccess,hostLoginAvailable:typeof ctx.connection?.authenticatedUrl==='function',rootLoginFirst:authMode==='desktop-settings'||(authMode==='host-launch'&&typeof ctx.connection?.requestRejection!=='function'),...(probeId?{probeId,singleTab:managementIndexHandoffAvailable}:{})})
+            return sendJson(res,200,{ok:true,path,openIn:'external-browser',url,authMode,browserAccess,hostLoginAvailable:managementHostLoginAvailable(ctx),rootLoginFirst:authMode==='desktop-settings'||(authMode==='host-launch'&&typeof ctx.connection?.requestRejection!=='function'),...(probeId?{probeId,singleTab:managementIndexHandoffAvailable}:{})})
           }
           catch{return sendJson(res,503,{ok:false,error:'宿主未提供可信本机浏览器地址，请在 DSH 内打开'})}
         }
@@ -14037,12 +14038,19 @@ logger:{warn:m=>log('社交意图：'+m)}
       })()
       // ⭐ 日志里会打"收到新消息 —— 前 40 字"，那等于把私信内容塞进诊断信息 ⇒ 一律略去
       const tailSafe = tail.split('\n').map((line) => (/收到新消息|私信内容|私信监听：收到/.test(line) ? '（一行私信内容已略去）' : line)).join('\n')
+      const native=Boolean(hostModel()),nativeRequired=firstStart.requiresHost()
       return [
         '=== 刷B站 诊断信息 ===',
         '版本：' + myVersion(),
         '平台：' + process.platform + ' ' + process.arch + ' · node ' + process.versions.node + (process.versions.electron ? ' · electron ' + process.versions.electron : ''),
-        'dsh：' + (() => { try { const d = resolveDsh(); return d.missing ? '没找到（' + d.hint + '）' : d.command + ' ' + d.args.join(' ') } catch (e) { return '探测失败：' + e?.message } })(),
-        'headless profile：headless（无人值守安全固定值；旧 headlessProfile 配置仅保留兼容）',
+        ...(native||nativeRequired?[
+          '模型执行：'+(native?'DSH 宿主模型服务可用':'DSH 宿主模型服务暂不可用；不回退旧 Headless'),
+          '旧 Headless CLI：不参与当前模型执行；本诊断不探测旧 CLI',
+        ]:[
+          '模型执行：旧宿主兼容 Headless 路线',
+          'dsh：' + (() => { try { const d = resolveDsh(); return d.missing ? '没找到（' + d.hint + '）' : d.command + ' ' + d.args.join(' ') } catch (e) { return '探测失败：' + e?.message } })(),
+          'headless profile：headless（无人值守安全固定值；旧 headlessProfile 配置仅保留兼容）',
+        ]),
         'pythonPath：' + cfg.pythonPath,
         'venv 就绪：' + (venvReadyNow() ? '是' : '否') + (missingVenvDeps().length ? '（缺：' + missingVenvDeps().join(' / ') + '）' : ''),
         '转写环境：' + (existsSync(storageDataPath(stateDir,'.venv-asr')) ? '在' : '没装'),
@@ -14254,7 +14262,8 @@ logger:{warn:m=>log('社交意图：'+m)}
         if(!sameOriginOk(req)||!origin||!explicitManagementIntent(req)||req.headers['x-dafeiyu-management-intent']!=='1')return sendJson(res,403,{ok:false,error:'只接受本机同源状态反馈'})
         const body=await readBody(req,1024)
         const accepted=managementBrowserProbes.report(body?.id,origin,body?.state)
-        res.writeHead(accepted?204:404,{'cache-control':'no-store'});return res.end()
+        const phase=managementBrowserProbes.launchPhase(body?.id,origin)
+        res.writeHead(accepted?204:404,{'cache-control':'no-store',...(phase?{'x-dafeiyu-login-phase':phase}:{})});return res.end()
       }}), 'bili-duty: browser launch probe')
     ctx.effect(() => ctx.webServer.register({
       kind: 'prefix',
