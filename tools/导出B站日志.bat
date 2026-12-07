@@ -10,6 +10,7 @@ set "BILI_EXPORT_FULL_MEMORY=0"
 set "BILI_EXPORT_EXCLUDE_PRIVATE=1"
 set "BILI_EXPORT_BINARY_EVIDENCE=0"
 set "BILI_EXPORT_LIVE_SNAPSHOT_FILE="
+set "BILI_EXPORT_PORTABLE_SUMMARY=0"
 set "BILI_EXPORT_ROOT="
 :parse_args
 if "%~1"=="" goto args_done
@@ -130,7 +131,8 @@ from urllib.request import build_opener, ProxyHandler, Request, HTTPRedirectHand
 original_root = Path(os.path.abspath(sys.argv[1]))
 root = original_root
 full_memory = os.environ.get("BILI_EXPORT_FULL_MEMORY") == "1" or len(sys.argv) > 4 and sys.argv[4] == "1"
-exclude_private = os.environ.get("BILI_EXPORT_EXCLUDE_PRIVATE") == "1"
+portable_summary = os.environ.get("BILI_EXPORT_PORTABLE_SUMMARY") == "1"
+exclude_private = portable_summary or os.environ.get("BILI_EXPORT_EXCLUDE_PRIVATE") == "1"
 # Explicit exclusion wins even if a stale environment requests full memory.
 full_memory = full_memory and not exclude_private
 include_binary = full_memory and os.environ.get("BILI_EXPORT_BINARY_EVIDENCE") == "1"
@@ -1105,7 +1107,9 @@ files=[]
 # Do not traverse symlinked directories or copied backup/installer folders.
 skip_dirs={'node_modules','.git','.venv','.cache','uv-cache','uv-python',
            'embedding-runtime','projects','backups','backup','tmp','temp'}
-if full_memory:
+if portable_summary:
+    snapshot_paths = []
+elif full_memory:
     files = [src for src, rel in full_paths]
     snapshot_paths = full_paths
 else:
@@ -1233,6 +1237,7 @@ if full_memory:
     full_report['complete'] = not full_report['errors'] and all(row['status']=='ok' for row in manifest)
     dump('memory-export-coverage.json', full_report)
     if not full_report['complete']:partial.append('full-memory-export-incomplete')
+if portable_summary:partial.append('portable-summary-no-raw-business-or-sqlite')
 dump('diagnostic-coverage.json',{
     'scope':'video observation, public comment, business actions and model runtime diagnostics' if exclude_private else 'video agent launch, original main comment, natural DM/chat and progressive continuation',
     'evidenceCounts':source_counts,'criticalDatabases':db_health,

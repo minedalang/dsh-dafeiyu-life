@@ -14,7 +14,7 @@ import {readRuntimeLogs} from './lib/runtime-log-view.mjs'
 import {createRuntimeLogArchive} from './lib/runtime-log-archive.mjs'
 import {appendRuntimeLog,pruneRuntimeLogs,RUNTIME_LOG_RETENTION} from './lib/runtime-log-retention.mjs'
 import {collectManagementDiagnostics} from './lib/management-diagnostics.mjs'
-import {lifeSettingsV2,planLifeSettingsV2,assertLegacyVideoPatchCompatible,assertLegacyLifeSettingsPatchCompatible} from './lib/life-settings-control.mjs'
+import {DEFAULT_LIFE_PACE,lifeSettingsV2,planLifeSettingsV2,assertLegacyVideoPatchCompatible,assertLegacyLifeSettingsPatchCompatible} from './lib/life-settings-control.mjs'
 import {lifeTransitionReadiness} from './lib/life-transition-readiness.mjs'
 import {releaseAcceptanceEvidence} from './lib/release-acceptance-evidence.mjs'
 import {RECOMMENDED_EXPERIENCE_SETTINGS,RECOMMENDED_EXPERIENCE_GROUPS} from './lib/recommended-experience-settings.mjs'
@@ -601,11 +601,11 @@ export const Config = !z ? undefined : z.object({
   emotionRecallMinAgeDays: z.natural().default(2).extra('volatile',true),
   emotionRecallEmotionMinIntensity: z.natural().default(30).extra('volatile',true),
   emotionRecallEmotionMaxAgeHours: z.natural().default(12).extra('volatile',true),
-  autonomousPlannerMinutes: z.natural().default(180).extra('volatile',true),
+  autonomousPlannerMinutes: z.natural().default(DEFAULT_LIFE_PACE.minutes).extra('volatile',true),
   videoAgentMinIntervalMinutes: z.natural().default(30).extra('volatile',true),
   videoAgentReadTargetPerRound: z.natural().default(5).extra('volatile',true),
   videoAgentPickTargetPerRound: z.natural().default(5).extra('volatile',true),
-  autonomousPlannerDailyLimit: z.natural().default(4).extra('volatile',true),
+  autonomousPlannerDailyLimit: z.natural().default(DEFAULT_LIFE_PACE.dailyLimit).extra('volatile',true),
   autonomousSocialAttentionDailyLimit: z.natural().default(288).extra('volatile',true),
   autonomousPlannerStartHour: z.natural().default(9).extra('volatile',true),
   autonomousPlannerEndHour: z.natural().default(23).extra('volatile',true),
@@ -1013,7 +1013,7 @@ function reportMeta() {
    */
   const DEFAULTS = {
     autonomousSocialAttentionDailyLimit: 288,
-    videoAgentMinIntervalMinutes:30, videoAgentReadTargetPerRound:5, videoAgentPickTargetPerRound:5,
+    videoAgentMinIntervalMinutes:DEFAULT_LIFE_PACE.videoAgentMinIntervalMinutes, videoAgentReadTargetPerRound:DEFAULT_LIFE_PACE.videoAgentReadTargetPerRound, videoAgentPickTargetPerRound:DEFAULT_LIFE_PACE.videoAgentPickTargetPerRound,
     mainSessionMemoryDailyQuota:30,
     // Preserve the previously effective disabled state when no explicit value was saved.
     // The native schema default alone is not a grant to start autonomous follows.
@@ -1029,7 +1029,7 @@ function reportMeta() {
     commentAllowGeneralTop: false, commentReplyPerPoll: 12, commentReplyPerDay: 1000, commentOwnTopPerUser: 5, commentOwnNestedPerUser: 3,
     mainSessionAutoCompactEnabled: true, mainSessionAutoCompactTokens: 100000,
     mainSessionBridgeEnabled: false, ownerSpontaneousChatEnabled:true, ownerContactPreset:'natural', ownerContactStartHour:9,ownerContactEndHour:22,ownerContactCooldownMinutes:240,ownerContactDailyLimit:2,ownerContactSilenceMinutes:45,mainSessionSilenceFollowupEnabled:true,mainSessionShortPauseEnabled:true,mainSessionShortPauseSeconds:90,ownerDmSilenceFollowupEnabled:true, mainSessionId: '', mainSessionAutoSync: true, mainSessionSyncMinutes: 60, mainSessionDailyBatches: 4, mainSessionBatchSize: 8, mainSessionIncludeComments: true,
-    mainSessionMemoryEnabled: true, mainSessionMemoryAutoBili: true, mainSessionMemorySemanticEnabled: false, mainSessionMemoryEmbeddingEnabled: false, mainSessionMemoryModelProvider: '', mainSessionMemoryModelId: '', mainSessionMemoryReasoningEffort: '', mainSessionMemoryCandidates: RECOMMENDED_EXPERIENCE_GROUPS.retrieval.mainSessionMemoryCandidates, mainSessionMemorySearchDailyLimit: RECOMMENDED_EXPERIENCE_GROUPS.retrieval.mainSessionMemorySearchDailyLimit, socialOutreachEnabled:true, socialLifeIntentEnabled:true, lifeProactiveFriendDmEnabled: true, lifeNaturalDmOutreachEnabled: true, lifePublicInteractionEnabled: true, socialVideoRecommendationsAuthorizedV2:true, emotionSystemEnabled:true, socialAutoSend:true, socialOutreachDailyLimit:0, ownerTodoAutoReviewEnabled:false, ownerTodoReviewMinutes:60, ownerTodoCompletionFollowupEnabled:false, socialTodoCompletionFollowupEnabled:false, ownerTodoFollowupCooldownMinutes:60, ownerTodoFollowupDailyLimit:12, ownerTodoFollowupMinIntervalMinutes:5, ownerTodoFollowupPollMinutes:2, ownerTodoFollowupQuietEnabled:true, ownerTodoFollowupQuietStartHour:22, ownerTodoFollowupQuietEndHour:9, autonomousPlannerEnabled:true, emotionRecallEnabled:false, emotionRecallMainEnabled:false, emotionRecallDmEnabled:false, emotionRecallUnlimited:false, emotionRecallDailyLimit:1, emotionRecallCooldownHours:24, emotionRecallStartHour:9, emotionRecallEndHour:22, ownerDmAgentEnabled:true, ownerDmAgentReadMainContext: true, ownerDmAgentSyncMain: true, ownerDmAgentContextTurns:6, ownerDmAgentContextChars:1500, ownerDmAgentModelProvider:'', ownerDmAgentModelId:'', ownerDmAgentReasoningEffort:'', ownerDmReadCommandsEnabled:true, ownerDmActionsEnabled:true, ownerDmLikeEnabled:true, ownerDmCollectEnabled:true, ownerDmFollowEnabled:true, ownerDmCommentDraftEnabled:true, ownerDmCommentPublishEnabled:true, ownerDmDynamicDraftEnabled:true, ownerDmDynamicPublishEnabled:true, ownerDmFriendMessageEnabled:true, emotionRecallCandidateLimit:12, emotionRecallHistoryLimit:300, emotionRecallRecentDays:3, emotionRecallMinAgeDays:2, emotionRecallEmotionMinIntensity:30, emotionRecallEmotionMaxAgeHours:12, autonomousPlannerMinutes:180, autonomousPlannerDailyLimit:4, autonomousPlannerStartHour:9, autonomousPlannerEndHour:23, mainSessionReflectionAuto: true, mainSessionReflectionModelProvider: '', mainSessionReflectionModelId: '', mainSessionReflectionReasoningEffort: '', mainSessionReflectionMinCandidates: RECOMMENDED_EXPERIENCE_GROUPS.reflection.mainSessionReflectionMinCandidates, mainSessionReflectionBatchSize: RECOMMENDED_EXPERIENCE_GROUPS.reflection.mainSessionReflectionBatchSize, mainSessionReflectionIntervalHours: RECOMMENDED_EXPERIENCE_GROUPS.reflection.mainSessionReflectionIntervalHours, mainSessionReflectionDailyBatches: RECOMMENDED_EXPERIENCE_GROUPS.reflection.mainSessionReflectionDailyBatches, mainSessionMemoryHalfLifeDays: RECOMMENDED_EXPERIENCE_GROUPS.recall.mainSessionMemoryHalfLifeDays, socialMemoryHalfLifeNewDays:1.3, socialMemoryHalfLifeKnownDays:3, socialMemoryHalfLifeFamiliarDays:10, socialMemoryHalfLifeFriendDays:24, socialMemoryHalfLifeWhitelistDays:30, socialMemoryHalfLifeOwnerDays:50, mainSessionMemoryThreshold: RECOMMENDED_EXPERIENCE_GROUPS.recall.mainSessionMemoryThreshold, mainSessionMemoryMaxItems: RECOMMENDED_EXPERIENCE_GROUPS.recall.mainSessionMemoryMaxItems, mainSessionMemoryMaxChars: RECOMMENDED_EXPERIENCE_GROUPS.recall.mainSessionMemoryMaxChars, mainSessionMemoryConsolidationEnabled:true, mainSessionMemoryFactsMax: RECOMMENDED_EXPERIENCE_GROUPS.recall.mainSessionMemoryFactsMax,
+    mainSessionMemoryEnabled: true, mainSessionMemoryAutoBili: true, mainSessionMemorySemanticEnabled: false, mainSessionMemoryEmbeddingEnabled: false, mainSessionMemoryModelProvider: '', mainSessionMemoryModelId: '', mainSessionMemoryReasoningEffort: '', mainSessionMemoryCandidates: RECOMMENDED_EXPERIENCE_GROUPS.retrieval.mainSessionMemoryCandidates, mainSessionMemorySearchDailyLimit: RECOMMENDED_EXPERIENCE_GROUPS.retrieval.mainSessionMemorySearchDailyLimit, socialOutreachEnabled:true, socialLifeIntentEnabled:true, lifeProactiveFriendDmEnabled: true, lifeNaturalDmOutreachEnabled: true, lifePublicInteractionEnabled: true, socialVideoRecommendationsAuthorizedV2:true, emotionSystemEnabled:true, socialAutoSend:true, socialOutreachDailyLimit:0, ownerTodoAutoReviewEnabled:false, ownerTodoReviewMinutes:60, ownerTodoCompletionFollowupEnabled:false, socialTodoCompletionFollowupEnabled:false, ownerTodoFollowupCooldownMinutes:60, ownerTodoFollowupDailyLimit:12, ownerTodoFollowupMinIntervalMinutes:5, ownerTodoFollowupPollMinutes:2, ownerTodoFollowupQuietEnabled:true, ownerTodoFollowupQuietStartHour:22, ownerTodoFollowupQuietEndHour:9, autonomousPlannerEnabled:true, emotionRecallEnabled:false, emotionRecallMainEnabled:false, emotionRecallDmEnabled:false, emotionRecallUnlimited:false, emotionRecallDailyLimit:1, emotionRecallCooldownHours:24, emotionRecallStartHour:9, emotionRecallEndHour:22, ownerDmAgentEnabled:true, ownerDmAgentReadMainContext: true, ownerDmAgentSyncMain: true, ownerDmAgentContextTurns:6, ownerDmAgentContextChars:1500, ownerDmAgentModelProvider:'', ownerDmAgentModelId:'', ownerDmAgentReasoningEffort:'', ownerDmReadCommandsEnabled:true, ownerDmActionsEnabled:true, ownerDmLikeEnabled:true, ownerDmCollectEnabled:true, ownerDmFollowEnabled:true, ownerDmCommentDraftEnabled:true, ownerDmCommentPublishEnabled:true, ownerDmDynamicDraftEnabled:true, ownerDmDynamicPublishEnabled:true, ownerDmFriendMessageEnabled:true, emotionRecallCandidateLimit:12, emotionRecallHistoryLimit:300, emotionRecallRecentDays:3, emotionRecallMinAgeDays:2, emotionRecallEmotionMinIntensity:30, emotionRecallEmotionMaxAgeHours:12, autonomousPlannerMinutes:DEFAULT_LIFE_PACE.minutes, autonomousPlannerDailyLimit:DEFAULT_LIFE_PACE.dailyLimit, autonomousPlannerStartHour:9, autonomousPlannerEndHour:23, mainSessionReflectionAuto: true, mainSessionReflectionModelProvider: '', mainSessionReflectionModelId: '', mainSessionReflectionReasoningEffort: '', mainSessionReflectionMinCandidates: RECOMMENDED_EXPERIENCE_GROUPS.reflection.mainSessionReflectionMinCandidates, mainSessionReflectionBatchSize: RECOMMENDED_EXPERIENCE_GROUPS.reflection.mainSessionReflectionBatchSize, mainSessionReflectionIntervalHours: RECOMMENDED_EXPERIENCE_GROUPS.reflection.mainSessionReflectionIntervalHours, mainSessionReflectionDailyBatches: RECOMMENDED_EXPERIENCE_GROUPS.reflection.mainSessionReflectionDailyBatches, mainSessionMemoryHalfLifeDays: RECOMMENDED_EXPERIENCE_GROUPS.recall.mainSessionMemoryHalfLifeDays, socialMemoryHalfLifeNewDays:1.3, socialMemoryHalfLifeKnownDays:3, socialMemoryHalfLifeFamiliarDays:10, socialMemoryHalfLifeFriendDays:24, socialMemoryHalfLifeWhitelistDays:30, socialMemoryHalfLifeOwnerDays:50, mainSessionMemoryThreshold: RECOMMENDED_EXPERIENCE_GROUPS.recall.mainSessionMemoryThreshold, mainSessionMemoryMaxItems: RECOMMENDED_EXPERIENCE_GROUPS.recall.mainSessionMemoryMaxItems, mainSessionMemoryMaxChars: RECOMMENDED_EXPERIENCE_GROUPS.recall.mainSessionMemoryMaxChars, mainSessionMemoryConsolidationEnabled:true, mainSessionMemoryFactsMax: RECOMMENDED_EXPERIENCE_GROUPS.recall.mainSessionMemoryFactsMax,
     dmStrangerText: '',
     personaPrompt: DEFAULT_PERSONA_PROMPT, characterLore: '',
     perDay: 50, pickPerRound: 5, peakValley: false, lifeAgentMode: 'off', lifeAgentSocialContextOptIn:false, commentPublicProfileReadEnabled:true, peakWindows: '[]', peakIntervalMinutes: 30, autoComment: true, transcribe: false, asrModel: 'small', asrLanguage:'auto',
@@ -12475,8 +12475,9 @@ logger:{warn:m=>log('社交意图：'+m)}
     // There is no arbitrary URL or model name; the daemon is fixed to loopback.
     if(req.method==='GET'&&path==='/api/bili-duty/dsh-vision/runtime-health')
       return sendJson(res,200,{ok:true,...await checkVisualHealthOnEntry()})
+    const dshVisionStatusProjection=()=>({ok:true,...dshVisionReview.status(),pythonRuntime:(()=>{const r=visionPythonCache?.result;return {status:r?.ok?'healthy':r?'unhealthy':'unchecked',source:r?.source||'none',reason:r?.reason||'not_run',stage:r?.stage||''}})(),visionRepair:visionEnvironmentRepair.status(),imageUrl:'/api/bili-duty/local-vision/selftest-image'})
     if(req.method==='GET'&&path==='/api/bili-duty/dsh-vision/status')
-      return sendJson(res,200,{ok:true,...dshVisionReview.status(),pythonRuntime:(()=>{const r=visionPythonCache?.result;return {status:r?.ok?'healthy':r?'unhealthy':'unchecked',source:r?.source||'none',reason:r?.reason||'not_run',stage:r?.stage||''}})(),visionRepair:visionEnvironmentRepair.status(),imageUrl:'/api/bili-duty/local-vision/selftest-image'})
+      return sendJson(res,200,dshVisionStatusProjection(),{'cache-control':'no-store'})
     if(req.method==='POST'&&path==='/api/bili-duty/dsh-vision/repair'){
       const origin=String(req.headers.origin||''),host=String(req.headers.host||''),ip=String(req.socket?.remoteAddress||'')
       if(!explicitManagementIntent(req)||
@@ -12492,7 +12493,8 @@ logger:{warn:m=>log('社交意图：'+m)}
       try{
         if(path.endsWith('/verify'))return sendJson(res,200,await dshVisionReview.verify())
         const data=await readBody(req,1024)
-        return sendJson(res,200,dshVisionReview.review({reviewId:String(data?.reviewId||''),accepted:data?.accepted}))
+        const receipt=dshVisionReview.review({reviewId:String(data?.reviewId||''),accepted:data?.accepted})
+        return sendJson(res,200,{...receipt,reviewStatus:dshVisionStatusProjection()},{'cache-control':'no-store'})
       }catch(error){return sendJson(res,409,{ok:false,error:String(error?.message||error).slice(0,300)})}
     }
     if(req.method==='GET'&&path==='/api/bili-duty/local-vision/selftest-image'){
@@ -12658,7 +12660,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       }catch{return sendJson(res,409,{ok:false,error:'运行模式未确认保存'})}
     }
     if(req.method==='GET'&&path==='/api/bili-duty/llama-vision/status'){
-      try{return sendJson(res,200,{...await embeddingRuntime.visionStatus(),requestedRuntimeMode:cfg.localModelCpuOnly===true?'cpu':'auto',active:cfg.visionMode==='independent_native'?cfg.visionLocalModel:'',visionEnabled:cfg.visionEnabled===true,incomingImageRecognitionEnabled:cfg.incomingImageRecognitionEnabled===true})}
+      try{return sendJson(res,200,{...await embeddingRuntime.visionStatus(),requestedRuntimeMode:cfg.localModelCpuOnly===true?'cpu':'auto',active:cfg.visionMode==='independent_native'?cfg.visionLocalModel:'',visionMode:resolvedVisionMode(),visionEnabled:cfg.visionEnabled===true,incomingImageRecognitionEnabled:cfg.incomingImageRecognitionEnabled===true})}
       catch(error){return sendJson(res,409,{ok:false,error:String(error?.message||error).slice(0,180)})}
     }
     if(req.method==='POST'&&['/api/bili-duty/llama-vision/install','/api/bili-duty/llama-vision/verify','/api/bili-duty/llama-vision/select','/api/bili-duty/llama-vision/cancel','/api/bili-duty/llama-vision/delete','/api/bili-duty/llama-vision/reject','/api/bili-duty/llama-vision/import-model'].includes(path)){
@@ -13373,9 +13375,9 @@ logger:{warn:m=>log('社交意图：'+m)}
             readProductionVisionStatus(stateDir)||lastLifeVisionActivity)},
         schedulerExpected:platformReady()&&cfg.masterEnabled===true&&(cfg.dmWatch===true||cfg.commentWatchReplies===true||cfg.commentAtEnabled===true),
         lifeExpected:platformReady()&&cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active',
-        now:Date.now()}))}
+        now:Date.now()}),{'cache-control':'no-store'})}
       catch{return sendJson(res,200,{ok:true,state:'unavailable',issues:[{id:'diagnostics',severity:'warning',
-        title:'运行诊断暂不可用',detail:'无法读取本地状态；请查看后台日志。',code:'health-snapshot-unavailable'}]})}
+        title:'运行诊断暂不可用',detail:'无法读取本地状态；请查看后台日志。',code:'health-snapshot-unavailable'}]},{'cache-control':'no-store'})}
     }
     if (req.method === 'GET' && path === '/api/bili-duty/life-agent/transition-readiness') {
       refreshCfg()
@@ -13481,7 +13483,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       diagnosticExportBusy=true;const generation=accountBinding.generation(),scope=trustedLifeAccountTag()
       try{
         pruneRuntimeLogs(stateDir,{activeRoundId:currentVideoCommentDiagnostics?.roundId||''})
-        const result=await collectManagementDiagnostics({root:stateDir,script:join(pluginDir,'tools','导出B站日志.bat'),python:cfg.pythonPath||'',snapshot:diagnosticSchedulerSnapshot(),profile:body.confirmation==='EXPORT_PRIVATE_MEMORY_DIAGNOSTICS'?'private':'business'})
+        const result=await collectManagementDiagnostics({root:stateDir,script:join(pluginDir,'tools','导出B站日志.bat'),python:process.platform==='win32'?(cfg.pythonPath||''):(venvReadyNow()?venvPython():cfg.pythonPath||'python3'),snapshot:diagnosticSchedulerSnapshot(),profile:body.confirmation==='EXPORT_PRIVATE_MEMORY_DIAGNOSTICS'?'private':'business'})
         refreshCfg();if(generation!==accountBinding.generation()||scope!==trustedLifeAccountTag())return sendJson(res,409,{ok:false,error:'导出期间账号已变化，未下载，请重试'})
         res.writeHead(200,{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="'+result.filename+'"','Content-Length':result.bytes.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});return res.end(result.bytes)
       }catch(e){return sendJson(res,503,{ok:false,error:String(e?.message||'完整日志导出失败').slice(0,140)})}

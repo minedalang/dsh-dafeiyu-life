@@ -74,3 +74,15 @@ test('固定图片宿主自检实际传原图且不伪造 CLI/MCP 成功，不�
   assert.equal(requests[0].messages[0].content[1].data,getLocalVisionTestImage().toString('base64'))
   assert.equal(review.review({reviewId:response.reviewId,accepted:true}).verified,true)
 })
+
+
+test('lost acknowledgement can repeat only the exact committed review without re-running inference',async()=>{
+  let calls=0;const r={provider:'p',model:'m',reasoningEffort:'low'};
+  const m=createDshVisionReview({getRoute:()=>({...r}),probe:async()=>{calls++;return {ok:true,answer:'fixed image answer'}}});
+  const first=await m.verify();assert.equal(m.review({reviewId:first.reviewId,accepted:true}).verified,true);
+  assert.equal(m.review({reviewId:first.reviewId,accepted:true}).verified,true);assert.equal(m.status().status,'approved');assert.equal(calls,1);
+  assert.throws(()=>m.review({reviewId:first.reviewId,accepted:false}),/失效/);
+  r.reasoningEffort='high';assert.throws(()=>m.review({reviewId:first.reviewId,accepted:true}),/失效/);
+  const second=await m.verify();assert.throws(()=>m.review({reviewId:first.reviewId,accepted:true}),/失效/);
+  assert.equal(m.review({reviewId:second.reviewId,accepted:false}).verified,false);assert.equal(m.review({reviewId:second.reviewId,accepted:false}).verified,false);
+});

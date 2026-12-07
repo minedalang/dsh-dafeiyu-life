@@ -47,8 +47,8 @@ test('2.8.0 新安装允许受限互动，动态可在独立授权后发表且�
     assert.equal(c.mainSessionMemoryMaxChars, 1200)
     assert.equal(c.emotionSystemEnabled, true)
     assert.equal(c.autonomousPlannerEnabled, true)
-    assert.equal(c.autonomousPlannerDailyLimit, 4)
-    assert.equal(c.autonomousPlannerMinutes, 180)
+    assert.equal(c.autonomousPlannerDailyLimit, 150)
+    assert.equal(c.autonomousPlannerMinutes, 20)
     assert.equal(c.dailyDynamicEnabled, true)
     assert.equal(c.dailyDynamicDraftOnly, false)
     assert.equal(c.dailyDynamicDailyLimit, 1)
@@ -131,4 +131,11 @@ test('schema defaults match fresh recommendations and do not replace old missing
     const disabled=await fresh.config({commentWatchReplies:false,ownerCommentSocialPublishEnabled:false});
     assert.equal(disabled.commentWatchReplies,false);assert.equal(disabled.ownerCommentSocialPublishEnabled,false);
   }finally{fresh.cleanup();legacy.cleanup();}
+});
+
+
+test('新装自然档位与真实 Life 设置投影一致，旧 4 次配置不自动覆盖',async()=>{
+ const {lifeSettingsV2}=await import('../lib/life-settings-control.mjs');
+ const fresh=harness(),old=harness({existing:{autonomousPlannerMinutes:180,autonomousPlannerDailyLimit:4}});
+ try{const a=lifeSettingsV2(await fresh.config()),b=lifeSettingsV2(await old.config());assert.equal(a.pace,'natural');assert.equal(a.budget.dailyLimit,150);assert.equal(b.pace,'legacy-quiet');assert.equal(b.budget.dailyLimit,4)}finally{fresh.cleanup();old.cleanup()}
 });

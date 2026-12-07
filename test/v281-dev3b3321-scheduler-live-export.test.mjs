@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,mkdirSync,readFileSync,rmSync,writeFileSync,existsSync,utimesSync,symlinkSync,statSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {spawn} from 'node:child_process'
+import {spawn,spawnSync} from 'node:child_process'
 import {inflateRawSync} from 'node:zlib'
 import {createServer} from 'node:http'
 import {once,EventEmitter} from 'node:events'
@@ -385,7 +385,7 @@ test('management exporter reuses original payload with bounded live snapshot and
  const result=await collectManagementDiagnostics({root:dir,script,snapshot,platform:'win32',spawnProcess:fake});assert.deepEqual(result.bytes,zip);assert.equal(existsSync(temporary),false);
  expectedPrivate=true;const privateResult=await collectManagementDiagnostics({root:dir,script,snapshot,profile:'private',platform:'win32',spawnProcess:fake});assert.deepEqual(privateResult.bytes,zip);assert.equal(existsSync(temporary),false);
  await assert.rejects(collectManagementDiagnostics({root:dir,script,snapshot,profile:'unknown',platform:'win32',spawnProcess:()=>assert.fail('invalid profile spawned')}),/未知诊断/);
- await assert.rejects(collectManagementDiagnostics({root:dir,script,snapshot,platform:'linux',spawnProcess:()=>assert.fail('unsupported platform spawned')}),/不支持/);
+ await assert.rejects(collectManagementDiagnostics({root:dir,script,snapshot,profile:'private',platform:'linux',spawnProcess:()=>assert.fail('unsupported platform spawned')}),/不支持/);
  const snapshotFile=join(dir,'snapshot.json');writeFileSync(snapshotFile,JSON.stringify(snapshot));const {read}=await helper(t,'',{snapshotFile});const live=read('live-status-snapshot.json');assert.equal(live.captureSource,'management-local');assert.equal(live.ownerPriority.idleSeconds,60);assert.equal(live.ownerPriority.activeSeconds,30);assert.doesNotMatch(JSON.stringify(live),/PRIVATE_SNAPSHOT/);
 });
 
@@ -447,3 +447,12 @@ test('migrated private episodic SQLite is excluded from ordinary export and veri
  const missing=await helper(t,'',{full:true,prepare:args=>{prepare(args);rmSync(join(args.duty,'life-memory',EPISODIC_SQLITE_LOCATOR.database))}})
  assert.equal(missing.read('memory-export-coverage.json').complete,false);assert.equal(missing.read('memory-export-coverage.json').episodic.episodes,null)
 })
+
+
+test('portable business diagnostics reuse collector and retain raw logs without private state or SQLite',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'dafeiyu-portable-export-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const script=join(dir,'export.bat');writeFileSync(script,exporter);writeFileSync(join(dir,'duty.log'),'LOG_TEST\n');mkdirSync(join(dir,'life-memory'));writeFileSync(join(dir,'life-memory','private.json'),'PRIVATE_TEST');
+ const result=await collectManagementDiagnostics({root:dir,script,platform:'linux',python:'python3',snapshot:{ok:true,schemaVersion:1,observedAt:1800000000000,planner:{},interaction:{}}});
+ assert.equal(result.filename,'dafeiyu-portable-diagnostics.zip');assert.equal(result.bytes.readUInt32LE(0),0x04034b50);
+ const zip=join(dir,'result.zip');writeFileSync(zip,result.bytes);const inspected=spawnSync('python3',['-c','import zipfile,sys,io; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; assert "_diagnostics/diagnostic-coverage.json" in z.namelist(); assert "_diagnostics/live-status-snapshot.json" in z.namelist(); assert not any("life-memory/" in x or "sqlite-snapshots/" in x for x in z.namelist()); assert b"LOG_TEST" in zipfile.ZipFile(io.BytesIO(z.read("dafeiyu-simple-logs.zip"))).read("duty.log"); assert all(b"PRIVATE_TEST" not in z.read(x) for x in z.namelist())',zip]);assert.equal(inspected.status,0,inspected.stderr?.toString());
+});
