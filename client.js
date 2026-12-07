@@ -510,6 +510,7 @@ window.__ModuleLoader__.load({
 
     function EpisodicMigrationStatus({receipt,unavailable=false}) {
       const [dismissed,setDismissed]=React.useState(false)
+      const [copied,setCopied]=React.useState('')
       React.useEffect(()=>{setCopied('');setDismissed(false)},[receipt?.command,receipt?.state])
       // A verified existing database is normal startup state, not a migration event.
       if(!receipt||!['migrated','legacy-retained','blocked'].includes(receipt.state)||receipt.state==='migrated'&&dismissed)return null
