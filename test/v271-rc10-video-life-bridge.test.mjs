@@ -1,5 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {mkdtempSync,rmSync,writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {execFile} from 'node:child_process'
+import {promisify} from 'node:util'
 import {createLifeVideoActionBridge} from '../lib/life-video-action-bridge.mjs'
 const S='a'.repeat(16),U='1234567',BV='BV1abcde1234'
 function fixture(t,{choose=true}={}){
@@ -44,4 +50,57 @@ test('paused Life cannot create approvals even for a valid source',async t=>{
   const x=fixture(t);await x.bridge.start();x.enabled(false)
   assert.equal((await x.post('/life-action',{tool:'bili_unfollow_creator',target:'778899',uid:U})).ok,false)
   assert.equal(x.called(),0)
+})
+
+// Real loopback grant and the real one-shot Python runner, authorization
+// decorator and SQLite ledger. Credentials, proof verification, platform
+// guard and sender are isolated fixtures, not a real Bilibili session.
+test('native comment ticket settles the old pending ledger before an uncertain send; ticket replay is denied',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'life-native-comment-'))
+ t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const x=fixture(t);await x.bridge.start()
+ const text='合成测试中的公开评论',proof={id:'fixture-proof',expiresAt:Date.now()+60_000}
+ const intent=x.bridge.registerTrustedIntent({proof,kind:'video_comment',target:BV,commentText:text,uid:U,scope:S})
+ assert.equal(intent.ok,true)
+ const source=fileURLToPath(new URL('../vendor/bilibili-mcp/mcp_server.py',import.meta.url))
+ const runner=fileURLToPath(new URL('../lib/life-continuation-write.py',import.meta.url))
+ const reader=fileURLToPath(new URL('../lib/video-owned-ledger-read.py',import.meta.url))
+ writeFileSync(join(dir,'bili_credential.json'),'{}')
+ writeFileSync(join(dir,'mcp_server.py'),`import ast, asyncio, inspect, json, os, re, sqlite3, urllib.request, urllib.error
+from pathlib import Path
+from datetime import datetime
+from functools import wraps
+from types import SimpleNamespace
+_DUTY_HOME=Path(os.environ['BILI_DUTY_HOME'])
+_ACTION_DB_NAME='video-actions.sqlite3'
+_ALLOWED={'bili_reply'}
+_LIFE_VIDEO_WRITES={'bili_reply'}
+_LIFE_WRITE_LAST_STATUS=''
+mcp=SimpleNamespace(tool=lambda:lambda f:f)
+def _guard(name):return ''
+def get_cred():return SimpleNamespace(dedeuserid='${U}')
+names={'tool','_life_video_request','_life_video_authorize','_life_video_result','_settle_native_comment_review','_action_conn','_current_account_uid','_record_owned_selection','_set_comment_review_state','_comment_review_state'}
+functions=[n for n in ast.parse(Path(os.environ['FIXTURE_MCP_SOURCE']).read_text(encoding='utf8')).body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and n.name in names]
+exec(compile(ast.Module(body=functions,type_ignores=[]),'<production-wrapper>','exec'),globals())
+if _record_owned_selection('${BV}'):_set_comment_review_state('${BV}','pending')
+@tool()
+async def bili_reply(bvid,text,rpid=0,root=0,should_mention=False,mention_mode='off',sync_to_dynamic=False):
+    with (_DUTY_HOME/'simulated-send.log').open('a',encoding='utf8') as f:f.write(_comment_review_state(bvid)+'\\n')
+    raise TimeoutError('offline simulated platform uncertainty')
+`)
+ const python=process.env.DSH_PYTHON||'python',run=promisify(execFile)
+ const env={...process.env,...x.bridge.env(),FIXTURE_MCP_SOURCE:source,BILI_DUTY_HOME:dir,
+   BILI_LIFE_CONTINUATION_RUNNER:'1',BILI_LIFE_EXPECT_UID:U,BILI_JS_MCP_ADAPTER:'0',
+   BILI_MCP_TOOLS:'bili_reply',BILI_LIFE_PREAPPROVED_TICKET:intent.ticket}
+ const payload=JSON.stringify({action:'comment_video',bvid:BV,reason:'合成测试里的独立评论意愿',text})
+ const invoke=async()=>JSON.parse((await run(python,['-c',
+   'import subprocess,sys; p=subprocess.run([sys.executable,sys.argv[1]],input=sys.argv[2].encode("utf8"),capture_output=True,check=True);sys.stdout.buffer.write(p.stdout)',runner,payload],{env,timeout:12000,windowsHide:true})).stdout)
+ assert.equal((await invoke()).status,'unconfirmed')
+ const snapshot=JSON.parse((await run(python,[reader,dir,U],{timeout:5000,windowsHide:true})).stdout)
+ assert.equal(snapshot.rows[0].reviewState,'approved');assert.equal(snapshot.rows[0].delivered,false)
+ assert.deepEqual(x.receipt,['uncertain']);assert.equal(x.called(),0)
+ assert.equal((await invoke()).ok,false)
+ const {readFileSync}=await import('node:fs')
+ assert.equal(readFileSync(join(dir,'simulated-send.log'),'utf8').trim(),'approved')
+ assert.deepEqual(x.receipt,['uncertain']);assert.equal(x.called(),0)
 })

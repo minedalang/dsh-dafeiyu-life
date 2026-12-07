@@ -292,3 +292,76 @@ test('full ledger preserves the completed parent receipt and transfers context i
  assert.deepEqual(evidence.videos.map(x=>x.bvid),['BV1abcde1259'])
  assert.equal(evidence.bvid,OTHER)
  }))
+
+// Root plus three later execution segments, through the actual ledger and
+// Planner boundary/recovery path. Both candidate pools retain their old caps.
+test('multi-chapter exploration crosses the five-read window without replaying an earlier BV',()=>temp(async dir=>{
+ let time=T;const now=()=>time,base=rig(dir,{native:true,now})
+ const videos=Array.from({length:10},(_,i)=>({bvid:'BV1abcde127'+i,title:'独立公开资料 '+i}))
+ const s=base.store,rows=()=>s.intentions({includeClosed:true,limit:20})
+ const read=(id,i)=>s.completeExploration(id,videos[i].bvid,{ok:true,...videos[i]},scope)
+ const start=s.beginHomeDiscovery(READ,{ok:true,verified:true,videos:videos.slice(0,5)},scope)
+ assert.equal(start.ok,true);const root=start.id
+ const sessions=createLifeEpisodeSessions({stateDir:dir,getAccountTag:()=>scope,now})
+ assert.equal(sessions.append({episodeId:root,type:'decision',action:'inspect_exploration',reason:'继续同一公开兴趣'}).ok,true)
+ assert.equal(read(root,0).ok,true)
+ assert.equal(s.inspectCreatorSpace(root,{ok:true,bvid:videos[0].bvid,creatorUid:'333',accountUid:cred.dedeuserid,videos:videos.slice(5)},scope).ok,true)
+ assert.equal(read(root,1).ok,true);assert.equal(read(root,2).receipt,'episode-step-limit')
+ const first=rows().find(x=>x.id===rows().find(x=>x.id===root).carryForwardId)
+ assert.equal(first.chapterDepth,1);assert.equal(first.episodeSteps,1)
+ assert.equal(first.goal,rows().find(x=>x.id===root).goal)
+ assert.equal(read(first.id,3).ok,false,'metadata write must respect the existing cooldown')
+ time+=20*60_000+1
+ // Recover after the previous process stopped before moving its context.
+ const resumed=rig(dir,{native:true,now,primaryChoice:()=>({action:'inspect_exploration',id:first.id,bvid:videos[3].bvid,reason:'继续同一兴趣'}),choices:['stop']})
+ assert.equal((await resumed.planner.tick()).result,'verified-metadata')
+ assert.ok(sessions.context({episodeId:first.id}).events.some(x=>x.reason==='继续同一公开兴趣'))
+ // A model stop is a rest, not a forced new chapter. Let the original pause expire.
+ time+=6*60*60_000+1
+ assert.equal(read(first.id,4).ok,true);assert.equal(read(first.id,5).ok,true)
+ const boundary=rig(dir,{native:true,now,primaryChoice:()=>({action:'inspect_exploration',id:first.id,bvid:videos[6].bvid,reason:'读新的候选'})})
+ const result=await boundary.planner.tick();assert.equal(result.result,'verified-metadata');assert.equal(result.continuation.episodeCompleted,true)
+ assert.equal(boundary.modelCalls,1);assert.deepEqual(boundary.calls,['metadata'])
+ const second=rows().find(x=>x.id===rows().find(x=>x.id===first.id).carryForwardId)
+ assert.ok(second,'depth 1 must be able to offer another optional chapter')
+ assert.equal(second.chapterDepth,2);assert.equal(second.sourceId,first.id)
+ assert.equal(second.expiresAt,first.expiresAt);assert.equal(second.episodeSteps,1)
+ assert.deepEqual(second.visitedBvids,videos.slice(0,7).map(x=>x.bvid))
+ assert.equal(sessions.context({episodeId:first.id}).events.length,0)
+ assert.ok(sessions.context({episodeId:second.id}).events.some(x=>x.reason==='继续同一公开兴趣'))
+ assert.ok(!s.continuations().some(x=>x.id===second.id))
+ time+=20*60_000+1
+ const live=s.continuations().find(x=>x.id===second.id)
+ assert.deepEqual(continuationMenu(live,{at:time}).find(x=>x.action==='inspect_exploration').videos.map(x=>x.bvid),videos.slice(7).map(x=>x.bvid))
+ assert.equal(read(second.id,0).ok,false,'first read must not reappear after six later reads')
+ assert.equal(s.completeExploration(second.id,videos[7].bvid,{ok:true,...videos[7]},'b'.repeat(16)).ok,false)
+ assert.equal(read(second.id,7).ok,true);assert.equal(read(second.id,8).ok,true);assert.equal(read(second.id,9).ok,true)
+ assert.equal(s.inspectVideoDiscussion(second.id,{ok:true,verified:true,bvid:videos[9].bvid,count:1},scope).receipt,'episode-step-limit')
+ const third=rows().find(x=>x.id===rows().find(x=>x.id===second.id).carryForwardId)
+ assert.ok(third);assert.equal(third.chapterDepth,3);assert.equal(third.expiresAt,first.expiresAt)
+ assert.deepEqual(third.visitedBvids,videos.map(x=>x.bvid));assert.deepEqual(third.discussionReadBvids,[videos[9].bvid])
+ assert.equal(s.inspectVideoDiscussion(second.id,{ok:true,verified:true,bvid:videos[9].bvid,count:1},scope).ok,false)
+ assert.equal(rows().filter(x=>x.sourceId===second.id).length,1)
+ time+=20*60_000+1
+ const menu=continuationMenu(s.continuations().find(x=>x.id===third.id),{at:time})
+ assert.ok(!menu.some(x=>x.action==='inspect_exploration'||x.action==='inspect_video_discussion'))
+ assert.equal(s.abandonExploration(third.id,'现在不想继续',scope).ok,true)
+ assert.ok(!s.continuations().some(x=>x.id===third.id));assert.equal(rows().find(x=>x.id===third.id).carryForwardId,undefined)
+}))
+
+test('a later five-step segment without new final evidence does not offer another chapter or extend expiry',()=>temp(async dir=>{
+ let time=T;const now=()=>time,{store:s}=rig(dir,{native:true,now})
+ const videos=Array.from({length:5},(_,i)=>({bvid:'BV1abcde128'+i,title:'公开作品 '+i}))
+ const root=s.beginHomeDiscovery(READ,{ok:true,verified:true,videos},scope).id
+ for(const v of videos.slice(0,4))assert.equal(s.completeExploration(root,v.bvid,{ok:true,...v},scope).ok,true)
+ const rows=()=>s.intentions({includeClosed:true,limit:20}),parent=rows().find(x=>x.id===root),child=rows().find(x=>x.id===parent.carryForwardId)
+ assert.ok(child);assert.ok(child.expiresAt<=parent.expiresAt)
+ time+=20*60_000+1
+ const v=videos[4];assert.equal(s.completeExploration(child.id,v.bvid,{ok:true,...v},scope).ok,true)
+ assert.equal(s.inspectCreatorSpace(child.id,{ok:true,bvid:v.bvid,creatorUid:'333',accountUid:cred.dedeuserid,videos:[{bvid:'BV1abcde1289',title:'真实作者作品'}]},scope).ok,true)
+ assert.equal(s.recordVideoVisual(child.id,{ok:true,bvid:v.bvid,depth:'standard',source:'decoded-public-video',frameCount:2},scope).ok,true)
+ const empty=s.inspectVideoDiscussion(child.id,{ok:true,verified:true,bvid:v.bvid,count:0},scope)
+ assert.equal(empty.receipt,'episode-step-limit');assert.equal(rows().find(x=>x.id===child.id).carryForwardId,undefined)
+ assert.equal(rows().length,2);assert.equal(s.continuations().length,0)
+ time=child.expiresAt+1;assert.equal(s.continuations().length,0)
+}))

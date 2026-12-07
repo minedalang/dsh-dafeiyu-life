@@ -20,14 +20,17 @@ def load(home: str, account: str, include_owner_watches=False):
     try:
         con = sqlite3.connect(db.as_uri() + '?mode=ro', uri=True, timeout=2)
         try:
+            # All selection, receipt and review facts must come from the same
+            # SQLite snapshot; do not mix pre-approval and post-send rows.
+            con.execute('BEGIN')
             selection_time = 'recorded_at_ms' if 'recorded_at_ms' in {
                 r[1] for r in con.execute('PRAGMA table_info(selected_videos)')} else '0'
             observation_time = 'recorded_at_ms' if 'recorded_at_ms' in {
                 r[1] for r in con.execute('PRAGMA table_info(seen_observations)')} else '0'
-            selections = con.execute(f'''SELECT bvid,day,round_id,{selection_time} FROM selected_videos
-                WHERE account=? AND status='挑中' ORDER BY day DESC LIMIT 2000''', (account,)).fetchall()
-            observations = con.execute(f'''SELECT bvid,day,title,up,status,{observation_time} FROM seen_observations
-                WHERE account=? ORDER BY day DESC LIMIT 2000''', (account,)).fetchall()
+            selections = con.execute(f'''SELECT bvid,day,round_id,{selection_time} AS selected_at FROM selected_videos
+                WHERE account=? AND status='挑中' ORDER BY day DESC,selected_at DESC,bvid LIMIT 2000''', (account,)).fetchall()
+            observations = con.execute(f'''SELECT bvid,day,title,up,status,{observation_time} AS observed_at FROM seen_observations
+                WHERE account=? ORDER BY day DESC,observed_at DESC,bvid LIMIT 2000''', (account,)).fetchall()
             owner_watches = []
             if include_owner_watches and con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='session_watch_receipts'").fetchone():
                 kind_column = 'observation_kind' if 'observation_kind' in {r[1] for r in con.execute('PRAGMA table_info(session_watch_receipts)')} else "'watch'"
@@ -37,11 +40,12 @@ def load(home: str, account: str, include_owner_watches=False):
                         owner_watches.append({'observationId':ident,'bvid':bv,'day':day,'title':str(title)[:160],'up':str(up)[:90],
                                               'observedAt':int(at or 0),'observationKind':kind if kind in ('watch','focus') else 'watch','visualGalleryId':gallery if re.fullmatch(r'[a-f0-9]{32}',str(gallery)) else ''})
             sent = {r[0] for r in con.execute('SELECT DISTINCT bvid FROM comment_receipts WHERE account=?', (account,))}
-            try:
+            # An old schema without this table has unknown review states.
+            # A busy/corrupt existing table is a read error, not empty history.
+            review_state = {}
+            if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='video_comment_reviews'").fetchone():
                 review_state = {r[0]: r[1] for r in con.execute(
                     'SELECT bvid,state FROM video_comment_reviews WHERE account=?', (account,))}
-            except sqlite3.OperationalError:
-                review_state = {}
         finally:
             con.close()
     except sqlite3.OperationalError as exc:
