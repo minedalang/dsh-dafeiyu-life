@@ -89,3 +89,10 @@ test('production health chip helper keeps selected detail open until explicit di
  b.events.keydown({key:'Escape',stopPropagation(){}});assert.equal(otherBubble.hidden,true);assert.equal(other.focused,true);
  other.events.click();document.events.pointerdown({target:channels});assert.equal(otherBubble.hidden,true);
 });
+
+test('top receive popup exposes existing sanitized startup and QR failure categories without raw diagnostics',()=>{
+ for(const [reason,label] of [['profile-lock-or-already-exists','资料仍被锁定'],['browser-document-reset-failed','页面重置失败'],['browser-login-reset-failed','登录状态清理失败'],['browser-command-timeout','控制命令超时'],['qr-unavailable','未取得官方登录二维码']]){
+  const c=systemHealthSnapshot({browserReceive:{phase:'error',diagnostics:{identity:'unverified',connection:'not-observed',phase:'http',reason},browserDiagnostic:'system-libraries-missing',raw:'PRIVATE_COOKIE'}}).channels.find(x=>x.id==='websocket-receive')
+  assert.equal(c.state,'failed');assert.ok(c.detail.includes(label));assert.match(c.detail,/缺少系统运行库/);assert.doesNotMatch(JSON.stringify(c),/PRIVATE_COOKIE/)
+ }
+})

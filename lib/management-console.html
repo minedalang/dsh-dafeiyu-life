@@ -2389,6 +2389,7 @@ dialog[open]::backdrop{opacity:1}
 </aside>
 <div id="management-nav-marker" aria-hidden="true"></div>
 <nav class="tabs" aria-label="管理分类">
+<div class="management-nav-heading"><div class="management-nav-current"><small>管理导航</small><strong id="management-nav-current"></strong></div><button id="management-nav-toggle" type="button" aria-expanded="true" hidden>收起 ▴</button></div>
 <div class="tab-cluster tab-primary"><span class="tab-cluster-label">常用</span>
 <button data-tab="home" aria-selected="false">Session 接入</button>
 <button data-tab="firststart" aria-selected="false">🚀 快速设置</button>
@@ -2421,7 +2422,6 @@ dialog[open]::backdrop{opacity:1}
 <button data-tab="reports" aria-selected="false">插件状态</button>
 <button data-tab="diagnostics" aria-selected="false">运行诊断</button>
 <button data-tab="backup" aria-selected="false">数据备份</button></div>
-<button id="management-nav-toggle" type="button" aria-expanded="true" hidden>收起 ▴</button>
 </nav>
 <div id="mobile-view-banner" class="mobile-view-banner" role="note" hidden><strong>📱 手机端 · 查看模式</strong><p>当前 Android 页面沿用旧版查看限制；这不代表当前引擎一定是远程连接。配置保存、基础 B站账号绑定、模型配置与连接验证、备份恢复仍需电脑端。实时消息扫码仅在宿主确认主人操作许可时开放。你仍可切换页面、展开内容及刷新可访问的状态。</p><details><summary>管理权限诊断</summary><p id="mobile-management-access" role="status">正在核验当前宿主请求…</p><p>此诊断不授予写权限；代理也可能使用回环连接。</p></details></div>
 <p id="message" role="status" aria-live="polite"></p>
@@ -2449,7 +2449,7 @@ dialog[open]::backdrop{opacity:1}
   <div class="fs-journey" aria-label="统一快速设置流程">
     <div id="fs-verify-stage" class="fs-phase"><div class="fs-phase-title"><strong>必要配置</strong><span>已有安装无需重做</span></div>
   <section class="quick-config-section" id="fs-deps-card" aria-label="快速设置依赖安装">
-    <div class="quick-config-title"><span class="quick-card-icon">🛠️</span><div><h4>运行依赖 · 一站安装 <span class="pill">B站必需</span></h4><p>Python、B站读取、MCP、扫码登录为必需项；专用 Chromium 实时接收为可选增强（Go 同步准备 Linux 运行库）。浏览器安装失败可直接继续，使用 HTTP 接收。</p></div></div>
+    <div class="quick-config-title"><span class="quick-card-icon">🛠️</span><div><h4>运行依赖 · 一站安装</h4><p>Python、B站读取、MCP、扫码登录为必需项；专用 Chromium 实时接收为可选增强（Go 同步准备 Linux 运行库）。浏览器安装失败可直接继续，使用 HTTP 接收。</p></div></div>
     <div class="video-aux-heading"><strong>主依赖</strong><span id="fs-main-deps-badge" class="pill pending">检测中</span></div>
     <p class="quick-current" id="fs-main-deps-status" role="status" aria-live="polite">正在检查主依赖…</p>
     <div id="fs-main-deps-progress-wrap" class="main-install-progress" hidden><div class="main-install-heading"><strong id="fs-main-deps-stage" role="status" aria-live="polite">准备安装</strong><span id="fs-main-deps-count"></span></div><progress id="fs-main-deps-progress" max="4" value="0" aria-label="主依赖安装步骤进度"></progress><p class="muted">安装阶段进度（非下载百分比）</p><p id="fs-main-deps-live" class="main-install-live" hidden><span class="main-install-spinner" aria-hidden="true"></span> 正在执行当前步骤，日志有输出时自动更新；下载或校验期间可能暂时没有新日志。</p></div>
@@ -4778,5 +4778,31 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
   .manage-return-bar{top:var(--management-safe-top)}
   .tabs{top:var(--management-safe-top)}
   .manage-return-bar:not([hidden])~.tabs{top:calc(56px + var(--management-safe-top))}
+}
+
+/* Mobile navigation: a compact current-page header and shortcuts, with one
+   scrollable, grouped directory. The original buttons/permissions stay intact. */
+.management-nav-heading{display:contents}
+.management-nav-current{display:none}
+@media(max-width:700px){
+  #management-shell .tabs[data-mobile-nav="true"]{display:flex;flex-direction:column!important;flex-wrap:nowrap!important;align-items:stretch;gap:0;padding:0!important;max-height:55vh;max-height:min(55dvh,calc(100dvh - 120px));overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;border-radius:14px;scroll-snap-type:none}
+  #management-shell .tabs[data-mobile-nav="true"] .management-nav-heading{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:4;flex:0 0 auto;gap:12px;padding:8px 11px;background:var(--panel);border-bottom:1px solid var(--stroke)}
+  .tabs[data-mobile-nav="true"] .management-nav-current{display:flex;flex-direction:column;gap:1px;min-width:0;color:var(--ink);line-height:1.3}
+  .tabs[data-mobile-nav="true"] .management-nav-current small{font-size:10px;color:var(--muted);font-weight:650;letter-spacing:.08em}
+  .tabs[data-mobile-nav="true"] .management-nav-current strong{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #management-shell .tabs[data-mobile-nav="true"] #management-nav-toggle{position:static;flex:0 0 auto;min-height:40px;padding:6px 12px;border:1px solid var(--stroke);background:var(--ui-surface);color:var(--ink);border-radius:9px;font-weight:650;white-space:nowrap}
+  #management-shell .tabs[data-mobile-nav="true"][data-compact="false"]>.tab-cluster{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:0 0 auto;position:static;gap:5px;width:auto!important;margin:0 10px;padding:9px 0 11px;white-space:normal;border:0;border-bottom:1px solid var(--stroke);box-sizing:border-box}
+  #management-shell .tabs[data-mobile-nav="true"][data-compact="false"]>.tab-cluster:last-child{border-bottom:0}
+  #management-shell .tabs[data-mobile-nav="true"]>.tab-primary::before{content:none;display:none}
+  #management-shell .tabs[data-mobile-nav="true"][data-compact="false"] .tab-cluster-label{grid-column:1/-1;display:block;width:auto!important;padding:0 2px 3px;font-size:11px;font-weight:700;color:var(--muted)}
+  #management-shell .tabs[data-mobile-nav="true"][data-compact="false"] .tab-cluster button:not(.favorite-remove){width:100%;min-width:0;min-height:40px;margin:0;padding:7px 8px;white-space:normal;overflow-wrap:anywhere;text-align:left;line-height:1.4;font-size:12px;border:1px solid var(--stroke);border-radius:9px;background:var(--ui-surface)}
+  #management-shell .tabs[data-mobile-nav="true"][data-compact] .tab-cluster button[aria-selected="true"],#management-shell .tabs[data-mobile-nav="true"][data-compact] .tab-cluster button[aria-current="page"]{background:var(--action);border-color:var(--action);color:var(--panel);font-weight:700}
+  #management-shell .tabs[data-mobile-nav="true"][data-compact="false"] .favorite-shortcut{min-width:0;width:100%;margin:0}
+  #management-shell .tabs[data-mobile-nav="true"][data-compact="true"]{max-height:none;overflow:hidden}
+  #management-shell .tabs[data-mobile-nav="true"][data-compact="true"]>.tab-primary{display:flex;flex:0 0 auto!important;flex-wrap:nowrap!important;width:100%!important;gap:5px;padding:5px 9px!important;margin:0;box-sizing:border-box;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;align-items:center}
+  #management-shell .tabs[data-mobile-nav="true"][data-compact="true"] .tab-cluster-label,#management-shell .tabs[data-mobile-nav="true"][data-compact="true"] #management-nav-customize{display:none!important}
+  #management-shell .tabs[data-mobile-nav="true"][data-compact="true"]>.tab-primary button{font-size:12px;min-height:40px;padding:6px 10px;border:1px solid var(--stroke);border-radius:8px}
+  #management-shell .tabs[data-mobile-nav="true"][data-favorite-edit="true"] .tab-primary{outline-offset:-2px}
+  #management-shell .tabs[data-mobile-nav="true"] button:focus-visible{outline:2px solid var(--action);outline-offset:-2px}
 }
 </style>

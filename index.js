@@ -14227,7 +14227,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       if(req.method!=='POST'||!operationAllowed)return sendJson(res,403,{ok:false,error:'实时消息登录仅允许本机主人操作'})
       try{
         if(path==='/api/bili-duty/account/browser-login/install-browser'){const body=await readBody(req);const result=runReceiverBrowserInstall({repairSystemDependencies:body?.repairSystemDependencies===true,recheckExisting:body?.recheckExisting===true});return sendJson(res,result.ok?200:409,result)}
-        if(path==='/api/bili-duty/account/browser-login/start-qr')return sendJson(res,200,await browserLoginManagement.restartQr())
+        if(path==='/api/bili-duty/account/browser-login/start-qr')return sendJson(res,200,{...await browserLoginManagement.restartQr({waitForExit:false}),browserRuntime:receiverBrowserStatus(),operationAllowed})
         if(path==='/api/bili-duty/account/browser-login/start')return sendJson(res,200,browserLoginManagement.login())
         if(path==='/api/bili-duty/account/browser-login/verify')return sendJson(res,200,await browserLoginManagement.verify())
         if(path==='/api/bili-duty/account/browser-login/start-receive')return sendJson(res,200,browserLoginManagement.startReceive())

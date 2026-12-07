@@ -48,6 +48,7 @@ test('clicking real Life tab runs the production switchTab path and reveals its 
   runInNewContext([
     "let active='persona',firstNavigation=false,favoriteEditing=false",
     'const haltSandboxTimer=()=>{}',
+    'const clearEpisodeReport=()=>{}',
     'const loadRuntimeControls=()=>{loads.push("runtime-controls");return Promise.resolve()}',
     'const syncSharedLifeBanner=()=>{liveUpdates.push("banner")}',
     'const reconcileVisibleLife=()=>{liveUpdates.push("live-sync");return Promise.resolve()}',

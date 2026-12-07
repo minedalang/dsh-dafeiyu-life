@@ -59,7 +59,7 @@ test('normal resource queue deferral is not a platform refusal or a request atte
 })
 
 
-test('admitted browser responses and original HTTP scheduler share the real budget and retain lane-specific discovery',async t=>{
+for(const automaticLoginReceive of [false,true])test(`admitted browser responses and original HTTP scheduler share the real budget and retain lane-specific discovery (production=${automaticLoginReceive})`,async t=>{
  const dir=mkdtempSync(join(tmpdir(),'browser-shared-scheduler-')),scope={tag:'0123456789abcdef',generation:1}
  let clock=1800000000000;const now=()=>clock,minute=60000,bodies=new Map(),calls=[],failures=[],original={dm:0,social:0},details=[]
  const budget=createBiliReadBudget({dataDir:dir,now,logger:{warn(){}}})
@@ -70,7 +70,7 @@ test('admitted browser responses and original HTTP scheduler share the real budg
  const profileRoot=join(dir,'profiles'),profile=join(profileRoot,'fixture','12345')
  mkdirSync(profile,{recursive:true});writeFileSync(join(profile,'.dafeiyu-receive-profile'),'fixture')
  let gate,receiver,exitBrowser,starts=0
- const manager=createBrowserLoginManagement({profileRoot,receiveIntentFile:join(dir,'receive-intent.json'),getAccount:()=>({characterId:'fixture',activeUid:'12345',generation:scope.generation}),getAccountTag:()=>scope.tag,canStart:()=>!budget.status().blocked,readBudget:budget,now,resolveBrowser:()=>'/fixture/chromium',runBrowser:async options=>{
+ const manager=createBrowserLoginManagement({profileRoot,automaticLoginReceive,receiveIntentFile:join(dir,'receive-intent.json'),getAccount:()=>({characterId:'fixture',activeUid:'12345',generation:scope.generation}),getAccountTag:()=>scope.tag,canStart:()=>!budget.status().blocked,readBudget:budget,now,resolveBrowser:()=>'/fixture/chromium',runBrowser:async options=>{
   starts++;gate=createBrowserReadAdmission({readBudget:options.readBudget,isCurrent:options.isReadCurrent,call,onFailure:reason=>failures.push(reason)})
   receiver=createManagedReceiver({expectedUid:options.expectedUid,observeOfficialNotifications:options.observeOfficialNotifications,call:(method,params)=>method==='Network.getResponseBody'?gate.readBody(params.requestId):call(method,params),emit:()=>{},stop:reason=>failures.push(reason),onReceiveState:options.onReceiveState,now})
   await receiver.enableOfficialObserver()
@@ -100,10 +100,10 @@ test('admitted browser responses and original HTTP scheduler share the real budg
   clock+=5*minute;assert.equal(await request('dm1',dm,dmBody(1)),true)
   clock+=5*minute;assert.equal(await request('dm2',dm,dmBody(0)),true)
   assert.deepEqual(manager.receiveSource(scope).hints,{dm:true});assert.equal(manager.receiveSource(scope).social.snapshot,null)
-  await scheduler.tick();assert.deepEqual(original,{dm:0,social:1});assert.deepEqual(details,['dm','social','dm']);assert.equal(manager.receiveSource(scope).hints,null)
-  // The social catch-up was not postponed by DM-only responses. The DM
-  // HTTP catch-up still waits for its own already-approved read floor.
-  assert.deepEqual(scheduler.status().notificationCatchUp,{dm:true,social:false})
+  await scheduler.tick();assert.deepEqual(original,{dm:0,social:automaticLoginReceive?0:1});assert.deepEqual(details,['dm','social','dm']);assert.equal(manager.receiveSource(scope).hints,null)
+  // Production commits the same-connection browser baselines instead of
+  // scheduling duplicate HTTP. The legacy transport retains old catch-up.
+  assert.deepEqual(scheduler.status().notificationCatchUp,{dm:!automaticLoginReceive,social:false})
   assert.equal(gate.status().admitted,4);assert.equal(gate.status().deferred,1);assert.equal(gate.status().inFlight,0)
   assert.equal(calls.filter(([method,id])=>method==='Network.getResponseBody'&&id==='dm1').length,1);assert.deepEqual(failures,[])
   // Recovery must reuse the SAME durable read budget and require new identity
@@ -123,11 +123,16 @@ test('admitted browser responses and original HTTP scheduler share the real budg
   // browser counter responses satisfy the event without extra HTTP polling.
   clock+=5*minute;await scheduler.tick();clock+=15001;await scheduler.tick()
   assert.deepEqual(scheduler.status().notificationCatchUp,{dm:false,social:false})
+  if(automaticLoginReceive)assert.deepEqual(original,{dm:0,social:0},'first/reconnect browser counters never repeated as plugin HTTP')
   assert.equal(manager.status().receive.officialObserverAttached,true)
   emitter.emit('data',{payload:{commandMsgs:[{updateTotalUnreadCommand:{}}],instantMsg:{content:'DO_NOT_LOG'}}})
   assert.deepEqual(manager.receiveSource(scope).refresh,{dm:1,social:1})
-  const originalBefore={...original};await scheduler.tick();assert.deepEqual(original,originalBefore)
-  clock+=5*minute;assert.equal(await request('event-dm',dm,dmBody(0)),true);assert.equal(await request('event-social',social,socialBody),true)
+  const originalBefore={...original};
+  // At this time production's floor is open (no redundant catch-up was
+  // dispatched). A genuinely missing refresh may legitimately use HTTP;
+  // exercise the browser winning the race before the scheduler tick.
+  if(!automaticLoginReceive){await scheduler.tick();assert.deepEqual(original,originalBefore);clock+=5*minute}
+  assert.equal(await request('event-dm',dm,dmBody(0)),true);assert.equal(await request('event-social',social,socialBody),true)
   assert.equal(manager.receiveSource(scope).refresh,undefined);await scheduler.tick();clock+=5*minute;await scheduler.tick()
   assert.deepEqual(original,originalBefore);assert.equal(manager.status().receive.officialUnreadRevision,1);assert.deepEqual(failures,[])
  }finally{await scheduler.closeAndWait();await manager.shutdown();rmSync(dir,{recursive:true,force:true})}
