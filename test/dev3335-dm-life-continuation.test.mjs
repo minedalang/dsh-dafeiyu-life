@@ -55,3 +55,27 @@ test('metadata ledger stores no private content and holds a crashed model lease 
  const raw=await readFile(join(d,'dm-life-inbox.json'),'utf8');assert.equal(raw.includes('THIS_IS_PRIVATE'),false);
  assert.deepEqual(Object.keys(JSON.parse(raw).rows[0]).sort(),['at','attempts','id','retryAt','sourceAt','status','uid']);
 });
+
+
+test('durably settled messages clear leftover continuation metadata even if present in the current scan',async()=>{
+ const m=await make();m.setIncoming([incoming('settled')]);await m.agent().poll();
+ // Simulate interruption between durable ordinary state and continuation cleanup.
+ createDmLifeInbox({dataDir:m.dataDir,now:()=>1_800_000_000_000}).observe([{uid:'200',id:'200:settled',time:1_800_000_000_000}]);
+ let detailReads=0,gateChecks=0;
+ m.args.fetchContactSnapshot=async()=>{detailReads++;return []};
+ m.args.getRecoveryReadGate=()=>{gateChecks++;return {allowed:false}};
+ await m.agent().poll();
+ assert.equal(m.status().pending,0,'already settled local metadata must be reconciled before checking current raw rows');
+ assert.equal(detailReads,0);assert.equal(gateChecks,0);assert.deepEqual(m.counts(),{sent:0,generations:0});
+});
+
+test('a closed recovery read gate cannot block cleanup of already settled continuation metadata',async()=>{
+ const m=await make();m.setIncoming([incoming('settled')]);await m.agent().poll();m.setIncoming([]);
+ createDmLifeInbox({dataDir:m.dataDir,now:()=>1_800_000_000_000}).observe([{uid:'200',id:'200:settled',time:1_800_000_000_000}]);
+ let detailReads=0,gateChecks=0;
+ m.args.fetchContactSnapshot=async()=>{detailReads++;return []};
+ m.args.getRecoveryReadGate=()=>{gateChecks++;return {allowed:false}};
+ await m.agent().poll();
+ assert.equal(m.status().pending,0);assert.equal(detailReads,0);assert.equal(gateChecks,0);
+ assert.deepEqual(m.counts(),{sent:0,generations:0});
+});

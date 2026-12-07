@@ -72,5 +72,5 @@ test('a busy Life admission blocks only redundant delayed-message rereads, not n
  assert.match(segment,/lifeWillingness\?\.inspectSocialReadiness\(\{kind:'dm_reply'\}\)/)
  assert.match(segment,/network\.allowed===true&&life\?\.ok===true/)
  assert.doesNotMatch(segment,/life\.notBefore/)
- assert.match(sourceText,/const sessions = fastUid\?\[\]:await dmList\(cred,\{readBudget:biliReadBudget,isCurrent:captureDmReadCurrent\(cred\)\}\)/)
+ assert.match(sourceText,/const sessions = fastUid\?\[\]:await dmList\(cred,\{readBudget:biliReadBudget,isCurrent:captureDmReadCurrent\(cred,\{notification:true\}\)\}\)/)
 })

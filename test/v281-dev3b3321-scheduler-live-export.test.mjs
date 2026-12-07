@@ -106,11 +106,11 @@ test('runtime scheduler endpoint reports the actual timer without ensureStarted 
   await handler(req,{writeHead(c){code=c},end(s){output=JSON.parse(s)}})
   return {code,output}
  }
- const requestRaw=async path=>{
-  const req=Readable.from([]);req.method='POST';req.url='/api/bili-duty/'+path
-  req.headers={host:'127.0.0.1:8761',origin:'http://127.0.0.1:8761','content-type':'application/json','x-dafeiyu-management-intent':'1'}
+ const requestRaw=async (path,{method='POST',origin='http://127.0.0.1:8761',peer,body}={})=>{
+  const req=Readable.from(body===undefined?[]:[Buffer.from(JSON.stringify(body))]);req.method=method;req.url='/api/bili-duty/'+path
+  req.headers={host:'127.0.0.1:8761',origin,'content-type':'application/json',...(method==='POST'?{'x-dafeiyu-management-intent':'1'}:{})}
   let code,headers={},output=Buffer.alloc(0)
-  await handler(req,{writeHead(c,h={}){code=c;headers=h},end(s){output=Buffer.isBuffer(s)?s:Buffer.from(s||'')}})
+  await handler(req,{writeHead(c,h={}){code=c;headers=h},end(s){output=Buffer.isBuffer(s)?s:Buffer.from(s||'')}},peer)
   return {code,headers,output}
  }
  const first=await request('life-agent/scheduler-snapshot')
@@ -129,10 +129,24 @@ test('runtime scheduler endpoint reports the actual timer without ensureStarted 
  assert.equal(simple.code,200);assert.match(simple.headers['Content-Type']||simple.headers['content-type'],/application\/zip/)
  assert.equal(simple.output.readUInt32LE(0),0x04034b50)
  assert.match([...unzipEntries(simple.output).values()].map(x=>x.toString()).join('\n'),/API_RAW_DUTY_LOG/)
+ const prepared=await requestRaw('runtime-logs-export?delivery=link');assert.equal(prepared.code,200)
+ const download=prepared.headers['X-Dafeiyu-Report-Download'];assert.match(download,/^\/api\/bili-duty\/runtime-report-download\?ticket=/)
+ const local=download.slice('/api/bili-duty/'.length)
+ const attachment=await requestRaw(local,{method:'GET',origin:''});assert.equal(attachment.code,200);assert.equal(attachment.headers['Cache-Control'],'no-store');assert.deepEqual(attachment.output,prepared.output)
+ assert.equal((await requestRaw(local,{method:'GET',origin:'https://evil.example'})).code,403)
+ assert.equal((await requestRaw(local,{method:'GET',peer:{principal:{kind:'guest'}}})).code,403)
+ assert.equal((await requestRaw('runtime-report-download?ticket=invalid',{method:'GET'})).code,404)
+ assert.equal((await requestRaw('runtime-logs-export')).code,200)
+ assert.equal((await requestRaw(local,{method:'GET'})).code,410)
+
  assert.equal((await request('runtime-diagnostics-export',{method:'POST',body:{confirmation:'EXPORT_PRIVATE_DIAGNOSTICS'},origin:'https://example.invalid'})).code,403)
  assert.equal((await request('runtime-diagnostics-export',{method:'POST',body:{confirmation:'EXPORT_PRIVATE_MEMORY_DIAGNOSTICS'},origin:'https://example.invalid'})).code,403)
  assert.equal((await request('runtime-diagnostics-export',{method:'POST',body:{confirmation:'not-confirmed'}})).code,400)
  if(process.platform!=='win32')assert.equal((await request('runtime-diagnostics-export',{method:'POST',body:{confirmation:'EXPORT_PRIVATE_DIAGNOSTICS'}})).code,503)
+ if(process.platform==='linux'){
+  const portable=await requestRaw('runtime-diagnostics-export?delivery=link',{body:{confirmation:'EXPORT_BUSINESS_LOGS'}});assert.equal(portable.code,200,portable.output.toString().slice(0,200));
+  const path=portable.headers['X-Dafeiyu-Report-Download'].slice('/api/bili-duty/'.length);const file=await requestRaw(path,{method:'GET',origin:''});assert.deepEqual(file.output,portable.output);assert.match(file.headers['Content-Disposition'],/portable-diagnostics/);
+ }
 
  const p=readFileSync(join(root,'index.js'),'utf8')
  const body=p.slice(p.indexOf("if(req.method==='GET'&&path==='/api/bili-duty/life-agent/scheduler-snapshot')"),
