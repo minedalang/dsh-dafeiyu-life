@@ -161,3 +161,18 @@ Go 开发者更新：在 App 连接**本机引擎**的内置终端执行 `dsh pl
 维护者实机日志确认 Linux ARM64 的系统运行库补装成功，Playwright 自带驱动退出 127 后经宿主 Node 驱动通过，Chromium 已进入实际启动但报 `Running as root without --no-sandbox is not supported`。这里的 root 指 Chromium 在 Go Linux 运行环境中看到的身份，不是手机已取得 Android root 的证明。安装主依赖时，原本机 owner/同源主动确认入口现在同时调用原 Playwright 安装器，在 Go ARM64 当前 UID=0 环境补装系统库、下载或复用 Chromium，再按下述实际运行环境策略进行启动验证；桌面、非该环境、后台和模型工具不自动补装系统库。不额外提权。失败仅影响实时接收，不撤销主依赖。
 
 维护者明确批准 Go 本机 Chromium 专用兼容模式：仅进程环境具有 DSH_GO_RUNTIME_ROOT、Linux ARM64 且 UID=0 时，Playwright 启动验证使用 chromium_sandbox=False，专用扫码、身份验证和实际 CDP 接收使用 --no-sandbox；其他宿主保持原沙箱。此模式降低网页进程隔离，不表示 Android 已 root。仍使用专用 Profile、CDP pipe、原账号及读取预算。升级时如已有管理浏览器缓存，自动本地验证旧缓存，不重新 pip、apt 或下载；通过才发布与当前模式匹配的验证标记，并允许原维护节拍接续已保存会话。首次使用仍须正常安装主依赖及扫码。驱动、下载、启动、连接与身份/收帧分别呈现；失败继续 HTTP。Go 真机 WebSocket、锁屏与后台保活尚待验证。
+
+### dev.13 Go 本地模型与 NEXT 根登录兼容
+
+本地语义回忆使用 Qwen3-Embedding 0.6B Q8_0，视觉使用 Qwen3.5 2B 或 4B GGUF 及对应视觉投影。Go Linux ARM64 沿用固定 llama.cpp CPU/Vulkan 运行时；实际 GPU 支持取决于宿主驱动，不能由手机 GPU 型号推定。保留现行自动后端选择及仅 CPU 配置。语义启动状态分别显示权重校验、加载、健康探测、自检、实际后端及失败原因；超时或退出不等于确证内存不足，状态读取失败不重新启动推理进程。此批不改变上下文、线程或资源预算。手机端真实推理、视觉峰值内存及温控尚待验收。
+
+NEXT 明确打开管理中心时，已验证的官方根登录地址和干净引导地址优先使用同一系统浏览器启动器，后者失败可使用原客户端引导，不重复提交根登录。保留现行权限、Profile 开关、同源与真实管理页确认。HTTP 401 表明浏览器尚未取得管理权限；探测 POST 204 只确认收到状态，不证明根网址实际导航或 Cookie 交换。诊断不保存、返回或要求提供 Token/Cookie 值。
+
+### dev.13 NEXT 手动根登录 HAR 核验
+
+维护者的手动登录 HAR 共 59 个请求：带 token 的根请求 303，Location 为 `./`，随后根页面 200，已载入的 `tapIndex` 单页交接脚本与本地生产脚本完全一致。HAR 未含 Cookie/Set-Cookie 或管理页请求，不能推断自动启动器实际打开的地址或认证失败原因。支持原 index hook 的宿主优先仅启动一个官方根网址并携带不含凭据的导航片段，完成根重定向后在同一浏览器标签页核验真实 owner 管理 HTML；无 hook 时保留同启动器的干净引导回退。启动器退出成功不等于根导航；无回执与跳转后 401 分别提示。不读取 NEXT 私有 IPC、不修改权限、不注入 Cookie、不记录实际授权网址。真实 NEXT 自动根请求及认证仍待核验。
+
+
+### dev.13 NEXT 官方登录按钮不产生网页（实测续批）
+
+维护者确认此前自动授权及独立官方登录按钮均没有打开根登录网页；手动 Browser addresses 根交换仍可用。NEXT 优先尝试原已支持的官方客户端 loginUrl RPC，经当前 Profile 外部访问门禁、owner 原生会话及可信同源根地址校验后，由原客户端外链打开；不存在可用 RPC 时保留官方 Host Provider 路线。明确拒绝及跨 authority 的返回不回退。支持 index hook 时单次根登录经导航片段交接，恢复按钮与主入口共用管理页确认和超时反馈。Windows Host 启动器以固定 UTF-16LE EncodedCommand 执行附着进程，凭据只走标准输入，以显式 ShellExecute 提交标记及成功退出共同判定提交；空回执不是成功。提交不等于网页导航或 Cookie 已建立。保持 Profile 开关、owner/同源、浏览器认证及真实管理 HTML 检查；不读取 NEXT 私有 IPC、不新增凭据返回 API、不保存凭据或注入 Cookie。Windows/NEXT 实际根导航及认证仍待实机验收。

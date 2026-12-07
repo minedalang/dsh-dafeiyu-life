@@ -834,11 +834,11 @@ window.__ModuleLoader__.load({
           const login=new URL(raw)
           // Do not rewrite a credential for another authority, accept extra
           // query parameters, or forward it to a custom/plugin route.
-          if(login.origin!==origin||login.pathname!=='/'||login.username||login.password||login.hash||login.searchParams.getAll('token').length!==1||!login.searchParams.get('token')||Array.from(login.searchParams.keys()).length!==1)return 'unavailable'
+          if(login.origin!==origin||login.pathname!=='/'||login.username||login.password||login.hash||login.searchParams.getAll('token').length!==1||!login.searchParams.get('token')||Array.from(login.searchParams.keys()).length!==1)return 'invalid'
           if(fragment)login.hash=fragment // presentation only, not a new token endpoint
           openExternalManagementLink(login.href)
           return 'opened'
-        }catch(e) {return e?.code==='host-pairing-unavailable'?'unsupported':'unavailable'} // never surface a credential-bearing exception
+        }catch(e) {return e?.code==='host-pairing-unavailable'?'unsupported':e?.code==='host-login-denied'?'denied':'unavailable'} // never surface a credential-bearing exception
       }
       const waitForBrowserProbe = async (probeId, signal) => {
         // Poll only the owner-side status of this explicit launch, never the
@@ -862,6 +862,7 @@ window.__ModuleLoader__.load({
         if(manageOpenAbort.current)return
         const controller=new AbortController();manageOpenAbort.current=controller;setManageOpening(true)
         let timeout=setTimeout(()=>controller.abort(),12000)
+        let launchEvidence=''
         setManageError('');setPairResult('');setManageNotice('')
         try {
           const safeTab = ['firststart', 'models', 'home', 'life', 'life-agent'].includes(tab) ? tab : ''
@@ -915,15 +916,26 @@ window.__ModuleLoader__.load({
               if(safeAnchor)fragment.set('anchor',safeAnchor)
               return fragment.toString()
             }
-            let direct=false
+            let direct=false,rootGuideSubmitted=false
             let loginFailure=''
             const hostLogin=async({plainRoot=false}={})=>{
-              // Some NEXT hosts expose the official client RPC but not the
-              // server-side authenticatedUrl. Use the same validated root exchange.
-              if(result.hostLoginAvailable===false){const outcome=await tryOfficialBrowserLogin(external.origin,controller.signal,!plainRoot&&result.singleTab===true&&probeId?handoffFragment():undefined);if(outcome!=='opened')loginFailure=outcome==='unsupported'?'宿主未提供官方登录 RPC':'官方登录 RPC 或根网址验证失败';return outcome}
-              const opened=await jpost('/open',{what:'manage',external:true,hostLogin:true,tab:safeTab,anchor:safeAnchor,probeId,...(plainRoot?{plainRoot:true}:{})},controller.signal)
-              if(opened?.ok===true&&opened.submitted===true)return 'opened'
-              loginFailure=({'official-login-unavailable':'宿主未提供官方根登录接口','browser-access-blocked':'Profile 浏览器访问被拒绝','browser-access-unconfirmed':'无法确认 Profile 浏览器访问权限','official-login-request-failed':'宿主生成官方登录网址失败','official-login-invalid-url':'宿主返回的根登录网址与当前 Profile 不匹配','official-entry-unavailable':'新 Token Provider 未提供官方登录地址','official-entry-request-failed':'新 Token Provider 登录入口收集失败','official-entry-invalid-url':'新 Token Provider 没有唯一可信的本机根登录地址','browser-launch-failed':'系统浏览器启动失败','browser-launch-timeout':'系统浏览器启动超时'})[opened?.reason]||'宿主官方登录未能启动'
+              // NEXT's own renderer can dispatch external links, unlike a Host
+              // child process that may not be in the interactive Windows session.
+              // Use only the existing owner-authorized official RPC, and only
+              // after the Profile gate. No credential-bearing plugin response.
+              if(authMode==='desktop-settings'||result.hostLoginAvailable===false){
+                if(authMode==='desktop-settings'&&!['reachable','needs-login'].includes(result.browserAccess)){loginFailure='无法确认 Profile 浏览器访问权限';return 'unavailable'}
+                const outcome=await tryOfficialBrowserLogin(external.origin,controller.signal,!plainRoot&&result.singleTab===true&&probeId?handoffFragment():undefined)
+                controller.signal.throwIfAborted()
+                if(outcome==='opened'){launchEvidence='官方客户端根登录已提交，尚未确认浏览器访问';return outcome}
+                if(outcome==='denied'||outcome==='invalid'||result.hostLoginAvailable===false){loginFailure=outcome==='denied'?'官方客户端登录请求被拒绝':outcome==='invalid'?'官方客户端根登录网址与当前 Profile 不匹配':outcome==='unsupported'?'宿主未提供官方登录 RPC':'官方登录 RPC 未能提供可用入口';return 'unavailable'}
+                // No usable client RPC; the public Host provider remains the
+                // compatibility route. Never launch twice after client dispatch.
+              }
+              const openGuide=plainRoot&&authMode==='desktop-settings'&&!!probeId
+              const opened=await jpost('/open',{what:'manage',external:true,hostLogin:true,tab:safeTab,anchor:safeAnchor,probeId,...(plainRoot?{plainRoot:true}:{}),...(openGuide?{openGuide:true}:{})},controller.signal)
+              if(opened?.ok===true&&opened.submitted===true){rootGuideSubmitted=openGuide&&opened.guideSubmitted===true;launchEvidence='宿主系统浏览器启动已提交，尚未确认根网址访问';return 'opened'}
+              loginFailure=({'official-login-unavailable':'宿主未提供官方根登录接口','browser-access-blocked':'Profile 浏览器访问被拒绝','browser-access-unconfirmed':'无法确认 Profile 浏览器访问权限','official-login-request-failed':'宿主生成官方登录网址失败','official-login-invalid-url':'宿主返回的根登录网址与当前 Profile 不匹配','official-entry-unavailable':'新 Token Provider 未提供官方登录地址','official-entry-request-failed':'新 Token Provider 登录入口收集失败','official-entry-invalid-url':'新 Token Provider 没有唯一可信的本机根登录地址','browser-launch-failed':'系统浏览器启动失败','browser-launch-unconfirmed':'Windows 启动器未返回 ShellExecute 提交回执','browser-launch-timeout':'系统浏览器启动超时'})[opened?.reason]||'宿主官方登录未能启动'
               return 'unavailable'
             }
             if(result.browserAccess==='blocked'&&authMode==='desktop-settings'){
@@ -939,17 +951,20 @@ window.__ModuleLoader__.load({
             // Some official Host versions require the root token exchange even to load the
             // anonymous guide. In that case there is no script to report 401.
             // Start the existing official login once, then wait for real owner HTML.
-            const plainRoot=(result.rootLoginFirst===true||authMode==='desktop-settings')&&['reachable','needs-login'].includes(result.browserAccess)
-            const rootFirst=plainRoot||(['desktop-settings','host-launch'].includes(authMode)&&result.browserAccess==='needs-login')
+            const preferRoot=(result.rootLoginFirst===true||authMode==='desktop-settings')&&['reachable','needs-login'].includes(result.browserAccess)
+            // When the official index hook is installed, navigate only the
+            // browser tab that actually visits the Host root. The 303 redirect
+            // retains the presentation-only fragment; the guide in that tab
+            // still checks real owner HTML. Without the hook keep the existing
+            // separate clean guide as a compatibility fallback.
+            const plainRoot=preferRoot&&!(result.singleTab===true&&probeId)
+            const rootFirst=preferRoot||(['desktop-settings','host-launch'].includes(authMode)&&result.browserAccess==='needs-login')
             if(rootFirst){
-              // Open the exact current Browser addresses root first on NEXT.
-              // Do not rely on the anonymous guide to trigger login or on a
-              // fragment surviving the Host's root exchange.
               const opened=await hostLogin({plainRoot})
               controller.signal.throwIfAborted()
               if(opened!=='opened'){setManageError((loginFailure||'宿主官方浏览器登录未能启动')+'；请检查当前 Profile 的浏览器访问开关，或从宿主已登录网页版进入。');setBrowserAuthExpanded(true);setManageNotice(authMode==='desktop-settings'?nextSettingsNotice:'宿主官方浏览器登录未能启动，请检查系统默认浏览器及 DSH 登录。');return}
-              direct=!plainRoot&&result.singleTab===true&&!!probeId
-              setManageNotice('已请求宿主打开官方登录链接，正在等待浏览器完成登录…')
+              direct=rootGuideSubmitted||(!plainRoot&&result.singleTab===true&&!!probeId)
+              setManageNotice((launchEvidence||'已请求宿主打开官方登录链接')+'，正在等待实际管理页面回执…')
               if(!probeId){setBrowserAuthExpanded(true);return}
               // No index hook: retain a clean browser guide as the fallback.
               // It uses its own cookie and never receives the root token.
@@ -958,11 +973,14 @@ window.__ModuleLoader__.load({
               openExternalManagementLink(external.href)
               setManageNotice('正在检查浏览器访问权限…')
             }
+            let browserReportedNeedsLogin=false
             if(probeId){
               clearTimeout(timeout);timeout=setTimeout(()=>controller.abort(),60000)
               let state='unavailable'
               try{state=await waitForBrowserProbe(probeId,controller.signal)}catch{/* clean browser guide remains available */}
               controller.signal.throwIfAborted()
+              browserReportedNeedsLogin=state==='needs-login'
+              if(browserReportedNeedsLogin&&rootFirst&&direct&&!plainRoot)launchEvidence='根登录后管理页返回 HTTP 401，尚未确认认证'
               if(state==='needs-login'&&rootFirst){
                 // The root exchange is already submitted; never issue a second token.
                 try{state=await waitForBrowserProbe(probeId,controller.signal)}catch{state='unavailable'}
@@ -994,10 +1012,11 @@ window.__ModuleLoader__.load({
               }
             }
             controller.signal.throwIfAborted()
-            setManageError((loginFailure?loginFailure+'；':'')+'打开管理中心未获浏览器确认（授权未完成或访问被拒绝）。请检查当前 Profile 的浏览器访问开关及官方登录状态。');setBrowserAuthExpanded(true);setManageNotice(authMode==='desktop-settings'?nextSettingsNotice:authMode==='host-launch'?'尚未确认浏览器登录，请使用宿主官方登录并重试。':'浏览器访问尚未确认；如宿主提供配对，请按下方指引操作。')
+            const rootEvidence=rootFirst&&direct&&!plainRoot?(browserReportedNeedsLogin?'根登录跳转后的管理页仍返回 HTTP 401；':'未收到根登录后管理页的回执，启动器成功不代表根网址已访问；'):''
+            setManageError((loginFailure?loginFailure+'；':'')+(launchEvidence?launchEvidence+'；':'')+rootEvidence+'打开管理中心未获浏览器确认（授权未完成或访问被拒绝）。请检查当前 Profile 的浏览器访问开关及官方登录状态。');setBrowserAuthExpanded(true);setManageNotice(authMode==='desktop-settings'?nextSettingsNotice:authMode==='host-launch'?'尚未确认浏览器登录，请使用宿主官方登录并重试。':'浏览器访问尚未确认；如宿主提供配对，请按下方指引操作。')
           }else window.location.assign(insideTarget)
         } catch (e) {
-          const message = '打开管理中心失败：' + (controller.signal.aborted?'请求已取消或超时':String(e?.message || e)) +
+          const message = '打开管理中心失败：' + (controller.signal.aborted?'请求已取消或超时'+(launchEvidence?'（'+launchEvidence+'；未收到有效管理页面回执）':''):String(e?.message || e)) +
             '。请在当前 DSH 内重新登录或重启；手机请检查配对，不要直接将电脑本机 DSH 端口暴露到公网。'
           setManageError(message);setBrowserAuthExpanded(true);say(message, 'warn')
         } finally {clearTimeout(timeout);manageOpenAbort.current=null;setManageOpening(false)}
@@ -1007,6 +1026,7 @@ window.__ModuleLoader__.load({
       // First-time authorization can start directly at the official Host root.
       // Derive it only from the authenticated, validated local /open response.
       const onOpenBrowserLogin = async () => {
+        if(manageOpenAbort.current)return
         setManageError('')
         try {
           if(window.location?.protocol!=='dsh-app:'||window.location?.host!=='app')throw Error('请在本机 DSH 原生设置中打开登录页')
@@ -1014,16 +1034,10 @@ window.__ModuleLoader__.load({
           const external=new URL(result.url)
           if(result.ok!==true||result.openIn!=='external-browser'||result.path!=='/api/bili-duty/manage'||!['http:','https:'].includes(external.protocol)||!['127.0.0.1','localhost','[::1]'].includes(external.hostname)||external.username||external.password||external.pathname!=='/api/bili-duty/browser'||external.search||external.hash)throw Error('未取得可信本机浏览器入口')
           setBrowserAuthMode(result.authMode||'pairing-or-direct')
-          if(['host-launch','desktop-settings'].includes(result.authMode)&&result.hostLoginAvailable!==false){
+          if(result.authMode==='desktop-settings'){await onOpenManage();return}
+          if(result.authMode==='host-launch'&&result.hostLoginAvailable!==false){
             const opened=await jpost('/open',{what:'manage',external:true,hostLogin:true})
             if(opened?.ok!==true||opened.submitted!==true)throw Error(result.authMode==='desktop-settings'?'宿主官方浏览器登录未能启动，请检查 DSH NEXT 桌面设置中的浏览器访问是否开启':'宿主官方浏览器登录未能启动')
-            setManageNotice('已请求宿主打开官方登录链接，登录后请重新打开管理中心。');return
-          }
-          if(result.authMode==='desktop-settings'&&result.hostLoginAvailable===false){
-            const checked=await jpost('/open',{what:'manage',external:true,browserProbe:true})
-            if(checked?.ok!==true||!['reachable','needs-login'].includes(checked.browserAccess)||checked.url!==result.url)throw Error('无法确认当前 Profile 的浏览器访问权限，请检查 NEXT 桌面设置')
-            const outcome=await tryOfficialBrowserLogin(external.origin,AbortSignal.timeout(12000))
-            if(outcome!=='opened')throw Error('宿主未提供可用的官方浏览器登录接口')
             setManageNotice('已请求宿主打开官方登录链接，登录后请重新打开管理中心。');return
           }
           const login=new URL('/',external.origin)
@@ -1045,6 +1059,7 @@ window.__ModuleLoader__.load({
         const res=await fetch('/api/'+endpoint,{method:'POST',credentials:'same-origin',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',headers:{'content-type':'application/json'},body:JSON.stringify({type:'client-request',rpcId,method:endpoint,payload:{args}}),signal})
         signal.throwIfAborted()
         if(res.status===404)throw Object.assign(Error('当前宿主未提供浏览器配对接口'),{code:'host-pairing-unavailable'})
+        if(method==='loginUrl'&&(res.status===401||res.status===403))throw Object.assign(Error('宿主拒绝原生登录权限或来源'),{code:'host-login-denied'})
         if(!res.ok)throw Error(({401:'DSH 原生会话未认证',403:'宿主拒绝当前主人权限或请求来源',503:'宿主认证服务暂不可用'})[res.status]||'宿主配对接口 HTTP '+res.status)
         if(!/application\/json/i.test(res.headers.get('content-type')||''))throw Error('宿主未返回配对 RPC 响应')
         const reply=await res.json()
@@ -1052,6 +1067,7 @@ window.__ModuleLoader__.load({
         if(reply?.type!=='server-response'||reply.rpcId!==rpcId||typeof reply.result?.ok!=='boolean')throw Error('宿主配对响应格式不匹配')
         if(reply.result.ok!==true){
           const reason=reply.result.error?.code
+          if(method==='loginUrl'&&(reason==='remote-connection/owner-required'||reason==='remote-access/denied'))throw Object.assign(Error('宿主拒绝主人权限'),{code:'host-login-denied'})
           throw Error(reason==='remote-connection/owner-required'||reason==='remote-access/denied'?'宿主拒绝主人权限':typeof reason==='string'&&/^[a-z0-9/-]{1,80}$/.test(reason)?'宿主配对接口拒绝（'+reason+'）':'宿主配对接口拒绝')
         }
         return reply.result.value
