@@ -6,7 +6,7 @@ import {join} from 'node:path'
 import {spawnSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 import {runInNewContext} from 'node:vm'
-import {createEmergencyAnnouncements,ANNOUNCEMENT_SOURCE,serveEmergencyAnnouncements,ANNOUNCEMENT_PATH} from '../lib/emergency-announcements.mjs'
+import {createEmergencyAnnouncements,ANNOUNCEMENT_SOURCE,ANNOUNCEMENT_API,ANNOUNCEMENT_MIRROR,serveEmergencyAnnouncements,ANNOUNCEMENT_PATH} from '../lib/emergency-announcements.mjs'
 import {registerSharedInstanceBlocked} from '../lib/shared-instance.mjs'
 const now=Date.parse('2026-12-03T08:00:00Z')
 const notice=(overrides={})=>({id:'one',severity:'urgent',title:'升级说明',body:'请完全退出 DSH\n<img onerror=alert(1)>',...overrides})
@@ -17,7 +17,7 @@ const nextTick=()=>new Promise(resolve=>setImmediate(resolve))
 test('fixed public source, no personal request data, shared in-flight/cache and manual refresh; empty document retracts',async()=>{
  let calls=0,release,t=now
  const service=createEmergencyAnnouncements({version:'2.8.6-dev.7',now:()=>t,fetchImpl:(url,options)=>{
-  assert.equal(ANNOUNCEMENT_SOURCE,'https://raw.githubusercontent.com/minedalang/dsh-dafeiyu-life/announcements/emergency.json');assert.equal(url,ANNOUNCEMENT_SOURCE);assert.equal(options.method,'GET');assert.equal(options.redirect,'error');assert.equal(options.credentials,'omit');assert.equal(options.referrerPolicy,'no-referrer');assert.equal(options.headers,undefined);assert.equal(options.body,undefined)
+  assert.equal(ANNOUNCEMENT_SOURCE,'https://raw.githubusercontent.com/minedalang/dsh-dafeiyu-life/announcements/emergency.json');assert.equal(url,calls===1?ANNOUNCEMENT_SOURCE+'?refresh='+t:ANNOUNCEMENT_SOURCE);assert.equal(options.method,'GET');assert.equal(options.redirect,'error');assert.equal(options.credentials,'omit');assert.equal(options.referrerPolicy,'no-referrer');assert.equal(options.headers,undefined);assert.equal(options.body,undefined)
   calls++;return new Promise(resolve=>{release=resolve})
  }})
  assert.equal(calls,0,'construction must not contact GitHub')
@@ -100,7 +100,7 @@ test('six-second timeout aborts a stalled request and permits a later refresh',a
   if(reply)return Promise.resolve(json(doc(notice())))
   return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}))
  }})
- const waiting=service.read();await nextTick();t.mock.timers.tick(5999);assert.equal(signal.aborted,false);t.mock.timers.tick(1);assert.equal(signal.aborted,true);assert.equal((await waiting).state,'unknown')
+ const waiting=service.read();await nextTick();t.mock.timers.tick(5999);assert.equal(signal.aborted,false);t.mock.timers.tick(1);assert.equal(signal.aborted,true);await nextTick();assert.equal(signal.aborted,false);t.mock.timers.tick(6000);await nextTick();assert.equal(signal.aborted,false);t.mock.timers.tick(6000);assert.equal((await waiting).state,'unknown')
  reply=true;assert.equal((await service.read({refresh:true})).state,'fresh')
 })
 
@@ -127,7 +127,7 @@ test('permanent and temporary records coexist with independent version ranges; o
  assert.deepEqual((await stable.read()).notices.map(x=>x.id),['permanent','stable-only'])
  offline=true;t+=999;assert.equal((await service.read({refresh:true})).state,'stale')
  assert.deepEqual((await service.read()).notices.map(x=>x.id),['permanent','temporary'])
- t++;assert.deepEqual((await service.read()).notices.map(x=>x.id),['permanent']);assert.equal(calls,3)
+ t++;assert.deepEqual((await service.read()).notices.map(x=>x.id),['permanent']);assert.equal(calls,4)
  assert.equal((await service.read({refresh:true})).state,'stale');assert.deepEqual((await service.read()).notices.map(x=>x.id),['permanent'])
 })
 
@@ -202,4 +202,32 @@ test('no notice card still offers manual check after an empty response and invok
  const view=component();assert.equal(view.props['data-bd-announcement-check'],'');assert.equal(view.children[0].tag,'button')
  requests[0].resolve({ok:true,state:'fresh',notices:[]});await nextTick();assert.equal(typeof timer,'function')
  view.children[0].props.onClick();assert.equal(requests.length,2);assert.equal(requests[1].path,'/announcements?refresh=1');cleanup();assert.equal(requests[1].signal.aborted,true)
+})
+
+
+test('expired Raw deadline is checked against official API, manual refresh bypasses URL cache, and corrected deadline survives ordinary refresh',async()=>{
+ let t=Date.parse('2026-12-07T12:00:00+08:00'),apiOnline=false;const calls=[]
+ const old=notice({affectedVersions:{gte:'2.8.6-dev.1',lt:'2.8.6-dev.20'},publishedAt:'2026-12-03T17:22:18.161+08:00',expiresAt:'2026-12-04T17:22:18.161+08:00'})
+ const updated={...old,expiresAt:'2026-12-10T17:22:18.161+08:00'}
+ const service=createEmergencyAnnouncements({version:'2.8.6-dev.13',now:()=>t,fetchImpl:async(url,opts)=>{calls.push(url);assert.equal(opts.credentials,'omit');assert.equal(opts.redirect,'error');if(url===ANNOUNCEMENT_API){assert.equal(opts.headers.Accept,'application/vnd.github.raw+json');if(!apiOnline)throw Error('offline');return json(doc(updated))}return json(doc(old))}})
+ const initial=await service.read();assert.equal(initial.diagnostics.expired,1);assert.equal(initial.diagnostics.revalidationFailed,true)
+ apiOnline=true;const result=await service.read({refresh:true});assert.deepEqual(calls,[ANNOUNCEMENT_SOURCE,ANNOUNCEMENT_API,ANNOUNCEMENT_SOURCE+'?refresh='+t,ANNOUNCEMENT_API]);assert.equal(result.notices[0].expiresAt,updated.expiresAt);assert.equal(result.diagnostics.expired,0);assert.equal(result.diagnostics.source,'github-api');assert.equal(result.diagnostics.latestExpiry,Date.parse(updated.expiresAt))
+ t+=600000;apiOnline=false;const stale=await service.read();assert.equal(stale.state,'stale');assert.equal(stale.notices[0].expiresAt,updated.expiresAt);assert.equal(calls.at(-1),ANNOUNCEMENT_API);assert.equal(calls.length,5)
+ apiOnline=true;t+=600000;assert.equal((await service.read()).state,'fresh');assert.equal(calls.at(-1),ANNOUNCEMENT_API)
+})
+
+test('official alternate empty document withdraws; CDN is a labeled temporary-only fallback and cannot resurrect after authoritative read',async()=>{
+ const calls=[];let online=false,withdraw=false
+ const future=notice({id:'future',expiresAt:new Date(now+1000).toISOString()})
+ const old=notice({id:'past',expiresAt:new Date(now-1).toISOString()})
+ const service=createEmergencyAnnouncements({version:'2.8.6-dev.13',now:()=>now,fetchImpl:async(url,options)=>{calls.push(url);assert.equal(options.credentials,'omit');if(url===ANNOUNCEMENT_MIRROR)return json(doc(future,old,notice({id:'permanent'})));if(online){if(url===ANNOUNCEMENT_API)return json(withdraw?doc():doc(future));return new Response('unavailable',{status:503})}throw Error('offline')}})
+ const fallback=await service.read();assert.equal(fallback.state,'stale');assert.equal(fallback.diagnostics.source,'cdn');assert.deepEqual(fallback.notices.map(x=>x.id),['future']);assert.deepEqual(calls,[ANNOUNCEMENT_SOURCE,ANNOUNCEMENT_API,ANNOUNCEMENT_MIRROR]);online=true;withdraw=true
+ const authoritative=await service.read({refresh:true});assert.equal(authoritative.state,'fresh');assert.equal(authoritative.diagnostics.source,'github-api');assert.deepEqual(authoritative.notices,[])
+ online=false;calls.length=0;const stale=await service.read({refresh:true});assert.equal(stale.state,'stale');assert.deepEqual(stale.notices,[]);assert.equal(calls.includes(ANNOUNCEMENT_MIRROR),false)
+})
+
+test('failed expiry revalidation reports received deadline rather than extending it',async()=>{
+ const expired=notice({expiresAt:new Date(now-1).toISOString()})
+ const service=createEmergencyAnnouncements({version:'2.8.6-dev.13',now:()=>now,fetchImpl:async url=>{if(url===ANNOUNCEMENT_API)throw Error('offline');return json(doc(expired))}})
+ const result=await service.read({refresh:true});assert.equal(result.diagnostics.revalidationFailed,true);assert.equal(result.diagnostics.latestExpiry,now-1);assert.equal(result.diagnostics.evaluatedAt,now);assert.deepEqual(result.notices,[])
 })

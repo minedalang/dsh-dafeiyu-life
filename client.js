@@ -611,14 +611,15 @@ window.__ModuleLoader__.load({
         if(data?.localError)return '本地公告接口不可用，请确认 DSH 已重启并载入新版插件。'
         if(!data)return '尚未取得公告状态。'
         const d=data.diagnostics,f=d?.failure
+        if(d?.source==='cdn')return 'GitHub 暂不可达，已读取备用 CDN 缓存。'+(rows.length?'当前显示 '+rows.length+' 条未到期的临时公告。':'备用源没有可确认的有效临时公告。')+' 内容可能滞后，不能据此确认最新公告或撤回。'
         if(data.state!=='fresh'){
           const reason=f?.kind==='timeout'?'连接 GitHub 超时':f?.kind==='http'?'GitHub 返回 HTTP '+(f.status??'未知'):f?.kind==='document'?'公告文件读取或格式校验失败':f?.kind==='invalid-version'?'运行版本无法识别':f?.kind==='stopped'?'插件正在停止':f?.kind==='network'?'无法连接 GitHub':'公告暂时不可用'
           return reason+'。'+(d?.version?'运行版本：'+d.version+'。':'')+(['network','timeout','http'].includes(f?.kind)?' 公告源暂不可达，不影响插件运行、记忆迁移或独立更新；无需专门配置代理。可稍后重试，或通过 DSHMarket、项目社区获取发布与停机升级说明。'+(data.state==='stale'?' 当前仅显示本次运行中最近成功获取且未过期的公告。':''):'')
         }
-        if(rows.length)return '已获取 '+rows.length+' 条适用公告。'
+        if(rows.length)return '已获取 '+rows.length+' 条适用公告。'+(d?.source==='github-api'?' 来源：GitHub 官方 API。':'')
         if(d?.total===0)return '已连接 GitHub，当前没有开发者公告。'
         if(d?.versionMatched===0)return '已获取公告，但没有匹配运行版本 '+(d.version||'未知')+' 的记录。'
-        if(d?.versionMatched>0&&d.expired===d.versionMatched)return '当前版本的公告均已到期。'
+        if(d?.versionMatched>0&&d.expired===d.versionMatched)return '本次收到的当前版本公告均已到期。'+(d.latestExpiry!=null?' 源记录最晚截止：'+new Date(d.latestExpiry).toLocaleString()+'。':'')+(d.evaluatedAt!=null?' 核对时间：'+new Date(d.evaluatedAt).toLocaleString()+'。':'')+(d.revalidationFailed?' 官方备用校验失败，无法确认远端是否已经延期。':'')
         return '已检查，当前没有适用公告。'
       }
       // A quiet, explicitly invoked check remains available even when the
@@ -636,7 +637,7 @@ window.__ModuleLoader__.load({
           h('div',{'data-bd-grow':''}),
           h('button',{type:'button','data-bd-btn':'',disabled:pending,onClick:checkNow},pending?'正在刷新…':'刷新公告')),
         manualChecked?h('div',{'data-bd-note':'',role:'status'},diagnostic()):null,
-        data.state==='stale'?h('div',{'data-bd-note':''},'暂时无法获取最新公告，以下为本次运行的最近有效记录。'+(data.checkedAt!=null?' 最后更新：'+new Date(data.checkedAt).toLocaleString():'')):null,
+        data.state==='stale'?h('div',{'data-bd-note':''},(data.diagnostics?.source==='cdn'?'正在显示备用 CDN 的未到期临时公告，内容可能滞后。':'暂时无法获取最新公告，以下为本次运行的最近有效记录。')+(data.checkedAt!=null?' 最后更新：'+new Date(data.checkedAt).toLocaleString():'')):null,
         ...rows.map(row=>h('details',{key:row.id,style:{marginTop:'8px',minWidth:0}},
           h('summary',{style:{cursor:'pointer',fontSize:'13px',lineHeight:1.6,overflowWrap:'anywhere'}},
             row.severity==='urgent'?'【紧急】':row.severity==='warning'?'【提醒】':'',row.title),

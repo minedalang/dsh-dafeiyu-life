@@ -599,3 +599,15 @@ test('copy diagnostics reports the actual model path and never probes legacy CLI
  native=false;migrated=true;assert.match(diagnose(),/宿主模型服务暂不可用；不回退旧 Headless/);assert.equal(probes,0);
  migrated=false;assert.match(diagnose(),/旧宿主兼容 Headless 路线/);assert.equal(probes,1);
 })
+
+
+test('embedding wizard projects actual background readiness next to model progress, not on failure or read-only',()=>{
+ const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8'),html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8');
+ const begin=js.indexOf('  const embeddingStepReady='),end=js.indexOf('  const wizardAdvance=',begin);
+ const elements=new Map(),$=id=>{if(!elements.has(id))elements.set(id,{hidden:true,disabled:true,dataset:{}});return elements.get(id)};
+ const ctx={$,wizardMounted:'embedding',wizardIsActive:()=>true,mobileViewOnly:false,onboarding:{},platformEnabled:()=>true,localEmbeddingEnabled:false,embeddingPreparing:false};
+ const render=runInNewContext(js.slice(begin,end)+'\nrenderEmbeddingWizardNext',ctx);
+ render();assert.equal($('quick-embedding-next').hidden,true);ctx.embeddingPreparing=true;render();assert.equal($('quick-embedding-next').hidden,false);assert.equal($('quick-embedding-next-button').disabled,false);assert.match($('quick-embedding-next-text').textContent,/无需停留/);
+ ctx.embeddingPreparing=false;render();assert.equal($('quick-embedding-next').hidden,true);ctx.localEmbeddingEnabled=true;render();assert.equal($('quick-embedding-next-button').textContent,'继续下一步');ctx.mobileViewOnly=true;render();assert.equal($('quick-embedding-next').hidden,true);
+ assert.ok(html.indexOf('id="quick-embedding-next"')>html.indexOf('id="quick-embedding-progress"'));assert.ok(html.indexOf('id="quick-embedding-next"')<html.indexOf('id="quick-embedding-import-file"'));assert.match(js,/quick-embedding-next-button'\)\.addEventListener\('click',[^\n]*fs-wizard-continue'\)\.click/);assert.match(js,/if\(!localEmbeddingEnabled\)\{rememberWizard\('embedding'\)/);
+})

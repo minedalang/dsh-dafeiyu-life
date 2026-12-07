@@ -258,6 +258,7 @@ test('production setup progress opens real logs, polls core status and stops ani
  main={...main,installTail:'pip finished'};timers.shift()();await new Promise(r=>setImmediate(r));assert.equal($('fs-main-deps-log').textContent,'pip finished');assert.equal(optional,0);assert.equal($('fs-main-deps-log').scrollTop,100)
  fail=true;timers.shift()();await new Promise(r=>setImmediate(r));assert.match($('fs-main-deps-status').textContent,/重新连接/);assert.equal(timers.length,1);assert.equal($('fs-bili-start').disabled,true)
  fail=false;main={installing:false,venvReady:true,installProgress:{phase:'ready',completed:4},installTail:'verified'};timers.shift()();await new Promise(r=>setImmediate(r));assert.equal($('fs-main-deps-progress').value,4);assert.equal($('fs-main-deps-live').hidden,true);assert.equal($('fs-main-deps-log').textContent,'verified');assert.equal(optional,1);assert.equal(timers.length,0)
+ main={...main,browserRuntime:{phase:'failed',available:false}};await refresh();assert.equal($('fs-bili-start').disabled,false);assert.equal($('fs-bili-browser-fallback').hidden,false);assert.match($('fs-bili-browser-fallback').textContent,/直接扫码/);assert.match($('fs-main-deps-count').textContent,/3 \/ 3/);assert.match($('fs-main-deps-status').textContent,/已跳过/)
 })
 
 
