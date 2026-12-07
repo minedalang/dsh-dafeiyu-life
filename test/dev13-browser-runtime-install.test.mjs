@@ -175,3 +175,22 @@ test('Go system packages succeed but root sandbox launch fails; no readiness mar
   assert.deepEqual(calls,['--isolated','--version','--version','install-deps','install','-c'])
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+test('approved Go ARM64 root compatibility revalidates existing cache without pip, apt or download and never leaks to other runtimes',async()=>{
+ const {goChromiumCompatibility}=await import('../lib/browser-runtime-install.mjs')
+ const dir=mkdtempSync(join(realpathSync(tmpdir()),'fish-go-approved-'))
+ try{
+  const root=join(dir,'runtime'),exe=join(root,'chrome'),runtime={platform:'linux',arch:'arm64',uid:0,environment:{DSH_GO_RUNTIME_ROOT:'/fixture/go'}},calls=[]
+  mkdirSync(root);writeFileSync(exe,'fixture')
+  for(const variant of [{platform:'win32'},{arch:'x64'},{uid:1000},{environment:{}}])assert.equal(goChromiumCompatibility({...runtime,...variant}),false)
+  assert.equal(goChromiumCompatibility(runtime),true)
+  const result=await installManagedChromium({...runtime,root,python:'fixture',cachedOnly:true,repairSystemDependencies:true,hostNode:'/fixture/node',run:async(_cmd,args,{env,onOutput})=>{
+   calls.push(args[2]||args[0]);if(args[2]==='--version'){if(!env.PLAYWRIGHT_NODEJS_PATH)return 127;onOutput('Version '+CHROMIUM_INSTALLER.split('==')[1]);return 0}
+   assert.equal(args[0],'-c');assert.match(args[1],/chromium_sandbox=False/);onOutput('DAFEIYU_CHROMIUM='+JSON.stringify(exe));return 0
+  }})
+  assert.equal(result.ok,true);assert.deepEqual(calls,['--version','--version','-c']);assert.equal(managedChromium(root,runtime),exe);assert.equal(managedChromium(root,{...runtime,uid:1000}),null)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+test('download and missing executable diagnostics distinguish observed network and archive failures',()=>{
+ for(const [text,expected] of [['connect ECONNREFUSED','connection-failed'],['server returned code: 503','http-download-error'],['zip invalid','download-integrity'],["Executable doesn't exist",'browser-executable-missing']])assert.equal(chromiumDownloadDiagnostic(text,1),expected)
+})

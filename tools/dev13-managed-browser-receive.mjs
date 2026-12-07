@@ -11,6 +11,7 @@ import {createBrowserReceiveLedger} from './dev13-browser-receive-ledger.mjs'
 import {notificationEndpointLabel,notificationEndpointPaths} from './dev13-notification-observer.mjs'
 import {browserReadKind,createBrowserReadAdmission} from '../lib/browser-read-admission.mjs'
 import {createOfficialNotifyObserver} from '../lib/browser-notify-observer.mjs'
+import {goChromiumCompatibility} from '../lib/browser-runtime-install.mjs'
 import {browserQrLoginPage,isBrowserQrLoginDocument,createBrowserQrObserver} from '../lib/browser-login-qr.mjs'
 
 const MESSAGE_PAGE='https://message.bilibili.com/'
@@ -21,8 +22,8 @@ const isCounter=raw=>{try{return new URL(raw).origin==='https://api.vc.bilibili.
 const isDeniedHttp=status=>[401,403,412,429].includes(status)
 const isDeniedCode=code=>[-101,-412,-352,-509,429].includes(code)
 
-export function browserArgs(profile,headless,{withoutStartupPage=false}={}){
-  return ['--remote-debugging-pipe',`--user-data-dir=${profile}`,'--no-first-run','--no-default-browser-check',...(headless?['--headless=new']:[]),...(headless&&withoutStartupPage?['--no-startup-window']:['about:blank'])]
+export function browserArgs(profile,headless,{withoutStartupPage=false,runtime}={}){
+  return ['--remote-debugging-pipe',`--user-data-dir=${profile}`,'--no-first-run','--no-default-browser-check',...(goChromiumCompatibility(runtime)?['--no-sandbox']:[]),...(headless?['--headless=new']:[]),...(headless&&withoutStartupPage?['--no-startup-window']:['about:blank'])]
 }
 export function findBrowser(explicit,env=process.env,platform=process.platform){
   const candidates=explicit?[explicit]:platform==='win32'?[env['ProgramFiles(x86)'],env.ProgramFiles,env.LOCALAPPDATA].filter(Boolean).flatMap(root=>[join(root,'Microsoft','Edge','Application','msedge.exe'),join(root,'Google','Chrome','Application','chrome.exe')]):platform==='darwin'?['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome','/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge']:['/usr/bin/chromium','/usr/bin/google-chrome','/usr/bin/microsoft-edge']

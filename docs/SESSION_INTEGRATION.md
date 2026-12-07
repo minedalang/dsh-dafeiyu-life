@@ -158,6 +158,6 @@ Go 开发者更新：在 App 连接**本机引擎**的内置终端执行 `dsh pl
 
 ### dev.13 Go Chromium 启动诊断及第一步安装（2026-12-07）
 
-维护者实机日志确认 Linux ARM64 的系统运行库补装成功，Playwright 自带驱动退出 127 后经宿主 Node 驱动通过，Chromium 已进入实际启动但报 `Running as root without --no-sandbox is not supported`。这里的 root 指 Chromium 在 Go Linux 运行环境中看到的身份，不是手机已取得 Android root 的证明。安装主依赖时，原本机 owner/同源主动确认入口现在同时调用原 Playwright 安装器，在 Go ARM64 当前 UID=0 环境补装系统库、下载或复用 Chromium，再用原沙箱进行启动验证；桌面、非该环境、后台和模型工具不自动补装系统库。不额外提权。失败仅影响实时接收，不撤销主依赖。
+维护者实机日志确认 Linux ARM64 的系统运行库补装成功，Playwright 自带驱动退出 127 后经宿主 Node 驱动通过，Chromium 已进入实际启动但报 `Running as root without --no-sandbox is not supported`。这里的 root 指 Chromium 在 Go Linux 运行环境中看到的身份，不是手机已取得 Android root 的证明。安装主依赖时，原本机 owner/同源主动确认入口现在同时调用原 Playwright 安装器，在 Go ARM64 当前 UID=0 环境补装系统库、下载或复用 Chromium，再按下述实际运行环境策略进行启动验证；桌面、非该环境、后台和模型工具不自动补装系统库。不额外提权。失败仅影响实时接收，不撤销主依赖。
 
-安装验证及实际 CDP 接收保持 Chromium 沙箱；root 冲突独立诊断，不能用驱动、系统库或下载成功冒充启动成功。当前 Go root 环境仍需宿主提供兼容的非 root 沙箱运行条件；插件不自动加入 `--no-sandbox`。已有安装无需为此反复重装运行库，可以继续使用 HTTP。真实 Go 沙箱能力与后台运行仍待实机验证。
+维护者明确批准 Go 本机 Chromium 专用兼容模式：仅进程环境具有 DSH_GO_RUNTIME_ROOT、Linux ARM64 且 UID=0 时，Playwright 启动验证使用 chromium_sandbox=False，专用扫码、身份验证和实际 CDP 接收使用 --no-sandbox；其他宿主保持原沙箱。此模式降低网页进程隔离，不表示 Android 已 root。仍使用专用 Profile、CDP pipe、原账号及读取预算。升级时如已有管理浏览器缓存，自动本地验证旧缓存，不重新 pip、apt 或下载；通过才发布与当前模式匹配的验证标记，并允许原维护节拍接续已保存会话。首次使用仍须正常安装主依赖及扫码。驱动、下载、启动、连接与身份/收帧分别呈现；失败继续 HTTP。Go 真机 WebSocket、锁屏与后台保活尚待验证。
