@@ -24,122 +24,45 @@ const create = async ({ custom = {}, sendImpl, generateImpl, fetchImpl } = {}) =
   await make().poll(); // baseline
   return {make,push,inbox,sent,generated,state,dataDir,config,advance:ms=>{tick+=ms}};
 };
-async function pending(x,uid='100') {
-  x.push(uid,'你好');assert.equal((await x.make().poll()).sent,1);
-  x.push(uid,'🍚');assert.equal((await x.make().poll()).sent,0);
-  assert.equal((await x.make().listApprovals()).find(a=>a.uid===uid).status,'pending');
+async function seed(x,status,replyStatus='queued') {
+  const s=await x.state();s.people['100']={seen:['old'],history:[],lastRepliedAt:0,
+    approval:{status,requestedAt:1790000000000,lastMessageId:'old',reply:{status:replyStatus,text:'旧承诺',sourceMessageId:'old'}}};
+  await writeFile(join(x.dataDir,'dm-autoreply-state.json'),JSON.stringify(s));
 }
-
-test('批准已消费的投喂消息后，不需新私信，下轮自动回复一次',async()=>{
-  const x=await create();await pending(x);
-  const result=await x.make().reviewApproval('100','approve');
-  assert.deepEqual([result.ok,result.autoReplyStatus],[true,'queued']);
-  assert.equal((await x.make().listApprovals())[0].autoReplyStatus,'queued');
-  assert.equal(x.sent.length,1);
-  assert.equal((await x.make().poll()).sent,1);
-  assert.equal(x.sent.length,2);
-  assert.equal(x.sent[1].uid,'100');
-  assert.equal(x.generated.at(-1).mode,'approval-resume');
-  assert.equal(x.generated.at(-1).text,'🍚');
-  assert.equal((await x.make().poll()).sent,0);
-  assert.equal(x.sent.length,2);
-  assert.equal((await x.make().listApprovals())[0].autoReplyStatus,'sent');
-  assert.equal((await x.make().listApprovals())[0].autoReplyStatus,'sent'); // the retired per-approved-user quota counter must not be needed
-});
-
-test('重启后仍有审批待回复队列，轮询不依赖再次看到暗号',async()=>{
-  // 用真实输入源完成申请后，再把远端会话模拟为空。
-  const y=await create();await pending(y);
-  await y.make().reviewApproval('100','approve');
-  y.inbox.splice(0);
-  assert.equal((await y.make().poll()).sent,1);
-  assert.equal(y.sent.length,2);
-});
-
-test('批准后对方同时发来新消息，只合并回复一次，优先答新消息',async()=>{
-  const x=await create();await pending(x);
-  await x.make().reviewApproval('100','approve');
-  x.push('100','顺便问一句，周末做什么？');
-  assert.equal((await x.make().poll()).sent,1);
-  assert.equal(x.sent.length,2);
-  assert.equal(x.generated.at(-1).text,'顺便问一句，周末做什么？');
-  assert.deepEqual(x.generated.at(-1).messages,['🍚','顺便问一句，周末做什么？']);
-  assert.equal((await x.make().poll()).sent,0);
-});
-
-test('模型生成失败不消耗待回复任务，下轮可继续处理',async()=>{
-  let fail=true;
-  const x=await create({generateImpl:()=> {if(fail) throw new Error('model down');return '吃到了';}});
-  // 首条陌生人消息同样调用模型，因此先允许第一条通过。
-  fail=false;await pending(x);await x.make().reviewApproval('100','approve');
-  fail=true;
-  assert.equal((await x.make().poll()).failed,1);
-  assert.equal((await x.make().listApprovals())[0].autoReplyStatus,'queued');
-  fail=false;
-  assert.equal((await x.make().poll()).sent,1);
-  assert.equal((await x.make().listApprovals())[0].autoReplyStatus,'sent');
-});
-
-test('发送回执丢失后标为 uncertain 且重启不自动重复发送',async()=>{
-  let fail=false;
-  const x=await create({sendImpl:()=>fail ? (()=>{throw new Error('timeout');})() : {ok:true}});
-  await pending(x);await x.make().reviewApproval('100','approve');
-  fail=true;
-  assert.equal((await x.make().poll()).failed,1);
-  assert.equal((await x.make().listApprovals())[0].autoReplyStatus,'uncertain');
-  fail=false;
-  assert.equal((await x.make().poll()).sent,0);
-  assert.equal(x.sent.length,2);
-});
-
-test('撤销待回复权限会取消队列',async()=>{
-  const x=await create();await pending(x);
-  await x.make().reviewApproval('100','approve');
-  const r=await x.make().reviewApproval('100','revoke');
-  assert.equal(r.autoReplyStatus,'cancelled');
-  assert.equal((await x.make().poll()).sent,0);
-  assert.equal(x.sent.length,1);
-});
-
-test('旧版待审批记录无 lastMessageId 也能直接排队并回复',async()=>{
-  const x=await create();await pending(x);
-  const s=await x.state();delete s.people['100'].approval.lastMessageId;
-  await writeFile(join(x.dataDir,'dm-autoreply-state.json'),JSON.stringify(s));
-  await x.make().reviewApproval('100','approve');
-  x.inbox.splice(0);
-  assert.equal((await x.make().poll()).sent,1);
-});
-
-test('批准后遇全局限额，任务保留到下一次有额度的轮询',async()=>{
-  const x=await create({custom:{maxPerDay:1}});await pending(x);
-  await x.make().reviewApproval('100','approve');
-  assert.equal((await x.make().poll()).sent,0);
-  assert.equal((await x.make().listApprovals())[0].autoReplyStatus,'queued');
-  x.advance(86400_100);
-  assert.equal((await x.make().poll()).sent,1);
-});
-
-test('旧版已批准但没有回复的申请可经主人明确补发，不能重复补发',async()=>{
-  const x=await create();await pending(x);
-  const s=await x.state();
-  s.people['100'].approval.status='approved';
-  s.people['100'].approval.approvedAt=1_790_000_000_000+100;
-  delete s.people['100'].approval.reply;
-  await writeFile(join(x.dataDir,'dm-autoreply-state.json'),JSON.stringify(s));
-  assert.equal((await x.make().listApprovals())[0].canResume,true);
-  assert.equal((await x.make().reviewApproval('100','resume')).autoReplyStatus,'queued');
-  assert.equal((await x.make().reviewApproval('100','resume')).ok,false);
-  assert.equal((await x.make().poll()).sent,1);
-  assert.equal(x.sent.length,2);
-});
-
-test('旧版批准之后已发送过自动回复的记录不能补发',async()=>{
-  const x=await create();await pending(x);
-  const s=await x.state();
-  s.people['100'].approval.status='approved';
-  s.people['100'].approval.approvedAt=1_790_000_000_000-100;
-  delete s.people['100'].approval.reply;
-  await writeFile(join(x.dataDir,'dm-autoreply-state.json'),JSON.stringify(s));
+for(const status of ['pending','approved','rejected']){
+ test(`历史 ${status} 不是权限，重启不执行旧任务`,async()=>{
+  const x=await create({custom:{approvalEnabled:false,strangerEnabled:false}});await seed(x,status);
+  const before=await x.state();assert.equal((await x.make().poll()).sent,0);
+  x.push('100','新来信');assert.equal((await x.make().poll()).sent,0);
+  assert.equal(x.generated.length,0);assert.equal(x.sent.length,0);
+  assert.deepEqual((await x.state()).people['100'].approval,before.people['100'].approval);
+  for(const action of ['approve','revoke','reject','resume'])assert.equal((await x.make().reviewApproval('100',action)).ok,false);
   assert.equal((await x.make().listApprovals())[0].canResume,false);
-  assert.equal((await x.make().reviewApproval('100','resume')).ok,false);
+ });
+}
+test('当前自由交流不受旧待审批或待发承诺影响，只处理真实新来信并允许沉默',async()=>{
+ const x=await create({custom:{approvalEnabled:false,strangerEnabled:true},generateImpl:()=>({action:'skip'})});await seed(x,'approved');
+ assert.equal((await x.make().poll()).sent,0);assert.equal(x.generated.length,0);
+ x.push('100','新来信');await x.make().poll();assert.equal(x.generated.length,1);
+ assert.equal(x.generated[0].canSkip,true);assert.equal(x.generated[0].authorization,'stranger');assert.deepEqual(x.generated[0].messages,['新来信']);
+ assert.equal(x.sent.length,0);await x.make().poll();assert.equal(x.generated.length,1);
+ assert.equal((await x.state()).people['100'].approval.reply.status,'queued');
+});
+test('历史发送未知或占位仍保持冻结，当前好友或自由交流不得自动补发',async()=>{
+ for(const status of ['reserved','uncertain']){
+  const x=await create({custom:{approvalEnabled:false,strangerEnabled:true,whitelist:['100']}});await seed(x,'approved',status);
+  x.push('100','新来信');assert.equal((await x.make().poll()).sent,0);assert.equal(x.generated.length,0);
+  assert.equal((await x.state()).people['100'].approval.reply.status,status);
+ }
+});
+test('好友白名单才授权；移除好友即失去权限，历史审批不能恢复',async()=>{
+ const x=await create({custom:{approvalEnabled:false,strangerEnabled:false,whitelist:['100']}});await seed(x,'approved');
+ x.push('100','你好');assert.equal((await x.make().poll()).sent,1);assert.equal(x.generated[0].authorization,'trusted');
+ x.config.whitelist=[];x.advance(20000);x.push('100','再来信');assert.equal((await x.make().poll()).sent,0);assert.equal(x.sent.length,1);
+});
+test('真实自由交流发送结果未知时重启不重发；旧审批不能绕过防重',async()=>{
+ const x=await create({custom:{approvalEnabled:false,strangerEnabled:true},sendImpl:()=>{throw Error('timeout')}});await seed(x,'approved');
+ x.push('100','你好');assert.equal((await x.make().poll()).failed,1);
+ assert.equal((await x.state()).people['100'].stranger.status,'uncertain');
+ assert.equal((await x.make().poll()).sent,0);assert.equal(x.sent.length,1);
 });

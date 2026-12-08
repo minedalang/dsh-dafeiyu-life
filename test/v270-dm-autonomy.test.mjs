@@ -119,13 +119,13 @@ test('SocialPolicyGate is the DM send authority; relationship alone never grants
   assert.equal(gate.actor('200').role,'friend');
   assert.equal(gate.canSendDm(base).allowed,false,'friendship without DM permission is not enough');
   assert.equal(gate.canSendDm({...base,strangerEnabled:true}).allowed,true,'explicit stranger-DM consent makes the message eligible');
-  assert.equal(gate.canSendDm({...base,strangerEnabled:true,approvalEnabled:true,approvalPending:true}).reason,'strict-approval-pending');
-  assert.equal(gate.canSendDm({...base,strangerEnabled:true,approvalEnabled:true,strangerReplies:1,strangerMaxReplies:1}).reason,'strict-approval-reply-limit');
+  assert.equal(gate.canSendDm({...base,strangerEnabled:true,approvalEnabled:true,approvalPending:true}).reason,'stranger-dm-not-authorized');
+  assert.equal(gate.canSendDm({...base,strangerEnabled:true,approvalEnabled:true,strangerReplies:1,strangerMaxReplies:1}).reason,'stranger-dm-not-authorized');
   assert.equal(gate.canSendDm({...base,strangerEnabled:true,legacyStrangerOnce:true,strangerReplies:1,strangerMaxReplies:1}).reason,
     'legacy-stranger-reply-limit','upgrade must not silently widen old one-shot stranger DM consent');
   assert.equal(gate.canSendDm({...base,strangerEnabled:true,approvalEnabled:false,strangerReplies:50,strangerMaxReplies:1}).allowed,true,
     'the one-shot cap is inactive when optional strict approval is off');
-  assert.equal(gate.canSendDm({...base,approved:true}).allowed,true);
+  assert.equal(gate.canSendDm({...base,approved:true}).allowed,false,'历史审批不能授予发送权');
   cfg.dmWatch=false;
   assert.equal(gate.canSendDm({...base,trusted:true}).reason,'dm-watch-disabled');
 });

@@ -11,9 +11,9 @@ const tmp=()=>mkdtemp(join(tmpdir(),'dsh-plus22-'));
 const msg=(uid,id,text)=>({senderUid:uid,messageId:id,text,timestampMs:1790000000000,incoming:true});
 const silent={warn(){},error(){}};
 
-test('严格暗号审核模式下陌生人也使用同一次 AI 回复调用；最多2次，第三次静默且重启持久',async()=>{
+test('旧有限次许可下陌生人使用同一次 AI 回复调用；最多2次，第三次静默且重启持久',async()=>{
   const dir=await tmp();const inbox=[],sent=[],generate=[];let time=1790000000000;
-  const config={enabled:true,strangerEnabled:true,approvalEnabled:true,strangerMaxReplies:2,strangerFirstFixed:true,strangerText:'欢迎鲸鱼',whitelist:[],whitelistCooldownSeconds:0};
+  const config={enabled:true,strangerEnabled:true,legacyStrangerOnce:true,strangerMaxReplies:2,strangerFirstFixed:true,strangerText:'欢迎鲸鱼',whitelist:[],whitelistCooldownSeconds:0};
   const make=()=>createDmAutoReply({dataDir:dir,selfUid:'900',getConfig:()=>config,now:()=>time,
     fetchIncoming:async()=>inbox,send:async r=>(sent.push(r),{ok:true}),
     generateReply:async r=>(generate.push(r),'第二次是AI'),logger:silent});

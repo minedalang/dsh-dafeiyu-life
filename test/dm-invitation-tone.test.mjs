@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { createDmAutoReply } from '../lib/dm-autoreply.mjs';
 import { createInteractionBatcher } from '../lib/interaction-batch.mjs';
 
-async function setup({ phrase = '🍚', strangerMaxReplies = 1, approvalEnabled = true } = {}) {
+async function setup({ phrase = '🍚', strangerMaxReplies = 1, approvalEnabled = false } = {}) {
   const dataDir = await mkdtemp(join(tmpdir(), 'dsh-dm-invite-'));
   let clock = 1_790_000_000_000;
   let n = 0;
@@ -25,18 +25,18 @@ async function setup({ phrase = '🍚', strangerMaxReplies = 1, approvalEnabled 
   return { add, handler, outgoing, config };
 }
 
-test('陌生人达到回复上限时不插入程序投喂邀请，保留模型自主措辞', async () => {
+test('自由交流不因旧暗号额度插入投喂邀请，保留模型自主措辞', async () => {
   const x = await setup();
   x.add('100', '星星眼是在夸我还是夸这题呀？');
   assert.equal((await x.handler.poll()).sent, 1);
   assert.equal(x.outgoing[0].text,'星星眼是在夸本鱼吗？本鱼的小尾巴已经翘起来啦🐳');
   assert.doesNotMatch(x.outgoing[0].text, /主人|审核|审批|批准|申请|等.*通过/);
   x.add('100', '🍚');
-  assert.equal((await x.handler.poll()).sent, 0);
-  assert.equal((await x.handler.listApprovals())[0].status, 'pending');
+  assert.equal((await x.handler.poll()).sent, 1);
+  assert.equal((await x.handler.listApprovals()).length, 0);
 });
 
-test('暗号可配置；任意陌生人回复都不由程序追加邀请', async () => {
+test('历史暗号配置不影响自由交流；不由程序追加邀请', async () => {
   const x = await setup({ phrase: '大米🍙', strangerMaxReplies: 2 });
   x.add('100', '嗨');
   assert.equal((await x.handler.poll()).sent, 1);
@@ -45,8 +45,8 @@ test('暗号可配置；任意陌生人回复都不由程序追加邀请', async
   assert.equal((await x.handler.poll()).sent, 1);
   assert.doesNotMatch(x.outgoing[1].text, /投喂一口/);
   x.add('100', '大米🍙');
-  assert.equal((await x.handler.poll()).sent, 0);
-  assert.equal((await x.handler.listApprovals())[0].status, 'pending');
+  assert.equal((await x.handler.poll()).sent, 1);
+  assert.equal((await x.handler.listApprovals()).length, 0);
 });
 
 test('白名单和关闭申请的陌生人都不附加投喂暗号', async () => {
