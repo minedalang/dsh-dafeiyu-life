@@ -4,7 +4,7 @@ import {mkdtempSync,writeFileSync,mkdirSync,rmSync,existsSync,readdirSync,readFi
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {spawnSync} from 'node:child_process'
-import {VISION_PYTHON_PROBE_SOURCE,visionPythonCandidates,probeVisionPython,selectVisionPython,productionVisionPython} from '../lib/vision-python-runtime.mjs'
+import {MAIN_PYTHON_PROBE_SOURCE,VISION_PYTHON_PROBE_SOURCE,visionPythonCandidates,probeVisionPython,selectVisionPython,productionVisionPython} from '../lib/vision-python-runtime.mjs'
 
 const root=mkdtempSync(join(tmpdir(),'dsh-python-gate-'))
 const home=join(root,'home');mkdirSync(home)
@@ -107,4 +107,38 @@ test('local Ollama verifies its actual main MCP interpreter, never an unrelated 
  assert.match(source,/visionPython:productionVisionPython\(\{mode:resolvedVisionMode\(\),mainPython:cfg\.pythonPath/)
  assert.match(source,/toolName==='bili_preview_vision'[\s\S]*?storageLayout\.domains\.media\.configured[\s\S]*?probeVisionPythonAsync\(cfg\.pythonPath/)
  assert.match(source,/const candidates=resolvedVisionMode\(\)==='independent_local'[\s\S]*?\[cfg\.pythonPath\|\|'']\s*:/)
+})
+
+// Execute the actual Python probe source, not a synthetic success receipt.
+test('ordinary Python without TEMP/TMP uses its writable default; strict vision still requires explicit TEMP',()=>{
+ const python=process.env.DSH_TEST_PYTHON||(process.platform==='win32'?'python':'python3')
+ const env={...process.env,DSH_MEDIA_CACHE_HOME:home}
+ for(const key of Object.keys(env))if(['TEMP','TMP','TMPDIR'].includes(key.toUpperCase()))delete env[key]
+ const run=(source,patch={})=>{
+  const result=spawnSync(python,['-I','-'],{cwd:home,env:{...env,...patch},input:source,encoding:'utf8',timeout:5000})
+  assert.equal(result.status,0,String(result.error||result.stderr||''))
+  return JSON.parse(result.stdout.trim().split('VISION_PYTHON_CHECK:')[1])
+ }
+ const old=run(VISION_PYTHON_PROBE_SOURCE)
+ assert.equal(old.ok,false);assert.equal(old.stage,'temp')
+ const good=run(MAIN_PYTHON_PROBE_SOURCE)
+ assert.equal(good.ok,true);assert.equal(good.writes.temp,true)
+ const tmp=join(root,'tmpdir-only');mkdirSync(tmp)
+ assert.equal(run(MAIN_PYTHON_PROBE_SOURCE,{TMPDIR:tmp}).ok,true)
+ const missing=join(root,'explicit-temp-missing')
+ const blocked=run(MAIN_PYTHON_PROBE_SOURCE,{TMPDIR:missing,TEMP:tmp})
+ assert.equal(blocked.ok,false);assert.equal(blocked.stage,'temp');assert.equal(existsSync(missing),false)
+ const media=join(root,'main-missing-media')
+ const denied=run(MAIN_PYTHON_PROBE_SOURCE,{TEMP:tmp,DSH_MEDIA_CACHE_HOME:media})
+ assert.equal(denied.ok,false);assert.equal(denied.stage,'media_cache');assert.equal(existsSync(media),false)
+ assert.deepEqual(readdirSync(tmp),[]);assert.deepEqual(readdirSync(home),[])
+})
+
+test('ordinary installer selects the main probe; vision selection continues using the strict source',()=>{
+ const calls=[]
+ const execute=(_file,_args,opts)=>{calls.push(opts.input);return receipt(true,true)}
+ assert.equal(selectVisionPython({preferred:good,home,mainRuntime:true,platform:'linux',execute}).ok,true)
+ assert.equal(probeVisionPython(good,{home,mainRuntime:true,execute}).ok,true)
+ assert.equal(probeVisionPython(good,{home,execute}).ok,true)
+ assert.deepEqual(calls,[MAIN_PYTHON_PROBE_SOURCE,MAIN_PYTHON_PROBE_SOURCE,VISION_PYTHON_PROBE_SOURCE])
 })
