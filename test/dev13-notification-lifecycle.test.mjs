@@ -78,3 +78,15 @@ test('generic unread refresh obligations are independent, not acknowledged as me
  life.disconnect(lease);const second=life.begin();life.ready(second);life.requestRefresh(second,1);assert.equal(next.completeRefresh('dm'),false)
  life.deny();assert.equal(life.source(scope).refresh,undefined)
 })
+
+
+test('refresh receipts bind repeated revisions to the original connection and project isolated counters',()=>{
+ const life=create(),first=life.begin();life.ready(first);life.accept(first,snapshot);life.requestRefresh(first,1)
+ const old=life.source(scope);old.dm.snapshot.followUnread=99
+ assert.equal(life.source(scope).dm.snapshot.followUnread,1)
+ assert.ok(old.refreshKey);assert.equal(life.source(scope).refreshKey,old.refreshKey)
+ life.disconnect(first);const second=life.begin();life.ready(second);life.requestRefresh(second,1)
+ const next=life.source(scope);assert.notEqual(next.refreshKey,old.refreshKey);assert.deepEqual(next.refresh,old.refresh)
+ assert.equal(old.completeRefresh('dm'),false);assert.equal(next.completeRefresh('dm'),true)
+ life.close()
+})
