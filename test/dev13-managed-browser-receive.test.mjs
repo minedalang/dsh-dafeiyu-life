@@ -680,3 +680,61 @@ test('an old profile release cannot remove a replaced lock entry',async()=>{
  const {renameSync,writeFileSync,readFileSync}=await import('node:fs');const root=mkdtempSync(join(tmpdir(),'fish-lock-replaced-')),profile=join(root,'profile');
  try{const release=acquireProfile(profile,{allowCreate:true});const lock=join(profile,'.dafeiyu-receive.lock');renameSync(lock,lock+'.old');writeFileSync(lock,'12345\n');assert.throws(release,/profile-lock-ownership-changed/);assert.equal(readFileSync(lock,'utf8'),'12345\n')}finally{rmSync(root,{recursive:true,force:true})}
 })
+
+
+test('ack polling suppression needs a verified fresh socket frame and current official observer, resets on disconnect, revalidation and stale frames',async()=>{
+ let clock=1800000000000,receiver,contextId=7;const emitter=new EventEmitter(),page={location:{origin:'https://message.bilibili.com'},__MESSAGE_NOTIFY__:emitter};page.window=page;page.top=page
+ const call=async(method,params)=>{if(method==='Runtime.addBinding'){page[params.name]=payload=>receiver.event('Runtime.bindingCalled',{name:params.name,payload,executionContextId:contextId});return {}}if(method==='Runtime.enable')return {};if(method==='Runtime.evaluate')return {result:{value:runInNewContext(params.expression,page)}};return {body:JSON.stringify({code:0,data:{mid:12345,isLogin:true}})}}
+ receiver=createManagedReceiver({expectedUid:'12345',observeOfficialNotifications:true,call,now:()=>clock,emit:()=>{},stop:()=>{}})
+ const context=()=>receiver.event('Runtime.executionContextCreated',{context:{id:contextId,origin:page.location.origin,auxData:{isDefault:true,frameId:'main'}}})
+ const open=id=>{receiver.event('Network.webSocketCreated',{requestId:id,url:'wss://broadcast.chat.bilibili.com:7826/sub'});receiver.event('Network.webSocketHandshakeResponseReceived',{requestId:id,response:{status:101}})}
+ const frame=id=>receiver.event('Network.webSocketFrameReceived',{requestId:id,response:{opcode:2}})
+ try{
+  await receiver.enableOfficialObserver();commit(receiver);context();open('ws');frame('ws');assert.equal(receiver.canSuppressAckPolling(),false)
+  request(receiver,'nav',nav);await flush();await flush();assert.equal(receiver.status().officialObserverAttached,true);assert.equal(receiver.canSuppressAckPolling(),false)
+  frame('ws');assert.equal(receiver.canSuppressAckPolling(),true);assert.equal(receiver.status().dmBaseline,false);assert.equal(receiver.status().socialBaseline,false)
+  clock+=90001;assert.equal(receiver.canSuppressAckPolling(),false);frame('ws');assert.equal(receiver.canSuppressAckPolling(),true)
+  receiver.event('Runtime.executionContextDestroyed',{executionContextId:contextId});assert.equal(receiver.canSuppressAckPolling(),false)
+  contextId++;context();await flush();await flush();assert.equal(receiver.canSuppressAckPolling(),true)
+  receiver.event('Network.webSocketClosed',{requestId:'ws'});assert.equal(receiver.canSuppressAckPolling(),false)
+  open('new');assert.equal(receiver.canSuppressAckPolling(),false);frame('new');await flush();await flush();assert.equal(receiver.canSuppressAckPolling(),true)
+  request(receiver,'nav2',nav);await flush();await flush();assert.equal(receiver.canSuppressAckPolling(),false);frame('new');assert.equal(receiver.canSuppressAckPolling(),true)
+  commit(receiver,'other');assert.equal(receiver.canSuppressAckPolling(),false)
+ }finally{receiver.close()}
+})
+
+// The production CDP wrapper, not just a standalone guard fixture, must wire
+// the scoped optional ACK policy before navigation. No live platform calls.
+test('production native-pipe receive cancels only steady-state ack GETs and resumes normal admission on disconnect', {timeout:5000}, async()=>{
+ const root=mkdtempSync(join(tmpdir(),'dafeiyu-managed-ack-')),profile=join(root,'profile'),controller=new AbortController(),tokens=[],commands=[],rows=[]
+ const ack='https://api.vc.bilibili.com/session_svr/v1/session_svr/ack_sessions?begin_ts=0';let stage='initial',next
+ const readBudget={acquire:kind=>tokens.push(kind),schedule:async(_kind,task)=>task()}
+ function fakeSpawn(){
+  const child=new EventEmitter(),to=new PassThrough(),from=new PassThrough();child.stdio=[null,null,null,to,from];child.kill=()=>{queueMicrotask(()=>child.emit('close',1));return true}
+  const send=o=>from.write(JSON.stringify(o)+'\0'),event=(method,params)=>send({sessionId:'s',method,params}),pause=id=>event('Fetch.requestPaused',{requestId:'fetch-'+id,networkId:id,request:{url:ack,method:'GET'},resourceType:'XHR'}),frame=id=>event('Network.webSocketFrameReceived',{requestId:id,response:{opcode:2}})
+  const open=id=>{event('Network.webSocketCreated',{requestId:id,url:'wss://broadcast.chat.bilibili.com:7826/sub'});event('Network.webSocketHandshakeResponseReceived',{requestId:id,response:{status:101}})}
+  next=()=>{if(stage==='initial'){stage='live';pause('steady')}else if(stage==='live'){stage='disconnected';event('Network.webSocketClosed',{requestId:'ws'});pause('recovery')}}
+  to.on('data',chunk=>{for(const part of chunk.toString().split('\0').filter(Boolean)){
+   const c=JSON.parse(part);commands.push([c.method,c.params]);let result={}
+   if(c.method==='Target.getTargets')result={targetInfos:[]};if(c.method==='Target.createTarget')result={targetId:'blank'};if(c.method==='Target.attachToTarget')result={sessionId:'s'}
+   if(c.method==='Network.getResponseBody')result={body:JSON.stringify(c.params.requestId==='nav'?{code:0,data:{mid:12345,isLogin:true}}:{code:0,data:{session_list:null}})}
+   if(c.method==='Runtime.evaluate')result={result:{value:true}}
+   send({id:c.id,result})
+   if(c.method==='Page.navigate')setImmediate(()=>{commit({event});event('Runtime.executionContextCreated',{context:{id:7,origin:'https://message.bilibili.com',auxData:{isDefault:true,frameId:'main'}}});pause('initial')})
+   if(c.method==='Fetch.continueRequest'&&c.params.requestId==='fetch-initial')setImmediate(()=>{request({event},'initial',ack);request({event},'nav',nav);open('ws')})
+   if(c.method==='Runtime.evaluate'&&stage==='initial')setImmediate(()=>frame('ws'))
+   if(c.method==='Fetch.failRequest'&&c.params.requestId==='fetch-steady')setImmediate(()=>{frame('ws');setImmediate(()=>next())})
+   if(c.method==='Fetch.continueRequest'&&c.params.requestId==='fetch-recovery')setImmediate(()=>{request({event},'recovery',ack);controller.abort()})
+   if(c.method==='Browser.close')setImmediate(()=>{from.end();child.emit('close',0)})
+  }})
+  return child
+ }
+ const deadline=setTimeout(()=>controller.abort(),2500)
+ try{
+  acquireProfile(profile,{allowCreate:true})();const result=await runManagedBrowser({browser:'/fixture/chromium',profile,headless:true,expectedUid:'12345',input:null,signal:controller.signal,spawnImpl:fakeSpawn,readBudget,isReadCurrent:()=>!controller.signal.aborted,observeOfficialNotifications:true,emit:r=>rows.push(r),onReceiveState:s=>{
+   if(stage==='initial'&&s.identity==='verified'&&s.officialObserverAttached&&s.receivedFrames>0)next()
+   if(stage==='live'&&s.traffic.sharedReadAdmission?.byKind?.['browser-ack-sessions']?.suppressedAck===1)rows.push({kind:'test-suppression-observed'})
+  }})
+  assert.equal(result,0);assert.equal(stage,'disconnected');assert.deepEqual(tokens,['browser-ack-sessions','browser-ack-sessions']);assert.ok(rows.some(r=>r.kind==='test-suppression-observed'));assert.ok(!commands.some(([m])=>m==='Fetch.fulfillRequest'));assert.ok(commands.some(([m,p])=>m==='Fetch.failRequest'&&p.requestId==='fetch-steady'));assert.ok(!existsSync(join(profile,'.dafeiyu-receive.lock')))
+ }finally{clearTimeout(deadline);controller.abort();rmSync(root,{recursive:true,force:true})}
+})

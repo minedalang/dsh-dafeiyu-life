@@ -18,6 +18,9 @@ import {browserQrLoginPage,isBrowserQrLoginDocument,createBrowserQrObserver} fro
 
 const MESSAGE_PAGE='https://message.bilibili.com/'
 const UID=/^[1-9]\d*$/
+// The captured official socket exchanged frames about every 20s. Require
+// a recent verified frame before stopping page-only read-state polling.
+const ACK_SUPPRESSION_FRESH_MS=90000
 const isOfficialDocument=raw=>{try{return ['https://message.bilibili.com','https://www.bilibili.com'].includes(new URL(raw).origin)}catch{return false}}
 const isNav=raw=>{try{const u=new URL(raw);return u.origin==='https://api.bilibili.com'&&u.pathname==='/x/web-interface/nav'&&!u.username&&!u.password}catch{return false}}
 const isCounter=raw=>{try{return new URL(raw).origin==='https://api.vc.bilibili.com'&&['single_unread','msgfeed/unread'].includes(notificationEndpointLabel(raw))}catch{return false}}
@@ -158,7 +161,7 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
   if(!UID.test(String(expectedUid)))throw Error('expected-uid-required')
   let verified=false,closed=false,stopping=false,navGeneration=0,verifiedAt=null,lastReceivedAt=null,document=null
   const nav=new Map(),counterHttp=new Set(),healthy=new Set(),socketSerial=new Map()
-  let receivedFrames=0
+  let receivedFrames=0,verifiedSocketFrameAt=null
   let seq=0, counterRevision=0, stopReason=null, counters={dm:null,social:null}
   let counterRevisions={dm:0,social:0},changeRevisions={dm:0,replies:0,mentions:0}
   const receiving=new Set()
@@ -172,7 +175,7 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
   const notifyState=()=>onReceiveState?.({identity:verified?'verified':'unverified',
     ...receiveEvidence(),generation:navGeneration,snapshot:structuredClone(counters),counterRevisions:{...counterRevisions},changeRevisions:{...changeRevisions},refreshRevision,counterRefreshRevisions:{...counterRefreshRevisions},stopReason,
     reloginRequired:stopReason==='login-required'})
-  const resetCounters=()=>{counters={dm:null,social:null};counterRevision=0;counterRevisions={dm:0,social:0};changeRevisions={dm:0,replies:0,mentions:0};refreshRevision=0;officialDmRevision=0;counterRefreshRevisions={dm:0,social:0}}
+  const resetCounters=()=>{verifiedSocketFrameAt=null;counters={dm:null,social:null};counterRevision=0;counterRevisions={dm:0,social:0};changeRevisions={dm:0,replies:0,mentions:0};refreshRevision=0;officialDmRevision=0;counterRefreshRevisions={dm:0,social:0}}
   const halt=reason=>{if(stopping||closed)return;stopping=true;verified=false;officialObserver?.invalidate();stopReason=reason;resetCounters();lastReceivedAt=null;notifyState();emit({kind:'managed-receive-stopped',reason});stop(reason)}
   const officialObserver=observeOfficialNotifications?createOfficialNotifyObserver({call,emit,onState:notifyState,onHint:hint=>{
     if(!verified||closed||stopping||!receiving.size)return
@@ -186,7 +189,7 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
       if(row.status===101)healthy.add(row.connection)
       else if(isDeniedHttp(row.status))halt('platform-refused')
     }
-    if(row.kind==='websocket-frame'&&row.direction==='receive'&&healthy.has(row.connection)){const first=!receiving.size;lastReceivedAt=now();if(verified)receivedFrames++;receiving.add(row.connection);if(first&&verified)officialObserver?.resume()}
+    if(row.kind==='websocket-frame'&&row.direction==='receive'&&healthy.has(row.connection)){const first=!receiving.size;lastReceivedAt=now();if(verified){receivedFrames++;verifiedSocketFrameAt=lastReceivedAt}receiving.add(row.connection);if(first&&verified)officialObserver?.resume()}
     if(row.kind==='websocket-closed'){
       healthy.delete(row.connection);socketSerial.delete(row.connection)
       const hadReceived=receiving.delete(row.connection)
@@ -220,6 +223,9 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
   })
   return {
     enableOfficialObserver:()=>officialObserver?.enable(),
+    // This is a conservative optimization, not proof that all business
+    // lanes are ready. Never use it to grant read permissions or push readiness.
+    canSuppressAckPolling:()=>Boolean(!closed&&!stopping&&verified&&receiving.size&&officialObserver?.status()===true&&verifiedSocketFrameAt!==null&&now()>=verifiedSocketFrameAt&&now()-verifiedSocketFrameAt<=ACK_SUPPRESSION_FRESH_MS),
     event(method,p={}){
       if(closed||stopping)return
       const id=p.requestId
@@ -373,7 +379,7 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
         qrObserver=createBrowserQrObserver({call:(method,params)=>client.call(method,params,sessionId),onState:onLoginState,onDiagnostic:onQrDiagnostic,stop:why=>{if(!['qr-confirmed','qr-redirect-verify'].includes(why))exitCode=1;void close(why)}})
       }else{
       const call=(method,params)=>client.call(method,params,sessionId),onFailure=why=>{exitCode=1;if(receiver)receiver.fail(why);else void close(why)}
-      const readAdmission=readBudget?createBrowserReadAdmission({readBudget,isCurrent:()=>!closing&&isReadCurrent(),call,onFailure}):null
+      const readAdmission=readBudget?createBrowserReadAdmission({readBudget,isCurrent:()=>!closing&&isReadCurrent(),call,onFailure,canSuppressAckPolling:()=>observeOfficialNotifications&&receiver?.canSuppressAckPolling()===true}):null
       traffic=createBrowserTrafficSummary({lightweight,call,onFailure,readAdmission})
       receiver=createManagedReceiver({expectedUid,observeOfficialNotifications,onReceiveState:state=>onReceiveState?.({...state,traffic:traffic.status()}),call:(method,params)=>readAdmission&&method==='Network.getResponseBody'?readAdmission.readBody(params.requestId):call(method,params),emit,stop:why=>{exitCode=1;void close(why)}})
       }

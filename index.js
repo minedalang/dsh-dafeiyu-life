@@ -64,6 +64,7 @@ import {readOwnedVideoLedger,readOwnedVideoLedgerAsync,readOwnedVideoLedgerForCo
 import {resolveExistingDmContact,resolveSessionDmTarget} from './lib/manual-dm-contact.mjs'
 import { makeSafeDshLaunch } from './lib/dsh-launcher.mjs'
 import { randomUUID, createHash, randomBytes } from 'node:crypto'
+import {capturePluginBuild} from './lib/plugin-build-identity.mjs'
 import {createMainDependencyUpdateReceipt} from './lib/main-dependency-update.mjs'
 import {mcpIntegrity,repairReviewedMcp} from './lib/mcp-reviewed-repair.mjs'
 import { createBackup, createBackupWithProgress, validateBackup, validateRestoreIdentity, restorePortableSettingsFiles, planBusinessRestore, previewBusinessLifeRestore, businessRestorePreview, memoryRepairSource, previewPortableMemoryRepair, planPortableMemoryRepair, repairPortableMemoryDetails, repairMissingPublicEpisodes, createLifeMemoryBackup, createLifeMemoryBackupWithProgress, inspectLifeMemoryBackup } from './lib/data-backup.mjs'
@@ -677,6 +678,7 @@ export function apply(ctx, config) {
   }
   // Snapshot the loaded code version before an installer can replace its manifest.
   const loadedPluginVersion=myVersion()
+  const loadedPluginBuild=capturePluginBuild(pluginDir)
   // A restore can temporarily rename the live root. Check the sibling request
   // before stateDirOf creates directories or checks the cold-transaction fence.
   const bootRoot=originalStateDir(ctx)
@@ -7778,6 +7780,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     if(!initialLifeMigration.ok)log('Life 社交升级尚未安全完成，社交自动外发保持冻结：'+initialLifeMigration.reason)
     interactionScheduler.start()
     log(`大肥鱼 ${myVersion()} 统一互动后台已启动（私信/评论共用调度与 AI 生成队列，按当前权限运行）`)
+    log('启动时接收核心源码指纹：'+(loadedPluginBuild.fingerprint||'未知')+'；包元数据 Git Commit：'+(loadedPluginBuild.gitHead||'未提供'))
   } catch (e) { log('统一互动后台启动失败：' + String(e?.message ?? e)) }
   instanceShutdown.register('interaction-scheduler',()=>interactionScheduler.closeAndWait())
   instanceShutdown.register('interaction-batcher',()=>interactionBatcher.closeAndWait())
@@ -10332,6 +10335,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       visionPythonRuntime:(()=>{const r=visionPythonCache?.result;return {status:r?.ok?'healthy':r?'unhealthy':'unchecked',
         source:r?.source||'none',reason:r?.reason||'not_run',stage:r?.stage||''}})(),
       version: myVersion(),
+      pluginBuild:loadedPluginBuild,
       // 2026-10-22：缺哪个 Python 包装不上，得能一眼看出来（出不了二维码 =09 缺 qrcode）
       missingDeps: (() => { try { return missingVenvDeps() } catch { return [] } })(),
       dmAutoReplyStatus: dmAutoreply.status(),
@@ -13589,7 +13593,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       const model=v?.models?.find(m=>m.id===selected),launch=v?.runtime?.lastLaunch
       const planner=autonomousPlanner.status(),scheduler=interactionScheduler.status()
       const health=(()=>{try{return systemHealthSnapshot({planner,scheduler,send:socialSendTransaction.inspect(),dmRestriction:platformReady()?dmCapabilityRestriction():null,vision:{configured:visionEnabled,mode:resolvedVisionMode(),...((attempt)=>attempt?{at:attempt.at,ok:attempt.ok,status:attempt.status,lastAttempt:attempt}:{})(readProductionVisionStatus(stateDir)||lastLifeVisionActivity)},schedulerExpected:platformReady()&&cfg.masterEnabled===true&&(cfg.dmWatch===true||cfg.commentWatchReplies===true||cfg.commentAtEnabled===true),lifeExpected:platformReady()&&cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'})}catch{return null}})()
-      return sendJson(res,200,{ok:true,at:Date.now(),resources,storage,bridge,runtime:{requested,effective:e?.runtime?.mode||v?.runtime?.mode||null},
+      return sendJson(res,200,{ok:true,at:Date.now(),pluginBuild:loadedPluginBuild,resources,storage,bridge,runtime:{requested,effective:e?.runtime?.mode||v?.runtime?.mode||null},
         models:{embedding:e?{state:e.server?.ready?'ready':e.server?.running?'starting':e.progress?.phase==='error'?'failed':e.model?.installed&&e.runtime?.installed?'assets':['preparing','downloading','verifying-assets','extracting-runtime','importing-model','starting-runtime'].includes(e.progress?.phase)?'preparing':'missing',enabled:embeddingEnabled,backend:backend(e.server?.acceleration),progress:e.progress?.phase==='downloading'?progress(e.progress):null,indexReady:embeddingIndex.status().ready===true}:null,
           vision:v?{name:model?.name||'Qwen3.5 2B / 4B',enabled:visionEnabled&&modelMode==='independent_native',state:v.productionBusy?'running':v.visionBusy?'preparing':v.progress?.phase==='error'&&v.progress?.model===selected?'failed':model?.filesPresent&&v.runtime?.installed?'assets':'missing',backend:null,lastBackend:launch&&launch.model===selected?backend(launch):null,progress:v.progress?.phase==='downloading'?progress(v.progress):null}:null,
           whisper:w?{name:w.model,enabled:cfg.transcribe===true,state:installingAsr?'preparing':asrProgress.phase==='failed'?'failed':w.environmentReady&&w.modelCached?'assets':'missing',progress:asrProgress.phase==='download'?progress({downloadedBytes:asrProgress.currentBytes,totalBytes:asrProgress.totalBytes}):null}:null},
