@@ -7758,12 +7758,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         }
         return result
       },
-      nextFastUid:()=>dmAutoreply.nextFastUid(),
+      nextFastUid:options=>dmAutoreply.nextFastUid(options),
       nextOwnerUid:()=>dmAutoreply.nextOwnerUid(),
       pollOwner:async fastUid=>dmAutoreply.poll({fastUid,ownerPriority:true}),
       hasDueContinuation:()=>dmAutoreply.hasDueContinuation(),
       needsBootstrap:()=>dmAutoreply.needsBootstrap(),
-      status:()=>dmAutoreply.status(),
+      status:options=>dmAutoreply.status(options),
     }, comments: commentInteract, readPrivateUnread:readPrivateUnreadSentinel,
     readSocialUnread:readSocialUnreadSentinel,readBudget:biliReadBudget, dmCursor:dmPollCursor,
     dataDir:accountRuntimeDir,getAccountTag:trustedLifeAccountTag,getAccountGeneration:()=>accountBinding.generation(),

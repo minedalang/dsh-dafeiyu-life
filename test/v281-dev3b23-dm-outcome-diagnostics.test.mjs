@@ -11,16 +11,17 @@ const incoming=(id)=>({senderUid:contact,messageId:contact+':'+id,timestampMs:t0
 const scenario=async(action,deliver)=>{
  const dir=await mkdtemp(join(tmpdir(),'dm-outcome-'))
  try{
-  let now=t0,rows=[],sent=0
+  let now=t0,rows=[],sent=0;const logs=[]
   const engine=createDmAutoReply({dataDir:dir,selfUid:'999',now:()=>now,
    getConfig:()=>({enabled:true,strangerEnabled:false,whitelist:[contact],whitelistCooldownSeconds:0,p6Enabled:true}),
    fetchIncoming:async()=>rows,generateReply:async()=>({action,messages:['测试发送'],reason:'私人解释不得记录'}),
-   send:async()=>{sent++;return deliver?.()??{ok:true,receiptId:'verified-receipt'}},logger:{warn(){},error(){}}})
+   send:async()=>{sent++;return deliver?.()??{ok:true,receiptId:'verified-receipt'}},logger:{warn(){},error(){},info(s){logs.push(s)}}})
   await engine.poll()
   rows.push(incoming('1'))
   const result=await engine.poll()
   const data=JSON.parse(await readFile(join(dir,'dm-autoreply-state.json'),'utf8'))
-  return {sent,result,person:data.people[contact]}
+  const replay=await engine.poll()
+  return {sent,result,replay,logs,person:data.people[contact]}
  }finally{await rm(dir,{recursive:true,force:true})}
 }
 
@@ -60,4 +61,18 @@ test('用户指定云端增量测试约束与日志导出脚本已经接线',asy
  assert.match(bat,/capture-window-dm-vision\.bat/)
  assert.match(ps,/ParentProcessId/)
  assert.doesNotMatch(ps,/\.CommandLine/)
+})
+
+test('普通私信扫描以脱敏计数区分历史去重与真实模型关闭，不重复发送',async()=>{
+ const r=await scenario('close')
+ const records=r.logs.filter(s=>s.startsWith('私信扫描结果（仅计数）：')).map(s=>JSON.parse(s.split('：').at(-1)))
+ assert.equal(records[0].phase,'baseline')
+ assert.equal(records[1].freshIncomingContacts,1)
+ assert.equal(records[1].eligibleContacts,1)
+ assert.equal(records[1].outcomes['model-close'],1)
+ assert.equal(records[2].alreadySeen,1)
+ assert.equal(records[2].eligibleContacts,0)
+ assert.equal(records[2].freshIncomingContacts,0)
+ assert.equal(r.sent,0)
+ assert.doesNotMatch(JSON.stringify(records),/202573574|私人消息|私人解释|测试发送/)
 })

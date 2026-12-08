@@ -388,3 +388,13 @@ test('browser read diagnostics expose fixed numeric endpoint totals only and dis
  assert.doesNotMatch(JSON.stringify(m.diagnostics()),/DO_NOT_LOG|private-url/)
  setAccount({generation:2});m.reconcile();assert.equal(m.diagnostics().browserReads,null);j.onReceiveState(readyReceive());assert.equal(m.diagnostics().browserReads,null)
 })
+
+
+test('production manager independently confirms social HTTP proof and rejects replaced job receipts',async t=>{
+ const f=persistentReceive(t),m=f.make({automaticLoginReceive:true,receiveIntentFile:null});m.maintain();await tick();const j=f.run[0];const base=readyReceive()
+ const partial={...base,officialObserverAttached:true,officialUnreadRevision:1,refreshRevision:1,snapshot:{dm:base.snapshot.dm},counterRevisions:{dm:1}}
+ j.onReceiveState(partial);const receipt=m.schedulerSource()(receiveScope);assert.equal(receipt.social.mode,'http');assert.equal(m.diagnostics().socialBaselineWait,'waiting-http-baseline')
+ assert.equal(receipt.confirmSocialHttpBaseline(),true);assert.equal(m.status().productionConnected,true);assert.equal(m.diagnostics().socialBaseline,false);assert.equal(m.diagnostics().socialBaselineSource,'http-assisted')
+ j.onReceiveState({...partial,connection:'not-observed',officialObserverAttached:false,officialUnreadRevision:0,snapshot:{}});assert.equal(m.status().productionConnected,false);assert.equal(receipt.confirmSocialHttpBaseline(),false)
+ j.onReceiveState(partial);const old=m.schedulerSource()(receiveScope);f.setAccount({generation:2});m.reconcile();assert.equal(old.confirmSocialHttpBaseline(),false);assert.equal(m.status().productionConnected,false)
+})

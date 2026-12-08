@@ -101,3 +101,25 @@ test('real bounded inbox, cursor, budget, scheduler and DM engine drain partial 
   await scheduler.tick();assert.equal(sent.length,2);assert.equal(budget.status().byKind.some(r=>r.kind==='dm-unread'),false)
  }finally{await scheduler?.closeAndWait()}
 }))
+
+
+test('real push scheduler keeps a recently replied contact responsive before the five-minute list floor, without idle owner scans',async()=>await scope(async dir=>{
+ let clock=stamp,receipt=true,initial=true;const now=()=>clock,raw=[],sent=[],lists=[],fastReads=[]
+ const budget=createBiliReadBudget({dataDir:dir,now,logger:{warn(){}}})
+ const cfg={masterEnabled:true,enabled:true,dmWatch:true,dmActivePollEnabled:true,dmActivePollSeconds:60,dmActiveWindowSeconds:180,whitelist:['2000'],whitelistCooldownSeconds:0,p6Enabled:false,commentWatchReplies:false,commentAtEnabled:false}
+ const engine=createDmAutoReply({dataDir:dir,selfUid:'999',now,getConfig:()=>cfg,
+   fetchIncoming:async({probeOnly,forceUid,fastUid}={})=>{if(probeOnly){assert.equal(forceUid,'2000');return raw}if(fastUid){assert.equal(fastUid,'2000');budget.acquire('dm-messages');fastReads.push(clock)}else{budget.acquire('dm-list');lists.push(clock)}return raw},
+   generateReply:async()=>({action:'reply',messages:['收到']}),send:async req=>{sent.push(req.uid);return {ok:true,receiptId:'fixture-'+sent.length}},logger:{warn(){},error(){}}})
+ const scheduler=createInteractionScheduler({dataDir:dir,dm:engine,comments:{poll:async()=>({ok:true})},getConfig:()=>cfg,now,readBudget:budget,getAccountTag:()=> '0123456789abcdef',
+   notificationSource:({tag,generation})=>({accountTag:tag,generation,dm:{mode:'push',snapshot:initial&&receipt?{followUnread:0,unfollowUnread:0,dustbinUnread:0}:null},social:{mode:'push'},hints:!initial&&receipt?{dm:true}:{},acknowledge(){receipt=false;return true}}),
+   readPrivateUnread:async()=>{throw Error('unexpected regular counter poll')},logger:{error(){}}})
+ const add=id=>raw.push({senderUid:'2000',messageId:'2000:'+id,timestampMs:clock,text:'新消息',incoming:true})
+ try{
+  scheduler.start();for(let i=0;i<100&&scheduler.status().working;i++)await new Promise(r=>setTimeout(r,5));assert.equal(await engine.needsBootstrap(),false);assert.equal(lists.length,1);assert.deepEqual(sent,[])
+  initial=false;clock+=300001;receipt=true;add('one');await scheduler.tick();assert.equal(sent.length,1);assert.equal(lists.length,2)
+  clock+=60000;receipt=true;add('two');await scheduler.tick();assert.equal(sent.length,2);assert.equal(lists.length,2);assert.equal(fastReads.length,1);assert.equal(scheduler.status().sentinels.private.pending,true)
+  await scheduler.tick();assert.equal(sent.length,2);assert.equal(fastReads.length,1)
+  clock+=180000;await scheduler.tick();assert.equal(fastReads.length,1);assert.equal(lists.length,2)
+  clock+=60001;await scheduler.tick();assert.equal(lists.length,3);assert.equal(sent.length,2);assert.equal(scheduler.status().sentinels.private.pending,false);assert.equal(budget.status().byKind.some(r=>r.kind==='dm-unread'),false)
+ }finally{await scheduler.closeAndWait()}
+}))

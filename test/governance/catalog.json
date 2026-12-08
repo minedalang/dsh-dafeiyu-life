@@ -2251,6 +2251,20 @@
       "newCheck": "assert.match(block,/poll:async\\(\\{fastUid='',continuationOnly=false,deferredSince=0\\}=\\{\\}\\)=>\\{/)",
       "reason": "Preserve fast UID and continuation-only wiring while passing the existing deferredSince boundary for full inbox scans; separate assertions verify the delegated calls.",
       "date": "2026-12-08"
+    },
+    {
+      "file": "v271-dev47-owner-life-readable.test.mjs",
+      "oldCheck": "assert.equal(diary[0].type,'life-rest')",
+      "newCheck": "assert.equal(diary[0].type,'life-consider')",
+      "reason": "Explicit social-only skip is not a full Life rest. Keep actual reason, anonymous cue count, no-send and private-text assertions; ordinary Life rest remains separately tested.",
+      "date": "2026-12-08"
+    },
+    {
+      "file": "v271-dev47-owner-life-readable.test.mjs",
+      "oldCheck": "assert.match(diary[0].title,/留意到新消息/)",
+      "newCheck": "assert.match(diary[0].title,/暂不继续关注/)",
+      "reason": "Scope the diary title to anonymous attention; retain cue count and model reason category and add distinction from general activity.",
+      "date": "2026-12-08"
     }
   ]
 }

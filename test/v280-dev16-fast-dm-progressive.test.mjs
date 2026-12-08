@@ -244,3 +244,12 @@ test('owner idle fallback supports 3600s and clamps legacy 60s to 90s without ch
  clock+=3599_999;assert.equal(engine.nextOwnerUid(),'');clock++;assert.equal(engine.nextOwnerUid(),person)
  cfg.dmOwnerPollSeconds=60;assert.equal(engine.status().ownerPriority.idleSeconds,90);assert.equal(engine.status().ownerPriority.activeSeconds,30)
 }))
+
+
+test('push active owner checks require real activity and expire without enabling owner idle polling',async()=>mk(async dataDir=>{
+ let clock=t0,account='999';const cfg={enabled:true,ownerUid:person,dmOwnerPollEnabled:true,dmActivePollEnabled:true,dmActivePollSeconds:60,dmActiveWindowSeconds:180}
+ const engine=createDmAutoReply({dataDir,getConfig:()=>cfg,selfUid:()=>account,now:()=>clock,fetchIncoming:async()=>[],send:async()=>({ok:true}),logger:{warn(){},error(){}}})
+ assert.equal(engine.nextFastUid({includeOwner:true}),'');engine.noteActive(person);clock+=60_000
+ assert.equal(engine.nextFastUid(),'');assert.equal(engine.nextFastUid({includeOwner:true}),person)
+ clock+=120_000;assert.equal(engine.nextFastUid({includeOwner:true}),'');engine.noteActive(person);account='888';clock+=60_000;assert.equal(engine.nextFastUid({includeOwner:true}),'')
+}))
