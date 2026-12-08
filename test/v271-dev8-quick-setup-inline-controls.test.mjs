@@ -130,3 +130,22 @@ test('legacy single reply permission is custom until explicitly selecting the re
  assert.equal(state.dmChoice,'custom');assert.equal(recommendFirstDmSetup({pending:true,config:cfg}),false);
  const plan=quickSocialPlan(cfg,{channel:'dm',choice:'friends',revision:state.revision,previewOnly:true},{ready:true});assert.deepEqual(plan.patch,{dmStrangerOnce:false});assert.equal(cfg.dmStrangerOnce,true);
 })
+
+test('自由交流统一推荐文案，首次默认预选但保留既有选择和保存授权门禁',()=>{
+ const html=read('lib/management-console.html'),js=read('lib/management-console.js');
+ assert.match(html,/name="quick-dm-choice" value="free"[^\n]*自由交流（推荐）/);
+ assert.match(html,/name="dm-conversation-choice" value="free"[^\n]*自由交流（推荐）/);
+ assert.doesNotMatch(html,/自由交流（新用户推荐）|新用户推荐自由交流|新用户推荐；允许考虑回复新朋友/);
+ assert.match(js,/quickSetSelected\('quick-dm-choice',data.social\?\.recommendDm===true\?'free':dmChoice\)/);
+ assert.match(js,/const dmPreset=dmRecommendationPending\?'free':/);
+ const cfg={dmWatch:true,dmStrangerAutonomyEnabled:false,dmStrangerOnce:false,dmApprovalEnabled:false};
+ const choice={channel:'dm',choice:'free',revision:quickSocialState(cfg).revision};
+ assert.equal(recommendFirstDmSetup({pending:true,config:cfg}),true);
+ assert.equal(recommendFirstDmSetup({pending:false,config:cfg}),false);
+ assert.throws(()=>quickSocialPlan(cfg,choice,{ready:true}),/明确确认/);
+ assert.throws(()=>quickSocialPlan(cfg,{...choice,confirm:'APPLY_QUICK_SOCIAL'},{ready:false}),/先完成/);
+ const plan=quickSocialPlan(cfg,{...choice,confirm:'APPLY_QUICK_SOCIAL'},{ready:true});
+ assert.deepEqual(plan.patch,{dmStrangerAutonomyEnabled:true});
+ assert.equal(cfg.dmStrangerAutonomyEnabled,false);
+ assert.equal(quickSocialState({...cfg,...plan.patch}).dmChoice,'free');
+})

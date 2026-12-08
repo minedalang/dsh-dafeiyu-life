@@ -583,7 +583,7 @@ test('official parsed event observer projects only coarse hints, binds main cont
   notify(unread);assert.deepEqual(bridge.source(scope).refresh,{dm:1,social:1});assert.equal(bridge.source(scope).hints,null)
   body('old-dm',{code:0,data:{follow_unread:0,unfollow_unread:0,dustbin_unread:0}});await flush();assert.deepEqual(bridge.source(scope).refresh,{dm:1,social:1})
   request(receiver,'new-dm',dm);body('new-dm',{code:0,data:{follow_unread:0,unfollow_unread:0,dustbin_unread:0}});await flush();assert.deepEqual(bridge.source(scope).refresh,{dm:null,social:1})
-  notify({notifyInfo:{sessionType:1,talkerId:54321},instantMsg:{content:'DO_NOT_LOG'}});assert.deepEqual(bridge.source(scope).hints,{dm:true})
+  notify({notifyInfo:{sessionType:1,talkerId:54321},instantMsg:{content:'DO_NOT_LOG'}});assert.deepEqual(bridge.source(scope).hints,{dm:true});assert.equal(receiver.status().officialDmRevision,1)
   request(receiver,'new-social',social);body('new-social',{code:0,data:{reply:0,at:0,like:0}});await flush();assert.equal(bridge.source(scope).refresh,undefined)
   oldListener=emitter.listeners('data')[0];receiver.event('Network.webSocketClosed',{requestId:'ws'});oldListener({payload:unread});assert.equal(bridge.source(scope).refresh,undefined)
   receiver.event('Network.webSocketCreated',{requestId:'next',url:'wss://broadcast.chat.bilibili.com:7826/sub'});receiver.event('Network.webSocketHandshakeResponseReceived',{requestId:'next',response:{status:101}});receiver.event('Network.webSocketFrameReceived',{requestId:'next',response:{opcode:2,payloadData:'DO_NOT_LOG'}});await flush();await flush()

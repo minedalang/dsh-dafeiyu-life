@@ -162,22 +162,22 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
   let seq=0, counterRevision=0, stopReason=null, counters={dm:null,social:null}
   let counterRevisions={dm:0,social:0},changeRevisions={dm:0,replies:0,mentions:0}
   const receiving=new Set()
-  let refreshRevision=0,counterRefreshRevisions={dm:0,social:0}
+  let refreshRevision=0,officialDmRevision=0,counterRefreshRevisions={dm:0,social:0}
   // Only normalized data and verified receiver state leave the trusted receiver.
   // Never turn a raw frame, a successful handshake, or an old document's
   // counter into a source-ready event on its own.
   const connection=()=>stopping||closed?'not-observed':receiving.size?'receiving':healthy.size?'handshake-confirmed':socketSerial.size?'connecting':'not-observed'
   const receiveEvidence=()=>({connection:connection(),verifiedAt:verified?verifiedAt:null,lastReceivedAt,
-    receivedFrames,counterRevision,officialObserverAttached:officialObserver?.status()===true,officialUnreadRevision:refreshRevision,dmBaseline:counters.dm!==null,socialBaseline:counters.social!==null})
+    receivedFrames,counterRevision,officialObserverAttached:officialObserver?.status()===true,officialUnreadRevision:refreshRevision,officialDmRevision,dmBaseline:counters.dm!==null,socialBaseline:counters.social!==null})
   const notifyState=()=>onReceiveState?.({identity:verified?'verified':'unverified',
     ...receiveEvidence(),generation:navGeneration,snapshot:structuredClone(counters),counterRevisions:{...counterRevisions},changeRevisions:{...changeRevisions},refreshRevision,counterRefreshRevisions:{...counterRefreshRevisions},stopReason,
     reloginRequired:stopReason==='login-required'})
-  const resetCounters=()=>{counters={dm:null,social:null};counterRevision=0;counterRevisions={dm:0,social:0};changeRevisions={dm:0,replies:0,mentions:0};refreshRevision=0;counterRefreshRevisions={dm:0,social:0}}
+  const resetCounters=()=>{counters={dm:null,social:null};counterRevision=0;counterRevisions={dm:0,social:0};changeRevisions={dm:0,replies:0,mentions:0};refreshRevision=0;officialDmRevision=0;counterRefreshRevisions={dm:0,social:0}}
   const halt=reason=>{if(stopping||closed)return;stopping=true;verified=false;officialObserver?.invalidate();stopReason=reason;resetCounters();lastReceivedAt=null;notifyState();emit({kind:'managed-receive-stopped',reason});stop(reason)}
   const officialObserver=observeOfficialNotifications?createOfficialNotifyObserver({call,emit,onState:notifyState,onHint:hint=>{
     if(!verified||closed||stopping||!receiving.size)return
     if(hint.unread)refreshRevision++
-    if(hint.dm)changeRevisions.dm=++counterRevision
+    if(hint.dm){officialDmRevision++;changeRevisions.dm=++counterRevision}
     notifyState();emit({kind:'managed-official-notify-hint',unread:hint.unread,dm:hint.dm})
   }}):null
   const projection=createLiveNotificationProjection({emit:row=>{
