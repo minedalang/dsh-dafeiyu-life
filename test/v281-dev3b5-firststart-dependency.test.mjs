@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync,mkdtempSync,rmSync} from 'node:fs'
+import {readFileSync,mkdtempSync,rmSync,mkdirSync,writeFileSync,existsSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,relative,isAbsolute} from 'node:path'
 import {Readable} from 'node:stream'
@@ -231,7 +231,7 @@ test('failed managed Python probe never installs packages or publishes readiness
 test('unhealthy old environment restored when replacement creation or final validation fails',async()=>{
   for(const params of [{old:true,failCreate:true},{old:true,failProbe:'final'},{old:true,highVersion:true,failPackages:true}]){
     const r=await runColdInstall(params)
-    assert.equal(r.sandbox.installOutcome,'failed');assert.equal(r.published.length,0);assert.equal(r.files.has(r.py),true)
+    assert.equal(r.sandbox.installOutcome,'failed');assert.equal(r.published.length,0);assert.equal(r.files.has(r.py),true);assert.match(r.logs,/已结束本次任务/)
     assert.equal(r.calls.some(c=>c[0]==='record-main-deps'),false)
     assert.ok(r.renames[0][1].startsWith(r.root+'.'));assert.equal(r.renames.at(-1)[1],r.root);assert.notEqual(r.stages.at(-1)[1],4)
   }
@@ -335,4 +335,22 @@ test('first owner install includes Go Chromium system dependencies; tool and des
  }
  const failed=await runColdInstall({platform:'linux',go:true,localOwner:true,failReady:true})
  assert.equal(failed.sandbox.installOutcome,'failed');assert.ok(!failed.calls.some(c=>c[0]==='prepare-browser'))
+})
+
+
+test('local account logout route requires owner and explicit same-origin intent; success clears only plugin credential',async()=>{
+ const home=mkdtempSync(join(tmpdir(),'fish-logout-route-')),dir=join(home,'bili-duty');let handler,owner=true
+ try{
+  mkdirSync(dir,{recursive:true});const cred=join(dir,'bili_credential.json');writeFileSync(cred,JSON.stringify({dedeuserid:'10001',sessdata:'fixture-session',bili_jct:'fixture-jct'}))
+  const ctx={get:k=>k==='dshHomePath'?(...xs)=>join(home,...xs):undefined,logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return owner?{peer:{principal:{kind:'owner'}}}:401}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>f(),settings:{describe(){return []}}}
+  apply(ctx,{})
+  const call=async({intent=true,uid='10001',remote='::1',origin='http://127.0.0.1:8761',method='POST',path='account/logout'}={})=>{
+   const req=Readable.from(method==='POST'?[Buffer.from(JSON.stringify({uid}))]:[]);req.method=method;req.url='/api/bili-duty/'+path;req.headers={host:'127.0.0.1:8761',origin,'sec-fetch-site':'same-origin',...(intent?{'x-dafeiyu-management-intent':'1'}:{})};req.socket={remoteAddress:remote}
+   let code,raw;await handler(req,{writeHead(n){code=n},end(s){raw=String(s||'')}});return {code,body:JSON.parse(raw)}
+  }
+  assert.equal((await call({method:'GET',path:'account/status'})).body.credentialUid,'10001')
+  assert.equal((await call({intent:false,origin:''})).code,403);assert.equal((await call({remote:'192.0.2.1'})).code,403);owner=false;assert.notEqual((await call()).code,200);owner=true;assert.equal((await call({uid:'20002'})).code,409);assert.equal(existsSync(cred),true)
+  const r=await call();assert.equal(r.code,200,JSON.stringify(r.body));assert.equal(r.body.credentialUid,'');assert.equal(r.body.blocked,true);assert.equal(existsSync(cred),false)
+  assert.equal((await call({method:'GET',path:'onboarding/status'})).body.biliVerified,false)
+ }finally{rmSync(home,{recursive:true,force:true})}
 })

@@ -120,9 +120,10 @@ test('灾难恢复账号向导按凭据、待确认、重启和复核真实状�
   [{activeUid:'123',credentialUid:'123',reason:'restore-review-required',reviewRequired:true},false,true,false]
  ]
  for(const [a,scan,resume,confirm] of states){
-  a.blocked=true;const elements=new Map(),$=id=>{if(!elements.has(id))elements.set(id,{hidden:false,textContent:''});return elements.get(id)}
-  await runInNewContext(web+'\nloadBiliAccount()',{$,firstStartTimer:null,request:async path=>path==='/account/pending-identity'?{uid:'123',username:'已核验昵称'}:a})
+  a.blocked=true;const elements=new Map(),$=id=>{if(!elements.has(id))elements.set(id,{hidden:false,textContent:'',dataset:{}});return elements.get(id)}
+  await runInNewContext(web+'\nloadBiliAccount()',{$,firstStartTimer:null,mobileViewOnly:false,request:async path=>path==='/account/pending-identity'?{uid:'123',username:'已核验昵称'}:a})
   assert.equal(!$('fs-bili-start').hidden,scan,a.reason);assert.equal(!$('fs-account-resume').hidden,resume,a.reason);assert.equal(!$('fs-account-confirm').hidden,confirm,a.reason)
+  assert.equal(!$('fs-bili-logout').hidden,Boolean(a.activeUid&&a.activeUid===a.credentialUid&&!a.pendingUid&&!a.restartRequired));
   if(scan&&!a.pendingUid)assert.match($('fs-account-state').textContent,/无需为此重启/);if(a.restoreReview&&a.pendingUid)assert.match($('fs-account-state').textContent,/123.*已核验昵称/)
   const text=flatten(runInNewContext(native+'\nnativeAccountRecovery()', {h,st:{account:a,venvReady:true,onboarding:{biliVerified:false}},busy:'',login:null,pendingIdentity:{uid:'123',username:'已核验昵称'},loginState:'',loginTone:'',recoverAccount(){},onLoginStart(){}}))
   assert.equal(text.includes('重新扫码登录'),scan,a.reason);assert.equal(text.includes('已复核权限，恢复账号'),resume,a.reason);assert.equal((text.includes('核验并确认 UID')||text.includes('继续使用此账号 · UID')),confirm,a.reason)
