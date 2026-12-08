@@ -4,6 +4,7 @@ import {mkdtempSync,rmSync,mkdirSync,writeFileSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createBrowserLoginManagement} from '../lib/browser-login-management.mjs'
+import {createAccountBinding} from '../lib/account-binding.mjs'
 const tick=()=>new Promise(r=>setImmediate(r))
 function setup(t){
  const root=mkdtempSync(join(tmpdir(),'browser-login-ui-'));t.after(()=>rmSync(root,{recursive:true,force:true}))
@@ -334,4 +335,37 @@ test('nonzero browser exit without an emitted reason remains diagnosable, and a 
 
 test('QR permission changes report the interruption without exposing or retaining a challenge',async t=>{
  const {manager:m,run,allow}=setup(t);m.loginQr();await tick();run[0].onLoginState({phase:'qr-waiting',url:'fixture'});await tick();allow(false);m.reconcile();await tick();assert.equal(m.status({includeQr:true}).qr,undefined);assert.equal(m.status().reason,'login-setup-no-longer-allowed');assert.equal(m.status().phase,'error')
+})
+
+
+test('identity receipt survives a later receive startup failure but does not imply a current connection or cross account generation',async t=>{
+ const {opts,run,setAccount}=setup(t);const m=createBrowserLoginManagement({...opts,automaticLoginReceive:true,readBudget:{acquire(){}},getAccountTag:()=>receiveScope.tag,runBrowser:async o=>{if(o.observeOfficialNotifications){run.push(o);throw Object.assign(Error('fixture'),{code:'EACCES'})}return opts.runBrowser(o)}});t.after(()=>m.shutdown())
+ m.loginQr();await tick();run[0].onLoginState({phase:'qr-confirmed'});run[0].finishQr();await tick();assert.equal(m.status().operation,'verify');run[1].onReceiveState({identity:'verified'});await tick();assert.equal(m.status().phase,'verified');assert.equal(m.diagnostics().lastIdentityVerifiedAt,123456)
+ m.maintain();await tick();const failed=m.status();assert.equal(failed.phase,'error');assert.equal(failed.operation,'receive');assert.equal(failed.reason,'browser-start-failed');assert.equal(failed.browserDiagnostic,'permission');assert.equal(failed.diagnostics.operation,'receive');assert.equal(failed.diagnostics.browserDiagnostic,'permission');assert.equal(failed.verifiedAt,null);assert.equal(failed.diagnostics.lastIdentityVerifiedAt,123456);assert.equal(failed.diagnostics.identity,'unverified');assert.equal(failed.productionConnected,false);assert.equal(m.schedulerSource(),null)
+ setAccount({blocked:true});m.reconcile();assert.equal(m.diagnostics().lastIdentityVerifiedAt,undefined);setAccount({activeUid:'456',generation:2,blocked:false});m.reconcile();assert.equal(m.status().phase,'not-configured');assert.equal(m.diagnostics().lastIdentityVerifiedAt,undefined);assert.equal(m.status().productionConnected,false)
+})
+
+test('QR completion followed by failed browser exit must not be misclassified as startup or trigger another browser',async t=>{
+ const {opts,run}=setup(t);const m=createBrowserLoginManagement({...opts,runBrowser:async o=>{const code=await opts.runBrowser(o);return o.loginQr?1:code}});t.after(()=>m.shutdown())
+ m.loginQr();await tick();run[0].onLoginState({phase:'qr-confirmed'});run[0].finishQr();await tick();assert.equal(run.length,1);assert.equal(m.status().operation,'qr');assert.equal(m.status().phase,'error');assert.equal(m.status().reason,'browser-close-failed-after-qr');assert.equal(m.status().productionConnected,false);assert.equal(m.diagnostics().lastIdentityVerifiedAt,undefined)
+})
+
+test('verification proof followed by failed browser exit retains historical proof only and does not auto start receive',async t=>{
+ const {opts,run}=setup(t);const m=createBrowserLoginManagement({...opts,automaticLoginReceive:true,readBudget:{acquire(){}},getAccountTag:()=>receiveScope.tag,runBrowser:async o=>{const code=await opts.runBrowser(o);return o.headless&&!o.loginQr&&!o.observeOfficialNotifications?1:code}});t.after(()=>m.shutdown())
+ m.loginQr();await tick();run[0].onLoginState({phase:'qr-confirmed'});run[0].finishQr();await tick();run[1].onReceiveState({identity:'verified'});await tick();assert.equal(m.status().phase,'error');assert.equal(m.status().operation,'verify');assert.equal(m.status().reason,'browser-close-failed-after-verification');assert.equal(m.diagnostics().lastIdentityVerifiedAt,123456);assert.equal(m.status().verifiedAt,null);m.maintain();await tick();assert.equal(run.length,2);assert.equal(m.status().productionConnected,false)
+})
+
+
+test('real account binding logout and A→B→A cutovers invalidate old browser receipts and require current profile verification',async t=>{
+ const {opts,run}=setup(t),dataDir=mkdtempSync(join(tmpdir(),'browser-account-cutover-'));t.after(()=>rmSync(dataDir,{recursive:true,force:true}));
+ const cred=uid=>({dedeuserid:uid,sessdata:'mock-session-'+uid,bili_jct:'mock-jct',buvid3:'mock-buvid'});writeFileSync(join(dataDir,'bili_credential.json'),JSON.stringify(cred('123')));
+ const binding=createAccountBinding({dataDir,verifier:async c=>({uid:c.dedeuserid})}),character=binding.characterId();const tag=()=>binding.accountUid()==='123'?'0123456789abcdef':'fedcba9876543210';const scope=()=>({tag:tag(),generation:binding.generation()});
+ const m=createBrowserLoginManagement({...opts,getAccount:()=>binding.status(),getAccountTag:tag,readBudget:{acquire(){}},automaticLoginReceive:true});t.after(()=>m.shutdown());
+ const qrVerify=async()=>{m.loginQr();await tick();const qr=run.at(-1);qr.onLoginState({phase:'qr-confirmed'});qr.finishQr();await tick();const verify=run.at(-1);assert.notEqual(verify,qr);assert.equal(verify.expectedUid,binding.accountUid());verify.onReceiveState({identity:'verified'});await tick();assert.equal(m.status().phase,'verified');m.maintain();await tick();const receiver=run.at(-1);assert.equal(receiver.observeOfficialNotifications,true);receiver.onReceiveState({...readyReceive(),verifiedAt:123456});assert.equal(m.status().productionConnected,true);return receiver};
+ const a=await qrVerify(),oldScope=scope(),oldReceipt=m.receiveSource(oldScope);assert.ok(oldReceipt);
+ binding.logout({expectedUid:'123'});m.reconcile();await m.stop();assert.equal(a.signal.aborted,true);assert.equal(oldReceipt.acknowledge(),false);assert.equal(m.status().productionConnected,false);assert.equal(m.diagnostics().lastIdentityVerifiedAt,undefined);assert.equal(binding.characterId(),character);
+ binding.stage(cred('456'));await binding.activate({expectedUid:'456'});assert.equal(binding.status().restartRequired,true);m.maintain();await tick();assert.equal(run.at(-1),a);binding.acknowledgeRestart();binding.resume({expectedUid:'456'});
+ assert.equal(m.status().profileSaved,false);const b=await qrVerify();assert.notEqual(b.profile,a.profile);assert.equal(b.expectedUid,'456');assert.equal(m.receiveSource(oldScope),null);const bReceipt=m.receiveSource(scope());assert.ok(bReceipt);
+ binding.stage(cred('123'));m.reconcile();await m.stop();assert.equal(bReceipt.acknowledge(),false);await binding.activate({expectedUid:'123'});binding.acknowledgeRestart();binding.resume({expectedUid:'123'});
+ assert.equal(binding.characterId(),character);assert.equal(m.status().profileSaved,true);assert.equal(m.status().productionConnected,false);assert.equal(m.diagnostics().lastIdentityVerifiedAt,undefined);m.maintain();await tick();const returned=run.at(-1);assert.equal(returned.profile,a.profile);assert.equal(returned.expectedUid,'123');assert.equal(returned.observeOfficialNotifications,true);assert.equal(m.status().productionConnected,false);assert.equal(m.receiveSource(oldScope),null);assert.equal(oldReceipt.acknowledge(),false);assert.equal(bReceipt.acknowledge(),false);await m.stop()
 })

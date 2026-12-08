@@ -269,3 +269,14 @@ test('QR POST acknowledgement is replaced by actual lock failure from status, no
  const {browserLoginAction}=runInNewContext('let browserLoginRead=0,browserLoginLoad=null,browserLoginActionPending=false;\n'+js.slice(start,end)+'\n({browserLoginAction})',{request:async(path)=>{calls.push(path);return path.endsWith('start-qr')?{phase:'opening-qr',operationAllowed:true}:{phase:'error',reason:'profile-lock-or-already-exists'}},renderBrowserLogin:()=>{},message:(text,bad)=>messages.push({text,bad}),wizardMounted:null,mobileViewOnly:false,$:()=>({addEventListener(){}})});
  await browserLoginAction('start-qr');assert.equal(calls.length,2);assert.equal(messages.at(-1).bad,true);assert.match(messages.at(-1).text,/资料锁阻止/)
 });
+
+
+test('browser login failure renders the actual operation and historical verification without claiming current push',()=>{
+  const elements=new Map(),$=id=>{if(!elements.has(id))elements.set(id,{textContent:'',dataset:{},hidden:false,disabled:false,replaceChildren(){},append(){},removeAttribute(){}});return elements.get(id)};
+  const start=js.indexOf('  const renderBrowserLogin=(state)=>{'),end=js.indexOf('  const loadBrowserLogin=',start);
+  const render=runInNewContext(js.slice(start,end)+'\nrenderBrowserLogin',{$,mobileViewOnly:false,browserLoginActionPending:false,formatLocalTime:v=>v,node:()=>({})});
+  const state={phase:'error',operation:'receive',reason:'browser-start-failed',busy:false,profileSaved:true,available:true,operationAllowed:true,browserRuntime:{available:true},diagnostics:{identity:'unverified',phase:'http',lastIdentityVerifiedAt:123456}};
+  render(state);for(const prefix of ['fs','polling']){assert.match($(prefix+'-browser-login-state').textContent,/实时接收启动或运行失败/);assert.match($(prefix+'-browser-login-detail').textContent,/本次运行曾通过身份核验/);assert.match($(prefix+'-browser-login-detail').textContent,/不代表当前会话或连接仍有效/);assert.match($(prefix+'-browser-login-detail').textContent,/尚未确认 WebSocket 连接/);assert.equal($(prefix+'-browser-login-verify').disabled,false)}
+  render({...state,operation:'verify'});for(const prefix of ['fs','polling'])assert.match($(prefix+'-browser-login-state').textContent,/已保存会话核验未完成/);
+  render({...state,operation:'qr',reason:'browser-close-failed-after-qr',diagnostics:{identity:'unverified',phase:'http'}});for(const prefix of ['fs','polling']){assert.match($(prefix+'-browser-login-state').textContent,/扫码流程结束 · 浏览器退出未完成/);assert.match($(prefix+'-browser-login-detail').textContent,/尚未核验身份/);assert.doesNotMatch($(prefix+'-browser-login-detail').textContent,/本次运行曾通过身份核验/)}
+});
