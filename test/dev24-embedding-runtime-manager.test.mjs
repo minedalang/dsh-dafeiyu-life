@@ -880,3 +880,63 @@ test('ModelScope resolver checks full hash and exact file path, rejects unknown 
  const abort=new AbortController();let attempted=false
  await assert.rejects(__test.resolveModelScopeSource({repo,asset,signal:abort.signal,fetchImpl:async()=>{attempted=true;abort.abort();throw abort.signal.reason}}),{name:'AbortError'});assert.equal(attempted,true)
 })
+
+
+test('Runtime reuses the existing content-addressed mirror and falls back to the fixed official asset',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'dsh-runtime-mirror-'))
+  const vars=['DSH_EMBEDDING_RUNTIME_MIRROR_BASE','DSH_MODEL_ASSET_MIRROR_BASE']
+  const prior=vars.map(key=>process.env[key]);t.after(async()=>{
+    vars.forEach((key,i)=>{if(prior[i]===undefined)delete process.env[key];else process.env[key]=prior[i]})
+    await rm(root,{recursive:true,force:true})
+  })
+  const asset=__test.runtimeAsset('win32','x64')
+  process.env.DSH_EMBEDDING_RUNTIME_MIRROR_BASE='https://runtime.example/assets'
+  process.env.DSH_MODEL_ASSET_MIRROR_BASE='https://mirror.example/assets'
+  const calls=[]
+  const manager=createRealManager({dataDir:root,packageRoot:join(root,'unbundled'),platform:'win32',arch:'x64',cpuOnly:true,logger:{warn(){}},fetchImpl:async url=>{
+    calls.push(url);return new Response(null,{status:404})
+  }})
+  await assert.rejects(manager.install(),/HTTP 404/)
+  assert.deepEqual(calls,[`https://runtime.example/assets/${asset.file}`,`https://mirror.example/assets/${asset.sha256}/${asset.file}`,`https://www.modelscope.cn/models/minedalang/dsh-dafeiyu-runtime/resolve/master/${asset.file}`,asset.url])
+  calls.length=0;delete process.env.DSH_EMBEDDING_RUNTIME_MIRROR_BASE
+  process.env.DSH_MODEL_ASSET_MIRROR_BASE='http://mirror.example/assets'
+  await assert.rejects(manager.install(),/HTTP 404/)
+  assert.deepEqual(calls,[`https://www.modelscope.cn/models/minedalang/dsh-dafeiyu-runtime/resolve/master/${asset.file}`,asset.url])
+})
+
+
+test('Runtime retries a corrupt resumed archive from byte zero once, logs only source origin',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'dsh-runtime-resume-mirror-'))
+  const vars=['DSH_EMBEDDING_RUNTIME_MIRROR_BASE','DSH_MODEL_ASSET_MIRROR_BASE']
+  const prior=vars.map(key=>process.env[key]);t.after(async()=>{
+    vars.forEach((key,i)=>{if(prior[i]===undefined)delete process.env[key];else process.env[key]=prior[i]})
+    await rm(root,{recursive:true,force:true})
+  })
+  process.env.DSH_EMBEDDING_RUNTIME_MIRROR_BASE='https://runtime.example/private-path'
+  delete process.env.DSH_MODEL_ASSET_MIRROR_BASE
+  const asset=__test.runtimeAsset('win32','x64'),calls=[],messages=[]
+  const manager=createRealManager({dataDir:root,packageRoot:join(root,'unbundled'),platform:'win32',arch:'x64',cpuOnly:true,logger:{warn:m=>messages.push(m)},fetchImpl:async(url,{headers})=>{
+    calls.push({url,range:headers.Range})
+    if(calls.length===1)return new Response('new',{status:206,headers:{'content-range':'bytes 3-5/6','content-length':'3'}})
+    return new Response(null,{status:404})
+  }})
+  await mkdir(manager.paths.root,{recursive:true});const part=join(manager.paths.root,`runtime-${asset.file}.part`)
+  await writeFile(part,'old')
+  await assert.rejects(manager.install(),/HTTP 404/)
+  assert.deepEqual(calls,[{url:`https://runtime.example/private-path/${asset.file}`,range:'bytes=3-'},{url:`https://runtime.example/private-path/${asset.file}`,range:undefined},{url:`https://www.modelscope.cn/models/minedalang/dsh-dafeiyu-runtime/resolve/master/${asset.file}`,range:undefined},{url:asset.url,range:undefined}])
+  assert.ok(messages.some(m=>m.includes('下载尝试：https://runtime.example')))
+  assert.ok(messages.every(m=>!m.includes('private-path')&&!m.includes('下载完成')))
+  await assert.rejects(readFile(part),{code:'ENOENT'})
+})
+
+test('Verified ModelScope Runtime mirror is scoped to the pinned Windows x64 CPU and Vulkan assets',()=>{
+  const base='https://www.modelscope.cn/models/minedalang/dsh-dafeiyu-runtime/resolve/master'
+  for(const asset of [__test.runtimeAsset('win32','x64'),__test.visionGpuAsset('win32','x64')]){
+    assert.deepEqual(__test.runtimeDownloadUrls(asset,{}),[`${base}/${asset.file}`,asset.url])
+    assert.deepEqual(__test.runtimeDownloadUrls(asset,{DSH_EMBEDDING_RUNTIME_MIRROR_BASE:base}),[`${base}/${asset.file}`,asset.url])
+    assert.deepEqual(__test.runtimeDownloadUrls({...asset,sha256:'0'.repeat(64)},{}),[asset.url])
+  }
+  for(const asset of [__test.runtimeAsset('win32','arm64'),__test.visionGpuAsset('win32','arm64'),__test.runtimeAsset('linux','x64'),__test.visionGpuAsset('linux','x64'),__test.runtimeAsset('darwin','arm64')]){
+    assert.deepEqual(__test.runtimeDownloadUrls(asset,{}),[asset.url])
+  }
+})

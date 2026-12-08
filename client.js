@@ -39,12 +39,25 @@ window.__ModuleLoader__.load({
       // 服务端 403 可能来自“总开关已关”、本机同源校验，不能一概说成宿主拦截。
       // 只读取本插件返回的简短 error，不回显响应体或敏感信息。
       if (res.ok) return res.json()
-      let reason = ''
+      let reason = '', detail = null
       try {
-        const detail = await res.json()
+        detail = await res.json()
         if (detail && typeof detail.error === 'string') reason = detail.error.slice(0, 160)
       } catch { /* 不是 JSON 时保留明确 HTTP 状态 */ }
-      throw new Error('HTTP ' + res.status + (reason ? '：' + reason : '（本地接口拒绝，原因未返回）'))
+      const error = new Error('HTTP ' + res.status + (reason ? '：' + reason : '（本地接口拒绝，原因未返回）'))
+      // Only fixed diagnostic facts are projected into the settings page.
+      // Do not expose raw response bodies, cookies, tokens or URLs.
+      if (res.status === 401 || res.status === 403 || (res.status === 503 && detail?.code === 'host-auth-unavailable')) {
+        const code = ({401:'host-auth-required',403:'host-owner-required',503:'host-auth-unavailable'})[res.status]
+        const diagnostic = detail?.code === code ? detail.authDiagnostic : null
+        const path = ['legacy-admit','host-peer'].includes(diagnostic?.path) ? diagnostic.path : null
+        const cookie = ['present','absent'].includes(diagnostic?.cookieHeader) ? diagnostic.cookieHeader : null
+        const authorization = ['present','absent'].includes(diagnostic?.authorizationHeader) ? diagnostic.authorizationHeader : null
+        error.settingsAuthFailure = 'HTTP ' + res.status + (detail?.code === code ? ' · ' + code : ' · 未取得插件认证诊断') +
+          (path ? ' · ' + path : '') + (cookie ? ' · Cookie 请求头' + (cookie === 'present' ? '存在' : '缺失') : '') +
+          (authorization ? ' · Authorization 请求头' + (authorization === 'present' ? '存在' : '缺失') : '')
+      }
+      throw error
     }
     const jget = async (p, signal) => asJson(await fetch(API + p, { credentials: 'same-origin', referrerPolicy:'no-referrer', ...(signal?{signal}:{}) }))
     const jpost = async (p, body, signal) => asJson(await fetch(API + p, {
@@ -541,6 +554,7 @@ window.__ModuleLoader__.load({
       //    用户会以为是开关坏了 ✗ ⇒ 数一下连续失败次数，交给界面把话说清楚（版本太旧 / 没重启 / 读不到）
       const [fails, setFails] = React.useState(0)
       const [maintenance, setMaintenance] = React.useState(null)
+      const [statusAuthFailure, setStatusAuthFailure] = React.useState('')
       React.useEffect(() => {
         let alive = true, inFlight = false, controller = null
         const tick = async () => {
@@ -553,14 +567,14 @@ window.__ModuleLoader__.load({
           try {
             const d = await jget('/status?view=settings',controller?.signal)
             if (!alive) return
-            if (d && d.ok) { setSt(d); setFails(0); setMaintenance(null);if(d.disasterOutcome?.verificationComplete===true&&!d.disasterOutcome.acknowledged)void jpost('/disaster-restore/acknowledge',{id:d.disasterOutcome.id}).catch(()=>{}); return }
-          } catch { /* Try the independent maintenance-only endpoint below. */ }
+            if (d && d.ok) { setSt(d); setFails(0); setMaintenance(null);setStatusAuthFailure('');if(d.disasterOutcome?.verificationComplete===true&&!d.disasterOutcome.acknowledged)void jpost('/disaster-restore/acknowledge',{id:d.disasterOutcome.id}).catch(()=>{}); return }
+          } catch (error) { if(alive)setStatusAuthFailure(error?.settingsAuthFailure||'') }
           if (!alive) return
           try {
             const m = await jget('/migration/status',controller?.signal)
             if (!alive) return
             if (m?.ok && (m.maintenance || ['completed','cancelled','failed'].includes(m.status))) {
-              setSt(null);setMaintenance(m);setFails(0);return
+              setSt(null);setMaintenance(m);setFails(0);setStatusAuthFailure('');return
             }
           } catch { /* No maintenance route means a normal startup issue. */ }
           if (alive) {setMaintenance(null);setFails(n=>n+1)}
@@ -570,7 +584,7 @@ window.__ModuleLoader__.load({
         const t = setInterval(tick, 2500)
         return () => { alive = false; clearInterval(t);controller?.abort() }
       }, [intervalMs])
-      return [st, setSt, fails, maintenance, setMaintenance]
+      return [st, setSt, fails, maintenance, setMaintenance, statusAuthFailure]
     }
 
     // Only the native settings slot mounts this component. No global polling,
@@ -631,9 +645,9 @@ window.__ModuleLoader__.load({
         if(data?.localError)return '本地公告接口不可用，请确认 DSH 已重启并载入新版插件。'
         if(!data)return '尚未取得公告状态。'
         const d=data.diagnostics,f=d?.failure
-        if(d?.source==='cdn')return 'GitHub 暂不可达，已读取备用 CDN 缓存。'+(rows.length?'当前显示 '+rows.length+' 条未到期的临时公告。':'备用源没有可确认的有效临时公告。')+' 内容可能滞后，不能据此确认最新公告或撤回。'
+        if(d?.source==='cdn'||d?.source==='atomgit')return (d?.source==='atomgit'?'正在使用 AtomGit 国内公告镜像。':'正在使用备用 CDN 缓存。')+(rows.length?'当前显示 '+rows.length+' 条未到期的临时公告。':'备用源没有可确认的有效临时公告。')+' 内容可能滞后，不能据此确认最新公告或撤回。'
         if(data.state!=='fresh'){
-          const reason=f?.kind==='timeout'?'连接 GitHub 超时':f?.kind==='http'?'GitHub 返回 HTTP '+(f.status??'未知'):f?.kind==='document'?'公告文件读取或格式校验失败':f?.kind==='invalid-version'?'运行版本无法识别':f?.kind==='stopped'?'插件正在停止':f?.kind==='network'?'无法连接 GitHub':'公告暂时不可用'
+          const reason=f?.kind==='timeout'?'连接公告源超时':f?.kind==='http'?'公告源返回 HTTP '+(f.status??'未知'):f?.kind==='document'?'公告文件读取或格式校验失败':f?.kind==='invalid-version'?'运行版本无法识别':f?.kind==='stopped'?'插件正在停止':f?.kind==='network'?'无法连接公告源':'公告暂时不可用'
           return reason+'。'+(d?.version?'运行版本：'+d.version+'。':'')+(['network','timeout','http'].includes(f?.kind)?' 公告源暂不可达，不影响插件运行、记忆迁移或独立更新；无需专门配置代理。可稍后重试，或通过 DSHMarket、项目社区获取发布与停机升级说明。'+(data.state==='stale'?' 当前仅显示本次运行中最近成功获取且未过期的公告。':''):'')
         }
         if(rows.length)return '已获取 '+rows.length+' 条适用公告。'+(d?.source==='github-api'?' 来源：GitHub 官方 API。':'')
@@ -642,18 +656,25 @@ window.__ModuleLoader__.load({
         if(d?.versionMatched>0&&d.expired===d.versionMatched)return '本次收到的当前版本公告均已到期。'+(d.latestExpiry!=null?' 源记录最晚截止：'+new Date(d.latestExpiry).toLocaleString()+'。':'')+(d.evaluatedAt!=null?' 核对时间：'+new Date(d.evaluatedAt).toLocaleString()+'。':'')+(d.revalidationFailed?' 官方备用校验失败，无法确认远端是否已经延期。':'')
         return '已检查，当前没有适用公告。'
       }
+      const channelDiagnostic=()=>{
+        const names={atomgit:'AtomGit 国内镜像','github-raw':'GitHub Raw','github-api':'GitHub API',cdn:'jsDelivr CDN'}
+        const attempts=data?.diagnostics?.attempts
+        if(!Array.isArray(attempts)||!attempts.length)return null
+        const states={network:'网络失败',timeout:'超时',http:'HTTP 错误',document:'格式或读取失败',stopped:'已停止'}
+        return h('div',{'data-bd-note':''},Object.entries(names).map(([key,name])=>{const a=attempts.find(x=>x.source===key);return name+'：'+(!a?'未尝试':a.state==='ok'?'读取成功':a.state==='cancelled'?'已取得官方结果，取消等待':a.kind==='http'?'HTTP '+(a.status??'未知'):(states[a.kind]||'失败'))}).join(' · '))
+      }
       // A quiet, explicitly invoked check remains available even when the
       // notice card is hidden. No automatic error banner or new polling.
       if(!rows.length)return h('div',{'data-bd-announcement-check':''},
         h('button',{type:'button',disabled:pending,onClick:checkNow},pending?'检查公告…':'检查公告'),
-        manualChecked?h('span',{'data-bd-note':'',role:'status'},diagnostic()):null)
+        manualChecked?h('div',{'data-bd-note':'',role:'status'},diagnostic(),!pending?channelDiagnostic():null):null)
       const dateLabel=value=>value?new Date(value).toLocaleString():null
       return h('section',{'data-bd-developer-announcements':'','aria-label':'开发者公告'},
         h('div',{'data-bd-announcement-header':''},
           h('div',{'data-bd-announcement-heading':''},'开发者公告',h('span',{'data-bd-announcement-count':''},rows.length+' 条')),
           h('button',{type:'button','data-bd-announcement-refresh':'',disabled:pending,onClick:checkNow},pending?'正在刷新…':'刷新公告')),
-        manualChecked?h('div',{'data-bd-note':'',role:'status'},diagnostic()):null,
-        data.state==='stale'?h('div',{'data-bd-note':''},(data.diagnostics?.source==='cdn'?'正在显示备用 CDN 的未到期临时公告，内容可能滞后。':'暂时无法获取最新公告，以下为本次运行的最近有效记录。')+(data.checkedAt!=null?' 最后更新：'+new Date(data.checkedAt).toLocaleString():'')):null,
+        manualChecked?h('div',{'data-bd-note':'',role:'status'},diagnostic(),!pending?channelDiagnostic():null):null,
+        data.state==='stale'?h('div',{'data-bd-note':''},(data.diagnostics?.source==='atomgit'?'正在显示 AtomGit 国内镜像的未到期临时公告，内容可能滞后。':data.diagnostics?.source==='cdn'?'正在显示备用 CDN 的未到期临时公告，内容可能滞后。':'暂时无法获取最新公告，以下为本次运行的最近有效记录。')+(data.checkedAt!=null?' 最后更新：'+new Date(data.checkedAt).toLocaleString():'')):null,
         ...rows.map(row=>h('details',{key:row.id,'data-bd-announcement-card':row.severity,open:row.severity==='urgent'||undefined},
           h('summary',null,h('span',{'data-bd-announcement-severity':''},row.severity==='urgent'?'紧急':row.severity==='warning'?'提醒':'通知'),h('span',null,row.title)),
           h('div',{'data-bd-announcement-content':''},
@@ -666,7 +687,7 @@ window.__ModuleLoader__.load({
 
     function Panel() {
       const announcementPageRef=React.useRef(null)
-      const [st, setSt, fails, maintenance, setMaintenance] = useStatus(5000)
+      const [st, setSt, fails, maintenance, setMaintenance, statusAuthFailure] = useStatus(5000)
       const wasOn=React.useRef(false)
       const showPauseCompletion=React.useRef(false)
       React.useEffect(()=>{
@@ -1471,10 +1492,11 @@ window.__ModuleLoader__.load({
             h('div',{'data-bd-note':'',style:{marginTop:'10px'}},restoring?('原目录整体保留供回退。最终切换前可请求安全停止；进入原子切换后不可强制中断。'+(pending&&maintenance.offlineStatusPath?' ⚠ 恢复完成前不要启动 DSH；如果误启动请立即完全退出。离线助手路径：'+maintenance.offlineStatusPath:'')):'原数据保留，绝不拿未完成的副本接管缓存；取消不能中断已进入最终提交的步骤。')),h(DeveloperAnnouncements,{pageRef:announcementPageRef}))
       }
       if (!cfg) {
-        if(fails<3)return h('div',{'data-bd-page':'',role:'status','aria-live':'polite',style:{padding:'24px 12px',display:'flex',alignItems:'center',justifyContent:'center'}},
+        if(fails<3&&!statusAuthFailure)return h('div',{'data-bd-page':'',role:'status','aria-live':'polite',style:{padding:'24px 12px',display:'flex',alignItems:'center',justifyContent:'center'}},
           h('span',{'data-bd-migration-spin':'','aria-hidden':'true'}),h('span',{'data-bd-note':''},'正在读取设置…'))
         return h('div', { 'data-bd-page': '',ref:announcementPageRef },
-          h('div', { 'data-bd-note': '' }, '读不到插件配置（已经试了 ' + fails + ' 次）。插件配置接口可能尚未挂载或插件启动失败；升级后若未重启 DSH，请先重启。'),
+          statusAuthFailure?h('div',{'data-bd-note':'',role:'status'},'设置接口认证未通过：'+statusAuthFailure+'。请完整退出并重启 DSH；若仍失败，请反馈此行诊断。无需重新登录 B站或清空配置。'):null,
+          !statusAuthFailure?h('div', { 'data-bd-note': '' }, '读不到插件配置（已经试了 ' + fails + ' 次）。插件配置接口可能尚未挂载或插件启动失败；升级后若未重启 DSH，请先重启。'):null,
           fails >= 6 ? h('div', { 'data-bd-note': '' },
             '请核对安装版本与实际加载版本，勿反复重装或清空数据；仍失败请导出插件日志和 DSH 宿主的插件激活错误。详情见 ' +
             '%USERPROFILE%\\.dsh\\bili-duty\\duty.log，另请检查 DSH 宿主插件加载错误日志。') : null, browserRecovery({statusPending:true}),h(DeveloperAnnouncements,{pageRef:announcementPageRef}))
@@ -1504,6 +1526,7 @@ window.__ModuleLoader__.load({
                   width:'11px',height:'11px',borderRadius:'50%',background:'#e53935',boxShadow:'0 0 0 2px white'}}):null),
               h('button',{type:'button','data-bd-btn':'','data-primary':'',disabled:manageOpening,onClick:()=>onOpenManage(setupTab,setupAnchor)},manageOpening?'正在打开…':'打开管理中心 ↗'))),
           upgradePanel(),
+          statusAuthFailure?h('div',{'data-bd-note':'',role:'status'},'设置接口认证未通过：'+statusAuthFailure+'。下方为上次读取的状态，尚未确认当前配置。'):null,
           upgradeConnection&&(!upgradeState?.phase||['idle','applied'].includes(upgradeState.phase))&&newVer?h('div',{'data-bd-note':'',role:'status'},'暂时无法确认升级状态，正在重新连接；确认后可更新。'):null,
           h(EpisodicMigrationStatus,{receipt:st.episodicMigration,unavailable:fails>0}),
           h(DeveloperAnnouncements,{pageRef:announcementPageRef}),
