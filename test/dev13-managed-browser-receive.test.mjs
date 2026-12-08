@@ -682,30 +682,9 @@ test('an old profile release cannot remove a replaced lock entry',async()=>{
 })
 
 
-test('ack polling suppression needs a verified fresh socket frame and current official observer, resets on disconnect, revalidation and stale frames',async()=>{
- let clock=1800000000000,receiver,contextId=7;const emitter=new EventEmitter(),page={location:{origin:'https://message.bilibili.com'},__MESSAGE_NOTIFY__:emitter};page.window=page;page.top=page
- const call=async(method,params)=>{if(method==='Runtime.addBinding'){page[params.name]=payload=>receiver.event('Runtime.bindingCalled',{name:params.name,payload,executionContextId:contextId});return {}}if(method==='Runtime.enable')return {};if(method==='Runtime.evaluate')return {result:{value:runInNewContext(params.expression,page)}};return {body:JSON.stringify({code:0,data:{mid:12345,isLogin:true}})}}
- receiver=createManagedReceiver({expectedUid:'12345',observeOfficialNotifications:true,call,now:()=>clock,emit:()=>{},stop:()=>{}})
- const context=()=>receiver.event('Runtime.executionContextCreated',{context:{id:contextId,origin:page.location.origin,auxData:{isDefault:true,frameId:'main'}}})
- const open=id=>{receiver.event('Network.webSocketCreated',{requestId:id,url:'wss://broadcast.chat.bilibili.com:7826/sub'});receiver.event('Network.webSocketHandshakeResponseReceived',{requestId:id,response:{status:101}})}
- const frame=id=>receiver.event('Network.webSocketFrameReceived',{requestId:id,response:{opcode:2}})
- try{
-  await receiver.enableOfficialObserver();commit(receiver);context();open('ws');frame('ws');assert.equal(receiver.canSuppressAckPolling(),false)
-  request(receiver,'nav',nav);await flush();await flush();assert.equal(receiver.status().officialObserverAttached,true);assert.equal(receiver.canSuppressAckPolling(),false)
-  frame('ws');assert.equal(receiver.canSuppressAckPolling(),true);assert.equal(receiver.status().dmBaseline,false);assert.equal(receiver.status().socialBaseline,false)
-  clock+=90001;assert.equal(receiver.canSuppressAckPolling(),false);frame('ws');assert.equal(receiver.canSuppressAckPolling(),true)
-  receiver.event('Runtime.executionContextDestroyed',{executionContextId:contextId});assert.equal(receiver.canSuppressAckPolling(),false)
-  contextId++;context();await flush();await flush();assert.equal(receiver.canSuppressAckPolling(),true)
-  receiver.event('Network.webSocketClosed',{requestId:'ws'});assert.equal(receiver.canSuppressAckPolling(),false)
-  open('new');assert.equal(receiver.canSuppressAckPolling(),false);frame('new');await flush();await flush();assert.equal(receiver.canSuppressAckPolling(),true)
-  request(receiver,'nav2',nav);await flush();await flush();assert.equal(receiver.canSuppressAckPolling(),false);frame('new');assert.equal(receiver.canSuppressAckPolling(),true)
-  commit(receiver,'other');assert.equal(receiver.canSuppressAckPolling(),false)
- }finally{receiver.close()}
-})
-
 // The production CDP wrapper, not just a standalone guard fixture, must wire
 // the scoped optional ACK policy before navigation. No live platform calls.
-test('production native-pipe receive cancels only steady-state ack GETs and resumes normal admission on disconnect', {timeout:5000}, async()=>{
+test('production native-pipe receive cancels exact ACK GETs before cold handshake, during reception and through reconnect', {timeout:5000}, async()=>{
  const root=mkdtempSync(join(tmpdir(),'dafeiyu-managed-ack-')),profile=join(root,'profile'),controller=new AbortController(),tokens=[],commands=[],rows=[]
  const ack='https://api.vc.bilibili.com/session_svr/v1/session_svr/ack_sessions?begin_ts=0';let stage='initial',next
  const readBudget={acquire:kind=>tokens.push(kind),schedule:async(_kind,task)=>task()}
@@ -721,10 +700,11 @@ test('production native-pipe receive cancels only steady-state ack GETs and resu
    if(c.method==='Runtime.evaluate')result={result:{value:true}}
    send({id:c.id,result})
    if(c.method==='Page.navigate')setImmediate(()=>{commit({event});event('Runtime.executionContextCreated',{context:{id:7,origin:'https://message.bilibili.com',auxData:{isDefault:true,frameId:'main'}}});pause('initial')})
-   if(c.method==='Fetch.continueRequest'&&c.params.requestId==='fetch-initial')setImmediate(()=>{request({event},'initial',ack);request({event},'nav',nav);open('ws')})
+   if(c.method==='Fetch.failRequest'&&c.params.requestId==='fetch-initial')setImmediate(()=>{request({event},'nav',nav);open('ws')})
    if(c.method==='Runtime.evaluate'&&stage==='initial')setImmediate(()=>frame('ws'))
    if(c.method==='Fetch.failRequest'&&c.params.requestId==='fetch-steady')setImmediate(()=>{frame('ws');setImmediate(()=>next())})
-   if(c.method==='Fetch.continueRequest'&&c.params.requestId==='fetch-recovery')setImmediate(()=>{request({event},'recovery',ack);controller.abort()})
+   if(c.method==='Fetch.failRequest'&&c.params.requestId==='fetch-recovery')setImmediate(()=>{open('ws2');frame('ws2');stage='reconnected';pause('after-reconnect')})
+   if(c.method==='Fetch.failRequest'&&c.params.requestId==='fetch-after-reconnect')setImmediate(()=>{frame('ws2');controller.abort()})
    if(c.method==='Browser.close')setImmediate(()=>{from.end();child.emit('close',0)})
   }})
   return child
@@ -733,8 +713,32 @@ test('production native-pipe receive cancels only steady-state ack GETs and resu
  try{
   acquireProfile(profile,{allowCreate:true})();const result=await runManagedBrowser({browser:'/fixture/chromium',profile,headless:true,expectedUid:'12345',input:null,signal:controller.signal,spawnImpl:fakeSpawn,readBudget,isReadCurrent:()=>!controller.signal.aborted,observeOfficialNotifications:true,emit:r=>rows.push(r),onReceiveState:s=>{
    if(stage==='initial'&&s.identity==='verified'&&s.officialObserverAttached&&s.receivedFrames>0)next()
-   if(stage==='live'&&s.traffic.sharedReadAdmission?.byKind?.['browser-ack-sessions']?.suppressedAck===1)rows.push({kind:'test-suppression-observed'})
+   if(stage==='live'&&s.traffic.sharedReadAdmission?.byKind?.['browser-ack-sessions']?.suppressedAck===2)rows.push({kind:'test-suppression-observed'})
   }})
-  assert.equal(result,0);assert.equal(stage,'disconnected');assert.deepEqual(tokens,['browser-ack-sessions','browser-ack-sessions']);assert.ok(rows.some(r=>r.kind==='test-suppression-observed'));assert.ok(!commands.some(([m])=>m==='Fetch.fulfillRequest'));assert.ok(commands.some(([m,p])=>m==='Fetch.failRequest'&&p.requestId==='fetch-steady'));assert.ok(!existsSync(join(profile,'.dafeiyu-receive.lock')))
+  assert.equal(result,0);assert.equal(stage,'reconnected');assert.deepEqual(tokens,[]);assert.ok(rows.some(r=>r.kind==='test-suppression-observed'));assert.ok(!commands.some(([m])=>m==='Fetch.fulfillRequest'));for(const id of ['initial','steady','recovery','after-reconnect'])assert.ok(commands.some(([m,p])=>m==='Fetch.failRequest'&&p.requestId==='fetch-'+id));assert.ok(!existsSync(join(profile,'.dafeiyu-receive.lock')))
  }finally{clearTimeout(deadline);controller.abort();rmSync(root,{recursive:true,force:true})}
+})
+
+// A real parsed generic notification may be the only event delivered on a
+// quiet connection. Do not require a private conversation to prove the listener.
+test('official emitter generic unread instruction qualifies HTTP assistance but never a DM-specific hint',async()=>{
+ const scope={tag:'0123456789abcdef',generation:1},bridge=createBrowserNotificationHandoff({accountTag:scope.tag,generation:1,independentLanes:true})
+ const emitter=new EventEmitter(),context={location:{origin:doc.slice(0,-1)}};context.window=context;context.top=context;context.__MESSAGE_NOTIFY__=emitter
+ let receiver,binding
+ receiver=createManagedReceiver({expectedUid:'12345',observeOfficialNotifications:true,onReceiveState:s=>bridge.observe(s),stop:()=>{},emit:()=>{},call:async(method,params)=>{
+  if(method==='Runtime.addBinding'){binding=params.name;context[binding]=payload=>receiver.event('Runtime.bindingCalled',{name:binding,payload,executionContextId:7});return {}}
+  if(method==='Runtime.enable')return {}
+  if(method==='Runtime.evaluate')return {result:{value:runInNewContext(params.expression,context)}}
+  assert.equal(method,'Network.getResponseBody');return {body:JSON.stringify(params.requestId==='nav'?{code:0,data:{mid:12345,isLogin:true}}:{code:0,data:{reply:0,at:0,like:0}})}
+ }})
+ try{
+  await receiver.enableOfficialObserver();commit(receiver);receiver.event('Runtime.executionContextCreated',{context:{id:7,origin:context.location.origin,auxData:{isDefault:true,frameId:'main'}}});request(receiver,'nav',nav);await flush();await flush()
+  receiver.event('Network.webSocketCreated',{requestId:'ws',url:'wss://broadcast.chat.bilibili.com/sub'});receiver.event('Network.webSocketHandshakeResponseReceived',{requestId:'ws',response:{status:101}});receiver.event('Network.webSocketFrameReceived',{requestId:'ws',response:{opcode:2}})
+  request(receiver,'social',social);await flush();await flush()
+  assert.equal(bridge.source(scope).dm.mode,'http');assert.equal(bridge.source(scope).confirmDmHttpBaseline,undefined)
+  emitter.emit('data',{payload:{commandMsgs:[{updateTotalUnreadCommand:{}}]}})
+  assert.equal(receiver.status().officialDmRevision,0);assert.equal(receiver.status().officialUnreadRevision,1)
+  const proof=bridge.source(scope);assert.equal(proof.hints,null);assert.deepEqual(proof.refresh,{dm:1,social:1});assert.equal(typeof proof.confirmDmHttpBaseline,'function')
+  receiver.event('Network.webSocketClosed',{requestId:'ws'});assert.equal(proof.confirmDmHttpBaseline(),false)
+ }finally{receiver.close();bridge.close()}
 })

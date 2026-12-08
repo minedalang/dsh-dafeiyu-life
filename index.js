@@ -5954,7 +5954,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   const readPrivateUnreadSentinel=()=>readScopedUnreadCounts(readPrivateUnreadCounts)
   const readSocialUnreadSentinel=()=>readScopedUnreadCounts(readInteractionUnreadCounts)
 
-  async function getNewDmMessages({probeOnly=false,forceUid='',fastUid='',includeNonText=false}={},testReadState=null) {
+  async function getNewDmMessages({probeOnly=false,forceUid='',fastUid='',includeNonText=false,initializing=false,onScanProgress}={},testReadState=null) {
     const {cursor,detailQueue,stateDir:cutoverDir}=testReadState??{cursor:dmPollCursor,detailQueue:dmDetailQueue,stateDir:accountRuntimeDir}
     if(!automaticSession.current())throw sessionIntegrationPaused()
     const releaseDmRead=accountBinding.enterPlatformOperation()
@@ -5989,13 +5989,13 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       :await collectDmInbox({
       sessions, ownUid: Number(cred.dedeuserid), whitelist,
       readConversation: (uid) => {accountBinding.assertReady();return readDmDetail(cred,uid,50,{notification:true})},
-      shouldRead: cursor.shouldRead,
+      shouldRead: (session,{continuing,queued})=>queued||cursor.shouldRead(session,{initializing:initializing||continuing}),
       onRead: cursor.observed,priorityUid:String(cfg.dmOwnerUid||''),
       // Only a bounded, serial set of details per normal round. The durable
       // FIFO keeps every other eligible conversation pending across restarts.
       maxSessions: Number(cfg.dmDetailMaxSessions)||3,
       spacingMs: Number(cfg.dmDetailSpacingMs)||1500,
-      detailQueue,
+      detailQueue,onScanProgress,
       logger: { warn: (msg) => log(msg) },
     })
     // dev.3b.32: every permitted contact, including the owner, goes through
