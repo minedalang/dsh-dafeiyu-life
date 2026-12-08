@@ -12,6 +12,7 @@ test('production interaction scheduler forwards targeted fast-DM polling and exp
   assert.match(block,/dmAutoreply\.poll\(fastUid\?\{fastUid\}:continuationOnly\?\{continuationOnly:true\}:deferredSince\?\{deferredSince\}:\{\}\)/)
   assert.match(block,/pollOwner:async fastUid=>dmAutoreply\.poll\(\{fastUid,ownerPriority:true\}\)/)
   assert.match(block,/nextOwnerUid:\(\)=>dmAutoreply\.nextOwnerUid\(\)/)
+  assert.match(block,/activeFastUids:options=>dmAutoreply\.activeFastUids\(options\)/)
   assert.match(block,/nextFastUid:options=>dmAutoreply\.nextFastUid\(options\)/)
   assert.match(block,/status:options=>dmAutoreply\.status\(options\)/)
   assert.match(block,/if\(!fastUid&&!result\?\.error&&!result\?\.skipped\)/)

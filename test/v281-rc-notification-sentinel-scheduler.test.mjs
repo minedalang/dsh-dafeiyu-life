@@ -27,7 +27,8 @@ function fixture({dmUnread=dmCounts(),socialUnread=socialCounts(),notificationSo
   const dmCalls=[],commentCalls=[]
   const dm={
     async poll(options={}){dmCalls.push({...options});if(options.continuationOnly&&continuationResult)return continuationResult({budget,block:()=>{blocked=true}});if(options.fastUid||options.continuationOnly)budget.record('dm-messages');else budget.record('dm-list');return {ok:true,sent:0,failed:0,ignored:0,freshIncomingContacts:0}},
-    nextFastUid(){const value=fastUid;fastUid='';return value||null},
+    activeFastUids(){return fastUid?[fastUid]:[]},
+    nextFastUid({onlyUids}={}){const value=fastUid;if(onlyUids&&!onlyUids.has(value))return null;fastUid='';return value||null},
     hasDueContinuation(){return continuationDue},
     async needsBootstrap(){return bootstrapResult?bootstrapResult({block:()=>{blocked=true},budget}):needsBootstrap},
     status(){return {fast:{enabled:true,activeCount:0,nextIntervalSeconds:60,baseIntervalSeconds:60,checks:0}}},
@@ -218,16 +219,17 @@ test('评论详情在途时切换账号不结算新账号的待核对状态',asy
 })
 
 
-test('trusted push snapshots retain quiet idle and allow only bounded active conversation checks; explicit HTTP fallback retains floor',async()=>{
- let mode='push',dmSnapshot=dmCounts(),socialSnapshot=socialCounts()
+test('trusted push snapshots retain quiet idle and allow only hinted active conversation checks; explicit HTTP fallback retains floor',async()=>{
+ let mode='push',dmSnapshot=dmCounts(),socialSnapshot=socialCounts(),hints=null
  const f=fixture({notificationSource:({tag,generation})=>{
    const dm=dmSnapshot,social=socialSnapshot
-   return {accountTag:tag,generation,dm:{mode,snapshot:dm},social:{mode,snapshot:social},acknowledge(){if(dmSnapshot!==dm||socialSnapshot!==social)return false;dmSnapshot=socialSnapshot=null;return true}}
+   return {accountTag:tag,generation,dm:{mode,snapshot:dm},social:{mode,snapshot:social},hints,acknowledge(){if(dmSnapshot!==dm||socialSnapshot!==social)return false;dmSnapshot=socialSnapshot=hints=null;return true}}
  }})
  try{f.scheduler.start();await wait();assert.equal(f.dmCalls.length,1);assert.equal(f.commentCalls.length,1)
    assert.equal(f.budget.status().lastReadAtByKind['dm-unread'],undefined)
    assert.equal(f.budget.status().lastReadAtByKind['social-unread'],undefined)
-   f.setFast('123456');await f.scheduler.tick();assert.equal(f.dmCalls.length,2);assert.deepEqual(f.dmCalls.at(-1),{fastUid:'123456'})
+   f.setFast('123456');await f.scheduler.tick();assert.equal(f.dmCalls.length,1,'healthy push must not poll an idle active contact')
+   hints={dm:true};await f.scheduler.tick();assert.equal(f.dmCalls.length,2);assert.deepEqual(f.dmCalls.at(-1),{fastUid:'123456'})
    await f.scheduler.tick();assert.equal(f.dmCalls.length,2)
    f.advance(5*minute);dmSnapshot=dmCounts(1);socialSnapshot=socialCounts(0,1,0)
    await f.scheduler.tick();assert.equal(f.dmCalls.length,3);assert.equal(f.commentCalls.length,2)
@@ -800,5 +802,29 @@ test('push active conversation can use existing detail lane while full-list reco
  assert.deepEqual(f.dmCalls,[{},{fastUid:'123456'}]);assert.equal(f.scheduler.status().sentinels.private.pending,true)
  f.advance(4*minute);await f.scheduler.tick();assert.deepEqual(f.dmCalls,[{},{fastUid:'123456'},{}]);assert.equal(f.scheduler.status().sentinels.private.pending,false)
  assert.equal(f.budget.status().byKind.find(r=>r.kind==='dm-unread'),undefined)
+ }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+
+test('push event prioritizes active detail once even when list is available; pending unknown sender cannot starve',async()=>{
+ let snapshot=dmCounts(),hints=null,key={}
+ const f=fixture({notificationSource:({tag,generation})=>({accountTag:tag,generation,dm:{mode:'push',snapshot,catchUpKey:key},social:{mode:'push'},hints,acknowledge(){snapshot=null;hints=null;return true}})})
+ try{f.scheduler.start();await wait();assert.deepEqual(f.dmCalls,[{}]);f.advance(5*minute)
+ f.setFast('123456');hints={dm:true};await f.scheduler.tick()
+ assert.deepEqual(f.dmCalls,[{},{fastUid:'123456'}]);assert.equal(f.scheduler.status().sentinels.private.pending,true)
+ // A fresh hint must not postpone a now-due list forever.
+ f.setFast('234567');hints={dm:true};await f.scheduler.tick()
+ assert.deepEqual(f.dmCalls,[{},{fastUid:'123456'},{}]);assert.equal(f.scheduler.status().sentinels.private.pending,false)
+ await f.scheduler.tick();assert.equal(f.dmCalls.length,3)
+ }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+test('old-connection active hint is not reused on reconnect; durable unknown discovery is retained',async()=>{
+ let snapshot=dmCounts(),hints=null,key={};let hold=false
+ const f=fixture({notificationSource:({tag,generation})=>({accountTag:tag,generation,dm:{mode:'push',snapshot,catchUpKey:key},social:{mode:'push'},hints,acknowledge(){snapshot=null;hints=null;return true}}),runAutomatic:async(_policy,task)=>{if(hold){key={};hold=false}return task()}})
+ try{f.scheduler.start();await wait();f.advance(minute);f.setFast('123456');hints={dm:true};hold=true;await f.scheduler.tick()
+ assert.deepEqual(f.dmCalls,[{}]);assert.equal(f.scheduler.status().sentinels.private.pending,true)
+ f.setFast('123456');await f.scheduler.tick();assert.deepEqual(f.dmCalls,[{}]);f.advance(4*minute);await f.scheduler.tick()
+ assert.deepEqual(f.dmCalls,[{},{}]);assert.equal(f.scheduler.status().sentinels.private.pending,false)
  }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
 })
