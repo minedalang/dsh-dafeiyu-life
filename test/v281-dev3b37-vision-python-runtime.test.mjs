@@ -126,7 +126,12 @@ test('ordinary Python without TEMP/TMP uses its writable default; strict vision 
  const tmp=join(root,'tmpdir-only');mkdirSync(tmp)
  assert.equal(run(MAIN_PYTHON_PROBE_SOURCE,{TMPDIR:tmp}).ok,true)
  const missing=join(root,'explicit-temp-missing')
- const blocked=run(MAIN_PYTHON_PROBE_SOURCE,{TMPDIR:missing,TEMP:tmp})
+ const recovered=run(MAIN_PYTHON_PROBE_SOURCE,{TMPDIR:missing,TEMP:tmp})
+ assert.equal(recovered.ok,true);assert.equal(recovered.writes.temp,true);assert.equal(existsSync(missing),false)
+ const noTemp=run("import tempfile\ndef deny(): raise PermissionError('fixture')\ntempfile.gettempdir=deny\n"+MAIN_PYTHON_PROBE_SOURCE,{TEMP:tmp})
+ assert.equal(noTemp.ok,false);assert.equal(noTemp.stage,'temp')
+ // Vision intentionally does not inherit ordinary tempfile fallback.
+ const blocked=run(VISION_PYTHON_PROBE_SOURCE,{TEMP:missing,TMP:tmp})
  assert.equal(blocked.ok,false);assert.equal(blocked.stage,'temp');assert.equal(existsSync(missing),false)
  const media=join(root,'main-missing-media')
  const denied=run(MAIN_PYTHON_PROBE_SOURCE,{TEMP:tmp,DSH_MEDIA_CACHE_HOME:media})

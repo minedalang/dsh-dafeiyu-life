@@ -10233,7 +10233,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         installOutcome = 'failed'; installFailureHint = '安装器出现异常，请查看主依赖日志'
       } finally {
         if(installOutcome==='ready')installStage('ready',4)
-        else installStage('failed',installProgress.completed)
+        else {installStage('failed',installProgress.completed);appendInstall('=== 主依赖安装未完成；已结束本次任务，可查看失败原因后重试 ===\n')}
         installing = false; visionPythonCache=null; mainPythonRuntimeProbe.clear(); asrPythonRuntimeProbe.clear()
       }
     },'主依赖安装')
@@ -10342,7 +10342,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       dshCli: dshCliCached(),
       installFailed: !installing && !venvReadyNow() && (() => { try { return readFileSync(installLogFile, 'utf8').length > 0 } catch { return false } })(),
       installing,
-      installPhase: installing ? 'installing' : venvReadyNow() ? 'ready' : installOutcome === 'failed' ? 'failed' : 'not-ready',
+      installPhase: installing ? 'installing' : installOutcome === 'failed' ? 'failed' : venvReadyNow() ? 'ready' : 'not-ready',
       installFailureHint: !installing && installOutcome==='failed' ? installFailureHint : '',
       installProgress:{...installProgress},
       browserRuntime:receiverBrowserStatus(),
@@ -14313,6 +14313,22 @@ logger:{warn:m=>log('社交意图：'+m)}
       // Stop the old Python MCP immediately; no inherited session is reused.
       retireMcp()
       return sendJson(res,200,result)
+    }
+    if (req.method === 'POST' && path === '/api/bili-duty/account/logout') {
+      if(!explicitManagementIntent(req)||!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||'')))return sendJson(res,403,{ok:false,error:'退出插件登录仅允许本机主人明确操作'})
+      const body=await readBody(req)
+      // Freeze the account synchronously before any asynchronous stop operation.
+      // Existing in-flight platform work must settle before credentials are removed.
+      try{
+        accountBinding.logout({expectedUid:body.uid})
+        cancelActiveDuty()
+        retireMcp()
+        await browserLoginManagement.stop()
+        await Promise.all([...retiringMcp])
+        const after=accountBinding.status()
+        if(after.credentialUid||after.pendingUid)throw Error('account-changed-during-logout')
+        return sendJson(res,200,{ok:true,...after})
+      }catch{return sendJson(res,409,{ok:false,error:'退出未完整确认，请刷新账号状态；如有平台操作正在结算，请稍后重试。不会删除记忆或其他账号资料。'})}
     }
     if (req.method === 'POST' && path === '/api/bili-duty/account/cancel')
       return sendJson(res,200,accountBinding.cancel())
