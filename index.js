@@ -6927,7 +6927,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       // decision inside that invocation, not a separate specialist veto.
       if(generated==='SKIP'||generated?.action==='skip'||generated?.action==='defer'||generated?.action==='close'){
         const decision=generated==='SKIP'?'skip':generated.action
-        log('私信互动决策：'+decision+(generated?.reason?'（有抑制原因，见互动诊断）':'（未发起发送）'))
+        if(generated?.suppression==='safety-blocked'||generated?.suppression==='model-invalid')
+          log('私信互动决策：程序抑制（'+generated.suppression+'，未发起发送）')
+        else log('私信互动决策：'+decision+(generated?.reason?'（有抑制原因，见互动诊断）':'（未发起发送）'))
         return attachSocialProof(generated,owner)
       }
       const lines=Array.isArray(generated?.messages)&&generated.messages.length?generated.messages:
@@ -9273,7 +9275,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     getLifeEpisodeSourceState:ref=>universalLifeEpisodes.sourceState(ref),
     onEpisodeAction:proof=>universalLifeEpisodes.record(proof),
     pauseLifeEpisode:opts=>universalLifeEpisodes.pauseLatest(opts),
-    getLifeIntentionCues:()=>lifeOpportunities.explorationCues({limit:4}),
+    getLifeIntentionCues:({limit=4}={})=>lifeOpportunities.explorationCues({limit}),
     getPrivateLifeAffinity:cues=>privateLifeAffinity.forCues(cues),
     getLifeIntentions:()=>lifeOpportunities.continuations({limit:20}).map(x=>{
         const match=/^friend-shared-bili-link:([a-f0-9]{24})$/.exec(x.sourceId||'')
