@@ -78,3 +78,20 @@ node scripts/validate-announcements.mjs ..\dsh-announcements\emergency.json
 维护者截图中同一测试公告的截止时间为 2026-12-10T17:22:18.161+08:00，外部查询取得的旧 Raw 副本仍为 2026-12-04T17:22:18.161+08:00。当前加载版本 dev.13 匹配该版本范围。外部查询本身也可能缓存，不能据此断定真实用户命中的 CDN 节点或当前 GitHub 版本。手动检查绕过 URL 缓存并复验已过期文档，成功的官方 API 快照（包括空数组撤回）取代 Raw，而不合并多源记录；复验失败显示源记录截止和核对时间，保留原绝对到期规则。
 
 国内网络降级：固定 jsDelivr URL 与唯一维护分支相同，缓存分支可能滞后（上游说明为 12 小时），只显示仍未到期的临时记录，明确标为备用缓存，不能证明最新公告或撤回；本次运行已经取得官方快照时，不用 CDN 覆盖它。不改公告源信任协议、不发凭据，不恢复旧 main 源。当前环境未取得 CDN 的真实公告响应，也未完成中国大陆多运营商验证；此项为已接线的尽力备用路径，不承诺大陆必达或即时撤回。维护者无需另发一份公告；真正稳定的大陆发布镜像仍待部署和实测。
+
+## dev.14 AtomGit 专用镜像部署检查点（尚待线上验收）
+
+已创建公开镜像 `qq_43337593/dsh-dafeiyu-announcements`，`announcements` 分支仅有 README。唯一编辑入口仍为 GitHub `announcements:emergency.json`；不得使用源码中的空种子覆盖线上有效公告。镜像只同步根目录 `emergency.json`，保留镜像其他文件，不强推、不复制整个 GitHub 仓库。
+
+1. 在 AtomGit 个人设置 → 安全设置 → 个人访问令牌创建仅供镜像写入使用的凭据，选择能推送该仓库的最小权限；不要将令牌写入代码或发到聊天。
+2. 在 GitHub 主仓库 Settings → Secrets and variables → Actions → New repository secret 添加 `ATOMGIT_ANNOUNCEMENTS_TOKEN`。
+3. 将 `.github/workflows/sync-announcements-atomgit.yml` 和 `scripts/sync-announcements-mirror.sh` 连同现有校验器、Host 模块提交到 GitHub 默认分支（不是公告分支）。在 Actions → Sync developer announcements to AtomGit → Run workflow 选择默认分支执行。工作流以当前 GitHub 公告分支为事实源，校验后提交镜像，只允许普通快进推送；匿名 Raw API 字节一致才报告成功。定时每 10 分钟尝试，GitHub 调度可能延迟，不保证即时同步；紧急撤回可手动触发。工作流不发布插件。
+4. 检查 [国内 Raw](https://api.atomgit.com/api/v5/repos/qq_43337593/dsh-dafeiyu-announcements/raw/emergency.json?ref=announcements) 与 [官方 Raw](https://raw.githubusercontent.com/minedalang/dsh-dafeiyu-life/announcements/emergency.json) 内容一致；再用国内普通网络验证。
+
+历史候选接线顺序：GitHub Raw → GitHub API → AtomGit → jsDelivr（已由下述 dev.14 并行读取续批取代）。沿用现有临时公告备用信任边界，AtomGit 仅显示仍有效且设绝对截止的临时公告，官方成功快照（含空撤回）不被备用覆盖；本进程已读取 AtomGit 后不再降级到可能更旧的 CDN。手动刷新可检查各渠道状态，未尝试并不表示失败；所有源仍匿名、固定地址、64 KiB/6 秒单次限制、10 分钟缓存。最坏四次顺序尝试约 24 秒，公告不阻塞其他插件功能。现阶段未承诺国内首选、永久公告镜像、跨进程防回退及及时撤回；待真实同步与读取验证、发布版本/真实性协议确认后再改变官方优先规则。架构接线未变，releaseReady:false。
+
+
+## dev.14 国内源并行读取续批
+
+维护者已配置同步 Token，暂不能 push，明确要求先将国内源写入开发版。Host 在未取得本进程官方快照时，先发起 AtomGit 匿名 Raw 请求，再立即并行发起 GitHub Raw；官方读取成功（包括空数组）仍优先，取消未完成的国内请求。官方 Raw 网络/HTTP/超时失败时按原逻辑检查 GitHub API，两条官方路径均发生允许降级的失败时，采用已完成或仍在途的 AtomGit 结果；仅在无官方快照、无已采用的 AtomGit 快照且国内请求失败时再尝试 CDN。AtomGit 与 CDN 仍只提供未到期的临时公告，不将镜像宣称为已核验的最新源。保持官方 API 粘性、到期复验、10 分钟缓存、单请求 6 秒/64 KiB、固定匿名 URL 及设置页生命周期；冷启动全渠道失败的网络超时预算约由 24 秒降至 18 秒，国内镜像有效而官方网络不可达时约 12 秒。无后台任务；停止时取消所有在途请求。
+国内源尚未首次同步，404/无效文档不阻断 GitHub；正式国内唯一首选、永久公告镜像、跨进程防回退与真实同步/国内网络验收仍未完成。同步部署包与插件补丁分离，待维护者可 push 后再上线。

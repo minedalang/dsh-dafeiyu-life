@@ -154,6 +154,12 @@ test('maintenance-only plugin registers status/cancel surface without activating
   const remote=res()
   await handler({...base,socket:{remoteAddress:'203.0.113.4'},method:'GET',url:'/api/bili-duty/migration/status'},remote)
   assert.equal(remote.status,403)
+  const admission=ctx.connection.admit
+  ctx.connection.admit=()=>({rejection:401})
+  const rejected=res()
+  await handler({...base,method:'GET',url:'/api/bili-duty/migration/status',headers:{...base.headers,cookie:'private-value'}},rejected)
+  assert.equal(rejected.status,401);assert.deepEqual(JSON.parse(rejected.body).authDiagnostic,{path:'legacy-admit',cookieHeader:'present',authorizationHeader:'absent'});assert.doesNotMatch(rejected.body,/private-value/)
+  ctx.connection.admit=admission
   const cancelReq=Readable.from([JSON.stringify({jobId:row.id,confirm:true})])
   Object.assign(cancelReq,{method:'POST',url:'/api/bili-duty/migration/cancel',socket:base.socket,
    headers:{...base.headers,origin:'http://localhost:3322'}})

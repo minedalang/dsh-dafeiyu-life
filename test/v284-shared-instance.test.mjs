@@ -53,3 +53,12 @@ test('duplicate activation in the same process cannot overwrite active routes',t
  const next=claimSharedInstance(root);assert.equal(next.sameProcess,true)
  assert.throws(()=>registerSharedInstanceBlocked({effect(){assert.fail('overwrites routes')}},next),/完全退出 DSH/)
 })
+
+test('blocked-instance legacy rejection reports only request header presence',async()=>{
+ let route
+ const ctx={connection:{requestRejection(){},admit(){return {rejection:401}}},effect:f=>f(),webServer:{register(r){route=r}}}
+ registerSharedInstanceBlocked(ctx,{error:'blocked'})
+ let status,body
+ await route.handler({method:'GET',url:'/api/bili-duty/status',headers:{host:'127.0.0.1:3080',cookie:'dsh-auth-secret=private-value'},socket:{remoteAddress:'127.0.0.1'}},{writeHead(n){status=n},end(s){body=JSON.parse(s)}})
+ assert.equal(status,401);assert.equal(body.code,'host-auth-required');assert.deepEqual(body.authDiagnostic,{path:'legacy-admit',cookieHeader:'present',authorizationHeader:'absent'});assert.doesNotMatch(JSON.stringify(body),/private-value|dsh-auth-secret/)
+})

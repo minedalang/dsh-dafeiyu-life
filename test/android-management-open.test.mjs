@@ -479,7 +479,7 @@ test('fresh and established Desktop users render the same full native settings, 
   const all=node=>node&&typeof node==='object'?[node,...(node.children||[]).flatMap(c=>Array.isArray(c)?c.flatMap(all):all(c))]:[]
   for(const st of [null,{config:{},venvReady:false,onboarding:{welcomeCompleted:false}},{config:{},venvReady:true,onboarding:{welcomeCompleted:false}},{config:{},venvReady:true,onboarding:{welcomeCompleted:true}}]){
     // Execute real Panel using synthetic status, not a mock of the first-start branch.
-    const src=source.replace('const [st, setSt, fails, maintenance, setMaintenance] = useStatus(5000)','const [st, setSt, fails, maintenance, setMaintenance] = [testStatus,()=>{},0,null,()=>{}]').replace("    return {\n      inject: ['slots'],","    return {Panel,\n      inject: ['slots'],")
+    const src=source.replace('const [st, setSt, fails, maintenance, setMaintenance, statusAuthFailure] = useStatus(5000)','const [st, setSt, fails, maintenance, setMaintenance, statusAuthFailure] = [testStatus,()=>{},0,null,()=>{},""]').replace("    return {\n      inject: ['slots'],","    return {Panel,\n      inject: ['slots'],")
     const host={location:{protocol:'dsh-app:',host:'app'}};let panel
     runInNewContext(src,{window:{...host,__ModuleLoader__:{load:spec=>{panel=spec.factory(()=>react).Panel}}},testStatus:st,URL,AbortController,setTimeout,clearTimeout})
     assert.equal(typeof panel,'function');const tree=panel(),nodes=all(tree),text=JSON.stringify(tree)
@@ -602,9 +602,11 @@ test('dev122 native settings poll is lightweight, single-flight and aborts on un
 
 test('dev122 native initial loading hides recovery and navigation until genuine failures',()=>{
   const start=source.indexOf('      if (!cfg) {'),end=source.indexOf('      // Native settings remain reachable',start)
-  const render=fails=>runInNewContext('(function(){'+source.slice(start,end)+'})()',{cfg:null,fails,h:(type,props,...children)=>({type,props,children}),browserRecovery:()=>({recovery:true}),DeveloperAnnouncements:()=>null,announcementPageRef:{current:null}})
+  const render=(fails,statusAuthFailure='')=>runInNewContext('(function(){'+source.slice(start,end)+'})()',{cfg:null,fails,statusAuthFailure,h:(type,props,...children)=>({type,props,children}),browserRecovery:()=>({recovery:true}),DeveloperAnnouncements:()=>null,announcementPageRef:{current:null}})
   assert.equal(render(0).props.role,'status');assert.match(JSON.stringify(render(0)),/data-bd-migration-spin/);assert.doesNotMatch(JSON.stringify(render(0)),/recovery|button/)
   assert.match(JSON.stringify(render(3)),/recovery/)
+  const rejected=JSON.stringify(render(1,'HTTP 401 · host-auth-required · legacy-admit · Cookie 请求头缺失'))
+  assert.match(rejected,/HTTP 401.*Cookie 请求头缺失/);assert.doesNotMatch(rejected,/插件启动失败|正在读取设置/)
 })
 
 
@@ -1046,4 +1048,21 @@ test('Windows launcher requires fixed dispatch receipt, even on zero exit; stdin
 test('rc.5 denied owner authentication gives credential-presence evidence only, never a secret or grant',async()=>{
  const {managementAuthError,managementOwnerStatus}=await import('../lib/management-host-auth.mjs');const req={headers:{cookie:'dsh-auth-secret=supersecret',authorization:'Bearer private'}};const ctx={connection:{requestRejection(){return 401},admit(){return {rejection:401}}}};
  assert.equal(await managementOwnerStatus(ctx,req),401);const result=managementAuthError(401,{req});assert.deepEqual(result.authDiagnostic,{path:'legacy-admit',cookieHeader:'present',authorizationHeader:'present'});assert.doesNotMatch(JSON.stringify(result),/supersecret|Bearer private|dsh-auth-secret/);assert.equal(managementAuthError(401,{req:{headers:{}}}).authDiagnostic.cookieHeader,'absent');assert.equal(managementAuthError(403,{req}).authDiagnostic,undefined)
+})
+
+// Execute the actual client JSON decoder and poll hook; no credential values in the display.
+test('native settings preserves primary auth rejection through maintenance fallback and clears it after recovery',async()=>{
+ const decoder=source.slice(source.indexOf('    const asJson ='),source.indexOf('    const jget ='))
+ const asJson=runInNewContext(decoder+'\nasJson',{})
+ const rejected=()=>asJson({ok:false,status:401,json:async()=>({code:'host-auth-required',error:'private-value',authDiagnostic:{path:'legacy-admit',cookieHeader:'present',authorizationHeader:'absent',rawCookie:'private-value'}})})
+ await assert.rejects(rejected(),e=>e.settingsAuthFailure==='HTTP 401 · host-auth-required · legacy-admit · Cookie 请求头存在 · Authorization 请求头缺失'&&!e.settingsAuthFailure.includes('private-value'))
+ await assert.rejects(asJson({ok:false,status:401,json:async()=>{throw Error('not JSON')}}),e=>e.settingsAuthFailure==='HTTP 401 · 未取得插件认证诊断')
+ await assert.rejects(asJson({ok:false,status:403,json:async()=>({code:'host-owner-required'})}),e=>e.settingsAuthFailure==='HTTP 403 · host-owner-required')
+ await assert.rejects(asJson({ok:false,status:503,json:async()=>({code:'host-auth-unavailable'})}),e=>e.settingsAuthFailure==='HTTP 503 · host-auth-unavailable')
+ const hook=source.slice(source.indexOf('    function useStatus('),source.indexOf('    /* ────────────── 设置页正文'))
+ const state=[],paths=[];let tick,cleanup,recovered=false
+ const React={useState:init=>{const i=state.length;state.push(init);return[init,v=>{state[i]=typeof v==='function'?v(state[i]):v}]} ,useEffect:fn=>{cleanup=fn()}}
+ const use=runInNewContext(hook+'\nuseStatus',{React,jget:async path=>{paths.push(path);if(path.startsWith('/status'))return recovered?{ok:true,config:{}}:rejected();throw Error('maintenance unavailable')},AbortController,setTimeout:()=>1,clearTimeout(){},setInterval:fn=>{tick=fn;return 2},clearInterval(){}})
+ use(5000);await new Promise(r=>setImmediate(r));assert.deepEqual(paths,['/status?view=settings','/migration/status']);assert.match(state[3],/HTTP 401.*Cookie 请求头存在/);assert.equal(state[2],null)
+ recovered=true;await tick();assert.equal(state[3],'');assert.equal(state[1],0);assert.equal(state[0].ok,true);cleanup()
 })
