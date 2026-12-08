@@ -3523,8 +3523,8 @@ dialog[open]::backdrop{opacity:1}
 <div><label for="social-reconciliation-minutes">互动详情一致性核对（分钟，30–120）</label><input id="social-reconciliation-minutes" type="number" min="30" max="120" step="1" value="30"><p class="setting-note">检查已启用的回复、@ 与点赞通知。首次基线、真实变化及重连补偿不受此周期延迟；默认 30 分钟。</p></div>
 <div><label>限流与异常处理</label><p class="setting-note">两个哨兵及所有详情读取统一经过账号隔离、跨重启请求预算和 -509 自适应退避。接口失败不会当作未读数为 0，也不会回退到高频详情轮询。</p></div>
 </div>
-<div class="settings-section"><h4>HTTP 定向补查（主人与活跃会话）</h4><p id="polling-targeted-mode" class="muted">主人日常补查仅在 HTTP 备用时启用；两种接收模式均可在最近真实活跃的会话窗口内定向核对，不扫描全部私信。</p><div class="fields">
-<div><label for="dm-active-enabled">活跃对话快速检查</label><label class="switch-row"><input role="switch" class="ui-toggle" id="dm-active-enabled" type="checkbox" checked> 开启当前正在聊天联系人的定向检查</label><small class="setting-note">只针对最近真实确认活跃的联系人，不扫描全部私信。无新消息时自动放慢为 60 → 120 → 180 秒；收到新消息后恢复 60 秒。仍受统一请求预算与平台限流保护。</small></div>
+<div class="settings-section"><h4>HTTP 定向补查（主人与活跃会话）</h4><p id="polling-targeted-mode" class="muted">主人日常补查仅在 HTTP 备用时启用；实时接收在私信业务变化后定向核对活跃联系人，不扫描全部私信。</p><div class="fields">
+<div><label for="dm-active-enabled">活跃对话快速检查</label><label class="switch-row"><input role="switch" class="ui-toggle" id="dm-active-enabled" type="checkbox" checked> 开启当前正在聊天联系人的定向检查</label><small class="setting-note">只针对最近真实确认活跃的联系人。实时模式有私信变化才定向读取，基础间隔不是轮询周期；HTTP 备用时无新消息逐步放慢为 60 → 120 → 180 秒。仍受统一请求预算与平台限流保护。</small></div>
 <div><label for="dm-active-seconds">活跃会话基础检查间隔（秒，10–60）</label><input id="dm-active-seconds" type="number" min="10" max="60" value="60"><p id="dm-fast-levels" class="muted">自适应档位：60 秒 → 120 秒 → 180 秒</p></div>
 <div><label for="dm-owner-poll-enabled">主人私信备用定向检查</label><label class="switch-row"><input role="switch" class="ui-toggle" id="dm-owner-poll-enabled" type="checkbox" checked> 单独定向检查已配置的主人</label><small class="setting-note">不扫描其他会话、不改变发送授权。停用后主人仍走原有私信通道。</small></div>
 <div><label for="dm-owner-poll-seconds">主人日常检查间隔（秒，90–3600）</label><input id="dm-owner-poll-seconds" type="number" min="90" max="3600" value="120"></div>

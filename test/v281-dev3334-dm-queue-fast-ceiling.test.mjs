@@ -117,7 +117,10 @@ test('real push scheduler keeps a recently replied contact responsive before the
  try{
   scheduler.start();for(let i=0;i<100&&scheduler.status().working;i++)await new Promise(r=>setTimeout(r,5));assert.equal(await engine.needsBootstrap(),false);assert.equal(lists.length,1);assert.deepEqual(sent,[])
   initial=false;clock+=300001;receipt=true;add('one');await scheduler.tick();assert.equal(sent.length,1);assert.equal(lists.length,2)
-  clock+=60000;receipt=true;add('two');await scheduler.tick();assert.equal(sent.length,2);assert.equal(lists.length,2);assert.equal(fastReads.length,1);assert.equal(scheduler.status().sentinels.private.pending,true)
+  clock+=60000;await scheduler.tick();assert.equal(fastReads.length,0,'idle healthy push with active contact must not read detail')
+  // Real event drives the existing targeted lane; a second message may arrive
+  // before the expensive list becomes available again.
+  receipt=true;add('two');await scheduler.tick();assert.equal(sent.length,2);assert.equal(lists.length,2);assert.equal(fastReads.length,1);assert.equal(scheduler.status().sentinels.private.pending,true)
   await scheduler.tick();assert.equal(sent.length,2);assert.equal(fastReads.length,1)
   clock+=180000;await scheduler.tick();assert.equal(fastReads.length,1);assert.equal(lists.length,2)
   clock+=60001;await scheduler.tick();assert.equal(lists.length,3);assert.equal(sent.length,2);assert.equal(scheduler.status().sentinels.private.pending,false);assert.equal(budget.status().byKind.some(r=>r.kind==='dm-unread'),false)

@@ -73,6 +73,8 @@ test('模型思考时若有人已通过平台回复，则发信前二次核验�
  const result=await inst.poll({manualUid:UID,manualToken:preview.token});
  assert.equal(result.sent,0);assert.equal(sent,0);
  assert.equal(result.manualStatus,'send-blocked');
+ const after=JSON.parse(await readFile(join(dir,'dm-autoreply-state.json'),'utf8'));
+ assert.ok(after.people[UID].seen.includes(ID),'failed manual preflight must not erase old seen marker');
 }));
 
 test('模型思考期间发生账号切换时不发送',()=>dirRun(async dir=>{
@@ -103,10 +105,16 @@ test('账号切换或平台限流读取错误绝不能产生手动发信',()=>di
  assert.equal(sent,0);
 }));
 
-test('陌生人禁止补发；已核验主人可以按统一 Life 双确认复核',()=>dirRun(async dir=>{
+test('自由交流正常发送权与历史复核范围分开；未授权和旧严格模式仍禁止陌生人补发',()=>dirRun(async dir=>{
  const p=person();delete p.approval;await writeDb(dir,p);
  const inst=engine(dir,{getConfig:()=>({...config(),strangerEnabled:true})});
- assert.equal((await inst.inspectContact(UID)).state,'permission-denied');
+ const restricted=await inst.inspectContact(UID);assert.equal(restricted.state,'manual-review-restricted');assert.equal(restricted.permissionReason,'manual-review-restricted');assert.equal(restricted.token,undefined);
+ const unauthorized=engine(dir,{getConfig:()=>({...config(),strangerEnabled:false})});
+ assert.equal((await unauthorized.inspectContact(UID)).state,'permission-denied');
+ const legacy=engine(dir,{getConfig:()=>({...config(),strangerEnabled:true,legacyStrangerOnce:true,strangerMaxReplies:20})});
+ assert.equal((await legacy.inspectContact(UID)).state,'manual-review-restricted');
+ const strict=engine(dir,{getConfig:()=>({...config(),strangerEnabled:true,approvalEnabled:true,strangerMaxReplies:20})});
+ assert.equal((await strict.inspectContact(UID)).state,'manual-review-restricted');
  const owner=engine(dir,{getConfig:()=>({...config(),ownerUid:UID,whitelist:[UID]})});
  const preview=await owner.inspectContact(UID);
  assert.equal(preview.state,'eligible');assert.match(preview.token,/^[a-f0-9]{64}$/);
@@ -146,3 +154,54 @@ test('manual recheck accepts verified Bilibili dynamic share-card kinds',()=>{
  const webpage={...remote()[0],kind:13,text:'[网页卡片] 好友动态 https://t.bilibili.com/1234567890123456'}
  assert.equal(classify({rawMessages:[webpage]}).state,'eligible')
 })
+
+
+test('已获复核范围的联系人仍须重查实际授权、真实回执与一次性确认；不自动重放',()=>dirRun(async dir=>{
+ const p=person();delete p.approval;p.seenDispositions=[{id:ID,status:'permission-denied',at:T-10000,inboundAt:T-10000}];await writeDb(dir,p);
+ let allowed=true,sends=0,models=0;
+ const inst=engine(dir,{getConfig:()=>({...config(),strangerEnabled:true,whitelist:[UID]}),canSendDm:()=>({allowed,reason:allowed?'trusted-dm':'stranger-dm-not-authorized'}),
+   generateReply:async()=>{models++;return {action:'reply',messages:['看到啦']}},send:async()=>{sends++;return {ok:true,receiptId:'free-reviewed'}}});
+ const preview=await inst.inspectContact(UID);assert.equal(preview.state,'eligible');assert.equal(preview.seenDisposition,'permission-denied');
+ allowed=false;const denied=await inst.poll({manualUid:UID,manualToken:preview.token});assert.equal(denied.state,'permission-denied');assert.equal(models,0);assert.equal(sends,0);
+ assert.equal((await inst.inspectContact(UID)).permissionReason,'stranger-dm-not-authorized');
+ allowed=true;const valid=await inst.inspectContact(UID);assert.equal((await inst.poll({manualUid:UID,manualToken:valid.token})).sent,1);
+ assert.equal(sends,1);assert.equal(models,1);assert.equal((await inst.inspectContact(UID)).state,'local-replied');
+}));
+
+test('未确认发送占位或续办账本未知结果，复核绝不提供重发入口',()=>dirRun(async dir=>{
+ const p=person();delete p.approval;p.seenDispositions=[{id:ID,status:'send-reserved',at:T-10000,inboundAt:T-10000}];await writeDb(dir,p);
+ const e=engine(dir,{getConfig:()=>({...config(),whitelist:[UID],strangerEnabled:true})});assert.equal((await e.inspectContact(UID)).state,'outcome-unknown');
+ delete p.seenDispositions;await writeDb(dir,p);
+ await writeFile(join(dir,'dm-life-inbox.json'),JSON.stringify({version:1,rows:[{uid:UID,id:ID,sourceAt:T-10000,at:T-10000,status:'send-unknown',retryAt:0,attempts:1}]}));
+ const legacy=engine(dir,{getConfig:()=>({...config(),whitelist:[UID],strangerEnabled:true})});assert.equal((await legacy.inspectContact(UID)).state,'outcome-unknown');
+}));
+
+test('首次历史基线和授权拒绝具有独立防重原因，不虚构模型选择或发送回执',()=>dirRun(async dir=>{
+ const old={senderUid:UID,messageId:ID,timestampMs:T-10000,incoming:true,text:'PRIVATE BASELINE'};
+ const next={...old,messageId:UID+':new',timestampMs:T-5000,text:'PRIVATE DENIED'};
+ let rows=[old],allowed=false,models=0,sends=0;const logs=[];
+ const inst=engine(dir,{fetchIncoming:async()=>rows,getConfig:()=>({...config(),strangerEnabled:allowed}),
+   canSendDm:()=>({allowed,reason:allowed?'stranger-autonomy-consented':'stranger-dm-not-authorized'}),
+   generateReply:async()=>{models++;return {action:'skip'}},send:async()=>{sends++},logger:{warn(){},error(){},info(s){logs.push(s)}}});
+ await inst.poll();rows=[old,next];await inst.poll();allowed=true;await inst.poll();
+ assert.equal(models,0);assert.equal(sends,0);
+ const db=JSON.parse(await readFile(join(dir,'dm-autoreply-state.json'),'utf8'));
+ assert.deepEqual(db.people[UID].seenDispositions.map(x=>x.status),['history-baseline','permission-denied']);
+ assert.equal(db.people[UID].seenDispositions[1].policyReason,'stranger-dm-not-authorized');
+ assert.equal(db.people[UID].lastInboundOutcome.status,'permission-denied');
+ assert.doesNotMatch(JSON.stringify(db.people[UID].seenDispositions),/PRIVATE/);
+ assert.match(logs.at(-1),/"history-baseline":1/);assert.match(logs.at(-1),/"permission-denied":1/);assert.doesNotMatch(logs.at(-1),/PRIVATE|202573574/);
+}));
+
+
+test('手动复核发送前权限变化，保留原历史防重原因且不自动重放',()=>dirRun(async dir=>{
+ const p=person();p.seenDispositions=[{id:ID,status:'history-baseline',at:T-10000,inboundAt:T-10000}];await writeDb(dir,p);
+ let allowed=true,models=0,sent=0;
+ const inst=engine(dir,{canSendDm:()=>({allowed,reason:allowed?'approved':'interaction-replies-paused'}),
+   generateReply:async()=>{models++;allowed=false;return {action:'reply',messages:['看到啦']}},send:async()=>{sent++;return {ok:true,receiptId:'invalid'}}});
+ const preview=await inst.inspectContact(UID);assert.equal(preview.state,'eligible');
+ const res=await inst.poll({manualUid:UID,manualToken:preview.token});assert.equal(res.sent,0);assert.equal(res.manualStatus,'send-blocked');
+ const after=JSON.parse(await readFile(join(dir,'dm-autoreply-state.json'),'utf8'));
+ assert.deepEqual(after.people[UID].seen,[ID]);assert.deepEqual(after.people[UID].seenDispositions,p.seenDispositions);
+ assert.equal(models,1);assert.equal(sent,0);
+}));

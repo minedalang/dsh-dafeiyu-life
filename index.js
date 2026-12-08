@@ -7758,6 +7758,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         }
         return result
       },
+      activeFastUids:options=>dmAutoreply.activeFastUids(options),
       nextFastUid:options=>dmAutoreply.nextFastUid(options),
       nextOwnerUid:()=>dmAutoreply.nextOwnerUid(),
       pollOwner:async fastUid=>dmAutoreply.poll({fastUid,ownerPriority:true}),
