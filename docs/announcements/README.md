@@ -95,3 +95,10 @@ node scripts/validate-announcements.mjs ..\dsh-announcements\emergency.json
 
 维护者已配置同步 Token，暂不能 push，明确要求先将国内源写入开发版。Host 在未取得本进程官方快照时，先发起 AtomGit 匿名 Raw 请求，再立即并行发起 GitHub Raw；官方读取成功（包括空数组）仍优先，取消未完成的国内请求。官方 Raw 网络/HTTP/超时失败时按原逻辑检查 GitHub API，两条官方路径均发生允许降级的失败时，采用已完成或仍在途的 AtomGit 结果；仅在无官方快照、无已采用的 AtomGit 快照且国内请求失败时再尝试 CDN。AtomGit 与 CDN 仍只提供未到期的临时公告，不将镜像宣称为已核验的最新源。保持官方 API 粘性、到期复验、10 分钟缓存、单请求 6 秒/64 KiB、固定匿名 URL 及设置页生命周期；冷启动全渠道失败的网络超时预算约由 24 秒降至 18 秒，国内镜像有效而官方网络不可达时约 12 秒。无后台任务；停止时取消所有在途请求。
 国内源尚未首次同步，404/无效文档不阻断 GitHub；正式国内唯一首选、永久公告镜像、跨进程防回退与真实同步/国内网络验收仍未完成。同步部署包与插件补丁分离，待维护者可 push 后再上线。
+
+
+## dev.14 公告变更事件同步（维护者已确认方向）
+
+维护者已报告 main 手动同步成功，但定时同步及独立 schedule-test 未触发。事件驱动方案将 `main:.github/workflows/sync-announcements-atomgit.yml` 改为可复用 workflow，保留定时与手动触发；`announcements:.github/workflows/sync-on-announcement-change.yml` 仅监听该分支 `emergency.json` 的 push，并调用 main 的工作流。先部署 main，再部署 announcements，使用同一个已有 Actions Secret；不复制校验器或业务脚本到公告分支。main 固定 checkout，统一并发组，运行时重新读取当前公告分支，而不是复用旧触发提交内容。仅同步合法 JSON，撤回用空 notices 数组，不删除文件，不强推、不改镜像 README。GitHub 网页提交或普通 git push 会触发；纯本地 commit 不会触发，由默认 GITHUB_TOKEN 发起的 push 通常不会触发新工作流。
+
+本轮提供两份独立部署 YAML 和离线验证，未向远端部署；真实 Push 触发、定时恢复、撤回同步及国内匿名读取待验收。原客户端官方快照优先、备用仅临时公告的规则不变，跨进程防回退/永久公告镜像仍待协议评审。

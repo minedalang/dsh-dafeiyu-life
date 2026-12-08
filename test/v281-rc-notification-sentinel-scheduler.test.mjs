@@ -664,3 +664,23 @@ test('a late counter on the same reattached lane settles its previously acknowle
   f.advance(5*minute+15_001);await f.scheduler.tick();assert.equal(reads('dm-unread'),2)
  }finally{await f.scheduler.closeAndWait();handoff.close();rmSync(f.dir,{recursive:true,force:true})}
 })
+
+
+test('queued refresh from a disconnected lease cannot consume the next connection revision with the same number',async()=>{
+ const scope={tag:'0123456789abcdef',generation:0},life=createNotificationLifecycle({accountTag:scope.tag,generation:0});let lease=life.begin(),delay=false,release,entered
+ life.ready(lease);life.accept(lease,{dm:dmCounts(),social:socialCounts()})
+ const f=fixture({notificationSource:life.source,runAutomatic:async(_policy,task)=>{if(delay){delay=false;entered();await new Promise(r=>{release=r})}return task()}})
+ const reads=k=>f.budget.status().byKind.find(x=>x.kind===k)?.hour||0
+ try{
+  f.scheduler.start();await wait();f.advance(5*minute+15_001);life.requestRefresh(lease,1)
+  const queued=new Promise(r=>{entered=r});delay=true;const tick=f.scheduler.tick();await queued
+  life.disconnect(lease);lease=life.begin();life.ready(lease);life.accept(lease,{dm:dmCounts(2),social:socialCounts()});life.requestRefresh(lease,1)
+  release();await tick
+  assert.equal(reads('dm-unread'),0);assert.equal(reads('social-unread'),0)
+  assert.equal(life.source(scope).dm.snapshot.followUnread,2);assert.deepEqual(life.source(scope).refresh,{dm:1,social:1})
+  f.advance(15_001);await f.scheduler.tick();assert.equal(f.scheduler.status().sentinels.private.unread,2)
+  // The newly committed counters still enforce the existing five-minute floor.
+  f.advance(5*minute+15_001);await f.scheduler.tick();assert.equal(reads('dm-unread'),1)
+  f.advance(15_001);await f.scheduler.tick();assert.equal(reads('social-unread'),1);assert.equal(life.source(scope).refresh,undefined)
+ }finally{release?.();await f.scheduler.closeAndWait();life.close();rmSync(f.dir,{recursive:true,force:true})}
+})
