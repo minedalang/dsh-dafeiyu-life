@@ -684,3 +684,47 @@ test('queued refresh from a disconnected lease cannot consume the next connectio
   f.advance(15_001);await f.scheduler.tick();assert.equal(reads('social-unread'),1);assert.equal(life.source(scope).refresh,undefined)
  }finally{release?.();await f.scheduler.closeAndWait();life.close();rmSync(f.dir,{recursive:true,force:true})}
 })
+
+// Log-reproduced shape: live official DM hint, social baseline, no browser DM
+// count, successful existing HTTP DM counter. No extra counter or detail loop.
+test('live DM hint plus committed HTTP compensation completes independent DM handoff',async()=>{
+ const scope={tag:'0123456789abcdef',generation:0},handoff=createBrowserNotificationHandoff({accountTag:scope.tag,generation:0,independentLanes:true})
+ const f=fixture({notificationSource:handoff.source,dmUnread:dmCounts(2)}),reads=k=>f.budget.status().byKind.find(x=>x.kind===k)?.hour||0
+ const observe=(extra={})=>handoff.observe({identity:'verified',connection:'receiving',generation:1,officialObserverAttached:true,snapshot:{social:socialCounts(0,0)},counterRevisions:{social:1},...extra})
+ try{
+  observe();assert.equal(handoff.source(scope).confirmDmHttpBaseline,undefined)
+  f.scheduler.start();await wait();assert.equal(reads('dm-unread'),1);assert.equal(handoff.source(scope).dm.mode,'http')
+  observe({officialDmRevision:1,changeRevisions:{dm:1}});assert.equal(handoff.status().dmBaselineWait,'waiting-http-baseline')
+  f.advance(5*minute+15_001);await f.scheduler.tick()
+  assert.equal(reads('dm-unread'),2);assert.equal(handoff.source(scope).dm.mode,'push');assert.equal(handoff.source(scope).social.mode,'push')
+  assert.equal(handoff.status().dmBaseline,false,'not a browser count');assert.equal(handoff.status().dmBaselineSource,'http-assisted');assert.equal(handoff.status().transport.mode,'push')
+  assert.equal(f.scheduler.status().sentinels.private.unread,2);assert.equal(handoff.source(scope).catchUp,undefined)
+  f.advance(5*minute+15_001);await f.scheduler.tick();assert.equal(reads('dm-unread'),2)
+  observe({officialDmRevision:1,changeRevisions:{dm:1}});assert.equal(handoff.source(scope).dm.mode,'push')
+  observe({officialDmRevision:1,changeRevisions:{dm:1},refreshRevision:1});f.advance(5*minute+15_001);await f.scheduler.tick();assert.equal(reads('dm-unread'),3,'real unread instruction retains compensation')
+  observe({officialDmRevision:1,officialObserverAttached:false});assert.equal(handoff.source(scope).dm.mode,'http');assert.equal(handoff.status().transport.mode,'http');assert.equal(handoff.status().dmBaselineSource,null)
+  observe({officialDmRevision:1});assert.equal(handoff.source(scope).confirmDmHttpBaseline,undefined,'old observer hint cannot qualify reattachment')
+ }finally{await f.scheduler.closeAndWait();handoff.close();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+test('DM HTTP proof receipt cannot cross reconnect, observer replacement, account or terminal denial',()=>{
+ const scope={tag:'0123456789abcdef',generation:0},h=createBrowserNotificationHandoff({accountTag:scope.tag,generation:0,independentLanes:true})
+ const observe=(extra={})=>h.observe({identity:'verified',connection:'receiving',generation:1,officialObserverAttached:true,officialDmRevision:1,snapshot:{social:socialCounts()},counterRevisions:{social:1},...extra})
+ try{
+  observe();const first=h.source(scope);assert.equal(typeof first.confirmDmHttpBaseline,'function');assert.equal(h.source({...scope,generation:1}),null)
+  observe({officialObserverAttached:false});observe();assert.equal(first.confirmDmHttpBaseline(),false);assert.equal(h.source(scope).confirmDmHttpBaseline,undefined)
+  observe({officialDmRevision:2});const second=h.source(scope);observe({connection:'not-observed',officialObserverAttached:false,officialDmRevision:0,snapshot:{}})
+  observe();assert.equal(second.confirmDmHttpBaseline(),false);const third=h.source(scope);assert.equal(typeof third.confirmDmHttpBaseline,'function')
+  observe({stopReason:'platform-refused'});assert.equal(third.confirmDmHttpBaseline(),false);assert.equal(h.source(scope).dm.mode,'blocked')
+ }finally{h.close()}
+})
+
+test('DM HTTP baseline promotion requires successful ledger commit and fresh live receipt',async()=>{
+ const scope={tag:'0123456789abcdef',generation:0},h=createBrowserNotificationHandoff({accountTag:scope.tag,generation:0,independentLanes:true})
+ const f=fixture({notificationSource:h.source,dmUnread:{followUnread:2}})
+ try{
+  h.observe({identity:'verified',connection:'receiving',generation:1,officialObserverAttached:true,officialDmRevision:1,changeRevisions:{dm:1},snapshot:{social:socialCounts()},counterRevisions:{social:1}})
+  f.scheduler.start();await wait();assert.equal(h.source(scope).dm.mode,'http','invalid counter not committed');assert.equal(h.status().dmBaselineSource,null)
+  f.setDm(dmCounts(2));f.advance(5*minute+15_001);await f.scheduler.tick();assert.equal(h.source(scope).dm.mode,'push')
+ }finally{await f.scheduler.closeAndWait();h.close();rmSync(f.dir,{recursive:true,force:true})}
+})

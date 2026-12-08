@@ -369,3 +369,12 @@ test('real account binding logout and A→B→A cutovers invalidate old browser 
  binding.stage(cred('123'));m.reconcile();await m.stop();assert.equal(bReceipt.acknowledge(),false);await binding.activate({expectedUid:'123'});binding.acknowledgeRestart();binding.resume({expectedUid:'123'});
  assert.equal(binding.characterId(),character);assert.equal(m.status().profileSaved,true);assert.equal(m.status().productionConnected,false);assert.equal(m.diagnostics().lastIdentityVerifiedAt,undefined);m.maintain();await tick();const returned=run.at(-1);assert.equal(returned.profile,a.profile);assert.equal(returned.expectedUid,'123');assert.equal(returned.observeOfficialNotifications,true);assert.equal(m.status().productionConnected,false);assert.equal(m.receiveSource(oldScope),null);assert.equal(oldReceipt.acknowledge(),false);assert.equal(bReceipt.acknowledge(),false);await m.stop()
 })
+
+test('production manager fences HTTP-assisted DM proof by current binding and browser job',async t=>{
+ const f=persistentReceive(t),m=f.make({automaticLoginReceive:true,receiveIntentFile:null});m.maintain();await tick();const j=f.run[0];const base=readyReceive()
+ const partial={...base,officialObserverAttached:true,officialDmRevision:1,snapshot:{social:base.snapshot.social},counterRevisions:{social:1}}
+ j.onReceiveState(partial);const receipt=m.schedulerSource()(receiveScope);assert.equal(receipt.dm.mode,'http');assert.equal(m.diagnostics().dmBaselineWait,'waiting-http-baseline')
+ assert.equal(receipt.confirmDmHttpBaseline(),true);assert.equal(m.status().productionConnected,true);assert.equal(m.status().phase,'receiving');assert.equal(m.diagnostics().dmBaseline,false);assert.equal(m.diagnostics().dmBaselineSource,'http-assisted')
+ j.onReceiveState({...partial,connection:'not-observed',officialObserverAttached:false,officialDmRevision:0,snapshot:{}});assert.equal(m.status().productionConnected,false);assert.equal(receipt.confirmDmHttpBaseline(),false)
+ j.onReceiveState(partial);const old=m.schedulerSource()(receiveScope);f.setAccount({generation:2});m.reconcile();assert.equal(old.confirmDmHttpBaseline(),false);assert.equal(m.status().productionConnected,false)
+})

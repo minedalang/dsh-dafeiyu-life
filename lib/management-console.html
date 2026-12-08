@@ -2539,7 +2539,7 @@ dialog[open]::backdrop{opacity:1}
         <h5>私信交流范围</h5><div class="quick-choice-grid" role="radiogroup" aria-label="快速设置私信交流方式">
           <label class="quick-option"><input type="radio" name="quick-dm-choice" value="paused"><strong>☾ 暂停后台私信</strong><small>不再主动处理新私信</small></label>
           <label class="quick-option"><input type="radio" name="quick-dm-choice" value="friends"><strong>♡ 仅限授权联系人</strong><small>主人、已授权好友与历史获批联系人可回复；其他人只接收</small></label>
-          <label class="quick-option"><input type="radio" name="quick-dm-choice" value="free"><strong>✦ 自由交流（新用户推荐）</strong><small>明确允许陌生人自主私信，需额外确认</small></label>
+          <label class="quick-option"><input type="radio" name="quick-dm-choice" value="free"><strong>✦ 自由交流（推荐）</strong><small>明确允许陌生人自主私信，需额外确认</small></label>
           <label class="quick-option"><input type="radio" name="quick-dm-choice" value="custom"><strong>🎛️ 保留现有</strong><small>不匹配预设时保留原值</small></label></div>
         <p id="quick-dm-current" class="quick-current" role="status">读取私信权限…</p><div class="quick-config-actions"><button type="button" class="primary" id="quick-dm-save">确认保存私信方案</button><button type="button" data-open-tab="dm">私信详细设置 ↗</button></div>
         <h5>主动视频兴趣分享</h5><div class="quick-choice-grid two" role="radiogroup" aria-label="快速设置主动视频分享">
@@ -3994,12 +3994,12 @@ POST   /api/bili-duty/pet-bridge/v1/world/observations   # 面向未来 3D 世�
 <p class="muted">重命名会影响后续匹配；删除不能撤销，建议先备份。</p>
 </section>
 <section id="panel-dm" hidden>
-<div class="feature-intro"><div><h2>✉️ 后台私信</h2><p>私信记录与自主交流规则分别管理；新用户推荐自由交流；确认保存后才授权回复陌生人。</p></div></div>
+<div class="feature-intro"><div><h2>✉️ 后台私信</h2><p>私信记录与自主交流规则分别管理；推荐自由交流；确认保存后才授权回复陌生人。</p></div></div>
 <nav class="context-jump" aria-label="私信页分区"><a href="#dm-recent-conversations">最近会话</a><a href="#dm-requests">旧版申请记录</a><a href="#dm-settings-section">私信规则</a></nav>
 <details id="dm-settings-collapse" class="settings-category" open><summary><strong>⚙️ 后台私信规则</strong><span>展开修改自然续聊开关、陌生人授权与交流节奏</span></summary>
 <div id="dm-settings-section" class="card" style="margin-bottom:14px"><h3>鱼鱼如何与人私信</h3><p class="muted">先选一种交流方式，鱼鱼会自己决定何时回复；额外权限需要保存确认。</p>
 <div class="choice-presets" role="radiogroup" aria-label="私信交流方案">
-<label class="choice-card"><input type="radio" name="dm-conversation-choice" value="free"><span class="choice-icon" aria-hidden="true">💬</span><strong>自由交流</strong><small>新用户推荐；允许考虑回复新朋友，也能自然续聊</small></label>
+<label class="choice-card"><input type="radio" name="dm-conversation-choice" value="free"><span class="choice-icon" aria-hidden="true">💬</span><strong>自由交流（推荐）</strong><small>允许考虑回复新朋友，也能自然续聊</small></label>
 <label class="choice-card"><input type="radio" name="dm-conversation-choice" value="friends"><span class="choice-icon" aria-hidden="true">🌿</span><strong>仅限授权联系人</strong><small>主人、已授权好友与历史获批联系人可回复；其他人只接收</small></label>
 <label class="choice-card"><input type="radio" name="dm-conversation-choice" value="paused"><span class="choice-icon" aria-hidden="true">🌙</span><strong>暂停交流</strong><small>停止普通私信自动监听与回复</small></label>
 <label class="choice-card"><input type="radio" name="dm-conversation-choice" value="custom"><span class="choice-icon" aria-hidden="true">🎛️</span><strong>自己设定</strong><small>单独调整监听与交流节奏</small></label>
