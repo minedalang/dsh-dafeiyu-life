@@ -378,3 +378,13 @@ test('production manager fences HTTP-assisted DM proof by current binding and br
  j.onReceiveState({...partial,connection:'not-observed',officialObserverAttached:false,officialDmRevision:0,snapshot:{}});assert.equal(m.status().productionConnected,false);assert.equal(receipt.confirmDmHttpBaseline(),false)
  j.onReceiveState(partial);const old=m.schedulerSource()(receiveScope);f.setAccount({generation:2});m.reconcile();assert.equal(old.confirmDmHttpBaseline(),false);assert.equal(m.status().productionConnected,false)
 })
+
+
+test('browser read diagnostics expose fixed numeric endpoint totals only and disappear with the account-owned job',async t=>{
+ const {opts,run,setAccount}=setup(t);const m=createBrowserLoginManagement({...opts,readBudget:{acquire(){}},getAccountTag:()=>receiveScope.tag});t.after(()=>m.shutdown())
+ m.login();await tick();await m.stop();m.startReceive();await tick();const j=run[1]
+ j.onReceiveState({...readyReceive(),traffic:{sharedReadAdmission:{byKind:{'dm-list':{admitted:1,deferred:270,reusedDeferral:269,completed:1,failed:0,private:'DO_NOT_LOG'},'browser-ack-sessions':{admitted:13,suppressedAck:25},'private-url':{admitted:999}}}}})
+ assert.deepEqual(m.diagnostics().browserReads,{'dm-list':{admitted:1,deferred:270,reusedDeferral:269,completed:1,failed:0},'browser-ack-sessions':{admitted:13,deferred:0,reusedDeferral:0,completed:0,failed:0,suppressedAck:25}})
+ assert.doesNotMatch(JSON.stringify(m.diagnostics()),/DO_NOT_LOG|private-url/)
+ setAccount({generation:2});m.reconcile();assert.equal(m.diagnostics().browserReads,null);j.onReceiveState(readyReceive());assert.equal(m.diagnostics().browserReads,null)
+})

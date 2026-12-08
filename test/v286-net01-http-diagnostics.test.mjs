@@ -97,3 +97,10 @@ test('owner-scoped local report reads one ledger, suppresses results on scope ch
  assert.deepEqual(readScopedHttpDiagnostics({...opts,getScope:()=>null}),{ok:false,reason:'account-unavailable'})
  const route=readFileSync(new URL('../index.js',import.meta.url),'utf8').split("path === '/api/bili-duty/runtime-net01-diagnostics'")[1].split("if (req.method")[0];assert.match(route,/explicitManagementIntent\(req\)/);assert.match(route,/Cache-Control','no-store/);assert.match(route,/disasterPending\(\)\|\|migrationPending\(\)/);assert.match(route,/dataDir:accountRuntimeDir/)
 })
+
+
+test('new browser-marked local blocks are distinguishable from Node-labelled legacy observations, with no change to HTTP counts',async t=>{
+ const {summarizeHttpDiagnostics}=await import('../lib/bili-http-diagnostics.mjs');const dir=mkdtempSync(join(tmpdir(),'net01-browser-caller-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));let now=Date.now()
+ const b=createBiliReadBudget({dataDir:dir,now:()=>now});b.acquire('dm-list');assert.throws(()=>b.acquire('dm-list',{caller:'browser'}),{name:'BiliReadDeferredError'});assert.throws(()=>b.acquire('dm-list'),{name:'BiliReadDeferredError'});b.beginHttpObservation('dm-list')({status:200,code:0})
+ assert.deepEqual(rows(dir).map(x=>x.caller),['browser',undefined,undefined]);const w=summarizeHttpDiagnostics(dir,{now}).windows[1];assert.equal(w.attempts,1);assert.equal(w.localBlocks,2);assert.equal(w.byEndpoint['browser api.vc.bilibili.com/session_svr/v1/session_svr/get_sessions'].localBlocks,1);assert.equal(w.byEndpoint['node api.vc.bilibili.com/session_svr/v1/session_svr/get_sessions'].localBlocks,1)
+})

@@ -728,3 +728,18 @@ test('DM HTTP baseline promotion requires successful ledger commit and fresh liv
   f.setDm(dmCounts(2));f.advance(5*minute+15_001);await f.scheduler.tick();assert.equal(h.source(scope).dm.mode,'push')
  }finally{await f.scheduler.closeAndWait();h.close();rmSync(f.dir,{recursive:true,force:true})}
 })
+
+
+test('a browser list token won during queued host detail dispatch retains the original pending discovery without invoking the DM engine',async()=>{
+ let count=0,entered,release;const queued=new Promise(r=>{entered=r})
+ const f=fixture({runAutomatic:async(_policy,task)=>{if(++count===2){entered();await new Promise(r=>{release=r})}return task()}})
+ try{
+  f.scheduler.start();await queued
+  f.budget.record('dm-list');release();await wait()
+  assert.equal(f.dmCalls.length,0)
+  assert.equal(f.scheduler.status().sentinels.private.pending,true)
+  assert.equal(f.scheduler.status().checks.dmDetails.lastDetails.skipped,'read-budget-deferred')
+  f.advance(5*minute);await f.scheduler.tick();assert.equal(f.dmCalls.length,1)
+  assert.equal(f.scheduler.status().sentinels.private.pending,false)
+ }finally{release?.();await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
+})

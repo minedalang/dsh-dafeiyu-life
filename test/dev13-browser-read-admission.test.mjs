@@ -16,12 +16,12 @@ const dm='https://api.vc.bilibili.com/session_svr/v1/session_svr/single_unread?f
 const social='https://api.vc.bilibili.com/x/im/web/msgfeed/unread'
 const ack='https://api.vc.bilibili.com/web_im/v1/web_im/ack_sessions'
 const paused=(id,url=dm,method='GET')=>({requestId:'fetch-'+id,networkId:id,request:{url,method},resourceType:'XHR'})
-function fixture(t,{schedule,body={code:0}}={}){
+function fixture(t,{schedule,body={code:0},now=()=>1800000000000,canSuppressAckPolling}={}){
  const dir=mkdtempSync(join(tmpdir(),'browser-read-admission-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
  let active=true;const calls=[],failures=[]
- const budget=createBiliReadBudget({dataDir:dir,now:()=>1800000000000,schedule,logger:{warn(){}}})
+ const budget=createBiliReadBudget({dataDir:dir,now,schedule,logger:{warn(){}}})
  const call=async(method,params)=>{calls.push([method,params]);if(method==='Network.getResponseBody')return {body:JSON.stringify(body)};return {}}
- const gate=createBrowserReadAdmission({readBudget:budget,isCurrent:()=>active,call,onFailure:reason=>failures.push(reason)})
+ const gate=createBrowserReadAdmission({readBudget:budget,isCurrent:()=>active,call,now,canSuppressAckPolling,onFailure:reason=>failures.push(reason)})
  t.after(()=>gate.close());return {budget,gate,calls,failures,call,change:()=>{active=false}}
 }
 test('known read endpoints reuse the existing budget keys, no arbitrary URL or write matching',()=>{
@@ -71,7 +71,7 @@ for(const automaticLoginReceive of [false,true])test(`admitted browser responses
  mkdirSync(profile,{recursive:true});writeFileSync(join(profile,'.dafeiyu-receive-profile'),'fixture')
  let gate,receiver,exitBrowser,starts=0
  const manager=createBrowserLoginManagement({profileRoot,automaticLoginReceive,receiveIntentFile:join(dir,'receive-intent.json'),getAccount:()=>({characterId:'fixture',activeUid:'12345',generation:scope.generation}),getAccountTag:()=>scope.tag,canStart:()=>!budget.status().blocked,readBudget:budget,now,resolveBrowser:()=>'/fixture/chromium',runBrowser:async options=>{
-  starts++;gate=createBrowserReadAdmission({readBudget:options.readBudget,isCurrent:options.isReadCurrent,call,onFailure:reason=>failures.push(reason)})
+  starts++;gate=createBrowserReadAdmission({readBudget:options.readBudget,isCurrent:options.isReadCurrent,call,now,onFailure:reason=>failures.push(reason)})
   receiver=createManagedReceiver({expectedUid:options.expectedUid,observeOfficialNotifications:options.observeOfficialNotifications,call:(method,params)=>method==='Network.getResponseBody'?gate.readBody(params.requestId):call(method,params),emit:()=>{},stop:reason=>failures.push(reason),onReceiveState:options.onReceiveState,now})
   await receiver.enableOfficialObserver()
   const reason=await new Promise(resolve=>{exitBrowser=()=>resolve('browser-pipe-lost');if(options.signal.aborted)resolve('operator-stop');else options.signal.addEventListener('abort',()=>resolve('operator-stop'),{once:true})})
@@ -207,4 +207,64 @@ test('queued connection catch-up rechecks the real browser read budget without s
   assert.equal(scheduler.status().notificationCatchUp.dm,true);assert.equal(scheduler.status().sentinels.private.lastCheckedAt,0)
   assert.deepEqual(f.failures,[])
  }finally{release?.();await scheduler.closeAndWait();life.close();rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('repeated official browser DM list interval deferrals reuse the rejection without queuing or spending a token; expiry rechecks the actual shared budget',async t=>{
+ let clock=1800000000000,scheduled=0;const now=()=>clock
+ const f=fixture(t,{now,schedule:async(_kind,task)=>{scheduled++;return task()}})
+ const list='https://api.vc.bilibili.com/session_svr/v1/session_svr/get_sessions'
+ f.budget.acquire('dm-list') // real host token, shared with browser
+ for(let i=0;i<270;i++){f.gate.handle(paused('blocked-'+i,list));await flush()}
+ assert.equal(scheduled,1);assert.equal(f.budget.status().hourUsed,1)
+ assert.deepEqual(f.gate.status().byKind['dm-list'],{admitted:0,deferred:270,reusedDeferral:269,completed:0,failed:0})
+ assert.equal(f.calls.filter(([m])=>m==='Fetch.failRequest').length,270)
+ // A different endpoint is not suppressed by the list's deadline.
+ f.gate.handle(paused('ack-independent',ack));await flush();assert.equal(scheduled,2);assert.equal(f.calls.at(-1)[0],'Fetch.continueRequest')
+ f.gate.event('Network.loadingFailed',{requestId:'ack-independent'});await flush()
+ clock+=5*60000
+ // Host can claim the same next slot. Browser must acquire again, not replay an allow.
+ f.budget.acquire('dm-list');f.gate.handle(paused('host-wins',list));await flush();assert.equal(scheduled,3);assert.equal(f.calls.at(-1)[0],'Fetch.failRequest')
+ clock+=5*60000;f.gate.handle(paused('new-window',list));await flush();assert.equal(scheduled,4);assert.equal(f.calls.at(-1)[0],'Fetch.continueRequest')
+ f.gate.event('Network.responseReceived',{requestId:'new-window',response:{status:200}});f.gate.event('Network.loadingFinished',{requestId:'new-window'});await flush()
+ assert.deepEqual(f.gate.status().byKind['dm-list'],{admitted:1,deferred:271,reusedDeferral:269,completed:1,failed:0})
+ clock+=5*60000;f.change();f.gate.handle(paused('wrong-account',list));await flush();assert.equal(f.calls.at(-1)[0],'Fetch.failRequest');assert.equal(f.gate.status().byKind['dm-list'].admitted,1);assert.deepEqual(f.failures,[])
+})
+
+test('adaptive DM interval after compulsory cooldown is not cached beyond the base floor; owner recovery re-enters original gate',async t=>{
+ let clock=1800000000000,scheduled=0;const f=fixture(t,{now:()=>clock,schedule:async(_kind,task)=>{scheduled++;return task()}})
+ const list='https://api.vc.bilibili.com/session_svr/v1/session_svr/get_sessions'
+ f.budget.acquire('dm-list');f.budget.noteError(Error('HTTP 429'),'dm-list');clock+=5*60000+1
+ assert.equal(f.budget.status().dmListIntervalMinutes,10);assert.equal(f.budget.status().blocked,false)
+ f.gate.handle(paused('adaptive-1',list));await flush();f.gate.handle(paused('adaptive-2',list));await flush()
+ assert.equal(scheduled,2);assert.equal(f.gate.status().byKind['dm-list'].reusedDeferral,0)
+ assert.equal(f.budget.clearPostLimitRecovery({expected:f.budget.status().manualRecovery.expected}).ok,true)
+ f.gate.handle(paused('after-recovery',list));await flush();assert.equal(scheduled,3);assert.equal(f.calls.at(-1)[0],'Fetch.continueRequest')
+ f.gate.event('Network.loadingFailed',{requestId:'after-recovery'});await flush();assert.equal(f.gate.status().byKind['dm-list'].admitted,1)
+})
+
+
+test('official ack state polling is cancelled only after live proof, never spends a token or fabricates a response, and resumes after proof loss',async t=>{
+ let live=false,clock=1800000000000,scheduled=0
+ const f=fixture(t,{now:()=>clock,canSuppressAckPolling:()=>live,schedule:async(_kind,task)=>{scheduled++;return task()}})
+ const exact='https://api.vc.bilibili.com/session_svr/v1/session_svr/ack_sessions?begin_ts=0'
+ f.gate.handle(paused('initial',exact));await flush();assert.equal(f.calls.at(-1)[0],'Fetch.continueRequest')
+ f.gate.event('Network.responseReceived',{requestId:'initial',response:{status:200}});f.gate.event('Network.loadingFinished',{requestId:'initial'});await flush()
+ live=true
+ for(let i=0;i<13;i++){clock+=20000;f.gate.handle(paused('ack-'+i,exact));await flush()}
+ assert.equal(scheduled,1);assert.equal(f.budget.status().hourUsed,1)
+ assert.deepEqual(f.gate.status().byKind['browser-ack-sessions'],{admitted:1,deferred:0,reusedDeferral:0,completed:1,failed:0,suppressedAck:13})
+ assert.equal(f.calls.filter(([m])=>m==='Fetch.failRequest').length,13);assert.ok(!f.calls.some(([m])=>m==='Fetch.fulfillRequest'))
+ assert.equal(f.gate.handle(paused('write',exact,'POST')),false)
+ f.gate.handle(paused('alias',ack));await flush();assert.equal(f.calls.at(-1)[0],'Fetch.continueRequest');f.gate.event('Network.loadingFailed',{requestId:'alias'});await flush()
+ f.gate.handle(paused('dm',dm));await flush();assert.equal(f.calls.at(-1)[0],'Fetch.continueRequest');f.gate.event('Network.loadingFailed',{requestId:'dm'});await flush()
+ live=false;clock+=20000;f.gate.handle(paused('reconnect',exact));await flush();assert.equal(f.calls.at(-1)[0],'Fetch.continueRequest');f.gate.event('Network.loadingFailed',{requestId:'reconnect'});await flush()
+ live=true;f.change();clock+=20000;f.gate.handle(paused('old-account',exact));await flush();assert.equal(f.calls.at(-1)[0],'Fetch.failRequest');assert.equal(f.gate.status().byKind['browser-ack-sessions'].suppressedAck,13);assert.deepEqual(f.failures,[])
+})
+
+test('ack polling queued before socket proof is rechecked before budget use',async t=>{
+ let live=false,run;const f=fixture(t,{canSuppressAckPolling:()=>live,schedule:(_kind,task)=>new Promise(resolve=>{run=()=>resolve(task())})})
+ const exact='https://api.vc.bilibili.com/session_svr/v1/session_svr/ack_sessions'
+ f.gate.handle(paused('queued-ack',exact));await flush();live=true;run();await flush()
+ assert.equal(f.budget.status().hourUsed,0);assert.equal(f.calls.at(-1)[0],'Fetch.failRequest');assert.equal(f.gate.status().byKind['browser-ack-sessions'].suppressedAck,1)
 })
