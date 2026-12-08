@@ -46,7 +46,8 @@ def main():
     event('download-start', model=model, repo=f'Systran/faster-whisper-{model}')
     # Preserve the exact set of files expected by faster-whisper's own loader.
     path = snapshot_download(repo_id=f'Systran/faster-whisper-{model}',
-                             allow_patterns=PATTERNS, tqdm_class=FileProgress)
+                             allow_patterns=PATTERNS, tqdm_class=FileProgress,
+                             endpoint=os.environ.get('HF_ENDPOINT') or None, token=False)
     event('verify', model=model)
     from faster_whisper import WhisperModel
     WhisperModel(path, device='cpu', compute_type='int8')

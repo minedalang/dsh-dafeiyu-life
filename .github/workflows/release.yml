@@ -30,6 +30,8 @@ jobs:
         run: |
           npm ci --ignore-scripts
           node scripts/prepare-embedding-runtime.mjs --target=${{ matrix.target }}
+      - name: Prepare official vision metadata fallback (no model weights)
+        run: node scripts/prepare-trusted-vision-snapshot.mjs
       - name: Package DSH with the matching platform Runtime
         shell: bash
         run: |

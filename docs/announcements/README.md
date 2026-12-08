@@ -102,3 +102,8 @@ node scripts/validate-announcements.mjs ..\dsh-announcements\emergency.json
 维护者已报告 main 手动同步成功，但定时同步及独立 schedule-test 未触发。事件驱动方案将 `main:.github/workflows/sync-announcements-atomgit.yml` 改为可复用 workflow，保留定时与手动触发；`announcements:.github/workflows/sync-on-announcement-change.yml` 仅监听该分支 `emergency.json` 的 push，并调用 main 的工作流。先部署 main，再部署 announcements，使用同一个已有 Actions Secret；不复制校验器或业务脚本到公告分支。main 固定 checkout，统一并发组，运行时重新读取当前公告分支，而不是复用旧触发提交内容。仅同步合法 JSON，撤回用空 notices 数组，不删除文件，不强推、不改镜像 README。GitHub 网页提交或普通 git push 会触发；纯本地 commit 不会触发，由默认 GITHUB_TOKEN 发起的 push 通常不会触发新工作流。
 
 本轮提供两份独立部署 YAML 和离线验证，未向远端部署；真实 Push 触发、定时恢复、撤回同步及国内匿名读取待验收。原客户端官方快照优先、备用仅临时公告的规则不变，跨进程防回退/永久公告镜像仍待协议评审。
+
+
+## dev.14 自适应限流与顺序读取（替代并行读取）
+
+维护者实测 AtomGit 匿名 Raw 返回 429（p_repoRobot 共享服务账号），GitHub Push 同步触发成功、匿名验证尚未通过。本批只改客户端读源，不改两分支同步工作流。GitHub 健康时优先原官方 Raw（已经使用 API 校正时保持 API 粘性），成功即停止，不常态请求 AtomGit。一般网络/HTTP 失败按官方备用、AtomGit、CDN 降级；GitHub 首路明确限流时，在可接受临时镜像的条件下优先尝试 AtomGit，再考虑另一官方路。429、带限流头的 403、成功响应剩余额度为零触发按渠道冷却；无服务端期限至少 10/20/40/60 分钟退避，有 Retry-After（秒或日期）及 x-ratelimit-reset 时不早于其期限，手动刷新也不绕过。GitHub 限流/剩余额度≤5 或≤10% 时进入压力观察窗口，压力结束或冷却结束后再观察一小时（按最后信号计算）；两路可用时随机首路，官方复核不得连续被镜像推迟；AtomGit 独立限流不改变健康 GitHub 优先。镜像只能提供尚无官方快照时未到期的临时记录；已获官方快照（包括空撤回）不能被镜像覆盖。镜像与官方快照完整一致时可延后一次官方核验，但仍显示旧缓存及原核验时间；不一致仍须官方核验，若官方两路冷却则保留原快照。限流、冷却跳过及尝试顺序仅向本地管理者展示，不泄露响应原文。保留原 10 分钟缓存、每源 6 秒/64 KiB、页面可见性及单飞。顺序最坏四次 24 秒，无额外后台任务。冷却及撤回保护仅限当前进程，不宣称跨重启防回退、全球共享限额或真实国内 Raw 可用性已解决。

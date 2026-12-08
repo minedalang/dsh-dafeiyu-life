@@ -122,7 +122,7 @@ test('real authenticated update route retires the old receipt only after a succe
  const receiptFile=join(f.stateDir,'plugin-upgrade-desktop.json')
  writeFileSync(receiptFile,JSON.stringify({phase:'restart-required',target:candidate,from:current,instance:'old-host',completed:3,exitCode:0}))
  let remote='',handler,fetches=0;const cleanups=[],originalFetch=globalThis.fetch
- globalThis.fetch=async url=>{assert.equal(String(url),'https://registry.npmjs.org/dsh-dafeiyu-life/latest');fetches++;if(!remote)throw Error('offline');return {ok:true,json:async()=>({version:remote})}}
+ globalThis.fetch=async url=>{assert.ok(['https://registry.npmjs.org/dsh-dafeiyu-life/latest','https://registry.npmmirror.com/dsh-dafeiyu-life/latest'].includes(String(url)));fetches++;if(!remote)throw Error('offline');return {ok:true,json:async()=>({version:remote})}}
  t.after(()=>{for(const fn of cleanups.reverse())try{fn()}catch{};globalThis.fetch=originalFetch})
  const {apply}=await import('../index.js')
  apply({get:k=>k==='dshHomePath'?(...p)=>join(f.home,...p):undefined,agents:{list:()=>[]},logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:fn=>{const r=fn();if(typeof r==='function')cleanups.push(r);else if(r?.dispose)cleanups.push(()=>r.dispose());return r},settings:{describe(){return []}}},{})

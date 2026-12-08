@@ -647,8 +647,8 @@ window.__ModuleLoader__.load({
         const d=data.diagnostics,f=d?.failure
         if(d?.source==='cdn'||d?.source==='atomgit')return (d?.source==='atomgit'?'正在使用 AtomGit 国内公告镜像。':'正在使用备用 CDN 缓存。')+(rows.length?'当前显示 '+rows.length+' 条未到期的临时公告。':'备用源没有可确认的有效临时公告。')+' 内容可能滞后，不能据此确认最新公告或撤回。'
         if(data.state!=='fresh'){
-          const reason=f?.kind==='timeout'?'连接公告源超时':f?.kind==='http'?'公告源返回 HTTP '+(f.status??'未知'):f?.kind==='document'?'公告文件读取或格式校验失败':f?.kind==='invalid-version'?'运行版本无法识别':f?.kind==='stopped'?'插件正在停止':f?.kind==='network'?'无法连接公告源':'公告暂时不可用'
-          return reason+'。'+(d?.version?'运行版本：'+d.version+'。':'')+(['network','timeout','http'].includes(f?.kind)?' 公告源暂不可达，不影响插件运行、记忆迁移或独立更新；无需专门配置代理。可稍后重试，或通过 DSHMarket、项目社区获取发布与停机升级说明。'+(data.state==='stale'?' 当前仅显示本次运行中最近成功获取且未过期的公告。':''):'')
+          const reason=f?.kind==='rate-limited'?'公告源限流，已进入冷却':f?.kind==='official-revalidation-deferred'?'GitHub 限流期间已对照备用源，尚未重新核验官方公告':f?.kind==='timeout'?'连接公告源超时':f?.kind==='http'?'公告源返回 HTTP '+(f.status??'未知'):f?.kind==='document'?'公告文件读取或格式校验失败':f?.kind==='invalid-version'?'运行版本无法识别':f?.kind==='stopped'?'插件正在停止':f?.kind==='network'?'无法连接公告源':'公告暂时不可用'
+          return reason+'。'+(d?.version?'运行版本：'+d.version+'。':'')+(['network','timeout','http','rate-limited','official-revalidation-deferred'].includes(f?.kind)?' 公告源暂不可达，不影响插件运行、记忆迁移或独立更新；无需专门配置代理。可稍后重试，或通过 DSHMarket、项目社区获取发布与停机升级说明。'+(data.state==='stale'?' 当前仅显示本次运行中最近成功获取且未过期的公告。':''):'')
         }
         if(rows.length)return '已获取 '+rows.length+' 条适用公告。'+(d?.source==='github-api'?' 来源：GitHub 官方 API。':'')
         if(d?.total===0)return '已连接 GitHub，当前没有开发者公告。'
@@ -657,11 +657,12 @@ window.__ModuleLoader__.load({
         return '已检查，当前没有适用公告。'
       }
       const channelDiagnostic=()=>{
-        const names={atomgit:'AtomGit 国内镜像','github-raw':'GitHub Raw','github-api':'GitHub API',cdn:'jsDelivr CDN'}
+        const names={'github-raw':'GitHub Raw','github-api':'GitHub API',atomgit:'AtomGit 国内镜像',cdn:'jsDelivr CDN'}
         const attempts=data?.diagnostics?.attempts
         if(!Array.isArray(attempts)||!attempts.length)return null
         const states={network:'网络失败',timeout:'超时',http:'HTTP 错误',document:'格式或读取失败',stopped:'已停止'}
-        return h('div',{'data-bd-note':''},Object.entries(names).map(([key,name])=>{const a=attempts.find(x=>x.source===key);return name+'：'+(!a?'未尝试':a.state==='ok'?'读取成功':a.state==='cancelled'?'已取得官方结果，取消等待':a.kind==='http'?'HTTP '+(a.status??'未知'):(states[a.kind]||'失败'))}).join(' · '))
+        const order=[...new Set([...attempts.map(a=>a.source).filter(key=>Object.hasOwn(names,key)),...Object.keys(names)])]
+        return h('div',{'data-bd-note':''},order.map(key=>{const name=names[key],a=attempts.find(x=>x.source===key),cooldown=data?.diagnostics?.cooldowns?.[key];return name+'：'+(!a?(cooldown?'限流冷却，未发请求':'未尝试'):a.state==='ok'?'读取成功':a.state==='cancelled'?'已取得官方结果，取消等待':a.kind==='rate-limited'?(a.state==='skipped'?'限流冷却，未发请求':'限流'+(a.status?' HTTP '+a.status:''))+(a.retryAt?'，'+new Date(a.retryAt).toLocaleString()+' 后可重试':''):a.kind==='http'?'HTTP '+(a.status??'未知'):(states[a.kind]||'失败'))}).join(' · '))
       }
       // A quiet, explicitly invoked check remains available even when the
       // notice card is hidden. No automatic error banner or new polling.
@@ -1286,7 +1287,7 @@ window.__ModuleLoader__.load({
       const readNpmVersion = async ({fresh=false}={}) => {
         const r = await jget('/update?source=npm'+(fresh?'&refresh=1':''))
         const status=r?.ok===true&&r.source==='npm'?(r.hasNew===true?'available':'current'):'error'
-        setNpmUpdateState({status,latest:String(r?.latest||''),current:String(r?.current||''),
+        setNpmUpdateState({status,latest:String(r?.latest||''),current:String(r?.current||''),registry:String(r?.registry||''),
           error:status==='error'?String(r?.error||'npm 版本查询失败'):''})
         setNewVerSource('npm');setNewVer(status==='available'?String(r.latest):'')
         return r
@@ -1296,7 +1297,7 @@ window.__ModuleLoader__.load({
         jget('/update?source=npm').then(r=>{
           if(!alive)return
           const status=r?.ok===true&&r.source==='npm'?(r.hasNew===true?'available':'current'):'error'
-          setNpmUpdateState({status,latest:String(r?.latest||''),current:String(r?.current||''),
+          setNpmUpdateState({status,latest:String(r?.latest||''),current:String(r?.current||''),registry:String(r?.registry||''),
             error:status==='error'?String(r?.error||'npm 版本查询失败'):''})
           setNewVerSource('npm');setNewVer(status==='available'?String(r.latest):'')
         }).catch(e=>alive&&setNpmUpdateState({status:'error',latest:'',current:'',error:String(e?.message||e)}))
@@ -1310,7 +1311,7 @@ window.__ModuleLoader__.load({
           const r=await readNpmVersion({fresh:true})
           if(r?.ok===true){
             say(r.hasNew===true?'npm 发现新版本 v'+r.latest+'（当前 v'+r.current+'），可点红点更新':
-              'npm 当前没有比 v'+r.current+' 更高的正式版本',r.hasNew===true?'warn':'good')
+              (r.registry==='registry.npmmirror.com'?'国内 npm 镜像暂未发现更高版本（可能滞后）':'npm 当前没有比 v'+r.current+' 更高的正式版本'),r.hasNew===true?'warn':'good')
           }else say('npm 查询失败：'+String(r?.error||'网络或 npm 服务不可用'),'warn')
         }catch(e){setNpmUpdateState(old=>({...old,status:'error',error:String(e?.message||e)}));say(String(e?.message||e),'warn')}
         finally{setBusy('')}
@@ -1518,7 +1519,7 @@ window.__ModuleLoader__.load({
             h('div',{'data-bd-header-actions':''},
               h('button',{type:'button','data-bd-btn':'',onClick:newVer?onUpgrade:onCheckUpdate,
                 disabled:busy==='update'||upgradeLocked,
-                title:upgradeConnection?'暂时无法确认升级状态，正在重新连接。':npmUpdateState.status==='error'?npmUpdateState.error:'仅通过 npm 官方仓库检测版本，手动更新前再次确认',
+                title:upgradeConnection?'暂时无法确认升级状态，正在重新连接。':npmUpdateState.status==='error'?npmUpdateState.error:'优先查询 npm 官方仓库，失败时使用国内镜像；手动更新前再次确认',
                 style:{position:'relative',...(newVer?{color:'#c62828',borderColor:'#d32f2f',fontWeight:'bold'}:{})}},
                 upgradeActive||busy==='upgrade'?'正在更新…':upgradeState?.phase==='restart-required'?'等待重启 DSH':newVer?'更新至 v'+newVer:npmUpdateState.status==='checking'?'正在检查版本…':
                   npmUpdateState.status==='error'?'更新检查失败 · 重试':'检查更新',
@@ -1567,7 +1568,7 @@ window.__ModuleLoader__.load({
             upgradeActive||upgradeState?.phase==='restart-required'?null:npmUpdateState.status==='available'?'npm 发现新版本 v'+newVer+'；点击上方按钮更新并重启 DSH。':
               npmUpdateState.status==='checking'?'正在查询 npm 仓库版本（不会自动更新）…':
               npmUpdateState.status==='error'?'npm 查询失败：'+npmUpdateState.error+'。请检查网络后手动重试。':
-              'npm 未发现更高正式版（本地 v'+(st.version||'?')+'；仓库 v'+(npmUpdateState.latest||'?')+'）。')),
+              (npmUpdateState.registry==='registry.npmmirror.com'?'国内 npm 镜像暂未发现更高版本（镜像可能滞后；本地 v':'npm 未发现更高正式版（本地 v')+(st.version||'?')+'；仓库 v'+(npmUpdateState.latest||'?')+'）。')),
 
         st.disasterOutcome&&st.disasterOutcome.verificationComplete!==true&&!st.disasterOutcome.acknowledged?h('div',{'data-bd-msg':'',role:'status'},
           h('strong',null,(st.disasterOutcome.scope==='memory'?'人生记忆回退':'灾难恢复')+' · '+({completed:'恢复完成',cancelled:'预约已取消',failed:'恢复未完成'})[st.disasterOutcome.status]),
