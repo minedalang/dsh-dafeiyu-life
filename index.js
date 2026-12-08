@@ -11,7 +11,7 @@ import {projectLifeSettings} from './lib/life-settings-projection.mjs'
 import {sharedVideoTargetAllowed,projectSharedVideoObservation,sharedVideoReadFailure,sharedLinkTurnRows} from './lib/shared-video-observation.mjs'
 import {runtimeControls,projectMasterPause,planRuntimeControl,interactionRepliesAllowed,isReplyDispatch} from './lib/runtime-controls.mjs'
 import {readRuntimeLogs} from './lib/runtime-log-view.mjs'
-import {createRuntimeLogArchive} from './lib/runtime-log-archive.mjs'
+import {createRuntimeLogArchive,saveGoRuntimeReport} from './lib/runtime-log-archive.mjs'
 import {appendRuntimeLog,pruneRuntimeLogs,RUNTIME_LOG_RETENTION} from './lib/runtime-log-retention.mjs'
 import {collectManagementDiagnostics} from './lib/management-diagnostics.mjs'
 import {DEFAULT_LIFE_PACE,lifeSettingsV2,planLifeSettingsV2,assertLegacyVideoPatchCompatible,assertLegacyLifeSettingsPatchCompatible} from './lib/life-settings-control.mjs'
@@ -64,6 +64,7 @@ import {readOwnedVideoLedger,readOwnedVideoLedgerAsync,readOwnedVideoLedgerForCo
 import {resolveExistingDmContact,resolveSessionDmTarget} from './lib/manual-dm-contact.mjs'
 import { makeSafeDshLaunch } from './lib/dsh-launcher.mjs'
 import { randomUUID, createHash, randomBytes } from 'node:crypto'
+import {createMainDependencyUpdateReceipt} from './lib/main-dependency-update.mjs'
 import {mcpIntegrity,repairReviewedMcp} from './lib/mcp-reviewed-repair.mjs'
 import { createBackup, createBackupWithProgress, validateBackup, validateRestoreIdentity, restorePortableSettingsFiles, planBusinessRestore, previewBusinessLifeRestore, businessRestorePreview, memoryRepairSource, previewPortableMemoryRepair, planPortableMemoryRepair, repairPortableMemoryDetails, repairMissingPublicEpisodes, createLifeMemoryBackup, createLifeMemoryBackupWithProgress, inspectLifeMemoryBackup } from './lib/data-backup.mjs'
 import { readJsonRequest } from './lib/http-json-body.mjs'
@@ -915,6 +916,15 @@ export function apply(ctx, config) {
   const venvRuntimeHealth=()=>mainPythonRuntimeProbe(venvPython(),{cwd:stateDir})
   const asrRuntimeHealth=()=>asrPythonRuntimeProbe(asrPython(),{cwd:stateDir})
   const venvReadyNow = () => existsSync(venvPython()) && missingVenvDeps().length === 0 && venvRuntimeHealth().ok===true
+  // The upgrade recommendation is informational only; do not change runtime readiness.
+  const mainDependencyReceipt=createMainDependencyUpdateReceipt({
+    requirements:join(pluginDir,'vendor','bilibili-mcp','requirements.txt'),
+    environment:()=>storageDataPath(stateDir,'.venv'),
+  })
+  const mainDependencyUpdateStatus=()=>mainDependencyReceipt.status({
+    enabled:sessionIntegration.getCapabilities()?.platform===true,
+    existing:legacyInstallAtEntry&&(existsSync(venvPython())||firstStart.status().welcomeCompleted===true),installing,
+  })
   const asrReadyNow = () => existsSync(asrPython()) && hasPkg(asrDir, 'faster_whisper') && asrRuntimeHealth().ok===true
   const cfgFile = join(stateDir, 'config.json')
   // dev.15 新安装采用更有生活感的默认值；已有用户即使旧 config.json 缺少这些键，
@@ -10124,15 +10134,15 @@ logger:{warn:m=>log('社交意图：'+m)}
         const currentHealth=process.platform!=='win32'
           ?probePythonRuntime(venvPy,{cwd:stateDir})
           :existsSync(venvPy)
-            ?probeVisionPython(venvPy,{home:stateDir,env:storagePyEnv(),requiresMcp:false})
+            ?probeVisionPython(venvPy,{home:stateDir,env:storagePyEnv(),mainRuntime:true,requiresMcp:false})
             :{ok:false,reason:'missing_runtime'}
         // A clean install must probe the selected base and actual venv before publishing it.
         const baseChoice=process.platform==='win32'&&!currentHealth.ok&&!requestedVersion
           ?selectVisionPython({preferred:explicitPath||cfg.pythonPath,configured:cfg.visionPythonPath,
-              home:stateDir,workdir:process.cwd(),env:storagePyEnv(),requiresMcp:false})
+              home:stateDir,workdir:process.cwd(),env:storagePyEnv(),mainRuntime:true,requiresMcp:false})
           :null
         const explicitHealth=explicitPath&&!currentHealth.ok
-          ?(process.platform==='win32'?probeVisionPython(explicitPath,{home:stateDir,env:storagePyEnv(),requiresMcp:false}):probePythonRuntime(explicitPath,{cwd:stateDir})):null
+          ?(process.platform==='win32'?probeVisionPython(explicitPath,{home:stateDir,env:storagePyEnv(),mainRuntime:true,requiresMcp:false}):probePythonRuntime(explicitPath,{cwd:stateDir})):null
         if(explicitHealth&&!explicitHealth.ok){
           appendInstall('指定 Python 未通过普通权限检查：'+explicitHealth.reason+(explicitHealth.stage?' / '+explicitHealth.stage:'')+'；未采用其他解释器。\n')
           restoreIfFailed();installOutcome='failed';installFailureHint='指定 Python 未通过检查，请查看日志';return
@@ -10168,11 +10178,11 @@ logger:{warn:m=>log('社交意图：'+m)}
           }
         }
         const afterCreation=process.platform==='win32'
-          ?probeVisionPython(venvPy,{home:stateDir,env:storagePyEnv(),requiresMcp:false})
+          ?probeVisionPython(venvPy,{home:stateDir,env:storagePyEnv(),mainRuntime:true,requiresMcp:false})
           :probePythonRuntime(venvPy,{cwd:stateDir})
         if(!afterCreation.ok){
           appendInstall('Python 环境普通权限检查未通过：'+afterCreation.reason+(afterCreation.stage?' / '+afterCreation.stage:'')+'；拒绝把它标记为就绪。\n')
-          restoreIfFailed();installOutcome='failed';installFailureHint='新 Python 运行时未通过写入检查';return
+          restoreIfFailed();installOutcome='failed';installFailureHint='新 Python 运行时未通过检查：'+afterCreation.reason+(afterCreation.stage?' / '+afterCreation.stage:'');return
         }
         installStage('packages',2)
         let code = 1
@@ -10187,7 +10197,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         }
         if(code===0)installStage('verifying',3)
         const finalHealth=code===0&&process.platform==='win32'
-          ?probeVisionPython(venvPy,{home:stateDir,env:storagePyEnv(),requiresMcp:true}):null
+          ?probeVisionPython(venvPy,{home:stateDir,env:storagePyEnv(),mainRuntime:true,requiresMcp:true}):null
         if(finalHealth&&!finalHealth.ok)appendInstall('最终 Python 检查未通过：'+finalHealth.reason+(finalHealth.stage?' / '+finalHealth.stage:'')+'\n')
         // Do not publish the candidate interpreter until the same readiness
         // gate used by onboarding passes, including on Linux/Go.
@@ -10207,9 +10217,14 @@ logger:{warn:m=>log('社交意图：'+m)}
           appendInstall(`=== 结束（exit ${code}，venvReady=${venvReadyNow()}${miss.length ? '，缺：' + miss.join(' / ') : ''}）===\n`)
           log(`装依赖结束：exit=${code} venvReady=${venvReadyNow()}${miss.length ? ' 缺：' + miss.join(',') : ''}`)
           installOutcome = installedHealthy && venvReadyNow() ? 'ready' : 'failed'
-          installFailureHint = installOutcome === 'failed' ? '依赖安装或 Python 写入健康检查失败；请查看本机安装日志' : ''
+          installFailureHint = installOutcome === 'failed' ? (finalHealth&&!finalHealth.ok?'Python 最终检查未通过：'+finalHealth.reason+(finalHealth.stage?' / '+finalHealth.stage:''):'依赖安装或 Python 写入健康检查失败；请查看本机安装日志') : ''
           if(installOutcome==='failed')restoreIfFailed()
-          else {repairBackup.done=true;installStage('browser-runtime',3);try{await prepareReceiverBrowser({repairSystemDependencies:localOwner&&goReceiverSystemInstallAllowed()})}catch{receiverBrowserInstall={phase:'failed',reason:'browser-install-or-check-failed'};appendInstall('实时接收浏览器准备失败；主依赖已通过验证，仍可使用 HTTP。\n')}}
+          else {
+            repairBackup.done=true
+            // The existing installer passed actual readiness. This receipt is not a browser readiness proof.
+            installStage('browser-runtime',3);try{await prepareReceiverBrowser({repairSystemDependencies:localOwner&&goReceiverSystemInstallAllowed()})}catch{receiverBrowserInstall={phase:'failed',reason:'browser-install-or-check-failed'};appendInstall('实时接收浏览器准备失败；主依赖已通过验证，仍可使用 HTTP。\n')}
+            if(!mainDependencyReceipt.record())appendInstall('新版主依赖安装校验记录未能保存；实际环境检查结果不变，可稍后重试。\n')
+          }
         }
       } catch (e) {
         rollbackRepair()
@@ -10297,6 +10312,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       onboarding:firstStart.status(),
       activityFeed:activityFeed.list({limit:8}),
       venvReady: venvReadyNow(),
+      mainDependencyUpdate:mainDependencyUpdateStatus(),
       venvRuntimeHealth:(()=>{const r=venvRuntimeHealth();return {ok:r.ok===true,reason:r.reason||'unknown',missingModules:r.missingModules||[]}})(),
       visionPythonRuntime:(()=>{const r=visionPythonCache?.result;return {status:r?.ok?'healthy':r?'unhealthy':'unchecked',
         source:r?.source||'none',reason:r?.reason||'not_run',stage:r?.stage||''}})(),
@@ -10563,6 +10579,13 @@ logger:{warn:m=>log('社交意图：'+m)}
   const clearRuntimeReportDownload=()=>{if(runtimeReportDownloadTimer)clearTimeout(runtimeReportDownloadTimer);runtimeReportDownloadTimer=null;runtimeReportDownload=null;return true}
   instanceShutdown.register('runtime-report-download',clearRuntimeReportDownload)
   const reportScope=()=>({generation:accountBinding.generation(),scope:trustedLifeAccountTag(),blocked:accountBinding.status().blocked})
+  // Same export receipt and owner/intent/epoch checks; no additional HTTP download ticket.
+  const savePhoneReport=(res,result)=>{
+    const saved=saveGoRuntimeReport(result)
+    clearRuntimeReportDownload()
+    res.setHeader?.('Cache-Control','no-store')
+    return sendJson(res,200,saved)
+  }
   const sendReportArchive=(res,result,{link=false}={})=>{
     clearRuntimeReportDownload()
     const headers={'Content-Type':'application/zip','Content-Disposition':'attachment; filename="'+result.filename+'"','Content-Length':result.bytes.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}
@@ -13078,7 +13101,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     }
 
     if(req.method==='GET' && path==='/api/bili-duty/onboarding/status')
-      return sendJson(res,200,{...firstStart.status(),sessionIntegration:sessionIntegration.status(),capabilities:sessionIntegration.capabilityStatus(),localMemoryReady:localMemoryReady(),platformReady:platformReady(),memoryFoundationReady:memoryFoundation(),standaloneMemoryModelReady:standaloneMemoryModelReady(),memoryModelEnabled:cfg.mainSessionMemorySemanticEnabled===true})
+      return sendJson(res,200,{...firstStart.status(),sessionIntegration:sessionIntegration.status(),capabilities:sessionIntegration.capabilityStatus(),mainDependencyUpdate:mainDependencyUpdateStatus(),localMemoryReady:localMemoryReady(),platformReady:platformReady(),memoryFoundationReady:memoryFoundation(),standaloneMemoryModelReady:standaloneMemoryModelReady(),memoryModelEnabled:cfg.mainSessionMemorySemanticEnabled===true})
     if(req.method==='GET' && path==='/api/bili-duty/onboarding/capabilities')
       return sendJson(res,200,sessionIntegration.capabilityStatus())
     if(req.method==='GET' && path==='/api/bili-duty/onboarding/integration-mode')
@@ -13497,19 +13520,23 @@ logger:{warn:m=>log('社交意图：'+m)}
     }
     if(path==='/api/bili-duty/runtime-logs-export'&&req.method==='POST'){
       if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'需要主人本机同源操作'})
+      const phone=url.searchParams.get('delivery')==='phone'
+      if(phone&&mobileLocalManagementMode(req)!=='go-local-engine')return sendJson(res,403,{ok:false,error:'仅支持 DSH Go 本机引擎保存到手机'})
+      if(phone&&(await readBackupBody(req,1024))?.confirmation!=='EXPORT_TO_PHONE')return sendJson(res,400,{ok:false,error:'请明确确认保存运行日志到手机共享下载目录'})
       if(runtimeLogExportBusy)return sendJson(res,409,{ok:false,error:'运行日志导出正在执行'})
       runtimeLogExportBusy=true;const generation=accountBinding.generation(),scope=trustedLifeAccountTag()
       try{
         pruneRuntimeLogs(stateDir,{activeRoundId:currentVideoCommentDiagnostics?.roundId||''})
         const result=createRuntimeLogArchive(stateDir)
         refreshCfg();if(generation!==accountBinding.generation()||scope!==trustedLifeAccountTag())return sendJson(res,409,{ok:false,error:'导出期间账号或存储范围已变化，未下载，请重试'})
-        return sendReportArchive(res,result,{link:url.searchParams.get('delivery')==='link'})
+        return phone?savePhoneReport(res,result):sendReportArchive(res,result,{link:url.searchParams.get('delivery')==='link'})
       }catch(e){return sendJson(res,503,{ok:false,error:String(e?.message||'简单日志导出失败').slice(0,140)})}
       finally{runtimeLogExportBusy=false}
     }
     if(path==='/api/bili-duty/runtime-diagnostics-export'&&req.method==='POST'){
       if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'需要主人本机同源操作'})
-      const body=await readBackupBody(req,1024)
+      const body=await readBackupBody(req,1024),phone=url.searchParams.get('delivery')==='phone'
+      if(phone&&(mobileLocalManagementMode(req)!=='go-local-engine'||body?.confirmation!=='EXPORT_BUSINESS_LOGS'||body?.phoneConfirmation!=='EXPORT_TO_PHONE'))return sendJson(res,403,{ok:false,error:'仅支持明确确认的 DSH Go 本机运行诊断保存，不支持私人诊断'})
       if(!['EXPORT_BUSINESS_LOGS','EXPORT_PRIVATE_DIAGNOSTICS','EXPORT_PRIVATE_MEMORY_DIAGNOSTICS'].includes(body?.confirmation))return sendJson(res,400,{ok:false,error:'请确认导出运行日志和业务诊断记录'})
       if(diagnosticExportBusy)return sendJson(res,409,{ok:false,error:'完整日志导出正在执行'})
       diagnosticExportBusy=true;const generation=accountBinding.generation(),scope=trustedLifeAccountTag()
@@ -13517,7 +13544,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         pruneRuntimeLogs(stateDir,{activeRoundId:currentVideoCommentDiagnostics?.roundId||''})
         const result=await collectManagementDiagnostics({root:stateDir,script:join(pluginDir,'tools','导出B站日志.bat'),python:process.platform==='win32'?(cfg.pythonPath||''):(venvReadyNow()?venvPython():cfg.pythonPath||'python3'),snapshot:diagnosticSchedulerSnapshot(),profile:body.confirmation==='EXPORT_PRIVATE_MEMORY_DIAGNOSTICS'?'private':'business'})
         refreshCfg();if(generation!==accountBinding.generation()||scope!==trustedLifeAccountTag())return sendJson(res,409,{ok:false,error:'导出期间账号已变化，未下载，请重试'})
-        return sendReportArchive(res,result,{link:body.confirmation==='EXPORT_BUSINESS_LOGS'&&url.searchParams.get('delivery')==='link'})
+        return phone?savePhoneReport(res,result):sendReportArchive(res,result,{link:body.confirmation==='EXPORT_BUSINESS_LOGS'&&url.searchParams.get('delivery')==='link'})
       }catch(e){return sendJson(res,503,{ok:false,error:String(e?.message||'完整日志导出失败').slice(0,140)})}
       finally{diagnosticExportBusy=false}
     }
@@ -14398,7 +14425,7 @@ logger:{warn:m=>log('社交意图：'+m)}
   // No new owner authority is inferred from the optional bridge.
   try {
     registerGoNativeManagement(ctx,()=>({config:cfg,setup:firstStart.status(),
-      capabilities:sessionIntegration.capabilityStatus(),version:loadedPluginVersion}))
+      capabilities:sessionIntegration.capabilityStatus(),version:loadedPluginVersion,mainDependencyUpdate:mainDependencyUpdateStatus()}))
   }catch{/* optional presentation; existing desktop and web entries stay available */}
 
   // Normal activation has registered the main business entrypoints and cleanup.

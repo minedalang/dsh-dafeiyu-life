@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,mkdirSync,readFileSync,rmSync,writeFileSync,existsSync,utimesSync,symlinkSync,statSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,readFileSync,rmSync,writeFileSync,existsSync,utimesSync,symlinkSync,statSync,readdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {spawn,spawnSync} from 'node:child_process'
@@ -8,7 +8,7 @@ import {inflateRawSync} from 'node:zlib'
 import {createServer} from 'node:http'
 import {once,EventEmitter} from 'node:events'
 import {collectManagementDiagnostics} from '../lib/management-diagnostics.mjs'
-import {createRuntimeLogArchive} from '../lib/runtime-log-archive.mjs'
+import {createRuntimeLogArchive,saveGoRuntimeReport} from '../lib/runtime-log-archive.mjs'
 import {readRuntimeLogs} from '../lib/runtime-log-view.mjs'
 import {Readable} from 'node:stream'
 import {apply} from '../index.js'
@@ -106,9 +106,10 @@ test('runtime scheduler endpoint reports the actual timer without ensureStarted 
   await handler(req,{writeHead(c){code=c},end(s){output=JSON.parse(s)}})
   return {code,output}
  }
- const requestRaw=async (path,{method='POST',origin='http://127.0.0.1:8761',peer,body}={})=>{
+ const requestRaw=async (path,{method='POST',origin='http://127.0.0.1:8761',peer,body,remoteAddress='127.0.0.1',intent=true}={})=>{
   const req=Readable.from(body===undefined?[]:[Buffer.from(JSON.stringify(body))]);req.method=method;req.url='/api/bili-duty/'+path
-  req.headers={host:'127.0.0.1:8761',origin,'content-type':'application/json',...(method==='POST'?{'x-dafeiyu-management-intent':'1'}:{})}
+  req.socket={remoteAddress}
+  req.headers={host:'127.0.0.1:8761',origin,'content-type':'application/json',...(method==='POST'&&intent?{'x-dafeiyu-management-intent':'1'}:{})}
   let code,headers={},output=Buffer.alloc(0)
   await handler(req,{writeHead(c,h={}){code=c;headers=h},end(s){output=Buffer.isBuffer(s)?s:Buffer.from(s||'')}},peer)
   return {code,headers,output}
@@ -129,6 +130,20 @@ test('runtime scheduler endpoint reports the actual timer without ensureStarted 
  assert.equal(simple.code,200);assert.match(simple.headers['Content-Type']||simple.headers['content-type'],/application\/zip/)
  assert.equal(simple.output.readUInt32LE(0),0x04034b50)
  assert.match([...unzipEntries(simple.output).values()].map(x=>x.toString()).join('\n'),/API_RAW_DUTY_LOG/)
+ // A phone delivery does not turn the old HTTP ticket into an authorization.
+ const savedMarker=process.env.DSH_GO_RUNTIME_ROOT
+ try{
+  delete process.env.DSH_GO_RUNTIME_ROOT
+  assert.equal((await requestRaw('runtime-logs-export?delivery=phone',{body:{confirmation:'EXPORT_TO_PHONE'}})).code,403)
+  process.env.DSH_GO_RUNTIME_ROOT='/go-fixture'
+  assert.equal((await requestRaw('runtime-logs-export?delivery=phone',{body:{confirmation:'EXPORT_TO_PHONE'},remoteAddress:'192.0.2.1'})).code,403)
+  assert.equal((await requestRaw('runtime-logs-export?delivery=phone',{body:{confirmation:'EXPORT_TO_PHONE'},peer:{principal:{kind:'guest'}}})).code,403)
+  assert.equal((await requestRaw('runtime-logs-export?delivery=phone',{body:{confirmation:'EXPORT_TO_PHONE'},origin:'https://evil.example'})).code,403)
+  assert.equal((await requestRaw('runtime-logs-export?delivery=phone',{body:{confirmation:'EXPORT_TO_PHONE'},origin:'',intent:false})).code,403)
+  if(process.platform==='linux')assert.equal((await requestRaw('runtime-logs-export?delivery=phone',{body:{}})).code,400)
+  assert.equal((await requestRaw('runtime-diagnostics-export?delivery=phone',{body:{confirmation:'EXPORT_PRIVATE_MEMORY_DIAGNOSTICS',phoneConfirmation:'EXPORT_TO_PHONE'}})).code,403)
+  assert.equal((await requestRaw('runtime-diagnostics-export?delivery=phone',{body:{confirmation:'EXPORT_BUSINESS_LOGS'}})).code,403)
+ }finally{if(savedMarker===undefined)delete process.env.DSH_GO_RUNTIME_ROOT;else process.env.DSH_GO_RUNTIME_ROOT=savedMarker}
  const prepared=await requestRaw('runtime-logs-export?delivery=link');assert.equal(prepared.code,200)
  const download=prepared.headers['X-Dafeiyu-Report-Download'];assert.match(download,/^\/api\/bili-duty\/runtime-report-download\?ticket=/)
  const local=download.slice('/api/bili-duty/'.length)
@@ -470,3 +485,19 @@ test('portable business diagnostics reuse collector and retain raw logs without 
  assert.equal(result.filename,'dafeiyu-portable-diagnostics.zip');assert.equal(result.bytes.readUInt32LE(0),0x04034b50);
  const zip=join(dir,'result.zip');writeFileSync(zip,result.bytes);const inspected=spawnSync('python3',['-c','import zipfile,sys,io; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; assert "_diagnostics/diagnostic-coverage.json" in z.namelist(); assert "_diagnostics/live-status-snapshot.json" in z.namelist(); assert not any("life-memory/" in x or "sqlite-snapshots/" in x for x in z.namelist()); assert b"LOG_TEST" in zipfile.ZipFile(io.BytesIO(z.read("dafeiyu-simple-logs.zip"))).read("duty.log"); assert all(b"PRIVATE_TEST" not in z.read(x) for x in z.namelist())',zip]);assert.equal(inspected.status,0,inspected.stderr?.toString());
 });
+
+
+test('Go shared storage saves the original bounded ZIP, verifies bytes and never overwrites an existing export',t=>{
+ const root=mkdtempSync(join(tmpdir(),'dafeiyu-phone-save-'));t.after(()=>rmSync(root,{recursive:true,force:true}))
+ const dir=join(root,'Download');mkdirSync(dir)
+ writeFileSync(join(root,'duty.log'),'GO_LOG_FIXTURE\n')
+ const archive=createRuntimeLogArchive(root)
+ const a=saveGoRuntimeReport(archive,{directory:dir}),b=saveGoRuntimeReport(archive,{directory:dir})
+ assert.equal(a.ok,true);assert.equal(a.bytes,archive.bytes.length);assert.notEqual(a.filename,b.filename)
+ assert.deepEqual(readFileSync(a.path),archive.bytes);assert.deepEqual(readFileSync(b.path),archive.bytes)
+ assert.deepEqual(readdirSync(dir).sort(),[a.filename,b.filename].sort())
+ assert.match([...unzipEntries(readFileSync(a.path)).values()].map(x=>x.toString()).join('\n'),/GO_LOG_FIXTURE/)
+ const missing=join(root,'missing');assert.throws(()=>saveGoRuntimeReport(archive,{directory:missing}),/访问手机文件/);assert.equal(existsSync(missing),false)
+ const regular=join(root,'file');writeFileSync(regular,'keep');assert.throws(()=>saveGoRuntimeReport(archive,{directory:regular}),/未确认文件保存/);assert.equal(readFileSync(regular,'utf8'),'keep')
+ assert.throws(()=>saveGoRuntimeReport({bytes:Buffer.alloc(1)},{directory:dir}),/尚未取得有效日志 ZIP/)
+})

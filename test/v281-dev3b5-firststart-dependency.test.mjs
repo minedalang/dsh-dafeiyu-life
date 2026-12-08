@@ -193,13 +193,13 @@ async function runColdInstall({uv='uv',explicit='',base='',old=false,failProbe='
   const home=platform==='win32'?'C:/fixture':'/fixture',root=home+'/.venv',py=root+(platform==='win32'?'/Scripts/python.exe':'/bin/python');let files=new Set(old?[root,py]:[]),logs=[],calls=[],stages=[],published=[],renames=[]
   let depReady=old,created=false
   const rename=(from,to)=>{assert.ok(files.has(from),from);assert.ok(!files.has(to),to);files=new Set([...files].map(f=>f===from||f.startsWith(from+'/')?to+f.slice(from.length):f));renames.push([from,to])}
-  const sandbox={receiverBrowserInstall:{phase:'idle'},goReceiverSystemInstallAllowed:()=>go,prepareReceiverBrowser:async opts=>{calls.push(['prepare-browser',opts.repairSystemDependencies]);if(browserFailure)throw Error('fixture browser launch failed');return true},instanceWork:createInstanceWork(),process:{platform,env:explicit?{BILI_DUTY_VENV_PYTHON:explicit}:{},cwd:()=>home},join:(...xs)=>xs.join('/'),pluginDir:'C:/plugin',stateDir:home,cfg:{pythonPath:'python'},
+  const sandbox={mainDependencyReceipt:{record(){calls.push(['record-main-deps']);assert.equal(sandbox.installOutcome,'ready');assert.equal(sandbox.venvReadyNow(),true);return true}},receiverBrowserInstall:{phase:'idle'},goReceiverSystemInstallAllowed:()=>go,prepareReceiverBrowser:async opts=>{calls.push(['prepare-browser',opts.repairSystemDependencies]);if(browserFailure)throw Error('fixture browser launch failed');return true},instanceWork:createInstanceWork(),process:{platform,env:explicit?{BILI_DUTY_VENV_PYTHON:explicit}:{},cwd:()=>home},join:(...xs)=>xs.join('/'),pluginDir:'C:/plugin',stateDir:home,cfg:{pythonPath:'python'},
     storageDataPath:(_home,...xs)=>home+'/'+xs.join('/'),venvPython:()=>py,existsSync:f=>files.has(f),
     readFileSync:()=>{if(highVersion)return 'version = 3.14.1';throw Error('absent')},renameSync:rename,
     resolveUv:async()=>uv,probeCmd:async p=>!!base&&p===base,storagePyEnv:()=>({}),
-    selectVisionPython:()=>base?{ok:true,path:base}:{ok:false,reason:'missing_runtime'},
+    selectVisionPython:({mainRuntime})=>{assert.equal(mainRuntime,true);return base?{ok:true,path:base}:{ok:false,reason:'missing_runtime'}},
     probePythonRuntime:p=>({ok:files.has(p)||Boolean(base&&p===base),reason:files.has(p)||Boolean(base&&p===base)?'healthy':'python-executable-missing'}),
-    probeVisionPython:(p,{requiresMcp})=>{calls.push(['probe',p,requiresMcp]);if(p!==py)return {ok:p===base,reason:p===base?'healthy':'missing_runtime'};
+    probeVisionPython:(p,{requiresMcp,mainRuntime})=>{assert.equal(mainRuntime,true);calls.push(['probe',p,requiresMcp]);if(p!==py)return {ok:p===base,reason:p===base?'healthy':'missing_runtime'};
       if(!created)return {ok:false,reason:'runtime_permission_error',stage:'temp'};
       return failProbe===(requiresMcp?'final':'initial')?{ok:false,reason:'runtime_permission_error',stage:'media_cache'}:{ok:true,reason:'healthy'}},
     spawnLogged:async(cmd,args)=>{calls.push([cmd,...args]);if(args[0]==='venv'||args[1]==='venv'){created=true;files.add(root);files.add(py);depReady=false;return failCreate?1:0}
@@ -214,6 +214,8 @@ async function runColdInstall({uv='uv',explicit='',base='',old=false,failProbe='
 
 test('Windows clean install provisions pinned managed Python through uv and checks exact new executable before packages',async()=>{
   const r=await runColdInstall()
+  assert.equal(r.calls.filter(c=>c[0]==='record-main-deps').length,1)
+  assert.ok(r.calls.findIndex(c=>c[0]==='record-main-deps')>r.calls.findIndex(c=>c[0]==='prepare-browser'))
   assert.deepEqual(r.stages,[['checking',0],['environment',1],['packages',2],['verifying',3],['browser-runtime',3],['ready',4]])
   assert.equal(r.sandbox.installOutcome,'ready')
   assert.deepEqual([...r.calls[0]],['uv','venv','--seed','--python','3.12','--managed-python',r.root])
@@ -223,13 +225,14 @@ test('Windows clean install provisions pinned managed Python through uv and chec
 test('failed managed Python probe never installs packages or publishes readiness; failed candidate is preserved',async()=>{
   const r=await runColdInstall({failProbe:'initial'})
   assert.equal(r.sandbox.installOutcome,'failed');assert.deepEqual(r.stages.at(-1),['failed',1]);assert.equal(r.published.length,0)
-  assert.equal(r.calls.some(c=>c.includes('pip')),false);assert.match(r.logs,/runtime_permission_error \/ media_cache/)
+  assert.equal(r.calls.some(c=>c.includes('pip')),false);assert.match(r.logs,/runtime_permission_error \/ media_cache/);assert.match(r.sandbox.installFailureHint,/runtime_permission_error \/ media_cache/)
   assert.equal(r.files.has(r.root),false);assert.ok(r.renames[0][1].startsWith(r.root+'.failed-'))
 })
 test('unhealthy old environment restored when replacement creation or final validation fails',async()=>{
   for(const params of [{old:true,failCreate:true},{old:true,failProbe:'final'},{old:true,highVersion:true,failPackages:true}]){
     const r=await runColdInstall(params)
     assert.equal(r.sandbox.installOutcome,'failed');assert.equal(r.published.length,0);assert.equal(r.files.has(r.py),true)
+    assert.equal(r.calls.some(c=>c[0]==='record-main-deps'),false)
     assert.ok(r.renames[0][1].startsWith(r.root+'.'));assert.equal(r.renames.at(-1)[1],r.root);assert.notEqual(r.stages.at(-1)[1],4)
   }
 })
@@ -252,13 +255,15 @@ test('production setup progress opens real logs, polls core status and stops ani
  const $=id=>{if(!elements.has(id))elements.set(id,{hidden:false,open:false,dataset:{},classList:{toggle(){}},scrollHeight:100,removeAttribute(k){delete this[k]},parentElement:{classList:{toggle(){}}}});return elements.get(id)}
  let main={installing:true,installProgress:{phase:'packages',completed:2},installTail:'pip starting'},optional=0,fail=false
  const ctx={$,setTimeout:f=>{timers.push(f);return timers.length},request:async path=>{if(path==='/status?view=settings'){if(fail)throw Error('connection lost');return main}if(path==='/video-dependencies/status')optional++;return {config:{}}},mobileViewOnly:false,renderSetupGuide(){},onboarding:{},setupMainReady:null,setupMainInstalling:true}
- const code=js.slice(js.indexOf('  let setupDepsPoll='),js.indexOf("  $('fs-main-deps-refresh').addEventListener"))
+ const code=js.slice(js.indexOf('  const renderMainDependencyUpdate='),js.indexOf('  const renderFirstStart ='))+js.slice(js.indexOf('  let setupDepsPoll='),js.indexOf("  $('fs-main-deps-refresh').addEventListener"))
  const refresh=runInNewContext(code+'\nrefreshSetupDependencies',ctx)
  await refresh({coreOnly:true});assert.equal($('fs-main-deps-details').open,true);assert.equal($('fs-main-deps-live').hidden,false);assert.equal($('fs-main-deps-log').textContent,'pip starting');assert.equal($('fs-main-deps-progress').value,2);assert.equal(optional,0);assert.equal(timers.length,1)
  main={...main,installTail:'pip finished'};timers.shift()();await new Promise(r=>setImmediate(r));assert.equal($('fs-main-deps-log').textContent,'pip finished');assert.equal(optional,0);assert.equal($('fs-main-deps-log').scrollTop,100)
  fail=true;timers.shift()();await new Promise(r=>setImmediate(r));assert.match($('fs-main-deps-status').textContent,/重新连接/);assert.equal(timers.length,1);assert.equal($('fs-bili-start').disabled,true)
  fail=false;main={installing:false,venvReady:true,installProgress:{phase:'ready',completed:4},installTail:'verified'};timers.shift()();await new Promise(r=>setImmediate(r));assert.equal($('fs-main-deps-progress').value,4);assert.equal($('fs-main-deps-live').hidden,true);assert.equal($('fs-main-deps-log').textContent,'verified');assert.equal(optional,1);assert.equal(timers.length,0)
- main={...main,browserRuntime:{phase:'failed',available:false}};await refresh();assert.equal($('fs-bili-start').disabled,false);assert.equal($('fs-bili-browser-fallback').hidden,false);assert.match($('fs-bili-browser-fallback').textContent,/直接扫码/);assert.match($('fs-main-deps-count').textContent,/3 \/ 3/);assert.match($('fs-main-deps-status').textContent,/已跳过/)
+ main={...main,mainDependencyUpdate:{recommended:true,installing:false}};await refresh();assert.equal($('main-dependency-update-banner').hidden,false);assert.equal($('fs-main-deps-install').textContent,'更新主依赖');assert.equal($('fs-bili-start').disabled,false)
+ main={...main,mainDependencyUpdate:{recommended:true,installing:false},venvReady:false,installFailed:true,installProgress:{phase:'failed',completed:2}};await refresh();assert.equal($('main-dependency-update-banner').hidden,false);assert.equal($('fs-main-deps-install').textContent,'重试安装')
+ main={...main,mainDependencyUpdate:{recommended:false},venvReady:true,installFailed:false,installProgress:{phase:'ready',completed:4},browserRuntime:{phase:'failed',available:false}};await refresh();assert.equal($('main-dependency-update-banner').hidden,true);assert.equal($('fs-bili-start').disabled,false);assert.equal($('fs-bili-browser-fallback').hidden,false);assert.match($('fs-bili-browser-fallback').textContent,/直接扫码/);assert.match($('fs-main-deps-count').textContent,/3 \/ 3/);assert.match($('fs-main-deps-status').textContent,/已跳过/)
 })
 
 
@@ -325,6 +330,7 @@ test('first owner install includes Go Chromium system dependencies; tool and des
   const r=await runColdInstall({platform:'linux',go,localOwner,browserFailure:true})
   assert.equal(r.sandbox.installOutcome,'ready');assert.equal(r.published.length,1)
   assert.deepEqual(r.calls.filter(c=>c[0]==='prepare-browser'),[['prepare-browser',expected]])
+  assert.equal(r.calls.filter(c=>c[0]==='record-main-deps').length,1)
   assert.equal(r.sandbox.receiverBrowserInstall.phase,'failed');assert.match(r.logs,/仍可使用 HTTP/)
  }
  const failed=await runColdInstall({platform:'linux',go:true,localOwner:true,failReady:true})

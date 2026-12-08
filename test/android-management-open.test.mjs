@@ -656,6 +656,13 @@ test('Go manifest uses optional native surfaces, with working navigation and ref
   assert.doesNotThrow(()=>registerGoNativeManagement({inject(_names,callback){callback({dshGo:{}})}},()=>assert.fail('old Go bridge')))
 })
 
+test('Go native overview projects the existing dependency upgrade recommendation without adding a write action',()=>{
+  let update={recommended:true,installing:false};const read=()=>({mainDependencyUpdate:update})
+  assert.match(JSON.stringify(goManagementView(read)),/升级后建议更新主依赖/)
+  update={recommended:true,installing:true};assert.match(JSON.stringify(goManagementView(read)),/正在更新主依赖/)
+  update={recommended:false};assert.doesNotMatch(JSON.stringify(goManagementView(read)),/升级后建议更新主依赖|正在更新主依赖/)
+})
+
 test('Go native views distinguish unknown, disabled and verified; never expose private fields',()=>{
   const broken=()=>{throw Error('secret')}
   assert.match(JSON.stringify(goManagementView(broken)),/未知/)
