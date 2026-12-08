@@ -743,3 +743,24 @@ test('a browser list token won during queued host detail dispatch retains the or
   assert.equal(f.scheduler.status().sentinels.private.pending,false)
  }finally{release?.();await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
 })
+
+// Actual 2026-12-08 observation: generic official notifications arrive,
+// browser DM counter is starved by shared reads, no specific DM hint.
+// They qualify listener delivery, never manufacture a DM discovery event.
+test('generic official unread hint plus fresh HTTP DM count completes handoff without a DM-specific event',async()=>{
+ const scope={tag:'0123456789abcdef',generation:0},h=createBrowserNotificationHandoff({accountTag:scope.tag,generation:0,independentLanes:true})
+ const f=fixture({notificationSource:h.source,dmUnread:dmCounts(2)}),reads=k=>f.budget.status().byKind.find(x=>x.kind===k)?.hour||0
+ const observe=(extra={})=>h.observe({identity:'verified',connection:'receiving',generation:1,officialObserverAttached:true,officialDmRevision:0,officialUnreadRevision:0,snapshot:{social:socialCounts()},counterRevisions:{social:1},...extra})
+ try{
+  observe();assert.equal(h.source(scope).confirmDmHttpBaseline,undefined,'heartbeat and attached alone are not sufficient')
+  f.scheduler.start();await wait();assert.equal(reads('dm-unread'),1);assert.equal(h.source(scope).dm.mode,'http')
+  observe({officialUnreadRevision:4,refreshRevision:4});assert.equal(h.source(scope).hints,null);assert.equal(h.status().dmBaselineWait,'waiting-http-baseline')
+  const proof=h.source(scope);assert.equal(typeof proof.confirmDmHttpBaseline,'function')
+  f.advance(5*minute+15_001);await f.scheduler.tick();assert.equal(reads('dm-unread'),2);assert.equal(h.source(scope).dm.mode,'push');assert.equal(h.status().dmBaselineSource,'http-assisted');assert.equal(h.source(scope).hints,null)
+  f.advance(15_001);await f.scheduler.tick();f.advance(5*minute+15_001);await f.scheduler.tick();assert.equal(reads('dm-unread'),2,'no repeated DM polling during quiet push')
+  observe({officialUnreadRevision:4,refreshRevision:4,officialObserverAttached:false});assert.equal(h.source(scope).dm.mode,'http');assert.equal(proof.confirmDmHttpBaseline(),false)
+  observe({officialUnreadRevision:4,refreshRevision:4});assert.equal(h.source(scope).confirmDmHttpBaseline,undefined,'previous observer generic hint cannot qualify')
+  observe({officialUnreadRevision:5,refreshRevision:5});const next=h.source(scope);assert.equal(typeof next.confirmDmHttpBaseline,'function')
+  observe({connection:'not-observed',officialObserverAttached:false,snapshot:{}});assert.equal(next.confirmDmHttpBaseline(),false)
+ }finally{await f.scheduler.closeAndWait();h.close();rmSync(f.dir,{recursive:true,force:true})}
+})

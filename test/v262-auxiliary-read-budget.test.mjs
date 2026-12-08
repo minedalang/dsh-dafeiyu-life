@@ -109,7 +109,7 @@ test('unified DM inbox (including owner) fails closed on parsing and preserves t
   // Production is still the default; the journal can supply its own cursor and FIFO.
   assert.match(file,/testReadState\?\?\{cursor:dmPollCursor,detailQueue:dmDetailQueue,stateDir:accountRuntimeDir\}/)
   assert.match(file,/if\(!fastUid\)cursor\.discard\(\)/)
-  assert.match(file,/shouldRead: cursor\.shouldRead/)
+  assert.match(file,/shouldRead: \(session,\{continuing,queued\}\)=>queued\|\|cursor\.shouldRead\(session,\{initializing:initializing\|\|continuing\}\)/)
   assert.match(file,/onRead: cursor\.observed/)
   assert.match(file,/detailQueue,/)
   assert.match(file,/unifiedOwnerDmCutover\(cutoverDir\)/)

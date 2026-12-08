@@ -289,7 +289,7 @@ test('both browser entrypoints distinguish current assisted DM proof from waitin
   const state={phase:'receive-starting',busy:true,available:true,operationAllowed:true,browserRuntime:{available:true},diagnostics:{identity:'verified',connection:'receiving',phase:'http',dmBaseline:false,socialBaseline:true,dmBaselineWait:'waiting-http-baseline'}};
   render(state);for(const prefix of ['fs','polling']){assert.match($(prefix+'-browser-login-state').textContent,/WebSocket 已连接 \/ HTTP 补偿/);assert.match($(prefix+'-browser-login-detail').textContent,/私信待现有 HTTP 计数核验，互动就绪/)}
   render({...state,phase:'receiving',productionConnected:true,diagnostics:{...state.diagnostics,phase:'push',dmBaseline:true,dmBaselineSource:'http-assisted',dmBaselineWait:null}});
-  for(const prefix of ['fs','polling']){assert.equal($(prefix+'-browser-login-state').textContent,'实时接收已连接');assert.match($(prefix+'-browser-login-detail').textContent,/私信就绪（本次连接内 HTTP 核验 \+ 官方私信提示），互动就绪/);assert.doesNotMatch($(prefix+'-browser-login-detail').textContent,/等待计数核验/)}
+  for(const prefix of ['fs','polling']){assert.equal($(prefix+'-browser-login-state').textContent,'实时接收已连接');assert.match($(prefix+'-browser-login-detail').textContent,/私信就绪（本次连接内 HTTP 核验 \+ 官方通知提示），互动就绪/);assert.doesNotMatch($(prefix+'-browser-login-detail').textContent,/等待计数核验/)}
   render(state);for(const prefix of ['fs','polling'])assert.match($(prefix+'-browser-login-state').textContent,/HTTP 补偿/);
 });
 
@@ -299,7 +299,7 @@ test('both receive evidence panels distinguish local reused deferrals from compl
  const render=runInNewContext(js.slice(start,end)+'\nrenderBrowserLogin',{$,mobileViewOnly:false,browserLoginActionPending:false,formatLocalTime:v=>v,node:(_tag,text)=>text});
  render({phase:'receiving',productionConnected:true,diagnostics:{identity:'verified',connection:'receiving',phase:'push',browserReads:{'dm-list':{admitted:1,deferred:270,reusedDeferral:269,completed:1,failed:0},'browser-ack-sessions':{admitted:1,deferred:0,reusedDeferral:0,completed:1,failed:0,suppressedAck:13}}}});
  for(const prefix of ['fs','polling'])assert.match($(prefix+'-browser-login-evidence').children.join('\n'),/浏览器私信列表：派发 1 · 本地延期 270（复用间隔保护 269） · 网络加载完成 1 · 网络加载失败 0/);
- for(const prefix of ['fs','polling'])assert.match($(prefix+'-browser-login-evidence').children.join('\n'),/浏览器已读状态同步（ack_sessions）：派发 1 · 本地延期 0（复用间隔保护 0） · 网络加载完成 1 · 网络加载失败 0 · 实时连接已核验后取消轮询 13/);
+ for(const prefix of ['fs','polling'])assert.match($(prefix+'-browser-login-evidence').children.join('\n'),/浏览器已读状态同步（ack_sessions）：派发 1 · 本地延期 0（复用间隔保护 0） · 网络加载完成 1 · 网络加载失败 0 · 后台接收取消已读同步 13/);
  render({phase:'error'});for(const prefix of ['fs','polling'])assert.equal($(prefix+'-browser-login-evidence').children.length,0)
 });
 

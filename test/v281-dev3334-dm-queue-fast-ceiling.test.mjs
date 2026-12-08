@@ -6,6 +6,9 @@ import {join} from 'node:path'
 import {createDmDetailQueue} from '../lib/dm-detail-queue.mjs'
 import {collectDmInbox} from '../lib/dm-inbox.mjs'
 import {createDmAutoReply} from '../lib/dm-autoreply.mjs'
+import {createDmPollCursor} from '../lib/dm-poll-cursor.mjs'
+import {createInteractionScheduler} from '../lib/interaction-scheduler.mjs'
+import {createBiliReadBudget} from '../lib/bili-read-budget.mjs'
 const stamp=1800000000000
 const sessions=Array.from({length:7},(_,i)=>({uid:String(2000+i),unread:1,lastTs:stamp}))
 async function scope(fn){const dir=mkdtempSync(join(tmpdir(),'dafeiyu-dm-queue-'));try{return await fn(dir)}finally{rmSync(dir,{recursive:true,force:true})}}
@@ -61,4 +64,40 @@ test('base interval 20s is capped at 60s and default 10s at 30s',async()=>await 
    assert.equal(engine.status().fast.nextIntervalSeconds,expected)
  }
  cfg.dmActivePollSeconds=10;assert.equal(engine.status().fast.nextIntervalSeconds,30)
+}))
+
+
+test('real bounded inbox, cursor, budget, scheduler and DM engine drain partial baseline without replay, then finish hinted arrivals without a second hint',async()=>await scope(async dir=>{
+ let clock=stamp,initial=true,receipt=true,failedUid='',cursor,queue,engine,scheduler
+ const now=()=>clock,contacts=sessions.slice(0,3).map(s=>({...s})),remote=new Map(contacts.map(s=>[s.uid,[{...msg[0],ts:stamp-1000}]])),sent=[],incoming=[],lists=[],details=[]
+ const budget=createBiliReadBudget({dataDir:dir,now,logger:{warn(){}}})
+ const config={masterEnabled:true,dmWatch:true,dmActivePollEnabled:false,commentWatchReplies:false,commentAtEnabled:false}
+ const setup=()=>{
+  cursor=createDmPollCursor({dataDir:dir,now,getPriority:()=> 'friend'});queue=createDmDetailQueue({dataDir:dir,now})
+  engine=createDmAutoReply({dataDir:dir,selfUid:'999',now,getConfig:()=>({enabled:true,whitelist:contacts.map(s=>s.uid),whitelistCooldownSeconds:0,p6Enabled:false}),
+   fetchIncoming:async({probeOnly,forceUid,initializing,onScanProgress}={})=>{
+    if(probeOnly)return (remote.get(forceUid)||[]).map(m=>({senderUid:forceUid,messageId:forceUid+':'+m.key,timestampMs:m.ts,text:m.text,incoming:true}))
+    cursor.discard();budget.acquire('dm-list');lists.push(clock)
+    return collectDmInbox({sessions:contacts,ownUid:'999',now,detailQueue:queue,maxSessions:1,onScanProgress,shouldRead:(s,{continuing,queued})=>queued||cursor.shouldRead(s,{initializing:initializing||continuing}),onRead:cursor.observed,
+      readConversation:async uid=>{budget.acquire('dm-messages');details.push(uid);if(failedUid===uid)throw Error('fixture unavailable');return remote.get(uid)},logger:{warn(){}}})
+   },onScanSettled:()=>cursor.commit(),onIncoming:async m=>incoming.push(m.messageId),generateReply:async()=>({action:'reply',messages:['收到']}),
+   send:async req=>{sent.push(req.uid);return {ok:true,receiptId:'fixture-'+sent.length}},logger:{warn(){},error(){}}})
+  scheduler=createInteractionScheduler({dataDir:dir,dm:engine,comments:{poll:async()=>({ok:true})},getConfig:()=>config,now,readBudget:budget,getAccountTag:()=> '0123456789abcdef',
+    notificationSource:({tag,generation})=>({accountTag:tag,generation,dm:{mode:'push',snapshot:initial&&receipt?{followUnread:3,unfollowUnread:0,dustbinUnread:0}:null},social:{mode:'push'},hints:!initial&&receipt?{dm:true}:{},acknowledge(){receipt=false;return true}}),
+    readPrivateUnread:async()=>{throw Error('unexpected regular counter poll')},logger:{error(){}}})
+ }
+ const waitIdle=async()=>{for(let i=0;i<100&&scheduler.status().working;i++)await new Promise(r=>setTimeout(r,5));assert.equal(scheduler.status().working,false)}
+ try{
+  setup();scheduler.start();await waitIdle();assert.deepEqual(details,['2000']);assert.equal(scheduler.status().sentinels.private.pending,true);assert.equal(scheduler.status().checks.dmDetails.lastDetails.scanRemaining,2);assert.equal(await engine.needsBootstrap(),true);assert.deepEqual(sent,[])
+  await scheduler.tick();assert.equal(lists.length,1,'same floor remains')
+  await scheduler.closeAndWait();clock+=300001;setup();scheduler.start();await waitIdle();assert.deepEqual(details,['2000','2001']);assert.equal(await engine.needsBootstrap(),true)
+  clock+=300001;await scheduler.tick();assert.deepEqual(details,['2000','2001','2002']);assert.equal(await engine.needsBootstrap(),false);assert.equal(scheduler.status().sentinels.private.pending,false);assert.deepEqual(sent,[]);assert.deepEqual(incoming,[])
+  initial=false;receipt=true;clock+=300001
+  for(const s of contacts.slice(0,2)){s.lastTs=clock;s.unread=2;remote.get(s.uid).push({...msg[0],key:'fresh',ts:clock,text:'新消息'})}
+  failedUid='2000';await scheduler.tick();assert.equal(scheduler.status().sentinels.private.pending,true);assert.equal(scheduler.status().checks.dmDetails.lastDetails.scanRemaining,3);assert.equal(sent.length,0)
+  failedUid='';clock+=300001;await scheduler.tick();assert.equal(scheduler.status().sentinels.private.pending,true);assert.equal(sent.length,1)
+  clock+=300001;await scheduler.tick();assert.equal(scheduler.status().sentinels.private.pending,true);assert.equal(sent.length,1)
+  clock+=300001;await scheduler.tick();assert.equal(scheduler.status().sentinels.private.pending,false);assert.deepEqual([...sent].sort(),['2000','2001']);assert.deepEqual([...incoming].sort(),['2000:fresh','2001:fresh']);assert.equal(receipt,false)
+  await scheduler.tick();assert.equal(sent.length,2);assert.equal(budget.status().byKind.some(r=>r.kind==='dm-unread'),false)
+ }finally{await scheduler?.closeAndWait()}
 }))

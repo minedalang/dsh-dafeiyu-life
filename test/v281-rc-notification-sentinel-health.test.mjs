@@ -99,6 +99,6 @@ test('top receive popup exposes existing sanitized startup and QR failure catego
 
 test('health reports HTTP-assisted baseline distinctly from browser response',()=>{
  const d={identity:'verified',connection:'receiving',phase:'push',observerAttached:true,productionConnected:true,dmBaseline:false,dmBaselineSource:'http-assisted',socialBaseline:true}
- const c=systemHealthSnapshot({browserReceive:{phase:'receiving',diagnostics:d}}).channels.find(x=>x.id==='websocket-receive');assert.match(c.detail,/私信就绪（本次连接 HTTP 核验 \+ 官方私信提示）/);assert.equal(c.productionReady,true)
+ const c=systemHealthSnapshot({browserReceive:{phase:'receiving',diagnostics:d}}).channels.find(x=>x.id==='websocket-receive');assert.match(c.detail,/私信就绪（本次连接 HTTP 核验 \+ 官方通知提示）/);assert.equal(c.productionReady,true)
  const waiting=systemHealthSnapshot({browserReceive:{phase:'receive-starting',diagnostics:{...d,phase:'http',productionConnected:false,dmBaselineSource:null,dmBaselineWait:'waiting-http-baseline'}}}).channels.find(x=>x.id==='websocket-receive');assert.match(waiting.detail,/私信待现有 HTTP 计数核验/);assert.equal(waiting.productionReady,false)
 })

@@ -2244,6 +2244,13 @@
       "newCheck": "assert.match(js,/if\\(visionIsNative\\(\\)\\)\\{[^\\r\\n]+throw Error\\([^\\r\\n]+;await reviewNativeVision\\(true\\)\\}else if\\(visionIsLocal\\(\\)\\)await reviewLocalVision\\(true,record\\);else await reviewDshVision\\(true,remoteReviewId\\)/)",
       "date": "2026-12-07",
       "reason": "Preserve all three dispatch branches while binding remote approval to the exact displayed review ID."
+    },
+    {
+      "file": "v280-dev16-fast-lane-production-wiring.test.mjs",
+      "oldCheck": "assert.match(block,/poll:async\\(\\{fastUid='',continuationOnly=false\\}=\\{\\}\\)=>\\{/)",
+      "newCheck": "assert.match(block,/poll:async\\(\\{fastUid='',continuationOnly=false,deferredSince=0\\}=\\{\\}\\)=>\\{/)",
+      "reason": "Preserve fast UID and continuation-only wiring while passing the existing deferredSince boundary for full inbox scans; separate assertions verify the delegated calls.",
+      "date": "2026-12-08"
     }
   ]
 }
