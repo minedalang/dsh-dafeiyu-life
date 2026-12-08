@@ -218,7 +218,7 @@ test('评论详情在途时切换账号不结算新账号的待核对状态',asy
 })
 
 
-test('dev13 trusted push snapshots use the original inbox, do not stack HTTP sentinel or fast reads; explicit HTTP fallback retains the existing floor',async()=>{
+test('trusted push snapshots retain quiet idle and allow only bounded active conversation checks; explicit HTTP fallback retains floor',async()=>{
  let mode='push',dmSnapshot=dmCounts(),socialSnapshot=socialCounts()
  const f=fixture({notificationSource:({tag,generation})=>{
    const dm=dmSnapshot,social=socialSnapshot
@@ -227,9 +227,10 @@ test('dev13 trusted push snapshots use the original inbox, do not stack HTTP sen
  try{f.scheduler.start();await wait();assert.equal(f.dmCalls.length,1);assert.equal(f.commentCalls.length,1)
    assert.equal(f.budget.status().lastReadAtByKind['dm-unread'],undefined)
    assert.equal(f.budget.status().lastReadAtByKind['social-unread'],undefined)
-   f.setFast('123456');await f.scheduler.tick();assert.equal(f.dmCalls.length,1)
+   f.setFast('123456');await f.scheduler.tick();assert.equal(f.dmCalls.length,2);assert.deepEqual(f.dmCalls.at(-1),{fastUid:'123456'})
+   await f.scheduler.tick();assert.equal(f.dmCalls.length,2)
    f.advance(5*minute);dmSnapshot=dmCounts(1);socialSnapshot=socialCounts(0,1,0)
-   await f.scheduler.tick();assert.equal(f.dmCalls.length,2);assert.equal(f.commentCalls.length,2)
+   await f.scheduler.tick();assert.equal(f.dmCalls.length,3);assert.equal(f.commentCalls.length,2)
    assert.deepEqual(f.commentCalls.at(-1),{notifications:false,mentions:true,top:false})
    mode='http';await f.scheduler.tick();assert.equal(f.budget.status().lastReadAtByKind['dm-unread'],undefined)
    f.advance(5*minute);await f.scheduler.tick();assert.ok(f.budget.status().lastReadAtByKind['dm-unread'])
@@ -280,8 +281,8 @@ test('dev13 transport diagnostics do not consume a snapshot or reuse a prior acc
  try{assert.equal(f.scheduler.status().notificationTransport.dm,'unknown');assert.equal(reads,0)
    f.scheduler.start();await wait();let beforeStatus=reads,s=f.scheduler.status()
    assert.ok(beforeStatus>0);assert.equal(s.notificationTransport.dm,'push');assert.equal(s.sentinels.private.nextAt,null);assert.equal(s.sentinels.interaction.nextAt,null)
-   assert.equal(s.fastLane.reason,'push-active');assert.equal(reads,beforeStatus)
-   assert.equal(s.notificationTransport.adapterConfigured,true);assert.equal(s.checks.dmFast.enabled,false);assert.equal(s.checks.dmOwner.nextAt,null)
+   assert.equal(s.fastLane.reason,'regular-dm-processed');assert.equal(reads,beforeStatus)
+   assert.equal(s.notificationTransport.adapterConfigured,true);assert.equal(s.checks.dmFast.enabled,true);assert.equal(s.checks.dmOwner.nextAt,null)
    mode='http';await f.scheduler.tick();s=f.scheduler.status();assert.equal(s.notificationTransport.dm,'http');assert.ok(s.sentinels.private.nextAt>0);assert.equal(s.checks.dmFast.enabled,true)
    mode='blocked';await f.scheduler.tick();s=f.scheduler.status();assert.equal(s.notificationTransport.dm,'blocked');assert.equal(s.sentinels.private.nextAt,null);assert.equal(s.checks.dmFast.enabled,false)
    beforeStatus=reads;generation=2;assert.equal(f.scheduler.status().notificationTransport.dm,'unknown');assert.equal(reads,beforeStatus)
@@ -763,4 +764,41 @@ test('generic official unread hint plus fresh HTTP DM count completes handoff wi
   observe({officialUnreadRevision:5,refreshRevision:5});const next=h.source(scope);assert.equal(typeof next.confirmDmHttpBaseline,'function')
   observe({connection:'not-observed',officialObserverAttached:false,snapshot:{}});assert.equal(next.confirmDmHttpBaseline(),false)
  }finally{await f.scheduler.closeAndWait();h.close();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+
+test('generic official unread hint plus committed HTTP counts independently promotes both lanes without browser requests',async()=>{
+ const scope={tag:'0123456789abcdef',generation:0},h=createBrowserNotificationHandoff({accountTag:scope.tag,generation:0,independentLanes:true})
+ const f=fixture({notificationSource:h.source,dmUnread:dmCounts(2),socialUnread:socialCounts(0,0)}),reads=k=>f.budget.status().byKind.find(x=>x.kind===k)?.hour||0
+ const observe=(extra={})=>h.observe({identity:'verified',connection:'receiving',generation:1,officialObserverAttached:true,officialUnreadRevision:1,refreshRevision:1,snapshot:{},counterRevisions:{},...extra})
+ try{
+  observe({officialUnreadRevision:0,refreshRevision:0});assert.equal(h.source(scope).confirmSocialHttpBaseline,undefined)
+  observe();const old=h.source(scope);assert.equal(typeof old.confirmSocialHttpBaseline,'function');assert.equal(old.hints,null)
+  f.scheduler.start();await wait();assert.equal(h.source(scope).dm.mode,'push');assert.equal(h.source(scope).social.mode,'http')
+  f.advance(15_001);await f.scheduler.tick();assert.equal(h.source(scope).social.mode,'push');assert.equal(h.status().socialBaselineSource,'http-assisted');assert.equal(h.status().socialBaseline,false);assert.equal(h.status().transport.mode,'push')
+  f.advance(15_001);await f.scheduler.tick();f.advance(5*minute+15_001);await f.scheduler.tick();assert.equal(reads('dm-unread'),1);assert.equal(reads('social-unread'),1)
+  observe({officialObserverAttached:false});assert.equal(h.source(scope).social.mode,'http');assert.equal(old.confirmSocialHttpBaseline(),false)
+  observe();assert.equal(h.source(scope).confirmSocialHttpBaseline,undefined)
+  observe({officialUnreadRevision:2,refreshRevision:2});const receipt=h.source(scope);assert.equal(typeof receipt.confirmSocialHttpBaseline,'function')
+  observe({connection:'not-observed',officialObserverAttached:false});assert.equal(receipt.confirmSocialHttpBaseline(),false)
+ }finally{await f.scheduler.closeAndWait();h.close();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+test('invalid interaction counter cannot promote the HTTP-assisted social lane',async()=>{
+ const scope={tag:'0123456789abcdef',generation:0},h=createBrowserNotificationHandoff({accountTag:scope.tag,generation:0,independentLanes:true})
+ const f=fixture({notificationSource:h.source,socialUnread:{mode:'split',replyCount:0}})
+ try{h.observe({identity:'verified',connection:'receiving',generation:1,officialObserverAttached:true,officialUnreadRevision:1,refreshRevision:1,snapshot:{dm:dmCounts()},counterRevisions:{dm:1}})
+ f.scheduler.start();await wait();f.advance(15_001);await f.scheduler.tick();assert.equal(h.source(scope).social.mode,'http');assert.equal(h.status().socialBaselineSource,null)
+ f.setSocial(socialCounts());f.advance(5*minute+15_001);await f.scheduler.tick();f.advance(15_001);await f.scheduler.tick();assert.equal(h.source(scope).social.mode,'push')
+ }finally{await f.scheduler.closeAndWait();h.close();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+test('push active conversation can use existing detail lane while full-list reconciliation is waiting for its original floor',async()=>{
+ let snapshot=dmCounts(),hints=null
+ const f=fixture({notificationSource:({tag,generation})=>({accountTag:tag,generation,dm:{mode:'push',snapshot},social:{mode:'push'},hints,acknowledge(){snapshot=null;hints=null;return true}})})
+ try{f.scheduler.start();await wait();assert.deepEqual(f.dmCalls,[{}]);f.advance(minute);hints={dm:true};f.setFast('123456');await f.scheduler.tick()
+ assert.deepEqual(f.dmCalls,[{},{fastUid:'123456'}]);assert.equal(f.scheduler.status().sentinels.private.pending,true)
+ f.advance(4*minute);await f.scheduler.tick();assert.deepEqual(f.dmCalls,[{},{fastUid:'123456'},{}]);assert.equal(f.scheduler.status().sentinels.private.pending,false)
+ assert.equal(f.budget.status().byKind.find(r=>r.kind==='dm-unread'),undefined)
+ }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
 })
