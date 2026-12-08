@@ -3,8 +3,8 @@
   "notices": [
     {
       "id": "notice-20261203092111271-yqpln",
-      "title": "测试2",
-      "body": "测试2",
+      "title": "测试3",
+      "body": "测试3",
       "severity": "urgent",
       "affectedVersions": {
         "gte": "2.8.6-dev.1",
