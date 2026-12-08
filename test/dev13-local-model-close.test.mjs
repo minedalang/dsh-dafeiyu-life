@@ -10,6 +10,7 @@ import {spawn} from 'node:child_process'
 import {createInstanceShutdown,trackChildClose} from '../lib/instance-shutdown.mjs'
 import {__test as original} from '../lib/embedding-runtime-manager.mjs'
 import {getLlamaVisionModel} from '../lib/llama-vision-catalog.mjs'
+import {createEmbeddingMemoryIndex} from '../lib/embedding-memory-index.mjs'
 
 const tick=()=>new Promise(resolve=>setImmediate(resolve))
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex')
@@ -17,7 +18,7 @@ const digest=bytes=>createHash('sha256').update(bytes).digest('hex')
 // catalogue sizes and SHA-256s are substituted for small, synthetic assets.
 // All production path/hash checks and lifecycle code still execute; no real
 // model, network request, user state or production asset catalogue is changed.
-async function fixture(t,spawnImpl,{visionFiles=true,downloadFetch,metadataFetch}={}){
+async function fixture(t,spawnImpl,{visionFiles=true,downloadFetch,metadataFetch,runtimeFetch}={}){
   const dir=await mkdtemp(join(tmpdir(),'dsh-local-model-close-'))
   t.after(()=>rm(dir,{recursive:true,force:true}))
   const lib=join(dir,'lib')
@@ -43,13 +44,14 @@ async function fixture(t,spawnImpl,{visionFiles=true,downloadFetch,metadataFetch
     assert.match(url,/^http:\/\/127\.0\.0\.1:\d+\//)
     if(url.endsWith('/health'))return Response.json({status:'ok'})
     if(url.endsWith('/v1/embeddings'))return Response.json({data:JSON.parse(options.body).input.map((_,index)=>({index,embedding:Array(original.MODEL.dimension).fill(0.1)}))})
+    if(url.endsWith('/v1/chat/completions')&&runtimeFetch)return runtimeFetch(url,options)
     assert.fail('unexpected runtime request')
   }})
   const manager=makeManager()
   await mkdir(manager.paths.modelRoot,{recursive:true});await writeFile(manager.paths.modelPath,embedding)
   const visualDir=join(manager.paths.visionRoot,model.id)
   await mkdir(visualDir,{recursive:true});if(visionFiles){await writeFile(join(visualDir,model.weights.file),weights);await writeFile(join(visualDir,model.mmproj.file),mmproj)}
-  return {manager,makeManager,model,visualDir,weights,legacyWeights,mmproj}
+  return {manager,makeManager,model,visualDir,weights,legacyWeights,mmproj,dataDir}
 }
 function childFixture(){
   const proc=new EventEmitter();proc.pid=12345;proc.exitCode=null;proc.signalCode=null;proc.kills=[]
@@ -237,5 +239,42 @@ test('cached commit unavailable rediscovery does not replace the locked digest; 
   try{await writeFile(join(visualDir,model.mmproj.file),mmproj);const cache=join(manager.paths.root,`modelscope-${digest(weights)}.revision`);await mkdir(manager.paths.root,{recursive:true});await writeFile(cache,old);await manager.runVision('install',model.id);assert.deepEqual(calls,[old,replacement]);assert.equal(await readFile(cache,'utf8'),replacement);assert.deepEqual(await readFile(join(visualDir,model.weights.file)),weights)
   assert.equal(original.contentAddressedModelUrl({file:model.weights.file,sha256:digest(weights)},'https://mirror.example/models/'),`https://mirror.example/models/${digest(weights)}/${model.weights.file}`)
   assert.equal(original.contentAddressedModelUrl(model.weights,'http://mirror.example'),null);assert.equal(original.contentAddressedModelUrl(model.weights,'https://user:secret@mirror.example'),null)
+  }finally{await manager.shutdown()}
+})
+
+
+test('trusted upstream fallback requires failed pin and explicit revision, preserves fixed files and only activates after manual review',async t=>{
+  const rev='b'.repeat(40),candidateWeights=Buffer.from('new upstream weight'),candidateProj=Buffer.from('new upstream projection'),calls=[],spawnArgs=[]
+  const {manager,makeManager,model,visualDir,weights,mmproj,dataDir}=await fixture(t,(_bin,args)=>{spawnArgs.push(args);const proc=childFixture();proc.kill=()=>{proc.exit();queueMicrotask(()=>proc.close());return true};return proc},{visionFiles:false,
+    runtimeFetch:()=>Response.json({choices:[{message:{content:'fixture picture answer'},finish_reason:'stop'}]}),
+    metadataFetch:()=>Response.json({Code:200,Data:{Files:[]}}),
+    downloadFetch:(url)=>{calls.push(url);if(url.includes('/api/models/'))return Response.json({id:model.repo,sha:rev,siblings:[{rfilename:model.weights.file,lfs:{size:candidateWeights.length,sha256:digest(candidateWeights)}},{rfilename:model.mmproj.file,lfs:{size:candidateProj.length,sha256:digest(candidateProj)}}]});if(url.includes('/resolve/'+rev+'/')){const b=url.endsWith(model.weights.file)?candidateWeights:candidateProj;return new Response(b,{headers:{'content-length':String(b.length)}})}return new Response('',{status:404})}})
+  try{
+    const embeddingBefore=await readFile(manager.paths.modelPath)
+    await manager.start()
+    const index=createEmbeddingMemoryIndex({dataDir,provider:manager})
+    const corpus=[{id:'memory:keep',text:'保留已有记忆向量'}]
+    assert.equal((await index.rebuild(corpus)).ok,true)
+    const indexDir=join(dataDir,'embedding-memory-index'),manifestPath=join(indexDir,'manifest.json'),manifestBefore=await readFile(manifestPath),vectorPath=join(indexDir,JSON.parse(manifestBefore).vectorFile),vectorsBefore=await readFile(vectorPath)
+    await manager.stopAndWait()
+    await assert.rejects(manager.discoverVisionFallback(model.id),/固定版本/);assert.equal(calls.length,0)
+    await assert.rejects(manager.runVision('install',model.id));assert.equal((await manager.visionStatus()).models[0].upstreamFallbackAvailable,true)
+    const offer=await manager.discoverVisionFallback(model.id);assert.equal(offer.revision,rev)
+    await assert.rejects(manager.runVision('install',model.id,{upstreamRevision:'c'.repeat(40)}),/候选版本已变化/)
+    await manager.runVision('install',model.id,{upstreamRevision:rev})
+    const cand=join(visualDir,'upstream-'+rev,model.weights.file)
+    assert.deepEqual(await readFile(cand),candidateWeights)
+    assert.equal((await manager.visionStatus()).models[0].productionReady,false)
+    await assert.rejects(manager.withVisionRuntime(model.id,()=>assert.fail('unapproved candidate executed')),e=>e.code==='vision-native-assets-unavailable')
+    await writeFile(join(visualDir,model.weights.file),weights);await writeFile(join(visualDir,model.mmproj.file),mmproj)
+    assert.equal(await manager.withVisionRuntime(model.id,()=>42),42)
+    await manager.removeVisionUpstream(model.id);assert.deepEqual(await readFile(join(visualDir,model.weights.file)),weights);await assert.rejects(readFile(cand),{code:'ENOENT'})
+    const offer2=await manager.discoverVisionFallback(model.id);await manager.runVision('install',model.id,{upstreamRevision:offer2.revision})
+    const result=await manager.runVision('verify',model.id);assert.equal(result.finishReason,'stop');assert.equal(result.upstreamRevision,rev)
+    await assert.rejects(manager.markVisionApproved(model.id,'wrong'));await manager.markVisionApproved(model.id,result.testedAt)
+    assert.equal((await manager.visionStatus()).models[0].trustedUpstream.approved,true)
+    await assert.rejects(manager.removeVisionUpstream(model.id),/未认可/)
+    await manager.shutdown();const restarted=makeManager()
+    try{assert.equal(await restarted.withVisionRuntime(model.id,()=>42),42);assert.ok(spawnArgs.at(-1).includes(cand));assert.deepEqual(await readFile(restarted.paths.modelPath),embeddingBefore);assert.deepEqual(await readFile(manifestPath),manifestBefore);assert.deepEqual(await readFile(vectorPath),vectorsBefore);await restarted.start();const reopened=createEmbeddingMemoryIndex({dataDir,provider:restarted});assert.equal(await reopened.initialize(),true);assert.equal((await reopened.search('已有记忆',corpus,{readOnly:true,minScore:0})).items[0].id,'memory:keep');await restarted.stopAndWait();await writeFile(cand,Buffer.alloc(candidateWeights.length,1));await assert.rejects(restarted.withVisionRuntime(model.id,()=>assert.fail('corrupt model executed')),e=>e.code==='vision-native-assets-invalid')}finally{await restarted.shutdown()}
   }finally{await manager.shutdown()}
 })

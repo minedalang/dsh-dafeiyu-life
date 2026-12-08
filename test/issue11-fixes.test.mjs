@@ -34,12 +34,14 @@ test('ASR mirror list accepts HTTPS mirrors only and removes duplicates',()=>{
   assert.deepEqual(normalizeAsrMirrors('https://pypi.tuna.tsinghua.edu.cn/simple'),[
     'https://pypi.tuna.tsinghua.edu.cn/simple',
     'https://mirrors.ustc.edu.cn/pypi/simple',
-    'https://mirrors.aliyun.com/pypi/simple'
+    'https://mirrors.aliyun.com/pypi/simple',
+    'https://pypi.org/simple'
   ])
   assert.deepEqual(normalizeAsrMirrors('http://insecure.example/simple'),[
     'https://pypi.tuna.tsinghua.edu.cn/simple',
     'https://mirrors.ustc.edu.cn/pypi/simple',
-    'https://mirrors.aliyun.com/pypi/simple'
+    'https://mirrors.aliyun.com/pypi/simple',
+    'https://pypi.org/simple'
   ])
 })
 
@@ -78,10 +80,10 @@ test('a stalled uv mirror is abandoned without waiting on pip at the same mirror
   assert.equal(calls[2].cmd,'python.exe')
   assert.ok(calls.every(x=>x.options.idleTimeoutMs===180_000&&x.options.totalTimeoutMs===15*60_000&&x.options.timeoutAction.includes('切换下一个镜像')))
   assert.ok(!calls[0].args.includes('--timeout'),'uv network timeout is configured via supported UV_HTTP_* environment variables')
-  assert.equal(calls[0].options.env.UV_HTTP_TIMEOUT,'20')
+  assert.equal(calls[0].options.env.UV_HTTP_TIMEOUT,'60')
   assert.equal(calls[0].options.env.UV_HTTP_CONNECT_TIMEOUT,'10')
   assert.equal(calls[0].options.env.UV_HTTP_RETRIES,'1')
-  assert.ok(calls[2].args.includes('--timeout')&&calls[2].args.includes('20'))
+  assert.ok(calls[2].args.includes('--timeout')&&calls[2].args.includes('60'))
   assert.ok(logs.some(x=>String(x).includes('切换下一个镜像')))
 })
 

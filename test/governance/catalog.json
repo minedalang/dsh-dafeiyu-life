@@ -925,6 +925,11 @@
       "owner": "runtime-recovery",
       "kind": "security",
       "intent": "Verify disaster restore preserves opaque local runtime trees and junctions, readiness probes execute Python rather than trust files, and SQLite backups select only an already-installed usable interpreter."
+    },
+    "dev14-network-fallback.test.mjs": {
+      "owner": "runtime",
+      "kind": "behavior",
+      "intent": "Whisper mirror fallback and observable progress; canonical trusted visual pair and npm version source"
     }
   },
   "protected": [

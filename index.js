@@ -133,7 +133,8 @@ import { intakeAiReadProposals } from './lib/social-todo-intake.mjs'
 import {listChosenOwnerTodos,updateChosenOwnerTodo} from './lib/owner-todos.mjs'
 import { createOwnerTodoEngine, WRITE_TODO_TYPES, READ_TODO_TYPES } from './lib/owner-todos.mjs'
 import { createAutonomousPlanner, rankAcceptedTodos } from './lib/autonomous-planner.mjs'
-import {normalizeAsrMirrors,installAsrPythonPackages,ASR_INSTALL_TIMEOUT_EXIT_CODE} from './lib/asr-install.mjs'
+import {normalizeAsrMirrors,installAsrPythonPackages,ASR_INSTALL_TIMEOUT_EXIT_CODE,ASR_HTTP_TIMEOUT_SECONDS} from './lib/asr-install.mjs'
+import {readNpmLatest} from './lib/npm-update-source.mjs'
 import {readLifePlannerDiagnostics} from './lib/life-planner-status.mjs'
 import { projectLifeIntegrationStatus,projectLifeWorldEvidence } from './lib/life-system-integration.mjs'
 import { createLifeAgentEvents } from './lib/life-agent-events.mjs'
@@ -9833,7 +9834,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           if(!['download-start','download','verify','ready','failed'].includes(row.phase))continue
           const current=Number(row.currentBytes),total=Number(row.totalBytes)
           const safeBytes=Number.isSafeInteger(current)&&Number.isSafeInteger(total)&&total>1024&&current>=0&&current<=total
-          setAsrProgress(row.phase,{currentBytes:safeBytes?current:null,totalBytes:safeBytes?total:null,
+          setAsrProgress(row.phase,{lastOutputAt:new Date().toISOString(),currentBytes:safeBytes?current:null,totalBytes:safeBytes?total:null,
             filename:String(row.filename||'').replace(/[\x00-\x1f]/g,'').slice(0,90),reason:row.phase==='failed'?'download-or-verification-failed':null})
           if(row.phase==='download'&&safeBytes){
             // Log real, per-file progress; no fabricated overall percentage.
@@ -9977,7 +9978,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         appendAsr('faster-whisper 项目：https://github.com/SYSTRAN/faster-whisper\n')
         appendAsr('PyPI 包与发行文件：https://pypi.org/project/faster-whisper/\n')
         appendAsr('模型权重目录：https://huggingface.co/Systran\n')
-        appendAsr('镜像策略：单个 PyPI 安装进程连续 180 秒无输出会终止并切换镜像；网络请求超时 20 秒、重试 1 次。\n')
+        appendAsr(`镜像策略：单个 PyPI 安装进程连续 180 秒无输出会终止并切换镜像；网络读取超时 ${ASR_HTTP_TIMEOUT_SECONDS} 秒、重试 1 次。\n`)
         // ⚠️ av 必须钉在 17 以下：faster-whisper 1.2.1 会调 av.open(metadata_errors=…)，
         //    而 av 17+ 不再接受这个参数 ⇒ 装了最新的 av 反而转不了（2026-10-14 在主人机器上实证）
         const AV_PIN = process.env.BILI_DUTY_AV_PIN || 'av>=12,<17'
@@ -9985,6 +9986,8 @@ logger:{warn:m=>log('社交意图：'+m)}
         const PKGS = ['faster-whisper', 'yt-dlp', AV_PIN]
         const packageInstall = await installAsrPythonPackages({
           mirrors, uvCmd, python: py, packages: PKGS, sink: appendAsr,
+          onAttempt:({mirror,runner})=>setAsrProgress('packages',{source:new URL(mirror).hostname,runner,attemptStartedAt:new Date().toISOString(),lastOutputAt:null}),
+          onOutput:()=>setAsrProgress('packages',{lastOutputAt:new Date().toISOString()}),
           spawnTo: (cmd, args, options) => spawnTo(cmd, args, options)
         })
         code = packageInstall.code
@@ -10005,7 +10008,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         const hfHome = storageDataPath(stateDir,'.hf-cache')
         try { mkdirSync(hfHome, { recursive: true }) } catch { /* 建不了后面会给报错 */ }
         setAsrProgress('download-start',{model,currentBytes:null,totalBytes:null})
-        appendAsr(`下 Whisper 模型「${model}」（缓存在 ${hfHome}，源 ${hf}；真实文件下载进度显示在下方）…\n`)
+        appendAsr(`下 Whisper 模型「${model}」（缓存在 ${hfHome}；真实文件下载进度显示在下方）…\n`)
         const modelDownloadScript=join(pluginDir,'scripts','download_whisper_model.py')
         if(!existsSync(modelDownloadScript)){
           setAsrProgress('failed',{finishedAt:new Date().toISOString(),reason:'plugin-package-missing-model-downloader'})
@@ -10013,11 +10016,23 @@ logger:{warn:m=>log('社交意图：'+m)}
           log('转写：插件安装包缺少模型下载脚本；模型下载未启动')
           return
         }
-        code2 = await spawnTo(py, ['-u', modelDownloadScript,model],
-          {sink:appendAsrDownload, env:{HF_ENDPOINT:hf,HF_HOME:hfHome,HF_HUB_DISABLE_XET:'1'},
-           idleTimeoutMs:10*60_000,totalTimeoutMs:90*60_000,
-           timeoutAction:'正在终止模型下载；模型不会标记为就绪。'})
-        if(asrTransferBuffer.trim())appendAsrDownload('\n')
+        const modelDeadline=Date.now()+90*60_000
+        code2=1
+        for(const endpoint of [...new Set([hf,'https://hf-mirror.com','https://huggingface.co'])]){
+          if(instanceWork.isClosed())return
+          const remaining=modelDeadline-Date.now();if(remaining<=0)break
+          let source;try{const u=new URL(endpoint);if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)continue;source=u.hostname}catch{continue}
+          setAsrProgress('download-start',{model,source,runner:'',currentBytes:null,totalBytes:null,reason:null,attemptStartedAt:new Date().toISOString(),lastOutputAt:null})
+          appendAsr(`Whisper 权重源：${source}\n`)
+          code2 = await spawnTo(py, ['-u', modelDownloadScript,model],
+            {sink:appendAsrDownload, env:{HF_ENDPOINT:endpoint,HF_HOME:hfHome,HF_HUB_DISABLE_XET:'1',HF_HUB_DISABLE_IMPLICIT_TOKEN:'1'},
+             idleTimeoutMs:Math.min(10*60_000,remaining),totalTimeoutMs:remaining,
+             timeoutAction:'正在终止模型下载；模型不会标记为就绪。'})
+          if(asrTransferBuffer.trim())appendAsrDownload('\n')
+          if(code2===0)break
+          if(instanceWork.isClosed())return
+          appendAsr('当前模型源未完成，尝试下一来源（保留 Hugging Face 缓存）。\n')
+        }
         }else appendAsr('已找到本机模型文件，跳过模型下载。\n')
         assets=whisperAssets(model,modelPath)
         let modelReady=false
@@ -12729,6 +12744,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       if(path.endsWith('/delete')||path.endsWith('/reject')){
         try{
           if(path.endsWith('/reject')){embeddingRuntime.rejectVision(id,data?.testedAt);return sendJson(res,200,{ok:true})}
+          if(data?.confirm==='DELETE_NATIVE_VISION_UPSTREAM'){await embeddingRuntime.removeVisionUpstream(id);return sendJson(res,200,{ok:true,deleted:true})}
           if(data?.confirm!=='DELETE_NATIVE_VISION_MODEL')throw Error('需要明确确认删除内置视觉模型')
           if(cfg.visionMode==='independent_native'&&cfg.visionLocalModel===id&&(cfg.visionEnabled===true||cfg.incomingImageRecognitionEnabled===true))throw Error('请先关闭视频观察及社交图片识别，或切换到其他已验收模型')
           await embeddingRuntime.removeVisionAssets(id);return sendJson(res,200,{ok:true,deleted:true})
@@ -12740,17 +12756,22 @@ logger:{warn:m=>log('社交意图：'+m)}
           if(state.busy||!state.supported||!state.runtime.installed||!model?.filesPresent||
             !model.result?.answer||model.result.finishReason!=='stop'||data?.testedAt!==model.result.testedAt||data?.accepted!==true)
             return sendJson(res,409,{ok:false,error:'请完成当前模型的图片识别并认可实际回答，再启用'})
+          await embeddingRuntime.markVisionApproved(id,data.testedAt)
           const saved=await persistCfg({visionMode:'independent_native',visionLocalModel:id,visionEnabled:true})
           refreshCfg()
           if(!saved.localVerified||cfg.visionMode!=='independent_native'||cfg.visionLocalModel!==id||cfg.visionEnabled!==true)throw Error('内置视觉配置回读失败')
-          embeddingRuntime.markVisionApproved(id,data.testedAt)
           return sendJson(res,200,{ok:true,active:id,visionEnabled:true,localVerified:true})
         }catch(error){return sendJson(res,409,{ok:false,error:String(error?.message||error).slice(0,180)})}
       }
       // No arbitrary URL, path, model or generation options from the browser.
       let state;try{state=await embeddingRuntime.visionStatus()}catch(error){return sendJson(res,409,{ok:false,error:String(error?.message||error).slice(0,180)})}
       if(!state.supported||!state.models.some(x=>x.id===id)||(path.endsWith('/verify')?state.verifyBusy:state.busy))return sendJson(res,409,{ok:false,error:'不支持的模型、平台或已有视觉任务进行中'})
-      let job;try{job=embeddingRuntime.runVision(path.endsWith('/install')?'install':'verify',id)}catch(error){return sendJson(res,409,{ok:false,error:String(error?.message||error).slice(0,180)})}
+      if(path.endsWith('/install')&&data?.discoverUpstream===true){
+        try{const candidate=await embeddingRuntime.discoverVisionFallback(id);return sendJson(res,200,{ok:true,candidate})}
+        catch(error){return sendJson(res,409,{ok:false,error:String(error?.message||error).slice(0,180)})}
+      }
+      if(data?.upstreamRevision!==undefined&&(!path.endsWith('/install')||typeof data.upstreamRevision!=='string'||!/^[a-f0-9]{40}$/.test(data.upstreamRevision)))return sendJson(res,400,{ok:false,error:'无效上游候选版本'})
+      let job;try{job=embeddingRuntime.runVision(path.endsWith('/install')?'install':'verify',id,{upstreamRevision:data?.upstreamRevision||''})}catch(error){return sendJson(res,409,{ok:false,error:String(error?.message||error).slice(0,180)})}
       // Async job status is the only success source; a 202 is not installation/verification.
       void job.catch(error=>log('内置视觉准备未完成：'+String(error?.message||error).slice(0,130)))
       return sendJson(res,202,{ok:true,started:true,model:id})
@@ -13402,7 +13423,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         const mode=resolvedVisionMode(), selectedModel=cfg.visionLocalModel
         let native=null,remote=null
         if(mode==='independent_native'){
-          try{const v=await embeddingRuntime.visionStatus();native={ready:v.runtime.installed&&v.models.some(m=>m.id===selectedModel&&m.filesPresent),busy:v.visionBusy||v.productionBusy}}catch{native={ready:false,busy:false}}
+          try{const v=await embeddingRuntime.visionStatus();native={ready:v.runtime.installed&&v.models.some(m=>m.id===selectedModel&&m.productionReady!==false&&m.filesPresent),busy:v.visionBusy||v.productionBusy}}catch{native={ready:false,busy:false}}
         }else if(mode==='independent_dsh'){try{const r=dshVisionReview.status();remote={verified:r.verified===true,status:r.status}}catch{remote=null}}
         refreshCfg()
         return sendJson(res,200,systemHealthSnapshot({planner:autonomousPlanner.status(),
@@ -14093,14 +14114,13 @@ logger:{warn:m=>log('社交意图：'+m)}
       // ① npm（不依赖加速器，通常最快）
       let npmVer = '', npmObserved = false
       try {
-        if (!refreshNpm && fresh(updateCache)) npmVer = updateCache.latest
+        if (!refreshNpm && fresh(updateCache)) {npmVer = updateCache.latest;out.registry=updateCache.registry}
         else {
-          const r = await fetch('https://registry.npmjs.org/dsh-dafeiyu-life/latest', { signal: AbortSignal.timeout(8000) })
-          if (!r.ok) throw new Error('npm HTTP '+r.status)
-          const j = await r.json()
-          npmVer = String(j.version || '')
-          updateCache = { at: Date.now(), latest: npmVer }
-          npmObserved = true
+          const observation=await readNpmLatest({fetchImpl:fetch})
+          npmVer=observation.latest;out.registry=observation.registry
+          updateCache = { at: Date.now(), latest: npmVer, registry:observation.registry }
+          // A lagging mirror is not proof that an earlier release was withdrawn.
+          npmObserved = observation.official
         }
       } catch (e) { log('查 npm 版本没成功（接着查 GitHub）：' + (e?.message ?? e)) }
       // ② GitHub（要加速器；不通就安静跳过，别打扰用户）

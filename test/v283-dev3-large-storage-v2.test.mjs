@@ -445,3 +445,14 @@ test('model-only and retained-install recovery accept either pinned 2B weight wi
  }
  assert.throws(()=>selectModelInventory({files:[{...legacy,sha256:current.sha256},projector],dirs}),/没有可恢复/)
 })
+
+
+test('V2 preserves exact trusted upstream receipt and verified pair, rejects invalid approved assets',()=>fixture(({t,root,at})=>{
+ const id='qwen3.5-2b',revision='a'.repeat(40),local=at('embedding-runtime','vision-models',id),dir=join(local,'upstream-'+revision)
+ const weights={file:'Qwen3.5-2B-Q4_K_M.gguf',bytes:3,sha256:'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'},mmproj={file:'mmproj-F16.gguf',bytes:3,sha256:weights.sha256}
+ const receipt={schema:1,id,revision,repo:'unsloth/Qwen3.5-2B-GGUF',approved:true,weights,mmproj}
+ put(join(local,'trusted-upstream.json'),JSON.stringify(receipt));put(join(dir,weights.file),'abc');put(join(dir,mmproj.file),'abc');put(join(dir,'unknown.gguf'),'ignore')
+ const first=join(t,'first'),second=join(t,'second');assert.equal(inspectLargeDataMigration({root,target:first}).files,3);migrate(root,first)
+ const dst=join(first,'vision-models',id);assert.deepEqual(JSON.parse(readFileSync(join(dst,'trusted-upstream.json'),'utf8')),receipt);assert.equal(readFileSync(join(dst,'upstream-'+revision,weights.file),'utf8'),'abc');assert.equal(existsSync(join(dst,'upstream-'+revision,'unknown.gguf')),false)
+ put(join(dst,'upstream-'+revision,mmproj.file),'bad');assert.throws(()=>migrate(root,second),/摘要不符/);assert.equal(largeDataStatus(root).target,first)
+}))

@@ -28,7 +28,8 @@ class InstallerProgressTest(unittest.TestCase):
         output = io.StringIO()
         actual = []
 
-        def snapshot_download(*, repo_id, allow_patterns, tqdm_class):
+        def snapshot_download(*, repo_id, allow_patterns, tqdm_class, endpoint, token):
+            self.assertFalse(token)
             actual.append((repo_id, allow_patterns))
             bar = tqdm_class(total=2000000, desc='model.bin')
             bar.update(500000)
