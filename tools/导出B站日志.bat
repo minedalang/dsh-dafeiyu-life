@@ -6,8 +6,8 @@ if not defined BILI_EXPORT_STATUS_URL set "BILI_EXPORT_STATUS_URL="
 set "BILI_EXPORT_NO_PAUSE=0"
 set "BILI_EXPORT_PYTHON_ARG="
 set "BILI_EXPORT_STRICT=0"
-set "BILI_EXPORT_FULL_MEMORY=0"
-set "BILI_EXPORT_EXCLUDE_PRIVATE=1"
+set "BILI_EXPORT_FULL_MEMORY=1"
+set "BILI_EXPORT_EXCLUDE_PRIVATE=0"
 set "BILI_EXPORT_BINARY_EVIDENCE=0"
 set "BILI_EXPORT_LIVE_SNAPSHOT_FILE="
 set "BILI_EXPORT_PORTABLE_SUMMARY=0"
@@ -62,18 +62,10 @@ echo Unsupported argument: %~1
 echo Usage: %~nx0 [--strict] [--no-pause] [--full-memory] [--include-binary-evidence] [--root "C:\path\bili-duty"] [--python "C:\path\to\python.exe"] [--status-url http://127.0.0.1:PORT/api/bili-duty/manage]
 exit /b 2
 :args_done
-if "%BILI_EXPORT_NO_PAUSE%"=="0" if "%BILI_EXPORT_FULL_MEMORY%"=="0" (
-  echo.
-  echo Full memory diagnostics include private memory, details, relations, index metadata and raw business state.
-  echo Large vector binaries and gallery, capture, meme and scene media are omitted by default.
-  echo For binary evidence, run with --include-binary-evidence instead.
-  echo Save locally for your own troubleshooting. Do not publish or share publicly.
-  choice /C YN /N /M "Include full memory diagnostics? [Y/N]: "
-  if not errorlevel 2 (
-    set "BILI_EXPORT_FULL_MEMORY=1"
-    set "BILI_EXPORT_EXCLUDE_PRIVATE=0"
-  )
-)
+echo.
+echo Developer export includes raw private DM ledgers, messages, memory and business state by default.
+echo Keep this ZIP private. Authentication files remain excluded; raw text may still contain sensitive data.
+echo Large optional binary evidence is omitted unless --include-binary-evidence is specified.
 REM The management URL is not inferable reliably from archived on-disk data.
 REM Prompt in interactive mode; automated --no-pause needs --status-url explicitly.
 if not defined BILI_EXPORT_STATUS_URL if "%BILI_EXPORT_NO_PAUSE%"=="0" (
@@ -112,7 +104,7 @@ New-Item -ItemType Directory -Path $generated -Force | Out-Null
 try {
   $pythonBody = @'
 # Embedded standard-library helper for the standalone Windows batch exporter.
-# No model/platform writes. Only explicit local full-memory mode copies raw private memory; ordinary summaries remain bounded.
+# No model/platform writes. Direct local developer BAT defaults to full private evidence; management payload retains its separate explicit profile.
 import collections
 from contextlib import closing
 import datetime as dt
@@ -1598,7 +1590,7 @@ sys.exit(0)
       if ($file.Name -match '(?i)\.(sqlite3?|db)(-wal|-shm|-journal)?$') { continue }
       if (-not $isAccount -and $rel -match '(^|\\)(\.venv[^\\]*|\.vision-(?:env|retired)-[^\\]*|uv-cache|uv-python|node_modules|\.git|\.hf-cache|embedding-runtime|backup-before-reinstall[^\\]*|projects)(\\|$)') { continue }
       if ($file.Name -eq 'account-login-pending.json' -or $rel -match '(?i)(credential|cookie|token|secret|password|config)' -or $rel -match '(^|\\)disaster-history(\\|$)') { continue }
-      $include = $isAccount -or $file.Name -match '(?i)\.log(\.\d+)?$|\.jsonl$' -or
+      $include = $isAccount -or ($env:BILI_EXPORT_EXCLUDE_PRIVATE -ne '1' -and $file.Name -in @('dm-autoreply-state.json','dm-life-inbox.json','dm-detail-queue.json','dm-poll-cursor.json')) -or $file.Name -match '(?i)\.log(\.\d+)?$|\.jsonl$' -or
         $rel -match '^(life-decision-traces|model-invocations|model-usage|mention-diagnostics|meme-diagnostics|read-action-executions|outbound-action-executions|life-agent-events|activity|out|reports)(\\|$)'
       if (-not $include) { continue }
       try {

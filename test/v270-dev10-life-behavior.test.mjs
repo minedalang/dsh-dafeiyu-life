@@ -71,7 +71,7 @@ test('真实 DM sender：模型只说什么就发什么，不附加投喂和审�
  const dataDir=dir();try{
   const inbox=[],sent=[]
   const handler=createDmAutoReply({dataDir,selfUid:'99999',now:()=>T+100000,
-   getConfig:()=>({enabled:true,strangerEnabled:true,approvalEnabled:true,strangerMaxReplies:1,whitelist:[],whitelistCooldownSeconds:0}),
+   getConfig:()=>({enabled:true,strangerEnabled:true,approvalEnabled:false,strangerMaxReplies:1,whitelist:[],whitelistCooldownSeconds:0}),
    fetchIncoming:async()=>inbox,generateReply:async()=>({action:'reply',messages:['很高兴认识你呀']}),
    send:async x=>{sent.push(x);return {ok:true,receiptId:'receipt-1'}},logger:{warn(){},error(){}}})
   await handler.poll();inbox.push(incoming('10001','m1','你好'))

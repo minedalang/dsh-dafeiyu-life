@@ -12,30 +12,17 @@ async function rig(overrides={}) {
  let time=Date.now(), id=0;
  const inbox=[],sent=[],calls=[];
  const cfg={enabled:true,strangerEnabled:true,strangerMaxReplies:1,strangerFirstFixed:true,
-  strangerText:'你好',approvalEnabled:true,approvalPhrase:'白饭🍚',approvedTotalLimit:3,
+  strangerText:'你好',approvalEnabled:false,approvalPhrase:'白饭🍚',approvedTotalLimit:3,
   approvedDailyLimit:2,whitelist:['900'],whitelistCooldownSeconds:0,maxPerPoll:10,maxPerHour:99,...overrides};
  const handler=createDmAutoReply({dataDir,getConfig:()=>cfg,fetchIncoming:async()=>inbox,selfUid:'999',now:()=>time,
   send:async x=>{sent.push(x);return {ok:true}},generateReply:async x=>{calls.push(x);return 'AI: '+x.text},logger:{warn(){},error(){}}});
  const add=(uid,text)=>inbox.push({senderUid:String(uid),text,messageId:String(++id),timestampMs:time,incoming:true});
  return {dataDir,cfg,handler,inbox,sent,calls,add,advance:ms=>time+=ms};
 }
-test('陌生人申请白饭获批后不再受已废弃的个人日/累计上限拦截',async()=>{
- const x=await rig();await x.handler.poll();
- x.add('100','你好'); assert.equal((await x.handler.poll()).sent,1);
- assert.equal(x.sent[0].text,'AI: 你好'); // 只发送模型原文，审核暗号不再由程序拼接
- x.add('100','你在吗');assert.equal((await x.handler.poll()).sent,0);
- x.add('100','白饭🍚');assert.equal((await x.handler.poll()).sent,0);
- assert.equal((await x.handler.listApprovals())[0].status,'pending');
- assert.equal((await x.handler.reviewApproval('100','approve')).ok,true);
- assert.equal((await x.handler.listApprovals())[0].status,'approved');
- x.add('100','第一句');assert.equal((await x.handler.poll()).sent,1);
- x.add('100','第二句');assert.equal((await x.handler.poll()).sent,1);
- x.add('100','第三句');assert.equal((await x.handler.poll()).sent,1);
- x.advance(86400_000);
- x.add('100','第四句');assert.equal((await x.handler.poll()).sent,1);
- x.add('100','第五句');assert.equal((await x.handler.poll()).sent,1);
- assert.equal((await x.handler.listApprovals())[0].status,'approved');
- assert.equal(x.calls.length,6); // 首条陌生人私信现在也由同一轮 AI 回复/意图调用处理
+test('自由交流不再受已废弃的个人日/累计审批上限拦截',async()=>{
+ const x=await rig();await x.handler.poll();for(const text of ['你好','白饭🍚','第一句','第二句','第三句','第四句']){x.add('100',text);assert.equal((await x.handler.poll()).sent,1)}
+ assert.equal(x.calls.length,6);assert.equal((await x.handler.listApprovals()).length,0);
+ assert.ok(x.calls.every(c=>c.canSkip===true&&c.authorization==='stranger'));
 });
 test('老白名单无限额，不受审批配额和全局每日配额影响',async()=>{
  const x=await rig({approvedDailyLimit:1,approvedTotalLimit:1,maxPerDay:1});await x.handler.poll();
@@ -53,11 +40,10 @@ test('旧历史保留；不同 UID 的历史不会混在一起',async()=>{
  const data=JSON.parse(await readFile(join(x.dataDir,'dm-autoreply-state.json'),'utf8'));
  assert.ok(data.people['900'].olderContext.length>0);
 });
-test('审批权限可被撤销，不影响可信白名单',async()=>{
- const x=await rig();await x.handler.poll();x.add('100','一');await x.handler.poll();x.add('100','白饭');await x.handler.poll();
- assert.equal((await x.handler.reviewApproval('100','approve')).ok,true);
- assert.equal((await x.handler.reviewApproval('100','revoke')).ok,true);
- x.add('100','再见');assert.equal((await x.handler.poll()).sent,0);
+test('撤回全局陌生人许可不影响可信白名单，旧审批不能恢复权限',async()=>{
+ const x=await rig();await x.handler.poll();x.add('100','一');await x.handler.poll();x.cfg.strangerEnabled=false;
+ assert.equal((await x.handler.reviewApproval('100','approve')).ok,false);
+ x.add('100','再见');x.add('900','你好');assert.equal((await x.handler.poll()).sent,1);assert.equal(x.sent.at(-1).uid,'900');
 });
 test('AI 可只选一个、多选或不@，名单外昵称无效',()=>{
  const targets=parseMentionTargets('甲|123\n乙|456\n丙|789');

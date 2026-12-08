@@ -67,7 +67,7 @@ test('native DSH settings have header actions separate from full-width capabilit
 test('a busy Life admission blocks only redundant delayed-message rereads, not normal inbox discovery',()=>{
  const sourceText=source('index.js')
  const start=sourceText.indexOf('getRecoveryReadGate:()=>{')
- const end=sourceText.indexOf('fetchApprovalHistory:',start)
+ const end=sourceText.indexOf('onScanSettled:',start)
  const segment=sourceText.slice(start,end)
  assert.match(segment,/lifeWillingness\?\.inspectSocialReadiness\(\{kind:'dm_reply'\}\)/)
  assert.match(segment,/network\.allowed===true&&life\?\.ok===true/)

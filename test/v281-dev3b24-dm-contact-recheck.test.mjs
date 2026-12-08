@@ -5,13 +5,14 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {assessDmContactRecheck} from '../lib/dm-contact-recheck.mjs';
 import {createDmAutoReply} from '../lib/dm-autoreply.mjs';
+import {currentDmConsent} from '../lib/social-policy-gate.mjs';
 import {readFileSync} from 'node:fs';
 const T=1900000000000;
 const UID='202573574',SELF='7777777',ID=UID+':evt-1';
 const remote=()=>[{key:'evt-1',ts:(T-10000)/1000,fromMe:false,kind:1,text:'嗨，你最近怎么样？'}];
 const person=()=>({seen:[ID],history:[{role:'user',text:'嗨，你最近怎么样？',at:T-10000}],olderContext:[],lastRepliedAt:T-86400000,
   approval:{status:'approved',reply:{status:'sent'}},stranger:{status:'sent',count:4}});
-const config=()=>({enabled:true,whitelist:[],p6Enabled:true,p6MaxBubbles:1,whitelistCooldownSeconds:0,maxPerHour:40,maxPerPoll:3});
+const config=()=>({enabled:true,whitelist:[UID],p6Enabled:true,p6MaxBubbles:1,whitelistCooldownSeconds:0,maxPerHour:40,maxPerPoll:3});
 const classify=(override={})=>assessDmContactRecheck({uid:UID,accountUid:SELF,person:person(),rawMessages:remote(),now:T,...override});
 const dirRun=async cb=>{const dir=await mkdtemp(join(tmpdir(),'dm-recheck-'));try{return await cb(dir)}finally{await rm(dir,{force:true,recursive:true})}};
 const writeDb=async(dir,p=person())=>writeFile(join(dir,'dm-autoreply-state.json'),JSON.stringify({version:1,initialized:true,people:{[UID]:p},sentAt:[]}), 'utf8');
@@ -105,21 +106,48 @@ test('账号切换或平台限流读取错误绝不能产生手动发信',()=>di
  assert.equal(sent,0);
 }));
 
-test('自由交流正常发送权与历史复核范围分开；未授权和旧严格模式仍禁止陌生人补发',()=>dirRun(async dir=>{
+test('自由交流使用同一发送许可复核；未授权和旧严格模式仍禁止陌生人补发',()=>dirRun(async dir=>{
  const p=person();delete p.approval;await writeDb(dir,p);
- const inst=engine(dir,{getConfig:()=>({...config(),strangerEnabled:true})});
- const restricted=await inst.inspectContact(UID);assert.equal(restricted.state,'manual-review-restricted');assert.equal(restricted.permissionReason,'manual-review-restricted');assert.equal(restricted.token,undefined);
- const unauthorized=engine(dir,{getConfig:()=>({...config(),strangerEnabled:false})});
+ const inst=engine(dir,{getConfig:()=>({...config(),whitelist:[],strangerEnabled:true})});
+ const free=await inst.inspectContact(UID);assert.equal(free.state,'eligible');assert.match(free.token,/^[a-f0-9]{64}$/);
+ const unauthorized=engine(dir,{getConfig:()=>({...config(),whitelist:[],strangerEnabled:false})});
  assert.equal((await unauthorized.inspectContact(UID)).state,'permission-denied');
- const legacy=engine(dir,{getConfig:()=>({...config(),strangerEnabled:true,legacyStrangerOnce:true,strangerMaxReplies:20})});
+ const legacy=engine(dir,{getConfig:()=>({...config(),whitelist:[],strangerEnabled:true,legacyStrangerOnce:true,strangerMaxReplies:20})});
  assert.equal((await legacy.inspectContact(UID)).state,'manual-review-restricted');
- const strict=engine(dir,{getConfig:()=>({...config(),strangerEnabled:true,approvalEnabled:true,strangerMaxReplies:20})});
- assert.equal((await strict.inspectContact(UID)).state,'manual-review-restricted');
+ const strict=engine(dir,{getConfig:()=>({...config(),whitelist:[],strangerEnabled:true,approvalEnabled:true,strangerMaxReplies:20})});
+ assert.equal((await strict.inspectContact(UID)).state,'permission-denied');
  const owner=engine(dir,{getConfig:()=>({...config(),ownerUid:UID,whitelist:[UID]})});
  const preview=await owner.inspectContact(UID);
  assert.equal(preview.state,'eligible');assert.match(preview.token,/^[a-f0-9]{64}$/);
  const after=JSON.parse(await readFile(join(dir,'dm-autoreply-state.json'),'utf8'));
  assert.equal(after.people[UID].manualRecheck,undefined,'预览不能提前生成发送占位');
+}));
+
+test('已退役审批不产生新申请、不恢复旧承诺；自由交流仅使用当前许可',()=>dirRun(async dir=>{
+ const p=person();p.approval={status:'pending',requestedAt:T-100000};await writeDb(dir,p);
+ const current={dmStrangerAutonomyEnabled:true,dmApprovalEnabled:false};
+ assert.equal(currentDmConsent(current).strangerEnabled,true);
+ assert.equal(currentDmConsent({...current,dmApprovalEnabled:true}).strangerEnabled,false);
+ assert.equal(currentDmConsent({dmStrangerOnce:true}).legacyStrangerOnce,true);
+ let decisions=0,sends=0;const inst=engine(dir,{getConfig:()=>({...config(),whitelist:[],...currentDmConsent(current)}),
+   generateReply:async req=>{decisions++;assert.equal(req.canSkip,true);assert.notEqual(req.mode,'approval-resume');return {action:'skip'}},send:async()=>{sends++}});
+ const v=await inst.inspectContact(UID);assert.equal(v.state,'eligible');assert.equal((await inst.poll({manualUid:UID,manualToken:v.token})).manualStatus,'model-skip');
+ assert.equal(decisions,1);assert.equal(sends,0);
+ const q=person();q.approval={status:'approved',reply:{status:'queued',text:'旧承诺',sourceMessageId:ID}};await writeDb(dir,q);
+ const live=engine(dir,{getConfig:()=>({...config(),whitelist:[],...currentDmConsent(current)}),generateReply:async()=>{throw Error('old promise must not run')},send:async()=>{sends++}});
+ assert.equal((await live.poll()).sent,0);assert.equal(sends,0);assert.equal((await live.inspectContact(UID)).state,'eligible');
+ const stored=JSON.parse(await readFile(join(dir,'dm-autoreply-state.json'),'utf8'));assert.equal(stored.people[UID].approval.reply.status,'queued');
+ const pending={...person(),approval:{status:'pending',requestedAt:T-100000}};await writeDb(dir,pending);
+ const fresh={senderUid:UID,messageId:UID+':fresh',timestampMs:T-1000,incoming:true,text:'白饭🍚'};
+ const normal=engine(dir,{getConfig:()=>({...config(),whitelist:[],...currentDmConsent(current)}),fetchIncoming:async()=>[fresh],
+   generateReply:async req=>{decisions++;assert.equal(req.canSkip,true);assert.notEqual(req.mode,'approval-resume');return {action:'skip'}},send:async()=>{sends++}});
+ await normal.poll();assert.equal(decisions,2);assert.equal(sends,0);
+ const after=JSON.parse(await readFile(join(dir,'dm-autoreply-state.json'),'utf8'));assert.equal(after.people[UID].approval.requestedAt,pending.approval.requestedAt);assert.ok(after.people[UID].seen.includes(fresh.messageId));
+ const legacyUid='456789';const legacyIncoming={...fresh,senderUid:legacyUid,messageId:legacyUid+':fresh'};
+ const legacy=engine(dir,{getConfig:()=>({...config(),whitelist:[],...currentDmConsent({...current,dmApprovalEnabled:true})}),fetchIncoming:async()=>[legacyIncoming],
+   generateReply:async()=>{throw Error('legacy settings must not expand consent')},send:async()=>{sends++}});
+ await legacy.poll();const old=JSON.parse(await readFile(join(dir,'dm-autoreply-state.json'),'utf8'));assert.equal(old.people[legacyUid].approval,undefined);assert.equal(old.people[legacyUid].seenDispositions[0].status,'permission-denied');assert.equal(sends,0);
+ q.approval.reply.status='uncertain';await writeDb(dir,q);assert.equal((await live.inspectContact(UID)).state,'outcome-unknown');
 }));
 
 test('统一 Life 的主人手动复核仍须两次核验，不自动发送，成功后原回执阻止重复',()=>dirRun(async dir=>{
@@ -159,7 +187,7 @@ test('manual recheck accepts verified Bilibili dynamic share-card kinds',()=>{
 test('已获复核范围的联系人仍须重查实际授权、真实回执与一次性确认；不自动重放',()=>dirRun(async dir=>{
  const p=person();delete p.approval;p.seenDispositions=[{id:ID,status:'permission-denied',at:T-10000,inboundAt:T-10000}];await writeDb(dir,p);
  let allowed=true,sends=0,models=0;
- const inst=engine(dir,{getConfig:()=>({...config(),strangerEnabled:true,whitelist:[UID]}),canSendDm:()=>({allowed,reason:allowed?'trusted-dm':'stranger-dm-not-authorized'}),
+ const inst=engine(dir,{getConfig:()=>({...config(),whitelist:[UID],strangerEnabled:true}),canSendDm:()=>({allowed,reason:allowed?'trusted-dm':'stranger-dm-not-authorized'}),
    generateReply:async()=>{models++;return {action:'reply',messages:['看到啦']}},send:async()=>{sends++;return {ok:true,receiptId:'free-reviewed'}}});
  const preview=await inst.inspectContact(UID);assert.equal(preview.state,'eligible');assert.equal(preview.seenDisposition,'permission-denied');
  allowed=false;const denied=await inst.poll({manualUid:UID,manualToken:preview.token});assert.equal(denied.state,'permission-denied');assert.equal(models,0);assert.equal(sends,0);

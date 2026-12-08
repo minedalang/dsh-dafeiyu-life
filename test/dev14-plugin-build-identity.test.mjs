@@ -14,6 +14,7 @@ test('startup fingerprint distinguishes same-version receive source and does not
  const path=join(dir,'lib/browser-read-admission.mjs'),source=readFileSync(path,'utf8').replace(/\r\n/g,'\n');writeFileSync(path,source.replace(/\n/g,'\r\n'));assert.equal(capturePluginBuild(dir).fingerprint,first.fingerprint)
  writeFileSync(path,source+'\n// different same-version source');const changed=capturePluginBuild(dir,{now:()=>3});assert.equal(changed.version,first.version);assert.notEqual(changed.fingerprint,first.fingerprint);assert.equal(first.observedAt,1)
  const queuePath=join(dir,'lib/dm-detail-queue.mjs');writeFileSync(queuePath,readFileSync(queuePath,'utf8')+'\n// changed DM queue');assert.notEqual(capturePluginBuild(dir).fingerprint,changed.fingerprint)
+ const policy=join(dir,'lib/social-policy-gate.mjs'),beforePolicy=capturePluginBuild(dir).fingerprint;writeFileSync(policy,readFileSync(policy,'utf8')+'\n// changed permission policy');assert.notEqual(capturePluginBuild(dir).fingerprint,beforePolicy)
  rmSync(path);assert.equal(capturePluginBuild(dir).fingerprint,null)
  assert.equal(capturePluginBuild(join(dir,'missing')).fingerprint,null)
 })

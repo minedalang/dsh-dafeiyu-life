@@ -197,7 +197,7 @@ import {beginVideoObservationRead} from './lib/video-observation-read.mjs'
 import {ownerDebugLocalVision,ownerDebugTimeoutMessage,ownerDebugOllamaSummary} from './lib/owner-video-debug-local-vision.mjs'
 import { createDualContextAgency, classifyBiliOwnerRequest, agencyDeclineMessage } from './lib/dual-context-agency.mjs'
 import { createSocialCognition } from './lib/social-cognition.mjs'
-import { createSocialPolicyGate } from './lib/social-policy-gate.mjs'
+import { createSocialPolicyGate, currentDmConsent } from './lib/social-policy-gate.mjs'
 import { createSocialContextAssembler } from './lib/social-context-assembler.mjs'
 import { createSocialInteractionCoordinator } from './lib/social-interaction-coordinator.mjs'
 import { createLifeMemoryCoordinator } from './lib/life-memory-coordinator.mjs'
@@ -476,9 +476,9 @@ export const Config = !z ? undefined : z.object({
   naturalThoughtStrangerMinutes:z.natural().default(30).extra('volatile',true),
   naturalThoughtChancePercent:z.natural().default(25).extra('volatile',true),
   dmStrangerText: z.string().default('').extra('volatile', true), // deprecated: first DM now uses the existing AI reply call
-  dmStrangerMaxReplies: z.natural().default(1).extra('volatile', true), // only active when optional strict rice-code approval is enabled
+  dmStrangerMaxReplies: z.natural().default(1).extra('volatile', true), // legacy limited stranger reply consent only
   dmStrangerFirstFixed: z.boolean().default(false).extra('volatile', true), // deprecated: all enabled DM tiers now use the same AI reply call
-  dmApprovalEnabled: z.boolean().default(false).extra('volatile',true), // optional strict approval mode; off by default
+  dmApprovalEnabled: z.boolean().default(false).extra('volatile',true), // retired compatibility marker; never grants authority
   dmApprovalPhrase: z.string().default('白饭🍚').extra('volatile',true),
   commentWatchReplies: z.boolean().default(true).extra('volatile', true),
   commentWatchTop: z.boolean().default(false).extra('volatile', true),
@@ -5561,15 +5561,13 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     if (owner > 0) allow.add(String(owner))
     return {
       enabled: cfg.masterEnabled === true && platformReady() && interactionRepliesAllowed(cfg) && cfg.dmWatch === true && !accountBinding.status().blocked,
-      strangerEnabled: cfg.dmStrangerAutonomyEnabled === true || cfg.dmStrangerOnce === true,
-      legacyStrangerOnce: cfg.dmStrangerOnce === true && cfg.dmStrangerAutonomyEnabled !== true,
+      ...currentDmConsent(cfg),
       p6Enabled: cfg.dmP6Enabled!==false,
       p6MaxBubbles:cfg.dmP6MaxBubbles,
       naturalThoughtOwnerMinutes:cfg.naturalThoughtOwnerMinutes,naturalThoughtIntimateMinutes:cfg.naturalThoughtIntimateMinutes,
       naturalThoughtFamiliarMinutes:cfg.naturalThoughtFamiliarMinutes,naturalThoughtStrangerMinutes:cfg.naturalThoughtStrangerMinutes,
       naturalThoughtChancePercent:cfg.naturalThoughtChancePercent,
       strangerMaxReplies: cfg.dmStrangerMaxReplies,
-      approvalEnabled:cfg.dmApprovalEnabled, approvalPhrase:cfg.dmApprovalPhrase,
       // Legacy approved-user limits are retired; sender and global rate protections still apply.
       whitelist: [...allow], ownerUid: String(owner||''),
       dmActivePollEnabled:cfg.dmActivePollEnabled,dmActivePollSeconds:cfg.dmActivePollSeconds,dmActiveWindowSeconds:cfg.dmActiveWindowSeconds,
@@ -6710,41 +6708,6 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
           retryAt:Math.max(Number(pause.retryAt)||0,Number(network.retryAt)||0)}
       }catch{return {allowed:false,retryAt:0}}
     },
-    fetchApprovalHistory: async (uid='') => {
-      const release=accountBinding.enterPlatformOperation();
-      try {
-        accountBinding.assertReady();
-        const cred=dmCred(stateDir);
-        if(!cred || !Number(cred.dedeuserid))throw new Error('B站登录失效，无法核验历史私信');
-        const own=String(cred.dedeuserid);
-        const target=String(uid||'').trim();
-        let sessions=[];
-        if(target) {
-          if(!/^[1-9]\d{0,18}$/.test(target)||target===own)throw new Error('目标 UID 不合法');
-          sessions=[{uid:target,nickname:''}];
-        } else {
-          const list=await dmList(cred,{readBudget:biliReadBudget});
-          const cutoff=Date.now()-72*3600_000;
-          sessions=list.filter(x=>String(x.uid)!==own&&(Number(x.unread)>0||
-            (Number(x.lastTs)>0 && (Number(x.lastTs)<1e11?Number(x.lastTs)*1000:Number(x.lastTs))>=cutoff)))
-            .sort((a,b)=>Number(b.lastTs||0)-Number(a.lastTs||0)).slice(0,16);
-        }
-        const rows=[];
-        for(const session of sessions){
-          accountBinding.assertReady();
-          // In targeted recovery, a failed read must not be misreported as no bait.
-          const messages=await dmFetch(cred,session.uid,50,{readBudget:biliReadBudget});
-          for(const m of messages){
-            if(m.fromMe!==false || !m.key || Number(m.kind)!==1 || !String(m.text||'').trim())continue;
-            const timestamp=Number(m.ts);
-            const time=timestamp<1e11?timestamp*1000:timestamp;
-            rows.push({incoming:true,senderUid:String(session.uid),senderName:String(session.nickname||''),
-              messageId:String(session.uid)+':'+String(m.key).slice(0,100),timestampMs:time,text:String(m.text).slice(0,4000)});
-          }
-        }
-        return rows;
-      } finally { release(); }
-    },
     onScanSettled:()=>{refreshCfg();if(automaticSession.current()&&interactionRepliesAllowed(cfg))return dmPollCursor.commit();dmPollCursor.discard()},
     // A sealed Life DM choice that never reached any platform sender is
     // abandoned by the original decision holder, not replayed or force-sent.
@@ -7056,7 +7019,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       finally{settleProof('not-sent')}
     },
     onPendingAction:event=>{lifeActionRecords.update(event)},
-    onVerifiedReply:async({uid,messageId,nextAction,singleIntentVerified=false,history,optedOut,trusted,approved:dmApproved})=>{
+    onVerifiedReply:async({uid,messageId,nextAction,singleIntentVerified=false,history,optedOut})=>{
       if(!automaticSession.current())return {ok:false,reason:'session-integration-paused'}
       refreshCfg()
       const scope=trustedLifeAccountTag()
@@ -13880,10 +13843,8 @@ logger:{warn:m=>log('社交意图：'+m)}
       return sendJson(res,200,{ok:true, approvals:await dmAutoreply.listApprovals()})
     }
     if (req.method === 'POST' && path === '/api/bili-duty/dm-approvals/recovery-preview') {
-      const body=await readBody(req);
-      try { const result=await dmAutoreply.previewHistoricalApprovals(String(body.uid||''));
-        return sendJson(res,result.ok?200:400,result) }
-      catch(e){return sendJson(res,400,{ok:false,error:'历史投喂读取失败：'+String(e?.message||e).slice(0,180)})}
+      await readBody(req);
+      return sendJson(res,403,{ok:false,error:'历史暗号申请已永久退役'})
     }
     if (req.method === 'POST' && path === '/api/bili-duty/dm-approvals/recover') {
       await readBody(req);

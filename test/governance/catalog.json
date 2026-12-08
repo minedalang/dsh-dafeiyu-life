@@ -1182,11 +1182,60 @@
   ],
   "retiredAssertions": [
     {
+      "file": "dm-approval-resume.test.mjs",
+      "oldCheck": "assert.equal((await x.make().reviewApproval('100','resume')).autoReplyStatus,'queued')",
+      "newCheck": "assert.equal((await x.make().reviewApproval('100',action)).ok,false)",
+      "date": "2026-12-08",
+      "reason": "维护者明确批准彻底退役人工暗号审批。改为验证历史审批不能授予权限、触发申请、补录或重发；保留现行白名单、自由交流、发送未知及防重回归。"
+    },
+    {
+      "file": "v262-dm-rice-bait-approval.test.mjs",
+      "oldCheck": "assert.equal((await x.handler.reviewApproval('105','approve')).ok,true)",
+      "newCheck": "assert.equal((await x.handler.reviewApproval('100','approve')).ok,false)",
+      "date": "2026-12-08",
+      "reason": "维护者明确批准彻底退役人工暗号审批。改为验证历史审批不能授予权限、触发申请、补录或重发；保留现行白名单、自由交流、发送未知及防重回归。"
+    },
+    {
+      "file": "v262-dm-rice-history-recovery.test.mjs",
+      "oldCheck": "assert.match(server,/fetchApprovalHistory:/)",
+      "newCheck": "assert.doesNotMatch(server,/fetchApprovalHistory:/)",
+      "date": "2026-12-08",
+      "reason": "维护者明确批准彻底退役人工暗号审批。改为验证历史审批不能授予权限、触发申请、补录或重发；保留现行白名单、自由交流、发送未知及防重回归。"
+    },
+    {
+      "file": "v230-features.test.mjs",
+      "oldCheck": "assert.equal((await x.handler.reviewApproval('100','approve')).ok,true)",
+      "newCheck": "assert.equal((await x.handler.reviewApproval('100','approve')).ok,false)",
+      "date": "2026-12-08",
+      "reason": "维护者明确批准彻底退役人工暗号审批。改为验证历史审批不能授予权限、触发申请、补录或重发；保留现行白名单、自由交流、发送未知及防重回归。"
+    },
+    {
+      "file": "v270-dm-autonomy.test.mjs",
+      "oldCheck": "assert.equal(gate.canSendDm({...base,approved:true}).allowed,true)",
+      "newCheck": "assert.equal(gate.canSendDm({...base,approved:true}).allowed,false,'历史审批不能授予发送权')",
+      "date": "2026-12-08",
+      "reason": "维护者明确批准彻底退役人工暗号审批。改为验证历史审批不能授予权限、触发申请、补录或重发；保留现行白名单、自由交流、发送未知及防重回归。"
+    },
+    {
+      "file": "v281-rc-dm-read-amplification-and-vision-switches.test.mjs",
+      "oldCheck": "sourceText.indexOf('fetchApprovalHistory:',start)",
+      "newCheck": "sourceText.indexOf('onScanSettled:',start)",
+      "date": "2026-12-08",
+      "reason": "维护者明确批准彻底退役人工暗号审批。改为验证历史审批不能授予权限、触发申请、补录或重发；保留现行白名单、自由交流、发送未知及防重回归。"
+    },
+    {
       "file": "v281-dev3b24-dm-contact-recheck.test.mjs",
       "oldCheck": "assert.equal((await inst.inspectContact(UID)).state,'permission-denied')",
       "newCheck": "assert.equal(restricted.state,'manual-review-restricted')",
       "date": "2026-12-08",
       "reason": "原陌生人历史复核限制不变：自由交流已授权普通发送时，单独说明历史复核范围拒绝；无 token、禁止发送，真实未授权仍 permission-denied，旧严格/单次授权仍限制。新增双确认撤权与发送前防重记录保留回归。"
+    },
+    {
+      "file": "v281-dev3b24-dm-contact-recheck.test.mjs",
+      "oldCheck": "assert.equal(restricted.state,'manual-review-restricted')",
+      "newCheck": "assert.equal(free.state,'eligible')",
+      "date": "2026-12-08",
+      "reason": "维护者明确确认人工审批退役：已保存自由交流的同一正常发送许可允许双确认历史复核，不新增陌生人许可。旧单次/严格模式、未授权、拒联、未知事务、重复发送、撤权及账户围栏仍受测试保护。"
     },
     {
       "file": "v282-dev23-life-semantic-focus.test.mjs",
