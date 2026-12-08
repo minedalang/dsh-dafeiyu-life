@@ -53,18 +53,37 @@ jobs:
           ASKPASS
           chmod 700 "$askpass"
           GIT_ASKPASS="$askpass" git -C "$RUNNER_TEMP/atomgit-announcements" -c credential.helper= -c http.followRedirects=false push origin HEAD:refs/heads/announcements
-      - name: Verify anonymous Raw API matches official bytes
+      - name: Verify remote Git and anonymous Raw API
         shell: bash
         run: |
           set -euo pipefail
-          for attempt in 1 2 3; do
-            if curl --fail --silent --show-error --connect-timeout 6 --max-time 12 --max-filesize 65536 \
-              'https://api.atomgit.com/api/v5/repos/qq_43337593/dsh-dafeiyu-announcements/raw/emergency.json?ref=announcements' \
-              -o "$RUNNER_TEMP/atomgit-raw.json" && cmp -s "$RUNNER_TEMP/emergency.json" "$RUNNER_TEMP/atomgit-raw.json"; then
-              echo 'Verified anonymous AtomGit Raw API bytes.'
-              exit 0
-            fi
-            sleep 5
-          done
-          echo 'Push may have succeeded, but anonymous Raw verification failed or is delayed.' >&2
-          exit 1
+
+          mirror="$RUNNER_TEMP/atomgit-announcements"
+
+          git -C "$mirror" fetch --no-tags origin refs/heads/announcements
+          git -C "$mirror" show FETCH_HEAD:emergency.json > "$RUNNER_TEMP/atomgit-git.json"
+
+          cmp "$RUNNER_TEMP/emergency.json" "$RUNNER_TEMP/atomgit-git.json"
+
+          echo 'Verified remote Git announcement bytes.'
+
+          status=$(curl --silent --show-error \
+            --connect-timeout 6 \
+            --max-time 12 \
+            --max-filesize 65536 \
+            -o "$RUNNER_TEMP/atomgit-raw.json" \
+            -w '%{http_code}' \
+            'https://api.atomgit.com/api/v5/repos/qq_43337593/dsh-dafeiyu-announcements/raw/emergency.json?ref=announcements')
+
+          if [[ "$status" == "429" ]]; then
+            echo "::warning::Git mirror verified. Anonymous Raw API rate limited (429); public access not verified."
+            exit 0
+          fi
+
+          if [[ "$status" != "200" ]]; then
+            echo "::error::Raw API returned HTTP $status"
+            exit 1
+          fi
+
+          cmp "$RUNNER_TEMP/emergency.json" "$RUNNER_TEMP/atomgit-raw.json"
+          echo 'Verified anonymous AtomGit Raw API bytes.'
