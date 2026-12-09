@@ -251,3 +251,17 @@ test('a real local abandonment after resume is an ended exploration, not a readi
  assert.ok(rows.some(x=>x.label==='结束探索'))
  assert.ok(!rows.some(x=>x.type==='life-read'||x.type==='life-visual'))
 })
+
+test('resumed episode with unavailable continuation model projects technical interruption, not voluntary stop',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'dsh-life-resume-pause-'))
+ try{
+  const events=createLifeAgentEvents({stateDir:dir,getAccountTag:()=> 'a'.repeat(16),now:()=>t+100})
+  events.recordDecision({action:'resume_episode',mode:'active',result:'episode-considered',continuationState:'blocked',continuationResultCode:'model-unavailable'})
+  const decisions=events.status().timeline
+  const row=buildLifeTimeline({now:t+5000,lifeDecisions:decisions}).find(x=>x.type==='life-consider')
+  assert.equal(row.label,'探索暂停');assert.match(row.title,/模型调用未完成/);assert.match(row.detail,/并非自主结束/)
+  assert.equal(decisions[0].verifiedReadKind,'');assert.equal(decisions[0].followupQueued,false)
+  const legacy=buildLifeTimeline({now:t+5000,lifeDecisions:[{at:t+100,mode:'active',action:'resume_episode',result:'episode-considered'}]}).find(x=>x.type==='life-consider')
+  assert.equal(legacy.label,'探索回顾');assert.doesNotMatch(legacy.detail,/模型不可用/)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})

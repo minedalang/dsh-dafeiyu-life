@@ -39,7 +39,7 @@ function fixture({dmUnread=dmCounts(),socialUnread=socialCounts(),notificationSo
     readPrivateUnread:async()=>{budget.record('dm-unread');return structuredClone(dmValue)},
     readSocialUnread:async()=>{budget.record('social-unread');return structuredClone(socialValue)},
     getConfig:()=>({masterEnabled:true,dmWatch:true,commentWatchReplies:true,commentAtEnabled:true,
-      dmActivePollEnabled:true,dmActivePollSeconds:60,...config}),now:()=>now,logger:{error:()=>{}}})
+      dmActivePollEnabled:true,dmActivePollSeconds:60,dmSentinelMinutes:5,socialSentinelMinutes:5,...config}),now:()=>now,logger:{error:()=>{}}})
   return {dir,scheduler,budget,dmCalls,commentCalls,reasons,unblock(){blocked=false},advance(ms){now+=ms},setDm(v){dmValue=structuredClone(v)},setSocial(v){socialValue=structuredClone(v)},setContinuation(v){continuationDue=v},setNeedsBootstrap(v){needsBootstrap=v},setFast(v){fastUid=v}}
 }
 
@@ -184,7 +184,7 @@ test('在途哨兵可结算真实计数，但切走再切回不允许旧轮派�
 
 test('owner-only discovery waits for ordinary baseline and dispatches separately without changing the five-minute sentinel',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'owner-priority-scheduler-'));let time=1_800_000_000_000,ownerReady=true,blocked=false;const calls=[];let unreadCalls=0;
- const cfg={masterEnabled:true,dmWatch:true,dmOwnerPollEnabled:true,dmActivePollEnabled:false};
+ const cfg={masterEnabled:true,dmWatch:true,dmOwnerPollEnabled:true,dmActivePollEnabled:false,dmSentinelMinutes:5};
  const dm={poll:async args=>{calls.push(args||{});return {ok:true,sent:0}},pollOwner:async fastUid=>{calls.push({fastUid,ownerPriority:true});return {ok:true,sent:0}},nextOwnerUid:()=>ownerReady?'12345':'',nextFastUid:()=>'',status:()=>({ownerPriority:{enabled:true,intervalSeconds:150,nextAt:time+150000}})};
  const scheduler=createInteractionScheduler({dm,comments:{poll:async()=>({})},dataDir:dir,getAccountTag:()=> '0123456789abcdef',getConfig:()=>cfg,now:()=>time,readPrivateUnread:async()=>{unreadCalls++;return dmCounts()},readBudget:{status:()=>({blocked,minuteLimit:30,hourLimit:450})},logger:{error(){}}});
  try{scheduler.start();await wait();assert.deepEqual(calls,[{}]);time+=150_000;await scheduler.tick();assert.deepEqual(calls.at(-1),{fastUid:'12345',ownerPriority:true});assert.equal(unreadCalls,1);assert.equal(scheduler.status().checks.dmOwner.lastResult,'completed');
@@ -192,7 +192,7 @@ test('owner-only discovery waits for ordinary baseline and dispatches separately
  }finally{scheduler.stop();rmSync(dir,{recursive:true,force:true})}
 })
 
-test('有待处理的统一私信同步时不叠加主人或活跃详情请求',async()=>{
+test('全量发现受列表门禁延期时允许已知主人定向检查，门禁到期优先完成发现',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'shared-discovery-'));let t=1_800_000_000_000, unread=0,listFloor=0;const calls=[];
  const scheduler=createInteractionScheduler({dataDir:dir,getAccountTag:()=> '0123456789abcdef',now:()=>t,
   getConfig:()=>({masterEnabled:true,dmWatch:true,dmOwnerPollEnabled:true,dmActivePollEnabled:true}),
@@ -200,8 +200,8 @@ test('有待处理的统一私信同步时不叠加主人或活跃详情请求',
   dm:{poll:async(args={})=>{calls.push(args);return {ok:true}},pollOwner:async uid=>{calls.push({owner:uid});return {ok:true}},nextOwnerUid:()=> '12345',nextFastUid:()=> '34567'},
   comments:{poll:async()=>({})},logger:{error(){}}})
  try{scheduler.start();await wait();assert.deepEqual(calls,[{}]);
-  unread=1;t+=5*minute;listFloor=t+minute;await scheduler.tick();assert.deepEqual(calls,[{}]);assert.equal(scheduler.status().sentinels.private.pending,true);
-  t+=minute;await scheduler.tick();assert.deepEqual(calls,[{},{}]);assert.equal(scheduler.status().sentinels.private.pending,false);
+  unread=1;t+=10*minute;listFloor=t+20*minute;await scheduler.tick();assert.deepEqual(calls,[{},{owner:'12345'}]);assert.equal(scheduler.status().sentinels.private.pending,true);
+  t+=20*minute;await scheduler.tick();assert.deepEqual(calls,[{},{owner:'12345'},{}]);assert.equal(scheduler.status().sentinels.private.pending,false);
   await scheduler.tick();assert.deepEqual(calls.at(-1),{owner:'12345'});
  }finally{await scheduler.closeAndWait();rmSync(dir,{recursive:true,force:true})}
 })
@@ -880,4 +880,14 @@ test('committed interaction count catches up on a quiet verified connection with
   f.advance(5*minute);await f.scheduler.tick();assert.deepEqual(reasons(),['startup-baseline','reconnect-catchup']);assert.equal(h.source(scope).social.mode,'push');assert.equal(h.status().socialBaselineSource,'http-verified-connection')
   f.advance(5*minute+15_001);await f.scheduler.tick();assert.deepEqual(reasons(),['startup-baseline','reconnect-catchup']);assert.equal(f.commentCalls.length,0);assert.equal(f.dmCalls.length,0)
  }finally{await f.scheduler.closeAndWait();h.close();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+
+test('fresh HTTP fallback defaults to ten minutes for both unread counters',async()=>{
+ const f=fixture({config:{dmSentinelMinutes:undefined,socialSentinelMinutes:undefined}});try{
+  f.scheduler.start();await wait();f.advance(15001);await f.scheduler.tick();
+  assert.equal(f.scheduler.status().sentinels.private.intervalMinutes,10);assert.equal(f.scheduler.status().sentinels.interaction.intervalMinutes,10);
+  f.advance(5*minute);await f.scheduler.tick();assert.equal(f.budget.status().byKind.find(x=>x.kind==='dm-unread').hour,1);
+  f.advance(5*minute);await f.scheduler.tick();assert.equal(f.budget.status().byKind.find(x=>x.kind==='dm-unread').hour,2);
+ }finally{f.scheduler.stop();rmSync(f.dir,{recursive:true,force:true})}
 })

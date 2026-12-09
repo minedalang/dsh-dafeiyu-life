@@ -105,3 +105,10 @@ test('reject more than three windows, overlap including midnight, and inconsiste
  const r=plan(c,{pace:'custom',advanced:{minutes:10,dailyLimit:250,startHour:8,endHour:10},schedule:{windows:[a,b,d]}});
  assert.deepEqual(r.after.budget.windows,[a,b,d]);
 });
+
+
+test('all three activity windows use matching range inputs and live output labels; quota details are folded',()=>{
+ const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8');
+ for(const n of [2,3])for(const edge of ['start','end']){assert.match(html,new RegExp(`id="life-hours-${edge}-${n}" type="range"`));assert.match(html,new RegExp(`id="life-hours-${edge}-value-${n}" for="life-hours-${edge}-${n}"`))}
+ assert.match(html,/<details class="life-usage-details">/);assert.match(html,/id="life-decision-social-progress"/);
+})

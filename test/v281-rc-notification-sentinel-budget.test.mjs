@@ -59,9 +59,9 @@ test('DM -509 来自计数哨兵时，也会为完整会话列表建立持久自
     const make=()=>createBiliReadBudget({dataDir:home,now:()=>now,logger:silent})
     make().acquire('dm-unread');make().noteError(Error('HTTP 200 code=-509'),'dm-unread')
     now+=5*M
-    assert.equal(make().status().dmListNextAt,now+5*M)
+    assert.equal(make().status().dmListNextAt,now+25*M)
     deferred(()=>make().acquire('dm-list'),'dm-list-interval')
-    now+=5*M
+    now+=25*M
     make().acquire('dm-list')
   }finally{rmSync(home,{recursive:true,force:true})}
 })
