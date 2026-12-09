@@ -124,7 +124,7 @@ import {CONTINUATION_WRITES} from './lib/life-continuation.mjs'
 import { createOutboundActionStatus, readDmCapabilityRestriction, blocksBrowserReceive } from './lib/outbound-action-status.mjs'
 import {AsyncLocalStorage} from 'node:async_hooks'
 import { resolveUid } from './lib/uid.mjs'
-import { loadCred as dmCred, listSessions as dmList, fetchMsgs as dmFetch, readOwnerConversation, readPrivateUnreadCounts, readInteractionUnreadCounts } from './lib/dm.mjs'
+import { loadCred as dmCred, listSessions as dmList, readNewSessions, fetchMsgs as dmFetch, readOwnerConversation, readPrivateUnreadCounts, readInteractionUnreadCounts } from './lib/dm.mjs'
 import { ensureUv } from './lib/uvfetch.mjs'
 import { createDmAutoReply, ownerPollUpgrade } from './lib/dm-autoreply.mjs'
 import { extractBiliDmReceiptId, dmSendFailureDiagnostic, dmSendWireDiagnostic, dmSendFailureEvidence, dmSendFailureFacts } from './lib/dm-send-receipt.mjs'
@@ -438,7 +438,7 @@ export const Config = !z ? undefined : z.object({
   /** 私信监听间隔（分钟，1–120） */
   dmSentinelMinutes: z.natural().default(10).extra('volatile', true),
   socialSentinelMinutes: z.natural().default(10).extra('volatile', true),
-  dmReconciliationMinutes: z.natural().default(30).extra('volatile', true),
+  dmReconciliationMinutes: z.natural().default(60).extra('volatile', true),
   socialReconciliationMinutes: z.natural().default(30).extra('volatile', true),
   dmWatchMinutes: z.natural().default(5).extra('volatile', true),
   dmQuietMaxMinutes: z.natural().default(5).extra('volatile', true),
@@ -1024,7 +1024,7 @@ function reportMeta() {
     biliReadMinuteLimit:30,biliReadHourLimit:450,
     masterEnabled: true,
     interactionRepliesEnabled:true,
-    dmWatch: true, dmSentinelMinutes:10, socialSentinelMinutes:10, dmReconciliationMinutes:30, socialReconciliationMinutes:30, dmWatchMinutes: 5, dmQuietMaxMinutes: 5, dmActivePollEnabled:true, dmActivePollSeconds:60, dmOwnerPollEnabled:true, dmOwnerPollSeconds:120, dmOwnerActivePollSeconds:30, dmDetailMaxSessions:3, dmDetailSpacingMs:1500, dmActiveWindowSeconds:180, commentReplyWatchMinutes: 2, commentAtWatchMinutes: 2, commentTopWatchMinutes: 5, dmReplyPerDay: 200, quotaPreset:'custom', dmContextMessages: 40, dmOwnerUid: 0,
+    dmWatch: true, dmSentinelMinutes:10, socialSentinelMinutes:10, dmReconciliationMinutes:60, socialReconciliationMinutes:30, dmWatchMinutes: 5, dmQuietMaxMinutes: 5, dmActivePollEnabled:true, dmActivePollSeconds:60, dmOwnerPollEnabled:true, dmOwnerPollSeconds:120, dmOwnerActivePollSeconds:30, dmDetailMaxSessions:3, dmDetailSpacingMs:1500, dmActiveWindowSeconds:180, commentReplyWatchMinutes: 2, commentAtWatchMinutes: 2, commentTopWatchMinutes: 5, dmReplyPerDay: 200, quotaPreset:'custom', dmContextMessages: 40, dmOwnerUid: 0,
     dmWhitelist: '', dmStrangerOnce: false, dmStrangerAutonomyEnabled: false, dmP6Enabled: true, dmP6MaxBubbles: 3, naturalThoughtOwnerMinutes:2, naturalThoughtIntimateMinutes:5, naturalThoughtFamiliarMinutes:10, naturalThoughtStrangerMinutes:30, naturalThoughtChancePercent:25, dmStrangerMaxReplies: 1, dmStrangerFirstFixed: false,
     dmApprovalEnabled: false, dmApprovalPhrase: '白饭🍚',
     pluginDefaultModelProvider: '', pluginDefaultModelId: '', pluginDefaultModelReasoningEffort: '', videoModelProvider: '', videoModelId: '', videoReasoningEffort: '', behaviorDecisionModelProvider: '', behaviorDecisionModelId: '', behaviorDecisionReasoningEffort: '', interactionModelProvider: '', interactionModelId: '', interactionReasoningEffort: '', interactionContextMode: 'compact', memeRulesModelProvider:'', memeRulesModelId:'', memeRulesReasoningEffort:'', memeRulesPrompt:'',
@@ -4912,7 +4912,25 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   const readPrivateUnreadSentinel=()=>readScopedUnreadCounts(readPrivateUnreadCounts)
   const readSocialUnreadSentinel=()=>readScopedUnreadCounts(readInteractionUnreadCounts)
 
-  async function getNewDmMessages({probeOnly=false,forceUid='',fastUid='',includeNonText=false,initializing=false,onScanProgress,onConversation}={},testReadState=null) {
+  async function readHostDmIncremental(){
+    if(!automaticSession.current())throw sessionIntegrationPaused()
+    const release=accountBinding.enterPlatformOperation()
+    try{
+      accountBinding.assertReady()
+      const cred=dmCred(stateDir),scope={tag:trustedLifeAccountTag(),generation:accountBinding.generation()}
+      const beginTs=dmDetailQueue.readDiscoveryCursor(scope)
+      if(!beginTs||!cred)return {skipped:'incremental-cursor-unavailable'}
+      const isCurrent=captureDmReadCurrent(cred,{notification:true})
+      if(!isCurrent())throw Error('session-or-account-not-current')
+      const result=await readNewSessions(cred,beginTs,{readBudget:biliReadBudget,isCurrent})
+      if(!isCurrent()||scope.tag!==trustedLifeAccountTag()||String(dmCred(stateDir)?.dedeuserid||'')!==String(cred.dedeuserid))throw Error('session-or-account-not-current')
+      dmDetailQueue.mergeIncremental(scope,result.rows.filter(row=>dmPollCursor.shouldRead(row,{initializing:true})))
+      if(result.complete)dmDetailQueue.commitDiscoveryCursor(scope,result.nextTs)
+      return {ok:true,complete:result.complete,identified:result.rows.length}
+    }finally{release()}
+  }
+
+  async function getNewDmMessages({probeOnly=false,forceUid='',fastUid='',includeNonText=false,initializing=false,discoveryRevision=undefined,forceFullDiscovery=false,knownContactUids=[],onScanProgress,onConversation}={},testReadState=null) {
     const {cursor,detailQueue,stateDir:cutoverDir}=testReadState??{cursor:dmPollCursor,detailQueue:dmDetailQueue,stateDir:accountRuntimeDir}
     if(!automaticSession.current())throw sessionIntegrationPaused()
     const releaseDmRead=accountBinding.enterPlatformOperation()
@@ -4936,7 +4954,20 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     // pending intention; the next normal poll must still process that message.
     if(fastUid&&(!/^[1-9]\d{0,18}$/.test(String(fastUid))||String(fastUid)===String(cred.dedeuserid)))throw Error('快速私信目标 UID 不合法')
     if(!fastUid)cursor.discard()
-    const sessions = fastUid?[]:await dmList(cred,{readBudget:biliReadBudget,isCurrent:captureDmReadCurrent(cred,{notification:true})})
+    const discoveryScope={tag:trustedLifeAccountTag(),generation:accountBinding.generation()}
+    if(!fastUid&&!testReadState)detailQueue.beginCompletionBatch(discoveryScope)
+    const listCurrent=captureDmReadCurrent(cred,{notification:true})
+    const reuse=!fastUid&&!testReadState&&Number.isSafeInteger(discoveryRevision)
+    let snapshot=reuse?detailQueue.getSnapshot(discoveryScope):null
+    const refreshSnapshot=snapshot&&((initializing||forceFullDiscovery)&&snapshot.incremental||!snapshot.incremental&&snapshot.revision<discoveryRevision&&!(biliReadBudget.status().dmListNextAt>Date.now()))
+    let listCursor=null
+    let sessions=fastUid?[]:snapshot&&!refreshSnapshot?snapshot.sessions:await dmList(cred,{readBudget:biliReadBudget,isCurrent:listCurrent,onSessionCursor:ts=>{listCursor=ts}})
+    if(reuse&&(!snapshot||refreshSnapshot)){
+      if(!listCurrent())throw Error('私信列表账号已切换')
+      snapshot=detailQueue.setSnapshot(discoveryScope,discoveryRevision,sessions)
+      snapshot.listCursor=listCursor
+      sessions=snapshot.sessions
+    }
     const whitelist = [...dmConfig().whitelist]
     const incoming=fastUid
       ?await collectDmInbox({sessions:[{uid:String(fastUid),unread:0,lastTs:Date.now()}],
@@ -4945,15 +4976,17 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
           return readDmDetail(cred,uid,50,{notification:true})
         },maxSessions:1,failClosed:true,onConversation,logger:{warn:msg=>log(msg)}})
       :await collectDmInbox({
-      sessions, ownUid: Number(cred.dedeuserid), whitelist,
+      sessions, ownUid: Number(cred.dedeuserid), whitelist,knownContactUids,preferKnown:true,priorityTried:snapshot?.priorityTried,
       readConversation: (uid) => {accountBinding.assertReady();return readDmDetail(cred,uid,50,{notification:true})},
-      shouldRead: (session,{continuing,queued})=>queued||cursor.shouldRead(session,{initializing:initializing||continuing}),
+      shouldRead: (session,{continuing,queued})=>queued||cursor.shouldRead(session,{initializing:initializing||continuing||snapshot?.incremental===true}),
       onRead: cursor.observed,priorityUid:String(cfg.dmOwnerUid||''),
       // Only a bounded, serial set of details per normal round. The durable
       // FIFO keeps every other eligible conversation pending across restarts.
-      maxSessions: Number(cfg.dmDetailMaxSessions)||3,
+      maxSessions: reuse?1:Number(cfg.dmDetailMaxSessions)||3,
       spacingMs: Number(cfg.dmDetailSpacingMs)||1500,
-      detailQueue,onScanProgress,onConversation,
+      detailQueue,stageQueueCompletion:!testReadState,onScanProgress:progress=>{
+        onScanProgress?.({...progress,...(snapshot?{discoveryRevision:snapshot.revision,snapshotVersion:snapshot.version,incrementalDiscovery:snapshot.incremental===true}:{})})
+      },onConversation,
       logger: { warn: (msg) => log(msg) },
     })
     // dev.3b.32: every permitted contact, including the owner, goes through
@@ -5529,7 +5562,13 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
           retryAt:Math.max(Number(pause.retryAt)||0,Number(network.retryAt)||0)}
       }catch{return {allowed:false,retryAt:0}}
     },
-    onScanSettled:()=>{refreshCfg();if(automaticSession.current()&&interactionRepliesAllowed(cfg))return dmPollCursor.commit();dmPollCursor.discard()},
+    onScanSettled:()=>{
+      refreshCfg();const scope={tag:trustedLifeAccountTag(),generation:accountBinding.generation()}
+      if(automaticSession.current()&&interactionRepliesAllowed(cfg)&&dmDetailQueue.completionCurrent(scope)){
+        dmPollCursor.commit();dmDetailQueue.commitCompleted(scope);return
+      }
+      dmPollCursor.discard();dmDetailQueue.discardCompleted();throw Error('私信扫描结算已暂停，保留原待查队列')
+    },
     // A sealed Life DM choice that never reached any platform sender is
     // abandoned by the original decision holder, not replayed or force-sent.
     // The original proof/account fence still verifies the release; uncertain
@@ -6563,14 +6602,28 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     // The fast lane must use the same authenticated DM engine and lock/ledger,
     // but target one recently confirmed conversation instead of listing sessions.
     dm: {
-      poll:async({fastUid='',continuationOnly=false,deferredSince=0}={})=>{
-        const result=await dmAutoreply.poll(fastUid?{fastUid}:continuationOnly?{continuationOnly:true}:deferredSince?{deferredSince}:{})
+      poll:async({fastUid='',continuationOnly=false,deferredSince=0,discoveryRevision=undefined,forceFullDiscovery=false}={})=>{
+        const scope={tag:trustedLifeAccountTag(),generation:accountBinding.generation()}
+        const result=await dmAutoreply.poll(fastUid?{fastUid}:continuationOnly?{continuationOnly:true}:{...(deferredSince?{deferredSince}:{}),discoveryRevision,forceFullDiscovery})
+        if(!fastUid&&!continuationOnly&&result&&!result.error&&!result.skipped&&result.ok!==false&&!result.scanRemaining&&Number.isSafeInteger(result.discoveryRevision)&&scope.tag===trustedLifeAccountTag()&&scope.generation===accountBinding.generation()){
+          const snapshot=dmDetailQueue.getSnapshot(scope)
+          if(snapshot?.revision===result.discoveryRevision&&snapshot.version===result.snapshotVersion){
+            if(!snapshot.incremental&&snapshot.listCursor)dmDetailQueue.commitDiscoveryCursor(scope,snapshot.listCursor)
+            dmDetailQueue.clearSnapshot()
+          }
+          else if(snapshot?.incremental)return {...result,incrementalDiscovery:true}
+        }
         // Silence reconsideration belongs to the ordinary inbox sweep only.
         if(!fastUid&&!result?.error&&!result?.skipped){
           // Owner DM now follows the same Life DM owner; retired independent owner silence model is not invoked.
         }
         return result
       },
+      readIncremental:readHostDmIncremental,
+      hasIncrementalCursor:()=>Boolean(dmDetailQueue.readDiscoveryCursor({tag:trustedLifeAccountTag(),generation:accountBinding.generation()})),
+      hasHostIncrementalSnapshot:()=>dmDetailQueue.getSnapshot({tag:trustedLifeAccountTag(),generation:accountBinding.generation()})?.incremental===true,
+      hasDiscoverySnapshot:()=>Boolean(dmDetailQueue.getSnapshot({tag:trustedLifeAccountTag(),generation:accountBinding.generation()})),
+      hasIncrementalDiscoverySnapshot:()=>dmDetailQueue.getSnapshot({tag:trustedLifeAccountTag(),generation:accountBinding.generation()})?.incremental===true,
       activeFastUids:options=>dmAutoreply.activeFastUids(options),
       nextFastUid:options=>dmAutoreply.nextFastUid(options),
       nextOwnerUid:()=>dmAutoreply.nextOwnerUid(),
@@ -7025,7 +7078,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   let receiverBrowserInstall={phase:'idle',reason:null},receiverBrowserRecheckFailed=false
   const receiverSystemRepairAllowed=()=>goReceiverSystemInstallAllowed()&&receiverBrowserInstall.phase==='failed'&&((receiverBrowserInstall.reason==='browser-launch-check-failed'&&receiverBrowserInstall.diagnostic==='system-libraries-missing')||receiverBrowserInstall.reason==='browser-system-dependencies-failed')
   const receiverBrowserStatus=()=>{let available=false;try{resolveReceiverBrowser();available=true}catch{}return {...receiverBrowserInstall,available,recheckAvailable:Boolean(managedChromium(receiverBrowserRoot)),goSandboxCompatibility:goChromiumCompatibility(),systemDependenciesIncluded:goReceiverSystemInstallAllowed(),supported:chromiumSupported(),mainReady:venvReadyNow(),repairSystemDependenciesAllowed:!available&&receiverSystemRepairAllowed()}}
-  browserLoginManagement=createBrowserLoginManagement({onReceiveDiagnostic:log,resolveBrowser:resolveReceiverBrowser,getAccountTag:trustedLifeAccountTag,readBudget:biliReadBudget,renderQr:url=>renderBrowserLoginQr(venvPython(),url),profileRoot:join(homedir(),'.dafeiyu-browser-receive-profiles'),automaticLoginReceive:true,receiveIntentFile:join(stateDir,'browser-receive-intent.json'),receiveRequested:()=>loadCfg().masterEnabled===true,getAccount:()=>accountBinding.status(),canReceive:()=>{refreshCfg();return cfg.masterEnabled===true&&platformReady()},canStart:()=>!['packages','system-dependencies','download','verifying'].includes(receiverBrowserInstall.phase)&&sessionIntegration.getCapabilities()?.platform===true&&firstStart.status().completed&&integrationAvailable()&&!disasterPending()&&!blocksBrowserReceive(dmCapabilityRestriction())&&!biliReadBudget.status().blocked})
+  browserLoginManagement=createBrowserLoginManagement({onReceiveDiagnostic:log,hostOwnsDmDelta:true,resolveBrowser:resolveReceiverBrowser,getAccountTag:trustedLifeAccountTag,readBudget:biliReadBudget,renderQr:url=>renderBrowserLoginQr(venvPython(),url),profileRoot:join(homedir(),'.dafeiyu-browser-receive-profiles'),automaticLoginReceive:true,receiveIntentFile:join(stateDir,'browser-receive-intent.json'),receiveRequested:()=>loadCfg().masterEnabled===true,getAccount:()=>accountBinding.status(),canReceive:()=>{refreshCfg();return cfg.masterEnabled===true&&platformReady()},canStart:()=>!['packages','system-dependencies','download','verifying'].includes(receiverBrowserInstall.phase)&&sessionIntegration.getCapabilities()?.platform===true&&firstStart.status().completed&&integrationAvailable()&&!disasterPending()&&!blocksBrowserReceive(dmCapabilityRestriction())&&!biliReadBudget.status().blocked})
   instanceShutdown.register('browser-login-management',()=>browserLoginManagement.shutdown())
   const semanticAssetTimer=setInterval(()=>{try{refreshCfg();browserLoginManagement.maintain()}catch{}},4000)
   semanticAssetTimer.unref?.()

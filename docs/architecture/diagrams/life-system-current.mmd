@@ -302,9 +302,11 @@ flowchart TB
     networkPollBackoff["B站双通知哨兵与按需详情｜-509/DNS 持久退避"]
   end
   subgraph notificationSentinels["B站消息发现｜两个计数哨兵，不再分别定时拉完整列表"]
-    dmSentinel["私信未读计数 single_unread｜HTTP 备用 5–120 分钟，默认 5"]
-    socialSentinel["评论回复/@/点赞计数 msgfeed/unread｜HTTP 备用 5–120 分钟，默认 5"]
+    dmSentinel["私信未读计数 single_unread｜HTTP 备用 5–120 分钟，默认 10"]
+    socialSentinel["评论回复/@/点赞计数 msgfeed/unread｜HTTP 备用 5–120 分钟，默认 10"]
     notificationSourceDev13["可信推送计数/类别变化与未读刷新提示（登录核验后自动接收、分通道就绪）｜账本成功后确认；原预算补偿；明确阻断不降级"]
+    browserDmDelta["宿主 HTTP new_sessions｜通知触发，服务端游标，共享预算及账号核验"]
+    dmDeltaSnapshot["同账号增量会话｜原持久详情队列保存待处理元数据，独立于未知发现义务"]
     counterCompare["账号隔离计数快照｜分类计数、待核对及暂停起点，不存正文"]
     detailsOnChange["按需读取详情｜计数增加/首次基线/独立可调详情核对；回复暂停保留待办，恢复后核对"]
     activeDmSentinel["现有定向读取｜主人日常仅 HTTP；push 事件定向；保留未知发现"]
@@ -339,6 +341,7 @@ flowchart TB
 %% @code privateExtract24 | lib/private-conversation-experiences.mjs | async function tickScoped
 %% @code autoSessionScope24 | lib/session-integration-policy.mjs | export function createAutomaticSessionScope
   notificationSourceDev13 --> counterCompare
+  notificationSourceDev13 --> browserDmDelta --> dmDeltaSnapshot --> detailsOnChange
   dmSentinel --> counterCompare
   socialSentinel --> counterCompare
   counterCompare -->|私信计数增加| detailsOnChange
@@ -657,6 +660,8 @@ dmFollow -->|已核实后回执| receipts
 %% @code dmSentinel | lib/dm.mjs | export async function readPrivateUnreadCounts
 %% @code socialSentinel | lib/dm.mjs | export async function readInteractionUnreadCounts
 %% @code notificationSourceDev13 | lib/interaction-scheduler.mjs | const activeSource=getNotificationSource()
+%% @code browserDmDelta | lib/dm.mjs | export async function readNewSessions
+%% @code dmDeltaSnapshot | lib/dm-detail-queue.mjs | const mergeIncremental=
 %% @code counterCompare | lib/notification-sentinel-state.mjs | export function createNotificationSentinelState
 %% @code detailsOnChange | lib/interaction-scheduler.mjs | const categories=sentinelState.pendingSocialCategories
 %% @code activeDmSentinel | lib/dm-autoreply.mjs | const nextOwnerUid=()=>

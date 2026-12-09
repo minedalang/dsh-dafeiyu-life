@@ -76,3 +76,10 @@ test('待核对的业务原因随原账本重启保留，合并义务不伪称�
  s.requestReconciliation({dmEnabled:true,repliesEnabled:true,mentionsEnabled:true});assert.equal(f.create().status().dm.pendingReason,'periodic-reconciliation');assert.equal(f.create().status().social.pendingReasons.replies,'periodic-reconciliation');s.recordNotificationHints({dm:true,mentions:true});assert.equal(f.create().status().dm.pendingReason,'mixed-discovery');assert.equal(s.status().social.pendingReasons.mentions,'mixed-discovery');s.markDmDetailSuccess();s.markSocialDetailSuccess(['mentions']);assert.equal(s.status().dm.pendingReason,undefined);assert.equal(s.status().social.pendingReasons.mentions,undefined);assert.equal(s.status().social.pendingReasons.replies,'periodic-reconciliation')
  }finally{rmSync(f.dir,{recursive:true,force:true})}
 })
+
+test('older completed list cannot consume a later hint, even after restart',()=>{
+ const f=fixture();try{const a=f.create();a.recordDm(dm());const revision=a.status().dm.discoveryRevision;
+ a.recordNotificationHints({dm:true});const b=f.create();assert.equal(b.markDmDetailSuccess(revision),false);assert.equal(b.status().dm.pending,true);
+ assert.ok(b.status().dm.discoveryRevision>revision);assert.equal(b.markDmDetailSuccess(b.status().dm.discoveryRevision),true);assert.equal(b.status().dm.pending,false);
+ }finally{rmSync(f.dir,{recursive:true,force:true})}
+})

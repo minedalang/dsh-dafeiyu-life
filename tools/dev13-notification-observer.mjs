@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url'
 const endpoints = new Map([
   ['api.vc.bilibili.com/session_svr/v1/session_svr/ack_sessions','ack_sessions'],
   ['api.vc.bilibili.com/session_svr/v1/session_svr/get_sessions','get_sessions'],
+  ['api.vc.bilibili.com/session_svr/v1/session_svr/new_sessions','new_sessions'],
   ['api.vc.bilibili.com/session_svr/v1/session_svr/fetch_session_msgs','fetch_session_msgs'],
   ['api.vc.bilibili.com/session_svr/v1/session_svr/single_unread','single_unread'],
   ['api.vc.bilibili.com/web_im/v1/web_im/ack_sessions','ack_sessions'],

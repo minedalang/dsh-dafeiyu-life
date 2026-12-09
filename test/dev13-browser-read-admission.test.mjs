@@ -112,7 +112,9 @@ for(const [automaticLoginReceive,recoverHistorical] of [[false,false],[true,fals
   clock+=5*minute;assert.equal(await request('dm1',dm,dmBody(1)),true)
   clock+=5*minute;assert.equal(await request('dm2',dm,dmBody(0)),true)
   assert.deepEqual(manager.receiveSource(scope).hints,{dm:true});assert.equal(manager.receiveSource(scope).social.snapshot,null)
-  await scheduler.tick();assert.deepEqual(original,{dm:0,social:automaticLoginReceive?0:1});assert.deepEqual(details,['dm','social']);assert.equal(scheduler.status().sentinels.private.pending,true);assert.equal(manager.receiveSource(scope).hints,null)
+  // Two genuine five-minute counter windows have now elapsed. The approved
+  // normal list floor is ten minutes, so the preserved hint is serviced now.
+  await scheduler.tick();assert.deepEqual(original,{dm:0,social:automaticLoginReceive?0:1});assert.deepEqual(details,['dm','social','dm']);assert.equal(scheduler.status().sentinels.private.pending,false);assert.equal(manager.receiveSource(scope).hints,null)
   // Production commits the same-connection browser baselines instead of
   // scheduling duplicate HTTP. The legacy transport retains old catch-up.
   assert.deepEqual(scheduler.status().notificationCatchUp,{dm:!automaticLoginReceive,social:false})
@@ -161,7 +163,8 @@ for(const [automaticLoginReceive,recoverHistorical] of [[false,false],[true,fals
   assert.deepEqual(manager.receiveSource(scope).hints,{dm:true})
   assert.equal(await request('new-message-page-list',list,{code:0}),false)
   await scheduler.tick()
-  if(clock<lastList+30*minute){assert.equal(details.filter(x=>x==='dm').length,beforeIdle);clock=lastList+30*minute;await scheduler.tick()}
+  const due=lastList+budget.status().dmListIntervalMinutes*minute
+  if(clock<due){assert.equal(details.filter(x=>x==='dm').length,beforeIdle);clock=due;await scheduler.tick()}
   assert.equal(details.filter(x=>x==='dm').length,beforeIdle+1,'host owns genuine DM discovery even with page list blocked')
   assert.equal(budget.status().lastDmListAttemptAt,clock)
   // A disconnect invalidates the current lane, so the old suppression cannot

@@ -500,7 +500,7 @@ test('首次引导可选实时接收扫码，管理页展示证据而非二次�
 // Host-only setup must actually stream the exact draft route before saving it.
 test('无 Headless profile 的宿主首次引导：真实文字验证绑定思考深度，保存与跨站保护',async()=>{
  const home=mkdtempSync(join(tmpdir(),'fish-host-firststart-'));const requests=[];let handler,hostAvailable=true
- const llm={listProviders:()=>[{id:'deepseek-official'}],listModels:()=>[{id:'deepseek-flash',input:['text']}],resolveModelInfo:async(provider,id)=>({provider,id,reasoning:{efforts:[{id:'low'},{id:'high'}]}}),async *stream(req){requests.push(req);yield {type:'text-delta',text:'DAFEIYU_MODEL_TEST_OK'};yield {type:'finish',reason:{kind:'stop'}}}}
+ const llm={listProviders:()=>[{id:'deepseek-official'}],listModels:()=>[{id:'deepseek-flash',input:['text']}],resolveModelInfo:async(provider,id)=>({provider,id,reasoning:{efforts:[{id:'low'},{id:'high'},{id:'off'}]}}),async *stream(req){requests.push(req);yield {type:'text-delta',text:'DAFEIYU_MODEL_TEST_OK'};yield {type:'finish',reason:{kind:'stop'}}}}
  const ctx={get:k=>k==='llm'?(hostAvailable?new Proxy(llm,{}):null):k==='dshHomePath'?(...p)=>join(home,...p):undefined,
    logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>f(),settings:{describe(){return []}}}
  const stateDir=join(home,'bili-duty')
@@ -508,7 +508,7 @@ test('无 Headless profile 的宿主首次引导：真实文字验证绑定思�
   apply(ctx,{pluginDefaultModelProvider:'deepseek-official',pluginDefaultModelId:'deepseek-flash',pluginDefaultModelReasoningEffort:'high'})
   const call=async(method,path,body,origin='http://127.0.0.1:8011')=>{const req=Readable.from(body?[Buffer.from(JSON.stringify(body))]:[]);req.method=method;req.url='/api/bili-duty/'+path;req.headers={host:'127.0.0.1:8011',origin};let status=200,payload='';await handler(req,{writeHead(x){status=x},end(x){payload=String(x||'')}});return {status,json:()=>JSON.parse(payload)}}
   const route={provider:'deepseek-official',model:'deepseek-flash'}
-  const initial=await call('GET','headless-model/status');assert.equal(initial.status,200);assert.equal(initial.json().execution,'host');assert.deepEqual(initial.json().providers[0].verifiedModels,[]);assert.deepEqual(initial.json().providers[0].modelDetails[0].source.reasoningEfforts,['low','high'])
+  const initial=await call('GET','headless-model/status');assert.equal(initial.status,200);assert.equal(initial.json().execution,'host');assert.deepEqual(initial.json().providers[0].verifiedModels,[]);assert.deepEqual(initial.json().providers[0].modelDetails[0].source.reasoningEfforts,['low','high','off'])
   const readConfig=await call('GET','config');assert.equal(readConfig.status,200);assert.equal(requests.length,0,'自动配置总览不应发起模型请求')
   assert.equal((await call('GET','onboarding/status')).json().hostModelVerified,false)
   assert.equal((await call('POST','headless-model/verify',{...route,reasoningEffort:'high'},'https://outside.invalid')).status,403)
@@ -539,6 +539,10 @@ test('无 Headless profile 的宿主首次引导：真实文字验证绑定思�
    const before=requests.length;const result=(await call('POST','model-test',{task})).json();assert.equal(result.ok,true,JSON.stringify(result));assert.equal(result.reasoningEffort,effort);assert.equal(requests.length,before+1);assert.equal(requests.at(-1).reasoningEffort,effort||undefined);assert.deepEqual(requests.at(-1).tools,[]);
   }
   const status=(await call('GET','headless-model/status')).json();assert.deepEqual(new Set(status.verifiedRoutes.map(x=>x.reasoningEffort)),new Set(['','low','high']));
+  assert.equal((await call('POST','config',{behaviorDecisionReasoningEffort:'off'})).status,200)
+  const offRoute=(await call('GET','config')).json().hostTaskRoutes.behaviorDecision;assert.deepEqual(offRoute,{...route,reasoningEffort:'off'})
+  const beforeOff=requests.length;const wrong=(await call('POST','model-test',{task:'behaviorDecision',expectedRoute:{...offRoute,reasoningEffort:'high'}})).json();assert.equal(wrong.ok,false);assert.equal(requests.length,beforeOff)
+  const off=(await call('POST','model-test',{task:'behaviorDecision',expectedRoute:offRoute})).json();assert.equal(off.ok,true,JSON.stringify(off));assert.equal(off.reasoningEffort,'off');assert.equal(requests.length,beforeOff+1);assert.equal(requests.at(-1).reasoningEffort,'off');assert.deepEqual(requests.at(-1).tools,[])
   assert.equal(existsSync(join(stateDir,'headless-overlay.yml')),false,'宿主启动不再生成遗留执行 overlay');
   const beforeOutage=requests.length;hostAvailable=false;
   const lost=await call('GET','onboarding/status');assert.equal(lost.json().requiredReady,false);assert.equal(lost.json().modelVerificationKind,'host');assert.ok(lost.json().missing.includes('宿主模型服务暂不可用'));

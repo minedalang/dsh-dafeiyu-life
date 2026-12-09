@@ -71,7 +71,7 @@ test('real bounded inbox, cursor, budget, scheduler and DM engine drain partial 
  let clock=stamp,initial=true,receipt=true,failedUid='',cursor,queue,engine,scheduler
  const now=()=>clock,contacts=sessions.slice(0,3).map(s=>({...s})),remote=new Map(contacts.map(s=>[s.uid,[{...msg[0],ts:stamp-1000}]])),sent=[],incoming=[],lists=[],details=[]
  const budget=createBiliReadBudget({dataDir:dir,now,logger:{warn(){}}})
- const config={masterEnabled:true,dmWatch:true,dmActivePollEnabled:false,commentWatchReplies:false,commentAtEnabled:false}
+ const config={masterEnabled:true,dmWatch:true,dmReconciliationMinutes:30,dmActivePollEnabled:false,commentWatchReplies:false,commentAtEnabled:false}
  const setup=()=>{
   cursor=createDmPollCursor({dataDir:dir,now,getPriority:()=> 'friend'});queue=createDmDetailQueue({dataDir:dir,now})
   engine=createDmAutoReply({dataDir:dir,selfUid:'999',now,getConfig:()=>({enabled:true,whitelist:contacts.map(s=>s.uid),whitelistCooldownSeconds:0,p6Enabled:false}),
@@ -106,7 +106,7 @@ test('real bounded inbox, cursor, budget, scheduler and DM engine drain partial 
 test('real push scheduler keeps a recently replied contact responsive before the thirty-minute list floor, without idle owner scans',async()=>await scope(async dir=>{
  let clock=stamp,receipt=true,initial=true;const now=()=>clock,raw=[],sent=[],lists=[],fastReads=[]
  const budget=createBiliReadBudget({dataDir:dir,now,logger:{warn(){}}})
- const cfg={masterEnabled:true,enabled:true,dmWatch:true,dmActivePollEnabled:true,dmActivePollSeconds:60,dmActiveWindowSeconds:180,whitelist:['2000'],whitelistCooldownSeconds:0,p6Enabled:false,commentWatchReplies:false,commentAtEnabled:false}
+ const cfg={masterEnabled:true,enabled:true,dmWatch:true,dmReconciliationMinutes:30,dmActivePollEnabled:true,dmActivePollSeconds:60,dmActiveWindowSeconds:180,whitelist:['2000'],whitelistCooldownSeconds:0,p6Enabled:false,commentWatchReplies:false,commentAtEnabled:false}
  const engine=createDmAutoReply({dataDir:dir,selfUid:'999',now,getConfig:()=>cfg,
    fetchIncoming:async({probeOnly,forceUid,fastUid}={})=>{if(probeOnly){assert.equal(forceUid,'2000');return raw}if(fastUid){assert.equal(fastUid,'2000');budget.acquire('dm-messages');fastReads.push(clock)}else{budget.acquire('dm-list');lists.push(clock)}return raw},
    generateReply:async()=>({action:'reply',messages:['收到']}),send:async req=>{sent.push(req.uid);return {ok:true,receiptId:'fixture-'+sent.length}},logger:{warn(){},error(){}}})
@@ -126,3 +126,15 @@ test('real push scheduler keeps a recently replied contact responsive before the
   clock+=1560001;await scheduler.tick();assert.equal(lists.length,3);assert.equal(sent.length,2);assert.equal(scheduler.status().sentinels.private.pending,false);assert.equal(budget.status().byKind.some(r=>r.kind==='dm-unread'),false)
  }finally{await scheduler.closeAndWait()}
 }))
+
+test('one account generation owns ephemeral list metadata, never private message bodies',async()=>await scope(async dir=>{
+ const queue=createDmDetailQueue({dataDir:dir}),account={tag:'a',generation:1};const snap=queue.setSnapshot(account,4,[{...sessions[0],text:'private',lastMessage:'private'}]);
+ assert.equal(snap.revision,4);assert.doesNotMatch(JSON.stringify(snap),/private/);assert.equal(queue.getSnapshot(account),snap);
+ assert.equal(queue.getSnapshot({...account,generation:2}),null);assert.equal(queue.getSnapshot(account),null);
+}))
+ test('fresh list preserves pending metadata and prioritizes familiar unread without repeating failed jumps',async()=>await scope(async dir=>{
+ const queue=createDmDetailQueue({dataDir:dir,now:()=>stamp}),account={tag:'a',generation:1};let snapshot=queue.setSnapshot(account,1,sessions.slice(0,3));queue.select(snapshot.sessions,1);
+ const fresh={uid:'2100',unread:1,lastTs:stamp+1000};snapshot=queue.setSnapshot(account,2,[fresh]);assert.equal(snapshot.revision,2);assert.deepEqual(snapshot.sessions.map(x=>x.uid),['2100','2000','2001','2002']);
+ const calls=[];const run=()=>collectDmInbox({sessions:snapshot.sessions,ownUid:'999',knownContactUids:['2100'],preferKnown:true,priorityTried:snapshot.priorityTried,maxSessions:1,detailQueue:queue,readConversation:async uid=>{calls.push(uid);if(uid==='2100')throw Error('temporarily down');return msg},now:()=>stamp,logger:{warn(){}}});
+ await run();assert.deepEqual(calls,['2100']);snapshot=queue.setSnapshot(account,3,[fresh]);await run();assert.deepEqual(calls,['2100','2000']);assert.equal(queue.hasPending('2100'),true);assert.equal(queue.hasPending('2001'),true)
+ }))

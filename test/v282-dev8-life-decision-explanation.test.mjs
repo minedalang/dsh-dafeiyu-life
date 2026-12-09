@@ -139,3 +139,11 @@ test('valid Episode stop reason is not an invalid model decision; actual failure
   const x=explain(steps);assert.deepEqual(x.progress,{discussionReads:1,discussionEntries:3,newEvidenceReads:1,memoryQueued:1,continuationError:'invalid-model-output'});assert.notEqual(x.category,'platform-verified');
   assert.equal(explain(steps.filter(x=>x.result!=='verified-discussion-read')).progress.discussionReads,0);
  });
+
+test('resume control is not a concrete action, continuation timeout is technical not an unverified platform write',()=>{
+ const steps=[choice('resume_episode'),{type:'execution-plan',action:'resume_episode',actionRef:A},{type:'model-call',action:'life-continuation'}];
+ assert.equal(explain(steps,'running').category,'decision-in-progress');
+ const finished=[...steps,{type:'blocked',code:'life-continuation-model-unavailable'},{type:'journal',code:'continuation-stopped',reason:'model-unavailable'},{...exec('episode-considered'),actionRef:A},{type:'action-result',result:'episode-considered',actionRef:A}];
+ assert.equal(explain(finished).category,'model-unavailable');assert.equal(explain(finished).actor,'system');
+ assert.equal(explain([...finished,{type:'action-result',result:'uncertain',delivery:'outcome-unknown',actionRef:B}]).category,'result-uncertain');
+})
