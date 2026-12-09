@@ -162,3 +162,13 @@ test('Life continuation video evidence is not subject to Video Agent popularity 
  // Video Agent's configurable selection thresholds remain outside the Life continuation.
  assert.match(code,/judgeVideoHeat\(heatInfo,\{views:cfg\.minVideoViews/)
 })
+
+ test('comment interest uses same public Episode, exact source replay is idempotent and metadata never proves viewing',()=>home(async dir=>{
+  const cred={dedeuserid:ACCOUNT,sessdata:'local-credential'},scope=discussionAccountTag(cred);
+  const life=createLifeOpportunities({stateDir:dir,getCredential:()=>cred,now:()=>T});
+  const observation=verifiedVideoObservation({source:'comment-interest',sourceId:'comment:1234567890abcdef12345678',bvid:BV,title:'公开标题',at:T,accountTag:scope});
+  const first=life.beginVideoObservation(observation,scope);assert.equal(first.created,true);assert.equal(life.beginVideoObservation(observation,scope).created,false);
+  assert.equal(life.beginVideoObservation(observation,'b'.repeat(16)).ok,false);assert.equal(life.hasVerifiedVideoVisual(BV,scope),false);
+  assert.equal(life.continuations().length,1);assert.ok(continuationMenu(life.continuations()[0],{at:T,writeActions:[]}).some(x=>x.action==='inspect_video_discussion'));
+  assert.equal(life.abandonExploration(first.id,scope).ok,true);assert.equal(life.beginVideoObservation(observation,scope).created,false);assert.equal(life.continuations().length,0);
+ }));

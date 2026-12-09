@@ -297,3 +297,10 @@ test('延期探索失败、伪造候选、混用承诺或陌生人视觉目标�
   }finally{batcher.stop()}
  }
 })
+
+ test('verified incoming public comment can volunteer an exact deferred video interest without a reply or todo',async()=>{
+  const id='comment:1234567890abcdef12345678';
+  for(const allowed of [true,false]){let calls=0,writes=0;const batcher=createInteractionBatcher({delayMs:1,requireVoluntaryReads:true,getPersona:()=>'',invoke:async()=>{calls++;return JSON.stringify({items:[{id:'0',action:'skip',todoDisposition:'none',futureReadCommitment:false,...(calls===1?{deferredExploration:{id,goal:'read_link'}}:{})}]})}});
+  try{await batcher.generate({kind:'comment',role:'stranger',trigger:'incoming',uid:UID,text:'公开讨论',verifiedCommentSource:allowed,allowTodoIntake:true,deferredExplorationCandidates:[{id,goals:['read_link']}],onDeferredExploration:p=>{writes++;return {ok:true,...p}}});assert.equal(writes,allowed?1:0)}finally{batcher.stop()}
+  }
+ });

@@ -6,7 +6,7 @@ import {join} from 'node:path'
 import {createLifeEpisodeSessions} from '../lib/life-episode-session.mjs'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
 import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
-import {continuationMenu,parseContinuationDecision,continuationPrompt} from '../lib/life-continuation.mjs'
+import {continuationMenu,parseContinuationDecision,continuationPrompt,continuationTargetDiagnostic,continuationReselectionFeedback} from '../lib/life-continuation.mjs'
 import {createLifeAgentEvents} from '../lib/life-agent-events.mjs'
 import {videoCommentGateCode} from '../lib/video-comment-readiness.mjs'
 import {discussionAccountTag} from '../lib/video-discussion-diagnostics.mjs'
@@ -348,3 +348,11 @@ test('one verified metadata read followed by the recorded local abandon keeps on
  assert.equal(result.continuation.abandoned,true);assert.equal(result.continuation.reason,'fish-chose-to-stop');assert.equal(result.continuation.episodeCompleted,true)
  assert.equal(x.reads,1);assert.equal(x.calls,3);assert.equal(x.life.continuations().length,0)
 }))
+
+test('copied video menu is rejected, then corrected only via existing bounded choice',()=>home(async dir=>{
+ const x=harness(dir,{answers:[life=>({action:'begin_exploration',id:life.explorationCues()[0].id,goal:'想继续了解'}),{action:'inspect_exploration',videos:[{bvid:BV,title:'公开资料'}]},(life,prompt)=>{assert.match(prompt,/unexpected-video-list/);return {action:'inspect_exploration',bvid:BV}},{action:'stop',stopReasonCode:'rest'}]});
+ const r=await x.planner.tick();assert.equal(x.calls,4);assert.equal(x.reads,1);assert.equal(r.continuation.executed,1);
+ const menu=[{action:'inspect_exploration',id:'a'.repeat(24),videos:[{bvid:BV}]}];const raw=JSON.stringify({action:'inspect_exploration',videos:[{bvid:BV}]});
+ assert.equal(parseContinuationDecision(raw,menu).reason,'invalid-model-output');assert.equal(continuationTargetDiagnostic(raw,menu),'unexpected-video-list');assert.match(continuationReselectionFeedback(raw,menu),/单个 bvid/);
+ const write=[{action:'like_video',id:'a'.repeat(24),bvid:BV}];assert.notEqual(continuationTargetDiagnostic(JSON.stringify({action:'like_video',videos:[{bvid:BV}]}),write),'unexpected-video-list');
+}));

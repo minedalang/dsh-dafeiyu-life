@@ -5097,10 +5097,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       ()=>{if(!automaticSession.current()||accountBinding.generation()!==epoch||trustedLifeAccountTag()!==expectedScope)throw sessionIntegrationPaused();return invokeInteractionPromptRaw(promptText,maxChars,{...options,onRoute:route=>{attemptedRoute=route}})})
       // Provider work already started: discard a stale response, without treating it as an unstarted/refundable admission.
       if(!automaticSession.current()||accountBinding.generation()!==epoch||trustedLifeAccountTag()!==expectedScope)throw Error('life-model-result-scope-changed')
-      modelInvocationJournal.record({scene:route==='videoSummary'?'video-summary':route,trigger,expectedScope,durationMs:Date.now()-start,
+      modelInvocationJournal.record({scene:route==='videoSummary'?'video-summary':route,trigger,expectedScope,durationMs:Date.now()-start,purpose:options.decisionPurpose,admitted:Boolean(attemptedRoute),
         provider:attemptedRoute?.provider||'',model:attemptedRoute?.model||'',reasoningEffort:attemptedRoute?attemptedRoute.reasoningEffort??null:undefined})
       return output
-    }catch(error){modelInvocationJournal.record({scene:route==='videoSummary'?'video-summary':route,trigger,expectedScope,durationMs:Date.now()-start,provider:attemptedRoute?.provider||'',model:attemptedRoute?.model||'',reasoningEffort:attemptedRoute?attemptedRoute.reasoningEffort??null:undefined,error});throw error}
+    }catch(error){modelInvocationJournal.record({scene:route==='videoSummary'?'video-summary':route,trigger,expectedScope,durationMs:Date.now()-start,purpose:options.decisionPurpose,admitted:Boolean(attemptedRoute),provider:attemptedRoute?.provider||'',model:attemptedRoute?.model||'',reasoningEffort:attemptedRoute?attemptedRoute.reasoningEffort??null:undefined,error});throw error}
   }
   async function invokeInteractionPromptRaw(promptText, maxChars = 450, { requireMasterEnabled = true, modelRoute = 'interaction', onRoute = ()=>{} } = {}) {
     refreshCfg()
@@ -5235,6 +5235,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
             return {...row,sharedLinkContext:'链接目前不可读取，不能声称看过内容'}
           }
           if(shared.status==='inspected'){
+            // The model selected this read. Reuse verified local metadata; no new platform read or viewing claim.
+            if(turnCurrent()&&cfg.lifeAgentMode==='active'&&shared.resolvedKind==='video')ensureSharedVideoEpisode(shared.id,shared,scope)
             const original=lifeSharedBiliLinks.repostedOriginalForParent(shared.id,scope)
             const videoOffered=currentSharedVideoTarget(input,shared,scope)
             row={...row,sharedLinkContext:boundedJson({verified:true,readOnly:true,source:'earlier-share',kind:shared.resolvedKind,evidenceLevel:shared.evidenceLevel,title:String(shared.title||'').slice(0,100),summary:String(shared.summary||'').slice(0,420),watched:false,metadataOnly:shared.resolvedKind==='video'},950),
@@ -5334,8 +5336,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     onEmotion:({mood,intensity,source})=>{try{return emotionalState.update({mood,intensity,source})}catch(e){log('情绪状态更新失败：'+String(e?.message||e).slice(0,100))}},
     onEmotionContext:({at,source,incoming,generated,observation})=>{try{emotionalState.attachContext({at,source,incoming,generated})}catch(e){log('情绪来源片段记录失败：'+String(e?.message||e).slice(0,100))}
       if(observation&&!accountBinding.status().blocked)try{lifeMemory?.recordEpisodeEmotion(observation)}catch(e){log('经历情绪证据保存失败：'+String(e?.message||e).slice(0,100))}},
-    invoke:prompt=>invokeInteractionPrompt(prompt,24000),
-    reviewPrivacy:prompt=>invokeInteractionPrompt(prompt,2600,{modelRoute:'interaction'}),
+    invoke:prompt=>invokeInteractionPrompt(prompt,24000,{decisionPurpose:'social-decision'}),
+    reviewPrivacy:prompt=>invokeInteractionPrompt(prompt,2600,{modelRoute:'interaction',decisionPurpose:'expression-review'}),
     getPersona:(batch,options)=>buildInteractionPersona(batch,options),
     logger:{warn:m=>log('互动 AI：'+m)},
   })
@@ -5927,10 +5929,13 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // notification replies. This cache never authorizes a send or an extra read.
   const trustedCommentVideoContext=new Map()
   const trustedCommentEvidenceKey=(scope,bvid,rpid,uid)=>[scope,bvid,String(rpid),String(uid)].join(':')
+  const commentExplorationSource=(bvid,sourceId)=>'comment:'+createHash('sha256').update(String(bvid)+':'+String(sourceId)).digest('hex').slice(0,24)
   const registerConfirmedVideoCommentObservation=async({bvid,title,receiptId,sourceId,accountUid})=>{
     const scope=trustedLifeAccountTag()
     if(!scope||accountBinding.status().blocked||String(accountBinding.status().activeUid||'')!==String(accountUid)||
       !/^BV[0-9A-Za-z]{10}$/.test(String(bvid||''))||!/^[1-9]\d{0,19}$/.test(String(receiptId||'')))return
+    const voluntarySource=createHash('sha256').update('verified-video:'+scope+':comment-interest:'+commentExplorationSource(bvid,sourceId)).digest('hex').slice(0,24)
+    if(lifeOpportunities.intentions({includeClosed:true,limit:20}).some(x=>x.source==='comment-interest'&&x.sourceId===voluntarySource))return
     const observation=verifiedVideoObservation({source:'comment-reply-receipt',
       sourceId:'reply:'+receiptId+':'+sourceId,bvid,title,accountTag:scope})
     if(observation.ok!==true)return
@@ -6347,8 +6352,27 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const commentEpisodeContext=lifeSubagentHandoff({agent:'comment',episodes:universalLifeEpisodes,
         sourceRef:'comment-thread:'+String(req.bvid||'')+':'+String(req.uid||''),
         linkedPublicBvid:String(req.bvid||'')});
+      const verifiedCommentSource=/^BV[0-9A-Za-z]{10}$/.test(String(req.bvid||''))&&/^[1-9]\d{0,18}$/.test(String(req.uid||''))&&/^[1-9]\d{0,19}$/.test(String(req.rpid||''))
+      const commentInterestId=commentExplorationSource(req.bvid,req.messageId)
+      const commentInterestCurrent=()=>{
+        refreshCfg()
+        return req.trigger==='incoming'&&Boolean(req.messageId)&&!req.dynamicId&&req.forceReply!==true&&req.todoIntake!==false&&!req.privacyGuard&&!outboundTestScope(req)&&
+          req.verifiedVideo?.bvid===req.bvid&&Boolean(String(req.verifiedVideo?.title||'').trim())&&automaticSession.current()&&
+          owner.scope===trustedLifeAccountTag()&&interactionRepliesAllowed(cfg)&&
+          socialDecisionOwnership.route({channel:'comment',requester:owner.owner,expectedScope:owner.scope,expectedGeneration:owner.generation}).ok&&
+          authorizeRegisteredCommentReads({row:{...req,verifiedCommentSource},readKinds:['hot_comments'],accountTag:owner.scope,
+            accountUid:String(accountBinding.status().activeUid||''),enabled:cfg.masterEnabled===true&&cfg.lifeAgentMode==='active'&&!accountBinding.status().blocked}).ok
+      }
       const generated=await interactionBatcher.generate({...visualReq,lifeCommentMessages:true,lifeEpisodeContext:commentEpisodeContext,emotionAccountTag,
-        verifiedCommentSource:/^BV[0-9A-Za-z]{10}$/.test(String(req.bvid||''))&&/^[1-9]\d{0,18}$/.test(String(req.uid||''))&&/^[1-9]\d{0,19}$/.test(String(req.rpid||'')),
+        verifiedCommentSource,
+        ...(commentInterestCurrent()?{deferredExplorationCandidates:[{id:commentInterestId,kind:'video',title:req.verifiedVideo.title,goals:['read_link']}],
+          onDeferredExploration:({id,goal})=>{
+            if(id!==commentInterestId||goal!=='read_link'||!commentInterestCurrent())return {ok:false,reason:'source-not-current'}
+            const observation=verifiedVideoObservation({source:'comment-interest',sourceId:id,bvid:req.bvid,title:req.verifiedVideo.title,accountTag:owner.scope})
+            const receipt=lifeOpportunities.beginVideoObservation(observation,owner.scope)
+            if(receipt?.ok===true&&receipt.created===true)try{lifeAgentEvents?.offer({kind:'exploration-ready',platform:'life',sourceKey:receipt.id+':comment-interest'})}catch{}
+            return receipt?.ok===true?{ok:true,id,goal}:{ok:false,reason:'exploration-not-persisted'}
+          }}:{}),
         identityContext:'',incomingRpid:req.rpid,
       p6MaxBubbles:1, // public comment/@ always one message
       allowTodoIntake:req.forceReply!==true&&req.todoIntake!==false,
@@ -7667,12 +7691,17 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     }
     return {ok:false,code:'unsupported-bilibili-link'}
   }
+  const ensureSharedVideoEpisode=(id,proof,scope)=>{
+    const row=lifeSharedBiliLinks.get(id,scope)
+    if(scope!==trustedLifeAccountTag()||accountBinding.status().blocked||row?.status!=='inspected'||row.resolvedKind!=='video'||
+      row.bvid!==proof.bvid||!sharedLinkPermissionCurrent(row,scope))return null
+    return lifeOpportunities.beginSharedVideoExploration(id,{ok:true,bvid:row.bvid,title:row.title,sourceId:id,accountTag:scope,at:Date.now()},scope)
+  }
   const recordSharedBiliLinkRead=(id,proof,expectedScope)=>{
     const receipt=lifeSharedBiliLinks.recordRead(id,proof,expectedScope)
     if(receipt?.ok!==true)return receipt
     if(proof.kind==='video'){
-      const episode=lifeOpportunities.beginSharedVideoExploration(id,{ok:true,bvid:proof.bvid,title:proof.title,
-        sourceId:id,accountTag:expectedScope,at:Date.now()},expectedScope)
+      const episode=ensureSharedVideoEpisode(id,proof,expectedScope)
       return {...receipt,lifeIntentionId:episode?.ok===true?episode.id:''}
     }
     return receipt
@@ -12050,7 +12079,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       // Only bounded metadata for the current verified account; never prompt,
       // reply, token secret, UID or raw provider error response.
       return sendJson(res,200,{ok:true,coverage:'host-model-only',tokens:'not-reported',
-        videoHeadlessCallsNotCovered:false,entries:modelInvocationJournal.recent(40)})
+        videoHeadlessCallsNotCovered:false,daily:modelInvocationJournal.dailySummary(),entries:modelInvocationJournal.recent(40)})
     }
     if (req.method === 'GET' && path === '/api/bili-duty/model-usage') {
       return sendJson(res,200,{ok:true,...readModelTaskUsage(stateDir)})

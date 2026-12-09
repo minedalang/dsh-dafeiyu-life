@@ -69,9 +69,9 @@ test('management UI and host API show only account-scoped host call coverage',()
   const js=readFileSync(new URL('lib/management-console.js',root),'utf8')
   const html=readFileSync(new URL('lib/management-console.html',root),'utf8')
   assert.match(index,/path === '\/api\/bili-duty\/model-invocations'/)
-  assert.match(index,/videoHeadlessCallsNotCovered:true/)
+  assert.match(index,/videoHeadlessCallsNotCovered:false/)
   assert.match(js,/request\('\/model-invocations',undefined, \{pageScope\}\)/)
-  assert.match(js,/视频 Headless 内部模型次数不包含/)
+  assert.match(js,/此列表仅覆盖留存的宿主模型调用记录/)
   assert.match(html,/id="models-invocation-recent"/)
 })
 
@@ -80,3 +80,13 @@ test('request validation failure retains known route and safe failure kind',t=>{
  journal.record({scene:'interaction',provider:'deepseek-official',model:'deepseek-flash',error:Error('does not support reasoning effort "medium" secret-token')});
  const row=journal.recent()[0];assert.equal(row.errorKind,'invalid-request');assert.equal(row.provider,'deepseek-official');assert.equal(row.model,'deepseek-flash');assert.doesNotMatch(JSON.stringify(row),/secret-token/);
 });
+
+ test('daily summary uses retained current account rows, not the recent view or reservations',t=>{
+  const {journal,setAccount}=create(t);const at=Date.parse('2026-11-10T08:00:00Z');
+  for(let i=0;i<105;i++)assert.equal(journal.record({scene:'interaction',trigger:'incoming-dm',purpose:'social-decision',admitted:true,at}),true);
+  journal.record({scene:'behaviorDecision',admitted:false,error:Error('timeout'),at});
+  journal.record({scene:'video-summary',at});journal.record({scene:'interaction',trigger:'incoming-comment',purpose:'expression-review',at});
+  journal.record({scene:'interaction',at:at-86400000});
+  const d=journal.dailySummary();assert.equal(d.total,108);assert.equal(d.dm,105);assert.equal(d.socialDecision,105);assert.equal(d.comment,1);assert.equal(d.expressionReview,1);assert.equal(d.behaviorDecision,1);assert.equal(d.notAdmitted,1);assert.equal(d.professional,1);assert.equal(d.failed,1);
+  setAccount('b'.repeat(16));assert.equal(journal.dailySummary().total,0);
+ });
