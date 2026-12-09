@@ -270,7 +270,7 @@ test('saved profile automatically starts without legacy preference; transport lo
 })
 
 test('production technical failures use normal HTTP fallback, but verified platform refusal and auth mismatch remain blocked',async t=>{
- for(const [reason,blocked] of [['identity-response-invalid',false],['identity-response-unavailable',false],['page-left-official-origin',false],['platform-refused',true],['account-mismatch',true],['login-required',false]]){
+ for(const [reason,blocked] of [['identity-response-invalid',false],['identity-response-unavailable',false],['page-left-official-origin',false],['browser-resource-control-failed',false],['browser-read-admission-failed',false],['browser-read-budget-unavailable',true],['platform-refused',true],['account-mismatch',true],['login-required',false]]){
   const f=persistentReceive(t);const m=f.make({automaticLoginReceive:true,receiveIntentFile:null});m.maintain();await tick();f.run[0].onReceiveState(readyReceive());f.run[0].onReceiveState({identity:'unverified',connection:'not-observed',stopReason:reason,reloginRequired:reason==='login-required'});assert.equal(m.schedulerSource()(receiveScope).dm.mode,blocked?'blocked':'http');f.run[0].exit(reason);await tick();assert.equal(Boolean(m.schedulerSource()),blocked);m.maintain();await tick();assert.equal(f.run.length,1);await m.shutdown()
  }
 })
@@ -464,4 +464,52 @@ test('saved profile during temporary startup cooldown owns recovery until accoun
  assert.equal(m.transportStatus(receiveScope).recoveryPending,true);assert.equal(m.status().recoveryPending,true);m.maintain();await tick();assert.equal(f.run.length,0)
  blocked=false;f.allow(true);m.maintain();await tick();assert.equal(f.run.length,1);const old=m.schedulerSource();assert.equal(old(receiveScope).dm.mode,'blocked')
  f.setAccount({activeUid:'456',generation:2});m.reconcile();await tick();assert.equal(old(receiveScope),null);assert.equal(m.transportStatus({...receiveScope,generation:2}).dm,'http');assert.equal(m.status().recoveryPending,false)
+})
+
+// Real manager lifecycle with a deterministic clock and simulated browser exit.
+const retryHour=60*60_000
+const retryStart=1800000000000
+
+test('production CDP timeout wakes once on a fresh same-account HTTP counter, then retries hourly on technical failure',async t=>{
+ const f=persistentReceive(t);let at=retryStart;const m=f.make({automaticLoginReceive:true,now:()=>at});m.maintain();await tick()
+ f.run[0].exit('browser-command-timeout');await tick();assert.equal(m.diagnostics().retryState,'waiting-http-evidence');assert.equal(m.diagnostics().retryAt,at+retryHour);assert.equal(m.transportStatus(receiveScope).dm,'http')
+ assert.equal(m.noteHttpSuccess(receiveScope,at-1),false);assert.equal(m.noteHttpSuccess({...receiveScope,generation:2},at),false);assert.equal(m.noteHttpSuccess({...receiveScope,tag:'ffffffffffffffff'},at),false)
+ at+=60000;assert.equal(m.noteHttpSuccess(receiveScope,at),true);m.status();await tick();assert.equal(f.run.length,1,'no launch from receipt or status')
+ m.maintain();m.maintain();await tick();assert.equal(f.run.length,2);assert.equal(m.transportStatus(receiveScope).recoveryPending,true)
+ f.run[1].exit('browser-command-timeout');await tick();assert.equal(m.transportStatus(receiveScope).dm,'http');assert.equal(m.diagnostics().retryState,'hourly-wait');assert.equal(m.noteHttpSuccess(receiveScope,at),false)
+ at+=retryHour-1;m.maintain();await tick();assert.equal(f.run.length,2)
+ at++;m.maintain();m.maintain();await tick();assert.equal(f.run.length,3);assert.equal(m.transportStatus(receiveScope).dm,'http')
+ f.run[2].onReceiveState(readyReceive());assert.equal(m.diagnostics().retryAt,undefined);assert.equal(m.transportStatus(receiveScope).dm,'push');at+=2*retryHour;m.maintain();await tick();assert.equal(f.run.length,3)
+})
+
+test('network failure and subsequent fresh counter re-arm recovery after an earlier technical failure without extending hourly deadline',async t=>{
+ const f=persistentReceive(t);let at=retryStart;const m=f.make({automaticLoginReceive:true,now:()=>at});m.maintain();await tick();f.run[0].exit('browser-start-failed');await tick()
+ const deadline=at+retryHour;at+=60000;assert.equal(m.noteHttpNetworkFailure(receiveScope,at),true);at+=60000;assert.equal(m.noteHttpNetworkFailure(receiveScope,at),true);assert.equal(m.diagnostics().retryAt,deadline)
+ assert.equal(m.noteHttpSuccess(receiveScope,at-1),false);assert.equal(m.noteHttpSuccess(receiveScope,at),true);m.maintain();await tick();assert.equal(f.run.length,2)
+ f.run[1].emit({kind:'managed-receive-started'});at+=30000;m.maintain();await tick();assert.equal(f.run[1].signal.aborted,true);assert.equal(m.transportStatus(receiveScope).dm,'http');assert.equal(m.diagnostics().retryState,'hourly-wait');assert.equal(m.status().reason,'receive-retry-unverified');assert.equal(m.diagnostics().retryAt,at+retryHour)
+})
+
+test('live socket loss gives official reconnect priority; host replaces only a stalled job after actual exit',async t=>{
+ const f=persistentReceive(t);let at=retryStart;const m=f.make({automaticLoginReceive:true,now:()=>at});m.maintain();await tick();const first=f.run[0];first.onReceiveState(readyReceive())
+ first.onReceiveState({identity:'verified',connection:'not-observed',generation:1});assert.equal(m.diagnostics().retryState,'waiting-http-evidence');at++;assert.equal(m.noteHttpSuccess(receiveScope,at),true)
+ first.onReceiveState(readyReceive());m.maintain();await tick();assert.equal(f.run.length,1);assert.equal(m.diagnostics().retryAt,undefined)
+ first.onReceiveState({identity:'verified',connection:'not-observed',generation:1});at++;assert.equal(m.noteHttpSuccess(receiveScope,at),true);f.delay(true);m.maintain();await tick();assert.equal(first.signal.aborted,true);m.maintain();await tick();assert.equal(f.run.length,1)
+ first.exit('operator-stop',0);await tick();f.delay(false);m.maintain();await tick();assert.equal(f.run.length,2);assert.equal(m.transportStatus(receiveScope).recoveryPending,true)
+})
+
+test('hourly retry never overrides durable refusal, login invalidation, owner stop, or current account/read gates',async t=>{
+ for(const reason of ['platform-refused','account-mismatch','login-required']){
+  const f=persistentReceive(t);let at=retryStart;const m=f.make({automaticLoginReceive:true,now:()=>at});m.maintain();await tick();f.run[0].onReceiveState({identity:'unverified',connection:'not-observed',stopReason:reason,reloginRequired:reason==='login-required'});f.run[0].exit(reason);await tick();at+=2*retryHour;assert.equal(m.noteHttpSuccess(receiveScope,at),false);assert.equal(m.noteHttpNetworkFailure(receiveScope,at),false);m.maintain();await tick();assert.equal(f.run.length,1);assert.equal(m.diagnostics().retryAt,undefined);if(reason==='platform-refused')assert.equal(m.transportStatus(receiveScope).dm,'blocked')
+ }
+ const f=persistentReceive(t);let at=retryStart;const m=f.make({automaticLoginReceive:true,now:()=>at});m.maintain();await tick();f.run[0].exit('browser-command-timeout');await tick();at+=retryHour;f.allow(false);m.maintain();await tick();assert.equal(f.run.length,1);f.allow(true);m.maintain();await tick();assert.equal(f.run.length,2);f.run[1].exit('browser-command-timeout');await tick();await m.stop();at+=2*retryHour;m.maintain();await tick();assert.equal(f.run.length,2)
+})
+
+test('successful network-priority retry releases only after fresh connection proof and normal handoff',async t=>{
+ const f=persistentReceive(t);let at=retryStart;const m=f.make({automaticLoginReceive:true,now:()=>at});m.maintain();await tick();f.run[0].exit('browser-command-timeout');await tick();at++;assert.equal(m.noteHttpSuccess(receiveScope,at),true);m.maintain();await tick();assert.equal(f.run.length,2)
+ const replacement=f.run[1];replacement.emit({kind:'managed-receive-started'});assert.equal(m.transportStatus(receiveScope).dm,'blocked');replacement.onReceiveState({identity:'verified',connection:'handshake-confirmed',generation:1,verifiedAt:at,officialObserverAttached:true,receivedFrames:0});assert.equal(m.transportStatus(receiveScope).dm,'blocked')
+ replacement.onReceiveState({...readyReceive(),verifiedAt:at,receivedFrames:1,lastReceivedAt:at,officialObserverAttached:true});assert.equal(m.transportStatus(receiveScope).dm,'push');assert.equal(m.transportStatus(receiveScope).social,'push');assert.equal(m.diagnostics().retryAt,undefined);at+=retryHour;m.maintain();await tick();assert.equal(f.run.length,2)
+})
+
+test('scheduled fallback retry cannot follow another account or stale receipt',async t=>{
+ const f=persistentReceive(t);let at=retryStart;const m=f.make({automaticLoginReceive:true,now:()=>at});m.maintain();await tick();f.run[0].exit('browser-command-timeout');await tick();f.setAccount({activeUid:'456',generation:2});at+=retryHour;assert.equal(m.noteHttpSuccess(receiveScope,at),false);assert.equal(m.diagnostics().retryAt,undefined);m.maintain();await tick();assert.equal(f.run.length,1)
 })

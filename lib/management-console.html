@@ -2980,7 +2980,7 @@ dialog[open]::backdrop{opacity:1}
         <div class="backup-restore-grid" id="backup-restore-modes">
           <section class="backup-restore-mode" id="backup-business-mode"><h4>业务资料恢复</h4><p class="muted">恢复可选业务配置及受支持资料，保留当前人生记忆。历史业务整体接入尚不支持。</p><button id="backup-restore" class="primary" type="button" data-readiness-disabled="true" disabled>预览业务差异</button></section>
           <section class="backup-restore-mode"><h4>记忆增量补缺</h4><p class="muted">保留现有人生，核验意外缺失的公开经历和深层附件，不复活已遗忘记录。</p><button id="backup-memory-repair" type="button" data-readiness-disabled="true" disabled>预览可补回记忆</button></section>
-          <section class="backup-restore-mode"><h4>人生记忆回退</h4><p class="muted">核验同角色与完整记忆范围后停机回退；保留当前业务配置、本机登录和原件。</p><button id="backup-memory-rollback" type="button" data-readiness-disabled="true" disabled>核验与预览回退</button></section>
+          <section class="backup-restore-mode"><h4>人生记忆回退</h4><p class="muted" id="backup-rollback-scope-note">核验同角色与完整记忆范围后停机回退；保留当前业务配置、本机登录和原件。</p><button id="backup-memory-rollback" type="button" data-readiness-disabled="true" disabled>核验与预览回退</button></section>
           <section class="backup-restore-mode is-danger"><h4>灾难恢复（覆盖式）</h4><p class="muted">恢复备份范围内的角色及业务资料，允许不同角色覆盖。可在弹窗补充另一类备份；须停机，保留原件。</p><button id="backup-disaster-selected" class="backup-danger-action" type="button" data-readiness-disabled="true" disabled>开始灾难恢复</button></section>
         </div>
         <p id="backup-restore-progress" class="backup-status backup-result" role="status" aria-live="polite"></p>
@@ -3528,7 +3528,7 @@ dialog[open]::backdrop{opacity:1}
 </section>
 <section id="panel-polling" hidden>
 <div class="toolbar"><h2 style="margin:0">消息感知与请求保护</h2><button id="polling-refresh">刷新消息感知状态</button></div>
-<p class="muted">目标是优先使用实时消息接收，收到变化后按需读取详情。目前生产实时接收尚未启用。关闭互动回复会停止自动消息调度，不影响主人明确要求的读取与自主探索。</p>
+<p class="muted">优先使用实时消息接收，收到变化后按需读取详情。断线优先恢复实时接收；技术故障时按原保护使用 HTTP 备用，每小时尝试恢复。关闭互动回复不会停止已授权的通知接收，暂停自动回复并保留待核对义务，不影响主人明确要求的读取与自主探索。</p>
 <div class="settings-section polling-receive-card" aria-labelledby="polling-receive-heading">
 <span class="page-eyebrow">BILIBILI · MESSAGE RECEIVE</span><h3 id="polling-receive-heading">消息接收方式</h3>
 <p id="polling-receive-summary" class="muted" role="status">正在读取本机调度状态…</p>

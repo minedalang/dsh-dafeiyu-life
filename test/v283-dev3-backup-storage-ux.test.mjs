@@ -221,7 +221,7 @@ test('restore and file-selection UI exposes pending cancel, shared styling and s
  assert.match(html,/input\[type="file"\]::file-selector-button/);assert.match(html,/class="model-import-row"><input id="embedding-import-file"/);assert.doesNotMatch(html,/魔搭下载/)
  assert.match(html,/#disaster-restore-dialog\{width:min\(760px/);assert.match(html,/#disaster-source-form>label:not\(\.disaster-confirm-row\)/);assert.match(html,/class="disaster-confirm-row"/)
  assert.match(source('lib/management-console.js'),/job\.canCancel===true/);assert.match(source('lib/management-console.js'),/后悔 · 停止恢复/)
- assert.match(html,/后悔 · 取消预约/);assert.match(html,/id="restore-reservation-banner"/);assert.match(ui,/const payload=\{\.\.\.disasterBasePayload\(source\),scope:'memory'\}/);assert.match(ui,/request\('\/disaster-restore\/schedule',\{\.\.\.payload,revision:preview.revision,confirmed:true\}\)/);assert.match(ui,/master.disabled=state.disasterPending===true/)
+ assert.match(html,/后悔 · 取消预约/);assert.match(html,/id="restore-reservation-banner"/);assert.match(ui,/const payload=\{\.\.\.disasterBasePayload\(source\),scope:'memory'\}/);assert.match(ui,/request\('\/disaster-restore\/schedule',\{\.\.\.payload,revision:preview.revision,confirmed:true,clearMissingLongTerm:preview.clearMissingLongTerm===true\}\)/);assert.match(ui,/master.disabled=state.disasterPending===true/)
  assert.match(host,/portableDisasterNeedsMaintenance\(bootRoot\).*registerMigrationMaintenance/);assert.match(source('lib/migration-wait.js'),/row.kind==='restore'/);assert.match(source('client.js'),/disabled: st\?\.disasterPending===true/)
 })
 
@@ -619,6 +619,26 @@ test('完整业务包可直接预约同角色记忆回退，但不能覆盖其�
  }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 })
 
+
+test('历史业务包缺少长期层时仅经明确确认置空，停机事务保留原长期记忆',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path');const {createBackup,validateBackup}=await import('../lib/data-backup.mjs');const {portableDisasterPreview,queuePortableDisaster,runPortableDisasterJob}=await import('../lib/portable-disaster-queue.mjs');const {restorePortableMemoryRollback}=await import('../lib/cold-state-snapshot.mjs')
+ const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-legacy-memory-')),root=join(tmp,'live'),id='11111111-1111-4111-8111-111111111111',name='long-term-memory/dafeiyu.json',legacy='long-term-memory/old-session.json'
+ const put=(n,v)=>{const p=join(root,n);fs.mkdirSync(join(p,'..'),{recursive:true});fs.writeFileSync(p,JSON.stringify(v))}
+ const ep=text=>({version:1,episodes:[{id:'ep-demo',kind:'watch',stage:'clear',text,at:1772450000000}],archiveKeys:[],updatedAt:1772450001000})
+ try{
+  put('character-identity.json',{version:1,id,createdAt:1000});put('life-memory/episodic.json',ep('备份'))
+  const backup=createBackup({root,config:{}});delete backup.files[name];delete backup.manifest.files[name];const sealed=JSON.stringify(backup);assert.equal(validateBackup(backup).memoryCore.longTerm,false)
+  put('life-memory/episodic.json',ep('当前'));put('config.json',{masterEnabled:true,personaPrompt:'当前配置'});const current={version:3,scope:'dafeiyu-identity',memories:[{id:'later',text:'新记忆'}],traces:[],deleted:[]};put(name,current);put(legacy,{version:2,memories:[{id:'legacy',text:'旧会话记忆'}],traces:[],deleted:[]})
+  const preview=portableDisasterPreview(root,backup,null,'memory');assert.equal(preview.clearMissingLongTerm,true);assert.equal(JSON.stringify(backup),sealed)
+  const args={root,business:backup,scope:'memory',revision:preview.revision,confirmed:true,workerScript:'fake',parentPid:91231,spawnImpl:()=>({pid:process.pid,unref(){}})}
+  assert.throws(()=>queuePortableDisaster(args),/明确确认清空/);assert.deepEqual(JSON.parse(fs.readFileSync(join(root,name))),current)
+  const snapshot=join(tmp,'source.json');fs.writeFileSync(snapshot,sealed);assert.throws(()=>restorePortableMemoryRollback({root,snapshot,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})}),/请先确认/)
+  put('life-memory/private-insights.json',{version:1,insights:[{id:'private'}]});assert.throws(()=>portableDisasterPreview(root,backup,null,'memory'),/私密记忆/);fs.rmSync(join(root,'life-memory/private-insights.json'))
+  const corrupt=structuredClone(backup);corrupt.files['life-memory/episodic.json']='{}';assert.throws(()=>portableDisasterPreview(root,corrupt,null,'memory'))
+  const queued=queuePortableDisaster({...args,clearMissingLongTerm:true});const result=await runPortableDisasterJob({root,jobId:queued.id,isAlive:()=>false,inspectProcesses:()=>({ok:true})});assert.equal(result.ok,true,JSON.stringify(result));assert.equal(JSON.stringify(backup),sealed);assert.equal(fs.readFileSync(snapshot,'utf8'),sealed)
+  assert.equal(JSON.parse(fs.readFileSync(join(root,'life-memory/episodic.json'))).episodes[0].text,'备份');assert.deepEqual(JSON.parse(fs.readFileSync(join(root,name))).memories,[]);assert.equal(fs.existsSync(join(root,legacy)),false);assert.deepEqual(JSON.parse(fs.readFileSync(join(result.safeguardPaths[0],name))),current);assert.equal(fs.existsSync(join(result.safeguardPaths[0],legacy)),true);assert.equal(JSON.parse(fs.readFileSync(join(root,'config.json'))).masterEnabled,false);assert.equal(JSON.parse(fs.readFileSync(join(root,'config.json'))).personaPrompt,'当前配置')
+ }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+})
 
 test('portable stage reuse requires exact current original and verified stage; altered stage is not activated',async()=>{
  const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path');const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs');const {restorePortableDisaster}=await import('../lib/cold-state-snapshot.mjs')

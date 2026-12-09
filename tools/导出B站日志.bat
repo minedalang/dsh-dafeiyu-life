@@ -1083,6 +1083,10 @@ if status_url or snapshot_file:
                                        ('BaselineWait',('waiting-observer','waiting-official-hint','waiting-http-baseline'))):
                     k=lane+suffix
                     if k in receive and (receive[k] is None or receive[k] in allowed):safe_receive[k]=receive[k]
+            # Retry timing/state is an observation of the same receiver job.
+            if number(receive.get('retryAt')) is not None:safe_receive['retryAt']=number(receive['retryAt'])
+            if receive.get('retryState') in ('connecting','waiting-http-evidence','ready','hourly-wait'):safe_receive['retryState']=receive['retryState']
+            if receive.get('retryTrigger') in ('hourly','verified-http'):safe_receive['retryTrigger']=receive['retryTrigger']
             protection=receive.get('readProtection')
             if isinstance(protection,dict):
                 safe_receive['readProtection']=pick(protection,['blocked','retryAt','dmIntervalMinutes'])

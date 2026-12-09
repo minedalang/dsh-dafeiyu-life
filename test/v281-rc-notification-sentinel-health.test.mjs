@@ -119,3 +119,10 @@ test('paused replies, current push and historical notification failures are sepa
  const waiting=systemHealthSnapshot({now,scheduler:{...scheduler,notificationTransport:{dm:'blocked',social:'blocked',recoveryPending:true}},browserReceive:{profileSaved:true,autoReceivePending:true,diagnostics:{phase:'http',connection:'not-observed'}}});assert.equal(waiting.channels.find(x=>x.id==='dm').statusLabel,'等待实时恢复');assert.ok(waiting.issues.some(x=>x.id==='receive'))
  const stopped=systemHealthSnapshot({now,browserReceive:{profileSaved:true,phase:'saved-unverified',diagnostics:{phase:'http',connection:'not-observed'}}});assert.ok(!stopped.issues.some(x=>x.id==='receive'))
 })
+
+test('HTTP fallback health distinguishes hourly retry, fresh connectivity evidence and protected refusal',()=>{
+ const d={identity:'unverified',connection:'not-observed',phase:'http',reason:'browser-command-timeout',retryState:'waiting-http-evidence',retryAt:1800003600000};const browser={phase:'error',profileSaved:true,diagnostics:d};const get=browserReceive=>systemHealthSnapshot({browserReceive,now:1800000000000}).channels.find(x=>x.id==='websocket-receive');
+ const waiting=get(browser);assert.match(waiting.statusLabel,/待恢复/);assert.match(waiting.detail,/等待网络可用证据/);assert.match(waiting.detail,/下次检查/);assert.equal(waiting.productionReady,false);
+ const hourly=get({...browser,diagnostics:{...d,retryState:'hourly-wait'}});assert.match(hourly.detail,/每小时实时恢复/);
+ const blocked=get({...browser,phase:'refused',diagnostics:{...d,phase:'blocked'}});assert.doesNotMatch(blocked.detail,/下次检查/);assert.match(blocked.detail,/不通过 HTTP 绕过/);
+})
