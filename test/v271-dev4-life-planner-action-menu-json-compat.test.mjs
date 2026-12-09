@@ -431,3 +431,17 @@ test('dev118 every registered scene route preserves return shape, rejects absent
   assert.equal((await executeRegisteredLifeWrite({scene:'episode',action,isCurrent:()=>live,write:()=>{throw Error('stale write ran')}})).attempted,false)
  }
 })
+
+for(const scenario of ['unique','ambiguous','mismatch','budget','still-invalid','skip'])test('dev14 model target binding and one correction '+scenario,()=>inDir(async dir=>{
+ const id='0123456789abcdef01234567',other='1123456789abcdef01234567',bvid='BV1abcde1234',prompts=[];let reads=0,pauses=0
+ const row={id,source:'inspected-opportunity',status:'inspected',selectedBvid:bvid,selectedTitle:'公开作品',metadataAt:NOW-1000,expiresAt:NOW+60000,nextAt:NOW-1000,episodeSteps:1,episodeMaxSteps:5,visitedBvids:[bvid]}
+ const rows=scenario==='unique'?[row]:[row,{...row,id:other,selectedBvid:'BV1abcde5678',visitedBvids:['BV1abcde5678']}]
+ const planner=createAutonomousPlanner({dataDir:dir,getConfig:()=>({...config(),visionEnabled:true,...(scenario==='budget'?{autonomousPlannerDailyLimit:1}:{})}),getTodos:()=>[],now:()=>NOW,getLifeAccountTag:()=>TAG,getLifeIntentions:()=>rows,
+ pauseLifeExploration:()=>{pauses++;return {ok:true}},canLifeObserveVideo:()=>true,executeLifeVideoObservation:async()=>{reads++;return {ok:false}},
+ invokeModel:async p=>{prompts.push(p);if(prompts.length===1)return JSON.stringify(scenario==='skip'?{action:'skip'}:{action:'resume_episode',...(scenario==='mismatch'?{id:'invented'}:{})});if(p.includes('上一份探索选择尚未执行'))return JSON.stringify(scenario==='still-invalid'?{action:'resume_episode'}:{action:'resume_episode',id});return JSON.stringify({action:'stop',stopReasonCode:'later'})},
+ executeRead:async()=>{reads++;return {ok:false}},updateTodo:async()=>({ok:false}),reflect:async()=>({ok:false})})
+ const out=await planner.tick({force:true});assert.equal(reads,0)
+ if(scenario==='skip'){assert.equal(out.result,'voluntary-rest');assert.equal(prompts.length,1);assert.equal(pauses,0)}
+ else if(['budget','still-invalid'].includes(scenario)){assert.equal(out.result,'invalid-decision');assert.equal(prompts.length,scenario==='budget'?1:2);assert.equal(pauses,0)}
+ else{assert.equal(out.action,'resume_episode');assert.equal(out.continuation.reason,'fish-chose-later');assert.equal(prompts.length,scenario==='unique'?2:3);assert.equal(pauses,1)}
+}))

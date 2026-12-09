@@ -260,6 +260,8 @@ import { effectiveModelSelection, withDefaultModelEffort, configuredTaskModelRou
 import { createHeadlessModelSync } from './lib/headless-model-sync.mjs'
 import { resolveVisionModelRoute, defaultVisionMode, applyVisionModeDefault } from './lib/vision-model-route.mjs'
 import { createFirstStart } from './lib/first-start.mjs'
+import {taskModelEffortSource} from './lib/model-routing.mjs'
+import {createModelRawDebug} from './lib/model-raw-debug.mjs'
 import { hostLlmService, hostAttachmentStore, resolveHostModelRoute, runHostModelText, createPauseableHostModelWork } from './lib/host-model-call.mjs'
 import { HEADLESS_DENY_TOOLS, writeSecureHeadlessOverlay, validateHeadlessOverlayFile, assertSafeHeadlessLaunch } from './lib/headless-security.mjs'
 import {createDshVisionReview,probeHostVisionImage} from './lib/dsh-vision-review.mjs'
@@ -4556,7 +4558,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         invoke:request=>lifeResourceScheduler.run({lane:'continuation',resources:{model:1},waitMs:12_000},()=>{
           if(!current())throw new VideoReadFailure('vision-scope-changed','宿主视觉范围已失效')
           recordModelTask(stateDir,'vision')
-          return pauseableHostModels.run(signal=>runHostModelText({...request,signal:AbortSignal.any([signal,request.signal])}))
+          return pauseableHostModels.run(signal=>runHostModelText({...request,debugObserver:rawModelDebug.observer({scene:'vision',accountScope:account}),signal:AbortSignal.any([signal,request.signal])}))
         })}),'宿主视频视觉调用')
     }
     assertLegacyHeadlessAvailable()
@@ -6044,11 +6046,13 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // does not offer ctx.llm; it is never used to evade an unavailable adapter.
   const hostModel = () => {const llm=hostLlmService(ctx);firstStart.observeHost(Boolean(llm));return llm}
   const hostSelection = () => ctx.get('agentDefaultModel')?.currentSelection?.() ?? null
-  const hostText = (llm, prompt, custom, maxChars, timeoutMs, {cancelOnPause=false,standalone=false,resolvedRoute=false}={}) => {
+  const rawModelDebug=createModelRawDebug({dataDir:stateDir,enabled:/-dev(?:\.|$)/.test(loadedPluginVersion),logger:{warn:msg=>log(msg)}})
+  const hostText = (llm, prompt, custom, maxChars, timeoutMs, {cancelOnPause=false,standalone=false,resolvedRoute=false,debugScene='host-text',effortSource='resolved-route'}={}) => {
     if(!standalone&&!platformReady())throw Error(platformMessage())
     if(cancelOnPause&&cfg.masterEnabled!==true)throw Error('大肥鱼已暂停，不启动后台模型调用')
+    const debugObserver=rawModelDebug.observer({scene:debugScene,effortSource,accountScope:trustedLifeAccountTag()})
     const invoke=signal=>runHostModelText({
-      llm, prompt, selection:resolvedRoute?{}:hostSelection(), custom:resolvedRoute?custom:withDefaultModelEffort(cfg,custom), maxChars, timeoutMs, signal,
+      debugObserver,llm, prompt, selection:resolvedRoute?{}:hostSelection(), custom:resolvedRoute?custom:withDefaultModelEffort(cfg,custom), maxChars, timeoutMs, signal,
     })
     return instanceWork.run(()=>cancelOnPause?pauseableHostModels.run(invoke):invoke(),'宿主模型调用')
   }
@@ -6070,7 +6074,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     if (native) {
       const custom = configuredTaskModelRoute(cfg,'memeRules')
       recordModelTask(stateDir,'memeRules')
-      return hostText(native, promptText, custom, 120_000, 90_000)
+      return hostText(native, promptText, custom, 120_000, 90_000,{debugScene:'memeRules'})
     }
     assertLegacyHeadlessAvailable()
     const dsh=resolveDsh()
@@ -6194,11 +6198,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(!stillCurrent())throw sessionIntegrationPaused()
       modelInvocationJournal.record({scene:route,trigger:'memory',expectedScope,durationMs:Date.now()-start,
         provider:attemptedRoute?.provider||'',
-        model:attemptedRoute?.model||''})
+        model:attemptedRoute?.model||'',reasoningEffort:attemptedRoute?attemptedRoute.reasoningEffort??null:undefined})
       return output
     }catch(error){modelInvocationJournal.record({scene:route,trigger:'memory',expectedScope,durationMs:Date.now()-start,
         provider:attemptedRoute?.provider||'',
-        model:attemptedRoute?.model||'',error});throw error}
+        model:attemptedRoute?.model||'',reasoningEffort:attemptedRoute?attemptedRoute.reasoningEffort??null:undefined,error});throw error}
   }
   async function invokeMemoryPromptRaw(promptText,maxChars=4200,{standalone=false,route='memory',consolidation=false,onRoute=()=>{}}={}) {
     refreshCfg()
@@ -6214,7 +6218,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       onRoute(actual)
       recordModelTask(stateDir,route)
       const prompt=boundedText(String(promptText),16500)
-      return hostText(native,prompt,actual,maxChars,35_000,{standalone,cancelOnPause,resolvedRoute:true})
+      return hostText(native,prompt,actual,maxChars,35_000,{standalone,cancelOnPause,resolvedRoute:true,debugScene:route,effortSource:taskModelEffortSource(cfg,route,actual)})
     }
     if(cfg.mainSessionMemoryEnabled!==true||cfg.mainSessionMemorySemanticEnabled!==true)throw Error('独立记忆检索没有开启')
     if(!custom.provider||!custom.model)throw Error(route==='reflection'?'请在管理中心填写人生反思模型的 Provider 与模型 ID':'请在管理中心填写专用检索模型的 Provider 与模型 ID')
@@ -6251,9 +6255,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       // Provider work already started: discard a stale response, without treating it as an unstarted/refundable admission.
       if(!automaticSession.current()||accountBinding.generation()!==epoch||trustedLifeAccountTag()!==expectedScope)throw Error('life-model-result-scope-changed')
       modelInvocationJournal.record({scene:route==='videoSummary'?'video-summary':route,trigger,expectedScope,durationMs:Date.now()-start,
-        provider:attemptedRoute?.provider||'',model:attemptedRoute?.model||''})
+        provider:attemptedRoute?.provider||'',model:attemptedRoute?.model||'',reasoningEffort:attemptedRoute?attemptedRoute.reasoningEffort??null:undefined})
       return output
-    }catch(error){modelInvocationJournal.record({scene:route==='videoSummary'?'video-summary':route,trigger,expectedScope,durationMs:Date.now()-start,provider:attemptedRoute?.provider||'',model:attemptedRoute?.model||'',error});throw error}
+    }catch(error){modelInvocationJournal.record({scene:route==='videoSummary'?'video-summary':route,trigger,expectedScope,durationMs:Date.now()-start,provider:attemptedRoute?.provider||'',model:attemptedRoute?.model||'',reasoningEffort:attemptedRoute?attemptedRoute.reasoningEffort??null:undefined,error});throw error}
   }
   async function invokeInteractionPromptRaw(promptText, maxChars = 450, { requireMasterEnabled = true, modelRoute = 'interaction', onRoute = ()=>{} } = {}) {
     refreshCfg()
@@ -6264,7 +6268,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const actual=resolveHostModelRoute(hostSelection(),withDefaultModelEffort(cfg,custom))
       onRoute(actual)
       recordModelTask(stateDir,modelRoute==='videoSummary'?'video':modelRoute)
-      return hostText(native,promptText,actual,maxChars,120_000,{cancelOnPause:requireMasterEnabled,resolvedRoute:true})
+      return hostText(native,promptText,actual,maxChars,120_000,{cancelOnPause:requireMasterEnabled,resolvedRoute:true,debugScene:modelRoute,effortSource:taskModelEffortSource(cfg,modelRoute,actual)})
     }
     assertLegacyHeadlessAvailable()
     const dsh = resolveDsh()
@@ -6627,7 +6631,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         const observed=await biliReadBudget.guard('incoming-image',()=>{
           if(!current())return null
           recordModelTask(stateDir,'vision') // Count attempts, not only successes.
-          return describeIncomingBiliImage({url,llm:native,selection:hostSelection(),beginHttpObservation:biliReadBudget.beginHttpObservation,
+          return describeIncomingBiliImage({url,llm:native,selection:hostSelection(),debugObserver:rawModelDebug.observer({scene:'incoming-image',accountScope:trustedLifeAccountTag()}),beginHttpObservation:biliReadBudget.beginHttpObservation,
             custom:withDefaultModelEffort(cfg,{provider:cfg.interactionModelProvider||cfg.pluginDefaultModelProvider,
               model:cfg.interactionModelId||cfg.pluginDefaultModelId,
               reasoningEffort:cfg.interactionReasoningEffort})})
@@ -13277,7 +13281,7 @@ logger:{warn:m=>log('社交意图：'+m)}
               const route=resolveHostModelRoute({},custom)
               const result=await hostVerification.verify(route,async(llm,actual)=>{
                 try{
-                  const answer=await instanceWork.run(()=>runHostModelText({llm,selection:{},custom:actual,prompt:'这是一个只读模型连接自检。不要调用任何工具，不要讲解，只回复：DAFEIYU_MODEL_TEST_OK',maxChars:500,timeoutMs:45_000}),'宿主模型配置验证')
+                  const answer=await instanceWork.run(()=>runHostModelText({llm,selection:{},custom:actual,debugObserver:rawModelDebug.observer({scene:'model-test'}),prompt:'这是一个只读模型连接自检。不要调用任何工具，不要讲解，只回复：DAFEIYU_MODEL_TEST_OK',maxChars:500,timeoutMs:45_000}),'宿主模型配置验证')
                   if(!answer.includes('DAFEIYU_MODEL_TEST_OK'))throw Error('模型已响应，但没有返回预期连接标记')
                 }catch(e){throw Error(modelTestFailure(e).error)}
               })
