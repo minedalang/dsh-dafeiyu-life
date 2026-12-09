@@ -855,3 +855,15 @@ test('notification result telemetry never carries previous account generation in
  let generation=0;const f=fixture({getAccountGeneration:()=>generation,config:{interactionRepliesEnabled:false}})
  try{f.scheduler.start();await wait();assert.equal(f.scheduler.status().checks.dm.lastResult,'completed');generation++;const s=f.scheduler.status();assert.equal(s.checks.dm.lastResult,'');assert.equal(s.checks.dm.lastFinishedAt,0);assert.equal(s.checks.dm.polling,false)}finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
 })
+
+
+test('committed previous count does not mislabel a fresh quiet WebSocket handoff as steady HTTP fallback',async()=>{
+ const scope={tag:'0123456789abcdef',generation:0},h=createBrowserNotificationHandoff({accountTag:scope.tag,generation:0,independentLanes:true});const f=fixture({notificationSource:h.source,config:{interactionRepliesEnabled:false}})
+ const state={identity:'verified',connection:'receiving',generation:1,officialObserverAttached:true,verifiedAt:1799999999999,lastReceivedAt:1800000000000,receivedFrames:1,snapshot:{social:socialCounts()},counterRevisions:{social:1}}
+ try{
+  f.scheduler.start();await wait();assert.equal(f.reasons.filter(r=>r.kind==='dm-unread').length,1)
+  h.observe(state);f.advance(15_001);await f.scheduler.tick();assert.equal(f.reasons.filter(r=>r.kind==='dm-unread').length,1,'respect prior interval')
+  f.advance(5*minute);await f.scheduler.tick();assert.equal(f.reasons.filter(r=>r.kind==='dm-unread').at(-1).reason,'reconnect-catchup');assert.equal(h.source(scope).dm.mode,'push')
+  const n=f.reasons.filter(r=>r.kind==='dm-unread').length;f.advance(5*minute+15_001);await f.scheduler.tick();assert.equal(f.reasons.filter(r=>r.kind==='dm-unread').length,n)
+ }finally{await f.scheduler.closeAndWait();h.close();rmSync(f.dir,{recursive:true,force:true})}
+})

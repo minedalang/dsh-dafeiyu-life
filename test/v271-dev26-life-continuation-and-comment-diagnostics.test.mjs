@@ -26,7 +26,7 @@ function harness(dir,{answers=[],searchVideos=[{bvid:BV,title:'一段真实音�
  const scope=()=>discussionAccountTag(account())
  const planner=createAutonomousPlanner({dataDir:dir,now:()=>T,getConfig:()=>active,getLifeAccountTag:scope,
    getTodos:()=>[],getAcceptedActionReservations:()=>[],getLifeOpportunities:()=>life.list(),
-   getLifeIntentionCues:()=>life.explorationCues(),getLifeIntentions:()=>life.continuations(),
+   getLifeIntentionCues:()=>life.explorationCues(),getLifeIntentions:()=>life.continuations(),getActiveLifeIntentionReservations:()=>life.intentions({includeClosed:true,limit:20}),
    beginLifeExploration:(...a)=>life.beginExploration(...a),completeLifeExploration:(...a)=>life.completeExploration(...a),
    failLifeExploration:(...a)=>life.failExplorationRead(...a),inspectLifeCreatorSpace:(...a)=>life.inspectCreatorSpace(...a),
    failLifeCreatorRead:(...a)=>life.failCreatorRead(...a),pauseLifeExploration:(...a)=>life.pauseExploration(...a),abandonLifeExploration:(...a)=>life.abandonExploration(...a),
@@ -99,6 +99,18 @@ test('read intent may omit unique protocol fields, never replace explicit wrong 
  assert.equal(parse({action:'stop',stopReasonCode:'later'}).reason,'fish-chose-later')
  const ambiguous=[...menu,{action:'observe_video',id:'b'.repeat(24),bvid:OTHER,viewDepths:['standard']}]
  assert.equal(parseContinuationDecision(JSON.stringify({action:'observe_video'}),ambiguous).reason,'target-not-offered')
+})
+
+test('real Luna abandon response binds the unique local intention without admitting other targets',()=>{
+ const id='a'.repeat(24),other='b'.repeat(24),menu=[{action:'abandon_exploration',id}]
+ const parse=(row,offers=menu)=>parseContinuationDecision(JSON.stringify(row),offers)
+ assert.deepEqual(parse({action:'abandon_exploration'}),{action:'abandon_exploration',id,reason:''})
+ assert.equal(parse({action:'abandon_exploration',id:other}).reason,'target-not-offered')
+ assert.equal(parse({action:'abandon_exploration'},[...menu,{action:'abandon_exploration',id:other}]).reason,'target-not-offered')
+ assert.equal(parse({action:'abandon_exploration'},[]).reason,'target-not-offered')
+ assert.equal(parse({action:'abandon_exploration',bvid:BV}).reason,'unexpected-target')
+ assert.doesNotMatch(continuationPrompt(menu),/Episode 最多 5/)
+ assert.match(continuationPrompt(menu),/技术资源暂停不代表经历结束/)
 })
 
 test('invalid continuation can reselect a legal read without repeating verified metadata',()=>home(async dir=>{
@@ -323,3 +335,16 @@ test('continuation instructions describe offered actions without unavailable out
  assert.match(bundle,/"action":"write_bundle"/)
  assert.doesNotMatch(bundle,/"action":"focus_video"/)
 });
+
+
+test('one verified metadata read followed by the recorded local abandon keeps only the real read receipt',()=>home(async dir=>{
+ const x=harness(dir,{answers:[
+   life=>({action:'begin_exploration',id:life.explorationCues()[0].id,goal:'想了解更多视频'}),
+   {action:'inspect_exploration',bvid:BV},
+   {action:'abandon_exploration'}
+ ]})
+ const result=await x.planner.tick()
+ assert.equal(result.result,'verified-search-results');assert.equal(result.continuation.executed,1)
+ assert.equal(result.continuation.abandoned,true);assert.equal(result.continuation.reason,'fish-chose-to-stop');assert.equal(result.continuation.episodeCompleted,true)
+ assert.equal(x.reads,1);assert.equal(x.calls,3);assert.equal(x.life.continuations().length,0)
+}))
