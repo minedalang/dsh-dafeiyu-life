@@ -96,3 +96,38 @@ test('旧 DSH 宿主设置 2/2 也能在加载时安全归一化',async()=>{
   assert.equal(body.config.dmQuietMaxMinutes,5)
  }finally{await fx.close()}
 })
+
+test('管理中心整组保存时可关闭、重新开启私信自主关注，并独立读回', async t => {
+  const fx = fixture({ saved: { dmFollowAutonomyEnabled: true, agentFollowEnabled: false } })
+  t.after(fx.close)
+  const path = '/api/bili-duty/config'
+  for (const enabled of [false, true]) {
+    const patch = { dmFollowAutonomyEnabled: enabled, autoFavoriteVisibility: 'private' }
+    const saved = await fx.request('POST', path, patch)
+    assert.equal(saved.status, 200, saved.body.error)
+    assert.equal(saved.body.localVerified, true)
+    const current = await fx.request('GET', path)
+    assert.equal(current.status, 200)
+    const disk = JSON.parse(readFileSync(fx.file, 'utf8'))
+    for (const config of [disk, current.body.config]) {
+      assert.equal(config.dmFollowAutonomyEnabled, enabled)
+      assert.equal(config.autoFavoriteVisibility, 'private')
+      assert.equal(config.agentFollowEnabled, false)
+    }
+  }
+})
+
+test('旧配置缺少私信自主关注时保持关闭，尊重已保存值及宿主显式设置', async t => {
+  for (const [saved, hostSettings, expected] of [
+    [{}, null, false],
+    [{}, { dmFollowAutonomyEnabled: true }, true],
+    [{ dmFollowAutonomyEnabled: false }, { dmFollowAutonomyEnabled: true }, false],
+    [{ dmFollowAutonomyEnabled: true }, null, true],
+  ]) {
+    const fx = fixture({ saved, hostSettings })
+    t.after(fx.close)
+    const { status, body } = await fx.request('GET', '/api/bili-duty/config')
+    assert.equal(status, 200)
+    assert.equal(body.config.dmFollowAutonomyEnabled, expected)
+  }
+})
