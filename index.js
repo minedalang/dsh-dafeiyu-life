@@ -177,7 +177,7 @@ import { generateOwnerCommentDraftFromVideo } from './lib/owner-comment-draft.mj
 import { decideOwnerSocialComment } from './lib/owner-comment-social.mjs'
 import { interpretTrustedSocial } from './lib/comment-social-ai.mjs'
 import { summarizeOwnerVideoExploration } from './lib/owner-social-exploration.mjs'
-import { confirmedOwnerCommentReceipt } from './lib/owner-comment-receipt.mjs'
+import { chatCommentResult, confirmedOwnerCommentReceipt } from './lib/owner-comment-receipt.mjs'
 import { composeLifeVoiceContext } from './lib/life-voice-context.mjs'
 import { createSocialIntentEngine } from './lib/social-intentions.mjs'
 import { createEmotionalState } from './lib/emotional-state.mjs'
@@ -2296,6 +2296,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         return safe(result.ok?videoModelView(spec.name,result.value):{ok:false,reason:result.reason})
       }
       const value=await spec.execute(args, exec)
+      if(spec.name==='bili_reply'||spec.name==='bili_comment_manual')return safe(chatCommentResult(value,args))
       if(spec.name==='bili_read_dm')return present(value)
       return safe(videoModelView(spec.name,value))
       } finally {leave()}

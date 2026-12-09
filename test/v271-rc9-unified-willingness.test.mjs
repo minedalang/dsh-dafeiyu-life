@@ -231,6 +231,16 @@ test('dev100 mismatch, malformed decision, voluntary refusal or defer never disp
   const result=await runManual(x,turn,()=>{sends++});assert.equal(result.ok,false);assert.equal(sends,0);assert.equal(x.calls(),1)
  }
 })
+test('视频评论保留本轮委托待澄清、主动跳过和延期的不同原因', async t=>{
+ const cases=[['act',false,'owner-turn-target-required'],['skip',true,'life-owner-write-skip'],['defer',true,'life-owner-write-defer']]
+ for(const [action,matches,expected] of cases){
+   const x=fixture(t,{response:()=>ownerDecision(action,matches)})
+   let sends=0
+   const result=await runManual(x,manualTurn(),()=>{sends++})
+   assert.equal(result.reason,expected)
+   assert.equal(sends,0)
+ }
+})
 test('dev100 revoked scope before dispatch or while the model decides cannot send',async t=>{
  const turn=manualTurn(),x=fixture(t,{response:()=>{turn.revoke();return ownerDecision()}});let sends=0
  assert.equal((await runManual(x,turn,()=>{sends++})).ok,false);assert.equal(sends,0)
