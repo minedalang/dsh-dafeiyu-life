@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {lifeSettingsV2,planLifeSettingsV2} from '../lib/life-settings-control.mjs'
+import {lifeSettingsV2,planLifeSettingsV2,inLifeActivityWindow,nextLifeActivityWindow,planBackupLifeSettings,assertLegacyLifeSettingsPatchCompatible} from '../lib/life-settings-control.mjs'
 const config=()=>({masterEnabled:true,lifeAgentMode:'active',peakValley:false,autonomousPlannerEnabled:true,
   autonomousPlannerMinutes:10,autonomousPlannerDailyLimit:250,autonomousPlannerStartHour:9,autonomousPlannerEndHour:23,
   videoAgentMinIntervalMinutes:15,videoAgentReadTargetPerRound:8,videoAgentPickTargetPerRound:5,socialAutoSend:true})
@@ -67,8 +67,8 @@ test('UI controls are below all pace cards, above advanced panel, and one each',
  assert.ok(html.indexOf('id="life-hours-card"')<html.indexOf('id="life-settings-advanced"'))
  for(const id of ['life-v2-start','life-v2-end','life-hours-display','life-hours-timeline','life-hours-pending'])
   assert.equal((html.match(new RegExp(`id="${id}"`,'g'))||[]).length,1,id)
- assert.match(js,/schedule:\{startHour:boundedInt\('life-v2-start'/)
- assert.match(js,/for\(const id of \['life-v2-start','life-v2-end'\]\)\$\(id\)\.addEventListener\('input',paintLifeHours\)/)
+ assert.match(js,/schedule:\{windows:readLifeHours\(\)\}/)
+ assert.match(js,/life-hours-count.*life-hours-start-3.*addEventListener\('input',paintLifeHours\)/)
  assert.match(js,/for\(const id of \['life-v2-minutes','life-v2-limit'\]\)/)
  assert.doesNotMatch(js,/\['life-v2-minutes','life-v2-limit','life-v2-start','life-v2-end'\]/)
 })
@@ -84,3 +84,24 @@ test('部分匹配生活预设须显示自定义；保存时段不覆盖已保�
   assert.equal(r.after.pace,'custom');assert.equal(c[key],value);
  }
 })
+
+test('three daily windows round-trip, respect gaps and overnight, retain legacy single-window compatibility',()=>{
+ const c=config(),windows=[{startHour:8,endHour:10},{startHour:12,endHour:14},{startHour:21,endHour:2}];
+ const r=plan(c,{schedule:{windows}}),saved={...c,...r.patch};
+ assert.deepEqual(r.after.budget.windows,windows);
+ for(const h of [0,1,8,9,12,13,21,23])assert.equal(inLifeActivityWindow(saved,new Date(2026,11,9,h).getTime()),true,h);
+ for(const h of [2,7,10,11,14,20])assert.equal(inLifeActivityWindow(saved,new Date(2026,11,9,h).getTime()),false,h);
+ assert.equal(nextLifeActivityWindow(saved,new Date(2026,11,9,10,30).getTime()),new Date(2026,11,9,12).getTime());
+ assert.equal(nextLifeActivityWindow(saved,new Date(2026,11,9,2).getTime()),new Date(2026,11,9,8).getTime());
+ assert.equal(planBackupLifeSettings(c,saved).patch.autonomousPlannerActivityWindows,JSON.stringify(windows));
+ assert.equal(planBackupLifeSettings(saved,c).patch.autonomousPlannerActivityWindows,'[]');
+ assert.equal(plan(saved,{schedule:{startHour:9,endHour:23}}).patch.autonomousPlannerActivityWindows,'[]');
+ assert.throws(()=>assertLegacyLifeSettingsPatchCompatible({...saved,lifeAgentMode:'off'},{autonomousPlannerActivityWindows:'bad'}),/统一生活设置/);
+ assert.equal(inLifeActivityWindow({...saved,autonomousPlannerActivityWindows:'bad'},new Date(2026,11,9,9).getTime()),false);
+});
+test('reject more than three windows, overlap including midnight, and inconsistent old fields',()=>{
+ const c=config(),a={startHour:8,endHour:10},b={startHour:12,endHour:14},d={startHour:21,endHour:2};
+ for(const windows of [[],[a,b,d,{startHour:16,endHour:18}],[a,{startHour:9,endHour:11}],[d,{startHour:1,endHour:3}]])assert.throws(()=>plan(c,{schedule:{windows}}),/时段/);
+ const r=plan(c,{pace:'custom',advanced:{minutes:10,dailyLimit:250,startHour:8,endHour:10},schedule:{windows:[a,b,d]}});
+ assert.deepEqual(r.after.budget.windows,[a,b,d]);
+});

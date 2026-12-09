@@ -31,7 +31,7 @@ test('6c: new versioned settings can still explicitly change budget and never en
  assert.equal(plan.after.budget.dailyLimit,160)
  assert.equal(plan.patch.videoAgentMinIntervalMinutes,30)
  for(const k of ['socialAutoSend','dmStrangerAutonomyEnabled','masterEnabled'])assert.equal(Object.hasOwn(plan.patch,k),false)
- assert.deepEqual(lifeSettingsV2(base).legacyManagedFields,['lifeAgentMode','autonomousPlannerEnabled','autonomousPlannerMinutes','autonomousPlannerDailyLimit','autonomousPlannerStartHour','autonomousPlannerEndHour'])
+ assert.deepEqual(lifeSettingsV2(base).legacyManagedFields,['lifeAgentMode','autonomousPlannerEnabled','autonomousPlannerMinutes','autonomousPlannerDailyLimit','autonomousPlannerStartHour','autonomousPlannerEndHour','autonomousPlannerActivityWindows'])
 })
 test('6c: management UI and production config POST both enforce new ownership',()=>{
  const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')

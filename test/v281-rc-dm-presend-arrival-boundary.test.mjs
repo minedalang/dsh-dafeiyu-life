@@ -195,3 +195,22 @@ test('host platform restriction before transaction is local deferral, not uncert
  assert.equal(state(d).people[OWNER].lastInboundOutcome.status,'send-blocked');assert.deepEqual(state(d).people[OWNER].seen,[])
  assert.equal(inbox(d).rows[0].status,'technical-deferred')
 })
+
+test('known partial delivery settles inbound ledger without replay after permission is restored',async t=>{
+ const d=dirFor(t);let normal=[],allowed=true,sends=0;const old=msg(1,T-1000);
+ const make=()=>createDmAutoReply({dataDir:d,selfUid:ME,now:()=>T,getConfig:conf,fetchIncoming:async()=>normal,
+  canSendDm:()=>({allowed}),generateReply:async()=>({action:'reply',messages:['first','second'],topicState:'open'}),
+  send:async()=>{sends++;allowed=false;return {ok:true,receiptId:'first'}},logger:{warn(){},error(){}}});
+ let e=make();await e.poll();normal=[old];assert.equal((await e.poll()).sent,1);
+ assert.equal(state(d).p6LastTurn.status,'partial');assert.equal(state(d).p6LastTurn.confirmed,1);
+ assert.equal(inbox(d).rows.some(x=>x.id===old.messageId&&x.status==='send-unknown'),false);
+ allowed=true;e=make();assert.equal((await e.poll()).sent,0);assert.equal(sends,1);
+});
+test('genuinely unknown second bubble still freezes the inbound ledger',async t=>{
+ const d=dirFor(t);let normal=[],sends=0;const old=msg(1,T-1000);
+ const e=createDmAutoReply({dataDir:d,selfUid:ME,now:()=>T,getConfig:conf,fetchIncoming:async()=>normal,
+  generateReply:async()=>({action:'reply',messages:['first','second'],topicState:'open'}),
+  send:async()=>{if(++sends===2)throw Error('response lost');return {ok:true,receiptId:'first'}},logger:{warn(){},error(){}}});
+ await e.poll();normal=[old];assert.equal((await e.poll()).sent,1);assert.equal(sends,2);
+ assert.equal(inbox(d).rows.some(x=>x.id===old.messageId&&x.status==='send-unknown'),true);
+});

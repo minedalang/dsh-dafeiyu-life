@@ -1824,50 +1824,7 @@ async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focu
                         ok=result.get('ok'),error=result.get('error',''),times=result.get('times'),mcp_source_sha256=_MCP_SOURCE_SHA256)
                     return json.dumps(result,ensure_ascii=False)
                 if mode == 'independent_dsh':
-                    from preview_vision import record_vision_event
-                    # The main MCP can still run under an older UV Python. For DSH vision,
-                    # execute the trusted vision wrapper in the health-checked interpreter.
-                    # Failure is read-only; never retry platform writes or accept raw argv.
-                    vision_python=os.environ.get('BILI_VISION_PYTHON','')
-                    if os.environ.get('BILI_VISION_PYTHON_REQUIRED')=='1' and not vision_python:
-                        return json.dumps({'ok':False,'status':'python_runtime_unavailable',
-                            'error':'DSH 视觉 Python 未通过读写/依赖健康检查'},ensure_ascii=False)
-                    if vision_python:
-                        def run_healthy_vision():
-                            script=(_DUTY_HOME/'vision_dsh.py').resolve()
-                            if script.name!='vision_dsh.py' or script.parent!=_DUTY_HOME.resolve() or script.is_symlink():
-                                return {'ok':False,'status':'vision_wrapper_untrusted'}
-                            request=json.dumps({'bvid':bvid,'perception_source':perception_source,
-                                'focus_start':focus['startSeconds'] if focus else None,
-                                'focus_end':focus['endSeconds'] if focus else None,'view_depth':view_depth,
-                                'network_budget_bytes':budget_override,'frame_budget_limit':frames_override,
-                                'debug_capture':capture_for_debug is True or capture_for_gallery is True,
-                                'manual_debug':capture_for_debug is True,'retain_diagnostic_raw':capture_for_gallery is True})
-                            try:
-                                run=subprocess.run([vision_python,str(script),'--describe-stdin','--home',str(_DUTY_HOME)],
-                                    input=request,encoding='utf8',stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
-                                    cwd=str(_DUTY_HOME),env={**os.environ,'BILI_VIDEO_VISION_EXPECTED_EPOCH':vision_epoch or ''},timeout=230,check=False,
-                                    **_hidden_windows_child())
-                                if run.returncode or len(run.stdout)>500000:return {'ok':False,'status':'vision_wrapper_failed'}
-                                parsed=json.loads(run.stdout)
-                                if not isinstance(parsed,dict) or type(parsed.get('ok')) is not bool:raise ValueError()
-                                return parsed
-                            except (OSError,ValueError,subprocess.TimeoutExpired):
-                                return {'ok':False,'status':'vision_wrapper_failed'}
-                        result=await asyncio.to_thread(run_healthy_vision)
-                    else:
-                        from vision_dsh import describe_with_dsh
-                        result=await asyncio.to_thread(describe_with_dsh,bvid,_DUTY_HOME,perception_source=perception_source,
-                            focus_start=focus['startSeconds'] if focus else None,focus_end=focus['endSeconds'] if focus else None,view_depth=view_depth,
-                            network_budget_bytes=budget_override,frame_budget_limit=frames_override,
-                            debug_capture=capture_for_debug is True or capture_for_gallery is True,manual_debug=capture_for_debug is True,
-                            retain_diagnostic_raw=capture_for_gallery is True)
-                    video_vision_checkpoint()
-                    _record_production_vision_attempt(result, 'independent_dsh', os.environ.get('BILI_VISION_DSH_MODEL', ''), capture_for_debug)
-                    record_vision_event(_DUTY_HOME,bvid,result.get('status','vision_error'),
-                                        source='independent_dsh_result',ok=result.get('ok'),
-                                        error=result.get('error',''),times=result.get('times'),mcp_source_sha256=_MCP_SOURCE_SHA256)
-                    return json.dumps(result,ensure_ascii=False)
+                    return json.dumps({'ok':False,'status':'vision_model_unavailable','error':'DSH 宿主视觉服务未连接'},ensure_ascii=False)
                 if mode == 'reuse_video_model' and os.environ.get('BILI_VISION_CHILD') == '1':
                     # MCP SDK translates real image blocks to the video model route through DSH's
                     # attachment bridge. No independent vision API or DPAPI key is accessed here.
@@ -4092,45 +4049,6 @@ def _discussion_report_without_note_receipts():
         _discussion_receipt('provisional_note_not_provided', bv, status='not_provided')
 
 
-@tool()
-async def bili_report_append(text: str, discussion_notes: list[dict] | None = None) -> str:
-    """追加当天 Markdown 日报。可选携带同轮真实读过评论的短暂主观反应。
-
-    discussion_notes: 可选最多 2 条 [{bvid, reaction, question}]。reaction 请选择
-    curious/amused/skeptical/neutral/none（或对应中文好奇/有趣/存疑/平静/无特别感受）。
-    只有本轮成功读取同 BV 评论后才存入独立诊断账本，不会变成外部事实/任务/长期偏好。
-    不想记录或并无感受时省略此参数；不应编造主观感受。
-    """
-    if (e := _guard("bili_report_append")): return e
-    data = str(text or "").strip()[:18000]
-    if not data: return json.dumps({"ok": False, "error": "报告不能为空"}, ensure_ascii=False)
-    try:
-        _append_home("out/"+datetime.now().strftime("%Y-%m-%d")+".md", data+"\n\n")
-    except Exception as exc:
-        return json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False)
-    if discussion_notes is None:
-        _discussion_report_without_note_receipts()
-        return json.dumps({"ok": True}, ensure_ascii=False)
-    # Never use the report tool as an escape hatch from MCP tool permissions.
-    if not _DISCUSSION_VIDEO_ROUND or (_ALLOWED and 'bili_discussion_note' not in _ALLOWED):
-        _discussion_report_without_note_receipts()
-        return json.dumps({"ok": True, "discussionNotes": {"saved": 0, "blocked": True}}, ensure_ascii=False)
-    if not isinstance(discussion_notes, list):
-        _discussion_report_without_note_receipts()
-        return json.dumps({"ok": True, "discussionNotes": {"saved": 0, "invalid": True}}, ensure_ascii=False)
-    saved = rejected = 0
-    for item in discussion_notes[:2]:
-        if not isinstance(item, dict) or not re.fullmatch(r'BV[0-9A-Za-z]{10}', str(item.get('bvid', ''))):
-            rejected += 1
-            continue  # Invalid BV cannot be attached to any accountable read receipt.
-        outcome = _discussion_store_provisional(str(item['bvid']), item.get('reaction'), item.get('question', ''))
-        if outcome['ok']:
-            saved += 1
-        else:
-            rejected += 1
-    _discussion_report_without_note_receipts()
-    return json.dumps({"ok": True, "discussionNotes": {"saved": saved, "rejected": rejected,
-                                                         "maxItems": 2}}, ensure_ascii=False)
 
 
 @tool()

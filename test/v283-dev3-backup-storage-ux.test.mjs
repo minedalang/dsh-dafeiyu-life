@@ -610,12 +610,12 @@ test('完整业务包可直接预约同角色记忆回退，但不能覆盖其�
  const put=(name,value)=>{const p=join(root,name);fs.mkdirSync(join(p,'..'),{recursive:true});fs.writeFileSync(p,typeof value==='string'?value:JSON.stringify(value))}
  const ep=text=>({version:1,episodes:[{id:'ep-demo',kind:'watch',stage:'clear',text,at:1772450000000}],archiveKeys:[],updatedAt:1772450001000})
  try{
-  put('character-identity.json',{version:1,id,createdAt:1000});put('life-memory/episodic.json',ep('备份'));put('long-term-memory/dafeiyu.json',{version:3,memories:[],traces:[],deleted:[]});const backup=createBackup({root,config:{personaPrompt:'旧配置'}})
+  put('character-identity.json',{version:1,id,createdAt:1000});put('life-memory/episodic.json',ep('备份'));const backup=createBackup({root,config:{personaPrompt:'旧配置'}});assert.equal(fs.existsSync(join(root,'long-term-memory/dafeiyu.json')),false)
   put('life-memory/episodic.json',ep('当前'));put('duty.md','保留当前规则');put('config.json',{masterEnabled:false,personaPrompt:'当前配置'})
   put('life-memory/private-insights.json',{version:1,insights:[{id:'private'}]});assert.throws(()=>portableDisasterPreview(root,backup,null,'memory'),/私密记忆/);fs.rmSync(join(root,'life-memory/private-insights.json'))
   const preview=portableDisasterPreview(root,backup,null,'memory');assert.equal(preview.memorySource,'business');assert.equal(preview.scope,'memory')
   const queued=queuePortableDisaster({root,business:backup,scope:'memory',revision:preview.revision,confirmed:true,workerScript:'fake',parentPid:91231,spawnImpl:()=>({pid:process.pid,unref(){}})})
-  const result=await runPortableDisasterJob({root,jobId:queued.id,isAlive:()=>false,inspectProcesses:()=>({ok:true})});assert.equal(result.ok,true,JSON.stringify(result));assert.equal(JSON.parse(fs.readFileSync(join(root,'life-memory/episodic.json'))).episodes[0].text,'备份');assert.equal(fs.readFileSync(join(root,'duty.md'),'utf8'),'保留当前规则');assert.equal(JSON.parse(fs.readFileSync(join(root,'config.json'))).personaPrompt,'当前配置');assert.equal(JSON.parse(fs.readFileSync(join(result.safeguardPaths[0],'life-memory/episodic.json'))).episodes[0].text,'当前')
+  const result=await runPortableDisasterJob({root,jobId:queued.id,isAlive:()=>false,inspectProcesses:()=>({ok:true})});assert.equal(result.ok,true,JSON.stringify(result));assert.equal(JSON.parse(fs.readFileSync(join(root,'life-memory/episodic.json'))).episodes[0].text,'备份');assert.deepEqual(JSON.parse(fs.readFileSync(join(root,'long-term-memory/dafeiyu.json'))).memories,[]);assert.equal(fs.readFileSync(join(root,'duty.md'),'utf8'),'保留当前规则');assert.equal(JSON.parse(fs.readFileSync(join(root,'config.json'))).personaPrompt,'当前配置');assert.equal(JSON.parse(fs.readFileSync(join(result.safeguardPaths[0],'life-memory/episodic.json'))).episodes[0].text,'当前')
  }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 })
 

@@ -7,7 +7,7 @@ import { relatedPairs, createEmotionRecall } from '../lib/emotion-recall.mjs'
 import { intakeAiReadProposal } from '../lib/social-todo-intake.mjs'
 import { createOwnerTodoEngine } from '../lib/owner-todos.mjs'
 import { createMainSessionBridge } from '../lib/main-session-bridge.mjs'
-import { HEADLESS_DENY_TOOLS, writeSecureHeadlessOverlay, assertSafeHeadlessLaunch } from '../lib/headless-security.mjs'
+import { HEADLESS_DENY_TOOLS, writeSecureHeadlessOverlay, assertSafeHeadlessLaunch } from './fixtures/retired-headless/headless-security.mjs'
 const T=Date.parse('2026-10-28T12:00:00Z'),BV1='BV1Q541167Qg',BV2='BV1Q541167Qp'
 const old={id:'c-123456789abcdef012',kind:'watch',bvid:BV1,day:'2026-09-29',title:'宇宙星系科普：遥远恒星的奇妙研究'}
 const fresh={kind:'watch',bvid:BV2,day:'2026-10-28',title:'宇宙星系探秘：寻找遥远的光芒'}

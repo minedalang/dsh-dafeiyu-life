@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,mkdirSync,rmSync,writeFileSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {createHeadlessModelSync} from '../lib/headless-model-sync.mjs'
+import {createHeadlessModelSync} from './fixtures/retired-headless/headless-model-sync.mjs'
 import {resolveVisionModelRoute} from '../lib/vision-model-route.mjs'
 
 const source=rel=>readFileSync(new URL('../'+rel,import.meta.url),'utf8')

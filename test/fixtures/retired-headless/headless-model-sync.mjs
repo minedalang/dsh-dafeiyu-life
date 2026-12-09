@@ -1,3 +1,4 @@
+// Historical test fixture only; never packaged or invoked by production.
 /**
  * Explicit Desktop/Web -> headless provider sync. Never copy credentials, tools,
  * account sessions or arbitrary profile patches. Writes only llm-pi-ai providers.

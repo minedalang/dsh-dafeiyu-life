@@ -1,3 +1,5 @@
+%% dev.14 维护者批准旧 DSH Headless 生产执行退役：只允许宿主模型；旧模型同步拒绝，旧 CLI 证明不能授权；视频日报生成及展示退役，保留真实运行诊断/回执、历史归档，Chromium 不变。实际宿主升级与视觉验收仍待完成。
+%% dev.14 Headless 退役续批：独立宿主记忆真实路线验证后原 first-start 持久迁移标记，不借旧 CLI 回执；原报告读取意愿账本逐项写入结果及已核验独立字幕/转写来源，精确日入选数来自原 SQLite；只读报告不授权行为，代际/开关失效丢弃，旧兼容及实机门禁保留。
 %% dev.14: 开发版宿主模型原文临时诊断（输入与可见输出，非上游协议；开发者完整导出），与脱敏调用归因分离；只读探索唯一目标绑定及限次纠正沿用原模型预算、候选门禁和真实回执，非强制行动。
 %% dev.14 自主生活停摆续批（实机验证候选）：普通手动考虑与自动生活复用同一合法公开搜索、Episode 续行菜单及执行路径；专用待办、分享、匿名社交及视频入口继续原范围。普通决策和 Episode 续行按真实候选提供说明，合并重复提示，保留核心人设、模拟状态、休息决定、动作契约、账号、权限、原预算和回执。无新增固定行为、调度器或普通轮次模型调用。12月9日日志五次 skip 尚不能归因到单一因素；同源离线装配及执行回归不等于真实模型行为恢复，releaseReady:false。
 %% dev.14 普通 Life 输出字段按实际动作菜单呈现，首页 action-only 由原入口绑定能力，续行使用精确 id；原权限及休息契约不变。
@@ -458,7 +460,7 @@ flowchart TB
     roundFunnel["本轮视频工具回执漏斗：候选/详情/内容证据/入选/失败与取消；不等于完整观看"]
     lifeEpisode["Life Episode · 账号绑定意愿账本 · 最多 5 个已核验步骤"]
     homeCandidateMatch["首页候选 BV 与本轮新入选 BV 精确匹配；原始 BV 只瞬时返回宿主"]
-    homeEpisode["可信首页候选回执或旧轮次精确入选 → home-browse intention"]
+    homeEpisode["可信首页候选回执 → home-browse intention"]
     inspectedSource["Life inspect_opportunity 同 BV 核实成功／execute_read 可信 watch_video 完成"]
     episodeContinuation["Life 自选续行：先 observe_video standard 全局缩略图或休息；实际观察后才可能 focus_video · 原资源窗口内持续选择"]
     episodeVisualFirst["Life 已选择首次全局：Python 资源受限扫描 videoshot · 主人档位最多12/24/48帧分镜"]
@@ -601,7 +603,7 @@ flowchart TB
 %% @code home | lib/life-agent-events.mjs | homePickedCount
 %% @code lifeEpisode | lib/life-opportunities.mjs | const beginHomeExploration=
 %% @code episodeContinuation | lib/autonomous-planner.mjs | const continueLifeRead=async (intentionId)
-%% @code homeEpisode | index.js | const episode=lifeOpportunities.beginHomeExploration
+%% @code homeEpisode | index.js | begin:(id,proof)=>lifeOpportunities.beginHomeDiscovery
 %% @code homeEpisode | lib/life-opportunities.mjs | const beginHomeDiscovery=
 %% @code homeCandidateMatch | lib/life-agent-events.mjs | let transientHomePickedBvids=null
 %% @code videoWrite | lib/life-continuation-write.mjs | export function createLifeContinuationWriteExecutor

@@ -1,3 +1,4 @@
+// Historical test fixture only; never packaged or invoked by production.
 /**
  * Narrow Windows Desktop CLI bridge for the Python vision wrapper.
  * Python -> node.exe -> Electron Desktop Host CLI (spawn, shell:false).

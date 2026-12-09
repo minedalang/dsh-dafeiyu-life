@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
-import { createHeadlessModelSync, sanitizeProvider } from '../lib/headless-model-sync.mjs'
+import { createHeadlessModelSync, sanitizeProvider } from './fixtures/retired-headless/headless-model-sync.mjs'
 const hash=s=>createHash('sha256').update(s).digest('hex')
 const fixture=()=>{
   const home=mkdtempSync(join(tmpdir(),'dafeiyu-sync-'))

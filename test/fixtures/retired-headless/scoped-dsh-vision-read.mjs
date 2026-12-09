@@ -1,3 +1,4 @@
+// Historical test fixture only; never packaged or invoked by production.
 /**
  * One read-only DSH video-vision call outside a spawned Video Agent (notably
  * the management-console end-to-end Debug). The existing long-lived JS MCP
@@ -8,8 +9,8 @@
  * the existing public-read gate. Both child clients and one-shot host are
  * always closed, including on MCP launch/timeout/invalid response.
  */
-import {McpClient} from './mcp.mjs'
-import {VideoReadFailure,videoWorkerFailure} from './video-visual-failure.mjs'
+import {McpClient} from '../../../lib/mcp.mjs'
+import {VideoReadFailure,videoWorkerFailure} from '../../../lib/video-visual-failure.mjs'
 
 export async function callScopedDshVision({command,script,home,env,args={},startHost=async()=>null,
   makeClient=options=>new McpClient(options),timeoutMs=250000,isCurrent=()=>true}={}) {

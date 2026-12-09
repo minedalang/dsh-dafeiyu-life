@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {createHeadlessModelSync} from '../lib/headless-model-sync.mjs'
+import {createHeadlessModelSync} from './fixtures/retired-headless/headless-model-sync.mjs'
 
 const root=()=>{
   const home=mkdtempSync(join(tmpdir(),'fish-headless-official-'))
