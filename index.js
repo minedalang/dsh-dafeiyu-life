@@ -798,7 +798,7 @@ export function apply(ctx, config) {
         /social|comment|repl|mention|at-and-likes|inbox/.test(String(kind))?'social':'exploration',
       resources:{biliRead:1},waitMs:String(kind).startsWith('dm-')?12_000:25_000
     },task),
-    logger:{warn:msg=>console.warn(msg)}})
+    logger:{warn:msg=>{appendRuntimeLog(stateDir,'duty.log',msg);console.warn(msg)}}})
   // Single-process weighted resource arbitration. Durable DM/Episode work
   // remains in its original account-scoped ledger; this queue never grants
   // Life intention, Bilibili reads, or public/private sends.
@@ -8187,7 +8187,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   let receiverBrowserInstall={phase:'idle',reason:null},receiverBrowserRecheckFailed=false
   const receiverSystemRepairAllowed=()=>goReceiverSystemInstallAllowed()&&receiverBrowserInstall.phase==='failed'&&((receiverBrowserInstall.reason==='browser-launch-check-failed'&&receiverBrowserInstall.diagnostic==='system-libraries-missing')||receiverBrowserInstall.reason==='browser-system-dependencies-failed')
   const receiverBrowserStatus=()=>{let available=false;try{resolveReceiverBrowser();available=true}catch{}return {...receiverBrowserInstall,available,recheckAvailable:Boolean(managedChromium(receiverBrowserRoot)),goSandboxCompatibility:goChromiumCompatibility(),systemDependenciesIncluded:goReceiverSystemInstallAllowed(),supported:chromiumSupported(),mainReady:venvReadyNow(),repairSystemDependenciesAllowed:!available&&receiverSystemRepairAllowed()}}
-  browserLoginManagement=createBrowserLoginManagement({resolveBrowser:resolveReceiverBrowser,getAccountTag:trustedLifeAccountTag,readBudget:biliReadBudget,renderQr:url=>renderBrowserLoginQr(venvPython(),url),profileRoot:join(homedir(),'.dafeiyu-browser-receive-profiles'),automaticLoginReceive:true,receiveIntentFile:join(stateDir,'browser-receive-intent.json'),receiveRequested:()=>loadCfg().masterEnabled===true,getAccount:()=>accountBinding.status(),canReceive:()=>{refreshCfg();return cfg.masterEnabled===true&&platformReady()},canStart:()=>!['packages','system-dependencies','download','verifying'].includes(receiverBrowserInstall.phase)&&sessionIntegration.getCapabilities()?.platform===true&&firstStart.status().completed&&integrationAvailable()&&!disasterPending()&&!blocksBrowserReceive(dmCapabilityRestriction())&&!biliReadBudget.status().blocked})
+  browserLoginManagement=createBrowserLoginManagement({onReceiveDiagnostic:log,resolveBrowser:resolveReceiverBrowser,getAccountTag:trustedLifeAccountTag,readBudget:biliReadBudget,renderQr:url=>renderBrowserLoginQr(venvPython(),url),profileRoot:join(homedir(),'.dafeiyu-browser-receive-profiles'),automaticLoginReceive:true,receiveIntentFile:join(stateDir,'browser-receive-intent.json'),receiveRequested:()=>loadCfg().masterEnabled===true,getAccount:()=>accountBinding.status(),canReceive:()=>{refreshCfg();return cfg.masterEnabled===true&&platformReady()},canStart:()=>!['packages','system-dependencies','download','verifying'].includes(receiverBrowserInstall.phase)&&sessionIntegration.getCapabilities()?.platform===true&&firstStart.status().completed&&integrationAvailable()&&!disasterPending()&&!blocksBrowserReceive(dmCapabilityRestriction())&&!biliReadBudget.status().blocked})
   instanceShutdown.register('browser-login-management',()=>browserLoginManagement.shutdown())
   const semanticAssetTimer=setInterval(()=>{try{refreshCfg();browserLoginManagement.maintain()}catch{}},4000)
   semanticAssetTimer.unref?.()

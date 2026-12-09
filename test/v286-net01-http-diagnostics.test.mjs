@@ -104,3 +104,10 @@ test('new browser-marked local blocks are distinguishable from Node-labelled leg
  const b=createBiliReadBudget({dataDir:dir,now:()=>now});b.acquire('dm-list');assert.throws(()=>b.acquire('dm-list',{caller:'browser'}),{name:'BiliReadDeferredError'});assert.throws(()=>b.acquire('dm-list'),{name:'BiliReadDeferredError'});b.beginHttpObservation('dm-list')({status:200,code:0})
  assert.deepEqual(rows(dir).map(x=>x.caller),['browser',undefined,undefined]);const w=summarizeHttpDiagnostics(dir,{now}).windows[1];assert.equal(w.attempts,1);assert.equal(w.localBlocks,2);assert.equal(w.byEndpoint['browser api.vc.bilibili.com/session_svr/v1/session_svr/get_sessions'].localBlocks,1);assert.equal(w.byEndpoint['node api.vc.bilibili.com/session_svr/v1/session_svr/get_sessions'].localBlocks,1)
 })
+
+
+test('admitted browser responses are grouped separately from host observations and retain numeric platform codes',async t=>{
+ const {summarizeHttpDiagnostics}=await import('../lib/bili-http-diagnostics.mjs');const dir=mkdtempSync(join(tmpdir(),'net01-browser-response-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));const now=Date.now()
+ const obs=createHttpDiagnostics({dataDir:dir,now:()=>now});obs.begin('dm-list')({status:200,code:0});obs.begin('dm-list',{caller:'browser'})({status:200,code:-509})
+ const r=summarizeHttpDiagnostics(dir,{now});assert.equal(r.last509.caller,'browser');assert.equal(r.windows[1].attempts,2);assert.equal(r.windows[1].byEndpoint['browser api.vc.bilibili.com/session_svr/v1/session_svr/get_sessions'].code509,1);assert.equal(r.windows[1].byEndpoint['node api.vc.bilibili.com/session_svr/v1/session_svr/get_sessions'].attempts,1)
+})

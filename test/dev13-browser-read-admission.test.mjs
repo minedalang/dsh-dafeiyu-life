@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync,mkdirSync,writeFileSync} from 'node:fs'
+import {mkdtempSync,rmSync,mkdirSync,writeFileSync,readFileSync,readdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {runInNewContext} from 'node:vm'
@@ -16,13 +16,13 @@ const dm='https://api.vc.bilibili.com/session_svr/v1/session_svr/single_unread?f
 const social='https://api.vc.bilibili.com/x/im/web/msgfeed/unread'
 const ack='https://api.vc.bilibili.com/web_im/v1/web_im/ack_sessions'
 const paused=(id,url=dm,method='GET')=>({requestId:'fetch-'+id,networkId:id,request:{url,method},resourceType:'XHR'})
-function fixture(t,{schedule,body={code:0},now=()=>1800000000000,suppressAckPolling}={}){
+function fixture(t,{schedule,body={code:0},now=()=>1800000000000,suppressAckPolling,suppressDmList,onDmListSuppressed,suppressBackgroundRead}={}){
  const dir=mkdtempSync(join(tmpdir(),'browser-read-admission-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
  let active=true;const calls=[],failures=[]
  const budget=createBiliReadBudget({dataDir:dir,now,schedule,logger:{warn(){}}})
  const call=async(method,params)=>{calls.push([method,params]);if(method==='Network.getResponseBody')return {body:JSON.stringify(body)};return {}}
- const gate=createBrowserReadAdmission({readBudget:budget,isCurrent:()=>active,call,now,suppressAckPolling,onFailure:reason=>failures.push(reason)})
- t.after(()=>gate.close());return {budget,gate,calls,failures,call,change:()=>{active=false}}
+ const gate=createBrowserReadAdmission({readBudget:budget,isCurrent:()=>active,call,now,suppressAckPolling,suppressDmList,onDmListSuppressed,suppressBackgroundRead,onFailure:reason=>failures.push(reason)})
+ t.after(()=>gate.close());return {dir,budget,gate,calls,failures,call,change:()=>{active=false}}
 }
 test('known read endpoints reuse the existing budget keys, no arbitrary URL or write matching',()=>{
  assert.equal(browserReadKind(dm),'dm-unread');assert.equal(browserReadKind(social),'social-unread');assert.equal(browserReadKind(ack),'browser-ack-sessions')
@@ -71,7 +71,7 @@ for(const automaticLoginReceive of [false,true])test(`admitted browser responses
  mkdirSync(profile,{recursive:true});writeFileSync(join(profile,'.dafeiyu-receive-profile'),'fixture')
  let gate,receiver,exitBrowser,starts=0
  const manager=createBrowserLoginManagement({profileRoot,automaticLoginReceive,receiveIntentFile:join(dir,'receive-intent.json'),getAccount:()=>({characterId:'fixture',activeUid:'12345',generation:scope.generation}),getAccountTag:()=>scope.tag,canStart:()=>!budget.status().blocked,readBudget:budget,now,resolveBrowser:()=>'/fixture/chromium',runBrowser:async options=>{
-  starts++;gate=createBrowserReadAdmission({readBudget:options.readBudget,isCurrent:options.isReadCurrent,call,now,onFailure:reason=>failures.push(reason)})
+  starts++;gate=createBrowserReadAdmission({readBudget:options.readBudget,isCurrent:options.isReadCurrent,call,now,suppressDmList:options.suppressDmList,suppressBackgroundRead:options.suppressBackgroundRead,onFailure:reason=>failures.push(reason)})
   receiver=createManagedReceiver({expectedUid:options.expectedUid,observeOfficialNotifications:options.observeOfficialNotifications,call:(method,params)=>method==='Network.getResponseBody'?gate.readBody(params.requestId):call(method,params),emit:()=>{},stop:reason=>failures.push(reason),onReceiveState:options.onReceiveState,now})
   await receiver.enableOfficialObserver()
   const reason=await new Promise(resolve=>{exitBrowser=()=>resolve('browser-pipe-lost');if(options.signal.aborted)resolve('operator-stop');else options.signal.addEventListener('abort',()=>resolve('operator-stop'),{once:true})})
@@ -135,6 +135,30 @@ for(const automaticLoginReceive of [false,true])test(`admitted browser responses
   assert.equal(await request('event-dm',dm,dmBody(0)),true);assert.equal(await request('event-social',social,socialBody),true)
   assert.equal(manager.receiveSource(scope).refresh,undefined);await scheduler.tick();clock+=5*minute;await scheduler.tick()
   assert.deepEqual(original,originalBefore);assert.equal(manager.status().receive.officialUnreadRevision,1);assert.deepEqual(failures,[])
+  const list='https://api.vc.bilibili.com/session_svr/v1/session_svr/get_sessions'
+  const idleBefore=budget.status().hourUsed
+  for(const [id,url] of [['idle-dm-counter',dm],['idle-social-counter',social],['idle-dm-detail','https://api.vc.bilibili.com/svr_sync/v1/svr_sync/fetch_session_msgs'],['idle-comment-detail','https://api.vc.bilibili.com/x/im/web/msgfeed/reply'],['idle-at-detail','https://api.vc.bilibili.com/x/im/web/msgfeed/at']])assert.equal(await request(id,url,{code:0}),false,id)
+  assert.equal(budget.status().hourUsed,idleBefore);assert.equal(gate.status().byKind['dm-unread'].suppressedBackground,1);assert.equal(gate.status().byKind['social-unread'].suppressedBackground,1)
+  const lastList=budget.status().lastDmListAttemptAt
+  const beforeIdle=details.filter(x=>x==='dm').length
+  assert.equal(await request('idle-page-list',list,{code:0}),false)
+  clock+=5*minute;assert.equal(await request('idle-page-list-again',list,{code:0}),false)
+  assert.equal(budget.status().lastDmListAttemptAt,lastList)
+  assert.equal(gate.status().byKind['dm-list'].suppressedDmList,2)
+  emitter.emit('data',{payload:{notifyInfo:{sessionType:1,talkerId:54321}}})
+  assert.deepEqual(manager.receiveSource(scope).hints,{dm:true})
+  assert.equal(await request('new-message-page-list',list,{code:0}),false)
+  await scheduler.tick()
+  assert.equal(details.filter(x=>x==='dm').length,beforeIdle+1,'host owns genuine DM discovery even with page list blocked')
+  assert.equal(budget.status().lastDmListAttemptAt,clock)
+  // A disconnect invalidates the current lane, so the old suppression cannot
+  // interfere with startup/reconnect; normal shared protection remains.
+  event('Network.webSocketClosed',{requestId:'ws-new'})
+  clock+=5*minute
+  assert.equal(await request('disconnected-page-list',list,{code:0}),true)
+  assert.equal(gate.status().byKind['dm-list'].admitted,1)
+  assert.deepEqual(failures,[])
+
  }finally{await scheduler.closeAndWait();await manager.shutdown();rmSync(dir,{recursive:true,force:true})}
 })
 
@@ -262,4 +286,36 @@ test('short verification without background policy still uses original budget fo
  const f=fixture(t)
  const exact='https://api.vc.bilibili.com/session_svr/v1/session_svr/ack_sessions'
  f.gate.handle(paused('verify',exact));await flush();assert.equal(f.budget.status().hourUsed,1);assert.equal(f.calls.at(-1)[0],'Fetch.continueRequest');f.gate.event('Network.loadingFailed',{requestId:'verify'});await flush()
+})
+
+
+test('idle browser lists never claim a new token when the owning host has proved the DM lane; only exact read routes are covered',async t=>{
+ let clock=1800000000000,ready=false,scheduled=0,notice=0;const f=fixture(t,{now:()=>clock,suppressDmList:()=>ready,onDmListSuppressed:()=>notice++,schedule:async(_kind,task)=>{scheduled++;return task()}})
+ const list='https://api.vc.bilibili.com/session_svr/v1/session_svr/get_sessions?fixture=private'
+ const alias='https://api.vc.bilibili.com/web_im/v1/web_im/get_sessions'
+ f.gate.handle(paused('startup',list));await flush();assert.equal(f.calls.at(-1)[0],'Fetch.continueRequest');f.gate.event('Network.loadingFailed',{requestId:'startup'});await flush()
+ ready=true
+ for(let i=0;i<12;i++){clock+=5*60000;f.gate.handle(paused('idle-'+i,i%2?list:alias));await flush();assert.equal(f.calls.at(-1)[0],'Fetch.failRequest')}
+ assert.equal(scheduled,1);assert.equal(f.budget.status().lastDmListAttemptAt,1800000000000);assert.equal(f.gate.status().byKind['dm-list'].suppressedDmList,12);assert.equal(notice,1)
+ assert.equal(f.gate.handle(paused('write',list,'POST')),false);assert.equal(f.gate.handle(paused('unknown',list.replace('get_sessions','get_sessions_other'))),false)
+ f.gate.handle(paused('counter',dm));await flush();assert.equal(f.calls.at(-1)[0],'Fetch.continueRequest');f.gate.event('Network.loadingFailed',{requestId:'counter'});await flush()
+ ready=false;f.gate.handle(paused('disconnected',list));await flush();assert.equal(f.calls.at(-1)[0],'Fetch.continueRequest');f.gate.event('Network.loadingFailed',{requestId:'disconnected'});await flush()
+ assert.equal(scheduled,3);assert.equal(f.gate.status().byKind['dm-list'].admitted,2)
+ f.change();ready=true;f.gate.handle(paused('old-account',list));await flush();assert.equal(f.calls.at(-1)[0],'Fetch.failRequest');assert.equal(f.gate.status().byKind['dm-list'].suppressedDmList,12);assert.deepEqual(f.failures,[])
+})
+
+test('browser request queued before readiness is cancelled before token acquisition if the same DM lane becomes ready',async t=>{
+ let ready=false,proceed;const f=fixture(t,{suppressDmList:()=>ready,schedule:(_kind,task)=>new Promise(resolve=>{proceed=()=>resolve(task())})})
+ f.gate.handle(paused('queued-list','https://api.vc.bilibili.com/session_svr/v1/session_svr/get_sessions'));await flush();ready=true;proceed();await flush()
+ assert.equal(f.budget.status().hourUsed,0);assert.equal(f.gate.status().byKind['dm-list'].suppressedDmList,1);assert.equal(f.calls.at(-1)[0],'Fetch.failRequest');assert.deepEqual(f.failures,[])
+})
+
+test('browser response code -509 retains the real source in the HTTP and budget ledgers',async t=>{
+ const f=fixture(t,{body:{code:-509}})
+ f.gate.handle(paused('list','https://api.vc.bilibili.com/session_svr/v1/session_svr/get_sessions?private=secret'));await flush()
+ f.gate.event('Network.responseReceived',{requestId:'list',response:{status:200}});f.gate.event('Network.loadingFinished',{requestId:'list'});await flush()
+ const ledger=JSON.parse(readFileSync(join(f.dir,'bili-read-budget.json'),'utf8'))
+ assert.deepEqual(ledger.attempts.map(x=>[x.kind,x.caller]),[['dm-list','browser']]);assert.equal(ledger.rateLimitEvents[0].caller,'browser');assert.equal(ledger.rateLimitEvents[0].signal,'bili-509');assert.deepEqual(ledger.rateLimitEvents[0].last60Minutes.browserByKind,{'dm-list':1});assert.equal(f.budget.status().blocked,true)
+ const rows=readdirSync(f.dir).filter(n=>n.startsWith('bili-http-node-')).flatMap(n=>readFileSync(join(f.dir,n),'utf8').trim().split('\n').map(JSON.parse))
+ assert.equal(rows.length,1);assert.deepEqual(rows.map(r=>[r.kind,r.caller,r.status,r.code]),[['dm-list','browser',200,-509]]);assert.doesNotMatch(JSON.stringify(rows),/private=secret/);assert.deepEqual(f.failures,['platform-refused'])
 })
