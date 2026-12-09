@@ -209,7 +209,7 @@ test('cursor write failure keeps in-memory scan eligible and does not create a p
 test('polling overview retains raw evidence and uses existing status projection; owned dialog motion retains reduced-motion fallback',()=>{
   const html=readFileSync(join(root,'lib/management-console.html'),'utf8')
   const js=readFileSync(join(root,'lib/management-console.js'),'utf8')
-  for(const id of ['polling-overview','polling-budget-status','polling-status-list','polling-rate-flow-lanes','polling-budget-by-kind','net01-diagnostics-details'])assert.equal(html.split(`id="${id}"`).length-1,1,id)
+  for(const id of ['polling-overview','polling-budget-status','polling-status-list','polling-rate-flow-lanes','net01-diagnostics-details'])assert.equal(html.split(`id="${id}"`).length-1,1,id)
   assert.match(html,/id="life-health-details" type="button">查看详情/)
   assert.match(js,/\$\('life-health-details'\)\.addEventListener\('click',async\(\)=>\{[^\n]+await switchTab\('polling'\)[^\n]+revealTarget\(\$\('polling-browser-login-state'\)\)/)
   assert.match(js,/renderPollingRecent\(scheduler,data\.config\|\|\{\}\)/)
@@ -251,4 +251,31 @@ test('shared budget bars reconcile live minute and hour totals, remainder and un
  assert.equal(rows({},'hour'),null)
  assert.deepEqual(rows({...b,hourUsed:0,byKind:[]},'hour').rows,[])
  assert.equal(budget.status().hourUsed,3)
+})
+
+
+test('each shared meter owns its own classification and ordinary spacing is not network backoff',()=>{
+ const html=readFileSync(join(root,'lib/management-console.html'),'utf8'),js=readFileSync(join(root,'lib/management-console.js'),'utf8')
+ assert.doesNotMatch(html,/id="polling-budget-by-kind"/)
+ assert.match(js,/card.append\(panel\)/)
+ assert.match(js,/renderReadBudgetBreakdown\(card,budget,key\)/)
+ assert.match(js,/readAvailability,nextDm,nextSocial,budget.byKind/,'same total with changed category distribution must update')
+ const start=js.indexOf('  const ordinaryReadInterval='),end=js.indexOf('  const renderPollingBudget=',start)
+ const ordinary=new Function(js.slice(start,end)+';return ordinaryReadInterval')()
+ const interval={code:'dm-unread-interval',source:'endpoint-read-budget',retryAt:1800000000000}
+ assert.equal(ordinary({state:'deferred',blockers:[interval]}),true)
+ assert.equal(ordinary({state:'deferred',blockers:[interval,{code:'network-retry',source:'network-dm'}]}),false)
+ assert.equal(ordinary({state:'deferred',blockers:[{code:'social-rate-protection',source:'endpoint-read-budget'}]}),false)
+ assert.equal(ordinary({state:'ready',blockers:[]}),false)
+ assert.doesNotMatch(js,/runs\.dm\?\.nextAt,budget\.dmUnreadNextAt/)
+})
+
+test('continuous manual Life requests reuse the long management wait without changing model timeouts',()=>{
+ const js=readFileSync(join(root,'lib/management-console.js'),'utf8')
+ const paths=js.match(/const lifeRoundPaths=(\[[^\n]+\]);/)[1]
+ const expression=js.match(/const timeoutMs=([^;]+);/)[1]
+ const timeout=new Function('path','const lifeRoundPaths='+paths+';return '+expression)
+ for(const path of ['/life-agent/wake','/life-opportunities/reconsider','/life-agent/video-agent-test-run','/autonomous-planner/remind'])assert.equal(timeout(path),420000)
+ assert.equal(timeout('/status?view=settings'),120000);assert.equal(timeout('/dsh-vision/verify'),240000)
+ assert.match(js,/lifeRoundPaths.includes\(path\)\?'本轮管理请求等待超时/)
 })

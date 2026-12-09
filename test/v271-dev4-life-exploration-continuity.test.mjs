@@ -22,7 +22,7 @@ const seed=(dir,tag)=>{
     {v:1,account:tag,bvid:BV,at:new Date(T-3500_000).toISOString(),kind:'provisional_fish_reaction',reaction:'curious',subjective:true,question:'这个作者还有别的公开作品吗？'}
   ].map(JSON.stringify).join('\n')+'\n')
 }
-function harness(dir,{failedRead=false,receiptFails=false}={}){
+function harness(dir,{failedRead=false,receiptFails=false,decision=null}={}){
   const clock={at:T};let credential=A,step=0,videoLaunches=0,readCalls=0
   const tag=()=>discussionAccountTag(credential)
   seed(dir,tag())
@@ -40,8 +40,8 @@ function harness(dir,{failedRead=false,receiptFails=false}={}){
     runLifeCapability:()=>({started:(videoLaunches++,true)}),recordVideoStart:()=>events.recordVideoStart(),
     beginLifeVideoExploration:(...args)=>life.beginVideoExploration(...args),
     recordExplorationCueFailure:(...args)=>receiptFails?{ok:false,error:'ledger-busy'}:life.failExplorationCueRead(...args),
-    invokeModel:async()=>JSON.stringify(step++===0?{action:'begin_exploration',id:life.explorationCues()[0]?.id,
-      goal:'我想了解这条公开评论提到的视频作者'}:{action:'use_capability',capability:'bilibili.video-explore'}),
+    invokeModel:async()=>JSON.stringify(decision??(step++===0?{action:'begin_exploration',id:life.explorationCues()[0]?.id,
+      goal:'我想了解这条公开评论提到的视频作者'}:{action:'use_capability',capability:'bilibili.video-explore'})),
     executeOpportunityRead:async bvid=>{readCalls++;return failedRead?{ok:false,code:'metadata-rate-limited'}:{ok:true,bvid,title:'可信公开资料'}},
     executeRead:async()=>({ok:false}),updateTodo:async()=>({ok:false}),reflect:async()=>({ok:false})})
   return {life,events,traces,planner,clock,tag,
@@ -130,3 +130,16 @@ test('metadata gate classifies Bilibili -412 as rate limited and cannot fake a s
   assert.equal(verifyLifePublicMetadata(BV,{code:-101,message:'request refused'}).code,'metadata-account-unavailable')
   assert.equal(verifyLifePublicMetadata(BV,{data:{bvid:BV,title:'真实标题'}}).ok,true)
 })
+
+
+test('top-level rest and invalid decision with no continuation are still journaled',()=>home(async dir=>{
+ for(const [decision,result] of [[{action:'skip',restReasonCode:'not-now'},'voluntary-rest'],[{action:'not-a-life-action'},'invalid-decision']]){
+   const folder=mkdtempSync(join(dir,'journal-'))
+   const x=harness(folder,{decision});const r=await x.planner.tick({force:true})
+   assert.equal(r.result,result)
+   const row=x.events.status().timeline.at(-1)
+   assert.ok(row,'top-level decision without a continuation must not throw in journal projection')
+   assert.equal(row.action,'skip');assert.equal(row.result,result)
+   assert.equal(row.continuationResultCode,'');assert.equal(row.failed,result==='invalid-decision')
+ }
+}))
