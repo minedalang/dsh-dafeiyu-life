@@ -837,3 +837,21 @@ test('实际调度读取携带启动、备用哨兵和周期核对业务来源',
  f.advance(30*minute);await f.scheduler.tick();assert.equal(f.reasons.filter(r=>r.kind==='dm-list').at(-1).reason,'periodic-reconciliation');
  }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
 })
+
+test('quiet current verified connection completes DM handoff with committed count; paused replies never run',async()=>{
+ const scope={tag:'0123456789abcdef',generation:0},h=createBrowserNotificationHandoff({accountTag:scope.tag,generation:0,independentLanes:true});const f=fixture({notificationSource:h.source,config:{interactionRepliesEnabled:false}}),reads=k=>f.budget.status().byKind.find(x=>x.kind===k)?.hour||0
+ const state={identity:'verified',connection:'receiving',generation:1,officialObserverAttached:true,verifiedAt:1799999999999,lastReceivedAt:1800000000000,receivedFrames:1,snapshot:{social:socialCounts()},counterRevisions:{social:1}}
+ try{
+  h.observe(state);assert.equal(h.source(scope).hints,null);assert.equal(h.source(scope).dm.mode,'http');assert.equal(typeof h.source(scope).confirmDmHttpBaseline,'function')
+  f.scheduler.start();await wait();assert.equal(reads('dm-unread'),1);assert.equal(h.source(scope).dm.mode,'push');assert.equal(h.source(scope).social.mode,'push');assert.equal(h.status().dmBaselineSource,'http-verified-connection');assert.equal(h.source(scope).hints,null)
+  const socialReads=reads('social-unread');for(let i=0;i<3;i++){f.advance(5*minute+15_001);await f.scheduler.tick()}
+  assert.equal(reads('dm-unread'),1);assert.equal(reads('social-unread'),socialReads);assert.equal(f.dmCalls.length,0);assert.equal(f.commentCalls.length,0)
+  h.observe({...state,officialUnreadRevision:1,refreshRevision:1});f.advance(5*minute+15_001);await f.scheduler.tick();assert.equal(reads('dm-unread'),2);assert.equal(f.dmCalls.length,0);assert.equal(f.commentCalls.length,0)
+  h.observe({...state,connection:'not-observed',lastReceivedAt:null});assert.equal(h.source(scope)?.dm.mode??'http','http');assert.equal(h.status().dmBaselineSource,null)
+ }finally{await f.scheduler.closeAndWait();h.close();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+test('notification result telemetry never carries previous account generation into current health',async()=>{
+ let generation=0;const f=fixture({getAccountGeneration:()=>generation,config:{interactionRepliesEnabled:false}})
+ try{f.scheduler.start();await wait();assert.equal(f.scheduler.status().checks.dm.lastResult,'completed');generation++;const s=f.scheduler.status();assert.equal(s.checks.dm.lastResult,'');assert.equal(s.checks.dm.lastFinishedAt,0);assert.equal(s.checks.dm.polling,false)}finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
+})

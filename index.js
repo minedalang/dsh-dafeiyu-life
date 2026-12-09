@@ -13388,7 +13388,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         }else if(mode==='independent_dsh'){try{const r=dshVisionReview.status();remote={verified:r.verified===true,status:r.status}}catch{remote=null}}
         refreshCfg()
         return sendJson(res,200,systemHealthSnapshot({planner:autonomousPlanner.status(),
-        scheduler:interactionScheduler.status(),browserReceive:browserLoginManagement.status(),send:socialSendTransaction.inspect(),dmRestriction:dmCapabilityRestriction(),
+        masterEnabled:cfg.masterEnabled===true,scheduler:interactionScheduler.status(),browserReceive:browserLoginManagement.status(),send:socialSendTransaction.inspect(),dmRestriction:dmCapabilityRestriction(),
         vision:{configured:cfg.visionEnabled===true&&(resolvedVisionMode()==='independent_local'
             ?Boolean(getLocalVisionModel(cfg.visionLocalModel))
             :resolvedVisionMode()==='independent_native'?Boolean(getLlamaVisionModel(cfg.visionLocalModel)):Boolean(cfg.visionModelId||cfg.pluginDefaultModelId)),
@@ -13398,7 +13398,7 @@ logger:{warn:m=>log('社交意图：'+m)}
             resolvedVisionMode()==='independent_native'?getLlamaVisionModel(cfg.visionLocalModel)?.name||'未选择内置视觉模型':String(cfg.visionModelId||cfg.pluginDefaultModelId||'DSH 视觉模型'),
           ...((attempt)=>attempt?{at:attempt.at,ok:attempt.ok,status:attempt.status,lastAttempt:attempt}:{})(
             readProductionVisionStatus(stateDir)||lastLifeVisionActivity)},
-        schedulerExpected:platformReady()&&cfg.masterEnabled===true&&(cfg.dmWatch===true||cfg.commentWatchReplies===true||cfg.commentAtEnabled===true),
+        schedulerExpected:platformReady()&&cfg.masterEnabled===true,
         lifeExpected:platformReady()&&cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active',
         now:Date.now()}),{'cache-control':'no-store'})}
       catch{return sendJson(res,200,{ok:true,state:'unavailable',issues:[{id:'diagnostics',severity:'warning',
@@ -13549,7 +13549,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       if(generation!==accountBinding.generation()||revision!==getSessionIntegration().revision||modelMode!==cfg.visionMode||selected!==cfg.visionLocalModel||visionEnabled!==(cfg.visionEnabled===true)||embeddingEnabled!==(cfg.mainSessionMemoryEmbeddingEnabled===true)||requested!==(cfg.localModelCpuOnly===true?'cpu':'auto'))return sendJson(res,409,{ok:false,error:'运行作用域已变化，请刷新'})
       const model=v?.models?.find(m=>m.id===selected),launch=v?.runtime?.lastLaunch
       const planner=autonomousPlanner.status(),scheduler=interactionScheduler.status()
-      const health=(()=>{try{return systemHealthSnapshot({planner,scheduler,send:socialSendTransaction.inspect(),dmRestriction:platformReady()?dmCapabilityRestriction():null,vision:{configured:visionEnabled,mode:resolvedVisionMode(),...((attempt)=>attempt?{at:attempt.at,ok:attempt.ok,status:attempt.status,lastAttempt:attempt}:{})(readProductionVisionStatus(stateDir)||lastLifeVisionActivity)},schedulerExpected:platformReady()&&cfg.masterEnabled===true&&(cfg.dmWatch===true||cfg.commentWatchReplies===true||cfg.commentAtEnabled===true),lifeExpected:platformReady()&&cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'})}catch{return null}})()
+      const health=(()=>{try{return systemHealthSnapshot({planner,scheduler,masterEnabled:cfg.masterEnabled===true,browserReceive:browserLoginManagement.status(),send:socialSendTransaction.inspect(),dmRestriction:platformReady()?dmCapabilityRestriction():null,vision:{configured:visionEnabled,mode:resolvedVisionMode(),...((attempt)=>attempt?{at:attempt.at,ok:attempt.ok,status:attempt.status,lastAttempt:attempt}:{})(readProductionVisionStatus(stateDir)||lastLifeVisionActivity)},schedulerExpected:platformReady()&&cfg.masterEnabled===true,lifeExpected:platformReady()&&cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'})}catch{return null}})()
       return sendJson(res,200,{ok:true,at:Date.now(),pluginBuild:loadedPluginBuild,resources,storage,bridge,runtime:{requested,effective:e?.runtime?.mode||v?.runtime?.mode||null},
         models:{embedding:e?{state:e.server?.ready?'ready':e.server?.running?'starting':e.progress?.phase==='error'?'failed':e.model?.installed&&e.runtime?.installed?'assets':['preparing','downloading','verifying-assets','extracting-runtime','importing-model','starting-runtime'].includes(e.progress?.phase)?'preparing':'missing',enabled:embeddingEnabled,backend:backend(e.server?.acceleration),progress:e.progress?.phase==='downloading'?progress(e.progress):null,indexReady:embeddingIndex.status().ready===true}:null,
           vision:v?{name:model?.name||'Qwen3.5 2B / 4B',enabled:visionEnabled&&modelMode==='independent_native',state:v.productionBusy?'running':v.visionBusy?'preparing':v.progress?.phase==='error'&&v.progress?.model===selected?'failed':model?.filesPresent&&v.runtime?.installed?'assets':'missing',backend:null,lastBackend:launch&&launch.model===selected?backend(launch):null,progress:v.progress?.phase==='downloading'?progress(v.progress):null}:null,

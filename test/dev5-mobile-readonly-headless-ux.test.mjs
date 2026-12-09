@@ -287,12 +287,12 @@ test('both browser entrypoints distinguish current assisted DM proof from waitin
   const start=js.indexOf('  const renderBrowserLogin=(state)=>{'),end=js.indexOf('  const loadBrowserLogin=',start);
   const render=runInNewContext(js.slice(start,end)+'\nrenderBrowserLogin',{$,mobileViewOnly:false,browserLoginActionPending:false,formatLocalTime:v=>v,node:()=>({})});
   const state={phase:'receive-starting',busy:true,available:true,operationAllowed:true,browserRuntime:{available:true},diagnostics:{identity:'verified',connection:'receiving',phase:'http',dmBaseline:false,socialBaseline:true,dmBaselineWait:'waiting-http-baseline'}};
-  render(state);for(const prefix of ['fs','polling']){assert.match($(prefix+'-browser-login-state').textContent,/WebSocket 已连接 \/ HTTP 补偿/);assert.match($(prefix+'-browser-login-detail').textContent,/私信待现有 HTTP 计数核验，互动就绪/)}
+  render(state);for(const prefix of ['fs','polling']){assert.match($(prefix+'-browser-login-state').textContent,/WebSocket 已连接 · 分通道待交接/);assert.match($(prefix+'-browser-login-detail').textContent,/私信待现有 HTTP 计数核验，互动就绪/)}
   render({...state,phase:'receiving',productionConnected:true,diagnostics:{...state.diagnostics,phase:'push',dmBaseline:true,dmBaselineSource:'http-assisted',dmBaselineWait:null}});
   for(const prefix of ['fs','polling']){assert.equal($(prefix+'-browser-login-state').textContent,'实时接收已连接');assert.match($(prefix+'-browser-login-detail').textContent,/私信就绪（本次连接内 HTTP 核验 \+ 官方通知提示），互动就绪/);assert.doesNotMatch($(prefix+'-browser-login-detail').textContent,/等待计数核验/)}
   render({...state,phase:'receiving',productionConnected:true,diagnostics:{...state.diagnostics,phase:'push',dmBaseline:true,socialBaseline:false,socialBaselineSource:'http-assisted'}});for(const prefix of ['fs','polling'])assert.match($(prefix+'-browser-login-detail').textContent,/互动就绪（本次连接内 HTTP 核验 \+ 官方通知提示）/);
   render({...state,diagnostics:{...state.diagnostics,dmBaseline:true,socialBaseline:false,socialBaselineWait:'waiting-http-baseline'}});for(const prefix of ['fs','polling'])assert.match($(prefix+'-browser-login-detail').textContent,/互动待现有 HTTP 计数核验/);
-  render(state);for(const prefix of ['fs','polling'])assert.match($(prefix+'-browser-login-state').textContent,/HTTP 补偿/);
+  render(state);for(const prefix of ['fs','polling'])assert.match($(prefix+'-browser-login-state').textContent,/分通道待交接/);
 });
 
 test('both receive evidence panels distinguish local reused deferrals from completed browser loads',()=>{
