@@ -947,6 +947,9 @@ function reportMeta() {
    *     ② **定时器回调里绝不让异常外冒**（见 tick）—— 未捕获异常会杀掉整个宿主进程。
    */
   const DEFAULTS = {
+    // New profiles persist the schema default. A profile from a version that
+    // omitted this key keeps its previous effective off state until configured.
+    dmFollowAutonomyEnabled: !legacyInstall || typeof readLocalConfig(cfgFile).dmFollowAutonomyEnabled === 'boolean',
     autonomousSocialAttentionDailyLimit: 288,
     biliReadMinuteLimit:30,biliReadHourLimit:450,
     masterEnabled: true,

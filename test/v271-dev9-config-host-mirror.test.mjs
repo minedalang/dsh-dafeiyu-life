@@ -66,3 +66,12 @@ test('宿主镜像更新且回读成功：本地确认和宿主确认均真实',
   assert.equal(response.data.host.ok,true)
   assert.ok(app.updates()>=1)
 })
+
+test('新安装持久化与原生设置一致的私信自主关注默认值', async t => {
+  const app = await fixture(t)
+  const current = await app.call('GET', 'config')
+  assert.equal(current.status, 200)
+  assert.equal(current.data.config.dmFollowAutonomyEnabled, true)
+  const disk = JSON.parse(readFileSync(join(app.home, 'bili-duty', 'config.json'), 'utf8'))
+  assert.equal(disk.dmFollowAutonomyEnabled, true)
+})
