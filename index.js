@@ -605,7 +605,7 @@ export const Config = !z ? undefined : z.object({
   emotionRecallEmotionMinIntensity: z.natural().default(30).extra('volatile',true),
   emotionRecallEmotionMaxAgeHours: z.natural().default(12).extra('volatile',true),
   autonomousPlannerMinutes: z.natural().default(DEFAULT_LIFE_PACE.minutes).extra('volatile',true),
-  videoAgentMinIntervalMinutes: z.natural().default(30).extra('volatile',true),
+  videoAgentMinIntervalMinutes: z.natural().default(DEFAULT_LIFE_PACE.videoAgentMinIntervalMinutes).extra('volatile',true),
   videoAgentReadTargetPerRound: z.natural().default(5).extra('volatile',true),
   videoAgentPickTargetPerRound: z.natural().default(5).extra('volatile',true),
   autonomousPlannerDailyLimit: z.natural().default(DEFAULT_LIFE_PACE.dailyLimit).extra('volatile',true),
@@ -1874,9 +1874,14 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   // currently allowed growth/emotion/relationship projections are provided.
   // This is not a memory retrieval or a permission to message someone.
   const lifeVoiceContext=({scene='dm',uid='',query='',maxChars=7800,readOnly=false}={})=>{
-    const growthScene=scene==='comment'?'comment':scene==='main'?'chat':'dm'
+    const growthScene=scene==='comment'?'comment':['main','planner'].includes(scene)?'chat':'dm'
     const growth=buildGrowthContext(stateDir,{scene:growthScene,query:String(query||'').slice(0,500),maxChars:950})
-    const emotion=[emotionalState.ownerContext(),emotionalState.styleHint()].filter(Boolean).join('\n')
+    // Optional simulated state must not erase the whole identity on a read
+    // error. The planner already reports unavailable state independently.
+    let emotion=''
+    if(scene==='planner'){
+      try{emotion=emotionalState.ownerContext()}catch{}
+    }else emotion=[emotionalState.ownerContext(),emotionalState.styleHint()].filter(Boolean).join('\n')
     // A relationship summary is safe only for the authenticated contact on the
     // currently addressed channel. Never turn familiarity into authorization.
     const relation=uid&&['dm','comment','todo-followup','social-share','owner-dm'].includes(scene)
@@ -5952,7 +5957,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   const readPrivateUnreadSentinel=()=>readScopedUnreadCounts(readPrivateUnreadCounts)
   const readSocialUnreadSentinel=()=>readScopedUnreadCounts(readInteractionUnreadCounts)
 
-  async function getNewDmMessages({probeOnly=false,forceUid='',fastUid='',includeNonText=false,initializing=false,onScanProgress}={},testReadState=null) {
+  async function getNewDmMessages({probeOnly=false,forceUid='',fastUid='',includeNonText=false,initializing=false,onScanProgress,onConversation}={},testReadState=null) {
     const {cursor,detailQueue,stateDir:cutoverDir}=testReadState??{cursor:dmPollCursor,detailQueue:dmDetailQueue,stateDir:accountRuntimeDir}
     if(!automaticSession.current())throw sessionIntegrationPaused()
     const releaseDmRead=accountBinding.enterPlatformOperation()
@@ -5983,7 +5988,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         ownUid:String(cred.dedeuserid),whitelist,readConversation:uid=>{
           accountBinding.assertReady()
           return readDmDetail(cred,uid,50,{notification:true})
-        },maxSessions:1,failClosed:true,logger:{warn:msg=>log(msg)}})
+        },maxSessions:1,failClosed:true,onConversation,logger:{warn:msg=>log(msg)}})
       :await collectDmInbox({
       sessions, ownUid: Number(cred.dedeuserid), whitelist,
       readConversation: (uid) => {accountBinding.assertReady();return readDmDetail(cred,uid,50,{notification:true})},
@@ -5993,7 +5998,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       // FIFO keeps every other eligible conversation pending across restarts.
       maxSessions: Number(cfg.dmDetailMaxSessions)||3,
       spacingMs: Number(cfg.dmDetailSpacingMs)||1500,
-      detailQueue,onScanProgress,
+      detailQueue,onScanProgress,onConversation,
       logger: { warn: (msg) => log(msg) },
     })
     // dev.3b.32: every permitted contact, including the owner, goes through
@@ -6944,7 +6949,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       })}finally{dmPlanningPreference?.release?.()}
       } finally {stopLiveDm()}
     },
-    generateContinuation:async({uid,first,thoughtCue,recent,lifeWillingnessProof,validateRevisit})=>{
+    generateContinuation:async({uid,first,thoughtCue,recent,history,lifeWillingnessProof,validateRevisit})=>{
       const evidenceCurrent=()=>{try{return typeof validateRevisit!=='function'||validateRevisit()===true}catch{return false}}
       if(!automaticSession.current())return ''
       refreshCfg()
@@ -6953,7 +6958,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const current=()=>{refreshCfg();return evidenceCurrent()&&automaticSession.current()&&cfg.dmP6Enabled!==false&&cfg.masterEnabled===true&&
         account===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked&&socialPolicyGate.actor(uid)?.role===actor}
       const expression=await executeLifeDecision({isCurrent:current,invoke:()=>invokeInteractionPrompt(dmContinuationPrompt({
-        first,cue:thoughtCue,recent,persona:lifeVoiceContext({scene:'dm',uid,query:recent,maxChars:500})
+        first,cue:thoughtCue,recent,history,persona:lifeVoiceContext({scene:'dm',uid,query:recent,maxChars:500})
       }),900,{modelRoute:'interaction'})})
       if(!expression.ok)return ''
       const reply=parseDmContinuationReply(expression.value)
@@ -7472,7 +7477,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
          String(raw.target?.uid||'')!==String(notice.uid||'')||
          (notificationOid&&notificationOid!==dynamicId&&String(raw.oid||'')!==notificationOid))
         return {usable:false,terminal:true,reason:'动态、评论区、rpid 或发送者 UID 与 B站核验结果不一致'};
-      return {usable:true,dynamicId,targetUid:String(raw.target.uid),
+      // Reuse the verified same-dynamic thread, without another network read.
+      const preview=row=>row?String(row.name||'网友')+'：'+String(row.content||''):'';
+      const rootPreview=String(raw.rootComment?.rpid||'')===String(raw.root||'')?preview(raw.rootComment).slice(0,600):'';
+      const parentPreview=raw.replyToRpid&&String(raw.parentComment?.rpid||'')===String(raw.replyToRpid)&&String(raw.parentComment?.uid||'')===String(raw.replyToUid)?preview(raw.parentComment).slice(0,320):'';
+      const threadPreview=boundedText((Array.isArray(raw.threadReplies)?raw.threadReplies:[]).filter(row=>String(row?.root||'')===String(raw.root||'')).map(preview).join('\n'),900);
+      return {usable:true,dynamicId,targetUid:String(raw.target.uid),rootPreview,parentPreview,threadPreview,
         authorUid:String(raw.authorUid||''),replyToUid:String(raw.replyToUid||''),
         replyToRpid:String(raw.replyToRpid||''),ownedLocal:ownPublishedDynamics(stateDir).includes(dynamicId),
         ownDynamicText:String(raw.authorUid||'')===String(dmCred(stateDir)?.dedeuserid||'')
@@ -9133,9 +9143,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     // ones and those outside the bounded model candidate window.
     getAcceptedActionReservations:()=>ownerTodos.list({limit:500,includeClosed:false}).filter(x=>accountBinding.taskAllowed(x)&&READ_TODO_TYPES.has(x.type)),
     getRelationshipHint:uid=>{try{return existingRelationshipIndex()?.preferenceHint(uid,relationshipOptions())||null}catch{return null}},
-    getLifeState:()=>emotionalState.snapshot(),
+    getLifeState:()=>emotionalState.snapshot({includeHistory:false}),
     getSubagentEpisodeContext:(agent,sourceRef='')=>lifeSubagentHandoff({agent,episodes:universalLifeEpisodes,sourceRef}),
-    getLifeVoice:()=>lifeVoiceContext({scene:'main',maxChars:1900}),
+    getLifeVoice:({maxChars=1900}={})=>lifeVoiceContext({scene:'planner',maxChars}),
     getLifeWorldEvidence:({query='',includeMemories=true})=>{
       // Public read-only memory gateway, after its current forgetting and
       // domain-privacy gates; never query DM/private-social here.

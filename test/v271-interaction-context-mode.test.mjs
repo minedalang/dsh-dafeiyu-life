@@ -241,3 +241,19 @@ test('ordinary historical recall stays live across lazy reads and actual social 
   }finally{b.stop()}
  }
 })
+
+test('first compact decision sees actual incoming and history timestamps plus account message provenance',async()=>{
+ const t=Date.parse('2026-12-08T12:00:00Z');let calls=0;
+ const b=make(async prompt=>{calls++;assert.match(prompt,/"currentMessageAtUTC":"2026-12-08T12:00:00.000Z"/);assert.match(prompt,/"atUTC":"2026-12-07T12:00:00.000Z"/);assert.match(prompt,/"source":"platform-account"/);return answer({action:'skip',reply:''})});
+ try{assert.equal(await b.generate({kind:'dm',uid:'1234',text:'那句话是什么意思？',timestampMs:t,history:[{role:'assistant',text:'平台历史',at:t-86400_000,source:'platform-account'}]}),'SKIP');assert.equal(calls,1)}finally{b.stop()}
+});
+
+test('first compact comment decision retains the separate actual thread even if extended context is truncated',async()=>{
+ let calls=0;const b=make(async prompt=>{calls++;assert.match(prompt,/"contextTruncated":true/);assert.match(prompt,/"commentConversation":\{"root":"真实主评论","parent":"真正父评论","thread":"其他楼层真实回应"\}/);assert.match(prompt,/"uid":"555"/);return answer({action:'skip',reply:''})});
+ try{assert.equal(await b.generate({kind:'comment',uid:'1234',text:'我也是',context:'视频背景'.repeat(1000),commentConversation:{root:'真实主评论',parent:'真正父评论',thread:'其他楼层真实回应'},history:[{role:'user',uid:'555',text:'前一个公开发言',at:Date.now()}]}),'SKIP');assert.equal(calls,1)}finally{b.stop()}
+});
+
+test('privacy guard removes separate comment conversation before any model decision',async()=>{
+ const b=make(async prompt=>{assert.doesNotMatch(prompt,/GUARDED_THREAD_PAYLOAD/);return answer({action:'skip',reply:''})});
+ try{await b.generate({kind:'comment',uid:'1234',text:'请求私人资料',privacyGuard:true,commentConversation:{root:'GUARDED_THREAD_PAYLOAD',parent:'GUARDED_THREAD_PAYLOAD',thread:'GUARDED_THREAD_PAYLOAD'}})}finally{b.stop()}
+});

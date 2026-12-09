@@ -28,7 +28,7 @@ test('new install is classified before the vision Python scratch directory is al
     assert.equal(status,200)
     assert.equal(output.config.mainSessionMemoryMaxItems,8,'fresh-install quota must not be replaced with legacy 6')
     assert.equal(output.config.mainSessionMemoryMaxChars,1200,'fresh-install characters must not be replaced with legacy 800')
-    assert.equal(output.config.autonomousPlannerMinutes,20,'fresh-install natural schedule is not a legacy 30-minute schedule')
-    assert.equal(output.config.autonomousPlannerDailyLimit,150)
+    assert.equal(output.config.autonomousPlannerMinutes,15,'fresh-install natural schedule is not a legacy 30-minute schedule')
+    assert.equal(output.config.autonomousPlannerDailyLimit,200)
   }finally{rmSync(home,{recursive:true,force:true})}
 })

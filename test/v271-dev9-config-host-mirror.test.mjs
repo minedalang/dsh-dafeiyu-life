@@ -73,7 +73,7 @@ for(const hostMode of ['none','stale','success'])test(`configuration readback re
   const app=await fixture(t,{hostMode})
   const initial=(await app.call('GET','config')).data.config
   assert.equal(initial.dmFollowAutonomyEnabled,false,'absent permission remains disabled')
-  assert.equal(initial.videoAgentMinIntervalMinutes,30)
+  assert.equal(initial.videoAgentMinIntervalMinutes,20)
   assert.equal(initial.videoAgentReadTargetPerRound,5)
   assert.equal(initial.videoAgentPickTargetPerRound,5)
   for(const value of [true,false]){
