@@ -67,3 +67,13 @@ test('main Session offers only one optional extra turn after a real user reply, 
  assert.equal(h.followups.length,1)
  ctl.dispose()
 })
+
+test('prepare leaves no durable cooldown on cancelled verification, reuses a single draw and rechecks concurrent reservation',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'natural-thought-prepare-'));let clock=1800000000000,draws=0,random=0;const opt={account:'a',peer:'b',stage:'owner'};
+ try{
+  const create=()=>createNaturalExpressionOpportunity({dataDir:dir,now:()=>clock,random:()=>{draws++;return random}});const x=create();
+  random=.9;assert.equal(x.prepare(opt).reason,'not-selected');random=0;const cancelled=x.prepare(opt);assert.equal(cancelled.ok,true);
+  const ready=x.prepare(opt);assert.equal(ready.ok,true);assert.equal(ready.commit().ok,true);assert.equal(draws,3);assert.equal(cancelled.commit().reason,'cooldown');assert.equal(x.prepare(opt).reason,'cooldown');assert.equal(draws,3);
+  clock+=120000;const pending=x.prepare(opt);assert.equal(create().tryAcquire(opt).ok,true);assert.equal(pending.commit().reason,'cooldown');assert.equal(draws,5)
+ }finally{rmSync(dir,{force:true,recursive:true})}
+});

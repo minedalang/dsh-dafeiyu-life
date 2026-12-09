@@ -319,3 +319,10 @@ test('browser response code -509 retains the real source in the HTTP and budget 
  const rows=readdirSync(f.dir).filter(n=>n.startsWith('bili-http-node-')).flatMap(n=>readFileSync(join(f.dir,n),'utf8').trim().split('\n').map(JSON.parse))
  assert.equal(rows.length,1);assert.deepEqual(rows.map(r=>[r.kind,r.caller,r.status,r.code]),[['dm-list','browser',200,-509]]);assert.doesNotMatch(JSON.stringify(rows),/private=secret/);assert.deepEqual(f.failures,['platform-refused'])
 })
+
+test('browser admits known alias paths with actual endpoint and business reason; URL query is never written',async t=>{
+ const {summarizeHttpDiagnostics}=await import('../lib/bili-http-diagnostics.mjs');const f=fixture(t);const alias='https://api.bilibili.com/x/msgfeed/at?secret=fixture-private';
+ assert.equal(f.gate.handle(paused('alias',alias)),true);await flush();f.gate.event('Network.responseReceived',{requestId:'alias',response:{status:200}});f.gate.event('Network.loadingFinished',{requestId:'alias'});await flush();
+ const files=readdirSync(f.dir).filter(n=>n.startsWith('bili-http-node-'));const raw=files.map(n=>readFileSync(join(f.dir,n),'utf8')).join('');const row=JSON.parse(raw.trim());assert.equal(row.kind,'mcp:bili_received_at_and_likes');assert.equal(row.host,'api.bilibili.com');assert.equal(row.path,'/x/msgfeed/at');assert.equal(row.readReason,'browser-background');assert.doesNotMatch(raw,/fixture-private|secret/);
+ const report=summarizeHttpDiagnostics(f.dir,{now:1800000000000});assert.equal(report.windows[1].byEndpoint['browser api.bilibili.com/x/msgfeed/at'].byReadReason['browser-background'].attempts,1)
+})

@@ -237,7 +237,7 @@ import { createInteractionScheduler } from './lib/interaction-scheduler.mjs'
 import {createLifeResourceScheduler} from './lib/life-resource-scheduler.mjs'
 import {createLifePublicReadCoalescer} from './lib/life-public-read-coalescer.mjs'
 import { createBiliReadBudget } from './lib/bili-read-budget.mjs'
-import { readScopedHttpDiagnostics } from './lib/bili-http-diagnostics.mjs'
+import { readScopedHttpDiagnostics,withReadReason,currentReadReason } from './lib/bili-http-diagnostics.mjs'
 import { fetchBiliCover } from './lib/bili-cover-proxy.mjs'
 import {createDmPollCursor} from './lib/dm-poll-cursor.mjs'
 import {createDmDetailQueue} from './lib/dm-detail-queue.mjs'
@@ -2570,7 +2570,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         ownerTurn.rememberDmClarification?.()
         return await readOwnerConversation({...args,talker_uid:target.uid},{isCurrent:scoped,accountUid,
           chooseRead:({uid,limit,read})=>executeMainSessionPrivateRead({willingness:lifeWillingness,isCurrent:scoped,claim:ownerTurn.claim,settleClaim:ownerTurn.settle,request:ownerTurn.request,uid,limit,ownerTurn,boundOwnerUid:target.basis==='bound-owner'?target.uid:'',dmSemanticContext:{reference:String(args.contact||args.talker_uid||''),basis:target.basis,isBoundOwner:target.uid===initialOwnerUid,previousRequest:ownerTurn.previousDmRequest||''},read}),
-          readConversation:async(uid,limit)=>{const release=accountBinding.enterPlatformOperation();try{if(!scoped())throw Error('session-or-account-not-current');return await dmFetch(cred,uid,limit,{readBudget:biliReadBudget,isCurrent:scoped})}finally{release()}}})
+          readConversation:async(uid,limit)=>{const release=accountBinding.enterPlatformOperation();try{if(!scoped())throw Error('session-or-account-not-current');return await withReadReason('owner-conversation-read',()=>dmFetch(cred,uid,limit,{readBudget:biliReadBudget,isCurrent:scoped}))}finally{release()}}})
       }catch{return {ok:false,reason:'account-not-ready'}}
     }
   })
@@ -5968,7 +5968,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       const target=String(forceUid||'')
       if(!/^[1-9]\d{0,18}$/.test(target)||target===String(cred.dedeuserid||''))return []
       accountBinding.assertReady()
-      const messages=await readDmDetail(cred,target,50,{notification:true})
+      const messages=await withReadReason(currentReadReason()||'direct-contact-probe',()=>readDmDetail(cred,target,50,{notification:true}))
       if(!Array.isArray(messages))throw new Error('私信定向复核没有返回消息数组')
       return messages.filter(m=>m?.fromMe===false&&m.key&&Number(m.ts)>0&&(includeNonText||String(m.text||'').trim()&&String(m.text)!=='[非文字消息]'))
         .map(m=>{const ts=Number(m.ts);return {senderUid:target,senderName:'',messageId:`${target}:${String(m.key).slice(0,100)}`,
@@ -13777,7 +13777,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         retryAt:Math.max(readState.retryAt||0,readState.dmListNextAt||0)})
       const started = Date.now()
       try {
-        const sessions = await dmList(cred,{readBudget:biliReadBudget})
+        const sessions = await withReadReason('manual-network-check',()=>dmList(cred,{readBudget:biliReadBudget}))
         const elapsedMs = Date.now() - started
         log(`私信接口连通性测试：成功 host=api.vc.bilibili.com sessions=${sessions.length} elapsed=${elapsedMs}ms`)
         return sendJson(res,200,{ok:true,host:'api.vc.bilibili.com',sessionCount:sessions.length,elapsedMs,checkedAt:new Date().toISOString()})
