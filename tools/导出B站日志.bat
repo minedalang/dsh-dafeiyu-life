@@ -1578,6 +1578,7 @@ sys.exit(0)
     foreach ($file in $files) {
       $rel = $file.FullName.Substring($root.Length + 1)
       if ($env:BILI_EXPORT_EXCLUDE_PRIVATE -eq '1') {
+        if ($file.Name -in @('model-raw-debug.jsonl','model-raw-debug.previous.jsonl')) { continue }
         $parts = @($rel.Replace('\','/').Split('/') | ForEach-Object { $_.ToLowerInvariant() })
         $privateDirs = @('life-memory','long-term-memory','detail-protection','embedding-memory-index','social-relationships','relationship-channels','social-continuity')
         $privateName = $parts | Where-Object { $_ -match '^(dm-|owner-dm-|unified-life-dm-)' } | Select-Object -First 1
@@ -1618,6 +1619,7 @@ sys.exit(0)
       $writer.WriteLine('Bili-duty evidence export: original logs, business records and bounded diagnostic summaries in _diagnostics/.')
       if ($env:BILI_EXPORT_EXCLUDE_PRIVATE -eq '1') { $writer.WriteLine('Management export profile: private messages and personal memory are excluded; business records are retained.') } else { $writer.WriteLine('Full memory diagnostics requested: ' + $env:BILI_EXPORT_FULL_MEMORY + '; captured: ' + $expanded) }
       if ($env:BILI_EXPORT_EXCLUDE_PRIVATE -ne '1') { $writer.WriteLine('FULL MODE: inspect _diagnostics/memory-export-coverage.json for active roots, file inventory, recall activity, missing or changed files. Memory, details, revocations, reflections and vector index metadata are included when available. Binary vectors and gallery/capture/meme/scene media are omitted by default; --include-binary-evidence opts in. The binaryEvidence and skipped fields list intentional omissions and raw bytes. This is diagnostic evidence, NOT a restorable backup. No model weights, dependency caches or old backup directories. Authentication filenames and recognized config credential keys are excluded; free text and raw logs may still contain secrets.') }
+      if ($env:BILI_EXPORT_EXCLUDE_PRIVATE -ne '1') { $writer.WriteLine('DEVELOPMENT RAW MODEL LOGS: model-raw-debug*.jsonl contain full host text prompts and visible responses, including private conversations; review before sharing. Images are not embedded. Not provider wire packets.') }
       $writer.WriteLine('Binary evidence requested: ' + $env:BILI_EXPORT_BINARY_EVIDENCE)
       $writer.WriteLine('NEW: life-video-launch-state.json reads root autonomous-planner.json, state.json and whitelisted config fields; live-status-snapshot.json requires a reachable running DSH and does not restart its timer.')
       $writer.WriteLine('DIAG COVERAGE: see _diagnostics/diagnostic-coverage.json; missing data means incomplete investigation, even when archive export succeeded.')
