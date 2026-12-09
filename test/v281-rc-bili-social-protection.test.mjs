@@ -88,11 +88,11 @@ test('scheduler keeps both notification sentinels behind account-level -509 prot
   assert.equal(dm,0);assert.equal(comments,0);assert.equal(socialSentinels,0)
   now+=15_001;await scheduler.tick()
   assert.equal(socialSentinels,1,'social sentinel resumes after global pause and existing stagger, without extra 15m pause');assert.equal(comments,1);assert.equal(dm,0)
-  now+=2*M;await scheduler.tick();assert.equal(comments,1,'no redundant social read before the five-minute floor')
+  now+=2*M;await scheduler.tick();assert.equal(comments,1,'no redundant social read before the ten-minute fallback interval')
   const status=scheduler.status()
-  assert.equal(status.checks.replies.nextAt,now+3*M)
-  assert.equal(status.checks.mentions.nextAt,now+3*M)
-  now+=8*M;await scheduler.tick();assert.equal(dmSentinels,2);assert.equal(dm,1,'DM list still observes its independent adaptive floor')
+  assert.equal(status.checks.replies.nextAt,now+8*M)
+  assert.equal(status.checks.mentions.nextAt,now+8*M)
+  now+=8*M;await scheduler.tick();assert.equal(dmSentinels,2);assert.equal(dm,0,'DM list waits for its independent 30-minute floor');now+=15*M;await scheduler.tick();assert.equal(dm,1)
   scheduler.stop()
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
@@ -115,7 +115,7 @@ test('diagnostic/UI production paths label protection separately from a new plat
  assert.match(comments,/skipped:'platform-read-protected'/)
 })
 
-test('transient DM list transport error makes no futile 450ms retry inside the durable five-minute floor',async()=>{
+test('transient DM list transport error makes no futile 450ms retry inside the durable thirty-minute floor',async()=>{
  const {listSessions}=await import('../lib/dm.mjs')
  const dir=work(),oldFetch=globalThis.fetch;let now=1_800_000_000_000,calls=0
  globalThis.fetch=async()=>{calls++;throw Object.assign(new TypeError('fetch failed'),{cause:{code:'ECONNRESET'}})}
@@ -138,7 +138,7 @@ test('real DM HTTP adapter maps HTTP 200 / business -509 into persisted account-
   assert.equal(make().status().lastRateLimitKind,'dm-list')
   assert.equal(make().status().socialProtectionUntil,0)
   assert.equal(make().status().socialSafeUntil,now+2*H)
-  assert.equal(make().status().dmListIntervalMinutes,10)
+  assert.equal(make().status().dmListIntervalMinutes,30);assert.equal(make().status().dmUnreadIntervalMinutes,10)
  }finally{globalThis.fetch=oldFetch;rmSync(dir,{recursive:true,force:true})}
 })
 

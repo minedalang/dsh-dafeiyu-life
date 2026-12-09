@@ -256,3 +256,14 @@ test('push active owner checks require real activity and expire without enabling
  assert.equal(engine.nextFastUid(),'');assert.equal(engine.nextFastUid({includeOwner:true}),person)
  clock+=120_000;assert.equal(engine.nextFastUid({includeOwner:true}),'');engine.noteActive(person);account='888';clock+=60_000;assert.equal(engine.nextFastUid({includeOwner:true}),'')
 }))
+
+
+test('owner active HTTP check backs off 30/60/90 seconds; new permitted inbound resets and failures do not accelerate',async()=>mk(async dataDir=>{
+ let clock=t0,inbox=[],fail=false;const cfg={enabled:true,ownerUid:person,whitelist:[person],dmOwnerPollEnabled:true,dmOwnerPollSeconds:120,dmOwnerActivePollSeconds:30,dmActiveWindowSeconds:600,whitelistCooldownSeconds:0,p6Enabled:false};
+ const engine=createDmAutoReply({dataDir,getConfig:()=>cfg,selfUid:'999',now:()=>clock,fetchIncoming:async()=>{if(fail)throw Error('ECONNRESET');return inbox},send:async()=>({ok:true,receiptId:'r-'+clock}),generateReply:async()=>({action:'reply',messages:['回复']}),logger:{warn(){},error(){}}});
+ await engine.poll();engine.nextOwnerUid();clock+=120000;inbox=[{...input('owner1','新来信'),timestampMs:clock}];assert.equal(engine.nextOwnerUid(),person);
+ await engine.poll({fastUid:person,ownerPriority:true});assert.equal(engine.status().ownerPriority.intervalSeconds,30);
+ for(const [base,next] of [[30,60],[60,90],[90,90]]){clock+=base*1000-1;assert.equal(engine.nextOwnerUid(),'');clock++;assert.equal(engine.nextOwnerUid(),person);await engine.poll({fastUid:person,ownerPriority:true});assert.equal(engine.status().ownerPriority.intervalSeconds,next)}
+ clock+=90000;fail=true;await engine.poll({fastUid:person,ownerPriority:true});assert.equal(engine.status().ownerPriority.intervalSeconds,90);fail=false;
+ clock+=90000;inbox.push({...input('owner2','再来信'),timestampMs:clock});assert.equal(engine.nextOwnerUid(),person);await engine.poll({fastUid:person,ownerPriority:true});assert.equal(engine.status().ownerPriority.intervalSeconds,30);
+}))

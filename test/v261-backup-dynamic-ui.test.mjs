@@ -149,3 +149,29 @@ test('统一选择器以实际校验类型展示操作，旧异步结果不得�
   api.clearBackupSource();assert.equal(api.current(),null);assert.equal($('backup-disaster-selected').disabled,true)
   await assert.rejects(api.selectBackupSource(async()=>{throw Error('hash invalid')}),/hash invalid/);assert.equal(api.current(),null);assert.match($('backup-inspect').textContent,/核验未通过/)
 })
+
+test('rollback confirmation renders the verified scope as rows, explicitly warns of clearing and does not leak content into other confirms',async()=>{
+ const {runInNewContext}=await import('node:vm')
+ const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
+ const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
+ assert.match(html,/id="action-confirm-content" hidden/)
+ const confirm=js.slice(js.indexOf('  const confirmAction='),js.indexOf('  const inputAction='))
+ const rollback=js.slice(js.indexOf('  const memoryRollbackContent='),js.indexOf("  $('backup-memory-rollback').addEventListener"))
+ function el(tag,text='',className=''){
+  const events=new Map(),classes=new Set(className.split(' '))
+  return {tag,textContent:text,children:[],hidden:false,open:false,classList:{toggle(k,v){if(v)classes.add(k);else classes.delete(k)},contains(k){return classes.has(k)}},append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},addEventListener(k,fn){events.set(k,fn)},removeEventListener(k){events.delete(k)},click(){events.get('click')?.()},close(value){this.open=false;this.returnValue=value;events.get('close')?.()},focus(){}}
+ }
+ const nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,el('div'));return nodes.get(id)}
+ const {confirmAction,memoryRollbackContent}=runInNewContext(confirm+rollback+'\n;({confirmAction,memoryRollbackContent})',{$,node:el,localBackupDate:()=> '2026/12/9 17:06:01',showStyledDialog(d){d.open=true}})
+ const flat=x=>[x,...x.children.flatMap(flat)]
+ const body=memoryRollbackContent({createdAt:1,clearMissingLongTerm:true})
+ assert.equal(flat(body).filter(x=>x.classList.contains('memory-rollback-row')).length,4)
+ assert.ok(flat(body).some(x=>x.classList.contains('rollback-warning')))
+ assert.ok(flat(body).some(x=>x.textContent.includes('含旧会话记忆文件')))
+ let pending=confirmAction({title:'回退人生记忆至备份状态？',content:body,danger:true})
+ assert.equal($('action-confirm-description').hidden,true);assert.equal($('action-confirm-content').hidden,false)
+ $('action-confirm-cancel').click();assert.equal(await pending,false)
+ pending=confirmAction({description:'普通操作'});assert.equal($('action-confirm-content').children.length,0);assert.equal($('action-confirm-content').hidden,true);assert.equal($('action-confirm-description').hidden,false)
+ $('action-confirm-accept').click();assert.equal(await pending,true)
+ assert.equal(flat(memoryRollbackContent({clearMissingLongTerm:false})).some(x=>x.classList.contains('rollback-warning')),false)
+})

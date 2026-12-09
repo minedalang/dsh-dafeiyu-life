@@ -90,20 +90,20 @@ test('real bounded inbox, cursor, budget, scheduler and DM engine drain partial 
  try{
   setup();scheduler.start();await waitIdle();assert.deepEqual(details,['2000']);assert.equal(scheduler.status().sentinels.private.pending,true);assert.equal(scheduler.status().checks.dmDetails.lastDetails.scanRemaining,2);assert.equal(await engine.needsBootstrap(),true);assert.deepEqual(sent,[])
   await scheduler.tick();assert.equal(lists.length,1,'same floor remains')
-  await scheduler.closeAndWait();clock+=300001;setup();scheduler.start();await waitIdle();assert.deepEqual(details,['2000','2001']);assert.equal(await engine.needsBootstrap(),true)
-  clock+=300001;await scheduler.tick();assert.deepEqual(details,['2000','2001','2002']);assert.equal(await engine.needsBootstrap(),false);assert.equal(scheduler.status().sentinels.private.pending,false);assert.deepEqual(sent,[]);assert.deepEqual(incoming,[])
-  initial=false;receipt=true;clock+=300001
+  await scheduler.closeAndWait();clock+=1800001;setup();scheduler.start();await waitIdle();assert.deepEqual(details,['2000','2001']);assert.equal(await engine.needsBootstrap(),true)
+  clock+=1800001;await scheduler.tick();assert.deepEqual(details,['2000','2001','2002']);assert.equal(await engine.needsBootstrap(),false);assert.equal(scheduler.status().sentinels.private.pending,false);assert.deepEqual(sent,[]);assert.deepEqual(incoming,[])
+  initial=false;receipt=true;clock+=1800001
   for(const s of contacts.slice(0,2)){s.lastTs=clock;s.unread=2;remote.get(s.uid).push({...msg[0],key:'fresh',ts:clock,text:'新消息'})}
   failedUid='2000';await scheduler.tick();assert.equal(scheduler.status().sentinels.private.pending,true);assert.equal(scheduler.status().checks.dmDetails.lastDetails.scanRemaining,3);assert.equal(sent.length,0)
-  failedUid='';clock+=300001;await scheduler.tick();assert.equal(scheduler.status().sentinels.private.pending,true);assert.equal(sent.length,1)
-  clock+=300001;await scheduler.tick();assert.equal(scheduler.status().sentinels.private.pending,true);assert.equal(sent.length,1)
-  clock+=300001;await scheduler.tick();assert.equal(scheduler.status().sentinels.private.pending,false);assert.deepEqual([...sent].sort(),['2000','2001']);assert.deepEqual([...incoming].sort(),['2000:fresh','2001:fresh']);assert.equal(receipt,false)
+  failedUid='';clock+=1800001;await scheduler.tick();assert.equal(scheduler.status().sentinels.private.pending,true);assert.equal(sent.length,1)
+  clock+=1800001;await scheduler.tick();assert.equal(scheduler.status().sentinels.private.pending,true);assert.equal(sent.length,1)
+  clock+=1800001;await scheduler.tick();assert.equal(scheduler.status().sentinels.private.pending,false);assert.deepEqual([...sent].sort(),['2000','2001']);assert.deepEqual([...incoming].sort(),['2000:fresh','2001:fresh']);assert.equal(receipt,false)
   await scheduler.tick();assert.equal(sent.length,2);assert.equal(budget.status().byKind.some(r=>r.kind==='dm-unread'),false)
  }finally{await scheduler?.closeAndWait()}
 }))
 
 
-test('real push scheduler keeps a recently replied contact responsive before the five-minute list floor, without idle owner scans',async()=>await scope(async dir=>{
+test('real push scheduler keeps a recently replied contact responsive before the thirty-minute list floor, without idle owner scans',async()=>await scope(async dir=>{
  let clock=stamp,receipt=true,initial=true;const now=()=>clock,raw=[],sent=[],lists=[],fastReads=[]
  const budget=createBiliReadBudget({dataDir:dir,now,logger:{warn(){}}})
  const cfg={masterEnabled:true,enabled:true,dmWatch:true,dmActivePollEnabled:true,dmActivePollSeconds:60,dmActiveWindowSeconds:180,whitelist:['2000'],whitelistCooldownSeconds:0,p6Enabled:false,commentWatchReplies:false,commentAtEnabled:false}
@@ -116,13 +116,13 @@ test('real push scheduler keeps a recently replied contact responsive before the
  const add=id=>raw.push({senderUid:'2000',messageId:'2000:'+id,timestampMs:clock,text:'新消息',incoming:true})
  try{
   scheduler.start();for(let i=0;i<100&&scheduler.status().working;i++)await new Promise(r=>setTimeout(r,5));assert.equal(await engine.needsBootstrap(),false);assert.equal(lists.length,1);assert.deepEqual(sent,[])
-  initial=false;clock+=300001;receipt=true;add('one');await scheduler.tick();assert.equal(sent.length,1);assert.equal(lists.length,2)
+  initial=false;clock+=1800001;receipt=true;add('one');await scheduler.tick();assert.equal(sent.length,1);assert.equal(lists.length,2)
   clock+=60000;await scheduler.tick();assert.equal(fastReads.length,0,'idle healthy push with active contact must not read detail')
   // Real event drives the existing targeted lane; a second message may arrive
   // before the expensive list becomes available again.
   receipt=true;add('two');await scheduler.tick();assert.equal(sent.length,2);assert.equal(lists.length,2);assert.equal(fastReads.length,1);assert.equal(scheduler.status().sentinels.private.pending,true)
   await scheduler.tick();assert.equal(sent.length,2);assert.equal(fastReads.length,1)
   clock+=180000;await scheduler.tick();assert.equal(fastReads.length,1);assert.equal(lists.length,2)
-  clock+=60001;await scheduler.tick();assert.equal(lists.length,3);assert.equal(sent.length,2);assert.equal(scheduler.status().sentinels.private.pending,false);assert.equal(budget.status().byKind.some(r=>r.kind==='dm-unread'),false)
+  clock+=1560001;await scheduler.tick();assert.equal(lists.length,3);assert.equal(sent.length,2);assert.equal(scheduler.status().sentinels.private.pending,false);assert.equal(budget.status().byKind.some(r=>r.kind==='dm-unread'),false)
  }finally{await scheduler.closeAndWait()}
 }))

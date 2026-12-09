@@ -28,12 +28,12 @@ test('notification-sentinel plan keeps legacy config compatibility and active DM
   assert.match(ui,/dmActivePollSeconds\?\?60/)
 })
 
-test('DM list cannot be re-polled before 5m across process object restarts; detail snapshots remain possible',()=>{
+test('DM list cannot be re-polled before 30m across process object restarts; detail snapshots remain possible',()=>{
   const dir=work();let now=1_800_000_000_000
   try{
     const budget=()=>createBiliReadBudget({dataDir:dir,now:()=>now,logger})
     assert.equal(budget().acquire('dm-list'),true)
-    now+=4*minute
+    now+=29*minute
     assert.throws(()=>budget().acquire('dm-list'),e=>e instanceof BiliReadDeferredError&&e.reason==='dm-list-interval')
     assert.equal(budget().acquire('dm-messages'),true,'send-precheck and other DM details do not inherit list-only hard interval')
     now+=minute
@@ -50,31 +50,32 @@ test('an actual HTTP adapter list read respects durable gap, manual or auto call
     await listSessions(cred,{readBudget:budget()})
     await assert.rejects(()=>listSessions(cred,{readBudget:budget()}),e=>e instanceof BiliReadDeferredError&&e.reason==='dm-list-interval')
     assert.equal(calls,1)
-    now+=5*minute
+    now+=30*minute
     await listSessions(cred,{readBudget:budget()})
     assert.equal(calls,2)
   }finally{globalThis.fetch=oldFetch;rmSync(dir,{recursive:true,force:true})}
 })
 
-test('one platform -509 raises account-wide pause, persists 10m list floor, and requires two hours from latest DM restriction before decay',()=>{
+test('one platform -509 raises account-wide pause, persists 30m list floor and 10m unread tier, and requires two hours from latest DM restriction before decay',()=>{
   const dir=work();let now=1_800_000_000_000
   try{
     const make=()=>createBiliReadBudget({dataDir:dir,now:()=>now,logger})
     make().acquire('dm-list')
     make().noteError(Error('HTTP 200 code=-509'),'dm-list')
-    assert.equal(make().status().dmListIntervalMinutes,10)
+    assert.equal(make().status().dmUnreadIntervalMinutes,10)
+    assert.equal(make().status().dmListIntervalMinutes,30)
     assert.equal(make().status().retryAt,now+5*minute)
     now+=5*minute
     assert.throws(()=>make().acquire('dm-list'),e=>e instanceof BiliReadDeferredError&&e.reason==='dm-list-interval')
-    now+=5*minute
+    now+=25*minute
     make().acquire('dm-list')
     make().noteSuccess('dm-list')
-    assert.equal(make().status().dmListIntervalMinutes,10,'one success cannot erase the adaptive floor')
+    assert.equal(make().status().dmUnreadIntervalMinutes,10,'one success cannot erase the adaptive floor')
     now+=2*60*minute
     make().noteSuccess('comment-replies')
-    assert.equal(make().status().dmListIntervalMinutes,10,'unrelated endpoint success cannot lower floor')
+    assert.equal(make().status().dmUnreadIntervalMinutes,10,'unrelated endpoint success cannot lower floor')
     make().noteSuccess('dm-list')
-    assert.equal(make().status().dmListIntervalMinutes,5)
+    assert.equal(make().status().dmUnreadIntervalMinutes,5)
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
@@ -106,9 +107,9 @@ test('scheduler restart uses persisted unread sentinels and keeps a blocked firs
     const sched=make();sched.start();await settle()
     assert.equal(lists,0,'the prior DM list floor keeps the first full scan pending')
     assert.equal(comments,0,'social sentinel is staggered after the private sentinel')
-    assert.equal(sched.status().checks.dm.nextAt,now+5*minute)
+    assert.equal(sched.status().checks.dm.nextAt,now+10*minute)
     now+=4*minute;await sched.tick();assert.equal(lists,0);assert.equal(comments,1)
-    now+=minute;await sched.tick();assert.equal(lists,1,'baseline detail scan runs when the persisted list floor expires')
+    now+=26*minute;await sched.tick();assert.equal(lists,1,'baseline detail scan runs when the persisted list floor expires')
     sched.stop()
   }finally{rmSync(dir,{recursive:true,force:true})}
 })

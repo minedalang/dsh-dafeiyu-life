@@ -232,6 +232,10 @@ button.is-busy:after{content:"";position:absolute;right:12px;top:calc(50% - 7px)
 .confirm-sparkle{display:grid;place-items:center;width:48px;height:48px;flex-shrink:0;border-radius:15px;background:linear-gradient(125deg,#6079d4,#39a392);color:white;font-size:24px}
 .action-confirm-dialog.danger .confirm-sparkle{background:linear-gradient(125deg,#c26d8c,#df9559)}
 #action-confirm-description{font-size:14px;color:var(--ink);white-space:pre-wrap;margin:18px 0 24px}
+#action-confirm-description[hidden],#action-confirm-content[hidden]{display:none!important}
+#action-confirm-dialog{box-sizing:border-box;max-height:calc(100dvh - 24px);overflow:auto}
+#action-confirm-content{margin:16px 0 20px}.memory-rollback-summary{display:grid;gap:7px;min-width:0}.memory-rollback-date{display:grid;gap:3px;padding:12px;border:1px solid var(--stroke);background:var(--panel);border-radius:12px}.memory-rollback-date strong{font-size:18px;font-variant-numeric:tabular-nums}.memory-rollback-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 12px;background:var(--panel);border:1px solid var(--stroke);border-radius:9px;font-size:13px;flex-wrap:wrap}.memory-rollback-row strong{overflow-wrap:anywhere}.memory-rollback-row.rollback-warning{border-color:#bf8b42;background:color-mix(in srgb,#bf8b42 10%,var(--panel))}.memory-rollback-note{font-size:12px;color:var(--muted);margin:2px 0;line-height:1.55}
+@media(max-width:480px){#action-confirm-dialog{padding:14px}.memory-rollback-row{gap:4px 8px}}
 .confirm-footer{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
 .action-confirm-dialog.danger #action-confirm-accept{background:linear-gradient(115deg,#b64b68,#cc7855);border-color:transparent;color:white}
 @media(prefers-color-scheme:dark){.top h1{background:linear-gradient(110deg,#afc6ff,#8bdbc1);color:transparent;background-clip:text;-webkit-background-clip:text}.tabs button[aria-selected=true]{background:linear-gradient(110deg,#355c9a,#376f83)}}
@@ -1180,6 +1184,14 @@ button.mobile-locked,button.mobile-locked:disabled,input.mobile-locked,select.mo
 #panel-life-agent .life-runtime-meter{margin:12px 0;padding:13px 16px;border-radius:14px;border:1px solid var(--stroke);background:var(--tint)}
 #panel-life-agent .life-runtime-meter .toolbar{justify-content:space-between;gap:10px}
 #panel-life-agent .life-runtime-meter progress{width:100%;height:11px;accent-color:var(--action);margin:8px 0 2px}
+#panel-life-agent .life-usage-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0}
+#panel-life-agent .life-call-cards{grid-template-columns:repeat(4,minmax(0,1fr))}
+#panel-life-agent .life-usage-card{min-width:0;background:var(--panel);border:1px solid var(--stroke);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:5px}
+#panel-life-agent .life-usage-card small{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+#panel-life-agent .life-usage-card b{font-size:21px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#panel-life-agent .life-usage-status{display:flex;flex-wrap:wrap;gap:6px 15px;font-size:12px;padding:6px 0}
+#panel-life-agent .life-usage-details{margin-top:8px;font-size:12px}
+@media(max-width:600px){#panel-life-agent .life-usage-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #panel-life-agent .life-runtime-meter p{font-size:12px;line-height:1.5;white-space:pre-wrap;margin:7px 0 3px}
 
 /* dev53: fullscreen-search and similarity overlay are separate from verified evidence. */
@@ -3203,9 +3215,11 @@ dialog[open]::backdrop{opacity:1}
 <div class="life-native-settings"><div><label for="life-v2-mode">自主生活</label><select id="life-v2-mode"><option value="off">暂停</option><option value="active">开启生活探索</option><option value="shadow" hidden>历史观察模式（兼容旧配置）</option></select></div>
 <div><label for="life-v2-pace">活跃程度</label><select id="life-v2-pace"><option value="quiet">安静（30 分钟 / 160 次）</option><option value="natural">自然（15 分钟 / 200 次）</option><option value="lively">活跃（10 分钟 / 250 次）</option><option value="custom">自定义（高级）</option></select></div></div><small id="life-legacy-pace-note" class="setting-note" hidden>正在保留你以前的活跃度设置；需要改动时再选安静、自然或活跃。</small>
 <div class="life-mode-switch" role="radiogroup" aria-label="自主生活开关"><label class="life-select-card"><input type="radio" name="life-mode-card" value="active"><span class="life-select-icon">✦</span><span><strong>开启自主生活</strong><small>鱼鱼自行决定探索、互动或休息</small></span></label><label class="life-select-card"><input type="radio" name="life-mode-card" value="off"><span class="life-select-icon">☾</span><span><strong>暂停自主探索</strong><small>不再启动新生活决策</small></span></label></div>
-<div class="life-runtime-meter" aria-live="polite"><div class="toolbar"><strong>🧭 今日生活模型额度</strong><b id="life-decision-usage">读取中…</b><button type="button" id="life-decision-refresh" class="life-action life-sky">刷新状态（不调用模型）</button></div>
-  <progress id="life-decision-progress" max="100" value="0" aria-label="本日普通生活模型预约额度使用百分比"></progress>
-  <div class="life-model-usage-breakdown"><p id="life-decision-social">社交快速关注：读取中…</p><p id="life-decision-willingness">独立意愿判断：读取中…</p><p id="life-decision-total" class="muted">合计：读取中…</p><p id="life-decision-records" class="muted">今日实际调用记录：读取中…</p></div><p id="life-decision-next" class="muted" role="status">正在读取调度心跳…</p><p class="muted">普通生活预约含原生视频探索中的连续选择及纠正，并非生活轮数。正常私信、评论回复走互动模型，不扣此额度；独立意愿判断和社交快速关注另记。发送次数另受原权限、平台和发送预算保护。</p></div>
+<div class="life-runtime-meter" aria-live="polite"><div class="toolbar"><strong>🧭 今日 Life 资源与活动</strong><button type="button" id="life-decision-refresh" class="life-action life-sky">刷新状态（不调用模型）</button></div>
+  <div class="life-usage-cards"><div class="life-usage-card"><small>普通生活预约</small><b id="life-decision-usage">读取中…</b><progress id="life-decision-progress" max="100" value="0" aria-label="本日普通生活模型预约额度使用百分比"></progress></div><div class="life-usage-card"><small>社交契机考虑</small><b id="life-decision-social">读取中…</b><progress id="life-decision-social-progress" max="100" value="0" aria-label="社交契机考虑额度使用百分比"></progress><small>非私信／评论回复额度</small></div><div class="life-usage-card"><small>独立意愿判断</small><b id="life-decision-willingness">读取中…</b><small>不扣普通生活额度</small></div></div>
+  <small class="muted">今日留存模型调用（非预约）</small><div class="life-usage-cards life-call-cards" id="life-call-cards"><div class="life-usage-card"><small>行为决策路线</small><b id="life-call-behavior">—</b></div><div class="life-usage-card"><small>私信互动</small><b id="life-call-dm">—</b></div><div class="life-usage-card"><small>评论互动</small><b id="life-call-comment">—</b></div><div class="life-usage-card"><small>专业模型</small><b id="life-call-professional">—</b></div></div>
+  <div class="life-usage-status"><b id="life-decision-state">读取中…</b><span id="life-decision-next-short">下次考虑：—</span><span id="life-call-result">调用记录：—</span></div>
+  <details class="life-usage-details"><summary>统计口径与调度诊断</summary><p>预约不是生活轮数。社交契机考虑是独立的只读考虑；正常私信和评论回复不扣普通生活额度。</p><p id="life-decision-total" class="muted"></p><p id="life-decision-records" class="muted"></p><p id="life-decision-next" class="muted" role="status"></p></details></div>
 <div class="life-pace-heading"><h4>活跃程度</h4><p class="muted">这是日常自主规划的考虑间隔与每日预算，不是每天必须执行的次数；社交事件有独立处理节奏。</p></div><div class="life-pace-cards" role="radiogroup" aria-label="生活活跃程度"><label class="life-select-card"><input type="radio" name="life-pace-card" value="quiet"><span class="life-select-icon">☾</span><span><strong>安静</strong><small>30 分 / 160 次考虑；视频 30 分钟 / 阅读 3 / 挑选 3</small></span></label><label class="life-select-card"><input type="radio" name="life-pace-card" value="natural"><span class="life-select-icon">❀</span><span><strong>自然</strong><small>15 分 / 200 次考虑；视频 20 分钟 / 阅读 5 / 挑选 5</small></span></label><label class="life-select-card"><input type="radio" name="life-pace-card" value="lively"><span class="life-select-icon">✧</span><span><strong>活跃</strong><small>10 分 / 250 次考虑；视频 15 分钟 / 阅读 8 / 挑选 5</small></span></label><label class="life-select-card"><input type="radio" name="life-pace-card" value="custom"><span class="life-select-icon">⚙</span><span><strong>自定义</strong><small>自行调整生活和视频节奏</small></span></label></div>
 <section class="life-hours-card" id="life-hours-card" aria-labelledby="life-hours-title">
   <div class="life-hours-head"><div><span class="life-hours-kicker">DAILY RHYTHM · 独立设置</span><h4 id="life-hours-title">🕰️ 每天什么时候自由活动？</h4><p class="muted">只决定普通 Life 自主生活的活动时段；安静、自然、活跃决定的是活动节奏，两者互不影响。</p></div><output id="life-hours-display" class="life-hours-display" aria-live="polite">09:00 — 23:00</output></div>
@@ -3216,8 +3230,8 @@ dialog[open]::backdrop{opacity:1}
     <div class="life-hours-field"><label for="life-v2-end"><span>🌙 结束活动</span><output id="life-hours-end-value" for="life-v2-end">23:00</output></label><input id="life-v2-end" type="range" min="1" max="24" step="1" value="23" aria-describedby="life-hours-help"></div>
   </div>
   <label for="life-hours-count">每日活动时段数量</label><select id="life-hours-count"><option value="1">1 个时段</option><option value="2">2 个时段</option><option value="3">3 个时段</option></select>
-  <div class="life-hours-sliders life-hours-extra" id="life-hours-row-2" hidden><div class="life-hours-field"><label for="life-hours-start-2">第 2 段 · 开始（整点）</label><input id="life-hours-start-2" type="number" min="0" max="23" step="1" placeholder="0–23"></div><div class="life-hours-field"><label for="life-hours-end-2">第 2 段 · 结束（整点）</label><input id="life-hours-end-2" type="number" min="1" max="24" step="1" placeholder="1–24"></div></div>
-  <div class="life-hours-sliders life-hours-extra" id="life-hours-row-3" hidden><div class="life-hours-field"><label for="life-hours-start-3">第 3 段 · 开始（整点）</label><input id="life-hours-start-3" type="number" min="0" max="23" step="1" placeholder="0–23"></div><div class="life-hours-field"><label for="life-hours-end-3">第 3 段 · 结束（整点）</label><input id="life-hours-end-3" type="number" min="1" max="24" step="1" placeholder="1–24"></div></div>
+  <div class="life-hours-sliders life-hours-extra" id="life-hours-row-2" hidden><div class="life-hours-field"><label for="life-hours-start-2"><span>🌤️ 第 2 段 · 开始活动</span><output id="life-hours-start-value-2" for="life-hours-start-2">02:00</output></label><input id="life-hours-start-2" type="range" min="0" max="23" step="1" value="2" aria-describedby="life-hours-help"></div><div class="life-hours-field"><label for="life-hours-end-2"><span>🌙 第 2 段 · 结束活动</span><output id="life-hours-end-value-2" for="life-hours-end-2">03:00</output></label><input id="life-hours-end-2" type="range" min="1" max="24" step="1" value="3" aria-describedby="life-hours-help"></div></div>
+  <div class="life-hours-sliders life-hours-extra" id="life-hours-row-3" hidden><div class="life-hours-field"><label for="life-hours-start-3"><span>🌤️ 第 3 段 · 开始活动</span><output id="life-hours-start-value-3" for="life-hours-start-3">05:00</output></label><input id="life-hours-start-3" type="range" min="0" max="23" step="1" value="5" aria-describedby="life-hours-help"></div><div class="life-hours-field"><label for="life-hours-end-3"><span>🌙 第 3 段 · 结束活动</span><output id="life-hours-end-value-3" for="life-hours-end-3">06:00</output></label><input id="life-hours-end-3" type="range" min="1" max="24" step="1" value="6" aria-describedby="life-hours-help"></div></div>
   <div class="life-hours-bottom"><div class="life-hours-shortcuts" aria-label="常用活动时段"><button type="button" data-life-hours="0,24">全天</button><button type="button" data-life-hours="9,23">白天 09–23</button><button type="button" data-life-hours="20,2">夜间 20–02</button></div><span id="life-hours-pending" class="life-hours-pending" role="status">调整后点击下方「保存生活设置」才会生效</span></div>
   <p id="life-hours-help" class="muted life-hours-footnote">以运行 DSH 的电脑本地时间为准，最多三个互不重叠的时段，精确到整点；支持跨午夜（如 20:00–02:00）。时段之间保持安静，不影响社交事件。新私信／评论等获授权的社交事件仍由独立通道处理。</p>
 </section>
@@ -3539,12 +3553,12 @@ dialog[open]::backdrop{opacity:1}
 </div>
 <div class="settings-stack">
 <details class="settings-section" open><summary>HTTP 接收</summary>
-<p class="muted">后台不再分别轮询私信会话列表、评论回复列表和 @ 通知列表。系统先读取两个轻量级未读计数哨兵：私信与互动通知未读计数分别按下方配置检查（默认均为 5 分钟，限流时可延期）；计数出现增加时，才读取对应详情。计数下降只更新基准，不触发详情读取。</p>
+<p class="muted">后台不再分别轮询私信会话列表、评论回复列表和 @ 通知列表。系统先读取两个轻量级未读计数哨兵：私信与互动通知未读计数分别按下方配置检查（默认均为 10 分钟，限流时可延期）；计数出现增加时，才读取对应详情。计数下降只更新基准，不触发详情读取。</p>
 <div class="fields">
-<div><label for="dm-sentinel-minutes">私信未读计数哨兵（分钟，5–120）</label><input id="dm-sentinel-minutes" type="number" min="5" max="120" step="1" value="5"><p class="setting-note">仅控制 HTTP 备用计数检查；限流后按共享保护延期。发现新增未读后才读取会话列表与必要的联系人消息。活跃对话按下方定向检查设置执行。当前接口不包含粉丝团私信，仍沿用现有普通私信监控范围。</p></div>
-<div><label for="social-sentinel-minutes">互动通知计数哨兵（分钟，5–120）</label><input id="social-sentinel-minutes" type="number" min="5" max="120" step="1" value="5"><p class="setting-note">评论回复、@ 与点赞共用互动计数接口；发现对应类别增加后，才读取相应通知详情。</p></div>
-<div><label for="dm-reconciliation-minutes">私信详情一致性核对（分钟，30–120）</label><input id="dm-reconciliation-minutes" type="number" min="30" max="120" step="1" value="30"><p class="setting-note">检查会话列表，必要时读取消息。独立于计数哨兵；较长周期减少读取，但可能延迟发现计数未反映的变化。</p></div>
-<div><label for="social-reconciliation-minutes">互动详情一致性核对（分钟，30–120）</label><input id="social-reconciliation-minutes" type="number" min="30" max="120" step="1" value="30"><p class="setting-note">检查已启用的回复、@ 与点赞通知。首次基线、真实变化及重连补偿不受此周期延迟；默认 30 分钟。</p></div>
+<div><label for="dm-sentinel-minutes">私信未读计数哨兵（分钟，5–120）</label><input id="dm-sentinel-minutes" type="number" min="5" max="120" step="1" value="10"><p class="setting-note">仅控制 HTTP 备用计数检查；限流后按共享保护延期。发现新增未读后才读取会话列表与必要的联系人消息。活跃对话按下方定向检查设置执行。当前接口不包含粉丝团私信，仍沿用现有普通私信监控范围。</p></div>
+<div><label for="social-sentinel-minutes">互动通知计数哨兵（分钟，5–120）</label><input id="social-sentinel-minutes" type="number" min="5" max="120" step="1" value="10"><p class="setting-note">评论回复、@ 与点赞共用互动计数接口；发现对应类别增加后，才读取相应通知详情。</p></div>
+<div><label for="dm-reconciliation-minutes">私信详情一致性核对（分钟，30–120）</label><input id="dm-reconciliation-minutes" type="number" min="30" max="120" step="1" value="30"><p class="setting-note">会话列表至少间隔 30 分钟（含浏览器与宿主），必要时读取消息。独立于计数哨兵；较长周期减少读取，但可能延迟发现计数未反映的变化。</p></div>
+<div><label for="social-reconciliation-minutes">互动详情一致性核对（分钟，30–120）</label><input id="social-reconciliation-minutes" type="number" min="30" max="120" step="1" value="30"><p class="setting-note">检查已启用的回复、@ 与点赞通知。首次基线、真实变化及重连补偿仍受共享读取保护；默认 30 分钟。</p></div>
 <div><label>限流与异常处理</label><p class="setting-note">两个哨兵及所有详情读取统一经过账号隔离、跨重启请求预算和 -509 自适应退避。接口失败不会当作未读数为 0，也不会回退到高频详情轮询。</p></div>
 </div>
 <div class="settings-section"><h4>HTTP 定向补查（主人与活跃会话）</h4><p id="polling-targeted-mode" class="muted">主人日常补查仅在 HTTP 备用时启用；实时接收在私信业务变化后定向核对活跃联系人，不扫描全部私信。</p><div class="fields">
@@ -3552,7 +3566,7 @@ dialog[open]::backdrop{opacity:1}
 <div><label for="dm-active-seconds">活跃会话基础检查间隔（秒，10–60）</label><input id="dm-active-seconds" type="number" min="10" max="60" value="60"><p id="dm-fast-levels" class="muted">自适应档位：60 秒 → 120 秒 → 180 秒</p></div>
 <div><label for="dm-owner-poll-enabled">主人私信备用定向检查</label><label class="switch-row"><input role="switch" class="ui-toggle" id="dm-owner-poll-enabled" type="checkbox" checked> 单独定向检查已配置的主人</label><small class="setting-note">不扫描其他会话、不改变发送授权。停用后主人仍走原有私信通道。</small></div>
 <div><label for="dm-owner-poll-seconds">主人日常检查间隔（秒，90–3600）</label><input id="dm-owner-poll-seconds" type="number" min="90" max="3600" value="120"></div>
-<div><label for="dm-owner-active-seconds">主人活跃窗口检查间隔（秒，30–300）</label><input id="dm-owner-active-seconds" type="number" min="30" max="300" value="30"><small class="setting-note">HTTP 接收时，主人定向检查开启后在活跃窗口内使用此间隔（默认日常 120 秒、活跃 30 秒），独立于普通活跃对话开关；平台保护、任务繁忙可延后。</small></div>
+<div><label for="dm-owner-active-seconds">主人活跃窗口基础间隔（秒，30–300）</label><input id="dm-owner-active-seconds" type="number" min="30" max="300" value="30"><p id="dm-owner-fast-levels" class="muted">自适应档位：30 秒 → 60 秒 → 90 秒</p><small class="setting-note">无新消息逐步放慢，真实新交流恢复基础间隔。</small></div>
 <div><label for="dm-detail-max-sessions">新增通知后每轮最多读取联系人详情（1–12）</label><input id="dm-detail-max-sessions" type="number" min="1" max="12" value="3"></div>
 <div><label for="dm-detail-spacing-ms">两次详情读取之间的等待（毫秒，500–5000）</label><input id="dm-detail-spacing-ms" type="number" min="500" max="5000" step="250" value="1500"><p class="muted">仅在哨兵发现新增私信、首次基线或按配置的一致性核对时生效。</p></div>
 <div><label for="dm-active-window">活跃时长（秒，60–600）</label><input id="dm-active-window" type="number" min="60" max="600" value="180"></div>
@@ -4110,9 +4124,10 @@ POST   /api/bili-duty/pet-bridge/v1/world/observations   # 面向未来 3D 世�
   <p class="muted pause-footnote">计数可能包含同一任务的不同阶段，不相加。仅观测插件已接入的任务；不保证 DSH 其他任务或未接入的外发事务已停止。已提交请求不能撤回。</p>
   <div class="confirm-footer"><button type="button" id="master-pause-close">关闭窗口（不影响停止）</button></div>
 </dialog>
-<dialog id="action-confirm-dialog" class="action-confirm-dialog" aria-labelledby="action-confirm-title" aria-describedby="action-confirm-description">
+<dialog id="action-confirm-dialog" class="action-confirm-dialog" aria-labelledby="action-confirm-title" aria-describedby="action-confirm-description action-confirm-content">
   <div class="confirm-head"><span class="confirm-sparkle">✦</span><div><h3 id="action-confirm-title">确认操作</h3><p id="action-confirm-kicker">请确认后继续</p></div></div>
   <p id="action-confirm-description"></p>
+  <div id="action-confirm-content" hidden></div>
   <div class="confirm-footer"><button type="button" id="action-confirm-cancel">取消</button><button type="button" class="primary" id="action-confirm-accept">确认继续</button></div>
 </dialog>
 <dialog id="action-input-dialog" class="action-confirm-dialog" aria-labelledby="action-input-title">
@@ -4172,7 +4187,7 @@ POST   /api/bili-duty/pet-bridge/v1/world/observations   # 面向未来 3D 世�
 #panel-life-agent .life-hours-kicker{display:block;font-size:10px;letter-spacing:.13em;font-weight:800;color:#438c7c}
 #panel-life-agent .life-hours-head h4{margin:4px 0 5px;font-size:17px}
 #panel-life-agent .life-hours-head p{max-width:640px;margin:0;font-size:12px;line-height:1.7}
-#panel-life-agent .life-hours-display{white-space:nowrap;font-size:18px;font-weight:800;color:var(--ink);padding:10px 14px;border-radius:13px;background:var(--panel);border:1px solid var(--stroke);font-variant-numeric:tabular-nums}
+#panel-life-agent .life-hours-display{white-space:normal;overflow-wrap:anywhere;max-width:100%;font-size:18px;font-weight:800;color:var(--ink);padding:10px 14px;border-radius:13px;background:var(--panel);border:1px solid var(--stroke);font-variant-numeric:tabular-nums}
 #panel-life-agent .life-hours-timeline{height:16px;border-radius:999px;margin:21px 0 7px;background:linear-gradient(90deg,#d5e3e7,#5da996 38%,#5da996 75%,#d5e3e7);border:2px solid color-mix(in srgb,var(--panel) 70%,#6ebcaa);box-shadow:inset 0 2px 5px #184e4a1a;position:relative}
 #panel-life-agent .life-hours-timeline::after{content:"";position:absolute;inset:-5px auto -5px 50%;width:1px;background:#71879b44;pointer-events:none}
 #panel-life-agent .life-hours-ticks{display:flex;justify-content:space-between;gap:5px;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}

@@ -19,12 +19,12 @@ test('two-hour dm-unread success does not reduce a dm-list -509 floor',()=>{
   try{
     const budget=createBiliReadBudget({dataDir:dir,now:()=>now,logger:noop})
     budget.noteError(new Error('HTTP 200 code=-509'),'dm-list')
-    assert.equal(budget.status().dmListIntervalMinutes,10)
+    assert.equal(budget.status().dmUnreadIntervalMinutes,10)
     now+=2*60*60_000+1
     budget.noteSuccess('dm-unread')
-    assert.equal(budget.status().dmListIntervalMinutes,10)
+    assert.equal(budget.status().dmUnreadIntervalMinutes,10)
     budget.noteSuccess('dm-list')
-    assert.equal(budget.status().dmListIntervalMinutes,5)
+    assert.equal(budget.status().dmUnreadIntervalMinutes,5)
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
 test('network backoff preserves different lanes across concurrent processes',async()=>{

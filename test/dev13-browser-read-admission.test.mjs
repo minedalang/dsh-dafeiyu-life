@@ -79,7 +79,7 @@ for(const [automaticLoginReceive,recoverHistorical] of [[false,false],[true,fals
   receiver.close();gate.close();options.emit({kind:'managed-browser-exited',reason});return reason==='operator-stop'?0:1
  }})
  if(!recoverHistorical){manager.startReceive();await flush()}
- const scheduler=createInteractionScheduler({dataDir:dir,getAccountTag:()=>scope.tag,getAccountGeneration:()=>scope.generation,getNotificationSource:()=>manager.schedulerSource(),getNotificationTransportStatus:manager.transportStatus,readBudget:budget,now,logger:{error:reason=>failures.push(reason)},getConfig:()=>({masterEnabled:true,dmWatch:true,commentWatchReplies:true,commentAtEnabled:true}),
+ const scheduler=createInteractionScheduler({dataDir:dir,getAccountTag:()=>scope.tag,getAccountGeneration:()=>scope.generation,getNotificationSource:()=>manager.schedulerSource(),getNotificationTransportStatus:manager.transportStatus,readBudget:budget,now,logger:{error:reason=>failures.push(reason)},getConfig:()=>({masterEnabled:true,dmWatch:true,commentWatchReplies:true,commentAtEnabled:true,dmSentinelMinutes:5,socialSentinelMinutes:5}),
   readPrivateUnread:async()=>{budget.acquire('dm-unread');original.dm++;return {followUnread:0,unfollowUnread:0,dustbinUnread:0}},
   readSocialUnread:async()=>{budget.acquire('social-unread');original.social++;return {mode:'split',replyCount:0,atCount:0,likeCount:0}},
   dm:{poll:async()=>{budget.acquire('dm-list');details.push('dm');return {ok:true}}},comments:{poll:async({notifications,mentions})=>{if(notifications)budget.acquire('mcp:bili_received_replies');if(mentions)budget.acquire('mcp:bili_received_at_and_likes');details.push('social');return {ok:true}}}})
@@ -103,7 +103,8 @@ for(const [automaticLoginReceive,recoverHistorical] of [[false,false],[true,fals
   if(recoverHistorical){
    assert.equal(scheduler.status().notificationTransport.dm,'push');assert.equal(scheduler.status().notificationTransport.social,'push');assert.equal(manager.status().productionConnected,true)
    clock+=5*minute;const before=budget.status().hourUsed;assert.equal(await request('idle-after-recovery',dm,dmBody(0)),false);assert.equal(budget.status().hourUsed,before)
-   emitter.emit('data',{payload:{notifyInfo:{sessionType:1,talkerId:54321}}});assert.deepEqual(manager.receiveSource(scope).hints,{dm:true});await scheduler.tick();assert.deepEqual(details,['dm','social','dm'])
+   emitter.emit('data',{payload:{notifyInfo:{sessionType:1,talkerId:54321}}});assert.deepEqual(manager.receiveSource(scope).hints,{dm:true});await scheduler.tick();assert.deepEqual(details,['dm','social']);assert.equal(scheduler.status().sentinels.private.pending,true)
+   clock+=25*minute;await scheduler.tick();assert.deepEqual(details.filter(x=>x==='dm'),['dm','dm']);assert.equal(scheduler.status().sentinels.private.pending,false)
    event('Network.webSocketCreated',{requestId:'denied-again',url:'wss://broadcast.chat.bilibili.com/sub'});event('Network.webSocketHandshakeResponseReceived',{requestId:'denied-again',response:{status:403}})
    assert.equal(scheduler.status().notificationTransport.dm,'blocked');assert.equal(scheduler.status().notificationTransport.social,'blocked');assert.equal(scheduler.recoveryReadGate().allowed,false);assert.equal(JSON.parse(readFileSync(intent)).state,'restricted');const beforeDenied=budget.status().hourUsed;await scheduler.tick();assert.equal(budget.status().hourUsed,beforeDenied);return
   }
@@ -111,7 +112,7 @@ for(const [automaticLoginReceive,recoverHistorical] of [[false,false],[true,fals
   clock+=5*minute;assert.equal(await request('dm1',dm,dmBody(1)),true)
   clock+=5*minute;assert.equal(await request('dm2',dm,dmBody(0)),true)
   assert.deepEqual(manager.receiveSource(scope).hints,{dm:true});assert.equal(manager.receiveSource(scope).social.snapshot,null)
-  await scheduler.tick();assert.deepEqual(original,{dm:0,social:automaticLoginReceive?0:1});assert.deepEqual(details,['dm','social','dm']);assert.equal(manager.receiveSource(scope).hints,null)
+  await scheduler.tick();assert.deepEqual(original,{dm:0,social:automaticLoginReceive?0:1});assert.deepEqual(details,['dm','social']);assert.equal(scheduler.status().sentinels.private.pending,true);assert.equal(manager.receiveSource(scope).hints,null)
   // Production commits the same-connection browser baselines instead of
   // scheduling duplicate HTTP. The legacy transport retains old catch-up.
   assert.deepEqual(scheduler.status().notificationCatchUp,{dm:!automaticLoginReceive,social:false})
@@ -160,12 +161,13 @@ for(const [automaticLoginReceive,recoverHistorical] of [[false,false],[true,fals
   assert.deepEqual(manager.receiveSource(scope).hints,{dm:true})
   assert.equal(await request('new-message-page-list',list,{code:0}),false)
   await scheduler.tick()
+  if(clock<lastList+30*minute){assert.equal(details.filter(x=>x==='dm').length,beforeIdle);clock=lastList+30*minute;await scheduler.tick()}
   assert.equal(details.filter(x=>x==='dm').length,beforeIdle+1,'host owns genuine DM discovery even with page list blocked')
   assert.equal(budget.status().lastDmListAttemptAt,clock)
   // A disconnect invalidates the current lane, so the old suppression cannot
   // interfere with startup/reconnect; normal shared protection remains.
   event('Network.webSocketClosed',{requestId:'ws-new'})
-  clock+=5*minute
+  clock+=30*minute
   assert.equal(await request('disconnected-page-list',list,{code:0}),true)
   assert.equal(gate.status().byKind['dm-list'].admitted,1)
   assert.deepEqual(failures,[])
@@ -206,7 +208,7 @@ test('production host selector exposes real WebSocket denial to the existing sch
   receiver=createManagedReceiver({expectedUid:options.expectedUid,call:async()=>({body:JSON.stringify({code:0,data:{isLogin:true,mid:12345}})}),emit:()=>{},stop:reason=>stops.push(reason),onReceiveState:options.onReceiveState,now})
   await new Promise(resolve=>{finish=resolve});receiver.close();return 1
  }})
- const scheduler=createInteractionScheduler({dataDir:dir,getAccountTag:()=>scope.tag,getAccountGeneration:()=>scope.generation,getNotificationSource:manager.schedulerSource,readBudget:budget,now,logger:{error:reason=>errors.push(reason)},getConfig:()=>({masterEnabled:true,dmWatch:true,commentWatchReplies:true,commentAtEnabled:true}),
+ const scheduler=createInteractionScheduler({dataDir:dir,getAccountTag:()=>scope.tag,getAccountGeneration:()=>scope.generation,getNotificationSource:manager.schedulerSource,readBudget:budget,now,logger:{error:reason=>errors.push(reason)},getConfig:()=>({masterEnabled:true,dmWatch:true,commentWatchReplies:true,commentAtEnabled:true,dmSentinelMinutes:5,socialSentinelMinutes:5}),
   readPrivateUnread:async()=>{reads.push('dm-unread');return {followUnread:0}},readSocialUnread:async()=>{reads.push('social-unread');return {mode:'split',replyCount:0,atCount:0,likeCount:0}},dm:{poll:async()=>{reads.push('dm');return {ok:true}}},comments:{poll:async()=>{reads.push('social');return {ok:true}}}})
  try{
   manager.startReceive();await flush();const documentURL='https://message.bilibili.com/',nav='https://api.bilibili.com/x/web-interface/nav'
@@ -257,25 +259,25 @@ test('repeated official browser DM list interval deferrals reuse the rejection w
  // A different endpoint is not suppressed by the list's deadline.
  f.gate.handle(paused('ack-independent',ack));await flush();assert.equal(scheduled,2);assert.equal(f.calls.at(-1)[0],'Fetch.continueRequest')
  f.gate.event('Network.loadingFailed',{requestId:'ack-independent'});await flush()
- clock+=5*60000
+ clock+=30*60000
  // Host can claim the same next slot. Browser must acquire again, not replay an allow.
  f.budget.acquire('dm-list');f.gate.handle(paused('host-wins',list));await flush();assert.equal(scheduled,3);assert.equal(f.calls.at(-1)[0],'Fetch.failRequest')
- clock+=5*60000;f.gate.handle(paused('new-window',list));await flush();assert.equal(scheduled,4);assert.equal(f.calls.at(-1)[0],'Fetch.continueRequest')
+ clock+=30*60000;f.gate.handle(paused('new-window',list));await flush();assert.equal(scheduled,4);assert.equal(f.calls.at(-1)[0],'Fetch.continueRequest')
  f.gate.event('Network.responseReceived',{requestId:'new-window',response:{status:200}});f.gate.event('Network.loadingFinished',{requestId:'new-window'});await flush()
  assert.deepEqual(f.gate.status().byKind['dm-list'],{admitted:1,deferred:271,reusedDeferral:269,completed:1,failed:0})
- clock+=5*60000;f.change();f.gate.handle(paused('wrong-account',list));await flush();assert.equal(f.calls.at(-1)[0],'Fetch.failRequest');assert.equal(f.gate.status().byKind['dm-list'].admitted,1);assert.deepEqual(f.failures,[])
+ clock+=30*60000;f.change();f.gate.handle(paused('wrong-account',list));await flush();assert.equal(f.calls.at(-1)[0],'Fetch.failRequest');assert.equal(f.gate.status().byKind['dm-list'].admitted,1);assert.deepEqual(f.failures,[])
 })
 
 test('adaptive DM interval after compulsory cooldown is not cached beyond the base floor; owner recovery re-enters original gate',async t=>{
  let clock=1800000000000,scheduled=0;const f=fixture(t,{now:()=>clock,schedule:async(_kind,task)=>{scheduled++;return task()}})
- const list='https://api.vc.bilibili.com/session_svr/v1/session_svr/get_sessions'
- f.budget.acquire('dm-list');f.budget.noteError(Error('HTTP 429'),'dm-list');clock+=5*60000+1
- assert.equal(f.budget.status().dmListIntervalMinutes,10);assert.equal(f.budget.status().blocked,false)
+ const list='https://api.vc.bilibili.com/session_svr/v1/session_svr/single_unread'
+ f.budget.acquire('dm-unread');f.budget.noteError(Error('HTTP 429'),'dm-unread');clock+=5*60000+1
+ assert.equal(f.budget.status().dmUnreadIntervalMinutes,10);assert.equal(f.budget.status().blocked,false)
  f.gate.handle(paused('adaptive-1',list));await flush();f.gate.handle(paused('adaptive-2',list));await flush()
- assert.equal(scheduled,2);assert.equal(f.gate.status().byKind['dm-list'].reusedDeferral,0)
+ assert.equal(scheduled,2);assert.equal(f.gate.status().byKind['dm-unread'].reusedDeferral,0)
  assert.equal(f.budget.clearPostLimitRecovery({expected:f.budget.status().manualRecovery.expected}).ok,true)
  f.gate.handle(paused('after-recovery',list));await flush();assert.equal(scheduled,3);assert.equal(f.calls.at(-1)[0],'Fetch.continueRequest')
- f.gate.event('Network.loadingFailed',{requestId:'after-recovery'});await flush();assert.equal(f.gate.status().byKind['dm-list'].admitted,1)
+ f.gate.event('Network.loadingFailed',{requestId:'after-recovery'});await flush();assert.equal(f.gate.status().byKind['dm-unread'].admitted,1)
 })
 
 

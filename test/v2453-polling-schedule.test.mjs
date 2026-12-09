@@ -62,7 +62,7 @@ test('插件配置 API 保留旧轮询字段的读取与保存兼容',async()=>{
       request.method=method;request.url=path;request.headers={host:'localhost'}
       let out;const response={writeHead(){},end(v){out=JSON.parse(v)}};await route.handler(request,response);return out}
     let c=await req('GET','/api/bili-duty/config')
-    assert.equal(c.config.dmWatchMinutes,5);assert.equal(c.config.commentReplyWatchMinutes,2)
+    assert.equal(c.config.dmWatchMinutes,5);assert.equal(c.config.commentReplyWatchMinutes,2);assert.equal(c.config.dmSentinelMinutes,10);assert.equal(c.config.socialSentinelMinutes,10)
     c=await req('POST','/api/bili-duty/config',{dmWatchMinutes:5,dmQuietMaxMinutes:40,commentReplyWatchMinutes:8,commentAtWatchMinutes:2})
     assert.equal(c.config.dmWatchMinutes,5);assert.equal(c.config.dmQuietMaxMinutes,40);assert.equal(c.config.commentReplyWatchMinutes,8)
     c=await req('POST','/api/bili-duty/config',{dmSentinelMinutes:120,socialSentinelMinutes:15,dmReconciliationMinutes:120,socialReconciliationMinutes:60,dmOwnerPollSeconds:3600})

@@ -98,3 +98,16 @@ test('an actual platform throttle remains recorded even if the original read sco
   assert.ok(budget.calls.some(x=>x[0]==='error'&&x[1]==='dm-unread'))
   assert.equal(budget.calls.some(x=>x[0]==='success'),false)
 })
+
+test('DM discovery accepts an explicit empty list but does not clear obligations for missing list data',async()=>{
+ for(const data of [{},{unexpected:[]},{session_list:{}},{session_list:0}]){
+  const budget=budgetSpy()
+  await withFetch(async()=>response({code:0,data}),()=>assert.rejects(()=>listSessions(cred,{readBudget:budget}),/结构不完整/))
+  assert.deepEqual(budget.calls.filter(x=>x[0]==='success'),[])
+ }
+ for(const session_list of [null,[]]){
+  const budget=budgetSpy()
+  await withFetch(async()=>response({code:0,data:{session_list}}),async()=>assert.deepEqual(await listSessions(cred,{readBudget:budget}),[]))
+  assert.deepEqual(budget.calls.filter(x=>x[0]==='success'),[['success','dm-list']])
+ }
+})
