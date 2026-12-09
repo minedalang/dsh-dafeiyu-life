@@ -59,7 +59,7 @@ test('normal resource queue deferral is not a platform refusal or a request atte
 })
 
 
-for(const automaticLoginReceive of [false,true])test(`admitted browser responses and original HTTP scheduler share the real budget and retain lane-specific discovery (production=${automaticLoginReceive})`,async t=>{
+for(const [automaticLoginReceive,recoverHistorical] of [[false,false],[true,false],[true,true]])test(`admitted browser responses and original HTTP scheduler share the real budget and retain lane-specific discovery (production=${automaticLoginReceive}, recovery=${recoverHistorical})`,async t=>{
  const dir=mkdtempSync(join(tmpdir(),'browser-shared-scheduler-')),scope={tag:'0123456789abcdef',generation:1}
  let clock=1800000000000;const now=()=>clock,minute=60000,bodies=new Map(),calls=[],failures=[],original={dm:0,social:0},details=[]
  const budget=createBiliReadBudget({dataDir:dir,now,logger:{warn(){}}})
@@ -70,6 +70,7 @@ for(const automaticLoginReceive of [false,true])test(`admitted browser responses
  const profileRoot=join(dir,'profiles'),profile=join(profileRoot,'fixture','12345')
  mkdirSync(profile,{recursive:true});writeFileSync(join(profile,'.dafeiyu-receive-profile'),'fixture')
  let gate,receiver,exitBrowser,starts=0
+ const intent=join(dir,'receive-intent.json');if(recoverHistorical)writeFileSync(intent,JSON.stringify({state:'restricted',key:'fixture:12345:1',tag:scope.tag,reason:'platform-denied',stopReason:'platform-refused'}))
  const manager=createBrowserLoginManagement({profileRoot,automaticLoginReceive,receiveIntentFile:join(dir,'receive-intent.json'),getAccount:()=>({characterId:'fixture',activeUid:'12345',generation:scope.generation}),getAccountTag:()=>scope.tag,canStart:()=>!budget.status().blocked,readBudget:budget,now,resolveBrowser:()=>'/fixture/chromium',runBrowser:async options=>{
   starts++;gate=createBrowserReadAdmission({readBudget:options.readBudget,isCurrent:options.isReadCurrent,call,now,suppressDmList:options.suppressDmList,suppressBackgroundRead:options.suppressBackgroundRead,onFailure:reason=>failures.push(reason)})
   receiver=createManagedReceiver({expectedUid:options.expectedUid,observeOfficialNotifications:options.observeOfficialNotifications,call:(method,params)=>method==='Network.getResponseBody'?gate.readBody(params.requestId):call(method,params),emit:()=>{},stop:reason=>failures.push(reason),onReceiveState:options.onReceiveState,now})
@@ -77,8 +78,8 @@ for(const automaticLoginReceive of [false,true])test(`admitted browser responses
   const reason=await new Promise(resolve=>{exitBrowser=()=>resolve('browser-pipe-lost');if(options.signal.aborted)resolve('operator-stop');else options.signal.addEventListener('abort',()=>resolve('operator-stop'),{once:true})})
   receiver.close();gate.close();options.emit({kind:'managed-browser-exited',reason});return reason==='operator-stop'?0:1
  }})
- manager.startReceive();await flush()
- const scheduler=createInteractionScheduler({dataDir:dir,getAccountTag:()=>scope.tag,getAccountGeneration:()=>scope.generation,getNotificationSource:()=>manager.schedulerSource(),readBudget:budget,now,logger:{error:reason=>failures.push(reason)},getConfig:()=>({masterEnabled:true,dmWatch:true,commentWatchReplies:true,commentAtEnabled:true}),
+ if(!recoverHistorical){manager.startReceive();await flush()}
+ const scheduler=createInteractionScheduler({dataDir:dir,getAccountTag:()=>scope.tag,getAccountGeneration:()=>scope.generation,getNotificationSource:()=>manager.schedulerSource(),getNotificationTransportStatus:manager.transportStatus,readBudget:budget,now,logger:{error:reason=>failures.push(reason)},getConfig:()=>({masterEnabled:true,dmWatch:true,commentWatchReplies:true,commentAtEnabled:true}),
   readPrivateUnread:async()=>{budget.acquire('dm-unread');original.dm++;return {followUnread:0,unfollowUnread:0,dustbinUnread:0}},
   readSocialUnread:async()=>{budget.acquire('social-unread');original.social++;return {mode:'split',replyCount:0,atCount:0,likeCount:0}},
   dm:{poll:async()=>{budget.acquire('dm-list');details.push('dm');return {ok:true}}},comments:{poll:async({notifications,mentions})=>{if(notifications)budget.acquire('mcp:bili_received_replies');if(mentions)budget.acquire('mcp:bili_received_at_and_likes');details.push('social');return {ok:true}}}})
@@ -92,10 +93,20 @@ for(const automaticLoginReceive of [false,true])test(`admitted browser responses
  const dmBody=n=>({code:0,data:{follow_unread:n,unfollow_unread:0,dustbin_unread:0}})
  const socialBody={code:0,data:{reply:0,at:0,like:0}}
  try{
+  if(recoverHistorical){scheduler.start();assert.equal(scheduler.status().notificationTransport.dm,'blocked');assert.equal(scheduler.status().notificationTransport.social,'blocked');assert.equal(scheduler.recoveryReadGate().allowed,false);await flush();assert.deepEqual(original,{dm:0,social:0});assert.deepEqual(details,[]);manager.recover({confirmed:true,recoveryId:manager.status().recoveryId});await flush();assert.equal(starts,1);assert.equal(scheduler.status().notificationTransport.dm,'blocked')}
   event('Page.frameNavigated',{frame:{id:'main',loaderId:'current',url:doc}});await request('nav',nav,{code:0,data:{isLogin:true,mid:12345}},{meter:false})
+  if(recoverHistorical){event('Runtime.executionContextCreated',{context:{id:7,origin:'https://message.bilibili.com',auxData:{isDefault:true,frameId:'main'}}});await flush();assert.equal(JSON.parse(readFileSync(intent)).state,'restricted')}
   event('Network.webSocketCreated',{requestId:'ws',url:'wss://broadcast.chat.bilibili.com/sub'});event('Network.webSocketHandshakeResponseReceived',{requestId:'ws',response:{status:101}});event('Network.webSocketFrameReceived',{requestId:'ws',response:{opcode:2}})
+  if(recoverHistorical){await flush();assert.equal(JSON.parse(readFileSync(intent)).state,'verified');assert.equal(manager.status().productionConnected,false);assert.equal(scheduler.recoveryReadGate().allowed,true)}
   assert.equal(await request('dm0',dm,dmBody(0)),true);assert.equal(await request('social0',social,socialBody),true)
-  scheduler.start();await flush();assert.deepEqual(details,['dm','social']);assert.deepEqual(original,{dm:0,social:0})
+  if(recoverHistorical)await scheduler.tick();else scheduler.start();await flush();assert.deepEqual(details,['dm','social']);assert.deepEqual(original,{dm:0,social:0})
+  if(recoverHistorical){
+   assert.equal(scheduler.status().notificationTransport.dm,'push');assert.equal(scheduler.status().notificationTransport.social,'push');assert.equal(manager.status().productionConnected,true)
+   clock+=5*minute;const before=budget.status().hourUsed;assert.equal(await request('idle-after-recovery',dm,dmBody(0)),false);assert.equal(budget.status().hourUsed,before)
+   emitter.emit('data',{payload:{notifyInfo:{sessionType:1,talkerId:54321}}});assert.deepEqual(manager.receiveSource(scope).hints,{dm:true});await scheduler.tick();assert.deepEqual(details,['dm','social','dm'])
+   event('Network.webSocketCreated',{requestId:'denied-again',url:'wss://broadcast.chat.bilibili.com/sub'});event('Network.webSocketHandshakeResponseReceived',{requestId:'denied-again',response:{status:403}})
+   assert.equal(scheduler.status().notificationTransport.dm,'blocked');assert.equal(scheduler.status().notificationTransport.social,'blocked');assert.equal(scheduler.recoveryReadGate().allowed,false);assert.equal(JSON.parse(readFileSync(intent)).state,'restricted');const beforeDenied=budget.status().hourUsed;await scheduler.tick();assert.equal(budget.status().hourUsed,beforeDenied);return
+  }
   clock+=1000;assert.equal(await request('too-early',dm,dmBody(99)),false);assert.equal(manager.receiveSource(scope).hints,null)
   clock+=5*minute;assert.equal(await request('dm1',dm,dmBody(1)),true)
   clock+=5*minute;assert.equal(await request('dm2',dm,dmBody(0)),true)

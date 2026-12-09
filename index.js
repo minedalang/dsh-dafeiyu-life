@@ -7722,6 +7722,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   let browserLoginManagement=null
   const interactionScheduler = createInteractionScheduler({
     getNotificationSource:()=>browserLoginManagement?.schedulerSource()??null,
+    getNotificationTransportStatus:scope=>browserLoginManagement?.transportStatus(scope)??null,
     // The fast lane must use the same authenticated DM engine and lock/ledger,
     // but target one recently confirmed conversation instead of listing sessions.
     dm: {
@@ -13769,7 +13770,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       if (!cred) return sendJson(res,200,{ok:false,error:'本机没有可用的 B站 登录凭证，请先扫码登录'})
       try{accountBinding.assertReady()}catch(e){return sendJson(res,200,{ok:false,error:'账号状态未就绪：'+String(e?.message||e).slice(0,160)})}
       const gate=interactionScheduler.recoveryReadGate()
-      if(!gate.allowed)return sendJson(res,200,{ok:false,deferred:true,reason:'dm-recovery',error:'私信仍处于 B站限流/网络恢复观察中，连通性检测不会绕过冷却',retryAt:gate.retryAt||0})
+      if(!gate.allowed)return sendJson(res,200,{ok:false,deferred:true,reason:gate.reason||'dm-recovery',error:gate.reason==='receive-protected'?'实时接收仍处于原接入保护，连通性检测不会绕过保护':'私信仍处于 B站限流/网络恢复观察中，连通性检测不会绕过冷却',retryAt:gate.retryAt||0})
       const readState=biliReadBudget.status()
       if(readState.blocked||readState.dmListNextAt>Date.now())return sendJson(res,200,{ok:false,deferred:true,
         reason:readState.blocked?readState.reason:'dm-list-interval',
@@ -14289,6 +14290,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         if(path==='/api/bili-duty/account/browser-login/start-qr')return sendJson(res,200,{...await browserLoginManagement.restartQr({waitForExit:false}),browserRuntime:receiverBrowserStatus(),operationAllowed})
         if(path==='/api/bili-duty/account/browser-login/start')return sendJson(res,200,browserLoginManagement.login())
         if(path==='/api/bili-duty/account/browser-login/verify')return sendJson(res,200,await browserLoginManagement.verify())
+        if(path==='/api/bili-duty/account/browser-login/recover'){const body=await readBody(req);return sendJson(res,200,browserLoginManagement.recover({confirmed:body?.confirmed===true,mode:body?.mode,recoveryId:body?.recoveryId}))}
         if(path==='/api/bili-duty/account/browser-login/start-receive')return sendJson(res,200,browserLoginManagement.startReceive())
         if(path==='/api/bili-duty/account/browser-login/stop')return sendJson(res,200,await browserLoginManagement.stop())
         return sendJson(res,404,{ok:false,error:'未知登录操作'})

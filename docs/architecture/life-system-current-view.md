@@ -349,16 +349,17 @@ flowchart TB
   socialFacts --> activeDmSentinel
   activeDmSentinel --> socialFacts
   sharedReadBudget["原共享 B站只读额度与 -509 冷却｜实际拦截仍由原执行器负责"]
-  readAvailability["只读读取状态投影｜共享预算 + DM/互动网络退避；不执行或授予权限"]
+  readAvailability["只读读取状态投影｜当前接收保护 + 共享预算 + DM/互动网络退避；不执行或授予权限"]
   managementReadView["管理中心：分通道延期原因与最早解除；不承诺平台可用"]
   sharedReadBudget -.-> readAvailability
   networkPollBackoff -.-> readAvailability
   readAvailability -.-> managementReadView
   browserLoginUI["首次设置可选扫码 / 消息感知：缺少浏览器可补装；核验、连接与生产就绪分开显示"]
-  browserLoginSetup["受管浏览器登录管理｜已有浏览器或经启动验证的专用 Chromium；官方登录、同账号核验、退出回收；后台就绪自动接线"]
+  browserLoginSetup["受管浏览器登录管理｜已有浏览器或经启动验证的专用 Chromium；官方登录、同账号核验、退出回收；独占账号级持久化接入保护与代际绑定的单次恢复；后台就绪自动接线"]
   browserLoginUI --> browserLoginSetup
-  browserLoginSetup -.->|同账号核验；原维护节拍自动启动；HTTP 备用| notificationSourceDev13
+  browserLoginSetup -.->|同账号核验；原维护节拍自动启动；拒绝/恢复核验期间不降级| notificationSourceDev13
   officialNotifyObserve["官方解析 data 事件只读观察｜未读刷新/私信会话变化提示，不取正文"]
+  browserLoginSetup -.->|当前通道保护只读投影| readAvailability
   browserLoginSetup --> officialNotifyObserve
   officialNotifyObserve --> notificationSourceDev13
   %% @code officialNotifyObserve | lib/browser-notify-observer.mjs | export function createOfficialNotifyObserver
