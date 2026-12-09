@@ -181,6 +181,19 @@ window.__ModuleLoader__.load({
         result&&content.some(part=>part?.type==='text')?h('details',null,h('summary',null,'分享回执'),
           h('pre',{style:{whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:'0.85em'}},content.filter(part=>part?.type==='text').map(part=>part.text).join('\n'))):null)
     }
+    function CommentToolRow({phase,block,inspect}){
+      let result
+      if(phase==='result'){
+        const part=block?.content?.find(item=>item.type==='text')
+        try{ result=JSON.parse(part?.text) }catch{}
+      }
+      const message=phase!=='result'?'正在等待评论结果…':result?.message || result?.error || '请查看工具回执核对评论结果。'
+      const link=result?.commentStatus==='accepted' && result.ok===true && !block?.isError &&
+        typeof result.commentUrl==='string' && /^https:\/\/www\.bilibili\.com\/video\/BV[0-9A-Za-z]{10}\/\?comment_on=1&comment_root_id=\d+(?:&comment_secondary_id=\d+)?#reply\d+$/.test(result.commentUrl)
+      return h('section',null,h('p',{role:'status'},String(message)),
+        link?h('a',{href:result.commentUrl,target:'_blank',rel:'noopener noreferrer'},'查看 B站评论'):null,
+        typeof inspect==='function'?h('button',{type:'button','data-bd-btn':'',onClick:inspect},'查看工具回执'):null)
+    }
     // Host-owned, replayable turn data, independent of collapsed tool rows.
     // Only the actual root share call and its appended result can contribute.
     // DSH requires location data.key === definition.kind; a mismatch aborts the entire transcript.
@@ -1528,6 +1541,10 @@ window.__ModuleLoader__.load({
         try{slots.inject('tool.call.toolview',()=>slots.register({
           name:'tool.call.toolview',key:'dafeiyu_share_observation',
         },ObservationShareToolRow))}catch{/* optional host slot */}
+
+        for(const key of ['bili_reply','bili_comment_manual']){
+          try{slots.inject('tool.call.toolview',()=>slots.register({name:'tool.call.toolview',key},CommentToolRow))}catch{/* optional host slot */}
+        }
 
         // Optional list contribution. Keep the existing settings/tool card even
         // if an older host has no conversation event or image service.

@@ -309,3 +309,18 @@ test('原生主 Session 角色标记共享绑定查询，改绑、解除、归�
  a.unmount();b.unmount();assert.equal(h.timers.size,0);assert.ok(h.requests.every(r=>!r.options.method));
  const old=nativeMarkHarness({legacy:true});assert.ok(old.registered.has('settings.section'));assert.ok(old.registered.has('sidebar.workspaces.session.menu.item'));assert.equal(old.registered.has('conversation.view'),false);
 });
+
+test('两个主会话视频评论入口显示状态，只有已确认的 B站评论链接可点击', () => {
+ const {registered}=observationTailHarness()
+ for(const key of ['bili_reply','bili_comment_manual']){
+   const view=registered.get(key)
+   const url='https://www.bilibili.com/video/BV1aaaaaaaaa/?comment_on=1&comment_root_id=123456#reply123456'
+   const render=(data,isError=false)=>view({phase:'result',block:{isError,content:[{type:'text',text:JSON.stringify(data)}]}})
+   const accepted={ok:true,commentStatus:'accepted',message:'B站已接受这条评论。',commentUrl:url}
+   assert.equal(render(accepted).children[1].props.href,url)
+   assert.equal(render({...accepted,ok:false}).children[1],null)
+   assert.equal(render(accepted,true).children[1],null)
+   assert.equal(render({...accepted,commentUrl:'https://example.invalid/'}).children[1],null)
+   assert.match(render({commentStatus:'deferred',message:'稍后考虑'}).children[0].children[0],/稍后考虑/)
+ }
+})
