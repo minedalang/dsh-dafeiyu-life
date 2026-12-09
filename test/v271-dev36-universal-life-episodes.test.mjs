@@ -201,15 +201,17 @@ test('explicit abandon closes canonical intention and its causal ledger through 
   assert.equal(first.ok,true)
   const ref='intention:'+first.id
   context.record({accountTag:A,sourceRef:ref,receiptId:'initial',action:'browse_home',kind:'exploration',outcome:'verified'})
-  const replies=[...(nested?[{action:'resume_episode',id:first.id}]:[]),{action:'abandon_exploration',id:first.id}]
-  let reads=0,calls=0
+  const replies=[...(nested?[{action:'resume_episode',id:first.id}]:[]),{action:'abandon_exploration',...(nested?{}:{id:first.id})}]
+  let reads=0,calls=0;const journals=[]
   const planner=createAutonomousPlanner({dataDir:folder,now:()=>time,getConfig:()=>config,getTodos:()=>[],
    getLifeAccountTag:()=>A,getLifeEpisodeContext:()=>context.list(),getLifeEpisodeSourceState:ref=>context.sourceState(ref),onEpisodeAction:x=>context.record(x),
    getLifeIntentions:()=>life.continuations(),getActiveLifeIntentionReservations:()=>life.intentions({includeClosed:true,limit:20}),
-   abandonLifeExploration:(...args)=>life.abandonExploration(...args),getLifeOpportunities:()=>[],getLifeIntentionCues:()=>[],
+   abandonLifeExploration:(...args)=>life.abandonExploration(...args),getLifeOpportunities:()=>[],getLifeIntentionCues:()=>[],recordLifeDecision:r=>journals.push(r),
    executeOpportunityRead:async()=>{reads++;return {ok:false}},executeRead:async()=>({ok:false}),updateTodo:async()=>({ok:false}),reflect:async()=>({ok:false}),invokeModel:async()=>JSON.stringify(replies[calls++]||{action:'stop'})})
   const result=await planner.tick({force:true})
   assert.equal(result.action,nested?'resume_episode':'abandon_exploration')
+  assert.equal(result.result,'fish-chose-to-stop')
+  if(nested){assert.equal(result.continuation.executed,0);assert.equal(result.continuation.abandoned,true);assert.equal(result.continuation.reason,'fish-chose-to-stop');assert.equal(journals[0].continuationState,'completed');assert.equal(journals[0].continuationResultCode,'fish-chose-to-stop');assert.equal(journals[0].verifiedReadKind,'')}
   assert.equal(reads,0);assert.equal(calls,nested?2:1)
   assert.equal(life.intentions({includeClosed:true})[0].status,'abandoned')
   assert.equal(context.sourceState(ref).status,'completed');assert.equal(context.sourceState(ref).lastAction,'abandon_exploration')

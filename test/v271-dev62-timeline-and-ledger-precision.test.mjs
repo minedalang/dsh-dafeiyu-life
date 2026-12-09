@@ -201,6 +201,8 @@ test('continuation stages survive the actual account-scoped journal, reject unkn
    events.recordDecision({action,result,mode:'active',continuationState:'resource-paused',continuationResultCode:'episode-time-limit'})
    const actual=events.status().timeline[0];assert.equal(actual.continuationState,'resource-paused');assert.equal(actual.continuationResultCode,'episode-time-limit');assert.equal(actual.verifiedReadKind,'');assert.equal(actual.followupQueued,false)
   }
+  events.recordDecision({action:'resume_episode',result:'fish-chose-to-stop',mode:'active',continuationState:'completed',continuationResultCode:'fish-chose-to-stop'})
+  const ended=events.status().timeline[0];assert.equal(ended.continuationState,'completed');assert.equal(ended.continuationResultCode,'fish-chose-to-stop');assert.equal(ended.verifiedReadKind,'');assert.equal(ended.followupQueued,false)
   account='b'.repeat(16)
   assert.equal(events.status().timeline.length,0,'a different account cannot see the original decision states')
  }finally{rmSync(dir,{recursive:true,force:true})}
@@ -241,4 +243,11 @@ test('focus diary and original watch use separate exact galleries without erasin
  const rows=buildLifeTimeline({now:at+5000,watched:[{...base,status:'主 Session 指定观看',observedAt:at}],ownerWatches:[{...base,observationId:'b'.repeat(32),observationKind:'focus',observedAt:at+100,visualGalleryId:'e'.repeat(32)}]});
  assert.equal(rows.filter(x=>x.label==='主人指定查看视频').length,1);
  const focus=rows.find(x=>x.label==='主人指定补看视频');assert.equal(focus.visualGalleryId,'e'.repeat(32));assert.equal(focus.detail,'主 Session 局部补看 · 本次画面回执已保存');
+})
+
+
+test('a real local abandonment after resume is an ended exploration, not a reading receipt',()=>{
+ const rows=buildLifeTimeline({now:t+5000,lifeDecisions:[{at:t+1000,mode:'active',action:'resume_episode',result:'fish-chose-to-stop',continuationState:'completed',continuationResultCode:'fish-chose-to-stop'}]})
+ assert.ok(rows.some(x=>x.label==='结束探索'))
+ assert.ok(!rows.some(x=>x.type==='life-read'||x.type==='life-visual'))
 })

@@ -5488,7 +5488,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
               action:'browse_home',kind:'video',outcome:'verified',owner:'life',channel:'video-agent'})
             if(attached?.ok!==true)log('统一 Life Episode 上下文未登记：'+String(attached?.reason||'unavailable'))
           }catch(e){log('统一 Life Episode 上下文不可用：'+String(e?.message||e).slice(0,80))}
-          log(`Life Episode 已建立：首页浏览第 1/5 步，候选 ${episode.videoCount} 条；允许下轮自主续行`)
+          log(`Life Episode 已建立：首页浏览已核验，候选 ${episode.videoCount} 条；允许下轮自主续行`)
         }
         else log('Life Episode 未建立（不影响视频轮回执）：'+String(episode?.error||'home-episode-unavailable').slice(0,100))
       }catch(e){log('Life Episode 首页续行登记失败（不影响视频轮结果）：'+String(e?.message||e).slice(0,100))}
