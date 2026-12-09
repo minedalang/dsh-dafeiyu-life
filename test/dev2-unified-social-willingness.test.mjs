@@ -62,7 +62,8 @@ test('生产入口不再把链接候选或关键词解析当作接受决策',()=
  const py=readFileSync(new URL('../vendor/bilibili-mcp/mcp_server.py',import.meta.url),'utf8')
  // Current 2.8.1 retired the old recommendation-intake path entirely; the
  // generic DM pipeline now owns the Life decision and exact send gate.
- assert.match(code,/unifiedOwnerDmCutover\(accountRuntimeDir\)/)
+ assert.match(code,/stateDir:cutoverDir\}=testReadState\?\?\{cursor:dmPollCursor,detailQueue:dmDetailQueue,stateDir:accountRuntimeDir\}/)
+ assert.match(code,/unifiedOwnerDmCutover\(cutoverDir\)/)
  assert.match(code,/return incoming\.filter/)
  assert.doesNotMatch(code,/receiveRecommendations\(stateDir|intakeRecommendation|hasExplicitVideoRecommendation|isVideoInvitation|syncRecommendations\(received/)
  assert.match(code,/interactionBatcher\.generate\(\{kind:'dm'/)

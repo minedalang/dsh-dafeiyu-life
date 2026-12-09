@@ -271,12 +271,20 @@ test('dev55 no existing cue: original ledger search, refine, postpone and resume
  const evidence=x.life.timelineEvidence({});assert.deepEqual(evidence.filter(e=>e.action==='search').map(e=>[e.sourceTopic,e.searchPhase,e.relatedVideos[0].bvid]),[['鸟类翅膀绘画','entry','BV1abcde1234'],['鸟类飞行结构','refine','BV1abcde5678']]);
  x.advance(36*60_000);x.answers.push({action:'resume_episode',id:row.id},(life,p)=>{assert.match(p,/鸟类翅膀绘画/);assert.match(p,/鸟类飞行结构/);assert.doesNotMatch(p.split('当前合法行动菜单：').at(-1),/"action":"search_public_topic"/);return later});const resumed=await x.planner.tick();assert.equal(resumed.action,'resume_episode',JSON.stringify(resumed));assert.equal(x.life.intentions({includeClosed:true})[0].id,row.id);assert.equal(x.reads.length,2)
 }))
-for(const scenario of ['stop','invalid','outer-injection','model-generation','read-generation','read-revoked','api-error','mismatched','empty','accepted','duplicate','budget','shadow','manual','skip'])test('dev55 public topic guard '+scenario,()=>inDir(async dir=>{
+for(const scenario of ['stop','invalid','outer-injection','model-generation','read-generation','read-revoked','api-error','mismatched','empty','accepted','duplicate','budget','shadow','skip'])test('dev55 public topic guard '+scenario,()=>inDir(async dir=>{
  const rows=scenario==='accepted'?[{id:'todo-promise',type:'search_videos',topic:'鸟类翅膀绘画',status:'deferred',title:'已接受待办',createdAt:NOW-1000,nextAt:NOW+3600000}]:[]
  const answers=[scenario==='outer-injection'?{...entryChoice,topic:'私信'}:scenario==='skip'?{action:'skip',stopReasonCode:'rest'}:entryChoice,scenario==='stop'?{action:'stop'}:scenario==='invalid'?{action:'search',topic:'https://example.com'}:newTopic,later]
  const x=topicRig(dir,{scenario,answers,rows,daily:scenario==='budget'?1:12,mode:scenario==='shadow'?'shadow':'active'})
  if(scenario==='duplicate'){assert.equal(x.life.beginPublicTopicExploration(newTopic.topic,{ok:true,topic:newTopic.topic,videos:[{bvid:'BV1abcde1234',title:'已在进行的探索'}]},TAG).ok,true)}
- await x.planner.tick(scenario==='manual'?{force:true}:{});assert.equal(x.reads.length,['read-generation','read-revoked','api-error','mismatched','empty'].includes(scenario)?1:0,JSON.stringify({scenario,prompts:x.prompts.map(p=>p.slice(0,70))}));assert.equal(x.memories.length,0);assert.equal(x.episodes.length,0);assert.equal(x.life.intentions({includeClosed:true}).length,scenario==='duplicate'?1:0);assert.equal(x.updates.length,0)
+ await x.planner.tick();assert.equal(x.reads.length,['read-generation','read-revoked','api-error','mismatched','empty'].includes(scenario)?1:0,JSON.stringify({scenario,prompts:x.prompts.map(p=>p.slice(0,70))}));assert.equal(x.memories.length,0);assert.equal(x.episodes.length,0);assert.equal(x.life.intentions({includeClosed:true}).length,scenario==='duplicate'?1:0);assert.equal(x.updates.length,0)
+}))
+test('ordinary manual consideration can choose a public topic, with original isolated search and continuation budget',()=>inDir(async dir=>{
+ const x=topicRig(dir,{answers:[entryChoice,newTopic,later]})
+ const out=await x.planner.tick({force:true})
+ assert.equal(out.action,'search_public_topic');assert.equal(out.result,'verified-search-results');assert.deepEqual(x.reads,[newTopic.topic]);assert.equal(x.prompts.length,3)
+ assert.equal(x.life.intentions({includeClosed:true}).length,1);assert.equal(x.memories.length,1);assert.equal(x.episodes.filter(e=>e.action==='search_public_topic').length,1);assert.equal(x.updates.length,0)
+ assert.doesNotMatch(x.prompts[1],/PRIVATE_/);assert.match(out.continuation.reason,/fish-chose-later/)
+ assert.equal(x.planner.status().runs,3)
 }))
 test('dev55 parameter shape, exact normalized topic and canonical receipt',()=>inDir(async dir=>{
  for(const t of ['密码','私信内容','BV1abcde1234','UID 12345','abc123456','https://example.com','foo@example.com','a\nb','1'])assert.equal(normalizeLifePublicTopic(t),'',t)
