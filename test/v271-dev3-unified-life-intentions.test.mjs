@@ -196,3 +196,23 @@ test('未结束的同主题兴趣探索在阶段变化及三日冷却后仍不�
  switchAccount(credB);assert.equal(life.explorationCues().length,1);assert.equal(life.intentions().length,0)
  switchAccount(credA);t+=11*86400_000;assert.equal(life.explorationCues().length,1)
 }))
+
+test('real singleton ids output is an explicit read-only exploration choice, not a new model call',async()=>home(async dir=>{
+ const {life}=scope(dir),id=life.explorationCues()[0].id
+ const a=planner(dir,life,{response:()=>({action:'begin_exploration',ids:[id],goal:'想了解作品的实际体验和特点'})})
+ const r=await a.p.tick({force:true,opportunitiesOnly:true})
+ assert.deepEqual([r.action,r.result],['begin_exploration','verified-search-results'])
+ assert.equal(a.modelCalls,1);assert.equal(a.searchCalls,1);assert.equal(a.readCalls,0)
+ assert.match(a.prompt,/ids 是候选列表/)
+}))
+
+test('ambiguous, conflicting or unoffered ids cannot become a platform read even with a valid scalar id',async()=>{
+ for(const bad of ['multiple','unoffered','conflict','missing'])await home(async dir=>{
+  const {life}=scope(dir),id=life.explorationCues()[0].id
+  const chosen=bad==='multiple'?{id,ids:[id,'invented']}:bad==='unoffered'?{id,ids:['invented']}:bad==='conflict'?{id:'invented',ids:[id]}:{}
+  const a=planner(dir,life,{response:()=>({action:'begin_exploration',...chosen,goal:'想了解更多音乐作品'})})
+  const r=await a.p.tick({force:true,opportunitiesOnly:true})
+  assert.equal(r.result,'invalid-decision',bad);assert.equal(a.searchCalls,0);assert.equal(a.readCalls,0)
+  assert.equal(a.modelCalls,2,'bounded existing correction');assert.equal(life.intentions().length,0)
+ })
+})

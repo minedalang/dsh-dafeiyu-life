@@ -235,3 +235,20 @@ test('notification receive projection keeps non-HTTP lanes free of stale polling
   assert.equal(receiveMode({...http,running:false},'dm'),'stopped');assert.equal(receiveNext({...http,running:false},'dm',true,at),0)
   assert.equal(receiveMode({},'dm'),'unknown');assert.equal(receiveNext({},'dm',true,at),0)
 })
+
+test('shared budget bars reconcile live minute and hour totals, remainder and unknown data without adding reads',()=>{
+ const js=readFileSync(join(root,'lib','management-console.js'),'utf8')
+ const start=js.indexOf('  const readBudgetBreakdownRows='),end=js.indexOf('  const renderReadBudgetBreakdown=',start)
+ const rows=new Function(js.slice(start,end)+';return readBudgetBreakdownRows')()
+ let time=1_800_000_000_000
+ const budget=createBiliReadBudget({dataDir:work(),minuteLimit:30,hourLimit:450,now:()=>time})
+ budget.acquire('dm-unread');time+=60_001;budget.acquire('dm-messages');budget.acquire('dm-messages')
+ const b=budget.status()
+ assert.deepEqual(rows(b,'minute'),{limit:30,total:2,rows:[{kind:'dm-messages',count:2}]})
+ assert.deepEqual(rows(b,'hour'),{limit:450,total:3,rows:[{kind:'dm-messages',count:2},{kind:'dm-unread',count:1}]})
+ assert.equal(rows({...b,byKind:[]},'hour').rows[0].count,3)
+ assert.equal(rows({...b,hourUsed:1},'hour'),null)
+ assert.equal(rows({},'hour'),null)
+ assert.deepEqual(rows({...b,hourUsed:0,byKind:[]},'hour').rows,[])
+ assert.equal(budget.status().hourUsed,3)
+})
