@@ -112,3 +112,24 @@ test('management console consumes only read-only projected explanation and label
   assert.match(js,/choice\.code\)/)
   assert.match(html,/id="life-decision-traces-section"/)
 })
+
+// Reduced, anonymous replay of the 15:10 automatic Life trace. A valid
+// continuation stop carries its reason code rather than the top-level valid.
+test('valid Episode stop reason is not an invalid model decision; actual failures remain distinct',()=>{
+  const before=[choice('resume_episode'),{type:'preflight',state:'validated'},
+    {...choice('observe_video'),modelScene:'life-continuation'},
+    {type:'action-result',action:'observe_video',result:'visual-read-verified'},
+    {...choice('focus_video'),modelScene:'life-continuation'},
+    {type:'action-result',action:'focus_video',result:'focused-visual-read-verified'},
+    {...choice('inspect_video_discussion'),modelScene:'life-continuation'},
+    {type:'action-result',action:'inspect_video_discussion',result:'verified-discussion-read'}]
+  const after=[{type:'journal',code:'continuation-verified'},exec('episode-continued'),{type:'action-result',action:'resume_episode',result:'episode-continued'},{type:'finish',action:'resume_episode',result:'episode-continued'}]
+  for(const code of ['fish-chose-rest','fish-chose-enough-evidence','fish-chose-prefer-text','fish-chose-not-interested','fish-chose-later','fish-chose-to-stop']){
+    const result=explain([...before,{...choice('stop',code),modelScene:'life-continuation'},...after]);assert.equal(result.category,'local-result-unverified',code)
+  }
+  assert.equal(explain([...before,{...choice('stop','invalid-stop-reason'),modelScene:'life-continuation'},...after]).category,'invalid-decision')
+  assert.equal(explain([...before,{...choice('stop','fish-chose-enough-evidence'),modelScene:'autonomous-life'},...after]).category,'invalid-decision')
+  assert.equal(explain([...before,{...choice('write_bundle','valid-bundle'),modelScene:'life-continuation'},...after]).category,'local-result-unverified')
+  assert.equal(explain([...before,{...choice('write_bundle','valid-bundle'),modelScene:'life-continuation'},exec('uncertain','outcome-unknown')]).category,'result-uncertain')
+  assert.equal(explain([choice('skip','model-action-unknown'),exec('invalid-decision','not-sent')]).category,'invalid-decision')
+})
