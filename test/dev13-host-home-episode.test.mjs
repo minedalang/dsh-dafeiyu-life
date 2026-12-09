@@ -365,3 +365,45 @@ test('a later five-step segment without new final evidence does not offer anothe
  assert.equal(rows().length,2);assert.equal(s.continuations().length,0)
  time=child.expiresAt+1;assert.equal(s.continuations().length,0)
 }))
+
+// General manual wake is a consideration opportunity, not a separate capability.
+test('ordinary manual consideration can resume a real episode, observe and then voluntarily stop',()=>temp(async dir=>{
+ let id
+ const r=rig(dir,{native:true,primaryChoice:()=>({action:'resume_episode',id}),choices:['observe_video','stop']})
+ id=r.store.beginHomeDiscovery(READ,candidates,scope).id
+ assert.equal(r.store.completeExploration(id,BV,{ok:true,bvid:BV,title:'实际核验标题'},scope).ok,true)
+ const result=await r.planner.tick({force:true})
+ assert.equal(result.action,'resume_episode',JSON.stringify(result));assert.equal(result.result,'episode-continued');assert.deepEqual(r.calls,['selection','visual']);assert.equal(r.modelCalls,3)
+ assert.equal(r.store.hasVerifiedVideoVisual(BV,scope),true);assert.match(result.continuation.reason,/fish-chose-rest/)
+ assert.equal(r.events.status().videoStartsToday,0,'continuing an existing episode is not another homepage launch')
+}))
+test('manual and automatic normal consideration offer the same actions; genuine rest never launches anything',()=>temp(async dir=>{
+ const menus=[]
+ for(const force of [false,true]){
+  const sub=mkdtempSync(join(dir,'same-menu-')),r=rig(sub,{native:true,primary:'skip'})
+  r.store.beginHomeDiscovery(READ,candidates,scope)
+  const result=await r.planner.tick({force});assert.equal(result.result,'voluntary-rest');assert.equal(r.modelCalls,1);assert.deepEqual(r.calls,[])
+  const menu=JSON.parse(r.prompts[0].split('【本轮真正允许的动作和精确目标（这些只是候选，执行仍要后端重新核验）】\n')[1].split('\n')[0]);menus.push(menu.map(x=>x.action))
+  for(const a of ['skip','resume_episode','browse_home','search_public_topic'])assert.ok(menus.at(-1).includes(a),a)
+  assert.doesNotMatch(r.prompts[0],/若没有适合的动作，就返回|没心情可以 skip/)
+ }
+ assert.deepEqual(menus[0],menus[1])
+}))
+test('manual consideration respects pause, zero model quota and scoped TODO entry',()=>temp(async dir=>{
+ for(const kind of ['paused','quota','todo']){
+  const r=rig(mkdtempSync(join(dir,kind+'-')),{native:true,primary:'skip'})
+  r.store.beginHomeDiscovery(READ,candidates,scope)
+  if(kind==='paused')r.cfg.autonomousPlannerEnabled=false
+  if(kind==='quota')r.cfg.autonomousPlannerDailyLimit=0
+  const result=await r.planner.tick({force:true,...(kind==='todo'?{todosOnly:true}:{})})
+  if(kind==='todo')assert.ok(!r.prompts[0]?.includes('"action":"resume_episode"')&&!r.prompts[0]?.includes('"action":"search_public_topic"'))
+  else assert.equal(result.skipped,kind==='paused'?'life-paused':'quota')
+  assert.deepEqual(r.calls,[]);assert.equal(r.modelCalls,0)
+ }
+}))
+
+ test('ordinary home decision prompt offers minimal action-only JSON and no irrelevant outbound schema',()=>temp(async dir=>{
+ const r=rig(dir,{native:true,primaryChoice:()=>({action:'browse_home'}),choices:['stop']});const result=await r.planner.tick();
+ assert.equal(result.result,'verified-home-candidates');assert.deepEqual(r.calls,['home']);
+ const p=r.prompts[0];assert.match(p,/浏览首页只需 \{"action":"browse_home"\}/);assert.doesNotMatch(p,/点赞或评论动态必须填 reason|选择主人探索回聊目标时须填 text|execute_read 读取 watch_video 时可选 viewDepth/);
+}))

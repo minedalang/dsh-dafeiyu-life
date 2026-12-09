@@ -307,3 +307,18 @@ test('ambiguous continuation is corrected with the same valid menu and only one 
  assert.equal(result.continuation.executed,2)
  assert.ok(x.calls<=5)
 }))
+
+
+test('continuation instructions describe offered actions without unavailable output examples',()=>{
+ const stop={id:'choice-1',action:'stop'}
+ const plain=continuationPrompt([stop]);
+ assert.doesNotMatch(plain,/"action":"(?:focus_video|write_bundle)"/)
+ assert.doesNotMatch(plain,/必须额外返回 nonVisualReasonCode/)
+ assert.match(plain,/stopReasonCode/)
+ const focus=continuationPrompt([stop,{id:'choice-2',action:'focus_video',bvid:BV}]);
+ assert.match(focus,/"action":"focus_video"/)
+ assert.doesNotMatch(focus,/"action":"write_bundle"/)
+ const bundle=continuationPrompt([stop,{id:'choice-3',action:'write_bundle',bvid:BV}]);
+ assert.match(bundle,/"action":"write_bundle"/)
+ assert.doesNotMatch(bundle,/"action":"focus_video"/)
+});
