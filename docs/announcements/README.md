@@ -107,3 +107,10 @@ node scripts/validate-announcements.mjs ..\dsh-announcements\emergency.json
 ## dev.14 自适应限流与顺序读取（替代并行读取）
 
 维护者实测 AtomGit 匿名 Raw 返回 429（p_repoRobot 共享服务账号），GitHub Push 同步触发成功、匿名验证尚未通过。本批只改客户端读源，不改两分支同步工作流。GitHub 健康时优先原官方 Raw（已经使用 API 校正时保持 API 粘性），成功即停止，不常态请求 AtomGit。一般网络/HTTP 失败按官方备用、AtomGit、CDN 降级；GitHub 首路明确限流时，在可接受临时镜像的条件下优先尝试 AtomGit，再考虑另一官方路。429、带限流头的 403、成功响应剩余额度为零触发按渠道冷却；无服务端期限至少 10/20/40/60 分钟退避，有 Retry-After（秒或日期）及 x-ratelimit-reset 时不早于其期限，手动刷新也不绕过。GitHub 限流/剩余额度≤5 或≤10% 时进入压力观察窗口，压力结束或冷却结束后再观察一小时（按最后信号计算）；两路可用时随机首路，官方复核不得连续被镜像推迟；AtomGit 独立限流不改变健康 GitHub 优先。镜像只能提供尚无官方快照时未到期的临时记录；已获官方快照（包括空撤回）不能被镜像覆盖。镜像与官方快照完整一致时可延后一次官方核验，但仍显示旧缓存及原核验时间；不一致仍须官方核验，若官方两路冷却则保留原快照。限流、冷却跳过及尝试顺序仅向本地管理者展示，不泄露响应原文。保留原 10 分钟缓存、每源 6 秒/64 KiB、页面可见性及单飞。顺序最坏四次 24 秒，无额外后台任务。冷却及撤回保护仅限当前进程，不宣称跨重启防回退、全球共享限额或真实国内 Raw 可用性已解决。
+
+
+## dev.14 定时同步实际调度观察（2026-12-09）
+
+维护者截图显示同步 workflow 与独立 Schedule Test 都有成功 Scheduled 记录，均在 03:43 左右触发，下一次分别为 12:24、12:20；已执行的 job 仅约17秒、8秒。维护者报告实际 cron 为 `3,13,23,33,43,53 * * * *`，表达式有效，每小时这六个分钟计划运行（UTC），但不是保证六次实际派发。GitHub 官方 [schedule 文档](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) 明确允许高负载时延迟，负载足够高时可能丢弃部分排队任务。两个独立工作流同时出现数小时空档，不能由 AtomGit 同步脚本的17秒运行时间解释；尚无 GitHub 内部派发证据，不能确定每个缺失任务的具体原因。
+
+本轮不覆盖维护者线上已调整的 cron 或两分支配置，不新增自动触发器或凭据。正常公告变更优先确认已部署的公告分支 push 事件链实际成功；紧急发布、撤回应在 GitHub Actions 手动 Run workflow，并核对匿名镜像实际字节。已认证的维护者也可在本机执行 `gh workflow run sync-announcements-atomgit.yml --repo minedalang/dsh-dafeiyu-life --ref main`；不要将凭据交给插件。仅当有明确的严格周期需求时再评估独立外部调度器调用 workflow_dispatch（仍依赖 GitHub runner，不保证准点），需另行确认权限、预算、监控和运行环境。原 scheduled workflow 作为尽力补偿，不作为及时撤回的唯一依据。未部署任何远端变更。

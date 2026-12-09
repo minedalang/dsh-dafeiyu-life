@@ -336,7 +336,7 @@ test('runtime log page shows only the latest 80 events inside a bounded internal
  assert.match(html,/id="report-export-private" type="button">完整私人诊断/);assert.doesNotMatch(html,/导出运行日志摘要|导出完整诊断 ZIP/)
  const js=readFileSync(join(root,'lib','management-console.js'),'utf8')
  assert.match(js,/runtime-logs-export/);assert.match(js,/dafeiyu-simple-logs\.zip/)
- assert.match(js,/排除私信和私人记忆文件/);assert.match(js,/包含私信正文、私人记忆、关系、业务记录和实时调度诊断/)
+ assert.match(js,/排除私信和私人记忆账本文件/);assert.match(js,/包含私信正文、私人记忆、关系、业务记录、实时调度诊断及开发版模型原始输入输出/)
  assert.match(js,/EXPORT_PRIVATE_MEMORY_DIAGNOSTICS/);assert.match(exporter,/BILI_EXPORT_MANAGEMENT_PRIVATE/)
 })
 
@@ -517,4 +517,24 @@ test('Go shared storage saves the original bounded ZIP, verifies bytes and never
  const missing=join(root,'missing');assert.throws(()=>saveGoRuntimeReport(archive,{directory:missing}),/访问手机文件/);assert.equal(existsSync(missing),false)
  const regular=join(root,'file');writeFileSync(regular,'keep');assert.throws(()=>saveGoRuntimeReport(archive,{directory:regular}),/未确认文件保存/);assert.equal(readFileSync(regular,'utf8'),'keep')
  assert.throws(()=>saveGoRuntimeReport({bytes:Buffer.alloc(1)},{directory:dir}),/尚未取得有效日志 ZIP/)
+})
+
+test('Go primary export buttons request verified local saves instead of browser download URLs',async()=>{
+ const js=readFileSync(join(root,'lib','management-console.js'),'utf8')
+ const start=js.indexOf('  const goReportLocal='),end=js.indexOf('  // 展示排序',start)
+ const elements=new Map(),requests=[],messages=[];let confirm=true,ok=true
+ const $=id=>{if(!elements.has(id))elements.set(id,{hidden:false,textContent:'',addEventListener(type,handler){this[type]=handler}});return elements.get(id)}
+ const fetch=async(url,init)=>{requests.push({url,body:JSON.parse(init.body),headers:init.headers});return {ok,status:ok?200:503,json:async()=>ok?{ok:true,filename:'test.zip',bytes:123}:{ok:false,error:'访问手机文件'}}}
+ const run=fn=>fn(),message=(...a)=>messages.push(a)
+ new Function('$','document','mobileViewOnly','mobileLocal','confirmAction','fetch','run','message','API','showReportDownload',js.slice(start,end))($,{documentElement:{dataset:{goLocalManagement:'1'}}},false,()=>true,async()=>confirm,fetch,run,message,'/api/bili-duty',()=>assert.fail('Go should not request client download'))
+ assert.equal($('report-export-private').hidden,true)
+ await $('report-export').click();await $('report-export-full').click()
+ assert.deepEqual(requests.map(x=>[x.url,x.body]),[
+  ['/api/bili-duty/runtime-logs-export?delivery=phone',{confirmation:'EXPORT_TO_PHONE'}],
+  ['/api/bili-duty/runtime-diagnostics-export?delivery=phone',{confirmation:'EXPORT_BUSINESS_LOGS',phoneConfirmation:'EXPORT_TO_PHONE'}]])
+ assert.ok(requests.every(x=>x.headers['x-dafeiyu-management-intent']==='1'))
+ assert.match($('report-phone-feedback').textContent,/已写入并核验 Download\/test.zip/)
+ confirm=false;await $('report-export').click();assert.equal(requests.length,2)
+ confirm=true;ok=false;await assert.rejects(()=>$('report-export').click(),/访问手机文件/)
+ assert.doesNotMatch($('report-phone-feedback').textContent,/已写入并核验/);assert.equal(messages.length,2)
 })
