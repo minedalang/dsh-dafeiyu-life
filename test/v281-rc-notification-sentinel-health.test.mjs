@@ -59,7 +59,7 @@ test('WebSocket health separates current receiver and last scheduler mode, with 
 test('WebSocket health does not confuse handshake, frame, listener, refusal, or historical evidence with production connection',()=>{
   const c=(phase,diagnostics,extra={})=>systemHealthSnapshot({browserReceive:{phase,diagnostics,...extra}}).channels.find(x=>x.id==='websocket-receive')
   assert.equal(c('receive-starting',{connection:'handshake-confirmed'},{busy:true}).statusLabel,'握手成功，等待收帧')
-  const connected=c('receive-starting',{connection:'receiving',identity:'verified',observerAttached:true,dmBaseline:false,socialBaseline:false},{busy:true});assert.equal(connected.statusLabel,'已连接');assert.equal(connected.connected,true);assert.equal(connected.productionReady,false);assert.match(connected.detail,/生产推送待就绪，保留 HTTP 补偿/);assert.match(connected.detail,/私信待核验，互动待核验/)
+  const connected=c('receive-starting',{connection:'receiving',identity:'verified',observerAttached:true,dmBaseline:false,socialBaseline:false},{busy:true});assert.equal(connected.statusLabel,'已连接 · 待交接');assert.equal(connected.state,'running');assert.equal(connected.connected,true);assert.equal(connected.productionReady,false);assert.match(connected.detail,/生产推送待就绪，保留 HTTP 补偿/);assert.match(connected.detail,/私信待核验，互动待核验/)
   assert.equal(c('receiving',{connection:'receiving',identity:'verified',productionConnected:true}).state,'ok');assert.match(c('receiving',{connection:'receiving',identity:'verified',productionConnected:true}).detail,/官方事件监听未确认/)
   const blocked=c('refused',{phase:'blocked',lastFrameAt:100,connection:'receiving',identity:'verified',productionConnected:true,observerAttached:true})
   assert.equal(blocked.state,'backoff');assert.match(blocked.detail,/不通过 HTTP 绕过/)
@@ -71,7 +71,7 @@ test('WebSocket health does not confuse handshake, frame, listener, refusal, or 
 
 test('top health reflects the observed socket without claiming a scheduler adapter was consumed',()=>{
   const c=systemHealthSnapshot({browserReceive:{phase:'receive-starting',diagnostics:{identity:'verified',connection:'receiving',phase:'http',observerAttached:true,productionConnected:false,dmBaseline:false,socialBaseline:false,receivedFrames:6}},scheduler:{running:true,notificationTransport:{dm:'http',social:'http',adapterConfigured:false,observedAt:0}}}).channels.find(x=>x.id==='websocket-receive');
-  assert.equal(c.statusLabel,'已连接');assert.equal(c.productionReady,false);assert.equal(c.receivedFrames,6);assert.match(c.detail,/调度器尚未观察到生产适配器/);
+  assert.equal(c.statusLabel,'已连接 · 待交接');assert.equal(c.state,'running');assert.equal(c.productionReady,false);assert.equal(c.receivedFrames,6);assert.match(c.detail,/调度器尚未观察到生产适配器/);
 });
 
 test('production health chip helper keeps selected detail open until explicit dismissal',()=>{
@@ -108,4 +108,14 @@ test('health projects independent assisted social proof without claiming browser
  const d={identity:'verified',connection:'receiving',phase:'push',observerAttached:true,productionConnected:true,dmBaseline:true,socialBaseline:false,socialBaselineSource:'http-assisted'}
  const c=systemHealthSnapshot({browserReceive:{phase:'receiving',diagnostics:d}}).channels.find(x=>x.id==='websocket-receive');assert.match(c.detail,/互动就绪（本次连接 HTTP 核验 \+ 官方通知提示）/);assert.equal(c.productionReady,true)
  const w=systemHealthSnapshot({browserReceive:{phase:'receive-starting',diagnostics:{...d,phase:'http',productionConnected:false,socialBaselineSource:null,socialBaselineWait:'waiting-http-baseline'}}}).channels.find(x=>x.id==='websocket-receive');assert.match(w.detail,/互动待现有 HTTP 计数核验/);assert.equal(w.productionReady,false)
+})
+
+test('paused replies, current push and historical notification failures are separate health facts',()=>{
+ const now=1800000000000,row={enabled:true,lastResult:'error',lastFinishedAt:now-5000},scheduler={running:true,repliesPaused:true,notificationTransport:{dm:'http',social:'push',observedAt:now},checks:{dm:{enabled:true,lastResult:'completed',lastFinishedAt:now},replies:row,mentions:row}}
+ const h=systemHealthSnapshot({now,scheduler}),c=id=>h.channels.find(x=>x.id===id)
+ assert.equal(c('replies').label,'评论通知接收');assert.equal(c('mentions').label,'@ 通知接收');assert.equal(c('replies').state,'ok');assert.equal(c('mentions').statusLabel,'实时接收');assert.equal(c('interaction-replies').statusLabel,'已暂停');assert.match(c('replies').detail,/不代表回复送达/)
+ const actual=systemHealthSnapshot({now,scheduler:{...scheduler,notificationTransport:{dm:'http',social:'http'}}});assert.equal(actual.channels.find(x=>x.id==='replies').statusLabel,'上次计数失败')
+ const off=systemHealthSnapshot({now,masterEnabled:false,scheduler:{...scheduler,running:false},vision:{configured:true,ok:false,at:now},planner:{running:false,modelRetryAt:now+10000},lifeExpected:true});assert.ok(off.channels.every(x=>x.state==='disabled'));assert.equal(off.issues.length,0)
+ const waiting=systemHealthSnapshot({now,scheduler:{...scheduler,notificationTransport:{dm:'blocked',social:'blocked',recoveryPending:true}},browserReceive:{profileSaved:true,autoReceivePending:true,diagnostics:{phase:'http',connection:'not-observed'}}});assert.equal(waiting.channels.find(x=>x.id==='dm').statusLabel,'等待实时恢复');assert.ok(waiting.issues.some(x=>x.id==='receive'))
+ const stopped=systemHealthSnapshot({now,browserReceive:{profileSaved:true,phase:'saved-unverified',diagnostics:{phase:'http',connection:'not-observed'}}});assert.ok(!stopped.issues.some(x=>x.id==='receive'))
 })

@@ -735,7 +735,7 @@ test('official emitter generic unread instruction qualifies HTTP assistance but 
   await receiver.enableOfficialObserver();commit(receiver);receiver.event('Runtime.executionContextCreated',{context:{id:7,origin:context.location.origin,auxData:{isDefault:true,frameId:'main'}}});request(receiver,'nav',nav);await flush();await flush()
   receiver.event('Network.webSocketCreated',{requestId:'ws',url:'wss://broadcast.chat.bilibili.com/sub'});receiver.event('Network.webSocketHandshakeResponseReceived',{requestId:'ws',response:{status:101}});receiver.event('Network.webSocketFrameReceived',{requestId:'ws',response:{opcode:2}})
   request(receiver,'social',social);await flush();await flush()
-  assert.equal(bridge.source(scope).dm.mode,'http');assert.equal(bridge.source(scope).confirmDmHttpBaseline,undefined)
+  assert.equal(bridge.source(scope).dm.mode,'http');assert.equal(typeof bridge.source(scope).confirmDmHttpBaseline,'function');assert.equal(bridge.source(scope).hints,null)
   emitter.emit('data',{payload:{commandMsgs:[{updateTotalUnreadCommand:{}}]}})
   assert.equal(receiver.status().officialDmRevision,0);assert.equal(receiver.status().officialUnreadRevision,1)
   const proof=bridge.source(scope);assert.equal(proof.hints,null);assert.deepEqual(proof.refresh,{dm:1,social:1});assert.equal(typeof proof.confirmDmHttpBaseline,'function')

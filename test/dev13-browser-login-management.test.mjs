@@ -448,3 +448,20 @@ test('platform refusal is account-owned across credential generations, isolated 
 test('single confirmed recovery without sufficient receive evidence times out and cannot auto retry',async t=>{
  t.mock.timers.enable({apis:['setTimeout']});const f=persistentReceive(t),legacy=historicalRefusal();writeFileSync(f.file,JSON.stringify(legacy));const m=f.make({automaticLoginReceive:true});m.recover({confirmed:true,recoveryId:m.status().recoveryId});await tick();const j=f.run[0];j.emit({kind:'managed-receive-started'});j.onReceiveState({...freshRecoveryProof(),officialObserverAttached:false});t.mock.timers.tick(30001);await tick();assert.equal(j.signal.aborted,true);assert.equal(m.status().recoveryFailed,true);assert.equal(m.status().reason,'receive-recovery-unverified');assert.deepEqual(f.saved(),legacy);m.maintain();await tick();assert.equal(f.run.length,1);assert.equal(m.transportStatus(receiveScope).dm,'blocked')
 })
+
+test('temporary shared budget pause reserves WebSocket recovery before routine HTTP; explicit stop is not recovery',async t=>{
+ const f=persistentReceive(t);let blocked=false;const m=f.make({automaticLoginReceive:true,readBudget:{acquire(){},status:()=>({blocked,retryAt:blocked?1800000000000:0})}})
+ m.maintain();await tick();const a=f.run[0];a.onReceiveState(freshRecoveryProof());assert.equal(m.transportStatus(receiveScope).dm,'push')
+ blocked=true;f.allow(false);m.reconcile();await tick();assert.equal(a.signal.aborted,true);assert.equal(m.transportStatus(receiveScope).recoveryPending,true);assert.equal(m.schedulerSource()(receiveScope).dm.mode,'blocked')
+ blocked=false;f.allow(true);assert.equal(m.transportStatus(receiveScope).dm,'blocked');m.maintain();await tick();assert.equal(f.run.length,2);const b=f.run[1];assert.equal(m.transportStatus(receiveScope).recoveryPending,true)
+ b.onReceiveState({...freshRecoveryProof(),lastReceivedAt:null,receivedFrames:0});assert.equal(m.transportStatus(receiveScope).dm,'blocked')
+ b.onReceiveState(freshRecoveryProof());assert.equal(m.transportStatus(receiveScope).dm,'push');assert.equal(m.transportStatus(receiveScope).recoveryPending,undefined);m.maintain();await tick();assert.equal(f.run.length,2)
+ await m.stop();assert.equal(m.transportStatus(receiveScope).recoveryPending,undefined);m.maintain();await tick();assert.equal(f.run.length,2)
+})
+
+test('saved profile during temporary startup cooldown owns recovery until account cutover',async t=>{
+ const f=persistentReceive(t);let blocked=true;f.allow(false);const m=f.make({automaticLoginReceive:true,readBudget:{acquire(){},status:()=>({blocked})}})
+ assert.equal(m.transportStatus(receiveScope).recoveryPending,true);assert.equal(m.status().recoveryPending,true);m.maintain();await tick();assert.equal(f.run.length,0)
+ blocked=false;f.allow(true);m.maintain();await tick();assert.equal(f.run.length,1);const old=m.schedulerSource();assert.equal(old(receiveScope).dm.mode,'blocked')
+ f.setAccount({activeUid:'456',generation:2});m.reconcile();await tick();assert.equal(old(receiveScope),null);assert.equal(m.transportStatus({...receiveScope,generation:2}).dm,'http');assert.equal(m.status().recoveryPending,false)
+})

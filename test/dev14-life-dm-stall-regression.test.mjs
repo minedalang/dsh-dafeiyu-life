@@ -39,7 +39,7 @@ test('duplicate first four opportunities cannot hide the fifth eligible one',()=
   const rows=[...Array.from({length:4},(_,i)=>({id:'held-'+i,source:'discussion-read',bvid:BV,eligible:true})),{id:'new-fifth',source:'discussion-read',bvid:BV2,eligible:true}]
   const planner=make(dir,{getLifeOpportunities:()=>rows,getActiveLifeIntentionReservations:()=>[intent],invokeModel:async p=>{prompt=p;return '{"action":"skip"}'}})
   assert.equal((await planner.tick({force:true})).action,'skip')
-  assert.match(prompt,/"action":"inspect_opportunity","ids":\["new-fifth"\]/)
+  assert.deepEqual(JSON.parse(prompt.split('\n').find(line=>line.startsWith('\u005b{"action":"skip"'))).find(x=>x.action==='inspect_opportunity').choices,[{id:'new-fifth'}])
   assert.doesNotMatch(prompt,/held-0/)
 }))
 
@@ -93,7 +93,7 @@ test('held cues do not occupy the four model slots; original sixth-row lookup st
   const fresh={id:'fresh-cue',source:'interest-milestone',topic:'fresh topic'}
   const planner=make(dir,{getLifeIntentionCues:opts=>{limit=opts.limit;return [...held,fresh]},getAcceptedActionReservations:()=>held.map(x=>({id:'todo-'+x.id,type:'search_videos',status:'open',topic:x.topic})),invokeModel:async p=>{prompt=p;return '{"action":"skip"}'}})
   assert.equal((await planner.tick({force:true})).action,'skip');assert.equal(limit,6)
-  assert.match(prompt,/"action":"begin_exploration","ids":\["fresh-cue"\]/);assert.doesNotMatch(prompt,/"id":"held-0"/)
+  assert.deepEqual(JSON.parse(prompt.split('\n').find(line=>line.startsWith('\u005b{"action":"skip"'))).find(x=>x.action==='begin_exploration').choices,[{id:'fresh-cue'}]);assert.doesNotMatch(prompt,/"id":"held-0"/)
 }))
 
 test('public search sees existing public topics but never private share goals; held topic diagnosed without a read',()=>sandbox(async dir=>{

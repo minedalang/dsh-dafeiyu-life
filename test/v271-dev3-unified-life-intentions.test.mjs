@@ -203,7 +203,7 @@ test('real singleton ids output is an explicit read-only exploration choice, not
  const r=await a.p.tick({force:true,opportunitiesOnly:true})
  assert.deepEqual([r.action,r.result],['begin_exploration','verified-search-results'])
  assert.equal(a.modelCalls,1);assert.equal(a.searchCalls,1);assert.equal(a.readCalls,0)
- assert.match(a.prompt,/ids 是候选列表/)
+ assert.match(a.prompt,/不返回 choices 或 ids/);const menu=JSON.parse(a.prompt.split('\n').find(line=>line.startsWith('[{"action":"skip"')));assert.deepEqual(menu.find(x=>x.action==='begin_exploration').choices,[{id}]);assert.equal(menu.find(x=>x.action==='begin_exploration').ids,undefined)
 }))
 
 test('ambiguous, conflicting or unoffered ids cannot become a platform read even with a valid scalar id',async()=>{
