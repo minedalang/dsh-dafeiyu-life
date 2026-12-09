@@ -242,7 +242,7 @@ import { parseMentionTargets, decideMentions } from './lib/mentions.mjs'
 import { DEFAULT_CHARACTER_LORE, normalizeCharacterLore, normalizeMentionProfiles, buildMentionProfilePrompt, buildSenderRelationshipContext } from './lib/character-social.mjs'
 import { normalizeFriendDirectory, directoryToLegacy } from './lib/friend-directory.mjs'
 import { shouldRunWindow, parsePeakWindows, readPeakWindows, activePeakWindow, DEFAULT_PEAK_INTERVAL_MINUTES } from './lib/peak-schedule.mjs'
-import { effectiveModelSelection, withDefaultModelEffort } from './lib/model-routing.mjs'
+import { checkModelEffort, effectiveModelSelection, withDefaultModelEffort } from './lib/model-routing.mjs'
 import { createHeadlessModelSync } from './lib/headless-model-sync.mjs'
 import { resolveVisionModelRoute } from './lib/vision-model-route.mjs'
 import { createFirstStart } from './lib/first-start.mjs'
@@ -1115,7 +1115,7 @@ function reportMeta() {
     if ('mainSessionMemoryDailyQuota' in p) p.mainSessionMemoryDailyQuota = Math.max(1,Math.min(100,Math.floor(Number(p.mainSessionMemoryDailyQuota)||30)))
     if ('mainSessionMemoryFactsMax' in p) { const n=Number(p.mainSessionMemoryFactsMax); p.mainSessionMemoryFactsMax=Number.isFinite(n)?Math.max(0,Math.min(6,Math.floor(n))):2 }
     if ('reportLevel' in p) p.reportLevel = ['full', 'brief', 'off'].includes(String(p.reportLevel)) ? String(p.reportLevel) : 'full'
-    if ('pluginDefaultModelReasoningEffort' in p) p.pluginDefaultModelReasoningEffort=String(p.pluginDefaultModelReasoningEffort||'medium').trim().slice(0,160).replace(/[\r\n\0]/g,'')||'medium'
+    if ('pluginDefaultModelReasoningEffort' in p) p.pluginDefaultModelReasoningEffort=String(p.pluginDefaultModelReasoningEffort??'medium').trim().slice(0,160).replace(/[\r\n\0]/g,'')
     for (const k of ['pluginDefaultModelProvider','pluginDefaultModelId','dailyDynamicModelProvider','dailyDynamicModelId','dailyDynamicReasoningEffort','videoModelProvider','videoModelId','videoReasoningEffort','behaviorDecisionModelProvider','behaviorDecisionModelId','behaviorDecisionReasoningEffort','interactionModelProvider','interactionModelId','interactionReasoningEffort','interactionContextMode','memeRulesModelProvider','memeRulesModelId','memeRulesReasoningEffort']) if(k in p) p[k]=String(p[k]||'').trim().slice(0,160).replace(/[\r\n\0]/g,'')
     if ('personaPrompt' in p) p.personaPrompt = String(p.personaPrompt || '').slice(0, 18000)
     if ('characterLore' in p) p.characterLore = normalizeCharacterLore(p.characterLore)
@@ -12951,6 +12951,33 @@ logger:{warn:m=>log('社交意图：'+m)}
           log('设置：' + k + ' 收到空值，但当前不是空的 ⇒ 已忽略（要清空请用「清空」按钮）')
         }
       }
+      // Validate the submitted model settings before writing either config layer.
+      const modelGroups = [
+        ['pluginDefault', 'pluginDefaultModel', 'default'], ['video', 'video', 'main'],
+        ['vision', 'vision', 'vision'], ['behaviorDecision', 'behaviorDecision', 'behaviorDecision'],
+        ['interaction', 'interaction', 'interaction'], ['mainSessionMemory', 'mainSessionMemory', 'memory'],
+        ['mainSessionReflection', 'mainSessionReflection', 'reflection'], ['ownerDmAgent', 'ownerDmAgent', 'ownerDmAgent'],
+        ['dailyDynamic', 'dailyDynamic', 'dailyDynamic'], ['memeRules', 'memeRules', 'memeRules'],
+      ]
+      const nextConfig = {...cfg, ...patch}
+      const effortChecks = new Map()
+      for (const [prefix, effortPrefix, task] of modelGroups) {
+        const effortKey = effortPrefix + 'ReasoningEffort'
+        if (![prefix+'ModelProvider', prefix+'ModelId', effortKey].some(key => Object.hasOwn(patch,key))) continue
+        const effort = String(nextConfig[effortKey] || '').trim()
+        if (!effort || (task === 'vision' && nextConfig.visionMode !== 'independent_dsh')) continue
+        const route = task === 'default'
+          ? {provider:nextConfig.pluginDefaultModelProvider, model:nextConfig.pluginDefaultModelId}
+          : headlessSelection(task,nextConfig)
+        if (!route.provider || !route.model) continue
+        const headless = ['main','vision'].includes(task) ? headlessSync.describeRoute(route) : undefined
+        const key = JSON.stringify([route.provider,route.model,effort,headless?.kind === 'custom'])
+        effortChecks.set(key,{...route,effort,headless})
+      }
+      try {
+        await Promise.all(Array.from(effortChecks.values(), selection =>
+          checkModelEffort({...selection,llm:activeLlm()})))
+      } catch (error) { return sendJson(res,400,{ok:false,error:error.message}) }
       // Configuration UX: do not replace a working video route with an unverified one.
       // Existing invalid routes remain editable/recoverable; unrelated saves are not blocked.
       if(sessionIntegration.getCapabilities()?.platform===true && ['videoModelProvider','videoModelId','pluginDefaultModelProvider','pluginDefaultModelId'].some(k=>Object.hasOwn(patch,k))){

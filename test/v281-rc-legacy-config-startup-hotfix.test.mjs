@@ -9,7 +9,7 @@ import {apply} from '../index.js'
 
 import {mkdirSync} from 'node:fs'
 
-function fixture({saved={},hostSettings=null}={}){
+function fixture({saved={},hostSettings=null,llm=null}={}){
   const root=mkdtempSync(join(tmpdir(),'bili281-legacy-config-'))
   const home=join(root,'bili-duty');mkdirSync(home,{recursive:true})
   const file=join(home,'config.json')
@@ -17,6 +17,7 @@ function fixture({saved={},hostSettings=null}={}){
   let route
   const disposers=[]
   const ctx={
+    llm,
     get:k=>k==='dshHomePath'?(...parts)=>join(root,...parts):undefined,
     logger:{info(){},warn(){},error(){}},tools:{register(){}},
     connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(spec){route=spec;return {dispose(){}}}},
@@ -95,4 +96,27 @@ test('旧 DSH 宿主设置 2/2 也能在加载时安全归一化',async()=>{
   assert.equal(body.config.dmWatchMinutes,5)
   assert.equal(body.config.dmQuietMaxMinutes,5)
  }finally{await fx.close()}
+})
+
+test('模型配置保存先核对精确路由的能力，不兼容的整组配置不会写入', async t => {
+  const llm = {async resolveModelInfo(provider, id) {
+    assert.equal(provider, 'fixture')
+    return {provider, id, reasoning:{efforts:[{id:'low'}, {id:'high'}]}}
+  }}
+  const fx = fixture({llm, saved:{pluginDefaultModelProvider:'fixture', pluginDefaultModelId:'example', pluginDefaultModelReasoningEffort:'high'}})
+  t.after(fx.close)
+  const route = '/api/bili-duty/config'
+  const before = readFileSync(fx.file, 'utf8')
+  const failed = await fx.request('POST', route, {pluginDefaultModelReasoningEffort:'medium', reportLevel:'brief'})
+  assert.equal(failed.status, 400)
+  assert.match(failed.body.error, /low、high/)
+  assert.equal(readFileSync(fx.file, 'utf8'), before)
+  const task = await fx.request('POST', route, {interactionReasoningEffort:'medium'})
+  assert.equal(task.status, 400)
+  for (const effort of ['low', '']) {
+    const saved = await fx.request('POST', route, {pluginDefaultModelReasoningEffort:effort, clear:['pluginDefaultModelReasoningEffort']})
+    assert.equal(saved.status, 200, saved.body.error)
+    assert.equal(saved.body.localVerified, true)
+    assert.equal((await fx.request('GET', route)).body.config.pluginDefaultModelReasoningEffort, effort)
+  }
 })
