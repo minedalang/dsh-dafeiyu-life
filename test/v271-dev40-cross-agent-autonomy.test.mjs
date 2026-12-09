@@ -269,3 +269,17 @@ test('dev116: an emotion projection revoking the original turn cannot release a 
  let live=true;const b=createInteractionBatcher({delayMs:1,getPersona:()=>'',getContextMode:()=> 'compact',logger:{warn(){}},captureReadScope:()=>()=>live,invoke:async()=>answer({reply:'自然回应',mood:'warm',intensity:1}),onEmotion:()=>{live=false;return {ok:true,at:T}}})
  try{await assert.rejects(b.generate({kind:'dm',uid:'123',role:'friend',text:'你好'}),/life-read-scope-changed/)}finally{b.stop()}
 })
+
+test('dev14 owner diary resolves only a verified same-account video alias, not a nearby video',async ctx=>{
+ let scope=A;const episodes=createUniversalLifeEpisodes({stateDir:dirFor(ctx),getAccountTag:()=>scope,now:()=>T});
+ const attr=createLifeActionAttribution({episodes,getAccountTag:()=>scope});
+ const result=attr.verified({accountTag:A,owner:'life',kind:'video',channel:'video-agent',sourceRef:'life-video:home',receiptId:'bili:like:1',action:'video_like',publicBvid:BV1});
+ assert.equal(result.ok,true);
+ const opts={includeClosed:true};assert.equal(episodes.list(opts)[0].history[0].publicBvid,undefined);
+ assert.equal(episodes.list({...opts,publicBvids:[BV2]})[0].history[0].publicBvid,undefined);
+ const diary=episodes.list({...opts,publicBvids:[BV2,BV1]});assert.equal(diary[0].history[0].publicBvid,BV1);
+ const {buildLifeTimeline}=await import('../lib/life-timeline.mjs');
+ const rows=buildLifeTimeline({now:T+1000,days:2,episodes:diary});
+ const like=rows.find(x=>x.type==='life-action');assert.equal(like?.url,'https://www.bilibili.com/video/'+BV1);
+ scope=B;assert.deepEqual(episodes.list({...opts,publicBvids:[BV1]}),[]);
+});

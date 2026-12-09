@@ -62,7 +62,7 @@ test('live exporter requests only the fixed read-only loopback endpoint and limi
      secret:'SHOULD_NOT_EXPORT',config:{cookie:'SHOULD_NOT_EXPORT'},
      planner:{running:false,busy:true,masterEnabled:true,enabled:true,expected:true,mode:'active',nextDecisionAt:1800000060000,
        schedulerPulse:{checks:42,lastCheckAt:1800000000000,lastModelTurnAt:1799999900000,stale:true,lastSkipReason:'outside-hours',secret:'SHOULD_NOT_EXPORT'}},
-     interaction:{repliesEnabled:false,notificationReceive:{phase:'push',identity:'verified',connection:'receiving',productionConnected:true,observerAttached:true,receivedFrames:12,lastFrameAt:1800000000000,officialHints:1,lastOfficialHintAt:1799999999000,lastDmCounterIncreaseAt:1799999999000,secret:'SHOULD_NOT_EXPORT'},notificationTransport:{dm:'push',social:'http',observedAt:1800000000000,adapterConfigured:true,secret:'SHOULD_NOT_EXPORT'},checks:{dm:{polling:false,lastStartedAt:1800000000000,lastResult:'ok',uid:'SHOULD_NOT_EXPORT'},dmOwner:{enabled:true,polling:false,intervalSeconds:30,nextAt:1800000030000,uid:'SHOULD_NOT_EXPORT'}}}}))
+     interaction:{repliesEnabled:false,notificationReceive:{phase:'push',identity:'verified',connection:'receiving',productionConnected:true,observerAttached:true,receivedFrames:12,lastFrameAt:1800000000000,officialHints:1,lastOfficialHintAt:1799999999000,lastDmCounterIncreaseAt:1799999999000,dmBaseline:false,dmBaselineSource:'http-verified-connection',dmBaselineWait:null,socialBaseline:false,socialBaselineSource:null,socialBaselineWait:'waiting-http-baseline',readProtection:{blocked:false,retryAt:0,dmIntervalMinutes:5,private:'SHOULD_NOT_EXPORT'},restrictionKind:'SHOULD_NOT_EXPORT',secret:'SHOULD_NOT_EXPORT'},notificationTransport:{dm:'push',social:'http',observedAt:1800000000000,adapterConfigured:true,recoveryPending:true,secret:'SHOULD_NOT_EXPORT'},checks:{dm:{polling:false,lastStartedAt:1800000000000,lastResult:'ok',uid:'SHOULD_NOT_EXPORT'},dmOwner:{enabled:true,polling:false,intervalSeconds:30,nextAt:1800000030000,uid:'SHOULD_NOT_EXPORT'}}}}))
  })
  server.listen(0,'127.0.0.1');await once(server,'listening')
  t.after(()=>server.close())
@@ -81,7 +81,12 @@ test('live exporter requests only the fixed read-only loopback endpoint and limi
  assert.equal(live.scheduler.running,false)
  assert.equal(live.scheduler.schedulerPulse.checks,42)
  assert.equal(live.notificationReceive.receivedFrames,12);assert.equal(live.notificationReceive.productionConnected,true);assert.equal(live.notificationReceive.lastDmCounterIncreaseAt,undefined)
- assert.deepEqual(live.notificationTransport,{dm:'push',social:'http',adapterConfigured:true,observedAt:1800000000000});assert.equal(live.interactionRepliesEnabled,false)
+ assert.equal(live.notificationReceive.dmBaselineSource,'http-verified-connection')
+ assert.equal(live.notificationReceive.dmBaseline,false);assert.equal(live.notificationReceive.dmBaselineWait,null)
+ assert.equal(live.notificationReceive.socialBaselineSource,null);assert.equal(live.notificationReceive.socialBaselineWait,'waiting-http-baseline')
+ assert.deepEqual(live.notificationReceive.readProtection,{blocked:false,retryAt:0,dmIntervalMinutes:5})
+ assert.equal(live.notificationReceive.restrictionKind,undefined)
+ assert.deepEqual(live.notificationTransport,{dm:'push',social:'http',adapterConfigured:true,recoveryPending:true,observedAt:1800000000000});assert.equal(live.interactionRepliesEnabled,false)
  assert.deepEqual(urls,['/api/bili-duty/life-agent/scheduler-snapshot'])
  assert.doesNotMatch(JSON.stringify(live),/SHOULD_NOT_EXPORT/)
 })
@@ -104,8 +109,21 @@ test('scheduler exporter rejects redirected localhost status and never follows t
  server.listen(0,'127.0.0.1');await once(server,'listening')
  t.after(()=>server.close())
  const result=await helper(t,`http://127.0.0.1:${server.address().port}/api/bili-duty/manage`)
- assert.equal(result.read('live-status-availability.json').captured,false)
+ assert.deepEqual(result.read('live-status-availability.json'),{requested:true,captured:false,reason:'HTTPError',httpStatus:302})
  assert.equal(count,1)
+})
+
+test('standalone exporter preserves the HTTP rejection status without leaking any response content or retrying',async t=>{
+ let status=401,calls=0
+ const server=createServer((req,res)=>{calls++;res.writeHead(status,{'Content-Type':'application/json','X-Private':'SECRET_HEADER'});res.end('{"error":"SECRET_BODY"}')})
+ server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>server.close())
+ const url=`http://127.0.0.1:${server.address().port}/api/bili-duty/manage`
+ for(const code of [401,403,404,503]){
+  status=code;const {out,read}=await helper(t,url)
+  assert.deepEqual(read('live-status-availability.json'),{requested:true,captured:false,reason:'HTTPError',httpStatus:code})
+  assert.equal(existsSync(join(out,'_diagnostics','live-status-snapshot.json')),false)
+ }
+ assert.equal(calls,4)
 })
 
 test('runtime scheduler endpoint reports the actual timer without ensureStarted side effect',async t=>{
@@ -142,6 +160,9 @@ test('runtime scheduler endpoint reports the actual timer without ensureStarted 
  assert.equal(typeof first.output.planner.schedulerPulse.stale,'boolean')
  assert.ok(!Object.hasOwn(first.output,'config'))
  assert.ok(!Object.hasOwn(first.output,'account'))
+ assert.equal((await requestRaw('life-agent/scheduler-snapshot',{method:'GET',peer:{principal:{kind:'guest'}}})).code,403)
+ assert.equal((await requestRaw('life-agent/scheduler-snapshot',{method:'GET',origin:'https://evil.example'})).code,403)
+ assert.equal(typeof first.output.interaction.notificationTransport.recoveryPending,'boolean')
  const logRoot=join(home,'bili-duty');writeFileSync(join(logRoot,'duty.log'),'API_RAW_DUTY_LOG\n')
  const simple=await requestRaw('runtime-logs-export')
  assert.equal(simple.code,200);assert.match(simple.headers['Content-Type']||simple.headers['content-type'],/application\/zip/)
