@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {callScopedDshVision} from '../lib/scoped-dsh-vision-read.mjs'
+import {callScopedDshVision} from './fixtures/retired-headless/scoped-dsh-vision-read.mjs'
 import {McpClient} from '../lib/mcp.mjs'
 
 const env={BILI_VISION_DSH_ARGV:JSON.stringify(['C:/trusted/DSH.exe','--profile','headless','--patch','C:/home/headless-vision-overlay.yml']),

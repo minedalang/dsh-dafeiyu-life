@@ -218,8 +218,8 @@ test('基础设置后仍阻止 HTTP 业务，最终引导回执后才解锁（�
 
 test('验证 Overlay 使用 Headless 安全策略允许的文件名；重新同步必须修复被清空的 YAML 父节点',()=>{
  const server=readFileSync(new URL('../index.js',import.meta.url),'utf8')
- const sync=readFileSync(new URL('../lib/headless-model-sync.mjs',import.meta.url),'utf8')
- const security=readFileSync(new URL('../lib/headless-security.mjs',import.meta.url),'utf8')
+ const sync=readFileSync(new URL('./fixtures/retired-headless/headless-model-sync.mjs',import.meta.url),'utf8')
+ const security=readFileSync(new URL('./fixtures/retired-headless/headless-security.mjs',import.meta.url),'utf8')
  assert.match(server,/writeSecureHeadlessOverlay\(join\(stateDir,'headless-model-test-overlay\.yml'\)/)
  assert.doesNotMatch(server,/headless-provider-verify-overlay\.yml/)
  assert.match(security,/'model-test': 'headless-model-test-overlay\.yml'/)
@@ -351,7 +351,8 @@ test('真实宿主路由：无 B站凭证的记忆基座可写入及回忆，平
   assert.equal((await call('GET','life-memory/status')).status,423)
   const credential=JSON.stringify({dedeuserid:'10001',sessdata:'fixture-only',bili_jct:'fixture-only'});writeFileSync(join(stateDir,'bili_credential.json'),credential)
   writeFileSync(join(stateDir,'first-start-v1.json'),JSON.stringify({version:1,completed:true,biliCredentialHash:createHash('sha256').update(credential).digest('hex')}))
-  const verified=(await call('GET','onboarding/status')).json();assert.equal(verified.requiredReady,true);assert.equal(verified.platformReady,false);assert.equal(verified.localMemoryReady,true)
+  const verified=(await call('GET','onboarding/status')).json();assert.equal(verified.requiredReady,false,'退役后旧 CLI 证明不能开启平台');assert.equal(verified.platformReady,false);assert.equal(verified.localMemoryReady,true)
+  assert.equal(verified.standaloneMemoryModelReady,false,'旧平台引导回执不能授权原生独立记忆模型')
   const scoped=await call('GET','main-session/memory/neural');assert.equal(scoped.status,200);assert.equal(scoped.json().sourceCounts.recallableEpisodes,0);assert.equal(scoped.json().sourceCounts.learnedInterest,0);assert.equal(scoped.json().sourceCounts.verifiedPeople,0)
   assert.equal((await call('GET','main-session/memory/garden',undefined,'https://outside.invalid')).status,403)
   assert.equal((await call('POST','login/start',{})).status,423);assert.equal((await call('GET','life-memory/status')).status,423)
@@ -367,6 +368,7 @@ test('真实宿主路由：无 B站凭证的记忆基座可写入及回忆，平
   const probe=await call('POST','model-test',{task:'memory'})
   assert.equal(probe.status,200);assert.equal(probe.json().ok,true,JSON.stringify(probe.json()));assert.equal(probe.json().routeKind,'host')
   assert.equal(requests.length,1);assert.deepEqual(requests.at(-1).tools,[])
+  assert.equal(JSON.parse(readFileSync(join(stateDir,'first-start-v1.json'),'utf8')).hostMemoryMigration,true)
   assert.equal((await call('GET','onboarding/status')).json().standaloneMemoryModelReady,true)
   const nextRecall=await call('POST','main-session/memory/recall',{query:'高山气象站'})
   assert.equal(nextRecall.json().reason,'semantic');assert.equal(requests.length,2)
@@ -522,8 +524,8 @@ test('无 Headless profile 的宿主首次引导：真实文字验证绑定思�
   assert.equal((await call('POST','headless-model/verify',{...route,reasoningEffort:'low'})).status,200)
   const save=await call('POST','config',{pluginDefaultModelReasoningEffort:'low'});assert.equal(save.status,200,JSON.stringify(save.json()));assert.equal((await call('GET','onboarding/status')).json().hostModelVerified,true)
   const cleared=await call('POST','config',{pluginDefaultModelReasoningEffort:'',clear:['pluginDefaultModelReasoningEffort']});assert.equal(cleared.status,200,JSON.stringify(cleared.json()));assert.equal((await call('GET','config')).json().config.pluginDefaultModelReasoningEffort,'');assert.equal((await call('GET','onboarding/status')).json().hostModelVerified,true);
-  assert.equal((await call('POST','headless-model/sync',{profile:'desktop',selected:[route.provider]})).status,400)
-  for(const action of ['source-capabilities-preview','source-capabilities']){const r=await call('POST','headless-model/'+action,{...route,profile:'desktop',addInput:['image']});assert.equal(r.status,400);assert.match(r.json().error,/宿主模型/)}
+  assert.equal((await call('POST','headless-model/sync',{profile:'desktop',selected:[route.provider]})).status,410)
+  for(const action of ['source-capabilities-preview','source-capabilities']){const r=await call('POST','headless-model/'+action,{...route,profile:'desktop',addInput:['image']});assert.equal(r.status,410);assert.match(r.json().error,/退役/)}
   assert.equal(existsSync(join(home,'profiles','headless')),false);assert.equal(existsSync(join(stateDir,'headless-model-verified.json')),false)
   const receipts=JSON.parse(readFileSync(join(stateDir,'host-model-verified-v1.json'),'utf8')).verified;assert.deepEqual(receipts.map(x=>x.reasoningEffort),['','high','low']);assert.ok(receipts.every(x=>x.fingerprint&&!x.prompt&&!x.answer))
   // Complete only the isolated fixture's onboarding; no platform request or
@@ -532,8 +534,9 @@ test('无 Headless profile 的宿主首次引导：真实文字验证绑定思�
   writeFileSync(join(stateDir,'first-start-v1.json'),JSON.stringify({version:1,completed:true,modelVerificationKind:'host',completedGuideRevision:6,biliCredentialHash:createHash('sha256').update(credential).digest('hex')}));
   assert.equal((await call('POST','config',{interactionReasoningEffort:'low',behaviorDecisionReasoningEffort:'high'})).status,200);
   const daily=(await call('GET','config')).json().hostTaskRoutes;assert.deepEqual(daily.interaction,{...route,reasoningEffort:'low'});assert.deepEqual(daily.behaviorDecision,{...route,reasoningEffort:'high'});
-  for(const [task,effort] of [['interaction','low'],['behaviorDecision','high']]){
-   const before=requests.length;const result=(await call('POST','model-test',{task})).json();assert.equal(result.ok,true,JSON.stringify(result));assert.equal(result.reasoningEffort,effort);assert.equal(requests.length,before+1);assert.equal(requests.at(-1).reasoningEffort,effort);assert.deepEqual(requests.at(-1).tools,[]);
+  for(const task of ['interaction','behaviorDecision','video','vision','dailyDynamic','reflection','memory','memeRules']){
+   const effort=daily[task].reasoningEffort||'';assert.equal(daily[task].provider,route.provider);assert.equal(daily[task].model,route.model)
+   const before=requests.length;const result=(await call('POST','model-test',{task})).json();assert.equal(result.ok,true,JSON.stringify(result));assert.equal(result.reasoningEffort,effort);assert.equal(requests.length,before+1);assert.equal(requests.at(-1).reasoningEffort,effort||undefined);assert.deepEqual(requests.at(-1).tools,[]);
   }
   const status=(await call('GET','headless-model/status')).json();assert.deepEqual(new Set(status.verifiedRoutes.map(x=>x.reasoningEffort)),new Set(['','low','high']));
   assert.equal(existsSync(join(stateDir,'headless-overlay.yml')),false,'宿主启动不再生成遗留执行 overlay');
@@ -594,8 +597,8 @@ test('已经完成宿主引导的安装重启时服务不可用，不读取旧 H
  test('旧完成引导的安装真实验证宿主默认路线后持久切换，重启不得借旧 CLI 回执',()=>{
  const home=mkdtempSync(join(tmpdir(),'fish-host-migration-'));const credentialPath=join(home,'bili_credential.json');let available=false,verified=false,legacyChecks=0
  const make=()=>createFirstStart({stateDir:home,credentialPath,headlessSync:{hasAnyVerified:()=>{legacyChecks++;return true}},hostVerification:()=>({available,verified})})
- try{writeFileSync(credentialPath,'fixture');const old=make();old.verifyBili();old.complete([]);old.finishGuide({revision:6,confirm:'FINISH_GUIDE'},{semanticReady:true});assert.equal(old.status().runtimeReady,true)
-  available=true;const migration=make();assert.equal(migration.status().modelVerificationKind,'legacy-headless');assert.equal(migration.recordHostMigration(),false)
+ try{writeFileSync(credentialPath,'fixture');writeFileSync(join(home,'first-start-v1.json'),JSON.stringify({version:1,completed:true,modelVerificationKind:'legacy-headless',completedGuideRevision:6,biliCredentialHash:createHash('sha256').update('fixture').digest('hex')}));const old=make();assert.equal(old.status().runtimeReady,false);assert.equal(legacyChecks,0)
+  available=true;const migration=make();assert.equal(migration.status().modelVerificationKind,'host');assert.equal(migration.recordHostMigration(),false)
   verified=true;assert.equal(migration.recordHostMigration(),true);assert.equal(migration.status().runtimeReady,true);assert.equal(migration.recordHostMigration(),false)
   available=false;verified=false;const before=legacyChecks,restarted=make();assert.equal(restarted.requiresHost(),true);assert.equal(restarted.status().runtimeReady,false);assert.equal(legacyChecks,before)
   available=true;verified=true;assert.equal(restarted.status().runtimeReady,true);assert.equal(legacyChecks,before)
@@ -605,8 +608,8 @@ test('已经完成宿主引导的安装重启时服务不可用，不读取旧 H
 test('boot completes already verified host migration after interrupted persistence; no second verification or CLI fallback',async()=>{
  const home=mkdtempSync(join(tmpdir(),'fish-host-boot-migration-'));const credentialPath=join(home,'bili_credential.json');let available=false,verified=false,legacyChecks=0
  const make=()=>createFirstStart({stateDir:home,credentialPath,headlessSync:{hasAnyVerified:()=>{legacyChecks++;return true}},hostVerification:()=>({available,verified})})
- try{writeFileSync(credentialPath,'fixture');const old=make();old.verifyBili();old.complete([]);old.finishGuide({revision:6,confirm:'FINISH_GUIDE'},{semanticReady:true});available=true;verified=true
-  const firstStart=make(),before=legacyChecks;const src=readFileSync(new URL('../index.js',import.meta.url),'utf8');const block=src.slice(src.indexOf('    const nativeAtBoot=hostLlmService(ctx)'),src.indexOf('\n  } catch (e) { log(\'🔒 安全 overlay 初始化失败：',src.indexOf('    const nativeAtBoot=hostLlmService(ctx)')))
+ try{writeFileSync(credentialPath,'fixture');writeFileSync(join(home,'first-start-v1.json'),JSON.stringify({version:1,completed:true,modelVerificationKind:'legacy-headless',completedGuideRevision:6,biliCredentialHash:createHash('sha256').update('fixture').digest('hex')}));assert.equal(make().status().runtimeReady,false);available=true;verified=true
+  const firstStart=make(),before=legacyChecks;const src=readFileSync(new URL('../index.js',import.meta.url),'utf8');const block=src.split('\n').find(line=>line.includes('firstStart.recordHostMigration()')&&line.includes('if(hostLlmService(ctx))'))
   assert.match(block,/firstStart.recordHostMigration/);Function('hostLlmService','ctx','firstStart','log','ensureOverlay',block)(()=>({}),{},firstStart,()=>{},()=>assert.fail('legacy overlay must not be created'))
   assert.equal(JSON.parse(readFileSync(join(home,'first-start-v1.json'),'utf8')).modelVerificationKind,'host');available=false;verified=false;const restarted=make();assert.equal(restarted.requiresHost(),true);assert.equal(restarted.status().runtimeReady,false);assert.equal(legacyChecks,before)
  }finally{rmSync(home,{recursive:true,force:true})}
@@ -626,7 +629,7 @@ test('copy diagnostics reports the actual model path and never probes legacy CLI
  });
  assert.match(diagnose(),/DSH 宿主模型服务可用/);assert.equal(probes,0);
  native=false;migrated=true;assert.match(diagnose(),/宿主模型服务暂不可用；不回退旧 Headless/);assert.equal(probes,0);
- migrated=false;assert.match(diagnose(),/旧宿主兼容 Headless 路线/);assert.equal(probes,1);
+ migrated=false;assert.match(diagnose(),/宿主模型服务暂不可用；不回退旧 Headless/);assert.equal(probes,0);
 })
 
 
@@ -639,4 +642,15 @@ test('embedding wizard projects actual background readiness next to model progre
  render();assert.equal($('quick-embedding-next').hidden,true);ctx.embeddingPreparing=true;render();assert.equal($('quick-embedding-next').hidden,false);assert.equal($('quick-embedding-next-button').disabled,false);assert.match($('quick-embedding-next-text').textContent,/无需停留/);
  ctx.embeddingPreparing=false;render();assert.equal($('quick-embedding-next').hidden,true);ctx.localEmbeddingEnabled=true;render();assert.equal($('quick-embedding-next-button').textContent,'继续下一步');ctx.mobileViewOnly=true;render();assert.equal($('quick-embedding-next').hidden,true);
  assert.ok(html.indexOf('id="quick-embedding-next"')>html.indexOf('id="quick-embedding-progress"'));assert.ok(html.indexOf('id="quick-embedding-next"')<html.indexOf('id="quick-embedding-import-file"'));assert.match(js,/quick-embedding-next-button'\)\.addEventListener\('click',[^\n]*fs-wizard-continue'\)\.click/);assert.match(js,/if\(!localEmbeddingEnabled\)\{rememberWizard\('embedding'\)/);
+})
+
+test('verified standalone host memory marks migration without platform onboarding and does not revive legacy CLI on restart',()=>{
+ const home=mkdtempSync(join(tmpdir(),'fish-host-memory-migration-'));const credentialPath=join(home,'bili_credential.json');let available=true,legacyChecks=0
+ const make=()=>createFirstStart({stateDir:home,credentialPath,headlessSync:{hasAnyVerified:()=>{legacyChecks++;return true}},hostVerification:()=>({available,verified:false})})
+ try{
+  const gate=make();assert.equal(gate.recordHostMemoryMigration(),true);assert.equal(gate.recordHostMemoryMigration(),false)
+  assert.equal(gate.status().completed,false);assert.equal(gate.status().requiredReady,false);assert.equal(gate.status().hostModelVerified,false)
+  available=false;const restarted=make();assert.equal(restarted.requiresHost(),true);assert.equal(restarted.status().requiredReady,false);assert.equal(restarted.status().modelVerificationKind,'host');assert.equal(legacyChecks,0)
+  available=true;assert.equal(restarted.status().hostModelVerified,false);assert.equal(restarted.status().completed,false)
+ }finally{rmSync(home,{recursive:true,force:true})}
 })

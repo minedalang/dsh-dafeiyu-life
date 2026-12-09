@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { once } from 'node:events';
-import { validateVisionBridgePacket, launchVisionBridge } from '../lib/dsh-vision-node-bridge.mjs';
+import { validateVisionBridgePacket, launchVisionBridge } from './fixtures/retired-headless/dsh-vision-node-bridge.mjs';
 
 const setup = () => {
   const dir=mkdtempSync(join(tmpdir(), 'dsh-vision-bridge-test-'));
@@ -56,7 +56,7 @@ test('CLI bridge preserves UTF-8 split across writes and retains the byte limit'
     const split=packet.indexOf(Buffer.from(text))+1;
     assert.ok(split>0);
     const run=async (chunks)=>{
-      const child=spawn(process.execPath,[fileURLToPath(new URL('../lib/dsh-vision-node-bridge.mjs',import.meta.url))],{env:{...process.env,...s.env},stdio:['pipe','pipe','pipe']});
+      const child=spawn(process.execPath,[fileURLToPath(new URL('./fixtures/retired-headless/dsh-vision-node-bridge.mjs',import.meta.url))],{env:{...process.env,...s.env},stdio:['pipe','pipe','pipe']});
       const closed=once(child,'close');let stdout='',stderr='';
       child.stdout.setEncoding('utf8');child.stdout.on('data',x=>stdout+=x);
       child.stderr.setEncoding('utf8');child.stderr.on('data',x=>stderr+=x);

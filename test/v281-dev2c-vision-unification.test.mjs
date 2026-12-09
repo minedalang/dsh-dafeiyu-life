@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {createDshVisionReview} from '../lib/dsh-vision-review.mjs'
-import {HEADLESS_DENY_TOOLS,validateHeadlessOverlayText} from '../lib/headless-security.mjs'
+import {HEADLESS_DENY_TOOLS,validateHeadlessOverlayText} from './fixtures/retired-headless/headless-security.mjs'
 const src=rel=>readFileSync(new URL('../'+rel,import.meta.url),'utf8')
 const route={provider:'dsh-provider',model:'vision-model-1'}
 const disabled=HEADLESS_DENY_TOOLS.map(k=>`- id: ${k}\n  disabled: true\n`).join('')

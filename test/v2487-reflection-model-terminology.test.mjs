@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { HEADLESS_DENY_TOOLS, writeSecureHeadlessOverlay, assertSafeHeadlessLaunch } from '../lib/headless-security.mjs'
+import { HEADLESS_DENY_TOOLS, writeSecureHeadlessOverlay, assertSafeHeadlessLaunch } from './fixtures/retired-headless/headless-security.mjs'
 import { effectiveModelSelection } from '../lib/model-routing.mjs'
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')

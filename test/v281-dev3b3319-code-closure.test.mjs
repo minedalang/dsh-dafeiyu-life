@@ -6,7 +6,7 @@ import {join,resolve} from 'node:path'
 import {spawnSync,spawn} from 'node:child_process'
 import {createBiliReadBudget,BiliReadDeferredError} from '../lib/bili-read-budget.mjs'
 import {createNetworkPollBackoff} from '../lib/network-poll-backoff.mjs'
-import {verifyProductionVisionPacket,startProductionVisionHostExecutor} from '../lib/vision-host-owned-executor.mjs'
+import {verifyProductionVisionPacket,startProductionVisionHostExecutor} from './fixtures/retired-headless/vision-host-owned-executor.mjs'
 
 const root=()=>mkdtempSync(join(tmpdir(),'bili-281-19-'))
 const BV='BV1uNk1YxEJQ'

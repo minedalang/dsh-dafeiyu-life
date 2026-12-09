@@ -80,6 +80,27 @@ def load(home: str, account: str, include_owner_watches=False):
     return {'ok': True, 'rows': rows[:2000], **({'ownerWatches':owner_watches} if owner_watches else {})}
 
 
+def selection_day_count(home: str, account: str, day: str):
+    """Exact day count, separate from the bounded selection/observation menu."""
+    if not re.fullmatch(r'[1-9][0-9]{0,18}', account or '') or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', day or ''):
+        return {'ok': False, 'code': 'account-or-day-not-ready'}
+    db = Path(home).resolve() / 'video-actions.sqlite3'
+    try:
+        if db.is_symlink() or not db.is_file() or db.stat().st_size > 100_000_000:
+            return {'ok': False, 'code': 'selection-ledger-missing'}
+        con = sqlite3.connect(db.as_uri() + '?mode=ro', uri=True, timeout=2)
+        try:
+            count = con.execute("""SELECT COUNT(DISTINCT bvid) FROM selected_videos
+                WHERE account=? AND day=? AND status='挑中' AND length(bvid)=12
+                AND substr(bvid,1,2)='BV' AND substr(bvid,3) NOT GLOB '*[^0-9A-Za-z]*'""",
+                (account, day)).fetchone()[0]
+            return {'ok': True, 'count': count}
+        finally:
+            con.close()
+    except (OSError, sqlite3.Error):
+        return {'ok': False, 'code': 'selection-ledger-unavailable'}
+
+
 def settle_recovered_review(home: str, account: str, bv: str, selected_at: int, decision: str):
     """Commit the existing Life final decision before the host returns it.
 
@@ -123,6 +144,8 @@ if __name__ == '__main__':
     try:
         if len(sys.argv) == 7 and sys.argv[3] == 'settle-recovered-review':
             result = settle_recovered_review(sys.argv[1], sys.argv[2], sys.argv[4], int(sys.argv[5]), sys.argv[6])
+        elif len(sys.argv) == 5 and sys.argv[3] == 'selection-day-count':
+            result = selection_day_count(sys.argv[1], sys.argv[2], sys.argv[4])
         else:
             result = load(sys.argv[1], sys.argv[2], len(sys.argv)==4 and sys.argv[3]=='owner-watches') if len(sys.argv) in (3,4) else {'ok': False, 'rows': []}
     except Exception:

@@ -1,3 +1,5 @@
+%% dev.14 维护者批准旧 DSH Headless 生产执行退役：只允许宿主模型；旧模型同步拒绝，旧 CLI 证明不能授权；视频日报生成及展示退役，保留真实运行诊断/回执、历史归档，Chromium 不变。实际宿主升级与视觉验收仍待完成。
+%% dev.14 Headless 退役续批：独立宿主记忆真实路线验证后原 first-start 持久迁移标记，不借旧 CLI 回执；原报告读取意愿账本逐项写入结果及已核验独立字幕/转写来源，精确日入选数来自原 SQLite；只读报告不授权行为，代际/开关失效丢弃，旧兼容及实机门禁保留。
 %% dev.14 自主生活停摆续批（实机验证候选）：普通手动考虑与自动生活复用同一合法公开搜索、Episode 续行菜单及执行路径；专用待办、分享、匿名社交及视频入口继续原范围。普通决策和 Episode 续行按真实候选提供说明，合并重复提示，保留核心人设、模拟状态、休息决定、动作契约、账号、权限、原预算和回执。无新增固定行为、调度器或普通轮次模型调用。12月9日日志五次 skip 尚不能归因到单一因素；同源离线装配及执行回归不等于真实模型行为恢复，releaseReady:false。
 %% dev.14 普通 Life 输出字段按实际动作菜单呈现，首页 action-only 由原入口绑定能力，续行使用精确 id；原权限及休息契约不变。
 %% dev.14 接收流量续批：相应 lane 已就绪且官方监听接入时，专用浏览器冗余详情及无刷新义务的计数 GET 先于预算取消；原宿主核对、断线补偿和拒绝保护不变。历史拒绝恢复与普通冷却分别诊断。
@@ -213,7 +215,7 @@ flowchart TB
   storageEpisode["Life Episode 与记忆同属原有事实账本；迁移路径只由可信配置决定"]
   %% @code storageEpisode | lib/storage-layout.mjs | export function storageDataPath
   memory -.-> storageEpisode
-  child["可选首步：宿主真实首页候选；旧轮次新入选 BV 精确匹配"]
+  child["可选首步：宿主真实首页候选"]
   firstOther["其他可选首步：已核验的待办、反思、公开机会、社交、非首页视频探索"]
   eligible["当前可续行来源：原视频意愿／未完成已接受只读待办／尚有效的公开机会"]
   canonical["原有 LifeOpportunities 跨轮公开探索意愿｜唯一 BV 事实源；关联原分享延期方向"]
@@ -259,9 +261,12 @@ flowchart TB
   nativeEpisodeFeedback["近期 canonical 视频活动步骤摘要｜不等于子进程退出或完整观看"]
   canonical -.-> nativeEpisodeFeedback -.->|只读随正常决策提供| menu
 %% @code nativeEpisodeFeedback | lib/life-agent-events.mjs | export function projectLifeVideoEpisodeFeedback
-  nativeEpisodeReport["主人原报告接口：有界公开探索回执｜只读，与旧文件独立"]
+  nativeEpisodeReport["主人原报告接口：有界探索/写入/字幕来源 + 原 SQLite 精确日入选数｜只读，与旧文件独立"]
   canonical -.-> nativeEpisodeReport
-%% @code nativeEpisodeReport | lib/video-round-funnel.mjs | export function readEpisodeVideoReport
+%% @code nativeEpisodeReport | lib/video-round-funnel.mjs | export async function readEpisodeVideoReportWithSelection
+  selectionReportSource14["原账号 SQLite 选片账本：按日聚合｜非观看、非发送许可"]
+  selectionReportSource14 -.-> nativeEpisodeReport
+%% @code selectionReportSource14 | lib/video-owned-ledger.mjs | export async function readOwnedVideoSelectionDayCount
   record --> context --> eligible --> due --> menu
   menu -->|自主继续| read -->|成功并核验| record
   visualLease["视频采样只读互斥：当前账号+精确BV；直到核验回执持久化"]
@@ -297,7 +302,7 @@ flowchart TB
   class record,context,menu,due,attribution,socialReceipt,todoReceipt,reflectionReceipt safe
   class pause,write caveat
 
-%% @code child | index.js | const episode=lifeOpportunities.beginHomeExploration
+%% @code child | index.js | begin:(id,proof)=>lifeOpportunities.beginHomeDiscovery
 %% @code canonical | lib/life-opportunities.mjs | const continuations=
 %% @code firstOther | lib/autonomous-planner.mjs | const good=new Map([
 %% @code eligible | lib/life-episode-entrypoints.mjs | export function eligibleLifeEpisodeSources

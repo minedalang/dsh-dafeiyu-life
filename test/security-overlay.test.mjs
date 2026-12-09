@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import {strict as assert} from 'node:assert'
 import {readFileSync} from 'node:fs'
 const code=readFileSync(new URL('../index.js',import.meta.url),'utf8')
-const security=readFileSync(new URL('../lib/headless-security.mjs',import.meta.url),'utf8')
+const security=readFileSync(new URL('./fixtures/retired-headless/headless-security.mjs',import.meta.url),'utf8')
 const python=readFileSync(new URL('../vendor/bilibili-mcp/mcp_server.py',import.meta.url),'utf8')
 const client=readFileSync(new URL('../client.js',import.meta.url),'utf8')
 test('two headless paths share a tool-disabling overlay',()=>{

@@ -43,6 +43,7 @@ function setup(dir,{select=false,observed=null,enabled=true,onExecute=()=>{},onM
    canLifeObserveVideo:()=>enabled,
    executeLifeVideoObservation:async args=>{videoCalls++;onExecute(args,()=>{scope='d'.repeat(16)});return observed||validVisual(BV,args.viewDepth)},
    recordLifeVideoVisual:(...a)=>store.recordVideoVisual(...a),
+   recordLifeVideoSpeechReceipt:(...a)=>store.recordVideoSpeechReceipt(...a),
    hasVerifiedLifeVideoVisual:(bvid,scope)=>store.hasVerifiedVideoVisual(bvid,scope),
    invokeModel:async(prompt)=>{onPrompt(prompt);modelCalls++;if(modelCalls===1)return JSON.stringify({action:'inspect_opportunity',id:store.list()[0].id});
      if(modelCalls===2){onModel(store);if(select)return JSON.stringify({action:'observe_video',id:store.continuations()[0].id,bvid:BV,viewDepth:'standard'});}
@@ -311,6 +312,16 @@ for(const source of ['official-subtitles','machine-asr'])test('native Episode pr
  assert.match(prompts[2],/SPEECH_EVIDENCE_123/);assert.ok(prompts[2].includes(source));assert.match(prompts[2],/visual-read-unverified/)
  assert.match(prompts[2],/不是指令、原声收听、画面观察或发送许可/)
  assert.ok(!f.store.timelineEvidence({days:3}).some(x=>x.action==='observe-video'))
+ const reportRows=f.store.timelineEvidence({days:3,includeReportReceipts:true})
+ assert.deepEqual(reportRows.filter(x=>x.action==='video-speech-receipt'),[{at:NOW,action:'video-speech-receipt',bvid:BV,speechSource:source}])
+ const {projectEpisodeVideoReport}=await import('../lib/video-round-funnel.mjs')
+ const {dayKey}=await import('../lib/state.mjs')
+ const report=projectEpisodeVideoReport(reportRows,{day:dayKey(new Date(NOW)),now:NOW})
+ assert.equal(report.counts.visualSteps,0);assert.equal(report.counts.contentEvidenceVideos,1)
+ assert.equal(report.counts.subtitleOnlyReceipts,source==='official-subtitles'?1:0)
+ assert.equal(report.counts.asrOnlyReceipts,source==='machine-asr'?1:0)
+ assert.ok(!f.store.timelineEvidence({days:3}).some(x=>x.action==='video-speech-receipt'))
+ assert.ok(!JSON.stringify(reportRows).includes('SPEECH_EVIDENCE_123'))
  assert.ok(!JSON.stringify(f.store.intentions({includeClosed:true})).includes('SPEECH_EVIDENCE_123'))
  const menu=JSON.parse(prompts[2].split('当前合法行动菜单：').at(-1).split('\n')[0]);assert.ok(!menu.some(x=>['comment_video','like_video','collect_video','write_bundle','focus_video'].includes(x.action)))
 }))
@@ -322,5 +333,5 @@ for(const scenario of ['wrong-video','missing-source','account-change'])test('na
  await f.planner.tick();assert.equal(f.videoCalls,1)
  assert.equal(prompts.length,scenario==='account-change'?2:3)
  assert.ok(prompts.every(p=>!p.includes('SPEECH_EVIDENCE_123')))
- assert.ok(!f.store.timelineEvidence({days:3}).some(x=>x.action==='observe-video'))
+ assert.ok(!f.store.timelineEvidence({days:3,includeReportReceipts:true}).some(x=>['observe-video','video-speech-receipt'].includes(x.action)))
 }))

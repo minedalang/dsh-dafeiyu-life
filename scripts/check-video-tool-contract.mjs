@@ -11,7 +11,7 @@ const host=readFileSync(resolve(root,'index.js'),'utf8')
 function insist(ok,message){if(!ok)throw Error(message)}
 insist(/status[^\n]{0,40}挑中/u.test(duty),'duty.md must prescribe exact status=挑中')
 insist(/selected\s*=\s*st\s*==\s*['"]挑中['"]/u.test(mcp),'MCP must recognize only the canonical positive state')
-insist(/status\s*=\s*['"]挑中['"]/u.test(host),'Host must prescribe the canonical positive state')
+insist(/call\('bili_ledger_mark',\{bvid,title,up:'',status:'挑中'\}/u.test(host),'Native host must submit the canonical positive state')
 insist(/不设入选视频数量上限/u.test(policy),'Daily selection count must not be a hard quota')
 // Only ACTUAL argument examples, not warning prose, may be interpreted as
 // tool-calling instructions. Reject any example with decorated positive status.

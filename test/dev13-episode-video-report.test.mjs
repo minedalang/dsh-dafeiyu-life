@@ -5,7 +5,9 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
 import {discussionAccountTag} from '../lib/video-discussion-diagnostics.mjs'
-import {projectEpisodeVideoReport,readEpisodeVideoReport} from '../lib/video-round-funnel.mjs'
+import {execFileSync} from 'node:child_process'
+import {readOwnedVideoSelectionDayCount} from '../lib/video-owned-ledger.mjs'
+import {projectEpisodeVideoReport,readEpisodeVideoReport,readEpisodeVideoReportWithSelection} from '../lib/video-round-funnel.mjs'
 import {dayKey} from '../lib/state.mjs'
 import {runInNewContext} from 'node:vm'
 
@@ -18,11 +20,12 @@ const fixture=fn=>{
  const scope=()=>discussionAccountTag(cred)
  const store=createLifeOpportunities({stateDir:dir,getCredential:()=>cred,now:()=>t})
  const report=(extra={})=>readEpisodeVideoReport({day:DAY,now:t,reportLevel:'full',getAccountTag:scope,getAccountGeneration:()=>generation,
-  readEvidence:()=>store.timelineEvidence({days:90,limit:300,day:DAY}),...extra})
+  readEvidence:()=>store.timelineEvidence({days:90,limit:300,day:DAY,includeReportReceipts:true}),...extra})
  const open=()=>store.beginHomeDiscovery(ROUND,{ok:true,verified:true,videos:[video(BV)]},scope())
  const refresh=id=>store.browseHomeMore(id,{ok:true,verified:true,videos:[video(BV),video(NEXT)]},scope())
- try{return fn({dir,store,scope,report,open,refresh,advance:()=>{t+=1000},switchAccount:()=>{cred=B;generation++},bumpGeneration:()=>generation++})}
- finally{rmSync(dir,{recursive:true,force:true})}
+ const cleanup=()=>rmSync(dir,{recursive:true,force:true})
+ try{const result=fn({dir,store,scope,report,open,refresh,advance:()=>{t+=1000},switchAccount:()=>{cred=B;generation++},bumpGeneration:()=>generation++});if(result&&typeof result.then==='function')return result.finally(cleanup);cleanup();return result}
+ catch(error){cleanup();throw error}
 }
 
 test('canonical homepage snapshots retain original and fresh candidates rather than the merged menu',()=>fixture(x=>{
@@ -71,20 +74,19 @@ test('day report distinguishes distinct public BV receipts, repeated steps, inco
  ],{day:DAY,now:START})
  assert.deepEqual(report.counts,{homeSteps:1,searchSteps:1,metadataSteps:2,creatorSteps:1,discussionSteps:1,visualSteps:2,
   retainedCandidateVideos:2,candidateStepsWithoutSnapshot:0,metadataVideos:1,discussionVideos:1,visualVideos:1,
-  nativeHomeSteps:1,legacyHomeSelectionSteps:0,unknownHomeSteps:0,legacyHomeSelectedVideos:0,discussionRowsRead:0,discussionStepsWithoutCount:1,visualFrames:5,subtitleSteps:0,asrSteps:0,visualStepsWithoutSpeechReceipt:2,
-  contentEvidenceVideos:0,subtitleVideos:0,asrVideos:0,nonemptyDiscussionVideos:0,candidateVideosWithoutRetainedContentEvidence:2})
+  nativeHomeSteps:1,legacyHomeSelectionSteps:0,unknownHomeSteps:0,legacyHomeSelectedVideos:0,discussionRowsRead:0,discussionStepsWithoutCount:1,visualFrames:5,subtitleSteps:0,asrSteps:0,visualStepsWithoutSpeechReceipt:2,subtitleOnlyReceipts:0,asrOnlyReceipts:0,
+  contentEvidenceVideos:0,subtitleVideos:0,asrVideos:0,nonemptyDiscussionVideos:0,candidateVideosWithoutRetainedContentEvidence:2,
+  verifiedLikes:0,verifiedCollections:0,verifiedFollows:0,verifiedComments:0,uncertainWrites:0})
  assert.match(report.text,/不是完整工具调用漏斗/);assert.doesNotMatch(report.text,/BV1abcde/)
  assert.equal(projectEpisodeVideoReport([],{day:DAY,now:START}).state,'no-retained-evidence')
 })
 
-test('the original report route exposes the separate projection without substituting the old file or writing a report',()=>{
+test('retired daily report endpoint reads only the old archive and never writes or builds a new report',()=>{
  const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  const route=index.slice(index.indexOf("path === '/api/bili-duty/report'"),index.indexOf("path === '/api/bili-duty/open'"))
- assert.match(route,/readEpisodeVideoReport\(\{day,reportLevel:cfg\.reportLevel/)
- assert.match(route,/getAccountTag:trustedLifeAccountTag,getAccountGeneration:\(\)=>accountBinding\.generation\(\)/)
- assert.match(route,/lifeOpportunities\.timelineEvidence\(\{days:90,limit:300,day\}\)/)
- assert.match(route,/\{ ok: true, day, exists, file, text, episodeReport \}/)
- assert.doesNotMatch(route,/writeFile|appendFile|unlinkSync/)
+ assert.match(route,/readFileSync\(file, 'utf8'\)/)
+ assert.match(route,/\{ ok: true, day, exists, file, text \}/)
+ assert.doesNotMatch(route,/readEpisodeVideoReport|writeFile|appendFile|unlinkSync/)
 })
 
 
@@ -121,40 +123,24 @@ test('native report preserves the exact old selection source and known discussio
  assert.equal(legacy.retainedCandidateVideos,0);assert.equal(legacy.discussionStepsWithoutCount,2)
 }))
 
-test('native-only report executes the original authenticated route without accessing legacy report files',async()=>fixture(x=>{
- const opened=x.open();assert.equal(opened.ok,true)
+test('retired daily projection explicitly refuses old native-only requests without touching archives',async()=>{
  const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  const route=index.slice(index.indexOf("    if (req.method === 'GET' && path === '/api/bili-duty/report')"),index.indexOf('    // 「打开文件夹」'))
- const response=runInNewContext(`(()=>{${route}})()`,{
+ const response=await runInNewContext(`(async()=>{${route}})()`,{
   req:{method:'GET'},path:'/api/bili-duty/report',url:new URL('http://fixture/api/bili-duty/report?episodeOnly=1&day='+DAY),
-  dayKey:()=>DAY,cfg:{reportLevel:'full'},trustedLifeAccountTag:x.scope,accountBinding:{generation:()=>1},lifeOpportunities:x.store,
-  readLifeDiagnostic:(_name,fn)=>fn(),readEpisodeVideoReport:args=>readEpisodeVideoReport({...args,now:START}),
-  sendJson:(_res,status,data,headers)=>({status,data,headers}),res:{},
-  join(){assert.fail('native-only request must not access legacy report path')},existsSync(){assert.fail('native-only request must not inspect legacy report files')},readFileSync(){assert.fail('native-only request must not read legacy report text')}
+  sendJson:(_res,status,data)=>({status,data}),res:{},
+  join(){assert.fail('retired projection must not access an archive')},existsSync(){assert.fail('retired projection must not inspect files')},readFileSync(){assert.fail('retired projection must not read files')}
  })
- assert.equal(response.status,200);assert.equal(response.data.episodeReport.state,'available');assert.equal(response.data.day,DAY)
- assert.equal(response.headers['cache-control'],'no-store');assert.equal(Object.hasOwn(response.data,'file'),false);assert.equal(Object.hasOwn(response.data,'text'),false)
-}))
+ assert.equal(response.status,410);assert.equal(response.data.ok,false);assert.match(response.data.error,/退役/)
+})
 
-test('production report controls render real state and discard outdated date/navigation responses',async()=>{
+test('daily report controls are retired while runtime logs remain available',()=>{
  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
  const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
- for(const id of ['episode-report-day','episode-report-load','episode-report-result'])assert.match(html,new RegExp('id="'+id+'"'))
- const part=js.slice(js.indexOf('  let episodeReportEpoch=0;'),js.indexOf('  let reportEpoch=0,reportSummary=null;'))
- const mk=()=>({value:'',children:[],attrs:{},events:{},replaceChildren(...x){this.children=x},setAttribute(k,v){this.attrs[k]=v},removeAttribute(k){delete this.attrs[k]},addEventListener(k,v){this.events[k]=v}})
- const nodes=Object.fromEntries(['episode-report-day','episode-report-load','episode-report-result'].map(id=>[id,mk()])),calls=[]
- const sandbox={active:'reports',navigationScope:{},$:id=>nodes[id],node:(tag,text,cls)=>({tag,text,cls}),encodeURIComponent,
-  request:(path,body,opts)=>new Promise((resolve,reject)=>calls.push({path,body,opts,resolve,reject}))}
- const load=runInNewContext(part+'\nloadEpisodeReport',sandbox),out=nodes['episode-report-result'],date=nodes['episode-report-day']
- const first=load();assert.equal(calls[0].path,'/report?episodeOnly=1');assert.equal(calls[0].body,undefined);assert.equal(out.attrs['aria-busy'],'true')
- date.value='2026-12-05';date.events.change();const second=load();assert.equal(calls[1].path,'/report?episodeOnly=1&day=2026-12-05')
- calls[0].resolve({day:DAY,episodeReport:{state:'available',text:'old date'}});await first;assert.equal(out.attrs['aria-busy'],'true')
- calls[1].resolve({day:'2026-12-05',episodeReport:{state:'available',text:'#### 真回执\n<em>text</em>'}});await second
- assert.deepEqual(out.children.map(x=>x.text),['宿主日期：2026-12-05 · 读取时账号的保留回执','真回执','<em>text</em>']);assert.equal(out.attrs['aria-busy'],undefined)
- const disabled=load();calls[2].resolve({episodeReport:{state:'disabled'}});await disabled;assert.equal(out.children[0].text,'报告已关闭。')
- const error=load();calls[3].reject(Error('fixture'));await error;assert.equal(out.children[0].text,'探索报告读取失败，请重试。')
- const stale=load();sandbox.active='home';sandbox.navigationScope={};date.events.change();calls[4].resolve({day:DAY,episodeReport:{state:'available',text:'must not render'}});await stale
- assert.equal(out.children[0].text,'尚未读取报告。')
+ assert.doesNotMatch(html,/id="(?:episode-report-day|episode-report-load|episode-report-result|bili-report-level)"/)
+ assert.doesNotMatch(js,/loadEpisodeReport|bili-report-level/)
+ assert.match(js,/request\('\/runtime-logs\?level='/)
+ assert.match(html,/id="report-load"/)
 })
 
 test('native report counts only retained visual-step text provenance, separately from frames',()=>{
@@ -180,4 +166,53 @@ test('retained content funnel deduplicates verified speech and nonempty discussi
  assert.equal(c.contentEvidenceVideos,2);assert.equal(c.subtitleVideos,1);assert.equal(c.asrVideos,2)
  assert.equal(c.nonemptyDiscussionVideos,1);assert.equal(c.candidateVideosWithoutRetainedContentEvidence,1)
  assert.match(report.text,/不能据此推断未曾读取/);assert.doesNotMatch(report.text,/BV1abcde/)
+})
+
+test('report reads exact per-action settlement, including partial bundles, without changing diary or inferring delivery',()=>fixture(x=>{
+ const opened=x.open();assert.equal(opened.ok,true)
+ assert.equal(x.store.completeExploration(opened.id,BV,{ok:true,bvid:BV,title:'fixture'},x.scope()).ok,true)
+ const bundle=x.store.startWriteBundle(opened.id,BV,['like_video','comment_video','collect_video'],x.scope());assert.equal(bundle.ok,true)
+ x.advance();assert.equal(x.store.recordWriteBundleChild(opened.id,bundle.bundleId,'like_video',BV,'verified',x.scope()).ok,true)
+ x.advance();assert.equal(x.store.recordWriteBundleChild(opened.id,bundle.bundleId,'comment_video',BV,'verified',x.scope()).ok,true)
+ x.advance();assert.equal(x.store.recordWriteBundleChild(opened.id,bundle.bundleId,'collect_video',BV,'uncertain',x.scope()).ok,true)
+ const second=x.store.beginHomeDiscovery('b'.repeat(24),{ok:true,verified:true,videos:[video(NEXT)]},x.scope());assert.equal(second.ok,true)
+ assert.equal(x.store.completeExploration(second.id,NEXT,{ok:true,bvid:NEXT,title:'fixture'},x.scope()).ok,true)
+ x.advance();assert.equal(x.store.recordExplorationWrite(second.id,'collect_video',NEXT,'verified',x.scope()).ok,true)
+ const third=x.store.beginHomeDiscovery('c'.repeat(24),{ok:true,verified:true,videos:[video(OTHER)]},x.scope());assert.equal(third.ok,true)
+ assert.equal(x.store.completeExploration(third.id,OTHER,{ok:true,bvid:OTHER,title:'fixture'},x.scope()).ok,true)
+ x.advance();assert.equal(x.store.recordExplorationWrite(third.id,'comment_video',OTHER,'uncertain',x.scope()).ok,true)
+ const before=x.store.timelineEvidence({days:1});assert.equal(before.filter(r=>r.action==='life-write-verified').length,1)
+ const counts=x.report().counts
+ assert.equal(counts.verifiedLikes,1);assert.equal(counts.verifiedComments,1);assert.equal(counts.verifiedCollections,1);assert.equal(counts.verifiedFollows,0);assert.equal(counts.uncertainWrites,1)
+ assert.deepEqual(x.store.timelineEvidence({days:1}),before)
+ assert.doesNotMatch(JSON.stringify(x.report()),/BV1abcde|fixture-a|1234567/)
+ assert.match(x.report().text,/成功回执不等于评论公开可见/)
+ x.switchAccount();assert.equal(x.report().state,'no-retained-evidence')
+}))
+
+
+test('exact selection-day aggregate reads the original SQLite beyond the 2000-row window and isolates accounts',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'fish-selection-day-')),python=process.env.DSH_TEST_PYTHON||'python'
+ try{
+  const read=(uid=A.dedeuserid,day=DAY)=>readOwnedVideoSelectionDayCount({home:dir,uid,day,python})
+  assert.equal((await read()).ok,false)
+  const py=`import sqlite3,sys
+c=sqlite3.connect(sys.argv[1]);day=sys.argv[2]
+c.execute('CREATE TABLE selected_videos(account TEXT,bvid TEXT,day TEXT,status TEXT)')
+for i in range(2100): c.execute('INSERT INTO selected_videos VALUES(?,?,?,?)',('${A.dedeuserid}', 'BV%010d'%i,day,'挑中'))
+for r in [('${A.dedeuserid}','${BV}',day,'看过'),('${B.dedeuserid}','${BV}',day,'挑中'),('${A.dedeuserid}','${BV}','2000-01-01','挑中'),('${A.dedeuserid}','BVinvalid!!!',day,'挑中')]: c.execute('INSERT INTO selected_videos VALUES(?,?,?,?)',r)
+c.commit();c.close()`
+  execFileSync(python,['-c',py,join(dir,'video-actions.sqlite3'),DAY])
+  assert.deepEqual(await read(),{ok:true,count:2100});assert.deepEqual(await read(B.dedeuserid),{ok:true,count:1})
+  assert.deepEqual(await read(A.dedeuserid,'2000-01-01'),{ok:true,count:1});assert.deepEqual(await read(A.dedeuserid,'2000-01-02'),{ok:true,count:0})
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('late selection result never publishes a prior account or disabled report; missing count stays unknown',async()=>{
+ let scope='a',generation=1,level='full',reads=0
+ const options={day:DAY,now:START,reportLevel:level,getReportLevel:()=>level,getAccountTag:()=>scope,getAccountGeneration:()=>generation,readEvidence:()=>[],readSelection:async()=>{reads++;return {ok:false}}}
+ const result=await readEpisodeVideoReportWithSelection(options);assert.equal(result.state,'no-retained-evidence');assert.equal(result.selectedCount,null);assert.match(result.text,/暂不可核验/)
+ const stale=await readEpisodeVideoReportWithSelection({...options,readSelection:async()=>{generation++;return {ok:true,count:9}}});assert.equal(stale.state,'unavailable');assert.equal(stale.selectedCount,undefined)
+ const disabled=await readEpisodeVideoReportWithSelection({...options,readSelection:async()=>{level='off';return {ok:true,count:9}}});assert.equal(disabled.state,'disabled');assert.equal(disabled.selectedCount,undefined)
+ assert.equal((await readEpisodeVideoReportWithSelection(options)).state,'disabled');assert.equal(reads,1)
 })

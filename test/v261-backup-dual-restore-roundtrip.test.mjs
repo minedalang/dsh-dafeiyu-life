@@ -565,7 +565,11 @@ test('dev14 scoped business memory repair accepts a sealed episodic-only source,
  const root=temp(),characterId='11111111-1111-4111-8111-111111111111';try{
   makeLifeFixture(root);put(root,'character-identity.json',{version:1,id:characterId,createdAt:1});
   rmSync(join(root,'long-term-memory'),{recursive:true,force:true});
-  const business=createBackup({root,config:{}}),source=memoryRepairSource(business,{characterId});
+  // Reproduce a sealed historical business export that omitted the empty
+  // layer; the new exporter must not retroactively manufacture its bytes.
+  const business=createBackup({root,config:{}});
+  delete business.files['long-term-memory/dafeiyu.json'];delete business.manifest.files['long-term-memory/dafeiyu.json'];
+  const source=memoryRepairSource(business,{characterId});
   assert.equal(Object.keys(source.files).some(n=>n.startsWith('long-term-memory/')),false);
   assert.equal(inspectLifeMemoryBackup(source,{requireComplete:false}).memory.episodes.count,1);
   assert.throws(()=>inspectLifeMemoryBackup(source),/不能完整回退/);
@@ -573,5 +577,31 @@ test('dev14 scoped business memory repair accepts a sealed episodic-only source,
   assert.throws(()=>memoryRepairSource(business,{characterId:'other'}),/相同角色/);
   assert.equal(previewPortableMemoryRepair(createLifeMemoryBackup(root),source).repairable,0);
   assert.throws(()=>inspectLifeMemoryBackup({...source,files:{...source.files,'life-memory/episodic.json':'{}'}},{requireComplete:false}),/篡改/);
+ }finally{rmSync(root,{recursive:true,force:true})}
+});
+
+
+test('dev14 new character-bound business exports capture an empty identity layer without creating live files',async()=>{
+ const root=temp(),characterId='11111111-1111-4111-8111-111111111111',name='long-term-memory/dafeiyu.json';try{
+  const {businessMemoryRollbackSource,validatePortableMemoryRollback}=await import('../lib/cold-state-snapshot.mjs');
+  put(root,'character-identity.json',{version:1,id:characterId,createdAt:1});
+  put(root,'life-memory/episodic.json',{version:1,episodes:[],archiveKeys:[],updatedAt:0});
+  const args={root,config:{}},sync=createBackup(args),progress=await createBackupWithProgress(args,async()=>{});
+  for(const backup of [sync,progress]){
+   assert.equal(validateBackup(backup).longTerm,true);
+   assert.equal(backup.files[name],createLifeMemoryBackup(root).files[name]);
+   assert.deepEqual(JSON.parse(backup.files[name]).memories,[]);
+   assert.equal(validatePortableMemoryRollback(root,businessMemoryRollbackSource(root,backup)).integrity,'sha256-verified');
+  }
+  assert.equal(existsSync(join(root,name)),false);
+  put(root,'life-memory/private-insights.json',{version:1,insights:[]});
+  assert.throws(()=>businessMemoryRollbackSource(root,sync),/私密记忆/);
+  rmSync(join(root,'life-memory/private-insights.json'));
+  const legacy='long-term-memory/legacy-session.json',raw={version:2,memories:[{id:'legacy',text:'旧会话事实'}],traces:[],deleted:[]};
+  put(root,legacy,raw);const prior=createBackup(args);
+  assert.equal(prior.files[name],undefined);assert.deepEqual(JSON.parse(prior.files[legacy]),raw);
+  put(root,name,{version:3,memories:[],traces:[],deleted:[{id:'deleted',text:'已经删除'}]});
+  const stored=readFileSync(join(root,name),'utf8');assert.equal(createBackup(args).files[name],stored);
+  put(root,name,'broken');assert.throws(()=>createBackup(args),/长期记忆备份无效/);
  }finally{rmSync(root,{recursive:true,force:true})}
 });

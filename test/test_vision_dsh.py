@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'lib'))
-spec=importlib.util.spec_from_file_location('vision_dsh_for_tests',ROOT/'lib'/'vision_dsh.py')
+spec=importlib.util.spec_from_file_location('vision_dsh_for_tests',ROOT/'test'/'fixtures'/'retired-headless'/'vision_dsh.py')
 module=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
@@ -467,7 +467,16 @@ def test_sampling_failure_receipt_scope_mismatch_cannot_be_image_proof(tmp_path)
     assert result['ok'] is False and result['status']=='no_images_confirmed'
 
 
+def current_host_module():
+    current_spec=importlib.util.spec_from_file_location('current_host_vision', ROOT/'lib'/'vision_dsh.py')
+    current=importlib.util.module_from_spec(current_spec)
+    current_spec.loader.exec_module(current)
+    return current
+
+
 def test_host_vision_preserves_two_boards_and_separate_cache(tmp_path):
+    current=current_host_module()
+    assert not hasattr(current,'describe_with_dsh')
     env=configured(tmp_path)
     env['BILI_HOST_VISION_ROUTE_KEY']='fixture-a'
     env.pop('BILI_VISION_DSH_ARGV')
@@ -483,7 +492,7 @@ def test_host_vision_preserves_two_boards_and_separate_cache(tmp_path):
         assert '分镜图 2/2' in prompt
         return 'VISION_DESC:\n分镜图1：\nR1C1：可见鸟类图片和屏幕文字。\nR1C2：画面中出现绿色叶片。\n分镜图2：\nR1C1：可见黄色鸟在树枝上。\nR1C2：鸟的旁边可见蓝色背景。'
     def run(**kw):
-        return module.describe_with_host('BV1234567890',tmp_path,sample=sample,infer=infer,env=env,perception_source='preview',view_depth='standard',**kw)
+        return current.describe_with_host('BV1234567890',tmp_path,sample=sample,infer=infer,env=env,perception_source='preview',view_depth='standard',**kw)
     out=run()
     assert out['status']=='analyzed' and out['cacheSaved'] is True, out
     assert calls==[[b'jpeg\x00',b'jpeg\x01']]
@@ -496,13 +505,14 @@ def test_host_vision_preserves_two_boards_and_separate_cache(tmp_path):
 
 
 def test_host_vision_partial_and_failed_sampling_do_not_create_complete_cache(tmp_path):
+    current=current_host_module()
     env=configured(tmp_path);env['BILI_HOST_VISION_ROUTE_KEY']='fixture'
     def sample():
         return {'ok':True,'bvid':'BV1234567890','times':[4,8],'focus_window':None,
                 'sampling':{'storyboard_count':1,'frames_selected':2},'frames':[
                 {'bytes':b'jpeg','second':4,'tile_times':[4,8],'grid_cols':2,'grid_rows':1,'tile_count':2}]}
-    out=module.describe_with_host('BV1234567890',tmp_path,sample=sample,infer=lambda *_:'VISION_DESC:\n分镜图1：\nR1C1：可见一只黄色鸟在树枝上。',env=env,perception_source='preview',view_depth='standard')
+    out=current.describe_with_host('BV1234567890',tmp_path,sample=sample,infer=lambda *_:'VISION_DESC:\n分镜图1：\nR1C1：可见一只黄色鸟在树枝上。',env=env,perception_source='preview',view_depth='standard')
     assert out['status']=='vision_incomplete' and 'description' not in out,out
     assert not list((tmp_path/'vision-cache').glob('*.json'))
-    out=module.describe_with_host('BV1234567890',tmp_path,sample=lambda:{'ok':False,'status':'no_frames'},infer=lambda *_:1/0,env=env,perception_source='preview',view_depth='standard')
+    out=current.describe_with_host('BV1234567890',tmp_path,sample=lambda:{'ok':False,'status':'no_frames'},infer=lambda *_:1/0,env=env,perception_source='preview',view_depth='standard')
     assert out['status']=='no_frames'

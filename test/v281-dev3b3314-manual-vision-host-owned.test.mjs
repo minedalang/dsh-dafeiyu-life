@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {EventEmitter} from 'node:events'
 import {PassThrough} from 'node:stream'
-import {verifyManualVisionPacket,startManualVisionHostExecutor,MANUAL_VISION_PROMPT} from '../lib/vision-host-owned-executor.mjs'
+import {verifyManualVisionPacket,startManualVisionHostExecutor,MANUAL_VISION_PROMPT} from './fixtures/retired-headless/vision-host-owned-executor.mjs'
 
 function fixture(){
   const root=mkdtempSync(join(tmpdir(),'dsh-host-vision-'))

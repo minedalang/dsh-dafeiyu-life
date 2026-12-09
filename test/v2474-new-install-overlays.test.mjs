@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply } from '../index.js'
-import { validateHeadlessOverlayFile } from '../lib/headless-security.mjs'
+import { validateHeadlessOverlayFile } from './fixtures/retired-headless/headless-security.mjs'
 
 test('fresh install creates main and DM security overlays during plugin apply',()=>{
   const home=mkdtempSync(join(tmpdir(),'v2474-fresh-home-'))

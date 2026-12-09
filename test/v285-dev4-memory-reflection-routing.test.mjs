@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createInstanceWork} from '../lib/instance-shutdown.mjs'
 import {runHostModelText,resolveHostModelRoute} from '../lib/host-model-call.mjs'
-import {withDefaultModelEffort,configuredTaskModelRoute} from '../lib/model-routing.mjs'
+import {withDefaultModelEffort,configuredTaskModelRoute,taskModelEffortSource} from '../lib/model-routing.mjs'
 import {createPrivateConversationExperiences} from '../lib/private-conversation-experiences.mjs'
 
 const src=readFileSync(new URL('../index.js',import.meta.url),'utf8')
@@ -36,7 +36,7 @@ function setup(){
  const deps={instanceWork:createInstanceWork(),cfg,localMemoryReady:()=>true,platformReady:()=>!standalone,standaloneMemoryModelReady:()=>verified,
   getSessionIntegration:()=>({mode,revision:1}),trustedLifeAccountTag:()=>tag,accountBinding:{generation:()=>epoch,status:()=>account},sessionIntegration:{getCapabilities:()=>({automaticMemory})},integrationAvailable:()=>mode!=='unavailable',semanticRuntimeClosing:false,disasterPending:()=>maintenance,migrationPending:()=>false,automaticSession:{current:()=>current},sessionIntegrationPaused:()=>Error('session-integration-paused'),
   lifeResourceScheduler:{run:async(opt,work)=>{lanes.push(opt.lane);return work()},runOwnerMemory:async(work)=>{lanes.push('owner-memory');return work()}},lifeSocialScope:{getStore:()=>null},
-  modelInvocationJournal:{record:r=>journal.push(r)},refreshCfg:()=>{},hostModel:()=>llm,hostText:model,hostSelection:()=>({}),runHostModelText,withDefaultModelEffort,configuredTaskModelRoute,resolveHostModelRoute,boundedText:(s,n)=>s.slice(0,n),recordModelTask:(_dir,task)=>tasks.push(task),stateDir:'fixture'}
+  modelInvocationJournal:{record:r=>journal.push(r)},refreshCfg:()=>{},hostModel:()=>llm,hostText:model,hostSelection:()=>({}),runHostModelText,withDefaultModelEffort,configuredTaskModelRoute,taskModelEffortSource,resolveHostModelRoute,boundedText:(s,n)=>s.slice(0,n),recordModelTask:(_dir,task)=>tasks.push(task),stateDir:'fixture'}
  const code=slice('  function reflectionModelConfig(', '  function headlessSelection(')+slice('  async function invokeMemoryPrompt(', '  const replyIdentityContext =')
  const reflect=callback('lifeReflection = createLifeReflection({','  lifeReflection.start()'),extract=callback('privateConversationExperiences=createPrivateConversationExperiences({','  privateConversationExperiences.start()'),consolidate=callback('memoryConsolidator=createMemoryConsolidator({','  const consolidationTimer=')
  const independentScope=slice('    getIndependentMainSessionScope:()=>{','    onIndependentIdle:').trim().replace(/^getIndependentMainSessionScope:/,'').replace(/,$/,'')

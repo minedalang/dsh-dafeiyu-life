@@ -45,7 +45,7 @@ test('旧回复设置不会恢复：配置、UI 与提示词均不再开启跑�
     assert.match(index,/BILI_DUTY_TOP_LEVEL_ONLY/)
     assert.match(index,/rpid:\s*0,\s*root:\s*0,/)
     assert.match(index,/commentWatchReplies/)
-    const security=readFileSync(new URL('../lib/headless-security.mjs',import.meta.url),'utf8')
+    const security=readFileSync(new URL('./fixtures/retired-headless/headless-security.mjs',import.meta.url),'utf8')
     assert.match(security,/HEADLESS_DENY_TOOLS/)
     assert.doesNotMatch(index,/cfg\.replyToComments|cfg\.replyPerRound/)
     const charter=readFileSync(new URL('../prompts/duty.md',import.meta.url),'utf8')

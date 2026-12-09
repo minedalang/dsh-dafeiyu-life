@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createMemoryRetriever,memoryIndex,validateMemorySelection} from '../lib/memory-retriever.mjs'
-import {validateHeadlessOverlayText,HEADLESS_DENY_TOOLS} from '../lib/headless-security.mjs'
+import {validateHeadlessOverlayText,HEADLESS_DENY_TOOLS} from './fixtures/retired-headless/headless-security.mjs'
 import {readFileSync} from 'node:fs'
 
 const memory=[

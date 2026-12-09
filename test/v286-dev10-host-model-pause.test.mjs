@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {createPauseableHostModelWork,runHostModelText} from '../lib/host-model-call.mjs'
+import {createModelRawDebug} from '../lib/model-raw-debug.mjs'
 import {createInstanceWork,createInstanceShutdown} from '../lib/instance-shutdown.mjs'
 
 const source=readFileSync(new URL('../index.js',import.meta.url),'utf8').replace(/\r\n/g,'\n')
@@ -20,7 +21,7 @@ function fixture({ignoreAbort=false}={}){
 }
 function production(){
   const cfg={masterEnabled:true},pauseableHostModels=createPauseableHostModelWork(),instanceWork=createInstanceWork(),logs=[],files=[]
-  const deps={cfg,pauseableHostModels,instanceWork,runHostModelText,hostSelection:()=>route,withDefaultModelEffort:(_cfg,custom)=>custom,
+  const deps={cfg,rawModelDebug:createModelRawDebug({enabled:false}),trustedLifeAccountTag:()=>'0123456789abcdef',pauseableHostModels,instanceWork,runHostModelText,hostSelection:()=>route,withDefaultModelEffort:(_cfg,custom)=>custom,
     platformReady:()=>true,platformMessage:()=>'',syncRepliesPause:()=>{},interactionRepliesAllowed:()=>true,semanticIssue:()=>'',disasterPending:()=>false,integrationAvailable:()=>true,
     pauseFile:'fixture',writeFileSync:()=>files.push('paused'),rmSync:()=>files.push('resumed'),log:m=>logs.push(m)}
   const code='let lastPauseState=null;\n'+slice('  const syncPauseState =','  try { syncPauseState(true)')+slice('  const hostText =','  // UI model connection checks:')+'\nreturn {syncPauseState,hostText}'

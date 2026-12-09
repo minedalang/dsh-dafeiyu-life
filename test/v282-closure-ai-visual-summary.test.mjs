@@ -8,7 +8,7 @@ import {buildFocusSynthesisPrompt,parseFocusSynthesis,synthesizeFocusVisualMemor
 import {buildVideoExplorationEvent,buildFreshVideoDetails} from '../lib/video-experience.mjs'
 import {buildVideoEvidenceBundle} from '../lib/video-evidence-bundle.mjs'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
-import {HEADLESS_DENY_TOOLS,validateHeadlessOverlayText} from '../lib/headless-security.mjs'
+import {HEADLESS_DENY_TOOLS,validateHeadlessOverlayText} from './fixtures/retired-headless/headless-security.mjs'
 import {configuredTaskModelRoute} from '../lib/model-routing.mjs'
 
 const A='a'.repeat(16),BV='BV1234567890'

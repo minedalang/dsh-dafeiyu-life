@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { HEADLESS_DENY_TOOLS, writeSecureHeadlessOverlay, assertSafeHeadlessLaunch } from '../lib/headless-security.mjs'
+import { HEADLESS_DENY_TOOLS, writeSecureHeadlessOverlay, assertSafeHeadlessLaunch } from './fixtures/retired-headless/headless-security.mjs'
 
 // Regression: generating the correct filename isn't enough. The write call must
 // pass the matching 'ownerDmAgent' kind or the security guard refuses the file.

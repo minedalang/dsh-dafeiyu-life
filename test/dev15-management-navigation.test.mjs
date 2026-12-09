@@ -68,5 +68,5 @@ test('评论/私信提供记录、审批、规则分区；模型输入框只搬�
   for(const id of ['comments-configuration','comments-records','comments-settings-save'])assert.ok(c.includes(`id="${id}"`),id);
   for(const id of ['dm-settings-section','dm-requests','dm-recent-conversations','dm-settings-save'])assert.ok(dm.includes(`id="${id}"`),id);
   assert.match(js,/for\(const id of \['main-memory-model-provider','main-memory-model-id','main-memory-model-effort'\]\)/);
-  assert.match(html,/data-tab="diagnostics" aria-selected="false">运行诊断/);
+  assert.match(html,/data-tab="diagnostics" aria-selected="false">开发者工具/);
 });

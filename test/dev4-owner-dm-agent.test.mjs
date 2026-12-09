@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createOwnerDmAgent,parseAgentStep,selectSearchVideos,allowAgentStep} from '../lib/owner-dm-agent.mjs'
 import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
-import {HEADLESS_DENY_TOOLS,writeSecureHeadlessOverlay,assertSafeHeadlessLaunch} from '../lib/headless-security.mjs'
+import {HEADLESS_DENY_TOOLS,writeSecureHeadlessOverlay,assertSafeHeadlessLaunch} from './fixtures/retired-headless/headless-security.mjs'
 const bv='BV1xx411c7mD',other='BV17x411w7KC'
 const withDir=(fn)=>{const dir=mkdtempSync(join(tmpdir(),'dafeiyu-dev4-'));return Promise.resolve(fn(dir)).finally(()=>rmSync(dir,{recursive:true,force:true}))}
 const config=(more={})=>({masterEnabled:true,dmWatch:true,dmOwnerUid:'123',ownerDmAgentEnabled:true,ownerDmReadCommandsEnabled:true,...more})

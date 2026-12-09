@@ -1,3 +1,4 @@
+// Historical test fixture only; never packaged or invoked by production.
 /**
  * One-shot, capability-limited loopback bridge for MANUAL DSH image acceptance.
  * The plugin's existing Node host, rather than the vision Python interpreter,

@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import {
   HEADLESS_DENY_TOOLS, HEADLESS_EPHEMERAL_SERVICES, validateHeadlessOverlayText, validateHeadlessOverlayFile,
   writeSecureHeadlessOverlay, assertSafeHeadlessLaunch,
-} from '../lib/headless-security.mjs'
+} from './fixtures/retired-headless/headless-security.mjs'
 
 function base(kind='main') {
   const rows=[]
