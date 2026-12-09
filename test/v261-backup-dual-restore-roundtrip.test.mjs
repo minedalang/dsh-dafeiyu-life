@@ -560,3 +560,18 @@ test('生产记忆衰减实际写入逐条证据，而健康投影不返回经�
   clock+=180*86400000;gateway.decay();const after=JSON.parse(readFileSync(join(root,name),'utf8'));assert.equal(after.episodes[0].stage,'forgotten');assert.deepEqual(readRetentionWitness(after.healthEvents.at(-1)).naturallyForgottenIds,[id]);assert.ok(!JSON.stringify(gateway.status()).includes('retentionWitness'))
  }finally{gateway.close();rmSync(root,{recursive:true,force:true})}
 })
+
+test('dev14 scoped business memory repair accepts a sealed episodic-only source, never a full rollback',()=>{
+ const root=temp(),characterId='11111111-1111-4111-8111-111111111111';try{
+  makeLifeFixture(root);put(root,'character-identity.json',{version:1,id:characterId,createdAt:1});
+  rmSync(join(root,'long-term-memory'),{recursive:true,force:true});
+  const business=createBackup({root,config:{}}),source=memoryRepairSource(business,{characterId});
+  assert.equal(Object.keys(source.files).some(n=>n.startsWith('long-term-memory/')),false);
+  assert.equal(inspectLifeMemoryBackup(source,{requireComplete:false}).memory.episodes.count,1);
+  assert.throws(()=>inspectLifeMemoryBackup(source),/不能完整回退/);
+  assert.throws(()=>restoreLifeMemoryBackup(root,source),/不能完整回退/);
+  assert.throws(()=>memoryRepairSource(business,{characterId:'other'}),/相同角色/);
+  assert.equal(previewPortableMemoryRepair(createLifeMemoryBackup(root),source).repairable,0);
+  assert.throws(()=>inspectLifeMemoryBackup({...source,files:{...source.files,'life-memory/episodic.json':'{}'}},{requireComplete:false}),/篡改/);
+ }finally{rmSync(root,{recursive:true,force:true})}
+});

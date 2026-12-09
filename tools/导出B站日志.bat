@@ -72,6 +72,8 @@ if not defined BILI_EXPORT_STATUS_URL if "%BILI_EXPORT_NO_PAUSE%"=="0" (
   echo.
   echo Paste the local DSH management page URL from the browser to capture LIVE Life timer status.
   echo Example: http://127.0.0.1:3080/api/bili-duty/manage
+  echo The endpoint requires owner access. A standalone BAT cannot reuse browser login.
+  echo If unavailable, also export runtime diagnostics from the signed-in management center.
   echo Press Enter to skip; ZIP will mark live scheduler as NOT CAPTURED.
   set /p "BILI_EXPORT_STATUS_URL=Local DSH URL: "
 )
@@ -118,6 +120,7 @@ import stat
 import sys
 import time
 from urllib.parse import urlparse
+from urllib.error import HTTPError
 from urllib.request import build_opener, ProxyHandler, Request, HTTPRedirectHandler
 
 original_root = Path(os.path.abspath(sys.argv[1]))
@@ -1071,13 +1074,26 @@ if status_url or snapshot_file:
             safe_receive={k:number(receive.get(k)) for k in ('verifiedAt','observedSince','receivedFrames','lastFrameAt','officialHints','lastOfficialHintAt') if number(receive.get(k)) is not None}
             for k,allowed in {'phase':('push','http','blocked','unknown'),'identity':('verified','unverified'),'connection':('receiving','handshake-confirmed','connecting','not-observed')}.items():
                 if receive.get(k) in allowed:safe_receive[k]=receive[k]
-            for k in ('observerAttached','productionConnected'):
+            for k in ('observerAttached','productionConnected','dmBaseline','socialBaseline'):
                 if isinstance(receive.get(k),bool):safe_receive[k]=receive[k]
+            # Existing handoff evidence, not a new readiness decision. Missing
+            # fields in older snapshots stay absent rather than implying failure.
+            for lane in ('dm','social'):
+                for suffix,allowed in (('BaselineSource',('browser','http-assisted','http-verified-connection')),
+                                       ('BaselineWait',('waiting-observer','waiting-official-hint','waiting-http-baseline'))):
+                    k=lane+suffix
+                    if k in receive and (receive[k] is None or receive[k] in allowed):safe_receive[k]=receive[k]
+            protection=receive.get('readProtection')
+            if isinstance(protection,dict):
+                safe_receive['readProtection']=pick(protection,['blocked','retryAt','dmIntervalMinutes'])
+            if receive.get('restrictionKind') in ('rate-limit','platform-or-verification','unknown'):
+                safe_receive['restrictionKind']=receive['restrictionKind']
             live['notificationReceive']=safe_receive
         transport=interaction.get('notificationTransport')
         if isinstance(transport,dict):
             live['notificationTransport']={k:transport[k] for k in ('dm','social') if transport.get(k) in ('push','http','blocked','unknown')}
-            if isinstance(transport.get('adapterConfigured'),bool):live['notificationTransport']['adapterConfigured']=transport['adapterConfigured']
+            for k in ('adapterConfigured','recoveryPending'):
+                if isinstance(transport.get(k),bool):live['notificationTransport'][k]=transport[k]
             if number(transport.get('observedAt')) is not None:live['notificationTransport']['observedAt']=transport['observedAt']
         if isinstance(interaction.get('repliesEnabled'),bool):live['interactionRepliesEnabled']=interaction['repliesEnabled']
         dump('live-status-snapshot.json',live)
@@ -1087,6 +1103,11 @@ if status_url or snapshot_file:
                    'schedulerStale':pulse.get('stale') is True}
     except Exception as e:
         live_info={'requested':True,'captured':False,'reason':type(e).__name__}
+        # Record the actual HTTP status only. Never copy the body, headers,
+        # redirect destination, URL, credentials, or infer a specific root cause.
+        if isinstance(e,HTTPError):
+            live_info['httpStatus']=e.code
+            e.close()
         # No URL, private HTTP response, stack trace, or account identity in the manifest.
 dump('live-status-availability.json',live_info)
 

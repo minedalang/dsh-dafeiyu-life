@@ -8622,6 +8622,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const isFollowup=kind==='followup'
       const isSocialSend=['dm_reply','comment_reply'].includes(kind)
       if(isFollowup){/* onSent owns the exact task-linked platform receipt */}
+      else if(['video_like','video_collect','video_follow','video_unfollow','video_folder_delete','video_comment'].includes(kind)){/* Exact video bridge receipt owns Episode attribution. */}
       else if(!isSocialSend||receiptId){
         const accepted=lifeActionAttribution.verified({accountTag:scope,owner:'life',channel:
           kind==='dm_reply'?'dm':kind==='comment_reply'?'comment':kind==='followup'?'todo-followup':'social-agent',
@@ -10538,7 +10539,7 @@ logger:{warn:m=>log('社交意图：'+m)}
               lastSkipReason:safeCode(pulse.lastSkipReason),lastErrorAt:asMs(pulse.lastErrorAt),
               startCount:asMs(pulse.startCount),lastStartedAt:asMs(pulse.lastStartedAt),
               lastStoppedAt:asMs(pulse.lastStoppedAt),stale:pulse.stale===true}},
-          interaction:{checks,repliesEnabled:interactionRepliesAllowed(cfg),notificationReceive:browserLoginManagement.diagnostics(),notificationTransport:scheduler.notificationTransport?{dm:safeCode(scheduler.notificationTransport.dm),social:safeCode(scheduler.notificationTransport.social),observedAt:asMs(scheduler.notificationTransport.observedAt),adapterConfigured:scheduler.notificationTransport.adapterConfigured===true}:null,ownerPriority:Object.fromEntries(Object.entries(scheduler.ownerPriority||{}).filter(([key,value])=>['enabled','checks','lastCheckedAt','lastFinishedAt','durationMs','idleSeconds','activeSeconds','intervalSeconds','nextAt'].includes(key)&&(typeof value==='boolean'||Number.isSafeInteger(value)&&value>=0)))}}
+          interaction:{checks,repliesEnabled:interactionRepliesAllowed(cfg),notificationReceive:browserLoginManagement.diagnostics(),notificationTransport:scheduler.notificationTransport?{dm:safeCode(scheduler.notificationTransport.dm),social:safeCode(scheduler.notificationTransport.social),observedAt:asMs(scheduler.notificationTransport.observedAt),adapterConfigured:scheduler.notificationTransport.adapterConfigured===true,recoveryPending:scheduler.notificationTransport.recoveryPending===true}:null,ownerPriority:Object.fromEntries(Object.entries(scheduler.ownerPriority||{}).filter(([key,value])=>['enabled','checks','lastCheckedAt','lastFinishedAt','durationMs','idleSeconds','activeSeconds','intervalSeconds','nextAt'].includes(key)&&(typeof value==='boolean'||Number.isSafeInteger(value)&&value>=0)))}}
   }
   // Management-only projection: no new Life scheduler, no persistent resource history.
   let resourcePrevious=null,resourceFlight=null
@@ -12851,7 +12852,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         const body=await readBackupBody(req,320_000_000),source=resolveRestoreBackup(req,body)
         if(source?.format!=='dafeiyu-life-memory-backup')validateRestoreIdentity(stateDir,source)
         const backup=memoryRepairSource(source,{characterId:accountBinding.characterId()})
-        const summary=inspectLifeMemoryBackup(backup)
+        const summary=inspectLifeMemoryBackup(backup,{requireComplete:false})
         const scope=()=>accountBinding.characterId()+':'+accountBinding.generation()+':'+getSessionIntegration().revision
         const repairOptions=()=>({sameCharacter:JSON.parse(backup.files['character-identity.json']||'null')?.id===accountBinding.characterId(),accountTag:trustedLifeAccountTag(),halfLifeDays:cfg.mainSessionMemoryHalfLifeDays})
         if(action==='inspect'){const current=createLifeMemoryBackup(stateDir);return sendJson(res,200,{ok:true,summary,memoryPreview:previewPortableMemoryRepair(current,backup,scope(),repairOptions())})}
@@ -13066,15 +13067,16 @@ logger:{warn:m=>log('社交意图：'+m)}
         // Current verified account only. A missing/unsafe lifecycle ledger
         // must not block the original watched/comment timeline.
         let videoRounds=[],lifeDecisions=[],episodeRows=[],explorationEvidence=[]
-        if(trustedLifeAccountTag()){
+        const timelineScope=trustedLifeAccountTag(),timelineGeneration=accountBinding.generation()
+        const watchSnapshot=ownedSelectionSnapshot({includeOwnerWatches:true})
+        const watched=watchSnapshot.ok===true?watchSnapshot.rows:[]
+        if(timelineScope&&timelineScope===trustedLifeAccountTag()&&timelineGeneration===accountBinding.generation()){
           const ledger=readLifeDiagnostic('事件',()=>lifeAgentEvents?.status(),null)
           videoRounds=ledger?.recentVideoRounds||[]
           lifeDecisions=ledger?.timeline||[]
-          episodeRows=readLifeDiagnostic('经历',()=>universalLifeEpisodes?.list({limit:20,includeClosed:true})||[],[])
+          episodeRows=readLifeDiagnostic('经历',()=>universalLifeEpisodes?.list({limit:20,includeClosed:true,publicBvids:watched.map(row=>row.bvid)})||[],[])
           explorationEvidence=readLifeDiagnostic('契机',()=>lifeOpportunities?.timelineEvidence({days,limit:300})||[],[])
         }else lifeDiagnosticFailures.clear()
-        const watchSnapshot=ownedSelectionSnapshot({includeOwnerWatches:true})
-        const watched=watchSnapshot.ok===true?watchSnapshot.rows:[]
         const rows=buildLifeTimeline({watched,ownerWatches:watchSnapshot.ownerWatches||[],videoRounds,lifeDecisions,comments,emotionHistory:emotion.history,relationshipRows:relationships,episodes:episodeRows,explorationEvidence,days,limit:160})
         const continuity=groupLifeTimeline(rows)
         const counts=Object.fromEntries(['video','video-round','life-read','life-write','life-reflection','life-rest','life-action','comment','life-idle','life-consider','emotion','relationship'].map(k=>[k,rows.filter(row=>row.type===k).length]))
