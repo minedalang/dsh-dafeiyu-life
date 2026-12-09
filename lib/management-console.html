@@ -3557,7 +3557,7 @@ dialog[open]::backdrop{opacity:1}
 <div class="fields">
 <div><label for="dm-sentinel-minutes">私信未读计数哨兵（分钟，5–120）</label><input id="dm-sentinel-minutes" type="number" min="5" max="120" step="1" value="10"><p class="setting-note">仅控制 HTTP 备用计数检查；限流后按共享保护延期。发现新增未读后才读取会话列表与必要的联系人消息。活跃对话按下方定向检查设置执行。当前接口不包含粉丝团私信，仍沿用现有普通私信监控范围。</p></div>
 <div><label for="social-sentinel-minutes">互动通知计数哨兵（分钟，5–120）</label><input id="social-sentinel-minutes" type="number" min="5" max="120" step="1" value="10"><p class="setting-note">评论回复、@ 与点赞共用互动计数接口；发现对应类别增加后，才读取相应通知详情。</p></div>
-<div><label for="dm-reconciliation-minutes">私信详情一致性核对（分钟，30–120）</label><input id="dm-reconciliation-minutes" type="number" min="30" max="120" step="1" value="30"><p class="setting-note">会话列表至少间隔 30 分钟（含浏览器与宿主），必要时读取消息。独立于计数哨兵；较长周期减少读取，但可能延迟发现计数未反映的变化。</p></div>
+<div><label for="dm-reconciliation-minutes">空闲私信一致性核对（分钟，30–120）</label><input id="dm-reconciliation-minutes" type="number" min="30" max="120" step="1" value="60"><p class="setting-note">有新消息提示时按读取保护发现发送者；无变化时才按此周期核对。正常列表间隔至少 10 分钟，私信限流观察期间至少 30 分钟。</p></div>
 <div><label for="social-reconciliation-minutes">互动详情一致性核对（分钟，30–120）</label><input id="social-reconciliation-minutes" type="number" min="30" max="120" step="1" value="30"><p class="setting-note">检查已启用的回复、@ 与点赞通知。首次基线、真实变化及重连补偿仍受共享读取保护；默认 30 分钟。</p></div>
 <div><label>限流与异常处理</label><p class="setting-note">两个哨兵及所有详情读取统一经过账号隔离、跨重启请求预算和 -509 自适应退避。接口失败不会当作未读数为 0，也不会回退到高频详情轮询。</p></div>
 </div>

@@ -13,14 +13,14 @@ const minute=60_000
 const dmCounts=(followUnread=0)=>({followUnread,unfollowUnread:0,dustbinUnread:0,unfollowPushUnread:0,dustbinPushUnread:0,bizFollowUnread:0,bizUnfollowUnread:0,customUnread:0})
 const socialCounts=(replyCount=0,atCount=0,likeCount=0)=>({mode:'split',replyCount,atCount,replyAtTotal:replyCount+atCount,likeCount})
 const wait=()=>new Promise(resolve=>setTimeout(resolve,12))
-function fixture({dmUnread=dmCounts(),socialUnread=socialCounts(),notificationSource,getNotificationSource,getAccountGeneration=()=>0,continuationResult=null,bootstrapResult=null,runAutomatic,config={}}={}){
+function fixture({dmUnread=dmCounts(),socialUnread=socialCounts(),notificationSource,getNotificationSource,getAccountGeneration=()=>0,continuationResult=null,bootstrapResult=null,runAutomatic,config={},listFloorMinutes=5}={}){
   const dir=mkdtempSync(join(tmpdir(),'bili-sentinel-scheduler-'));let now=1_800_000_000_000
   const counts=new Map(),lastReadAtByKind={},reasons=[];let blocked=false
   const budget={
     record(kind){reasons.push({kind,reason:currentReadReason()});counts.set(kind,(counts.get(kind)||0)+1);lastReadAtByKind[kind]=now},
     status(){return {blocked,retryAt:0,minuteLimit:30,hourLimit:450,minuteUsed:0,hourUsed:0,
       byKind:[...counts].map(([kind,hour])=>({kind,hour,minute:hour})),lastReadAtByKind:{...lastReadAtByKind},
-      dmListIntervalMinutes:5,dmListNextAt:lastReadAtByKind['dm-list']?lastReadAtByKind['dm-list']+5*minute:0,
+      dmUnreadIntervalMinutes:5,dmListIntervalMinutes:listFloorMinutes,dmListNextAt:lastReadAtByKind['dm-list']?lastReadAtByKind['dm-list']+listFloorMinutes*minute:0,
       dmUnreadNextAt:lastReadAtByKind['dm-unread']?lastReadAtByKind['dm-unread']+5*minute:0,
       socialUnreadNextAt:lastReadAtByKind['social-unread']?lastReadAtByKind['social-unread']+5*minute:0,socialEndpoints:{}}}
   }
@@ -39,7 +39,7 @@ function fixture({dmUnread=dmCounts(),socialUnread=socialCounts(),notificationSo
     readPrivateUnread:async()=>{budget.record('dm-unread');return structuredClone(dmValue)},
     readSocialUnread:async()=>{budget.record('social-unread');return structuredClone(socialValue)},
     getConfig:()=>({masterEnabled:true,dmWatch:true,commentWatchReplies:true,commentAtEnabled:true,
-      dmActivePollEnabled:true,dmActivePollSeconds:60,dmSentinelMinutes:5,socialSentinelMinutes:5,...config}),now:()=>now,logger:{error:()=>{}}})
+      dmActivePollEnabled:true,dmActivePollSeconds:60,dmSentinelMinutes:5,socialSentinelMinutes:5,dmReconciliationMinutes:30,...config}),now:()=>now,logger:{error:()=>{}}})
   return {dir,scheduler,budget,dmCalls,commentCalls,reasons,unblock(){blocked=false},advance(ms){now+=ms},setDm(v){dmValue=structuredClone(v)},setSocial(v){socialValue=structuredClone(v)},setContinuation(v){continuationDue=v},setNeedsBootstrap(v){needsBootstrap=v},setFast(v){fastUid=v}}
 }
 
@@ -67,17 +67,19 @@ test('未读计数不变时不重复读取会话列表、评论回复或 @ 详�
   }finally{f.scheduler.stop();rmSync(f.dir,{recursive:true,force:true})}
 })
 
-test('私信计数增加才触发会话列表；互动类别增加只读取对应详情',async()=>{
-  const f=fixture();try{
+test('私信计数增加保留发现义务直到共享列表间隔；互动类别增加只读取对应详情',async()=>{
+  const f=fixture({listFloorMinutes:10});try{
     f.scheduler.start();await wait();f.advance(15_001);await f.scheduler.tick()
     const beforeDm=f.dmCalls.filter(x=>!x.fastUid&&!x.continuationOnly).length
     f.setDm(dmCounts(1));f.advance(5*minute);await f.scheduler.tick()
-    assert.equal(f.dmCalls.filter(x=>!x.fastUid&&!x.continuationOnly).length,beforeDm+1)
+    assert.equal(f.dmCalls.filter(x=>!x.fastUid&&!x.continuationOnly).length,beforeDm)
+    assert.equal(f.scheduler.status().sentinels.private.pending,true)
     const beforeComments=f.commentCalls.length
     f.setSocial(socialCounts(1,0,0));f.advance(5*minute);await f.scheduler.tick()
     f.advance(15_001);await f.scheduler.tick()
     assert.equal(f.commentCalls.length,beforeComments+1)
     assert.deepEqual(f.commentCalls.at(-1),{notifications:true,mentions:false,top:false})
+    f.advance(25*minute);await f.scheduler.tick();assert.equal(f.dmCalls.filter(x=>!x.fastUid&&!x.continuationOnly).length,beforeDm+1)
   }finally{f.scheduler.stop();rmSync(f.dir,{recursive:true,force:true})}
 })
 
@@ -201,7 +203,7 @@ test('全量发现受列表门禁延期时允许已知主人定向检查，门�
   comments:{poll:async()=>({})},logger:{error(){}}})
  try{scheduler.start();await wait();assert.deepEqual(calls,[{}]);
   unread=1;t+=10*minute;listFloor=t+20*minute;await scheduler.tick();assert.deepEqual(calls,[{},{owner:'12345'}]);assert.equal(scheduler.status().sentinels.private.pending,true);
-  t+=20*minute;await scheduler.tick();assert.deepEqual(calls,[{},{owner:'12345'},{}]);assert.equal(scheduler.status().sentinels.private.pending,false);
+  t+=50*minute;await scheduler.tick();assert.deepEqual(calls,[{},{owner:'12345'},{}]);assert.equal(scheduler.status().sentinels.private.pending,false);
   await scheduler.tick();assert.deepEqual(calls.at(-1),{owner:'12345'});
  }finally{await scheduler.closeAndWait();rmSync(dir,{recursive:true,force:true})}
 })
@@ -222,7 +224,7 @@ test('评论详情在途时切换账号不结算新账号的待核对状态',asy
 
 test('trusted push snapshots retain quiet idle and allow only hinted active conversation checks; explicit HTTP fallback retains floor',async()=>{
  let mode='push',dmSnapshot=dmCounts(),socialSnapshot=socialCounts(),hints=null
- const f=fixture({notificationSource:({tag,generation})=>{
+ const f=fixture({config:{socialReconciliationMinutes:120},notificationSource:({tag,generation})=>{
    const dm=dmSnapshot,social=socialSnapshot
    return {accountTag:tag,generation,dm:{mode,snapshot:dm},social:{mode,snapshot:social},hints,acknowledge(){if(dmSnapshot!==dm||socialSnapshot!==social)return false;dmSnapshot=socialSnapshot=hints=null;return true}}
  }})
@@ -232,7 +234,7 @@ test('trusted push snapshots retain quiet idle and allow only hinted active conv
    f.setFast('123456');await f.scheduler.tick();assert.equal(f.dmCalls.length,1,'healthy push must not poll an idle active contact')
    hints={dm:true};await f.scheduler.tick();assert.equal(f.dmCalls.length,2);assert.deepEqual(f.dmCalls.at(-1),{fastUid:'123456'})
    await f.scheduler.tick();assert.equal(f.dmCalls.length,2)
-   f.advance(5*minute);dmSnapshot=dmCounts(1);socialSnapshot=socialCounts(0,1,0)
+   f.advance(30*minute);dmSnapshot=dmCounts(1);socialSnapshot=socialCounts(0,1,0)
    await f.scheduler.tick();assert.equal(f.dmCalls.length,3);assert.equal(f.commentCalls.length,2)
    assert.deepEqual(f.commentCalls.at(-1),{notifications:false,mentions:true,top:false})
    mode='http';await f.scheduler.tick();assert.equal(f.budget.status().lastReadAtByKind['dm-unread'],undefined)
@@ -341,7 +343,7 @@ test('dev13 retaining push adapter retries a busy ledger without a new frame or 
 test('dev13 verified category hints discover new events without counter changes or another counter request',async()=>{
  const life=createNotificationLifecycle({accountTag:'0123456789abcdef',generation:0}),lease=life.begin()
  life.ready(lease);life.accept(lease,{dm:dmCounts(),social:socialCounts()})
- const f=fixture({notificationSource:scope=>life.source(scope)})
+ const f=fixture({config:{socialReconciliationMinutes:120},notificationSource:scope=>life.source(scope)})
  try{
    f.scheduler.start();await wait();assert.equal(f.dmCalls.length,1);assert.equal(f.commentCalls.length,1)
    life.acceptHint(lease,'replies');life.acceptHint(lease,'replies');life.acceptHint(lease,'dm')
@@ -349,7 +351,7 @@ test('dev13 verified category hints discover new events without counter changes 
    await f.scheduler.tick();assert.equal(f.dmCalls.length,1);assert.equal(f.scheduler.status().sentinels.private.pending,true)
    assert.deepEqual(f.commentCalls.at(-1),{notifications:true,mentions:false,top:false});assert.equal(f.commentCalls.length,2)
    life.acceptHint(lease,'mentions');await f.scheduler.tick();assert.deepEqual(f.commentCalls.at(-1),{notifications:false,mentions:true,top:false})
-   f.advance(5*minute);await f.scheduler.tick();assert.equal(f.dmCalls.length,2)
+   f.advance(30*minute);await f.scheduler.tick();assert.equal(f.dmCalls.length,2)
    await f.scheduler.tick();assert.equal(f.dmCalls.length,2);assert.equal(f.commentCalls.length,3)
    assert.equal(f.budget.status().lastReadAtByKind['dm-unread'],undefined);assert.equal(f.budget.status().lastReadAtByKind['social-unread'],undefined)
  }finally{await f.scheduler.closeAndWait();life.close();rmSync(f.dir,{recursive:true,force:true})}
@@ -415,7 +417,7 @@ test('dev13 first push connection and reconnect perform one coalesced HTTP catch
   f.advance(15_001);await f.scheduler.tick();assert.equal(reads('social-unread'),2);assert.deepEqual(f.scheduler.status().notificationCatchUp,{dm:false,social:false});assert.equal(f.commentCalls.length,2)
   // No ordinary 5m polling while healthy; only the existing periodic detail reconciliation.
   f.advance(5*minute);await f.scheduler.tick();assert.equal(reads('dm-unread'),2);assert.equal(reads('social-unread'),2)
-  life.acceptHint(lease,'dm');await f.scheduler.tick();assert.equal(reads('dm-unread'),2);assert.equal(f.dmCalls.length,3)
+  life.acceptHint(lease,'dm');await f.scheduler.tick();assert.equal(reads('dm-unread'),2);assert.equal(f.dmCalls.length,3);assert.equal(f.scheduler.status().sentinels.private.pending,false)
   life.disconnect(lease);lease=life.begin();life.ready(lease,{requestCatchUp:true});life.deny();f.advance(5*minute);await f.scheduler.tick();assert.equal(reads('dm-unread'),2);assert.equal(reads('social-unread'),2)
  }finally{await f.scheduler.closeAndWait();life.close();rmSync(f.dir,{recursive:true,force:true})}
 })
@@ -619,7 +621,7 @@ test('independent reconciliation periods retain first baseline and changes befor
   f.advance(30*minute);await f.scheduler.tick();assert.equal(f.dmCalls.length,dm);assert.equal(f.commentCalls.length,social)
   f.advance(30*minute);await f.scheduler.tick();assert.equal(f.dmCalls.length,dm);assert.equal(f.commentCalls.length,social+1)
   assert.equal(f.scheduler.status().sentinels.private.reconciliationMinutes,120);assert.equal(f.scheduler.status().sentinels.interaction.reconciliationMinutes,60)
-  config.dmSentinelMinutes=5;f.setDm(dmCounts(1));await f.scheduler.tick();assert.equal(f.dmCalls.length,dm+1,'actual counter increase bypasses periodic deadline')
+  config.dmSentinelMinutes=5;f.setDm(dmCounts(1));await f.scheduler.tick();assert.equal(f.dmCalls.length,dm+1,'counter change uses the shared list floor, not idle reconciliation');assert.equal(f.scheduler.status().sentinels.private.pending,false)
   config.dmReconciliationMinutes=30;config.dmSentinelMinutes=120;f.advance(30*minute);await f.scheduler.tick();assert.equal(f.dmCalls.length,dm+2,'live period change uses latest success time')
  }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
 })
@@ -801,7 +803,7 @@ test('push active conversation can use existing detail lane while full-list reco
  const f=fixture({notificationSource:({tag,generation})=>({accountTag:tag,generation,dm:{mode:'push',snapshot},social:{mode:'push'},hints,acknowledge(){snapshot=null;hints=null;return true}})})
  try{f.scheduler.start();await wait();assert.deepEqual(f.dmCalls,[{}]);f.advance(minute);hints={dm:true};f.setFast('123456');await f.scheduler.tick()
  assert.deepEqual(f.dmCalls,[{},{fastUid:'123456'}]);assert.equal(f.scheduler.status().sentinels.private.pending,true)
- f.advance(4*minute);await f.scheduler.tick();assert.deepEqual(f.dmCalls,[{},{fastUid:'123456'},{}]);assert.equal(f.scheduler.status().sentinels.private.pending,false)
+ f.advance(29*minute);await f.scheduler.tick();assert.deepEqual(f.dmCalls,[{},{fastUid:'123456'},{}]);assert.equal(f.scheduler.status().sentinels.private.pending,false)
  assert.equal(f.budget.status().byKind.find(r=>r.kind==='dm-unread'),undefined)
  }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
 })
@@ -810,7 +812,7 @@ test('push active conversation can use existing detail lane while full-list reco
 test('push event prioritizes active detail once even when list is available; pending unknown sender cannot starve',async()=>{
  let snapshot=dmCounts(),hints=null,key={}
  const f=fixture({notificationSource:({tag,generation})=>({accountTag:tag,generation,dm:{mode:'push',snapshot,catchUpKey:key},social:{mode:'push'},hints,acknowledge(){snapshot=null;hints=null;return true}})})
- try{f.scheduler.start();await wait();assert.deepEqual(f.dmCalls,[{}]);f.advance(5*minute)
+ try{f.scheduler.start();await wait();assert.deepEqual(f.dmCalls,[{}]);f.advance(30*minute)
  f.setFast('123456');hints={dm:true};await f.scheduler.tick()
  assert.deepEqual(f.dmCalls,[{},{fastUid:'123456'}]);assert.equal(f.scheduler.status().sentinels.private.pending,true)
  // A fresh hint must not postpone a now-due list forever.
@@ -825,7 +827,7 @@ test('old-connection active hint is not reused on reconnect; durable unknown dis
  const f=fixture({notificationSource:({tag,generation})=>({accountTag:tag,generation,dm:{mode:'push',snapshot,catchUpKey:key},social:{mode:'push'},hints,acknowledge(){snapshot=null;hints=null;return true}}),runAutomatic:async(_policy,task)=>{if(hold){key={};hold=false}return task()}})
  try{f.scheduler.start();await wait();f.advance(minute);f.setFast('123456');hints={dm:true};hold=true;await f.scheduler.tick()
  assert.deepEqual(f.dmCalls,[{}]);assert.equal(f.scheduler.status().sentinels.private.pending,true)
- f.setFast('123456');await f.scheduler.tick();assert.deepEqual(f.dmCalls,[{}]);f.advance(4*minute);await f.scheduler.tick()
+ f.setFast('123456');await f.scheduler.tick();assert.deepEqual(f.dmCalls,[{}]);f.advance(29*minute);await f.scheduler.tick()
  assert.deepEqual(f.dmCalls,[{},{}]);assert.equal(f.scheduler.status().sentinels.private.pending,false)
  }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
 })
@@ -890,4 +892,29 @@ test('fresh HTTP fallback defaults to ten minutes for both unread counters',asyn
   f.advance(5*minute);await f.scheduler.tick();assert.equal(f.budget.status().byKind.find(x=>x.kind==='dm-unread').hour,1);
   f.advance(5*minute);await f.scheduler.tick();assert.equal(f.budget.status().byKind.find(x=>x.kind==='dm-unread').hour,2);
  }finally{f.scheduler.stop();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+test('default 60 minute idle reconciliation does not delay real changes beyond list floor',async()=>{
+ const f=fixture({config:{dmReconciliationMinutes:undefined},listFloorMinutes:10});try{
+ f.scheduler.start();await wait();f.advance(15_001);await f.scheduler.tick();const n=f.dmCalls.length;
+ f.setDm(dmCounts(1));f.advance(5*minute);await f.scheduler.tick();assert.equal(f.dmCalls.length,n);assert.equal(f.scheduler.status().sentinels.private.pending,true);
+ f.setFast('123456');await f.scheduler.tick();assert.equal(f.dmCalls.at(-1).fastUid,'123456');assert.equal(f.scheduler.status().sentinels.private.pending,true);
+ f.advance(5*minute);await f.scheduler.tick();assert.equal(f.dmCalls.length,n+2);assert.equal(f.scheduler.status().sentinels.private.pending,false);
+ f.advance(50*minute);await f.scheduler.tick();assert.equal(f.dmCalls.length,n+2);
+ f.advance(10*minute);await f.scheduler.tick();assert.equal(f.dmCalls.length,n+3);
+ }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+test('cached list drains at existing sentinel cadence without list gate bypass or newer discovery acknowledgement',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'dm-cache-scheduler-'));let t=1_800_000_000_000,unread=0,lists=0,reads=0,cache=null,floor=0,fast='';
+ const scheduler=createInteractionScheduler({dataDir:dir,getAccountTag:()=> '0123456789abcdef',now:()=>t,
+ getConfig:()=>({masterEnabled:true,dmWatch:true,dmSentinelMinutes:10}),readPrivateUnread:async()=>dmCounts(unread),
+ readBudget:{status:()=>({blocked:false,dmListNextAt:floor})},comments:{poll:async()=>({})},logger:{error(){}},
+ dm:{hasDiscoverySnapshot:()=>cache!==null,nextFastUid:()=>{const v=fast;fast='';return v},poll:async opts=>{
+ if(opts.fastUid)return {ok:true};if(!cache){assert.ok(t>=floor);lists++;floor=t+30*minute;cache={revision:opts.discoveryRevision,remaining:2}}
+ reads++;const revision=cache.revision;cache.remaining--;const remaining=cache.remaining;if(!remaining)cache=null;return {ok:true,discoveryRevision:revision,scanRemaining:remaining};}}})
+ try{scheduler.start();await wait();assert.equal(lists,1);assert.equal(reads,1);t+=5*minute;await scheduler.tick();assert.equal(reads,1);
+ unread=1;t+=5*minute;await scheduler.tick();assert.equal(reads,2);assert.equal(lists,1);assert.equal(scheduler.status().sentinels.private.pending,true);
+ t+=20*minute;await scheduler.tick();assert.equal(lists,2);assert.equal(reads,3);
+ }finally{await scheduler.closeAndWait();rmSync(dir,{recursive:true,force:true})}
 })

@@ -12,6 +12,7 @@ import {createLiveNotificationProjection} from './dev13-browser-notification-liv
 import {createBrowserReceiveLedger} from './dev13-browser-receive-ledger.mjs'
 import {notificationEndpointLabel,notificationEndpointPaths} from './dev13-notification-observer.mjs'
 import {browserReadKind,createBrowserReadAdmission} from '../lib/browser-read-admission.mjs'
+import {normalizeBrowserDmDelta} from '../lib/browser-dm-delta.mjs'
 import {createOfficialNotifyObserver} from '../lib/browser-notify-observer.mjs'
 import {goChromiumCompatibility,chromiumDownloadDiagnostic} from '../lib/browser-runtime-install.mjs'
 import {browserQrLoginPage,isBrowserQrLoginDocument,createBrowserQrObserver} from '../lib/browser-login-qr.mjs'
@@ -156,10 +157,11 @@ export function createBrowserTrafficSummary({lightweight=false,call,onFailure=()
 
 // Observe existing page traffic only. The nav response is used as proof of the
 // account in the isolated browser, not to obtain or export credentials.
-export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,onReceiveState,observeOfficialNotifications=false}){
+export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,onReceiveState,onDmDelta,observeOfficialNotifications=false}){
   if(!UID.test(String(expectedUid)))throw Error('expected-uid-required')
   let verified=false,closed=false,stopping=false,navGeneration=0,verifiedAt=null,lastReceivedAt=null,document=null
-  const nav=new Map(),counterHttp=new Set(),healthy=new Set(),socketSerial=new Map()
+  const nav=new Map(),counterHttp=new Set(),healthy=new Set(),socketSerial=new Map(),deltaHttp=new Map()
+  let deltaEpoch=0
   let receivedFrames=0
   let seq=0, counterRevision=0, stopReason=null, counters={dm:null,social:null}
   let counterRevisions={dm:0,social:0},changeRevisions={dm:0,replies:0,mentions:0}
@@ -174,7 +176,7 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
   const notifyState=()=>onReceiveState?.({identity:verified?'verified':'unverified',
     ...receiveEvidence(),generation:navGeneration,snapshot:structuredClone(counters),counterRevisions:{...counterRevisions},changeRevisions:{...changeRevisions},refreshRevision,counterRefreshRevisions:{...counterRefreshRevisions},stopReason,
     reloginRequired:stopReason==='login-required'})
-  const resetCounters=()=>{counters={dm:null,social:null};counterRevision=0;counterRevisions={dm:0,social:0};changeRevisions={dm:0,replies:0,mentions:0};refreshRevision=0;officialDmRevision=0;counterRefreshRevisions={dm:0,social:0}}
+  const resetCounters=()=>{deltaEpoch++;deltaHttp.clear();counters={dm:null,social:null};counterRevision=0;counterRevisions={dm:0,social:0};changeRevisions={dm:0,replies:0,mentions:0};refreshRevision=0;officialDmRevision=0;counterRefreshRevisions={dm:0,social:0}}
   const halt=(reason,detail)=>{if(stopping||closed)return;if(detail)emit({kind:'managed-browser-read-refused',detail});stopping=true;verified=false;officialObserver?.invalidate();stopReason=reason;resetCounters();lastReceivedAt=null;notifyState();emit({kind:'managed-receive-stopped',reason});stop(reason)}
   const officialObserver=observeOfficialNotifications?createOfficialNotifyObserver({call,emit,onState:notifyState,onHint:hint=>{
     if(!verified||closed||stopping||!receiving.size)return
@@ -243,6 +245,36 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
       if(method==='Network.requestWillBeSent'&&p.frameId===document.id&&document.loader&&p.loaderId!==document.loader)return
       projection.event(method,p)
       if(stopping)return
+      // Reuse the official page's response only after verified identity and
+      // current socket frames. Never initiate a new request or decode a push
+      // frame. The shared admission owns the actual network dispatch.
+      if(method==='Network.requestWillBeSent'){
+        deltaHttp.delete(id)
+        if(typeof onDmDelta==='function'&&observeOfficialNotifications&&verified&&receiving.size&&receivedFrames>0&&lastReceivedAt>=verifiedAt&&
+          officialObserver?.status()===true&&p.frameId===document.id&&isOfficialDocument(p.documentURL)&&
+          p.request?.method==='GET'&&browserReadKind(p.request.url)==='dm-delta'&&!p.redirectResponse)
+          deltaHttp.set(id,{epoch:deltaEpoch,url:p.request.url,ok:false})
+      }else if(method==='Network.responseReceived'&&deltaHttp.has(id)){
+        const item=deltaHttp.get(id)
+        if(p.response?.url!==item.url||p.response?.status!==200){deltaHttp.delete(id);if(p.response?.url===item.url&&p.response?.status===401)halt('login-required');}
+        else item.ok=true
+      }else if(method==='Network.loadingFailed')deltaHttp.delete(id)
+      else if(method==='Network.loadingFinished'&&deltaHttp.has(id)){
+        const item=deltaHttp.get(id);deltaHttp.delete(id)
+        if(item.ok)call('Network.getResponseBody',{requestId:id}).then(result=>{
+          if(closed||stopping||!verified||item.epoch!==deltaEpoch||!receiving.size||officialObserver?.status()!==true)return
+          let body;try{body=JSON.parse(result.base64Encoded?Buffer.from(result.body,'base64').toString('utf8'):result.body)}catch{return}
+          if(body?.code===-101){halt('login-required');return}
+          const rows=normalizeBrowserDmDelta(body,expectedUid)
+          if(!rows?.length)return
+          // Callback is internal only. Status and log rows never contain UID,
+          // query parameters or message content. A failed handoff retains the
+          // original notification's independent full-discovery obligation.
+          // The queued, identified sessions are independent of anonymous
+          // notification hints. Do not manufacture a second unknown discovery.
+          if(onDmDelta(rows)===true)emit({kind:'managed-dm-delta-accepted',count:rows.length})
+        }).catch(()=>{})
+      }
       if(method==='Network.requestWillBeSent'){
         counterHttp.delete(id)
         if(isCounter(p.request?.url)&&isOfficialDocument(p.documentURL)&&p.request?.method==='GET')counterHttp.add(id)
@@ -281,7 +313,7 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
   }
 }
 
-export async function runManagedBrowser({browser,profile,headless,expectedUid,emit=console.log,input=process.stdin,output=process.stdout,spawnImpl=spawn,onReceiveState,signal,lightweight=false,loginQr=false,resetLogin=false,onLoginState,onQrDiagnostic,readBudget=null,isReadCurrent,observeOfficialNotifications=false,suppressDmList=()=>false,suppressBackgroundRead=()=>false}){
+export async function runManagedBrowser({browser,profile,headless,expectedUid,emit=console.log,input=process.stdin,output=process.stdout,spawnImpl=spawn,onReceiveState,onDmDelta,signal,lightweight=false,loginQr=false,resetLogin=false,onLoginState,onQrDiagnostic,readBudget=null,isReadCurrent,observeOfficialNotifications=false,suppressDmList=()=>false,suppressBackgroundRead=()=>false}){
   if(headless&&!UID.test(String(expectedUid)))throw Error('expected-uid-required')
   if(lightweight&&(!headless||loginQr))throw Error('usage')
   if(loginQr&&(!headless||typeof onLoginState!=='function'))throw Error('usage')
@@ -377,7 +409,7 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
       const call=(method,params)=>client.call(method,params,sessionId),onFailure=(why,detail)=>{if(why==='platform-refused'&&detail)emit({kind:'managed-browser-read-refused',detail});exitCode=1;if(receiver)receiver.fail(why);else void close(why)}
       const readAdmission=readBudget?createBrowserReadAdmission({readBudget,isCurrent:()=>!closing&&isReadCurrent(),call,onFailure,suppressAckPolling:observeOfficialNotifications===true,suppressDmList:()=>observeOfficialNotifications===true&&suppressDmList()===true,onDmListSuppressed:()=>emit({kind:'managed-browser-dm-list-suppressed'}),suppressBackgroundRead:kind=>observeOfficialNotifications===true&&suppressBackgroundRead(kind)===true}):null
       traffic=createBrowserTrafficSummary({lightweight,call,onFailure,readAdmission})
-      receiver=createManagedReceiver({expectedUid,observeOfficialNotifications,onReceiveState:state=>onReceiveState?.({...state,traffic:traffic.status()}),call:(method,params)=>readAdmission&&method==='Network.getResponseBody'?readAdmission.readBody(params.requestId):call(method,params),emit,stop:why=>{exitCode=1;void close(why)}})
+      receiver=createManagedReceiver({expectedUid,observeOfficialNotifications,onDmDelta:readAdmission?onDmDelta:undefined,onReceiveState:state=>onReceiveState?.({...state,traffic:traffic.status()}),call:(method,params)=>readAdmission&&method==='Network.getResponseBody'?readAdmission.readBody(params.requestId):call(method,params),emit,stop:why=>{exitCode=1;void close(why)}})
       }
       if(observeOfficialNotifications&&!loginQr){await receiver.enableOfficialObserver();ensureRunning()}
       await client.call('Network.enable',{},sessionId)

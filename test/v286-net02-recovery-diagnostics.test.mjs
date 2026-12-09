@@ -24,7 +24,7 @@ test('NET-02 two-hour observation survives restart; each completed list read low
  globalThis.fetch=async()=>{calls++;return new Response(JSON.stringify({code:0,data:payload}),{status:200})}
  try{
   now=latest+2*H;const cred={sessdata:'fixture'}
-  await assert.rejects(()=>listSessions(cred,{readBudget:make()}),TypeError)
+  await assert.rejects(()=>listSessions(cred,{readBudget:make()}),/结构不完整/)
   state=make().status();assert.equal(state.dmListRateLevel,2);assert.equal(state.dmListLastDecayAt,0);assert.equal(state.dmListDecayEligibleAt,now)
   await assert.rejects(()=>listSessions(cred,{readBudget:make()}),e=>e.reason==='dm-list-interval')
   assert.equal(calls,1,'malformed reply still consumes the original request token')
@@ -60,7 +60,7 @@ test('NET-02 highest level recovers one step per parsed list after two hours; ne
   now=resetAt+30*M;code=0;await read();assert.equal(make().status().dmListRateLevel,3)
   now=resetAt+2*H;await read();state=make().status();assert.equal(state.dmListRateLevel,2);assert.equal(state.dmListNextAt,now+30*M)
   now+=30*M;await read();state=make().status();assert.equal(state.dmListRateLevel,1);assert.equal(state.dmListNextAt,now+30*M)
-  now+=30*M;await read();state=make().status();assert.equal(state.dmListRateLevel,0);assert.equal(state.dmListIntervalMinutes,30);assert.equal(state.dmUnreadIntervalMinutes,5);assert.equal(state.rateLimitEvents.length,4);assert.equal(calls,7)
+  now+=30*M;await read();state=make().status();assert.equal(state.dmListRateLevel,0);assert.equal(state.dmListIntervalMinutes,10);assert.equal(state.dmUnreadIntervalMinutes,5);assert.equal(state.rateLimitEvents.length,4);assert.equal(calls,7)
  }finally{globalThis.fetch=original}
 })
 

@@ -270,3 +270,13 @@ for(const boundary of ['time','quota'])test('technical '+boundary+' boundary ret
  const stored=restarted.intentions({includeClosed:true,limit:20,fullHistory:true}).find(x=>x.id===seed.id)
  assert.equal(stored.episodeSteps,3);assert.deepEqual(stored.visitedBvids,[BV,OTHER]);assert.equal(stored.receipt,'fish-chose-enough-evidence')
 }))
+
+ test('continuation model timeout retains canonical Episode and schedules existing provider backoff',()=>home(async dir=>{
+ let clock=T;const now=()=>clock,life=makeLife(dir,now),seed=life.beginHomeExploration(ROUND,picked,scope)
+ const first=makePlanner(dir,life,[{action:'resume_episode',id:seed.id},()=>{throw Error('DSH 宿主模型调用超时')}],{now})
+ const result=await first.planner.tick();assert.equal(result.continuation.reason,'model-unavailable');assert.equal(first.reads,0);assert.equal(first.calls,2)
+ assert.ok(life.continuations().some(x=>x.id===seed.id));assert.ok(first.wakes.some(x=>x.sourceKey===seed.id+':retry:1'))
+ const skipped=await first.planner.tick();assert.equal(skipped.skipped,'model-backoff');assert.ok(skipped.nextAt>clock)
+ clock=skipped.nextAt+5*60_000+1;const restarted=makeLife(dir,now),next=makePlanner(dir,restarted,[{action:'resume_episode',id:seed.id},{action:'inspect_exploration',id:seed.id,bvid:BV},{action:'stop',stopReasonCode:'enough_evidence'}],{now})
+ const resumed=await next.planner.tick({force:true});assert.equal(next.reads,1);assert.equal(resumed.continuation.reason,'fish-chose-enough-evidence')
+ }))

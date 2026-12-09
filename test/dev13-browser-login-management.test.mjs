@@ -513,3 +513,12 @@ test('successful network-priority retry releases only after fresh connection pro
 test('scheduled fallback retry cannot follow another account or stale receipt',async t=>{
  const f=persistentReceive(t);let at=retryStart;const m=f.make({automaticLoginReceive:true,now:()=>at});m.maintain();await tick();f.run[0].exit('browser-command-timeout');await tick();f.setAccount({activeUid:'456',generation:2});at+=retryHour;assert.equal(m.noteHttpSuccess(receiveScope,at),false);assert.equal(m.diagnostics().retryAt,undefined);m.maintain();await tick();assert.equal(f.run.length,1)
 })
+
+test('production host owns incremental HTTP; managed receive suppresses page delta even before readiness',async t=>{
+ const {opts,run}=setup(t);const m=createBrowserLoginManagement({...opts,readBudget:{acquire(){}},getAccountTag:()=>receiveScope.tag,hostOwnsDmDelta:true});t.after(()=>m.shutdown())
+ m.login();await tick();await m.stop();m.startReceive();await tick();const job=run[1]
+ assert.equal(job.onDmDelta,undefined);assert.equal(job.suppressBackgroundRead('dm-delta'),true)
+ assert.equal(job.suppressBackgroundRead('dm-unread'),false)
+ job.onReceiveState(readyReceive());assert.equal(job.suppressBackgroundRead('dm-delta'),true)
+ await m.stop()
+})

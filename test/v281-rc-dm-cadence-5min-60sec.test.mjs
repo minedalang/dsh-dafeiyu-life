@@ -28,12 +28,12 @@ test('notification-sentinel plan keeps legacy config compatibility and active DM
   assert.match(ui,/dmActivePollSeconds\?\?60/)
 })
 
-test('DM list cannot be re-polled before 30m across process object restarts; detail snapshots remain possible',()=>{
+test('DM list cannot be re-polled before 10m across process object restarts; detail snapshots remain possible',()=>{
   const dir=work();let now=1_800_000_000_000
   try{
     const budget=()=>createBiliReadBudget({dataDir:dir,now:()=>now,logger})
     assert.equal(budget().acquire('dm-list'),true)
-    now+=29*minute
+    now+=9*minute
     assert.throws(()=>budget().acquire('dm-list'),e=>e instanceof BiliReadDeferredError&&e.reason==='dm-list-interval')
     assert.equal(budget().acquire('dm-messages'),true,'send-precheck and other DM details do not inherit list-only hard interval')
     now+=minute

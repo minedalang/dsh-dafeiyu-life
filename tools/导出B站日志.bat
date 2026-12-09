@@ -1063,7 +1063,7 @@ if status_url or snapshot_file:
               'scheduler':safe_planner,
               'pollChecks':{k:dict(pick(v,['lastStartedAt','lastFinishedAt','enabled','polling','intervalMinutes','intervalSeconds','nextAt']),
                          lastResult=code(v.get('lastResult')) or 'unclassified')
-                            for k,v in checks.items() if k in (('replies','mentions') if exclude_private else ('dm','dmFast','dmOwner','replies','mentions')) and isinstance(v,dict)},
+                            for k,v in checks.items() if k in (('replies','mentions') if exclude_private else ('dm','dmDetails','dmDelta','dmFast','dmOwner','replies','mentions')) and isinstance(v,dict)},
               'ownerPriority':pick(interaction.get('ownerPriority') if isinstance(interaction.get('ownerPriority'),dict) else {},['enabled','checks','lastCheckedAt','lastFinishedAt','durationMs','idleSeconds','activeSeconds','intervalSeconds','nextAt']),
               'captureSource':'management-local' if snapshot_file else 'loopback-http',
               'observationNote':'One read-only runtime snapshot; no timer restart, Life tick, model call or platform read.'}

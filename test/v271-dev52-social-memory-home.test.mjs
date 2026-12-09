@@ -80,3 +80,13 @@ test('RC4 owner incoming sources isolate old unknown outcome without unlocking i
  assert.doesNotMatch(JSON.stringify(db),/old-event|new-event|new-public-event/)
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+ test('one active social write across distinct contacts and channels; no new cooldown after settlement',()=>{
+ const dir=temp();try{const rhythm=createSocialInteractionRhythm({dataDir:dir,getAccountUid:()=> '11111'});
+ const first=rhythm.reserve({uid:'22222',channel:'dm'});assert.equal(first.ok,true);
+ assert.equal(rhythm.reserve({uid:'33333',channel:'comment',verifiedReply:true}).reason,'social-write-in-progress');
+ assert.equal(rhythm.settle(first.id,{outcome:'sent',receiptId:'fixture-receipt'}).ok,true);
+ const second=rhythm.reserve({uid:'33333',channel:'comment',verifiedReply:true});assert.equal(second.ok,true);
+ assert.equal(rhythm.settle(second.id,{outcome:'aborted'}).ok,true);
+ }finally{rmSync(dir,{recursive:true,force:true})}
+ })
