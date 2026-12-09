@@ -53,7 +53,7 @@ test('真实动态评论：首次回答颜色问题时可回复；同一人再�
   getNotifications:()=>notices(entries),getOwnComments:()=>({top:[],nested:[]}),
   socialTier:()=> 'friend',decideSocial:()=>({decision:'allow'}),getEmotion:()=>mood,
   getDynamicContext:async x=>({usable:true,targetUid:x.uid,dynamicId,authorUid:self,ownedLocal:true,
-    root:x.rpid,verifiedCommentText:x.text,ownDynamicText:'有身体要花多少钱呀，还没想好要什么颜色的身体。'}),
+    root:x.rpid,verifiedCommentText:x.text,rootPreview:'公开主评论',parentPreview:'真实父评论',threadPreview:'同楼其他人的回复',ownDynamicText:'有身体要花多少钱呀，还没想好要什么颜色的身体。'}),
   generateReply:async req=>{calls.push(req);return calls.length===1?'蓝色挺酷的！我好像有点心动啦～':'SKIP'},
   send:async x=>{sent.push(x);return {ok:true,rpid:'3999001'}}
  });
@@ -62,6 +62,7 @@ test('真实动态评论：首次回答颜色问题时可回复；同一人再�
   entries=[raw('319068475249')];
   assert.equal((await engine.poll({notifications:true,top:false,mentions:false})).sent,1);
   assert.equal(calls[0].mode,'self-dynamic');
+  assert.deepEqual(calls[0].commentConversation,{root:'公开主评论',parent:'真实父评论',thread:'同楼其他人的回复'});
   assert.match(calls[0].context,/还没想好要什么颜色的身体/);
   assert.match(calls[0].engagementContext,/【同一角色核心】/);
   assert.doesNotMatch(calls[0].engagementContext,/当前模拟心情：开心/);

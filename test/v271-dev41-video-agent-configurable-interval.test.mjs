@@ -14,10 +14,10 @@ const config={masterEnabled:true,lifeAgentMode:'active',autonomousPlannerEnabled
 const request=(cfg,interval,extra={})=>({schemaVersion:2,revision:lifeSettingsV2(cfg).revision,
   mode:'active',pace:'custom',advanced:{minutes:30,dailyLimit:40,startHour:0,endHour:24},videoAgentMinIntervalMinutes:interval,previewOnly:true,...extra})
 
-test('new-install Video Agent default is 30 minutes, saved custom cooldowns are preserved',()=>{
+test('new-install Video Agent default is 20 minutes, saved custom cooldowns are preserved',()=>{
   assert.equal(MIN_VIDEO_AGENT_INTERVAL_MINUTES,1)
   assert.equal(MAX_VIDEO_AGENT_INTERVAL_MINUTES,1440)
-  assert.equal(lifeSettingsV2({...config,videoAgentMinIntervalMinutes:undefined}).budget.videoAgentMinIntervalMinutes,30)
+  assert.equal(lifeSettingsV2({...config,videoAgentMinIntervalMinutes:undefined}).budget.videoAgentMinIntervalMinutes,20)
   assert.equal(lifePacePolicy({...config,autonomousPlannerMinutes:10,autonomousPlannerDailyLimit:200}).videoCooldownMinutes,20)
   assert.equal(lifePacePolicy({...config,autonomousPlannerMinutes:80,autonomousPlannerDailyLimit:50,videoAgentMinIntervalMinutes:45}).videoCooldownMinutes,45)
   assert.equal(projectLifeSettings({...config,videoAgentMinIntervalMinutes:75}).budget.videoAgentMinIntervalMinutes,75)
@@ -68,7 +68,7 @@ test('legacy config writes and the agent-facing config tool cannot bypass the ve
   assert.throws(()=>assertLegacyLifeSettingsPatchCompatible(config,{videoAgentMinIntervalMinutes:60}),/统一生活设置管理/)
   assert.equal(assertLegacyLifeSettingsPatchCompatible(config,{videoAgentMinIntervalMinutes:20}),true)
   const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
-  assert.match(source,/videoAgentMinIntervalMinutes: z\.natural\(\)\.default\(30\)/)
+  assert.match(source,/videoAgentMinIntervalMinutes: z\.natural\(\)\.default\(DEFAULT_LIFE_PACE.videoAgentMinIntervalMinutes\)/)
   assert.match(source,/videoAgentMinIntervalMinutes','videoAgentReadTargetPerRound','videoAgentPickTargetPerRound','emotionRecallEnabled/)
   assert.match(source,/videoAgentMinIntervalMinutes','videoAgentReadTargetPerRound','videoAgentPickTargetPerRound'/)
   const gateCalls=(source.match(/lifeVideoGate\(cfg,budget,Date\.now\(\)\)\.eligible/g)||[]).length
@@ -81,12 +81,12 @@ test('normal Life management UI exposes and saves the interval without making it
   assert.match(html,/id="life-video-agent-interval-setting"/)
   assert.match(html,/id="life-v2-video-min-interval" min="1" max="1440"/)
   assert.match(js,/videoAgentMinIntervalMinutes:boundedInt\('life-v2-video-min-interval',1,1440/)
-  assert.match(js,/budget\.videoAgentMinIntervalMinutes\?\?30/)
-  assert.match(html,/视频 30 分钟 \/ 阅读 5 \/ 挑选 5/)
+  assert.match(js,/budget\.videoAgentMinIntervalMinutes\?\?20/)
+  assert.match(html,/视频 20 分钟 \/ 阅读 5 \/ 挑选 5/)
 })
 
 test('Life presets atomically own Video Agent cooldown/read/pick values and custom remains editable',()=>{
-  const presets={quiet:[60,3,3],natural:[30,5,5],lively:[15,8,5]};
+  const presets={quiet:[30,3,3],natural:[20,5,5],lively:[15,8,5]};
   for(const [pace,values] of Object.entries(presets)){
     const result=planLifeSettingsV2(config,{schemaVersion:2,revision:lifeSettingsV2(config).revision,mode:'active',pace,previewOnly:true,
       videoAgentMinIntervalMinutes:20,videoAgentReadTargetPerRound:20,videoAgentPickTargetPerRound:10});

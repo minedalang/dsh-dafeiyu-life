@@ -3312,6 +3312,12 @@ async def _find_dynamic_target(area,cred,rpid,root=0):
     if not re.fullmatch(r'[1-9][0-9]{0,29}',rpid):raise ValueError('目标评论 ID 非法')
     if root not in ('','0') and not re.fullmatch(r'[1-9][0-9]{0,29}',root):
         raise ValueError('根评论 ID 非法')
+    def scene(head,target,parents):
+        rows=[row for key,row in parents.items() if key!=head['rpid']]
+        center=next((i for i,row in enumerate(rows) if row['rpid']==target['rpid']),len(rows)-1)
+        start=max(0,center-3);end=min(len(rows),max(center+3,min(len(rows),6)))
+        parent=parents.get(target.get('parent',''))
+        return {'rootComment':head,'parentComment':parent,'threadReplies':rows[start:min(end,start+6)]}
     if root not in ('','0'):
         top=comment.Comment(oid=int(area['oid']),type_=area['resource_type'],rpid=int(root),credential=cred)
         head=None;target=None;parents={}
@@ -3324,24 +3330,24 @@ async def _find_dynamic_target(area,cred,rpid,root=0):
             row=_safe_dynamic_reply(data.get('root')) if isinstance(data,dict) else None
             if not row or row['rpid']!=root:raise ValueError('没有确认该动态评论区的根评论')
             head=row;parents[root]=row
-            if rpid==root:return {'root':root,'target':row,'replyToUid':'','replyToRpid':''}
             replies=(data.get('replies') or []) if isinstance(data,dict) else []
             for entry in replies:
                 item=_safe_dynamic_reply(entry)
                 if item:
                     parents[item['rpid']]=item
                     if item['rpid']==rpid:target=item
+            if rpid==root:return {'root':root,'target':row,'replyToUid':'','replyToRpid':'',**scene(row,row,parents)}
             if target:
                 parent_id=target.get('parent','')
                 if parent_id and parent_id!='0' and parent_id!=rpid and parent_id in parents:
                     parent=parents[parent_id]
                     return {'root':root,'target':target,'replyToUid':parent['uid'],
-                            'replyToRpid':parent_id}
+                            'replyToRpid':parent_id,**scene(head,target,parents)}
             if not replies or len(replies)<20:break
         if target:
             # The target exists, but its *direct* parent is not verified.
             # We may still reply inside our own dynamic; not a foreign one.
-            return {'root':root,'target':target,'replyToUid':'','replyToRpid':''}
+            return {'root':root,'target':target,'replyToUid':'','replyToRpid':'',**scene(head,target,parents)}
         raise ValueError('动态根楼层已核验，但目标回复尚未出现在已读取的楼中楼页面；稍后重试')
     for pn in range(1,13):
         data=await comment.get_comments(oid=int(area['oid']),type_=area['resource_type'],page_index=pn,
@@ -3349,12 +3355,12 @@ async def _find_dynamic_target(area,cred,rpid,root=0):
         rows=(data or {}).get('replies') or []
         for row in rows:
             item=_safe_dynamic_reply(row)
-            if item and item['rpid']==rpid:return {'root':rpid,'target':item,'replyToUid':'','replyToRpid':''}
+            if item and item['rpid']==rpid:return {'root':rpid,'target':item,'replyToUid':'','replyToRpid':'','rootComment':item}
         if len(rows)<20:break
     top=comment.Comment(oid=int(area['oid']),type_=area['resource_type'],rpid=int(rpid),credential=cred)
     data=await top.get_sub_comments(page_index=1,page_size=1)
     head=_safe_dynamic_reply(data.get('root')) if isinstance(data,dict) else None
-    if head and head['rpid']==rpid:return {'root':rpid,'target':head,'replyToUid':'','replyToRpid':''}
+    if head and head['rpid']==rpid:return {'root':rpid,'target':head,'replyToUid':'','replyToRpid':'','rootComment':head}
     raise ValueError('无法核验动态下的目标评论；请先读取评论上下文并提供正确的 root/rpid')
 
 
@@ -3535,6 +3541,7 @@ async def bili_dynamic_comment_context(dynamic_id: str, target_rpid: str = '', r
             return json.dumps({'ok':True,'dynamicId':area['dynamic_id'],'oid':area['oid'],
                 'commentType':area['comment_type'],'authorUid':area['author_uid'],'target':target['target'],'root':target['root'],
                 'replyToUid':target.get('replyToUid',''),'replyToRpid':target.get('replyToRpid',''),
+                'rootComment':target.get('rootComment'),'parentComment':target.get('parentComment'),'threadReplies':target.get('threadReplies',[]),
                 'url':'https://t.bilibili.com/'+area['dynamic_id']},ensure_ascii=False)
         data=await comment.get_comments(oid=int(area['oid']),type_=area['resource_type'],page_index=1,
                                          order=comment.OrderType.TIME,credential=get_cred())

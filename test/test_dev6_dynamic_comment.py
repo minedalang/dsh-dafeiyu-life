@@ -131,6 +131,10 @@ class DynamicTests(unittest.TestCase):
         self.assertEqual(result['replyToUid'],'3747574597028931')
         self.assertEqual(result['replyToRpid'],parentid)
         self.assertEqual(result['root'],topid)
+        self.assertEqual(result['rootComment']['rpid'],topid)
+        self.assertEqual(result['parentComment']['rpid'],parentid)
+        self.assertTrue(any(row['rpid']==targetid for row in result['threadReplies']))
+        self.assertLessEqual(len(result['threadReplies']),6)
         self.assertEqual(pages,[1,2,3,4,5])
 
 if __name__=='__main__':unittest.main()

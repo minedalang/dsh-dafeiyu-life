@@ -195,7 +195,7 @@ test('owner priority uses 150s idle and 60s active, filters unrelated and pre-ac
  await engine.poll();assert.equal(engine.nextOwnerUid(),'');clock+=149_999;assert.equal(engine.nextOwnerUid(),'');clock++;
  assert.equal(engine.nextOwnerUid(),person);assert.equal(engine.nextFastUid(),'');
  inbox=[{...input('old','旧历史'),timestampMs:t0-1000},{...input('fresh','主人新消息'),timestampMs:clock},{...input('other','其他联系人'),senderUid:'33445',timestampMs:clock}]
- assert.equal((await engine.poll({fastUid:person,ownerPriority:true})).sent,1);assert.deepEqual(sent,[person]);assert.deepEqual(reads[1],{fastUid:person});assert.ok(reads.slice(2).every(r=>r.probeOnly===true&&r.forceUid===person),'pre-send safety snapshot still targets the owner');
+ assert.equal((await engine.poll({fastUid:person,ownerPriority:true})).sent,1);assert.deepEqual(sent,[person]);assert.equal(typeof reads[1].onConversation,'function');assert.deepEqual({...reads[1],onConversation:undefined},{fastUid:person,onConversation:undefined});assert.ok(reads.slice(2).every(r=>r.probeOnly===true&&r.forceUid===person),'pre-send safety snapshot still targets the owner');
  assert.equal(engine.status().ownerPriority.intervalSeconds,60);cfg.dmActivePollEnabled=false;assert.equal(engine.status().ownerPriority.intervalSeconds,60,'主人活跃窗口独立于普通快速检查开关');clock+=59_999;assert.equal(engine.nextOwnerUid(),'');clock++;
  assert.equal(engine.nextOwnerUid(),person);assert.equal(engine.nextFastUid(),'');assert.equal((await engine.poll({fastUid:person,ownerPriority:true})).sent,0);assert.equal(sent.length,1)
  clock+=150_000;assert.equal(engine.status().ownerPriority.intervalSeconds,150);assert.equal(engine.nextOwnerUid(),person)

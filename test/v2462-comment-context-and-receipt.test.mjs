@@ -28,6 +28,9 @@ test('普通楼中楼回复获取视频资料、字幕、主评论、目标附�
   const result=await ctx.forReply(BV,{kind:'notice',root:'700',rpid:'702',targetId:'701',text:'大肥鱼上钩了',context:'钓上来的要是我，可别一拉竿就想跑哦'});
   assert.equal(result.usable,true);
   assert.equal(targetSeen,'702');
+  assert.match(result.parentPreview,/大肥鱼：钓上来的要是我/);
+  assert.match(result.rootPreview,/主评论/);
+  assert.match(result.threadPreview,/另一位观众/);
   assert.equal(subtitles,1);assert.equal(hot,1);assert.equal(threads,1);
   for(const text of ['真实视频标题','真实视频简介','实际从视频取得的字幕内容','主评论：大肥鱼有那么多','钓上来的要是我','大肥鱼上钩了','谁上钩还不一定呢','继续拉扯','热门评论内容3','热门评论内容8'])assert.match(result.text,new RegExp(text));
   assert.match(result.summary,/最新热评取回 9 条 \/ 额外提供 6 条（设置 12）/);assert.match(result.summary,/楼中楼 4 条/);assert.match(result.summary,/有字幕/);

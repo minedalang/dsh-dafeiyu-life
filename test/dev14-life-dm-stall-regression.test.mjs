@@ -95,3 +95,106 @@ test('held cues do not occupy the four model slots; original sixth-row lookup st
   assert.equal((await planner.tick({force:true})).action,'skip');assert.equal(limit,6)
   assert.match(prompt,/"action":"begin_exploration","ids":\["fresh-cue"\]/);assert.doesNotMatch(prompt,/"id":"held-0"/)
 }))
+
+test('public search sees existing public topics but never private share goals; held topic diagnosed without a read',()=>sandbox(async dir=>{
+ const trace=createLifeDecisionTrace({dataDir:dir,now:()=>NOW,getAccountTag:()=>TAG})
+ const prompts=[];let reads=0
+ const planner=make(dir,{getLifeIntentions:()=>[intent],getActiveLifeIntentionReservations:()=>[intent,{...intent,id:'private',source:'friend-shared-bili-link',topic:'private marker',goal:'secret goal'}],
+  canLifeSearchPublicTopic:()=>true,publicTopicAvailable:()=>false,executeLifePublicTopicSearch:async()=>{reads++;return {ok:true}},
+  beginDecisionTrace:a=>trace.begin(a),invokeModel:async p=>{prompts.push(p);return prompts.length===1?' {"action":"search_public_topic"}':JSON.stringify({action:'search',topic:intent.topic})}})
+ const out=await planner.tick();assert.equal(out.result,'public-search-held-or-revoked');assert.equal(reads,0)
+ assert.match(prompts[1],/"activePublicTopics":\["公开游戏音乐"\]/);assert.doesNotMatch(prompts[1],/private marker|secret goal/)
+ assert.ok(trace.list().runs[0].steps.some(x=>x.type==='preflight'&&x.code==='public-search-topic-unavailable'))
+}))
+
+test('legacy invitation suppression is an unattempted technical failure, not consumed inbound',()=>sandbox(async dir=>{
+ let now=NOW,rows=[],sends=0,calls=0
+ const engine=createDmAutoReply({dataDir:dir,selfUid:'999',now:()=>now,getConfig:()=>({enabled:true,whitelist:[uid],whitelistCooldownSeconds:0,p6Enabled:true}),fetchIncoming:async()=>rows,
+  generateReply:async()=>({action:'reply',messages:[++calls===1?'再发申请暗号':'你好呀']}),send:async()=>{sends++;return {ok:true}},logger:{warn(){},error(){},info(){}}})
+ await engine.poll();rows=[incoming];await engine.poll()
+ const state=()=>JSON.parse(readFileSync(join(dir,'dm-autoreply-state.json'),'utf8')).people[uid]
+ assert.equal(state().lastInboundOutcome.status,'safety-blocked');assert.equal(state().seen.length,0);assert.equal(sends,0)
+ now+=120000;await engine.poll();assert.equal(sends,1);assert.equal(state().lastInboundOutcome.status,'delivered')
+}))
+
+test('planner identity budget retains role state; chat-only disclosure wording does not crowd normal and fast decisions',async()=>{
+ const {composeLifeVoiceContext,ROLE_DISCLOSURE_EXPRESSION}=await import('../lib/life-voice-context.mjs')
+ const input={persona:'核心角色的自然生活偏好。'.repeat(110),lore:'持续世界背景。'.repeat(45),growth:'已经认可的成长风格',personality:'好奇且独立',emotion:'当前平静，活力56，好奇心45',accountIdentity:{activeUid:'12345678',credentialUid:'12345678',activeUsername:'鱼鱼'}}
+ const chat=composeLifeVoiceContext({...input,scene:'main',maxChars:1900})
+ const ordinary=composeLifeVoiceContext({...input,scene:'planner',maxChars:1900})
+ const fast=composeLifeVoiceContext({...input,scene:'planner',maxChars:1100})
+ assert.ok(chat.includes(ROLE_DISCLOSURE_EXPRESSION));assert.ok(ordinary.length<=1900);assert.ok(fast.length<=1100)
+ for(const voice of [ordinary,fast]){
+   for(const marker of ['核心角色','持续世界背景','已经认可的成长风格','好奇且独立','当前平静，活力56，好奇心45','不泄露私密内容','不能授予权限'])assert.ok(voice.includes(marker),marker)
+   assert.ok(!voice.includes(ROLE_DISCLOSURE_EXPRESSION))
+ }
+ const personaSection=x=>x.split('【核心人设（主人设置）】\n')[1].split('【世界观与角色背景】')[0].length
+ assert.ok(personaSection(ordinary)>personaSection(chat))
+})
+
+test('ordinary Life supplies actual choice-specific instructions and preserves explicit voluntary rest',()=>sandbox(async dir=>{
+ let prompt='',budget=0
+ const planner=make(dir,{getLifeIntentions:()=>[intent],getLifeVoice:opts=>{budget=opts.maxChars;return '同一角色人格'},getLifeState:()=>({energy:56,curiosity:45}),invokeModel:async p=>{prompt=p;return '{"action":"skip","restReasonCode":"not-now"}'}})
+ const result=await planner.tick();assert.equal(budget,1900);assert.equal(result.result,'voluntary-rest')
+ assert.match(prompt,/resume_episode 表示进入同一段已有探索的后续决策/)
+ assert.match(prompt,/"energy":56,"curiosity":45/)
+ assert.doesNotMatch(prompt,/inspect_shared_link 是经当前私信权限核验|inspect_public_person 可自主选择核验|execute_read 仅用于已有只读待办/)
+}))
+
+test('planner reuses short-section surplus rather than losing core persona inside the existing limit',async()=>{
+ const {composeLifeVoiceContext}=await import('../lib/life-voice-context.mjs')
+ const input={scene:'planner',persona:'甲'.repeat(1400),lore:'背景',personality:'好奇',emotion:'平静'}
+ for(const maxChars of [1100,1900]){
+   const prompt=composeLifeVoiceContext({...input,maxChars})
+   const core=prompt.split('【核心人设（主人设置）】\n')[1].split('\n【世界观与角色背景】')[0]
+   assert.ok(prompt.length<=maxChars)
+   for(const v of ['背景','好奇','平静'])assert.ok(prompt.includes(v))
+   assert.ok(core.length>Math.min(1100,maxChars-350),`core allocation ${core.length}`)
+ }
+})
+
+test('Life trace records only the actual structured decision state, never private history, and permits natural rest',()=>sandbox(async dir=>{
+ const trace=createLifeDecisionTrace({dataDir:dir,now:()=>NOW,getAccountTag:()=>TAG})
+ let prompt='',reads=0
+ const planner=make(dir,{getLifeIntentions:()=>[intent],getLifeVoice:()=> '同一角色',getLifeState:()=>{reads++;return {energy:27,curiosity:28,sociality:31,mood:'tired',history:[{preview:'private-marker'}]}},beginDecisionTrace:a=>trace.begin(a),invokeModel:async p=>{prompt=p;return '{"action":"skip","restReasonCode":"not-now"}'}})
+ assert.equal((await planner.tick()).result,'voluntary-rest')
+ const step=trace.list().runs[0].steps.find(x=>x.type==='model-input')
+ assert.deepEqual(step.lifeState,{status:'current',mood:'tired',energy:27,curiosity:28,sociality:31})
+ assert.equal(step.voiceChars,4);assert.match(prompt,/"lifeState":\{"status":"current","energy":27,"curiosity":28/)
+ assert.doesNotMatch(prompt+JSON.stringify(step),/private-marker/)
+ assert.equal(reads,1)
+}))
+
+test('unavailable optional simulated state does not prevent the normal planner from making a choice',()=>sandbox(async dir=>{
+ const trace=createLifeDecisionTrace({dataDir:dir,now:()=>NOW,getAccountTag:()=>TAG})
+ const planner=make(dir,{getLifeIntentions:()=>[intent],getLifeVoice:()=> '同一角色',getLifeState:()=>{throw Error('private-state-file-error')},beginDecisionTrace:a=>trace.begin(a),invokeModel:async p=>{assert.match(p,/同一角色/);assert.match(p,/"lifeState":\{"status":"unavailable"\}/);return '{"action":"skip"}'}})
+ assert.equal((await planner.tick()).result,'voluntary-rest')
+ const step=trace.list().runs[0].steps.find(x=>x.type==='model-input')
+ assert.deepEqual(step.lifeState,{status:'unavailable'});assert.doesNotMatch(JSON.stringify(step),/private-state-file-error/)
+}))
+
+
+test('ordinary Life gets explicit comment-versus-exploration scope outside the persona budget, with genuine rest unchanged',()=>sandbox(async dir=>{
+ const {composeLifeVoiceContext}=await import('../lib/life-voice-context.mjs')
+ const persona='喜欢音乐和了解新事物。评论决策：信息不足、没看清就跳过。发出前检查：没有真想说的话就划走。'
+ let prompt='',calls=0
+ const planner=make(dir,{getLifeIntentions:()=>[intent],getLifeVoice:({maxChars})=>composeLifeVoiceContext({scene:'planner',persona,maxChars}),invokeModel:async p=>{calls++;prompt=p;return '{"action":"skip","restReasonCode":"not-now"}'}})
+ assert.equal((await planner.tick()).result,'voluntary-rest');assert.equal(calls,1)
+ assert.match(prompt,/评论决策：信息不足、没看清就跳过。/)
+ assert.match(prompt,/没有真想说的话就划走。/)
+ assert.match(prompt,/它们不代表探索、浏览、观察和回忆的前置条件。/)
+ assert.match(prompt,/是否开始探索、继续探索或休息，仍由你结合自己的兴趣、当前状态和真实候选自主决定。/)
+ assert.match(prompt,/"action":"resume_episode"/)
+ assert.ok(prompt.indexOf('它们不代表探索')>prompt.indexOf('没有真想说的话就划走'))
+}))
+
+test('simulated emotion naturally decays toward baseline without any planner-induced state writes',()=>sandbox(async dir=>{
+ const {createEmotionalState}=await import('../lib/emotional-state.mjs')
+ let now=NOW;const state=createEmotionalState({dataDir:dir,now:()=>now})
+ state.update({mood:'tired',intensity:3,source:'life-reflection'})
+ const initial=state.snapshot({includeHistory:false})
+ assert.ok(initial.energy<56);assert.ok(initial.curiosity<45)
+ now+=72*3600000;const later=state.snapshot({includeHistory:false})
+ assert.equal(later.mood,'neutral');assert.ok(later.energy>initial.energy);assert.ok(later.curiosity>initial.curiosity)
+ assert.equal(later.lastChange,initial.lastChange)
+}))
