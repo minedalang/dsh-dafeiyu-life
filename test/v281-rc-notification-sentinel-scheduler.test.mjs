@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,writeFileSync,unlinkSync,utimesSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {currentReadReason} from '../lib/bili-http-diagnostics.mjs'
 import {createInteractionScheduler} from '../lib/interaction-scheduler.mjs'
 import {createBrowserNotificationHandoff} from '../lib/browser-notification-handoff.mjs'
 import {createNotificationLifecycle} from '../lib/notification-receive-lifecycle.mjs'
@@ -14,9 +15,9 @@ const socialCounts=(replyCount=0,atCount=0,likeCount=0)=>({mode:'split',replyCou
 const wait=()=>new Promise(resolve=>setTimeout(resolve,12))
 function fixture({dmUnread=dmCounts(),socialUnread=socialCounts(),notificationSource,getNotificationSource,getAccountGeneration=()=>0,continuationResult=null,bootstrapResult=null,runAutomatic,config={}}={}){
   const dir=mkdtempSync(join(tmpdir(),'bili-sentinel-scheduler-'));let now=1_800_000_000_000
-  const counts=new Map(),lastReadAtByKind={};let blocked=false
+  const counts=new Map(),lastReadAtByKind={},reasons=[];let blocked=false
   const budget={
-    record(kind){counts.set(kind,(counts.get(kind)||0)+1);lastReadAtByKind[kind]=now},
+    record(kind){reasons.push({kind,reason:currentReadReason()});counts.set(kind,(counts.get(kind)||0)+1);lastReadAtByKind[kind]=now},
     status(){return {blocked,retryAt:0,minuteLimit:30,hourLimit:450,minuteUsed:0,hourUsed:0,
       byKind:[...counts].map(([kind,hour])=>({kind,hour,minute:hour})),lastReadAtByKind:{...lastReadAtByKind},
       dmListIntervalMinutes:5,dmListNextAt:lastReadAtByKind['dm-list']?lastReadAtByKind['dm-list']+5*minute:0,
@@ -39,7 +40,7 @@ function fixture({dmUnread=dmCounts(),socialUnread=socialCounts(),notificationSo
     readSocialUnread:async()=>{budget.record('social-unread');return structuredClone(socialValue)},
     getConfig:()=>({masterEnabled:true,dmWatch:true,commentWatchReplies:true,commentAtEnabled:true,
       dmActivePollEnabled:true,dmActivePollSeconds:60,...config}),now:()=>now,logger:{error:()=>{}}})
-  return {dir,scheduler,budget,dmCalls,commentCalls,unblock(){blocked=false},advance(ms){now+=ms},setDm(v){dmValue=structuredClone(v)},setSocial(v){socialValue=structuredClone(v)},setContinuation(v){continuationDue=v},setNeedsBootstrap(v){needsBootstrap=v},setFast(v){fastUid=v}}
+  return {dir,scheduler,budget,dmCalls,commentCalls,reasons,unblock(){blocked=false},advance(ms){now+=ms},setDm(v){dmValue=structuredClone(v)},setSocial(v){socialValue=structuredClone(v)},setContinuation(v){continuationDue=v},setNeedsBootstrap(v){needsBootstrap=v},setFast(v){fastUid=v}}
 }
 
 test('冷启动只建立两类计数基线并各做一次安全详情基线',async()=>{
@@ -826,5 +827,13 @@ test('old-connection active hint is not reused on reconnect; durable unknown dis
  assert.deepEqual(f.dmCalls,[{}]);assert.equal(f.scheduler.status().sentinels.private.pending,true)
  f.setFast('123456');await f.scheduler.tick();assert.deepEqual(f.dmCalls,[{}]);f.advance(4*minute);await f.scheduler.tick()
  assert.deepEqual(f.dmCalls,[{},{}]);assert.equal(f.scheduler.status().sentinels.private.pending,false)
+ }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
+})
+
+test('实际调度读取携带启动、备用哨兵和周期核对业务来源',async()=>{
+ const f=fixture();try{f.scheduler.start();await wait();f.advance(15_001);await f.scheduler.tick();
+ assert.deepEqual(f.reasons.filter(r=>r.kind==='dm-unread'||r.kind==='dm-list'),[{kind:'dm-unread',reason:'startup-baseline'},{kind:'dm-list',reason:'startup-baseline'}]);
+ f.advance(5*minute);await f.scheduler.tick();assert.equal(f.reasons.filter(r=>r.kind==='dm-unread').at(-1).reason,'http-fallback');
+ f.advance(30*minute);await f.scheduler.tick();assert.equal(f.reasons.filter(r=>r.kind==='dm-list').at(-1).reason,'periodic-reconciliation');
  }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
 })

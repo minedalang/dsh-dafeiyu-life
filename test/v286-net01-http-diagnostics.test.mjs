@@ -111,3 +111,22 @@ test('admitted browser responses are grouped separately from host observations a
  const obs=createHttpDiagnostics({dataDir:dir,now:()=>now});obs.begin('dm-list')({status:200,code:0});obs.begin('dm-list',{caller:'browser'})({status:200,code:-509})
  const r=summarizeHttpDiagnostics(dir,{now});assert.equal(r.last509.caller,'browser');assert.equal(r.windows[1].attempts,2);assert.equal(r.windows[1].byEndpoint['browser api.vc.bilibili.com/session_svr/v1/session_svr/get_sessions'].code509,1);assert.equal(r.windows[1].byEndpoint['node api.vc.bilibili.com/session_svr/v1/session_svr/get_sessions'].attempts,1)
 })
+
+test('read reason is captured at queue submission, dispatch and completion; no caller-context crossover',async t=>{
+ const {withReadReason,summarizeHttpDiagnostics}=await import('../lib/bili-http-diagnostics.mjs');const dir=mkdtempSync(join(tmpdir(),'net01-reason-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));const clock=Date.now(),queued=[]
+ const budget=createBiliReadBudget({dataDir:dir,now:()=>clock,schedule:(_kind,task)=>new Promise((resolve,reject)=>queued.push(()=>Promise.resolve().then(task).then(resolve,reject))),logger:{warn(){}}})
+ const submit=reason=>withReadReason(reason,()=>budget.schedule('dm-messages',()=>{budget.acquire('dm-messages');const finish=budget.beginHttpObservation('dm-messages');finish({status:200,code:0})}))
+ const a=submit('manual-contact-check'),b=submit('owner-priority-check'),c=submit('untrusted secret reason');await withReadReason('http-fallback',async()=>{for(const task of queued)await task()});await Promise.all([a,b,c]);
+ const ledger=JSON.parse(readFileSync(join(dir,'bili-read-budget.json'),'utf8'));assert.deepEqual(ledger.attempts.map(x=>x.readReason),['manual-contact-check','owner-priority-check',undefined]);assert.deepEqual(rows(dir).map(x=>x.readReason),['manual-contact-check','owner-priority-check',undefined]);
+ const report=summarizeHttpDiagnostics(dir,{now:clock});assert.deepEqual(report.windows[1].byReadReason,{'manual-contact-check':{attempts:1,localBlocks:0},'owner-priority-check':{attempts:1,localBlocks:0},unknown:{attempts:1,localBlocks:0}});assert.doesNotMatch(JSON.stringify(report),/untrusted secret reason/)
+})
+
+test('admission, platform 509 and local block preserve distinct business causes in incident and HTTP logs',async t=>{
+ const {withReadReason,summarizeHttpDiagnostics}=await import('../lib/bili-http-diagnostics.mjs');const dir=mkdtempSync(join(tmpdir(),'net01-incident-reason-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));let clock=Date.now();const logs=[]
+ const budget=createBiliReadBudget({dataDir:dir,now:()=>clock,logger:{warn:m=>logs.push(m)}})
+ await withReadReason('http-fallback',async()=>{budget.acquire('dm-unread');budget.beginHttpObservation('dm-unread')({status:200,code:0})});clock++
+ await withReadReason('periodic-reconciliation',async()=>{budget.acquire('dm-list');budget.beginHttpObservation('dm-list')({status:200,code:-509});budget.noteError(Error('HTTP 200 code=-509'),'dm-list')});clock++
+ assert.throws(()=>withReadReason('push-notification',()=>budget.acquire('dm-messages')),{name:'BiliReadDeferredError'});
+ const event=budget.status().rateLimitEvents.at(-1);assert.equal(event.readReason,'periodic-reconciliation');assert.equal(event.last60Minutes.total,2);assert.equal(event.last60Minutes.byKindAndReason['dm-unread']['http-fallback'],1);assert.equal(event.last60Minutes.byKindAndReason['dm-list']['periodic-reconciliation'],1);assert.match(logs[0],/periodic-reconciliation/)
+ const r=summarizeHttpDiagnostics(dir,{now:clock});assert.equal(r.last509.readReason,'periodic-reconciliation');assert.equal(r.windows[1].byReadReason['push-notification'].localBlocks,1);assert.equal(r.windows[1].attempts,2)
+})

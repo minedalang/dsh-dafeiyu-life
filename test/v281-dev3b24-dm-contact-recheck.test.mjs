@@ -233,3 +233,9 @@ test('手动复核发送前权限变化，保留原历史防重原因且不自�
  assert.deepEqual(after.people[UID].seen,[ID]);assert.deepEqual(after.people[UID].seenDispositions,p.seenDispositions);
  assert.equal(models,1);assert.equal(sent,0);
 }));
+
+test('手动复核选择沉默仅有两次业务读取，没有发送前或送达后探测',()=>dirRun(async dir=>{
+ const {currentReadReason}=await import('../lib/bili-http-diagnostics.mjs');await writeDb(dir);const reasons=[];let sent=0,generated=0;
+ const inst=engine(dir,{fetchContactSnapshot:async()=>{reasons.push(currentReadReason());return remote()},fetchIncoming:async()=>{reasons.push(currentReadReason());return []},generateReply:async()=>{generated++;return {action:'skip'}},send:async()=>{sent++;throw Error('must not send')}});
+ const preview=await inst.inspectContact(UID);const result=await inst.poll({manualUid:UID,manualToken:preview.token});assert.equal(result.manualStatus,'model-skip');assert.equal(sent,0);assert.equal(generated,1);assert.deepEqual(reasons,['manual-contact-check','manual-reconsider']);
+}));

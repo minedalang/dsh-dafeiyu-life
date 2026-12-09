@@ -40,17 +40,20 @@ test('transport extends only after a confirmed first send, never on unknown or d
 })
 
 test('non-owner DM occasionally reconsiders after confirmed delivery without a predeclared cue',async()=>mk(async dataDir=>{
- const inbox=[],sent=[];let gen=0,extra=0,clock=t0
+ const inbox=[],sent=[],probeReasons=[];let gen=0,extra=0,clock=t0
+ const {currentReadReason}=await import('../lib/bili-http-diagnostics.mjs')
  const config={enabled:true,strangerEnabled:true,p6Enabled:true,p6MaxBubbles:3,whitelist:[],whitelistCooldownSeconds:0,dmActivePollEnabled:true,dmActivePollSeconds:10,dmActiveWindowSeconds:180}
  let mode='no-cue', chance=1
- const engine=createDmAutoReply({dataDir,getConfig:()=>config,selfUid:'999',now:()=>clock,reconsiderRandom:()=>chance,fetchIncoming:async()=>inbox,
+ const engine=createDmAutoReply({dataDir,getConfig:()=>config,selfUid:'999',now:()=>clock,reconsiderRandom:()=>chance,fetchIncoming:async opts=>{if(opts?.probeOnly)probeReasons.push(currentReadReason());return inbox},
    send:async req=>{sent.push(req.text);return {ok:true,receiptId:'receipt-'+sent.length}},
    generateReply:async()=>{gen++;return {action:'reply',messages:['一句完整回答'],continuation:mode==='cue'?{intent:'maybe',thoughtCue:'想再问一个独立问题'}:{intent:'none'}}},
    generateContinuation:async()=>{extra++;return '事后补充的问题'},logger:{warn(){},error(){}}})
  await engine.poll();inbox.push(input('1','你好'));assert.equal((await engine.poll()).sent,1)
  assert.equal(extra,0);assert.deepEqual(sent,['一句完整回答'])
+ assert.deepEqual(probeReasons,['pre-send-verification'],'not-selected extra opportunity must not spend a platform probe')
  mode='no-cue';chance=0;clock+=20_000;inbox.push(input('2','想听后续'));assert.equal((await engine.poll()).sent,2)
  assert.equal(extra,1);assert.deepEqual(sent.slice(-2),['一句完整回答','事后补充的问题'])
+ assert.deepEqual(probeReasons,['pre-send-verification','pre-send-verification','post-send-continuation','pre-send-verification'],'selected extra opportunity retains arrival verification and actual send preflight')
  assert.equal(engine.status().p6LastTurn.postSendStage,'post-send-confirmed')
  assert.equal(engine.nextFastUid(),'') // no immediate redundant read after a confirmed outgoing bubble
  clock+=10_000;let received=0;const next=engine.nextFastUid();assert.equal(next,person)

@@ -70,3 +70,9 @@ test('receive batch keeps single-lane freshness and persisted hints without repl
   const after=f.create().status();assert.equal(after.dm.lastCheckedAt,f.now);assert.deepEqual(after.social.snapshot,before.social.snapshot);assert.equal(after.social.lastCheckedAt,before.social.lastCheckedAt);assert.deepEqual(after.social.pendingCategories,['mentions']);assert.equal(after.dm.pending,false)
  }finally{rmSync(f.dir,{recursive:true,force:true})}
 })
+
+test('待核对的业务原因随原账本重启保留，合并义务不伪称单一原因',()=>{
+ const f=fixture();try{const s=f.create();s.recordDm(dm());assert.equal(s.status().dm.pendingReason,'startup-baseline');s.markDmDetailSuccess();s.recordSocial(social());s.markSocialDetailSuccess(['replies','mentions']);f.advance(30*60_000+1);
+ s.requestReconciliation({dmEnabled:true,repliesEnabled:true,mentionsEnabled:true});assert.equal(f.create().status().dm.pendingReason,'periodic-reconciliation');assert.equal(f.create().status().social.pendingReasons.replies,'periodic-reconciliation');s.recordNotificationHints({dm:true,mentions:true});assert.equal(f.create().status().dm.pendingReason,'mixed-discovery');assert.equal(s.status().social.pendingReasons.mentions,'mixed-discovery');s.markDmDetailSuccess();s.markSocialDetailSuccess(['mentions']);assert.equal(s.status().dm.pendingReason,undefined);assert.equal(s.status().social.pendingReasons.mentions,undefined);assert.equal(s.status().social.pendingReasons.replies,'periodic-reconciliation')
+ }finally{rmSync(f.dir,{recursive:true,force:true})}
+})
