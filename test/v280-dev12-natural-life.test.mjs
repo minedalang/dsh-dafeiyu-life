@@ -60,7 +60,7 @@ test('repeated same-source video receipt merges an active identical BV instead o
  const independent=observe(life,at,'owner-dm-read','distinct-context')
  assert.equal(independent.created,true,'different social contexts are not silently overwritten')
 }))
-test('last verified read at five-step ceiling creates a single future optional chapter, never an automatic sixth action',()=>withLife(({life,at,advance})=>{
+test('fifth verified receipt leaves the same intention open without duplicate discussion',()=>withLife(({life,at,advance})=>{
  const original=observe(life,at)
  const id=original.id
  assert.equal(life.inspectVideoDiscussion(id,{ok:true,verified:true,bvid:A,count:1},scope).ok,true) // 2
@@ -69,18 +69,9 @@ test('last verified read at five-step ceiling creates a single future optional c
  assert.equal(life.completeExploration(id,B,{ok:true,bvid:B,title:'可信第二条'},scope).ok,true) // 4
  const finish=life.inspectVideoDiscussion(id,{ok:true,verified:true,bvid:B,count:2},scope) // 5
  assert.equal(finish.ok,true)
- const rows=life.status().intentions
- const ended=rows.find(x=>x.id===id)
- const follow=rows.find(x=>x.source==='episode-carryover')
- assert.equal(ended.status,'completed')
- assert.ok(follow?.id,'new evidence survives only as a later optional choice')
- assert.equal(follow.chapterDepth,1)
- assert.ok(!life.continuations().some(x=>x.id===follow.id),'not immediately eligible')
- advance(20*60_000+1)
- const resumed=life.continuations().find(x=>x.id===follow.id)
- assert.ok(resumed)
- assert.equal(continuationMenu(resumed,{at:at+20*60_000+1}).some(x=>x.action==='inspect_video_discussion'),false,
-   'already read comment section is not re-fetched merely due to new chapter')
+ const rows=life.status().intentions,resumed=life.continuations().find(x=>x.id===id)
+ assert.ok(resumed);assert.equal(resumed.episodeSteps,5);assert.ok(!rows.some(x=>x.source==='episode-carryover'))
+ assert.equal(continuationMenu(resumed,{at}).some(x=>x.action==='inspect_video_discussion'),false,'already read discussion must not repeat')
 }))
 test('new evidence accounting is not a new preference voter or autonomous write permission',()=>{
  assert.deepEqual(verifiedEpisodeYield('inspect_video_discussion',{receipt:{ok:true,count:0},before:{discussionReadBvids:[]}}),
@@ -120,20 +111,16 @@ test('a fifth-step real visual observation preserves optional later exploration 
  const proof={ok:true,bvid:B,depth:'standard',source:'decoded-public-video',frameCount:2}
  assert.equal(life.recordVideoVisual(id,{...proof,ok:false},scope).ok,false)
  assert.equal(life.status().intentions.some(x=>x.source==='episode-carryover'),false)
- assert.equal(life.recordVideoVisual(id,proof,scope).receipt,'episode-step-limit')
+ assert.equal(life.recordVideoVisual(id,proof,scope).receipt,'verified-visual-samples')
  assert.equal(life.recordVideoVisual(id,proof,scope).ok,false)
- const rows=life.status().intentions,chapters=rows.filter(x=>x.source==='episode-carryover')
- assert.equal(rows.find(x=>x.id===id).status,'completed');assert.equal(chapters.length,1)
- assert.ok(!life.continuations().some(x=>x.id===chapters[0].id))
- advance(20*60_000+1)
- const resumed=life.continuations().find(x=>x.id===chapters[0].id);assert.ok(resumed)
+ const resumed=life.continuations().find(x=>x.id===id);assert.ok(resumed);assert.equal(resumed.episodeSteps,5)
+ assert.ok(!life.status().intentions.some(x=>x.source==='episode-carryover'))
  assert.deepEqual(resumed.observedVideoBvids,[B])
- const menu=continuationMenu(resumed,{at:at+20*60_000+1,canObserveVideo:true})
- assert.ok(menu.some(x=>x.action==='inspect_video_discussion'))
- assert.ok(!menu.some(x=>x.action==='observe_video'))
+ const menu=continuationMenu(resumed,{at,canObserveVideo:true})
+ assert.ok(menu.some(x=>x.action==='inspect_video_discussion'));assert.ok(!menu.some(x=>x.action==='observe_video'))
 }))
 
-test('fifth-step verified public search refinement preserves a new candidate in the existing optional chapter',()=>withLife(({life,advance,at})=>{
+test('fifth-step verified public search refinement preserves a new candidate in the original intention',()=>withLife(({life,advance,at})=>{
  const first='公开绘画主题',refined='新的公开绘画主题',C='BV1pqrsTUV56'
  const start=life.beginPublicTopicExploration(first,{ok:true,topic:first,videos:[{bvid:A,title:'第一条'}]},scope)
  assert.equal(start.ok,true)
@@ -142,7 +129,7 @@ test('fifth-step verified public search refinement preserves a new candidate in 
  assert.equal(life.inspectVideoDiscussion(id,{ok:true,verified:true,bvid:A,count:1},scope).ok,true)
  assert.equal(life.inspectCreatorSpace(id,{ok:true,bvid:A,creatorUid:'333',accountUid:'900',videos:[{bvid:B,title:'第二条'}]},scope).ok,true)
  const result=life.refinePublicTopicExploration(id,refined,{ok:true,topic:refined,videos:[{bvid:C,title:'第三条'}]},scope)
- assert.equal(result.ok,true);assert.equal(result.added,1);assert.equal(result.receipt,'episode-step-limit')
- const chapter=life.status().intentions.find(x=>x.source==='episode-carryover');assert.ok(chapter);assert.equal(chapter.chapterDepth,1);assert.ok(chapter.videos.some(x=>x.bvid===C));assert.ok(!life.continuations().some(x=>x.id===chapter.id))
- advance(20*60_000+1);const row=life.continuations().find(x=>x.id===chapter.id);assert.ok(row);assert.ok(row.videos.some(x=>x.bvid===C));assert.ok(row.visitedBvids.includes(A))
+ assert.equal(result.ok,true);assert.equal(result.added,1);assert.equal(result.receipt,'verified-search-results')
+ const row=life.continuations().find(x=>x.id===id);assert.ok(row);assert.equal(row.episodeSteps,5);assert.ok(row.videos.some(x=>x.bvid===C));assert.ok(row.visitedBvids.includes(A))
+ assert.ok(!life.status().intentions.some(x=>x.source==='episode-carryover'))
 }))

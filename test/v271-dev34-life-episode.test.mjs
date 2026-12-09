@@ -28,9 +28,9 @@ function makeLife(dir,now=()=>T){
   {source:'interest-milestone',topic:'电影配乐',stage:'growing',bvid:BV,at:new Date(T-60_000).toISOString(),evidenceCount:4,evidenceDays:3}
  ]})
 }
-function makePlanner(dir,life,answers,{now=()=>T,newCreatorVideo=false}={}){
+function makePlanner(dir,life,answers,{now=()=>T,newCreatorVideo=false,config=active,afterRead=()=>{}}={}){
  let calls=0,reads=0,creators=0;const wakes=[]
- const planner=createAutonomousPlanner({dataDir:dir,now,getConfig:()=>active,getLifeAccountTag:()=>scope,
+ const planner=createAutonomousPlanner({dataDir:dir,now,getConfig:()=>config,getLifeAccountTag:()=>scope,
   getTodos:()=>[],getAcceptedActionReservations:()=>[],getLifeOpportunities:()=>life.list(),
   getLifeIntentionCues:()=>life.explorationCues(),getLifeIntentions:()=>life.continuations(),
   getActiveLifeIntentionReservations:()=>life.intentions({includeClosed:true,limit:20}),
@@ -39,7 +39,7 @@ function makePlanner(dir,life,answers,{now=()=>T,newCreatorVideo=false}={}){
   failLifeCreatorRead:(...a)=>life.failCreatorRead(...a),pauseLifeExploration:(...a)=>life.pauseExploration(...a),
   abandonLifeExploration:(...a)=>life.abandonExploration(...a),
   executeLifeSearch:async topic=>({ok:true,topic,videos:[{bvid:BV,title:'真实搜索视频 A'},{bvid:OTHER,title:'真实搜索视频 B'}]}),
-  executeOpportunityRead:async bvid=>{reads++;return {ok:true,bvid,title:'已核验公开标题 '+bvid}},
+  executeOpportunityRead:async bvid=>{reads++;afterRead();return {ok:true,bvid,title:'已核验公开标题 '+bvid}},
   executeCreatorSpace:async bvid=>{creators++;return {ok:true,bvid,accountUid:cred.dedeuserid,creatorUid:String(4000+creators),videos:[{bvid:newCreatorVideo&&creators===2?FOURTH:THIRD,title:'作者公开投稿'}]}},
   invokeModel:async()=>{const answer=answers[calls++];return JSON.stringify(typeof answer==='function'?answer(life):answer||{action:'stop'})},
   executeRead:async()=>({ok:false}),updateTodo:async()=>({ok:false}),reflect:async()=>({ok:false}),
@@ -54,7 +54,7 @@ test('home-browse creates one account-bound Episode from only newly picked BV ca
  const wrong=life.beginHomeExploration(ROUND,picked,discussionAccountTag({dedeuserid:'999',sessdata:'other'}))
  assert.equal(wrong.ok,false)
  const created=life.beginHomeExploration(ROUND,picked,scope)
- assert.equal(created.ok,true);assert.equal(created.created,true);assert.equal(created.episodeSteps,1);assert.equal(created.episodeMaxSteps,5)
+ assert.equal(created.ok,true);assert.equal(created.created,true);assert.equal(created.episodeSteps,1);assert.equal(created.episodeMaxSteps,undefined)
  const [row]=life.continuations()
  assert.equal(row.source,'home-browse');assert.equal(row.receipt,'verified-home-picks')
  assert.deepEqual(row.videos.map(x=>x.bvid),[BV,OTHER])
@@ -74,45 +74,46 @@ test('one home Life Episode can naturally continue through five verified steps, 
  ])
  const result=await x.planner.tick()
  assert.equal(result.action,'inspect_exploration')
- assert.deepEqual(result.continuation,{considered:3,executed:3,reason:'episode-step-limit',episodeCompleted:true})
+ assert.deepEqual(result.continuation,{considered:3,executed:3,reason:'no-new-public-evidence'})
  assert.equal(x.calls,4);assert.equal(x.reads,2);assert.equal(x.creators,2)
  const closed=life.status().intentions.find(x=>x.id===seed.id)
- assert.equal(closed.status,'completed');assert.equal(closed.episodeStatus,'completed');assert.equal(closed.episodeSteps,5)
+ assert.equal(closed.status,'ready');assert.equal(closed.episodeStatus,'active');assert.equal(closed.episodeSteps,5)
  assert.deepEqual(closed.visitedBvids,[BV,OTHER])
- assert.equal(life.continuations().some(x=>x.id===seed.id),false)
+ assert.equal(life.continuations().some(x=>x.id===seed.id),true)
 }))
 
-test('verified optional child inherits bounded prior episode context without another model call',()=>home(async dir=>{
+test('same episode exceeds four continuation choices and keeps exact author receipts',()=>home(async dir=>{
  const life=makeLife(dir),seed=life.beginHomeExploration(ROUND,picked,scope)
  const x=makePlanner(dir,life,[
-  l=>({action:'inspect_exploration',id:seed.id,bvid:BV,reason:'先核实视频'}),
-  l=>({action:'inspect_creator_space',id:seed.id,reason:'看看作者投稿'}),
-  l=>({action:'inspect_exploration',id:seed.id,bvid:OTHER,reason:'看看另一条'}),
-  l=>({action:'inspect_creator_space',id:seed.id,reason:'了解另一个作者'})
+  {action:'inspect_exploration',id:seed.id,bvid:BV},
+  {action:'inspect_creator_space',id:seed.id},
+  {action:'inspect_exploration',id:seed.id,bvid:OTHER},
+  {action:'inspect_creator_space',id:seed.id},
+  {action:'inspect_exploration',id:seed.id,bvid:THIRD},
+  {action:'inspect_exploration',id:seed.id,bvid:FOURTH},
+  {action:'stop',stopReasonCode:'enough_evidence'}
  ],{newCreatorVideo:true})
- const result=await x.planner.tick();assert.equal(result.continuation.episodeCompleted,true);assert.equal(x.calls,4)
- const child=life.intentions({includeClosed:true,limit:20}).find(row=>row.source==='episode-carryover'&&row.sourceId===seed.id)
- assert.ok(child);assert.equal(life.continuations().some(row=>row.id===child.id),false)
+ const result=await x.planner.tick();assert.equal(result.continuation.reason,'fish-chose-enough-evidence');assert.equal(result.continuation.executed,5);assert.equal(x.calls,7)
+ const rows=life.intentions({includeClosed:true,limit:20}),row=rows.find(x=>x.id===seed.id)
+ assert.equal(row.episodeSteps,7);assert.equal(row.receipt,'fish-chose-enough-evidence');assert.ok(!rows.some(x=>x.source==='episode-carryover'))
+ assert.equal(life.continuations().some(x=>x.id===seed.id),false)
  const sessions=createLifeEpisodeSessions({stateDir:dir,getAccountTag:()=>scope,now:()=>T})
- assert.equal(sessions.context({episodeId:seed.id}).events.length,0)
- const events=sessions.context({episodeId:child.id}).events
- assert.ok(events.some(e=>e.type==='decision'&&e.action==='inspect_creator_space'))
- assert.ok(events.some(e=>e.type==='result'&&e.evidence?.verified&&e.evidence.videos?.some(v=>v.bvid===FOURTH)))
+ const events=sessions.context({episodeId:seed.id}).events
  const authorReads=events.filter(e=>e.type==='result'&&e.action==='inspect_creator_space')
- assert.deepEqual(authorReads.map(e=>e.evidence.videos.map(v=>v.bvid)),[[THIRD],[FOURTH]],'each result is the exact author read, not the accumulated menu')
+ assert.deepEqual(authorReads.map(e=>e.evidence.videos.map(v=>v.bvid)),[[THIRD],[FOURTH]])
  const timeline=life.timelineEvidence()
  assert.equal(timeline.find(e=>e.action==='inspect-video'&&e.bvid===BV).creatorUid,'4001')
  assert.equal(timeline.find(e=>e.action==='inspect-video'&&e.bvid===OTHER).creatorUid,'4002')
 }))
 
-test('search and public-person entry points also initialize the same five-step episode contract',()=>home(async dir=>{
+test('search and public-person entry points also initialize the same continuous episode contract',()=>home(async dir=>{
  const life=makeLife(dir)
  const cue=life.explorationCues()[0]
  const search=life.beginExploration(cue.id,'想进一步了解电影配乐',
   {ok:true,topic:'电影配乐',videos:[{bvid:BV,title:'真实视频 A'}]},scope)
  assert.equal(search.ok,true)
  let row=life.continuations().find(x=>x.id===search.id)
- assert.equal(row.episodeSteps,1);assert.equal(row.episodeMaxSteps,5)
+ assert.equal(row.episodeSteps,1);assert.equal(row.episodeMaxSteps,undefined)
  const read=life.completeExploration(search.id,BV,{ok:true,bvid:BV,title:'真实视频 A'},scope)
  assert.equal(read.ok,true)
  row=life.continuations().find(x=>x.id===search.id)
@@ -256,3 +257,16 @@ test('dev104 top-level metadata read cannot commit after original Episode paused
  assert.deepEqual(refine.verifiedVideos.map(x=>x.bvid),[FOURTH])
  assert.ok(life.continuations().find(x=>x.id===start.id).videos.some(v=>v.bvid===BV))
  }))
+
+for(const boundary of ['time','quota'])test('technical '+boundary+' boundary retains same live intention and resumes after restart',()=>home(async dir=>{
+ let clock=T;const now=()=>clock,life=makeLife(dir,now),seed=life.beginHomeExploration(ROUND,picked,scope)
+ const cfg={...active,autonomousPlannerDailyLimit:boundary==='quota'?1:30}
+ const first=makePlanner(dir,life,[...(boundary==='time'?[{action:'resume_episode',id:seed.id}]:[]),{action:'inspect_exploration',id:seed.id,bvid:BV}],{now,config:cfg,afterRead:()=>{if(boundary==='time')clock+=195_000}})
+ const result=await first.planner.tick();assert.equal(result.continuation.reason,boundary==='time'?'episode-time-limit':'model-quota');assert.equal(first.calls,boundary==='time'?2:1);assert.equal(first.reads,1)
+ const live=life.continuations().find(x=>x.id===seed.id);assert.ok(live);assert.equal(live.episodeSteps,2);assert.equal(live.receipt,'verified-metadata');assert.equal(live.carryForwardId,undefined)
+ clock+=5*60_000+1
+ const restarted=makeLife(dir,now),next=makePlanner(dir,restarted,[{action:'resume_episode',id:seed.id},{action:'inspect_exploration',id:seed.id,bvid:OTHER},{action:'stop',stopReasonCode:'enough_evidence'}],{now})
+ const resumed=await next.planner.tick({force:true});assert.equal(resumed.continuation.reason,'fish-chose-enough-evidence');assert.equal(next.reads,1)
+ const stored=restarted.intentions({includeClosed:true,limit:20,fullHistory:true}).find(x=>x.id===seed.id)
+ assert.equal(stored.episodeSteps,3);assert.deepEqual(stored.visitedBvids,[BV,OTHER]);assert.equal(stored.receipt,'fish-chose-enough-evidence')
+}))
