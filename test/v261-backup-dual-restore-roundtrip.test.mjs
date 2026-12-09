@@ -569,7 +569,9 @@ test('dev14 scoped business memory repair accepts a sealed episodic-only source,
   // layer; the new exporter must not retroactively manufacture its bytes.
   const business=createBackup({root,config:{}});
   delete business.files['long-term-memory/dafeiyu.json'];delete business.manifest.files['long-term-memory/dafeiyu.json'];
+  assert.deepEqual(validateBackup(business).memoryCore,{episodic:true,longTerm:false});
   const source=memoryRepairSource(business,{characterId});
+  assert.deepEqual(inspectLifeMemoryBackup(source,{requireComplete:false}).memoryCore,{episodic:true,longTerm:false});
   assert.equal(Object.keys(source.files).some(n=>n.startsWith('long-term-memory/')),false);
   assert.equal(inspectLifeMemoryBackup(source,{requireComplete:false}).memory.episodes.count,1);
   assert.throws(()=>inspectLifeMemoryBackup(source),/不能完整回退/);
@@ -589,6 +591,7 @@ test('dev14 new character-bound business exports capture an empty identity layer
   const args={root,config:{}},sync=createBackup(args),progress=await createBackupWithProgress(args,async()=>{});
   for(const backup of [sync,progress]){
    assert.equal(validateBackup(backup).longTerm,true);
+   assert.deepEqual(validateBackup(backup).memoryCore,{episodic:true,longTerm:true});
    assert.equal(backup.files[name],createLifeMemoryBackup(root).files[name]);
    assert.deepEqual(JSON.parse(backup.files[name]).memories,[]);
    assert.equal(validatePortableMemoryRollback(root,businessMemoryRollbackSource(root,backup)).integrity,'sha256-verified');
@@ -599,7 +602,7 @@ test('dev14 new character-bound business exports capture an empty identity layer
   rmSync(join(root,'life-memory/private-insights.json'));
   const legacy='long-term-memory/legacy-session.json',raw={version:2,memories:[{id:'legacy',text:'旧会话事实'}],traces:[],deleted:[]};
   put(root,legacy,raw);const prior=createBackup(args);
-  assert.equal(prior.files[name],undefined);assert.deepEqual(JSON.parse(prior.files[legacy]),raw);
+  assert.equal(prior.files[name],undefined);assert.deepEqual(JSON.parse(prior.files[legacy]),raw);assert.deepEqual(validateBackup(prior).memoryCore,{episodic:true,longTerm:true});
   put(root,name,{version:3,memories:[],traces:[],deleted:[{id:'deleted',text:'已经删除'}]});
   const stored=readFileSync(join(root,name),'utf8');assert.equal(createBackup(args).files[name],stored);
   put(root,name,'broken');assert.throws(()=>createBackup(args),/长期记忆备份无效/);

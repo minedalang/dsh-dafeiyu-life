@@ -332,3 +332,12 @@ test('both receive panels offer only explicit confirmed recovery controls when b
  for(const state of [base,{...base,profileSaved:false},{...base,operationAllowed:false},{...base,recoveryAvailable:false}]){render(state);for(const prefix of ['fs','polling']){const qr=$(prefix+'-browser-login-start'),verify=$(prefix+'-browser-login-verify');assert.match(qr.textContent,/恢复核验/);assert.match(verify.textContent,/恢复核验/);assert.equal(qr.dataset.recoveryId,'fixture');assert.equal(qr.disabled,!state.operationAllowed||!state.recoveryAvailable);assert.equal(verify.disabled,!state.profileSaved||!state.operationAllowed||!state.recoveryAvailable);assert.equal($(prefix+'-browser-login-window').disabled,true)}}
  render({...base,phase:'receive-starting',busy:true,recovering:true,recoveryAvailable:false});for(const prefix of ['fs','polling']){assert.match($(prefix+'-browser-login-state').textContent,/原读取保护仍生效/);assert.equal($(prefix+'-browser-login-verify').disabled,true)}
 });
+
+test('both browser entrypoints show the actual fallback retry time without claiming current push',()=>{
+  const elements=new Map(),$=id=>{if(!elements.has(id))elements.set(id,{textContent:'',dataset:{},hidden:false,disabled:false,replaceChildren(){},append(){},removeAttribute(){}});return elements.get(id)};
+  const start=js.indexOf('  const renderBrowserLogin=(state)=>{'),end=js.indexOf('  const loadBrowserLogin=',start);
+  const render=runInNewContext(js.slice(start,end)+'\nrenderBrowserLogin',{$,mobileViewOnly:false,browserLoginActionPending:false,formatLocalTime:v=>v,node:()=>({})});
+  const state={phase:'error',operation:'receive',reason:'browser-command-timeout',profileSaved:true,available:true,diagnostics:{identity:'unverified',phase:'http',retryState:'hourly-wait',retryAt:1800003600000}};
+  render(state);for(const prefix of ['fs','polling']){assert.match($(prefix+'-browser-login-detail').textContent,/每小时尝试一次 WebSocket/);assert.match($(prefix+'-browser-login-detail').textContent,/下次检查/);assert.doesNotMatch($(prefix+'-browser-login-state').textContent,/已连接/)}
+  render({...state,phase:'refused',diagnostics:{...state.diagnostics,phase:'blocked'}});for(const prefix of ['fs','polling'])assert.doesNotMatch($(prefix+'-browser-login-detail').textContent,/下次检查/)
+});

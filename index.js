@@ -102,6 +102,7 @@ import {withDurableFileLockAsync} from './lib/durable-file-lock.mjs'
 import {portableDisasterPreview,queuePortableDisaster,readPortableDisasterJob,reconcilePortableDisasterJob,cancelPortableDisaster,portableDisasterNeedsMaintenance,openPortableDisasterStatus,canStopPortableDisaster,portableDisasterStopRequested,offlineReservationLock,acknowledgePortableDisaster} from './lib/portable-disaster-queue.mjs'
 import {registerMigrationMaintenance} from './lib/storage-migration-maintenance.mjs'
 import {createBrowserLoginManagement} from './lib/browser-login-management.mjs'
+import {classifyPollFailure} from './lib/network-poll-backoff.mjs'
 import {findBrowser} from './tools/dev13-managed-browser-receive.mjs'
 import {installManagedChromium,managedChromium,chromiumSupported,goChromiumCompatibility} from './lib/browser-runtime-install.mjs'
 import {managementOwnerStatus,managementAuthError,explicitManagementIntent,isGoLocalEngineRuntime,isMobileLocalEngineRuntime,mobileLocalManagementMode,renderMobileManagementPage,managementPath,managementBrowserUrl,managementBrowserAuthMode,managementHostLoginAvailable,managementPublicGuideAccess,launchManagementHostLogin,managementBrowserLanding,createManagementBrowserProbes,managementIndexHandoff} from './lib/management-host-auth.mjs'
@@ -4893,9 +4894,18 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       const cred=dmCred(stateDir)
       if(!cred||!Number(cred.dedeuserid))throw Error('尚未登录 B站，无法读取通知未读计数')
       const accountUid=String(cred.dedeuserid)
-      const result=await reader(cred,{readBudget:biliReadBudget,isCurrent:captureDmReadCurrent(cred,{notification:true,counterOnly:true})})
+      const isCurrent=captureDmReadCurrent(cred,{notification:true,counterOnly:true}),receiveScope={tag:trustedLifeAccountTag(),generation:accountBinding.generation()},startedAt=Date.now()
+      let result
+      try{result=await reader(cred,{readBudget:biliReadBudget,isCurrent})}
+      catch(error){
+        try{if(isCurrent()&&error?.name!=='BiliReadDeferredError'&&classifyPollFailure(error)==='network')browserLoginManagement?.noteHttpNetworkFailure(receiveScope,startedAt)}catch{}
+        throw error
+      }
       accountBinding.assertReady()
-      if(String(dmCred(stateDir)?.dedeuserid||'')!==accountUid)throw Error('平台账号已经切换，丢弃本次通知计数')
+      if(!isCurrent()||String(dmCred(stateDir)?.dedeuserid||'')!==accountUid)throw Error('平台账号已经切换，丢弃本次通知计数')
+      // Reuse only an actual successful, same-generation HTTP counter read.
+      // This signals the existing receive manager, not another HTTP probe.
+      try{browserLoginManagement?.noteHttpSuccess(receiveScope,startedAt)}catch{}
       return result
     }finally{release()}
   }
@@ -9669,12 +9679,13 @@ logger:{warn:m=>log('社交意图：'+m)}
         const body=await readBackupBody(req,320_000_000),business=resolveRestoreBackup(req,body,'business'),memory=resolveRestoreBackup(req,body,'memory'),preview=portableDisasterPreview(stateDir,business,memory,body.scope||'disaster')
         if(action==='preview'){const a=accountBinding.status();return sendJson(res,200,{ok:true,preview:{...preview,localAccountUid:preview.scope==='disaster'&&a.reason==='ready'?a.activeUid:''}})}
         if(body.confirmed!==true||body.revision!==preview.revision)throw Error('请先核验并确认覆盖风险')
+        if(preview.clearMissingLongTerm&&body.clearMissingLongTerm!==true)throw Error('请明确确认清空旧备份未包含的长期记忆')
         if(autoBackupBusy||manualBackupBusy||portableRestoreBusy||disasterPending()||migrationPending()||storageModelVerificationBusy)throw Error('已有备份、恢复、迁移或模型实测，请先等待结算')
         portableRestoreBusy=true;disasterScheduling=true
         try{
           const localAccountChoice=body.reuseLocalAccount===true&&preview.scope==='disaster'?await accountBinding.prepareRestoreLogin(body.localAccountUid):null
           await persistCfg({masterEnabled:false});syncPauseState(true);cancelActiveDuty();lifeSocialShadow.revoke()
-          const result=queuePortableDisaster({root:stateDir,localAccountChoice,business,memory,revision:body.revision,confirmed:true,scope:body.scope||'disaster',workerScript:join(pluginDir,'tools','cold-maintenance.mjs')})
+          const result=queuePortableDisaster({root:stateDir,localAccountChoice,business,memory,revision:body.revision,confirmed:true,scope:body.scope||'disaster',clearMissingLongTerm:body.clearMissingLongTerm===true,workerScript:join(pluginDir,'tools','cold-maintenance.mjs')})
           return sendJson(res,202,result)
         }finally{portableRestoreBusy=false;disasterScheduling=false}
       }catch(e){return sendJson(res,409,{ok:false,error:String(e?.message||e).slice(0,240)})}

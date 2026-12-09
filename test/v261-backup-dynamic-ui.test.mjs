@@ -129,7 +129,7 @@ test('备份接口失败时在当前卡片展示原因，不会永远停留“�
 test('统一选择器以实际校验类型展示操作，旧异步结果不得替换当前选择',async()=>{
   const {runInNewContext}=await import('node:vm')
   const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
-  const code=js.slice(js.indexOf('  const toggleBackupSourceActions='),js.indexOf("  $('backup-source-clear').addEventListener"))
+  const code=js.slice(js.indexOf('  const backupMissingCore='),js.indexOf("  $('backup-source-clear').addEventListener"))
   function el(){return {textContent:'',dataset:{},hidden:false,disabled:false,value:'',open:false,scrollIntoView(){},focus(){}}}
   const nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,el());return nodes.get(id)}
   const context={$: $,mobileViewOnly:false,localBackupDate:String,message(){}}
@@ -142,6 +142,10 @@ test('统一选择器以实际校验类型展示操作，旧异步结果不得�
   assert.equal($('backup-memory-repair').disabled,false);assert.equal($('backup-memory-rollback').disabled,false);assert.equal($('backup-disaster-selected').disabled,false)
   assert.equal($('backup-recovery-tools').open,true);assert.match($('backup-inspect').textContent,/独立人生记忆备份/)
   await api.selectBackupSource(async()=>business);assert.equal($('backup-business-mode').hidden,false);assert.equal($('backup-restore').disabled,false)
+  const partial={...business,summary:{...business.summary,memoryCore:{episodic:true,longTerm:false}}};
+  await api.selectBackupSource(async()=>partial);assert.equal($('backup-memory-rollback').disabled,false);assert.equal($('backup-memory-repair').disabled,false);assert.equal($('backup-restore').disabled,false);assert.match($('backup-inspect').textContent,/完整性通过不等于完整人生记忆/);assert.match($('backup-rollback-scope-note').textContent,/清空当前内置长期记忆/);
+  await api.selectBackupSource(async()=>({...business,summary:{...business.summary,memoryCore:{episodic:false,longTerm:true}}}));assert.equal($('backup-memory-repair').disabled,true);assert.equal($('backup-memory-rollback').disabled,true);
+  await api.selectBackupSource(async()=>({...business,summary:{...business.summary,memoryCore:{episodic:true,longTerm:true}}}));assert.equal($('backup-memory-rollback').disabled,false);assert.equal($('backup-memory-repair').disabled,false);
   api.clearBackupSource();assert.equal(api.current(),null);assert.equal($('backup-disaster-selected').disabled,true)
   await assert.rejects(api.selectBackupSource(async()=>{throw Error('hash invalid')}),/hash invalid/);assert.equal(api.current(),null);assert.match($('backup-inspect').textContent,/核验未通过/)
 })
