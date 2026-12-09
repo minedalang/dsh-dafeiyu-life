@@ -30,12 +30,12 @@ test('pending experience-ready cues cap at three without model instruction or wr
   assert.doesNotMatch(raw,/verified:\d|message|BV1/)
 }))
 
-test('expired or exhausted Episode does not re-enter resume decision menu',()=>{
+test('old step counter cannot block a live Episode; closed, reviewed and bundled episodes stay excluded',()=>{
   const old={id:'spent',status:'ready',episodeSteps:5,episodeMaxSteps:5,videos:[{bvid:'BV1abCdEfGhI'}]}
   const good={id:'live',status:'ready',episodeSteps:1,episodeMaxSteps:5,videos:[{bvid:'BV1234567890'}]}
-  const choices=plannerActionMenu({intents:[old,good]})
-  assert.deepEqual(choices.find(x=>x.action==='resume_episode').ids,['live'])
-  assert.equal(choices.find(x=>x.action==='inspect_exploration').targets.some(x=>x.id==='spent'),false)
-  const no=plannerActionMenu({intents:[old]})
+  const choices=plannerActionMenu({intents:[old,good,{...old,id:'closed',status:'completed'},{...old,id:'review',episodeStatus:'review'},{...old,id:'bundle',writeBundle:{id:'pending'}}]})
+  assert.deepEqual(choices.find(x=>x.action==='resume_episode').ids,['spent','live'])
+  assert.equal(choices.find(x=>x.action==='inspect_exploration').targets.some(x=>x.id==='spent'),true)
+  const no=plannerActionMenu({intents:[{...old,status:'completed'}]})
   assert.equal(no.some(x=>x.action==='resume_episode'),false)
 })

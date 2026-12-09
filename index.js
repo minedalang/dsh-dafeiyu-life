@@ -154,7 +154,7 @@ import { selectSearchVideos } from './lib/owner-dm-agent.mjs'
 import { selectRelevantSearchVideos } from './lib/todo-search-context.mjs'
 import { createOwnerDmActionLedger, OWNER_DM_ACTION_FLAGS } from './lib/owner-dm-actions.mjs'
 import { createOwnerDmAgent } from './lib/owner-dm-agent.mjs'
-import {observedVideoFromRead,verifiedVideoObservation,unifiedLegacySocialChoice,isPrivateSessionRead} from './lib/life-action-protocol.mjs'
+import {observedVideoFromRead,verifiedVideoObservation,unifiedLegacySocialChoice,isPrivateSessionRead,isReadyLifeIntention} from './lib/life-action-protocol.mjs'
 import { validateOwnerRosterUpdate } from './lib/owner-identity.mjs'
 import { collectLocalLifeEvents } from './lib/local-life-source.mjs'
 import {buildVideoExplorationEvent,buildFreshVideoDetails} from './lib/video-experience.mjs'
@@ -6888,8 +6888,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         if(['owner','friend'].includes(tier)&&friendRevisitCurrent()&&(row.resolvedKind||row.ref.kind)==='video'&&
           !lifeOpportunities.hasVerifiedVideoVisual(row.bvid||row.ref.bvid,linkScope)&&
           (pending||lifeOpportunities.intentions({includeClosed:true,limit:20}).some(x=>x.sourceId==='friend-shared-bili-link:'+row.id&&
-            x.selectedBvid===row.bvid&&['ready','inspected'].includes(x.status)&&x.episodeStatus==='active'&&
-            x.episodeSteps<x.episodeMaxSteps&&!x.observedVideoBvids?.includes(row.bvid))))goals.push('observe_video')
+            x.selectedBvid===row.bvid&&isReadyLifeIntention(x,Date.now())&&x.episodeStatus==='active'&&!x.observedVideoBvids?.includes(row.bvid))))goals.push('observe_video')
         return goals
       }
       const deferredExplorationCandidates=deferredExplorationCurrent()?permittedLinkRows.slice(0,2).flatMap(row=>{
@@ -9312,7 +9311,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     recordLifeWriteBundleChild:(id,bundleId,action,bvid,status,tag)=>lifeOpportunities.recordWriteBundleChild(id,bundleId,action,bvid,status,tag),
     // Include temporarily cooled-down intentions for duplicate-read checks;
     // they are NOT offered to the model until their scheduled time.
-    getActiveLifeIntentionReservations:()=>lifeOpportunities.intentions({includeClosed:true,limit:20}),
+    getActiveLifeIntentionReservations:()=>lifeOpportunities.intentions({includeClosed:true,limit:20,fullHistory:true}),
     getLifeAccountTag:()=>trustedLifeAccountTag(),getLifeAccountGeneration:()=>accountBinding.generation(),
     beginLifeExploration:(id,goal,found,tag)=>lifeOpportunities.beginExploration(id,goal,found,tag),
     beginLifeVideoExploration:(id,goal,found,tag)=>lifeOpportunities.beginVideoExploration(id,goal,found,tag),
@@ -9323,7 +9322,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     failLifeExploration:(id,bvid,tag,code)=>lifeOpportunities.failExplorationRead(id,bvid,tag,code),
     inspectLifeCreatorSpace:(id,proof,tag)=>lifeOpportunities.inspectCreatorSpace(id,proof,tag),
     failLifeCreatorRead:(id,tag)=>lifeOpportunities.failCreatorRead(id,tag),
-    pauseLifeExploration:(id,delay,tag)=>lifeOpportunities.pauseExploration(id,delay,tag),
+    pauseLifeExploration:(id,delay,tag,reason)=>lifeOpportunities.pauseExploration(id,delay,tag,reason),
     abandonLifeExploration:(id,reason,tag)=>lifeOpportunities.abandonExploration(id,reason,tag),
     canLifeSearchPublicTopic:()=>{refreshCfg();return cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&platformReady()&&automaticSession.current()&&lifeOpportunityAccountReady()&&!!trustedLifeAccountTag()},
     publicTopicAvailable:(topic,tag)=>lifeOpportunities.publicTopicAvailable(topic,tag),

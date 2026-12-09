@@ -141,7 +141,7 @@ test('a verified search can lead to a verified video and creator read in one Lif
  assert.equal(result.result,'verified-search-results')
  assert.deepEqual(result.continuation,{considered:3,executed:2,reason:'fish-chose-rest',stopReasonMissing:true})
  assert.equal(x.calls,4);assert.equal(x.reads,1);assert.equal(x.creators,1)
- assert.equal(x.life.status().intentions.find(row=>row.source==='interest-milestone').receipt,'fish-chose-rest')
+ assert.equal(x.life.status().intentions.find(row=>row.source==='interest-milestone').receipt,'model-stop-reason-missing')
  const state=x.planner.status()
  assert.equal(state.lifeRuns,4)
  assert.match(state.lastResult,/连续考虑 3 次，核实 2 项/)
@@ -264,7 +264,7 @@ test('Life Episode 续行保留获授权的长人格、成长和情绪上下文�
 });
 
 
-test('video vision stays a voluntary choice after inspecting discussion and creator, until proof or Episode cap',()=>{
+test('video vision stays a voluntary choice after inspecting discussion and creator, until proof, permission or expiry',()=>{
  const id='a'.repeat(24)
  const eligible={id,status:'inspected',expiresAt:T+60_000,nextAt:T,episodeSteps:3,episodeMaxSteps:5,
    selectedBvid:BV,selectedTitle:'真实视频标题',metadataAt:T-10_000,
@@ -274,7 +274,8 @@ test('video vision stays a voluntary choice after inspecting discussion and crea
  assert.ok(!menu.some(x=>x.action==='inspect_video_discussion'))
  assert.equal(parseContinuationDecision(JSON.stringify({action:'observe_video',id,bvid:BV,viewDepth:'standard'}),menu).action,'observe_video')
  assert.ok(continuationMenu({...eligible,episodeSteps:4},{at:T}).some(x=>x.action==='observe_video'))
- assert.deepEqual(continuationMenu({...eligible,episodeSteps:5},{at:T}),[],'keep existing five-step budget')
+ assert.ok(continuationMenu({...eligible,episodeSteps:5},{at:T}).some(x=>x.action==='observe_video'),'old counter is not an observation gate')
+ assert.deepEqual(continuationMenu({...eligible,expiresAt:T},{at:T}),[],'expired episode stays excluded')
  assert.ok(!continuationMenu({...eligible,observedVideoBvids:[BV]},{at:T}).some(x=>x.action==='observe_video'))
  assert.ok(!continuationMenu(eligible,{at:T,previouslyObservedBvids:[BV]}).some(x=>x.action==='observe_video'))
  assert.match(continuationPrompt(menu),/之前选择看评论、看作者或其他动作并不等于拒绝观看/)

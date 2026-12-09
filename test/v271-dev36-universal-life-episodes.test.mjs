@@ -36,8 +36,9 @@ const tmp=async fn=>{const folder=mkdtempSync(join(tmpdir(),'dev36-episode-'));t
     assert.equal(got.ok,true)
   }
   const end=x.list({includeClosed:true})[0]
-  assert.equal(end.steps,5);assert.equal(end.status,'completed');assert.equal(x.due({eligibleSources:['intention:BV1abcde1234']}),false)
+  assert.equal(end.steps,5);assert.equal(end.status,'active');assert.equal(x.due({eligibleSources:['intention:BV1abcde1234']}),false)
   time+=121_000
+  assert.equal(x.due({eligibleSources:['intention:BV1abcde1234']}),true)
   const next=x.record({accountTag:A,sourceRef:'intention:BV1abcde1234',receiptId:'step-6',action:'inspect_exploration',kind:'video',outcome:'verified'})
   assert.equal(next.episode.segment,2);assert.equal(next.episode.seriesId,root.episode.seriesId)
   assert.equal(next.episode.steps,1)

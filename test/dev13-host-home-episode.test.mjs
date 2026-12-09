@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync} from 'node:fs'
+import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
@@ -207,18 +207,17 @@ function boundarySeed(store){
  assert.equal(store.continuations()[0].episodeSteps,4)
  return {id,videos}
 }
-for(const action of ['inspect_exploration','inspect_creator_space'])test('top-level '+action+' at the boundary preserves actual read and chapter context without an extra model call',()=>temp(async dir=>{
+for(const action of ['inspect_exploration','inspect_creator_space'])test('top-level '+action+' past the former boundary preserves actual read and same context',()=>temp(async dir=>{
  let seed
- const r=rig(dir,{native:true,primaryChoice:()=>({action,id:seed.id,...(action==='inspect_exploration'?{bvid:seed.videos[3].bvid}:{}),reason:'继续了解公开主题'})})
+ const r=rig(dir,{native:true,choices:['stop'],primaryChoice:()=>({action,id:seed.id,...(action==='inspect_exploration'?{bvid:seed.videos[3].bvid}:{}),reason:'继续了解公开主题'})})
  seed=boundarySeed(r.store)
  const sessions=createLifeEpisodeSessions({stateDir:dir,getAccountTag:()=>scope,now:()=>T})
  assert.equal(sessions.append({episodeId:seed.id,type:'decision',action:'inspect_exploration',reason:'先前的公开探索兴趣'}).ok,true)
  const result=await r.planner.tick(),rows=r.store.intentions({includeClosed:true,limit:20}),parent=rows.find(x=>x.id===seed.id),child=rows.find(x=>x.id===parent.carryForwardId)
  assert.equal(result.action,action,JSON.stringify(result));assert.equal(result.result,action==='inspect_exploration'?'verified-metadata':'verified-creator-videos')
- assert.equal(result.continuation.episodeCompleted,true);assert.equal(r.modelCalls,1);assert.equal(parent.receipt,'episode-step-limit');assert.ok(child)
- assert.equal(r.calls.length,1);assert.ok(!r.store.continuations().some(x=>x.id===child.id));assert.equal(sessions.context({episodeId:seed.id}).events.length,0)
- const context=sessions.context({episodeId:child.id});assert.equal(context.events[0].reason,'先前的公开探索兴趣');assert.equal(context.events.at(-1).action,action);assert.equal(context.events.at(-1).outcome,'verified')
- assert.equal(context.events.at(-1).evidence.verified,true);assert.equal(r.store.hasVerifiedVideoVisual(seed.videos[3].bvid,scope),false)
+ assert.equal(result.continuation.reason,'fish-chose-rest');assert.equal(r.modelCalls,2);assert.equal(parent.episodeSteps,5);assert.equal(parent.receipt,'fish-chose-rest');assert.equal(child,undefined)
+ assert.equal(r.calls.length,1);assert.ok(!r.store.continuations().some(x=>x.id===seed.id))
+ const context=sessions.context({episodeId:seed.id});assert.equal(context.events[0].reason,'先前的公开探索兴趣');const receipt=context.events.find(x=>x.type==='result'&&x.action===action);assert.equal(receipt.outcome,'verified');assert.equal(receipt.evidence.verified,true);assert.equal(r.store.hasVerifiedVideoVisual(seed.videos[3].bvid,scope),false)
 }))
 
 test('canonical child selected after restart recovers existing bounded parent context before the continuation model call',()=>temp(async dir=>{
@@ -228,7 +227,9 @@ test('canonical child selected after restart recovers existing bounded parent co
  assert.equal(sessions.append({episodeId:id,type:'decision',action:'inspect_exploration',reason:'前段保留的探索意愿'}).ok,true)
  // A completed canonical write, but no session transfer: interrupted process.
  assert.equal(r.store.completeExploration(id,videos[3].bvid,{ok:true,...videos[3]},scope).ok,true)
- childId=r.store.intentions({includeClosed:true,limit:20}).find(x=>x.id===id).carryForwardId;assert.ok(childId)
+ const file=join(dir,'life-opportunities',scope+'.json'),data=JSON.parse(readFileSync(file,'utf8')),parent=data.intentions.find(x=>x.id===id)
+ childId='f'.repeat(24);const child={...parent,id:childId,source:'episode-carryover',sourceId:id,status:'ready',episodeStatus:'active',episodeSteps:1,episodeMaxSteps:5,receipt:'chapter-offered-not-executed',nextAt:T+20*60_000,chapterDepth:1,episodeHistory:[{action:'episode-chapter',at:T}]}
+ Object.assign(parent,{status:'completed',episodeStatus:'completed',receipt:'episode-step-limit',carryForwardId:childId,episodeMaxSteps:5});data.intentions.push(child);writeFileSync(file,JSON.stringify(data)+'\n')
  const prior=sessions.context({episodeId:id});time+=20*60_000+1
  const resumed=rig(dir,{native:true,now,primaryChoice:()=>({action:'resume_episode',id:childId,reason:'想接着了解'}),choices:['stop']})
  const result=await resumed.planner.tick();assert.equal(result.action,'resume_episode',JSON.stringify(result));assert.equal(resumed.modelCalls,2);assert.deepEqual(resumed.calls,[])
@@ -251,9 +252,9 @@ test('the next native Life decision receives canonical read and visual feedback 
 }))
 
 // At full capacity the chapter transaction must not evict its own parent.
-test('full ledger preserves the completed parent receipt and transfers context into its optional chapter',()=>temp(async dir=>{
+test('full ledger preserves the same live intention and context across restart',()=>temp(async dir=>{
  let seed,time=T;const now=()=>time
- const r=rig(dir,{native:true,now,primaryChoice:()=>({action:'inspect_exploration',id:seed.id,bvid:seed.videos[3].bvid,reason:'继续了解公开主题'})})
+ const r=rig(dir,{native:true,now,choices:['stop'],primaryChoice:()=>({action:'inspect_exploration',id:seed.id,bvid:seed.videos[3].bvid,reason:'继续了解公开主题'})})
  seed=boundarySeed(r.store)
  const sessions=createLifeEpisodeSessions({stateDir:dir,getAccountTag:()=>scope,now})
  assert.equal(sessions.append({episodeId:seed.id,type:'decision',action:'inspect_exploration',reason:'原探索兴趣仍然保留'}).ok,true)
@@ -265,37 +266,34 @@ test('full ledger preserves the completed parent receipt and transfers context i
  assert.equal(r.store.intentions({includeClosed:true,limit:20}).length,20)
  const result=await r.planner.tick();assert.equal(result.result,'verified-metadata',JSON.stringify(result))
  const rows=r.store.intentions({includeClosed:true,limit:20}),parent=rows.find(x=>x.id===seed.id)
- assert.equal(rows.length,20);assert.equal(parent?.receipt,'episode-step-limit')
- const child=rows.find(x=>x.id===parent.carryForwardId);assert.equal(child?.sourceId,parent.id)
- assert.equal(parent.episodeHistory.at(-1).bvid,seed.videos[3].bvid)
- assert.equal(r.modelCalls,1);assert.deepEqual(r.calls,['metadata'])
- assert.equal(sessions.context({episodeId:seed.id}).events.length,0)
- assert.equal(sessions.context({episodeId:child.id}).events[0].reason,'原探索兴趣仍然保留')
- // New chapter remains optional; a later model choice can still resume it.
- time+=20*60_000+1
- const resumed=rig(dir,{native:true,now,primaryChoice:()=>({action:'resume_episode',id:child.id,reason:'接着了解'}),choices:['stop']})
+ assert.equal(rows.length,20);assert.equal(parent?.receipt,'fish-chose-rest');assert.equal(parent.episodeSteps,5)
+ assert.ok(!rows.some(x=>x.source==='episode-carryover'));assert.equal(parent.episodeHistory.at(-1).bvid,seed.videos[3].bvid)
+ assert.equal(r.modelCalls,2);assert.deepEqual(r.calls,['metadata'])
+ assert.equal(sessions.context({episodeId:seed.id}).events[0].reason,'原探索兴趣仍然保留')
+ time=parent.nextAt+1
+ const resumed=rig(dir,{native:true,now,primaryChoice:()=>({action:'resume_episode',id:seed.id}),choices:['stop']})
  assert.equal((await resumed.planner.tick()).action,'resume_episode');assert.deepEqual(resumed.calls,[])
  assert.match(resumed.prompts[1],/原探索兴趣仍然保留/)
 }))
 
  test('top-level author read at the boundary carries only the current author portfolio',()=>temp(async dir=>{
- let seed;const r=rig(dir,{native:true,primaryChoice:()=>({action:'inspect_creator_space',id:seed.id,reason:'继续了解第二位作者'})})
+ let seed;const r=rig(dir,{native:true,choices:['stop'],primaryChoice:()=>({action:'inspect_creator_space',id:seed.id,reason:'继续了解第二位作者'})})
  seed=r.store.beginHomeDiscovery(READ,candidates,scope)
  assert.equal(r.store.completeExploration(seed.id,BV,{ok:true,bvid:BV,title:'第一位作者视频'},scope).ok,true)
  assert.equal(r.store.inspectCreatorSpace(seed.id,{ok:true,bvid:BV,creatorUid:'222',accountUid:cred.dedeuserid,videos:[{bvid:'BV1abcde1258',title:'第一位作者作品'}]},scope).ok,true)
  assert.equal(r.store.completeExploration(seed.id,OTHER,{ok:true,bvid:OTHER,title:'第二位作者视频'},scope).ok,true)
- const result=await r.planner.tick();assert.equal(result.result,'verified-creator-videos');assert.equal(r.modelCalls,1)
+ const result=await r.planner.tick();assert.equal(result.result,'verified-creator-videos');assert.equal(r.modelCalls,2)
  const parent=r.store.intentions({includeClosed:true,limit:20}).find(x=>x.id===seed.id)
  const sessions=createLifeEpisodeSessions({stateDir:dir,getAccountTag:()=>scope,now:()=>T})
- assert.ok(parent.carryForwardId)
- const evidence=sessions.context({episodeId:parent.carryForwardId}).events.at(-1).evidence
+ assert.equal(parent.carryForwardId,undefined)
+ const evidence=sessions.context({episodeId:seed.id}).events.find(x=>x.type==='result'&&x.action==='inspect_creator_space').evidence
  assert.deepEqual(evidence.videos.map(x=>x.bvid),['BV1abcde1259'])
  assert.equal(evidence.bvid,OTHER)
  }))
 
 // Root plus three later execution segments, through the actual ledger and
 // Planner boundary/recovery path. Both candidate pools retain their old caps.
-test('multi-chapter exploration crosses the five-read window without replaying an earlier BV',()=>temp(async dir=>{
+test('one exploration crosses the five-read window and restart without replaying an earlier BV',()=>temp(async dir=>{
  let time=T;const now=()=>time,base=rig(dir,{native:true,now})
  const videos=Array.from({length:10},(_,i)=>({bvid:'BV1abcde127'+i,title:'独立公开资料 '+i}))
  const s=base.store,rows=()=>s.intentions({includeClosed:true,limit:20})
@@ -306,64 +304,32 @@ test('multi-chapter exploration crosses the five-read window without replaying a
  assert.equal(sessions.append({episodeId:root,type:'decision',action:'inspect_exploration',reason:'继续同一公开兴趣'}).ok,true)
  assert.equal(read(root,0).ok,true)
  assert.equal(s.inspectCreatorSpace(root,{ok:true,bvid:videos[0].bvid,creatorUid:'333',accountUid:cred.dedeuserid,videos:videos.slice(5)},scope).ok,true)
- assert.equal(read(root,1).ok,true);assert.equal(read(root,2).receipt,'episode-step-limit')
- const first=rows().find(x=>x.id===rows().find(x=>x.id===root).carryForwardId)
- assert.equal(first.chapterDepth,1);assert.equal(first.episodeSteps,1)
- assert.equal(first.goal,rows().find(x=>x.id===root).goal)
- assert.equal(read(first.id,3).ok,false,'metadata write must respect the existing cooldown')
- time+=20*60_000+1
- // Recover after the previous process stopped before moving its context.
- const resumed=rig(dir,{native:true,now,primaryChoice:()=>({action:'inspect_exploration',id:first.id,bvid:videos[3].bvid,reason:'继续同一兴趣'}),choices:['stop']})
- assert.equal((await resumed.planner.tick()).result,'verified-metadata')
- assert.ok(sessions.context({episodeId:first.id}).events.some(x=>x.reason==='继续同一公开兴趣'))
- // A model stop is a rest, not a forced new chapter. Let the original pause expire.
- time+=6*60*60_000+1
- assert.equal(read(first.id,4).ok,true);assert.equal(read(first.id,5).ok,true)
- const boundary=rig(dir,{native:true,now,primaryChoice:()=>({action:'inspect_exploration',id:first.id,bvid:videos[6].bvid,reason:'读新的候选'})})
- const result=await boundary.planner.tick();assert.equal(result.result,'verified-metadata');assert.equal(result.continuation.episodeCompleted,true)
- assert.equal(boundary.modelCalls,1);assert.deepEqual(boundary.calls,['metadata'])
- const second=rows().find(x=>x.id===rows().find(x=>x.id===first.id).carryForwardId)
- assert.ok(second,'depth 1 must be able to offer another optional chapter')
- assert.equal(second.chapterDepth,2);assert.equal(second.sourceId,first.id)
- assert.equal(second.expiresAt,first.expiresAt);assert.equal(second.episodeSteps,1)
- assert.deepEqual(second.visitedBvids,videos.slice(0,7).map(x=>x.bvid))
- assert.equal(sessions.context({episodeId:first.id}).events.length,0)
- assert.ok(sessions.context({episodeId:second.id}).events.some(x=>x.reason==='继续同一公开兴趣'))
- assert.ok(!s.continuations().some(x=>x.id===second.id))
- time+=20*60_000+1
- const live=s.continuations().find(x=>x.id===second.id)
- assert.deepEqual(continuationMenu(live,{at:time}).find(x=>x.action==='inspect_exploration').videos.map(x=>x.bvid),videos.slice(7).map(x=>x.bvid))
- assert.equal(read(second.id,0).ok,false,'first read must not reappear after six later reads')
- assert.equal(s.completeExploration(second.id,videos[7].bvid,{ok:true,...videos[7]},'b'.repeat(16)).ok,false)
- assert.equal(read(second.id,7).ok,true);assert.equal(read(second.id,8).ok,true);assert.equal(read(second.id,9).ok,true)
- assert.equal(s.inspectVideoDiscussion(second.id,{ok:true,verified:true,bvid:videos[9].bvid,count:1},scope).receipt,'episode-step-limit')
- const third=rows().find(x=>x.id===rows().find(x=>x.id===second.id).carryForwardId)
- assert.ok(third);assert.equal(third.chapterDepth,3);assert.equal(third.expiresAt,first.expiresAt)
- assert.deepEqual(third.visitedBvids,videos.map(x=>x.bvid));assert.deepEqual(third.discussionReadBvids,[videos[9].bvid])
- assert.equal(s.inspectVideoDiscussion(second.id,{ok:true,verified:true,bvid:videos[9].bvid,count:1},scope).ok,false)
- assert.equal(rows().filter(x=>x.sourceId===second.id).length,1)
- time+=20*60_000+1
- const menu=continuationMenu(s.continuations().find(x=>x.id===third.id),{at:time})
- assert.ok(!menu.some(x=>x.action==='inspect_exploration'||x.action==='inspect_video_discussion'))
- assert.equal(s.abandonExploration(third.id,'现在不想继续',scope).ok,true)
- assert.ok(!s.continuations().some(x=>x.id===third.id));assert.equal(rows().find(x=>x.id===third.id).carryForwardId,undefined)
+ for(let i=1;i<6;i++)assert.equal(read(root,i).ok,true)
+ const expiry=rows().find(x=>x.id===root).expiresAt
+ const restarted=rig(dir,{native:true,now}),fresh=restarted.store
+ assert.equal(fresh.completeExploration(root,videos[0].bvid,{ok:true,...videos[0]},scope).ok,false)
+ assert.equal(fresh.completeExploration(root,videos[6].bvid,{ok:true,...videos[6]},'b'.repeat(16)).ok,false)
+ for(let i=6;i<10;i++)assert.equal(fresh.completeExploration(root,videos[i].bvid,{ok:true,...videos[i]},scope).ok,true)
+ assert.equal(fresh.inspectVideoDiscussion(root,{ok:true,verified:true,bvid:videos[9].bvid,count:1},scope).ok,true)
+ const live=fresh.continuations().find(x=>x.id===root);assert.equal(live.episodeSteps,13);assert.equal(live.expiresAt,expiry)
+ assert.deepEqual(live.visitedBvids,videos.map(x=>x.bvid));assert.deepEqual(live.discussionReadBvids,[videos[9].bvid])
+ assert.ok(!continuationMenu(live,{at:time}).some(x=>x.action==='inspect_exploration'||x.action==='inspect_video_discussion'))
+ assert.ok(sessions.context({episodeId:root}).events.some(x=>x.reason==='继续同一公开兴趣'))
+ assert.equal(fresh.abandonExploration(root,'现在不想继续',scope).ok,true);assert.equal(fresh.continuations().length,0);assert.equal(rows().length,1)
 }))
 
-test('a later five-step segment without new final evidence does not offer another chapter or extend expiry',()=>temp(async dir=>{
+test('empty discussion does not generate a chapter or extend expiry',()=>temp(async dir=>{
  let time=T;const now=()=>time,{store:s}=rig(dir,{native:true,now})
  const videos=Array.from({length:5},(_,i)=>({bvid:'BV1abcde128'+i,title:'公开作品 '+i}))
  const root=s.beginHomeDiscovery(READ,{ok:true,verified:true,videos},scope).id
  for(const v of videos.slice(0,4))assert.equal(s.completeExploration(root,v.bvid,{ok:true,...v},scope).ok,true)
- const rows=()=>s.intentions({includeClosed:true,limit:20}),parent=rows().find(x=>x.id===root),child=rows().find(x=>x.id===parent.carryForwardId)
- assert.ok(child);assert.ok(child.expiresAt<=parent.expiresAt)
- time+=20*60_000+1
- const v=videos[4];assert.equal(s.completeExploration(child.id,v.bvid,{ok:true,...v},scope).ok,true)
- assert.equal(s.inspectCreatorSpace(child.id,{ok:true,bvid:v.bvid,creatorUid:'333',accountUid:cred.dedeuserid,videos:[{bvid:'BV1abcde1289',title:'真实作者作品'}]},scope).ok,true)
- assert.equal(s.recordVideoVisual(child.id,{ok:true,bvid:v.bvid,depth:'standard',source:'decoded-public-video',frameCount:2},scope).ok,true)
- const empty=s.inspectVideoDiscussion(child.id,{ok:true,verified:true,bvid:v.bvid,count:0},scope)
- assert.equal(empty.receipt,'episode-step-limit');assert.equal(rows().find(x=>x.id===child.id).carryForwardId,undefined)
- assert.equal(rows().length,2);assert.equal(s.continuations().length,0)
- time=child.expiresAt+1;assert.equal(s.continuations().length,0)
+ const rows=()=>s.intentions({includeClosed:true,limit:20}),expiry=rows().find(x=>x.id===root).expiresAt
+ const v=videos[4];assert.equal(s.completeExploration(root,v.bvid,{ok:true,...v},scope).ok,true)
+ assert.equal(s.inspectCreatorSpace(root,{ok:true,bvid:v.bvid,creatorUid:'333',accountUid:cred.dedeuserid,videos:[{bvid:'BV1abcde1289',title:'真实作者作品'}]},scope).ok,true)
+ assert.equal(s.recordVideoVisual(root,{ok:true,bvid:v.bvid,depth:'standard',source:'decoded-public-video',frameCount:2},scope).ok,true)
+ assert.equal(s.inspectVideoDiscussion(root,{ok:true,verified:true,bvid:v.bvid,count:0},scope).ok,true)
+ assert.equal(rows().length,1);assert.equal(rows()[0].expiresAt,expiry);assert.ok(s.continuations().some(x=>x.id===root))
+ time=expiry+1;assert.equal(s.continuations().length,0)
 }))
 
 // General manual wake is a consideration opportunity, not a separate capability.

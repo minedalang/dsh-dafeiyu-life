@@ -174,6 +174,7 @@ test('verified metadata diary distinguishes execution, voluntary stop, no subseq
   ['life-ended','model-stop-reason-missing',/Life 选择暂时结束探索：选择结束，但模型没有/],
   ['not-started','no-eligible-action',/本轮未进入后续行动选择：本轮没有符合条件/],
   ['blocked','target-not-offered',/本轮后续行动未能执行：模型选择了本轮没有提供/],
+  ['resource-paused','episode-time-limit',/本轮资源暂停，保留原探索/],
   ['completed','episode-step-limit',/本段探索达到步骤边界，并非 Life 主动结束/]
  ]
  for(const [continuationState,continuationResultCode,pattern] of cases){
@@ -196,6 +197,10 @@ test('continuation stages survive the actual account-scoped journal, reject unkn
   // An arbitrary unverified action must never be upgraded to a verified video read.
   events.recordDecision({action:'skip',mode:'active',result:'voluntary-rest',verifiedReadKind:'video-metadata',continuationState:'completed'})
   assert.equal(events.status().timeline[0].continuationState,'')
+  for(const [action,result] of [['resume_episode','episode-continued'],['browse_home','verified-home-candidates'],['inspect_creator_space','verified-creator-videos']]){
+   events.recordDecision({action,result,mode:'active',continuationState:'resource-paused',continuationResultCode:'episode-time-limit'})
+   const actual=events.status().timeline[0];assert.equal(actual.continuationState,'resource-paused');assert.equal(actual.continuationResultCode,'episode-time-limit');assert.equal(actual.verifiedReadKind,'');assert.equal(actual.followupQueued,false)
+  }
   account='b'.repeat(16)
   assert.equal(events.status().timeline.length,0,'a different account cannot see the original decision states')
  }finally{rmSync(dir,{recursive:true,force:true})}

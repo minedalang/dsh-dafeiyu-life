@@ -140,7 +140,7 @@ test('production report controls render real state and discard outdated date/nav
  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
  const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
  for(const id of ['episode-report-day','episode-report-load','episode-report-result'])assert.match(html,new RegExp('id="'+id+'"'))
- const part=js.slice(js.indexOf('  let episodeReportEpoch=0;'),js.indexOf('  let reportEpoch=0;'))
+ const part=js.slice(js.indexOf('  let episodeReportEpoch=0;'),js.indexOf('  let reportEpoch=0,reportSummary=null;'))
  const mk=()=>({value:'',children:[],attrs:{},events:{},replaceChildren(...x){this.children=x},setAttribute(k,v){this.attrs[k]=v},removeAttribute(k){delete this.attrs[k]},addEventListener(k,v){this.events[k]=v}})
  const nodes=Object.fromEntries(['episode-report-day','episode-report-load','episode-report-result'].map(id=>[id,mk()])),calls=[]
  const sandbox={active:'reports',navigationScope:{},$:id=>nodes[id],node:(tag,text,cls)=>({tag,text,cls}),encodeURIComponent,
