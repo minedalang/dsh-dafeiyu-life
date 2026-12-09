@@ -1,3 +1,5 @@
+%% dev.14 接收流量续批：相应 lane 已就绪且官方监听接入时，专用浏览器冗余详情及无刷新义务的计数 GET 先于预算取消；原宿主核对、断线补偿和拒绝保护不变。历史拒绝恢复与普通冷却分别诊断。
+%% dev.14 接收流量续批：当前账号私信 push 已核验且官方监听接入时，专用后台浏览器 get_sessions 在占用原预算前取消；宿主继续按需发现与补偿。启动/断线恢复原门禁，保留平台拒绝；浏览器响应及限流日志区分来源。
 %% dev.14 语义续批：普通生活明确评论/写作/发出前检查不构成浏览观察的前置条件；匿名关注同样区分后续表达。原人设原文与人格预算不变，说明在决策提示中独立提供；不新增行动、权限、固定行为规则或调用次数。真实模型长期停摆仍待验证。
 %% dev.14 生活决策预算续批：planner 保持1900/1100原上限与原权重，将短段未用预算返还尚未完整投影的原人格段；情绪读取失败不清空整个角色，原结构化模拟状态按实际模型输入记录状态/有限数值及人格段总长，不保存提示词、历史、私人来源或推断休息原因。核心人设原文、成长阈值、意愿、调度、外发权限不变。
 %% dev.14 生活决策场景修复：原统一 Life Voice 按 planner 场景及普通1900/匿名1100原预算组装同一人格、成长与模拟状态，不注入聊天专属表达节奏；按真实菜单提供对应说明，解释 resume_episode 进入后续决策而非自动观看。原执行权限、选择休息、模型路线及调度不变。
@@ -353,7 +355,7 @@ flowchart TB
   browserLoginSetup --> officialNotifyObserve
   officialNotifyObserve --> notificationSourceDev13
   %% @code officialNotifyObserve | lib/browser-notify-observer.mjs | export function createOfficialNotifyObserver
-  sharedReadBudget -.->|准入状态及短时核验已识别 GET 共享额度| browserLoginSetup
+  sharedReadBudget -.->|准入状态及已识别 GET 共享额度；私信 push 就绪取消页面列表| browserLoginSetup
   %% @code browserLoginUI | lib/management-console.js | const renderBrowserLogin=
   %% @code browserLoginSetup | lib/browser-login-management.mjs | export function createBrowserLoginManagement
   %% @code readAvailability | lib/read-availability-projection.mjs | export function projectReadAvailability

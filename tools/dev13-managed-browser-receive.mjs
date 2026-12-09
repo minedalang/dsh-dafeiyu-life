@@ -175,7 +175,7 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
     ...receiveEvidence(),generation:navGeneration,snapshot:structuredClone(counters),counterRevisions:{...counterRevisions},changeRevisions:{...changeRevisions},refreshRevision,counterRefreshRevisions:{...counterRefreshRevisions},stopReason,
     reloginRequired:stopReason==='login-required'})
   const resetCounters=()=>{counters={dm:null,social:null};counterRevision=0;counterRevisions={dm:0,social:0};changeRevisions={dm:0,replies:0,mentions:0};refreshRevision=0;officialDmRevision=0;counterRefreshRevisions={dm:0,social:0}}
-  const halt=reason=>{if(stopping||closed)return;stopping=true;verified=false;officialObserver?.invalidate();stopReason=reason;resetCounters();lastReceivedAt=null;notifyState();emit({kind:'managed-receive-stopped',reason});stop(reason)}
+  const halt=(reason,detail)=>{if(stopping||closed)return;if(detail)emit({kind:'managed-browser-read-refused',detail});stopping=true;verified=false;officialObserver?.invalidate();stopReason=reason;resetCounters();lastReceivedAt=null;notifyState();emit({kind:'managed-receive-stopped',reason});stop(reason)}
   const officialObserver=observeOfficialNotifications?createOfficialNotifyObserver({call,emit,onState:notifyState,onHint:hint=>{
     if(!verified||closed||stopping||!receiving.size)return
     if(hint.unread)refreshRevision++
@@ -186,7 +186,7 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
     if(row.kind==='websocket-created')socketSerial.set(row.connection,true)
     if(row.kind==='websocket-handshake'){
       if(row.status===101)healthy.add(row.connection)
-      else if(isDeniedHttp(row.status))halt('platform-refused')
+      else if(isDeniedHttp(row.status))halt('platform-refused',{kind:'websocket-handshake',status:row.status,code:null})
     }
     if(row.kind==='websocket-frame'&&row.direction==='receive'&&healthy.has(row.connection)){const first=!receiving.size;lastReceivedAt=now();if(verified)receivedFrames++;receiving.add(row.connection);if(first&&verified)officialObserver?.resume()}
     if(row.kind==='websocket-closed'){
@@ -218,7 +218,7 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
       }
       emit(row)
     },
-    onUnavailable:({status,code})=>{if(isDeniedHttp(status)||isDeniedCode(code))halt(code===-101||status===401?'login-required':'platform-refused')},
+    onUnavailable:({status,code})=>{if(isDeniedHttp(status)||isDeniedCode(code))halt(code===-101||status===401?'login-required':'platform-refused',{kind:'notification-counter',status,code})},
   })
   return {
     enableOfficialObserver:()=>officialObserver?.enable(),
@@ -246,7 +246,7 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
       if(method==='Network.requestWillBeSent'){
         counterHttp.delete(id)
         if(isCounter(p.request?.url)&&isOfficialDocument(p.documentURL)&&p.request?.method==='GET')counterHttp.add(id)
-      }else if(method==='Network.responseReceived'&&counterHttp.has(id)&&isDeniedHttp(p.response?.status)){halt(p.response.status===401?'login-required':'platform-refused');return}
+      }else if(method==='Network.responseReceived'&&counterHttp.has(id)&&isDeniedHttp(p.response?.status)){halt(p.response.status===401?'login-required':'platform-refused',{kind:'notification-counter',status:p.response.status,code:null});return}
       else if(method==='Network.loadingFinished'||method==='Network.loadingFailed')counterHttp.delete(id)
       if(method==='Network.requestWillBeSent'){
         nav.delete(id)
@@ -255,7 +255,7 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
         }
       }else if(method==='Network.responseReceived'&&nav.has(id)){
         if(nav.get(id).generation!==navGeneration){nav.delete(id);return}
-        if(isDeniedHttp(p.response?.status)){halt('platform-or-login-refused');return}
+        if(isDeniedHttp(p.response?.status)){halt('platform-or-login-refused',{kind:'identity-nav',status:p.response.status,code:null});return}
         if(p.response?.status===200&&isNav(p.response?.url))nav.get(id).ok=true;else nav.delete(id)
       }else if(method==='Network.loadingFailed')nav.delete(id)
       else if(method==='Network.loadingFinished'&&nav.has(id)){
@@ -263,7 +263,7 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
         if(item.ok)call('Network.getResponseBody',{requestId:id}).then(result=>{
           if(closed||stopping||item.generation!==navGeneration)return
           let body;try{body=JSON.parse(result.base64Encoded?Buffer.from(result.body,'base64').toString('utf8'):result.body)}catch{halt('identity-response-invalid');return}
-          if(isDeniedCode(body?.code)&&body.code!==-101){halt('platform-refused');return}
+          if(isDeniedCode(body?.code)&&body.code!==-101){halt('platform-refused',{kind:'identity-nav',status:200,code:body.code});return}
           if(body?.code!==0||body.data?.isLogin!==true){halt('login-required');return}
           if((typeof body.data?.mid==='number'&&!Number.isSafeInteger(body.data.mid))||String(body.data?.mid)!==String(expectedUid)){halt('account-mismatch');return}
           verified=true;verifiedAt=now();officialObserver?.verify();notifyState();emit({kind:'managed-identity-verified'})
@@ -281,7 +281,7 @@ export function createManagedReceiver({expectedUid,call,emit,stop,now=Date.now,o
   }
 }
 
-export async function runManagedBrowser({browser,profile,headless,expectedUid,emit=console.log,input=process.stdin,output=process.stdout,spawnImpl=spawn,onReceiveState,signal,lightweight=false,loginQr=false,resetLogin=false,onLoginState,onQrDiagnostic,readBudget=null,isReadCurrent,observeOfficialNotifications=false}){
+export async function runManagedBrowser({browser,profile,headless,expectedUid,emit=console.log,input=process.stdin,output=process.stdout,spawnImpl=spawn,onReceiveState,signal,lightweight=false,loginQr=false,resetLogin=false,onLoginState,onQrDiagnostic,readBudget=null,isReadCurrent,observeOfficialNotifications=false,suppressDmList=()=>false,suppressBackgroundRead=()=>false}){
   if(headless&&!UID.test(String(expectedUid)))throw Error('expected-uid-required')
   if(lightweight&&(!headless||loginQr))throw Error('usage')
   if(loginQr&&(!headless||typeof onLoginState!=='function'))throw Error('usage')
@@ -374,8 +374,8 @@ export async function runManagedBrowser({browser,profile,headless,expectedUid,em
       if(loginQr){
         qrObserver=createBrowserQrObserver({call:(method,params)=>client.call(method,params,sessionId),onState:onLoginState,onDiagnostic:onQrDiagnostic,stop:why=>{if(!['qr-confirmed','qr-redirect-verify'].includes(why))exitCode=1;void close(why)}})
       }else{
-      const call=(method,params)=>client.call(method,params,sessionId),onFailure=why=>{exitCode=1;if(receiver)receiver.fail(why);else void close(why)}
-      const readAdmission=readBudget?createBrowserReadAdmission({readBudget,isCurrent:()=>!closing&&isReadCurrent(),call,onFailure,suppressAckPolling:observeOfficialNotifications===true}):null
+      const call=(method,params)=>client.call(method,params,sessionId),onFailure=(why,detail)=>{if(why==='platform-refused'&&detail)emit({kind:'managed-browser-read-refused',detail});exitCode=1;if(receiver)receiver.fail(why);else void close(why)}
+      const readAdmission=readBudget?createBrowserReadAdmission({readBudget,isCurrent:()=>!closing&&isReadCurrent(),call,onFailure,suppressAckPolling:observeOfficialNotifications===true,suppressDmList:()=>observeOfficialNotifications===true&&suppressDmList()===true,onDmListSuppressed:()=>emit({kind:'managed-browser-dm-list-suppressed'}),suppressBackgroundRead:kind=>observeOfficialNotifications===true&&suppressBackgroundRead(kind)===true}):null
       traffic=createBrowserTrafficSummary({lightweight,call,onFailure,readAdmission})
       receiver=createManagedReceiver({expectedUid,observeOfficialNotifications,onReceiveState:state=>onReceiveState?.({...state,traffic:traffic.status()}),call:(method,params)=>readAdmission&&method==='Network.getResponseBody'?readAdmission.readBody(params.requestId):call(method,params),emit,stop:why=>{exitCode=1;void close(why)}})
       }
