@@ -1,3 +1,4 @@
+%% dev.14 社交接续：同轮明确选择的已核验公开视频兴趣（不要求发出回复）进入原公开 Episode；分享链接选择可复用已核验资料。原授权、普通预算、视觉门禁、未知外发冻结不变。诊断调用与预约分开，子只读回执与后续协议失败分开。
 %% dev.14 维护者批准旧 DSH Headless 生产执行退役：只允许宿主模型；旧模型同步拒绝，旧 CLI 证明不能授权；视频日报生成及展示退役，保留真实运行诊断/回执、历史归档，Chromium 不变。实际宿主升级与视觉验收仍待完成。
 %% dev.14 Headless 退役续批：独立宿主记忆真实路线验证后原 first-start 持久迁移标记，不借旧 CLI 回执；原报告读取意愿账本逐项写入结果及已核验独立字幕/转写来源，精确日入选数来自原 SQLite；只读报告不授权行为，代际/开关失效丢弃，旧兼容及实机门禁保留。
 %% dev.14 自主生活停摆续批（实机验证候选）：普通手动考虑与自动生活复用同一合法公开搜索、Episode 续行菜单及执行路径；专用待办、分享、匿名社交及视频入口继续原范围。普通决策和 Episode 续行按真实候选提供说明，合并重复提示，保留核心人设、模拟状态、休息决定、动作契约、账号、权限、原预算和回执。无新增固定行为、调度器或普通轮次模型调用。12月9日日志五次 skip 尚不能归因到单一因素；同源离线装配及执行回归不等于真实模型行为恢复，releaseReady:false。
@@ -546,3 +547,10 @@ mainCompact284 --> nativeCompact284
 %% dev.13: continuation shortlist at menu only; exact intention lookup retains canonical candidates. Observer detach publishes state; lane-only catch-up has guarded receipt.
 
 %% dev.14 接收就绪及健康投影续批：当前绑定账号核验后真实收帧、官方监听接入，原有效 HTTP 计数写账后即可独立交接对应通道，不等待新私信/业务通知；不伪造提示、未读计数或消息。连接、观察器、账号代际变化废弃旧证明；真实提示、原30分钟起详情一致性核对及读取保护保留。已有共享预算临时暂停后，原浏览器维护入口优先恢复，恢复期间常规 HTTP 不抢先；明确/历史平台拒绝仍仅允许原确认核验。健康卡区分接收、回复开关、当前传输、读保护、历史计数及视觉资源；关闭回复仍保留待核对义务，禁止自动生成/发送。原模型顶层菜单候选列表投影为 choices:[{id}]，明确输出单数 id，内部合法目标及已有只读单元素 ids 兼容不变。无新增自然语言固定行为规则、调用、平台额度、轮询间隔或外发权限；真实宿主、B站、浏览器及模型复验仍待验。releaseReady:false。
+
+  commentInterest14["已核验来评：同模型自主选择公开探索兴趣，非回复承诺"]
+  commentInterest14 --> canonical
+%% @code commentInterest14 | index.js | const commentInterestCurrent=
+  sharedCache14["已选择私信分享：可信本地公开资料接续，非新平台读取"]
+  sharedCache14 --> canonical
+%% @code sharedCache14 | index.js | const ensureSharedVideoEpisode=

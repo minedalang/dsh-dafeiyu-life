@@ -133,3 +133,9 @@ test('valid Episode stop reason is not an invalid model decision; actual failure
   assert.equal(explain([...before,{...choice('write_bundle','valid-bundle'),modelScene:'life-continuation'},exec('uncertain','outcome-unknown')]).category,'result-uncertain')
   assert.equal(explain([choice('skip','model-action-unknown'),exec('invalid-decision','not-sent')]).category,'invalid-decision')
 })
+
+ test('verified discussion child survives a later invalid decision without inventing platform delivery',()=>{
+  const steps=[choice('resume_episode'),{type:'memory-projection',state:'queued'},{type:'experience-yield',kind:'discussion',observations:3,newEvidence:true},{type:'action-result',action:'inspect_video_discussion',result:'verified-discussion-read'},{type:'blocked',code:'invalid-model-output'},{type:'journal',code:'continuation-verified',reason:'invalid-model-output'},exec('episode-continued')];
+  const x=explain(steps);assert.deepEqual(x.progress,{discussionReads:1,discussionEntries:3,newEvidenceReads:1,memoryQueued:1,continuationError:'invalid-model-output'});assert.notEqual(x.category,'platform-verified');
+  assert.equal(explain(steps.filter(x=>x.result!=='verified-discussion-read')).progress.discussionReads,0);
+ });
