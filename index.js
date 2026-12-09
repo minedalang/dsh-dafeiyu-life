@@ -3,7 +3,7 @@ import {registerGoNativeManagement} from './lib/go-native-management.mjs'
 import {boundedJson,boundedTranscript,boundedText} from './lib/context-budget.mjs'
 import {resolveQuotaPresetPatch} from './lib/quota-preset.mjs'
 import {waitForDmLifeReadiness} from './lib/dm-life-readiness.mjs'
-import {verifyLifePublicMetadata, classifyLifeMetadataFailure, lifeMetadataDiagnostics} from './lib/life-public-metadata.mjs'
+import {verifyLifePublicMetadata, classifyLifeMetadataFailure} from './lib/life-public-metadata.mjs'
 import {projectLifeGrowthAttribution} from './lib/life-growth-attribution.mjs'
 import {projectLifeGrowthAudit} from './lib/life-growth-audit.mjs'
 import { judgeVideoHeat } from './lib/video-heat.mjs'
@@ -12095,30 +12095,6 @@ logger:{warn:m=>log('社交意图：'+m)}
         return sendJson(res,r.ok?200:500,r)
       }catch(e){return sendJson(res,500,{ok:false,error:'离线演示运行失败：'+String(e?.message||e).slice(0,90)})}
     }
-    // Explicit real read-only probe. Uses a CURRENT-ACCOUNT previously verified
-    // video observation; no arbitrary BV from HTTP, no model call, no Life
-    // event settlement, no journal mutation, no write tools or retry bypass.
-    if(req.method==='POST'&&path==='/api/bili-duty/life-agent/metadata-probe'){
-      const origin=String(req.headers.origin||''),host=String(req.headers.host||'')
-      if(origin&&(!host||![`http://${host}`,`https://${host}`].includes(origin)))return sendJson(res,403,{ok:false,error:'仅允许管理中心同源诊断'})
-      if(String(req.headers['sec-fetch-site']||'').toLowerCase()==='cross-site')return sendJson(res,403,{ok:false,error:'拒绝跨站平台探测'})
-      try{
-        await readBody(req)
-        refreshCfg()
-        if(cfg.masterEnabled!==true||!platformReady()||accountBinding.status().blocked||!trustedLifeAccountTag())
-          return sendJson(res,409,{ok:false,code:'metadata-account-unavailable',error:'当前账号或生活总开关未准备好'})
-        const evidence=[...lifeOpportunities.explorationCues({limit:6}),...lifeOpportunities.list({includeClosed:true,limit:12})]
-          .find(row=>/^BV[0-9A-Za-z]{10}$/.test(String(row?.bvid||'')))
-        if(!evidence)return sendJson(res,409,{ok:false,code:'no-verified-video-source',error:'本账号没有最近已核验的公开视频线索可供诊断；不能人工编造 BV'})
-        const result=await readLifeVideoMetadata(evidence.bvid)
-        // Do not return a BV, video title, account identifier or raw response.
-        if(result?.ok===true)return sendJson(res,200,{ok:true,state:'verified-metadata',code:'verified-metadata',modelCalled:false,lifeEventChanged:false})
-        return sendJson(res,200,{ok:true,state:'read-rejected',...lifeMetadataDiagnostics(result,evidence.bvid),modelCalled:false,lifeEventChanged:false})
-      }catch(error){
-        const result={ok:true,state:'read-rejected',...lifeMetadataDiagnostics({ok:false,code:classifyLifeMetadataFailure(error),diagnosticOrigin:'mcp-adapter',failureLayer:'mcp-transport'}),modelCalled:false,lifeEventChanged:false}
-        return sendJson(res,200,result)
-      }
-    }
     if(req.method==='GET'&&path==='/api/bili-duty/runtime-vision-attempt'){
       if(!explicitManagementIntent(req)||!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||''))||!trustedLifeAccountTag()||accountBinding.status().blocked)return sendJson(res,403,{ok:false,error:'仅允许当前已核验账号的主人本机管理中心查看'})
       const query=new URL(req.url,'http://localhost').searchParams
@@ -12160,17 +12136,18 @@ logger:{warn:m=>log('社交意图：'+m)}
         refreshCfg()
         if(cfg.lifeAgentMode!=='active'||cfg.masterEnabled!==true||cfg.autonomousPlannerEnabled!==true)
           return sendJson(res,409,{ok:false,error:'需要开启 Life 自主生活与自主调度，影子模式和暂停模式不能启动真实视频 Agent'})
-        if(cfg.homeRecommendationsEnabled!==true)
+        if(!hostModel()&&cfg.homeRecommendationsEnabled!==true)
           return sendJson(res,409,{ok:false,reason:'home-recommendations-disabled',error:'首页推荐读取未开启；为避免测试入口与实际探索模式不一致，本轮未启动'})
         if(!platformReady()||accountBinding.status().blocked||!trustedLifeAccountTag())
           return sendJson(res,409,{ok:false,error:'当前 B站账号或首次设置尚未通过核验'})
-        const result=await autonomousPlanner.startManualHome()
-        if(result?.started&&result.homeStatus)autonomousPlanner.ensureStarted()
+        const result=await (hostModel()?autonomousPlanner.startManualVideo():autonomousPlanner.startManualHome())
+        if(result?.started)autonomousPlanner.ensureStarted()
         const started=result?.started===true
         const reason=result?.reason||((result?.busy||result?.skipped==='busy'||result?.skipped==='planner-owner-alive')?'video-busy':result?.paused?'disabled':result?.blocked?'account-not-ready':started?'':'spawn-failed')
-        return sendJson(res,started?200:409,{ok:started,diagnostic:true,started,source:'manual-video-agent',
-          reason,error:result?.error||'',homeStatus:result?.homeStatus||null,continuationQueued:result?.continuationQueued===true,
-          note:started&&result.homeStatus?(result.homeStatus==='candidates'?'已取得真实首页候选，交由原 Life 自主续接；不代表已经观看。':'首页读取成功，暂无候选。') :started?'已启动一轮真实视频 Agent；不强制视觉观察或发表评论。读取详情/字幕/评论不等于取得画面回执，评论成功也不证明视觉理解。所有外发仍经过原 Life 意愿审批和平台核验。':'本轮未启动；请检查返回的技术门禁原因。'})
+        const voluntary=['voluntary-rest','public-search-voluntary-stop'].includes(result?.result)
+        return sendJson(res,started||voluntary?200:409,{ok:started||voluntary,diagnostic:true,started,source:'manual-video-agent',
+          reason,error:result?.error||'',action:result?.action||null,result:result?.result||null,diagnosticCode:result?.diagnosticCode||null,traceId:result?.traceId||null,homeStatus:result?.homeStatus||null,continuationQueued:result?.continuationQueued===true,
+          note:result?.result==='voluntary-rest'?'Life 本轮自主休息，未执行视频行为。':started&&result.homeStatus?(result.homeStatus==='candidates'?'已取得真实首页候选，交由原 Life 自主续接；不代表已经观看。':'首页读取成功，暂无候选。') :started?'已启动一轮真实视频 Agent；不强制视觉观察或发表评论。读取详情/字幕/评论不等于取得画面回执，评论成功也不证明视觉理解。所有外发仍经过原 Life 意愿审批和平台核验。':'本轮未启动；请检查返回的技术门禁原因。'})
       }catch(e){return sendJson(res,500,{ok:false,error:'视频 Agent 单轮诊断启动失败：'+String(e?.message||e).slice(0,120)})}
     }
     // Phase 7d: explicit no-action model comparison. This cannot dispatch B站

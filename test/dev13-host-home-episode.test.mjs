@@ -407,3 +407,26 @@ test('manual consideration respects pause, zero model quota and scoped TODO entr
  assert.equal(result.result,'verified-home-candidates');assert.deepEqual(r.calls,['home']);
  const p=r.prompts[0];assert.match(p,/浏览首页只需 \{"action":"browse_home"\}/);assert.doesNotMatch(p,/点赞或评论动态必须填 reason|选择主人探索回聊目标时须填 text|execute_read 读取 watch_video 时可选 viewDepth/);
 }))
+
+ test('native manual video uses current home entry and continuation, or voluntarily rests without reading',()=>temp(async dir=>{
+ const a=rig(mkdtempSync(join(dir,'home-')),{native:true,primary:'browse_home',choices:['inspect_exploration','observe_video','stop']});
+ const started=await a.planner.startManualVideo();assert.equal(started.started,true);assert.equal(started.result,'verified-home-candidates');assert.deepEqual(a.calls,['home','metadata','selection','visual']);assert.equal(a.events.status().videoStartsToday,1);
+ const b=rig(mkdtempSync(join(dir,'rest-')),{native:true,primary:'skip'});const rested=await b.planner.startManualVideo();assert.equal(rested.started,false);assert.equal(rested.result,'voluntary-rest');assert.deepEqual(b.calls,[]);assert.equal(b.modelCalls,1);assert.equal(b.events.status().videoStartsToday,0)
+}))
+
+// Reproduce the exported 14:40 failure followed by a successful multi-call round.
+// The old error remains in history, never in the new round's status or HTTP result.
+test('a previous invalid decision cannot overwrite a successful native manual video round through child quota reservations',()=>temp(async dir=>{
+ let time=T;const now=()=>time
+ const old=rig(dir,{native:true,now,primary:'unknown-fixture-action'})
+ const failed=await old.planner.tick({force:true});assert.equal(failed.result,'invalid-decision');assert.equal(failed.diagnosticCode,'model-action-unknown');assert.match(old.planner.status().lastError,/model-action-unknown/)
+ time+=1000
+ const fresh=rig(dir,{native:true,now,primary:'browse_home',choices:['inspect_exploration','observe_video','stop']})
+ fresh.cfg.autonomousPlannerMinutes=10
+ const result=await fresh.planner.startManualVideo()
+ assert.equal(result.started,true);assert.equal(result.ok,true,JSON.stringify(result));assert.equal(result.error,'');assert.equal(result.result,'verified-home-candidates')
+ assert.deepEqual(fresh.calls,['home','metadata','selection','visual']);assert.equal(fresh.modelCalls,4)
+ const status=fresh.planner.status();assert.equal(status.lastError,'');assert.equal(status.lifeRuns,5);assert.equal(status.runs,5);assert.equal(status.lastAt,time)
+ assert.equal(status.nextDecisionAt,time+10*60_000);assert.ok(status.recent.some(row=>row.result==='invalid-decision'))
+ const before=await fresh.planner.tick();assert.equal(before.skipped,'cooldown');assert.equal(fresh.modelCalls,4)
+}))

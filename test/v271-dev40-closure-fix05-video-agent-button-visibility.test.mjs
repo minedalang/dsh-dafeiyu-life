@@ -24,5 +24,6 @@ test('按钮仍要求站内二次确认并调用原单轮真实视频 Agent 接�
   assert.match(ui,/START_ONE_REAL_VIDEO_AGENT_ROUND/)
   assert.match(ui,/request\('\/life-agent\/video-agent-test-run'/)
   assert.match(source,/path==='\/api\/bili-duty\/life-agent\/video-agent-test-run'/)
-  assert.match(source,/lifeCapabilities\.run\('bilibili\.video-explore',\{entryMode:'home',manualTrigger:true\}\)/)
+  assert.match(source,/hostModel\(\)\?autonomousPlanner\.startManualVideo\(\):autonomousPlanner\.startManualHome\(\)/)
+  assert.match(ui,/path==='\/life-agent\/video-agent-test-run'&&res.status===409&&data\?\.diagnostic===true/)
 })

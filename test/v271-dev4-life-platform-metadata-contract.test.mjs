@@ -52,17 +52,15 @@ test('untrusted diagnosticOrigin cannot smuggle private prose into a trace, even
   }finally{rmSync(dir,{force:true,recursive:true})}
 })
 
-test('production probe shares the guarded reader, does not accept a user-supplied BV and never calls the model',()=>{
+test('manual metadata probe is retired while production keeps the guarded reader',()=>{
   const src=readFileSync(new URL('../index.js',import.meta.url),'utf8')
   assert.match(src,/executeOpportunityRead:readLifeVideoMetadata/)
-  assert.match(src,/life-agent\/metadata-probe/)
-  assert.match(src,/lifeOpportunities\.explorationCues\(\{limit:6\}\)/)
-  assert.match(src,/await readLifeVideoMetadata\(evidence\.bvid\)/)
-  assert.match(src,/modelCalled:false,lifeEventChanged:false/)
+  assert.doesNotMatch(src,/life-agent\/metadata-probe/)
   assert.match(src,/if\(mcpIntegrity\(\{stateDir,pluginDir\}\)\.matched\)return true/)
   assert.doesNotMatch(src,/body\?\.bvid[\s\S]{0,150}readLifeVideoMetadata/)
   const consoleHtml=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
-  assert.match(consoleHtml,/life-metadata-probe/)
+  assert.doesNotMatch(consoleHtml,/life-metadata-probe/)
+  assert.doesNotMatch(readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8'),/life-metadata-probe|life-agent\/metadata-probe/)
   const sync=readFileSync(new URL('../lib/state.mjs',import.meta.url),'utf8')
   assert.match(sync,/life_metadata_diagnostics\.py/)
   const repair=readFileSync(new URL('../lib/mcp-reviewed-repair.mjs',import.meta.url),'utf8')
