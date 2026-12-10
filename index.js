@@ -101,17 +101,15 @@ import {trackChildClose,createInstanceWork,createInstanceChildObserver} from './
 import {withDurableFileLockAsync} from './lib/durable-file-lock.mjs'
 import {portableDisasterPreview,queuePortableDisaster,readPortableDisasterJob,reconcilePortableDisasterJob,cancelPortableDisaster,portableDisasterNeedsMaintenance,openPortableDisasterStatus,canStopPortableDisaster,portableDisasterStopRequested,offlineReservationLock,acknowledgePortableDisaster} from './lib/portable-disaster-queue.mjs'
 import {registerMigrationMaintenance} from './lib/storage-migration-maintenance.mjs'
-import {createBrowserLoginManagement} from './lib/browser-login-management.mjs'
+import {createNotificationReceiveProtection} from './lib/notification-receive-protection.mjs'
 import {classifyPollFailure} from './lib/network-poll-backoff.mjs'
-import {findBrowser} from './tools/dev13-managed-browser-receive.mjs'
-import {installManagedChromium,managedChromium,chromiumSupported,goChromiumCompatibility} from './lib/browser-runtime-install.mjs'
 import {managementOwnerStatus,managementAuthError,explicitManagementIntent,isGoLocalEngineRuntime,isMobileLocalEngineRuntime,mobileLocalManagementMode,renderMobileManagementPage,managementPath,managementBrowserUrl,managementBrowserAuthMode,managementHostLoginAvailable,managementPublicGuideAccess,launchManagementHostLogin,managementBrowserLanding,createManagementBrowserProbes,managementIndexHandoff} from './lib/management-host-auth.mjs'
 import {storageTargetSuggestions} from './lib/storage-platform.mjs'
 import {storageArchiveInventory} from './lib/storage-archive-inventory.mjs'
 import {readLifeReturnEvidence} from './lib/storage-life-return-evidence.mjs'
 import { VIDEO_PICK_POLICY } from './lib/video-pick-policy.mjs'
 import {effectiveVideoCharter} from './lib/video-charter.mjs'
-import { loginStart, loginPoll, renderQrPng, renderBrowserLoginQr } from './lib/login.mjs'
+import { loginStart, loginPoll, renderQrPng } from './lib/login.mjs'
 import { createAccountBinding } from './lib/account-binding.mjs'
 import { createReadActionExecutionGate,readToolAction } from './lib/read-action-execution-gate.mjs'
 import {createLifeDecisionTrace} from './lib/life-decision-trace.mjs'
@@ -4899,14 +4897,14 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       let result
       try{result=await reader(cred,{readBudget:biliReadBudget,isCurrent})}
       catch(error){
-        try{if(isCurrent()&&error?.name!=='BiliReadDeferredError'&&classifyPollFailure(error)==='network')(browserLoginManagement?.noteHttpNetworkFailure(receiveScope,startedAt),nativeNotificationReceive?.noteHttpNetworkFailure(receiveScope,startedAt))}catch{}
+        try{if(isCurrent()&&error?.name!=='BiliReadDeferredError'&&classifyPollFailure(error)==='network')nativeNotificationReceive?.noteHttpNetworkFailure(receiveScope,startedAt)}catch{}
         throw error
       }
       accountBinding.assertReady()
       if(!isCurrent()||String(dmCred(stateDir)?.dedeuserid||'')!==accountUid)throw Error('平台账号已经切换，丢弃本次通知计数')
       // Reuse only an actual successful, same-generation HTTP counter read.
       // This signals the existing receive manager, not another HTTP probe.
-      try{browserLoginManagement?.noteHttpSuccess(receiveScope,startedAt);nativeNotificationReceive?.noteHttpSuccess(receiveScope,startedAt)}catch{}
+      try{nativeNotificationReceive?.noteHttpSuccess(receiveScope,startedAt)}catch{}
       return result
     }finally{release()}
   }
@@ -6596,27 +6594,13 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     },
     logger: {warn: (msg) => log('评论互动警告：'+msg),error:(msg)=>log('评论互动错误：'+msg)},
   })
-  let browserLoginManagement=null,nativeNotificationReceive=null,browserCompatibilitySelected=false,receiveTransition=false
-  // A single selected notification source. Existing persistent browser-origin
-  // account restrictions remain authoritative for both transports.
-  const selectedReceiveSource=()=>{
-    const browser=browserLoginManagement?.schedulerSource()??null
-    if(browserLoginManagement?.receiveProtected()||browserCompatibilitySelected)return browser
-    return nativeNotificationReceive?.source??browser
-  }
-  const selectedReceiveTransport=scope=>{
-    if(browserLoginManagement?.receiveProtected()||browserCompatibilitySelected)return browserLoginManagement?.transportStatus(scope)??null
-    const r=nativeNotificationReceive?.source(scope)
-    return r?{dm:r.dm.mode,social:r.social.mode,adapterConfigured:true}:null
-  }
-  const notificationReceiveStatus=options=>{
-    const b=browserLoginManagement.status(options)
-    const native= nativeNotificationReceive?.status()??null
-    return {...b,nativeReceive:native,receiveSource:browserCompatibilitySelected?'browser':'native'}
-  }
+  let receiveProtection=null,nativeNotificationReceive=null,receiveTransition=false
+  const selectedReceiveSource=()=>scope=>receiveProtection?.source(scope)??nativeNotificationReceive?.source(scope)??null
+  const selectedReceiveTransport=scope=>{const r=selectedReceiveSource()(scope);return r?{dm:r.dm.mode,social:r.social.mode,adapterConfigured:true}:null}
+  const notificationReceiveStatus=()=>({diagnostics:receiveProtection?.diagnostics(),nativeReceive:nativeNotificationReceive?.status()??null,receiveSource:'native'})
   const stopReceiveSources=async()=>{
     receiveTransition=true
-    try{if(nativeNotificationReceive&&await nativeNotificationReceive.stop()!==true)throw Error('原生接收关闭未确认，请完整退出宿主');await browserLoginManagement.stop();browserCompatibilitySelected=false}
+    try{if(nativeNotificationReceive&&await nativeNotificationReceive.stop()!==true)throw Error('原生接收关闭未确认，请完整退出宿主')}
     finally{receiveTransition=false}
   }
   const interactionScheduler = createInteractionScheduler({
@@ -7095,24 +7079,17 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // Independent of browser visibility and Life cadence; reuse the same refresh
   // guard used immediately before work and platform dispatch.
   refreshCfg()
-  const receiverBrowserRoot=join(homedir(),'.dafeiyu-browser-runtime')
-  const goReceiverSystemInstallAllowed=()=>goChromiumCompatibility()
-  // Go only uses the managed executable verified with the same sandbox policy.
-  const resolveReceiverBrowser=()=>{if(receiverBrowserRecheckFailed)throw Error('browser-not-found');if(!goChromiumCompatibility()){try{return findBrowser()}catch{}}const exe=managedChromium(receiverBrowserRoot);if(exe)return exe;throw Error('browser-not-found')}
-  let receiverBrowserInstall={phase:'idle',reason:null},receiverBrowserRecheckFailed=false
-  const receiverSystemRepairAllowed=()=>goReceiverSystemInstallAllowed()&&receiverBrowserInstall.phase==='failed'&&((receiverBrowserInstall.reason==='browser-launch-check-failed'&&receiverBrowserInstall.diagnostic==='system-libraries-missing')||receiverBrowserInstall.reason==='browser-system-dependencies-failed')
-  const receiverBrowserStatus=()=>{let available=false;try{resolveReceiverBrowser();available=true}catch{}return {...receiverBrowserInstall,available,recheckAvailable:Boolean(managedChromium(receiverBrowserRoot)),goSandboxCompatibility:goChromiumCompatibility(),systemDependenciesIncluded:goReceiverSystemInstallAllowed(),supported:chromiumSupported(),mainReady:venvReadyNow(),repairSystemDependenciesAllowed:!available&&receiverSystemRepairAllowed()}}
-  browserLoginManagement=createBrowserLoginManagement({onReceiveDiagnostic:log,hostOwnsDmDelta:true,allowAutomaticStart:()=>browserCompatibilitySelected,resolveBrowser:resolveReceiverBrowser,getAccountTag:trustedLifeAccountTag,readBudget:biliReadBudget,renderQr:url=>renderBrowserLoginQr(venvPython(),url),profileRoot:join(homedir(),'.dafeiyu-browser-receive-profiles'),automaticLoginReceive:true,receiveIntentFile:join(stateDir,'browser-receive-intent.json'),receiveRequested:()=>loadCfg().masterEnabled===true,getAccount:()=>accountBinding.status(),canReceive:()=>{refreshCfg();return cfg.masterEnabled===true&&platformReady()},canStart:()=>!['packages','system-dependencies','download','verifying'].includes(receiverBrowserInstall.phase)&&sessionIntegration.getCapabilities()?.platform===true&&firstStart.status().completed&&integrationAvailable()&&!disasterPending()&&!blocksBrowserReceive(dmCapabilityRestriction())&&!biliReadBudget.status().blocked})
+  receiveProtection=createNotificationReceiveProtection({file:join(stateDir,'browser-receive-intent.json'),getAccount:()=>accountBinding.status(),getAccountTag:trustedLifeAccountTag,onDiagnostic:log})
+  const nativeReceiveAllowed=()=>!receiveTransition&&cfg.masterEnabled===true&&cfg.dmWatch===true&&platformReady()&&firstStart.status().completed&&integrationAvailable()&&!disasterPending()&&!blocksBrowserReceive(dmCapabilityRestriction())&&!biliReadBudget.status().blocked
   nativeNotificationReceive=createNativeNotificationReceive({
     getScope:()=>{const a=accountBinding.assertReady();return {uid:a.activeUid,generation:a.generation,tag:trustedLifeAccountTag(),integrationRevision:getSessionIntegration().revision}},
     getCredential:()=>dmCred(stateDir),readBudget:biliReadBudget,
-    canRun:()=>!receiveTransition&&!browserCompatibilitySelected&&!browserLoginManagement.receiveProtected()&&!browserLoginManagement.status().busy&&cfg.masterEnabled===true&&cfg.dmWatch===true&&platformReady()&&firstStart.status().completed&&integrationAvailable()&&!disasterPending()&&!blocksBrowserReceive(dmCapabilityRestriction())&&!biliReadBudget.status().blocked,
+    canRun:()=>!receiveProtection.protected()&&nativeReceiveAllowed(),canRecover:()=>receiveProtection.protected()&&nativeReceiveAllowed(),
     onContact:(scope,uid)=>cfg.dmWatch===true&&dmDetailQueue.mergeContactHint(scope,uid),
     onUnknown:scope=>interactionScheduler.recordVerifiedDmHint(scope),
-    onRestriction:(_scope,reason,code)=>browserLoginManagement.recordNativeRestriction(reason,code),onDiagnostic:log})
+    onRestriction:(scope,reason,code)=>receiveProtection.record(scope,reason,code),onDiagnostic:log})
   instanceShutdown.register('native-notification-receive',()=>nativeNotificationReceive.shutdown())
-  instanceShutdown.register('browser-login-management',()=>browserLoginManagement.shutdown())
-  const semanticAssetTimer=setInterval(()=>{try{refreshCfg();nativeNotificationReceive.maintain();browserLoginManagement.maintain()}catch{}},4000)
+  const semanticAssetTimer=setInterval(()=>{try{refreshCfg();nativeNotificationReceive.maintain()}catch{}},4000)
   semanticAssetTimer.unref?.()
   ctx.effect(()=>()=>clearInterval(semanticAssetTimer),'bili-duty: 必需语义模型健康检查关闭')
   let embeddingShutdownJob
@@ -8961,39 +8938,9 @@ logger:{warn:m=>log('社交意图：'+m)}
     return { ok: true, started: true, log: asrLogFile, hint: '正在后台装转写依赖 —— 进度显示在下面（要下几百 MB 模型，慢一点正常）' }
   }
 
-  const prepareReceiverBrowser=async({repairSystemDependencies=false,cachedOnly=false,recheckExisting=false}={})=>{
-    if(!recheckExisting)try{resolveReceiverBrowser();receiverBrowserInstall={phase:'ready',reason:null};return true}catch{}
-    const result=await installManagedChromium({root:receiverBrowserRoot,python:venvPython(),repairSystemDependencies,cachedOnly,onPhase:(phase,details={})=>{receiverBrowserInstall={phase,reason:null,...details}},run:(cmd,args,{env,onOutput}={})=>spawnTo(cmd,args,{env,sink:chunk=>{appendInstall(chunk);onOutput?.(chunk)},idleTimeoutMs:180000,totalTimeoutMs:900000})})
-    receiverBrowserInstall={...receiverBrowserInstall,...result,phase:result.ok?'ready':'failed',reason:result.reason};appendInstall(result.ok?'\n专用 Chromium 已通过本地启动验证。\n':'\n实时接收浏览器未就绪：'+result.reason+'；主依赖不受影响，继续使用 HTTP。\n')
-    if(!result.ok)appendInstall('Chromium installation diagnostic: '+JSON.stringify({platform:process.platform,arch:process.arch,reason:result.reason,diagnostic:result.diagnostic,exitCode:result.exitCode,source:result.source,attempts:result.attempts,driverSource:result.driverSource,driverAttempts:result.driverAttempts})+'\n')
-    if(recheckExisting||receiverBrowserRecheckFailed)receiverBrowserRecheckFailed=!result.ok
-    if(result.ok)browserLoginManagement?.browserRuntimeReady()
-    return result.ok
-  }
-  // Upgrade recovery for Go users whose previous installation downloaded Chromium
-  // but failed the root sandbox smoke. Only local verification, no pip/CDN/apt.
-  if(goChromiumCompatibility()&&existsSync(receiverBrowserRoot)&&!managedChromium(receiverBrowserRoot)){
-    void instanceWork.run(async()=>{
-      if(!venvReadyNow()||installing||receiverBrowserInstall.phase!=='idle')return
-      receiverBrowserInstall={phase:'verifying',reason:null}
-      await prepareReceiverBrowser({cachedOnly:true})
-    },'Go 已下载 Chromium 本地启动复验').catch(()=>{receiverBrowserInstall={phase:'failed',reason:'browser-launch-check-failed'}})
-  }
-  const runReceiverBrowserInstall=({repairSystemDependencies=false,recheckExisting=false}={})=>{
-    if(instanceWork.isClosed()||!integrationAvailable()||disasterPending())return {ok:false,error:'当前宿主不能安装实时接收浏览器'}
-    if(installing||['packages','system-dependencies','download','verifying'].includes(receiverBrowserInstall.phase))return {ok:true,busy:true}
-    if(!venvReadyNow())return {ok:false,error:'请先完成主依赖安装'}
-    if(repairSystemDependencies&&!receiverSystemRepairAllowed())return {ok:false,error:'当前环境不允许自动补装系统运行库，请使用宿主终端或 HTTP 备用'}
-    if(browserLoginManagement.status().busy)return {ok:false,error:'请先停止当前浏览器任务'}
-    if(recheckExisting&&!managedChromium(receiverBrowserRoot))return {ok:false,error:'请先停止浏览器任务，且仅支持复验已安装的专用 Chromium'}
-    receiverBrowserInstall={phase:recheckExisting?'verifying':'packages',reason:null}
-    void instanceWork.run(()=>prepareReceiverBrowser({repairSystemDependencies,recheckExisting,cachedOnly:recheckExisting}),'专用 Chromium 安装').catch(()=>{receiverBrowserInstall={phase:'failed',reason:'browser-install-or-check-failed'}})
-    return {ok:true,started:true}
-  }
-
   const runInstall = ({localOwner=false}={}) => {
     if(instanceWork.isClosed())return {ok:false,error:'大肥鱼正在安全停止'}
-    if (installing||['packages','system-dependencies','download','verifying'].includes(receiverBrowserInstall.phase)) return { ok: true, busy: true, log: installLogFile, hint: '正在装，别重复起' }
+    if (installing) return { ok: true, busy: true, log: installLogFile, hint: '正在装，别重复起' }
     installing = true
     installOutcome = 'started'
     installFailureHint = ''
@@ -9138,8 +9085,8 @@ logger:{warn:m=>log('社交意图：'+m)}
           if(installOutcome==='failed')restoreIfFailed()
           else {
             repairBackup.done=true
-            // The existing installer passed actual readiness. This receipt is not a browser readiness proof.
-            appendInstall('主依赖就绪；私信优先使用原生实时接收，专用 Chromium 可在消息感知中按需安装。\n')
+            // Main dependency readiness is independent of native receive.
+            appendInstall('主依赖就绪；私信优先使用原生实时接收，HTTP 保留备用。\n')
             if(!mainDependencyReceipt.record())appendInstall('新版主依赖安装校验记录未能保存；实际环境检查结果不变，可稍后重试。\n')
           }
         }
@@ -9263,7 +9210,6 @@ logger:{warn:m=>log('社交意图：'+m)}
       installPhase: installing ? 'installing' : installOutcome === 'failed' ? 'failed' : venvReadyNow() ? 'ready' : 'not-ready',
       installFailureHint: !installing && installOutcome==='failed' ? installFailureHint : '',
       installProgress:{...installProgress},
-      browserRuntime:receiverBrowserStatus(),
       // ── 本地转写那一套的状态（设置页要显示进度）──
       asrReady: asrReadyNow(),
       asrRuntimeHealth:(()=>{const r=asrRuntimeHealth();return {ok:r.ok===true,reason:r.reason||'unknown',missingModules:r.missingModules||[]}})(),
@@ -9457,7 +9403,7 @@ logger:{warn:m=>log('社交意图：'+m)}
               lastSkipReason:safeCode(pulse.lastSkipReason),lastErrorAt:asMs(pulse.lastErrorAt),
               startCount:asMs(pulse.startCount),lastStartedAt:asMs(pulse.lastStartedAt),
               lastStoppedAt:asMs(pulse.lastStoppedAt),stale:pulse.stale===true}},
-          interaction:{checks,repliesEnabled:interactionRepliesAllowed(cfg),notificationReceive:{...browserLoginManagement.diagnostics(),nativeReceive:nativeNotificationReceive.status(),receiveSource:browserCompatibilitySelected?'browser':'native'},notificationTransport:scheduler.notificationTransport?{dm:safeCode(scheduler.notificationTransport.dm),social:safeCode(scheduler.notificationTransport.social),observedAt:asMs(scheduler.notificationTransport.observedAt),adapterConfigured:scheduler.notificationTransport.adapterConfigured===true,recoveryPending:scheduler.notificationTransport.recoveryPending===true}:null,ownerPriority:Object.fromEntries(Object.entries(scheduler.ownerPriority||{}).filter(([key,value])=>['enabled','checks','lastCheckedAt','lastFinishedAt','durationMs','idleSeconds','activeSeconds','intervalSeconds','nextAt'].includes(key)&&(typeof value==='boolean'||Number.isSafeInteger(value)&&value>=0)))}}
+          interaction:{checks,repliesEnabled:interactionRepliesAllowed(cfg),notificationReceive:{...notificationReceiveStatus().diagnostics,nativeReceive:nativeNotificationReceive.status(),receiveSource:'native'},notificationTransport:scheduler.notificationTransport?{dm:safeCode(scheduler.notificationTransport.dm),social:safeCode(scheduler.notificationTransport.social),observedAt:asMs(scheduler.notificationTransport.observedAt),adapterConfigured:scheduler.notificationTransport.adapterConfigured===true,recoveryPending:scheduler.notificationTransport.recoveryPending===true}:null,ownerPriority:Object.fromEntries(Object.entries(scheduler.ownerPriority||{}).filter(([key,value])=>['enabled','checks','lastCheckedAt','lastFinishedAt','durationMs','idleSeconds','activeSeconds','intervalSeconds','nextAt'].includes(key)&&(typeof value==='boolean'||Number.isSafeInteger(value)&&value>=0)))}}
   }
   // Management-only projection: no new Life scheduler, no persistent resource history.
   let resourcePrevious=null,resourceFlight=null
@@ -13092,25 +13038,16 @@ logger:{warn:m=>log('社交意图：'+m)}
 
     // ── 扫码登录（设置页用）──
     // Local management only; no credentials appear in responses.
-    // Explicit local setup and owner-enabled long-running receive.
-    if(path.startsWith('/api/bili-duty/account/browser-login/')){
+    if(path==='/api/bili-duty/account/notification-receive/status'||path==='/api/bili-duty/account/notification-receive/recover'){
       res.setHeader?.('Cache-Control','no-store')
       const operationAllowed=explicitManagementIntent(req)&&['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||''))
-      if(req.method==='GET'&&path==='/api/bili-duty/account/browser-login/status')return sendJson(res,200,{...notificationReceiveStatus({includeQr:operationAllowed}),browserRuntime:receiverBrowserStatus(),operationAllowed})
-      if(req.method!=='POST'||!operationAllowed)return sendJson(res,403,{ok:false,error:'实时消息登录仅允许本机主人操作'})
-      try{
-        if(path==='/api/bili-duty/account/browser-login/install-browser'){const body=await readBody(req);const result=runReceiverBrowserInstall({repairSystemDependencies:body?.repairSystemDependencies===true,recheckExisting:body?.recheckExisting===true});return sendJson(res,result.ok?200:409,result)}
-        if(['start-qr','start','verify','recover','start-receive'].includes(path.split('/').at(-1))){
-          browserCompatibilitySelected=true;await nativeNotificationReceive.stop();if(nativeNotificationReceive.status().closingUnconfirmed)throw Error('原生连接关闭未确认，请完整重启宿主后再切换兼容接收')
-        }
-        if(path==='/api/bili-duty/account/browser-login/start-qr')return sendJson(res,200,{...await browserLoginManagement.restartQr({waitForExit:false}),browserRuntime:receiverBrowserStatus(),operationAllowed})
-        if(path==='/api/bili-duty/account/browser-login/start')return sendJson(res,200,browserLoginManagement.login())
-        if(path==='/api/bili-duty/account/browser-login/verify')return sendJson(res,200,await browserLoginManagement.verify())
-        if(path==='/api/bili-duty/account/browser-login/recover'){const body=await readBody(req);return sendJson(res,200,browserLoginManagement.recover({confirmed:body?.confirmed===true,mode:body?.mode,recoveryId:body?.recoveryId}))}
-        if(path==='/api/bili-duty/account/browser-login/start-receive')return sendJson(res,200,browserLoginManagement.startReceive())
-        if(path==='/api/bili-duty/account/browser-login/stop'){await browserLoginManagement.stop();browserCompatibilitySelected=false;return sendJson(res,200,notificationReceiveStatus())}
-        return sendJson(res,404,{ok:false,error:'未知登录操作'})
-      }catch(e){if(!browserLoginManagement.status().busy)browserCompatibilitySelected=false;return sendJson(res,409,{ok:false,error:String(e?.message||'浏览器登录操作失败')})}
+      if(req.method==='GET'&&path.endsWith('/status')){const state=notificationReceiveStatus();const recoveryId=operationAllowed&&!state.nativeReceive?.busy&&nativeReceiveAllowed()?receiveProtection.recoveryOffer():null;return sendJson(res,200,{...state,operationAllowed,recoveryId})}
+      if(req.method!=='POST'||!operationAllowed||!path.endsWith('/recover'))return sendJson(res,403,{ok:false,error:'接收恢复核验仅允许本机主人操作'})
+      const body=await readBody(req);if(body?.confirmed!==true||!nativeReceiveAllowed()||nativeNotificationReceive.status().busy)return sendJson(res,409,{ok:false,error:'当前账号或保护条件不允许恢复核验'})
+      const a=accountBinding.status(),scope={tag:trustedLifeAccountTag(),generation:a.generation};const token=receiveProtection.claimRecovery(scope,body.recoveryId)
+      if(!token)return sendJson(res,409,{ok:false,error:'接收限制或账号已变化，请刷新状态'})
+      let started=false;try{started=nativeNotificationReceive.recover((s,proof)=>receiveProtection.finishRecovery(s,token,proof))}finally{if(!started)receiveProtection.finishRecovery(scope,token,false)}
+      return sendJson(res,started?200:409,{ok:started,started})
     }
     if (req.method === 'GET' && path === '/api/bili-duty/account/status')
       return sendJson(res,200,{ok:true,...accountBinding.status()})

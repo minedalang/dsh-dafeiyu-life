@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync,existsSync,readFileSync} from 'node:fs'
+import {mkdtempSync,rmSync,existsSync,readFileSync,mkdirSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createDmDetailQueue} from '../lib/dm-detail-queue.mjs'
@@ -138,3 +138,23 @@ test('one account generation owns ephemeral list metadata, never private message
  const calls=[];const run=()=>collectDmInbox({sessions:snapshot.sessions,ownUid:'999',knownContactUids:['2100'],preferKnown:true,priorityTried:snapshot.priorityTried,maxSessions:1,detailQueue:queue,readConversation:async uid=>{calls.push(uid);if(uid==='2100')throw Error('temporarily down');return msg},now:()=>stamp,logger:{warn(){}}});
  await run();assert.deepEqual(calls,['2100']);snapshot=queue.setSnapshot(account,3,[fresh]);await run();assert.deepEqual(calls,['2100','2000']);assert.equal(queue.hasPending('2100'),true);assert.equal(queue.hasPending('2001'),true)
  }))
+
+
+test('failed durable queue insertion never permits detail reads or phantom pending rows',async()=>scope(async dir=>{
+ const q=createDmDetailQueue({dataDir:dir}),file=join(dir,'dm-detail-queue.json');let calls=0
+ mkdirSync(file)
+ const run=()=>collectDmInbox({sessions:sessions.slice(0,2),ownUid:'999',maxSessions:3,detailQueue:q,readConversation:async()=>{calls++;return msg},wait:async()=>{},logger:{warn(){}}})
+ await assert.rejects(run());assert.equal(q.status().pending,0);assert.equal(calls,0)
+ await assert.rejects(run());assert.equal(calls,0)
+ rmSync(file,{recursive:true});await run();assert.equal(calls,2)
+}))
+test('failed queue rotation preserves original in-memory FIFO order',()=>scope(dir=>{
+ const q=createDmDetailQueue({dataDir:dir}),file=join(dir,'dm-detail-queue.json');q.select(sessions.slice(0,3),3)
+ const before=readFileSync(file,'utf8');rmSync(file);mkdirSync(file)
+ assert.throws(()=>q.defer('2000'));assert.deepEqual(q.select(sessions.slice(0,3),3).map(s=>s.uid),['2000','2001','2002'])
+ rmSync(file,{recursive:true});writeFileSync(file,before);q.defer('2000');assert.deepEqual(createDmDetailQueue({dataDir:dir}).select(sessions.slice(0,3),3).map(s=>s.uid),['2001','2002','2000'])
+}))
+test('capacity overflow leaves no partially inserted rows',()=>scope(dir=>{
+ const q=createDmDetailQueue({dataDir:dir});const existing=Array.from({length:3999},(_,i)=>({uid:String(10000+i)}));q.select(existing,1)
+ assert.throws(()=>q.select([{uid:'90001'},{uid:'90002'}],1));assert.equal(q.status().pending,3999);assert.equal(q.hasPending('90001'),false);assert.equal(createDmDetailQueue({dataDir:dir}).status().pending,3999)
+}))

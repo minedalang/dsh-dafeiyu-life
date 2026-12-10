@@ -755,3 +755,78 @@ test('offline rollback launcher uses installed runtime and publishes verified ro
   const decoded=Buffer.from(cmd.match(/-EncodedCommand ([A-Za-z0-9+/=]+)/)[1],'base64').toString('utf16le');assert.match(decoded,/rollback-portable-request/);assert.ok(decoded.includes(job.id));assert.ok(decoded.includes("鱼的资料''夹"))
  }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 })
+
+
+test('scoped rollback restores ordinary old experiences without reviving current forgetting or revoked evictions',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
+ const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs'),{restorePortableMemoryRollback}=await import('../lib/cold-state-snapshot.mjs')
+ const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-memory-forgetting-')),root=join(tmp,'live'),file=join(tmp,'backup.json')
+ const put=(name,value)=>{const p=join(root,name);fs.mkdirSync(join(p,'..'),{recursive:true});fs.writeFileSync(p,JSON.stringify(value))}
+ const ids=['e-111111111111111111','e-222222222222222222','e-333333333333333333','e-444444444444444444','e-555555555555555555']
+ const ep=(id,text,stage='clear')=>({id,kind:'watch',stage,text,at:1772450000000})
+ const snap=episodes=>({version:1,episodes,archiveKeys:episodes.map(x=>x.id),updatedAt:1772450001000})
+ try{
+  put('character-identity.json',{version:1,id:'11111111-1111-4111-8111-111111111111',createdAt:1000})
+  const old=snap(ids.slice(0,4).map(id=>ep(id,'old '+id)));put('life-memory/episodic.json',old)
+  const backup=createLifeMemoryBackup(root);fs.writeFileSync(file,JSON.stringify(backup));const original=fs.readFileSync(file)
+  const live=snap([ep(ids[0],'new text'),ep(ids[1],'faded','fuzzy'),ep(ids[2],'','forgotten'),ep(ids[4],'new experience')]);live.archiveKeys.push(ids[3]);put('life-memory/episodic.json',live);put('detail-protection/revocations-v1.json',{version:1,ids:ids.slice(1,4)})
+  const result=restorePortableMemoryRollback({root,memory:file,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})});assert.equal(result.ok,true)
+  const after=JSON.parse(fs.readFileSync(join(root,'life-memory/episodic.json'),'utf8'))
+  assert.deepEqual(after.episodes,[old.episodes[0],live.episodes[1],live.episodes[2]])
+  assert.deepEqual(JSON.parse(fs.readFileSync(join(root,'detail-protection/revocations-v1.json'),'utf8')).ids,ids.slice(1,4))
+  assert.ok(after.archiveKeys.includes(ids[3]));assert.deepEqual(fs.readFileSync(file),original)
+  assert.deepEqual(JSON.parse(fs.readFileSync(join(result.safeguardPaths[0],'life-memory/episodic.json'),'utf8')),live)
+ }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+})
+
+
+test('same-character memory rollback keeps identity deletion history without restoring deleted rows',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
+ const {createLifeMemoryBackup,createBackup}=await import('../lib/data-backup.mjs'),{restorePortableMemoryRollback}=await import('../lib/cold-state-snapshot.mjs')
+ const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-identity-forgetting-')),name='long-term-memory/dafeiyu.json'
+ const row=(id,text)=>({id,text,category:'event',importance:.7,tags:[],at:'2026-12-01T00:00:00.000Z'})
+ const removed=(id,text,deletedAt)=>({...row(id,text),deletedAt})
+ const oldDeleted=removed('old-deleted','historical deletion','2026-12-02T00:00:00.000Z'),newDeleted=removed('removed','same text','2026-12-09T00:00:00.000Z')
+ const snap=(memories,deleted)=>({version:3,scope:'dafeiyu-identity',policy:{},memories,traces:[],deleted,migration:{legacySessionFiles:[]}})
+ try{
+  for(const kind of ['standalone','business']){
+   const root=join(tmp,kind),file=join(tmp,kind+'.json')
+   const put=(name,value)=>{const p=join(root,name);fs.mkdirSync(join(p,'..'),{recursive:true});fs.writeFileSync(p,JSON.stringify(value))}
+   put('character-identity.json',{version:1,id:'11111111-1111-4111-8111-111111111111',createdAt:1000})
+   put('life-memory/episodic.json',{version:1,episodes:[],archiveKeys:[],updatedAt:0})
+   const old=snap([row('removed','same text'),row('keep','same text')],[oldDeleted]);put(name,old)
+   const backup=kind==='standalone'?createLifeMemoryBackup(root):createBackup({root,config:{}})
+   fs.writeFileSync(file,JSON.stringify(backup));const original=fs.readFileSync(file)
+   const live=snap([row('later','later memory')],[newDeleted]);put(name,live)
+   const result=restorePortableMemoryRollback({root,[kind==='standalone'?'memory':'snapshot']:file,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})});assert.equal(result.ok,true)
+   const after=JSON.parse(fs.readFileSync(join(root,name),'utf8'))
+   assert.deepEqual(after.memories,[old.memories[1]]);assert.deepEqual(after.deleted,[oldDeleted,newDeleted])
+   assert.deepEqual(fs.readFileSync(file),original);assert.deepEqual(JSON.parse(fs.readFileSync(join(result.safeguardPaths[0],name),'utf8')),live)
+  }
+ }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+})
+
+
+test('identity rollback retains existing capacity and refuses to discard deletion history',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
+ const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs'),{restorePortableMemoryRollback}=await import('../lib/cold-state-snapshot.mjs')
+ const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-identity-deletion-capacity-')),root=join(tmp,'live'),name='long-term-memory/dafeiyu.json',file=join(tmp,'backup.json')
+ const put=(n,v)=>{const p=join(root,n);fs.mkdirSync(join(p,'..'),{recursive:true});fs.writeFileSync(p,JSON.stringify(v))}
+ const row=id=>({id,text:'history '+id,category:'event',importance:.7,tags:[],deletedAt:'2026-12-01T00:00:00.000Z'})
+ const snap=deleted=>({version:3,scope:'dafeiyu-identity',policy:{},memories:[],traces:[],deleted,migration:{legacySessionFiles:[]}})
+ try{
+  put('character-identity.json',{version:1,id:'11111111-1111-4111-8111-111111111111',createdAt:1000})
+  put('life-memory/episodic.json',{version:1,episodes:[],archiveKeys:[],updatedAt:0})
+  put(name,snap([row('shared'),row('old-only')]))
+  fs.writeFileSync(file,JSON.stringify(createLifeMemoryBackup(root)))
+  const original=fs.readFileSync(file)
+  const live=snap([{...row('shared'),deletedAt:'2026-12-09T00:00:00.000Z'},...Array.from({length:1499},(_,i)=>row('current-'+i))]);put(name,live)
+  const args={root,memory:file,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})}
+  assert.throws(()=>restorePortableMemoryRollback(args),/结构不兼容/)
+  assert.deepEqual(JSON.parse(fs.readFileSync(join(root,name),'utf8')),live);assert.deepEqual(fs.readFileSync(file),original)
+  live.deleted.pop();put(name,live)
+  assert.equal(restorePortableMemoryRollback(args).ok,true)
+  const after=JSON.parse(fs.readFileSync(join(root,name),'utf8'))
+  assert.deepEqual(after.deleted,[row('old-only'),...live.deleted]);assert.equal(after.deleted.length,1500)
+ }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+})

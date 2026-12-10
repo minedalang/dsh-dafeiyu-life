@@ -153,10 +153,10 @@ test('dev126 original answers stay outside trace, scoped to exact failed attempt
  const home=mkdtempSync(join(tmpdir(),'vision-raw-'));let account='a'.repeat(16),now=Date.now();
  try{
   const journal=createLifeDecisionTrace({dataDir:home,getAccountTag:()=>account,now:()=>now});const row=journal.begin({mode:'active'});
-  const text='R1C1：<script>raw original</script>\nR9C9：不正确格号';const ref=row.recordVisualRaw({attempts:[{path:'single',boardIndices:[2],text,truncated:false}]});assert.ok(ref);
+  const text='R1C1：<script>raw original</script>\nR9C9：不正确格号';const ref=row.recordVisualRaw({attempts:[{path:'single',boardIndices:[2],text,truncated:false,modelReceipt:{doneReason:'length',outputTokens:6144,predictBudget:6144,privateText:'must not persist'}}]});assert.ok(ref);
   assert.equal(journal.getVisualRaw(row.id,ref).ok,false,'no linked failure yet');
   row.step('action-start',{action:'observe_video'});row.step('blocked',{visualStatus:'vision_incomplete',visualDiagnosticRef:ref});
-  assert.equal(journal.getVisualRaw(row.id,ref).attempts[0].text,text);assert.doesNotMatch(JSON.stringify(journal.list()),/raw original/);
+  assert.equal(journal.getVisualRaw(row.id,ref).attempts[0].text,text);assert.deepEqual(journal.getVisualRaw(row.id,ref).attempts[0].modelReceipt,{doneReason:'length',outputTokens:6144,predictBudget:6144});assert.doesNotMatch(JSON.stringify(journal.getVisualRaw(row.id,ref)),/must not persist/);assert.doesNotMatch(JSON.stringify(journal.list()),/raw original/);
   assert.equal(describe(journal.list().runs[0]).diagnosticRef,ref);assert.equal(journal.getVisualRaw(row.id,'../x').ok,false);
   account='b'.repeat(16);assert.equal(journal.getVisualRaw(row.id,ref).ok,false);assert.equal(row.recordVisualRaw({attempts:[{path:'single',boardIndices:[1],text}]}),null);
   account='a'.repeat(16);now+=8*86400000;assert.equal(journal.getVisualRaw(row.id,ref).ok,false);assert.equal(pruneRuntimeLogs(home,{now}).failed,0);

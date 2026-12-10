@@ -10,6 +10,7 @@ import {buildVideoEvidenceBundle} from '../lib/video-evidence-bundle.mjs'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
 import {HEADLESS_DENY_TOOLS,validateHeadlessOverlayText} from './fixtures/retired-headless/headless-security.mjs'
 import {configuredTaskModelRoute} from '../lib/model-routing.mjs'
+import {runHostModelText} from '../lib/host-model-call.mjs'
 
 const A='a'.repeat(16),BV='BV1234567890'
 const global=['室内画面中出现两位卡通人物，背景是浅蓝色。']
@@ -92,20 +93,29 @@ test('fallback remains valid without synthesis, never invents integrated summary
  assert.equal(event.experience.visualNotesMethod,'extractive-fallback')
 })
 
-test('reuse existing video model config through isolated tool-less summary overlay, no new AI model page item',()=>{
+test('reuse existing video model config through isolated tool-less host summary, no new AI model page item',async()=>{
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
  assert.match(source,/modelRoute:'videoSummary'/)
- assert.match(source,/modelPrefixOverride === 'videoSummary'\?'video'/)
- assert.match(source,/provider:cfg\[prefix\+'ModelProvider'\]\|\|cfg\.pluginDefaultModelProvider/)
  assert.match(source,/const custom=configuredTaskModelRoute\(cfg,modelRoute\)/)
  const defaults={pluginDefaultModelProvider:'default-provider',pluginDefaultModelId:'default-model'}
  const video={...defaults,videoModelProvider:'video-provider',videoModelId:'video-model',videoReasoningEffort:'medium'}
  assert.deepEqual(configuredTaskModelRoute(video,'videoSummary'),configuredTaskModelRoute(video,'video'))
  assert.equal(configuredTaskModelRoute(video,'videoSummary').provider,'video-provider')
  assert.equal(configuredTaskModelRoute(defaults,'videoSummary').provider,'default-provider')
- assert.match(source,/summaryRoute\?'video':modelRoute/)
- assert.match(html,/视频 Agent 模型（选片、内容分析与视觉摘要整合）/)
+ assert.match(source,/recordModelTask\(stateDir,modelRoute==='videoSummary'\?'video':modelRoute\)/)
+ assert.match(source,/return hostText\(native,promptText,actual,maxChars,120_000,\{cancelOnPause:requireMasterEnabled,resolvedRoute:true,debugScene:modelRoute/)
+ assert.match(source,/const invoke=signal=>runHostModelText\(\{/)
+ assert.match(html,/视频内容模型（视觉摘要整合）/)
+ const requests=[]
+ const llm={listProviders:()=>[{id:'video-provider'}],async *stream(req){requests.push(req);yield {type:'text-delta',text:'视觉整合摘要：'+merged};yield {type:'finish',reason:{kind:'stop'}}}}
+ const result=await synthesizeFocusVisualMemory({overviewNotes:global,focusDescription:focused,invokeModel:(prompt,maxChars)=>runHostModelText({llm,custom:configuredTaskModelRoute(video,'videoSummary'),prompt,maxChars})})
+ assert.deepEqual(result.notes,[merged]);assert.equal(requests.length,1)
+ assert.deepEqual(requests[0].tools,[]);assert.equal(requests[0].provider,'video-provider');assert.equal(requests[0].model,'video-model')
+ assert.deepEqual(requests[0].messages[0].content.map(x=>x.type),['text'])
+ const malicious={listProviders:()=>[{id:'video-provider'}],async *stream(){yield {type:'tool-call-delta',name:'bili_send_message'}}}
+ const failed=await synthesizeFocusVisualMemory({overviewNotes:global,focusDescription:focused,invokeModel:(prompt,maxChars)=>runHostModelText({llm:malicious,custom:configuredTaskModelRoute(video,'videoSummary'),prompt,maxChars})})
+ assert.equal(failed.ok,false);assert.deepEqual(failed.notes,[])
  assert.equal((html.match(/id="models-video"/g)||[]).length,1)
  assert.equal((html.match(/id="models-video-usage"/g)||[]).length,1)
  const p=HEADLESS_DENY_TOOLS.map(id=>`- id: ${id}\n  disabled: true\n`).join('')+

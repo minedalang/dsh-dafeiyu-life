@@ -490,7 +490,8 @@ def test_host_vision_preserves_two_boards_and_separate_cache(tmp_path):
     def infer(prompt,images):
         calls.append([f['bytes'] for f in images])
         assert '分镜图 2/2' in prompt
-        return 'VISION_DESC:\n分镜图1：\nR1C1：可见鸟类图片和屏幕文字。\nR1C2：画面中出现绿色叶片。\n分镜图2：\nR1C1：可见黄色鸟在树枝上。\nR1C2：鸟的旁边可见蓝色背景。'
+        assert '按采样先后串成连贯的短摘要' in prompt
+        return 'VISION_DESC:\n分镜图1：\nR1C1：可见鸟类图片和屏幕文字。\nR1C2：画面中出现绿色叶片。\n视觉记忆摘要：鸟类图案之后出现绿色叶片。\n分镜图2：\nR1C1：可见黄色鸟在树枝上。\nR1C2：鸟的旁边可见蓝色背景。\n视觉记忆摘要：黄色鸟停在树枝上，随后可见蓝色背景。'
     def run(**kw):
         return current.describe_with_host('BV1234567890',tmp_path,sample=sample,infer=infer,env=env,perception_source='preview',view_depth='standard',**kw)
     out=run()
@@ -498,7 +499,13 @@ def test_host_vision_preserves_two_boards_and_separate_cache(tmp_path):
     assert calls==[[b'jpeg\x00',b'jpeg\x01']]
     assert [r['status'] for r in out['visionBoardReceipts']]==['analyzed','analyzed']
     assert 'R1C1 [00:22]' in out['visionBoardReceipts'][1]['description']
-    assert run()['status']=='cached' and len(calls)==1
+    assert '视觉记忆摘要：鸟类图案之后出现绿色叶片。' in out['visionBoardReceipts'][0]['description']
+    assert '视觉记忆摘要：黄色鸟停在树枝上，随后可见蓝色背景。' in out['visionBoardReceipts'][1]['description']
+    assert out['description'].count('视觉记忆摘要：')==2
+    cached=run()
+    assert cached['status']=='cached' and len(calls)==1
+    assert cached['visionBoardReceipts']==out['visionBoardReceipts']
+    assert cached['description']==out['description']
     env['BILI_HOST_VISION_ROUTE_KEY']='fixture-b'
     assert run()['status']=='analyzed' and len(calls)==2
     assert all('-host-v' in f.name for f in (tmp_path/'vision-cache').glob('*.json'))
@@ -516,3 +523,30 @@ def test_host_vision_partial_and_failed_sampling_do_not_create_complete_cache(tm
     assert not list((tmp_path/'vision-cache').glob('*.json'))
     out=current.describe_with_host('BV1234567890',tmp_path,sample=lambda:{'ok':False,'status':'no_frames'},infer=lambda *_:1/0,env=env,perception_source='preview',view_depth='standard')
     assert out['status']=='no_frames'
+
+
+def test_host_board_summary_cannot_replace_or_misattribute_visual_cells(tmp_path):
+    current=current_host_module()
+    env=configured(tmp_path);env['BILI_HOST_VISION_ROUTE_KEY']='summary-scope'
+    def sample():
+        return {'ok':True,'bvid':'BV1234567890','times':[4,8],'focus_window':None,
+                'sampling':{'storyboard_count':1,'frames_selected':2},'frames':[
+                {'bytes':b'jpeg','second':4,'tile_times':[4,8],'grid_cols':2,'grid_rows':1,'tile_count':2}]}
+    for raw in (
+        '视觉记忆摘要：黄色鸟飞过树枝，蓝色背景发生变化。',
+        'R1C1：可见黄色鸟。\n视觉记忆摘要：黄色鸟飞过树枝，蓝色背景发生变化。',
+        'R1C1：可见黄色鸟。\nR1C2：蓝色背景。\n视觉记忆摘要：R2C3画面出现了另一只鸟。',
+    ):
+        result=current.describe_with_host('BV1234567890',tmp_path,sample=sample,
+            infer=lambda *_:'VISION_DESC:\n分镜图1：\n'+raw,env=env,perception_source='preview',view_depth='standard')
+        assert result['status']=='vision_incomplete' and 'description' not in result,result
+        assert not list((tmp_path/'vision-cache').glob('*.json'))
+
+
+def test_host_board_summary_retains_existing_size_bound():
+    current=current_host_module()
+    observed={'boardLayouts':[{'rank':0,'tile_times':[4,8],'grid_cols':2,'grid_rows':1,'tile_count':2}], 'times':[4,8]}
+    body='R1C1：可见黄色鸟。\nR1C2：蓝色背景。\n视觉记忆摘要：'+('相似画面中的鸟类图案，'*20)
+    receipts,complete=current._dsh_board_receipts(observed,body)
+    assert complete and '视觉记忆摘要：' not in receipts[0]['description'],receipts
+    assert 'R1C1 [00:04]' in receipts[0]['description'] and 'R1C2 [00:08]' in receipts[0]['description']

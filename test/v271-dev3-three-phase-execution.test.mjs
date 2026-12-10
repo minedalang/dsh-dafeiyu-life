@@ -171,3 +171,16 @@ record_dm_restriction(home,_account_scope(home),{'code':137014,'message':'您的
   writeFileSync(join(dirPath,readdirSync(dirPath)[0]),'broken')
   assert.equal(read().blocked,true);assert.equal(read().observed,false)
 }))
+
+
+test('outbound diagnostics require the Python success state and receipt digest',()=>home(async dir=>{
+ const r=py(`from outbound_action_gate import outbound_reservation
+with outbound_reservation('dm','701234','body',home=${JSON.stringify(dir)}) as claim:
+ claim.confirm('12345678901')`);assert.equal(r.status,0,r.stderr)
+ const receipts=join(dir,'outbound-action-executions','receipts'),file=join(receipts,readdirSync(receipts)[0]);const good=JSON.parse(readFileSync(file,'utf8'))
+ const read=createOutboundActionStatus({dataDir:dir,getAccountScope:()=>scope});assert.equal(read().recent.length,1)
+ for(const invalid of [{...good,state:undefined},{...good,state:'executing'},{...good,receiptHash:undefined},{...good,receiptHash:'bad'}]){
+  writeFileSync(file,JSON.stringify(invalid));const status=read();assert.equal(status.recent.length,0);assert.equal(status.locks,1);assert.equal(status.pending[0].state,'outcome-unverified')
+ }
+ writeFileSync(file,JSON.stringify(good));assert.equal(read().recent.length,1);assert.equal(read().locks,0)
+}))

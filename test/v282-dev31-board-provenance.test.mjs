@@ -282,3 +282,25 @@ test('actual sampling failure reaches the role without diagnostic toggle, raw er
  assert.equal(view.perceptionHandoff.video.modelDescription,'')
  assert.doesNotMatch(JSON.stringify(view),/private path/)
 })
+
+test('long verified board excerpts retain their own canonical visual summary in Life context',async()=>{
+ const {balancedUntrustedVideoSummary}=await import('../lib/life-video-read-admission.mjs')
+ const v=make();v.sampling={...v.sampling,sampler_version:14,tiles_per_storyboard:12}
+ const summaries=['大厅内人群逐渐聚集，随后散开。','飞机从停靠状态转为滑行。']
+ for(const [i,r] of v.visionBoardReceipts.entries()){
+  r.description=r.times.map((t,j)=>`R${Math.floor(j/4)+1}C${j%4+1} [${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}]：${'可见细节。'.repeat(100)}`).join('\n')+'\n视觉记忆摘要：'+summaries[i]
+ }
+ v.description=v.visionBoardReceipts.map(r=>`分镜图${r.index}：\n${r.description}`).join('\n\n').slice(0,16000)
+ const {evidence,handoff:h}=handoff(v)
+ assert.equal(h.video.boardInterpretations.length,2)
+ for(const [i,r] of h.video.boardInterpretations.entries()){
+  assert.ok(r.description.length<=4800)
+  assert.ok(r.description.endsWith('视觉记忆摘要：'+summaries[i]))
+ }
+ const context=balancedUntrustedVideoSummary(h.video,600)
+ assert.ok(context.length<=600)
+ for(const summary of summaries)assert.ok(context.includes(summary))
+ const role=projectVideoModelView({ok:true,action:'watch',bvid:BV,visual:v,videoEvidence:evidence,perceptionHandoff:h})
+ for(const [i,r] of role.perceptionHandoff.video.boardInterpretations.entries())assert.ok(r.description?.includes(summaries[i])||role.perceptionHandoff.video.modelDescription.includes(summaries[i]))
+ assert.equal(h.review.verifiedAgreement,false)
+})

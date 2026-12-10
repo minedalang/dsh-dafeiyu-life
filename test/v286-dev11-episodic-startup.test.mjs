@@ -304,3 +304,17 @@ test('actual Host applies approved one-time owner polling upgrade, and preserves
  const first=await launch();assert.equal(first.dmOwnerPollSeconds,120);assert.equal(first.dmOwnerActivePollSeconds,30);assert.equal(first._ownerPollDefault120,1);assert.ok(first._set.includes('dmOwnerPollSeconds'));assert.ok(!first._set.includes('dmOwnerActivePollSeconds'))
  writeFileSync(configFile,JSON.stringify({...first,dmOwnerPollSeconds:60,dmOwnerActivePollSeconds:60}));const later=await launch();assert.equal(later.dmOwnerPollSeconds,60);assert.equal(later.dmOwnerActivePollSeconds,60);assert.equal(later._ownerPollDefault120,1)
 })
+
+
+test('cold rollback reads forgetting from SQLite authority and preserves it through the next cutover',native,async t=>{
+ const {parent,root,file}=fixture(t),backupFile=join(parent,'older.json')
+ const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs'),{restorePortableMemoryRollback}=await import('../lib/cold-state-snapshot.mjs'),{createAuthoritativeEpisodicStorage}=await import('../lib/episodic-authority.mjs')
+ writeFileSync(join(root,'character-identity.json'),JSON.stringify({version:1,id:'11111111-1111-4111-8111-111111111111',createdAt:1000}))
+ const id='e-111111111111111111',old={version:1,episodes:[{id,kind:'watch',stage:'clear',text:'old detail',at:1772450000000}],archiveKeys:[id],updatedAt:1772450001000}
+ writeFileSync(file,JSON.stringify(old));writeFileSync(backupFile,JSON.stringify(createLifeMemoryBackup(root)))
+ assert.equal(offline('migrate',root).prepared,true);assert.equal(activatePrepared(root).published,true)
+ const current={...old,episodes:[{...old.episodes[0],stage:'forgotten',text:''}]};createAuthoritativeEpisodicStorage(file).replace(current)
+ const result=restorePortableMemoryRollback({root,memory:backupFile,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})});assert.equal(result.ok,true)
+ assert.deepEqual(readAuthoritativeEpisodicSnapshot(file).snapshot,current)
+ assert.equal(offline('migrate',root).prepared,true);assert.equal(activatePrepared(root).published,true);assert.deepEqual(readAuthoritativeEpisodicSnapshot(file).snapshot,current)
+})
