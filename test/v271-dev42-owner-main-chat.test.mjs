@@ -6,7 +6,8 @@ import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
-import {plannerActionMenu,validateOfferedLifeAction} from '../lib/autonomous-planner.mjs'
+import {plannerActionMenu,validateOfferedLifeAction,createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
+import {createLifeFriendInitiatives} from '../lib/life-friend-initiatives.mjs'
 
 const scope='1234567890abcdef',id='abcdef012345abcdef012345'
 const key=scope+':'+id
@@ -304,13 +305,36 @@ test('a same-contact voluntary experience uses the exact fresh memory pointer; n
   const input=()=>({uid:ownerUid,accountTag:scope,share:links.get(shareId,scope),episodes:opportunities.intentions({includeClosed:true,limit:20,fullHistory:true}),gateway})
   clock+=2000
   gateway.recordEvents([{kind:'watch',key:'exact-contact-sample',bvid:video,title:'原分享视频',at:clock,accountTag:scope,
-   experience:{source:'bili-life',metadata:true,preview:true,vision:true,evidenceSchema:'life-video-evidence/v1',visualReceipt:{source:'low-resolution-preview',frameCount:2,firstAtMs:1000,lastAtMs:9000},visualSceneNotes:['出现两个角色'],purpose:'自主探索'}}])
+   experience:{source:'bili-life',metadata:true,preview:true,vision:true,evidenceSchema:'life-video-evidence/v1',visualReceipt:{source:'low-resolution-preview',frameCount:2,firstAtMs:1000,lastAtMs:9000},visualSceneNotes:['画面中出现两个角色，正站在窗边交谈。'],purpose:'自主探索'}}])
   const memoryId=gateway.videoEvidenceTrace({accountTag:scope,bvid:video,visualOnly:true})[0].memoryId
   assert.equal(sharedContactExperience(input()),null,'memory alone cannot prove the share was observed')
   clock+=1000
   assert.equal(opportunities.recordVideoVisual(opportunities.intentions()[0].id,{ok:true,bvid:video,depth:'standard',source:'low-resolution-preview',frameCount:2,experienceMemoryId:memoryId},scope).ok,true)
   const args=input(),candidate=sharedContactExperience(args)
   assert.equal(candidate.memoryId,memoryId);assert.equal(candidate.shareId,shareId);assert.equal(candidate.frameCount,2)
+  assert.ok(candidate.untrustedSceneNotes.some(note=>note.includes('出现两个角色')))
+  // Actual share + Episode + Gateway -> existing relationship candidate -> Life decision.
+  // Only the model and external send are stubbed; no platform or extra model request.
+  const settings={masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',lifeProactiveFriendDmEnabled:true,dmWatch:true,
+   autonomousPlannerMinutes:30,autonomousPlannerDailyLimit:40,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24,
+   friendDirectory:JSON.stringify([{uid:ownerUid,name:'好友',dm:true}]),dmOwnerUid:'99999'}
+  const relationships=[{uid:ownerUid,stage:'known',incoming:2,outgoing:3,count:5,activeDays:2,lastAt:clock-30*3600_000,dmOpenness:{state:'established',eligible:true}}]
+  const initiatives=createLifeFriendInitiatives({dataDir:dir,getAccountTag:()=>tag,getConfig:()=>settings,getRelationships:()=>relationships,now:()=>clock})
+  let calls=0,sends=0,choice='skip',prompt='',trace=[]
+  const planner=createAutonomousPlanner({dataDir:dir,now:()=>clock,getConfig:()=>settings,getTodos:()=>[],getLifeAccountTag:()=>tag,
+   getFriendInitiatives:()=>initiatives.eligible().map(row=>{const friend=initiatives.lookup(row.id),e=friend&&row.outboundEnabled?sharedContactExperience({...input(),uid:friend.uid}):null;return e?{...row,sharedExperience:{title:e.title,frameCount:e.frameCount,untrustedSceneNotes:e.untrustedSceneNotes}}:row}),
+   recordFriendInitiative:(id,value)=>initiatives.mark(id,value),runFriendInitiative:async()=>{sends++;return {ok:true,confirmed:true}},
+   invokeModel:async p=>{calls++;prompt=p;return JSON.stringify(choice==='skip'?{action:'skip'}:{action:'reach_out_friend',id:initiatives.eligible()[0].id})},
+   beginDecisionTrace:()=>({step:(stage,fields)=>trace.push({stage,fields}),finish:()=>{}}),getLifeVoice:()=>'',getLifeCapabilities:()=>[],executeRead:async()=>({ok:true}),updateTodo:async()=>{},reflect:async()=>({ok:true})})
+  await planner.tick({force:true})
+  const offered=prompt.split('\n').map(line=>{try{return JSON.parse(line)}catch{return null}}).find(row=>row?.friendOpportunities)?.friendOpportunities[0]
+  assert.ok(offered?.sharedExperience?.untrustedSceneNotes?.some(note=>note.includes('出现两个角色')),'the actual observation must reach the choice, not just the expression phase')
+  assert.equal('uid' in offered,false);assert.equal('memoryId' in offered.sharedExperience,false);assert.equal('shareId' in offered.sharedExperience,false)
+  assert.ok(trace.some(row=>row.stage==='model-input'&&row.fields.contextSources?.includes('friend-shared-experience')))
+  assert.equal(calls,1);assert.equal(sends,0,'choosing rest never initiates a message')
+  choice='reach';clock+=60_000
+  const sent=await planner.tick({force:true});assert.equal(sent.result,'friend-message-sent',JSON.stringify(sent));assert.equal(sends,1)
+  await planner.tick({force:true});assert.equal(sends,1,'same initiative is not sent twice')
   assert.equal(sharedContactExperience({...args,uid:'98765'}),null)
   const wrong=structuredClone(args.episodes);wrong[0].episodeHistory.find(x=>x.action==='observe-video').experienceMemoryId='e-'+'f'.repeat(18)
   assert.equal(sharedContactExperience({...args,episodes:wrong}),null,'same BV must not recover a different memory')

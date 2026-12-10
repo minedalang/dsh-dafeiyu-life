@@ -49,7 +49,12 @@ test('retired old video timer cannot be scheduled; manual capability and generic
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  assert.doesNotMatch(source,/setInterval\(tick,\s*60_000\)/)
  assert.doesNotMatch(source,/const tick = \(\) =>/)
- assert.match(source,/runDuty\('life-agent'(?:,|\))/)
+ // The legacy mixed runner was retired; the current manual entry and
+ // capability delegate through the existing Life Planner, not a timer.
+ assert.doesNotMatch(source,/runDuty\('life-agent'(?:,|\))/)
+ assert.match(source,/await autonomousPlanner\.startManualVideo\(\)/)
+ assert.match(source,/runLifeCapability:\(id,options\)=>lifeCapabilities\.run\(id,options\)/)
+ assert.match(source,/await openLifeHomeEpisode\(/)
  assert.match(source,/assertLegacyVideoPatchCompatible\(cfg,clean\)/)
 })
 
