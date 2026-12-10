@@ -170,3 +170,25 @@ test('dev56 attention hint includes current queued/active social model; honors g
  const second=s.acquire({lane:'social',resources:{model:1}});first();const hold=await second;assert.equal(s.shouldYieldContinuation(),false,'existing burst limit gives non-social request its chance')
  generation++;assert.equal(s.shouldYieldContinuation(),false);hold();const active=await s.acquire({lane:'social',resources:{biliRead:1}});assert.equal(s.shouldYieldContinuation(),false,'poll/read alone is not a social model decision');active();s.close()
 })
+
+
+test('visual slot is returned after sampling without abandoning the admitted observation settlement',async()=>{
+ const s=createLifeResourceScheduler({getAccountTag:()=>S})
+ let finish,releaseVisual;const remaining=new Promise(r=>finish=r)
+ const first=s.run({lane:'continuation',resources:{vision:1}},async release=>{releaseVisual=release;await remaining;return 'settled'})
+ await tick();assert.equal(s.status().active.vision,1)
+ let secondStarted=false
+ const second=s.run({lane:'continuation',resources:{vision:1}},async()=>{secondStarted=true;return 'observed'})
+ await tick();assert.equal(secondStarted,false)
+ releaseVisual();releaseVisual();assert.equal(await second,'observed');assert.equal(s.status().active.vision,0)
+ let closed=false;const close=s.closeAndWait().then(()=>{closed=true})
+ await tick();assert.equal(closed,false,'shutdown must wait for first observation settlement')
+ finish();assert.equal(await first,'settled');await close;assert.equal(closed,true);assert.equal(s.status().active.vision,0)
+})
+
+test('visual early release does not affect mixed or nonvisual resources; errors still release once',async()=>{
+ const s=createLifeResourceScheduler({getAccountTag:()=>S})
+ await s.run({resources:{vision:1,model:1}},async release=>{assert.equal(release,undefined);assert.equal(s.status().active.model,1);assert.equal(s.status().active.vision,1)})
+ await assert.rejects(s.run({resources:{vision:1}},async release=>{release();throw Error('settlement failed')}),/settlement failed/)
+ assert.equal(s.status().active.vision,0);assert.equal(s.status().failed,1);await s.closeAndWait()
+})

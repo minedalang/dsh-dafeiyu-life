@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,mkdirSync,writeFileSync,rmSync,existsSync,utimesSync,symlinkSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
-import {addLifeVideoGallery,listLifeVideoGallery,recentLifeObservations,readLifeVideoGalleryImage,pruneLifeVideoGallery,pruneAllLifeVideoGalleries} from '../lib/life-video-gallery.mjs'
+import {settleVerifiedVideoReplay,addLifeVideoGallery,listLifeVideoGallery,recentLifeObservations,readLifeVideoGalleryImage,pruneLifeVideoGallery,pruneAllLifeVideoGalleries} from '../lib/life-video-gallery.mjs'
 const tag='a'.repeat(16),bvid='BV1pXHK6mE6z',now=1771750800000
 const jpeg=Buffer.from([0xff,0xd8,0xff,0xd9])
 test('相册仅保存真实 JPG、账号隔离、精确在12小时失效',()=>{
@@ -165,5 +165,23 @@ test('dev147 已保存观察的原字节被替换时拒绝，历史无摘要不�
  writeFileSync(file,Buffer.from([0xff,0xd8,1,0xff,0xd9]));assert.equal(readLifeObservationFrame(root,tag,{id:saved.id,file:'focus-00.jpg',now}).ok,false)
  writeFileSync(file,jpeg);const old=JSON.parse(readFileSync(manifest,'utf8'));delete old.images[0].sha256;writeFileSync(manifest,JSON.stringify(old));assert.equal(readLifeObservationFrame(root,tag,{id:saved.id,file:'focus-00.jpg',now}).ok,false)
  const staging=join(root,'life-video-gallery',tag,'.staging-'+'c'.repeat(32));mkdirSync(staging);pruneLifeVideoGallery(root,tag,{now});assert.equal(existsSync(staging),true);assert.equal(existsSync(record),true)
+ }finally{rmSync(root,{recursive:true,force:true})}
+})
+
+
+test('one replay settlement refuses stale scope, cached and unverified evidence; publishes only exact saved receipt',()=>{
+ const root=mkdtempSync(join(tmpdir(),'dsh-gallery-settle-'))
+ try{
+  const cid='b'.repeat(32),folder=join(root,'vision-perception-captures',cid)
+  mkdirSync(folder,{recursive:true});writeFileSync(join(folder,'storyboard-01.jpg'),jpeg)
+  const captures=[{id:cid,kind:'storyboard',images:[{file:'storyboard-01.jpg',times:[1]}]}],published=[]
+  const args={account:tag,bvid,captures,proof:{ok:true},visual:{status:'analyzed',description:'fixture'},isCurrent:()=>true,activity:{recordGallery:r=>published.push(r)}}
+  for(const change of [{isCurrent:()=>false},{visual:{status:'cached'}},{proof:null},{captures:[]}])assert.equal(settleVerifiedVideoReplay(root,{...args,...change}).ok,false)
+  assert.equal(published.length,0);assert.equal(listLifeVideoGallery(root,tag).length,0)
+  const first=settleVerifiedVideoReplay(root,args);assert.equal(first.ok,true);assert.equal(published[0].id,first.id)
+  assert.equal(listLifeVideoGallery(root,tag)[0].id,first.id)
+  const cid2='c'.repeat(32),folder2=join(root,'vision-perception-captures',cid2)
+  mkdirSync(folder2);writeFileSync(join(folder2,'storyboard-01.jpg'),jpeg)
+  const second=settleVerifiedVideoReplay(root,{...args,captures:[{...captures[0],id:cid2}]});assert.notEqual(first.id,second.id);assert.equal(published[1].id,second.id)
  }finally{rmSync(root,{recursive:true,force:true})}
 })

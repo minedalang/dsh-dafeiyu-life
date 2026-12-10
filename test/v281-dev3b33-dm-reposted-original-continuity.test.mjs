@@ -1,3 +1,4 @@
+import {freshVideoReplayId} from '../lib/life-episode-video-visual.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
@@ -211,24 +212,24 @@ test('production shared video dispatch settles failed lease and revoked account 
  const stop=source.indexOf('  const socialRhythm=',start)
  assert.ok(start>=0&&stop>start)
  for(const scenario of ['busy','revoked','throw','success']){
-  const bvid='BV1rV1FzYEbP',row={id:'a'.repeat(24),bvid},steps=[];let generation=1,calls=0,finished=null
+  const bvid='BV1rV1FzYEbP',row={id:'a'.repeat(24),bvid},steps=[];let generation=1,calls=0,finished=null,decision=null
   const verified={ok:true,bvid,viewDepth:'standard',info:{duration:30},visual:{ok:true,status:'analyzed'},
    videoEvidence:{schema:'life-video-evidence/v1',bvid,verifiedContent:true,sources:[{kind:'preview_visual_analysis',status:'analyzed',timePointsMs:[0,1000]}]},
    perceptionHandoff:{schema:'life-video-perception-handoff/v1',bvid,video:{source:'low-resolution-preview',frameCount:2,frameTimesMs:[0,1000],modelDescription:'ACTUAL VERIFIED FRAME'}}}
   const ctx={trustedLifeAccountTag:()=>SCOPE,accountBinding:{generation:()=>generation},getSessionIntegration:()=>({mode:'active',revision:1}),
    lifeSharedBiliLinks:{get:()=>row},currentSharedVideoTarget:()=>true,stateDir:'/not-used',
    lifeDecisionTrace:{begin:()=>({step:(type,fields)=>steps.push({type,...fields}),finish:r=>{finished=r}})},
-   lifeResourceScheduler:{run:async(_opts,fn)=>{if(scenario==='throw')throw Error('PRIVATE RAW');return fn()}},
+   lifeResourceScheduler:{run:async(_opts,fn)=>{if(scenario==='throw')throw Object.assign(Error('PRIVATE RAW'),{name:'LifeResourceAdmissionError',code:'life-resource-wait-timeout'});return fn()}},
    withLifeVideoVisualLease:async(_dir,_target,fn)=>scenario==='busy'?{ok:false,reason:'video-visual-busy'}:fn(),
-   executeWatchVideo:async()=>{calls++;if(scenario==='revoked')generation++;return verified},
-   projectSharedVideoObservation,sharedVideoReadFailure,sharedLinkReadDeferral:()=>({code:'resource-deferred'}),
-   lifeAgentEvents:{recordDecision:()=>{}},log:()=>{}}
+   executeWatchVideo:async(_args,internal)=>{calls++;assert.equal(internal.galleryReadCurrent,undefined,'public replay uses the shared observation admission, not sender role');assert.equal(internal.rawDiagnosticCurrent(),false);assert.equal(internal.onGallerySaved,undefined);if(scenario==='revoked')generation++;return {...verified,observationReceipt:{accountTag:SCOPE,bvid,kind:'fresh',visualGalleryId:'b'.repeat(32)}}},
+   projectSharedVideoObservation,sharedVideoReadFailure,freshVideoReplayId,sharedLinkReadDeferral:()=>({code:'resource-deferred'}),
+   socialPolicyGate:{actor:()=>({role:'stranger'})},lifeAgentEvents:{recordDecision:x=>{decision=x}},log:()=>{}}
   runInNewContext(source.slice(start,stop)+'\nglobalThis.run=readSharedVideoObservation',ctx)
   const observed=await ctx.run({uid:UID,sharedLinkScope:SCOPE,sharedLinkId:row.id})
   const receipt=steps.find(x=>x.type==='execution-result');assert.ok(receipt);assert.equal(finished.state,'finished')
   assert.equal(calls,['busy','throw'].includes(scenario)?0:1)
-  if(scenario==='success'){assert.equal(observed.visualObserved,true);assert.equal(receipt.result,'verified')}
-  else{assert.equal(observed.visualObserved,false);assert.equal(receipt.result,'failed');assert.equal(receipt.visualStatus,scenario==='revoked'?'authorization-changed':'life-vision-resource-unavailable');assert.doesNotMatch(JSON.stringify(observed),/ACTUAL VERIFIED FRAME|PRIVATE RAW/)}
+  if(scenario==='success'){assert.equal(observed.visualObserved,true);assert.equal(receipt.result,'verified');assert.equal(decision.visualGalleryId,'b'.repeat(32));assert.equal(observed.visualGalleryId,undefined)}
+  else{assert.equal(decision,null);assert.equal(observed.visualObserved,false);assert.equal(receipt.result,'failed');assert.equal(receipt.visualStatus,scenario==='revoked'?'authorization-changed':'life-vision-resource-unavailable');if(scenario==='busy'||scenario==='throw'){assert.equal(receipt.reason,scenario==='busy'?'video-visual-busy':'life-resource-wait-timeout');assert.equal(receipt.modelRun,'not-invoked')}assert.doesNotMatch(JSON.stringify(observed),/ACTUAL VERIFIED FRAME|PRIVATE RAW/)}
  }
 })
 

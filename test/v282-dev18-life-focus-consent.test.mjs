@@ -49,7 +49,7 @@ test('actual autonomous revisit handler runs without owner job, uses lease, and 
     parseMaybeJson:x=>x,call:async(name,args,opts)=>{if(name==='bili_video_info'){metadata++;afterMetadata?.();return {duration:60}}if(name==='bili_session_watch_mark'){assert.equal(opts.isCurrent(),true);diary.push(args);return {ok:true}}assert.equal(opts.isCurrent(),true);observations++;afterVisual?.();if(visualError)throw visualError;return {status:visualStatus,errorCode:'vision_board_grid_mismatch'}},videoReadDiagnostic,explainVideoVisionFailure,
     planVideoMomentFollowup,resolveLiveVideoCue,validateVideoRecallGap,runLifeChosenVideoRead,withLifeVideoVisualLease,stateDir:dir,
     lifeWillingness:{decide:async()=>{afterVote?.();return choice==='act'?{ok:true,candidateId:'focus-read',proof:{}}:{ok:false,reason:'life-deferred'}},verify:()=>({ok:true}),receipt:(_p,r)=>{receipt=r.status}},
-    liveLifeActivity:{start:()=>()=>{}},safeVideoDebugCapture:()=>galleryCapture?{id:'a'.repeat(32)}:null,addLifeVideoGallery:()=>({ok:true,id:'b'.repeat(32)}),buildVideoEvidenceBundle:()=>({}),
+    liveLifeActivity:{start:()=>()=>{}},safeVideoDebugCapture:()=>galleryCapture?{id:'a'.repeat(32)}:null,settleVerifiedVideoReplay:()=>({ok:true,id:'b'.repeat(32)}),buildVideoEvidenceBundle:()=>({}),
     verifyVideoFocusReview:()=>focusVerified?({startMs:1000,endMs:13000,frameTimesMs:[7000],description:'局部画面'}):null,
     buildFreshVideoDetails:({sourceRef})=>[{fragmentId:'frame-1',type:'observed-scene',sourceRef,certainty:'model-observation',content:'局部画面',timeAnchorMs:[7000,7000]}],
     buildVideoExplorationEvent:({operationId,accountTag})=>({key:'video-explore:'+operationId,accountTag,experience:{}}),

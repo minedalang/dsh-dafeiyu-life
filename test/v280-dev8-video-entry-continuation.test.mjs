@@ -35,6 +35,7 @@ function fixture(dir,{answers=[],withOpportunity=true,task=null,read=null,config
    getActiveLifeIntentionReservations:()=>store.intentions({includeClosed:true,limit:20}),
    beginInspectedOpportunity:(...a)=>store.beginInspectedOpportunity(...a),
    beginCompletedVideoTodo:(...a)=>store.beginCompletedVideoTodo(...a),
+   recordLifeVideoVisual:(...a)=>store.recordVideoVisual(...a),
    recordLifeExplorationWrite:(...a)=>store.recordExplorationWrite(...a),
    getLifeWriteEvidence:async()=>facts,
    executeLifeWrite:async choice=>{writes.push(choice);return {ok:true,status:'verified'}},
@@ -137,4 +138,24 @@ test('a failed read-only TODO has no trusted completed video episode or write op
  assert.notEqual(result.result,'done')
  assert.equal(x.store.continuations().length,0)
  assert.equal(x.writes.length,0)
+}))
+
+test('completed visual plan carries only its own fresh gallery, and metadata-only visual requests stay incomplete',async()=>house(async dir=>{
+ const {settleVideoTodoRead,completedVideoTodoVisual}=await import('../lib/life-video-episode-evidence.mjs')
+ const {createOwnerTodoEngine}=await import('../lib/owner-todos.mjs')
+ const result={ok:true,bvid:BV,viewDepth:'standard',info:{bvid:BV,title:'真实公开作品',duration:120},
+  visual:{ok:true,bvid:BV,status:'analyzed'},videoEvidence:{bvid:BV,verifiedContent:true,sources:[{kind:'preview_visual_analysis',status:'analyzed',timePointsMs:[1000]}]},
+  perceptionHandoff:{video:{source:'low-resolution-preview',frameCount:1,frameTimesMs:[1000],modelDescription:'真实画面'}}}
+ Object.defineProperty(result,'observationReceipt',{value:{accountTag:scope,bvid:BV,kind:'fresh',visualGalleryId:'a'.repeat(32)}})
+ const data=settleVideoTodoRead(result,BV,'standard');assert.equal(data.ok,true)
+ const complete=completed(todo,data);assert.equal(completedVideoTodoVisual(todo,complete,scope)?.visualGalleryId,'a'.repeat(32));assert.equal(completedVideoTodoVisual(todo,complete,'b'.repeat(16)),null)
+ assert.equal(completedVideoTodoVisual(todo,completed(todo,{...data,data:{...result,visual:{...result.visual,status:'cached'},observationReceipt:{accountTag:scope,bvid:BV,kind:'cached',visualGalleryId:'a'.repeat(32)}}}),scope),null)
+ const x=fixture(dir,{withOpportunity:false,task:{...todo},readReceipt:()=>complete,answers:[()=>({action:'execute_read',id:todo.id,viewDepth:'standard'}),()=>({action:'stop'})]})
+ const r=await x.planner.tick();assert.equal(r.result,'done');assert.equal(x.store.timelineEvidence({days:3}).find(y=>y.action==='observe-video')?.visualGalleryId,'a'.repeat(32))
+ const missing={ok:true,bvid:BV,info:{bvid:BV,title:'metadata'},viewDepth:'standard'}
+ assert.equal(settleVideoTodoRead(missing,BV,'standard').ok,false);assert.equal(settleVideoTodoRead(missing,BV,'skim').ok,true)
+ const engine=createOwnerTodoEngine({dataDir:join(dir,'plan'),now:()=>T})
+ const item=engine.add({type:'watch_video',bvid:BV},{source:'life'}).item
+ assert.ok(item);const first=await engine.run(item.id,async()=>settleVideoTodoRead(missing,BV,'standard'));assert.equal(first.item.status,'open');assert.equal(first.item.completedAt,0)
+ const second=await engine.run(item.id,async()=>settleVideoTodoRead(result,BV,'standard'));assert.equal(second.item.status,'done')
 }))

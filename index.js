@@ -72,7 +72,7 @@ import { readJsonRequest } from './lib/http-json-body.mjs'
 import { requireBackupDirectory, saveBackupJson } from './lib/backup-directory.mjs'
 import {listBackupFiles,inspectBackupInDirectory,readBackupRestoreReference,deleteBackupInDirectory,hasTodaysAutomatic,saveAutomaticBackup,pruneAutomaticBackups} from './lib/backup-rotation.mjs'
 import {pruneVideoCaches,VIDEO_CACHE_RETENTION} from './lib/video-cache-retention.mjs'
-import {addLifeVideoGallery,listLifeVideoGallery,recentLifeObservations,readLifeObservationFrame,lifeObservationShareSelection,readLifeVideoGalleryImage,pruneLifeVideoGallery,LIFE_GALLERY_RETENTION_HOURS} from './lib/life-video-gallery.mjs'
+import {settleVerifiedVideoReplay,listLifeVideoGallery,recentLifeObservations,readLifeObservationFrame,lifeObservationShareSelection,readLifeVideoGalleryImage,pruneLifeVideoGallery,LIFE_GALLERY_RETENTION_HOURS} from './lib/life-video-gallery.mjs'
 import {planOwnerGalleryRevisit} from './lib/owner-video-revisit.mjs'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, lstatSync, readFileSync, renameSync, rmSync, statSync, statfsSync, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
@@ -158,7 +158,8 @@ import { collectLocalLifeEvents } from './lib/local-life-source.mjs'
 import {buildVideoExplorationEvent,buildFreshVideoDetails} from './lib/video-experience.mjs'
 import {synthesizeFocusVisualMemory} from './lib/video-memory-synthesis.mjs'
 import {hasNewFocusFrameSample} from './lib/video-exploration-budget.mjs'
-import {verifyEpisodeVideoVisual} from './lib/life-episode-video-visual.mjs'
+import {verifyEpisodeVideoVisual,freshVideoReplayId} from './lib/life-episode-video-visual.mjs'
+import {settleVideoTodoRead} from './lib/life-video-episode-evidence.mjs'
 import {runLifeChosenVideoRead,runLifePostOverviewReview,runLifePostOverviewBatchReview,lifeFocusBatchPrompt} from './lib/life-video-read-admission.mjs'
 import {buildVideoEvidenceBundle} from './lib/video-evidence-bundle.mjs'
 import {buildVideoPerceptionTimeline} from './lib/video-perception-timeline.mjs'
@@ -232,7 +233,7 @@ import {createDevelopmentSocialWorkbench} from './lib/development-social-workben
 import {ownPublishedDynamics,ownPublishedDynamicText} from './lib/own-published-dynamics.mjs'
 import { createInteractionMemeLookup, readReplyMemeSnapshot } from './lib/interaction-meme-memory.mjs'
 import { createInteractionScheduler } from './lib/interaction-scheduler.mjs'
-import {createLifeResourceScheduler} from './lib/life-resource-scheduler.mjs'
+import {createLifeResourceScheduler,isLifeResourceAdmissionError} from './lib/life-resource-scheduler.mjs'
 import {createLifePublicReadCoalescer} from './lib/life-public-read-coalescer.mjs'
 import { createBiliReadBudget } from './lib/bili-read-budget.mjs'
 import { readScopedHttpDiagnostics,withReadReason,currentReadReason } from './lib/bili-http-diagnostics.mjs'
@@ -2642,6 +2643,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const initialAccount=videoDebugAccount()
     const initialLifeAccountTag=trustedLifeAccountTag()
     const ownerWatchId=!dryRun&&args.record_session!==false?randomUUID().replaceAll('-',''):''
+    const observationId=ownerWatchId||randomUUID().replaceAll('-','')
     let ownerWatchGalleryId=''
     const readCurrent=()=>{try{return typeof internal.readCurrent!=='function'||internal.readCurrent()===true}catch{return false}}
     // The native observation may outlive its Life/owner scope while queued in
@@ -2727,8 +2729,11 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
           focus_start_seconds:args.focus_start_seconds,focus_end_seconds:args.focus_end_seconds,
           network_budget_bytes:args.network_budget_bytes,frame_budget_limit:args.frame_budget_limit
         }:{}),
-        ...(dryRun?{capture_for_debug:true}:galleryCurrent()?{capture_for_gallery:true}:{})}),elapsed=>{
+        ...(dryRun?{capture_for_debug:true}:galleryCurrent()?{capture_for_gallery:true,...(typeof internal.rawDiagnosticCurrent==='function'&&internal.rawDiagnosticCurrent()!==true?{retain_gallery_diagnostic_raw:false}:{})}:{})}),elapsed=>{
           visionFinishedAt=Date.now();visualReadMs=elapsed
+          // Release only the shared visual capacity. The per-video lease,
+          // caller authorization and admitted-task shutdown tracking remain.
+          internal.releaseVisionCapacity?.()
         }).catch(e=>({ok:false,...(dryRun&&e?.code==='owner_debug_visual_timeout'?{
           status:'vision_unavailable',errorCode:'owner_debug_visual_timeout'}:{}),
           readDiagnostic:videoReadDiagnostic(e),error:String(e?.message||e).slice(0,180)}))
@@ -2925,10 +2930,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         danmaku:normalized(danmaku),visual:normalized(vision),
         source:args.record_session===false?'bili-life':'main-session',
         accountTag:initialLifeAccountTag,focusReview,integratedVisualNotes,
-        purpose:args.explorationPurpose||(args.record_session===false?'self-exploration':'main-session'),operationId:randomUUID(),
+        purpose:args.explorationPurpose||(args.record_session===false?'self-exploration':'main-session'),operationId:observationId,
         autonomousSelected:internal.lifeChoiceVerified===true&&args.record_session===false})
       if(event&&readCurrent()&&(!initialLifeAccountTag||initialLifeAccountTag===trustedLifeAccountTag())){
-        if((args.record_session!==false||internal.lifeChoiceVerified===true)&&(normalized(vision)?.status==='analyzed'||event.experience?.partialVisualReceipt)){
+        if((args.record_session!==false||internal.lifeChoiceVerified===true||internal.planReadCurrent?.()===true&&galleryCurrent())&&(normalized(vision)?.status==='analyzed'||event.experience?.partialVisualReceipt)){
           const detail=await persistFreshVideoDetail({event,bvid,info:normalized(info),visual:normalized(vision),account:initialLifeAccountTag,readCurrent:()=>readCurrent()&&videoVisionCurrent(visualEpoch)})
           memoryWrite={status:detail.eventStatus,detailStatus:detail.ok?'recorded':detail.pending?'pending':'not-recorded',...(detail.ok?{memoryId:detail.memoryId}:{detailReason:detail.reason||'write-failed'})}
           log('Life 深层观察附件：'+(detail.ok?'已写入 '+detail.memoryId:String(detail.reason||'write-failed')))
@@ -2998,6 +3003,28 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       lifePayload.visualOutcome={status:'failed',stage:'evidence',code:'visual-evidence-unverified'}
     if(!isLifeEpisodeFocus&&internal.lifeChoiceVerified===true&&args.record_session===false)
       settleInitialRawAttempt(!episodeVisualProof)
+    // The observation producer owns replay settlement, not the initiating scene.
+    // Publish the exact same invocation's opaque receipt before any timeline/episode projection.
+    let observationGalleryId=''
+    if(galleryCurrent()&&debugImages.length)stopLiveVideoObservation.recordCaptures?.(debugImages)
+    if(galleryCurrent()&&(episodeVisualProof||focusIsVerifiedAndNovel)&&parseMaybeJson(vision)?.status==='analyzed'){
+      const result=settleVerifiedVideoReplay(stateDir,{account:initialLifeAccountTag,bvid,captures:debugImages,
+        proof:episodeVisualProof||focusIsVerifiedAndNovel,visual:parseMaybeJson(vision),isCurrent:galleryCurrent,
+        activity:stopLiveVideoObservation,phase:args.explorationPurpose?.includes('focus')?'focus':'global',
+        groupId:String(internal.lifeGalleryGroupId||''),note:String(perceptionHandoff?.video?.modelDescription||'').slice(0,380),memoryWrite})
+      if(result.ok===true&&galleryCurrent()){
+        observationGalleryId=result.id;if(ownerWatchId)ownerWatchGalleryId=result.id
+        log('Life 视觉回放：真实观察缓存已保存（12小时有效）')
+      }else log('Life 视觉回放图片未保存：'+String(result.reason||'scope-changed'))
+    }
+    // Internal receipt travels with this invocation, not a scene callback or BV lookup.
+    // Non-enumerable: public/model/serialized tool views keep their original schema.
+    if(!dryRun&&readCurrent()&&initialLifeAccountTag===trustedLifeAccountTag()&&episodeVisualProof){
+      Object.defineProperty(lifePayload,'observationReceipt',{value:Object.freeze({
+        observationId,bvid,accountTag:initialLifeAccountTag,kind:parseMaybeJson(vision)?.status==='cached'?'cached':'fresh',
+        proof:Object.freeze({...episodeVisualProof}),visualGalleryId:observationGalleryId,
+        memoryStatus:memoryWrite.status}),enumerable:false})
+    }
     // Share previous actual Life visual reads across Episode and non-Episode
     // entrypoints. This does NOT record metadata-only, cached diagnostic probes,
     // the user's Debug, or explicit moment rechecks as a new full observation.
@@ -3012,7 +3039,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         // verified share. Commit its fresh visual step before global dedup.
         // No new episode, no auto continuation, no cached-as-fresh receipt.
         const episode=internal.sharedLinkId?lifeOpportunities.intentions({limit:20}).find(x=>x.sourceId==='friend-shared-bili-link:'+internal.sharedLinkId&&x.selectedBvid===bvid):null
-        let result=episode?lifeOpportunities.recordVideoVisual(episode.id,proof,initialLifeAccountTag):null
+        let result=episode?lifeOpportunities.recordVideoVisual(episode.id,observationGalleryId?{...proof,visualGalleryId:observationGalleryId}:proof,initialLifeAccountTag):null
         if(result?.ok!==true)result=lifeOpportunities.rememberVerifiedVideoVisual(proof,initialLifeAccountTag)
         if(result?.ok!==true)log('视频视觉防重复回执未写入：'+String(result?.reason||result?.error||'unknown').slice(0,90))
       }
@@ -3024,24 +3051,6 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       lastLifeVideoDebug=record
       const retire=setTimeout(()=>{if(lastLifeVideoDebug===record)lastLifeVideoDebug=null},videoDebugExpiry)
       retire.unref?.()
-    }
-    // dev.4: genuine Life observation JPEG copies are display-only, scoped to
-    // the verified current account and automatically expire within 12h.
-    // A gallery entry is never treated as a durable or recallable memory.
-    if(galleryCurrent()&&debugImages.length)stopLiveVideoObservation.recordCaptures?.(debugImages)
-    if(galleryCurrent()&&debugImages.length&&parseMaybeJson(vision)?.status==='analyzed'){
-      try{
-        const proof=episodeVisualProof
-        if(proof||focusIsVerifiedAndNovel){
-          const result=addLifeVideoGallery(stateDir,{account:initialLifeAccountTag,bvid,
-            captures:debugImages,verified:true,phase:args.explorationPurpose?.includes('focus')?'focus':'global',
-            groupId:String(internal.lifeGalleryGroupId||''),
-            note:String(perceptionHandoff?.video?.modelDescription||'').slice(0,380),
-            analysis:parseMaybeJson(vision)?.description,boardReceipts:parseMaybeJson(vision)?.visionBoardReceipts,memoryWrite})
-          if(result.ok!==true)log('Life 视觉回放图片未保存：'+String(result.reason||'unknown'))
-          else{if(ownerWatchId)ownerWatchGalleryId=result.id;stopLiveVideoObservation.recordGallery?.(result);log('Life 视觉回放：真实观察缓存已保存（12小时有效）');internal.onGallerySaved?.(result.id)}
-        }
-      }catch(error){log('Life 视觉回放图片异常：'+String(error.message||error).slice(0,100))}
     }
     // The owner diary uses a distinct per-operation receipt in the existing account ledger.
     // Only the gallery returned by THIS verified capture is attached; never search by BV/time.
@@ -3157,9 +3166,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
               log('Life 批量局部深层附件：'+(detail.ok?'已写入 '+detail.memoryId:String(detail.reason||'write-failed')))}
           }catch{memoryWrite={status:'write-failed'};log('Life 真实局部复查记忆待补偿；不影响只读视觉回执')}
           if(focusCapture&&account===scopedAccount()&&!accountBinding.status().blocked)try{
-            const saved=addLifeVideoGallery(stateDir,{account,bvid,captures:[focusCapture],verified:true,groupId:visualGroupId,
-              phase:'focus',note:String(review.description||'').slice(0,380),analysis:visual?.description,boardReceipts:visual?.visionBoardReceipts,memoryWrite})
-            stop.recordGallery?.(saved)
+            const saved=settleVerifiedVideoReplay(stateDir,{account,bvid,captures:[focusCapture],proof:review,visual,
+              isCurrent:()=>account===scopedAccount()&&!accountBinding.status().blocked&&cfg.masterEnabled===true&&cfg.visionEnabled===true,activity:stop,groupId:visualGroupId,
+              phase:'focus',note:String(review.description||'').slice(0,380),memoryWrite})
+            if(!saved.ok)log('Life 局部回放未保存：'+saved.reason)
           }catch(e){log('Life 局部图片展示副本保存失败：'+String(e?.message||e).slice(0,100))}
           return {ok:true,review}
         }})
@@ -3359,9 +3369,9 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
             if(!scopeCurrent(true,deepMemory))return {ok:false,reason:'video-read-no-longer-authorized'}
             let focusGalleryId='';
             if(focusCapture&&scopeCurrent(true,deepMemory))try{
-              const saved=addLifeVideoGallery(stateDir,{account,bvid,captures:[focusCapture],verified:true,
-                phase:'focus',note:String(confirmed.description||'').slice(0,380),analysis:visual?.description,boardReceipts:visual?.visionBoardReceipts,memoryWrite:{status:memoryState,detailStatus:deepMemory.status,detailReason:deepMemory.reason}})
-              stopVideoObserve.recordGallery?.(saved)
+              const saved=settleVerifiedVideoReplay(stateDir,{account,bvid,captures:[focusCapture],proof:confirmed,visual,
+                isCurrent:()=>scopeCurrent(true,deepMemory)&&recallStillValid(),activity:stopVideoObserve,
+                phase:'focus',note:String(confirmed.description||'').slice(0,380),memoryWrite:{status:memoryState,detailStatus:deepMemory.status,detailReason:deepMemory.reason}})
               if(saved.ok===true)focusGalleryId=saved.id;
             }catch(e){log('Life 指定时刻回放图片保存失败：'+String(e?.message||e).slice(0,100))}
             if(scopeCurrent(true,deepMemory)&&typeof channel.recordOwnerDiary==='function')try{
@@ -3533,9 +3543,20 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     if(task?.type==='watch_video'){
       const context=readActionContext.getStore()
       const readCurrent=context?.sourceId===task.id&&task.id?context.galleryReadCurrent:null
-      const result=await executeWatchVideo({bvid,include_comments:true,include_danmaku:true,record_session:false,
-        view_depth:context?.viewDepth||task.viewDepth,explorationPurpose:'accepted-todo'},{galleryReadCurrent:readCurrent,readCurrent})
-      return result?.ok===true?{ok:true,summary:`已读取 ${result.info?.title||bvid} 的详情、可用字幕与评论材料。`,data:result}:{ok:false,error:result?.error||'查看视频失败'}
+      const depth=context?.viewDepth||task.viewDepth
+      const read=releaseVisionCapacity=>executeWatchVideo({bvid,include_comments:true,include_danmaku:true,record_session:false,
+        view_depth:depth,explorationPurpose:'accepted-todo'},{galleryReadCurrent:readCurrent,planReadCurrent:readCurrent,readCurrent,releaseVisionCapacity})
+      let result
+      if(['standard','deep'].includes(depth)){
+        const scope=trustedLifeAccountTag()
+        try{
+          result=await lifeResourceScheduler.run({lane:'continuation',resources:{vision:1},waitMs:12_000},releaseVisionCapacity=>withLifeVideoVisualLease(stateDir,{accountTag:scope,bvid},async()=>{
+            if(readCurrent&&readCurrent()!==true)return {ok:false,reason:'authorization-changed'}
+            return read(releaseVisionCapacity)
+          }))
+        }catch(e){if(!isLifeResourceAdmissionError(e))throw e;result={ok:false,reason:e.code}}
+      }else result=await read()
+      return settleVideoTodoRead(result,bvid,depth)
     }
     if(task?.type==='like_video'){
       if(!/^BV[0-9A-Za-z]{10}$/.test(bvid))return {ok:false,error:'点赞待办缺少真实 BV 号'}
@@ -4574,21 +4595,23 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const current=()=>{const p=getSessionIntegration();return epoch===accountBinding.generation()&&p.mode===policy.mode&&p.revision===policy.revision&&currentSharedVideoTarget(input,lifeSharedBiliLinks.get(row.id,scope),scope)}
     let trace
     try{trace=lifeDecisionTrace.begin({mode:'active',trigger:'shared-video-read'});trace.step('model-choice',{action:'observe_video',code:'model-accepted',origin:'social-event'});trace.step('action-start',{action:'observe_video'})}catch{}
-    let observed,sharedGalleryId='',visualDiagnosticRef=null
+    let observed,sharedGalleryId='',visualDiagnosticRef=null,admissionReason=''
     try{
-      const result=await lifeResourceScheduler.run({lane:'continuation',resources:{vision:1},waitMs:12_000},()=>withLifeVideoVisualLease(stateDir,{accountTag:scope,bvid:row.bvid},async()=>{
+      const result=await lifeResourceScheduler.run({lane:'continuation',resources:{vision:1},waitMs:12_000},releaseVisionCapacity=>withLifeVideoVisualLease(stateDir,{accountTag:scope,bvid:row.bvid},async()=>{
         if(!current())return {ok:false,reason:'authorization-changed'}
-        return executeWatchVideo({bvid:row.bvid,record_session:false,include_comments:false,include_danmaku:false,view_depth:'standard',explorationPurpose:'shared-video-observation'},{lifeChoiceVerified:true,sharedLinkId:row.id,readCurrent:current,galleryReadCurrent:()=>current()&&socialPolicyGate.actor(input.uid).role==='owner',onGallerySaved:id=>{sharedGalleryId=id},onVisualDiagnosticRaw:raw=>{if(current()&&socialPolicyGate.actor(input.uid).role==='owner')return visualDiagnosticRef=trace?.recordVisualRaw(raw);return null}})
+        return executeWatchVideo({bvid:row.bvid,record_session:false,include_comments:false,include_danmaku:false,view_depth:'standard',explorationPurpose:'shared-video-observation'},{lifeChoiceVerified:true,sharedLinkId:row.id,readCurrent:current,releaseVisionCapacity,rawDiagnosticCurrent:()=>current()&&socialPolicyGate.actor(input.uid).role==='owner',onVisualDiagnosticRaw:raw=>{if(current()&&socialPolicyGate.actor(input.uid).role==='owner')return visualDiagnosticRef=trace?.recordVisualRaw(raw);return null}})
       }))
       if(!current())observed=sharedVideoReadFailure('authorization-changed')
-      else if(result?.ok!==true)observed=sharedVideoReadFailure(result?.reason)
+      else if(result?.ok!==true){admissionReason=result?.reason==='video-visual-busy'?'video-visual-busy':'';observed=sharedVideoReadFailure(result?.reason)}
       else{
         observed=projectSharedVideoObservation(result,row.bvid)
+        sharedGalleryId=freshVideoReplayId(result,row.bvid,scope)
         if(current())try{lifeSharedBiliLinks.recordVideoObservation(row.id,{uid:String(input.uid),role:socialPolicyGate.actor(input.uid).role,result},scope)}catch(e){log('分享观察状态写入失败：'+String(e?.message||e).slice(0,90))}
         if(!observed.verified&&!observed.visualFailure)observed=sharedVideoReadFailure('video-read-unavailable')
       }
     }catch(e){
       let valid=false;try{valid=current()}catch{}
+      if(valid&&e?.name==='LifeResourceAdmissionError'&&['life-resource-wait-timeout','life-resource-queue-full','life-resource-closed','life-resource-account-changed','life-resource-account-not-ready'].includes(e.code))admissionReason=e.code
       observed=sharedVideoReadFailure(valid?sharedLinkReadDeferral(e)?.code:'authorization-changed')
     }
     const code=observed.visualObserved?(observed.visualEvidenceKind==='cached'?'shared-video-cached-observation':'shared-video-visual-observed'):observed.speechAvailable?'shared-video-speech-read':'shared-video-no-evidence'
@@ -4596,11 +4619,11 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       const failure=observed.visualFailure
       trace?.step('execution-result',{action:'observe_video',result:observed.visualObserved?'verified':observed.speechAvailable?'speech-only':'failed',code,
         ...(!observed.visualObserved&&visualDiagnosticRef?{visualDiagnosticRef}:{}),
-        ...(!observed.visualObserved?{visualStatus:failure?.status||'visual-read-unverified',visionFailureCode:failure?.code,visionBoardsTotal:failure?.boardsTotal,visionBoardsFailed:failure?.boardsFailed}: {})})
+        ...(!observed.visualObserved?{visualStatus:failure?.status||'visual-read-unverified',visionFailureCode:failure?.code,visionBoardsTotal:failure?.boardsTotal,visionBoardsFailed:failure?.boardsFailed,...(admissionReason?{reason:admissionReason,modelRun:'not-invoked'}:{})}: {})})
       trace?.finish({state:'finished',action:'observe_video',result:code})
     }catch{}
-    if(observed.verified&&current())try{lifeAgentEvents.recordDecision({eventIds:[],action:'observe_video',result:code,targetId:row.id,mode:'active',decisionOrigin:'social',visualGalleryId:code==='shared-video-visual-observed'&&socialPolicyGate.actor(input.uid).role==='owner'?sharedGalleryId:''})}catch(e){log('分享视频经历记录失败：'+String(e?.message||e).slice(0,90))}
-    log('私信分享视频只读回执：'+code)
+    if(observed.verified&&current())try{lifeAgentEvents.recordDecision({eventIds:[],action:'observe_video',result:code,targetId:row.id,mode:'active',decisionOrigin:'social',visualGalleryId:code==='shared-video-visual-observed'?sharedGalleryId:''})}catch(e){log('分享视频经历记录失败：'+String(e?.message||e).slice(0,90))}
+    log('私信分享视频只读回执：'+code+(admissionReason?' · '+admissionReason:''))
     return observed
   }
   const socialRhythm=createSocialInteractionRhythm({dataDir:accountRuntimeDir,
@@ -8355,14 +8378,14 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       ['independent_dsh','independent_local','independent_native'].includes(resolvedVisionMode())&&
       lifeOpportunityAccountReady()&&!accountBinding.status().blocked},
     withLifeVisualObservationLease:(target,run)=>withLifeVideoVisualLease(stateDir,target,run),
-    executeLifeVideoObservation:async({bvid,viewDepth,accountTag,focusWindow,globalVisualNotes,previousVerifiedFocusWindows,networkBudgetBytes,frameBudgetLimit,galleryGroupId,onGallerySaved,onVisualDiagnosticRaw,isCurrent=()=>false})=>{
+    executeLifeVideoObservation:async({bvid,viewDepth,accountTag,focusWindow,globalVisualNotes,previousVerifiedFocusWindows,networkBudgetBytes,frameBudgetLimit,galleryGroupId,onVisualDiagnosticRaw,isCurrent=()=>false})=>{
       refreshCfg()
       if(cfg.masterEnabled!==true||cfg.lifeAgentMode!=='active'||cfg.visionEnabled!==true||
          !['independent_dsh','independent_local','independent_native'].includes(resolvedVisionMode())||
          !lifeOpportunityAccountReady()||trustedLifeAccountTag()!==accountTag||
          accountBinding.status().blocked)return {ok:false,reason:'life-video-vision-unavailable'}
       return lifeResourceScheduler.run({lane:'continuation',resources:{vision:1},waitMs:12_000},
-        ()=>{if(!automaticSession.current())return {ok:false,reason:'session-integration-paused'};if(isCurrent()!==true)return {ok:false,reason:'life-read-scope-changed'};return executeWatchVideo({bvid,record_session:false,include_comments:false,
+        releaseVisionCapacity=>{if(!automaticSession.current())return {ok:false,reason:'session-integration-paused'};if(isCurrent()!==true)return {ok:false,reason:'life-read-scope-changed'};return executeWatchVideo({bvid,record_session:false,include_comments:false,
           include_danmaku:false,view_depth:viewDepth,
           ...(focusWindow?{focus_start_seconds:focusWindow.startSeconds,
             focus_end_seconds:focusWindow.endSeconds,network_budget_bytes:networkBudgetBytes,
@@ -8371,7 +8394,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
           {lifeChoiceVerified:true,
             lifeGlobalNotes:focusWindow?globalVisualNotes:undefined,
             previousVerifiedFocusWindows:focusWindow?previousVerifiedFocusWindows:undefined,
-            lifeFocusAccountTag:accountTag,lifeGalleryGroupId:galleryGroupId,onGallerySaved,onVisualDiagnosticRaw,readCurrent:isCurrent})}).catch(()=>({ok:false,reason:'life-vision-resource-unavailable'}))
+            lifeFocusAccountTag:accountTag,lifeGalleryGroupId:galleryGroupId,onVisualDiagnosticRaw,readCurrent:isCurrent,releaseVisionCapacity})}).catch(()=>({ok:false,reason:'life-vision-resource-unavailable'}))
     },
     recordLifeVideoSelection:markLifeEpisodeSelected,
     recordLifeVideoVisual:(id,proof,tag)=>lifeOpportunities.recordVideoVisual(id,proof,tag),
@@ -10115,10 +10138,10 @@ logger:{warn:m=>log('社交意图：'+m)}
             }
           }else if(visual?.status==='cached'){memoryState='not-recorded-cached';memory={status:'not-updated',reason:'cached-no-new-evidence'}}
           }catch(error){memoryState='write-failed';memory={status:'not-updated',reason:'memory-write-exception'};log('主人补看记忆保存失败：'+String(error?.message||error).slice(0,100))}
-          if(capture&&scope()){const saved=addLifeVideoGallery(stateDir,{account,bvid,captures:[capture],
-            verified:true,phase:'focus',groupId:gallery.groupId||gallery.id,
-            note:String(review.description||'').slice(0,360),analysis:visual?.description,boardReceipts:visual?.visionBoardReceipts,memoryWrite:{status:memoryState,detailStatus:memory.status,detailReason:memory.reason}})
-            gallerySaved=saved.ok===true;stop.recordGallery?.(saved)}
+          if(capture&&scope()){const saved=settleVerifiedVideoReplay(stateDir,{account,bvid,captures:[capture],proof:review,visual,
+            isCurrent:scope,activity:stop,phase:'focus',groupId:gallery.groupId||gallery.id,
+            note:String(review.description||'').slice(0,360),memoryWrite:{status:memoryState,detailStatus:memory.status,detailReason:memory.reason}})
+            gallerySaved=saved.ok===true}
           return {ok:true,review,mem:memory,gallerySaved}
         })
       }).then(outcome=>{

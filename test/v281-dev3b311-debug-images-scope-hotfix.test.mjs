@@ -1,10 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
+import {readFileSync,mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {settleVerifiedVideoReplay,listLifeVideoGallery,readLifeVideoGalleryImage} from '../lib/life-video-gallery.mjs'
+import {buildLifeTimeline} from '../lib/life-timeline.mjs'
 import {runInNewContext} from 'node:vm'
 import {randomUUID} from 'node:crypto'
 import {verifyLifePublicMetadata} from '../lib/life-public-metadata.mjs'
 import {verifyEpisodeVideoVisual} from '../lib/life-episode-video-visual.mjs'
+import {settleVideoTodoRead} from '../lib/life-video-episode-evidence.mjs'
 import {explainVideoVisionFailure,videoObservationOutcome,videoReadDiagnostic} from '../lib/video-visual-failure.mjs'
 
 // Execute the actual production function body against fully mocked, read-only
@@ -49,7 +54,7 @@ function mockWatch({vision=true,dryRun=true}={}){
     buildVideoPerceptionHandoff:()=>({speech:{},video:{},timeAlignment:{},review:{}}),
     saveVideoDebugSummary:()=>true,log:()=>{},
     buildVideoExplorationEvent:()=>null,
-    setTimeout,clearTimeout,Date,
+    setTimeout,clearTimeout,Date,randomUUID,
   }
   runInNewContext(`${handler}\n globalThis.executeWatchVideoTest=executeWatchVideo`,ctx)
   return {run:ctx.executeWatchVideoTest,ctx,calls,visualCalls,bv,dryRun}
@@ -163,7 +168,7 @@ test('main Session diary uses the exact gallery receipt after saving; no gallery
  m.ctx.platformReady=()=>true;m.ctx.verifyEpisodeVideoVisual=()=>({frameCount:1})
  let gallery='a'.repeat(32),account='owner'
  m.ctx.videoDebugAccount=()=>account
- m.ctx.addLifeVideoGallery=()=>{order.push('gallery');return gallery?{ok:true,id:gallery}:{ok:false,reason:'save-failed'}}
+ m.ctx.settleVerifiedVideoReplay=()=>{order.push('gallery');return gallery?{ok:true,id:gallery}:{ok:false,reason:'save-failed'}}
  const original=m.ctx.call
  m.ctx.call=async(name,args,opts)=>{
   if(name==='bili_video_info')return {bvid:m.bv,title:'测试视频',author:'example',duration:30}
@@ -175,7 +180,7 @@ test('main Session diary uses the exact gallery receipt after saving; no gallery
  assert.deepEqual(saved.map(x=>x.visual_gallery_id),['a'.repeat(32),'b'.repeat(32),''])
  assert.equal(new Set(saved.map(x=>x.observation_id)).size,3);assert.deepEqual(order,['gallery','ledger','gallery','ledger','gallery','ledger'])
  assert.ok(saved.every(x=>x.expected_account==='owner'&&x.bvid===m.bv))
- m.ctx.addLifeVideoGallery=()=>{account='other';return {ok:true,id:'c'.repeat(32)}}
+ m.ctx.settleVerifiedVideoReplay=()=>{account='other';return {ok:true,id:'c'.repeat(32)}}
  await run();assert.equal(saved.length,3,'account change cannot bind previous observation to new account')
 })
 
@@ -240,7 +245,7 @@ test('accepted video TODO forwards its existing account and session guard to the
  let current=true,guard
  const task={id:'todo-fixture',type:'watch_video',bvid:'BV1234567890'}
  const m=mockWatch({vision:false,dryRun:false})
- const ctx={refreshCfg:()=>{},cfg:{masterEnabled:true},hasCredential:()=>true,WRITE_TODO_TYPES:new Set(),
+ const ctx={refreshCfg:()=>{},cfg:{masterEnabled:true},hasCredential:()=>true,WRITE_TODO_TYPES:new Set(),settleVideoTodoRead,
   readActionContext:{getStore:()=>({sourceId:task.id,galleryReadCurrent:()=>current})},
   executeWatchVideo:(args,internal)=>{guard=internal.readCurrent;return m.run(args,internal)}}
  const run=runInNewContext(source.slice(start,end)+'\n}; executeOwnerTodo',ctx)
@@ -253,4 +258,74 @@ test('accepted video TODO forwards its existing account and session guard to the
  const result=await run(task)
  assert.equal(typeof guard,'function');assert.equal(guard(),false);assert.equal(result.ok,false)
  assert.equal(m.ctx.lastLifeVideoDebug,null)
+})
+
+// Real host watch function + real account-scoped gallery files. Each caller gets
+// its own actual receipt, rather than searching by BV or time after the fact.
+test('fresh public shared observations save exact replay before the Episode and keep raw diagnostics separate',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'shared-observation-replay-'))
+ try{
+  for(const role of ['owner','friend','stranger']){
+   const m=mockWatch({vision:true,dryRun:false}),scope='a'.repeat(16),share='a'.repeat(24),order=[],capture='abcdef0123456789abcdef0123456789',folder=join(root,role)
+   mkdirSync(join(folder,'vision-perception-captures',capture),{recursive:true})
+   const jpeg=Buffer.from([0xff,0xd8,0xff,0xd9]);writeFileSync(join(folder,'vision-perception-captures',capture,'storyboard-01.jpg'),jpeg)
+   m.ctx.stateDir=folder;m.ctx.platformReady=()=>true;m.ctx.trustedLifeAccountTag=()=>scope
+   const proof={ok:true,bvid:m.bv,depth:'standard',source:'low-resolution-preview',frameCount:1}
+   m.ctx.verifyEpisodeVideoVisual=()=>proof
+   m.ctx.settleVerifiedVideoReplay=(...args)=>{order.push('save');return settleVerifiedVideoReplay(...args)}
+   let written
+   m.ctx.lifeOpportunities={intentions:()=>[{id:'correct',sourceId:'friend-shared-bili-link:'+share,selectedBvid:m.bv}],recordVideoVisual:(id,p,tag)=>{assert.equal(id,'correct');assert.equal(tag,scope);order.push('episode');written=p;return {ok:true}}}
+   const row=await m.run({bvid:m.bv,view_depth:'standard',record_session:false,include_comments:false,include_danmaku:false,explorationPurpose:'shared-video-observation'},{lifeChoiceVerified:true,sharedLinkId:share,readCurrent:()=>true,rawDiagnosticCurrent:()=>role==='owner'})
+   const observedId=row.observationReceipt.visualGalleryId
+   assert.equal(row.observationReceipt.accountTag,scope);assert.equal(row.observationReceipt.kind,'fresh');assert.equal(row.observationReceipt.bvid,m.bv);assert.ok(!JSON.stringify(row).includes(observedId))
+   assert.equal(row.ok,true);assert.equal(m.visualCalls[0].capture_for_gallery,true)
+   assert.equal(m.visualCalls[0].retain_gallery_diagnostic_raw,role==='owner'?undefined:false)
+   assert.deepEqual(order,['save','episode']);assert.equal(written.visualGalleryId,observedId)
+   const gallery=listLifeVideoGallery(folder,scope)[0];assert.equal(gallery.id,observedId)
+   assert.deepEqual(readLifeVideoGalleryImage(folder,scope,observedId,gallery.images[0].file),jpeg)
+   assert.equal(listLifeVideoGallery(folder,'b'.repeat(16)).length,0)
+   assert.equal(row.visualGalleryId,undefined);assert.equal(row.visual.debugCapture,undefined)
+   const diary=buildLifeTimeline({explorationEvidence:[{action:'observe-video',at:Date.now()-100,bvid:m.bv,title:'fixture',frameCount:1,viewDepth:'standard',visualSource:'low-resolution-preview',visualGalleryId:written.visualGalleryId}]})
+   assert.equal(diary.find(x=>x.type==='life-visual').visualGalleryId,observedId)
+  }
+ }finally{rmSync(root,{recursive:true,force:true})}
+})
+
+test('replay persistence failure does not fabricate a gallery or invalidate verified public observation',async()=>{
+ const m=mockWatch({vision:true,dryRun:false}),share='a'.repeat(24);m.ctx.platformReady=()=>true
+ m.ctx.verifyEpisodeVideoVisual=()=>({ok:true,bvid:m.bv,frameCount:1})
+ m.ctx.settleVerifiedVideoReplay=()=>({ok:false,reason:'save-failed'})
+ let written;m.ctx.lifeOpportunities={intentions:()=>[{id:'correct',sourceId:'friend-shared-bili-link:'+share,selectedBvid:m.bv}],recordVideoVisual:(_id,p)=>{written=p;return {ok:true}}}
+ const result=await m.run({bvid:m.bv,view_depth:'standard',record_session:false,include_comments:false,include_danmaku:false,explorationPurpose:'shared-video-observation'},{lifeChoiceVerified:true,sharedLinkId:share,readCurrent:()=>true})
+ assert.equal(result.ok,true);assert.ok(written);assert.equal(written.visualGalleryId,undefined);assert.equal(result.observationReceipt.visualGalleryId,'')
+})
+
+test('accepted visual plan uses the same admission and per-video lease, does not complete on metadata-only or busy result',async()=>{
+ const start=source.indexOf('  const executeOwnerTodo = async task => {'),end=source.indexOf("    if(task?.type==='like_video'){",start)
+ const task={id:'todo-fixture',type:'watch_video',bvid:'BV1234567890'},scope='a'.repeat(16)
+ let events=[],busy=false,admissionBlocked=false,current=true,result={ok:true,bvid:task.bvid,viewDepth:'standard',info:{title:'fixture'}}
+ const ctx={refreshCfg:()=>{},cfg:{masterEnabled:true},hasCredential:()=>true,WRITE_TODO_TYPES:new Set(),settleVideoTodoRead,
+   stateDir:'/fixture',trustedLifeAccountTag:()=>scope,isLifeResourceAdmissionError:e=>e.workNotStarted===true,
+   readActionContext:{getStore:()=>({sourceId:task.id,galleryReadCurrent:()=>current,viewDepth:'standard'})},
+   lifeResourceScheduler:{run:async(options,fn)=>{events.push('capacity');assert.equal(options.resources.vision,1);if(admissionBlocked)throw Object.assign(Error('fixture'),{workNotStarted:true,code:'life-resource-wait-timeout'});return fn(()=>events.push('release'))}},
+   withLifeVideoVisualLease:async(_dir,target,fn)=>{events.push('lease');assert.equal(target.accountTag,scope);assert.equal(target.bvid,task.bvid);return busy?{ok:false,reason:'video-visual-busy'}:fn()},
+   executeWatchVideo:async(args,internal)=>{events.push('read');assert.equal(args.view_depth,'standard');assert.equal(internal.readCurrent(),true);internal.releaseVisionCapacity();return result}}
+ const run=runInNewContext(source.slice(start,end)+'\n}; executeOwnerTodo',ctx)
+ assert.equal((await run(task)).ok,false);assert.deepEqual(events,['capacity','lease','read','release'])
+ events=[];busy=true;assert.equal((await run(task)).error,'video-visual-busy');assert.deepEqual(events,['capacity','lease'])
+ events=[];busy=false;current=false;assert.equal((await run(task)).error,'authorization-changed');assert.deepEqual(events,['capacity','lease'])
+ events=[];current=true;admissionBlocked=true;assert.equal((await run(task)).error,'life-resource-wait-timeout');assert.deepEqual(events,['capacity'])
+})
+
+test('authorized accepted plan shares the actual operation identity with deep memory and the internal receipt',async()=>{
+ const m=mockWatch({vision:true,dryRun:false}),scope='a'.repeat(16)
+ m.ctx.platformReady=()=>true;m.ctx.trustedLifeAccountTag=()=>scope
+ let operation,stored
+ m.ctx.buildVideoExplorationEvent=args=>{operation=args.operationId;return {key:'video-explore:'+operation,accountTag:scope,experience:{}}}
+ m.ctx.persistFreshVideoDetail=async({event,account,readCurrent})=>{assert.equal(account,scope);assert.equal(readCurrent(),true);stored=event.key;return {ok:true,eventStatus:'recorded',memoryId:'e-'+'a'.repeat(18)}}
+ m.ctx.verifyEpisodeVideoVisual=()=>({ok:true,bvid:m.bv,frameCount:1})
+ m.ctx.settleVerifiedVideoReplay=()=>({ok:false,reason:'no-fixture-images'})
+ const row=await m.run({bvid:m.bv,view_depth:'standard',record_session:false,include_comments:false,include_danmaku:false,explorationPurpose:'accepted-todo'},{readCurrent:()=>true,galleryReadCurrent:()=>true,planReadCurrent:()=>true})
+ assert.equal(row.ok,true);assert.equal(row.memoryWrite.detailStatus,'recorded');assert.equal(row.observationReceipt.observationId,operation);assert.equal(stored,'video-explore:'+operation);assert.match(operation,/^[a-f0-9]{32}$/)
+ assert.ok(!JSON.stringify(row).includes(operation))
 })
