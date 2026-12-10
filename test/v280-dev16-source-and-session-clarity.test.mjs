@@ -30,7 +30,7 @@ test('首页轮次的真实 MCP 工具白名单剔除关键词搜索，无候选
 test('会话页不注册大肥鱼足迹；主 Session 已接入的多气泡能力在管理中心明确说明',()=>{
   assert.doesNotMatch(client,/slots\.inject\('conversation\.view'/)
   assert.doesNotMatch(client,/id: 'bili-watched'/)
-  assert.match(html,/自然聊天已与主人私信共用多气泡协议/)
-  assert.match(html,/预先规划的分条表达/)
+  assert.match(html,/鱼鱼可自主选择分几条消息聊天，设置与「私信互动」共用，不会额外开启私信权限/)
+  assert.doesNotMatch(html,/自然聊天已与主人私信共用多气泡协议/)
   assert.match(lifeModelUsage,/'behaviorDecision'/)
 })

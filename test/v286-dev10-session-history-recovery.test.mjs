@@ -17,7 +17,7 @@ function fixture(t){
  const log=[],rows=[],listeners=new Set(),session={id:'main',seq:0,header:{id:'main',createdAt:stamp,isSeeded:false},inheritedEventCount:0,deriveMessages:async()=>rows}
  const agent={session,ctx:{on:(name,fn)=>{assert.equal(name,'session/event');listeners.add(fn);return ()=>listeners.delete(fn)}}}
  const p={id:'main',characterId:'test-role',allowed:true,pausedByMaster:false,revision:2,epoch:1,accountTag:tag}
- let source,readPage,requests=[]
+ let source,readPage,confirmQueuedReceipts,requests=[]
  const send=(type,data,surfaceOp)=>{const e={type,data,seq:session.seq++,time:stamp+session.seq,surfaceOp};log.push(structuredClone(e));for(const fn of listeners)fn(session,e);return e}
  const begin=n=>send('turn/start',{turn:n})
  const user=(n,principal)=>{const m={id:'u'+n,role:'user',source:{kind:'user',...(principal?{principal}:{})},content:[{type:'text',text:'观察夜空的星星 '+n}]};rows.push(m);return send('user/message',m,'append')}
@@ -26,11 +26,11 @@ function fixture(t){
  const defaultPage=async(req,signal)=>{requests.push(req);assert.equal(req.address.sessionId,'main');assert.ok(!signal.aborted);const start=Math.max(0,req.beforeSeq-3);return {cursor:req.throughSeq,hasMore:start>0,records:log.filter(e=>e.seq>=start&&e.seq<req.beforeSeq).map(event=>({type:'event',event}))}}
  readPage=defaultPage
  const ledger=()=>JSON.parse(readFileSync(join(root,MAIN_SESSION_RECOVERY_FILE),'utf8'))
- const restart=()=>{source?.stop();source=createMainSessionSource({getPolicy:()=>p,getAgent:()=>agent,recovery:createMainSessionRecovery({dataDir:root}),readHistoryPage:(...args)=>readPage(...args)});source.refresh();return source}
+ const restart=()=>{source?.stop();source=createMainSessionSource({getPolicy:()=>p,getAgent:()=>agent,recovery:createMainSessionRecovery({dataDir:root}),readHistoryPage:(...args)=>readPage(...args),confirmQueuedReceipts:input=>confirmQueuedReceipts?.(input)||[]});source.refresh();return source}
  const pause=()=>{p.allowed=false;p.pausedByMaster=true;source.refresh()}
  const resume=()=>{p.allowed=true;p.pausedByMaster=false;source.refresh()}
  const tick=(invokeModel=async()=>'{"experiences":[]}',remember=()=>assert.fail('unexpected write'),groupPendingTurns=false)=>createMainSessionExperienceConsumer({source,invokeModel,remember,groupPendingTurns,logger:{warn(){}}}).tick()
- return {root,log,rows,session,agent,p,send,turn,begin,user,end,requests,defaultPage,setReader:v=>{readPage=v},ledger,restart,pause,resume,tick,get source(){return source}}
+ return {root,log,rows,session,agent,p,send,turn,begin,user,end,requests,defaultPage,setReader:v=>{readPage=v},setConfirm:v=>{confirmQueuedReceipts=v},ledger,restart,pause,resume,tick,get source(){return source}}
 }
 
 test('baseline never sweeps pre-upgrade chat; pause and restart recover only verified new pages, with no history while off',async t=>{
@@ -201,4 +201,54 @@ for(const confirmed of [true,false])test(`partial failure rechecks earlier queue
  assert.equal(result.reason,'extraction-unavailable');assert.equal(writes,2);assert.equal(reads,1)
  assert.equal(f.ledger().closedAdmitted,confirmed?1:0);assert.equal(f.ledger().uncertain,confirmed?1:2)
  f.restart();assert.equal((await f.tick(()=>assert.fail('no replay'))).skipped,'no-new-turn')
+})
+
+ test('new exact queued receipt survives source restart and closes only on the actual saved experience, never replaying',async t=>{
+ const f=fixture(t),m=realMemory(f,t,{fail:true});f.setConfirm(input=>m.gateway.confirmMainSessionSettlements(input));f.restart();f.turn(1)
+ const model=()=>JSON.stringify({experiences:[{kind:'mutual',text:summary,memory_kind:'learning',evidence:['1','3']}]})
+ const result=await f.tick(model,input=>m.memory.rememberCompletedExperience(input));assert.equal(result.persistence.queued,1);assert.equal(f.ledger().uncertain,1);assert.equal(f.ledger().closedQueued.length,1);assert.equal(f.ledger().closedQueued[0].proofs.length,1);assert.doesNotMatch(JSON.stringify(f.ledger()),/观测夜空|0123456789abcdef|u1/)
+ f.restart();assert.equal((await f.tick(()=>assert.fail('must not replay queued memory'))).skipped,'no-new-turn');assert.equal(f.ledger().uncertain,1)
+ m.unblock();assert.equal((await m.coordinator.flush()).ok,true);assert.equal((await f.tick(()=>assert.fail('must not replay saved memory'))).skipped,'no-new-turn');assert.equal(f.ledger().uncertain,0);assert.equal(f.ledger().closedAdmitted,1);assert.equal(f.ledger().closedQueued.length,0);assert.equal(f.ledger().floor,6);assert.equal(f.source.status().settlement,'not-implemented')
+ f.restart();await f.tick(()=>assert.fail('must not replay after settlement'));assert.equal(f.ledger().closedAdmitted,1)
+ })
+ test('unavailable receipt lookup does not block new source turns or settle legacy unknowns',async t=>{
+ const f=fixture(t),m=realMemory(f,t,{fail:true});f.restart();f.turn(1)
+ await f.tick(()=>JSON.stringify({experiences:[{kind:'mutual',text:summary,memory_kind:'learning',evidence:['1','3']}]}),input=>m.memory.rememberCompletedExperience(input));assert.equal(f.ledger().closedQueued.length,1)
+ f.setConfirm(()=>{throw Error('read unavailable')});f.restart();f.turn(2);assert.equal((await f.tick()).empty,true);assert.equal(f.ledger().uncertain,1);assert.equal(f.ledger().closedNoMemory,1);assert.equal(f.ledger().floor,12)
+ })
+ test('queued proof requires all exact proposal confirmations; no partial or foreign receipt resolves a closed turn',async t=>{
+ const f=fixture(t),m=realMemory(f,t,{fail:true});f.restart();f.turn(1)
+ const result=await f.tick(()=>JSON.stringify({experiences:[{kind:'mutual',text:summary,memory_kind:'learning',evidence:['1','3']},{kind:'mutual',text:'我和主人分享了观察星空的感受，对天文学产生了好奇。',memory_kind:'experience',evidence:['1','3']}]}),input=>m.memory.rememberCompletedExperience(input));assert.equal(result.persistence.queued,2);const proofs=f.ledger().closedQueued[0].proofs;assert.equal(proofs.length,2)
+ f.setConfirm(()=>[proofs[0],'a'.repeat(64)]);f.restart();await f.tick();assert.equal(f.ledger().uncertain,1)
+ f.setConfirm(input=>m.gateway.confirmMainSessionSettlements({...input,accountTag:'abcdef0123456789'}));m.unblock();await m.coordinator.flush();await f.tick();assert.equal(f.ledger().uncertain,1)
+ f.setConfirm(input=>m.gateway.confirmMainSessionSettlements(input));await f.tick();assert.equal(f.ledger().uncertain,0);assert.equal(f.ledger().closedAdmitted,1)
+ })
+
+
+test('successive compaction replaces by surface position, not numeric event interval',async t=>{
+ const f=fixture(t);f.restart();f.pause();f.turn(1);f.turn(2);f.turn(3)
+ const first=f.send('fixture-replace',{}, {op:'replace',startSeq:1,endSeq:3})
+ f.send('fixture-replace',{}, {op:'replace',startSeq:first.seq,endSeq:9})
+ f.resume();await f.source.recoverPending()
+ assert.deepEqual(f.source.pendingTurns().map(b=>b.turn),[3]);assert.equal((await f.source.readPendingTurn(f.source.nextPendingTurn())).ok,true)
+})
+test('compaction wholly before replay baseline does not block new verified turns',async t=>{
+ const f=fixture(t);f.turn(0);f.restart();f.pause();f.turn(1)
+ f.send('fixture-replace',{}, {op:'replace',startSeq:1,endSeq:3});f.resume();await f.source.recoverPending()
+ assert.deepEqual(f.source.pendingTurns().map(b=>b.turn),[1]);assert.equal((await f.source.readPendingTurn(f.source.nextPendingTurn())).ok,true)
+})
+test('open queued receipt settles before floor advances, without replay or partial confirmation',t=>{
+ const f=fixture(t);f.restart();f.turn(1);const b=f.source.nextPendingTurn(),d=f.ledger(),k={policy:d.policy,scope:d.scope};const recovery=createMainSessionRecovery({dataDir:f.root});const a='a'.repeat(64),z='b'.repeat(64)
+ recovery.claim(k,[b]);recovery.finish(k,[b],['queued'],[[a,z]])
+ recovery.confirmClosedQueued(k,[a]);assert.equal(f.ledger().turns[0].state,'queued')
+ recovery.confirmClosedQueued(k,[a,z]);assert.equal(f.ledger().turns[0].state,'admitted');assert.equal(f.ledger().turns[0].proofs,undefined);assert.equal(f.ledger().floor,0)
+ assert.equal(recovery.blocked(f.ledger(),b),true);recovery.advance(k,6);assert.equal(f.ledger().uncertain,0);assert.equal(f.ledger().closedAdmitted,1)
+})
+
+
+test('recovery maintenance confirms open queued records using original scoped receipt reader',async t=>{
+ const f=fixture(t);f.restart();f.turn(1);const b=f.source.nextPendingTurn(),d=f.ledger(),k={policy:d.policy,scope:d.scope};const recovery=createMainSessionRecovery({dataDir:f.root}),proof='a'.repeat(64)
+ recovery.claim(k,[b]);recovery.finish(k,[b],['queued'],[[proof]])
+ let calls=0;f.setConfirm(({accountTag,fingerprints})=>{calls++;assert.equal(accountTag,tag);assert.deepEqual(fingerprints,[proof]);return [proof]})
+ await f.source.recoverPending();assert.equal(calls,1);assert.equal(f.ledger().closedAdmitted,1);assert.equal(f.ledger().uncertain,0);assert.equal(f.source.nextPendingTurn(),null)
 })

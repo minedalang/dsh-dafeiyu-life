@@ -81,3 +81,18 @@ test('unsettled memory metering is read-only, revision-scoped and not an attempt
  f.measure=()=>{throw Error('meter unavailable')};await f.c.check();assert.equal(f.c.status().phase,'memory-unsettled');assert.equal(f.c.status().tokens,null);assert.equal(f.c.status().lastAttemptAt,null);await f.c.check();assert.deepEqual(f.counts,[3,0]);
  f.p.allowed=false;await f.c.check();assert.equal(f.c.status().phase,'paused');assert.deepEqual(f.counts,[3,0]);
 })
+
+
+test('replacement of Session object under same Agent and seq invalidates protected metering',async()=>{
+ const f=fixture();f.p.memorySettlementRequired=true;f.tokens=239886;await f.c.check();assert.equal(f.c.status().tokens,239886)
+ f.a.session={seq:f.a.session.seq};assert.equal(f.c.status().tokens,null);f.tokens=310000;await f.c.check();assert.equal(f.c.status().tokens,310000)
+ f.a.session.seq++;let release;f.measure=()=>new Promise(r=>{release=r});const pending=f.c.check();f.a.session={seq:f.a.session.seq};release({totalTokens:410000});await pending;assert.equal(f.c.status().tokens,null);assert.deepEqual(f.counts,[3,0]);assert.equal(f.c.status().lastAttemptAt,null)
+})
+test('replacement of Session object during ordinary measurement cannot compact the new object',async()=>{
+ const f=fixture();let release;f.measure=()=>new Promise(r=>{release=r});const pending=f.c.check();f.a.session={seq:f.a.session.seq};release({totalTokens:410000});await pending;assert.equal(f.c.status().tokens,null);assert.deepEqual(f.counts,[1,0])
+})
+
+
+test('meter-only rejection after Session replacement is not attributed to the new Session',async()=>{
+ const f=fixture();f.services.compaction=null;let reject;f.measure=()=>new Promise((_,r)=>{reject=r});const pending=f.c.check();f.a.session={seq:f.a.session.seq};reject(Error('old meter failed'));await pending;assert.equal(f.c.status().phase,'waiting');assert.equal(f.c.status().tokens,null);assert.deepEqual(f.counts,[1,0]);assert.equal(f.c.status().lastAttemptAt,null)
+})
