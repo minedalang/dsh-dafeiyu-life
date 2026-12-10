@@ -5,6 +5,8 @@
 ## 一、系统全景
 
 ```mermaid
+%% dev.17 本次阶段交付：短暂停顿真实当前/上一轮文本精确回读，仅独立私密意愿输入；好友视频分享原核验草稿进入专属意愿；原权限/仲裁不变，fence 未决保留，不是压缩证明。releaseReady:false。
+%% dev.17 续批：宿主按需恢复独立默认开；仅原联系已选或到期静默汇报，原注册 Agent 回读、账号绑定授权复核；不改压缩保护。
 %% dev.16 阶段交付：原同批精确活体回执在后续 writer 失败出口亦复核；无正面回执仍未决，不提供压缩许可。
 %% dev.17 阶段交付：历史替换按 surface 位置核验；原精确指纹回读开放/闭合 queued；原计量绑定确切 Session 对象。未开放后台恢复与主动压缩，releaseReady:false。
 %% dev.17：同账号活体 clear 精确回读新闭合 queued 全部指纹，原未决计数精确结算；旧聚合未知不升级，非压缩证明。短暂停顿一次性预约标记原真实合格意愿及事务，顶部五态只读投影；额度不变。releaseReady:false。
@@ -472,9 +474,17 @@ flowchart TB
   universalEpisode -.->|只提供历史/关联，不授予权限| planner
   menuGuard --> resumeEpisode -.-> lifeEpisode
   menuGuard --> rest
-  ownerBridge["主 Session Bridge｜实际在线准入；选中后原 followup"]
+  ownerBridge["主 Session Bridge｜在线或原登记可按需恢复；选中后原 followup"]
   ownerQueue["宿主接收排队或未知｜非实际聊天送达，不计已完成平台回执"]
   menuGuard --> ownerBridge --> ownerQueue
+  hostResume17["宿主 resolveAgent：仅原选中联系／到期静默汇报，原账号绑定复核"]
+  ownerBridge -.->|必要时按需恢复；不是发送回执| hostResume17
+  hostResume17 -.->|核验原注册 Agent| ownerBridge
+%% @code hostResume17 | lib/main-session-bridge.mjs | const recoverBound=async
+  pauseContext17["短停真实当前与前轮｜同一 surface 指纹核验｜独立意愿"]
+  ownerBridge -.->|私密上下文，不入公开菜单| pauseContext17
+%% @code pauseContext17 | lib/main-session-bridge.mjs | const conversationEvidence=async
+%% @code pauseContext17 | lib/life-willingness.mjs | const isMainPauseOpportunity=
   mainSessionSource285["绑定宿主 Session 事件 → 待整理完成轮次引用及按需文本投影；非记忆结算"]
   ownerBridge -.->|共用维护生命周期；独立自动记忆准入| mainSessionSource285
 %% @code mainSessionSource285 | lib/main-session-source.mjs | export function createMainSessionSource
@@ -905,7 +915,7 @@ semanticAdmission170 -.-> modelHealthUi
 %% @code semanticAdmission170 | index.js | const semanticIssue=
 
 %% 2.8.4: 绑定主 Session 的空闲维护独立于 Life 自主选择与记忆写入。
-mainCompact284["绑定主 Session｜新闭合 queued 可精确核验；完整结算未确认仍仅只读计量"]
+mainCompact284["绑定主 Session｜新闭合 queued 精确核验；fence 未决保留；未完整结算仅只读计量"]
 nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史证据"]
 mainCompact284 --> nativeCompact284
 %% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor
@@ -933,6 +943,8 @@ mainCompact284 --> nativeCompact284
 ## 二、八类候选细目
 
 ```mermaid
+%% dev.17 本次阶段交付：短暂停顿真实当前/上一轮文本精确回读，仅独立私密意愿输入；好友视频分享原核验草稿进入专属意愿；原权限/仲裁不变，fence 未决保留，不是压缩证明。releaseReady:false。
+%% dev.17 续批：宿主按需恢复独立默认开；仅原联系已选或到期静默汇报，原注册 Agent 回读、账号绑定授权复核；不改压缩保护。
 %% dev.16 阶段交付：原同批精确活体回执在后续 writer 失败出口亦复核；无正面回执仍未决，不提供压缩许可。
 %% dev.17 阶段交付：历史替换按 surface 位置核验；原精确指纹回读开放/闭合 queued；原计量绑定确切 Session 对象。未开放后台恢复与主动压缩，releaseReady:false。
 %% dev.17：同账号活体 clear 精确回读新闭合 queued 全部指纹，原未决计数精确结算；旧聚合未知不升级，非压缩证明。短暂停顿一次性预约标记原真实合格意愿及事务，顶部五态只读投影；额度不变。releaseReady:false。
@@ -1184,7 +1196,7 @@ flowchart LR
     sourceVideo["video-explore 可用 + 首页来源开关 + 启动冷却"]
     sourceVideoFeedback["已核验视频子进程结束回执｜只读，与下次启动冷却独立"]
     sourceReflect["LifeReflection.status().canAutoReflect"]
-    sourceOwner["独立联系许可（不依赖经历桥）+ 原联系额度 + 明确绑定在线 + 可选沉默续聊"]
+    sourceOwner["独立联系许可（不依赖经历桥）+ 原联系额度 + 明确绑定在线或宿主可恢复（只读预检） + 可选沉默续聊（真实对话仅专属意愿）"]
   end
   todoFollowupCandidate24["原待办完成回访候选：意愿前同对象证据；混合候选不传私下语境"]
   sourceTodo -.->|原独立回访队列| todoFollowupCandidate24
@@ -1442,7 +1454,7 @@ mainSessionWorkScope135 -->|强制工作委托| intentions
 %% dev.160: 主 Session 真实新局部补看复用逐次观看账本及本次图库引用；深层视图按真实时间范围归组。再次观看由 Life 自主选新范围或重看，不改变采样预算。存储预检与取消复用既有离线事务。
 
 %% 2.8.4: 绑定主 Session 的空闲维护独立于 Life 自主选择与记忆写入。
-mainCompact284["绑定主 Session｜新闭合 queued 可精确核验；完整结算未确认仍仅只读计量"]
+mainCompact284["绑定主 Session｜新闭合 queued 精确核验；fence 未决保留；未完整结算仅只读计量"]
 nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史证据"]
 mainCompact284 --> nativeCompact284
 %% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor
@@ -1472,6 +1484,8 @@ mainCompact284 --> nativeCompact284
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% dev.17 本次阶段交付：短暂停顿真实当前/上一轮文本精确回读，仅独立私密意愿输入；好友视频分享原核验草稿进入专属意愿；原权限/仲裁不变，fence 未决保留，不是压缩证明。releaseReady:false。
+%% dev.17 续批：宿主按需恢复独立默认开；仅原联系已选或到期静默汇报，原注册 Agent 回读、账号绑定授权复核；不改压缩保护。
 %% dev.16 阶段交付：原同批精确活体回执在后续 writer 失败出口亦复核；无正面回执仍未决，不提供压缩许可。
 %% dev.17 阶段交付：历史替换按 surface 位置核验；原精确指纹回读开放/闭合 queued；原计量绑定确切 Session 对象。未开放后台恢复与主动压缩，releaseReady:false。
 %% dev.17：同账号活体 clear 精确回读新闭合 queued 全部指纹，原未决计数精确结算；旧聚合未知不升级，非压缩证明。短暂停顿一次性预约标记原真实合格意愿及事务，顶部五态只读投影；额度不变。releaseReady:false。
@@ -1871,7 +1885,7 @@ flowchart TB
   registeredReadGuard49 -.->|仅有效原读取交回专业回执核验| planner
   %% @code registeredReadGuard49 | lib/autonomous-planner.mjs | const runEpisodeRead=async
   planner --> source
-  ownerFollowup["独立授权的 Life talk_to_owner → 原主 Session followup；成功只等于入队，不代表送达"]
+  ownerFollowup["独立授权的 Life talk_to_owner → 必要时宿主恢复并重验 → 原 followup；入队不代表送达"]
   planner -.->|独立同意才可选择，允许休息| ownerFollowup
   ownerDmSilence["主人私信自然气泡｜真实入站 + 单轮完整草稿/分段 + 逐气泡回执；不受普通自动私信每日额度限制"]
   ownerContactQuota["主人联系唯一额度池｜主 Session 与主人 B站私信共用本地尝试账本"]
@@ -2080,7 +2094,7 @@ portableHistory170["停机暂存｜已知账号历史视频回执投影，不重
 %% @code portableHistory170 | lib/portable-history.mjs | export function activatePortableVideoHistory
 
 %% 2.8.4: 绑定主 Session 的空闲维护独立于 Life 自主选择与记忆写入。
-mainCompact284["绑定主 Session｜新闭合 queued 可精确核验；完整结算未确认仍仅只读计量"]
+mainCompact284["绑定主 Session｜新闭合 queued 精确核验；fence 未决保留；未完整结算仅只读计量"]
 nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史证据"]
 mainCompact284 --> nativeCompact284
 %% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor
@@ -2122,6 +2136,8 @@ mainCompact284 --> nativeCompact284
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% dev.17 本次阶段交付：短暂停顿真实当前/上一轮文本精确回读，仅独立私密意愿输入；好友视频分享原核验草稿进入专属意愿；原权限/仲裁不变，fence 未决保留，不是压缩证明。releaseReady:false。
+%% dev.17 续批：宿主按需恢复独立默认开；仅原联系已选或到期静默汇报，原注册 Agent 回读、账号绑定授权复核；不改压缩保护。
 %% dev.16 阶段交付：原同批精确活体回执在后续 writer 失败出口亦复核；无正面回执仍未决，不提供压缩许可。
 %% dev.17 阶段交付：历史替换按 surface 位置核验；原精确指纹回读开放/闭合 queued；原计量绑定确切 Session 对象。未开放后台恢复与主动压缩，releaseReady:false。
 %% dev.17：同账号活体 clear 精确回读新闭合 queued 全部指纹，原未决计数精确结算；旧聚合未知不升级，非压缩证明。短暂停顿一次性预约标记原真实合格意愿及事务，顶部五态只读投影；额度不变。releaseReady:false。
@@ -2557,7 +2573,7 @@ contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| menu
 
   foundationMount24["主 Session 协作挂载候选：可信策略代际"]
   foundationPolicy24["宿主统一模式策略：持久确认、退出重启代际"]
-  foundationBridge24["经历桥：离线保留/重新在线静默补投/主动联系及私信门禁"]
+  foundationBridge24["经历桥：离线保留/到期宿主按需恢复/静默补投/原联系门禁"]
   foundationPolicy24 --> foundationMount24
   foundationAuto24["通知哨兵与社交快唤醒：完整生活代际，已有事务正常结算"]
   foundationPolicy24 --> foundationAuto24
@@ -2673,7 +2689,7 @@ ordinaryProgressiveOutcome135 --> episode
 %% dev.160: 主 Session 真实新局部补看复用逐次观看账本及本次图库引用；深层视图按真实时间范围归组。再次观看由 Life 自主选新范围或重看，不改变采样预算。存储预检与取消复用既有离线事务。
 
 %% 2.8.4: 绑定主 Session 的空闲维护独立于 Life 自主选择与记忆写入。
-mainCompact284["绑定主 Session｜新闭合 queued 可精确核验；完整结算未确认仍仅只读计量"]
+mainCompact284["绑定主 Session｜新闭合 queued 精确核验；fence 未决保留；未完整结算仅只读计量"]
 nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史证据"]
 mainCompact284 --> nativeCompact284
 %% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor

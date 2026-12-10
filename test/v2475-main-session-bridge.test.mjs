@@ -330,3 +330,55 @@ test('management shows independent permission without implying actual Life decis
  h.renderMainSessionDirectory(d);assert.match(h.$('main-session-target-status').textContent,/经历同步桥已关闭.*允许考虑自主联系.*Life 自主决定/);assert.doesNotMatch(h.$('main-session-target-status').textContent,/门禁限制/)
  h.renderMainSessionDirectory({...d,mainOwnerContactEnabled:false});assert.match(h.$('main-session-target-status').textContent,/自主联系已关闭/)
 })
+
+function backgroundResumeHarness({resume,configPatch={},registryPatch={}}={}){
+  const dir=temp(),calls=[],rows=[],scope='1234567890abcdef';let generation=1,account=scope
+  const cfg={...baseConfig(),masterEnabled:true,lifeAgentMode:'active',ownerSpontaneousChatEnabled:true,ownerContactPreset:'natural',...configPatch}
+  const registry={list:()=>[{id:'workspace',sessionIds:['abc']}],archivedSessionIds:[],...registryPatch}
+  const agent={id:'abc',status:'idle',followup:async()=>calls.push('followup'),inject:async()=>calls.push('inject')}
+  const controller={resolveAgent:async id=>{calls.push('resolve:'+id);if(resume)return resume({cfg,agent,rows,registry,changeAccount:()=>{account='fedcba0987654321';generation++},changeGeneration:()=>generation++});rows.push(agent);return {agent}}}
+  const bridge=createMainSessionBridge({dataDir:dir,agents:{list:()=>rows,get:id=>rows.find(a=>a.id===id)},getConfig:()=>cfg,getWatched:()=>watched,getComments:()=>comments,getAccountTag:()=>account,getRecoveryGeneration:()=>generation,getWorkspaceRegistry:()=>registry,getSessionController:()=>controller,now:()=>new Date('2026-10-27T12:00:00').getTime(),logger:{info(){},warn(){}}})
+  return {dir,bridge,cfg,controller,registry,calls,rows,agent,sourceKey:scope+':idle:2026-10-27',close:()=>rmSync(dir,{recursive:true,force:true})}
+}
+test('cold bound main can enter read-only candidate menu; selected Life contact resumes exact host Agent before original claim',async()=>{
+  const h=backgroundResumeHarness();try{
+    assert.equal(h.bridge.sessionDirectory().backgroundResumeEnabled,true)
+    assert.equal(h.bridge.sessionDirectory().backgroundResumeSupported,true)
+    assert.equal(h.bridge.sessionDirectory().targetState,'not-loaded')
+    assert.equal(h.bridge.ownerChatReadiness({sourceKey:h.sourceKey}).eligible,true)
+    assert.equal(h.bridge.shortPauseReadiness().eligible,false)
+    assert.deepEqual(h.calls,[])
+    assert.equal(h.bridge.reserveOwnerContact({sourceKey:h.sourceKey,channel:'main'}).ok,false)
+    const receipt=await h.bridge.initiateOwnerChat({sourceKey:h.sourceKey,eventKind:'self-initiated'})
+    assert.equal(receipt.queued,true);assert.equal(receipt.delivered,false)
+    assert.deepEqual(h.calls,['resolve:abc','followup'])
+    assert.equal((await h.bridge.initiateOwnerChat({sourceKey:h.sourceKey,eventKind:'self-initiated'})).ok,false)
+    assert.deepEqual(h.calls,['resolve:abc','followup'])
+  }finally{h.close()}
+})
+test('cold activation needs independent opt-in, supported host, known nonarchived binding and original contact permission',async()=>{
+  for(const options of [{configPatch:{mainSessionBackgroundResumeEnabled:false}},{configPatch:{masterEnabled:false}},{configPatch:{ownerSpontaneousChatEnabled:false}},{registryPatch:{archivedSessionIds:['abc']}},{registryPatch:{archivedSessionIds:undefined}},{registryPatch:{list:()=>[]}}]){
+    const h=backgroundResumeHarness(options);try{assert.equal(h.bridge.ownerChatReadiness({sourceKey:h.sourceKey}).eligible,false);assert.equal((await h.bridge.initiateOwnerChat({sourceKey:h.sourceKey,eventKind:'self-initiated'})).ok,false);assert.deepEqual(h.calls,[])}finally{h.close()}
+  }
+  const h=backgroundResumeHarness();try{delete h.controller.resolveAgent;assert.equal(h.bridge.sessionDirectory().backgroundResumeSupported,false);assert.equal(h.bridge.ownerChatReadiness({sourceKey:h.sourceKey}).eligible,false);assert.deepEqual(h.calls,[])}finally{h.close()}
+})
+test('host resume failures and changed scope never send or claim a contact',async()=>{
+  for(const change of [x=>x.cfg.mainSessionBackgroundResumeEnabled=false,x=>x.cfg.ownerSpontaneousChatEnabled=false,x=>x.cfg.mainSessionId='other',x=>x.changeAccount(),x=>x.changeGeneration(),x=>x.registry.archivedSessionIds.push('abc'),x=>delete x.registry.archivedSessionIds]){
+    const h=backgroundResumeHarness({resume:x=>{change(x);x.rows.push(x.agent);return {agent:x.agent}}});try{const r=await h.bridge.initiateOwnerChat({sourceKey:h.sourceKey,eventKind:'self-initiated'});assert.equal(r.ok,false);assert.deepEqual(h.calls,['resolve:abc']);assert.equal(h.bridge.status().ownerChat.attempts.length,0)}finally{h.close()}
+  }
+  for(const resume of [()=>({error:{code:'session/writer-held'}}),()=>({agent:{id:'other'}}),()=>{throw Error('host-failure')},x=>({agent:x.agent})]){
+    const h=backgroundResumeHarness({resume});try{assert.equal((await h.bridge.initiateOwnerChat({sourceKey:h.sourceKey,eventKind:'self-initiated'})).ok,false);assert.deepEqual(h.calls,['resolve:abc']);assert.equal(h.bridge.status().ownerChat.attempts.length,0)}finally{h.close()}
+  }
+})
+test('only due authorized silent sync may resume; empty queues and failed resumes do not wake model or repeat each poll',async()=>{
+  const h=backgroundResumeHarness();try{h.bridge.collect();assert.equal((await h.bridge.deliver({silent:true})).sent,0);assert.deepEqual(h.calls,[]);h.bridge.collect({backfillDays:7});assert.equal((await h.bridge.deliver({silent:true})).sent,2);assert.deepEqual(h.calls,['resolve:abc','inject']);assert.equal(h.bridge.status().pending,0)}finally{h.close()}
+  const f=backgroundResumeHarness({resume:()=>({error:{code:'session/writer-held'}})});try{f.bridge.collect({backfillDays:7});assert.equal((await f.bridge.deliver({silent:true})).skipped,'resume-unconfirmed');assert.equal((await f.bridge.deliver({silent:true})).skipped,'offline');assert.equal(f.bridge.status().pending,2);assert.deepEqual(f.calls,['resolve:abc'])}finally{f.close()}
+})
+
+test('an originally selected source that disappears while the host resumes never reaches followup',async()=>{
+  let current=true
+  const h=backgroundResumeHarness({resume:x=>{current=false;x.rows.push(x.agent);return {agent:x.agent}}});try{
+    const result=await h.bridge.initiateOwnerChat({sourceKey:h.sourceKey,eventKind:'self-initiated',isCurrent:()=>current})
+    assert.equal(result.ok,false);assert.deepEqual(h.calls,['resolve:abc']);assert.equal(h.bridge.status().ownerChat.attempts.length,0)
+  }finally{h.close()}
+})

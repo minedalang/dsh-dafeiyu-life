@@ -49,7 +49,7 @@ test('attempt persisted before model and survives shutdown/crash, with unknown r
 })
 test('explicit write fence survives restart even with no surviving memory row; real-time same-source explicit writes stay permitted',async t=>{
  const f=fixture(t);f.restart();f.pause();f.begin(1);f.user(1);assert.equal(f.source.guardExplicitExperience({sessionId:'main',messageId:'u1'}),true);assert.equal(f.source.guardExplicitExperience({sessionId:'main',messageId:'u1'}),true);assert.equal(f.ledger().fences.length,1);f.end(1);f.turn(2)
- f.restart();f.resume();assert.equal((await f.tick(async prompt=>{assert.doesNotMatch(prompt,/星星 1/);assert.match(prompt,/星星 2/);return '{"experiences":[]}' })).empty,true);assert.equal(f.ledger().fences.length,0)
+ f.restart();f.resume();assert.equal((await f.tick(async prompt=>{assert.doesNotMatch(prompt,/星星 1/);assert.match(prompt,/星星 2/);return '{"experiences":[]}' })).empty,true);assert.equal(f.ledger().fences.length,0);assert.equal(f.ledger().uncertain,1)
 })
 test('gap or cursor mismatch stays unknown; no model call until real contiguous page returns',async t=>{
  const f=fixture(t);f.restart();f.pause();f.turn(1);f.resume();f.setReader(async req=>({...await f.defaultPage(req,new AbortController().signal),cursor:req.throughSeq-1}));assert.equal((await f.tick(()=>assert.fail('unknown history'))).skipped,'no-new-turn');assert.equal(f.source.status().historyRecovery,'history-gap');assert.equal(f.ledger().floor,0)
