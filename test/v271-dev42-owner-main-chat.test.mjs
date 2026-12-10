@@ -359,3 +359,13 @@ test('approved independent opt-ins: experience sync cannot grant contact, and di
    assert.equal(b.ownerChatReadiness({sourceKey:key}).eligible,true);assert.equal(h.calls.length,0)
  }finally{h.cleanup()}
 })
+
+
+test('explicit owner-contact diagnostic offers only the original main owner-idle and skip, preserving unrelated wakes and quota',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'owner-chat-diagnostic-'));let calls=0,executed=0,settled=0,current=true,eligible=true,choice='skip',charged=0
+ const planner=createAutonomousPlanner({dataDir:dir,now:()=>at,getConfig:()=>({...config(),autonomousPlannerEnabled:true,autonomousPlannerDailyLimit:3,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}),getLifeAccountTag:()=>scope,getLifeEvents:()=>[{id,kind:'experience-ready',at}],getLifeEventStatus:()=>({}),getTodos:()=>[],settleLifeEvents:()=>{settled++},getOwnerChatReadiness:()=>({eligible,mainAvailable:eligible,idleEligible:eligible,silenceEligible:true}),runOwnerChat:async input=>{assert.equal(input.id,'owner-idle');assert.equal(input.ownerContactTestCurrent(),true);executed++;return {ok:true,queued:true,delivered:false}},invokeModel:async prompt=>{calls++;if(choice==='revoked'){current=false;return JSON.stringify({action:'talk_to_owner',id:'owner-idle'})}return JSON.stringify(choice==='skip'?{action:'skip'}:{action:'talk_to_owner',id:'owner-idle'})},beginDecisionTrace:()=>({step:(stage,f)=>{if(stage==='quota-reserved')charged+=f.charged||0;if(stage==='model-input')assert.deepEqual(f.menuActions.sort(),['skip','talk_to_owner'])},finish(){}}),reflectionStatus:()=>({pending:0,canAutoReflect:false}),executeRead:async()=>assert.fail('no read action'),updateTodo:()=>assert.fail('no todo mutation'),reflect:async()=>assert.fail('no reflection')})
+ const options={force:true,manualOwnerContact:{isCurrent:()=>current}}
+ try{eligible=false;assert.equal((await planner.tick(options)).skipped,'owner-contact-unavailable');assert.equal(calls,0);eligible=true;
+ assert.equal((await planner.tick(options)).result,'voluntary-rest');assert.equal(executed,0);choice='act';assert.equal((await planner.tick(options)).result,'owner-chat-queued');assert.equal(executed,1);choice='revoked';assert.equal((await planner.tick(options)).result,'decision-scope-changed');assert.equal(executed,1);current=true;assert.equal((await planner.tick(options)).skipped,'quota');assert.equal(calls,3);assert.equal(charged,3);assert.equal(settled,0)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})

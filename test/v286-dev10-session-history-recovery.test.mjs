@@ -252,3 +252,35 @@ test('recovery maintenance confirms open queued records using original scoped re
  let calls=0;f.setConfirm(({accountTag,fingerprints})=>{calls++;assert.equal(accountTag,tag);assert.deepEqual(fingerprints,[proof]);return [proof]})
  await f.source.recoverPending();assert.equal(calls,1);assert.equal(f.ledger().closedAdmitted,1);assert.equal(f.ledger().uncertain,0);assert.equal(f.source.nextPendingTurn(),null)
 })
+
+
+test('completed live turn without usable sources remains unknown just like recovered history',async t=>{
+ const f=fixture(t);f.restart();f.begin(1);f.send('turn/end',{turn:1,reason:{kind:'completed'}})
+ assert.equal(f.source.latestCompletedTurn(),null)
+ f.source.refresh();assert.equal(f.ledger().floor,0)
+ const derive=f.session.deriveMessages;let reads=0;f.session.deriveMessages=async()=>{reads++;throw Error('host projection unavailable')}
+ assert.equal((await f.tick(()=>assert.fail('no evidence for model'))).skipped,'no-conversation');assert.equal(reads,0);f.session.deriveMessages=derive
+ assert.equal(f.ledger().floor,2);assert.equal(f.ledger().uncertain,1);assert.equal(f.ledger().closedAdmitted,0);assert.equal(f.ledger().closedNoMemory,0)
+ f.restart();assert.equal(f.source.status().recoveryUncertain,1);assert.equal((await f.tick(()=>assert.fail('never replay unknown'))).skipped,'no-new-turn')
+ f.turn(2);assert.equal((await f.tick()).empty,true);assert.equal(f.ledger().uncertain,1);assert.equal(f.ledger().closedNoMemory,1)
+ const g=fixture(t);g.restart();g.pause();g.begin(1);g.send('turn/end',{turn:1,reason:{kind:'completed'}});g.resume()
+ assert.equal((await g.tick(()=>assert.fail('no recovered evidence'))).skipped,'no-new-turn');assert.equal(g.ledger().uncertain,1)
+})
+
+
+test('exact queued receipts accumulate across separate maintenance ticks and restarts without replay',async t=>{
+ const f=fixture(t);f.restart();f.turn(1);const batch=f.source.nextPendingTurn(),d=f.ledger(),key={policy:d.policy,scope:d.scope};const recovery=createMainSessionRecovery({dataDir:f.root}),a='a'.repeat(64),b='b'.repeat(64),foreign='c'.repeat(64)
+ recovery.claim(key,[batch]);recovery.finish(key,[batch],['queued'],[[a,b]])
+ recovery.confirmClosedQueued(key,[a,foreign]);assert.deepEqual(f.ledger().turns[0].proofs,[b]);assert.equal(f.ledger().turns[0].state,'queued')
+ recovery.advance(key,6);assert.equal(f.ledger().uncertain,1);assert.deepEqual(f.ledger().closedQueued[0].proofs,[b]);f.restart()
+ f.setConfirm(({accountTag,fingerprints})=>{assert.equal(accountTag,tag);assert.deepEqual(fingerprints,[b]);return [b]})
+ assert.equal((await f.tick(()=>assert.fail('must not replay a settled source'))).skipped,'no-new-turn');assert.equal(f.ledger().uncertain,0);assert.equal(f.ledger().closedAdmitted,1);assert.deepEqual(f.ledger().closedQueued,[]);assert.equal(f.ledger().floor,6)
+ f.restart();await f.tick(()=>assert.fail('must not replay after restart'));assert.equal(f.ledger().closedAdmitted,1)
+})
+
+test('closed queued receipts keep partial confirmation without settling unknowns or advancing the floor',t=>{
+ const f=fixture(t);f.restart();f.turn(1);const batch=f.source.nextPendingTurn(),d=f.ledger(),key={policy:d.policy,scope:d.scope};const recovery=createMainSessionRecovery({dataDir:f.root}),a='a'.repeat(64),b='b'.repeat(64)
+ recovery.claim(key,[batch]);recovery.finish(key,[batch],['queued'],[[a,b]]);recovery.advance(key,6)
+ recovery.confirmClosedQueued(key,[a]);assert.deepEqual(f.ledger().closedQueued[0].proofs,[b]);assert.equal(f.ledger().uncertain,1);assert.equal(f.ledger().floor,6)
+ recovery.confirmClosedQueued(key,[a]);assert.equal(f.ledger().uncertain,1);recovery.confirmClosedQueued(key,[b]);assert.equal(f.ledger().uncertain,0);assert.equal(f.ledger().closedAdmitted,1)
+})

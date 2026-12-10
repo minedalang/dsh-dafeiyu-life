@@ -1,3 +1,4 @@
+%% dev.17 实机反馈内部续批：短暂停顿：真实多气泡续步 ID 关联原主人轮，最后气泡完成后起算原停顿；当前和近期同 surface 已核验交换共用原4200字符预算，不增加固定时间/预算。显式本机主动联系验收仅复用 Life 原 owner-idle/skip 候选、原额度/绑定/权限及真实排队事务，不结算其他机会；自动记忆写入独立于可选生活汇报桥。公告镜像成功而官方待核验分别展示；不改变网络或公告权威。好友分享原离线回归继续，真实宿主和自然分享待验。releaseReady:false。
 %% dev.17 本次阶段交付：短暂停顿真实当前/上一轮文本精确回读，仅独立私密意愿输入；好友视频分享原核验草稿进入专属意愿；原权限/仲裁不变，fence 未决保留，不是压缩证明。releaseReady:false。
 %% dev.17 续批：宿主按需恢复独立默认开；仅原联系已选或到期静默汇报，原注册 Agent 回读、账号绑定授权复核；不改压缩保护。
 %% dev.16 阶段交付：原同批精确活体回执在后续 writer 失败出口亦复核；无正面回执仍未决，不提供压缩许可。
@@ -474,9 +475,10 @@ flowchart TB
   ownerBridge -.->|必要时按需恢复；不是发送回执| hostResume17
   hostResume17 -.->|核验原注册 Agent| ownerBridge
 %% @code hostResume17 | lib/main-session-bridge.mjs | const recoverBound=async
-  pauseContext17["短停真实当前与前轮｜同一 surface 指纹核验｜独立意愿"]
+  pauseContext17["短停同次气泡与近期交换｜同一 surface 指纹核验｜原预算独立意愿"]
   ownerBridge -.->|私密上下文，不入公开菜单| pauseContext17
 %% @code pauseContext17 | lib/main-session-bridge.mjs | const conversationEvidence=async
+%% @code pauseContext17 | lib/message-burst.mjs | sessionBurstContinuationOrigin
 %% @code pauseContext17 | lib/life-willingness.mjs | const isMainPauseOpportunity=
   mainSessionSource285["绑定宿主 Session 事件 → 待整理完成轮次引用及按需文本投影；非记忆结算"]
   ownerBridge -.->|共用维护生命周期；独立自动记忆准入| mainSessionSource285
@@ -908,7 +910,7 @@ semanticAdmission170 -.-> modelHealthUi
 %% @code semanticAdmission170 | index.js | const semanticIssue=
 
 %% 2.8.4: 绑定主 Session 的空闲维护独立于 Life 自主选择与记忆写入。
-mainCompact284["绑定主 Session｜新闭合 queued 精确核验；fence 未决保留；未完整结算仅只读计量"]
+mainCompact284["绑定主 Session｜open/closed queued 逐项精确确认；fence／空来源未决保留；未完整结算仅只读计量"]
 nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史证据"]
 mainCompact284 --> nativeCompact284
 %% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor

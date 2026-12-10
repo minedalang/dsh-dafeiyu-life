@@ -1,5 +1,11 @@
 # 2.8.6-dev.10（继承 dev.7 合并基线）
 
+> **dev.17 阶段累计交付：** 原 Recovery `confirmClosedQueued` 将 open/closed queued 的 `proofs` 作为未确认精确指纹集合，逐次原子扣除已由同账号 Gateway 实际核验的写入回执；全部原提议均正向确认才 admitted，历史确认不代表记忆永不衰减，不恢复遗忘，不新增存储或授权。原 scope/floor/未知保护保留。经历同步桥自动注入只送批量数量及按需回忆提示，原本地 seen/delivered 键不随宿主压缩回退；默认节奏/额度和5分钟压缩冷却不变。异常注入重试/原子范围及完整工具附件结算仍开放，memory-unsettled 与 releaseReady:false 保留。
+
+> **dev.17 实机反馈内部续批：** 短暂停顿：真实多气泡续步 ID 关联原主人轮，最后气泡完成后起算原停顿；当前和近期同 surface 已核验交换共用原4200字符预算，不增加固定时间/预算。显式本机主动联系验收仅复用 Life 原 owner-idle/skip 候选、原额度/绑定/权限及真实排队事务，不结算其他机会；自动记忆写入独立于可选生活汇报桥。公告镜像成功而官方待核验分别展示；不改变网络或公告权威。好友分享原离线回归继续，真实宿主和自然分享待验。releaseReady:false。
+
+> **dev.17 内部续批：** 实时已完成却无来源引用的轮次沿原有界 pending 队列及 no-conversation/unknown 结算保留范围；无正文读取、模型、最新可读会话投影或新账本。与原历史 excluded/unknown 一致，未知不重放，后续正常轮次不受阻，仍非完整压缩证明。架构主体及执行接线不变，releaseReady:false。
+
 > **dev.17 本次阶段交付：** 短暂停顿原 host 真实完成轮 ID/digest 观察，决策前重读当前 surface 核验 owner/model 文本及上一轮，按现有上下文预算隔离进入原 Life 意愿层；实际输入标识 main-short-pause-conversation，缺失是技术阻断，账号/Session/seq/许可变更失效，不持久原文。好友视频推荐原核验草稿接入专属意愿提示，标识 verified-share-draft；不与公开混合菜单共享私密语境，仲裁与原发送门禁不变。恢复时防重放 fence 覆盖的旧轮保留 unknown，不假作结算；原生压缩仍未开放。宿主按需后台恢复及自动同步推荐文案累计交付。releaseReady:false。
 
 > **dev.17 当前续批：** 维护者批准后台恢复默认开。主 Session Bridge 在原 Life 联系已选或原静默汇报到期后才请求宿主 `resolveAgent`，登记未归档、账号/集成代际及绑定和许可复核，返回原注册 Agent 才复用原事务；只读目录/健康/短暂停顿/压缩计量不恢复，旧宿主手动打开，无磁盘访问。原保护和预算不变，实际宿主待验。短暂停顿原意愿路径及顶部/页面/计量实机通过，240431 Token 仍受配置性 memory-unsettled 保护，不代表逐项均未保存。完整压缩结算未完成。releaseReady:false。
