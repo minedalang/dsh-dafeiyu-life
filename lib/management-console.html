@@ -3013,8 +3013,9 @@ dialog[open]::backdrop{opacity:1}
 <div class="main-session-binding-help" style="border:1px solid var(--stroke);border-radius:10px;padding:12px;display:grid;gap:6px"><strong>也可以在 DSH 原生界面指定主 Session</strong><p>在 DSH 中正常新建或打开会话，点击侧栏该会话的「…」菜单，选择「设为大肥鱼主 Session」。绑定后本页每4秒自动更新。</p><p class="muted">若当前 DSH 版本没有该菜单，仍可在上方选择已有在线会话，再点击下方「保存主 Session 设置」。列表仅显示当前在线且未归档的会话。如果找不到目标 Session，请在 DSH 打开该会话，返回此处点击「刷新列表」。不要求专用工作区。</p></div>
 </div>
 <div class="main-session-controls autonomous-only">
+<label class="main-session-control" for="main-session-background-resume"><span class="main-session-control-copy"><strong>允许后台恢复主 Session</strong><small>默认开启。有已授权的联系或到期经历汇报时，可请求 DSH 恢复已绑定的会话；不会额外授权聊天。旧宿主不支持时仍需手动打开原会话。</small></span><input role="switch" class="ui-toggle" id="main-session-background-resume" type="checkbox" checked></label>
 <label class="main-session-control" for="main-session-enabled"><span class="main-session-control-copy"><strong>经历同步桥（可选）</strong><small>将鱼鱼已经确认的 B站视频、评论等经历定期同步到所选主 Session，便于继续聊天。关闭停止自动经历同步；自主联系和短暂停顿续聊由各自的授权设置控制。独立记忆与手动回忆不受影响；默认关闭，避免自动往会话添加内容。</small></span><input role="switch" class="ui-toggle" id="main-session-enabled" type="checkbox"></label>
-<label class="main-session-control" for="main-session-auto"><span class="main-session-control-copy"><strong>自动同步新经历</strong><small>有新经历时按设定节奏汇报</small></span><input role="switch" class="ui-toggle" id="main-session-auto" type="checkbox" checked></label>
+<label class="main-session-control" for="main-session-auto"><span class="main-session-control-copy"><strong>自动同步新经历（强烈推荐）</strong><small>建议保持开启，让鱼鱼的生活经历及时接续到主 Session；需开启经历同步桥，关闭不影响独立记忆。</small></span><input role="switch" class="ui-toggle" id="main-session-auto" type="checkbox" checked></label>
 <label class="main-session-control" for="owner-spontaneous-chat-enabled"><span class="main-session-control-copy"><strong>允许自主联系</strong><small>肥鱼可以自己决定是否找主人聊天</small></span><input role="switch" class="ui-toggle" id="owner-spontaneous-chat-enabled" type="checkbox" checked></label>
 </div></div>
 <div class="settings-section autonomous-only" id="owner-contact-plan-section"><h4>💬 主人交流机会 · 安静时间与节奏</h4>

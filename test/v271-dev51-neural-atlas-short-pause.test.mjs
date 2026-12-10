@@ -173,3 +173,27 @@ test('developer test can settle as voluntary silence, and cancellation/revocatio
  const h=shortPauseHarness(dir,{choice:'skip'});assert.equal(h.bridge.armShortPauseTest().ok,true);h.incoming('real');h.answered();h.tick(91000);await h.bridge.considerShortPause();assert.equal(h.bridge.shortPauseTestStatus().reason,'skipped');assert.equal(h.callsMade,0);
  assert.equal(h.bridge.armShortPauseTest().ok,true);assert.equal(h.bridge.cancelShortPauseTest().test.phase,'cancelled');assert.equal(h.bridge.armShortPauseTest().ok,true);h.cfg.mainSessionShortPauseEnabled=false;assert.equal(h.bridge.shortPauseTestStatus().phase,'cancelled');assert.equal(h.bridge.armShortPauseTest().ok,false);assert.equal(h.decisions,1);h.cfg.mainSessionShortPauseEnabled=true;assert.equal(h.bridge.armShortPauseTest().ok,true);h.bridge.stop();assert.equal(h.bridge.shortPauseTestStatus().phase,'cancelled')
 }))
+
+// Host-shaped events and current surface read, not the legacy timing fixture.
+function surfacePause(dir,{alter=false}={}){
+ let t=at(),rows=[],prompts=[],decisions=0,turn=0
+ const handlers=new Map(),session={id:'main',seq:0,deriveMessages:async()=>rows}
+ const agent={id:'main',session,status:'idle',followup:async()=>assert.fail('silent decision must not send'),ctx:{on:(event,fn)=>{handlers.set(event,fn);return ()=>handlers.delete(event)}}}
+ const cfg={masterEnabled:true,lifeAgentMode:'active',mainSessionBridgeEnabled:false,mainSessionId:'main',mainSessionShortPauseEnabled:true,mainSessionShortPauseSeconds:90}
+ const bridge=createMainSessionBridge({dataDir:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:()=>cfg,getAccountTag:()=>scope,getWatched:()=>[],getComments:()=>({rows:[]}),now:()=>t,
+  shouldShortPause:async({conversation,isCurrent})=>{assert.equal(isCurrent(),true);decisions++;prompts.push(conversation);return {action:'skip'}},logger:{warn(){}}})
+ bridge.shortPauseReadiness()
+ const send=(type,data,surfaceOp)=>{session.seq++;handlers.get('session/event')(session,{type,data,surfaceOp,seq:session.seq-1})}
+ const exchange=(owner,assistant)=>{turn++;const u={id:'u'+turn,role:'user',source:{kind:'user'},content:[{type:'text',text:owner}]},a={id:'a'+turn,role:'assistant',source:{kind:'model'},content:[{type:'reasoning',text:'PRIVATE_REASONING'},{type:'text',text:assistant}]};handlers.get('agent/inbox/inserted')({message:u});send('turn/start',{turn});send('user/message',u,'append');send('assistant/message',{turn,message:a},'append');send('turn/end',{turn,reason:{kind:'completed'}});rows.push(u,a);t+=1000}
+ exchange('先谈养花','我喜欢兰花');exchange('多和我说说话','刚刚说到兰花');rows.push({id:'tool',role:'tool',content:[{type:'text',text:'PRIVATE_TOOL'}]});if(alter)rows[2]={...rows[2],content:[{type:'text',text:'CHANGED'}]};t+=91000
+ return {bridge,prompts,session,exchange,get decisions(){return decisions}}
+}
+test('short pause reads current and previous verified owner exchange, not tool or reasoning bodies',async()=>withDir(async dir=>{
+ const h=surfacePause(dir);try{const r=await h.bridge.considerShortPause();assert.equal(r.reason,'life-chose-silence');assert.deepEqual(h.prompts,[{status:'verified-current-exchange',current:{owner:'多和我说说话',assistant:'刚刚说到兰花'},previous:{owner:'先谈养花',assistant:'我喜欢兰花'}}]);assert.doesNotMatch(readFileSync(join(dir,'main-session-memory.json'),'utf8'),/兰花|多和我说说话|PRIVATE_/)}finally{h.bridge.stop()}
+}))
+test('changed current surface is a technical context block rather than voluntary silence',async()=>withDir(async dir=>{
+ const h=surfacePause(dir,{alter:true});try{const r=await h.bridge.considerShortPause();assert.equal(r.reason,'conversation-context-unavailable');assert.equal(h.decisions,0)}finally{h.bridge.stop()}
+}))
+test('new owner turn during surface read invalidates the old decision',async()=>withDir(async dir=>{
+ const h=surfacePause(dir);const read=h.session.deriveMessages;h.session.deriveMessages=async()=>{const rows=await read();h.exchange('新消息','新的回复');return rows};try{assert.equal((await h.bridge.considerShortPause()).reason,'owner-turn-changed');assert.equal(h.decisions,0)}finally{h.bridge.stop()}
+}))
