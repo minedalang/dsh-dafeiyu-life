@@ -844,3 +844,27 @@ test('dev130 invalid present detail JSON cannot be mistaken for absent evidence'
  assert.equal(gateway.attachMemoryDetails({memoryId,accountTag:A,fragments,sourceProof:{internalToken:'test-only'}}).ok,false)
  assert.equal(readFileSync(file,'utf8'),'null')
 }))
+
+
+for(const kind of ['standalone','business'])test(`cold rollback keeps revoked real deep attachment absent (${kind})`,async()=>{
+ const {restorePortableMemoryRollback}=await import('../lib/cold-state-snapshot.mjs')
+ const dir=mkdtempSync(join(tmpdir(),'detail-cold-')),root=join(dir,'live'),file=join(dir,'backup.json');mkdirSync(root)
+ try{
+  writeFileSync(join(root,'character-identity.json'),JSON.stringify({version:1,id:'11111111-1111-4111-8111-111111111111',createdAt:1000}))
+  let at=NOW+5000
+  const gate=createLifeMemoryGateway({dataDir:root,now:()=>at,getAccountTag:()=>A,getConfig:()=>({mainSessionMemoryHalfLifeDays:15}),admitMemoryDetails:()=>true,logger:{warn(){}}})
+  let memoryId,backup
+  try{
+   gate.recordEvents([event]);memoryId=gate.videoEvidenceTrace({accountTag:A,bvid:BV})[0].memoryId
+   assert.equal(gate.attachMemoryDetails({memoryId,accountTag:A,fragments,sourceProof:{internalToken:'test-only'}}).ok,true)
+   backup=kind==='standalone'?createLifeMemoryBackup(root):createBackup({root,config:{}})
+   const detailKey=`life-memory/details/v1/${A}/${memoryId}.json`;assert.ok(backup.files[detailKey]);writeFileSync(file,JSON.stringify(backup))
+   at=NOW+14*DAY;assert.equal(gate.expandMemoryDetail({memoryId,accountTag:A}).ok,false)
+  }finally{gate.close()}
+  const before=readFileSync(file),result=restorePortableMemoryRollback({root,...(kind==='standalone'?{memory:file}:{snapshot:file}),stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})})
+  assert.equal(result.ok,true);assert.equal(existsSync(join(root,'life-memory','details','v1',A,memoryId+'.json')),false)
+  assert.ok(JSON.parse(readFileSync(join(root,'detail-protection','revocations-v1.json'),'utf8')).ids.includes(memoryId))
+  assert.notEqual(JSON.parse(readFileSync(join(root,'life-memory','episodic.json'),'utf8')).episodes.find(x=>x.id===memoryId).stage,'clear')
+  assert.deepEqual(readFileSync(file),before)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})

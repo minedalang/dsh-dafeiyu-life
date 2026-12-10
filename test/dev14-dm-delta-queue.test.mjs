@@ -1,3 +1,4 @@
+import {historicalNotificationReadKind} from '../lib/historical-notification-endpoints.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
@@ -5,9 +6,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {EventEmitter} from 'node:events'
 import {runInNewContext} from 'node:vm'
-import {normalizeBrowserDmDelta} from '../lib/browser-dm-delta.mjs'
-import {browserReadKind,createBrowserReadAdmission} from '../lib/browser-read-admission.mjs'
-import {createManagedReceiver} from '../tools/dev13-managed-browser-receive.mjs'
+import {normalizeDmDelta} from '../lib/dm-delta.mjs'
 import {createBiliReadBudget} from '../lib/bili-read-budget.mjs'
 import {createDmDetailQueue} from '../lib/dm-detail-queue.mjs'
 import {collectDmInbox} from '../lib/dm-inbox.mjs'
@@ -18,41 +17,12 @@ const row=(id,extra={})=>({session_type:1,talker_id:Number(id),unread_count:1,la
 const body=(...rows)=>({code:0,data:{session_list:rows,has_more:0}})
 const flush=()=>new Promise(r=>setImmediate(r))
 test('incremental response yields only actual inbound same-account private session metadata',()=>{
- const actual=normalizeBrowserDmDelta(body(row(222),row(333,{session_type:2}),row(444,{last_msg:{sender_uid:444,receiver_id:999,timestamp:time/1000}}),row(555,{last_msg:{sender_uid:Number(own),receiver_id:555,timestamp:time/1000}}),row(666,{talker_id:Number.MAX_SAFE_INTEGER+1})),own)
+ const actual=normalizeDmDelta(body(row(222),row(333,{session_type:2}),row(444,{last_msg:{sender_uid:444,receiver_id:999,timestamp:time/1000}}),row(555,{last_msg:{sender_uid:Number(own),receiver_id:555,timestamp:time/1000}}),row(666,{talker_id:Number.MAX_SAFE_INTEGER+1})),own)
  assert.deepEqual(actual,[{uid:'222',unread:1,lastTs:time/1000}]);assert.doesNotMatch(JSON.stringify(actual),/DO_NOT_LOG/)
- assert.equal(normalizeBrowserDmDelta({code:0,data:{}},own),null)
- assert.deepEqual(normalizeBrowserDmDelta(body(),own),[])
- assert.equal(normalizeBrowserDmDelta({code:-509},own),null)
- assert.equal(browserReadKind(delta),'dm-delta');assert.equal(browserReadKind(delta.replace('new_sessions','new_sessions_other')),null)
-})
-test('actual admission and receiver reuse one local response read; stale document and rate refusal cannot publish targets',async t=>{
- const dir=mkdtempSync(join(tmpdir(),'dsh-delta-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
- const budget=createBiliReadBudget({dataDir:dir,now:()=>time,logger:{warn(){}}}),calls=[],logs=[],accepted=[],stops=[],bodies=new Map()
- const emitter=new EventEmitter(),page={location:{origin:'https://message.bilibili.com'},__MESSAGE_NOTIFY__:emitter};page.window=page;page.top=page
- let receiver,hold=null,state=null
- const call=async(method,p)=>{calls.push([method,p.requestId]);if(method==='Network.getResponseBody'){if(p.requestId==='late')return new Promise(r=>hold=r);return {body:JSON.stringify(bodies.get(p.requestId))}}
-  if(method==='Runtime.addBinding')page[p.name]=payload=>receiver.event('Runtime.bindingCalled',{name:p.name,payload,executionContextId:7})
-  if(method==='Runtime.evaluate')return {result:{value:runInNewContext(p.expression,page)}};return {}}
- const gate=createBrowserReadAdmission({readBudget:budget,isCurrent:()=>true,call,onFailure:reason=>receiver.fail(reason)})
- receiver=createManagedReceiver({expectedUid:own,observeOfficialNotifications:true,now:()=>time,onReceiveState:x=>{state=x},onDmDelta:rows=>{accepted.push(rows);return true},emit:r=>logs.push(r),stop:r=>stops.push(r),call:(m,p)=>m==='Network.getResponseBody'?gate.readBody(p.requestId):call(m,p)})
- t.after(()=>{receiver.close();gate.close()})
- const event=(method,p)=>{gate.event(method,p);receiver.event(method,p)}
- const navigate=loader=>event('Page.frameNavigated',{frame:{id:'main',loaderId:loader,url:doc}})
- const request=async(id,url,data,{meter=true,loader='current'}={})=>{
-  bodies.set(id,data);event('Network.requestWillBeSent',{requestId:id,frameId:'main',loaderId:loader,documentURL:doc,request:{url,method:'GET'}})
-  if(meter){assert.equal(gate.handle({requestId:'fetch-'+id,networkId:id,request:{url,method:'GET'}}),true);await flush()}
-  event('Network.responseReceived',{requestId:id,response:{url,status:200}});event('Network.loadingFinished',{requestId:id});await flush()
- }
- await receiver.enableOfficialObserver();navigate('current');event('Runtime.executionContextCreated',{context:{id:7,origin:page.location.origin,auxData:{isDefault:true,frameId:'main'}}})
- await request('nav',nav,{code:0,data:{mid:12345,isLogin:true}},{meter:false});event('Network.webSocketCreated',{requestId:'ws',url:'wss://broadcast.chat.bilibili.com/sub'});event('Network.webSocketHandshakeResponseReceived',{requestId:'ws',response:{status:101}});event('Network.webSocketFrameReceived',{requestId:'ws',response:{opcode:2}});await flush();await flush()
- assert.equal(receiver.status().officialObserverAttached,true)
- await request('delta',delta,body(row(222)));assert.deepEqual(accepted,[[{uid:'222',unread:1,lastTs:time/1000}]]);assert.equal(calls.filter(([m,id])=>m==='Network.getResponseBody'&&id==='delta').length,1);assert.equal(budget.status().byKind.find(r=>r.kind==='dm-delta').hour,1)
- // Incomplete results do not become complete list/DM counter evidence.
- assert.equal(state.changeRevisions.dm,0);assert.equal(receiver.status().dmBaseline,false);assert.doesNotMatch(JSON.stringify([receiver.status(),logs]),/DO_NOT_LOG|"uid"/)
- await request('late',delta,body(row(333)));navigate('replaced');hold({body:JSON.stringify(body(row(333)))});await flush();assert.equal(accepted.length,1)
- // A new document is not authorized to use old identity, including valid responses.
- await request('unverified',delta,body(row(444)),{loader:'replaced'});assert.equal(accepted.length,1)
- await request('denied',delta,{code:-509},{loader:'replaced'});assert.equal(budget.status().blocked,true);assert.equal(budget.status().lastRateLimitKind,'dm-delta');assert.equal(accepted.length,1);assert.deepEqual(stops,['platform-refused'])
+ assert.equal(normalizeDmDelta({code:0,data:{}},own),null)
+ assert.deepEqual(normalizeDmDelta(body(),own),[])
+ assert.equal(normalizeDmDelta({code:-509},own),null)
+ assert.equal(historicalNotificationReadKind(delta),'dm-delta');assert.equal(historicalNotificationReadKind(delta.replace('new_sessions','new_sessions_other')),null)
 })
 test('partial metadata shares existing FIFO, promotes familiar unread and cannot erase an overlapping snapshot',async t=>{
  const dir=mkdtempSync(join(tmpdir(),'dsh-delta-queue-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));const q=createDmDetailQueue({dataDir:dir,now:()=>time}),scope={tag:'fixture',generation:1}

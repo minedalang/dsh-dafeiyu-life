@@ -5,6 +5,7 @@
 ## 一、系统全景
 
 ```mermaid
+%% dev.14 视觉连续理解：每张分镜保留经原格号/时间核验的可选摘要，按采样先后归纳变化；现有全局/局部证据整合沿用视频模型无工具文本调用。摘要不替代视觉格、截断不视为完成，Life 意愿与预算不变。 已解析的分镜摘要在原长度上限内保留至分镜交接和简短 Life 决策语境；不生成额外摘要、不改变证据结算。
 %% dev.14 社交接续：同轮明确选择的已核验公开视频兴趣（不要求发出回复）进入原公开 Episode；分享链接选择可复用已核验资料。原授权、普通预算、视觉门禁、未知外发冻结不变。诊断调用与预约分开，子只读回执与后续协议失败分开。
 %% dev.14 维护者批准旧 DSH Headless 生产执行退役：只允许宿主模型；旧模型同步拒绝，旧 CLI 证明不能授权；视频日报生成及展示退役，保留真实运行诊断/回执、历史归档，Chromium 不变。实际宿主升级与视觉验收仍待完成。
 %% dev.14 Headless 退役续批：独立宿主记忆真实路线验证后原 first-start 持久迁移标记，不借旧 CLI 回执；原报告读取意愿账本逐项写入结果及已核验独立字幕/转写来源，精确日入选数来自原 SQLite；只读报告不授权行为，代际/开关失效丢弃，旧兼容及实机门禁保留。
@@ -312,7 +313,7 @@ flowchart TB
     dmSentinel["私信未读计数 single_unread｜HTTP 备用 5–120 分钟，默认 10"]
     socialSentinel["评论回复/@/点赞计数 msgfeed/unread｜HTTP 备用 5–120 分钟，默认 10"]
     notificationSourceDev13["可信推送计数/类别变化与未读刷新提示（登录核验后自动接收、分通道就绪）｜账本成功后确认；原预算补偿；明确阻断不降级"]
-    browserDmDelta["宿主 HTTP new_sessions｜通知触发，服务端游标，共享预算及账号核验"]
+    hostDmDelta["宿主 HTTP new_sessions｜通知触发，服务端游标，共享预算及账号核验"]
     dmDeltaSnapshot["同账号增量会话｜原持久详情队列保存待处理元数据，独立于未知发现义务"]
     counterCompare["账号隔离计数快照｜分类计数、待核对及暂停起点，不存正文"]
     detailsOnChange["按需读取详情｜计数增加/首次基线/独立可调详情核对；回复暂停保留待办，恢复后核对"]
@@ -348,7 +349,7 @@ flowchart TB
 %% @code privateExtract24 | lib/private-conversation-experiences.mjs | async function tickScoped
 %% @code autoSessionScope24 | lib/session-integration-policy.mjs | export function createAutomaticSessionScope
   notificationSourceDev13 --> counterCompare
-  notificationSourceDev13 --> browserDmDelta --> dmDeltaSnapshot --> detailsOnChange
+  notificationSourceDev13 --> hostDmDelta --> dmDeltaSnapshot --> detailsOnChange
   dmSentinel --> counterCompare
   socialSentinel --> counterCompare
   counterCompare -->|私信计数增加| detailsOnChange
@@ -364,28 +365,21 @@ flowchart TB
   sharedReadBudget -.-> readAvailability
   networkPollBackoff -.-> readAvailability
   readAvailability -.-> managementReadView
-  browserLoginUI["一次扫码 / 消息感知：原生私信优先，兼容浏览器按需安装；连接与同账号通知分别显示"]
-  browserLoginSetup["受管浏览器登录管理｜已有浏览器或经启动验证的专用 Chromium；官方登录、同账号核验、退出回收；独占账号级持久化接入保护与代际绑定的单次恢复；后台就绪自动接线"]
+  nativeReceiveUI["一次扫码 / 消息感知：原生私信连接、业务证据及通道交接；HTTP 备用"]
+  receiveProtection["原账号级持久接入保护｜继承历史限制，不自动解除或跨账号转移"]
   nativeNotificationReceive["宿主原生 WebSocket｜现有账号核验、连续通知与心跳、断线补偿及小时恢复；评论暂用 HTTP"]
-  browserLoginUI --> nativeNotificationReceive
-  browserLoginUI --> browserLoginSetup
+  nativeReceiveUI --> nativeNotificationReceive
+  nativeReceiveUI --> receiveProtection
   nativeNotificationReceive --> notificationSourceDev13
   nativeNotificationReceive -->|同账号 UID 提示，无伪造未读数| dmDeltaSnapshot
-  browserLoginSetup -.->|原持久接入保护与互斥兼容选择| nativeNotificationReceive
+  receiveProtection -.->|明确拒绝不降级| nativeNotificationReceive
+  receiveProtection -.-> notificationSourceDev13
+  receiveProtection -.-> readAvailability
   sharedReadBudget -.-> nativeNotificationReceive
   dmSentinel -.->|现有 HTTP 成功/网络失败回执| nativeNotificationReceive
   %% @code nativeNotificationReceive | lib/native-notification-receive.mjs | export function createNativeNotificationReceive
-  browserLoginSetup -.->|同账号核验；原维护节拍自动启动与小时重试；拒绝/优先核验期间不降级| notificationSourceDev13
-  dmSentinel -.->|当前账号真实 HTTP 成功或网络失败回执；不新增探测| browserLoginSetup
-  socialSentinel -.->|当前账号真实 HTTP 成功或网络失败回执| browserLoginSetup
-  officialNotifyObserve["官方解析 data 事件只读观察｜未读刷新/私信会话变化提示，不取正文"]
-  browserLoginSetup -.->|当前通道保护只读投影| readAvailability
-  browserLoginSetup --> officialNotifyObserve
-  officialNotifyObserve --> notificationSourceDev13
-  %% @code officialNotifyObserve | lib/browser-notify-observer.mjs | export function createOfficialNotifyObserver
-  sharedReadBudget -.->|准入状态及已识别 GET 共享额度；私信 push 就绪取消页面列表| browserLoginSetup
-  %% @code browserLoginUI | lib/management-console.js | const renderBrowserLogin=
-  %% @code browserLoginSetup | lib/browser-login-management.mjs | export function createBrowserLoginManagement
+  %% @code nativeReceiveUI | lib/management-console.js | const renderNativeReceive=
+  %% @code receiveProtection | lib/notification-receive-protection.mjs | export function createNotificationReceiveProtection
   %% @code readAvailability | lib/read-availability-projection.mjs | export function projectReadAvailability
   %% @code sharedReadBudget | lib/bili-read-budget.mjs | export function createBiliReadBudget
   %% @code managementReadView | lib/management-console.js | const readAvailability=scheduler.readAvailability?.lanes
@@ -675,7 +669,7 @@ dmFollow -->|已核实后回执| receipts
 %% @code dmSentinel | lib/dm.mjs | export async function readPrivateUnreadCounts
 %% @code socialSentinel | lib/dm.mjs | export async function readInteractionUnreadCounts
 %% @code notificationSourceDev13 | lib/interaction-scheduler.mjs | const activeSource=getNotificationSource()
-%% @code browserDmDelta | lib/dm.mjs | export async function readNewSessions
+%% @code hostDmDelta | lib/dm.mjs | export async function readNewSessions
 %% @code dmDeltaSnapshot | lib/dm-detail-queue.mjs | const mergeIncremental=
 %% @code counterCompare | lib/notification-sentinel-state.mjs | export function createNotificationSentinelState
 %% @code detailsOnChange | lib/interaction-scheduler.mjs | const categories=sentinelState.pendingSocialCategories
@@ -914,6 +908,7 @@ mainCompact284 --> nativeCompact284
 ## 二、八类候选细目
 
 ```mermaid
+%% dev.14 视觉连续理解：每张分镜保留经原格号/时间核验的可选摘要，按采样先后归纳变化；现有全局/局部证据整合沿用视频模型无工具文本调用。摘要不替代视觉格、截断不视为完成，Life 意愿与预算不变。 已解析的分镜摘要在原长度上限内保留至分镜交接和简短 Life 决策语境；不生成额外摘要、不改变证据结算。
 %% dev.14 社交接续：同轮明确选择的已核验公开视频兴趣（不要求发出回复）进入原公开 Episode；分享链接选择可复用已核验资料。原授权、普通预算、视觉门禁、未知外发冻结不变。诊断调用与预约分开，子只读回执与后续协议失败分开。
 %% dev.14 原生私信 WebSocket 已接生产调度，联系人进入原详情队列，评论仍 HTTP；Life 候选、意愿、权限和回执归属不变。
 %% dev.14 维护者批准旧 DSH Headless 生产执行退役：只允许宿主模型；旧模型同步拒绝，旧 CLI 证明不能授权；视频日报生成及展示退役，保留真实运行诊断/回执、历史归档，Chromium 不变。实际宿主升级与视觉验收仍待完成。
@@ -1427,6 +1422,7 @@ mainCompact284 --> nativeCompact284
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% dev.14 视觉连续理解：每张分镜保留经原格号/时间核验的可选摘要，按采样先后归纳变化；现有全局/局部证据整合沿用视频模型无工具文本调用。摘要不替代视觉格、截断不视为完成，Life 意愿与预算不变。 已解析的分镜摘要在原长度上限内保留至分镜交接和简短 Life 决策语境；不生成额外摘要、不改变证据结算。
 %% dev.14 社交接续：同轮明确选择的已核验公开视频兴趣（不要求发出回复）进入原公开 Episode；分享链接选择可复用已核验资料。原授权、普通预算、视觉门禁、未知外发冻结不变。诊断调用与预约分开，子只读回执与后续协议失败分开。
 %% dev.14 原生私信 WebSocket 已接生产调度，联系人进入原详情队列，评论仍 HTTP；Life 候选、意愿、权限和回执归属不变。
 %% dev.14 维护者批准旧 DSH Headless 生产执行退役：只允许宿主模型；旧模型同步拒绝，旧 CLI 证明不能授权；视频日报生成及展示退役，保留真实运行诊断/回执、历史归档，Chromium 不变。实际宿主升级与视觉验收仍待完成。
@@ -2039,6 +2035,7 @@ mainCompact284 --> nativeCompact284
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% dev.14 视觉连续理解：每张分镜保留经原格号/时间核验的可选摘要，按采样先后归纳变化；现有全局/局部证据整合沿用视频模型无工具文本调用。摘要不替代视觉格、截断不视为完成，Life 意愿与预算不变。 已解析的分镜摘要在原长度上限内保留至分镜交接和简短 Life 决策语境；不生成额外摘要、不改变证据结算。
 %% dev.14 社交接续：同轮明确选择的已核验公开视频兴趣（不要求发出回复）进入原公开 Episode；分享链接选择可复用已核验资料。原授权、普通预算、视觉门禁、未知外发冻结不变。诊断调用与预约分开，子只读回执与后续协议失败分开。
 %% dev.14 原生私信 WebSocket 已接生产调度，联系人进入原详情队列，评论仍 HTTP；Life 候选、意愿、权限和回执归属不变。
 %% dev.14 维护者批准旧 DSH Headless 生产执行退役：只允许宿主模型；旧模型同步拒绝，旧 CLI 证明不能授权；视频日报生成及展示退役，保留真实运行诊断/回执、历史归档，Chromium 不变。实际宿主升级与视觉验收仍待完成。

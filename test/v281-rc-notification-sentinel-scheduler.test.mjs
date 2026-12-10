@@ -5,9 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {currentReadReason} from '../lib/bili-http-diagnostics.mjs'
 import {createInteractionScheduler} from '../lib/interaction-scheduler.mjs'
-import {createBrowserNotificationHandoff} from '../lib/browser-notification-handoff.mjs'
 import {createNotificationLifecycle} from '../lib/notification-receive-lifecycle.mjs'
-import {createManagedReceiver} from '../tools/dev13-managed-browser-receive.mjs'
 
 const minute=60_000
 const dmCounts=(followUnread=0)=>({followUnread,unfollowUnread:0,dustbinUnread:0,unfollowPushUnread:0,dustbinPushUnread:0,bizFollowUnread:0,bizUnfollowUnread:0,customUnread:0})
@@ -373,23 +371,6 @@ test('dev13 hint-only source preserves discovery when the ledger is busy and has
 })
 
 
-test('browser handoff drives existing scheduler only after verified receipt and both baselines',async()=>{
- const scope={tag:'0123456789abcdef',generation:0},handoff=createBrowserNotificationHandoff({accountTag:scope.tag,generation:scope.generation})
- const current={identity:'verified',connection:'receiving',generation:1,counterRevision:2,snapshot:{dm:dmCounts(4),social:socialCounts(0,1)}}
- const f=fixture({notificationSource:handoff.source})
- try{
-  assert.equal(handoff.observe(current),true);f.scheduler.start();await wait()
-  assert.equal(f.scheduler.status().notificationTransport.dm,'push');assert.equal(f.scheduler.status().notificationTransport.social,'push')
-  assert.equal(f.budget.status().lastReadAtByKind['dm-unread']||0,0);assert.equal(f.budget.status().lastReadAtByKind['social-unread']||0,0)
-  assert.equal(f.scheduler.status().sentinels.private.unread,4);assert.equal(handoff.source(scope).dm.snapshot,null)
-  handoff.observe({...current,counterRevision:3,snapshot:{dm:dmCounts(5),social:socialCounts(0,1)}})
-  f.advance(5*minute);await f.scheduler.tick();assert.equal(f.scheduler.status().sentinels.private.unread,5)
-  handoff.observe({...current,identity:'unverified',stopReason:'platform-refused'});f.advance(5*minute);await f.scheduler.tick()
-  assert.equal(f.scheduler.status().notificationTransport.dm,'blocked');assert.equal(f.budget.status().lastReadAtByKind['dm-unread']||0,0)
-  assert.equal(handoff.observe(current),false)
- }finally{f.scheduler.stop();handoff.close();rmSync(f.dir,{recursive:true,force:true})}
-})
-
 test('关闭互动回复后已授权计数继续，详情未消费；重启保留待办及最早暂停边界',async()=>{
  const f=fixture();let enabled=true,release,entered,clock=1800000000000,reads=0,details=[],socialDetails=[];
  const waiting=new Promise(r=>entered=r),queue=new Promise(r=>release=r);
@@ -422,40 +403,6 @@ test('dev13 first push connection and reconnect perform one coalesced HTTP catch
  }finally{await f.scheduler.closeAndWait();life.close();rmSync(f.dir,{recursive:true,force:true})}
 })
 
-
-test('managed receiver to original scheduler: independent freshness, transient counter increase and retained ledger receipt',async()=>{
- const scope={tag:'0123456789abcdef',generation:0},handoff=createBrowserNotificationHandoff({accountTag:scope.tag,generation:scope.generation})
- const f=fixture({notificationSource:handoff.source}),doc='https://message.bilibili.com/',nav='https://api.bilibili.com/x/web-interface/nav',dm='https://api.vc.bilibili.com/session_svr/v1/session_svr/single_unread',social='https://api.vc.bilibili.com/x/im/web/msgfeed/unread'
- const bodies=new Map(),r=createManagedReceiver({expectedUid:'12345',call:async(_method,{requestId})=>({body:JSON.stringify(bodies.get(requestId))}),emit:()=>{},stop:()=>{},onReceiveState:handoff.observe})
- const read=async(id,url,body)=>{
-  bodies.set(id,body);r.event('Network.requestWillBeSent',{requestId:id,frameId:'main',loaderId:'current',documentURL:doc,request:{url,method:'GET'}})
-  r.event('Network.responseReceived',{requestId:id,response:{url,status:200}});r.event('Network.loadingFinished',{requestId:id});await new Promise(resolve=>setImmediate(resolve))
- }
- const state=()=>JSON.parse(readFileSync(join(f.dir,'bili-notification-sentinels-'+scope.tag+'.json'),'utf8'))
- const dmBody=n=>({code:0,data:{follow_unread:n,unfollow_unread:0,dustbin_unread:0}})
- const socialBody=n=>({code:0,data:{reply:n,at:0,like:0}})
- try{
-  r.event('Page.frameNavigated',{frame:{id:'main',loaderId:'current',url:doc}})
-  await read('nav',nav,{code:0,data:{mid:12345,isLogin:true}})
-  r.event('Network.webSocketCreated',{requestId:'ws',url:'wss://broadcast.chat.bilibili.com/sub'});r.event('Network.webSocketHandshakeResponseReceived',{requestId:'ws',response:{status:101}});r.event('Network.webSocketFrameReceived',{requestId:'ws',response:{opcode:2}})
-  f.budget.record('dm-unread');await read('dm0',dm,dmBody(0));f.budget.record('social-unread');await read('social0',social,socialBody(0))
-  f.scheduler.start();await wait();const initial=state();assert.equal(f.dmCalls.length,1);assert.equal(f.commentCalls.length,1)
-  // These are synthetic counter-delivery events, not budget admission.
-  // The real admission + scheduler integration is in dev13-browser-read-admission.
-  f.advance(minute);await read('dm1',dm,dmBody(1));await read('dm2',dm,dmBody(0));await f.scheduler.tick()
-  const after=state();assert.equal(after.dm.snapshot.followUnread,0);assert.equal(after.dm.pending,true);assert.ok(after.dm.lastCheckedAt>initial.dm.lastCheckedAt);assert.equal(after.social.lastCheckedAt,initial.social.lastCheckedAt)
-  assert.equal(f.dmCalls.length,1);assert.equal(f.commentCalls.length,1)
-  // A genuine social counter change must survive a busy original ledger and
-  // a subsequent decrease; the acknowledged count alone would miss it.
-  const lock=join(f.dir,'bili-notification-sentinels-'+scope.tag+'.json.lock')
-  writeFileSync(lock,'busy');utimesSync(lock,1800000060,1800000060)
-  await read('social1',social,socialBody(1));await read('social2',social,socialBody(0));await f.scheduler.tick();assert.deepEqual(handoff.source(scope).hints,{replies:true})
-  unlinkSync(lock);await f.scheduler.tick();assert.deepEqual(f.commentCalls.at(-1),{notifications:true,mentions:false,top:false});assert.equal(f.commentCalls.length,2)
-  assert.equal(state().dm.lastCheckedAt,after.dm.lastCheckedAt);assert.equal(handoff.source(scope).hints,null)
-  await f.scheduler.tick();assert.equal(f.commentCalls.length,2)
-  assert.equal(f.budget.status().byKind.find(x=>x.kind==='dm-unread').hour,1);assert.equal(f.budget.status().byKind.find(x=>x.kind==='social-unread').hour,1)
- }finally{r.close();handoff.close();await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
-})
 
 test('one retained push receipt is atomic across both counters and hints before acknowledgement',async()=>{
  const scope={tag:'0123456789abcdef',generation:0};let valid=false,acknowledged=0
@@ -576,25 +523,6 @@ test('official unread refresh only requests missing counters under the original 
  }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
 })
 
-test('official DM hint reaches the original paused scheduler before both browser counter baselines',async()=>{
- const f=fixture(),scope={tag:'0123456789abcdef',generation:0},handoff=createBrowserNotificationHandoff({accountTag:scope.tag,generation:scope.generation});let details=0;
- const scheduler=createInteractionScheduler({dm:{poll:async()=>{details++;return {ok:true}}},comments:{poll:async()=>{details++;return {ok:true}}},dataDir:f.dir,getAccountTag:()=>scope.tag,getConfig:()=>({masterEnabled:true,interactionRepliesEnabled:false,dmWatch:true}),getNotificationSource:()=>handoff.source,now:()=>1800000000000,logger:{error:()=>{}}});
- try{handoff.observe({identity:'verified',connection:'receiving',generation:1,officialObserverAttached:true,snapshot:{dm:null,social:null},changeRevisions:{dm:1}});assert.deepEqual(handoff.source(scope).hints,{dm:true});scheduler.start();await wait();const status=scheduler.status();assert.equal(status.notificationTransport.adapterConfigured,true);assert.equal(status.notificationTransport.dm,'http');assert.equal(status.sentinels.private.pending,true);assert.equal(status.sentinels.private.bootstrapped,false);assert.equal(details,0);assert.equal(handoff.source(scope).hints,null);}
- finally{await scheduler.closeAndWait();handoff.close();rmSync(f.dir,{recursive:true,force:true})}
-});
-
-for(const first of ['dm','social'])test(`verified browser ${first} baseline admits only its lane, without promoting the missing baseline`,()=>{
- const scope={tag:'0123456789abcdef',generation:0},handoff=createBrowserNotificationHandoff({accountTag:scope.tag,generation:scope.generation,independentLanes:true});
- const second=first==='dm'?'social':'dm',snap={dm:dmCounts(2),social:socialCounts(1,1)};
- const initial={identity:'verified',connection:'receiving',generation:1,officialObserverAttached:true,snapshot:{[first]:snap[first]},counterRevisions:{[first]:1}};
- try{
-  assert.equal(handoff.observe(initial),true);let r=handoff.source(scope);assert.equal(r[first].mode,'push');assert.equal(r[second].mode,'http');assert.deepEqual(r.catchUpLanes,{[first]:true});assert.equal(r.acknowledge(),true);
-  assert.equal(handoff.observe({...initial,snapshot:snap,counterRevisions:{dm:1,social:1}}),true);r=handoff.source(scope);assert.equal(r.dm.mode,'push');assert.equal(r.social.mode,'push');assert.deepEqual(r.catchUpLanes,{[second]:true});assert.equal(r.acknowledge(),true);
-  handoff.observe({...initial,connection:'disconnected'});r=handoff.source(scope);assert.equal(r.dm.mode,'http');assert.equal(r.social.mode,'http');
-  handoff.observe({...initial,stopReason:'platform-refused'});r=handoff.source(scope);assert.equal(r.dm.mode,'blocked');assert.equal(r.social.mode,'blocked');
- }finally{handoff.close()}
-})
-
 test('independent HTTP fallback counters honor long intervals, live config, original reconciliation and budget floor',async()=>{
  const config={dmSentinelMinutes:120,socialSentinelMinutes:15},f=fixture({config});try{
   f.scheduler.start();await wait();f.advance(15_001);await f.scheduler.tick()
@@ -627,51 +555,6 @@ test('independent reconciliation periods retain first baseline and changes befor
 })
 
 // Production independent-lane handoff, not the legacy generic adapter.
-test('production browser baselines settle first/reconnect counter catch-up only after ledger commit',async()=>{
- const scope={tag:'0123456789abcdef',generation:0},handoff=createBrowserNotificationHandoff({accountTag:scope.tag,generation:scope.generation,independentLanes:true})
- const f=fixture({notificationSource:handoff.source});const reads=k=>f.budget.status().byKind.find(x=>x.kind===k)?.hour||0
- const observe=(generation,snapshot,counterRevisions)=>handoff.observe({identity:'verified',connection:'receiving',generation,officialObserverAttached:true,snapshot,counterRevisions})
- try{
-  observe(1,{dm:dmCounts(0),social:socialCounts(0,0)},{dm:1,social:1});f.budget.record('dm-unread');f.budget.record('social-unread')
-  const lock=join(f.dir,'bili-notification-sentinels-'+scope.tag+'.json.lock');writeFileSync(lock,'busy');utimesSync(lock,1800000000,1800000000)
-  f.scheduler.start();await wait();assert.equal(handoff.source(scope).catchUp,true);assert.equal(handoff.source(scope).dm.snapshot.followUnread,0)
-  unlinkSync(lock);await f.scheduler.tick();assert.deepEqual(f.scheduler.status().notificationCatchUp,{dm:false,social:false});assert.equal(handoff.source(scope).dm.snapshot,null)
-  f.advance(5*minute+15_001);await f.scheduler.tick();assert.equal(reads('dm-unread'),1);assert.equal(reads('social-unread'),1)
-  assert.equal(f.dmCalls.length,1);assert.equal(f.commentCalls.length,1)
-  handoff.observe({identity:'verified',connection:'not-observed',generation:1});observe(2,{dm:dmCounts(2)},{dm:1});f.budget.record('dm-unread')
-  f.advance(15_001);await f.scheduler.tick();assert.equal(f.scheduler.status().notificationCatchUp.dm,false);assert.equal(reads('dm-unread'),2);assert.equal(reads('social-unread'),2,'missing social baseline retains HTTP fallback');assert.equal(f.scheduler.status().sentinels.private.unread,2)
-  f.advance(5*minute+15_001);observe(2,{dm:dmCounts(2),social:socialCounts(1,0)},{dm:1,social:1});f.budget.record('social-unread');await f.scheduler.tick();assert.deepEqual(f.scheduler.status().notificationCatchUp,{dm:false,social:false});assert.equal(reads('dm-unread'),2);assert.equal(reads('social-unread'),3)
-  f.advance(30*minute+15_001);await f.scheduler.tick();assert.equal(reads('dm-unread'),2);assert.equal(reads('social-unread'),3);assert.ok(f.dmCalls.length>=2);assert.ok(f.commentCalls.length>=2)
- }finally{await f.scheduler.closeAndWait();handoff.close();rmSync(f.dir,{recursive:true,force:true})}
-})
-
-test('a fresh browser lane receipt during a queued legacy catch-up defers the old HTTP without consuming the receipt',async()=>{
- const scope={tag:'0123456789abcdef',generation:0},life=createNotificationLifecycle({accountTag:scope.tag,generation:scope.generation}),lease=life.begin();life.ready(lease,{requestCatchUp:true})
- const handoff=createBrowserNotificationHandoff({accountTag:scope.tag,generation:scope.generation,independentLanes:true});let source=life.source,release,entered,delay=true
- const queued=new Promise(r=>{entered=r});const f=fixture({getNotificationSource:()=>source,runAutomatic:async(_policy,task)=>{if(delay){delay=false;entered();await new Promise(r=>{release=r})}return task()}})
- try{f.scheduler.start();await queued
-  handoff.observe({identity:'verified',connection:'receiving',generation:1,officialObserverAttached:true,snapshot:{dm:dmCounts(2)},counterRevisions:{dm:1}});source=handoff.source
-  release();await wait();assert.equal(f.budget.status().lastReadAtByKind['dm-unread']||0,0);assert.equal(handoff.source(scope).dm.snapshot.followUnread,2)
-  await f.scheduler.tick();assert.equal(handoff.source(scope).dm.snapshot,null);assert.equal(f.scheduler.status().notificationCatchUp.dm,false);assert.equal(f.scheduler.status().sentinels.private.unread,2)
- }finally{release?.();await f.scheduler.closeAndWait();handoff.close();life.close();rmSync(f.dir,{recursive:true,force:true})}
-})
-
-
-test('a late counter on the same reattached lane settles its previously acknowledged catch-up without another HTTP read',async()=>{
- const scope={tag:'0123456789abcdef',generation:0},handoff=createBrowserNotificationHandoff({accountTag:scope.tag,generation:0,independentLanes:true})
- const f=fixture({notificationSource:handoff.source}),reads=k=>f.budget.status().byKind.find(x=>x.kind===k)?.hour||0
- const observe=(attached,revision,count)=>handoff.observe({identity:'verified',connection:'receiving',generation:1,officialObserverAttached:attached,snapshot:{dm:dmCounts(count)},counterRevisions:{dm:revision}})
- try{
-  observe(true,1,0);f.budget.record('dm-unread');f.scheduler.start();await wait();assert.equal(f.scheduler.status().notificationCatchUp.dm,false)
-  observe(false,1,0);await f.scheduler.tick();observe(true,1,0);await f.scheduler.tick()
-  assert.equal(handoff.source(scope).catchUp,undefined);assert.equal(f.scheduler.status().notificationCatchUp.dm,true)
-  f.advance(5*minute+15_001);observe(true,2,1);f.budget.record('dm-unread');await f.scheduler.tick()
-  assert.equal(f.scheduler.status().sentinels.private.unread,1);assert.equal(f.scheduler.status().notificationCatchUp.dm,false)
-  f.advance(5*minute+15_001);await f.scheduler.tick();assert.equal(reads('dm-unread'),2)
- }finally{await f.scheduler.closeAndWait();handoff.close();rmSync(f.dir,{recursive:true,force:true})}
-})
-
-
 test('queued refresh from a disconnected lease cannot consume the next connection revision with the same number',async()=>{
  const scope={tag:'0123456789abcdef',generation:0},life=createNotificationLifecycle({accountTag:scope.tag,generation:0});let lease=life.begin(),delay=false,release,entered
  life.ready(lease);life.accept(lease,{dm:dmCounts(),social:socialCounts()})
@@ -693,49 +576,6 @@ test('queued refresh from a disconnected lease cannot consume the next connectio
 
 // Log-reproduced shape: live official DM hint, social baseline, no browser DM
 // count, successful existing HTTP DM counter. No extra counter or detail loop.
-test('live DM hint plus committed HTTP compensation completes independent DM handoff',async()=>{
- const scope={tag:'0123456789abcdef',generation:0},handoff=createBrowserNotificationHandoff({accountTag:scope.tag,generation:0,independentLanes:true})
- const f=fixture({notificationSource:handoff.source,dmUnread:dmCounts(2)}),reads=k=>f.budget.status().byKind.find(x=>x.kind===k)?.hour||0
- const observe=(extra={})=>handoff.observe({identity:'verified',connection:'receiving',generation:1,officialObserverAttached:true,snapshot:{social:socialCounts(0,0)},counterRevisions:{social:1},...extra})
- try{
-  observe();assert.equal(handoff.source(scope).confirmDmHttpBaseline,undefined)
-  f.scheduler.start();await wait();assert.equal(reads('dm-unread'),1);assert.equal(handoff.source(scope).dm.mode,'http')
-  observe({officialDmRevision:1,changeRevisions:{dm:1}});assert.equal(handoff.status().dmBaselineWait,'waiting-http-baseline')
-  f.advance(5*minute+15_001);await f.scheduler.tick()
-  assert.equal(reads('dm-unread'),2);assert.equal(handoff.source(scope).dm.mode,'push');assert.equal(handoff.source(scope).social.mode,'push')
-  assert.equal(handoff.status().dmBaseline,false,'not a browser count');assert.equal(handoff.status().dmBaselineSource,'http-assisted');assert.equal(handoff.status().transport.mode,'push')
-  assert.equal(f.scheduler.status().sentinels.private.unread,2);assert.equal(handoff.source(scope).catchUp,undefined)
-  f.advance(5*minute+15_001);await f.scheduler.tick();assert.equal(reads('dm-unread'),2)
-  observe({officialDmRevision:1,changeRevisions:{dm:1}});assert.equal(handoff.source(scope).dm.mode,'push')
-  observe({officialDmRevision:1,changeRevisions:{dm:1},refreshRevision:1});f.advance(5*minute+15_001);await f.scheduler.tick();assert.equal(reads('dm-unread'),3,'real unread instruction retains compensation')
-  observe({officialDmRevision:1,officialObserverAttached:false});assert.equal(handoff.source(scope).dm.mode,'http');assert.equal(handoff.status().transport.mode,'http');assert.equal(handoff.status().dmBaselineSource,null)
-  observe({officialDmRevision:1});assert.equal(handoff.source(scope).confirmDmHttpBaseline,undefined,'old observer hint cannot qualify reattachment')
- }finally{await f.scheduler.closeAndWait();handoff.close();rmSync(f.dir,{recursive:true,force:true})}
-})
-
-test('DM HTTP proof receipt cannot cross reconnect, observer replacement, account or terminal denial',()=>{
- const scope={tag:'0123456789abcdef',generation:0},h=createBrowserNotificationHandoff({accountTag:scope.tag,generation:0,independentLanes:true})
- const observe=(extra={})=>h.observe({identity:'verified',connection:'receiving',generation:1,officialObserverAttached:true,officialDmRevision:1,snapshot:{social:socialCounts()},counterRevisions:{social:1},...extra})
- try{
-  observe();const first=h.source(scope);assert.equal(typeof first.confirmDmHttpBaseline,'function');assert.equal(h.source({...scope,generation:1}),null)
-  observe({officialObserverAttached:false});observe();assert.equal(first.confirmDmHttpBaseline(),false);assert.equal(h.source(scope).confirmDmHttpBaseline,undefined)
-  observe({officialDmRevision:2});const second=h.source(scope);observe({connection:'not-observed',officialObserverAttached:false,officialDmRevision:0,snapshot:{}})
-  observe();assert.equal(second.confirmDmHttpBaseline(),false);const third=h.source(scope);assert.equal(typeof third.confirmDmHttpBaseline,'function')
-  observe({stopReason:'platform-refused'});assert.equal(third.confirmDmHttpBaseline(),false);assert.equal(h.source(scope).dm.mode,'blocked')
- }finally{h.close()}
-})
-
-test('DM HTTP baseline promotion requires successful ledger commit and fresh live receipt',async()=>{
- const scope={tag:'0123456789abcdef',generation:0},h=createBrowserNotificationHandoff({accountTag:scope.tag,generation:0,independentLanes:true})
- const f=fixture({notificationSource:h.source,dmUnread:{followUnread:2}})
- try{
-  h.observe({identity:'verified',connection:'receiving',generation:1,officialObserverAttached:true,officialDmRevision:1,changeRevisions:{dm:1},snapshot:{social:socialCounts()},counterRevisions:{social:1}})
-  f.scheduler.start();await wait();assert.equal(h.source(scope).dm.mode,'http','invalid counter not committed');assert.equal(h.status().dmBaselineSource,null)
-  f.setDm(dmCounts(2));f.advance(5*minute+15_001);await f.scheduler.tick();assert.equal(h.source(scope).dm.mode,'push')
- }finally{await f.scheduler.closeAndWait();h.close();rmSync(f.dir,{recursive:true,force:true})}
-})
-
-
 test('a browser list token won during queued host detail dispatch retains the original pending discovery without invoking the DM engine',async()=>{
  let count=0,entered,release;const queued=new Promise(r=>{entered=r})
  const f=fixture({runAutomatic:async(_policy,task)=>{if(++count===2){entered();await new Promise(r=>{release=r})}return task()}})
@@ -753,51 +593,6 @@ test('a browser list token won during queued host detail dispatch retains the or
 // Actual 2026-12-08 observation: generic official notifications arrive,
 // browser DM counter is starved by shared reads, no specific DM hint.
 // They qualify listener delivery, never manufacture a DM discovery event.
-test('generic official unread hint plus fresh HTTP DM count completes handoff without a DM-specific event',async()=>{
- const scope={tag:'0123456789abcdef',generation:0},h=createBrowserNotificationHandoff({accountTag:scope.tag,generation:0,independentLanes:true})
- const f=fixture({notificationSource:h.source,dmUnread:dmCounts(2)}),reads=k=>f.budget.status().byKind.find(x=>x.kind===k)?.hour||0
- const observe=(extra={})=>h.observe({identity:'verified',connection:'receiving',generation:1,officialObserverAttached:true,officialDmRevision:0,officialUnreadRevision:0,snapshot:{social:socialCounts()},counterRevisions:{social:1},...extra})
- try{
-  observe();assert.equal(h.source(scope).confirmDmHttpBaseline,undefined,'heartbeat and attached alone are not sufficient')
-  f.scheduler.start();await wait();assert.equal(reads('dm-unread'),1);assert.equal(h.source(scope).dm.mode,'http')
-  observe({officialUnreadRevision:4,refreshRevision:4});assert.equal(h.source(scope).hints,null);assert.equal(h.status().dmBaselineWait,'waiting-http-baseline')
-  const proof=h.source(scope);assert.equal(typeof proof.confirmDmHttpBaseline,'function')
-  f.advance(5*minute+15_001);await f.scheduler.tick();assert.equal(reads('dm-unread'),2);assert.equal(h.source(scope).dm.mode,'push');assert.equal(h.status().dmBaselineSource,'http-assisted');assert.equal(h.source(scope).hints,null)
-  f.advance(15_001);await f.scheduler.tick();f.advance(5*minute+15_001);await f.scheduler.tick();assert.equal(reads('dm-unread'),2,'no repeated DM polling during quiet push')
-  observe({officialUnreadRevision:4,refreshRevision:4,officialObserverAttached:false});assert.equal(h.source(scope).dm.mode,'http');assert.equal(proof.confirmDmHttpBaseline(),false)
-  observe({officialUnreadRevision:4,refreshRevision:4});assert.equal(h.source(scope).confirmDmHttpBaseline,undefined,'previous observer generic hint cannot qualify')
-  observe({officialUnreadRevision:5,refreshRevision:5});const next=h.source(scope);assert.equal(typeof next.confirmDmHttpBaseline,'function')
-  observe({connection:'not-observed',officialObserverAttached:false,snapshot:{}});assert.equal(next.confirmDmHttpBaseline(),false)
- }finally{await f.scheduler.closeAndWait();h.close();rmSync(f.dir,{recursive:true,force:true})}
-})
-
-
-test('generic official unread hint plus committed HTTP counts independently promotes both lanes without browser requests',async()=>{
- const scope={tag:'0123456789abcdef',generation:0},h=createBrowserNotificationHandoff({accountTag:scope.tag,generation:0,independentLanes:true})
- const f=fixture({notificationSource:h.source,dmUnread:dmCounts(2),socialUnread:socialCounts(0,0)}),reads=k=>f.budget.status().byKind.find(x=>x.kind===k)?.hour||0
- const observe=(extra={})=>h.observe({identity:'verified',connection:'receiving',generation:1,officialObserverAttached:true,officialUnreadRevision:1,refreshRevision:1,snapshot:{},counterRevisions:{},...extra})
- try{
-  observe({officialUnreadRevision:0,refreshRevision:0});assert.equal(h.source(scope).confirmSocialHttpBaseline,undefined)
-  observe();const old=h.source(scope);assert.equal(typeof old.confirmSocialHttpBaseline,'function');assert.equal(old.hints,null)
-  f.scheduler.start();await wait();assert.equal(h.source(scope).dm.mode,'push');assert.equal(h.source(scope).social.mode,'http')
-  f.advance(15_001);await f.scheduler.tick();assert.equal(h.source(scope).social.mode,'push');assert.equal(h.status().socialBaselineSource,'http-assisted');assert.equal(h.status().socialBaseline,false);assert.equal(h.status().transport.mode,'push')
-  f.advance(15_001);await f.scheduler.tick();f.advance(5*minute+15_001);await f.scheduler.tick();assert.equal(reads('dm-unread'),1);assert.equal(reads('social-unread'),1)
-  observe({officialObserverAttached:false});assert.equal(h.source(scope).social.mode,'http');assert.equal(old.confirmSocialHttpBaseline(),false)
-  observe();assert.equal(h.source(scope).confirmSocialHttpBaseline,undefined)
-  observe({officialUnreadRevision:2,refreshRevision:2});const receipt=h.source(scope);assert.equal(typeof receipt.confirmSocialHttpBaseline,'function')
-  observe({connection:'not-observed',officialObserverAttached:false});assert.equal(receipt.confirmSocialHttpBaseline(),false)
- }finally{await f.scheduler.closeAndWait();h.close();rmSync(f.dir,{recursive:true,force:true})}
-})
-
-test('invalid interaction counter cannot promote the HTTP-assisted social lane',async()=>{
- const scope={tag:'0123456789abcdef',generation:0},h=createBrowserNotificationHandoff({accountTag:scope.tag,generation:0,independentLanes:true})
- const f=fixture({notificationSource:h.source,socialUnread:{mode:'split',replyCount:0}})
- try{h.observe({identity:'verified',connection:'receiving',generation:1,officialObserverAttached:true,officialUnreadRevision:1,refreshRevision:1,snapshot:{dm:dmCounts()},counterRevisions:{dm:1}})
- f.scheduler.start();await wait();f.advance(15_001);await f.scheduler.tick();assert.equal(h.source(scope).social.mode,'http');assert.equal(h.status().socialBaselineSource,null)
- f.setSocial(socialCounts());f.advance(5*minute+15_001);await f.scheduler.tick();f.advance(15_001);await f.scheduler.tick();assert.equal(h.source(scope).social.mode,'push')
- }finally{await f.scheduler.closeAndWait();h.close();rmSync(f.dir,{recursive:true,force:true})}
-})
-
 test('push active conversation can use existing detail lane while full-list reconciliation is waiting for its original floor',async()=>{
  let snapshot=dmCounts(),hints=null
  const f=fixture({notificationSource:({tag,generation})=>({accountTag:tag,generation,dm:{mode:'push',snapshot},social:{mode:'push'},hints,acknowledge(){snapshot=null;hints=null;return true}})})
@@ -840,48 +635,9 @@ test('实际调度读取携带启动、备用哨兵和周期核对业务来源',
  }finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
 })
 
-test('quiet current verified connection completes DM handoff with committed count; paused replies never run',async()=>{
- const scope={tag:'0123456789abcdef',generation:0},h=createBrowserNotificationHandoff({accountTag:scope.tag,generation:0,independentLanes:true});const f=fixture({notificationSource:h.source,config:{interactionRepliesEnabled:false}}),reads=k=>f.budget.status().byKind.find(x=>x.kind===k)?.hour||0
- const state={identity:'verified',connection:'receiving',generation:1,officialObserverAttached:true,verifiedAt:1799999999999,lastReceivedAt:1800000000000,receivedFrames:1,snapshot:{social:socialCounts()},counterRevisions:{social:1}}
- try{
-  h.observe(state);assert.equal(h.source(scope).hints,null);assert.equal(h.source(scope).dm.mode,'http');assert.equal(typeof h.source(scope).confirmDmHttpBaseline,'function')
-  f.scheduler.start();await wait();assert.equal(reads('dm-unread'),1);assert.equal(h.source(scope).dm.mode,'push');assert.equal(h.source(scope).social.mode,'push');assert.equal(h.status().dmBaselineSource,'http-verified-connection');assert.equal(h.source(scope).hints,null)
-  const socialReads=reads('social-unread');for(let i=0;i<3;i++){f.advance(5*minute+15_001);await f.scheduler.tick()}
-  assert.equal(reads('dm-unread'),1);assert.equal(reads('social-unread'),socialReads);assert.equal(f.dmCalls.length,0);assert.equal(f.commentCalls.length,0)
-  h.observe({...state,officialUnreadRevision:1,refreshRevision:1});f.advance(5*minute+15_001);await f.scheduler.tick();assert.equal(reads('dm-unread'),2);assert.equal(f.dmCalls.length,0);assert.equal(f.commentCalls.length,0)
-  h.observe({...state,connection:'not-observed',lastReceivedAt:null});assert.equal(h.source(scope)?.dm.mode??'http','http');assert.equal(h.status().dmBaselineSource,null)
- }finally{await f.scheduler.closeAndWait();h.close();rmSync(f.dir,{recursive:true,force:true})}
-})
-
 test('notification result telemetry never carries previous account generation into current health',async()=>{
  let generation=0;const f=fixture({getAccountGeneration:()=>generation,config:{interactionRepliesEnabled:false}})
  try{f.scheduler.start();await wait();assert.equal(f.scheduler.status().checks.dm.lastResult,'completed');generation++;const s=f.scheduler.status();assert.equal(s.checks.dm.lastResult,'');assert.equal(s.checks.dm.lastFinishedAt,0);assert.equal(s.checks.dm.polling,false)}finally{await f.scheduler.closeAndWait();rmSync(f.dir,{recursive:true,force:true})}
-})
-
-
-test('committed previous count does not mislabel a fresh quiet WebSocket handoff as steady HTTP fallback',async()=>{
- const scope={tag:'0123456789abcdef',generation:0},h=createBrowserNotificationHandoff({accountTag:scope.tag,generation:0,independentLanes:true});const f=fixture({notificationSource:h.source,config:{interactionRepliesEnabled:false}})
- const state={identity:'verified',connection:'receiving',generation:1,officialObserverAttached:true,verifiedAt:1799999999999,lastReceivedAt:1800000000000,receivedFrames:1,snapshot:{social:socialCounts()},counterRevisions:{social:1}}
- try{
-  f.scheduler.start();await wait();assert.equal(f.reasons.filter(r=>r.kind==='dm-unread').length,1)
-  h.observe(state);f.advance(15_001);await f.scheduler.tick();assert.equal(f.reasons.filter(r=>r.kind==='dm-unread').length,1,'respect prior interval')
-  f.advance(5*minute);await f.scheduler.tick();assert.equal(f.reasons.filter(r=>r.kind==='dm-unread').at(-1).reason,'reconnect-catchup');assert.equal(h.source(scope).dm.mode,'push')
-  const n=f.reasons.filter(r=>r.kind==='dm-unread').length;f.advance(5*minute+15_001);await f.scheduler.tick();assert.equal(f.reasons.filter(r=>r.kind==='dm-unread').length,n)
- }finally{await f.scheduler.closeAndWait();h.close();rmSync(f.dir,{recursive:true,force:true})}
-})
-
-
-test('committed interaction count catches up on a quiet verified connection without steady HTTP polling',async()=>{
- const scope={tag:'0123456789abcdef',generation:0},h=createBrowserNotificationHandoff({accountTag:scope.tag,generation:0,independentLanes:true});const f=fixture({notificationSource:h.source,config:{interactionRepliesEnabled:false}})
- const state={identity:'verified',connection:'receiving',generation:1,officialObserverAttached:true,verifiedAt:1799999999999,lastReceivedAt:1800000000000,receivedFrames:1,snapshot:{dm:dmCounts()},counterRevisions:{dm:1}}
- const reasons=()=>f.reasons.filter(r=>r.kind==='social-unread').map(r=>r.reason)
- try{
-  f.scheduler.start();await wait();f.advance(15_001);await f.scheduler.tick();assert.deepEqual(reasons(),['startup-baseline'])
-  h.observe(state);assert.equal(h.source(scope).social.mode,'http');assert.equal(typeof h.source(scope).confirmSocialHttpBaseline,'function')
-  f.advance(15_001);await f.scheduler.tick();assert.deepEqual(reasons(),['startup-baseline'],'respect prior interval')
-  f.advance(5*minute);await f.scheduler.tick();assert.deepEqual(reasons(),['startup-baseline','reconnect-catchup']);assert.equal(h.source(scope).social.mode,'push');assert.equal(h.status().socialBaselineSource,'http-verified-connection')
-  f.advance(5*minute+15_001);await f.scheduler.tick();assert.deepEqual(reasons(),['startup-baseline','reconnect-catchup']);assert.equal(f.commentCalls.length,0);assert.equal(f.dmCalls.length,0)
- }finally{await f.scheduler.closeAndWait();h.close();rmSync(f.dir,{recursive:true,force:true})}
 })
 
 

@@ -17,8 +17,8 @@ test('新用户和老用户第一次都必须看到欢迎引导；只验证凭�
  const home=mkdtempSync(join(tmpdir(),'fish-firststart-'))
  try{
   let verified=false
-  const credential=join(home,'bili_credential.json'),sync={hasAnyVerified:()=>verified}
-  const gate=createFirstStart({stateDir:home,credentialPath:credential,headlessSync:sync})
+  const credential=join(home,'bili_credential.json'),hostVerification=()=>({available:true,verified})
+  const gate=createFirstStart({stateDir:home,credentialPath:credential,hostVerification})
   assert.equal(gate.status().welcomeSeen,false)
   assert.equal(gate.status().completed,false)
   assert.equal(gate.status().requiredReady,false)
@@ -74,7 +74,7 @@ test('服务端初始状态禁止业务 API，保留管理页面、状态、扫�
   const firstLife=(await call('GET','onboarding/quick/options')).json();assert.equal(firstLife.recommendLife,true);assert.equal(firstLife.life.mode,'off')
   assert.equal(state.json().lifeSetupPending,true)
   // Re-creating the actual gate after the mandatory restart must retain the recommendation.
-  assert.equal(createFirstStart({stateDir:join(home,'bili-duty'),credentialPath:join(home,'bili-duty','bili_credential.json'),headlessSync:{hasAnyVerified:()=>false}}).status().lifeSetupPending,true)
+  assert.equal(createFirstStart({stateDir:join(home,'bili-duty'),credentialPath:join(home,'bili-duty','bili_credential.json'),hostVerification:()=>({available:true,verified:false})}).status().lifeSetupPending,true)
   assert.equal(state.json().localMemoryReady,true);assert.equal(state.json().capabilities.active.platform,true);assert.equal(state.json().capabilities.active.autonomous,true)
   assert.equal((await call('POST','main-session/memory/add',{text:'主人正在验证独立记忆',importance:.8})).status,200)
   const unbound=await call('POST','onboarding/bili/verify',{})
@@ -89,15 +89,8 @@ test('服务端初始状态禁止业务 API，保留管理页面、状态、扫�
   assert.equal((await call('GET','manage')).status,200)
   assert.equal((await call('GET','manage.js')).status,200)
   const guide=await call('GET','go-management-guide.jpg');assert.equal(guide.status,200);assert.equal(guide.headers['content-type'],'image/jpeg');assert.ok(guide.payload.length>1000)
-  assert.equal((await call('POST','account/browser-login/start-receive',{},'http://127.0.0.1:8011','127.0.0.1')).status,409,'owner admission cannot skip the original account/read readiness gate')
   assert.equal((await call('GET','status')).status,200)
-  const browserSetup=await call('GET','account/browser-login/status');assert.equal(browserSetup.status,200);assert.equal(browserSetup.json().available,false);assert.equal(browserSetup.json().productionConnected,false);assert.equal(browserSetup.json().profileSaved,false);assert.equal(browserSetup.json().operationAllowed,false);assert.equal(browserSetup.json().qr,undefined)
-  assert.equal((await call('POST','account/browser-login/start',{},'https://outside.invalid')).status,403)
-  assert.equal(browserSetup.json().browserRuntime.repairSystemDependenciesAllowed,false)
-  assert.equal((await call('POST','account/browser-login/install-browser',{repairSystemDependencies:true},'https://outside.invalid','127.0.0.1')).status,403)
-  assert.equal((await call('POST','account/browser-login/install-browser',{repairSystemDependencies:true},'http://127.0.0.1:8011','192.0.2.10')).status,403)
-  assert.equal((await call('POST','account/browser-login/install-browser',{repairSystemDependencies:true},'http://127.0.0.1:8011','127.0.0.1')).status,409)
-  assert.equal((await call('POST','account/browser-login/start',{})).status,403);assert.equal((await call('POST','account/browser-login/start-qr',{})).status,403);assert.equal((await call('POST','account/browser-login/start-receive',{})).status,403);assert.equal((await call('POST','account/browser-login/start-receive',{},'https://outside.invalid')).status,403)
+  const receive=await call('GET','account/notification-receive/status');assert.equal(receive.status,200);assert.equal(receive.json().receiveSource,'native');assert.equal(receive.json().nativeReceive.connected,false)
   assert.equal((await call('POST','login/poll',{key:'fake'})).status!==423,true)
   // Config-only setup route is allowed before unlock. Executing anything
   // from the target Session is still disallowed (no early business actions).
@@ -191,20 +184,20 @@ test('管理中心与 DSH 插件页都提供醒目 First Start 入口及强制�
 
 test('基础设置后仍阻止 HTTP 业务，最终引导回执后才解锁（显式模拟已验证测试夹具）',async()=>{
  const home=mkdtempSync(join(tmpdir(),'fish-firststart-unlocked-'))
- let handler
+ let handler,hostAvailable=true
+ const requests=[];const llm={listProviders:()=>[{id:'fixture'}],listModels:()=>[{id:'fixture-model',input:['text']}],resolveModelInfo:async(provider,id)=>({provider,id}),async *stream(req){requests.push(req);yield {type:'text-delta',text:'DAFEIYU_MODEL_TEST_OK'};yield {type:'finish',reason:{kind:'stop'}}}}
  try{
-  const ctx={get:k=>k==='dshHomePath'?(...xs)=>join(home,...xs):undefined,
+  const ctx={get:k=>k==='llm'?(hostAvailable?llm:null):k==='dshHomePath'?(...xs)=>join(home,...xs):undefined,
     logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>f(),settings:{describe(){return []}}}
-  apply(ctx,{})
+  apply(ctx,{pluginDefaultModelProvider:'fixture',pluginDefaultModelId:'fixture-model',pluginDefaultModelReasoningEffort:''})
   const stateDir=join(home,'bili-duty')
-  const desktop=join(home,'profiles','desktop'),headless=join(home,'profiles','headless')
-  mkdirSync(desktop,{recursive:true});mkdirSync(headless,{recursive:true})
-  writeFileSync(join(desktop,'cordis.patch.yml'),'[]\n')
-  writeFileSync(join(headless,'cordis.patch.yml'),'[]\n')
-  const hash=createHash('sha256').update(JSON.stringify(['desktop','[]\n','','[]\n'])).digest('hex')
-  writeFileSync(join(stateDir,'headless-model-verified.json'),JSON.stringify({version:1,verified:[{profile:'desktop',provider:'fixture',model:'fixture-model',fingerprint:hash}]}))
+  const verifyReq=Readable.from([Buffer.from(JSON.stringify({provider:'fixture',model:'fixture-model',reasoningEffort:''}))]);verifyReq.method='POST';verifyReq.url='/api/bili-duty/headless-model/verify';verifyReq.headers={host:'127.0.0.1:8011',origin:'http://127.0.0.1:8011'}
+  let verificationStatus,verificationBody;await handler(verifyReq,{writeHead(x){verificationStatus=x},end(x){verificationBody=String(x||'')}})
+  assert.equal(verificationStatus,200,verificationBody);assert.equal(JSON.parse(verificationBody).ok,true);assert.equal(requests.length,1);assert.deepEqual(requests[0].tools,[])
+  const saveReq=Readable.from([Buffer.from(JSON.stringify({pluginDefaultModelProvider:'fixture',pluginDefaultModelId:'fixture-model',pluginDefaultModelReasoningEffort:''}))]);saveReq.method='POST';saveReq.url='/api/bili-duty/config';saveReq.headers=verifyReq.headers
+  let saveStatus,saveBody;await handler(saveReq,{writeHead(x){saveStatus=x},end(x){saveBody=String(x||'')}});assert.equal(saveStatus,200,saveBody)
   const credential=join(stateDir,'bili_credential.json');writeFileSync(credential,JSON.stringify({dedeuserid:'10001',sessdata:'local-fixture-session',bili_jct:'local-fixture-csrf'}))
-  const gate=createFirstStart({stateDir,credentialPath:credential,headlessSync:{hasAnyVerified:()=>true}})
+  const gate=createFirstStart({stateDir,credentialPath:credential,hostVerification:()=>({available:true,verified:true})})
   gate.verifyBili();gate.markWelcome();gate.complete([])
   const readBusiness=async()=>{const req=Readable.from([]);req.method='GET';req.url='/api/bili-duty/life-memory/status';req.headers={host:'127.0.0.1:8011'}
     let status=0,payload='';await handler(req,{writeHead(x){status=x},end(x){payload=String(x||'')}});return {status,payload}}
@@ -213,14 +206,16 @@ test('基础设置后仍阻止 HTTP 业务，最终引导回执后才解锁（�
   assert.equal((await readBusiness()).status,423)
   gate.finishGuide({revision:6,confirm:'FINISH_GUIDE'},{semanticReady:true})
   const {status,payload}=await readBusiness();assert.equal(status,200,payload);assert.notEqual(JSON.parse(payload).blocked,true)
+  hostAvailable=false;assert.equal((await readBusiness()).status,423);hostAvailable=true;assert.equal((await readBusiness()).status,200)
+  assert.equal(existsSync(join(stateDir,'headless-model-verified.json')),false);assert.equal(existsSync(join(home,'profiles','headless')),false)
  }finally{rmSync(home,{recursive:true,force:true})}
 })
 
-test('验证 Overlay 使用 Headless 安全策略允许的文件名；重新同步必须修复被清空的 YAML 父节点',()=>{
+test('退役 Overlay 不再由生产创建；历史夹具保留原文件名与 YAML 修复安全断言',()=>{
  const server=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  const sync=readFileSync(new URL('./fixtures/retired-headless/headless-model-sync.mjs',import.meta.url),'utf8')
  const security=readFileSync(new URL('./fixtures/retired-headless/headless-security.mjs',import.meta.url),'utf8')
- assert.match(server,/writeSecureHeadlessOverlay\(join\(stateDir,'headless-model-test-overlay\.yml'\)/)
+ assert.doesNotMatch(server,/writeSecureHeadlessOverlay\(join\(stateDir,'headless-model-test-overlay\.yml'\)/)
  assert.doesNotMatch(server,/headless-provider-verify-overlay\.yml/)
  assert.match(security,/'model-test': 'headless-model-test-overlay\.yml'/)
  assert.match(sync,/if\(t\.rows\[index\]\.config == null\)/)
@@ -412,7 +407,7 @@ test('独立能力代际：旧模式保守映射、待重启、关闭平台和�
 
 test('legacy initial social offer is inert; onboarding completion does not expose or activate it',()=>{
  const dir=mkdtempSync(join(tmpdir(),'fish-initial-social-'));try{
- const args={stateDir:dir,credentialPath:join(dir,'bili_credential.json'),headlessSync:{hasAnyVerified:()=>true}};
+ const args={stateDir:dir,credentialPath:join(dir,'bili_credential.json'),hostVerification:()=>({available:true,verified:true})};
  const fresh=createFirstStart(args);assert.equal(Object.hasOwn(fresh.status(),'initialSocialOffer'),false);
  writeFileSync(join(dir,'first-start-v1.json'),JSON.stringify({version:1,initialSocialOffer:true}));
  const restarted=createFirstStart(args);assert.equal(Object.hasOwn(restarted.status(),'initialSocialOffer'),false);writeFileSync(args.credentialPath,'test');restarted.verifyBili();assert.throws(()=>restarted.validateComplete(['bad']));assert.equal(restarted.complete([]).completed,true);assert.equal(Object.hasOwn(restarted.status(),'initialSocialOffer'),false);
@@ -424,7 +419,7 @@ test('legacy initial social offer is inert; onboarding completion does not expos
 
 test('fresh Life recommendation persists across restart, without changing saved modes or treating a legacy installation as fresh',()=>{
  const home=mkdtempSync(join(tmpdir(),'fish-life-first-restart-'));try{
- const args={stateDir:home,credentialPath:join(home,'bili_credential.json'),headlessSync:{hasAnyVerified:()=>true}}
+ const args={stateDir:home,credentialPath:join(home,'bili_credential.json'),hostVerification:()=>({available:true,verified:true})}
  const config={lifeAgentMode:'off',autonomousPlannerMinutes:180,autonomousPlannerDailyLimit:4};const old=JSON.stringify(config)
  const fresh=createFirstStart({...args,newInstall:true});assert.equal(fresh.status().lifeSetupPending,true);fresh.markWelcome();writeFileSync(args.credentialPath,'credential');fresh.verifyBili();fresh.complete([])
  const restarted=createFirstStart(args);assert.equal(restarted.status().lifeSetupPending,true);assert.equal(recommendFirstLifeSetup({pending:restarted.status().lifeSetupPending,config}),true)
@@ -440,7 +435,7 @@ test('fresh Life recommendation persists across restart, without changing saved 
 
 test('首次引导暂停跨重启保留，旧安装已完成生活推荐但未完成首导也会暂停，旧版已完成用户不重置',()=>{
  const home=mkdtempSync(join(tmpdir(),'fish-guide-closure-'));try{
-  const credentialPath=join(home,'cred'),stateFile=join(home,'first-start-v1.json');writeFileSync(credentialPath,'fixture');const args={stateDir:home,credentialPath,headlessSync:{hasAnyVerified:()=>true}};
+  const credentialPath=join(home,'cred'),stateFile=join(home,'first-start-v1.json');writeFileSync(credentialPath,'fixture');const args={stateDir:home,credentialPath,hostVerification:()=>({available:true,verified:true})};
   const first=createFirstStart({...args,newInstall:true});first.verifyBili();first.complete([]);first.finishLifeSetup();assert.equal(first.isReady(),false);
   const reopened=createFirstStart(args);assert.equal(reopened.status().firstGuidePending,true);assert.equal(reopened.status().completed,true);assert.equal(reopened.isReady(),false);
   const saved=JSON.parse(readFileSync(stateFile));delete saved.firstGuidePending;writeFileSync(stateFile,JSON.stringify(saved));assert.equal(createFirstStart(args).isReady(),false);
@@ -484,17 +479,15 @@ test('dev124 real host wiring: absent mandatory embedding blocks local role reca
  writeFileSync(desktop,'# verification invalidated\n'+readFileSync(desktop,'utf8'));turn(3);const blocked=await tool.execute({query:'珊瑚标本'},{agent});assert.equal(blocked.ok,false);assert.equal(blocked.choice,'unavailable');assert.equal(requests.length,0);assert.doesNotMatch(JSON.stringify(blocked),/独立记忆里的珊瑚标本/)
 })
 
-test('首次引导复用账号原生接收，浏览器兼容折叠',()=>{
+test('首次引导复用账号原生接收，无需独立浏览器',()=>{
  const page=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8'),js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8');
  assert.match(js,/wizardStages=\[[^\]]*'session','receive','embedding'/);
  const receive=js.slice(js.indexOf("if(stage==='receive'){"),js.indexOf("if(stage==='embedding'){",js.indexOf("if(stage==='receive'){")));
  assert.match(receive,/wizardInlineButton\('fs-wizard-receive-skip'[^\n]*wizardDraftSafe\(\)[^\n]*wizardAdvance\(\)/);
- assert.match(receive,/const card=\$\('fs-browser-login-heading'\)\.closest\('\.settings-section'\);moveWizardControl\(card\)/);
- assert.match(receive,/const details=\$\('fs-main-deps-details'\);moveWizardControl\(details\)/);
- assert.match(receive,/\$\('fs-browser-compatibility'\)\.insertBefore\(details,\$\('fs-browser-login-diagnostics'\)\)/);
+ assert.match(receive,/const card=\$\('fs-native-receive-heading'\)\.closest\('\.settings-section'\);moveWizardControl\(card\)/);
  assert.ok(receive.indexOf('fs-wizard-receive-skip')<receive.indexOf('moveWizardControl(card)'));
  assert.match(js,/wizardMounted==='embedding'&&!embeddingStepReady\(\)/);
- assert.match(page,/id="fs-native-receive-state"/);assert.match(page,/<details id="fs-browser-compatibility">/);assert.match(page,/id="fs-browser-login-qr-image"/);assert.match(page,/id="fs-browser-login-evidence"/);assert.doesNotMatch(page,/启用长期实时接收/);
+ assert.match(page,/id="fs-native-receive-state"/);assert.doesNotMatch(page,/browser-compatibility|browser-login-qr-image|启用长期实时接收/);
 })
 
 // Host-only setup must actually stream the exact draft route before saving it.
@@ -586,7 +579,7 @@ test('宿主图片声明 API：主人确认、原生设置回读、过期确认�
 
 test('首次引导不能复用旧 CLI 回执冒充宿主验证；宿主验收后不再回退旧证明',()=>{
  const home=mkdtempSync(join(tmpdir(),'fish-native-gate-'));const credentialPath=join(home,'bili_credential.json');let verified=false
- try{writeFileSync(credentialPath,'fixture');const gate=createFirstStart({stateDir:home,credentialPath,headlessSync:{hasAnyVerified:()=>true},hostVerification:()=>({available:true,verified})});gate.verifyBili();assert.equal(gate.status().requiredReady,false);assert.throws(()=>gate.complete([]),/不能跳过/);verified=true;assert.equal(gate.status().requiredReady,true);gate.complete([]);verified=false;assert.equal(gate.status().requiredReady,false)}finally{rmSync(home,{recursive:true,force:true})}
+ try{writeFileSync(credentialPath,'fixture');const gate=createFirstStart({stateDir:home,credentialPath,hostVerification:()=>({available:true,verified:true}),hostVerification:()=>({available:true,verified})});gate.verifyBili();assert.equal(gate.status().requiredReady,false);assert.throws(()=>gate.complete([]),/不能跳过/);verified=true;assert.equal(gate.status().requiredReady,true);gate.complete([]);verified=false;assert.equal(gate.status().requiredReady,false)}finally{rmSync(home,{recursive:true,force:true})}
 })
 
 test('已经完成宿主引导的安装重启时服务不可用，不读取旧 Headless 证明；真实宿主恢复后继续',()=>{

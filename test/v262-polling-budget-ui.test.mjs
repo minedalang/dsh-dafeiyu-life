@@ -211,7 +211,7 @@ test('polling overview retains raw evidence and uses existing status projection;
   const js=readFileSync(join(root,'lib/management-console.js'),'utf8')
   for(const id of ['polling-overview','polling-budget-status','polling-status-list','polling-rate-flow-lanes','net01-diagnostics-details'])assert.equal(html.split(`id="${id}"`).length-1,1,id)
   assert.match(html,/id="life-health-details" type="button">查看详情/)
-  assert.match(js,/\$\('life-health-details'\)\.addEventListener\('click',async\(\)=>\{[^\n]+await switchTab\('polling'\)[^\n]+revealTarget\(\$\('polling-browser-login-state'\)\)/)
+  assert.match(js,/\$\('life-health-details'\)\.addEventListener\('click',async\(\)=>\{[^\n]+await switchTab\('polling'\)[^\n]+revealTarget\(\$\('polling-native-receive-state'\)\)/)
   assert.match(js,/renderPollingRecent\(scheduler,data\.config\|\|\{\}\)/)
   assert.match(js,/typeof scheduler\.running!==\x27boolean\x27/)
   assert.match(html,/@starting-style\{dialog\[open\]/)
