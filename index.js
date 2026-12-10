@@ -240,6 +240,7 @@ import { readScopedHttpDiagnostics,withReadReason,currentReadReason } from './li
 import { fetchBiliCover } from './lib/bili-cover-proxy.mjs'
 import {createDmPollCursor} from './lib/dm-poll-cursor.mjs'
 import {createDmDetailQueue} from './lib/dm-detail-queue.mjs'
+import {createNativeNotificationReceive} from './lib/native-notification-receive.mjs'
 import {createDmDetailSingleflight} from './lib/dm-detail-singleflight.mjs'
 import {selectVisionPython,probeVisionPython,visionPythonCandidates,ensureVisionTempDir,visionTempPath,visionPythonTempEnv,productionVisionPython} from './lib/vision-python-runtime.mjs'
 import {createVisionEnvironmentRepair,probeVisionPythonAsync} from './lib/vision-environment-repair.mjs'
@@ -3768,7 +3769,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       //    ⇒ 这里只给一条**提示**（不自动改！），界面上让他一键确认 —— 自动把"私信对象"当主人等于把安全修复撤销 ✗
       ownerInfo: ownerInfo(),
       loggedIn: hasCredential(),
-      ...(captureManualOwnerTurn(exec).ownerTurn?.()?(()=>{const browser=browserLoginManagement.status(),scheduler=interactionScheduler.status();return {notificationReceive:{...browser.diagnostics,scheduler:scheduler.notificationTransport,running:scheduler.running,health:notificationReceiveHealth(browser,scheduler)}}})():{}),
+      ...(captureManualOwnerTurn(exec).ownerTurn?.()?(()=>{const browser=notificationReceiveStatus(),scheduler=interactionScheduler.status();return {notificationReceive:{...browser.diagnostics,nativeReceive:browser.nativeReceive,receiveSource:browser.receiveSource,scheduler:scheduler.notificationTransport,running:scheduler.running,health:notificationReceiveHealth(browser,scheduler)}}})():{}),
       onboarding:firstStart.status(),
         home: stateDir,
         report: join(outDir, `${dayKey(now)}.md`),
@@ -3807,7 +3808,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     async execute(args) {
       const r = await loginPoll(String(args.key ?? ''))
       if (r.state === 'ok') {
-        await browserLoginManagement.stop()
+        await stopReceiveSources()
         const staged=accountBinding.stage(r.credential)
         cancelActiveDuty()
         log('扫码身份已暂存，等待在线核验与显式确认')
@@ -4898,14 +4899,14 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       let result
       try{result=await reader(cred,{readBudget:biliReadBudget,isCurrent})}
       catch(error){
-        try{if(isCurrent()&&error?.name!=='BiliReadDeferredError'&&classifyPollFailure(error)==='network')browserLoginManagement?.noteHttpNetworkFailure(receiveScope,startedAt)}catch{}
+        try{if(isCurrent()&&error?.name!=='BiliReadDeferredError'&&classifyPollFailure(error)==='network')(browserLoginManagement?.noteHttpNetworkFailure(receiveScope,startedAt),nativeNotificationReceive?.noteHttpNetworkFailure(receiveScope,startedAt))}catch{}
         throw error
       }
       accountBinding.assertReady()
       if(!isCurrent()||String(dmCred(stateDir)?.dedeuserid||'')!==accountUid)throw Error('平台账号已经切换，丢弃本次通知计数')
       // Reuse only an actual successful, same-generation HTTP counter read.
       // This signals the existing receive manager, not another HTTP probe.
-      try{browserLoginManagement?.noteHttpSuccess(receiveScope,startedAt)}catch{}
+      try{browserLoginManagement?.noteHttpSuccess(receiveScope,startedAt);nativeNotificationReceive?.noteHttpSuccess(receiveScope,startedAt)}catch{}
       return result
     }finally{release()}
   }
@@ -6595,10 +6596,32 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     },
     logger: {warn: (msg) => log('评论互动警告：'+msg),error:(msg)=>log('评论互动错误：'+msg)},
   })
-  let browserLoginManagement=null
+  let browserLoginManagement=null,nativeNotificationReceive=null,browserCompatibilitySelected=false,receiveTransition=false
+  // A single selected notification source. Existing persistent browser-origin
+  // account restrictions remain authoritative for both transports.
+  const selectedReceiveSource=()=>{
+    const browser=browserLoginManagement?.schedulerSource()??null
+    if(browserLoginManagement?.receiveProtected()||browserCompatibilitySelected)return browser
+    return nativeNotificationReceive?.source??browser
+  }
+  const selectedReceiveTransport=scope=>{
+    if(browserLoginManagement?.receiveProtected()||browserCompatibilitySelected)return browserLoginManagement?.transportStatus(scope)??null
+    const r=nativeNotificationReceive?.source(scope)
+    return r?{dm:r.dm.mode,social:r.social.mode,adapterConfigured:true}:null
+  }
+  const notificationReceiveStatus=options=>{
+    const b=browserLoginManagement.status(options)
+    const native= nativeNotificationReceive?.status()??null
+    return {...b,nativeReceive:native,receiveSource:browserCompatibilitySelected?'browser':'native'}
+  }
+  const stopReceiveSources=async()=>{
+    receiveTransition=true
+    try{if(nativeNotificationReceive&&await nativeNotificationReceive.stop()!==true)throw Error('原生接收关闭未确认，请完整退出宿主');await browserLoginManagement.stop();browserCompatibilitySelected=false}
+    finally{receiveTransition=false}
+  }
   const interactionScheduler = createInteractionScheduler({
-    getNotificationSource:()=>browserLoginManagement?.schedulerSource()??null,
-    getNotificationTransportStatus:scope=>browserLoginManagement?.transportStatus(scope)??null,
+    getNotificationSource:selectedReceiveSource,
+    getNotificationTransportStatus:selectedReceiveTransport,
     // The fast lane must use the same authenticated DM engine and lock/ledger,
     // but target one recently confirmed conversation instead of listing sessions.
     dm: {
@@ -6622,6 +6645,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       readIncremental:readHostDmIncremental,
       hasIncrementalCursor:()=>Boolean(dmDetailQueue.readDiscoveryCursor({tag:trustedLifeAccountTag(),generation:accountBinding.generation()})),
       hasHostIncrementalSnapshot:()=>dmDetailQueue.getSnapshot({tag:trustedLifeAccountTag(),generation:accountBinding.generation()})?.incremental===true,
+      latestContactHintAt:()=>dmDetailQueue.latestContactHintAt({tag:trustedLifeAccountTag(),generation:accountBinding.generation()}),
       hasDiscoverySnapshot:()=>Boolean(dmDetailQueue.getSnapshot({tag:trustedLifeAccountTag(),generation:accountBinding.generation()})),
       hasIncrementalDiscoverySnapshot:()=>dmDetailQueue.getSnapshot({tag:trustedLifeAccountTag(),generation:accountBinding.generation()})?.incremental===true,
       activeFastUids:options=>dmAutoreply.activeFastUids(options),
@@ -7078,9 +7102,17 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   let receiverBrowserInstall={phase:'idle',reason:null},receiverBrowserRecheckFailed=false
   const receiverSystemRepairAllowed=()=>goReceiverSystemInstallAllowed()&&receiverBrowserInstall.phase==='failed'&&((receiverBrowserInstall.reason==='browser-launch-check-failed'&&receiverBrowserInstall.diagnostic==='system-libraries-missing')||receiverBrowserInstall.reason==='browser-system-dependencies-failed')
   const receiverBrowserStatus=()=>{let available=false;try{resolveReceiverBrowser();available=true}catch{}return {...receiverBrowserInstall,available,recheckAvailable:Boolean(managedChromium(receiverBrowserRoot)),goSandboxCompatibility:goChromiumCompatibility(),systemDependenciesIncluded:goReceiverSystemInstallAllowed(),supported:chromiumSupported(),mainReady:venvReadyNow(),repairSystemDependenciesAllowed:!available&&receiverSystemRepairAllowed()}}
-  browserLoginManagement=createBrowserLoginManagement({onReceiveDiagnostic:log,hostOwnsDmDelta:true,resolveBrowser:resolveReceiverBrowser,getAccountTag:trustedLifeAccountTag,readBudget:biliReadBudget,renderQr:url=>renderBrowserLoginQr(venvPython(),url),profileRoot:join(homedir(),'.dafeiyu-browser-receive-profiles'),automaticLoginReceive:true,receiveIntentFile:join(stateDir,'browser-receive-intent.json'),receiveRequested:()=>loadCfg().masterEnabled===true,getAccount:()=>accountBinding.status(),canReceive:()=>{refreshCfg();return cfg.masterEnabled===true&&platformReady()},canStart:()=>!['packages','system-dependencies','download','verifying'].includes(receiverBrowserInstall.phase)&&sessionIntegration.getCapabilities()?.platform===true&&firstStart.status().completed&&integrationAvailable()&&!disasterPending()&&!blocksBrowserReceive(dmCapabilityRestriction())&&!biliReadBudget.status().blocked})
+  browserLoginManagement=createBrowserLoginManagement({onReceiveDiagnostic:log,hostOwnsDmDelta:true,allowAutomaticStart:()=>browserCompatibilitySelected,resolveBrowser:resolveReceiverBrowser,getAccountTag:trustedLifeAccountTag,readBudget:biliReadBudget,renderQr:url=>renderBrowserLoginQr(venvPython(),url),profileRoot:join(homedir(),'.dafeiyu-browser-receive-profiles'),automaticLoginReceive:true,receiveIntentFile:join(stateDir,'browser-receive-intent.json'),receiveRequested:()=>loadCfg().masterEnabled===true,getAccount:()=>accountBinding.status(),canReceive:()=>{refreshCfg();return cfg.masterEnabled===true&&platformReady()},canStart:()=>!['packages','system-dependencies','download','verifying'].includes(receiverBrowserInstall.phase)&&sessionIntegration.getCapabilities()?.platform===true&&firstStart.status().completed&&integrationAvailable()&&!disasterPending()&&!blocksBrowserReceive(dmCapabilityRestriction())&&!biliReadBudget.status().blocked})
+  nativeNotificationReceive=createNativeNotificationReceive({
+    getScope:()=>{const a=accountBinding.assertReady();return {uid:a.activeUid,generation:a.generation,tag:trustedLifeAccountTag(),integrationRevision:getSessionIntegration().revision}},
+    getCredential:()=>dmCred(stateDir),readBudget:biliReadBudget,
+    canRun:()=>!receiveTransition&&!browserCompatibilitySelected&&!browserLoginManagement.receiveProtected()&&!browserLoginManagement.status().busy&&cfg.masterEnabled===true&&cfg.dmWatch===true&&platformReady()&&firstStart.status().completed&&integrationAvailable()&&!disasterPending()&&!blocksBrowserReceive(dmCapabilityRestriction())&&!biliReadBudget.status().blocked,
+    onContact:(scope,uid)=>cfg.dmWatch===true&&dmDetailQueue.mergeContactHint(scope,uid),
+    onUnknown:scope=>interactionScheduler.recordVerifiedDmHint(scope),
+    onRestriction:(_scope,reason,code)=>browserLoginManagement.recordNativeRestriction(reason,code),onDiagnostic:log})
+  instanceShutdown.register('native-notification-receive',()=>nativeNotificationReceive.shutdown())
   instanceShutdown.register('browser-login-management',()=>browserLoginManagement.shutdown())
-  const semanticAssetTimer=setInterval(()=>{try{refreshCfg();browserLoginManagement.maintain()}catch{}},4000)
+  const semanticAssetTimer=setInterval(()=>{try{refreshCfg();nativeNotificationReceive.maintain();browserLoginManagement.maintain()}catch{}},4000)
   semanticAssetTimer.unref?.()
   ctx.effect(()=>()=>clearInterval(semanticAssetTimer),'bili-duty: 必需语义模型健康检查关闭')
   let embeddingShutdownJob
@@ -9107,7 +9139,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           else {
             repairBackup.done=true
             // The existing installer passed actual readiness. This receipt is not a browser readiness proof.
-            installStage('browser-runtime',3);try{await prepareReceiverBrowser({repairSystemDependencies:localOwner&&goReceiverSystemInstallAllowed()})}catch{receiverBrowserInstall={phase:'failed',reason:'browser-install-or-check-failed'};appendInstall('实时接收浏览器准备失败；主依赖已通过验证，仍可使用 HTTP。\n')}
+            appendInstall('主依赖就绪；私信优先使用原生实时接收，专用 Chromium 可在消息感知中按需安装。\n')
             if(!mainDependencyReceipt.record())appendInstall('新版主依赖安装校验记录未能保存；实际环境检查结果不变，可稍后重试。\n')
           }
         }
@@ -9425,7 +9457,7 @@ logger:{warn:m=>log('社交意图：'+m)}
               lastSkipReason:safeCode(pulse.lastSkipReason),lastErrorAt:asMs(pulse.lastErrorAt),
               startCount:asMs(pulse.startCount),lastStartedAt:asMs(pulse.lastStartedAt),
               lastStoppedAt:asMs(pulse.lastStoppedAt),stale:pulse.stale===true}},
-          interaction:{checks,repliesEnabled:interactionRepliesAllowed(cfg),notificationReceive:browserLoginManagement.diagnostics(),notificationTransport:scheduler.notificationTransport?{dm:safeCode(scheduler.notificationTransport.dm),social:safeCode(scheduler.notificationTransport.social),observedAt:asMs(scheduler.notificationTransport.observedAt),adapterConfigured:scheduler.notificationTransport.adapterConfigured===true,recoveryPending:scheduler.notificationTransport.recoveryPending===true}:null,ownerPriority:Object.fromEntries(Object.entries(scheduler.ownerPriority||{}).filter(([key,value])=>['enabled','checks','lastCheckedAt','lastFinishedAt','durationMs','idleSeconds','activeSeconds','intervalSeconds','nextAt'].includes(key)&&(typeof value==='boolean'||Number.isSafeInteger(value)&&value>=0)))}}
+          interaction:{checks,repliesEnabled:interactionRepliesAllowed(cfg),notificationReceive:{...browserLoginManagement.diagnostics(),nativeReceive:nativeNotificationReceive.status(),receiveSource:browserCompatibilitySelected?'browser':'native'},notificationTransport:scheduler.notificationTransport?{dm:safeCode(scheduler.notificationTransport.dm),social:safeCode(scheduler.notificationTransport.social),observedAt:asMs(scheduler.notificationTransport.observedAt),adapterConfigured:scheduler.notificationTransport.adapterConfigured===true,recoveryPending:scheduler.notificationTransport.recoveryPending===true}:null,ownerPriority:Object.fromEntries(Object.entries(scheduler.ownerPriority||{}).filter(([key,value])=>['enabled','checks','lastCheckedAt','lastFinishedAt','durationMs','idleSeconds','activeSeconds','intervalSeconds','nextAt'].includes(key)&&(typeof value==='boolean'||Number.isSafeInteger(value)&&value>=0)))}}
   }
   // Management-only projection: no new Life scheduler, no persistent resource history.
   let resourcePrevious=null,resourceFlight=null
@@ -12231,7 +12263,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         }else if(mode==='independent_dsh'){try{const r=dshVisionReview.status();remote={verified:r.verified===true,status:r.status}}catch{remote=null}}
         refreshCfg()
         return sendJson(res,200,systemHealthSnapshot({planner:autonomousPlanner.status(),
-        masterEnabled:cfg.masterEnabled===true,scheduler:interactionScheduler.status(),browserReceive:browserLoginManagement.status(),send:socialSendTransaction.inspect(),dmRestriction:dmCapabilityRestriction(),
+        masterEnabled:cfg.masterEnabled===true,scheduler:interactionScheduler.status(),browserReceive:notificationReceiveStatus(),send:socialSendTransaction.inspect(),dmRestriction:dmCapabilityRestriction(),
         vision:{configured:cfg.visionEnabled===true&&(resolvedVisionMode()==='independent_local'
             ?Boolean(getLocalVisionModel(cfg.visionLocalModel))
             :resolvedVisionMode()==='independent_native'?Boolean(getLlamaVisionModel(cfg.visionLocalModel)):Boolean(cfg.visionModelId||cfg.pluginDefaultModelId)),
@@ -12392,7 +12424,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       if(generation!==accountBinding.generation()||revision!==getSessionIntegration().revision||modelMode!==cfg.visionMode||selected!==cfg.visionLocalModel||visionEnabled!==(cfg.visionEnabled===true)||embeddingEnabled!==(cfg.mainSessionMemoryEmbeddingEnabled===true)||requested!==(cfg.localModelCpuOnly===true?'cpu':'auto'))return sendJson(res,409,{ok:false,error:'运行作用域已变化，请刷新'})
       const model=v?.models?.find(m=>m.id===selected),launch=v?.runtime?.lastLaunch
       const planner=autonomousPlanner.status(),scheduler=interactionScheduler.status()
-      const health=(()=>{try{return systemHealthSnapshot({planner,scheduler,masterEnabled:cfg.masterEnabled===true,browserReceive:browserLoginManagement.status(),send:socialSendTransaction.inspect(),dmRestriction:platformReady()?dmCapabilityRestriction():null,vision:{configured:visionEnabled,mode:resolvedVisionMode(),...((attempt)=>attempt?{at:attempt.at,ok:attempt.ok,status:attempt.status,lastAttempt:attempt}:{})(readProductionVisionStatus(stateDir)||lastLifeVisionActivity)},schedulerExpected:platformReady()&&cfg.masterEnabled===true,lifeExpected:platformReady()&&cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'})}catch{return null}})()
+      const health=(()=>{try{return systemHealthSnapshot({planner,scheduler,masterEnabled:cfg.masterEnabled===true,browserReceive:notificationReceiveStatus(),send:socialSendTransaction.inspect(),dmRestriction:platformReady()?dmCapabilityRestriction():null,vision:{configured:visionEnabled,mode:resolvedVisionMode(),...((attempt)=>attempt?{at:attempt.at,ok:attempt.ok,status:attempt.status,lastAttempt:attempt}:{})(readProductionVisionStatus(stateDir)||lastLifeVisionActivity)},schedulerExpected:platformReady()&&cfg.masterEnabled===true,lifeExpected:platformReady()&&cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'})}catch{return null}})()
       return sendJson(res,200,{ok:true,at:Date.now(),pluginBuild:loadedPluginBuild,resources,storage,bridge,runtime:{requested,effective:e?.runtime?.mode||v?.runtime?.mode||null},
         models:{embedding:e?{state:e.server?.ready?'ready':e.server?.running?'starting':e.progress?.phase==='error'?'failed':e.model?.installed&&e.runtime?.installed?'assets':['preparing','downloading','verifying-assets','extracting-runtime','importing-model','starting-runtime'].includes(e.progress?.phase)?'preparing':'missing',enabled:embeddingEnabled,backend:backend(e.server?.acceleration),progress:e.progress?.phase==='downloading'?progress(e.progress):null,indexReady:embeddingIndex.status().ready===true}:null,
           vision:v?{name:model?.name||'Qwen3.5 2B / 4B',enabled:visionEnabled&&modelMode==='independent_native',state:v.productionBusy?'running':v.visionBusy?'preparing':v.progress?.phase==='error'&&v.progress?.model===selected?'failed':model?.filesPresent&&v.runtime?.installed?'assets':'missing',backend:null,lastBackend:launch&&launch.model===selected?backend(launch):null,progress:v.progress?.phase==='downloading'?progress(v.progress):null}:null,
@@ -13064,18 +13096,21 @@ logger:{warn:m=>log('社交意图：'+m)}
     if(path.startsWith('/api/bili-duty/account/browser-login/')){
       res.setHeader?.('Cache-Control','no-store')
       const operationAllowed=explicitManagementIntent(req)&&['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress||''))
-      if(req.method==='GET'&&path==='/api/bili-duty/account/browser-login/status')return sendJson(res,200,{...browserLoginManagement.status({includeQr:operationAllowed}),browserRuntime:receiverBrowserStatus(),operationAllowed})
+      if(req.method==='GET'&&path==='/api/bili-duty/account/browser-login/status')return sendJson(res,200,{...notificationReceiveStatus({includeQr:operationAllowed}),browserRuntime:receiverBrowserStatus(),operationAllowed})
       if(req.method!=='POST'||!operationAllowed)return sendJson(res,403,{ok:false,error:'实时消息登录仅允许本机主人操作'})
       try{
         if(path==='/api/bili-duty/account/browser-login/install-browser'){const body=await readBody(req);const result=runReceiverBrowserInstall({repairSystemDependencies:body?.repairSystemDependencies===true,recheckExisting:body?.recheckExisting===true});return sendJson(res,result.ok?200:409,result)}
+        if(['start-qr','start','verify','recover','start-receive'].includes(path.split('/').at(-1))){
+          browserCompatibilitySelected=true;await nativeNotificationReceive.stop();if(nativeNotificationReceive.status().closingUnconfirmed)throw Error('原生连接关闭未确认，请完整重启宿主后再切换兼容接收')
+        }
         if(path==='/api/bili-duty/account/browser-login/start-qr')return sendJson(res,200,{...await browserLoginManagement.restartQr({waitForExit:false}),browserRuntime:receiverBrowserStatus(),operationAllowed})
         if(path==='/api/bili-duty/account/browser-login/start')return sendJson(res,200,browserLoginManagement.login())
         if(path==='/api/bili-duty/account/browser-login/verify')return sendJson(res,200,await browserLoginManagement.verify())
         if(path==='/api/bili-duty/account/browser-login/recover'){const body=await readBody(req);return sendJson(res,200,browserLoginManagement.recover({confirmed:body?.confirmed===true,mode:body?.mode,recoveryId:body?.recoveryId}))}
         if(path==='/api/bili-duty/account/browser-login/start-receive')return sendJson(res,200,browserLoginManagement.startReceive())
-        if(path==='/api/bili-duty/account/browser-login/stop')return sendJson(res,200,await browserLoginManagement.stop())
+        if(path==='/api/bili-duty/account/browser-login/stop'){await browserLoginManagement.stop();browserCompatibilitySelected=false;return sendJson(res,200,notificationReceiveStatus())}
         return sendJson(res,404,{ok:false,error:'未知登录操作'})
-      }catch(e){return sendJson(res,409,{ok:false,error:String(e?.message||'浏览器登录操作失败')})}
+      }catch(e){if(!browserLoginManagement.status().busy)browserCompatibilitySelected=false;return sendJson(res,409,{ok:false,error:String(e?.message||'浏览器登录操作失败')})}
     }
     if (req.method === 'GET' && path === '/api/bili-duty/account/status')
       return sendJson(res,200,{ok:true,...accountBinding.status()})
@@ -13087,7 +13122,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       catch{return sendJson(res,409,{ok:false,error:'待确认账号暂未通过在线核验；可重试或重新扫码'})}
     }
     if (req.method === 'POST' && path === '/api/bili-duty/account/confirm') {
-      await browserLoginManagement.stop()
+      await stopReceiveSources()
       cancelActiveDuty()
       const body=await readBody(req)
       const result=await accountBinding.activate({expectedUid:body.uid})
@@ -13104,7 +13139,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         accountBinding.logout({expectedUid:body.uid})
         cancelActiveDuty()
         retireMcp()
-        await browserLoginManagement.stop()
+        await stopReceiveSources()
         await Promise.all([...retiringMcp])
         const after=accountBinding.status()
         if(after.credentialUid||after.pendingUid)throw Error('account-changed-during-logout')
@@ -13135,7 +13170,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       const body = await readBody(req)
       const r = await loginPoll(String(body.key || ''))
       if (r.state === 'ok') {
-        await browserLoginManagement.stop()
+        await stopReceiveSources()
         const staged=accountBinding.stage(r.credential)
         cancelActiveDuty()
         log('扫码身份已暂存，等待在线核验与显式确认')

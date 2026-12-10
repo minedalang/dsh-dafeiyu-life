@@ -32,6 +32,18 @@ test('host uses server microsecond cursor, same budget and only same-account inb
  globalThis.fetch=async()=>response({code:-509});await assert.rejects(readNewSessions(cred,ts,{readBudget:budget}),/code=-509/);assert.equal(budget.status().blocked,true)
  await assert.rejects(readNewSessions(cred,ts,{readBudget:budget}),{name:'BiliReadDeferredError'})
 })
+test('explicit null empty incremental response is successful transport but cannot settle an unknown hint',async t=>{
+ const original=globalThis.fetch;t.after(()=>{globalThis.fetch=original})
+ const successful=[];const readBudget={acquire(){},noteSuccess:k=>successful.push(k)}
+ globalThis.fetch=async()=>response(body(null))
+ assert.deepEqual(await readNewSessions(cred,ts,{readBudget}),{rows:[],complete:false,nextTs:null})
+ assert.deepEqual(successful,['dm-delta'])
+ for(const data of [{},{session_list:0},{session_list:{}},null]){
+  globalThis.fetch=async()=>response({code:0,data})
+  await assert.rejects(readNewSessions(cred,ts,{readBudget}),/响应结构不完整/)
+ }
+ assert.deepEqual(successful,['dm-delta'])
+})
 test('host rejects stale account after HTTP result and uses list session_ts rather than message timestamp',async t=>{
  const original=globalThis.fetch;t.after(()=>{globalThis.fetch=original});let current=true,calls=0
  globalThis.fetch=async()=>{calls++;return {status:200,json:async()=>{current=false;return body()}}}

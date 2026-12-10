@@ -364,9 +364,17 @@ flowchart TB
   sharedReadBudget -.-> readAvailability
   networkPollBackoff -.-> readAvailability
   readAvailability -.-> managementReadView
-  browserLoginUI["首次设置可选扫码 / 消息感知：缺少浏览器可补装；核验、连接与生产就绪分开显示"]
+  browserLoginUI["一次扫码 / 消息感知：原生私信优先，兼容浏览器按需安装；连接与同账号通知分别显示"]
   browserLoginSetup["受管浏览器登录管理｜已有浏览器或经启动验证的专用 Chromium；官方登录、同账号核验、退出回收；独占账号级持久化接入保护与代际绑定的单次恢复；后台就绪自动接线"]
+  nativeNotificationReceive["宿主原生 WebSocket｜现有账号核验、连续通知与心跳、断线补偿及小时恢复；评论暂用 HTTP"]
+  browserLoginUI --> nativeNotificationReceive
   browserLoginUI --> browserLoginSetup
+  nativeNotificationReceive --> notificationSourceDev13
+  nativeNotificationReceive -->|同账号 UID 提示，无伪造未读数| dmDeltaSnapshot
+  browserLoginSetup -.->|原持久接入保护与互斥兼容选择| nativeNotificationReceive
+  sharedReadBudget -.-> nativeNotificationReceive
+  dmSentinel -.->|现有 HTTP 成功/网络失败回执| nativeNotificationReceive
+  %% @code nativeNotificationReceive | lib/native-notification-receive.mjs | export function createNativeNotificationReceive
   browserLoginSetup -.->|同账号核验；原维护节拍自动启动与小时重试；拒绝/优先核验期间不降级| notificationSourceDev13
   dmSentinel -.->|当前账号真实 HTTP 成功或网络失败回执；不新增探测| browserLoginSetup
   socialSentinel -.->|当前账号真实 HTTP 成功或网络失败回执| browserLoginSetup
@@ -907,6 +915,7 @@ mainCompact284 --> nativeCompact284
 
 ```mermaid
 %% dev.14 社交接续：同轮明确选择的已核验公开视频兴趣（不要求发出回复）进入原公开 Episode；分享链接选择可复用已核验资料。原授权、普通预算、视觉门禁、未知外发冻结不变。诊断调用与预约分开，子只读回执与后续协议失败分开。
+%% dev.14 原生私信 WebSocket 已接生产调度，联系人进入原详情队列，评论仍 HTTP；Life 候选、意愿、权限和回执归属不变。
 %% dev.14 维护者批准旧 DSH Headless 生产执行退役：只允许宿主模型；旧模型同步拒绝，旧 CLI 证明不能授权；视频日报生成及展示退役，保留真实运行诊断/回执、历史归档，Chromium 不变。实际宿主升级与视觉验收仍待完成。
 %% dev.14 Headless 退役续批：独立宿主记忆真实路线验证后原 first-start 持久迁移标记，不借旧 CLI 回执；原报告读取意愿账本逐项写入结果及已核验独立字幕/转写来源，精确日入选数来自原 SQLite；只读报告不授权行为，代际/开关失效丢弃，旧兼容及实机门禁保留。
 %% dev.14 自主生活停摆续批（实机验证候选）：普通手动考虑与自动生活复用同一合法公开搜索、Episode 续行菜单及执行路径；专用待办、分享、匿名社交及视频入口继续原范围。普通决策和 Episode 续行按真实候选提供说明，合并重复提示，保留核心人设、模拟状态、休息决定、动作契约、账号、权限、原预算和回执。无新增固定行为、调度器或普通轮次模型调用。12月9日日志五次 skip 尚不能归因到单一因素；同源离线装配及执行回归不等于真实模型行为恢复，releaseReady:false。
@@ -1419,6 +1428,7 @@ mainCompact284 --> nativeCompact284
 
 ```mermaid
 %% dev.14 社交接续：同轮明确选择的已核验公开视频兴趣（不要求发出回复）进入原公开 Episode；分享链接选择可复用已核验资料。原授权、普通预算、视觉门禁、未知外发冻结不变。诊断调用与预约分开，子只读回执与后续协议失败分开。
+%% dev.14 原生私信 WebSocket 已接生产调度，联系人进入原详情队列，评论仍 HTTP；Life 候选、意愿、权限和回执归属不变。
 %% dev.14 维护者批准旧 DSH Headless 生产执行退役：只允许宿主模型；旧模型同步拒绝，旧 CLI 证明不能授权；视频日报生成及展示退役，保留真实运行诊断/回执、历史归档，Chromium 不变。实际宿主升级与视觉验收仍待完成。
 %% dev.14 Headless 退役续批：独立宿主记忆真实路线验证后原 first-start 持久迁移标记，不借旧 CLI 回执；原报告读取意愿账本逐项写入结果及已核验独立字幕/转写来源，精确日入选数来自原 SQLite；只读报告不授权行为，代际/开关失效丢弃，旧兼容及实机门禁保留。
 %% dev.14 自主生活停摆续批（实机验证候选）：普通手动考虑与自动生活复用同一合法公开搜索、Episode 续行菜单及执行路径；专用待办、分享、匿名社交及视频入口继续原范围。普通决策和 Episode 续行按真实候选提供说明，合并重复提示，保留核心人设、模拟状态、休息决定、动作契约、账号、权限、原预算和回执。无新增固定行为、调度器或普通轮次模型调用。12月9日日志五次 skip 尚不能归因到单一因素；同源离线装配及执行回归不等于真实模型行为恢复，releaseReady:false。
@@ -2030,6 +2040,7 @@ mainCompact284 --> nativeCompact284
 
 ```mermaid
 %% dev.14 社交接续：同轮明确选择的已核验公开视频兴趣（不要求发出回复）进入原公开 Episode；分享链接选择可复用已核验资料。原授权、普通预算、视觉门禁、未知外发冻结不变。诊断调用与预约分开，子只读回执与后续协议失败分开。
+%% dev.14 原生私信 WebSocket 已接生产调度，联系人进入原详情队列，评论仍 HTTP；Life 候选、意愿、权限和回执归属不变。
 %% dev.14 维护者批准旧 DSH Headless 生产执行退役：只允许宿主模型；旧模型同步拒绝，旧 CLI 证明不能授权；视频日报生成及展示退役，保留真实运行诊断/回执、历史归档，Chromium 不变。实际宿主升级与视觉验收仍待完成。
 %% dev.14 Headless 退役续批：独立宿主记忆真实路线验证后原 first-start 持久迁移标记，不借旧 CLI 回执；原报告读取意愿账本逐项写入结果及已核验独立字幕/转写来源，精确日入选数来自原 SQLite；只读报告不授权行为，代际/开关失效丢弃，旧兼容及实机门禁保留。
 %% dev.14 自主生活停摆续批（实机验证候选）：普通手动考虑与自动生活复用同一合法公开搜索、Episode 续行菜单及执行路径；专用待办、分享、匿名社交及视频入口继续原范围。普通决策和 Episode 续行按真实候选提供说明，合并重复提示，保留核心人设、模拟状态、休息决定、动作契约、账号、权限、原预算和回执。无新增固定行为、调度器或普通轮次模型调用。12月9日日志五次 skip 尚不能归因到单一因素；同源离线装配及执行回归不等于真实模型行为恢复，releaseReady:false。

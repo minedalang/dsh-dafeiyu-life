@@ -484,17 +484,17 @@ test('dev124 real host wiring: absent mandatory embedding blocks local role reca
  writeFileSync(desktop,'# verification invalidated\n'+readFileSync(desktop,'utf8'));turn(3);const blocked=await tool.execute({query:'珊瑚标本'},{agent});assert.equal(blocked.ok,false);assert.equal(blocked.choice,'unavailable');assert.equal(requests.length,0);assert.doesNotMatch(JSON.stringify(blocked),/独立记忆里的珊瑚标本/)
 })
 
-test('首次引导可选实时接收扫码，管理页展示证据而非二次启用',()=>{
+test('首次引导复用账号原生接收，浏览器兼容折叠',()=>{
  const page=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8'),js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8');
  assert.match(js,/wizardStages=\[[^\]]*'session','receive','embedding'/);
  const receive=js.slice(js.indexOf("if(stage==='receive'){"),js.indexOf("if(stage==='embedding'){",js.indexOf("if(stage==='receive'){")));
  assert.match(receive,/wizardInlineButton\('fs-wizard-receive-skip'[^\n]*wizardDraftSafe\(\)[^\n]*wizardAdvance\(\)/);
  assert.match(receive,/const card=\$\('fs-browser-login-heading'\)\.closest\('\.settings-section'\);moveWizardControl\(card\)/);
  assert.match(receive,/const details=\$\('fs-main-deps-details'\);moveWizardControl\(details\)/);
- assert.match(receive,/card\.insertBefore\(details,\$\('fs-browser-login-diagnostics'\)\)/);
+ assert.match(receive,/\$\('fs-browser-compatibility'\)\.insertBefore\(details,\$\('fs-browser-login-diagnostics'\)\)/);
  assert.ok(receive.indexOf('fs-wizard-receive-skip')<receive.indexOf('moveWizardControl(card)'));
  assert.match(js,/wizardMounted==='embedding'&&!embeddingStepReady\(\)/);
- assert.match(page,/id="fs-browser-login-qr-image"/);assert.match(page,/id="fs-browser-login-evidence"/);assert.doesNotMatch(page,/启用长期实时接收/);
+ assert.match(page,/id="fs-native-receive-state"/);assert.match(page,/<details id="fs-browser-compatibility">/);assert.match(page,/id="fs-browser-login-qr-image"/);assert.match(page,/id="fs-browser-login-evidence"/);assert.doesNotMatch(page,/启用长期实时接收/);
 })
 
 // Host-only setup must actually stream the exact draft route before saving it.
