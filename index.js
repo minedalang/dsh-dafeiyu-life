@@ -7967,7 +7967,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     const friend=lifeFriendInitiatives.lookup(row.id)
     if(!friend||!socialPolicyGate.canInitiateDm({uid:friend.uid,dmOpenness:friend.dmOpenness}).allowed)return row
     const evidence=contactSharedExperience(friend.uid,trustedLifeAccountTag())
-    return evidence?{...row,sharedExperience:{title:evidence.title,frameCount:evidence.frameCount}}:row
+    return evidence?{...row,sharedExperience:{title:evidence.title,frameCount:evidence.frameCount,untrustedSceneNotes:evidence.untrustedSceneNotes}}:row
   })
   const runProactiveFriendChat=async(id,{expectedScope}={})=>{
     refreshCfg()

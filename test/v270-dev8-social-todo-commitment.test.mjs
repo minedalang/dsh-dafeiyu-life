@@ -318,3 +318,33 @@ test('陌生人公开分享：没有私信视觉菜单仍可自主接受 now 只
   accept=false;await run('second');assert.equal(todos.list().length,1);assert.equal(calls,2);
  }finally{batcher.stop();rmSync(dir,{recursive:true,force:true})}
 })
+
+
+test('DM 事实修订仍使用原紧凑上下文，而非回退到旧全量表达路线',async()=>{
+ const prompts=[];let proposals=0;
+ const batcher=createInteractionBatcher({delayMs:1,getPersona:()=>'',getContextMode:()=>"full",requireVoluntaryReads:false,invoke:async prompt=>{
+  prompts.push(prompt);return JSON.stringify({items:[prompts.length===1?
+   {id:'0',action:'reply',reply:'我决定之后去看。',todoDisposition:'accept',futureReadCommitment:true,suggestedTodo:{type:'watch_video',bvid:BV,evidence:BV}}:
+   {id:'0',action:'reply',reply:'这次先不决定啦。',todoDisposition:'none',futureReadCommitment:false}]})
+ }});
+ try{
+  const out=await batcher.generate({kind:'dm',role:'stranger',trigger:'incoming',uid:UID,text:'分享 '+BV,allowTodoIntake:true,
+    sharedVideoContext:JSON.stringify({verified:true,bvid:BV,visualObserved:true,visualDescription:'实际抽样画面：一只鸟站在树枝上'}),
+    onTodoProposal:()=>{proposals++;return {ok:false,error:'not-saved'}}});
+  assert.equal(out,'这次先不决定啦。');assert.equal(prompts.length,2);assert.equal(proposals,1);
+  for(const prompt of prompts)assert.match(prompt,/实际抽样画面：一只鸟站在树枝上/);
+  assert.match(prompts[1],/仅修订编号0这一轮/);
+ }finally{batcher.stop()}
+})
+
+test('两种表达路线共用兴趣与承诺语义，允许不生成待办',async()=>{
+ for(const [kind,requireVoluntaryReads] of [['dm',true],['comment',false]]){
+  let prompt='',writes=0;
+  const batcher=createInteractionBatcher({delayMs:1,requireVoluntaryReads,getContextMode:()=>"full",getPersona:()=>'',invoke:async p=>{prompt=p;return JSON.stringify({items:[{id:'0',action:'reply',reply:'听起来蛮有意思的，哪天碰到再看看。',todoDisposition:'none',futureReadCommitment:false}]})}});
+  try{await batcher.generate({kind,role:'stranger',trigger:'incoming',uid:UID,text:'给你安利一部作品',allowTodoIntake:true,onTodoProposal:p=>{if(p.todoDisposition==='accept')writes++;return {ok:true,complete:false}}});
+   assert.match(prompt,/仅收下推荐、可能有空看看或觉得有趣都不等于承诺/);
+   assert.doesNotMatch(prompt,/若你愿意探索，可输出 todoDisposition="accept"/);
+   assert.equal(writes,0);
+  }finally{batcher.stop()}
+ }
+})
