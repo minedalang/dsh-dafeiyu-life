@@ -654,10 +654,33 @@ test('verified standalone host memory marks migration without platform onboardin
 })
 
 
-test('capability card is reachable before platform login and local wizard omits account stage after restart',()=>{
+test('first guide owns a direct platform choice; normal capability card remains outside progressive guide',()=>{
  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8'),html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8');
- assert.ok(html.indexOf('id="fs-session-integration"')<html.indexOf('id="fs-guided-setup"'));assert.match(html,/data-progressive="true"\] > :not\(#fs-guided-setup\):not\(#fs-session-integration\)/);
- const start=js.indexOf('  const wizardStages='),end=js.indexOf('  const wizardCopy=',start),flowStart=js.indexOf('  const wizardFlow='),flowEnd=js.indexOf('  const embeddingStepReady=',flowStart);
+ assert.ok(html.indexOf('id="fs-session-integration"')<html.indexOf('id="fs-guided-setup"'));assert.match(html,/data-progressive="true"\] > :not\(#fs-guided-setup\)/);assert.match(js,/guidePlatformChoice:enabled/);
+ const start=js.indexOf('  const wizardStages='),end=js.indexOf('  const wizardCopy=',start),flowStart=js.indexOf('  const wizardFlow='),flowEnd=js.indexOf('  const renderPlatformChoices=',flowStart);
  const flow=runInNewContext(js.slice(start,end)+js.slice(flowStart,flowEnd)+'\nwizardFlow',{platformEnabled:s=>s.capabilities.active.platform===true});
- assert.deepEqual([...flow({guideRequired:true,capabilities:{active:{platform:false}}})],['session','embedding','finish']);assert.ok(flow({guideRequired:true,capabilities:{active:{platform:true}}}).includes('account'));
+ assert.deepEqual([...flow({guideRequired:true,capabilities:{active:{platform:false}}})],['session','embedding','finish']);assert.ok(flow({guideRequired:true,capabilities:{active:{platform:true}}}).includes('account'));assert.deepEqual([...flow({guideRequired:true,platformChoiceAvailable:true,capabilities:{active:{platform:false}}})],['platform','session','embedding','finish']);assert.equal(flow({guideRequired:true,platformChoiceAvailable:true,capabilities:{active:{platform:true}}})[0],'platform');
+})
+
+test('new platform choice is a navigation receipt only, survives restart, and cannot rewrite a completed guide',()=>{
+ const home=mkdtempSync(join(tmpdir(),'fish-guide-choice-'));const make=()=>createFirstStart({stateDir:home,credentialPath:join(home,'bili_credential.json'),newInstall:true,hostVerification:()=>({available:true,verified:false})});
+ try{const g=make();assert.equal(g.status().platformChoiceAvailable,true);assert.equal(g.status().guidePlatformChoice,null);g.choosePlatform(false);assert.equal(make().status().guidePlatformChoice,false);assert.equal(g.status().requiredReady,false);g.choosePlatform(true);assert.equal(g.status().guidePlatformChoice,true);g.choosePlatform(false);g.finishGuide({revision:g.status().guideRevision,confirm:'FINISH_GUIDE'},{platform:false,semanticReady:true});assert.equal(g.status().platformChoiceAvailable,false);assert.throws(()=>g.choosePlatform(true));assert.equal(g.status().biliVerified,false)}finally{rmSync(home,{recursive:true,force:true})}
+})
+test('real owner guide route selects only platform preference, leaves existing other capabilities and credentials unchanged',async()=>{
+ const home=mkdtempSync(join(tmpdir(),'fish-guide-route-'));let handler;
+ try{const ctx={get:k=>k==='dshHomePath'?(...p)=>join(home,...p):undefined,logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>f(),settings:{describe(){return []}}};apply(ctx,{});
+  const call=async(path,body)=>{const req=Readable.from(body?[Buffer.from(JSON.stringify(body))]:[]);req.method=body?'POST':'GET';req.url='/api/bili-duty/onboarding/'+path;req.headers={host:'localhost','x-dafeiyu-management-intent':'1'};let status,result;await handler(req,{writeHead(n){status=n},end(x){result=JSON.parse(x)}});return {status,result}};
+  const before=(await call('status')).result;assert.equal(before.platformChoiceAvailable,true);assert.equal(before.guidePlatformChoice,null);const caps=before.capabilities.active;const payload={capabilities:{...caps},expectedRevision:before.capabilities.revision,confirm:'REQUEST_CAPABILITIES_RESTART',guidePlatformChoice:true};
+  assert.equal((await call('capabilities',{...payload,capabilities:{...caps,automaticMemory:false}})).status,409);assert.equal((await call('capabilities',payload)).status,200);assert.equal((await call('status')).result.guidePlatformChoice,true);
+  const r=await call('capabilities',{...payload,capabilities:{...caps,platform:false},guidePlatformChoice:false});assert.equal(r.status,200);assert.equal(r.result.restartRequired,true);assert.equal(r.result.active.platform,true);assert.equal(r.result.requested.platform,false);const after=(await call('status')).result;assert.equal(after.guidePlatformChoice,false);assert.equal(after.biliVerified,false);assert.equal(after.requiredReady,false);assert.equal(after.localMemoryReady,false);
+ }finally{rmSync(home,{recursive:true,force:true})}
+})
+
+test('developer preview directly branches, can go back and reselect, and never calls production setup endpoints',async()=>{
+ const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8'),start=js.indexOf('  const wizardStages='),end=js.indexOf('  let wizardDefaultDone=',start),flow=js.indexOf('  const wizardFlow='),preview=js.indexOf('  const embeddingStepReady=',flow);
+ const make=(text='')=>({textContent:text,children:[],style:{},events:{},append(...els){this.children.push(...els)},replaceChildren(){this.children=[]},get lastElementChild(){return this.children.at(-1)},addEventListener(k,f){this.events[k]=f},close(){this.closed=true}}),nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,make());return nodes.get(id)};
+ let opened=0;runInNewContext(js.slice(start,end)+js.slice(flow,preview),{$,node:(_tag,text)=>make(text),mobileLocal:()=>false,mobileViewOnly:false,capabilityKeys:['platform','autonomous','persona','automaticMemory','bridge'],platformEnabled:s=>s.capabilities.active.platform===true,run:f=>f(),showNativeDialog:()=>opened++,request:()=>assert.fail('preview must not call real endpoint'),loadFirstStart:()=>assert.fail('preview must not refresh live setup')});
+ $('dev-onboarding-preview').events.click();assert.equal(opened,1);assert.equal($('dev-onboarding-next').hidden,true);
+ const choose=i=>$('dev-onboarding-content').children[0].children[i].events.click();await choose(1);assert.equal($('dev-onboarding-stage').textContent,'连接主 Session');assert.equal($('dev-onboarding-step').textContent,'演练步骤 2 / 4');
+ $('dev-onboarding-back').events.click();await choose(0);assert.equal($('dev-onboarding-stage').textContent,'安装运行环境');$('dev-onboarding-next').onclick();assert.equal($('dev-onboarding-stage').textContent,'登录 B站');$('dev-onboarding-close').events.click();assert.equal($('dev-onboarding-dialog').closed,true);
 })

@@ -392,3 +392,16 @@ test('wrong host direct registry result is not treated as bound live Agent',asyn
  assert.equal(bridge.boundLiveAgent(),right);assert.equal((await bridge.initiateOwnerChat({sourceKey:'1234567890abcdef:idle:2026-10-27',eventKind:'self-initiated'})).queued,true);assert.deepEqual(calls,['right'])
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+test('cold native resume uses exact registry identity rather than normalized bridge key',async()=>{
+ const h=backgroundResumeHarness({registryPatch:{list:()=>[{id:'workspace',sessionIds:['session-abc']}]},resume:x=>{x.agent.id='session-abc';x.rows.push(x.agent);return {agent:x.agent}}});try{
+  assert.equal(h.bridge.sessionDirectory().targetState,'not-loaded');assert.equal(h.bridge.ownerChatReadiness({sourceKey:h.sourceKey}).eligible,true);
+  const r=await h.bridge.initiateOwnerChat({sourceKey:h.sourceKey,eventKind:'self-initiated'});assert.equal(r.queued,true);assert.deepEqual(h.calls,['resolve:session-abc','followup']);
+ }finally{h.close()}
+})
+test('native host resume error is preserved as a safe code, not a private exception message',async()=>{
+ const h=backgroundResumeHarness({resume:()=>({error:{code:'session/writer-held',message:'private path and id'}})});try{
+  const r=await h.bridge.initiateOwnerChat({sourceKey:h.sourceKey,eventKind:'self-initiated'});assert.equal(r.reason,'resume-unconfirmed');assert.equal(h.bridge.sessionDirectory().backgroundResumeFailure,'session/writer-held');assert.doesNotMatch(JSON.stringify(h.bridge.sessionDirectory()),/private path/);assert.deepEqual(h.calls,['resolve:abc']);assert.equal(h.bridge.status().ownerChat.attempts.length,0);
+ }finally{h.close()}
+ const ambiguous=backgroundResumeHarness({registryPatch:{list:()=>[{id:'workspace',sessionIds:['abc','session-abc']}]}});try{assert.equal(ambiguous.bridge.ownerChatReadiness({sourceKey:ambiguous.sourceKey}).eligible,false);assert.equal((await ambiguous.bridge.initiateOwnerChat({sourceKey:ambiguous.sourceKey,eventKind:'self-initiated'})).ok,false);assert.deepEqual(ambiguous.calls,[])}finally{ambiguous.close()}
+})

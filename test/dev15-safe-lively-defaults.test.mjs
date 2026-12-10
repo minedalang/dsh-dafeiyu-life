@@ -41,6 +41,7 @@ test('2.8.0 新安装允许受限互动，动态可在独立授权后发表且�
   try {
     const c = await x.config()
     assert.equal(c.mainSessionMemoryEnabled, true)
+    assert.equal(c.mainSessionBridgeEnabled,true,'维护者批准新安装默认向主 Session 自动汇报');assert.equal(c.mainSessionAutoSync,true)
     assert.equal(c.mainSessionReflectionAuto, true)
     assert.equal(c.mainSessionMemorySemanticEnabled, false)
     assert.equal(c.mainSessionMemoryMaxItems, 8)
@@ -66,7 +67,7 @@ test('2.8.0 新安装允许受限互动，动态可在独立授权后发表且�
       'ownerCommentNaturalAckEnabled',
       'emotionRecallMainEnabled',
       'emotionRecallDmEnabled', 'visionEnabled',
-      'dmStrangerOnce', 'mainSessionBridgeEnabled', 'ownerTodoAutoReviewEnabled',
+      'dmStrangerOnce', 'ownerTodoAutoReviewEnabled',
     ]) assert.equal(c[key], false, `未经授权的默认开关: ${key}`)
   } finally { x.cleanup() }
 })
@@ -139,3 +140,10 @@ test('新装自然档位与真实 Life 设置投影一致，旧 4 次配置不�
  const fresh=harness(),old=harness({existing:{autonomousPlannerMinutes:180,autonomousPlannerDailyLimit:4}});
  try{const a=lifeSettingsV2(await fresh.config()),b=lifeSettingsV2(await old.config());assert.equal(a.pace,'natural');assert.equal(a.budget.dailyLimit,150);assert.equal(b.pace,'legacy-quiet');assert.equal(b.budget.dailyLimit,4)}finally{fresh.cleanup();old.cleanup()}
 });
+
+test('生活汇报新默认不覆盖旧缺省、旧关闭和旧仅收集配置',async()=>{
+ const fresh=harness();try{const c=await fresh.config();assert.equal(c.mainSessionBridgeEnabled,true);assert.equal(c.mainSessionAutoSync,true)}finally{fresh.cleanup()}
+ for(const existing of [{},{mainSessionBridgeEnabled:false,mainSessionAutoSync:true},{mainSessionBridgeEnabled:true,mainSessionAutoSync:false}]){
+   const x=harness({existing});try{const c=await x.config();assert.equal(c.mainSessionBridgeEnabled&&c.mainSessionAutoSync,false);if(existing.mainSessionBridgeEnabled!==undefined)assert.equal(c.mainSessionBridgeEnabled,existing.mainSessionBridgeEnabled);if(existing.mainSessionAutoSync!==undefined)assert.equal(c.mainSessionAutoSync,existing.mainSessionAutoSync)}finally{x.cleanup()}
+ }
+})
