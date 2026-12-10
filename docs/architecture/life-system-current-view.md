@@ -5,6 +5,10 @@
 ## 一、系统全景
 
 ```mermaid
+%% dev.16 阶段交付：原同批精确活体回执在后续 writer 失败出口亦复核；无正面回执仍未决，不提供压缩许可。
+%% dev.16 续批：owner 手账以既有 opaque ref 精确同账号关联已核验分享公开标题/BV，不扩展留存或读取私信；同批未决 proposal 在来源关闭前可原锁精确回读活体回执，旧聚合未决/压缩保护不变。
+%% dev.16 续批：部分写入失败不抹去其他轮的完整关联回执；原历史分页补齐同轮同step工具call/result最小引用，原文本投影/防重放账本/压缩保护不变。维护者已确认恢复在线补投2条、剩余0；独立联系/短暂停顿/宿主计量待正式交付后实机。releaseReady:false。
+%% dev.16 续批：维护者批准经历桥/主动联系/短暂停顿独立授权，原绑定、账号、Life 意愿、额度及未知事务保留；同源 model-input 标记实际主联系候选。原 memory-unsettled 保留写入禁令；同 agent/seq/阈值只读宿主计量不构成结算或压缩许可。真实补投、联系及压缩仍待实机。releaseReady:false。
 %% dev.15 实机诊断续批：原主 Session 维护周期独立记录五态及配置变化，原静默投递回执记录真实结算/受阻；轻量目录投影状态与现有开关限制，不新增调度、模型或权限；既有联系准入与同步桥耦合待明确批准解开，架构接线不变。releaseReady:false。
 %% dev.14 跨会话续批：已核验全局/局部观察统一非枚举内部回执，原包装保留同次 ID，指定时刻手账与经历共用 ID；缓存不造新经历、画廊失败独立。原回访 scanReady 供执行与无副作用候选预检；普通 Planner 尚未消费，不代表统一模型、持久时间线或发布验收完成。releaseReady:false。
 %% dev.14 统一观察续批：社交、Life 与明确选择画面的自主计划复用视觉准入及同视频租约；实际视觉阶段结束释放共享槽，仍跟踪整个结算生命周期。统一全局内部操作 ID 与经历写入、主 Session 原观看记录；fresh 同账号精确回放引用由同一投影函数消费。明确 standard/deep 的计划仅在原视觉证据核验成功后完成，skim 仍是资料读取；真实新观察沿原深层记忆与计划 Episode 结算，缓存不产生新观察。保留原12秒等待、容量、重试、权限与账号保护；独立局部补看全场景回执仍待收口。
@@ -317,7 +321,7 @@ flowchart TB
     reflection["reflection｜执行器真实就绪状态 canAutoReflect"]
     events["eventRefs｜匿名提示 / 公平重考虑，非操作授权"]
     feedback["本账号真实视频完成反馈｜只读考虑，不受新视频启动冷却影响"]
-    ownerChat["talk_to_owner｜可配置联系时间/额度+主 Session 在线；真实经历/闲聊/沉默；可 skip"]
+    ownerChat["talk_to_owner｜独立联系许可+原时间/额度+主 Session 在线；真实经历/闲聊/沉默；可 skip"]
     ownerContactPolicy["主人联系策略｜卡片/自定义窗口和冷却，主 Session 与主人私信共用"]
     networkPollBackoff["B站双通知哨兵与按需详情｜-509/DNS 持久退避"]
   end
@@ -899,7 +903,7 @@ semanticAdmission170 -.-> modelHealthUi
 %% @code semanticAdmission170 | index.js | const semanticIssue=
 
 %% 2.8.4: 绑定主 Session 的空闲维护独立于 Life 自主选择与记忆写入。
-mainCompact284["绑定主 Session｜自动记忆未确认结算则暂缓主动压缩；否则沿原空闲/阈值准入"]
+mainCompact284["绑定主 Session｜未结算仍可只读宿主计量；完整结算未确认则暂缓主动压缩"]
 nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史证据"]
 mainCompact284 --> nativeCompact284
 %% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor
@@ -918,11 +922,17 @@ mainCompact284 --> nativeCompact284
 %% dev.13: continuation shortlist at menu only; exact intention lookup retains canonical candidates. Observer detach publishes state; lane-only catch-up has guarded receipt.
 
 %% dev.14 接收就绪及健康投影续批：当前绑定账号核验后真实收帧、官方监听接入，原有效 HTTP 计数写账后即可独立交接对应通道，不等待新私信/业务通知；不伪造提示、未读计数或消息。连接、观察器、账号代际变化废弃旧证明；真实提示、原30分钟起详情一致性核对及读取保护保留。已有共享预算临时暂停后，原浏览器维护入口优先恢复，恢复期间常规 HTTP 不抢先；明确/历史平台拒绝仍仅允许原确认核验。健康卡区分接收、回复开关、当前传输、读保护、历史计数及视觉资源；关闭回复仍保留待核对义务，禁止自动生成/发送。原模型顶层菜单候选列表投影为 choices:[{id}]，明确输出单数 id，内部合法目标及已有只读单元素 ids 兼容不变。无新增自然语言固定行为规则、调用、平台额度、轮询间隔或外发权限；真实宿主、B站、浏览器及模型复验仍待验。releaseReady:false。
+
+%% dev.16: 原 replay ledger 按语义关联轮次记录 durableOutcomes，retry-single 未决；不提供压缩证明。
 ```
 
 ## 二、八类候选细目
 
 ```mermaid
+%% dev.16 阶段交付：原同批精确活体回执在后续 writer 失败出口亦复核；无正面回执仍未决，不提供压缩许可。
+%% dev.16 续批：owner 手账以既有 opaque ref 精确同账号关联已核验分享公开标题/BV，不扩展留存或读取私信；同批未决 proposal 在来源关闭前可原锁精确回读活体回执，旧聚合未决/压缩保护不变。
+%% dev.16 续批：部分写入失败不抹去其他轮的完整关联回执；原历史分页补齐同轮同step工具call/result最小引用，原文本投影/防重放账本/压缩保护不变。维护者已确认恢复在线补投2条、剩余0；独立联系/短暂停顿/宿主计量待正式交付后实机。releaseReady:false。
+%% dev.16 续批：维护者批准经历桥/主动联系/短暂停顿独立授权，原绑定、账号、Life 意愿、额度及未知事务保留；同源 model-input 标记实际主联系候选。原 memory-unsettled 保留写入禁令；同 agent/seq/阈值只读宿主计量不构成结算或压缩许可。真实补投、联系及压缩仍待实机。releaseReady:false。
 %% dev.15 实机诊断续批：原主 Session 维护周期独立记录五态及配置变化，原静默投递回执记录真实结算/受阻；轻量目录投影状态与现有开关限制，不新增调度、模型或权限；既有联系准入与同步桥耦合待明确批准解开，架构接线不变。releaseReady:false。
 %% dev.14 跨会话续批：已核验全局/局部观察统一非枚举内部回执，原包装保留同次 ID，指定时刻手账与经历共用 ID；缓存不造新经历、画廊失败独立。原回访 scanReady 供执行与无副作用候选预检；普通 Planner 尚未消费，不代表统一模型、持久时间线或发布验收完成。releaseReady:false。
 %% dev.14 统一观察续批：社交、Life 与明确选择画面的自主计划复用视觉准入及同视频租约；实际视觉阶段结束释放共享槽，仍跟踪整个结算生命周期。统一全局内部操作 ID 与经历写入、主 Session 原观看记录；fresh 同账号精确回放引用由同一投影函数消费。明确 standard/deep 的计划仅在原视觉证据核验成功后完成，skim 仍是资料读取；真实新观察沿原深层记忆与计划 Episode 结算，缓存不产生新观察。保留原12秒等待、容量、重试、权限与账号保护；独立局部补看全场景回执仍待收口。
@@ -1168,7 +1178,7 @@ flowchart LR
     sourceVideo["video-explore 可用 + 首页来源开关 + 启动冷却"]
     sourceVideoFeedback["已核验视频子进程结束回执｜只读，与下次启动冷却独立"]
     sourceReflect["LifeReflection.status().canAutoReflect"]
-    sourceOwner["主人联系卡片/自定义额度 + 明确绑定且在线的主 Session + 可选沉默续聊"]
+    sourceOwner["独立联系许可（不依赖经历桥）+ 原联系额度 + 明确绑定在线 + 可选沉默续聊"]
   end
   todoFollowupCandidate24["原待办完成回访候选：意愿前同对象证据；混合候选不传私下语境"]
   sourceTodo -.->|原独立回访队列| todoFollowupCandidate24
@@ -1426,7 +1436,7 @@ mainSessionWorkScope135 -->|强制工作委托| intentions
 %% dev.160: 主 Session 真实新局部补看复用逐次观看账本及本次图库引用；深层视图按真实时间范围归组。再次观看由 Life 自主选新范围或重看，不改变采样预算。存储预检与取消复用既有离线事务。
 
 %% 2.8.4: 绑定主 Session 的空闲维护独立于 Life 自主选择与记忆写入。
-mainCompact284["绑定主 Session｜自动记忆未确认结算则暂缓主动压缩；否则沿原空闲/阈值准入"]
+mainCompact284["绑定主 Session｜未结算仍可只读宿主计量；完整结算未确认则暂缓主动压缩"]
 nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史证据"]
 mainCompact284 --> nativeCompact284
 %% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor
@@ -1447,11 +1457,17 @@ mainCompact284 --> nativeCompact284
 %% dev.13: continuation shortlist at menu only; exact intention lookup retains canonical candidates. Observer detach publishes state; lane-only catch-up has guarded receipt.
 
 %% dev.14 接收就绪及健康投影续批：当前绑定账号核验后真实收帧、官方监听接入，原有效 HTTP 计数写账后即可独立交接对应通道，不等待新私信/业务通知；不伪造提示、未读计数或消息。连接、观察器、账号代际变化废弃旧证明；真实提示、原30分钟起详情一致性核对及读取保护保留。已有共享预算临时暂停后，原浏览器维护入口优先恢复，恢复期间常规 HTTP 不抢先；明确/历史平台拒绝仍仅允许原确认核验。健康卡区分接收、回复开关、当前传输、读保护、历史计数及视觉资源；关闭回复仍保留待核对义务，禁止自动生成/发送。原模型顶层菜单候选列表投影为 choices:[{id}]，明确输出单数 id，内部合法目标及已有只读单元素 ids 兼容不变。无新增自然语言固定行为规则、调用、平台额度、轮询间隔或外发权限；真实宿主、B站、浏览器及模型复验仍待验。releaseReady:false。
+
+%% dev.16: 原 replay ledger 按语义关联轮次记录 durableOutcomes，retry-single 未决；不提供压缩证明。
 ```
 
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% dev.16 阶段交付：原同批精确活体回执在后续 writer 失败出口亦复核；无正面回执仍未决，不提供压缩许可。
+%% dev.16 续批：owner 手账以既有 opaque ref 精确同账号关联已核验分享公开标题/BV，不扩展留存或读取私信；同批未决 proposal 在来源关闭前可原锁精确回读活体回执，旧聚合未决/压缩保护不变。
+%% dev.16 续批：部分写入失败不抹去其他轮的完整关联回执；原历史分页补齐同轮同step工具call/result最小引用，原文本投影/防重放账本/压缩保护不变。维护者已确认恢复在线补投2条、剩余0；独立联系/短暂停顿/宿主计量待正式交付后实机。releaseReady:false。
+%% dev.16 续批：维护者批准经历桥/主动联系/短暂停顿独立授权，原绑定、账号、Life 意愿、额度及未知事务保留；同源 model-input 标记实际主联系候选。原 memory-unsettled 保留写入禁令；同 agent/seq/阈值只读宿主计量不构成结算或压缩许可。真实补投、联系及压缩仍待实机。releaseReady:false。
 %% dev.15 实机诊断续批：原主 Session 维护周期独立记录五态及配置变化，原静默投递回执记录真实结算/受阻；轻量目录投影状态与现有开关限制，不新增调度、模型或权限；既有联系准入与同步桥耦合待明确批准解开，架构接线不变。releaseReady:false。
 %% dev.14 跨会话续批：已核验全局/局部观察统一非枚举内部回执，原包装保留同次 ID，指定时刻手账与经历共用 ID；缓存不造新经历、画廊失败独立。原回访 scanReady 供执行与无副作用候选预检；普通 Planner 尚未消费，不代表统一模型、持久时间线或发布验收完成。releaseReady:false。
 %% dev.14 统一观察续批：社交、Life 与明确选择画面的自主计划复用视觉准入及同视频租约；实际视觉阶段结束释放共享槽，仍跟踪整个结算生命周期。统一全局内部操作 ID 与经历写入、主 Session 原观看记录；fresh 同账号精确回放引用由同一投影函数消费。明确 standard/deep 的计划仅在原视觉证据核验成功后完成，skim 仍是资料读取；真实新观察沿原深层记忆与计划 Episode 结算，缓存不产生新观察。保留原12秒等待、容量、重试、权限与账号保护；独立局部补看全场景回执仍待收口。
@@ -1845,7 +1861,7 @@ flowchart TB
   registeredReadGuard49 -.->|仅有效原读取交回专业回执核验| planner
   %% @code registeredReadGuard49 | lib/autonomous-planner.mjs | const runEpisodeRead=async
   planner --> source
-  ownerFollowup["Life talk_to_owner → 现有主 Session followup；成功只等于入队，不能当成平台发送回执"]
+  ownerFollowup["独立授权的 Life talk_to_owner → 原主 Session followup；成功只等于入队，不代表送达"]
   planner -.->|独立同意才可选择，允许休息| ownerFollowup
   ownerDmSilence["主人私信自然气泡｜真实入站 + 单轮完整草稿/分段 + 逐气泡回执；不受普通自动私信每日额度限制"]
   ownerContactQuota["主人联系唯一额度池｜主 Session 与主人 B站私信共用本地尝试账本"]
@@ -2054,7 +2070,7 @@ portableHistory170["停机暂存｜已知账号历史视频回执投影，不重
 %% @code portableHistory170 | lib/portable-history.mjs | export function activatePortableVideoHistory
 
 %% 2.8.4: 绑定主 Session 的空闲维护独立于 Life 自主选择与记忆写入。
-mainCompact284["绑定主 Session｜自动记忆未确认结算则暂缓主动压缩；否则沿原空闲/阈值准入"]
+mainCompact284["绑定主 Session｜未结算仍可只读宿主计量；完整结算未确认则暂缓主动压缩"]
 nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史证据"]
 mainCompact284 --> nativeCompact284
 %% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor
@@ -2080,11 +2096,24 @@ mainCompact284 --> nativeCompact284
 %% @code dailyUsage14 | lib/model-invocation-journal.mjs | function dailySummary()
   nestedTrace14["子讨论回执、记忆入队、后续校验错误分别投影"]
 %% @code nestedTrace14 | lib/life-decision-trace.mjs | const progress=
+
+%% dev.16: 原 replay ledger 按语义关联轮次记录 durableOutcomes，retry-single 未决；不提供压缩证明。
+
+  sharedDiary16["同账号同分享精确引用 → 公开标题与BV，缺失不猜测"]
+  sharedDiary16 --> dev54Diary
+%% @code sharedDiary16 | lib/life-shared-bili-links.mjs | const diaryVideoEvidence=
+  exactMemoryReadback16["原同批补偿后的精确活体回执，非压缩许可"]
+  outboxLock117 --> exactMemoryReadback16 --> mainSessionExtract29
+%% @code exactMemoryReadback16 | lib/life-memory-coordinator.mjs | const inspectExperienceReceipt=
 ```
 
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% dev.16 阶段交付：原同批精确活体回执在后续 writer 失败出口亦复核；无正面回执仍未决，不提供压缩许可。
+%% dev.16 续批：owner 手账以既有 opaque ref 精确同账号关联已核验分享公开标题/BV，不扩展留存或读取私信；同批未决 proposal 在来源关闭前可原锁精确回读活体回执，旧聚合未决/压缩保护不变。
+%% dev.16 续批：部分写入失败不抹去其他轮的完整关联回执；原历史分页补齐同轮同step工具call/result最小引用，原文本投影/防重放账本/压缩保护不变。维护者已确认恢复在线补投2条、剩余0；独立联系/短暂停顿/宿主计量待正式交付后实机。releaseReady:false。
+%% dev.16 续批：维护者批准经历桥/主动联系/短暂停顿独立授权，原绑定、账号、Life 意愿、额度及未知事务保留；同源 model-input 标记实际主联系候选。原 memory-unsettled 保留写入禁令；同 agent/seq/阈值只读宿主计量不构成结算或压缩许可。真实补投、联系及压缩仍待实机。releaseReady:false。
 %% dev.15 实机诊断续批：原主 Session 维护周期独立记录五态及配置变化，原静默投递回执记录真实结算/受阻；轻量目录投影状态与现有开关限制，不新增调度、模型或权限；既有联系准入与同步桥耦合待明确批准解开，架构接线不变。releaseReady:false。
 %% dev.14 跨会话续批：已核验全局/局部观察统一非枚举内部回执，原包装保留同次 ID，指定时刻手账与经历共用 ID；缓存不造新经历、画廊失败独立。原回访 scanReady 供执行与无副作用候选预检；普通 Planner 尚未消费，不代表统一模型、持久时间线或发布验收完成。releaseReady:false。
 %% dev.14 统一观察续批：社交、Life 与明确选择画面的自主计划复用视觉准入及同视频租约；实际视觉阶段结束释放共享槽，仍跟踪整个结算生命周期。统一全局内部操作 ID 与经历写入、主 Session 原观看记录；fresh 同账号精确回放引用由同一投影函数消费。明确 standard/deep 的计划仅在原视觉证据核验成功后完成，skim 仍是资料读取；真实新观察沿原深层记忆与计划 Episode 结算，缓存不产生新观察。保留原12秒等待、容量、重试、权限与账号保护；独立局部补看全场景回执仍待收口。
@@ -2630,7 +2659,7 @@ ordinaryProgressiveOutcome135 --> episode
 %% dev.160: 主 Session 真实新局部补看复用逐次观看账本及本次图库引用；深层视图按真实时间范围归组。再次观看由 Life 自主选新范围或重看，不改变采样预算。存储预检与取消复用既有离线事务。
 
 %% 2.8.4: 绑定主 Session 的空闲维护独立于 Life 自主选择与记忆写入。
-mainCompact284["绑定主 Session｜自动记忆未确认结算则暂缓主动压缩；否则沿原空闲/阈值准入"]
+mainCompact284["绑定主 Session｜未结算仍可只读宿主计量；完整结算未确认则暂缓主动压缩"]
 nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史证据"]
 mainCompact284 --> nativeCompact284
 %% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor
@@ -2658,4 +2687,6 @@ mainCompact284 --> nativeCompact284
   sharedCache14["已选择私信分享：可信本地公开资料接续，非新平台读取"]
   sharedCache14 --> canonical
 %% @code sharedCache14 | index.js | const ensureSharedVideoEpisode=
+
+%% dev.16: 原 replay ledger 按语义关联轮次记录 durableOutcomes，retry-single 未决；不提供压缩证明。
 ```

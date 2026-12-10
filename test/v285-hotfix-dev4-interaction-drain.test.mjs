@@ -34,7 +34,7 @@ test('notification scheduler waits for counter request before terminal completio
 test('main Session terminal close waits for actual Host followup, refuses new work and observer restart',async t=>{
  const started=gate(),hold=gate();let calls=0,registered=0,removed=0
  const agent={id:'abc',ctx:{on(){registered++;return ()=>removed++}},followup:async()=>{calls++;started.resolve();await hold.promise}}
- const bridge=createMainSessionBridge({dataDir:dir(t),agents:{list:()=>[agent]},getConfig:()=>({mainSessionId:'abc',mainSessionBridgeEnabled:true}),getWatched:()=>[],getComments:()=>({rows:[]}),logger})
+ const bridge=createMainSessionBridge({dataDir:dir(t),agents:{list:()=>[agent]},getConfig:()=>({mainSessionId:'abc',mainSessionBridgeEnabled:false,ownerSpontaneousChatEnabled:true}),getWatched:()=>[],getComments:()=>({rows:[]}),logger})
  bridge.refreshIntegration();assert.equal(registered,2)
  const pending=bridge.test();await started.promise
  const stop=bridge.closeAndWait();let done=false;void stop.then(()=>done=true);bridge.start();bridge.refreshIntegration()

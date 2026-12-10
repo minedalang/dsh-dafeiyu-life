@@ -108,3 +108,97 @@ test('actual explicit writer, four-stage fading and capacity eviction cannot re-
 test('fresh fork excludes inherited history; independent local/no-platform scope is supported',async t=>{
  const f=fixture(t);f.turn(1);f.session.header.isSeeded=true;f.session.inheritedEventCount=f.session.seq;f.p.accountTag='';f.p.epoch=0;f.restart();f.pause();f.turn(2);f.resume();assert.equal((await f.tick(async prompt=>{assert.doesNotMatch(prompt,/星星 1/);assert.match(prompt,/星星 2/);return '{"experiences":[]}' })).empty,true);assert.equal(f.ledger().floor,12)
 })
+
+// dev.16: only the exact reviewed source receives its writer's durable result.
+// The existing replay floor still closes unknown attempts; it is not a compact proof.
+test('mixed grouped receipts retain confirmed, queued and explicit no-memory counts separately across restart',async t=>{
+ const f=fixture(t);f.restart();f.turn(1);f.turn(2);f.turn(3)
+ const model=()=>JSON.stringify({groupComplete:true,experiences:[
+  {kind:'mutual',text:summary,memory_kind:'learning',evidence:['1','3']},
+  {kind:'mutual',text:summary,memory_kind:'learning',evidence:['7','9']}]})
+ let writes=0
+ const r=await f.tick(model,async()=>++writes===1?{admitted:true,ok:true}:{admitted:true,queued:true},true)
+ assert.equal(r.ok,true,JSON.stringify(r));assert.equal(writes,2);assert.equal(f.ledger().closedAdmitted,1);assert.equal(f.ledger().closedNoMemory,1);assert.equal(f.ledger().uncertain,1)
+ f.restart();const status=f.source.status();assert.equal(status.recoveryAdmitted,1);assert.equal(status.recoveryNoMemory,1);assert.equal(status.recoveryEvidence.closedUncertain,1);assert.equal(status.settlement,'not-implemented');assert.equal((await f.tick(()=>assert.fail('do not replay'))).skipped,'no-new-turn')
+})
+test('admitted duplicate without positive persistence receipt is unknown, not saved',async t=>{
+ const f=fixture(t);f.restart();f.turn(1)
+ const r=await f.tick(()=>JSON.stringify({experiences:[{kind:'mutual',text:summary,memory_kind:'learning',evidence:['1','3']}]}),()=>({ok:false,admitted:true,duplicate:true}))
+ assert.equal(r.duplicates,1);assert.equal(f.ledger().closedAdmitted,0);assert.equal(f.ledger().uncertain,1);assert.equal(f.source.status().settlement,'not-implemented')
+ f.restart();assert.equal((await f.tick(()=>assert.fail('unknown duplicate cannot replay'))).skipped,'no-new-turn')
+})
+test('grouped receipt linked to multiple source turns preserves the same queued outcome, with unknown taking precedence',async t=>{
+ const f=fixture(t);f.restart();f.turn(1);f.turn(2)
+ const model=()=>JSON.stringify({groupComplete:true,experiences:[
+  {kind:'mutual',text:summary,memory_kind:'learning',evidence:['1','3','7','9']},
+  {kind:'mutual',text:summary,memory_kind:'experience',evidence:['1','3']}]})
+ let writes=0;const r=await f.tick(model,()=>++writes===1?{admitted:true,queued:true}:{admitted:true,ok:false},true)
+ assert.equal(r.ok,true,JSON.stringify(r));assert.equal(writes,2);assert.equal(f.ledger().closedAdmitted,0);assert.equal(f.ledger().uncertain,2)
+})
+test('group retry is an unresolved replay state, not completed settlement, and status does not mutate ledger',async t=>{
+ const f=fixture(t);f.restart();f.turn(1);f.turn(2)
+ assert.equal((await f.tick(async()=>' {"groupComplete":false,"experiences":[]} ',undefined,true)).reason,'group-incomplete')
+ const before=readFileSync(join(f.root,MAIN_SESSION_RECOVERY_FILE));const s=f.source.status();assert.equal(s.recoveryEvidence.open.retrySingle,1);assert.equal(s.recoveryUncertain,1);assert.equal(s.settlement,'not-implemented');assert.deepEqual(readFileSync(join(f.root,MAIN_SESSION_RECOVERY_FILE)),before)
+})
+
+// dev.16: a later independent writer failure cannot erase an earlier receipt.
+test('partial group failure retains only fully received source turns and does not replay',async t=>{
+ const f=fixture(t);f.restart();f.turn(1);f.turn(2);f.turn(3)
+ const model=()=>JSON.stringify({groupComplete:true,experiences:[
+  {kind:'mutual',text:summary,memory_kind:'learning',evidence:['1','3']},
+  {kind:'mutual',text:summary,memory_kind:'learning',evidence:['7','9']}]})
+ let writes=0
+ const result=await f.tick(model,async()=>++writes===1?{admitted:true,ok:true}:{admitted:false},true)
+ assert.equal(result.reason,'experience-not-admitted');assert.equal(writes,2)
+ assert.equal(f.ledger().closedAdmitted,1);assert.equal(f.ledger().closedNoMemory,0);assert.equal(f.ledger().uncertain,2)
+ f.restart();assert.equal((await f.tick(()=>assert.fail('no replay'))).skipped,'no-new-turn')
+})
+test('partial shared source receipt does not settle a turn with another unfinished proposal',async t=>{
+ const f=fixture(t);f.restart();f.turn(1);f.turn(2)
+ const model=()=>JSON.stringify({groupComplete:true,experiences:[
+  {kind:'mutual',text:summary,memory_kind:'learning',evidence:['1','3','7','9']},
+  {kind:'mutual',text:summary,memory_kind:'experience',evidence:['1','3']}]})
+ let writes=0
+ const result=await f.tick(model,async()=>{if(++writes===1)return {admitted:true,ok:true};throw Error('fixture writer failed')},true)
+ assert.equal(result.reason,'extraction-unavailable');assert.equal(writes,2)
+ assert.equal(f.ledger().closedAdmitted,1);assert.equal(f.ledger().uncertain,1)
+ f.restart();assert.equal((await f.tick(()=>assert.fail('no replay'))).skipped,'no-new-turn')
+})
+test('bounded recovery retains paired tool references across pages, not tool payload or false results',async t=>{
+ const f=fixture(t);f.restart();f.pause();f.begin(1);f.user(1);f.send('step/start',{turn:1,step:2})
+ const call=(callId)=>f.send('tool/call',{turn:1,step:2,callId,name:'fixture_tool',arguments:'PRIVATE-ARGS'})
+ const result=(id,callId,step=2,toolCallId=callId)=>f.send('tool/result',{turn:1,step,message:{id,role:'tool',source:{kind:'tool',callId},toolCallId,isError:true,content:[{type:'text',text:'PRIVATE-RESULT'}]}},'append')
+ const c=call('valid');call('dup');call('dup');result('duplicate','dup');result('wrong-step','valid',3);result('wrong-id','valid',2,'other');result('unmatched','missing');const r=result('good','valid');result('repeated','valid')
+ f.send('step/end',{turn:1,step:2});f.end(1);f.resume();await f.source.recoverPending()
+ const batch=f.source.nextPendingTurn();assert.ok(batch?.historical)
+ const refs=batch.sources.filter(s=>s.kind==='tool-result');assert.equal(refs.length,1);assert.equal(refs[0].messageId,'good');assert.equal(refs[0].seq,r.seq);assert.equal(refs[0].callSeq,c.seq);assert.equal(refs[0].toolName,'fixture_tool');assert.equal(refs[0].reportedError,true)
+ assert.doesNotMatch(JSON.stringify(batch),/PRIVATE-ARGS|PRIVATE-RESULT/)
+ const projection=await f.source.readPendingTurn(batch);assert.equal(projection.ok,true);assert.deepEqual(projection.messages.map(m=>m.role),['user','assistant']);assert.doesNotMatch(JSON.stringify(projection),/PRIVATE-RESULT|fixture_tool/)
+ assert.equal(f.source.status().settlement,'not-implemented');assert.ok(f.requests.length>1)
+})
+
+test('history replacement of a tool call or result drops that reference without losing verified chat',async t=>{
+ const f=fixture(t);f.restart();f.pause();f.begin(1);f.user(1);f.send('step/start',{turn:1,step:2})
+ const pair=id=>{const c=f.send('tool/call',{turn:1,step:2,callId:id,name:'fixture_tool'});const r=f.send('tool/result',{turn:1,step:2,message:{id:'result-'+id,role:'tool',source:{kind:'tool',callId:id},toolCallId:id,isError:false}},'append');return {c,r}}
+ const a=pair('removed-call'),b=pair('removed-result');pair('kept')
+ f.send('step/end',{turn:1,step:2});f.end(1)
+ for(const event of [a.c,b.r])f.send('fixture-replace',{}, {op:'replace',startSeq:event.seq,endSeq:event.seq})
+ f.resume();await f.source.recoverPending();const batch=f.source.nextPendingTurn();assert.ok(batch)
+ assert.deepEqual(batch.sources.filter(x=>x.kind==='tool-result').map(x=>x.messageId),['result-kept'])
+ assert.equal((await f.source.readPendingTurn(batch)).ok,true)
+})
+
+// A later writer may have compensated the earlier one before failing itself.
+for(const confirmed of [true,false])test(`partial failure rechecks earlier queued receipt (confirmed=${confirmed}) without replay`,async t=>{
+ const f=fixture(t);f.restart();f.turn(1);f.turn(2);let writes=0,reads=0,compensated=false
+ const model=()=>JSON.stringify({groupComplete:true,experiences:[
+  {kind:'mutual',text:summary,memory_kind:'learning',evidence:['1','3']},
+  {kind:'mutual',text:summary,memory_kind:'experience',evidence:['7','9']}]})
+ const result=await f.tick(model,async()=>{
+  if(++writes===1)return {admitted:true,queued:true,recheckSaved:async()=>{reads++;return compensated&&confirmed}}
+  compensated=true;throw Error('later writer failure')
+ },true)
+ assert.equal(result.reason,'extraction-unavailable');assert.equal(writes,2);assert.equal(reads,1)
+ assert.equal(f.ledger().closedAdmitted,confirmed?1:0);assert.equal(f.ledger().uncertain,confirmed?1:2)
+ f.restart();assert.equal((await f.tick(()=>assert.fail('no replay'))).skipped,'no-new-turn')
+})

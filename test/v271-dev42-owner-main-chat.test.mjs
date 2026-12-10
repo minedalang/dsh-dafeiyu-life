@@ -12,7 +12,7 @@ import {createLifeFriendInitiatives} from '../lib/life-friend-initiatives.mjs'
 const scope='1234567890abcdef',id='abcdef012345abcdef012345'
 const key=scope+':'+id
 const at=new Date('2026-11-09T12:00:00').getTime()
-const config=()=>({masterEnabled:true,lifeAgentMode:'active',mainSessionBridgeEnabled:true,
+const config=()=>({masterEnabled:true,lifeAgentMode:'active',mainSessionBridgeEnabled:false,
   ownerSpontaneousChatEnabled:true,mainSessionId:'main'})
 function harness({cfg=config(),clock=at,fail=false}={}){
   const dir=mkdtempSync(join(tmpdir(),'owner-chat-')),calls=[]
@@ -109,11 +109,13 @@ test('real Life planner can select owner-idle when there are no other Life candi
   const dir=mkdtempSync(join(tmpdir(),'life-owner-idle-'))
   try{
     let calls=0,selected=0,prompt=''
+    const bridgeHarness=harness(),bridge=bridgeHarness.make(),trace=[]
     const planner=createAutonomousPlanner({dataDir:dir,now:()=>at,
       getConfig:()=>({...config(),autonomousPlannerEnabled:true,autonomousPlannerDailyLimit:6,autonomousPlannerMinutes:5,
         autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}),
       getLifeAccountTag:()=>scope,getLifeEvents:()=>[],getLifeEventStatus:()=>({}),getTodos:()=>[],
-      getOwnerChatReadiness:()=>({eligible:true}),runOwnerChat:async input=>{selected++;assert.equal(input.id,'owner-idle');return {ok:true,queued:true,delivered:false}},
+      beginDecisionTrace:()=>({step:(stage,fields)=>trace.push({stage,fields}),finish:()=>{}}),
+      getOwnerChatReadiness:()=>({...bridge.ownerChatReadiness(),mainAvailable:bridge.ownerChatReadiness().eligible}),runOwnerChat:async input=>{selected++;assert.equal(input.id,'owner-idle');return bridge.initiateOwnerChat({sourceKey:scope+':idle:2026-11-09',eventKind:'self-initiated',reason:input.reason})},
       invokeModel:async p=>{calls++;prompt=p;return JSON.stringify({action:'talk_to_owner',id:'owner-idle',reason:'我有点想聊聊'})},
       reflectionStatus:()=>({canAutoReflect:false,pending:0}),executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
     const r=await planner.tick({force:true})
@@ -121,7 +123,7 @@ test('real Life planner can select owner-idle when there are no other Life candi
     assert.equal(selected,1)
     assert.equal(r.action,'talk_to_owner')
     assert.equal(r.result,'owner-chat-queued')
-    assert.match(prompt,/talk_to_owner/)
+    assert.match(prompt,/talk_to_owner/);assert.equal(bridgeHarness.calls.length,1);assert.ok(trace.some(row=>row.stage==='model-input'&&row.fields.contextSources?.includes('main-owner-contact-candidate')));bridgeHarness.cleanup()
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
@@ -342,4 +344,18 @@ test('a same-contact voluntary experience uses the exact fresh memory pointer; n
   tag='abcdef0123456789';assert.equal(sharedContactExperience(args),null,'old account evidence must disappear')
   tag=scope;clock+=30*86_400_000;assert.equal(sharedContactExperience(args),null,'decayed memory must not return through the Episode')
  }finally{gateway.close();rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('approved independent opt-ins: experience sync cannot grant contact, and disabling it cannot remove contact',async()=>{
+ const cfg=config(),h=harness({cfg});try{
+   const b=h.make();assert.equal(cfg.mainSessionBridgeEnabled,false);assert.equal(b.ownerChatReadiness({sourceKey:key}).eligible,true)
+   cfg.ownerSpontaneousChatEnabled=false;cfg.mainSessionBridgeEnabled=true
+   assert.equal(b.ownerChatReadiness({sourceKey:key}).reason,'not-authorized')
+   assert.equal((await b.initiateOwnerChat({sourceKey:key,eventKind:'experience-ready'})).ok,false);assert.equal(h.calls.length,0)
+   cfg.ownerSpontaneousChatEnabled=true;cfg.mainSessionBridgeEnabled=false;cfg.masterEnabled=false
+   assert.equal(b.ownerChatReadiness({sourceKey:key}).eligible,false);cfg.masterEnabled=true;cfg.mainSessionId='missing'
+   assert.equal(b.ownerChatReadiness({sourceKey:key}).eligible,false);cfg.mainSessionId='main'
+   assert.equal(b.ownerChatReadiness({sourceKey:key}).eligible,true);assert.equal(h.calls.length,0)
+ }finally{h.cleanup()}
 })

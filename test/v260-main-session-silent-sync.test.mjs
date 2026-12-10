@@ -174,7 +174,7 @@ test('Issue #25: registry absence is unavailable rather than falsely missing; ar
 
 test('Issue #25: sync bridge off still observes target transitions without writes or model contact',async t=>{
   t.mock.timers.enable({apis:['setInterval','setTimeout']})
-  const dir=tmp(),logs=[],calls=[];let live=false,at=Date.parse('2026-10-31T11:00:00+08:00'),reads=0
+  const dir=tmp(),logs=[],calls=[];let live=false,at=new Date(2026,9,31,11).getTime(),reads=0
   const settings={...cfg(),mainSessionBridgeEnabled:false,masterEnabled:true,lifeAgentMode:'active',ownerSpontaneousChatEnabled:true}
   const agent={id:'abc',inject:async()=>calls.push('inject'),followup:async()=>calls.push('followup')}
   const bridge=createMainSessionBridge({dataDir:dir,agents:{get:()=>live?agent:null,list:()=>[]},getConfig:()=>settings,
@@ -183,11 +183,12 @@ test('Issue #25: sync bridge off still observes target transitions without write
   const advance=async ms=>{at+=ms;t.mock.timers.tick(ms);await new Promise(resolve=>setImmediate(resolve))}
   try{
     bridge.start();await advance(5000);assert.equal(bridge.sessionDirectory().targetState,'not-loaded')
-    assert.equal(bridge.sessionDirectory().experienceAutoSyncEnabled,false);assert.equal(bridge.sessionDirectory().mainOwnerContactBridgeBlocked,true)
+    assert.equal(bridge.sessionDirectory().experienceAutoSyncEnabled,false);assert.equal(bridge.sessionDirectory().mainOwnerContactBridgeBlocked,false);assert.equal(bridge.sessionDirectory().mainOwnerContactEnabled,true)
     assert.match(logs[0],/目标未就绪：not-loaded.*经历同步桥已关闭.*技术状态不是 Life 意愿/)
     live=true;await advance(10000);assert.match(logs[1],/已恢复在线：live/);assert.equal(bridge.sessionDirectory().targetLive,true)
     await advance(15000);assert.equal(logs.length,2);assert.equal(reads,0);assert.deepEqual(calls,[])
-    assert.equal(bridge.ownerChatReadiness().eligible,false);assert.equal(bridge.status().pending,0)
+    assert.equal(bridge.ownerChatReadiness().eligible,true);assert.equal(bridge.status().pending,0)
+    settings.ownerSpontaneousChatEnabled=false;assert.equal(bridge.ownerChatReadiness().eligible,false)
     assert.equal(bridge.status().ownerChat.attempts.length,0)
   }finally{await bridge.closeAndWait();rmSync(dir,{recursive:true,force:true})}
 })

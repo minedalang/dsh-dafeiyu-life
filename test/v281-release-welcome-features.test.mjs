@@ -8,6 +8,7 @@ test('DSH 原生设置页展示真实 2.8.6 开发版差异，保留长期核心
  const client=read('client.js'),start=client.indexOf('🐳 大肥鱼 · DSH 生活系统');assert.ok(start>0);
  const next=client.slice(start,client.indexOf("'data-bd-feature-panel':'core'",start));
  for(const phrase of ['记忆换芯，生活接续，运行减负','人生记忆换芯','情绪印记','主会话记忆接续','延续自己的兴趣','经历成为聊天话题','原生实时接收','尚未正式发布','仍待实机验收','记忆容量暂不变'])assert.ok(next.includes(phrase),phrase);
+ assert.match(next,/原生实时接收：新增 WebSocket 消息提醒/);assert.doesNotMatch(next,/替代内置浏览器接收/);
  assert.doesNotMatch(next,/2\.8\.4 Hotfix|2\.8\.3 版本亮点|100,000 Token/);assert.match(next,/暂缓插件主动压缩；DSH 自身策略不变/);
  const readme=read('README.md'),history=read('docs/近期版本新功能.md');
  assert.match(readme,/最近正式版：2\.8\.5/);assert.match(readme,/2\.8\.6 开发版预览/);

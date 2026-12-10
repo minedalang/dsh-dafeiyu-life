@@ -495,3 +495,18 @@ test('dev.10 paused observation preserves a known gap and unfinished turn withou
   }finally{source.stop()}
  }
 })
+
+
+test('same grouped owner review settles earlier queued proposal after later writer compensates it, without a second model or writer call',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'dsh-dev16-compensation-')), {h,p,source}=fixture(),rows=[],first=appendConversation(h,rows,'queued-one'),second=appendConversation(h,rows,'saved-two'),logger={warn(){},info(){}}
+ const config=()=>({mainSessionId:'main',mainSessionMemoryEnabled:true}),integration=()=>({mode:'autonomous-life',revision:p.revision}),clock=()=>stamp+1000
+ const gateway=createLifeMemoryGateway({dataDir:root,getAccountTag:()=>p.accountTag,now:clock,getConfig:config,logger})
+ let failed=false,models=0,writes=0
+ const coordinator=createLifeMemoryCoordinator({dataDir:root,getAccountTag:()=>p.accountTag,getAccountEpoch:()=>p.epoch,now:clock,memoryGateway:{...gateway,recordEvents(...args){if(!failed){failed=true;throw Error('temporary disk failure')}return gateway.recordEvents(...args)}},lifeReflection:{addEvents:()=>assert.fail('private experience not public reflection')},logger})
+ const memory=createLongTermMemory({dataDir:root,dshHome:root,getConfig:config,getSessionIntegration:integration,defineTool:x=>x,captureRecallObservation:()=>({accountTag:p.accountTag,epoch:p.epoch}),writeSelfExperience:(input,isCurrent)=>{writes++;return coordinator.recordExperience(input,isCurrent)},logger})
+ const consumer=createMainSessionExperienceConsumer({source,groupPendingTurns:true,invokeModel:async()=>{models++;return JSON.stringify({groupComplete:true,experiences:[{kind:'mutual',text:autoSummary,evidence:first},{kind:'mutual',text:'我和主人讨论了新的阅读与学习计划',evidence:second}]})},remember:input=>memory.rememberCompletedExperience(input),logger})
+ try{
+  const result=await consumer.tick();assert.equal(result.ok,true,JSON.stringify(result));assert.deepEqual(result.persistence,{saved:2,queued:0,unconfirmed:0});assert.equal(models,1);assert.equal(writes,2);assert.equal(coordinator.status().pending,0);assert.equal(gateway.semanticCandidates({kinds:['experience']}).length,2)
+  assert.equal((await consumer.tick()).skipped,'no-new-turn');assert.equal(models,1);assert.equal(writes,2)
+ }finally{source.stop();memory.stop();coordinator.stop();gateway.close();rmSync(root,{recursive:true,force:true})}
+})

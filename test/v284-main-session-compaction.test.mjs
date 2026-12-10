@@ -60,7 +60,8 @@ test('production bridge, saved config and protected status projection are connec
 
 test('approved release safety: no plugin compaction with automatic memory lacking complete settlement',async()=>{
  const f=fixture();f.tokens=400000;f.p.memorySettlementRequired=true
- assert.equal(f.c.status().phase,'memory-unsettled');await f.c.check();assert.deepEqual(f.counts,[0,0]);assert.equal(f.c.status().lastAttemptAt,null)
+ assert.equal(f.c.status().phase,'memory-unsettled');await f.c.check();assert.deepEqual(f.counts,[1,0]);assert.equal(f.c.status().tokens,400000);assert.equal(f.c.status().lastAttemptAt,null)
+ await f.c.check();assert.deepEqual(f.counts,[1,0])
  f.p.memorySettlementRequired=false;await f.c.check();assert.equal(f.c.status().phase,'settled');assert.equal(f.counts[1],1)
  f.p.memorySettlementRequired=true;assert.equal(f.c.status().phase,'memory-unsettled');await f.c.check();assert.equal(f.counts[1],1)
 })
@@ -71,4 +72,12 @@ test('automatic memory enabled during async metering blocks dispatch without con
 })
 test('production gate uses actual automatic-memory capability and both memory switches; UI explains host boundary',()=>{
  const index=readFileSync(new URL('../index.js',import.meta.url),'utf8'),ui=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8');assert.match(index,/cfg\.mainSessionMemoryEnabled!==false&&cfg\.mainSessionMemorySemanticEnabled!==false&&caps\?\.automaticMemory===true\)\}/);assert.match(ui,/'memory-unsettled':'[^']*DSH 自身策略不变'/)
+})
+
+
+test('unsettled memory metering is read-only, revision-scoped and not an attempted compaction',async()=>{
+ const f=fixture();f.p.memorySettlementRequired=true;f.tokens=236597;await f.c.check();assert.equal(f.c.status().tokens,236597);assert.deepEqual(f.counts,[1,0]);await f.c.check();assert.deepEqual(f.counts,[1,0]);
+ f.a.session.seq++;assert.equal(f.c.status().tokens,null);let release;f.measure=()=>new Promise(r=>{release=r});const pending=f.c.check();f.p.id='b';f.active=f.b;release({totalTokens:400000});await pending;assert.equal(f.c.status().tokens,null);assert.equal(f.c.status().lastAttemptAt,null);assert.deepEqual(f.counts,[2,0]);
+ f.measure=()=>{throw Error('meter unavailable')};await f.c.check();assert.equal(f.c.status().phase,'memory-unsettled');assert.equal(f.c.status().tokens,null);assert.equal(f.c.status().lastAttemptAt,null);await f.c.check();assert.deepEqual(f.counts,[3,0]);
+ f.p.allowed=false;await f.c.check();assert.equal(f.c.status().phase,'paused');assert.deepEqual(f.counts,[3,0]);
 })

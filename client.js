@@ -1548,7 +1548,7 @@ window.__ModuleLoader__.load({
               h('span',null,'💬 主会话记忆接续：符合条件的完成轮次自动整理与历史补记'),
               h('span',null,'🌱 延续自己的兴趣：不因固定章节步数机械收尾，仍遵守运行预算'),
               h('span',null,'🐟 经历成为聊天话题：真实观察可以引发自主交流，不强制观看或回访'),
-              h('span',null,'🔔 原生实时接收：替代内置浏览器接收，增量读取与断线补偿')),
+              h('span',null,'🔔 原生实时接收：新增 WebSocket 消息提醒，按需增量读取与断线补偿')),
             h('div',{'data-bd-note':''},'评论、@ 逐类真实接收及自然回访仍待实机验收。自动记忆开启且未确认结算时，暂缓插件主动压缩；DSH 自身策略不变。')),
           h('div',{'data-bd-feature-panel':'core','aria-label':'大肥鱼核心能力'},
             h('div',{'data-bd-feature-heading':''},'🐳 大肥鱼的核心能力'),

@@ -315,11 +315,18 @@ test('Issue #25: management directory distinguishes connection, sync and existin
   const h=sessionPickerHarness(),d=directory('abc',[],{experienceSyncEnabled:false,experienceAutoSyncEnabled:false,mainOwnerContactBridgeBlocked:true})
   for(const [targetState,label] of [['not-loaded','已登记未加载'],['unavailable','状态无法确认']]){
     h.renderMainSessionDirectory({...d,targetState});assert.equal(h.$('main-session-bound-state').textContent,label)
-    assert.match(h.$('main-session-target-status').textContent,/经历同步桥已关闭.*不是肥鱼自主拒绝/)
+    assert.match(h.$('main-session-target-status').textContent,/请先在 DSH 里打开已绑定的原会话.*刷新列表/);assert.match(h.$('main-session-target-status').textContent,/经历同步桥已关闭.*不是肥鱼自主拒绝/)
     assert.equal(h.$('main-session-id').value,'abc')
   }
   h.renderMainSessionDirectory(directory('abc',['abc'],{targetState:'live',experienceSyncEnabled:true,experienceAutoSyncEnabled:false,mainOwnerContactBridgeBlocked:false}))
   assert.equal(h.$('main-session-bound-state').textContent,'在线');assert.match(h.$('main-session-target-status').textContent,/自动同步已关闭/)
-  h.renderMainSessionDirectory(directory('abc',[]));assert.equal(h.$('main-session-bound-state').textContent,'暂不在线');assert.doesNotMatch(h.$('main-session-target-status').textContent,/已登记未加载/)
+  h.renderMainSessionDirectory(directory('abc',[]));assert.equal(h.$('main-session-bound-state').textContent,'暂不在线');assert.doesNotMatch(h.$('main-session-target-status').textContent,/已登记未加载/);assert.match(h.$('main-session-target-status').textContent,/请先在 DSH 里打开已绑定的原会话.*刷新列表/)
   h.renderMainSessionDirectory(directory('',[]));assert.equal(h.$('main-session-bound-state').textContent,'未绑定')
+})
+
+
+test('management shows independent permission without implying actual Life decision; legacy gate still truthful',()=>{
+ const h=sessionPickerHarness(),d=directory('abc',['abc'],{targetState:'live',experienceSyncEnabled:false,experienceAutoSyncEnabled:false,mainOwnerContactBridgeBlocked:false,mainOwnerContactEnabled:true})
+ h.renderMainSessionDirectory(d);assert.match(h.$('main-session-target-status').textContent,/经历同步桥已关闭.*允许考虑自主联系.*Life 自主决定/);assert.doesNotMatch(h.$('main-session-target-status').textContent,/门禁限制/)
+ h.renderMainSessionDirectory({...d,mainOwnerContactEnabled:false});assert.match(h.$('main-session-target-status').textContent,/自主联系已关闭/)
 })
