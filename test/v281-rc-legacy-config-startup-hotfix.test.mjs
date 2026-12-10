@@ -96,3 +96,30 @@ test('旧 DSH 宿主设置 2/2 也能在加载时安全归一化',async()=>{
   assert.equal(body.config.dmQuietMaxMinutes,5)
  }finally{await fx.close()}
 })
+
+// PR #26: verify grouped settings independently without adopting a new
+// permission default or changing the existing global follow authorization.
+test('legacy video settings save can toggle DM follow independently and read back disk and API',async()=>{
+ const fx=fixture({saved:{dmFollowAutonomyEnabled:true,agentFollowEnabled:false}})
+ try{
+  for(const enabled of [false,true]){
+   const saved=await fx.request('POST','/api/bili-duty/config',{dmFollowAutonomyEnabled:enabled,autoFavoriteVisibility:'private'})
+   assert.equal(saved.status,200,saved.body.error);assert.equal(saved.body.localVerified,true)
+   const current=await fx.request('GET','/api/bili-duty/config');assert.equal(current.status,200)
+   for(const config of [current.body.config,JSON.parse(readFileSync(fx.file,'utf8'))]){
+    assert.equal(config.dmFollowAutonomyEnabled,enabled);assert.equal(config.autoFavoriteVisibility,'private');assert.equal(config.agentFollowEnabled,false)
+   }
+  }
+ }finally{await fx.close()}
+})
+test('legacy missing DM follow remains off; explicit native setting and saved local setting keep original precedence',async()=>{
+ for(const [saved,hostSettings,expected] of [
+  [{},null,false],[{}, {dmFollowAutonomyEnabled:true},true],
+  [{dmFollowAutonomyEnabled:false,_set:['dmFollowAutonomyEnabled']},{dmFollowAutonomyEnabled:true},false],
+  [{dmFollowAutonomyEnabled:false},{dmFollowAutonomyEnabled:true},true],
+  [{dmFollowAutonomyEnabled:true},null,true]
+ ]){
+  const fx=fixture({saved,hostSettings})
+  try{const before=readFileSync(fx.file,'utf8');const current=await fx.request('GET','/api/bili-duty/config');assert.equal(current.status,200);assert.equal(current.body.config.dmFollowAutonomyEnabled,expected);assert.equal(readFileSync(fx.file,'utf8'),before)}finally{await fx.close()}
+ }
+})

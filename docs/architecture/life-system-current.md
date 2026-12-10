@@ -1,5 +1,13 @@
 # 2.8.6-dev.10（继承 dev.7 合并基线）
 
+> **dev.18 阶段交付：** 原 owner 联系预检区分本地安静时段、原绑定恢复能力、执行器具体 diagnosticCode；直接注册表返回需原 ID 核验，本地日期复用原规范。管理旧 Agent UI 退役但现行许可保留。独立记忆支持 platform=false，原 bridgePolicy 仍依赖 platformReady；无平台自主交流尚未解耦。原 recovery 排除区间仅记录未覆盖 unknown，保持 floor 和已有行，不作为压缩证明。releaseReady:false。
+
+> **dev.17 现行补充：** 生活汇报仅自动开/关，旧双字段交集为唯一有效许可，管理保存同步写两个值；静默注入与独立记忆、主动联系分离，原手动/历史补投退役，不清除既有账本。能力卡在首次引导可见，platform=false 重启后走原独立记忆流程。实时混合非主人来源与历史恢复同样保留 unknown；不放行完整结算前的插件主动压缩。
+
+> **dev.17 自动记忆设置与实时来源续批：** 自动记忆能力和 AI 辅助记忆模型独立于可选汇报收集、自动投递；能力层 bridge 仍为原接入与主动联系前置。统一复用历史已有主人来源 `source.principal` 检查，实时含委托主体的完成范围沿原空来源 unknown 处理，当前文本投影再次核验，真实后续轮次照常整理。不新增磁盘账本、模型或权限规则，不解除 memory-unsettled。quiet-hours 原门禁前置于 Life 决策与后台恢复，仅改善展示。releaseReady:false。
+
+> **dev.17 来源竞态修复：** 原主 Session 观察器从真实 surface replace 事件更新同绑定进程内修订；异步 deriveMessages 读取前后核对同一修订，替换期间的陈旧快照沿原 source-changed 失效，普通 append 仍可正常整理。无新增持久账本、读取、模型、阈值或权限；未开始模型的 pending 可重读，已尝试轮不重放；不把此项当作宿主原子压缩选区或完整结算。memory-unsettled 保留。
+
 > **dev.17 阶段累计交付：** 原 Recovery `confirmClosedQueued` 将 open/closed queued 的 `proofs` 作为未确认精确指纹集合，逐次原子扣除已由同账号 Gateway 实际核验的写入回执；全部原提议均正向确认才 admitted，历史确认不代表记忆永不衰减，不恢复遗忘，不新增存储或授权。原 scope/floor/未知保护保留。经历同步桥自动注入只送批量数量及按需回忆提示，原本地 seen/delivered 键不随宿主压缩回退；默认节奏/额度和5分钟压缩冷却不变。异常注入重试/原子范围及完整工具附件结算仍开放，memory-unsettled 与 releaseReady:false 保留。
 
 > **dev.17 实机反馈内部续批：** 短暂停顿：真实多气泡续步 ID 关联原主人轮，最后气泡完成后起算原停顿；当前和近期同 surface 已核验交换共用原4200字符预算，不增加固定时间/预算。显式本机主动联系验收仅复用 Life 原 owner-idle/skip 候选、原额度/绑定/权限及真实排队事务，不结算其他机会；自动记忆写入独立于可选生活汇报桥。公告镜像成功而官方待核验分别展示；不改变网络或公告权威。好友分享原离线回归继续，真实宿主和自然分享待验。releaseReady:false。

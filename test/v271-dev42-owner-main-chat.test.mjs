@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
 import {plannerActionMenu,validateOfferedLifeAction,createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
+import {ownerContactLocalDay} from '../lib/owner-contact-policy.mjs'
 import {createLifeFriendInitiatives} from '../lib/life-friend-initiatives.mjs'
 
 const scope='1234567890abcdef',id='abcdef012345abcdef012345'
@@ -368,4 +369,33 @@ test('explicit owner-contact diagnostic offers only the original main owner-idle
  try{eligible=false;assert.equal((await planner.tick(options)).skipped,'owner-contact-unavailable');assert.equal(calls,0);eligible=true;
  assert.equal((await planner.tick(options)).result,'voluntary-rest');assert.equal(executed,0);choice='act';assert.equal((await planner.tick(options)).result,'owner-chat-queued');assert.equal(executed,1);choice='revoked';assert.equal((await planner.tick(options)).result,'decision-scope-changed');assert.equal(executed,1);current=true;assert.equal((await planner.tick(options)).skipped,'quota');assert.equal(calls,3);assert.equal(charged,3);assert.equal(settled,0)
  }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('actual owner-contact diagnostic route rejects quiet hours before planner or host recovery',async()=>{
+ const h=harness({clock:new Date('2026-11-09T23:00:00').getTime()});try{
+  const cfg=config();cfg.autonomousPlannerEnabled=true
+  const src=readFileSync(new URL('../index.js',import.meta.url),'utf8').replace(/\r\n/g,'\n')
+  const from=src.indexOf("        if(body?.action==='owner-contact'){");const to=src.indexOf("        if(body?.action!=='arm')",from)
+  assert.ok(from>=0&&to>from)
+  const deps={ownerContactLocalDay,cfg,body:{action:'owner-contact'},trustedLifeAccountTag:()=>scope,accountBinding:{generation:()=>1,status:()=>({blocked:false})},refreshCfg(){},disasterPending:()=>false,migrationPending:()=>false,mainSessionBridge:h.make(),autonomousPlanner:{tick:()=>assert.fail('no model or host recovery in quiet hours')},sendJson:(_res,status,data)=>({status,data}),res:{}}
+  const run=new Function(...Object.keys(deps),'return (async()=>{'+src.slice(from,to)+'})()')
+  const result=await run(...Object.values(deps));assert.equal(result.status,409);assert.equal(result.data.error,'quiet-hours');assert.equal(result.data.contactDiagnostic.localHour,23);assert.equal(result.data.contactDiagnostic.startHour,9);assert.equal(result.data.contactDiagnostic.endHour,22);assert.equal(h.calls.length,0)
+ }finally{h.cleanup()}
+})
+
+
+test('owner contact diagnostic retains actual blocked reason and target state without sending',async()=>{
+ const h=harness();try{
+  const cfg={...config(),autonomousPlannerEnabled:true,mainSessionId:'main'};
+  const src=readFileSync(new URL('../index.js',import.meta.url),'utf8').replace(/\r\n/g,'\n')
+  const from=src.indexOf("        if(body?.action==='owner-contact'){");const to=src.indexOf("        if(body?.action!=='arm')",from)
+  const deps={ownerContactLocalDay,cfg,body:{action:'owner-contact'},trustedLifeAccountTag:()=>scope,accountBinding:{generation:()=>1,status:()=>({blocked:false})},refreshCfg(){},disasterPending:()=>false,migrationPending:()=>false,mainSessionBridge:h.make(),autonomousPlanner:{tick:async()=>({ok:true,result:'owner-chat-blocked',diagnosticCode:'resume-unconfirmed'})},sendJson:(_res,status,data)=>({status,data}),res:{}}
+  const run=new Function(...Object.keys(deps),'return (async()=>{'+src.slice(from,to)+'})()')
+  const {status,data}=await run(...Object.values(deps));assert.equal(status,200);assert.equal(data.diagnosticCode,'resume-unconfirmed');assert.equal(data.contactDiagnostic.targetState,'live');assert.equal(h.calls.length,0)
+  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8');const a=js.indexOf('  const ownerContactTestText='),b=js.indexOf("  $('dev-owner-contact-test').addEventListener",a);assert.ok(a>=0&&b>a)
+  const render=new Function(js.slice(a,b)+'return ownerContactTestText')();assert.match(render(data),/宿主未确认恢复原绑定会话.*resume-unconfirmed/);assert.match(render({ok:false,error:'quiet-hours',contactDiagnostic:{localHour:23,startHour:9,endHour:22,targetState:'not-loaded'}}),/DSH 本机 23 时；允许 9–22 时/);assert.match(render({result:'owner-chat-unknown',diagnosticCode:'host-followup-unknown'}),/禁止自动重试/);assert.equal(render({result:'voluntary-rest'}),'Life 自主选择不联系')
+ }finally{h.cleanup()}
+})
+test('owner idle contact source date is local canonical ISO independent of locale formatting',()=>{
+ const t=new Date(2026,0,2,23,59).getTime();assert.equal(ownerContactLocalDay(t),'2026-01-02');assert.equal(ownerContactLocalDay(t+60_000),'2026-01-03')
 })

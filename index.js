@@ -127,7 +127,7 @@ import { loadCred as dmCred, listSessions as dmList, readNewSessions, fetchMsgs 
 import { ensureUv } from './lib/uvfetch.mjs'
 import { createDmAutoReply, ownerPollUpgrade } from './lib/dm-autoreply.mjs'
 import { extractBiliDmReceiptId, dmSendFailureDiagnostic, dmSendWireDiagnostic, dmSendFailureEvidence, dmSendFailureFacts } from './lib/dm-send-receipt.mjs'
-import { checkOwnerContact } from './lib/owner-contact-policy.mjs'
+import { checkOwnerContact, ownerContactLocalDay } from './lib/owner-contact-policy.mjs'
 import { listRecommendationCandidates } from './lib/video-recommendations.mjs'
 import { intakeAiReadProposals } from './lib/social-todo-intake.mjs'
 import {listChosenOwnerTodos,updateChosenOwnerTodo} from './lib/owner-todos.mjs'
@@ -8176,7 +8176,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     runFriendInitiative:runProactiveFriendChat,
     getOwnerChatReadiness:()=>{
       const scope=trustedLifeAccountTag()
-      const today=new Date().toLocaleDateString('en-CA')
+      const today=ownerContactLocalDay(Date.now())
       const idle=mainSessionBridge?.ownerChatReadiness({sourceKey:scope+':idle:'+today})||{eligible:false}
       const silence=mainSessionBridge?.mainSilenceCandidate()||{eligible:false}
       const explorations=ownerExplorationReadiness(),mainAvailable=idle.eligible===true||silence.eligible===true
@@ -8226,7 +8226,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         lifeAgentEvents.peek(4).find(x=>x.id===id&&x.kind==='experience-ready')
       if(!e)return {ok:false,reason:'source-not-current'}
       const sourceKey=id==='owner-idle'
-        ?expectedAccount+':idle:'+new Date().toLocaleDateString('en-CA')
+        ?expectedAccount+':idle:'+ownerContactLocalDay(Date.now())
         :id==='owner-silence'?mainSessionBridge?.mainSilenceCandidate()?.sourceKey
         :expectedAccount+':'+id
       const epoch=accountBinding.generation()
@@ -11178,10 +11178,12 @@ logger:{warn:m=>log('社交意图：'+m)}
           const scope=trustedLifeAccountTag(),generation=accountBinding.generation(),sessionId=String(cfg.mainSessionId||'')
           const isCurrent=()=>{refreshCfg();return Boolean(scope&&sessionId&&trustedLifeAccountTag()===scope&&accountBinding.generation()===generation&&String(cfg.mainSessionId||'')===sessionId&&cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&cfg.ownerSpontaneousChatEnabled===true&&!disasterPending()&&!migrationPending()&&!accountBinding.status().blocked)}
           if(!isCurrent())return sendJson(res,409,{ok:false,error:'主 Session 联系许可、账号或运行状态未就绪'})
-          const ready=mainSessionBridge.ownerChatReadiness({sourceKey:scope+':idle:'+new Date().toLocaleDateString('en-CA')})
-          if(!ready.eligible)return sendJson(res,409,{ok:false,error:ready.reason})
+          const ready=mainSessionBridge.ownerChatReadiness({sourceKey:scope+':idle:'+ownerContactLocalDay(Date.now())})
+          const contactDiagnostic=()=>{const d=mainSessionBridge.sessionDirectory();return {targetState:d.targetState,backgroundResumeEnabled:d.backgroundResumeEnabled,backgroundResumeSupported:d.backgroundResumeSupported}}
+          if(!ready.eligible)return sendJson(res,409,{ok:false,error:ready.reason,contactDiagnostic:{...contactDiagnostic(),...(ready.reason==='quiet-hours'?{localHour:ready.localHour,startHour:ready.policy.startHour,endHour:ready.policy.endHour}:{})}})
           const result=await autonomousPlanner.tick({force:true,manualOwnerContact:{isCurrent}})
-          return sendJson(res,result.ok===false?409:200,result.ok===false?{...result,error:result.error||result.skipped||result.result||'联系验收未确认'}:result)
+          const diagnostic={...contactDiagnostic(),diagnosticCode:result.diagnosticCode||result.skipped||''}
+          return sendJson(res,result.ok===false?409:200,{...result,contactDiagnostic:diagnostic,...(result.ok===false?{error:result.diagnosticCode||result.error||result.skipped||result.result||'联系验收未确认'}:{})})
         }
         if(body?.action!=='arm')return sendJson(res,400,{ok:false,error:'未知短暂停顿验收操作'})
         if(disasterPending()||migrationPending()||accountBinding.status().blocked)return sendJson(res,409,{ok:false,error:'账号或存储维护状态未就绪'})
@@ -11192,19 +11194,8 @@ logger:{warn:m=>log('社交意图：'+m)}
       try { return sendJson(res,200,await mainSessionBridge.test()) }
       catch(e){ return sendJson(res,400,{ok:false,error:String(e?.message||e).slice(0,220)}) }
     }
-    if (req.method === 'POST' && path === '/api/bili-duty/main-session/sync') {
-      const body=await readBody(req)
-      const r=await mainSessionBridge.deliver({force:body?.force===true,backfillDays:0})
-      return sendJson(res,r.ok?200:409,r)
-    }
-    if (req.method === 'POST' && path === '/api/bili-duty/main-session/backfill') {
-      const body=await readBody(req)
-      const days=Math.max(1,Math.min(30,Math.floor(Number(body?.days)||7)))
-      const target=mainSessionBridge.status().config?.id
-      if(!target)return sendJson(res,409,{ok:false,error:'请先在「大肥鱼的家」选择并保存主 Session，再补充过去的经历'})
-      const result=mainSessionBridge.collect({backfillDays:days,forceQueue:true})
-      if(result.ok===false)return sendJson(res,409,result)
-      return sendJson(res,200,{ok:true,...mainSessionBridge.status(),days,added:result.added})
+    if (req.method === 'POST' && ['/api/bili-duty/main-session/sync','/api/bili-duty/main-session/backfill'].includes(path)) {
+      return sendJson(res,410,{ok:false,error:'手动生活汇报及历史补投已退役，请在 Session 接入页设置自动汇报'})
     }
 
     // 独立的人生记忆页：兴趣趋势只读展示，不重新触发模型；

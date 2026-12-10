@@ -33,11 +33,11 @@ test('学习状态反映配置，关闭状态不能展示正在收集',()=>{
  assert.match(j,/request\('\/meme-learning',undefined, \{pageScope\}\)/)
  assert.match(j,/cfg\.config\?\.mainSessionMemoryAutoBili/)
 })
-test('主 Session 和经历同步更名，补历史明确只暂存待汇报',()=>{
- for(const txt of ['把新经历告诉大肥鱼的频率','现在把新经历告诉主 Session','把过去 7 天遗漏的经历加入待汇报','等待告诉主 Session'])assert.ok(h.includes(txt)||j.includes(txt),txt)
+test('主 Session 仅保留自动汇报及本地状态',()=>{
+ for(const txt of ['把新经历告诉大肥鱼的频率','自动汇报生活经历','主 Session 自动汇报状态','等待告诉主 Session'])assert.ok(h.includes(txt)||j.includes(txt),txt)
  assert.doesNotMatch(h,/>经历同步频率</)
  assert.doesNotMatch(h,/>当前队列与历史</)
- assert.match(j,/不会立即发送/)
+ assert.doesNotMatch(h,/id="main-session-(?:auto|sync|backfill)"/)
 })
 test('完整备份包含表情包规则 JSON，但不会混入表情包素材目录',()=>{
  assert.equal(allowedPath('comment-meme-rules.json'),true)

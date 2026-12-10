@@ -326,7 +326,10 @@ test('真实宿主路由：无 B站凭证的记忆基座可写入及回忆，平
   const state=(await call('GET','onboarding/status')).json()
   assert.equal(state.memoryFoundationReady,true);assert.equal(state.requiredReady,false);assert.equal(state.localMemoryReady,true);assert.equal(state.platformReady,false)
   assert.equal((await call('POST','login/start',{})).status,423)
+  assert.equal((await call('POST','onboarding/complete',{})).status,423,'platform completion cannot be used for local guide')
   assert.equal((await call('GET','life-memory/status')).status,423)
+  const localSave=await call('POST','config',{mainSessionBridgeEnabled:false,mainSessionAutoSync:false});assert.equal(localSave.status,200);assert.equal(localSave.json().config.mainSessionMemorySemanticEnabled,true);assert.equal(localSave.json().config.mainSessionBridgeEnabled,false);assert.equal(localSave.json().config.mainSessionAutoSync,false)
+
   assert.equal((await call('POST','main-session/memory/add',{text:'主人正在研究珍珠贝母工艺',importance:.8})).status,200)
   const recalled=await call('POST','main-session/memory/recall',{query:'珍珠贝母'})
   assert.equal(recalled.status,200);assert.match(recalled.json().context,/珍珠贝母/)
@@ -648,4 +651,13 @@ test('verified standalone host memory marks migration without platform onboardin
   available=false;const restarted=make();assert.equal(restarted.requiresHost(),true);assert.equal(restarted.status().requiredReady,false);assert.equal(restarted.status().modelVerificationKind,'host');assert.equal(legacyChecks,0)
   available=true;assert.equal(restarted.status().hostModelVerified,false);assert.equal(restarted.status().completed,false)
  }finally{rmSync(home,{recursive:true,force:true})}
+})
+
+
+test('capability card is reachable before platform login and local wizard omits account stage after restart',()=>{
+ const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8'),html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8');
+ assert.ok(html.indexOf('id="fs-session-integration"')<html.indexOf('id="fs-guided-setup"'));assert.match(html,/data-progressive="true"\] > :not\(#fs-guided-setup\):not\(#fs-session-integration\)/);
+ const start=js.indexOf('  const wizardStages='),end=js.indexOf('  const wizardCopy=',start),flowStart=js.indexOf('  const wizardFlow='),flowEnd=js.indexOf('  const embeddingStepReady=',flowStart);
+ const flow=runInNewContext(js.slice(start,end)+js.slice(flowStart,flowEnd)+'\nwizardFlow',{platformEnabled:s=>s.capabilities.active.platform===true});
+ assert.deepEqual([...flow({guideRequired:true,capabilities:{active:{platform:false}}})],['session','embedding','finish']);assert.ok(flow({guideRequired:true,capabilities:{active:{platform:true}}}).includes('account'));
 })
