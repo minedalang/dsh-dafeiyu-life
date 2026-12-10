@@ -351,3 +351,25 @@ test('overlapping excluded history retains the uncovered ranges as unknown witho
  const spans=()=>recovery.inspect(key).turns.map(({from,through,state})=>[from,through,state]).sort((a,b)=>a[0]-b[0]);assert.deepEqual(spans(),[[5,6,'unknown'],[7,9,'unknown'],[10,12,'unknown'],[13,14,'unknown']]);
  recovery.exclude(key,[{fromSeq:5,throughSeq:14}]);assert.equal(spans().length,4);recovery.advance(key,15);assert.equal(recovery.inspect(key).uncertain,4);assert.equal(recovery.inspect(key).closedAdmitted,0)
 })
+
+
+test('historical duplicate source suppression preserves the other unclassified range without replay',async t=>{
+ const f=fixture(t);f.restart();f.turn(1);const attempted=f.source.nextPendingTurn();assert.equal(f.source.markPendingAttempt([attempted]),true)
+ f.pause();f.turn(1);f.turn(2);f.restart();f.resume()
+ let models=0;const r=await f.tick(prompt=>{models++;assert.doesNotMatch(prompt,/星星 1/);assert.match(prompt,/星星 2/);return '{"experiences":[]}'})
+ assert.equal(r.empty,true);assert.equal(models,1);assert.equal(f.ledger().floor,18);assert.equal(f.ledger().uncertain,2);assert.equal(f.ledger().closedNoMemory,1)
+ f.restart();assert.equal((await f.tick(()=>assert.fail('suppressed source must not replay'))).skipped,'no-new-turn');assert.equal(f.ledger().uncertain,2)
+})
+
+
+test('live and historical mixed assistant provenance never settle a partial completed conversation',async t=>{
+ for(const historical of [false,true]){
+  const f=fixture(t);f.restart();if(historical)f.pause();f.begin(1);f.user(1);f.send('step/start',{turn:1,step:0})
+  const stray={id:'stray-assistant',role:'assistant',source:{kind:'model'},content:[{type:'text',text:'unverified assistant body'}]};f.rows.push(stray);f.send('assistant/message',{turn:1,step:99,message:stray},'append')
+  f.send('step/end',{turn:1,step:0});f.end(1);f.turn(2);if(historical)f.resume()
+  let models=0;const model=prompt=>{models++;assert.doesNotMatch(prompt,/星星 1|unverified assistant body/);assert.match(prompt,/星星 2/);return '{"experiences":[]}'}
+  if(!historical){assert.equal(f.source.nextPendingTurn().sources.length,0);await f.tick(()=>assert.fail('partial turn must not enter model'))}
+  assert.equal((await f.tick(model)).empty,true);assert.equal(models,1);assert.equal(f.ledger().uncertain,1);assert.equal(f.ledger().closedNoMemory,1)
+  f.restart();assert.equal((await f.tick(()=>assert.fail('no replay'))).skipped,'no-new-turn');assert.equal(f.ledger().uncertain,1)
+ }
+})
