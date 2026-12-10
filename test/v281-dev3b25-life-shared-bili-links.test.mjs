@@ -109,3 +109,31 @@ test('same share retains real visual receipt as history, not an undecided candid
   assert.notEqual(next,id);assert.equal(x.api.list()[0].id,next);assert.equal(x.api.list()[0].videoObservation,undefined)
  }finally{x.close()}
 })
+
+
+import {createLifeAgentEvents} from '../lib/life-agent-events.mjs'
+import {buildLifeTimeline} from '../lib/life-timeline.mjs'
+test('existing shared observation diary joins only its own verified public title and link, without sender or model content',()=>{
+ const x=setup();let tag=scope,now=Date.now();try{
+  const ledger=createLifeAgentEvents({stateDir:x.dir,getAccountTag:()=>tag,now:()=>now})
+  const api=createLifeSharedBiliLinks({stateDir:x.dir,getAccountTag:()=>tag,now:()=>now})
+  const bv='BV1mzso6uEZh',other='BV1TxK2zCEir'
+  const create=(bvid,title,messageId)=>{const id=api.offerFromMessage({uid,role:'friend',text:'private sender text https://www.bilibili.com/video/'+bvid,messageId}).ids[0];assert.equal(api.recordRead(id,{ok:true,kind:'video',bvid,title,summary:'DO_NOT_SHOW_SUMMARY',authorUid:uid},scope).ok,true);return id}
+  const id=create(bv,'正确公开标题','PRIVATE_MESSAGE_ONE'),otherId=create(other,'邻近另一视频','PRIVATE_MESSAGE_TWO')
+  for(const code of ['shared-video-visual-observed','shared-video-cached-observation','shared-video-speech-read']){now++;ledger.recordDecision({action:'observe_video',result:code,targetId:id,mode:'active',decisionOrigin:'social',visualGalleryId:'b'.repeat(32)})}
+  now++;ledger.recordDecision({action:'observe_video',result:'shared-video-no-evidence',targetId:otherId,mode:'active'})
+  now++;ledger.recordDecision({action:'observe_video',result:'shared-video-visual-observed',targetId:otherId,mode:'shadow'})
+  now++;ledger.recordDecision({action:'observe_video',result:'shared-video-visual-observed',targetId:otherId,mode:'active',failed:true})
+  assert.ok(ledger.status().timeline.every(r=>!r.sharedVideoRef))
+  const lifeDecisions=ledger.status({includeSharedVideoRefs:true}).timeline,refs=lifeDecisions.map(r=>r.sharedVideoRef).filter(Boolean)
+  assert.equal(refs.length,3);assert.equal(new Set(refs).size,1)
+  const evidence=api.diaryVideoEvidence(refs,scope);assert.deepEqual(evidence,[{ref:refs[0],bvid:bv,title:'正确公开标题'}]);assert.equal(api.diaryVideoEvidence(refs,'f'.repeat(16)).length,0)
+  const build=sharedVideoEvidence=>buildLifeTimeline({lifeDecisions,sharedVideoEvidence,now})
+  const rows=build(evidence);assert.equal(rows.length,3);assert.ok(rows.every(r=>r.bvid===bv&&r.url==='https://www.bilibili.com/video/'+bv&&r.title.includes('正确公开标题')))
+  assert.equal(rows.filter(r=>r.visualGalleryId).length,1);assert.match(rows.find(r=>r.label==='视频文字').detail,/未核验画面/)
+  assert.doesNotMatch(JSON.stringify(rows),/邻近另一视频|DO_NOT_SHOW_SUMMARY|PRIVATE_MESSAGE|senderUid|sharedVideoRef|private sender text/)
+  assert.ok(build([]).every(r=>!r.bvid&&!r.url));assert.ok(build([...evidence,...evidence]).every(r=>!r.bvid&&!r.url))
+  tag='f'.repeat(16);assert.deepEqual(api.diaryVideoEvidence(refs,scope),[]);assert.deepEqual(ledger.status({includeSharedVideoRefs:true}).timeline,[])
+  tag=scope;now+=15*86400000;assert.deepEqual(api.diaryVideoEvidence(refs,scope),[])
+ }finally{x.close()}
+})

@@ -11986,18 +11986,20 @@ logger:{warn:m=>log('社交意图：'+m)}
         const emotion=emotionalState.snapshot()
         // Current verified account only. A missing/unsafe lifecycle ledger
         // must not block the original watched/comment timeline.
-        let videoRounds=[],lifeDecisions=[],episodeRows=[],explorationEvidence=[]
+        let videoRounds=[],lifeDecisions=[],episodeRows=[],explorationEvidence=[],sharedVideoEvidence=[]
         const timelineScope=trustedLifeAccountTag(),timelineGeneration=accountBinding.generation()
         const watchSnapshot=ownedSelectionSnapshot({includeOwnerWatches:true})
         const watched=watchSnapshot.ok===true?watchSnapshot.rows:[]
         if(timelineScope&&timelineScope===trustedLifeAccountTag()&&timelineGeneration===accountBinding.generation()){
-          const ledger=readLifeDiagnostic('事件',()=>lifeAgentEvents?.status(),null)
+          const ledger=readLifeDiagnostic('事件',()=>lifeAgentEvents?.status({includeSharedVideoRefs:true}),null)
           videoRounds=ledger?.recentVideoRounds||[]
           lifeDecisions=ledger?.timeline||[]
+          sharedVideoEvidence=readLifeDiagnostic('分享视频',()=>lifeSharedBiliLinks.diaryVideoEvidence(lifeDecisions.map(row=>row.sharedVideoRef).filter(Boolean),timelineScope),[])
+          if(timelineScope!==trustedLifeAccountTag()||timelineGeneration!==accountBinding.generation())sharedVideoEvidence=[]
           episodeRows=readLifeDiagnostic('经历',()=>universalLifeEpisodes?.list({limit:20,includeClosed:true,publicBvids:watched.map(row=>row.bvid)})||[],[])
           explorationEvidence=readLifeDiagnostic('契机',()=>lifeOpportunities?.timelineEvidence({days,limit:300})||[],[])
         }else lifeDiagnosticFailures.clear()
-        const rows=buildLifeTimeline({watched,ownerWatches:watchSnapshot.ownerWatches||[],videoRounds,lifeDecisions,comments,emotionHistory:emotion.history,relationshipRows:relationships,episodes:episodeRows,explorationEvidence,days,limit:160})
+        const rows=buildLifeTimeline({watched,ownerWatches:watchSnapshot.ownerWatches||[],videoRounds,lifeDecisions,comments,emotionHistory:emotion.history,relationshipRows:relationships,episodes:episodeRows,explorationEvidence,sharedVideoEvidence,days,limit:160})
         const continuity=groupLifeTimeline(rows)
         const counts=Object.fromEntries(['video','video-round','life-read','life-write','life-reflection','life-rest','life-action','comment','life-idle','life-consider','emotion','relationship'].map(k=>[k,rows.filter(row=>row.type===k).length]))
         return sendJson(res,200,{ok:true,days,rows,continuity,counts,commentReadiness,privacy:'仅展示公开经历与情绪类别；不展示私信正文或私人画像内容。未出现的动作不能据此推断发生过。'})

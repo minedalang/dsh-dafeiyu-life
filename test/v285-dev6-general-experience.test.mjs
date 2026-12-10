@@ -434,3 +434,21 @@ test('approved independent imprint: new real admission, persistent half-life, ol
   restoreLifeMemoryBackup(root,owner);assert.equal(json(root,'episodic.json').episodes.find(e=>e.id===imprinted.id).emotionImprint,undefined)
  }finally{f.close();rmSync(root,{recursive:true,force:true});rmSync(other,{recursive:true,force:true})}
 })
+
+
+test('exact reviewed experience receipt remains observable after compensation without replay, and mismatched queued summaries are not confirmed',async()=>{
+ const root=temp(),proposal=input(),event=prepareGeneralExperience({...proposal,accountTag:A,at:start});let f=fixture(root,{fail:true})
+ try{
+  const first=await f.coordinator.recordExperience(proposal);assert.equal(first.experienceReceipt.queued,true)
+  const other={...proposal,semanticSummary:'我自主阅读另一份海洋学习材料'}
+  const conflicting=await f.coordinator.recordExperience(other);assert.deepEqual(conflicting.experienceReceipt,{episode:null,queued:false})
+  assert.deepEqual(await f.coordinator.inspectExperienceReceipt(event),{episode:null,queued:true})
+  const before=readFileSync(f.coordinator.file,'utf8');assert.deepEqual(await f.coordinator.inspectExperienceReceipt({...event,text:other.semanticSummary}),{episode:null,queued:false});assert.equal(readFileSync(f.coordinator.file,'utf8'),before)
+  f.close();f=fixture(root);assert.equal((await f.coordinator.flush()).ok,true)
+  const receipt=await f.coordinator.inspectExperienceReceipt(event);assert.equal(receipt.episode.sameSummary,true);assert.equal(receipt.queued,false)
+  assert.equal(generic(f).length,1);assert.equal(f.coordinator.status().completed,1)
+  const pending=f.coordinator.inspectExperienceReceipt(event);f.scope(B);f.scope(A);assert.equal(await pending,null)
+  f.scope(B);assert.equal(await f.coordinator.inspectExperienceReceipt(event),null);f.scope(A)
+  f.clock(start+200*DAY);f.gateway.decay();const forgotten=await f.coordinator.inspectExperienceReceipt(event);assert.equal(forgotten.episode.stage,'forgotten');assert.equal(forgotten.episode.sameSummary,null);assert.equal(forgotten.queued,false);assert.equal(generic(f).length,0)
+ }finally{f.close();rmSync(root,{recursive:true,force:true})}
+})

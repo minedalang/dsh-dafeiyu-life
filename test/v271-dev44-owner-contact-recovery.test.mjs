@@ -144,7 +144,7 @@ test('main Session observes only authentic owner turn and cancels stale silence 
   const handlers=new Map(),followups=[]
   const agent={id:'main',ctx:{on:(event,fn)=>{handlers.set(event,fn);return ()=>handlers.delete(event)}},followup:async m=>followups.push(m)}
   const cfg={masterEnabled:true,lifeAgentMode:'active',ownerSpontaneousChatEnabled:true,mainSessionSilenceFollowupEnabled:true,
-    mainSessionBridgeEnabled:true,mainSessionId:'main',ownerContactPreset:'lively'}
+    mainSessionBridgeEnabled:false,mainSessionId:'main',ownerContactPreset:'lively'}
   let t=date(12),bridge=createMainSessionBridge({dataDir:dir,agents:{get:()=>agent,list:()=>[agent]},
    getConfig:()=>cfg,getAccountTag:()=>tag,getWatched:()=>[],getComments:()=>({rows:[]}),now:()=>t})
   assert.equal(bridge.mainSilenceCandidate().eligible,false)
@@ -184,4 +184,14 @@ test('owner Bstation DM model may skip silence without sending and without repla
   assert.equal(modelCalls,2)
   assert.equal((await client.considerSilence()).reason,'already-considered')
   assert.ok(probes>=1)
+}))
+
+
+test('observed silence belongs to the original account; bridge-off observer cannot reuse the turn after account change',async()=>withDir(async dir=>{
+ const handlers=new Map(),agent={id:'main',followup:async()=>{throw Error('unexpected followup')},ctx:{on:(event,fn)=>{handlers.set(event,fn);return ()=>handlers.delete(event)}}}
+ let t=date(12),scope=tag;const cfg={masterEnabled:true,lifeAgentMode:'active',ownerSpontaneousChatEnabled:true,mainSessionSilenceFollowupEnabled:true,mainSessionBridgeEnabled:false,mainSessionId:'main',ownerContactPreset:'lively'}
+ const bridge=createMainSessionBridge({dataDir:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:()=>cfg,getAccountTag:()=>scope,getWatched:()=>[],getComments:()=>({rows:[]}),now:()=>t})
+ try{bridge.mainSilenceCandidate();handlers.get('agent/inbox/inserted')({role:'user',id:'old-owner-turn',source:{kind:'dsh-chat'}});handlers.get('session/event')(null,{type:'assistant/message'});t+=21*60_000
+ assert.equal(bridge.mainSilenceCandidate().eligible,true);scope='b'.repeat(16);assert.equal(bridge.mainSilenceCandidate().eligible,false);assert.equal(bridge.mainSilenceCandidate().reason,'no-confirmed-chat-turn')
+ }finally{bridge.stop()}
 }))

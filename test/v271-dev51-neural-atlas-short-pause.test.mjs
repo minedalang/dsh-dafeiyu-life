@@ -14,7 +14,7 @@ function shortPauseHarness(dir,{choice='act',seconds=90,onDecide=()=>{},getSessi
   let t=at(),requests=0,decisions=0,receipts=[]
   const handlers=new Map(),calls=[]
   const agent={id:'main',status:'idle',followup:async message=>{requests++;calls.push(message)},ctx:{on:(event,fn)=>{handlers.set(event,fn);return ()=>handlers.delete(event)}}}
-  const cfg={masterEnabled:true,lifeAgentMode:'active',mainSessionBridgeEnabled:true,mainSessionId:'main',mainSessionShortPauseEnabled:true,
+  const cfg={masterEnabled:true,lifeAgentMode:'active',mainSessionBridgeEnabled:false,mainSessionId:'main',mainSessionShortPauseEnabled:true,
     mainSessionShortPauseSeconds:seconds,ownerContactPreset:'natural',ownerSpontaneousChatEnabled:false}
   const bridge=createMainSessionBridge({dataDir:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:()=>cfg,
     getSessionIntegration,getAccountTag:()=>scope,getWatched:()=>[],getComments:()=>({rows:[]}),now:()=>t,
@@ -150,4 +150,12 @@ test('短暂停顿在 Life 意愿等待期间切换代际，旧观察器与续�
  assert.equal(h.bridge.shortPauseReadiness().reason,'no-completed-owner-turn')
  const state=JSON.parse(readFileSync(join(dir,'main-session-memory.json'),'utf8'))
  assert.equal(state.shortPauseAttempts[0].status,'blocked');h.bridge.stop()
+}))
+
+
+test('short pause independently authorized with bridge and long contact off; revoking its own switch during decision prevents host followup',async()=>withDir(async dir=>{
+ let h;h=shortPauseHarness(dir,{onDecide:()=>{h.cfg.mainSessionShortPauseEnabled=false}})
+ assert.equal(h.cfg.mainSessionBridgeEnabled,false);assert.equal(h.cfg.ownerSpontaneousChatEnabled,false)
+ h.incoming('real-owner');h.answered();h.tick(90_000);assert.equal(h.bridge.shortPauseReadiness().eligible,true)
+ const result=await h.bridge.considerShortPause();assert.equal(result.ok,false);assert.equal(h.callsMade,0);assert.deepEqual(h.receipts,['not-sent']);h.bridge.stop()
 }))
