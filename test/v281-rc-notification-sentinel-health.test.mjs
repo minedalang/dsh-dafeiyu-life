@@ -52,18 +52,20 @@ test('native WebSocket health separates current proof and private data',()=>{
 
 test('production health chip helper keeps selected detail open until explicit dismissal',()=>{
  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8');
- const start=js.indexOf('  let activeHealthBubble=null;'),end=js.indexOf('  const loadSystemHealth=async',start);assert.ok(start>=0&&end>start);
+ const start=js.indexOf('  let activeHealthBubble=null,healthExpanded=false;'),end=js.indexOf('  const loadSystemHealth=async',start);assert.ok(start>=0&&end>start);
  const element=(tag,text='',className='')=>({tag,text,className,children:[],attributes:{},dataset:{},style:{},events:{},offsetWidth:220,offsetHeight:60,
   append(...rows){for(const row of rows){row.parentElement=this;this.children.push(row)}},setAttribute(k,v){this.attributes[k]=v},addEventListener(k,v){this.events[k]=v},
   contains(target){return this===target||this.children.some(x=>x.contains(target))},getBoundingClientRect(){return {left:280,top:100,bottom:130}},focus(){this.focused=true}});
  const document=element('document'),window={...element('window'),innerWidth:400,innerHeight:300},channels=element('div');
- const ctx={document,window,node:element,channels};vm.createContext(ctx);
+ const toggle=element('button');const ctx={document,window,node:element,channels,$:id=>id==='life-health-toggle'?toggle:channels};vm.createContext(ctx);
  vm.runInContext(js.slice(start,end)+`\naddHealthChip(channels,{id:'websocket-receive',label:'WebSocket 实时接收',state:'ok'},'已连接','生产推送仍待就绪');addHealthChip(channels,{id:'dm',label:'私信接收',state:'unknown'},'待观察','详情');`,ctx);
  const [a,b]=channels.children,[chip,bubble]=a.children,[other,otherBubble]=b.children;
  assert.equal(chip.tag,'button');assert.equal(chip.children.length,2);assert.equal(bubble.hidden,true);chip.events.click();assert.equal(bubble.hidden,false);assert.equal(chip.attributes['aria-expanded'],'true');assert.equal(bubble.style.left,'172px');
  assert.equal(a.events.pointerleave,undefined);assert.equal(a.events.focusout,undefined);assert.equal(bubble.hidden,false);window.events.scroll();assert.equal(bubble.hidden,false);other.events.click();assert.equal(bubble.hidden,true);assert.equal(otherBubble.hidden,false);
  b.events.keydown({key:'Escape',stopPropagation(){}});assert.equal(otherBubble.hidden,true);assert.equal(other.focused,true);
  other.events.click();document.events.pointerdown({target:channels});assert.equal(otherBubble.hidden,true);
+ vm.runInContext('applyHealthVisibility()',ctx);assert.equal(a.hidden,false);assert.equal(b.hidden,true);assert.equal(toggle.attributes['aria-expanded'],'false');toggle.events.click();assert.equal(b.hidden,false);assert.equal(toggle.attributes['aria-expanded'],'true');toggle.events.click();assert.equal(b.hidden,true);
+
 });
 
 test('paused replies, current push and historical notification failures are separate health facts',()=>{
@@ -81,3 +83,10 @@ test('native HTTP fallback health exposes retry without overriding persisted pro
  const waiting=get(n);assert.match(waiting.statusLabel,/HTTP 备用/);assert.match(waiting.detail,/下次恢复检查/);assert.equal(waiting.productionReady,false);
  const blocked=get(n,{phase:'blocked'});assert.doesNotMatch(blocked.detail,/下次恢复检查/);assert.match(blocked.detail,/不通过 HTTP 绕过/);assert.equal(blocked.productionReady,false)
 })
+
+ test('bound main Session availability is an attention chip only when unavailable; no inference from private data',()=>{
+ for(const [targetState,state,attention] of [['live','ok',false],['not-loaded','failed',true],['archived','failed',true],['unavailable','unknown',true],['unbound','disabled',false]]){
+  const result=systemHealthSnapshot({mainSession:{targetState,secret:'PRIVATE_SESSION'}}),c=result.channels.find(x=>x.id==='main-session');assert.equal(c.state,state);assert.equal(c.attention,attention);assert.equal(result.issues.some(x=>x.id==='main-session'),attention);assert.doesNotMatch(JSON.stringify(result),/PRIVATE_SESSION/);if(targetState==='not-loaded')assert.match(c.detail,/打开已绑定的原会话/)
+ }
+ assert.equal(systemHealthSnapshot().channels.some(x=>x.id==='main-session'),false)
+ })

@@ -82,7 +82,7 @@ test('实际源码只通过 ctx.agents 绑定主 Session，并提供管理中心
   assert.match(index,/inject = \['webServer', 'connection', 'tools', 'settings', 'agents', 'sessionTitle', 'systemPrompt'\]/)
   assert.match(index,/createMainSessionBridge\(/)
   assert.match(index,/\/api\/bili-duty\/main-session\/sync/)
-  assert.match(html,/data-tab="home"/);assert.match(html,/大肥鱼的家/);assert.match(js,/loadMainSession/)
+  assert.match(html,/data-tab="home"/);assert.match(html,/Session 接入/);assert.match(html,/id="main-session-binding-section"/);assert.match(js,/loadMainSession/)
   assert.doesNotMatch(bridge,/\breaddirSync\b/)
   assert.doesNotMatch(bridge,/join\([^\n]*['\"]sessions['\"]/)
   assert.match(bridge,/agent\.followup|\.followup\(/)

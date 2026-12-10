@@ -159,3 +159,17 @@ test('short pause independently authorized with bridge and long contact off; rev
  h.incoming('real-owner');h.answered();h.tick(90_000);assert.equal(h.bridge.shortPauseReadiness().eligible,true)
  const result=await h.bridge.considerShortPause();assert.equal(result.ok,false);assert.equal(h.callsMade,0);assert.deepEqual(h.receipts,['not-sent']);h.bridge.stop()
 }))
+
+// A human explicitly arms the next real turn, not a synthetic owner message.
+test('one-shot developer short-pause test uses the next actual turn and existing willingness, not a second send',async()=>withDir(async dir=>{
+ const h=shortPauseHarness(dir);h.incoming('old');h.answered();h.tick(90000);
+ assert.equal(h.bridge.armShortPauseTest().ok,true);assert.equal(h.bridge.armShortPauseTest().ok,false);
+ assert.equal((await h.bridge.considerShortPause()).ok,true);assert.equal(h.bridge.shortPauseTestStatus().phase,'armed');
+ h.incoming('next');h.answered();h.tick(89000);assert.equal((await h.bridge.considerShortPause()).reason,'waiting-for-brief-pause');assert.equal(h.decisions,1);
+ h.tick(1000);assert.equal((await h.bridge.considerShortPause()).ok,true);assert.equal(h.bridge.shortPauseTestStatus().phase,'completed');assert.equal(h.bridge.shortPauseTestStatus().reason,'queued');assert.equal(h.callsMade,2);assert.equal(h.decisions,2);
+ assert.equal((await h.bridge.considerShortPause()).ok,false);assert.equal(h.callsMade,2);assert.doesNotMatch(JSON.stringify(h.bridge.shortPauseTestStatus()),/1234567890abcdef|next/);h.bridge.stop()
+}))
+test('developer test can settle as voluntary silence, and cancellation/revocation does not authorize extra activity',async()=>withDir(async dir=>{
+ const h=shortPauseHarness(dir,{choice:'skip'});assert.equal(h.bridge.armShortPauseTest().ok,true);h.incoming('real');h.answered();h.tick(91000);await h.bridge.considerShortPause();assert.equal(h.bridge.shortPauseTestStatus().reason,'skipped');assert.equal(h.callsMade,0);
+ assert.equal(h.bridge.armShortPauseTest().ok,true);assert.equal(h.bridge.cancelShortPauseTest().test.phase,'cancelled');assert.equal(h.bridge.armShortPauseTest().ok,true);h.cfg.mainSessionShortPauseEnabled=false;assert.equal(h.bridge.shortPauseTestStatus().phase,'cancelled');assert.equal(h.bridge.armShortPauseTest().ok,false);assert.equal(h.decisions,1);h.cfg.mainSessionShortPauseEnabled=true;assert.equal(h.bridge.armShortPauseTest().ok,true);h.bridge.stop();assert.equal(h.bridge.shortPauseTestStatus().phase,'cancelled')
+}))

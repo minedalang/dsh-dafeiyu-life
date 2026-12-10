@@ -403,9 +403,6 @@ button.is-busy:after{content:"";position:absolute;right:12px;top:calc(50% - 7px)
 @media(prefers-reduced-motion:reduce){#panel-life .todo-item,#panel-life .life-subdetails{animation:none!important}}
 
 /* dev.15：生活概览与系统设置分开，所有旧控件仍保留原 ID / API。 */
-.home-overview{margin:15px 0}.home-summary{display:flex;flex-direction:column;gap:7px;color:var(--ink);text-decoration:none;min-height:126px}
-.home-summary:hover,.home-summary:focus-visible{border-color:var(--action);background:var(--tint)}
-.home-summary strong{font-size:16px}.home-summary span{flex:1}.home-summary small{color:var(--action)}
 .home-quicklinks{display:flex;flex-wrap:wrap;gap:9px;margin-top:15px}
 .context-jump{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 18px}
 .context-jump a{color:var(--ink);background:var(--panel);border:1px solid var(--stroke);border-radius:99px;padding:8px 12px;font-size:13px;text-decoration:none}
@@ -414,7 +411,7 @@ button.is-busy:after{content:"";position:absolute;right:12px;top:calc(50% - 7px)
 #settings-memory>.settings-section,#settings-sync>.settings-section,#settings-todo>.settings-section{margin:0}
 #panel-social #social-emotion-authorization{margin:14px 0}
 #panel-social .emotion-options{padding-top:8px}
-@media(max-width:620px){.home-overview{grid-template-columns:1fr}.context-jump a{flex:1;text-align:center}}
+@media(max-width:620px){.context-jump a{flex:1;text-align:center}}
 
 /* dev.15 UI regression fix: 情绪回忆评估迁移至社交页后样式与控件一起生效。 */
 #panel-social .recall-flow{min-width:0}
@@ -638,7 +635,6 @@ button.mobile-locked,button.mobile-locked:disabled,input.mobile-locked,select.mo
 
 /* First Start's Session editor uses the real settings form, without exposing
    unrelated business actions or the disabled main Session service. */
-#panel-home[data-setup-only="true"] .home-overview,
 #panel-home[data-setup-only="true"] .home-quicklinks { display:none!important; }
 #panel-home[data-setup-only="true"] #main-session-test,
 #panel-home[data-setup-only="true"] #main-session-sync,
@@ -1234,6 +1230,9 @@ button.mobile-locked,button.mobile-locked:disabled,input.mobile-locked,select.mo
 .life-health-banner .health-channel-chip[data-state="backoff"]{border-color:#d8a252;color:#ac7333;background:rgba(217,154,61,.12)}
 .life-health-banner .health-channel-chip[data-state="running"]{border-color:#629fca;color:#4282ad}
 .life-health-banner .health-channel-wrap{position:relative;min-width:0;max-width:100%;display:flex}
+.life-health-banner .health-channel-wrap[hidden]{display:none!important}
+.life-health-banner .health-toggle{margin-left:auto;white-space:nowrap}
+.life-health-banner .health-channel-chip[data-state="unknown"][data-attention="true"]{border-color:#d8a252;color:var(--ink)}
 .life-health-banner .health-channel-chip{cursor:pointer;white-space:nowrap;max-width:100%;margin:0;float:none;text-align:left;box-shadow:none}
 .life-health-banner .health-channel-chip:focus-visible{outline:2px solid var(--action);outline-offset:2px}
 .life-health-banner .health-channel-bubble{position:fixed;z-index:1200;width:max-content;max-width:min(360px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;box-sizing:border-box;padding:10px 12px;border:1px solid var(--stroke);border-radius:10px;background:var(--panel);color:var(--ink);box-shadow:0 8px 26px #0003;font-size:12px;line-height:1.65;white-space:normal;overflow-wrap:anywhere;text-align:left}
@@ -2422,7 +2421,7 @@ dialog[open]::backdrop{opacity:1}
   <button type="button" id="local-model-task-refresh">检查任务</button>
 </details>
 <aside id="life-system-health" class="life-health-banner" role="status" aria-live="polite">
-  <div class="health-strip-heading"><span class="health-indicator" aria-hidden="true"></span><strong id="life-health-title">正在核对后台监听状态</strong><span id="life-health-retry" class="health-retry"></span><button id="life-health-clear-model-backoff" type="button" hidden>解除 Life 模型失败等待</button><button id="life-health-clear-network-backoff" type="button" hidden>解除网络连接失败等待</button><button id="life-health-restore-ollama" type="button" hidden>检查 Ollama 服务</button><button id="life-health-vision-models" type="button" hidden>检查视觉模型</button><button id="life-health-details" type="button">查看详情</button></div>
+  <div class="health-strip-heading"><span class="health-indicator" aria-hidden="true"></span><strong id="life-health-title">正在核对后台监听状态</strong><span id="life-health-retry" class="health-retry"></span><button id="life-health-clear-model-backoff" type="button" hidden>解除 Life 模型失败等待</button><button id="life-health-clear-network-backoff" type="button" hidden>解除网络连接失败等待</button><button id="life-health-restore-ollama" type="button" hidden>检查 Ollama 服务</button><button id="life-health-vision-models" type="button" hidden>检查视觉模型</button><button id="life-health-details" type="button">查看详情</button><button id="life-health-toggle" class="health-toggle" type="button" aria-controls="life-health-channels" aria-expanded="false" hidden>展开其他状态 ▾</button></div>
   <p id="life-health-detail">仅依据本机已有调度记录，不额外请求 B站。</p>
   <div id="life-health-channels" class="health-channel-list" aria-label="各监听渠道状态"></div>
 </aside>
@@ -3002,16 +3001,10 @@ dialog[open]::backdrop{opacity:1}
 </section>
 <section id="panel-home" hidden>
 <div id="fs-main-session-return" class="fs-warning" hidden><span>快速设置期间可正常选择、保存主 Session 及同步频率；连接测试和发送经历在完成快速设置后开放。</span><button type="button" data-open-tab="firststart">← 返回快速设置</button></div>
-<div class="feature-intro autonomous-only"><div><h2>🏠 大肥鱼的家 · 生活总览</h2><p>这里看到鱼鱼正在进行的生活、记忆与社交近况。回忆详情在「人生记忆」，行为授权在「社交互动」，相关设置在对应功能下方的折叠区。以下状态来自本地真实记录，不会自动触发对外发送。</p></div></div>
-<div class="home-overview grid autonomous-only" aria-label="生活概览">
-<a class="card home-summary" href="?tab=life" data-open-tab="life"><strong>🧠 鱼鱼的记忆</strong><span id="home-overview-memory" class="muted">正在读取记忆概况…</span><small>进入心情与记忆 →</small></a>
-<a class="card home-summary" href="?tab=life-agent#life-emotion-section" data-open-tab="life-agent" data-open-anchor="life-emotion-section"><strong>💗 最近的心情</strong><span id="home-overview-mood" class="muted">正在读取心情…</span><small>查看此刻心情 →</small></a>
-<a class="card home-summary" href="?tab=social" data-open-tab="social"><strong>👥 熟悉的朋友</strong><span id="home-overview-social" class="muted">正在读取社交近况…</span><small>查看好友与社交授权 →</small></a>
-</div>
 <div class="toolbar"><h2 style="margin:0">Session 接入</h2></div>
 <p class="muted autonomous-only"><strong>主 Session 是鱼鱼当前使用的聊天房间，不等于鱼鱼本人。</strong> 切换房间不会清空她已经形成的身份记忆，也不会让主 Session 自动获得后台任务权限；这里仅配置当前连接。同步间隔可在本板块下方展开设置；每日总额度仍在「次数与额度」。</p>
 <div class="settings-stack">
-<div class="settings-section" id="main-session-binding-section"><h4>选择已有会话</h4><p class="muted autonomous-only"><strong>💬 自然聊天已与主人私信共用多气泡协议。</strong> 主 Session 可由鱼鱼自行决定是否用 2～3 条独立气泡表达，不需每次拆句；新主人消息可取消尚未发送的续步。此处使用原 DSH Chat 的真实 assistant 消息，不是模拟插入。<strong>目前支持同一回复预先规划的分条表达</strong>；不把它宣称为首条送达后重新生成第二条。开关和条数沿用「私信互动」页面的共享配置，不额外启用私信授权。</p>
+<div class="settings-section" id="main-session-binding-section"><h4>选择已有会话</h4><p class="muted autonomous-only">鱼鱼可自主选择分几条消息聊天，设置与「私信互动」共用，不会额外开启私信权限。</p>
 <div class="fields"><div class="main-session-picker" style="grid-column:1/-1">
 <div class="main-session-picker-head"><div class="main-session-current"><span class="main-session-kicker">★ 当前主 Session</span><strong id="main-session-bound-label">等待读取会话…</strong><span id="main-session-bound-state" class="main-session-live" data-state="unknown">未读取</span></div></div>
 <p id="main-session-target-status" class="muted" role="status">尚未读取</p>
@@ -3061,7 +3054,7 @@ dialog[open]::backdrop{opacity:1}
 </details>
 <details id="home-sync-settings" class="contextual-settings">
 <summary>⚙️ 经历同步频率 <span class="contextual-hint">按需展开 · 独立保存</span></summary>
-<p class="muted">调整鱼鱼向当前主 Session 汇报新经历的节奏，不改变聊天房间连接。</p>
+<p class="muted">调整生活经历同步桥向当前主 Session 投递提醒的节奏。这里的次数与条数仅限制同步投递，不限制自动记忆写入、主动回忆或记忆检索；每批只注入一条数量提醒，不注入逐条原文。</p>
 <div id="settings-sync"><div class="settings-section"><h4>2. 把新经历告诉大肥鱼的频率</h4><div class="fields">
 <div><label for="main-session-minutes">两次提醒主 Session 至少间隔多久（15–720 分钟）</label><input id="main-session-minutes" type="number" min="15" max="720" value="60"></div>
 <div><label for="main-session-daily">每天最多给主 Session 汇报几次（1–24 次）</label><input id="main-session-daily" type="number" min="1" max="24" value="4"></div>
@@ -3425,6 +3418,10 @@ dialog[open]::backdrop{opacity:1}
 
 <section id="panel-diagnostics" hidden>
 <div class="toolbar"><h2 style="margin:0">开发者工具</h2><button id="diag-refresh" class="primary">刷新诊断</button><button id="diag-save">保存诊断开关</button></div>
+<details id="dev-short-pause-panel" class="developer-tool-fold"><summary>💬 主 Session 短暂停顿 · 一次性真实验收</summary><div class="settings-section life-section">
+<p class="muted">预约后，在已绑定主 Session 正常发送一条新消息，等鱼鱼回复结束并达到原短暂停顿时间。本轮只记录一次实际 Life 续聊决定；它仍可选择沉默。不会绕过授权、唤醒忙碌会话、重发未知事务或改变日常节奏。仅当前插件进程有效，撤权、切换目标或重启即取消。</p>
+<div class="toolbar"><button id="dev-short-pause-arm" type="button" class="primary">预约下次短暂停顿验收</button><button id="dev-short-pause-cancel" type="button" disabled>取消预约</button><button id="dev-short-pause-refresh" type="button">刷新验收状态</button></div>
+<p id="dev-short-pause-status" class="muted" role="status" aria-live="polite">尚未读取验收状态。</p></div></details>
 <details class="developer-tool-fold"><summary>开发测试工作台</summary><div class="settings-section life-section" id="development-social-workbench">
 <h3>开发测试工作台</h3>
 <p class="muted">独立模拟 · 实际互动模型。测试收发不会调用 B站外发或写入真实记忆；模型调用计入真实消耗。<strong>不是全局 Life 模拟模式</strong>，真实 Life 原有运行与外发权限不受本工作台改变。</p>

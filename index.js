@@ -8555,6 +8555,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     },
     getAgent:()=>mainSessionBridge?.boundLiveAgent(),
     recovery:createMainSessionRecovery({dataDir:stateDir}),
+    confirmQueuedReceipts:input=>lifeMemory?.confirmMainSessionSettlements(input)||[], 
     readHistoryPage:(request,signal)=>{const controller=ctx.get('sessionController');if(typeof controller?.events!=='function')throw Error('history-unavailable');return controller.events(request,signal)},
   })
   mainSessionRecoveryObserver=mainSessionSource
@@ -11155,6 +11156,18 @@ logger:{warn:m=>log('社交意图：'+m)}
       res.setHeader?.('Cache-Control','private, no-store')
       return sendJson(res,200,{ok:true,rows,counts:{video:video.length,interactions:interactions.length,experiences:experiences.length},note:'仅展示目前还记得的入选视频、互动与当前账号通用经历；不检索永久档案。'})
     }
+    if(path==='/api/bili-duty/main-session/short-pause-test'){
+      refreshCfg()
+      if(req.method==='GET')return sendJson(res,200,{ok:true,test:mainSessionBridge.shortPauseTestStatus()},{'cache-control':'no-store'})
+      if(req.method==='POST'){
+        if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'需要主人本机同源操作'})
+        const body=await readBody(req)
+        if(body?.action==='cancel')return sendJson(res,200,mainSessionBridge.cancelShortPauseTest())
+        if(body?.action!=='arm')return sendJson(res,400,{ok:false,error:'未知短暂停顿验收操作'})
+        if(disasterPending()||migrationPending()||accountBinding.status().blocked)return sendJson(res,409,{ok:false,error:'账号或存储维护状态未就绪'})
+        const result=mainSessionBridge.armShortPauseTest();return sendJson(res,result.ok?200:409,result)
+      }
+    }
     if (req.method === 'POST' && path === '/api/bili-duty/main-session/test') {
       try { return sendJson(res,200,await mainSessionBridge.test()) }
       catch(e){ return sendJson(res,400,{ok:false,error:String(e?.message||e).slice(0,220)}) }
@@ -12272,6 +12285,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         refreshCfg()
         return sendJson(res,200,systemHealthSnapshot({planner:autonomousPlanner.status(),
         masterEnabled:cfg.masterEnabled===true,scheduler:interactionScheduler.status(),browserReceive:notificationReceiveStatus(),send:socialSendTransaction.inspect(),dmRestriction:dmCapabilityRestriction(),
+        mainSession:mainSessionBridge.connectionStatus(),
         vision:{configured:cfg.visionEnabled===true&&(resolvedVisionMode()==='independent_local'
             ?Boolean(getLocalVisionModel(cfg.visionLocalModel))
             :resolvedVisionMode()==='independent_native'?Boolean(getLlamaVisionModel(cfg.visionLocalModel)):Boolean(cfg.visionModelId||cfg.pluginDefaultModelId)),

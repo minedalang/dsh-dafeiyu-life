@@ -1,4 +1,6 @@
 %% dev.16 阶段交付：原同批精确活体回执在后续 writer 失败出口亦复核；无正面回执仍未决，不提供压缩许可。
+%% dev.17 阶段交付：历史替换按 surface 位置核验；原精确指纹回读开放/闭合 queued；原计量绑定确切 Session 对象。未开放后台恢复与主动压缩，releaseReady:false。
+%% dev.17：同账号活体 clear 精确回读新闭合 queued 全部指纹，原未决计数精确结算；旧聚合未知不升级，非压缩证明。短暂停顿一次性预约标记原真实合格意愿及事务，顶部五态只读投影；额度不变。releaseReady:false。
 %% dev.16 续批：owner 手账以既有 opaque ref 精确同账号关联已核验分享公开标题/BV，不扩展留存或读取私信；同批未决 proposal 在来源关闭前可原锁精确回读活体回执，旧聚合未决/压缩保护不变。
 %% dev.16 续批：部分写入失败不抹去其他轮的完整关联回执；原历史分页补齐同轮同step工具call/result最小引用，原文本投影/防重放账本/压缩保护不变。维护者已确认恢复在线补投2条、剩余0；独立联系/短暂停顿/宿主计量待正式交付后实机。releaseReady:false。
 %% dev.16 续批：维护者批准经历桥/主动联系/短暂停顿独立授权，原绑定、账号、Life 意愿、额度及未知事务保留；同源 model-input 标记实际主联系候选。原 memory-unsettled 保留写入禁令；同 agent/seq/阈值只读宿主计量不构成结算或压缩许可。真实补投、联系及压缩仍待实机。releaseReady:false。
@@ -896,10 +898,12 @@ semanticAdmission170 -.-> modelHealthUi
 %% @code semanticAdmission170 | index.js | const semanticIssue=
 
 %% 2.8.4: 绑定主 Session 的空闲维护独立于 Life 自主选择与记忆写入。
-mainCompact284["绑定主 Session｜未结算仍可只读宿主计量；完整结算未确认则暂缓主动压缩"]
+mainCompact284["绑定主 Session｜新闭合 queued 可精确核验；完整结算未确认仍仅只读计量"]
 nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史证据"]
 mainCompact284 --> nativeCompact284
 %% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor
+%% @code mainCompact284 | lib/main-session-source.mjs | async function recoverPending
+%% @code mainCompact284 | lib/main-session-recovery.mjs | const confirmClosedQueued=
 %% @code nativeCompact284 | lib/main-session-compaction.mjs | services.compaction.compactNow
 
 %% dev.10 NET-02：主人确认手动结束限流后降频，仅共享账本私信档位/互动观察；强制冷却、独立通道恢复、预算及历史保留；模型/连接恢复分别原入口，不主动派发。
