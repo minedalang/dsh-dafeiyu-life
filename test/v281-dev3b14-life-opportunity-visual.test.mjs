@@ -41,7 +41,7 @@ function setup(dir,{select=false,observed=null,enabled=true,onExecute=()=>{},onM
    beginInspectedOpportunity:(...a)=>store.beginInspectedOpportunity(...a),
    executeOpportunityRead:async()=>({ok:true,bvid:BV,title:'真实视频'}),
    canLifeObserveVideo:()=>enabled,
-   executeLifeVideoObservation:async args=>{videoCalls++;onExecute(args,()=>{scope='d'.repeat(16)});return observed||validVisual(BV,args.viewDepth)},
+   executeLifeVideoObservation:async args=>{videoCalls++;const receipt=onExecute(args,()=>{scope='d'.repeat(16)});const result=observed||validVisual(BV,args.viewDepth);return receipt?{...result,observationReceipt:receipt}:result},
    recordLifeVideoVisual:(...a)=>store.recordVideoVisual(...a),
    recordLifeVideoSpeechReceipt:(...a)=>store.recordVideoSpeechReceipt(...a),
    hasVerifiedLifeVideoVisual:(bvid,scope)=>store.hasVerifiedVideoVisual(bvid,scope),
@@ -61,7 +61,7 @@ test('entering a verified video does not silently sample frames when Life choose
  assert.ok(!f.store.timelineEvidence({days:3}).some(x=>x.action==='observe-video'))
 }))
 test('explicit Life standard overview records verified preview frames and permits resting next',()=>home(async dir=>{
- const gallery='e'.repeat(32),f=setup(dir,{select:true,onExecute:args=>args.onGallerySaved(gallery)}),r=await f.planner.tick()
+ const gallery='e'.repeat(32),f=setup(dir,{select:true,onExecute:args=>({accountTag:args.accountTag,bvid:args.bvid,kind:'fresh',visualGalleryId:gallery})}),r=await f.planner.tick()
  assert.equal(r.result,'verified-metadata');assert.equal(f.videoCalls,1)
  assert.equal(f.modelCalls,3)
  assert.match(r.continuation.reason,/^fish-chose-rest/)

@@ -49,7 +49,8 @@ class PerBoardVision(unittest.TestCase):
         self.assertLess(save, completeness)
         self.assertIn("if retain_diagnostic_raw and debug_capture and observed.get('debugCapture'):", dsh)
         mcp = (ROOT / 'vendor' / 'bilibili-mcp' / 'mcp_server.py').read_text(encoding='utf-8')
-        self.assertIn('retain_diagnostic_raw=capture_for_gallery is True', mcp)
+        self.assertEqual(mcp.count('retain_diagnostic_raw=capture_for_gallery is True and retain_gallery_diagnostic_raw is True'), 2)
+        self.assertIn('retain_gallery_diagnostic_raw: bool = True', mcp)
 
         capture = {'id': 'b' * 32, 'bvid': 'BV1234567890', 'kind': 'storyboard', 'createdAt': 123}
         raw = 'R1C1：模型返回的完整原始描述。'

@@ -6,6 +6,7 @@ import {neuralProjectionKey} from '../lib/memory-neural-projection.mjs'
 const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
 const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
 const server=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+const galleryStore=readFileSync(new URL('../lib/life-video-gallery.mjs',import.meta.url),'utf8')
 test('行动节点/时间线关联12小时画面，拼图按视频时间排序并支持逐格放大',()=>{
   for(const id of ['life-gallery-open-latest','life-gallery-modal','life-gallery-grid','life-gallery-zoom','life-gallery-close','life-gallery-open-current','life-gallery-back','life-gallery-large-image','life-gallery-tile-canvas','life-gallery-view-frames','life-gallery-view-boards','life-gallery-boards'])
     assert.match(html,new RegExp('id="'+id+'"'))
@@ -179,7 +180,9 @@ test('gallery frame zoom uses exact selected cell text and keeps full visual res
  assert.match(js,/zoomToken!==lifeGalleryZoomToken/)
  assert.match(js,/此画廊没有可精确对应本帧的视觉文字回执/)
  assert.match(js,/条带＝多格或区间合并描述（非连续观看）/)
- assert.equal((server.match(/boardReceipts:(?:parseMaybeJson\(vision\)|visual)\?\.visionBoardReceipts/g)||[]).length,4)
+ assert.match(galleryStore,/boardReceipts:visual\.visionBoardReceipts/)
+ assert.equal((server.match(/settleVerifiedVideoReplay\(stateDir,/g)||[]).length,4)
+ assert.doesNotMatch(server,/addLifeVideoGallery\(/)
 })
 
 
@@ -194,8 +197,8 @@ test('shared action uses exact gallery ID and never falls back to a nearby obser
  assert.equal(ctx.find({dataset:{galleryId:wanted,bvid:bv,observedAt:'200'}}),null)
  ctx.lifeGalleryRecords=[ctx.lifeGalleryRecords[0]]
  assert.equal(ctx.find({dataset:{galleryId:wanted,bvid:bv,observedAt:'200'}}),null)
- assert.match(server,/onGallerySaved:id=>\{sharedGalleryId=id\}/)
- assert.match(server,/visualGalleryId:code==='shared-video-visual-observed'&&socialPolicyGate.actor\(input.uid\).role==='owner'\?sharedGalleryId/)
+ assert.match(server,/sharedGalleryId=freshVideoReplayId\(result,row\.bvid,scope\)/)
+ assert.match(server,/visualGalleryId:code==='shared-video-visual-observed'\?sharedGalleryId/)
 })
 
 test('dev147 历史手账无精确图库或 BV 不匹配时不回退到相近画面',()=>{
@@ -218,7 +221,6 @@ test('dev148 current action only opens the exact published gallery, never a same
  ctx.lifeGalleryRecords[1].at=Date.now()-12*3600_000
  assert.equal(ctx.find(bvid,wanted),null)
  assert.equal(ctx.find(bvid,'c'.repeat(32)),null)
- assert.match(server,/stopLiveVideoObservation\.recordGallery\?\.\(result\)/)
- assert.match(server,/stopVideoObserve\.recordGallery\?\.\(saved\)/)
- assert.match(server,/stop\.recordGallery\?\.\(saved\)/)
+ assert.match(galleryStore,/activity\?\.recordGallery\?\.\(saved\)/)
+ for(const activity of ['stopLiveVideoObservation','stopVideoObserve','stop'])assert.match(server,new RegExp('activity:'+activity+'[,}]'))
 })
