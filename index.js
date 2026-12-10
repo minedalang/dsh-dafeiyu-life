@@ -8180,9 +8180,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const idle=mainSessionBridge?.ownerChatReadiness({sourceKey:scope+':idle:'+today})||{eligible:false}
       const silence=mainSessionBridge?.mainSilenceCandidate()||{eligible:false}
       const explorations=ownerExplorationReadiness(),mainAvailable=idle.eligible===true||silence.eligible===true
-      return {...idle,eligible:mainAvailable||explorations.length>0,mainAvailable,silenceEligible:silence.eligible===true,explorations}
+      return {...idle,eligible:mainAvailable||explorations.length>0,mainAvailable,idleEligible:idle.eligible===true,silenceEligible:silence.eligible===true,explorations}
     },
-    runOwnerChat:async({id,reason,expectedAccount,exploration,text,expectedGeneration})=>{
+    runOwnerChat:async({id,reason,expectedAccount,exploration,text,expectedGeneration,ownerContactTestCurrent=()=>true})=>{
       refreshCfg()
       if(cfg.masterEnabled!==true||cfg.lifeAgentMode!=='active'||cfg.ownerSpontaneousChatEnabled!==true||
          !/^[a-f0-9]{16}$/.test(expectedAccount)||trustedLifeAccountTag()!==expectedAccount)return {ok:false,reason:'account-or-permission-changed'}
@@ -8230,7 +8230,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         :id==='owner-silence'?mainSessionBridge?.mainSilenceCandidate()?.sourceKey
         :expectedAccount+':'+id
       const epoch=accountBinding.generation()
-      const isCurrent=()=>epoch===accountBinding.generation()&&trustedLifeAccountTag()===expectedAccount&&
+      const isCurrent=()=>ownerContactTestCurrent()&&epoch===accountBinding.generation()&&trustedLifeAccountTag()===expectedAccount&&
         (e.kind==='experience-ready'?lifeAgentEvents.peek(4).some(row=>row.id===id&&row.kind===e.kind):e.kind==='owner-silence'?mainSessionBridge?.mainSilenceCandidate()?.sourceKey===sourceKey:true)
       return mainSessionBridge?.initiateOwnerChat({sourceKey,eventKind:e.kind,reason,isCurrent})||{ok:false,reason:'session-bridge-unavailable'}
     },
@@ -11174,6 +11174,15 @@ logger:{warn:m=>log('社交意图：'+m)}
         if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'需要主人本机同源操作'})
         const body=await readBody(req)
         if(body?.action==='cancel')return sendJson(res,200,mainSessionBridge.cancelShortPauseTest())
+        if(body?.action==='owner-contact'){
+          const scope=trustedLifeAccountTag(),generation=accountBinding.generation(),sessionId=String(cfg.mainSessionId||'')
+          const isCurrent=()=>{refreshCfg();return Boolean(scope&&sessionId&&trustedLifeAccountTag()===scope&&accountBinding.generation()===generation&&String(cfg.mainSessionId||'')===sessionId&&cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&cfg.ownerSpontaneousChatEnabled===true&&!disasterPending()&&!migrationPending()&&!accountBinding.status().blocked)}
+          if(!isCurrent())return sendJson(res,409,{ok:false,error:'主 Session 联系许可、账号或运行状态未就绪'})
+          const ready=mainSessionBridge.ownerChatReadiness({sourceKey:scope+':idle:'+new Date().toLocaleDateString('en-CA')})
+          if(!ready.eligible)return sendJson(res,409,{ok:false,error:ready.reason})
+          const result=await autonomousPlanner.tick({force:true,manualOwnerContact:{isCurrent}})
+          return sendJson(res,result.ok===false?409:200,result.ok===false?{...result,error:result.error||result.skipped||result.result||'联系验收未确认'}:result)
+        }
         if(body?.action!=='arm')return sendJson(res,400,{ok:false,error:'未知短暂停顿验收操作'})
         if(disasterPending()||migrationPending()||accountBinding.status().blocked)return sendJson(res,409,{ok:false,error:'账号或存储维护状态未就绪'})
         const result=mainSessionBridge.armShortPauseTest();return sendJson(res,result.ok?200:409,result)

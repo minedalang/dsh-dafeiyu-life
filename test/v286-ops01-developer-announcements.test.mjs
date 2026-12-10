@@ -339,3 +339,13 @@ test('GitHub rate-limited official snapshot stays authoritative even when an old
  calls=[];await service.read({refresh:true});assert.deepEqual(calls,[],'when the authoritative routes cool, do not spend traffic on a mirror that cannot replace the official record')
  t+=600000;calls=[];const retry=await service.read();assert.deepEqual(calls,[ANNOUNCEMENT_ATOMGIT,ANNOUNCEMENT_SOURCE,ANNOUNCEMENT_API]);assert.deepEqual(retry.notices,[]);assert.equal(retry.checkedAt,first.checkedAt)
 })
+
+
+test('native announcement diagnostic distinguishes successful AtomGit comparison from unreachable sources',()=>{
+ const src=readFileSync(new URL('../client.js',import.meta.url),'utf8')
+ const segment=src.slice(src.indexOf('    function DeveloperAnnouncements('),src.indexOf('    /* ────────────── 设置页正文'))
+ let n=0;const state=[{state:'stale',notices:[],diagnostics:{source:'github-api',version:'2.8.6-dev.17',failure:{kind:'official-revalidation-deferred'},attempts:[{source:'atomgit',state:'ok'}]}},false,true]
+ const React={useState:init=>[state[n++]??init,()=>{}],useRef:()=>({current:null}),useEffect:()=>{}}
+ const component=runInNewContext(segment+'\nDeveloperAnnouncements',{React,h:(tag,props,...children)=>({tag,props,children}),Date})
+ const text=JSON.stringify(component());assert.match(text,/AtomGit 国内镜像读取成功/);assert.match(text,/GitHub 尚未重新核验/);assert.doesNotMatch(text,/公告源暂不可达/)
+})

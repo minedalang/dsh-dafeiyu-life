@@ -205,3 +205,26 @@ test('Issue #25: unavailable silent host logs blocked receipt once, retains queu
     agent.inject=async()=>calls.push('inject');await advance(15000);assert.equal(bridge.status().pending,0);assert.deepEqual(calls,['inject']);assert.match(logs[2],/宿主注入已返回/)
   }finally{await bridge.closeAndWait();rmSync(dir,{recursive:true,force:true})}
 })
+
+
+test('default successful automatic batches remain bounded and compaction never requeues delivered life events',async t=>{
+  t.mock.timers.enable({apis:['setInterval','setTimeout']})
+  const dir=tmp(),rows=[],calls=[];let at=new Date().setHours(9,0,0,0),tokens=150000,native=0
+  const day=new Date(at),d=[day.getFullYear(),String(day.getMonth()+1).padStart(2,'0'),String(day.getDate()).padStart(2,'0')].join('-')
+  const agent={id:'abc',status:'idle',session:{seq:0},inject:async m=>{calls.push(m);agent.session.seq++},followup:async()=>assert.fail('automatic sync must not wake model')}
+  const {createMainSessionCompactor}=await import('../lib/main-session-compaction.mjs')
+  const policy={id:'abc',allowed:true,memorySettlementRequired:true}
+  const compactor=createMainSessionCompactor({getPolicy:()=>policy,getAgent:()=>agent,getServices:()=>({tokenMeter:{measure:()=>({totalTokens:tokens})},compaction:{compactNow:()=>{native++;agent.session.seq++;tokens=29000;return {summary:'fixture native'}}}}),now:()=>at})
+  const bridge=createMainSessionBridge({dataDir:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:cfg,getWatched:()=>rows,getComments:()=>({rows:[]}),now:()=>at,logger:{info(){}}})
+  try{
+    bridge.collect();for(let i=0;i<40;i++)rows.push({...watched('BV'+String(i).padStart(10,'0')),day:d,title:'PRIVATE-LIFE-EVENT-'+i,why:'private event body'})
+    bridge.start();for(let i=0;i<4;i++){t.mock.timers.tick(i===0?5000:15000);await new Promise(resolve=>setImmediate(resolve));assert.equal(calls.length,i+1);at+=3600000}
+    assert.equal((await bridge.deliver({silent:true})).skipped,'daily-limit');assert.equal(bridge.status().pending,8);assert.equal(calls.length,4)
+    for(const m of calls){assert.equal(m.source.kind,'plugin:dsh-dafeiyu-life');assert.match(m.content[0].text,/8 件真实事件/);assert.doesNotMatch(m.content[0].text,/PRIVATE-LIFE-EVENT|private event body|BV000/)}
+    await compactor.check();assert.equal(native,0);assert.equal(compactor.status().phase,'memory-unsettled')
+    // Only the already-supported memory-off policy permits this simulated native compaction.
+    policy.memorySettlementRequired=false;await compactor.check();assert.equal(native,1);assert.equal(compactor.status().tokens,29000)
+    bridge.collect();assert.equal(bridge.status().pending,8);await compactor.check();assert.equal(native,1);assert.equal(calls.length,4)
+    const reopened=createMainSessionBridge({dataDir:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:cfg,getWatched:()=>rows,getComments:()=>({rows:[]}),now:()=>at});reopened.collect();assert.equal(reopened.status().pending,8);reopened.stop()
+  }finally{compactor.stop();await bridge.closeAndWait();rmSync(dir,{recursive:true,force:true})}
+})

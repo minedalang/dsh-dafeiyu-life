@@ -4,6 +4,7 @@ import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
+import {createSessionMessageBurstController} from '../lib/message-burst.mjs'
 import {memoryNeuralProjection} from '../lib/memory-neural-projection.mjs'
 import {createEmbeddingMemoryIndex} from '../lib/embedding-memory-index.mjs'
 
@@ -186,7 +187,7 @@ function surfacePause(dir,{alter=false}={}){
  const send=(type,data,surfaceOp)=>{session.seq++;handlers.get('session/event')(session,{type,data,surfaceOp,seq:session.seq-1})}
  const exchange=(owner,assistant)=>{turn++;const u={id:'u'+turn,role:'user',source:{kind:'user'},content:[{type:'text',text:owner}]},a={id:'a'+turn,role:'assistant',source:{kind:'model'},content:[{type:'reasoning',text:'PRIVATE_REASONING'},{type:'text',text:assistant}]};handlers.get('agent/inbox/inserted')({message:u});send('turn/start',{turn});send('user/message',u,'append');send('assistant/message',{turn,message:a},'append');send('turn/end',{turn,reason:{kind:'completed'}});rows.push(u,a);t+=1000}
  exchange('先谈养花','我喜欢兰花');exchange('多和我说说话','刚刚说到兰花');rows.push({id:'tool',role:'tool',content:[{type:'text',text:'PRIVATE_TOOL'}]});if(alter)rows[2]={...rows[2],content:[{type:'text',text:'CHANGED'}]};t+=91000
- return {bridge,prompts,session,exchange,get decisions(){return decisions}}
+ return {bridge,prompts,session,exchange,tick:delta=>{t+=delta},get decisions(){return decisions}}
 }
 test('short pause reads current and previous verified owner exchange, not tool or reasoning bodies',async()=>withDir(async dir=>{
  const h=surfacePause(dir);try{const r=await h.bridge.considerShortPause();assert.equal(r.reason,'life-chose-silence');assert.deepEqual(h.prompts,[{status:'verified-current-exchange',current:{owner:'多和我说说话',assistant:'刚刚说到兰花'},previous:{owner:'先谈养花',assistant:'我喜欢兰花'}}]);assert.doesNotMatch(readFileSync(join(dir,'main-session-memory.json'),'utf8'),/兰花|多和我说说话|PRIVATE_/)}finally{h.bridge.stop()}
@@ -196,4 +197,31 @@ test('changed current surface is a technical context block rather than voluntary
 }))
 test('new owner turn during surface read invalidates the old decision',async()=>withDir(async dir=>{
  const h=surfacePause(dir);const read=h.session.deriveMessages;h.session.deriveMessages=async()=>{const rows=await read();h.exchange('新消息','新的回复');return rows};try{assert.equal((await h.bridge.considerShortPause()).reason,'owner-turn-changed');assert.equal(h.decisions,0)}finally{h.bridge.stop()}
+}))
+
+
+test('short pause uses more verified exchanges when the existing prompt budget permits',async()=>withDir(async dir=>{
+ const h=surfacePause(dir);try{h.exchange('第三轮','第三轮回答');h.exchange('第四轮','第四轮回答');
+ // The helper advances just one second after each exchange; use the clock controlled by its fixture.
+ assert.equal(h.bridge.shortPauseReadiness().reason,'waiting-for-brief-pause')
+ h.tick(91000);await h.bridge.considerShortPause();assert.equal(h.prompts[0].current.owner,'第四轮');assert.equal(h.prompts[0].previous.owner,'第三轮');assert.deepEqual(h.prompts[0].earlier.map(x=>x.owner),['先谈养花','多和我说说话']);assert.ok(JSON.stringify(h.prompts[0]).length<=4200)
+ }finally{h.bridge.stop()}
+}))
+test('real burst controller and short-pause observer share one owner exchange across separate host turns',async()=>withDir(async dir=>{
+ let t=at(),seq=0,rows=[],seen=[],sends=0
+ const handlers=new Map(),session={id:'main',get seq(){return seq},deriveMessages:async()=>rows}
+ const emit=(event,...args)=>{for(const fn of handlers.get(event)||[])fn(...args)}
+ const inbox={nextStep:[],nextTurn:[],remove(id){this.nextStep=this.nextStep.filter(m=>m.id!==id);this.nextTurn=this.nextTurn.filter(m=>m.id!==id)}}
+ const agent={id:'main',session,inbox,status:'idle',steer(m){inbox.nextStep.push(m);emit('agent/inbox/inserted',{message:m})},followup(m){if(m.source.kind==='plugin:dsh-dafeiyu-life')inbox.nextTurn.push(m);else sends++;emit('agent/inbox/inserted',{message:m})},ctx:{on(event,fn){const a=handlers.get(event)||[];a.push(fn);handlers.set(event,a);return ()=>handlers.set(event,a.filter(x=>x!==fn))}}}
+ const controller=createSessionMessageBurstController({agent})
+ const bridge=createMainSessionBridge({dataDir:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:()=>({masterEnabled:true,lifeAgentMode:'active',mainSessionId:'main',mainSessionShortPauseEnabled:true}),getAccountTag:()=>scope,getWatched:()=>[],getComments:()=>({rows:[]}),now:()=>t,shouldShortPause:async({conversation})=>{seen.push(conversation);return {action:'skip'}},logger:{warn(){}}})
+ const event=(type,data,surfaceOp)=>{seq++;emit('session/event',session,{type,data,surfaceOp})}
+ const owner={id:'owner-one',role:'user',source:{kind:'user'},content:[{type:'text',text:'一个真实话题'}]}
+ const assistant=(turn,text)=>{const m={id:'assistant-'+turn,role:'assistant',source:{kind:'model'},content:[{type:'text',text}]};rows.push(m);event('assistant/message',{turn,message:m},'append')}
+ const end=turn=>{emit('agent/turn-stopping',{turn,signal:new AbortController().signal});event('turn/end',{turn,reason:{kind:'completed'}})}
+ try{bridge.shortPauseReadiness();emit('agent/inbox/inserted',{message:owner});event('turn/start',{turn:1});rows.push(owner);event('user/message',owner,'append');assert.equal(controller.start(['第一气泡','第二气泡','第三气泡']).ok,true);inbox.remove(inbox.nextStep[0].id);assistant(1,'第一气泡');end(1);
+ t+=91000;assert.equal(bridge.shortPauseReadiness().reason,'session-still-responding');
+ for(const turn of [2,3]){const next=inbox.nextTurn[0];assert.ok(next);event('turn/start',{turn});inbox.remove(next.id);emit('agent/inbox/claimed',{message:next,turn});rows.push(next);event('user/message',next,'append');assistant(turn,turn===2?'第二气泡':'第三气泡');end(turn);t+=1000}
+ assert.equal(bridge.shortPauseReadiness().reason,'waiting-for-brief-pause');t+=91000;assert.equal((await bridge.considerShortPause()).reason,'life-chose-silence');assert.deepEqual(seen,[{status:'verified-current-exchange',current:{owner:'一个真实话题',assistant:'第一气泡\n第二气泡\n第三气泡'}}]);assert.equal(bridge.shortPauseReadiness().reason,'already-considered-this-turn');assert.equal(sends,0)
+ }finally{bridge.stop();controller.dispose()}
 }))

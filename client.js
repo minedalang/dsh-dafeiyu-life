@@ -646,9 +646,10 @@ window.__ModuleLoader__.load({
         if(!data)return '尚未取得公告状态。'
         const d=data.diagnostics,f=d?.failure
         if(d?.source==='cdn'||d?.source==='atomgit')return (d?.source==='atomgit'?'正在使用 AtomGit 国内公告镜像。':'正在使用备用 CDN 缓存。')+(rows.length?'当前显示 '+rows.length+' 条未到期的临时公告。':'备用源没有可确认的有效临时公告。')+' 内容可能滞后，不能据此确认最新公告或撤回。'
+        if(f?.kind==='official-revalidation-deferred')return 'AtomGit 国内镜像读取成功，内容与本次运行已取得的官方公告一致。GitHub 尚未重新核验，不能确认最新公告或撤回。'+(rows.length?' 当前显示 '+rows.length+' 条未到期公告。':' 当前没有适用的未到期公告。')+' 不影响插件运行、记忆迁移或独立更新。'
         if(data.state!=='fresh'){
           const reason=f?.kind==='rate-limited'?'公告源限流，已进入冷却':f?.kind==='official-revalidation-deferred'?'GitHub 限流期间已对照备用源，尚未重新核验官方公告':f?.kind==='timeout'?'连接公告源超时':f?.kind==='http'?'公告源返回 HTTP '+(f.status??'未知'):f?.kind==='document'?'公告文件读取或格式校验失败':f?.kind==='invalid-version'?'运行版本无法识别':f?.kind==='stopped'?'插件正在停止':f?.kind==='network'?'无法连接公告源':'公告暂时不可用'
-          return reason+'。'+(d?.version?'运行版本：'+d.version+'。':'')+(['network','timeout','http','rate-limited','official-revalidation-deferred'].includes(f?.kind)?' 公告源暂不可达，不影响插件运行、记忆迁移或独立更新；无需专门配置代理。可稍后重试，或通过 DSHMarket、项目社区获取发布与停机升级说明。'+(data.state==='stale'?' 当前仅显示本次运行中最近成功获取且未过期的公告。':''):'')
+          return reason+'。'+(d?.version?'运行版本：'+d.version+'。':'')+(['network','timeout','http','rate-limited'].includes(f?.kind)?' 公告源暂不可达，不影响插件运行、记忆迁移或独立更新；无需专门配置代理。可稍后重试，或通过 DSHMarket、项目社区获取发布与停机升级说明。'+(data.state==='stale'?' 当前仅显示本次运行中最近成功获取且未过期的公告。':''):'')
         }
         if(rows.length)return '已获取 '+rows.length+' 条适用公告。'+(d?.source==='github-api'?' 来源：GitHub 官方 API。':'')
         if(d?.total===0)return '已连接 GitHub，当前没有开发者公告。'
