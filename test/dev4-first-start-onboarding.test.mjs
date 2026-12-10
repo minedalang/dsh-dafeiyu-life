@@ -684,3 +684,17 @@ test('developer preview directly branches, can go back and reselect, and never c
  const choose=i=>$('dev-onboarding-content').children[0].children[i].events.click();await choose(1);assert.equal($('dev-onboarding-stage').textContent,'连接主 Session');assert.equal($('dev-onboarding-step').textContent,'演练步骤 2 / 4');
  $('dev-onboarding-back').events.click();await choose(0);assert.equal($('dev-onboarding-stage').textContent,'安装运行环境');$('dev-onboarding-next').onclick();assert.equal($('dev-onboarding-stage').textContent,'登录 B站');$('dev-onboarding-close').events.click();assert.equal($('dev-onboarding-dialog').closed,true);
 })
+
+test('rehearsal dialog may share model styling without registering a model save handler',()=>{
+ const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8'),html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8');
+ const all=[...html.matchAll(/<dialog\b([^>]*\bclass="model-config-dialog"[^>]*)>([\s\S]*?)<\/dialog>/g)].map(m=>{
+  const id=m[1].match(/\bid="([^"]+)"/)[1],listeners={},save=m[2].includes('data-model-dialog-save')?{addEventListener:(name,fn)=>{listeners[name]=fn}}:null;
+  return {id,listeners,addEventListener(){},querySelectorAll(){return []},querySelector(){return save}};
+ });
+ const rehearsal=all.find(d=>d.id==='dev-onboarding-dialog'),models=all.filter(d=>d.id.startsWith('model-dialog-'));
+ assert.ok(rehearsal);assert.equal(rehearsal.querySelector(),null);assert.equal(models.length,8);
+ const start=js.indexOf('  for(const dialog of document.querySelectorAll('),end=js.indexOf('  // On-page section links',start);assert.ok(start>=0&&end>start);
+ let saves=0;runInNewContext(js.slice(start,end),{document:{querySelectorAll:selector=>selector==='#panel-models .model-config-dialog'?models:selector==='.model-config-dialog'?all:assert.fail(selector)},mobileViewOnly:false,$:id=>{assert.equal(id,'models-save');return {click:()=>saves++}}});
+ for(const model of models){assert.equal(typeof model.listeners.click,'function');model.listeners.click()}
+ assert.equal(saves,models.length);assert.deepEqual(rehearsal.listeners,{});
+})
