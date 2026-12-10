@@ -215,8 +215,8 @@ async function runColdInstall({uv='uv',explicit='',base='',old=false,failProbe='
 test('Windows clean install provisions pinned managed Python through uv and checks exact new executable before packages',async()=>{
   const r=await runColdInstall()
   assert.equal(r.calls.filter(c=>c[0]==='record-main-deps').length,1)
-  assert.ok(r.calls.findIndex(c=>c[0]==='record-main-deps')>r.calls.findIndex(c=>c[0]==='prepare-browser'))
-  assert.deepEqual(r.stages,[['checking',0],['environment',1],['packages',2],['verifying',3],['browser-runtime',3],['ready',4]])
+  assert.equal(r.calls.some(c=>c[0]==='prepare-browser'),false)
+  assert.deepEqual(r.stages,[['checking',0],['environment',1],['packages',2],['verifying',3],['ready',4]])
   assert.equal(r.sandbox.installOutcome,'ready')
   assert.deepEqual([...r.calls[0]],['uv','venv','--seed','--python','3.12','--managed-python',r.root])
   assert.deepEqual([...r.calls[1]],['probe',r.py,false]);assert.equal(r.calls[2][1],'pip');assert.deepEqual([...r.calls.filter(c=>c[0]==='probe').at(-1)],['probe',r.py,true]);assert.ok(r.calls.some(c=>c[0]==='clear-main-probe'));assert.ok(r.calls.some(c=>c[0]==='clear-asr-probe'))
@@ -325,13 +325,13 @@ test('shared ASR and upgrade process runner retains last output and signal on fa
 })
 
 
-test('first owner install includes Go Chromium system dependencies; tool and desktop installs do not request system packages',async()=>{
+test('main dependency install does not request optional Chromium on Go, tool or desktop',async()=>{
  for(const [go,localOwner,expected] of [[true,true,true],[true,false,false],[false,true,false]]){
   const r=await runColdInstall({platform:'linux',go,localOwner,browserFailure:true})
   assert.equal(r.sandbox.installOutcome,'ready');assert.equal(r.published.length,1)
-  assert.deepEqual(r.calls.filter(c=>c[0]==='prepare-browser'),[['prepare-browser',expected]])
+  assert.deepEqual(r.calls.filter(c=>c[0]==='prepare-browser'),[])
   assert.equal(r.calls.filter(c=>c[0]==='record-main-deps').length,1)
-  assert.equal(r.sandbox.receiverBrowserInstall.phase,'failed');assert.match(r.logs,/仍可使用 HTTP/)
+  assert.match(r.logs,/原生实时接收/)
  }
  const failed=await runColdInstall({platform:'linux',go:true,localOwner:true,failReady:true})
  assert.equal(failed.sandbox.installOutcome,'failed');assert.ok(!failed.calls.some(c=>c[0]==='prepare-browser'))
