@@ -85,7 +85,7 @@ test('回访模型不再以人生记忆检索为空作为唯一的永久延期�
  const host=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  const ui=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
  const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
- assert.match(host,/if\(!evidence\.length&&!verified\.length\)\{lifeWillingness\?\.receipt/)
+ assert.match(host,/if\(!evidence\.length&&!verified\.length\)\{\s*return \{decision:'defer',channel,modelInvoked:false/)
  assert.match(host,/收到成功回执/)
  assert.match(ui,/todo-parent-child-layout/)
  assert.match(ui,/parentTodoId/)
@@ -96,3 +96,73 @@ test('回访模型不再以人生记忆检索为空作为唯一的永久延期�
  assert.doesNotMatch(html,/id="autonomous-planner-recommended"/)
  assert.match(ui,/每日自主模型决策额度不足/)
 })
+
+
+// Exercise the actual host callback with the real willingness engine and memory
+// gateway; only the model and unrelated host facilities are fixture inputs.
+test('待办完成回访先看到真实经历，再决定联系；缺证据不投票，变化不产生外发许可',async t=>inDir(async dir=>{
+ const host=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const start=host.indexOf('    chooseReply:async({uid,channel,social,title,topic,type,taskId,groupRoot,originalMessageId,groupTotal,groupDone,groupDismissed,requestContext,isCurrent})=>{')
+ const end=host.indexOf('    onSent:async(',start)
+ assert.ok(start>=0&&end>start)
+ const {createHash}=await import('node:crypto')
+ const {runInNewContext}=await import('node:vm')
+ const {createLifeWillingness}=await import('../lib/life-willingness.mjs')
+ const {createLifeMemoryGateway}=await import('../lib/life-memory-gateway.mjs')
+ const {buildVideoExplorationEvent}=await import('../lib/video-experience.mjs')
+ const {liveExperienceEvidence}=await import('../lib/life-experience-continuity.mjs')
+ const {todoParentId}=await import('../lib/todo-lineage.mjs')
+ const {executeLifeDecision}=await import('../lib/life-agent-read-runtime.mjs')
+ const {boundedJson}=await import('../lib/context-budget.mjs')
+ const {privacyTechnicalReport,EXTERNAL_PRIVACY_POLICY}=await import('../lib/interaction-privacy.mjs')
+ const scope='a'.repeat(16),clock=Date.parse('2026-12-10T12:00:00Z')
+ const memory=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>scope,now:()=>clock})
+ t.after(()=>memory.close())
+ const title='独特观测样本：迁徙鸟类与湿地',taskId='verified-task',originalMessageId='original-share'
+ const event=buildVideoExplorationEvent({bvid:BV,info:{title},source:'bili-life',purpose:'accepted-todo',accountTag:scope,operationId:'verified-followup-0001',at:clock})
+ memory.recordEvents([event]);let tasks=[{id:taskId,type:'watch_video',status:'done',completedAt:clock,origin:{uid,messageId:originalMessageId},history:[{to:'done',reason:'收到成功回执'}]}]
+ let prompts=[],mode='skip',expressionCalls=0,scopeCurrent=true
+ const will=createLifeWillingness({dataDir:dir,getAccountTag:()=>scope,now:()=>clock,enabled:()=>true,
+  getContext:({evidence})=>({voice:'同一条鱼的生活',world:{},experience:evidence}),
+  invokeModel:async prompt=>{prompts.push(prompt);if(mode==='stale')scopeCurrent=false;if(mode==='evidence-stale')tasks=[];if(mode==='offline')throw Error('fixture-private-error');return mode==='invalid'?'not JSON':JSON.stringify(mode==='skip'||mode==='defer'?{action:mode,reason:'not now'}:{action:'act',candidateId:'followup',reason:'want to chat'})}})
+ const callback=runInNewContext('({'+host.slice(start,end)+'}).chooseReply',{
+  createHash,lifeWillingness:will,automaticSession:{current:()=>scopeCurrent},sessionIntegrationPaused:()=>Error('paused'),
+  socialPolicyGate:{actor:()=>({role:'owner'})},liveExperienceEvidence,lifeMemory:memory,ownerTodos:{list:()=>tasks},todoParentId,
+  lifeSubagentHandoff:()=>null,universalLifeEpisodes:[],log:()=>{},cfg:{friendDirectory:'[]'},
+  normalizeFriendDirectory:v=>v,existingRelationshipIndex:()=>null,relationshipOptions:()=>({}),
+  lifeVoiceContext:()=> '同一条鱼的生活',EXTERNAL_PRIVACY_POLICY,boundedJson,executeLifeDecision,naturalFollowupText,privacyTechnicalReport,
+  invokeInteractionPrompt:prompt=>{expressionCalls++;assert.match(prompt,/不是第二次是否愿意的投票/);assert.match(prompt,/独特观测样本/);return JSON.stringify({channel:'dm',text:'那个湿地鸟类的题材让我有点好奇。'})},
+ })
+ const input={uid,channel:'dm',social:false,title,topic:'迁徙鸟类',type:'watch_video',taskId,originalMessageId,requestContext:{subject:'此前分享的迁徙鸟类视频'},isCurrent:()=>scopeCurrent}
+ const result=await callback(input)
+ assert.equal(result.decision,'skip');assert.equal(result.voluntary,true);assert.equal(prompts.length,1)
+ assert.match(prompts[0],/此前分享的迁徙鸟类视频/)
+ assert.match(prompts[0],/独特观测样本/)
+ assert.match(prompts[0],/接受了一项探索建议/)
+ assert.equal(expressionCalls,0);assert.equal(will.status().pending,0)
+ tasks=[]
+ const absent=await callback({...input,title:'完全无关的空记录',topic:'不存在的天体线索',taskId:'missing'})
+ assert.equal(absent.decision,'defer');assert.equal(absent.modelInvoked,false);assert.equal(prompts.length,1)
+ tasks=[{id:taskId,type:'watch_video',status:'done',completedAt:clock,origin:{uid,messageId:originalMessageId},history:[{to:'done',reason:'收到成功回执'}]}]
+ mode='act'
+ const chosen=await callback(input)
+ assert.equal(chosen.decision,'reply');assert.equal(chosen.channel,'dm');assert.equal(expressionCalls,1);assert.equal(prompts.length,2)
+ assert.equal(chosen.validateEvidence(),true);assert.ok(chosen.lifeWillingnessProof)
+ // No real send: settle this approved but not executed fixture explicitly.
+ assert.equal(will.receipt(chosen.lifeWillingnessProof,{status:'not-sent'}).ok,true)
+ mode='evidence-stale'
+ const changed=await callback(input)
+ assert.equal(changed.decision,'defer');assert.equal(changed.validateEvidence(),false);assert.equal(changed.lifeWillingnessProof,undefined)
+ assert.equal(expressionCalls,1);assert.equal(will.status().pending,0)
+ tasks=[{id:taskId,type:'watch_video',status:'done',completedAt:clock,origin:{uid,messageId:originalMessageId},history:[{to:'done',reason:'收到成功回执'}]}]
+ for(const kind of ['defer','offline','invalid']){
+  mode=kind
+  const result=await callback(input)
+  assert.equal(result.decision,'defer');assert.equal(result.voluntary,kind==='defer')
+  assert.equal(result.modelInvoked,kind!=='offline');assert.equal(expressionCalls,1)
+  assert.equal(will.status().pending,0)
+ }
+ mode='stale'
+ await assert.rejects(()=>callback(input),/paused/)
+ assert.equal(expressionCalls,1);assert.equal(will.status().pending,0)
+}))

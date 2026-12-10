@@ -674,22 +674,22 @@ test('cached list drains at existing sentinel cadence without list gate bypass o
  t+=20*minute;await scheduler.tick();assert.equal(lists,2);assert.equal(reads,3);
  }finally{await scheduler.closeAndWait();rmSync(dir,{recursive:true,force:true})}
 })
-test('native generic refresh uses committed social change to hand off; later reply and @ events drive separate details without idle count polling',async()=>{
+test('native heartbeat and quiet committed social baseline hand off; later reply and @ events drive separate details without idle count polling',async()=>{
  const {createNativeNotificationReceive}=await import('../lib/native-notification-receive.mjs')
  const scope={tag:'0123456789abcdef',uid:'999',generation:0},callbacks=[]
  const f=fixture({config:{dmWatch:false},notificationSource:s=>manager.source(s)})
  const manager=createNativeNotificationReceive({getScope:()=>scope,getCredential:()=>({dedeuserid:'999',sessdata:'fixture',bili_jct:'fixture'}),canRun:()=>true,readBudget:{status:()=>({blocked:false}),acquire(){}},fetchImpl:async()=>({ok:true,json:async()=>({code:0,data:{isLogin:true,mid:999}})}),openSocket:()=>({}),observe:o=>new Promise(resolve=>{callbacks.push(o);o.signal.addEventListener('abort',()=>resolve({reason:'cancelled',closed:true}),{once:true})})})
  const count=()=>f.budget.status().byKind.find(x=>x.kind==='social-unread')?.hour||0
  const command=()=>callbacks[0].onNotification({contactUid:null,commandShapeCandidate:true,commandOnly:true})
- try{manager.maintain();await wait();f.scheduler.start();await wait();assert.equal(count(),1);assert.equal(manager.source(scope).social.mode,'http');
-  // A generic signal without changed counts is insufficient; the existing HTTP floor remains.
-  command();await f.scheduler.tick();assert.equal(count(),1);f.advance(5*minute);await f.scheduler.tick();assert.equal(count(),2);assert.equal(manager.source(scope).social.mode,'http');
-  // An actual committed new reply count corroborates the old generic command path.
-  command();f.setSocial(socialCounts(1,0));f.advance(5*minute);await f.scheduler.tick();assert.equal(count(),3);assert.equal(manager.source(scope).social.mode,'push');assert.equal(f.scheduler.status().sentinels.interaction.lastCheckedAt>0,true);
+ try{manager.maintain();await wait();callbacks[0].onHeartbeat();f.scheduler.start();await wait();assert.equal(count(),1);assert.equal(manager.source(scope).social.mode,'push');assert.equal(manager.status().sameAccountNotification,false);
+  f.advance(5*minute);await f.scheduler.tick();assert.equal(count(),1,'quiet connection does not poll');
+  command();await f.scheduler.tick();assert.equal(count(),2);assert.equal(manager.source(scope).social.mode,'push');
+  command();f.setSocial(socialCounts(1,0));f.advance(5*minute);await f.scheduler.tick();assert.equal(count(),3);assert.equal(manager.source(scope).social.mode,'push');assert.equal(manager.status().socialNativeVerified,true);assert.equal(f.scheduler.status().sentinels.interaction.lastCheckedAt>0,true);
   await f.scheduler.tick();assert.deepEqual(f.commentCalls.at(-1),{notifications:true,mentions:false,top:false});
   f.advance(5*minute);await f.scheduler.tick();assert.equal(count(),3);
   // Next generic event, this time an @. Same shared counter lane, separate detail.
   command();f.setSocial(socialCounts(1,1));await f.scheduler.tick();assert.equal(count(),4);assert.deepEqual(f.commentCalls.at(-1),{notifications:false,mentions:true,top:false});
   f.advance(5*minute);await f.scheduler.tick();assert.equal(count(),4);assert.equal(f.budget.status().byKind.some(x=>x.kind==='dm-list'),false);
+  await manager.stop();f.advance(5*minute);await f.scheduler.tick();assert.equal(count(),5);assert.equal(f.reasons.at(-1).reason,'http-fallback');
  }finally{await f.scheduler.closeAndWait();await manager.shutdown();rmSync(f.dir,{recursive:true,force:true})}
 })
