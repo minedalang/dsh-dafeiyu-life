@@ -335,3 +335,14 @@ for(const scenario of ['wrong-video','missing-source','account-change'])test('na
  assert.ok(prompts.every(p=>!p.includes('SPEECH_EVIDENCE_123')))
  assert.ok(!f.store.timelineEvidence({days:3,includeReportReceipts:true}).some(x=>['observe-video','video-speech-receipt'].includes(x.action)))
 }))
+
+
+test('fresh visual memory reference survives the real planner receipt, not ordinary model context or cached observation',()=>home(async dir=>{
+ const memoryId='e-'+'c'.repeat(18),observed={...validVisual(),memoryWrite:{status:'recorded',detailStatus:'recorded',memoryId}}
+ assert.equal(verifyEpisodeVideoVisual({result:observed,bvid:BV,depth:'standard'}).experienceMemoryId,memoryId)
+ for(const result of [{...observed,visual:{...observed.visual,status:'cached'}},{...observed,memoryWrite:{...observed.memoryWrite,detailStatus:'pending'}},{...observed,memoryWrite:{...observed.memoryWrite,status:'coordination-pending'}}])
+   assert.equal(verifyEpisodeVideoVisual({result,bvid:BV,depth:'standard'}).experienceMemoryId,undefined)
+ const f=setup(dir,{select:true,observed});await f.planner.tick()
+ assert.equal(f.store.intentions({includeClosed:true,fullHistory:true})[0].episodeHistory.find(x=>x.action==='observe-video')?.experienceMemoryId,memoryId)
+ assert.doesNotMatch(JSON.stringify(f.store.intentions({includeClosed:true})),new RegExp(memoryId))
+}))

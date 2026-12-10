@@ -70,10 +70,12 @@ test('自愿延期探索保留在原分享契机：账号/联系人/身份/目�
  }finally{x.close()}
 })
 
-test('陌生人延期仅限公开链接核验，不会从视频链接取得主人视觉权限',()=>{
+test('陌生人可延期观察公开分享视频，保留同源和回执边界',()=>{
  const x=setup();try{
   const id=x.api.offerFromMessage({uid,role:'stranger',text:'https://www.bilibili.com/video/BV1mzso6uEZh',messageId:'interest2'}).ids[0];
-  assert.equal(x.api.recordExplorationIntent(id,{uid,role:'stranger',goal:'observe_video'},scope).ok,false);
+  assert.equal(x.api.recordExplorationIntent(id,{uid,role:'stranger',goal:'observe_video'},scope).ok,true);
+  assert.equal(x.api.get(id,scope).deferredExploration.goal,'observe_video');
+  assert.equal(x.api.recordExplorationIntent(id,{uid,role:'owner',goal:'observe_video'},scope).ok,false);
   assert.equal(x.api.recordDeferral(id,{nextAt:Date.now()+600_000},scope).ok,true);const next=x.api.get(id,scope).nextAt;
   assert.equal(x.api.recordExplorationIntent(id,{uid,role:'stranger',goal:'read_link'},scope).ok,true);
   assert.equal(x.api.get(id,scope).nextAt,next);assert.equal(x.api.list().length,0);

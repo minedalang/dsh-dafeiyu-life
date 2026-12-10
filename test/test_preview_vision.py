@@ -13,6 +13,18 @@ spec=importlib.util.spec_from_file_location('pv',ROOT/'lib'/'preview_vision.py')
 pv=importlib.util.module_from_spec(spec);spec.loader.exec_module(pv)
 
 class PreviewTests(unittest.TestCase):
+    def test_per_board_summary_presence_does_not_change_observation_completion(self):
+        boards=[{'rank':i,'tile_times':[4+8*i,8+8*i],'grid_cols':2,'grid_rows':1} for i in range(2)]
+        raw='分镜图1：\nR1C1：黄鸟停在树枝。\nR1C2：黄鸟展翅。\n分镜图2：\nR1C1：白鸟飞过树林。\nR1C2：画面变为鸟笼。\n视觉记忆摘要：画面从飞行的白鸟切换为鸟笼。'
+        chunks=pv._split_storyboard_batch(raw,boards)
+        first,d1,e1=pv._parse_board_receipt(chunks[0],boards[0])
+        second,d2,e2=pv._parse_board_receipt(chunks[1],boards[1])
+        self.assertIsNone(e1);self.assertIsNone(e2)
+        self.assertEqual(first['status'],'analyzed');self.assertFalse(d1['summaryPresent'])
+        self.assertEqual(second['status'],'analyzed');self.assertTrue(d2['summaryPresent'])
+        self.assertNotIn('视觉记忆摘要：',first['description'])
+        self.assertIn('视觉记忆摘要：画面从飞行的白鸟切换为鸟笼。',second['description'])
+
     def test_vision_cache_generation_and_legacy_mtime_expire_at_24_hours(self):
         with TemporaryDirectory() as home:
             cache=Path(home)/'vision-cache'/'BV1234567890.json'

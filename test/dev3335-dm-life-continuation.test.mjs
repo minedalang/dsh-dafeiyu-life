@@ -79,3 +79,26 @@ test('a closed recovery read gate cannot block cleanup of already settled contin
  assert.equal(m.status().pending,0);assert.equal(detailReads,0);assert.equal(gateChecks,0);
  assert.deepEqual(m.counts(),{sent:0,generations:0});
 });
+
+
+test('malformed social decision is deferred without logging raw private model text or UID',async()=>{
+ const m=await make();const logs=[];
+ m.args.logger={warn:v=>logs.push(v),error:v=>logs.push(v)}
+ m.args.generateReply=async()=>{throw Object.assign(Error('SECRET_PRIVATE_MODEL_OUTPUT'),{code:'social-decision-invalid-json'})}
+ await m.agent().poll();m.setIncoming([incoming('m1')]);
+ const r=await m.agent().poll();assert.equal(r.failed,1);assert.equal(r.sent,0);assert.equal(m.status().technicalDeferred,1)
+ const text=logs.join(' ');assert.match(text,/reason=invalid-json; messages=1; continuation=deferred/);assert.doesNotMatch(text,/SECRET_PRIVATE_MODEL_OUTPUT|uid=200/)
+ assert.equal((await m.agent().poll()).failed,0);assert.equal(m.status().technicalDeferred,1)
+})
+
+
+test('a genuinely new inbound row wakes the previous technical-deferred turn, not an empty scan',async()=>{
+ const m=await make();const scans=[],requests=[];
+ m.args.logger={info:v=>{if(v.startsWith('私信扫描结果（仅计数）：'))scans.push(JSON.parse(v.split('：').at(-1)))},warn(){},error(){}}
+ m.args.generateReply=async req=>{requests.push(req.messageIds);if(requests.length===1)throw Error('fixture failure');return '自然回复'}
+ await m.agent().poll();m.setIncoming([incoming('m1')]);assert.equal((await m.agent().poll()).failed,1)
+ m.time(24_000);assert.equal((await m.agent().poll()).sent,0);assert.equal(requests.length,1)
+ m.setIncoming([incoming('m1'),{...incoming('m2'),timestampMs:1_800_000_024_000}]);assert.equal((await m.agent().poll()).sent,1)
+ assert.equal(requests.length,2);assert.deepEqual(requests[1],['200:m1','200:m2']);assert.equal(scans.at(-1).freshIncomingRows,1);assert.equal(scans.at(-1).freshIncomingContacts,1);assert.equal(scans.at(-1).scanSource,'discovery')
+ assert.equal((await m.agent().poll()).sent,0);assert.equal(requests.length,2)
+})

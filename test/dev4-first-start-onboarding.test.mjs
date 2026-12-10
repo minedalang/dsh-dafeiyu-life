@@ -481,11 +481,9 @@ test('dev124 real host wiring: absent mandatory embedding blocks local role reca
 
 test('首次引导复用账号原生接收，无需独立浏览器',()=>{
  const page=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8'),js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8');
- assert.match(js,/wizardStages=\[[^\]]*'session','receive','embedding'/);
- const receive=js.slice(js.indexOf("if(stage==='receive'){"),js.indexOf("if(stage==='embedding'){",js.indexOf("if(stage==='receive'){")));
- assert.match(receive,/wizardInlineButton\('fs-wizard-receive-skip'[^\n]*wizardDraftSafe\(\)[^\n]*wizardAdvance\(\)/);
- assert.match(receive,/const card=\$\('fs-native-receive-heading'\)\.closest\('\.settings-section'\);moveWizardControl\(card\)/);
- assert.ok(receive.indexOf('fs-wizard-receive-skip')<receive.indexOf('moveWizardControl(card)'));
+ assert.match(js,/wizardStages=\[[^\]]*'session','embedding'/);
+ assert.doesNotMatch(js,/B站实时消息接收|fs-wizard-receive-skip/);
+ assert.match(js,/saved==='memory'\|\|saved==='receive'/);
  assert.match(js,/wizardMounted==='embedding'&&!embeddingStepReady\(\)/);
  assert.match(page,/id="fs-native-receive-state"/);assert.doesNotMatch(page,/browser-compatibility|browser-login-qr-image|启用长期实时接收/);
 })
