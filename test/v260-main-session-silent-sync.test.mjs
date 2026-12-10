@@ -154,9 +154,9 @@ test('Issue #25: registered unloaded target keeps queue and resumes one silent b
     live=false;rows.value.push(watched('BV0987654321'));await advance(10000)
     assert.equal(bridge.status().targetState,'not-loaded');assert.equal(bridge.status().ownerChat.readiness.targetState,'not-loaded')
     assert.equal(bridge.status().pending,1);assert.deepEqual(calls,['inject']);assert.equal(bridge.status().ownerChat.attempts.length,0)
-    await advance(15000);assert.equal(logs.length,1)
+    await advance(15000);assert.equal(logs.length,2);assert.match(logs[0],/目标在线：live/);assert.match(logs[1],/目标未就绪：not-loaded/)
     live=true;await advance(15000);assert.equal(bridge.status().pending,0);assert.deepEqual(calls,['inject','inject'])
-    await advance(15000);assert.equal(calls.length,2)
+    await advance(15000);assert.equal(calls.length,2);assert.equal(logs.length,4);assert.match(logs[2],/已恢复在线：live/);assert.match(logs[3],/宿主注入已返回.*恢复在线补投/)
   }finally{await bridge.closeAndWait();rmSync(dir,{recursive:true,force:true})}
 })
 
@@ -169,4 +169,38 @@ test('Issue #25: registry absence is unavailable rather than falsely missing; ar
     assert.equal(bridge.status().targetState,'not-loaded');live=true;assert.equal(bridge.status().targetState,'live')
     archive=['abc'];assert.equal(bridge.status().targetState,'archived');assert.equal(bridge.status().targetLive,false)
   }finally{bridge.stop();rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('Issue #25: sync bridge off still observes target transitions without writes or model contact',async t=>{
+  t.mock.timers.enable({apis:['setInterval','setTimeout']})
+  const dir=tmp(),logs=[],calls=[];let live=false,at=Date.parse('2026-10-31T11:00:00+08:00'),reads=0
+  const settings={...cfg(),mainSessionBridgeEnabled:false,masterEnabled:true,lifeAgentMode:'active',ownerSpontaneousChatEnabled:true}
+  const agent={id:'abc',inject:async()=>calls.push('inject'),followup:async()=>calls.push('followup')}
+  const bridge=createMainSessionBridge({dataDir:dir,agents:{get:()=>live?agent:null,list:()=>[]},getConfig:()=>settings,
+    getWatched:()=>{reads++;return []},getComments:()=>({rows:[]}),getAccountTag:()=> 'a'.repeat(16),
+    getWorkspaceRegistry:()=>({list:()=>[{id:'w',sessionIds:['abc']}],archivedSessionIds:[]}),logger:{info:m=>logs.push(m)},now:()=>at})
+  const advance=async ms=>{at+=ms;t.mock.timers.tick(ms);await new Promise(resolve=>setImmediate(resolve))}
+  try{
+    bridge.start();await advance(5000);assert.equal(bridge.sessionDirectory().targetState,'not-loaded')
+    assert.equal(bridge.sessionDirectory().experienceAutoSyncEnabled,false);assert.equal(bridge.sessionDirectory().mainOwnerContactBridgeBlocked,true)
+    assert.match(logs[0],/目标未就绪：not-loaded.*经历同步桥已关闭.*技术状态不是 Life 意愿/)
+    live=true;await advance(10000);assert.match(logs[1],/已恢复在线：live/);assert.equal(bridge.sessionDirectory().targetLive,true)
+    await advance(15000);assert.equal(logs.length,2);assert.equal(reads,0);assert.deepEqual(calls,[])
+    assert.equal(bridge.ownerChatReadiness().eligible,false);assert.equal(bridge.status().pending,0)
+    assert.equal(bridge.status().ownerChat.attempts.length,0)
+  }finally{await bridge.closeAndWait();rmSync(dir,{recursive:true,force:true})}
+})
+
+test('Issue #25: unavailable silent host logs blocked receipt once, retains queue and never wakes model',async t=>{
+  t.mock.timers.enable({apis:['setInterval','setTimeout']})
+  const dir=tmp(),logs=[],rows={value:[]},calls=[];let at=Date.parse('2026-10-31T11:00:00+08:00')
+  const agent={id:'abc',followup:async()=>calls.push('followup')}
+  const bridge=createMainSessionBridge({dataDir:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:cfg,getWatched:()=>rows.value,getComments:()=>({rows:[]}),logger:{info:m=>logs.push(m)},now:()=>at})
+  const advance=async ms=>{at+=ms;t.mock.timers.tick(ms);await new Promise(resolve=>setImmediate(resolve))}
+  try{bridge.collect();rows.value=[watched('BV1234567890')];bridge.start();await advance(5000);assert.equal(bridge.status().pending,1)
+    assert.match(logs[1],/静默同步未完成：silent-unavailable/);await advance(10000);await advance(15000)
+    assert.equal(logs.length,2);assert.equal(bridge.status().pending,1);assert.deepEqual(calls,[])
+    agent.inject=async()=>calls.push('inject');await advance(15000);assert.equal(bridge.status().pending,0);assert.deepEqual(calls,['inject']);assert.match(logs[2],/宿主注入已返回/)
+  }finally{await bridge.closeAndWait();rmSync(dir,{recursive:true,force:true})}
 })
