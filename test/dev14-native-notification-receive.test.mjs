@@ -25,3 +25,19 @@ test('manual native recovery keeps source blocked until one-shot actual notifica
  const settle=(_scope,proof)=>{finished.push(proof);if(proof)protectedAccount=false;return proof}
  try{manager.maintain();assert.equal(calls.length,0);assert.equal(manager.recover(settle),true);await flush();assert.equal(calls[0].continuous,false);assert.equal(manager.source(s).dm.mode,'blocked');assert.equal(manager.recover(settle),false);calls[0].finish({reason:'no-notification-observed',closed:true});await flush();assert.deepEqual(finished,[false]);manager.maintain();assert.equal(calls.length,1);assert.equal(manager.recover(settle),true);await flush();calls[1].finish({reason:'verified-notification',sameAccountNotification:true,closed:true});await flush();assert.deepEqual(finished,[false,true]);assert.equal(hints.length,1);manager.maintain();await flush();assert.equal(calls[2].continuous,true)}finally{await manager.shutdown()}
 })
+
+test('read-only native diagnostics report actual heartbeats and notices without carrying old account proof',async()=>{const f=fixture();try{f.manager.maintain();await flush();const c=f.calls[0];assert.equal(f.manager.status().lastHeartbeatAt,null);f.advance(20000);c.onHeartbeat();assert.equal(f.manager.status().lastHeartbeatAt,21000);assert.equal(f.manager.status().lastNotificationAt,null);f.advance(2);c.onNotification({contactUid:'200'});assert.equal(f.manager.status().lastNotificationAt,21002);assert.equal(f.manager.status().observedAt,21002);f.change();assert.equal(f.manager.status().lastNotificationAt,null);assert.equal(f.manager.status().lastHeartbeatAt,null)}finally{await f.clean()}})
+
+ test('native command candidate is counted per connection without claiming unverified social takeover',async()=>{const f=fixture();try{f.manager.maintain();await flush();const c=f.calls[0];c.onNotification({contactUid:null,commandShapeCandidate:true});assert.equal(f.manager.status().commandCandidateCount,1);assert.equal(f.manager.status().lastCommandCandidateAt,1000);assert.equal(f.manager.status().socialNativeVerified,false);assert.equal(f.manager.source(f.scope()).social.mode,'http');f.change();assert.equal(f.manager.status().commandCandidateCount,0);c.onNotification({contactUid:null,commandShapeCandidate:true});assert.equal(f.manager.status().commandCandidateCount,0)}finally{await f.clean()}})
+
+test('generic command drives both refresh lanes, without synthetic DM sender; stale or empty proof cannot take over social',async()=>{const f=fixture();try{
+ f.manager.maintain();await flush();const c=f.calls[0],s=f.scope();
+ c.onNotification({contactUid:null,commandShapeCandidate:true,commandOnly:true});let r=f.manager.source(s);
+ assert.deepEqual(r.refresh,{dm:1,social:1});assert.equal(r.hints,null);assert.equal(r.social.mode,'http');
+ assert.equal(r.confirmSocialHttpBaseline({observedChange:false}),false);
+ c.onNotification({contactUid:null,commandShapeCandidate:true,commandOnly:true});
+ assert.equal(r.confirmSocialHttpBaseline({observedChange:true}),false);assert.equal(r.completeRefresh('social'),false);
+ r=f.manager.source(s);assert.equal(r.confirmSocialHttpBaseline({observedChange:true}),true);assert.equal(r.completeRefresh('social'),true);
+ assert.equal(f.manager.source(s).social.mode,'push');assert.equal(f.manager.status().socialNativeVerified,true);
+ c.finish('transport-error');await flush();assert.equal(f.manager.source(s).social.mode,'http');assert.equal(f.manager.status().socialNativeVerified,false);
+}finally{await f.clean()}})

@@ -1,3 +1,5 @@
+%% dev.14 自然社交续批：已核验的分享视频实际观察、成功写入公开经历后，原 Episode 观察步骤保留精确记忆引用；仅同账号、同分享来源、同联系人、仍有效的公开经历可进入原已有授权的自主联系候选，作为可选话题；执行前重新核验，遗忘、撤权、错人不投影。不新增回访队列、意愿权重、外发许可或模型调用。普通兴趣与明确自主承诺区分，未观看不等于不能观看；旧自主待办及其完成回访保留，不强制汇报。
+%% dev.14 三通道能力对等续批：原生同账号通用命令候选请求原双 lane 未读刷新；既有计数账本实际社交通知变化回执后按连接交接，未核实、断开或拒绝保留原保护；纯刷新不假设私信发件人。公开分享的可选视频观察/延期按既有同源只读许可（含获准陌生人），不授予私密读取、外发或主人权限。线下夹具通过，真实评论/@ 原生帧和各类交接验收仍阻塞发布。
 %% dev.14 视觉连续理解：每张分镜保留经原格号/时间核验的可选摘要，按采样先后归纳变化；现有全局/局部证据整合沿用视频模型无工具文本调用。摘要不替代视觉格、截断不视为完成，Life 意愿与预算不变。 已解析的分镜摘要在原长度上限内保留至分镜交接和简短 Life 决策语境；不生成额外摘要、不改变证据结算。
 %% dev.14 社交接续：同轮明确选择的已核验公开视频兴趣（不要求发出回复）进入原公开 Episode；分享链接选择可复用已核验资料。原授权、普通预算、视觉门禁、未知外发冻结不变。诊断调用与预约分开，子只读回执与后续协议失败分开。
 %% dev.14 维护者批准旧 DSH Headless 生产执行退役：只允许宿主模型；旧模型同步拒绝，旧 CLI 证明不能授权；视频日报生成及展示退役，保留真实运行诊断/回执、历史归档，Chromium 不变。实际宿主升级与视觉验收仍待完成。
@@ -304,7 +306,7 @@ flowchart TB
   end
   subgraph notificationSentinels["B站消息发现｜两个计数哨兵，不再分别定时拉完整列表"]
     dmSentinel["私信未读计数 single_unread｜HTTP 备用 5–120 分钟，默认 10"]
-    socialSentinel["评论回复/@/点赞计数 msgfeed/unread｜HTTP 备用 5–120 分钟，默认 10"]
+    socialSentinel["评论回复/@/点赞计数 msgfeed/unread｜推送触发核对或 HTTP 备用 5–120 分钟，默认 10"]
     notificationSourceDev13["可信推送计数/类别变化与未读刷新提示（登录核验后自动接收、分通道就绪）｜账本成功后确认；原预算补偿；明确阻断不降级"]
     hostDmDelta["宿主 HTTP new_sessions｜通知触发，服务端游标，共享预算及账号核验"]
     dmDeltaSnapshot["同账号增量会话｜原持久详情队列保存待处理元数据，独立于未知发现义务"]
@@ -358,9 +360,9 @@ flowchart TB
   sharedReadBudget -.-> readAvailability
   networkPollBackoff -.-> readAvailability
   readAvailability -.-> managementReadView
-  nativeReceiveUI["一次扫码 / 消息感知：原生私信连接、业务证据及通道交接；HTTP 备用"]
+  nativeReceiveUI["一次扫码 / 消息感知：原生连接、业务证据及双 lane 交接；HTTP 备用"]
   receiveProtection["原账号级持久接入保护｜继承历史限制，不自动解除或跨账号转移"]
-  nativeNotificationReceive["宿主原生 WebSocket｜现有账号核验、连续通知与心跳、断线补偿及小时恢复；评论暂用 HTTP"]
+  nativeNotificationReceive["宿主原生 WebSocket｜现有账号核验、连续通知与心跳、通用命令候选、双 lane 刷新与条件交接；断线补偿及小时恢复"]
   nativeReceiveUI --> nativeNotificationReceive
   nativeReceiveUI --> receiveProtection
   nativeNotificationReceive --> notificationSourceDev13

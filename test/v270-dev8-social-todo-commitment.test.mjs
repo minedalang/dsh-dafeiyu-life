@@ -268,6 +268,7 @@ test('自主延期探索与待办分离：同模型明确选中真实候选才�
  const id='1234567890abcdef12345678';let calls=0,writes=0,todos=0;
  const batcher=createInteractionBatcher({delayMs:1,requireVoluntaryReads:true,getPersona:()=>'',invoke:async prompt=>{
   calls++;assert.match(prompt,/deferredExplorationCandidates/);assert.match(prompt,new RegExp(id));
+  assert.match(prompt,/仅收下推荐、可能有空看看或觉得有趣都不等于承诺/);assert.match(prompt,/不代表鱼鱼没有观看能力/);assert.doesNotMatch(prompt,/未提供该菜单或读取失败时，不得声称拥有/);
   return JSON.stringify({items:[{id:'0',action:'reply',reply:'这题材挺勾起我的好奇心，想找个闲暇了解画面。',todoDisposition:'none',futureReadCommitment:false,deferredExploration:{id,goal:'observe_video'}}]})
  }});
  try{
@@ -304,3 +305,16 @@ test('延期探索失败、伪造候选、混用承诺或陌生人视觉目标�
   try{await batcher.generate({kind:'comment',role:'stranger',trigger:'incoming',uid:UID,text:'公开讨论',verifiedCommentSource:allowed,allowTodoIntake:true,deferredExplorationCandidates:[{id,goals:['read_link']}],onDeferredExploration:p=>{writes++;return {ok:true,...p}}});assert.equal(writes,allowed?1:0)}finally{batcher.stop()}
   }
  });
+
+test('陌生人公开分享：没有私信视觉菜单仍可自主接受 now 只读待办，不强制行动',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'stranger-public-watch-'));const todos=createOwnerTodoEngine({dataDir:dir,now:()=>T});let accept=true,calls=0;const text=`https://www.bilibili.com/video/${BV}/ 你看看这个`;
+ const batcher=createInteractionBatcher({delayMs:1,requireVoluntaryReads:true,getPersona:()=>'',invoke:async prompt=>{
+  calls++;assert.match(prompt,/即使当前私信菜单没有 shared_video/);
+  return JSON.stringify({items:[accept?{id:'0',action:'skip',todoDisposition:'accept',todoTiming:'now',futureReadCommitment:true,suggestedTodo:{type:'watch_video',bvid:BV,evidence:BV}}:{id:'0',action:'skip',todoDisposition:'none',futureReadCommitment:false}]})
+ }});
+ try{
+  const run=id=>batcher.generate({kind:'dm',role:'stranger',trigger:'incoming',uid:UID,text,messageId:id,availableContexts:[],allowTodoIntake:true,onTodoProposal:p=>intakeAiReadProposals({row:{incoming:true,senderUid:UID,messageId:id,timestampMs:T,text},channel:'dm',currentMessages:[text],decide:()=>({decision:'allow'}),todos,now:()=>T,...p})});
+  await run('first');assert.equal(todos.list().length,1);assert.equal(todos.list()[0].bvid,BV);assert.equal(todos.list()[0].acceptance.timing,'now');assert.equal(todos.list()[0].ownerAuthorized,false);
+  accept=false;await run('second');assert.equal(todos.list().length,1);assert.equal(calls,2);
+ }finally{batcher.stop();rmSync(dir,{recursive:true,force:true})}
+})

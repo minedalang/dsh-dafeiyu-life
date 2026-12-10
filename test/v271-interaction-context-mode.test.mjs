@@ -257,3 +257,16 @@ test('privacy guard removes separate comment conversation before any model decis
  const b=make(async prompt=>{assert.doesNotMatch(prompt,/GUARDED_THREAD_PAYLOAD/);return answer({action:'skip',reply:''})});
  try{await b.generate({kind:'comment',uid:'1234',text:'请求私人资料',privacyGuard:true,commentConversation:{root:'GUARDED_THREAD_PAYLOAD',parent:'GUARDED_THREAD_PAYLOAD',thread:'GUARDED_THREAD_PAYLOAD'}})}finally{b.stop()}
 });
+
+
+test('non-JSON visible model output stays a technical failure without leaking private prose or retrying',async()=>{
+ const logs=[];let calls=0,proposals=0;
+ const b=make(async()=>{calls++;return calls===1?'我先核验 SECRET_PRIVATE_MODEL_OUTPUT':answer()}, {logger:{warn:m=>logs.push(m)}})
+ try{
+  await assert.rejects(b.generate({...base,onTodoProposal:()=>{proposals++}}),e=>{
+   assert.equal(e.code,'social-decision-invalid-json');assert.doesNotMatch(e.message,/SECRET_PRIVATE_MODEL_OUTPUT|我先核验/);return true
+  });
+  assert.equal(calls,1);assert.equal(proposals,0);assert.match(logs.join(' '),/非合法 JSON/);assert.doesNotMatch(logs.join(' '),/SECRET_PRIVATE_MODEL_OUTPUT/)
+  assert.equal(await b.generate(base),'自然回复');assert.equal(calls,2)
+ }finally{b.stop()}
+})

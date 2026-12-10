@@ -163,7 +163,7 @@ test('顶部提示栏按三种真实用户状态展示正确动作，不让新�
   assert.equal(render.getStep(),'model')
   show({...fresh,requiredReady:true,biliVerified:true,headlessVerified:true,missing:[]})
   assert.equal(render.getStep(),'model','验证后保留同步与默认模型的同一实际面板')
-  assert.equal(element('fs-wizard-step').textContent,'步骤 3 / 10')
+  assert.equal(element('fs-wizard-step').textContent,'步骤 3 / 9')
   render.setDefaultDone()
   assert.equal(render.getStep(),'model','真实保存并完成服务端准入前不进入后续步骤')
   assert.equal(element('fs-wizard-continue').hidden,true)
@@ -173,7 +173,7 @@ test('顶部提示栏按三种真实用户状态展示正确动作，不让新�
   render.setStep('model');show(afterCore);assert.equal(render.getStep(),'model');assert.equal(element('fs-wizard-back').hidden,false);
   render.setStep('account');show(afterCore);assert.equal(render.getStep(),'account');assert.equal(element('fs-wizard-continue').hidden,false);
   render.setStep('runtime');show(afterCore);assert.equal(render.getStep(),'runtime');assert.equal(element('fs-wizard-back').hidden,true);
-  render.setStep('receive');show(afterCore);assert.equal(render.getStep(),'receive');assert.equal(element('fs-wizard-skip').hidden,false);render.advance();assert.equal(render.getStep(),'embedding','optional receiver may advance without installation');
+  render.setStep('session');show(afterCore);render.advance();assert.equal(render.getStep(),'embedding','no separate native receive setup');render.setStep('receive');show(afterCore);assert.equal(render.getStep(),'embedding','old saved receive step resumes at embedding');
   render.setStep('embedding');show(afterCore);assert.equal(render.getStep(),'embedding');assert.equal(element('fs-wizard-skip').hidden,true);assert.equal(element('fs-wizard-continue').disabled,true);
   render.setEmbeddingPreparing(true);assert.equal(element('fs-wizard-continue').disabled,false,'允许真实后台准备期间继续');render.setEmbeddingPreparing(false);assert.equal(element('fs-wizard-continue').disabled,true,'安装停止或失败不能冒充就绪');
   context.localEmbeddingEnabled=true;show(afterCore);assert.equal(element('fs-wizard-continue').disabled,false);assert.equal(element('fs-wizard-skip').hidden,true);

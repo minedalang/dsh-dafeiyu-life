@@ -139,3 +139,20 @@ test('continuous receive rejects an unsupported ACK obligation rather than claim
  await new Promise(r=>setImmediate(r));socket.dispatchEvent(new MessageEvent('message',{data:cat(b(1,cat(n(2,5),n(3,1))),b(2,watch),b(3,cat(b(1,'type.googleapis.com/bilibili.broadcast.message.im.NotifyRsp'),b(2,cat(n(1,999),n(2,1),b(3,b(3,cat(n(2,200),n(3,1)))))))))}))
  const r=await running;assert.equal(r.reason,'notification-ack-unsupported');assert.equal(received,0);assert.equal(r.closed,true)
 })
+
+ test('same-account structured command shape is diagnostic only, not a contact or category proof',async()=>{
+ const socket=new Socket('idle'),controller=new AbortController(),seen=[]
+ const running=observeNativeNotification({socket,expectedUid:'999',continuous:true,signal:controller.signal,onNotification:n=>seen.push(n),timeoutMs:100})
+ await new Promise(r=>setImmediate(r));socket.dispatchEvent(new MessageEvent('message',{data:reply(watch,5,'bilibili.broadcast.message.im.NotifyRsp',cat(n(1,999),n(2,1),b(3,b(4,b(1,Buffer.alloc(0)))),n(4,1)))}))
+ assert.deepEqual(seen,[{contactUid:null,commandShapeCandidate:true,commandOnly:true}]);controller.abort();await running
+ })
+
+test('mixed refresh and contact payload preserves both hints; unknown command is not a pure refresh',async()=>{
+ const socket=new Socket('idle'),controller=new AbortController(),seen=[]
+ const running=observeNativeNotification({socket,expectedUid:'999',continuous:true,signal:controller.signal,onNotification:n=>seen.push(n),timeoutMs:100})
+ await new Promise(r=>setImmediate(r))
+ for(const payload of [cat(b(4,b(1,Buffer.alloc(0))),b(3,cat(n(2,200),n(3,1)))),cat(b(4,b(1,Buffer.alloc(0))),b(4,b(2,Buffer.alloc(0))))])
+   socket.dispatchEvent(new MessageEvent('message',{data:reply(watch,5,'bilibili.broadcast.message.im.NotifyRsp',cat(n(1,999),n(2,1),b(3,payload)))}))
+ assert.deepEqual(seen,[{contactUid:'200',commandShapeCandidate:true,commandOnly:false},{contactUid:null,commandShapeCandidate:true,commandOnly:false}])
+ controller.abort();await running
+})

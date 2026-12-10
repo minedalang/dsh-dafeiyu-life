@@ -550,3 +550,13 @@ def test_host_board_summary_retains_existing_size_bound():
     receipts,complete=current._dsh_board_receipts(observed,body)
     assert complete and '视觉记忆摘要：' not in receipts[0]['description'],receipts
     assert 'R1C1 [00:04]' in receipts[0]['description'] and 'R1C2 [00:08]' in receipts[0]['description']
+
+
+def test_host_missing_summary_is_observable_without_discarding_cells():
+    current=current_host_module()
+    observed={'boardLayouts':[{'rank':i,'tile_times':[4+8*i,8+8*i],'grid_cols':2,'grid_rows':1,'tile_count':2} for i in range(2)], 'times':[4,8,12,16]}
+    body='分镜图1：\nR1C1：黄色鸟。\nR1C2：黄色鸟展翅。\n分镜图2：\nR1C1：白鸟飞过树林。\nR1C2：画面变为鸟笼。\n视觉记忆摘要：画面从飞行的白鸟切换为鸟笼。'
+    receipts,complete=current._dsh_board_receipts(observed,body)
+    assert complete and [r['parseDiagnostics']['summaryPresent'] for r in receipts]==[False,True]
+    assert '视觉记忆摘要：' not in receipts[0]['description']
+    assert '视觉记忆摘要：' in receipts[1]['description']

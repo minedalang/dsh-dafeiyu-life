@@ -1,6 +1,6 @@
 import test from 'node:test'
 import {createHash} from 'node:crypto'
-import {ownerExplorationCandidate,ownerExplorationInboxCurrent,deliverOwnerExploration} from '../lib/life-experience-continuity.mjs'
+import {ownerExplorationCandidate,ownerExplorationInboxCurrent,deliverOwnerExploration,sharedContactExperience} from '../lib/life-experience-continuity.mjs'
 import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -284,5 +284,38 @@ test('real shared-link, voluntary Episode and live Gateway agree before offering
   assert.equal(gateway.recentVisualExperienceContext({accountTag:scope,memoryIds:[candidate.memoryId],limit:1})[0].memoryId,candidate.memoryId)
   assert.equal(ownerExplorationInboxCurrent({scope,uid:ownerUid,candidate,rows:[message]}),true)
   assert.equal(links.decide(shareId,'dismiss').ok,true);assert.equal(ownerExplorationCandidate(input()),null)
+ }finally{gateway.close();rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('a same-contact voluntary experience uses the exact fresh memory pointer; no fallback after forgetting or misattribution',async()=>{
+ const {createLifeSharedBiliLinks}=await import('../lib/life-shared-bili-links.mjs')
+ const {createLifeOpportunities}=await import('../lib/life-opportunities.mjs')
+ const {createLifeMemoryGateway}=await import('../lib/life-memory-gateway.mjs')
+ const dir=mkdtempSync(join(tmpdir(),'contact-experience-'));let clock=sharedAt,tag=scope
+ const links=createLifeSharedBiliLinks({stateDir:dir,getAccountTag:()=>tag,now:()=>clock})
+ const opportunities=createLifeOpportunities({stateDir:dir,getCredential:()=>({dedeuserid:'1234567',sessdata:'test'}),getAccountTag:()=>tag,now:()=>clock})
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>tag,now:()=>clock,getConfig:()=>({mainSessionMemoryHalfLifeDays:1})})
+ try{
+  const shareId=links.offerFromMessage({uid:ownerUid,role:'friend',text:message.text,messageId:message.messageId,at:clock}).ids[0]
+  clock+=1000
+  assert.equal(links.recordRead(shareId,{ok:true,kind:'video',bvid:video,title:'原分享视频'},scope).ok,true)
+  assert.equal(opportunities.beginSharedVideoExploration(shareId,{ok:true,sourceId:shareId,accountTag:scope,at:clock,bvid:video,title:'原分享视频'},scope).ok,true)
+  const input=()=>({uid:ownerUid,accountTag:scope,share:links.get(shareId,scope),episodes:opportunities.intentions({includeClosed:true,limit:20,fullHistory:true}),gateway})
+  clock+=2000
+  gateway.recordEvents([{kind:'watch',key:'exact-contact-sample',bvid:video,title:'原分享视频',at:clock,accountTag:scope,
+   experience:{source:'bili-life',metadata:true,preview:true,vision:true,evidenceSchema:'life-video-evidence/v1',visualReceipt:{source:'low-resolution-preview',frameCount:2,firstAtMs:1000,lastAtMs:9000},visualSceneNotes:['出现两个角色'],purpose:'自主探索'}}])
+  const memoryId=gateway.videoEvidenceTrace({accountTag:scope,bvid:video,visualOnly:true})[0].memoryId
+  assert.equal(sharedContactExperience(input()),null,'memory alone cannot prove the share was observed')
+  clock+=1000
+  assert.equal(opportunities.recordVideoVisual(opportunities.intentions()[0].id,{ok:true,bvid:video,depth:'standard',source:'low-resolution-preview',frameCount:2,experienceMemoryId:memoryId},scope).ok,true)
+  const args=input(),candidate=sharedContactExperience(args)
+  assert.equal(candidate.memoryId,memoryId);assert.equal(candidate.shareId,shareId);assert.equal(candidate.frameCount,2)
+  assert.equal(sharedContactExperience({...args,uid:'98765'}),null)
+  const wrong=structuredClone(args.episodes);wrong[0].episodeHistory.find(x=>x.action==='observe-video').experienceMemoryId='e-'+'f'.repeat(18)
+  assert.equal(sharedContactExperience({...args,episodes:wrong}),null,'same BV must not recover a different memory')
+  assert.equal(sharedContactExperience({...args,episodes:[]}),null)
+  tag='abcdef0123456789';assert.equal(sharedContactExperience(args),null,'old account evidence must disappear')
+  tag=scope;clock+=30*86_400_000;assert.equal(sharedContactExperience(args),null,'decayed memory must not return through the Episode')
  }finally{gateway.close();rmSync(dir,{recursive:true,force:true})}
 })
