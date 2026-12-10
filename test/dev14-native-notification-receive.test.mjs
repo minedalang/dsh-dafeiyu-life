@@ -30,14 +30,21 @@ test('read-only native diagnostics report actual heartbeats and notices without 
 
  test('native command candidate is counted per connection without claiming unverified social takeover',async()=>{const f=fixture();try{f.manager.maintain();await flush();const c=f.calls[0];c.onNotification({contactUid:null,commandShapeCandidate:true});assert.equal(f.manager.status().commandCandidateCount,1);assert.equal(f.manager.status().lastCommandCandidateAt,1000);assert.equal(f.manager.status().socialNativeVerified,false);assert.equal(f.manager.source(f.scope()).social.mode,'http');f.change();assert.equal(f.manager.status().commandCandidateCount,0);c.onNotification({contactUid:null,commandShapeCandidate:true});assert.equal(f.manager.status().commandCandidateCount,0)}finally{await f.clean()}})
 
-test('generic command drives both refresh lanes, without synthetic DM sender; stale or empty proof cannot take over social',async()=>{const f=fixture();try{
+test('quiet authenticated heartbeat permits committed social baseline without new comments; stale command receipt cannot take over',async()=>{const f=fixture();try{
  f.manager.maintain();await flush();const c=f.calls[0],s=f.scope();
- c.onNotification({contactUid:null,commandShapeCandidate:true,commandOnly:true});let r=f.manager.source(s);
- assert.deepEqual(r.refresh,{dm:1,social:1});assert.equal(r.hints,null);assert.equal(r.social.mode,'http');
+ assert.equal(f.manager.source(s).confirmSocialHttpBaseline,undefined);
+ c.onHeartbeat();let r=f.manager.source(s);assert.equal(r.social.mode,'http');
+ c.onNotification({contactUid:null,commandShapeCandidate:true,commandOnly:true});
  assert.equal(r.confirmSocialHttpBaseline({observedChange:false}),false);
+ r=f.manager.source(s);assert.deepEqual(r.refresh,{dm:1,social:1});assert.equal(r.hints,null);
  c.onNotification({contactUid:null,commandShapeCandidate:true,commandOnly:true});
  assert.equal(r.confirmSocialHttpBaseline({observedChange:true}),false);assert.equal(r.completeRefresh('social'),false);
- r=f.manager.source(s);assert.equal(r.confirmSocialHttpBaseline({observedChange:true}),true);assert.equal(r.completeRefresh('social'),true);
- assert.equal(f.manager.source(s).social.mode,'push');assert.equal(f.manager.status().socialNativeVerified,true);
- c.finish('transport-error');await flush();assert.equal(f.manager.source(s).social.mode,'http');assert.equal(f.manager.status().socialNativeVerified,false);
+ r=f.manager.source(s);assert.equal(r.confirmSocialHttpBaseline({observedChange:false}),true);assert.equal(r.completeRefresh('social'),true);
+ assert.equal(f.manager.source(s).social.mode,'push');assert.equal(f.manager.status().socialNativeReady,true);assert.equal(f.manager.status().socialNativeVerified,false);
+ c.finish('transport-error');await flush();assert.equal(f.manager.source(s).social.mode,'http');assert.equal(f.manager.status().socialNativeReady,false);
+}finally{await f.clean()}})
+test('quiet social-only connection starts without DM or command proof; account changes invalidate baseline receipt',async()=>{const f=fixture();try{
+ f.manager.maintain();await flush();const c=f.calls[0];c.onHeartbeat();const s=f.scope(),r=f.manager.source(s);
+ assert.equal(r.confirmSocialHttpBaseline({observedChange:false}),true);assert.equal(f.manager.source(s).social.mode,'push');assert.equal(f.manager.source(s).dm.mode,'http');assert.equal(f.manager.status().connected,true);assert.equal(f.manager.status().sameAccountNotification,false);
+ f.change();assert.equal(r.confirmSocialHttpBaseline({observedChange:true}),false);assert.equal(f.manager.source(f.scope()).social.mode,'http');assert.equal(f.manager.status().socialNativeReady,false);
 }finally{await f.clean()}})

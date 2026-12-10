@@ -110,3 +110,15 @@ test('dev118 same-window candidate with expired scene cannot authorize grouped a
  const results=await Promise.all([x.will.decide(a),x.will.decide(b)])
  assert.equal(x.calls(),0);assert.ok(results.every(v=>v.ok===false));assert.equal(x.will.status().admission.held,false)
 })
+
+
+test('待办回访的同对象经历只供本轮独立考虑，不进入混合候选语境',async t=>{
+ const x=setup(t,{choose:'q1_focus'})
+ const a={...offer('followup','followup','verified-todo:private'),scene:'todo-followup',uid:'42',
+  evidence:{todoFollowup:{subject:'PRIVATE_TODO_ORIGINAL',liveExperience:['PRIVATE_TODO_MEMORY'],verifiedCompletionCount:1}}}
+ const b={...offer('focus','explore_video','verified-video:focus'),scene:'main',evidence:{candidateEvidence:{bvid:'BV1234567890'}}}
+ const [todo,video]=await Promise.all([x.will.decide(a),x.will.decide(b)])
+ assert.equal(video.ok,true);assert.equal(todo.ok,false);assert.equal(x.calls(),1)
+ assert.doesNotMatch(x.prompts[0],/PRIVATE_TODO/);assert.match(x.prompts[0],/BV1234567890/)
+ assert.equal(x.will.receipt(video.proof,{status:'not-sent'}).ok,true)
+})

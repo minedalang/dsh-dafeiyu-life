@@ -91,7 +91,7 @@ test('旧版本 pending 回访记录保持原始 UID，不猜测评论来源',()
 test('鱼鱼有权延期或拒绝回访，任务成功不代表必须发送',()=>space(async dir=>{
   let attempts=0,t=T
   const f=createOwnerTodoFollowup({chooseReply:()=>({decision:'reply',text:'我发现了一些相关公开视频资料，还有几处细节想慢慢弄清楚。'}),dataDir:dir,getConfig:conf,now:()=>t,hourOf:()=>12,
-    chooseReply:()=>({decision:'defer'}),send:()=>{attempts++;return {ok:true}}})
+    chooseReply:()=>({decision:'defer',voluntary:true}),send:()=>{attempts++;return {ok:true}}})
   f.queue(task('A','dm'),{ok:true})
   assert.equal((await f.tick()).skipped,'鱼鱼选择延期')
   assert.equal(f.status().pending,1)
