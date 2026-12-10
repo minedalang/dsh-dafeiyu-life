@@ -58,3 +58,16 @@ test('production frame ceiling, Debug batch and hidden legacy-model editor are w
   assert.match(ui,/最高 640×360/)
   assert.doesNotMatch(ui,/旧版主人 Agent 模型（兼容配置）/)
 })
+
+
+test('same focused observation receipt survives callback and aggregate; account change during projection drops old results',async()=>{
+ const {attachVideoObservationReceipt}=await import('../lib/life-episode-video-visual.mjs')
+ let account=ACCOUNT,observed=[],settled=[]
+ const run=()=>runLifePostOverviewBatchReview({willingness:{...fakeWillingness(),receipt:(_p,r)=>settled.push(r.status)},getAccountTag:()=>account,bvid:BV,overview,candidates,tier:videoExplorationTier(24),
+   chooseBatch:async()=>JSON.stringify({focusTargets:[{atSeconds:20,durationSeconds:10}]}),
+   readFocus:async()=>{const review={frameCount:1,frameTimesMs:[20000],inputBytes:20000,source:'decoded-public-video-focus'}
+     return attachVideoObservationReceipt({ok:true,review},{observationId:'a'.repeat(32),accountTag:account,bvid:BV,visual:{status:'analyzed'},proof:review,phase:'focus'})},
+   onVerifiedWindow:async result=>{observed.push(result.observationReceipt);if(observed.length===2)account='f'.repeat(16)}})
+ const first=await run();assert.equal(first.status,'focused');assert.equal(first.focusWindows[0].observationReceipt,observed[0]);assert.ok(observed[0]);assert.equal(JSON.stringify(first).includes('observationReceipt'),false)
+ const stale=await run();assert.deepEqual(stale,{status:'stale-choice',reason:'account-changed'});assert.deepEqual(settled,['verified','not-sent'])
+})

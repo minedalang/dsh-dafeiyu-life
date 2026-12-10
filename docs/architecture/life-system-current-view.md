@@ -5,6 +5,7 @@
 ## 一、系统全景
 
 ```mermaid
+%% dev.14 跨会话续批：已核验全局/局部观察统一非枚举内部回执，原包装保留同次 ID，指定时刻手账与经历共用 ID；缓存不造新经历、画廊失败独立。原回访 scanReady 供执行与无副作用候选预检；普通 Planner 尚未消费，不代表统一模型、持久时间线或发布验收完成。releaseReady:false。
 %% dev.14 统一观察续批：社交、Life 与明确选择画面的自主计划复用视觉准入及同视频租约；实际视觉阶段结束释放共享槽，仍跟踪整个结算生命周期。统一全局内部操作 ID 与经历写入、主 Session 原观看记录；fresh 同账号精确回放引用由同一投影函数消费。明确 standard/deep 的计划仅在原视觉证据核验成功后完成，skim 仍是资料读取；真实新观察沿原深层记忆与计划 Episode 结算，缓存不产生新观察。保留原12秒等待、容量、重试、权限与账号保护；独立局部补看全场景回执仍待收口。
 %% dev.14 公开观察回放：四处真实观察保存收口至 life-video-gallery.settleVerifiedVideoReplay；现有账号/授权/视觉证明与 fresh 状态核验后保存同次采样的回放并发布原活动回执，先于共享 Episode/手账绑定；分享者关系不决定公开画面回放，非主人分享关闭临时原始失败文字保留，主人诊断独立。既有12小时/容量、模型/平台预算及隐私门禁不变；缓存/失败不生成新回放，保存失败不伪造经历。其他非 Episode 的长期时间线归一仍待设计。
 %% dev.14 正式累计交付：原待办与回访持久化实现归入 life-plan-store.mjs，原文件、版本、容量、锁和未决事务保留；无磁盘迁移。技术恢复与自主延期各用原三次边界，未分类历史尝试保守占用两类预算，六小时与七天边界不变。既有 LifeWillingness 同窗回访候选只公开已核验完成数，不混入原请求/私下经历；整窗不行动或选择其他候选不消耗回访预算，不归因某个联系人被拒绝；普通 Planner 与回访全部候选仍未合并为一次模型调用。互动唯一合法 JSON 前置说明兼容，原 ID/权限/回执不变。命令行导出 401 时使用标明年龄的本机聚合采样，保留主人认证与非实时区别。
@@ -336,7 +337,10 @@ flowchart TB
   autoSessionScope24 -.-> socialWrite
   autoSessionScope24 -.-> planner
   autoSessionScope24 -.-> reflection
-  todoFollowup24["待办完成回访：先给原请求与活体经历，再判断意愿；原回执"]
+  todoFollowup24["待办完成回访：共用候选预检，原同对象意愿与回执"]
+  followupReadiness14["只读回访预检/锁内精确候选重验｜尚未并入普通 Life 模型"]
+  followupReadiness14 -.-> todoFollowup24
+%% @code followupReadiness14 | lib/owner-todo-followup.mjs | const scanReady=
   privateExtract24["私信片段提炼：reflection 模型、原代际、短锁认领、本批持久受理"]
   autoSessionScope24 -.-> todoFollowup24
   autoSessionScope24 -.-> privateExtract24
@@ -461,7 +465,7 @@ flowchart TB
   universalEpisode -.->|只提供历史/关联，不授予权限| planner
   menuGuard --> resumeEpisode -.-> lifeEpisode
   menuGuard --> rest
-  ownerBridge["主 Session Bridge｜选中后 followup 到已绑定主 Session"]
+  ownerBridge["主 Session Bridge｜实际在线准入；选中后原 followup"]
   ownerQueue["宿主接收排队或未知｜非实际聊天送达，不计已完成平台回执"]
   menuGuard --> ownerBridge --> ownerQueue
   mainSessionSource285["绑定宿主 Session 事件 → 待整理完成轮次引用及按需文本投影；非记忆结算"]
@@ -918,6 +922,7 @@ mainCompact284 --> nativeCompact284
 ## 二、八类候选细目
 
 ```mermaid
+%% dev.14 跨会话续批：已核验全局/局部观察统一非枚举内部回执，原包装保留同次 ID，指定时刻手账与经历共用 ID；缓存不造新经历、画廊失败独立。原回访 scanReady 供执行与无副作用候选预检；普通 Planner 尚未消费，不代表统一模型、持久时间线或发布验收完成。releaseReady:false。
 %% dev.14 统一观察续批：社交、Life 与明确选择画面的自主计划复用视觉准入及同视频租约；实际视觉阶段结束释放共享槽，仍跟踪整个结算生命周期。统一全局内部操作 ID 与经历写入、主 Session 原观看记录；fresh 同账号精确回放引用由同一投影函数消费。明确 standard/deep 的计划仅在原视觉证据核验成功后完成，skim 仍是资料读取；真实新观察沿原深层记忆与计划 Episode 结算，缓存不产生新观察。保留原12秒等待、容量、重试、权限与账号保护；独立局部补看全场景回执仍待收口。
 %% dev.14 公开观察回放：四处真实观察保存收口至 life-video-gallery.settleVerifiedVideoReplay；现有账号/授权/视觉证明与 fresh 状态核验后保存同次采样的回放并发布原活动回执，先于共享 Episode/手账绑定；分享者关系不决定公开画面回放，非主人分享关闭临时原始失败文字保留，主人诊断独立。既有12小时/容量、模型/平台预算及隐私门禁不变；缓存/失败不生成新回放，保存失败不伪造经历。其他非 Episode 的长期时间线归一仍待设计。
 %% dev.14 正式累计交付：原待办与回访持久化实现归入 life-plan-store.mjs，原文件、版本、容量、锁和未决事务保留；无磁盘迁移。技术恢复与自主延期各用原三次边界，未分类历史尝试保守占用两类预算，六小时与七天边界不变。既有 LifeWillingness 同窗回访候选只公开已核验完成数，不混入原请求/私下经历；整窗不行动或选择其他候选不消耗回访预算，不归因某个联系人被拒绝；普通 Planner 与回访全部候选仍未合并为一次模型调用。互动唯一合法 JSON 前置说明兼容，原 ID/权限/回执不变。命令行导出 401 时使用标明年龄的本机聚合采样，保留主人认证与非实时区别。
@@ -1164,7 +1169,10 @@ flowchart LR
     sourceOwner["主人联系卡片/自定义额度 + 明确绑定且在线的主 Session + 可选沉默续聊"]
   end
   todoFollowupCandidate24["原待办完成回访候选：意愿前同对象证据；混合候选不传私下语境"]
-  sourceTodo -.->|独立回访队列，不是计划员候选| todoFollowupCandidate24
+  sourceTodo -.->|原独立回访队列| todoFollowupCandidate24
+  followupPreview14["同源只读候选预检：摘要 ID；原锁内精确重验；未接 Planner 菜单"]
+  todoFollowupCandidate24 -.-> followupPreview14
+%% @code followupPreview14 | lib/owner-todo-followup.mjs | const listCandidates=
   inviteCandidate24["好友邀请：协作暂停自动审阅；原候选与实际读取冷却保留"]
   sourceSocial -.->|独立审阅，不是发送许可| inviteCandidate24
 %% @code inviteCandidate24 | lib/social-cognition.mjs | return automaticSession.dispatch
@@ -1442,6 +1450,7 @@ mainCompact284 --> nativeCompact284
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% dev.14 跨会话续批：已核验全局/局部观察统一非枚举内部回执，原包装保留同次 ID，指定时刻手账与经历共用 ID；缓存不造新经历、画廊失败独立。原回访 scanReady 供执行与无副作用候选预检；普通 Planner 尚未消费，不代表统一模型、持久时间线或发布验收完成。releaseReady:false。
 %% dev.14 统一观察续批：社交、Life 与明确选择画面的自主计划复用视觉准入及同视频租约；实际视觉阶段结束释放共享槽，仍跟踪整个结算生命周期。统一全局内部操作 ID 与经历写入、主 Session 原观看记录；fresh 同账号精确回放引用由同一投影函数消费。明确 standard/deep 的计划仅在原视觉证据核验成功后完成，skim 仍是资料读取；真实新观察沿原深层记忆与计划 Episode 结算，缓存不产生新观察。保留原12秒等待、容量、重试、权限与账号保护；独立局部补看全场景回执仍待收口。
 %% dev.14 公开观察回放：四处真实观察保存收口至 life-video-gallery.settleVerifiedVideoReplay；现有账号/授权/视觉证明与 fresh 状态核验后保存同次采样的回放并发布原活动回执，先于共享 Episode/手账绑定；分享者关系不决定公开画面回放，非主人分享关闭临时原始失败文字保留，主人诊断独立。既有12小时/容量、模型/平台预算及隐私门禁不变；缓存/失败不生成新回放，保存失败不伪造经历。其他非 Episode 的长期时间线归一仍待设计。
 %% dev.14 正式累计交付：原待办与回访持久化实现归入 life-plan-store.mjs，原文件、版本、容量、锁和未决事务保留；无磁盘迁移。技术恢复与自主延期各用原三次边界，未分类历史尝试保守占用两类预算，六小时与七天边界不变。既有 LifeWillingness 同窗回访候选只公开已核验完成数，不混入原请求/私下经历；整窗不行动或选择其他候选不消耗回访预算，不归因某个联系人被拒绝；普通 Planner 与回访全部候选仍未合并为一次模型调用。互动唯一合法 JSON 前置说明兼容，原 ID/权限/回执不变。命令行导出 401 时使用标明年龄的本机聚合采样，保留主人认证与非实时区别。
@@ -1681,7 +1690,11 @@ flowchart TB
   videoReplay14["同次公开视觉回放结算｜当前授权、真实新观察、精确画廊 ID；展示失败独立"]
   videoReadHandoff -.->|本次独立视觉核验与原临时采样| videoReplay14
   %% @code videoReplay14 | lib/life-video-gallery.mjs | export function settleVerifiedVideoReplay
-  videoReplay14 -.->|同一观察的回放引用；非记忆事实源| episode
+  observationReceipt14["同次内部观察回执：全局/局部采样、账号、画廊、记忆；异步换号不交接"]
+  videoReplay14 -.-> observationReceipt14
+  videoReadHandoff -.-> observationReceipt14
+  observationReceipt14 -.->|同一观察的回放引用；非记忆事实源| episode
+%% @code observationReceipt14 | lib/life-episode-video-visual.mjs | export function attachVideoObservationReceipt
   visualAiBrief -.->|只保存有限笔记并遵守遗忘| episode
   %% @code visualAiBrief | lib/video-memory-synthesis.mjs | export async function synthesizeFocusVisualMemory
   %% dev.19: 已授权真实视频读取可按剩余总预算回退 MP4 Range / 官方 DASH；只读流量账本不构成 Life 授权。
@@ -2069,6 +2082,7 @@ mainCompact284 --> nativeCompact284
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% dev.14 跨会话续批：已核验全局/局部观察统一非枚举内部回执，原包装保留同次 ID，指定时刻手账与经历共用 ID；缓存不造新经历、画廊失败独立。原回访 scanReady 供执行与无副作用候选预检；普通 Planner 尚未消费，不代表统一模型、持久时间线或发布验收完成。releaseReady:false。
 %% dev.14 统一观察续批：社交、Life 与明确选择画面的自主计划复用视觉准入及同视频租约；实际视觉阶段结束释放共享槽，仍跟踪整个结算生命周期。统一全局内部操作 ID 与经历写入、主 Session 原观看记录；fresh 同账号精确回放引用由同一投影函数消费。明确 standard/deep 的计划仅在原视觉证据核验成功后完成，skim 仍是资料读取；真实新观察沿原深层记忆与计划 Episode 结算，缓存不产生新观察。保留原12秒等待、容量、重试、权限与账号保护；独立局部补看全场景回执仍待收口。
 %% dev.14 公开观察回放：四处真实观察保存收口至 life-video-gallery.settleVerifiedVideoReplay；现有账号/授权/视觉证明与 fresh 状态核验后保存同次采样的回放并发布原活动回执，先于共享 Episode/手账绑定；分享者关系不决定公开画面回放，非主人分享关闭临时原始失败文字保留，主人诊断独立。既有12小时/容量、模型/平台预算及隐私门禁不变；缓存/失败不生成新回放，保存失败不伪造经历。其他非 Episode 的长期时间线归一仍待设计。
 %% dev.14 正式累计交付：原待办与回访持久化实现归入 life-plan-store.mjs，原文件、版本、容量、锁和未决事务保留；无磁盘迁移。技术恢复与自主延期各用原三次边界，未分类历史尝试保守占用两类预算，六小时与七天边界不变。既有 LifeWillingness 同窗回访候选只公开已核验完成数，不混入原请求/私下经历；整窗不行动或选择其他候选不消耗回访预算，不归因某个联系人被拒绝；普通 Planner 与回访全部候选仍未合并为一次模型调用。互动唯一合法 JSON 前置说明兼容，原 ID/权限/回执不变。命令行导出 401 时使用标明年龄的本机聚合采样，保留主人认证与非实时区别。
@@ -2327,6 +2341,9 @@ flowchart TB
   socialReceipt --> attribution
   followupMode24["回访代际：未发送延期；已发送回执与未知冻结不改写"]
   followupMode24 -.-> todoReceipt
+  followupPreviewEpisode14["原回访预检只读，不产生 Episode 或外发意愿凭据"]
+  followupPreviewEpisode14 -.-> followupMode24
+%% @code followupPreviewEpisode14 | lib/owner-todo-followup.mjs | const listCandidates=
   dynamicOutcome24["动态发送前本地拒绝保留草稿；已开始事务按原回执"]
   dynamicOutcome24 -.->|已核验才归属| attribution
 %% @code dynamicOutcome24 | lib/daily-dynamic.mjs | const sendDraft=async
@@ -2493,7 +2510,7 @@ contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| menu
 
   foundationMount24["主 Session 协作挂载候选：可信策略代际"]
   foundationPolicy24["宿主统一模式策略：持久确认、退出重启代际"]
-  foundationBridge24["经历桥：收集/同步/主动联系/私信上下文门禁"]
+  foundationBridge24["经历桥：离线保留/重新在线静默补投/主动联系及私信门禁"]
   foundationPolicy24 --> foundationMount24
   foundationAuto24["通知哨兵与社交快唤醒：完整生活代际，已有事务正常结算"]
   foundationPolicy24 --> foundationAuto24

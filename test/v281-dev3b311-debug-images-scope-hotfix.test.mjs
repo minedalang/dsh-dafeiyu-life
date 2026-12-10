@@ -8,7 +8,7 @@ import {buildLifeTimeline} from '../lib/life-timeline.mjs'
 import {runInNewContext} from 'node:vm'
 import {randomUUID} from 'node:crypto'
 import {verifyLifePublicMetadata} from '../lib/life-public-metadata.mjs'
-import {verifyEpisodeVideoVisual} from '../lib/life-episode-video-visual.mjs'
+import {verifyEpisodeVideoVisual,attachVideoObservationReceipt,carryVideoObservationReceipt} from '../lib/life-episode-video-visual.mjs'
 import {settleVideoTodoRead} from '../lib/life-video-episode-evidence.mjs'
 import {explainVideoVisionFailure,videoObservationOutcome,videoReadDiagnostic} from '../lib/video-visual-failure.mjs'
 
@@ -31,7 +31,7 @@ function mockWatch({vision=true,dryRun=true}={}){
     cfg:{masterEnabled:true,visionEnabled:vision,transcribe:false},
     videoVisionState:{epoch:'fixture-epoch'},videoVisionCurrent:epoch=>epoch==='fixture-epoch'&&vision,
     videoDebugJob:currentJob,videoDebugExpiry:1800000,lastLifeVideoDebug:null,stateDir:'/tmp/stub',
-    lastLifeVisionActivity:null,readProductionVisionStatus:()=>null,explainVideoVisionFailure,verifyEpisodeVideoVisual,videoObservationOutcome,videoReadDiagnostic,
+    lastLifeVisionActivity:null,readProductionVisionStatus:()=>null,explainVideoVisionFailure,verifyEpisodeVideoVisual,attachVideoObservationReceipt,carryVideoObservationReceipt,videoObservationOutcome,videoReadDiagnostic,
     videoDebugAccount:()=> 'owner',trustedLifeAccountTag:()=> 'account-tag',refreshCfg:()=>{},
     hasCredential:()=>true,validBv:x=>x===bv,
     call:async(name,args)=>{

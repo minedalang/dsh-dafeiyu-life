@@ -135,3 +135,38 @@ test('已交给宿主的非唤醒注入允许结算，不因模式切换重放',
     policy={mode:'autonomous-life',revision:2};assert.equal((await bridge.deliver({silent:true})).sent,0);assert.equal(calls,1);bridge.stop()
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+
+test('Issue #25: registered unloaded target keeps queue and resumes one silent batch on same-target activation',async t=>{
+  t.mock.timers.enable({apis:['setInterval','setTimeout']})
+  const dir=tmp(),rows={value:[]},calls=[],logs=[];let live=true,at=Date.parse('2026-10-31T11:00:00+08:00')
+  const settings={...cfg(),masterEnabled:true,lifeAgentMode:'active',ownerSpontaneousChatEnabled:true}
+  const agent={id:'abc',inject:async()=>calls.push('inject'),followup:async()=>calls.push('followup')}
+  const bridge=createMainSessionBridge({dataDir:dir,agents:{get:()=>live?agent:null,list:()=>[]},
+    getConfig:()=>settings,getWatched:()=>rows.value,getComments:()=>({rows:[]}),getAccountTag:()=> 'a'.repeat(16),
+    getWorkspaceRegistry:()=>({list:()=>[{id:'w',sessionIds:['abc']}],archivedSessionIds:[]}),
+    logger:{info:m=>logs.push(m)},now:()=>at})
+  const advance=async ms=>{at+=ms;t.mock.timers.tick(ms);await new Promise(resolve=>setImmediate(resolve))}
+  try{
+    assert.equal(bridge.status().targetState,'live');assert.equal(bridge.status().targetLive,true)
+    bridge.collect();rows.value=[watched('BV1234567890')];assert.equal((await bridge.deliver({silent:true})).sent,1)
+    bridge.start();await advance(5000)
+    live=false;rows.value.push(watched('BV0987654321'));await advance(10000)
+    assert.equal(bridge.status().targetState,'not-loaded');assert.equal(bridge.status().ownerChat.readiness.targetState,'not-loaded')
+    assert.equal(bridge.status().pending,1);assert.deepEqual(calls,['inject']);assert.equal(bridge.status().ownerChat.attempts.length,0)
+    await advance(15000);assert.equal(logs.length,1)
+    live=true;await advance(15000);assert.equal(bridge.status().pending,0);assert.deepEqual(calls,['inject','inject'])
+    await advance(15000);assert.equal(calls.length,2)
+  }finally{await bridge.closeAndWait();rmSync(dir,{recursive:true,force:true})}
+})
+
+test('Issue #25: registry absence is unavailable rather than falsely missing; archive overrides direct lookup',()=>{
+  const dir=tmp();let archive=[],registry=null;const agent={id:'abc',followup:async()=>{}}
+  let live=false
+  const bridge=createMainSessionBridge({dataDir:dir,agents:{get:()=>live?agent:null,list:()=>[]},getConfig:cfg,getWatched:()=>[],getComments:()=>({rows:[]}),getWorkspaceRegistry:()=>registry})
+  try{
+    assert.equal(bridge.status().targetState,'unavailable');registry={list:()=>[{id:'w',sessionIds:['abc']}],get archivedSessionIds(){return archive}}
+    assert.equal(bridge.status().targetState,'not-loaded');live=true;assert.equal(bridge.status().targetState,'live')
+    archive=['abc'];assert.equal(bridge.status().targetState,'archived');assert.equal(bridge.status().targetLive,false)
+  }finally{bridge.stop();rmSync(dir,{recursive:true,force:true})}
+})
