@@ -284,3 +284,70 @@ test('closed queued receipts keep partial confirmation without settling unknowns
  recovery.confirmClosedQueued(key,[a]);assert.deepEqual(f.ledger().closedQueued[0].proofs,[b]);assert.equal(f.ledger().uncertain,1);assert.equal(f.ledger().floor,6)
  recovery.confirmClosedQueued(key,[a]);assert.equal(f.ledger().uncertain,1);recovery.confirmClosedQueued(key,[b]);assert.equal(f.ledger().uncertain,0);assert.equal(f.ledger().closedAdmitted,1)
 })
+
+// A native surface replacement may race a pending host projection even while
+// the exact same Session/turn references remain in the observer queue.
+test('stale host projection crossing compaction is not memory evidence or no-memory settlement',async t=>{
+ const f=fixture(t);f.restart();f.turn(1);f.turn(2)
+ const derive=f.session.deriveMessages;let reads=0,models=0,writes=0
+ f.session.deriveMessages=async()=>{
+  reads++
+  const snapshot=structuredClone(await derive())
+  if(reads===1){f.send('fixture-replace',{}, {op:'replace',startSeq:1,endSeq:3});f.rows.splice(0,2)}
+  return snapshot
+ }
+ const model=()=>{models++;return '{"experiences":[]}'}
+ const remember=()=>{writes++;return {ok:true,admitted:true}}
+ assert.equal((await f.tick(model,remember)).reason,'source-changed')
+ assert.equal(models,0);assert.equal(writes,0);assert.equal(f.ledger().floor,0)
+ assert.equal((await f.tick(model,remember)).reason,'source-unavailable')
+ assert.equal(f.ledger().uncertain,1);assert.equal(f.ledger().floor,6)
+ assert.equal((await f.tick(model,remember)).empty,true)
+ assert.equal(models,1);assert.equal(writes,0);assert.equal(f.ledger().closedNoMemory,1)
+ f.restart();assert.equal((await f.tick(()=>assert.fail('must not replay'))).skipped,'no-new-turn')
+ assert.equal(f.ledger().uncertain,1)
+})
+
+ test('replacement during post-model source verification keeps the attempted range unknown without writing stale memory',async t=>{
+ const f=fixture(t);f.restart();f.turn(1);f.turn(2)
+ const derive=f.session.deriveMessages;let reads=0,writes=0
+ f.session.deriveMessages=async()=>{
+  const snapshot=structuredClone(await derive())
+  if(++reads===2){f.send('fixture-replace',{}, {op:'replace',startSeq:1,endSeq:3});f.rows.splice(0,2)}
+  return snapshot
+ }
+ const result=await f.tick(()=>JSON.stringify({experiences:[{kind:'mutual',text:summary,memory_kind:'learning',evidence:['1','3']}]}),()=>{writes++;return {ok:true,admitted:true}})
+ assert.equal(result.reason,'source-changed');assert.equal(writes,0);assert.equal(f.ledger().uncertain,1);assert.equal(f.ledger().floor,6)
+ f.restart();assert.equal((await f.tick()).empty,true);assert.equal(f.ledger().uncertain,1);assert.equal(f.ledger().closedNoMemory,1)
+ })
+
+test('live delegated user input stays unknown like recovered history; genuine next turn still settles',async t=>{
+ const f=fixture(t);f.restart();f.turn(1,'plugin');f.turn(2)
+ let reads=0,models=0;const derive=f.session.deriveMessages;f.session.deriveMessages=async()=>{reads++;return derive()}
+ assert.equal(f.source.nextPendingTurn().sources.length,0)
+ await f.tick(()=>assert.fail('delegated source must not reach model'))
+ assert.equal(reads,0);assert.equal(f.ledger().uncertain,1);assert.equal(f.ledger().floor,6)
+ assert.equal((await f.tick(prompt=>{models++;assert.doesNotMatch(prompt,/星星 1/);assert.match(prompt,/星星 2/);return '{"experiences":[]}' })).empty,true)
+ assert.equal(models,1);assert.equal(f.ledger().closedNoMemory,1);f.restart()
+ assert.equal((await f.tick(()=>assert.fail('no replay'))).skipped,'no-new-turn');assert.equal(f.ledger().uncertain,1)
+})
+test('live projection cannot accept a user identity changed to a delegated principal after observation',async t=>{
+ const f=fixture(t);f.restart();f.turn(1);f.rows[0].source.principal='plugin'
+ const r=await f.tick(()=>assert.fail('changed user principal must not reach model'))
+ assert.equal(r.reason,'source-unavailable');assert.equal(f.ledger().uncertain,1)
+})
+
+
+test('live mixed owner and plugin user source remains unknown like historical recovery',async t=>{
+ const f=fixture(t);f.restart();f.begin(1);f.user(1);const injected={id:'plugin-message',role:'user',source:{kind:'plugin:fixture'},content:[{type:'text',text:'not the owner'}]};f.rows.push(injected);f.send('user/message',injected,'append');f.end(1);f.turn(2)
+ assert.equal(f.source.nextPendingTurn().sources.length,0);await f.tick(()=>assert.fail('mixed source must not reach model'));assert.equal(f.ledger().uncertain,1)
+ assert.equal((await f.tick(prompt=>{assert.match(prompt,/星星 2/);assert.doesNotMatch(prompt,/星星 1|not the owner/);return '{"experiences":[]}' })).empty,true);f.restart();assert.equal((await f.tick()).skipped,'no-new-turn');assert.equal(f.ledger().uncertain,1)
+})
+
+
+test('overlapping excluded history retains the uncovered ranges as unknown without replacing prior settlement',t=>{
+ const root=mkdtempSync(join(tmpdir(),'dsh-overlapping-excluded-'));t.after(()=>rmSync(root,{recursive:true,force:true}));const recovery=createMainSessionRecovery({dataDir:root}),key={policy:'a'.repeat(64),scope:'b'.repeat(64)};
+ recovery.bind(key,5);recovery.exclude(key,[{fromSeq:7,throughSeq:9}]);recovery.exclude(key,[{fromSeq:4,throughSeq:12},{fromSeq:11,throughSeq:14}]);
+ const spans=()=>recovery.inspect(key).turns.map(({from,through,state})=>[from,through,state]).sort((a,b)=>a[0]-b[0]);assert.deepEqual(spans(),[[5,6,'unknown'],[7,9,'unknown'],[10,12,'unknown'],[13,14,'unknown']]);
+ recovery.exclude(key,[{fromSeq:5,throughSeq:14}]);assert.equal(spans().length,4);recovery.advance(key,15);assert.equal(recovery.inspect(key).uncertain,4);assert.equal(recovery.inspect(key).closedAdmitted,0)
+})

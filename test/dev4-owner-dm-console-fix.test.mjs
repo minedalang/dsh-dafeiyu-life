@@ -26,3 +26,10 @@ test('内部双重权限闸门继续存在，不能通过 UI 简化绕开写权�
  assert.match(host,/cfg\[flag\]!==true/)
  assert.match(source('lib/owner-dm-agent.mjs'),/config\.ownerDmActionsEnabled!==true\|\|config\[flag\]!==true/)
 })
+
+
+test('retired Agent-only context controls are no longer shown or submitted; live permissions remain',()=>{
+ const section=html.slice(html.indexOf('id="owner-dm-control-section"'),html.indexOf('</details>',html.indexOf('id="owner-dm-control-section"')));
+ assert.doesNotMatch(section,/主人专用 Agent · 历史兼容设置|dev\.3b\.32|owner-dm-agent-read-main|owner-dm-agent-sync-main|owner-dm-agent-turns|owner-dm-agent-chars/);
+ const owner=js.slice(js.indexOf("$('owner-dm-agent-save').addEventListener"),js.indexOf('  const dmPlans='));assert.doesNotMatch(owner,/ownerDmAgentReadMainContext|ownerDmAgentSyncMain|ownerDmAgentContextTurns|ownerDmAgentContextChars/);assert.match(owner,/ownerDmAgentEnabled/);assert.match(owner,/ownerDmReadCommandsEnabled/);assert.match(owner,/ownerDmActionsEnabled=ownerDmPermissionInputs.some/)
+})

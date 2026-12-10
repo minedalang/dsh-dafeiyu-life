@@ -29,7 +29,7 @@ test('自动同步使用非唤醒 inject；不产生 followup 模型回合，没
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
-test('宿主缺少 inject 时不能回退唤醒模型；留下队列供主人手动汇报',async()=>{
+test('宿主缺少 inject 时不能回退唤醒模型；保留队列且拒绝手动唤醒汇报',async()=>{
   const dir=tmp(),rows={value:[]},calls=[]
   const agent={id:'abc',followup:async x=>calls.push(x)}
   try {
@@ -39,8 +39,8 @@ test('宿主缺少 inject 时不能回退唤醒模型；留下队列供主人手
     assert.equal(bridge.status().pending,1)
     assert.match(bridge.status().lastError,/非唤醒注入/)
     const manually=await bridge.deliver({force:true})
-    assert.equal(manually.ok,true);assert.equal(manually.mode,'followup');assert.equal(calls.length,1)
-    assert.equal(bridge.status().pending,0)
+    assert.equal(manually.ok,false);assert.equal(manually.skipped,'manual-report-retired');assert.equal(calls.length,0)
+    assert.equal(bridge.status().pending,1)
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
@@ -184,7 +184,7 @@ test('Issue #25: sync bridge off still observes target transitions without write
   try{
     bridge.start();await advance(5000);assert.equal(bridge.sessionDirectory().targetState,'not-loaded')
     assert.equal(bridge.sessionDirectory().experienceAutoSyncEnabled,false);assert.equal(bridge.sessionDirectory().mainOwnerContactBridgeBlocked,false);assert.equal(bridge.sessionDirectory().mainOwnerContactEnabled,true)
-    assert.match(logs[0],/目标未就绪：not-loaded.*经历同步桥已关闭.*技术状态不是 Life 意愿/)
+    assert.match(logs[0],/目标未就绪：not-loaded.*自动汇报已关闭.*技术状态不是 Life 意愿/)
     live=true;await advance(10000);assert.match(logs[1],/已恢复在线：live/);assert.equal(bridge.sessionDirectory().targetLive,true)
     await advance(15000);assert.equal(logs.length,2);assert.equal(reads,0);assert.deepEqual(calls,[])
     assert.equal(bridge.ownerChatReadiness().eligible,true);assert.equal(bridge.status().pending,0)
@@ -227,4 +227,17 @@ test('default successful automatic batches remain bounded and compaction never r
     bridge.collect();assert.equal(bridge.status().pending,8);await compactor.check();assert.equal(native,1);assert.equal(calls.length,4)
     const reopened=createMainSessionBridge({dataDir:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:cfg,getWatched:()=>rows,getComments:()=>({rows:[]}),now:()=>at});reopened.collect();assert.equal(reopened.status().pending,8);reopened.stop()
   }finally{compactor.stop();await bridge.closeAndWait();rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('legacy collect-only preference stays off; reporting on/off does not erase memory or wake host',async()=>{
+ const dir=tmp(),rows={value:[]},settings={...cfg(),mainSessionAutoSync:false},calls=[],observed=[]
+ const agent={id:'abc',inject:async m=>calls.push(m),followup:async()=>assert.fail('manual report wakes model')}
+ try{
+  const bridge=createMainSessionBridge({dataDir:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:()=>settings,getWatched:()=>rows.value,getComments:()=>({rows:[]}),onNewEvents:(_id,events)=>observed.push(...events)})
+  bridge.collect();rows.value=[watched('BV1234567890')];bridge.collect();assert.equal(bridge.status().config.enabled,false);assert.equal(bridge.status().pending,0);assert.equal(observed.length,1);assert.equal((await bridge.deliver({force:true})).skipped,'manual-report-retired');assert.equal((await bridge.deliver({silent:true})).skipped,'disabled')
+  settings.mainSessionAutoSync=true;rows.value.push(watched('BV2234567890'));bridge.collect();assert.equal(bridge.status().pending,1)
+  settings.mainSessionBridgeEnabled=false;assert.equal((await bridge.deliver({silent:true})).skipped,'disabled');assert.equal(bridge.status().pending,1);assert.equal(calls.length,0)
+  settings.mainSessionBridgeEnabled=true;assert.equal((await bridge.deliver({silent:true})).sent,1);assert.equal(calls.length,1);assert.equal(observed.length,2);assert.equal(bridge.status().history,2);assert.equal((await bridge.deliver({silent:true})).sent,0)
+ }finally{rmSync(dir,{recursive:true,force:true})}
 })
