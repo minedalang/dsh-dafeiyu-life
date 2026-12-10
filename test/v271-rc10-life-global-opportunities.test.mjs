@@ -5,13 +5,13 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createLifeWillingness} from '../lib/life-willingness.mjs'
 const S='a'.repeat(16)
-function setup(t,{choose='q1_reply_comment',clock=1_800_000_000_000,cooldown=0}={}){
+function setup(t,{choose='q1_reply_comment',action='act',clock=1_800_000_000_000,cooldown=0}={}){
   const dir=mkdtempSync(join(tmpdir(),'life-rc10-opportunities-'))
   t.after(()=>rmSync(dir,{force:true,recursive:true}))
   let tag=S,now=clock,calls=0,prompts=[]
   const will=createLifeWillingness({dataDir:dir,getAccountTag:()=>tag,now:()=>now,enabled:()=>true,
     beginTrace:()=>({step(){},finish(){}}),getContext:()=>({voice:'同一条鱼的生活',world:{mood:'平和'}}),
-    invokeModel:async prompt=>{prompts.push(prompt);calls++;return JSON.stringify({action:'act',candidateId:choose,reason:'这轮更想回答评论'})},
+    invokeModel:async prompt=>{prompts.push(prompt);calls++;return JSON.stringify({action,candidateId:choose,reason:'这轮自主考虑'})},
     opportunityWindowMs:15,crossChannelCooldownMs:cooldown})
   return {will,advance:n=>now+=n,tag:x=>tag=x,calls:()=>calls,prompts}
 }
@@ -119,6 +119,10 @@ test('待办回访的同对象经历只供本轮独立考虑，不进入混合�
  const b={...offer('focus','explore_video','verified-video:focus'),scene:'main',evidence:{candidateEvidence:{bvid:'BV1234567890'}}}
  const [todo,video]=await Promise.all([x.will.decide(a),x.will.decide(b)])
  assert.equal(video.ok,true);assert.equal(todo.ok,false);assert.equal(x.calls(),1)
- assert.doesNotMatch(x.prompts[0],/PRIVATE_TODO/);assert.match(x.prompts[0],/BV1234567890/)
+ assert.doesNotMatch(x.prompts[0],/PRIVATE_TODO/);assert.match(x.prompts[0],/BV1234567890/);assert.match(x.prompts[0],/已核验完成数：1/)
  assert.equal(x.will.receipt(video.proof,{status:'not-sent'}).ok,true)
+})
+
+for(const action of ['skip','defer'])test('跨场景统一决定不行动不等于逐个拒绝回访：'+action,async t=>{
+ const x=setup(t,{action});const a={...offer('followup','followup','verified-todo:private'),scene:'todo-followup',uid:'42',evidence:{todoFollowup:{subject:'PRIVATE_TODO',verifiedCompletionCount:1}}};const b=offer('focus','explore_video','verified-video:focus');const [todo,other]=await Promise.all([x.will.decide(a),x.will.decide(b)]);assert.equal(x.calls(),1);assert.equal(todo.action,'defer');assert.equal(todo.reason,'life-group-no-action');assert.notEqual(todo.voluntary,true);assert.equal(todo.proof,null);assert.equal(other.action,action);assert.doesNotMatch(x.prompts[0],/PRIVATE_TODO/)
 })

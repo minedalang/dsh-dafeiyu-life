@@ -204,7 +204,7 @@ test('只推荐艺人时复用原来的社交回复 AI 调用，无须追加歌�
   let calls=0,proposals=0
   const batcher=createInteractionBatcher({delayMs:1,getPersona:()=>'',invoke:async prompt=>{
    calls++
-   assert.match(prompt,/普通私信可自然接受明确歌手|不需要同时给出歌手和歌名/)
+   assert.match(prompt,/普通私信可自然接纳明确歌手|不需要同时给出歌手和歌名/)
    assert.match(prompt,/不要求一定提供 BV|不要求用户再给出歌名|已经给出歌手名.*不要再索要歌名/)
    return JSON.stringify({items:[{id:'0',action:'reply',reply:'听过名字，我倒有点想找她的作品了解一下～',
     todoDisposition:'accept',suggestedTodo:{type:'search_videos',topic:'王菲',evidence:'推荐你听王菲'},mood:'curious',intensity:1}]})

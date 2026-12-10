@@ -35,7 +35,7 @@ test('settings no longer tell users that DM follow is friends-only',()=>{
  const html=file('lib/management-console.html')
  assert.doesNotMatch(html,/实际关注范围默认只覆盖好友/)
  assert.match(html,/关注对象不再按好友／陌生人划授权范围/)
- assert.match(html,/默认均为 5 分钟/);assert.match(html,/id="dm-sentinel-minutes"[^>]*min="5"[^>]*max="120"/);assert.match(html,/id="social-sentinel-minutes"[^>]*min="5"[^>]*max="120"/)
+ assert.match(html,/默认均为 10 分钟/);assert.match(html,/id="dm-sentinel-minutes"[^>]*value="10"/);assert.match(html,/id="social-sentinel-minutes"[^>]*value="10"/);assert.match(html,/id="dm-sentinel-minutes"[^>]*min="5"[^>]*max="120"/);assert.match(html,/id="social-sentinel-minutes"[^>]*min="5"[^>]*max="120"/)
 })
 
 

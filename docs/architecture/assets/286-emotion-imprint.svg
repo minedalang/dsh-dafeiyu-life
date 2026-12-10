@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="440" viewBox="0 0 840 440" role="img" aria-labelledby="title desc">
+<title id="title">情绪印记与记忆保留</title><desc id="desc">普通经历和具有情绪印记的经历随时间衰减的概念曲线。部分符合条件的经历半衰期可延长，最多60%，不是实测数据，不取消遗忘。</desc>
+<rect x="1" y="1" width="838" height="438" rx="20" fill="#f7fafc" stroke="#d4e0e9"/>
+<g font-family="system-ui,Noto Sans CJK SC,Microsoft YaHei,sans-serif" fill="#18344b">
+<text x="32" y="43" font-size="26" font-weight="700">被触动的经历，可以留下更久</text>
+<text x="32" y="72" font-size="15" fill="#536779">情绪印记 · 记忆保留机制示意（非实测曲线）</text>
+<g stroke="#d4e0e9" stroke-width="1"><path d="M92 112H788 M92 174H788 M92 236H788 M92 298H788"/></g>
+<path d="M92 102V314H788" stroke="#7890a3" stroke-width="1.5" fill="none"/>
+<text x="92" y="96" font-size="15" fill="#536779">记忆保留程度</text><text x="788" y="336" text-anchor="end" font-size="15" fill="#536779">时间</text>
+<path d="M92 112 C238 198 410 257 788 305" stroke="#8996a6" stroke-width="4" fill="none" stroke-linecap="round"/>
+<path d="M92 112 C276 161 458 225 788 272" stroke="#429e8b" stroke-width="4" fill="none" stroke-linecap="round"/>
+<path d="M104 362H140" stroke="#8996a6" stroke-width="4" stroke-linecap="round"/><text x="152" y="368" font-size="17">普通经历</text>
+<path d="M380 362H416" stroke="#429e8b" stroke-width="4" stroke-linecap="round"/><text x="428" y="368" font-size="17">具有情绪印记的经历</text>
+<text x="420" y="410" text-anchor="middle" font-size="15" fill="#536779">部分经历半衰期最多延长 60% · 仍会遗忘 · 不代表全部记忆</text>
+</g></svg>

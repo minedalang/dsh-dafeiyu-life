@@ -127,7 +127,7 @@ test('待办完成回访先看到真实经历，再决定联系；缺证据不�
   invokeModel:async prompt=>{prompts.push(prompt);if(mode==='stale')scopeCurrent=false;if(mode==='evidence-stale')tasks=[];if(mode==='offline')throw Error('fixture-private-error');return mode==='invalid'?'not JSON':JSON.stringify(mode==='skip'||mode==='defer'?{action:mode,reason:'not now'}:{action:'act',candidateId:'followup',reason:'want to chat'})}})
  const callback=runInNewContext('({'+host.slice(start,end)+'}).chooseReply',{
   createHash,lifeWillingness:will,automaticSession:{current:()=>scopeCurrent},sessionIntegrationPaused:()=>Error('paused'),
-  socialPolicyGate:{actor:()=>({role:'owner'})},liveExperienceEvidence,lifeMemory:memory,ownerTodos:{list:()=>tasks},todoParentId,
+  socialPolicyGate:{actor:()=>({role:'owner'})},liveExperienceEvidence,lifeMemory:memory,currentLifePlans:()=>tasks,todoParentId,
   lifeSubagentHandoff:()=>null,universalLifeEpisodes:[],log:()=>{},cfg:{friendDirectory:'[]'},
   normalizeFriendDirectory:v=>v,existingRelationshipIndex:()=>null,relationshipOptions:()=>({}),
   lifeVoiceContext:()=> '同一条鱼的生活',EXTERNAL_PRIVACY_POLICY,boundedJson,executeLifeDecision,naturalFollowupText,privacyTechnicalReport,

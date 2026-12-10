@@ -150,6 +150,7 @@ test('runtime scheduler endpoint reports the actual timer without ensureStarted 
   await handler(req,{writeHead(c,h={}){code=c;headers=h},end(s){output=Buffer.isBuffer(s)?s:Buffer.from(s||'')}},peer)
   return {code,headers,output}
  }
+ const sampled=JSON.parse(readFileSync(join(home,'bili-duty','runtime-scheduler-snapshot.json'),'utf8'));assert.equal(sampled.schemaVersion,1);assert.equal(typeof sampled.planner.running,'boolean');assert.equal(typeof sampled.interaction.notificationReceive.nativeReceive.heartbeatConfirmed,'boolean')
  const first=await request('life-agent/scheduler-snapshot')
  assert.equal(first.code,200)
  assert.equal(first.output.schemaVersion,1)
@@ -559,4 +560,21 @@ test('Go primary export buttons request verified local saves instead of browser 
  confirm=false;await $('report-export').click();assert.equal(requests.length,2)
  confirm=true;ok=false;await assert.rejects(()=>$('report-export').click(),/访问手机文件/)
  assert.doesNotMatch($('report-phone-feedback').textContent,/已写入并核验/);assert.equal(messages.length,2)
+})
+
+
+test('CLI 401 retains owner auth and exports only a labelled local aggregate sample',async t=>{
+ const {publishSchedulerSample}=await import('../lib/runtime-scheduler-snapshot.mjs')
+ const server=createServer((req,res)=>{res.writeHead(401);res.end('private-auth-response')});server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>server.close())
+ const url='http://127.0.0.1:'+server.address().port
+ const {read}=await helper(t,url,{prepare:({duty})=>publishSchedulerSample(duty,{observedAt:Date.now()-5000,pluginVersion:'2.8.6-dev.14',planner:{running:true,expected:true,privateText:'private-model-body'},interaction:{notificationReceive:{nativeReceive:{phase:'push',heartbeatConfirmed:true,socialNativeReady:true,accountTag:'private-account'}}}})})
+ const a=read('live-status-availability.json'),v=read('live-status-snapshot.json');assert.equal(a.httpStatus,401);assert.equal(a.captured,true);assert.equal(a.isLive,false);assert.equal(v.captureSource,'local-sampled');assert.equal(v.isLive,false);assert.ok(v.sampleAgeSeconds>=5);assert.equal(v.notificationReceive.nativeReceive.socialNativeReady,true);assert.doesNotMatch(JSON.stringify(v),/private-/)
+})
+
+
+test('CLI without URL preserves old sample age and rejects symlink samples',async t=>{
+ const {publishSchedulerSample,SCHEDULER_SAMPLE_FILE}=await import('../lib/runtime-scheduler-snapshot.mjs')
+ const {read}=await helper(t,'',{prepare:({duty})=>publishSchedulerSample(duty,{observedAt:Date.now()-3600000,pluginVersion:'2.8.6-dev.14',planner:{running:true},interaction:{}})})
+ assert.equal(read('live-status-availability.json').captured,true);assert.equal(read('live-status-snapshot.json').isLive,false);assert.ok(read('live-status-snapshot.json').sampleAgeSeconds>=3600)
+ const unsafe=await helper(t,'',{prepare:({dir,duty})=>{const target=join(dir,'outside.json');writeFileSync(target,'{}');symlinkSync(target,join(duty,SCHEDULER_SAMPLE_FILE));assert.throws(()=>publishSchedulerSample(duty,{observedAt:Date.now()}),/unsafe-scheduler-sample/)}});assert.equal(unsafe.read('live-status-availability.json').captured,false)
 })

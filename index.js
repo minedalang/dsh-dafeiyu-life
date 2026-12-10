@@ -11,6 +11,7 @@ import {projectLifeSettings} from './lib/life-settings-projection.mjs'
 import {sharedVideoTargetAllowed,projectSharedVideoObservation,sharedVideoReadFailure,sharedLinkTurnRows} from './lib/shared-video-observation.mjs'
 import {runtimeControls,projectMasterPause,planRuntimeControl,interactionRepliesAllowed,isReplyDispatch} from './lib/runtime-controls.mjs'
 import {readRuntimeLogs} from './lib/runtime-log-view.mjs'
+import {publishSchedulerSample} from './lib/runtime-scheduler-snapshot.mjs'
 import {createRuntimeLogArchive,saveGoRuntimeReport} from './lib/runtime-log-archive.mjs'
 import {appendRuntimeLog,pruneRuntimeLogs,RUNTIME_LOG_RETENTION} from './lib/runtime-log-retention.mjs'
 import {collectManagementDiagnostics} from './lib/management-diagnostics.mjs'
@@ -1495,10 +1496,11 @@ function reportMeta() {
   }
 
   const ownerTodos = createOwnerTodoEngine({dataDir:stateDir,getAccountUid:()=>accountBinding.accountUid(),onChange:()=>lifeManagementEvents.publish('plans')})
+  const currentLifePlans=options=>ownerTodos.lifePlans({...options,allow:accountBinding.taskAllowed})
   // One read-only, recipient-scoped fact view for all generated outbound chat.
   // This is NOT a separate immortal memory store or a grant to contact anyone.
   const verifiedFactsFor=({uid,channel='dm'}={})=>{
-    const facts=lifeFactsFromCompletedTodos(ownerTodos.list({includeClosed:true,limit:500}),{uid,at:Date.now()})
+    const facts=lifeFactsFromCompletedTodos(currentLifePlans({includeClosed:true}),{uid,at:Date.now()})
       .filter(e=>e.channel===channel)
     if(channel==='dm'){
       const shared=socialIntentEngine?.recentSharedVideo({uid,text:'把刚才推荐视频的链接给我'})
@@ -1555,7 +1557,7 @@ function reportMeta() {
   }
   const ownerTodoFollowup=createOwnerTodoFollowup({getSessionIntegration,runAutomatic:automaticSession.run,
     releaseDecision:proof=>lifeWillingness?.receipt(proof,{status:'not-sent'}),dataDir:accountRuntimeDir,getConfig:()=>{refreshCfg();return {...cfg,accountTag:trustedLifeAccountTag(),accountEpoch:accountBinding.generation(),masterEnabled:cfg.masterEnabled===true&&platformReady()&&!accountBinding.status().blocked}},
-    getTodos:()=>ownerTodos.list({includeClosed:true,limit:500}),
+    getTodos:()=>currentLifePlans({includeClosed:true}),
     getVerifiedFacts:verifiedFactsFor,
     canContact:todoFollowupContact,verifyComment:verifyTodoComment,
     chooseReply:async({uid,channel,social,title,topic,type,taskId,groupRoot,originalMessageId,groupTotal,groupDone,groupDismissed,requestContext,isCurrent})=>{
@@ -1569,7 +1571,7 @@ function reportMeta() {
       // An incomplete life-memory index must not permanently veto the fish's
       // *decision* to mention a verified completed read. Task metadata supplies
       // completion only; it does NOT restore forgotten video details or audio.
-      const verifiedTasks=()=>ownerTodos.list({includeClosed:true,limit:500}).filter(t=>
+      const verifiedTasks=()=>currentLifePlans({includeClosed:true}).filter(t=>
         t.status==='done'&&t.completedAt&&Array.isArray(t.history)&&
         t.history.some(h=>h.to==='done'&&h.reason==='收到成功回执')&&
         String(t.origin?.uid||'')===String(uid)&&
@@ -1598,7 +1600,7 @@ function reportMeta() {
       if(lifeChoice?.ok!==true){
         const voluntary=lifeChoice?.voluntary===true
         return {decision:lifeChoice?.action==='skip'?'skip':'defer',voluntary,
-          channel,modelInvoked:lifeChoice?.modelInvoked===true||voluntary,diagnosticReason:voluntary?'Life 本轮自主选择不行动或稍后再考虑':'Life 本轮未形成回访意愿（调度、模型或证据暂不可用）',validateEvidence}
+          channel,competitionDeferred:['another-life-opportunity-chosen','life-group-no-action'].includes(lifeChoice?.reason),modelInvoked:lifeChoice?.modelInvoked===true||voluntary,diagnosticReason:voluntary?'Life 本轮自主选择不行动或稍后再考虑':'Life 本轮未形成回访意愿（调度、模型或证据暂不可用）',validateEvidence}
       }
       try{
       let roster=[];try{roster=JSON.parse(normalizeFriendDirectory(cfg.friendDirectory))}catch{}
@@ -1647,7 +1649,7 @@ function reportMeta() {
       // independent 'followup' Episode or a model-generated promise.
       const scope=trustedLifeAccountTag()
       if(!scope||accountTag!==scope||accountEpoch!==accountBinding.generation()||accountBinding.status().blocked)return
-      const original=ownerTodos.list({includeClosed:true,limit:500}).find(x=>x.id===taskId)
+      const original=currentLifePlans({includeClosed:true}).find(x=>x.id===taskId)
       const receipt=channel==='comment'&&/^[1-9]\d{0,19}$/.test(String(sentRpid||''))
         ?'bili-followup-comment:'+sentRpid:channel==='dm'&&String(sentReceiptId||'').length>2
         ?'bili-followup-dm:'+sentReceiptId:''
@@ -1730,7 +1732,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   const runOwnerTodoWithFollowup=async(id,{initiator='owner',viewDepth,guard}={})=>{
     accountBinding.assertReady()
     const originalEpisodeAccount=trustedLifeAccountTag()
-    const task=ownerTodos.list({includeClosed:true,limit:500}).find(x=>x.id===id)
+    const task=currentLifePlans({includeClosed:true}).find(x=>x.id===id)
     if(!accountBinding.taskAllowed(task))return {ok:false,blocked:true,error:'旧 B站账号的待办被冻结，不能用新账号执行'}
     // Reserve exact same-theme reads BEFORE entering ownerTodos.run(). Otherwise
     // two Node processes could both begin the same TODO before the shared MCP
@@ -7100,7 +7102,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     onUnknown:scope=>interactionScheduler.recordVerifiedDmHint(scope),
     onRestriction:(scope,reason,code)=>receiveProtection.record(scope,reason,code),onDiagnostic:log})
   instanceShutdown.register('native-notification-receive',()=>nativeNotificationReceive.shutdown())
-  const semanticAssetTimer=setInterval(()=>{try{refreshCfg();nativeNotificationReceive.maintain()}catch{}},4000)
+  let sampleScheduler=()=>{}
+  const semanticAssetTimer=setInterval(()=>{try{refreshCfg();nativeNotificationReceive.maintain()}catch{};sampleScheduler()},4000)
   semanticAssetTimer.unref?.()
   ctx.effect(()=>()=>clearInterval(semanticAssetTimer),'bili-duty: 必需语义模型健康检查关闭')
   let embeddingShutdownJob
@@ -8068,14 +8071,21 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   }
   const autonomousPlanner=createAutonomousPlanner({
     automaticSession,
+    scheduledFollowup:async()=>{
+      const leave=instanceWork.enter('主人待办检查')
+      if(!leave)return
+      try{if(platformReady()&&!accountBinding.status().blocked)await ownerTodoFollowup.tick()}
+      finally{try{if(!instanceWork.isClosed())refreshCfg()}finally{leave()}}
+    },
+    followupPollMs:()=>Math.min(60,Math.max(1,Number(cfg.ownerTodoFollowupPollMinutes)||2))*60_000,
     shouldYieldContinuation:()=>lifeResourceScheduler.shouldYieldContinuation(),
     hasNativeVideoExploration:()=>Boolean(hostModel()),
     beginDecisionTrace:({trigger,mode})=>lifeDecisionTrace.begin({trigger,mode}),
     dataDir:stateDir,getConfig:()=>{refreshCfg();return {...cfg,masterEnabled:cfg.masterEnabled===true&&platformReady()&&!accountBinding.status().blocked}},
-    getTodos:(limit)=>ownerTodos.list({limit:500,includeClosed:false}).filter(x=>accountBinding.taskAllowed(x)&&READ_TODO_TYPES.has(x.type)&&(!x.dueAt||x.dueAt<=Date.now())).slice(0,limit),
+    getTodos:(limit)=>currentLifePlans({readOnly:true,readyOnly:true,limit}),
     // All accepted obligations reserve their read action, including future-due
     // ones and those outside the bounded model candidate window.
-    getAcceptedActionReservations:()=>ownerTodos.list({limit:500,includeClosed:false}).filter(x=>accountBinding.taskAllowed(x)&&READ_TODO_TYPES.has(x.type)),
+    getAcceptedActionReservations:()=>currentLifePlans({readOnly:true}),
     getRelationshipHint:uid=>{try{return existingRelationshipIndex()?.preferenceHint(uid,relationshipOptions())||null}catch{return null}},
     getLifeState:()=>emotionalState.snapshot({includeHistory:false}),
     getSubagentEpisodeContext:(agent,sourceRef='')=>lifeSubagentHandoff({agent,episodes:universalLifeEpisodes,sourceRef}),
@@ -8370,7 +8380,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     recheckWillingness:task=>dualContextAgency.assessReadExecution({task}),
     invokeModel:(prompt,maxChars)=>invokeInteractionPrompt(prompt,maxChars,{modelRoute:'behaviorDecision'}),
     executeRead:(id,{viewDepth,guard}={})=>{
-      const current=ownerTodos.list({includeClosed:true,limit:500}).find(x=>x.id===id)
+      const current=currentLifePlans({includeClosed:true}).find(x=>x.id===id)
       if(!current||WRITE_TODO_TYPES.has(current.type))return {ok:false,error:'自主调度不允许写入型待办'}
       return runOwnerTodoWithFollowup(id,{initiator:'life',viewDepth,guard})
     },
@@ -8382,29 +8392,6 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   wakeAcceptedSocialTodo=id=>{autonomousPlanner.ensureStarted();return autonomousPlanner.tick({acceptedTodoWakeId:id})}
   autonomousPlanner.start()
   ctx.effect(()=>()=>{wakeSocialLife=null;wakeAcceptedSocialTodo=null;queueAcceptedSocialTodoWake=()=>{};autonomousPlanner.stop()},'bili-duty: 独立自主调度')
-  // Independent, adjustable completion-review cadence. The initial inspection runs
-  // after startup rather than silently waiting an entire interval. Re-schedule
-  // after each run and after changing the setting; never overlap send attempts.
-  let ownerFollowupTimer=null,ownerFollowupNextAt=0,ownerFollowupRunning=false
-  const followupPollMs=()=>Math.min(60,Math.max(1,Number(cfg.ownerTodoFollowupPollMinutes)||2))*60_000
-  const scheduleOwnerFollowup=(delay=followupPollMs())=>{
-    if(ownerFollowupTimer)clearTimeout(ownerFollowupTimer)
-    if(instanceWork.isClosed())return
-    const ms=Math.max(1000,delay)
-    ownerFollowupNextAt=Date.now()+ms
-    ownerFollowupTimer=setTimeout(async()=>{
-      if(ownerFollowupRunning){scheduleOwnerFollowup(followupPollMs());return}
-      const leave=instanceWork.enter('主人待办检查')
-      if(!leave)return
-      ownerFollowupRunning=true
-      try{if(platformReady()&&!accountBinding.status().blocked)await ownerTodoFollowup.tick()}
-      catch(e){log('统一待办回访检查失败：'+String(e?.message||e).slice(0,100))}
-      finally{try{ownerFollowupRunning=false;if(!instanceWork.isClosed()){refreshCfg();scheduleOwnerFollowup(followupPollMs())}}finally{leave()}}
-    },ms)
-    ownerFollowupTimer.unref?.()
-  }
-  scheduleOwnerFollowup(5000)
-  ctx.effect(()=>()=>clearTimeout(ownerFollowupTimer),'bili-duty: 待办完成回访')
   // Separate identity learning from Main Session delivery: having no selected home must
   // never suppress real experiences from the long-term reflection candidate pool.
   const collectRealLife=()=>{
@@ -9440,6 +9427,11 @@ logger:{warn:m=>log('社交意图：'+m)}
               lastStoppedAt:asMs(pulse.lastStoppedAt),stale:pulse.stale===true}},
           interaction:{checks,repliesEnabled:interactionRepliesAllowed(cfg),notificationReceive:{...notificationReceiveStatus().diagnostics,nativeReceive:nativeNotificationReceive.status(),receiveSource:'native'},notificationTransport:scheduler.notificationTransport?{dm:safeCode(scheduler.notificationTransport.dm),social:safeCode(scheduler.notificationTransport.social),observedAt:asMs(scheduler.notificationTransport.observedAt),adapterConfigured:scheduler.notificationTransport.adapterConfigured===true,recoveryPending:scheduler.notificationTransport.recoveryPending===true}:null,ownerPriority:Object.fromEntries(Object.entries(scheduler.ownerPriority||{}).filter(([key,value])=>['enabled','checks','lastCheckedAt','lastFinishedAt','durationMs','idleSeconds','activeSeconds','intervalSeconds','nextAt'].includes(key)&&(typeof value==='boolean'||Number.isSafeInteger(value)&&value>=0)))}}
   }
+  // Reuse the existing maintenance clock; only overwrite one bounded local sample.
+  // The management route remains owner-authenticated. This is not a live response.
+  let schedulerSampleAt=0
+  sampleScheduler=()=>{const at=Date.now();if(at-schedulerSampleAt<20_000)return;schedulerSampleAt=at;try{publishSchedulerSample(stateDir,diagnosticSchedulerSnapshot())}catch{}}
+  sampleScheduler()
   // Management-only projection: no new Life scheduler, no persistent resource history.
   let resourcePrevious=null,resourceFlight=null
   const readResources=()=>{
@@ -10873,7 +10865,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         followupDailyLimit:cfg.ownerTodoFollowupDailyLimit??12,
         followupMinIntervalMinutes:cfg.ownerTodoFollowupMinIntervalMinutes??5,
         followupPollMinutes:cfg.ownerTodoFollowupPollMinutes??2,
-        followupNextAt:ownerFollowupNextAt,followupRunning:ownerFollowupRunning,
+        followupNextAt:autonomousPlanner.followupSchedule().followupNextAt,followupRunning:autonomousPlanner.followupSchedule().followupRunning,
         followupQuietEnabled:cfg.ownerTodoFollowupQuietEnabled!==false,
         followupQuietStartHour:cfg.ownerTodoFollowupQuietStartHour??22,
         followupQuietEndHour:cfg.ownerTodoFollowupQuietEndHour??9,lifeAgentMode:cfg.lifeAgentMode||'off',lifeAgentSocialContextOptIn:cfg.lifeAgentSocialContextOptIn===true,autoReview:false,reviewMinutes:cfg.ownerTodoReviewMinutes||60,planner:cfg.autonomousPlannerEnabled===true,ownerDmAgent:ownerDmAgent.status(),agentEnabled:cfg.ownerDmAgentEnabled===true,agentReadMain:cfg.ownerDmAgentReadMainContext===true,agentSyncMain:cfg.ownerDmAgentSyncMain===true,agentContextTurns:cfg.ownerDmAgentContextTurns||6,agentContextChars:cfg.ownerDmAgentContextChars||1500,agentModelProvider:cfg.ownerDmAgentModelProvider||'',agentModelId:cfg.ownerDmAgentModelId||'',agentReasoningEffort:cfg.ownerDmAgentReasoningEffort||'',ownerDmCommands:cfg.ownerDmReadCommandsEnabled===true,ownerDmActions:cfg.ownerDmActionsEnabled===true,ownerDmPerms:Object.fromEntries(Object.values(OWNER_DM_ACTION_FLAGS).map(k=>[k,cfg[k]===true])),plannerMinutes:cfg.autonomousPlannerMinutes??30,plannerDailyLimit:cfg.autonomousPlannerDailyLimit??24,plannerStartHour:cfg.autonomousPlannerStartHour??9,plannerEndHour:cfg.autonomousPlannerEndHour??23}})
@@ -12583,7 +12575,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       // An explicit revoke must destroy plaintext immediately, even if the
       // user enables it again before the next Life Agent scheduler tick.
       if(validatedPatch.lifeAgentSocialContextOptIn===false||validatedPatch.masterEnabled===false||validatedPatch.lifeAgentMode==='off')lifeSocialShadow.revoke()
-      if(Object.hasOwn(validatedPatch,'ownerTodoFollowupPollMinutes'))scheduleOwnerFollowup(followupPollMs())
+      if(Object.hasOwn(validatedPatch,'ownerTodoFollowupPollMinutes'))autonomousPlanner.rescheduleFollowup()
       // 启用主 Session 桥的这一刻就建立基线，避免“保存后到下一次定时检查之间”的旧经历被误当成新经历。
       if (clean.mainSessionBridgeEnabled === true) { try { mainSessionBridge.collect() } catch (e) { log('主 Session 基线建立失败：'+String(e?.message||e)) } }
       // Do not copy saved settings, private recipient lists or prompts into duty.log.
