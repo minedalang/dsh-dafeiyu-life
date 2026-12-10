@@ -121,3 +121,55 @@ test('已提交回访换号仍结算真实旧回执，不向新账号投影或�
  f.queue(task('A','dm'),{ok:true});assert.equal((await f.tick()).status,'sent');assert.equal(projected,0)
  assert.equal((await f.tick()).skipped,'empty');assert.equal(sends,1)
 }))
+
+
+test('统一候选预检枚举全部到期来源，不调用模型、不记延期、不改账本、不暴露私下来源',()=>space(async dir=>{
+  let cfg={...conf(),accountTag:'a',accountEpoch:1},calls=0,sends=0
+  const f=createOwnerTodoFollowup({dataDir:dir,getConfig:()=>cfg,now:()=>T,hourOf:()=>12,
+    chooseReply:()=>{calls++;return {decision:'reply',text:'真实资料已经查到。'}},send:()=>{sends++;return {ok:false}}})
+  f.queue(task('A','dm',UID),{ok:true});f.queue(task('B','comment',UID2),{ok:true})
+  const file=join(dir,'owner-todo-followups.json'),before=readFileSync(file)
+  const candidates=f.listCandidates();assert.equal(candidates.length,2);assert.equal(new Set(candidates.map(x=>x.id)).size,2)
+  for(const row of candidates){assert.deepEqual(Object.keys(row).sort(),['channel','id','social']);assert.match(row.id,/^[a-f0-9]{64}$/)}
+  assert.deepEqual(f.listCandidates(),candidates);assert.deepEqual(readFileSync(file),before);assert.equal(calls,0);assert.equal(sends,0)
+  cfg={...cfg,socialTodoCompletionFollowupEnabled:false};assert.deepEqual(f.listCandidates(),[])
+  cfg={...cfg,socialTodoCompletionFollowupEnabled:true,accountEpoch:2};assert.notDeepEqual(f.listCandidates().map(x=>x.id),candidates.map(x=>x.id))
+  assert.equal((await f.tick()).status,'uncertain');assert.equal(sends,1)
+  assert.equal(f.listCandidates().length,1);assert.equal(calls,1)
+  const after=readFileSync(file);f.listCandidates();assert.deepEqual(readFileSync(file),after)
+}))
+
+test('统一候选预检保持自主延期、技术等待、静默、锁和未知外发原门禁',()=>space(async dir=>{
+  let cfg={...conf(),accountTag:'a',accountEpoch:1},t=T,hour=12
+  const f=createOwnerTodoFollowup({dataDir:dir,getConfig:()=>cfg,now:()=>t,hourOf:()=>hour,
+    chooseReply:()=>({decision:'defer',voluntary:true}),send:()=>{throw Error('not sent')}})
+  f.queue(task('A','dm'),{ok:true});assert.equal(f.listCandidates().length,1)
+  assert.equal((await f.tick()).skipped,'鱼鱼选择延期');assert.equal(f.listCandidates().length,0)
+  t+=6*3600_000;assert.equal(f.listCandidates().length,1)
+  hour=23;assert.deepEqual(f.listCandidates(),[]);hour=12
+  writeFileSync(join(dir,'owner-todo-followup.lock'),'held');assert.deepEqual(f.listCandidates(),[])
+  rmSync(join(dir,'owner-todo-followup.lock'));assert.equal(f.listCandidates().length,1)
+  const file=join(dir,'owner-todo-followups.json'),d=JSON.parse(readFileSync(file,'utf8'));d.items[0].status='sending';writeFileSync(file,JSON.stringify(d))
+  const before=readFileSync(file);assert.deepEqual(f.listCandidates(),[]);assert.deepEqual(readFileSync(file),before)
+}))
+
+
+test('selected opaque candidate resolves exact row, stale context cannot fall through to another contact',()=>space(async dir=>{
+ let cfg={...conf(),accountTag:'a',accountEpoch:1},chosen=[],calls=0
+ const f=createOwnerTodoFollowup({dataDir:dir,getConfig:()=>cfg,now:()=>T,hourOf:()=>12,
+   chooseReply:({uid})=>{chosen.push(uid);return {decision:'defer',voluntary:true}},send:()=>{calls++;throw Error('not sent')}})
+ f.queue(task('A','dm',UID),{ok:true});f.queue(task('B','comment',UID2),{ok:true})
+ const first=f.listCandidates(),target=first.find(x=>x.channel==='comment')
+ assert.ok(target);const file=join(dir,'owner-todo-followups.json'),before=readFileSync(file)
+ cfg={...cfg,accountEpoch:2};assert.equal((await f.tick({candidateId:target.id})).skipped,'life-read-scope-changed')
+ assert.deepEqual(readFileSync(file),before);assert.deepEqual(chosen,[])
+ const current=f.listCandidates().find(x=>x.channel==='comment');assert.notEqual(current.id,target.id)
+ const d=JSON.parse(readFileSync(file,'utf8'));d.items.find(x=>x.channel==='comment').title='不同的原请求';writeFileSync(file,JSON.stringify(d))
+ assert.equal((await f.tick({candidateId:current.id})).skipped,'life-read-scope-changed');assert.deepEqual(chosen,[])
+ let next=f.listCandidates().find(x=>x.channel==='comment');assert.notEqual(next.id,current.id)
+ const changed=JSON.parse(readFileSync(file,'utf8'));changed.items.find(x=>x.channel==='comment').commentRpid=98765;writeFileSync(file,JSON.stringify(changed))
+ assert.equal((await f.tick({candidateId:next.id})).skipped,'life-read-scope-changed');assert.deepEqual(chosen,[])
+ next=f.listCandidates().find(x=>x.channel==='comment')
+ assert.equal((await f.tick({candidateId:next.id})).skipped,'鱼鱼选择延期');assert.deepEqual(chosen,[UID2]);assert.equal(calls,0)
+ assert.equal(f.listCandidates().length,1)
+}))

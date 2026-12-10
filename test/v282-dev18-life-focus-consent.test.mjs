@@ -32,6 +32,7 @@ test('actual autonomous revisit handler runs without owner job, uses lease, and 
   const {runInNewContext}=await import('node:vm')
   const {randomUUID,createHash}=await import('node:crypto')
   const {runLifeChosenVideoRead}=await import('../lib/life-video-read-admission.mjs')
+  const {attachVideoObservationReceipt}=await import('../lib/life-episode-video-visual.mjs')
   const {VideoReadFailure,videoReadDiagnostic,explainVideoVisionFailure}=await import('../lib/video-visual-failure.mjs')
   const {planVideoMomentFollowup,resolveLiveVideoCue,validateVideoRecallGap}=await import('../lib/video-moment-followup.mjs')
   const {withLifeVideoVisualLease}=await import('../lib/life-planner-atomic.mjs')
@@ -47,7 +48,7 @@ test('actual autonomous revisit handler runs without owner job, uses lease, and 
     resolvedVisionMode:()=> 'independent_local',validBv:()=>true,accountBinding:{status:()=>({blocked:false}),generation:()=>epoch},trustedLifeAccountTag:()=>activeAccount,
     getSessionIntegration:()=>({mode:'autonomous-life',revision}),integrationAvailable:()=>true,platformReady:()=>true,videoDebugAccount:()=> '123',longTermMemory:{isBoundAgent:()=>allowDiary},verifyLifePublicMetadata:()=>({ok:true}),
     parseMaybeJson:x=>x,call:async(name,args,opts)=>{if(name==='bili_video_info'){metadata++;afterMetadata?.();return {duration:60}}if(name==='bili_session_watch_mark'){assert.equal(opts.isCurrent(),true);diary.push(args);return {ok:true}}assert.equal(opts.isCurrent(),true);observations++;afterVisual?.();if(visualError)throw visualError;return {status:visualStatus,errorCode:'vision_board_grid_mismatch'}},videoReadDiagnostic,explainVideoVisionFailure,
-    planVideoMomentFollowup,resolveLiveVideoCue,validateVideoRecallGap,runLifeChosenVideoRead,withLifeVideoVisualLease,stateDir:dir,
+    planVideoMomentFollowup,resolveLiveVideoCue,validateVideoRecallGap,runLifeChosenVideoRead,attachVideoObservationReceipt,withLifeVideoVisualLease,stateDir:dir,
     lifeWillingness:{decide:async()=>{afterVote?.();return choice==='act'?{ok:true,candidateId:'focus-read',proof:{}}:{ok:false,reason:'life-deferred'}},verify:()=>({ok:true}),receipt:(_p,r)=>{receipt=r.status}},
     liveLifeActivity:{start:()=>()=>{}},safeVideoDebugCapture:()=>galleryCapture?{id:'a'.repeat(32)}:null,settleVerifiedVideoReplay:()=>({ok:true,id:'b'.repeat(32)}),buildVideoEvidenceBundle:()=>({}),
     verifyVideoFocusReview:()=>focusVerified?({startMs:1000,endMs:13000,frameTimesMs:[7000],description:'局部画面'}):null,
@@ -67,8 +68,8 @@ test('actual autonomous revisit handler runs without owner job, uses lease, and 
     assert.equal((await spec.execute(gap)).ok,false);assert.equal(observations,0);afterVote=null;details={ok:false,reason:'no-detail-in-time-range'};
     afterMetadata=()=>epoch++;assert.equal((await spec.execute(gap)).reason,'account-changed');assert.equal(observations,0);afterMetadata=null;
     afterVote=()=>revision++;assert.equal((await spec.execute(gap)).ok,false);assert.equal(observations,0);afterVote=null;
-    const first=await spec.execute(gap);assert.equal(first.ok,true,JSON.stringify(first));assert.equal(first.deepMemory.status,'updated');assert.equal(events,1);assert.equal(updates,1);assert.equal(receipt,'verified')
-    visualStatus='cached';const cached=await spec.execute({bvid,at_seconds:7});assert.equal(cached.status,'reused-cached-window');assert.equal(events,1);assert.equal(updates,1)
+    const first=await spec.execute(gap);assert.equal(first.ok,true,JSON.stringify(first));assert.equal(first.deepMemory.status,'updated');assert.equal(first.observationReceipt.kind,'fresh');assert.equal(first.observationReceipt.memoryId,context.expectedId);assert.equal(first.observationReceipt.frameTimesMs[0],7000);assert.equal(Object.keys(first).includes('observationReceipt'),false);assert.equal(events,1);assert.equal(updates,1);assert.equal(receipt,'verified')
+    visualStatus='cached';const cached=await spec.execute({bvid,at_seconds:7});assert.equal(cached.status,'reused-cached-window');assert.equal(cached.observationReceipt.kind,'cached');assert.equal(cached.observationReceipt.visualGalleryId,'');assert.equal(cached.observationReceipt.memoryId,undefined);assert.equal(events,1);assert.equal(updates,1)
     choice='defer';const refused=await spec.execute({bvid,at_seconds:7});assert.equal(refused.ok,false);assert.equal(observations,2)
     choice='act';const busy=await withLifeVideoVisualLease(dir,{accountTag:account,bvid},()=>spec.execute({bvid,at_seconds:7}));assert.equal(busy.ok,false);assert.equal(observations,2)
     visualStatus='analyzed';const cue=await spec.execute({bvid,event_cue:'红色风筝'});assert.equal(cue.ok,true,JSON.stringify(cue));assert.equal(cue.origin,'observed-event-anchor');assert.equal(cue.anchorSeconds,7);assert.equal(events,2);
@@ -97,7 +98,7 @@ test('actual autonomous revisit handler runs without owner job, uses lease, and 
     assert.equal((await spec.execute({...placeholder,recall_memory_id:'e-'+'f'.repeat(18)})).reason,'recall-source-unavailable')
     assert.equal(observations,beforeInvalid,'real or malformed gap references still require proof')
     const beforeDiary=diary.length;visualStatus='analyzed';galleryCapture=true;
-    const focused=await spec.execute({bvid,at_seconds:7});assert.equal(focused.ok,true);assert.equal(diary.length,beforeDiary+1);assert.equal(diary.at(-1).observation_kind,'focus');assert.equal(diary.at(-1).visual_gallery_id,'b'.repeat(32));
+    const focused=await spec.execute({bvid,at_seconds:7});assert.equal(focused.ok,true);assert.equal(diary.length,beforeDiary+1);assert.equal(diary.at(-1).observation_kind,'focus');assert.equal(diary.at(-1).visual_gallery_id,'b'.repeat(32));assert.equal(diary.at(-1).observation_id,focused.observationReceipt.observationId);assert.equal(focused.observationReceipt.memoryId,'e-'+createHash('sha256').update('video-explore:'+diary.at(-1).observation_id).digest('hex').slice(0,18));assert.equal(focused.observationReceipt.visualGalleryId,diary.at(-1).visual_gallery_id);
     visualStatus='cached';await spec.execute({bvid,at_seconds:7});assert.equal(diary.length,beforeDiary+1);
     allowDiary=false;visualStatus='analyzed';await spec.execute({bvid,at_seconds:7});assert.equal(diary.length,beforeDiary+1);
 
