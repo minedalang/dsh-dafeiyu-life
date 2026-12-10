@@ -72,10 +72,23 @@ test('管理页回访轮询参数、独立回访授权和显式复核入口完�
   const ui=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
   const front=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
   assert.match(js,/ownerTodoFollowupPollMinutes: z\.natural\(\)\.default\(2\)/)
-  assert.match(js,/scheduleOwnerFollowup\(5000\)/)
+  assert.match(js,/scheduledFollowup:async/);assert.match(js,/autonomousPlanner\.rescheduleFollowup\(\)/);assert.doesNotMatch(js,/ownerFollowupTimer/)
   assert.match(js,/ownerTodoFollowup\.retryBlocked/)
   assert.doesNotMatch(js,/cfg\.dmWatch!==true\|\|cfg\.dmMode==='off'\)return \{blocked:true,reason:'私信功能关闭'/)
   assert.match(ui,/owner-todo-followup-poll/)
   assert.match(front,/ownerTodoFollowupPollMinutes:boundedInt/)
   assert.match(front,/复核后重新考虑/)
 })
+
+test('Life plan view shares the original ledger and excludes other accounts while retaining future reservations',()=>scoped(async dir=>{
+ let account='111',at=TIME;const engine=createOwnerTodoEngine({dataDir:dir,getAccountUid:()=>account,now:()=>at})
+ const a=engine.add({...task('a'),dueAt:TIME+60000},{source:'owner'}).item
+ account='222';const b=engine.add({...task('b'),sourceKey:'manual:b'},{source:'owner'}).item
+ const allow=row=>row.accountUid===account
+ assert.deepEqual(engine.lifePlans({allow,readOnly:true}).map(x=>x.id),[b.id])
+ account='111';assert.deepEqual(engine.lifePlans({allow,readOnly:true}).map(x=>x.id),[a.id]);assert.equal(engine.lifePlans({allow,readyOnly:true}).length,0)
+ at+=60000;assert.equal(engine.lifePlans({allow,readyOnly:true})[0].id,a.id)
+ const begun=engine.begin(a.id);assert.equal(begun.ok,true);engine.finish(a.id,{ok:true},begun.item.attemptId)
+ assert.equal(engine.lifePlans({allow,includeClosed:true})[0].status,'done');assert.equal(engine.list({includeClosed:true}).length,2)
+ assert.throws(()=>engine.lifePlans(),/account scope/)
+}))

@@ -4,37 +4,17 @@ import {readFileSync} from 'node:fs'
 
 const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8')
 
-test('DSH 原生大肥鱼设置在标题下展示 Hotfix 并保留完整的 2.8.3 特性',()=>{
-  const client=read('client.js')
-  const start=client.indexOf('🐳 大肥鱼 · DSH 生活系统')
-  assert.ok(start>0)
-  const next=client.slice(start,client.indexOf("'data-bd-feature-panel':'core'",start))
-  for(const phrase of ['统一 Agent：自主选择、工具、证据与记忆协同','多渠道自然表达与私密技术回执分离','自然语义优先：减少固定词表判断（逐步迁移）','分镜回放、按需补看与深层视觉记忆','神经回忆场、精确搜索与记忆健康面板','自主联想、反思与有边界的记忆强化','独立能力、模型分盘与鱼鱼配置导览','主人私信优先检查；后台临时会话隔离'])
-    assert.ok(next.includes(phrase),`缺少 ${phrase}`)
-  const hotfix=next.indexOf('2.8.4 Hotfix · 版本更新修复')
-  const inherited=next.indexOf('2.8.3 版本亮点 · 让经历成为记忆')
-  assert.ok(hotfix>=0&&inherited>hotfix,'Hotfix 在前，原亮点在后')
-  assert.match(next,/修复 2\.8\.3 检查更新及一键更新无法正常完成/)
-  assert.match(next,/主 Session 自动管理长度/)
-  assert.match(next,/100,000 Token/)
-  assert.match(next,/总开关关闭时暂停/)
-  assert.match(next,/不改写已保存的长期记忆/)
-  const readme=read('README.md')
-  const newHeading=readme.indexOf('## 🆕 2.8.5 Hotfix：插件更新与共享锁修复')
-  const history=read('docs/近期版本新功能.md')
-  const oldHotfix=history.indexOf('## 🆕 2.8.4 Hotfix：版本更新修复')
-  const inheritedHeading=history.indexOf('## 🆕 2.8.3：从独立功能走向统一生活')
-  assert.ok(newHeading>=0&&oldHotfix>=0&&inheritedHeading>oldHotfix)
-  assert.match(history,/architecture\/assets\/283-perception-memory\.svg/)
-  assert.match(read('docs/release/2.8.4-publish-commands.md'),/保留 2.8.4 Hotfix 说明及 2.8.3 完整亮点、配图、导航/)
-  assert.match(client,/data-bd-281-intro/)
-  assert.match(client,/2\.8\.3 版本亮点/)
-  assert.match(client,/大肥鱼的核心能力/)
-  assert.match(client,/首次使用：点击打开管理中心/)
-  assert.doesNotMatch(client,/aria-label':'2.8.2 特色功能'/)
-  assert.match(read('README.md'),/先看全貌，再看细节/)
-  assert.match(read('README.md'),/看过哪些画面，有时间和记录可查/)
-})
+test('DSH 原生设置页展示真实 2.8.6 开发版差异，保留长期核心能力与历史说明',()=>{
+ const client=read('client.js'),start=client.indexOf('🐳 大肥鱼 · DSH 生活系统');assert.ok(start>0);
+ const next=client.slice(start,client.indexOf("'data-bd-feature-panel':'core'",start));
+ for(const phrase of ['记忆换芯，生活接续，运行减负','人生记忆换芯','情绪印记','主会话记忆接续','延续自己的兴趣','经历成为聊天话题','原生实时接收','尚未正式发布','仍待实机验收','记忆容量暂不变'])assert.ok(next.includes(phrase),phrase);
+ assert.doesNotMatch(next,/2\.8\.4 Hotfix|2\.8\.3 版本亮点|100,000 Token/);assert.match(next,/暂缓插件主动压缩；DSH 自身策略不变/);
+ const readme=read('README.md'),history=read('docs/近期版本新功能.md');
+ assert.match(readme,/最近正式版：2\.8\.5/);assert.match(readme,/2\.8\.6 开发版预览/);
+ assert.match(history,/2\.8\.4 Hotfix/);assert.match(history,/2\.8\.3：从独立功能走向统一生活/);assert.match(history,/architecture\/assets\/283-perception-memory\.svg/);
+ for(const file of ['286-memory-continuity','286-experience-social']){assert.ok(readme.includes(file+'.svg'));const svg=read('docs/architecture/assets/'+file+'.svg');assert.match(svg,/<title /);assert.match(svg,/<desc /);assert.match(svg,/非实机截图/);assert.doesNotMatch(svg,/<script|<foreignObject|<image|(?:href=|xlink:href=)["']https?:\/\//);}
+ assert.match(client,/大肥鱼的核心能力/);assert.match(client,/首次使用：点击打开管理中心/);assert.match(readme,/先看全貌，再看细节/);assert.match(readme,/看过哪些画面，有时间和记录可查/);
+});
 
 test('管理中心不再出现重复 2.8.2 宣传弹窗，快速设置入口和视觉引导保留',()=>{
   const html=read('lib/management-console.html'),ui=read('lib/management-console.js')

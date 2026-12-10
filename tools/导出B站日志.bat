@@ -1010,13 +1010,23 @@ dump('polling-and-model-budget.json',{
 # that GET route rearms the timer, masking a stopped scheduler.
 # A browser management URL is accepted only to identify an explicit loopback port.
 snapshot_file=os.environ.get('BILI_EXPORT_LIVE_SNAPSHOT_FILE','')
-live_info={'requested':bool(status_url or snapshot_file),'captured':False,'reason':'no-local-status-url-provided'}
-if status_url or snapshot_file:
+local_sample=root/'runtime-scheduler-snapshot.json'
+def load_local_sample():
+    st=local_sample.lstat()
+    if not stat.S_ISREG(st.st_mode) or local_sample.is_symlink() or st.st_nlink!=1 or st.st_size>65536:raise ValueError('Unsafe local scheduler sample')
+    with local_sample.open('rb') as f:return f.read(65537)
+local_exists=local_sample.exists() or local_sample.is_symlink()
+sampled=False
+sample_http_status=None
+live_info={'requested':bool(status_url or snapshot_file or local_exists),'captured':False,'reason':'no-local-status-url-provided'}
+if status_url or snapshot_file or local_exists:
     try:
         if snapshot_file:
             # Internal owner-authorized management export supplies an already
             # projected host snapshot; the normal CLI clears this environment key.
             with open(snapshot_file,'rb') as f: blob=f.read(65537)
+        elif not status_url:
+            blob=load_local_sample();sampled=True
         else:
             u=urlparse(status_url)
             if (u.scheme!='http' or u.hostname not in ('localhost','127.0.0.1','::1') or
@@ -1032,9 +1042,14 @@ if status_url or snapshot_file:
                 def redirect_request(self, req, fp, code, msg, hdrs, newurl):
                     return None
             opener=build_opener(ProxyHandler({}),NoRedirect())
-            with opener.open(Request(safe_url,headers={'Accept':'application/json'}),timeout=3) as resp:
-                if resp.status!=200:raise ValueError('Scheduler endpoint not ready')
-                blob=resp.read(65537)
+            try:
+                with opener.open(Request(safe_url,headers={'Accept':'application/json'}),timeout=3) as resp:
+                    if resp.status!=200:raise ValueError('Scheduler endpoint not ready')
+                    blob=resp.read(65537)
+            except HTTPError as e:
+                if e.code!=401 or not local_exists:raise
+                sample_http_status=e.code;e.close()
+                blob=load_local_sample();sampled=True
         if len(blob)>65536:raise ValueError('Scheduler response exceeds safety limit')
         d=json.loads(blob)
         if not isinstance(d,dict) or d.get('ok') is not True or d.get('schemaVersion')!=1:
@@ -1065,8 +1080,13 @@ if status_url or snapshot_file:
                          lastResult=code(v.get('lastResult')) or 'unclassified')
                             for k,v in checks.items() if k in (('replies','mentions') if exclude_private else ('dm','dmDetails','dmDelta','dmFast','dmOwner','replies','mentions')) and isinstance(v,dict)},
               'ownerPriority':pick(interaction.get('ownerPriority') if isinstance(interaction.get('ownerPriority'),dict) else {},['enabled','checks','lastCheckedAt','lastFinishedAt','durationMs','idleSeconds','activeSeconds','intervalSeconds','nextAt']),
-              'captureSource':'management-local' if snapshot_file else 'loopback-http',
+              'captureSource':'local-sampled' if sampled else ('management-local' if snapshot_file else 'loopback-http'),
+              'isLive':not sampled,
               'observationNote':'One read-only runtime snapshot; no timer restart, Life tick, model call or platform read.'}
+        if sampled:
+            observed=number(d.get('observedAt'))
+            live['sampleAgeSeconds']=max(0,round(time.time()-observed/1000,1)) if observed and observed<=time.time()*1000 else None
+            live['observationNote']='Last local aggregate sample, not a live observation; age may include process downtime.'
         # Retain only aggregate transport health in every export profile.
         # No private message IDs, content, contact data or per-contact timestamps.
         receive=interaction.get('notificationReceive')
@@ -1092,6 +1112,10 @@ if status_url or snapshot_file:
                 safe_receive['readProtection']=pick(protection,['blocked','retryAt','dmIntervalMinutes'])
             if receive.get('restrictionKind') in ('rate-limit','platform-or-verification','unknown'):
                 safe_receive['restrictionKind']=receive['restrictionKind']
+            native=receive.get('nativeReceive')
+            if isinstance(native,dict):
+                safe_receive['nativeReceive']=pick(native,['observedAt','lastHeartbeatAt','lastNotificationAt','lastCommandCandidateAt','commandCandidateCount','socialNativeReady','socialNativeVerified','verifiedAt','heartbeatConfirmed','sameAccountNotification','connected','retryAt','awaitHttp','closingUnconfirmed','busy','recovering'])
+                if native.get('phase') in ('push','http','blocked','unknown'):safe_receive['nativeReceive']['phase']=native['phase']
             live['notificationReceive']=safe_receive
         transport=interaction.get('notificationTransport')
         if isinstance(transport,dict):
@@ -1105,6 +1129,9 @@ if status_url or snapshot_file:
                    'schedulerRunning':p.get('running') is True,
                    'schedulerExpected':p.get('expected') is True,
                    'schedulerStale':pulse.get('stale') is True}
+        if sampled:
+            live_info.update({'reason':'local-sampled','isLive':False,'sampleAgeSeconds':live['sampleAgeSeconds']})
+            if sample_http_status is not None:live_info['httpStatus']=sample_http_status
     except Exception as e:
         live_info={'requested':True,'captured':False,'reason':type(e).__name__}
         # Record the actual HTTP status only. Never copy the body, headers,
@@ -1112,6 +1139,7 @@ if status_url or snapshot_file:
         if isinstance(e,HTTPError):
             live_info['httpStatus']=e.code
             e.close()
+        if sample_http_status is not None:live_info['httpStatus']=sample_http_status
         # No URL, private HTTP response, stack trace, or account identity in the manifest.
 dump('live-status-availability.json',live_info)
 

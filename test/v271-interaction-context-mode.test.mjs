@@ -270,3 +270,42 @@ test('non-JSON visible model output stays a technical failure without leaking pr
   assert.equal(await b.generate(base),'自然回复');assert.equal(calls,2)
  }finally{b.stop()}
 })
+
+
+test('interactive output contract precedes persona and remains explicit on tool continuation and full route',async()=>{
+ const prompts=[];let reads=0;
+ const b=make(async prompt=>{
+  prompts.push(prompt);
+  assert.match(prompt,/^【互动结构化决定】/);
+  assert.match(prompt,/自然聊天文字只放在 JSON 的 reply 或 messages 字段/);
+  assert.match(prompt,/只读请求不是对外回复/);
+  assert.match(prompt,/不在 JSON 外输出工具计划/);
+  return prompts.length===1?answer({action:'skip',reply:'',contextRequests:['memory'],recallQueries:['过去相处经历']}):answer();
+ },{loadRequestedContexts:async()=>{reads++;return [{memoryContext:'本次真实回忆'}]}});
+ try{assert.equal(await b.generate(base),'自然回复');assert.equal(prompts.length,2);assert.equal(reads,1);assert.match(prompts[1],/本次真实回忆/)}finally{b.stop()}
+ const full=make(async prompt=>{
+  assert.match(prompt,/^【互动结构化决定】/);
+  assert.match(prompt,/ONE_LIFE_VOICE/);
+  assert.match(prompt,/仅本公开作用域知识/);
+  return answer();
+ },{getContextMode:()=> 'full'});
+ try{assert.equal(await full.generate({...base,kind:'comment',memoryContext:'仅本公开作用域知识'}),'自然回复')}finally{full.stop()}
+});
+
+test('approved prefix compatibility executes only the unique valid read decision, never the explanatory prose',async()=>{
+ let calls=0,reads=0;
+ const b=make(async()=>{calls++;return calls===1?'我先核对一下。'+answer({action:'skip',reply:'',contextRequests:['memory'],recallQueries:['过去相处经历']}):'先说一下。'+answer()},{loadRequestedContexts:async()=>{reads++;return [{memoryContext:'本次真实回忆'}]}});
+ try{assert.equal(await b.generate(base),'自然回复');assert.equal(calls,2);assert.equal(reads,1)}finally{b.stop()}
+});
+for(const payload of [
+ '说明 '+answer()+answer(), '说明 {"items":'+answer(), '说明 '+answer()+'额外文字',
+ '说明 ```json\n'+answer(), '说明 '+answer()+'```', '```json\n'+answer(),
+ '[1] '+answer(), '说明 '+answer({id:'not-offered'}), '只有说明'
+])test('ambiguous or unauthorized decision does not enter execution: '+payload.slice(0,28),async()=>{
+ let calls=0,reads=0;const b=make(async()=>{calls++;return payload},{loadRequestedContexts:async()=>{reads++;return []}});
+ try{await assert.rejects(b.generate(base));assert.equal(calls,1);assert.equal(reads,0)}finally{b.stop()}
+});
+
+test('paired fences and braces inside an actual JSON reply remain safe',async()=>{
+ const b=make(async()=> '先考虑一下。\n```json\n'+answer({reply:'我看到的是{普通文本}。'})+'\n```');try{assert.equal(await b.generate(base),'我看到的是{普通文本}。')}finally{b.stop()}
+})

@@ -45,7 +45,7 @@ function ui(wizardMounted='',native=true,opts={}){
   ]
   const snippet=js.slice(js.indexOf('  const modelRouteControls='),js.indexOf('  const loadInteractionContextUsage='))
   let feedback='';const calls=[];let controls
-  controls=runInNewContext(`(()=>{${snippet}\nreturn {renderModelDropdowns,updateRouteDescription,previewDefaultModelChange,refreshWizardVerifiedChoices,effectiveModelForm,backgroundState,refreshModelRouteStatus,overviewJobs,overviewJobState,overviewJobConfig,overviewProbes,probeKey,setVisionState:(value)=>{llamaVisionState=value}}})()`,{
+  controls=runInNewContext(`(()=>{${snippet}\nreturn {renderModelDropdowns,updateRouteDescription,previewDefaultModelChange,refreshWizardVerifiedChoices,effectiveModelForm,taskModelTestRoute,backgroundState,refreshModelRouteStatus,overviewJobs,overviewJobState,overviewJobConfig,overviewProbes,probeKey,setVisionState:(value)=>{llamaVisionState=value}}})()`,{
     modelDefs,wizardMounted,llamaVisionState:null,hostModelAvailable:native,wizardReflectionFollowsDefault:true,headlessProviders:catalog,hostVerifiedRoutes:proofs,headlessCurrentCatalog:catalog,headlessDefaultModel:{provider:'claude',model:'sonnet'},mobileViewOnly:mobile,platformSettingsUnavailable:()=>!platform,
     $,
     window:{addEventListener:()=>{}}, // The model-page scope now includes the Whisper install poll cleanup.
@@ -64,7 +64,7 @@ test('官方 Provider 不是必做清单：仅首次设置要求一个真实连�
   assert.doesNotMatch(js,/必须点击验证，才能完成首次设置/)
   assert.match(js,/文字连接验证 · 待验证/)
   assert.match(server,/defaultModel:provider&&model\?\{provider,model\}:null/)
-  assert.match(readFileSync(new URL('../lib/first-start.mjs',import.meta.url),'utf8'),/headlessSync\.hasAnyVerified\(\)/)
+  assert.match(readFileSync(new URL('../lib/first-start.mjs',import.meta.url),'utf8'),/native\?\.available===true&&native\.verified===true/)
 })
 
 test('实际模型目录生成明确的默认模型与独立任务下拉框',()=>{
@@ -178,19 +178,18 @@ test('文字模型引导继续验证第二个 Provider 后保留待保存默认�
  const part=html.slice(html.indexOf('id="model-readiness-overview"'),html.indexOf('id="wizard-default-model-panel"'));assert.equal((part.match(/<button/g)||[]).length,1);assert.match(part,/id="model-ready-test-all"/);assert.doesNotMatch(part,/data-model-dialog-open|data-open-tab/);
  });
 
- test('服务端保存变更的视频有效路由必须复用后台验证，旧失效路线不影响无关保存',()=>{
+ test('保存默认档位时核验实际宿主默认与视频路线，未验证则拒绝，不影响无关保存',()=>{
  const start=server.indexOf('      // Configuration UX: do not replace a working video route');
  const end=server.indexOf('      // ⭐ 范围钳制',start);assert.ok(start>=0&&end>start);
- const body=server.slice(start,end);
- const cfg={pluginDefaultModelProvider:'claude',pluginDefaultModelId:'old'};
- const execute=(patch,platform=true,migrated=false)=>{const checked=[];const result=runInNewContext(`(()=>{${body}\nreturn 'saved'})()`,{cfg,patch,hostModel:()=>null,assertLegacyHeadlessAvailable:()=>{if(migrated)throw Error('宿主模型服务暂不可用')},sessionIntegration:{getCapabilities:()=>({platform})},headlessSelection:(_task,c=cfg)=>({provider:c.videoModelProvider||c.pluginDefaultModelProvider,model:c.videoModelId||c.pluginDefaultModelId}),headlessSync:{assertReady:route=>{checked.push(route.model);if(route.model!=='haiku')throw Error('未验证')}},res:{},sendJson:(_res,status,data)=>({status,error:data.error})});return {result,checked}};
- assert.equal(execute({interactionModelId:'other'}).result,'saved');
- assert.equal(execute({pluginDefaultModelId:'old'}).checked.length,0);
- assert.equal(execute({pluginDefaultModelId:'sonnet'}).result.status,400);
- assert.equal(execute({videoModelProvider:'claude',videoModelId:'haiku'}).result,'saved');
- assert.equal(execute({pluginDefaultModelId:'sonnet'},false).result,'saved');
- assert.equal(execute({videoModelProvider:'claude',videoModelId:'haiku'},true,true).result.status,400);
- assert.equal(execute({interactionModelId:'other'},true,true).result,'saved');
+ const body=server.slice(start,end),cfg={pluginDefaultModelProvider:'claude',pluginDefaultModelId:'haiku',pluginDefaultModelReasoningEffort:'low'};
+ const route=c=>({provider:c.pluginDefaultModelProvider,model:c.pluginDefaultModelId,reasoningEffort:c.pluginDefaultModelReasoningEffort});
+ const execute=(patch,{platform=true,host=true,ready=true}={})=>{const checked=[];const result=runInNewContext(`(()=>{${body}\nreturn 'saved'})()`,{cfg,patch,hostModel:()=>host?{}:null,hostUnavailable:()=>Error('宿主不可用'),hostDefaultRoute:route,hostTaskRoute:(_task,c)=>({provider:c.videoModelProvider||c.pluginDefaultModelProvider,model:c.videoModelId||c.pluginDefaultModelId,reasoningEffort:c.videoReasoningEffort||c.pluginDefaultModelReasoningEffort}),hostVerification:{assertReady:r=>{checked.push(r);if(!ready)throw Error('未验证')}},sessionIntegration:{getCapabilities:()=>({platform})},res:{},sendJson:(_res,status,data)=>({status,error:data.error})});return {result,checked}};
+ assert.equal(execute({interactionModelId:'other'},{ready:false}).result,'saved');
+ assert.equal(execute({pluginDefaultModelReasoningEffort:'low'}).checked.length,0);
+ assert.equal(execute({pluginDefaultModelReasoningEffort:'high'},{ready:false}).result.status,400);
+ const accepted=execute({pluginDefaultModelReasoningEffort:'high'});assert.equal(accepted.result,'saved');assert.deepEqual(accepted.checked.map(x=>x.reasoningEffort),['high','high']);
+ assert.equal(execute({pluginDefaultModelId:'sonnet'},{host:false}).result.status,503);
+ assert.equal(execute({pluginDefaultModelId:'sonnet'},{host:false,platform:false}).result,'saved');
  });
 
  test('宿主一键测试不重复启动独立后台记忆验证，旧宿主仍保留后台验证',()=>{
@@ -255,3 +254,19 @@ test('effort suggestions follow exact selected route and inherited tasks while k
  $('models-default-model').value='sonnet';$('models-default-model').trigger('change');assert.deepEqual($('models-default-effort-options').children.map(x=>x.value),['high']);assert.equal($('models-default-effort').value,'custom_effort');
  $('model-visionModelProvider').value='deepseek-official';$('model-visionModelProvider').trigger('change');$('model-visionModelId').value='flash';$('model-visionModelId').trigger('change');assert.deepEqual($('model-visionReasoningEffort-options').children.map(x=>x.value),['off','high']);
 })
+
+test('默认档位实时预览、独立档位和异模型隔离：留空不写入继承值',()=>{
+ const {$,controls,calls}=ui();const cfg={pluginDefaultModelProvider:'claude',pluginDefaultModelId:'haiku',pluginDefaultModelReasoningEffort:'low',mainSessionReflectionReasoningEffort:'off',videoModelProvider:'deepseek-official',videoModelId:'flash',videoReasoningEffort:'max'};
+ controls.renderModelDropdowns(cfg);$('models-vision-mode').value='independent_dsh';controls.refreshModelRouteStatus();
+ assert.match($('models-interaction-effective').textContent,/low（继承默认模型）/);assert.equal($('model-interactionReasoningEffort').value,'');
+ $('models-default-effort').value='high';$('models-default-effort').trigger('input');
+ for(const g of ['interaction','behaviorDecision','memory','dailyDynamic','memeRules','vision'])assert.equal(controls.taskModelTestRoute(g).reasoningEffort,'high',g);
+ assert.match($('models-interaction-effective').textContent,/high（继承默认模型）.*待保存.*当前已保存.*low/);assert.match($('model-ready-note').textContent,/未保存/);
+ assert.equal(controls.taskModelTestRoute('video').reasoningEffort,'max');assert.equal(controls.taskModelTestRoute('reflection').reasoningEffort,'off');
+ $('model-interactionReasoningEffort').value='low';$('model-interactionReasoningEffort').trigger('input');assert.equal(controls.taskModelTestRoute('behaviorDecision').reasoningEffort,'low');
+ $('model-interactionReasoningEffort').value='';$('model-interactionReasoningEffort').trigger('input');assert.equal(controls.taskModelTestRoute('behaviorDecision').reasoningEffort,'high');
+ $('models-vision-mode').value='independent_native';controls.refreshModelRouteStatus();assert.match($('models-vision-effective').textContent,/本地视觉.*不随默认/);
+ controls.renderModelDropdowns({...cfg,pluginDefaultModelReasoningEffort:'high'});
+ assert.match($('models-interaction-effective').textContent,/high（继承默认模型）.*已保存有效路线/);
+ assert.equal($('model-interactionReasoningEffort').value,'');assert.equal(calls.length,0);
+});
