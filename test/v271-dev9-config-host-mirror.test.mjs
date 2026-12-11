@@ -5,19 +5,19 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {Readable} from 'node:stream'
 import {apply} from '../index.js'
-import {seedCompletedFirstStart} from './helpers/ready-host.mjs'
+import {apply as applyReady} from './helpers/ready-host.mjs'
 
 async function fixture(t,{hostMode='none',ready=false}={}){
   const home=mkdtempSync(join(tmpdir(),'dev9-host-save-'))
   t.after(()=>rmSync(home,{recursive:true,force:true}))
-  if(ready)seedCompletedFirstStart(home)
   let handler
   const user={};let updates=0
   const settings={
     describe(){return hostMode==='none'?[]:[{ns:'dafeiyu-life',revision:1,user:{...user},value:{perDay:10,mentionName:'',overlayMcp:false,...user}}]},
     async update(ns,patch){assert.equal(ns,'dafeiyu-life');updates++;if(hostMode==='stale')return;Object.assign(user,patch)}
   }
-  apply({get:key=>key==='dshHomePath'?(...parts)=>join(home,...parts):undefined,
+  const register=ready?applyReady:apply
+  register({get:key=>key==='dshHomePath'?(...parts)=>join(home,...parts):undefined,
     logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:callback=>callback(),settings},{})
   async function call(method,path,body){
     const req=Readable.from(body?[Buffer.from(JSON.stringify(body))]:[])
