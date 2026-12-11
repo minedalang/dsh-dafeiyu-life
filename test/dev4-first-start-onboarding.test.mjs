@@ -147,6 +147,13 @@ test('服务端初始状态禁止业务 API，保留管理页面、状态、扫�
   assert.equal(sessionTest.status,423)
   const sessionSave=await call('POST','config',{mainSessionBridgeEnabled:false,mainSessionAutoSync:false})
   assert.equal(sessionSave.status,200)
+  const contactSave=await call('POST','config',{ownerContactPreset:'custom',ownerContactCooldownMinutes:1,ownerContactDailyLimit:0})
+  assert.equal(contactSave.status,200);assert.equal(contactSave.json().localVerified,true)
+  assert.equal(contactSave.json().config.ownerContactCooldownMinutes,1);assert.equal(contactSave.json().config.ownerContactDailyLimit,0)
+  const contactDisk=JSON.parse(readFileSync(configFile,'utf8'));assert.equal(contactDisk.ownerContactCooldownMinutes,1);assert.equal(contactDisk.ownerContactDailyLimit,0)
+  for(const body of [{ownerContactCooldownMinutes:0},{ownerContactDailyLimit:-1},{ownerContactDailyLimit:false}])assert.notEqual((await call('POST','config',body)).status,200)
+  for(const value of [null,'']){await call('POST','config',{ownerContactDailyLimit:value});assert.equal(JSON.parse(readFileSync(configFile,'utf8')).ownerContactDailyLimit,0)}
+  assert.equal(JSON.parse(readFileSync(configFile,'utf8')).ownerContactDailyLimit,0)
   const compactSave=await call('POST','config',{mainSessionAutoCompactEnabled:false,mainSessionAutoCompactTokens:64000})
   assert.equal(compactSave.status,200);assert.equal(compactSave.json().localVerified,true)
   assert.equal(compactSave.json().config.mainSessionAutoCompactTokens,64000)
@@ -699,4 +706,29 @@ test('unrelated dialog cannot register a model save handler',()=>{
  let saves=0;runInNewContext(js.slice(start,end),{document:{querySelectorAll:selector=>selector==='#panel-models .model-config-dialog'?models:selector==='.model-config-dialog'?all:assert.fail(selector)},mobileViewOnly:false,$:id=>{assert.equal(id,'models-save');return {click:()=>saves++}}});
  for(const model of models){assert.equal(typeof model.listeners.click,'function');model.listeners.click()}
  assert.equal(saves,models.length);assert.deepEqual(rehearsal.listeners,{});
+})
+
+test('同步 Session 内容到记忆：同一能力设置入口仅在已开启且验证当前 AI 记忆路线时允许新启用',async()=>{
+ const home=mkdtempSync(join(tmpdir(),'fish-memory-cap-opt-in-'))
+ let handler;let probes=0
+ const llm={listProviders:()=>[{id:'fixture'}],async *stream(req){probes++;assert.deepEqual(req.tools,[]);yield {type:'text-delta',text:'DAFEIYU_MODEL_TEST_OK'};yield {type:'finish',reason:{kind:'stop'}}}}
+ try{
+  const stateDir=join(home,'bili-duty');mkdirSync(stateDir,{recursive:true})
+  const caps={platform:false,autonomous:false,persona:true,automaticMemory:false,bridge:false}
+  writeFileSync(join(stateDir,SESSION_INTEGRATION_FILE),JSON.stringify({version:2,capabilities:caps,revision:1,pending:null}))
+  const ctx={get:k=>k==='llm'?llm:k==='dshHomePath'?(...xs)=>join(home,...xs):undefined,logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>f(),settings:{describe(){return []}}}
+  apply(ctx,{mainSessionMemoryEnabled:true,mainSessionMemorySemanticEnabled:false,mainSessionMemoryModelProvider:'fixture',mainSessionMemoryModelId:'memory-model'})
+  const call=async(method,path,body)=>{const req=Readable.from(body?[Buffer.from(JSON.stringify(body))]:[]);req.method=method;req.url='/api/bili-duty/'+path;req.headers={host:'127.0.0.1:8011',origin:'http://127.0.0.1:8011','x-dafeiyu-management-intent':'1'};let status=200,payload='';await handler(req,{writeHead(x){status=x},end(x){payload=String(x||'')}});return {status,body:JSON.parse(payload)}}
+  const opt={capabilities:{...caps,automaticMemory:true},expectedRevision:1,confirm:'REQUEST_CAPABILITIES_RESTART'}
+  const before=readFileSync(join(stateDir,SESSION_INTEGRATION_FILE),'utf8')
+  assert.equal((await call('GET','onboarding/status')).body.memoryModelReady,false)
+  const disabled=await call('POST','onboarding/capabilities',opt);assert.equal(disabled.status,409);assert.match(disabled.body.error,/AI 辅助记忆检索/);assert.equal(readFileSync(join(stateDir,SESSION_INTEGRATION_FILE),'utf8'),before)
+  assert.equal((await call('POST','config',{mainSessionMemorySemanticEnabled:true,mainSessionMemoryModelProvider:'fixture',mainSessionMemoryModelId:'memory-model'})).status,200)
+  assert.equal((await call('GET','onboarding/capabilities')).body.memoryModelReady,false)
+  assert.equal((await call('POST','onboarding/capabilities',opt)).status,409)
+  assert.equal(probes,0)
+  const verified=await call('POST','model-test',{task:'memory'});assert.equal(verified.status,200,JSON.stringify(verified.body));assert.equal(verified.body.ok,true,JSON.stringify(verified.body))
+  assert.equal((await call('GET','onboarding/status')).body.memoryModelReady,true)
+  const saved=await call('POST','onboarding/capabilities',opt);assert.equal(saved.status,200,JSON.stringify(saved.body));assert.equal(saved.body.restartRequired,true);assert.deepEqual(saved.body.active,caps);assert.deepEqual(saved.body.requested,opt.capabilities);assert.equal(probes,1)
+ }finally{rmSync(home,{recursive:true,force:true})}
 })

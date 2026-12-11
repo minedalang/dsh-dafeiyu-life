@@ -2476,7 +2476,7 @@ dialog[open]::backdrop{opacity:1}
       <label class="integration-option" for="fs-cap-platform"><span class="integration-option-top"><strong>B站平台接入</strong><input id="fs-cap-platform" type="checkbox" disabled></span><small>需要 B站生活和互动时开启；关闭并重启后，引导不要求 B站登录。</small></label>
       <label class="integration-option" for="fs-cap-autonomous"><span class="integration-option-top"><strong>自主生活</strong><input id="fs-cap-autonomous" type="checkbox" disabled></span><small>按已设节奏自主探索；当前自主生活需要 B站平台接入及前置核验。</small></label>
       <label class="integration-option" for="fs-cap-persona"><span class="integration-option-top"><strong>主 Session 人格与表达</strong><input id="fs-cap-persona" type="checkbox" disabled></span><small>关闭可保留原会话身份、表达方式。</small></label>
-      <label class="integration-option" for="fs-cap-automaticMemory"><span class="integration-option-top"><strong>自动记忆上下文（建议开启）</strong><input id="fs-cap-automaticMemory" type="checkbox" disabled></span><small>自动整理主 Session 真实对话与按需记忆上下文；还需在 AI 模型配置开启并验证 AI 辅助记忆检索。与生活经历汇报无关，关闭后仍可手动回忆和记录。</small></label>
+      <label class="integration-option" for="fs-cap-automaticMemory"><span class="integration-option-top"><strong>同步 Session 内容到记忆</strong><input id="fs-cap-automaticMemory" type="checkbox" disabled></span><small>自动整理主 Session 对话中的有意义经历。需先开启并验证 AI 辅助记忆检索。</small></label>
       <label class="integration-option" for="fs-cap-bridge"><span class="integration-option-top"><strong>主 Session 自主交流与汇报能力</strong><input id="fs-cap-bridge" type="checkbox" disabled></span><small>总能力开关：允许主 Session 自主联系、短暂停顿续聊和生活汇报。关闭后暂停这些能力，不影响独立自动记忆。当前自主交流与汇报仍需 B站平台接入、自主生活及人格能力；具体授权在 Session 接入页设置。</small></label>
     </fieldset>
     <div class="integration-footer"><div><p id="fs-integration-state" role="status" aria-live="polite">正在读取配置…</p><p class="muted integration-safety">重启生效；保留现有记忆和权限。</p></div><button type="button" id="fs-cap-refresh">刷新状态</button><button id="fs-integration-save" type="button" class="primary" disabled>保存并准备重启</button></div>
@@ -3016,7 +3016,7 @@ dialog[open]::backdrop{opacity:1}
 <label class="main-session-control" for="main-session-background-resume"><span class="main-session-control-copy"><strong>允许后台恢复主 Session</strong><small>默认开启。有已授权的联系或到期经历汇报时，可请求 DSH 恢复已绑定的会话；不会额外授权聊天。旧宿主不支持时仍需手动打开原会话。</small></span><input role="switch" class="ui-toggle" id="main-session-background-resume" type="checkbox" checked></label>
 <label class="main-session-control" for="main-session-enabled"><span class="main-session-control-copy"><strong>向主 Session 自动汇报生活经历</strong><small>定时发送简短经历提醒，不唤醒模型。关闭不影响记忆。</small></span><input role="switch" class="ui-toggle" id="main-session-enabled" type="checkbox"></label>
 <label class="main-session-control" for="owner-spontaneous-chat-enabled"><span class="main-session-control-copy"><strong>允许自主联系</strong><small>肥鱼可以自己决定是否找主人聊天</small></span><input role="switch" class="ui-toggle" id="owner-spontaneous-chat-enabled" type="checkbox" checked></label>
-</div><p class="muted">想让鱼鱼自动记住主 Session 聊天？请开启「快速设置 → 能力开关 → 自动记忆上下文」，并开启、验证 AI 辅助记忆检索。不需要开启生活经历汇报。</p><div class="toolbar"><button type="button" data-open-tab="firststart" data-open-anchor="fs-session-integration">前往自动记忆能力设置</button><button type="button" data-open-tab="models" data-open-anchor="main-memory-semantic">前往 AI 辅助记忆检索</button></div></div>
+</div><div class="main-session-controls"><label class="main-session-control" for="session-memory-sync-capability"><span class="main-session-control-copy"><strong>同步 Session 内容到记忆</strong><small id="session-memory-sync-state" role="status">等待读取</small></span><input role="switch" class="ui-toggle" id="session-memory-sync-capability" type="checkbox" disabled></label></div><div class="toolbar"><button type="button" data-open-tab="models" data-open-anchor="main-memory-semantic">AI 辅助记忆检索 ↗</button></div></div>
 <div class="settings-section autonomous-only" id="owner-contact-plan-section"><h4>💬 主人交流机会 · 安静时间与节奏</h4>
 <p class="muted">只设置主人允许被联系的边界，不指定肥鱼的性格、情绪或必须发言。主 Session 与主人 B站私信共用主动联系额度；一轮多个气泡仍只算一次联系。</p>
 <fieldset id="owner-contact-options" aria-label="主人交流计划与续聊权限" style="border:0;padding:0;margin:0;min-width:0"><div class="choice-presets" role="radiogroup" aria-label="主动联系主人节奏卡片">
@@ -3025,18 +3025,18 @@ dialog[open]::backdrop{opacity:1}
 <label class="choice-card"><input type="radio" name="owner-contact-choice" value="lively"><span class="choice-icon" aria-hidden="true">✨</span><strong>积极交流</strong><small>08:00–23:00 · 2 小时冷却 · 每日 4 次 · 沉默 20 分钟</small></label>
 <label class="choice-card"><input type="radio" name="owner-contact-choice" value="custom"><span class="choice-icon" aria-hidden="true">🎛️</span><strong>自己设定</strong><small>自由设置时间窗、冷却、每日上限与沉默阈值</small></label>
 </div>
-<div id="owner-contact-custom" hidden><div class="fields">
+<div id="owner-contact-custom" hidden style="margin:14px 0 16px"><div class="fields">
 <div><label for="owner-contact-start">允许联系开始小时（0–23）</label><input id="owner-contact-start" type="number" min="0" max="23" value="9"></div>
 <div><label for="owner-contact-end">允许联系结束小时（0–24）</label><input id="owner-contact-end" type="number" min="0" max="24" value="22"></div>
-<div><label for="owner-contact-cooldown">至少间隔（30–10080 分钟）</label><input id="owner-contact-cooldown" type="number" min="30" max="10080" value="240"></div>
-<div><label for="owner-contact-daily">每日最多联系（1–24 次）</label><input id="owner-contact-daily" type="number" min="1" max="24" value="2"></div>
+<div><label for="owner-contact-cooldown">至少间隔（1–10080 分钟）</label><input id="owner-contact-cooldown" type="number" min="1" max="10080" value="240"></div>
+<div><label for="owner-contact-daily">每日最多联系（0 = 不限量，1–24 次）</label><input id="owner-contact-daily" type="number" min="0" max="24" step="1" value="2"></div>
 <div><label for="owner-contact-silence">主人沉默达到（5–1440 分钟）</label><input id="owner-contact-silence" type="number" min="5" max="1440" value="45"></div>
 </div></div>
 <div class="main-session-controls">
 <label class="main-session-control" for="main-session-silence-enabled"><span class="main-session-control-copy"><strong>主 Session · 沉默后联系</strong><small>较长时间没有新对话时，Life 可考虑重新联系</small></span><input role="switch" class="ui-toggle" id="main-session-silence-enabled" type="checkbox" checked></label>
 <label class="main-session-control" for="owner-dm-silence-enabled"><span class="main-session-control-copy"><strong>主人私信 · 沉默后联系</strong><small>较长时间沉默后，Life 可考虑重新联系</small></span><input role="switch" class="ui-toggle" id="owner-dm-silence-enabled" type="checkbox" checked></label>
 </div>
-<p class="muted">上方 20／45／120 分钟属于<strong>长时间主动联系</strong>；聊天内短暂停顿续聊纳入 Life 自然交流的既有机制，不再提供重复设置。以上仅为允许联系的边界，肥鱼仍可选择不说话；必须有已连接的主 Session / 授权的主人私信才能实际发送。</p>
+<p class="muted">上方沉默时间属于<strong>长时间主动联系</strong>；聊天内短暂停顿续聊纳入 Life 自然交流的既有机制，不再提供重复设置。不限量仅取消每日次数上限，时间窗、最短间隔和同一契机防重仍有效。以上仅为允许联系的边界，肥鱼仍可选择不说话；必须有已连接的主 Session / 授权的主人私信才能实际发送。</p>
 <p id="owner-contact-status" class="muted" role="status">当前交流边界未读取。关闭上方总开关时，下方方案与两个续聊权限都不能编辑或生效。</p></fieldset>
 </div>
 <p class="muted autonomous-only">这里只列出当前 DSH 中活着的会话，不从硬盘猜“最近会话”。可直接新建并绑定，也可选择已有会话后保存。切换不会清空大肥鱼的身份级长期记忆。</p>
@@ -3773,8 +3773,8 @@ dialog[open]::backdrop{opacity:1}
 <div><label for="comment-own-top-per-user">我的顶层评论下：同一人近24小时最多回复（1–1000）</label><input id="comment-own-top-per-user" type="number" min="1" max="1000" value="5"></div>
 <div><label for="comment-own-nested-per-user">我的楼中楼回复下：同一人近24小时最多回复（1–1000）</label><input id="comment-own-nested-per-user" type="number" min="1" max="1000" value="3"></div>
 </div><p class="muted">同一 UID 在不同评论场景中的限额，已移至「次数与额度」。已核验的评论留言会进入统一自然回复判断；仍受每次轮询、近24小时总上限和公开评论全局自然日硬上限约束。广告、刷屏、恶意攻击等仍可跳过。</p></div>
-<div class="settings-section" id="comment-at-section"><h4>被 @ 邀请（新安装默认开启）</h4>
-<p class="muted">开启后，来自任何已核实 UID 的新 @ 都可以进入鱼鱼的自主回复判断；并不保证回复。仍遵守时效、上下文核验、评论额度及发送权限。<strong>只读收集授权好友的视频偏好不需要开启公开回复</strong>。首次开启不回复历史通知；鱼鱼不会因此获得主动 @ 别人的权限。</p>
+<div class="settings-section" id="comment-at-section"><h4>被 @ 邀请</h4>
+<p class="muted">开启后，来自任何已核实 UID 的新 @ 都可以进入鱼鱼的自主回复判断；并不保证回复。仍遵守时效、上下文核验、评论额度及发送权限。<strong>只读收集授权好友的视频偏好不需要开启公开回复</strong>。当前账号需明确保存开启；新绑定账号不会继承旧账号的授权。首次开启不回复历史通知，也不授予主动 @ 权限。</p>
 <div class="checkline"><input role="switch" class="ui-toggle" type="checkbox" id="comment-at-enabled" checked><label for="comment-at-enabled">开启收到 @ 后的自主回复判断</label></div>
 <p class="muted">回复对象不再需要白名单；好友名册中的 @ 意愿开关只控制已授权好友的只读偏好观察。<strong>通知是否被识别、为什么没有回复</strong>，请到「开发者工具 → @ 邀请处理诊断」查看。</p>
 </div>

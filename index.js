@@ -1123,8 +1123,8 @@ function reportMeta() {
     if ('ownerSpontaneousChatEnabled' in p) p.ownerSpontaneousChatEnabled = p.ownerSpontaneousChatEnabled === true
     for(const key of ['mainSessionSilenceFollowupEnabled','mainSessionShortPauseEnabled','ownerDmSilenceFollowupEnabled'])if(key in p)p[key]=p[key]===true
     if('ownerContactPreset' in p){if(!['quiet','natural','lively','custom'].includes(p.ownerContactPreset))throw Error('主人联系卡片方案不合法')}
-    for(const [key,min,max] of [['ownerContactStartHour',0,23],['ownerContactEndHour',0,24],['ownerContactCooldownMinutes',30,10080],['ownerContactDailyLimit',1,24],['ownerContactSilenceMinutes',5,1440],['mainSessionShortPauseSeconds',60,180]]){
-      if(key in p){const n=Number(p[key]);if(!Number.isSafeInteger(n)||n<min||n>max)throw Error(key+' 应在 '+min+'–'+max+' 范围内');p[key]=n}
+    for(const [key,min,max] of [['ownerContactStartHour',0,23],['ownerContactEndHour',0,24],['ownerContactCooldownMinutes',1,10080],['ownerContactDailyLimit',0,24],['ownerContactSilenceMinutes',5,1440],['mainSessionShortPauseSeconds',60,180]]){
+      if(key in p){const v=p[key],n=Number(v);if((key==='ownerContactDailyLimit'&&!(typeof v==='number'||(typeof v==='string'&&v.trim()!=='')))||!Number.isSafeInteger(n)||n<min||n>max)throw Error(key+' 应在 '+min+'–'+max+' 范围内');p[key]=n}
     }
     if ('mainSessionId' in p) p.mainSessionId = String(p.mainSessionId || '').trim().replace(/^session-/,'').replace(/[\r\n\0]/g,'').slice(0,180)
     if ('mainSessionAutoSync' in p) p.mainSessionAutoSync = p.mainSessionAutoSync !== false
@@ -5129,6 +5129,13 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // Host-only model-call telemetry. It never makes another model call, stores
   // no prompts or responses, and makes unknown token/price data explicit.
   const modelInvocationJournal=createModelInvocationJournal({dataDir:stateDir,getAccountTag:trustedLifeAccountTag})
+  // Both management entries enable the same restart-scoped capability.
+  // An explicit new opt-in needs the existing verified, saved AI memory route.
+  // Never revoke a saved capability or rewrite memory merely because a model is unavailable.
+  function sessionMemoryCapabilityReady(){
+    if(cfg.mainSessionMemoryEnabled!==true||cfg.mainSessionMemorySemanticEnabled!==true||!hostModel())return false
+    try{return hostVerification.has(currentHostMemoryRoute())}catch{return false}
+  }
   function standaloneMemoryModelReady(){
     if(!localMemoryReady()||platformReady()||cfg.mainSessionMemorySemanticEnabled!==true)return false
     const native=hostModel()
@@ -12040,10 +12047,14 @@ logger:{warn:m=>log('社交意图：'+m)}
       }catch(e){return sendJson(res,400,{ok:false,error:'生活时间线读取失败：'+String(e?.message||e).slice(0,180)})}
     }
 
-    if(req.method==='GET' && path==='/api/bili-duty/onboarding/status')
-      return sendJson(res,200,{...firstStart.status(),sessionIntegration:sessionIntegration.status(),capabilities:sessionIntegration.capabilityStatus(),mainDependencyUpdate:mainDependencyUpdateStatus(),localMemoryReady:localMemoryReady(),platformReady:platformReady(),memoryFoundationReady:memoryFoundation(),standaloneMemoryModelReady:standaloneMemoryModelReady(),memoryModelEnabled:cfg.mainSessionMemorySemanticEnabled===true})
-    if(req.method==='GET' && path==='/api/bili-duty/onboarding/capabilities')
-      return sendJson(res,200,sessionIntegration.capabilityStatus())
+    if(req.method==='GET' && path==='/api/bili-duty/onboarding/status'){
+      refreshCfg()
+      return sendJson(res,200,{...firstStart.status(),sessionIntegration:sessionIntegration.status(),capabilities:sessionIntegration.capabilityStatus(),mainDependencyUpdate:mainDependencyUpdateStatus(),localMemoryReady:localMemoryReady(),platformReady:platformReady(),memoryFoundationReady:memoryFoundation(),standaloneMemoryModelReady:standaloneMemoryModelReady(),memoryModelEnabled:cfg.mainSessionMemorySemanticEnabled===true,memoryModelReady:sessionMemoryCapabilityReady()})
+    }
+    if(req.method==='GET' && path==='/api/bili-duty/onboarding/capabilities'){
+      refreshCfg()
+      return sendJson(res,200,{...sessionIntegration.capabilityStatus(),memoryModelReady:sessionMemoryCapabilityReady()})
+    }
     if(req.method==='GET' && path==='/api/bili-duty/onboarding/integration-mode')
       return sendJson(res,200,sessionIntegration.status())
     if(req.method==='POST' && path==='/api/bili-duty/onboarding/integration-mode')return sendJson(res,409,{ok:false,error:'旧使用模式入口已退役，请使用独立能力设置'})
@@ -12059,6 +12070,10 @@ logger:{warn:m=>log('社交意图：'+m)}
           const guide=firstStart.status(),current=sessionIntegration.capabilityStatus()
           if(typeof guideChoice!=='boolean'||!guide.platformChoiceAvailable||!current.available||body.capabilities?.platform!==guideChoice||Object.keys(current.active).some(k=>k!=='platform'&&body.capabilities?.[k]!==current.active[k]))throw Error('首次引导平台选择已变化，请刷新')
         }
+        refreshCfg()
+        const current=sessionIntegration.capabilityStatus()
+        if(current.available&&current.active.automaticMemory===false&&body?.capabilities?.automaticMemory===true&&!sessionMemoryCapabilityReady())
+          throw Error('请先开启、配置并验证 AI 辅助记忆检索，再启用同步 Session 内容到记忆。')
         const next=sessionIntegration.requestCapabilities(body)
         if(guideChoice!==undefined)firstStart.choosePlatform(guideChoice)
         if(next.restartRequired){
