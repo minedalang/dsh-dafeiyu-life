@@ -127,7 +127,7 @@ import { loadCred as dmCred, listSessions as dmList, readNewSessions, fetchMsgs 
 import { ensureUv } from './lib/uvfetch.mjs'
 import { createDmAutoReply, ownerPollUpgrade } from './lib/dm-autoreply.mjs'
 import { extractBiliDmReceiptId, dmSendFailureDiagnostic, dmSendWireDiagnostic, dmSendFailureEvidence, dmSendFailureFacts } from './lib/dm-send-receipt.mjs'
-import { checkOwnerContact, ownerContactLocalDay } from './lib/owner-contact-policy.mjs'
+import { checkOwnerContact } from './lib/owner-contact-policy.mjs'
 import { listRecommendationCandidates } from './lib/video-recommendations.mjs'
 import { intakeAiReadProposals } from './lib/social-todo-intake.mjs'
 import {listChosenOwnerTodos,updateChosenOwnerTodo} from './lib/owner-todos.mjs'
@@ -139,7 +139,7 @@ import {readLifePlannerDiagnostics} from './lib/life-planner-status.mjs'
 import { projectLifeIntegrationStatus,projectLifeWorldEvidence } from './lib/life-system-integration.mjs'
 import { createLifeAgentEvents } from './lib/life-agent-events.mjs'
 import {summarizeHomeFeedResult,openLifeHomeEpisode} from './lib/life-home-feed-evidence.mjs'
-import {quickMemoryState,quickSocialState,recommendFirstLifeSetup,recommendFirstDmSetup,quickMemoryPlan,quickSocialPlan} from './lib/quick-setup-options.mjs'
+import {quickMemoryState,quickSocialState,recommendFirstLifeSetup,recommendFirstDmSetup,quickMemoryPlan,quickSocialPlan,overallLifeState,overallLifePlan} from './lib/quick-setup-options.mjs'
 import { createSocialDecisionOwnership } from './lib/social-decision-ownership.mjs'
 import { createSocialHandoffFence } from './lib/social-handoff-fence.mjs'
 import { createSocialSendTransaction } from './lib/social-send-transaction.mjs'
@@ -8183,13 +8183,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     runFriendInitiative:runProactiveFriendChat,
     getOwnerChatReadiness:()=>{
       const scope=trustedLifeAccountTag()
-      const today=ownerContactLocalDay(Date.now())
-      const idle=mainSessionBridge?.ownerChatReadiness({sourceKey:scope+':idle:'+today})||{eligible:false}
+      const idle=mainSessionBridge?.idleContactCandidate(scope)||{eligible:false}
       const silence=mainSessionBridge?.mainSilenceCandidate()||{eligible:false}
       const explorations=ownerExplorationReadiness(),mainAvailable=idle.eligible===true||silence.eligible===true
-      return {...idle,eligible:mainAvailable||explorations.length>0,mainAvailable,idleEligible:idle.eligible===true,silenceEligible:silence.eligible===true,explorations}
+      return {...idle,eligible:mainAvailable||explorations.length>0,mainAvailable,idleEligible:idle.eligible===true,idleSourceKey:idle.sourceKey,silenceEligible:silence.eligible===true,explorations}
     },
-    runOwnerChat:async({id,reason,expectedAccount,exploration,text,expectedGeneration,ownerContactTestCurrent=()=>true})=>{
+    runOwnerChat:async({id,reason,expectedAccount,exploration,text,expectedGeneration,idleSourceKey,ownerContactTestCurrent=()=>true})=>{
       refreshCfg()
       if(cfg.masterEnabled!==true||cfg.lifeAgentMode!=='active'||cfg.ownerSpontaneousChatEnabled!==true||
          !/^[a-f0-9]{16}$/.test(expectedAccount)||trustedLifeAccountTag()!==expectedAccount)return {ok:false,reason:'account-or-permission-changed'}
@@ -8233,12 +8232,13 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         lifeAgentEvents.peek(4).find(x=>x.id===id&&x.kind==='experience-ready')
       if(!e)return {ok:false,reason:'source-not-current'}
       const sourceKey=id==='owner-idle'
-        ?expectedAccount+':idle:'+ownerContactLocalDay(Date.now())
+        ?idleSourceKey
         :id==='owner-silence'?mainSessionBridge?.mainSilenceCandidate()?.sourceKey
         :expectedAccount+':'+id
+      if(id==='owner-idle'&&(!sourceKey||mainSessionBridge?.idleContactCandidate(expectedAccount)?.sourceKey!==sourceKey))return {ok:false,reason:'source-not-current'}
       const epoch=accountBinding.generation()
       const isCurrent=()=>ownerContactTestCurrent()&&epoch===accountBinding.generation()&&trustedLifeAccountTag()===expectedAccount&&
-        (e.kind==='experience-ready'?lifeAgentEvents.peek(4).some(row=>row.id===id&&row.kind===e.kind):e.kind==='owner-silence'?mainSessionBridge?.mainSilenceCandidate()?.sourceKey===sourceKey:true)
+        (e.kind==='experience-ready'?lifeAgentEvents.peek(4).some(row=>row.id===id&&row.kind===e.kind):e.kind==='owner-silence'?mainSessionBridge?.mainSilenceCandidate()?.sourceKey===sourceKey:e.kind==='self-initiated'?mainSessionBridge?.idleContactCandidate(expectedAccount)?.sourceKey===sourceKey:true)
       return mainSessionBridge?.initiateOwnerChat({sourceKey,eventKind:e.kind,reason,isCurrent})||{ok:false,reason:'session-bridge-unavailable'}
     },
     // The planner can prioritize a real ongoing episode without granting any
@@ -11195,7 +11195,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           const scope=trustedLifeAccountTag(),generation=accountBinding.generation(),sessionId=String(cfg.mainSessionId||'')
           const isCurrent=()=>{refreshCfg();return Boolean(scope&&sessionId&&trustedLifeAccountTag()===scope&&accountBinding.generation()===generation&&String(cfg.mainSessionId||'')===sessionId&&cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&cfg.ownerSpontaneousChatEnabled===true&&!disasterPending()&&!migrationPending()&&!accountBinding.status().blocked)}
           if(!isCurrent())return sendJson(res,409,{ok:false,error:'主 Session 联系许可、账号或运行状态未就绪'})
-          const ready=mainSessionBridge.ownerChatReadiness({sourceKey:scope+':idle:'+ownerContactLocalDay(Date.now())})
+          const ready=mainSessionBridge.idleContactCandidate(scope)
           const contactDiagnostic=()=>{const d=mainSessionBridge.sessionDirectory();return {targetState:d.targetState,backgroundResumeEnabled:d.backgroundResumeEnabled,backgroundResumeSupported:d.backgroundResumeSupported,backgroundResumeFailure:d.backgroundResumeFailure}}
           if(!ready.eligible)return sendJson(res,409,{ok:false,error:ready.reason,contactDiagnostic:{...contactDiagnostic(),...(ready.reason==='quiet-hours'?{localHour:ready.localHour,startHour:ready.policy.startHour,endHour:ready.policy.endHour}:{})}})
           const result=await autonomousPlanner.tick({force:true,manualOwnerContact:{isCurrent}})
@@ -12082,9 +12082,16 @@ logger:{warn:m=>log('社交意图：'+m)}
         return sendJson(res,200,next)
       }catch(e){return sendJson(res,409,{ok:false,error:String(e?.message||e).slice(0,160)})}
     }
+    const overallLifeContext=()=>{
+      const caps=sessionIntegration.capabilityStatus(),platform=caps.active?.platform===true
+      if(!caps.available||caps.restartRequired)throw Error('能力配置待重启或暂不可用')
+      const account=platform?accountBinding.status():null
+      const scope=account&&!account.blocked&&account.activeUid?String(account.activeUid)+':'+account.generation:''
+      return {platform,scope,capabilityRevision:caps.revision,ready:platform&&Boolean(scope)&&firstStart.status().requiredReady&&firstStart.status().completed,autonomous:caps.active?.autonomous===true,bridge:caps.active?.bridge===true}
+    }
     if(req.method==='GET' && path==='/api/bili-duty/onboarding/quick/options'){
       refreshCfg()
-      return sendJson(res,200,{ok:true,life:lifeSettingsV2(cfg),recommendLife:recommendFirstLifeSetup({pending:firstStart.status().lifeSetupPending,config:cfg,touchedKeys,nativeUser:settingsDesc()?.user}),memory:quickMemoryState(cfg),social:{...quickSocialState(cfg),recommendDm:recommendDmSetup()},requiredReady:firstStart.status().requiredReady})
+      return sendJson(res,200,{ok:true,life:lifeSettingsV2(cfg),recommendLife:recommendFirstLifeSetup({pending:firstStart.status().lifeSetupPending,config:cfg,touchedKeys,nativeUser:settingsDesc()?.user}),memory:quickMemoryState(cfg),overall:sessionIntegration.capabilityStatus().available&&!sessionIntegration.capabilityStatus().restartRequired?overallLifeState(cfg,overallLifeContext()):null,social:{...quickSocialState(cfg),recommendDm:recommendDmSetup()},requiredReady:firstStart.status().requiredReady})
     }
     if(req.method==='POST' && path.startsWith('/api/bili-duty/onboarding/')){
       const origin=String(req.headers.origin||''),host=String(req.headers.host||'')
@@ -12103,6 +12110,20 @@ logger:{warn:m=>log('社交意图：'+m)}
           return sendJson(res,200,finished)
         }
         if(path.endsWith('/quick/seen'))return sendJson(res,200,firstStart.acknowledgeQuickSetup())
+        if(path.endsWith('/quick/overall')){
+          if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'需要明确的主人同源操作'})
+          const body=await readBody(req,8192)
+          refreshCfg()
+          const context=overallLifeContext()
+          if(context.platform){accountBinding.assertReady();if(!trustedLifeAccountTag())throw Error('当前 Life 账号尚未核验')}
+          const plan=overallLifePlan(cfg,body,context)
+          if(body.previewOnly===true)return sendJson(res,200,{ok:true,preview:true,changed:plan.changed,selections:plan.selections,needsFriendConfirmation:plan.needsFriendConfirmation})
+          // Single original config save; account-specific grants are written by saveCfg.
+          const result=Object.keys(plan.patch).length?await persistCfg(plan.patch,{stageFirstGuide:true}):{host:{ok:true},localVerified:true}
+          if(plan.patch.lifeAgentMode==='off')lifeSocialShadow.revoke()
+          if(result.localVerified===true&&context.platform){if(plan.selections.life!=='keep')firstStart.finishLifeSetup();if(plan.selections.dm!=='keep')firstStart.finishDmSetup()}
+          return sendJson(res,200,{ok:true,localVerified:result.localVerified,host:result.host})
+        }
         if(path.endsWith('/quick/save')){
           const body=await readBody(req)
           refreshCfg()

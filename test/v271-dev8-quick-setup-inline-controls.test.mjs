@@ -1,12 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync,mkdtempSync,rmSync} from 'node:fs'
+import {readFileSync,mkdtempSync,rmSync,mkdirSync,writeFileSync,existsSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {Readable} from 'node:stream'
 import {createFirstStart} from '../lib/first-start.mjs'
 import {quickMemoryState,quickSocialState,quickMemoryPlan,quickSocialPlan,recommendFirstDmSetup} from '../lib/quick-setup-options.mjs'
 import {apply} from '../index.js'
+import {SESSION_INTEGRATION_FILE} from '../lib/session-integration-policy.mjs'
+import {createHash} from 'node:crypto'
 
 const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8')
 test('快速设置实际可保存、原页参数保持同一配置键，模型仍独立配置',()=>{
@@ -78,6 +80,10 @@ test('真实 HTTP：首次设置可保存非外发配置，新增社交和自主
   const before=await call('GET','onboarding/quick/options')
   assert.equal(before.status,200)
   assert.equal(before.data.requiredReady,false)
+  assert.ok(before.data.overall.revision)
+  const overall={profile:'free',revision:before.data.overall.revision,previewOnly:true}
+  assert.equal((await call('POST','onboarding/quick/overall',overall)).status,400)
+  assert.equal((await call('POST','onboarding/quick/overall',overall,'https://evil.example')).status,403)
   assert.equal(before.data.social.values.dmStrangerAutonomyEnabled!==undefined,true)
   assert.equal(before.data.social.recommendDm,true)
   assert.equal(before.data.social.values.dmStrangerAutonomyEnabled,false)
@@ -148,4 +154,46 @@ test('自由交流统一推荐文案，首次默认预选但保留既有选择�
  assert.deepEqual(plan.patch,{dmStrangerAutonomyEnabled:true});
  assert.equal(cfg.dmStrangerAutonomyEnabled,false);
  assert.equal(quickSocialState({...cfg,...plan.patch}).dmChoice,'free');
+})
+
+test('整体生活方案复用原规划；预览无写入，真实授权明确确认且绑定账号代际',async()=>{
+ const {overallLifeState,overallLifePlan}=await import('../lib/quick-setup-options.mjs')
+ const cfg={masterEnabled:false,lifeAgentMode:'off',dmStrangerAutonomyEnabled:false,lifeProactiveFriendDmEnabled:false,lifeNaturalDmOutreachEnabled:false,mainSessionId:'original',friendDirectory:'[]',mainSessionMemorySemanticEnabled:false,mainSessionMemoryModelId:'old',ownerContactPreset:'custom',ownerContactDailyLimit:0,ownerContactCooldownMinutes:1}
+ const before=structuredClone(cfg),ctx={platform:true,scope:'fixture:1',capabilityRevision:3,ready:true,autonomous:true,bridge:true},state=overallLifeState(cfg,ctx)
+ const body={profile:'free',revision:state.revision,previewOnly:true}
+ const plan=overallLifePlan(cfg,body,ctx);assert.deepEqual(cfg,before);assert.equal(plan.patch.masterEnabled,true);assert.equal(plan.patch.autonomousPlannerMinutes,10);assert.equal(plan.patch.mainSessionMemoryHalfLifeDays,45);assert.equal(plan.patch.autoComment,true);assert.equal(plan.patch.dmStrangerAutonomyEnabled,true);assert.equal(plan.patch.lifeProactiveFriendDmEnabled,true);assert.equal(plan.needsFriendConfirmation,true);assert.equal(plan.patch.ownerContactPreset,'lively');assert.equal(plan.patch.mainSessionAutoSync,true)
+ for(const k of ['lifeNaturalDmOutreachEnabled','mainSessionId','friendDirectory','mainSessionMemorySemanticEnabled','mainSessionMemoryModelId','ownerContactDailyLimit','ownerContactCooldownMinutes','commentAtEnabled'])assert.equal(Object.hasOwn(plan.patch,k),false,k)
+ assert.throws(()=>overallLifePlan(cfg,{...body,previewOnly:false,confirm:'APPLY_OVERALL_LIFE'},ctx),/独立明确确认/)
+ assert.deepEqual(overallLifePlan(cfg,{...body,previewOnly:false,confirm:'APPLY_OVERALL_LIFE',confirmFriendDm:'ENABLE_LIFE_FRIEND_CHAT'},ctx).patch,plan.patch)
+ for(const changedContext of [{scope:'fixture:2'},{capabilityRevision:4},{ready:false},{autonomous:false}])assert.throws(()=>overallLifePlan(cfg,body,{...ctx,...changedContext}))
+ assert.throws(()=>overallLifePlan({...cfg,ownerContactCooldownMinutes:2},body,ctx),/变化/)
+ const quiet=overallLifePlan({...cfg,lifeNaturalDmOutreachEnabled:true},{profile:'quiet',previewOnly:true,revision:overallLifeState({...cfg,lifeNaturalDmOutreachEnabled:true},ctx).revision},ctx);assert.equal(quiet.patch.lifeNaturalDmOutreachEnabled,false);assert.equal(quiet.patch.dmWatch,false);assert.equal(quiet.patch.autoVideoLike,false)
+ const custom={profile:'custom',revision:state.revision,previewOnly:true,selections:Object.fromEntries(state.groups.map(k=>[k,'keep']))};assert.deepEqual(overallLifePlan(cfg,custom,ctx).patch,{});assert.throws(()=>overallLifePlan(cfg,{...custom,selections:{memory:'balanced'}},ctx),/不完整/)
+ const local={platform:false,scope:'',capabilityRevision:4},localState=overallLifeState(cfg,local);const l=overallLifePlan(cfg,{profile:'free',revision:localState.revision,previewOnly:true},local);assert.equal(l.patch.mainSessionMemoryHalfLifeDays,45);for(const k of ['masterEnabled','dmWatch','lifeProactiveFriendDmEnabled','mainSessionAutoSync','ownerContactPreset'])assert.equal(Object.hasOwn(l.patch,k),false,k);assert.throws(()=>overallLifePlan(cfg,{profile:'custom',revision:localState.revision,previewOnly:true,selections:{memory:'balanced',dm:'free'}},local),/不支持/)
+})
+
+
+test('整体方案真实保存入口：独立记忆分支预览、取消、明确确认和过期拒绝',async t=>{
+ const home=mkdtempSync(join(tmpdir(),'overall-local-'));t.after(()=>rmSync(home,{recursive:true,force:true}));const dir=join(home,'bili-duty');mkdirSync(dir,{recursive:true});
+ writeFileSync(join(dir,SESSION_INTEGRATION_FILE),JSON.stringify({version:2,capabilities:{platform:false,autonomous:true,persona:true,automaticMemory:false,bridge:true},revision:1,pending:null}));let handler;
+ apply({get:k=>k==='dshHomePath'?(...p)=>join(home,...p):undefined,logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>f(),settings:{describe(){return []}}},{})
+ const call=async(path,body)=>{const req=Readable.from(body?[Buffer.from(JSON.stringify(body))]:[]);req.method=body?'POST':'GET';req.url='/api/bili-duty/'+path;req.headers={host:'localhost',origin:'http://localhost','x-dafeiyu-management-intent':'1'};let status,data;await handler(req,{writeHead(n){status=n},end(x){data=JSON.parse(String(x))}});return {status,data}};
+ const before=(await call('onboarding/quick/options')).data;assert.deepEqual(before.overall.groups,['memory']);const snapshot=()=>existsSync(join(dir,'config.json'))?readFileSync(join(dir,'config.json'),'utf8'):null;const file=snapshot();const b={profile:'free',revision:before.overall.revision};
+ const preview=await call('onboarding/quick/overall',{...b,previewOnly:true});assert.equal(preview.status,200,JSON.stringify(preview.data));assert.equal(snapshot(),file);assert.equal(preview.data.changed.mainSessionMemoryHalfLifeDays.after,45);assert.equal(preview.data.needsFriendConfirmation,false);
+ assert.equal((await call('onboarding/quick/overall',b)).status,400);assert.equal(snapshot(),file);assert.equal((await call('onboarding/quick/overall',{...b,profile:'custom',selections:{memory:'curious',dm:'free'},confirm:'APPLY_OVERALL_LIFE'})).status,400);
+ const saved=await call('onboarding/quick/overall',{...b,confirm:'APPLY_OVERALL_LIFE'});assert.equal(saved.status,200,JSON.stringify(saved.data));assert.equal(saved.data.localVerified,true);const after=(await call('onboarding/quick/options')).data;assert.equal(after.memory.values.mainSessionMemoryHalfLifeDays,45);assert.deepEqual(after.social.values,before.social.values);assert.equal((await call('onboarding/quick/overall',{...b,confirm:'APPLY_OVERALL_LIFE'})).status,400);
+})
+
+test('整体方案平台分支：真实保存路由在已验证夹具中要求单独熟人授权，保留首引导业务门禁',async t=>{
+ const home=mkdtempSync(join(tmpdir(),'overall-platform-'));t.after(()=>rmSync(home,{recursive:true,force:true}));const dir=join(home,'bili-duty');mkdirSync(dir,{recursive:true});
+ const credential=JSON.stringify({dedeuserid:'10001',sessdata:'fixture-only',bili_jct:'fixture-only'});writeFileSync(join(dir,'bili_credential.json'),credential);
+ writeFileSync(join(dir,'first-start-v1.json'),JSON.stringify({version:1,completed:true,firstGuidePending:true,lifeSetupPending:true,dmSetupPending:true,guidePlatformChoice:true,biliCredentialHash:createHash('sha256').update(credential).digest('hex')}));
+ let handler;const requests=[];const llm={listProviders:()=>[{id:'fixture'}],listModels:()=>[{id:'fixture-model',input:['text']}],resolveModelInfo:async(provider,id)=>({provider,id}),async *stream(req){requests.push(req);yield {type:'text-delta',text:'DAFEIYU_MODEL_TEST_OK'};yield {type:'finish',reason:{kind:'stop'}}}};
+ apply({get:k=>k==='llm'?llm:k==='dshHomePath'?(...p)=>join(home,...p):undefined,logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>f(),settings:{describe(){return []}}},{pluginDefaultModelProvider:'fixture',pluginDefaultModelId:'fixture-model',pluginDefaultModelReasoningEffort:''});
+ const call=async(path,body)=>{const req=Readable.from(body?[Buffer.from(JSON.stringify(body))]:[]);req.method=body?'POST':'GET';req.url='/api/bili-duty/'+path;req.headers={host:'localhost',origin:'http://localhost','x-dafeiyu-management-intent':'1'};let status,data;await handler(req,{writeHead(n){status=n},end(x){data=JSON.parse(String(x))}});return {status,data}};
+ const verified=await call('headless-model/verify',{provider:'fixture',model:'fixture-model',reasoningEffort:''});assert.equal(verified.status,200,JSON.stringify(verified.data));assert.equal((await call('config',{pluginDefaultModelProvider:'fixture',pluginDefaultModelId:'fixture-model',pluginDefaultModelReasoningEffort:''})).status,200);
+ const status=(await call('onboarding/status')).data;assert.equal(status.requiredReady,true,JSON.stringify(status));assert.equal(status.firstGuidePending,true);assert.equal((await call('life-memory/status')).status,423);
+ const before=(await call('onboarding/quick/options')).data;const body={profile:'free',revision:before.overall.revision};const file=readFileSync(join(dir,'config.json'),'utf8');const preview=await call('onboarding/quick/overall',{...body,previewOnly:true});assert.equal(preview.status,200,JSON.stringify(preview.data));assert.equal(preview.data.needsFriendConfirmation,true);assert.equal(readFileSync(join(dir,'config.json'),'utf8'),file);
+ assert.equal((await call('onboarding/quick/overall',{...body,confirm:'APPLY_OVERALL_LIFE'})).status,400);assert.equal(readFileSync(join(dir,'config.json'),'utf8'),file);
+ const saved=await call('onboarding/quick/overall',{...body,confirm:'APPLY_OVERALL_LIFE',confirmFriendDm:'ENABLE_LIFE_FRIEND_CHAT'});assert.equal(saved.status,200,JSON.stringify(saved.data));assert.equal(saved.data.localVerified,true);const after=(await call('onboarding/quick/options')).data;assert.equal(after.social.dmChoice,'free');assert.equal(after.social.shareChoice,'autonomous');assert.equal((await call('life-memory/status')).status,423);assert.equal(requests.length,1);
 })

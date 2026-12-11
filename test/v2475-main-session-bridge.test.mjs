@@ -332,13 +332,13 @@ test('management shows independent permission without implying actual Life decis
 })
 
 function backgroundResumeHarness({resume,configPatch={},registryPatch={}}={}){
-  const dir=temp(),calls=[],rows=[],scope='1234567890abcdef';let generation=1,account=scope
+  const dir=temp(),calls=[],rows=[],scope='1234567890abcdef';let generation=1,account=scope,clock=new Date('2026-10-27T12:00:00').getTime()
   const cfg={...baseConfig(),masterEnabled:true,lifeAgentMode:'active',ownerSpontaneousChatEnabled:true,ownerContactPreset:'natural',...configPatch}
   const registry={list:()=>[{id:'workspace',sessionIds:['abc']}],archivedSessionIds:[],...registryPatch}
   const agent={id:'abc',status:'idle',followup:async()=>calls.push('followup'),inject:async()=>calls.push('inject')}
   const controller={resolveAgent:async id=>{calls.push('resolve:'+id);if(resume)return resume({cfg,agent,rows,registry,changeAccount:()=>{account='fedcba0987654321';generation++},changeGeneration:()=>generation++});rows.push(agent);return {agent}}}
-  const bridge=createMainSessionBridge({dataDir:dir,agents:{list:()=>rows,get:id=>rows.find(a=>a.id===id)},getConfig:()=>cfg,getWatched:()=>watched,getComments:()=>comments,getAccountTag:()=>account,getRecoveryGeneration:()=>generation,getWorkspaceRegistry:()=>registry,getSessionController:()=>controller,now:()=>new Date('2026-10-27T12:00:00').getTime(),logger:{info(){},warn(){}}})
-  return {dir,bridge,cfg,controller,registry,calls,rows,agent,sourceKey:scope+':idle:2026-10-27',close:()=>rmSync(dir,{recursive:true,force:true})}
+  const bridge=createMainSessionBridge({dataDir:dir,agents:{list:()=>rows,get:id=>rows.find(a=>a.id===id)},getConfig:()=>cfg,getWatched:()=>watched,getComments:()=>comments,getAccountTag:()=>account,getRecoveryGeneration:()=>generation,getWorkspaceRegistry:()=>registry,getSessionController:()=>controller,now:()=>clock,logger:{info(){},warn(){}}})
+  return {dir,bridge,cfg,controller,registry,calls,rows,agent,sourceKey:scope+':idle:2026-10-27',advance:ms=>{clock+=ms},close:()=>rmSync(dir,{recursive:true,force:true})}
 }
 test('cold bound main can enter read-only candidate menu; selected Life contact resumes exact host Agent before original claim',async()=>{
   const h=backgroundResumeHarness();try{
@@ -404,4 +404,16 @@ test('native host resume error is preserved as a safe code, not a private except
   const r=await h.bridge.initiateOwnerChat({sourceKey:h.sourceKey,eventKind:'self-initiated'});assert.equal(r.reason,'resume-unconfirmed');assert.equal(h.bridge.sessionDirectory().backgroundResumeFailure,'session/writer-held');assert.doesNotMatch(JSON.stringify(h.bridge.sessionDirectory()),/private path/);assert.deepEqual(h.calls,['resolve:abc']);assert.equal(h.bridge.status().ownerChat.attempts.length,0);
  }finally{h.close()}
  const ambiguous=backgroundResumeHarness({registryPatch:{list:()=>[{id:'workspace',sessionIds:['abc','session-abc']}]}});try{assert.equal(ambiguous.bridge.ownerChatReadiness({sourceKey:ambiguous.sourceKey}).eligible,false);assert.equal((await ambiguous.bridge.initiateOwnerChat({sourceKey:ambiguous.sourceKey,eventKind:'self-initiated'})).ok,false);assert.deepEqual(ambiguous.calls,[])}finally{ambiguous.close()}
+})
+
+
+test('after an accepted online idle contact the next eligible opportunity can resume the cold original session',async()=>{
+ const h=backgroundResumeHarness({configPatch:{ownerContactPreset:'custom',ownerContactStartHour:0,ownerContactEndHour:24,ownerContactCooldownMinutes:1,ownerContactDailyLimit:0}});try{
+  h.rows.push(h.agent);const first=h.bridge.idleContactCandidate();assert.equal(first.eligible,true)
+  assert.equal((await h.bridge.initiateOwnerChat({sourceKey:first.sourceKey,eventKind:'self-initiated'})).queued,true)
+  h.rows.length=0;assert.equal(h.bridge.idleContactCandidate().reason,'cooldown');h.advance(60_000)
+  const next=h.bridge.idleContactCandidate();assert.equal(next.eligible,true);assert.notEqual(next.sourceKey,first.sourceKey);assert.deepEqual(h.calls,['followup'])
+  assert.equal((await h.bridge.initiateOwnerChat({sourceKey:next.sourceKey,eventKind:'self-initiated'})).queued,true);assert.deepEqual(h.calls,['followup','resolve:abc','followup'])
+  assert.equal((await h.bridge.initiateOwnerChat({sourceKey:next.sourceKey,eventKind:'self-initiated'})).reason,'source-used')
+ }finally{h.close()}
 })
