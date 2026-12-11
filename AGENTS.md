@@ -2,6 +2,13 @@
 
 > 本文件仅约束**以后每一次开发**都应遵守的长期原则，不记录当前 dev 编号、某日测试统计、某轮故障经过或未经验证的计划。项目版本以 `package.json` 为准；发布时汇总变更至 `CHANGELOG.md`，日常变更及测试记录由 Git 与交付说明追踪，发布状态写 `docs/release/`，技术方案写 `docs/architecture/`。历史累积开发约束保存在 `docs/archive/` 中的开发历史归档，仅供追溯、不会随普通 npm 包分发，**不是现行规范**。
 
+## 维护者已批准的测试范围（长期约束）
+
+- 保留现有 Node/Python 定向回归、现有轻量验收入口与 BAT 诊断证据分析。
+- 不开发完整 DSH 实机验收控制器、DSH Desktop 自动操作、完整测试编排平台或专用新用户运行沙盒；不为测试新增大量生产接口。
+- 不把运行现有测试包装成“实机自动化”。真实宿主、Windows、B站事件等必要验收仍在阶段交付时集中核对；自然生活行为优先通过日常日志观察，不强制制造事件。
+- 每次交付只列本轮受影响且必须实测的项目、可在日常使用中观察的项目，以及已有证据且无需重复测试的项目。
+
 ## 1. 目标与工作方式
 
 - 大肥鱼是 DSH 中具有连续经历、记忆和生活选择的 AI 角色插件；保留“**坚持鱼的自由发展**”的产品理念。AI 情绪、意愿与成长是行为机制，不声称真实意识。
@@ -45,6 +52,14 @@
 - **LifeMemoryGateway** 及现有记忆体系负责存取、检索与遗忘边界。任务档案、日志与跨渠道摘要不得绕过用户的遗忘操作，不能依靠时间相近、同话题或标题相似虚构经历关联。
 - **verified facts / receipts** 是外部事实的依据。只读元数据不等于看过视频，模型意愿不等于已发送，提交请求不等于平台成功；未知外发结果必须冻结，不能自动重试制造重复操作。
 - 不得随意建立第二套账号状态、发送许可、队列、调度器、兴趣事实库或隐性配额。新增跨层职责须先论证其归属，保持旧数据兼容与迁移安全。
+
+### 无 B站本地主人联系的隔离边界
+
+- 无平台时的 local owner contact 是同一 Life/AutonomousPlanner 的受限分支，不是第二种平台集成模式：必须保持 `memory-foundation`，不得把本地 scope 投影成 `autonomous-life`，不得向 Python/MCP 子进程开放 B站工具。
+- 本地主人联系必须使用与 B站 `getAccountTag` 分离的主 Session local scope；复用原主人联系策略、额度、账本、来源防重和未知回执冻结。不得建立第二套主人联系账本、调度器或 Life 意愿投票。
+- local owner scope 只有在现有 `ownerSpontaneousChatEnabled` 明确保存为 true、Life/Planner 已启用、主 Session 与 bridge/persona/autonomous 能力有效、standalone memory model 已验证时才成立；schema 默认值不是主人同意。新用户首次使用入口必须明确展示并保存该许可。
+- 当前 local-only 候选仅为 `owner-idle` 与 skip；不得注入 B站事件、好友、视频、评论、私信、平台待办或平台账号身份。`queued` 不等于 delivered；宿主冷恢复只允许原配置授权且能唯一核验原始 Session ID 时执行。
+- 平台重新启用时，local owner scope/联系凭据不得迁移为 B站账号身份或平台外发凭据；平台 collect/deliver 仍必须通过真实 `platformReady()` 与可信账号 scope。
 
 当前实现及职责说明以 [`docs/architecture/README.md`](docs/architecture/README.md)、现行统一层变更门禁文档和代码为准；冲突时先确认最新代码和安全测试，再修改对应现行文档。
 

@@ -64,8 +64,9 @@ test('current host selected model and saved identifiers can populate UI without 
  assert.deepEqual(providerIds({providers:[{id:'p1'},'p2',{id:'p1'}]}),['p1','p2'])
  assert.deepEqual(modelIds({models:[{id:'m1'},'m2']}),['m1','m2'])
  const observed=mergeObservedModel([],{provider:'my-provider',model:'my-model'})
- assert.deepEqual(observed,[{id:'my-provider',models:['my-model'],kind:'observed-only',synced:false}])
- assert.deepEqual(mergeObservedModel([{id:'p',models:['one']}],{provider:'p',model:'two'})[0].models,['one','two'])
+ assert.deepEqual(observed,[{id:'my-provider',models:['my-model'],observedModels:['my-model'],kind:'observed-only',synced:false}])
+ const merged=mergeObservedModel([{id:'p',models:['one']}],{provider:'p',model:'two'})[0]
+ assert.deepEqual(merged.models,['one','two']);assert.deepEqual(merged.observedModels,['two'])
  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
  const server=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  assert.match(js,/hostObservedModel=r\.observedHostModel/)

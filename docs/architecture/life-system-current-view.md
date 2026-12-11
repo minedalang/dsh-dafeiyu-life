@@ -951,6 +951,46 @@ mainCompact284 --> nativeCompact284
 %% dev.14 接收就绪及健康投影续批：当前绑定账号核验后真实收帧、官方监听接入，原有效 HTTP 计数写账后即可独立交接对应通道，不等待新私信/业务通知；不伪造提示、未读计数或消息。连接、观察器、账号代际变化废弃旧证明；真实提示、原30分钟起详情一致性核对及读取保护保留。已有共享预算临时暂停后，原浏览器维护入口优先恢复，恢复期间常规 HTTP 不抢先；明确/历史平台拒绝仍仅允许原确认核验。健康卡区分接收、回复开关、当前传输、读保护、历史计数及视觉资源；关闭回复仍保留待核对义务，禁止自动生成/发送。原模型顶层菜单候选列表投影为 choices:[{id}]，明确输出单数 id，内部合法目标及已有只读单元素 ids 兼容不变。无新增自然语言固定行为规则、调用、平台额度、轮询间隔或外发权限；真实宿主、B站、浏览器及模型复验仍待验。releaseReady:false。
 
 %% dev.16: 原 replay ledger 按语义关联轮次记录 durableOutcomes，retry-single 未决；不提供压缩证明。
+
+%% dev.22 后续：B站不可用时不伪装 autonomous-life。已验证的 memory-foundation standalone model → 同一 AutonomousPlanner 的 owner-idle/skip 本地分支 → 独立 local contactScope → 原主人联系账本/宿主精确恢复；B站 collect/deliver 与平台工具保持关闭。schema 默认值不构成主人联系同意，必须有显式保存证据。
+subgraph localOwnerLane286["无 B站本地主人联系｜memory-foundation，不开放平台工具"]
+  localOwnerScope286["主 Session local scope + 明确保存的主人联系许可"]
+  localMemoryRoute286["standalone memory host route｜精确模式/修订/绑定代际"]
+  localPlannerLane286["同一 AutonomousPlanner｜owner-idle / skip"]
+  localContactScope286["Main Session Bridge contactScope｜不使用 B站 UID"]
+  localHostRecovery286["原生工作区登记的精确 Session ID 恢复"]
+  localPlatformFence286["B站 collect/deliver、DM、评论、视频仍关闭"]
+end
+localOwnerScope286 --> localMemoryRoute286 --> localPlannerLane286 --> localContactScope286
+localContactScope286 --> localHostRecovery286
+localOwnerScope286 -.-> localPlatformFence286
+localPlannerLane286 --> ownerQueue
+%% @code localOwnerScope286 | index.js | const localOwnerContactScope=()=>
+%% @code localOwnerScope286 | lib/local-owner-contact-scope.mjs | export function resolveLocalOwnerContactScope
+%% @code localMemoryRoute286 | index.js | async function invokeMemoryPrompt(
+%% @code localPlannerLane286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async
+%% @code localContactScope286 | lib/main-session-bridge.mjs | const contactScope=()=>
+%% @code localHostRecovery286 | lib/main-session-bridge.mjs | const recoverBound=async
+%% @code localPlatformFence286 | lib/main-session-bridge.mjs | const autonomousLife=()=>
+
+%% dev.23：完成待办回访已成为普通 Life Planner 的匿名候选；不再运行独立回访定时器或第二次 LifeWillingness 投票。未选中不改原账本；选中后复用原锁、权限、发送与回执。手动复核仍是显式人工入口。
+subgraph unifiedTodoFollowup286["dev.23｜普通 Life 决策统一考虑待办完成回访"]
+  todoFollowupCandidate286["只读候选｜opaque ID + 原渠道类别 + 收件人类别"]
+  todoFollowupPlanner286["同一 AutonomousPlanner｜followup_todo / 其他生活机会 / skip"]
+  todoFollowupAdoption286["adoptTodoFollowupDecision｜采用同次选择，不另做意愿投票"]
+  todoFollowupTransaction286["原回访锁与账本｜重验来源/证据/账号/授权/静默/额度/回执"]
+  todoFollowupManual286["显式手动检查/逐条重新考虑｜人工触发例外"]
+end
+todoFollowupCandidate286 --> todoFollowupPlanner286
+todoFollowupPlanner286 --> todoFollowupAdoption286 --> todoFollowupTransaction286
+todoFollowupManual286 -.-> todoFollowupTransaction286
+%% @code todoFollowupCandidate286 | lib/owner-todo-followup.mjs | const listCandidates=()=>{
+%% @code todoFollowupPlanner286 | lib/autonomous-planner.mjs | export function plannerActionMenu
+%% @code todoFollowupPlanner286 | index.js | getTodoFollowupCandidates:()=>ownerTodoFollowup.listCandidates()
+%% @code todoFollowupAdoption286 | lib/life-willingness.mjs | function adoptTodoFollowupDecision
+%% @code todoFollowupTransaction286 | lib/owner-todo-followup.mjs | const tickScoped=async
+%% @code todoFollowupTransaction286 | index.js | runTodoFollowup:async({candidateId,reason,isCurrent})=>{
+%% @code todoFollowupManual286 | index.js | ownerTodoFollowup.tick()
 ```
 
 ## 二、八类候选细目
@@ -1390,7 +1430,7 @@ contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| planne
 %% @code persistentAssoc283 | lib/life-memory-associations.mjs | function activateAssociations
   plannerEpoch24["普通计划复核原代际；暂停保留任务"]
   plannerEpoch24 -.-> planner
-%% @code plannerEpoch24 | lib/autonomous-planner.mjs | const tick=async options=>automaticSession.dispatch
+%% @code plannerEpoch24 | lib/autonomous-planner.mjs | const tick=async options=>{
 
   revisitTurn25["跨轮原任务：主人/好友私信或 Life；一次可选公开缺口；旧观察优先"]
   revisitTurn25 -.->|真实缺口才入原意愿| revisit283
@@ -1503,6 +1543,35 @@ mainCompact284 --> nativeCompact284
 %% dev.14 接收就绪及健康投影续批：当前绑定账号核验后真实收帧、官方监听接入，原有效 HTTP 计数写账后即可独立交接对应通道，不等待新私信/业务通知；不伪造提示、未读计数或消息。连接、观察器、账号代际变化废弃旧证明；真实提示、原30分钟起详情一致性核对及读取保护保留。已有共享预算临时暂停后，原浏览器维护入口优先恢复，恢复期间常规 HTTP 不抢先；明确/历史平台拒绝仍仅允许原确认核验。健康卡区分接收、回复开关、当前传输、读保护、历史计数及视觉资源；关闭回复仍保留待核对义务，禁止自动生成/发送。原模型顶层菜单候选列表投影为 choices:[{id}]，明确输出单数 id，内部合法目标及已有只读单元素 ids 兼容不变。无新增自然语言固定行为规则、调用、平台额度、轮询间隔或外发权限；真实宿主、B站、浏览器及模型复验仍待验。releaseReady:false。
 
 %% dev.16: 原 replay ledger 按语义关联轮次记录 durableOutcomes，retry-single 未决；不提供压缩证明。
+
+%% dev.22 后续：无 B站时仍使用同一 Planner；本地菜单只出现 owner-idle 与 skip，不读取平台事件、好友、视频、待办或社交候选。主人联系许可必须有显式保存证据，模型返回后重新核验 local scope 和候选来源。
+subgraph localOwnerCandidates286["无 B站本地候选｜不混入平台机会"]
+  localOwnerMenu286["当前唯一候选：主人主 Session idle contact"]
+  localOwnerDecision286["同一 Planner 本地分支：talk_to_owner(owner-idle) 或 skip"]
+  localOwnerFence286["无 B站事件、视频、好友、DM、评论、平台待办"]
+end
+localOwnerMenu286 --> localOwnerDecision286
+localOwnerDecision286 --> planner
+localOwnerMenu286 -.-> localOwnerFence286
+%% @code localOwnerMenu286 | index.js | const localOwnerContactScope=()=>
+%% @code localOwnerDecision286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async
+%% @code localOwnerFence286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async
+
+%% dev.23：回访候选只含匿名 ID/原渠道/收件人类别；普通 Planner 与其他 Life 机会同次选择。仅精确选中后才加载该联系人原语境用于表达。
+subgraph unifiedTodoFollowupCandidates286["dev.23｜同一 Life 菜单中的完成回访候选"]
+  todoFollowupOpaque286["候选投影｜匿名 ID / DM或评论 / 主人或其他原请求者"]
+  todoFollowupChoice286["普通 Planner 一次选择｜回访、其他机会或休息"]
+  todoFollowupPrivateExpression286["精确选中后｜原请求语境仅进入该目标的表达阶段"]
+  todoFollowupNotSelected286["未选中｜原回访账本不变，不记拒绝/延期，不耗预算"]
+end
+todoFollowupOpaque286 --> todoFollowupChoice286
+todoFollowupChoice286 --> todoFollowupPrivateExpression286
+todoFollowupChoice286 -.-> todoFollowupNotSelected286
+%% @code todoFollowupOpaque286 | lib/owner-todo-followup.mjs | const listCandidates=()=>{
+%% @code todoFollowupChoice286 | lib/autonomous-planner.mjs | export function plannerActionMenu
+%% @code todoFollowupChoice286 | lib/autonomous-planner.mjs | if(parsed?.action==='followup_todo'
+%% @code todoFollowupPrivateExpression286 | index.js | chooseReply:async
+%% @code todoFollowupNotSelected286 | lib/autonomous-planner.mjs | const actionable=Boolean(
 ```
 
 ## 三、可信回执与记忆闭环
@@ -2166,6 +2235,35 @@ mainCompact284 --> nativeCompact284
   exactMemoryReadback16["原同批补偿后的精确活体回执，非压缩许可"]
   outboxLock117 --> exactMemoryReadback16 --> mainSessionExtract29
 %% @code exactMemoryReadback16 | lib/life-memory-coordinator.mjs | const inspectExperienceReceipt=
+
+%% dev.22 后续：memory-foundation standalone memory route 只为本地主人 Life 决策提供已验证模型；本地联系回执复用 Main Session 原账本，queued 不代表送达；平台账号账本、B站收集/投递不接收 local scope。
+subgraph localOwnerReceipt286["无 B站本地记忆与联系回执"]
+  localMemoryReceipt286["standalone memory route｜memory-foundation 精确代际"]
+  localOwnerDecisionReceipt286["AutonomousPlanner｜owner-idle / skip"]
+  localOwnerContactReceipt286["Main Session contactScope｜原主人联系账本"]
+  localOwnerPlatformFence286["B站 account tag 与平台 collect/deliver 独立"]
+end
+localMemoryReceipt286 --> localOwnerDecisionReceipt286 --> localOwnerContactReceipt286
+localOwnerContactReceipt286 -.-> localOwnerPlatformFence286
+%% @code localMemoryReceipt286 | index.js | async function invokeMemoryPrompt(
+%% @code localOwnerDecisionReceipt286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async
+%% @code localOwnerContactReceipt286 | lib/main-session-bridge.mjs | const contactScope=()=>
+%% @code localOwnerPlatformFence286 | lib/main-session-bridge.mjs | const autonomousLife=()=>
+
+%% dev.23：普通 Planner 的 followup_todo 选择采用现有 follow-up admission proof；表达模型不再触发第二次 LifeWillingness.decide。原事务和未知回执冻结保持。
+subgraph unifiedTodoFollowupReceipt286["dev.23｜同次 Life 选择与原发送回执闭环"]
+  todoFollowupHostProof286["Host adoption｜Planner 已选择的候选进入原 follow-up admission proof"]
+  todoFollowupLockedLedger286["原 owner-todo-followups.json｜锁内重验来源、身份和证据"]
+  todoFollowupPlatformReceipt286["原渠道发送｜sent / uncertain；unknown 继续冻结"]
+  todoFollowupNoSelectionLedger286["未选择｜不写回访行、不消费回访预算"]
+end
+todoFollowupHostProof286 --> todoFollowupLockedLedger286 --> todoFollowupPlatformReceipt286
+todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
+%% @code todoFollowupHostProof286 | lib/life-willingness.mjs | function adoptTodoFollowupDecision
+%% @code todoFollowupHostProof286 | index.js | lifeWillingness?.adoptTodoFollowupDecision({candidateId})
+%% @code todoFollowupLockedLedger286 | lib/owner-todo-followup.mjs | const tickScoped=async
+%% @code todoFollowupPlatformReceipt286 | lib/owner-todo-followup.mjs | actual.status=receipt===true||receipt?.ok===true?'sent':'uncertain'
+%% @code todoFollowupNoSelectionLedger286 | lib/autonomous-planner.mjs | const actionable=Boolean(
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -2767,4 +2865,30 @@ mainCompact284 --> nativeCompact284
 %% @code sharedCache14 | index.js | const ensureSharedVideoEpisode=
 
 %% dev.16: 原 replay ledger 按语义关联轮次记录 durableOutcomes，retry-single 未决；不提供压缩证明。
+
+%% dev.22 后续：local owner contact 是主人主 Session 的私密交流契机，不创建 B站 Episode 或公开经历；宿主 queued 不是 delivered。平台未就绪时只允许 memory-foundation 本地模型与原主人联系事务。
+subgraph localOwnerEpisodeBoundary286["本地主人联系边界｜不伪造平台 Episode"]
+  localOwnerScopeEpisode286["local owner scope + 显式许可"]
+  localOwnerChoiceEpisode286["同一 Planner：owner-idle / skip"]
+  localOwnerReceiptEpisode286["原主人联系账本：queued / unknown / partial"]
+  localOwnerNoEpisode286["不写 B站公开 Episode／不计 delivered"]
+end
+localOwnerScopeEpisode286 --> localOwnerChoiceEpisode286 --> localOwnerReceiptEpisode286
+localOwnerReceiptEpisode286 --> localOwnerNoEpisode286
+%% @code localOwnerScopeEpisode286 | index.js | const localOwnerContactScope=()=>
+%% @code localOwnerChoiceEpisode286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async
+%% @code localOwnerReceiptEpisode286 | lib/main-session-bridge.mjs | const initiateOwnerChatAdmitted = async
+%% @code localOwnerNoEpisode286 | lib/main-session-bridge.mjs | const contactScope=()=>
+
+%% dev.23：完成回访不是新 Episode 或第二套 Life；同一 Planner 选择后沿用原回访表达、发送与回执事务。
+subgraph unifiedTodoFollowupEpisode286["dev.23｜回访作为既有 Life 机会，不复制 Episode"]
+  todoFollowupLifeChoice286["普通 Life Planner｜同一轮选择 followup_todo"]
+  todoFollowupExistingAction286["原回访执行器｜精确候选、原请求语境、原渠道事务"]
+  todoFollowupNoDuplicate286["不新增 Episode、调度器或回访账本；不选中不改状态"]
+end
+todoFollowupLifeChoice286 --> todoFollowupExistingAction286
+todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
+%% @code todoFollowupLifeChoice286 | lib/autonomous-planner.mjs | if(outcome.action==='followup_todo'){
+%% @code todoFollowupExistingAction286 | lib/owner-todo-followup.mjs | const tickScoped=async
+%% @code todoFollowupNoDuplicate286 | lib/autonomous-planner.mjs | export function createLifeScheduledPulse
 ```

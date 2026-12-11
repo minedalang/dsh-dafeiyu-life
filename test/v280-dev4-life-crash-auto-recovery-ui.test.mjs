@@ -27,19 +27,17 @@ test('planner startup proactively recovers only the proven-dead run lease',()=>{
 })
 
 import {createLifeScheduledPulse} from '../lib/autonomous-planner.mjs'
-test('one Life timer preserves both original deadlines, serializes checks and cancels on shutdown',async()=>{
- let now=0,poll=120_000,seq=0,release,active=0;const timers=new Map(),events=[]
- const pulse=createLifeScheduledPulse({now:()=>now,followupPollMs:()=>poll,
+test('one Life timer dispatches only the shared ordinary decision and cancels on shutdown',async()=>{
+ let now=0,seq=0,followupCalls=0;const timers=new Map(),events=[]
+ const pulse=createLifeScheduledPulse({now:()=>now,
+  // Legacy options are intentionally ignored: there is no independent follow-up clock.
+  followup:async()=>{followupCalls++},followupPollMs:()=>5000,
   setTimer:(fn,delay)=>{const id=++seq;timers.set(id,{fn,due:now+delay});return id},clearTimer:id=>timers.delete(id),
-  tick:async()=>{assert.equal(active,0);events.push('life')},followup:async()=>{active++;events.push('followup');await new Promise(r=>release=r);active--}})
+  tick:async()=>{events.push('life')}})
  const advance=async at=>{now=at;const due=[...timers].find(([,v])=>v.due<=now);assert.ok(due);timers.delete(due[0]);due[1].fn();await new Promise(r=>setImmediate(r))}
  assert.equal(pulse.start(),true);assert.equal(pulse.start(),false);assert.equal(timers.size,1)
- assert.equal(pulse.status().followupNextAt,5000);await advance(5000)
- assert.equal(pulse.status().followupRunning,true);assert.equal(timers.size,0)
- now=70_000;release();await new Promise(r=>setImmediate(r));assert.equal(timers.size,1)
- assert.equal(pulse.status().followupNextAt,190_000);await advance(70_000);assert.deepEqual(events,['followup','life']);assert.equal(timers.size,1)
- poll=60_000;pulse.rescheduleFollowup();assert.equal(pulse.status().followupNextAt,130_000);assert.equal(timers.size,1)
- await advance(120_000);assert.deepEqual(events,['followup','life','life']);await advance(130_000)
- pulse.stop();assert.equal(timers.size,0);release();await new Promise(r=>setImmediate(r));assert.equal(timers.size,0);assert.equal(pulse.status().running,false)
- assert.equal(pulse.start(),true);assert.equal(pulse.status().followupNextAt,135_000);pulse.stop();assert.equal(timers.size,0)
+ assert.equal(pulse.status().nextLifeAt,60_000);assert.equal(Object.hasOwn(pulse.status(),'followupNextAt'),false)
+ await advance(60_000);assert.deepEqual(events,['life']);assert.equal(followupCalls,0);assert.equal(timers.size,1)
+ pulse.stop();assert.equal(timers.size,0);assert.equal(pulse.status().running,false)
+ assert.equal(pulse.start(),true);assert.equal(pulse.status().nextLifeAt,120_000);pulse.stop();assert.equal(timers.size,0)
 })

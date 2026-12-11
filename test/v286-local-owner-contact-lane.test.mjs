@@ -1,0 +1,160 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
+import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
+import {resolveLocalOwnerContactScope} from '../lib/local-owner-contact-scope.mjs'
+
+const SCOPE='b'.repeat(16)
+const NOW=Date.parse('2026-12-11T10:00:00')
+const temp=()=>mkdtempSync(join(tmpdir(),'dsh-local-owner-life-'))
+const baseConfig=()=>({masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',
+  ownerSpontaneousChatEnabled:true,autonomousPlannerMinutes:5,autonomousPlannerDailyLimit:24,
+  autonomousPlannerStartHour:0,autonomousPlannerEndHour:24,ownerContactPreset:'custom',
+  ownerContactStartHour:0,ownerContactEndHour:24,ownerContactCooldownMinutes:1,ownerContactDailyLimit:0,
+  mainSessionId:'owner-session'})
+
+function plannerFixture(t,{answer='{"action":"talk_to_owner","id":"owner-idle","reason":"想和主人聊聊"}',onModel=()=>{},ready=true}={}){
+  const dir=temp();t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const cfg=baseConfig(),calls=[],traces=[]
+  let scope=SCOPE,generation=4,modelCalls=0,ownerCalls=0
+  const planner=createAutonomousPlanner({dataDir:dir,now:()=>NOW,getConfig:()=>cfg,getTodos:()=>{throw Error('local-only lane must not read platform TODOs')},
+    getLifeAccountTag:()=>scope,getLifeAccountGeneration:()=>generation,
+    isLocalOwnerMode:()=>Boolean(scope),getLocalOwnerScope:()=>scope,
+    isLocalOwnerSessionCurrent:expected=>Boolean(scope)&&scope===expected,
+    getOwnerChatReadiness:()=>ready?{eligible:true,idleEligible:true,idleSourceKey:scope+':idle:2026-12-11'}:{eligible:false,reason:'owner-contact-disabled'},
+    getLifeEvents:()=>{throw Error('local-only lane must not read platform events')},
+    getLifeEventStatus:()=>{throw Error('local-only lane must not read platform status')},
+    getLifeCapabilities:()=>{throw Error('local-only lane must not inspect platform capabilities')},
+    getLifeVoice:()=> '本地角色语境',
+    invokeModel:async prompt=>{modelCalls++;calls.push(prompt);onModel({setScope:v=>scope=v,setGeneration:v=>generation=v});return typeof answer==='function'?answer(prompt):answer},
+    runOwnerChat:async args=>{ownerCalls++;traces.push(args);return {ok:true,queued:true,delivered:false,reason:'host-followup-accepted'}},
+    beginDecisionTrace:()=>({id:'trace-local',step:(stage,fields)=>traces.push({stage,...fields}),finish:row=>traces.push({finish:row})}),
+    executeRead:async()=>{throw Error('not used')},updateTodo:async()=>{throw Error('not used')},reflect:async()=>{throw Error('not used')},
+  })
+  return {planner,cfg,calls,traces,get modelCalls(){return modelCalls},get ownerCalls(){return ownerCalls},setScope:v=>scope=v,setGeneration:v=>generation=v}
+}
+
+
+test('local owner scope requires explicit saved permission and every existing local capability',()=>{
+  const config={masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',ownerSpontaneousChatEnabled:true}
+  const capabilities={autonomous:true,persona:true,bridge:true}
+  const base={platformReady:false,config,capabilities,standaloneMemoryModelReady:true,explicitPermission:true,localSessionScope:SCOPE}
+  assert.equal(resolveLocalOwnerContactScope(base),SCOPE)
+  assert.equal(resolveLocalOwnerContactScope({...base,explicitPermission:false}),'')
+  assert.equal(resolveLocalOwnerContactScope({...base,platformReady:true}),'')
+  assert.equal(resolveLocalOwnerContactScope({...base,standaloneMemoryModelReady:false}),'')
+  assert.equal(resolveLocalOwnerContactScope({...base,capabilities:{...capabilities,bridge:false}}),'')
+  assert.equal(resolveLocalOwnerContactScope({...base,localSessionScope:'not-an-account-scope'}),'')
+  assert.equal(resolveLocalOwnerContactScope({...base,config:{...config,ownerSpontaneousChatEnabled:false}}),'')
+})
+
+test('local-only Life planner makes one voluntary owner choice without reading platform candidates',async t=>{
+  const x=plannerFixture(t)
+  const result=await x.planner.tick()
+  assert.equal(result.action,'talk_to_owner')
+  assert.equal(result.result,'owner-chat-queued')
+  assert.equal(result.modelCalled,true)
+  assert.equal(x.modelCalls,1)
+  assert.equal(x.ownerCalls,1)
+  assert.equal(x.traces.find(row=>row?.id===undefined&&row?.stage==='execution-result')?.delivery,'host-queued-not-delivered')
+  assert.match(x.calls[0],/本地 DSH 主 Session 模式/)
+  assert.match(x.calls[0],/不提供 B站账号、联系人、私信、评论、视频/)
+  assert.doesNotMatch(x.calls[0],/B站 UID|BV1[A-Za-z0-9]{9,}/)
+  const resultAgain=await x.planner.tick()
+  assert.equal(resultAgain.skipped,'cooldown')
+  assert.equal(x.modelCalls,1)
+})
+
+test('local Life can freely skip; no owner contact is queued',async t=>{
+  const x=plannerFixture(t,{answer:'{"action":"skip","reason":"想先休息"}'})
+  const result=await x.planner.tick()
+  assert.equal(result.action,'skip')
+  assert.equal(result.result,'voluntary-rest')
+  assert.equal(x.ownerCalls,0)
+})
+
+test('invalid local action and stale local Session generation cannot trigger owner contact',async t=>{
+  const invalid=plannerFixture(t,{answer:'{"action":"reach_out_friend","id":"friend-1"}'})
+  const rejected=await invalid.planner.tick()
+  assert.equal(rejected.result,'invalid-decision')
+  assert.equal(invalid.ownerCalls,0)
+  const stale=plannerFixture(t,{onModel:({setScope})=>setScope('c'.repeat(16))})
+  const expired=await stale.planner.tick()
+  assert.equal(expired.skipped,'local-scope-changed')
+  assert.equal(stale.ownerCalls,0)
+})
+
+test('local owner bridge reuses the existing contact receipt ledger without enabling platform collection',async t=>{
+  const dir=temp();t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const cfg=baseConfig(),messages=[]
+  const agent={id:'owner-session',followup:async message=>{messages.push(message)}}
+  let scope=SCOPE
+  const bridge=createMainSessionBridge({dataDir:dir,agents:{list:()=>[agent],get:()=>agent},getConfig:()=>cfg,
+    getWatched:()=>{assert.fail('platform watch collection must remain disabled')},getComments:()=>{assert.fail('platform comment collection must remain disabled')},
+    getAccountTag:()=>'',getLocalOwnerContactScope:()=>scope,
+    getSessionIntegration:()=>({mode:'memory-foundation',revision:7}),now:()=>NOW,logger:{info(){},warn(){}}})
+  const readiness=bridge.idleContactCandidate(SCOPE)
+  assert.equal(readiness.eligible,true)
+  const result=await bridge.initiateOwnerChat({sourceKey:readiness.sourceKey,eventKind:'self-initiated',reason:'自主选择',isCurrent:()=>scope===SCOPE})
+  assert.equal(result.queued,true)
+  assert.equal(result.delivered,false)
+  assert.equal(messages.length,1)
+  assert.match(messages[0].content[0].text,/可信本地通知/)
+  assert.equal(bridge.status().config.enabled,false)
+  assert.equal(bridge.status().config.memoryCollect,false)
+  assert.equal(bridge.status().ownerChat.enabled,true)
+  assert.equal(bridge.collect().added,0)
+  assert.equal((await bridge.deliver()).skipped,'integration-paused')
+  assert.equal(bridge.status().ownerChat.attempts.at(-1).status,'queued')
+  scope='c'.repeat(16)
+  const changed=await bridge.initiateOwnerChat({sourceKey:readiness.sourceKey,eventKind:'self-initiated',isCurrent:()=>false})
+  assert.equal(changed.ok,false)
+  assert.equal(messages.length,1)
+})
+
+test('local owner contact resumes only the exact bound host Session under the local generation',async t=>{
+  const dir=temp();t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const cfg=baseConfig(),messages=[],calls=[]
+  let scope=SCOPE
+  const agent={id:'owner-session',followup:async message=>{calls.push('followup');messages.push(message)}}
+  const rows=[]
+  const bridge=createMainSessionBridge({dataDir:dir,agents:{list:()=>rows,get:id=>rows.find(x=>x.id===id)||null},getConfig:()=>cfg,getWatched:()=>[],getComments:()=>({rows:[]}),
+    getAccountTag:()=>'',getLocalOwnerContactScope:()=>scope,getSessionIntegration:()=>({mode:'memory-foundation',revision:1}),
+    getWorkspaceRegistry:()=>({list:()=>[{id:'workspace',sessionIds:['owner-session']}],archivedSessionIds:[]}),
+    getSessionController:()=>({resolveAgent:async id=>{calls.push('resolve:'+id);rows.push(agent);return {agent}}}),
+    getRecoveryGeneration:()=>9,now:()=>NOW,logger:{info(){},warn(){}}})
+  const readiness=bridge.idleContactCandidate(SCOPE)
+  assert.equal(readiness.eligible,true)
+  const result=await bridge.initiateOwnerChat({sourceKey:readiness.sourceKey,eventKind:'self-initiated',isCurrent:()=>scope===SCOPE})
+  assert.equal(result.queued,true)
+  assert.deepEqual(calls,['resolve:owner-session','followup'])
+  assert.equal(messages.length,1)
+  assert.equal(bridge.status().ownerChat.attempts.at(-1).status,'queued')
+})
+
+ test('local owner contact refuses a host resume if the local Session scope changes while resolving',async t=>{
+  const dir=temp();t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const cfg=baseConfig(),calls=[];let scope=SCOPE
+  const agent={id:'owner-session',followup:async()=>calls.push('followup')},rows=[]
+  const bridge=createMainSessionBridge({dataDir:dir,agents:{list:()=>rows,get:id=>rows.find(x=>x.id===id)||null},getConfig:()=>cfg,getWatched:()=>[],getComments:()=>({rows:[]}),
+    getAccountTag:()=>'',getLocalOwnerContactScope:()=>scope,getSessionIntegration:()=>({mode:'memory-foundation',revision:1}),
+    getWorkspaceRegistry:()=>({list:()=>[{id:'workspace',sessionIds:['owner-session']}],archivedSessionIds:[]}),
+    getSessionController:()=>({resolveAgent:async id=>{calls.push('resolve:'+id);rows.push(agent);scope='c'.repeat(16);return {agent}}}),
+    getRecoveryGeneration:()=>9,now:()=>NOW,logger:{info(){},warn(){}}})
+  const readiness=bridge.idleContactCandidate(SCOPE)
+  const result=await bridge.initiateOwnerChat({sourceKey:readiness.sourceKey,eventKind:'self-initiated',isCurrent:()=>scope===SCOPE})
+  assert.equal(result.ok,false)
+  assert.deepEqual(calls,['resolve:owner-session'])
+})
+
+test('production wiring keeps local scope separate from the platform account tag',()=>{
+  const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+  assert.match(index,/getLifeAccountTag:\(\)=>platformReady\(\)\?trustedLifeAccountTag\(\):localOwnerContactScope\(\)/)
+  assert.match(index,/getLocalOwnerContactScope:localOwnerContactScope/)
+  assert.match(index,/localOwnerContactExplicit=\(\)=>touchedKeys\.has\('ownerSpontaneousChatEnabled'\)\|\|settingsDesc\(\)\?\.user\?\.ownerSpontaneousChatEnabled!==undefined/)
+  assert.match(index,/isLocalOwnerSessionCurrent:scope=>!platformReady\(\)&&getSessionIntegration\(\)\.mode==='memory-foundation'/)
+  assert.match(index,/if\(isLocalOwnerContactScope\(expectedAccount\)\)/)
+})

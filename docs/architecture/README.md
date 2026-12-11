@@ -1,5 +1,8 @@
 # 2.8.6-dev.10（原记忆重构与 2.8.5 Hotfix 合并后续）
 
+> **当前补充方案：** 无 B 站时的主 Session 自主交流与首次设置入口，见 [2.8.6 无平台自主交流解耦方案](2.8.6-no-platform-autonomous-contact-plan.md)。当前仅代码接通 `owner-idle` + skip 与独立授权入口，真实 DSH 验收仍待。
+
+
 [dev.13 禁止外发模拟测试模式](dev13-outbound-test-mode.md)：维护者取消完整 Life 分支方案；底层阶段交付：模拟社交记忆隔离、独立私信游标及通知义务保护；生产开关尚未开放，当前生产架构接线未改变。
 
 **本版开发方案（分阶段实施）：** [20 dev 统一记忆与执行](2.8.5-life-memory-execution-plan.md) · [dev.1 基线审计](2.8.5-dev1-baseline-audit.md) · [dev.2 测试治理](2.8.5-dev2-test-governance.md) · [dev.3 分类协议基础](2.8.5-dev3-memory-classification.md) · [dev.4 共用模型配置](2.8.5-dev4-memory-reflection-routing.md) · [dev.5 语义分类与修订](2.8.5-dev5-semantic-memory.md) · [dev.6 通用经历内核](2.8.5-dev6-general-experience.md) · [dev.7 主 Session 来源](2.8.5-dev7-main-session-source.md) · [开发台账](../release/2.8.5-development-debt.md)。

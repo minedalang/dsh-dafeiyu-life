@@ -1,6 +1,10 @@
-# 2.8.6-dev.10（继承 dev.7 合并基线）
+# 2.8.6-dev.22（dev.23 内部续批，未升版）
+
+> **dev.23 · Life 普通自主选择与待办完成回访统一：** 自动回访不再由独立 2 分钟定时器启动，也不再在普通自动流程中额外调用 `LifeWillingness.decide`。`ownerTodoFollowup.listCandidates()` 只读提供账号绑定的匿名候选 ID、原渠道和收件人类别；同一 `AutonomousPlanner` 普通 Life 菜单将其与探索、待办、主人联系和休息并列，模型一次选择 `followup_todo` 或其他行动。仅选中精确 ID 后，原回访执行器才在原锁内重读账本、请求来源、证据、身份、权限、静默、冷却和额度；表达模型只生成文字，宿主通过 `adoptTodoFollowupDecision` 将同一次 Planner 选择接入现有 follow-up admission proof，不再进行第二次意愿投票。原渠道发送、sent/uncertain 回执、未知冻结及历史账本不变；未选中候选不改账本、不消耗回访预算，也不记为拒绝/延期。明确手动检查/逐条重新考虑仍保留为人工触发例外。旧 `ownerTodoFollowupPollMinutes` 仅保留配置/备份读取兼容，不再调度。真实 DSH/模型自然选择尚待集中实机验收；releaseReady:false。
 
 > **dev.22 当前引导门禁：** 已完成首次配置凭据与引导修订号分离；既有平台/独立记忆用户不重选方案，清理过期浏览器草稿。实际登录、模型、语义回忆就绪仍由原门禁核验；仅真实缺项进入对应修复。无新增持久状态、权限或行为规则；维护者确认离线 Session 唤醒实机通过。
+
+> **dev.22 后续无平台本地主人联系续修：** local scope 仍以 `platformReady()` 选择，不被磁盘残留旧 B站绑定遮蔽。standalone memory route 已可在 `memory-foundation` 精确代际中调用；唯一 AutonomousPlanner 仅提供 `owner-idle`/skip 本地候选；Main Session Bridge 的主人联系 scope 与 B站账号 scope 分离，并复用原联系账本及受原开关保护的宿主冷恢复。无平台首次设置现已提供 Life/记忆/主人联系节奏与单独许可复选项；新许可要求主 Session、能力和 standalone memory model 验证，平台 collect/deliver、B站事件/工具仍关闭。`owner-silence` 尚未接线，真实 DSH 验收仍待；见 [无平台自主交流方案](2.8.6-no-platform-autonomous-contact-plan.md)。
 
 > **dev.21 后续引导投影：** 最终确认逐组原地编辑；预设使用同一 quick-setup-options 规划的合法组覆盖，不改变其他预设及自动汇报/压缩组合。草稿、实际预览、修订及原授权确认后单一 persistCfg 保存；不引入新权限/存储/调度或改变架构图拓扑。独立分支仍仅现有记忆能力。
 

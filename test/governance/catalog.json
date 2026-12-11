@@ -930,6 +930,11 @@
       "owner": "runtime",
       "kind": "behavior",
       "intent": "Whisper mirror fallback and observable progress; canonical trusted visual pair and npm version source"
+    },
+    "v286-local-owner-contact-lane.test.mjs": {
+      "owner": "life-platform",
+      "kind": "security",
+      "intent": "Verify local-only owner contact, explicit permission, platform isolation, exact host recovery and stale-generation rejection."
     }
   },
   "protected": [

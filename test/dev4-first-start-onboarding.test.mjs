@@ -501,9 +501,9 @@ test('首次引导复用账号原生接收，无需独立浏览器',()=>{
 
 // Host-only setup must actually stream the exact draft route before saving it.
 test('无 Headless profile 的宿主首次引导：真实文字验证绑定思考深度，保存与跨站保护',async()=>{
- const home=mkdtempSync(join(tmpdir(),'fish-host-firststart-'));const requests=[];let handler,hostAvailable=true
- const llm={listProviders:()=>[{id:'deepseek-official'}],listModels:()=>[{id:'deepseek-flash',input:['text']}],resolveModelInfo:async(provider,id)=>({provider,id,reasoning:{efforts:[{id:'low'},{id:'high'},{id:'off'}]}}),async *stream(req){requests.push(req);yield {type:'text-delta',text:'DAFEIYU_MODEL_TEST_OK'};yield {type:'finish',reason:{kind:'stop'}}}}
- const ctx={get:k=>k==='llm'?(hostAvailable?new Proxy(llm,{}):null):k==='dshHomePath'?(...p)=>join(home,...p):undefined,
+ const home=mkdtempSync(join(tmpdir(),'fish-host-firststart-'));const requests=[];let handler,hostAvailable=true,providerCatalogAvailable=true,currentSelection={}
+ const llm={listProviders:()=>{if(!providerCatalogAvailable)throw Error('fixture-private-provider-error');return [{id:'deepseek-official'}]},listModels:()=>[{id:'deepseek-flash',input:['text']}],resolveModelInfo:async(provider,id)=>({provider,id,reasoning:{efforts:[{id:'low'},{id:'high'},{id:'off'}]}}),async *stream(req){requests.push(req);yield {type:'text-delta',text:'DAFEIYU_MODEL_TEST_OK'};yield {type:'finish',reason:{kind:'stop'}}}}
+ const ctx={get:k=>k==='llm'?(hostAvailable?new Proxy(llm,{}):null):k==='agentDefaultModel'?{currentSelection:()=>currentSelection}:k==='dshHomePath'?(...p)=>join(home,...p):undefined,
    logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>f(),settings:{describe(){return []}}}
  const stateDir=join(home,'bili-duty')
  try{
@@ -511,6 +511,14 @@ test('无 Headless profile 的宿主首次引导：真实文字验证绑定思�
   const call=async(method,path,body,origin='http://127.0.0.1:8011')=>{const req=Readable.from(body?[Buffer.from(JSON.stringify(body))]:[]);req.method=method;req.url='/api/bili-duty/'+path;req.headers={host:'127.0.0.1:8011',origin};let status=200,payload='';await handler(req,{writeHead(x){status=x},end(x){payload=String(x||'')}});return {status,json:()=>JSON.parse(payload)}}
   const route={provider:'deepseek-official',model:'deepseek-flash'}
   const initial=await call('GET','headless-model/status');assert.equal(initial.status,200);assert.equal(initial.json().execution,'host');assert.deepEqual(initial.json().providers[0].verifiedModels,[]);assert.deepEqual(initial.json().providers[0].modelDetails[0].source.reasoningEfforts,['low','high','off'])
+ providerCatalogAvailable=false;currentSelection={...route}
+ const directoryFailure=await call('GET','headless-model/status');assert.equal(directoryFailure.status,200)
+ assert.equal(directoryFailure.json().catalogStatus.state,'failed')
+ assert.equal(directoryFailure.json().providers[0].kind,'observed-only')
+ assert.equal(directoryFailure.json().providers[0].targetExists,false)
+ assert.equal(directoryFailure.json().providers[0].modelDetails[0].discoverySource,'host-current-selection')
+ assert.doesNotMatch(JSON.stringify(directoryFailure.json()),/fixture-private-provider-error/)
+ providerCatalogAvailable=true;currentSelection={}
   const readConfig=await call('GET','config');assert.equal(readConfig.status,200);assert.equal(requests.length,0,'自动配置总览不应发起模型请求')
   assert.equal((await call('GET','onboarding/status')).json().hostModelVerified,false)
   assert.equal((await call('POST','headless-model/verify',{...route,reasoningEffort:'high'},'https://outside.invalid')).status,403)

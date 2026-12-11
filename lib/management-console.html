@@ -3390,20 +3390,19 @@ dialog[open]::backdrop{opacity:1}
 <details class="life-subdetails todo-settings contextual-settings" id="settings-todo"><summary>⚙️ 回访授权与高级设置</summary><p class="muted">完成待办后是否联系原请求者，需独立授权；这不会改变鱼鱼的生活活跃度。</p>
 
 <div class="inset"><h4>🐟 完成待办后择机回访原请求者</h4>
-<p class="muted">完成已接受的只读待办后，鱼鱼可以选择回访原请求者、延期或保持沉默；同一请求拆出的多个子任务合并为一次进度回访。默认不授权外发。频率设置仅是上限，不保证自动发送；始终尊重退订、原渠道权限、平台额度与回执。</p>
+<p class="muted">完成已接受的只读待办后，回访作为普通 Life 候选，与探索、待办和其他生活机会一起由同一次自主选择决定。未被选中时保留原回访记录，不记作拒绝或延期；同一请求拆出的多个子任务仍合并为一次进度回访。默认不授权外发，原渠道权限、平台额度、冷却、静默和真实回执保持不变。</p>
 <div class="fields"><div><label for="owner-todo-completion-followup">允许完成后回访主人（私信）</label><select id="owner-todo-completion-followup"><option value="false">关闭（默认）</option><option value="true">开启 · 仅已核验任务完成后</option></select></div></div>
 <div class="fields"><div><label for="social-todo-completion-followup">允许完成后回访原请求者（其他用户）</label><select id="social-todo-completion-followup"><option value="false">关闭（默认）</option><option value="true">开启 · 遵循原渠道和独立联系权限</option></select></div></div>
 <div class="fields">
 <div><label for="owner-todo-followup-cooldown">同一人回访冷却（分钟，0=无冷却）</label><input id="owner-todo-followup-cooldown" type="number" min="0" max="10080" value="60"/></div>
 <div><label for="owner-todo-followup-daily-limit">全局滚动24小时回访上限（1～1000）</label><input id="owner-todo-followup-daily-limit" type="number" min="1" max="1000" value="12"/></div>
 <div><label for="owner-todo-followup-min-interval">两次发送最小间隔（分钟，0=无间隔）</label><input id="owner-todo-followup-min-interval" type="number" min="0" max="1440" value="5"/></div>
-<div><label for="owner-todo-followup-poll">完成回访检查间隔（分钟，1～60）</label><input id="owner-todo-followup-poll" type="number" min="1" max="60" value="2"/></div>
 <div><label for="owner-todo-followup-quiet-enabled">夜间静默</label><select id="owner-todo-followup-quiet-enabled"><option value="true">启用（默认）</option><option value="false">关闭</option></select></div>
 <div><label for="owner-todo-followup-quiet-start">静默开始小时（0～23）</label><input id="owner-todo-followup-quiet-start" type="number" min="0" max="23" value="22"/></div>
 <div><label for="owner-todo-followup-quiet-end">静默结束小时（0～23；与开始相同=不设静默）</label><input id="owner-todo-followup-quiet-end" type="number" min="0" max="23" value="9"/></div>
-</div><p class="muted">普通检查只处理到期回访。手动重新考虑可忽略鱼鱼先前设置的延期时间、立即重新问她一次，但不会强制发送，也不会绕过夜间静默、权限、限额、冷却、去重和回执核验；每次最多处理一条；如果有多条待回访，请使用每条记录旁的「重新考虑」按钮指定对象。可能产生模型费用。</p>
+</div><p class="muted">自动回访只在普通 Life 自主轮次中作为候选，不再有独立回访计时器；鱼鱼可以选择其他生活机会或休息。下面的手动检查/重新考虑是你明确触发的单独操作，仍可能产生模型费用；不会强制发送，也不会绕过夜间静默、权限、限额、冷却、去重和回执核验。每次最多处理一条；如果有多条待回访，请使用每条记录旁的「重新考虑」按钮指定对象。</p>
 <p class="muted" id="owner-todo-followup-status" role="status">正在读取回访状态…</p>
-<div class="toolbar"><button class="life-action" type="button" id="owner-todo-followup-check">检查到期回访（不跳过延期）</button><button class="life-action" type="button" id="owner-todo-followup-reconsider">立即重新考虑（忽略延期）</button></div><div id="owner-todo-followup-detail" class="muted" role="status"></div></div>
+<div class="toolbar"><button class="life-action" type="button" id="owner-todo-followup-check">手动检查到期回访（不跳过延期）</button><button class="life-action" type="button" id="owner-todo-followup-reconsider">手动重新考虑（忽略延期）</button></div><div id="owner-todo-followup-detail" class="muted" role="status"></div></div>
 <div class="toolbar"><button class="life-action life-indigo" id="owner-todo-settings-save">保存回访设置</button></div>
 </details>
 </div>

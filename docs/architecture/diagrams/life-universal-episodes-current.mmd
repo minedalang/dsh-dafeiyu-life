@@ -594,3 +594,29 @@ mainCompact284 --> nativeCompact284
 %% @code sharedCache14 | index.js | const ensureSharedVideoEpisode=
 
 %% dev.16: 原 replay ledger 按语义关联轮次记录 durableOutcomes，retry-single 未决；不提供压缩证明。
+
+%% dev.22 后续：local owner contact 是主人主 Session 的私密交流契机，不创建 B站 Episode 或公开经历；宿主 queued 不是 delivered。平台未就绪时只允许 memory-foundation 本地模型与原主人联系事务。
+subgraph localOwnerEpisodeBoundary286["本地主人联系边界｜不伪造平台 Episode"]
+  localOwnerScopeEpisode286["local owner scope + 显式许可"]
+  localOwnerChoiceEpisode286["同一 Planner：owner-idle / skip"]
+  localOwnerReceiptEpisode286["原主人联系账本：queued / unknown / partial"]
+  localOwnerNoEpisode286["不写 B站公开 Episode／不计 delivered"]
+end
+localOwnerScopeEpisode286 --> localOwnerChoiceEpisode286 --> localOwnerReceiptEpisode286
+localOwnerReceiptEpisode286 --> localOwnerNoEpisode286
+%% @code localOwnerScopeEpisode286 | index.js | const localOwnerContactScope=()=>
+%% @code localOwnerChoiceEpisode286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async
+%% @code localOwnerReceiptEpisode286 | lib/main-session-bridge.mjs | const initiateOwnerChatAdmitted = async
+%% @code localOwnerNoEpisode286 | lib/main-session-bridge.mjs | const contactScope=()=>
+
+%% dev.23：完成回访不是新 Episode 或第二套 Life；同一 Planner 选择后沿用原回访表达、发送与回执事务。
+subgraph unifiedTodoFollowupEpisode286["dev.23｜回访作为既有 Life 机会，不复制 Episode"]
+  todoFollowupLifeChoice286["普通 Life Planner｜同一轮选择 followup_todo"]
+  todoFollowupExistingAction286["原回访执行器｜精确候选、原请求语境、原渠道事务"]
+  todoFollowupNoDuplicate286["不新增 Episode、调度器或回访账本；不选中不改状态"]
+end
+todoFollowupLifeChoice286 --> todoFollowupExistingAction286
+todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
+%% @code todoFollowupLifeChoice286 | lib/autonomous-planner.mjs | if(outcome.action==='followup_todo'){
+%% @code todoFollowupExistingAction286 | lib/owner-todo-followup.mjs | const tickScoped=async
+%% @code todoFollowupNoDuplicate286 | lib/autonomous-planner.mjs | export function createLifeScheduledPulse

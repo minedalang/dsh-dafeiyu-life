@@ -30,18 +30,18 @@ function setup(){
   mainSessionMemoryModelProvider:'recall-provider',mainSessionMemoryModelId:'recall-model',mainSessionMemoryReasoningEffort:'low',
   interactionModelProvider:'chat-provider',interactionModelId:'chat-model'}
  const requests=[],tasks=[],journal=[],lanes=[]
- let standalone=false,verified=true,current=true,epoch=1,mode='autonomous-life',tag='0123456789abcdef',account={blocked:false},automaticMemory=true,maintenance=false,answer=()=>'{"experiences":[]}',fail=false
+ let standalone=false,verified=true,current=true,epoch=1,mode='autonomous-life',modeRevision=1,tag='0123456789abcdef',account={blocked:false},automaticMemory=true,maintenance=false,answer=()=>'{"experiences":[]}',fail=false
  const llm={listProviders:()=>['reflect-provider','recall-provider','chat-provider'],async *stream(req){requests.push(req);if(fail)throw Error('fixture provider error');yield {type:'text-delta',text:answer(req)};yield {type:'finish',reason:{kind:'stop'}}}}
  const model=async(native,prompt,custom,maxChars,timeoutMs)=>runHostModelText({llm:native,prompt,custom:withDefaultModelEffort(cfg,custom),maxChars,timeoutMs})
  const deps={instanceWork:createInstanceWork(),cfg,localMemoryReady:()=>true,platformReady:()=>!standalone,standaloneMemoryModelReady:()=>verified,
-  getSessionIntegration:()=>({mode,revision:1}),trustedLifeAccountTag:()=>tag,accountBinding:{generation:()=>epoch,status:()=>account},sessionIntegration:{getCapabilities:()=>({automaticMemory})},integrationAvailable:()=>mode!=='unavailable',semanticRuntimeClosing:false,disasterPending:()=>maintenance,migrationPending:()=>false,automaticSession:{current:()=>current},sessionIntegrationPaused:()=>Error('session-integration-paused'),
+  getSessionIntegration:()=>({mode,revision:modeRevision}),trustedLifeAccountTag:()=>tag,accountBinding:{generation:()=>epoch,status:()=>account},sessionIntegration:{getCapabilities:()=>({automaticMemory})},integrationAvailable:()=>mode!=='unavailable',semanticRuntimeClosing:false,disasterPending:()=>maintenance,migrationPending:()=>false,automaticSession:{current:()=>current},sessionIntegrationPaused:()=>Error('session-integration-paused'),
   lifeResourceScheduler:{run:async(opt,work)=>{lanes.push(opt.lane);return work()},runOwnerMemory:async(work)=>{lanes.push('owner-memory');return work()}},lifeSocialScope:{getStore:()=>null},
-  modelInvocationJournal:{record:r=>journal.push(r)},refreshCfg:()=>{},hostModel:()=>llm,hostText:model,hostSelection:()=>({}),runHostModelText,withDefaultModelEffort,configuredTaskModelRoute,taskModelEffortSource,resolveHostModelRoute,boundedText:(s,n)=>s.slice(0,n),recordModelTask:(_dir,task)=>tasks.push(task),stateDir:'fixture'}
- const code=slice('  function reflectionModelConfig(', '  function headlessSelection(')+slice('  async function invokeMemoryPrompt(', '  const replyIdentityContext =')
+  modelInvocationJournal:{record:r=>journal.push(r)},refreshCfg:()=>{},hostModel:()=>llm,hostText:model,hostSelection:()=>({}),runHostModelText,withDefaultModelEffort,configuredTaskModelRoute,taskModelEffortSource,resolveHostModelRoute,hostUnavailable:()=>Error('host unavailable'),boundedText:(s,n)=>s.slice(0,n),recordModelTask:(_dir,task)=>tasks.push(task),stateDir:'fixture'}
+ const code=slice('  const reflectionModelConfig=', '  const hostUnavailable=')+slice('  async function invokeMemoryPrompt(', '  const replyIdentityContext =')
  const reflect=callback('lifeReflection = createLifeReflection({','  lifeReflection.start()'),extract=callback('privateConversationExperiences=createPrivateConversationExperiences({','  privateConversationExperiences.start()'),consolidate=callback('memoryConsolidator=createMemoryConsolidator({','  const consolidationTimer=')
  const independentScope=slice('    getIndependentMainSessionScope:()=>{','    onIndependentIdle:').trim().replace(/^getIndependentMainSessionScope:/,'').replace(/,$/,'')
  const router=new Function(...Object.keys(deps),code+`\nreturn {independentScope:${independentScope},reflect:${reflect},extract:${extract},consolidate:${consolidate},recall:invokeMemoryPrompt}`)(...Object.values(deps))
- return {cfg,requests,tasks,journal,lanes,router,setStandalone:v=>standalone=v,setVerified:v=>verified=v,setCurrent:v=>current=v,setAnswer:v=>answer=v,setFail:v=>fail=v,changeEpoch:()=>epoch++,setMode:v=>mode=v,setAccount:(t,a)=>{tag=t;account=a},setAutomaticMemory:v=>automaticMemory=v,setMaintenance:v=>maintenance=v}
+ return {cfg,requests,tasks,journal,lanes,router,setStandalone:v=>standalone=v,setVerified:v=>verified=v,setCurrent:v=>current=v,setAnswer:v=>answer=v,setFail:v=>fail=v,changeEpoch:()=>epoch++,setMode:v=>{mode=v;modeRevision++},setAccount:(t,a)=>{tag=t;account=a},setAutomaticMemory:v=>automaticMemory=v,setMaintenance:v=>maintenance=v}
 }
 
 test('reflection, private extraction and platform consolidation use the configured reflection model; retrieval remains separate',async()=>{
@@ -65,12 +65,18 @@ test('reflection, private extraction and platform consolidation use the configur
 })
 
 test('existing standalone consolidation and retrieval retain the verified independent memory route',async()=>{
- const s=setup();s.setStandalone(true)
+ const s=setup();s.setStandalone(true);s.setMode('memory-foundation')
  await s.router.consolidate('local consolidation',100);await s.router.recall('local recall',100)
  assert.deepEqual(s.requests.map(x=>x.model),['recall-model','recall-model'])
  assert.deepEqual(s.lanes,['owner-memory','owner-memory'])
+ // Platform automaticSession is deliberately unavailable in memory-foundation;
+ // the standalone memory route is pinned to its own host mode/revision instead.
+ s.setCurrent(false);await s.router.recall('local-only while platform scope is paused',100)
+ assert.equal(s.requests.length,3)
+ s.setAnswer(()=>{s.setMode('autonomous-life');return '{"experiences":[]}'});
+ await assert.rejects(s.router.recall('stale local mode',100),/session-integration-paused/)
  s.setVerified(false);await assert.rejects(s.router.consolidate('not verified',100),/session-integration-paused/)
- assert.equal(s.requests.length,2)
+ assert.equal(s.requests.length,4)
 })
 
 test('reflection failure does not silently switch to another model; master and stale result gates remain',async()=>{
@@ -100,17 +106,10 @@ test('actual private buffer uses the production extraction callback and only com
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
-for(const [eol,newline] of [['LF','\n'],['CRLF','\r\n']]){
- test(`invalid reflection overlay selection is not replaced with a profile default (${eol} source)`,()=>{
-  const source=src.replace(/\r?\n/g,newline)
-  const block=slice("    try {\n      const sel = ctx.get('agentDefaultModel')",'    let independentVisionArgv',source)
-  const error=Error('invalid reflection selection')
-  const build=new Function('ctx','modelPrefixOverride','dmSafe','cfg','reflectionModelConfig','effectiveModelSelection','withDefaultModelEffort','yq','yml','log',block)
-  const yml=[]
-  assert.throws(()=>build({get:()=>null},'reflection',true,{},()=>({provider:'reflect-provider',model:'reflect-model'}),()=>{throw error},(_c,v)=>v,String,yml,()=>{}),e=>e===error)
-  assert.deepEqual(yml,[])
- })
-}
+test('invalid explicit host model routes do not silently fall back to a different model',()=>{
+ assert.throws(()=>resolveHostModelRoute({}, {provider:'custom-provider'}),/没有可用的默认 Provider/)
+ assert.throws(()=>resolveHostModelRoute({provider:'host-provider',model:'host-model'}, {provider:'custom-provider',model:'custom-model',reasoningEffort:'{\"budget\":3000}'}),/只支持字符串/)
+})
 
 
 test('dev.9 independent production scope allows verified local memory but cannot grant platform or maintenance access',async()=>{
