@@ -32,6 +32,7 @@ test('Life makes owner contact a selectable but nonmandatory action with exact v
   assert.equal(validateOfferedLifeAction({action:'talk_to_owner',id:'owner-idle'},menu),true)
   assert.equal(validateOfferedLifeAction({action:'talk_to_owner',id:'c'.repeat(24)},menu),false)
   assert.equal(plannerActionMenu({lifeEvents:events,ownerChatAvailable:false}).some(x=>x.action==='talk_to_owner'),false)
+  assert.deepEqual(plannerActionMenu({ownerChatAvailable:true,ownerIdleAvailable:false,ownerSilenceAvailable:true}).find(x=>x.action==='talk_to_owner').ids,['owner-silence'])
 })
 test('opt-in, quiet time and exact online main session gate proactive messages',async()=>{
   const h=harness();try{
@@ -116,7 +117,7 @@ test('real Life planner can select owner-idle when there are no other Life candi
         autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}),
       getLifeAccountTag:()=>scope,getLifeEvents:()=>[],getLifeEventStatus:()=>({}),getTodos:()=>[],
       beginDecisionTrace:()=>({step:(stage,fields)=>trace.push({stage,fields}),finish:()=>{}}),
-      getOwnerChatReadiness:()=>({...bridge.ownerChatReadiness(),mainAvailable:bridge.ownerChatReadiness().eligible}),runOwnerChat:async input=>{selected++;assert.equal(input.id,'owner-idle');return bridge.initiateOwnerChat({sourceKey:scope+':idle:2026-11-09',eventKind:'self-initiated',reason:input.reason})},
+      getOwnerChatReadiness:()=>{const idle=bridge.idleContactCandidate(scope);return {...idle,mainAvailable:idle.eligible,idleEligible:idle.eligible,idleSourceKey:idle.sourceKey}},runOwnerChat:async input=>{selected++;assert.equal(input.id,'owner-idle');assert.equal(input.idleSourceKey,scope+':idle:2026-11-09');return bridge.initiateOwnerChat({sourceKey:input.idleSourceKey,eventKind:'self-initiated',reason:input.reason})},
       invokeModel:async p=>{calls++;prompt=p;return JSON.stringify({action:'talk_to_owner',id:'owner-idle',reason:'我有点想聊聊'})},
       reflectionStatus:()=>({canAutoReflect:false,pending:0}),executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
     const r=await planner.tick({force:true})
@@ -407,4 +408,26 @@ test('owner-contact model failure carries only safe evidence and does not reach 
  try{const result=await planner.tick({force:true,manualOwnerContact:{isCurrent:()=>true}});assert.equal(calls,1);assert.equal(result.ok,false);assert.equal(result.diagnosticCode,'model-call-failed');assert.deepEqual(result.modelFailure,{category:'upstream-gateway',httpStatus:502,hostCode:'',transportCode:''});assert.doesNotMatch(JSON.stringify(result),/private-fixture-secret/);
  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8'),a=js.indexOf('  const ownerContactTestText='),b=js.indexOf("  $('dev-owner-contact-test').addEventListener",a),render=new Function(js.slice(a,b)+'return ownerContactTestText')();assert.match(render({...result,contactDiagnostic:{targetState:'not-loaded'}}),/HTTP 502.*尚未请求恢复会话.*绑定会话未加载/);
  }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('a new idle opportunity follows accepted contact after configured cooldown, without replaying the previous source',async()=>{
+ const cfg={...config(),ownerContactPreset:'custom',ownerContactStartHour:0,ownerContactEndHour:24,ownerContactCooldownMinutes:1,ownerContactDailyLimit:0}
+ const h=harness({cfg});try{
+  const first=h.make().idleContactCandidate(scope);assert.equal(first.eligible,true);assert.equal(first.sourceKey,scope+':idle:2026-11-09')
+  assert.equal((await h.make().initiateOwnerChat({sourceKey:first.sourceKey,eventKind:'self-initiated'})).queued,true)
+  const waiting=h.make().idleContactCandidate(scope);assert.notEqual(waiting.sourceKey,first.sourceKey);assert.equal(waiting.reason,'cooldown')
+  h.setTime(at+60_000);const next=h.make().idleContactCandidate(scope);assert.equal(next.eligible,true);assert.equal(next.sourceKey,waiting.sourceKey)
+  assert.equal((await h.make().initiateOwnerChat({sourceKey:first.sourceKey,eventKind:'self-initiated'})).reason,'source-used')
+  assert.equal((await h.make().initiateOwnerChat({sourceKey:scope+':idle:2026-11-09:'+'a'.repeat(24),eventKind:'self-initiated'})).reason,'source-not-current')
+  assert.equal((await h.make().initiateOwnerChat({sourceKey:next.sourceKey,eventKind:'self-initiated'})).queued,true)
+  h.setTime(at+120_000);assert.equal(h.make().idleContactCandidate(scope).eligible,true);assert.equal(h.calls.length,2)
+  cfg.ownerContactDailyLimit=2;assert.equal(h.make().idleContactCandidate(scope).reason,'daily-limit')
+ }finally{h.cleanup()}
+})
+test('uncertain idle submission freezes its exact source across restart even with unlimited quota',async()=>{
+ const h=harness({fail:true,cfg:{...config(),ownerContactPreset:'custom',ownerContactStartHour:0,ownerContactEndHour:24,ownerContactCooldownMinutes:1,ownerContactDailyLimit:0}});try{
+  const first=h.make().idleContactCandidate(scope);assert.equal((await h.make().initiateOwnerChat({sourceKey:first.sourceKey,eventKind:'self-initiated'})).uncertain,true)
+  h.setTime(at+120_000);const again=h.make().idleContactCandidate(scope);assert.equal(again.sourceKey,first.sourceKey);assert.equal(again.reason,'source-used');assert.equal(h.calls.length,1)
+ }finally{h.cleanup()}
 })

@@ -1739,6 +1739,8 @@ input[type="file"]:focus-visible{outline:2px solid currentColor;outline-offset:2
 @supports(content-visibility:auto){
   #main-session-history > *,#main-memory-list > *,#friend-relationships-list > .relation-card{content-visibility:auto;contain-intrinsic-size:auto 100px}
 }
+
+.overall-choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}.overall-choice-card{display:flex;flex-direction:column;align-items:flex-start;text-align:left;white-space:normal;min-width:0;min-height:105px;padding:16px;gap:8px;border:1px solid var(--stroke);border-radius:14px;background:var(--panel);color:var(--ink)}.overall-choice-card:hover,.overall-choice-card:focus-visible,.overall-choice-card[data-selected="true"]{border-color:var(--action);background:color-mix(in srgb,var(--action) 8%,var(--panel))}.overall-choice-card strong{font-size:16px}.overall-choice-card small{color:var(--muted);line-height:1.6;overflow-wrap:anywhere}.overall-review{display:grid;gap:12px;margin:16px 0}.overall-changes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.overall-changes>div{display:grid;gap:4px;padding:10px;border:1px solid var(--stroke);border-radius:10px;overflow-wrap:anywhere}.overall-changes small{color:var(--muted)}.overall-summary{padding:12px;border:1px solid var(--stroke);border-radius:12px}.overall-summary p{margin:4px 0}.overall-review .checkline{white-space:normal;align-items:flex-start}#fs-wizard-page[data-stage^="overall-"] .overall-choice-card{min-height:0;padding:12px;gap:5px}#fs-wizard-page[data-stage^="overall-"] .toolbar button{flex:1 1 180px;white-space:normal}#quick-overall-open{margin:12px 0}@media(max-width:620px){.overall-choice-grid,.overall-changes{grid-template-columns:1fr}.overall-choice-card{min-height:84px}}
 </style>
 <script defer src="/api/bili-duty/manage.js"></script>
 <style>
@@ -2481,6 +2483,7 @@ dialog[open]::backdrop{opacity:1}
     </fieldset>
     <div class="integration-footer"><div><p id="fs-integration-state" role="status" aria-live="polite">正在读取配置…</p><p class="muted integration-safety">重启生效；保留现有记忆和权限。</p></div><button type="button" id="fs-cap-refresh">刷新状态</button><button id="fs-integration-save" type="button" class="primary" disabled>保存并准备重启</button></div>
   </section>
+  <button id="quick-overall-open" type="button" hidden>🐟 选择整体生活方案 ↗</button>
   <section id="fs-guided-setup" class="card guided-setup" aria-labelledby="fs-guide-title" hidden>
     <div class="guided-head"><div><span id="fs-guide-kicker" class="guided-kicker">首次使用</span><h3 id="fs-guide-title">开始使用大肥鱼</h3></div><div class="wizard-head-actions"><span id="fs-guide-count" class="guided-count" role="status">检测中</span><button id="fs-wizard-exit" type="button">退出引导 / 调整能力</button></div></div>
     <div class="guided-track" aria-hidden="true"><span id="fs-guide-fill" data-progress="0"></span></div>
