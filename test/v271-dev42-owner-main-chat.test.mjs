@@ -399,3 +399,12 @@ test('owner contact diagnostic retains actual blocked reason and target state wi
 test('owner idle contact source date is local canonical ISO independent of locale formatting',()=>{
  const t=new Date(2026,0,2,23,59).getTime();assert.equal(ownerContactLocalDay(t),'2026-01-02');assert.equal(ownerContactLocalDay(t+60_000),'2026-01-03')
 })
+
+
+test('owner-contact model failure carries only safe evidence and does not reach host recovery',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'owner-contact-model-failure-'));let calls=0;
+ const planner=createAutonomousPlanner({dataDir:dir,now:()=>at,getConfig:()=>({...config(),autonomousPlannerEnabled:true,autonomousPlannerDailyLimit:3,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}),getLifeAccountTag:()=>scope,getLifeEvents:()=>[],getLifeEventStatus:()=>({}),getTodos:()=>[],getOwnerChatReadiness:()=>({eligible:true,mainAvailable:true,idleEligible:true,silenceEligible:true}),runOwnerChat:async()=>assert.fail('model failure must not reach host recovery'),invokeModel:async()=>{calls++;throw Object.assign(Error('HTTP 502 private-fixture-secret'),{status:502})},reflectionStatus:()=>({pending:0,canAutoReflect:false}),executeRead:async()=>assert.fail('no read'),updateTodo:()=>assert.fail('no mutation'),reflect:async()=>assert.fail('no reflection'),logger:{warn(){}}});
+ try{const result=await planner.tick({force:true,manualOwnerContact:{isCurrent:()=>true}});assert.equal(calls,1);assert.equal(result.ok,false);assert.equal(result.diagnosticCode,'model-call-failed');assert.deepEqual(result.modelFailure,{category:'upstream-gateway',httpStatus:502,hostCode:'',transportCode:''});assert.doesNotMatch(JSON.stringify(result),/private-fixture-secret/);
+ const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8'),a=js.indexOf('  const ownerContactTestText='),b=js.indexOf("  $('dev-owner-contact-test').addEventListener",a),render=new Function(js.slice(a,b)+'return ownerContactTestText')();assert.match(render({...result,contactDiagnostic:{targetState:'not-loaded'}}),/HTTP 502.*尚未请求恢复会话.*绑定会话未加载/);
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})

@@ -23,7 +23,7 @@ test('rebind or new history during measurement cannot dispatch obsolete native w
  const g=fixture();let done;g.measure=()=>new Promise(r=>{done=r});const check=g.c.check();g.a.session.seq++;done({totalTokens:400000});await check;assert.deepEqual(g.counts,[1,0])
 })
 test('native failure and no-range are not success; cooldown limits attempts on newer revisions',async()=>{
- const f=fixture();f.tokens=400000;f.compact=()=>{throw Error('native rejection')};await f.c.check();assert.equal(f.c.status().phase,'failed');f.a.session.seq++;await f.c.check();assert.equal(f.c.status().phase,'cooldown');assert.equal(f.counts[1],1);f.advance();f.compact=()=>null;await f.c.check();assert.equal(f.c.status().phase,'no-range');assert.equal(f.counts[1],2);await f.c.check();assert.equal(f.counts[1],2)
+ const f=fixture();f.tokens=400000;f.compact=()=>{throw Error('native rejection')};await f.c.check();assert.equal(f.c.status().phase,'failed');f.a.session.seq++;await f.c.check();assert.equal(f.c.status().phase,'cooldown');assert.equal(f.counts[1],1);f.advance();f.compact=()=>null;await f.c.check();assert.equal(f.c.status().phase,'no-progress');assert.equal(f.counts[1],1);f.tokens=400001;f.a.session.seq++;await f.c.check();assert.equal(f.c.status().phase,'no-range');assert.equal(f.counts[1],2);await f.c.check();assert.equal(f.counts[1],2)
 })
 test('stop aborts native maintenance and overlapping ticks never dispatch twice',async()=>{
  const f=fixture();f.tokens=100000;let release;f.compact=()=>new Promise(r=>{release=r});const work=f.c.check();await Promise.resolve();await f.c.check();assert.equal(f.counts[1],1);f.c.stop();assert.equal(f.signal.aborted,true);release(null);await work;await f.c.check();assert.equal(f.counts[1],1)
@@ -58,20 +58,20 @@ test('production bridge, saved config and protected status projection are connec
  const index=readFileSync(new URL('../index.js',import.meta.url),'utf8'),bridge=readFileSync(new URL('../lib/main-session-bridge.mjs',import.meta.url),'utf8'),ui=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8');assert.match(index,/mainSessionAutoCompactTokens: z\.number\(\)\.default\(100000\)/);assert.match(index,/onMaintenanceTick:\(\)=>\{if\(!instanceWork\.isClosed\(\)\)void instanceWork\.run\(\(\)=>mainSessionCompactor\.check\(\),'会话压缩检查'\)\}/);assert.match(index,/compaction:mainSessionCompactor\.status\(\)/);assert.match(index,/mainSessionCompactor\.stop\(\); mainSessionBridge\.stop\(\)/);assert.match(bridge,/if\(!timer\|\|work\.isClosed\(\)\)return;onMaintenanceTick\?\.\(\)/);assert.match(ui,/r\.config\?\.mainSessionAutoCompactTokens!==tokens/)
 })
 
-test('approved release safety: no plugin compaction with automatic memory lacking complete settlement',async()=>{
+test('missing scoped history interface retains read-only protection',async()=>{
  const f=fixture();f.tokens=400000;f.p.memorySettlementRequired=true
  assert.equal(f.c.status().phase,'memory-unsettled');await f.c.check();assert.deepEqual(f.counts,[1,0]);assert.equal(f.c.status().tokens,400000);assert.equal(f.c.status().lastAttemptAt,null)
  await f.c.check();assert.deepEqual(f.counts,[1,0])
  f.p.memorySettlementRequired=false;await f.c.check();assert.equal(f.c.status().phase,'settled');assert.equal(f.counts[1],1)
  f.p.memorySettlementRequired=true;assert.equal(f.c.status().phase,'memory-unsettled');await f.c.check();assert.equal(f.counts[1],1)
 })
-test('automatic memory enabled during async metering blocks dispatch without consuming a native attempt',async()=>{
+test('history capability loss during async metering blocks dispatch without consuming a native attempt',async()=>{
  const f=fixture();let done;f.measure=()=>new Promise(r=>{done=r});const work=f.c.check();f.p.memorySettlementRequired=true;done({totalTokens:400000});await work
  assert.deepEqual(f.counts,[1,0]);assert.equal(f.c.status().phase,'memory-unsettled');assert.equal(f.c.status().lastAttemptAt,null)
  f.p.memorySettlementRequired=false;f.measure=()=>({totalTokens:400000});await f.c.check();assert.equal(f.counts[1],1)
 })
-test('production gate uses actual automatic-memory capability and both memory switches; UI explains host boundary',()=>{
- const index=readFileSync(new URL('../index.js',import.meta.url),'utf8'),ui=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8');assert.match(index,/cfg\.mainSessionMemoryEnabled!==false&&cfg\.mainSessionMemorySemanticEnabled!==false&&caps\?\.automaticMemory===true\)\}/);assert.match(ui,/'memory-unsettled':'[^']*DSH 自身策略不变'/)
+test('production gate uses effective automatic memory, scoped host history and active transaction instead of blanket block',()=>{
+ const index=readFileSync(new URL('../index.js',import.meta.url),'utf8'),ui=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8');assert.match(index,/const automatic=cfg\.mainSessionMemoryEnabled!==false&&cfg\.mainSessionMemorySemanticEnabled!==false&&caps\?\.automaticMemory===true/);assert.match(index,/!historyAvailable,mainSessionExperienceConsumer\?\.active\(\)===true/);assert.match(index,/canStart:\(\)=>!mainSessionCompactor\.nativeActive\(\)/);assert.match(ui,/'memory-unsettled':'[^']*DSH 自身策略不变'/)
 })
 
 
@@ -95,4 +95,17 @@ test('replacement of Session object during ordinary measurement cannot compact t
 
 test('meter-only rejection after Session replacement is not attributed to the new Session',async()=>{
  const f=fixture();f.services.compaction=null;let reject;f.measure=()=>new Promise((_,r)=>{reject=r});const pending=f.c.check();f.a.session={seq:f.a.session.seq};reject(Error('old meter failed'));await pending;assert.equal(f.c.status().phase,'waiting');assert.equal(f.c.status().tokens,null);assert.deepEqual(f.counts,[1,0]);assert.equal(f.c.status().lastAttemptAt,null)
+})
+
+
+test('active memory transaction delays native maintenance; later tick succeeds without turning memory off',async()=>{
+ const f=fixture();f.tokens=240431;f.p.memoryBusy=true;await f.c.check();assert.equal(f.c.status().phase,'memory-busy');assert.deepEqual(f.counts,[0,0]);f.p.memoryBusy=false;await f.c.check();assert.equal(f.c.status().phase,'settled');assert.equal(f.c.status().tokens,29000);assert.deepEqual(f.counts,[2,1]);assert.equal(f.c.nativeActive(),false)
+ const g=fixture();let resolve;g.measure=()=>new Promise(r=>{resolve=r});const pending=g.c.check();g.p.memoryBusy=true;resolve({totalTokens:240431});await pending;assert.equal(g.counts[1],0);g.p.memoryBusy=false;g.measure=undefined;g.tokens=240431;await g.c.check();assert.equal(g.counts[1],1)
+})
+test('native success without measured reduction does not form a log-only revision compaction loop',async()=>{
+ const f=fixture();f.tokens=240431;f.compact=(a)=>{a.session.seq+=4;return {summary:'fixture'}};await f.c.check();assert.equal(f.c.status().phase,'no-progress');assert.equal(f.counts[1],1);for(let i=0;i<3;i++){f.advance();f.a.session.seq++;await f.c.check();assert.equal(f.counts[1],1)}f.tokens=250000;f.a.session.seq++;f.advance();f.compact=undefined;await f.c.check();assert.equal(f.c.status().phase,'settled');assert.equal(f.counts[1],2)
+})
+
+test('automatic memory requires positive bound raw history proof before native compression',async()=>{
+ const f=fixture();f.tokens=150000;f.p.historyRequired=true;let proved=false;f.services.verifyHistory=async(s,signal)=>{assert.equal(s,f.a.session);assert.equal(signal.aborted,false);return proved};await f.c.check();assert.equal(f.c.status().phase,'memory-unsettled');assert.equal(f.counts[1],0);proved=true;f.advance();await f.c.check();assert.equal(f.c.status().phase,'settled');assert.equal(f.counts[1],1);assert.equal(f.c.status().tokens,29000)
 })

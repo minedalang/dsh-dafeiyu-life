@@ -3046,8 +3046,8 @@ dialog[open]::backdrop{opacity:1}
 </div>
 <details id="home-compaction-settings" class="contextual-settings autonomous-only" open>
 <summary>主 Session 自动压缩 <span class="contextual-hint">宿主原生能力</span></summary>
-<p class="muted">未启用自动记忆时，已绑定主 Session 空闲且达到宿主估算阈值，可请求原生压缩。不改写人生记忆，不影响其他 Session；压缩可能消耗模型 Token。</p>
-<div style="padding:8px 14px 14px;display:grid;gap:10px"><label class="main-session-control" for="main-session-compact-enabled"><span class="main-session-control-copy"><strong>自动压缩</strong><small>自动记忆开启且未确认结算时暂停插件主动压缩；DSH 自身策略不变</small></span><input class="ui-toggle" role="switch" id="main-session-compact-enabled" type="checkbox" checked></label>
+<p class="muted">已绑定主 Session 空闲且达到宿主估算阈值，可请求原生压缩。不改写人生记忆，不影响其他 Session；压缩可能消耗模型 Token。</p>
+<div style="padding:8px 14px 14px;display:grid;gap:10px"><label class="main-session-control" for="main-session-compact-enabled"><span class="main-session-control-copy"><strong>自动压缩</strong><small>自动记忆与压缩独立运行；正在整理记忆时暂缓压缩</small></span><input class="ui-toggle" role="switch" id="main-session-compact-enabled" type="checkbox" checked></label>
 <div class="fields"><div><label for="main-session-compact-tokens">自动压缩阈值</label><select id="main-session-compact-tokens"><option value="64000">64,000 Token · 低延迟优先</option><option value="100000" selected>100,000 Token · 均衡（建议）</option><option value="160000">160,000 Token · 更多上下文</option><option value="0">跟随 DSH 宿主默认策略</option></select></div></div>
 <p id="main-session-compact-status" class="muted" role="status">等待宿主计量；旧版宿主可在主 Session 手动执行 /compact。</p>
 <div class="toolbar"><button id="main-session-compact-save" class="primary" type="button">保存压缩设置</button></div></div>
@@ -3416,8 +3416,7 @@ dialog[open]::backdrop{opacity:1}
 
 <section id="panel-diagnostics" hidden>
 <div class="toolbar"><h2 style="margin:0">开发者工具</h2><button id="diag-refresh" class="primary">刷新诊断</button><button id="diag-save">保存诊断开关</button></div>
-<details class="developer-tool-fold"><summary>首次引导演练</summary><div class="settings-section"><p class="muted">模拟新用户选择接入分支、前进及返回；不修改真实设置、账号或记忆，不执行安装或登录。</p><button id="dev-onboarding-preview" type="button">体验新用户引导</button></div></details>
-<dialog id="dev-onboarding-dialog" class="model-config-dialog" aria-labelledby="dev-onboarding-title"><header class="model-dialog-head"><h3 id="dev-onboarding-title">新用户引导演练</h3><button id="dev-onboarding-close" type="button">退出演练</button></header><div class="model-dialog-content"><p class="muted">模拟状态，不代表实际验证成功。</p><p id="dev-onboarding-step" role="status"></p><h4 id="dev-onboarding-stage"></h4><p id="dev-onboarding-detail"></p><div id="dev-onboarding-content"></div><div class="toolbar"><button id="dev-onboarding-back" type="button">上一步</button><button id="dev-onboarding-next" type="button">模拟完成本步</button></div></div></dialog>
+<details class="developer-tool-fold"><summary>首次引导演练</summary><div class="settings-section"><p class="muted">在新页面查看真实首次引导界面。独立预览，不读取或修改现有配置，也不执行真实安装、登录或模型请求。</p><button id="dev-onboarding-preview" type="button">打开首次引导预览</button></div></details>
 <details id="dev-short-pause-panel" class="developer-tool-fold"><summary>💬 主 Session 短暂停顿 · 一次性真实验收</summary><div class="settings-section life-section">
 <p class="muted">预约后，在已绑定主 Session 正常发送一条新消息，等鱼鱼回复结束并达到原短暂停顿时间。本轮只记录一次实际 Life 续聊决定；它仍可选择沉默。不会绕过授权、唤醒忙碌会话、重发未知事务或改变日常节奏。仅当前插件进程有效，撤权、切换目标或重启即取消。</p>
 <div class="toolbar"><button id="dev-short-pause-arm" type="button" class="primary">预约下次短暂停顿验收</button><button id="dev-short-pause-cancel" type="button" disabled>取消预约</button><button id="dev-short-pause-refresh" type="button">刷新验收状态</button></div>

@@ -5,7 +5,10 @@
 ## 一、系统全景
 
 ```mermaid
+%% dev.19 当前：原生压缩与自动记忆互斥事务，核验原始事件接口，压缩后 Token 回读；精确成功 checkpoint 的原始文本可有界补记，unknown 不重放。以下旧门禁注释为历史。
 %% dev.18 实机续修：宿主恢复使用工作区登记原生完整 ID，保留脱敏失败码；新装默认自动向主 Session 汇报，旧关闭保留；首次引导直接选择平台，演练不修改实际能力，原重启门禁不变。
+%% dev.18 实时主人原始内容形态核验复用历史 sourceTextDigest；缺失保持 unknown，后续轮正常，非完整压缩结算。
+%% dev.18 反馈：已核验主 Session 主人/助手语境；清晰私有通用经历来源投影；本次行为模型失败证据进入原联系验收，非宿主恢复回执。
 %% dev.18：联系验收保留具体阻断码/原绑定状态，原注册 Agent ID 核验；历史排除仅未覆盖区间 unknown，压缩保护不变；独立记忆不依赖平台，原自主桥仍依赖 platformReady。
 %% dev.17 来源一致性：实时与历史复用原可信主人 principal 判定，委托输入完成范围沿原空来源 unknown，投影复核；真实后续轮正常整理，原压缩保护不变。自动记忆与生活汇报收集/投递独立；quiet-hours 原准入不变。
 %% dev.17 实机反馈内部续批：短暂停顿：真实多气泡续步 ID 关联原主人轮，最后气泡完成后起算原停顿；当前和近期同 surface 已核验交换共用原4200字符预算，不增加固定时间/预算。显式本机主动联系验收仅复用 Life 原 owner-idle/skip 候选、原额度/绑定/权限及真实排队事务，不结算其他机会；自动记忆写入独立于可选生活汇报桥。公告镜像成功而官方待核验分别展示；不改变网络或公告权威。好友分享原离线回归继续，真实宿主和自然分享待验。releaseReady:false。
@@ -495,7 +498,7 @@ flowchart TB
   ownerBridge -.->|共用维护生命周期；独立自动记忆准入| mainSessionSource285
 %% @code mainSessionSource285 | lib/main-session-source.mjs | export function createMainSessionSource
 %% @code mainSessionSource285 | index.js | sourceObserver:mainSessionSource
-  mainSessionExtract29["连续待整理轮次有界语义整理｜清晰同源及主人历史候选与证据复核；原模型路线；非结算"]
+  mainSessionExtract29["连续待整理轮次有界语义整理｜真实主人/助手语境；清晰同源及主人历史候选与证据复核；原模型路线；非结算"]
   mainSessionRecovery10["主 Session 持久最小恢复凭据：基线、来源摘要、尝试与撤销；未知不重放"]
 %% @code mainSessionRecovery10 | lib/main-session-recovery.mjs | export function createMainSessionRecovery
 %% @code mainSessionRecovery10 | lib/main-session-recovery.mjs | export async function readMainSessionRecovery
@@ -738,7 +741,7 @@ receipts -->|只有来源可证实时关联| journeyGroups
 %% @code journeyGroups | lib/life-timeline.mjs | export function groupLifeTimeline
 
 %% dev.57: local model failure evidence is neither Life intention nor permission.
-modelFailureLedger["Life 模型退避账本｜失败分类/次数/下一次允许尝试"]
+modelFailureLedger["Life 模型退避账本｜失败分类/次数/下一次允许尝试；本次失败证据回传联系验收"]
 modelHealthUi["管理中心｜安全错误证据、请求 ID、恢复时间"]
 pluginStatusUi["插件状态｜只读资源与运行回执、原日志"]
 modelHealthUi -.->|复用健康投影| pluginStatusUi
@@ -921,7 +924,7 @@ semanticAdmission170 -.-> modelHealthUi
 %% @code semanticAdmission170 | index.js | const semanticIssue=
 
 %% 2.8.4: 绑定主 Session 的空闲维护独立于 Life 自主选择与记忆写入。
-mainCompact284["绑定主 Session｜open/closed queued 逐项精确确认；重放拦截未覆盖范围／空来源及无效来源保留 unknown；未完整结算仅只读计量"]
+mainCompact284["绑定主 Session｜open/closed queued 逐项精确确认；重放拦截未覆盖范围／空来源及无效来源保留 unknown；原始事件接口核验／活跃记忆事务互斥／原生压缩后回读 Token"]
 nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史证据"]
 mainCompact284 --> nativeCompact284
 %% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor
@@ -949,7 +952,10 @@ mainCompact284 --> nativeCompact284
 ## 二、八类候选细目
 
 ```mermaid
+%% dev.19 当前：原生压缩与自动记忆互斥事务，核验原始事件接口，压缩后 Token 回读；精确成功 checkpoint 的原始文本可有界补记，unknown 不重放。以下旧门禁注释为历史。
 %% dev.18 实机续修：宿主恢复使用工作区登记原生完整 ID，保留脱敏失败码；新装默认自动向主 Session 汇报，旧关闭保留；首次引导直接选择平台，演练不修改实际能力，原重启门禁不变。
+%% dev.18 实时主人原始内容形态核验复用历史 sourceTextDigest；缺失保持 unknown，后续轮正常，非完整压缩结算。
+%% dev.18 反馈：已核验主 Session 主人/助手语境；清晰私有通用经历来源投影；本次行为模型失败证据进入原联系验收，非宿主恢复回执。
 %% dev.18：联系验收保留具体阻断码/原绑定状态，原注册 Agent ID 核验；历史排除仅未覆盖区间 unknown，压缩保护不变；独立记忆不依赖平台，原自主桥仍依赖 platformReady。
 %% dev.17 来源一致性：实时与历史复用原可信主人 principal 判定，委托输入完成范围沿原空来源 unknown，投影复核；真实后续轮正常整理，原压缩保护不变。自动记忆与生活汇报收集/投递独立；quiet-hours 原准入不变。
 %% dev.17 实机反馈内部续批：短暂停顿：真实多气泡续步 ID 关联原主人轮，最后气泡完成后起算原停顿；当前和近期同 surface 已核验交换共用原4200字符预算，不增加固定时间/预算。显式本机主动联系验收仅复用 Life 原 owner-idle/skip 候选、原额度/绑定/权限及真实排队事务，不结算其他机会；自动记忆写入独立于可选生活汇报桥。公告镜像成功而官方待核验分别展示；不改变网络或公告权威。好友分享原离线回归继续，真实宿主和自然分享待验。releaseReady:false。
@@ -1465,7 +1471,7 @@ mainSessionWorkScope135 -->|强制工作委托| intentions
 %% dev.160: 主 Session 真实新局部补看复用逐次观看账本及本次图库引用；深层视图按真实时间范围归组。再次观看由 Life 自主选新范围或重看，不改变采样预算。存储预检与取消复用既有离线事务。
 
 %% 2.8.4: 绑定主 Session 的空闲维护独立于 Life 自主选择与记忆写入。
-mainCompact284["绑定主 Session｜open/closed queued 逐项精确确认；重放拦截未覆盖范围／空来源及无效来源保留 unknown；未完整结算仅只读计量"]
+mainCompact284["绑定主 Session｜open/closed queued 逐项精确确认；重放拦截未覆盖范围／空来源及无效来源保留 unknown；原始事件接口核验／活跃记忆事务互斥／原生压缩后回读 Token"]
 nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史证据"]
 mainCompact284 --> nativeCompact284
 %% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor
@@ -1495,7 +1501,10 @@ mainCompact284 --> nativeCompact284
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% dev.19 当前：原生压缩与自动记忆互斥事务，核验原始事件接口，压缩后 Token 回读；精确成功 checkpoint 的原始文本可有界补记，unknown 不重放。以下旧门禁注释为历史。
 %% dev.18 实机续修：宿主恢复使用工作区登记原生完整 ID，保留脱敏失败码；新装默认自动向主 Session 汇报，旧关闭保留；首次引导直接选择平台，演练不修改实际能力，原重启门禁不变。
+%% dev.18 实时主人原始内容形态核验复用历史 sourceTextDigest；缺失保持 unknown，后续轮正常，非完整压缩结算。
+%% dev.18 反馈：已核验主 Session 主人/助手语境；清晰私有通用经历来源投影；本次行为模型失败证据进入原联系验收，非宿主恢复回执。
 %% dev.18：联系验收保留具体阻断码/原绑定状态，原注册 Agent ID 核验；历史排除仅未覆盖区间 unknown，压缩保护不变；独立记忆不依赖平台，原自主桥仍依赖 platformReady。
 %% dev.17 来源一致性：实时与历史复用原可信主人 principal 判定，委托输入完成范围沿原空来源 unknown，投影复核；真实后续轮正常整理，原压缩保护不变。自动记忆与生活汇报收集/投递独立；quiet-hours 原准入不变。
 %% dev.17 实机反馈内部续批：短暂停顿：真实多气泡续步 ID 关联原主人轮，最后气泡完成后起算原停顿；当前和近期同 surface 已核验交换共用原4200字符预算，不增加固定时间/预算。显式本机主动联系验收仅复用 Life 原 owner-idle/skip 候选、原额度/绑定/权限及真实排队事务，不结算其他机会；自动记忆写入独立于可选生活汇报桥。公告镜像成功而官方待核验分别展示；不改变网络或公告权威。好友分享原离线回归继续，真实宿主和自然分享待验。releaseReady:false。
@@ -1865,7 +1874,7 @@ flowchart TB
   dynamicReceipt24 -.->|独立平台核验及原事实入账| verified
 %% @code dynamicReceipt24 | lib/daily-dynamic.mjs | const verifyPending=async
   verifiedDmInput --> privateBuffer --> privateBatch --> privateFading
-  mainSessionExtract29["连续待整理轮次有界语义整理：同源及主人历史活体候选、证据复核、独立能力亦可用"]
+  mainSessionExtract29["连续待整理轮次有界语义整理：真实主人/助手语境；同源及主人历史活体候选、证据复核、独立能力亦可用"]
   mainSessionRecovery10["主 Session 持久最小恢复凭据：基线、来源摘要、尝试与撤销；未知不重放"]
 %% @code mainSessionRecovery10 | lib/main-session-recovery.mjs | export function createMainSessionRecovery
 %% @code mainSessionRecovery10 | lib/main-session-recovery.mjs | export async function readMainSessionRecovery
@@ -1908,7 +1917,7 @@ flowchart TB
   ownerContactQuota -.-> ownerFollowup
   ownerContactQuota -.-> ownerDmSilence
   ownerDmSilence -.-> receipt
-  neuralView["神经回忆场：仅显示当前可回忆节点、全屏搜索、真实语义余弦连线"]
+  neuralView["神经回忆场：当前可回忆节点；清晰私有经历来源/类型；真实语义余弦连线"]
   embeddingLookup["可选本地 Embedding 索引：查询向量→当前语义排名；不是长期事实源"]
   healthView["健康横幅：本地模型／网络／Life 心跳异常，用户暂停除外"]
   lifeHeartbeat["Life 60秒检查：已用日额度、下次预计、心跳；没新决策≠故障"]
@@ -2110,7 +2119,7 @@ portableHistory170["停机暂存｜已知账号历史视频回执投影，不重
 %% @code portableHistory170 | lib/portable-history.mjs | export function activatePortableVideoHistory
 
 %% 2.8.4: 绑定主 Session 的空闲维护独立于 Life 自主选择与记忆写入。
-mainCompact284["绑定主 Session｜open/closed queued 逐项精确确认；重放拦截未覆盖范围／空来源及无效来源保留 unknown；未完整结算仅只读计量"]
+mainCompact284["绑定主 Session｜open/closed queued 逐项精确确认；重放拦截未覆盖范围／空来源及无效来源保留 unknown；原始事件接口核验／活跃记忆事务互斥／原生压缩后回读 Token"]
 nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史证据"]
 mainCompact284 --> nativeCompact284
 %% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor
@@ -2152,7 +2161,10 @@ mainCompact284 --> nativeCompact284
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% dev.19 当前：原生压缩与自动记忆互斥事务，核验原始事件接口，压缩后 Token 回读；精确成功 checkpoint 的原始文本可有界补记，unknown 不重放。以下旧门禁注释为历史。
 %% dev.18 实机续修：宿主恢复使用工作区登记原生完整 ID，保留脱敏失败码；新装默认自动向主 Session 汇报，旧关闭保留；首次引导直接选择平台，演练不修改实际能力，原重启门禁不变。
+%% dev.18 实时主人原始内容形态核验复用历史 sourceTextDigest；缺失保持 unknown，后续轮正常，非完整压缩结算。
+%% dev.18 反馈：已核验主 Session 主人/助手语境；清晰私有通用经历来源投影；本次行为模型失败证据进入原联系验收，非宿主恢复回执。
 %% dev.18：联系验收保留具体阻断码/原绑定状态，原注册 Agent ID 核验；历史排除仅未覆盖区间 unknown，压缩保护不变；独立记忆不依赖平台，原自主桥仍依赖 platformReady。
 %% dev.17 来源一致性：实时与历史复用原可信主人 principal 判定，委托输入完成范围沿原空来源 unknown，投影复核；真实后续轮正常整理，原压缩保护不变。自动记忆与生活汇报收集/投递独立；quiet-hours 原准入不变。
 %% dev.17 实机反馈内部续批：短暂停顿：真实多气泡续步 ID 关联原主人轮，最后气泡完成后起算原停顿；当前和近期同 surface 已核验交换共用原4200字符预算，不增加固定时间/预算。显式本机主动联系验收仅复用 Life 原 owner-idle/skip 候选、原额度/绑定/权限及真实排队事务，不结算其他机会；自动记忆写入独立于可选生活汇报桥。公告镜像成功而官方待核验分别展示；不改变网络或公告权威。好友分享原离线回归继续，真实宿主和自然分享待验。releaseReady:false。
@@ -2710,7 +2722,7 @@ ordinaryProgressiveOutcome135 --> episode
 %% dev.160: 主 Session 真实新局部补看复用逐次观看账本及本次图库引用；深层视图按真实时间范围归组。再次观看由 Life 自主选新范围或重看，不改变采样预算。存储预检与取消复用既有离线事务。
 
 %% 2.8.4: 绑定主 Session 的空闲维护独立于 Life 自主选择与记忆写入。
-mainCompact284["绑定主 Session｜open/closed queued 逐项精确确认；重放拦截未覆盖范围／空来源及无效来源保留 unknown；未完整结算仅只读计量"]
+mainCompact284["绑定主 Session｜open/closed queued 逐项精确确认；重放拦截未覆盖范围／空来源及无效来源保留 unknown；原始事件接口核验／活跃记忆事务互斥／原生压缩后回读 Token"]
 nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史证据"]
 mainCompact284 --> nativeCompact284
 %% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor

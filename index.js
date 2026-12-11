@@ -8535,17 +8535,24 @@ logger:{warn:m=>log('社交意图：'+m)}
     getPolicy:()=>{
       // Recheck effective configuration on each maintenance tick and after
       // asynchronous metering; do not depend on management-page polling.
-      const project=(allowed,memorySettlementRequired=false)=>({id:cfg.mainSessionId,enabled:cfg.mainSessionAutoCompactEnabled,
-        threshold:cfg.mainSessionAutoCompactTokens,allowed,
-        // Until complete settlement exists, observation alone is not a proof.
-        memorySettlementRequired})
-      try{refreshCfg();const caps=sessionIntegration.getCapabilities();return project(cfg.masterEnabled===true&&integrationAvailable()&&
+      const project=(allowed,memorySettlementRequired=false,memoryBusy=false,historyRequired=false,scope=null)=>({id:cfg.mainSessionId,enabled:cfg.mainSessionAutoCompactEnabled,
+        threshold:cfg.mainSessionAutoCompactTokens,allowed,memorySettlementRequired,memoryBusy,historyRequired,scope})
+      try{refreshCfg();const caps=sessionIntegration.getCapabilities();
+        const automatic=cfg.mainSessionMemoryEnabled!==false&&cfg.mainSessionMemorySemanticEnabled!==false&&caps?.automaticMemory===true
+        // Native compaction retains the raw event log. Older hosts without the
+        // scoped history service retain the previous read-only protection.
+        const historyAvailable=!automatic||typeof ctx.get('sessionController')?.events==='function'
+        return project(cfg.masterEnabled===true&&integrationAvailable()&&
         caps?.persona===true&&!semanticRuntimeClosing&&!disasterPending()&&!migrationPending(),
-        cfg.mainSessionMemoryEnabled!==false&&cfg.mainSessionMemorySemanticEnabled!==false&&caps?.automaticMemory===true)}
+        !historyAvailable,mainSessionExperienceConsumer?.active()===true,automatic,JSON.stringify([getSessionIntegration().revision,accountBinding.generation(),trustedLifeAccountTag()]))}
       catch{return project(false)}
     },
     getAgent:()=>mainSessionBridge?.boundLiveAgent(),
-    getServices:agent=>resolveMainSessionCompactionServices(ctx,agent),
+    getServices:agent=>({...resolveMainSessionCompactionServices(ctx,agent),verifyHistory:async(session,signal)=>{
+      const cut=session.seq-1,controller=ctx.get('sessionController');if(!Number.isSafeInteger(cut)||cut<0||typeof session.id!=='string'||typeof controller?.events!=='function')return false
+      const page=await controller.events({address:{kind:'session',sessionId:session.id},throughSeq:cut,beforeSeq:cut+1,maxMessages:50},signal)
+      return page?.cursor===cut&&Array.isArray(page.records)&&page.records.length>0&&page.records.at(-1)?.type==='event'&&page.records.at(-1)?.event?.seq===cut
+    }}),
   })
   // Local automatic memory is independent of the optional Bilibili bridge.
   // Only the existing bound live Session and effective account scope are read.
@@ -8603,6 +8610,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     logger: {warn:(m)=>log('⚠️ '+m),info:(m)=>log(m)},
   })
   mainSessionExperienceConsumer=createMainSessionExperienceConsumer({source:mainSessionSource,groupPendingTurns:true,
+    canStart:()=>!mainSessionCompactor.nativeActive(),
     invokeModel:(prompt,maxChars)=>invokeInteractionPrompt(prompt,maxChars,{modelRoute:'reflection'}),
     lookupExisting:sources=>{
       const accountTag=trustedLifeAccountTag(),epoch=accountBinding.generation()
@@ -9612,10 +9620,12 @@ logger:{warn:m=>log('社交意图：'+m)}
       const template=readFileSync(join(pluginDir,'lib','management-console.html'),'utf8')
       // This flag only changes navigation chrome; host owner checks are unchanged.
       const inside=url.searchParams.get('inside')==='1'
-      const page=inside?template.replace('<div class="manage-return-bar" hidden>','<div class="manage-return-bar">'):template
-      const body=renderMobileManagementPage(page,req)
+      const preview=url.searchParams.get('guidePreview')==='1'
+      const page=inside&&!preview?template.replace('<div class="manage-return-bar" hidden>','<div class="manage-return-bar">'):template
+      const rendered=renderMobileManagementPage(page,req)
+      const body=preview?rendered.replace('<html lang="zh-CN"','<html lang="zh-CN" data-guide-preview="1"'):rendered
       res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store',
-        'x-dafeiyu-management':'1','referrer-policy':'no-referrer','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
+        'x-dafeiyu-management':'1','referrer-policy':'no-referrer','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'self'; connect-src "+(preview?"'none'":"'self'")+"; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
       return res.end(body)
     }
     if(req.method==='GET'&&path==='/api/bili-duty/go-management-guide.jpg'){

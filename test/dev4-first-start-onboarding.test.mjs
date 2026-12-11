@@ -51,11 +51,12 @@ test('服务端初始状态禁止业务 API，保留管理页面、状态、扫�
  const home=mkdtempSync(join(tmpdir(),'fish-firststart-http-'))
  let handler,stopBridge
  try{
-  const messages=[],archived=[],agents=[{id:'session-native-test',status:'idle',session:{seq:1},followup:async m=>messages.push(m),inject:async m=>messages.push(m)}];const ws={id:'default-workspace',title:'默认工作区',sessionIds:['session-native-test']};const registry={list:()=>[ws],archivedSessionIds:archived}
+  const messages=[],archived=[],agents=[{id:'session-native-test',status:'idle',session:{id:'session-native-test',seq:1},followup:async m=>messages.push(m),inject:async m=>messages.push(m)}];const ws={id:'default-workspace',title:'默认工作区',sessionIds:['session-native-test']};const registry={list:()=>[ws],archivedSessionIds:archived}
   let maintenanceTick,measured=0,compacted=0,tokens=99000,measureOverride
   const meter={measure(s){assert.equal(s,agents[0].session);measured++;return measureOverride?measureOverride():{totalTokens:tokens}}}
   const native={async compactNow(a){assert.equal(a,agents[0]);compacted++;a.session.seq++;tokens=29000;return {summary:'fixture-native'}}}
-  const ctx={get:k=>k==='dshHomePath'?(...p)=>join(home,...p):k==='workspaceRegistry'?registry:k==='tokenMeter'?meter:k==='compaction'?native:undefined,agents:{list:()=>agents},
+  let historyProbes=0;const history={events:async(req,signal)=>{historyProbes++;assert.equal(req.address.sessionId,'session-native-test');assert.equal(signal.aborted,false);return {cursor:req.throughSeq,hasMore:false,records:[{type:'event',event:{seq:req.throughSeq}}]}}};
+  const ctx={get:k=>k==='sessionController'?history:k==='dshHomePath'?(...p)=>join(home,...p):k==='workspaceRegistry'?registry:k==='tokenMeter'?meter:k==='compaction'?native:undefined,agents:{list:()=>agents},
     logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:(f,label)=>{const stop=f();if(label==='bili-duty: 主 Session 记忆桥')stopBridge=stop;return stop},settings:{describe(){return []}}}
   const originalInterval=globalThis.setInterval
   globalThis.setInterval=(fn,ms,...args)=>{if(ms===15000){assert.equal(maintenanceTick,undefined);maintenanceTick=fn}return originalInterval(fn,ms,...args)}
@@ -112,7 +113,7 @@ test('服务端初始状态禁止业务 API，保留管理页面、状态、扫�
   const bound=await call('POST','main-session/bind',bindBody);assert.equal(bound.status,200);assert.equal(bound.json().selectedId,'native-test')
   assert.deepEqual(messages,[]);assert.equal((await call('GET','main-session')).json().config.id,'native-test')
   const configFile=join(stateDir,'config.json'),savedConfig=readFileSync(configFile)
-  const setMaster=value=>writeFileSync(configFile,JSON.stringify({...JSON.parse(savedConfig),masterEnabled:value}))
+  const setMaster=value=>writeFileSync(configFile,JSON.stringify({...JSON.parse(savedConfig),masterEnabled:value,mainSessionMemoryEnabled:true,mainSessionMemorySemanticEnabled:true}))
   const memoryFile=join(stateDir,'long-term-memory','dafeiyu.json'),memoryBefore=readFileSync(memoryFile)
   try{
     setMaster(true);await tick();assert.deepEqual([measured,compacted],[1,0])
@@ -132,7 +133,7 @@ test('服务端初始状态禁止业务 API，保留管理页面、状态、扫�
     writeFileSync(restoreFile,JSON.stringify({version:1,id:'11111111-1111-1111-1111-111111111111',currentCharacterId:'22222222-2222-2222-2222-222222222222',parentPid:process.pid,status:'waiting'}))
     try{await tick();assert.deepEqual([measured,compacted],[2,0])}finally{rmSync(restoreFile)}
     writeFileSync(configFile,'invalid JSON');await tick();assert.deepEqual([measured,compacted],[2,0])
-    setMaster(true);await tick();assert.deepEqual([measured,compacted],[4,1])
+    setMaster(true);await tick();assert.deepEqual([measured,compacted],[4,1]);assert.equal(historyProbes,1);assert.equal((await call('GET','onboarding/status')).json().capabilities.active.automaticMemory,true)
     assert.equal((await call('GET','main-session')).json().compaction.phase,'settled')
     await tick();assert.deepEqual([measured,compacted],[4,1]);assert.deepEqual(messages,[])
     assert.deepEqual(readFileSync(memoryFile),memoryBefore,'宿主压缩不应改写独立长期记忆')
@@ -676,22 +677,23 @@ test('real owner guide route selects only platform preference, leaves existing o
  }finally{rmSync(home,{recursive:true,force:true})}
 })
 
-test('developer preview directly branches, can go back and reselect, and never calls production setup endpoints',async()=>{
- const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8'),start=js.indexOf('  const wizardStages='),end=js.indexOf('  let wizardDefaultDone=',start),flow=js.indexOf('  const wizardFlow='),preview=js.indexOf('  const embeddingStepReady=',flow);
- const make=(text='')=>({textContent:text,children:[],style:{},events:{},append(...els){this.children.push(...els)},replaceChildren(){this.children=[]},get lastElementChild(){return this.children.at(-1)},addEventListener(k,f){this.events[k]=f},close(){this.closed=true}}),nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,make());return nodes.get(id)};
- let opened=0;runInNewContext(js.slice(start,end)+js.slice(flow,preview),{$,node:(_tag,text)=>make(text),mobileLocal:()=>false,mobileViewOnly:false,capabilityKeys:['platform','autonomous','persona','automaticMemory','bridge'],platformEnabled:s=>s.capabilities.active.platform===true,run:f=>f(),showNativeDialog:()=>opened++,request:()=>assert.fail('preview must not call real endpoint'),loadFirstStart:()=>assert.fail('preview must not refresh live setup')});
- $('dev-onboarding-preview').events.click();assert.equal(opened,1);assert.equal($('dev-onboarding-next').hidden,true);
- const choose=i=>$('dev-onboarding-content').children[0].children[i].events.click();await choose(1);assert.equal($('dev-onboarding-stage').textContent,'连接主 Session');assert.equal($('dev-onboarding-step').textContent,'演练步骤 2 / 4');
- $('dev-onboarding-back').events.click();await choose(0);assert.equal($('dev-onboarding-stage').textContent,'安装运行环境');$('dev-onboarding-next').onclick();assert.equal($('dev-onboarding-stage').textContent,'登录 B站');$('dev-onboarding-close').events.click();assert.equal($('dev-onboarding-dialog').closed,true);
+test('developer opens the actual management UI preview; actual route isolates requests',async()=>{
+ const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8');const line=js.split(/\r?\n/).find(l=>l.includes("$('dev-onboarding-preview').addEventListener"));let clicked,opened;
+ runInNewContext(line,{$:()=>({addEventListener:(_,fn)=>clicked=fn}),mobileViewOnly:false,API:'/api/bili-duty',window:{open:(...args)=>opened=args}});clicked();assert.deepEqual(opened,['/api/bili-duty/manage?guidePreview=1','_blank','noopener,noreferrer']);
+ const home=mkdtempSync(join(tmpdir(),'fish-guide-preview-route-'));let handler;
+ try{apply({get:k=>k==='dshHomePath'?(...p)=>join(home,...p):undefined,logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>f(),settings:{describe(){return []}}},{});
+ const call=async(url)=>{const req=Readable.from([]);req.method='GET';req.url=url;req.headers={host:'localhost'};let status,headers,body;await handler(req,{writeHead(n,h){status=n;headers=h},end(x){body=String(x)}});return {status,headers,body}};
+ const normal=await call('/api/bili-duty/manage'),preview=await call('/api/bili-duty/manage?guidePreview=1');assert.equal(normal.status,200);assert.equal(preview.status,200);assert.match(preview.headers['content-security-policy'],/connect-src 'none'/);assert.match(normal.headers['content-security-policy'],/connect-src 'self'/);assert.ok(!normal.body.includes('data-guide-preview="1"'));assert.equal(preview.body.replace(' data-guide-preview="1"',''),normal.body);
+ }finally{rmSync(home,{recursive:true,force:true})}
 })
 
-test('rehearsal dialog may share model styling without registering a model save handler',()=>{
+test('unrelated dialog cannot register a model save handler',()=>{
  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8'),html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8');
  const all=[...html.matchAll(/<dialog\b([^>]*\bclass="model-config-dialog"[^>]*)>([\s\S]*?)<\/dialog>/g)].map(m=>{
   const id=m[1].match(/\bid="([^"]+)"/)[1],listeners={},save=m[2].includes('data-model-dialog-save')?{addEventListener:(name,fn)=>{listeners[name]=fn}}:null;
   return {id,listeners,addEventListener(){},querySelectorAll(){return []},querySelector(){return save}};
  });
- const rehearsal=all.find(d=>d.id==='dev-onboarding-dialog'),models=all.filter(d=>d.id.startsWith('model-dialog-'));
+ const rehearsal={id:'unrelated-dialog',listeners:{},querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};const models=all.filter(d=>d.id.startsWith('model-dialog-'));all.push(rehearsal);
  assert.ok(rehearsal);assert.equal(rehearsal.querySelector(),null);assert.equal(models.length,8);
  const start=js.indexOf('  for(const dialog of document.querySelectorAll('),end=js.indexOf('  // On-page section links',start);assert.ok(start>=0&&end>start);
  let saves=0;runInNewContext(js.slice(start,end),{document:{querySelectorAll:selector=>selector==='#panel-models .model-config-dialog'?models:selector==='.model-config-dialog'?all:assert.fail(selector)},mobileViewOnly:false,$:id=>{assert.equal(id,'models-save');return {click:()=>saves++}}});
