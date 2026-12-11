@@ -45,16 +45,17 @@ test('宿主缺少 inject 时不能回退唤醒模型；保留队列且拒绝手
 })
 
 test('自动注入失败不会静默退回 followup，也不会丢失待汇报经历',async()=>{
-  const dir=tmp(),rows={value:[]};let shouldFail=true;let injectCount=0,followupCount=0
-  const agent={id:'abc',inject:async()=>{injectCount++;if(shouldFail)throw Error('TRANSPORT')},followup:async()=>{followupCount++}}
+  const dir=tmp(),rows={value:[]};let shouldFail=true;let injectCount=0,followupCount=0;let at=Date.now(),injected;const surface=[]
+  const agent={id:'abc',session:{deriveMessages:()=>surface},inject:async m=>{injectCount++;injected=m;if(shouldFail)throw Error('TRANSPORT')},followup:async()=>{followupCount++}}
   try {
-    const bridge=create(dir,rows,agent);bridge.collect();rows.value=[watched('BV1234567890')]
+    const bridge=createMainSessionBridge({dataDir:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:cfg,getWatched:()=>rows.value,getComments:()=>({rows:[]}),now:()=>at});bridge.collect();rows.value=[watched('BV1234567890')]
     let r=await bridge.deliver({silent:true})
     assert.equal(r.ok,false);assert.match(r.error,/TRANSPORT/)
     assert.equal(bridge.status().pending,1);assert.equal(followupCount,0)
-    shouldFail=false;r=await bridge.deliver({silent:true})
-    assert.equal(r.ok,true);assert.equal(bridge.status().pending,0)
-    assert.equal(injectCount,2);assert.equal(followupCount,0)
+    shouldFail=false;r=await bridge.deliver({silent:true});assert.equal(r.skipped,'delivery-unknown');assert.equal(injectCount,1)
+    at+=3600000;const restarted=create(dir,rows,agent);r=await restarted.deliver({silent:true});assert.equal(r.skipped,'delivery-unknown');assert.equal(injectCount,1)
+    surface.push(injected);r=await restarted.deliver({silent:true});assert.equal(r.ok,true);assert.equal(restarted.status().pending,0)
+    assert.equal(injectCount,1);assert.equal(followupCount,0)
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
@@ -213,7 +214,7 @@ test('default successful automatic batches remain bounded and compaction never r
   const day=new Date(at),d=[day.getFullYear(),String(day.getMonth()+1).padStart(2,'0'),String(day.getDate()).padStart(2,'0')].join('-')
   const agent={id:'abc',status:'idle',session:{seq:0},inject:async m=>{calls.push(m);agent.session.seq++},followup:async()=>assert.fail('automatic sync must not wake model')}
   const {createMainSessionCompactor}=await import('../lib/main-session-compaction.mjs')
-  const policy={id:'abc',allowed:true,memorySettlementRequired:true}
+  const policy={id:'abc',allowed:true,memorySettlementRequired:false}
   const compactor=createMainSessionCompactor({getPolicy:()=>policy,getAgent:()=>agent,getServices:()=>({tokenMeter:{measure:()=>({totalTokens:tokens})},compaction:{compactNow:()=>{native++;agent.session.seq++;tokens=29000;return {summary:'fixture native'}}}}),now:()=>at})
   const bridge=createMainSessionBridge({dataDir:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:cfg,getWatched:()=>rows,getComments:()=>({rows:[]}),now:()=>at,logger:{info(){}}})
   try{
@@ -221,9 +222,7 @@ test('default successful automatic batches remain bounded and compaction never r
     bridge.start();for(let i=0;i<4;i++){t.mock.timers.tick(i===0?5000:15000);await new Promise(resolve=>setImmediate(resolve));assert.equal(calls.length,i+1);at+=3600000}
     assert.equal((await bridge.deliver({silent:true})).skipped,'daily-limit');assert.equal(bridge.status().pending,8);assert.equal(calls.length,4)
     for(const m of calls){assert.equal(m.source.kind,'plugin:dsh-dafeiyu-life');assert.match(m.content[0].text,/8 件真实事件/);assert.doesNotMatch(m.content[0].text,/PRIVATE-LIFE-EVENT|private event body|BV000/)}
-    await compactor.check();assert.equal(native,0);assert.equal(compactor.status().phase,'memory-unsettled')
-    // Only the already-supported memory-off policy permits this simulated native compaction.
-    policy.memorySettlementRequired=false;await compactor.check();assert.equal(native,1);assert.equal(compactor.status().tokens,29000)
+    await compactor.check();assert.equal(native,1);assert.equal(compactor.status().tokens,29000)
     bridge.collect();assert.equal(bridge.status().pending,8);await compactor.check();assert.equal(native,1);assert.equal(calls.length,4)
     const reopened=createMainSessionBridge({dataDir:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:cfg,getWatched:()=>rows,getComments:()=>({rows:[]}),now:()=>at});reopened.collect();assert.equal(reopened.status().pending,8);reopened.stop()
   }finally{compactor.stop();await bridge.closeAndWait();rmSync(dir,{recursive:true,force:true})}

@@ -11,7 +11,7 @@ git diff --cached --stat
 git diff --cached --check
 ```
 
-执行相关测试后正常提交。日常优先专项，`run-tests.bat quick` 为核心回归；阶段性验收可用 `run-tests.bat regression`（全部现行 Node、Python 必需专项），按实际影响通过 `./run-tests.ps1 -Mode regression -PythonTests @("test_v282_dev18_official_dynamic_stream.py")` 指定额外真实文件名（示例需替换）。跨语言协议、Python 运行时、迁移恢复或不明影响范围仍跑 `full`。CI 与正式发布均保留双全量；详见 [测试入口](TESTING.md)。新增测试按文件名自动发现；不编辑中央测试清单；同一编号开发批次的普通提交不升版本，不改 README 或 CHANGELOG，不需要 UPDATE_DSH 或专用安装器。历史更新器只为旧包保留。原仓库 Hook 已删除；如果本地仍配置项目旧路径，可一次性清理（保留其他 Hook）：
+执行相关测试后正常提交。日常优先专项，`run-tests.bat quick` 为核心回归；阶段性验收可用 `run-tests.bat regression`（全部现行 Node、Python 必需专项），按实际影响通过 `./run-tests.ps1 -Mode regression -PythonTests @("test_v282_dev18_official_dynamic_stream.py")` 指定额外真实文件名（示例需替换）。跨语言协议、Python 运行时、迁移恢复或不明影响范围仍跑 `full`。CI 与正式发布均保留双全量；详见 [测试入口](TESTING.md)。新增测试按文件名自动发现；不编辑中央测试清单；同一编号开发批次的普通提交不升版本，不改 README 或 CHANGELOG，不需要补丁更新器或专用安装器。旧 UPDATE_DSH.cmd/.ps1 已退役；维护者自行应用 Git Patch。本地实机可使用独立 UPDATE_LOCAL_DSH 工具打包并安装，退出宿主后执行；不要求 Push 或 npm publish。原仓库 Hook 已删除；如果本地仍配置项目旧路径，可一次性清理（保留其他 Hook）：
 
 ```powershell
 if ((git config --local --get core.hooksPath) -eq '.githooks') { git config --local --unset core.hooksPath }

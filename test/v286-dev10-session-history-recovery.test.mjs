@@ -373,3 +373,45 @@ test('live and historical mixed assistant provenance never settle a partial comp
   f.restart();assert.equal((await f.tick(()=>assert.fail('no replay'))).skipped,'no-new-turn');assert.equal(f.ledger().uncertain,1)
  }
 })
+
+
+test('live and historical owner source without original content never admits a later unrelated projection',async t=>{
+ for(const historical of [false,true]){
+  const f=fixture(t);f.restart();if(historical)f.pause();f.begin(1)
+  const owner={id:'missing-original',role:'user',source:{kind:'user'}}
+  f.send('user/message',owner,'append')
+  // The current surface may return a body, but the original event did not
+  // establish which body belongs to this source. Do not grant a digest later.
+  f.rows.push({...owner,content:[{type:'text',text:'UNVERIFIED-OWNER-BODY'}]})
+  f.end(1);f.turn(2);if(historical)f.resume()
+  let models=0
+  const model=prompt=>{models++;assert.doesNotMatch(prompt,/UNVERIFIED-OWNER-BODY/);assert.match(prompt,/星星 2/);return '{"experiences":[]}'}
+  if(!historical){assert.equal((await f.tick(()=>assert.fail('unverified owner source must not enter model'))).skipped,'no-conversation')}
+  assert.equal((await f.tick(model)).empty,true);assert.equal(models,1);assert.equal(f.ledger().uncertain,1);assert.equal(f.ledger().closedNoMemory,1)
+  f.restart();assert.equal((await f.tick(()=>assert.fail('no replay'))).skipped,'no-new-turn');assert.equal(f.ledger().uncertain,1)
+ }
+})
+
+
+function nativeCompactFixture(f,start,end,id='compact-fixture'){
+ f.send('compaction/start',{compactionId:id,turn:null});f.send('compaction/summary',{compactionId:id,shadowedRange:{start,end},shadowedSeqs:[start,end]});
+ const m={id,role:'user',source:{kind:'compact-checkpoint',compactionId:id},content:[{type:'text',text:'SUMMARY NOT ORIGINAL'}]};const checkpoint=f.send('user/message',m,{op:'replace',startSeq:start,endSeq:end});f.send('compaction/end',{compactionId:id,turn:null});f.rows.splice(0,2,m);return checkpoint
+}
+test('native compaction retains an unattempted original turn through the scoped raw event reader and restart',async t=>{
+ const f=fixture(t);f.restart();f.turn(1);nativeCompactFixture(f,1,3);f.restart();await f.source.recoverPending();assert.equal(f.source.pendingTurns().length,1)
+ const r=await f.tick(prompt=>{assert.match(prompt,/星星 1/);assert.doesNotMatch(prompt,/SUMMARY NOT ORIGINAL/);return '{"experiences":[]}'})
+ assert.equal(r.empty,true);assert.equal(f.ledger().closedNoMemory,1);assert.equal(f.ledger().uncertain,0);f.restart();assert.equal((await f.tick(()=>assert.fail('no replay'))).skipped,'no-new-turn')
+})
+test('a generic replacement of native checkpoint invalidates its shadowed originals; no restoration of edited content',async t=>{
+ const f=fixture(t);f.restart();f.turn(1);const c=nativeCompactFixture(f,1,3);f.send('fixture-replace',{}, {op:'replace',startSeq:c.seq,endSeq:c.seq});f.rows.length=0;f.restart();await f.source.recoverPending();assert.equal(f.source.pendingTurns().length,0);assert.equal(f.ledger().uncertain,1)
+})
+test('active native maintenance prevents a new semantic consumer from starting, then preserves normal future turns',async t=>{
+ const f=fixture(t);f.restart();f.turn(1);let blocked=true,models=0;const c=createMainSessionExperienceConsumer({source:f.source,canStart:()=>!blocked,invokeModel:()=>{models++;return '{"experiences":[]}'},remember:()=>assert.fail('no write'),logger:{warn(){}}});assert.equal((await c.tick()).skipped,'busy');assert.equal(models,0);assert.equal(c.active(),false);blocked=false;assert.equal((await c.tick()).empty,true);assert.equal(models,1)
+})
+
+test('end-to-end native maintenance with automatic memory: exact original survives compaction, real memory writes once and normal next turn remains eligible',async t=>{
+ const {createMainSessionCompactor}=await import('../lib/main-session-compaction.mjs');const f=fixture(t),m=realMemory(f,t);f.agent.id='main';f.agent.status='idle';f.restart();f.turn(1);let tokens=240431,calls=0,models=0,consumer;
+ const c=createMainSessionCompactor({getPolicy:()=>({id:'main',allowed:true,historyRequired:true,memoryBusy:consumer?.active()===true}),getAgent:()=>f.agent,getServices:()=>({verifyHistory:async(s,signal)=>{const cut=s.seq-1;const p=await f.defaultPage({address:{sessionId:s.id},throughSeq:cut,beforeSeq:cut+1},signal);return p.cursor===cut&&p.records.at(-1)?.event.seq===cut},tokenMeter:{measure:()=>({totalTokens:tokens})},compaction:{compactNow:()=>{calls++;nativeCompactFixture(f,1,3);tokens=29000;return {summary:'native'}}}})});
+ consumer=createMainSessionExperienceConsumer({source:f.source,canStart:()=>!c.nativeActive(),invokeModel:prompt=>{models++;assert.match(prompt,/星星 1/);assert.doesNotMatch(prompt,/SUMMARY NOT ORIGINAL/);return JSON.stringify({experiences:[{kind:'mutual',text:summary,memory_kind:'learning',evidence:['1','3']}]})},remember:input=>m.memory.rememberCompletedExperience(input),logger:{warn(){}}});
+ await c.check();assert.equal(c.status().phase,'settled');assert.equal(c.status().tokens,29000);assert.equal(calls,1);const result=await consumer.tick();assert.equal(result.admitted,1,JSON.stringify(result));assert.equal(models,1);assert.equal(m.gateway.inspectMainSessionSource({accountTag:tag,sessionId:'main',messageId:'u1'}).counts.clear,1);f.restart();assert.equal((await f.tick(()=>assert.fail('no second model'))).skipped,'no-new-turn');f.turn(2);assert.equal((await f.tick(prompt=>{assert.match(prompt,/星星 2/);return '{"experiences":[]}'})).empty,true);assert.equal(calls,1)
+})

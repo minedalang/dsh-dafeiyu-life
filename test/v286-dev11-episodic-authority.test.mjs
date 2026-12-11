@@ -7,7 +7,8 @@ import {createRequire} from 'node:module'
 import {spawnSync} from 'node:child_process'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
 import {createLifeMemoryCoordinator} from '../lib/life-memory-coordinator.mjs'
-import {prepareGeneralExperience} from '../lib/life-general-experience.mjs'
+import {prepareGeneralExperience,mainSessionExperienceEventId,mainSessionSettlementFingerprint} from '../lib/life-general-experience.mjs'
+import {memoryNeuralProjection} from '../lib/memory-neural-projection.mjs'
 import {createBackup,createLifeMemoryBackup,restoreLifeMemoryBackup,collectBackupFiles} from '../lib/data-backup.mjs'
 import {createCandidateEpisodicStore,probeEpisodicMigration} from '../lib/episodic-sqlite-migration.mjs'
 import {EPISODIC_SQLITE_LOCATOR,EPISODIC_SQLITE_FILE,readAuthoritativeEpisodicSnapshot,createAuthoritativeEpisodicStorage} from '../lib/episodic-authority.mjs'
@@ -111,4 +112,33 @@ test('SQLite read fast path preserves exact portable text and rejects noncanonic
   createCandidateEpisodicStore(h).replace(oversized)
  }finally{h.close()}
  assert.throws(()=>storage.read(),/既有文件上限/);assert.throws(()=>readAuthoritativeEpisodicSnapshot(file),/既有文件上限/)
+})
+
+
+test('owner-session contextual summaries preserve portable backup, exact receipt, scope, projection and forgetting across JSON and SQLite',nativeOnly,t=>{
+ const {root,file,db}=fixture(t);let clock=now,scope=tag,gateway
+ const openScoped=()=>createLifeMemoryGateway({dataDir:root,getAccountTag:()=>scope,now:()=>clock,logger:{warn(){}}})
+ const old=record('legacy-owner-summary','对方这次分享了自己的阅读经历。')
+ const summary='主人分享了完成木船的经历，鱼鱼听到了他对作品的期待。'
+ const mainSessionSource={sessionId:'session-fixture',messageId:'fixture-message'}
+ const fresh={...record(mainSessionExperienceEventId(mainSessionSource.sessionId,mainSessionSource.messageId,'learning',summary),summary),mainSessionSource,tags:['手作','共同话题'],emotionImprint:.5}
+ const rows=()=>gateway.semanticCandidates({domain:'main-session',role:'owner',kinds:['experience'],expectedAccountTag:scope,limit:3200})
+ const name='life-memory/episodic.json'
+ try{
+  gateway=openScoped();gateway.recordEvents([prepareGeneralExperience(old)]);const oldId=gateway.inspectGeneralExperience(prepareGeneralExperience(old)).id
+  const legacyBackup=createLifeMemoryBackup(root);assert.equal(JSON.parse(legacyBackup.files[name]).episodes[0].sourceIdentity,undefined)
+  gateway.close();gateway=null;select(file,db);const locator=readFileSync(file)
+  gateway=openScoped();const event=prepareGeneralExperience(fresh);assert.ok(event);gateway.recordEvents([event]);const id=gateway.inspectGeneralExperience(event).id
+  const full=createLifeMemoryBackup(root),raw=JSON.parse(full.files[name]),saved=raw.episodes.find(e=>e.id===id)
+  assert.equal(saved.sourceIdentity,event.sourceIdentity);assert.equal(mainSessionSettlementFingerprint(saved),mainSessionSettlementFingerprint(event));assert.deepEqual(saved.tags,fresh.tags);assert.equal(saved.emotionImprint,.5)
+  assert.ok(raw.episodes.some(e=>e.id===oldId));assert.equal('experienceChannel' in saved,false)
+  assert.equal(JSON.parse(createBackup({root,config:{}}).files[name]).episodes.length,0)
+  const graph=memoryNeuralProjection({episodes:rows()});assert.equal(graph.nodes.length,2);assert.ok(graph.nodes.every(n=>n.experienceChannel==='owner-session'&&!('sourceIdentity' in n)))
+  scope='b'.repeat(16);assert.deepEqual(rows(),[]);scope=tag
+  gateway.close();gateway=null;restoreLifeMemoryBackup(root,full);assert.deepEqual(readFileSync(file),locator)
+  gateway=openScoped();assert.equal(gateway.inspectGeneralExperience(event).id,id);assert.equal(mainSessionSettlementFingerprint(readAuthoritativeEpisodicSnapshot(file).snapshot.episodes.find(e=>e.id===id)),mainSessionSettlementFingerprint(event))
+  clock=now+1000*86400000;gateway.decay();gateway.close();gateway=null
+  restoreLifeMemoryBackup(root,full);const restored=readAuthoritativeEpisodicSnapshot(file).snapshot.episodes.find(e=>e.id===id);assert.equal(restored.stage,'forgotten');assert.equal(restored.text,'');assert.equal(restored.emotionImprint,undefined);assert.deepEqual(readFileSync(file),locator)
+  gateway=openScoped();assert.deepEqual(rows(),[])
+ }finally{gateway?.close()}
 })
