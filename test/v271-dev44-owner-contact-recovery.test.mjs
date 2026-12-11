@@ -195,3 +195,31 @@ test('observed silence belongs to the original account; bridge-off observer cann
  assert.equal(bridge.mainSilenceCandidate().eligible,true);scope='b'.repeat(16);assert.equal(bridge.mainSilenceCandidate().eligible,false);assert.equal(bridge.mainSilenceCandidate().reason,'no-confirmed-chat-turn')
  }finally{bridge.stop()}
 }))
+
+test('custom one-minute interval and unlimited daily quota retain real permission and source gates across restart',async()=>withDir(async dir=>{
+ const agent={id:'main',followup:async()=>{throw Error('must not send')}}
+ const config={masterEnabled:true,lifeAgentMode:'active',mainSessionBridgeEnabled:true,mainSessionId:'main',ownerSpontaneousChatEnabled:true,ownerDmAgentEnabled:true,ownerDmSilenceFollowupEnabled:true,dmWatch:true,dmOwnerUid:'123',ownerContactPreset:'custom',ownerContactStartHour:0,ownerContactEndHour:24,ownerContactCooldownMinutes:1,ownerContactDailyLimit:0}
+ let clock=date(10)
+ const make=()=>createMainSessionBridge({dataDir:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:()=>config,getAccountTag:()=>tag,getWatched:()=>[],getComments:()=>({rows:[]}),now:()=>clock})
+ const source=i=>tag+':dm-silence:'+i.toString(16).padStart(24,'0')
+ for(let i=0;i<70;i++){
+   const bridge=make();assert.equal(bridge.reserveOwnerContact({channel:'owner-dm',sourceKey:source(i)}).ok,true)
+   assert.equal(bridge.settleOwnerContact({sourceKey:source(i),status:i===0?'unknown':'confirmed'}).ok,true)
+   assert.equal(bridge.ownerChatReadiness({sourceKey:source(i+1)}).reason,'cooldown');clock+=60_000
+ }
+ assert.equal(make().reserveOwnerContact({channel:'owner-dm',sourceKey:source(1)}).reason,'source-used')
+ assert.equal(make().ownerChatReadiness({sourceKey:source(70)}).eligible,true)
+ config.ownerContactDailyLimit=24;assert.equal(make().ownerChatReadiness({sourceKey:source(70)}).reason,'daily-limit')
+ config.ownerContactDailyLimit=0;config.ownerSpontaneousChatEnabled=false;assert.equal(make().ownerChatReadiness({sourceKey:source(70)}).reason,'not-authorized')
+ config.ownerSpontaneousChatEnabled=true;config.ownerContactStartHour=18;assert.equal(make().ownerChatReadiness({sourceKey:source(70)}).reason,'quiet-hours')
+ assert.equal(JSON.parse(readFileSync(join(dir,'main-session-memory.json'),'utf8')).ownerChatAttempts.length,70)
+ config.ownerContactStartHour=0;clock=date(23)+120*60_000
+ for(let i=70;i<135;i++){const b=make();assert.equal(b.reserveOwnerContact({channel:'owner-dm',sourceKey:source(i)}).ok,true);assert.equal(b.settleOwnerContact({sourceKey:source(i),status:'confirmed'}).ok,true);clock+=60_000}
+ assert.equal(make().reserveOwnerContact({channel:'owner-dm',sourceKey:source(0)}).reason,'source-used','unknown prior-day send remains frozen')
+}))
+test('missing, empty and boolean daily limits cannot become unlimited by coercion',()=>{
+ for(const value of [null,undefined,'',false,true,'  '])assert.equal(ownerContactPolicy({ownerContactPreset:'custom',ownerContactDailyLimit:value}).dailyLimit,2)
+ assert.equal(ownerContactPolicy({ownerContactPreset:'custom',ownerContactDailyLimit:0}).dailyLimit,0)
+ assert.equal(ownerContactPolicy({ownerContactPreset:'custom',ownerContactCooldownMinutes:1}).cooldownMinutes,1)
+ assert.equal(ownerContactPolicy({ownerContactPreset:'custom',ownerContactCooldownMinutes:0}).cooldownMinutes,240)
+})
