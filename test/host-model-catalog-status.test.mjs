@@ -1,0 +1,72 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readHostModelCatalog,mergeObservedModel} from '../lib/model-catalog.mjs'
+
+test('host model catalog distinguishes unavailable, failed, invalid and genuinely empty provider directories',async()=>{
+  assert.deepEqual(await readHostModelCatalog({},{}),{
+    rows:[],status:{state:'unsupported',code:'provider-list-unavailable',providerCount:0,failedProviderIds:[],emptyProviderIds:[]}
+  })
+  const failed=await readHostModelCatalog({listProviders:async()=>{throw Error('api_key=secret-upstream-detail')}},{})
+  assert.equal(failed.status.state,'failed')
+  assert.equal(failed.status.code,'provider-list-failed')
+  assert.equal(JSON.stringify(failed).includes('secret-upstream-detail'),false)
+  const invalid=await readHostModelCatalog({listProviders:async()=>({unexpected:true})},{})
+  assert.equal(invalid.status.state,'invalid')
+  const empty=await readHostModelCatalog({listProviders:async()=>[]},{})
+  assert.equal(empty.status.state,'empty')
+})
+
+test('one provider model-list failure preserves other registered providers and marks selected model as observed-only',async()=>{
+  const llm={
+    listProviders:async()=>[{id:'official'},{id:'custom-without-api'}],
+    listModels:async id=>{
+      if(id==='official')return [{id:'text-model',input:['text']}]
+      throw Error('provider response may contain private credentials')
+    },
+    resolveModelInfo:async(provider,model)=>({id:model,provider,inputModalities:['text']})
+  }
+  const result=await readHostModelCatalog(llm,{provider:'custom-without-api',model:'saved-model'})
+  assert.equal(result.status.state,'partial')
+  assert.equal(result.status.code,'model-list-partial')
+  assert.deepEqual(result.status.failedProviderIds,['custom-without-api'])
+  assert.deepEqual(result.rows.map(x=>x.id),['official','custom-without-api'])
+  assert.equal(result.rows[0].kind,'registered')
+  assert.equal(result.rows[0].modelDetails[0].discoverySource,'host-provider-catalog')
+  assert.equal(result.rows[1].kind,'registered')
+  assert.equal(result.rows[1].modelCatalogState,'failed')
+  assert.deepEqual(result.rows[1].models,['saved-model'])
+  assert.equal(result.rows[1].modelDetails[0].discoverySource,'host-current-selection')
+  assert.equal(JSON.stringify(result).includes('private credentials'),false)
+})
+
+test('a saved current model never fabricates provider registration when the directory fails',async()=>{
+  const catalog=await readHostModelCatalog({listProviders:async()=>{throw Error('unavailable')}},{provider:'saved-provider',model:'saved-model'})
+  const rows=mergeObservedModel(catalog.rows,{provider:'saved-provider',model:'saved-model'})
+  assert.equal(rows.length,1)
+  assert.equal(rows[0].kind,'observed-only')
+  assert.deepEqual(rows[0].models,['saved-model'])
+  assert.deepEqual(rows[0].observedModels,['saved-model'])
+  assert.equal(catalog.status.state,'failed')
+})
+
+test('an empty model list is not a provider failure and a saved model remains explicitly observed',async()=>{
+  const result=await readHostModelCatalog({listProviders:async()=>['custom'],listModels:async()=>[]},{provider:'custom',model:'current'})
+  assert.equal(result.status.state,'ok')
+  assert.deepEqual(result.status.emptyProviderIds,['custom'])
+  assert.equal(result.rows[0].kind,'registered')
+  assert.equal(result.rows[0].modelCatalogState,'ok')
+  assert.deepEqual(result.rows[0].observedModels,['current'])
+  assert.equal(result.rows[0].modelDetails[0].discoverySource,'host-current-selection')
+})
+
+test('custom DSH Provider without an api field remains discoverable from the host registry',async()=>{
+  const result=await readHostModelCatalog({
+    listProviders:async()=>[{id:'custom-provider',name:'Custom Provider',maxTokens:8192}],
+    listModels:async()=>[{id:'custom-model',maxTokens:8192,input:['text']}],
+    resolveModelInfo:async(provider,model,fallback)=>({provider,id:model,inputModalities:fallback?.input||[]})
+  },{})
+  assert.equal(result.status.state,'ok')
+  assert.deepEqual(result.rows.map(x=>x.id),['custom-provider'])
+  assert.deepEqual(result.rows[0].models,['custom-model'])
+  assert.equal(result.rows[0].modelDetails[0].discoverySource,'host-provider-catalog')
+})

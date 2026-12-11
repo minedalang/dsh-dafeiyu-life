@@ -12,12 +12,13 @@ const config=()=>({masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMod
   autonomousPlannerDailyLimit:12,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24})
 const inDir=async fn=>{const dir=mkdtempSync(join(tmpdir(),'dsh-action-menu-'));try{return await fn(dir)}finally{rmSync(dir,{recursive:true,force:true})}}
 
-function rig(dir,{model,rows=[TODO],scope=()=>TAG,opportunities=()=>[],events=()=>[],capabilities=()=>[]}={}){
+function rig(dir,{model,rows=[TODO],scope=()=>TAG,opportunities=()=>[],events=()=>[],capabilities=()=>[],followups=()=>[],runFollowup=async()=>({ok:false})}={}){
   let calls=0,reads=0,updates=0
   let prompt=''
   const planner=createAutonomousPlanner({dataDir:dir,getConfig:config,getTodos:()=>rows,now:()=>NOW,
     getLifeAccountTag:scope,getLifeEvents:events,getLifeEventStatus:()=>({pending:0,videoStartsToday:0,lastVideoAt:0}),
     getLifeCapabilities:capabilities,getLifeOpportunities:opportunities,
+    getTodoFollowupCandidates:followups,runTodoFollowup:runFollowup,
     invokeModel:async p=>{prompt=p;calls++;return model},executeRead:async()=>{reads++;return {ok:true}},
     updateTodo:async()=>{updates++},reflect:async()=>({ok:true})})
   return {planner,get calls(){return calls},get reads(){return reads},get updates(){return updates},get prompt(){return prompt}}
@@ -64,6 +65,29 @@ test('fenced valid model choice executes one allowed read with one charged model
   assert.deepEqual(menu.map(x=>x.action),['skip','execute_read','defer','dismiss'])
   assert.deepEqual(menu[1].choices,[{id:'todo-read'}]);assert.equal(menu[1].ids,undefined)
   assert.ok(!x.prompt.includes('"action":"use_capability"'))
+}))
+
+test('完成回访与普通 Life 候选共用一次 Planner 决策，执行后沿用原事务发送器',()=>inDir(async dir=>{
+  const id='f'.repeat(64),privateTopic='PRIVATE_FOLLOWUP_TOPIC';let dispatched=0,dispatchArgs=null
+  const x=rig(dir,{rows:[],model:JSON.stringify({action:'followup_todo',id,reason:'这次值得自然回应'}),
+    followups:()=>[{id,social:true,channel:'comment',uid:'210228238',subject:privateTopic}],
+    runFollowup:async args=>{dispatched++;dispatchArgs=args;return {ok:true,status:'sent'}}})
+  const out=await x.planner.tick({force:true})
+  assert.equal(out.action,'followup_todo');assert.equal(out.result,'todo-followup-sent')
+  assert.equal(x.calls,1);assert.equal(dispatched,1);assert.equal(dispatchArgs.candidateId,id);assert.equal(dispatchArgs.isCurrent(),true)
+  assert.match(x.prompt,/\"action\":\"followup_todo\"/);assert.match(x.prompt,new RegExp(id))
+  assert.match(x.prompt,/其他原请求者/);assert.match(x.prompt,/评论/)
+  assert.doesNotMatch(x.prompt,/210228238|PRIVATE_FOLLOWUP_TOPIC/)
+}))
+
+test('Life 选择休息时不触碰待回访账本、不消耗回访预算',()=>inDir(async dir=>{
+  const id='e'.repeat(64);let dispatched=0
+  const x=rig(dir,{rows:[],model:JSON.stringify({action:'skip',reason:'现在想休息'}),
+    followups:()=>[{id,social:false,channel:'dm'}],
+    runFollowup:async()=>{dispatched++;return {ok:true,status:'sent'}}})
+  const out=await x.planner.tick({force:true})
+  assert.equal(out.action,'skip');assert.equal(x.calls,1);assert.equal(dispatched,0)
+  assert.match(x.prompt,new RegExp(id))
 }))
 
 test('untrusted prose and fabricated action do not execute or re-invoke the model',()=>inDir(async dir=>{

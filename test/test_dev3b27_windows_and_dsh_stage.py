@@ -4,10 +4,13 @@ import importlib.util
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[1]
+LIB=ROOT/'lib'
+if str(LIB) not in sys.path: sys.path.insert(0,str(LIB))
 
 
 def _load(name, path):
@@ -44,16 +47,27 @@ def test_vendor_ffmpeg_launcher_requests_detached_but_mcp_stdio_is_not_detached(
     assert 'DETACHED_PROCESS' not in vision, 'DSH stdout/stdio parent must keep its own existing policy'
 
 
-def test_dsh_exit_receipt_contains_no_output_or_private_values():
+def test_current_vision_fallback_receipt_contains_only_bounded_classification():
     vision=_load('vision_dsh_dev3b27','lib/vision_dsh.py')
-    child=subprocess.CompletedProcess(['DSH'],1,b'private request secret',b'api_key=secret')
-    receipt=vision._safe_cli_process_receipt(child)
-    assert receipt == {'status':'exited','exitCode':1,'stdout':'present','stderr':'present','stderrKind':'unclassified_output'}
+    proof={'adaptive_fallback':{
+        'reason':'private request secret',
+        'attemptedStages':['durl-complete','untrusted-stage'],
+        'previousFailure':'api_key=secret',
+        'measuredOriginalBytes':1024,
+        'stdout':'private request secret',
+        'stderr':'api_key=secret'
+    }}
+    receipt=vision._verified_adaptive_fallback(proof)
+    assert receipt=={'actual_source':'videoshot','reason':'fallback_reason_not_reported',
+                     'measuredOriginalBytes':1024}
+    safe=vision._verified_adaptive_fallback({'adaptive_fallback':{
+        'reason':'fallback_failed','attemptedStages':['durl-complete','dash-indexed']}})
+    assert safe['attemptedStages']==['durl-complete','dash-indexed']
     assert 'secret' not in json.dumps(receipt)
-    assert vision._safe_cli_process_receipt(subprocess.CompletedProcess(['DSH'],0,b'',b''))['stderr']=='empty'
 
 
-def test_headless_overlay_requires_mcp_startup_failure_to_be_visible():
+def test_retired_headless_overlay_is_not_recreated():
     source=(ROOT/'index.js').read_text(encoding='utf8')
-    assert "'        failOnStartupError: true'" in source
-    assert source.count("'        failOnStartupError: true'")==1
+    assert 'failOnStartupError: true' not in source
+    assert 'headless-overlay.yml' not in source
+    assert '旧模型同步已经退役' in source

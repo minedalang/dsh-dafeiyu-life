@@ -115,6 +115,8 @@ import { createAccountBinding } from './lib/account-binding.mjs'
 import { createReadActionExecutionGate,readToolAction } from './lib/read-action-execution-gate.mjs'
 import {createLifeDecisionTrace} from './lib/life-decision-trace.mjs'
 import {createLifeWillingness,prepareLifeCommentReply} from './lib/life-willingness.mjs'
+import {resolveLifeWillingnessScope,isLocalLifeWillingnessScope as isLocalWillingnessScope} from './lib/life-willingness-scope.mjs'
+import {resolveLocalOwnerContactScope} from './lib/local-owner-contact-scope.mjs'
 import {registeredLifeRead,registeredLifeTool,registeredLifeWrite,executeRegisteredLifeRead,authorizeRegisteredCommentReads,executeMainSessionPrivateRead,executeMainSessionOwnerWrite,executeLifeDecision,projectBoundPrivateReadForRole} from './lib/life-agent-read-runtime.mjs'
 import {createLifeVideoActionBridge} from './lib/life-video-action-bridge.mjs'
 import {createModelInvocationJournal} from './lib/model-invocation-journal.mjs'
@@ -294,7 +296,7 @@ import { systemHealthSnapshot, notificationReceiveHealth, parseNvidiaMemory, cpu
 import {readProductionVisionStatus} from './lib/vision-production-status.mjs'
 import {planVideoMomentFollowup,proposeVideoRecallFollowup,resolveLiveVideoCue,validateVideoRecallGap,runContextualVideoRevisit,hasExplicitVideoTime} from './lib/video-moment-followup.mjs'
 import {modelTestFailure} from './lib/model-failure-diagnostics.mjs'
-import {providerIds,modelIds,modelReasoningEfforts,resolveHostModelInfo} from './lib/model-catalog.mjs'
+import {readHostModelCatalog,mergeObservedModel} from './lib/model-catalog.mjs'
 import {contentRef, validDynamicId, validCommentId} from './lib/bili-content-ref.mjs'
 import { createDailyDynamic } from './lib/daily-dynamic.mjs'
 import { createMemeLearning } from './lib/meme-learning.mjs'
@@ -561,6 +563,7 @@ export const Config = !z ? undefined : z.object({
   ownerTodoFollowupCooldownMinutes: z.natural().default(60).extra('volatile',true),
   ownerTodoFollowupDailyLimit: z.natural().default(12).extra('volatile',true),
   ownerTodoFollowupMinIntervalMinutes: z.natural().default(5).extra('volatile',true),
+  /** Legacy 轮询间隔：仅兼容旧配置/备份读取；自动回访已并入普通 Life Planner，不再使用独立计时器。 */
   ownerTodoFollowupPollMinutes: z.natural().default(2).extra('volatile',true),
   ownerTodoFollowupQuietEnabled: z.boolean().default(true).extra('volatile',true),
   ownerTodoFollowupQuietStartHour: z.natural().default(22).extra('volatile',true),
@@ -824,38 +827,9 @@ export function apply(ctx, config) {
   // Never read API keys or copy their credentials into Headless.
   const activeLlm=()=>{try{return ctx.get?.('llm')||ctx.llm}catch{return ctx.llm}}
   const hostImageSettings=createHostModelImageSettings({getSettings:()=>ctx.settings,getHost:()=>hostLlmService(ctx),onEffortsChanged:route=>hostVerification.invalidatePair(route)})
-  let lastRegisteredProviderIds=[]
   const listLiveModels=async()=>{
-    const llm=activeLlm()
-    if(typeof llm?.listProviders!=='function')return []
-    let providers=[]
-    try{providers=providerIds(await llm.listProviders())}catch{return []}
-    lastRegisteredProviderIds=providers
     const current=ctx.get?.('agentDefaultModel')?.currentSelection?.()||{}
-    const rows=[]
-    for(const id of providers){
-      let rawModels=[],models=[]
-      try{rawModels=typeof llm.listModels==='function'?await llm.listModels(id):[];models=modelIds(rawModels)}catch{}
-      const modelRows=Array.isArray(rawModels)?rawModels:Array.isArray(rawModels?.models)?rawModels.models:[]
-      // The advisory catalog can omit reasoning metadata entirely. Exact
-      // model resolution is the host's own metadata API, not a paid probe.
-      if((current.provider||current.providerId)===id){
-        const selected=current.model||current.modelId
-        if(typeof selected==='string'&&!models.includes(selected))models.push(selected)
-      }
-      const modelDetails=[]
-      for(const modelId of models){
-        const fallback=modelRows.find(x=>x&&typeof x==='object'&&modelIds([x])[0]===modelId)
-        const x=await resolveHostModelInfo(llm,id,modelId,fallback)
-        const modalities=x?.inputModalities??x?.input
-        const input=Array.isArray(modalities)?modalities.filter(v=>['text','image','audio','video','file'].includes(v)).slice(0,8):undefined
-        const declared=modelReasoningEfforts(x)
-        const efforts=declared?Object.fromEntries(declared.map(k=>[k,true])):undefined
-        modelDetails.push({id:modelId,...(input?{input}:{}),...(efforts?{reasoningEfforts:efforts}:{})})
-      }
-      rows.push({id,models,modelDetails})
-    }
-    return rows
+    return readHostModelCatalog(activeLlm(),current)
   }
   const hostSourceIdentity=createHostSourceIdentity({getHost:()=>hostLlmService(ctx),fingerprint:route=>hostSourceFingerprint(dirname(bootRoot),route)})
   const hostVerification=createHostModelVerification({stateDir,getHost:()=>hostLlmService(ctx),fingerprint:route=>hostSourceFingerprint(dirname(bootRoot),route)})
@@ -1157,7 +1131,7 @@ function reportMeta() {
     if ('ownerTodoCompletionFollowupEnabled' in p)p.ownerTodoCompletionFollowupEnabled=p.ownerTodoCompletionFollowupEnabled===true
     if ('socialTodoCompletionFollowupEnabled' in p)p.socialTodoCompletionFollowupEnabled=p.socialTodoCompletionFollowupEnabled===true
     if('ownerTodoFollowupQuietEnabled' in p)p.ownerTodoFollowupQuietEnabled=p.ownerTodoFollowupQuietEnabled===true
-    for(const [key,min,max] of [['ownerTodoFollowupCooldownMinutes',0,10080],['ownerTodoFollowupDailyLimit',1,1000],['ownerTodoFollowupMinIntervalMinutes',0,1440],['ownerTodoFollowupPollMinutes',1,60],['ownerTodoFollowupQuietStartHour',0,23],['ownerTodoFollowupQuietEndHour',0,23]]){
+    for(const [key,min,max] of [['ownerTodoFollowupCooldownMinutes',0,10080],['ownerTodoFollowupDailyLimit',1,1000],['ownerTodoFollowupMinIntervalMinutes',0,1440],['ownerTodoFollowupQuietStartHour',0,23],['ownerTodoFollowupQuietEndHour',0,23]]){
       if(key in p){const n=Number(p[key]);if(!Number.isSafeInteger(n)||n<min||n>max)throw Error(`${key} 必须在 ${min}～${max} 之间`);p[key]=n}
     }
     if ('ownerDmReadCommandsEnabled' in p) p.ownerDmReadCommandsEnabled=p.ownerDmReadCommandsEnabled===true
@@ -1563,7 +1537,7 @@ function reportMeta() {
     getTodos:()=>currentLifePlans({includeClosed:true}),
     getVerifiedFacts:verifiedFactsFor,
     canContact:todoFollowupContact,verifyComment:verifyTodoComment,
-    chooseReply:async({uid,channel,social,title,topic,type,taskId,groupRoot,originalMessageId,groupTotal,groupDone,groupDismissed,requestContext,isCurrent})=>{
+    chooseReply:async({uid,channel,social,title,topic,type,taskId,groupRoot,originalMessageId,groupTotal,groupDone,groupDismissed,requestContext,isCurrent,plannerSelected=false,plannerReason='',candidateId=''})=>{
       // Facts come from the live fading memory copy, not from historical task
       // summaries, groupTitles, backups or archived experiences.
       const current=()=>isCurrent()===true&&automaticSession.current()
@@ -1586,25 +1560,31 @@ function reportMeta() {
         JSON.stringify(recallEvidence())===JSON.stringify(evidence)&&JSON.stringify(verifiedTasks())===JSON.stringify(verified)}catch{return false}}
       if(!evidence.length&&!verified.length){
         return {decision:'defer',channel,modelInvoked:false,diagnosticReason:'缺少可核实的完成回执与可读经历；未调用模型'}}
-      // Present the same already-authorized live evidence before the existing
-      // willingness choice. This scene-local field is intentionally not the
-      // cross-channel candidateEvidence projection (which could mix recipients).
-      const lifeChoice=await lifeWillingness?.decide({trigger:'todo-completed',scene:'todo-followup',uid,isCurrent:validateEvidence,
-        sourceKey:'followup:'+createHash('sha256').update(String(originalMessageId||taskId||'')+':'+String(groupRoot||'')+':'+String(channel||'')).digest('hex'),
-        candidates:[{id:'followup',kind:'followup',label:'在合适时机向原请求者自然谈谈已确认的待办进展'}],
-        evidence:{todoFollowup:{subject:requestContext?.subject||'',verifiedCompletionCount:verified.length,
-          untrustedLiveExperience:evidence.map(e=>e.summary)}},
-        hint:'完成回执只证明对应只读操作；相关经历供联想，不证明原请求的全部内容或完整观看。可以不联系对方。'},{queueIfBusy:true})
+      // Resolve scene-local evidence only after the ordinary Planner has selected
+      // this opaque candidate. Explicit manual review still uses the legacy
+      // LifeWillingness path; aggregate Planner input never mixes recipient data.
+      let lifeChoice=null
+      if(plannerSelected!==true){
+        lifeChoice=await lifeWillingness?.decide({trigger:'todo-completed',scene:'todo-followup',uid,isCurrent:validateEvidence,
+          sourceKey:'followup:'+createHash('sha256').update(String(originalMessageId||taskId||'')+':'+String(groupRoot||'')+':'+String(channel||'')).digest('hex'),
+          candidates:[{id:'followup',kind:'followup',label:'在合适时机向原请求者自然谈谈已确认的待办进展'}],
+          evidence:{todoFollowup:{subject:requestContext?.subject||'',verifiedCompletionCount:verified.length,
+            untrustedLiveExperience:evidence.map(e=>e.summary)}},
+          hint:'完成回执只证明对应只读操作；相关经历供联想，不证明原请求的全部内容或完整观看。可以不联系对方。'},{queueIfBusy:true})
+      }else if(!/^[a-f0-9]{64}$/.test(String(candidateId||''))){
+        return {decision:'defer',channel,modelInvoked:false,diagnosticReason:'统一 Life 回访候选标识无效'}
+      }
       if(!current()){if(lifeChoice?.proof)lifeWillingness?.receipt(lifeChoice.proof,{status:'not-sent'});throw sessionIntegrationPaused()}
       if(!validateEvidence()){
         if(lifeChoice?.proof)lifeWillingness?.receipt(lifeChoice.proof,{status:'not-sent'})
         return {decision:'defer',channel,modelInvoked:false,validateEvidence,diagnosticReason:'回访考虑期间原经历或完成回执发生变化'}
       }
-      if(lifeChoice?.ok!==true){
+      if(plannerSelected!==true&&lifeChoice?.ok!==true){
         const voluntary=lifeChoice?.voluntary===true
         return {decision:lifeChoice?.action==='skip'?'skip':'defer',voluntary,
           channel,competitionDeferred:['another-life-opportunity-chosen','life-group-no-action'].includes(lifeChoice?.reason),modelInvoked:lifeChoice?.modelInvoked===true||voluntary,diagnosticReason:voluntary?'Life 本轮自主选择不行动或稍后再考虑':'Life 本轮未形成回访意愿（调度、模型或证据暂不可用）',validateEvidence}
       }
+      let activeProof=lifeChoice?.proof||null
       try{
       let roster=[];try{roster=JSON.parse(normalizeFriendDirectory(cfg.friendDirectory))}catch{}
       const dmGranted=roster.some(x=>x.uid===String(uid)&&x.dm===true)
@@ -1641,9 +1621,17 @@ function reportMeta() {
         parsed={decision:'defer',channel,voluntary:false,modelInvoked:false,diagnosticReason:'已选择交流，但回访表达调用或解析失败'}
         if(validateEvidence())log('自然回访意愿/文案暂不可用，延期而非发送固定模板')
       }
-      if(parsed.decision!=='reply')lifeWillingness?.receipt(lifeChoice.proof,{status:'not-sent'})
-      return {...parsed,familiar,validateEvidence,lifeWillingnessProof:parsed.decision==='reply'?lifeChoice.proof:null}
-      }catch(e){lifeWillingness?.receipt(lifeChoice.proof,{status:'not-sent'});throw e}
+      if(parsed.decision==='reply'&&plannerSelected===true){
+        const adopted=lifeWillingness?.adoptTodoFollowupDecision({candidateId})
+        if(adopted?.ok!==true){
+          parsed={decision:'defer',channel,voluntary:false,competitionDeferred:true,modelInvoked:true,
+            diagnosticReason:'统一 Life 已选择回访，但原有发送准入暂不可用'}
+        }else activeProof=adopted.proof
+      }
+      if(!current()){if(activeProof)lifeWillingness?.receipt(activeProof,{status:'not-sent'});throw sessionIntegrationPaused()}
+      if(parsed.decision!=='reply'&&activeProof)lifeWillingness?.receipt(activeProof,{status:'not-sent'})
+      return {...parsed,familiar,validateEvidence,lifeWillingnessProof:parsed.decision==='reply'?activeProof:null}
+      }catch(e){if(activeProof)lifeWillingness?.receipt(activeProof,{status:'not-sent'});throw e}
     },
     onSent:async({uid,channel,text,social,sentRpid,sentReceiptId,commentBvid,commentRoot,eventId,taskId,at,accountTag,accountEpoch})=>{
       // This hook only runs AFTER a platform-confirmed receipt. It never sends.
@@ -4102,16 +4090,34 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   // reads, social actions, or writes (enforced again inside LifeWillingness).
   const localSessionWillingnessScope=()=>{
     try{
-      if(trustedLifeAccountTag())return ''
       refreshCfg()
+      // A cached account binding is not an active platform identity while the
+      // platform capability is off. Keep local Session memory in its own scope.
+      if(platformReady()&&trustedLifeAccountTag())return ''
       const integration=getSessionIntegration(),capabilities=sessionIntegration.getCapabilities()
       const sessionId=String(cfg.mainSessionId||'').replace(/^session-/,'').trim()
       if(cfg.masterEnabled!==true||!sessionId||['unavailable','work'].includes(integration?.mode)||capabilities?.persona!==true)return ''
       return createHash('sha256').update(`dsh-local-life-session-v1\0${sessionId}\0${integration.mode}\0${String(integration.revision??'')}`).digest('hex').slice(0,16)
     }catch{return ''}
   }
-  const lifeWillingnessScope=()=>trustedLifeAccountTag()||localSessionWillingnessScope()
-  const isLocalLifeWillingnessScope=scope=>Boolean(scope&&!trustedLifeAccountTag()&&scope===localSessionWillingnessScope())
+  const lifeWillingnessScope=()=>resolveLifeWillingnessScope({platformReady:platformReady(),
+    trustedAccountTag:trustedLifeAccountTag(),localSessionScope:localSessionWillingnessScope()})
+  const isLocalLifeWillingnessScope=scope=>isLocalWillingnessScope(scope,{platformReady:platformReady(),
+    trustedAccountTag:trustedLifeAccountTag(),localSessionScope:localSessionWillingnessScope()})
+  // Local owner contact is a narrow extension of the existing Life planner,
+  // not a platform integration mode. It requires the existing autonomous,
+  // persona and bridge capabilities plus the independently verified memory
+  // model; the scope is still bound to the selected main Session generation.
+  const localOwnerContactExplicit=()=>touchedKeys.has('ownerSpontaneousChatEnabled')||settingsDesc()?.user?.ownerSpontaneousChatEnabled!==undefined
+  const localOwnerContactScope=()=>{
+    try{
+      refreshCfg()
+      return resolveLocalOwnerContactScope({platformReady:platformReady(),config:cfg,capabilities:sessionIntegration.getCapabilities(),
+        standaloneMemoryModelReady:standaloneMemoryModelReady(),explicitPermission:localOwnerContactExplicit(),
+        localSessionScope:localSessionWillingnessScope()})
+    }catch{return ''}
+  }
+  const isLocalOwnerContactScope=scope=>Boolean(scope&&scope===localOwnerContactScope()&&!platformReady())
   // Cross-activity causal context; the existing memories and platform ledgers
   // remain authoritative. This does not introduce another scheduler or writer.
   const universalLifeEpisodes=createUniversalLifeEpisodes({stateDir,getAccountTag:trustedLifeAccountTag})
@@ -5151,7 +5157,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     const standalone=localMemoryReady()&&!platformReady()
     const route=consolidation&&!standalone?'reflection':'memory'
     let attemptedRoute
-    const stillCurrent=()=>{const p=getSessionIntegration();return p.mode===mode.mode&&p.revision===mode.revision&&accountBinding.generation()===epoch&&automaticSession.current()&&isCurrent()}
+    // Standalone memory is intentionally available in memory-foundation mode.
+    // It must be pinned to that exact host generation, but must not depend on
+    // the platform-only automaticSession scope (which is unavailable offline).
+    const stillCurrent=()=>{const p=getSessionIntegration();const generationCurrent=p.mode===mode.mode&&p.revision===mode.revision&&accountBinding.generation()===epoch
+      return generationCurrent&&(standalone?mode.mode==='memory-foundation'&&!platformReady():automaticSession.current())&&isCurrent()}
     const work=()=>{if(!stillCurrent()||standalone&&!standaloneMemoryModelReady())throw sessionIntegrationPaused();return invokeMemoryPromptRaw(promptText,maxChars,{standalone,route,consolidation,onRoute:value=>{attemptedRoute=value}})}
     try{const output=standalone?await lifeResourceScheduler.runOwnerMemory(work,{waitMs:20_000}):await lifeResourceScheduler.run({lane:'background',resources:{model:1},waitMs:20_000},work)
       if(!stillCurrent())throw sessionIntegrationPaused()
@@ -7536,8 +7546,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         // Reuse the existing verified, tool-free standalone memory model and
         // its owner-memory resource slot; do not fabricate a platform scope.
         if(!standaloneMemoryModelReady())throw Error('life-local-model-unavailable')
-        const result=await invokeMemoryPrompt(prompt,maxChars)
-        if(!isLocalLifeWillingnessScope(scope))throw sessionIntegrationPaused()
+        const result=await invokeMemoryPrompt(prompt,maxChars,{isCurrent:()=>localOwnerContactScope()===scope})
+        if(!isLocalLifeWillingnessScope(scope)||localOwnerContactScope()!==scope)throw sessionIntegrationPaused()
         return result
       }
       return invokeInteractionPrompt(prompt,maxChars,{modelRoute:'behaviorDecision'})
@@ -8112,17 +8122,21 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   }
   const autonomousPlanner=createAutonomousPlanner({
     automaticSession,
-    scheduledFollowup:async()=>{
-      const leave=instanceWork.enter('主人待办检查')
-      if(!leave)return
-      try{if(platformReady()&&!accountBinding.status().blocked)await ownerTodoFollowup.tick()}
-      finally{try{if(!instanceWork.isClosed())refreshCfg()}finally{leave()}}
+    // Completion follow-ups are read-only candidates in the ordinary Life
+    // choice. The existing locked ledger and sender remain the sole executor.
+    getTodoFollowupCandidates:()=>ownerTodoFollowup.listCandidates(),
+    runTodoFollowup:async({candidateId,reason,isCurrent})=>{
+      const leave=instanceWork.enter('Life 统一待办回访')
+      if(!leave)return {ok:true,skipped:'instance-closing'}
+      try{
+        if(!platformReady()||accountBinding.status().blocked)return {ok:true,skipped:'platform-not-ready'}
+        return await ownerTodoFollowup.tick({candidateId,plannerSelected:true,plannerReason:reason,isCurrent})
+      }finally{try{if(!instanceWork.isClosed())refreshCfg()}finally{leave()}}
     },
-    followupPollMs:()=>Math.min(60,Math.max(1,Number(cfg.ownerTodoFollowupPollMinutes)||2))*60_000,
     shouldYieldContinuation:()=>lifeResourceScheduler.shouldYieldContinuation(),
     hasNativeVideoExploration:()=>Boolean(hostModel()),
     beginDecisionTrace:({trigger,mode})=>lifeDecisionTrace.begin({trigger,mode}),
-    dataDir:stateDir,getConfig:()=>{refreshCfg();return {...cfg,masterEnabled:cfg.masterEnabled===true&&platformReady()&&!accountBinding.status().blocked}},
+    dataDir:stateDir,getConfig:()=>{refreshCfg();return {...cfg,masterEnabled:cfg.masterEnabled===true&&((platformReady()&&!accountBinding.status().blocked)||Boolean(localOwnerContactScope()))}},
     getTodos:(limit)=>currentLifePlans({readOnly:true,readyOnly:true,limit}),
     // All accepted obligations reserve their read action, including future-due
     // ones and those outside the bounded model candidate window.
@@ -8182,6 +8196,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     recordFriendInitiative:(id,choice)=>lifeFriendInitiatives.mark(id,choice),
     runFriendInitiative:runProactiveFriendChat,
     getOwnerChatReadiness:()=>{
+      const localScope=localOwnerContactScope()
+      if(localScope){
+        const idle=mainSessionBridge?.idleContactCandidate(localScope)||{eligible:false}
+        return {...idle,eligible:idle.eligible===true,mainAvailable:idle.eligible===true,idleEligible:idle.eligible===true,
+          idleSourceKey:idle.sourceKey,silenceEligible:false,explorations:[]}
+      }
       const scope=trustedLifeAccountTag()
       const idle=mainSessionBridge?.idleContactCandidate(scope)||{eligible:false}
       const silence=mainSessionBridge?.mainSilenceCandidate()||{eligible:false}
@@ -8190,6 +8210,16 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     },
     runOwnerChat:async({id,reason,expectedAccount,exploration,text,expectedGeneration,idleSourceKey,ownerContactTestCurrent=()=>true})=>{
       refreshCfg()
+      if(isLocalOwnerContactScope(expectedAccount)){
+        if(id!=='owner-idle'||exploration)return {ok:false,reason:'local-owner-contact-source-not-supported'}
+        const sourceKey=idleSourceKey
+        const epoch=accountBinding.generation()
+        const isCurrent=()=>ownerContactTestCurrent()&&epoch===accountBinding.generation()&&
+          localOwnerContactScope()===expectedAccount&&mainSessionBridge?.idleContactCandidate(expectedAccount)?.sourceKey===sourceKey
+        if(!sourceKey||!isCurrent())return {ok:false,reason:'source-not-current'}
+        return mainSessionBridge?.initiateOwnerChat({sourceKey,eventKind:'self-initiated',reason,isCurrent})||
+          {ok:false,reason:'session-bridge-unavailable'}
+      }
       if(cfg.masterEnabled!==true||cfg.lifeAgentMode!=='active'||cfg.ownerSpontaneousChatEnabled!==true||
          !/^[a-f0-9]{16}$/.test(expectedAccount)||trustedLifeAccountTag()!==expectedAccount)return {ok:false,reason:'account-or-permission-changed'}
       if(exploration){
@@ -8296,7 +8326,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     // Include temporarily cooled-down intentions for duplicate-read checks;
     // they are NOT offered to the model until their scheduled time.
     getActiveLifeIntentionReservations:()=>lifeOpportunities.intentions({includeClosed:true,limit:20,fullHistory:true}),
-    getLifeAccountTag:()=>trustedLifeAccountTag(),getLifeAccountGeneration:()=>accountBinding.generation(),
+    getLifeAccountTag:()=>platformReady()?trustedLifeAccountTag():localOwnerContactScope(),getLifeAccountGeneration:()=>accountBinding.generation(),
+    isLocalOwnerMode:()=>!platformReady()&&Boolean(localOwnerContactScope()),getLocalOwnerScope:localOwnerContactScope,
+    isLocalOwnerSessionCurrent:scope=>!platformReady()&&getSessionIntegration().mode==='memory-foundation'&&localOwnerContactScope()===scope,
     beginLifeExploration:(id,goal,found,tag)=>lifeOpportunities.beginExploration(id,goal,found,tag),
     beginLifeVideoExploration:(id,goal,found,tag)=>lifeOpportunities.beginVideoExploration(id,goal,found,tag),
     beginInspectedOpportunity:(...args)=>lifeOpportunities.beginInspectedOpportunity(...args),
@@ -8576,7 +8608,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     },
     getAgent:()=>mainSessionBridge?.boundLiveAgent(),
     recovery:createMainSessionRecovery({dataDir:stateDir}),
-    confirmQueuedReceipts:input=>lifeMemory?.confirmMainSessionSettlements(input)||[], 
+    confirmQueuedReceipts:input=>lifeMemory?.confirmMainSessionSettlements(input)||[],
     readHistoryPage:(request,signal)=>{const controller=ctx.get('sessionController');if(typeof controller?.events!=='function')throw Error('history-unavailable');return controller.events(request,signal)},
   })
   mainSessionRecoveryObserver=mainSessionSource
@@ -8595,6 +8627,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       await persistCfg({mainSessionId:id})
     },
     getAccountTag: trustedLifeAccountTag,
+    getLocalOwnerContactScope:localOwnerContactScope,
     titleOf: (agent) => {
       try { const row=ctx.sessionTitle?.get?.(agent?.session); return typeof row==='string'?row:String(row?.title||'') } catch { return '' }
     },
@@ -10926,8 +10959,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         followupCooldownMinutes:cfg.ownerTodoFollowupCooldownMinutes??60,
         followupDailyLimit:cfg.ownerTodoFollowupDailyLimit??12,
         followupMinIntervalMinutes:cfg.ownerTodoFollowupMinIntervalMinutes??5,
-        followupPollMinutes:cfg.ownerTodoFollowupPollMinutes??2,
-        followupNextAt:autonomousPlanner.followupSchedule().followupNextAt,followupRunning:autonomousPlanner.followupSchedule().followupRunning,
+        followupAutomaticMode:'shared-life-planner',
         followupQuietEnabled:cfg.ownerTodoFollowupQuietEnabled!==false,
         followupQuietStartHour:cfg.ownerTodoFollowupQuietStartHour??22,
         followupQuietEndHour:cfg.ownerTodoFollowupQuietEndHour??9,lifeAgentMode:cfg.lifeAgentMode||'off',lifeAgentSocialContextOptIn:cfg.lifeAgentSocialContextOptIn===true,autoReview:false,reviewMinutes:cfg.ownerTodoReviewMinutes||60,planner:cfg.autonomousPlannerEnabled===true,ownerDmAgent:ownerDmAgent.status(),agentEnabled:cfg.ownerDmAgentEnabled===true,agentReadMain:cfg.ownerDmAgentReadMainContext===true,agentSyncMain:cfg.ownerDmAgentSyncMain===true,agentContextTurns:cfg.ownerDmAgentContextTurns||6,agentContextChars:cfg.ownerDmAgentContextChars||1500,agentModelProvider:cfg.ownerDmAgentModelProvider||'',agentModelId:cfg.ownerDmAgentModelId||'',agentReasoningEffort:cfg.ownerDmAgentReasoningEffort||'',ownerDmCommands:cfg.ownerDmReadCommandsEnabled===true,ownerDmActions:cfg.ownerDmActionsEnabled===true,ownerDmPerms:Object.fromEntries(Object.values(OWNER_DM_ACTION_FLAGS).map(k=>[k,cfg[k]===true])),plannerMinutes:cfg.autonomousPlannerMinutes??30,plannerDailyLimit:cfg.autonomousPlannerDailyLimit??24,plannerStartHour:cfg.autonomousPlannerStartHour??9,plannerEndHour:cfg.autonomousPlannerEndHour??23}})
@@ -12087,7 +12119,19 @@ logger:{warn:m=>log('社交意图：'+m)}
       if(!caps.available||caps.restartRequired)throw Error('能力配置待重启或暂不可用')
       const account=platform?accountBinding.status():null
       const scope=account&&!account.blocked&&account.activeUid?String(account.activeUid)+':'+account.generation:''
-      return {platform,scope,capabilityRevision:caps.revision,ready:platform&&Boolean(scope)&&firstStart.status().requiredReady&&firstStart.status().completed,autonomous:caps.active?.autonomous===true,bridge:caps.active?.bridge===true}
+      const localOwnerContactBlockers=[]
+      if(!platform){
+        if(!String(cfg.mainSessionId||'').trim())localOwnerContactBlockers.push('绑定 DSH 主 Session')
+        if(caps.active?.autonomous!==true)localOwnerContactBlockers.push('开启自主能力')
+        if(caps.active?.persona!==true)localOwnerContactBlockers.push('开启人格能力')
+        if(caps.active?.bridge!==true)localOwnerContactBlockers.push('开启主 Session 桥接能力')
+        if(!standaloneMemoryModelReady())localOwnerContactBlockers.push('配置并验证独立记忆模型')
+      }
+      return {platform,scope,capabilityRevision:caps.revision,ready:platform&&Boolean(scope)&&firstStart.status().requiredReady&&firstStart.status().completed,
+        autonomous:caps.active?.autonomous===true,bridge:caps.active?.bridge===true,
+        localOwnerContactReady:!platform&&localOwnerContactBlockers.length===0,
+        localOwnerContactBlockers,
+        localOwnerContactGranted:!platform&&localOwnerContactExplicit()&&cfg.ownerSpontaneousChatEnabled===true,localOwnerMasterEnabled:!platform&&cfg.masterEnabled===true,localLifeActive:!platform&&cfg.lifeAgentMode==='active'}
     }
     if(req.method==='GET' && path==='/api/bili-duty/onboarding/quick/options'){
       refreshCfg()
@@ -12121,7 +12165,10 @@ logger:{warn:m=>log('社交意图：'+m)}
           // Single original config save; account-specific grants are written by saveCfg.
           const result=Object.keys(plan.patch).length?await persistCfg(plan.patch,{stageFirstGuide:true}):{host:{ok:true},localVerified:true}
           if(plan.patch.lifeAgentMode==='off')lifeSocialShadow.revoke()
-          if(result.localVerified===true&&context.platform){if(plan.selections.life!=='keep')firstStart.finishLifeSetup();if(plan.selections.dm!=='keep')firstStart.finishDmSetup()}
+          if(result.localVerified===true){
+            if(context.platform){if(plan.selections.life!=='keep')firstStart.finishLifeSetup();if(plan.selections.dm!=='keep')firstStart.finishDmSetup()}
+            else if(plan.selections.life!=='keep'||plan.selections.owner!=='keep'||typeof body.allowLocalOwnerContact==='boolean')firstStart.finishLifeSetup()
+          }
           return sendJson(res,200,{ok:true,localVerified:result.localVerified,host:result.host})
         }
         if(path.endsWith('/quick/save')){
@@ -12193,14 +12240,20 @@ logger:{warn:m=>log('社交意图：'+m)}
           let status
           if(native){
             const verifiedRoutes=hostVerification.list()
-            const rows=await listLiveModels()
+            const catalog=await listLiveModels()
             const selectedProvider=String(current.provider||current.providerId||''),selectedModel=String(current.model||current.modelId||'')
-            if(selectedProvider&&selectedModel&&!rows.some(p=>p.id===selectedProvider))rows.push({id:selectedProvider,models:[selectedModel],modelDetails:[]})
+            const rows=mergeObservedModel(catalog.rows,{provider:selectedProvider,model:selectedModel})
             const editableImages=hostImageSettings.editable()
-            const providers=rows.map(p=>({...p,kind:'registered',api:'DSH 宿主模型',synced:true,targetExists:true,capabilityEditable:false,
-              modelDetails:p.models.map(id=>{const m=p.modelDetails?.find(x=>x.id===id)||{};const cap={input:m.input||null,textInputDeclared:m.input?m.input.includes('text'):null,imageInputDeclared:m.input?m.input.includes('image'):null,reasoningEfforts:m.reasoningEfforts?Object.keys(m.reasoningEfforts):null,reasoningEffortsDeclared:!!m.reasoningEfforts};return {id,source:cap,headless:cap,routeSynced:true,hostImageEditable:editableImages.has(JSON.stringify([p.id,id])),hostEffortEditable:editableImages.has(JSON.stringify([p.id,id]))}}),
+            const providers=rows.map(p=>({...p,kind:p.kind||'registered',api:'DSH 宿主模型',
+              synced:p.kind!=='observed-only',targetExists:p.kind!=='observed-only',capabilityEditable:false,
+              modelDetails:p.models.map(id=>{const m=p.modelDetails?.find(x=>x.id===id)||{},observed=m.discoverySource==='host-current-selection'||p.observedModels?.includes(id)===true;
+                const cap={input:m.input||null,textInputDeclared:m.input?m.input.includes('text'):null,imageInputDeclared:m.input?m.input.includes('image'):null,reasoningEfforts:m.reasoningEfforts?Object.keys(m.reasoningEfforts):null,reasoningEffortsDeclared:!!m.reasoningEfforts};
+                return {id,source:cap,headless:cap,routeSynced:p.kind!=='observed-only'&&!observed,discoverySource:observed?'host-current-selection':'host-provider-catalog',
+                  hostImageEditable:editableImages.has(JSON.stringify([p.id,id])),hostEffortEditable:editableImages.has(JSON.stringify([p.id,id]))}}),
               verifiedModels:p.models.filter(id=>verifiedRoutes.some(v=>v.provider===p.id&&v.model===id))}))
-            status={ok:true,execution:'host',sourceProfile:url.searchParams.get('profile')||'desktop',providers,verifiedRoutes,anyVerified:providers.some(p=>p.verifiedModels.length>0),globalOverride:false,requiresSync:'宿主模型无需同步；文字验证使用实际宿主路线。'}
+            status={ok:true,execution:'host',sourceProfile:url.searchParams.get('profile')||'desktop',providers,verifiedRoutes,
+              catalogStatus:catalog.status,anyVerified:providers.some(p=>p.verifiedModels.length>0),globalOverride:false,
+              requiresSync:'宿主模型无需同步；文字验证使用实际宿主路线。'}
           }else return sendJson(res,503,{ok:false,error:'宿主模型服务暂不可用；请检查 DSH 模型服务。'})
           const provider=String(current.provider||current.providerId||'').trim()
           const model=String(current.model||current.modelId||'').trim()
@@ -12627,7 +12680,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         'diagMentionEnabled','diagDynamicEnabled','diagVisionEnabled','diagMemeEnabled','diagAtInviteEnabled','diagReplyInboxEnabled','commentMemesEnabled','commentMemesDebug','commentMemesPerDay','commentMemesPerRound','commentMemePrompt','visionPrompt','memeMemoryEnabled', 'memeMemoryMaxEntries', 'visionEnabled', 'visionDebug', 'visionMode', 'visionModelProvider', 'visionModelId', 'visionLocalModel', 'visionLocalThinking', 'visionReasoningEffort', 'visionFrames', 'visionBoardTiles', 'commentPerRound', 'mentionName', 'mentionTargets', 'mentionProfiles', 'friendDirectory', 'mentionMode', 'commentSyncDynamic', 'dynamicDailyLimit', 'commentDailyLimit',
         'pluginDefaultModelProvider','pluginDefaultModelId','pluginDefaultModelReasoningEffort','videoModelProvider','videoModelId','videoReasoningEffort','behaviorDecisionModelProvider','behaviorDecisionModelId','behaviorDecisionReasoningEffort','interactionModelProvider','interactionModelId','interactionReasoningEffort','interactionContextMode','memeRulesModelProvider','memeRulesModelId','memeRulesReasoningEffort','memeRulesPrompt',
         'keywords', 'coreInterestTopics', 'pythonPath', 'visionPythonPath', 'dshBin', 'headlessProfile', 'workspace', 'reportLevel', 'personaPrompt', 'characterLore', 'dmWatch', 'dmSentinelMinutes', 'socialSentinelMinutes', 'dmReconciliationMinutes', 'socialReconciliationMinutes', 'dmWatchMinutes', 'dmQuietMaxMinutes', 'dmActivePollEnabled', 'dmActivePollSeconds', 'dmOwnerPollEnabled', 'dmOwnerPollSeconds', 'dmOwnerActivePollSeconds', 'dmDetailMaxSessions', 'dmDetailSpacingMs', 'dmActiveWindowSeconds', 'commentReplyWatchMinutes', 'commentAtWatchMinutes', 'commentTopWatchMinutes', 'dmReplyPerDay', 'quotaPreset', 'dmContextMessages', 'dmOwnerUid', 'dmWhitelist', 'dmStrangerOnce', 'dmStrangerAutonomyEnabled', 'dmP6Enabled', 'dmP6MaxBubbles', 'naturalThoughtOwnerMinutes','naturalThoughtIntimateMinutes','naturalThoughtFamiliarMinutes','naturalThoughtStrangerMinutes','naturalThoughtChancePercent', 'dmStrangerText', 'dmStrangerMaxReplies', 'dmStrangerFirstFixed', 'dmApprovalEnabled','dmApprovalPhrase',
-        'commentWatchReplies', 'commentWatchTop', 'commentAtEnabled', 'socialRhythmCrossChannelMinutes', 'socialRhythmDailyPerPerson', 'friendAtFeedbackEnabled', 'strangerInspirationEnabled','socialInvitationEnabled','socialInvitationAutoInspectEnabled','ownerCommentAgentEnabled','ownerCommentLikeEnabled','ownerCommentDraftEnabled','ownerCommentPublishEnabled','ownerCommentSocialPublishEnabled','ownerCommentNaturalAckEnabled', 'commentAtMode', 'commentAtWhitelist', 'commentTopCount', 'commentTopVideoCount', 'commentReplyHotCount', 'commentAllowGeneralTop', 'commentReplyPerPoll', 'commentReplyPerDay', 'commentOwnTopPerUser', 'commentOwnNestedPerUser', 'mainSessionBridgeEnabled','mainSessionBackgroundResumeEnabled','mainSessionAutoCompactEnabled','mainSessionAutoCompactTokens', 'ownerSpontaneousChatEnabled', 'ownerContactPreset','ownerContactStartHour','ownerContactEndHour','ownerContactCooldownMinutes','ownerContactDailyLimit','ownerContactSilenceMinutes','mainSessionSilenceFollowupEnabled','mainSessionShortPauseEnabled','mainSessionShortPauseSeconds','ownerDmSilenceFollowupEnabled','mainSessionId', 'mainSessionAutoSync', 'mainSessionSyncMinutes', 'mainSessionDailyBatches', 'mainSessionBatchSize', 'mainSessionIncludeComments', 'mainSessionMemoryEnabled', 'mainSessionMemoryAutoBili', 'mainSessionMemorySemanticEnabled', 'mainSessionMemoryEmbeddingEnabled', 'mainSessionMemoryModelProvider', 'mainSessionMemoryModelId', 'mainSessionMemoryReasoningEffort', 'mainSessionMemoryCandidates', 'mainSessionMemorySearchDailyLimit', 'socialOutreachEnabled', 'socialLifeIntentEnabled', 'lifeProactiveFriendDmEnabled','lifeNaturalDmOutreachEnabled','lifePublicInteractionEnabled', 'socialVideoRecommendationsAuthorizedV2', 'emotionSystemEnabled', 'socialAutoSend', 'socialOutreachDailyLimit', 'ownerTodoAutoReviewEnabled','ownerTodoReviewMinutes','ownerTodoCompletionFollowupEnabled','socialTodoCompletionFollowupEnabled','ownerTodoFollowupCooldownMinutes','ownerTodoFollowupDailyLimit','ownerTodoFollowupMinIntervalMinutes','ownerTodoFollowupPollMinutes','ownerTodoFollowupQuietEnabled','ownerTodoFollowupQuietStartHour','ownerTodoFollowupQuietEndHour','autonomousPlannerEnabled','videoAgentMinIntervalMinutes','videoAgentReadTargetPerRound','videoAgentPickTargetPerRound','emotionRecallEnabled','emotionRecallMainEnabled','emotionRecallDmEnabled','emotionRecallUnlimited','emotionRecallDailyLimit','emotionRecallCooldownHours','emotionRecallStartHour','emotionRecallEndHour','emotionRecallCandidateLimit','emotionRecallHistoryLimit','emotionRecallRecentDays','emotionRecallMinAgeDays','emotionRecallEmotionMinIntensity','emotionRecallEmotionMaxAgeHours','ownerDmAgentEnabled','ownerDmAgentReadMainContext','ownerDmAgentSyncMain','ownerDmAgentContextTurns','ownerDmAgentContextChars','ownerDmAgentModelProvider','ownerDmAgentModelId','ownerDmAgentReasoningEffort','ownerDmReadCommandsEnabled','ownerDmActionsEnabled','ownerDmLikeEnabled','ownerDmCollectEnabled','ownerDmFollowEnabled','ownerDmCommentDraftEnabled','ownerDmCommentPublishEnabled','ownerDmDynamicDraftEnabled','ownerDmDynamicPublishEnabled','ownerDmFriendMessageEnabled','dailyDynamicModelProvider','dailyDynamicModelId','dailyDynamicReasoningEffort','autonomousPlannerMinutes','autonomousPlannerDailyLimit','autonomousPlannerStartHour','autonomousPlannerEndHour','autonomousPlannerActivityWindows', 'mainSessionReflectionAuto', 'mainSessionReflectionModelProvider', 'mainSessionReflectionModelId', 'mainSessionReflectionReasoningEffort', 'mainSessionReflectionMinCandidates', 'mainSessionReflectionBatchSize', 'mainSessionReflectionIntervalHours', 'mainSessionReflectionDailyBatches', 'mainSessionMemoryHalfLifeDays', 'socialMemoryHalfLifeNewDays', 'socialMemoryHalfLifeKnownDays', 'socialMemoryHalfLifeFamiliarDays', 'socialMemoryHalfLifeFriendDays', 'socialMemoryHalfLifeWhitelistDays', 'socialMemoryHalfLifeOwnerDays', 'mainSessionMemoryThreshold', 'mainSessionMemoryMaxItems', 'mainSessionMemoryMaxChars', 'mainSessionMemoryDailyQuota', 'mainSessionMemoryConsolidationEnabled', 'mainSessionMemoryFactsMax', 'favFolderId','autoVideoLike','autoVideoLikeDailyLimit','autoVideoCollect','autoFavoriteVisibility','autoFavoriteDelete','agentFollowEnabled','dmFollowAutonomyEnabled','incomingImageRecognitionEnabled','dailyDynamicEnabled','dailyDynamicDailyLimit','dailyDynamicDraftOnly']) {
+        'commentWatchReplies', 'commentWatchTop', 'commentAtEnabled', 'socialRhythmCrossChannelMinutes', 'socialRhythmDailyPerPerson', 'friendAtFeedbackEnabled', 'strangerInspirationEnabled','socialInvitationEnabled','socialInvitationAutoInspectEnabled','ownerCommentAgentEnabled','ownerCommentLikeEnabled','ownerCommentDraftEnabled','ownerCommentPublishEnabled','ownerCommentSocialPublishEnabled','ownerCommentNaturalAckEnabled', 'commentAtMode', 'commentAtWhitelist', 'commentTopCount', 'commentTopVideoCount', 'commentReplyHotCount', 'commentAllowGeneralTop', 'commentReplyPerPoll', 'commentReplyPerDay', 'commentOwnTopPerUser', 'commentOwnNestedPerUser', 'mainSessionBridgeEnabled','mainSessionBackgroundResumeEnabled','mainSessionAutoCompactEnabled','mainSessionAutoCompactTokens', 'ownerSpontaneousChatEnabled', 'ownerContactPreset','ownerContactStartHour','ownerContactEndHour','ownerContactCooldownMinutes','ownerContactDailyLimit','ownerContactSilenceMinutes','mainSessionSilenceFollowupEnabled','mainSessionShortPauseEnabled','mainSessionShortPauseSeconds','ownerDmSilenceFollowupEnabled','mainSessionId', 'mainSessionAutoSync', 'mainSessionSyncMinutes', 'mainSessionDailyBatches', 'mainSessionBatchSize', 'mainSessionIncludeComments', 'mainSessionMemoryEnabled', 'mainSessionMemoryAutoBili', 'mainSessionMemorySemanticEnabled', 'mainSessionMemoryEmbeddingEnabled', 'mainSessionMemoryModelProvider', 'mainSessionMemoryModelId', 'mainSessionMemoryReasoningEffort', 'mainSessionMemoryCandidates', 'mainSessionMemorySearchDailyLimit', 'socialOutreachEnabled', 'socialLifeIntentEnabled', 'lifeProactiveFriendDmEnabled','lifeNaturalDmOutreachEnabled','lifePublicInteractionEnabled', 'socialVideoRecommendationsAuthorizedV2', 'emotionSystemEnabled', 'socialAutoSend', 'socialOutreachDailyLimit', 'ownerTodoAutoReviewEnabled','ownerTodoReviewMinutes','ownerTodoCompletionFollowupEnabled','socialTodoCompletionFollowupEnabled','ownerTodoFollowupCooldownMinutes','ownerTodoFollowupDailyLimit','ownerTodoFollowupMinIntervalMinutes','ownerTodoFollowupQuietEnabled','ownerTodoFollowupQuietStartHour','ownerTodoFollowupQuietEndHour','autonomousPlannerEnabled','videoAgentMinIntervalMinutes','videoAgentReadTargetPerRound','videoAgentPickTargetPerRound','emotionRecallEnabled','emotionRecallMainEnabled','emotionRecallDmEnabled','emotionRecallUnlimited','emotionRecallDailyLimit','emotionRecallCooldownHours','emotionRecallStartHour','emotionRecallEndHour','emotionRecallCandidateLimit','emotionRecallHistoryLimit','emotionRecallRecentDays','emotionRecallMinAgeDays','emotionRecallEmotionMinIntensity','emotionRecallEmotionMaxAgeHours','ownerDmAgentEnabled','ownerDmAgentReadMainContext','ownerDmAgentSyncMain','ownerDmAgentContextTurns','ownerDmAgentContextChars','ownerDmAgentModelProvider','ownerDmAgentModelId','ownerDmAgentReasoningEffort','ownerDmReadCommandsEnabled','ownerDmActionsEnabled','ownerDmLikeEnabled','ownerDmCollectEnabled','ownerDmFollowEnabled','ownerDmCommentDraftEnabled','ownerDmCommentPublishEnabled','ownerDmDynamicDraftEnabled','ownerDmDynamicPublishEnabled','ownerDmFriendMessageEnabled','dailyDynamicModelProvider','dailyDynamicModelId','dailyDynamicReasoningEffort','autonomousPlannerMinutes','autonomousPlannerDailyLimit','autonomousPlannerStartHour','autonomousPlannerEndHour','autonomousPlannerActivityWindows', 'mainSessionReflectionAuto', 'mainSessionReflectionModelProvider', 'mainSessionReflectionModelId', 'mainSessionReflectionReasoningEffort', 'mainSessionReflectionMinCandidates', 'mainSessionReflectionBatchSize', 'mainSessionReflectionIntervalHours', 'mainSessionReflectionDailyBatches', 'mainSessionMemoryHalfLifeDays', 'socialMemoryHalfLifeNewDays', 'socialMemoryHalfLifeKnownDays', 'socialMemoryHalfLifeFamiliarDays', 'socialMemoryHalfLifeFriendDays', 'socialMemoryHalfLifeWhitelistDays', 'socialMemoryHalfLifeOwnerDays', 'mainSessionMemoryThreshold', 'mainSessionMemoryMaxItems', 'mainSessionMemoryMaxChars', 'mainSessionMemoryDailyQuota', 'mainSessionMemoryConsolidationEnabled', 'mainSessionMemoryFactsMax', 'favFolderId','autoVideoLike','autoVideoLikeDailyLimit','autoVideoCollect','autoFavoriteVisibility','autoFavoriteDelete','agentFollowEnabled','dmFollowAutonomyEnabled','incomingImageRecognitionEnabled','dailyDynamicEnabled','dailyDynamicDailyLimit','dailyDynamicDraftOnly']) {
         if (k in body) patch[k] = body[k]
       }
       // The review already binds its approval to the *resolved* DSH route.
@@ -12687,7 +12740,6 @@ logger:{warn:m=>log('社交意图：'+m)}
       // An explicit revoke must destroy plaintext immediately, even if the
       // user enables it again before the next Life Agent scheduler tick.
       if(validatedPatch.lifeAgentSocialContextOptIn===false||validatedPatch.masterEnabled===false||validatedPatch.lifeAgentMode==='off')lifeSocialShadow.revoke()
-      if(Object.hasOwn(validatedPatch,'ownerTodoFollowupPollMinutes'))autonomousPlanner.rescheduleFollowup()
       // 启用主 Session 桥的这一刻就建立基线，避免“保存后到下一次定时检查之间”的旧经历被误当成新经历。
       if (clean.mainSessionBridgeEnabled === true) { try { mainSessionBridge.collect() } catch (e) { log('主 Session 基线建立失败：'+String(e?.message||e)) } }
       // Do not copy saved settings, private recipient lists or prompts into duty.log.

@@ -92,6 +92,8 @@ test('A07: 所有私密主 Session 读取都必须有统一披露路由，所有
  assert.match(localGate,/executeMainSessionPrivateRead\(\{willingness:lifeWillingness/,'offline private memory must use the existing Life willingness engine')
  assert.doesNotMatch(localGate,/return read\(args\)/,'offline private memory must not bypass willingness')
  assert.match(source,/isLocalReadScope:isLocalLifeWillingnessScope/,'synthetic local scope must be restricted inside the Life arbiter')
+ assert.match(source,/resolveLifeWillingnessScope\(\{platformReady:platformReady\(\),/,'local scope selection must follow live platform readiness, not a cached Bilibili binding')
+ assert.match(source,/if\(platformReady\(\)&&trustedLifeAccountTag\(\)\)return ''/,'a valid account scope suppresses local scope only while the platform is actually ready')
  assert.match(source,/createLifeActionRecords\(\{dataDir:stateDir,getAccountTag:lifeWillingnessScope\}\)/,'local private-read decisions must retain the existing redacted action audit')
  assert.match(source,/\['unavailable','work'\]\.includes\(integration\?\.mode\)/,'synthetic local scope must not enable Life decisions in work mode')
 })

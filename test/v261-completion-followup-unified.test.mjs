@@ -173,3 +173,32 @@ test('selected opaque candidate resolves exact row, stale context cannot fall th
  assert.equal((await f.tick({candidateId:next.id})).skipped,'鱼鱼选择延期');assert.deepEqual(chosen,[UID2]);assert.equal(calls,0)
  assert.equal(f.listCandidates().length,1)
 }))
+
+test('普通 Life Planner 选中的回访候选精确进入原事务；不再另起意愿投票',()=>space(async dir=>{
+  let captured=null,sends=0
+  const f=createOwnerTodoFollowup({dataDir:dir,getConfig:conf,now:()=>T,hourOf:()=>12,
+    chooseReply:args=>{captured=args;return {decision:'defer',voluntary:false,modelInvoked:false}},
+    send:async()=>{sends++;return {ok:true}}})
+  f.queue(task('shared','dm'),{ok:true})
+  const candidate=f.listCandidates()[0]
+  assert.ok(candidate)
+  const result=await f.tick({candidateId:candidate.id,plannerSelected:true,plannerReason:'同一次生活选择',isCurrent:()=>true})
+  assert.equal(result.decision,'defer')
+  assert.equal(captured.plannerSelected,true)
+  assert.equal(captured.candidateId,candidate.id)
+  assert.equal(captured.plannerReason,'同一次生活选择')
+  assert.equal(sends,0)
+  assert.equal(f.status().recent[0].lastDecisionMode,'shared-planner')
+}))
+
+test('Planner 选择过期时不调用回访表达模型、不改变原待回访记录',()=>space(async dir=>{
+  let chosen=0,sends=0
+  const f=createOwnerTodoFollowup({dataDir:dir,getConfig:conf,now:()=>T,hourOf:()=>12,
+    chooseReply:()=>{chosen++;return {decision:'reply',text:'不应调用'}},send:async()=>{sends++;return {ok:true}}})
+  f.queue(task('stale','dm'),{ok:true})
+  const candidate=f.listCandidates()[0],before=readFileSync(join(dir,'owner-todo-followups.json'))
+  const result=await f.tick({candidateId:candidate.id,plannerSelected:true,isCurrent:()=>false})
+  assert.equal(result.skipped,'life-read-scope-changed')
+  assert.equal(chosen,0);assert.equal(sends,0)
+  assert.deepEqual(readFileSync(join(dir,'owner-todo-followups.json')),before)
+}))

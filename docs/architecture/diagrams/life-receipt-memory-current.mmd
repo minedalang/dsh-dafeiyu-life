@@ -656,3 +656,32 @@ mainCompact284 --> nativeCompact284
   exactMemoryReadback16["原同批补偿后的精确活体回执，非压缩许可"]
   outboxLock117 --> exactMemoryReadback16 --> mainSessionExtract29
 %% @code exactMemoryReadback16 | lib/life-memory-coordinator.mjs | const inspectExperienceReceipt=
+
+%% dev.22 后续：memory-foundation standalone memory route 只为本地主人 Life 决策提供已验证模型；本地联系回执复用 Main Session 原账本，queued 不代表送达；平台账号账本、B站收集/投递不接收 local scope。
+subgraph localOwnerReceipt286["无 B站本地记忆与联系回执"]
+  localMemoryReceipt286["standalone memory route｜memory-foundation 精确代际"]
+  localOwnerDecisionReceipt286["AutonomousPlanner｜owner-idle / skip"]
+  localOwnerContactReceipt286["Main Session contactScope｜原主人联系账本"]
+  localOwnerPlatformFence286["B站 account tag 与平台 collect/deliver 独立"]
+end
+localMemoryReceipt286 --> localOwnerDecisionReceipt286 --> localOwnerContactReceipt286
+localOwnerContactReceipt286 -.-> localOwnerPlatformFence286
+%% @code localMemoryReceipt286 | index.js | async function invokeMemoryPrompt(
+%% @code localOwnerDecisionReceipt286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async
+%% @code localOwnerContactReceipt286 | lib/main-session-bridge.mjs | const contactScope=()=>
+%% @code localOwnerPlatformFence286 | lib/main-session-bridge.mjs | const autonomousLife=()=>
+
+%% dev.23：普通 Planner 的 followup_todo 选择采用现有 follow-up admission proof；表达模型不再触发第二次 LifeWillingness.decide。原事务和未知回执冻结保持。
+subgraph unifiedTodoFollowupReceipt286["dev.23｜同次 Life 选择与原发送回执闭环"]
+  todoFollowupHostProof286["Host adoption｜Planner 已选择的候选进入原 follow-up admission proof"]
+  todoFollowupLockedLedger286["原 owner-todo-followups.json｜锁内重验来源、身份和证据"]
+  todoFollowupPlatformReceipt286["原渠道发送｜sent / uncertain；unknown 继续冻结"]
+  todoFollowupNoSelectionLedger286["未选择｜不写回访行、不消费回访预算"]
+end
+todoFollowupHostProof286 --> todoFollowupLockedLedger286 --> todoFollowupPlatformReceipt286
+todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
+%% @code todoFollowupHostProof286 | lib/life-willingness.mjs | function adoptTodoFollowupDecision
+%% @code todoFollowupHostProof286 | index.js | lifeWillingness?.adoptTodoFollowupDecision({candidateId})
+%% @code todoFollowupLockedLedger286 | lib/owner-todo-followup.mjs | const tickScoped=async
+%% @code todoFollowupPlatformReceipt286 | lib/owner-todo-followup.mjs | actual.status=receipt===true||receipt?.ok===true?'sent':'uncertain'
+%% @code todoFollowupNoSelectionLedger286 | lib/autonomous-planner.mjs | const actionable=Boolean(

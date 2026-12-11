@@ -67,16 +67,22 @@ test('发送中断或不确定的旧账本绝不通过显式重试复活',()=>sc
   writeFileSync(file,JSON.stringify(d));assert.equal((await f.retryBlocked(d.items[0].key)).ok,false)
   d.items[0].status='uncertain';delete d.items[0].startedAt;writeFileSync(file,JSON.stringify(d));assert.equal((await f.retryBlocked(d.items[0].key)).ok,false)
 }))
-test('管理页回访轮询参数、独立回访授权和显式复核入口完整接线',()=>{
+test('自动完成回访并入普通 Life 选择；只保留显式手动复核入口',()=>{
   const js=readFileSync(new URL('../index.js',import.meta.url),'utf8')
   const ui=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
   const front=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
+  // Legacy persisted config remains readable, but it no longer drives a second timer.
   assert.match(js,/ownerTodoFollowupPollMinutes: z\.natural\(\)\.default\(2\)/)
-  assert.match(js,/scheduledFollowup:async/);assert.match(js,/autonomousPlanner\.rescheduleFollowup\(\)/);assert.doesNotMatch(js,/ownerFollowupTimer/)
+  assert.match(js,/getTodoFollowupCandidates:.*ownerTodoFollowup\.listCandidates/s)
+  assert.match(js,/runTodoFollowup:async/)
+  assert.doesNotMatch(js,/scheduledFollowup:async|autonomousPlanner\.rescheduleFollowup\(\)/)
   assert.match(js,/ownerTodoFollowup\.retryBlocked/)
   assert.doesNotMatch(js,/cfg\.dmWatch!==true\|\|cfg\.dmMode==='off'\)return \{blocked:true,reason:'私信功能关闭'/)
-  assert.match(ui,/owner-todo-followup-poll/)
-  assert.match(front,/ownerTodoFollowupPollMinutes:boundedInt/)
+  assert.doesNotMatch(ui,/owner-todo-followup-poll/)
+  assert.doesNotMatch(front,/ownerTodoFollowupPollMinutes:boundedInt/)
+  assert.match(ui,/同一次自主选择/)
+  assert.match(ui,/手动检查到期回访/)
+  assert.match(front,/手动重新考虑此条/)
   assert.match(front,/复核后重新考虑/)
 })
 
