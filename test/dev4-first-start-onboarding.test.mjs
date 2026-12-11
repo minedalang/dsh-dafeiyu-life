@@ -732,3 +732,29 @@ test('同步 Session 内容到记忆：同一能力设置入口仅在已开启�
   const saved=await call('POST','onboarding/capabilities',opt);assert.equal(saved.status,200,JSON.stringify(saved.body));assert.equal(saved.body.restartRequired,true);assert.deepEqual(saved.body.active,caps);assert.deepEqual(saved.body.requested,opt.capabilities);assert.equal(probes,1)
  }finally{rmSync(home,{recursive:true,force:true})}
 })
+
+test('completed older guides survive UI revision changes without repeating setup or modifying receipts; actual missing proofs still block platform',()=>{
+ const home=mkdtempSync(join(tmpdir(),'fish-upgrade-guide-'));const stateFile=join(home,'first-start-v1.json'),credentialPath=join(home,'cred');let verified=true;
+ try{
+  writeFileSync(credentialPath,'fixture');const biliCredentialHash=createHash('sha256').update('fixture').digest('hex');const make=()=>createFirstStart({stateDir:home,credentialPath,hostVerification:()=>({available:true,verified})});
+  for(const receipt of [{completed:true},{completed:true,completedGuideRevision:5},{completed:true,completedGuideRevision:6,firstGuidePending:true,lifeSetupPending:true}]){
+   const old={version:1,biliCredentialHash,welcomeSeen:true,quickSetupSeenRevision:4,skipped:['main-session'],...receipt};const bytes=JSON.stringify(old);writeFileSync(stateFile,bytes);
+   const gate=make();assert.equal(gate.status().guideRequired,false);assert.equal(gate.status().platformChoiceAvailable,false);assert.equal(gate.isReady(),true);assert.equal(readFileSync(stateFile,'utf8'),bytes);
+   verified=false;assert.equal(make().status().guideRequired,false);assert.equal(make().isReady(),false);assert.ok(make().status().missing.includes('宿主模型文字验证'));verified=true;
+   writeFileSync(credentialPath,'changed');assert.equal(make().status().guideRequired,false);assert.equal(make().isReady(),false);writeFileSync(credentialPath,'fixture');assert.equal(readFileSync(stateFile,'utf8'),bytes);
+  }
+  const independent={version:1,completedGuideRevision:5,guidePlatformChoice:false,firstGuidePending:false};writeFileSync(stateFile,JSON.stringify(independent));const local=make();assert.equal(local.status().guideRequired,false);assert.equal(local.status().platformChoiceAvailable,false);assert.equal(local.status().welcomeCompleted,false);assert.equal(local.isReady(),false,'独立完成凭据不能伪造平台完成');
+  writeFileSync(stateFile,JSON.stringify({version:1,completed:true,biliCredentialHash,firstGuidePending:true,lifeSetupPending:false}));assert.equal(make().status().guideRequired,true);assert.equal(make().isReady(),false,'真实首导未完成不能跳过');
+ }finally{rmSync(home,{recursive:true,force:true})}
+})
+
+test('upgrade actual management status: completed independent guide never reopens, preserves permissions and config, cannot rewrite platform choice',async()=>{
+ const home=mkdtempSync(join(tmpdir(),'fish-upgrade-local-'));let handler;
+ try{
+  const dir=join(home,'bili-duty');mkdirSync(dir,{recursive:true});const caps={platform:false,autonomous:false,persona:true,automaticMemory:false,bridge:false};const state=JSON.stringify({version:1,completedGuideRevision:5,guidePlatformChoice:false,firstGuidePending:false,welcomeSeen:true});writeFileSync(join(dir,'first-start-v1.json'),state);writeFileSync(join(dir,SESSION_INTEGRATION_FILE),JSON.stringify({version:2,capabilities:caps,revision:1,pending:null}));
+  apply({get:k=>k==='dshHomePath'?(...p)=>join(home,...p):undefined,logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>f(),settings:{describe(){return []}}},{});
+  const call=async(path,body)=>{const req=Readable.from(body?[Buffer.from(JSON.stringify(body))]:[]);req.method=body?'POST':'GET';req.url='/api/bili-duty/onboarding/'+path;req.headers={host:'localhost','x-dafeiyu-management-intent':'1'};let status,result;await handler(req,{writeHead(n){status=n},end(x){result=JSON.parse(x)}});return {status,result}};
+  const config=readFileSync(join(dir,'config.json'));const integration=readFileSync(join(dir,SESSION_INTEGRATION_FILE));const old=(await call('status')).result;assert.equal(old.guideRequired,false);assert.equal(old.platformChoiceAvailable,false);assert.equal(old.platformReady,false);assert.deepEqual(old.capabilities.active,caps);assert.equal(old.localMemoryReady,true);assert.equal(old.requiredReady,false);
+  const refused=await call('capabilities',{capabilities:{...caps,platform:true},expectedRevision:1,confirm:'REQUEST_CAPABILITIES_RESTART',guidePlatformChoice:true});assert.equal(refused.status,409);assert.deepEqual(readFileSync(join(dir,'config.json')),config);assert.deepEqual(readFileSync(join(dir,SESSION_INTEGRATION_FILE)),integration);assert.equal(readFileSync(join(dir,'first-start-v1.json'),'utf8'),state);
+ }finally{rmSync(home,{recursive:true,force:true})}
+})

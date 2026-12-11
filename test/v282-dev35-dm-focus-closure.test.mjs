@@ -31,7 +31,7 @@ test('Life current Episode alone can inherit its verified focus candidates; abse
   assert.doesNotMatch(production,/visualObservation\?\.bvid===\w+\?\.selectedBvid\?visualObservation\.focusCandidates/)
 })
 
-function makeScheduler({dmPoll,changeScopeOnSentinel=false,changeScopeOnPoll=false,sentinelResult=null}={}){
+function makeScheduler({dmPoll,changeScopeOnSentinel=false,changeScopeOnPoll=false,sentinelResult=null,reconciliationMinutes=30}={}){
   const dir=mkdtempSync(join(tmpdir(),'dafeiyu-dev35-sentinel-'))
   let t=1800000000000,scope='0123456789abcdef',requests={dmUnread:0,dmList:0}
   const budget={
@@ -44,7 +44,7 @@ function makeScheduler({dmPoll,changeScopeOnSentinel=false,changeScopeOnPoll=fal
       status:()=>({})},comments:{poll:async()=>({ok:true})},
     readPrivateUnread:async()=>{requests.dmUnread++;if(changeScopeOnSentinel)scope='fedcba9876543210';return sentinelResult||{...DM}},
     getAccountTag:()=>scope,readBudget:budget,dataDir:dir,now:()=>t,
-    getConfig:()=>({masterEnabled:true,dmWatch:true,dmActivePollEnabled:false}),
+    getConfig:()=>({masterEnabled:true,dmWatch:true,dmActivePollEnabled:false,dmReconciliationMinutes:reconciliationMinutes}),
     logger:{error:()=>{}}
   })
   return {dir,scheduler,requests,advance:ms=>{t+=ms},scope:()=>scope,setScope:v=>{scope=v},cleanup:()=>{scheduler.stop();rmSync(dir,{recursive:true,force:true})}}
@@ -59,6 +59,9 @@ test('30-minute DM list reconciliation remains intact and does not amplify on qu
     await f.scheduler.tick();assert.equal(f.requests.dmList,2)
     assert.equal(f.scheduler.status().dmAdaptive.reconciliationMinutes,30)
   }finally{f.cleanup()}
+})
+test('idle DM reconciliation without a saved interval uses the approved 60 minute default',async()=>{
+ const f=makeScheduler({reconciliationMinutes:null});try{f.scheduler.start();await flush();assert.equal(f.requests.dmList,1);f.advance(30*MIN);await f.scheduler.tick();assert.equal(f.requests.dmList,1);f.advance(30*MIN);await f.scheduler.tick();assert.equal(f.requests.dmList,2);await f.scheduler.tick();assert.equal(f.requests.dmList,2);assert.equal(f.scheduler.status().dmAdaptive.reconciliationMinutes,60)}finally{f.cleanup()}
 })
 test('DM poll returns ok:false: never clear a pending reconciliation or create a successful baseline',async()=>{
   const f=makeScheduler({dmPoll:()=>({ok:false,reason:'temporary-detail-failure'})});try{

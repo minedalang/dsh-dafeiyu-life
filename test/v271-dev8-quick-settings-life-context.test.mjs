@@ -8,12 +8,12 @@ import {createFirstStart} from '../lib/first-start.mjs'
 import {createLifeWillingness} from '../lib/life-willingness.mjs'
 const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8')
 
-test('旧用户每版本只需查看一次快速设置，不会重置登录或业务运行门禁',t=>{
+test('旧用户可选查看快速设置，不会重置登录、引导或业务运行门禁',t=>{
   const dir=mkdtempSync(join(tmpdir(),'quick-v2-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
   const credential=join(dir,'bili-credential.json');writeFileSync(credential,'existing')
   writeFileSync(join(dir,'first-start-v1.json'),JSON.stringify({version:1,completed:true,welcomeSeen:true,biliCredentialHash:createHash('sha256').update('existing').digest('hex'),skipped:[]}))
-  const gate=createFirstStart({stateDir:dir,credentialPath:credential,headlessSync:{hasAnyVerified:()=>true}})
-  assert.equal(gate.isReady(),true);assert.equal(gate.status().quickSetupSeen,false)
+  const gate=createFirstStart({stateDir:dir,credentialPath:credential,hostVerification:()=>({available:true,verified:true})})
+  assert.equal(gate.isReady(),true);assert.equal(gate.status().quickSetupSeen,false);assert.equal(gate.status().guideRequired,false)
   assert.equal(gate.status().requiredReady,true)
   gate.acknowledgeQuickSetup()
   assert.equal(gate.status().quickSetupSeen,true)
@@ -24,7 +24,7 @@ test('旧用户每版本只需查看一次快速设置，不会重置登录或�
 
 test('从零安装的快速设置确认不替代必需 B站与模型验证',t=>{
  const dir=mkdtempSync(join(tmpdir(),'quick-new-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
- const gate=createFirstStart({stateDir:dir,credentialPath:join(dir,'absent'),headlessSync:{hasAnyVerified:()=>false}})
+ const gate=createFirstStart({stateDir:dir,credentialPath:join(dir,'absent'),newInstall:true,hostVerification:()=>({available:true,verified:false})})
  assert.equal(gate.status().quickSetupSeen,false)
  gate.acknowledgeQuickSetup()
  assert.equal(gate.status().quickSetupSeen,true)

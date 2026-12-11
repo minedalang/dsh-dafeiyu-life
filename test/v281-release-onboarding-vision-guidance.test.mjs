@@ -9,7 +9,7 @@ import {createFirstStart} from '../lib/first-start.mjs'
 
 const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8')
 
-test('2.8.0 已完成安装须重新查看 2.8.1 引导，但旧凭据与业务解锁状态不变',t=>{
+test('旧版已完成安装无需重复引导，可选查看快速设置，旧凭据与业务解锁不变',t=>{
   const dir=mkdtempSync(join(tmpdir(),'bili-281-upgrade-'))
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
   const cred=join(dir,'bili_credential.json')
@@ -19,10 +19,11 @@ test('2.8.0 已完成安装须重新查看 2.8.1 引导，但旧凭据与业务�
   const former={version:1,completed:true,welcomeSeen:true,quickSetupSeenRevision:4,
     biliCredentialHash:digest,skipped:['main-session'],otherLegacyState:'preserve'}
   writeFileSync(stateFile,JSON.stringify(former))
-  const gate=createFirstStart({stateDir:dir,credentialPath:cred,headlessSync:{hasAnyVerified:()=>true}})
+  const gate=createFirstStart({stateDir:dir,credentialPath:cred,hostVerification:()=>({available:true,verified:true})})
   assert.equal(gate.status().quickSetupRevision,5)
   assert.equal(gate.status().quickSetupSeen,false)
   assert.equal(gate.status().completed,true)
+  assert.equal(gate.status().guideRequired,false)
   assert.equal(gate.isReady(),true,'新版介绍不应暂停正常运行的后台 Life')
   assert.equal(gate.status().biliVerified,true)
   gate.acknowledgeQuickSetup()
@@ -124,7 +125,7 @@ test('顶部提示栏按三种真实用户状态展示正确动作，不让新�
   }
   const context={
     syncFavoriteNav:()=>{},syncSharedLifeBanner:()=>{},onboarding:null,quickOptions:null,localEmbeddingEnabled:false,mobileViewOnly:false,firstNavigation:true,active:'firststart',tabNames:['firststart','models','home','life','social','life-agent','plans','backup'],
-    settingDrafts:new Set(),$:element,document:{documentElement:element('html'),querySelector:selector=>element(selector)}
+    guidePreview:false,settingDrafts:new Set(),$:element,document:{documentElement:element('html'),querySelector:selector=>element(selector)}
   }
   const policy=js.slice(js.indexOf('  const capabilityKeys='),js.indexOf('  const skipFirstStart='));
   const production=js.slice(begin,end).replace(/const mountWizardPage=stage=>\{[\s\S]*?\r?\n  \};\r?\n  const renderSetupGuide=/,'const mountWizardPage=stage=>{wizardMounted=stage};\n  const renderSetupGuide=');
@@ -163,7 +164,7 @@ test('顶部提示栏按三种真实用户状态展示正确动作，不让新�
   assert.equal(render.getStep(),'model')
   show({...fresh,requiredReady:true,biliVerified:true,headlessVerified:true,missing:[]})
   assert.equal(render.getStep(),'model','验证后保留同步与默认模型的同一实际面板')
-  assert.equal(element('fs-wizard-step').textContent,'步骤 3 / 9')
+  assert.equal(element('fs-wizard-step').textContent,'基础配置')
   render.setDefaultDone()
   assert.equal(render.getStep(),'model','真实保存并完成服务端准入前不进入后续步骤')
   assert.equal(element('fs-wizard-continue').hidden,true)
@@ -294,14 +295,14 @@ test('2.8.3 不展示其他人设记忆基座教程；原 Session 挂载状态�
 
 test('最新完整引导使用独立版本凭据：旧查看或基础完成不解除新版管理中心引导',t=>{
  const dir=mkdtempSync(join(tmpdir(),'bili-guide-6-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));const cred=join(dir,'bili_credential.json');writeFileSync(cred,'fixture')
- const f=()=>createFirstStart({stateDir:dir,credentialPath:cred,headlessSync:{hasAnyVerified:()=>true}})
+ const f=()=>createFirstStart({stateDir:dir,credentialPath:cred,newInstall:true,hostVerification:()=>({available:true,verified:true})})
  let gate=f();assert.equal(gate.status().guideRequired,true);gate.verifyBili();gate.complete([]);gate.acknowledgeQuickSetup()
  gate=f();assert.equal(gate.status().guideRequired,true);assert.equal(gate.isReady(),false)
  assert.throws(()=>gate.finishGuide({revision:5,confirm:'FINISH_GUIDE'}),/明确/)
  assert.throws(()=>gate.finishGuide({revision:6}),/明确/)
  assert.throws(()=>gate.finishGuide({revision:6,confirm:'FINISH_GUIDE'}),/语义回忆/);assert.equal(f().status().guideRequired,true)
  gate.finishGuide({revision:6,confirm:'FINISH_GUIDE'},{semanticReady:true});assert.equal(f().status().guideRequired,false);assert.equal(f().isReady(),true)
- const local=join(dir,'local');const l=createFirstStart({stateDir:local,credentialPath:join(local,'none'),headlessSync:{hasAnyVerified:()=>false}})
+ const local=join(dir,'local');const l=createFirstStart({stateDir:local,credentialPath:join(local,'none'),newInstall:true,hostVerification:()=>({available:true,verified:false})})
  assert.throws(()=>l.finishGuide({revision:6,confirm:'FINISH_GUIDE'}),/核验/)
  assert.throws(()=>l.finishGuide({revision:6,confirm:'FINISH_GUIDE'},{platform:false}),/语义回忆/)
  l.finishGuide({revision:6,confirm:'FINISH_GUIDE'},{platform:false,semanticReady:true});assert.equal(l.status().guideRequired,false);assert.equal(l.isReady(),false)
@@ -331,7 +332,7 @@ test('dev.33 首次保存默认模型启用 AI 检索；老用户和已有专用
 })
 
 
-test('首次模型引导合并选择、同步、验证与保存，保留真实后台准入',()=>{
+test('首次模型引导使用原生宿主验证和保存，不恢复退役的 Headless 同步',()=>{
  const js=read('lib/management-console.js'),html=read('lib/management-console.html');
  const mount=js.slice(js.indexOf('  const mountWizardPage=stage=>{'),js.indexOf('  const renderSetupGuide='));
  const model=mount.slice(mount.indexOf("    if(stage==='model'){"),mount.indexOf("    if(stage==='session'){"));
@@ -339,8 +340,9 @@ test('首次模型引导合并选择、同步、验证与保存，保留真实�
  assert.match(model,/fs-wizard-headless-status/);
  assert.match(model,/const panel=\$\('headless-model-sync-panel'\);moveWizardControl\(panel\)/);
  assert.doesNotMatch(model,/moveWizardControl\(reflection\)/);
- assert.match(model,/request\('\/headless-model\/preview'/);
- assert.match(model,/request\('\/headless-model\/sync'/);
+ assert.doesNotMatch(model,/request\('\/headless-model\/preview'/);
+ assert.doesNotMatch(model,/request\('\/headless-model\/sync'/);
+ assert.match(model,/hostModelAvailable!==true/);assert.match(model,/wizardModelVerified\(provider,model,reasoningEffort\)/);
  assert.match(model,/request\('\/headless-model\/verify'/);
  assert.match(model,/未取得所选模型的有效验证回执/);
  assert.match(model,/请选择当前已通过文字连接验证的默认模型/);
