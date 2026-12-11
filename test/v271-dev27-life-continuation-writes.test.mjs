@@ -19,6 +19,8 @@ const home=async fn=>{const dir=mkdtempSync(join(tmpdir(),'dev27-safe-writes-'))
 
 test('write menu requires current verified selected BV, trusted metadata time and enabled flag',()=>{
  assert.deepEqual(lifeWriteKinds(cfg,evidence),['like_video','collect_video','follow_creator','comment_video'])
+ assert.ok(lifeWriteKinds({...cfg,interactionRepliesEnabled:false},evidence).includes('comment_video'))
+ assert.ok(!lifeWriteKinds({...cfg,interactionRepliesEnabled:true,autoComment:false},evidence).includes('comment_video'))
  assert.deepEqual(continuationMenu(selected,{at:T,writeActions:lifeWriteKinds(cfg,evidence)}).map(x=>x.action),
    ['inspect_creator_space','inspect_video_discussion','like_video','collect_video','follow_creator','comment_video','write_bundle','abandon_exploration'])
  assert.equal(continuationMenu({...selected,selectedBvid:''},{at:T,writeActions:['comment_video']}).some(x=>x.action==='comment_video'),false)
@@ -135,6 +137,20 @@ test('real planner can choose a guarded write, then voluntarily rest without aut
  assert.equal(entry.writeAftercare,'resting')
  assert.equal(continuationMenu(entry,{at:T,writeActions:['comment_video']}).some(x=>x.action==='comment_video'),false)
  assert.ok(!JSON.stringify(entry).includes('公开简介中的创作方向值得讨论'),'comment body never enters intention ledger')
+}))
+
+test('Episode receives only other offered Life action categories and may rest without dispatching them',()=>home(async dir=>{
+ let promptSeen='',ownerCalls=0
+ const x=makeLife(dir,[
+  life=>({action:'begin_exploration',id:life.explorationCues()[0].id,goal:'想了解真实公开作品'}),
+  (life,prompt)=>{promptSeen=prompt;return {action:'stop',stopReasonCode:'later'}}],undefined,{
+   getOwnerChatReadiness:()=>({eligible:true,idleEligible:true,mainAvailable:true,explorations:[]}),
+   runOwnerChat:async()=>{ownerCalls++;return {ok:true}}})
+ const result=await x.planner.tick()
+ assert.equal(result.continuation.reason,'fish-chose-later')
+ const line=promptSeen.split('\n').find(line=>line.includes('其他生活方向'))
+ assert.ok(line);assert.match(line,/talk_to_owner/);assert.doesNotMatch(line,/owner-idle|PRIVATE|[a-f0-9]{24}/)
+ assert.match(line,/当前可能已变化/);assert.equal(ownerCalls,0);assert.equal(x.writes,0)
 }))
 
 test('uncertain platform status blocks the same action on later Life ticks, no hidden retry',()=>home(async dir=>{

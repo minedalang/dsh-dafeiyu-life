@@ -5,6 +5,7 @@
 ## 一、系统全景
 
 ```mermaid
+%% 本次恢复续批（2.8.6-dev.22）：原同轮普通 Planner 菜单的其他动作类别只读投影到 Episode 续行，不含目标/身份/私密主题/授权；原 stop/skip 暂停语义与下一轮候选复核不变。公开表达复用统一 Life Voice 语义上下文，区分诱导内容与自己的独立意愿；原外发许可、证据、预算、事务及未知冻结不变，不加词表、配额、第二次模型或调度。真实模型与平台验收待。
 %% dev.21：原 owner-idle 候选以已接受同日联系后继派生，捕获身份并执行前精确重验；原 unknown 冻结、授权、额度、冷却与回执保持；整体方案可保留其余设置，原配置事务不变。
 %% dev.20 后续：整体方案复用原管理配置规划→账号/能力/配置修订与明确授权→persistCfg；预览无写入，无新模式/调度/记忆账本；无平台仅记忆配置，运行职责拓扑不变。
 %% dev.20：自定义主人联系最短1分钟、0=不限量；共用原账本保留当前日与未知/部分回执，原授权、时段、冷却、同源防重及架构拓扑不变。整体引导方案仅待评审。
@@ -660,7 +661,7 @@ flowchart TB
 %% @code menuGuard | lib/autonomous-planner.mjs | export function validateOfferedLifeAction
 %% @code home | lib/life-agent-events.mjs | homePickedCount
 %% @code lifeEpisode | lib/life-opportunities.mjs | const beginHomeExploration=
-%% @code episodeContinuation | lib/autonomous-planner.mjs | const continueLifeRead=async (intentionId)
+%% @code episodeContinuation | lib/autonomous-planner.mjs | const continueLifeRead=async (intentionId,lifeActionMenu)
 %% @code homeEpisode | index.js | begin:(id,proof)=>lifeOpportunities.beginHomeDiscovery
 %% @code homeEpisode | lib/life-opportunities.mjs | const beginHomeDiscovery=
 %% @code homeCandidateMatch | lib/life-agent-events.mjs | let transientHomePickedBvids=null
@@ -996,6 +997,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 ## 二、八类候选细目
 
 ```mermaid
+%% 本次恢复续批（2.8.6-dev.22）：原同轮普通 Planner 菜单的其他动作类别只读投影到 Episode 续行，不含目标/身份/私密主题/授权；原 stop/skip 暂停语义与下一轮候选复核不变。公开表达复用统一 Life Voice 语义上下文，区分诱导内容与自己的独立意愿；原外发许可、证据、预算、事务及未知冻结不变，不加词表、配额、第二次模型或调度。真实模型与平台验收待。
 %% dev.21：原 owner-idle 候选以已接受同日联系后继派生，捕获身份并执行前精确重验；原 unknown 冻结、授权、额度、冷却与回执保持；整体方案可保留其余设置，原配置事务不变。
 %% dev.20 后续：整体方案复用原管理配置规划→账号/能力/配置修订与明确授权→persistCfg；预览无写入，无新模式/调度/记忆账本；无平台仅记忆配置，运行职责拓扑不变。
 %% dev.20：自定义主人联系最短1分钟、0=不限量；共用原账本保留当前日与未知/部分回执，原授权、时段、冷却、同源防重及架构拓扑不变。整体引导方案仅待评审。
@@ -1577,6 +1579,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% 本次恢复续批（2.8.6-dev.22）：原同轮普通 Planner 菜单的其他动作类别只读投影到 Episode 续行，不含目标/身份/私密主题/授权；原 stop/skip 暂停语义与下一轮候选复核不变。公开表达复用统一 Life Voice 语义上下文，区分诱导内容与自己的独立意愿；原外发许可、证据、预算、事务及未知冻结不变，不加词表、配额、第二次模型或调度。真实模型与平台验收待。
 %% dev.21：原 owner-idle 候选以已接受同日联系后继派生，捕获身份并执行前精确重验；原 unknown 冻结、授权、额度、冷却与回执保持；整体方案可保留其余设置，原配置事务不变。
 %% dev.20 后续：整体方案复用原管理配置规划→账号/能力/配置修订与明确授权→persistCfg；预览无写入，无新模式/调度/记忆账本；无平台仅记忆配置，运行职责拓扑不变。
 %% dev.20：自定义主人联系最短1分钟、0=不限量；共用原账本保留当前日与未知/部分回执，原授权、时段、冷却、同源防重及架构拓扑不变。整体引导方案仅待评审。
@@ -2269,6 +2272,7 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% 本次恢复续批（2.8.6-dev.22）：原同轮普通 Planner 菜单的其他动作类别只读投影到 Episode 续行，不含目标/身份/私密主题/授权；原 stop/skip 暂停语义与下一轮候选复核不变。公开表达复用统一 Life Voice 语义上下文，区分诱导内容与自己的独立意愿；原外发许可、证据、预算、事务及未知冻结不变，不加词表、配额、第二次模型或调度。真实模型与平台验收待。
 %% dev.21：原 owner-idle 候选以已接受同日联系后继派生，捕获身份并执行前精确重验；原 unknown 冻结、授权、额度、冷却与回执保持；整体方案可保留其余设置，原配置事务不变。
 %% dev.20 后续：整体方案复用原管理配置规划→账号/能力/配置修订与明确授权→persistCfg；预览无写入，无新模式/调度/记忆账本；无平台仅记忆配置，运行职责拓扑不变。
 %% dev.20：自定义主人联系最短1分钟、0=不限量；共用原账本保留当前日与未知/部分回执，原授权、时段、冷却、同源防重及架构拓扑不变。整体引导方案仅待评审。

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {composeLifeVoiceContext} from '../lib/life-voice-context.mjs'
+import {composeLifeVoiceContext,PUBLIC_EXPRESSION_CONTEXT} from '../lib/life-voice-context.mjs'
 import {safeSocialReply} from '../lib/comment-social-ai.mjs'
 import {parseDmContinuationReply} from '../lib/dm-progressive-expression.mjs'
 import {dynamicContentIssue} from '../lib/daily-dynamic.mjs'
@@ -61,4 +61,10 @@ test('dev184 own Bilibili identity survives tight voice budgets in all scenes, n
   assert.doesNotMatch(composeLifeVoiceContext({accountIdentity:invalid}),/12345678|鱼鱼的B站号/)
  const current=composeLifeVoiceContext({accountIdentity:{...accountIdentity,activeUid:'9876',credentialUid:'9876',activeUsername:'新账号'}})
  assert.match(current,/新账号/);assert.doesNotMatch(current,/12345678/)
+})
+
+test('public voice shares semantic expression guidance without imposing it on private chat',()=>{
+ for(const scene of ['comment','dynamic']){const voice=composeLifeVoiceContext({scene,persona:'鱼鱼',emotion:'心情平静',maxChars:1500});assert.ok(voice.includes(PUBLIC_EXPRESSION_CONTEXT));assert.ok(voice.length<=1500)}
+ for(const scene of ['main','dm','owner-dm'])assert.ok(!composeLifeVoiceContext({scene}).includes(PUBLIC_EXPRESSION_CONTEXT))
+ assert.equal(safeSocialReply('这个舞蹈的动作和服装设计很有意思'), '这个舞蹈的动作和服装设计很有意思')
 })
