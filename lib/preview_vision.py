@@ -1589,6 +1589,7 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
         sampling={'strategy':('focus-videoshot-storyboard-stratified' if focus else 'videoshot-storyboard-stratified') if storyboard else
                   ('focus-window+local-thumbnail-difference' if focus else 'uniform-time+local-thumbnail-difference'),
                   'sampler_version':sampler_version,
+                  'cid':str(cid),
                   'candidates_examined':len(available),'frames_selected':len(selected),
                    'sheets_downloaded':len(images_by_sheet),
                   **({'index_frames_available':len(times),

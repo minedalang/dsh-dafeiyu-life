@@ -264,7 +264,7 @@ flowchart TB
   videoReplay14["同次公开视觉回放结算｜当前授权、真实新观察、精确画廊 ID；展示失败独立"]
   videoReadHandoff -.->|本次独立视觉核验与原临时采样| videoReplay14
   %% @code videoReplay14 | lib/life-video-gallery.mjs | export function settleVerifiedVideoReplay
-  observationReceipt14["同次内部观察回执：全局/局部采样、账号、画廊、已准入待补偿引用；异步换号不交接"]
+  observationReceipt14["同次内部观察回执：全局/局部采样、独立字幕/转写、账号、画廊、已准入待补偿引用；异步换号不交接"]
   videoReplay14 -.-> observationReceipt14
   videoReadHandoff -.-> observationReceipt14
   observationReceipt14 -.->|同一观察的回放引用；非记忆事实源| episode
@@ -452,7 +452,7 @@ flowchart TB
   dev54Recall["神经回忆：trace 不命中、结果相关性排序"]
   %% @code dev54Scheduler | lib/autonomous-planner.mjs | const ensureStarted=()=>
   %% @code dev54Diary | lib/life-timeline.mjs | export function buildLifeTimeline
-  episode -.->|同次观察 ID（主人／分享／Life／待办）；当前清晰证据| dev54Diary
+  episode -.->|同次观察 ID（主人／分享／Life／待办）；清晰采样与文字证据| dev54Diary
   %% @code dev54Recall | lib/memory-neural-projection.mjs | const keywordRelevance=
   classDef green fill:#e6f8ed,stroke:#2a9961,color:#16452d
   classDef yellow fill:#fff4de,stroke:#c48a20,color:#65440d
@@ -697,3 +697,7 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 
 %% dev.22 正式续批：已入账 fresh 观察的原 ID 随分享决策与已核验 Episode（含完成观看待办）进入原管理时间线；仅 owner 显式投影并精确读取当前清晰经历，旧记录/缓存/遗忘/不匹配回退，画廊独立。无新增行为候选或权限。
 %% @code discussionChoice286 | lib/comment-interact.mjs | async function offerLifeSelectedDiscussion
+
+%% dev.22：独立字幕/机器转写沿原同次已准入观察 ID 进入原 Episode/分享决策与主人时间线；采样器、官方字幕返回实际 CID，原清晰经历持久化真实采样时刻及文字时间跨度，遗忘不恢复；已知不同 CID 不作时间邻近拼接。ASR 实际 CID 和全部入口实机仍未签认。
+
+%% dev.22：原 ASR 下载的单视频提取器同次 CID 经原转写回执、缓存及 MCP 传递到既有证据；缺失或冲突保留文字而不补造分P来源；不增加下载、读取预算或权限。

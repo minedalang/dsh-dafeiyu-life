@@ -1393,6 +1393,7 @@ async def bili_subtitle(bvid: str, auto_vision_on_missing: bool = False) -> str:
 
     result = {
         "bvid": bvid,
+        "cid": str(cid),
         "title": info.get("title", ""),
         "language": target.get("lan_doc", ""),
         "segments": len(texts),
@@ -4222,9 +4223,14 @@ async def bili_transcribe_safe(bvid: str) -> str:
                         for k in timing_keys)
                 and sum(timings[k] for k in timing_keys[:-1]) <= timings['totalMs'] + 2000):
             timings = None  # Older script or malformed future receipt: omit, never trust.
+        cid = payload.get('cid')
+        # The worker emits a decimal string to avoid JS integer precision loss.
+        cid = cid if (isinstance(cid, str) and 1 <= len(cid) <= 20 and
+                      cid.isascii() and cid.isdecimal() and cid[0] != '0') else None
         _record_asr_attempt('success',model,segments=len(payload['timed_segments']))
         return json.dumps({'bvid':bv,'source':'local-asr',
                            'asr_evidence':'faster-whisper-machine-transcript',
+                           **({'cid':cid} if cid else {}),
                            'text':payload['text'][:12000],
                            'timed_segments':payload['timed_segments'][:160],
                            'coverage':coverage,

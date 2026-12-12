@@ -1455,7 +1455,7 @@ def _acquire_adaptive_frames_impl(bvid, *, max_frames=24, focus=None, depth='sta
         ocr={'engine':'unavailable','segments':[],'attempted':0}
 
     coverage=round(sum(end-start for start,end in windows),1)
-    sampling={'strategy':'decoded-storyboard-stratified-2fps','sampler_version':SAMPLER_VERSION,
+    sampling={'strategy':'decoded-storyboard-stratified-2fps','sampler_version':SAMPLER_VERSION,'cid':str(cid),
               'source_type':source_type,'input_bytes':count,
               'selected_track_input_bytes':selected_track_input_bytes,
               'source_attempts':attempted, 'dash_source_attempts':len(dash_attempts),

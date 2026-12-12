@@ -76,6 +76,7 @@ class TimedSubtitleTests(unittest.TestCase):
         self.assertEqual(observed, [('subtitle', {'status': 200})])
         value = json.loads(reply)
         self.assertEqual(value['subtitle_evidence'], 'caption_text')
+        self.assertEqual(value['cid'], '9')
         self.assertEqual(value['timed_segments'][0],
                          {'startSeconds': 1.25, 'endSeconds': 2.5, 'text': '第一句'})
         self.assertEqual(len(value['timed_segments']), 160)

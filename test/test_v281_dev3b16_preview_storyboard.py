@@ -43,6 +43,7 @@ class StoryboardTests(unittest.TestCase):
             result=pv.analyze_perception(BV,folder,perception_source='adaptive',enabled=False,return_frames=True,max_frames=24,view_depth='standard')
         self.assertTrue(result['ok']);self.assertEqual(result['sampling']['sampler_version'],pv.PREVIEW_BOARD_VERSION)
         self.assertEqual(result['sampling']['strategy'],'videoshot-storyboard-stratified')
+        self.assertEqual(result['sampling']['cid'],'123')
         self.assertEqual(len(result['times']),12)
         self.assertEqual(result['sampling']['storyboard_count'],1)
         self.assertEqual(len(result['frames']),1)
