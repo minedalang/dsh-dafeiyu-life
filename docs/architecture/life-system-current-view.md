@@ -1012,6 +1012,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% dev.22：原局部焦点回执保留实际 CID；已知不同分P的全局与局部描述独立保留，不进入同源整合或旧缺口修订。缺失 CID 沿用历史兼容路径；无新增模型、队列、权限。
 
 %% dev.22 视频观察收口：同账号同权限域的 BV/CID 活体观察按真实分P分组；无 CID 的旧观察独立，不以时间相同合并缺口。精确来源详情、候选与神经投影复用原经历及原预算；同 BV/时间的旧模型菜单只提供一项可核验父经历，不新增选P协议。主人批准的手动遗漏私信复核取消固定72小时来信年龄，原单联系人50条快照、二次确认、授权及未知发送冻结不变。
+
+%% dev.22 单条未知私信：主人显式核实原事务及最新单来源平台快照，只结算已核实历史，原事务键不重用；原失败另行通过遗漏复核和 Life 原意愿/权限/预算。历史警告带原时间，与当前平台限制分离。
 ```
 
 ## 二、八类候选细目
@@ -1613,6 +1615,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% dev.22：原局部焦点回执保留实际 CID；已知不同分P的全局与局部描述独立保留，不进入同源整合或旧缺口修订。缺失 CID 沿用历史兼容路径；无新增模型、队列、权限。
 
 %% dev.22 视频观察收口：同账号同权限域的 BV/CID 活体观察按真实分P分组；无 CID 的旧观察独立，不以时间相同合并缺口。精确来源详情、候选与神经投影复用原经历及原预算；同 BV/时间的旧模型菜单只提供一项可核验父经历，不新增选P协议。主人批准的手动遗漏私信复核取消固定72小时来信年龄，原单联系人50条快照、二次确认、授权及未知发送冻结不变。
+
+%% dev.22 单条未知私信：主人显式核实原事务及最新单来源平台快照，只结算已核实历史，原事务键不重用；原失败另行通过遗漏复核和 Life 原意愿/权限/预算。历史警告带原时间，与当前平台限制分离。
 ```
 
 ## 三、可信回执与记忆闭环
@@ -1958,6 +1962,11 @@ flowchart TB
   linkedReceipts -.-> traceProjection
   ownerDiagnostics["管理中心：意愿/技术/平台回执分层说明"]
   receipt -.-> traceProjection
+  manualDmReview286["主人精确核实单条未知私信｜仅结算历史，原事务键保留"]
+  unknown -.-> manualDmReview286
+  manualDmReview286 -.-> ownerDiagnostics
+  %% @code manualDmReview286 | lib/social-send-transaction.mjs | const reviewEvent=
+  %% @code manualDmReview286 | lib/dm-autoreply.mjs | async function settleContactSend(
   unknown -.-> traceProjection
   traceProjection -.-> ownerDiagnostics
   %% @code traceProjection | lib/life-decision-trace.mjs | export function lifeTraceExplanation
@@ -2326,6 +2335,8 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 %% dev.22：原局部焦点回执保留实际 CID；已知不同分P的全局与局部描述独立保留，不进入同源整合或旧缺口修订。缺失 CID 沿用历史兼容路径；无新增模型、队列、权限。
 
 %% dev.22 视频观察收口：同账号同权限域的 BV/CID 活体观察按真实分P分组；无 CID 的旧观察独立，不以时间相同合并缺口。精确来源详情、候选与神经投影复用原经历及原预算；同 BV/时间的旧模型菜单只提供一项可核验父经历，不新增选P协议。主人批准的手动遗漏私信复核取消固定72小时来信年龄，原单联系人50条快照、二次确认、授权及未知发送冻结不变。
+
+%% dev.22 单条未知私信：主人显式核实原事务及最新单来源平台快照，只结算已核实历史，原事务键不重用；原失败另行通过遗漏复核和 Life 原意愿/权限/预算。历史警告带原时间，与当前平台限制分离。
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -2973,4 +2984,6 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% dev.22：原局部焦点回执保留实际 CID；已知不同分P的全局与局部描述独立保留，不进入同源整合或旧缺口修订。缺失 CID 沿用历史兼容路径；无新增模型、队列、权限。
 
 %% dev.22 视频观察收口：同账号同权限域的 BV/CID 活体观察按真实分P分组；无 CID 的旧观察独立，不以时间相同合并缺口。精确来源详情、候选与神经投影复用原经历及原预算；同 BV/时间的旧模型菜单只提供一项可核验父经历，不新增选P协议。主人批准的手动遗漏私信复核取消固定72小时来信年龄，原单联系人50条快照、二次确认、授权及未知发送冻结不变。
+
+%% dev.22 单条未知私信：主人显式核实原事务及最新单来源平台快照，只结算已核实历史，原事务键不重用；原失败另行通过遗漏复核和 Life 原意愿/权限/预算。历史警告带原时间，与当前平台限制分离。
 ```

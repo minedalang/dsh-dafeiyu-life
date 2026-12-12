@@ -5652,6 +5652,16 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       return ({uid,sourceMessageId})=>scope&&scope===trustedLifeAccountTag()&&generation===accountBinding.generation()&&String(accountBinding.status().activeUid||'')===accountUid
         ?socialSendTransaction.inspectEvent({channel:'dm',eventKey:`dm:${uid}:${String(sourceMessageId).slice(0,80)}:bubble:1`,expectedScope:scope}):null
     },
+    captureSendReceiptReview:accountUid=>{
+      const scope=trustedLifeAccountTag(),generation=accountBinding.generation()
+      const current=()=>Boolean(scope&&scope===trustedLifeAccountTag()&&generation===accountBinding.generation()&&String(accountBinding.status().activeUid||'')===accountUid)
+      if(!current())return null
+      const key=({uid,eventBase})=>`dm:${uid}:${eventBase}:bubble:1`
+      return {revision:generation,
+        inspect:args=>current()?socialSendTransaction.inspectEvent({channel:'dm',eventKey:key(args),expectedScope:scope}):null,
+        settle:args=>current()?socialSendTransaction.reviewEvent({channel:'dm',eventKey:key(args),expectedScope:scope,
+          expectedFinishedAt:args.expectedFinishedAt,resolution:args.resolution,platformMessageKey:args.platformMessageKey,confirmed:args.confirmed}):null}
+    },
     // The same account-scoped read budget guards normal scans, fast checks
     // and authenticated Life continuation reads. No independent -509 lane.
     getRecoveryReadGate:()=>{
@@ -12863,7 +12873,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     // Two-step targeted reconciliation of one existing contact: read-only
     // preview first, then an explicit owner-confirmed *AI reconsideration*.
     // This must not clear seen IDs or force any platform send.
-    if(req.method==='POST'&&(path==='/api/bili-duty/dm-contact-check'||path==='/api/bili-duty/dm-contact-reconsider')){
+    if(req.method==='POST'&&(path==='/api/bili-duty/dm-contact-check'||path==='/api/bili-duty/dm-contact-reconsider'||path==='/api/bili-duty/dm-contact-settle')){
       const origin=String(req.headers.origin||''),host=String(req.headers.host||''),ip=String(req.socket?.remoteAddress||'')
       if(!explicitManagementIntent(req)||
         String(req.headers['sec-fetch-site']||'').toLowerCase()==='cross-site'||
@@ -12880,6 +12890,12 @@ logger:{warn:m=>log('社交意图：'+m)}
         }
         if(body?.confirm!==true||!/^[a-f0-9]{64}$/.test(String(body?.token||'')))
           return sendJson(res,400,{ok:false,error:'需要先检查该联系人并明确确认'})
+        if(path==='/api/bili-duty/dm-contact-settle'){
+          const release=accountBinding.enterPlatformOperation()
+          try{const result=await dmAutoreply.settleContactSend(uid,body.token,body.resolution)
+            return sendJson(res,200,result.ok===false?{...result,error:result.message}:result)
+          }finally{release()}
+        }
         const result=await dmAutoreply.poll({manualUid:uid,manualToken:body.token})
         return sendJson(res,200,result.ok===false?{...result,error:result.message||'私信重新考虑未完成'}:result)
       }catch(e){
