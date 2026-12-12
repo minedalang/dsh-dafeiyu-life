@@ -211,3 +211,28 @@ test('production fresh detail adapter preserves main-session visibility and cann
   assert.match(server.slice(end,server.indexOf('const lifePayload=',end)),/args\.record_session!==false\|\|internal\.lifeChoiceVerified===true/)
  }finally{gate.close();rmSync(dir,{recursive:true,force:true})}
 })
+
+
+test('fresh visual event revoked while queued cannot admit shallow or deep memory',async()=>{
+ const {runInNewContext}=await import('node:vm'),{createHash}=await import('node:crypto')
+ const {createLifeMemoryCoordinator}=await import('../lib/life-memory-coordinator.mjs')
+ const server=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const start=server.indexOf('  const persistFreshVideoDetail='),end=server.indexOf('  const executeWatchVideo = async',start)
+ const dir=mkdtempSync(join(tmpdir(),'visual-admission-scope-')),proofs=new WeakSet();let current=true,revoke=true
+ const gate=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>A,admitMemoryDetails:({sourceProof})=>proofs.has(sourceProof)&&sourceProof.readCurrent()})
+ try{
+  const coordinator=createLifeMemoryCoordinator({dataDir:dir,memoryGateway:gate,getAccountTag:()=>A,lifeReflection:{addEvents:()=>({ok:true})}})
+  const lifeMemoryCoordinator={recordEvents(events,opts){const queued=coordinator.recordEvents(events,opts);if(revoke)current=false;return queued}}
+  const context={lifeMemory:gate,lifeMemoryCoordinator,refreshCfg(){},trustedLifeAccountTag:()=>A,accountBinding:{status:()=>({blocked:false})},cfg:{masterEnabled:true,visionEnabled:true},hasCredential:()=>true,createHash,buildFreshVideoDetails,admittedOwnerFocusProofs:proofs}
+  runInNewContext(server.slice(start,end)+';globalThis.persist=persistFreshVideoDetail',context)
+  const args={event:buildVideoExplorationEvent({bvid:BV,info,visual,operationId:'revoked-before-admission',accountTag:A,source:'main-session'}),bvid:BV,info,visual,account:A,readCurrent:()=>current}
+  const rejected=await context.persist(args)
+  assert.equal(rejected.eventStatus,'not-recorded');assert.equal(rejected.reason,'source-changed');assert.equal(rejected.memoryId,undefined)
+  assert.equal(gate.semanticCandidates({query:info.title,kinds:['watch']}).length,0)
+  assert.equal(gate.recallVideoDetails({bvid:BV,accountTag:A,ownerSession:true}).ok,false)
+  current=true;revoke=false
+  const accepted=await context.persist({...args,event:buildVideoExplorationEvent({bvid:BV,info,visual,operationId:'fresh-current-admission',accountTag:A,source:'main-session'})})
+  assert.equal(accepted.ok,true);assert.equal(accepted.eventStatus,'recorded')
+  assert.equal(gate.recallVideoDetails({bvid:BV,accountTag:A,ownerSession:true}).ok,true)
+ }finally{gate.close();rmSync(dir,{recursive:true,force:true})}
+})

@@ -2621,9 +2621,11 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         const result=lifeMemory.recordVerifiedFocusRevision({memoryId,accountTag:account,bvid,review,sourceProof:proof,sourceRef,verifiedFragments:fragments,partialGapAtMs:partialParent.partialGapAtMs})
         return {...result,memoryId,...(result.ok?{sourceRef}:{}),eventStatus:result.ok?'recorded':result.pending?'coordination-pending':'not-recorded'}
       }
-      const stored=await lifeMemoryCoordinator?.recordEvents([event],{reflect:true,
+      const stored=await lifeMemoryCoordinator?.recordEvents([event],{reflect:true,isCurrent:readCurrent,
         ...(fragments.length?{detailAdmission:{fragments,sourceProof:proof,review,sourceRef}}:{})})
       if(!stored)throw Error('人生记忆协调器尚未就绪')
+      // Scope can change while waiting for the coordinator outbox lock.
+      if(stored.admitted===false)return {ok:false,reason:stored.reason,eventStatus:'not-recorded'}
       return {...(stored.detailWrite||{ok:false,reason:fragments.length?'detail-not-admitted':'no-fresh-detail-evidence'}),memoryId,
         eventStatus:stored.skipped==='cached-visual'?'not-recorded-cached':stored.ok===false?'coordination-pending':'recorded'}
     }finally{admittedOwnerFocusProofs.delete(proof)}
@@ -10174,7 +10176,7 @@ logger:{warn:m=>log('社交意图：'+m)}
             bvid,perception_source:'adaptive',view_depth:'deep',
             focus_start_seconds:plan.startSeconds,focus_end_seconds:plan.endSeconds,
             network_budget_bytes:budget,frame_budget_limit:Math.min(12,Math.max(4,Number(cfg.visionFrames)||12)),
-            capture_for_gallery:true}))}
+            capture_for_gallery:true},{isCurrent:scope}))}
           catch(error){visual={ok:false,readDiagnostic:videoReadDiagnostic(error)};log('主人补看视觉读取失败：'+String(error?.code||error?.message||'unknown').slice(0,120));return {ok:false,reason:'focus-tool-failed'}}
           finally{stop();if(scope())stop.recordObservation?.(visual)}
           if(!scope())return {ok:false,reason:'account-changed'}
@@ -10201,7 +10203,7 @@ logger:{warn:m=>log('社交意图：'+m)}
             if(event){
               event.experience.focusWindow={startMs:review.startMs,endMs:review.endMs,
                 frames:review.frameTimesMs.length,source:review.source}
-              const result=await persistFreshVideoDetail({event,bvid,info,visual,account,review})
+              const result=await persistFreshVideoDetail({event,bvid,info,visual,account,review,readCurrent:scope})
               memoryState=result.eventStatus
               memory=result.ok?{status:'updated',memoryId:result.memoryId,shallowVersion:result.shallowVersion,deepFragments:result.deepFragments}:
                 {status:result.pending?'pending':'not-updated',reason:result.reason}
