@@ -70,3 +70,18 @@ test('production reply dispatch rechecks after MCP startup and retains caller re
  during=()=>{cfg.reply=false};await assert.rejects(call('bili_send_message',{receiver_uid:456,text:'测试'}));assert.equal(writes,1);
  cfg.reply=true;during=()=>{};await assert.rejects(call('bili_send_message',{receiver_uid:456,text:'测试'},{beforeRequest:()=>false}));assert.equal(writes,1);
 });
+
+// Exercise the actual host sender, not a replacement implementation. The
+// transport below is local and delays before the same beforeDispatch contract.
+test('production DM sender carries the live bubble guard into the actual request options',async t=>{
+ const {readFileSync}=await import('node:fs');const {createSocialSendTransaction}=await import('../lib/social-send-transaction.mjs');
+ const src=readFileSync(new URL('../index.js',import.meta.url),'utf8');const start=src.indexOf('    send: async ({ uid, text, eventId, ownerIncoming, socialOwnerProof, lifeWillingnessProof, observationShare, validateRevisit'),end=src.indexOf('    onPendingAction:',start);assert.ok(start>=0&&end>start);
+ const dir=mkdtempSync(join(tmpdir(),'dsh-bubble-host-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const socialSendTransaction=createSocialSendTransaction({dataDir:dir,getAccountTag:()=>A});let live=true,writes=0,lateRevoke=false;const settled=[];
+ const deps={refreshCfg(){},cfg:{masterEnabled:true},socialSendOwner:()=>({ok:true,scope:A,owner:'life',generation:1}),lifeProofSettler:()=>status=>settled.push(status),lifeWillingness:{verify:()=>({ok:true})},runLifeSocialOperation:async(_opts,fn)=>fn(),dmCapabilityDenial:()=>null,cadenceSend:async(_opts,fn)=>fn(),socialDecisionOwnership:{route:()=>({ok:true})},socialSendTransaction,
+ call:async(_tool,_args,options)=>{await Promise.resolve();if(lateRevoke)live=false;if(options?.beforeDispatch&&options.beforeDispatch()!==true)throw Error('guard refused before request');writes++;return {success:true}},extractBiliDmReceiptId:()=> 'receipt-1',lifeActionAttribution:{verified(){}},activityFeed:{publish(){}},socialInteractionCoordinator:null,log(){}};
+ const send=new Function(...Object.keys(deps),'return ({'+src.slice(start,end)+'}).send')(...Object.values(deps));
+ const first=await send({uid:'456',text:'原首条',eventId:'message:bubble:1',validateSend:()=>live});assert.equal(first.ok,true);assert.equal(writes,1);
+ lateRevoke=true;const second=await send({uid:'456',text:'后续',eventId:'message:bubble:2',validateSend:()=>live});assert.equal(second.ok,false);assert.equal(second.no_retry,true);assert.equal(writes,1);assert.ok(settled.includes('uncertain'));
+ live=true;lateRevoke=false;const replay=await send({uid:'456',text:'后续',eventId:'message:bubble:2',validateSend:()=>live});assert.equal(replay.ok,false);assert.equal(writes,1);
+});

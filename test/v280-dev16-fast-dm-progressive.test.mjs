@@ -267,3 +267,22 @@ test('owner active HTTP check backs off 30/60/90 seconds; new permitted inbound 
  clock+=90000;fail=true;await engine.poll({fastUid:person,ownerPriority:true});assert.equal(engine.status().ownerPriority.intervalSeconds,90);fail=false;
  clock+=90000;inbox.push({...input('owner2','再来信'),timestampMs:clock});assert.equal(engine.nextOwnerUid(),person);await engine.poll({fastUid:person,ownerPriority:true});assert.equal(engine.status().ownerPriority.intervalSeconds,30);
 }))
+
+test('each DM bubble carries live permission and P6 guard through delayed transport',async()=>mk(async dataDir=>{
+ for(const revoked of ['p6','permission','pause']){
+  const dir=join(dataDir,revoked);const {mkdir}=await import('node:fs/promises');await mkdir(dir);
+  const inbox=[],sent=[],checks=[];let allowed=true,processing=true;
+  const cfg={enabled:true,ownerUid:person,whitelist:[person],p6Enabled:true,p6MaxBubbles:3,whitelistCooldownSeconds:0};
+  const engine=createDmAutoReply({dataDir:dir,getConfig:()=>cfg,selfUid:'999',now:()=>t0,canProcess:()=>processing,canSendDm:()=>({allowed}),fetchIncoming:async()=>inbox,
+    generateReply:async()=>({action:'reply',messages:['首条已确认','后续待提交']}),
+    send:async req=>{
+      checks.push(typeof req.validateSend==='function'&&req.validateSend());
+      if(sent.length){if(revoked==='p6')cfg.p6Enabled=false;else if(revoked==='permission')allowed=false;else processing=false;
+        checks.push(typeof req.validateSend==='function'?req.validateSend():null);return {ok:false,no_retry:true,reason:'social-send-result-uncertain'};}
+      sent.push(req.text);return {ok:true,receiptId:'confirmed-first'};
+    },logger:{warn(){},error(){}}});
+  await engine.poll();inbox.push(input('1','你好'));await engine.poll();
+  assert.deepEqual(checks,[true,true,false]);assert.deepEqual(sent,['首条已确认']);assert.equal(engine.status().p6LastTurn.confirmed,1);
+  cfg.p6Enabled=true;allowed=true;processing=true;await engine.poll();assert.deepEqual(sent,['首条已确认']);
+ }
+}));

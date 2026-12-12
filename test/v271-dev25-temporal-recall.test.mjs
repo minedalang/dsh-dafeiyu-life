@@ -40,6 +40,7 @@ function fixture({semantic=async(q,rows)=>({ready:true,items:rows.map(x=>({id:x.
   return rows.slice(0,limit||3200)
  }
  const retriever=createMemoryRetriever({getMemories:()=>memories,getConfig:fakeConfig,getEpisodeCandidates,
+  bindEpisodeRecall:rows=>{const proofs=rows.map(row=>({id:row.id,text:JSON.stringify(row)}));return ()=>proofs.every(p=>records.some(row=>row.id===p.id&&JSON.stringify(row)===p.text))},
   getEpisodes:()=>[],semanticSearch:async(q,candidates,o)=>{seen.push(candidates.map(x=>x.id));return semantic(q,candidates,o)},
   now,getTimeZone:()=>TZ,getAccount:()=>({activeUid:'999',oldUids:[]})})
  return {retriever,seen,getEpisodeCandidates}
