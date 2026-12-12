@@ -12,7 +12,7 @@ const BV='BV1abcdEFG12', ACCOUNT='900', T=Date.now(), EVIDENCE_ID='intention:'+'
 const home=async f=>{const dir=mkdtempSync(join(tmpdir(),'dev11-life-hot-'));try{return await f(dir)}finally{rmSync(dir,{recursive:true,force:true})}}
 const top={rpid:'800',mid:'333',content:'这个视频的编曲真的很好',time:Math.floor(T/1000)}
 function scenario(dir,{watchReplies=true,allowGeneralReplies=true,verifiedVideo=true}={}){
- const sent=[],incoming=[],callbacks=[],cfg={watchReplies,allowGeneralReplies,watchTop:false,watchAt:false,replyPerPoll:1,replyPerDay:5,globalDailyLimit:20,topCount:12}
+ const sent=[],incoming=[],callbacks=[],cfg={watchReplies,allowGeneralReplies,allowLifeSelectedDiscussion:true,watchTop:false,watchAt:false,replyPerPoll:1,replyPerDay:5,globalDailyLimit:20,topCount:12}
  let hotReads=0
  const event=id=>({user:{mid:123,uname:'网友'},item:{business_id:1,subject_id:987,source_id:id,root_id:777,
    uri:`https://www.bilibili.com/video/${BV}`,source_content:'你觉得如何？',source_time:Math.floor(T/1000)}})

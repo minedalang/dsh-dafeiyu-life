@@ -6338,6 +6338,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       return {
         watchReplies: cfg.masterEnabled === true && platformReady() && interactionRepliesAllowed(cfg) && (cfg.commentWatchReplies === true || cfg.ownerCommentAgentEnabled === true),
         allowGeneralReplies: cfg.commentWatchReplies === true,
+        allowLifeSelectedDiscussion: cfg.socialAutoSend === true,
         watchTop: false, // v2.4.89: disable old unprompted heat-comment polling even for legacy configs
         watchAt: cfg.masterEnabled === true && platformReady() && interactionRepliesAllowed(cfg) && (cfg.commentAtEnabled === true || cfg.friendAtFeedbackEnabled === true || cfg.ownerCommentAgentEnabled === true),
         replyAt: cfg.commentAtEnabled === true,
@@ -6602,7 +6603,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
             }
             return await cadenceSend({uid:req.uid,channel:req.kind==='at'?'at':'comment',
               ownerIncoming:!req.manual&&commentEventKey&&Number.isSafeInteger(req.incomingAt)?[{id:source+':'+String(req.rpid),at:req.incomingAt}]:null,
-              verifiedReply:((intention?.ok===true&&!req.manual)||humanVerifiedRetry)&&
+              verifiedReply:((intention?.ok===true&&!req.manual&&['notice','at'].includes(req.kind)&&Number.isSafeInteger(req.incomingAt)&&req.incomingAt>0)||humanVerifiedRetry)&&
                 /^[1-9]\d{0,19}$/.test(String(req.rpid||''))&&/^[1-9]\d{0,18}$/.test(String(req.uid||''))},async()=>{
               const checked=socialDecisionOwnership.route({channel:'comment',requester:owner.owner,
                 expectedScope:owner.scope,expectedGeneration:owner.generation})
@@ -6640,12 +6641,13 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
           // Backend video replies remain separately protected by the comment
           // interaction switch. Every early exit settles the Life proof.
           refreshCfg()
-          if(!(cfg.masterEnabled&&(req.manual===true||cfg.commentWatchReplies||cfg.commentAtEnabled))){
+          if(!(cfg.masterEnabled&&(req.manual===true||cfg.commentWatchReplies||cfg.commentAtEnabled))||
+            (req.kind==='top'&&cfg.socialAutoSend!==true)){
             settleProof('not-sent');return {ok:false,notAttempted:true,error:'后台评论回复已关闭'}
           }
           return await cadenceSend({uid:req.uid,channel:req.kind==='at'?'at':'comment',
             ownerIncoming:!req.manual&&commentEventKey&&Number.isSafeInteger(req.incomingAt)?[{id:source+':'+String(req.rpid),at:req.incomingAt}]:null,
-              verifiedReply:((intention?.ok===true&&!req.manual)||humanVerifiedRetry)&&
+              verifiedReply:((intention?.ok===true&&!req.manual&&['notice','at'].includes(req.kind)&&Number.isSafeInteger(req.incomingAt)&&req.incomingAt>0)||humanVerifiedRetry)&&
               /^[1-9]\d{0,19}$/.test(String(req.rpid||''))&&/^[1-9]\d{0,18}$/.test(String(req.uid||''))},async()=>{
             const checked=socialDecisionOwnership.route({channel:'comment',requester:owner.owner,
               expectedScope:owner.scope,expectedGeneration:owner.generation})
