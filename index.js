@@ -3325,7 +3325,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         atSeconds:args.at_seconds,afterSeconds:args.after_seconds,eventCue:args.event_cue,
         trace:[...(lifeMemory?.videoEvidenceTrace({accountTag:requestedAccount,bvid,memoryId:recallId,visualOnly:true,limit:1,ownerSession:false})||[]),
           ...(lifeMemory?.partialVideoGapTrace({accountTag:requestedAccount,bvid,memoryId:recallId,startMs:args.recall_start_ms,endMs:args.recall_end_ms})||[])],
-        result:readPublicDetails({startMs:args.recall_start_ms,endMs:args.recall_end_ms})})
+        result:readPublicDetails({sourceMemoryId:recallId,startMs:args.recall_start_ms,endMs:args.recall_end_ms})})
       if(!gapStillValid())return {ok:false,reason:'recall-source-unavailable'}
       const partialParent=gapRequested?(lifeMemory?.partialVideoGapTrace({accountTag:requestedAccount,bvid,memoryId:recallId,startMs:args.recall_start_ms,endMs:args.recall_end_ms})||[])[0]:null
       // A natural cross-turn cue comes only from live, complete public detail.
@@ -3440,7 +3440,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     }
     return runContextualVideoRevisit({request,offeredBvids,isCurrent,
       allowRange:({startMs,endMs})=>scene==='main'||hasExplicitVideoTime(incomingText,startMs,endMs),
-      readDetails:opts=>lifeMemory?.recallVideoDetails({...opts,accountTag:account,visibility:'public-event',ownerSession:false,maxBytes:8192}),
+      readDetails:opts=>lifeMemory?.recallVideoDetails({...opts,...(partialGap&&!opts.memoryId?{sourceMemoryId:partialGap.memoryId}:{}),accountTag:account,visibility:'public-event',ownerSession:false,maxBytes:8192}),
       readTrace:opts=>{
         if(partialGap&&opts.bvid===partialGap.bvid&&opts.startMs===partialGap.atMs&&opts.endMs===partialGap.atMs){
           if(opts.memoryId&&opts.memoryId!==partialGap.memoryId)return []
@@ -7121,7 +7121,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const trace=[...lifeMemory.videoEvidenceTrace({bvid,memoryId,accountTag,visualOnly:true,limit:1,ownerSession:false}),
         ...lifeMemory.partialVideoGapTrace({bvid,memoryId,accountTag,startMs,endMs})];
       if(accountTag!==trustedLifeAccountTag()||accountBinding.status().blocked)return {ok:false,reason:'account-changed'};
-      const publicGap=lifeMemory.recallVideoDetails({bvid,accountTag,ownerSession:false,visibility:'public-event',startMs,endMs,maxBytes:4096});
+      const publicGap=lifeMemory.recallVideoDetails({bvid,accountTag,ownerSession:false,visibility:'public-event',...(memoryId?{sourceMemoryId:memoryId}:{}),startMs,endMs,maxBytes:4096});
       const revisitCandidate=proposeVideoRecallFollowup({result:publicGap,bvid,startMs,endMs,firstObservation,cursor,trace});
       return revisitCandidate?{...result,revisitCandidate}:result;
     },
@@ -11409,12 +11409,12 @@ logger:{warn:m=>log('社交意图：'+m)}
       if(account!==trustedLifeAccountTag()||accountBinding.status().blocked)
         return sendJson(res,409,{ok:false,reason:'account-changed'})
       const sourceMemoryId=String(url.searchParams.get('source')||'')
-      const expanded=lifeMemory.inspectVideoDetails({bvid:matches[0].bvid,accountTag:account,visibility:trace[0].visibility,sourceMemoryId})
+      const expanded=lifeMemory.inspectVideoDetails({bvid:matches[0].bvid,accountTag:account,visibility:trace[0].visibility,sourceMemoryId,groupMemoryId:matches[0].id})
       if(expanded?.ok!==true)return sendJson(res,200,{ok:true,available:false,fragments:[],reason:expanded?.reason||'no-detail'})
       if(!sourceMemoryId)return sendJson(res,200,{ok:true,available:expanded.totalFragments>0,sources:expanded.sources,totalFragments:expanded.totalFragments})
       const fragments=(expanded.fragments||[]).map(item=>({
         type:item.type,content:item.content,certainty:item.certainty,observedAt:item.observedAt,
-        observationSource:item.observationSource,observationRangeMs:item.observationRangeMs,
+        observationSource:item.observationSource,observationRangeMs:item.observationRangeMs,...(item.cid?{cid:item.cid}:{}),
         ...(Array.isArray(item.timeAnchorMs)?{timeAnchorMs:item.timeAnchorMs}:{}),uncertainties:item.uncertainties||[]}))
       return sendJson(res,200,{ok:true,available:true,fragments,totalFragments:expanded.totalFragments,truncated:expanded.truncated,
         certainty:'recorded-sampled-evidence-not-independent-semantic-proof'})

@@ -880,3 +880,21 @@ test('known different CID cannot revise a live observation even with admitted fo
  assert.equal(gateway.memoryDetailInfo({memoryId:id,accountTag:A}).available,false)
  assert.equal(gateway.recordVerifiedFocusRevision({...opts,review:{...review,cid:'123'}}).ok,true)
 }))
+
+ test('known CID detail projection separates parts and only admits matching focus evidence',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'cid-recall-'));let g,now=NOW+5000,account=A;const open=()=>createLifeMemoryGateway({dataDir:dir,now:()=>now,getAccountTag:()=>account,getConfig:()=>({mainSessionMemoryHalfLifeDays:15}),admitMemoryDetails:({sourceProof})=>sourceProof?.internalToken==='test-only',logger:{warn(){}}});
+ const make=(cid,key)=>({...event,key:'video-explore:'+key,visualObservationState:'fresh',experience:{...event.experience,visualReceipt:{...event.experience.visualReceipt,cid,frameTimesMs:[1000,9000]}}});
+ try{g=open();g.recordEvents([make('1001','part-a'),make('1002','part-b')]);const rows=g.videoEvidenceTrace({accountTag:A,bvid:BV});const a=rows.find(x=>x.visual.cid==='1001').memoryId,b=rows.find(x=>x.visual.cid==='1002').memoryId;
+ const proof={internalToken:'test-only'};assert.equal(g.attachMemoryDetails({memoryId:a,accountTag:A,fragments,sourceProof:proof}).ok,true);assert.equal(g.attachMemoryDetails({memoryId:b,accountTag:A,fragments:[{...fragments[0],content:'另一分P的实际描述'}],sourceProof:proof}).ok,true);
+ const base={bvid:BV,accountTag:A,visibility:'public-event',maxBytes:8192};const both=g.recallVideoDetails(base);assert.deepEqual(new Set(both.fragments.map(x=>x.cid)),new Set(['1001','1002']));
+ assert.deepEqual(g.recallVideoDetails({...base,sourceMemoryId:a}).fragments.map(x=>x.cid),['1001']);
+ const ref='focus:'+'b'.repeat(32),review={reviewStatus:'model-observation-not-independent-semantic-proof',startMs:10000,endMs:12000,frameTimesMs:[11000],description:'补看的具体画面',cid:'1001'};
+ const focus={fragmentId:'focus-0001',type:'focused-observation',sourceRef:ref,certainty:'model-observation',content:review.description,timeAnchorMs:[11000,11000],uncertainties:[]};
+ assert.equal(g.recordVerifiedFocusRevision({memoryId:a,accountTag:A,bvid:BV,review,sourceRef:ref,verifiedFragments:[{...focus,cid:'1002'}],sourceProof:proof}).reason,'focus-source-cid-mismatch');
+ assert.equal(g.recordVerifiedFocusRevision({memoryId:a,accountTag:A,bvid:BV,review,sourceRef:ref,verifiedFragments:[focus],sourceProof:proof}).ok,true);
+ g.close();g=open();assert.equal(g.recallVideoDetails({...base,sourceMemoryId:a,startMs:11000,endMs:11000}).fragments[0].cid,'1001');
+ const page=g.inspectVideoDetails({bvid:BV,accountTag:A,visibility:'public-event',groupMemoryId:a,sourceMemoryId:a});assert.equal(page.fragments.find(x=>x.fragmentId==='focus-0001').cid,'1001');
+ assert.equal(g.inspectVideoDetails({bvid:BV,accountTag:A,visibility:'public-event',groupMemoryId:a,sourceMemoryId:b}).ok,false);
+ account=B;assert.equal(g.recallVideoDetails({...base,sourceMemoryId:a}).ok,false);account=A;now=NOW+14*DAY;assert.equal(g.recallVideoDetails({...base,sourceMemoryId:a}).ok,false);
+ }finally{g?.close();rmSync(dir,{recursive:true,force:true})}
+ });

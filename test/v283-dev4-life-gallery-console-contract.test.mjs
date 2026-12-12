@@ -65,7 +65,7 @@ test('neural detail timeline only opens authorized current clear memories in rea
  assert.match(server,/m\.stage==='clear'&&m\.kind==='watch'/)
  assert.match(server,/lifeMemory\.videoEvidenceTrace\(\{accountTag:account,memoryId:matches\[0\]\.id,limit:1,ownerSession:true\}\)/)
  assert.match(server,/neuralProjectionKey\(\{\.\.\.m,gardenKind:'experience'/)
- assert.match(server,/inspectVideoDetails\(\{bvid:matches\[0\]\.bvid,accountTag:account,visibility:trace\[0\]\.visibility,sourceMemoryId\}\)/)
+ assert.match(server,/inspectVideoDetails\(\{bvid:matches\[0\]\.bvid,accountTag:account,visibility:trace\[0\]\.visibility,sourceMemoryId,groupMemoryId:matches\[0\]\.id\}\)/)
  assert.doesNotMatch(server.slice(server.indexOf('on-demand deep memory'),server.indexOf('// Owner\'s read-only management view')),/sendComment|readArchive|restoreBackup/)
 })
 
