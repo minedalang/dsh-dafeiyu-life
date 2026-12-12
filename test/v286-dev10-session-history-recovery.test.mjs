@@ -411,7 +411,54 @@ test('active native maintenance prevents a new semantic consumer from starting, 
 
 test('end-to-end native maintenance with automatic memory: exact original survives compaction, real memory writes once and normal next turn remains eligible',async t=>{
  const {createMainSessionCompactor}=await import('../lib/main-session-compaction.mjs');const f=fixture(t),m=realMemory(f,t);f.agent.id='main';f.agent.status='idle';f.restart();f.turn(1);let tokens=240431,calls=0,models=0,consumer;
- const c=createMainSessionCompactor({getPolicy:()=>({id:'main',allowed:true,historyRequired:true,memoryBusy:consumer?.active()===true}),getAgent:()=>f.agent,getServices:()=>({verifyHistory:async(s,signal)=>{const cut=s.seq-1;const p=await f.defaultPage({address:{sessionId:s.id},throughSeq:cut,beforeSeq:cut+1},signal);return p.cursor===cut&&p.records.at(-1)?.event.seq===cut},tokenMeter:{measure:()=>({totalTokens:tokens})},compaction:{compactNow:()=>{calls++;nativeCompactFixture(f,1,3);tokens=29000;return {summary:'native'}}}})});
+ const c=createMainSessionCompactor({getPolicy:()=>({id:'main',allowed:true,historyRequired:true,memoryBusy:consumer?.active()===true}),getAgent:()=>f.agent,getServices:()=>({verifyHistory:(s,signal)=>f.source.verifyCompactionHistory(s,signal),tokenMeter:{measure:()=>({totalTokens:tokens})},compaction:{compactNow:()=>{calls++;nativeCompactFixture(f,1,3);tokens=29000;return {summary:'native'}}}})});
  consumer=createMainSessionExperienceConsumer({source:f.source,canStart:()=>!c.nativeActive(),invokeModel:prompt=>{models++;assert.match(prompt,/星星 1/);assert.doesNotMatch(prompt,/SUMMARY NOT ORIGINAL/);return JSON.stringify({experiences:[{kind:'mutual',text:summary,memory_kind:'learning',evidence:['1','3']}]})},remember:input=>m.memory.rememberCompletedExperience(input),logger:{warn(){}}});
  await c.check();assert.equal(c.status().phase,'settled');assert.equal(c.status().tokens,29000);assert.equal(calls,1);const result=await consumer.tick();assert.equal(result.admitted,1,JSON.stringify(result));assert.equal(models,1);assert.equal(m.gateway.inspectMainSessionSource({accountTag:tag,sessionId:'main',messageId:'u1'}).counts.clear,1);f.restart();assert.equal((await f.tick(()=>assert.fail('no second model'))).skipped,'no-new-turn');f.turn(2);assert.equal((await f.tick(prompt=>{assert.match(prompt,/星星 2/);return '{"experiences":[]}'})).empty,true);assert.equal(calls,1)
+})
+
+test('native preflight verifies the entire unsettled range, not just the final page; keeps the ledger unchanged',async t=>{
+ const f=fixture(t);f.restart();f.turn(1);f.turn(2);const original=f.ledger();const signal=new AbortController().signal
+ assert.equal(await f.source.verifyCompactionHistory(f.session,signal),true);assert.ok(f.requests.some(r=>r.beforeSeq===3));assert.deepEqual(f.ledger(),original)
+ f.setReader(async(req,s)=>{const page=await f.defaultPage(req,s);return req.beforeSeq===3?{...page,records:page.records.slice(1)}:page})
+ assert.equal(await f.source.verifyCompactionHistory(f.session,signal),false);assert.deepEqual(f.ledger(),original)
+ f.setReader(async(req,s)=>{const page=await f.defaultPage(req,s);return {...page,records:page.records.map(r=>r.event.seq===1?{...r,event:{...r.event,data:{...r.event.data,content:[{type:'text',text:'changed original with same seq'}]}}}:r)}})
+ assert.equal(await f.source.verifyCompactionHistory(f.session,signal),false);assert.deepEqual(f.ledger(),original)
+ f.setReader(f.defaultPage);assert.equal(await f.source.verifyCompactionHistory(f.session,signal),true)
+ f.begin(3);f.user(3);assert.equal(await f.source.verifyCompactionHistory(f.session,signal),false)
+})
+test('preflight rejects a changed ledger/session incarnation while awaiting the raw page',async t=>{
+ const f=fixture(t);f.restart();f.turn(1);let release,entered;const ready=new Promise(r=>entered=r),gate=new Promise(r=>release=r)
+ f.setReader(async(req,s)=>{entered();await gate;return f.defaultPage(req,s)})
+ const check=f.source.verifyCompactionHistory(f.session,new AbortController().signal);await ready;f.session.header.createdAt++;release();assert.equal(await check,false)
+ f.setReader(f.defaultPage);f.source.refresh();assert.equal(f.ledger().floor,6);assert.equal(f.source.pendingTurns().length,0)
+})
+test('completed original write survives a transient recovery ledger lock; settle only bookkeeping, no duplicate model/writer',async t=>{
+ const f=fixture(t),m=realMemory(f,t);f.restart();f.turn(1);const lock=join(f.root,MAIN_SESSION_RECOVERY_FILE+'.lock');let models=0,writes=0
+ const result=await f.tick(()=>{models++;return JSON.stringify({experiences:[{kind:'mutual',text:summary,memory_kind:'learning',evidence:['1','3']}]})},async input=>{writes++;const receipt=await m.memory.rememberCompletedExperience(input);assert.equal(receipt.ok,true);writeFileSync(lock,JSON.stringify({pid:process.pid,token:'a'.repeat(32),at:Date.now()}));return receipt})
+ assert.equal(result.admitted,1);assert.equal(f.ledger().turns[0].state,'attempted');assert.equal(f.source.status().pendingCompletedTurns,1)
+ assert.equal((await f.tick(()=>assert.fail('no duplicate model'))).skipped,'no-new-turn');rmSync(lock)
+ assert.equal((await f.tick(()=>assert.fail('only settle original bookkeeping'))).skipped,'no-new-turn');assert.equal(f.ledger().closedAdmitted,1);assert.equal(f.ledger().uncertain,0);assert.equal(models,1);assert.equal(writes,1);assert.equal(m.gateway.inspectMainSessionSource({accountTag:tag,sessionId:'main',messageId:'u1'}).counts.clear,1);assert.equal(f.source.status().recoveryEvidence.scopedSettlement,'settled')
+ f.restart();assert.equal((await f.tick(()=>assert.fail('no restart replay'))).skipped,'no-new-turn')
+})
+test('verified native compaction retains paired tool and attachment source references without raw payload',async t=>{
+ const f=fixture(t);f.restart();f.begin(1);f.user(1);f.send('step/start',{turn:1,step:2});const call=f.send('tool/call',{turn:1,step:2,callId:'paired',name:'fixture_tool',arguments:'PRIVATE-ARGS'})
+ const result=f.send('tool/result',{turn:1,step:2,message:{id:'image-result',role:'tool',source:{kind:'tool',callId:'paired'},toolCallId:'paired',isError:false,content:[{type:'image',attachment:{attachmentId:'PRIVATE-ATTACHMENT',mediaType:'image/png',bytes:22,width:2,height:2}},{type:'text',text:'PRIVATE-RESULT'}]}},'append')
+ f.send('step/end',{turn:1,step:2});f.end(1);const assistant=f.log.find(e=>e.type==='assistant/message');const id='compacted-with-tool';f.send('compaction/start',{compactionId:id,turn:null});f.send('compaction/summary',{compactionId:id,shadowedRange:{start:1,end:assistant.seq},shadowedSeqs:[1,result.seq,assistant.seq]});const m={id,role:'user',source:{kind:'compact-checkpoint',compactionId:id},content:[{type:'text',text:'SUMMARY NOT ORIGINAL'}]};f.send('user/message',m,{op:'replace',startSeq:1,endSeq:assistant.seq});f.send('compaction/end',{compactionId:id,turn:null});f.rows.splice(0,f.rows.length,m)
+ f.restart();await f.source.recoverPending();const b=f.source.nextPendingTurn(),r=b.sources.find(s=>s.kind==='tool-result');assert.equal(r.callSeq,call.seq);assert.equal(r.seq,result.seq);assert.equal(r.reportedError,false);assert.match(r.attachmentDigest,/^[a-f0-9]{64}$/);assert.doesNotMatch(JSON.stringify(b),/PRIVATE-ARGS|PRIVATE-RESULT|PRIVATE-ATTACHMENT/)
+ const projection=await f.source.readPendingTurn(b);assert.equal(projection.ok,true);assert.doesNotMatch(JSON.stringify(projection),/PRIVATE|fixture_tool|SUMMARY NOT ORIGINAL/)
+})
+test('same text with changed host attachment identity is not the same original source',async t=>{
+ const f=fixture(t);f.restart();f.begin(1);const attachment={type:'image',attachment:{attachmentId:'original-attachment',mediaType:'image/png',bytes:22,width:2,height:2}},m={id:'u1',role:'user',source:{kind:'user'},content:[{type:'text',text:'这张图片'},attachment]};f.rows.push(m);f.send('user/message',m,'append');f.end(1)
+ const b=f.source.nextPendingTurn();assert.match(b.sources[0].attachmentDigest,/^[a-f0-9]{64}$/);assert.doesNotMatch(JSON.stringify(b),/original-attachment/);assert.equal((await f.source.readPendingTurn(b)).ok,true)
+ attachment.attachment.attachmentId='different-attachment';assert.equal((await f.source.readPendingTurn(b)).reason,'source-unavailable')
+})
+
+test('native compaction then real queued memory, restart, exact compensation and fading keep scoped settlement truthful',async t=>{
+ const f=fixture(t),m=realMemory(f,t,{fail:true});f.restart();f.turn(1)
+ assert.equal(f.source.status().recoveryEvidence.scopedSettlement,'pending')
+ assert.equal(await f.source.verifyCompactionHistory(f.session,new AbortController().signal),true)
+ nativeCompactFixture(f,1,3);f.restart();f.setConfirm(input=>m.gateway.confirmMainSessionSettlements(input));let models=0
+ const r=await f.tick(()=>{models++;return JSON.stringify({experiences:[{kind:'mutual',text:summary,memory_kind:'learning',evidence:['1','3']}]})},input=>m.memory.rememberCompletedExperience(input));assert.equal(r.persistence.queued,1);assert.equal(f.ledger().closedQueued.length,1);assert.equal(f.source.status().recoveryEvidence.scopedSettlement,'uncertain')
+ f.restart();m.unblock();assert.equal((await m.coordinator.flush()).ok,true);assert.equal((await f.tick(()=>assert.fail('no second extraction after compensation'))).skipped,'no-new-turn');assert.equal(f.ledger().closedAdmitted,1);assert.equal(f.source.status().recoveryEvidence.scopedSettlement,'settled');assert.equal(models,1)
+ m.clock(stamp+2000*86400000);m.gateway.decay();f.restart();assert.equal((await f.tick(()=>assert.fail('no resurrection after fading'))).skipped,'no-new-turn');assert.equal(m.gateway.inspectMainSessionSource({accountTag:tag,sessionId:'main',messageId:'u1'}).counts.clear,0);assert.equal(f.ledger().closedAdmitted,1)
 })
