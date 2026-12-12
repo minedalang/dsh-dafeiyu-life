@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 import {randomUUID} from 'node:crypto'
+import {attachVideoObservationReceipt,freshVideoExperienceObservationId} from '../lib/life-episode-video-visual.mjs'
 const host=readFileSync(new URL('../index.js',import.meta.url),'utf8').replace(/\r\n/g,'\n')
 const start=host.indexOf("    if(path==='/api/bili-duty/life-video-gallery/focus'||")
 const end=host.indexOf('    // dev.4: current-account',start)
@@ -40,16 +41,18 @@ test('owner focus concurrent preflights cannot replace the in-flight job',async(
 // The registered batch reader must retain the same visual generation through
 // the asynchronous detail write and use the independently verified focus proof.
 test('batch focus uses the same visual generation and focus review through memory settlement',async()=>{
- for(const change of [false,true]){
+ for(const scenario of ['normal','changed','unbound','cached','stale-diary']){
+ const change=scenario==='changed'
  const a=host.indexOf("  tool({\n    name:'bili_life_consider_video'"),b=host.indexOf('  // Owner-only end-to-end',a);assert.ok(a>=0&&b>a)
- let spec,epoch='first',reviewSeen,settled=0;const review={startMs:0,endMs:12000,frameTimesMs:[6000],source:'decoded-public-video-focus'}
+ let spec,epoch='first',reviewSeen,settled=0,marks=[];const review={startMs:0,endMs:12000,frameTimesMs:[6000],source:'decoded-public-video-focus'}
  const ctx={tool:s=>spec=s,cfg:{masterEnabled:true,visionEnabled:true,visionFrames:12},refreshCfg(){},hasCredential:()=>true,validBv:()=>true,randomUUID,
  accountBinding:{generation:()=>1,status:()=>({blocked:false})},getSessionIntegration:()=>({mode:'active',revision:1}),trustedLifeAccountTag:()=>ACCOUNT,videoVisionState:{get epoch(){return epoch}},videoVisionCurrent:e=>e===epoch,
  lifeWillingness:{},runLifeChosenVideoRead:async()=>({ok:true,lifeViewDepth:'standard',info:{duration:30}}),planGlobalPreviewFocusCandidates:()=>[{}],videoExplorationTier:()=>({}),
- runLifePostOverviewBatchReview:async({readFocus,getAccountTag})=>{assert.equal(getAccountTag(),ACCOUNT);const result=await readFocus({account:ACCOUNT,plan:{},networkBudgetBytes:1048576,frameBudgetLimit:1});assert.equal(result.ok,!change);assert.equal(getAccountTag(),change?'':ACCOUNT);return {status:change?'stale-choice':'focused'}},
- liveLifeActivity:{start:()=>()=>{}},parseMaybeJson:x=>x,call:async()=>({status:'analyzed'}),safeVideoDebugCapture:()=>null,buildVideoEvidenceBundle:()=>({}),verifyVideoFocusReview:()=>review,
- buildVideoExplorationEvent:()=>({experience:{}}),persistFreshVideoDetail:async({review,readCurrent})=>{settled++;reviewSeen=review;assert.equal(readCurrent(),true);if(change)epoch='second';assert.equal(readCurrent(),!change);return change?{eventStatus:'not-recorded',reason:'source-changed'}:{ok:true,eventStatus:'recorded',memoryId:'e-'+'a'.repeat(18)}},
- carryVideoObservationReceipt:(_source,target)=>target,log(){},attachVideoObservationReceipt:o=>o}
- runInNewContext(host.slice(a,b),ctx);const result=await spec.execute({bvid:BV});assert.equal(settled,1);assert.equal(reviewSeen,review);assert.equal(result.postOverviewFocus.status,change?'stale-choice':'focused')
+ videoDebugAccount:()=>ACCOUNT,longTermMemory:{isBoundAgent:()=>scenario!=='unbound'},verifyLifePublicMetadata:()=>({ok:true}),freshVideoReplayId:()=>'',
+ runLifePostOverviewBatchReview:async({readFocus,getAccountTag,onVerifiedWindow})=>{assert.equal(getAccountTag(),ACCOUNT);const result=await readFocus({account:ACCOUNT,plan:{},networkBudgetBytes:1048576,frameBudgetLimit:1});assert.equal(result.ok,!change);assert.equal(getAccountTag(),change?'':ACCOUNT);if(!change){if(scenario!=='cached'){assert.equal(result.observationReceipt?.memoryAdmitted,true);assert.equal(freshVideoExperienceObservationId(result,BV,ACCOUNT),result.observationReceipt.observationId)}if(scenario==='stale-diary')epoch='second';if(onVerifiedWindow)await onVerifiedWindow(result);if(scenario==='normal'){assert.equal(marks.length,1);assert.equal(marks[0].observation_id,result.observationReceipt.observationId);assert.equal(marks[0].observation_kind,'focus')}}return {status:change?'stale-choice':'focused'}},
+ liveLifeActivity:{start:()=>()=>{}},parseMaybeJson:x=>x,call:async(name,args,opts)=>{if(name==='bili_session_watch_mark'){assert.equal(opts.isCurrent(),true);marks.push(args);return {ok:true}}return {status:scenario==='cached'?'cached':'analyzed'}},safeVideoDebugCapture:()=>null,buildVideoEvidenceBundle:()=>({}),verifyVideoFocusReview:()=>review,
+ buildVideoExplorationEvent:()=>({experience:{}}),persistFreshVideoDetail:async({review,readCurrent})=>{settled++;reviewSeen=review;assert.equal(readCurrent(),true);if(change)epoch='second';assert.equal(readCurrent(),!change);return change?{eventStatus:'not-recorded',reason:'source-changed'}:{ok:false,eventStatus:'coordination-pending',pending:true,reason:'isolated-write-failure'}},
+ carryVideoObservationReceipt:(_source,target)=>target,log(){},attachVideoObservationReceipt}
+ runInNewContext(host.slice(a,b),ctx);const result=await spec.execute({bvid:BV});assert.equal(settled,scenario==='cached'?0:1);if(scenario!=='cached')assert.equal(reviewSeen,review);assert.equal(marks.length,scenario==='normal'?1:0);assert.equal(result.postOverviewFocus.status,change?'stale-choice':'focused')
  }
 })

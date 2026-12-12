@@ -44,6 +44,7 @@ function setup(dir,{select=false,observed=null,enabled=true,onExecute=()=>{},onM
    executeLifeVideoObservation:async args=>{videoCalls++;const receipt=onExecute(args,()=>{scope='d'.repeat(16)});const result=observed||validVisual(BV,args.viewDepth);return receipt?{...result,observationReceipt:receipt}:result},
    recordLifeVideoVisual:(...a)=>store.recordVideoVisual(...a),
    recordLifeVideoSpeechReceipt:(...a)=>store.recordVideoSpeechReceipt(...a),
+   recordLifeVideoPartial:(...a)=>store.recordVideoPartial(...a),
    hasVerifiedLifeVideoVisual:(bvid,scope)=>store.hasVerifiedVideoVisual(bvid,scope),
    invokeModel:async(prompt)=>{onPrompt(prompt);modelCalls++;if(modelCalls===1)return JSON.stringify({action:'inspect_opportunity',id:store.list()[0].id});
      if(modelCalls===2){onModel(store);if(select)return JSON.stringify({action:'observe_video',id:store.continuations()[0].id,bvid:BV,viewDepth:'standard'});}
@@ -219,18 +220,18 @@ test('same-Episode visual observation is untrusted bounded data, not a prompt or
 // Exercise the production Planner menu and registered execution, rather than
 // calling an isolated gateway with artificial permission tokens.
 for(const mode of ['decision-replaced','decision-stop-replaced','generation','vision-revoked','target-replaced','focus-revoked','valid-focus','focus-grid-failure','focus-ip-failure','choice-limit'])test('dev50 visual / decision fencing '+mode,()=>home(async dir=>{
- const id='a'.repeat(24),prompts=[];let enabled=true,generation=1,visualReads=0,settled=0,pauses=0;const trace=[]
+ const id='a'.repeat(24),prompts=[];let enabled=true,generation=1,visualReads=0,settled=0,pauses=0;const trace=[],focusReceipts=[]
  const row={id,source:'inspected-opportunity',sourceId:'original',status:'inspected',selectedBvid:BV,selectedTitle:'真实视频',metadataAt:NOW-1000,expiresAt:NOW+60000,nextAt:NOW-1000,episodeSteps:mode==='choice-limit'?2:1,episodeMaxSteps:5,observedVideoBvids:[],visitedBvids:[BV]}
  const planner=createAutonomousPlanner({dataDir:dir,now:()=>NOW,getConfig:()=>({...config,visionEnabled:enabled,visionFrames:24,...(mode==='focus-ip-failure'?{autoComment:true,commentDailyLimit:10,commentPerRound:2}:{})}),getLifeAccountTag:()=>account,getLifeAccountGeneration:()=>generation,getTodos:()=>[],getLifeIntentions:()=>[row],getActiveLifeIntentionReservations:()=>[row],canLifeObserveVideo:()=>enabled,beginDecisionTrace:()=>({step:(type,fields)=>trace.push({type,...fields}),finish(){}}),
   getLifeWriteEvidence:async()=>({ok:true,bvid:BV,title:row.selectedTitle,description:'真实公开证据'}),
-  recordLifeVideoVisual:()=>{settled++;row.observedVideoBvids=[BV];row.episodeSteps++;return {ok:true}},hasVerifiedLifeVideoVisual:()=>row.observedVideoBvids.includes(BV),pauseLifeExploration:()=>{pauses++;return {ok:true}},
+  recordLifeVideoVisual:()=>{settled++;row.observedVideoBvids=[BV];row.episodeSteps++;return {ok:true}},recordLifeVideoFocus:(_id,proof,tag)=>{assert.equal(tag,account);focusReceipts.push(proof);return {ok:true}},hasVerifiedLifeVideoVisual:()=>row.observedVideoBvids.includes(BV),pauseLifeExploration:()=>{pauses++;return {ok:true}},
   executeLifeVideoObservation:async args=>{visualReads++;assert.equal(args.isCurrent(),true)
     if(args.focusWindow){if(mode==='focus-ip-failure')return {ok:false,bvid:BV,visual:{status:'video_source_ip_rejected'}};if(mode==='focus-grid-failure'&&visualReads===3)return {ok:false,bvid:BV,visual:{status:'vision_incomplete',errorCode:'vision_board_grid_mismatch',visionBoardReceipts:[{status:'incomplete',errorCode:'vision_board_grid_mismatch',modelAttempts:1,description:'PRIVATE MODEL TEXT'}],sampling:{storyboard_count:1}}};if(mode==='focus-revoked'){enabled=false;assert.equal(args.isCurrent(),false)}
       // The valid fixture supplies a deliberate new decoded timestamp within
       // the exact planned window, not another old preview timestamp.
       const start=args.focusWindow.startSeconds,end=args.focusWindow.endSeconds
       const t=Math.ceil(start+0.5);const times=[t,t+1].filter(v=>v<end)
-      return {ok:true,bvid:BV,visual:{ok:true,bvid:BV,status:'analyzed',description:'真实新增局部观察',image_source:'B站公开视频片段（离线解码）',focus_window:{startSeconds:start,endSeconds:end},times,sampling:{sampler_version:8,strategy:'decoded-storyboard-stratified-2fps',frame_budget:args.frameBudgetLimit,candidates_examined:10,input_bytes:500000,network_budget_bytes:args.networkBudgetBytes,frame_plan:args.frameBudgetLimit}},videoEvidence:{sources:[{kind:'decoded_video_frames',timePointsMs:times.map(v=>v*1000)},{kind:'decoded_visual_analysis',timePointsMs:times.map(v=>v*1000)}]}}
+      return {ok:true,bvid:BV,observationReceipt:{accountTag:account,bvid:BV,kind:'fresh',phase:'focus',observationId:visualReads.toString(16).padStart(32,'0'),memoryStatus:'recorded'},visual:{ok:true,bvid:BV,status:'analyzed',description:'真实新增局部观察',image_source:'B站公开视频片段（离线解码）',focus_window:{startSeconds:start,endSeconds:end},times,sampling:{sampler_version:8,strategy:'decoded-storyboard-stratified-2fps',frame_budget:args.frameBudgetLimit,candidates_examined:10,input_bytes:500000,network_budget_bytes:args.networkBudgetBytes,frame_plan:args.frameBudgetLimit}},videoEvidence:{sources:[{kind:'decoded_video_frames',timePointsMs:times.map(v=>v*1000)},{kind:'decoded_visual_analysis',timePointsMs:times.map(v=>v*1000)}]}}
     }
     if(mode==='generation')generation+=2
     if(mode==='vision-revoked')enabled=false
@@ -253,6 +254,8 @@ for(const mode of ['decision-replaced','decision-stop-replaced','generation','vi
     }
     return JSON.stringify({action:'stop',stopReasonCode:'later'})},executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
  const result=await planner.tick();assert.equal(result.action,'resume_episode')
+ assert.equal(focusReceipts.length,mode==='choice-limit'?2:['valid-focus','focus-grid-failure'].includes(mode)?1:0,mode)
+ for(const [i,proof] of focusReceipts.entries()){assert.equal(proof.observationId,(i+2).toString(16).padStart(32,'0'));assert.equal(proof.operationId,proof.observationId);assert.equal(proof.source,'decoded-public-video-focus')}
  if(['decision-replaced','decision-stop-replaced'].includes(mode)){assert.equal(visualReads,0);assert.equal(settled,0);assert.equal(pauses,0);assert.equal(result.continuation.reason,'life-read-scope-changed')}
  else if(mode==='focus-revoked'){assert.equal(visualReads,2);assert.equal(settled,1);assert.equal(result.continuation.executed,1);assert.equal(result.continuation.reason,'life-read-scope-changed')}
  else if(mode==='focus-grid-failure'){assert.equal(visualReads,3);assert.equal(settled,1);assert.equal(result.continuation.executed,2);assert.equal(result.continuation.reason,'fish-chose-later');assert.equal(prompts.length,4);const failure=trace.find(x=>x.type==='blocked'&&x.action==='focus_video');assert.equal(failure.visionFailureCode,'vision_board_grid_mismatch');assert.equal(failure.visionBoardsTotal,1);assert.equal(failure.visionBoardsFailed,1);assert.doesNotMatch(JSON.stringify(failure),/PRIVATE MODEL TEXT/);assert.equal(trace.filter(x=>x.type==='action-result'&&x.action==='focus_video'&&x.result==='focused-visual-read-verified').length,1)}
@@ -347,4 +350,31 @@ test('fresh visual memory reference survives the real planner receipt, not ordin
  const f=setup(dir,{select:true,observed});await f.planner.tick()
  assert.equal(f.store.intentions({includeClosed:true,fullHistory:true})[0].episodeHistory.find(x=>x.action==='observe-video')?.experienceMemoryId,memoryId)
  assert.doesNotMatch(JSON.stringify(f.store.intentions({includeClosed:true})),new RegExp(memoryId))
+}))
+
+
+test('Life partial visual receipt persists only the original counts and never completes the observation',()=>home(async dir=>{
+ const operationId='c'.repeat(32)
+ const observed={ok:true,bvid:BV,viewDepth:'standard',info:{bvid:BV,title:'真实视频'},visual:{status:'vision_incomplete'}}
+ const receipt={phase:'partial',kind:'fresh',accountTag:account,bvid:BV,observationId:operationId,memoryStatus:'coordination-pending',memoryAdmitted:true,proof:{source:'low-resolution-preview',sampledCount:4,describedCount:2,description:'PRIVATE MODEL TEXT'}}
+ const f=setup(dir,{select:true,observed,onExecute:()=>receipt});await f.planner.tick()
+ assert.equal(f.videoCalls,1);assert.equal(f.store.hasVerifiedVideoVisual(BV,account),false)
+ const reloaded=createLifeOpportunities({stateDir:dir,getCredential:()=>cred,now:()=>NOW})
+ const entry=reloaded.intentions({includeClosed:true})[0]
+ assert.deepEqual(entry.observedVideoBvids,[]);assert.ok(entry.episodeHistory.every(x=>x.action!=='partial-video'))
+ const rows=reloaded.timelineEvidence({includeObservationRefs:true});const partial=rows.filter(x=>x.action==='partial-video')
+ assert.equal(partial.length,1);assert.equal(partial[0].observationId,operationId)
+ assert.equal(reloaded.timelineEvidence().find(x=>x.action==='partial-video').observationId,undefined)
+ assert.equal(reloaded.timelineEvidence({includeReportReceipts:true}).some(x=>x.action==='partial-video'),false)
+ const diary=proof=>buildLifeTimeline({explorationEvidence:rows,ownerWatchEvidence:proof,now:NOW+1})
+ const card=proof=>diary(proof).find(x=>x.label==='部分观察视频画面')
+ assert.match(card([]).detail,/2\/4.*不代表完整观看/);assert.doesNotMatch(card([]).detail,/同次清晰/)
+ const proof={bvid:BV,observationId:operationId,partial:{source:'low-resolution-preview',sampledCount:4,describedCount:2}}
+ assert.match(card([proof]).detail,/同次清晰局部观察/)
+ assert.doesNotMatch(card([{...proof,observationId:'d'.repeat(32)}]).detail,/同次清晰/)
+ assert.doesNotMatch(card([{...proof,partial:{...proof.partial,describedCount:1}}]).detail,/同次清晰/)
+ assert.doesNotMatch(JSON.stringify(diary([proof])),/PRIVATE MODEL TEXT|observationId/)
+ assert.equal(reloaded.recordVideoPartial(entry.id,{...receipt.proof,bvid:BV,operationId},account).duplicate,true)
+ assert.equal(reloaded.recordVideoPartial(entry.id,{...receipt.proof,bvid:BV,operationId:'f'.repeat(32),describedCount:4},account).ok,false)
+ assert.equal(reloaded.recordVideoPartial(entry.id,{...receipt.proof,bvid:BV,operationId:'f'.repeat(32)},'d'.repeat(16)).ok,false)
 }))
