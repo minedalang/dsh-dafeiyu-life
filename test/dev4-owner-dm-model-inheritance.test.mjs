@@ -16,6 +16,7 @@ test('主人私信实际宿主调用与普通互动使用现有独立路线，�
  for(const level of ['low','high']){cfg.pluginDefaultModelReasoningEffort=level;for(const modelRoute of ['interaction','behaviorDecision','ownerDmAgent','dailyDynamic','reflection','videoSummary','memeRules']){await invoke('fixture',100,{modelRoute});assert.equal(requests.at(-1).reasoningEffort,level,modelRoute);}}
  cfg.interactionReasoningEffort='off';await invoke('fixture',100,{modelRoute:'interaction'});assert.equal(requests.at(-1).reasoningEffort,'off');await invoke('fixture',100,{modelRoute:'behaviorDecision'});assert.equal(requests.at(-1).reasoningEffort,'off');
  cfg.ownerDmAgentModelProvider='p2';cfg.ownerDmAgentModelId='m2';await invoke('fixture',100,{modelRoute:'ownerDmAgent'});assert.equal(requests.at(-1).model,'m2');assert.equal(Object.hasOwn(requests.at(-1),'reasoningEffort'),false);
+ cfg.dailyDynamicModelProvider='p3';cfg.dailyDynamicModelId='m3';cfg.dailyDynamicReasoningEffort='medium';await invoke('fixture',100,{modelRoute:'dailyDynamic'});assert.equal(requests.at(-1).model,'m3');assert.equal(requests.at(-1).reasoningEffort,'medium');
  assert.ok(requests.every(x=>x.tools.length===0));
 });
 

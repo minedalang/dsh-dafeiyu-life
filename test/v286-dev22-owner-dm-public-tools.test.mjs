@@ -97,3 +97,21 @@ test('creator submission and focus reject unverified targets, duplicate metadata
  for(const options of [{bytes:24*1048576},{revokeFocus:true}]){const f=continuation(options);await selectCreator(f);await f.tools.read('owner_public_observe',{bvid:BV});const receipt=await f.tools.read('owner_public_focus',{bvid:BV,atSeconds:5,durationSeconds:10});assert.equal(receipt.ok,false);if(options.bytes)assert.equal(f.focusCalls.length,0);else assert.equal(receipt.reason,'authorization-changed')}
  const failed=continuation({failMetadata:true});await selectCreator(failed);assert.equal((await failed.tools.read('owner_public_video',{bvid:OTHER})).ok,false);assert.equal(failed.tools.context().selected,null);assert.equal((await failed.tools.read('owner_public_observe',{bvid:BV})).ok,false)
 })
+
+test('owner comparison retains actual earlier video and search receipts after a new creator selection',async t=>{
+ const h=continuation();let n=0;const b=batch(t,h,async prompt=>{
+  switch(++n){
+   case 1:return pick('owner_public_search',{topic:TOPIC})
+   case 2:return pick('owner_public_video',{bvid:BV})
+   case 3:return pick('owner_public_creator_videos',{bvid:BV})
+   case 4:return pick('owner_public_video',{bvid:OTHER})
+   case 5:assert.match(prompt,new RegExp('真实作品'+BV));assert.match(prompt,new RegExp('真实作品'+OTHER));assert.match(prompt,/初始作品/);assert.match(prompt,/新投稿/);return answer({action:'reply',reply:'两部作品的资料都查到了，还没有观看。'})
+   default:throw Error('unexpected continuation')
+  }
+ });const result=await b.generate({...request,ownerPublicTools:h.tools});assert.deepEqual(result.messages,['两部作品的资料都查到了，还没有观看。']);assert.equal(n,5);assert.equal(h.calls.length,4)
+ const ctx=h.tools.context();assert.equal(ctx.selected.bvid,OTHER);assert.equal(ctx.receipts.find(r=>r.kind==='owner_public_video'&&r.bvid===BV).video.watched,false)
+ assert.equal((await h.tools.read('owner_public_discussion',{bvid:BV})).ok,false);assert.equal(h.calls.length,4)
+})
+test('earlier verified metadata survives later failed metadata without restoring its action target',async()=>{
+ const h=continuation({failMetadata:true});await selectCreator(h);await h.tools.read('owner_public_video',{bvid:OTHER});const ctx=h.tools.context();assert.equal(ctx.selected,null);assert.equal(ctx.receipts.find(r=>r.kind==='owner_public_video'&&r.ok).video.title,'真实作品'+BV);assert.equal(ctx.receipts.findLast(r=>r.kind==='owner_public_video').ok,false);assert.equal((await h.tools.act({type:'like',bvid:BV},h.current)).ok,false);h.revoke();assert.equal(h.tools.context(),null)
+})

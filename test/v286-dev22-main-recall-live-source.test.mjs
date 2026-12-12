@@ -1,29 +1,35 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync} from 'node:fs'
+import {mkdtempSync,rmSync,readFileSync,mkdirSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createLongTermMemory} from '../lib/long-term-memory.mjs'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
-import {createMemoryRetriever} from '../lib/memory-retriever.mjs'
+import {createMemoryRetriever,publicVisualAssociationContext} from '../lib/memory-retriever.mjs'
+import {addLifeVideoGallery,readLifeObservationFrame,listLifeVideoGallery} from '../lib/life-video-gallery.mjs'
 import {prepareGeneralExperience} from '../lib/life-general-experience.mjs'
 import {executeMainSessionPrivateRead} from '../lib/life-agent-read-runtime.mjs'
 const A='a'.repeat(16),BV='BV1234567890',NOW=Date.parse('2026-11-18T12:00:00Z'),DAY=86400000,MARK='蓝色陶瓷杯'
-function fixture(t,{general=false,fallback=false}={}){
+function fixture(t,{general=false,fallback=false,detail=false,privateVisual=false,observation=false}={}){
  const dir=mkdtempSync(join(tmpdir(),'main-recall-source-')),tools=new Map();let clock=NOW,rows=[{id:'fact-1',text:'主人喜欢'+MARK,category:'stable_profile',source:'main-session-ai',importance:.9}],afterRead=()=>{},afterReceipt=()=>{},settlements=[]
  const config=()=>({mainSessionId:'main',mainSessionMemoryEnabled:true,mainSessionMemoryMaxItems:6,mainSessionMemoryMaxChars:1800,mainSessionMemoryHalfLifeDays:15})
  const logger={warn(){},info(){}}
- const g=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>A,getConfig:config,now:()=>clock,logger})
- const watch=(key,at=clock)=>g.recordEvents([{kind:'watch',key:'video-explore:'+key,bvid:BV,title:MARK,at,accountTag:A,experience:{source:'bili-life',metadata:true}}])
+ const g=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>A,getConfig:config,now:()=>clock,admitMemoryDetails:()=>true,logger})
+ const watch=(key,at=clock)=>g.recordEvents([{kind:'watch',key:'video-explore:'+key,bvid:BV,title:MARK,at,accountTag:A,experience:{source:privateVisual?'main-session':'bili-life',metadata:true,...(detail?{preview:true,vision:true,evidenceSchema:'life-video-evidence/v1',visualReceipt:{source:'low-resolution-preview',frameCount:2,firstAtMs:1000,lastAtMs:9000},visualSceneNotes:[MARK],purpose:'自主探索'}:{})}}])
  if(general){rows=[];g.recordEvents([prepareGeneralExperience({memoryKind:'learning',eventId:'general-1',semanticSummary:'我学习了'+MARK+'的制作过程',importance:.7,at:NOW,accountTag:A})])}else watch('old')
+ if(detail){const memoryId=g.videoEvidenceTrace({accountTag:A,bvid:BV,ownerSession:privateVisual})[0].memoryId;assert.equal(g.attachMemoryDetails({memoryId,accountTag:A,ownerSession:privateVisual,fragments:[{fragmentId:'frame-0001',type:'observed-scene',content:'画面中出现一个'+MARK+'。',certainty:'model-observation',sourceRef:'verified:observation:sample1',timeAnchorMs:[1000,9000],uncertainties:[]}],sourceProof:{fixture:true}}).ok,true)}
  const generalRead=({query,kind,limit,maxChars,withReceipt})=>g.recall({query,domain:'main-session',role:'owner',kinds:['experience'],memoryKind:kind,maxItems:limit,maxChars,withReceipt})
- const r=createMemoryRetriever({getMemories:()=>rows,getSelfMemories:()=>[],getConfig:config,now:()=>clock,getEpisodes:(query,o)=>g.recall({query,...o}),getEpisodeCandidates:o=>g.semanticCandidates(o),groupVideoEpisodes:rows=>g.videoRecallGroups(rows),bindEpisodeRecall:rows=>g.bindEpisodeRecall(rows),getOwnerExperienceRecall:generalRead,logger})
+ const r=createMemoryRetriever({getMemories:()=>rows,getSelfMemories:()=>[],getConfig:config,now:()=>clock,getEpisodes:(query,o)=>g.recall({query,...o}),getEpisodeCandidates:o=>g.semanticCandidates(o),groupVideoEpisodes:rows=>g.videoRecallGroups(rows),bindEpisodeRecall:rows=>g.bindEpisodeRecall(rows),getOwnerExperienceRecall:generalRead,getVisualExperiences:o=>g.recentVisualExperienceContext(o),getVisualDetailCandidates:o=>g.visualDetailCandidates(o),getOwnerPrivateVisualCandidates:o=>g.ownerPrivateVisualCandidates(o),logger})
+ const source=readFileSync(new URL('../index.js',import.meta.url),'utf8').split('getVideoAssociationRecall:async (query')[1].split('getVideoDetailRecall:')[0].trim().replace(/,$/,'')
+ const getVideoAssociationRecall=new Function('trustedLifeAccountTag','accountBinding','memoryRetriever','publicVisualAssociationContext','observePublicRecall','return ({getVideoAssociationRecall:async (query'+source+'}).getVideoAssociationRecall')(()=>A,{generation:()=>1,status:()=>({blocked:false})},r,publicVisualAssociationContext,()=>{})
+ let frameArgs
+ if(observation){const id='b'.repeat(32),folder=join(dir,'vision-perception-captures',id);mkdirSync(folder,{recursive:true});writeFileSync(join(folder,'focus-00.jpg'),Buffer.from([255,216,255,217]));const saved=addLifeVideoGallery(dir,{account:A,bvid:BV,verified:true,at:clock,analysis:MARK,captures:[{id,kind:'focus',images:[{file:'focus-00.jpg',times:[1],resolution:'真实局部'}]}]});assert.equal(saved.ok,true);frameArgs={id:saved.id,file:listLifeVideoGallery(dir,A,{now:clock})[0].images[0].file}}
  const agent={id:'main',sessionId:'main',session:{snapshotEvents:()=>[]},ctx:{on(){return ()=>{}},systemPrompt:{section(){return ()=>{}},context(){return ()=>{}}},tools:{register(s){tools.set(s.name,s);return ()=>{}}}}}
  const willingness={decide:async()=>({ok:true,candidateId:'private-read',proof:{}}),verify:()=>({ok:true}),receipt:(_proof,receipt)=>{settlements.push(receipt.status);afterReceipt();return {ok:true}}}
- const session=createLongTermMemory({dataDir:dir,dshHome:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:config,defineTool:s=>s,getRetriever:()=>fallback?null:r,captureRecallObservation:()=>({accountTag:A,epoch:1}),getSelfExperienceRecall:generalRead,getExperienceRecall:(query,limit,o)=>g.recall({query,maxItems:limit,maxChars:3000,...o}),bindEpisodeRecall:rows=>g.bindEpisodeRecall(rows),
+ const session=createLongTermMemory({dataDir:dir,dshHome:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:config,defineTool:s=>s,getRetriever:()=>fallback?null:r,captureRecallObservation:()=>({accountTag:A,epoch:1}),getSelfExperienceRecall:generalRead,getExperienceRecall:(query,limit,o)=>g.recall({query,maxItems:limit,maxChars:3000,...o}),bindEpisodeRecall:rows=>g.bindEpisodeRecall(rows),getVideoAssociationRecall,...(observation?{getObservationFrame:args=>readLifeObservationFrame(dir,A,{...args,now:clock})}:{}),getVideoDetailRecall:args=>g.recallVideoDetails({...args,accountTag:A,ownerSession:true,withReceipt:true}),
   authorizePrivateRead:({tool,args,isCurrent,read})=>executeMainSessionPrivateRead({willingness,tool,args,isCurrent,claim:()=>true,request:'想回忆以前的事情',read:async args=>{const result=await read(args);afterRead();return result}}),logger})
  t.after(()=>{session.stop();g.close();rmSync(dir,{recursive:true,force:true})});session.start()
- return {call:(tool,args)=>tools.get(tool).execute(args),afterRead:fn=>{afterRead=fn},afterReceipt:fn=>{afterReceipt=fn},fade:()=>{clock+=1000*DAY},edit:()=>{rows=rows.map(m=>({...m,text:'主人现在喜欢玻璃杯'}))},watch,settlements}
+ return {frameArgs,call:(tool,args)=>tools.get(tool).execute(args),afterRead:fn=>{afterRead=fn},afterReceipt:fn=>{afterReceipt=fn},fade:()=>{clock+=1000*DAY},edit:()=>{rows=rows.map(m=>({...m,text:'主人现在喜欢玻璃杯'}))},watch,settlements}
 }
 const life='dafeiyu_life_recall',memory='dafeiyu_memory_recall'
 function blocked(r){assert.equal(r.ok,false,JSON.stringify(r));assert.doesNotMatch(JSON.stringify(r),new RegExp(MARK))}
@@ -41,4 +47,18 @@ test('mounted classified experience recall: final guard is applied to selected o
 })
 test('mounted fallback experience recall preserves real date and refuses stale source',async t=>{
  const h=fixture(t,{fallback:true});const good=await h.call(life,{query:BV});assert.equal(good.ok,true);assert.ok(good.experiences[0].day);h.afterRead(h.fade);blocked(await h.call(life,{query:BV}))
+})
+
+test('mounted deep recall: a faded original fragment is not delivered after private receipt settlement',async t=>{
+ const h=fixture(t,{detail:true}),args={detail_bvid:BV};const good=await h.call(life,args);assert.equal(good.ok,true,JSON.stringify(good));assert.match(JSON.stringify(good.fragments),new RegExp(MARK));assert.equal(Object.keys(good).includes('validateRecall'),false);h.afterReceipt(()=>{h.fade();h.watch('replacement')});blocked(await h.call(life,args))
+})
+test('mounted deep recall: an unrelated new observation does not invalidate actual delivered fragments',async t=>{
+ const h=fixture(t,{detail:true});h.afterRead(()=>h.watch('new'));const good=await h.call(life,{detail_bvid:BV});assert.equal(good.ok,true,JSON.stringify(good));assert.match(JSON.stringify(good.fragments),new RegExp(MARK))
+})
+
+for(const privateVisual of [false,true])test(`mounted reverse live receipt (${privateVisual?'private':'public'}): reject original forgotten evidence after receipt`,async t=>{
+ const h=fixture(t,{detail:true,privateVisual}),args={query:MARK,visual_query:MARK};const good=await h.call(life,args);assert.equal(good.ok,true,JSON.stringify(good));assert.match(JSON.stringify(good.visualAssociations),new RegExp(MARK));assert.equal(Object.keys(good).includes('validateRecall'),false);h.afterReceipt(()=>{h.fade();h.watch('replacement')});blocked(await h.call(life,args))
+})
+test('mounted frame live receipt: expired original gallery is not returned after receipt',async t=>{
+ const h=fixture(t,{observation:true});const good=await h.call('dafeiyu_observation_detail',h.frameArgs);assert.equal(good.ok,true,JSON.stringify(good));assert.match(JSON.stringify(good),new RegExp(MARK));h.afterReceipt(h.fade);blocked(await h.call('dafeiyu_observation_detail',h.frameArgs))
 })

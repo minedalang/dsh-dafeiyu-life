@@ -102,7 +102,7 @@ test('回访模型不再以人生记忆检索为空作为唯一的永久延期�
 // gateway; only the model and unrelated host facilities are fixture inputs.
 test('待办完成回访先看到真实经历，再决定联系；缺证据不投票，变化不产生外发许可',async t=>inDir(async dir=>{
  const host=readFileSync(new URL('../index.js',import.meta.url),'utf8')
- const start=host.indexOf('    chooseReply:async({uid,channel,social,title,topic,type,taskId,groupRoot,originalMessageId,groupTotal,groupDone,groupDismissed,requestContext,isCurrent})=>{')
+ const start=host.indexOf('    chooseReply:async({uid,channel,social,title,topic,type,taskId,groupRoot,originalMessageId,groupTotal,groupDone,groupDismissed,requestContext,isCurrent,')
  const end=host.indexOf('    onSent:async(',start)
  assert.ok(start>=0&&end>start)
  const {createHash}=await import('node:crypto')

@@ -51,7 +51,7 @@ test('现行社交模型选择现在或稍后；未同意及虚假来源不入�
   assert.equal(propose(BV1,'a1','now').created,false)
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
-test('dev.3 动态创作模型使用独立无工具 overlay，和反思/私信分离',()=>{
+test('dev.3 历史动态 overlay 安全夹具与现行原生动态路线隔离',()=>{
  const dir=mkdtempSync(join(tmpdir(),'dev3-model-'))
  try{
   const file=join(dir,'headless-daily-dynamic-overlay.yml')
@@ -60,7 +60,7 @@ test('dev.3 动态创作模型使用独立无工具 overlay，和反思/私信�
   assertSafeHeadlessLaunch(['dsh','--profile','headless','--patch',file],file,{kind:'dailyDynamic',stateDir:dir})
   const host=readFileSync(new URL('../index.js',import.meta.url),'utf8')
   assert.match(host,/modelRoute:'dailyDynamic'/)
-  assert.match(host,/headless-daily-dynamic-overlay\.yml/)
+  assert.doesNotMatch(host,/headless-daily-dynamic-overlay\.yml/)
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
 test('dev.3 回忆诊断只存理由/候选数，不存原始记忆正文；预览不外发',async()=>{
