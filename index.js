@@ -2272,9 +2272,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     // Do not cancel already-admitted writes: the durable sender must settle
     // their actual receipt. Only new monitored reads are refused here.
     const checkDispatchScope=()=>{if(dispatchGuard&&dispatchGuard()!==true)throw Error('原执行来源已变化，未向平台提交')};
-    const checkReplyDispatch=()=>{checkDispatchScope();if(!isReplyDispatch(toolName,args))return;refreshCfg();if(!interactionRepliesAllowed(cfg))throw Error('互动回复已暂停，未向平台发送');if(toolName==='bili_send_observation_image'&&(cfg.ownerDmAgentEnabled!==true||cfg.ownerDmReadCommandsEnabled!==true||cfg.ownerDmActionsEnabled!==true||cfg.dmWatch!==true||String(args.receiver_uid)!==String(cfg.dmOwnerUid||'')||String(args.sender_uid)!==String(accountBinding.status().activeUid||'')||socialPolicyGate.actor(args.receiver_uid).role!=='owner'))throw Error('主人图片发送授权已变化')}
+    const checkReplyDispatch=()=>{checkDispatchScope();if(!isReplyDispatch(toolName,args))return;refreshCfg();accountBinding.assertReady();if(cfg.masterEnabled!==true||!platformReady()||!integrationAvailable()||!interactionRepliesAllowed(cfg))throw Error('互动回复已暂停，未向平台发送');if(toolName==='bili_send_observation_image'&&(cfg.ownerDmAgentEnabled!==true||cfg.ownerDmReadCommandsEnabled!==true||cfg.ownerDmActionsEnabled!==true||cfg.dmWatch!==true||String(args.receiver_uid)!==String(cfg.dmOwnerUid||'')||String(args.sender_uid)!==String(accountBinding.status().activeUid||'')||socialPolicyGate.actor(args.receiver_uid).role!=='owner'))throw Error('主人图片发送授权已变化')}
     checkReplyDispatch()
-    const guardedCallOptions=beforeDispatch?{...callOptions,beforeRequest:(name,payload)=>{checkReplyDispatch();return currentDispatch()&&client===mcp&&mcpKey===mcpKeyNow()&&beforeDispatch(name,payload)===true}}:toolName==='bili_preview_vision'&&dispatchGuard?{...callOptions,beforeRequest:()=>{if(!currentDispatch()||dispatchGuard()!==true)throw new VideoReadFailure('vision-scope-changed','原视觉读取范围已失效');return true}}:callOptions
+    const requestGuard=callOptions?.beforeRequest
+    const guardedCallOptions=(beforeDispatch||isReplyDispatch(toolName,args))?{...callOptions,beforeRequest:(name,payload)=>{checkReplyDispatch();return currentDispatch()&&client===mcp&&mcpKey===mcpKeyNow()&&(!requestGuard||requestGuard===beforeDispatch||requestGuard(name,payload)===true)&&(!beforeDispatch||beforeDispatch(name,payload)===true)}}:toolName==='bili_preview_vision'&&dispatchGuard?{...callOptions,beforeRequest:()=>{if(!currentDispatch()||dispatchGuard()!==true)throw new VideoReadFailure('vision-scope-changed','原视觉读取范围已失效');return true}}:callOptions
     const callCurrentClient=()=>{
       const pending=client.call(toolName,args,guardedCallOptions)
       if(toolName!=='bili_preview_vision'||!dispatchGuard)return pending
@@ -6079,9 +6080,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     // Life Voice is the sole model-facing source for current emotion and growth.
     // Keep the assembler's older callback contract without injecting a second copy.
     getLifeStateContext:()=>'',
-    getPrivateLifeContext:async({uid,role,query,publicUnderstanding=false,overviewOnly=false})=>{
+    getPrivateLifeContext:async({uid,role,query,publicUnderstanding=false,overviewOnly=false,withReceipt=false})=>{
       if(publicUnderstanding&&(!/^[a-f0-9]{16}$/.test(String(trustedLifeAccountTag()||''))||accountBinding.status().blocked))return ''
-      if(typeof memoryRetriever?.privateContextAsync==='function')return memoryRetriever.privateContextAsync({uid,role,query,publicUnderstanding,overviewOnly})
+      if(typeof memoryRetriever?.privateContextAsync==='function')return memoryRetriever.privateContextAsync({uid,role,query,publicUnderstanding,overviewOnly,withReceipt})
+      if(withReceipt&&!publicUnderstanding)return '' // no live retriever: do not manufacture a private source proof
       const episodes=lifeMemory?.recall({query,domain:publicUnderstanding?'bili-public-understanding':'bili-dm',role,actorUid:uid,kinds:['private-social'],maxItems:3,maxChars:650})||[]
       const insights=lifeMemory?.privateInsights({query,domain:publicUnderstanding?'bili-public-understanding':'bili-dm',role,actorUid:uid,maxItems:3})||[]
       return boundedText([...episodes.map(x=>x.summary),...insights.map(x=>x.text)].filter(Boolean).map(x=>'- '+x).join('\n'),850)
