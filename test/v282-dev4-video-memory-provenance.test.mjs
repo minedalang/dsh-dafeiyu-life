@@ -170,3 +170,18 @@ test('malformed partial event cannot add coverage or a new full proof',()=>{
   assert.ok(!row.text.includes('不应存储'))
  }finally{s.close()}
 })
+
+ test('CID isolates historical recall groups and same-time partial gaps across parts, including legacy unknowns',()=>{
+ const s=setup();try{
+  const partial=(key,cid,describedTimesMs)=>{const e=fake(key);return {...e,autonomousSelected:true,experience:{...e.experience,partialVisualReceipt:{source:'low-resolution-preview',sampledTimesMs:[1000,2000,3000],describedTimesMs,notes:['真实局部画面'],interpretation:'partial-model-observation-not-semantic-proof',...(cid?{cid}:{})}}}};
+  s.gateway.recordEvents([partial('part-one','1001',[1000,3000]),partial('part-two','1002',[2000,3000]),partial('legacy-unknown',null,[2000,3000])]);
+  const rows=s.gateway.recall({query:BV,maxItems:12,maxChars:3000});assert.equal(rows.length,3);assert.deepEqual(rows.map(e=>e.cid||'').sort(),['','1001','1002']);
+  const grouped=s.gateway.videoRecallGroups(s.gateway.semanticCandidates({domain:'main-session',limit:12}));assert.equal(grouped.length,3);
+  const id=rows.find(e=>e.cid==='1001').id,selector={accountTag:A,bvid:BV,memoryId:id,startMs:2000,endMs:2000};
+  assert.equal(s.gateway.partialVideoGapTrace(selector)[0].cid,'1001');assert.ok(s.gateway.partialVideoGapCandidates({accountTag:A}).some(e=>e.memoryId===id&&e.atMs===2000));
+  s.gateway.recordEvents([partial('same-source-filled','1001',[2000,3000])]);assert.deepEqual(s.gateway.partialVideoGapTrace(selector),[]);
+  assert.equal(s.gateway.videoRecallGroups(s.gateway.semanticCandidates({domain:'main-session',limit:12})).length,3);
+  assert.equal(s.gateway.inspectVideoDetails({accountTag:A,bvid:BV,visibility:'public-event',groupMemoryId:id}).sources.length,2);
+  assert.equal(s.gateway.inspectVideoDetails({accountTag:A,bvid:BV,visibility:'public-event',groupMemoryId:id,sourceMemoryId:rows.find(e=>e.cid==='1002').id}).ok,false);
+ }finally{s.close()}
+ });

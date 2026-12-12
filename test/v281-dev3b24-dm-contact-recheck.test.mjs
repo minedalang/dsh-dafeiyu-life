@@ -21,7 +21,7 @@ const engine=(dir,extras={})=>createDmAutoReply({dataDir:dir,selfUid:SELF,now:()
   generateReply:async()=>({action:'reply',messages:['你好呀，刚看到消息。']}),
   send:async()=>({ok:true,receiptId:'receipt-1'}),logger:{warn(){},error(){}},...extras});
 
-test('平台未读不等于未处理；只重查最近72小时同账号同人未确认回复的消息',()=>{
+test('平台未读不等于未处理；人工复核无固定年龄限制，同账号同人及真实回执仍有效',()=>{
  assert.equal(classify().state,'eligible');
  assert.equal(classify().alreadySeen,true);
  assert.equal(classify({rawMessages:[...remote(),{key:'self',ts:T/1000,fromMe:true,kind:1,text:'已经回复'}]}).state,'platform-replied');
@@ -29,7 +29,11 @@ test('平台未读不等于未处理；只重查最近72小时同账号同人未
  assert.equal(classify({person:{...person(),lastInboundOutcome:{inboundAt:T-10000,status:'send-unknown'}}}).state,'outcome-unknown');
  assert.equal(classify({person:{...person(),manualRecheck:{accountUid:SELF,sourceMessageId:ID,status:'model-skip'}}}).state,'already-reviewed');
  assert.equal(classify({person:{...person(),dmContactBoundaries:{[SELF]:{status:'stop'}}}}).state,'opted-out');
- assert.equal(classify({rawMessages:[{...remote()[0],ts:(T-73*3600000)/1000}]}).state,'out-of-window');
+ const old=[{...remote()[0],ts:(T-73*3600000)/1000}];
+ assert.equal(classify({rawMessages:old,person:{...person(),lastRepliedAt:0}}).state,'eligible');
+ assert.equal(classify({rawMessages:old}).state,'local-replied');
+ assert.equal(classify({rawMessages:old,person:{...person(),lastRepliedAt:0,seenDispositions:[{id:ID,status:'send-unknown'}]}}).state,'outcome-unknown');
+ assert.equal(classify({rawMessages:old,person:{...person(),lastRepliedAt:0,seenDispositions:[{id:ID,status:'delivered'}]}}).state,'local-replied');
  assert.equal(classify({permissionAllowed:false}).state,'permission-denied');
  assert.equal(classify({rawMessages:[...remote(),{key:'evt-2',ts:T/1000,fromMe:false,kind:9,text:'[非文字消息]'}]}).state,'unsupported-latest');
  assert.equal(classify({accountUid:UID}).state,'invalid');
@@ -239,3 +243,13 @@ test('手动复核选择沉默仅有两次业务读取，没有发送前或送�
  const inst=engine(dir,{fetchContactSnapshot:async()=>{reasons.push(currentReadReason());return remote()},fetchIncoming:async()=>{reasons.push(currentReadReason());return []},generateReply:async()=>{generated++;return {action:'skip'}},send:async()=>{sent++;throw Error('must not send')}});
  const preview=await inst.inspectContact(UID);const result=await inst.poll({manualUid:UID,manualToken:preview.token});assert.equal(result.manualStatus,'model-skip');assert.equal(sent,0);assert.equal(generated,1);assert.deepEqual(reasons,['manual-contact-check','manual-reconsider']);
 }));
+
+ test('超过72小时的遗漏来信仅在当前平台快照存在且双确认后进入原 Life；未知发送仍冻结',()=>dirRun(async dir=>{
+ const p=person();p.lastRepliedAt=0;delete p.approval;delete p.stranger;await writeDb(dir,p);
+ const old=[{...remote()[0],ts:(T-10*86400000)/1000}];let decisions=0,sends=0,reads=0;
+ const inst=engine(dir,{fetchContactSnapshot:async()=>{reads++;return old},generateReply:async()=>{decisions++;return {action:'reply',messages:['刚看到你的消息']}},send:async()=>{sends++;return {ok:true,receiptId:'old-verified'}}});
+ const preview=await inst.inspectContact(UID);assert.equal(preview.state,'eligible');assert.equal(sends,0);assert.equal(decisions,0);
+ assert.equal((await inst.poll({manualUid:UID,manualToken:preview.token})).manualStatus,'delivered');assert.equal(sends,1);assert.equal(decisions,1);assert.ok(reads>=3);
+ assert.equal((await inst.inspectContact(UID)).state,'local-replied');
+ await writeDb(dir,{...p,seenDispositions:[{id:ID,status:'send-unknown'}]});const frozen=engine(dir,{fetchContactSnapshot:async()=>old,send:async()=>{sends++}});const uncertain=await frozen.inspectContact(UID);assert.equal(uncertain.state,'outcome-unknown');assert.ok(!uncertain.token);assert.equal(sends,1);
+ }));
