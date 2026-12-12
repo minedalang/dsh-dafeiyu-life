@@ -7165,20 +7165,31 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const current=()=>isCurrent()&&epoch===accountBinding.generation()&&scope===trustedLifeAccountTag()&&!accountBinding.status().blocked
       const privateRows=memoryRetriever.ownerPrivateVisualRecall({accountTag:scope,query,isCurrent:current,limit:2})
       if(!current()||!memoryRetriever.validateContextualVisualRecall({accountTag:scope,rows}))return []
-      // Never record private hits or a clipped public association path.
-      if(privateRows.length)return [...privateRows,...projected.filter(e=>e.route!=='association'&&!privateRows.some(p=>p.bvid===e.bvid))].slice(0,2)
+      // Only the sources actually delivered are retained in the original read guard.
+      // A clipped public association cannot become an independent activation.
+      const deliver=(value,publicRows=rows,privateGuard=null)=>{
+        const validateRecall=()=>current()&&(!privateGuard||privateGuard()===true)&&
+          (!publicRows.length||memoryRetriever.validateContextualVisualRecall({accountTag:scope,rows:publicRows}))
+        Object.defineProperty(value,'validateRecall',{value:validateRecall})
+        return validateRecall()?value:[]
+      }
+      if(privateRows.length){
+        const mixed=[...privateRows,...projected.filter(e=>e.route!=='association'&&!privateRows.some(p=>p.bvid===e.bvid))].slice(0,2)
+        const publicRows=rows.filter(r=>mixed.some(p=>p.visibility!=='private-session'&&p.bvid===r.bvid))
+        return deliver(mixed,publicRows,privateRows.validateRecall)
+      }
       if(projected.length===rows.length){
         const publicAssociationCandidate=memoryRetriever.offerVisualAssociation({accountTag:scope,rows})
         if(!current()||!memoryRetriever.validateContextualVisualRecall({accountTag:scope,rows}))return []
         observePublicRecall(scope,rows,'main-chat')
-        if(publicAssociationCandidate)return {rows:projected,publicAssociationCandidate,episodeRows:rows.map(e=>({id:e.memoryId}))}
+        if(publicAssociationCandidate)return deliver({rows:projected,publicAssociationCandidate,episodeRows:rows.map(e=>({id:e.memoryId}))})
       }
-      return projected
+      return deliver(projected)
     },
     getVideoDetailRecall:({bvid,memoryId,startMs,endMs,firstObservation,order,maxBytes,cursor})=>{
       const accountTag=trustedLifeAccountTag();
       if(!accountTag||accountBinding.status().blocked||!lifeMemory)return {ok:false,reason:'memory-not-ready'}
-      const result=lifeMemory.recallVideoDetails({bvid,memoryId,startMs,endMs,firstObservation,order,maxBytes,cursor,accountTag,ownerSession:true});
+      const result=lifeMemory.recallVideoDetails({bvid,memoryId,startMs,endMs,firstObservation,order,maxBytes,cursor,accountTag,ownerSession:true,withReceipt:true});
       if(result.ok!==false||!['no-detail','no-detail-in-time-range'].includes(result.reason)||firstObservation||cursor||!Number.isSafeInteger(startMs)||!Number.isSafeInteger(endMs)||endMs-startMs>12000||cfg.masterEnabled!==true||cfg.visionEnabled!==true||!hasCredential())return result;
       const trace=[...lifeMemory.videoEvidenceTrace({bvid,memoryId,accountTag,visualOnly:true,limit:1,ownerSession:false}),
         ...lifeMemory.partialVideoGapTrace({bvid,memoryId,accountTag,startMs,endMs})];
@@ -8138,11 +8149,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     const evidence=contactSharedExperience(friend.uid,trustedLifeAccountTag())
     return evidence?{...row,sharedExperience:{title:evidence.title,frameCount:evidence.frameCount,untrustedSceneNotes:evidence.untrustedSceneNotes}}:row
   })
-  const runProactiveFriendChat=async(id,{expectedScope}={})=>{
+  const runProactiveFriendChat=async(id,{expectedScope,expectedGeneration}={})=>{
     refreshCfg()
     if(cfg.masterEnabled!==true||cfg.lifeAgentMode!=='active'||
        !(cfg.lifeProactiveFriendDmEnabled===true||cfg.lifeNaturalDmOutreachEnabled===true)||accountBinding.status().blocked||
-       trustedLifeAccountTag()!==expectedScope)return {ok:false,uncertain:false,reason:'friend-outreach-disabled'}
+       trustedLifeAccountTag()!==expectedScope||accountBinding.generation()!==expectedGeneration||!automaticSession.current())return {ok:false,uncertain:false,reason:'friend-outreach-disabled'}
     const friend=lifeFriendInitiatives.lookup(id,{allowReserved:true})
     if(!friend||!friend.outboundEnabled)return {ok:false,uncertain:false,reason:'friend-outreach-recipient-changed'}
     const uid=friend.uid
@@ -8168,22 +8179,28 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     if(decision?.action==='skip'||message.length<6||message.length>100||
        /(?:https?:|www\.|BV[0-9A-Za-z]{10}|\b(?:token|cookie|password)\b|密码|验证码|你之前说|我们上次|我刚看了|我发了视频|私密记录|后台)/i.test(message))
       return {ok:false,uncertain:false,reason:'friend-expression-unavailable'}
-    refreshCfg()
-    if(!(cfg.lifeProactiveFriendDmEnabled===true||cfg.lifeNaturalDmOutreachEnabled===true)||cfg.masterEnabled!==true||cfg.lifeAgentMode!=='active'||
-       accountBinding.status().blocked||trustedLifeAccountTag()!==expectedScope||
-       (()=>{const fresh=lifeFriendInitiatives.lookup(id,{allowReserved:true});return !fresh||fresh.uid!==uid||fresh.outboundEnabled!==true||
-         relationshipDmBoundary(uid)||!socialPolicyGate.canInitiateDm({uid,dmOpenness:fresh.dmOpenness}).allowed})())
-      return {ok:false,uncertain:false,reason:'friend-consent-revoked'}
-    if(experience&&JSON.stringify(contactSharedExperience(uid,expectedScope))!==JSON.stringify(experience))return {ok:false,uncertain:false,reason:'friend-experience-changed'}
+    const permissionCurrent=()=>{try{
+      refreshCfg()
+      if(!automaticSession.current()||accountBinding.generation()!==expectedGeneration||
+         !(cfg.lifeProactiveFriendDmEnabled===true||cfg.lifeNaturalDmOutreachEnabled===true)||cfg.masterEnabled!==true||cfg.lifeAgentMode!=='active'||
+         accountBinding.status().blocked||trustedLifeAccountTag()!==expectedScope)return false
+      const fresh=lifeFriendInitiatives.lookup(id,{allowReserved:true})
+      return !!fresh&&fresh.uid===uid&&fresh.outboundEnabled===true&&!relationshipDmBoundary(uid)&&
+        socialPolicyGate.canInitiateDm({uid,dmOpenness:fresh.dmOpenness}).allowed
+    }catch{return false}}
+    const experienceCurrent=()=>!experience||JSON.stringify(contactSharedExperience(uid,expectedScope))===JSON.stringify(experience)
+    if(!permissionCurrent())return {ok:false,uncertain:false,reason:'friend-consent-revoked'}
+    if(!experienceCurrent())return {ok:false,uncertain:false,reason:'friend-experience-changed'}
+    const isCurrent=()=>permissionCurrent()&&experienceCurrent()
     const fact=outboundFactCheck(message,{uid,channel:'dm'})
     if(!fact.ok)return {ok:false,uncertain:false,reason:'friend-outbound-fact-check-failed'}
     // Bili send transaction is cross-process and fail-closed for unknown receipt.
     // Never retry the same initiative after an uncertain platform result.
     let sent
-    try{sent=await lifeDmWithReceipt({uid,text:message,eventKey:'friend-initiative:'+id})}
+    try{sent=await lifeDmWithReceipt({uid,text:message,eventKey:'friend-initiative:'+id,isCurrent})}
     catch{return {ok:false,uncertain:true,reason:'friend-send-outcome-unknown'}}
     if(sent?.ok===true){
-      try{await socialInteractionCoordinator?.record({type:'outgoing-dm',source:'dm',role:'friend',actorUid:uid,eventKey:'friend-initiative:'+id,at:Date.now()})}catch{}
+      if(accountBinding.generation()===expectedGeneration&&trustedLifeAccountTag()===expectedScope)try{await socialInteractionCoordinator?.record({type:'outgoing-dm',source:'dm',role:'friend',actorUid:uid,eventKey:'friend-initiative:'+id,at:Date.now()})}catch{}
       return {ok:true,confirmed:true}
     }
     return {ok:false,uncertain:sent?.no_retry===true||sent?.uncertain===true,
@@ -8310,9 +8327,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const idle=mainSessionBridge?.idleContactCandidate(scope)||{eligible:false}
       const silence=mainSessionBridge?.mainSilenceCandidate()||{eligible:false}
       const explorations=ownerExplorationReadiness(),mainAvailable=idle.eligible===true||silence.eligible===true
-      return {...idle,eligible:mainAvailable||explorations.length>0,mainAvailable,idleEligible:idle.eligible===true,idleSourceKey:idle.sourceKey,silenceEligible:silence.eligible===true,explorations}
+      return {...idle,eligible:mainAvailable||explorations.length>0,mainAvailable,idleEligible:idle.eligible===true,idleSourceKey:idle.sourceKey,silenceEligible:silence.eligible===true,silenceSourceKey:silence.sourceKey,explorations}
     },
-    runOwnerChat:async({id,reason,expectedAccount,exploration,text,expectedGeneration,idleSourceKey,ownerContactTestCurrent=()=>true})=>{
+    runOwnerChat:async({id,reason,expectedAccount,exploration,text,expectedGeneration,idleSourceKey,silenceSourceKey,ownerContactTestCurrent=()=>true})=>{
       refreshCfg()
       if(isLocalOwnerContactScope(expectedAccount)){
         if(id!=='owner-idle'||exploration)return {ok:false,reason:'local-owner-contact-source-not-supported'}
@@ -8367,9 +8384,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(!e)return {ok:false,reason:'source-not-current'}
       const sourceKey=id==='owner-idle'
         ?idleSourceKey
-        :id==='owner-silence'?mainSessionBridge?.mainSilenceCandidate()?.sourceKey
+        :id==='owner-silence'?silenceSourceKey
         :expectedAccount+':'+id
       if(id==='owner-idle'&&(!sourceKey||mainSessionBridge?.idleContactCandidate(expectedAccount)?.sourceKey!==sourceKey))return {ok:false,reason:'source-not-current'}
+      if(id==='owner-silence'&&(!sourceKey||mainSessionBridge?.mainSilenceCandidate()?.sourceKey!==sourceKey))return {ok:false,reason:'source-not-current'}
       const epoch=accountBinding.generation()
       const isCurrent=()=>ownerContactTestCurrent()&&epoch===accountBinding.generation()&&trustedLifeAccountTag()===expectedAccount&&
         (e.kind==='experience-ready'?lifeAgentEvents.peek(4).some(row=>row.id===id&&row.kind===e.kind):e.kind==='owner-silence'?mainSessionBridge?.mainSilenceCandidate()?.sourceKey===sourceKey:e.kind==='self-initiated'?mainSessionBridge?.idleContactCandidate(expectedAccount)?.sourceKey===sourceKey:true)

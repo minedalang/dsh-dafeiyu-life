@@ -76,7 +76,7 @@ test('current incoming BV opens metadata without searching, separate terminal ac
   switch(++n){
    case 1:assert.match(prompt,/owner_public_video/);assert.doesNotMatch(prompt,/"platformActions":/);return answer({contextRequests:['owner_public_video'],ownerPublicChoice:{bvid:BV}})
    case 2:assert.match(prompt,/"platformActions":\[\{"type":"like"/);return answer({ownerPlatformProposal:proposal()})
-   case 3:assert.match(prompt,/本轮真实平台行动回执/);assert.match(prompt,/"status":"verified"/);return answer({action:'reply',reply:'已经点赞啦。'})
+   case 3:assert.match(prompt,/本轮真实平台行动回执/);assert.match(prompt,/"status":"verified"/);assert.match(prompt,/已核验作品/);assert.doesNotMatch(prompt,/"platformActions":/);return answer({action:'reply',reply:'已经点赞啦。'})
    default:throw Error('unexpected extra vote')
   }
  });const r=await b.generate({...req,ownerPublicTools:publicTools});assert.deepEqual(r.messages,['已经点赞啦。']);assert.equal(n,3);assert.equal(h.consumes(),1);assert.equal(h.modelCalls(),0)
