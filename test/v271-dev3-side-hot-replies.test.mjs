@@ -35,7 +35,7 @@ test('old toggle cannot authorize side replies; only Life-selected same-BV comme
  const x=await scenario(dir)
  await x.create().poll()
  x.cfg.sideHotEnabled=false
- const result=await x.create().offerLifeSelectedDiscussion({bvid:BV,accountUid:'900',sourceId:'intention:'+'a'.repeat(24)+':discussion',
+ const result=await x.create().offerLifeSelectedDiscussion({bvid:BV,accountUid:'900',sourceId:'intention:'+'a'.repeat(24)+':discussion',isCurrent:()=>true,selectedRpid:'800',
    comments:[{rpid:'800',mid:'333',content:'感觉音乐很舒服',time:Math.floor(Date.now()/1000)}]})
  assert.equal(result.ok,true)
  assert.equal(result.queued,1)
