@@ -935,6 +935,11 @@
       "owner": "life-platform",
       "kind": "security",
       "intent": "Verify local-only owner contact, explicit permission, platform isolation, exact host recovery and stale-generation rejection."
+    },
+    "v286-dev22-friend-memory-disclosure.test.mjs": {
+      "owner": "life",
+      "kind": "security",
+      "intent": "现行好友私密披露、真实同账号来源有效性及发送前复核"
     }
   },
   "protected": [

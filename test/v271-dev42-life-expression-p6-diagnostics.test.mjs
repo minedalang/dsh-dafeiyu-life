@@ -56,3 +56,16 @@ test('P6-A diagnostic distinguishes model three, configured two, actual two, no 
   assert.deepEqual(stored.p6LastTurn,diag);
   assert.doesNotMatch(JSON.stringify(diag),/evt-1|200|主人隐私|第一句测试/);
 });
+
+test('P6 revoked during next bubble platform read stops remaining sends',async t=>{
+  const dataDir=await mkdtemp(join(tmpdir(),'dsh-p6-recheck-'));
+  t.after(async()=>{const {rm}=await import('node:fs/promises');await rm(dataDir,{recursive:true,force:true})});
+  const inbox=[],sends=[];const now=()=>1790000000000;
+  const config={enabled:true,p6Enabled:true,p6MaxBubbles:2,whitelist:['200'],whitelistCooldownSeconds:0};
+  const agent=createDmAutoReply({dataDir,selfUid:'999',now,logger:{warn(){},error(){}},getConfig:()=>config,
+    fetchIncoming:async opts=>{if(opts?.probeOnly&&sends.length===1)config.p6Enabled=false;return inbox},
+    generateReply:async()=>({action:'reply',messages:['第一句测试','第二句测试']}),
+    send:async item=>{sends.push(item);return {ok:true,receiptId:'platform-'+sends.length}}});
+  await agent.poll();inbox.push({incoming:true,senderUid:'200',messageId:'evt-2',timestampMs:now(),text:'普通私信'});
+  const result=await agent.poll();assert.equal(result.sent,1);assert.equal(sends.length,1);assert.equal(agent.status().p6LastTurn.confirmed,1);
+});
