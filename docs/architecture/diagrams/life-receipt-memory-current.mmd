@@ -445,6 +445,7 @@ flowchart TB
   dev54Recall["神经回忆：trace 不命中、结果相关性排序"]
   %% @code dev54Scheduler | lib/autonomous-planner.mjs | const ensureStarted=()=>
   %% @code dev54Diary | lib/life-timeline.mjs | export function buildLifeTimeline
+  episode -.->|同次观察 ID（主人／分享／Life／待办）；当前清晰证据| dev54Diary
   %% @code dev54Recall | lib/memory-neural-projection.mjs | const keywordRelevance=
   classDef green fill:#e6f8ed,stroke:#2a9961,color:#16452d
   classDef yellow fill:#fff4de,stroke:#c48a20,color:#65440d
@@ -686,3 +687,5 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 %% @code todoFollowupLockedLedger286 | lib/owner-todo-followup.mjs | const tickScoped=async
 %% @code todoFollowupPlatformReceipt286 | lib/owner-todo-followup.mjs | actual.status=receipt===true||receipt?.ok===true?'sent':'uncertain'
 %% @code todoFollowupNoSelectionLedger286 | lib/autonomous-planner.mjs | const actionable=Boolean(
+
+%% dev.22 正式续批：已入账 fresh 观察的原 ID 随分享决策与已核验 Episode（含完成观看待办）进入原管理时间线；仅 owner 显式投影并精确读取当前清晰经历，旧记录/缓存/遗忘/不匹配回退，画廊独立。无新增行为候选或权限。

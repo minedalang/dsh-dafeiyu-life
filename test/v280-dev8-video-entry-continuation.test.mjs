@@ -146,12 +146,12 @@ test('completed visual plan carries only its own fresh gallery, and metadata-onl
  const result={ok:true,bvid:BV,viewDepth:'standard',info:{bvid:BV,title:'真实公开作品',duration:120},
   visual:{ok:true,bvid:BV,status:'analyzed'},videoEvidence:{bvid:BV,verifiedContent:true,sources:[{kind:'preview_visual_analysis',status:'analyzed',timePointsMs:[1000]}]},
   perceptionHandoff:{video:{source:'low-resolution-preview',frameCount:1,frameTimesMs:[1000],modelDescription:'真实画面'}}}
- Object.defineProperty(result,'observationReceipt',{value:{accountTag:scope,bvid:BV,kind:'fresh',visualGalleryId:'a'.repeat(32)}})
+ Object.defineProperty(result,'observationReceipt',{value:{accountTag:scope,bvid:BV,kind:'fresh',visualGalleryId:'a'.repeat(32),observationId:'c'.repeat(32),memoryStatus:'recorded'}})
  const data=settleVideoTodoRead(result,BV,'standard');assert.equal(data.ok,true)
- const complete=completed(todo,data);assert.equal(completedVideoTodoVisual(todo,complete,scope)?.visualGalleryId,'a'.repeat(32));assert.equal(completedVideoTodoVisual(todo,complete,'b'.repeat(16)),null)
+ const complete=completed(todo,data);assert.equal(completedVideoTodoVisual(todo,complete,scope)?.visualGalleryId,'a'.repeat(32));assert.equal(completedVideoTodoVisual(todo,complete,scope)?.observationId,'c'.repeat(32));assert.equal(completedVideoTodoVisual(todo,complete,'b'.repeat(16)),null)
  assert.equal(completedVideoTodoVisual(todo,completed(todo,{...data,data:{...result,visual:{...result.visual,status:'cached'},observationReceipt:{accountTag:scope,bvid:BV,kind:'cached',visualGalleryId:'a'.repeat(32)}}}),scope),null)
  const x=fixture(dir,{withOpportunity:false,task:{...todo},readReceipt:()=>complete,answers:[()=>({action:'execute_read',id:todo.id,viewDepth:'standard'}),()=>({action:'stop'})]})
- const r=await x.planner.tick();assert.equal(r.result,'done');assert.equal(x.store.timelineEvidence({days:3}).find(y=>y.action==='observe-video')?.visualGalleryId,'a'.repeat(32))
+ const r=await x.planner.tick();assert.equal(r.result,'done');assert.equal(x.store.timelineEvidence({days:3}).find(y=>y.action==='observe-video')?.visualGalleryId,'a'.repeat(32));assert.equal(x.store.timelineEvidence({days:3,includeObservationRefs:true}).find(y=>y.action==='observe-video')?.observationId,'c'.repeat(32));assert.equal(x.store.timelineEvidence({days:3}).find(y=>y.action==='observe-video')?.observationId,undefined)
  const missing={ok:true,bvid:BV,info:{bvid:BV,title:'metadata'},viewDepth:'standard'}
  assert.equal(settleVideoTodoRead(missing,BV,'standard').ok,false);assert.equal(settleVideoTodoRead(missing,BV,'skim').ok,true)
  const engine=createOwnerTodoEngine({dataDir:join(dir,'plan'),now:()=>T})
