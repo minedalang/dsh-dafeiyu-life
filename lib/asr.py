@@ -114,7 +114,57 @@ def _observed_ytdlp(base):
     return ObservedYoutubeDL
 
 
-def fetch_audio(url: str, tmp: str, tag: str, *, observe=False) -> str:
+def _source_cid(value):
+    # Use the same bounded decimal representation as the video evidence layer.
+    if type(value) is int:
+        value = str(value) if 0 < value < 10**20 else None
+    return value if isinstance(value, str) and re.fullmatch(r'[1-9][0-9]{0,19}', value) else None
+
+
+def _capture_bili_source(ydl):
+    """Observe the existing BiliBili extractor's same-entry CID argument.
+
+    The ordinary extractor supplies the CID to extract_subtitles even when
+    subtitle download is disabled. Do not enable subtitles, inspect signed
+    URLs, request additional metadata, or infer a CID from a part number.
+    Unknown extractor versions simply leave this optional evidence absent.
+    """
+    seen = set()
+    try:
+        extractor = ydl.get_info_extractor('BiliBili')
+        original = extractor.extract_subtitles
+        def observed(*args, **kwargs):
+            result = original(*args, **kwargs)
+            video_id = args[0] if args else kwargs.get("video_id")
+            cid = args[1] if len(args) > 1 else kwargs.get("cid")
+            if isinstance(video_id, str) and re.fullmatch(r'BV[0-9A-Za-z]{10}', video_id):
+                seen.add((video_id, _source_cid(cid)))
+            return result
+        extractor.extract_subtitles = observed
+    except Exception:
+        # Optional instrumentation must not block the existing download.
+        pass
+    return seen
+
+
+def _downloaded_source_cid(info, seen, expected_bvid):
+    # Only the completed single-entry download can consume the observation.
+    # A playlist, unrelated redirect, conflicting CID or absent capture is
+    # not proof, but does not invalidate otherwise useful transcribed text.
+    if not isinstance(info, dict) or info.get('extractor_key') != 'BiliBili' or info.get('_type', 'video') != 'video' or info.get('entries') is not None:
+        return None
+    if not isinstance(expected_bvid, str) or not re.fullmatch(r'BV[0-9A-Za-z]{10}', expected_bvid):
+        return None
+    selected = info.get('id')
+    if not isinstance(selected, str) or not re.fullmatch(re.escape(expected_bvid) + r'(?:_p[1-9][0-9]*)?', selected):
+        return None
+    if len(seen) != 1:
+        return None
+    bv, cid = next(iter(seen))
+    return cid if bv == expected_bvid else None
+
+
+def fetch_audio(url: str, tmp: str, tag: str, *, observe=False, provenance=None) -> str:
     """用 yt-dlp 把音频拉下来（B站 是 DASH 音视频分离，取 bestaudio 即可，不需要 ffmpeg 合并）"""
     from yt_dlp import YoutubeDL
     opts = {
@@ -141,8 +191,16 @@ def fetch_audio(url: str, tmp: str, tag: str, *, observe=False) -> str:
     }
     downloader = _observed_ytdlp(YoutubeDL) if observe else YoutubeDL
     with downloader(opts) as ydl:
+        seen = _capture_bili_source(ydl) if provenance is not None else set()
         info = ydl.extract_info(url, download=True)
-        return ydl.prepare_filename(info)
+        filename = ydl.prepare_filename(info)
+        if provenance is not None:
+            provenance.pop('cid', None)
+            expected = url.removeprefix('https://www.bilibili.com/video/')
+            cid = _downloaded_source_cid(info, seen, expected)
+            if cid:
+                provenance['cid'] = cid
+        return filename
 
 
 # Full-duration ASR is the default, including videos longer than eight minutes.
@@ -231,7 +289,7 @@ def _offset_segments(segments, offset):
             end=(end + offset) if isinstance(end, (int,float)) else None)
 
 
-def _asr_receipt(bvid, pieces, *, sampling=None):
+def _asr_receipt(bvid, pieces, *, sampling=None, cid=None):
     """Keep only explicitly timed Whisper spans; never infer time from plain text."""
     rows = []
     text_parts = []
@@ -253,6 +311,8 @@ def _asr_receipt(bvid, pieces, *, sampling=None):
             'text': ' '.join(text_parts)[:12000], 'timed_segments': rows,
             'can_claim_audio_listened': False, 'can_claim_full_video_watched': False,
             'coverage': 'representative-windows' if sampling else 'full-audio-attempt'}
+    if _source_cid(cid):
+        result['cid'] = _source_cid(cid)
     if sampling:
         result['audioDurationSeconds'] = round(sampling['duration'], 3)
         result['sampleWindows'] = [{'startSeconds':start, 'endSeconds':round(start+length,3)}
@@ -292,6 +352,8 @@ def _read_asr_cache(bvid,model,lang):
             not receipt['text'].strip() or not isinstance(receipt.get('timed_segments'),list) or
             len(receipt['timed_segments'])>160):return None
         receipt=dict(receipt)
+        cid=_source_cid(receipt.pop('cid', None))
+        if cid:receipt['cid']=cid
         receipt['cacheHit']=True
         receipt['languageMode']=lang
         receipt['inferenceDevice']='cache'
@@ -308,6 +370,8 @@ def _write_asr_cache(bvid,model,lang,receipt):
         path.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
         if path.parent.is_symlink() or path.is_symlink():return
         safe={k:receipt[k] for k in ('bvid','source','asr_evidence','text','timed_segments','coverage') if k in receipt}
+        cid=_source_cid(receipt.get('cid'))
+        if cid:safe['cid']=cid
         for key in ('audioDurationSeconds','sampleWindows'):
             if key in receipt:safe[key]=receipt[key]
         if safe.get('source')!='local-asr' or len(safe.get('text',''))>12000:return
@@ -409,11 +473,13 @@ def main() -> int:
     started = clock()
     phase_ms = {'audioDownloadMs':0, 'modelLoadMs':0,
                 'clipExtractionMs':0, 'inferenceMs':0, 'receiptMs':0}
+    audio_provenance = {}
     try:
         phase_at = clock()
         if src.lower().startswith('http') or src.upper().startswith('BV'):
             print('[asr] 先下音频…', file=sys.stderr)
-            src = fetch_audio(to_url(src), tmp, tag, observe=args.json)
+            src = fetch_audio(to_url(src), tmp, tag, observe=args.json,
+                              provenance=audio_provenance if args.json else None)
         phase_ms['audioDownloadMs'] = round((clock()-phase_at)*1000)
         if not os.path.exists(src):
             print('[asr] 找不到文件：' + src, file=sys.stderr)
@@ -473,7 +539,7 @@ def main() -> int:
             parts = _run_whisper_segments(model, src, args.lang, sampling=sampling)
         phase_ms['inferenceMs'] = round((clock()-inference_at)*1000)
         phase_at = clock()
-        receipt = _asr_receipt(args.target, parts, sampling=sampling)
+        receipt = _asr_receipt(args.target, parts, sampling=sampling, cid=audio_provenance.get('cid'))
         phase_ms['receiptMs'] = round((clock()-phase_at)*1000)
         receipt['timings'] = {'schema':'life-asr-phase-timings/v1',
                               **phase_ms,'totalMs':round((clock()-started)*1000)}

@@ -59,10 +59,13 @@ test('Whisper timestamps use nearbyAsr, not nearbyCaptions; no audio listening c
  const untimed=buildVideoPerceptionTimeline({bvid,evidence:buildVideoEvidenceBundle({bvid,info,subtitle:missing}),subtitle:missing})
  assert.equal(untimed.anchors.length,0)
 })
-test('headless read-only OCR module stages, fingerprints and output routing exist',()=>{
+test('approved read-only OCR module stages, fingerprints and output routing exist',()=>{
  const source=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
  assert.match(source('lib/state.mjs'),/frame_ocr\.py/)
- assert.match(source('index.js'),/OCR 采样脚本版本不一致/)
+ assert.match(source('index.js'),/if\(mcpIntegrity\(\{stateDir,pluginDir\}\)\.matched\)return true/)
+ assert.match(source('lib/mcp-reviewed-repair.mjs'),/MCP_LIB_FILES=[^\n]*'frame_ocr\.py'/)
+ assert.match(source('lib/mcp-reviewed-repair.mjs'),/matched:!!old&&digest\(old\)===digest\(approved\)/)
+ assert.match(source('lib/mcp-reviewed-repair.mjs'),/matches\.every\(x=>x\.matched\)/)
  assert.match(source('vendor/bilibili-mcp/mcp_server.py'),/\['timed_segments'\]/)
  assert.match(source('lib/vision_dsh.py'),/'ocr':observed\.get\('ocr'\)/)
 })

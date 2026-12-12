@@ -13,7 +13,7 @@ const A='a'.repeat(16),B='b'.repeat(16),BV='BV1234567890',OTHER='BV0987654321',T
 const id=n=>n.toString(16).padStart(32,'0')
 const day=at=>{const d=new Date(at);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 const watch=(n,bvid=BV,extra={})=>({observationId:id(n),bvid,day:day(T),title:'同一公开视频',observedAt:T,...extra})
-const event=(n,{tag=A,bvid=BV,visual,source='main-session'}={})=>buildVideoExplorationEvent({bvid,info:{ok:true,bvid,title:'同一公开视频',duration:30},visual,source,accountTag:tag,operationId:id(n),at:T})
+const event=(n,{tag=A,bvid=BV,visual,subtitle,source='main-session'}={})=>buildVideoExplorationEvent({bvid,info:{ok:true,bvid,title:'同一公开视频',duration:30},visual,subtitle,source,accountTag:tag,operationId:id(n),at:T})
 const full={ok:true,bvid:BV,status:'analyzed',times:[2,8,15],image_source:'B站低清预览',description:'私下模型说明，不应出现在手账'}
 function fixture(){const dir=mkdtempSync(join(tmpdir(),'dsh-owner-watch-proof-'));let account=A,now=T+1000
  const open=()=>createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>account,now:()=>now,getConfig:()=>({mainSessionMemoryHalfLifeDays:15}),logger:{warn(){}}})
@@ -47,7 +47,7 @@ test('partial sampling stays partial and fading cannot be repaired from archive 
   assert.equal(f.g.recordEvents([partial,event(8,{visual:full})]).added,2)
   const ownerWatches=[watch(7),watch(8)]
   let evidence=f.g.ownerWatchEvidence({accountTag:A,ownerWatches})
-  assert.deepEqual(evidence[0].partial,{source:'low-resolution-preview',sampledCount:3,describedCount:2})
+  assert.deepEqual(evidence[0].partial,{source:'low-resolution-preview',sampledCount:3,describedCount:2,sampledTimesMs:[2000,8000,15000],describedTimesMs:[2000,15000]})
   assert.equal(evidence[0].visual,undefined)
   assert.match(buildLifeTimeline({ownerWatches,ownerWatchEvidence:evidence,now:T+1000}).find(x=>x.id==='owner-watch:'+id(7)).detail,/2\/3.*局部模型描述/)
   assert.doesNotMatch(JSON.stringify(evidence),/不公开的模型观察/)
@@ -230,4 +230,25 @@ test('partial shared-video receipt persists exact counts, not a complete read or
   f.time(T+14*86400000);assert.ok(build(f.g.ownerWatchEvidence({accountTag:A,ownerWatches:requests})).every(row=>!row.detail.includes('同次清晰')))
   scope=B;assert.deepEqual(open().status({includeSharedVideoRefs:true}).timeline,[])
  }finally{f.close();rmSync(dir,{recursive:true,force:true})}
+})
+
+test('exact source CID and samples and independent speech survive original memory restart, then forget',()=>{
+ const f=fixture();try{
+  const subtitle={bvid:BV,cid:'456',text:'真实字幕文字',timed_segments:[{startSeconds:1.25,endSeconds:2.5,text:'真实字幕文字'}]}
+  const visual={...full,sampling:{cid:'123'}}
+  const legacy=event(83,{visual:full});delete legacy.experience.visualReceipt.frameTimesMs
+  assert.equal(f.g.recordEvents([event(81,{visual,subtitle}),event(82,{subtitle}),legacy]).added,3)
+  f.reopen()
+  const req=[watch(81),watch(82),watch(83)]
+  const proof=f.g.ownerWatchEvidence({accountTag:A,ownerWatches:req})
+  assert.deepEqual(proof[0].visual,{source:'low-resolution-preview',frameCount:3,frameTimesMs:[2000,8000,15000],cid:'123'})
+  assert.deepEqual(proof[0].speech,{source:'official-subtitles',cid:'456',spans:[{startMs:1250,endMs:2500}]})
+  assert.deepEqual(proof[1].speech,proof[0].speech);assert.equal(proof[1].visual,undefined)
+  assert.equal(proof[2].visual.frameTimesMs,undefined);assert.equal(proof[2].visual.cid,undefined)
+  const rows=buildLifeTimeline({ownerWatches:req,ownerWatchEvidence:proof,now:T+1000})
+  assert.match(rows.find(x=>x.id==='owner-watch:'+id(81)).detail,/实际采样时刻：2、8、15 秒/)
+  assert.doesNotMatch(JSON.stringify(proof),/真实字幕文字/)
+  f.switch(B);assert.deepEqual(f.g.ownerWatchEvidence({accountTag:B,ownerWatches:req}),[]);f.switch(A)
+  f.time(T+80*86400000);assert.deepEqual(f.g.ownerWatchEvidence({accountTag:A,ownerWatches:req}),[])
+ }finally{f.close()}
 })

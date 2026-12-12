@@ -160,7 +160,7 @@ import { collectLocalLifeEvents } from './lib/local-life-source.mjs'
 import {buildVideoExplorationEvent,buildFreshVideoDetails} from './lib/video-experience.mjs'
 import {synthesizeFocusVisualMemory} from './lib/video-memory-synthesis.mjs'
 import {hasNewFocusFrameSample} from './lib/video-exploration-budget.mjs'
-import {verifyEpisodeVideoVisual,verifyEpisodeVideoPartial,freshVideoReplayId,freshVideoExperienceObservationId,attachVideoObservationReceipt,carryVideoObservationReceipt} from './lib/life-episode-video-visual.mjs'
+import {verifyEpisodeVideoVisual,verifyEpisodeVideoPartial,verifyEpisodeVideoSpeech,freshVideoReplayId,freshVideoExperienceObservationId,attachVideoObservationReceipt,carryVideoObservationReceipt} from './lib/life-episode-video-visual.mjs'
 import {settleVideoTodoRead} from './lib/life-video-episode-evidence.mjs'
 import {runLifeChosenVideoRead,runLifePostOverviewReview,runLifePostOverviewBatchReview,lifeFocusBatchPrompt} from './lib/life-video-read-admission.mjs'
 import {buildVideoEvidenceBundle} from './lib/video-evidence-bundle.mjs'
@@ -3021,6 +3021,13 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         proof:episodeVisualProof||episodeFocusProof||partialProof,frameTimesMs:episodeVisualProof?perceptionHandoff?.video?.frameTimesMs:(episodeFocusProof||partialProof)?.frameTimesMs,
         visualGalleryId:observationGalleryId,memoryWrite,memoryAdmitted:memoryWrite.status==='coordination-pending',phase:partialProof?'partial':isLifeEpisodeFocus?'focus':'global'})
     }
+    // A verified textual read is independently real, even if no visual proof exists.
+    // No raw transcript or gallery is added to the opaque receipt.
+    if(!dryRun&&!lifePayload.observationReceipt&&readCurrent()&&initialLifeAccountTag===trustedLifeAccountTag()&&parseMaybeJson(subtitle)?.cacheHit!==true){
+      const speech=verifyEpisodeVideoSpeech({result:lifePayload,bvid})
+      if(speech)attachVideoObservationReceipt(lifePayload,{observationId,bvid,accountTag:initialLifeAccountTag,visual:parseMaybeJson(vision),
+        proof:{bvid,source:speech.source},memoryWrite,memoryAdmitted:memoryWrite.status==='coordination-pending',phase:'speech'})
+    }
     // Share previous actual Life visual reads across Episode and non-Episode
     // entrypoints. This does NOT record metadata-only, cached diagnostic probes,
     // the user's Debug, or explicit moment rechecks as a new full observation.
@@ -4634,7 +4641,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const current=()=>{const p=getSessionIntegration();return epoch===accountBinding.generation()&&p.mode===policy.mode&&p.revision===policy.revision&&currentSharedVideoTarget(input,lifeSharedBiliLinks.get(row.id,scope),scope)}
     let trace
     try{trace=lifeDecisionTrace.begin({mode:'active',trigger:'shared-video-read'});trace.step('model-choice',{action:'observe_video',code:'model-accepted',origin:'social-event'});trace.step('action-start',{action:'observe_video'})}catch{}
-    let observed,sharedGalleryId='',sharedObservationId='',sharedPartial=null,visualDiagnosticRef=null,admissionReason=''
+    let observed,sharedGalleryId='',sharedObservationId='',sharedPartial=null,sharedSpeechSource='',visualDiagnosticRef=null,admissionReason=''
     try{
       const result=await lifeResourceScheduler.run({lane:'continuation',resources:{vision:1},waitMs:12_000},releaseVisionCapacity=>withLifeVideoVisualLease(stateDir,{accountTag:scope,bvid:row.bvid},async()=>{
         if(!current())return {ok:false,reason:'authorization-changed'}
@@ -4647,6 +4654,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         sharedGalleryId=freshVideoReplayId(result,row.bvid,scope)
         sharedObservationId=freshVideoExperienceObservationId(result,row.bvid,scope)
         const receipt=result.observationReceipt
+        if(sharedObservationId&&receipt?.phase==='speech'&&observed.speechAvailable)sharedSpeechSource=observed.speechSource
         if(!observed.visualObserved&&observed.partialVisual&&receipt?.phase==='partial'&&receipt.kind==='fresh'&&receipt.accountTag===scope&&receipt.bvid===row.bvid)
           sharedPartial=receipt.proof
         if(current())try{lifeSharedBiliLinks.recordVideoObservation(row.id,{uid:String(input.uid),role:socialPolicyGate.actor(input.uid).role,result},scope)}catch(e){log('分享观察状态写入失败：'+String(e?.message||e).slice(0,90))}
@@ -4665,7 +4673,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         ...(!observed.visualObserved?{visualStatus:failure?.status||'visual-read-unverified',visionFailureCode:failure?.code,visionBoardsTotal:failure?.boardsTotal,visionBoardsFailed:failure?.boardsFailed,...(admissionReason?{reason:admissionReason,modelRun:'not-invoked'}:{})}: {})})
       trace?.finish({state:'finished',action:'observe_video',result:code})
     }catch{}
-    if((observed.verified||sharedPartial)&&current())try{lifeAgentEvents.recordDecision({eventIds:[],action:'observe_video',result:code,targetId:row.id,mode:'active',decisionOrigin:'social',visualGalleryId:code==='shared-video-visual-observed'?sharedGalleryId:'',observationId:sharedObservationId,partialObservation:sharedPartial})}catch(e){log('分享视频经历记录失败：'+String(e?.message||e).slice(0,90))}
+    if((observed.verified||sharedPartial)&&current())try{lifeAgentEvents.recordDecision({eventIds:[],action:'observe_video',result:code,targetId:row.id,mode:'active',decisionOrigin:'social',visualGalleryId:code==='shared-video-visual-observed'?sharedGalleryId:'',observationId:sharedObservationId,partialObservation:sharedPartial,...(sharedSpeechSource?{speechSource:sharedSpeechSource}:{})})}catch(e){log('分享视频经历记录失败：'+String(e?.message||e).slice(0,90))}
     log('私信分享视频只读回执：'+code+(admissionReason?' · '+admissionReason:''))
     return observed
   }
@@ -12116,7 +12124,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           // Join only operation IDs from the original verified receipt ledgers.
           const observationRefs=explorationEvidence.filter(row=>row.observationId)
           for(const decision of lifeDecisions){
-            if(decision.action!=='observe_video'||!(decision.result==='shared-video-visual-observed'||decision.partialObservation)||!decision.observationId)continue
+            if(decision.action!=='observe_video'||!(['shared-video-visual-observed','shared-video-speech-read'].includes(decision.result)||decision.partialObservation)||!decision.observationId)continue
             const shares=sharedVideoEvidence.filter(row=>row.ref===decision.sharedVideoRef)
             if(shares.length===1)observationRefs.push({observationId:decision.observationId,bvid:shares[0].bvid})
           }

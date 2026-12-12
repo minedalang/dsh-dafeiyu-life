@@ -59,6 +59,52 @@ class TimedMediaTests(unittest.TestCase):
             with patch.object(sys,'argv',['asr.py','https://example.com/audio','--json']):
                 self.assertEqual(asr.main(),2)
 
+    def test_asr_download_source_cid_and_old_cache_provenance(self):
+        class Extractor:
+            def extract_subtitles(self, video_id, cid):
+                # Existing yt-dlp call returns no subtitles when disabled.
+                return {}
+        class Downloader:
+            def __init__(self,opts):
+                self.opts=opts;self.extractor=Extractor()
+            def __enter__(self):return self
+            def __exit__(self,*args):pass
+            def get_info_extractor(self,key):
+                assert key=='BiliBili';return self.extractor
+            def extract_info(self,url,download):
+                assert download and not self.opts.get('writesubtitles')
+                assert self.opts['noplaylist']
+                for bv,cid in captures:self.extractor.extract_subtitles(bv,cid)
+                Path(audio).write_bytes(b'fixture audio')
+                return info
+            def prepare_filename(self,info):return audio
+        class Model:
+            def __init__(self,*args,**kwargs):pass
+            def transcribe(self,src,**kwargs):
+                assert src==audio
+                return iter([types.SimpleNamespace(start=1.,end=2.,text='真实转写')]),{}
+        with tempfile.TemporaryDirectory() as folder:
+            audio=str(Path(folder)/'download.m4a')
+            with patch.dict(sys.modules,{'yt_dlp':types.SimpleNamespace(YoutubeDL=Downloader),'faster_whisper':types.SimpleNamespace(WhisperModel=Model)}), \
+                 patch.dict(os.environ,{'BILI_ASR_CACHE':'0','BILI_ASR_DEVICE':'cpu','BILI_ASR_MODEL_PATH':''}), \
+                 patch.object(asr,'_TMP',folder),patch.object(asr,'_sample_audio_windows',return_value=None), \
+                 patch.object(sys,'argv',['asr.py',BV,'--json']):
+                for captures,info,expected in [
+                    ([(BV,9007199254740993)],{'id':BV+'_p2','extractor_key':'BiliBili'},'9007199254740993'),
+                    ([(BV,123),(BV,456)],{'id':BV,'extractor_key':'BiliBili'},None),
+                    ([(BV,123)],{'id':BV,'extractor_key':'BiliBili','_type':'playlist','entries':[]},None),
+                    ([(BV,123)],{'id':'BV0000000000','extractor_key':'BiliBili'},None),
+                    ([(BV,True)],{'id':BV,'extractor_key':'BiliBili'},None),
+                    ([],{'id':BV,'extractor_key':'BiliBili'},None),
+                ]:
+                    with self.subTest(info=info,captures=captures):
+                        out=io.StringIO()
+                        with contextlib.redirect_stdout(out):self.assertEqual(asr.main(),0)
+                        receipt=json.loads(out.getvalue())
+                        self.assertEqual(receipt.get('cid'),expected)
+                        self.assertEqual(receipt['text'],'真实转写')
+                        self.assertFalse(receipt['can_claim_audio_listened'])
+
     def test_mcp_asr_guard_keeps_only_structured_matching_bv(self):
         source=Path(__file__).resolve().parents[1]/'vendor/bilibili-mcp/mcp_server.py'
         tree=ast.parse(source.read_text(encoding='utf8'))
@@ -93,6 +139,12 @@ class TimedMediaTests(unittest.TestCase):
             self.assertEqual(result['timed_segments'][0]['startSeconds'],1)
             self.assertFalse(result['can_claim_audio_listened'])
             self.assertEqual(calls[-1][-3:],['--json','--model','small'])
+            for cid,valid in [('9007199254740993',True),(9007199254740993,False),('0',False),('１２３',False),('01',False),('https://private.example',False)]:
+                expected['cid']=cid;Result.stdout=json.dumps(expected)
+                with patch.dict(os.environ,env):
+                    result=json.loads(asyncio.run(scope['bili_transcribe_safe'](BV)))
+                self.assertEqual(result.get('cid'),cid if valid else None)
+                self.assertEqual(result['text'],expected['text'])
             expected['bvid']='BV0000000000'
             Result.stdout=json.dumps(expected)
             with patch.dict(os.environ,env):

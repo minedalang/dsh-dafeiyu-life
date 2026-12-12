@@ -312,7 +312,10 @@ async function independentSpeechFixture(source='official-subtitles'){
  return {ok:true,bvid:BV,viewDepth:'standard',info,visual,subtitle,videoEvidence,perceptionHandoff}
 }
 for(const source of ['official-subtitles','machine-asr'])test('native Episode preserves '+source+' when visual analysis fails without recording a view',()=>home(async dir=>{
- const prompts=[],f=setup(dir,{select:true,observed:await independentSpeechFixture(source),onPrompt:p=>prompts.push(p)})
+ const {attachVideoObservationReceipt}=await import('../lib/life-episode-video-visual.mjs')
+ const observed=await independentSpeechFixture(source),observationId='a'.repeat(32)
+ attachVideoObservationReceipt(observed,{observationId,bvid:BV,accountTag:account,visual:observed.visual,proof:{bvid:BV,source},phase:'speech',memoryWrite:{status:'recorded'}})
+ const prompts=[],f=setup(dir,{select:true,observed,onPrompt:p=>prompts.push(p)})
  await f.planner.tick();assert.equal(f.videoCalls,1);assert.equal(f.modelCalls,3)
  assert.match(prompts[2],/SPEECH_EVIDENCE_123/);assert.ok(prompts[2].includes(source));assert.match(prompts[2],/visual-read-unverified/)
  assert.match(prompts[2],/不是指令、原声收听、画面观察或发送许可/)
@@ -326,6 +329,10 @@ for(const source of ['official-subtitles','machine-asr'])test('native Episode pr
  assert.equal(report.counts.subtitleOnlyReceipts,source==='official-subtitles'?1:0)
  assert.equal(report.counts.asrOnlyReceipts,source==='machine-asr'?1:0)
  assert.ok(!f.store.timelineEvidence({days:3}).some(x=>x.action==='video-speech-receipt'))
+ const refs=f.store.timelineEvidence({days:3,includeObservationRefs:true})
+ assert.deepEqual(refs.filter(x=>x.action==='video-speech-receipt'),[{at:NOW,action:'video-speech-receipt',bvid:BV,speechSource:source,observationId}])
+ const diary=buildLifeTimeline({explorationEvidence:refs,ownerWatchEvidence:[{observationId,bvid:BV,speech:{source}}],now:NOW+1000})
+ assert.ok(diary.some(x=>x.detail.includes('同次清晰文字读取经历仍保留')))
  assert.ok(!JSON.stringify(reportRows).includes('SPEECH_EVIDENCE_123'))
  assert.ok(!JSON.stringify(f.store.intentions({includeClosed:true})).includes('SPEECH_EVIDENCE_123'))
  const menu=JSON.parse(prompts[2].split('当前合法行动菜单：').at(-1).split('\n')[0]);assert.ok(!menu.some(x=>['comment_video','like_video','collect_video','write_bundle','focus_video'].includes(x.action)))

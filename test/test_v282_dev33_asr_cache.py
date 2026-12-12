@@ -30,6 +30,15 @@ class ASRCacheTests(unittest.TestCase):
             data['createdAt']=time.time()-8*24*3600
             cache.write_text(json.dumps(data),encoding='utf8')
             self.assertIsNone(asr._read_asr_cache(BV,'small','auto'))
+    def test_cache_preserves_exact_source_cid_without_upgrading_legacy(self):
+        with tempfile.TemporaryDirectory() as tmp,patch.dict(os.environ,{'BILI_DUTY_HOME':tmp,'BILI_ASR_MODEL_PATH':''}):
+            receipt={'bvid':BV,'source':'local-asr','text':'audio', 'timed_segments':[], 'cid':'9007199254740993'}
+            asr._write_asr_cache(BV,'small','auto',receipt)
+            self.assertEqual(asr._read_asr_cache(BV,'small','auto')['cid'],'9007199254740993')
+            for bad in (None,True,'0','001','secret'):
+                receipt['cid']=bad;asr._write_asr_cache(BV,'small','auto',receipt)
+                hit=asr._read_asr_cache(BV,'small','auto')
+                self.assertNotIn('cid',hit);self.assertTrue(hit['cacheHit'])
     def test_unknown_home_and_custom_model_cannot_reuse_cache(self):
         with tempfile.TemporaryDirectory() as tmp:
             with patch.dict(os.environ,{'BILI_DUTY_HOME':tmp},clear=False):
