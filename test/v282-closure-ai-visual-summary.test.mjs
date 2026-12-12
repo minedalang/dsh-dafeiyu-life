@@ -236,3 +236,36 @@ test('fresh visual event revoked while queued cannot admit shallow or deep memor
   assert.equal(gate.recallVideoDetails({bvid:BV,accountTag:A,ownerSession:true}).ok,true)
  }finally{gate.close();rmSync(dir,{recursive:true,force:true})}
 })
+
+
+test('fresh detail rechecks original policy inside the outbox even when caller source stays current',async()=>{
+ const {runInNewContext}=await import('node:vm'),{createHash}=await import('node:crypto')
+ const {createLifeMemoryCoordinator}=await import('../lib/life-memory-coordinator.mjs')
+ const server=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const start=server.indexOf('  const persistFreshVideoDetail='),end=server.indexOf('  const executeWatchVideo = async',start)
+ for(const mode of ['master','vision','credential','binding','account','busy','pending']){
+  const dir=mkdtempSync(join(tmpdir(),'detail-policy-')),proofs=new WeakSet();let account=A,credential=true,blocked=false
+  const cfg={masterEnabled:true,visionEnabled:true}
+  const gate=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>account,admitMemoryDetails:({sourceProof})=>proofs.has(sourceProof)&&sourceProof.readCurrent()})
+  try{
+   const coordinator=createLifeMemoryCoordinator({dataDir:dir,memoryGateway:gate,getAccountTag:()=>account,lifeReflection:{addEvents:()=>({ok:true})}})
+   const lifeMemoryCoordinator={recordEvents(events,opts){
+    if(mode==='busy')return Promise.resolve({ok:false,reason:'outbox-busy',retryable:true})
+    if(mode==='pending')return Promise.resolve({ok:false,admitted:true,pending:1})
+    const queued=coordinator.recordEvents(events,opts)
+    if(mode==='master')cfg.masterEnabled=false
+    if(mode==='vision')cfg.visionEnabled=false
+    if(mode==='credential')credential=false
+    if(mode==='binding')blocked=true
+    if(mode==='account')account='b'.repeat(16)
+    return queued
+   }}
+   const context={lifeMemory:gate,lifeMemoryCoordinator,refreshCfg(){},trustedLifeAccountTag:()=>account,accountBinding:{status:()=>({blocked})},cfg,hasCredential:()=>credential,createHash,buildFreshVideoDetails,admittedOwnerFocusProofs:proofs}
+   runInNewContext(server.slice(start,end)+';globalThis.persist=persistFreshVideoDetail',context)
+   const result=await context.persist({event:buildVideoExplorationEvent({bvid:BV,info,visual,operationId:'policy-'+mode,accountTag:A,source:'main-session'}),bvid:BV,info,visual,account:A})
+   assert.equal(result.eventStatus,mode==='pending'?'coordination-pending':'not-recorded',mode)
+   if(mode!=='pending'){assert.equal(result.memoryId,undefined,mode);assert.equal(result.reason,mode==='busy'?'outbox-busy':'source-changed',mode)}
+   account=A;assert.equal(gate.semanticCandidates({query:info.title,kinds:['watch']}).length,0,mode)
+  }finally{gate.close();rmSync(dir,{recursive:true,force:true})}
+ }
+})

@@ -62,3 +62,11 @@ test('index.js verifies nested comment tool receipt on all three publisher paths
  assert.match(source,/return receipt/)
  assert.doesNotMatch(source,/r\?\.ok===true&&r\?\.sent===true/)
 })
+
+test('positive acceptance remains valid but rounded numeric identifiers cannot identify a comment',()=>{
+ const result=r=>confirmedOwnerCommentReceipt({ok:true,action:'comment',receipt:{success:true,...r}},'comment')
+ assert.deepEqual(result({rpid:9007199254740993}),{ok:true,rpid:''})
+ assert.deepEqual(result({rpid:9007199254740993,rpid_str:'9007199254740993'}),{ok:true,rpid:'9007199254740993'})
+ assert.deepEqual(result({rpid:123}),{ok:true,rpid:'123'})
+ assert.deepEqual(result({rpid:true}),{ok:true,rpid:''})
+})

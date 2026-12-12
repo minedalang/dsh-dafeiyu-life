@@ -100,3 +100,21 @@ test('dev146 待办账本失效链接不允许重置队列',async t=>{
  assert.throws(()=>e.list());assert.throws(()=>e.add({type:'watch_video',bvid:'BV2222222222'}));assert.equal(lstatSync(e.file).isSymbolicLink(),true)
  }finally{rmSync(home,{recursive:true,force:true})}
 })
+
+test('production accepted-write adapters preserve no_retry into the durable TODO freeze',async()=>{
+ const {runInNewContext}=await import('node:vm'),{WRITE_TODO_TYPES}=await import('../lib/owner-todos.mjs'),{confirmedOwnerCommentReceipt}=await import('../lib/owner-comment-receipt.mjs')
+ const src=readFileSync(new URL('../index.js',import.meta.url),'utf8'),start=src.indexOf('  const executeOwnerTodo = async task => {'),end=src.indexOf("\n  tool({",start)
+ assert.ok(start>=0&&end>start)
+ const home=mk();let active,calls=0,response={ok:false,no_retry:true,error:'fixture uncertain'}
+ try{
+  const todos=createOwnerTodoEngine({dataDir:home,getAccountUid:()=> '123'})
+  const run=runInNewContext(src.slice(start,end)+'\nexecuteOwnerTodo',{refreshCfg(){},cfg:{masterEnabled:true,commentDailyLimit:6,friendDirectory:'[]'},hasCredential:()=>true,platformReady:()=>true,WRITE_TODO_TYPES,readActionContext:{getStore:()=>({sourceId:active,galleryReadCurrent:()=>true})},accountBinding:{taskAllowed:()=>true},ownerTodos:todos,parseMaybeJson:x=>x,call:async(_name,_args,options)=>{assert.equal(options.isCurrent(),true);calls++;return response},lifeSocialWrite:(_channel,fn)=>fn(),normalizeFriendDirectory:()=>JSON.stringify([{uid:'456',dm:true}]),confirmedOwnerCommentReceipt})
+  for(const type of ['follow_creator','unfollow_creator','comment_video','dm_friend']){
+   const task=todos.add({type,bvid:BV,uid:'456',text:'fixture',ownerAuthorized:true}).item;active=task.id
+   const out=await todos.run(task.id,run);assert.equal(out.result.uncertain,true,type);assert.equal(out.item.status,'uncertain',type)
+   const prior=calls;assert.equal((await todos.run(task.id,run)).ok,false);assert.equal(calls,prior)
+  }
+  response={ok:false,error:'not attempted'};const next=todos.add({type:'comment_video',bvid:BV,text:'second fixture',ownerAuthorized:true}).item;active=next.id
+  assert.equal((await todos.run(next.id,run)).item.status,'open');assert.equal(calls,5)
+ }finally{rmSync(home,{recursive:true,force:true})}
+})

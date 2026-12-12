@@ -329,3 +329,20 @@ test('authorized accepted plan shares the actual operation identity with deep me
  assert.equal(row.ok,true);assert.equal(row.memoryWrite.detailStatus,'recorded');assert.equal(row.observationReceipt.observationId,operation);assert.equal(stored,'video-explore:'+operation);assert.match(operation,/^[a-f0-9]{32}$/)
  assert.ok(!JSON.stringify(row).includes(operation))
 })
+
+test('shallow public read forwards current source into the real coordinator and reports rejected admission',async()=>{
+ const {createLifeMemoryCoordinator}=await import('../lib/life-memory-coordinator.mjs')
+ for(const revoke of ['source','account','none']){
+  const dir=mkdtempSync(join(tmpdir(),'shallow-video-scope-'));let account='a'.repeat(16),current=true,writes=0
+  try{
+   const m=mockWatch({vision:false,dryRun:false});m.ctx.trustedLifeAccountTag=()=>account
+   m.ctx.buildVideoExplorationEvent=args=>({kind:'watch',key:'video-explore:'+args.operationId,accountTag:account,bvid:m.bv,title:'fixture'})
+   const coordinator=createLifeMemoryCoordinator({dataDir:dir,memoryGateway:{recordEvents(){writes++;return {ok:true}}},lifeReflection:{addEvents:()=>({ok:true})},getAccountTag:()=>account})
+   m.ctx.lifeMemoryCoordinator={recordEvents(events,opts){const queued=coordinator.recordEvents(events,opts);if(revoke==='source')current=false;if(revoke==='account')account='b'.repeat(16);return queued}}
+   const row=await m.run({bvid:m.bv,view_depth:'skim',record_session:false,include_comments:false,include_danmaku:false},{readCurrent:()=>current})
+   assert.equal(writes,revoke==='none'?1:0,revoke)
+   if(revoke==='source')assert.equal(row.ok,false)
+   else assert.equal(row.memoryWrite.status,revoke==='none'?'recorded':'not-recorded')
+  }finally{rmSync(dir,{recursive:true,force:true})}
+ }
+})
