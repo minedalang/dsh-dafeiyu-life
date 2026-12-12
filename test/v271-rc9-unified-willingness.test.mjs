@@ -53,7 +53,7 @@ test('independent candidate triggers share one model contract and existing plann
  for(const [kind,id] of [['comment_reply','reply_comment'],['write_dynamic','write_dynamic'],['share_video','share_video'],['followup','followup']]){
   const result=await x.decide({sourceKey:'trusted:'+id,candidates:[{id,kind,label:'真实候选'}]})
   assert.equal(result.ok,true,kind)
-  assert.equal(x.actor.verify(result.proof,kind).ok,!['dm_reply','comment_reply'].includes(kind))
+  assert.equal(x.actor.verify(result.proof,kind).ok,!['dm_reply','comment_reply','share_video'].includes(kind))
   x.actor.receipt(result.proof,{status:'verified'})
  }
  const ledger=JSON.parse(readFileSync(join(x.dir,'autonomous-planner.json'),'utf8'))
@@ -298,4 +298,22 @@ test('private pause context and verified share draft stay in their own willingne
  await Promise.all([pause,share,{scene:'video',trigger:'video-comment-consideration',sourceKey:'public:trusted-comment',candidates:[{id:'comment',kind:'video_comment',label:'公开评论'}]}].map(input=>x.actor.decide(input,{queueIfBusy:true})))
  assert.equal(prompts.length,3);assert.match(prompts[0],/PRIVATE_OWNER_WORDS/);assert.match(prompts[0],/PRIVATE_ASSISTANT_WORDS/);assert.match(prompts[0],/PRIVATE_PRIOR/);assert.doesNotMatch(prompts[0],/PRIVATE_SHARE_DRAFT/);assert.match(prompts[1],/PRIVATE_SHARE_DRAFT/);assert.doesNotMatch(prompts[1],/PRIVATE_OWNER_WORDS/);assert.doesNotMatch(prompts[2],/PRIVATE_/)
  const traces=JSON.stringify(x.trace.list());assert.match(traces,/main-short-pause-conversation/);assert.match(traces,/verified-share-draft/);assert.doesNotMatch(traces,/PRIVATE_/)
+})
+
+
+test('verified share decision seals exact final text, recipient and original source once',async t=>{
+ const x=fixture(t,{response:()=>JSON.stringify({action:'act',candidateId:'share_video',reason:'想分享'})})
+ const uid='42',bvid='BV1TxK2zCEir',sourceKey='share:'+uid+':'+bvid+':life-share:'+uid+':'+bvid
+ const text='这条想分享给你\nhttps://www.bilibili.com/video/'+bvid
+ const decision=await x.actor.decide({scene:'social-share',trigger:'video-selected',uid,sourceKey,
+  candidates:[{id:'share_video',kind:'share_video',label:'已核验分享'}],evidence:{candidateEvidence:{bvid,draft:text}},isCurrent:()=>true})
+ assert.equal(decision.ok,true)
+ const payload={uid,targetKey:sourceKey,text}
+ for(const bad of [{...payload,uid:'43'},{...payload,targetKey:sourceKey+'x'},{...payload,text:text+'!'},undefined])
+   assert.equal(x.actor.verify(decision.proof,'share_video',bad).ok,false)
+ assert.equal(x.actor.verify(decision.proof,'share_video',payload).ok,true)
+ assert.equal(x.actor.verify(decision.proof,'share_video',payload).ok,false)
+ assert.equal(x.calls(),1)
+ x.actor.receipt(decision.proof,{status:'verified',receiptId:'test-share-receipt'})
+ assert.equal(x.actor.verify(decision.proof,'share_video',payload).ok,false)
 })
