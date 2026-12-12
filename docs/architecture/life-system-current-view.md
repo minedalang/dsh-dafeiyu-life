@@ -937,11 +937,12 @@ semanticAdmission170 -.-> modelHealthUi
 %% @code semanticAdmission170 | index.js | const semanticIssue=
 
 %% 2.8.4: 绑定主 Session 的空闲维护独立于 Life 自主选择与记忆写入。
-mainCompact284["绑定主 Session｜open/closed queued 逐项精确确认；重放拦截未覆盖范围／空来源及无效来源保留 unknown；原始事件接口核验／活跃记忆事务互斥／原生压缩后回读 Token"]
+mainCompact284["绑定主 Session｜open/closed queued 逐项精确确认；重放拦截未覆盖范围／空来源及无效来源保留 unknown；完整待整理原始范围及同次来源核验／原事务互斥／Token 与有界记忆结算分离／native 遮蔽汇报核验"]
 nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史证据"]
 mainCompact284 --> nativeCompact284
 %% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor
 %% @code mainCompact284 | lib/main-session-source.mjs | async function recoverPending
+%% @code mainCompact284 | lib/main-session-source.mjs | async function verifyCompactionHistory
 %% @code mainCompact284 | lib/main-session-recovery.mjs | const confirmClosedQueued=
 %% @code nativeCompact284 | lib/main-session-compaction.mjs | services.compaction.compactNow
 
@@ -1546,11 +1547,12 @@ mainSessionWorkScope135 -->|强制工作委托| intentions
 %% dev.160: 主 Session 真实新局部补看复用逐次观看账本及本次图库引用；深层视图按真实时间范围归组。再次观看由 Life 自主选新范围或重看，不改变采样预算。存储预检与取消复用既有离线事务。
 
 %% 2.8.4: 绑定主 Session 的空闲维护独立于 Life 自主选择与记忆写入。
-mainCompact284["绑定主 Session｜open/closed queued 逐项精确确认；重放拦截未覆盖范围／空来源及无效来源保留 unknown；原始事件接口核验／活跃记忆事务互斥／原生压缩后回读 Token"]
+mainCompact284["绑定主 Session｜open/closed queued 逐项精确确认；重放拦截未覆盖范围／空来源及无效来源保留 unknown；完整待整理原始范围及同次来源核验／原事务互斥／Token 与有界记忆结算分离／native 遮蔽汇报核验"]
 nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史证据"]
 mainCompact284 --> nativeCompact284
 %% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor
 %% @code mainCompact284 | lib/main-session-source.mjs | async function recoverPending
+%% @code mainCompact284 | lib/main-session-source.mjs | async function verifyCompactionHistory
 %% @code mainCompact284 | lib/main-session-recovery.mjs | const confirmClosedQueued=
 %% @code nativeCompact284 | lib/main-session-compaction.mjs | services.compaction.compactNow
 
@@ -2246,11 +2248,12 @@ portableHistory170["停机暂存｜已知账号历史视频回执投影，不重
 %% @code portableHistory170 | lib/portable-history.mjs | export function activatePortableVideoHistory
 
 %% 2.8.4: 绑定主 Session 的空闲维护独立于 Life 自主选择与记忆写入。
-mainCompact284["绑定主 Session｜open/closed queued 逐项精确确认；重放拦截未覆盖范围／空来源及无效来源保留 unknown；原始事件接口核验／活跃记忆事务互斥／原生压缩后回读 Token"]
+mainCompact284["绑定主 Session｜open/closed queued 逐项精确确认；重放拦截未覆盖范围／空来源及无效来源保留 unknown；完整待整理原始范围及同次来源核验／原事务互斥／Token 与有界记忆结算分离／native 遮蔽汇报核验"]
 nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史证据"]
 mainCompact284 --> nativeCompact284
 %% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor
 %% @code mainCompact284 | lib/main-session-source.mjs | async function recoverPending
+%% @code mainCompact284 | lib/main-session-source.mjs | async function verifyCompactionHistory
 %% @code mainCompact284 | lib/main-session-recovery.mjs | const confirmClosedQueued=
 %% @code nativeCompact284 | lib/main-session-compaction.mjs | services.compaction.compactNow
 
@@ -2900,11 +2903,12 @@ ordinaryProgressiveOutcome135 --> episode
 %% dev.160: 主 Session 真实新局部补看复用逐次观看账本及本次图库引用；深层视图按真实时间范围归组。再次观看由 Life 自主选新范围或重看，不改变采样预算。存储预检与取消复用既有离线事务。
 
 %% 2.8.4: 绑定主 Session 的空闲维护独立于 Life 自主选择与记忆写入。
-mainCompact284["绑定主 Session｜open/closed queued 逐项精确确认；重放拦截未覆盖范围／空来源及无效来源保留 unknown；原始事件接口核验／活跃记忆事务互斥／原生压缩后回读 Token"]
+mainCompact284["绑定主 Session｜open/closed queued 逐项精确确认；重放拦截未覆盖范围／空来源及无效来源保留 unknown；完整待整理原始范围及同次来源核验／原事务互斥／Token 与有界记忆结算分离／native 遮蔽汇报核验"]
 nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史证据"]
 mainCompact284 --> nativeCompact284
 %% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor
 %% @code mainCompact284 | lib/main-session-source.mjs | async function recoverPending
+%% @code mainCompact284 | lib/main-session-source.mjs | async function verifyCompactionHistory
 %% @code mainCompact284 | lib/main-session-recovery.mjs | const confirmClosedQueued=
 %% @code nativeCompact284 | lib/main-session-compaction.mjs | services.compaction.compactNow
 

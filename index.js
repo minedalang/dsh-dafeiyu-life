@@ -8639,11 +8639,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       catch{return project(false)}
     },
     getAgent:()=>mainSessionBridge?.boundLiveAgent(),
-    getServices:agent=>({...resolveMainSessionCompactionServices(ctx,agent),verifyHistory:async(session,signal)=>{
-      const cut=session.seq-1,controller=ctx.get('sessionController');if(!Number.isSafeInteger(cut)||cut<0||typeof session.id!=='string'||typeof controller?.events!=='function')return false
-      const page=await controller.events({address:{kind:'session',sessionId:session.id},throughSeq:cut,beforeSeq:cut+1,maxMessages:50},signal)
-      return page?.cursor===cut&&Array.isArray(page.records)&&page.records.length>0&&page.records.at(-1)?.type==='event'&&page.records.at(-1)?.event?.seq===cut
-    }}),
+    getServices:agent=>({...resolveMainSessionCompactionServices(ctx,agent),verifyHistory:(session,signal)=>mainSessionSource.verifyCompactionHistory(session,signal)}),
   })
   // Local automatic memory is independent of the optional Bilibili bridge.
   // Only the existing bound live Session and effective account scope are read.

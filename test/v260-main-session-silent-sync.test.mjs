@@ -240,3 +240,24 @@ test('legacy collect-only preference stays off; reporting on/off does not erase 
   settings.mainSessionBridgeEnabled=true;assert.equal((await bridge.deliver({silent:true})).sent,1);assert.equal(calls.length,1);assert.equal(observed.length,2);assert.equal(bridge.status().history,2);assert.equal((await bridge.deliver({silent:true})).sent,0)
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+for(const scenario of ['native','changed-content','changed-incarnation','generic-edit'])test(`unknown inject history proof (${scenario}) never resends`,async()=>{
+ const dir=tmp(),rows={value:[]},surface=[],events=[];let calls=0,at=Date.parse('2026-10-31T11:00:00+08:00')
+ const session={id:'abc',seq:0,header:{id:'abc',createdAt:at,isSeeded:false},inheritedEventCount:0,deriveMessages:()=>surface}
+ const append=(type,data,surfaceOp)=>{const event={seq:session.seq++,time:at,type,data,surfaceOp};events.push(event);return event}
+ const agent={id:'abc',session,followup:async()=>assert.fail('no wake or resend'),inject:async m=>{calls++;append('user/message',m,'append');surface.push(m);throw Error('host accepted then transport lost')}}
+ const create=()=>createMainSessionBridge({dataDir:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:cfg,getWatched:()=>rows.value,getComments:()=>({rows:[]}),getSessionController:()=>({events:async req=>{const from=Math.max(0,req.beforeSeq-2);return {cursor:req.throughSeq,hasMore:from>0,records:events.slice(from,req.beforeSeq).map(event=>({type:'event',event}))}}}),now:()=>at})
+ try{
+  let bridge=create();bridge.collect();rows.value=[watched('BV1234567890')];assert.equal((await bridge.deliver({silent:true})).ok,false)
+  const id='compaction-1',checkpoint={id:'checkpoint',role:'user',source:{kind:'compact-checkpoint',compactionId:id},content:[{type:'text',text:'summary'}]};append('compaction/start',{compactionId:id,turn:null});append('compaction/summary',{compactionId:id,shadowedRange:{start:0,end:0},shadowedSeqs:[0]});append('user/message',checkpoint,{op:'replace',startSeq:0,endSeq:0});surface.splice(0,1,checkpoint)
+  // An incomplete compaction cannot prove delivery and must not resend.
+  bridge=create();assert.equal((await bridge.deliver({silent:true})).skipped,'delivery-unknown');assert.equal(calls,1)
+  append('compaction/end',{compactionId:id,turn:null})
+  if(scenario==='changed-content')events[0].data={...events[0].data,content:[{type:'text',text:'edited original'}]}
+  if(scenario==='changed-incarnation')session.header.createdAt++
+  if(scenario==='generic-edit'){append('fixture-replace',{}, {op:'replace',startSeq:3,endSeq:3});surface.length=0}
+  bridge=create();const settled=await bridge.deliver({silent:true});assert.equal(calls,1)
+  if(scenario==='native'){assert.equal(settled.sent,1);assert.equal(bridge.status().pending,0);assert.equal((await bridge.deliver({silent:true})).sent,0)}
+  else {assert.equal(settled.skipped,'delivery-unknown');assert.equal(bridge.status().pending,1)}
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
