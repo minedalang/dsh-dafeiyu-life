@@ -11,6 +11,7 @@ import {buildVideoExplorationEvent} from '../lib/video-experience.mjs'
 import {createLifeMemoryCoordinator} from '../lib/life-memory-coordinator.mjs'
 import {execFile,execFileSync,spawnSync} from 'node:child_process'
 import {promisify} from 'node:util'
+import {createHash} from 'node:crypto'
 const A='aaaaaaaaaaaaaaaa',B='bbbbbbbbbbbbbbbb',BV='BV1234567890'
 const NOW=Date.parse('2026-11-18T12:00:00Z'),DAY=86_400_000
 const event={kind:'watch',key:'video-explore:dev2-integration',bvid:BV,title:'已观察片段',at:NOW,accountTag:A,
@@ -868,3 +869,14 @@ for(const kind of ['standalone','business'])test(`cold rollback keeps revoked re
   assert.deepEqual(readFileSync(file),before)
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+
+test('known different CID cannot revise a live observation even with admitted focus proof',()=>setup(({gateway})=>{
+ const known={...event,key:'video-explore:cid-parent',experience:{...event.experience,visualReceipt:{...event.experience.visualReceipt,cid:'123'}}}
+ gateway.recordEvents([known]);const id='e-'+createHash('sha256').update(known.key).digest('hex').slice(0,18)
+ const review={reviewStatus:'model-observation-not-independent-semantic-proof',startMs:2000,endMs:8000,frameTimesMs:[2300,5500],description:'这段画面出现写着菜单的桌面。',cid:'456'}
+ const opts={memoryId:id,accountTag:A,bvid:BV,sourceProof:{internalToken:'test-only'},sourceRef:'focus:'+'d'.repeat(32),review}
+ assert.equal(gateway.recordVerifiedFocusRevision(opts).reason,'focus-source-cid-mismatch')
+ assert.equal(gateway.memoryDetailInfo({memoryId:id,accountTag:A}).available,false)
+ assert.equal(gateway.recordVerifiedFocusRevision({...opts,review:{...review,cid:'123'}}).ok,true)
+}))
