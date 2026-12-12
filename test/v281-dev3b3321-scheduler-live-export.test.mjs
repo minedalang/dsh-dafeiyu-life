@@ -578,3 +578,19 @@ test('CLI without URL preserves old sample age and rejects symlink samples',asyn
  assert.equal(read('live-status-availability.json').captured,true);assert.equal(read('live-status-snapshot.json').isLive,false);assert.ok(read('live-status-snapshot.json').sampleAgeSeconds>=3600)
  const unsafe=await helper(t,'',{prepare:({dir,duty})=>{const target=join(dir,'outside.json');writeFileSync(target,'{}');symlinkSync(target,join(duty,SCHEDULER_SAMPLE_FILE));assert.throws(()=>publishSchedulerSample(duty,{observedAt:Date.now()}),/unsafe-scheduler-sample/)}});assert.equal(unsafe.read('live-status-availability.json').captured,false)
 })
+
+test('运行日志投影真实调度、发送及采样详情；未分类原文与私密参数不进入浏览器摘要',t=>{
+ const d=mkdtempSync(join(tmpdir(),'runtime-detail-'));t.after(()=>rmSync(d,{recursive:true,force:true}));
+ const lines=[
+  '私信扫描结果（仅计数）：'+JSON.stringify({rows:30,alreadySeen:29,scanRemaining:1,sent:0,phase:'process',scanSource:'discovery',text:'PRIVATE_BODY',outcomes:{SECRET_UID:4}}),
+  '原生实时接收：same-account-command-candidate','原生实时接收：transport-error',
+  '视频画面未通过核验：vision_board_grid_mismatch；请查看管理中心视觉状态。',
+  '评论互动决策：已准备表达（等待实际发送门禁及回执）','评论发送结果：已核验回执',
+  '私信发送未核验：send-exception code=137014 type=ResponseCodeException',
+  '私信发送参数核验（脱敏）: wire=form-observed post_count=1 response_platform_code=137014 credential=SECRET_TOKEN',
+  '主 Session 静默同步：宿主注入已返回；本批 8 条，剩余 184 条',
+  '未知输出 PRIVATE_BODY', '原生实时接收：SECRET_TOKEN',
+  '私信扫描结果（仅计数）：{"rows":"SECRET_TOKEN"}',
+ ];writeFileSync(join(d,'duty.log'),lines.map((l,i)=>`2026-12-12T12:00:${String(i).padStart(2,'0')}.000+08:00 ${l}`).join('\n'));
+ const rows=readRuntimeLogs(d,{exportAll:true}).rows.reverse();assert.equal(rows.length,lines.length);assert.equal(rows[0].message,'私信扫描结果');assert.deepEqual(rows[0].counts.map(x=>x.value),[30,29,1,0]);assert.match(rows[0].detail,/防重登记不等于已读或回复/);assert.match(rows[1].detail,/不等于/);assert.equal(rows[2].level,'warning');assert.match(rows[3].detail,/格号/);assert.match(rows[4].detail,/尚未确认/);assert.match(rows[5].detail,/不等于已证实公开可见/);assert.match(rows[6].detail,/137014/);assert.match(rows[7].detail,/137014/);assert.deepEqual(rows[8].counts.map(x=>x.value),[8,184]);assert.match(rows[9].detail,/不显示原文/);assert.ok(rows.every(r=>r.detail||r.counts?.length));assert.doesNotMatch(JSON.stringify(rows),/PRIVATE_BODY|SECRET_TOKEN|SECRET_UID/);
+});

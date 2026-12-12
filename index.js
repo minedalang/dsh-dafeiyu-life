@@ -5647,6 +5647,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     selfUid: () => String(dmCred(stateDir)?.dedeuserid || ''),
     fetchIncoming: getNewDmMessages,
     fetchContactSnapshot:fetchDmContactSnapshot,
+    captureSendReceiptInspection:accountUid=>{
+      const scope=trustedLifeAccountTag(),generation=accountBinding.generation()
+      return ({uid,sourceMessageId})=>scope&&scope===trustedLifeAccountTag()&&generation===accountBinding.generation()&&String(accountBinding.status().activeUid||'')===accountUid
+        ?socialSendTransaction.inspectEvent({channel:'dm',eventKey:`dm:${uid}:${String(sourceMessageId).slice(0,80)}:bubble:1`,expectedScope:scope}):null
+    },
     // The same account-scoped read budget guards normal scans, fast checks
     // and authenticated Life continuation reads. No independent -509 lane.
     getRecoveryReadGate:()=>{
