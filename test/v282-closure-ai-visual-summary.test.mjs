@@ -269,3 +269,45 @@ test('fresh detail rechecks original policy inside the outbox even when caller s
   }finally{gate.close();rmSync(dir,{recursive:true,force:true})}
  }
 })
+
+
+test('actual focus CID stays in review and known different pages do not invoke summary',async()=>{
+ const {verifyVideoFocusReview}=await import('../lib/video-focus-review.mjs')
+ const v={...visual,sampling:{...visual.sampling,cid:'9007199254740993'}}
+ const evidence=buildVideoEvidenceBundle({bvid:BV,info,visual:v})
+ const plan={status:'ready',startSeconds:17,endSeconds:29,networkBudgetBytes:25165824}
+ const proof=verifyVideoFocusReview({bvid:BV,plan,result:v,evidence})
+ assert.equal(proof.cid,'9007199254740993')
+ assert.deepEqual(proof.frameTimesMs,[18000,19000,20000,21000,22000,23000])
+ let calls=0
+ const synth=(overviewCid,focusCid)=>synthesizeFocusVisualMemory({overviewNotes:global,focusDescription:focused,overviewCid,focusCid,invokeModel:async()=>{calls++;return '视觉整合摘要：'+merged}})
+ assert.equal((await synth('1',proof.cid)).ok,false);assert.equal(calls,0)
+ assert.equal((await synth(proof.cid,proof.cid)).ok,true);assert.equal(calls,1)
+ assert.equal((await synth(undefined,proof.cid)).ok,true);assert.equal(calls,2,'legacy unknown is not a known conflict')
+ assert.equal(verifyVideoFocusReview({bvid:BV,plan,result:v,evidence:{...evidence,sources:evidence.sources.map(x=>x.kind==='decoded_visual_analysis'?{...x,cid:'2'}:x)}}),null)
+ const legacy=verifyVideoFocusReview({bvid:BV,plan,result:visual,evidence:buildVideoEvidenceBundle({bvid:BV,info,visual})})
+ assert.equal(legacy.cid,undefined)
+})
+
+test('memory admission and role projection preserve separate source facts, not cross-part merged notes',async()=>{
+ const {buildVideoPerceptionHandoff,projectVideoModelView,projectVideoRevisitModelView}=await import('../lib/video-perception-handoff.mjs')
+ const {buildVideoPerceptionTimeline}=await import('../lib/video-perception-timeline.mjs')
+ const v={...visual,sampling:{...visual.sampling,cid:'123'}}
+ const review={reviewStatus:'model-observation-not-independent-semantic-proof',source:'decoded-public-video-focus',cid:'456',startMs:17000,endMs:29000,frameTimesMs:[18000,19000],description:'另一分P出现了一只红色气球'}
+ const event=buildVideoExplorationEvent({bvid:BV,info,visual:v,operationId:'focus-cid-test',accountTag:A,focusReview:review,integratedVisualNotes:[merged]})
+ assert.equal(event.experience.visualReceipt.cid,'123');assert.equal(event.experience.focusWindow,undefined)
+ assert.notEqual(event.experience.visualNotesMethod,'text-model-focus-merge');assert.doesNotMatch(JSON.stringify(event.experience.visualSceneNotes),/红色气球/)
+ const evidence=buildVideoEvidenceBundle({bvid:BV,info,visual:v})
+ const timeline=buildVideoPerceptionTimeline({bvid:BV,evidence,visual:v})
+ const handoff=buildVideoPerceptionHandoff({bvid:BV,depth:'deep',info,visual:v,evidence,timeline})
+ const projected=projectVideoModelView({ok:true,action:'watch',bvid:BV,info,visual:v,videoEvidence:evidence,perceptionHandoff:handoff,postOverviewFocus:{reviews:[review]}})
+ assert.equal(projected.perceptionHandoff.video.cid,'123')
+ assert.equal(projected.perceptionHandoff.video.focusReviews[0].cid,'456')
+ assert.equal(projected.perceptionHandoff.video.focusReviews[0].sourceAlignment,'different-source-cids-not-time-aligned')
+ assert.equal(projectVideoRevisitModelView({ok:true,bvid:BV,review}).review.cid,'456')
+ const ref='focus:'+'a'.repeat(32)
+ assert.ok(buildFreshVideoDetails({bvid:BV,info,visual:v,event,sourceRef:ref}).length)
+ assert.deepEqual(buildFreshVideoDetails({bvid:BV,info,visual:v,event:{...event,experience:{...event.experience,visualReceipt:{...event.experience.visualReceipt,cid:'456'}}},sourceRef:ref}),[])
+ const changed={...event.experience.visualReceipt,frameTimesMs:[18000,19000,20001,21000,22000,23000]}
+ assert.deepEqual(buildFreshVideoDetails({bvid:BV,info,visual:v,event:{...event,experience:{...event.experience,visualReceipt:changed}},sourceRef:ref}),[])
+})

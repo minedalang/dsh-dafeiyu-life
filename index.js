@@ -163,7 +163,7 @@ import {hasNewFocusFrameSample} from './lib/video-exploration-budget.mjs'
 import {verifyEpisodeVideoVisual,verifyEpisodeVideoPartial,verifyEpisodeVideoSpeech,freshVideoReplayId,freshVideoExperienceObservationId,attachVideoObservationReceipt,carryVideoObservationReceipt} from './lib/life-episode-video-visual.mjs'
 import {settleVideoTodoRead} from './lib/life-video-episode-evidence.mjs'
 import {runLifeChosenVideoRead,runLifePostOverviewReview,runLifePostOverviewBatchReview,lifeFocusBatchPrompt} from './lib/life-video-read-admission.mjs'
-import {buildVideoEvidenceBundle} from './lib/video-evidence-bundle.mjs'
+import {buildVideoEvidenceBundle,differentVideoSourceCid} from './lib/video-evidence-bundle.mjs'
 import {buildVideoPerceptionTimeline} from './lib/video-perception-timeline.mjs'
 import {buildVideoPerceptionHandoff,projectVideoModelView,projectVideoTodoModelView,projectVideoRevisitModelView} from './lib/video-perception-handoff.mjs'
 import {planVideoFocusReview,planGlobalPreviewFocusCandidates,verifyVideoFocusReview,diagnoseVideoFocusReceipt} from './lib/video-focus-review.mjs'
@@ -2896,6 +2896,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         if(Array.isArray(internal.lifeGlobalNotes)&&internal.lifeGlobalNotes.length>0){
           const merged=await synthesizeFocusVisualMemory({
             overviewNotes:internal.lifeGlobalNotes,focusDescription:confirmed.description,
+            overviewCid:internal.lifeGlobalCid,focusCid:confirmed.cid,
             invokeModel:(prompt,maxChars)=>invokeInteractionPrompt(prompt,maxChars,{modelRoute:'videoSummary'})})
           if(merged.ok&&videoVisionCurrent(visualEpoch)&&readCurrent()&&trustedLifeAccountTag()===initialLifeAccountTag&&cfg.masterEnabled===true){
             integratedVisualNotes=merged.notes
@@ -3379,6 +3380,9 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
             // answers and image bytes are not permanent memory; do not guess a
             // link to a historical episode simply from the same BV.
             let memoryState='not-recorded',deepMemory={status:'not-recorded'}
+            // A current observation from a known different part is still real.
+            // Keep it independent rather than filling a historical gap in the wrong part.
+            const revisionParent=partialParent&&differentVideoSourceCid(partialParent.cid,confirmed.cid)?null:partialParent
             try{
               const event=buildVideoExplorationEvent({bvid,info,visual,source:'bili-life',
                 purpose:'life-voluntary-focus-read',operationId:observationId,autonomousSelected:true,accountTag:account})
@@ -3386,7 +3390,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
                 event.note='自主补看一个已核实的公开视频时间窗口'
                 event.experience.focusWindow={startMs:confirmed.startMs,endMs:confirmed.endMs,
                   frames:confirmed.frameTimesMs.length,source:'decoded-public-video-focus'}
-                const result=await persistFreshVideoDetail({event,bvid,info,visual,account,review:confirmed,partialParent,readCurrent:()=>scopeCurrent()&&recallStillValid()})
+                const result=await persistFreshVideoDetail({event,bvid,info,visual,account,review:confirmed,partialParent:revisionParent,readCurrent:()=>scopeCurrent()&&recallStillValid()})
                 memoryState=result.eventStatus
                 deepMemory=result.ok?{status:'updated',memoryId:result.memoryId,shallowVersion:result.shallowVersion,deepFragments:result.deepFragments,...(result.sourceRef?{sourceRef:result.sourceRef}:{})}:
                   {status:result.pending?'pending':'not-updated',reason:result.reason}
@@ -3408,7 +3412,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
               anchorSeconds:plan.anchorSeconds,origin:plan.origin,review:confirmed,experienceState:memoryState,deepMemory,
               limits:['sampled-window-only','not-full-video-playback','no-audio-perception',
                 'new-observation-does-not-prove-prior-knowledge'],noExternalActions:true},{observationId,bvid,accountTag:account,visual,proof:confirmed,
-              visualGalleryId:focusGalleryId,memoryWrite:{status:memoryState,detailStatus:deepMemory.status,memoryId:deepMemory.memoryId},memoryAdmitted:!partialParent&&memoryState==='coordination-pending',phase:'focus'})
+              visualGalleryId:focusGalleryId,memoryWrite:{status:memoryState,detailStatus:deepMemory.status,memoryId:deepMemory.memoryId},memoryAdmitted:!revisionParent&&memoryState==='coordination-pending',phase:'focus'})
           })
         }})
     }
@@ -8476,7 +8480,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       ['independent_dsh','independent_local','independent_native'].includes(resolvedVisionMode())&&
       lifeOpportunityAccountReady()&&!accountBinding.status().blocked},
     withLifeVisualObservationLease:(target,run)=>withLifeVideoVisualLease(stateDir,target,run),
-    executeLifeVideoObservation:async({bvid,viewDepth,accountTag,focusWindow,globalVisualNotes,previousVerifiedFocusWindows,networkBudgetBytes,frameBudgetLimit,galleryGroupId,onVisualDiagnosticRaw,isCurrent=()=>false})=>{
+    executeLifeVideoObservation:async({bvid,viewDepth,accountTag,focusWindow,globalVisualNotes,globalVisualCid,previousVerifiedFocusWindows,networkBudgetBytes,frameBudgetLimit,galleryGroupId,onVisualDiagnosticRaw,isCurrent=()=>false})=>{
       refreshCfg()
       if(cfg.masterEnabled!==true||cfg.lifeAgentMode!=='active'||cfg.visionEnabled!==true||
          !['independent_dsh','independent_local','independent_native'].includes(resolvedVisionMode())||
@@ -8491,6 +8495,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
           explorationPurpose:focusWindow?'life-episode-voluntary-focus':'life-episode-voluntary-visual'},
           {lifeChoiceVerified:true,
             lifeGlobalNotes:focusWindow?globalVisualNotes:undefined,
+            lifeGlobalCid:focusWindow?globalVisualCid:undefined,
             previousVerifiedFocusWindows:focusWindow?previousVerifiedFocusWindows:undefined,
             lifeFocusAccountTag:accountTag,lifeGalleryGroupId:galleryGroupId,onVisualDiagnosticRaw,readCurrent:isCurrent,releaseVisionCapacity})}).catch(()=>({ok:false,reason:'life-vision-resource-unavailable'}))
     },
