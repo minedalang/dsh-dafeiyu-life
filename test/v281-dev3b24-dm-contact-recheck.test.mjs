@@ -253,3 +253,18 @@ test('手动复核选择沉默仅有两次业务读取，没有发送前或送�
  assert.equal((await inst.inspectContact(UID)).state,'local-replied');
  await writeDb(dir,{...p,seenDispositions:[{id:ID,status:'send-unknown'}]});const frozen=engine(dir,{fetchContactSnapshot:async()=>old,send:async()=>{sends++}});const uncertain=await frozen.inspectContact(UID);assert.equal(uncertain.state,'outcome-unknown');assert.ok(!uncertain.token);assert.equal(sends,1);
  }));
+
+test('人工复核未知发送精确读取原事务 POST 证据，不暴露来源或重发',()=>dirRun(async dir=>{
+ const {createSocialSendTransaction}=await import('../lib/social-send-transaction.mjs');const scope='a'.repeat(16);let current=scope,generated=0,sent=0;
+ const tx=createSocialSendTransaction({dataDir:dir,getAccountTag:()=>current,now:()=>T-1000});
+ const eventKey=`dm:${UID}:${ID}:bubble:1`;
+ await tx.execute({channel:'dm',eventKey},async()=>({ok:false,failureEvidence:{source:'dm-post',platformCode:137014,messagePresent:true}}));
+ const p={...person(),lastRepliedAt:0,stranger:{status:'uncertain',count:1,sourceMessageId:ID},seenDispositions:[{id:ID,status:'send-unknown'}],lastInboundOutcome:{status:'send-unknown',at:T,inboundAt:T-10000}};
+ await writeDb(dir,p);const before=await readFile(join(dir,'dm-autoreply-state.json'),'utf8');
+ const inst=engine(dir,{captureSendReceiptInspection:()=>({uid,sourceMessageId})=>tx.inspectEvent({channel:'dm',eventKey:`dm:${uid}:${sourceMessageId}:bubble:1`,expectedScope:scope}),generateReply:async()=>{generated++},send:async()=>{sent++}});
+ const checked=await inst.inspectContact(UID);assert.equal(checked.state,'outcome-unknown');assert.deepEqual(checked.sendEvidence,{state:'uncertain',postCode:137014,at:T-1000});assert.equal(checked.token,undefined);assert.equal(checked.sourceMessageId,undefined);assert.doesNotMatch(JSON.stringify(checked),/evt-1|最近怎么样/);
+ assert.equal((await inst.listRecentConversations())[0].strangerRepliesUsed,1);assert.equal((await inst.listRecentConversations())[0].lastRepliedAt,0);
+ current='b'.repeat(16);assert.equal((await inst.inspectContact(UID)).sendEvidence,undefined);
+ current=scope;assert.equal(tx.inspectEvent({channel:'dm',eventKey:eventKey+'-wrong'}),null);assert.equal((await tx.execute({channel:'dm',eventKey},async()=>{sent++})).no_retry,true);
+ assert.equal(await readFile(join(dir,'dm-autoreply-state.json'),'utf8'),before);assert.equal(generated,0);assert.equal(sent,0);
+}));
