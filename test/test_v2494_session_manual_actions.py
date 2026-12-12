@@ -150,3 +150,23 @@ class ExactManualCommentTests(unittest.IsolatedAsyncioTestCase):
         with patch.dict(os.environ,{'BILI_SESSION_MANUAL_ACTIONS_ENABLED':'1'}):
             result=json.loads(await scope['bili_reply_manual']('BV1abcde1234','原样 @朋友 正文',confirm=True))
         self.assertFalse(result['ok']);self.assertIn('正文',result['error']);self.assertEqual(effects,[]);self.assertIsNone(exact.get());self.assertEqual(len(settled),1)
+
+
+class ExactManualCommentReceiptTests(unittest.IsolatedAsyncioTestCase):
+    async def test_existing_string_id_preserves_integer_precision_without_changing_acceptance(self):
+        from contextvars import ContextVar
+        from types import SimpleNamespace
+        node=next(n for n in ast.parse(SOURCE).body if isinstance(n,ast.AsyncFunctionDef) and n.name=='bili_reply_manual');node.decorator_list=[]
+        raw={'success':True,'rpid':9007199254740993};settled=[]
+        async def reply(**kwargs):return json.dumps(raw)
+        scope={'os':os,'json':json,'_MANUAL_COMMENT_EXACT':ContextVar('exact',default=None),'_guard':lambda _: '',
+               '_valid_bv':lambda v:v,'get_cred':lambda:SimpleNamespace(dedeuserid='123'),'bili_reply':reply,
+               '_claim_session_manual_action':lambda *_:{'ok':True,'body_hash':'hash','day':'today'},
+               '_finish_session_manual_action':lambda *args:settled.append(args)}
+        exec(compile(ast.fix_missing_locations(ast.Module(body=[node],type_ignores=[])),'<exact-receipt>','exec'),scope)
+        with patch.dict(os.environ,{'BILI_SESSION_MANUAL_ACTIONS_ENABLED':'1'}):
+            for data,want in [({'success':True,'rpid':9007199254740993},'9007199254740993'),({'success':True,'rpid':9007199254740993,'rpid_str':'9007199254740995'},'9007199254740995'),({'success':True},None),({'success':True,'rpid':True},None)]:
+                raw=data
+                out=json.loads(await scope['bili_reply_manual']('BV1abcde1234','fixture',confirm=True))
+                self.assertTrue(out['ok']);self.assertEqual(out['receipt'].get('rpid_str'),want);self.assertIn('公开可见性',out['message'])
+        self.assertEqual(len(settled),4)

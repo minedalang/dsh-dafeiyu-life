@@ -109,3 +109,20 @@ test('native success without measured reduction does not form a log-only revisio
 test('automatic memory requires positive bound raw history proof before native compression',async()=>{
  const f=fixture();f.tokens=150000;f.p.historyRequired=true;let proved=false;f.services.verifyHistory=async(s,signal)=>{assert.equal(s,f.a.session);assert.equal(signal.aborted,false);return proved};await f.c.check();assert.equal(f.c.status().phase,'memory-unsettled');assert.equal(f.counts[1],0);proved=true;f.advance();await f.c.check();assert.equal(f.c.status().phase,'settled');assert.equal(f.counts[1],1);assert.equal(f.c.status().tokens,29000)
 })
+
+test('same Session but changed account/integration scope cannot reuse old protected meter',async()=>{
+ const f=fixture();f.p.scope='first';f.p.memorySettlementRequired=true;f.tokens=240000;await f.c.check();assert.equal(f.c.status().tokens,240000)
+ f.p.scope='second';assert.equal(f.c.status().tokens,null);f.tokens=310000;await f.c.check();assert.equal(f.c.status().tokens,310000);assert.deepEqual(f.counts,[2,0])
+ f.p.scope='third';let resolve;f.measure=()=>new Promise(r=>resolve=r);const work=f.c.check();f.p.scope='fourth';resolve({totalTokens:410000});await work;assert.equal(f.c.status().tokens,null);assert.deepEqual(f.counts,[3,0])
+})
+test('scope change after native dispatch or readback never labels new scope settled or failed',async()=>{
+ for(const stage of ['dispatch','readback','failure']){
+  const f=fixture();f.p.scope='first';f.tokens=400000;let release,reads=0
+  if(stage==='readback'){f.measure=()=>++reads===1?{totalTokens:400000}:new Promise(r=>release=r)}
+  else f.compact=()=>new Promise((r,j)=>release=stage==='failure'?j:r)
+  const pending=f.c.check();for(let i=0;i<10&&!release;i++)await Promise.resolve();assert.equal(typeof release,'function');assert.equal(f.counts[1],1)
+  f.p.scope='second';assert.equal(f.c.status().phase,'waiting');assert.equal(f.c.status().tokens,null)
+  release(stage==='failure'?Error('native failure'):stage==='readback'?{totalTokens:29000}:{summary:'old scope'});await pending
+  assert.equal(f.c.status().phase,'waiting');assert.equal(f.c.status().tokens,null);assert.equal(f.c.status().lastAttemptAt,null);assert.equal(f.c.nativeActive(),false)
+ }
+})

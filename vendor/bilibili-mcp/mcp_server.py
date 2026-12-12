@@ -3649,6 +3649,10 @@ async def bili_reply_manual(bvid: str, text: str, rpid: int = 0, root: int = 0, 
             try: result=json.loads(raw) if isinstance(raw,str) else raw
             except Exception: result={'success':False,'error':str(raw)[:160]}
             if isinstance(result,dict) and result.get('success') is True:
+                # Keep the existing exact string ID across JSON/JavaScript, even
+                # when the platform supplies only its integer form.
+                if not result.get('rpid_str') and type(result.get('rpid')) is int and result['rpid'] > 0:
+                    result['rpid_str'] = str(result['rpid'])
                 _finish_session_manual_action(uid,'comment',target,claim['body_hash'],claim['day'],'ok','B站接口接受评论')
                 return json.dumps({'ok':True,'action':'comment' if not target_rpid else 'reply','bvid':bv,'receipt':result,'message':'B站接口已接受请求；公开可见性仍需以实际页面核实。'},ensure_ascii=False)
             _finish_session_manual_action(uid,'comment',target,claim['body_hash'],claim['day'],'uncertain',str(result.get('error') or result)[:160])

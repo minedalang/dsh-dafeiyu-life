@@ -296,3 +296,15 @@ test('附件准备失败无模型请求、无秘密错误原文；宿主错误�
   const scoped={get:key=>key==='llm'?llm:attachments,get llm(){throw Error('no injection')},get attachments(){throw Error('no injection')}}
   assert.equal(hostLlmService(scoped),llm);assert.equal(hostAttachmentStore(scoped),attachments)
  })
+
+test('runtime registry membership matches catalog IDs without inheriting its presentation cap',async()=>{
+ const {readHostModelCatalog}=await import('../lib/model-catalog.mjs')
+ const llm=mockLlm();llm.listProviders=()=>({providers:[{name:'custom'},{id:'canonical',name:'display-only'},...Array.from({length:45},(_,i)=>({id:'p'+i}))]})
+ llm.listModels=()=>[{id:'m',reasoningEfforts:{high:'high'}}]
+ const catalog=await readHostModelCatalog(llm,{})
+ assert.ok(catalog.rows.some(x=>x.id==='custom'));assert.equal(catalog.rows.length,40)
+ for(const provider of ['custom','p44'])assert.equal(await runHostModelText({llm,custom:{provider,model:'m',reasoningEffort:'high'},prompt:'fixture'}),'已完成')
+ await assert.rejects(runHostModelText({llm,custom:{provider:'display-only',model:'m'},prompt:'fixture'}),/NO_ADAPTER/)
+ await assert.rejects(runHostModelText({llm,custom:{provider:'custom',model:'m',reasoningEffort:'low'},prompt:'fixture'}),/does not support reasoning effort/)
+ assert.deepEqual(llm.requests.map(x=>x.provider),['custom','p44'])
+})

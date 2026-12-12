@@ -2603,29 +2603,29 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   // Exact event identity; no time/BV heuristic and no permanent archive fallback.
   const persistFreshVideoDetail=async({event,bvid,info,visual,account,review=null,partialParent=null,readCurrent=()=>true})=>{
     refreshCfg()
-    if(!readCurrent()||!lifeMemory||!event||event.accountTag!==account||account!==trustedLifeAccountTag()||
-       accountBinding.status().blocked||cfg.masterEnabled!==true||cfg.visionEnabled!==true||!hasCredential())
-      return {ok:false,reason:'account-or-permission-changed',eventStatus:'not-recorded'}
+    const admissionCurrent=()=>readCurrent()&&!!lifeMemory&&!!event&&event.accountTag===account&&account===trustedLifeAccountTag()&&
+       !accountBinding.status().blocked&&cfg.masterEnabled===true&&cfg.visionEnabled===true&&hasCredential()
+    if(!admissionCurrent())return {ok:false,reason:'account-or-permission-changed',eventStatus:'not-recorded'}
     const memoryId=partialParent?.memoryId||'e-'+createHash('sha256').update(event.key).digest('hex').slice(0,18)
     const sourceRef=(review?'focus:':'observation:')+createHash('sha256').update(event.key).digest('hex').slice(0,32)
     const fragments=buildFreshVideoDetails({bvid,info,visual,event,sourceRef})
     const ownerSession=event.experience?.source==='main-session'
     const proof=Object.freeze({memoryId,accountTag:account,bvid,sourceRef,fragmentCount:fragments.length,
-      visibility:ownerSession?'private-session':'public-event',at:Date.now(),readCurrent})
+      visibility:ownerSession?'private-session':'public-event',at:Date.now(),readCurrent:admissionCurrent})
     admittedOwnerFocusProofs.add(proof)
     try{
       // The proof is in-process only. The Gateway atomically commits the
       // parent + already admitted fragments before its separate attachment write.
       if(partialParent){
-        if(!fragments.length||!readCurrent())return {ok:false,reason:'no-fresh-detail-evidence',eventStatus:'not-recorded'}
+        if(!fragments.length||!admissionCurrent())return {ok:false,reason:'no-fresh-detail-evidence',eventStatus:'not-recorded'}
         const result=lifeMemory.recordVerifiedFocusRevision({memoryId,accountTag:account,bvid,review,sourceProof:proof,sourceRef,verifiedFragments:fragments,partialGapAtMs:partialParent.partialGapAtMs})
         return {...result,memoryId,...(result.ok?{sourceRef}:{}),eventStatus:result.ok?'recorded':result.pending?'coordination-pending':'not-recorded'}
       }
-      const stored=await lifeMemoryCoordinator?.recordEvents([event],{reflect:true,isCurrent:readCurrent,
+      const stored=await lifeMemoryCoordinator?.recordEvents([event],{reflect:true,isCurrent:admissionCurrent,
         ...(fragments.length?{detailAdmission:{fragments,sourceProof:proof,review,sourceRef}}:{})})
       if(!stored)throw Error('人生记忆协调器尚未就绪')
       // Scope can change while waiting for the coordinator outbox lock.
-      if(stored.admitted===false)return {ok:false,reason:stored.reason,eventStatus:'not-recorded'}
+      if(stored.admitted===false||stored.ok===false&&stored.admitted!==true)return {ok:false,reason:stored.reason,eventStatus:'not-recorded'}
       return {...(stored.detailWrite||{ok:false,reason:fragments.length?'detail-not-admitted':'no-fresh-detail-evidence'}),memoryId,
         eventStatus:stored.skipped==='cached-visual'?'not-recorded-cached':stored.ok===false?'coordination-pending':'recorded'}
     }finally{admittedOwnerFocusProofs.delete(proof)}
@@ -2930,8 +2930,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
           memoryWrite={status:detail.eventStatus,detailStatus:detail.ok?'recorded':detail.pending?'pending':'not-recorded',...(detail.ok?{memoryId:detail.memoryId}:{detailReason:detail.reason||'write-failed'})}
           log('Life 深层观察附件：'+(detail.ok?'已写入 '+detail.memoryId:String(detail.reason||'write-failed')))
         }else{
-          const synced=await lifeMemoryCoordinator?.recordEvents([event],{reflect:true});if(!synced)throw Error('人生记忆协调器尚未就绪')
-          memoryWrite={status:synced.skipped==='cached-visual'?'not-recorded-cached':synced.ok===false?'coordination-pending':'recorded',detailStatus:'not-recorded'}
+          const synced=await lifeMemoryCoordinator?.recordEvents([event],{reflect:true,isCurrent:()=>readCurrent()&&(!initialLifeAccountTag||initialLifeAccountTag===trustedLifeAccountTag())});if(!synced)throw Error('人生记忆协调器尚未就绪')
+          memoryWrite={status:synced.skipped==='cached-visual'?'not-recorded-cached':(synced.admitted===false||synced.ok===false&&synced.admitted!==true)?'not-recorded':synced.ok===false?'coordination-pending':'recorded',detailStatus:'not-recorded'}
         }
       }
       else log('视频探索没有可验证的标题/资料，不生成生活观看经历：'+bvid)
@@ -3616,20 +3616,20 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       if(!/^BV[0-9A-Za-z]{10}$/.test(bvid))return {ok:false,error:'关注待办缺少目标视频 BV 号'}
       const result=parseMaybeJson(await call('bili_follow_creator_manual',{bvid,reason:'主人明确授权的自主待办',confirm:true},writeOptions))
       if(result?.ok===true&&result?.action==='follow')return {ok:true,summary:`已确认关注视频 ${bvid} 的 UP 主。`,data:result}
-      return {ok:false,uncertain:result?.status==='uncertain-no-retry',error:String(result?.error||'B站没有确认关注成功'),data:result}
+      return {ok:false,uncertain:result?.no_retry===true||result?.status==='uncertain-no-retry',error:String(result?.error||'B站没有确认关注成功'),data:result}
     }
     if(task?.type==='unfollow_creator'){
       if(!/^[1-9]\d{0,18}$/.test(uid))return {ok:false,error:'取关待办缺少有效 UID'}
       const result=parseMaybeJson(await call('bili_unfollow_creator_manual',{uid:Number(uid),reason:'主人明确授权的自主待办',confirm:true},writeOptions))
       if(result?.ok===true&&result?.action==='unfollow')return {ok:true,summary:`已确认取关 UID ${uid}。`,data:result}
-      return {ok:false,uncertain:result?.status==='uncertain-no-retry',error:String(result?.error||'B站没有确认取关成功'),data:result}
+      return {ok:false,uncertain:result?.no_retry===true||result?.status==='uncertain-no-retry',error:String(result?.error||'B站没有确认取关成功'),data:result}
     }
     if(task?.type==='comment_video'){
       if(!/^BV[0-9A-Za-z]{10}$/.test(bvid)||!String(task.text||'').trim())return {ok:false,error:'评论待办缺少 BV 号或明确正文'}
       if(Number(cfg.commentDailyLimit)<=0)return {ok:false,error:'公开评论额度为 0'}
       const result=parseMaybeJson(await lifeSocialWrite('comment',()=>call('bili_reply_manual',{bvid,text:String(task.text).slice(0,2000),rpid:Math.max(0,Math.floor(Number(task.rpid)||0)),root:Math.max(0,Math.floor(Number(task.root)||0)),confirm:true},writeOptions)))
       if(confirmedOwnerCommentReceipt(result, Number(task.rpid)>0?'reply':'comment').ok)return {ok:true,summary:`B站已接受 ${bvid} 的评论操作。`,data:result}
-      return {ok:false,uncertain:result?.status==='uncertain-no-retry'||result?.uncertain===true,error:String(result?.error||'B站没有确认评论成功'),data:result}
+      return {ok:false,uncertain:result?.no_retry===true||result?.status==='uncertain-no-retry'||result?.uncertain===true,error:String(result?.error||'B站没有确认评论成功'),data:result}
     }
     if(task?.type==='dm_friend'){
       if(!/^[1-9]\d{0,18}$/.test(uid)||!String(task.text||'').trim())return {ok:false,error:'私信待办缺少 UID 或明确正文'}
@@ -3637,7 +3637,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       if(!friends.some(x=>String(x.uid)===uid&&x.dm===true))return {ok:false,error:'接收者不在允许私信的白名单中'}
       const result=parseMaybeJson(await lifeSocialWrite('dm',()=>call('bili_send_message_manual',{receiver_uid:Number(uid),text:String(task.text).slice(0,450),confirm:true},writeOptions)))
       if(result?.ok===true&&result?.action==='dm')return {ok:true,summary:`已确认给白名单好友 UID ${uid} 发送私信。`,data:{ok:true,sent:true,action:'dm'}}
-      return {ok:false,uncertain:result?.status==='uncertain-no-retry'||result?.uncertain===true,error:String(result?.error||'B站没有确认私信成功'),data:result}
+      return {ok:false,uncertain:result?.no_retry===true||result?.status==='uncertain-no-retry'||result?.uncertain===true,error:String(result?.error||'B站没有确认私信成功'),data:result}
     }
     return {ok:false,error:'不支持的待办类型'}
   }

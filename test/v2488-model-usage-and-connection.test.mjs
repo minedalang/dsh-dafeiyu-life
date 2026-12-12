@@ -76,14 +76,17 @@ test('页面每个当前模型都有调用统计和独立测试按钮，旧路�
   assert.doesNotMatch(html,/id="models-ownerDmAgent-test"/)
   assert.match(server,/task==='ownerDmAgent'\) throw Error\('该独立模型路由已退役/)
   assert.match(ui,/await request\('\/model-usage',undefined, \{pageScope\}\)/)
-  assert.match(ui,/await request\('\/model-test',\{task\}\)/)
+  assert.match(ui,/await request\('\/model-test',\{task,expectedRoute:formRoute\}\)/)
   assert.match(server,/path === '\/api\/bili-duty\/model-test'/)
   assert.match(server,/path === '\/api\/bili-duty\/model-usage'/)
   const start=server.indexOf('async function testConfiguredModel('),end=server.indexOf('async function invokeMemoryPrompt(',start)
   const testing=server.slice(start,end)
   assert.doesNotMatch(testing,/recordModelTask\(/)
   assert.doesNotMatch(testing,/modelTestNextAt/)
-  assert.match(testing,/assertVerifiedHeadless\(args,overlay,\{kind:'model-test',stateDir\},task==='video'\?'main':task\)/)
+  assert.match(testing,/hostVerification\.verify\(route,async\(llm,actual\)=>/)
+  assert.match(testing,/hostText\(llm,'这是一个只读模型连接自检。不要调用任何工具/)
+  assert.match(testing,/throw hostUnavailable\(\)/)
+  assert.doesNotMatch(testing,/assertVerifiedHeadless|spawn\(|execFile\(/)
   assert.match(testing,/DAFEIYU_MODEL_TEST_OK/)
   assert.match(html,/连接测试只检查能否访问模型，图片理解是否正确请用下方原图验收/)
   assert.match(html,/手动连接测试会真实调用 AI 模型，可能产生供应商费用；不计入插件日常调用统计不代表免费/)
@@ -140,19 +143,21 @@ test('真实连接测试可连续成功两次，未完成时仍拒绝第二次�
 test('远程视觉与视频文字复测使用实际宿主路由，不启动旧 CLI',async()=>{
  const source=read('index.js');const functionSource=source.slice(source.indexOf('async function testConfiguredModel('),source.indexOf('// Host-only model-call telemetry.'));
  const {resolveVisionModelRoute}=await import('../lib/vision-model-route.mjs');
- const create=new Function('deps',`const {MODEL_TASKS,refreshCfg,hostModel,hostText,cfg,resolveDsh,resolveHostModelRoute,withDefaultModelEffort,configuredTaskModelRoute,resolveVisionModelRoute,hostSelection}=deps;let modelTestBusy=false;const assertLegacyHeadlessAvailable=()=>{};const firstStart={recordHostMigration:()=>{}}; const hostVerification={verify:(route,probe)=>probe(hostModel(),route)};${functionSource};return testConfiguredModel;`);
- const routes=[];const llm={};const deps={MODEL_TASKS:['video','vision'],refreshCfg:()=>{},hostModel:()=>llm,hostText:async(_llm,_prompt,route)=>{routes.push(route);return 'DAFEIYU_MODEL_TEST_OK'},cfg:{visionModelProvider:'visual',visionModelId:'image',visionReasoningEffort:'high',videoModelProvider:'text',videoModelId:'model',videoReasoningEffort:'medium'},resolveDsh:()=>({missing:true}),resolveHostModelRoute,withDefaultModelEffort,configuredTaskModelRoute,resolveVisionModelRoute,hostSelection:()=>({provider:'host',model:'model'})};
+ const create=new Function('deps',`const {MODEL_TASKS,refreshCfg,hostModel,hostText,cfg,resolveDsh,resolveHostModelRoute,withDefaultModelEffort,configuredTaskModelRoute,resolveVisionModelRoute,hostSelection,hostUnavailable}=deps;let modelTestBusy=false;const firstStart={recordHostMigration:()=>{}}; const hostVerification={verify:(route,probe)=>probe(hostModel(),route)};${functionSource};return testConfiguredModel;`);
+ const routes=[];const llm={};const hostUnavailable=new Function('return '+source.match(/const hostUnavailable=([^\r\n]+)/)[1])();const deps={hostUnavailable,MODEL_TASKS:['video','vision'],refreshCfg:()=>{},hostModel:()=>llm,hostText:async(_llm,_prompt,route)=>{routes.push(route);return 'DAFEIYU_MODEL_TEST_OK'},cfg:{visionModelProvider:'visual',visionModelId:'image',visionReasoningEffort:'high',videoModelProvider:'text',videoModelId:'model',videoReasoningEffort:'medium'},resolveDsh:()=>({missing:true}),resolveHostModelRoute,withDefaultModelEffort,configuredTaskModelRoute,resolveVisionModelRoute,hostSelection:()=>({provider:'host',model:'model'})};
  const run=create(deps);const result=await run('vision');assert.equal(result.routeKind,'host');assert.match(result.note,/图片理解仍需原图验收/);assert.deepEqual(routes,[{provider:'visual',model:'image',reasoningEffort:'high'}]);
  assert.equal((await run('video')).routeKind,'host');assert.deepEqual(routes[1],{provider:'text',model:'model',reasoningEffort:'medium'});
- await assert.rejects(create({...deps,hostModel:()=>null})('vision'),/DSH 命令不可用/);assert.equal(routes.length,2);
+ await assert.rejects(create({...deps,hostModel:()=>null})('vision'),e=>e.modelTestCode==='host-model-unavailable'&&/DSH 宿主模型服务暂不可用/.test(e.message));assert.equal(routes.length,2);
 });
 
-test('视频、Life 决策、互动、反思、记忆检索等均独立记录；Python 子进程也记录',()=>{
+test('原生视频、Life 决策、互动、反思、记忆检索独立记录；保留历史 Python 检索统计',()=>{
   const server=read('index.js'),mcp=read('vendor/bilibili-mcp/mcp_server.py'),vision=read('lib/vision_dsh.py')
-  for(const expr of ["recordModelTask(stateDir,'video')","recordModelTask(stateDir,route)","recordModelTask(stateDir,summaryRoute?'video':modelRoute)"])assert.ok(server.includes(expr))
+  for(const expr of ["recordModelTask(stateDir,'vision')","recordModelTask(stateDir,route)","recordModelTask(stateDir,modelRoute==='videoSummary'?'video':modelRoute)"])assert.ok(server.includes(expr))
   assert.match(server,/const route=consolidation&&!standalone\?'reflection':'memory'/)
   assert.match(server,/modelRoute:'behaviorDecision'/)
   assert.match(mcp,/_record_model_launch\(home, 'memory'\)/)
-  assert.match(vision,/_record_model_launch\(home, 'vision'\)/)
+  assert.match(server,/modelRoute:'videoSummary'/)
+  assert.match(server,/recordModelTask\(stateDir,'vision'\)\s*return pauseableHostModels\.run/)
+  assert.doesNotMatch(vision,/_record_model_launch\(home, 'vision'\)/)
   assert.match(server,/readModelTaskUsage\(stateDir\)/)
 })
