@@ -940,6 +940,11 @@
       "owner": "life",
       "kind": "security",
       "intent": "现行好友私密披露、真实同账号来源有效性及发送前复核"
+    },
+    "v286-dev22-owner-dm-public-tools.test.mjs": {
+      "owner": "life",
+      "kind": "behavior",
+      "intent": "主人私信真实公开候选与原自主工具循环、账号隔离及来源回执"
     }
   },
   "protected": [

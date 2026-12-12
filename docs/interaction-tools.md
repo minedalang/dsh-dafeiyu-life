@@ -51,9 +51,12 @@
 | 保存重要事实或经历 | `dafeiyu_remember`：显式 `memory_category` | `ownerMemoryProposal`：相同分类、当前来信原文核验、原身份写入保护（无主动每日额度） | 不新增身份记忆写入能力；事实修订须显式 stable_profile |
 | 探索建议与待办 | `bili_life_consider_video`、`dafeiyu_todo_list/add/update/execute`（当前账号；延期/放弃） | 原自愿待办建议；`owner_todos` 与 `ownerTodoProposal`（开放待办延期/放弃） | 原受限建议规则；不新增管理权 |
 | 公开资料 | 原 `bili_search`、`bili_comments`、`bili_subtitle` 等 | 既有按需公开菜单 | 原场景权限及预算 |
+| 有限外部写入 | 原精确外部写入工具 | `ownerPlatformProposal`：当前明确委托及自主接受，核验 BV 后单次点赞、指定已有收藏夹收藏或关注已核验作者 | 不开放此入口 |
 | 图片内容和外发 | `dafeiyu_observation_detail` 核验原图与旧描述，`dafeiyu_share_observation` 独立选择宿主附件 | `observation_detail`、`shareObservation`：当前轮次的真实缓存选择与图片私信 | 不开放 |
 
 主人私信的事实保存是 dev.39 新增的有限写入：必须是当前核验主人来信，模型主动选择，引用当前消息连续原文并经过原身份记忆写入检查；返回真实结果再组织回复。不是任意删除、编辑全部历史记忆的接口，也不是自动记录每条私信。旧聊天及任务保留现有机制。
+
+主人私信本轮公开探索可从当前真实来信中的 BV 或真实搜索结果开始，仍需资料核验。现行统一循环的独立终止选择 `ownerPlatformProposal` 仅在本轮真实菜单开放时适用：模型须确认当前主人明确委托且自主愿意，引用当前来信原文，精确选择已核验 BV；收藏必须有原文中指定的已有收藏夹，不猜测或新建。复用原 Life 单次意愿接纳、私信操作账本、原逐项许可和平台执行器，MCP 提交前复核参数、账号与授权；发送后按真实回执继续交流，不自动重试未知结果。不等于开放无明确委托的自主写入、跨联系人私信、评论或动态发布。
 
 ## 怎样使用
 

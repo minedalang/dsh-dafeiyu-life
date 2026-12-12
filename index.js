@@ -229,6 +229,7 @@ import { createCommentInteract } from './lib/comment-interact.mjs'
 import { createSocialInteractionRhythm } from './lib/social-interaction-rhythm.mjs'
 import { createCommentVideoContext } from './lib/comment-video-context.mjs'
 import { recentComments, migrateCommentReceipts, ownCommentTargets, searchVerifiedPublicComments } from './lib/recent-comments.mjs'
+import {createOwnerDmPublicTools,createOwnerDmPlatformActions,isOwnerPublicRead} from './lib/owner-dm-public-tools.mjs'
 import { createInteractionBatcher } from './lib/interaction-batch.mjs'
 import {outboundTestScope} from './lib/outbound-test-journal.mjs'
 import {createDevelopmentSocialWorkbench} from './lib/development-social-workbench.mjs'
@@ -5351,6 +5352,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         if(requestedByIndex?.[i]?.includes('recent_observations')){const input=batch[i];refreshCfg();if(input?.kind==='dm'&&input.role==='owner'&&input.trigger==='incoming'&&input.messageId&&!input.privacyGuard&&cfg.ownerDmAgentEnabled===true&&cfg.ownerDmReadCommandsEnabled===true&&String(cfg.dmOwnerUid||'')===String(input.uid)&&socialPolicyGate.actor(input.uid).role==='owner')row={...row,recentObservationsContext:boundedObservationList(currentRecentObservations({limit:3}))}}
         const ownerInput=batch[i],requests=requestedByIndex?.[i]||[]
         if(ownerReadCurrent(ownerInput)){
+          const publicKind=requests.find(isOwnerPublicRead)
+          if(publicKind&&ownerInput.ownerPublicTools&&!outboundTestScope(ownerInput)){
+            const ownerPublicReceipt=await ownerInput.ownerPublicTools.read(publicKind,ownerInput.ownerPublicChoice,turnCurrent)
+            if(!turnCurrent())return stale()
+            row={...row,ownerPublicReceipt}
+          }
           if(requests.includes('owner_todos'))row={...row,ownerTodosContext:JSON.stringify(currentOwnerTodos())}
           if(requests.includes('recent_observations')&&row.recentObservationsContext){
             try{if(JSON.parse(row.recentObservationsContext).rows?.length)row={...row,availableContexts:[...(row.availableContexts||[]),'observation_detail']}}catch{}
@@ -5864,7 +5871,41 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       }):[]
       const ownerFactCurrent=()=>{refreshCfg();return tier==='owner'&&req.trigger==='incoming'&&Boolean(String(req.messageId||''))&&!req.privacyGuard&&friendRevisitCurrent()&&cfg.ownerDmAgentEnabled===true&&cfg.ownerDmActionsEnabled===true&&cfg.mainSessionMemoryEnabled!==false&&String(cfg.dmOwnerUid||'')===String(req.uid)}
       const ownerTodoCurrent=()=>ownerReadCurrent({...req,kind:'dm',role:tier})&&friendRevisitCurrent()&&cfg.ownerDmActionsEnabled===true
-      const generated=await interactionBatcher.generate({kind:'dm',role:tier,...visualReq,socialAutonomy:true,
+      const ownerPublicCurrent=()=>ownerReadCurrent({...req,kind:'dm',role:tier})&&friendRevisitCurrent()&&platformReady()&&!accountBinding.status().blocked&&cfg.masterEnabled===true
+      const ownerPublicVisionEpoch=videoVisionState?.epoch
+      const ownerPublicFocusCurrent=()=>ownerPublicCurrent()&&videoVisionCurrent(ownerPublicVisionEpoch)&&cfg.visionEnabled===true
+      const ownerPlatformAllowed=type=>{refreshCfg();return ownerPublicCurrent()&&cfg.ownerDmActionsEnabled===true&&interactionRepliesAllowed(cfg)&&
+        cfg.socialAutoSend===true&&cfg[OWNER_DM_ACTION_FLAGS[type]]===true&&hasCredential()&&
+        (type==='like'?Number(cfg.autoVideoLikeDailyLimit)>0:type==='collect'||type==='follow')}
+      const ownerPublicTools=ownerPublicCurrent()?createOwnerDmPublicTools({isCurrent:ownerPublicCurrent,
+        sourceText:String(req.text||''),
+        platformActions:!outboundTestScope(req)?createOwnerDmPlatformActions({source:{uid:String(req.uid),messageId:String(req.messageId||''),timestampMs:Number(req.timestampMs),text:String(req.text||'')},
+          allowed:ownerPlatformAllowed,ledger:ownerDmActions,dispatch:call,
+          prepare:(kind,payload,current)=>{
+            if(!current())return {ok:false}
+            dmPlanningPreference?.release?.()
+            return lifeWillingness.adoptVideoDecisionQueued({kind,...payload,sourceKey:'owner-dm-write:'+createHash('sha256').update(String(req.messageId)).digest('hex')})
+          },verify:(proof,kind,payload)=>lifeWillingness.verify(proof,kind,payload,{requireSealed:true})?.ok===true,
+          settle:(proof,status)=>lifeWillingness.receipt(proof,{status})?.ok===true}):null,
+        isFocusCurrent:ownerPublicFocusCurrent,focusTier:videoExplorationTier(cfg.visionFrames),
+        call:(tool,args,current)=>call(tool,args,{isCurrent:current,beforeDispatch:current}),
+        recentActions:current=>{
+          if(!current())return {available:false};const binding=accountBinding.status()
+          return ownerRecentLifeSnapshot({watched:parseSeenTable(),comments:recentComments(stateDir,{limit:100,recipientMetadataDir:accountRuntimeDir})?.rows||[],now:Date.now(),accountVerified:true,oldestAt:binding.generation>1?binding.cutoverAt:0})
+        },
+        observe:(bvid,current)=>lifeResourceScheduler.run({lane:'continuation',resources:{vision:1},waitMs:12_000},releaseVisionCapacity=>withLifeVideoVisualLease(stateDir,{accountTag:linkScope,bvid},async()=>{
+          if(!current())return {ok:false,reason:'authorization-changed'}
+          return executeWatchVideo({bvid,record_session:false,include_comments:false,include_danmaku:false,view_depth:'standard',explorationPurpose:'owner-dm-voluntary-observation'},
+            {lifeChoiceVerified:true,readCurrent:current,releaseVisionCapacity})
+        })),
+        focus:({bvid,plan,frameBudgetLimit},current)=>lifeResourceScheduler.run({lane:'continuation',resources:{vision:1},waitMs:12_000},releaseVisionCapacity=>withLifeVideoVisualLease(stateDir,{accountTag:linkScope,bvid},async()=>{
+          if(!current()||!ownerPublicFocusCurrent())return {ok:false,reason:'authorization-changed'}
+          return executeWatchVideo({bvid,record_session:false,include_comments:false,include_danmaku:false,view_depth:'deep',
+            focus_start_seconds:plan.startSeconds,focus_end_seconds:plan.endSeconds,network_budget_bytes:plan.networkBudgetBytes,frame_budget_limit:frameBudgetLimit,
+            explorationPurpose:'life-episode-voluntary-focus'},
+            {lifeChoiceVerified:true,lifeFocusAccountTag:linkScope,readCurrent:()=>current()&&ownerPublicFocusCurrent(),releaseVisionCapacity})
+        }))}):null
+      const generated=await interactionBatcher.generate({kind:'dm',role:tier,...visualReq,socialAutonomy:true,ownerPublicTools,
         ...(ownerTodoCurrent()?{prepareObservationShare:args=>{
           const current=()=>ownerTodoCurrent()&&interactionRepliesAllowed(cfg)&&dmConfig().enabled
           if(!current())return null
