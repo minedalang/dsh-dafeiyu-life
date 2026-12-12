@@ -42,12 +42,16 @@ test('legacy side-hot toggle never fetches or queues unrelated comments; only tr
  assert.equal(x.sent.length,1)
 }))
 
-test('Life-selected and verified discussion produces candidates; normal comment Agent still chooses whether to reply',()=>home(async dir=>{
+test('Life-selected exact discussion enters the original comment Agent; reading alone does not enqueue',()=>home(async dir=>{
  const x=scenario(dir)
  await x.create().poll();x.incoming.push(x.event('701'))
  assert.equal((await x.create().poll()).sent,1)
  assert.equal(x.hotReads,0)
- const result=await x.create().offerLifeSelectedDiscussion({bvid:BV,comments:[top],accountUid:ACCOUNT,sourceId:EVIDENCE_ID})
+ const args={bvid:BV,comments:[top],accountUid:ACCOUNT,sourceId:EVIDENCE_ID,isCurrent:()=>true}
+ assert.equal((await x.create().prepareLifeSelectedDiscussion(args)).rows.length,1)
+ assert.equal((await x.create().poll()).sent,0)
+ assert.equal((await x.create().offerLifeSelectedDiscussion(args)).ok,false,'reading alone cannot enqueue')
+ const result=await x.create().offerLifeSelectedDiscussion({...args,selectedRpid:'800'})
  assert.deepEqual(result,{ok:true,queued:1})
  assert.equal(x.hotReads,0,'only Life-selected read may supply data; offer never triggers a new read')
  const next=await x.create().poll()
@@ -67,11 +71,11 @@ test('failing permission, account, source or later target recheck is fail-closed
    {bvid:BV,comments:[top],accountUid:'999',sourceId:EVIDENCE_ID},
    {bvid:BV,comments:[top],accountUid:ACCOUNT,sourceId:'invented'},
    {bvid:BV,comments:'hot comments',accountUid:ACCOUNT,sourceId:EVIDENCE_ID}])
-   assert.equal((await engine.offerLifeSelectedDiscussion(invalid)).ok,false)
+   assert.equal((await engine.offerLifeSelectedDiscussion({...invalid,isCurrent:()=>true,selectedRpid:'800'})).ok,false)
  x.cfg.allowGeneralReplies=false
- assert.equal((await engine.offerLifeSelectedDiscussion({bvid:BV,comments:[top],accountUid:ACCOUNT,sourceId:EVIDENCE_ID})).ok,false)
+ assert.equal((await engine.offerLifeSelectedDiscussion({bvid:BV,comments:[top],accountUid:ACCOUNT,sourceId:EVIDENCE_ID,isCurrent:()=>true,selectedRpid:'800'})).ok,false)
  x.cfg.allowGeneralReplies=true
- assert.equal((await engine.offerLifeSelectedDiscussion({bvid:BV,comments:[top],accountUid:ACCOUNT,sourceId:EVIDENCE_ID})).queued,1)
+ assert.equal((await engine.offerLifeSelectedDiscussion({bvid:BV,comments:[top],accountUid:ACCOUNT,sourceId:EVIDENCE_ID,isCurrent:()=>true,selectedRpid:'800'})).queued,1)
  x.cfg.watchReplies=false
  const stopped=await x.create().poll()
  assert.notEqual(stopped.sent,1)

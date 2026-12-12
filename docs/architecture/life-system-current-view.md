@@ -5,6 +5,7 @@
 ## 一、系统全景
 
 ```mermaid
+%% dev.22 已批准主动讨论解耦：阅读仅构成本次临时候选，Life 明确选中一个精确引用才交原评论执行器；旧无选择凭据积压不派发，真实入站独立，原额度/权限/回执不变。
 %% dev.22 公开讨论续批：原账号已确认回复账本投影作品/账号/主动讨论聚合进度，真实入站与自主阅读区分；原自动社交许可重验、主动讨论不享入站节奏豁免。原意愿/额度/事务不变。派生 Embedding 文本截断及本地请求规范 Unicode，不改原记忆。
 %% dev.22 正式续批：私信部分观察沿原分享决策最小采样回执进入原时间线及同次 Gateway 投影，保持原失败/语音分类；主 Session 原批量核验窗口回调复用主人手账，绑定与原视觉/账号代际及 fresh 检查保持，不改预算、Life 选择、权限或原完整观看判定。
 %% dev.22 续批：原分镜部分核验证明进入同次内部回执和原 Episode 独立时间线，完整观看、原汇报、去重、意愿及权限不变；独立补看保留原协调器已准入待补偿引用。
@@ -567,6 +568,8 @@ flowchart TB
   %% @code privateDisclosure70 | lib/life-agent-read-runtime.mjs | export async function executeMainSessionPrivateRead
   %% @code registeredRead49 | lib/life-agent-read-runtime.mjs | export async function executeRegisteredLifeRead
   lifeEpisode --> episodeDiscussion --> episodeContinuation
+  discussionChoice286["本次具体讨论选择 → 原表达/发送门禁；未选不积压"]
+  episodeContinuation -.->|明确选中一条，非发送成功| discussionChoice286
   lifeEpisode --> episodeHomeMore --> episodeContinuation
   lifeEpisode --> episodeAftercare -.->|只读／休息后再次选择，非自动外发| episodeContinuation
   lifeEpisode --> episodeContinuation -.->|下一步重新选择；到上限/休息/结束时停止| selection
@@ -999,11 +1002,13 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code todoFollowupManual286 | index.js | ownerTodoFollowup.tick()
 
 %% dev.22 正式续批：已入账 fresh 观察的原 ID 随分享决策与已核验 Episode（含完成观看待办）进入原管理时间线；仅 owner 显式投影并精确读取当前清晰经历，旧记录/缓存/遗忘/不匹配回退，画廊独立。无新增行为候选或权限。
+%% @code discussionChoice286 | lib/autonomous-planner.mjs | const discussionOffer=
 ```
 
 ## 二、八类候选细目
 
 ```mermaid
+%% dev.22 已批准主动讨论解耦：阅读仅构成本次临时候选，Life 明确选中一个精确引用才交原评论执行器；旧无选择凭据积压不派发，真实入站独立，原额度/权限/回执不变。
 %% dev.22 公开讨论续批：原账号已确认回复账本投影作品/账号/主动讨论聚合进度，真实入站与自主阅读区分；原自动社交许可重验、主动讨论不享入站节奏豁免。原意愿/额度/事务不变。派生 Embedding 文本截断及本地请求规范 Unicode，不改原记忆。
 %% dev.22 正式续批：私信部分观察沿原分享决策最小采样回执进入原时间线及同次 Gateway 投影，保持原失败/语音分类；主 Session 原批量核验窗口回调复用主人手账，绑定与原视觉/账号代际及 fresh 检查保持，不改预算、Life 选择、权限或原完整观看判定。
 %% dev.22 续批：原分镜部分核验证明进入同次内部回执和原 Episode 独立时间线，完整观看、原汇报、去重、意愿及权限不变；独立补看保留原协调器已准入待补偿引用。
@@ -1264,6 +1269,8 @@ flowchart LR
     sourceTodo["原 accepted TODO：open/deferred 且到期"]
     sourceInterest["LifeInterests：账号绑定、跨日自主选片兴趣及有时效的开放式好奇"]
     sourceDiscussion["已有 BV 评论阅读 + 可核验主观疑问"]
+    discussionChoice286["本次已核验评论临时候选 + 账号/作品近期回复汇总；未选不入队"]
+    sourceDiscussion -.-> discussionChoice286
     legacyReview13["原 SQLite：近24小时 pending、无发送回执｜原最多2条"]
     sourcePerson["SocialPortrait：跨日公开双向交流证据"]
     sourceLife["LifeOpportunities 意愿账本：ready/inspected、未过期"]
@@ -1587,11 +1594,13 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code todoFollowupNotSelected286 | lib/autonomous-planner.mjs | const actionable=Boolean(
 
 %% dev.22 正式续批：已入账 fresh 观察的原 ID 随分享决策与已核验 Episode（含完成观看待办）进入原管理时间线；仅 owner 显式投影并精确读取当前清晰经历，旧记录/缓存/遗忘/不匹配回退，画廊独立。无新增行为候选或权限。
+%% @code discussionChoice286 | lib/comment-interact.mjs | async function prepareLifeSelectedDiscussion
 ```
 
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% dev.22 已批准主动讨论解耦：阅读仅构成本次临时候选，Life 明确选中一个精确引用才交原评论执行器；旧无选择凭据积压不派发，真实入站独立，原额度/权限/回执不变。
 %% dev.22 公开讨论续批：原账号已确认回复账本投影作品/账号/主动讨论聚合进度，真实入站与自主阅读区分；原自动社交许可重验、主动讨论不享入站节奏豁免。原意愿/额度/事务不变。派生 Embedding 文本截断及本地请求规范 Unicode，不改原记忆。
 %% dev.22 正式续批：私信部分观察沿原分享决策最小采样回执进入原时间线及同次 Gateway 投影，保持原失败/语音分类；主 Session 原批量核验窗口回调复用主人手账，绑定与原视觉/账号代际及 fresh 检查保持，不改预算、Life 选择、权限或原完整观看判定。
 %% dev.22 续批：原分镜部分核验证明进入同次内部回执和原 Episode 独立时间线，完整观看、原汇报、去重、意愿及权限不变；独立补看保留原协调器已准入待补偿引用。
@@ -1899,6 +1908,8 @@ flowchart TB
   planner["Life 自主决定是否核实同一 BV，或不做"]
   videoFeedback["已完成轮次只读反馈：Life 可在新视频冷却期间 review_video_feedback"]
   commentReview -.->|自愿提出评论，仍需原外发门禁| source
+  discussionChoice286["明确讨论选择仅委托原发送器；不是成功回执"]
+  discussionChoice286 -.->|原表达与实际事务| source
   commentReview -.-> commentOutcome
   legacyReview13["旧 pending 候选经 Life 自选核实公开元数据并登记原生 Episode；核验不授予外发"]
   legacyReview13 -.-> planner
@@ -2287,11 +2298,13 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 %% @code todoFollowupNoSelectionLedger286 | lib/autonomous-planner.mjs | const actionable=Boolean(
 
 %% dev.22 正式续批：已入账 fresh 观察的原 ID 随分享决策与已核验 Episode（含完成观看待办）进入原管理时间线；仅 owner 显式投影并精确读取当前清晰经历，旧记录/缓存/遗忘/不匹配回退，画廊独立。无新增行为候选或权限。
+%% @code discussionChoice286 | lib/comment-interact.mjs | async function offerLifeSelectedDiscussion
 ```
 
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% dev.22 已批准主动讨论解耦：阅读仅构成本次临时候选，Life 明确选中一个精确引用才交原评论执行器；旧无选择凭据积压不派发，真实入站独立，原额度/权限/回执不变。
 %% dev.22 公开讨论续批：原账号已确认回复账本投影作品/账号/主动讨论聚合进度，真实入站与自主阅读区分；原自动社交许可重验、主动讨论不享入站节奏豁免。原意愿/额度/事务不变。派生 Embedding 文本截断及本地请求规范 Unicode，不改原记忆。
 %% dev.22 正式续批：私信部分观察沿原分享决策最小采样回执进入原时间线及同次 Gateway 投影，保持原失败/语音分类；主 Session 原批量核验窗口回调复用主人手账，绑定与原视觉/账号代际及 fresh 检查保持，不改预算、Life 选择、权限或原完整观看判定。
 %% dev.22 续批：原分镜部分核验证明进入同次内部回执和原 Episode 独立时间线，完整观看、原汇报、去重、意愿及权限不变；独立补看保留原协调器已准入待补偿引用。
@@ -2567,6 +2580,8 @@ flowchart TB
   due["有原账号可执行目标且至少两分钟后才优先唤醒"]
   menu["Life 自选合法原动作/休息；视频可选 observe_video standard/deep，不自动取帧；不增加权限"]
   read["查看视频元数据／评论区／作者作品／一次额外首页｜真实只读回执"]
+  discussionChoice286["当次续行具体讨论临时菜单；选择一个引用才委托，未选无发送任务"]
+  read -.-> discussionChoice286 -.-> menu
   write["原 Life 意愿审批 → 原专业平台发送 → 独立核验｜不强制主评论"]
   pause["自愿休息、预算不足、授权变化或未知结果：暂停/冻结"]
   other["其他已核验 Life 待办/反思/社交/人物行动也有关联 Episode"]
@@ -2921,4 +2936,5 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code todoFollowupNoDuplicate286 | lib/autonomous-planner.mjs | export function createLifeScheduledPulse
 
 %% dev.22 正式续批：已入账 fresh 观察的原 ID 随分享决策与已核验 Episode（含完成观看待办）进入原管理时间线；仅 owner 显式投影并精确读取当前清晰经历，旧记录/缓存/遗忘/不匹配回退，画廊独立。无新增行为候选或权限。
+%% @code discussionChoice286 | lib/life-continuation.mjs | if(discussionOffer&&discussionOffer.bvid
 ```

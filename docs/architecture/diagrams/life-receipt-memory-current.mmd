@@ -1,3 +1,4 @@
+%% dev.22 已批准主动讨论解耦：阅读仅构成本次临时候选，Life 明确选中一个精确引用才交原评论执行器；旧无选择凭据积压不派发，真实入站独立，原额度/权限/回执不变。
 %% dev.22 公开讨论续批：原账号已确认回复账本投影作品/账号/主动讨论聚合进度，真实入站与自主阅读区分；原自动社交许可重验、主动讨论不享入站节奏豁免。原意愿/额度/事务不变。派生 Embedding 文本截断及本地请求规范 Unicode，不改原记忆。
 %% dev.22 正式续批：私信部分观察沿原分享决策最小采样回执进入原时间线及同次 Gateway 投影，保持原失败/语音分类；主 Session 原批量核验窗口回调复用主人手账，绑定与原视觉/账号代际及 fresh 检查保持，不改预算、Life 选择、权限或原完整观看判定。
 %% dev.22 续批：原分镜部分核验证明进入同次内部回执和原 Episode 独立时间线，完整观看、原汇报、去重、意愿及权限不变；独立补看保留原协调器已准入待补偿引用。
@@ -305,6 +306,8 @@ flowchart TB
   planner["Life 自主决定是否核实同一 BV，或不做"]
   videoFeedback["已完成轮次只读反馈：Life 可在新视频冷却期间 review_video_feedback"]
   commentReview -.->|自愿提出评论，仍需原外发门禁| source
+  discussionChoice286["明确讨论选择仅委托原发送器；不是成功回执"]
+  discussionChoice286 -.->|原表达与实际事务| source
   commentReview -.-> commentOutcome
   legacyReview13["旧 pending 候选经 Life 自选核实公开元数据并登记原生 Episode；核验不授予外发"]
   legacyReview13 -.-> planner
@@ -693,3 +696,4 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 %% @code todoFollowupNoSelectionLedger286 | lib/autonomous-planner.mjs | const actionable=Boolean(
 
 %% dev.22 正式续批：已入账 fresh 观察的原 ID 随分享决策与已核验 Episode（含完成观看待办）进入原管理时间线；仅 owner 显式投影并精确读取当前清晰经历，旧记录/缓存/遗忘/不匹配回退，画廊独立。无新增行为候选或权限。
+%% @code discussionChoice286 | lib/comment-interact.mjs | async function offerLifeSelectedDiscussion

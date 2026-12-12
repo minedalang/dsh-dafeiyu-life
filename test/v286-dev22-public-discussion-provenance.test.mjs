@@ -20,13 +20,13 @@ function setup(dir,{choose=()=>({action:'reply',messages:['确实挺有意思']}
   generateReply:async req=>{calls.push(req);return choose(req,cfg,calls.length)},
   onIncoming:async req=>{inbound.push(req)},onDeliberateSilence:async req=>{silences.push(req)},
   send:async req=>{sent.push(req);sendHook(req);return {ok:true,rpid:String(9000+sent.length)}},logger:{warn(){},error(){}}})
- const offer=(eng,bvid,comments)=>eng.offerLifeSelectedDiscussion({bvid,comments,accountUid:account,sourceId:source})
+ const offer=(eng,bvid,comments,selectedRpid=comments[0]?.rpid)=>eng.offerLifeSelectedDiscussion({bvid,comments,selectedRpid,accountUid:account,sourceId:source,isCurrent:()=>true})
  const notice=()=>({user:{mid:123,uname:'观众'},item:{business_id:1,subject_id:987,source_id:'700',root_id:'777',uri:`https://www.bilibili.com/video/${BV}`,source_content:'你觉得如何？',source_time:Math.floor(T/1000)}})
  return {cfg,calls,sent,silences,inbound,incoming,engine,offer,notice}
 }
 test('真实主动讨论候选保留非入站语境，后续候选看到前次已确认回复且沉默不伪造拒联',()=>fixture(async dir=>{
  const f=setup(dir,{choose:(req,cfg,n)=>n===1?{action:'reply',messages:['确实挺有意思']}:{action:'skip',messages:[]}})
- const e=f.engine();await e.poll();assert.equal((await f.offer(e,BV,[c1,c2])).queued,2);assert.equal((await f.offer(e,BV2,[c3])).queued,1)
+ const e=f.engine();await e.poll();assert.equal((await f.offer(e,BV,[c1,c2],c1.rpid)).queued,1);assert.equal((await f.offer(e,BV,[c1,c2],c2.rpid)).queued,1);assert.equal((await f.offer(e,BV2,[c3])).queued,1)
  const r=await e.poll();assert.equal(r.sent,1);assert.equal(f.calls.length,3)
  assert.ok(f.calls.every(req=>req.trigger==='scheduled'&&req.todoIntake===false));assert.ok(f.calls.every(req=>req.engagementContext.includes('主动阅读公开讨论')))
  assert.match(f.calls[1].engagementContext,/本账号已确认后台公开回复：近30分钟 1 次（主动讨论 1 次）/)

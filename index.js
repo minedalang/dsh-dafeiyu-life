@@ -8342,12 +8342,20 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       }),
     onVerifiedRead:proof=>rememberVerifiedLifeAction(proof),
     getLifeWriteEvidence:lifeContinuationEvidence,executeLifeWrite:lifeContinuationWrite,
-    onLifeSelectedDiscussion:async({bvid,comments,accountTag,sourceId})=>{
-      refreshCfg()
-      if(!accountTag||trustedLifeAccountTag()!==accountTag||accountBinding.status().blocked||
-        cfg.masterEnabled!==true||cfg.commentWatchReplies!==true||cfg.socialAutoSend!==true)return {ok:false}
-      return commentInteract.offerLifeSelectedDiscussion({bvid,comments,sourceId,
-        accountUid:String(accountBinding.status().activeUid||'')})
+    canLifeParticipateDiscussion:()=>{refreshCfg();return platformReady()&&automaticSession.current()&&
+      cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&
+      cfg.commentWatchReplies===true&&cfg.socialAutoSend===true&&!accountBinding.status().blocked},
+    prepareLifeSelectedDiscussion:async({accountTag,isCurrent,...args})=>{
+      const generation=accountBinding.generation()
+      const current=()=>isCurrent()===true&&generation===accountBinding.generation()&&trustedLifeAccountTag()===accountTag&&!accountBinding.status().blocked
+      if(!accountTag||!current())return {ok:false}
+      return commentInteract.prepareLifeSelectedDiscussion({...args,isCurrent:current,accountUid:String(accountBinding.status().activeUid||'')})
+    },
+    onLifeSelectedDiscussion:async({accountTag,isCurrent,...args})=>{
+      const generation=accountBinding.generation()
+      const current=()=>isCurrent()===true&&generation===accountBinding.generation()&&trustedLifeAccountTag()===accountTag&&!accountBinding.status().blocked
+      if(!accountTag||!current())return {ok:false}
+      return commentInteract.offerLifeSelectedDiscussion({...args,isCurrent:current,accountUid:String(accountBinding.status().activeUid||'')})
     },
     recordLifeExplorationWrite:(id,action,bvid,status,tag)=>lifeOpportunities.recordExplorationWrite(id,action,bvid,status,tag),
     startLifeWriteBundle:(id,bvid,actions,tag)=>lifeOpportunities.startWriteBundle(id,bvid,actions,tag),
