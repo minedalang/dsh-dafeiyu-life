@@ -638,6 +638,7 @@ flowchart TB
   dev54Recall["神经回忆：trace 不命中、结果相关性排序"]
   %% @code dev54Scheduler | lib/autonomous-planner.mjs | const ensureStarted=()=>
   %% @code dev54Diary | lib/life-timeline.mjs | export function buildLifeTimeline
+  gateway -.->|同次观察 ID（主人／分享／Life／待办）；当前清晰证据| dev54Diary
   %% @code dev54Recall | lib/memory-neural-projection.mjs | const keywordRelevance=
   classDef active fill:#e8f3ff,stroke:#3579c9,color:#17385f
   classDef partial fill:#fff7e4,stroke:#d99727,color:#6b4717
@@ -992,6 +993,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code todoFollowupTransaction286 | lib/owner-todo-followup.mjs | const tickScoped=async
 %% @code todoFollowupTransaction286 | index.js | runTodoFollowup:async({candidateId,reason,isCurrent})=>{
 %% @code todoFollowupManual286 | index.js | ownerTodoFollowup.tick()
+
+%% dev.22 正式续批：已入账 fresh 观察的原 ID 随分享决策与已核验 Episode（含完成观看待办）进入原管理时间线；仅 owner 显式投影并精确读取当前清晰经历，旧记录/缓存/遗忘/不匹配回退，画廊独立。无新增行为候选或权限。
 ```
 
 ## 二、八类候选细目
@@ -1574,6 +1577,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code todoFollowupChoice286 | lib/autonomous-planner.mjs | if(parsed?.action==='followup_todo'
 %% @code todoFollowupPrivateExpression286 | index.js | chooseReply:async
 %% @code todoFollowupNotSelected286 | lib/autonomous-planner.mjs | const actionable=Boolean(
+
+%% dev.22 正式续批：已入账 fresh 观察的原 ID 随分享决策与已核验 Episode（含完成观看待办）进入原管理时间线；仅 owner 显式投影并精确读取当前清晰经历，旧记录/缓存/遗忘/不匹配回退，画廊独立。无新增行为候选或权限。
 ```
 
 ## 三、可信回执与记忆闭环
@@ -2026,6 +2031,7 @@ flowchart TB
   dev54Recall["神经回忆：trace 不命中、结果相关性排序"]
   %% @code dev54Scheduler | lib/autonomous-planner.mjs | const ensureStarted=()=>
   %% @code dev54Diary | lib/life-timeline.mjs | export function buildLifeTimeline
+  episode -.->|同次观察 ID（主人／分享／Life／待办）；当前清晰证据| dev54Diary
   %% @code dev54Recall | lib/memory-neural-projection.mjs | const keywordRelevance=
   classDef green fill:#e6f8ed,stroke:#2a9961,color:#16452d
   classDef yellow fill:#fff4de,stroke:#c48a20,color:#65440d
@@ -2267,6 +2273,8 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 %% @code todoFollowupLockedLedger286 | lib/owner-todo-followup.mjs | const tickScoped=async
 %% @code todoFollowupPlatformReceipt286 | lib/owner-todo-followup.mjs | actual.status=receipt===true||receipt?.ok===true?'sent':'uncertain'
 %% @code todoFollowupNoSelectionLedger286 | lib/autonomous-planner.mjs | const actionable=Boolean(
+
+%% dev.22 正式续批：已入账 fresh 观察的原 ID 随分享决策与已核验 Episode（含完成观看待办）进入原管理时间线；仅 owner 显式投影并精确读取当前清晰经历，旧记录/缓存/遗忘/不匹配回退，画廊独立。无新增行为候选或权限。
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -2895,4 +2903,6 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code todoFollowupLifeChoice286 | lib/autonomous-planner.mjs | if(outcome.action==='followup_todo'){
 %% @code todoFollowupExistingAction286 | lib/owner-todo-followup.mjs | const tickScoped=async
 %% @code todoFollowupNoDuplicate286 | lib/autonomous-planner.mjs | export function createLifeScheduledPulse
+
+%% dev.22 正式续批：已入账 fresh 观察的原 ID 随分享决策与已核验 Episode（含完成观看待办）进入原管理时间线；仅 owner 显式投影并精确读取当前清晰经历，旧记录/缓存/遗忘/不匹配回退，画廊独立。无新增行为候选或权限。
 ```

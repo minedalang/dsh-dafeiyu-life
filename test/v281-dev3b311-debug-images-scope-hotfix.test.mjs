@@ -346,3 +346,15 @@ test('shallow public read forwards current source into the real coordinator and 
   }finally{rmSync(dir,{recursive:true,force:true})}
  }
 })
+
+// A real observation can finish before the memory coordinator finishes. Old
+// visual evidence must not be projected after a disable/re-enable generation.
+test('watch drops stale visual evidence after asynchronous memory settlement but keeps public metadata',async()=>{
+ const m=mockWatch({vision:true,dryRun:false});let epoch='fixture-epoch';let stored=0
+ m.ctx.videoVisionCurrent=e=>e===epoch
+ m.ctx.buildVideoExplorationEvent=()=>({experience:{}})
+ m.ctx.persistFreshVideoDetail=async({readCurrent})=>{assert.equal(readCurrent(),true);stored++;epoch='next-epoch';assert.equal(readCurrent(),false);return {eventStatus:'not-recorded',reason:'source-changed'}}
+ m.ctx.buildVideoPerceptionHandoff=({visual})=>({video:visual?.status==='analyzed'?{modelDescription:'observed'}:null})
+ const row=await m.run({bvid:m.bv,view_depth:'standard',record_session:false,include_comments:false,include_danmaku:false},{lifeChoiceVerified:true,readCurrent:()=>true})
+ assert.equal(stored,1);assert.equal(row.ok,true);assert.equal(row.visual.status,'vision-disabled');assert.equal(row.perceptionHandoff.video,null);assert.equal(row.observationReceipt,undefined)
+})

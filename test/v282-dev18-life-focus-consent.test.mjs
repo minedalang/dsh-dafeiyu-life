@@ -38,7 +38,7 @@ test('actual autonomous revisit handler runs without owner job, uses lease, and 
   const {withLifeVideoVisualLease}=await import('../lib/life-planner-atomic.mjs')
   const {mkdtempSync,rmSync}=await import('node:fs');const {tmpdir}=await import('node:os');const {join}=await import('node:path')
   const dir=mkdtempSync(join(tmpdir(),'life-revisit-actual-')),account='a'.repeat(16),bvid='BV1234567890'
-  let diary=[],galleryCapture=false,allowDiary=true;let spec,visualStatus='analyzed',observations=0,events=0,updates=0,choice='act',activeAccount=account,receipt,epoch=1,revision=1,metadata=0,afterVote=null,afterMetadata=null,afterVisual=null,visualError=null,focusVerified=true
+  let diary=[],galleryCapture=false,allowDiary=true;let spec,visualStatus='analyzed',observations=0,events=0,updates=0,choice='act',activeAccount=account,receipt,epoch=1,revision=1,visualEpoch=1,metadata=0,afterVote=null,afterMetadata=null,afterVisual=null,visualError=null,focusVerified=true
   const recallId='e-'+'a'.repeat(18),trace={memoryId:recallId,bvid,visibility:'public-event',visual:{source:'decoded-public-video'},sources:['visual-model-observation']}
   const gap={bvid,at_seconds:7,recall_memory_id:recallId,recall_start_ms:6000,recall_end_ms:8000}
   const part={memoryId:recallId,visibility:'public-event',certainty:'model-observation',sourceRef:'verified:sample',fragmentId:'frame-1',content:'画面中有一只红色风筝',timeAnchorMs:[7000,7000]}
@@ -46,7 +46,7 @@ test('actual autonomous revisit handler runs without owner job, uses lease, and 
   const proofSet=new WeakSet(),plan={ok:true,status:'ready',startSeconds:1,endSeconds:13,anchorSeconds:7,origin:'explicit-time'}
   const context={tool:x=>{spec=x},cfg:{masterEnabled:true,visionEnabled:true,visionFrames:12},refreshCfg(){},hasCredential:()=>true,
     resolvedVisionMode:()=> 'independent_local',validBv:()=>true,accountBinding:{status:()=>({blocked:false}),generation:()=>epoch},trustedLifeAccountTag:()=>activeAccount,
-    getSessionIntegration:()=>({mode:'autonomous-life',revision}),integrationAvailable:()=>true,platformReady:()=>true,videoDebugAccount:()=> '123',longTermMemory:{isBoundAgent:()=>allowDiary},verifyLifePublicMetadata:()=>({ok:true}),
+    getSessionIntegration:()=>({mode:'autonomous-life',revision}),videoVisionState:{get epoch(){return String(visualEpoch)}},videoVisionCurrent:e=>e===String(visualEpoch),integrationAvailable:()=>true,platformReady:()=>true,videoDebugAccount:()=> '123',longTermMemory:{isBoundAgent:()=>allowDiary},verifyLifePublicMetadata:()=>({ok:true}),
     parseMaybeJson:x=>x,call:async(name,args,opts)=>{if(name==='bili_video_info'){metadata++;afterMetadata?.();return {duration:60}}if(name==='bili_session_watch_mark'){assert.equal(opts.isCurrent(),true);diary.push(args);return {ok:true}}assert.equal(opts.isCurrent(),true);observations++;afterVisual?.();if(visualError)throw visualError;return {status:visualStatus,errorCode:'vision_board_grid_mismatch'}},videoReadDiagnostic,explainVideoVisionFailure,
     planVideoMomentFollowup,resolveLiveVideoCue,validateVideoRecallGap,runLifeChosenVideoRead,attachVideoObservationReceipt,withLifeVideoVisualLease,stateDir:dir,
     lifeWillingness:{decide:async()=>{afterVote?.();return choice==='act'?{ok:true,candidateId:'focus-read',proof:{}}:{ok:false,reason:'life-deferred'}},verify:()=>({ok:true}),receipt:(_p,r)=>{receipt=r.status}},
@@ -77,6 +77,8 @@ test('actual autonomous revisit handler runs without owner job, uses lease, and 
     assert.equal((await spec.execute({bvid,event_cue:'红色风筝'})).ok,false);assert.equal(observations,3);afterVote=null;
     cueDetails={ok:true,bvid,hasMore:false,missingSources:0,totalFragments:1,fragments:[part]};
     afterVisual=()=>epoch++;assert.equal((await spec.execute({bvid,event_cue:'红色风筝'})).ok,false);assert.equal(events,2);afterVisual=null;
+    // Same account, visual enable/disable/re-enable invalidates the original read.
+    afterVisual=()=>visualEpoch++;const beforeVisualEpoch=events;assert.equal((await spec.execute({bvid,at_seconds:7})).ok,false);assert.equal(events,beforeVisualEpoch);afterVisual=null;
     context.validRecall=false;context.validPartial=true;const partialGap={...gap,recall_start_ms:7000,recall_end_ms:7000}
     choice='defer';const beforePartial=observations;assert.equal((await spec.execute(partialGap)).ok,false);assert.equal(observations,beforePartial)
     choice='act';afterVote=()=>{context.validPartial=false};assert.equal((await spec.execute(partialGap)).ok,false);assert.equal(observations,beforePartial)
