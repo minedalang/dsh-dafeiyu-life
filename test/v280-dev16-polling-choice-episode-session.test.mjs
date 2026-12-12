@@ -19,7 +19,9 @@ test('legacy polling presets remain readable for config migration but are no lon
 test('runtime scheduler has fixed counter sentinels and does not import legacy per-category polling intervals',()=>{
  const source=readFileSync(new URL('../lib/interaction-scheduler.mjs',import.meta.url),'utf8')
  assert.match(source,/SENTINEL_INTERVAL_MS=5\*MINUTE/)
- assert.match(source,/createNotificationSentinelState/);assert.match(source,/reconciliationMinutes:reconciliationMinutes\(cfg\.dmReconciliationMinutes\)/)
+ assert.match(source,/createNotificationSentinelState/);assert.match(source,/reconciliationMinutes:dmDiscoveryMinutes\(cfg\)/)
+ assert.match(source,/const dmDiscoveryMinutes=\(cfg=getConfig\(\)\)=>reconciliationMinutes\(cfg\.dmReconciliationMinutes\?\?60\)/)
+ assert.match(source,/reconciliationMinutes:reconciliationMinutes\(cfg\.socialReconciliationMinutes\)/)
  assert.doesNotMatch(source,/dmQuietIntervals|commentReplyWatchMinutes|commentAtWatchMinutes/)
 })
 test('per-account per-Episode sessions restore decisions, public evidence and receipts without cross-contamination',()=>{

@@ -42,7 +42,7 @@
 
 ## 2.8.6 · 让记忆延续（维护者批准范围冻结）
 
-以 [已批准收口范围和继承台账](release/2.8.6-release-scope.md) 为当前总纲；[原 20 dev 计划](architecture/2.8.5-life-memory-execution-plan.md) 保留为历史编号映射。先让旧用户安全迁移核心经历库，保留已接线记忆能力、隐私与遗忘边界；默认容量 3200 条、逻辑快照 8 MiB 不变。有效自动记忆开启且完整结算未实现时，暂缓插件主动压缩，不控制宿主策略。按 [发布清单](release/2.8.6-release-checklist.md) 先做实机迁移、修补现有功能，再进入 RC。未通过发布门禁不发布。
+以 [已批准收口范围和继承台账](release/2.8.6-release-scope.md) 为当前总纲；[原 20 dev 计划](architecture/2.8.5-life-memory-execution-plan.md) 保留为历史编号映射。先让旧用户安全迁移核心经历库，保留已接线记忆能力、隐私与遗忘边界；默认容量 3200 条、逻辑快照 8 MiB 不变。已按维护者批准恢复原生自动压缩，真实场景已通过；不能证明原可压缩范围已结算时仍阻断插件主动压缩，不控制宿主策略。完整通用结算及压缩后历史保护的区别见 [现行总台账](release/2.8.6-current-status.md)。按 [发布清单](release/2.8.6-release-checklist.md) 先做实机迁移、修补现有功能，再进入 RC。未通过发布门禁不发布。
 
 维护者批准在 2.8.6 的统一 Life 工程内取消固定五步、四次后续考虑、自动续章及旧续章冷却；在原意愿有效期、资源及权限约束下由 Life 自主接续、休息或结束。技术资源暂停不等于兴趣完成；有界物理回执分段不构成生活限制。当前实现与剩余验收见 [现行架构](architecture/life-system-current.md) 和 [收口台账](release/2.8.6-release-scope.md)，不等于全活动永久续接。 无 B站本地自主交流的具体解耦边界见 [2.8.6 无平台主 Session 自主交流方案](architecture/2.8.6-no-platform-autonomous-contact-plan.md)。
 

@@ -2,7 +2,7 @@
 
 > 当前源码：2.8.6-dev.22（无 B 站本地 Life 与主人联系首次设置已代码接通；真实 DSH/Windows 验收及其他发布债务仍开放；正式发布未签认）；最近正式版 2.8.5，实际发行以渠道为准。
 
-**2.8.6 开发中（releaseReady:false）：** [无 B站自主交流解耦方案](../architecture/2.8.6-no-platform-autonomous-contact-plan.md) · [已批准收口范围与继承台账](2.8.6-release-scope.md) · [原 20 dev 实施计划](../architecture/2.8.5-life-memory-execution-plan.md) · [开发台账](2.8.5-development-debt.md) · [正式版验收清单](2.8.6-release-checklist.md) · [历史 RC Windows 实机验收操作手册（暂停）](2.8.6-rc-acceptance.md) · [用户升级及救援指南（候选草案）](2.8.6-user-upgrade-guide.md) · [版本说明（候选草案）](RELEASE_NOTES_v2.8.6.md) · [发布命令（候选草案）](2.8.6-publish-commands.md)。
+**2.8.6 开发中（releaseReady:false）：** [现行总台账（功能、PR、Issue、继承债务与验收）](2.8.6-current-status.md) · [无 B站自主交流解耦方案](../architecture/2.8.6-no-platform-autonomous-contact-plan.md) · [已批准收口范围与继承台账](2.8.6-release-scope.md) · [原 20 dev 实施计划](../architecture/2.8.5-life-memory-execution-plan.md) · [开发台账](2.8.5-development-debt.md) · [正式版验收清单](2.8.6-release-checklist.md) · [历史 RC Windows 实机验收操作手册（暂停）](2.8.6-rc-acceptance.md) · [用户升级及救援指南（候选草案）](2.8.6-user-upgrade-guide.md) · [版本说明（候选草案）](RELEASE_NOTES_v2.8.6.md) · [发布命令（候选草案）](2.8.6-publish-commands.md)。
 
 **2.8.5 Hotfix：** [版本说明](RELEASE_NOTES_v2.8.5.md) · [升级指南](2.8.5-user-upgrade-guide.md) · [发布命令](2.8.5-publish-commands.md) · [实施及边界](../architecture/2.8.5-hotfix-instance-lifecycle.md) · [发布清单](2.8.5-release-checklist.md)。[Market 实机验收](2.8.5-market-acceptance.md)。发行状态以实际渠道为准。
 
