@@ -7,7 +7,7 @@ import {createCommentInteract} from '../lib/comment-interact.mjs'
 const BV='BV1abcdEFG12'
 const home=async fn=>{const dir=mkdtempSync(join(tmpdir(),'legacy-side-hot-retired-'));try{return await fn(dir)}finally{rmSync(dir,{recursive:true,force:true})}}
 async function scenario(dir){
- const now=Date.now(),sent=[],incoming=[],cfg={watchReplies:true,watchTop:false,watchAt:false,allowGeneralReplies:true,
+ const now=Date.now(),sent=[],incoming=[],cfg={watchReplies:true,watchTop:false,watchAt:false,allowGeneralReplies:true,allowLifeSelectedDiscussion:true,
    sideHotEnabled:true,replyPerPoll:1,replyPerDay:5,globalDailyLimit:20,topCount:12}
  let readHot=0
  const event=id=>({user:{mid:123,uname:'观众'},item:{business_id:1,subject_id:987,source_id:id,root_id:777,
