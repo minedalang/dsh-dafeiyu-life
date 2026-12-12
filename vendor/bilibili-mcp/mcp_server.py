@@ -1565,6 +1565,7 @@ async def bili_video_info(bvid: str) -> str:
     result = {
         'bvid': info.get('bvid'), 'aid': info.get('aid'), 'title': info.get('title'),
         'description': info.get('desc'), 'author': owner.get('name'),
+        'author_uid': str(owner['mid']) if type(owner.get('mid')) is int and owner['mid'] > 0 else '',
         'duration': info.get('duration'), 'pages': len(pages),
         'tags': [t.get('tag_name') for t in tags if isinstance(t, dict) and t.get('tag_name')],
         'stat': {key: stat.get(key, 0) for key in ('view', 'danmaku', 'reply', 'favorite', 'coin', 'like', 'share')},
@@ -3153,7 +3154,7 @@ async def bili_video_collect_manual(bvid: str, folder_title: str, create_folder:
 
 
 @tool()
-async def bili_follow_creator_manual(bvid: str, reason: str = '', confirm: bool = False) -> str:
+async def bili_follow_creator_manual(bvid: str, reason: str = '', confirm: bool = False, expected_author_uid: str = '') -> str:
     """主 Session 中主人明确要求关注指定视频的 UP 主；单目标、每日限额、写入关系账本。"""
     if (e:=_guard('bili_follow_creator_manual')): return e
     try:
@@ -3164,6 +3165,7 @@ async def bili_follow_creator_manual(bvid: str, reason: str = '', confirm: bool 
         details=await video.Video(bvid=bv,credential=cred).get_info()
         target=int((details.get('owner') or {}).get('mid') or 0)
         if target<=0 or str(target)==account: raise ValueError('UP 主 UID 无效或不能关注自己')
+        if expected_author_uid and str(target)!=expected_author_uid: raise ValueError('视频作者与原核验证据不一致，未关注')
         relation=_single_creator_relation(cred,target)
         if relation!=0: return json.dumps({'ok':False,'already':True,'uid':target,'error':'目标当前已关注或关系状态不允许关注'},ensure_ascii=False)
         why=_safe_line(reason,100) or '主人明确要求关注该视频 UP 主'

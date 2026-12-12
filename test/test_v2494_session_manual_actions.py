@@ -7,7 +7,7 @@ from unittest.mock import patch
 ROOT=Path(__file__).resolve().parents[1]
 SOURCE=(ROOT/'vendor/bilibili-mcp/mcp_server.py').read_text('utf8')
 TREE=ast.parse(SOURCE)
-NAMES={'_action_conn','_claim_session_manual_action','_finish_session_manual_action','bili_session_watch_mark','bili_video_collect_manual','_claim_video_action','_finish_video_action','_folder_title'}
+NAMES={'_action_conn','_claim_session_manual_action','_finish_session_manual_action','bili_session_watch_mark','bili_video_collect_manual','_claim_video_action','_finish_video_action','_folder_title','bili_follow_creator_manual'}
 BODY=[]
 for node in TREE.body:
     if isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef)) and node.name in NAMES:
@@ -111,6 +111,26 @@ class ManualActionLedgerTests(unittest.TestCase):
             self.assertTrue(collect(bv)['already']);self.assertEqual(effects,['folder'])
             for i in range(4):self.assertIsNone(self.scope['_claim_video_action']('123','BV'+str(i).zfill(10),'collect',5))
             self.assertTrue(collect('BV0000000009')['limit']);self.assertEqual(effects,['folder'])
+
+    def test_follow_requires_same_verified_author_before_relation_or_write(self):
+        import asyncio
+        from types import SimpleNamespace
+        effects=[]; bv='BV1pXHK6mE6z'
+        class Video:
+            def __init__(self, **kwargs): pass
+            async def get_info(self): return {'owner':{'mid':456}}
+        def relation(cred,target): effects.append(('relation',target));return 0
+        async def coordinated(kind,target,cred,action): effects.append(('submit',target))
+        self.scope.update(video=SimpleNamespace(Video=Video),get_cred=lambda:SimpleNamespace(dedeuserid='123'),
+            _single_creator_relation=relation,_relation_claim=lambda *args:'claim',_coordinated_relation=coordinated,
+            _relation_finish=lambda *args:effects.append(('finish',args[1])))
+        with patch.dict(os.environ,{'BILI_SESSION_MANUAL_RELATIONS_ENABLED':'1'}):
+            fn=self.scope['bili_follow_creator_manual']
+            mismatch=json.loads(asyncio.run(fn(bv,confirm=True,expected_author_uid='789')))
+            self.assertFalse(mismatch['ok']);self.assertEqual(effects,[])
+            match=json.loads(asyncio.run(fn(bv,confirm=True,expected_author_uid='456')))
+            self.assertTrue(match['ok']);self.assertEqual(match['uid'],456)
+            self.assertEqual(effects,[('relation',456),('submit',456),('finish',456)])
 
     def test_source_guards_manual_tools_and_whitelist(self):
         for name in ['bili_video_collect_manual','bili_follow_creator_manual','bili_unfollow_creator_manual','bili_reply_manual','bili_send_message_manual']:
