@@ -153,3 +153,81 @@ test('actual owner timeline route batches shared and Episode references, suppres
   const result=runInNewContext('(function(){'+host.slice(a,b)+'})()',ctx);assert.equal(result.status,200,result.body?.error);assert.equal(calls,1)
  }
 })
+
+import {createLifeMemoryCoordinator} from '../lib/life-memory-coordinator.mjs'
+import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
+import {discussionAccountTag} from '../lib/video-discussion-diagnostics.mjs'
+
+test('admitted observation keeps exact pending reference, resolves after original outbox restart, never guesses memory',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'dsh-observation-pending-'));let blocked=true,clock=T,scope=A,g,c
+ const open=()=>{g=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>scope,now:()=>clock,logger:{warn(){}}});c=createLifeMemoryCoordinator({dataDir:dir,getAccountTag:()=>scope,now:()=>clock,memoryGateway:{...g,recordEvents:(...a)=>{if(blocked)throw Error('isolated IO failure');return g.recordEvents(...a)}},lifeReflection:{addEvents:()=>({ok:true})},logger:{warn(){}}})}
+ open();try{
+  const e=event(71,{visual:full,source:'bili-life'}),receipt=await c.recordEvents([e]);assert.equal(receipt.admitted,true);assert.equal(receipt.ok,false)
+  const payload=attachVideoObservationReceipt({}, {observationId:id(71),bvid:BV,accountTag:A,visual:{status:'analyzed'},proof:{source:'low-resolution-preview',frameCount:3},memoryWrite:{status:'coordination-pending'},memoryAdmitted:receipt.admitted})
+  const ref=freshVideoExperienceObservationId(payload,BV,A);assert.equal(ref,id(71));assert.equal(JSON.stringify(payload),'{}')
+  const rows=[{action:'observe-video',episodeRef:'a'.repeat(16),at:T,bvid:BV,title:'已核验视频',visualSource:'low-resolution-preview',frameCount:3,observationId:ref}]
+  const diary=()=>buildLifeTimeline({explorationEvidence:rows,ownerWatchEvidence:g.ownerWatchEvidence({accountTag:A,ownerWatches:rows}),now:clock})
+  assert.doesNotMatch(diary()[0].detail,/同次清晰/)
+  c.stop();g.close();blocked=false;open();assert.equal((await c.flush()).ok,true)
+  assert.match(diary()[0].detail,/同次清晰/)
+  scope=B;assert.doesNotMatch(diary()[0].detail,/同次清晰/);scope=A
+  clock=T+80*86400000;assert.deepEqual(g.ownerWatchEvidence({accountTag:A,ownerWatches:rows}),[])
+ }finally{c.stop();g.close();rmSync(dir,{recursive:true,force:true})}
+})
+
+test('native focus diary persists exact independent verified window without changing Life counters or exposing internal references',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'dsh-native-focus-diary-'));const cred={dedeuserid:'1234567',sessdata:'test'},account=discussionAccountTag(cred);let clock=T,scope=cred
+ const open=()=>createLifeOpportunities({stateDir:dir,getCredential:()=>scope,now:()=>clock})
+ try{
+  const store=open(),seed=store.beginVideoObservation({accountTag:account,source:'social-read-now',sourceId:'same-source',ok:true,at:T,bvid:BV,title:'测试公开视频'},account)
+  assert.equal(seed.ok,true,JSON.stringify(seed));assert.equal(store.recordVideoVisual(seed.id,{ok:true,bvid:BV,depth:'standard',frameCount:3,source:'low-resolution-preview'},account).ok,true)
+  const before=store.intentions({includeClosed:true})[0],operationId=id(81),proof={bvid:BV,source:'decoded-public-video-focus',frameCount:2,startMs:4000,endMs:9000,operationId,observationId:operationId,visualGalleryId:id(82),description:'RAW MODEL TEXT'}
+  assert.equal(store.recordVideoFocus(seed.id,proof,account).ok,true)
+  assert.equal(store.recordVideoFocus(seed.id,proof,account).duplicate,true)
+  assert.equal(store.recordVideoFocus(seed.id,{...proof,bvid:OTHER},account).ok,false)
+  assert.equal(store.recordVideoFocus(seed.id,{...proof,operationId:id(83)},B).ok,false)
+  const after=open().intentions({includeClosed:true})[0];assert.deepEqual(after,before)
+  const evidence=open().timelineEvidence({includeObservationRefs:true}),focus=evidence.filter(x=>x.action==='focus-video')
+  assert.equal(focus.length,1);assert.equal(focus[0].observationId,operationId);assert.equal(focus[0].visualGalleryId,id(82))
+  assert.doesNotMatch(JSON.stringify(evidence),/RAW MODEL TEXT/)
+  assert.equal(open().timelineEvidence().find(x=>x.action==='focus-video').observationId,undefined)
+  assert.equal(open().timelineEvidence({includeReportReceipts:true}).some(x=>x.action==='focus-video'),false)
+  const proofRows=[{observationId:operationId,bvid:BV,visual:{source:'decoded-public-video',frameCount:2}}]
+  const diary=buildLifeTimeline({explorationEvidence:evidence,ownerWatchEvidence:proofRows,now:T+1})
+  const row=diary.find(x=>x.label==='自主补看视频画面');assert.match(row.detail,/4–9 秒.*2 个.*同次清晰/);assert.equal(row.visualGalleryId,id(82));assert.equal(diary.filter(x=>x.type==='life-visual').length,2)
+  assert.doesNotMatch(JSON.stringify(diary),/RAW MODEL TEXT|observationId/)
+  assert.doesNotMatch(buildLifeTimeline({explorationEvidence:evidence,now:T+1}).find(x=>x.label==='自主补看视频画面').detail,/同次清晰/)
+  scope={dedeuserid:'7654321',sessdata:'test'};assert.deepEqual(open().timelineEvidence({includeObservationRefs:true}),[])
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('partial shared-video receipt persists exact counts, not a complete read or new followup',()=>{
+ const f=fixture(),dir=mkdtempSync(join(tmpdir(),'dsh-shared-partial-proof-'));let scope=A,t=T
+ try{
+  const open=()=>createLifeAgentEvents({stateDir:dir,getAccountTag:()=>scope,now:()=>t})
+  const shares=createLifeSharedBiliLinks({stateDir:dir,getAccountTag:()=>scope,now:()=>t})
+  const uid='1234567',targetId=shares.offerFromMessage({uid,role:'friend',text:'PRIVATE https://www.bilibili.com/video/'+BV,messageId:'partial'}).ids[0]
+  assert.equal(shares.recordRead(targetId,{ok:true,kind:'video',bvid:BV,title:'公开视频',authorUid:uid},A).ok,true)
+  const ledger=open(),partial={source:'low-resolution-preview',sampledCount:3,describedCount:2,description:'PRIVATE MODEL'}
+  const e=event(41);e.visualObservationState='fresh';e.experience.partialVisualReceipt={source:partial.source,sampledTimesMs:[2000,8000,15000],describedTimesMs:[2000,15000],notes:['PRIVATE MEMORY'],interpretation:'partial-model-observation-not-semantic-proof'}
+  assert.equal(f.g.recordEvents([e,event(42,{visual:full})]).added,2);f.reopen()
+  for(const [n,result,p,mode,failed] of [[41,'shared-video-no-evidence',partial,'active',false],[42,'shared-video-speech-read',partial,'active',false],[43,'shared-video-no-evidence',{...partial,describedCount:3},'active',false],[44,'shared-video-no-evidence',partial,'shadow',false],[45,'shared-video-no-evidence',partial,'active',true]]){
+   t++;ledger.recordDecision({action:'observe_video',result,targetId,mode,failed,partialObservation:p,observationId:id(n),visualGalleryId:id(88)})
+  }
+  assert.ok(open().status().timeline.every(row=>!row.partialObservation&&!row.observationId&&!row.sharedVideoRef))
+  const decisions=open().status({includeSharedVideoRefs:true}).timeline
+  assert.deepEqual(decisions.filter(row=>row.partialObservation).map(row=>row.observationId),[id(42),id(41)])
+  assert.ok(decisions.every(row=>!row.followupQueued&&!row.visualGalleryId))
+  const sharedVideoEvidence=shares.diaryVideoEvidence(decisions.map(x=>x.sharedVideoRef),A)
+  const requests=decisions.filter(x=>x.observationId).map(x=>({observationId:x.observationId,bvid:BV}))
+  const build=ownerWatchEvidence=>buildLifeTimeline({lifeDecisions:decisions,sharedVideoEvidence,ownerWatchEvidence,now:t})
+  const rows=build(f.g.ownerWatchEvidence({accountTag:A,ownerWatches:requests}));assert.equal(rows.length,2)
+  assert.ok(rows.every(row=>row.label==='部分观察视频画面'&&row.bvid===BV&&row.detail.includes('2/3')&&!row.visualGalleryId))
+  assert.equal(rows.filter(row=>row.detail.includes('同次清晰局部')).length,1)
+  assert.match(rows.find(row=>Date.parse(row.at)===T+2).detail,/另有字幕或转写证据/)
+  assert.doesNotMatch(JSON.stringify(rows),/PRIVATE|observationId|sharedVideoRef/)
+  f.time(T+14*86400000);assert.ok(build(f.g.ownerWatchEvidence({accountTag:A,ownerWatches:requests})).every(row=>!row.detail.includes('同次清晰')))
+  scope=B;assert.deepEqual(open().status({includeSharedVideoRefs:true}).timeline,[])
+ }finally{f.close();rmSync(dir,{recursive:true,force:true})}
+})

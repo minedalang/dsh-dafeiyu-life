@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {runInNewContext} from 'node:vm'
 import {buildVideoEvidenceBundle} from '../lib/video-evidence-bundle.mjs'
 import {buildVideoPerceptionHandoff,projectVideoModelView,projectVideoTodoModelView,projectVideoRevisitModelView} from '../lib/video-perception-handoff.mjs'
 
@@ -212,6 +213,29 @@ test('fresh incomplete sampling builds a bounded partial memory receipt without 
  assert.equal(event.experience.vision,false)
  assert.equal(event.experience.visualReceipt,undefined)
  const p=event.experience.partialVisualReceipt
+ const {verifyEpisodeVideoPartial,verifyEpisodeVideoVisual,attachVideoObservationReceipt,freshVideoExperienceObservationId}=await import('../lib/life-episode-video-visual.mjs')
+ const payload={ok:true,bvid:BV,info,visual:v,viewDepth:'deep'}
+ const proof=verifyEpisodeVideoPartial({result:payload,bvid:BV})
+ assert.equal(proof.sampledCount,24);assert.equal(proof.describedCount,13)
+ assert.equal(verifyEpisodeVideoVisual({result:payload,bvid:BV,depth:'deep'}),null)
+ attachVideoObservationReceipt(payload,{observationId:'1'.repeat(32),bvid:BV,accountTag:'a'.repeat(16),visual:v,proof,memoryWrite:{status:'coordination-pending'},memoryAdmitted:true,phase:'partial'})
+ assert.equal(freshVideoExperienceObservationId(payload,BV,'a'.repeat(16)),'1'.repeat(32))
+ assert.equal(Object.keys(payload).includes('observationReceipt'),false)
+ assert.doesNotMatch(JSON.stringify(payload.observationReceipt),/草地|机翼/)
+ assert.equal(verifyEpisodeVideoPartial({result:{...payload,info:{...info,bvid:'BV0987654321'}},bvid:BV}),null)
+ // Execute the actual host projection with the real board proof and receipt
+ // helpers, including the original caller's scope guard.
+ const host=readFileSync(new URL('../index.js',import.meta.url),'utf8').replace(/\r\n/g,'\n')
+ const start=host.indexOf('    // Internal receipt travels with this invocation'),end=host.indexOf('    // Share previous actual Life visual reads',start)
+ assert.ok(start>=0&&end>start)
+ for(const current of [true,false]){
+   const lifePayload={ok:true,bvid:BV,info,visual:v}
+   runInNewContext(host.slice(start,end),{lifePayload,bvid:BV,vision:v,isLifeEpisodeFocus:false,parseMaybeJson:x=>x,verifyEpisodeVideoPartial,attachVideoObservationReceipt,
+     dryRun:false,readCurrent:()=>current,initialLifeAccountTag:'a'.repeat(16),trustedLifeAccountTag:()=>'a'.repeat(16),episodeVisualProof:null,focusIsVerifiedAndNovel:false,
+     episodeFocusProof:null,observationId:'2'.repeat(32),observationGalleryId:'',memoryWrite:{status:'coordination-pending'}})
+   assert.equal(freshVideoExperienceObservationId(lifePayload,BV,'a'.repeat(16)),current?'2'.repeat(32):'')
+ }
+
  assert.deepEqual(p.sampledTimesMs,times.map(t=>t*1000))
  assert.deepEqual(p.describedTimesMs,[...times.slice(0,12),161].map(t=>t*1000))
  assert.ok(p.notes.some(n=>n.includes('草地')))
