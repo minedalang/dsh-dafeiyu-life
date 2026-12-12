@@ -233,7 +233,7 @@ import {createOwnerDmPublicTools,createOwnerDmPlatformActions,isOwnerPublicRead}
 import { createInteractionBatcher } from './lib/interaction-batch.mjs'
 import {outboundTestScope} from './lib/outbound-test-journal.mjs'
 import {createDevelopmentSocialWorkbench} from './lib/development-social-workbench.mjs'
-import {ownPublishedDynamics,ownPublishedDynamicText} from './lib/own-published-dynamics.mjs'
+import {ownPublishedDynamics,ownPublishedDynamicText,ownConfirmedDynamicReceipts} from './lib/own-published-dynamics.mjs'
 import { createInteractionMemeLookup, readReplyMemeSnapshot } from './lib/interaction-meme-memory.mjs'
 import { createInteractionScheduler } from './lib/interaction-scheduler.mjs'
 import {createLifeResourceScheduler,isLifeResourceAdmissionError} from './lib/life-resource-scheduler.mjs'
@@ -5891,7 +5891,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         call:(tool,args,current)=>call(tool,args,{isCurrent:current,beforeDispatch:current}),
         recentActions:current=>{
           if(!current())return {available:false};const binding=accountBinding.status()
-          return ownerRecentLifeSnapshot({watched:parseSeenTable(),comments:recentComments(stateDir,{limit:100,recipientMetadataDir:accountRuntimeDir})?.rows||[],now:Date.now(),accountVerified:true,oldestAt:binding.generation>1?binding.cutoverAt:0})
+          return ownerRecentLifeSnapshot({watched:parseSeenTable(),comments:recentComments(stateDir,{limit:100,recipientMetadataDir:accountRuntimeDir})?.rows||[],dynamics:ownConfirmedDynamicReceipts(stateDir,trustedLifeAccountTag()),now:Date.now(),accountVerified:true,oldestAt:binding.generation>1?binding.cutoverAt:0})
         },
         observe:(bvid,current)=>lifeResourceScheduler.run({lane:'continuation',resources:{vision:1},waitMs:12_000},releaseVisionCapacity=>withLifeVideoVisualLease(stateDir,{accountTag:linkScope,bvid},async()=>{
           if(!current())return {ok:false,reason:'authorization-changed'}
@@ -6461,8 +6461,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     onConfirmedVideoReply:registerConfirmedVideoCommentObservation,
     getOwnComments: () => ownCommentTargets(stateDir),
     getEmotion:()=>emotionalState.snapshot(),
-    getOwnDynamics: () => ownPublishedDynamics(stateDir),
+    getOwnDynamics: () => ownPublishedDynamics(stateDir,trustedLifeAccountTag()),
     getDynamicContext: async (notice) => {
+      const dynamicScope=trustedLifeAccountTag(),dynamicEpoch=accountBinding.generation()
+      const current=()=>Boolean(dynamicScope)&&dynamicScope===trustedLifeAccountTag()&&dynamicEpoch===accountBinding.generation()&&!accountBinding.status().blocked
+      if(!current())return {usable:false,reason:'当前动态账号不可核验'}
       let dynamicId=String(notice?.dynamicId||'');
       const targetRpid=String(notice?.rpid||'');
       const notificationOid=String(notice?.aid||'');
@@ -6474,10 +6477,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         if(!/^\d{1,20}$/.test(notificationOid))return {usable:false,reason:'通知未提供可核验的动态 ID 或评论区 oid'};
         const matched=[];
         let lastLookupError='';
-        for(const ownedId of ownPublishedDynamics(stateDir).slice(0,20)){
+        for(const ownedId of ownPublishedDynamics(stateDir,dynamicScope).slice(0,20)){
+          if(!current())return {usable:false,reason:'动态读取账号已变化'};
           let info;
           try{info=parseMaybeJson(await call('bili_dynamic_comment_context',
-            {dynamic_id:ownedId,target_rpid:'',root:'',num:1}));}
+            {dynamic_id:ownedId,target_rpid:'',root:'',num:1},{isCurrent:current,beforeDispatch:current}));}
           catch(e){lastLookupError=String(e?.message||e).slice(0,120);continue}
           if(info?.ok===false)lastLookupError=String(info.error||'动态评论区读取失败').slice(0,120);
           if(info?.ok===true&&
@@ -6489,7 +6493,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         dynamicId=matched[0];
       }
       const raw=parseMaybeJson(await call('bili_dynamic_comment_context',
-        {dynamic_id:dynamicId,target_rpid:targetRpid,root:String(notice?.contextRoot||notice?.root||''),num:20}));
+        {dynamic_id:dynamicId,target_rpid:targetRpid,root:String(notice?.contextRoot||notice?.root||''),num:20},{isCurrent:current,beforeDispatch:current}));
+      if(!current())return {usable:false,reason:'动态读取账号已变化'};
       if(raw?.ok!==true)return {usable:false,reason:String(raw?.error||'B站动态评论区暂未返回完整核验结果').slice(0,180)};
       // All IDs and actual target author must match before AI, memory or write.
       if(String(raw.dynamicId||'')!==dynamicId||
@@ -6504,9 +6509,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const threadPreview=boundedText((Array.isArray(raw.threadReplies)?raw.threadReplies:[]).filter(row=>String(row?.root||'')===String(raw.root||'')).map(preview).join('\n'),900);
       return {usable:true,dynamicId,targetUid:String(raw.target.uid),rootPreview,parentPreview,threadPreview,
         authorUid:String(raw.authorUid||''),replyToUid:String(raw.replyToUid||''),
-        replyToRpid:String(raw.replyToRpid||''),ownedLocal:ownPublishedDynamics(stateDir).includes(dynamicId),
+        replyToRpid:String(raw.replyToRpid||''),ownedLocal:ownPublishedDynamics(stateDir,dynamicScope).includes(dynamicId),
         ownDynamicText:String(raw.authorUid||'')===String(dmCred(stateDir)?.dedeuserid||'')
-          ?ownPublishedDynamicText(stateDir,dynamicId):'',
+          ?ownPublishedDynamicText(stateDir,dynamicId,dynamicScope):'',
         root:String(raw.root||''),verifiedCommentText:String(raw.target.content||'').slice(0,320),
         summary:'已核验真实动态评论区与评论发送者'};
     },
@@ -8847,7 +8852,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     verifyLife:(proof,kind)=>lifeWillingness.verify(proof,kind),
     recordLife:(proof,row)=>lifeWillingness.receipt(proof,row),
     verifyPublished:({dynamicId,text,accountTag})=>new Promise(resolve=>{
-      const scope=trustedLifeAccountTag(),identity=accountBinding.status()
+      const scope=trustedLifeAccountTag(),identity=accountBinding.status(),epoch=accountBinding.generation()
       if(!scope||accountTag!==scope||identity.blocked||!/^[1-9]\d{0,18}$/.test(String(identity.activeUid||'')))
         return resolve({verified:false})
       let child
@@ -8863,7 +8868,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       child.on('error',()=>finish({verified:false}))
       child.on('close',code=>{
         let v={verified:false}
-        try{if(code===0&&accountTag===trustedLifeAccountTag()&&!accountBinding.status().blocked)
+        try{if(code===0&&accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked)
           v=JSON.parse(out)}catch{}
         finish(v)
       })

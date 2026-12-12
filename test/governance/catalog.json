@@ -2336,6 +2336,13 @@
       "newCheck": "assert.match(diary[0].title,/暂不继续关注/)",
       "reason": "Scope the diary title to anonymous attention; retain cue count and model reason category and add distinction from general activity.",
       "date": "2026-12-08"
+    },
+    {
+      "file": "dynamic-ai-decision.test.mjs",
+      "oldCheck": "assert.match(index,/BILI_DYNAMIC_DAILY_LIMIT/)",
+      "newCheck": "assert.match(python,/os\\.environ\\.get\\(\"BILI_DYNAMIC_DAILY_LIMIT\", argument\\)/)",
+      "date": "2026-12-12",
+      "reason": "The retired headless overlay is no longer the live native continuation contract. The existing Python sync quota parser, separately configured independent Life dynamic quota, no bundled manual dynamic and native sync-disabled safeguards are all asserted; no permission or quota changes."
     }
   ]
 }
