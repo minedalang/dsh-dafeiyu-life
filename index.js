@@ -2223,7 +2223,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   }
 
   const monitoredReadTools=new Set([
-    'bili_video_info','bili_user_videos','bili_home_recommendations','bili_search',
+    'bili_video_info','bili_user_videos','bili_user_dynamics','bili_home_recommendations','bili_search',
     'bili_comments','bili_comment_thread','bili_subtitle','bili_danmaku',
     'bili_unread_messages','bili_received_replies','bili_received_at_and_likes','bili_dynamic_reply_inbox',
     'bili_dynamic_comment_context','bili_dynamic_info','bili_video_info_by_aid',
@@ -2532,6 +2532,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const row=parseMaybeJson(raw);return row?.ok===true?{...row,verifiedLifeFacts:lifeFactsFromCreatorSnapshot(row,{accountUid:accountBinding.accountUid(),channel:'main'})}:raw
   }})
   readTool({name:'bili_user_videos',description:'读取指定 UP 主的投稿列表。',parameters:{uid:{type:'number'},pn:{type:'number'},ps:{type:'number'},order:{type:'string'},keyword:{type:'string'}},mapArgs:a=>({uid:readTargetId(a.uid),pn:Math.max(1,Math.floor(Number(a.pn)||1)),ps:Math.max(1,Math.min(50,Math.floor(Number(a.ps)||20))),order:['pubdate','click','stow'].includes(a.order)?a.order:'pubdate',keyword:String(a.keyword||'').slice(0,80)})})
+  readTool({name:'bili_user_dynamics',description:'读取已确认公开作者 UID 的一页公开动态，不读取私有动态。',parameters:{uid:{type:'number'}},mapArgs:a=>({uid:readTargetId(a.uid)})})
   readTool({name:'bili_favorite_lists',description:'读取 B站 收藏夹列表。默认读取当前登录账号自己的收藏夹；不要读取其他用户收藏夹，除非主人明确指定公开 UID。',parameters:{uid:{type:'number'}},mapArgs:a=>({uid:readTargetId(a.uid,true)})})
   readTool({name:'bili_favorite_content',description:'读取指定收藏夹的视频内容。',parameters:{media_id:{type:'number'},page:{type:'number'},keyword:{type:'string'}},mapArgs:a=>({media_id:readTargetId(a.media_id),page:Math.max(1,Math.floor(Number(a.page)||1)),keyword:String(a.keyword||'').slice(0,80)})})
   readTool({name:'bili_unread_messages',description:'读取当前登录账号的 B站未读消息数量。',parameters:{}})
@@ -5366,7 +5367,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
             let offered=false;const choice=ownerInput.observationChoice
             try{offered=JSON.parse(ownerInput.recentObservationsContext).rows.some(r=>r.id===choice?.id&&r.images.some(x=>x.file===choice.file))}catch{}
             const frame=offered?currentObservationFrame(choice):{ok:false,reason:'frame-not-offered'}
-            row={...row,observationDetailContext:JSON.stringify(frame.ok?{ok:true,...frame.receipt,previousDescriptions:frame.receipt.previousDescriptions.slice(0,4).map(x=>({...x,text:x.text.slice(0,120),truncated:x.truncated||x.text.length>120}))}:{ok:false,reason:frame.reason})}
+            const selection=lifeObservationShareSelection(frame)
+            const validateObservationDetail=selection?()=>turnCurrent()&&ownerReadCurrent(ownerInput)&&lifeObservationShareSelection(currentObservationFrame(choice))?.digest===selection.digest:null
+            row={...row,observationDetailContext:JSON.stringify(selection?{ok:true,...frame.receipt,previousDescriptions:frame.receipt.previousDescriptions.slice(0,4).map(x=>({...x,text:x.text.slice(0,120),truncated:x.truncated||x.text.length>120}))}:{ok:false,reason:frame.reason||'frame-unavailable'}),validateObservationDetail}
           }
         }
         const wantsHot=requestedByIndex?.[i]?.includes('hot_comments')
@@ -5874,18 +5877,27 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const ownerPublicCurrent=()=>ownerReadCurrent({...req,kind:'dm',role:tier})&&friendRevisitCurrent()&&platformReady()&&!accountBinding.status().blocked&&cfg.masterEnabled===true
       const ownerPublicVisionEpoch=videoVisionState?.epoch
       const ownerPublicFocusCurrent=()=>ownerPublicCurrent()&&videoVisionCurrent(ownerPublicVisionEpoch)&&cfg.visionEnabled===true
-      const ownerPlatformAllowed=type=>{refreshCfg();return ownerPublicCurrent()&&cfg.ownerDmActionsEnabled===true&&interactionRepliesAllowed(cfg)&&
+      const ownerPlatformAllowed=(type,target)=>{refreshCfg();return ownerPublicCurrent()&&cfg.ownerDmActionsEnabled===true&&interactionRepliesAllowed(cfg)&&
         cfg.socialAutoSend===true&&cfg[OWNER_DM_ACTION_FLAGS[type]]===true&&hasCredential()&&
-        (type==='like'?Number(cfg.autoVideoLikeDailyLimit)>0:type==='collect'||type==='follow')}
+        (type==='like'?Number(cfg.autoVideoLikeDailyLimit)>0:type==='comment_publish'?Number(cfg.commentDailyLimit)>0:
+          type==='message'?!dmCapabilityDenial()&&JSON.parse(normalizeFriendDirectory(cfg.friendDirectory)).some(x=>String(x.uid)===target&&x.dm===true):
+          type==='dynamic_publish'?cfg.dailyDynamicEnabled===true&&Number(cfg.dailyDynamicDailyLimit)>0:type==='collect'||type==='follow')}
       const ownerPublicTools=ownerPublicCurrent()?createOwnerDmPublicTools({isCurrent:ownerPublicCurrent,
         sourceText:String(req.text||''),
         platformActions:!outboundTestScope(req)?createOwnerDmPlatformActions({source:{uid:String(req.uid),messageId:String(req.messageId||''),timestampMs:Number(req.timestampMs),text:String(req.text||'')},
-          allowed:ownerPlatformAllowed,ledger:ownerDmActions,dispatch:call,
+          allowed:ownerPlatformAllowed,ledger:ownerDmActions,dispatch:(tool,args,opts)=>tool==='bili_reply_manual'?lifeSocialWrite('comment',()=>call(tool,args,opts)):
+            tool==='bili_send_message_manual'?lifeSocialWrite('dm',()=>call(tool,args,opts)):call(tool,args,opts),
+          friendTargets:()=>JSON.parse(normalizeFriendDirectory(cfg.friendDirectory)).filter(x=>x.dm===true).map(x=>({uid:String(x.uid)})),
+          draftTargets:source=>dailyDynamic?.ownerDraftTargets(source)||[],
+          publishDraft:(payload,current,consume)=>dailyDynamic?.sendDraft(payload.draftId,{manual:true,ownerDraftAdmission:{text:payload.text,current,consume}}),
           prepare:(kind,payload,current)=>{
             if(!current())return {ok:false}
             dmPlanningPreference?.release?.()
-            return lifeWillingness.adoptVideoDecisionQueued({kind,...payload,sourceKey:'owner-dm-write:'+createHash('sha256').update(String(req.messageId)).digest('hex')})
-          },verify:(proof,kind,payload)=>lifeWillingness.verify(proof,kind,payload,{requireSealed:true})?.ok===true,
+            const sourceKey='owner-dm-write:'+createHash('sha256').update(String(req.messageId)+'|'+kind).digest('hex')
+            if(kind==='dm_reply')return lifeWillingness.adoptSocialDecisionQueued({kind,uid:payload.uid,messages:[payload.text],sourceKey})
+            if(kind==='write_dynamic')return lifeWillingness.adoptOwnerDraftDecisionQueued({...payload,sourceKey})
+            return lifeWillingness.adoptVideoDecisionQueued({kind,...payload,sourceKey})
+          },verify:(proof,kind,payload)=>lifeWillingness.verify(proof,kind,payload,{requireSealed:kind.startsWith('video_')})?.ok===true,
           settle:(proof,status)=>lifeWillingness.receipt(proof,{status})?.ok===true}):null,
         isFocusCurrent:ownerPublicFocusCurrent,focusTier:videoExplorationTier(cfg.visionFrames),
         call:(tool,args,current)=>call(tool,args,{isCurrent:current,beforeDispatch:current}),
@@ -8325,8 +8337,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const localScope=localOwnerContactScope()
       if(localScope){
         const idle=mainSessionBridge?.idleContactCandidate(localScope)||{eligible:false}
-        return {...idle,eligible:idle.eligible===true,mainAvailable:idle.eligible===true,idleEligible:idle.eligible===true,
-          idleSourceKey:idle.sourceKey,silenceEligible:false,explorations:[]}
+        const silence=mainSessionBridge?.mainSilenceCandidate()||{eligible:false},mainAvailable=idle.eligible===true||silence.eligible===true
+        return {...idle,eligible:mainAvailable,mainAvailable,idleEligible:idle.eligible===true,
+          idleSourceKey:idle.sourceKey,silenceEligible:silence.eligible===true,silenceSourceKey:silence.sourceKey,explorations:[]}
       }
       const scope=trustedLifeAccountTag()
       const idle=mainSessionBridge?.idleContactCandidate(scope)||{eligible:false}
@@ -8337,13 +8350,14 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     runOwnerChat:async({id,reason,expectedAccount,exploration,text,expectedGeneration,idleSourceKey,silenceSourceKey,ownerContactTestCurrent=()=>true})=>{
       refreshCfg()
       if(isLocalOwnerContactScope(expectedAccount)){
-        if(id!=='owner-idle'||exploration)return {ok:false,reason:'local-owner-contact-source-not-supported'}
-        const sourceKey=idleSourceKey
+        if(!['owner-idle','owner-silence'].includes(id)||exploration)return {ok:false,reason:'local-owner-contact-source-not-supported'}
+        const silence=id==='owner-silence',sourceKey=silence?silenceSourceKey:idleSourceKey
+        const candidate=()=>silence?mainSessionBridge?.mainSilenceCandidate():mainSessionBridge?.idleContactCandidate(expectedAccount)
         const epoch=accountBinding.generation()
         const isCurrent=()=>ownerContactTestCurrent()&&epoch===accountBinding.generation()&&
-          localOwnerContactScope()===expectedAccount&&mainSessionBridge?.idleContactCandidate(expectedAccount)?.sourceKey===sourceKey
-        if(!sourceKey||!isCurrent())return {ok:false,reason:'source-not-current'}
-        return mainSessionBridge?.initiateOwnerChat({sourceKey,eventKind:'self-initiated',reason,isCurrent})||
+          localOwnerContactScope()===expectedAccount&&candidate()?.sourceKey===sourceKey
+        if(!sourceKey||expectedGeneration!==epoch||!isCurrent())return {ok:false,reason:'source-not-current'}
+        return mainSessionBridge?.initiateOwnerChat({sourceKey,eventKind:silence?'owner-silence':'self-initiated',reason,isCurrent})||
           {ok:false,reason:'session-bridge-unavailable'}
       }
       if(cfg.masterEnabled!==true||cfg.lifeAgentMode!=='active'||cfg.ownerSpontaneousChatEnabled!==true||

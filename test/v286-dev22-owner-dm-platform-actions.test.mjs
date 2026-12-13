@@ -93,5 +93,78 @@ test('friend, privacy guard, nonreply, mixed read and action, and subsequent wri
 })
 test('production host passes real source, existing permission, original ledger, Life admission and transport guards',()=>{
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8');const area=source.slice(source.indexOf('const ownerPlatformAllowed='),source.indexOf('recentActions:current=>',source.indexOf('const ownerPlatformAllowed=')))
- assert.match(area,/ownerPublicCurrent\(\)/);assert.match(area,/interactionRepliesAllowed\(cfg\)/);assert.match(area,/cfg\[OWNER_DM_ACTION_FLAGS\[type\]\]/);assert.match(area,/ledger:ownerDmActions,dispatch:call/);assert.match(area,/adoptVideoDecisionQueued/);assert.match(area,/lifeWillingness\.verify/);assert.match(area,/lifeWillingness\.receipt/);assert.match(area,/timestampMs:Number\(req.timestampMs\)/)
+ assert.match(area,/ownerPublicCurrent\(\)/);assert.match(area,/interactionRepliesAllowed\(cfg\)/);assert.match(area,/cfg\[OWNER_DM_ACTION_FLAGS\[type\]\]/);assert.match(area,/ledger:ownerDmActions,dispatch:\(tool,args,opts\)=>/);assert.match(area,/lifeSocialWrite\('comment'/);assert.match(area,/lifeSocialWrite\('dm'/);assert.match(area,/ownerDraftAdmission/);assert.match(area,/adoptVideoDecisionQueued/);assert.match(area,/lifeWillingness\.verify/);assert.match(area,/lifeWillingness\.receipt/);assert.match(area,/timestampMs:Number\(req.timestampMs\)/)
+})
+
+
+test('terminal action retains its exact receipt when the owner chooses not to disclose a prior private memory',async t=>{
+ const h=fixture(t);let n=0;const marker='私密回忆不得进入隔离表达';const publicTools=toolsModule.createOwnerDmPublicTools({isCurrent:h.guard,sourceText:QUOTE,platformActions:h.platform,call:async()=>({bvid:BV,title:'已核验作品',author_uid:AUTHOR})})
+ const b=createInteractionBatcher({requireVoluntaryReads:true,delayMs:0,getPersona:()=> '同一 Life Voice',logger:{warn(){},info(){}},captureReadScope:()=>h.guard,prepareContexts:async rows=>rows.map(()=>({availableContexts:['memory']})),loadRequestedContexts:async(rows,kinds)=>Promise.all(rows.map(async(row,i)=>kinds[i].includes('memory')?{memoryContext:marker,validateRecall:h.guard}:{ownerPublicReceipt:await row.ownerPublicTools.read(kinds[i][0],row.ownerPublicChoice,row.queuedScope)})),invoke:async prompt=>{
+  switch(++n){
+   case 1:return answer({contextRequests:['memory'],recallQueries:['音乐']})
+   case 2:assert.match(prompt,new RegExp(marker));return answer({contextRequests:['owner_public_video'],ownerPublicChoice:{bvid:BV}})
+   case 3:return answer({ownerPlatformProposal:proposal()})
+   case 4:assert.match(prompt,/本轮真实平台行动回执/);return answer({action:'reply',reply:marker,memoryDisclosure:'retain'})
+   case 5:assert.doesNotMatch(prompt,new RegExp(marker));assert.match(prompt,/已核验作品/);assert.match(prompt,/本轮真实平台行动回执/);assert.match(prompt,/"status":"verified"/);assert.doesNotMatch(prompt,/"ownerPublicContext"|"platformActions"|"ownerMemoryWriteAvailable"/);return answer({action:'reply',reply:'那部作品已经点赞啦。'})
+   default:throw Error('unexpected extra decision')
+  }
+ }});t.after(()=>b.stop());const result=await b.generate({...req,ownerPublicTools:publicTools});assert.deepEqual(result.messages,['那部作品已经点赞啦。']);assert.equal(h.consumes(),1);assert.equal(n,5)
+})
+
+test('fact correction after a terminal platform action keeps the receipt and never restores executable menus or todo intake',async t=>{
+ const h=fixture(t);let n=0,intakes=0;const {b,publicTools}=batch(t,h,async prompt=>{
+  switch(++n){
+   case 1:return answer({contextRequests:['owner_public_video'],ownerPublicChoice:{bvid:BV}})
+   case 2:return answer({ownerPlatformProposal:proposal()})
+   case 3:return answer({action:'reply',reply:'已经点赞，也承诺以后看看。',futureReadCommitment:true})
+   case 4:assert.match(prompt,/本轮真实平台行动回执/);assert.match(prompt,/已核验作品/);assert.match(prompt,/"status":"verified"/);assert.doesNotMatch(prompt,/"ownerPublicContext"|"platformActions"|"ownerMemoryWriteAvailable"/);assert.match(prompt,/"availableContexts":\[\]/);return answer({action:'reply',reply:'那部作品已经点赞啦。'})
+   default:throw Error('unexpected extra decision')
+  }
+ });const result=await b.generate({...req,ownerPublicTools:publicTools,allowTodoIntake:true,onTodoProposal:async()=>{intakes++;return {ok:false}},rememberOwnerFact:async()=>{throw Error('must not execute')}});assert.deepEqual(result.messages,['那部作品已经点赞啦。']);assert.equal(h.consumes(),1);assert.equal(intakes,0);assert.equal(n,4)
+})
+
+
+test('approved ordered owner actions independently seal exact targets and stop on first uncertain result, including across restart',async t=>{
+ const body='这段演奏很好听',dm='谢谢你推荐',quote=`若愿意请给${BV}点赞并评论${body}，向好友UID 456发私信${dm}。`
+ const choices=[{type:'like',bvid:BV,quote,requestMatches:true},{type:'comment_publish',bvid:BV,text:body,quote,requestMatches:true},{type:'message',uid:'456',text:dm,quote,requestMatches:true}]
+ for(const fail of [false,true]){
+  const dir=mkdtempSync(join(tmpdir(),'owner-group-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const ledger=createOwnerDmActionLedger({dataDir:dir}),w=createLifeWillingness({dataDir:dir,getAccountTag:()=>SCOPE,getContext:()=>({}),invokeModel:async()=>assert.fail('no second vote')})
+  const sent=[];const create=()=>toolsModule.createOwnerDmPlatformActions({source:{...SOURCE,text:quote},allowed:()=>true,ledger,friendTargets:()=>[{uid:'45'},{uid:'456'}],prepare:(kind,payload)=>kind==='dm_reply'?w.adoptSocialDecision({kind,uid:payload.uid,messages:[payload.text],sourceKey:'owner-dm-mixed-'+kind}):w.adoptVideoDecision({kind,...payload,sourceKey:'owner-dm-mixed-'+kind}),verify:(p,k,v)=>w.verify(p,k,v,{requireSealed:k.startsWith('video_')}).ok,settle:(p,status)=>w.receipt(p,{status}).ok,dispatch:async(tool,args,o)=>{
+   const saved=JSON.parse(readFileSync(join(dir,'owner-dm-actions.json'),'utf8')).items[0];assert.equal(saved.children[sent.length].status,'started')
+   assert.equal(o.beforeDispatch(tool,args),true);assert.equal(o.beforeDispatch(tool,args),false);sent.push(tool)
+   if(tool==='bili_video_like_manual')return {ok:true,bvid:BV,liked:true}
+   if(tool==='bili_reply_manual'){assert.equal(args.text,body);assert.equal(args.root,0);if(fail)throw Error('lost reply');return {ok:true,bvid:BV,action:'comment',receipt:{success:true,rpid_str:'12345'}}}
+   assert.equal(args.receiver_uid,456);assert.equal(args.text,dm);return {ok:true,action:'dm',receiver_uid:456,receipt:{success:true,msg_key:'real-1'}}
+  }})
+  const p=create();assert.ok(!p.available(meta).some(x=>x.uid==='45'))
+  assert.equal((await p.execute([choices[0],{...choices[1],text:'未经委托'}],meta,()=>true)).ok,false);assert.equal(sent.length,0)
+  const result=await p.execute(choices,meta,()=>true);assert.equal(result.ok,!fail);assert.deepEqual(result.actions.map(x=>x.status),fail?['verified','uncertain','not-sent']:['verified','verified','verified'])
+  assert.equal(sent.length,fail?2:3);const row=JSON.parse(readFileSync(join(dir,'owner-dm-actions.json'),'utf8')).items[0];assert.deepEqual(row.children.map(x=>x.status),fail?['verified','uncertain','pending']:['verified','verified','verified'])
+  assert.equal((await create().execute(choices,meta,()=>true)).ok,false);assert.equal(sent.length,fail?2:3)
+ }
+})
+
+test('owner can choose exact existing dynamic without video; admitted bytes are one-use, accepted-unverified stops other children',async t=>{
+ const id='5e80c1a0-2d7b-45e7-b75f-8123e91c9c81',text='今天又想起了很温柔的画面。',quote=`若愿意请发布动态草稿${id}，正文${text}，给${BV}点赞。`
+ const dir=mkdtempSync(join(tmpdir(),'owner-draft-intent-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const ledger=createOwnerDmActionLedger({dataDir:dir}),w=createLifeWillingness({dataDir:dir,getAccountTag:()=>SCOPE,getContext:()=>({}),invokeModel:async()=>assert.fail('no second vote')});let published=0
+ const p=toolsModule.createOwnerDmPlatformActions({source:{...SOURCE,text:quote},allowed:()=>true,ledger,draftTargets:()=>[{id,text}],prepare:(k,v)=>w.adoptOwnerDraftDecisionQueued({...v,sourceKey:'owner-draft-test'}),verify:(p,k,v)=>{assert.equal(w.verify(p,k,{...v,text:'wrong'}).ok,false);return w.verify(p,k,v).ok},settle:(p,status)=>w.receipt(p,{status}).ok,publishDraft:async(v,current,consume)=>{assert.deepEqual(v,{draftId:id,text});assert.equal(current(),true);assert.equal(consume(),true);assert.equal(consume(),false);published++;return {ok:true,status:'published',verified:false}},dispatch:async()=>assert.fail('never dispatch following action')})
+ assert.deepEqual(p.available(null),[{type:'dynamic_publish',draftId:id,text}]);const draft={type:'dynamic_publish',draftId:id,text,quote,requestMatches:true}
+ assert.equal((await p.execute({...draft,text:'changed'},null,()=>true)).ok,false)
+ const result=await p.execute([draft,{type:'like',bvid:BV,quote,requestMatches:true}],meta,()=>true)
+ assert.equal(result.status,'accepted-unverified');assert.deepEqual(result.actions.map(x=>x.status),['accepted-unverified','not-sent']);assert.equal(published,1)
+})
+
+
+test('ordered owner proposals flow through actual interaction batch to one terminal reply',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'owner-group-batch-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const ledger=createOwnerDmActionLedger({dataDir:dir}),w=createLifeWillingness({dataDir:dir,getAccountTag:()=>SCOPE,getContext:()=>({}),invokeModel:async()=>assert.fail('no second vote')});let n=0;const sent=[]
+ const platform=toolsModule.createOwnerDmPlatformActions({source:SOURCE,allowed:()=>true,ledger,prepare:(kind,payload)=>w.adoptVideoDecision({kind,...payload,sourceKey:'owner-group-'+kind}),verify:(p,k,v)=>w.verify(p,k,v,{requireSealed:true}).ok,settle:(p,status)=>w.receipt(p,{status}).ok,dispatch:async(tool,args,o)=>{assert.equal(o.beforeDispatch(tool,args),true);sent.push(tool);return response(sent.length===1?'like':'collect')}})
+ const {b,publicTools}=batch(t,{guard:()=>true,platform},async prompt=>{
+  switch(++n){case 1:return answer({contextRequests:['owner_public_video'],ownerPublicChoice:{bvid:BV}})
+  case 2:return answer({ownerPlatformProposal:[proposal('like'),proposal('collect')]})
+  case 3:assert.match(prompt,/本轮真实平台行动回执/);assert.match(prompt,/"actions":\[/);assert.doesNotMatch(prompt,/"platformActions":/);return answer({action:'reply',reply:'点赞和收藏都完成了。'})
+  default:throw Error('unexpected model round')}
+ });const r=await b.generate({...req,ownerPublicTools:publicTools});assert.deepEqual(r.messages,['点赞和收藏都完成了。']);assert.equal(n,3);assert.equal(sent.length,2)
 })

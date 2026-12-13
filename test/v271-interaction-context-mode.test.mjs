@@ -309,3 +309,18 @@ for(const payload of [
 test('paired fences and braces inside an actual JSON reply remain safe',async()=>{
  const b=make(async()=> '先考虑一下。\n```json\n'+answer({reply:'我看到的是{普通文本}。'})+'\n```');try{assert.equal(await b.generate(base),'我看到的是{普通文本}。')}finally{b.stop()}
 })
+
+
+test('owner DM observation detail guard survives the final textual reply and rejects expiry while the model waits',async()=>{
+ const id='a'.repeat(32),file='storyboard-01.jpg'
+ for(const expireDuringModel of [false,true]){
+  let calls=0,live=true
+  const b=make(async()=>{calls++;if(calls===1)return answer({action:'skip',reply:'',contextRequests:['recent_observations']});if(calls===2)return answer({action:'skip',reply:'',contextRequests:['observation_detail'],observationChoice:{id,file}});if(expireDuringModel)live=false;return answer({reply:'我记得这张图'})},{requireVoluntaryReads:true,loadRequestedContexts:async(_rows,kinds)=>kinds[0].includes('recent_observations')?[{recentObservationsContext:JSON.stringify({ok:true,rows:[{id,images:[{file}]}]}),availableContexts:['observation_detail']}]:[{observationDetailContext:JSON.stringify({ok:true,id,file,imageBytesVerified:true}),validateObservationDetail:()=>live}]})
+  try{const result=b.generate({...base,role:'owner',trigger:'incoming',messageId:'verified',socialAutonomy:true,threadKey:'dm:1234',availableContexts:['recent_observations']});if(expireDuringModel)await assert.rejects(result);else{const r=await result;assert.deepEqual(r.messages,['我记得这张图']);assert.equal(r.validateRevisit(),true);live=false;assert.equal(r.validateRevisit(),false)}assert.equal(calls,3)}finally{b.stop()}
+ }
+})
+test('owner DM cannot prepare an image from a detail that expired after the model saw it',async()=>{
+ const id='a'.repeat(32),file='storyboard-01.jpg';let calls=0,live=true,shares=0
+ const b=make(async()=>{calls++;if(calls===1)return answer({action:'skip',reply:'',contextRequests:['recent_observations']});if(calls===2)return answer({action:'skip',reply:'',contextRequests:['observation_detail'],observationChoice:{id,file}});live=false;return answer({action:'reply',reply:'',shareObservation:{id,file}})},{requireVoluntaryReads:true,loadRequestedContexts:async(_rows,kinds)=>kinds[0].includes('recent_observations')?[{recentObservationsContext:JSON.stringify({ok:true,rows:[{id,images:[{file}]}]}),availableContexts:['observation_detail']}]:[{observationDetailContext:JSON.stringify({ok:true,id,file,imageBytesVerified:true}),validateObservationDetail:()=>live}]})
+ try{await assert.rejects(b.generate({...base,role:'owner',trigger:'incoming',messageId:'verified',socialAutonomy:true,threadKey:'dm:1234',availableContexts:['recent_observations'],prepareObservationShare:()=>{shares++;return {id,file,digest:'b'.repeat(64),marker:'[observation-image:'+ 'b'.repeat(64)+']',validate:()=>true}}}));assert.equal(shares,0)}finally{b.stop()}
+})

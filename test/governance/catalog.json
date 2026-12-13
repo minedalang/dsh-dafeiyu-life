@@ -2343,6 +2343,55 @@
       "newCheck": "assert.match(python,/os\\.environ\\.get\\(\"BILI_DYNAMIC_DAILY_LIMIT\", argument\\)/)",
       "date": "2026-12-12",
       "reason": "The retired headless overlay is no longer the live native continuation contract. The existing Python sync quota parser, separately configured independent Life dynamic quota, no bundled manual dynamic and native sync-disabled safeguards are all asserted; no permission or quota changes."
+    },
+    {
+      "file": "v281-dev3b26-video-watch-focus-scope.test.mjs",
+      "oldCheck": "fn.indexOf('accountTag:initialLifeAccountTag,focusReview,')",
+      "newCheck": "fn.indexOf('accountTag:initialLifeAccountTag,focusReview:focusIsVerifiedAndNovel?episodeFocusProof:focusReview,integratedVisualNotes,')",
+      "reason": "The current scoped memory write uses the verified novel Episode focus proof. Retain declaration and try/finally order assertions and explicitly verify current-read and novel-focus guards.",
+      "date": "2026-12-12"
+    },
+    {
+      "file": "v2487-reflection-model-terminology.test.mjs",
+      "oldCheck": "assert.match(index, /ensureOverlay\\(true, summaryRoute \\? 'videoSummary' : reflectionRoute \\? 'reflection' : dynamicRoute \\? 'dailyDynamic' : ownerAgentRoute \\? 'ownerDmAgent' : behaviorRoute \\? 'behaviorDecision' : 'interaction'\\)/)",
+      "newCheck": "assert.match(index, /const custom=configuredTaskModelRoute\\(cfg,modelRoute\\)/)",
+      "reason": "Retired headless overlay replaced by native task-model routing and explicit no-tool request/rejection assertions; real production callback routing, independent effort and no fallback are exercised in v285-dev4-memory-reflection-routing.test.mjs.",
+      "date": "2026-12-13"
+    },
+    {
+      "file": "v2487-reflection-model-terminology.test.mjs",
+      "oldCheck": "assert.match(html, /待汇报队列/)",
+      "newCheck": "assert.match(html, /id=\"main-session-queue-status\"/)",
+      "reason": "Current report status uses queue DOM id and current dynamic label; retain independent reflection and memory flow checks.",
+      "date": "2026-12-13"
+    },
+    {
+      "file": "v2487-reflection-model-terminology.test.mjs",
+      "oldCheck": "assert.match(html, /不直接写入人生记忆；人生反思会独立读取待反思经历/)",
+      "newCheck": "assert.match(html, /独立记忆与反思不受此设置影响/)",
+      "reason": "Current independent reporting only injects a count reminder, and reflection uses live memories; both statements are asserted.",
+      "date": "2026-12-13"
+    },
+    {
+      "file": "v286-dev22-owner-dm-platform-actions.test.mjs",
+      "oldCheck": "assert.match(area,/ledger:ownerDmActions,dispatch:call/)",
+      "newCheck": "assert.match(area,/ledger:ownerDmActions,dispatch:\\(tool,args,opts\\)=>/)",
+      "reason": "Approved remaining writes use the original dispatcher via lifeSocialWrite and exact admission callbacks; original ledger and transport guard assertions retained.",
+      "date": "2026-12-13"
+    },
+    {
+      "file": "v271-dev4-life-planner-action-menu-json-compat.test.mjs",
+      "oldCheck": "[23,9,32]",
+      "newCheck": "[24,9,33]",
+      "reason": "Approved public creator dynamics adds exactly one read route to each of the social and main-session scenes; explicit cross-scene and write rejection retained.",
+      "date": "2026-12-13"
+    },
+    {
+      "file": "v271-dev4-life-planner-action-menu-json-compat.test.mjs",
+      "oldCheck": "[23,13,32]",
+      "newCheck": "[24,13,33]",
+      "reason": "Approved public creator dynamics adds two read registrations; Episode write list and scene isolation remain unchanged.",
+      "date": "2026-12-13"
     }
   ]
 }

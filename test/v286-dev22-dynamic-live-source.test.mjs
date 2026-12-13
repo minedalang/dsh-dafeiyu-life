@@ -82,3 +82,13 @@ test('同 BV 更新但原经历仍清晰时，精确回查不被最新候选替�
  assert.equal(f.posts(),1)
  assert.equal((await f.engine().sendDraft(draft.id,{manual:true})).ok,false)
 }))
+
+
+test('existing exact owner draft requires a live one-use permission at final Node publisher launch',()=>fixture(async f=>{
+ f.watch('watch-owner-draft','真实感受');const e=f.engine(),{draft}=await e.createDraft();let consumed=0
+ assert.deepEqual(e.ownerDraftTargets('not requested'),[]);assert.deepEqual(e.ownerDraftTargets(draft.id),[{id:draft.id,text:draft.text}])
+ const a={text:draft.text,current:()=>true,consume:()=>{consumed++;return false}}
+ assert.equal((await e.sendDraft(draft.id,{manual:true,ownerDraftAdmission:{...a,text:'wrong'}})).status,'not-sent');assert.equal(consumed,0)
+ assert.equal((await e.sendDraft(draft.id,{manual:true,ownerDraftAdmission:a})).status,'not-sent');assert.equal(consumed,1);assert.equal(f.posts(),0)
+ assert.equal((await e.sendDraft(draft.id,{manual:true,ownerDraftAdmission:{...a,consume:()=>true}})).status,'published');assert.equal(f.posts(),1)
+}))
