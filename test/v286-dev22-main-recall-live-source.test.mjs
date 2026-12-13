@@ -62,3 +62,8 @@ for(const privateVisual of [false,true])test(`mounted reverse live receipt (${pr
 test('mounted frame live receipt: expired original gallery is not returned after receipt',async t=>{
  const h=fixture(t,{observation:true});const good=await h.call('dafeiyu_observation_detail',h.frameArgs);assert.equal(good.ok,true,JSON.stringify(good));assert.match(JSON.stringify(good),new RegExp(MARK));h.afterReceipt(h.fade);blocked(await h.call('dafeiyu_observation_detail',h.frameArgs))
 })
+test('mounted dated conversation recall includes private general experience and preserves original live receipt',async t=>{
+ const h=fixture(t,{general:true}),args={query:MARK,recall_day:'2026-11-18',recall_intent:'conversation_recall'};
+ const good=await h.call(life,args);assert.equal(good.ok,true,JSON.stringify(good));assert.match(good.memories,new RegExp(MARK));assert.match(good.memories,/私有经历/);assert.equal(good.experiences.some(x=>x.kind==='experience'),true);
+ const other=await h.call(life,{...args,recall_day:'2026-11-17'});assert.doesNotMatch(JSON.stringify(other),new RegExp(MARK));h.afterRead(h.fade);blocked(await h.call(life,args));
+})

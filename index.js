@@ -654,7 +654,7 @@ export const Config = !z ? undefined : z.object({
   /** 仅允许删除本插件有可信创建记录的收藏夹；与自主收藏开关独立。 */
   autoFavoriteDelete: z.boolean().default(true).extra('volatile',true),
   agentFollowEnabled: z.boolean().default(true).extra('volatile', true),
-  dmFollowAutonomyEnabled: z.boolean().default(false).extra('volatile', true),
+  dmFollowAutonomyEnabled: z.boolean().default(true).extra('volatile', true),
   incomingImageRecognitionEnabled: z.boolean().default(true).extra('volatile', true),
 })
 
@@ -995,9 +995,9 @@ function reportMeta() {
     autonomousSocialAttentionDailyLimit: 288,
     videoAgentMinIntervalMinutes:DEFAULT_LIFE_PACE.videoAgentMinIntervalMinutes, videoAgentReadTargetPerRound:DEFAULT_LIFE_PACE.videoAgentReadTargetPerRound, videoAgentPickTargetPerRound:DEFAULT_LIFE_PACE.videoAgentPickTargetPerRound,
     mainSessionMemoryDailyQuota:30,
-    // Preserve the previously effective disabled state when no explicit value was saved.
-    // The native schema default alone is not a grant to start autonomous follows.
-    dmFollowAutonomyEnabled:false,
+    // §46: maintainer approved default-on candidate preference; saved false remains false.
+    // The native schema default alone is not a grant to execute autonomous follows.
+    dmFollowAutonomyEnabled:true,
     biliReadMinuteLimit:30,biliReadHourLimit:450,
     masterEnabled: true,
     interactionRepliesEnabled:true,
@@ -11958,7 +11958,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     if (req.method === 'GET' && path === '/api/bili-duty/main-session/memory') {
       const q=String(url.searchParams.get('q')||'').trim().slice(0,120)
       const limit=Math.max(1,Math.min(300,Number(url.searchParams.get('limit'))||100))
-      return sendJson(res,200,{...longTermMemory.status(),retrieval:memoryRetriever?.status()||null,lifeCoordinator:lifeMemoryCoordinator?.status()||null,privateConversationMemory:privateConversationExperiences?.status()||null,socialCoordinator:socialInteractionCoordinator?.status()||null,consolidation:memoryConsolidator?.status()||null,rows:longTermMemory.list(q,limit)})
+      return sendJson(res,200,{...longTermMemory.status(),retrieval:memoryRetriever?.status()||null,lifeCoordinator:lifeMemoryCoordinator?.status()||null,privateConversationMemory:privateConversationExperiences?.status()||null,mainSessionMemoryObservation:mainSessionRecoveryObserver?.status()||null,mainSessionMemoryProcessing:mainSessionExperienceConsumer?.active()===true,socialCoordinator:socialInteractionCoordinator?.status()||null,consolidation:memoryConsolidator?.status()||null,rows:longTermMemory.list(q,limit)})
     }
     if (req.method === 'POST' && path === '/api/bili-duty/main-session/memory/consolidate') {
       const body=await readBody(req)

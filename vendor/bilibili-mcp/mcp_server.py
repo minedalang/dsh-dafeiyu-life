@@ -5490,9 +5490,13 @@ async def bili_user_dynamics(uid: int) -> str:
             desc=module.get('desc') or {}
             major=module.get('major') or {}
             archive=major.get('archive') or {}
+            opus=major.get('opus') or {}
+            summary=opus.get('summary') or {}
             rows.append({'dynamicId':did,'authorUid':value,'kind':str(item.get('type') or '')[:60],
-                         'text':str(desc.get('text') or '')[:420],'title':str(archive.get('title') or '')[:100]})
-        return json.dumps({'ok':True,'uid':value,'count':len(rows),'dynamics':rows},ensure_ascii=False)
+                         'text':str(desc.get('text') or summary.get('text') or '')[:420],'title':str(archive.get('title') or opus.get('title') or '')[:100]})
+        return json.dumps({'ok':True,'uid':value,'count':len(rows),'dynamics':rows,
+                           'visibility':'anonymous-public',
+                           **({'status':'empty-unverified','note':'匿名接口未返回动态；不能证明作者没有动态，也不代表已读取登录可见内容。'} if not rows else {})},ensure_ascii=False)
     except Exception as exc:
         failure=public_metadata_failure(exc)
         failure['diagnosticOrigin']='python-bili-user-dynamics'
