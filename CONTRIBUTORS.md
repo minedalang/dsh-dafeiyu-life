@@ -9,6 +9,8 @@
 | [@Rookiexg](https://github.com/Rookiexg) | headless overlay 要补 `agent-default-model`，否则账号登录的机器会 `MISSING_CREDENTIAL`（PR #50） |
 | [@383891598](https://github.com/383891598) | yt-dlp 的进度条会污染 stdout，导致"输出非空 = 成功"恒真（PR #23，部分采纳） |
 
+| [@lzr-pkusky](https://github.com/lzr-pkusky) | PR #26：定位私信自主关注缺失默认配置导致视频设置保存失败；采纳配置归一化、保存回读与显式开关回归思路，按本项目未经授权默认关闭适配 |
+
 ## 关于"为什么不整包合 PR"
 
 本仓库的做法是**一条一条读、把修法自己在 main 上实现**，而不是整包合并 —— 这样发布节奏在自己手上、出问题好定位回滚。

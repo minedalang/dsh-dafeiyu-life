@@ -4,21 +4,21 @@ import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {Readable} from 'node:stream'
-import {apply} from '../index.js'
+import {apply,Config} from '../index.js'
 import {apply as applyReady} from './helpers/ready-host.mjs'
 
-async function fixture(t,{hostMode='none',ready=false}={}){
-  const home=mkdtempSync(join(tmpdir(),'dev9-host-save-'))
+async function fixture(t,{hostMode='none',ready=false,home=mkdtempSync(join(tmpdir(),'dev9-host-save-')),nativeDefaults={}}={}){
   t.after(()=>rmSync(home,{recursive:true,force:true}))
-  let handler
+  let handler,stopped
+  const cleanups=[]
   const user={};let updates=0
   const settings={
-    describe(){return hostMode==='none'?[]:[{ns:'dafeiyu-life',revision:1,user:{...user},value:{perDay:10,mentionName:'',overlayMcp:false,...user}}]},
+    describe(){return hostMode==='none'?[]:[{ns:'dafeiyu-life',revision:1,user:{...user},value:{perDay:10,mentionName:'',overlayMcp:false,...nativeDefaults,...user}}]},
     async update(ns,patch){assert.equal(ns,'dafeiyu-life');updates++;if(hostMode==='stale')return;Object.assign(user,patch)}
   }
   const register=ready?applyReady:apply
   register({get:key=>key==='dshHomePath'?(...parts)=>join(home,...parts):undefined,
-    logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:callback=>callback(),settings},{})
+    agents:{list:()=>[]},logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:callback=>{const v=callback();if(typeof v==='function')cleanups.push(v);else if(v?.dispose)cleanups.push(()=>v.dispose());return v},settings},{})
   async function call(method,path,body){
     const req=Readable.from(body?[Buffer.from(JSON.stringify(body))]:[])
     req.method=method;req.url='/api/bili-duty/'+path;req.headers={host:'127.0.0.1:8855',origin:'http://127.0.0.1:8855'}
@@ -26,7 +26,8 @@ async function fixture(t,{hostMode='none',ready=false}={}){
     await handler(req,{writeHead(code){status=code},end(value){bodyText=String(value||'')}})
     return {status,data:JSON.parse(bodyText)}
   }
-  return {call,home,updates:()=>updates}
+  const stop=()=>stopped??=Promise.allSettled([...cleanups].reverse().map(fn=>{try{return fn()}catch(e){return Promise.reject(e)}}))
+  return {call,home,stop,updates:()=>updates}
 }
 async function saveChangedMemory(app){
   const initial=await app.call('GET','onboarding/quick/options')
@@ -114,4 +115,32 @@ test('actual versioned Life settings route persists all three custom video param
     assert.equal(stored[key],value);assert.equal(after.budget[key],value)
   }
   assert.equal(after.mode,'off')
+})
+
+
+// PR #26: adapt the accepted missing-default/save/readback fix to the project's
+// explicitly authorized, default-off policy. A native value without a user
+// override does not authorize following, including on an existing installation.
+test('PR26 native schema and runtime both default off; unrelated video save and restart never grant DM follow',async t=>{
+  assert.equal(Config.dict.dmFollowAutonomyEnabled.meta.default,false)
+  assert.equal(Config({}).dmFollowAutonomyEnabled.get(),false)
+  for(const hostMode of ['none','success']){
+    const app=await fixture(t,{hostMode,ready:true,nativeDefaults:{dmFollowAutonomyEnabled:true}})
+    const before=(await app.call('GET','config')).data.config
+    assert.equal(before.dmFollowAutonomyEnabled,false)
+    const settings=(await app.call('GET','life-agent/settings-v2')).data.settings
+    const r=await app.call('POST','life-agent/settings-v2',{schemaVersion:2,revision:settings.revision,mode:'off',pace:'custom',videoAgentMinIntervalMinutes:75,videoAgentReadTargetPerRound:4,videoAgentPickTargetPerRound:2,previewOnly:false,confirm:'APPLY_LIFE_SETTINGS_V2'})
+    assert.equal(r.status,200,JSON.stringify(r.data))
+    const path=join(app.home,'bili-duty','config.json'),stored=JSON.parse(readFileSync(path,'utf8'))
+    assert.equal(stored.dmFollowAutonomyEnabled,false);assert.ok(!stored._set?.includes('dmFollowAutonomyEnabled'))
+    const stopped=await app.stop();assert.ok(stopped.some(x=>x.status==='fulfilled'&&x.value?.released===true),JSON.stringify(stopped))
+    const restarted=await fixture(t,{home:app.home,hostMode,nativeDefaults:{dmFollowAutonomyEnabled:true}})
+    const after=(await restarted.call('GET','config')).data.config
+    assert.equal(after.dmFollowAutonomyEnabled,false);assert.equal(after.videoAgentMinIntervalMinutes,75);assert.equal(after.videoAgentReadTargetPerRound,4);assert.equal(after.videoAgentPickTargetPerRound,2)
+    for(const enabled of [true,false]){
+      const saved=await restarted.call('POST','config',{dmFollowAutonomyEnabled:enabled})
+      assert.equal(saved.status,200,JSON.stringify(saved.data));assert.equal((await restarted.call('GET','config')).data.config.dmFollowAutonomyEnabled,enabled)
+      const disk=JSON.parse(readFileSync(path,'utf8'));assert.equal(disk.dmFollowAutonomyEnabled,enabled);assert.ok(disk._set.includes('dmFollowAutonomyEnabled'))
+    }
+  }
 })
