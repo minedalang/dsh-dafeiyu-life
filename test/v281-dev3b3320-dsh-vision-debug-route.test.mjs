@@ -64,8 +64,8 @@ test('管理页区分保存、图片人工认可与真实视频全链路；保�
   assert.match(ui,/图片验收不等于视频链路通过/)
   assert.match(host,/const scopedDshVision=toolName==='bili_preview_vision'/)
   assert.match(host,/callPluginScopedDshVision\(args,opts\)/)
-  assert.match(host,/BILI_VISION_DSH_ARGV:JSON.stringify\(\[dsh.command,\.\.\.visionArgs\]\)/)
-  assert.match(host,/BILI_VISION_HOST_REQUIRED:process.platform==='win32'\?'1':'0'/)
+  assert.match(host,/callScopedHostVision\(\{llm:native,selection:selected,custom:route,command:runtime.path/)
+  assert.match(host,/home:stateDir,args,isCurrent:current,signal:opts\?\.signal/)
   assert.doesNotMatch(host,/dshVisionReview\.clear\(\)\s*\n\s*if\(body\?\.socialOutreachEnabled/)
 })
 

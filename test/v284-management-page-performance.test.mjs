@@ -6,16 +6,19 @@ const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'u
 const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
 const slice=(a,b)=>{const from=js.indexOf(a),to=js.indexOf(b,from+1);assert.ok(from>=0&&to>from);return js.slice(from,to)}
 const tick=()=>new Promise(r=>setImmediate(r))
-function harness({ignoreAbort=false}={}){
+function harness({ignoreAbort=false,guidePreview=false}={}){
   const pending=[],indicator={hidden:true};let clock=1000;
   const app=runInNewContext(slice('  const createPageReadScope=','  // A save assistant')+'\n({request,createPageReadScope,setCurrent:s=>navigationScope=s,count:()=>pendingRequests})',{
-    AbortController,setTimeout,clearTimeout,Date:{now:()=>clock},API:'',pendingRequests:0,saveWriteCount:0,mobileViewOnly:false,$:()=>indicator,
+    guidePreview,AbortController,setTimeout,clearTimeout,Date:{now:()=>clock},API:'',pendingRequests:0,saveWriteCount:0,mobileViewOnly:false,$:()=>indicator,
     fetch:(path,options)=>new Promise((resolve,reject)=>{
       const row={path,options,aborted:false,respond(data={ok:true}){resolve({ok:true,status:200,json:async()=>data})},reject};pending.push(row);
       options.signal?.addEventListener('abort',()=>{row.aborted=true;if(!ignoreAbort)reject(Object.assign(Error('aborted'),{name:'AbortError'}))},{once:true});
     })
   });return {...app,pending,indicator,advance:ms=>clock+=ms};
 }
+test('guide preview cannot dispatch reads or writes',async()=>{
+ const h=harness({guidePreview:true});await assert.rejects(h.request('/config'),/预览不连接/);await assert.rejects(h.request('/config',{enabled:true}),/预览不连接/);assert.equal(h.pending.length,0);assert.equal(h.count(),0);
+});
 test('navigation aborts in-flight GETs and discards queued reads; a fresh page has its own capacity',async()=>{
  const h=harness(),old=h.createPageReadScope();h.setCurrent(old);
  const work=Array.from({length:9},(_,i)=>h.request('/old/'+i,undefined,{pageScope:old}));const settled=Promise.allSettled(work);

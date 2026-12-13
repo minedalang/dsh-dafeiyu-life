@@ -115,7 +115,7 @@ test('ordinary Python without TEMP/TMP uses its writable default; strict vision 
  const env={...process.env,DSH_MEDIA_CACHE_HOME:home}
  for(const key of Object.keys(env))if(['TEMP','TMP','TMPDIR'].includes(key.toUpperCase()))delete env[key]
  const run=(source,patch={})=>{
-  const result=spawnSync(python,['-I','-'],{cwd:home,env:{...env,...patch},input:source,encoding:'utf8',timeout:5000})
+  const result=spawnSync(python,['-I','-'],{cwd:home,env:{...env,...patch},input:"import os\nfor key in list(os.environ):\n if key.upper() in ('TEMP','TMP','TMPDIR'): del os.environ[key]\n"+Object.entries(patch).filter(([key])=>['TEMP','TMP','TMPDIR'].includes(key.toUpperCase())).map(([key,value])=>`os.environ[${JSON.stringify(key)}]=${JSON.stringify(value)}\n`).join('')+source,encoding:'utf8',timeout:5000})
   assert.equal(result.status,0,String(result.error||result.stderr||''))
   return JSON.parse(result.stdout.trim().split('VISION_PYTHON_CHECK:')[1])
  }

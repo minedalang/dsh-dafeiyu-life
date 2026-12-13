@@ -89,7 +89,8 @@ test('shared MCP permanent shutdown observes real child close, including already
 test('production entry seals after registering main shutdown participants',()=>{
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8').replace(/\r\n/g,'\n')
  assert.match(source,/claimSharedInstance\(bootRoot,\{managed:true\}\)/)
- for(const name of ['life-resource','shared-mcp','video-child','embedding-runtime'])assert.ok(source.includes(`instanceShutdown.register('${name}'`))
+ for(const name of ['life-resource','shared-mcp','direct-children-snapshot','admitted-work','embedding-runtime'])assert.ok(source.includes(`instanceShutdown.register('${name}'`))
+ assert.match(source,/instanceShutdown\.register\('direct-children-snapshot',\(\)=>instanceWork\.closeAndWait\(\)\.then\(\(\)=>instanceChildren\.waitForCurrent\(\)\)\)/)
  assert.match(source,/ctx\.effect\(\(\)=>\(\)=>instanceShutdown\.stop\(\)/)
  assert.ok(source.lastIndexOf('instanceShutdown.seal()')>source.lastIndexOf('instanceShutdown.register('))
 })

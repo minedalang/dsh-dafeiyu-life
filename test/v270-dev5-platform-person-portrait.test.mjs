@@ -2,8 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
 import {Readable} from 'node:stream'
-import {apply} from '../index.js'
-import {seedCompletedFirstStart} from './helpers/ready-host.mjs'
+import {apply} from './helpers/ready-host.mjs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -121,7 +120,6 @@ test('人物详情按 UID 懒加载，社交互动不再有第二份画像表或
 test('真实管理 HTTP：B站人物有平台标识；陌生平台/未知 UID/跨站访问全部拒绝',async()=>{
  const home=dir(),dataDir=join(home,'bili-duty');const closed=[];let handler
  try{
-  seedCompletedFirstStart(home)
   const idx=createSocialRelationshipIndex({dataDir})
   idx.observe({uid:'12345',source:'comment',direction:'incoming',eventId:'real-comment',at:Date.now()})
   idx.close()
@@ -147,5 +145,5 @@ test('真实管理 HTTP：B站人物有平台标识；陌生平台/未知 UID/�
   assert.equal((await get('/api/bili-duty/friend-portrait?platform=bilibili&uid=98765')).status,404)
   assert.equal((await get('/api/bili-duty/friend-portrait?uid=12345',{
    origin:'https://evil.example'})).status,403)
- }finally{for(const cleanup of closed.reverse())try{cleanup()}catch{};rmSync(home,{recursive:true,force:true})}
+ }finally{for(const cleanup of closed.reverse())try{await cleanup()}catch{};rmSync(home,{recursive:true,force:true})}
 })

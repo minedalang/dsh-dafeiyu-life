@@ -74,7 +74,7 @@ function makeRequest({status,body=null,mobileViewOnly=true}={}){
   assert.ok(start>=0&&end>start)
   const fetches=[]
   const request=runInNewContext(js.slice(start,end)+'\nrequest',{
-    API:'/api/bili-duty',mobileViewOnly,mobileDesktopHint:'此项需要在电脑端完成',
+    API:'/api/bili-duty',guidePreview:false,mobileViewOnly,mobileDesktopHint:'此项需要在电脑端完成',
     $:()=>({hidden:true}),pendingRequests:0,AbortController,setTimeout,clearTimeout,
     fetch:async(...args)=>{fetches.push(args);return {status,ok:status===200,json:async()=>body??({error:'forbidden'})}},
   })

@@ -2,6 +2,7 @@ import test from 'node:test'
 import {mkdtempSync,mkdirSync,copyFileSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {pathToFileURL} from 'node:url'
 import {spawnSync} from 'node:child_process'
 import assert from 'node:assert/strict'
 import {readNpmLatest} from '../lib/npm-update-source.mjs'
@@ -72,7 +73,7 @@ test('release snapshot preparer captures official metadata, retains it on outage
       fixed[m.repo]={id:m.repo,sha:m.revision,siblings:[m.weights,m.mmproj].map(a=>({rfilename:a.file,lfs:{size:a.bytes,sha256:a.sha256}}))}
     }
     writeFileSync(preload,`const rows=${JSON.stringify(rows)},fixed=${JSON.stringify(fixed)};globalThis.fetch=async url=>{const parsed=new URL(url);if(parsed.hostname!=='huggingface.co')throw Error('unexpected host');if(process.env.FIXTURE_MODE==='offline')throw Error('offline');const repo=parsed.pathname.split('/').slice(3,5).join('/');return Response.json((process.env.FIXTURE_MODE==='fixed'?fixed:rows)[repo])}`)
-    const prepare=mode=>{const r=spawnSync(process.execPath,['--import',preload,join(root,'scripts','prepare-trusted-vision-snapshot.mjs')],{encoding:'utf8',env:{...process.env,FIXTURE_MODE:mode}});assert.equal(r.status,0,r.stderr);return JSON.parse(readFileSync(path,'utf8'))}
+    const prepare=mode=>{const r=spawnSync(process.execPath,['--import',pathToFileURL(preload).href,join(root,'scripts','prepare-trusted-vision-snapshot.mjs')],{encoding:'utf8',env:{...process.env,FIXTURE_MODE:mode}});assert.equal(r.status,0,r.stderr);return JSON.parse(readFileSync(path,'utf8'))}
     const captured=prepare('new');assert.equal(Object.keys(captured.models).length,2);assert.equal(captured.models['qwen3.5-2b'].receipt.revision,'f'.repeat(40));assert.equal(captured.models['qwen3.5-2b'].receipt.approved,false)
     assert.deepEqual(prepare('offline'),captured);assert.deepEqual(prepare('fixed'),{schema:1,models:{}})
   }finally{rmSync(root,{recursive:true,force:true})}
