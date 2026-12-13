@@ -300,7 +300,7 @@ import {modelTestFailure} from './lib/model-failure-diagnostics.mjs'
 import {readHostModelCatalog,mergeObservedModel} from './lib/model-catalog.mjs'
 import {contentRef, validDynamicId, validCommentId} from './lib/bili-content-ref.mjs'
 import { createDailyDynamic } from './lib/daily-dynamic.mjs'
-import { createMemeLearning } from './lib/meme-learning.mjs'
+import { createMemeLearning, recordSelectedMemeTitle } from './lib/meme-learning.mjs'
 import { interestMemoryRows, selectionInterests, listLifeInterests, scopedInterestOpportunityEvidence, scopedCuriosityOpportunityEvidence, listCuriosityReview, curiosityReview } from './lib/life-interests.mjs'
 import { readModelTaskUsage, recordModelTask, MODEL_TASKS } from './lib/model-task-usage.mjs'
 
@@ -2299,6 +2299,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const alreadyReserved=action&&context.preReservedAction?.operation===action.operation&&context.preReservedAction?.target===action.target
     const result=action&&!alreadyReserved?await readActionGate.run({...action,source:context.source,sourceId:context.sourceId,obligationId:context.obligationId},dispatch):await dispatch()
     checkVision()
+    if(toolName==='bili_user_dynamics'){
+      const r=parseMaybeJson(result)
+      if(r?.ok===true)try{log('公开动态读取计数（脱敏）：'+JSON.stringify({sourceCount:r.sourceCount??null,count:r.count??null,hasMore:r.hasMore??null,hasOffset:r.hasOffset??null,status:r.status||'read'}))}catch{}
+    }
     if(toolName==='bili_send_message'){
       const diagnostic=dmSendWireDiagnostic(result)
       if(diagnostic)try{log('私信发送参数核验（脱敏）: '+diagnostic)}catch{}
@@ -8104,6 +8108,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     if(!current())return {ok:false}
     const result=parseMaybeJson(await call('bili_ledger_mark',{bvid,title,up:'',status:'挑中'},
       {isCurrent:current,beforeDispatch:current}))
+    if(current()&&result?.ok===true){
+      try{await recordSelectedMemeTitle({receipt:result,bvid,title,isCurrent:current,getConfig:()=>{refreshCfg();return cfg},observe:data=>memeLearningScript('observe',data,current)})}
+      catch{log('梗标题线索未记录；不影响已确认视频入选')}
+    }
     return current()&&result?.ok===true?{ok:true,recorded:result.recorded_selection===true}:{ok:false}
   }
   const lifeContinuationWrite=createLifeContinuationWriteExecutor({
@@ -8931,11 +8939,13 @@ logger:{warn:m=>log('社交意图：'+m)}
   instanceShutdown.register('daily-dynamic-periodic',()=>dailyDynamic.closeAndWait())
   ctx.effect(()=>()=>dailyDynamic.stop(),'bili-duty: 自主生活动态')
 
-  const memeLearningScript=(mode,payload)=>new Promise((resolve,reject)=>{
+  const memeLearningScript=(mode,payload,isCurrent=()=>true)=>new Promise((resolve,reject)=>{
     if(mode!=='list'&&(!automaticSession.current()||!automaticSession.isCurrent(automaticSession.capture())))return reject(sessionIntegrationPaused())
+    refreshCfg()
+    if(mode!=='list'&&(!isCurrent()||cfg.masterEnabled!==true||cfg.memeMemoryEnabled!==true))return reject(Error('梗学习许可已变化'))
     const script=join(pluginDir,'lib','meme-learning-admin.py')
     const child=spawn(cfg.pythonPath||'python',[script,stateDir,mode],{
-      cwd:stateDir,env:storagePyEnv(),shell:false,windowsHide:true,stdio:['pipe','pipe','pipe']})
+      cwd:stateDir,env:storagePyEnv({BILI_MEME_MAX_ENTRIES:String(cfg.memeMemoryMaxEntries)}),shell:false,windowsHide:true,stdio:['pipe','pipe','pipe']})
     // Preserve the full bounded JSON response. Truncating at 25,000 characters
     // corrupted valid meme-learning lists and caused JSON.parse position 25000.
     const chunks=[];let total=0,overflow=false,settled=false,err=''
@@ -8948,6 +8958,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     })
     child.stderr.on('data',b=>{err=(err+String(b)).slice(-600)})
     child.on('error',e=>done(e))
+    child.stdin.on('error',e=>{try{child.kill()}catch{};done(e)})
     child.on('close',code=>{
       if(overflow)return done(Error('梗库返回结果超过 1 MiB，请缩小范围后重试'))
       if(code!==0)return done(Error(err||'梗反思脚本退出 '+code))

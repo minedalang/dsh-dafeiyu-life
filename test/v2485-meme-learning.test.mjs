@@ -1,7 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createAutomaticSessionScope} from '../lib/session-integration-policy.mjs'
-import {createMemeLearning} from '../lib/meme-learning.mjs'
+import {mkdtempSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {spawnSync} from 'node:child_process'
+import {createMemeLearning,recordSelectedMemeTitle} from '../lib/meme-learning.mjs'
+import {readReplyMemeSnapshot,createInteractionMemeLookup} from '../lib/interaction-meme-memory.mjs'
 const row=(id,bvid,name='奶蛙')=>({id,bvid,name,evidence:'真实评论文字',evidence_type:'评论'})
 test('跨视频反思至少两个真实 BV，使用已有 observation ID 才能提交',async()=>{
   let captured=[],calls=0
@@ -46,4 +52,37 @@ test('dev.24 stale meme reads and models do not commit or consume interval; admi
  assert.equal((await engine.reflect()).skipped,'session-integration-paused');assert.equal(models,0)
  phase='model';assert.equal((await engine.reflect()).skipped,'session-integration-paused');assert.equal(commits,0);assert.equal((await engine.status()).lastRunAt,0)
  phase='commit';assert.equal((await engine.reflect()).created,1);assert.equal(commits,1);assert.ok((await engine.status()).lastRunAt>0)
+})
+
+
+test('native selected titles reach the original SQLite reflection, never stale or unrecorded picks',async()=>{
+ const home=mkdtempSync(join(tmpdir(),'fish-native-meme-'))
+ const script=fileURLToPath(new URL('../lib/meme-learning-admin.py',import.meta.url))
+ const call=(mode,payload)=>{const r=spawnSync(process.env.PYTHON||'python',[script,home,mode],{input:JSON.stringify(payload||{}),encoding:'utf8',timeout:10000});assert.equal(r.status,0,r.stderr);return JSON.parse(r.stdout)}
+ let current=true,enabled=true,modelCalls=0
+ const getConfig=()=>({masterEnabled:true,memeMemoryEnabled:enabled})
+ const observe=payload=>call('observe',payload)
+ const select=(bvid,receipt={ok:true,recorded_selection:true})=>recordSelectedMemeTitle({bvid,title:'【奶蛙】真实入选',receipt,isCurrent:()=>current,getConfig,observe})
+ try{
+  assert.equal(await select('BV1234567890',{ok:true,recorded_selection:false}),null)
+  current=false;assert.equal(await select('BV1234567890'),null);current=true
+  enabled=false;assert.equal(await select('BV1234567890'),null);enabled=true
+  for(const bv of ['BV1234567890','BV1234567891','BV1234567892'])assert.equal((await select(bv)).added,1)
+  assert.equal((await select('BV1234567892')).added,0)
+  const engine=createMemeLearning({getConfig,read:()=>call('list'),invokeModel:async()=>{modelCalls++;const ids=call('list').rows.map(r=>r.id);return JSON.stringify({entries:[{name:'奶蛙',kind:'角色',meaning:'三个真实视频标题均出现此名称，具体含义待核实。',observation_ids:ids}]})},commit:p=>call('commit',p)})
+  assert.deepEqual(await engine.reflect({force:true}),{ok:true,created:1,reviewed:3})
+  assert.equal(modelCalls,1);assert.equal(call('list').pending,0)
+  const lookup=createInteractionMemeLookup({dataDir:home,readEntries:()=>readReplyMemeSnapshot({python:process.env.PYTHON||'python',script:fileURLToPath(new URL('../lib/meme-memory-admin.py',import.meta.url)),dataDir:home})})
+  const [context]=await lookup.forBatch([{kind:'comment',text:'奶蛙 奶蛙'}]);assert.match(context,/奶蛙/);assert.match(context,/待核实/)
+ }finally{rmSync(home,{recursive:true,force:true})}
+})
+
+test('meme reflection rechecks the existing switch after the model and binds actual observations',async()=>{
+ let enabled=true,commits=0
+ const rows=[row(1,'BV1ab2345678'),row(2,'BV1cd2345678')].map(r=>({...r,created_at:'2026-12-13'}))
+ const engine=createMemeLearning({getConfig:()=>({masterEnabled:true,memeMemoryEnabled:enabled}),read:async()=>({ok:true,rows}),invokeModel:async()=>{enabled=false;return JSON.stringify({entries:[{name:'奶蛙',kind:'角色',meaning:'真实评论中出现的角色线索，仍待核实',observation_ids:[1,2]}]})},commit:async()=>{commits++;return {ok:true}}})
+ assert.equal((await engine.reflect({force:true})).skipped,'disabled');assert.equal(commits,0)
+ enabled=true;let payload
+ const other=createMemeLearning({getConfig:()=>({masterEnabled:true,memeMemoryEnabled:true}),read:async()=>({ok:true,rows}),invokeModel:async()=>JSON.stringify({entries:[{name:'奶蛙',kind:'角色',meaning:'真实评论中出现的角色线索，仍待核实',observation_ids:[1,2]}]}),commit:async p=>{payload=p;return {ok:true}}})
+ assert.equal((await other.reflect({force:true})).ok,true);assert.deepEqual(payload.observations,rows)
 })

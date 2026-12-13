@@ -7,16 +7,21 @@ test('homepage recommendations are independent opt-in source and enabled by defa
  const server=src('index.js')
  assert.match(server,/homeRecommendationsEnabled: z\.boolean\(\)\.default\(true\)/)
  assert.match(server,/homeRecommendationsEnabled: true, keywords:/)
- assert.match(server,/if \(sourceMode==='home' && cfg\.homeRecommendationsEnabled\) list\.push\('bili_home_recommendations'\)/)
- assert.match(server,/name: 'bili_home_recommendations'/)
+ assert.match(server,/const readLifeHome=async[\s\S]*?cfg.homeRecommendationsEnabled!==true[\s\S]*?call\('bili_home_recommendations'/)
+ assert.match(server,/bili_home_recommendations/ )
+ assert.match(server,/openLifeHomeEpisode\(\{isCurrent:current,read:\(\)=>readLifeHome\(scopeBefore,current\)/)
 })
-test('首页漫游和兴趣关键词探索有互斥来源，Life 仍可选择不看或休息',()=>{
- const code=src('index.js')
- assert.match(code,/sourceMode==='home'\?\[\]:\['bili_search'\]/)
- assert.match(code,/sourceMode==='home' && cfg\.homeRecommendationsEnabled/)
- assert.match(code,/首页候选不足可以直接结束，不转关键词搜索/)
- assert.match(code,/关键词搜索无合适结果可以直接结束，不自动切换首页/)
- assert.match(code,/兴趣\/生活线索探索/)
+test('原生首页为空或失败时不自动转关键词搜索；Life 后续独立选择',async()=>{
+ const code=src('index.js'),planner=src('lib/autonomous-planner.mjs')
+ assert.match(code,/if\(entryMode==='home'&&nativeHomeModel\)/)
+ assert.match(planner,/action:'browse_home'/)
+ assert.match(planner,/search_public_topic/)
+ const {openLifeHomeEpisode}=await import('../lib/life-home-feed-evidence.mjs')
+ let reads=0,begins=0
+ const input={isCurrent:()=>true,readId:'test-home',begin:()=>{begins++;throw Error('不得创建虚构 Episode')}}
+ assert.deepEqual(await openLifeHomeEpisode({...input,read:async()=>{reads++;return {ok:true,verified:true,videos:[]}}}),{started:true,homeStatus:'empty'})
+ assert.deepEqual(await openLifeHomeEpisode({...input,read:async()=>{reads++;return {ok:false}}}),{started:false,reason:'adapter-error'})
+ assert.equal(reads,2);assert.equal(begins,0)
 })
 test('Python server limits recommendation list to one round call; nothing is published',()=>{
  const server=src('vendor/bilibili-mcp/mcp_server.py')
