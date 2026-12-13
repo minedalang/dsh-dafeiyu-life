@@ -178,3 +178,11 @@ test('public author dynamics require the exact current verified author, preserve
  wrong=true;assert.equal((await tools.read('owner_public_creator_dynamics',{bvid:BV})).ok,false)
  live=false;assert.equal((await tools.read('owner_public_creator_dynamics',{bvid:BV})).ok,false)
 })
+
+test('public dynamics cannot turn a rounded JS number into an exact decimal platform ID',async()=>{
+ const id='1234567890123456789';let dynamicId=Number(id)
+ const tools=createOwnerDmPublicTools({isCurrent:()=>true,sourceText:BV,call:async name=>name==='bili_video_info'?{bvid:BV,title:'作品',author_uid:'123'}:{ok:true,uid:'123',count:1,dynamics:[{dynamicId,authorUid:'123',text:'公开正文'}]}})
+ assert.equal((await tools.read('owner_public_video',{bvid:BV})).ok,true)
+ assert.equal((await tools.read('owner_public_creator_dynamics',{bvid:BV})).ok,false)
+ dynamicId=id;const good=await tools.read('owner_public_creator_dynamics',{bvid:BV});assert.equal(good.ok,true);assert.equal(good.dynamics[0].dynamicId,id)
+})

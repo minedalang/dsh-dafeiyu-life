@@ -168,3 +168,26 @@ test('ordered owner proposals flow through actual interaction batch to one termi
   default:throw Error('unexpected model round')}
  });const r=await b.generate({...req,ownerPublicTools:publicTools});assert.deepEqual(r.messages,['点赞和收藏都完成了。']);assert.equal(n,3);assert.equal(sent.length,2)
 })
+
+test('ordered action admission denied after an earlier success is recorded as not-sent, later children remain pending',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'owner-group-denied-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const ledger=createOwnerDmActionLedger({dataDir:dir}),prepared=[],sent=[]
+ const platform=toolsModule.createOwnerDmPlatformActions({source:SOURCE,allowed:()=>true,ledger,
+  prepare:async kind=>{prepared.push(kind);return kind==='video_collect'?{ok:false}:{ok:true,proof:{kind}}},verify:()=>true,settle:()=>true,
+  dispatch:async(tool,args,o)=>{assert.equal(o.beforeDispatch(tool,args),true);sent.push(tool);return response('like')}})
+ const result=await platform.execute([proposal('like'),proposal('collect'),proposal('follow')],meta,()=>true)
+ assert.deepEqual(result.actions.map(x=>x.status),['verified','not-sent','not-sent']);assert.deepEqual(prepared,['video_like','video_collect']);assert.equal(sent.length,1)
+ const row=JSON.parse(readFileSync(join(dir,'owner-dm-actions.json'),'utf8')).items[0]
+ assert.equal(row.status,'failed');assert.deepEqual(row.children.map(x=>x.status),['verified','not-sent','pending'])
+ assert.equal(ledger.claim({uid:SOURCE.uid,messageId:SOURCE.messageId,timestampMs:SOURCE.timestampMs,action:{type:'like'},enabled:true}).reason,'duplicate')
+})
+test('trusted dynamic not-sent after original admission is not an unknown write, and never continues or replays the group',async t=>{
+ const id='5e80c1a0-2d7b-45e7-b75f-8123e91c9c81',text='今天又想起了很温柔的画面。',quote=`若愿意请发布动态草稿${id}，正文${text}，给${BV}点赞。`
+ const dir=mkdtempSync(join(tmpdir(),'owner-draft-not-sent-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const ledger=createOwnerDmActionLedger({dataDir:dir}),settled=[];let attempted=0
+ const create=()=>toolsModule.createOwnerDmPlatformActions({source:{...SOURCE,text:quote},allowed:()=>true,ledger,draftTargets:()=>[{id,text}],prepare:async()=>({ok:true,proof:{}}),verify:()=>true,settle:(_,s)=>{settled.push(s);return true},publishDraft:async(v,current,consume)=>{assert.equal(consume(),true);attempted++;return {ok:false,status:'not-sent'}},dispatch:async()=>assert.fail('must stop')})
+ const choices=[{type:'dynamic_publish',draftId:id,text,quote,requestMatches:true},{type:'like',bvid:BV,quote,requestMatches:true}]
+ const result=await create().execute(choices,meta,()=>true)
+ assert.equal(result.status,'not-sent');assert.deepEqual(result.actions.map(x=>x.status),['not-sent','not-sent']);assert.deepEqual(settled,['not-sent']);assert.equal(ledger.stats().recent[0].status,'failed')
+ await create().execute(choices,meta,()=>true);assert.equal(attempted,1)
+})
