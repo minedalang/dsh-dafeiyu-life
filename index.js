@@ -7328,7 +7328,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     getPrivateInsightCandidates:(opts)=>lifeMemory?.privateInsightCandidates(opts)||[],
     semanticSearch:(query,candidates,options)=>embeddingIndex?.search(query,candidates,options)||{ready:false,reason:'index-not-ready',items:[]},
     getDailyUsage:()=>{const usage=readModelTaskUsage(stateDir);return {day:usage.day,used:usage.tasks.memory.today}},
-    logger:{warn:m=>log('⚠️ '+m)},
+    logger:{warn:m=>log('⚠️ '+m),info:m=>log(m)},
   })
   neuralActivationTracker=createNeuralActivationTracker({
     historyFile:join(stateDir,'neural-recall-activity.json'),getHistoryIdentity:()=>accountBinding.characterId(),
@@ -8751,6 +8751,9 @@ logger:{warn:m=>log('社交意图：'+m)}
   // Local automatic memory is independent of the optional Bilibili bridge.
   // Only the existing bound live Session and effective account scope are read.
   const mainSessionSource = createMainSessionSource({
+    // Host-scoped durable events are filtered by the exact bound Session
+    // before touching the event body; no second listener or broader memory ACL.
+    getEventContext:()=>typeof ctx.on==='function'?ctx:null,
     getPolicy:({refreshConfig=true}={})=>{
       if(refreshConfig)refreshCfg()
       const policy=getSessionIntegration(),caps=sessionIntegration.getCapabilities()

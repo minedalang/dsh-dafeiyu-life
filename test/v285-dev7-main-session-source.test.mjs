@@ -70,6 +70,25 @@ test('mid-turn attach and sequence gaps never bridge partial turns, and silent g
  h.session.seq+=2;source.refresh();assert.equal(source.status().gapDetected,true);assert.equal(source.latestSources().length,0)
  source.stop()
 })
+test('host event context captures only the exact bound Session even if the agent-scoped listener receives nothing',()=>{
+ const h=host(),other=host('other'),callbacks=new Set(),p={id:'main',allowed:true,revision:3,epoch:1,accountTag:'0123456789abcdef'}
+ const root={on(name,fn){assert.equal(name,'session/event');callbacks.add(fn);return ()=>callbacks.delete(fn)}}
+ const source=createMainSessionSource({getPolicy:()=>p,getAgent:()=>h.agent,getEventContext:()=>root})
+ source.refresh();assert.equal(callbacks.size,1);assert.equal(h.listeners.get('session/event')?.size||0,0)
+ const publish=e=>{for(const fn of callbacks)fn(h.session,e)}
+ // A foreign event must be ignored before even accessing its payload.
+ for(const fn of callbacks)fn(other.session,new Proxy({},{get(){assert.fail('foreign event body accessed')}}))
+ for(const next of [()=>h.begin(),()=>h.user(),()=>h.step(),()=>h.assistant(),()=>h.end('completed')])publish(next())
+ assert.equal(source.status().completedTurns,1);assert.equal(source.status().receivedEvents,5);assert.equal(source.nextPendingTurn().sources.length,2)
+ p.allowed=false;source.refresh();assert.equal(callbacks.size,0);assert.equal(source.nextPendingTurn(),null)
+ p.allowed=true;source.refresh();assert.equal(callbacks.size,1);source.stop();assert.equal(callbacks.size,0)
+})
+test('committed batch publication does not make reentrant maintenance skip undelivered events',()=>{
+ const {h,source}=fixture(),events=[['turn/start',{turn:4}],['user/message',{id:'u',role:'user',source:{kind:'user'},content:[{type:'text',text:'human'}]},'append'],['step/start',{turn:4,step:2}],['assistant/message',{turn:4,step:2,message:{id:'a',role:'assistant',source:{kind:'model'},content:[{type:'text',text:'reply'}]}},'append'],['turn/end',{turn:4,reason:{kind:'completed'}}]]
+ const committed=events.map(([type,data,surfaceOp])=>({type,data,surfaceOp,seq:h.session.seq++,time:stamp+h.session.seq}))
+ for(const event of committed){h.session.currentBatchPublication=event;source.refresh();for(const fn of h.listeners.get('session/event'))fn(h.session,event)}
+ delete h.session.currentBatchPublication;source.refresh();assert.equal(source.status().gapDetected,false);assert.equal(source.status().completedTurns,1);assert.equal(source.nextPendingTurn().sources.length,2);source.stop()
+})
 test('master pause, account epoch, binding changes and stop invalidate previous callbacks and latest handles',()=>{
  const {h,p,source,sources,setAgent}=fixture();h.begin();h.user()
  const old=[...h.listeners.get('session/event')][0]
