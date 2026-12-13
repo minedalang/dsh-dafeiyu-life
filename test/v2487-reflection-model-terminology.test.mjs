@@ -1,14 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { HEADLESS_DENY_TOOLS, writeSecureHeadlessOverlay, assertSafeHeadlessLaunch } from './fixtures/retired-headless/headless-security.mjs'
-import { effectiveModelSelection } from '../lib/model-routing.mjs'
+import { readFileSync } from 'node:fs'
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
 
-test('人生反思拥有独立模型配置并通过专用无工具 headless overlay 路由', () => {
+test('人生反思拥有独立模型配置并通过原生无工具模型路由', () => {
   const html = read('lib/management-console.html')
   const ui = read('lib/management-console.js')
   const index = read('index.js')
@@ -19,24 +15,14 @@ test('人生反思拥有独立模型配置并通过专用无工具 headless over
     assert.match(index, new RegExp(key))
   }
   assert.match(index, /invokeInteractionPrompt\(prompt,maxChars,\{\.\.\.opt,modelRoute:'reflection'\}\)/)
-  assert.match(index, /ensureOverlay\(true, summaryRoute \? 'videoSummary' : reflectionRoute \? 'reflection' : dynamicRoute \? 'dailyDynamic' : ownerAgentRoute \? 'ownerDmAgent' : behaviorRoute \? 'behaviorDecision' : 'interaction'\)/)
-
-  const dir = mkdtempSync(join(tmpdir(), 'dafeiyu-v2487-reflection-overlay-'))
-  try {
-    const yq = value => "'" + String(value).replace(/'/g, "''") + "'"
-    const rows = [
-      ...HEADLESS_DENY_TOOLS.flatMap(id => ['- id: ' + id, '  disabled: true', '']),
-      ...['credentials','authorization','deepseek-account'].flatMap(id => ['- id: ' + id, '  disabled: false', '']),
-      ...effectiveModelSelection({provider:'provider-x',model:'model-y'}, {provider:'provider-z',model:'reflector',reasoningEffort:'medium'}, yq),
-    ]
-    const file = join(dir, 'headless-reflection-overlay.yml')
-    writeSecureHeadlessOverlay(file, rows.join('\n'), {kind:'reflection',stateDir:dir})
-    assertSafeHeadlessLaunch(['dsh','--profile','headless','--patch',file],file,{kind:'reflection',stateDir:dir})
-    assert.match(readFileSync(file,'utf8'), /model: 'reflector'/)
-    assert.doesNotMatch(readFileSync(file,'utf8'), /mcp-bili-duty|^\\s*- id: tool-bash\\s*\\n\\s*disabled: false/m)
-  } finally {
-    rmSync(dir,{recursive:true,force:true})
-  }
+  assert.match(index, /const custom=configuredTaskModelRoute\(cfg,modelRoute\)/)
+  assert.match(index, /const actual=resolveHostModelRoute\(hostSelection\(\),withDefaultModelEffort\(cfg,custom\)\)/)
+  assert.match(index, /return hostText\(native,promptText,actual,maxChars,120_000,/)
+  const native = read('lib/host-model-call.mjs')
+  assert.match(native, /tools: \[\]/)
+  assert.match(native, /无工具模型请求返回了工具调用，已拒绝执行/)
+  // Actual independent provider/model/effort and no-tools behavior are exercised
+  // by v285-dev4-memory-reflection-routing.test.mjs using production callbacks.
 })
 
 test('当前附加到提示词的只读预览不再显示搜索框或绑定搜索逻辑', () => {
@@ -58,8 +44,11 @@ test('记忆流向简明呈现，反思和汇报各自独立且不干扰可用�
   assert.match(html, /原始记录独立封存/)
   assert.match(html, /<details class="memory-reflection-details"/)
   assert.match(html, /id="main-reflection-status"/)
-  assert.match(html, /待汇报队列/)
-  assert.match(html, /不直接写入人生记忆；人生反思会独立读取待反思经历/)
+  assert.match(html, /id="main-session-queue-status"/)
+  assert.match(js, /等待告诉主 Session/)
+  assert.match(html, /独立记忆与反思不受此设置影响/)
+  assert.match(html, /反思只使用鱼鱼<strong>目前还记得的经历<\/strong>/)
+  assert.match(html, /每批只注入一条数量提醒，不注入逐条原文/)
   assert.match(js, /待反思 .* 已关联长期记忆/)
   assert.match(js, /累计评估后未沉淀/)
   assert.match(js, /因经历已遗忘跳过/)

@@ -12,10 +12,12 @@ test('watch-video focus receipt remains in scope for non-debug Life memory write
   const declaration=fn.indexOf('let focusReview=null,focusReviewStatus=null')
   const guardedRead=fn.indexOf('try{\n    if(willInvokeVision)')
   const guardedClose=fn.indexOf('}finally{\n      stopLiveVideoObservation()')
-  const memoryWrite=fn.indexOf('accountTag:initialLifeAccountTag,focusReview,')
+  const memoryWrite=fn.indexOf('accountTag:initialLifeAccountTag,focusReview:focusIsVerifiedAndNovel?episodeFocusProof:focusReview,integratedVisualNotes,')
   const handoff=fn.indexOf('if(focusReview&&videoEvidence&&perceptionHandoff)')
   assert.ok(declaration>=0&&declaration<guardedRead, 'focusReview must be declared outside observation try block')
-  assert.ok(guardedRead<guardedClose&&guardedClose<memoryWrite&&memoryWrite<handoff)
+  assert.ok(guardedRead>=0&&guardedRead<guardedClose&&guardedClose<memoryWrite&&memoryWrite<handoff)
+  assert.match(fn,/if\(!dryRun&&readCurrent\(\)&&\(!isLifeEpisodeFocus\|\|focusIsVerifiedAndNovel\)/)
+  assert.match(fn,/review:focusIsVerifiedAndNovel\?episodeFocusProof:null,readCurrent:/)
 })
 
 test('metadata-only exploration creates an honest read experience without pretending to have watched frames',()=>{

@@ -5462,7 +5462,44 @@ async def bili_user_videos(uid: int, pn: int = 1, ps: int = 30, order: str = "pu
     }, ensure_ascii=False)
 
 
-# ========== Tool 19: 收藏夹列表 ==========
+# Public-only creator feed. Never use the logged-in credential for visibility
+# (followers-only/owner-only content must not become public evidence).
+@tool()
+@_gate_read('bili_user_dynamics')
+async def bili_user_dynamics(uid: int) -> str:
+    """读取已指定作者的一页公开动态，不含私有动态、评论或图片附件。"""
+    if (e:=_guard('bili_user_dynamics')): return e
+    try:
+        value=str(uid)
+        if not re.fullmatch(r'[1-9][0-9]{0,18}',value) or int(value)>9007199254740991:
+            raise ValueError('作者 UID 无效')
+        raw=await user.User(uid=int(value),credential=Credential()).get_dynamics_new()
+        if not isinstance(raw,dict) or not isinstance(raw.get('items'),list):
+            raise ValueError('公开动态列表未取得可信结果')
+        rows=[]
+        seen=set()
+        for item in raw['items'][:8]:
+            if not isinstance(item,dict): raise ValueError('动态条目结构无效')
+            modules=item.get('modules') or {}
+            author=modules.get('module_author') or {}
+            did=str(item.get('id_str') or item.get('id') or '')
+            if str(author.get('mid') or '')!=value or not re.fullmatch(r'[1-9][0-9]{5,19}',did) or did in seen:
+                raise ValueError('动态作者或 ID 未核验')
+            seen.add(did)
+            module=modules.get('module_dynamic') or {}
+            desc=module.get('desc') or {}
+            major=module.get('major') or {}
+            archive=major.get('archive') or {}
+            rows.append({'dynamicId':did,'authorUid':value,'kind':str(item.get('type') or '')[:60],
+                         'text':str(desc.get('text') or '')[:420],'title':str(archive.get('title') or '')[:100]})
+        return json.dumps({'ok':True,'uid':value,'count':len(rows),'dynamics':rows},ensure_ascii=False)
+    except Exception as exc:
+        failure=public_metadata_failure(exc)
+        failure['diagnosticOrigin']='python-bili-user-dynamics'
+        return json.dumps(failure,ensure_ascii=False)
+
+
+# ========== Tool 19: 收藏夹列表 ========== 
 
 @tool()
 @_gate_read('bili_favorite_lists')

@@ -24,7 +24,7 @@ function plannerFixture(t,{answer='{"action":"talk_to_owner","id":"owner-idle","
     getLifeAccountTag:()=>scope,getLifeAccountGeneration:()=>generation,
     isLocalOwnerMode:()=>Boolean(scope),getLocalOwnerScope:()=>scope,
     isLocalOwnerSessionCurrent:expected=>Boolean(scope)&&scope===expected,
-    getOwnerChatReadiness:()=>ready?{eligible:true,idleEligible:true,idleSourceKey:scope+':idle:2026-12-11'}:{eligible:false,reason:'owner-contact-disabled'},
+    getOwnerChatReadiness:()=>typeof ready==='function'?ready():ready?{eligible:true,idleEligible:true,idleSourceKey:scope+':idle:2026-12-11'}:{eligible:false,reason:'owner-contact-disabled'},
     getLifeEvents:()=>{throw Error('local-only lane must not read platform events')},
     getLifeEventStatus:()=>{throw Error('local-only lane must not read platform status')},
     getLifeCapabilities:()=>{throw Error('local-only lane must not inspect platform capabilities')},
@@ -157,4 +157,27 @@ test('production wiring keeps local scope separate from the platform account tag
   assert.match(index,/localOwnerContactExplicit=\(\)=>touchedKeys\.has\('ownerSpontaneousChatEnabled'\)\|\|settingsDesc\(\)\?\.user\?\.ownerSpontaneousChatEnabled!==undefined/)
   assert.match(index,/isLocalOwnerSessionCurrent:scope=>!platformReady\(\)&&getSessionIntegration\(\)\.mode==='memory-foundation'/)
   assert.match(index,/if\(isLocalOwnerContactScope\(expectedAccount\)\)/)
+})
+
+
+test('local Planner admits exact silence source, does not reuse changed source or add platform candidates',async t=>{
+ let key=SCOPE+':main-silence:one';const readiness=()=>({eligible:true,idleEligible:false,silenceEligible:true,silenceSourceKey:key})
+ const answer='{"action":"talk_to_owner","id":"owner-silence","reason":"想继续聊"}'
+ const a=plannerFixture(t,{answer,ready:readiness});assert.equal((await a.planner.tick()).result,'owner-chat-queued');assert.equal(a.traces.find(x=>x.id==='owner-silence')?.silenceSourceKey,key)
+ const b=plannerFixture(t,{answer,ready:readiness,onModel:()=>{key=SCOPE+':main-silence:two'}});assert.equal((await b.planner.tick()).result,'owner-chat-blocked');assert.equal(b.ownerCalls,0)
+})
+
+test('local bridge observes only real completed dialogue, cancels old silence after new turn or permission loss',async t=>{
+ const dir=temp();t.after(()=>rmSync(dir,{recursive:true,force:true}));const cfg={...baseConfig(),mainSessionSilenceFollowupEnabled:true,ownerContactSilenceMinutes:20}
+ const handlers=new Map(),messages=[],session={};let at=NOW,scope=SCOPE
+ const agent={id:'owner-session',session,ctx:{on:(name,fn)=>{handlers.set(name,fn);return ()=>handlers.delete(name)}},followup:async x=>messages.push(x)}
+ const bridge=createMainSessionBridge({dataDir:dir,agents:{list:()=>[agent],get:()=>agent},getConfig:()=>cfg,getWatched:()=>assert.fail('no platform'),getComments:()=>assert.fail('no platform'),getAccountTag:()=>'',getLocalOwnerContactScope:()=>scope,getSessionIntegration:()=>({mode:'memory-foundation',revision:1}),now:()=>at,logger:{info(){},warn(){}}})
+ assert.equal(bridge.mainSilenceCandidate().eligible,false)
+ const userMessage={id:'user-turn',role:'user',source:{kind:'user'},content:[{type:'text',text:'今天聊聊音乐'}]}
+ const event=(type,data,surfaceOp)=>handlers.get('session/event')(session,{type,data,surfaceOp})
+ handlers.get('agent/inbox/inserted')({message:userMessage});event('turn/start',{turn:1});event('user/message',userMessage,'append');event('assistant/message',{turn:1,message:{id:'assistant-turn',role:'assistant',source:{kind:'model'},content:[{type:'text',text:'好呀'}]}},'append');event('turn/end',{turn:1,reason:{kind:'completed'}})
+ at+=21*60_000;const candidate=bridge.mainSilenceCandidate();assert.equal(candidate.eligible,true,JSON.stringify(candidate));assert.match(candidate.sourceKey,/main-silence/)
+ handlers.get('agent/inbox/inserted')({message:{...userMessage,id:'new-turn'}});assert.equal(bridge.mainSilenceCandidate().eligible,false)
+ assert.equal((await bridge.initiateOwnerChat({sourceKey:candidate.sourceKey,eventKind:'owner-silence'})).ok,false);assert.equal(messages.length,0)
+ scope='';assert.equal(bridge.mainSilenceCandidate().eligible,false)
 })

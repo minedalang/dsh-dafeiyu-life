@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,mkdirSync,writeFileSync,rmSync,existsSync,utimesSync,symlinkSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,writeFileSync,rmSync,existsSync,utimesSync,symlinkSync,readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {settleVerifiedVideoReplay,addLifeVideoGallery,listLifeVideoGallery,recentLifeObservations,readLifeVideoGalleryImage,pruneLifeVideoGallery,pruneAllLifeVideoGalleries} from '../lib/life-video-gallery.mjs'
@@ -183,5 +183,33 @@ test('one replay settlement refuses stale scope, cached and unverified evidence;
   const cid2='c'.repeat(32),folder2=join(root,'vision-perception-captures',cid2)
   mkdirSync(folder2);writeFileSync(join(folder2,'storyboard-01.jpg'),jpeg)
   const second=settleVerifiedVideoReplay(root,{...args,captures:[{...captures[0],id:cid2}]});assert.notEqual(first.id,second.id);assert.equal(published[1].id,second.id)
+ }finally{rmSync(root,{recursive:true,force:true})}
+})
+
+
+test('主人私信实际观察详情宿主接线绑定原图，撤权、换轮和过期均使原凭据失效',()=>{
+ const root=mkdtempSync(join(tmpdir(),'dsh-owner-gallery-'))
+ try{
+  const captureId='b'.repeat(32),captureDir=join(root,'vision-perception-captures',captureId)
+  mkdirSync(captureDir,{recursive:true});writeFileSync(join(captureDir,'storyboard-01.jpg'),jpeg)
+  const saved=addLifeVideoGallery(root,{account:tag,bvid,verified:true,at:now,captures:[{id:captureId,kind:'storyboard',images:[{file:'storyboard-01.jpg',times:[1],resolution:'原画面'}]}]})
+  assert.equal(saved.ok,true)
+  const projection=recentLifeObservations(root,tag,{now:now+1000}),choice={id:saved.id,file:projection.rows[0].images[0].file}
+  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+  const start=source.indexOf("if(requests.includes('observation_detail')){")
+  const end=source.indexOf('\n        }\n        const wantsHot',start)
+  assert.ok(start>=0&&end>start)
+  const readDetail=new Function('requests','row','ownerInput','turnCurrent','ownerReadCurrent','currentObservationFrame','lifeObservationShareSelection',source.slice(start,end)+'\nreturn row')
+  let clock=now+1000,owner=true,turn=true
+  const input={recentObservationsContext:JSON.stringify(projection),observationChoice:choice}
+  const read=(request)=>readDetail(['observation_detail'],{},request,()=>turn,()=>owner,c=>readLifeObservationFrame(root,tag,{...c,now:clock}),lifeObservationShareSelection)
+  const row=read(input)
+  assert.equal(JSON.parse(row.observationDetailContext).ok,true)
+  assert.equal(row.validateObservationDetail(),true)
+  owner=false;assert.equal(row.validateObservationDetail(),false);owner=true
+  turn=false;assert.equal(row.validateObservationDetail(),false);turn=true
+  assert.equal(row.validateObservationDetail(),true)
+  assert.equal(JSON.parse(read({...input,observationChoice:{...choice,id:'f'.repeat(32)}}).observationDetailContext).ok,false)
+  clock=now+12*3600_000;assert.equal(row.validateObservationDetail(),false)
  }finally{rmSync(root,{recursive:true,force:true})}
 })

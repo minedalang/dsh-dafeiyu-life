@@ -115,3 +115,66 @@ test('owner comparison retains actual earlier video and search receipts after a 
 test('earlier verified metadata survives later failed metadata without restoring its action target',async()=>{
  const h=continuation({failMetadata:true});await selectCreator(h);await h.tools.read('owner_public_video',{bvid:OTHER});const ctx=h.tools.context();assert.equal(ctx.selected,null);assert.equal(ctx.receipts.find(r=>r.kind==='owner_public_video'&&r.ok).video.title,'真实作品'+BV);assert.equal(ctx.receipts.findLast(r=>r.kind==='owner_public_video').ok,false);assert.equal((await h.tools.act({type:'like',bvid:BV},h.current)).ok,false);h.revoke();assert.equal(h.tools.context(),null)
 })
+
+
+test('a failed new public search retains earlier facts but does not leave the previous action target selected',async()=>{
+ const actions={available:meta=>meta?.bvid?[{type:'like',bvid:meta.bvid}]:[],execute:async()=>({ok:true})}
+ let searches=0;const tools=createOwnerDmPublicTools({isCurrent:()=>true,platformActions:actions,call:async(name,args)=>{
+  if(name==='bili_search'){if(++searches===1)return {keyword:args.keyword,videos:[{bvid:BV,title:'原候选'}]};throw Error('temporary read failure')}
+  if(name==='bili_video_info')return {bvid:BV,title:'原核验作品',author_uid:'123'}
+  throw Error('unexpected call')
+ }})
+ await tools.read('owner_public_search',{topic:TOPIC});await tools.read('owner_public_video',{bvid:BV});assert.equal(tools.context().platformActions[0].bvid,BV)
+ const failed=await tools.read('owner_public_search',{topic:'小提琴演奏'});assert.equal(failed.ok,false)
+ const context=tools.context();assert.equal(context.selected,null);assert.equal(context.platformActions,undefined);assert.deepEqual(context.candidates,[]);assert.equal(context.receipts.find(r=>r.kind==='owner_public_video').video.title,'原核验作品')
+ assert.equal((await tools.act({type:'like',bvid:BV},()=>true)).ok,false)
+})
+
+
+test('after a selected memory or todo write the expression sees earlier public facts, not an active tool menu',async t=>{
+ for(const kind of ['fact','todo']){
+  const h=fixture();let calls=0,writes=0
+  const item={id:'task-1',updatedAt:123,status:'open'}
+  const b=createInteractionBatcher({requireVoluntaryReads:true,delayMs:0,getPersona:()=> '同一 Life Voice',logger:{warn(){},info(){}},captureReadScope:()=>h.current,
+   prepareContexts:async rows=>rows.map(()=>({availableContexts:kind==='todo'?['owner_todos']:[]})),
+   loadRequestedContexts:async(rows,kinds)=>Promise.all(rows.map(async(row,i)=>kinds[i].includes('owner_todos')?{ownerTodosContext:JSON.stringify([item])}:{ownerPublicReceipt:await row.ownerPublicTools.read(kinds[i][0],row.ownerPublicChoice,row.queuedScope)})),
+   invoke:async prompt=>{calls++;if(calls===1)return pick('owner_public_search',{topic:TOPIC});if(calls===2)return pick('owner_public_video',{bvid:BV});if(calls===3&&kind==='todo')return answer({contextRequests:['owner_todos']});if(calls===(kind==='todo'?4:3))return answer(kind==='todo'?{ownerTodoProposal:{id:item.id,updatedAt:123,action:'defer',hours:2}}:{ownerMemoryProposal:{quote:'以后我喜欢乌龙茶',memory_category:'stable_profile',fact_key:'主人.偏好.饮料',importance:.4}})
+    assert.match(prompt,/本轮真实(?:待办更新|记忆写入)回执/);assert.match(prompt,/真实钢琴作品/);assert.doesNotMatch(prompt,/"ownerPublicContext"|"platformActions"|"publicVideoRevisitTargets"/);assert.match(prompt,/"availableContexts":\[\]/);return answer({action:'reply',reply:'已经处理，也找到了那部作品。'})
+   }});t.after(()=>b.stop())
+  const result=await b.generate({...request,text:'以后我喜欢乌龙茶，也想了解钢琴作品',ownerPublicTools:h.tools,
+   ...(kind==='todo'?{updateOwnerTodo:async()=>{writes++;return {ok:true,item:{id:item.id,status:'deferred'}}}}:{rememberOwnerFact:async()=>{writes++;return {ok:true}}})})
+  assert.equal(writes,1);assert.deepEqual(result.messages,['已经处理，也找到了那部作品。']);assert.equal(h.calls.length,2)
+ }
+})
+
+test('fact repair after memory or todo write retains the exact receipt without re-enabling intake',async t=>{
+ for(const kind of ['fact','todo']){
+  const h=fixture();let calls=0,writes=0,intakes=0
+  const item={id:'task-1',updatedAt:123,status:'open'}
+  const b=createInteractionBatcher({requireVoluntaryReads:true,delayMs:0,getPersona:()=> '同一 Life Voice',logger:{warn(){},info(){}},captureReadScope:()=>h.current,
+   prepareContexts:async rows=>rows.map(()=>({availableContexts:kind==='todo'?['owner_todos']:[]})),
+   loadRequestedContexts:async(rows,kinds)=>Promise.all(rows.map(async(row,i)=>kinds[i].includes('owner_todos')?{ownerTodosContext:JSON.stringify([item])}:{ownerPublicReceipt:await row.ownerPublicTools.read(kinds[i][0],row.ownerPublicChoice,row.queuedScope)})),
+   invoke:async prompt=>{calls++;if(calls===1)return pick('owner_public_search',{topic:TOPIC});if(calls===2)return pick('owner_public_video',{bvid:BV});if(calls===3&&kind==='todo')return answer({contextRequests:['owner_todos']});if(calls===(kind==='todo'?4:3))return answer(kind==='todo'?{ownerTodoProposal:{id:item.id,updatedAt:123,action:'defer',hours:2}}:{ownerMemoryProposal:{quote:'以后我喜欢乌龙茶',memory_category:'stable_profile',fact_key:'主人.偏好.饮料',importance:.4}})
+    assert.match(prompt,/本轮真实(?:待办更新|记忆写入)回执/);assert.match(prompt,/真实钢琴作品/);assert.doesNotMatch(prompt,/"ownerPublicContext"|"platformActions"|"publicVideoRevisitTargets"/);assert.match(prompt,/"availableContexts":\[\]/);if(calls===(kind==='todo'?5:4))return answer({action:'reply',reply:'已经处理，还答应以后看。',futureReadCommitment:true});return answer({action:'reply',reply:'已经处理，也找到了那部作品。'})
+   }});t.after(()=>b.stop())
+  const result=await b.generate({...request,text:'以后我喜欢乌龙茶，也想了解钢琴作品',ownerPublicTools:h.tools,allowTodoIntake:true,onTodoProposal:async()=>{intakes++;return {ok:false}},
+   ...(kind==='todo'?{updateOwnerTodo:async()=>{writes++;return {ok:true,item:{id:item.id,status:'deferred'}}}}:{rememberOwnerFact:async()=>{writes++;return {ok:true}}})})
+  assert.equal(writes,1);assert.equal(intakes,0);assert.equal(calls,kind==='todo'?6:5);assert.deepEqual(result.messages,['已经处理，也找到了那部作品。']);assert.equal(h.calls.length,2)
+ }
+})
+
+
+test('public author dynamics require the exact current verified author, preserve decimal IDs and never create action candidates',async()=>{
+ const id='1234567890123456789',calls=[];let wrong=false,live=true
+ const tools=createOwnerDmPublicTools({isCurrent:()=>live,sourceText:BV,call:async(name,args,current)=>{
+  calls.push([name,args]);assert.equal(current(),true)
+  if(name==='bili_video_info')return {bvid:BV,title:'作品',author_uid:'123'}
+  return {ok:true,uid:'123',count:1,dynamics:[{dynamicId:id,authorUid:wrong?'124':'123',kind:'DYNAMIC_TYPE_WORD',text:'公开内容',private:'not a projection'}]}
+ }})
+ assert.equal((await tools.read('owner_public_creator_dynamics',{bvid:BV})).ok,false)
+ await tools.read('owner_public_video',{bvid:BV});assert.ok(tools.available().includes('owner_public_creator_dynamics'))
+ assert.equal((await tools.read('owner_public_creator_dynamics',{bvid:OTHER})).ok,false)
+ const r=await tools.read('owner_public_creator_dynamics',{bvid:BV});assert.equal(r.ok,true);assert.equal(r.dynamics[0].dynamicId,id);assert.equal(r.dynamics[0].private,undefined);assert.deepEqual(calls.at(-1),['bili_user_dynamics',{uid:123}]);assert.equal(tools.context().platformActions,undefined)
+ wrong=true;assert.equal((await tools.read('owner_public_creator_dynamics',{bvid:BV})).ok,false)
+ live=false;assert.equal((await tools.read('owner_public_creator_dynamics',{bvid:BV})).ok,false)
+})
