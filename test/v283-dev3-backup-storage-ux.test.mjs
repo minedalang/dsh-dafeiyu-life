@@ -538,12 +538,13 @@ test('独立恢复助手提供仅限本机、一次性凭据的安全停止控�
  const {portableDisasterPreview,queuePortableDisaster,cancelPortableDisaster,runPortableDisasterJob,openPortableDisasterStatus,readPortableDisasterJob}=await import('../lib/portable-disaster-queue.mjs')
  const temp=fs.mkdtempSync(join(tmpdir(),'dsh-offline-control-')),root=join(temp,'live'),id='11111111-1111-4111-8111-111111111111'
  let releasePause,enteredPause;const entered=new Promise(resolve=>{enteredPause=resolve})
+ let conflictPid=99,secondPause;const secondEntered=new Promise(resolve=>{secondPause=resolve})
  let running
  try{
   fs.mkdirSync(root);fs.writeFileSync(join(root,'character-identity.json'),JSON.stringify({version:1,id,createdAt:1000}));fs.writeFileSync(join(root,'original.txt'),'original bytes')
   const memory=createLifeMemoryBackup(root),preview=portableDisasterPreview(root,null,memory)
   const queued=queuePortableDisaster({root,memory,revision:preview.revision,confirmed:true,workerScript:'fake',parentPid:91231,spawnImpl:()=>({pid:91232,unref(){}})})
-  running=runPortableDisasterJob({root,jobId:queued.id,isAlive:()=>false,inspectProcesses:()=>({ok:false,conflicts:['python.exe'],conflictProcesses:[{name:'python.exe',pid:99}]}),pause:()=>{enteredPause();return new Promise(resolve=>{releasePause=resolve})}})
+  running=runPortableDisasterJob({root,jobId:queued.id,isAlive:()=>false,inspectProcesses:()=>({ok:false,conflicts:['python.exe'],conflictProcesses:[{name:'python.exe',pid:conflictPid}]}),pause:()=>{if(conflictPid===99)enteredPause();else secondPause();return new Promise(resolve=>{releasePause=resolve})}})
   await entered
   const sidecar=JSON.parse(fs.readFileSync(root+'.portable-disaster-control.json','utf8'))
   assert.equal(sidecar.id,queued.id);assert.equal(Object.hasOwn(sidecar,'token'),false)
@@ -558,6 +559,10 @@ test('独立恢复助手提供仅限本机、一次性凭据的安全停止控�
   const {EventEmitter}=await import('node:events');let opened
   await openPortableDisasterStatus(root,{platform:'win32',spawnImpl:(exe,args,opts)=>{opened={exe,args,opts};const child=new EventEmitter();child.unref=()=>{};queueMicrotask(()=>child.emit('spawn'));return child}})
   assert.match(opened.args[0],/^http:\/\/127\.0\.0\.1:/)
+  conflictPid=100;releasePause();await secondEntered
+  const latest=await (await fetch(base+'status')).json()
+  assert.deepEqual(latest.conflicts,[{name:'python.exe',pid:100}])
+  assert.match(fs.readFileSync(queued.offlineStatusPath,'utf8'),/python\.exe \(PID 100\)/)
   const wrongOrigin=await fetch(base+'stop',{method:'POST',headers:{origin:'https://evil.example','content-type':'application/json','x-dsh-offline-control':control.token},body:JSON.stringify({id:queued.id})})
   assert.equal(wrongOrigin.status,403)
   const wrongToken=await fetch(base+'stop',{method:'POST',headers:{origin:`http://127.0.0.1:${sidecar.port}`,'content-type':'application/json','x-dsh-offline-control':'wrong-token'},body:JSON.stringify({id:queued.id})})
