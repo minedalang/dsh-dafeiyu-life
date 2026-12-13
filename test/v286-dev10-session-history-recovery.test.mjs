@@ -462,3 +462,34 @@ test('native compaction then real queued memory, restart, exact compensation and
  f.restart();m.unblock();assert.equal((await m.coordinator.flush()).ok,true);assert.equal((await f.tick(()=>assert.fail('no second extraction after compensation'))).skipped,'no-new-turn');assert.equal(f.ledger().closedAdmitted,1);assert.equal(f.source.status().recoveryEvidence.scopedSettlement,'settled');assert.equal(models,1)
  m.clock(stamp+2000*86400000);m.gateway.decay();f.restart();assert.equal((await f.tick(()=>assert.fail('no resurrection after fading'))).skipped,'no-new-turn');assert.equal(m.gateway.inspectMainSessionSource({accountTag:tag,sessionId:'main',messageId:'u1'}).counts.clear,0);assert.equal(f.ledger().closedAdmitted,1)
 })
+
+
+test('idle recovery reconciles a silent event gap before the next maintenance tick and consumes the exact history once',async t=>{
+ const f=fixture(t);f.restart(); // capture genuine committed host events with the listener disconnected
+ // Recreate a binding, then suppress only callback delivery while the host advances.
+ const saved=f.agent.ctx.on;let fn;f.agent.ctx.on=(name,cb)=>{fn=cb;return saved(name,()=>{})};f.restart()
+ f.turn(1);assert.equal(f.source.status().completedTurns,0);assert.equal(f.source.status().gapDetected,true)
+ let calls=0;assert.equal((await f.tick(prompt=>{calls++;assert.match(prompt,/星星 1/);return '{"experiences":[]}'})).empty,true)
+ assert.equal(calls,1);assert.equal(f.source.status().resumedCompletedTurns,1);assert.equal(f.ledger().floor,6);assert.equal((await f.tick(()=>assert.fail('duplicate replay'))).skipped,'no-new-turn');assert.equal(typeof fn,'function')
+})
+
+test('verified technical context in a real owner turn is excluded from both live and recovered memory evidence',async t=>{
+ for(const historical of [false,true]){
+  const f=fixture(t),m=realMemory(f,t);f.restart();if(historical)f.pause();f.begin(1);f.user(1)
+  const sources=[{kind:'plugin:dsh-dafeiyu-life'},{kind:'runtime-context',form:'snapshot',sections:[{name:'runtime',text:'TECHNICAL ONLY'}]},{kind:'time-context',form:'snapshot',sections:[]},{kind:'model-selection',form:'notice',summary:'route change'}]
+  for(const [i,source] of sources.entries()){const message={id:'technical-'+i,role:'user',source,content:[{type:'text',text:'TECHNICAL ONLY '+i}]};f.rows.push(message);f.send('user/message',message,'append')}
+  f.end(1);if(historical)f.resume();let calls=0
+  const result=await f.tick(prompt=>{calls++;assert.match(prompt,/星星 1/);assert.doesNotMatch(prompt,/TECHNICAL ONLY|route change/);return JSON.stringify({experiences:[{kind:'mutual',text:summary,memory_kind:'learning',evidence:['1','7']}]})},input=>m.memory.rememberCompletedExperience(input))
+  assert.equal(calls,1);assert.equal(result.admitted,1,JSON.stringify(result));assert.equal(m.gateway.inspectMainSessionSource({accountTag:tag,sessionId:'main',messageId:'u1'}).counts.clear,1);assert.equal(f.ledger().uncertain,0)
+  f.restart();assert.equal((await f.tick(()=>assert.fail('never replay saved turn'))).skipped,'no-new-turn')
+ }
+})
+
+test('technical context alone, delegated known kinds and unknown plugin sources cannot grant memory admission',async t=>{
+ for(const historical of [false,true])for(const mode of ['no-owner','principal','unknown']){
+  const f=fixture(t);f.restart();if(historical)f.pause();f.begin(1);if(mode!=='no-owner')f.user(1)
+  const message={id:'technical',role:'user',source:mode==='principal'?{kind:'runtime-context',principal:'delegate'}:mode==='unknown'?{kind:'plugin:unknown'}:{kind:'time-context'},content:[{type:'text',text:'NOT HUMAN EVIDENCE'}]};f.rows.push(message);f.send('user/message',message,'append');f.end(1);f.turn(2);if(historical)f.resume()
+  if(!historical)await f.tick(()=>assert.fail('not owner evidence'))
+  assert.equal((await f.tick(prompt=>{assert.match(prompt,/星星 2/);assert.doesNotMatch(prompt,/NOT HUMAN EVIDENCE|星星 1/);return '{"experiences":[]}' })).empty,true);assert.equal(f.ledger().uncertain,1)
+ }
+})
