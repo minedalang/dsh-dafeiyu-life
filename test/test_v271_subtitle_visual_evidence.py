@@ -187,7 +187,8 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn('vision_fallback_evidence.py', state)
         repair = (ROOT / 'lib' / 'mcp-reviewed-repair.mjs').read_text(encoding='utf8')
         self.assertIn('vision_fallback_evidence.py', repair)
-        self.assertIn('if(mcpIntegrity({stateDir,pluginDir}).matched)return true', index)
+        self.assertIn('const integrity=mcpIntegrity({stateDir,pluginDir})', index)
+        self.assertIn('if(integrity.matched)return true', index)
 
 
 if __name__ == '__main__':
