@@ -46,6 +46,22 @@ class QuotaSafetyTests(unittest.TestCase):
                 self.assertEqual(MODULE.publish(home,cred,'有真实经历支撑的合适动态内容哈哈哈哈哈哈',5,True)['status'],'missing_credentials')
                 self.assertEqual(MODULE.publish(home,cred,'有真实经历支撑的合适动态内容哈哈哈哈哈哈',5,False)['status'],'disabled')
 
+    def test_symlink_credential_rejected_before_reservation_or_network(self):
+        with tempfile.TemporaryDirectory() as temp:
+            home=Path(temp); target=home/'other-account.json'; cred=home/'bili_credential.json'
+            target.write_text(json.dumps({'bili_jct':'dummy','sessdata':'dummy'}),encoding='utf8')
+            try:
+                cred.symlink_to(target)
+            except OSError as exc:
+                if getattr(exc,'winerror',None)==1314:
+                    self.skipTest('Windows needs permission to create a test symlink')
+                raise
+            with patch.object(MODULE.urllib.request,'urlopen',return_value=FakeReply()) as network:
+                result=MODULE.publish(home,cred,'这是鱼鱼的日常小动态呀，今天还挺开心的。',2,True)
+                self.assertEqual(result['status'],'missing_credentials')
+                network.assert_not_called()
+            self.assertFalse((home/'daily-dynamic'/'publish-quota.sqlite3').exists())
+
     def test_pause_or_outbound_test_enabled_during_quota_reservation_never_posts(self):
         for marker, expected in [('.bili-duty-paused','disabled'),('.bili-duty-outbound-test','outbound-test-blocked')]:
             with self.subTest(marker=marker), tempfile.TemporaryDirectory() as temp:

@@ -17,7 +17,7 @@ def _publish_blocked(home,enabled):
     return None
 
 def publish(home,cred_path,text,limit,enabled):
-    home=Path(home).resolve();cred_path=Path(cred_path).resolve()
+    home=Path(home).resolve();cred_path=Path(cred_path)
     if (blocked:=_publish_blocked(home,enabled)):return blocked
     if not cred_path.is_file() or cred_path.is_symlink():return {'status':'missing_credentials'}
     if not (15<=len(text)<=230) or re.search(r'https?://|\b(?:cookie|token|password|secret|sessdata)\b',text,re.I):return {'status':'invalid_text'}

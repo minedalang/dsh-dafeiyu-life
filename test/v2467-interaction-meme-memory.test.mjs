@@ -4,9 +4,12 @@ import {mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {readFileSync} from 'node:fs';
+import {spawn,spawnSync} from 'node:child_process';
+import {runInNewContext} from 'node:vm';
+import {fileURLToPath} from 'node:url';
 import {createInteractionBatcher} from '../lib/interaction-batch.mjs';
 import {createSocialContextAssembler} from '../lib/social-context-assembler.mjs';
-import {buildReplyMemeContext,findReplyMemeMatches,createInteractionMemeLookup} from '../lib/interaction-meme-memory.mjs';
+import {buildReplyMemeContext,findReplyMemeMatches,createInteractionMemeLookup,readReplyMemeSnapshot} from '../lib/interaction-meme-memory.mjs';
 
 const memes=[
   {name:'鱼来',aliases:'牛来、🐟鱼来,召唤大肥鱼',kind:'梗',meaning:'在大肥鱼评论区反复喊鱼来，通常是召唤大肥鱼接梗。',confidence:'有文字依据',review_status:'approved'},
@@ -114,4 +117,37 @@ test('评论自动与人工回复都携带原始父评论，配置与入口均�
   assert.match(index,/getMeme:async\(item\)=>\(await interactionMemeLookup\.forBatch\(\[item\]\)\)/);
   assert.match(index,/prepareContexts:\(batch,\{mode\}=\{\}\)=>socialContextAssembler\?\.batch\(batch,\{mode\}\)/);
   assert.match(index,/cfg\.memeMemoryEnabled===true/);
+});
+
+test('owner moderation invalidates in-flight meme snapshot and concurrent lookup until the write closes',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'fish-meme-moderation-'));
+ try{
+  await writeFile(join(dir,'meme-memory.sqlite3'),'fixture');let reads=0,releaseRead,started;
+  const began=new Promise(r=>started=r);
+  const lookup=createInteractionMemeLookup({dataDir:dir,readEntries:async()=>{reads++;if(reads===1){started();return new Promise(r=>releaseRead=r)}return [memes[1]]}});
+  const old=lookup.forBatch([{text:'鱼来'}]);await began;
+  const finishA=lookup.beginMutation(),finishB=lookup.beginMutation();
+  assert.deepEqual(await lookup.forBatch([{text:'鱼来'}]),['']);
+  finishA();finishA();assert.deepEqual(await lookup.forBatch([{text:'鱼来'}]),['']);
+  finishB();releaseRead([memes[0]]);assert.deepEqual(await old,['']);
+  assert.match((await lookup.forBatch([{text:'饭桶鱼'}]))[0],/饭桶鱼/);assert.equal(reads,2);
+ }finally{await rm(dir,{recursive:true,force:true})}
+});
+
+// Execute the real management branch and the real Python SQLite admin script.
+test('real owner moderation route cannot return a previously approved snapshot after deleting its entry',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'fish-meme-route-'));
+ const pluginDir=fileURLToPath(new URL('../',import.meta.url)),python=process.env.PYTHON||'python',script=join(pluginDir,'lib','meme-memory-admin.py');
+ try{
+  const call=(mode,data)=>{const r=spawnSync(python,[script,dir,mode,data],{encoding:'utf8',timeout:10000});assert.equal(r.status,0,r.stderr);return JSON.parse(r.stdout)};
+  const add=call('add',JSON.stringify({name:'鱼来',aliases:'',meaning:'真实公开的测试释义，仅用于本地回归。',kind:'梗',confidence:'有文字依据'}));assert.equal(add.ok,true,JSON.stringify(add));
+  const rows=call('list','鱼来').entries;assert.equal(rows.length,1);
+  let release,started;const began=new Promise(r=>started=r);let reads=0;
+  const lookup=createInteractionMemeLookup({dataDir:dir,readEntries:async()=>{const snapshot=await readReplyMemeSnapshot({python,script,dataDir:dir});if(++reads===1){started();await new Promise(r=>release=r)}return snapshot}});
+  const host=readFileSync(new URL('../index.js',import.meta.url),'utf8'),a=host.indexOf("    if ((req.method === 'GET' && path === '/api/bili-duty/meme-memory')"),b=host.indexOf("    if (req.method === 'GET' && path === '/api/bili-duty/video-discussion-diagnostics')",a);assert.ok(a>=0&&b>a);
+  const route=runInNewContext('(async(req,res,path)=>{'+host.slice(a,b)+'})',{interactionMemeLookup:lookup,pluginDir,stateDir:dir,cfg:{pythonPath:python},storagePyEnv:()=>process.env,join,spawn,Buffer,readBody:async()=>({id:rows[0].id}),setTimeout,clearTimeout,sendJson:(_res,status,body)=>({status,body})});
+  const pending=lookup.forBatch([{text:'鱼来'}]);await began;
+  const result=await route({method:'POST'},{},'/api/bili-duty/meme-memory/delete');assert.equal(result.status,200,JSON.stringify(result));assert.equal(result.body.deleted,true);
+  release();assert.deepEqual(await pending,['']);assert.deepEqual(await lookup.forBatch([{text:'鱼来'}]),['']);assert.equal(call('list','鱼来').entries.length,0);
+ }finally{await rm(dir,{recursive:true,force:true})}
 });

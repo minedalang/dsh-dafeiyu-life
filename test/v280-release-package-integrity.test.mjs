@@ -56,3 +56,19 @@ test('RC maintainer acceptance guide is shipped and stable release remains unsig
  for(const marker of ['run-tests.bat full','FULL_EXIT','B09','C01','D05','check-market-handoff.mjs','releaseReady:false'])assert.ok(guide.includes(marker),marker);
  assert.match(readFileSync(resolve(root,'docs/release/2.8.6-release-checklist.md'),'utf8'),/\*\*状态：releaseReady:false。\*\*/);
 });
+
+
+test('current packaged release documents do not link to excluded developer-only ledgers',()=>{
+  const docs=['README.md','2.8.6-release-checklist.md','2.8.6-release-scope.md','RELEASE_NOTES_v2.8.6.md','2.8.6-publish-commands.md'].map(f=>'docs/release/'+f);
+  const devOnly=['2.8.6-current-status.md','2.8.6-dev22-real-machine-acceptance.md'];
+  for(const file of docs){
+    assert.ok(included.has(file),file);
+    const content=readFileSync(resolve(root,file),'utf8');
+    for(const target of devOnly){
+      assert.equal(included.has('docs/release/'+target),false,'developer ledger should not enter npm');
+      for(const match of content.matchAll(/\]\(([^)]+)\)/g)){
+        assert.notEqual(match[1].split('#')[0],target,file+' has a dangling local link');
+      }
+    }
+  }
+});

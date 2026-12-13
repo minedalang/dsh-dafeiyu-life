@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,existsSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {continuationMenu,parseContinuationDecision} from '../lib/life-continuation.mjs'
+import {verifyEpisodeVideoVisual} from '../lib/life-episode-video-visual.mjs'
 import {summarizeVideoFunnel,consumeVideoFunnel,videoFunnelReport} from '../lib/video-round-funnel.mjs'
 import {classifyVideoCommentRound} from '../lib/video-comment-readiness.mjs'
 import {mcpIntegrity,repairReviewedMcp} from '../lib/mcp-reviewed-repair.mjs'
@@ -63,7 +65,7 @@ test('repair and runtime gate require identical reviewed Python modules',()=>{
   const host=readFileSync(new URL('../index.js',import.meta.url),'utf8')
   for(const name of ['mcp_server.py','read_action_gate.py','shared_read_budget.py','life_metadata_diagnostics.py',
     'vision_fallback_evidence.py','outbound_action_gate.py'])assert.match(repair,new RegExp(name.replace('.','\\.')))
-  assert.match(host,/if\(mcpIntegrity\(\{stateDir,pluginDir\}\)\.matched\)return true/)
+  assert.match(host,/const integrity=mcpIntegrity\(\{stateDir,pluginDir\}\)\s*if\(integrity\.matched\)return true/)
   assert.equal(typeof mcpIntegrity,'function')
 })
 
@@ -95,12 +97,22 @@ test('vision receipt is optional at any point in a video round, with per-BV dedu
 test('after picking, video agent can still elect unified watch; visual evidence still requires real receipts',()=>{
  const host=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  const py=readFileSync(new URL('../vendor/bilibili-mcp/mcp_server.py',import.meta.url),'utf8')
- assert.match(host,/已选片\/已读评论不是观看选择机会的结束信号/)
+ const at=Date.parse('2026-12-13T12:00:00Z'),id='a'.repeat(24)
+ const row={id,status:'inspected',selectedBvid:a,selectedTitle:'真实作品',metadataAt:at-1000,expiresAt:at+60000,nextAt:at,discussionReadBvids:[a],observedVideoBvids:[]}
+ const menu=continuationMenu(row,{at})
+ assert.ok(menu.some(x=>x.action==='observe_video'&&x.bvid===a))
+ assert.equal(parseContinuationDecision(JSON.stringify({action:'observe_video',id,bvid:a,viewDepth:'standard'}),menu).action,'observe_video')
+ assert.ok(!continuationMenu({...row,observedVideoBvids:[a]},{at}).some(x=>x.action==='observe_video'))
+ assert.match(host,/executeLifeVideoObservation:async/)
+ assert.match(host,/lifeChoiceVerified:true/)
+ const receipt={ok:true,bvid:a,viewDepth:'standard',info:{duration:10},visual:{ok:true,status:'analyzed'},videoEvidence:{verifiedContent:true,sources:[{kind:'preview_visual_analysis',status:'analyzed',timePointsMs:[1000]}]},perceptionHandoff:{video:{source:'low-resolution-preview',frameCount:1,frameTimesMs:[1000],modelDescription:'真实采样画面'}}}
+ assert.equal(verifyEpisodeVideoVisual({result:{ok:true,bvid:a},bvid:a,depth:'standard'}),null)
+ assert.equal(verifyEpisodeVideoVisual({result:{...receipt,visual:{ok:false,status:'failed'}},bvid:a,depth:'standard'}),null)
+ assert.equal(verifyEpisodeVideoVisual({result:receipt,bvid:a,depth:'standard'}).frameCount,1)
  assert.match(host,/bili_watch_video/)
- assert.match(host,/BILI_DUTY_VIDEO_PICK_FLOW/)
+ // The legacy Python path's original guards still exist and stay tested.
  assert.match(py,/async def bili_watch_video/)
  assert.match(py,/video-not-selected-in-current-round/)
- assert.match(host,/if \(cfg\.visionEnabled\) list\.push\('bili_preview_vision'\)/)
  assert.match(py,/_VIDEO_FUNNEL_TOOLS[\s\S]{0,420}'bili_preview_vision'/)
  assert.match(py,/data\.get\('status'\) in \('analyzed', 'cached'\)/)
  assert.match(py,/len\(str\(data\.get\('description'\) or ''\)\.strip\(\)\) >= 8/)

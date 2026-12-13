@@ -2179,8 +2179,13 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   const assertSecureMcp = () => {
     // 安全升级必须拒绝继续使用旧/用户自行修改但未经复核的 MCP 副本。
     // state.mjs 会将冲突新版保存成 mcp_server.py.new，不会悄悄覆盖用户修改。
-    try { if(mcpIntegrity({stateDir,pluginDir}).matched)return true } catch { /* 任一脚本未就绪都禁止启动 */ }
-    log('🔒 安全保护：家目录 Python MCP 与当前安装包的已审脚本不同，已拒绝执行。请到电脑管理中心「运行诊断」确认备份并修复；用户自定义代码不会被静默覆盖。')
+    let mismatchSummary='integrity-check-unavailable'
+    try {
+      const integrity=mcpIntegrity({stateDir,pluginDir})
+      if(integrity.matched)return true
+      mismatchSummary=integrity.files.filter(file=>!file.matched).map(file=>file.name+':'+file.mismatchReason).join(',')
+    } catch { /* 任一脚本未就绪都禁止启动 */ }
+    log('🔒 安全保护：家目录 Python MCP 与当前安装包的已审脚本不同，已拒绝执行。请到电脑管理中心「运行诊断」确认备份并修复；用户自定义代码不会被静默覆盖。 ['+mismatchSummary+']')
     return false
   }
 
@@ -8933,7 +8938,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       child.once('close',code=>{clearTimeout(timeout);releasePublish();try{if(transportError)throw transportError;if(code!==0)throw Error('生活动态发布脚本异常：'+err);resolve(JSON.parse(out))}catch(e){reject(e)}})
       try{child.stdin.end(text)}catch(e){transportError=e;try{child.kill()}catch{}}
     }),
-    logger:{warn:m=>log('⚠️ '+m)},
+    logger:{warn:m=>log('⚠️ '+m),info:m=>log(m)},
   })
   dailyDynamic.start()
   instanceShutdown.register('daily-dynamic-periodic',()=>dailyDynamic.closeAndWait())
@@ -10259,7 +10264,9 @@ logger:{warn:m=>log('社交意图：'+m)}
         : String(id)
       const commandArgs = [py, stateDir, operation, mutation ? data : keyword]
       const result = await new Promise(resolve => {
-        const child = spawn(cfg.pythonPath || 'python',commandArgs,{cwd:stateDir,shell:false,windowsHide:true,env:storagePyEnv(),stdio:['ignore','pipe','pipe']})
+        const finishMutation=mutation?interactionMemeLookup.beginMutation():()=>{}
+        let child
+        try{child = spawn(cfg.pythonPath || 'python',commandArgs,{cwd:stateDir,shell:false,windowsHide:true,env:storagePyEnv(),stdio:['ignore','pipe','pipe']})}catch(e){finishMutation();resolve({ok:false,error:'无法运行梗库管理脚本：'+String(e?.message||e).slice(0,100)});return}
         // Keep a bounded *complete* JSON document, never the trailing bytes of a
         // larger JSON stream. The old slice(-22000) made a healthy meme library
         // unreadable as soon as enough entries/sources were returned.
@@ -10273,6 +10280,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         })
         child.on('error',e=>finish({ok:false,error:'无法运行梗库管理脚本：'+String(e?.message||e).slice(0,100)}))
         child.on('close',code=>{
+          finishMutation() // actual process close, not timeout or early HTTP response
           if(overflow)return finish({ok:false,error:'梗库返回数据超过 512 KiB，请缩小搜索范围'})
           if(code!==0)return finish({ok:false,error:'梗库管理脚本退出异常'})
           try{finish(JSON.parse(Buffer.concat(chunks).toString('utf8').trim()))}

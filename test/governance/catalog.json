@@ -2686,6 +2686,69 @@
       "newCheck": "  const start=backend.indexOf('const memeLearningScript=')",
       "date": "2026-12-13",
       "reason": "原脚本增加当前来源守卫形参，保留完整 stdout 拼接、原 1 MiB 限制及禁止截断断言。"
+    },
+    {
+      "file": "v271-dev66-video-funnel-and-social-repair.test.mjs",
+      "oldCheck": " assert.match(host,/已选片\\/已读评论不是观看选择机会的结束信号/)",
+      "newCheck": " assert.ok(menu.some(x=>x.action==='observe_video'&&x.bvid===a))\n assert.equal(parseContinuationDecision(JSON.stringify({action:'observe_video',id,bvid:a,viewDepth:'standard'}),menu).action,'observe_video')",
+      "date": "2026-12-13",
+      "reason": "旧宿主选片工具列表及提示词已退役；现行 Episode 菜单、实际选择、真实画面回执和宿主接线行为断言替代，保留 Python 旧路径安全断言。"
+    },
+    {
+      "file": "v271-dev66-video-funnel-and-social-repair.test.mjs",
+      "oldCheck": " assert.match(host,/BILI_DUTY_VIDEO_PICK_FLOW/)",
+      "newCheck": " assert.ok(menu.some(x=>x.action==='observe_video'&&x.bvid===a))\n assert.equal(parseContinuationDecision(JSON.stringify({action:'observe_video',id,bvid:a,viewDepth:'standard'}),menu).action,'observe_video')",
+      "date": "2026-12-13",
+      "reason": "旧宿主选片工具列表及提示词已退役；现行 Episode 菜单、实际选择、真实画面回执和宿主接线行为断言替代，保留 Python 旧路径安全断言。"
+    },
+    {
+      "file": "v271-dev66-video-funnel-and-social-repair.test.mjs",
+      "oldCheck": " assert.match(host,/if \\(cfg\\.visionEnabled\\) list\\.push\\('bili_preview_vision'\\)/)",
+      "newCheck": " assert.ok(menu.some(x=>x.action==='observe_video'&&x.bvid===a))\n assert.equal(parseContinuationDecision(JSON.stringify({action:'observe_video',id,bvid:a,viewDepth:'standard'}),menu).action,'observe_video')",
+      "date": "2026-12-13",
+      "reason": "旧宿主选片工具列表及提示词已退役；现行 Episode 菜单、实际选择、真实画面回执和宿主接线行为断言替代，保留 Python 旧路径安全断言。"
+    },
+    {
+      "file": "meme-memory.test.mjs",
+      "oldCheck": "  assert.match(js,/if \\(cfg\\.memeMemoryEnabled\\) list\\.push\\('bili_meme_search','bili_meme_observe'\\)/)",
+      "newCheck": "  assert.match(js,/const interactionMemeLookup = createInteractionMemeLookup\\([\\s\\S]*?isEnabled: \\(\\) => \\{refreshCfg\\(\\);return cfg\\.memeMemoryEnabled===true\\}/)\n  assert.match(js,/getMeme:async\\(item\\)=>\\(await interactionMemeLookup\\.forBatch\\(\\[item\\]\\)\\)/)\n  assert.doesNotMatch(js,/list\\.push\\('bili_meme_search','bili_meme_observe'\\)/)",
+      "date": "2026-12-13",
+      "reason": "维护者确认独立完整语义梗查询及字幕/评论/画面观察延期至2.9.2评估；现行原生只读检索和真实入选标题回执替代旧 Headless 接线断言，保留 Python 旧工具与视觉安全门禁，实际行为由 v2485-meme-learning / v2467-interaction-meme-memory 验证。"
+    },
+    {
+      "file": "meme-memory.test.mjs",
+      "oldCheck": "  assert.match(js,/bili_meme_search\\(query=/)",
+      "newCheck": "  assert.match(js,/readEntries: \\(\\) => readReplyMemeSnapshot\\(/)",
+      "date": "2026-12-13",
+      "reason": "维护者确认独立完整语义梗查询及字幕/评论/画面观察延期至2.9.2评估；现行原生只读检索和真实入选标题回执替代旧 Headless 接线断言，保留 Python 旧工具与视觉安全门禁，实际行为由 v2485-meme-learning / v2467-interaction-meme-memory 验证。"
+    },
+    {
+      "file": "meme-memory.test.mjs",
+      "oldCheck": "  assert.match(js,/bili_meme_observe\\(name,bvid,evidence,evidence_type\\)/)",
+      "newCheck": "  assert.match(js,/recordSelectedMemeTitle\\(\\{receipt:result,bvid,title,isCurrent:current/)\n  assert.match(js,/observe:data=>memeLearningScript\\('observe',data,current\\)/)",
+      "date": "2026-12-13",
+      "reason": "维护者确认独立完整语义梗查询及字幕/评论/画面观察延期至2.9.2评估；现行原生只读检索和真实入选标题回执替代旧 Headless 接线断言，保留 Python 旧工具与视觉安全门禁，实际行为由 v2485-meme-learning / v2467-interaction-meme-memory 验证。"
+    },
+    {
+      "file": "meme-memory.test.mjs",
+      "oldCheck": "  assert.match(js,/BILI_MEME_MEMORY/)",
+      "newCheck": "  assert.match(py,/BILI_MEME_MEMORY/)\n  assert.match(js,/memeLearningScript=\\(mode,payload,isCurrent=\\(\\)=>true\\)[\\s\\S]*?cfg\\.memeMemoryEnabled!==true/)",
+      "date": "2026-12-13",
+      "reason": "旧 Headless 环境变量仍在 Python 兼容门禁；现行宿主采用原梗学习开关与脚本准入检查，不恢复旧模型工具。"
+    },
+    {
+      "file": "v2483-management-settings.test.mjs",
+      "oldCheck": " assert.match(index,/reasoningEffort:cfg\\.mainSessionMemoryReasoningEffort/)",
+      "newCheck": " assert.equal(await run(),'fixture result');assert.equal(requests.at(-1).model,'cheap-retriever');assert.equal(requests.at(-1).reasoningEffort,'low')",
+      "date": "2026-12-13",
+      "reason": "生产旧 Headless 路由已退役；实际 invokeMemoryPromptRaw、hostText、runHostModelText 同链离线验证独立检索档位、继承、显式 off、非法档位、未验证拒绝及无工具请求/拒绝工具结果；保留旧配置解析回归。"
+    },
+    {
+      "file": "v2483-management-settings.test.mjs",
+      "oldCheck": " assert.match(index,/HEADLESS_DENY_TOOLS/)",
+      "newCheck": " for(const req of requests){assert.equal(req.provider,'qwen');assert.deepEqual(req.tools,[]);assert.equal('apiKey' in req,false)}",
+      "date": "2026-12-13",
+      "reason": "生产旧 Headless 路由已退役；实际 invokeMemoryPromptRaw、hostText、runHostModelText 同链离线验证独立检索档位、继承、显式 off、非法档位、未验证拒绝及无工具请求/拒绝工具结果；保留旧配置解析回归。"
     }
   ]
 }

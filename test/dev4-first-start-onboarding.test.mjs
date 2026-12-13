@@ -51,12 +51,16 @@ test('服务端初始状态禁止业务 API，保留管理页面、状态、扫�
  const home=mkdtempSync(join(tmpdir(),'fish-firststart-http-'))
  let handler,stopBridge
  try{
-  const messages=[],archived=[],agents=[{id:'session-native-test',status:'idle',session:{id:'session-native-test',seq:1},followup:async m=>messages.push(m),inject:async m=>messages.push(m)}];const ws={id:'default-workspace',title:'默认工作区',sessionIds:['session-native-test']};const registry={list:()=>[ws],archivedSessionIds:archived}
+  const messages=[],archived=[],agents=[{id:'session-native-test',status:'idle',session:{id:'session-native-test',seq:1,header:{id:'session-native-test',createdAt:1780000000000,isSeeded:false},inheritedEventCount:0},followup:async m=>messages.push(m),inject:async m=>messages.push(m)}];const ws={id:'default-workspace',title:'默认工作区',sessionIds:['session-native-test']};const registry={list:()=>[ws],archivedSessionIds:archived}
   let maintenanceTick,measured=0,compacted=0,tokens=99000,measureOverride
   const meter={measure(s){assert.equal(s,agents[0].session);measured++;return measureOverride?measureOverride():{totalTokens:tokens}}}
   const native={async compactNow(a){assert.equal(a,agents[0]);compacted++;a.session.seq++;tokens=29000;return {summary:'fixture-native'}}}
-  let historyProbes=0;const history={events:async(req,signal)=>{historyProbes++;assert.equal(req.address.sessionId,'session-native-test');assert.equal(signal.aborted,false);return {cursor:req.throughSeq,hasMore:false,records:[{type:'event',event:{seq:req.throughSeq}}]}}};
-  const ctx={get:k=>k==='sessionController'?history:k==='dshHomePath'?(...p)=>join(home,...p):k==='workspaceRegistry'?registry:k==='tokenMeter'?meter:k==='compaction'?native:undefined,agents:{list:()=>agents},
+  // The current history proof requires a real bound identity, event subscription,
+  // and a contiguous, typed raw interval, not just an arbitrary sequence number.
+  const listeners=new Set(),rawEvents=[]
+  const appendContext=()=>{const session=agents[0].session,seq=session.seq++;const event={seq,time:1780000000000+seq,type:'user/message',surfaceOp:'append',data:{id:'context-'+seq,role:'user',source:{kind:'time-context'},content:[{type:'text',text:'fixture clock'}]}};rawEvents.push(event);for(const fn of listeners)fn(session,event)}
+  let historyProbes=0;const history={events:async(req,signal)=>{historyProbes++;assert.equal(req.address.sessionId,'session-native-test');assert.equal(signal.aborted,false);return {cursor:req.throughSeq,hasMore:false,records:rawEvents.filter(e=>e.seq<req.beforeSeq&&e.seq<=req.throughSeq).map(event=>({type:'event',event}))}}};
+  const ctx={on:(name,fn)=>{if(name==='session/event'){listeners.add(fn);return ()=>listeners.delete(fn)}return ()=>{}},get:k=>k==='sessionController'?history:k==='dshHomePath'?(...p)=>join(home,...p):k==='workspaceRegistry'?registry:k==='tokenMeter'?meter:k==='compaction'?native:undefined,agents:{list:()=>agents},
     logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:(f,label)=>{const stop=f();if(label==='bili-duty: 主 Session 记忆桥')stopBridge=stop;return stop},settings:{describe(){return []}}}
   const originalInterval=globalThis.setInterval
   globalThis.setInterval=(fn,ms,...args)=>{if(ms===15000){assert.equal(maintenanceTick,undefined);maintenanceTick=fn}return originalInterval(fn,ms,...args)}
@@ -117,7 +121,7 @@ test('服务端初始状态禁止业务 API，保留管理页面、状态、扫�
   const memoryFile=join(stateDir,'long-term-memory','dafeiyu.json'),memoryBefore=readFileSync(memoryFile)
   try{
     setMaster(true);await tick();assert.deepEqual([measured,compacted],[1,0])
-    tokens=150000;agents[0].session.seq++
+    tokens=150000;appendContext()
     // The timer must respect the saved switch even without any HTTP poll.
     setMaster(false);await tick();assert.deepEqual([measured,compacted],[1,0])
     assert.equal((await call('GET','main-session')).json().compaction.phase,'paused')

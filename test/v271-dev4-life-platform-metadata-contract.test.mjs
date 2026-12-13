@@ -56,7 +56,7 @@ test('manual metadata probe is retired while production keeps the guarded reader
   const src=readFileSync(new URL('../index.js',import.meta.url),'utf8')
   assert.match(src,/executeOpportunityRead:readLifeVideoMetadata/)
   assert.doesNotMatch(src,/life-agent\/metadata-probe/)
-  assert.match(src,/if\(mcpIntegrity\(\{stateDir,pluginDir\}\)\.matched\)return true/)
+  assert.match(src,/const integrity=mcpIntegrity\(\{stateDir,pluginDir\}\)\s*if\(integrity\.matched\)return true/)
   assert.doesNotMatch(src,/body\?\.bvid[\s\S]{0,150}readLifeVideoMetadata/)
   const consoleHtml=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
   assert.doesNotMatch(consoleHtml,/life-metadata-probe/)
