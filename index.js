@@ -654,7 +654,7 @@ export const Config = !z ? undefined : z.object({
   /** 仅允许删除本插件有可信创建记录的收藏夹；与自主收藏开关独立。 */
   autoFavoriteDelete: z.boolean().default(true).extra('volatile',true),
   agentFollowEnabled: z.boolean().default(true).extra('volatile', true),
-  dmFollowAutonomyEnabled: z.boolean().default(true).extra('volatile', true),
+  dmFollowAutonomyEnabled: z.boolean().default(false).extra('volatile', true),
   incomingImageRecognitionEnabled: z.boolean().default(true).extra('volatile', true),
 })
 

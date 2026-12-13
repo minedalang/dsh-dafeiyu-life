@@ -70,7 +70,7 @@ test('DM rate-limit streak is not reset by unrelated Bilibili success',t=>{
 })
 test('new install allows DM friend-follow proposal but still requires Life and explicit follow capability',()=>{
  const code=file('index.js'),ui=file('lib/management-console.html')
- assert.match(code,/dmFollowAutonomyEnabled: z\.boolean\(\)\.default\(true\)/)
+ assert.match(code,/dmFollowAutonomyEnabled: z\.boolean\(\)\.default\(false\)/)
  assert.match(code,/cfg\.dmFollowAutonomyEnabled===true&&cfg\.agentFollowEnabled===true&&cfg\.masterEnabled===true/)
  assert.match(code,/wantUnfollow\?'dm_unfollow':'dm_follow'/)
  assert.match(code,/kind:intentKind/)

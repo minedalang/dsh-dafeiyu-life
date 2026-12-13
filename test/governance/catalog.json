@@ -2392,6 +2392,20 @@
       "newCheck": "[24,13,33]",
       "reason": "Approved public creator dynamics adds two read registrations; Episode write list and scene isolation remain unchanged.",
       "date": "2026-12-13"
+    },
+    {
+      "file": "v271-dev72-life-queue-owner-ui.test.mjs",
+      "oldCheck": "dmFollowAutonomyEnabled: z\\.boolean\\(\\)\\.default\\(true\\)",
+      "newCheck": "dmFollowAutonomyEnabled: z\\.boolean\\(\\)\\.default\\(false\\)",
+      "reason": "Maintainer explicitly approved PR #26 adaptation with default-off permission. The existing permission gate and explicit saved choices are retained; native schema and runtime defaults now agree.",
+      "date": "2026-12-13"
+    },
+    {
+      "file": "v280-dev14-one-life-one-intent.test.mjs",
+      "oldCheck": "dmFollowAutonomyEnabled: z\\.boolean\\(\\)\\.default\\(true\\)",
+      "newCheck": "dmFollowAutonomyEnabled: z\\.boolean\\(\\)\\.default\\(false\\)",
+      "reason": "Maintainer explicitly approved PR #26 adaptation with default-off permission. The existing permission gate and explicit saved choices are retained; native schema and runtime defaults now agree.",
+      "date": "2026-12-13"
     }
   ]
 }
