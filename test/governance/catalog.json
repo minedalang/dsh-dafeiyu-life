@@ -2420,6 +2420,209 @@
       "newCheck": "dmFollowAutonomyEnabled:\\s*z\\.boolean\\(\\)\\.default\\(true\\)",
       "reason": "§46 maintainer supersedes §43 default-off decision; existing saved false and separate execution gates remain protected.",
       "date": "2026-12-13"
+    },
+    {
+      "file": "editable-vision-prompt.test.mjs",
+      "oldCheck": "assert.match(isolated,/BILI_VISION_PROOF_FILE/)",
+      "newCheck": "assert.match(isolated,/payload=_frame_payload_metrics\\(images\\)/)",
+      "date": "2026-12-13",
+      "reason": "原生宿主视觉已替代旧 Headless 证明文件；保留真实图片载荷、提示重点及缓存哈希核验。"
+    },
+    {
+      "file": "v281-dev3b3320-dsh-vision-debug-route.test.mjs",
+      "oldCheck": "assert.match(host,/BILI_VISION_DSH_ARGV:JSON.stringify\\(\\[dsh.command,\\.\\.\\.visionArgs\\]\\)/)",
+      "newCheck": "assert.match(host,/callScopedHostVision\\(\\{llm:native,selection:selected,custom:route,command:runtime.path/)",
+      "date": "2026-12-13",
+      "reason": "当前宿主视觉实际调用范围绑定，不再生成 Headless argv；同文件真实受限 MCP 桥行为回归保留。"
+    },
+    {
+      "file": "v281-dev3b3320-dsh-vision-debug-route.test.mjs",
+      "oldCheck": "assert.match(host,/BILI_VISION_HOST_REQUIRED:process.platform==='win32'\\?'1':'0'/)",
+      "newCheck": "assert.match(host,/home:stateDir,args,isCurrent:current,signal:opts\\?\\.signal/)",
+      "date": "2026-12-13",
+      "reason": "原生宿主范围及取消信号在所有平台生效，保留视觉受限路线保护。"
+    },
+    {
+      "file": "v281-dev3b19-headless-vision-route.test.mjs",
+      "oldCheck": "assert.match(host,/headlessSync\\.describeRoute/)",
+      "newCheck": "assert.match(host,/execution:'host',hostInstance:hostSourceIdentity\\(route,native\\)/)",
+      "date": "2026-12-13",
+      "reason": "视觉验收绑定原生宿主实例与实际有效模型，而非已退役 Headless 路由。"
+    },
+    {
+      "file": "v281-dev3b19-headless-vision-route.test.mjs",
+      "oldCheck": "assert.match(js,/Headless 文字连接已验证/)",
+      "newCheck": "assert.match(review,/runHostModelText\\(\\{llm,selection,custom,prompt:LOCAL_VISION_TEST_PROMPT/)",
+      "date": "2026-12-13",
+      "reason": "原生固定图片实测不以旧文字连通状态代替。旧 UI 与兼容路径测试仍保留其他断言。"
+    },
+    {
+      "file": "v271-discussion-contract.test.mjs",
+      "oldCheck": "assert.match(src,/sourceMode==='home'\\?\\[\\]:\\['bili_search'\\]/)",
+      "newCheck": "assert.match(src,/readTool\\(\\{name:'bili_comment_thread'/)",
+      "date": "2026-12-13",
+      "reason": "实际挂载只读工具替代退役视频 Agent CLI 白名单；原生选片与讨论行为由 v286-dev22-discussion-selection 等回归验证。"
+    },
+    {
+      "file": "v271-discussion-contract.test.mjs",
+      "oldCheck": "assert.match(src,/'bili_subtitle', 'bili_comments', 'bili_comment_thread', 'bili_discussion_note'/)",
+      "newCheck": "assert.match(src,/'bili_comments','bili_comment_thread','bili_subtitle','bili_danmaku'/)",
+      "date": "2026-12-13",
+      "reason": "保留真实只读工具库存；原可选记录不重新挂入现行菜单。"
+    },
+    {
+      "file": "v271-discussion-contract.test.mjs",
+      "oldCheck": "assert.match(src,/BILI_DISCUSSION_VIDEO_AGENT: '\\s*\\+ yq\\('1'\\)/)",
+      "newCheck": "assert.match(py,/@_gate_read\\('bili_comments'\\)/)",
+      "date": "2026-12-13",
+      "reason": "当前跨语言只读门禁独立于旧视频子进程环境。"
+    },
+    {
+      "file": "v271-discussion-contract.test.mjs",
+      "oldCheck": "assert.match(src,/即使完全不想发表评论，也可以/)",
+      "newCheck": "assert.match(read('lib/read-action-execution-gate.mjs'),/name==='bili_comments'\\|\\|name==='bili_comment_thread'/)",
+      "date": "2026-12-13",
+      "reason": "原共享读取不以外发意愿为前提，保留实际只读门禁。"
+    },
+    {
+      "file": "v271-discussion-contract.test.mjs",
+      "oldCheck": "assert.match(src,/只允许已经读到的根评论/)",
+      "newCheck": "assert.match(read('lib/read-action-execution-gate.mjs'),/楼中楼只读动作缺少根评论 ID/)",
+      "date": "2026-12-13",
+      "reason": "保留真实楼层目标与 Python 原根评论核验。"
+    },
+    {
+      "file": "v271-discussion-contract.test.mjs",
+      "oldCheck": "assert.match(src,/仍按原有启用开关、发送额度、事实证据与回执门禁/)",
+      "newCheck": "assert.match(src,/读取指定视频某条评论下的楼中楼回复。只读，不会发言。/)",
+      "date": "2026-12-13",
+      "reason": "保留当前工具只读描述、现行讨论写入独立门禁及真实行为测试。"
+    },
+    {
+      "file": "v271-discussion-contract.test.mjs",
+      "oldCheck": "assert.match(src,/bili_report_append 写日报，也可在同一次调用中可选附带 discussion_notes/)",
+      "newCheck": "assert.doesNotMatch(src,/bili_report_append/)",
+      "date": "2026-12-13",
+      "reason": "日报工具已退役，不重新挂载原写入路线。"
+    },
+    {
+      "file": "v271-discussion-contract.test.mjs",
+      "oldCheck": "assert.match(py,/async def bili_report_append\\(text: str, discussion_notes: list\\[dict\\] \\| None = None\\)/)",
+      "newCheck": "assert.doesNotMatch(py,/async def bili_report_append\\(/)",
+      "date": "2026-12-13",
+      "reason": "Python 旧日报函数已移除，直接私有记录兼容测试保留。"
+    },
+    {
+      "file": "v271-discussion-contract.test.mjs",
+      "oldCheck": "assert.match(py,/_discussion_store_provisional\\(str\\(item\\['bvid'\\]\\)/)",
+      "newCheck": "assert.match(py,/_discussion_store_provisional\\(bvid, reaction, question\\)/)",
+      "date": "2026-12-13",
+      "reason": "保留可选记录必须经实际读取的独立路径。"
+    },
+    {
+      "file": "v271-discussion-contract.test.mjs",
+      "oldCheck": "assert.match(py,/_ALLOWED and 'bili_discussion_note' not in _ALLOWED/)",
+      "newCheck": "assert.match(py,/_guard\\('bili_discussion_note'\\)/)",
+      "date": "2026-12-13",
+      "reason": "保留原权限检查及隐私、防重、未选中不造记录的 Python 行为回归。"
+    },
+    {
+      "file": "v281-dev3b19-headless-vision-route.test.mjs",
+      "oldCheck": "assert.match(host,/const current=resolveVisionModelRoute\\(cfg,ctx\\.get\\('agentDefaultModel'\\)\\?\\.currentSelection\\?\\.\\(\\)\\|\\|\\{\\}\\)/)",
+      "newCheck": "assert.match(host,/JSON.stringify\\(resolveVisionModelRoute\\(cfg,hostSelection\\(\\)\\|\\|\\{\\}\\)\\)===original/)",
+      "date": "2026-12-13",
+      "reason": "使用现行宿主选择与原路线精确对照，保留变更后失效保护。"
+    },
+    {
+      "file": "dev14-network-fallback.test.mjs",
+      "oldCheck": "['--import',preload,",
+      "newCheck": "['--import',pathToFileURL(preload).href,",
+      "date": "2026-12-13",
+      "reason": "保留实际子进程及三类元数据验证。"
+    },
+    {
+      "file": "v284-management-page-performance.test.mjs",
+      "oldCheck": "function harness({ignoreAbort=false}={})",
+      "newCheck": "function harness({ignoreAbort=false,guidePreview=false}={})",
+      "date": "2026-12-13",
+      "reason": "正常管理页面夹具补齐实际预览状态，保留现有读写取消行为。"
+    },
+    {
+      "file": "dev5-mobile-readonly-headless-ux.test.mjs",
+      "oldCheck": "API:'/api/bili-duty',mobileViewOnly,mobileDesktopHint:",
+      "newCheck": "API:'/api/bili-duty',guidePreview:false,mobileViewOnly,mobileDesktopHint:",
+      "date": "2026-12-13",
+      "reason": "正常手机页夹具补齐非预览状态，原禁止写入及403断言不变。"
+    },
+    {
+      "file": "v280-dev7-unified-life-story-ui.test.mjs",
+      "oldCheck": "pendingRequests:0,saveWriteCount:0,mobileViewOnly:false",
+      "newCheck": "pendingRequests:0,saveWriteCount:0,guidePreview:false,mobileViewOnly:false",
+      "date": "2026-12-13",
+      "reason": "原后台静默和前台写入指示断言不变。"
+    },
+    {
+      "file": "v281-dev3b37-vision-python-runtime.test.mjs",
+      "oldCheck": "input:source,encoding:'utf8',timeout:5000",
+      "newCheck": "input:\"import os\\nfor key in list(os.environ):\\n if key.upper() in ('TEMP','TMP','TMPDIR'): del os.environ[key]\\n\"+Object.entries(patch).filter(([key])=>['TEMP','TMP','TMPDIR'].includes(key.toUpperCase())).map(([key,value])=>`os.environ[${JSON.stringify(key)}]=${JSON.stringify(value)}\\n`).join('')+source,encoding:'utf8',timeout:5000",
+      "date": "2026-12-13",
+      "reason": "Python 内部构造确定性 TEMP 环境，避免 Windows 启动层补回变量，原探针和拒绝断言不变。"
+    },
+    {
+      "file": "v285-hotfix-dev1-instance-shutdown.test.mjs",
+      "oldCheck": "['life-resource','shared-mcp','video-child','embedding-runtime']",
+      "newCheck": "['life-resource','shared-mcp','direct-children-snapshot','admitted-work','embedding-runtime']",
+      "date": "2026-12-13",
+      "reason": "现行统一直接子进程收尾取代旧专用视频子进程 participant，保留实际停机回归。"
+    },
+    {
+      "file": "dev9-relationship-index-windows-lifecycle.test.mjs",
+      "oldCheck": "import {seedCompletedFirstStart} from './helpers/ready-host.mjs'",
+      "newCheck": "import {apply as readyApply} from './helpers/ready-host.mjs'",
+      "date": "2026-12-13",
+      "reason": "现行业务路由使用真实模型路线验证夹具，保持生产门禁。"
+    },
+    {
+      "file": "v270-dev5-platform-person-portrait.test.mjs",
+      "oldCheck": "import {apply} from '../index.js'\nimport {seedCompletedFirstStart} from './helpers/ready-host.mjs'",
+      "newCheck": "import {apply} from './helpers/ready-host.mjs'",
+      "date": "2026-12-13",
+      "reason": "真实业务路由夹具，保留跨平台、未知 UID 和跨站拒绝。"
+    },
+    {
+      "file": "dev15-safe-lively-defaults.test.mjs",
+      "oldCheck": "assert.equal(c.autonomousPlannerDailyLimit, 150)",
+      "newCheck": "assert.equal(c.autonomousPlannerDailyLimit, 200)",
+      "date": "2026-12-13",
+      "reason": "已批准 dev.14 自然档 15/200/20，原旧配置保守默认断言保持。"
+    },
+    {
+      "file": "dev15-safe-lively-defaults.test.mjs",
+      "oldCheck": "assert.equal(c.autonomousPlannerMinutes, 20)",
+      "newCheck": "assert.equal(c.autonomousPlannerMinutes, 15)",
+      "date": "2026-12-13",
+      "reason": "同上，验证真实配置而非修改默认值。"
+    },
+    {
+      "file": "dev15-safe-lively-defaults.test.mjs",
+      "oldCheck": "assert.equal(a.budget.dailyLimit,150)",
+      "newCheck": "assert.equal(a.budget.dailyLimit,200)",
+      "date": "2026-12-13",
+      "reason": "真实自然档当前值；旧 4 次配置不迁移。"
+    },
+    {
+      "file": "dev4-recommended-experience-settings.test.mjs",
+      "oldCheck": "assert.match(index,/legacyExperienceDefaults\\s*=\\s*\\{[\\s\\S]{0,500}mainSessionMemoryMaxItems:\\s*6/)",
+      "newCheck": "assert.match(index.match(/const legacyExperienceDefaults = \\{[\\s\\S]*?\\n  \\}/)?.[0]||'',/mainSessionMemoryMaxItems:\\s*6/)",
+      "date": "2026-12-13",
+      "reason": "检查同一原默认对象，不以注释及新增字段长度判定。"
+    },
+    {
+      "file": "dev9-social-decay-config-ui.test.mjs",
+      "oldCheck": "assert.match(html,/连接测试可能产生费用/)",
+      "newCheck": "assert.match(html,/手动连接测试会真实调用 AI 模型，可能产生供应商费用/)",
+      "date": "2026-12-13",
+      "reason": "现行真实收费提示，仍核验手动连接会产生供应商费用的明确告知。"
     }
   ]
 }

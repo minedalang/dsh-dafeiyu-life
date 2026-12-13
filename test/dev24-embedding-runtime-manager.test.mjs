@@ -845,7 +845,7 @@ test('视觉 206 响应超过声明范围时回滚本次字节，下一来源继
   const {LLAMA_VISION_MODELS}=await import('../lib/llama-vision-catalog.mjs'),model=LLAMA_VISION_MODELS[0],calls=[]
   manager=await preparationFixture(root,async(_url,{headers})=>{
    calls.push(headers.Range)
-   if(calls.length===1)return new Response(new ReadableStream({start(c){c.enqueue(Buffer.from('xy'));c.enqueue(Buffer.from('z'));c.close()}}),{status:206,headers:{'content-range':`bytes 3-4/${model.weights.bytes}`,'content-length':'2'}})
+   if(calls.length===1)return new Response(new ReadableStream({start(c){c.enqueue(Buffer.from('x'));c.enqueue(Buffer.from('y'));c.enqueue(Buffer.from('z'));c.close()}}),{status:206,headers:{'content-range':`bytes 3-4/${model.weights.bytes}`,'content-length':'2'}})
    assert.equal(await readFile(part,'utf8'),'abc')
    const {progress}=await manager.visionStatus();assert.equal(progress.modelDownloadedBytes,3);assert.match(progress.lastError,/超过预期大小/)
    return new Response(null,{status:416})

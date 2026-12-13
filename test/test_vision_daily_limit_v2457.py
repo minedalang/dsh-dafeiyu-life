@@ -32,26 +32,25 @@ class VisionDailyLimitV2457(unittest.TestCase):
     def test_dsh_records_attempt_but_ignores_old_env_limit(self):
         with TemporaryDirectory() as temp:
             home=Path(temp)
-            rows=[]
-            for ident in vision_dsh._HEADLESS_DENY_TOOLS:
-                rows.extend([f'- id: {ident}','  disabled: true',''])
-            for ident in ('credentials','authorization','deepseek-account'):
-                rows.extend([f'- id: {ident}','  disabled: false',''])
-            rows.extend(['- insert:','    - id: mcp-bili-vision-readonly',"      name: '@deepseek-ai/dsh-mcp-client'",'      config:',
-              '        serverName: bilivision','        transport: stdio','        env:',"          BILI_MCP_TOOLS: 'bili_preview_vision'", "          BILI_VISION_CHILD: '1'",''])
-            (home/'headless-vision-overlay.yml').write_text('\n'.join(rows),encoding='utf8')
-            env={'BILI_VISION_DSH_ARGV':json.dumps([str(home/'fake-dsh'),'--profile','headless','--patch',str(home/'headless-vision-overlay.yml')]),
-                 'BILI_VISION_DSH_PROVIDER':'mock','BILI_VISION_DSH_MODEL':'vision',
-                 'BILI_VISION_DAILY_LIMIT':'0'}
+            env={'BILI_VISION_DSH_PROVIDER':'mock','BILI_VISION_DSH_MODEL':'vision',
+                 'BILI_HOST_VISION_ROUTE_KEY':'fixture','BILI_VISION_DAILY_LIMIT':'0'}
             called=[]
-            def runner(*args,**kwargs):
-                called.append(True)
-                from types import SimpleNamespace
-                return SimpleNamespace(returncode=2,stdout=b'',stderr=b'')
-            with patch('preview_vision._record_vision_attempt') as record:
-                result=vision_dsh.describe_with_dsh('BV1234567890',home,env=env,runner=runner)
-                self.assertNotEqual(result['status'],'daily_limit')
-                self.assertTrue(called)
-                record.assert_called_once_with(home)
+            def sample():
+                return {'ok':True,'bvid':'BV1234567890','times':[4,8],'focus_window':None,
+                        'sampling':{'storyboard_count':1,'frames_selected':2},'frames':[
+                        {'bytes':b'jpeg','second':4,'tile_times':[4,8],'grid_cols':2,'grid_rows':1,'tile_count':2}]}
+            def infer(prompt,images):
+                called.append(images)
+                return 'VISION_DESC:\n分镜图1：\nR1C1：可见一只黄色鸟。\nR1C2：蓝色背景。'
+            with patch.dict('os.environ',{'BILI_VISION_DAILY_LIMIT':'0'}):
+                result=vision_dsh.describe_with_host('BV1234567890',home,env=env,
+                    sample=sample,infer=infer,perception_source='preview',view_depth='standard')
+            self.assertEqual(result['status'],'analyzed',result)
+            self.assertEqual(len(called),1)
+            import sqlite3
+            from datetime import datetime
+            with closing(sqlite3.connect(home/'vision-usage.sqlite3')) as db:
+                self.assertEqual(db.execute('SELECT used FROM usage WHERE day=?',
+                    (datetime.now().strftime('%Y-%m-%d'),)).fetchone()[0],1)
 
 if __name__=='__main__': unittest.main()
