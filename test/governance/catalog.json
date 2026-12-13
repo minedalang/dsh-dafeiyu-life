@@ -2406,6 +2406,20 @@
       "newCheck": "dmFollowAutonomyEnabled: z\\.boolean\\(\\)\\.default\\(false\\)",
       "reason": "Maintainer explicitly approved PR #26 adaptation with default-off permission. The existing permission gate and explicit saved choices are retained; native schema and runtime defaults now agree.",
       "date": "2026-12-13"
+    },
+    {
+      "file": "v271-dev72-life-queue-owner-ui.test.mjs",
+      "oldCheck": "dmFollowAutonomyEnabled: z\\.boolean\\(\\)\\.default\\(false\\)",
+      "newCheck": "dmFollowAutonomyEnabled:\\s*z\\.boolean\\(\\)\\.default\\(true\\)",
+      "reason": "§46 maintainer supersedes §43 default-off decision; existing saved false and separate execution gates remain protected.",
+      "date": "2026-12-13"
+    },
+    {
+      "file": "v280-dev14-one-life-one-intent.test.mjs",
+      "oldCheck": "dmFollowAutonomyEnabled: z\\.boolean\\(\\)\\.default\\(false\\)",
+      "newCheck": "dmFollowAutonomyEnabled:\\s*z\\.boolean\\(\\)\\.default\\(true\\)",
+      "reason": "§46 maintainer supersedes §43 default-off decision; existing saved false and separate execution gates remain protected.",
+      "date": "2026-12-13"
     }
   ]
 }

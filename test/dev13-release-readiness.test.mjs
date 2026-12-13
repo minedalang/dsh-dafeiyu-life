@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {__test as memoryRetrieverTest} from '../lib/memory-retriever.mjs'
 import {__test as reflectionTest} from '../lib/life-reflection.mjs'
+import {defaultVisionMode} from '../lib/vision-model-route.mjs'
 import {RECOMMENDED_EXPERIENCE_GROUPS} from '../lib/recommended-experience-settings.mjs'
 const source=(name)=>readFileSync(new URL('../'+name,import.meta.url),'utf8')
 const host=source('index.js')
@@ -23,6 +24,10 @@ test('Host schema 与运行时默认值逐字段保持一致（不只核对记�
  for(const [key,value] of runtime){
   if(key==='dmStrangerText')continue
   if(!schema.has(key))continue
+  if(key==='visionMode'){
+   assert.match(host,/visionMode: z\.string\(\)\.default\(defaultVisionMode\(isMobileLocalEngineRuntime\(\)\)\)/)
+   assert.equal(value,JSON.stringify(defaultVisionMode(false)).replaceAll('\"',"'"));assert.equal(defaultVisionMode(true),'independent_dsh');continue
+  }
   const reference=value.match(/^RECOMMENDED_EXPERIENCE_GROUPS\.([A-Za-z]+)\.([A-Za-z][\w]*)$/)
   const resolved=reference?String(RECOMMENDED_EXPERIENCE_GROUPS[reference[1]]?.[reference[2]]):value
   assert.notEqual(resolved,'undefined',key+' refers to an unknown recommendation')

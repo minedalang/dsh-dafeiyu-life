@@ -33,6 +33,10 @@ class PublicAuthorDynamics(unittest.IsolatedAsyncioTestCase):
         self.rows=[self.row(1,124)];self.assertFalse(json.loads(await self.run_read(123))['ok'])
         self.rows=[self.row(1),self.row(1)];self.assertFalse(json.loads(await self.run_read(123))['ok'])
         count=len(self.calls);self.assertFalse(json.loads(await self.run_read(9007199254740992))['ok']);self.blocked=True;self.assertFalse(json.loads(await self.run_read(123))['ok']);self.assertEqual(len(self.calls),count)
+    async def test_new_opus_text_and_empty_diagnostic(self):
+        row=self.row(1);row['modules']['module_dynamic']={'desc':None,'major':{'opus':{'summary':{'text':'新版公开正文'},'title':'图文标题'}}}
+        self.rows=[row];r=json.loads(await self.run_read(123));self.assertEqual(r['dynamics'][0]['text'],'新版公开正文');self.assertEqual(r['dynamics'][0]['title'],'图文标题');self.assertEqual(r['visibility'],'anonymous-public')
+        self.rows=[];r=json.loads(await self.run_read(123));self.assertTrue(r['ok']);self.assertEqual(r['status'],'empty-unverified');self.assertEqual(r['dynamics'],[]);self.assertEqual(len(self.calls),2)
     def test_cross_language_reservation_identity(self):
         gate=load('read_action_gate');self.assertEqual(gate.read_action('bili_user_dynamics',{'uid':123}),('bili_user_dynamics','123'))
         with self.assertRaises(ValueError):gate.read_action('bili_user_dynamics',{'uid':9007199254740992})

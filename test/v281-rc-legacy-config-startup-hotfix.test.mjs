@@ -112,11 +112,11 @@ test('legacy video settings save can toggle DM follow independently and read bac
   }
  }finally{await fx.close()}
 })
-test('legacy missing DM follow remains off; explicit native setting and saved local setting keep original precedence',async()=>{
+test('legacy missing DM follow uses approved default; explicit native setting and saved local setting keep original precedence',async()=>{
  for(const [saved,hostSettings,expected] of [
-  [{},null,false],[{}, {dmFollowAutonomyEnabled:true},true],
+  [{},null,true],[{}, {dmFollowAutonomyEnabled:true},true],
   [{dmFollowAutonomyEnabled:false,_set:['dmFollowAutonomyEnabled']},{dmFollowAutonomyEnabled:true},false],
-  [{dmFollowAutonomyEnabled:false},{dmFollowAutonomyEnabled:true},true],
+  [{dmFollowAutonomyEnabled:false},{dmFollowAutonomyEnabled:true},false],
   [{dmFollowAutonomyEnabled:true},null,true]
  ]){
   const fx=fixture({saved,hostSettings})

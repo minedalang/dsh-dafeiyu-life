@@ -73,7 +73,7 @@ test('宿主镜像更新且回读成功：本地确认和宿主确认均真实',
 for(const hostMode of ['none','stale','success'])test(`configuration readback retains explicitly saved DM follow and memory quota (${hostMode})`,async t=>{
   const app=await fixture(t,{hostMode})
   const initial=(await app.call('GET','config')).data.config
-  assert.equal(initial.dmFollowAutonomyEnabled,false,'absent permission remains disabled')
+  assert.equal(initial.dmFollowAutonomyEnabled,true,'approved missing-field default is enabled')
   assert.equal(initial.videoAgentMinIntervalMinutes,20)
   assert.equal(initial.videoAgentReadTargetPerRound,5)
   assert.equal(initial.videoAgentPickTargetPerRound,5)
@@ -119,28 +119,30 @@ test('actual versioned Life settings route persists all three custom video param
 
 
 // PR #26: adapt the accepted missing-default/save/readback fix to the project's
-// explicitly authorized, default-off policy. A native value without a user
-// override does not authorize following, including on an existing installation.
-test('PR26 native schema and runtime both default off; unrelated video save and restart never grant DM follow',async t=>{
-  assert.equal(Config.dict.dmFollowAutonomyEnabled.meta.default,false)
-  assert.equal(Config({}).dmFollowAutonomyEnabled.get(),false)
+// approved default-on candidate policy; the independent follow/master gates remain.
+test('PR26 native schema and runtime both default on; unrelated video save and restart retain defaults',async t=>{
+  assert.equal(Config.dict.dmFollowAutonomyEnabled.meta.default,true)
+  assert.equal(Config({}).dmFollowAutonomyEnabled.get(),true)
   for(const hostMode of ['none','success']){
     const app=await fixture(t,{hostMode,ready:true,nativeDefaults:{dmFollowAutonomyEnabled:true}})
     const before=(await app.call('GET','config')).data.config
-    assert.equal(before.dmFollowAutonomyEnabled,false)
+    assert.equal(before.dmFollowAutonomyEnabled,true)
     const settings=(await app.call('GET','life-agent/settings-v2')).data.settings
     const r=await app.call('POST','life-agent/settings-v2',{schemaVersion:2,revision:settings.revision,mode:'off',pace:'custom',videoAgentMinIntervalMinutes:75,videoAgentReadTargetPerRound:4,videoAgentPickTargetPerRound:2,previewOnly:false,confirm:'APPLY_LIFE_SETTINGS_V2'})
     assert.equal(r.status,200,JSON.stringify(r.data))
     const path=join(app.home,'bili-duty','config.json'),stored=JSON.parse(readFileSync(path,'utf8'))
-    assert.equal(stored.dmFollowAutonomyEnabled,false);assert.ok(!stored._set?.includes('dmFollowAutonomyEnabled'))
+    assert.equal(stored.dmFollowAutonomyEnabled,true);assert.ok(!stored._set?.includes('dmFollowAutonomyEnabled'))
     const stopped=await app.stop();assert.ok(stopped.some(x=>x.status==='fulfilled'&&x.value?.released===true),JSON.stringify(stopped))
     const restarted=await fixture(t,{home:app.home,hostMode,nativeDefaults:{dmFollowAutonomyEnabled:true}})
     const after=(await restarted.call('GET','config')).data.config
-    assert.equal(after.dmFollowAutonomyEnabled,false);assert.equal(after.videoAgentMinIntervalMinutes,75);assert.equal(after.videoAgentReadTargetPerRound,4);assert.equal(after.videoAgentPickTargetPerRound,2)
+    assert.equal(after.dmFollowAutonomyEnabled,true);assert.equal(after.videoAgentMinIntervalMinutes,75);assert.equal(after.videoAgentReadTargetPerRound,4);assert.equal(after.videoAgentPickTargetPerRound,2)
     for(const enabled of [true,false]){
       const saved=await restarted.call('POST','config',{dmFollowAutonomyEnabled:enabled})
       assert.equal(saved.status,200,JSON.stringify(saved.data));assert.equal((await restarted.call('GET','config')).data.config.dmFollowAutonomyEnabled,enabled)
       const disk=JSON.parse(readFileSync(path,'utf8'));assert.equal(disk.dmFollowAutonomyEnabled,enabled);assert.ok(disk._set.includes('dmFollowAutonomyEnabled'))
     }
+    await restarted.stop();
+    const afterOff=await fixture(t,{home:app.home,hostMode,nativeDefaults:{dmFollowAutonomyEnabled:true}});
+    assert.equal((await afterOff.call('GET','config')).data.config.dmFollowAutonomyEnabled,false,'explicit off survives another restart');
   }
 })
