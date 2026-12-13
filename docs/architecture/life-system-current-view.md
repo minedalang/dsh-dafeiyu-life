@@ -2893,13 +2893,15 @@ contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| menu
 %% @code reflectionEpoch24 | lib/life-reflection.mjs | const reflect=async
 
   foundationEmotion24["情绪回忆与延迟唤醒：复核代际，既有暂停不变"]
-  foundationMeme24["跨视频梗学习：旧评估不入账；只读状态保留"]
+  foundationMeme24["跨视频梗学习：真实入选标题线索；原证据提交复核；只读状态保留"]
   foundationPolicy24 --> foundationEmotion24
   foundationPolicy24 --> foundationMeme24
 %% @code foundationEmotion24 | index.js | const scheduleEmotionRecall=
 %% @code foundationEmotion24 | lib/emotion-recall.mjs | const deferred=
 %% @code foundationMeme24 | lib/meme-learning.mjs | const deferred=
 %% @code foundationMeme24 | index.js | const memeLearningScript=
+%% @code foundationMeme24 | lib/meme-learning.mjs | export async function recordSelectedMemeTitle
+%% @code foundationMeme24 | index.js | const markLifeEpisodeSelected=
 
   foundationSelf24["显式跨类别本地召回：私密自述"]
   foundationPolicy24 --> foundationSelf24

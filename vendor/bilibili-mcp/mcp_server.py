@@ -5495,7 +5495,9 @@ async def bili_user_dynamics(uid: int) -> str:
             rows.append({'dynamicId':did,'authorUid':value,'kind':str(item.get('type') or '')[:60],
                          'text':str(desc.get('text') or summary.get('text') or '')[:420],'title':str(archive.get('title') or opus.get('title') or '')[:100]})
         return json.dumps({'ok':True,'uid':value,'count':len(rows),'dynamics':rows,
-                           'visibility':'anonymous-public',
+                           'visibility':'anonymous-public','sourceCount':len(raw['items']),
+                           'hasMore':raw.get('has_more') if isinstance(raw.get('has_more'),bool) else None,
+                           'hasOffset':bool(raw.get('offset') or raw.get('next_offset')),
                            **({'status':'empty-unverified','note':'匿名接口未返回动态；不能证明作者没有动态，也不代表已读取登录可见内容。'} if not rows else {})},ensure_ascii=False)
     except Exception as exc:
         failure=public_metadata_failure(exc)

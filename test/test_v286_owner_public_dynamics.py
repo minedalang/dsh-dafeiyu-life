@@ -21,14 +21,14 @@ class PublicAuthorDynamics(unittest.IsolatedAsyncioTestCase):
         self.credential=Anonymous
         def user_factory(**kwargs):
             self.calls.append(kwargs)
-            async def read(): return {'items':self.rows}
+            async def read(): return {'items':self.rows,'has_more':True,'offset':'private-cursor-fixture'}
             return SimpleNamespace(get_dynamics_new=read)
         self.run_read,self.source=production_function('bili_user_dynamics',dict(json=json,re=re,user=SimpleNamespace(User=user_factory),Credential=Anonymous,_guard=lambda _: '{"ok":false}' if self.blocked else '',public_metadata_failure=load('life_metadata_diagnostics').public_metadata_failure))
     def row(self,i,uid=123):
         return {'id_str':str(1234567890123456700+i),'type':'DYNAMIC_TYPE_WORD','modules':{'module_author':{'mid':uid},'module_dynamic':{'desc':{'text':'公开内容'},'major':None}},'private':'not projected'}
     async def test_exact_author_anonymous_credential_and_bounds(self):
-        self.rows=[self.row(i) for i in range(10)]
-        r=json.loads(await self.run_read(123));self.assertTrue(r['ok']);self.assertEqual(r['count'],8);self.assertEqual(r['dynamics'][0]['dynamicId'],'1234567890123456700');self.assertNotIn('private',r['dynamics'][0]);self.assertIsInstance(self.calls[0]['credential'],self.credential);self.assertEqual(self.calls[0]['uid'],123);self.assertIn("@_gate_read('bili_user_dynamics')",self.source)
+        self.rows=[self.row(i) for i in range(12)]
+        r=json.loads(await self.run_read(123));self.assertTrue(r['ok']);self.assertEqual(r['count'],8);self.assertEqual(r['sourceCount'],12);self.assertIs(r['hasMore'],True);self.assertIs(r['hasOffset'],True);self.assertNotIn('private-cursor-fixture',json.dumps(r));self.assertEqual(r['dynamics'][0]['dynamicId'],'1234567890123456700');self.assertNotIn('private',r['dynamics'][0]);self.assertIsInstance(self.calls[0]['credential'],self.credential);self.assertEqual(self.calls[0]['uid'],123);self.assertIn("@_gate_read('bili_user_dynamics')",self.source)
     async def test_mismatch_duplicate_and_invalid_or_paused_no_read(self):
         self.rows=[self.row(1,124)];self.assertFalse(json.loads(await self.run_read(123))['ok'])
         self.rows=[self.row(1),self.row(1)];self.assertFalse(json.loads(await self.run_read(123))['ok'])

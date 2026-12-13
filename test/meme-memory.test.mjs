@@ -33,8 +33,12 @@ test('管理中心负责梗记忆审核编辑；原设置页只保留启用与�
 // Storage capacity is distinct from the 30-row UI page size.
 test('知识库保存上限独立配置并下发 Python，UI 的 30 仅为查询返回数',()=>{
   assert.match(js,/memeMemoryMaxEntries: z\.natural\(\)\.default\(300\)/)
-  assert.match(js,/BILI_MEME_MAX_ENTRIES/)
+  assert.match(js,/const memeLearningScript=[\s\S]*?storagePyEnv\(\{BILI_MEME_MAX_ENTRIES:String\(cfg.memeMemoryMaxEntries\)\}\)/)
   assert.match(js,/if \('memeMemoryMaxEntries' in p\)/)
+  const learning=readFileSync(new URL('../lib/meme-learning-admin.py',import.meta.url),'utf8')
+  assert.match(learning,/BILI_MEME_MAX_ENTRIES/)
+  assert.match(learning,/BEGIN IMMEDIATE/)
+  assert.match(learning,/SELECT COUNT\(\*\) FROM memes/)
   assert.match(readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8'),/梗知识保存上限/)
   assert.match(manager,/memeMemoryMaxEntries/)
   assert.match(py,/_meme_capacity\(/)

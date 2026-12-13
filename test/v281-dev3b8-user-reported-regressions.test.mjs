@@ -52,7 +52,7 @@ test('FFmpeg 和 Whisper 已安装路径可校验；仅认绝对真实文件或�
 })
 
 test('梗库 JSON 不再被截断到 25000 字符，超限明示而非发送坏 JSON',()=>{
-  const start=backend.indexOf('const memeLearningScript=(mode,payload)=>')
+  const start=backend.indexOf('const memeLearningScript=')
   const end=backend.indexOf('memeLearning=createMemeLearning(',start)
   const part=backend.slice(start,end)
   assert.ok(part.length>600)

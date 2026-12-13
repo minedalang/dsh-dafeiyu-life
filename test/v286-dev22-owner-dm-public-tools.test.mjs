@@ -169,12 +169,12 @@ test('public author dynamics require the exact current verified author, preserve
  const tools=createOwnerDmPublicTools({isCurrent:()=>live,sourceText:BV,call:async(name,args,current)=>{
   calls.push([name,args]);assert.equal(current(),true)
   if(name==='bili_video_info')return {bvid:BV,title:'作品',author_uid:'123'}
-  return {ok:true,uid:'123',count:1,dynamics:[{dynamicId:id,authorUid:wrong?'124':'123',kind:'DYNAMIC_TYPE_WORD',text:'公开内容',private:'not a projection'}]}
+  return {ok:true,uid:'123',count:1,sourceCount:12,hasMore:true,hasOffset:true,dynamics:[{dynamicId:id,authorUid:wrong?'124':'123',kind:'DYNAMIC_TYPE_WORD',text:'公开内容',private:'not a projection'}]}
  }})
  assert.equal((await tools.read('owner_public_creator_dynamics',{bvid:BV})).ok,false)
  await tools.read('owner_public_video',{bvid:BV});assert.ok(tools.available().includes('owner_public_creator_dynamics'))
  assert.equal((await tools.read('owner_public_creator_dynamics',{bvid:OTHER})).ok,false)
- const r=await tools.read('owner_public_creator_dynamics',{bvid:BV});assert.equal(r.ok,true);assert.equal(r.dynamics[0].dynamicId,id);assert.equal(r.dynamics[0].private,undefined);assert.deepEqual(calls.at(-1),['bili_user_dynamics',{uid:123}]);assert.equal(tools.context().platformActions,undefined)
+ const r=await tools.read('owner_public_creator_dynamics',{bvid:BV});assert.equal(r.ok,true);assert.equal(r.dynamics[0].dynamicId,id);assert.equal(r.dynamics[0].private,undefined);assert.equal(r.sourceCount,12);assert.equal(r.hasMore,true);assert.equal(r.hasOffset,true);assert.deepEqual(calls.at(-1),['bili_user_dynamics',{uid:123}]);assert.equal(tools.context().platformActions,undefined)
  wrong=true;assert.equal((await tools.read('owner_public_creator_dynamics',{bvid:BV})).ok,false)
  live=false;assert.equal((await tools.read('owner_public_creator_dynamics',{bvid:BV})).ok,false)
 })

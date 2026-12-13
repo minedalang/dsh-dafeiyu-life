@@ -2623,6 +2623,69 @@
       "newCheck": "assert.match(html,/手动连接测试会真实调用 AI 模型，可能产生供应商费用/)",
       "date": "2026-12-13",
       "reason": "现行真实收费提示，仍核验手动连接会产生供应商费用的明确告知。"
+    },
+    {
+      "file": "ai-mention-explanation.test.mjs",
+      "oldCheck": "  assert.match(index,/它只保存到用户本地诊断/)",
+      "newCheck": "  assert.match(index,/no_mention_reason: \\{type:'string', description:'旧接口兼容字段；本手动入口不使用，请省略。'/)\n  assert.match(index,/当前手动委托仅支持精确纯文字评论；附图、@ 与动态需要独立授权，未提交。/)\n  assert.match(py,/\"ai_reason\": no_mention_reason if mention_reason == \"ai_declined\" else \"\"/)",
+      "date": "2026-12-13",
+      "reason": "现行主 Session 精确委托不使用旧 @ 解释字段；原 Python 本地诊断与不返回解释断言保留，新增拒绝附图/@/动态绑定。"
+    },
+    {
+      "file": "dev4-owner-dm-overlay-kind.test.mjs",
+      "oldCheck": "test('主人私信 Agent 创建专用 overlay 时使用 ownerDmAgent 安全类型', () => {\n  const source = readFileSync(new URL('../index.js', import.meta.url), 'utf8')\n  const mapping = source.match(/const overlayKind\\s*=\\s*([^\\n]+)/)\n  assert.ok(mapping, '未找到 ensureOverlay 的安全类型映射')\n  assert.match(mapping[1], /modelPrefixOverride\\s*===\\s*'ownerDmAgent'\\s*\\?\\s*'ownerDmAgent'/)\n  assert.match(source, /headless-owner-dm-agent-overlay\\.yml/)\n})",
+      "newCheck": "test('主人私信使用宿主模型及统一互动批处理，不启动退役 overlay', async () => {\n  const source = readFileSync(new URL('../index.js', import.meta.url), 'utf8')\n  assert.doesNotMatch(source,/headless-owner-dm-agent-overlay\\.yml/)\n  assert.match(source,/const interactionBatcher = createInteractionBatcher\\(/)\n  assert.match(source,/const native=hostModel\\(\\)[\\s\\S]*?return hostText\\(native,promptText,actual,maxChars,120_000/)\n  const {runHostModelText}=await import('../lib/host-model-call.mjs')\n  const requests=[]\n  const llm={listProviders:()=>[{id:'fixture'}],async *stream(req){requests.push(req);yield {type:'text-delta',text:'正常交流'};yield {type:'finish',reason:{kind:'stop'}}}}\n  assert.equal(await runHostModelText({llm,custom:{provider:'fixture',model:'owner'},prompt:'私信交流'}),'正常交流')\n  assert.deepEqual(requests[0].tools,[])\n})",
+      "date": "2026-12-13",
+      "reason": "独立主人私信 overlay 已退役；验证当前统一互动入口、真实无工具宿主模型请求，保留原历史 overlay 夹具路径隔离测试。"
+    },
+    {
+      "file": "favorite-execution.test.mjs",
+      "oldCheck": "test('仅注册启用的自主点赞和收藏工具',()=>{\n  assert.match(js,/if \\(cfg\\.autoVideoLike\\) list\\.push\\('bili_video_like'\\)/)\n  assert.match(js,/if \\(cfg\\.autoVideoCollect\\) list\\.push\\('bili_video_collect'\\)/)",
+      "newCheck": "test('现行 Episode 菜单仅提供已授权的点赞收藏，注册表不等于执行许可',async()=>{\n  const {lifeWriteKinds}=await import('../lib/life-continuation.mjs')\n  const {registeredLifeWrite}=await import('../lib/life-agent-read-runtime.mjs')\n  const evidence={ok:true,bvid:'BV1234567890',title:'已核实作品'}\n  assert.equal(registeredLifeWrite('episode','like_video').executorTool,'bili_video_like')\n  assert.equal(registeredLifeWrite('episode','collect_video').executorTool,'bili_video_collect')\n  assert.equal(registeredLifeWrite('main-session','like_video'),null)\n  assert.deepEqual(lifeWriteKinds({autoVideoLike:true,autoVideoLikeDailyLimit:1,autoVideoCollect:false},evidence),['like_video'])\n  assert.deepEqual(lifeWriteKinds({autoVideoLike:true,autoVideoLikeDailyLimit:0,autoVideoCollect:true},evidence),['collect_video'])\n  assert.deepEqual(lifeWriteKinds({autoVideoLike:true,autoVideoLikeDailyLimit:1,autoVideoCollect:true},{ok:false}),[])\n  assert.match(js,/like_video:cfg.autoVideoLike===true&&Number\\(cfg.autoVideoLikeDailyLimit\\)>0/)\n  assert.match(js,/collect_video:cfg.autoVideoCollect===true/)",
+      "date": "2026-12-13",
+      "reason": "原视频子进程注册已退役；改为真实 Episode 可执行菜单及生产 Python 写入准入，保留原 Python 选片和收藏隐私断言。"
+    },
+    {
+      "file": "home-recommendations.test.mjs",
+      "oldCheck": " assert.match(server,/if \\(sourceMode==='home' && cfg\\.homeRecommendationsEnabled\\) list\\.push\\('bili_home_recommendations'\\)/)\n assert.match(server,/name: 'bili_home_recommendations'/)",
+      "newCheck": " assert.match(server,/const readLifeHome=async[\\s\\S]*?cfg.homeRecommendationsEnabled!==true[\\s\\S]*?call\\('bili_home_recommendations'/)\n assert.match(server,/bili_home_recommendations/ )\n assert.match(server,/openLifeHomeEpisode\\(\\{isCurrent:current,read:\\(\\)=>readLifeHome\\(scopeBefore,current\\)/)",
+      "date": "2026-12-13",
+      "reason": "当前原生首页经共享读取和 Episode，保留默认及实时关闭门禁。"
+    },
+    {
+      "file": "home-recommendations.test.mjs",
+      "oldCheck": "test('首页漫游和兴趣关键词探索有互斥来源，Life 仍可选择不看或休息',()=>{\n const code=src('index.js')\n assert.match(code,/sourceMode==='home'\\?\\[\\]:\\['bili_search'\\]/)\n assert.match(code,/sourceMode==='home' && cfg\\.homeRecommendationsEnabled/)\n assert.match(code,/首页候选不足可以直接结束，不转关键词搜索/)\n assert.match(code,/关键词搜索无合适结果可以直接结束，不自动切换首页/)\n assert.match(code,/兴趣\\/生活线索探索/)\n})",
+      "newCheck": "test('原生首页为空或失败时不自动转关键词搜索；Life 后续独立选择',async()=>{\n const code=src('index.js'),planner=src('lib/autonomous-planner.mjs')\n assert.match(code,/if\\(entryMode==='home'&&nativeHomeModel\\)/)\n assert.match(planner,/action:'browse_home'/)\n assert.match(planner,/search_public_topic/)\n const {openLifeHomeEpisode}=await import('../lib/life-home-feed-evidence.mjs')\n let reads=0,begins=0\n const input={isCurrent:()=>true,readId:'test-home',begin:()=>{begins++;throw Error('不得创建虚构 Episode')}}\n assert.deepEqual(await openLifeHomeEpisode({...input,read:async()=>{reads++;return {ok:true,verified:true,videos:[]}}}),{started:true,homeStatus:'empty'})\n assert.deepEqual(await openLifeHomeEpisode({...input,read:async()=>{reads++;return {ok:false}}}),{started:false,reason:'adapter-error'})\n assert.equal(reads,2);assert.equal(begins,0)\n})",
+      "date": "2026-12-13",
+      "reason": "实际原生首页函数验证空/失败没有虚构 Episode 或自动搜索；独立生活探索菜单保持。"
+    },
+    {
+      "file": "master-switch.test.mjs",
+      "oldCheck": "    assert.equal(run.paused,true)",
+      "newCheck": "    assert.equal(run.modelCalled,false)\n    assert.ok(['disabled','life-paused','account-not-ready','session-integration-paused'].includes(run.reason),JSON.stringify(run))",
+      "date": "2026-12-13",
+      "reason": "现行手动视频入口调用原 planner，返回真实拒绝原因与 modelCalled，而非退役 runDuty 的 paused 标记；仍核验未启动、原总开关与持久化。"
+    },
+    {
+      "file": "meme-memory.test.mjs",
+      "oldCheck": "  assert.match(js,/BILI_MEME_MAX_ENTRIES/)\n  assert.match(js,/if \\('memeMemoryMaxEntries' in p\\)/)",
+      "newCheck": "  assert.match(js,/const memeLearningScript=[\\s\\S]*?storagePyEnv\\(\\{BILI_MEME_MAX_ENTRIES:String\\(cfg.memeMemoryMaxEntries\\)\\}\\)/)\n  assert.match(js,/if \\('memeMemoryMaxEntries' in p\\)/)\n  const learning=readFileSync(new URL('../lib/meme-learning-admin.py',import.meta.url),'utf8')\n  assert.match(learning,/BILI_MEME_MAX_ENTRIES/)\n  assert.match(learning,/BEGIN IMMEDIATE/)\n  assert.match(learning,/SELECT COUNT\\(\\*\\) FROM memes/)",
+      "date": "2026-12-13",
+      "reason": "实际原生自动反思写入容量已接入原配置；保留旧 MCP 容量事务及管理界面断言，真实 SQLite 回归另测。"
+    },
+    {
+      "file": "security-overlay.test.mjs",
+      "oldCheck": "test('two headless paths share a tool-disabling overlay',()=>{\n  assert.match(code, /HEADLESS_DENY_TOOLS/)\n  for(const id of ['tool-fs','tool-bash','tool-pwsh','tool-subagent','tool-workflow','tool-session-query','agent-instructions']) assert.ok(security.includes(`'${id}'`),id)\n  assert.match(code,/for \\(const id of HEADLESS_DENY_TOOLS\\)/)\n  assert.match(code,/ensureOverlay\\(true\\)/)\n  assert.match(code,/if \\(!overlay\\) return \\{ started:false/)\n})",
+      "newCheck": "test('现行记忆和互动模型共享无工具宿主桥，历史 overlay 隔离保持',async()=>{\n  for(const id of ['tool-fs','tool-bash','tool-pwsh','tool-subagent','tool-workflow','tool-session-query','agent-instructions']) assert.ok(security.includes(`'${id}'`),id)\n  const memory=code.slice(code.indexOf('async function invokeMemoryPromptRaw('),code.indexOf('async function invokeInteractionPrompt('))\n  const interaction=code.slice(code.indexOf('async function invokeInteractionPromptRaw('),code.indexOf('const replyIdentityContext'))\n  for(const part of [memory,interaction]){\n    assert.match(part,/return hostText\\(native,/)\n    assert.match(part,/throw hostUnavailable\\(\\)/)\n    assert.doesNotMatch(part,/ensureOverlay|spawn\\(/)\n  }\n  const {runHostModelText}=await import('../lib/host-model-call.mjs')\n  const requests=[]\n  const llm={listProviders:()=>[{id:'fixture'}],async *stream(req){requests.push(req);yield {type:'tool-call-delta',name:'tool-bash'};yield {type:'finish',reason:{kind:'tool-calls'}}}}\n  for(const model of ['memory','interaction'])await assert.rejects(runHostModelText({llm,custom:{provider:'fixture',model},prompt:'测试无工具路由'}),/工具调用/)\n  assert.equal(requests.length,2)\n  for(const req of requests)assert.deepEqual(req.tools,[])\n})",
+      "date": "2026-12-13",
+      "reason": "原记忆/互动 Headless 启动已退役；真实当前宿主桥拒绝工具返回、不安装工具、不启动旧子进程；历史拒绝工具列表与其余公开写入隔离断言保留。"
+    },
+    {
+      "file": "v281-dev3b8-user-reported-regressions.test.mjs",
+      "oldCheck": "  const start=backend.indexOf('const memeLearningScript=(mode,payload)=>')",
+      "newCheck": "  const start=backend.indexOf('const memeLearningScript=')",
+      "date": "2026-12-13",
+      "reason": "原脚本增加当前来源守卫形参，保留完整 stdout 拼接、原 1 MiB 限制及禁止截断断言。"
     }
   ]
 }

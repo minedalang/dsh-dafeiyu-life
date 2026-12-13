@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fixed-path cross-video meme evidence review. No network or AI access."""
-import json,sqlite3,sys,re,datetime
+import json,sqlite3,sys,re,datetime,os
 from pathlib import Path
 
 # Only literal, bounded title strings from actually selected BVs are evidence.
@@ -42,9 +42,10 @@ def init_db(con):
 def observe(con,payload):
     videos=payload.get('videos') if isinstance(payload,dict) else None
     if not isinstance(videos,list):return {'ok':False,'error':'invalid videos'}
-    count=con.execute("SELECT COUNT(*) FROM meme_observations WHERE status='pending'").fetchone()[0]
     added=0
     with con:
+        con.execute('BEGIN IMMEDIATE')
+        count=con.execute("SELECT COUNT(*) FROM meme_observations WHERE status='pending'").fetchone()[0]
         for item in videos[:15]:
             bv=str(item.get('bvid') or '') if isinstance(item,dict) else ''
             title=item.get('title') if isinstance(item,dict) else None
@@ -69,18 +70,27 @@ def operate(home,mode,payload=None):
         init_db(con)
         if mode=='observe':return observe(con,payload)
         rows=[dict(r) for r in con.execute("SELECT * FROM meme_observations WHERE status='pending' ORDER BY id LIMIT 80")]
-        if mode=='list':return {'ok':True,'rows':rows,'pending':len(rows)}
+        if mode=='list':return {'ok':True,'rows':rows,'pending':con.execute("SELECT COUNT(*) FROM meme_observations WHERE status='pending'").fetchone()[0]}
         if mode!='commit':return {'ok':False,'error':'unsupported'}
         if not isinstance(payload,dict):return {'ok':False,'error':'invalid payload'}
         entries=payload.get('entries') or []
         if not isinstance(entries,list) or len(entries)>3:return {'ok':False,'error':'too many entries'}
-        byid={r['id']:r for r in rows};created=0
+        created=0;reviewed=0
+        snapshots=payload.get('observations')
+        if snapshots is not None and (not isinstance(snapshots,list) or any(not isinstance(r,dict) for r in snapshots)):return {'ok':False,'error':'invalid observations'}
+        expected={r.get('id'):r for r in snapshots if type(r.get('id')) is int} if snapshots is not None else None
+        # Same saved capacity contract as the original MCP writer; no eviction.
+        try: cap=max(10,min(2000,int(os.environ.get('BILI_MEME_MAX_ENTRIES','300'))))
+        except (TypeError,ValueError): cap=300
         with con:
             con.execute('BEGIN IMMEDIATE')
+            byid={r['id']:dict(r) for r in con.execute("SELECT * FROM meme_observations WHERE status='pending' ORDER BY id LIMIT 80")}
             for entry in entries:
+                if not isinstance(entry,dict):continue
                 ids=entry.get('observation_ids') or []
-                if not isinstance(ids,list) or len(ids)>12 or len(set(ids))!=len(ids) or any(type(i)!=int or i not in byid for i in ids):continue
+                if not isinstance(ids,list) or len(ids)>12 or any(type(i)!=int or i not in byid for i in ids) or len(set(ids))!=len(ids):continue
                 src=[byid[i] for i in ids]
+                if expected is not None and any(r['id'] not in expected or any(r[k]!=expected[r['id']].get(k) for k in ('name','bvid','evidence','evidence_type','created_at')) for r in src):continue
                 if len({r['bvid'] for r in src})<2:continue
                 name=str(entry.get('name') or '').strip()[:48]
                 sources=len({r['bvid'] for r in src})
@@ -93,7 +103,6 @@ def operate(home,mode,payload=None):
                 old=con.execute('SELECT id FROM memes WHERE key=?',(name.casefold(),)).fetchone()
                 if old:mid=old['id']
                 else:
-                    cap=300
                     if con.execute('SELECT COUNT(*) FROM memes').fetchone()[0]>=cap:continue
                     cur=con.execute('''INSERT INTO memes(key,name,aliases,kind,meaning,confidence,created_at,updated_at,review_status)
                         VALUES(?,?,?,?,?,?,?,?,?)''',(name.casefold(),name,'',kind,meaning,'待核实',now,now,'approved'))
@@ -101,8 +110,9 @@ def operate(home,mode,payload=None):
                 for r in src:
                     con.execute('''INSERT OR IGNORE INTO meme_sources(meme_id,bvid,evidence_type,evidence,noted_at)
                         VALUES(?,?,?,?,?)''',(mid,r['bvid'],r['evidence_type'],r['evidence'],r['created_at']))
-                    con.execute("UPDATE meme_observations SET status='reflected' WHERE id=?",(r['id'],))
-        return {'ok':True,'created':created,'reviewed':sum(len(e.get('observation_ids') or []) for e in entries)}
+                    reviewed+=con.execute("UPDATE meme_observations SET status='reflected' WHERE id=? AND status='pending'",(r['id'],)).rowcount
+                    byid.pop(r['id'],None)
+        return {'ok':True,'created':created,'reviewed':reviewed}
     finally:con.close()
 
 if __name__=='__main__':

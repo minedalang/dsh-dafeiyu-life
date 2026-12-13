@@ -5,12 +5,21 @@ const code=readFileSync(new URL('../index.js',import.meta.url),'utf8')
 const security=readFileSync(new URL('./fixtures/retired-headless/headless-security.mjs',import.meta.url),'utf8')
 const python=readFileSync(new URL('../vendor/bilibili-mcp/mcp_server.py',import.meta.url),'utf8')
 const client=readFileSync(new URL('../client.js',import.meta.url),'utf8')
-test('two headless paths share a tool-disabling overlay',()=>{
-  assert.match(code, /HEADLESS_DENY_TOOLS/)
+test('现行记忆和互动模型共享无工具宿主桥，历史 overlay 隔离保持',async()=>{
   for(const id of ['tool-fs','tool-bash','tool-pwsh','tool-subagent','tool-workflow','tool-session-query','agent-instructions']) assert.ok(security.includes(`'${id}'`),id)
-  assert.match(code,/for \(const id of HEADLESS_DENY_TOOLS\)/)
-  assert.match(code,/ensureOverlay\(true\)/)
-  assert.match(code,/if \(!overlay\) return \{ started:false/)
+  const memory=code.slice(code.indexOf('async function invokeMemoryPromptRaw('),code.indexOf('async function invokeInteractionPrompt('))
+  const interaction=code.slice(code.indexOf('async function invokeInteractionPromptRaw('),code.indexOf('const replyIdentityContext'))
+  for(const part of [memory,interaction]){
+    assert.match(part,/return hostText\(native,/)
+    assert.match(part,/throw hostUnavailable\(\)/)
+    assert.doesNotMatch(part,/ensureOverlay|spawn\(/)
+  }
+  const {runHostModelText}=await import('../lib/host-model-call.mjs')
+  const requests=[]
+  const llm={listProviders:()=>[{id:'fixture'}],async *stream(req){requests.push(req);yield {type:'tool-call-delta',name:'tool-bash'};yield {type:'finish',reason:{kind:'tool-calls'}}}}
+  for(const model of ['memory','interaction'])await assert.rejects(runHostModelText({llm,custom:{provider:'fixture',model},prompt:'测试无工具路由'}),/工具调用/)
+  assert.equal(requests.length,2)
+  for(const req of requests)assert.deepEqual(req.tools,[])
 })
 test('dynamic sync is opt in and performed after comment receipt',()=>{
   assert.match(code,/commentSyncDynamic: z\.boolean\(\)\.default\(true\)/)
