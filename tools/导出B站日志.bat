@@ -1613,7 +1613,7 @@ sys.exit(0)
               $row = $_
               if ($row.status -in @('waiting','running','completed','failed','cancelled') -and $row.phase -in @('wait-exit','validate','inventory','stage','verify','switch-wait','switch','verify-live','done')) {
                 $processes = @($row.conflictProcesses | Select-Object -First 20 | ForEach-Object { @{name=([string]$_.name -replace '[^a-zA-Z0-9 ._-]','').Substring(0,[Math]::Min(80,([string]$_.name -replace '[^a-zA-Z0-9 ._-]','').Length));pid=[int]$_.pid} })
-                @{at=([string]$row.at -replace '[^0-9TZ:.+-]','');status=$row.status;phase=$row.phase;workerPid=[int]$row.workerPid;operation=$(if ($row.operation -in @('retain-original','activate-stage')) {$row.operation});attempt=[int]$row.attempt;errorCode=$(if ($row.errorCode -match '^[A-Z0-9_]{1,32}$') {$row.errorCode});retry=($row.retry -eq $true);conflictProcesses=$processes}
+                @{at=([string]$row.at -replace '[^0-9TZ:.+-]','');status=$row.status;phase=$row.phase;workerPid=[int]$row.workerPid;workerRuntime=$(if ($row.workerRuntime -in @('standalone-node','native-node','host-runtime')) {$row.workerRuntime});operation=$(if ($row.operation -in @('retain-original','activate-stage')) {$row.operation});attempt=[int]$row.attempt;errorCode=$(if ($row.errorCode -match '^[A-Z0-9_]{1,32}$') {$row.errorCode});retry=($row.retry -eq $true);conflictProcesses=$processes}
               }
             })
             $diagFolder = Join-Path $generated '_diagnostics'

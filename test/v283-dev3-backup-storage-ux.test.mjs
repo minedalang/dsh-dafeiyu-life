@@ -835,3 +835,66 @@ test('identity rollback retains existing capacity and refuses to discard deletio
   assert.deepEqual(after.deleted,[row('old-only'),...live.deleted]);assert.equal(after.deleted.length,1500)
  }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 })
+
+
+test('Windows portable helper selects independently verified Node instead of relaunching branded DSH runtime',async()=>{
+ const {resolvePortableDisasterRuntime,buildPortableRollbackLauncher}=await import('../lib/portable-disaster-queue.mjs')
+ const runtime='C:\\Apps\\DSH NEXT.exe',root='D:\\鱼的资料\\bili-duty',script='C:\\插件\\tools\\cold-maintenance.mjs',node='C:\\Program Files\\nodejs\\node.exe'
+ const env={ProgramFiles:'C:\\Program Files',Path:'D:\\untrusted',ELECTRON_RUN_AS_NODE:'1',NODE_OPTIONS:'--require host-preload.js',NODE_PATH:'host-modules',node_options:'--require other-host-preload.js'}
+ const calls=[]
+ const opts={root,script,platform:'win32',runtime,electron:true,env,exists:p=>p===node,exec:(exe,args,opts)=>{calls.push({exe,args,opts});return {status:0,stdout:'portable-node-ready'}}}
+ const route=resolvePortableDisasterRuntime(opts)
+ assert.equal(route.source,'standalone-node');assert.equal(route.runtime,node);assert.equal(route.electron,false)
+ assert.equal(calls.length,1);assert.equal(calls[0].exe,node);assert.equal(calls[0].args.at(-1),script);assert.equal(calls[0].opts.cwd,'D:\\鱼的资料');assert.equal(calls[0].opts.shell,false);assert.match(calls[0].args[1],/node:sqlite/)
+ for(const key of ['ELECTRON_RUN_AS_NODE','NODE_OPTIONS','NODE_PATH','node_options'])assert.equal(Object.hasOwn(route.env,key),false)
+ assert.equal(env.ELECTRON_RUN_AS_NODE,'1');assert.equal(route.env.Path,env.Path)
+ const cmd=buildPortableRollbackLauncher(root,'11111111-1111-4111-8111-111111111111',{...route,script})
+ const ps=Buffer.from(cmd.match(/-EncodedCommand ([A-Za-z0-9+/=]+)/)[1],'base64').toString('utf16le');assert.ok(ps.includes(node));assert.match(ps,/Remove-Item Env:ELECTRON_RUN_AS_NODE/);assert.doesNotMatch(ps,/DSH NEXT\.exe/)
+ const old=resolvePortableDisasterRuntime({...opts,exec:()=>({status:1,stdout:'portable-node-ready'})});assert.equal(old.runtime,runtime);assert.equal(old.source,'host-runtime');assert.equal(old.env.ELECTRON_RUN_AS_NODE,'1')
+ assert.equal(resolvePortableDisasterRuntime({...opts,exists:()=>false,exec:()=>assert.fail('no arbitrary PATH lookup')}).runtime,runtime)
+ const native=resolvePortableDisasterRuntime({...opts,runtime:node,electron:false,exists:()=>false});assert.equal(native.source,'native-node')
+ assert.equal(resolvePortableDisasterRuntime({...opts,platform:'linux',exec:()=>assert.fail('Windows-only probe')}).runtime,runtime)
+})
+
+test('portable recovery uses the selected executable but still blocks every remaining DSH PID until genuinely stopped',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join,dirname}=await import('node:path')
+ const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs')
+ const {portableDisasterPreview,queuePortableDisaster,runPortableDisasterJob,readPortableDisasterJob,inspectPortableDisasterProcesses}=await import('../lib/portable-disaster-queue.mjs')
+ const {runtimeProcessesStopped}=await import('../lib/storage-cleanup-queue.mjs')
+ const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-independent-worker-')),root=join(tmp,'live'),id='11111111-1111-4111-8111-111111111111'
+ try{
+  fs.mkdirSync(root);fs.writeFileSync(join(root,'character-identity.json'),JSON.stringify({version:1,id,createdAt:1000}))
+  const memory=createLifeMemoryBackup(root),preview=portableDisasterPreview(root,null,memory,'memory');let launched
+  const runtime='C:\\Program Files\\nodejs\\node.exe',env={Path:'original'},workerScript='C:\\插件\\tools\\cold-maintenance.mjs'
+  const q=queuePortableDisaster({root,memory,scope:'memory',revision:preview.revision,confirmed:true,workerScript,parentPid:91231,resolveRuntime:()=>({runtime,env,source:'standalone-node',electron:false}),spawnImpl:(exe,args,opts)=>{launched={exe,args,opts};return {pid:91232,unref(){}}}})
+  assert.equal(launched.exe,runtime);assert.equal(launched.args[0],workerScript);assert.equal(launched.opts.env,env);assert.equal(launched.opts.cwd,dirname(root));assert.equal(launched.opts.shell,false);assert.equal(readPortableDisasterJob(root).workerRuntime,'standalone-node')
+  let remaining=91233,pauses=0
+  const inspect=()=>inspectPortableDisasterProcesses(root,q.id,{isAlive:()=>false,scan:opts=>runtimeProcessesStopped({...opts,platform:'win32',selfPid:91232,exec:()=>({status:0,stdout:`"node.exe","91232","Console","1"\n"explorer.exe","10","Console","1"${remaining?'\n"DSH NEXT.exe","'+remaining+'","Console","1"':''}`})})})
+  const result=await runPortableDisasterJob({root,jobId:q.id,isAlive:()=>false,inspectProcesses:inspect,pause:async()=>{const job=readPortableDisasterJob(root);assert.equal(job.status,'waiting');assert.deepEqual(job.conflictProcesses,[{name:'DSH NEXT.exe',pid:remaining}]);remaining=++pauses===1?91234:0}})
+  assert.equal(pauses,2);assert.equal(result.ok,true,JSON.stringify(result));assert.equal(readPortableDisasterJob(root).status,'completed')
+ }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+})
+
+test('real independent Node child serves the reserved recovery job and safely exits after cancellation', {timeout:20000},async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path'),{fileURLToPath}=await import('node:url'),{spawn}=await import('node:child_process')
+ const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs')
+ const {portableDisasterPreview,queuePortableDisaster,cancelPortableDisaster,readPortableDisasterJob}=await import('../lib/portable-disaster-queue.mjs')
+ const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-real-independent-worker-')),root=join(tmp,'live'),id='11111111-1111-4111-8111-111111111111'
+ let child,closed,q
+ try{
+  fs.mkdirSync(root);fs.writeFileSync(join(root,'character-identity.json'),JSON.stringify({version:1,id,createdAt:1000}));fs.writeFileSync(join(root,'original.txt'),'keep original')
+  const memory=createLifeMemoryBackup(root),preview=portableDisasterPreview(root,null,memory,'memory')
+  const env={...process.env};delete env.NODE_OPTIONS;delete env.NODE_PATH;delete env.ELECTRON_RUN_AS_NODE
+  q=queuePortableDisaster({root,memory,scope:'memory',revision:preview.revision,confirmed:true,workerScript:fileURLToPath(new URL('../tools/cold-maintenance.mjs',import.meta.url)),parentPid:process.pid,resolveRuntime:()=>({runtime:process.execPath,env,source:'standalone-node',electron:false}),spawnImpl:(exe,args,opts)=>{child=spawn(exe,args,opts);closed=new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve)});return child}})
+  child.ref() // production detaches; this test must wait for the actual exit receipt.
+  const deadline=Date.now()+10000
+  while(Date.now()<deadline){const j=readPortableDisasterJob(root);if(j.conflictProcesses?.some(p=>p.pid===process.pid)&&fs.existsSync(root+'.portable-disaster-control.json'))break;await new Promise(r=>setTimeout(r,50))}
+  const waiting=readPortableDisasterJob(root);assert.equal(waiting.workerPid,child.pid);assert.equal(waiting.workerRuntime,'standalone-node');assert.equal(waiting.status,'waiting');assert.ok(waiting.conflictProcesses?.some(p=>p.pid===process.pid))
+  const control=JSON.parse(fs.readFileSync(root+'.portable-disaster-control.json','utf8'));const health=await (await fetch(`http://127.0.0.1:${control.port}/${control.nonce}/health`)).json();assert.equal(health.id,q.id)
+  const events=JSON.parse(fs.readFileSync(root+'.portable-disaster-events.json','utf8'));assert.equal(events.events.at(-1).workerRuntime,'standalone-node');assert.doesNotMatch(JSON.stringify(events),/NODE_OPTIONS|NODE_PATH|cold-maintenance\.mjs/)
+  assert.equal(cancelPortableDisaster(root,q.id).status,'cancelled');assert.equal(await closed,0);assert.equal(readPortableDisasterJob(root).status,'cancelled');assert.equal(fs.readFileSync(join(root,'original.txt'),'utf8'),'keep original')
+ }finally{
+  if(child&&child.exitCode===null&&child.signalCode===null){try{if(q&&readPortableDisasterJob(root).status==='waiting')cancelPortableDisaster(root,q.id)}catch{};child.kill();await closed.catch(()=>{})}
+  fs.rmSync(tmp,{recursive:true,force:true})
+ }
+})
