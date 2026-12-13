@@ -84,7 +84,60 @@ test('owner voluntary recent-life tool actually brings the confirmed dynamic int
 test('actual host independent dynamic verification rejects a same-account generation change during the Python read',async t=>{
  const f=fixture(t,[prior]);const code=readFileSync(new URL('../index.js',import.meta.url),'utf8'),a=code.indexOf('verifyPublished:({dynamicId,text,accountTag})=>new Promise'),b=code.indexOf('\n    onVerifiedPublished:',a);
  const expression=code.slice(a+'verifyPublished:'.length,b).trim().replace(/,$/,'');let epoch=1;
- const spawn=()=>{const child=new EventEmitter();child.stdout=new EventEmitter();child.stdin={end:()=>{epoch++;child.stdout.emit('data',JSON.stringify({verified:true,source:'platform-read-after-write'}));child.emit('close',0)}};return child};
+ const spawn=()=>{const child=new EventEmitter();child.stdout=new EventEmitter();child.stdin=new EventEmitter();child.stdin.end=()=>{epoch++;child.stdout.emit('data',JSON.stringify({verified:true,source:'platform-read-after-write'}));child.emit('close',0)};return child};
  const verify=new Function('trustedLifeAccountTag','accountBinding','spawn','cfg','join','pluginDir','stateDir','storagePyEnv',`return (${expression})`)(()=>A,{status:()=>({blocked:false,activeUid:'123'}),generation:()=>epoch},spawn,{},join,f.dir,f.dir,()=>({}));
  assert.deepEqual(await verify({dynamicId:D,text:prior.text,accountTag:A}),{verified:false})
+})
+
+test('explicit outbound test preflight restores only original draft, uncertain lookalike still freezes',async t=>{
+ for(const proof of [true,false]){
+  const f=fixture(t,[draft]);const sender=engine(f,{publish:async()=>({status:'outbound-test-blocked',notAttempted:proof,platformAttempted:false})});const r=await sender.sendDraft('d1',{manual:true})
+  assert.equal(r.status,proof?'not-sent':'uncertain');assert.equal(f.read().drafts[0].status,proof?'draft':'uncertain')
+ }
+})
+test('send result never borrows a replacement row after asynchronous independent readback',async t=>{
+ const f=fixture(t,[draft]);const sender=engine(f,{verifyPublished:async()=>{const data=f.read();data.drafts[0]={...data.drafts[0],text:'替换后的另一个正文',dynamicId:D2,status:'confirmed'};f.write(data);return {verified:true,source:'platform-read-after-write'}}})
+ const r=await sender.sendDraft('d1',{manual:true});assert.equal(r.ok,false);assert.equal(r.status,'uncertain');assert.equal(r.verified,false);assert.equal(f.read().drafts[0].dynamicId,D2)
+})
+function hostPublisher(spawn){
+ const code=readFileSync(new URL('../index.js',import.meta.url),'utf8'),start=code.indexOf('publish:(text,limit)=>new Promise'),end=code.indexOf('\n    logger:',start)
+ const expression=code.slice(start+'publish:'.length,end).trim().replace(/,$/,'');let active=0
+ const fn=new Function('automaticSession','accountBinding','join','pluginDir','stateDir','cfg','storagePyEnv','spawn',`return (${expression})`)({current:()=>true},{enterPlatformOperation:()=>{active++;let released=false;return ()=>{assert.equal(released,false);released=true;active--}}},join,'/fixture','/fixture/state',{},()=>({}),spawn)
+ return {fn,active:()=>active}
+}
+test('real dynamic host publisher releases account reservation even if spawning throws synchronously',async()=>{
+ const h=hostPublisher(()=>{throw Error('spawn failed')});await assert.rejects(h.fn(body,2),/spawn failed/);assert.equal(h.active(),0)
+})
+test('real dynamic host publisher settles pipe failure only after actual child close; successful child still works',async()=>{
+ for(const pipeError of [true,false]){
+  const child=new EventEmitter();child.stdin=new EventEmitter();child.stdout=new EventEmitter();child.stderr=new EventEmitter();let killed=0;child.kill=()=>{killed++};child.stdin.end=text=>assert.equal(text,body)
+  const h=hostPublisher(()=>child),pending=h.fn(body,2);assert.equal(h.active(),1)
+  if(pipeError){const rejected=assert.rejects(pending,/pipe failed/);child.stdin.emit('error',Error('pipe failed'));assert.equal(h.active(),1);assert.equal(killed,1);child.emit('close',1);await rejected}
+  else{child.stdout.emit('data',JSON.stringify({status:'api_accepted_unverified',dynamic_id:D}));child.emit('close',0);assert.equal((await pending).dynamic_id,D)}
+  assert.equal(h.active(),0)
+ }
+})
+
+
+test('independent confirmation refuses a replacement reservation even with identical body and dynamic ID',async t=>{
+ const f=fixture(t,[prior]);let cues=0
+ const verifier=engine(f,{verifyPublished:async()=>{const data=f.read();data.drafts[0].attemptedAt=new Date(T+1000).toISOString();f.write(data);return {verified:true,source:'platform-read-after-write'}},onVerifiedPublished:()=>{cues++;return true}})
+ assert.equal((await verifier.verifyPending()).confirmed,0);assert.equal(f.read().drafts[0].status,'published');assert.equal(cues,0)
+})
+test('read permission and account scope must survive independent verification; existing receipts are preserved',async t=>{
+ for(const mode of ['pause','switch']){
+  const f=fixture(t,[prior,{...prior,id:'second',dynamicId:D3}]);let live=true,tag=A,cues=0,calls=0
+  const verifier=engine(f,{getConfig:()=>({...config(),accountTag:tag}),verifyPublished:async()=>{calls++;if(mode==='pause')live=false;else tag=B;return {verified:true,source:'platform-read-after-write'}},onVerifiedPublished:()=>{cues++;return true}})
+  assert.equal((await verifier.verifyPending({canRead:()=>live})).confirmed,0);assert.equal(calls,1);assert.equal(cues,0);assert.ok(f.read().drafts.every(x=>x.status==='published'))
+  live=true;tag=A
+  const resumed=engine(f,{verifyPublished:async()=>({verified:true,source:'platform-read-after-write'}),onVerifiedPublished:()=>true})
+  assert.equal((await resumed.verifyPending()).confirmed,2);assert.ok(f.read().drafts.every(x=>x.status==='confirmed'))
+ }
+})
+test('actual dynamic readback host handles stdin error without an unhandled event or positive receipt',async()=>{
+ const code=readFileSync(new URL('../index.js',import.meta.url),'utf8'),a=code.indexOf('verifyPublished:({dynamicId,text,accountTag})=>new Promise'),b=code.indexOf('\n    onVerifiedPublished:',a)
+ const expression=code.slice(a+'verifyPublished:'.length,b).trim().replace(/,$/,'');let kills=0
+ const child=new EventEmitter();child.stdout=new EventEmitter();child.stderr=new EventEmitter();child.stdin=new EventEmitter();child.stdin.end=()=>{child.stdin.emit('error',Error('pipe failed'))};child.kill=()=>{kills++;child.emit('close',1)}
+ const verify=new Function('trustedLifeAccountTag','accountBinding','spawn','cfg','join','pluginDir','stateDir','storagePyEnv',`return (${expression})`)(()=>A,{status:()=>({blocked:false,activeUid:'123'}),generation:()=>1},()=>child,{},join,'/fixture','/fixture',()=>({}))
+ assert.deepEqual(await verify({dynamicId:D,text:prior.text,accountTag:A}),{verified:false});assert.equal(kills,1)
 })

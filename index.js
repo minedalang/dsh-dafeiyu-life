@@ -8886,7 +8886,9 @@ logger:{warn:m=>log('社交意图：'+m)}
           v=JSON.parse(out)}catch{}
         finish(v)
       })
-      child.stdin.end(text)
+      const pipeFailed=()=>{finish({verified:false});try{child.kill()}catch{}}
+      child.stdin.on('error',pipeFailed)
+      try{child.stdin.end(text)}catch{pipeFailed()}
     }),
     onVerifiedPublished:({dynamicId,accountTag})=>{
       if(!accountTag||accountTag!==trustedLifeAccountTag())return false
@@ -8906,14 +8908,19 @@ logger:{warn:m=>log('社交意图：'+m)}
       try{releasePublish=accountBinding.enterPlatformOperation()}catch(e){return reject(e)}
       const script=join(pluginDir,'lib','daily-dynamic-publish.py')
       const cred=join(stateDir,'bili_credential.json')
-      const child=spawn(cfg.pythonPath||'python',[script,stateDir,cred,String(limit),'1'],{
-        cwd:stateDir,env:storagePyEnv(),shell:false,windowsHide:true,stdio:['pipe','pipe','pipe']})
-      let out='',err='';const timeout=setTimeout(()=>{try{child.kill()}catch{}},20_000);timeout.unref?.()
+      let child
+      try{child=spawn(cfg.pythonPath||'python',[script,stateDir,cred,String(limit),'1'],{
+        cwd:stateDir,env:storagePyEnv(),shell:false,windowsHide:true,stdio:['pipe','pipe','pipe']})}
+      catch(e){releasePublish();return reject(e)}
+      let out='',err='',transportError=null;const timeout=setTimeout(()=>{try{child.kill()}catch{}},20_000);timeout.unref?.()
       child.stdout.on('data',b=>{out=(out+String(b)).slice(0,4000)})
       child.stderr.on('data',b=>{err=(err+String(b)).slice(-500)})
-      child.on('error',e=>{clearTimeout(timeout);releasePublish();reject(e)})
-      child.on('close',code=>{clearTimeout(timeout);releasePublish();try{if(code!==0)throw Error('生活动态发布脚本异常：'+err);resolve(JSON.parse(out))}catch(e){reject(e)}})
-      child.stdin.end(text)
+      // The child may already have received the body. A pipe error is not
+      // proof of no submission; keep the account operation until actual close.
+      child.on('error',e=>{transportError=e})
+      child.stdin.on('error',e=>{transportError=e;try{child.kill()}catch{}})
+      child.once('close',code=>{clearTimeout(timeout);releasePublish();try{if(transportError)throw transportError;if(code!==0)throw Error('生活动态发布脚本异常：'+err);resolve(JSON.parse(out))}catch(e){reject(e)}})
+      try{child.stdin.end(text)}catch(e){transportError=e;try{child.kill()}catch{}}
     }),
     logger:{warn:m=>log('⚠️ '+m)},
   })

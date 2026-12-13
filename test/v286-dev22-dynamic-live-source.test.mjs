@@ -92,3 +92,10 @@ test('existing exact owner draft requires a live one-use permission at final Nod
  assert.equal((await e.sendDraft(draft.id,{manual:true,ownerDraftAdmission:a})).status,'not-sent');assert.equal(consumed,1);assert.equal(f.posts(),0)
  assert.equal((await e.sendDraft(draft.id,{manual:true,ownerDraftAdmission:{...a,consume:()=>true}})).status,'published');assert.equal(f.posts(),1)
 }))
+
+test('owner draft menu does not expose forgotten draft text or replace its source with a later same-BV watch',()=>fixture(async f=>{
+ f.watch('watch-menu-old','第一次真实感受');const e=f.engine(),{draft}=await e.createDraft()
+ assert.deepEqual(e.ownerDraftTargets(draft.id),[{id:draft.id,text:draft.text}]);f.advance(1);f.watch('watch-menu-new','新的真实感受')
+ assert.deepEqual(e.ownerDraftTargets(draft.id),[{id:draft.id,text:draft.text}]);f.advance(240);f.watch('watch-menu-recent','更新的观看经历')
+ assert.deepEqual(e.ownerDraftTargets(draft.id),[]);assert.equal(e.list()[0].status,'draft');assert.equal(f.posts(),0)
+}))
