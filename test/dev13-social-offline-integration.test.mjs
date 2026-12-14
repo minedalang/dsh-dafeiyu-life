@@ -43,7 +43,7 @@ for(const uncertain of [false,true])test(`offline scheduler + real DM engine: ${
     assert.equal(http,0)
     pending=true;await scheduler.tick();assert.equal(attempts.length,uncertain?1:2)
     // A normal disconnect selects HTTP; the same inbound ID must not resend.
-    mode='http';clock+=300_001;await scheduler.tick();clock+=15_001;await scheduler.tick()
+    mode='http';clock+=Math.max(scheduler.status().sentinels.private.intervalMinutes,scheduler.status().sentinels.interaction.intervalMinutes)*60_000+1;await scheduler.tick();clock+=15_001;await scheduler.tick()
     assert.ok(http>0)
     assert.equal(attempts.length,uncertain?1:2)
   }finally{await scheduler.closeAndWait();await rm(dir,{recursive:true,force:true})}

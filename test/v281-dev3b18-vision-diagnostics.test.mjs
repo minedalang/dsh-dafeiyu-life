@@ -4,13 +4,17 @@ import {readFileSync} from 'node:fs'
 const read=file=>readFileSync(new URL(file,import.meta.url),'utf8')
 
 test('Windows all controlled video subprocesses request both console suppression mechanisms',()=>{
- for(const file of ['../lib/adaptive_video.py','../lib/vision_dsh.py','../lib/frame_ocr.py','../vendor/bilibili-mcp/mcp_server.py']){
+ for(const file of ['../lib/adaptive_video.py','../lib/frame_ocr.py','../vendor/bilibili-mcp/mcp_server.py']){
   const source=read(file)
   assert.match(source,/CREATE_NO_WINDOW/,file)
   assert.match(source,/STARTF_USESHOWWINDOW/,file)
   assert.match(source,/SW_HIDE/,file)
   assert.match(source,/\*\*_hidden_windows_child\(\)/,file)
  }
+ const vision=read('../lib/vision_dsh.py')
+ assert.match(vision,/def infer_via_host\(prompt, images\)/)
+ assert.doesNotMatch(vision,/subprocess\.(?:run|Popen)|create_subprocess_exec/)
+ assert.match(read('../lib/mcp.mjs'),/spawn\(command, args, \{[\s\S]*?windowsHide: true/)
  const uvfetch=read('../lib/uvfetch.mjs')
  assert.match(uvfetch,/windowsHide:\s*true/)
 })

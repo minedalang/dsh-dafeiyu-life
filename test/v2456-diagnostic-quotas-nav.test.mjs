@@ -69,7 +69,9 @@ test('Python 注释诊断记录带独立关闭门闸，后台和视频模式都�
  const index=readFileSync(new URL('../index.js',import.meta.url),'utf8');
  assert.match(py,/BILI_MENTION_DIAG_ENABLED/);assert.match(py,/BILI_DYNAMIC_DIAG_ENABLED/);assert.match(py,/BILI_MEME_DIAG_ENABLED/);
  for(const env of ['BILI_MENTION_DIAG_ENABLED','BILI_DYNAMIC_DIAG_ENABLED','BILI_MEME_DIAG_ENABLED','BILI_VISION_DIAG_ENABLED']){
-  assert.ok(index.split(env).length>=3,`${env} must be present in both MCP and headless env`);
+  const block=index.slice(index.indexOf('const mcpKeyNow ='),index.indexOf('const guardedCallOptions='));
+  const key={BILI_MENTION_DIAG_ENABLED:'diagMentionEnabled',BILI_DYNAMIC_DIAG_ENABLED:'diagDynamicEnabled',BILI_MEME_DIAG_ENABLED:'diagMemeEnabled',BILI_VISION_DIAG_ENABLED:'diagVisionEnabled'}[env];
+  assert.ok(block.includes(`${env}: cfg.${key}?'1':'0'`)||block.includes(`${env}:cfg.${key}?'1':'0'`),`${env} must follow the actual MCP configuration`);
  }
  assert.match(index,/mcpKeyNow = .*diagMentionEnabled.*diagDynamicEnabled/);
 });

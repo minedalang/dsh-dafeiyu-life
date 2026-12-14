@@ -17,9 +17,9 @@ test('后台采用双未读计数哨兵；完整私信/互动详情只由变化�
   assert.match(index,/readPrivateUnread:readPrivateUnreadSentinel/)
   assert.match(index,/readSocialUnread:readSocialUnreadSentinel/)
   assert.match(scheduler,/SENTINEL_INTERVAL_MS=5\*MINUTE/)
-  assert.match(scheduler,/createNotificationSentinelState/);assert.match(scheduler,/reconciliationMinutes:reconciliationMinutes\(cfg\.dmReconciliationMinutes\)/)
+  assert.match(scheduler,/createNotificationSentinelState/);assert.match(scheduler,/reconciliationMinutes:dmDiscoveryMinutes\(cfg\)/);assert.match(scheduler,/reconciliationMinutes\(cfg\.dmReconciliationMinutes\?\?60\)/)
   assert.match(scheduler,/comments\.poll\(\{notifications:categories\.includes\('replies'\),/)
-  assert.match(scheduler,/dm\.poll\(state\.dm\.deferredSince\?/)
+  assert.match(scheduler,/dm\.poll\(\{\.\.\.state\.dm\.deferredSince\?/);assert.match(scheduler,/forceFullDiscovery\?\{forceFullDiscovery:true\}/)
   assert.doesNotMatch(scheduler,/dmQuietIntervals|commentReplyWatchMinutes|commentAtWatchMinutes/)
 })
 
