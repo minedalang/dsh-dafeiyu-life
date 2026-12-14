@@ -36,7 +36,7 @@ test('candidate upgrade and memory rescue guide is included in the npm package m
   assert.ok(included.has(guide));
   assert.match(readFileSync(resolve(root,'README.md'),'utf8'),/2\.8\.6-user-upgrade-guide\.md/);
   const text=readFileSync(resolve(root,guide),'utf8');
-  assert.match(text,/候选草案/);
+  assert.match(text,/本指南适用于 2\.8\.6 正式版/);
   assert.match(text,/tools\/migrate-memory\.mjs status/);
 });
 

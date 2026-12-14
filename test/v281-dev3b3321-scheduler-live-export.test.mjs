@@ -594,3 +594,18 @@ test('运行日志投影真实调度、发送及采样详情；未分类原文�
  ];writeFileSync(join(d,'duty.log'),lines.map((l,i)=>`2026-12-12T12:00:${String(i).padStart(2,'0')}.000+08:00 ${l}`).join('\n'));
  const rows=readRuntimeLogs(d,{exportAll:true}).rows.reverse();assert.equal(rows.length,lines.length);assert.equal(rows[0].message,'私信扫描结果');assert.deepEqual(rows[0].counts.map(x=>x.value),[30,29,1,0]);assert.match(rows[0].detail,/防重登记不等于已读或回复/);assert.match(rows[1].detail,/不等于/);assert.equal(rows[2].level,'warning');assert.match(rows[3].detail,/格号/);assert.match(rows[4].detail,/尚未确认/);assert.match(rows[5].detail,/不等于已证实公开可见/);assert.match(rows[6].detail,/137014/);assert.match(rows[7].detail,/137014/);assert.deepEqual(rows[8].counts.map(x=>x.value),[8,184]);assert.match(rows[9].detail,/不显示原文/);assert.ok(rows.every(r=>r.detail||r.counts?.length));assert.doesNotMatch(JSON.stringify(rows),/PRIVATE_BODY|SECRET_TOKEN|SECRET_UID/);
 });
+
+// A malformed optional summary must not discard otherwise available evidence.
+test('malformed configuration and contact cursor summaries stay partial without aborting full export',async t=>{
+ const {read,out}=await helper(t,'',{full:true,prepare:({duty})=>{
+  writeFileSync(join(duty,'config.json'),'[1]');
+  const runtime=join(duty,'accounts','123','runtime');mkdirSync(runtime,{recursive:true});
+  writeFileSync(join(runtime,'dm-autoreply-state.json'),JSON.stringify({people:{123:{lastInboundOutcome:{status:'delivered',at:1}}}}));
+  writeFileSync(join(runtime,'dm-poll-cursor.json'),JSON.stringify({people:42}));
+ }});
+ const coverage=read('diagnostic-coverage.json');
+ assert.equal(coverage.fullCausalCoverage,false);
+ for(const code of ['invalid-summary-shape-config','invalid-summary-shape-dm-cursor-people'])assert.ok(coverage.missingOrUnobservable.includes(code),code);
+ assert.equal(read('dm-inbound-outcomes.json').recordedContacts,1);
+ assert.ok(existsSync(join(out,'_diagnostics','memory-export-coverage.json')));
+});

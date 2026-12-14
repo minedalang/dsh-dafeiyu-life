@@ -467,8 +467,28 @@ config_keys = ['masterEnabled', 'autonomousPlannerEnabled', 'lifeAgentMode',
     'dmP6Enabled', 'dmP6MaxBubbles', 'ownerDmAgentEnabled', 'ownerSpontaneousChatEnabled']
 
 
+malformed_summary_shapes = set()
+
+def summary_mapping(value, label):
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        malformed_summary_shapes.add(label)
+        return {}
+    return value
+
+def summary_menu(step):
+    value = step.get('menuActions')
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        malformed_summary_shapes.add('trace-menu')
+        return []
+    return value
+
 def safe_config(d):
-    return {k: v for k in config_keys if (v := (d or {}).get(k)) is not None
+    d = summary_mapping(d, 'config')
+    return {k: v for k in config_keys if (v := d.get(k)) is not None
             and (isinstance(v, bool) or isinstance(v, int) or k == 'lifeAgentMode' and v in ('active','shadow','off'))}
 
 
@@ -640,15 +660,15 @@ if trace_root.is_dir():
                 if isinstance(value,int) and not isinstance(value,bool) and value>=0:recall_totals[kind+'/'+label+'/'+key]+=value
         row['stepKinds']=dict(collections.Counter(s.get('type') for s in steps
                          if isinstance(s,dict) and code(s.get('type'))))
-        row['offeredVideoAgent']=any('browse_home' in (s.get('menuActions') or []) or
-            'use_capability' in (s.get('menuActions') or []) for s in steps if isinstance(s,dict))
-        row['offeredVideoHome']=any(s.get('type')=='model-input' and 'browse_home' in (s.get('menuActions') or []) for s in steps if isinstance(s,dict))
+        row['offeredVideoAgent']=any('browse_home' in summary_menu(s) or
+            'use_capability' in summary_menu(s) for s in steps if isinstance(s,dict))
+        row['offeredVideoHome']=any(s.get('type')=='model-input' and 'browse_home' in summary_menu(s) for s in steps if isinstance(s,dict))
         video_home_offered += int(row['offeredVideoHome'])
         video_home_selected += sum(s.get('type')=='model-choice' and s.get('action')=='browse_home'
             for s in steps if isinstance(s,dict))
         comment_calls=[s for s in steps if isinstance(s,dict) and s.get('type')=='model-call'
             and s.get('action')=='life-continuation']
-        row['offeredCommentMenus']=sum('comment_video' in (s.get('menuActions') or []) for s in comment_calls)
+        row['offeredCommentMenus']=sum('comment_video' in summary_menu(s) for s in comment_calls)
         comment_menu_count += row['offeredCommentMenus']
         comment_selected_count += sum(s.get('type')=='model-choice' and s.get('modelScene')=='life-continuation'
             and s.get('action')=='comment_video' for s in steps if isinstance(s,dict))
@@ -668,7 +688,7 @@ if trace_root.is_dir():
         row['videoDelegationCodes']=[code(s.get('code')) for s in steps
             if isinstance(s,dict) and s.get('type')=='candidate-detail' and
             s.get('kind')=='video-delegation' and code(s.get('code'))]
-        row['offeredOriginalComment']=any('comment_video' in (s.get('menuActions') or []) for s in steps if isinstance(s,dict))
+        row['offeredOriginalComment']=any('comment_video' in summary_menu(s) for s in steps if isinstance(s,dict))
         row['choices']=[dict((k,v) for k in ('type','action','result','code','state','delivery')
                        if (v:=code(s.get(k))) is not None)
                         for s in steps if isinstance(s,dict) and s.get('type') in
@@ -787,7 +807,7 @@ if accountdir.is_dir():
         state=read_json(acct/'runtime'/'dm-autoreply-state.json',5_000_000)
         cursors=read_json(acct/'runtime'/'dm-poll-cursor.json',400_000)
         if not isinstance(state,dict):continue
-        for target,p in (state.get('people') or {}).items():
+        for target,p in summary_mapping(state.get('people'), 'dm-state-people').items():
             if not isinstance(p,dict) or not isinstance(target,str):continue
             last=p.get('lastInboundOutcome')
             if not isinstance(last,dict):continue
@@ -797,7 +817,7 @@ if accountdir.is_dir():
                 'status':status,'reason':code(last.get('reason')) or '',
                 'at':number(last.get('at')),'inboundAt':number(last.get('inboundAt')),
                 'lastRepliedAt':number(p.get('lastRepliedAt'))}
-            cur=(cursors.get('people') or {}).get(target,{}) if isinstance(cursors,dict) else {}
+            cur=summary_mapping(cursors.get('people'), 'dm-cursor-people').get(target,{}) if isinstance(cursors,dict) else {}
             if isinstance(cur,dict):
                 record['platformUnreadHint']=number(cur.get('unread'))
                 record['sessionCursorAt']=number(cur.get('at'))
@@ -1243,7 +1263,7 @@ readiness={
                         'progressivePostSendStagesAvailable':bool(progressive_phases or normal_progressive),
                         'liveFastPollState':live_info['captured'],
                         'messageTextQualityNeedsAuthorizedPrivateReview':True}})}
-partial=[]
+partial=['invalid-summary-shape-'+label for label in sorted(malformed_summary_shapes)]
 if not trace_rows:partial.append('life-decision-traces-missing')
 if not rounds:partial.append('video-round-history-missing')
 if source_counts['outboundReceiptFiles']==0:partial.append('outbound-receipts-missing')

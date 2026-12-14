@@ -70,3 +70,19 @@ test('custom DSH Provider without an api field remains discoverable from the hos
   assert.deepEqual(result.rows[0].models,['custom-model'])
   assert.equal(result.rows[0].modelDetails[0].discoverySource,'host-provider-catalog')
 })
+
+// Issue #30: a native registered YAML provider need not expose its transport
+// configuration; a bad neighbor must not hide either working provider.
+test('Issue 30 missing api and maxTokens coexist with official route and a failed neighbor',async()=>{
+ const result=await readHostModelCatalog({
+  listProviders:async()=>[{id:'opencode-go',maxTokens:8192},{id:'dsh-llm-deepseek-api-key'},{id:'broken'}],
+  listModels:async id=>{if(id==='broken')throw Error('private upstream configuration');return id==='opencode-go'?[{id:'deepseek-v4.1-flash',maxTokens:8192,input:['text']},{id:'glm-5.3',maxTokens:4096}]:[{id:'deepseek-flash',input:['text']}]},
+  resolveModelInfo:async()=>{throw Error('private model metadata')}
+ },{provider:'opencode-go',model:'deepseek-v4.1-flash'})
+ assert.equal(result.status.state,'partial')
+ assert.deepEqual(result.status.failedProviderIds,['broken'])
+ assert.deepEqual(result.rows[0].models,['deepseek-v4.1-flash','glm-5.3'])
+ assert.deepEqual(result.rows[1].models,['deepseek-flash'])
+ assert.ok(result.rows.slice(0,2).every(row=>row.kind==='registered'&&row.modelCatalogState==='ok'))
+ assert.doesNotMatch(JSON.stringify(result),/private upstream|private model metadata/)
+})
