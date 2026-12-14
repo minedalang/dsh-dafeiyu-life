@@ -51,6 +51,11 @@ test('真实模拟打开模型页刷新时不会因缺失 DOM 的 checked 属性
     removeAttribute(){}
   }
   for(const id of htmlIds){const e=new Element();e.id=id;Object.assign(e.style,{setProperty(){},removeProperty(){}})}
+  // The real browser initializes range/select values from the HTML before JS runs.
+  for(const id of ['life-hours-count','life-v2-start','life-v2-end']){
+    const tag=html.slice(html.indexOf('id="'+id+'"'))
+    registry.get(id).value=tag.match(/value="([^"]+)"/)[1]
+  }
   const document={getElementById:id=>registry.get(id)||null,createElement:()=>new Element(),querySelectorAll:()=>[],querySelector:()=>new Element(),addEventListener(){}}
   const fetchCalls=[]
   const caps={platform:true,autonomous:true,persona:true,automaticMemory:true,bridge:true}

@@ -940,3 +940,12 @@ test('Verified ModelScope Runtime mirror is scoped to the pinned Windows x64 CPU
     assert.deepEqual(__test.runtimeDownloadUrls(asset,{}),[asset.url])
   }
 })
+
+
+test('reusing a verified live embedding process settles the install phase without launching another child',async()=>{
+ const {readFileSync}=await import('node:fs');const {runInNewContext}=await import('node:vm')
+ const source=readFileSync(new URL('../lib/embedding-runtime-manager.mjs',import.meta.url),'utf8');const a=source.indexOf('  async function startInternal('),b=source.indexOf('    if(child)await stopAndWait()',a);assert.ok(a>=0&&b>a)
+ const progress={phase:'starting-runtime'};const context={child:{exitCode:null},ready:true,MODEL:__test.MODEL,modelAssetStatus:()=>({installed:true}),touch:fields=>Object.assign(progress,fields),status:()=>({...progress})}
+ const run=runInNewContext(source.slice(a,b)+'\nthrow Error("unexpected new launch")\n}; startInternal',context)
+ const result=await run();assert.equal(result.phase,'ready');assert.equal(result.percent,100);assert.equal(result.lastError,'')
+})
