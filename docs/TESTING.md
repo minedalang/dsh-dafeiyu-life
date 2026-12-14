@@ -39,7 +39,7 @@ Node 跨语言门禁测试使用自身的 Python 查找路径；若不可用应�
 
 ## GitHub Actions：查看失败原因
 
-PR / main 与 Tag 发布流水线仍执行完整 Node/Python 回归。Node 使用原生测试事件输出失败文件、用例、位置、简短异常及总数；在 Actions 运行页 **Summary** 查看失败汇总，Annotations 查看定位信息。完整原生 TAP 作为 `node-full-tap-<run_attempt>` 附件保存 14 天，失败时也上传。报告器不改变测试范围、跳过规则或退出码；Python 及发布门禁保持原样。旧运行不会补生成新报告。
+PR / main 与 Tag 发布流水线仍执行完整 Node/Python 回归。Node 使用原生测试事件输出失败文件、用例、位置、简短异常及总数；在 Actions 运行页 **Summary** 查看失败汇总，Annotations 查看定位信息。完整原生 TAP 作为 `node-full-tap-<run_attempt>` 附件保存 14 天，失败时也上传。Node 22 原生子进程测试事件与直接 stdout 混用有已知反序列化问题（nodejs/node#64061、#65934，22.x 回移 #65807 尚待合并）；CI 与维护者 Windows full 同为并发2，梗库夹具收集并断言日志而非直接输出。此为降低已知风险，仍按原生退出码阻断，异常须查完整 TAP，不能自动忽略或重试变绿。报告器不改变测试范围、跳过规则或退出码；Python 及发布门禁保持原样。旧运行不会补生成新报告。
 
 # 2.8.0 测试执行与历史测试治理
 

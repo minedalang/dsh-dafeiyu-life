@@ -1197,6 +1197,13 @@
   ],
   "retiredAssertions": [
     {
+      "file": "v282-dev31-board-provenance.test.mjs",
+      "oldCheck": "assert.match(client,/aria-label':'2\\.8\\.6 开发版亮点/)",
+      "newCheck": "assert.match(client,/aria-label':'2\\.8\\.6 版本亮点/)",
+      "date": "2026-12-14",
+      "reason": "§72 已切换正式版身份；保留当前版本亮点、逐张分镜回执和旧升级指南保护，不恢复开发版文案。"
+    },
+    {
       "file": "dm-approval-resume.test.mjs",
       "oldCheck": "assert.equal((await x.make().reviewApproval('100','resume')).autoReplyStatus,'queued')",
       "newCheck": "assert.equal((await x.make().reviewApproval('100',action)).ok,false)",

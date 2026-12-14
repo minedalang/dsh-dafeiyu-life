@@ -57,6 +57,7 @@ test('CI uses full native Node regression with compact failure reporting and ret
  for(const path of ['.github/workflows/ci.yml','.github/workflows/release.yml']){
    const workflow=read(path);
    assert.match(workflow,/node --test[^\n]*--test-reporter=\.\/scripts\/ci-test-reporter\.mjs[^\n]*--test-reporter=tap[^\n]*test\/\*\.test\.mjs/);
+   assert.match(workflow,/node --test --test-concurrency=2 /);
    assert.match(workflow,/--test-reporter-destination=stdout --test-reporter-destination=test-results\/node-full\.tap/);
    assert.match(workflow,/if: \$\{\{ always\(\) \}\}[\s\S]*?uses: actions\/upload-artifact@v4[\s\S]*?path: test-results\/node-full\.tap/);
    assert.doesNotMatch(workflow,/continue-on-error: true/);
