@@ -58,6 +58,16 @@ test('CI uses full native Node regression with compact failure reporting and ret
    const workflow=read(path);
    assert.match(workflow,/node --test[^\n]*--test-reporter=\.\/scripts\/ci-test-reporter\.mjs[^\n]*--test-reporter=tap[^\n]*test\/\*\.test\.mjs/);
    assert.match(workflow,/node --test --test-concurrency=2 /);
+   // Keep the Node 22 compatibility setup, and use the upstream-fixed LTS
+   // only for the native test runner. No change to file discovery or isolation.
+   const fullStep=workflow.indexOf('      - name: Full Node');
+   const fixed=workflow.indexOf("          node-version: '24.20.0'");
+   const restore=workflow.indexOf('      - name: Restore Node 22 for compatibility checks and packaging');
+   const python=workflow.indexOf('      - name: Full Python');
+   assert.ok(workflow.indexOf("          node-version: '22'") < fixed && fixed >= 0);
+   assert.ok(fixed < fullStep && fullStep < restore && restore < python);
+   assert.match(workflow.slice(restore,python),/node-version: '22'/);
+   assert.doesNotMatch(workflow,/--test-(?:skip-pattern|name-pattern|isolation=none)|--experimental-test-isolation=none/);
    assert.match(workflow,/--test-reporter-destination=stdout --test-reporter-destination=test-results\/node-full\.tap/);
    assert.match(workflow,/if: \$\{\{ always\(\) \}\}[\s\S]*?uses: actions\/upload-artifact@v4[\s\S]*?path: test-results\/node-full\.tap/);
    assert.doesNotMatch(workflow,/continue-on-error: true/);
