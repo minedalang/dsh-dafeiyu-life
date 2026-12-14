@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="440" viewBox="0 0 840 440" role="img" aria-labelledby="title desc">
+<title id="title">2.8.6 人生记忆换芯</title><desc id="desc">原有 JSON 经历迁入 SQLite，保留原件和核验路径；主会话真实完成轮次和已有授权私信整理接续，部分经历的情绪印记影响记忆保留。功能机制示意，非实机截图。</desc>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#607d92"/></marker></defs>
+<rect x="1" y="1" width="838" height="438" rx="20" fill="#f7fafc" stroke="#d4e0e9"/>
+<g font-family="system-ui,Noto Sans CJK SC,Microsoft YaHei,sans-serif" fill="#18344b">
+<text x="32" y="42" font-size="26" font-weight="700">记忆换芯，还是原来那条鱼</text><text x="32" y="70" font-size="15" fill="#536779">2.8.6 · 机制示意，非实机截图</text>
+<g font-size="17" text-anchor="middle">
+<rect x="32" y="104" width="226" height="84" rx="12" fill="#e9eff5"/><text x="145" y="137" font-weight="700">原有 JSON 经历</text><text x="145" y="162" font-size="14">内容与元数据</text>
+<rect x="307" y="104" width="226" height="84" rx="12" fill="#e7f3ef" stroke="#8ab9a9"/><text x="420" y="137" font-weight="700">自动迁移与核验</text><text x="420" y="162" font-size="14">保留原件 · 救援路径</text>
+<rect x="582" y="104" width="226" height="84" rx="12" fill="#e3eff8" stroke="#92b4cd"/><text x="695" y="137" font-weight="700">SQLite 经历库</text><text x="695" y="162" font-size="14">本版容量暂不变</text>
+<rect x="32" y="228" width="226" height="100" rx="12" fill="#fff" stroke="#d4e0e9"/><text x="145" y="260" font-weight="700">主会话</text><text x="145" y="284" font-size="14">真实完成轮次</text><text x="145" y="305" font-size="14">权限内历史补记</text>
+<rect x="307" y="228" width="226" height="100" rx="12" fill="#fff" stroke="#d4e0e9"/><text x="420" y="260" font-weight="700">真实经历整理</text><text x="420" y="284" font-size="14">来源核验与隐私隔离</text><text x="420" y="305" font-size="14">保留已有遗忘机制</text>
+<rect x="582" y="228" width="226" height="100" rx="12" fill="#f1eaf2" stroke="#c0a7c1"/><text x="695" y="260" font-weight="700">情绪印记</text><text x="695" y="284" font-size="14">部分经历可保留更久</text><text x="695" y="305" font-size="14">不是永久记忆</text>
+</g><g stroke="#607d92" stroke-width="2" fill="none" marker-end="url(#a)"><path d="M263 146H301"/><path d="M538 146H576"/><path d="M263 278H301"/><path d="M538 278H576"/><path d="M420 223V194"/><path d="M695 223V194"/></g>
+<rect x="32" y="362" width="776" height="48" rx="10" fill="#e9eff5"/><text x="420" y="391" text-anchor="middle" font-size="15">扩容、完整语义衰减及全渠道持久结算仍属后续工程</text>
+</g></svg>

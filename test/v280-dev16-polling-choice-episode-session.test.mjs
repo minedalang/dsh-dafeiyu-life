@@ -19,7 +19,9 @@ test('legacy polling presets remain readable for config migration but are no lon
 test('runtime scheduler has fixed counter sentinels and does not import legacy per-category polling intervals',()=>{
  const source=readFileSync(new URL('../lib/interaction-scheduler.mjs',import.meta.url),'utf8')
  assert.match(source,/SENTINEL_INTERVAL_MS=5\*MINUTE/)
- assert.match(source,/createNotificationSentinelState/);assert.match(source,/reconciliationMinutes:30/)
+ assert.match(source,/createNotificationSentinelState/);assert.match(source,/reconciliationMinutes:dmDiscoveryMinutes\(cfg\)/)
+ assert.match(source,/const dmDiscoveryMinutes=\(cfg=getConfig\(\)\)=>reconciliationMinutes\(cfg\.dmReconciliationMinutes\?\?60\)/)
+ assert.match(source,/reconciliationMinutes:reconciliationMinutes\(cfg\.socialReconciliationMinutes\)/)
  assert.doesNotMatch(source,/dmQuietIntervals|commentReplyWatchMinutes|commentAtWatchMinutes/)
 })
 test('per-account per-Episode sessions restore decisions, public evidence and receipts without cross-contamination',()=>{
@@ -66,7 +68,7 @@ test('management page shows two sentinels and active DM controls without per-cat
  assert.match(h,/私信未读计数哨兵/)
  assert.match(h,/互动通知计数哨兵/)
  assert.match(h,/id="dm-active-seconds"/)
- assert.match(h,/30 分钟进行一次必要的详情核对/)
+ assert.match(h,/id="social-reconciliation-minutes"[^>]*min="30"[^>]*max="120"/)
  for(const id of ['dm-quiet-max','poll-replies-minutes','poll-at-minutes','polling-choice'])assert.doesNotMatch(h,new RegExp('id="'+id+'"|name="'+id+'"'))
  assert.match(js,/dm-unread/)
  assert.match(js,/social-unread/)
@@ -82,4 +84,20 @@ test('dev102 Episode pruning defers while the existing ledger writer owns its lo
  const {withPlannerLedgerLock}=await import('../lib/life-planner-atomic.mjs');const {utimesSync}=await import('node:fs');const dir=mkdtempSync(join(tmpdir(),'fish-episode-prune-'))
  const a=createLifeEpisodeSessions({stateDir:dir,getAccountTag:()=>A})
  try{assert.equal(a.append({episodeId:EP1,type:'decision',action:'inspect_exploration'}).ok,true);const file=join(dir,'life-episode-sessions',A,EP1+'.json');utimesSync(file,new Date(0),new Date(0));withPlannerLedgerLock(dir,()=>{assert.equal(a.prune(),0);assert.ok(readFileSync(file))});assert.equal(a.prune(),1)}finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+ test('canonical child context transfer preserves history, timestamps and account isolation without overwriting',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'fish-episode-carry-'));let account=A,time=Date.now()
+ const a=createLifeEpisodeSessions({stateDir:dir,getAccountTag:()=>account,now:()=>time})
+ try{
+  assert.equal(a.append({episodeId:EP1,type:'result',action:'inspect_exploration',outcome:'verified',evidence:{verified:true,bvid:BV,title:'公开观察'}}).ok,true)
+  const previous=a.context({episodeId:EP1});time+=60_000
+  account=B;assert.equal(a.carry({accountTag:A,episodeId:EP1,nextEpisodeId:EP2}).ok,false);account=A
+  assert.equal(a.carry({accountTag:A,episodeId:EP1,nextEpisodeId:EP2}).ok,true)
+  assert.deepEqual(a.context({episodeId:EP2}),previous);assert.equal(a.context({episodeId:EP1}).events.length,0)
+  assert.equal(a.append({episodeId:EP1,type:'decision',action:'observe_video'}).ok,true)
+  assert.equal(a.carry({accountTag:A,episodeId:EP1,nextEpisodeId:EP2}).ok,false);assert.deepEqual(a.context({episodeId:EP2}),previous)
+  account=B;assert.equal(a.context({episodeId:EP2}).events.length,0);account=A
+  time=previous.updatedAt+7*86_400_000+1;assert.equal(a.context({episodeId:EP2}).events.length,0)
+ }finally{rmSync(dir,{recursive:true,force:true})}
 })

@@ -13,7 +13,7 @@ from types import SimpleNamespace
 SOURCE = (Path(__file__).resolve().parents[1] / 'vendor/bilibili-mcp/mcp_server.py').read_text('utf-8')
 NAMES = {'_discussion_account_tag', '_discussion_receipt', '_discussion_prompt_note', '_discussion_note_rejection',
          '_discussion_normalize_reaction',
-         '_discussion_store_provisional', '_discussion_report_without_note_receipts', 'bili_report_append',
+         '_discussion_store_provisional', '_discussion_report_without_note_receipts',
          'bili_comments', 'bili_comment_thread', 'bili_discussion_note'}
 TREE = ast.parse(SOURCE)
 NODES = []
@@ -67,7 +67,7 @@ class DiscussionTests(unittest.TestCase):
             '_DISCUSSION_VIDEO_ROUND': True, '_DISCUSSION_LIST_CACHE': {},
             '_DISCUSSION_ROOTS': {}, '_DISCUSSION_THREADS': {}, '_DISCUSSION_NOTED': set(),
             '_DISCUSSION_REPORT_UNNOTED': set(),
-            '_ALLOWED': {'bili_discussion_note', 'bili_report_append'},
+            '_ALLOWED': {'bili_discussion_note'},
             'load_credential': lambda: SimpleNamespace(dedeuserid=self.account, sessdata='FAKE_TEST_SECRET'),
             'get_cred': lambda: 'fake', '_guard': lambda name: '',
             '_append_home': lambda filename, text: self.records.append((filename, text)),
@@ -77,6 +77,7 @@ class DiscussionTests(unittest.TestCase):
                                        CommentResourceType=SimpleNamespace(VIDEO=1),
                                        OrderType=SimpleNamespace(LIKE=1)),
         }
+        scope['_guard'] = lambda name: '' if name in scope['_ALLOWED'] else json.dumps({'ok': False, 'blocked': True})
         exec(CODE, scope)
         self.s = scope
         self.bv = 'BV1234567890'
@@ -172,11 +173,10 @@ class DiscussionTests(unittest.TestCase):
         self.assertEqual(events[0]['question'], '为什么大家理解不同？')
         self.assertNotIn(' 好奇 ', ''.join(raw for _, raw in self.records))
 
-    def test_report_alias_normalizes_to_existing_canonical_value(self):
+    def test_note_alias_normalizes_to_existing_canonical_value(self):
         self.go(self.s['bili_comments'](self.bv, 10))
-        result = self.go(self.s['bili_report_append']('日报', [
-            {'bvid': self.bv, 'reaction': '  SCEPTICAL  ', 'question': '这个来源真的可靠吗？'}]))
-        self.assertEqual(result['discussionNotes']['saved'], 1)
+        result = self.go(self.s['bili_discussion_note'](self.bv, '  SCEPTICAL  ', '这个来源真的可靠吗？'))
+        self.assertTrue(result['ok'])
         events = [json.loads(raw) for _, raw in self.records if 'provisional_fish_reaction' in raw]
         self.assertEqual(events[0]['reaction'], 'skeptical')
 
@@ -206,38 +206,32 @@ class DiscussionTests(unittest.TestCase):
         self.assertNotIn(private, serialized)
         self.assertNotIn('some feeling', serialized)
 
-    def test_report_can_attach_optional_real_note_without_extra_tool_call(self):
+    def test_optional_real_note_is_independent_and_not_repeated(self):
         self.go(self.s['bili_comments'](self.bv, 10))
-        result = self.go(self.s['bili_report_append']('### 日报', [
-            {'bvid': self.bv, 'reaction': 'curious', 'question': '不同意见为什么这么多？'}]))
-        self.assertEqual(result['ok'], True)
-        self.assertEqual(result['discussionNotes']['saved'], 1)
+        self.assertFalse(any('provisional_fish_reaction' in x[1] for x in self.records))
+        result = self.go(self.s['bili_discussion_note'](self.bv, 'curious', '不同意见为什么这么多？'))
+        self.assertTrue(result['ok'])
         self.assertEqual(sum('provisional_fish_reaction' in x[1] for x in self.records), 1)
-        self.assertTrue(any(x[0].startswith('out/') for x in self.records))
+        self.assertFalse(any(x[0].startswith('out/') for x in self.records))
+        self.assertNotIn('bili_report_append', {getattr(n, 'name', None) for n in TREE.body})
         again = self.go(self.s['bili_discussion_note'](self.bv, 'curious'))
-        self.assertFalse(again['ok'], 'same BV should not double write through two paths')
+        self.assertFalse(again['ok'], 'same BV should not double write')
 
-    def test_report_does_not_invent_or_bypass_optional_note_gate(self):
-        text = self.go(self.s['bili_report_append']('纯日报'))
-        self.assertTrue(text['ok'])
-        self.assertEqual(len(self.records), 1, 'no extra entry without model choice')
-        # Report still succeeds, but an unverified BV cannot produce a note.
-        out = self.go(self.s['bili_report_append']('日报', [
-            {'bvid': self.bv, 'reaction': 'curious', 'question': '无阅读不能记录'}]))
-        self.assertEqual(out['discussionNotes']['saved'], 0)
-        self.assertEqual(out['discussionNotes']['rejected'], 1)
+    def test_optional_note_requires_verified_read_and_original_guard(self):
+        out = self.go(self.s['bili_discussion_note'](self.bv, 'curious', '无阅读不能记录'))
+        self.assertFalse(out['ok'])
         self.assertFalse(any('provisional_fish_reaction' in x[1] for x in self.records))
         self.go(self.s['bili_comments'](self.bv, 10))
-        self.s['_ALLOWED'] = {'bili_report_append'}
-        gated = self.go(self.s['bili_report_append']('日报', [
-            {'bvid': self.bv, 'reaction': 'curious'}]))
-        self.assertTrue(gated['discussionNotes']['blocked'])
+        self.s['_ALLOWED'] = {'bili_comments'}
+        gated = self.go(self.s['bili_discussion_note'](self.bv, 'curious'))
+        self.assertTrue(gated['blocked'])
         self.assertEqual(sum('provisional_fish_reaction' in x[1] for x in self.records), 0)
 
-    def test_report_without_optional_note_emits_nonsubjective_diagnostic_once(self):
+    def test_legacy_missing_note_diagnostic_is_nonsubjective_and_once(self):
+        # Historical helper, not an active report hook.
         self.go(self.s['bili_comments'](self.bv, 10))
-        self.go(self.s['bili_report_append']('日报'))
-        self.go(self.s['bili_report_append']('第二次日报'))
+        self.s['_discussion_report_without_note_receipts']()
+        self.s['_discussion_report_without_note_receipts']()
         rows = [json.loads(r[1]) for r in self.records if 'provisional_note_not_provided' in r[1]]
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]['bvid'], self.bv)
@@ -245,15 +239,12 @@ class DiscussionTests(unittest.TestCase):
         self.assertNotIn('question', rows[0])
         self.assertFalse(any('provisional_fish_reaction' in r[1] for r in self.records))
 
-    def test_report_rejects_private_payload_and_limits_attached_notes(self):
+    def test_independent_note_rejects_private_payload_invalid_reaction_and_unread_bv(self):
         self.go(self.s['bili_comments'](self.bv, 10))
         bad = 'https://dont-store.example/?uid=9999999999'
-        out = self.go(self.s['bili_report_append']('日报', [
-            {'bvid': self.bv, 'reaction': 'curious', 'question': bad},
-            {'bvid': self.bv, 'reaction': 'invalid', 'question': 'test'},
-            {'bvid': 'BV9999999999', 'reaction': 'curious', 'question': 'third'}]))
-        self.assertEqual(out['discussionNotes']['saved'], 0)
-        self.assertEqual(out['discussionNotes']['rejected'], 2)
+        for bv, reaction, question in [(self.bv, 'curious', bad), (self.bv, 'invalid', 'test'),
+                                        ('BV9999999999', 'curious', 'third')]:
+            self.assertFalse(self.go(self.s['bili_discussion_note'](bv, reaction, question))['ok'])
         self.assertNotIn(bad, '\n'.join(x[1] for x in self.records))
         self.assertFalse(any('provisional_fish_reaction' in x[1] for x in self.records))
 

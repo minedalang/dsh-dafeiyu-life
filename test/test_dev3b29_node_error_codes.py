@@ -1,8 +1,10 @@
-import sys
+"""Historical Headless CLI receipt redaction; production uses native host diagnostics."""
+import importlib.util
 import unittest
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'lib'))
-import vision_dsh
+spec=importlib.util.spec_from_file_location('retired_vision_cli_receipt',Path(__file__).resolve().parent/'fixtures'/'retired-headless'/'vision_dsh.py')
+vision_dsh=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(vision_dsh)
 class Result:
     returncode=1
     stdout=b''

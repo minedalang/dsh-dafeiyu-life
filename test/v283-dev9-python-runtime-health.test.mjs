@@ -32,6 +32,14 @@ test('dev179 probes a real process and required modules rather than trusting sit
  }finally{fs.rmSync(root,{recursive:true,force:true})}
 })
 
+test('missing-module exit 42 keeps the exact receipt and cannot report a healthy interpreter',()=>{
+ const options={exists:()=>true,requiredModules:['mcp','qrcode']}
+ const probe=(status,missing)=>probePythonRuntime('/fixture/python3',{...options,spawnImpl:()=>({status,stdout:'DSH_PYTHON_HEALTH:'+JSON.stringify({version:[3,12],sqlite:'3.45.1',missing})+'\n'})})
+ const missing=probe(42,['qrcode']);assert.equal(missing.ok,false);assert.equal(missing.reason,'python-modules-missing');assert.deepEqual(missing.missingModules,['qrcode'])
+ for(const result of [probe(42,[]),probe(42,['unexpected']),probe(1,['qrcode'])]){assert.equal(result.ok,false);assert.equal(result.reason,'python-runtime-or-dependency-check-failed')}
+ assert.equal(probe(0,[]).ok,true)
+})
+
 test('dev179 SQLite helper selects an already-installed fallback interpreter without changing the managed venv',()=>{
  const calls=[]
  const result=probeSQLitePythonCandidates([

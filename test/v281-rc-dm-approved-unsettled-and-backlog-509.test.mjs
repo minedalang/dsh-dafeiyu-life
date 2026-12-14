@@ -57,9 +57,9 @@ test('technical backlog remains a targeted Life continuation and does not force 
    hasDueContinuation:()=>continuationDue,nextFastUid:()=>null,status:()=>({fast:{}})},comments:{poll:async()=>({ok:true})}})
  try{
   scheduler.start();await new Promise(resolve=>setTimeout(resolve,15));assert.equal(full,1)
-  clock+=16*60_000;await scheduler.tick();assert.equal(full,1,'the five-minute counter can remain unchanged without full-list reads')
+  clock+=16*60_000;await scheduler.tick();assert.equal(full,1,'the configured counter can remain unchanged without full-list reads')
   continuationDue=true;await scheduler.tick();assert.equal(continuation,1);assert.equal(full,1)
-  assert.equal(scheduler.status().dmAdaptive.sentinelIntervalMinutes,5)
+  assert.equal(scheduler.status().dmAdaptive.sentinelIntervalMinutes,10)
  }finally{scheduler.stop();rmSync(dir,{recursive:true,force:true})}
 })
 

@@ -12,7 +12,7 @@ const BV='BV1abcdEFG12', ACCOUNT='900', T=Date.now(), EVIDENCE_ID='intention:'+'
 const home=async f=>{const dir=mkdtempSync(join(tmpdir(),'dev11-life-hot-'));try{return await f(dir)}finally{rmSync(dir,{recursive:true,force:true})}}
 const top={rpid:'800',mid:'333',content:'这个视频的编曲真的很好',time:Math.floor(T/1000)}
 function scenario(dir,{watchReplies=true,allowGeneralReplies=true,verifiedVideo=true}={}){
- const sent=[],incoming=[],callbacks=[],cfg={watchReplies,allowGeneralReplies,watchTop:false,watchAt:false,replyPerPoll:1,replyPerDay:5,globalDailyLimit:20,topCount:12}
+ const sent=[],incoming=[],callbacks=[],cfg={watchReplies,allowGeneralReplies,allowLifeSelectedDiscussion:true,watchTop:false,watchAt:false,replyPerPoll:1,replyPerDay:5,globalDailyLimit:20,topCount:12}
  let hotReads=0
  const event=id=>({user:{mid:123,uname:'网友'},item:{business_id:1,subject_id:987,source_id:id,root_id:777,
    uri:`https://www.bilibili.com/video/${BV}`,source_content:'你觉得如何？',source_time:Math.floor(T/1000)}})
@@ -42,12 +42,16 @@ test('legacy side-hot toggle never fetches or queues unrelated comments; only tr
  assert.equal(x.sent.length,1)
 }))
 
-test('Life-selected and verified discussion produces candidates; normal comment Agent still chooses whether to reply',()=>home(async dir=>{
+test('Life-selected exact discussion enters the original comment Agent; reading alone does not enqueue',()=>home(async dir=>{
  const x=scenario(dir)
  await x.create().poll();x.incoming.push(x.event('701'))
  assert.equal((await x.create().poll()).sent,1)
  assert.equal(x.hotReads,0)
- const result=await x.create().offerLifeSelectedDiscussion({bvid:BV,comments:[top],accountUid:ACCOUNT,sourceId:EVIDENCE_ID})
+ const args={bvid:BV,comments:[top],accountUid:ACCOUNT,sourceId:EVIDENCE_ID,isCurrent:()=>true}
+ assert.equal((await x.create().prepareLifeSelectedDiscussion(args)).rows.length,1)
+ assert.equal((await x.create().poll()).sent,0)
+ assert.equal((await x.create().offerLifeSelectedDiscussion(args)).ok,false,'reading alone cannot enqueue')
+ const result=await x.create().offerLifeSelectedDiscussion({...args,selectedRpid:'800'})
  assert.deepEqual(result,{ok:true,queued:1})
  assert.equal(x.hotReads,0,'only Life-selected read may supply data; offer never triggers a new read')
  const next=await x.create().poll()
@@ -67,11 +71,11 @@ test('failing permission, account, source or later target recheck is fail-closed
    {bvid:BV,comments:[top],accountUid:'999',sourceId:EVIDENCE_ID},
    {bvid:BV,comments:[top],accountUid:ACCOUNT,sourceId:'invented'},
    {bvid:BV,comments:'hot comments',accountUid:ACCOUNT,sourceId:EVIDENCE_ID}])
-   assert.equal((await engine.offerLifeSelectedDiscussion(invalid)).ok,false)
+   assert.equal((await engine.offerLifeSelectedDiscussion({...invalid,isCurrent:()=>true,selectedRpid:'800'})).ok,false)
  x.cfg.allowGeneralReplies=false
- assert.equal((await engine.offerLifeSelectedDiscussion({bvid:BV,comments:[top],accountUid:ACCOUNT,sourceId:EVIDENCE_ID})).ok,false)
+ assert.equal((await engine.offerLifeSelectedDiscussion({bvid:BV,comments:[top],accountUid:ACCOUNT,sourceId:EVIDENCE_ID,isCurrent:()=>true,selectedRpid:'800'})).ok,false)
  x.cfg.allowGeneralReplies=true
- assert.equal((await engine.offerLifeSelectedDiscussion({bvid:BV,comments:[top],accountUid:ACCOUNT,sourceId:EVIDENCE_ID})).queued,1)
+ assert.equal((await engine.offerLifeSelectedDiscussion({bvid:BV,comments:[top],accountUid:ACCOUNT,sourceId:EVIDENCE_ID,isCurrent:()=>true,selectedRpid:'800'})).queued,1)
  x.cfg.watchReplies=false
  const stopped=await x.create().poll()
  assert.notEqual(stopped.sent,1)
@@ -162,3 +166,13 @@ test('Life continuation video evidence is not subject to Video Agent popularity 
  // Video Agent's configurable selection thresholds remain outside the Life continuation.
  assert.match(code,/judgeVideoHeat\(heatInfo,\{views:cfg\.minVideoViews/)
 })
+
+ test('comment interest uses same public Episode, exact source replay is idempotent and metadata never proves viewing',()=>home(async dir=>{
+  const cred={dedeuserid:ACCOUNT,sessdata:'local-credential'},scope=discussionAccountTag(cred);
+  const life=createLifeOpportunities({stateDir:dir,getCredential:()=>cred,now:()=>T});
+  const observation=verifiedVideoObservation({source:'comment-interest',sourceId:'comment:1234567890abcdef12345678',bvid:BV,title:'公开标题',at:T,accountTag:scope});
+  const first=life.beginVideoObservation(observation,scope);assert.equal(first.created,true);assert.equal(life.beginVideoObservation(observation,scope).created,false);
+  assert.equal(life.beginVideoObservation(observation,'b'.repeat(16)).ok,false);assert.equal(life.hasVerifiedVideoVisual(BV,scope),false);
+  assert.equal(life.continuations().length,1);assert.ok(continuationMenu(life.continuations()[0],{at:T,writeActions:[]}).some(x=>x.action==='inspect_video_discussion'));
+  assert.equal(life.abandonExploration(first.id,scope).ok,true);assert.equal(life.beginVideoObservation(observation,scope).created,false);assert.equal(life.continuations().length,0);
+ }));

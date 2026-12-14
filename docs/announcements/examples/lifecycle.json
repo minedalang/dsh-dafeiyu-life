@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "notices": [
+    {
+      "id": "project-example",
+      "severity": "info",
+      "title": "项目维护说明（示例）",
+      "body": "这是永久公告填写示例，删除该记录即可撤销。"
+    },
+    {
+      "id": "upgrade-example",
+      "severity": "urgent",
+      "title": "停机升级说明（示例）",
+      "body": "请保存工作并完全退出 DSH（包括托盘），按照实际 Profile 选择升级命令。",
+      "publishedAt": "2026-12-03T18:00:00+08:00",
+      "expiresAt": "2026-12-10T18:00:00+08:00",
+      "affectedVersions": { "gte": "2.8.6-dev.7", "lt": "2.8.7" },
+      "detailUrl": "https://github.com/minedalang/dsh-dafeiyu-life/blob/main/docs/release/2.8.5-user-upgrade-guide.md"
+    }
+  ]
+}

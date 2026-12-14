@@ -6,13 +6,13 @@ import {join} from 'node:path'
 import {createLifeWillingness,parseLifeWillingnessDecision} from '../lib/life-willingness.mjs'
 import {createLifeDecisionTrace} from '../lib/life-decision-trace.mjs'
 const A='a'.repeat(16),B='b'.repeat(16)
-function fixture(t,{response=()=>JSON.stringify({action:'act',candidateId:'reply_dm',reason:'想聊聊'}),clock=Date.now()}={}){
+function fixture(t,{response=()=>JSON.stringify({action:'act',candidateId:'reply_dm',reason:'想聊聊'}),clock=Date.now(),opportunityWindowMs=0}={}){
  const dir=mkdtempSync(join(tmpdir(),'life-will-'))
  t.after(()=>rmSync(dir,{recursive:true,force:true}))
  let tag=A,active=true,now=clock,calls=0,world={interests:['画画'],mood:'好奇'}
  const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>tag,now:()=>now})
  const actor=createLifeWillingness({dataDir:dir,getAccountTag:()=>tag,now:()=>now,enabled:()=>active,
-  getContext:()=>({voice:'活泼但不强求回复',world}),
+  getContext:()=>({voice:'活泼但不强求回复',world}),opportunityWindowMs,
   beginTrace:args=>trace.begin(args),invokeModel:async(p)=>{calls++;return response(p)}})
  const decide=(opts={})=>actor.decide({trigger:'dm-received',sourceKey:'verified-dm-event:123',scene:'dm',
   candidates:[{id:'reply_dm',kind:'dm_reply',label:'回应一位已核验的私信来信'}],...opts})
@@ -53,7 +53,7 @@ test('independent candidate triggers share one model contract and existing plann
  for(const [kind,id] of [['comment_reply','reply_comment'],['write_dynamic','write_dynamic'],['share_video','share_video'],['followup','followup']]){
   const result=await x.decide({sourceKey:'trusted:'+id,candidates:[{id,kind,label:'真实候选'}]})
   assert.equal(result.ok,true,kind)
-  assert.equal(x.actor.verify(result.proof,kind).ok,!['dm_reply','comment_reply'].includes(kind))
+  assert.equal(x.actor.verify(result.proof,kind).ok,!['dm_reply','comment_reply','share_video'].includes(kind))
   x.actor.receipt(result.proof,{status:'verified'})
  }
  const ledger=JSON.parse(readFileSync(join(x.dir,'autonomous-planner.json'),'utf8'))
@@ -278,4 +278,42 @@ test('dev130 scope revoked during receipt settlement cannot deliver old-account 
  const actor={decide:async()=>({ok:true,candidateId:'owner-write',proof:{id:'test'}}),verify:()=>({ok:true}),receipt:()=>{receipts++;turn.revoke();return {ok:true}}}
  const r=await runManual({actor},turn,async(tool,args,{beforeDispatch})=>{assert.ok(beforeDispatch(tool,args));return goodManualReceipt()})
  assert.equal(r.ok,false);assert.equal(r.receiptStatus,'verified');assert.equal(r.no_retry,true);assert.equal(r.bvid,undefined);assert.equal(receipts,1)
+})
+
+
+test('dev13 natural owner DM reference receives trusted identity without bypassing the semantic decision',async t=>{
+ const {executeMainSessionOwnerWrite}=await import('../lib/life-agent-read-runtime.mjs')
+ for(const matches of [true,false]){
+   const x=fixture(t,{response:p=>{assert.match(p,/当前已核验的主人 B 站身份/);assert.match(p,/"uid":"42"/);return ownerDecision('act',matches)}})
+   const turn=manualTurn();turn.writeRequest='给我发条私信，内容你定';let sends=0
+   const result=await executeMainSessionOwnerWrite({willingness:x.actor,ownerTurn:turn,isCurrent:turn,boundOwnerUid:'42',tool:'bili_send_message_manual',args:{receiver_uid:42,text:'测试消息',confirm:true},dispatch:async(tool,args,{beforeDispatch})=>{assert.ok(beforeDispatch(tool,args));sends++;return {ok:true,receiver_uid:42,receipt:{success:true}}}})
+   assert.equal(result.ok,matches);assert.equal(sends,Number(matches));assert.equal(x.calls(),1)
+ }
+})
+
+test('private pause context and verified share draft stay in their own willingness prompts',async t=>{
+ const prompts=[],x=fixture(t,{opportunityWindowMs:25,response:p=>{prompts.push(p);return JSON.stringify({action:'skip',reason:'暂时休息'})}})
+ const pause={scene:'main',trigger:'main-conversation-short-pause',sourceKey:'pause:trusted-context',candidates:[{id:'pause_followon',kind:'owner_care',label:'真实停顿'}],evidence:{mainConversation:{status:'verified-current-exchange',current:{owner:'PRIVATE_OWNER_WORDS',assistant:'PRIVATE_ASSISTANT_WORDS'},previous:{owner:'PRIVATE_PRIOR',assistant:'PRIVATE_PRIOR_REPLY'}}},isCurrent:()=>true}
+ const share={scene:'social-share',trigger:'video-selected',sourceKey:'share:trusted-draft',candidates:[{id:'share_video',kind:'share_video',label:'已核验分享'}],evidence:{candidateEvidence:{bvid:'BV1TxK2zCEir',draft:'PRIVATE_SHARE_DRAFT'}},isCurrent:()=>true}
+ await Promise.all([pause,share,{scene:'video',trigger:'video-comment-consideration',sourceKey:'public:trusted-comment',candidates:[{id:'comment',kind:'video_comment',label:'公开评论'}]}].map(input=>x.actor.decide(input,{queueIfBusy:true})))
+ assert.equal(prompts.length,3);assert.match(prompts[0],/PRIVATE_OWNER_WORDS/);assert.match(prompts[0],/PRIVATE_ASSISTANT_WORDS/);assert.match(prompts[0],/PRIVATE_PRIOR/);assert.doesNotMatch(prompts[0],/PRIVATE_SHARE_DRAFT/);assert.match(prompts[1],/PRIVATE_SHARE_DRAFT/);assert.doesNotMatch(prompts[1],/PRIVATE_OWNER_WORDS/);assert.doesNotMatch(prompts[2],/PRIVATE_/)
+ const traces=JSON.stringify(x.trace.list());assert.match(traces,/main-short-pause-conversation/);assert.match(traces,/verified-share-draft/);assert.doesNotMatch(traces,/PRIVATE_/)
+})
+
+
+test('verified share decision seals exact final text, recipient and original source once',async t=>{
+ const x=fixture(t,{response:()=>JSON.stringify({action:'act',candidateId:'share_video',reason:'想分享'})})
+ const uid='42',bvid='BV1TxK2zCEir',sourceKey='share:'+uid+':'+bvid+':life-share:'+uid+':'+bvid
+ const text='这条想分享给你\nhttps://www.bilibili.com/video/'+bvid
+ const decision=await x.actor.decide({scene:'social-share',trigger:'video-selected',uid,sourceKey,
+  candidates:[{id:'share_video',kind:'share_video',label:'已核验分享'}],evidence:{candidateEvidence:{bvid,draft:text}},isCurrent:()=>true})
+ assert.equal(decision.ok,true)
+ const payload={uid,targetKey:sourceKey,text}
+ for(const bad of [{...payload,uid:'43'},{...payload,targetKey:sourceKey+'x'},{...payload,text:text+'!'},undefined])
+   assert.equal(x.actor.verify(decision.proof,'share_video',bad).ok,false)
+ assert.equal(x.actor.verify(decision.proof,'share_video',payload).ok,true)
+ assert.equal(x.actor.verify(decision.proof,'share_video',payload).ok,false)
+ assert.equal(x.calls(),1)
+ x.actor.receipt(decision.proof,{status:'verified',receiptId:'test-share-receipt'})
+ assert.equal(x.actor.verify(decision.proof,'share_video',payload).ok,false)
 })

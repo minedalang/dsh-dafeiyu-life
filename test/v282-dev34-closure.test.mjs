@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {createHeadlessModelSync} from '../lib/headless-model-sync.mjs'
+import {createHeadlessModelSync} from './fixtures/retired-headless/headless-model-sync.mjs'
 import {createLocalVisionModelManager,getLocalVisionModel} from '../lib/local-vision-model-manager.mjs'
 const src=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8')
 const arrange=()=>{

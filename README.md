@@ -1,30 +1,20 @@
-> **⚠️ 临时提醒：B站消息感知与账号安全**
->
-> 建议当前版本用户将「消息感知」页面中的 **主人日常检查间隔** 暂时调整为 **180 秒（3 分钟）以上**。过于频繁的消息轮询容易触发 B站限流，严重时可能导致账号风控甚至封禁。
->
-> 下一版本已改用 WebSocket 长连接接收消息提醒，减少对主动轮询的依赖，在兼顾消息响应及时性的同时，降低频繁请求带来的账号风控风险。新版正式发布前，建议保持较长的检查间隔，让鱼鱼更安全、稳定地生活。
 # 🐟 大肥鱼 · DSH 生活系统
 
 > **坚持鱼的自由发展。** 鱼鱼陪你聊天、做事，也会在获准的 B站生活中探索、交友、形成兴趣。她可以接受建议、拒绝、延期或休息。
 
-> **最近正式版：2.8.5（本源码发行目标，渠道实际上线以发布结果为准）。** [版本说明](docs/release/RELEASE_NOTES_v2.8.5.md) · [升级指南](docs/release/2.8.5-user-upgrade-guide.md)。是否已上线以各渠道为准。
-
-> **⚠️ 2.8.4 Market 更新失败？** 完全退出 DSH（含托盘、Web 服务和其他共享实例），按实际 Profile 执行一条命令：
-> - Desktop：`dsh plugin --profile desktop add dsh-dafeiyu-life@latest`
-> - Web：`dsh plugin --profile web add dsh-dafeiyu-life@latest`
-> 重启核对版本，无需删资料或锁。[升级指南](docs/release/2.8.5-user-upgrade-guide.md)
+> **最近正式版：2.8.6（正式版源码，渠道实际上线以发布结果为准）。** [版本说明](docs/release/RELEASE_NOTES_v2.8.6.md) · [升级指南](docs/release/2.8.6-user-upgrade-guide.md)。
 
 🎉 **已收录 [DSHMarket 插件市场](https://dshmarket.com/zh/)**。在 `dshmarket` 搜索 **`dsh-dafeiyu-life`**（大肥鱼 · DSH 生活系统）即可找到本项目。市场版本以实际索引为准。
 
 [![npm 版本](https://img.shields.io/npm/v/dsh-dafeiyu-life?label=npm)](https://www.npmjs.com/package/dsh-dafeiyu-life) [![npm 月下载](https://img.shields.io/npm/dm/dsh-dafeiyu-life)](https://www.npmjs.com/package/dsh-dafeiyu-life) [![npm 年下载](https://img.shields.io/npm/dy/dsh-dafeiyu-life)](https://www.npmjs.com/package/dsh-dafeiyu-life)
 
-[✨ 特色功能](#-鱼鱼能做什么) · [🆕 2.8.5 Hotfix](#-285-hotfix插件更新与共享锁修复) · [📚 近期版本新功能](docs/近期版本新功能.md) · [🚀 开始使用](#-开始使用) · [🌊 自主成长体系](#-一条鱼慢慢长成自己的样子) · [🧩 桌宠开放平台](#-桌宠开放平台开发中) · [🌱 未来规划](#-未来规划让生活更有故事) · [完整更新记录（开发者）](CHANGELOG.md) · [反馈建议](https://github.com/minedalang/dsh-dafeiyu-life/issues)
+[✨ 特色功能](#-鱼鱼能做什么) · [🆕 2.8.6](#-286记忆换芯--生活接续--运行减负) · [📚 近期版本新功能](docs/近期版本新功能.md) · [🚀 开始使用](#-开始使用) · [🌊 自主成长体系](#-一条鱼慢慢长成自己的样子) · [🧩 桌宠开放平台](#-桌宠开放平台开发中) · [🌱 未来规划](#-未来规划让生活更有故事) · [完整更新记录（开发者）](CHANGELOG.md) · [反馈建议](https://github.com/minedalang/dsh-dafeiyu-life/issues)
 
-大肥鱼是 **DeepSeek Harness（DSH）** 的开源 AI 角色生活插件。鱼鱼的意愿、情绪和成长是 AI 角色行为机制，不宣称真实意识；文中的生活与对话示例展示可能的体验，不是固定回复模板。
+大肥鱼是 **DeepSeek Harness（DSH）** 的开源 AI 角色生活插件。意愿、情绪和成长是 AI 角色机制，不宣称真实意识；示例为可能体验，不是固定回复模板。
 
 ## ✨ 鱼鱼能做什么
 
-鱼鱼不只是等你发指令的助手。她可以陪你聊生活，也可以在你允许的范围内去 B站逛逛，慢慢认识作品和朋友，拥有自己的兴趣、记忆和生活节奏。
+统一 Life Agent 让鱼鱼在日常自然交流中陪你聊天，也在获准范围内探索 B站、认识作品和朋友，形成自己的兴趣、记忆与生活节奏。
 
 | 特色功能 | 日常体验 |
 |---|---|
@@ -37,16 +27,29 @@
 | 🗣️ **主 Session 陪伴与协作** | 在 DSH 会话里继续和同一条鱼聊天、回忆、做事。 |
 | 🔒 **生活节奏、权限和备份** | 自主生活、交流范围和可选能力都可以调整；授权可撤销，重要资料可备份。 |
 
-## 🆕 2.8.5 Hotfix：插件更新与共享锁修复
+## 🆕 2.8.6：记忆换芯 · 生活接续 · 运行减负
 
-- **正常卸载后可以重新启用**：旧实例完成主要停机清理后释放自己的共享锁，不再因同一宿主中的正常重载持续占锁。
-- **原有资料保护继续有效**：不同运行实例仍不能同时使用同一份资料；停止失败时请完全退出 DSH 再重启，不手动删锁。
-- **2.8.4 用户优先停机升级**：旧版无法使用新释放机制；遇到 Market 更新失败按顶部 npm 命令操作。
-- **原来的鱼鱼仍是她自己**：统一 Life Agent、自然交流、深浅记忆、分盘资料、原授权及主 Session 自动长度管理等保持不变。
+以下为相对 2.8.5 的主要更新。正式包以实际发布渠道为准；已有分镜、局部补看和深浅记忆不是本版新增。
 
-真实 Desktop 同进程禁用、重新启用已验证；跨版本 Market 热更新及旧版升级的实机结果见 [发布清单](docs/release/2.8.5-release-checklist.md)。本次不提前实施记忆重构。
+- **手机也能养鱼：适配 DSH Go、DSHA 本机引擎与原生 Android。** 手机本机在已有认证和同源权限下可使用快速设置、管理中心；Go 有三步图文入口、手机保存日志，DSHA 从网页工作台进入。改善 ARM64/Linux 依赖、FFmpeg、扫码、窄屏与本地模型诊断；手机新配置优先推荐 DSH 远程视觉，保留明确选择。不是所有手机/远程环境都解除限制。
+- **更轻的原生宿主执行**：文字、远程视觉、视频探索迁入 DSH 原生能力，退役旧生产 Headless 路线；原生模型目录、独立模型与思考等级验证更明确。不是将所有模型调用变成本地免费推理。
+- **人生记忆换芯**：核心经历库自动迁入 SQLite，核验并封存旧库；支持停机独立恢复助手、恢复后重建语义索引。**情绪印记**可让部分经历的半衰期最多延长 60%，仍会遗忘。
+- **主会话记忆接续**：符合条件的完成轮次自动整理、真实历史补记、按日期/类别回忆，与 DSH 原生压缩协调；主人私信也可在许可内回忆、查看真实资料和执行有限任务。
 
-[2.8.5 版本说明](docs/release/RELEASE_NOTES_v2.8.5.md) · [升级指南](docs/release/2.8.5-user-upgrade-guide.md) · [此前版本亮点和原配图](docs/近期版本新功能.md)。
+![2.8.6 记忆换芯和接续机制示意](docs/architecture/assets/286-memory-continuity.svg)
+
+![情绪印记与记忆保留（机制示意，非实测曲线）](docs/architecture/assets/286-emotion-imprint.svg)
+
+- **不登录 B站也可以生活**：独立本地记忆、Life 和主人联系可分别设置；平台工具关闭。自然静默联系、计划与回访接入原 Life 选择，普通兴趣不是承诺，不强制观看或回访。
+- **从看见作品到认识创作者**：统一视频观察来源、分P、采样时间、字幕/语音、分镜与补看回执；恢复自主梗图评论、创作者相遇、自建收藏夹清理和自主取关，原授权与精确回执保护保留，不猜测历史自主来源。
+- **原生实时接收与账号安全**：WebSocket 提醒、私信增量发现、按需 HTTP 读取和断线补偿，真实未知外发冻结；生活动态可在原授权下自主发布，改进公开经历来源、候选意愿及阻断诊断。
+- **管理更清晰**：渐进式首次设置、老用户不重复引导、模型任务状态、真实就绪与失败提示、运行诊断与备份恢复；梗学习保留阶段性标题学习、审核检索和编辑，后续统一认知学习另行规划。
+
+![2.8.6 社交与自主经历接续示意](docs/architecture/assets/286-experience-social.svg)
+
+已有真实 SQLite 迁移、主人自动记忆保存、原生压缩、停机恢复、Go 部分入口/模型反馈、私信接收及作者公开动态读取证据。DSHA 与各手机环境完整真机验收、主人日期回忆、评论/@ 逐类接收等仍有待验项，不承诺全平台稳定。本版保留 3200 条经历及 8 MiB 逻辑快照门禁；完整语义衰减、扩容和通用历史结算后续。迁移后不可直接降级或用旧 JSON 覆盖现役数据库。
+
+[2.8.6 完整版本说明](docs/release/RELEASE_NOTES_v2.8.6.md) · [升级与记忆救援指南（含手机入口）](docs/release/2.8.6-user-upgrade-guide.md)。
 
 ## 💬 主 Session：直接聊天，也能一起做事
 
@@ -74,7 +77,7 @@
 
 ### 1. 已经用过大肥鱼？这样升级
 
-**2.8.4 及更早版本用户注意：** 首次升级到 2.8.5 请按 [专项升级指南](docs/release/2.8.5-user-upgrade-guide.md) 完全停机升级，正式包可用后再安装，不依赖旧版热更新结果。
+**2.8.4 及更早版本用户注意：** 升级至 2.8.6 请按 [升级与救援指南](docs/release/2.8.6-user-upgrade-guide.md) 完全停机升级，正式包可用后再安装，不依赖旧版热更新结果。
 
 2.8.0、2.8.1、2.8.2 等老用户无需重新养一条鱼。升级不会自动重置原有角色、记忆、设置或授权。**先备份，再升级，完全退出并重启 DSH Desktop**。不要删除旧目录；从设置 → 大肥鱼 → 管理中心打开，检查原有模型、登录、权限和新增的本地语义回忆是否就绪。已有登录无需重扫；首次绑定或更换账号仍须按提示重启。同账号续登通常无需重启，但仍需确认登录状态。
 
@@ -84,14 +87,14 @@
 
 在 **DSH Desktop → 插件管理 / 插件市场** 搜索 `dsh-dafeiyu-life` 并安装。Web 用户可在已关闭 Web 宿主时使用 `dsh plugin --profile web add dsh-dafeiyu-life`；Desktop 优先使用宿主自身的插件管理。
 
-安装后完全退出并重启 DSH，进入设置 → 大肥鱼 → 管理中心。已有浏览器访问权限可直接打开；首次自动尝试 DSH 官方授权，失败再使用「浏览器授权与故障恢复」备用配对。
+安装后完全退出并重启 DSH，进入设置 → 大肥鱼 → 管理中心。DSH Go 本机用户：在左侧菜单点击「新对话」旁的双向切换图标进入 DSH 网页版，再点底部头像 → 设置 → 大肥鱼 → 打开管理中心；DSHA 使用网页工作台的同一设置入口。[手机本机配置与限制](docs/release/2.8.6-user-upgrade-guide.md#手机本机引擎与远程连接)。已有浏览器访问权限可直接打开；首次自动尝试 DSH 官方授权，失败再使用「浏览器授权与故障恢复」备用配对。
 
 ### 3. 跟着快速设置完成配置
 
 1. 打开 **管理中心 → 🚀 快速设置**，安装主运行依赖，按需登录 B站并按提示重启确认；不使用 B站也可以使用本地角色和记忆。
 2. 按引导选择一次默认模型，准备并验证后台文字连接，保存后继续绑定主 Session（新装默认启用 AI 检索）。安装必需的本地语义回忆，插件自动准备运行环境，不需要另装 Ollama 或 Python 来运行这个回忆模型。
 3. 设置生活节奏并保存，按需要逐项授权私信、评论、关注等能力。浏览预设不等于保存或授权。
-4. **按需开启视频视觉**：推荐增强 → 配置视频感知与语音，选择内置视觉（推荐）或已有 Ollama 本地视觉，远程视觉可在 AI 模型页配置；图片测试通过后再启用。采样不等于看完整段视频，模型识图也可能出错；云端模型可能产生费用。不想配置视频视觉也可以使用文字探索、聊天和记忆。
+4. **按需开启视频视觉**：推荐增强 → 配置视频感知与语音，电脑可选择内置视觉（推荐）或已有 Ollama 本地视觉，远程视觉可在 AI 模型页配置；2.8.6 手机本机新配置优先推荐 DSH 远程视觉，避免长时间手机推理造成发热耗电，不覆盖已明确选择；图片测试通过后再启用。采样不等于看完整段视频，模型识图也可能出错；云端模型可能产生费用。不想配置视频视觉也可以使用文字探索、聊天和记忆。
 5. 去「鱼鱼正在做」「鱼鱼想做」「鱼的记忆」看看她的生活。
 
 ### 4. 日常从哪里看、在哪里调整
@@ -135,20 +138,38 @@
 
 ## 🌱 未来规划：让生活更有故事
 
-- 后续推进 Life 执行统一、远程视觉与独立记忆的宿主迁移，经完整验收后再退役 Headless；计划在后续 2.8.6 继续，2.8.5 不实施该工程。
+**下一版本 2.8.7 将优先解决记忆容量问题。** 2.8.6 先让原有人生记忆安全迁移至 SQLite，目前仍保留 3200 条经历上限。下一版将优化记忆的按需读写、检索和保留机制，在性能、备份与恢复验收通过后逐步扩大容量，让鱼鱼能记住更多有意义的经历。也会继续完善自然衰减、情绪印记、跨场景回忆与反思，并推进记忆结算和主 Session 压缩的衔接。具体容量与范围以实际验收为准，不承诺固定发布日期。[完整路线图](docs/ROADMAP.md#287-及后续--继承未完成工程)。
+
+**更长远的方向：**
+
+- 2.8.6 已提前完成旧生产 Headless 路线退役及原生宿主执行接线；后续完善能力连续性、跨宿主兼容和资源协调，不恢复旧执行路线。
 - 让好奇心、兴趣和人物关系随真实交流慢慢成长，不为了完成固定数量的任务而强迫鱼鱼行动。
 - 让更多种类的经历、角色认知和记忆联系起来；让鱼鱼能够学习、练习、整理技能，未来探索[自由工作台](docs/architecture/free-workbench-plan.md)。
 - 让同一条鱼在其他平台和陪伴形态延续自己的生活，保留各平台授权和隐私边界。
 - 优化登录体验：首次扫码免重启、不同账号安全热切换留待后续版本。
 
+![未来记忆设计：认知重要度、情绪印记与渐进遗忘（规划）](docs/architecture/assets/memory-retention-plan.svg)
+
 这些是未来方向，尚未全部实现，不承诺发布日期。详见 [📖 大肥鱼未来计划](docs/ROADMAP.md)。
 
 ## ❤️ 致谢
 
-感谢 [c1overzz/dsh-bili-scroll](https://github.com/c1overzz/dsh-bili-scroll)、[adoresever/bilibili-mcp](https://github.com/adoresever/bilibili-mcp)、[Yuuyuko-uu/dsh-fish-memory](https://github.com/Yuuyuko-uu/dsh-fish-memory)、[Yuuyuko-uu/dsh-bili-subagent](https://github.com/Yuuyuko-uu/dsh-bili-subagent) 及所有帮助测试、反馈问题和分享想法的社区朋友。第三方软件的许可证及来源见 [第三方声明](THIRD_PARTY_NOTICES.md) 与 [NOTICE](NOTICE.md)。
+感谢 [c1overzz/dsh-bili-scroll](https://github.com/c1overzz/dsh-bili-scroll)、[adoresever/bilibili-mcp](https://github.com/adoresever/bilibili-mcp)、[Yuuyuko-uu/dsh-fish-memory](https://github.com/Yuuyuko-uu/dsh-fish-memory)、[Yuuyuko-uu/dsh-bili-subagent](https://github.com/Yuuyuko-uu/dsh-bili-subagent) 及所有帮助测试、反馈问题和分享想法的社区朋友。实际采纳的社区修法见 [贡献者](CONTRIBUTORS.md)。第三方软件的许可证及来源见 [第三方声明](THIRD_PARTY_NOTICES.md) 与 [NOTICE](NOTICE.md)。
 
 欢迎通过 [GitHub Issues](https://github.com/minedalang/dsh-dafeiyu-life/issues) 分享鱼鱼的故事和建议。
 
 **License：MIT。** 大肥鱼是独立社区插件，不属于 DSH 或哔哩哔哩官方产品。
 
 [工具、使用场景及权限说明](docs/architecture/life-tool-inventory.md)
+
+### 💜 支持项目
+
+如果你喜欢大肥鱼，欢迎通过爱发电自愿支持项目的后续开发与维护。
+
+<p align="center">
+  <a href="https://ifdian.net/a/minedalang">
+    <img src="assets/sponsor/afdian.jpg" width="300" alt="爱发电官方分享图：不是动物朋友">
+  </a>
+</p>
+
+<p align="center"><a href="https://ifdian.net/a/minedalang">前往爱发电</a> · <a href="assets/sponsor/afdian.jpg">查看原图（扫码）</a></p>

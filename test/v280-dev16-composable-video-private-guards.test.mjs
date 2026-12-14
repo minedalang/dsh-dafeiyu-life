@@ -65,7 +65,7 @@ test('双实例同时整理同一私信片段，只会调用一次 AI',()=>clean
  const config=()=>({mainSessionMemoryEnabled:true})
  let clock=1_800_000_000_000
  const args={dataDir:dir,getAccountTag:()=>S,getConfig:config,invokeModel:model,
-  recordEvents:async()=>({ok:true}),now:()=>clock,logger:{warn(){}}}
+  recordEvents:async()=>({ok:true,admitted:true}),now:()=>clock,logger:{warn(){}}}
  const a=createPrivateConversationExperiences(args),b=createPrivateConversationExperiences(args)
  await a.observe({uid:'12345',eventId:'first',text:'我们在聊一个有趣的视频',at:clock})
  await b.observe({uid:'12345',eventId:'second',direction:'outgoing',text:'我也对这个作品很感兴趣',at:clock+1})
@@ -134,7 +134,7 @@ test('真正两个 Node 进程并发写入同一短期私信账本，消息不�
  const script=`import {createPrivateConversationExperiences} from ${JSON.stringify(moduleUrl)};
  const dir=process.argv[1],which=process.argv[2];
  const w=createPrivateConversationExperiences({dataDir:dir,getAccountTag:()=>${JSON.stringify(S)},
- getConfig:()=>({mainSessionMemoryEnabled:true}),invokeModel:async()=>'{"experiences":[]}',recordEvents:async()=>({ok:true}),logger:{warn(){}}});
+ getConfig:()=>({mainSessionMemoryEnabled:true}),invokeModel:async()=>'{"experiences":[]}',recordEvents:async()=>({ok:true,admitted:true}),logger:{warn(){}}});
  for(let j=0;j<8;j++){const v=await w.observe({uid:which==='a'?'12345':'54321',eventId:which+'-'+j,
  text:'第'+j+'条真实聊天内容',at:Date.now()});if(v.ok!==true)throw Error('observe:'+v.reason)}
  process.stdout.write(String(w.status().pendingMessages));`
@@ -145,6 +145,6 @@ test('真正两个 Node 进程并发写入同一短期私信账本，消息不�
  })
  await Promise.all([run('a'),run('b')])
  const read=createPrivateConversationExperiences({dataDir:dir,getAccountTag:()=>S,
-  getConfig:()=>({mainSessionMemoryEnabled:true}),invokeModel:async()=>'{"experiences":[]}',recordEvents:async()=>({ok:true})})
+  getConfig:()=>({mainSessionMemoryEnabled:true}),invokeModel:async()=>'{"experiences":[]}',recordEvents:async()=>({ok:true,admitted:true})})
  assert.equal(read.status().pendingMessages,16)
 }))

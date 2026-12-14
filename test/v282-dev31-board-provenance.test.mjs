@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {runInNewContext} from 'node:vm'
 import {buildVideoEvidenceBundle} from '../lib/video-evidence-bundle.mjs'
 import {buildVideoPerceptionHandoff,projectVideoModelView,projectVideoTodoModelView,projectVideoRevisitModelView} from '../lib/video-perception-handoff.mjs'
 
@@ -51,11 +52,13 @@ test('user-facing current version and debug explicitly expose per-board outcome'
  const page=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
  const manifest=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'))
- assert.match(client,/✨ 2\.8\.3 版本亮点/)
+ assert.match(client,/aria-label':'2\.8\.6 版本亮点/)
+ assert.match(client,/✨ 2\.8\.6 · 记忆换芯，生活接续，运行减负/)
  assert.doesNotMatch(client,/✨ 2\.8\.1 版本亮点/)
  assert.match(page,/视觉模型逐张分镜回执/)
  assert.match(js,/分镜图 \$\{r\.index\} · 模型回执/)
  assert.ok(manifest.files.includes('docs/release/2.8.3-user-upgrade-guide.md'))
+ assert.ok(manifest.files.includes('docs/release/2.8.6-user-upgrade-guide.md'))
 })
 
 test('Life receives balanced local board information rather than only board one',async()=>{
@@ -210,6 +213,29 @@ test('fresh incomplete sampling builds a bounded partial memory receipt without 
  assert.equal(event.experience.vision,false)
  assert.equal(event.experience.visualReceipt,undefined)
  const p=event.experience.partialVisualReceipt
+ const {verifyEpisodeVideoPartial,verifyEpisodeVideoVisual,attachVideoObservationReceipt,freshVideoExperienceObservationId}=await import('../lib/life-episode-video-visual.mjs')
+ const payload={ok:true,bvid:BV,info,visual:v,viewDepth:'deep'}
+ const proof=verifyEpisodeVideoPartial({result:payload,bvid:BV})
+ assert.equal(proof.sampledCount,24);assert.equal(proof.describedCount,13)
+ assert.equal(verifyEpisodeVideoVisual({result:payload,bvid:BV,depth:'deep'}),null)
+ attachVideoObservationReceipt(payload,{observationId:'1'.repeat(32),bvid:BV,accountTag:'a'.repeat(16),visual:v,proof,memoryWrite:{status:'coordination-pending'},memoryAdmitted:true,phase:'partial'})
+ assert.equal(freshVideoExperienceObservationId(payload,BV,'a'.repeat(16)),'1'.repeat(32))
+ assert.equal(Object.keys(payload).includes('observationReceipt'),false)
+ assert.doesNotMatch(JSON.stringify(payload.observationReceipt),/草地|机翼/)
+ assert.equal(verifyEpisodeVideoPartial({result:{...payload,info:{...info,bvid:'BV0987654321'}},bvid:BV}),null)
+ // Execute the actual host projection with the real board proof and receipt
+ // helpers, including the original caller's scope guard.
+ const host=readFileSync(new URL('../index.js',import.meta.url),'utf8').replace(/\r\n/g,'\n')
+ const start=host.indexOf('    // Internal receipt travels with this invocation'),end=host.indexOf('    // Share previous actual Life visual reads',start)
+ assert.ok(start>=0&&end>start)
+ for(const current of [true,false]){
+   const lifePayload={ok:true,bvid:BV,info,visual:v}
+   runInNewContext(host.slice(start,end),{lifePayload,bvid:BV,vision:v,isLifeEpisodeFocus:false,parseMaybeJson:x=>x,verifyEpisodeVideoPartial,attachVideoObservationReceipt,
+     dryRun:false,readCurrent:()=>current,initialLifeAccountTag:'a'.repeat(16),trustedLifeAccountTag:()=>'a'.repeat(16),episodeVisualProof:null,focusIsVerifiedAndNovel:false,
+     episodeFocusProof:null,observationId:'2'.repeat(32),observationGalleryId:'',memoryWrite:{status:'coordination-pending'}})
+   assert.equal(freshVideoExperienceObservationId(lifePayload,BV,'a'.repeat(16)),current?'2'.repeat(32):'')
+ }
+
  assert.deepEqual(p.sampledTimesMs,times.map(t=>t*1000))
  assert.deepEqual(p.describedTimesMs,[...times.slice(0,12),161].map(t=>t*1000))
  assert.ok(p.notes.some(n=>n.includes('草地')))
@@ -281,4 +307,26 @@ test('actual sampling failure reaches the role without diagnostic toggle, raw er
  assert.equal(view.perceptionHandoff.video.source,'none')
  assert.equal(view.perceptionHandoff.video.modelDescription,'')
  assert.doesNotMatch(JSON.stringify(view),/private path/)
+})
+
+test('long verified board excerpts retain their own canonical visual summary in Life context',async()=>{
+ const {balancedUntrustedVideoSummary}=await import('../lib/life-video-read-admission.mjs')
+ const v=make();v.sampling={...v.sampling,sampler_version:14,tiles_per_storyboard:12}
+ const summaries=['大厅内人群逐渐聚集，随后散开。','飞机从停靠状态转为滑行。']
+ for(const [i,r] of v.visionBoardReceipts.entries()){
+  r.description=r.times.map((t,j)=>`R${Math.floor(j/4)+1}C${j%4+1} [${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}]：${'可见细节。'.repeat(100)}`).join('\n')+'\n视觉记忆摘要：'+summaries[i]
+ }
+ v.description=v.visionBoardReceipts.map(r=>`分镜图${r.index}：\n${r.description}`).join('\n\n').slice(0,16000)
+ const {evidence,handoff:h}=handoff(v)
+ assert.equal(h.video.boardInterpretations.length,2)
+ for(const [i,r] of h.video.boardInterpretations.entries()){
+  assert.ok(r.description.length<=4800)
+  assert.ok(r.description.endsWith('视觉记忆摘要：'+summaries[i]))
+ }
+ const context=balancedUntrustedVideoSummary(h.video,600)
+ assert.ok(context.length<=600)
+ for(const summary of summaries)assert.ok(context.includes(summary))
+ const role=projectVideoModelView({ok:true,action:'watch',bvid:BV,visual:v,videoEvidence:evidence,perceptionHandoff:h})
+ for(const [i,r] of role.perceptionHandoff.video.boardInterpretations.entries())assert.ok(r.description?.includes(summaries[i])||role.perceptionHandoff.video.modelDescription.includes(summaries[i]))
+ assert.equal(h.review.verifiedAgreement,false)
 })

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {callScopedDshVision} from '../lib/scoped-dsh-vision-read.mjs'
+import {callScopedDshVision} from './fixtures/retired-headless/scoped-dsh-vision-read.mjs'
 import {McpClient} from '../lib/mcp.mjs'
 
 const env={BILI_VISION_DSH_ARGV:JSON.stringify(['C:/trusted/DSH.exe','--profile','headless','--patch','C:/home/headless-vision-overlay.yml']),
@@ -64,8 +64,8 @@ test('管理页区分保存、图片人工认可与真实视频全链路；保�
   assert.match(ui,/图片验收不等于视频链路通过/)
   assert.match(host,/const scopedDshVision=toolName==='bili_preview_vision'/)
   assert.match(host,/callPluginScopedDshVision\(args,opts\)/)
-  assert.match(host,/BILI_VISION_DSH_ARGV:JSON.stringify\(\[dsh.command,\.\.\.visionArgs\]\)/)
-  assert.match(host,/BILI_VISION_HOST_REQUIRED:process.platform==='win32'\?'1':'0'/)
+  assert.match(host,/callScopedHostVision\(\{llm:native,selection:selected,custom:route,command:runtime.path/)
+  assert.match(host,/home:stateDir,args,isCurrent:current,signal:opts\?\.signal/)
   assert.doesNotMatch(host,/dshVisionReview\.clear\(\)\s*\n\s*if\(body\?\.socialOutreachEnabled/)
 })
 
@@ -167,4 +167,75 @@ test('dev110 visual diagnostic uses real MCP transport stage and suppresses prov
 test('dev146 两个并发读取共同等待真实子进程握手',async()=>{
  const worker=`const rl=require('readline').createInterface({input:process.stdin});let ready=false;rl.on('line',line=>{const m=JSON.parse(line);const send=x=>console.log(JSON.stringify({jsonrpc:'2.0',id:m.id,...x}));if(m.method==='initialize')setTimeout(()=>send({result:{}}),120);else if(m.method==='notifications/initialized')ready=true;else if(m.method==='tools/call')send(ready?{result:{content:[{text:'{"ok":true}'}]}}:{error:{code:-32000,message:'fixture-before-initialized'}})});`
  const c=new McpClient({command:process.execPath,args:['-e',worker]});try{assert.deepEqual(await Promise.all([c.call('first',{}, {timeoutMs:2000}),c.call('second',{}, {timeoutMs:2000})]),[{ok:true},{ok:true}])}finally{await c.stopAndWait()}
+})
+
+test('宿主远程视觉专用 worker 只获得一次实际模型调用且全部图片依序交付',async()=>{
+  const {callScopedHostVision}=await import('../lib/scoped-host-vision-read.mjs')
+  const seen=[];let closed=0
+  const jpeg=Buffer.from([255,216,255,217]).toString('base64')
+  const jpeg2=Buffer.from([255,216,1,255,217]).toString('base64')
+  const llm={async *stream(request){seen.push(request);yield {type:'text-delta',text:'VISION_DESC: fixture'};yield {type:'finish',reason:{kind:'stop'}}}}
+  const output=await callScopedHostVision({llm,custom:{provider:'fixture',model:'visual'},command:'python',script:'mcp_server.py',home:'.',isCurrent:()=>true,
+    makeClient:config=>({call:async(tool,args,opts)=>{
+      assert.equal(config.env.BILI_VISION_DSH_ARGV,'');assert.equal(config.env.BILI_MCP_TOOLS,'bili_preview_vision');assert.equal(opts.beforeRequest(),true)
+      const url=`http://127.0.0.1:${config.env.BILI_HOST_VISION_PORT}/vision`
+      const payload={method:'POST',body:JSON.stringify({provider:'other',model:'other',prompt:'观察实际图片',images:[{mimeType:'image/jpeg',data:jpeg},{mimeType:'image/jpeg',data:jpeg2}]})}
+      assert.equal((await fetch(url,payload)).status,403)
+      const authorized={...payload,headers:{authorization:'Bearer '+config.env.BILI_HOST_VISION_TOKEN}}
+      const response=await fetch(url,authorized);assert.equal(response.status,200);assert.equal((await response.json()).answer,'VISION_DESC: fixture')
+      assert.equal((await fetch(url,authorized)).status,403)
+      return {ok:true,status:'analyzed'}
+    },stopAndWait:async()=>{closed++}})})
+  assert.equal(output.ok,true);assert.equal(seen.length,1);assert.equal(closed,1)
+  assert.equal(seen[0].provider,'fixture');assert.equal(seen[0].model,'visual');assert.deepEqual(seen[0].tools,[])
+  assert.deepEqual(seen[0].messages[0].content.slice(1).map(x=>x.data),[jpeg,jpeg2])
+})
+
+test('宿主视觉账号范围失效后拒绝模型调用并排空 worker',async()=>{
+  const {callScopedHostVision}=await import('../lib/scoped-host-vision-read.mjs')
+  let current=true,closed=0,called=0
+  await assert.rejects(callScopedHostVision({llm:{async *stream(){called++}},custom:{provider:'fixture',model:'visual'},command:'python',script:'mcp_server.py',home:'.',isCurrent:()=>current,
+    makeClient:()=>({call:async(_tool,_args,opts)=>{current=false;opts.beforeRequest()},stopAndWait:async()=>closed++})}))
+  assert.equal(called,0);assert.equal(closed,1)
+})
+
+test('真实 MCP 子进程使用 Python 宿主图片传输函数，不启动 DSH CLI（离线）',async()=>{
+  const {callScopedHostVision}=await import('../lib/scoped-host-vision-read.mjs')
+  const {mkdtempSync,writeFileSync,rmSync}=await import('node:fs')
+  const {tmpdir}=await import('node:os');const {join}=await import('node:path');const {fileURLToPath}=await import('node:url')
+  const {spawnSync}=await import('node:child_process')
+  const candidates=[process.env.PYTHON,'python3','python'].filter(Boolean)
+  const python=candidates.find(x=>spawnSync(x,['-c','import sys'],{stdio:'ignore'}).status===0)
+  // The Python suite independently exercises this function; Node-only
+  // installations must not need Python just to import the host bridge.
+  if(!python)return
+  const dir=mkdtempSync(join(tmpdir(),'dafeiyu-host-vision-python-'))
+  try{
+    const script=join(dir,'fixture.py')
+    writeFileSync(script,`import sys,json,base64\nsys.path.insert(0,${JSON.stringify(fileURLToPath(new URL('../lib/',import.meta.url)))})\nfrom vision_dsh import infer_via_host\nfor line in sys.stdin:\n q=json.loads(line)\n if 'id' not in q:continue\n if q['method']=='initialize':result={'capabilities':{},'serverInfo':{'name':'offline'}}\n else:\n  answer=infer_via_host('fixture observations',[{'bytes':bytes([255,216,1,255,217])},{'bytes':bytes([255,216,2,255,217])}])\n  result={'content':[{'type':'text','text':json.dumps({'ok':True,'description':answer})}]}\n print(json.dumps({'jsonrpc':'2.0','id':q['id'],'result':result}),flush=True)\n`)
+    const received=[];const llm={async *stream(req){received.push(req);yield {type:'text-delta',text:'VISION_DESC: offline'};yield {type:'finish',reason:{kind:'stop'}}}}
+    const out=await callScopedHostVision({llm,custom:{provider:'p',model:'m'},command:python,script,home:dir,isCurrent:()=>true,timeoutMs:10000})
+    assert.equal(out.description,'VISION_DESC: offline');assert.equal(received.length,1)
+    assert.deepEqual(received[0].messages[0].content.slice(1).map(x=>Buffer.from(x.data,'base64')[2]),[1,2])
+    // Compose the exact round bridge and scoped worker used by legacy runDuty.
+    const {startNativeVisionRoundHost}=await import('../lib/scoped-native-vision-read.mjs')
+    let selected=false
+    const round=await startNativeVisionRoundHost({isCurrent:()=>true,isSelected:bvid=>selected&&bvid==='BV1234567890',
+      observe:(args,opts)=>callScopedHostVision({llm,custom:{provider:'p',model:'m'},command:python,script,home:dir,args,...opts,timeoutMs:10000})})
+    try{
+      const request=()=>fetch('http://127.0.0.1:'+round.env.DSH_NATIVE_ROUND_PORT+'/observe',{method:'POST',headers:{authorization:'Bearer '+round.env.DSH_NATIVE_ROUND_TOKEN},body:JSON.stringify({bvid:'BV1234567890',view_depth:'deep'})})
+      assert.equal((await request()).status,403);assert.equal(received.length,1)
+      selected=true;const res=await request();assert.equal(res.status,200);assert.equal((await res.json()).description,'VISION_DESC: offline')
+      assert.equal(received.length,2);assert.deepEqual(received[1].messages[0].content.slice(1).map(x=>Buffer.from(x.data,'base64')[2]),[1,2])
+    }finally{await round.close()}
+  }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('真实宿主视觉调用失败保留原采样回执及宿主运行阶段，不泄漏供应商错误',async()=>{
+ const {callScopedHostVision}=await import('../lib/scoped-host-vision-read.mjs');let calls=0,closed=0
+ const llm={async *stream(){calls++;throw Error('fixture-secret-provider')}}
+ const r=await callScopedHostVision({llm,custom:{provider:'p',model:'m'},command:'python',script:'mcp_server.py',home:'.',isCurrent:()=>true,
+  makeClient:config=>({call:async()=>{const res=await fetch('http://127.0.0.1:'+config.env.BILI_HOST_VISION_PORT+'/vision',{method:'POST',headers:{authorization:'Bearer '+config.env.BILI_HOST_VISION_TOKEN},body:JSON.stringify({prompt:'fixture',images:[{mimeType:'image/jpeg',data:Buffer.from([255,216,255,217]).toString('base64')}]})});assert.equal(res.status,503);assert.doesNotMatch(await res.text(),/fixture-secret/);return {ok:false,status:'vision_incomplete',visionBoardReceipts:[{status:'failed'}]}},stopAndWait:async()=>closed++})})
+ assert.equal(calls,1);assert.equal(closed,1);assert.equal(r.status,'vision_incomplete');assert.deepEqual(r.readDiagnostic,{code:'vision-dsh-host-unavailable',stage:'runtime'});assert.equal(r.visionBoardReceipts.length,1);assert.doesNotMatch(JSON.stringify(r),/fixture-secret/)
 })

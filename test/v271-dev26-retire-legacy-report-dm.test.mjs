@@ -71,14 +71,14 @@ test('migration refuses symlink config instead of mutating another file',t=>scop
  assert.throws(()=>retireVideoReportConfig(dir,{legacyInstall:true}),/不是安全的普通文件/)
  assert.equal(JSON.parse(readFileSync(destination,'utf8')).autoComment,true)
 }))
-test('retirement removes both user interfaces and automatic video DM tool, without removing direct authorized social DM',()=>{
+test('retirement removes both user interfaces and automatic video DM tool, without removing direct authorized social DM',async()=>{
  const index=source('index.js'),html=source('lib/management-console.html'),client=source('client.js')
  assert.doesNotMatch(index,/cfg\.dmMode|cfg\.dmUid|dmUidCache|warmDmUid/)
  assert.doesNotMatch(html,/id="bili-dm-mode"|id="bili-dm-uid"/)
  assert.doesNotMatch(client,/setDmMode|setDmUid|cfg\.dmMode|cfg\.dmUid/)
- const whitelist=index.slice(index.indexOf("const mcpWhitelist = (sourceMode='mixed') => {"),index.indexOf("const mcpWhitelist = (sourceMode='mixed') => {")+2100)
- assert.match(whitelist,/cfg\.autoComment && Number\(cfg\.commentPerRound\)>0 && Number\(cfg\.commentDailyLimit\)>0/)
- assert.doesNotMatch(whitelist,/list\.push\('bili_send_message'\)/)
+ const {registeredLifeWrites}=await import('../lib/life-agent-read-runtime.mjs')
+ assert.equal(registeredLifeWrites('episode').some(x=>x.executorTool.startsWith('bili_send_message')),false)
+ assert.match(index,/cfg\.autoComment===true&&Number\(cfg\.commentDailyLimit\)>0&&Number\(cfg\.commentPerRound\)>0/)
  assert.match(index,/call\('bili_send_message_manual'/)
  assert.match(index,/const owner = Number\(cfg\.dmOwnerUid\) \|\| 0/)
  assert.match(index,/_videoReportRetired:1/)

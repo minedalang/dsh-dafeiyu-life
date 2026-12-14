@@ -136,5 +136,5 @@ test('DM contacts share one action permission; model may select follow or unfoll
  const host=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  assert.doesNotMatch(html,/bili-dm-follow-audience/)
  assert.doesNotMatch(host,/dmFollowAudience|dmFollowAudienceAllowed/)
- assert.match(host,/dmFollowAutonomyEnabled: z\.boolean\(\)\.default\(true\)/)
+ assert.match(host,/dmFollowAutonomyEnabled:\s*z\.boolean\(\)\.default\(true\)/)
 })

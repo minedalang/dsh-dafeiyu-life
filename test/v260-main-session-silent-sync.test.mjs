@@ -29,7 +29,7 @@ test('自动同步使用非唤醒 inject；不产生 followup 模型回合，没
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
-test('宿主缺少 inject 时不能回退唤醒模型；留下队列供主人手动汇报',async()=>{
+test('宿主缺少 inject 时不能回退唤醒模型；保留队列且拒绝手动唤醒汇报',async()=>{
   const dir=tmp(),rows={value:[]},calls=[]
   const agent={id:'abc',followup:async x=>calls.push(x)}
   try {
@@ -39,22 +39,23 @@ test('宿主缺少 inject 时不能回退唤醒模型；留下队列供主人手
     assert.equal(bridge.status().pending,1)
     assert.match(bridge.status().lastError,/非唤醒注入/)
     const manually=await bridge.deliver({force:true})
-    assert.equal(manually.ok,true);assert.equal(manually.mode,'followup');assert.equal(calls.length,1)
-    assert.equal(bridge.status().pending,0)
+    assert.equal(manually.ok,false);assert.equal(manually.skipped,'manual-report-retired');assert.equal(calls.length,0)
+    assert.equal(bridge.status().pending,1)
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
 test('自动注入失败不会静默退回 followup，也不会丢失待汇报经历',async()=>{
-  const dir=tmp(),rows={value:[]};let shouldFail=true;let injectCount=0,followupCount=0
-  const agent={id:'abc',inject:async()=>{injectCount++;if(shouldFail)throw Error('TRANSPORT')},followup:async()=>{followupCount++}}
+  const dir=tmp(),rows={value:[]};let shouldFail=true;let injectCount=0,followupCount=0;let at=Date.now(),injected;const surface=[]
+  const agent={id:'abc',session:{deriveMessages:()=>surface},inject:async m=>{injectCount++;injected=m;if(shouldFail)throw Error('TRANSPORT')},followup:async()=>{followupCount++}}
   try {
-    const bridge=create(dir,rows,agent);bridge.collect();rows.value=[watched('BV1234567890')]
+    const bridge=createMainSessionBridge({dataDir:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:cfg,getWatched:()=>rows.value,getComments:()=>({rows:[]}),now:()=>at});bridge.collect();rows.value=[watched('BV1234567890')]
     let r=await bridge.deliver({silent:true})
     assert.equal(r.ok,false);assert.match(r.error,/TRANSPORT/)
     assert.equal(bridge.status().pending,1);assert.equal(followupCount,0)
-    shouldFail=false;r=await bridge.deliver({silent:true})
-    assert.equal(r.ok,true);assert.equal(bridge.status().pending,0)
-    assert.equal(injectCount,2);assert.equal(followupCount,0)
+    shouldFail=false;r=await bridge.deliver({silent:true});assert.equal(r.skipped,'delivery-unknown');assert.equal(injectCount,1)
+    at+=3600000;const restarted=create(dir,rows,agent);r=await restarted.deliver({silent:true});assert.equal(r.skipped,'delivery-unknown');assert.equal(injectCount,1)
+    surface.push(injected);r=await restarted.deliver({silent:true});assert.equal(r.ok,true);assert.equal(restarted.status().pending,0)
+    assert.equal(injectCount,1);assert.equal(followupCount,0)
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
@@ -134,4 +135,129 @@ test('已交给宿主的非唤醒注入允许结算，不因模式切换重放',
     release();assert.equal((await sending).sent,1);assert.equal(bridge.status().pending,0)
     policy={mode:'autonomous-life',revision:2};assert.equal((await bridge.deliver({silent:true})).sent,0);assert.equal(calls,1);bridge.stop()
   }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('Issue #25: registered unloaded target keeps queue and resumes one silent batch on same-target activation',async t=>{
+  t.mock.timers.enable({apis:['setInterval','setTimeout']})
+  const dir=tmp(),rows={value:[]},calls=[],logs=[];let live=true,at=Date.parse('2026-10-31T11:00:00+08:00')
+  const settings={...cfg(),masterEnabled:true,lifeAgentMode:'active',ownerSpontaneousChatEnabled:true}
+  const agent={id:'abc',inject:async()=>calls.push('inject'),followup:async()=>calls.push('followup')}
+  const bridge=createMainSessionBridge({dataDir:dir,agents:{get:()=>live?agent:null,list:()=>[]},
+    getConfig:()=>settings,getWatched:()=>rows.value,getComments:()=>({rows:[]}),getAccountTag:()=> 'a'.repeat(16),
+    getWorkspaceRegistry:()=>({list:()=>[{id:'w',sessionIds:['abc']}],archivedSessionIds:[]}),
+    logger:{info:m=>logs.push(m)},now:()=>at})
+  const advance=async ms=>{at+=ms;t.mock.timers.tick(ms);await new Promise(resolve=>setImmediate(resolve))}
+  try{
+    assert.equal(bridge.status().targetState,'live');assert.equal(bridge.status().targetLive,true)
+    bridge.collect();rows.value=[watched('BV1234567890')];assert.equal((await bridge.deliver({silent:true})).sent,1)
+    bridge.start();await advance(5000)
+    live=false;rows.value.push(watched('BV0987654321'));await advance(10000)
+    assert.equal(bridge.status().targetState,'not-loaded');assert.equal(bridge.status().ownerChat.readiness.targetState,'not-loaded')
+    assert.equal(bridge.status().pending,1);assert.deepEqual(calls,['inject']);assert.equal(bridge.status().ownerChat.attempts.length,0)
+    await advance(15000);assert.equal(logs.length,2);assert.match(logs[0],/目标在线：live/);assert.match(logs[1],/目标未就绪：not-loaded/)
+    live=true;await advance(15000);assert.equal(bridge.status().pending,0);assert.deepEqual(calls,['inject','inject'])
+    await advance(15000);assert.equal(calls.length,2);assert.equal(logs.length,4);assert.match(logs[2],/已恢复在线：live/);assert.match(logs[3],/宿主注入已返回.*恢复在线补投/)
+  }finally{await bridge.closeAndWait();rmSync(dir,{recursive:true,force:true})}
+})
+
+test('Issue #25: registry absence is unavailable rather than falsely missing; archive overrides direct lookup',()=>{
+  const dir=tmp();let archive=[],registry=null;const agent={id:'abc',followup:async()=>{}}
+  let live=false
+  const bridge=createMainSessionBridge({dataDir:dir,agents:{get:()=>live?agent:null,list:()=>[]},getConfig:cfg,getWatched:()=>[],getComments:()=>({rows:[]}),getWorkspaceRegistry:()=>registry})
+  try{
+    assert.equal(bridge.status().targetState,'unavailable');registry={list:()=>[{id:'w',sessionIds:['abc']}],get archivedSessionIds(){return archive}}
+    assert.equal(bridge.status().targetState,'not-loaded');live=true;assert.equal(bridge.status().targetState,'live')
+    archive=['abc'];assert.equal(bridge.status().targetState,'archived');assert.equal(bridge.status().targetLive,false)
+  }finally{bridge.stop();rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('Issue #25: sync bridge off still observes target transitions without writes or model contact',async t=>{
+  t.mock.timers.enable({apis:['setInterval','setTimeout']})
+  const dir=tmp(),logs=[],calls=[];let live=false,at=new Date(2026,9,31,11).getTime(),reads=0
+  const settings={...cfg(),mainSessionBridgeEnabled:false,masterEnabled:true,lifeAgentMode:'active',ownerSpontaneousChatEnabled:true}
+  const agent={id:'abc',inject:async()=>calls.push('inject'),followup:async()=>calls.push('followup')}
+  const bridge=createMainSessionBridge({dataDir:dir,agents:{get:()=>live?agent:null,list:()=>[]},getConfig:()=>settings,
+    getWatched:()=>{reads++;return []},getComments:()=>({rows:[]}),getAccountTag:()=> 'a'.repeat(16),
+    getWorkspaceRegistry:()=>({list:()=>[{id:'w',sessionIds:['abc']}],archivedSessionIds:[]}),logger:{info:m=>logs.push(m)},now:()=>at})
+  const advance=async ms=>{at+=ms;t.mock.timers.tick(ms);await new Promise(resolve=>setImmediate(resolve))}
+  try{
+    bridge.start();await advance(5000);assert.equal(bridge.sessionDirectory().targetState,'not-loaded')
+    assert.equal(bridge.sessionDirectory().experienceAutoSyncEnabled,false);assert.equal(bridge.sessionDirectory().mainOwnerContactBridgeBlocked,false);assert.equal(bridge.sessionDirectory().mainOwnerContactEnabled,true)
+    assert.match(logs[0],/目标未就绪：not-loaded.*自动汇报已关闭.*技术状态不是 Life 意愿/)
+    live=true;await advance(10000);assert.match(logs[1],/已恢复在线：live/);assert.equal(bridge.sessionDirectory().targetLive,true)
+    await advance(15000);assert.equal(logs.length,2);assert.equal(reads,0);assert.deepEqual(calls,[])
+    assert.equal(bridge.ownerChatReadiness().eligible,true);assert.equal(bridge.status().pending,0)
+    settings.ownerSpontaneousChatEnabled=false;assert.equal(bridge.ownerChatReadiness().eligible,false)
+    assert.equal(bridge.status().ownerChat.attempts.length,0)
+  }finally{await bridge.closeAndWait();rmSync(dir,{recursive:true,force:true})}
+})
+
+test('Issue #25: unavailable silent host logs blocked receipt once, retains queue and never wakes model',async t=>{
+  t.mock.timers.enable({apis:['setInterval','setTimeout']})
+  const dir=tmp(),logs=[],rows={value:[]},calls=[];let at=Date.parse('2026-10-31T11:00:00+08:00')
+  const agent={id:'abc',followup:async()=>calls.push('followup')}
+  const bridge=createMainSessionBridge({dataDir:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:cfg,getWatched:()=>rows.value,getComments:()=>({rows:[]}),logger:{info:m=>logs.push(m)},now:()=>at})
+  const advance=async ms=>{at+=ms;t.mock.timers.tick(ms);await new Promise(resolve=>setImmediate(resolve))}
+  try{bridge.collect();rows.value=[watched('BV1234567890')];bridge.start();await advance(5000);assert.equal(bridge.status().pending,1)
+    assert.match(logs[1],/静默同步未完成：silent-unavailable/);await advance(10000);await advance(15000)
+    assert.equal(logs.length,2);assert.equal(bridge.status().pending,1);assert.deepEqual(calls,[])
+    agent.inject=async()=>calls.push('inject');await advance(15000);assert.equal(bridge.status().pending,0);assert.deepEqual(calls,['inject']);assert.match(logs[2],/宿主注入已返回/)
+  }finally{await bridge.closeAndWait();rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('default successful automatic batches remain bounded and compaction never requeues delivered life events',async t=>{
+  t.mock.timers.enable({apis:['setInterval','setTimeout']})
+  const dir=tmp(),rows=[],calls=[];let at=new Date().setHours(9,0,0,0),tokens=150000,native=0
+  const day=new Date(at),d=[day.getFullYear(),String(day.getMonth()+1).padStart(2,'0'),String(day.getDate()).padStart(2,'0')].join('-')
+  const agent={id:'abc',status:'idle',session:{seq:0},inject:async m=>{calls.push(m);agent.session.seq++},followup:async()=>assert.fail('automatic sync must not wake model')}
+  const {createMainSessionCompactor}=await import('../lib/main-session-compaction.mjs')
+  const policy={id:'abc',allowed:true,memorySettlementRequired:false}
+  const compactor=createMainSessionCompactor({getPolicy:()=>policy,getAgent:()=>agent,getServices:()=>({tokenMeter:{measure:()=>({totalTokens:tokens})},compaction:{compactNow:()=>{native++;agent.session.seq++;tokens=29000;return {summary:'fixture native'}}}}),now:()=>at})
+  const bridge=createMainSessionBridge({dataDir:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:cfg,getWatched:()=>rows,getComments:()=>({rows:[]}),now:()=>at,logger:{info(){}}})
+  try{
+    bridge.collect();for(let i=0;i<40;i++)rows.push({...watched('BV'+String(i).padStart(10,'0')),day:d,title:'PRIVATE-LIFE-EVENT-'+i,why:'private event body'})
+    bridge.start();for(let i=0;i<4;i++){t.mock.timers.tick(i===0?5000:15000);await new Promise(resolve=>setImmediate(resolve));assert.equal(calls.length,i+1);at+=3600000}
+    assert.equal((await bridge.deliver({silent:true})).skipped,'daily-limit');assert.equal(bridge.status().pending,8);assert.equal(calls.length,4)
+    for(const m of calls){assert.equal(m.source.kind,'plugin:dsh-dafeiyu-life');assert.match(m.content[0].text,/8 件真实事件/);assert.doesNotMatch(m.content[0].text,/PRIVATE-LIFE-EVENT|private event body|BV000/)}
+    await compactor.check();assert.equal(native,1);assert.equal(compactor.status().tokens,29000)
+    bridge.collect();assert.equal(bridge.status().pending,8);await compactor.check();assert.equal(native,1);assert.equal(calls.length,4)
+    const reopened=createMainSessionBridge({dataDir:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:cfg,getWatched:()=>rows,getComments:()=>({rows:[]}),now:()=>at});reopened.collect();assert.equal(reopened.status().pending,8);reopened.stop()
+  }finally{compactor.stop();await bridge.closeAndWait();rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('legacy collect-only preference stays off; reporting on/off does not erase memory or wake host',async()=>{
+ const dir=tmp(),rows={value:[]},settings={...cfg(),mainSessionAutoSync:false},calls=[],observed=[]
+ const agent={id:'abc',inject:async m=>calls.push(m),followup:async()=>assert.fail('manual report wakes model')}
+ try{
+  const bridge=createMainSessionBridge({dataDir:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:()=>settings,getWatched:()=>rows.value,getComments:()=>({rows:[]}),onNewEvents:(_id,events)=>observed.push(...events)})
+  bridge.collect();rows.value=[watched('BV1234567890')];bridge.collect();assert.equal(bridge.status().config.enabled,false);assert.equal(bridge.status().pending,0);assert.equal(observed.length,1);assert.equal((await bridge.deliver({force:true})).skipped,'manual-report-retired');assert.equal((await bridge.deliver({silent:true})).skipped,'disabled')
+  settings.mainSessionAutoSync=true;rows.value.push(watched('BV2234567890'));bridge.collect();assert.equal(bridge.status().pending,1)
+  settings.mainSessionBridgeEnabled=false;assert.equal((await bridge.deliver({silent:true})).skipped,'disabled');assert.equal(bridge.status().pending,1);assert.equal(calls.length,0)
+  settings.mainSessionBridgeEnabled=true;assert.equal((await bridge.deliver({silent:true})).sent,1);assert.equal(calls.length,1);assert.equal(observed.length,2);assert.equal(bridge.status().history,2);assert.equal((await bridge.deliver({silent:true})).sent,0)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+for(const scenario of ['native','changed-content','changed-incarnation','generic-edit'])test(`unknown inject history proof (${scenario}) never resends`,async()=>{
+ const dir=tmp(),rows={value:[]},surface=[],events=[];let calls=0,at=Date.parse('2026-10-31T11:00:00+08:00')
+ const session={id:'abc',seq:0,header:{id:'abc',createdAt:at,isSeeded:false},inheritedEventCount:0,deriveMessages:()=>surface}
+ const append=(type,data,surfaceOp)=>{const event={seq:session.seq++,time:at,type,data,surfaceOp};events.push(event);return event}
+ const agent={id:'abc',session,followup:async()=>assert.fail('no wake or resend'),inject:async m=>{calls++;append('user/message',m,'append');surface.push(m);throw Error('host accepted then transport lost')}}
+ const create=()=>createMainSessionBridge({dataDir:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:cfg,getWatched:()=>rows.value,getComments:()=>({rows:[]}),getSessionController:()=>({events:async req=>{const from=Math.max(0,req.beforeSeq-2);return {cursor:req.throughSeq,hasMore:from>0,records:events.slice(from,req.beforeSeq).map(event=>({type:'event',event}))}}}),now:()=>at})
+ try{
+  let bridge=create();bridge.collect();rows.value=[watched('BV1234567890')];assert.equal((await bridge.deliver({silent:true})).ok,false)
+  const id='compaction-1',checkpoint={id:'checkpoint',role:'user',source:{kind:'compact-checkpoint',compactionId:id},content:[{type:'text',text:'summary'}]};append('compaction/start',{compactionId:id,turn:null});append('compaction/summary',{compactionId:id,shadowedRange:{start:0,end:0},shadowedSeqs:[0]});append('user/message',checkpoint,{op:'replace',startSeq:0,endSeq:0});surface.splice(0,1,checkpoint)
+  // An incomplete compaction cannot prove delivery and must not resend.
+  bridge=create();assert.equal((await bridge.deliver({silent:true})).skipped,'delivery-unknown');assert.equal(calls,1)
+  append('compaction/end',{compactionId:id,turn:null})
+  if(scenario==='changed-content')events[0].data={...events[0].data,content:[{type:'text',text:'edited original'}]}
+  if(scenario==='changed-incarnation')session.header.createdAt++
+  if(scenario==='generic-edit'){append('fixture-replace',{}, {op:'replace',startSeq:3,endSeq:3});surface.length=0}
+  bridge=create();const settled=await bridge.deliver({silent:true});assert.equal(calls,1)
+  if(scenario==='native'){assert.equal(settled.sent,1);assert.equal(bridge.status().pending,0);assert.equal((await bridge.deliver({silent:true})).sent,0)}
+  else {assert.equal(settled.skipped,'delivery-unknown');assert.equal(bridge.status().pending,1)}
+ }finally{rmSync(dir,{recursive:true,force:true})}
 })

@@ -75,3 +75,17 @@ test('four-core product illustration is local and explicitly separates the plann
  assert.doesNotMatch(svg,/<script|<foreignObject|<image|(?:href=|xlink:href=)["']https?:\/\//)
  assert.match(readme,/自由工作台仍处于规划阶段/)
 })
+
+
+test('next-version direction opens the future roadmap without a separate section or navigation',()=>{
+  const heading='## 🌱 未来规划：让生活更有故事';
+  const start=readme.indexOf(heading),end=readme.indexOf('## ❤️ 致谢');
+  assert.ok(start>=0&&end>start);
+  const roadmap=readme.slice(start+heading.length,end).trimStart();
+  assert.match(roadmap,/^\*\*下一版本 /);
+  assert.doesNotMatch(readme,/^## .*下一版本预告|\]\(#[^)]*下一版本预告/m);
+  assert.ok(readme.includes('](#-未来规划让生活更有故事)'));
+  assert.match(agents,/下一版本方向.*未来规划开篇/);
+  assert.match(agents,/不另设独立预告章节或顶部导航入口/);
+  assert.match(roadmap,/以实际验收为准/);
+})

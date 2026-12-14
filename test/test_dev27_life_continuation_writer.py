@@ -9,8 +9,9 @@ import unittest
 
 SCRIPT=Path(__file__).resolve().parents[1]/'lib'/'life-continuation-write.py'
 BV='BV1abcde1234'
-STUB='''import json\nfrom types import SimpleNamespace\n_LIFE_WRITE_LAST_STATUS='verified'\ndef get_cred():return SimpleNamespace(dedeuserid='1234')\nasync def bili_video_like(bvid, reason):return json.dumps({'ok': True})\nasync def bili_follow_creator(bvid, reason):return json.dumps({'ok': True})\nasync def bili_video_collect(bvid, title, reason, visibility, motivation):\n assert visibility=='private'\n return json.dumps({'ok': True})\nasync def bili_reply(bvid, text, rpid, root, should_mention, mention_mode, sync_to_dynamic):\n assert (rpid,root,should_mention,mention_mode,sync_to_dynamic)==(0,0,False,'off',False)\n return json.dumps({'success': True})\n'''
+STUB='''import json\nfrom types import SimpleNamespace\n_LIFE_WRITE_LAST_STATUS='verified'\ndef get_cred():return SimpleNamespace(dedeuserid='1234')\nasync def bili_video_like(bvid, reason):return json.dumps({'ok': True})\nasync def bili_follow_creator(bvid, reason):return json.dumps({'ok': True})\nasync def bili_video_collect(bvid, title, reason, visibility, motivation):\n assert visibility=='private'\n return json.dumps({'ok': True})\nasync def bili_reply(bvid, text, rpid, root, should_mention, mention_mode, sync_to_dynamic, **kwargs):\n assert (rpid,root,should_mention,mention_mode,sync_to_dynamic)==(0,0,False,'off',False)\n return json.dumps({'success': True})\nasync def bili_unfollow_creator(uid, reason):\n assert uid==4567\n return json.dumps({'ok':True})\nasync def bili_favorite_folder_delete(fid, reason):\n assert fid==7654\n return json.dumps({'ok':True})\n'''
 TOOLS={'like_video':'bili_video_like','collect_video':'bili_video_collect','follow_creator':'bili_follow_creator','comment_video':'bili_reply'}
+EXACT_TOOLS={'comment_meme':'bili_reply','unfollow_creator':'bili_unfollow_creator','delete_folder':'bili_favorite_folder_delete'}
 
 class LifeContinuationWriter(unittest.TestCase):
     def setUp(self):
@@ -25,7 +26,7 @@ class LifeContinuationWriter(unittest.TestCase):
         payload.update(changes)
         env={**os.environ,'BILI_DUTY_HOME':str(self.home),'BILI_LIFE_ACTION_URL':'http://127.0.0.1:1234',
              'BILI_LIFE_ACTION_TOKEN':'f'*64,'BILI_LIFE_CONTINUATION_RUNNER':'1',
-             'BILI_LIFE_EXPECT_UID':'1234','BILI_MCP_TOOLS':TOOLS.get(action,'bili_reply')}
+             'BILI_LIFE_EXPECT_UID':'1234','BILI_MCP_TOOLS':EXACT_TOOLS.get(action,TOOLS.get(action,'bili_reply')),'BILI_LIFE_PREAPPROVED_TICKET':'fixture'}
         result=subprocess.run([sys.executable,str(SCRIPT)],input=json.dumps(payload,ensure_ascii=False),
                               text=True,capture_output=True,env=env,timeout=8)
         self.assertEqual(result.returncode,0,result.stderr)
@@ -47,5 +48,12 @@ class LifeContinuationWriter(unittest.TestCase):
         self.assertEqual(self.run_writer(uid='6789')['attempted'],False)
     def test_comment_target_is_root_only(self):
         self.assertEqual(self.run_writer(rpid=123)['attempted'],False)
+
+    def test_native_exact_writer_requires_bound_shape(self):
+        for action,target,detail in [('comment_meme',BV,{'type':'meme','name':'分类/笑','sha256':'a'*64}),('delete_folder','7654',{'type':'folder','title':'大肥鱼·主题','createdDay':'2026-12-01'}),('unfollow_creator','4567',{'type':'unfollow','followedAt':'2026-11-01T10:00:00'})]:
+            with self.subTest(action=action):
+                self.assertEqual(self.run_writer(action,target=target,detail=detail)['status'],'verified')
+                self.assertEqual(self.run_writer(action,target=target)['attempted'],False)
+                self.assertEqual(self.run_writer(action,target=target,detail={**detail,'unexpected':1})['attempted'],False)
 
 if __name__=='__main__':unittest.main()

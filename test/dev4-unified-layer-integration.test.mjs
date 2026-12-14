@@ -84,7 +84,11 @@ test('A07: 所有私密主 Session 读取都必须有统一披露路由，所有
  const guarded=new Set([...source.matchAll(/callOwnerManual\('([^']+)'/g)].map(x=>x[1]))
  assert.deepEqual([...guarded].sort(),sessionOwnerWriteTools().sort(),'every manual owner write adapter must route through callOwnerManual')
  const autonomousWrites=registeredLifeWrites('episode')
- assert.deepEqual(autonomousWrites.map(x=>x.action).sort(),['collect_video','comment_video','follow_creator','like_video'])
+ assert.deepEqual(autonomousWrites.map(x=>x.action).sort(),['collect_video','comment_meme','comment_video','delete_folder','follow_creator','like_video','unfollow_creator'])
+ for(const [action,permissionFlag,executorTool] of [['comment_meme','commentMemesEnabled','bili_reply'],['delete_folder','autoFavoriteDelete','bili_favorite_folder_delete'],['unfollow_creator','agentFollowEnabled','bili_unfollow_creator']]){
+  const row=autonomousWrites.find(x=>x.action===action)
+  assert.equal(row.permissionFlag,permissionFlag);assert.equal(row.executorTool,executorTool)
+ }
  assert.ok(autonomousWrites.every(x=>x.risk==='write'&&typeof x.permissionFlag==='string'&&x.executorTool))
  assert.deepEqual(registeredLifeWrites('main-session'),[],'Episode auto-writes cannot be silently exposed as main-session manual writes')
  const localGate=source.slice(source.indexOf('authorizePrivateRead:({tool,args,ownerTurn,isCurrent,scope,read})=>{'),source.indexOf('dataDir: stateDir,',source.indexOf('authorizePrivateRead:({tool,args,ownerTurn,isCurrent,scope,read})=>{')))
@@ -92,6 +96,8 @@ test('A07: 所有私密主 Session 读取都必须有统一披露路由，所有
  assert.match(localGate,/executeMainSessionPrivateRead\(\{willingness:lifeWillingness/,'offline private memory must use the existing Life willingness engine')
  assert.doesNotMatch(localGate,/return read\(args\)/,'offline private memory must not bypass willingness')
  assert.match(source,/isLocalReadScope:isLocalLifeWillingnessScope/,'synthetic local scope must be restricted inside the Life arbiter')
+ assert.match(source,/resolveLifeWillingnessScope\(\{platformReady:platformReady\(\),/,'local scope selection must follow live platform readiness, not a cached Bilibili binding')
+ assert.match(source,/if\(platformReady\(\)&&trustedLifeAccountTag\(\)\)return ''/,'a valid account scope suppresses local scope only while the platform is actually ready')
  assert.match(source,/createLifeActionRecords\(\{dataDir:stateDir,getAccountTag:lifeWillingnessScope\}\)/,'local private-read decisions must retain the existing redacted action audit')
  assert.match(source,/\['unavailable','work'\]\.includes\(integration\?\.mode\)/,'synthetic local scope must not enable Life decisions in work mode')
 })
@@ -122,17 +128,17 @@ test('A05: 两个 Social coordinator 实例并发入队时不覆盖彼此的 dur
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
-test('A11: 默认每天30条，旧事实替换、重复强化不占新增额度',()=>{
- const p=ltmTest.policyOf(config);assert.equal(p.dailyQuota,30)
+test('A11: 取消每日主动记忆额度，旧事实替换和重复强化保留',()=>{
+ const p=ltmTest.policyOf(config);assert.equal(p.dailyQuota,undefined)
  const data={version:3,scope:'dafeiyu-identity',policy:{...p,dailyQuota:1},memories:[],traces:[],deleted:[]}
- const first=ltmTest.addMemoryToStore(data,{text:'主人长期喜欢独立游戏',source:'main-session-ai',importance:.6,fact_key:'主人.偏好.游戏'})
+ const first=ltmTest.addSemanticMemoryToStore(data,{category:'stable_profile',text:'主人长期喜欢独立游戏',source:'main-session-ai',importance:.6,fact_key:'主人.偏好.游戏'})
  assert.equal(first.ok,true)
- const next=ltmTest.addMemoryToStore(data,{text:'主人现在更喜欢解谜游戏',source:'main-session-ai',importance:.6,fact_key:'主人.偏好.游戏'})
+ const next=ltmTest.addSemanticMemoryToStore(data,{category:'stable_profile',text:'主人现在更喜欢解谜游戏',source:'main-session-ai',importance:.6,fact_key:'主人.偏好.游戏'})
  assert.equal(next.ok,true,'同一个事实键更新不占新名额')
- const dup=ltmTest.addMemoryToStore(data,{text:'主人现在更喜欢解谜游戏',source:'main-session-ai',importance:.6,fact_key:'主人.偏好.游戏'})
+ const dup=ltmTest.addSemanticMemoryToStore(data,{category:'stable_profile',text:'主人现在更喜欢解谜游戏',source:'main-session-ai',importance:.6,fact_key:'主人.偏好.游戏'})
  assert.equal(dup.ok,true);assert.equal(dup.duplicate,true)
- const blocked=ltmTest.addMemoryToStore(data,{text:'主人计划每周学习一个新话题',source:'main-session-ai',importance:.6})
- assert.equal(blocked.quotaExceeded,true)
+ const blocked=ltmTest.addSemanticMemoryToStore(data,{category:'stable_profile',text:'主人计划每周学习一个新话题',source:'main-session-ai',importance:.6})
+ assert.equal(blocked.ok,true);assert.equal(blocked.quotaExceeded,undefined)
 })
 
 test('Memory Consolidation: 显式关闭时不整理；无证据或模型输出不可信不能删除原始记忆',async()=>{

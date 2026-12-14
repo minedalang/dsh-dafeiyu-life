@@ -117,7 +117,7 @@ test('active 模式不再发起 social-shadow 模型，旧快照仍只作为历�
  assert.match(planner,/outcome.result='social-signal-considered'/)
  assert.match(ui,/历史影子记录/)
  const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
- assert.match(html,/鱼的记忆/);assert.match(html,/人格成长（实验性）/)
+ assert.match(html,/鱼的记忆/);assert.match(html,/人格成长（开发中）/)
 })
 
 import {createUniversalLifeEpisodes} from '../lib/life-universal-episodes.mjs'

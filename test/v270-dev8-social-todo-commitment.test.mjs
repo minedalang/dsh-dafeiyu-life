@@ -268,6 +268,7 @@ test('自主延期探索与待办分离：同模型明确选中真实候选才�
  const id='1234567890abcdef12345678';let calls=0,writes=0,todos=0;
  const batcher=createInteractionBatcher({delayMs:1,requireVoluntaryReads:true,getPersona:()=>'',invoke:async prompt=>{
   calls++;assert.match(prompt,/deferredExplorationCandidates/);assert.match(prompt,new RegExp(id));
+  assert.match(prompt,/仅收下推荐、可能有空看看或觉得有趣都不等于承诺/);assert.match(prompt,/不代表鱼鱼没有观看能力/);assert.doesNotMatch(prompt,/未提供该菜单或读取失败时，不得声称拥有/);
   return JSON.stringify({items:[{id:'0',action:'reply',reply:'这题材挺勾起我的好奇心，想找个闲暇了解画面。',todoDisposition:'none',futureReadCommitment:false,deferredExploration:{id,goal:'observe_video'}}]})
  }});
  try{
@@ -294,6 +295,56 @@ test('延期探索失败、伪造候选、混用承诺或陌生人视觉目标�
     assert.equal(calls,kind==='ordinary-interest'?1:2);
    }
    assert.equal(writes,kind==='ledger-failed'?1:0);assert.equal(todos,kind==='ordinary-interest'?1:0);
+  }finally{batcher.stop()}
+ }
+})
+
+ test('verified incoming public comment can volunteer an exact deferred video interest without a reply or todo',async()=>{
+  const id='comment:1234567890abcdef12345678';
+  for(const allowed of [true,false]){let calls=0,writes=0;const batcher=createInteractionBatcher({delayMs:1,requireVoluntaryReads:true,getPersona:()=>'',invoke:async()=>{calls++;return JSON.stringify({items:[{id:'0',action:'skip',todoDisposition:'none',futureReadCommitment:false,...(calls===1?{deferredExploration:{id,goal:'read_link'}}:{})}]})}});
+  try{await batcher.generate({kind:'comment',role:'stranger',trigger:'incoming',uid:UID,text:'公开讨论',verifiedCommentSource:allowed,allowTodoIntake:true,deferredExplorationCandidates:[{id,goals:['read_link']}],onDeferredExploration:p=>{writes++;return {ok:true,...p}}});assert.equal(writes,allowed?1:0)}finally{batcher.stop()}
+  }
+ });
+
+test('陌生人公开分享：没有私信视觉菜单仍可自主接受 now 只读待办，不强制行动',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'stranger-public-watch-'));const todos=createOwnerTodoEngine({dataDir:dir,now:()=>T});let accept=true,calls=0;const text=`https://www.bilibili.com/video/${BV}/ 你看看这个`;
+ const batcher=createInteractionBatcher({delayMs:1,requireVoluntaryReads:true,getPersona:()=>'',invoke:async prompt=>{
+  calls++;assert.match(prompt,/即使当前私信菜单没有 shared_video/);
+  return JSON.stringify({items:[accept?{id:'0',action:'skip',todoDisposition:'accept',todoTiming:'now',futureReadCommitment:true,suggestedTodo:{type:'watch_video',bvid:BV,evidence:BV}}:{id:'0',action:'skip',todoDisposition:'none',futureReadCommitment:false}]})
+ }});
+ try{
+  const run=id=>batcher.generate({kind:'dm',role:'stranger',trigger:'incoming',uid:UID,text,messageId:id,availableContexts:[],allowTodoIntake:true,onTodoProposal:p=>intakeAiReadProposals({row:{incoming:true,senderUid:UID,messageId:id,timestampMs:T,text},channel:'dm',currentMessages:[text],decide:()=>({decision:'allow'}),todos,now:()=>T,...p})});
+  await run('first');assert.equal(todos.list().length,1);assert.equal(todos.list()[0].bvid,BV);assert.equal(todos.list()[0].acceptance.timing,'now');assert.equal(todos.list()[0].ownerAuthorized,false);
+  accept=false;await run('second');assert.equal(todos.list().length,1);assert.equal(calls,2);
+ }finally{batcher.stop();rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('DM 事实修订仍使用原紧凑上下文，而非回退到旧全量表达路线',async()=>{
+ const prompts=[];let proposals=0;
+ const batcher=createInteractionBatcher({delayMs:1,getPersona:()=>'',getContextMode:()=>"full",requireVoluntaryReads:false,invoke:async prompt=>{
+  prompts.push(prompt);return JSON.stringify({items:[prompts.length===1?
+   {id:'0',action:'reply',reply:'我决定之后去看。',todoDisposition:'accept',futureReadCommitment:true,suggestedTodo:{type:'watch_video',bvid:BV,evidence:BV}}:
+   {id:'0',action:'reply',reply:'这次先不决定啦。',todoDisposition:'none',futureReadCommitment:false}]})
+ }});
+ try{
+  const out=await batcher.generate({kind:'dm',role:'stranger',trigger:'incoming',uid:UID,text:'分享 '+BV,allowTodoIntake:true,
+    sharedVideoContext:JSON.stringify({verified:true,bvid:BV,visualObserved:true,visualDescription:'实际抽样画面：一只鸟站在树枝上'}),
+    onTodoProposal:()=>{proposals++;return {ok:false,error:'not-saved'}}});
+  assert.equal(out,'这次先不决定啦。');assert.equal(prompts.length,2);assert.equal(proposals,1);
+  for(const prompt of prompts)assert.match(prompt,/实际抽样画面：一只鸟站在树枝上/);
+  assert.match(prompts[1],/仅修订编号0这一轮/);
+ }finally{batcher.stop()}
+})
+
+test('两种表达路线共用兴趣与承诺语义，允许不生成待办',async()=>{
+ for(const [kind,requireVoluntaryReads] of [['dm',true],['comment',false]]){
+  let prompt='',writes=0;
+  const batcher=createInteractionBatcher({delayMs:1,requireVoluntaryReads,getContextMode:()=>"full",getPersona:()=>'',invoke:async p=>{prompt=p;return JSON.stringify({items:[{id:'0',action:'reply',reply:'听起来蛮有意思的，哪天碰到再看看。',todoDisposition:'none',futureReadCommitment:false}]})}});
+  try{await batcher.generate({kind,role:'stranger',trigger:'incoming',uid:UID,text:'给你安利一部作品',allowTodoIntake:true,onTodoProposal:p=>{if(p.todoDisposition==='accept')writes++;return {ok:true,complete:false}}});
+   assert.match(prompt,/仅收下推荐、可能有空看看或觉得有趣都不等于承诺/);
+   assert.doesNotMatch(prompt,/若你愿意探索，可输出 todoDisposition="accept"/);
+   assert.equal(writes,0);
   }finally{batcher.stop()}
  }
 })

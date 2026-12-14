@@ -6,7 +6,7 @@ import {join,resolve} from 'node:path'
 import {spawnSync,spawn} from 'node:child_process'
 import {createBiliReadBudget,BiliReadDeferredError} from '../lib/bili-read-budget.mjs'
 import {createNetworkPollBackoff} from '../lib/network-poll-backoff.mjs'
-import {verifyProductionVisionPacket,startProductionVisionHostExecutor} from '../lib/vision-host-owned-executor.mjs'
+import {verifyProductionVisionPacket,startProductionVisionHostExecutor} from './fixtures/retired-headless/vision-host-owned-executor.mjs'
 
 const root=()=>mkdtempSync(join(tmpdir(),'bili-281-19-'))
 const BV='BV1uNk1YxEJQ'
@@ -14,17 +14,17 @@ const tag='1234567890abcdef'
 const noop={warn(){}}
 // The Windows runner exports the actual Conda Python path as PYTHON.
 const pythonExecutable=process.env.PYTHON||'python3'
-test('six-hour dm-unread success does not reduce a dm-list -509 floor',()=>{
+test('two-hour dm-unread success does not reduce a dm-list -509 floor',()=>{
   const dir=root();let now=1_800_000_000_000
   try{
     const budget=createBiliReadBudget({dataDir:dir,now:()=>now,logger:noop})
     budget.noteError(new Error('HTTP 200 code=-509'),'dm-list')
-    assert.equal(budget.status().dmListIntervalMinutes,10)
-    now+=6*60*60_000+1
+    assert.equal(budget.status().dmUnreadIntervalMinutes,10)
+    now+=2*60*60_000+1
     budget.noteSuccess('dm-unread')
-    assert.equal(budget.status().dmListIntervalMinutes,10)
+    assert.equal(budget.status().dmUnreadIntervalMinutes,10)
     budget.noteSuccess('dm-list')
-    assert.equal(budget.status().dmListIntervalMinutes,5)
+    assert.equal(budget.status().dmUnreadIntervalMinutes,5)
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
 test('network backoff preserves different lanes across concurrent processes',async()=>{
@@ -154,10 +154,13 @@ test('production visual host requires per-round capability and closes after rele
 })
 test('main video production route binds the per-round capability and never edits manual host whitelist',()=>{
   const index=readFileSync(resolve('index.js'),'utf8'),py=readFileSync(resolve('lib/vision_dsh.py'),'utf8')
-  assert.match(index,/startProductionVisionHostExecutor/)
-  assert.match(index,/\.\.\.\(productionVisionExecutor\?\.env\|\|\{\}\)/)
-  assert.match(index,/child\.once\('close',closeVisionHost\)/)
-  assert.match(py,/vision_host_required_unavailable/)
+  const scoped=readFileSync(resolve('lib/scoped-host-vision-read.mjs'),'utf8')
+  assert.match(index,/callScopedHostVision\(\{llm:native,selection:selected/)
+  assert.match(scoped,/BILI_MCP_TOOLS:'bili_preview_vision'/)
+  assert.match(scoped,/randomBytes\(32\)/)
+  assert.match(scoped,/stopAndWait\(\)/)
+  assert.match(scoped,/server.close\(resolve\)/)
+  assert.match(scoped,/BILI_VISION_DSH_ARGV:''/)
 })
 
 test('every standalone MCP social/public information read has a shared admission gate',()=>{

@@ -37,3 +37,14 @@ test('radio group returning to the original selection clears both field drafts',
  a.checked=true;b.checked=false;tracker.change(a,save,'life');tracker.change(b,save,'life')
  assert.equal(tracker.has(),false)
 })
+
+test('production preset staging captures changed controls before mutation and retains the independent save group',async()=>{
+ const {readFileSync}=await import('node:fs'),ui=readFileSync('lib/management-console.js','utf8');
+ const trackerSource=ui.slice(ui.indexOf('const createSettingDraftTracker='),ui.indexOf("const API='/api/bili-duty'"));
+ const stageSource=ui.slice(ui.indexOf('const stagePresetFields='),ui.indexOf('const trackSettingChange='));
+ const actual=new Function(trackerSource+'return createSettingDraftTracker()')(),fields={a:{type:'checkbox',checked:false},frames:{value:'24'},saveA:{id:'saveA'},saveB:{id:'saveB'}};let updates=0;
+ const stage=new Function('$','settingDraftTracker','mobileViewOnly','settingPanel','summarizeSaveDrafts',stageSource+'return stagePresetFields')(id=>fields[id],actual,false,()=>null,()=>updates++);
+ stage(['a'],'saveA',()=>{fields.a.checked=true});stage(['frames'],'saveB',()=>{fields.frames.value='48'});
+ assert.equal(actual.drafts.size,2);assert.equal(actual.drafts.get('saveA').fields.has(fields.a),true);assert.equal(actual.drafts.get('saveB').fields.has(fields.frames),true);
+ actual.saved(fields.saveB);assert.equal(actual.drafts.size,1);stage(['a'],'saveA',()=>{fields.a.checked=false});assert.equal(actual.has(),false);assert.equal(updates,3);
+})

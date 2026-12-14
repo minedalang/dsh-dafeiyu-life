@@ -12,19 +12,22 @@ const list = dir => existsSync(dir) ? readdirSync(dir,{withFileTypes:true}).filt
 const pythonPattern = /^test[A-Za-z0-9_-]*\.py$/;
 const pythonList = dir => existsSync(dir) ? readdirSync(dir,{withFileTypes:true}).filter(x=>x.isFile() && /^test.*\.py$/.test(x.name)).map(x=>x.name).sort() : [];
 const isText = x => typeof x === 'string' && x.trim().length >= 16;
+// Git checkout may use CRLF; compare only canonical line endings, not whitespace.
+const auditText = value => value.replace(/\r\n/g,'\n');
 
 /** Historical audit records are immutable. A replacement may later be retired again,
  * but only an explicit, forward-only chain ending in a currently active assertion
  * can justify the absence of an earlier replacement. */
 export function activeRetiredAssertionReplacement(source, item, allRecords) {
+  source = auditText(source);
   let current = item;
   while (true) {
     if (typeof current?.newCheck !== 'string' || !current.newCheck) return false;
-    if (source.includes(current.newCheck)) return true;
+    if (source.includes(auditText(current.newCheck))) return true;
     const index = allRecords.indexOf(current);
     if (index < 0) return false;
     const successors = allRecords.slice(index + 1).filter(
-      next => next.file === current.file && next.oldCheck === current.newCheck
+      next => next.file === current.file && typeof next.oldCheck === 'string' && auditText(next.oldCheck) === auditText(current.newCheck)
     );
     if (successors.length !== 1) return false;
     current = successors[0];
@@ -73,8 +76,8 @@ export function validateInventory(catalog,{active,archived,python,readTest}) {
       errors.push('Retired assertion requires active file, old/new contract, reason and date: '+String(item.file));
       continue;
     }
-    const source = readTest(item.file);
-    if (source.includes(item.oldCheck)) errors.push('Retired assertion still active: '+item.file);
+    const source = auditText(readTest(item.file));
+    if (source.includes(auditText(item.oldCheck))) errors.push('Retired assertion still active: '+item.file);
     if (!activeRetiredAssertionReplacement(source,item,catalog.retiredAssertions)) errors.push('Retired assertion replacement missing: '+item.file);
   }
   for (const [name, meta] of Object.entries(catalog.registeredPython)) {

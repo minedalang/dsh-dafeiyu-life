@@ -1,10 +1,45 @@
-# 2.8.4 发布测试入口
+# 当前测试入口（2.8.6）
+
+本节为现行规范；下方 2.8.4 / 2.8.0 保留历史说明。详见 [dev.2 测试治理](architecture/2.8.5-dev2-test-governance.md)。
+
+| 模式 | Node | Python | 使用时机 |
+|---|---|---|---|
+| 定向 | 指定实际文件 | 指定实际文件 | 日常改动 |
+| quick | 现行核心清单及既有专项 | 四项既有关键测试文件 | 快速健康检查 |
+| regression | 全部现行根目录 Node（含既有独立专项） | 四项关键文件 + 显式指定文件，去重 | 阶段验收 |
+| full | 全部现行根目录 Node | 完整 `test*.py` 原生发现（另有既有前置专项） | 正式发布、跨语言/运行时/迁移恢复及影响不明 |
+| legacy | 历史归档 | 既有前置专项（如解释器可用） | 历史审计，不代表正式验收 |
+
+```powershell
+.\run-tests.bat regression
+# 额外文件请按影响审计选择；以下为真实专项示例
+.\run-tests.ps1 -Mode regression -PythonTests @('test_v282_dev18_official_dynamic_stream.py')
+.\run-tests.ps1 -Mode full
+```
+
+`-PythonTests` 仅限 regression，必须是 `test/` 下真实根目录文件名；拒绝不存在的文件、通配符及路径，不因 `Ran 0 tests` 的文件名错误而误判通过。Node 覆盖不按影响报告自动缩减。四项关键 Python 文件仍使用既有前置及末尾运行次序；重复选择前置文件不会再次运行。回归模式不是正式放行；Windows 普通及管理员 full、PR/main 和 Tag CI 仍为双全量。云端仅执行相关定向测试。
+
+## 2.8.6-dev.13 · 受限账号期间的离线社交验收
+
+在源码根目录执行下列定向测试，不需要启动 DSH、扫码或访问真实 B站，不使用真实账号目录，也不调用收费模型。测试使用独立临时目录、合成来信、虚拟时间、合成回执和受控注入的推送快照；用真实通知调度器、私信引擎、原事务门禁与健康状态投影验证相应行为。评论这里只验证调度派发，不是完整评论执行器；不是产品级模拟模式，也不是实际投递证明。
+
+```powershell
+node --test test/dev13-local-websocket.test.mjs test/dev13-social-offline-integration.test.mjs test/rc5-dm-offline-simulation.test.mjs test/message-burst.test.mjs test/v281-rc-notification-sentinel-scheduler.test.mjs test/v281-rc-notification-sentinel-health.test.mjs test/v271-dev3-three-phase-execution.test.mjs test/v271-dev4-life-agent-phase6ijk-send-transactions.test.mjs
+python -m unittest discover -s test -p test_v271_three_phase_outbound_gate.py
+npm run check:test-governance
+```
+
+`test/dev13-local-websocket.test.mjs` 使用 Node 22 自带 WebSocket 客户端和仅绑定 `127.0.0.1` 随机端口的测试服务，传输自定义合成计数 JSON；真实本地握手、文本帧、断线，夹具驱动恢复连接，HTTP 降级仍为合成计数回调。覆盖断线期间新消息补收、恢复后去重、明确拒绝不降级。不复刻 B站私有协议或认证，不测试生产自动重连/心跳；运行机器需允许本地回环监听。
+
+Node 跨语言门禁测试使用自身的 Python 查找路径；若不可用应先配置测试环境，不得跳过门禁冒充通过。Python 使用可用的 Python 3；此专项无需真实 SDK 登录或网络连接。测试临时数据不会导入实际记忆，真实账号仍须遵守平台限制。预计解封日期不是恢复证据；真实平台验收仅在官方确认恢复及相应权限允许时进行，不自动补发积压消息。Windows/DSH 宿主、完整评论引擎及真实管理页面仍须单独验收。
+
+# 2.8.4 发布测试入口（历史）
 
 现行 [功能/用例清单](release/2.8.4-release-checklist.md) 与 [发布命令](release/2.8.4-publish-commands.md) 优先。全量原生发现根目录测试，catalog 仅保留既有保护和历史审计；云端仅运行定向回归，Windows 普通及管理员 full 是发布门禁。真实短时验收按用例执行，不把长期自然联想数量当成强制成功指标；长周期稳定性仍可另行观察。日常开发无需登记、Hook 或专用安装器，参见 [开发与发布流程](development-workflow.md)。以下为 2.8.0 历史治理说明。
 
 ## GitHub Actions：查看失败原因
 
-PR / main 与 Tag 发布流水线仍执行完整 Node/Python 回归。Node 使用原生测试事件输出失败文件、用例、位置、简短异常及总数；在 Actions 运行页 **Summary** 查看失败汇总，Annotations 查看定位信息。完整原生 TAP 作为 `node-full-tap-<run_attempt>` 附件保存 14 天，失败时也上传。报告器不改变测试范围、跳过规则或退出码；Python 及发布门禁保持原样。旧运行不会补生成新报告。
+PR / main 与 Tag 发布流水线仍执行完整 Node/Python 回归。Node 使用原生测试事件输出失败文件、用例、位置、简短异常及总数；在 Actions 运行页 **Summary** 查看失败汇总，Annotations 查看定位信息。完整原生 TAP 作为 `node-full-tap-<run_attempt>` 附件保存 14 天，失败时也上传。Node 22 原生子进程测试事件与直接 stdout 混用有已知反序列化问题（nodejs/node#64061、#65934，22.x 回移 #65807 尚待合并）。§74 降并发后仍在另一私信文件发生同类异常，因此 PR/main 与 Tag 的完整 Node 回归步骤统一使用已包含上游 #64706、#62704 修复的 Node 24.20.0 LTS（官方发行记录：https://nodejs.org/en/blog/release/v24.20.0），保留并发2、进程隔离、全文件发现和真实退出码。安装、语法/发行守卫、后续自检和打包仍使用 Node 22，用户宿主 engines.node >=22 与 Windows full 不变；这不是把 Node24 CI 冒充 Node22 全量。异常须查完整 TAP，不能自动忽略或重试变绿。报告器不改变测试范围、跳过规则或退出码；Python 及发布门禁保持原样。旧运行不会补生成新报告。
 
 # 2.8.0 测试执行与历史测试治理
 
@@ -40,3 +75,240 @@ PowerShell 可运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\run-
 ## 当前尚未解决的事项
 
 原 Windows 完整日志存在旧版本锁定断言、旧管理界面字符串、主 Session 工具契约、跨平台符号链接权限与 Python 回执模拟接口等混合失败。此次修复了可复现的测试夹具、清理顺序与运行入口；**不声称所有旧版业务断言已修复**。完整审计仍应针对各个 `not ok` 分类修复，尤其账号隔离、Life 唤醒、跨进程锁、外发回执和不可重放行为。
+
+## dev.13 第六阶段：设置回读和已知私信限制
+
+在源码根目录使用 Node 22，执行以下离线定向测试（PowerShell 同样适用）：
+
+```powershell
+node --test test/v271-dev9-config-host-mirror.test.mjs test/v271-dev41-video-agent-configurable-interval.test.mjs test/v280-management-settings-final-contract.test.mjs test/dm-autoreply.test.mjs test/dev13-local-websocket.test.mjs test/dev13-social-offline-integration.test.mjs test/rc5-dm-offline-simulation.test.mjs
+python -m unittest discover -s test -p test_v271_three_phase_outbound_gate.py
+```
+
+覆盖真实设置保存/回读/磁盘、宿主镜像故障及版本化 Life 设置入口，已确认限制在模型调用前阻止私信回复、保留来信历史且不重放，以及本地 WebSocket 与模拟 HTTP 切换。使用临时数据和模拟适配器，不要求真实账号解封；不是完整 DSH 产品模拟入口。真实平台禁止的操作不得用于验收。
+
+## dev.13 第七、八阶段：可手动操作的开发模拟器（源码目录）
+
+在已应用第六阶段累计补丁的源码根目录使用 Node 22：
+
+```powershell
+node tools/dev13-social-simulator.mjs --demo
+node tools/dev13-social-simulator.mjs
+```
+
+第一条自动执行一组离线场景；第二条进入交互命令行，每输入一行按 Enter 查看 JSON 结果。只输入合成内容，不输入真实私信或凭据。该工具不依赖 DSH 宿主、不读取真实配置和账号、不调用模型服务，不进入真实记忆网关。唯一网络连接为本机 `127.0.0.1` 随机端口的合成 WebSocket；HTTP 为内存模拟回调，回复为固定测试夹具，所有回执均为合成。正常退出关闭服务并删除本次独立临时目录。该工具不随普通 npm 安装分发，需从源码根目录运行。
+
+| 命令 | 预期 |
+|---|---|
+| `dm 模拟来信` | 真实私信引擎处理合成消息，两条合成气泡回执 |
+| `duplicate` | 重复通知不新增外发 |
+| `drop` | 本地 WebSocket 断开，进入 HTTP 模拟模式 |
+| `dm 断线来信` | 虚拟时间推进，HTTP 模拟补收 |
+| `connect` | 恢复本地 WebSocket，已有消息不重发 |
+| `comment` / `at` | 第八阶段：对应通知类别派发，真实评论引擎核对合成来源并返回模拟评论回执 |
+| `deny-send` 后 `dm 模拟来信` | 发送限制前置门禁，无回复生成、无发送尝试 |
+| `unknown-next` 后 `dm 模拟来信` | 在新的未封禁模拟会话中，首气泡投递未知，剩余停止，重复通知不重发 |
+| `unknown-comment-next` 后 `comment` | 第八阶段：评论投递未知，无确认回执；重复通知、重连及一致性核对不重发 |
+| `block-source` 后 `tick` | 明确阻断不降级 HTTP；第八阶段 `connect` 也不能解除明确阻断 |
+| `status` / `quit` | 查看当前模拟状态 / 关闭并清理 |
+
+每次重开工具均为全新模拟会话；时间步长只是虚拟时钟，不代表生产请求频率或等待时间。`httpCounterReads` 仅计模拟计数回调，`attempts` 与 `confirmed` 均非平台投递记录。第八阶段增加 `commentGenerated`、`replyReads`、`mentionReads`、`commentAttempts`、`commentConfirmed`，计数和回执同为合成。评论引擎仅通过离线真实模块联调，来源核验与模型及外发适配器由夹具提供；不能据此认定真实模型、生产完整外发事务链、生产自动重连、DSH 页面、真实记忆网关隔离或平台授权已验收。真实受限账号不得用于发送测试。
+
+定向复验：
+
+```powershell
+node --test test/dev13-social-simulator.test.mjs test/dev13-local-websocket.test.mjs test/dev13-social-offline-integration.test.mjs test/rc5-dm-offline-simulation.test.mjs test/dm-autoreply.test.mjs test/v281-rc-notification-sentinel-scheduler.test.mjs test/v281-rc-notification-sentinel-health.test.mjs test/v281-rc-notification-sentinel-comment-detail.test.mjs test/comment-reply-thread-v2437.test.mjs test/v262-at-comment-recovery.test.mjs
+```
+
+## dev.13 第九阶段：官方网页只读通知观测（源码工具）
+
+维护者批准独立只读接收测试能力；本阶段先实现不绑定账号、不访问网络的 HAR 观察工具。使用官方网页正常接收消息，记录自然到达事件时间，导出已清理的 HAR 并在本地执行：
+
+```powershell
+node tools/dev13-notification-observer.mjs "G:\Downloads\message.bilibili.com.har"
+```
+
+可附加 `--mark dm=120.5` 或 `--mark reply=180` 等人工观察标记（相对 HAR 起点的秒数，支持 dm/reply/at/like/system）。仅用于比较先后时间，不能证明因果或推送协议语义。输出仅包含固定接口标签、状态码、相对时刻、帧方向和操作码类型；不输出原 URL、查询参数、请求头、正文、二进制帧内容或账号标识。工具不加载插件、不读取记忆、不提交请求、不解析认证协议。HAR 原件仍可能敏感，避免直接分享，优先分享工具生成的 JSON。源码工具尚非 DSH 管理中心的只读模式，也不是官方 WebSocket 适配器。
+
+定向验收：`node --test test/dev13-notification-observer.test.mjs test/dev13-social-simulator.test.mjs test/dev13-local-websocket.test.mjs test/dev13-social-offline-integration.test.mjs`。真实平台接入、授权推送、生产连接生命周期及管理中心操作仍待实施/验收。
+
+## dev.13 第十阶段：隔离的只读接收模拟入口
+
+在源码目录执行（只使用本地回环连接和合成计数，不加载真实账号）：
+
+```powershell
+node tools/dev13-social-simulator.mjs --receive-only --demo
+node tools/dev13-social-simulator.mjs --receive-only
+```
+
+交互命令 `dm`、`comment`、`at`、`duplicate`、`drop`、`connect`、`deny-send`、`block-source`、`tick`、`status`、`quit`。只读分支不加载私信/评论回复引擎、不构造发送回调，不保留输入正文，也没有 DSH、真实凭据、真实模型或人生记忆网关。`unknown-next`、`unknown-comment-next` 在此分支明确不可用。`observedDm`、`observedReplies`、`observedMentions` 表示模拟已观察计数，`dmDetailReads` 等仅表示夹具详情读取调用，不是实际 B站 HTTP 请求。检查回复生成、发送尝试、成功回执一直为零；推送正常时不读取模拟 HTTP 计数，普通断线时按既有调度降级，明确拒绝时停止。退出清理独立临时目录。普通模拟器的原有回复测试仍保留。
+
+回归：`node --test test/dev13-social-simulator.test.mjs test/dev13-local-websocket.test.mjs test/dev13-social-offline-integration.test.mjs test/dev13-notification-observer.test.mjs test/v281-rc-notification-sentinel-scheduler.test.mjs test/v281-rc-notification-sentinel-comment-detail.test.mjs`。本工具不提供真实账号绑定、真实消息读取或管理中心入口；未经授权的网页私有协议不接入。正式宿主只读入口、真实授权接收适配器和账号/记忆隔离仍为 P0。
+
+### dev.13 第十一阶段：接收凭据失效与重连隔离（离线）
+
+原模拟器复用 `tools/dev13-notification-lifecycle.mjs` 的连接代际及一次性计数快照。普通断线进入 HTTP；`expire-auth` 模拟认证失效，阻断两种传输，不产生新详情读取；`reverify-auth` 仅表示合成的可信重新认证，随后重新连接并补收模拟来信/评论/@。`block-source` 表示明确平台拒绝，不能用重新认证命令解除。旧连接回执和旧账号绑定代际不会污染当前快照。此入口不读取真实 Cookie、不访问 B 站、不发起真实认证，不是 B 站私有协议适配器。
+
+```powershell
+node tools/dev13-social-simulator.mjs --receive-only
+# 在交互提示符中依次输入：
+# dm 模拟来信
+# expire-auth
+# dm 凭据失效期间的来信
+# comment
+# at
+# status
+# reverify-auth
+# block-source
+# tick
+# quit
+```
+
+预期：失效时 `mode=blocked`、`credential=expired`、`reason=credential-expired`，观察计数不增长、HTTP 读取不增长；重新认证后 `mode=push`，补收合成事件；明确拒绝后 `reason=platform-denied`，不能重连或降级。全程无回复生成/真实外发。测试：`node --test test/dev13-notification-lifecycle.test.mjs test/dev13-social-simulator.test.mjs test/dev13-local-websocket.test.mjs test/dev13-social-offline-integration.test.mjs test/dev13-notification-observer.test.mjs test/v281-rc-notification-sentinel-scheduler.test.mjs test/v281-rc-notification-sentinel-comment-detail.test.mjs`。
+
+### dev.13 第十二阶段：独立浏览器实时通知观察（源码工具）
+
+在隔离的 Edge/Chromium 测试配置中通过官方页面正常登录自己的账号，勿绑定 DSH 生产角色或在受限账号进行发送测试。Windows PowerShell 示例（若 Edge 安装位置不同，调整可执行文件路径）：
+
+```powershell
+$edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+$profile = Join-Path $env:TEMP ("dafeiyu-observation-" + [guid]::NewGuid().ToString())
+& $edge --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 "--user-data-dir=$profile" "https://message.bilibili.com/"
+# 登录并打开唯一一个消息页后，在项目根目录另开 PowerShell：
+node tools/dev13-browser-notification-live.mjs --port 9222
+```
+
+必须使用独立浏览器数据目录，只允许本机回环调试，不使用默认浏览器配置，不共享端口、配置目录或调试 URL。调试端口本身允许其他本机程序访问该浏览器，避免在该实例打开其他敏感网页；测试结束输入 `quit` 后关闭整个测试浏览器，确认登录退出，按需要自行清理该独立配置目录。工具只连接本地 DevTools，发送 `Network.enable` 观察事件；没有 B站连接创建、Cookie 提取、协议复刻、脚本执行、外发或记忆接口。调试事件可能在本地进程瞬时携带敏感数据，工具只输出固定接口标签、帧类型、方向、状态、连接编号、人工标记与相对时间，不保存或输出原始内容。浏览器原有操作（包括网页自动已读同步）不由工具拦截，不能称为平台绝对无写入。
+
+出现 LIVE 提示后手动刷新官方消息页，等待 `websocket-handshake` 状态 101；已存在且未观察到创建事件的连接不归因，计入 `unattributedFrames`。正常收到私信、普通评论或 @ 时分别输入 `mark dm`、`mark reply`、`mark at`，输入 `status` 查看计数；只分享脱敏输出。时间相关性不证明帧语义，不是大肥鱼独立认证连接或真实消息业务处理。真实 DSH 只读接收入口及获准推送适配器仍待实施。原生产配置、记忆、HTTP 同步与发送策略不变。
+
+定向复验：`node --test test/dev13-browser-notification-live.test.mjs test/dev13-notification-observer.test.mjs test/dev13-notification-lifecycle.test.mjs`。真实本地 WebSocket CLI 联调使用合成 DevTools 服务。Linux Chromium 离线页面装载未成功形成稳定目标，故实际浏览器联调、Windows 和真实平台观察待维护者验证，不宣称通过。
+
+### dev.13 第十三阶段：通知调度去重与传输状态（离线）
+
+`node --test test/v281-rc-notification-sentinel-scheduler.test.mjs`：续办实际消耗读取额度后即使失败，本 tick 不再进入独立定向读取；下 tick 恢复符合原条件的检查。续办使共享预算进入保护时，快速检查立即按最新预算停止。只读 `status()` 不消费适配器快照；`notificationTransport` 为最后观察到的传输模式及时间，切换账号代际或停止后不保留旧适配器观察，非 HTTP 模式下对应哨兵 `nextAt` 为 null。未接入适配器的生产环境仍为 HTTP，未改变网络周期或加入真实平台连接。
+
+本轮联合 14 文件 66/66，包含通知账本/预算/API/调度、评论、历史读取 singleflight、私信收件箱及全部 dev.13 模拟/观察工具。Windows 实际浏览器观察步骤仍见第十二阶段；无需重新应用中间补丁，待集中交付。无全量或实机验收。
+
+### dev.13 第十四阶段：HTTP 接收队列作用域贯穿（离线）
+
+`node --test test/v281-rc-notification-sentinel-api.test.mjs test/v281-rc-dm-fairness-finalize.test.mjs test/v281-rc-dm-read-amplification-and-vision-switches.test.mjs test/dm-network.test.mjs test/v271-dev45-read-budget-owner-defaults.test.mjs test/v262-auxiliary-read-budget.test.mjs test/v281-rc-notification-sentinel-scheduler.test.mjs test/dev13-social-simulator.test.mjs test/v281-rc-dm-cadence-5min-60sec.test.mjs test/v286-net01-http-diagnostics.test.mjs test/v286-net02-recovery-diagnostics.test.mjs test/v2453-polling-schedule.test.mjs test/v270-dm-autonomy.test.mjs test/v2494-main-session-bili-tools.test.mjs`。
+
+四类 HTTP 读（私信未读、互动未读、会话列表、会话详情）在队列失效时零网络请求、零额度消耗；额度获取后失效不发出网络请求；响应中失效不返回成功、不推进成功恢复观察，已发出的真实平台 -509 仍记入原保护；正常授权读取不回归。自动入口原绑定代际及会话作用域接线由源码契约断言补充，实际 HTTP 行为由合成 fetch 夹具验证；未声称 DSH 实机验证。最终 137/137；首次失败与处理、全清单静态扫描范围见发布台账。治理 680 Node +109 Python，impact 351 候选，Host/Client 自检与架构检查通过。无全量或真实平台请求。原第十二阶段浏览器实时观测测试步骤及生产接入限制不变。
+
+### dev.13 第十五阶段：异步基线核验后复读共享预算
+
+在原 `processDmDetails` 内，等待既有本地 `needsBootstrap` 完成后再次核验同一共享读取预算和网络退避；防止其他在途操作消耗列表额度或开启保护后，旧快照仍派发全量会话扫描。已有待处理状态保持，预算恢复后按原周期正常处理，不改变阈值、Cookie 格式或权限。
+
+`node --test test/v281-rc-notification-sentinel-scheduler.test.mjs` 新增两项实际调度回归：异步基线等待期间预算阻断、列表间隔被消耗，均保持待处理并在原允许条件下恢复。联合 22 文件 160/160，治理 680 Node +109 Python，impact 27 候选；静态检索整个 test/ 的 `needsBootstrap`、`dmListNextAt`、`read-budget-blocked`、`processDmDetails` 命中 11 文件，无需变更原断言。Host/Client 自检及四图/228 节点通过。无全量或真实平台访问。生产授权 WS 仍未接入，Windows/DSH 及浏览器观察待验收。
+
+### dev.13 第十六阶段：推送快照确认与 Windows 观察结果
+
+Windows 维护者已完成第十二阶段工具实测（握手 101、连续收帧、三种通知人工标记与后续 HTTP 时序关联），不是独立 Cookie 接入测试。参见发布台账的脱敏统计与证据限制。
+
+`node --test test/dev13-notification-lifecycle.test.mjs test/v281-rc-notification-sentinel-scheduler.test.mjs test/dev13-social-simulator.test.mjs test/dev13-local-websocket.test.mjs test/dev13-social-offline-integration.test.mjs test/v281-rc-notification-sentinel-state.test.mjs test/v281-rc-notification-sentinel-comment-detail.test.mjs`。
+
+实际 40/40，验证原账本被锁占用时快照保留，释放后无新帧、无 HTTP 计数请求即可恢复处理；旧连接或被替换的快照确认不能清空新快照。原 source 接口兼容，原预算与外发保护不变。`node tools/dev13-social-simulator.mjs --receive-only --demo` 通过，模型与外发均为零。治理及全 test/ 静态巡检范围见发布台账，Host/Client 自检与四图/228 节点检查通过。未运行全量、Windows/DSH 生产接收、Python、Chromium UI 或真实平台请求。本模块尚未生产实例化，不具备独立 WS 认证、自动重连或跨进程可靠投递。
+
+### dev.13 第十七阶段：消息感知接收方式 UI
+
+- `node --test test/v281-rc-notification-sentinel-scheduler.test.mjs test/v262-polling-budget-ui.test.mjs test/v2453-polling-schedule.test.mjs test/v280-dev16-1645-fast-lane-status.test.mjs test/v280-dev16-fast-dm-progressive.test.mjs test/dev13-social-simulator.test.mjs`：64/64。
+- `node --test test/v271-dev49-neural-3d-health.test.mjs test/v281-dev3b3321-scheduler-live-export.test.mjs test/dev13-notification-lifecycle.test.mjs`：32/32。`node selfcheck.mjs`、`npm run check:life-architecture`、`node scripts/test-governance.mjs check` 通过；静态影响 316 候选、全 test/ 按 transport、dmOwner/dmFast、旧轮询文字及原 DOM ID 检索命中 5 文件，无确认需替换的旧安全断言。
+- Chromium 144 离线检查：导航被策略拒绝后使用空白文档载入原 HTML 与实际经典脚本，模拟现有本地 onboarding/status/config；未知接口返回 503。通过原导航选择消息感知，刷新按钮键盘聚焦及 Enter，核对六种状态的三张卡片、非 HTTP 不展示下次计数、卡片无横向溢出；截图包含合成时间和状态。未执行真实 B站请求或真实凭据操作；此夹具未通过宿主同源导航和完整交互验收。Windows：进入管理中心 → 消息感知，核对实际 HTTP 路径与共享读取保护；仅在获准适配器实际安装后核对推送/备用 HTTP/受限及账号状态。原保存按钮只保存已有定向设置；本轮没有更改保存契约。真实宿主视觉、移动权限、完整保存/失败、全量仍待验证。
+
+### dev.13 第十八阶段：主人 HTTP 备用检查设置
+
+Node 22.16 定向 9 文件 123/123（69+54）；实际 Host 启动迁移旧 59/30 至 120/120，旧标记已存在也迁移，保存 60/60 后重启保留。覆盖更高值保留、真实主人发现节奏、发送前原门禁、通知调度、生命周期、模拟器、备份和 UI 原行为。治理扫描 680 Node +109 Python，impact 453 候选；全 test/ 字段、迁移标记、DOM ID 及旧区间检索 23 命中行，旧行为断言仅按已批准的 120/120 与 60–300 修改；备份夹具使用自有 normalizePatch，历史备份不冒充新的合法设置。Chromium 离线生产 HTML/JS 夹具：桌面浅色和窄屏深色输入默认 120/120、60–300 范围、接收模式状态、无横向溢出；桌面 59 不派发保存、60/180 真实界面保存及合成后端回读通过。窄屏长元素截图有原固定导航覆盖，完整宿主滚动/手机权限仍待验收；不宣称视觉全验收。5 分钟计数与 30 分钟一致性核对不变。未向 B站发出请求、未执行 full/Python/Windows DSH 验收。
+
+### dev.13 第十九阶段：可信类别变化提示（生产调度契约）
+
+`node --test test/dev13-notification-lifecycle.test.mjs test/v281-rc-notification-sentinel-scheduler.test.mjs test/v281-rc-notification-sentinel-state.test.mjs test/dev13-social-simulator.test.mjs test/v281-rc-notification-sentinel-budget.test.mjs test/v281-rc-notification-sentinel-health.test.mjs test/v281-rc-notification-sentinel-api.test.mjs test/v281-rc-notification-sentinel-comment-detail.test.mjs test/dev13-local-websocket.test.mjs test/dev13-social-offline-integration.test.mjs`：57/57。新增覆盖同计数的新事件、同轮合并、按评论/@ 分类、DM 列表预算、无计数基线提示及原 30 分钟核对、账本锁恢复、旧租约/旧回执隔离。治理 680 Node +109 Python；impact 28 候选；全 test/ 相关 `notificationSource`、`acceptHint`、待核对类别/基线/核对断言检索 22 行/5 文件，无确认需修改的旧安全断言；Host/Client 自检与四图/228 节点检查通过。未调用真实 B站，不宣称真实授权 WS、Cookie 认证、生产接线、断线补偿完成。未执行 Python/full/Windows DSH，未修改 UI。
+
+### dev.13 第二十阶段：真实浏览器计数接收账本实验（非生产 WS 直连）
+
+沿用第十二阶段独立 Edge 测试窗口。`node tools/dev13-browser-notification-live.mjs --port 9222 --receive-ledger`，手动刷新官方消息页，正常收到私信/评论/@ 后输入 `status`，结束 `quit`。原无参数模式仍只观察元数据；新增参数才允许通过本机 DevTools 读取官方网页已完成的两种未读计数响应，复用生产计数归一化与通知账本，使用随机临时作用域，不绑定真实肥鱼账号、无回复引擎、无模型、不读取正文或凭证、不主动发 B站请求。测试期间不要切换网页账号；切换须退出、重启试验。首个快照是基线，不证明新增事件；pending 只是待核对标记，实验不执行详情同步，也不确认已读。WS 只记录元数据，计数来自网页 HTTP，不能证明同计数的新消息或直接订阅。临时账本正常退出删除，异常退出可能保留脱敏计数文件。生产接收仍 HTTP。
+
+Linux Node 22.16 定向 15 文件 137/137，含旧元数据模式与新模式本机 CDP 服务夹具联调；真实浏览器/Windows 尚未执行。治理 681 Node +109 Python，impact 10 候选全部执行，全 test/ 对相关入口、计数解析和 CDP 调用的检索 23 行/5 文件，未发现旧断言冲突。Host/Client 自检、四图/228 节点检查通过。无 UI、生产网络接线、凭证、频率或外发规则改动；未执行真实平台请求、Python/full。
+
+### dev.13 第二十一阶段：受管 Chromium 后台接收实验
+
+源码工具 `tools/dev13-managed-browser-receive.mjs` 自动查找 Chromium/Edge/Chrome，`--login` 启动专用可见窗口、由维护者自行在官方页面正常扫码，输入 `quit` 后关闭并等待进程退出；随后 `--receive --expected-uid <本次测试账号UID>` 使用同一专用 profile 无窗口运行。可选 `--browser <绝对可执行文件路径>`。不使用现有 DSH 凭据、不复制日常浏览器 Cookie、不监听调试 TCP 端口、不重放 WS 认证、不修改 UA、不开无沙箱/反检测参数。网页登录和 WebSocket 由官方网页负责；正常网页本身仍可能发起已读同步及周期 HTTP，不能称为平台侧绝对零写操作或零请求。仅限未受限、自有且明确授权的账号只读测试，不用作受限账号的替代运行路径。
+
+使用 `status` 核对 `identity:verified`（观察到官方 nav 的登录 UID 与预期一致）、`connection:handshake-confirmed`（仅握手证据）、`received`、`lastReceivedAt`、`receiveLedger`；正常收到私信/回复/@ 后 `mark dm` / `mark reply` / `mark at`。首次快照仍是基线，不证明新消息。计数只来自网页已有响应；同计数事件、正文、逐事件可靠补偿、浏览器进程级自动重启、DSH 实际调度/UI 接线均未完成。官方页面自行维持连接及普通重连；观察到明确平台拒绝、登录失效或 UID 不符则关闭实验，不自动重试或换账号。仅真实收到 nav 才启用账本，跨 iframe/OOPIF 未必可见；不可将未验证视为成功。正常 `quit`/Ctrl+C 等待退出，保留浏览器 profile，临时计数账本清除；异常退出可能留下锁/脱敏临时计数，不能盲删锁或自动导入凭据。
+
+`node tools/dev13-managed-browser-smoke.mjs --pipe-only` 使用临时 profile，两次真实浏览器启动/版本/管道/退出，不连接 B站；不证明会话持久性。去掉 `--pipe-only` 则尝试本地合成网页、WS、HTTP 响应及合成 Cookie 持久性完整联调。Linux Chromium 144 非 root 沙箱保留：pipe-only 通过；完整 loopback 页面导航被环境拒绝（另有初始页面未就绪的失败），未通过，不用关闭安全机制来规避。Windows 实机待验收。
+
+Node 扩展定向回归：`node --test test/dev13-*.test.mjs test/v281-rc-notification-sentinel-*.test.mjs test/dm-network.test.mjs test/v286-net01-http-diagnostics.test.mjs test/v286-net02-recovery-diagnostics.test.mjs`，143 项中 142 通过、1 失败（既有 `dev13-release-readiness.test.mjs`：`dmFollowAutonomyEnabled` schema=true、DEFAULTS=false，阶段18基线即存在，未擅改默认或断言）。新增受管浏览器测试八项全通过；首次新增夹具漏必需私信字段修复后通过。治理 682 Node +109 Python；impact 不收录 tools/，补扫全部 test/ 相关入口五处并执行。Host/Client 自检、四图/228 节点通过；真实 B站、Windows/DSH、Python/full 未执行。不改变生产接线、UI、凭据格式或网络频率。
+
+### dev.13 第二十二阶段：受管浏览器启动页误拒绝修复
+
+Windows 维护者日志：可见登录窗口正常启动和退出；后台接收退出 `unexpected-browser-page`；真实 Edge 158 的两次 pipe-only 均通过，`profilePersistence:null`。启动目标具体 URL 未记录，不能断言实际是恢复官方页。修复仅复用已有官方文档来源校验，允许专用 profile 单一官方页作为启动目标，仍在启用观察后正常导航、核验 UID；多个页面及非官方页面依旧拒绝，不读取内容。新增脱敏 `managed-startup-pages`（count/pageKinds）与启动参数错误分类；不输出 URL 或凭据，不清空 profile。三文件 16/16：`node --test test/dev13-managed-browser-receive.test.mjs test/dev13-browser-receive-ledger.test.mjs test/dev13-browser-notification-live.test.mjs`，含恢复官方页启动的本机管道夹具及非官方/多页面拒绝。待 Windows 复测，未验证实际登录会话复用、真实后台收帧；不改变生产架构接线、网络周期或外发权限。
+
+### dev.13 第二十三阶段：恢复官方页与启动空白页兼容
+
+Windows 实测第22阶段输出 `managed-startup-pages` count=2、pageKinds=[blank,official]，随后 `unexpected-browser-page`。专用浏览器恢复官方页并保留显式启动空白页时，先关闭已明确为 `about:blank` 的多余目标，再重新获取目标列表；仅在仍为同一个官方单页时继续原观察、导航及 UID 核验。不关闭未知 URL、非官方或多个官方页面，不修改 profile 或凭据。新增 `managed-startup-normalized` 脱敏回执。运行 `node --test test/dev13-managed-browser-receive.test.mjs test/dev13-browser-receive-ledger.test.mjs test/dev13-browser-notification-live.test.mjs`，17/17 通过：本机管道夹具复现双页、账号核验及计数写入，覆盖关闭失败、目标仍存在、新页面出现及其他非允许组合。真实 Windows 后台收帧、登录持久性仍待复验。未改生产接线、UI、网络周期或权限，未发起真实 B站请求。
+
+### dev.13 第二十四阶段：后台浏览器启动文档隔离及身份正文诊断
+
+第23阶段 Windows 实测已通过恢复页归一化（official/blank 两页，关闭空白页），后台页面产生两类未读 HTTP 200 后退出 `identity-response-unavailable`。实际失败为 CDP 正文读取拒绝/不可用，未证明 Cookie 失效或身份不符。源码存在恢复页未完成请求与重新导航竞争；是否为本次唯一原因尚待实机。专用恢复页在启用 Network 前先切换至本地 about:blank，等待主文档提交，再按原流程导航一次官方消息页；不清除 profile、不新增平台请求。仅新官方主文档提交后观察，旧主文档 loader 的请求及在途正文结果不进入账本；文档切换清理连接和待处理响应、重新核验 UID。当前身份正文读取失败仍停止，输出粗粒度原因及 CDP 数字错误码，不输出正文、URL、UID、原始错误或凭证。不修改网络周期、平台权限、生产接线或自然语言规则。
+
+Windows 更新后仍使用 `node tools/dev13-managed-browser-receive.mjs --receive --expected-uid <测试账号UID>`，无需重扫。观察 `managed-startup-document-reset`（恢复页）、`managed-document-committed`、`managed-identity-verified`、真实 101 与收帧；若失败提供 `managed-identity-body-unavailable` 或 `browser-document-reset-failed`。定向 19/19，扩展 73/73：`node --test test/dev13-managed-browser-receive.test.mjs test/dev13-browser-receive-ledger.test.mjs test/dev13-browser-notification-live.test.mjs test/dev13-notification-lifecycle.test.mjs test/dev13-social-simulator.test.mjs test/v281-rc-notification-sentinel-*.test.mjs`。治理与四图/228 节点通过。均为离线测试，未执行真实 B站、Windows/DSH、Python 或 full；当前真实后台收帧与跨进程身份仍待验收。
+
+
+### dev.13 第二十五阶段：实机证据与接收交接
+
+第24阶段 Windows 受管浏览器实测通过 UID、101、真实收帧及计数基线；后续点赞增长而 mentions 置待核对符合原 @/点赞联合处理规则（`v281-rc-notification-sentinel-state.test.mjs`）。不把已有未读基线计为新来信，不宣称三类新消息或长期运行验收。新增进程内交接与原生产调度器契约回归（仅离线夹具）：未核验身份/仅握手/基线不齐不进入 push；新有效快照、旧回执、同帧无重复交付、断线后重建基线、跨账号代际隔离、明确登录失效与平台拒绝分离；原调度器消费交接快照并按已有规则停止 HTTP 计数哨兵，明确拒绝不降级。定向 76/76：`node --test test/dev13-managed-browser-receive.test.mjs test/dev13-browser-receive-ledger.test.mjs test/dev13-browser-notification-live.test.mjs test/dev13-notification-lifecycle.test.mjs test/dev13-social-simulator.test.mjs test/v281-rc-notification-sentinel-*.test.mjs`。治理 682 Node +109 Python，impact 两候选均执行。无真实 B站请求、生产接线或 UI 修改，不执行 full/Python/Windows 新代码验收。既有阶段21默认值冲突继续保留。浏览器请求预算联动、宿主接线、实际 UI 与双会话恢复仍待实现；本轮累计保存，不交付中间补丁。
+
+### dev.13 第26阶段：受管浏览器宿主启停与轻量接收实验
+
+维护者第24阶段补充 Windows 日志：17.436 秒额外收帧，18.593 秒未读查询，关注私信由4增至5，约20秒一次 `ack_sessions`，约60秒一次互动未读；与消息推送时序有关联，不是心跳即新消息。显式 `--lightweight` 仅适用于专用无窗口接收试验：使用 CDP Fetch 的 Image/Media/Font 请求阶段分类减少被识别的展示资源，不拦截 API、登录或 WS，不修改请求头，不伪造成功响应。原 `--login` 与不带参数的 `--receive` 保持不拦截；不增加业务 HTTP 频率。`status` 的 `traffic` 报告已附着页面的分类请求计数、已知接口计数、已确认拦截数、完成/失败及传输字节，不包括浏览器全部子进程网络或真实 CPU/RAM，不能用它宣称已实现浏览器总请求预算。`get_sessions`、`ack_sessions` 以及两个未读接口目前均保留；是否可省略会话接口需证据，不能把全部 HTTP 禁掉。生产生命周期新增宿主调用契约（`input:null` 配合显式 `AbortSignal`），无需交互 stdin 或进程全局信号；实际关闭后释放 profile 锁。仍未注入 DSH，管理中心、网页自身共享读取预算及接入授权待确认。
+
+Windows 对照实验（仅自有未受限账号）：普通 `node tools/dev13-managed-browser-receive.mjs --receive --expected-uid <测试UID>` 与追加 `--lightweight` 分别运行、在可比时段正常接收消息，输入 `status`、`quit`；核对 UID、101、收帧、计数基线和新增未读，比较 `traffic.requests/endpoints/blocked/transferredBytes`。勿并发使用相同 profile，不需要重新扫码，不调整原插件轮询。若轻量模式影响官方页面正常工作，退出后去掉参数即可恢复。Linux Node 七类定向用例合计 79/79，受管单文件17/17；真实 Chromium 144 pipe-only 两次通过，空白页 `Fetch.enable`/`Fetch.disable` 实际命令通过（无平台请求），并非真实资源拦截联调或 B站轻量验收。测试治理 682 Node+109 Python，impact 2 候选均运行，整个 test/ 相关入口/状态字段检索命中2文件，Host/Client 与四图/228节点检查通过。未执行 Windows/DSH、UI、Python/full。阶段21既有默认值冲突仍待确认。
+
+### dev.13 第27阶段：管理中心实时消息网页登录与会话状态
+
+基于第26阶段。首次设置和消息感知共用本机主人显式操作的账号网页登录管理；先完成原账号绑定及必需初始化。点击打开官方扫码窗口、使用当前绑定账号正常扫码、点击完成扫码并核验（关闭可见窗口后启动短时后台身份核验，成功即关闭），也可关闭窗口后检测已有会话。浏览器 profile 由 Chromium 保存，按角色/账号隔离于用户主目录 `.dafeiyu-browser-receive-profiles`，不进入 Life 数据目录、不复制原 Cookie 或 CLI 测试 profile。初次在本入口使用需扫码；重启仅展示已保存待核验，不把旧登录证明视为正在连接。登录无效、UID 不符、平台明确拒绝及一般核验失败分开；显式拒绝在当前管理实例内不自动重试。用原 10 秒身份核验时限及原宿主 4 秒本地状态维护周期，不增加平台轮询。账号/代际或平台/读取准入变化时停止活动任务，原账号更换前停止浏览器，宿主卸载等待真实退出。管理请求通过原主人同源鉴权和本机显式操作；手机端不能启动/核验/停止。浏览器自身短时网页登录请求尚未纳入共享预算；只检查原准入状态，不宣称全量计量。仍未注入生产 notificationSource，不自动启动后台消息服务。
+
+定向 11 文件 114/114（`dev13-browser-login-management`, `dev13-managed-browser-receive`, `dev13-browser-receive-ledger`, `v281-rc-notification-sentinel-scheduler`, `v261-account-identity-decoupling`, `v262-polling-budget-ui`, `dev4-first-start-onboarding`, `v285-hotfix-dev1-instance-shutdown`, `v286-dev10-host-model-pause`, `management-console-polish`, `v284-management-page-performance`），新增宿主路由断言后两文件复跑 19/19；4项新管理行为测试。Chromium 加载实际 HTML/JS，离线接口夹具验证桌面浅色、窄屏深色、键盘触发、登录/核验按钮、拒绝/失效、首次设置同源状态、移动端不写入及无卡片溢出。并非真实宿主登录验收。治理 683 Node +109 Python，impact 430 候选（index.js 全局关联），全 test/ 相关入口/字段/旧调用静态检索，保持既有账号、权限及安全断言；未执行全部候选。Host/Client 自检、四图、npm pack dry-run（917项，浏览器运行依赖均包含）通过。无真实 B站主动请求，未执行 Windows/DSH/Python/full；阶段21默认值冲突仍待确认。
+
+重读维护者官方静态源码 ZIP：未读更新命令为空结构，业务处理通过 HTTP `single_unread` 和 `msgfeed/unread` 更新计数；私信负载支持内容，但不保证每次推送含正文或三类计数。目标：可信变化提示合并进入唯一调度器，按需走原 HTTP/SDK 与预算；健康推送时退役冗余轮询。未实施业务拦截、私有协议直连、长时间接收及遗漏补偿。
+
+### dev.13 第28阶段：内嵌官方扫码与接收来源诊断
+
+维护者提供 20261205-210716 日志：21:06 主 Session `bili_read_dm` 对应 `fetch_session_msgs` 成功，只证明手动 HTTP 读取；第27阶段尚无生产推送接线。日志持久化覆盖中 `lifeAgentMode=off`、`autonomousPlannerEnabled=false` 同在北京时间20:58:40 更新；实时状态采集失败，不能断言最终生效状态或用户按键。20:34–20:37 自主视频轮曾运行（4选3内容证据）。互动回复独立于自主生活；新增运行控制脱敏日志、实际传输状态投影与独立性回归，不强制恢复 Life 或修改外发许可。
+
+默认内嵌扫码：显式操作启动隔离 Chromium 官方登录页，仅观察页面自身已有生成/轮询响应，内存 QR 绘制复用原 Python qrcode 依赖，不增加平台轮询、不提取/复制 Cookie、二维码和挑战不入日志或 Life 数据。复用原二维码有效期与核验时限，当前挑战、文档与账号代际隔离；扫码确认自动关闭并核验同账号，过期、取消、错误、明确拒绝分别处理。若重定向早于正文读取，使用检测已有会话，不冒充登录成功。桌面保留原可见窗口备用；移动端仅允许尝试扫码、核验、停止，仍须通过原宿主主人、显式同源、本机鉴权；真实 DSH Go 代理可用性待测，其他移动写操作不变。旧会话无需重新扫码，可先检测。生产通知调度仍走 HTTP，不切断 `ack_sessions`/计数接口，不增加生产推送或外发权限。
+
+Node 联合 154/154（含 20 项受管浏览器测试，完整 QR 调试管道为合成夹具）；本地 Python QR PNG 绘制通过，真实 Chromium 离线生产 HTML/JS 桌面、窄屏、Android 允许/拒绝操作、首次设置与扫码状态通过。截图为合成二维码，不是真实登录数据。未执行真实 B站登录、Windows/DSH Go、全量/Python 测试套件。生产接收、共享预算、业务轮询退役及遗漏补偿仍待实现；保留原 P0 与既有默认值冲突。
+
+### dev.13 第29阶段：重新扫码、HTTP 备用设置与关闭互动的调度取消
+
+显式重新扫码只清理当前角色/账号专用 Chromium profile 的 Cookie，不删除原 HTTP 凭据或 Life 数据，不注销平台其他设备。收到挑战后官方页面跳转仅触发同账号独立核验，不视为登录成功。取消按钮只用于活动登录/核验任务。生产通知仍为 HTTP；全部自动互动关闭时停止新的自动通知读取，异步基线、共享排队派发前复核最新许可，不能撤回已发送请求；手动工具、独立生活及登录核验不属于该开关。消息感知区明确区分已保存登录与实际接收通道，隐藏过期下次检查时间，将定向检查并入默认展开的 HTTP 接收。主人活跃默认及下限改为30秒，已有显式值保留；日常120秒默认及原哨兵不变。定向107/107，实际 Chromium 离线页面桌面、窄屏、移动允许及拒绝夹具通过；Host/Client、四图及治理通过。未运行真实平台或 Windows/DSH Go、全量/Python。浏览器业务请求及恢复页附着前请求仍未统一计量，不启用生产长期浏览器、不宣称已接通。
+
+### dev.13 第30阶段：短时网页登录核验共享读取准入
+
+生产管理中心短时 `verify` 已注入原 `biliReadBudget`；不改变可见登录/二维码、原生产通知调度或外发权限。CDP Fetch 请求阶段已识别的官方 GET 消息读取进入原资源调度和持久化预算，复核任务/账号，原未读/列表/详情/互动端点共用额度；`ack_sessions` 使用独立统计键计入原共享总额，无新固定频率。预算或资源延期真实取消未发请求，不伪造响应；已观察的 HTTP/业务限流进入原冷却并停止当前接收器；与接收器共用一次本地正文读取。受预算的短时核验尝试无启动页面、创建空白目标，再启用准入后导航。普通独立 CLI 无预算注入仍保持原行为，未启用长期生产浏览器。未覆盖附着前恢复页面、其他目标、未识别 API、登录窗口及浏览器自身全部流量；原五分钟未读/列表保护与实时计数快照方案存在冲突，须完成可信变化提示及生产接线，不能放宽额度或把原始帧当作新消息。
+
+Linux Node 定向 127/127（`dev13-browser-read-admission`, `dev13-managed-browser-receive`, `dev13-browser-login-management`, `dev13-browser-notification-live`, `dev13-browser-receive-ledger`, `dev13-notification-observer`, `dev13-notification-lifecycle`, `dev13-social-simulator`, `v281-rc-notification-sentinel-*`, `dev4-first-start-onboarding`, `v285-hotfix-dev1-instance-shutdown`），三文件专项38/38。原资源延期不计网络尝试、原 HTTP 与网页同额度、队列账号变化、限制回执、共享正文读取、原生管道夹具启动顺序/真实退出均通过。真实 Chrome 144 以普通用户两次 pipe-only 及两次无启动页、空白目标、Fetch.enable 命令通过；最初 root 环境管道关闭，未绕过沙盒，改用普通用户。真实页面流量拦截、Windows Edge 恢复旧页、DSH 宿主及全量/Python 尚未验证，未向真实 B站发起请求。治理684 Node+109 Python、四图/228节点、Host/Client 自检通过。原生产 WebSocket 接线、完整流量治理和剩余 P0 未完成。无 UI 修改、无新独立额度或自然语言规则、不解除发布阻断。
+
+### dev.13 第31阶段：消息接收信息层级与重新扫码恢复
+
+基于第29阶段累计交付第30阶段短时核验共享预算。实时消息登录在 HTTP 备用接收之前，区分登录准备、生产实际通道和共享读取保护；HTTP 接收默认展开，保持原轮询参数。重新扫码在原独占专用浏览器内尝试无启动页，导航前清理旧 Cookie、三个既有官方来源的站点存储与浏览器缓存；任一步失败则报告清理未完成，不递归删除 profile、不导入原插件 Cookie、不解除平台拒绝。二维码观察器新增脱敏生成请求/正文诊断，保持原文档、挑战及同账号核验边界。等待生成30秒（原10秒），非增加平台请求；真实二维码页未验收，未观察到请求时保留正常电脑端窗口备用，不能宣称修复所有二维码失败原因。
+
+联合定向81/81；真实 Chromium 离线 DOM 桌面、深色窄屏、移动允许及拒绝测试通过。治理684 Node+109 Python；未运行真实 B站请求、Windows/DSH Go、全量/Python。生产通知仍 HTTP，架构接线相对第30阶段未变，不启用长期后台浏览器。
+
+
+### dev.13 第32阶段：扫码兼容、私信语境及连接补偿
+
+新版官方扫码链接夹具、错误域名/路径/挑战、同账号核验原测试；主 Session 实际失败意愿调用后下一可信轮获得原文语境，同轮关闭仍生效、账号/主人切换和注入来源不得继承。连接补偿使用原生命周期可选接收凭据；首次连接双哨兵错峰、断线期间合成新增、五分钟门限内重复重连合并、正常推送不再周期读、分类提醒按需详情、明确拒绝不降级。仍是离线回归，宿主长期生产接线、浏览器实际请求预算与纯通知事件、真实 Windows/Go/模型待验；不改变生产 HTTP 配置。
+
+
+### dev.13 第33阶段：外发未核验告警投影
+
+原发送事务按通道统计未核验记录，健康投影此前错误读取顶层计数。修正为当前账号私信/评论计数，兼容原顶层投影；原已保存 POST 证据和新发送适配器的脱敏诊断（复用日志分类）进入现有健康告警，区分 SDK 异常、已观察 POST 错误及明确平台限制。无正文、凭证、接收者或原始错误文本；无新增判禁、解冻、重试、网络请求或权限。架构接线未变，生产 WebSocket 尚未注入。定向 110/110；测试治理 684 Node + 109 Python，架构四图检查通过；未运行真实 Windows/DSH、浏览器视觉、全量。
+
+### dev.13 第34阶段：模拟暂停与分通道接收
+
+`npm run dev:simulate-social` 启动完全离线模拟器；`npm run dev:simulate-social -- --receive-only` 不加载回复引擎。输入 `pause-replies`、`dm 模拟来信`、`resume-replies`、`duplicate`、`status`、`quit` 可核对暂停期间没有生成/外发，恢复后执行一次模拟处理，重复提示不重复发送。`deny-send` 模拟私信发送限制，不解除任何真实平台限制；`drop`/`connect` 模拟传输切换。所有确认回执都是合成的；不使用真实凭据、模型、记忆或 B站接口。
+
+Chromium 安装器离线回归 `node --test test/dev13-browser-runtime-install.test.mjs` 验证三阶段安装、失败不就绪、越界可执行路径及不支持宿主；真实下载、启动、扫码需要在目标 DSH 宿主验收。

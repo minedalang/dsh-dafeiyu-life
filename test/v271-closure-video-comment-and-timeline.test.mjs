@@ -105,9 +105,9 @@ test('视频写入审批必须使用受支持的 Life 人格场景；评论使�
 
 
 test('视频评论调试回执包含安全的阻断原因码，而非只有总括性 technically-blocked',()=>{
- const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
- assert.match(index,/diagnostic\.blocked>0\|\|diagnostic\.proposed>0/)
- assert.match(index,/reason:commentDiagnostics\.lastReason/)
+ const planner=readFileSync(new URL('../lib/autonomous-planner.mjs',import.meta.url),'utf8')
+ assert.match(planner,/traceStep\('action-result',\{action:choice\.action,result:reason,\.\.\.\(reason!=='write-verified'&&result\?\.code/)
+ assert.match(planner,/state!=='verified'&&result\?\.code/)
 })
 
 test('Life 时间线明确展示自主休息，但不把休息伪装成已执行动作',()=>{
@@ -130,8 +130,9 @@ test('Life Planner 已作出 browse_home 意愿选择后，执行层不再发起
  assert.ok(start>=0&&end>start)
  assert.doesNotMatch(block,/lifeWillingness\?\.decide\(/)
  assert.match(block,/technical\/privacy checks/)
- assert.match(block,/const launched=await runDuty\('life-agent'/)
- assert.match(block,/videoLaunchFailureReason\(launched\)/)
+ assert.match(block,/const admission=lifeCapabilities.inspect\(\)/)
+ assert.match(block,/openLifeHomeEpisode\(\{isCurrent:current,read:\(\)=>readLifeHome\(scopeBefore,current\)/)
+ assert.match(block,/finally\{release\(\)\}/)
 })
 
 test('Life timeline includes verified Episode actions that have no legacy event row, without exposing private targets',()=>{

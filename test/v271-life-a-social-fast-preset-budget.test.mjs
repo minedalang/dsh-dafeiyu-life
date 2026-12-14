@@ -19,15 +19,15 @@ test('new pace values are explicit and saved legacy presets are never silently m
   assert.equal(lifeSettingsV2(config).pace,'legacy-lively')
   assert.deepEqual(settings(config,'legacy-lively',true).patch,{})
   assert.deepEqual(settings(config,'lively',false).patch,{autonomousPlannerMinutes:10,autonomousPlannerDailyLimit:250,videoAgentMinIntervalMinutes:15,videoAgentReadTargetPerRound:8,videoAgentPickTargetPerRound:5})
-  assert.deepEqual(settings(config,'natural').patch,{autonomousPlannerMinutes:20,autonomousPlannerDailyLimit:150,videoAgentMinIntervalMinutes:30,videoAgentReadTargetPerRound:5,videoAgentPickTargetPerRound:5})
-  assert.deepEqual(settings(config,'quiet').patch,{autonomousPlannerMinutes:60,autonomousPlannerDailyLimit:80,videoAgentMinIntervalMinutes:60,videoAgentReadTargetPerRound:3,videoAgentPickTargetPerRound:3})
+  assert.deepEqual(settings(config,'natural').patch,{autonomousPlannerMinutes:15,autonomousPlannerDailyLimit:200,videoAgentMinIntervalMinutes:20,videoAgentReadTargetPerRound:5,videoAgentPickTargetPerRound:5})
+  assert.deepEqual(settings(config,'quiet').patch,{autonomousPlannerDailyLimit:160,videoAgentMinIntervalMinutes:30,videoAgentReadTargetPerRound:3,videoAgentPickTargetPerRound:3})
   assert.throws(()=>settings(config,'legacy-quiet'),/只允许保留/)
   assert.equal(config.autonomousPlannerDailyLimit,20)
 })
 test('saved 2.8.2 presets remain unchanged until the user selects a new plan',()=>{
  for(const [minutes,dailyLimit,oldName,newName,newValues] of [
-  [80,50,'legacy-282-quiet','quiet',[60,80]],
-  [30,100,'legacy-282-natural','natural',[20,150]],
+  [80,50,'legacy-282-quiet','quiet',[30,160]],
+  [30,100,'legacy-282-natural','natural',[15,200]],
   [10,200,'legacy-282-lively','lively',[10,250]]]){
   const cfg={masterEnabled:true,lifeAgentMode:'active',autonomousPlannerEnabled:true,
    autonomousPlannerMinutes:minutes,autonomousPlannerDailyLimit:dailyLimit,peakValley:false}
@@ -120,4 +120,21 @@ test('anon event references correlate the trace and timeline, but reveal no exte
   assert.deepEqual(r.events.status().timeline[0].eventRefs,[ref])
   const ledger=readFileSync(join(dir,'life-agent-events',TAG_A+'.json'),'utf8')
   assert.doesNotMatch(ledger,/123456789|secret-id/)
+}))
+
+test('a due ordinary Life turn keeps its own clock even with pending social reminders',()=>withDir(async dir=>{
+  const r=make(dir,{lifeLimit:2,result:'{"action":"skip"}'})
+  r.events.offer({kind:'dm-received',platform:'bilibili',sourceKey:'pending-a'})
+  assert.equal((await r.planner.tick()).result,'voluntary-rest')
+  assert.equal(r.planner.status().lifeRuns,1)
+  assert.equal(r.planner.status().socialRuns,0)
+  r.events.offer({kind:'dm-received',platform:'bilibili',sourceKey:'pending-b'})
+  await r.planner.tick({socialWake:true})
+  assert.equal(r.planner.status().lifeRuns,1)
+  assert.equal(r.planner.status().socialRuns,1)
+  r.advance(120*60_000)
+  r.events.offer({kind:'dm-received',platform:'bilibili',sourceKey:'pending-c'})
+  await r.planner.tick()
+  assert.equal(r.planner.status().lifeRuns,2)
+  assert.equal(r.planner.status().socialRuns,1)
 }))

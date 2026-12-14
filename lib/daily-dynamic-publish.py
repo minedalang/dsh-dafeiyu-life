@@ -4,9 +4,21 @@ import sys,json,re,sqlite3,datetime,urllib.request,urllib.parse
 from contextlib import closing
 from pathlib import Path
 
-def publish(home,cred_path,text,limit,enabled):
-    home=Path(home).resolve();cred_path=Path(cred_path).resolve()
+def _publish_blocked(home,enabled):
     if not enabled or (home/'.bili-duty-paused').exists():return {'status':'disabled'}
+    try:
+        (home/'.bili-duty-outbound-test').lstat()
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return {'status':'outbound-test-blocked','notAttempted':True,'platformAttempted':False}
+    else:
+        return {'status':'outbound-test-blocked','notAttempted':True,'platformAttempted':False}
+    return None
+
+def publish(home,cred_path,text,limit,enabled):
+    home=Path(home).resolve();cred_path=Path(cred_path)
+    if (blocked:=_publish_blocked(home,enabled)):return blocked
     if not cred_path.is_file() or cred_path.is_symlink():return {'status':'missing_credentials'}
     if not (15<=len(text)<=230) or re.search(r'https?://|\b(?:cookie|token|password|secret|sessdata)\b',text,re.I):return {'status':'invalid_text'}
     limit=max(0,min(10,int(limit)))
@@ -31,6 +43,9 @@ def publish(home,cred_path,text,limit,enabled):
     request=urllib.request.Request(url,data=json.dumps(payload,ensure_ascii=False).encode('utf8'),headers={
         'Content-Type':'application/json','Cookie':'SESSDATA='+sessdata+'; bili_jct='+csrf,
         'User-Agent':'Mozilla/5.0','Referer':'https://t.bilibili.com/'},method='POST')
+    # The quota reservation can wait for SQLite. Reuse the same pause/test
+    # protection at the actual request boundary, without refunding the attempt.
+    if (blocked:=_publish_blocked(home,enabled)):return blocked
     try:
         with urllib.request.urlopen(request,timeout=12) as res:data=json.loads(res.read().decode('utf8'))
         if data.get('code')==0:return {'status':'api_accepted_unverified','dynamic_id':(data.get('data') or {}).get('dyn_id_str')}

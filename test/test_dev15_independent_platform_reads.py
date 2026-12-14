@@ -46,6 +46,12 @@ class IndependentReadTest(unittest.TestCase):
           {'code':0,'data':{'attribute':0}}]))['verified'])
         self.assertFalse(v.verify(self.ctx.cred,'video_unfollow','9999','12345',opener=self.ctx.opener([
           {'code':0,'data':{'attribute':2}}]))['verified'])
+    def test_folder_absence_needs_complete_list(self):
+        def verify(data):return v.verify(self.ctx.cred,'video_folder_delete','9999','12345',opener=self.ctx.opener([{'code':0,'data':data}]))['verified']
+        self.assertTrue(verify({'list':[{'id':1000}],'count':1,'has_more':False}))
+        self.assertFalse(verify({'list':[],'count':2,'has_more':False}))
+        self.assertFalse(verify({'list':[],'count':0,'has_more':True}))
+        self.assertFalse(verify({'list':[{'id':9999}],'count':1}))
     def test_wrong_account_or_target_never_network(self):
         self.assertFalse(v.verify(self.ctx.cred,'video_follow','BV1abcde1234','12346',opener=lambda *a: self.fail('network'))['verified'])
         self.assertFalse(v.verify(self.ctx.cred,'video_like','hello','12345',opener=lambda *a: self.fail('network'))['verified'])

@@ -1,17 +1,19 @@
 import test from 'node:test'
 import {createHash} from 'node:crypto'
-import {ownerExplorationCandidate,ownerExplorationInboxCurrent,deliverOwnerExploration} from '../lib/life-experience-continuity.mjs'
+import {ownerExplorationCandidate,ownerExplorationInboxCurrent,deliverOwnerExploration,sharedContactExperience} from '../lib/life-experience-continuity.mjs'
 import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
-import {plannerActionMenu,validateOfferedLifeAction} from '../lib/autonomous-planner.mjs'
+import {plannerActionMenu,validateOfferedLifeAction,createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
+import {ownerContactLocalDay} from '../lib/owner-contact-policy.mjs'
+import {createLifeFriendInitiatives} from '../lib/life-friend-initiatives.mjs'
 
 const scope='1234567890abcdef',id='abcdef012345abcdef012345'
 const key=scope+':'+id
 const at=new Date('2026-11-09T12:00:00').getTime()
-const config=()=>({masterEnabled:true,lifeAgentMode:'active',mainSessionBridgeEnabled:true,
+const config=()=>({masterEnabled:true,lifeAgentMode:'active',mainSessionBridgeEnabled:false,
   ownerSpontaneousChatEnabled:true,mainSessionId:'main'})
 function harness({cfg=config(),clock=at,fail=false}={}){
   const dir=mkdtempSync(join(tmpdir(),'owner-chat-')),calls=[]
@@ -30,6 +32,7 @@ test('Life makes owner contact a selectable but nonmandatory action with exact v
   assert.equal(validateOfferedLifeAction({action:'talk_to_owner',id:'owner-idle'},menu),true)
   assert.equal(validateOfferedLifeAction({action:'talk_to_owner',id:'c'.repeat(24)},menu),false)
   assert.equal(plannerActionMenu({lifeEvents:events,ownerChatAvailable:false}).some(x=>x.action==='talk_to_owner'),false)
+  assert.deepEqual(plannerActionMenu({ownerChatAvailable:true,ownerIdleAvailable:false,ownerSilenceAvailable:true}).find(x=>x.action==='talk_to_owner').ids,['owner-silence'])
 })
 test('opt-in, quiet time and exact online main session gate proactive messages',async()=>{
   const h=harness();try{
@@ -108,11 +111,13 @@ test('real Life planner can select owner-idle when there are no other Life candi
   const dir=mkdtempSync(join(tmpdir(),'life-owner-idle-'))
   try{
     let calls=0,selected=0,prompt=''
+    const bridgeHarness=harness(),bridge=bridgeHarness.make(),trace=[]
     const planner=createAutonomousPlanner({dataDir:dir,now:()=>at,
       getConfig:()=>({...config(),autonomousPlannerEnabled:true,autonomousPlannerDailyLimit:6,autonomousPlannerMinutes:5,
         autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}),
       getLifeAccountTag:()=>scope,getLifeEvents:()=>[],getLifeEventStatus:()=>({}),getTodos:()=>[],
-      getOwnerChatReadiness:()=>({eligible:true}),runOwnerChat:async input=>{selected++;assert.equal(input.id,'owner-idle');return {ok:true,queued:true,delivered:false}},
+      beginDecisionTrace:()=>({step:(stage,fields)=>trace.push({stage,fields}),finish:()=>{}}),
+      getOwnerChatReadiness:()=>{const idle=bridge.idleContactCandidate(scope);return {...idle,mainAvailable:idle.eligible,idleEligible:idle.eligible,idleSourceKey:idle.sourceKey}},runOwnerChat:async input=>{selected++;assert.equal(input.id,'owner-idle');assert.equal(input.idleSourceKey,scope+':idle:2026-11-09');return bridge.initiateOwnerChat({sourceKey:input.idleSourceKey,eventKind:'self-initiated',reason:input.reason})},
       invokeModel:async p=>{calls++;prompt=p;return JSON.stringify({action:'talk_to_owner',id:'owner-idle',reason:'我有点想聊聊'})},
       reflectionStatus:()=>({canAutoReflect:false,pending:0}),executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
     const r=await planner.tick({force:true})
@@ -120,7 +125,7 @@ test('real Life planner can select owner-idle when there are no other Life candi
     assert.equal(selected,1)
     assert.equal(r.action,'talk_to_owner')
     assert.equal(r.result,'owner-chat-queued')
-    assert.match(prompt,/talk_to_owner/)
+    assert.match(prompt,/talk_to_owner/);assert.equal(bridgeHarness.calls.length,1);assert.ok(trace.some(row=>row.stage==='model-input'&&row.fields.contextSources?.includes('main-owner-contact-candidate')));bridgeHarness.cleanup()
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
@@ -285,4 +290,144 @@ test('real shared-link, voluntary Episode and live Gateway agree before offering
   assert.equal(ownerExplorationInboxCurrent({scope,uid:ownerUid,candidate,rows:[message]}),true)
   assert.equal(links.decide(shareId,'dismiss').ok,true);assert.equal(ownerExplorationCandidate(input()),null)
  }finally{gateway.close();rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('a same-contact voluntary experience uses the exact fresh memory pointer; no fallback after forgetting or misattribution',async()=>{
+ const {createLifeSharedBiliLinks}=await import('../lib/life-shared-bili-links.mjs')
+ const {createLifeOpportunities}=await import('../lib/life-opportunities.mjs')
+ const {createLifeMemoryGateway}=await import('../lib/life-memory-gateway.mjs')
+ const dir=mkdtempSync(join(tmpdir(),'contact-experience-'));let clock=sharedAt,tag=scope
+ const links=createLifeSharedBiliLinks({stateDir:dir,getAccountTag:()=>tag,now:()=>clock})
+ const opportunities=createLifeOpportunities({stateDir:dir,getCredential:()=>({dedeuserid:'1234567',sessdata:'test'}),getAccountTag:()=>tag,now:()=>clock})
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>tag,now:()=>clock,getConfig:()=>({mainSessionMemoryHalfLifeDays:1})})
+ try{
+  const shareId=links.offerFromMessage({uid:ownerUid,role:'friend',text:message.text,messageId:message.messageId,at:clock}).ids[0]
+  clock+=1000
+  assert.equal(links.recordRead(shareId,{ok:true,kind:'video',bvid:video,title:'原分享视频'},scope).ok,true)
+  assert.equal(opportunities.beginSharedVideoExploration(shareId,{ok:true,sourceId:shareId,accountTag:scope,at:clock,bvid:video,title:'原分享视频'},scope).ok,true)
+  const input=()=>({uid:ownerUid,accountTag:scope,share:links.get(shareId,scope),episodes:opportunities.intentions({includeClosed:true,limit:20,fullHistory:true}),gateway})
+  clock+=2000
+  gateway.recordEvents([{kind:'watch',key:'exact-contact-sample',bvid:video,title:'原分享视频',at:clock,accountTag:scope,
+   experience:{source:'bili-life',metadata:true,preview:true,vision:true,evidenceSchema:'life-video-evidence/v1',visualReceipt:{source:'low-resolution-preview',frameCount:2,firstAtMs:1000,lastAtMs:9000},visualSceneNotes:['画面中出现两个角色，正站在窗边交谈。'],purpose:'自主探索'}}])
+  const memoryId=gateway.videoEvidenceTrace({accountTag:scope,bvid:video,visualOnly:true})[0].memoryId
+  assert.equal(sharedContactExperience(input()),null,'memory alone cannot prove the share was observed')
+  clock+=1000
+  assert.equal(opportunities.recordVideoVisual(opportunities.intentions()[0].id,{ok:true,bvid:video,depth:'standard',source:'low-resolution-preview',frameCount:2,experienceMemoryId:memoryId},scope).ok,true)
+  const args=input(),candidate=sharedContactExperience(args)
+  assert.equal(candidate.memoryId,memoryId);assert.equal(candidate.shareId,shareId);assert.equal(candidate.frameCount,2)
+  assert.ok(candidate.untrustedSceneNotes.some(note=>note.includes('出现两个角色')))
+  // Actual share + Episode + Gateway -> existing relationship candidate -> Life decision.
+  // Only the model and external send are stubbed; no platform or extra model request.
+  const settings={masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',lifeProactiveFriendDmEnabled:true,dmWatch:true,
+   autonomousPlannerMinutes:30,autonomousPlannerDailyLimit:40,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24,
+   friendDirectory:JSON.stringify([{uid:ownerUid,name:'好友',dm:true}]),dmOwnerUid:'99999'}
+  const relationships=[{uid:ownerUid,stage:'known',incoming:2,outgoing:3,count:5,activeDays:2,lastAt:clock-30*3600_000,dmOpenness:{state:'established',eligible:true}}]
+  const initiatives=createLifeFriendInitiatives({dataDir:dir,getAccountTag:()=>tag,getConfig:()=>settings,getRelationships:()=>relationships,now:()=>clock})
+  let calls=0,sends=0,choice='skip',prompt='',trace=[]
+  const planner=createAutonomousPlanner({dataDir:dir,now:()=>clock,getConfig:()=>settings,getTodos:()=>[],getLifeAccountTag:()=>tag,
+   getFriendInitiatives:()=>initiatives.eligible().map(row=>{const friend=initiatives.lookup(row.id),e=friend&&row.outboundEnabled?sharedContactExperience({...input(),uid:friend.uid}):null;return e?{...row,sharedExperience:{title:e.title,frameCount:e.frameCount,untrustedSceneNotes:e.untrustedSceneNotes}}:row}),
+   recordFriendInitiative:(id,value)=>initiatives.mark(id,value),runFriendInitiative:async()=>{sends++;return {ok:true,confirmed:true}},
+   invokeModel:async p=>{calls++;prompt=p;return JSON.stringify(choice==='skip'?{action:'skip'}:{action:'reach_out_friend',id:initiatives.eligible()[0].id})},
+   beginDecisionTrace:()=>({step:(stage,fields)=>trace.push({stage,fields}),finish:()=>{}}),getLifeVoice:()=>'',getLifeCapabilities:()=>[],executeRead:async()=>({ok:true}),updateTodo:async()=>{},reflect:async()=>({ok:true})})
+  await planner.tick({force:true})
+  const offered=prompt.split('\n').map(line=>{try{return JSON.parse(line)}catch{return null}}).find(row=>row?.friendOpportunities)?.friendOpportunities[0]
+  assert.ok(offered?.sharedExperience?.untrustedSceneNotes?.some(note=>note.includes('出现两个角色')),'the actual observation must reach the choice, not just the expression phase')
+  assert.equal('uid' in offered,false);assert.equal('memoryId' in offered.sharedExperience,false);assert.equal('shareId' in offered.sharedExperience,false)
+  assert.ok(trace.some(row=>row.stage==='model-input'&&row.fields.contextSources?.includes('friend-shared-experience')))
+  assert.equal(calls,1);assert.equal(sends,0,'choosing rest never initiates a message')
+  choice='reach';clock+=60_000
+  const sent=await planner.tick({force:true});assert.equal(sent.result,'friend-message-sent',JSON.stringify(sent));assert.equal(sends,1)
+  await planner.tick({force:true});assert.equal(sends,1,'same initiative is not sent twice')
+  assert.equal(sharedContactExperience({...args,uid:'98765'}),null)
+  const wrong=structuredClone(args.episodes);wrong[0].episodeHistory.find(x=>x.action==='observe-video').experienceMemoryId='e-'+'f'.repeat(18)
+  assert.equal(sharedContactExperience({...args,episodes:wrong}),null,'same BV must not recover a different memory')
+  assert.equal(sharedContactExperience({...args,episodes:[]}),null)
+  tag='abcdef0123456789';assert.equal(sharedContactExperience(args),null,'old account evidence must disappear')
+  tag=scope;clock+=30*86_400_000;assert.equal(sharedContactExperience(args),null,'decayed memory must not return through the Episode')
+ }finally{gateway.close();rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('approved independent opt-ins: experience sync cannot grant contact, and disabling it cannot remove contact',async()=>{
+ const cfg=config(),h=harness({cfg});try{
+   const b=h.make();assert.equal(cfg.mainSessionBridgeEnabled,false);assert.equal(b.ownerChatReadiness({sourceKey:key}).eligible,true)
+   cfg.ownerSpontaneousChatEnabled=false;cfg.mainSessionBridgeEnabled=true
+   assert.equal(b.ownerChatReadiness({sourceKey:key}).reason,'not-authorized')
+   assert.equal((await b.initiateOwnerChat({sourceKey:key,eventKind:'experience-ready'})).ok,false);assert.equal(h.calls.length,0)
+   cfg.ownerSpontaneousChatEnabled=true;cfg.mainSessionBridgeEnabled=false;cfg.masterEnabled=false
+   assert.equal(b.ownerChatReadiness({sourceKey:key}).eligible,false);cfg.masterEnabled=true;cfg.mainSessionId='missing'
+   assert.equal(b.ownerChatReadiness({sourceKey:key}).eligible,false);cfg.mainSessionId='main'
+   assert.equal(b.ownerChatReadiness({sourceKey:key}).eligible,true);assert.equal(h.calls.length,0)
+ }finally{h.cleanup()}
+})
+
+
+test('explicit owner-contact diagnostic offers only the original main owner-idle and skip, preserving unrelated wakes and quota',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'owner-chat-diagnostic-'));let calls=0,executed=0,settled=0,current=true,eligible=true,choice='skip',charged=0
+ const planner=createAutonomousPlanner({dataDir:dir,now:()=>at,getConfig:()=>({...config(),autonomousPlannerEnabled:true,autonomousPlannerDailyLimit:3,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}),getLifeAccountTag:()=>scope,getLifeEvents:()=>[{id,kind:'experience-ready',at}],getLifeEventStatus:()=>({}),getTodos:()=>[],settleLifeEvents:()=>{settled++},getOwnerChatReadiness:()=>({eligible,mainAvailable:eligible,idleEligible:eligible,silenceEligible:true}),runOwnerChat:async input=>{assert.equal(input.id,'owner-idle');assert.equal(input.ownerContactTestCurrent(),true);executed++;return {ok:true,queued:true,delivered:false}},invokeModel:async prompt=>{calls++;if(choice==='revoked'){current=false;return JSON.stringify({action:'talk_to_owner',id:'owner-idle'})}return JSON.stringify(choice==='skip'?{action:'skip'}:{action:'talk_to_owner',id:'owner-idle'})},beginDecisionTrace:()=>({step:(stage,f)=>{if(stage==='quota-reserved')charged+=f.charged||0;if(stage==='model-input')assert.deepEqual(f.menuActions.sort(),['skip','talk_to_owner'])},finish(){}}),reflectionStatus:()=>({pending:0,canAutoReflect:false}),executeRead:async()=>assert.fail('no read action'),updateTodo:()=>assert.fail('no todo mutation'),reflect:async()=>assert.fail('no reflection')})
+ const options={force:true,manualOwnerContact:{isCurrent:()=>current}}
+ try{eligible=false;assert.equal((await planner.tick(options)).skipped,'owner-contact-unavailable');assert.equal(calls,0);eligible=true;
+ assert.equal((await planner.tick(options)).result,'voluntary-rest');assert.equal(executed,0);choice='act';assert.equal((await planner.tick(options)).result,'owner-chat-queued');assert.equal(executed,1);choice='revoked';assert.equal((await planner.tick(options)).result,'decision-scope-changed');assert.equal(executed,1);current=true;assert.equal((await planner.tick(options)).skipped,'quota');assert.equal(calls,3);assert.equal(charged,3);assert.equal(settled,0)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('actual owner-contact diagnostic route rejects quiet hours before planner or host recovery',async()=>{
+ const h=harness({clock:new Date('2026-11-09T23:00:00').getTime()});try{
+  const cfg=config();cfg.autonomousPlannerEnabled=true
+  const src=readFileSync(new URL('../index.js',import.meta.url),'utf8').replace(/\r\n/g,'\n')
+  const from=src.indexOf("        if(body?.action==='owner-contact'){");const to=src.indexOf("        if(body?.action!=='arm')",from)
+  assert.ok(from>=0&&to>from)
+  const deps={ownerContactLocalDay,cfg,body:{action:'owner-contact'},trustedLifeAccountTag:()=>scope,accountBinding:{generation:()=>1,status:()=>({blocked:false})},refreshCfg(){},disasterPending:()=>false,migrationPending:()=>false,mainSessionBridge:h.make(),autonomousPlanner:{tick:()=>assert.fail('no model or host recovery in quiet hours')},sendJson:(_res,status,data)=>({status,data}),res:{}}
+  const run=new Function(...Object.keys(deps),'return (async()=>{'+src.slice(from,to)+'})()')
+  const result=await run(...Object.values(deps));assert.equal(result.status,409);assert.equal(result.data.error,'quiet-hours');assert.equal(result.data.contactDiagnostic.localHour,23);assert.equal(result.data.contactDiagnostic.startHour,9);assert.equal(result.data.contactDiagnostic.endHour,22);assert.equal(h.calls.length,0)
+ }finally{h.cleanup()}
+})
+
+
+test('owner contact diagnostic retains actual blocked reason and target state without sending',async()=>{
+ const h=harness();try{
+  const cfg={...config(),autonomousPlannerEnabled:true,mainSessionId:'main'};
+  const src=readFileSync(new URL('../index.js',import.meta.url),'utf8').replace(/\r\n/g,'\n')
+  const from=src.indexOf("        if(body?.action==='owner-contact'){");const to=src.indexOf("        if(body?.action!=='arm')",from)
+  const deps={ownerContactLocalDay,cfg,body:{action:'owner-contact'},trustedLifeAccountTag:()=>scope,accountBinding:{generation:()=>1,status:()=>({blocked:false})},refreshCfg(){},disasterPending:()=>false,migrationPending:()=>false,mainSessionBridge:h.make(),autonomousPlanner:{tick:async()=>({ok:true,result:'owner-chat-blocked',diagnosticCode:'resume-unconfirmed'})},sendJson:(_res,status,data)=>({status,data}),res:{}}
+  const run=new Function(...Object.keys(deps),'return (async()=>{'+src.slice(from,to)+'})()')
+  const {status,data}=await run(...Object.values(deps));assert.equal(status,200);assert.equal(data.diagnosticCode,'resume-unconfirmed');assert.equal(data.contactDiagnostic.targetState,'live');assert.equal(h.calls.length,0)
+  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8');const a=js.indexOf('  const ownerContactTestText='),b=js.indexOf("  $('dev-owner-contact-test').addEventListener",a);assert.ok(a>=0&&b>a)
+  const render=new Function(js.slice(a,b)+'return ownerContactTestText')();assert.match(render(data),/宿主未确认恢复原绑定会话.*resume-unconfirmed/);assert.match(render({ok:false,error:'quiet-hours',contactDiagnostic:{localHour:23,startHour:9,endHour:22,targetState:'not-loaded'}}),/DSH 本机 23 时；允许 9–22 时/);assert.match(render({result:'owner-chat-unknown',diagnosticCode:'host-followup-unknown'}),/禁止自动重试/);assert.equal(render({result:'voluntary-rest'}),'Life 自主选择不联系')
+ }finally{h.cleanup()}
+})
+test('owner idle contact source date is local canonical ISO independent of locale formatting',()=>{
+ const t=new Date(2026,0,2,23,59).getTime();assert.equal(ownerContactLocalDay(t),'2026-01-02');assert.equal(ownerContactLocalDay(t+60_000),'2026-01-03')
+})
+
+
+test('owner-contact model failure carries only safe evidence and does not reach host recovery',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'owner-contact-model-failure-'));let calls=0;
+ const planner=createAutonomousPlanner({dataDir:dir,now:()=>at,getConfig:()=>({...config(),autonomousPlannerEnabled:true,autonomousPlannerDailyLimit:3,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}),getLifeAccountTag:()=>scope,getLifeEvents:()=>[],getLifeEventStatus:()=>({}),getTodos:()=>[],getOwnerChatReadiness:()=>({eligible:true,mainAvailable:true,idleEligible:true,silenceEligible:true}),runOwnerChat:async()=>assert.fail('model failure must not reach host recovery'),invokeModel:async()=>{calls++;throw Object.assign(Error('HTTP 502 private-fixture-secret'),{status:502})},reflectionStatus:()=>({pending:0,canAutoReflect:false}),executeRead:async()=>assert.fail('no read'),updateTodo:()=>assert.fail('no mutation'),reflect:async()=>assert.fail('no reflection'),logger:{warn(){}}});
+ try{const result=await planner.tick({force:true,manualOwnerContact:{isCurrent:()=>true}});assert.equal(calls,1);assert.equal(result.ok,false);assert.equal(result.diagnosticCode,'model-call-failed');assert.deepEqual(result.modelFailure,{category:'upstream-gateway',httpStatus:502,hostCode:'',transportCode:''});assert.doesNotMatch(JSON.stringify(result),/private-fixture-secret/);
+ const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8'),a=js.indexOf('  const ownerContactTestText='),b=js.indexOf("  $('dev-owner-contact-test').addEventListener",a),render=new Function(js.slice(a,b)+'return ownerContactTestText')();assert.match(render({...result,contactDiagnostic:{targetState:'not-loaded'}}),/HTTP 502.*尚未请求恢复会话.*绑定会话未加载/);
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('a new idle opportunity follows accepted contact after configured cooldown, without replaying the previous source',async()=>{
+ const cfg={...config(),ownerContactPreset:'custom',ownerContactStartHour:0,ownerContactEndHour:24,ownerContactCooldownMinutes:1,ownerContactDailyLimit:0}
+ const h=harness({cfg});try{
+  const first=h.make().idleContactCandidate(scope);assert.equal(first.eligible,true);assert.equal(first.sourceKey,scope+':idle:2026-11-09')
+  assert.equal((await h.make().initiateOwnerChat({sourceKey:first.sourceKey,eventKind:'self-initiated'})).queued,true)
+  const waiting=h.make().idleContactCandidate(scope);assert.notEqual(waiting.sourceKey,first.sourceKey);assert.equal(waiting.reason,'cooldown')
+  h.setTime(at+60_000);const next=h.make().idleContactCandidate(scope);assert.equal(next.eligible,true);assert.equal(next.sourceKey,waiting.sourceKey)
+  assert.equal((await h.make().initiateOwnerChat({sourceKey:first.sourceKey,eventKind:'self-initiated'})).reason,'source-used')
+  assert.equal((await h.make().initiateOwnerChat({sourceKey:scope+':idle:2026-11-09:'+'a'.repeat(24),eventKind:'self-initiated'})).reason,'source-not-current')
+  assert.equal((await h.make().initiateOwnerChat({sourceKey:next.sourceKey,eventKind:'self-initiated'})).queued,true)
+  h.setTime(at+120_000);assert.equal(h.make().idleContactCandidate(scope).eligible,true);assert.equal(h.calls.length,2)
+  cfg.ownerContactDailyLimit=2;assert.equal(h.make().idleContactCandidate(scope).reason,'daily-limit')
+ }finally{h.cleanup()}
+})
+test('uncertain idle submission freezes its exact source across restart even with unlimited quota',async()=>{
+ const h=harness({fail:true,cfg:{...config(),ownerContactPreset:'custom',ownerContactStartHour:0,ownerContactEndHour:24,ownerContactCooldownMinutes:1,ownerContactDailyLimit:0}});try{
+  const first=h.make().idleContactCandidate(scope);assert.equal((await h.make().initiateOwnerChat({sourceKey:first.sourceKey,eventKind:'self-initiated'})).uncertain,true)
+  h.setTime(at+120_000);const again=h.make().idleContactCandidate(scope);assert.equal(again.sourceKey,first.sourceKey);assert.equal(again.reason,'source-used');assert.equal(h.calls.length,1)
+ }finally{h.cleanup()}
 })

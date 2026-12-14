@@ -130,3 +130,10 @@ test('production wiring includes the common JS MCP dispatch, pre-running TODO re
   assert.doesNotMatch(js,/request\('\/read-action-executions\/acknowledge'/)
   assert.match(index,/readActionGate\.acknowledge/)
 })
+
+
+test('public author feed has a separate exact reserved identity and rejects unsafe numeric UID',()=>home(async dir=>{
+ const action=readToolAction('bili_user_dynamics',{uid:123});assert.deepEqual(action,{operation:'bili_user_dynamics',target:'123'});assert.throws(()=>readToolAction('bili_user_dynamics',{uid:9007199254740992}));assert.throws(()=>readToolAction('bili_user_dynamics',{uid:'001'}))
+ const a=make(dir),b=make(dir);let release;const wait=new Promise(r=>release=r),p=a.run(action,async()=>{await wait;return {ok:true}})
+ await assert.rejects(b.run(action,()=>assert.fail('duplicate read')),ReadActionHeldError);release();assert.equal((await p).ok,true)
+}))

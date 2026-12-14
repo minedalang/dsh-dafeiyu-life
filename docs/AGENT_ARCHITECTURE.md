@@ -81,7 +81,7 @@ flowchart TB
 | 主 Session | DSH 选定的主 Agent | 主会话自身按权限配置的工具 |
 | 定时刷 B站 | 独立 Headless 任务 | 只通过限定的 B站 MCP 工具清单 |
 | 主人私信 | `lib/owner-dm-agent.mjs` 的无工具规划模型；`ownerDmAgentModel*` 单独设置 | 仅通过 Host 的执行适配器，受 `ownerDm*` 开关约束 |
-| 普通私信、评论 | 后台互动模型；私信使用统一社交决策契约 | 私信由 `SocialPolicyGate.canSendDm`、主人显式陌生人私信许可、可选严格暗号审核及额度控制；公开评论/@ 仍走各自渠道授权 |
+| 普通私信、评论 | 后台互动模型；私信使用统一社交决策契约 | 私信由 `SocialPolicyGate.canSendDm`、主人显式陌生人私信许可、好友私信白名单及额度控制；公开评论/@ 仍走各自渠道授权 |
 | 人生反思、回忆 | 受限反思模型和回忆决策模块 | 不拥有任意工具，分享由 Host 固定渠道执行 |
 | 视觉理解、表情包规则 | 各自的可选模型 | 仅场景所需的受限信息 |
 
@@ -89,7 +89,7 @@ flowchart TB
 
 **历史说明（仅适用于旧版 2.6.x 行为）：** 当时 `dmStrangerMaxReplies=1` 会让陌生人只获得一次欢迎回复。此规则已在 `2.7.0-dev.1` 调整，不再描述当前实现。
 
-**当前 2.7.0 行为：** `dmStrangerOnce` 仅保留旧版有限次数首回许可；新增 `dmStrangerAutonomyEnabled` 是默认关闭的独立多轮自主私信许可，由主人明确开启后，统一 Life Voice 和社交决策判断回复、沉默、延期或结束。`dmApprovalEnabled` 是可选严格暗号审核，默认关闭；严格模式或旧版有限次许可均保留 `dmStrangerMaxReplies` 限制。好友关系本身不授予私信发送权限，仍由 `SocialPolicyGate.canSendDm` 和现有额度、冷却、账号总开关控制。昵称只能来自 B站真实资料；无法获取时显示 UID，不根据聊天猜测昵称。
+**当前 2.7.0 行为：** `dmStrangerOnce` 仅保留旧版有限次数首回许可；新增 `dmStrangerAutonomyEnabled` 是默认关闭的独立多轮自主私信许可，由主人明确开启后，统一 Life Voice 和社交决策判断回复、沉默、延期或结束。`dmApprovalEnabled` 历史严格暗号审核已退役：全部执行入口永久退役，不再创建申请、恢复旧审批承诺或将历史获批当作权限；仅限授权联系人只指主人和开启私信权限的好友白名单；旧限制不得静默扩大，明确保存自由交流后不要求逐人审批。旧版有限次首回许可仍保留 `dmStrangerMaxReplies` 限制。手动历史复核使用当前自由交流许可、原双确认及 Life 决定，不自动重放。好友关系本身不授予私信发送权限，仍由 `SocialPolicyGate.canSendDm` 和现有额度、冷却、账号总开关控制。昵称只能来自 B站真实资料；无法获取时显示 UID，不根据聊天猜测昵称。
 
 ## 真实环境验收清单
 

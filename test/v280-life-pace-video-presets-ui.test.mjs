@@ -15,7 +15,7 @@ test('Life controls are collapsed above the action tree and without running diag
   assert.ok(panel.indexOf('id="life-video-agent-interval-setting"')<panel.indexOf('id="life-v2-preview-btn"'))
 })
 test('choosing each preset pre-fills Video Agent controls but numeric edits switch to custom',()=>{
-  assert.match(js,/quiet:\[60,3,3\],natural:\[30,5,5\],lively:\[15,8,5\]/)
+  assert.match(js,/quiet:\[30,3,3\],natural:\[20,5,5\],lively:\[15,8,5\]/)
   assert.match(js,/if\(r\.checked\)chooseLifePace\(r\.value\)/)
   assert.match(js,/chooseLifePace\('custom'\)/)
   for(const id of ['life-v2-video-min-interval','life-v2-video-read-target','life-v2-video-pick-target'])

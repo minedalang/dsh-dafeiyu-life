@@ -11,11 +11,15 @@ import urllib.request
 from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[1]
+sys_path = __import__('sys').path
+sys_path.insert(0, str(ROOT/'vendor'/'bilibili-mcp'))
+from outbound_action_gate import outbound_test_blocked
+
 SRC=(ROOT/'vendor/bilibili-mcp/mcp_server.py').read_text(encoding='utf-8')
 _ast=ast.parse(SRC)
 FUNCS={'_host_session_current','_dynamic_after_comment','_dynamic_enabled','_dynamic_daily_limit','_reserve_dynamic_attempt','_valid_bv'}
 _subset=ast.Module(body=[n for n in _ast.body if isinstance(n,(ast.AsyncFunctionDef,ast.FunctionDef)) and n.name in FUNCS],type_ignores=[])
-ns={'asyncio':asyncio,'os':os,'datetime':__import__('datetime').datetime,'json':json,
+ns={'outbound_test_blocked':outbound_test_blocked,'asyncio':asyncio,'os':os,'datetime':__import__('datetime').datetime,'json':json,
     'urllib':__import__('urllib'),'re':__import__('re'),'Path':Path, 'sqlite3':__import__('sqlite3'), '_BV_PATTERN':__import__('re').compile(r'^BV[0-9A-Za-z]{10}$')}
 exec(compile(ast.fix_missing_locations(_subset),'<extracted-bili-dynamic>','exec'),ns)
 
@@ -176,3 +180,12 @@ def test_no_model_decision_no_attempt_by_default():
     with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, {'BILI_SYNC_DYNAMIC':'1'}),patch.object(urllib.request,'urlopen',side_effect=AssertionError('must not send')):
         ns['_DUTY_HOME']=Path(td)
         assert asyncio.run(ns['_dynamic_after_comment']('BV1TBHp6AEA1','随口一说',CRED))['status']=='ai_skipped'
+
+
+def test_outbound_test_dynamic_never_claims_quota_or_http(tmp_path):
+    ns['_DUTY_HOME']=tmp_path
+    (tmp_path/'.bili-duty-outbound-test').touch()
+    with patch.dict(os.environ,{'BILI_SYNC_DYNAMIC':'1'}),patch.object(urllib.request,'urlopen',side_effect=AssertionError('HTTP must not happen')):
+        row=asyncio.run(ns['_dynamic_after_comment']('BV1TBHp6AEAC','draft',CRED,requested=True))
+    assert row=={'status':'outbound-test-blocked','notAttempted':True,'platformAttempted':False}
+    assert sorted(p.name for p in tmp_path.iterdir())==['.bili-duty-outbound-test']

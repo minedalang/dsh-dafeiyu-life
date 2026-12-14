@@ -41,13 +41,13 @@ test('Life 授权复核状态进入诊断，不再显示为模型生成失败',(
   assert.match(ui,/life_authorization_review_required:'Life 授权账本需要复核/)
   assert.match(ui,/lifeWillingnessStatus\?\.admission/)
   const index=read('../index.js')
-  assert.match(index,/审阅尝试 /)
-  assert.match(index,/自主延期 /)
-  assert.match(index,/Life 授权账本待离线复核/)
+  assert.match(index,/lifeWillingnessStatus:lifeWillingness\?\.status\(\)\|\|null/)
+  assert.match(ui,/admission.needsReview\?'Life 准入需人工核验（不自动解除）'/)
+  assert.match(ui,/待 Life 决策[\s\S]{1,120}技术延期/)
 })
 
 test('dev118 original known or uncertain receipt remains retryable after ledger settlement failure',()=>{
- const index=read('../index.js'),source=index.slice(index.indexOf('  const lifeProofSettler=proof=>'),index.indexOf('  let lifeVideoActionBridge = null'))
+ const index=read('../index.js'),source=index.slice(index.indexOf('  const settledUnsentLifeProofs=new WeakSet()'),index.indexOf('  let lifeVideoActionBridge = null'))
  for(const status of ['verified','uncertain','not-sent']){
   const calls=[];const actor={receipt:(_proof,value)=>{calls.push({...value});return {ok:calls.length>1}}}
   const settle=new Function('lifeWillingness',source+';return lifeProofSettler') (actor)({id:'fixture'})
@@ -56,4 +56,15 @@ test('dev118 original known or uncertain receipt remains retryable after ledger 
   assert.deepEqual(calls,[{status,receiptId:'receipt-id'},{status,receiptId:'receipt-id'}])
   assert.equal(settle('not-sent').skipped,true);assert.equal(calls.length,2)
  }
+})
+
+
+test('RC4 already settled unused proof is recognized across sender and outer DM callback, failed settlement is not',()=>{
+ const index=read('../index.js'),source=index.slice(index.indexOf('  const settledUnsentLifeProofs=new WeakSet()'),index.indexOf('  let lifeVideoActionBridge = null'))
+ const callback=index.match(/onUnsentLifeDecision:(proof=>settledUnsentLifeProofs[^\n]+),/)[1]
+ const calls=[];const actor={receipt:(proof,value)=>{calls.push({proof,value});return {ok:calls.length>1}}}
+ const {settler,outer}=new Function('lifeWillingness',source+';return {settler:lifeProofSettler,outer:'+callback+'}') (actor)
+ const proof={id:'unused'};assert.equal(settler(proof)('not-sent').ok,false)
+ assert.equal(outer(proof).ok,true);assert.equal(outer(proof).skipped,true);assert.equal(calls.length,2)
+ const other={id:'other'};assert.equal(settler(other)('verified','r1').ok,true);assert.equal(settler(other)('verified','r2').ok,true);assert.equal(calls.length,4)
 })

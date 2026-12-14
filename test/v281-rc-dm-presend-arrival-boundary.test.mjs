@@ -136,3 +136,81 @@ test('trusted host recall refusal before reservation releases unread work withou
   send:async()=>{sends++;return {ok:false,notAttempted:true,reason:'video-recall-evidence-changed'}},logger:{warn(){},error(){}}})
  await e.poll();normal=[old];const result=await e.poll();assert.equal(sends,1);assert.equal(result.sent,0);assert.equal(state(d).people[OWNER].lastInboundOutcome.status,'send-blocked');assert.deepEqual(state(d).people[OWNER].seen,[])
 })
+
+test('real cadence refusal does not consume the new inbound DM; existing unknown still blocks both channels',async t=>{
+ const {createSocialInteractionRhythm}=await import('../lib/social-interaction-rhythm.mjs');
+ const {createSocialSendTransaction}=await import('../lib/social-send-transaction.mjs');
+ const d=dirFor(t);let now=T,normal=[],writes=0,adapterCalls=0;
+ const old=msg(1,T-1000),account='a'.repeat(16);
+ const rhythm=createSocialInteractionRhythm({dataDir:d,getAccountUid:()=>ME,now:()=>now});
+ const txn=createSocialSendTransaction({dataDir:d,getAccountTag:()=>account,now:()=>now});
+ const prior=rhythm.reserve({uid:OWNER,channel:'dm'});assert.equal(prior.ok,true);
+ await txn.execute({channel:'dm',eventKey:'prior-unknown:1'},async()=>({ok:false}));
+ rhythm.settle(prior.id,{outcome:'uncertain'});
+ const engine=()=>createDmAutoReply({dataDir:d,selfUid:ME,now:()=>now,getConfig:conf,
+  fetchIncoming:async()=>normal,generateReply:async()=>({action:'reply',messages:['draft']}),
+  send:async()=>{adapterCalls++;const r=rhythm.reserve({uid:OWNER,channel:'dm'});
+    if(!r.ok)return {ok:false,notAttempted:true,localPreflight:'social-cadence',reason:r.reason};
+    const ack=await txn.execute({channel:'dm',eventKey:'new:source:1'},async()=>{writes++;return {ok:true,receiptId:'new-receipt'}});
+    rhythm.settle(r.id,{outcome:'sent',receiptId:ack.receiptId});return ack},logger:{warn(){},error(){}}});
+ let e=engine();await e.poll();normal=[old];await e.poll();
+ assert.equal(adapterCalls,1);assert.equal(writes,0);
+ assert.equal(state(d).people[OWNER].lastInboundOutcome.status,'send-blocked');
+ assert.deepEqual(state(d).people[OWNER].seen,[]);
+ assert.equal(inbox(d).rows[0].status,'technical-deferred');
+ assert.equal(rhythm.reserve({uid:OWNER,channel:'at',verifiedReply:true}).reason,'prior-outcome-unresolved');
+ assert.equal(txn.inspect().channels.dm.uncertain,1);
+ // Existing cadence window ends normally; no manual unlock or old-event replay.
+ now+=24*3600_000+1000;e=engine();
+ // Use a fresh inbound event to test normal recovery, since old notifications
+ // may be outside their independent processing window.
+ normal=[msg(2,now-1000)];await e.poll();
+ assert.equal(writes,1);assert.equal(txn.inspect().channels.dm.uncertain,1);
+ assert.equal(txn.inspect().channels.dm.confirmed,1);
+})
+
+
+test('RC4 real DM inbox provides every original source timestamp; independent owner event passes legacy uncertain cadence',async t=>{
+ const {createSocialInteractionRhythm}=await import('../lib/social-interaction-rhythm.mjs');
+ const {createSocialSendTransaction}=await import('../lib/social-send-transaction.mjs');
+ const d=dirFor(t);let now=T,normal=[],writes=0;const rhythm=createSocialInteractionRhythm({dataDir:d,getAccountUid:()=>ME,now:()=>now});
+ const txn=createSocialSendTransaction({dataDir:d,getAccountTag:()=> 'a'.repeat(16),now:()=>now});
+ const prior=rhythm.reserve({uid:OWNER,channel:'dm'});await txn.execute({channel:'dm',eventKey:'legacy-unknown'},async()=>({ok:false}));rhythm.settle(prior.id,{outcome:'uncertain'});
+ const engine=createDmAutoReply({dataDir:d,selfUid:ME,now:()=>now,getConfig:conf,fetchIncoming:async()=>normal,
+ generateReply:async()=>({action:'reply',messages:['draft']}),send:async({uid,ownerIncoming,eventId})=>{
+ assert.deepEqual(ownerIncoming,[{id:normal[0].messageId,at:normal[0].timestampMs}]);
+ const held=rhythm.reserve({uid,channel:'dm',ownerReply:{verified:true,sources:ownerIncoming}});assert.equal(held.ok,true);
+ const ack=await txn.execute({channel:'dm',eventKey:eventId},async()=>{writes++;return {ok:true,receiptId:'new-receipt'}});rhythm.settle(held.id,{outcome:'sent',receiptId:ack.receiptId});return ack
+ },logger:{warn(){},error(){}}});
+ await engine.poll();now+=5000;normal=[msg(2,now-1000)];assert.equal((await engine.poll()).sent,1);assert.equal(writes,1);
+ assert.equal(txn.inspect().channels.dm.uncertain,1);assert.equal((await txn.execute({channel:'dm',eventKey:'legacy-unknown'},async()=>{writes++;return {ok:true,receiptId:'duplicate'}})).ok,false);assert.equal(writes,1);
+})
+
+test('host platform restriction before transaction is local deferral, not uncertain delivery',async t=>{
+ const d=dirFor(t);let normal=[],calls=0;const old=msg(1,T-1000)
+ const e=createDmAutoReply({dataDir:d,selfUid:ME,now:()=>T,getConfig:conf,fetchIncoming:async()=>normal,
+  generateReply:async()=>({action:'reply',messages:['draft','second']}),
+  send:async()=>{calls++;return {ok:false,notAttempted:true,no_retry:true,localPreflight:'platform-capability',reason:'platform-dm-send-restricted'}},logger:{warn(){},error(){}}})
+ await e.poll();normal=[old];const r=await e.poll();assert.equal(r.sent,0);assert.equal(calls,1)
+ assert.equal(state(d).people[OWNER].lastInboundOutcome.status,'send-blocked');assert.deepEqual(state(d).people[OWNER].seen,[])
+ assert.equal(inbox(d).rows[0].status,'technical-deferred')
+})
+
+test('known partial delivery settles inbound ledger without replay after permission is restored',async t=>{
+ const d=dirFor(t);let normal=[],allowed=true,sends=0;const old=msg(1,T-1000);
+ const make=()=>createDmAutoReply({dataDir:d,selfUid:ME,now:()=>T,getConfig:conf,fetchIncoming:async()=>normal,
+  canSendDm:()=>({allowed}),generateReply:async()=>({action:'reply',messages:['first','second'],topicState:'open'}),
+  send:async()=>{sends++;allowed=false;return {ok:true,receiptId:'first'}},logger:{warn(){},error(){}}});
+ let e=make();await e.poll();normal=[old];assert.equal((await e.poll()).sent,1);
+ assert.equal(state(d).p6LastTurn.status,'partial');assert.equal(state(d).p6LastTurn.confirmed,1);
+ assert.equal(inbox(d).rows.some(x=>x.id===old.messageId&&x.status==='send-unknown'),false);
+ allowed=true;e=make();assert.equal((await e.poll()).sent,0);assert.equal(sends,1);
+});
+test('genuinely unknown second bubble still freezes the inbound ledger',async t=>{
+ const d=dirFor(t);let normal=[],sends=0;const old=msg(1,T-1000);
+ const e=createDmAutoReply({dataDir:d,selfUid:ME,now:()=>T,getConfig:conf,fetchIncoming:async()=>normal,
+  generateReply:async()=>({action:'reply',messages:['first','second'],topicState:'open'}),
+  send:async()=>{if(++sends===2)throw Error('response lost');return {ok:true,receiptId:'first'}},logger:{warn(){},error(){}}});
+ await e.poll();normal=[old];assert.equal((await e.poll()).sent,1);assert.equal(sends,2);
+ assert.equal(inbox(d).rows.some(x=>x.id===old.messageId&&x.status==='send-unknown'),true);
+});

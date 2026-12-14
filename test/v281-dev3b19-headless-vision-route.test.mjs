@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,mkdirSync,rmSync,writeFileSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {createHeadlessModelSync} from '../lib/headless-model-sync.mjs'
+import {createHeadlessModelSync} from './fixtures/retired-headless/headless-model-sync.mjs'
 import {resolveVisionModelRoute} from '../lib/vision-model-route.mjs'
 
 const source=rel=>readFileSync(new URL('../'+rel,import.meta.url),'utf8')
@@ -100,15 +100,15 @@ test('Headless 状态分别暴露图片声明、思考档位、协议和安全 B
   }finally{f.dispose()}
 })
 
-test('视觉验收状态绑定完整 Headless 路由，模型声明与实测不能互相替代',()=>{
+test('视觉验收状态绑定实际宿主路由，模型声明与实测不能互相替代',()=>{
   const js=source('lib/management-console.js')
   const host=source('index.js')
   const review=source('lib/dsh-vision-review.mjs')
   const mcp=source('vendor/bilibili-mcp/mcp_server.py')
   assert.match(host,/resolveVisionModelRoute\(cfg,selection\)/)
   assert.match(host,/const route=resolveVisionModelRoute\(cfg,selected\)/)
-  assert.match(host,/const current=resolveVisionModelRoute\(cfg,ctx\.get\('agentDefaultModel'\)\?\.currentSelection\?\.\(\)\|\|\{\}\)/)
-  assert.match(host,/headlessSync\.describeRoute/)
+  assert.match(host,/JSON.stringify\(resolveVisionModelRoute\(cfg,hostSelection\(\)\|\|\{\}\)\)===original/)
+  assert.match(host,/execution:'host',hostInstance:hostSourceIdentity\(route,native\)/)
   assert.match(js,/resolveVisionRouteConfig=\(c=\{\}\)/)
   assert.match(js,/sameVisionRoute=\(a,b\)=>\['provider','model','effort','mode'\]/)
   assert.match(js,/sameVisionRoute\(resolveVisionRouteForm\(\),savedVisionRoute\)/)
@@ -117,7 +117,8 @@ test('视觉验收状态绑定完整 Headless 路由，模型声明与实测不�
   assert.match(index,/The review already binds its approval to the \*resolved\* DSH route/)
   assert.doesNotMatch(index,/dshVisionReview\.clear\(\)/)
   assert.match(js,/capabilityChip\('图片输入'/)
-  assert.match(js,/Headless 文字连接已验证/)
+  assert.match(review,/runHostModelText\(\{llm,selection,custom,prompt:LOCAL_VISION_TEST_PROMPT/)
+  assert.match(review,/getLocalVisionTestImage\(\).toString\('base64'\)/)
   assert.match(js,/attachmentBridge/)
   assert.match(review,/not_observable/)
   assert.match(review,/diagnostics:mergeDiagnostics/)
@@ -126,8 +127,17 @@ test('视觉验收状态绑定完整 Headless 路由，模型声明与实测不�
 
 test('插件默认思考等级继承与视觉独立档位',()=>{
  const cfg={pluginDefaultModelProvider:'p',pluginDefaultModelId:'m'};
- assert.equal(resolveVisionModelRoute(cfg).reasoningEffort,'medium');
+ assert.equal(resolveVisionModelRoute(cfg).reasoningEffort,'');
  assert.equal(resolveVisionModelRoute({...cfg,pluginDefaultModelReasoningEffort:'high'}).reasoningEffort,'high');
  assert.equal(resolveVisionModelRoute({...cfg,pluginDefaultModelReasoningEffort:'high',visionReasoningEffort:'low'}).reasoningEffort,'low');
  assert.equal(resolveVisionModelRoute({...cfg,visionModelProvider:'other',visionModelId:'v'}).reasoningEffort,'');
+});
+
+
+test('视觉模型不继承不同视频模型的思考档位',()=>{
+ const base={pluginDefaultModelProvider:'visual',pluginDefaultModelId:'image',pluginDefaultModelReasoningEffort:'low',videoModelProvider:'text',videoModelId:'model',videoReasoningEffort:'medium'};
+ assert.equal(resolveVisionModelRoute(base).reasoningEffort,'low');
+ assert.equal(resolveVisionModelRoute({...base,visionModelProvider:'another',visionModelId:'image2'}).reasoningEffort,'');
+ assert.equal(resolveVisionModelRoute({...base,visionModelProvider:'text',visionModelId:'model'}).reasoningEffort,'medium');
+ assert.equal(resolveVisionModelRoute({...base,visionReasoningEffort:'high'}).reasoningEffort,'high');
 });

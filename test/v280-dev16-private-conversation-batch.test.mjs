@@ -1,20 +1,20 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
+import {mkdtempSync,readFileSync,rmSync,writeFileSync,mkdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {join,dirname} from 'node:path'
 import {createPrivateConversationExperiences} from '../lib/private-conversation-experiences.mjs'
 import {allowedPath} from '../lib/data-backup.mjs'
 
 const A='0123456789abcdef', B='fedcba9876543210'
-const setup=({answer,initial=1_800_000_000_000,getSessionIntegration,record}={})=>{
+const setup=({answer,initial=1_800_000_000_000,getSessionIntegration,record,lookupPriorOwner,getConfig=()=>({mainSessionMemoryEnabled:true})}={})=>{
  const dir=mkdtempSync(join(tmpdir(),'fish-private-batch-'))
  let clock=initial,tag=A,invokeCount=0
  const events=[],prompts=[]
  const worker=createPrivateConversationExperiences({dataDir:dir,now:()=>clock,getAccountTag:()=>tag,
-  getConfig:()=>({mainSessionMemoryEnabled:true}),getSessionIntegration,
+  getConfig,getSessionIntegration,lookupPriorOwner,
   invokeModel:async(prompt)=>{invokeCount++;prompts.push(prompt);return typeof answer==='function'?await answer({prompt,invokeCount}):answer??'{"experiences":[]}'},
-  recordEvents:async(rows)=>{events.push(...rows);return record?await record(rows):{ok:true}},logger:{warn:()=>{}}})
+  recordEvents:async(rows,options)=>{events.push(...rows);return record?await record(rows,options):{ok:true,admitted:true}},logger:{warn:()=>{}}})
  return {worker,events,prompts,dir,advance:ms=>clock+=ms,scope:x=>tag=x,invoked:()=>invokeCount,dispose:()=>rmSync(dir,{recursive:true,force:true})}
 }
 function replyFor(prompt,{kind='mutual',text='我记得这次和对方围绕游戏里有意思的角色一起讨论过，交流气氛比较轻松。'}={}){
@@ -90,7 +90,7 @@ test('输入去重、跨重启恢复，已总结输入不能反复总结',async(
   await s.worker.markSettled({uid:'123',role:'friend'})
   const another=createPrivateConversationExperiences({dataDir:s.dir,now:()=>1_800_000_000_000,getAccountTag:()=>A,
    getConfig:()=>({mainSessionMemoryEnabled:true}),invokeModel:async p=>replyFor(p,{kind:'reported',text:'对方提议过将来交流绘画话题，但没有证明以前已经一起创作过作品。'}),
-   recordEvents:async rows=>{s.events.push(...rows);return {ok:true}}})
+   recordEvents:async rows=>{s.events.push(...rows);return {ok:true,admitted:true}}})
   assert.equal((await another.tick()).created,1)
   assert.equal((await another.observe(item)).duplicate,true)
   assert.equal((await another.tick()).processed,0)
@@ -185,7 +185,7 @@ test('dev.24 私信提炼在协作模式不读模型；旧代际返回后释放�
 test('dev.24 已交给可信记忆协调器的私信经历在切换后仍结算，不重新提炼',async()=>{
  let mode={mode:'autonomous-life',revision:0}
  const s=setup({getSessionIntegration:()=>mode,answer:({prompt})=>replyFor(prompt),record:async()=>{
-  mode={mode:'memory-foundation',revision:1};return {ok:true}}})
+  mode={mode:'memory-foundation',revision:1};return {ok:true,admitted:true}}})
  try{
   await s.worker.observe({uid:'123',role:'friend',eventId:'one',text:'小猫晒太阳'})
   await s.worker.observe({uid:'123',role:'friend',direction:'outgoing',eventId:'two',text:'很有意思'})
@@ -247,7 +247,7 @@ test('确认单方表达走原提炼，不能冒充共同经历；旧账号片�
 
 test('dev102 private extraction must retain original account epoch before memory commit',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'fish-private-epoch-'));let clock=1_800_000_000_000,epoch=1,records=0
- const worker=createPrivateConversationExperiences({dataDir:dir,now:()=>clock,getAccountTag:()=>A,getAccountEpoch:()=>epoch,getConfig:()=>({mainSessionMemoryEnabled:true}),invokeModel:async prompt=>{epoch++;return replyFor(prompt,{kind:'reported',text:'对方在本次交流中提到了关于绘画的个人兴趣，我没有据此推断我们以前一起画过画。'})},recordEvents:async()=>{records++;return {ok:true}},logger:{warn(){}}})
+ const worker=createPrivateConversationExperiences({dataDir:dir,now:()=>clock,getAccountTag:()=>A,getAccountEpoch:()=>epoch,getConfig:()=>({mainSessionMemoryEnabled:true}),invokeModel:async prompt=>{epoch++;return replyFor(prompt,{kind:'reported',text:'对方在本次交流中提到了关于绘画的个人兴趣，我没有据此推断我们以前一起画过画。'})},recordEvents:async()=>{records++;return {ok:true,admitted:true}},logger:{warn(){}}})
  try{await worker.observe({uid:'123',role:'friend',eventId:'x',text:'今天画画',at:clock});clock+=21*60_000;assert.equal((await worker.tick()).reason,'private-extraction-claim-lost');assert.equal(records,0);assert.equal(worker.status().pendingSegments,1)}finally{rmSync(dir,{recursive:true,force:true})}
 })
 
@@ -277,7 +277,7 @@ test('dev116: conversation JSON cannot close its enclosing data marker',async()=
 })
 
 test('dev116: committed private experience with failed buffer settlement retries only settlement',async()=>{
- let original,worker;const s=setup({answer:({prompt})=>replyFor(prompt,{kind:'reported',text:'对方这次表达了想要交流绘画话题的兴趣。'}),record:async()=>{original=readFileSync(worker.file,'utf8');writeFileSync(worker.file,'{broken');return {ok:true}}});worker=s.worker
+ let original,worker;const s=setup({answer:({prompt})=>replyFor(prompt,{kind:'reported',text:'对方这次表达了想要交流绘画话题的兴趣。'}),record:async()=>{original=readFileSync(worker.file,'utf8');writeFileSync(worker.file,'{broken');return {ok:true,admitted:true}}});worker=s.worker
  try{
   await worker.observe({uid:'123',eventId:'x',text:'想聊绘画'});await worker.markSettled({uid:'123'});await assert.rejects(worker.tick());writeFileSync(worker.file,original)
   const r=await worker.tick();assert.equal(r.processed,1);assert.equal(s.invoked(),1);assert.equal(s.events.length,1);assert.equal(worker.status().pendingSegments,0)
@@ -285,9 +285,121 @@ test('dev116: committed private experience with failed buffer settlement retries
 })
 
 test('dev116: delayed private settlement does not return the previous account result',async()=>{
- let original,worker;const s=setup({answer:({prompt})=>replyFor(prompt,{kind:'reported',text:'对方这次表达了想要交流绘画话题的兴趣。'}),record:async()=>{original=readFileSync(worker.file,'utf8');writeFileSync(worker.file,'{broken');return {ok:true}}});worker=s.worker
+ let original,worker;const s=setup({answer:({prompt})=>replyFor(prompt,{kind:'reported',text:'对方这次表达了想要交流绘画话题的兴趣。'}),record:async()=>{original=readFileSync(worker.file,'utf8');writeFileSync(worker.file,'{broken');return {ok:true,admitted:true}}});worker=s.worker
  try{
   await worker.observe({uid:'123',eventId:'x',text:'想聊绘画'});await worker.markSettled({uid:'123'});await assert.rejects(worker.tick());writeFileSync(worker.file,original)
   s.scope(B);const r=await worker.tick();assert.equal(r.reason,'account-changed');assert.equal(r.created,undefined);s.scope(A);assert.equal(s.invoked(),1);assert.equal(s.events.length,1);assert.equal(worker.status().pendingSegments,0)
  }finally{s.dispose()}
+})
+
+test('dev.9 unrelated pending count is not a receipt for the extracted DM segment',async()=>{
+ let accept=false
+ const s=setup({answer:({prompt})=>replyFor(prompt,{kind:'reported',text:'对方这次表达了想要交流绘画话题的兴趣。'}),record:async()=>({ok:false,pending:2,...(accept?{admitted:true}:{})})})
+ try{
+  await s.worker.observe({uid:'123',role:'friend',eventId:'one',text:'想聊绘画'});await s.worker.markSettled({uid:'123'})
+  assert.equal((await s.worker.tick()).reason,'retry-pending');assert.equal(s.worker.status().pendingMessages,1);assert.equal(s.worker.status().createdExperiences,0)
+  s.advance(6*60_000);accept=true;assert.equal((await s.worker.tick()).created,1);assert.equal(s.worker.status().pendingMessages,0)
+  assert.equal(s.events[0].key,s.events[1].key,'retry retains the same segment identity')
+ }finally{s.dispose()}
+})
+
+test('dev.9 full segment capacity still accepts messages fitting an existing open segment',async()=>{
+ const s=setup()
+ try{
+  for(let i=1;i<=120;i++)assert.equal((await s.worker.observe({uid:String(i),eventId:'first',text:'真实收到的交流'})).ok,true)
+  assert.equal(s.worker.status().pendingSegments,120)
+  assert.equal((await s.worker.observe({uid:'1',eventId:'second',text:'继续同一段交流'})).ok,true)
+  assert.equal(s.worker.status().pendingMessages,121);assert.equal(s.worker.status().pendingSegments,120)
+  assert.equal((await s.worker.observe({uid:'121',eventId:'first',text:'另一个新片段'})).reason,'buffer-full')
+  assert.equal(s.worker.status().bufferRejected,1)
+ }finally{s.dispose()}
+})
+
+test('dev.9 original extraction slot prefers eligible DM and invokes current-turn consumer only when idle',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'fish-main-idle-'));let tag=A,epoch=0,idles=0,calls=0,mode={mode:'autonomous-life',revision:0}
+ const worker=createPrivateConversationExperiences({dataDir:dir,now:()=>1_800_000_000_000,getAccountTag:()=>tag,getAccountEpoch:()=>epoch,getSessionIntegration:()=>mode,
+  invokeModel:async()=>{calls++;return '{"experiences":[]}'},recordEvents:async()=>({admitted:true}),onIdle:async()=>{idles++;return {ok:true,empty:true,admitted:0}},logger:{warn(){},info(){}}})
+ try{
+  await worker.observe({uid:'123',role:'owner',eventId:'one',text:'今天交流学习经历'});await worker.markSettled({uid:'123',role:'owner'})
+  assert.equal((await worker.tick()).processed,1);assert.equal(calls,1);assert.equal(idles,0)
+  assert.equal((await worker.tick()).mainSession.empty,true);assert.equal(idles,1);assert.equal(calls,1)
+  tag='';epoch++;assert.equal((await worker.tick()).mainSession.empty,true);assert.equal(idles,2)
+  mode={mode:'memory-foundation',revision:1};assert.equal((await worker.tick()).skipped,'session-integration-paused');assert.equal(idles,2)
+ }finally{await worker.closeAndWait();rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev.9 main model slot never holds incoming DM buffer chain; close waits for actual extraction',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'fish-main-nonblocking-'));let release,started,done=false
+ const begun=new Promise(r=>started=r),wait=new Promise(r=>release=r)
+ const worker=createPrivateConversationExperiences({dataDir:dir,now:()=>1_800_000_000_000,getAccountTag:()=>A,
+  invokeModel:async()=>'{"experiences":[]}',recordEvents:async()=>({admitted:true}),onIdle:async()=>{started();await wait;return {ok:true,empty:true,admitted:0}},logger:{warn(){},info(){}}})
+ try{
+  const extraction=worker.tick();await begun
+  const observed=await worker.observe({uid:'123',role:'owner',eventId:'while-model',text:'在主会话整理期间收到的真实新消息'});assert.equal(observed.ok,true)
+  assert.equal(worker.status().pendingMessages,1);assert.equal((await worker.tick()).skipped,'main-session-extraction-in-flight')
+  const close=worker.closeAndWait().then(()=>done=true);await new Promise(r=>setImmediate(r));assert.equal(done,false)
+  release();await extraction;await close;assert.equal(done,true)
+ }finally{release?.();await worker.closeAndWait();rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('dev.9 independent owner-memory slot does not inspect or process the DM store and shares the original worker lifetime',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'fish-independent-main-'));let local='scope-1',epoch=0,tag='',calls=0,release,started
+ const begun=new Promise(r=>started=r),wait=new Promise(r=>release=r)
+ const worker=createPrivateConversationExperiences({dataDir:dir,getAccountTag:()=>tag,getAccountEpoch:()=>epoch,
+  getSessionIntegration:()=>({mode:'memory-foundation',revision:1}),getIndependentMainSessionScope:()=>local,
+  invokeModel:()=>assert.fail('DM model forbidden'),recordEvents:()=>assert.fail('DM commit forbidden'),onIdle:()=>assert.fail('platform slot forbidden'),
+  onIndependentIdle:async current=>{calls++;assert.equal(current(),true);started();await wait;assert.equal(current(),false);return {ok:false,reason:'source-changed'}},logger:{warn(){},info(){}}})
+ try{
+  // A corrupt DM buffer must not even be read by an independent Session job.
+  mkdirSync(dirname(worker.file),{recursive:true});writeFileSync(worker.file,'not-json')
+  const running=worker.tick();await begun
+  assert.equal((await worker.tick()).skipped,'main-session-extraction-in-flight');assert.equal(calls,1)
+  epoch++;local='scope-2';let closed=false;const stopping=worker.closeAndWait().then(()=>closed=true)
+  await new Promise(r=>setImmediate(r));assert.equal(closed,false);release()
+  assert.equal((await running).mainSession.skipped,'session-integration-paused');await stopping;assert.equal(closed,true)
+  assert.equal((await worker.tick()).skipped,'session-integration-paused');assert.equal(calls,1);assert.equal(readFileSync(worker.file,'utf8'),'not-json')
+ }finally{release?.();await worker.closeAndWait();rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev.9 missing independent readiness leaves the original automatic worker paused',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'fish-independent-disabled-'));let key=null,calls=0
+ const worker=createPrivateConversationExperiences({dataDir:dir,getAccountTag:()=>'',getSessionIntegration:()=>({mode:'memory-foundation',revision:1}),
+  getIndependentMainSessionScope:()=>key,onIndependentIdle:async()=>{calls++;return {ok:true,empty:true,admitted:0}},
+  invokeModel:()=>assert.fail('DM model forbidden'),recordEvents:()=>assert.fail('DM commit forbidden'),logger:{warn(){},info(){}}})
+ try{assert.equal((await worker.tick()).skipped,'session-integration-paused');assert.equal(calls,0);key='ready';assert.equal((await worker.tick()).mainSession.empty,true);assert.equal(calls,1)}
+ finally{await worker.closeAndWait();rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('dev.9 independent owner memory is selected even if legacy mode projection is autonomous while the platform is not ready',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'fish-independent-unready-platform-'));let calls=0
+ const worker=createPrivateConversationExperiences({dataDir:dir,getAccountTag:()=>'',getSessionIntegration:()=>({mode:'autonomous-life',revision:1}),getIndependentMainSessionScope:()=> 'verified-local',onIndependentIdle:async()=>{calls++;return {ok:true,empty:true}},runAutomatic:()=>assert.fail('platform dispatch forbidden'),invokeModel:()=>assert.fail('DM model forbidden'),recordEvents:()=>assert.fail('DM commit forbidden'),logger:{warn(){},info(){}}})
+ try{assert.equal((await worker.tick()).mainSession.empty,true);assert.equal(calls,1)}finally{await worker.closeAndWait();rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev.9 mixed valid and invalid private proposals retain the whole source segment without partial admission',async()=>{
+ const s=setup({answer:({prompt})=>{const parsed=JSON.parse(replyFor(prompt));parsed.experiences.push({...parsed.experiences[0],evidence:['foreign']});return JSON.stringify(parsed)}})
+ try{await s.worker.observe({uid:'123',eventId:'one',text:'游戏角色很有趣'});await s.worker.observe({uid:'123',direction:'outgoing',eventId:'two',text:'我也喜欢这个角色'});await s.worker.markSettled({uid:'123'});assert.equal((await s.worker.tick()).reason,'retry-pending');assert.equal(s.events.length,0);assert.equal(s.worker.status().pendingMessages,2)}finally{s.dispose()}
+})
+
+test('dev.9 DM admission carries live claim guard into the outbox writer',async()=>{
+ let s; s=setup({answer:({prompt})=>replyFor(prompt),record:async(_rows,opts)=>{assert.equal(opts.isCurrent(),true);s.scope(B);assert.equal(opts.isCurrent(),false);return {ok:false,admitted:false}}})
+ try{await s.worker.observe({uid:'123',eventId:'one',text:'游戏角色很有趣'});await s.worker.observe({uid:'123',direction:'outgoing',eventId:'two',text:'我也喜欢这个角色'});await s.worker.markSettled({uid:'123'});assert.equal((await s.worker.tick()).reason,'retry-pending');s.scope(A);assert.equal(s.worker.status().pendingMessages,2)}finally{s.dispose()}
+})
+
+test('owner history review is owner-only; duplicate proof must be valid and still live before clearing a DM segment',async()=>{
+ for(const scenario of ['valid','stale','wrong-quote','friend','wrong-uid']){
+  const candidate={id:'e-0123456789abcdef01',memoryKind:'experience',summary:'我和主人交流了星空观测的实际方法。',source:'owner-session',at:1799999000000};let lookups=0
+  const s=setup({getConfig:()=>({mainSessionMemoryEnabled:true,dmOwnerUid:'123'}),lookupPriorOwner:({ids})=>{lookups++;return ids&&scenario==='stale'?[]:[candidate]},answer:({prompt})=>{
+   if(['friend','wrong-uid'].includes(scenario)){assert.doesNotMatch(prompt,/<prior_owner_experiences>/);return replyFor(prompt,{kind:'reported'})}
+   assert.match(prompt,/<prior_owner_experiences>/);const turns=JSON.parse(prompt.match(/<conversation_data>(\[.*?\])<\/conversation_data>/s)[1]);return JSON.stringify({experiences:[{kind:'reported',text:'主人提到星空观测的实际方法。',evidence:[turns[0].id],duplicate_of:candidate.id,duplicate_basis:{owner_id:turns[0].id,current_text:scenario==='wrong-quote'?'不存在的消息内容片段':'今天交流了星空观测的实际方法',stored_text:'主人交流了星空观测的实际方法'}}]})
+  }})
+  const uid=scenario==='wrong-uid'?'456':'123',role=scenario==='friend'?'friend':'owner'
+  try{await s.worker.observe({uid,role,eventId:'one',text:'今天交流了星空观测的实际方法'});await s.worker.markSettled({uid,role});const r=await s.worker.tick()
+   if(scenario==='valid'){assert.equal(r.ok,true);assert.equal(s.worker.status().duplicateExperiences,1);assert.equal(s.worker.status().emptySummaries,0);assert.equal(s.events.length,0);assert.equal(s.worker.status().pendingMessages,0)}
+   else if(['friend','wrong-uid'].includes(scenario)){assert.equal(lookups,0);assert.equal(r.created,1)}
+   else{assert.equal(r.reason,'retry-pending');assert.equal(s.worker.status().pendingMessages,1);assert.equal(s.events.length,0)}
+  }finally{s.dispose()}
+ }
 })

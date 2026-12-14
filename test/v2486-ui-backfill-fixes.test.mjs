@@ -10,7 +10,7 @@ const read = file=>readFileSync(new URL('../'+file,import.meta.url),'utf8')
 
 test('原生日常页底部：项目仓库、第三方声明、作者主页、开源致谢依次展示',()=>{
   const ui=read('client.js')
-  const origin=ui.indexOf("'作者与开源致谢'")
+  const origin=ui.indexOf("'开源信息'")
   const links=["'项目仓库 ↗'","'第三方声明 ↗'","'作者的 B站主页'","'长条动物'","'开源来源与致谢'"]
   assert.ok(origin>0)
   for(const x of links){const i=ui.indexOf(x,origin);assert.ok(i>origin||ui.includes(x.replace(/^'|'$/g,'')),`${x} must exist in the attribution section`)}
@@ -51,6 +51,11 @@ test('真实模拟打开模型页刷新时不会因缺失 DOM 的 checked 属性
     removeAttribute(){}
   }
   for(const id of htmlIds){const e=new Element();e.id=id;Object.assign(e.style,{setProperty(){},removeProperty(){}})}
+  // The real browser initializes range/select values from the HTML before JS runs.
+  for(const id of ['life-hours-count','life-v2-start','life-v2-end']){
+    const tag=html.slice(html.indexOf('id="'+id+'"'))
+    registry.get(id).value=tag.match(/value="([^"]+)"/)[1]
+  }
   const document={getElementById:id=>registry.get(id)||null,createElement:()=>new Element(),querySelectorAll:()=>[],querySelector:()=>new Element(),addEventListener(){}}
   const fetchCalls=[]
   const caps={platform:true,autonomous:true,persona:true,automaticMemory:true,bridge:true}
@@ -78,7 +83,7 @@ test('真实模拟打开模型页刷新时不会因缺失 DOM 的 checked 属性
   assert.notEqual(registry.get('message').style.color,'var(--bad)')
 })
 
-test('历史回填仅向前回看，自动同步关闭时手动加入队列但不发送，重复补历史不再重复入队',async()=>{
+test('旧手动回填不能绕过关闭汇报；不删除本地经历',async()=>{
   const dir=mkdtempSync(join(tmpdir(),'dafeiyu-v2486-backfill-'))
   const calls=[]
   try{
@@ -89,24 +94,25 @@ test('历史回填仅向前回看，自动同步关闭时手动加入队列但�
     bridge.collect()
     assert.equal(bridge.status().pending,0)
     const r=bridge.collect({backfillDays:7,forceQueue:true})
-    assert.equal(r.added,1)
-    assert.equal(bridge.status().pending,1)
+    assert.equal(r.added,0)
+    assert.equal(bridge.status().pending,0)
     assert.equal(calls.length,0)
     const repeat=bridge.collect({backfillDays:7,forceQueue:true})
     assert.equal(repeat.added,0)
-    assert.equal(bridge.status().pending,1)
+    assert.equal(bridge.status().pending,0)
     assert.equal((await bridge.deliver()).skipped,'disabled')
     assert.equal(calls.length,0)
     const sent=await bridge.deliver({force:true})
-    assert.equal(sent.ok,true)
-    assert.equal(sent.sent,1)
-    assert.equal(calls.length,1)
+    assert.equal(sent.ok,false)
+    assert.equal(sent.skipped,'manual-report-retired')
+    assert.equal(calls.length,0)
+    assert.equal(bridge.status().history,1)
     assert.equal(bridge.status().pending,0)
   }finally{rmSync(dir,{recursive:true,force:true})}
   const html=read('lib/management-console.html'),js=read('lib/management-console.js'),index=read('index.js')
-  assert.match(html,/把过去 7 天遗漏的经历加入待汇报/)
-  assert.match(html,/从现在往回数 7 天/)
-  assert.match(js,/本次未发送消息/)
-  assert.match(index,/collect\(\{backfillDays:days,forceQueue:true\}\)/)
-  assert.match(index,/请先在「大肥鱼的家」选择并保存主 Session/)
+  assert.doesNotMatch(html,/id="main-session-(?:sync|backfill)"/)
+  assert.match(html,/自动汇报生活经历/)
+  assert.doesNotMatch(js,/request\('\/main-session\/(?:sync|backfill)'/)
+  assert.match(index,/手动生活汇报及历史补投已退役/)
+  assert.match(index,/sendJson\(res,410,\{ok:false,error:'手动生活汇报/)
 })

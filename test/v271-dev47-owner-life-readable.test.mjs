@@ -35,8 +35,10 @@ test('3 real social cues + model skip: diary says 3 cues, offers actual reason c
   assert.equal(ledger.options.social,3)
   const diary=buildLifeTimeline({lifeDecisions:[ledger],now:T+3000})
   assert.equal(diary.length,1)
-  assert.equal(diary[0].type,'life-rest')
-  assert.match(diary[0].title,/留意到新消息/)
+  assert.equal(diary[0].type,'life-consider')
+  assert.equal(diary[0].label,'社交暂缓')
+  assert.match(diary[0].title,/暂不继续关注/)
+  assert.match(diary[0].detail,/不代表暂停其他生活活动/)
   assert.match(diary[0].detail,/3 个私信与评论提醒/)
   assert.match(diary[0].detail,/想先休息/)
   assert.doesNotMatch(diary[0].detail,/专业 Agent|模型|候选筛选/)
@@ -121,3 +123,13 @@ test('Two notification sentinels operate independently from the Life 180-minute 
  assert.equal(comments,1,'first social count snapshot opens a bounded detail read')
  scheduler.stop()
 }))
+
+test('ordinary Life rest with social reminders is not a social-only deferral',()=>{
+ const rows=buildLifeTimeline({now:T+1000,lifeDecisions:[
+  {at:T,mode:'active',decisionOrigin:'life',action:'skip',result:'voluntary-rest',options:{social:3,intentions:1,video:1},kinds:['dm-received']}
+ ]})
+ assert.equal(rows[0].label,'自主休息')
+ assert.match(rows[0].detail,/3 个私信提醒/)
+ assert.match(rows[0].detail,/1段已有探索/)
+ assert.doesNotMatch(rows[0].detail,/本次仅针对社交提醒/)
+})

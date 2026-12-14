@@ -64,8 +64,9 @@ test('current host selected model and saved identifiers can populate UI without 
  assert.deepEqual(providerIds({providers:[{id:'p1'},'p2',{id:'p1'}]}),['p1','p2'])
  assert.deepEqual(modelIds({models:[{id:'m1'},'m2']}),['m1','m2'])
  const observed=mergeObservedModel([],{provider:'my-provider',model:'my-model'})
- assert.deepEqual(observed,[{id:'my-provider',models:['my-model'],kind:'observed-only',synced:false}])
- assert.deepEqual(mergeObservedModel([{id:'p',models:['one']}],{provider:'p',model:'two'})[0].models,['one','two'])
+ assert.deepEqual(observed,[{id:'my-provider',models:['my-model'],observedModels:['my-model'],kind:'observed-only',synced:false}])
+ const merged=mergeObservedModel([{id:'p',models:['one']}],{provider:'p',model:'two'})[0]
+ assert.deepEqual(merged.models,['one','two']);assert.deepEqual(merged.observedModels,['two'])
  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
  const server=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  assert.match(js,/hostObservedModel=r\.observedHostModel/)
@@ -108,3 +109,17 @@ test('后台准备失败与供应商故障分离且不暴露原始错误',()=>{
  const r=modelTestFailure(Object.assign(Error('raw secret'),{modelTestCode:'headless-not-ready'}));
  assert.equal(r.category,'headless-not-ready');assert.match(r.error,/尚未发送模型请求/);assert.doesNotMatch(r.error,/raw secret/);
 });
+
+test('unsupported reasoning and HTTP 400 are request errors without raw payload leakage',()=>{
+ for(const [message,status] of [[`provider "deepseek-official" model "deepseek-flash" does not support reasoning effort "medium"`,0],['DSH 宿主模型调用失败：400 bad_response_status_code 400 secret-token',400],['NO_ADAPTER secret-token',0]]){
+  const evidence=modelFailureEvidence(Error(message));assert.equal(evidence.category,'invalid-request');assert.equal(evidence.httpStatus,status);
+  assert.doesNotMatch(JSON.stringify(modelTestFailure(Error(message))),/secret-token|deepseek-flash/);
+ }
+ assert.notEqual(modelFailureEvidence(Error('input length 400')).category,'invalid-request');
+});
+
+ test('宿主模型已回应但验证凭证失败，不误归类为供应商故障',()=>{
+ for(const code of ['host-proof-service-unavailable','host-proof-source-changed','host-proof-service-unconfirmed','host-proof-save-failed']){
+  const report=modelTestFailure(Object.assign(Error('private credential/path'),{modelTestCode:code}));assert.equal(report.category,code);assert.match(report.error,/模型已经响应/);assert.doesNotMatch(JSON.stringify(report),/private credential|provider-unavailable/)
+ }
+})

@@ -7,7 +7,7 @@ from unittest.mock import patch
 ROOT=Path(__file__).resolve().parents[1]
 SOURCE=(ROOT/'vendor/bilibili-mcp/mcp_server.py').read_text('utf8')
 TREE=ast.parse(SOURCE)
-NAMES={'_action_conn','_claim_session_manual_action','_finish_session_manual_action','bili_session_watch_mark'}
+NAMES={'_action_conn','_claim_session_manual_action','_finish_session_manual_action','bili_session_watch_mark','bili_video_collect_manual','_claim_video_action','_finish_video_action','_folder_title','bili_follow_creator_manual'}
 BODY=[]
 for node in TREE.body:
     if isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef)) and node.name in NAMES:
@@ -95,6 +95,43 @@ class ManualActionLedgerTests(unittest.TestCase):
         rows=load(self.tmp.name,'123',True)['ownerWatches']
         self.assertEqual({r['observationId']:r['observationKind'] for r in rows},{ident:'watch',focus:'focus'})
         self.assertEqual([r['visualGalleryId'] for r in rows],[gallery,gallery])
+    def test_manual_collect_claim_precedes_folder_creation_and_no_retry(self):
+        import asyncio
+        from types import SimpleNamespace
+        bv='BV1pXHK6mE6z'; effects=[]
+        async def ensure(*args,**kwargs):
+            effects.append('folder')
+            raise TimeoutError('unknown folder result')
+        self.scope.update(get_cred=lambda:SimpleNamespace(dedeuserid='123'),_ensure_ai_folder=ensure)
+        with patch.dict(os.environ,{'BILI_SESSION_MANUAL_ACTIONS_ENABLED':'1'}):
+            fn=self.scope['bili_video_collect_manual']
+            def collect(target):return json.loads(asyncio.run(fn(target,'料理',create_folder=True,confirm=True)))
+            first=collect(bv)
+            self.assertFalse(first['ok']);self.assertTrue(first['no_retry']);self.assertEqual(effects,['folder'])
+            self.assertTrue(collect(bv)['already']);self.assertEqual(effects,['folder'])
+            for i in range(4):self.assertIsNone(self.scope['_claim_video_action']('123','BV'+str(i).zfill(10),'collect',5))
+            self.assertTrue(collect('BV0000000009')['limit']);self.assertEqual(effects,['folder'])
+
+    def test_follow_requires_same_verified_author_before_relation_or_write(self):
+        import asyncio
+        from types import SimpleNamespace
+        effects=[]; bv='BV1pXHK6mE6z'
+        class Video:
+            def __init__(self, **kwargs): pass
+            async def get_info(self): return {'owner':{'mid':456}}
+        def relation(cred,target): effects.append(('relation',target));return 0
+        async def coordinated(kind,target,cred,action): effects.append(('submit',target))
+        self.scope.update(video=SimpleNamespace(Video=Video),get_cred=lambda:SimpleNamespace(dedeuserid='123'),
+            _single_creator_relation=relation,_relation_claim=lambda *args,**kwargs:'claim',_coordinated_relation=coordinated,
+            _relation_finish=lambda *args:effects.append(('finish',args[1])))
+        with patch.dict(os.environ,{'BILI_SESSION_MANUAL_RELATIONS_ENABLED':'1'}):
+            fn=self.scope['bili_follow_creator_manual']
+            mismatch=json.loads(asyncio.run(fn(bv,confirm=True,expected_author_uid='789')))
+            self.assertFalse(mismatch['ok']);self.assertEqual(effects,[])
+            match=json.loads(asyncio.run(fn(bv,confirm=True,expected_author_uid='456')))
+            self.assertTrue(match['ok']);self.assertEqual(match['uid'],456)
+            self.assertEqual(effects,[('relation',456),('submit',456),('finish',456)])
+
     def test_source_guards_manual_tools_and_whitelist(self):
         for name in ['bili_video_collect_manual','bili_follow_creator_manual','bili_unfollow_creator_manual','bili_reply_manual','bili_send_message_manual']:
             match=next((n for n in TREE.body if isinstance(n,ast.AsyncFunctionDef) and n.name==name),None)
@@ -115,14 +152,14 @@ class ExactManualCommentTests(unittest.IsolatedAsyncioTestCase):
         from contextvars import ContextVar
         from types import SimpleNamespace
         tree=ast.parse(SOURCE)
-        nodes=[n for n in tree.body if isinstance(n,ast.AsyncFunctionDef) and n.name in {'bili_reply','bili_reply_manual'}]
+        nodes=[n for n in tree.body if isinstance(n,(ast.AsyncFunctionDef,ast.FunctionDef)) and n.name in {'bili_reply','bili_reply_manual','_native_exact_detail'}]
         for node in nodes:node.decorator_list=[]
         exact=ContextVar('exact',default=None);effects=[];settled=[]
         class Video:
             def __init__(self,**kwargs):pass
             async def get_info(self):return {'aid':123}
         def quota():effects.append('quota');raise AssertionError('rewritten text must never enter quota/send')
-        scope={'os':os,'json':json,'_MANUAL_COMMENT_EXACT':exact,'_guard':lambda _: '',
+        scope={'_EXACT_VIDEO_WRITE':ContextVar('native',default=None),'os':os,'json':json,'_MANUAL_COMMENT_EXACT':exact,'_guard':lambda _: '',
                '_valid_bv':lambda v:v,'get_cred':lambda:SimpleNamespace(dedeuserid='123'),
                'video':SimpleNamespace(Video=Video),'_mention_settings':lambda *_:('off',[{'name':'朋友','uid':'42'}]),
                '_decorate_comment':lambda text,*_:(text.replace('@朋友','').strip(),False),
@@ -133,3 +170,23 @@ class ExactManualCommentTests(unittest.IsolatedAsyncioTestCase):
         with patch.dict(os.environ,{'BILI_SESSION_MANUAL_ACTIONS_ENABLED':'1'}):
             result=json.loads(await scope['bili_reply_manual']('BV1abcde1234','原样 @朋友 正文',confirm=True))
         self.assertFalse(result['ok']);self.assertIn('正文',result['error']);self.assertEqual(effects,[]);self.assertIsNone(exact.get());self.assertEqual(len(settled),1)
+
+
+class ExactManualCommentReceiptTests(unittest.IsolatedAsyncioTestCase):
+    async def test_existing_string_id_preserves_integer_precision_without_changing_acceptance(self):
+        from contextvars import ContextVar
+        from types import SimpleNamespace
+        node=next(n for n in ast.parse(SOURCE).body if isinstance(n,ast.AsyncFunctionDef) and n.name=='bili_reply_manual');node.decorator_list=[]
+        raw={'success':True,'rpid':9007199254740993};settled=[]
+        async def reply(**kwargs):return json.dumps(raw)
+        scope={'os':os,'json':json,'_MANUAL_COMMENT_EXACT':ContextVar('exact',default=None),'_guard':lambda _: '',
+               '_valid_bv':lambda v:v,'get_cred':lambda:SimpleNamespace(dedeuserid='123'),'bili_reply':reply,
+               '_claim_session_manual_action':lambda *_:{'ok':True,'body_hash':'hash','day':'today'},
+               '_finish_session_manual_action':lambda *args:settled.append(args)}
+        exec(compile(ast.fix_missing_locations(ast.Module(body=[node],type_ignores=[])),'<exact-receipt>','exec'),scope)
+        with patch.dict(os.environ,{'BILI_SESSION_MANUAL_ACTIONS_ENABLED':'1'}):
+            for data,want in [({'success':True,'rpid':9007199254740993},'9007199254740993'),({'success':True,'rpid':9007199254740993,'rpid_str':'9007199254740995'},'9007199254740995'),({'success':True},None),({'success':True,'rpid':True},None)]:
+                raw=data
+                out=json.loads(await scope['bili_reply_manual']('BV1abcde1234','fixture',confirm=True))
+                self.assertTrue(out['ok']);self.assertEqual(out['receipt'].get('rpid_str'),want);self.assertIn('公开可见性',out['message'])
+        self.assertEqual(len(settled),4)

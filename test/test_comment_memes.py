@@ -34,6 +34,14 @@ class CommentMemeTests(unittest.TestCase):
         for name in ('../secret','奶龙大笑.png','假图片','', 'nope'):
             with self.assertRaises(ValueError):m.select_image(self.home.name,name)
 
+    def test_native_digest_rejects_replaced_image_before_upload(self):
+        import hashlib
+        file=self.folder/'奶龙大笑.png'
+        digest=hashlib.sha256(file.read_bytes()).hexdigest()
+        self.assertEqual(m.select_image(self.home.name,'奶龙大笑',digest)['type'],'image/png')
+        Image.new('RGB',(100,100),(0,0,0)).save(file)
+        with self.assertRaises(ValueError):m.select_image(self.home.name,'奶龙大笑',digest)
+
     def test_webp_visible_and_converts_before_upload(self):
         image = Image.new('RGBA',(32,32),(3,4,5,123))
         image.save(self.folder/'奶蛙疑惑.webp','WEBP')

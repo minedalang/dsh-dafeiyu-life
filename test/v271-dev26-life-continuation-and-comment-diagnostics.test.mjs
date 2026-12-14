@@ -6,7 +6,7 @@ import {join} from 'node:path'
 import {createLifeEpisodeSessions} from '../lib/life-episode-session.mjs'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
 import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
-import {continuationMenu,parseContinuationDecision,continuationPrompt} from '../lib/life-continuation.mjs'
+import {continuationMenu,parseContinuationDecision,continuationPrompt,continuationTargetDiagnostic,continuationReselectionFeedback} from '../lib/life-continuation.mjs'
 import {createLifeAgentEvents} from '../lib/life-agent-events.mjs'
 import {videoCommentGateCode} from '../lib/video-comment-readiness.mjs'
 import {discussionAccountTag} from '../lib/video-discussion-diagnostics.mjs'
@@ -20,19 +20,19 @@ const active={masterEnabled:true,lifeAgentMode:'active',autonomousPlannerEnabled
 const interest={source:'interest-milestone',topic:'电影配乐',stage:'growing',bvid:BV,
   at:new Date(T-60_000).toISOString(),evidenceCount:4,evidenceDays:3}
 
-function harness(dir,{answers=[],account=()=>cred,read=async bvid=>({ok:true,bvid,title:'真实公开标题'}),creator=async bvid=>({ok:true,bvid,accountUid:cred.dedeuserid,creatorUid:'4567',videos:[{bvid:THIRD,title:'作者公开投稿'}]})}={}){
+function harness(dir,{answers=[],searchVideos=[{bvid:BV,title:'一段真实音乐'},{bvid:OTHER,title:'其他公开作品'}],account=()=>cred,read=async bvid=>({ok:true,bvid,title:'真实公开标题'}),creator=async bvid=>({ok:true,bvid,accountUid:cred.dedeuserid,creatorUid:'4567',videos:[{bvid:THIRD,title:'作者公开投稿'}]})}={}){
  let calls=0,reads=0,creators=0
  const life=createLifeOpportunities({stateDir:dir,now:()=>T,getCredential:account,getInterestEvidence:()=>[interest]})
  const scope=()=>discussionAccountTag(account())
  const planner=createAutonomousPlanner({dataDir:dir,now:()=>T,getConfig:()=>active,getLifeAccountTag:scope,
    getTodos:()=>[],getAcceptedActionReservations:()=>[],getLifeOpportunities:()=>life.list(),
-   getLifeIntentionCues:()=>life.explorationCues(),getLifeIntentions:()=>life.continuations(),
+   getLifeIntentionCues:()=>life.explorationCues(),getLifeIntentions:()=>life.continuations(),getActiveLifeIntentionReservations:()=>life.intentions({includeClosed:true,limit:20}),
    beginLifeExploration:(...a)=>life.beginExploration(...a),completeLifeExploration:(...a)=>life.completeExploration(...a),
    failLifeExploration:(...a)=>life.failExplorationRead(...a),inspectLifeCreatorSpace:(...a)=>life.inspectCreatorSpace(...a),
    failLifeCreatorRead:(...a)=>life.failCreatorRead(...a),pauseLifeExploration:(...a)=>life.pauseExploration(...a),abandonLifeExploration:(...a)=>life.abandonExploration(...a),
-   executeLifeSearch:async topic=>({ok:true,topic,videos:[{bvid:BV,title:'一段真实音乐'},{bvid:OTHER,title:'其他公开作品'}]}),
+   executeLifeSearch:async topic=>({ok:true,topic,videos:searchVideos}),
    executeOpportunityRead:async bvid=>{reads++;return read(bvid)},executeCreatorSpace:async bvid=>{creators++;return creator(bvid)},
-   invokeModel:async()=>{const answer=answers[calls++];return JSON.stringify(typeof answer==='function'?answer(life):answer||{action:'skip'})},
+   invokeModel:async prompt=>{const answer=answers[calls++];return JSON.stringify(typeof answer==='function'?answer(life,prompt):answer||{action:'skip'})},
    executeRead:async()=>({ok:false}),updateTodo:async()=>({ok:false}),reflect:async()=>({ok:false})})
  return {planner,life,get calls(){return calls},get reads(){return reads},get creators(){return creators}}
 }
@@ -101,6 +101,18 @@ test('read intent may omit unique protocol fields, never replace explicit wrong 
  assert.equal(parseContinuationDecision(JSON.stringify({action:'observe_video'}),ambiguous).reason,'target-not-offered')
 })
 
+test('real Luna abandon response binds the unique local intention without admitting other targets',()=>{
+ const id='a'.repeat(24),other='b'.repeat(24),menu=[{action:'abandon_exploration',id}]
+ const parse=(row,offers=menu)=>parseContinuationDecision(JSON.stringify(row),offers)
+ assert.deepEqual(parse({action:'abandon_exploration'}),{action:'abandon_exploration',id,reason:''})
+ assert.equal(parse({action:'abandon_exploration',id:other}).reason,'target-not-offered')
+ assert.equal(parse({action:'abandon_exploration'},[...menu,{action:'abandon_exploration',id:other}]).reason,'target-not-offered')
+ assert.equal(parse({action:'abandon_exploration'},[]).reason,'target-not-offered')
+ assert.equal(parse({action:'abandon_exploration',bvid:BV}).reason,'unexpected-target')
+ assert.doesNotMatch(continuationPrompt(menu),/Episode 最多 5/)
+ assert.match(continuationPrompt(menu),/技术资源暂停不代表经历结束/)
+})
+
 test('invalid continuation can reselect a legal read without repeating verified metadata',()=>home(async dir=>{
  const x=harness(dir,{answers:[
    life=>({action:'begin_exploration',id:life.explorationCues()[0].id,goal:'想了解更多视频'}),
@@ -141,7 +153,7 @@ test('a verified search can lead to a verified video and creator read in one Lif
  assert.equal(result.result,'verified-search-results')
  assert.deepEqual(result.continuation,{considered:3,executed:2,reason:'fish-chose-rest',stopReasonMissing:true})
  assert.equal(x.calls,4);assert.equal(x.reads,1);assert.equal(x.creators,1)
- assert.equal(x.life.status().intentions.find(row=>row.source==='interest-milestone').receipt,'fish-chose-rest')
+ assert.equal(x.life.status().intentions.find(row=>row.source==='interest-milestone').receipt,'model-stop-reason-missing')
  const state=x.planner.status()
  assert.equal(state.lifeRuns,4)
  assert.match(state.lastResult,/连续考虑 3 次，核实 2 项/)
@@ -264,7 +276,7 @@ test('Life Episode 续行保留获授权的长人格、成长和情绪上下文�
 });
 
 
-test('video vision stays a voluntary choice after inspecting discussion and creator, until proof or Episode cap',()=>{
+test('video vision stays a voluntary choice after inspecting discussion and creator, until proof, permission or expiry',()=>{
  const id='a'.repeat(24)
  const eligible={id,status:'inspected',expiresAt:T+60_000,nextAt:T,episodeSteps:3,episodeMaxSteps:5,
    selectedBvid:BV,selectedTitle:'真实视频标题',metadataAt:T-10_000,
@@ -274,8 +286,73 @@ test('video vision stays a voluntary choice after inspecting discussion and crea
  assert.ok(!menu.some(x=>x.action==='inspect_video_discussion'))
  assert.equal(parseContinuationDecision(JSON.stringify({action:'observe_video',id,bvid:BV,viewDepth:'standard'}),menu).action,'observe_video')
  assert.ok(continuationMenu({...eligible,episodeSteps:4},{at:T}).some(x=>x.action==='observe_video'))
- assert.deepEqual(continuationMenu({...eligible,episodeSteps:5},{at:T}),[],'keep existing five-step budget')
+ assert.ok(continuationMenu({...eligible,episodeSteps:5},{at:T}).some(x=>x.action==='observe_video'),'old counter is not an observation gate')
+ assert.deepEqual(continuationMenu({...eligible,expiresAt:T},{at:T}),[],'expired episode stays excluded')
  assert.ok(!continuationMenu({...eligible,observedVideoBvids:[BV]},{at:T}).some(x=>x.action==='observe_video'))
  assert.ok(!continuationMenu(eligible,{at:T,previouslyObservedBvids:[BV]}).some(x=>x.action==='observe_video'))
  assert.match(continuationPrompt(menu),/之前选择看评论、看作者或其他动作并不等于拒绝观看/)
 })
+
+
+test('Life continuation reselection explains ambiguity using only current offered targets',async()=>{
+ const {continuationReselectionFeedback}=await import('../lib/life-continuation.mjs')
+ const id='a'.repeat(24),menu=[{action:'inspect_exploration',id,videos:[{bvid:BV,title:'第一候选'},{bvid:OTHER,title:'第二候选'}]}]
+ const invalid=JSON.stringify({action:'inspect_exploration',reason:'SECRET_MODEL_OUTPUT'})
+ assert.equal(parseContinuationDecision(invalid,menu).reason,'target-not-offered')
+ const feedback=continuationReselectionFeedback(invalid,menu)
+ assert.match(feedback,/target-ambiguous/);assert.ok(feedback.includes(BV));assert.ok(feedback.includes(OTHER));assert.ok(feedback.includes('可以停止'));assert.doesNotMatch(feedback,/SECRET_MODEL_OUTPUT/)
+ assert.equal(parseContinuationDecision(JSON.stringify({action:'inspect_exploration',bvid:OTHER}),menu).bvid,OTHER)
+ const unoffered=continuationReselectionFeedback(JSON.stringify({action:'fake-private-action',bvid:'SECRET_MODEL_OUTPUT'}),menu)
+ assert.match(unoffered,/action-not-offered/);assert.doesNotMatch(unoffered,/SECRET_MODEL_OUTPUT|fake-private-action/)
+})
+
+
+test('ambiguous continuation is corrected with the same valid menu and only one bounded model reselection',()=>home(async dir=>{
+ const x=harness(dir,{searchVideos:[{bvid:BV,title:'第一作品'},{bvid:OTHER,title:'第二作品'},{bvid:THIRD,title:'第三作品'}],answers:[
+   life=>({action:'begin_exploration',id:life.explorationCues()[0].id,goal:'想比较几种公开作品'}),
+   life=>({action:'inspect_exploration',id:life.continuations()[0].id,bvid:BV}),
+   {action:'inspect_exploration'},
+   (life,prompt)=>{assert.match(prompt,/具体校验结果：target-ambiguous/);assert.ok(prompt.includes(OTHER));assert.ok(prompt.includes(THIRD));return {action:'inspect_exploration',bvid:OTHER}},
+   {action:'stop',stopReasonCode:'enough_evidence'}
+ ]})
+ const result=await x.planner.tick()
+ assert.equal(x.reads,2,'rejected choice has no tool read; corrected choice does')
+ assert.equal(result.continuation.executed,2)
+ assert.ok(x.calls<=5)
+}))
+
+
+test('continuation instructions describe offered actions without unavailable output examples',()=>{
+ const stop={id:'choice-1',action:'stop'}
+ const plain=continuationPrompt([stop]);
+ assert.doesNotMatch(plain,/"action":"(?:focus_video|write_bundle)"/)
+ assert.doesNotMatch(plain,/必须额外返回 nonVisualReasonCode/)
+ assert.match(plain,/stopReasonCode/)
+ const focus=continuationPrompt([stop,{id:'choice-2',action:'focus_video',bvid:BV}]);
+ assert.match(focus,/"action":"focus_video"/)
+ assert.doesNotMatch(focus,/"action":"write_bundle"/)
+ const bundle=continuationPrompt([stop,{id:'choice-3',action:'write_bundle',bvid:BV}]);
+ assert.match(bundle,/"action":"write_bundle"/)
+ assert.doesNotMatch(bundle,/"action":"focus_video"/)
+});
+
+
+test('one verified metadata read followed by the recorded local abandon keeps only the real read receipt',()=>home(async dir=>{
+ const x=harness(dir,{answers:[
+   life=>({action:'begin_exploration',id:life.explorationCues()[0].id,goal:'想了解更多视频'}),
+   {action:'inspect_exploration',bvid:BV},
+   {action:'abandon_exploration'}
+ ]})
+ const result=await x.planner.tick()
+ assert.equal(result.result,'verified-search-results');assert.equal(result.continuation.executed,1)
+ assert.equal(result.continuation.abandoned,true);assert.equal(result.continuation.reason,'fish-chose-to-stop');assert.equal(result.continuation.episodeCompleted,true)
+ assert.equal(x.reads,1);assert.equal(x.calls,3);assert.equal(x.life.continuations().length,0)
+}))
+
+test('copied video menu is rejected, then corrected only via existing bounded choice',()=>home(async dir=>{
+ const x=harness(dir,{answers:[life=>({action:'begin_exploration',id:life.explorationCues()[0].id,goal:'想继续了解'}),{action:'inspect_exploration',videos:[{bvid:BV,title:'公开资料'}]},(life,prompt)=>{assert.match(prompt,/unexpected-video-list/);return {action:'inspect_exploration',bvid:BV}},{action:'stop',stopReasonCode:'rest'}]});
+ const r=await x.planner.tick();assert.equal(x.calls,4);assert.equal(x.reads,1);assert.equal(r.continuation.executed,1);
+ const menu=[{action:'inspect_exploration',id:'a'.repeat(24),videos:[{bvid:BV}]}];const raw=JSON.stringify({action:'inspect_exploration',videos:[{bvid:BV}]});
+ assert.equal(parseContinuationDecision(raw,menu).reason,'invalid-model-output');assert.equal(continuationTargetDiagnostic(raw,menu),'unexpected-video-list');assert.match(continuationReselectionFeedback(raw,menu),/单个 bvid/);
+ const write=[{action:'like_video',id:'a'.repeat(24),bvid:BV}];assert.notEqual(continuationTargetDiagnostic(JSON.stringify({action:'like_video',videos:[{bvid:BV}]}),write),'unexpected-video-list');
+}));

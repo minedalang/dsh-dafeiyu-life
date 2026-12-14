@@ -19,9 +19,9 @@ class Readback(unittest.TestCase):
   self.cred.write_text(json.dumps({'dedeuserid':'12345','sessdata':'SESSION'}))
   self.calls=[]
  def tearDown(self):self.tmp.cleanup()
- def fetch(self,author='12345',text=BODY,rpid=RPID,invisible=0,found=True):
+ def fetch(self,author='12345',text=BODY,rpid=RPID,invisible=0,found=True,pictures=None):
   values=[{'code':0,'data':{'aid':88888}}, {'code':0,'data':{'replies':[
-   {'rpid_str':rpid,'member':{'mid':author},'content':{'message':text},'invisible':invisible}] if found else []}}]
+   {'rpid_str':rpid,'member':{'mid':author},'content':{'message':text,'pictures':pictures},'invisible':invisible}] if found else []}}]
   def open_(req,timeout=8):
    self.calls.append((req.full_url,req.get_method()))
    data=values.pop(0)
@@ -47,6 +47,11 @@ class Readback(unittest.TestCase):
   self.assertFalse(self.call(opener=self.fetch(invisible=1))['verified'])
  def test_not_found_is_unknown_not_send_failure(self):
   self.assertFalse(self.call(opener=self.fetch(found=False))['verified'])
+ def test_exact_attachment_is_required_not_only_comment_text(self):
+  url='https://i0.hdslb.com/bfs/new_dyn/abc.png'
+  self.assertTrue(self.call(expected_image_url=url,opener=self.fetch(pictures=[{'img_src':url}]))['verified'])
+  self.assertFalse(self.call(expected_image_url=url,opener=self.fetch(pictures=[]))['verified'])
+  self.assertFalse(self.call(expected_image_url=url,opener=self.fetch(pictures=[{'img_src':url+'other'}]))['verified'])
  def test_bad_receipt_and_mismatched_login_do_not_network(self):
   trap=lambda *args,**kwargs:self.fail('network should not be called')
   self.assertFalse(verify_module.verify(self.cred,'video_comment',BV,'12345',receipt_id='0',expected_text=BODY,opener=trap)['verified'])

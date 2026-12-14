@@ -11,7 +11,9 @@ test('comment decision has AI-facing short explanation field in SAME tool call',
   assert.match(index,/args\.should_mention===true\|\|args\.mention_names/)
   assert.match(index,/sync_to_dynamic\s*:\s*false/)
   assert.match(charter,/no_mention_reason/)
-  assert.match(index,/它只保存到用户本地诊断/)
+  assert.match(index,/no_mention_reason: \{type:'string', description:'旧接口兼容字段；本手动入口不使用，请省略。'/)
+  assert.match(index,/当前手动委托仅支持精确纯文字评论；附图、@ 与动态需要独立授权，未提交。/)
+  assert.match(py,/"ai_reason": no_mention_reason if mention_reason == "ai_declined" else ""/)
 })
 test('python persists only self-declared explanation for AI decline, never returns it',()=>{
   assert.match(py,/no_mention_reason: str = ""/)

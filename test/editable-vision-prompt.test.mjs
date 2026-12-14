@@ -48,5 +48,7 @@ test('独立 DSH 识图模型收到用户观察重点，提示词更改会使缓
   assert.match(isolated,/d\.get\('prompt_hash'\)==prompt_hash/)
   assert.match(isolated,/'prompt_hash':prompt_hash/)
   assert.match(isolated,/VISION_FAILED/)
-  assert.match(isolated,/BILI_VISION_PROOF_FILE/)
+  assert.match(isolated,/payload=_frame_payload_metrics\(images\)/)
+  assert.match(isolated,/output=infer\(prompt,images\)/)
+  assert.match(isolated,/_vision_observation_prompt\(visual_instruction\)/)
 })

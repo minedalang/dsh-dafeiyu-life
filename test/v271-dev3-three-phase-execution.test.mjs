@@ -7,7 +7,7 @@ import {spawnSync} from 'node:child_process'
 import {createHmac} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 import {readToolAction,createReadActionExecutionGate,ReadActionHeldError} from '../lib/read-action-execution-gate.mjs'
-import {createOutboundActionStatus} from '../lib/outbound-action-status.mjs'
+import {createOutboundActionStatus,readDmCapabilityRestriction} from '../lib/outbound-action-status.mjs'
 import {mkdirSync,readdirSync} from 'node:fs'
 
 const BV='BV1abcde1234', python=process.env.PYTHON||(process.platform==='win32'?'python':'python3')
@@ -65,19 +65,16 @@ test('vision locks only real low-resolution frame fetch, not nested independent 
   const server=readFileSync(new URL('../vendor/bilibili-mcp/mcp_server.py',import.meta.url),'utf8')
   assert.match(server,/def _fetch_preview_frames_reserved\(bvid[,\s\S]*?public_read_reservation\('bili_preview_frames'/)
   assert.match(server,/asyncio\.to_thread\(_fetch_preview_frames_reserved, bvid[,\s]/)
-  // Since dev.3b.33.19, DSH goes through the verified-Python wrapper when
-  // available and only uses the in-process import as a guarded fallback.
-  // Check both branches, and make sure neither holds the frame reservation
-  // across its nested model/MCP invocation (which would self-deadlock).
-  const begin=server.indexOf("if mode == 'independent_dsh':")
+  // Current host owns the model call; only its scoped frame callback reserves the read.
+  const begin=server.indexOf("if mode == 'independent_dsh' and os.environ.get('BILI_HOST_VISION_PORT'):")
   const end=server.indexOf("if mode == 'reuse_video_model'",begin)
-  assert.ok(begin>=0&&end>begin,'DSH execution branch must exist before reuse_video_model')
+  assert.ok(begin>=0&&end>begin,'native DSH vision branch must exist')
   const dsh=server.slice(begin,end)
-  assert.match(dsh,/if vision_python:/)
-  assert.match(dsh,/subprocess\.run\(\[vision_python,/)
-  assert.match(dsh,/else:\s+from vision_dsh import describe_with_dsh/)
-  assert.doesNotMatch(dsh,/with\s+(?:shared_read_budget|public_read_reservation)\(/,
-    'outer DSH model execution may not hold a nested frame reservation')
+  assert.match(dsh,/asyncio\.to_thread\(describe_with_host/)
+  assert.match(dsh,/sample=lambda:_fetch_preview_frames_reserved/)
+  assert.match(dsh,/vision_model_unavailable/)
+  assert.doesNotMatch(dsh,/subprocess\.run|describe_with_dsh|with\s+(?:shared_read_budget|public_read_reservation)\(/,
+    'host model execution must not start a legacy CLI or hold a nested frame reservation')
   assert.doesNotMatch(server,/@_gate_read\('bili_preview_vision'\)/)
 })
 
@@ -123,4 +120,67 @@ with outbound_reservation('comment','BV1abcde1234:12','unresolved-body',home=${J
   const other=createOutboundActionStatus({dataDir:dir,getAccountScope:()=>scope+'-other'})()
   assert.equal(other.locks,0,'diagnostics may not leak another account')
   assert.equal(other.recent.length,0)
+}))
+
+
+test('outbound diagnostics count all current-scope unresolved locks and order the bounded preview by time',()=>home(async dir=>{
+  // Create actual Python ledger records, whose hash
+  // ordering would previously hide older and newer unresolved records.
+  const script=`import json
+from unittest.mock import patch
+from outbound_action_gate import outbound_reservation
+from pathlib import Path
+home=Path(${JSON.stringify(dir)})
+for i in range(330):
+ with patch('outbound_action_gate.time.time',return_value=1796500000+i):
+  with outbound_reservation('comment','test-target:'+str(i),'offline',home=home):
+   pass`
+  const r=py(script);assert.equal(r.status,0,r.stderr||String(r.error))
+  const root=join(dir,'outbound-action-executions','locks')
+  const rows=readdirSync(root).map(id=>JSON.parse(readFileSync(join(root,id,'entry.json'),'utf8')))
+  const read=createOutboundActionStatus({dataDir:dir,getAccountScope:()=>scope})
+  const result=read()
+  assert.equal(result.locks,330,'historical locks must not disappear behind a hash-sorted scan cap')
+  assert.equal(result.pending.length,25,'the existing presentation bound stays unchanged')
+  const expected=rows.sort((a,b)=>a.at-b.at).slice(-25).map(x=>x.id)
+  assert.deepEqual(result.pending.map(x=>x.id),expected,'show newest pending by recorded time, not by hash')
+  assert.equal(result.recent.length,0,'unverified actions are not receipts')
+  assert.equal(createOutboundActionStatus({dataDir:dir,getAccountScope:()=>scope+'-other'})().locks,0)
+  assert.equal(readdirSync(root).length,330,'the read-only audit does not remove locks')
+  const retry=py(`from outbound_action_gate import outbound_reservation,OutboundHeld
+try:
+ with outbound_reservation('comment','test-target:0','offline',home=${JSON.stringify(dir)}):pass
+except OutboundHeld:print('HELD')`)
+  assert.equal(retry.status,0,retry.stderr||String(retry.error));assert.match(retry.stdout,/HELD/)
+}))
+
+test('platform restriction crosses Python and Node, survives re-login and never auto-clears',()=>home(async dir=>{
+  const read=(account=scope)=>readDmCapabilityRestriction({dataDir:dir,getAccountScope:()=>account})
+  assert.equal(read().blocked,false)
+  const script=`from outbound_action_gate import record_dm_restriction
+from read_action_gate import _account_scope
+from pathlib import Path
+home=Path(${JSON.stringify(dir)})
+record_dm_restriction(home,_account_scope(home),{'code':137014,'message':'您的账号因多次违反社区规范，私信功能已被禁止使用，预计2026年12月11日20:00恢复私信功能。'})`
+  const r=py(script);assert.equal(r.status,0,r.stderr||String(r.error))
+  const row=read();assert.equal(row.blocked,true);assert.equal(row.observed,true);assert.equal(row.platformCode,137014)
+  assert.equal(read('12345:2:new-tag').blocked,true)
+  assert.equal(read('99999:3:other-tag').blocked,false)
+  assert.equal(read('').reason,'platform-capability-state-unavailable')
+  const dirPath=join(dir,'outbound-action-executions','capability-restrictions')
+  writeFileSync(join(dirPath,readdirSync(dirPath)[0]),'broken')
+  assert.equal(read().blocked,true);assert.equal(read().observed,false)
+}))
+
+
+test('outbound diagnostics require the Python success state and receipt digest',()=>home(async dir=>{
+ const r=py(`from outbound_action_gate import outbound_reservation
+with outbound_reservation('dm','701234','body',home=${JSON.stringify(dir)}) as claim:
+ claim.confirm('12345678901')`);assert.equal(r.status,0,r.stderr)
+ const receipts=join(dir,'outbound-action-executions','receipts'),file=join(receipts,readdirSync(receipts)[0]);const good=JSON.parse(readFileSync(file,'utf8'))
+ const read=createOutboundActionStatus({dataDir:dir,getAccountScope:()=>scope});assert.equal(read().recent.length,1)
+ for(const invalid of [{...good,state:undefined},{...good,state:'executing'},{...good,receiptHash:undefined},{...good,receiptHash:'bad'}]){
+  writeFileSync(file,JSON.stringify(invalid));const status=read();assert.equal(status.recent.length,0);assert.equal(status.locks,1);assert.equal(status.pending[0].state,'outcome-unverified')
+ }
+ writeFileSync(file,JSON.stringify(good));assert.equal(read().recent.length,1);assert.equal(read().locks,0)
 }))

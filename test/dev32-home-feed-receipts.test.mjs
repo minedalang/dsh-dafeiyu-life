@@ -111,14 +111,17 @@ test('首页工具返回空结果时能区分真正读取与没有调用',()=>di
  assert.equal(e.status().recentVideoRounds[0].homeRead,'empty')
 }))
 
-test('生产链经同一个视频 Agent 传轮次 ID，不能只靠提示词声称浏览成功',()=>{
+test('现行原生首页从真实读取生成同次候选凭据，历史轮次仍可投影且不冒充观看',()=>{
  const idx=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const planner=readFileSync(new URL('../lib/autonomous-planner.mjs',import.meta.url),'utf8')
+ const home=readFileSync(new URL('../lib/life-home-feed-evidence.mjs',import.meta.url),'utf8')
  const ui=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
- assert.equal((idx.match(/BILI_DUTY_LIFE_ROUND_ID:videoRoundReceiptId/g)||[]).length,1,'only video Agent inherits the opaque round ID')
  assert.match(idx,/recordHomeFeedRead\(round,summarizeHomeFeedResult\(response,\{includeCandidateBvids:true\}\)\)/)
- assert.match(idx,/pickedBvids:newlyPickedBvids/)
- assert.match(idx,/recordVideoRoundStart\(\{source:why/)
- assert.match(idx,/recordVideoRoundFinish\(videoRoundReceiptId/)
+ assert.match(idx,/openLifeHomeEpisode\(\{isCurrent:current,read:\(\)=>readLifeHome\(scopeBefore,current\)/)
+ assert.match(idx,/begin:\(id,proof\)=>lifeOpportunities\.beginHomeDiscovery\(id,proof,scopeBefore\)/)
+ assert.match(home,/proof\?\.ok!==true\|\|proof\?\.verified!==true/)
+ assert.match(home,/canonicalReceiptId:'home-read:'\+readId/)
+ assert.match(planner,/outcome\.canonicalReceiptId=launched\.canonicalReceiptId/)
  assert.match(ui,/homeLabel=lastRound\?\.entryMode==='home'\?'首页闲逛'/)
  assert.match(ui,/真正入选的首页视频/)
 })

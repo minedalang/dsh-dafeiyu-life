@@ -40,6 +40,7 @@ function fixture({semantic=async(q,rows)=>({ready:true,items:rows.map(x=>({id:x.
   return rows.slice(0,limit||3200)
  }
  const retriever=createMemoryRetriever({getMemories:()=>memories,getConfig:fakeConfig,getEpisodeCandidates,
+  bindEpisodeRecall:rows=>{const proofs=rows.map(row=>({id:row.id,text:JSON.stringify(row)}));return ()=>proofs.every(p=>records.some(row=>row.id===p.id&&JSON.stringify(row)===p.text))},
   getEpisodes:()=>[],semanticSearch:async(q,candidates,o)=>{seen.push(candidates.map(x=>x.id));return semantic(q,candidates,o)},
   now,getTimeZone:()=>TZ,getAccount:()=>({activeUid:'999',oldUids:[]})})
  return {retriever,seen,getEpisodeCandidates}
@@ -239,4 +240,22 @@ test('RC2 主 Session 日期回忆不使用其他日期的记录补空',async t=
  for(const args of [{recall_day:'2026-02-29'},{recall_from_day:'2026-11-05'},{recall_day:'2026-11-06',recall_relative:'today'}])assert.equal((await call({query:'生活',...args})).reason,'invalid-recall-request')
  assert.equal((await call({query:'生活',recall_day:'2026-11-06',visual_query:'雨伞'})).reason,'invalid-recall-request')
  assert.equal((await call({query:'音乐视频',recall_day:'',recall_relative:'',recall_intent:''})).ok,true)
+})
+
+
+test('structured owner recall fingerprints only the ranked exact episode IDs and still filters current date/source',async()=>{
+ const requests=[],records=[...e],retriever=createMemoryRetriever({getMemories:()=>[],getConfig:fakeConfig,
+ getEpisodeCandidates:opts=>{requests.push(opts);return records.filter(row=>(!opts.kinds||opts.kinds.includes(row.kind))&&(!opts.ids||opts.ids.includes(row.id)))},
+ bindEpisodeRecall:rows=>()=>rows.every(row=>records.includes(row)),semanticSearch:async(q,rows)=>({ready:true,items:rows.map(row=>({id:row.id,score:1}))}),now:()=>NOW,getTimeZone:()=>TZ})
+ const result=await retriever.retrieve(conversations,'chat',{withReceipt:true})
+ assert.equal(requests.filter(r=>r.withReceipt).length,1);assert.deepEqual(requests.find(r=>r.withReceipt).ids.sort(),['private-yesterday','social-yesterday']);assert.equal(result.validateLongTermRecall(),true)
+ records.splice(records.findIndex(row=>row.id==='private-yesterday'),1);assert.equal(result.validateLongTermRecall(),false)
+})
+
+test('date episode-only recall avoids an unused third long-term snapshot and reports local timings without private text',async()=>{
+ let memoryReads=0;const logs=[]
+ const retriever=createMemoryRetriever({getMemories:()=>{memoryReads++;return []},getConfig:fakeConfig,getEpisodeCandidates:({ids})=>e.filter(row=>!ids||ids.includes(row.id)),bindEpisodeRecall:()=>()=>true,now:()=>NOW,getTimeZone:()=>TZ,logger:{info:m=>logs.push(m)}})
+ const r=await retriever.retrieve(conversations,'chat',{withReceipt:true});assert.ok(r.context.includes('天气'));assert.equal(memoryReads,2);assert.equal(r.validateLongTermRecall(),true)
+ const last=retriever.status().last;assert.equal(last.reason,'structured-recall');assert.ok(last.candidateCount>0);assert.equal(logs.length,1);assert.doesNotMatch(logs[0],/天气|昨天聊|social-yesterday|90001/)
+ for(const k of ['candidateMs','semanticMs','rankMs','projectionMs','totalMs'])assert.ok(Number.isInteger(last.timing[k])&&last.timing[k]>=0,k)
 })

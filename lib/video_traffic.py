@@ -16,6 +16,21 @@ _CURRENT = ContextVar('video_traffic_scope', default=None)
 _CATEGORIES = ('original', 'preview', 'metadata')
 
 
+def begin_media_http(kind, *, host=None, path=None):
+    """Optional NET-01 projection; the staged MCP runtime owns account scope.
+
+    Standalone source-only vision probes need not import MCP modules. Missing
+    diagnostics must never change transport or count as an authorization.
+    """
+    try:
+        from shared_read_budget import begin_http_observation, begin_media_http_observation
+        if kind == 'preview-metadata':
+            return begin_http_observation(kind, host, path)
+        return begin_media_http_observation(kind)
+    except Exception:
+        return lambda **kwargs: None
+
+
 def _db(home):
     if Path(home).is_symlink():
         raise ValueError('unsafe_video_traffic_home')

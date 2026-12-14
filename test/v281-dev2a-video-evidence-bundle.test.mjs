@@ -62,6 +62,31 @@ test('2.8.1-dev.2a: explicit subtitle segment second markers are preserved; ambi
   {startMs:3250,endMs:4000},{startMs:11000,endMs:12000}])
 })
 
+test('known different source CIDs retain independent evidence without false time alignment',async()=>{
+ const {buildVideoPerceptionTimeline}=await import('../lib/video-perception-timeline.mjs')
+ const visual={ok:true,bvid:BV,status:'analyzed',description:'真实画面',times:[5,10],sampling:{cid:'123'}}
+ const subtitle={bvid:BV,cid:'456',text:'真实字幕文字',timed_segments:[{startSeconds:4,endSeconds:6,text:'真实字幕文字'}]}
+ const evidence=make({visual,subtitle})
+ assert.equal(evidence.sources.find(x=>x.kind==='preview_frames').cid,'123')
+ assert.equal(evidence.sources.find(x=>x.kind==='subtitle').cid,'456')
+ const timeline=buildVideoPerceptionTimeline({bvid:BV,evidence,subtitle,visual})
+ assert.ok(timeline.limitations.includes('different-source-cids-not-time-aligned'))
+ assert.ok(timeline.anchors.every(x=>!x.nearbyCaptions?.length))
+})
+
+test('actual ASR source CID distinguishes different parts without discarding transcript',async()=>{
+ const {buildVideoPerceptionTimeline}=await import('../lib/video-perception-timeline.mjs')
+ const visual={ok:true,bvid:BV,status:'analyzed',description:'真实画面',times:[5,10],sampling:{cid:'9007199254740993'}}
+ for(const cid of ['9007199254740993','9007199254740994',undefined]){
+  const subtitle={bvid:BV,source:'local-asr',cid,text:'实际机器转写',timed_segments:[{startSeconds:4,endSeconds:6,text:'实际机器转写'}]}
+  const evidence=make({visual,subtitle}), timeline=buildVideoPerceptionTimeline({bvid:BV,evidence,subtitle,visual})
+  assert.equal(evidence.sources.find(x=>x.kind==='asr_transcript').cid,cid)
+  assert.equal(timeline.sourceAvailability.localAsr,true)
+  assert.equal(timeline.sourceAvailability.originalAudio,'machine-transcribed-not-listened')
+  assert.equal(timeline.anchors.some(x=>x.nearbyAsr?.length),cid!=='9007199254740994')
+ }
+})
+
 test('2.8.1-dev.2a: unrelated BV cannot inject subtitle, visual, comment, or danmaku evidence',()=>{
  const result=make({subtitle:{bvid:OTHER,text:'这不是本视频的字幕'},
   visual:{bvid:OTHER,status:'analyzed',times:[3],description:'别的视频的画面'},

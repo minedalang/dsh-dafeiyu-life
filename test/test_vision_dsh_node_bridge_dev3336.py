@@ -21,7 +21,7 @@ def test_python_vision_bridge_transport_does_not_put_prompt_in_os_argv(tmp_path,
     exe.chmod(0o755)
     home=tmp_path/'home';home.mkdir()
     bridge=home/'dsh-vision-node-bridge.mjs'
-    bridge.write_bytes((SRC/'lib'/'dsh-vision-node-bridge.mjs').read_bytes())
+    bridge.write_bytes((SRC/'test'/'fixtures'/'retired-headless'/'dsh-vision-node-bridge.mjs').read_bytes())
     node_exe=tmp_path/'node.exe';node_exe.symlink_to(Path(original_node))
     env={**__import__('os').environ,'BILI_DUTY_HOME':str(home),'BILI_VISION_DSH_BRIDGE':str(bridge),
          'BILI_VISION_DSH_WORKDIR':str(tmp_path)}

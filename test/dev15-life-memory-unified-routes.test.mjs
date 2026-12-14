@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,mkdirSync,rmSync,writeFileSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,rmSync,writeFileSync,readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
@@ -173,7 +173,7 @@ test('capacity trimming preserves meaningful clear experiences before routine ac
   assert.equal(status.health.capacity.used,3200)
   assert.equal(status.health.byKind.find(x=>x.key==='watch')?.count,1)
   assert.equal(status.health.byKind.find(x=>x.key==='action')?.count,3199)
-  const days=status.health.eventsByDay;assert.equal(days.reduce((n,x)=>n+x.added,0),3201);assert.equal(days.reduce((n,x)=>n+x.evicted,0),1);assert.equal(days.reduce((n,x)=>n+x.byKind.action,0),1);assert.equal(days.reduce((n,x)=>n+x.naturallyForgotten,0),0)
+  const days=status.health.eventsByDay;assert.equal(days.reduce((n,x)=>n+x.added,0),3201);assert.equal(days.reduce((n,x)=>n+x.evicted,0),1);assert.equal(days.reduce((n,x)=>n+x.byKind.action,0),1);assert.equal(days.reduce((n,x)=>n+x.naturallyForgotten,0),0);assert.equal(days.reduce((n,x)=>n+x.evictedByStage.clear,0),1);assert.equal(days.reduce((n,x)=>n+x.evictedByStage.unknown,0),0)
   const recalled=f.gateway.recall({query:anchorBvid,domain:'main-session',maxItems:4,maxChars:1200})
   assert.ok(recalled.some(row=>row.bvid===anchorBvid&&row.kind==='watch'))
  }
@@ -191,5 +191,22 @@ test('health records observed transitions without inventing prior days or counti
  assert.equal(f.gateway.reinforceQuotedPublicEpisode({accountTag:ACCOUNT_TAG,id:row.id,quote:e.title}).updated,0)
  assert.equal(f.gateway.status().health.eventsByDay.reduce((n,x)=>n+x.reinforcedByQuote,0),1)
  f.setTime(T+200*86400000);const after=f.gateway.status().health.eventsByDay;assert.ok(after.some(x=>x.naturallyForgotten>0));assert.equal(after.reduce((n,x)=>n+x.evicted,0),0)
+ }finally{f.cleanup()}
+})
+
+test('legacy eviction stage counts distinguish known forgotten and unknown historical stages',()=>{
+ const f=fixture();try{
+  const d=JSON.parse(readFileSync(f.gateway.file,'utf8')),date=new Date(T).toLocaleDateString('en-CA');d.healthEvents=[{date,evicted:10,evictedForgotten:3,added:10}];writeFileSync(f.gateway.file,JSON.stringify(d));
+  const row=f.gateway.status().health.eventsByDay[0];assert.deepEqual(row.evictedByStage,{clear:0,fuzzy:0,trace:0,forgotten:3,unknown:7});assert.equal(row.evicted,10);assert.equal(row.evictedForgotten,3)
+ }finally{f.cleanup()}
+})
+
+test('capacity stage diagnostics record actual fuzzy eviction without modifying the legacy ranking',()=>{
+ const f=healthFixture();try{
+  const at=Date.parse('2026-11-01T12:00:00Z'),key='watch:eviction-fuzzy'
+  f.gateway.recordEvents([{accountTag:ACCOUNT_TAG,kind:'watch',key,bvid:video,title:'旧视频',at}]);f.setTime(at+35*86400000)
+  assert.equal(f.gateway.status().counts.fuzzy,1)
+  const freshAt=at+35*86400000;f.gateway.recordEvents(Array.from({length:3200},(_,i)=>({accountTag:ACCOUNT_TAG,kind:'action',verified:true,action:'video_like',bvid:second,title:'新动作',key:`life-action:${ACCOUNT_TAG}:video_like:${i}`,at:freshAt})))
+  const status=f.gateway.status();assert.equal(status.total,3200);assert.equal(status.counts.fuzzy,0);assert.equal(status.health.eventsByDay.reduce((n,row)=>n+row.evictedByStage.fuzzy,0),1);assert.equal(status.health.eventsByDay.reduce((n,row)=>n+row.evictedByStage.clear,0),0)
  }finally{f.cleanup()}
 })

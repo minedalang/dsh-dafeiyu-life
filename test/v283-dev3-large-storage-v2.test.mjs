@@ -432,3 +432,27 @@ test('partial retained model inventory only fills missing pinned assets, never o
  const file=(path,asset)=>({path,bytes:asset.bytes,sha256:asset.sha256,mode:0o600}),weight=file('embedding-runtime/vision-models/'+model.id+'/'+model.weights.file,model.weights),projector=file('embedding-runtime/vision-models/'+model.id+'/'+model.mmproj.file,model.mmproj),embedding=file('embedding-runtime/'+EMBEDDING_MODEL_ASSET.file,EMBEDDING_MODEL_ASSET),unknown={path:'embedding-runtime/unknown.gguf',bytes:1,sha256:'0'.repeat(64)}
  const inventory={files:[weight,projector,embedding,unknown]};assert.deepEqual(planRetainedModelAssets(inventory,path=>path===weight.path?weight:null),[embedding,projector]);assert.deepEqual(planRetainedModelAssets(inventory,path=>path===weight.path?{...weight,sha256:'0'.repeat(64)}:null),[embedding]);assert.deepEqual(planRetainedModelAssets({files:[weight,unknown]},()=>null),[]);assert.deepEqual(planRetainedModelAssets(inventory,path=>inventory.files.find(f=>f.path===path)),[])
 })
+
+
+test('model-only and retained-install recovery accept either pinned 2B weight with the unchanged F16 projector, never crossed hash/size',async()=>{
+ const {getLlamaVisionModel}=await import('../lib/llama-vision-catalog.mjs'),{planRetainedModelAssets}=await import('../lib/cold-state-snapshot.mjs'),model=getLlamaVisionModel('qwen3.5-2b'),prefix='vision-models/'+model.id+'/'
+ const row=a=>({path:prefix+a.file,bytes:a.bytes,sha256:a.sha256,mode:0o600}),legacy=row(model.weights.legacy),current=row(model.weights),projector=row(model.mmproj),dirs=[{path:'vision-models'},{path:prefix.slice(0,-1)}]
+ for(const weight of [legacy,current]){
+  const part={files:[weight,projector,{...current,path:current.path+model.weights.partSuffix}],dirs}
+  assert.deepEqual(selectModelInventory(part),{files:[weight,projector],dirs})
+  const retained={files:[weight,projector].map(f=>({...f,path:'embedding-runtime/'+f.path}))}
+  assert.deepEqual(planRetainedModelAssets(retained,path=>path.endsWith(weight.path)?{bytes:legacy.bytes,sha256:legacy.sha256}:null),[retained.files[1]])
+ }
+ assert.throws(()=>selectModelInventory({files:[{...legacy,sha256:current.sha256},projector],dirs}),/没有可恢复/)
+})
+
+
+test('V2 preserves exact trusted upstream receipt and verified pair, rejects invalid approved assets',()=>fixture(({t,root,at})=>{
+ const id='qwen3.5-2b',revision='a'.repeat(40),local=at('embedding-runtime','vision-models',id),dir=join(local,'upstream-'+revision)
+ const weights={file:'Qwen3.5-2B-Q4_K_M.gguf',bytes:3,sha256:'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'},mmproj={file:'mmproj-F16.gguf',bytes:3,sha256:weights.sha256}
+ const receipt={schema:1,id,revision,repo:'unsloth/Qwen3.5-2B-GGUF',approved:true,weights,mmproj}
+ put(join(local,'trusted-upstream.json'),JSON.stringify(receipt));put(join(dir,weights.file),'abc');put(join(dir,mmproj.file),'abc');put(join(dir,'unknown.gguf'),'ignore')
+ const first=join(t,'first'),second=join(t,'second');assert.equal(inspectLargeDataMigration({root,target:first}).files,3);migrate(root,first)
+ const dst=join(first,'vision-models',id);assert.deepEqual(JSON.parse(readFileSync(join(dst,'trusted-upstream.json'),'utf8')),receipt);assert.equal(readFileSync(join(dst,'upstream-'+revision,weights.file),'utf8'),'abc');assert.equal(existsSync(join(dst,'upstream-'+revision,'unknown.gguf')),false)
+ put(join(dst,'upstream-'+revision,mmproj.file),'bad');assert.throws(()=>migrate(root,second),/摘要不符/);assert.equal(largeDataStatus(root).target,first)
+}))

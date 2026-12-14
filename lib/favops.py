@@ -50,6 +50,15 @@ async def folders():
 async def add(bvid, fid):
     if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".bili-duty-paused")):
         out({"ok": False, "error": "大肥鱼总开关已关闭，拒绝收藏"})
+    # The credential directory is the same home used by this sidecar.
+    try:
+        os.lstat(os.path.join(os.path.dirname(CRED_FILE), '.bili-duty-outbound-test'))
+    except FileNotFoundError:
+        pass
+    except OSError:
+        out({'ok':False,'notAttempted':True,'platformAttempted':False,'reason':'outbound-test-blocked'})
+    else:
+        out({'ok':False,'notAttempted':True,'platformAttempted':False,'reason':'outbound-test-blocked'})
     """使用 bilibili-api-python 17.x 的 Video.set_favorite 接口。
 
     不再调用不存在的 favorite_list.FavoriteListResource；发送结果不等于最终页面可见。

@@ -6,7 +6,7 @@ test('backend, overlay and regular Python client enforce the independent default
  const js=read('index.js'),py=read('vendor/bilibili-mcp/mcp_server.py')
  assert.match(js,/autoFavoriteDelete: z\.boolean\(\)\.default\(true\)/)
  assert.match(js,/autoFavoriteVisibility: z\.string\(\)\.default\('auto'\)/)
- assert.match(js,/if \(cfg\.autoFavoriteDelete\) list\.push\('bili_fish_created_folders','bili_favorite_folder_delete'\)/)
+ assert.match(read('lib/life-extended-write.mjs'),/if\(config\.autoFavoriteDelete===true&&current\(\)\)/)
  assert.match(js,/BILI_FISH_FOLDER_DELETE: cfg\.autoFavoriteDelete\?'1':'0'/)
  assert.match(js,/BILI_FISH_FOLDER_VISIBILITY: cfg\.autoFavoriteVisibility/)
  assert.match(py,/if os\.environ\.get\('BILI_FISH_FOLDER_DELETE'\)!='1'/)

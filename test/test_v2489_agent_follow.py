@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[1]
 SOURCE=(ROOT/'vendor/bilibili-mcp/mcp_server.py').read_text('utf8')
-NAME={'_relation_claim','_relation_finish','_coordinated_relation','bili_follow_creator','bili_unfollow_creator','bili_unfollow_dm_contact','_unfollow_creator_provenance_checked'}
+NAME={'_native_exact_detail','_check_native_exact_write','_relation_claim','_relation_finish','_coordinated_relation','bili_follow_creator','bili_unfollow_creator','bili_unfollow_dm_contact','_unfollow_creator_provenance_checked'}
 NODES=[]
 for node in ast.parse(SOURCE).body:
     if isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef)) and node.name in NAME:
@@ -60,6 +60,8 @@ class TestFollow(unittest.TestCase):
             'video':SimpleNamespace(Video=FakeVideo),
             'user':SimpleNamespace(User=FakeUser,RelationType=SimpleNamespace(SUBSCRIBE='follow',UNSUBSCRIBE='unfollow')),
             '_single_creator_relation':lambda cred,target:self.relation}
+        self.scope['asyncio']=asyncio
+        self.scope['_EXACT_VIDEO_WRITE']=__import__('contextvars').ContextVar('exact',default=None)
         exec(CODE,self.scope)
     def call(self,name,*args):return json.loads(asyncio.run(self.scope[name](*args)))
     def test_switch_and_selected_video_gate(self):
@@ -122,5 +124,29 @@ class TestFollow(unittest.TestCase):
         r=self.call('bili_unfollow_creator',234,'已经有很久不再关注这个方向')
         self.assertTrue(r['ok']);self.assertEqual(FakeUser.writes[-1],(234,'unfollow'))
         self.assertFalse(self.call('bili_unfollow_creator',234,'重复尝试取关')['ok'])
+
+    def test_native_exact_unfollow_rejects_stale_origin_and_live_revocation(self):
+        self.assertTrue(self.call('bili_follow_creator',BV,'我想持续关注他的创作')['ok'])
+        self.relation=2
+        date=(datetime.now()-timedelta(days=9)).isoformat()
+        def set_record(origin):
+            c=self.scope['_action_conn']()
+            with c:c.execute('UPDATE creator_relations SET followed_at=?,origin=? WHERE target=?',(date,origin,234))
+            c.close()
+        set_record('owner-requested')
+        detail={'type':'unfollow','followedAt':date}
+        self.scope['_EXACT_VIDEO_WRITE'].set({'detail':detail,'grant':'fixture'})
+        self.scope['_life_video_request']=lambda route,body:{'ok':True}
+        self.assertFalse(self.call('bili_unfollow_creator',234,'兴趣已经改变希望取消关注')['ok'])
+        self.assertEqual(FakeUser.writes,[(234,'follow')])
+        set_record('autonomous')
+        self.scope['_life_video_request']=lambda route,body:{'ok':False}
+        self.assertFalse(self.call('bili_unfollow_creator',234,'兴趣已经改变希望取消关注')['ok'])
+        self.scope['_life_video_request']=lambda route,body:{'ok':True}
+        detail['followedAt']=(datetime.now()-timedelta(days=10)).isoformat()
+        self.assertFalse(self.call('bili_unfollow_creator',234,'兴趣已经改变希望取消关注')['ok'])
+        detail['followedAt']=date
+        self.assertTrue(self.call('bili_unfollow_creator',234,'兴趣已经改变希望取消关注')['ok'])
+        self.assertEqual(FakeUser.writes,[(234,'follow'),(234,'unfollow')])
 
 if __name__=='__main__':unittest.main()

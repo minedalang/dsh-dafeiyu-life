@@ -1,0 +1,67 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtemp,rm,readFile,writeFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
+import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
+import {createCommentInteract} from '../lib/comment-interact.mjs'
+import {discussionAccountTag} from '../lib/video-discussion-diagnostics.mjs'
+import {verifiedVideoObservation} from '../lib/life-action-protocol.mjs'
+import {continuationMenu,parseContinuationDecision} from '../lib/life-continuation.mjs'
+const T=Date.parse('2026-12-12T12:00:00Z'),BV='BV1abcdEFG12',account='900'
+const CRED={dedeuserid:account,sessdata:'local-discussion-test'},SCOPE=discussionAccountTag(CRED)
+const comments=[{rpid:'800',mid:'333',content:'这个音乐很好听',time:T/1000},{rpid:'801',mid:'334',content:'这个画面很有趣',time:T/1000},{rpid:'802',mid:'335',content:'我更喜欢前一段',time:T/1000}]
+const fixture=async f=>{const dir=await mkdtemp(join(tmpdir(),'dsh-discussion-choice-'));try{await f(dir)}finally{await rm(dir,{recursive:true,force:true})}}
+const readDB=async dir=>JSON.parse(await readFile(join(dir,'comment-interact-state.json'),'utf8'))
+function rig(dir){
+ const cfg={masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',autonomousPlannerDailyLimit:30,autonomousPlannerMinutes:5,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24,watchReplies:true,watchTop:false,watchAt:false,allowGeneralReplies:true,allowLifeSelectedDiscussion:true,replyPerPoll:20,replyPerDay:50,globalDailyLimit:100,topCount:12,p6Comment:true}
+ let generation=1;const sent=[],calls=[],inbound=[],handoffs=[];const life=createLifeOpportunities({stateDir:dir,getCredential:()=>CRED,now:()=>T})
+ const entry=life.beginVideoObservation(verifiedVideoObservation({source:'comment-interest',sourceId:'comment:1234567890abcdef12345678',bvid:BV,title:'真实作品',at:T,accountTag:SCOPE}),SCOPE)
+ assert.equal(entry.ok,true);const id=entry.id
+ let freshComments=comments
+ const engine=createCommentInteract({dataDir:dir,selfUid:async()=>account,getConfig:()=>cfg,now:()=>T,getNotifications:async()=>({data:{items:inbound}}),getOwnComments:async()=>({top:['777'],nested:[]}),getVideos:async()=>[],getComments:async()=>({comments:freshComments}),getVideoContext:async()=>({usable:true,text:'真实公开作品资料',verifiedVideo:{bvid:BV,title:'真实作品'}}),generateReply:async req=>{calls.push(req);return {action:'reply',messages:['很有意思']}},send:async row=>{sent.push(row);return {ok:true,rpid:String(9000+sent.length)}},logger:{warn(){},error(){}}})
+ const planner=(decision)=>{let step=0;return createAutonomousPlanner({dataDir:dir,now:()=>T,getConfig:()=>cfg,getTodos:()=>[],getLifeAccountTag:()=>SCOPE,getLifeAccountGeneration:()=>generation,getLifeOpportunities:()=>[],getLifeIntentionCues:()=>[],getLifeIntentions:()=>life.continuations(),getActiveLifeIntentionReservations:()=>life.intentions({includeClosed:true,limit:20}),executeRead:async()=>({ok:false}),updateTodo:async()=>({ok:false}),reflect:async()=>({ok:false}),inspectLifeVideoDiscussion:(...a)=>life.inspectVideoDiscussion(...a),pauseLifeExploration:(...a)=>life.pauseExploration(...a),abandonLifeExploration:(...a)=>life.abandonExploration(...a),executeVideoDiscussion:async bvid=>({ok:true,verified:true,bvid,count:comments.length,comments}),canLifeParticipateDiscussion:()=>cfg.allowLifeSelectedDiscussion,prepareLifeSelectedDiscussion:async args=>engine.prepareLifeSelectedDiscussion({...args,accountUid:account}),onLifeSelectedDiscussion:async args=>{handoffs.push(args.selectedRpid);return engine.offerLifeSelectedDiscussion({...args,accountUid:account})},invokeModel:async prompt=>{step++;if(step===1)return JSON.stringify({action:'resume_episode',id});if(step===2){const menu=JSON.parse(prompt.split('当前合法行动菜单：').at(-1).split('\n')[0]);assert.ok(!menu.some(x=>x.action==='participate_discussion'));return JSON.stringify({action:'inspect_video_discussion',id,bvid:BV})}const menu=JSON.parse(prompt.split('当前合法行动菜单：').at(-1).split('\n')[0]);const offer=menu.find(x=>x.action==='participate_discussion');return JSON.stringify(await decision(offer,{id,prompt,step}))}})}
+ return {cfg,life,id,planner,engine,sent,calls,handoffs,inbound,bump:()=>generation++,changeComments:x=>{freshComments=x}}
+}
+for(const mode of ['read-only','choose','forged','revoked','generation'])test('Life 讨论阅读与具体参与选择 '+mode,()=>fixture(async dir=>{
+ const x=rig(dir);await x.engine.poll();let checkedMenu=0
+ const out=await x.planner(async (offer,{id,prompt,step})=>{
+  assert.equal(step,3);assert.ok(offer);assert.equal(offer.choices.length,3);assert.equal((await readDB(dir)).lifeSelectedQueue.length,0,'read and model input must not enqueue work');assert.equal((await x.engine.poll()).sent,0);assert.equal(x.calls.length,0)
+  assert.deepEqual(offer.choices.map(v=>v.text),comments.map(v=>v.content));assert.equal(offer.progress.accountRecent30m,0);assert.ok(offer.choices.every(v=>Object.keys(v).sort().join(',')==='ref,text'));assert.doesNotMatch(JSON.stringify(offer),/"rpid"|"uid"|"mid"/);checkedMenu++
+  if(mode==='read-only')return {action:'stop',stopReasonCode:'rest'}
+  if(mode==='revoked')x.cfg.allowLifeSelectedDiscussion=false
+  if(mode==='generation')x.bump()
+  return {action:'participate_discussion',id,bvid:BV,discussionRef:mode==='forged'?'invented':offer.choices[1].ref}
+ }).tick()
+ assert.equal(checkedMenu,1,'model received and inspected the complete temporary menu');assert.equal(out.action,'resume_episode',JSON.stringify(out));assert.equal(x.sent.length,0,'delegation is not a send')
+ const db=await readDB(dir)
+ if(mode==='choose'){
+  assert.equal(out.continuation.reason,'discussion-choice-delegated');assert.deepEqual(x.handoffs,['801']);assert.equal(db.lifeSelectedQueue.length,1);assert.equal(db.lifeSelectedQueue[0].rpid,'801');assert.equal(db.lifeSelectedQueue[0].lifeDiscussionChosen,true)
+  assert.equal((await x.engine.poll()).sent,1);assert.equal(x.sent[0].rpid,'801');assert.equal(x.sent[0].incomingAt,undefined);assert.equal(x.calls[0].trigger,'scheduled');assert.equal((await x.engine.poll()).sent,0)
+ }else{assert.deepEqual(x.handoffs,[]);assert.equal(db.lifeSelectedQueue.length,0);assert.equal((await x.engine.poll()).sent,0);assert.equal(x.calls.length,0)}
+}))
+test('旧阅读积压没有明确选择凭据，不重放；真实入站及既有未知事务保留',()=>fixture(async dir=>{
+ const x=rig(dir);await x.engine.poll();const db=await readDB(dir)
+ db.lifeSelectedQueue=comments.map(c=>({id:'comment:'+c.rpid,lifeSelectedHot:true,bvid:BV,accountUid:account,uid:c.mid,rpid:c.rpid,text:c.content,at:T,sourceId:'intention:'+x.id+':discussion'}));db.seen['comment:802']='uncertain'
+ await writeFile(join(dir,'comment-interact-state.json'),JSON.stringify(db))
+ x.inbound.push({user:{mid:123,uname:'观众'},item:{business_id:1,subject_id:987,source_id:'700',root_id:'777',uri:`https://www.bilibili.com/video/${BV}`,source_content:'你觉得如何？',source_time:T/1000}})
+ assert.equal((await x.engine.poll()).sent,1);assert.equal(x.sent[0].rpid,'700');assert.equal(x.calls[0].trigger,'incoming')
+ const after=await readDB(dir);assert.equal(after.lifeSelectedQueue.length,0);assert.equal(after.seen['comment:802'],'uncertain');assert.equal(after.seen['comment:800'],undefined);assert.equal(after.replyRecords.length,1)
+}))
+test('已明确选择的具体评论仍需原发送前真实目标复核，不会换目标发送',()=>fixture(async dir=>{
+ const x=rig(dir);await x.engine.poll();const args={bvid:BV,comments,accountUid:account,sourceId:'intention:'+x.id+':discussion',isCurrent:()=>true}
+ assert.equal((await x.engine.offerLifeSelectedDiscussion(args)).ok,false)
+ assert.equal((await x.engine.offerLifeSelectedDiscussion({...args,selectedRpid:'999'})).ok,false)
+ assert.equal((await x.engine.offerLifeSelectedDiscussion({...args,selectedRpid:'801'})).queued,1)
+ assert.equal((await x.engine.offerLifeSelectedDiscussion({...args,selectedRpid:'801'})).queued,0)
+ x.changeComments(comments.filter(c=>c.rpid!=='801'))
+ assert.equal((await x.engine.poll()).sent,0);assert.equal(x.calls.length,0);assert.equal(x.sent.length,0)
+}))
+test('讨论选择只能绑定当前菜单具体引用，不能代替其他写入或附加正文',()=>{
+ const id='a'.repeat(24),row={id,status:'inspected',selectedBvid:BV,selectedTitle:'作品',metadataAt:T,expiresAt:T+10000,nextAt:T,episodeSteps:2},discussionOffer={bvid:BV,choices:[{ref:'opaque-1',text:'公开话题'}],progress:{}}
+ const menu=continuationMenu(row,{at:T,discussionOffer});const action={action:'participate_discussion',id,bvid:BV,discussionRef:'opaque-1'}
+ assert.equal(parseContinuationDecision(JSON.stringify(action),menu).action,action.action)
+ for(const extra of [{discussionRef:'wrong'},{bvid:'BV1abcdEFG13'},{text:'擅自指定正文'},{discussionRef:['opaque-1']},{action:'comment_video'}])assert.equal(parseContinuationDecision(JSON.stringify({...action,...extra}),menu).action,'stop')
+ assert.equal(parseContinuationDecision(JSON.stringify(action),continuationMenu(row,{at:T})).action,'stop')
+})

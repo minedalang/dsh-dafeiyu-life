@@ -81,7 +81,9 @@ def main():
                 # matches exact names/aliases locally; never pass the whole library to AI.
                 rows=conn.execute('''SELECT id,name,aliases,meaning,kind,confidence FROM memes
                     WHERE review_status='approved' ORDER BY updated_at DESC LIMIT 2000''').fetchall()
-                result({'ok':True,'entries':[dict(row) for row in rows]})
+                # Explicit UTF-8 keeps the approved 2000-row snapshot within the host's
+                # existing character budget, without depending on the Windows console codec.
+                sys.stdout.buffer.write(json.dumps({'ok':True,'entries':[dict(row) for row in rows]},ensure_ascii=False,separators=(',',':')).encode('utf-8'))
                 return
             if action=='list':
                 query=clean(sys.argv[3][:40],40,required=False)

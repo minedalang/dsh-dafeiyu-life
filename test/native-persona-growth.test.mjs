@@ -84,9 +84,10 @@ test('native DSH settings exposes a compact entry and management center owns gro
   for (const keyword of ['行为与表达改进','直接提交待审核','不调用 AI，直接审核原始反馈','撤销最近修改','/persona-growth','AI 提炼建议','人生记忆']) {
     assert.ok((managerHtml+managerJs).includes(keyword),keyword)
   }
-  assert.ok(client.includes('她会自己去 B站、把重要经历带回主 Session'))
+  assert.ok(client.includes('添加反馈、审核行为与表达改进建议、撤销修改和预览提示词都集中在管理中心'))
   assert.ok(host.includes("path === '/api/bili-duty/persona-growth'"))
-  assert.ok(host.includes("+ growthDoc"))
+  assert.ok(host.includes('const growth=buildGrowthContext(stateDir,'))
+  assert.ok(host.includes('growth,personality:personalityContext(growthScene'))
   assert.ok(client.includes("const path = '/api/bili-duty/manage'"))
   assert.ok(host.includes("what === 'manage'"))
   assert.ok(host.includes("path === '/api/bili-duty/manage'"))

@@ -65,9 +65,10 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import CallToolResult, TextContent, ImageContent
 
 from read_action_gate import public_read_reservation, ReadReservationHeld
-from shared_read_budget import shared_read_budget, ReadBudgetDeferred
+from shared_read_budget import shared_read_budget, ReadBudgetDeferred, begin_media_http_observation, sdk_read_http_observation
 from life_metadata_diagnostics import public_metadata_failure
-from outbound_action_gate import outbound_reservation, OutboundHeld
+from outbound_action_gate import outbound_reservation, OutboundHeld, record_dm_restriction, dm_restriction_status, outbound_test_blocked
+from read_action_gate import _account_scope
 from vision_fallback_evidence import classify_visual_fallback
 
 from bilibili_api import video, search, comment, Credential, dynamic, opus
@@ -130,7 +131,7 @@ _VIDEO_FUNNEL_TOOLS = frozenset((
     'bili_subtitle', 'bili_comments', 'bili_comment_thread', 'bili_discussion_note', 'bili_transcribe_safe', 'bili_preview_vision', 'bili_watch_video', 'bili_ledger_mark'))
 
 
-def _observe_video_tool(name, args, result, failed=False):
+def _observe_video_tool(name, args, result, failed=False, cancelled=False):
     """Bounded tool receipts for one host-created round; never log source text.
 
     This is observation only, not evidence of full audiovisual consumption and
@@ -155,7 +156,8 @@ def _observe_video_tool(name, args, result, failed=False):
         if not isinstance(data, dict): data = {}
         ok = not failed and data.get('ok') is not False and not data.get('error') and not data.get('failureCode')
         bv = str(args.get('bvid') or '')
-        row = {'tool': name, 'ok': bool(ok)}
+        row = {'tool': name, 'ok': bool(ok and not cancelled)}
+        if cancelled: row['cancelled'] = True
         if re.fullmatch(r'BV[0-9A-Za-z]{10}', bv): row['bvid'] = bv
         if name in ('bili_search', 'bili_home_recommendations'):
             videos = data.get('videos')
@@ -293,23 +295,53 @@ async def _life_video_authorize(tool_name, args):
     payload = {'uid': uid, 'tool': tool_name, 'target': str(target or ''), 'reason': str(reason)[:100]}
     if os.environ.get('BILI_LIFE_PREAPPROVED_TICKET'):
         payload['intentTicket'] = os.environ['BILI_LIFE_PREAPPROVED_TICKET']
+    detail=None
+    if os.environ.get('BILI_LIFE_CONTINUATION_RUNNER')=='1':
+        raw_detail=os.environ.get('BILI_LIFE_EXACT_DETAIL')
+        detail=json.loads(raw_detail) if raw_detail else None
+        if detail is not None:
+            expected={'bili_reply':'meme','bili_unfollow_creator':'unfollow','bili_favorite_folder_delete':'folder'}.get(tool_name)
+            if not expected or not isinstance(detail,dict) or detail.get('type')!=expected or not payload.get('intentTicket'):
+                return {'ok':False,'reason':'原生精确凭据不一致'}
+            if expected=='meme' and detail.get('name')!=args.get('meme_image_name'):
+                return {'ok':False,'reason':'原生梗图目标不一致'}
+            payload['detail']=detail
+        elif tool_name in ('bili_unfollow_creator','bili_favorite_folder_delete') or args.get('meme_image_name'):
+            return {'ok':False,'reason':'原生精确凭据缺失'}
     if tool_name == 'bili_reply':
         # Ephemeral proof binding. Only the originating host uses the exact
         # proposed text for a later independent platform GET; it is not logged.
         payload['commentText'] = args.get('text')
         payload['topLevel'] = args.get('rpid', 0) == 0 and args.get('root', 0) == 0
         payload['roundId'] = os.environ.get('BILI_DUTY_LIFE_ROUND_ID', '')
-    return await asyncio.to_thread(_life_video_request, '/life-action', payload)
+    result=await asyncio.to_thread(_life_video_request, '/life-action', payload)
+    if detail is not None and result.get('ok') is True:result={**result,'detail':detail}
+    return result
 
+
+_EXACT_VIDEO_WRITE=ContextVar('exact_video_write',default=None)
+
+def _native_exact_detail(kind):
+    row=_EXACT_VIDEO_WRITE.get()
+    return row['detail'] if row and row['detail'].get('type')==kind else None
+
+async def _check_native_exact_write(tool_name):
+    row=_EXACT_VIDEO_WRITE.get()
+    if row is None:return
+    if _guard(tool_name):raise ValueError('写入权限已变化')
+    uid=str(getattr(get_cred(),'dedeuserid','') or '')
+    result=await asyncio.to_thread(_life_video_request,'/life-action-check',{'grant':row['grant'],'uid':uid})
+    if result.get('ok') is not True:raise ValueError('原生写入意愿已失效')
 
 _LIFE_WRITE_LAST_STATUS = ''  # only an ephemeral, per-process verification response
 
-async def _life_video_result(grant, uid, success, comment_receipt=''):
+async def _life_video_result(grant, uid, success, comment_receipt='', image_url=''):
     global _LIFE_WRITE_LAST_STATUS
     if not isinstance(grant, str) or not grant: return
     payload = {'grant': grant, 'uid': uid, 'ok': success}
     if isinstance(comment_receipt, str) and re.fullmatch(r'[1-9][0-9]{0,29}', comment_receipt):
         payload['receiptId'] = comment_receipt
+    if image_url:payload['imageUrl']=image_url
     response = await asyncio.to_thread(_life_video_request, '/life-action-result', payload)
     _LIFE_WRITE_LAST_STATUS = response.get('status','') if isinstance(response,dict) else ''
     return response
@@ -347,6 +379,9 @@ def tool():
                     return response
                 try:
                     response = await fn(*args, **kwargs)
+                except asyncio.CancelledError:
+                    _observe_video_tool(fn.__name__, values, None, failed=True, cancelled=True)
+                    raise
                 except Exception:
                     _observe_video_tool(fn.__name__, values, None, failed=True)
                     raise
@@ -369,7 +404,20 @@ def tool():
             # Existing Python quotas, provenance checks, platform receipts and
             # account-scoped ledgers remain authoritative after Life approval.
             result = None
+            token=_EXACT_VIDEO_WRITE.set({'detail':approval['detail'],'grant':approval.get('grant')} if approval.get('detail') else None)
             try:
+                # A native Episode ticket is the same final Life decision as
+                # the old Headless comment review. Close its pending review
+                # before any platform operation, not after a successful send.
+                # A crash/timeout must not reopen the old recovery candidate.
+                if (fn.__name__ == 'bili_reply' and not approval.get('host') and
+                        os.environ.get('BILI_LIFE_PREAPPROVED_TICKET')):
+                    try:
+                        _settle_native_comment_review(values['bvid'])
+                    except Exception:
+                        result = json.dumps({'ok': False, 'blocked': True,
+                            'error': '评论意愿账本不可用，未发送'}, ensure_ascii=False)
+                        return result
                 result = await fn(*args, **kwargs)
                 return result
             finally:
@@ -381,8 +429,12 @@ def tool():
                         rpid = ''
                         if fn.__name__ == 'bili_reply' and success:
                             rpid = str(reported.get('rpid_str') or reported.get('rpid') or '')
-                        await _life_video_result(approval.get('grant'), str(getattr(get_cred(), 'dedeuserid', '') or ''), success, rpid)
+                        uid=str(getattr(get_cred(), 'dedeuserid', '') or '')
+                        if _native_exact_detail('meme'):
+                            await _life_video_result(approval.get('grant'),uid,success,rpid,(reported.get('meme_image') or {}).get('imageUrl',''))
+                        else:await _life_video_result(approval.get('grant'),uid,success,rpid)
                     except Exception: pass  # Never turn an unknown receipt into a retry grant.
+                _EXACT_VIDEO_WRITE.reset(token)
         return mcp.tool()(guarded)
     return deco
 
@@ -435,6 +487,22 @@ def _guard(name: str) -> str:
         return json.dumps({"success": False, "blocked": True, "error": "session-integration-paused"}, ensure_ascii=False)
     if (pause_home / ".bili-duty-paused").exists():
         return json.dumps({"success": False, "blocked": True, "error": "大肥鱼总开关已关闭，拒绝对外操作"}, ensure_ascii=False)
+    if name in (
+        'bili_follow_creator', 'bili_follow_dm_contact', 'bili_unfollow_creator', 'bili_unfollow_dm_contact',
+        'bili_video_like', 'bili_video_like_manual', 'bili_video_collect_manual', 'bili_follow_creator_manual',
+        'bili_unfollow_creator_manual', 'bili_dynamic_like_life', 'bili_dynamic_comment_life',
+        'bili_dynamic_reply_inbox', 'bili_dynamic_comment_manual', 'bili_reply_manual',
+        'bili_send_message_manual', 'bili_reply_existing_dm_manual', 'bili_video_collect',
+        'bili_favorite_folder_delete', 'bili_reply', 'bili_send_message', 'bili_send_observation_image',
+    ) and outbound_test_blocked(pause_home):
+        return json.dumps({'ok': False, 'success': False, 'blocked': True, 'notAttempted': True,
+                           'platformAttempted': False, 'reason': 'outbound-test-blocked'}, ensure_ascii=False)
+    if name in ('bili_send_message', 'bili_send_message_manual', 'bili_reply_existing_dm_manual', 'bili_send_observation_image'):
+        try:
+            if dm_restriction_status(pause_home):
+                return json.dumps({'success': False, 'ok': False, 'blocked': True, 'notAttempted': True, 'reason': 'platform-dm-send-restricted', 'error': '平台已明确限制私信发送，等待官方恢复及人工复核'}, ensure_ascii=False)
+        except (OSError, ValueError, TypeError, AttributeError):
+            return json.dumps({'success': False, 'ok': False, 'blocked': True, 'notAttempted': True, 'reason': 'platform-capability-state-unavailable', 'error': '无法核验当前账号私信能力状态，未发送'}, ensure_ascii=False)
     if _ALLOWED and name not in _ALLOWED:
         print(f"[bili-mcp] 拒绝调用 {name}（不在 BILI_MCP_TOOLS 白名单里）", file=sys.stderr)
         return f"这个工具没开：{name}"
@@ -717,12 +785,14 @@ def _gate_read(name):
                     # Only a verified parent reservation authorizes the Node-owned debit.
                     with public_read_reservation(name, params.arguments, home=home,adapter=True) as node_owned:
                         if not node_owned:raise ReadBudgetDeferred('adapter-not-verified')
-                        return await function(*args, **kwargs)
+                        with sdk_read_http_observation():
+                            return await function(*args, **kwargs)
                 # Defer *before* taking the durable action reservation: a local
                 # budget denial did not contact Bilibili and must not freeze it.
                 with shared_read_budget(home,name) as receipt:
                     with public_read_reservation(name,params.arguments,home=home):
-                        result=await function(*args, **kwargs)
+                        with sdk_read_http_observation():
+                            result=await function(*args, **kwargs)
                         receipt(result)
                         return result
             except ReadBudgetDeferred as exc:
@@ -1312,9 +1382,15 @@ async def bili_subtitle(bvid: str, auto_vision_on_missing: bool = False) -> str:
     if sub_url.startswith("//"):
         sub_url = "https:" + sub_url
 
-    async with aiohttp.ClientSession() as session:
-        async with session.get(sub_url) as resp:
-            sub_data = await resp.json()
+    finish = begin_media_http_observation('subtitle')
+    status = None
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(sub_url) as resp:
+                status = getattr(resp, 'status', None)
+                sub_data = await resp.json()
+    finally:
+        finish(status=status)
 
     raw_rows = sub_data.get("body", [])
     if not isinstance(raw_rows, list):
@@ -1352,6 +1428,7 @@ async def bili_subtitle(bvid: str, auto_vision_on_missing: bool = False) -> str:
 
     result = {
         "bvid": bvid,
+        "cid": str(cid),
         "title": info.get("title", ""),
         "language": target.get("lan_doc", ""),
         "segments": len(texts),
@@ -1523,6 +1600,7 @@ async def bili_video_info(bvid: str) -> str:
     result = {
         'bvid': info.get('bvid'), 'aid': info.get('aid'), 'title': info.get('title'),
         'description': info.get('desc'), 'author': owner.get('name'),
+        'author_uid': str(owner['mid']) if type(owner.get('mid')) is int and owner['mid'] > 0 else '',
         'duration': info.get('duration'), 'pages': len(pages),
         'tags': [t.get('tag_name') for t in tags if isinstance(t, dict) and t.get('tag_name')],
         'stat': {key: stat.get(key, 0) for key in ('view', 'danmaku', 'reply', 'favorite', 'coin', 'like', 'share')},
@@ -1584,7 +1662,7 @@ def _owner_debug_stage(phase):
         pass
 
 _VISION_BVS_PER_RUN = set()
-def _fetch_preview_frames_reserved(bvid, focus_start=None, focus_end=None, perception_source="preview", view_depth="standard", network_budget_bytes=None, frame_budget_limit=None):
+def _fetch_preview_frames_reserved(bvid, focus_start=None, focus_end=None, perception_source="preview", view_depth="standard", network_budget_bytes=None, frame_budget_limit=None, debug=None):
     """Reserve only frame acquisition, NEVER the outer/child DSH vision call.
 
     The independent visual DSH subprocess may itself call bili_preview_vision.
@@ -1593,7 +1671,7 @@ def _fetch_preview_frames_reserved(bvid, focus_start=None, focus_end=None, perce
     from preview_vision import analyze_perception
     with shared_read_budget(_DUTY_HOME,'bili_preview_frames') as receipt:
         with public_read_reservation('bili_preview_frames', {'bvid': bvid}, home=_DUTY_HOME):
-            result=analyze_perception(bvid, _DUTY_HOME, enabled=False, return_frames=True,focus_start=focus_start,focus_end=focus_end,perception_source=perception_source,view_depth=view_depth,network_budget_bytes=network_budget_bytes,frame_budget_limit=frame_budget_limit)
+            result=analyze_perception(bvid, _DUTY_HOME, enabled=False, return_frames=True,debug=debug,focus_start=focus_start,focus_end=focus_end,perception_source=perception_source,view_depth=view_depth,network_budget_bytes=network_budget_bytes,frame_budget_limit=frame_budget_limit)
             receipt(result)
             return result
 
@@ -1652,7 +1730,7 @@ def _native_round_observe(bvid, view_depth):
     import urllib.request
     port = os.environ.get('DSH_NATIVE_ROUND_PORT', '')
     token = os.environ.get('DSH_NATIVE_ROUND_TOKEN', '')
-    failed = json.dumps({'ok':False,'status':'vision_model_unavailable','error':'内置视觉未取得本轮宿主观察回执'},ensure_ascii=False)
+    failed = json.dumps({'ok':False,'status':'vision_model_unavailable','error':'本轮视觉未取得宿主观察回执'},ensure_ascii=False)
     if not port.isdigit() or not 0 < int(port) < 65536 or not re.fullmatch(r'[a-f0-9]{64}', token):
         return failed
     class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -1674,7 +1752,7 @@ def _native_round_observe(bvid, view_depth):
 
 
 @tool()
-async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focus_end_seconds: float = -1.0, perception_source: str = "preview", view_depth: str = "standard", network_budget_bytes: int = 0, frame_budget_limit: int = 0, capture_for_debug: bool = False, capture_for_gallery: bool = False):
+async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focus_end_seconds: float = -1.0, perception_source: str = "preview", view_depth: str = "standard", network_budget_bytes: int = 0, frame_budget_limit: int = 0, capture_for_debug: bool = False, capture_for_gallery: bool = False, retain_gallery_diagnostic_raw: bool = True):
     """鱼鱼主动选画面来源：preview官方低清，adaptive受控公开视频采样；可指定3～120秒。"""
     if (e := _guard("bili_preview_vision")): return e
     if os.environ.get('BILI_VISION_ENABLED') != '1':
@@ -1710,14 +1788,14 @@ async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focu
             try:
                 from preview_vision import analyze_perception
                 mode = os.environ.get('BILI_VISION_MODE', 'separate')
-                if mode == 'independent_native':
+                if mode == 'independent_native' or (mode == 'independent_dsh' and (os.environ.get('DSH_NATIVE_ROUND_PORT') or os.environ.get('DSH_NATIVE_ROUND_TOKEN'))):
                     if (os.environ.get('BILI_DUTY_VIDEO_PICK_FLOW') == '1' and perception_source == 'adaptive'
                         and focus is None and not network_budget_bytes and not frame_budget_limit
                         and not capture_for_debug and not capture_for_gallery and _selected_in_current_video_round(bvid)):
                         result=await asyncio.to_thread(_native_round_observe, bvid, view_depth)
                         video_vision_checkpoint()
                         return result
-                    return json.dumps({'ok':False,'status':'vision_model_unavailable','error':'内置视觉需由可信宿主发起专用运行时调用'},ensure_ascii=False)
+                    return json.dumps({'ok':False,'status':'vision_model_unavailable','error':'本轮视觉需由可信宿主发起专用运行时调用'},ensure_ascii=False)
                 if mode == 'independent_local':
                     native_session = None
                     if os.environ.get('BILI_VISION_PROVIDER') == 'llama.cpp':
@@ -1747,7 +1825,7 @@ async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focu
                                 _owner_debug_stage('frames-settled')
                                 _owner_debug_stage('model-running')
                             result = analyze_perception(bvid,_DUTY_HOME,enabled=True,provider='llama.cpp' if native_session is not None else 'ollama',perception_source=perception_source,
-                                model=os.environ.get('BILI_VISION_MODEL',''),debug=capture_for_debug is True or capture_for_gallery is True,retain_diagnostic_raw=capture_for_gallery is True,
+                                model=os.environ.get('BILI_VISION_MODEL',''),debug=capture_for_debug is True or capture_for_gallery is True,retain_diagnostic_raw=capture_for_gallery is True and retain_gallery_diagnostic_raw is True,
                                 focus_start=focus['startSeconds'] if focus else None,focus_end=focus['endSeconds'] if focus else None,view_depth=view_depth,
                                 network_budget_bytes=budget_override,frame_budget_limit=frames_override,before_model=frames_ready,
                                 **({'_native_session':native_session} if native_session is not None else {}))
@@ -1763,51 +1841,27 @@ async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focu
                                         source='adaptive_local_result' if perception_source=='adaptive' else 'independent_local_result',
                                         ok=result.get('ok'),error=result.get('error') or result.get('cacheErrorCode') or '',times=result.get('times'),mcp_source_sha256=_MCP_SOURCE_SHA256)
                     return json.dumps(result,ensure_ascii=False)
-                if mode == 'independent_dsh':
+                if mode == 'independent_dsh' and os.environ.get('BILI_HOST_VISION_PORT'):
+                    from vision_dsh import describe_with_host, infer_via_host
                     from preview_vision import record_vision_event
-                    # The main MCP can still run under an older UV Python. For DSH vision,
-                    # execute the trusted vision wrapper in the health-checked interpreter.
-                    # Failure is read-only; never retry platform writes or accept raw argv.
-                    vision_python=os.environ.get('BILI_VISION_PYTHON','')
-                    if os.environ.get('BILI_VISION_PYTHON_REQUIRED')=='1' and not vision_python:
-                        return json.dumps({'ok':False,'status':'python_runtime_unavailable',
-                            'error':'DSH 视觉 Python 未通过读写/依赖健康检查'},ensure_ascii=False)
-                    if vision_python:
-                        def run_healthy_vision():
-                            script=(_DUTY_HOME/'vision_dsh.py').resolve()
-                            if script.name!='vision_dsh.py' or script.parent!=_DUTY_HOME.resolve() or script.is_symlink():
-                                return {'ok':False,'status':'vision_wrapper_untrusted'}
-                            request=json.dumps({'bvid':bvid,'perception_source':perception_source,
-                                'focus_start':focus['startSeconds'] if focus else None,
-                                'focus_end':focus['endSeconds'] if focus else None,'view_depth':view_depth,
-                                'network_budget_bytes':budget_override,'frame_budget_limit':frames_override,
-                                'debug_capture':capture_for_debug is True or capture_for_gallery is True,
-                                'manual_debug':capture_for_debug is True,'retain_diagnostic_raw':capture_for_gallery is True})
-                            try:
-                                run=subprocess.run([vision_python,str(script),'--describe-stdin','--home',str(_DUTY_HOME)],
-                                    input=request,encoding='utf8',stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
-                                    cwd=str(_DUTY_HOME),env={**os.environ,'BILI_VIDEO_VISION_EXPECTED_EPOCH':vision_epoch or ''},timeout=230,check=False,
-                                    **_hidden_windows_child())
-                                if run.returncode or len(run.stdout)>500000:return {'ok':False,'status':'vision_wrapper_failed'}
-                                parsed=json.loads(run.stdout)
-                                if not isinstance(parsed,dict) or type(parsed.get('ok')) is not bool:raise ValueError()
-                                return parsed
-                            except (OSError,ValueError,subprocess.TimeoutExpired):
-                                return {'ok':False,'status':'vision_wrapper_failed'}
-                        result=await asyncio.to_thread(run_healthy_vision)
-                    else:
-                        from vision_dsh import describe_with_dsh
-                        result=await asyncio.to_thread(describe_with_dsh,bvid,_DUTY_HOME,perception_source=perception_source,
-                            focus_start=focus['startSeconds'] if focus else None,focus_end=focus['endSeconds'] if focus else None,view_depth=view_depth,
-                            network_budget_bytes=budget_override,frame_budget_limit=frames_override,
-                            debug_capture=capture_for_debug is True or capture_for_gallery is True,manual_debug=capture_for_debug is True,
-                            retain_diagnostic_raw=capture_for_gallery is True)
+                    if os.environ.get('BILI_MCP_TOOLS') != 'bili_preview_vision' or os.environ.get('BILI_JS_MCP_ADAPTER') != '0':
+                        return json.dumps({'ok':False,'status':'vision_model_unavailable'},ensure_ascii=False)
+                    start=focus['startSeconds'] if focus else None
+                    end=focus['endSeconds'] if focus else None
+                    result=await asyncio.to_thread(describe_with_host,bvid,_DUTY_HOME,
+                        sample=lambda:_fetch_preview_frames_reserved(bvid,start,end,perception_source,view_depth,budget_override,frames_override,
+                            debug=capture_for_debug is True or capture_for_gallery is True or os.environ.get('BILI_VISION_DEBUG')=='1'),
+                        infer=infer_via_host,perception_source=perception_source,view_depth=view_depth,
+                        focus_start=start,focus_end=end,network_budget_bytes=budget_override,frame_budget_limit=frames_override,
+                        debug_capture=capture_for_debug is True or capture_for_gallery is True,manual_debug=capture_for_debug is True,
+                        retain_diagnostic_raw=capture_for_gallery is True and retain_gallery_diagnostic_raw is True)
                     video_vision_checkpoint()
-                    _record_production_vision_attempt(result, 'independent_dsh', os.environ.get('BILI_VISION_DSH_MODEL', ''), capture_for_debug)
-                    record_vision_event(_DUTY_HOME,bvid,result.get('status','vision_error'),
-                                        source='independent_dsh_result',ok=result.get('ok'),
-                                        error=result.get('error',''),times=result.get('times'),mcp_source_sha256=_MCP_SOURCE_SHA256)
+                    _record_production_vision_attempt(result,'independent_dsh',os.environ.get('BILI_VISION_DSH_MODEL',''),capture_for_debug)
+                    record_vision_event(_DUTY_HOME,bvid,result.get('status','vision_error'),source='independent_dsh_result',
+                        ok=result.get('ok'),error=result.get('error',''),times=result.get('times'),mcp_source_sha256=_MCP_SOURCE_SHA256)
                     return json.dumps(result,ensure_ascii=False)
+                if mode == 'independent_dsh':
+                    return json.dumps({'ok':False,'status':'vision_model_unavailable','error':'DSH 宿主视觉服务未连接'},ensure_ascii=False)
                 if mode == 'reuse_video_model' and os.environ.get('BILI_VISION_CHILD') == '1':
                     # MCP SDK translates real image blocks to the video model route through DSH's
                     # attachment bridge. No independent vision API or DPAPI key is accessed here.
@@ -2528,20 +2582,43 @@ def _set_comment_review_state(bv: str, state: str) -> bool:
     finally: con.close()
 
 
+def _settle_native_comment_review(bv: str):
+    """Project an already authorized Episode decision into the old ledger.
+
+    Only called after the bridge consumed the current exact comment ticket.
+    Update an existing pending row only; never create a recovery obligation,
+    rewrite a terminal decision, or assert a platform receipt. The native
+    runner's account-bound get_cred also guards this local write.
+    """
+    account = _current_account_uid()
+    con = _action_conn()
+    try:
+        with con:
+            con.execute("""UPDATE video_comment_reviews SET state='approved',updated_at_ms=?
+                WHERE account=? AND bvid=? AND state='pending'""",
+                (int(datetime.now().timestamp()*1000),account,bv))
+    finally:
+        con.close()
+
+
 def _comment_review_recovery_eligible(bv: str) -> bool:
-    if _comment_review_state(bv) != 'pending' or _owned_comment_exists(bv): return False
     account = _current_account_uid()
     db = _DUTY_HOME / _ACTION_DB_NAME
     if db.is_symlink() or not db.is_file(): return False
     try:
         con = sqlite3.connect(db.as_uri()+'?mode=ro',uri=True,timeout=3)
         try:
-            row = con.execute('''SELECT recorded_at_ms FROM selected_videos
-                WHERE account=? AND bvid=? AND status='挑中' ''',(account,bv)).fetchone()
+            # One account-bound snapshot of all three existing facts. In
+            # particular, an unreadable receipt table is not proof of no send.
+            row = con.execute('''SELECT s.recorded_at_ms FROM selected_videos s
+                JOIN video_comment_reviews r ON r.account=s.account AND r.bvid=s.bvid
+                WHERE s.account=? AND s.bvid=? AND s.status='挑中' AND r.state='pending'
+                AND NOT EXISTS (SELECT 1 FROM comment_receipts c
+                    WHERE c.account=s.account AND c.bvid=s.bvid)''',(account,bv)).fetchone()
             now = int(datetime.now().timestamp()*1000)
             return bool(row and row[0] and 0 <= now-int(row[0]) <= 24*60*60*1000)
         finally: con.close()
-    except sqlite3.Error: return False
+    except (OSError, sqlite3.Error): return False
 
 def _selected_for_reaction(bv: str) -> bool:
     return _selected_owned(bv)
@@ -2594,7 +2671,11 @@ def _action_conn():
         con.execute("ALTER TABLE session_watch_receipts ADD COLUMN observation_kind TEXT NOT NULL DEFAULT 'watch'")
     con.execute('''CREATE TABLE IF NOT EXISTS created_folders (
         uid TEXT NOT NULL, title TEXT NOT NULL, fid INTEGER NOT NULL,
-        day TEXT NOT NULL, PRIMARY KEY(uid,title))''')
+        day TEXT NOT NULL, origin TEXT NOT NULL DEFAULT 'unknown', PRIMARY KEY(uid,title))''')
+    if 'origin' not in {r[1] for r in con.execute('PRAGMA table_info(created_folders)')}:
+        try:con.execute("ALTER TABLE created_folders ADD COLUMN origin TEXT NOT NULL DEFAULT 'unknown'")
+        except sqlite3.OperationalError:
+            if 'origin' not in {r[1] for r in con.execute('PRAGMA table_info(created_folders)')}:raise
     return con
 
 
@@ -2734,8 +2815,8 @@ async def _ensure_ai_folder(cred,uid,topic,automatic=False,visibility='private')
     if fid<=0:raise ValueError('B站可能已创建收藏夹但未返回 ID；请检查收藏夹，插件不会重复创建')
     con=_action_conn()
     try:
-        with con:con.execute('''INSERT INTO created_folders(uid,title,fid,day) VALUES(?,?,?,?)
-            ON CONFLICT(uid,title) DO UPDATE SET fid=excluded.fid,day=excluded.day''',(uid,title,fid,datetime.now().strftime('%Y-%m-%d')))
+        with con:con.execute('''INSERT INTO created_folders(uid,title,fid,day,origin) VALUES(?,?,?,?,?)
+            ON CONFLICT(uid,title) DO UPDATE SET fid=excluded.fid,day=excluded.day,origin=excluded.origin''',(uid,title,fid,datetime.now().strftime('%Y-%m-%d'),'autonomous' if automatic else 'owner-requested'))
     finally:con.close()
     return fid,title,True
 
@@ -2757,7 +2838,7 @@ def _single_creator_relation(cred, target):
     return int(data['data'].get('attribute',-1))
 
 
-def _relation_claim(account,target,kind,limit):
+def _relation_claim(account,target,kind,limit,expected_followed_at=None,origin='autonomous'):
     con=_action_conn()
     try:
         today=datetime.now().strftime('%Y-%m-%d')
@@ -2765,7 +2846,11 @@ def _relation_claim(account,target,kind,limit):
             con.execute('''CREATE TABLE IF NOT EXISTS creator_relations (
                 account TEXT NOT NULL,target INTEGER NOT NULL,bvid TEXT NOT NULL,
                 followed_at TEXT NOT NULL,unfollowed_at TEXT NOT NULL DEFAULT '',
-                status TEXT NOT NULL,PRIMARY KEY(account,target))''')
+                status TEXT NOT NULL,origin TEXT NOT NULL DEFAULT 'unknown',PRIMARY KEY(account,target))''')
+            if 'origin' not in {r[1] for r in con.execute('PRAGMA table_info(creator_relations)')}:
+                try:con.execute("ALTER TABLE creator_relations ADD COLUMN origin TEXT NOT NULL DEFAULT 'unknown'")
+                except sqlite3.OperationalError:
+                    if 'origin' not in {r[1] for r in con.execute('PRAGMA table_info(creator_relations)')}:raise
             con.execute('''CREATE TABLE IF NOT EXISTS creator_relation_attempts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,account TEXT NOT NULL,target INTEGER NOT NULL,
                 action TEXT NOT NULL,day TEXT NOT NULL,status TEXT NOT NULL)''')
@@ -2774,13 +2859,14 @@ def _relation_claim(account,target,kind,limit):
             if kind=='follow' and row:raise ValueError('已为此 UP 作过关系决定，不重复关注')
             if kind=='unfollow':
                 if not row or row['status']!='following':raise ValueError('只能取关大肥鱼通过本插件自主关注的 UP 主')
+                if expected_followed_at is not None and (row['followed_at']!=expected_followed_at or row['origin']!='autonomous'):raise ValueError('原关注凭据已变化')
                 age=(datetime.now()-datetime.fromisoformat(row['followed_at'])).total_seconds()
                 if age<7*86400:raise ValueError('自主关注未满 7 天，不允许取关')
             used=con.execute('SELECT COUNT(*) FROM creator_relation_attempts WHERE account=? AND day=? AND action=?', (account,today,kind)).fetchone()[0]
             if used>=limit:raise ValueError('当日关注／取关额度已用完')
             cur=con.execute('INSERT INTO creator_relation_attempts(account,target,action,day,status) VALUES(?,?,?,?,?)', (account,target,kind,today,'pending'))
             if kind=='follow':
-                con.execute('INSERT INTO creator_relations(account,target,bvid,followed_at,status) VALUES(?,?,?,?,?)', (account,target,'',datetime.now().isoformat(),'pending-follow'))
+                con.execute('INSERT INTO creator_relations(account,target,bvid,followed_at,status,origin) VALUES(?,?,?,?,?,?)', (account,target,'',datetime.now().isoformat(),'pending-follow',origin))
             else:con.execute('UPDATE creator_relations SET status=? WHERE account=? AND target=?',('pending-unfollow',account,target))
             return cur.lastrowid
     finally:con.close()
@@ -2830,8 +2916,8 @@ def _creator_encounter_snapshot(account, target, bv, credential, track=False):
                     con.execute('DELETE FROM creator_encounters WHERE day<?',
                                 ((datetime.now()-timedelta(days=90)).strftime('%Y-%m-%d'),))
             if _creator_relation_table_exists(con):
-                local=con.execute('''SELECT status,followed_at,unfollowed_at FROM creator_relations
-                    WHERE account=? AND target=?''',(account,int(target))).fetchone()
+                origin_col='origin' if 'origin' in {r[1] for r in con.execute('PRAGMA table_info(creator_relations)')} else "'unknown' AS origin"
+                local=con.execute('SELECT status,followed_at,unfollowed_at,'+origin_col+' FROM creator_relations WHERE account=? AND target=?',(account,int(target))).fetchone()
             if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='creator_relation_attempts'").fetchone():
                 confirmed=con.execute('''SELECT action FROM creator_relation_attempts
                     WHERE account=? AND target=? AND status='ok' ORDER BY id DESC LIMIT 8''',
@@ -2857,13 +2943,17 @@ def _creator_encounter_snapshot(account, target, bv, credential, track=False):
                     'unfollow' if local and local['status']=='unfollowed' else 'uncertain' if local else 'none')
     has_follow=any(x['action']=='follow' for x in confirmed) or last_confirmed in ('follow','unfollow')
     has_unfollow=any(x['action']=='unfollow' for x in confirmed) or last_confirmed=='unfollow'
-    return {'ok':True,'accountUid':str(account),'creatorUid':int(target),'bvid':bv,'selectedToday':selected,
+    unfollow_opportunity=False
+    try:
+        unfollow_opportunity=bool(local and local['origin']=='autonomous' and local['status']=='following' and current=='following' and (datetime.now()-datetime.fromisoformat(local['followed_at'])).total_seconds()>=7*86400)
+    except (TypeError,ValueError):pass
+    return {'ok':True,'accountUid':str(account),'creatorUid':int(target),'creatorUidStr':str(target),'bvid':bv,'selectedToday':selected,'unfollowOpportunity':unfollow_opportunity,
         'verifiedEncounters':{'videos':videos,'days':days,
                               'meaning':'核验过的入选经历，不等于看完、喜欢或需要关注'},
         'followOpportunity':bool(selected and current=='not-following' and
                                   videos>=2 and days>=2),
         'followCurrent':current,'followHistory':{
-            'recordedByPlugin':bool(local),
+            'recordedByPlugin':bool(local),'origin':local['origin'] if local else 'unknown',
             'lastConfirmedAction':last_confirmed,
             'followedAt':local['followed_at'] if local and has_follow else '',
             'unfollowedAt':local['unfollowed_at'] if local and has_unfollow else ''},
@@ -2887,6 +2977,11 @@ async def bili_creator_encounter(bvid: str) -> str:
         cred=get_cred();account=str(getattr(cred,'dedeuserid','') or '')
         details=await video.Video(bvid=bv,credential=cred).get_info()
         target=int((details.get('owner') or {}).get('mid') or 0)
+        # Metadata was asynchronous. Do not use another account's selected
+        # video to manufacture a creator encounter for the earlier credential.
+        if (e:=_guard('bili_creator_encounter')):return e
+        if _current_account_uid()!=account or not _selected_for_creator_encounter(bv):
+            raise ValueError('账号或原入选来源已变化，不登记创作者相遇')
         return json.dumps(_creator_encounter_snapshot(account,target,bv,cred,track=True),ensure_ascii=False)
     except Exception as exc:return json.dumps({'ok':False,'error':str(exc)[:170]},ensure_ascii=False)
 
@@ -2987,10 +3082,14 @@ async def _unfollow_creator_provenance_checked(uid: int, reason: str) -> str:
         if not row or row['status']!='following':raise ValueError('非本插件主动关注的用户不可取关')
         if (datetime.now()-datetime.fromisoformat(row['followed_at'])).total_seconds()<7*86400:raise ValueError('自主关注尚未满 7 天')
         if _single_creator_relation(cred,target) not in (2,6):return json.dumps({'ok':False,'skipped':'not-currently-following'},ensure_ascii=False)
-        claim=_relation_claim(account,target,'unfollow',1)
+        detail=_native_exact_detail('unfollow')
+        await _check_native_exact_write('bili_unfollow_creator')
+        claim=_relation_claim(account,target,'unfollow',1,detail['followedAt']) if detail else _relation_claim(account,target,'unfollow',1)
+        async def send_unfollow():
+            await _check_native_exact_write('bili_unfollow_creator')
+            return await user.User(uid=target,credential=cred).modify_relation(user.RelationType.UNSUBSCRIBE)
         try:
-            await _coordinated_relation('unfollow', target, cred,
-                lambda: user.User(uid=target,credential=cred).modify_relation(user.RelationType.UNSUBSCRIBE))
+            await _coordinated_relation('unfollow', target, cred,send_unfollow)
         except Exception as exc:
             _relation_finish(account,target,'unfollow',claim,False)
             return json.dumps({'ok':False,'status':'uncertain-no-retry','error':str(exc)[:140]},ensure_ascii=False)
@@ -3083,7 +3182,9 @@ async def bili_video_collect_manual(bvid: str, folder_title: str, create_folder:
         if not raw_title or len(raw_title)>40 or re.search(r'[\r\n\x00/\\:]|\.\.',raw_title):
             raise ValueError('收藏夹名称无效')
         if create_folder:
-            fid,title,created=await _ensure_ai_folder(cred,uid,raw_title.removeprefix('大肥鱼·'))
+            # A folder creation is itself a platform write. Validate first,
+            # then claim the existing collection quota before any such write.
+            _folder_title(raw_title.removeprefix('大肥鱼·'))
         else:
             data=await favorite_list.get_video_favorite_list(int(uid),credential=cred)
             items=(data or {}).get('list') or []
@@ -3097,6 +3198,8 @@ async def bili_video_collect_manual(bvid: str, folder_title: str, create_folder:
         claim=_claim_video_action(uid,bv,'collect',5)
         if claim:return json.dumps(claim,ensure_ascii=False)
         try:
+            if create_folder:
+                fid,title,created=await _ensure_ai_folder(cred,uid,raw_title.removeprefix('大肥鱼·'))
             result=await video.Video(bvid=bv,credential=cred).set_favorite(add_media_ids=[fid])
             if isinstance(result,dict) and result.get('code',0) not in (0,None): raise ValueError(str(result.get('message') or result.get('code'))[:120])
             _finish_video_action(uid,bv,'collect',True,'主 Session 手动收藏：'+title+'；'+why)
@@ -3108,7 +3211,7 @@ async def bili_video_collect_manual(bvid: str, folder_title: str, create_folder:
 
 
 @tool()
-async def bili_follow_creator_manual(bvid: str, reason: str = '', confirm: bool = False) -> str:
+async def bili_follow_creator_manual(bvid: str, reason: str = '', confirm: bool = False, expected_author_uid: str = '') -> str:
     """主 Session 中主人明确要求关注指定视频的 UP 主；单目标、每日限额、写入关系账本。"""
     if (e:=_guard('bili_follow_creator_manual')): return e
     try:
@@ -3119,10 +3222,11 @@ async def bili_follow_creator_manual(bvid: str, reason: str = '', confirm: bool 
         details=await video.Video(bvid=bv,credential=cred).get_info()
         target=int((details.get('owner') or {}).get('mid') or 0)
         if target<=0 or str(target)==account: raise ValueError('UP 主 UID 无效或不能关注自己')
+        if expected_author_uid and str(target)!=expected_author_uid: raise ValueError('视频作者与原核验证据不一致，未关注')
         relation=_single_creator_relation(cred,target)
         if relation!=0: return json.dumps({'ok':False,'already':True,'uid':target,'error':'目标当前已关注或关系状态不允许关注'},ensure_ascii=False)
         why=_safe_line(reason,100) or '主人明确要求关注该视频 UP 主'
-        claim=_relation_claim(account,target,'follow',max(0,min(10,int(os.environ.get('BILI_SESSION_FOLLOW_DAILY_LIMIT','3')))))
+        claim=_relation_claim(account,target,'follow',max(0,min(10,int(os.environ.get('BILI_SESSION_FOLLOW_DAILY_LIMIT','3')))),origin='owner-requested')
         try:
             await _coordinated_relation('follow', target, cred,
                 lambda: user.User(uid=target,credential=cred).modify_relation(user.RelationType.SUBSCRIBE))
@@ -3225,6 +3329,12 @@ async def _find_dynamic_target(area,cred,rpid,root=0):
     if not re.fullmatch(r'[1-9][0-9]{0,29}',rpid):raise ValueError('目标评论 ID 非法')
     if root not in ('','0') and not re.fullmatch(r'[1-9][0-9]{0,29}',root):
         raise ValueError('根评论 ID 非法')
+    def scene(head,target,parents):
+        rows=[row for key,row in parents.items() if key!=head['rpid']]
+        center=next((i for i,row in enumerate(rows) if row['rpid']==target['rpid']),len(rows)-1)
+        start=max(0,center-3);end=min(len(rows),max(center+3,min(len(rows),6)))
+        parent=parents.get(target.get('parent',''))
+        return {'rootComment':head,'parentComment':parent,'threadReplies':rows[start:min(end,start+6)]}
     if root not in ('','0'):
         top=comment.Comment(oid=int(area['oid']),type_=area['resource_type'],rpid=int(root),credential=cred)
         head=None;target=None;parents={}
@@ -3237,24 +3347,24 @@ async def _find_dynamic_target(area,cred,rpid,root=0):
             row=_safe_dynamic_reply(data.get('root')) if isinstance(data,dict) else None
             if not row or row['rpid']!=root:raise ValueError('没有确认该动态评论区的根评论')
             head=row;parents[root]=row
-            if rpid==root:return {'root':root,'target':row,'replyToUid':'','replyToRpid':''}
             replies=(data.get('replies') or []) if isinstance(data,dict) else []
             for entry in replies:
                 item=_safe_dynamic_reply(entry)
                 if item:
                     parents[item['rpid']]=item
                     if item['rpid']==rpid:target=item
+            if rpid==root:return {'root':root,'target':row,'replyToUid':'','replyToRpid':'',**scene(row,row,parents)}
             if target:
                 parent_id=target.get('parent','')
                 if parent_id and parent_id!='0' and parent_id!=rpid and parent_id in parents:
                     parent=parents[parent_id]
                     return {'root':root,'target':target,'replyToUid':parent['uid'],
-                            'replyToRpid':parent_id}
+                            'replyToRpid':parent_id,**scene(head,target,parents)}
             if not replies or len(replies)<20:break
         if target:
             # The target exists, but its *direct* parent is not verified.
             # We may still reply inside our own dynamic; not a foreign one.
-            return {'root':root,'target':target,'replyToUid':'','replyToRpid':''}
+            return {'root':root,'target':target,'replyToUid':'','replyToRpid':'',**scene(head,target,parents)}
         raise ValueError('动态根楼层已核验，但目标回复尚未出现在已读取的楼中楼页面；稍后重试')
     for pn in range(1,13):
         data=await comment.get_comments(oid=int(area['oid']),type_=area['resource_type'],page_index=pn,
@@ -3262,12 +3372,12 @@ async def _find_dynamic_target(area,cred,rpid,root=0):
         rows=(data or {}).get('replies') or []
         for row in rows:
             item=_safe_dynamic_reply(row)
-            if item and item['rpid']==rpid:return {'root':rpid,'target':item,'replyToUid':'','replyToRpid':''}
+            if item and item['rpid']==rpid:return {'root':rpid,'target':item,'replyToUid':'','replyToRpid':'','rootComment':item}
         if len(rows)<20:break
     top=comment.Comment(oid=int(area['oid']),type_=area['resource_type'],rpid=int(rpid),credential=cred)
     data=await top.get_sub_comments(page_index=1,page_size=1)
     head=_safe_dynamic_reply(data.get('root')) if isinstance(data,dict) else None
-    if head and head['rpid']==rpid:return {'root':rpid,'target':head,'replyToUid':'','replyToRpid':''}
+    if head and head['rpid']==rpid:return {'root':rpid,'target':head,'replyToUid':'','replyToRpid':'','rootComment':head}
     raise ValueError('无法核验动态下的目标评论；请先读取评论上下文并提供正确的 root/rpid')
 
 
@@ -3448,6 +3558,7 @@ async def bili_dynamic_comment_context(dynamic_id: str, target_rpid: str = '', r
             return json.dumps({'ok':True,'dynamicId':area['dynamic_id'],'oid':area['oid'],
                 'commentType':area['comment_type'],'authorUid':area['author_uid'],'target':target['target'],'root':target['root'],
                 'replyToUid':target.get('replyToUid',''),'replyToRpid':target.get('replyToRpid',''),
+                'rootComment':target.get('rootComment'),'parentComment':target.get('parentComment'),'threadReplies':target.get('threadReplies',[]),
                 'url':'https://t.bilibili.com/'+area['dynamic_id']},ensure_ascii=False)
         data=await comment.get_comments(oid=int(area['oid']),type_=area['resource_type'],page_index=1,
                                          order=comment.OrderType.TIME,credential=get_cred())
@@ -3598,6 +3709,10 @@ async def bili_reply_manual(bvid: str, text: str, rpid: int = 0, root: int = 0, 
             try: result=json.loads(raw) if isinstance(raw,str) else raw
             except Exception: result={'success':False,'error':str(raw)[:160]}
             if isinstance(result,dict) and result.get('success') is True:
+                # Keep the existing exact string ID across JSON/JavaScript, even
+                # when the platform supplies only its integer form.
+                if not result.get('rpid_str') and type(result.get('rpid')) is int and result['rpid'] > 0:
+                    result['rpid_str'] = str(result['rpid'])
                 _finish_session_manual_action(uid,'comment',target,claim['body_hash'],claim['day'],'ok','B站接口接受评论')
                 return json.dumps({'ok':True,'action':'comment' if not target_rpid else 'reply','bvid':bv,'receipt':result,'message':'B站接口已接受请求；公开可见性仍需以实际页面核实。'},ensure_ascii=False)
             _finish_session_manual_action(uid,'comment',target,claim['body_hash'],claim['day'],'uncertain',str(result.get('error') or result)[:160])
@@ -3757,9 +3872,9 @@ async def bili_fish_created_folders() -> str:
         cred=get_cred();uid=str(getattr(cred,'dedeuserid','') or '')
         if not uid.isdigit() or int(uid)<=0:raise ValueError('无法核实登录账号 UID')
         con=_action_conn()
-        try:known=con.execute('SELECT fid,title FROM created_folders WHERE uid=?',(uid,)).fetchall()
+        try:known=con.execute('SELECT fid,title,day,origin FROM created_folders WHERE uid=?',(uid,)).fetchall()
         finally:con.close()
-        if not known:return json.dumps({'ok':True,'folders':[]},ensure_ascii=False)
+        if not known:return json.dumps({'ok':True,'accountUid':uid,'folders':[]},ensure_ascii=False)
         data=await favorite_list.get_video_favorite_list(int(uid),credential=cred)
         if not isinstance(data,dict) or not isinstance(data.get('list'),list):raise ValueError('无法核实收藏夹列表')
         by_id={int(x['id']):x for x in data['list'] if isinstance(x,dict) and str(x.get('id') or '').isdigit()}
@@ -3769,8 +3884,8 @@ async def bili_fish_created_folders() -> str:
             if not item or str(item.get('title') or '')!=row['title']:continue
             if str(item.get('mid') or uid)!=uid:continue
             if item.get('attr') is not None and (int(item['attr'])&1)==0:continue
-            result.append({'fid':int(row['fid']),'title':row['title'],'count':max(0,int(item.get('media_count') or 0))})
-        return json.dumps({'ok':True,'folders':result[:12]},ensure_ascii=False)
+            result.append({'fid':int(row['fid']),'fidStr':str(row['fid']),'createdDay':row['day'],'origin':row['origin'],'title':row['title'],'count':max(0,int(item.get('media_count') or 0))})
+        return json.dumps({'ok':True,'accountUid':uid,'folders':result[:12]},ensure_ascii=False)
     except Exception as e:return json.dumps({'ok':False,'error':str(e)[:180]},ensure_ascii=False)
 
 
@@ -3787,17 +3902,20 @@ async def bili_favorite_folder_delete(fid: int, reason: str = '') -> str:
         cred=get_cred();uid=str(getattr(cred,'dedeuserid','') or '')
         if not uid.isdigit() or int(uid)<=0:raise ValueError('无法确认登录账号 UID')
         con=_action_conn()
-        try:record=con.execute('SELECT title FROM created_folders WHERE uid=? AND fid=?',(uid,ident)).fetchone()
+        try:record=con.execute('SELECT title,day,origin FROM created_folders WHERE uid=? AND fid=?',(uid,ident)).fetchone()
         finally:con.close()
         if record is None:raise ValueError('不是有创建记录的鱼鱼收藏夹，拒绝删除')
         title=str(record['title'])
+        detail=_native_exact_detail('folder')
+        if detail and (detail['title']!=title or detail['createdDay']!=record['day'] or record['origin']!='autonomous'):raise ValueError('原创建凭据已变化')
         if not title.startswith('大肥鱼·'):raise ValueError('不是大肥鱼主题收藏夹')
         data=await favorite_list.get_video_favorite_list(int(uid),credential=cred)
         if not isinstance(data,dict) or not isinstance(data.get('list'),list):raise ValueError('无法确认当前账号收藏夹列表')
         existing=next((x for x in data['list'] if isinstance(x,dict) and int(x.get('id') or 0)==ident),None)
         if not existing or str(existing.get('title') or '')!=title:raise ValueError('收藏夹不存在或名称不一致，拒绝删除')
-        if str(existing.get('mid') or uid)!=uid:raise ValueError('收藏夹不属于当前账号')
-        if existing.get('attr') is not None and (int(existing['attr'])&1)==0:raise ValueError('默认收藏夹不能删除')
+        if str(existing.get('mid') or uid)!=uid or (detail and str(existing.get('mid') or '')!=uid):raise ValueError('收藏夹不属于当前账号')
+        if (detail and existing.get('attr') is None) or (existing.get('attr') is not None and (int(existing['attr'])&1)==0):raise ValueError('默认收藏夹不能删除')
+        await _check_native_exact_write('bili_favorite_folder_delete')
         day=datetime.now().strftime('%Y-%m-%d')
         con=_action_conn()
         try:
@@ -3807,6 +3925,9 @@ async def bili_favorite_folder_delete(fid: int, reason: str = '') -> str:
                     status TEXT NOT NULL, reason TEXT NOT NULL,
                     PRIMARY KEY(uid,fid))""")
                 con.execute('BEGIN IMMEDIATE')
+                if detail:
+                    live=con.execute('SELECT title,day,origin FROM created_folders WHERE uid=? AND fid=?',(uid,ident)).fetchone()
+                    if not live or tuple(live)!=(detail['title'],detail['createdDay'],'autonomous'):raise ValueError('原创建凭据已变化')
                 if con.execute('SELECT 1 FROM folder_deletions WHERE uid=? AND fid=?',(uid,ident)).fetchone():
                     raise ValueError('此收藏夹已有删除操作记录，禁止重复尝试')
                 if con.execute('SELECT COUNT(*) FROM folder_deletions WHERE uid=? AND day=?',(uid,day)).fetchone()[0]>=1:
@@ -3815,6 +3936,7 @@ async def bili_favorite_folder_delete(fid: int, reason: str = '') -> str:
         finally:con.close()
         status='uncertain'
         try:
+            await _check_native_exact_write('bili_favorite_folder_delete')
             outcome=await favorite_list.delete_video_favorite_list(media_ids=[ident],credential=cred)
             if isinstance(outcome,dict) and outcome.get('code') not in (None,0):
                 raise ValueError(str(outcome.get('message') or 'B站未确认删除')[:120])
@@ -3927,6 +4049,10 @@ async def bili_ledger_mark(bvid: str, title: str, up: str = "", status: str = "�
         if not already_seen or recorded_selection:
             _append_home("seen.md", "| " + " | ".join([now,bv,_safe_line(title),_safe_line(up),st]) + " |\n")
         result = {"ok": True, "already_seen": already_seen, "recorded_selection": bool(recorded_selection)}
+        # Preserve the committed selection receipt before the optional review
+        # awaits the host model. Cancellation cannot erase this verified fact.
+        if recorded_selection:
+            _observe_video_tool('bili_ledger_mark', {'bvid': bv, 'status': st}, result)
         # On EVERY genuinely new picked video, use the existing single Life
         # decision endpoint once, in this SAME tool call. Video Agent cannot
         # suppress Life's desire by simply omitting a later review tool call.
@@ -3994,45 +4120,6 @@ def _discussion_report_without_note_receipts():
         _discussion_receipt('provisional_note_not_provided', bv, status='not_provided')
 
 
-@tool()
-async def bili_report_append(text: str, discussion_notes: list[dict] | None = None) -> str:
-    """追加当天 Markdown 日报。可选携带同轮真实读过评论的短暂主观反应。
-
-    discussion_notes: 可选最多 2 条 [{bvid, reaction, question}]。reaction 请选择
-    curious/amused/skeptical/neutral/none（或对应中文好奇/有趣/存疑/平静/无特别感受）。
-    只有本轮成功读取同 BV 评论后才存入独立诊断账本，不会变成外部事实/任务/长期偏好。
-    不想记录或并无感受时省略此参数；不应编造主观感受。
-    """
-    if (e := _guard("bili_report_append")): return e
-    data = str(text or "").strip()[:18000]
-    if not data: return json.dumps({"ok": False, "error": "报告不能为空"}, ensure_ascii=False)
-    try:
-        _append_home("out/"+datetime.now().strftime("%Y-%m-%d")+".md", data+"\n\n")
-    except Exception as exc:
-        return json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False)
-    if discussion_notes is None:
-        _discussion_report_without_note_receipts()
-        return json.dumps({"ok": True}, ensure_ascii=False)
-    # Never use the report tool as an escape hatch from MCP tool permissions.
-    if not _DISCUSSION_VIDEO_ROUND or (_ALLOWED and 'bili_discussion_note' not in _ALLOWED):
-        _discussion_report_without_note_receipts()
-        return json.dumps({"ok": True, "discussionNotes": {"saved": 0, "blocked": True}}, ensure_ascii=False)
-    if not isinstance(discussion_notes, list):
-        _discussion_report_without_note_receipts()
-        return json.dumps({"ok": True, "discussionNotes": {"saved": 0, "invalid": True}}, ensure_ascii=False)
-    saved = rejected = 0
-    for item in discussion_notes[:2]:
-        if not isinstance(item, dict) or not re.fullmatch(r'BV[0-9A-Za-z]{10}', str(item.get('bvid', ''))):
-            rejected += 1
-            continue  # Invalid BV cannot be attached to any accountable read receipt.
-        outcome = _discussion_store_provisional(str(item['bvid']), item.get('reaction'), item.get('question', ''))
-        if outcome['ok']:
-            saved += 1
-        else:
-            rejected += 1
-    _discussion_report_without_note_receipts()
-    return json.dumps({"ok": True, "discussionNotes": {"saved": saved, "rejected": rejected,
-                                                         "maxItems": 2}}, ensure_ascii=False)
 
 
 @tool()
@@ -4202,9 +4289,14 @@ async def bili_transcribe_safe(bvid: str) -> str:
                         for k in timing_keys)
                 and sum(timings[k] for k in timing_keys[:-1]) <= timings['totalMs'] + 2000):
             timings = None  # Older script or malformed future receipt: omit, never trust.
+        cid = payload.get('cid')
+        # The worker emits a decimal string to avoid JS integer precision loss.
+        cid = cid if (isinstance(cid, str) and 1 <= len(cid) <= 20 and
+                      cid.isascii() and cid.isdecimal() and cid[0] != '0') else None
         _record_asr_attempt('success',model,segments=len(payload['timed_segments']))
         return json.dumps({'bvid':bv,'source':'local-asr',
                            'asr_evidence':'faster-whisper-machine-transcript',
+                           **({'cid':cid} if cid else {}),
                            'text':payload['text'][:12000],
                            'timed_segments':payload['timed_segments'][:160],
                            'coverage':coverage,
@@ -4589,6 +4681,8 @@ def _reserve_dynamic_attempt(bvid, limit):
 
 
 async def _dynamic_after_comment(bvid, text, credential, requested=False, daily_limit=3):
+    if outbound_test_blocked(_DUTY_HOME):
+        return {'status': 'outbound-test-blocked', 'notAttempted': True, 'platformAttempted': False}
     if not _host_session_current(_DUTY_HOME) or (_DUTY_HOME / ".bili-duty-paused").exists():
         return {"status": "paused"}
     # 未授权时不占额度也不发；用户总开关优先于模型选择。
@@ -4852,7 +4946,9 @@ async def bili_reply(bvid: str, text: str, rpid: int = 0, root: int = 0, aid: in
     manual_exact = _MANUAL_COMMENT_EXACT.get()
     if manual_exact is not None:
         life_approved_comment_text = manual_exact
-    if life_approved_comment_text is not None and (sync_to_dynamic or should_mention or meme_image_name):
+    exact_meme=_native_exact_detail('meme')
+    if exact_meme and (meme_image_name!=exact_meme['name'] or rpid or root):return json.dumps({'success':False,'blocked':True,'error':'精确梗图目标不一致'},ensure_ascii=False)
+    if life_approved_comment_text is not None and (sync_to_dynamic or should_mention or (meme_image_name and not exact_meme)):
         return json.dumps({'success':False,'blocked':True,'error':'Life 原创评论不允许顺带动态同步、@ 好友或附图；请只发送已批准的文字'},ensure_ascii=False)
     verified_recipient = None
     def _result(payload, posted_bvid, reply_to_rpid, mention_diag=None):
@@ -4950,7 +5046,8 @@ async def bili_reply(bvid: str, text: str, rpid: int = 0, root: int = 0, aid: in
                 return _result({'success':False,'blocked':True,'error':'评论附梗图开关关闭'},bvid,rpid,mention_diagnostic)
             try:
                 from comment_memes import select_image, reserve_attempt
-                meme_img = select_image(_DUTY_HOME, meme_name)
+                meme_img = select_image(_DUTY_HOME, meme_name,exact_meme['sha256']) if exact_meme else select_image(_DUTY_HOME, meme_name)
+                await _check_native_exact_write('bili_reply')
                 _, cap_day, cap_round = _comment_meme_config()
                 reserved=reserve_attempt(_DUTY_HOME, cap_day, cap_round, _COMMENT_MEME_ROUND_USED)
                 if reserved != 'reserved':
@@ -4963,6 +5060,7 @@ async def bili_reply(bvid: str, text: str, rpid: int = 0, root: int = 0, aid: in
         if meme_img is not None:
             try:
                 from comment_memes import upload_image, send_with_image
+                await _check_native_exact_write('bili_reply')
                 uploaded = await asyncio.to_thread(upload_image, meme_img, cred)
                 # 上传图片只是准备动作，不是公开评论发布；到真正发布前才占用全局额度。
                 quota_ok, quota_error = _reserve_comment_quota()
@@ -4971,9 +5069,10 @@ async def bili_reply(bvid: str, text: str, rpid: int = 0, root: int = 0, aid: in
                                     'meme_image':{'status':'not_posted_quota_blocked'}},bvid,rpid,mention_diagnostic)
                 # 有 UID 的 @ 和图同时带上；缺 UID 时仍可能只有文字 @，不保证通知。
                 use_uid_mapping = mentioned and all(item.get('uid') for item in mentioned)
-                raw = await _coordinated_send('comment', f'{bvid}:{rpid}:{root}', text+'|image:'+meme_name,
-                    lambda: asyncio.to_thread(send_with_image,bvid,aid,text,cred,uploaded,
-                                               mentioned if use_uid_mapping else None), _comment_platform_receipt)
+                async def send_meme():
+                    await _check_native_exact_write('bili_reply')
+                    return await asyncio.to_thread(send_with_image,bvid,aid,text,cred,uploaded,mentioned if use_uid_mapping else None)
+                raw = await _coordinated_send('comment', f'{bvid}:{rpid}:{root}', text+'|image:'+meme_name,send_meme, _comment_platform_receipt)
                 if raw.get('code') != 0:
                     _comment_meme_debug(bvid,meme_name,meme_reason,'comment_rejected')
                     return _result({'success':False,'error':'B站带图评论拒绝：'+str(raw.get('code'))[:24],
@@ -4986,6 +5085,7 @@ async def bili_reply(bvid: str, text: str, rpid: int = 0, root: int = 0, aid: in
                 out={'success':True,'message':'B站接受带图评论（图片展示未核实）',
                      'meme_image':{'name':meme_name,'status':'submitted_unverified'},
                      'mention_delivery':'uid_mapping_submitted_unverified' if use_uid_mapping else ('text_only_unverified' if mentioned else 'none')}
+                if exact_meme:out['meme_image']['imageUrl']=uploaded['img_src']
                 for k in ('rpid','rpid_str','root','parent'):
                     if data.get(k):out[k]=data[k]
                 _comment_meme_debug(bvid,meme_name,meme_reason,'submitted_unverified')
@@ -5432,7 +5532,50 @@ async def bili_user_videos(uid: int, pn: int = 1, ps: int = 30, order: str = "pu
     }, ensure_ascii=False)
 
 
-# ========== Tool 19: 收藏夹列表 ==========
+# Public-only creator feed. Never use the logged-in credential for visibility
+# (followers-only/owner-only content must not become public evidence).
+@tool()
+@_gate_read('bili_user_dynamics')
+async def bili_user_dynamics(uid: int) -> str:
+    """读取已指定作者的一页公开动态，不含私有动态、评论或图片附件。"""
+    if (e:=_guard('bili_user_dynamics')): return e
+    try:
+        value=str(uid)
+        if not re.fullmatch(r'[1-9][0-9]{0,18}',value) or int(value)>9007199254740991:
+            raise ValueError('作者 UID 无效')
+        raw=await user.User(uid=int(value),credential=Credential()).get_dynamics_new()
+        if not isinstance(raw,dict) or not isinstance(raw.get('items'),list):
+            raise ValueError('公开动态列表未取得可信结果')
+        rows=[]
+        seen=set()
+        for item in raw['items'][:8]:
+            if not isinstance(item,dict): raise ValueError('动态条目结构无效')
+            modules=item.get('modules') or {}
+            author=modules.get('module_author') or {}
+            did=str(item.get('id_str') or item.get('id') or '')
+            if str(author.get('mid') or '')!=value or not re.fullmatch(r'[1-9][0-9]{5,19}',did) or did in seen:
+                raise ValueError('动态作者或 ID 未核验')
+            seen.add(did)
+            module=modules.get('module_dynamic') or {}
+            desc=module.get('desc') or {}
+            major=module.get('major') or {}
+            archive=major.get('archive') or {}
+            opus=major.get('opus') or {}
+            summary=opus.get('summary') or {}
+            rows.append({'dynamicId':did,'authorUid':value,'kind':str(item.get('type') or '')[:60],
+                         'text':str(desc.get('text') or summary.get('text') or '')[:420],'title':str(archive.get('title') or opus.get('title') or '')[:100]})
+        return json.dumps({'ok':True,'uid':value,'count':len(rows),'dynamics':rows,
+                           'visibility':'anonymous-public','sourceCount':len(raw['items']),
+                           'hasMore':raw.get('has_more') if isinstance(raw.get('has_more'),bool) else None,
+                           'hasOffset':bool(raw.get('offset') or raw.get('next_offset')),
+                           **({'status':'empty-unverified','note':'匿名接口未返回动态；不能证明作者没有动态，也不代表已读取登录可见内容。'} if not rows else {})},ensure_ascii=False)
+    except Exception as exc:
+        failure=public_metadata_failure(exc)
+        failure['diagnosticOrigin']='python-bili-user-dynamics'
+        return json.dumps(failure,ensure_ascii=False)
+
+
+# ========== Tool 19: 收藏夹列表 ========== 
 
 @tool()
 @_gate_read('bili_favorite_lists')
@@ -5509,6 +5652,170 @@ async def bili_favorite_content(media_id: int, page: int = 1, keyword: str = "")
     }, ensure_ascii=False)
 
 
+# Passive, task-scoped observation of the SDK's actual text-DM POST.
+# Never log a body, identifier, credential, URL query or arbitrary error text.
+# No change to the SDK arguments, network retries or durable send settlement.
+_DM_WIRE_SCOPE = ContextVar('dm-wire-scope', default=None)
+
+
+def _dm_wire_form(value):
+    if isinstance(value, dict):
+        return value
+    if isinstance(value, (str, bytes)):
+        try:
+            raw = value.decode('utf8') if isinstance(value, bytes) else value
+            return dict(urllib.parse.parse_qsl(raw, keep_blank_values=True))
+        except (ValueError, UnicodeError):
+            pass
+    return None
+
+
+def _dm_wire_snapshot(fields, scope):
+    url = urllib.parse.urlsplit(str(fields.get('url', '')))
+    if (url.scheme != 'https' or url.hostname != 'api.vc.bilibili.com'
+            or url.path != '/web_im/v1/web_im/send_msg'
+            or str(fields.get('method', '')).upper() != 'POST'):
+        return False
+    diag = scope['diagnostic']
+    # Last observed POST only: never combine a previous request's good
+    # fields or response with a later attempt whose form was unavailable.
+    for key in ('sender_matches', 'receiver_matches', 'receiver_type_matches',
+                'message_type_matches', 'content_matches', 'csrf_present', 'csrf_matches',
+                'timestamp_present', 'device_present', 'wbi_present', 'http_status',
+                'response_platform_code', 'response_message_present', 'platform_dm_restricted', 'form_content_utf8_bytes'):
+        diag.pop(key, None)
+    diag['post_count'] += 1
+    diag['wire'] = 'form-unavailable'
+    form = _dm_wire_form(fields.get('data'))
+    if form is None:
+        return True
+    diag['wire'] = 'form-observed'
+    cred = scope['credential']
+    sender = str(getattr(cred, 'dedeuserid', '') or '')
+    csrf = str(getattr(cred, 'bili_jct', '') or '')
+    serialized_content = form.get('msg[content]', '')
+    if isinstance(serialized_content, str):
+        diag['form_content_utf8_bytes'] = len(serialized_content.encode('utf8', errors='surrogatepass'))
+    try:
+        content = json.loads(serialized_content)
+    except (TypeError, ValueError):
+        content = None
+    query = _dm_wire_form(fields.get('params')) or {}
+    query = {**dict(urllib.parse.parse_qsl(url.query)), **query}
+    diag.update({
+        'sender_matches': bool(sender) and str(form.get('msg[sender_uid]', '')) == sender,
+        'receiver_matches': str(form.get('msg[receiver_id]', '')) == str(scope['receiver']),
+        'receiver_type_matches': str(form.get('msg[receiver_type]', '')) == '1',
+        'message_type_matches': str(form.get('msg[msg_type]', '')) == '1',
+        'content_matches': isinstance(content, dict) and content.get('content') == scope['text'],
+        'csrf_present': bool(form.get('csrf') or form.get('csrf_token')),
+        'csrf_matches': bool(csrf) and any(form.get(key) == csrf for key in ('csrf', 'csrf_token'))
+            and all(not form.get(key) or form.get(key) == csrf for key in ('csrf', 'csrf_token')),
+        'timestamp_present': bool(form.get('msg[timestamp]')),
+        'device_present': bool(form.get('msg[dev_id]')),
+        'wbi_present': bool(query.get('w_rid') and query.get('wts')),
+    })
+    return True
+
+
+def _install_dm_wire_observer(client):
+    try:
+        original = client.request
+        if getattr(original, '_dsh_dm_wire_probe', False):
+            return True
+        if not inspect.iscoroutinefunction(original):
+            return False
+        signature = inspect.signature(original)
+        if 'url' not in signature.parameters or 'method' not in signature.parameters:
+            return False
+        @wraps(original)
+        async def observed(*args, **kwargs):
+            diag = None
+            scope = None
+            sequence = None
+            try:
+                scope = _DM_WIRE_SCOPE.get()
+                if scope and scope['active']:
+                    bound = signature.bind(*args, **kwargs)
+                    fields = dict(bound.arguments)
+                    for name, param in signature.parameters.items():
+                        if param.kind == inspect.Parameter.VAR_KEYWORD:
+                            fields.update(fields.get(name) or {})
+                    if _dm_wire_snapshot(fields, scope):
+                        diag = scope['diagnostic']
+                        sequence = diag['post_count']
+            except Exception:
+                pass  # diagnostics must never prevent or duplicate a real send
+            result = await original(*args, **kwargs)
+            if diag is not None and scope['active'] and sequence == diag['post_count']:
+                try:
+                    for attr in ('status', 'status_code'):
+                        value = getattr(result, attr, None)
+                        if type(value) is int and 100 <= value <= 599:
+                            diag['http_status'] = value
+                            break
+                    # Inspect only the response of the actual DM POST. SDK
+                    # exceptions may instead originate in a preparatory read.
+                    # No raw body or arbitrary platform prose leaves this scope.
+                    body = getattr(result, 'raw', None)
+                    if isinstance(body, (bytes, str)) and len(body) <= 65536:
+                        envelope = json.loads(body)
+                        if isinstance(envelope, dict) and type(envelope.get('code')) is int:
+                            diag['response_platform_code'] = envelope['code']
+                            diag['response_message_present'] = bool(envelope.get('message') or envelope.get('msg'))
+                            if (sequence == 1 and diag.get('sender_matches') is True
+                                    and scope.get('account_scope')):
+                                restriction = record_dm_restriction(Path(_DUTY_HOME), scope['account_scope'], envelope)
+                                if restriction:
+                                    diag['platform_dm_restricted'] = True
+                except Exception:
+                    pass
+            return result
+        observed._dsh_dm_wire_probe = True
+        client.request = observed
+        return True
+    except Exception:
+        return False
+
+
+async def _observed_dm_text_send(cred, receiver_uid, text, diagnostic):
+    token = _DM_WIRE_SCOPE.set(None)
+    scope = None
+    try:
+        try:
+            from importlib.metadata import version
+            diagnostic['sdk_version'] = version('bilibili-api-python')
+        except Exception:
+            pass
+        try:
+            diagnostic.update({'sender_present': bool(getattr(cred, 'dedeuserid', None)),
+                'credential_csrf_present': bool(getattr(cred, 'bili_jct', None)),
+                'credential_session_present': bool(getattr(cred, 'sessdata', None)),
+                'credential_device_present': bool(getattr(cred, 'buvid3', None)),
+                'receiver_positive_int': type(receiver_uid) is int and receiver_uid > 0,
+                'text_utf8_bytes': len(text.encode('utf8', errors='surrogatepass'))})
+            from bilibili_api import get_client
+            if _install_dm_wire_observer(get_client()):
+                diagnostic['wire'] = 'not-observed'
+                scope = {'active': True, 'credential': cred, 'receiver': receiver_uid,
+                         'text': text, 'diagnostic': diagnostic}
+                try:
+                    account_scope = _account_scope(Path(_DUTY_HOME))
+                    if account_scope.split(':', 1)[0] == str(getattr(cred, 'dedeuserid', '')):
+                        scope['account_scope'] = account_scope
+                except Exception:
+                    pass
+                _DM_WIRE_SCOPE.set(scope)
+        except Exception:
+            pass
+        return await session.send_msg(credential=cred, receiver_id=receiver_uid,
+                                      msg_type=session.EventType.TEXT, content=text)
+    finally:
+        if scope is not None:
+            scope['active'] = False
+        _DM_WIRE_SCOPE.reset(token)
+
+
 # ========== Tool 21: 发私信 ==========
 
 @tool()
@@ -5535,38 +5842,46 @@ async def bili_send_message(receiver_uid: int, text: str) -> str:
     if not text or not text.strip():
         return json.dumps({"success": False, "error": "text 不能为空"}, ensure_ascii=False)
 
+    diagnostic = {'wire': 'observer-unavailable', 'post_count': 0}
     try:
         pause_deny = _guard("bili_send_message")
         if pause_deny: return pause_deny
         result = await _coordinated_send('dm', str(receiver_uid), text.strip(),
-            lambda: session.send_msg(credential=cred, receiver_id=receiver_uid,
-                msg_type=session.EventType.TEXT, content=text.strip()), _dm_platform_receipt)
+            lambda: _observed_dm_text_send(cred, receiver_uid, text.strip(), diagnostic), _dm_platform_receipt)
         # ⭐ 2.0.4（issue #35）：**接口没抛异常 ≠ 真的送到了** ——
         #    以前只要不抛就报 success: True，而 B站 可能出现 code=0 却没给投递回执（msg_key）的情况 ✗
         #    回执就在返回值里：有 msg_key 才算发出去；code 非 0 直接算失败 ✓
         data = result if isinstance(result, dict) else {}
         code = data.get("code", 0)
-        inner = data.get("data")
-        msg_key = data.get("msg_key") or (inner.get("msg_key") if isinstance(inner, dict) else None)
+        msg_key = _dm_platform_receipt(data)
         if code not in (0, None):
             return json.dumps({
                 "success": False,
                 "error": f"接口拒绝（code={code}）：{data.get('message') or data.get('msg') or '未知原因'}",
+                "failure_stage": "platform-code",
+                "send_diagnostic": diagnostic,
+                "platform_code": code if type(code) is int else None,
                 "data": data,
             }, ensure_ascii=False)
         if not msg_key:
             return json.dumps({
                 "success": False,
-                "error": "接口回了成功，但**没有投递回执（msg_key）** ⇒ 可能没真正送到（常见于：对方不接受陌生人私信 / 被风控）",
+                "error": "接口未提供可核验的投递回执（msg_key），发送结果待核实",
+                "failure_stage": "receipt-missing",
+                "send_diagnostic": diagnostic,
                 "data": data,
             }, ensure_ascii=False)
         return json.dumps({
             "success": True,
             "message": f"私信已投递（回执 {str(msg_key)[:12]}…）",
+            "send_diagnostic": diagnostic,
             "data": data,
         }, ensure_ascii=False)
     except Exception as e:
-        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+        code = getattr(e, 'code', None)
+        return json.dumps({"success": False, "error": str(e),
+                           "failure_stage": "send-exception", "platform_code": code if type(code) is int else None,
+                           "error_type": type(e).__name__, "send_diagnostic": diagnostic}, ensure_ascii=False)
 
 
 @tool()

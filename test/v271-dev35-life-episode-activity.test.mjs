@@ -55,9 +55,10 @@ test('independent confirmed discussion read can re-enable a NEW future writing c
  assert.equal(life.recordExplorationWrite(id,'like_video',BV,'verified',SCOPE).ok,false)
  assert.equal(life.recordExplorationWrite(id,'comment_video',BV,'verified',SCOPE).ok,true)
  const completed=life.status().intentions.find(x=>x.id===id)
- assert.equal(completed.episodeSteps,5);assert.equal(completed.status,'completed')
- assert.equal(completed.receipt,'episode-step-limit')
- assert.equal(life.continuations().some(x=>x.id===id),false)
+ assert.equal(completed.episodeSteps,5);assert.equal(completed.status,'inspected')
+ assert.equal(completed.receipt,'verified-platform-write')
+ assert.ok(life.continuations().some(x=>x.id===id));assert.equal(completed.writeAftercare,'read-or-rest')
+ assert.equal(life.recordExplorationWrite(id,'comment_video',BV,'verified',SCOPE).ok,false)
 }))
 
 test('explicit rest, not silent timeout, enables fresh writing decision after elapsed >=15min',()=>home(async dir=>{
@@ -157,4 +158,16 @@ test('the voluntary Episode model sees only source-backed prior action history, 
  assert.match(prompt,/不代表你还想做另一种写入/)
  assert.doesNotMatch(prompt,/评论原文|私信原文|cookie/)
  assert.equal(menu.some(x=>x.action==='comment_video'),false)
+}))
+
+test('in-flight bundle cannot be bypassed by a later read or stop; original exact child receipt still settles',()=>home(async dir=>{
+ const life=make(dir),id=seed(life),bundle=life.startWriteBundle(id,BV,['like_video','collect_video'],SCOPE)
+ assert.equal(bundle.ok,true);assert.ok(!life.continuations().some(x=>x.id===id))
+ assert.equal(life.pauseExploration(id,60*60_000,SCOPE).ok,false)
+ assert.equal(life.abandonExploration(id,'stop',SCOPE).ok,false)
+ assert.equal(life.completeExploration(id,OTHER,{ok:true,bvid:OTHER,title:'另一真实候选'},SCOPE).ok,false)
+ assert.equal(life.inspectVideoDiscussion(id,{ok:true,verified:true,bvid:BV,count:1},SCOPE).ok,false)
+ assert.equal(life.recordWriteBundleChild(id,bundle.bundleId,'like_video',BV,'verified',SCOPE).ok,true)
+ assert.equal(life.recordWriteBundleChild(id,bundle.bundleId,'collect_video',BV,'verified',SCOPE).completed,true)
+ assert.equal(life.status().intentions.find(x=>x.id===id).writeAftercare,'read-or-rest')
 }))

@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {Readable} from 'node:stream'
 import {apply} from '../index.js'
-import {seedCompletedFirstStart} from './helpers/ready-host.mjs'
+import {apply as readyApply} from './helpers/ready-host.mjs'
 import {createSocialRelationshipIndex} from '../lib/social-relationship-index.mjs'
 
 function fixture(home, {collectCleanup = false} = {}) {
@@ -36,7 +36,7 @@ function fixture(home, {collectCleanup = false} = {}) {
     })
     return {status, body}
   }
-  return {ctx, file, get, cleanup() {for (const fn of cleanups.reverse()) fn()}}
+  return {ctx, file, get, async cleanup() {for (const fn of cleanups.reverse()) await fn()}}
 }
 
 test('Windows fixture: plugin initialization does not leave an eager relationship SQLite handle', async () => {
@@ -58,15 +58,14 @@ test('relationship index opens on first use and closes when the real host dispos
   const home = mkdtempSync(join(tmpdir(), 'dafeiyu-dev9-lazy-index-dispose-'))
   let host
   try {
-    seedCompletedFirstStart(home)
     host = fixture(home, {collectCleanup: true})
-    apply(host.ctx, {})
+    readyApply(host.ctx, {})
     assert.equal(existsSync(host.file), false)
     const response = await host.get('/api/bili-duty/relationships?limit=10')
     assert.equal(response.status, 200, response.body.slice(0, 150))
     assert.equal(JSON.parse(response.body).ok, true)
     assert.equal(existsSync(host.file), true)
-    host.cleanup()
+    await host.cleanup()
     // A Windows rename cannot reliably succeed while sqlite retains a file lock.
     const moved = `${host.file}.closed`
     renameSync(host.file, moved)
@@ -93,11 +92,10 @@ test('closed relationship index is terminal and fails with a clear error before 
 test('host teardown cannot silently reopen the relationship index',async()=>{
  const home=mkdtempSync(join(tmpdir(),'dafeiyu-relationship-no-reopen-'))
  try{
-  seedCompletedFirstStart(home)
   const host=fixture(home,{collectCleanup:true})
-  apply(host.ctx,{})
+  readyApply(host.ctx,{})
   assert.equal((await host.get('/api/bili-duty/relationships?limit=1')).status,200)
-  host.cleanup()
+  await host.cleanup()
   const after=await host.get('/api/bili-duty/relationships?limit=1')
   assert.equal(after.status,503,'tearing down must not recreate a closed index')
   const moved=host.file+'.closed';renameSync(host.file,moved);renameSync(moved,host.file)
@@ -108,9 +106,8 @@ test('公开昵称仅由同源的管理页查询；未登录时安全回退 UID 
   const home = mkdtempSync(join(tmpdir(), 'dafeiyu-dev9-nickname-'))
   let host
   try {
-    seedCompletedFirstStart(home)
     host = fixture(home, {collectCleanup: true})
-    apply(host.ctx, {})
+    readyApply(host.ctx, {})
     const blocked = await host.get('/api/bili-duty/relationships/nicknames?uids=522504190', {origin: 'https://other.example'})
     assert.equal(blocked.status, 403)
     const invalid = await host.get('/api/bili-duty/relationships/nicknames?uids=522504190,not-a-uid')
@@ -123,7 +120,7 @@ test('公开昵称仅由同源的管理页查询；未登录时安全回退 UID 
     assert.deepEqual(data.unknown, ['522504190'])
     assert.match(data.note, /尚未登录/)
   } finally {
-    host?.cleanup()
+    await host?.cleanup()
     rmSync(home, {recursive: true, force: true})
   }
 })

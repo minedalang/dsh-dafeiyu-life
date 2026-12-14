@@ -9,7 +9,9 @@ test('预览功能默认关闭，视觉与 debug 独立配置',()=>{
  assert.match(js,/visionDebug: z\.boolean\(\)\.default\(false\)/)
  assert.match(js,/visionModelId/)
  assert.match(js,/BILI_VISION_PROVIDER/)
- assert.match(js,/if \(cfg\.visionEnabled\) list\.push\('bili_preview_vision'\)/)
+ assert.match(js,/return cfg\.visionEnabled===true&&videoVisionState\?\.epoch===epoch&&actual\?\.enabled===true&&actual\.epoch===epoch/)
+ assert.match(js,/if\(visualCall&&!videoVisionCurrent\(visualEpoch\)\)throw new VideoReadFailure/)
+ assert.match(txt('vendor/bilibili-mcp/mcp_server.py'),/if os\.environ\.get\('BILI_VISION_ENABLED'\) != '1':\s*return json\.dumps\(\{'ok':False,'error':'视觉识图已关闭'\}/)
  assert.match(js,/vision-preview-test/)
 })
 test('MCP 只接受 bvid，必须先过白名单与总开关',()=>{

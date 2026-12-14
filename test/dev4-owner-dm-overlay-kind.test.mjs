@@ -4,16 +4,20 @@ import { readFileSync } from 'node:fs'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { HEADLESS_DENY_TOOLS, writeSecureHeadlessOverlay, assertSafeHeadlessLaunch } from '../lib/headless-security.mjs'
+import { HEADLESS_DENY_TOOLS, writeSecureHeadlessOverlay, assertSafeHeadlessLaunch } from './fixtures/retired-headless/headless-security.mjs'
 
 // Regression: generating the correct filename isn't enough. The write call must
 // pass the matching 'ownerDmAgent' kind or the security guard refuses the file.
-test('主人私信 Agent 创建专用 overlay 时使用 ownerDmAgent 安全类型', () => {
+test('主人私信使用宿主模型及统一互动批处理，不启动退役 overlay', async () => {
   const source = readFileSync(new URL('../index.js', import.meta.url), 'utf8')
-  const mapping = source.match(/const overlayKind\s*=\s*([^\n]+)/)
-  assert.ok(mapping, '未找到 ensureOverlay 的安全类型映射')
-  assert.match(mapping[1], /modelPrefixOverride\s*===\s*'ownerDmAgent'\s*\?\s*'ownerDmAgent'/)
-  assert.match(source, /headless-owner-dm-agent-overlay\.yml/)
+  assert.doesNotMatch(source,/headless-owner-dm-agent-overlay\.yml/)
+  assert.match(source,/const interactionBatcher = createInteractionBatcher\(/)
+  assert.match(source,/const native=hostModel\(\)[\s\S]*?return hostText\(native,promptText,actual,maxChars,120_000/)
+  const {runHostModelText}=await import('../lib/host-model-call.mjs')
+  const requests=[]
+  const llm={listProviders:()=>[{id:'fixture'}],async *stream(req){requests.push(req);yield {type:'text-delta',text:'正常交流'};yield {type:'finish',reason:{kind:'stop'}}}}
+  assert.equal(await runHostModelText({llm,custom:{provider:'fixture',model:'owner'},prompt:'私信交流'}),'正常交流')
+  assert.deepEqual(requests[0].tools,[])
 })
 
 test('主人私信 Agent overlay 严格隔离工具，文件名与安全类型必须一致', () => {

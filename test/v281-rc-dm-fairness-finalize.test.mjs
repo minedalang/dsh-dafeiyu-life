@@ -60,7 +60,7 @@ test('in-flight DM detail reads coalesce only for same account/contact and are N
  tag=OTHER
  await assert.rejects(p,/account changed/)
  await single.read({uid:'221'},async()=>{calls++;return []})
- assert.equal(calls,4,'account switched: no cross-account reuse')
+ assert.equal(calls,3,'account switched before dispatch: old request is never invoked')
 })
 
 test('queue capacity rejections before model start never exhaust the twelve attempted Life decisions',async t=>{
@@ -110,11 +110,16 @@ test('Life chose a reply but a pre-send Bilibili read failed: classified as tech
 test('actual production DM paths use account-scoped in-flight-only read coalescing',()=>{
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  assert.match(source,/createDmDetailSingleflight\(\{getAccountTag:/)
- assert.match(source,/const readDmDetail=\(cred,uid,limit=50\)=>dmDetailSingleflight\.read/)
+ assert.match(source,/const readDmDetail=\(cred,uid,limit=50,options=\{\}\)=>\{[\s\S]{0,350}dmDetailSingleflight\.read/)
  assert.match(source,/if\(probeOnly\)/)
- assert.match(source,/const messages=await readDmDetail\(cred,target,50\)/)
+ assert.match(source,/const captureDmReadCurrent=\(cred,\{notification=false,counterOnly=false\}=\{\}\)=>\{[\s\S]{0,500}generation===accountBinding\.generation\(\)[\s\S]{0,120}!accountBinding\.status\(\)\.blocked/)
+ assert.match(source,/dmFetch\(cred,String\(uid\),limit,\{readBudget:biliReadBudget,isCurrent\}\)/)
+ assert.match(source,/const isCurrent=captureDmReadCurrent\(cred,\{notification:true,counterOnly:true\}\)/)
+ assert.match(source,/result=await reader\(cred,\{readBudget:biliReadBudget,isCurrent\}\)/)
+ assert.match(source,/if\(!isCurrent\(\)\|\|String\(dmCred\(stateDir\)\?\.dedeuserid\|\|''\)!==accountUid\)throw Error/)
+ assert.match(source,/const messages=await withReadReason\(currentReadReason\(\)\|\|'direct-contact-probe',\(\)=>readDmDetail\(cred,target,50,\{notification:true\}\)\)/)
  assert.match(source,/const remote=await readDmDetail\(cred,target,50\)/)
- assert.match(source,/readConversation:\s*\(uid\)\s*=>\s*\{accountBinding\.assertReady\(\);return readDmDetail\(cred,uid,50\)/)
+ assert.match(source,/readConversation:\s*\(uid\)\s*=>\s*\{accountBinding\.assertReady\(\);return readDmDetail\(cred,uid,50,\{notification:true\}\)/)
 })
 
 test('soft DM preference never overrides an already-approved video proof or human review fence',async t=>{
@@ -130,4 +135,15 @@ test('soft DM preference never overrides an already-approved video proof or huma
  assert.equal(JSON.parse(readFileSync(path,'utf8')).version,1)
  life.receipt(videoProof.proof,{status:'not-sent'})
  assert.equal(life.inspectSocialReadiness().ok,true)
+})
+
+
+test('dev13 DM detail coalescer never shares an old request after same-account rebinding',async()=>{
+ let generation=1,finish,calls=0
+ const single=createDmDetailSingleflight({getAccountTag:()=>TAG,getAccountGeneration:()=>generation})
+ const first=single.read({uid:'221'},()=>{calls++;return new Promise(r=>{finish=r})})
+ const failed=assert.rejects(first,/account changed/)
+ await Promise.resolve();generation=3
+ const fresh=single.read({uid:'221'},async()=>{calls++;return ['new']})
+ assert.deepEqual(await fresh,['new']);finish(['old']);await failed;assert.equal(calls,2)
 })

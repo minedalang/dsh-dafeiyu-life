@@ -4,6 +4,7 @@ import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createAutomaticSessionScope} from '../lib/session-integration-policy.mjs'
+import {createLifeWillingness} from '../lib/life-willingness.mjs'
 import {createDailyDynamic} from '../lib/daily-dynamic.mjs'
 const id='e-1234567890abcdefab'
 const memory=[{id,ownText:'我觉得慢慢听听大家不同的想法，常常能遇到很有意思的小发现。',day:'2026-11-06'}]
@@ -97,4 +98,89 @@ test('dev24 only unambiguous local mode refusal restores dynamic draft; contradi
   await x.engine.tick();assert.equal(x.engine.list()[0].status,contradictory?'uncertain':'draft')
   assert.deepEqual(x.receipts,[contradictory?'uncertain':'not-sent'])
  }
+})
+
+// Actual Life coordinator, not a synthetic ok/skip adapter. No external writes.
+test('automatic dynamic distinguishes pre-model deferral, model silence, and exhausted decision quota',async t=>{
+ for(const blocked of [true,false]){
+  const dir=mkdtempSync(join(tmpdir(),'dynamic-diagnostic-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const logs=[],prompts=[];let drafts=0
+  const life=createLifeWillingness({dataDir:dir,getAccountTag:()=> 'a'.repeat(16),getContext:()=>({}),invokeModel:async prompt=>{prompts.push(prompt);return JSON.stringify({action:'skip',reason:'private-test-rationale'})}})
+  const hint=blocked?life.holdIncomingDmDecision():null
+  const engine=createDailyDynamic({dataDir:dir,getConfig:()=>({...config(),dailyDynamicDailyLimit:1,accountTag:'a'.repeat(16)}),getPublicVideos:()=>[],getPublicSocial:()=>memory,
+    chooseLife:params=>life.decide({...params,scene:'dynamic'},{queueIfBusy:true}),invokeModel:async()=>{drafts++;return '{}'},publish:async()=>assert.fail('no publish'),logger:{info:line=>logs.push(line)}})
+  await engine.tick();hint?.release()
+  assert.equal(engine.status().lastAutomaticCheck.stage,'choice')
+  assert.equal(engine.status().lastAutomaticCheck.code,blocked?'life-dm-readiness-window':'skip')
+  assert.equal(prompts.length,blocked?0:1);assert.equal(drafts,0)
+  if(!blocked)assert.match(prompts[0],/慢慢听听大家不同的想法/)
+  assert.match(logs[0],/"stage":"candidate","code":"submitted","videoCount":0,"socialCount":1/)
+  assert.doesNotMatch(logs.join(''),/慢慢听听|private-test-rationale|e-1234567890abcdefab/)
+  await engine.tick();assert.equal(engine.status().lastAutomaticCheck.code,'decision-quota');assert.equal(engine.status().autoAttemptsToday,1)
+ }
+})
+test('selected dynamic can still be silent at the distinct draft stage',async t=>{
+ const x=set(t,{modelReply:{should_post:false,reason:'无合适表达'}});await x.obj.tick()
+ assert.equal(x.obj.status().lastAutomaticCheck.stage,'draft');assert.equal(x.obj.status().lastAutomaticCheck.code,'ai-silence')
+ assert.deepEqual(x.counts(),{drafts:1,sends:0})
+})
+test('candidate source changes before actual Life decision cannot disclose stale evidence',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'dynamic-evidence-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ let sources=memory,calls=0
+ const life=createLifeWillingness({dataDir:dir,getAccountTag:()=> 'a'.repeat(16),getContext:()=>({}),invokeModel:async()=>{calls++;return '{}'}})
+ const engine=createDailyDynamic({dataDir:dir,getConfig:()=>({...config(),accountTag:'a'.repeat(16)}),getPublicVideos:()=>[],getPublicSocial:()=>sources,
+ chooseLife:params=>{sources=[];assert.equal(params.isCurrent(),false);return life.decide({...params,scene:'dynamic'},{queueIfBusy:true})},invokeModel:async()=>assert.fail('no draft'),publish:async()=>assert.fail('no publish')})
+ await engine.tick();assert.equal(calls,0);assert.equal(engine.status().lastAutomaticCheck.stage,'choice');assert.notEqual(engine.status().lastAutomaticCheck.code,'skip')
+})
+
+test('shared Life arbitration distinguishes another opportunity winning from global model rest',async t=>{
+ for(const rest of [false,true]){
+  const dir=mkdtempSync(join(tmpdir(),'dynamic-group-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  let calls=0,submitted
+  const ready=new Promise(resolve=>{submitted=resolve})
+  const life=createLifeWillingness({dataDir:dir,getAccountTag:()=> 'a'.repeat(16),getContext:()=>({}),opportunityWindowMs:50,invokeModel:async prompt=>{calls++;assert.match(prompt,/慢慢听听大家不同的想法/);assert.match(prompt,/q1_other_video/);return JSON.stringify(rest?{action:'skip',reason:'本轮休息'}:{action:'act',candidateId:'q1_other_video',reason:'想看视频'})}})
+  const engine=createDailyDynamic({dataDir:dir,getConfig:()=>({...config(),accountTag:'a'.repeat(16)}),getPublicVideos:()=>[],getPublicSocial:()=>memory,
+  chooseLife:params=>{const choice=life.decide({...params,scene:'dynamic'},{queueIfBusy:true});submitted();return choice},invokeModel:async()=>assert.fail('no draft'),publish:async()=>assert.fail('no publish')})
+  const tick=engine.tick();await ready
+  const other=await life.decide({scene:'video',sourceKey:'other:video',candidates:[{id:'other_video',kind:'video_like',label:'另一个真实视频'}]},{queueIfBusy:true})
+  await tick;assert.equal(calls,1)
+  assert.equal(engine.status().lastAutomaticCheck.code,rest?'life-group-no-action':'another-life-opportunity-chosen')
+  if(!rest){assert.equal(other.ok,true);life.receipt(other.proof,{status:'not-sent'})}
+ }
+})
+
+test('later cooldown does not erase the latest dynamic choice outcome; scope change hides it',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'dynamic-outcome-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ let account='a'.repeat(16),calls=0
+ const engine=createDailyDynamic({dataDir:dir,getConfig:()=>({...config(),accountTag:account}),getPublicVideos:()=>[],getPublicSocial:()=>memory,
+   chooseLife:async()=>{calls++;return {ok:false,action:'skip',modelInvoked:true}},invokeModel:async()=>assert.fail('no draft'),publish:async()=>assert.fail('no publish')})
+ await engine.tick();const outcome=engine.status().lastAutomaticOutcome
+ assert.equal(outcome.code,'skip');assert.equal(outcome.stage,'choice')
+ await engine.tick();assert.equal(calls,1);assert.equal(engine.status().lastAutomaticCheck.code,'cooldown');assert.deepEqual(engine.status().lastAutomaticOutcome,outcome)
+ account='b'.repeat(16);assert.equal(engine.status().lastAutomaticOutcome,null);assert.equal(engine.status().lastAutomaticCheck,null)
+})
+
+test('automatic dynamic honors a switch withdrawn during queued choice or draft generation',async t=>{
+ for(const phase of ['choice','draft'])for(const field of ['masterEnabled','dailyDynamicEnabled']){
+  const dir=mkdtempSync(join(tmpdir(),'dynamic-switch-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const cfg={...config(),accountTag:'a'.repeat(16)},counts={choice:0,draft:0,publish:0},receipts=[]
+  const engine=createDailyDynamic({dataDir:dir,getConfig:()=>cfg,getPublicVideos:()=>[],getPublicSocial:()=>memory,
+   chooseLife:async params=>{counts.choice++;if(phase==='choice'){cfg[field]=false;assert.equal(params.isCurrent(),false,'queued candidate is no longer authorized')}
+     return {ok:true,style:'feeling',proof:{id:'selected'}}},verifyLife:()=>({ok:true}),recordLife:(_p,r)=>receipts.push(r.status),
+   invokeModel:async()=>{counts.draft++;if(phase==='draft')cfg[field]=false;return JSON.stringify(reply)},publish:async()=>{counts.publish++;return {status:'api_accepted_unverified'}}})
+  await engine.tick()
+  assert.deepEqual(counts,{choice:1,draft:phase==='choice'?0:1,publish:0});assert.deepEqual(engine.list(),[])
+  assert.equal(engine.status().lastAutomaticOutcome.code,'disabled');assert.equal(engine.status().autoAttemptsToday,1)
+  assert.deepEqual(receipts,['not-sent'])
+ }
+})
+
+test('real Life choice completed after dynamic is disabled is a blocked candidate, not voluntary silence',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'dynamic-live-switch-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const cfg={...config(),accountTag:'a'.repeat(16)};let modelCalls=0,draftCalls=0;
+ const life=createLifeWillingness({dataDir:dir,getAccountTag:()=>cfg.accountTag,getContext:()=>({}),invokeModel:async()=>{modelCalls++;cfg.dailyDynamicEnabled=false;return JSON.stringify({action:'act',candidateId:'write_dynamic',style:'feeling'})}})
+ const engine=createDailyDynamic({dataDir:dir,getConfig:()=>cfg,getPublicVideos:()=>[],getPublicSocial:()=>memory,
+   chooseLife:params=>life.decide({...params,scene:'dynamic'},{queueIfBusy:true}),invokeModel:async()=>{draftCalls++;return JSON.stringify(reply)},publish:async()=>assert.fail('no publish')})
+ await engine.tick();assert.equal(modelCalls,1);assert.equal(draftCalls,0);assert.deepEqual(engine.list(),[])
+ assert.equal(engine.status().lastAutomaticOutcome.code,'disabled');assert.equal(engine.status().autoAttemptsToday,1)
 })

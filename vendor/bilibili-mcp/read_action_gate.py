@@ -17,7 +17,7 @@ import uuid
 import unicodedata
 from pathlib import Path
 
-_ALLOWED = {'bili_fish_created_folders', 'bili_creator_encounter', 'bili_video_info_by_aid', 'bili_dynamic_info', 'bili_dynamic_comment_context', 'bili_search', 'bili_video_info', 'bili_user_videos', 'bili_creator_relation_status', 'bili_comments', 'bili_comment_thread', 'bili_danmaku', 'bili_subtitle', 'bili_preview_frames', 'bili_user_info',
+_ALLOWED = {'bili_fish_created_folders', 'bili_creator_encounter', 'bili_video_info_by_aid', 'bili_dynamic_info', 'bili_dynamic_comment_context', 'bili_search', 'bili_video_info', 'bili_user_videos', 'bili_user_dynamics', 'bili_creator_relation_status', 'bili_comments', 'bili_comment_thread', 'bili_danmaku', 'bili_subtitle', 'bili_preview_frames', 'bili_user_info',
             'bili_hot_videos', 'bili_hot_buzzwords', 'bili_weekly_hot', 'bili_rank',
             'bili_favorite_lists', 'bili_favorite_content', 'bili_home_recommendations',
             'bili_unread_messages', 'bili_received_replies', 'bili_received_at_and_likes'}
@@ -151,6 +151,11 @@ def read_action(tool, args):
         if not kw or len(kw) > 300:
             raise ValueError('只读搜索缺少有效主题')
         return tool, json.dumps([kw.lower(), _bounded_int(a.get('num', 10), 10, 100), _clean(a.get('order', 'totalrank'))], ensure_ascii=False, separators=(',', ':'))
+    if tool == 'bili_user_dynamics':
+        uid = str(a.get('uid', ''))
+        if not _UID.fullmatch(uid) or int(uid) > 9007199254740991:
+            raise ValueError('只读作者动态缺少有效 UID')
+        return tool, uid
     if tool == 'bili_user_videos':
         uid = str(a.get('uid', ''))
         if not _UID.fullmatch(uid):

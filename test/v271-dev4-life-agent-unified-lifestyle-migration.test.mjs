@@ -22,13 +22,13 @@ test('legacy timer is permanently retired on stale persisted configs and cannot 
  const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  assert.doesNotMatch(index,/setInterval\(tick,\s*60_000\)/)
  assert.doesNotMatch(index,/runDuty\(`window:/)
- assert.match(index,/runDuty\('manual'\)/)
+ assert.match(index,/await autonomousPlanner.startManualVideo\(\)/)
 })
 test('simple activation preserves unrelated hours, private data and every outbound consent',()=>{
  const c=old(),before=structuredClone(c)
  const preview=plan(c)
- assert.deepEqual(preview.patch,{lifeAgentMode:'active',peakValley:false,autonomousPlannerMinutes:20,autonomousPlannerDailyLimit:150,
- videoAgentMinIntervalMinutes:30,videoAgentReadTargetPerRound:5,videoAgentPickTargetPerRound:5})
+ assert.deepEqual(preview.patch,{lifeAgentMode:'active',peakValley:false,autonomousPlannerMinutes:15,autonomousPlannerDailyLimit:200,
+ videoAgentMinIntervalMinutes:20,videoAgentReadTargetPerRound:5,videoAgentPickTargetPerRound:5})
  assert.deepEqual(c,before)
  const applied=plan(c,{previewOnly:false,confirm:'APPLY_LIFE_SETTINGS_V2'})
  assert.deepEqual(applied.patch,preview.patch)

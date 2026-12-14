@@ -1,7 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createAutomaticSessionScope} from '../lib/session-integration-policy.mjs'
-import {createMemeLearning} from '../lib/meme-learning.mjs'
+import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
+import {runInNewContext} from 'node:vm'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {spawnSync} from 'node:child_process'
+import {createMemeLearning,recordSelectedMemeTitle} from '../lib/meme-learning.mjs'
+import {readReplyMemeSnapshot,createInteractionMemeLookup} from '../lib/interaction-meme-memory.mjs'
 const row=(id,bvid,name='奶蛙')=>({id,bvid,name,evidence:'真实评论文字',evidence_type:'评论'})
 test('跨视频反思至少两个真实 BV，使用已有 observation ID 才能提交',async()=>{
   let captured=[],calls=0
@@ -46,4 +53,94 @@ test('dev.24 stale meme reads and models do not commit or consume interval; admi
  assert.equal((await engine.reflect()).skipped,'session-integration-paused');assert.equal(models,0)
  phase='model';assert.equal((await engine.reflect()).skipped,'session-integration-paused');assert.equal(commits,0);assert.equal((await engine.status()).lastRunAt,0)
  phase='commit';assert.equal((await engine.reflect()).created,1);assert.equal(commits,1);assert.ok((await engine.status()).lastRunAt>0)
+})
+
+
+test('native selected titles reach the original SQLite reflection, never stale or unrecorded picks',async()=>{
+ const home=mkdtempSync(join(tmpdir(),'fish-native-meme-'))
+ const script=fileURLToPath(new URL('../lib/meme-learning-admin.py',import.meta.url))
+ const call=(mode,payload)=>{const r=spawnSync(process.env.PYTHON||'python',[script,home,mode],{input:JSON.stringify(payload||{}),encoding:'utf8',timeout:10000});assert.equal(r.status,0,r.stderr);return JSON.parse(r.stdout)}
+ let current=true,enabled=true,modelCalls=0
+ const getConfig=()=>({masterEnabled:true,memeMemoryEnabled:enabled})
+ const observe=payload=>call('observe',payload)
+ const select=(bvid,receipt={ok:true,recorded_selection:true})=>recordSelectedMemeTitle({bvid,title:'【奶蛙】真实入选',receipt,isCurrent:()=>current,getConfig,observe})
+ try{
+  assert.equal(await select('BV1234567890',{ok:true,recorded_selection:false}),null)
+  current=false;assert.equal(await select('BV1234567890'),null);current=true
+  enabled=false;assert.equal(await select('BV1234567890'),null);enabled=true
+  for(const bv of ['BV1234567890','BV1234567891','BV1234567892'])assert.equal((await select(bv)).added,1)
+  assert.equal((await select('BV1234567892')).added,0)
+  const engine=createMemeLearning({getConfig,read:()=>call('list'),invokeModel:async()=>{modelCalls++;const ids=call('list').rows.map(r=>r.id);return JSON.stringify({entries:[{name:'奶蛙',kind:'角色',meaning:'三个真实视频标题均出现此名称，具体含义待核实。',observation_ids:ids}]})},commit:p=>call('commit',p)})
+  assert.deepEqual(await engine.reflect({force:true}),{ok:true,created:1,reviewed:3})
+  assert.equal(modelCalls,1);assert.equal(call('list').pending,0)
+  const lookup=createInteractionMemeLookup({dataDir:home,readEntries:()=>readReplyMemeSnapshot({python:process.env.PYTHON||'python',script:fileURLToPath(new URL('../lib/meme-memory-admin.py',import.meta.url)),dataDir:home})})
+  const [context]=await lookup.forBatch([{kind:'comment',text:'奶蛙 奶蛙'}]);assert.match(context,/奶蛙/);assert.match(context,/待核实/)
+ }finally{rmSync(home,{recursive:true,force:true})}
+})
+
+test('meme reflection rechecks the existing switch after the model and binds actual observations',async()=>{
+ let enabled=true,commits=0
+ const rows=[row(1,'BV1ab2345678'),row(2,'BV1cd2345678')].map(r=>({...r,created_at:'2026-12-13'}))
+ const engine=createMemeLearning({getConfig:()=>({masterEnabled:true,memeMemoryEnabled:enabled}),read:async()=>({ok:true,rows}),invokeModel:async()=>{enabled=false;return JSON.stringify({entries:[{name:'奶蛙',kind:'角色',meaning:'真实评论中出现的角色线索，仍待核实',observation_ids:[1,2]}]})},commit:async()=>{commits++;return {ok:true}}})
+ assert.equal((await engine.reflect({force:true})).skipped,'disabled');assert.equal(commits,0)
+ enabled=true;let payload
+ const other=createMemeLearning({getConfig:()=>({masterEnabled:true,memeMemoryEnabled:true}),read:async()=>({ok:true,rows}),invokeModel:async()=>JSON.stringify({entries:[{name:'奶蛙',kind:'角色',meaning:'真实评论中出现的角色线索，仍待核实',observation_ids:[1,2]}]}),commit:async p=>{payload=p;return {ok:true}}})
+ assert.equal((await other.reflect({force:true})).ok,true);assert.deepEqual(payload.observations,rows)
+})
+
+test('insufficient evidence reports actual pending total instead of candidate page length',async()=>{
+ const engine=createMemeLearning({getConfig:()=>({masterEnabled:true,memeMemoryEnabled:true}),read:async()=>({ok:true,rows:[row(1,'BV1ab2345678')],pending:220}),invokeModel:async()=>assert.fail('no model'),commit:async()=>assert.fail('no commit')})
+ assert.deepEqual(await engine.reflect({force:true}),{ok:true,skipped:'insufficient-cross-video-evidence',pending:220})
+})
+test('approved full-size Chinese meme snapshot survives UTF-8 child stream and respects review',async()=>{
+ const home=mkdtempSync(join(tmpdir(),'fish-meme-full-'))
+ const python=process.env.PYTHON||'python',script=fileURLToPath(new URL('../lib/meme-memory-admin.py',import.meta.url))
+ try{
+  const setup=spawnSync(python,['-c',`import sqlite3,sys
+c=sqlite3.connect(sys.argv[1])
+c.execute('CREATE TABLE memes (id INTEGER PRIMARY KEY, name TEXT, aliases TEXT, meaning TEXT, kind TEXT, confidence TEXT, review_status TEXT, updated_at TEXT)')
+c.executemany('INSERT INTO memes VALUES (?,?,?,?,?,?,?,?)',[(i,'unique-meme-'+str(i),'代'*140,'释'*219+'🐟','梗','有文字依据','approved',str(i).zfill(6)) for i in range(2000)])
+c.execute('INSERT INTO memes VALUES (2001,?,?,?,?,?,?,?)',('pending-hidden','','未审核','梗','待核实','pending','999999'))
+c.commit()`,join(home,'meme-memory.sqlite3')],{encoding:'utf8',timeout:10000})
+  assert.equal(setup.status,0,setup.stderr)
+  const readEntries=()=>readReplyMemeSnapshot({python,script,dataDir:home})
+  const entries=await readEntries();assert.equal(entries.length,2000)
+  assert.equal(entries.at(-1).name,'unique-meme-0');assert.equal(entries.at(-1).meaning,'释'.repeat(219)+'🐟')
+  assert.ok(!entries.some(e=>e.name==='pending-hidden'))
+  const lookup=createInteractionMemeLookup({dataDir:home,readEntries})
+  assert.match((await lookup.forBatch([{text:'unique-meme-0'}]))[0],/unique-meme-0/)
+ }finally{rmSync(home,{recursive:true,force:true})}
+})
+test('meme switch revoked during local snapshot read does not inject old knowledge',async()=>{
+ const home=mkdtempSync(join(tmpdir(),'fish-meme-revoked-'))
+ try{
+  const {writeFileSync}=await import('node:fs');writeFileSync(join(home,'meme-memory.sqlite3'),'fixture')
+  let enabled=true
+  const lookup=createInteractionMemeLookup({dataDir:home,isEnabled:()=>enabled,readEntries:async()=>{enabled=false;return [{name:'测试梗',meaning:'释义',review_status:'approved'}]}})
+  assert.deepEqual(await lookup.forBatch([{text:'测试梗'}]),[''])
+ }finally{rmSync(home,{recursive:true,force:true})}
+})
+
+
+test('meme management explains the planned transition without changing controls; actual save and refresh update both status projections',async()=>{
+ const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
+ const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8').replace(/\r\n/g,'\n')
+ const panel=html.slice(html.indexOf('<section id="panel-meme"'),html.indexOf('<section id="panel-stickers"'))
+ assert.match(panel,/id="meme-transition-note"[\s\S]*?2\.9\.2[\s\S]*?可能重构或替代/)
+ assert.match(panel,/不会因这项规划自动关闭功能或清除数据/)
+ assert.match(panel,/仅有标题线索时至少需要三个不同 BV；存在字幕、评论等正文证据时至少需要两个不同 BV/)
+ assert.match(panel,/等待读取梗学习设置/)
+ for(const id of ['meme-auto-enabled','meme-auto-save','meme-new-save','meme-find','meme-learning-run','meme-learning-refresh'])assert.ok(panel.includes('id="'+id+'"'),id)
+ const from=js.indexOf("  $('meme-auto-save').addEventListener"),to=js.indexOf('  const loadHome=',from)
+ assert.ok(from>=0&&to>from)
+ const badge=js.slice(js.indexOf('  const setLearningState='),js.indexOf('\n',js.indexOf('  const setLearningState=')))
+ const elements=new Map(),writes=[],messages=[];let enabled=true,fail=false
+ const $=id=>{if(!elements.has(id))elements.set(id,{checked:false,textContent:'',paused:false,addEventListener(_,cb){this.click=cb},classList:{toggle(_,value){elements.get(id).paused=value}}});return elements.get(id)}
+ const request=async(path,body)=>{if(path==='/config'){writes.push(body.memeMemoryEnabled);enabled=body.memeMemoryEnabled;return {ok:true}}assert.equal(path,'/meme-learning');if(fail)throw Error('offline');return {enabled,pending:3,lastRunAt:0}}
+ const {loadMemeLearning}=runInNewContext(badge+'\n'+js.slice(from,to)+'\n({loadMemeLearning})',{$,request,run:fn=>fn(),message:x=>messages.push(x),memeList:async()=>{}})
+ await loadMemeLearning();assert.equal($('meme-auto-enabled').checked,true);assert.match($('meme-learning-status').textContent,/梗学习已开启/);assert.match($('meme-reflection-status').textContent,/3 条/)
+ $('meme-auto-enabled').checked=false;await $('meme-auto-save').click();assert.deepEqual(writes,[false]);assert.equal($('meme-learning-status').paused,true);assert.match($('meme-learning-status').textContent,/梗学习已关闭/);assert.match($('meme-reflection-status').textContent,/收集暂停/)
+ fail=true;await assert.rejects($('meme-learning-refresh').click(),/offline/);assert.match($('meme-learning-status').textContent,/状态暂不可读取/);assert.doesNotMatch($('meme-reflection-status').textContent,/3 条/);assert.deepEqual(writes,[false])
+ fail=false;enabled=true;await $('meme-learning-refresh').click();assert.equal($('meme-auto-enabled').checked,true);assert.equal($('meme-learning-status').paused,false);assert.match($('meme-reflection-status').textContent,/学习已开启/)
+ assert.equal(messages.length,1)
 })

@@ -6,6 +6,7 @@ import {join} from 'node:path'
 import {Readable} from 'node:stream'
 import {apply} from './helpers/ready-host.mjs'
 import {listCommentMemes} from '../lib/comment-meme-library.mjs'
+import {buildNativeCommentMemePrompt} from '../lib/comment-meme-prompt.mjs'
 
 test('按分类递归扫描，完整名称区分不同文件夹里的同名梗图',async()=>{
  const home=mkdtempSync(join(tmpdir(),'bili-meme-nested-'))
@@ -52,7 +53,15 @@ test('符号链接目录与同目录同名不同后缀文件不提供给 AI',()=
 test('选图提示词强调完整分类名称、情绪自然匹配、不凭名字声称看过图',()=>{
  const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  const prompt=readFileSync(new URL('../lib/comment-meme-prompt.mjs',import.meta.url),'utf8')
- assert.match(index,/buildCommentMemePrompt/)
+ assert.match(index,/collectExtendedVideoWrites\(\{scope:expectedScope,bvid,uid,config:cfg/)
+ const native=readFileSync(new URL('../lib/life-extended-write.mjs',import.meta.url),'utf8')
+ assert.match(native,/memeStrategy=buildNativeCommentMemePrompt\(config\.commentMemePrompt\)/)
+ const actual=buildNativeCommentMemePrompt()
+ assert.match(actual,/情绪自然契合/);assert.match(actual,/没有合适的图就只发文字或不评论/)
+ assert.match(actual,/不能声称已亲眼看到画面/);assert.match(actual,/分类均衡的简表/)
+ assert.match(actual,/comment_meme 的 choices 选择精确 choiceRef/)
+ const custom=buildNativeCommentMemePrompt('按照真实语境自然选图')
+ assert.match(custom,/按照真实语境自然选图/);assert.match(custom,/任何策略都不能改变图片、权限、额度和回执限制/)
  assert.match(prompt,/分类\/图片名/)
  assert.match(prompt,/不合适时仍只发文字/)
  assert.match(prompt,/不能声称已亲眼看到画面/)

@@ -65,3 +65,19 @@ test('impact report detects changed implementation references without requiring 
  assert.deepEqual(report.changed,['lib/action.mjs']);
  assert.deepEqual(report.candidates.map(x=>x.test),['feature.test.mjs']);
 }));
+
+// Working-tree newline conversion is not a retirement or a new assertion.
+test('retired assertion audit is identical for LF and Windows CRLF checkouts',()=>fixture((root,c)=>{
+ const oldCheck='// obsolete line one\n// obsolete line two', newCheck='// current line one\n// current line two';
+ c.retiredAssertions=[{file:'feature.test.mjs',oldCheck,newCheck,reason:'The old assertion is replaced with current equivalent coverage.',date:'2026-12-13'}];
+ writeFileSync(join(root,catalogPath),JSON.stringify(c));
+ const file=join(root,'test/feature.test.mjs');
+ for(const newline of ['\n','\r\n']){
+  writeFileSync(file,newCheck.replaceAll('\n',newline)+newline);
+  assert.equal(validateCatalog(root).ok,true);
+  writeFileSync(file,[oldCheck,newCheck].join('\n').replaceAll('\n',newline)+newline);
+  assert.match(validateCatalog(root).errors.join(' '),/Retired assertion still active/);
+  writeFileSync(file,'// unrelated'+newline);
+  assert.match(validateCatalog(root).errors.join(' '),/Retired assertion replacement missing/);
+ }
+}));

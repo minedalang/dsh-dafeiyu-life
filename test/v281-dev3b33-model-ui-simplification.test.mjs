@@ -175,8 +175,8 @@ test('2.8.2 已保存字段确认只清除自身草稿，不掩盖其他未保�
 test('idle model task area hidden; active or pending review has a truthful status without zero count',()=>{
  const start=js.indexOf('  const renderLocalModelTaskVisibility='),end=js.indexOf('  const updateLocalModelTask=',start)
  assert.ok(start>0&&end>start)
- const elements={'local-model-tasks':{hidden:false},'local-task-vision-review':{hidden:true},'local-model-task-count':{textContent:''}}
- const localModelTasks=new Map(),context={$:id=>elements[id],localModelTasks,mobileViewOnly:false}
+ const elements={'local-model-tasks':{hidden:false},'local-task-vision-review':{hidden:true},'local-model-task-count':{textContent:''},'local-task-embedding-row':{},'local-task-vision-row':{}}
+ const localModelTasks=new Map(),context={$:id=>elements[id],localModelTasks,localModelTaskAttention:new Set(),mobileViewOnly:false}
  vm.runInNewContext(js.slice(start,end).replace('const renderLocalModelTaskVisibility=','var renderLocalModelTaskVisibility='),context)
  context.renderLocalModelTaskVisibility();assert.equal(elements['local-model-tasks'].hidden,true)
  localModelTasks.set('embedding',true);context.renderLocalModelTaskVisibility();assert.equal(elements['local-model-tasks'].hidden,false);assert.equal(elements['local-model-task-count'].textContent,'1 项进行中')
@@ -184,4 +184,35 @@ test('idle model task area hidden; active or pending review has a truthful statu
  context.mobileViewOnly=true;context.renderLocalModelTaskVisibility();assert.equal(elements['local-model-tasks'].hidden,true)
  assert.match(html,/id="llama-vision-delete"/);assert.match(html,/id="llama-vision-disable"/);assert.match(html,/id="llama-vision-enable"/)
  assert.match(js,/accepted&&visionIsLocal\(\)&&\$\('local-vision-model'\)\.value===id\)await activateLocalVision\(id\)/)
+})
+
+
+test('actual task projection distinguishes active indexing, failed sync and unrelated idle native vision',async()=>{
+ const elements=new Map(),$=id=>{if(!elements.has(id))elements.set(id,{hidden:true,value:'',textContent:'',dataset:{},parentElement:{},classList:{toggle(){}},removeAttribute(){},querySelector(){return null}});return elements.get(id)}
+ $('llama-vision-model').value='qwen3.5-2b'
+ const data={ok:true,enabled:true,supported:true,server:{ready:true},model:{installed:true},runtime:{installed:true},progress:{phase:'ready'},index:{phase:'syncing',processed:504,total:8077,ready:false,percent:6}}
+ const context={$,mobileViewOnly:false,renderLocalRuntimeMode(){},wizardMounted:'',visionIsNative:()=>false,nativeImporting:false,llamaVisionState:null,request:async()=>data,localEmbeddingEnabled:false,embeddingOverview:null,active:'',embeddingPreparing:false,renderEmbeddingWizardNext(){},syncNeuralEmbeddingMask(ready,reason){context.mask={ready,reason}},wizardIsActive:()=>false}
+ const section=(start,end)=>{const a=js.indexOf(start),b=js.indexOf(end,a);assert.ok(a>=0&&b>a);return js.slice(a,b)}
+ vm.runInNewContext(section('  const localModelTasks=',"  $('local-model-task-refresh')")+section('  const renderLlamaVision=','  const stopLlamaVisionPoll=')+section('  let embeddingImporting=','  const pollEmbeddingStatus=')+'\nglobalThis.renderEmbeddingStatus=renderEmbeddingStatus;globalThis.renderLlamaVision=renderLlamaVision;',context)
+ await context.renderEmbeddingStatus()
+ const vision={supported:true,visionMode:'independent_native',runtime:{installed:true},visionBusy:false,visionEnabled:true,active:'qwen3.5-2b',progress:{phase:'idle'},models:[{id:'qwen3.5-2b',filesPresent:true,result:{status:'approved'}}]}
+ context.renderLlamaVision(vision)
+ assert.equal($('local-task-embedding-row').hidden,false);assert.equal($('local-task-vision-row').hidden,true);assert.equal($('local-model-task-count').textContent,'1 项进行中')
+ data.index={phase:'error',ready:false,lastError:'fetch failed'};await context.renderEmbeddingStatus()
+ assert.equal($('local-model-tasks').hidden,false);assert.equal($('local-model-task-count').textContent,'有任务需要检查');assert.match($('local-task-embedding-status').textContent,/fetch failed/);assert.equal($('local-task-embedding-cancel').disabled,true);assert.match(context.mask.reason,/fetch failed/);assert.match($('embedding-install').textContent,/启动／恢复/)
+ data.index.ready=true;await context.renderEmbeddingStatus();assert.equal($('local-model-tasks').hidden,false);assert.match($('local-task-embedding-status').textContent,/原有效索引仍可用/)
+ data.index={phase:'ready',ready:true,indexed:8077};await context.renderEmbeddingStatus(null,{isCurrent:()=>false});assert.equal($('local-model-tasks').hidden,false)
+ await context.renderEmbeddingStatus();assert.equal($('local-model-tasks').hidden,true)
+ context.renderLlamaVision({...vision,active:'',visionEnabled:false,models:[{id:'qwen3.5-2b',filesPresent:true,result:{status:'pending'}}]});assert.equal($('local-model-task-count').textContent,'待图片验收');assert.equal($('local-task-vision-row').hidden,false);assert.equal($('local-task-embedding-row').hidden,true)
+ context.renderLlamaVision({...vision,progress:{phase:'error',lastError:'fixture'}});assert.equal($('local-model-task-count').textContent,'有任务需要检查')
+})
+
+test('manual task check only reads statuses, invalidates old poll and restarts it even when a read fails',async()=>{
+ let handler,polls=0,cleared=0,oldCurrent,release,visionReads=0,reads=0
+ const a=js.indexOf("  $('local-model-task-refresh').addEventListener"),b=js.indexOf("  $('local-task-embedding-cancel')",a);assert.ok(a>=0&&b>a)
+ const context={$:()=>({addEventListener(_event,fn){handler=fn}}),run:fn=>fn(),clearTimeout:()=>cleared++,embeddingPollTimer:1,embeddingPollGeneration:0,pollEmbeddingStatus:()=>polls++,loadLlamaVision:async()=>{visionReads++},renderEmbeddingStatus:async(_scope,{isCurrent})=>{reads++;if(reads===1){oldCurrent=isCurrent;await new Promise(r=>{release=r})}else throw Error('temporary status failure')}}
+ vm.runInNewContext(js.slice(a,b),context)
+ const first=handler();assert.equal(oldCurrent(),true)
+ await assert.rejects(handler(),/temporary status failure/);assert.equal(oldCurrent(),false);assert.equal(polls,1)
+ release();await first;assert.equal(polls,1);assert.equal(cleared,2);assert.equal(visionReads,2)
 })

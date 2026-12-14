@@ -18,11 +18,11 @@ test('新档位显式升级，保留旧用户已保存的较低模型额度',()=
   assert.deepEqual(planLifeSettingsV2(legacy,{...base,pace:'legacy-2026-lively'}).patch,{peakValley:false})
   assert.deepEqual(planLifeSettingsV2(legacy,{...base,pace:'lively'}).patch,{autonomousPlannerDailyLimit:250,peakValley:false,videoAgentMinIntervalMinutes:15,videoAgentReadTargetPerRound:8,videoAgentPickTargetPerRound:5})
   assert.equal(lifePacePolicy(config(10,250)).spontaneousWindowMinutes,10)
-  assert.equal(lifePacePolicy(config(20,150)).pace,'natural')
-  assert.equal(lifePacePolicy(config(60,80)).pace,'quiet')
+  assert.equal(lifePacePolicy(config(15,200)).pace,'natural')
+  assert.equal(lifePacePolicy(config(30,160)).pace,'quiet')
 })
 test('2.8.2 老用户三个预设在只读/保留操作中不被自动迁移，重新选方案才换新数值',()=>{
- const previous=[['quiet',80,50,60,80],['natural',30,100,20,150],['lively',10,200,10,250]]
+ const previous=[['quiet',80,50,30,160],['natural',30,100,15,200],['lively',10,200,10,250]]
  for(const [pace,oldMinutes,oldLimit,newMinutes,newLimit] of previous){
    const saved=config(oldMinutes,oldLimit)
    const current=lifeSettingsV2(saved)
@@ -69,7 +69,7 @@ test('生活页使用真实只读状态展示三类生活记录，解释额度�
   }
   for(const kind of ['cue','opportunity','todo'])assert.match(html,new RegExp('data-life-plan-filter="'+kind+'"'))
   assert.doesNotMatch(html,/class="life-source-flow"/)
-  for(const pace of ['60 分 / 80 次','20 分 / 150 次','10 分 / 250 次'])assert.ok(html.includes(pace))
+  for(const pace of ['30 分 / 160 次','15 分 / 200 次','10 分 / 250 次'])assert.ok(html.includes(pace))
   assert.match(js,/approval-pending':'Life 已同意/)
 })
 test('自动生活轮遵守用户设定的最短间隔，即使出现经验跟进候选',async t=>{
