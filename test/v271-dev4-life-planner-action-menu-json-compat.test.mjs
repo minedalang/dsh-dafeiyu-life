@@ -12,12 +12,13 @@ const config=()=>({masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMod
   autonomousPlannerDailyLimit:12,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24})
 const inDir=async fn=>{const dir=mkdtempSync(join(tmpdir(),'dsh-action-menu-'));try{return await fn(dir)}finally{rmSync(dir,{recursive:true,force:true})}}
 
-function rig(dir,{model,rows=[TODO],scope=()=>TAG,opportunities=()=>[],events=()=>[],capabilities=()=>[]}={}){
+function rig(dir,{model,rows=[TODO],scope=()=>TAG,opportunities=()=>[],events=()=>[],capabilities=()=>[],followups=()=>[],runFollowup=async()=>({ok:false})}={}){
   let calls=0,reads=0,updates=0
   let prompt=''
   const planner=createAutonomousPlanner({dataDir:dir,getConfig:config,getTodos:()=>rows,now:()=>NOW,
     getLifeAccountTag:scope,getLifeEvents:events,getLifeEventStatus:()=>({pending:0,videoStartsToday:0,lastVideoAt:0}),
     getLifeCapabilities:capabilities,getLifeOpportunities:opportunities,
+    getTodoFollowupCandidates:followups,runTodoFollowup:runFollowup,
     invokeModel:async p=>{prompt=p;calls++;return model},executeRead:async()=>{reads++;return {ok:true}},
     updateTodo:async()=>{updates++},reflect:async()=>({ok:true})})
   return {planner,get calls(){return calls},get reads(){return reads},get updates(){return updates},get prompt(){return prompt}}
@@ -62,8 +63,31 @@ test('fenced valid model choice executes one allowed read with one charged model
   assert.equal(x.calls,1);assert.equal(x.reads,1);assert.equal(x.planner.status().runs,1)
   const menu=JSON.parse(x.prompt.split('【本轮真正允许的动作和精确目标（这些只是候选，执行仍要后端重新核验）】\n')[1].split('\n')[0])
   assert.deepEqual(menu.map(x=>x.action),['skip','execute_read','defer','dismiss'])
-  assert.deepEqual(menu[1].ids,['todo-read'])
+  assert.deepEqual(menu[1].choices,[{id:'todo-read'}]);assert.equal(menu[1].ids,undefined)
   assert.ok(!x.prompt.includes('"action":"use_capability"'))
+}))
+
+test('完成回访与普通 Life 候选共用一次 Planner 决策，执行后沿用原事务发送器',()=>inDir(async dir=>{
+  const id='f'.repeat(64),privateTopic='PRIVATE_FOLLOWUP_TOPIC';let dispatched=0,dispatchArgs=null
+  const x=rig(dir,{rows:[],model:JSON.stringify({action:'followup_todo',id,reason:'这次值得自然回应'}),
+    followups:()=>[{id,social:true,channel:'comment',uid:'210228238',subject:privateTopic}],
+    runFollowup:async args=>{dispatched++;dispatchArgs=args;return {ok:true,status:'sent'}}})
+  const out=await x.planner.tick({force:true})
+  assert.equal(out.action,'followup_todo');assert.equal(out.result,'todo-followup-sent')
+  assert.equal(x.calls,1);assert.equal(dispatched,1);assert.equal(dispatchArgs.candidateId,id);assert.equal(dispatchArgs.isCurrent(),true)
+  assert.match(x.prompt,/\"action\":\"followup_todo\"/);assert.match(x.prompt,new RegExp(id))
+  assert.match(x.prompt,/其他原请求者/);assert.match(x.prompt,/评论/)
+  assert.doesNotMatch(x.prompt,/210228238|PRIVATE_FOLLOWUP_TOPIC/)
+}))
+
+test('Life 选择休息时不触碰待回访账本、不消耗回访预算',()=>inDir(async dir=>{
+  const id='e'.repeat(64);let dispatched=0
+  const x=rig(dir,{rows:[],model:JSON.stringify({action:'skip',reason:'现在想休息'}),
+    followups:()=>[{id,social:false,channel:'dm'}],
+    runFollowup:async()=>{dispatched++;return {ok:true,status:'sent'}}})
+  const out=await x.planner.tick({force:true})
+  assert.equal(out.action,'skip');assert.equal(x.calls,1);assert.equal(dispatched,0)
+  assert.match(x.prompt,new RegExp(id))
 }))
 
 test('untrusted prose and fabricated action do not execute or re-invoke the model',()=>inDir(async dir=>{
@@ -87,7 +111,7 @@ test('自主延期兴趣仅作为原机会候选，模型可以休息而不执�
  const id='0123456789abcdef01234567';const x=rig(dir,{model:'{"action":"skip"}',rows:[],opportunities:()=>[{id,source:'owner-shared-bili-link',status:'pending',kind:'video',deferredGoal:'observe_video',at:new Date(NOW-5000).toISOString()}]});
  const out=await x.planner.tick({force:true});assert.equal(out.action,'skip');assert.equal(x.calls,1);assert.equal(x.reads,0);assert.equal(x.updates,0);
  assert.match(x.prompt,/"deferredGoal":"observe_video"/);const menu=JSON.parse(x.prompt.split('【本轮真正允许的动作和精确目标（这些只是候选，执行仍要后端重新核验）】\n')[1].split('\n')[0]);
- assert.deepEqual(menu.find(v=>v.action==='inspect_shared_link').ids,[id]);assert.equal(menu.some(v=>v.action==='execute_read'||v.action==='talk_to_owner'),false);
+ assert.deepEqual(menu.find(v=>v.action==='inspect_shared_link').choices,[{id}]);assert.equal(menu.some(v=>v.action==='execute_read'||v.action==='talk_to_owner'),false);
 }));
 
 
@@ -164,12 +188,13 @@ for(const scenario of ['creator-disabled','creator-source-changed','creator-erro
  const action=actions[scenario]||'inspect_creator_space'
  const change=()=>{reads++;switch(scenario){case 'creator-disabled':case 'creator-error-after-revoke':enabled=false;break;case 'creator-source-changed':row.sourceId='replacement';break;case 'discussion-revoked':row.discussionReadBvids=[bvid];break;case 'metadata-removed':row.videos=[];break;case 'home-disabled':homeEnabled=false;break;case 'person-revoked':person.eligible=false;break;case 'creator-account-changed':scope='b'.repeat(16);break}if(scenario==='creator-error-after-revoke')throw Error('read failed after cancellation')}
  const settle=()=>{settled++;return {ok:true}}
+ const changeWithGuard=isCurrent=>{assert.equal(typeof isCurrent,'function');assert.equal(isCurrent(),true);change();assert.equal(isCurrent(),false)}
  const planner=createAutonomousPlanner({dataDir:dir,getConfig:()=>({...config(),masterEnabled:enabled,homeRecommendationsEnabled:homeEnabled}),getTodos:()=>[],now:()=>NOW,getLifeAccountTag:()=>scope,getLifeIntentions:()=>[row],getLifeOpportunities:()=>[person],
-  executeCreatorSpace:async()=>{change();return {ok:true}},inspectLifeCreatorSpace:settle,failLifeCreatorRead:settle,
-  executeVideoDiscussion:async()=>{change();return {ok:true,verified:true,bvid,count:0,comments:[]}},inspectLifeVideoDiscussion:settle,
-  executeOpportunityRead:async()=>{change();return {ok:true,bvid:other,title:'后续视频'}},completeLifeExploration:settle,failLifeExploration:settle,
+  executeCreatorSpace:async(_bv,isCurrent)=>{changeWithGuard(isCurrent);return {ok:true}},inspectLifeCreatorSpace:settle,failLifeCreatorRead:settle,
+  executeVideoDiscussion:async(_bv,_scope,isCurrent)=>{changeWithGuard(isCurrent);return {ok:true,verified:true,bvid,count:0,comments:[]}},inspectLifeVideoDiscussion:settle,
+  executeOpportunityRead:async(_bv,isCurrent)=>{changeWithGuard(isCurrent);return {ok:true,bvid:other,title:'后续视频'}},completeLifeExploration:settle,failLifeExploration:settle,
   executeLifeHomeMore:async()=>{change();return {ok:true}},recordLifeHomeMore:settle,
-  executePublicPersonPortfolio:async()=>{change();return {ok:true,personKey:'public-person'}},beginPublicPersonExploration:settle,
+  executePublicPersonPortfolio:async(_key,_scope,isCurrent)=>{changeWithGuard(isCurrent);return {ok:true,personKey:'public-person'}},beginPublicPersonExploration:settle,
   invokeModel:async p=>{prompts.push(p);if(prompts.length===1)return JSON.stringify({action:'resume_episode',id});
     assert.match(p,/【当前注册只读能力】/);const menu=JSON.parse(p.split('当前合法行动菜单：').at(-1).split('\n')[0]);assert.ok(menu.some(x=>x.action===action));
     return JSON.stringify({action,id,...(action==='inspect_exploration'?{bvid:other}:action==='inspect_video_discussion'?{bvid}:action==='inspect_commenter_works'?{personId}:{})})},
@@ -182,7 +207,7 @@ for(const scenario of ['creator-disabled','creator-source-changed','creator-erro
 // adapters share the registry and scope fence, not social or write authority.
 test('dev52 main read inventory and gateway isolate scene, writes and stale scope',async()=>{
  const {registeredLifeRead,registeredLifeReads,executeRegisteredLifeRead}=await import('../lib/life-agent-read-runtime.mjs')
- assert.deepEqual(['social','episode','main-session'].map(s=>registeredLifeReads(s).length),[15,9,32])
+ assert.deepEqual(['social','episode','main-session'].map(s=>registeredLifeReads(s).length),[24,9,33])
  for(const scene of ['social','episode','main-session'])assert.equal(new Set(registeredLifeReads(scene).map(x=>x.action)).size,registeredLifeReads(scene).length)
  let current=true,calls=0
  const run=(actions,read=async()=>{calls++;return {verified:true}})=>executeRegisteredLifeRead({scene:'main-session',actions,isCurrent:()=>current,read})
@@ -192,18 +217,19 @@ test('dev52 main read inventory and gateway isolate scene, writes and stale scop
  assert.equal((await run(['dafeiyu_life_recall'],async()=>{calls++;current=false;return {private:'not delivered'}})).reason,'life-read-scope-changed')
  assert.equal((await run(['dafeiyu_todo_list'])).reason,'life-read-scope-changed');assert.equal(calls,2)
  assert.equal(registeredLifeRead('episode','bili_search'),null)
+ assert.ok(registeredLifeRead('main-session','bili_user_dynamics'));assert.ok(registeredLifeRead('social','read_owner_public_creator_dynamics'));assert.equal(registeredLifeRead('episode','bili_user_dynamics'),null);assert.equal(registeredLifeRead('social','bili_user_dynamics'),null)
 })
 
 
 test('dev53 registry groups shared semantics without granting aliases or autonomous writes in social/main scenes',async()=>{
  const {registeredLifeTool,registeredLifeTools,registeredLifeWrite,registeredLifeRead,executeRegisteredLifeWrite}=await import('../lib/life-agent-read-runtime.mjs')
- assert.deepEqual(['social','episode','main-session'].map(s=>registeredLifeTools(s).length),[15,13,32])
+ assert.deepEqual(['social','episode','main-session'].map(s=>registeredLifeTools(s).length),[24,16,33])
  for(const [social,episode,main] of [['read_memory','recall_public_experience','dafeiyu_life_recall'],['read_video','inspect_exploration','bili_video_info'],['read_hot_comments','inspect_video_discussion','bili_comments'],['read_public_person','inspect_creator_space','bili_user_videos']]){
    assert.equal(registeredLifeTool('social',social).capability,registeredLifeTool('episode',episode).capability)
    assert.equal(registeredLifeTool('social',social).capability,registeredLifeTool('main-session',main).capability)
    assert.equal(registeredLifeTool('social',main),null)
  }
- const names=['like_video','collect_video','follow_creator','comment_video']
+ const names=['like_video','collect_video','follow_creator','comment_video','comment_meme','unfollow_creator','delete_folder']
  assert.deepEqual(registeredLifeTools('episode').filter(x=>x.risk==='write').map(x=>x.action),names)
  for(const action of names){
    assert.equal(registeredLifeRead('episode',action),null)
@@ -270,12 +296,20 @@ test('dev55 no existing cue: original ledger search, refine, postpone and resume
  const evidence=x.life.timelineEvidence({});assert.deepEqual(evidence.filter(e=>e.action==='search').map(e=>[e.sourceTopic,e.searchPhase,e.relatedVideos[0].bvid]),[['鸟类翅膀绘画','entry','BV1abcde1234'],['鸟类飞行结构','refine','BV1abcde5678']]);
  x.advance(36*60_000);x.answers.push({action:'resume_episode',id:row.id},(life,p)=>{assert.match(p,/鸟类翅膀绘画/);assert.match(p,/鸟类飞行结构/);assert.doesNotMatch(p.split('当前合法行动菜单：').at(-1),/"action":"search_public_topic"/);return later});const resumed=await x.planner.tick();assert.equal(resumed.action,'resume_episode',JSON.stringify(resumed));assert.equal(x.life.intentions({includeClosed:true})[0].id,row.id);assert.equal(x.reads.length,2)
 }))
-for(const scenario of ['stop','invalid','outer-injection','model-generation','read-generation','read-revoked','api-error','mismatched','empty','accepted','duplicate','budget','shadow','manual','skip'])test('dev55 public topic guard '+scenario,()=>inDir(async dir=>{
+for(const scenario of ['stop','invalid','outer-injection','model-generation','read-generation','read-revoked','api-error','mismatched','empty','accepted','duplicate','budget','shadow','skip'])test('dev55 public topic guard '+scenario,()=>inDir(async dir=>{
  const rows=scenario==='accepted'?[{id:'todo-promise',type:'search_videos',topic:'鸟类翅膀绘画',status:'deferred',title:'已接受待办',createdAt:NOW-1000,nextAt:NOW+3600000}]:[]
  const answers=[scenario==='outer-injection'?{...entryChoice,topic:'私信'}:scenario==='skip'?{action:'skip',stopReasonCode:'rest'}:entryChoice,scenario==='stop'?{action:'stop'}:scenario==='invalid'?{action:'search',topic:'https://example.com'}:newTopic,later]
  const x=topicRig(dir,{scenario,answers,rows,daily:scenario==='budget'?1:12,mode:scenario==='shadow'?'shadow':'active'})
  if(scenario==='duplicate'){assert.equal(x.life.beginPublicTopicExploration(newTopic.topic,{ok:true,topic:newTopic.topic,videos:[{bvid:'BV1abcde1234',title:'已在进行的探索'}]},TAG).ok,true)}
- await x.planner.tick(scenario==='manual'?{force:true}:{});assert.equal(x.reads.length,['read-generation','read-revoked','api-error','mismatched','empty'].includes(scenario)?1:0,JSON.stringify({scenario,prompts:x.prompts.map(p=>p.slice(0,70))}));assert.equal(x.memories.length,0);assert.equal(x.episodes.length,0);assert.equal(x.life.intentions({includeClosed:true}).length,scenario==='duplicate'?1:0);assert.equal(x.updates.length,0)
+ await x.planner.tick();assert.equal(x.reads.length,['read-generation','read-revoked','api-error','mismatched','empty'].includes(scenario)?1:0,JSON.stringify({scenario,prompts:x.prompts.map(p=>p.slice(0,70))}));assert.equal(x.memories.length,0);assert.equal(x.episodes.length,0);assert.equal(x.life.intentions({includeClosed:true}).length,scenario==='duplicate'?1:0);assert.equal(x.updates.length,0)
+}))
+test('ordinary manual consideration can choose a public topic, with original isolated search and continuation budget',()=>inDir(async dir=>{
+ const x=topicRig(dir,{answers:[entryChoice,newTopic,later]})
+ const out=await x.planner.tick({force:true})
+ assert.equal(out.action,'search_public_topic');assert.equal(out.result,'verified-search-results');assert.deepEqual(x.reads,[newTopic.topic]);assert.equal(x.prompts.length,3)
+ assert.equal(x.life.intentions({includeClosed:true}).length,1);assert.equal(x.memories.length,1);assert.equal(x.episodes.filter(e=>e.action==='search_public_topic').length,1);assert.equal(x.updates.length,0)
+ assert.doesNotMatch(x.prompts[1],/PRIVATE_/);assert.match(out.continuation.reason,/fish-chose-later/)
+ assert.equal(x.planner.status().runs,3)
 }))
 test('dev55 parameter shape, exact normalized topic and canonical receipt',()=>inDir(async dir=>{
  for(const t of ['密码','私信内容','BV1abcde1234','UID 12345','abc123456','https://example.com','foo@example.com','a\nb','1'])assert.equal(normalizeLifePublicTopic(t),'',t)
@@ -422,3 +456,17 @@ test('dev118 every registered scene route preserves return shape, rejects absent
   assert.equal((await executeRegisteredLifeWrite({scene:'episode',action,isCurrent:()=>live,write:()=>{throw Error('stale write ran')}})).attempted,false)
  }
 })
+
+for(const scenario of ['unique','ambiguous','mismatch','budget','still-invalid','skip'])test('dev14 model target binding and one correction '+scenario,()=>inDir(async dir=>{
+ const id='0123456789abcdef01234567',other='1123456789abcdef01234567',bvid='BV1abcde1234',prompts=[];let reads=0,pauses=0
+ const row={id,source:'inspected-opportunity',status:'inspected',selectedBvid:bvid,selectedTitle:'公开作品',metadataAt:NOW-1000,expiresAt:NOW+60000,nextAt:NOW-1000,episodeSteps:1,episodeMaxSteps:5,visitedBvids:[bvid]}
+ const rows=scenario==='unique'?[row]:[row,{...row,id:other,selectedBvid:'BV1abcde5678',visitedBvids:['BV1abcde5678']}]
+ const planner=createAutonomousPlanner({dataDir:dir,getConfig:()=>({...config(),visionEnabled:true,...(scenario==='budget'?{autonomousPlannerDailyLimit:1}:{})}),getTodos:()=>[],now:()=>NOW,getLifeAccountTag:()=>TAG,getLifeIntentions:()=>rows,
+ pauseLifeExploration:()=>{pauses++;return {ok:true}},canLifeObserveVideo:()=>true,executeLifeVideoObservation:async()=>{reads++;return {ok:false}},
+ invokeModel:async p=>{prompts.push(p);if(prompts.length===1)return JSON.stringify(scenario==='skip'?{action:'skip'}:{action:'resume_episode',...(scenario==='mismatch'?{id:'invented'}:{})});if(p.includes('上一份探索选择尚未执行'))return JSON.stringify(scenario==='still-invalid'?{action:'resume_episode'}:{action:'resume_episode',id});return JSON.stringify({action:'stop',stopReasonCode:'later'})},
+ executeRead:async()=>{reads++;return {ok:false}},updateTodo:async()=>({ok:false}),reflect:async()=>({ok:false})})
+ const out=await planner.tick({force:true});assert.equal(reads,0)
+ if(scenario==='skip'){assert.equal(out.result,'voluntary-rest');assert.equal(prompts.length,1);assert.equal(pauses,0)}
+ else if(['budget','still-invalid'].includes(scenario)){assert.equal(out.result,'invalid-decision');assert.equal(prompts.length,scenario==='budget'?1:2);assert.equal(pauses,0)}
+ else{assert.equal(out.action,'resume_episode');assert.equal(out.continuation.reason,'fish-chose-later');assert.equal(prompts.length,scenario==='unique'?2:3);assert.equal(pauses,1)}
+}))

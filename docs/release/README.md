@@ -1,14 +1,18 @@
 # 发布说明与升级资料
 
-> 目标源码：2.8.5 Hotfix；正常卸载释放已接线，实际放行见发布清单，各渠道实际发行状态独立核验。
+> **§72 当前实机操作入口（源码仓库开发资料）：** 累计实机验收操作手册（源码仓库 `docs/release/2.8.6-dev22-real-machine-acceptance.md`，不随 npm 分发）。先看 §72 最终验收入口、A–F 历史详细步骤及 §58 社区复验细项；保留 §59 贡献来源审计及已通过证据；现有代码回归不等于实机通过，历史证据保留。
 
-**2.8.5 Hotfix：** [版本说明](RELEASE_NOTES_v2.8.5.md) · [升级指南](2.8.5-user-upgrade-guide.md) · [发布命令](2.8.5-publish-commands.md) · [实施及边界](../architecture/2.8.5-hotfix-instance-lifecycle.md) · [发布清单](2.8.5-release-checklist.md)。[Market 实机验收](2.8.5-market-acceptance.md)。发行状态以实际渠道为准。
+> 正式版源码：2.8.6；实际发行以渠道为准，发布门禁以验收清单为准。
+
+**2.8.6 正式版（发布门禁 releaseReady:false）：** 现行总台账（功能、PR、Issue、继承债务与验收）（源码仓库 `docs/release/2.8.6-current-status.md`，不随 npm 分发） · [无 B站自主交流解耦方案](../architecture/2.8.6-no-platform-autonomous-contact-plan.md) · [已批准收口范围与继承台账](2.8.6-release-scope.md) · [原 20 dev 实施计划](../architecture/2.8.5-life-memory-execution-plan.md) · [开发台账](2.8.5-development-debt.md) · [正式版验收清单](2.8.6-release-checklist.md) · [历史 RC Windows 实机验收操作手册（暂停）](2.8.6-rc-acceptance.md) · [用户升级及救援指南](2.8.6-user-upgrade-guide.md) · [版本说明](RELEASE_NOTES_v2.8.6.md) · [发布命令](2.8.6-publish-commands.md)。
+
+**历史 2.8.5 Hotfix：** [版本说明](RELEASE_NOTES_v2.8.5.md) · [升级指南](2.8.5-user-upgrade-guide.md) · [发布命令](2.8.5-publish-commands.md) · [实施及边界](../architecture/2.8.5-hotfix-instance-lifecycle.md) · [发布清单](2.8.5-release-checklist.md)。[Market 实机验收](2.8.5-market-acceptance.md)。发行状态以实际渠道为准。
 
 **2.8.4 正式版范围：** [版本说明](RELEASE_NOTES_v2.8.4.md) · [升级指南](2.8.4-user-upgrade-guide.md) · [发布清单](2.8.4-release-checklist.md) · [发布命令](2.8.4-publish-commands.md)。
 
 **2.8.3 正式版范围：** [版本功能说明](RELEASE_NOTES_v2.8.3.md) · [使用与升级指南](2.8.3-user-upgrade-guide.md) · [现行架构](../architecture/2.8.3-current-architecture.md)。实际源码版本以 package.json 为准。
 
-**发布门禁：** [功能/用例验收清单](2.8.5-release-checklist.md) · [维护者发布命令](2.8.5-publish-commands.md)。GitHub、npm 与 DSHMarket 是独立渠道，不以源码版本推定发布完成。
+**2.8.4 历史发布资料：** [功能/用例验收清单](2.8.4-release-checklist.md) · [维护者发布命令](2.8.4-publish-commands.md)。GitHub、npm 与 DSHMarket 是独立渠道，不以源码版本推定发布完成。
 
 **用户向近期版本亮点与原配图：** [近期版本新功能](../近期版本新功能.md)。
 

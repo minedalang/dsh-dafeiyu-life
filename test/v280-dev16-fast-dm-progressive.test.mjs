@@ -40,17 +40,20 @@ test('transport extends only after a confirmed first send, never on unknown or d
 })
 
 test('non-owner DM occasionally reconsiders after confirmed delivery without a predeclared cue',async()=>mk(async dataDir=>{
- const inbox=[],sent=[];let gen=0,extra=0,clock=t0
+ const inbox=[],sent=[],probeReasons=[];let gen=0,extra=0,clock=t0
+ const {currentReadReason}=await import('../lib/bili-http-diagnostics.mjs')
  const config={enabled:true,strangerEnabled:true,p6Enabled:true,p6MaxBubbles:3,whitelist:[],whitelistCooldownSeconds:0,dmActivePollEnabled:true,dmActivePollSeconds:10,dmActiveWindowSeconds:180}
  let mode='no-cue', chance=1
- const engine=createDmAutoReply({dataDir,getConfig:()=>config,selfUid:'999',now:()=>clock,reconsiderRandom:()=>chance,fetchIncoming:async()=>inbox,
+ const engine=createDmAutoReply({dataDir,getConfig:()=>config,selfUid:'999',now:()=>clock,reconsiderRandom:()=>chance,fetchIncoming:async opts=>{if(opts?.probeOnly)probeReasons.push(currentReadReason());return inbox},
    send:async req=>{sent.push(req.text);return {ok:true,receiptId:'receipt-'+sent.length}},
    generateReply:async()=>{gen++;return {action:'reply',messages:['一句完整回答'],continuation:mode==='cue'?{intent:'maybe',thoughtCue:'想再问一个独立问题'}:{intent:'none'}}},
    generateContinuation:async()=>{extra++;return '事后补充的问题'},logger:{warn(){},error(){}}})
  await engine.poll();inbox.push(input('1','你好'));assert.equal((await engine.poll()).sent,1)
  assert.equal(extra,0);assert.deepEqual(sent,['一句完整回答'])
+ assert.deepEqual(probeReasons,['pre-send-verification'],'not-selected extra opportunity must not spend a platform probe')
  mode='no-cue';chance=0;clock+=20_000;inbox.push(input('2','想听后续'));assert.equal((await engine.poll()).sent,2)
  assert.equal(extra,1);assert.deepEqual(sent.slice(-2),['一句完整回答','事后补充的问题'])
+ assert.deepEqual(probeReasons,['pre-send-verification','pre-send-verification','post-send-continuation','pre-send-verification'],'selected extra opportunity retains arrival verification and actual send preflight')
  assert.equal(engine.status().p6LastTurn.postSendStage,'post-send-confirmed')
  assert.equal(engine.nextFastUid(),'') // no immediate redundant read after a confirmed outgoing bubble
  clock+=10_000;let received=0;const next=engine.nextFastUid();assert.equal(next,person)
@@ -187,16 +190,16 @@ test('owner no-extra opportunity returns one message without filler',async()=>mk
 }))
 
 // The owner lane is a discovery optimization, not a second reply engine.
-test('owner priority uses 150s idle and 30s active, filters unrelated and pre-activation history, and shares seen state',async()=>mk(async dataDir=>{
+test('owner priority uses 150s idle and 60s active, filters unrelated and pre-activation history, and shares seen state',async()=>mk(async dataDir=>{
  let clock=t0,account='999',inbox=[],sent=[],reads=[]
- const cfg={enabled:true,ownerUid:person,whitelist:[person],dmOwnerPollEnabled:true,dmOwnerPollSeconds:150,dmOwnerActivePollSeconds:30,dmActivePollEnabled:true,dmActivePollSeconds:60,dmActiveWindowSeconds:180,whitelistCooldownSeconds:0,p6Enabled:false}
+ const cfg={enabled:true,ownerUid:person,whitelist:[person],dmOwnerPollEnabled:true,dmOwnerPollSeconds:150,dmOwnerActivePollSeconds:60,dmActivePollEnabled:true,dmActivePollSeconds:60,dmActiveWindowSeconds:180,whitelistCooldownSeconds:0,p6Enabled:false}
  const engine=createDmAutoReply({dataDir,getConfig:()=>cfg,selfUid:()=>account,now:()=>clock,
    fetchIncoming:async opt=>{reads.push(opt);return inbox},send:async req=>{sent.push(req.uid);return {ok:true,receiptId:'owner-receipt-'+sent.length}},generateReply:async()=>({action:'reply',messages:['回答']}),logger:{warn(){},error(){}}})
  await engine.poll();assert.equal(engine.nextOwnerUid(),'');clock+=149_999;assert.equal(engine.nextOwnerUid(),'');clock++;
  assert.equal(engine.nextOwnerUid(),person);assert.equal(engine.nextFastUid(),'');
  inbox=[{...input('old','旧历史'),timestampMs:t0-1000},{...input('fresh','主人新消息'),timestampMs:clock},{...input('other','其他联系人'),senderUid:'33445',timestampMs:clock}]
- assert.equal((await engine.poll({fastUid:person,ownerPriority:true})).sent,1);assert.deepEqual(sent,[person]);assert.deepEqual(reads[1],{fastUid:person});assert.ok(reads.slice(2).every(r=>r.probeOnly===true&&r.forceUid===person),'pre-send safety snapshot still targets the owner');
- assert.equal(engine.status().ownerPriority.intervalSeconds,30);cfg.dmActivePollEnabled=false;assert.equal(engine.status().ownerPriority.intervalSeconds,30,'主人活跃窗口独立于普通快速检查开关');clock+=29_999;assert.equal(engine.nextOwnerUid(),'');clock++;
+ assert.equal((await engine.poll({fastUid:person,ownerPriority:true})).sent,1);assert.deepEqual(sent,[person]);assert.equal(typeof reads[1].onConversation,'function');assert.deepEqual({...reads[1],onConversation:undefined},{fastUid:person,onConversation:undefined});assert.ok(reads.slice(2).every(r=>r.probeOnly===true&&r.forceUid===person),'pre-send safety snapshot still targets the owner');
+ assert.equal(engine.status().ownerPriority.intervalSeconds,60);cfg.dmActivePollEnabled=false;assert.equal(engine.status().ownerPriority.intervalSeconds,60,'主人活跃窗口独立于普通快速检查开关');clock+=59_999;assert.equal(engine.nextOwnerUid(),'');clock++;
  assert.equal(engine.nextOwnerUid(),person);assert.equal(engine.nextFastUid(),'');assert.equal((await engine.poll({fastUid:person,ownerPriority:true})).sent,0);assert.equal(sent.length,1)
  clock+=150_000;assert.equal(engine.status().ownerPriority.intervalSeconds,150);assert.equal(engine.nextOwnerUid(),person)
  cfg.ownerUid='55667';assert.equal(engine.nextOwnerUid(),'');assert.equal((await engine.poll({fastUid:person,ownerPriority:true})).skipped,'inactive-owner-priority');
@@ -217,22 +220,69 @@ test('owner priority cannot establish DM baseline, and protected reads defer wit
 
 test('owner priority read cannot overtake an unseen historic stop boundary',async()=>mk(async dataDir=>{
  let clock=t0,inbox=[],sent=0;
- const cfg={enabled:true,ownerUid:person,whitelist:[person],dmOwnerPollEnabled:true};
+ const cfg={enabled:true,ownerUid:person,whitelist:[person],dmOwnerPollEnabled:true,dmOwnerPollSeconds:120};
  const engine=createDmAutoReply({dataDir,getConfig:()=>cfg,selfUid:'999',now:()=>clock,fetchIncoming:async()=>inbox,send:async()=>{sent++;return {ok:true,receiptId:'unexpected'}},generateReply:async()=>({action:'reply',messages:['回答']}),logger:{warn(){},error(){}}});
  await engine.poll();assert.equal(engine.status().ownerPriority.idleSeconds,120);assert.equal(engine.status().ownerPriority.activeSeconds,30);clock+=50_000;assert.equal(engine.nextOwnerUid(),'','status must not initialize priority discovery');clock+=119_999;assert.equal(engine.nextOwnerUid(),'');clock++;
  inbox=[{...input('old-stop','不要再给我发私信'),timestampMs:t0-1000},{...input('new','新消息'),timestampMs:clock}];
  assert.equal((await engine.poll({fastUid:person,ownerPriority:true})).skipped,'owner-history-boundary-pending');assert.equal(sent,0);
 }))
 
-test('owner 60/30 cadence is anchored to discovery even when model work exceeds interval',async()=>mk(async dataDir=>{
+test('owner 90/60 cadence is anchored to discovery even when model work exceeds interval',async()=>mk(async dataDir=>{
  let clock=t0,inbox=[],sent=0;const logs=[];
- const cfg={enabled:true,ownerUid:person,whitelist:[person],dmOwnerPollEnabled:true,dmOwnerPollSeconds:60,dmOwnerActivePollSeconds:30,dmActiveWindowSeconds:180,whitelistCooldownSeconds:0,p6Enabled:false};
- const engine=createDmAutoReply({dataDir,getConfig:()=>cfg,selfUid:'999',now:()=>clock,fetchIncoming:async()=>inbox,send:async()=>{sent++;return {ok:true,receiptId:'verified-'+sent}},generateReply:async()=>{clock+=45_000;return {action:'reply',messages:['回答']}},logger:{info:x=>logs.push(x),warn(){},error(){}}});
- await engine.poll();assert.equal(engine.nextOwnerUid(),'');clock+=59_999;assert.equal(engine.nextOwnerUid(),'');clock++;assert.equal(engine.nextOwnerUid(),person);
+ const cfg={enabled:true,ownerUid:person,whitelist:[person],dmOwnerPollEnabled:true,dmOwnerPollSeconds:90,dmOwnerActivePollSeconds:60,dmActiveWindowSeconds:180,whitelistCooldownSeconds:0,p6Enabled:false};
+ const engine=createDmAutoReply({dataDir,getConfig:()=>cfg,selfUid:'999',now:()=>clock,fetchIncoming:async()=>inbox,send:async()=>{sent++;return {ok:true,receiptId:'verified-'+sent}},generateReply:async()=>{clock+=75_000;return {action:'reply',messages:['回答']}},logger:{info:x=>logs.push(x),warn(){},error(){}}});
+ await engine.poll();assert.equal(engine.nextOwnerUid(),'');clock+=89_999;assert.equal(engine.nextOwnerUid(),'');clock++;assert.equal(engine.nextOwnerUid(),person);
  inbox=[{...input('fresh','主人消息'),timestampMs:clock}];const began=clock;
  assert.equal((await engine.poll({fastUid:person,ownerPriority:true})).sent,1);const row=engine.status().ownerPriority;
- assert.equal(row.lastCheckedAt,began);assert.equal(row.durationMs,45_000);assert.equal(row.activeSeconds,30);assert.equal(row.idleSeconds,60);assert.equal(row.nextAt,clock+5000);
+ assert.equal(row.lastCheckedAt,began);assert.equal(row.durationMs,75_000);assert.equal(row.activeSeconds,60);assert.equal(row.idleSeconds,90);assert.equal(row.nextAt,clock+5000);
  assert.equal(engine.nextOwnerUid(),'');clock+=4999;assert.equal(engine.nextOwnerUid(),'');clock++;assert.equal(engine.nextOwnerUid(),person);
  const logCount=logs.filter(x=>x.includes('主人私信定向检查')).length;inbox=[];await engine.poll({fastUid:person,ownerPriority:true});assert.equal(logs.filter(x=>x.includes('主人私信定向检查')).length,logCount);assert.ok(engine.status().ownerPriority.lastCheckedAt>began);
  assert.equal(logCount,0);assert.doesNotMatch(logs.join('\n'),/主人私信定向检查|22334|主人消息/);
 }))
+
+test('owner idle fallback supports 3600s and clamps legacy 60s to 90s without changing active cadence',async()=>mk(async dataDir=>{
+ let clock=t0;const cfg={enabled:true,ownerUid:person,dmOwnerPollEnabled:true,dmOwnerPollSeconds:3600,dmOwnerActivePollSeconds:30};
+ const engine=createDmAutoReply({dataDir,getConfig:()=>cfg,selfUid:'999',now:()=>clock,fetchIncoming:async()=>[],send:async()=>{throw Error('no send')},logger:{warn(){},error(){}}});
+ assert.equal(engine.nextOwnerUid(),'');assert.equal(engine.status().ownerPriority.idleSeconds,3600)
+ clock+=3599_999;assert.equal(engine.nextOwnerUid(),'');clock++;assert.equal(engine.nextOwnerUid(),person)
+ cfg.dmOwnerPollSeconds=60;assert.equal(engine.status().ownerPriority.idleSeconds,90);assert.equal(engine.status().ownerPriority.activeSeconds,30)
+}))
+
+
+test('push active owner checks require real activity and expire without enabling owner idle polling',async()=>mk(async dataDir=>{
+ let clock=t0,account='999';const cfg={enabled:true,ownerUid:person,dmOwnerPollEnabled:true,dmActivePollEnabled:true,dmActivePollSeconds:60,dmActiveWindowSeconds:180}
+ const engine=createDmAutoReply({dataDir,getConfig:()=>cfg,selfUid:()=>account,now:()=>clock,fetchIncoming:async()=>[],send:async()=>({ok:true}),logger:{warn(){},error(){}}})
+ assert.equal(engine.nextFastUid({includeOwner:true}),'');engine.noteActive(person);clock+=60_000
+ assert.equal(engine.nextFastUid(),'');assert.equal(engine.nextFastUid({includeOwner:true}),person)
+ clock+=120_000;assert.equal(engine.nextFastUid({includeOwner:true}),'');engine.noteActive(person);account='888';clock+=60_000;assert.equal(engine.nextFastUid({includeOwner:true}),'')
+}))
+
+
+test('owner active HTTP check backs off 30/60/90 seconds; new permitted inbound resets and failures do not accelerate',async()=>mk(async dataDir=>{
+ let clock=t0,inbox=[],fail=false;const cfg={enabled:true,ownerUid:person,whitelist:[person],dmOwnerPollEnabled:true,dmOwnerPollSeconds:120,dmOwnerActivePollSeconds:30,dmActiveWindowSeconds:600,whitelistCooldownSeconds:0,p6Enabled:false};
+ const engine=createDmAutoReply({dataDir,getConfig:()=>cfg,selfUid:'999',now:()=>clock,fetchIncoming:async()=>{if(fail)throw Error('ECONNRESET');return inbox},send:async()=>({ok:true,receiptId:'r-'+clock}),generateReply:async()=>({action:'reply',messages:['回复']}),logger:{warn(){},error(){}}});
+ await engine.poll();engine.nextOwnerUid();clock+=120000;inbox=[{...input('owner1','新来信'),timestampMs:clock}];assert.equal(engine.nextOwnerUid(),person);
+ await engine.poll({fastUid:person,ownerPriority:true});assert.equal(engine.status().ownerPriority.intervalSeconds,30);
+ for(const [base,next] of [[30,60],[60,90],[90,90]]){clock+=base*1000-1;assert.equal(engine.nextOwnerUid(),'');clock++;assert.equal(engine.nextOwnerUid(),person);await engine.poll({fastUid:person,ownerPriority:true});assert.equal(engine.status().ownerPriority.intervalSeconds,next)}
+ clock+=90000;fail=true;await engine.poll({fastUid:person,ownerPriority:true});assert.equal(engine.status().ownerPriority.intervalSeconds,90);fail=false;
+ clock+=90000;inbox.push({...input('owner2','再来信'),timestampMs:clock});assert.equal(engine.nextOwnerUid(),person);await engine.poll({fastUid:person,ownerPriority:true});assert.equal(engine.status().ownerPriority.intervalSeconds,30);
+}))
+
+test('each DM bubble carries live permission and P6 guard through delayed transport',async()=>mk(async dataDir=>{
+ for(const revoked of ['p6','permission','pause']){
+  const dir=join(dataDir,revoked);const {mkdir}=await import('node:fs/promises');await mkdir(dir);
+  const inbox=[],sent=[],checks=[];let allowed=true,processing=true;
+  const cfg={enabled:true,ownerUid:person,whitelist:[person],p6Enabled:true,p6MaxBubbles:3,whitelistCooldownSeconds:0};
+  const engine=createDmAutoReply({dataDir:dir,getConfig:()=>cfg,selfUid:'999',now:()=>t0,canProcess:()=>processing,canSendDm:()=>({allowed}),fetchIncoming:async()=>inbox,
+    generateReply:async()=>({action:'reply',messages:['首条已确认','后续待提交']}),
+    send:async req=>{
+      checks.push(typeof req.validateSend==='function'&&req.validateSend());
+      if(sent.length){if(revoked==='p6')cfg.p6Enabled=false;else if(revoked==='permission')allowed=false;else processing=false;
+        checks.push(typeof req.validateSend==='function'?req.validateSend():null);return {ok:false,no_retry:true,reason:'social-send-result-uncertain'};}
+      sent.push(req.text);return {ok:true,receiptId:'confirmed-first'};
+    },logger:{warn(){},error(){}}});
+  await engine.poll();inbox.push(input('1','你好'));await engine.poll();
+  assert.deepEqual(checks,[true,true,false]);assert.deepEqual(sent,['首条已确认']);assert.equal(engine.status().p6LastTurn.confirmed,1);
+  cfg.p6Enabled=true;allowed=true;processing=true;await engine.poll();assert.deepEqual(sent,['首条已确认']);
+ }
+}));

@@ -58,7 +58,7 @@ test('视频 Agent 三项跟随 Life 预设，旧配置仅在明确保存后改�
     autonomousPlannerMinutes:60,autonomousPlannerDailyLimit:12,autonomousPlannerStartHour:9,
     autonomousPlannerEndHour:23,videoAgentMinIntervalMinutes:20,
     videoAgentReadTargetPerRound:8,videoAgentPickTargetPerRound:4}
-  for(const [pace,minutes,read,pick] of [['quiet',60,3,3],['natural',30,5,5],['lively',15,8,5]]){
+  for(const [pace,minutes,read,pick] of [['quiet',30,3,3],['natural',20,5,5],['lively',15,8,5]]){
     const prev=lifeSettingsV2(config)
     const planned=planLifeSettingsV2(config,{schemaVersion:2,revision:prev.revision,mode:'active',pace,previewOnly:true})
     assert.equal(planned.after.budget.videoAgentMinIntervalMinutes,minutes)

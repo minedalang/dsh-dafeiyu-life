@@ -1,14 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,mkdirSync,readFileSync,rmSync,writeFileSync,existsSync,utimesSync,symlinkSync,statSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,readFileSync,rmSync,writeFileSync,existsSync,utimesSync,symlinkSync,statSync,readdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {spawn} from 'node:child_process'
+import {spawn,spawnSync} from 'node:child_process'
 import {inflateRawSync} from 'node:zlib'
 import {createServer} from 'node:http'
 import {once,EventEmitter} from 'node:events'
 import {collectManagementDiagnostics} from '../lib/management-diagnostics.mjs'
-import {createRuntimeLogArchive} from '../lib/runtime-log-archive.mjs'
+import {createRuntimeLogArchive,saveGoRuntimeReport} from '../lib/runtime-log-archive.mjs'
 import {readRuntimeLogs} from '../lib/runtime-log-view.mjs'
 import {Readable} from 'node:stream'
 import {apply} from '../index.js'
@@ -36,6 +36,23 @@ async function helper(t,url,{prepare=()=>{},full=false,binary=false,excludePriva
  return {out,read}
 }
 
+test('direct developer BAT defaults to raw full evidence while management business profile remains separate',async t=>{
+ const header=exporter.split(':parse_args')[0];
+ assert.match(header,/set "BILI_EXPORT_FULL_MEMORY=1"/);assert.match(header,/set "BILI_EXPORT_EXCLUDE_PRIVATE=0"/);
+ assert.doesNotMatch(exporter,/Include full memory diagnostics\? \[Y\/N\]/);
+ const raw=JSON.stringify({people:{123:{seen:['123:message'],history:[{text:'PRIVATE ORIGINAL'}]}}});
+ const queue=JSON.stringify({rows:[{uid:'123',id:'123:message',text:'PRIVATE ORIGINAL'}]});
+ const prepare=({duty})=>{const runtime=join(duty,'accounts','123','runtime');mkdirSync(runtime,{recursive:true});writeFileSync(join(runtime,'dm-autoreply-state.json'),raw);writeFileSync(join(runtime,'dm-life-inbox.json'),queue);writeFileSync(join(duty,'bili_credential.json'),'DO NOT EXPORT');writeFileSync(join(duty,'model-raw-debug.jsonl'),'{"phase":"request","text":"PRIVATE ORIGINAL"}\n');writeFileSync(join(duty,'model-raw-debug.previous.jsonl'),'{"phase":"response","text":"RAW RESPONSE"}\n');};
+ const result=await helper(t,'',{prepare,full:true});
+ const account=join(result.out,'_expanded-state','accounts','123','runtime');
+ assert.equal(readFileSync(join(account,'dm-autoreply-state.json'),'utf8'),raw);assert.equal(readFileSync(join(account,'dm-life-inbox.json'),'utf8'),queue);
+ assert.equal(existsSync(join(result.out,'_expanded-state','bili_credential.json')),false);
+ assert.equal(readFileSync(join(result.out,'_expanded-state','model-raw-debug.jsonl'),'utf8'),'{"phase":"request","text":"PRIVATE ORIGINAL"}\n');
+ assert.equal(readFileSync(join(result.out,'_expanded-state','model-raw-debug.previous.jsonl'),'utf8'),'{"phase":"response","text":"RAW RESPONSE"}\n');
+ assert.ok(exporter.includes("if ($file.Name -in @('model-raw-debug.jsonl','model-raw-debug.previous.jsonl')) { continue }"));
+ const business=await helper(t,'',{prepare,full:true,excludePrivate:true});assert.equal(existsSync(join(business.out,'_expanded-state')),false);
+});
+
 test('live exporter requests only the fixed read-only loopback endpoint and limits output',async t=>{
  let urls=[]
  const server=createServer((req,res)=>{
@@ -45,7 +62,7 @@ test('live exporter requests only the fixed read-only loopback endpoint and limi
      secret:'SHOULD_NOT_EXPORT',config:{cookie:'SHOULD_NOT_EXPORT'},
      planner:{running:false,busy:true,masterEnabled:true,enabled:true,expected:true,mode:'active',nextDecisionAt:1800000060000,
        schedulerPulse:{checks:42,lastCheckAt:1800000000000,lastModelTurnAt:1799999900000,stale:true,lastSkipReason:'outside-hours',secret:'SHOULD_NOT_EXPORT'}},
-     interaction:{checks:{dm:{polling:false,lastStartedAt:1800000000000,lastResult:'ok',uid:'SHOULD_NOT_EXPORT'},dmOwner:{enabled:true,polling:false,intervalSeconds:30,nextAt:1800000030000,uid:'SHOULD_NOT_EXPORT'}}}}))
+     interaction:{repliesEnabled:false,notificationReceive:{phase:'push',identity:'verified',connection:'receiving',productionConnected:true,observerAttached:true,receivedFrames:12,lastFrameAt:1800000000000,officialHints:1,lastOfficialHintAt:1799999999000,lastDmCounterIncreaseAt:1799999999000,dmBaseline:false,dmBaselineSource:'http-verified-connection',dmBaselineWait:null,socialBaseline:false,socialBaselineSource:null,socialBaselineWait:'waiting-http-baseline',readProtection:{blocked:false,retryAt:0,dmIntervalMinutes:5,private:'SHOULD_NOT_EXPORT'},restrictionKind:'SHOULD_NOT_EXPORT',retryAt:1800003600000,retryState:'hourly-wait',retryTrigger:'hourly',retryReason:'SHOULD_NOT_EXPORT',secret:'SHOULD_NOT_EXPORT'},notificationTransport:{dm:'push',social:'http',observedAt:1800000000000,adapterConfigured:true,recoveryPending:true,secret:'SHOULD_NOT_EXPORT'},checks:{dm:{polling:false,lastStartedAt:1800000000000,lastResult:'ok',uid:'SHOULD_NOT_EXPORT'},dmOwner:{enabled:true,polling:false,intervalSeconds:30,nextAt:1800000030000,uid:'SHOULD_NOT_EXPORT'}}}}))
  })
  server.listen(0,'127.0.0.1');await once(server,'listening')
  t.after(()=>server.close())
@@ -63,6 +80,14 @@ test('live exporter requests only the fixed read-only loopback endpoint and limi
  assert.equal(live.pollChecks.dmOwner.nextAt,1800000030000)
  assert.equal(live.scheduler.running,false)
  assert.equal(live.scheduler.schedulerPulse.checks,42)
+ assert.equal(live.notificationReceive.receivedFrames,12);assert.equal(live.notificationReceive.productionConnected,true);assert.equal(live.notificationReceive.lastDmCounterIncreaseAt,undefined)
+ assert.equal(live.notificationReceive.dmBaselineSource,'http-verified-connection')
+ assert.equal(live.notificationReceive.dmBaseline,false);assert.equal(live.notificationReceive.dmBaselineWait,null)
+ assert.equal(live.notificationReceive.socialBaselineSource,null);assert.equal(live.notificationReceive.socialBaselineWait,'waiting-http-baseline')
+ assert.deepEqual(live.notificationReceive.readProtection,{blocked:false,retryAt:0,dmIntervalMinutes:5})
+ assert.equal(live.notificationReceive.restrictionKind,undefined)
+ assert.equal(live.notificationReceive.retryAt,1800003600000);assert.equal(live.notificationReceive.retryState,'hourly-wait');assert.equal(live.notificationReceive.retryTrigger,'hourly');assert.equal(live.notificationReceive.retryReason,undefined)
+ assert.deepEqual(live.notificationTransport,{dm:'push',social:'http',adapterConfigured:true,recoveryPending:true,observedAt:1800000000000});assert.equal(live.interactionRepliesEnabled,false)
  assert.deepEqual(urls,['/api/bili-duty/life-agent/scheduler-snapshot'])
  assert.doesNotMatch(JSON.stringify(live),/SHOULD_NOT_EXPORT/)
 })
@@ -85,8 +110,21 @@ test('scheduler exporter rejects redirected localhost status and never follows t
  server.listen(0,'127.0.0.1');await once(server,'listening')
  t.after(()=>server.close())
  const result=await helper(t,`http://127.0.0.1:${server.address().port}/api/bili-duty/manage`)
- assert.equal(result.read('live-status-availability.json').captured,false)
+ assert.deepEqual(result.read('live-status-availability.json'),{requested:true,captured:false,reason:'HTTPError',httpStatus:302})
  assert.equal(count,1)
+})
+
+test('standalone exporter preserves the HTTP rejection status without leaking any response content or retrying',async t=>{
+ let status=401,calls=0
+ const server=createServer((req,res)=>{calls++;res.writeHead(status,{'Content-Type':'application/json','X-Private':'SECRET_HEADER'});res.end('{"error":"SECRET_BODY"}')})
+ server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>server.close())
+ const url=`http://127.0.0.1:${server.address().port}/api/bili-duty/manage`
+ for(const code of [401,403,404,503]){
+  status=code;const {out,read}=await helper(t,url)
+  assert.deepEqual(read('live-status-availability.json'),{requested:true,captured:false,reason:'HTTPError',httpStatus:code})
+  assert.equal(existsSync(join(out,'_diagnostics','live-status-snapshot.json')),false)
+ }
+ assert.equal(calls,4)
 })
 
 test('runtime scheduler endpoint reports the actual timer without ensureStarted side effect',async t=>{
@@ -104,13 +142,15 @@ test('runtime scheduler endpoint reports the actual timer without ensureStarted 
   await handler(req,{writeHead(c){code=c},end(s){output=JSON.parse(s)}})
   return {code,output}
  }
- const requestRaw=async path=>{
-  const req=Readable.from([]);req.method='POST';req.url='/api/bili-duty/'+path
-  req.headers={host:'127.0.0.1:8761',origin:'http://127.0.0.1:8761','content-type':'application/json','x-dafeiyu-management-intent':'1'}
+ const requestRaw=async (path,{method='POST',origin='http://127.0.0.1:8761',peer,body,remoteAddress='127.0.0.1',intent=true}={})=>{
+  const req=Readable.from(body===undefined?[]:[Buffer.from(JSON.stringify(body))]);req.method=method;req.url='/api/bili-duty/'+path
+  req.socket={remoteAddress}
+  req.headers={host:'127.0.0.1:8761',origin,'content-type':'application/json',...(method==='POST'&&intent?{'x-dafeiyu-management-intent':'1'}:{})}
   let code,headers={},output=Buffer.alloc(0)
-  await handler(req,{writeHead(c,h={}){code=c;headers=h},end(s){output=Buffer.isBuffer(s)?s:Buffer.from(s||'')}})
+  await handler(req,{writeHead(c,h={}){code=c;headers=h},end(s){output=Buffer.isBuffer(s)?s:Buffer.from(s||'')}},peer)
   return {code,headers,output}
  }
+ const sampled=JSON.parse(readFileSync(join(home,'bili-duty','runtime-scheduler-snapshot.json'),'utf8'));assert.equal(sampled.schemaVersion,1);assert.equal(typeof sampled.planner.running,'boolean');assert.equal(typeof sampled.interaction.notificationReceive.nativeReceive.heartbeatConfirmed,'boolean')
  const first=await request('life-agent/scheduler-snapshot')
  assert.equal(first.code,200)
  assert.equal(first.output.schemaVersion,1)
@@ -122,15 +162,46 @@ test('runtime scheduler endpoint reports the actual timer without ensureStarted 
  assert.equal(typeof first.output.planner.schedulerPulse.stale,'boolean')
  assert.ok(!Object.hasOwn(first.output,'config'))
  assert.ok(!Object.hasOwn(first.output,'account'))
+ assert.equal((await requestRaw('life-agent/scheduler-snapshot',{method:'GET',peer:{principal:{kind:'guest'}}})).code,403)
+ assert.equal((await requestRaw('life-agent/scheduler-snapshot',{method:'GET',origin:'https://evil.example'})).code,403)
+ assert.equal(typeof first.output.interaction.notificationTransport.recoveryPending,'boolean')
  const logRoot=join(home,'bili-duty');writeFileSync(join(logRoot,'duty.log'),'API_RAW_DUTY_LOG\n')
  const simple=await requestRaw('runtime-logs-export')
  assert.equal(simple.code,200);assert.match(simple.headers['Content-Type']||simple.headers['content-type'],/application\/zip/)
  assert.equal(simple.output.readUInt32LE(0),0x04034b50)
  assert.match([...unzipEntries(simple.output).values()].map(x=>x.toString()).join('\n'),/API_RAW_DUTY_LOG/)
+ // A phone delivery does not turn the old HTTP ticket into an authorization.
+ const savedMarker=process.env.DSH_GO_RUNTIME_ROOT
+ try{
+  delete process.env.DSH_GO_RUNTIME_ROOT
+  assert.equal((await requestRaw('runtime-logs-export?delivery=phone',{body:{confirmation:'EXPORT_TO_PHONE'}})).code,403)
+  process.env.DSH_GO_RUNTIME_ROOT='/go-fixture'
+  assert.equal((await requestRaw('runtime-logs-export?delivery=phone',{body:{confirmation:'EXPORT_TO_PHONE'},remoteAddress:'192.0.2.1'})).code,403)
+  assert.equal((await requestRaw('runtime-logs-export?delivery=phone',{body:{confirmation:'EXPORT_TO_PHONE'},peer:{principal:{kind:'guest'}}})).code,403)
+  assert.equal((await requestRaw('runtime-logs-export?delivery=phone',{body:{confirmation:'EXPORT_TO_PHONE'},origin:'https://evil.example'})).code,403)
+  assert.equal((await requestRaw('runtime-logs-export?delivery=phone',{body:{confirmation:'EXPORT_TO_PHONE'},origin:'',intent:false})).code,403)
+  if(process.platform==='linux')assert.equal((await requestRaw('runtime-logs-export?delivery=phone',{body:{}})).code,400)
+  assert.equal((await requestRaw('runtime-diagnostics-export?delivery=phone',{body:{confirmation:'EXPORT_PRIVATE_MEMORY_DIAGNOSTICS',phoneConfirmation:'EXPORT_TO_PHONE'}})).code,403)
+  assert.equal((await requestRaw('runtime-diagnostics-export?delivery=phone',{body:{confirmation:'EXPORT_BUSINESS_LOGS'}})).code,403)
+ }finally{if(savedMarker===undefined)delete process.env.DSH_GO_RUNTIME_ROOT;else process.env.DSH_GO_RUNTIME_ROOT=savedMarker}
+ const prepared=await requestRaw('runtime-logs-export?delivery=link');assert.equal(prepared.code,200)
+ const download=prepared.headers['X-Dafeiyu-Report-Download'];assert.match(download,/^\/api\/bili-duty\/runtime-report-download\?ticket=/)
+ const local=download.slice('/api/bili-duty/'.length)
+ const attachment=await requestRaw(local,{method:'GET',origin:''});assert.equal(attachment.code,200);assert.equal(attachment.headers['Cache-Control'],'no-store');assert.deepEqual(attachment.output,prepared.output)
+ assert.equal((await requestRaw(local,{method:'GET',origin:'https://evil.example'})).code,403)
+ assert.equal((await requestRaw(local,{method:'GET',peer:{principal:{kind:'guest'}}})).code,403)
+ assert.equal((await requestRaw('runtime-report-download?ticket=invalid',{method:'GET'})).code,404)
+ assert.equal((await requestRaw('runtime-logs-export')).code,200)
+ assert.equal((await requestRaw(local,{method:'GET'})).code,410)
+
  assert.equal((await request('runtime-diagnostics-export',{method:'POST',body:{confirmation:'EXPORT_PRIVATE_DIAGNOSTICS'},origin:'https://example.invalid'})).code,403)
  assert.equal((await request('runtime-diagnostics-export',{method:'POST',body:{confirmation:'EXPORT_PRIVATE_MEMORY_DIAGNOSTICS'},origin:'https://example.invalid'})).code,403)
  assert.equal((await request('runtime-diagnostics-export',{method:'POST',body:{confirmation:'not-confirmed'}})).code,400)
  if(process.platform!=='win32')assert.equal((await request('runtime-diagnostics-export',{method:'POST',body:{confirmation:'EXPORT_PRIVATE_DIAGNOSTICS'}})).code,503)
+ if(process.platform==='linux'){
+  const portable=await requestRaw('runtime-diagnostics-export?delivery=link',{body:{confirmation:'EXPORT_BUSINESS_LOGS'}});assert.equal(portable.code,200,portable.output.toString().slice(0,200));
+  const path=portable.headers['X-Dafeiyu-Report-Download'].slice('/api/bili-duty/'.length);const file=await requestRaw(path,{method:'GET',origin:''});assert.deepEqual(file.output,portable.output);assert.match(file.headers['Content-Disposition'],/portable-diagnostics/);
+ }
 
  const p=readFileSync(join(root,'index.js'),'utf8')
  const body=p.slice(p.indexOf("if(req.method==='GET'&&path==='/api/bili-duty/life-agent/scheduler-snapshot')"),
@@ -288,7 +359,7 @@ test('runtime log page shows only the latest 80 events inside a bounded internal
  assert.match(html,/id="report-export-private" type="button">完整私人诊断/);assert.doesNotMatch(html,/导出运行日志摘要|导出完整诊断 ZIP/)
  const js=readFileSync(join(root,'lib','management-console.js'),'utf8')
  assert.match(js,/runtime-logs-export/);assert.match(js,/dafeiyu-simple-logs\.zip/)
- assert.match(js,/排除私信和私人记忆文件/);assert.match(js,/包含私信正文、私人记忆、关系、业务记录和实时调度诊断/)
+ assert.match(js,/排除私信和私人记忆账本文件/);assert.match(js,/包含私信正文、私人记忆、关系、业务记录、实时调度诊断及开发版模型原始输入输出/)
  assert.match(js,/EXPORT_PRIVATE_MEMORY_DIAGNOSTICS/);assert.match(exporter,/BILI_EXPORT_MANAGEMENT_PRIVATE/)
 })
 
@@ -383,7 +454,7 @@ test('management exporter reuses original payload with bounded live snapshot and
  const result=await collectManagementDiagnostics({root:dir,script,snapshot,platform:'win32',spawnProcess:fake});assert.deepEqual(result.bytes,zip);assert.equal(existsSync(temporary),false);
  expectedPrivate=true;const privateResult=await collectManagementDiagnostics({root:dir,script,snapshot,profile:'private',platform:'win32',spawnProcess:fake});assert.deepEqual(privateResult.bytes,zip);assert.equal(existsSync(temporary),false);
  await assert.rejects(collectManagementDiagnostics({root:dir,script,snapshot,profile:'unknown',platform:'win32',spawnProcess:()=>assert.fail('invalid profile spawned')}),/未知诊断/);
- await assert.rejects(collectManagementDiagnostics({root:dir,script,snapshot,platform:'linux',spawnProcess:()=>assert.fail('unsupported platform spawned')}),/不支持/);
+ await assert.rejects(collectManagementDiagnostics({root:dir,script,snapshot,profile:'private',platform:'linux',spawnProcess:()=>assert.fail('unsupported platform spawned')}),/不支持/);
  const snapshotFile=join(dir,'snapshot.json');writeFileSync(snapshotFile,JSON.stringify(snapshot));const {read}=await helper(t,'',{snapshotFile});const live=read('live-status-snapshot.json');assert.equal(live.captureSource,'management-local');assert.equal(live.ownerPriority.idleSeconds,60);assert.equal(live.ownerPriority.activeSeconds,30);assert.doesNotMatch(JSON.stringify(live),/PRIVATE_SNAPSHOT/);
 });
 
@@ -426,4 +497,115 @@ test('production maintenance runs independent of video completion and all host t
  const code=readFileSync(join(root,'index.js'),'utf8');const start=code.indexOf('const runRuntimeLogCleanup=()=>');assert.ok(start>0);const section=code.slice(start,code.indexOf('const runVideoCacheCleanup',start));
  assert.match(section,/pruneRuntimeLogs\(stateDir/);assert.match(section,/runRuntimeLogCleanup\(\)\s+const runtimeLogTimer=setInterval/);assert.match(section,/clearInterval\(runtimeLogTimer\)/);assert.doesNotMatch(section,/masterEnabled|lifeAgentMode/);
  assert.equal([...code.matchAll(/appendRuntimeLog\(stateDir,'duty\.log'/g)].length,2);assert.match(code,/appendRuntimeLog\(stateDir,'install\.log'/);assert.match(code,/appendRuntimeLog\(stateDir,'asr-install\.log'/);assert.doesNotMatch(code,/rotateLogIfBig/);
+});
+
+test('migrated private episodic SQLite is excluded from ordinary export and verified only in explicit full diagnostics',async t=>{
+ const {openCandidateEpisodicStorage,buildEpisodicMigrationCandidate,EPISODIC_SQLITE_LOCATOR}=await import('../lib/episodic-sqlite-migration.mjs')
+ const snapshot={version:1,archiveKeys:[],episodes:[{id:'fixture',kind:'experience',text:'PRIVATE_MIGRATED_EPISODE'}],associations:[],pendingVisualDetails:[]}
+ const prepare=({duty})=>{
+  const folder=join(duty,'life-memory'),scratch=join(duty,'scratch');mkdirSync(folder);mkdirSync(scratch)
+  const result=buildEpisodicMigrationCandidate(snapshot,scratch);assert.equal(result.ok,true)
+  const db=join(folder,EPISODIC_SQLITE_LOCATOR.database);writeFileSync(db,readFileSync(result.path));rmSync(scratch,{recursive:true})
+  writeFileSync(join(folder,'episodic.json'),JSON.stringify(EPISODIC_SQLITE_LOCATOR))
+ }
+ const normal=await helper(t,'',{prepare});assert.equal(normal.read('sqlite-snapshot-manifest.json').databaseStatuses.some(x=>x.path.includes(EPISODIC_SQLITE_LOCATOR.database)),false)
+ const excluded=await helper(t,'',{prepare,full:true,excludePrivate:true});assert.equal(existsSync(join(excluded.out,'_expanded-state')),false);assert.equal(excluded.read('sqlite-snapshot-manifest.json').databaseStatuses.some(x=>x.path.includes(EPISODIC_SQLITE_LOCATOR.database)),false)
+ const complete=await helper(t,'',{prepare,full:true}),coverage=complete.read('memory-export-coverage.json')
+ assert.equal(coverage.complete,true,JSON.stringify(coverage.errors));assert.equal(coverage.episodic.authority,'sqlite');assert.equal(coverage.episodic.episodes,1)
+ const db=openCandidateEpisodicStorage(join(complete.out,'sqlite-snapshots','life-memory',EPISODIC_SQLITE_LOCATOR.database));try{assert.equal(db.read().episodes[0].text,'PRIVATE_MIGRATED_EPISODE')}finally{db.close()}
+ const missing=await helper(t,'',{full:true,prepare:args=>{prepare(args);rmSync(join(args.duty,'life-memory',EPISODIC_SQLITE_LOCATOR.database))}})
+ assert.equal(missing.read('memory-export-coverage.json').complete,false);assert.equal(missing.read('memory-export-coverage.json').episodic.episodes,null)
+})
+
+
+test('portable business diagnostics reuse collector and retain raw logs without private state or SQLite',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'dafeiyu-portable-export-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const script=join(dir,'export.bat');writeFileSync(script,exporter);writeFileSync(join(dir,'duty.log'),'LOG_TEST\n');mkdirSync(join(dir,'life-memory'));writeFileSync(join(dir,'life-memory','private.json'),'PRIVATE_TEST');
+ const result=await collectManagementDiagnostics({root:dir,script,platform:'linux',python:pythonExecutable,snapshot:{ok:true,schemaVersion:1,observedAt:1800000000000,planner:{},interaction:{}}});
+ assert.equal(result.filename,'dafeiyu-portable-diagnostics.zip');assert.equal(result.bytes.readUInt32LE(0),0x04034b50);
+ const zip=join(dir,'result.zip');writeFileSync(zip,result.bytes);const inspected=spawnSync(pythonExecutable,['-c','import zipfile,sys,io; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; assert "_diagnostics/diagnostic-coverage.json" in z.namelist(); assert "_diagnostics/live-status-snapshot.json" in z.namelist(); assert not any("life-memory/" in x or "sqlite-snapshots/" in x for x in z.namelist()); assert b"LOG_TEST" in zipfile.ZipFile(io.BytesIO(z.read("dafeiyu-simple-logs.zip"))).read("duty.log"); assert all(b"PRIVATE_TEST" not in z.read(x) for x in z.namelist())',zip]);assert.equal(inspected.status,0,inspected.stderr?.toString());
+});
+
+
+test('Go shared storage saves the original bounded ZIP, verifies bytes and never overwrites an existing export',t=>{
+ const root=mkdtempSync(join(tmpdir(),'dafeiyu-phone-save-'));t.after(()=>rmSync(root,{recursive:true,force:true}))
+ const dir=join(root,'Download');mkdirSync(dir)
+ writeFileSync(join(root,'duty.log'),'GO_LOG_FIXTURE\n')
+ const archive=createRuntimeLogArchive(root)
+ const a=saveGoRuntimeReport(archive,{directory:dir}),b=saveGoRuntimeReport(archive,{directory:dir})
+ assert.equal(a.ok,true);assert.equal(a.bytes,archive.bytes.length);assert.notEqual(a.filename,b.filename)
+ assert.deepEqual(readFileSync(a.path),archive.bytes);assert.deepEqual(readFileSync(b.path),archive.bytes)
+ assert.deepEqual(readdirSync(dir).sort(),[a.filename,b.filename].sort())
+ assert.match([...unzipEntries(readFileSync(a.path)).values()].map(x=>x.toString()).join('\n'),/GO_LOG_FIXTURE/)
+ const missing=join(root,'missing');assert.throws(()=>saveGoRuntimeReport(archive,{directory:missing}),/访问手机文件/);assert.equal(existsSync(missing),false)
+ const regular=join(root,'file');writeFileSync(regular,'keep');assert.throws(()=>saveGoRuntimeReport(archive,{directory:regular}),/未确认文件保存/);assert.equal(readFileSync(regular,'utf8'),'keep')
+ assert.throws(()=>saveGoRuntimeReport({bytes:Buffer.alloc(1)},{directory:dir}),/尚未取得有效日志 ZIP/)
+})
+
+test('Go primary export buttons request verified local saves instead of browser download URLs',async()=>{
+ const js=readFileSync(join(root,'lib','management-console.js'),'utf8')
+ const start=js.indexOf('  const goReportLocal='),end=js.indexOf('  // 展示排序',start)
+ const elements=new Map(),requests=[],messages=[];let confirm=true,ok=true
+ const $=id=>{if(!elements.has(id))elements.set(id,{hidden:false,textContent:'',addEventListener(type,handler){this[type]=handler}});return elements.get(id)}
+ const fetch=async(url,init)=>{requests.push({url,body:JSON.parse(init.body),headers:init.headers});return {ok,status:ok?200:503,json:async()=>ok?{ok:true,filename:'test.zip',bytes:123}:{ok:false,error:'访问手机文件'}}}
+ const run=fn=>fn(),message=(...a)=>messages.push(a)
+ new Function('$','document','mobileViewOnly','mobileLocal','confirmAction','fetch','run','message','API','showReportDownload',js.slice(start,end))($,{documentElement:{dataset:{goLocalManagement:'1'}}},false,()=>true,async()=>confirm,fetch,run,message,'/api/bili-duty',()=>assert.fail('Go should not request client download'))
+ assert.equal($('report-export-private').hidden,true)
+ await $('report-export').click();await $('report-export-full').click()
+ assert.deepEqual(requests.map(x=>[x.url,x.body]),[
+  ['/api/bili-duty/runtime-logs-export?delivery=phone',{confirmation:'EXPORT_TO_PHONE'}],
+  ['/api/bili-duty/runtime-diagnostics-export?delivery=phone',{confirmation:'EXPORT_BUSINESS_LOGS',phoneConfirmation:'EXPORT_TO_PHONE'}]])
+ assert.ok(requests.every(x=>x.headers['x-dafeiyu-management-intent']==='1'))
+ assert.match($('report-phone-feedback').textContent,/已写入并核验 Download\/test.zip/)
+ confirm=false;await $('report-export').click();assert.equal(requests.length,2)
+ confirm=true;ok=false;await assert.rejects(()=>$('report-export').click(),/访问手机文件/)
+ assert.doesNotMatch($('report-phone-feedback').textContent,/已写入并核验/);assert.equal(messages.length,2)
+})
+
+
+test('CLI 401 retains owner auth and exports only a labelled local aggregate sample',async t=>{
+ const {publishSchedulerSample}=await import('../lib/runtime-scheduler-snapshot.mjs')
+ const server=createServer((req,res)=>{res.writeHead(401);res.end('private-auth-response')});server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>server.close())
+ const url='http://127.0.0.1:'+server.address().port
+ const {read}=await helper(t,url,{prepare:({duty})=>publishSchedulerSample(duty,{observedAt:Date.now()-5000,pluginVersion:'2.8.6-dev.14',planner:{running:true,expected:true,privateText:'private-model-body'},interaction:{notificationReceive:{nativeReceive:{phase:'push',heartbeatConfirmed:true,socialNativeReady:true,accountTag:'private-account'}}}})})
+ const a=read('live-status-availability.json'),v=read('live-status-snapshot.json');assert.equal(a.httpStatus,401);assert.equal(a.captured,true);assert.equal(a.isLive,false);assert.equal(v.captureSource,'local-sampled');assert.equal(v.isLive,false);assert.ok(v.sampleAgeSeconds>=5);assert.equal(v.notificationReceive.nativeReceive.socialNativeReady,true);assert.doesNotMatch(JSON.stringify(v),/private-/)
+})
+
+
+test('CLI without URL preserves old sample age and rejects symlink samples',async t=>{
+ const {publishSchedulerSample,SCHEDULER_SAMPLE_FILE}=await import('../lib/runtime-scheduler-snapshot.mjs')
+ const {read}=await helper(t,'',{prepare:({duty})=>publishSchedulerSample(duty,{observedAt:Date.now()-3600000,pluginVersion:'2.8.6-dev.14',planner:{running:true},interaction:{}})})
+ assert.equal(read('live-status-availability.json').captured,true);assert.equal(read('live-status-snapshot.json').isLive,false);assert.ok(read('live-status-snapshot.json').sampleAgeSeconds>=3600)
+ const unsafe=await helper(t,'',{prepare:({dir,duty})=>{const target=join(dir,'outside.json');writeFileSync(target,'{}');symlinkSync(target,join(duty,SCHEDULER_SAMPLE_FILE));assert.throws(()=>publishSchedulerSample(duty,{observedAt:Date.now()}),/unsafe-scheduler-sample/)}});assert.equal(unsafe.read('live-status-availability.json').captured,false)
+})
+
+test('运行日志投影真实调度、发送及采样详情；未分类原文与私密参数不进入浏览器摘要',t=>{
+ const d=mkdtempSync(join(tmpdir(),'runtime-detail-'));t.after(()=>rmSync(d,{recursive:true,force:true}));
+ const lines=[
+  '私信扫描结果（仅计数）：'+JSON.stringify({rows:30,alreadySeen:29,scanRemaining:1,sent:0,phase:'process',scanSource:'discovery',text:'PRIVATE_BODY',outcomes:{SECRET_UID:4}}),
+  '原生实时接收：same-account-command-candidate','原生实时接收：transport-error',
+  '视频画面未通过核验：vision_board_grid_mismatch；请查看管理中心视觉状态。',
+  '评论互动决策：已准备表达（等待实际发送门禁及回执）','评论发送结果：已核验回执',
+  '私信发送未核验：send-exception code=137014 type=ResponseCodeException',
+  '私信发送参数核验（脱敏）: wire=form-observed post_count=1 response_platform_code=137014 credential=SECRET_TOKEN',
+  '主 Session 静默同步：宿主注入已返回；本批 8 条，剩余 184 条',
+  '未知输出 PRIVATE_BODY', '原生实时接收：SECRET_TOKEN',
+  '私信扫描结果（仅计数）：{"rows":"SECRET_TOKEN"}',
+ ];writeFileSync(join(d,'duty.log'),lines.map((l,i)=>`2026-12-12T12:00:${String(i).padStart(2,'0')}.000+08:00 ${l}`).join('\n'));
+ const rows=readRuntimeLogs(d,{exportAll:true}).rows.reverse();assert.equal(rows.length,lines.length);assert.equal(rows[0].message,'私信扫描结果');assert.deepEqual(rows[0].counts.map(x=>x.value),[30,29,1,0]);assert.match(rows[0].detail,/防重登记不等于已读或回复/);assert.match(rows[1].detail,/不等于/);assert.equal(rows[2].level,'warning');assert.match(rows[3].detail,/格号/);assert.match(rows[4].detail,/尚未确认/);assert.match(rows[5].detail,/不等于已证实公开可见/);assert.match(rows[6].detail,/137014/);assert.match(rows[7].detail,/137014/);assert.deepEqual(rows[8].counts.map(x=>x.value),[8,184]);assert.match(rows[9].detail,/不显示原文/);assert.ok(rows.every(r=>r.detail||r.counts?.length));assert.doesNotMatch(JSON.stringify(rows),/PRIVATE_BODY|SECRET_TOKEN|SECRET_UID/);
+});
+
+// A malformed optional summary must not discard otherwise available evidence.
+test('malformed configuration and contact cursor summaries stay partial without aborting full export',async t=>{
+ const {read,out}=await helper(t,'',{full:true,prepare:({duty})=>{
+  writeFileSync(join(duty,'config.json'),'[1]');
+  const runtime=join(duty,'accounts','123','runtime');mkdirSync(runtime,{recursive:true});
+  writeFileSync(join(runtime,'dm-autoreply-state.json'),JSON.stringify({people:{123:{lastInboundOutcome:{status:'delivered',at:1}}}}));
+  writeFileSync(join(runtime,'dm-poll-cursor.json'),JSON.stringify({people:42}));
+ }});
+ const coverage=read('diagnostic-coverage.json');
+ assert.equal(coverage.fullCausalCoverage,false);
+ for(const code of ['invalid-summary-shape-config','invalid-summary-shape-dm-cursor-people'])assert.ok(coverage.missingOrUnobservable.includes(code),code);
+ assert.equal(read('dm-inbound-outcomes.json').recordedContacts,1);
+ assert.ok(existsSync(join(out,'_diagnostics','memory-export-coverage.json')));
 });

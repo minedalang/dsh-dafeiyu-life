@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {createLifeAgentEvents,projectVideoRoundFeedback} from '../lib/life-agent-events.mjs'
+import {createLifeAgentEvents,projectVideoRoundFeedback,projectLifeVideoEpisodeFeedback} from '../lib/life-agent-events.mjs'
 import {createAutonomousPlanner,plannerActionMenu,validateOfferedLifeAction} from '../lib/autonomous-planner.mjs'
 
 const A='a'.repeat(16),B='b'.repeat(16)
@@ -99,7 +99,9 @@ test('shadow can inspect real round result but never delegates video or claims v
   completedRound(x,{pickedCount:null})
   x.time+=20*60_000
   const result=await x.planner.tick({force:true})
-  assert.equal(result.result,'invalid-decision') // shadow may observe an actual round but cannot synthesize a new launch
+  assert.equal(result.result,'shadow-would-explore') // shadow records intent only; no actual launch
+  assert.equal(x.events.status().recentVideoRounds.length,1)
+  assert.equal(x.events.status().videoStartsToday,1) // only the pre-existing verified round
   assert.equal(x.videoLaunches,0)
   assert.match(x.prompts[0],/"pickedCount":null/)
   assert.equal(x.events.status().timeline[0].videoRoundFeedbackOffered,true)
@@ -160,7 +162,8 @@ test('completed-round signals outrank periodic quiet events, without displacing 
 
 test('true video round end uses stable random round receipt for an account-specific wake, not launch timestamp',()=>{
   const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
-  assert.match(index,/lifeAgentEvents\.offer\(\{kind:'video-round-ended',platform:'bilibili',sourceKey:videoRoundReceiptId\}\)/)
+  assert.match(index,/readId:randomBytes\(12\)\.toString\('hex'\)/)
+  assert.match(readFileSync(new URL('../lib/life-home-feed-evidence.mjs',import.meta.url),'utf8'),/canonicalReceiptId:'home-read:'\+readId/)
   assert.doesNotMatch(index,/const videoRoundLifeEventKey=String\(Date\.now\(\)\)/)
 })
 
@@ -218,12 +221,15 @@ test('capability inspection only exposes allowlisted reasons and keeps execution
   assert.doesNotMatch(JSON.stringify(reg.inspect()),/cookie|uid 123|abc/)
 })
 
-test('a zero exit alone cannot issue a life wake when persisted completion receipt failed',()=>{
+test('a native read cannot issue a canonical receipt when Episode persistence fails',async()=>{
   const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
-  assert.match(index,/let verifiedVideoRoundCompletion=false/)
-  assert.match(index,/verifiedVideoRoundCompletion=completed\?\.ok===true&&completed\?\.updated===true&&completed\?\.state==='completed'/)
-  assert.match(index,/if\(code===0&&verifiedVideoRoundCompletion&&videoRoundReceiptId&&lifeAgentEvents/)
-  assert.doesNotMatch(index,/if\(code===0&&videoRoundReceiptId&&lifeAgentEvents/)
+  const {openLifeHomeEpisode}=await import('../lib/life-home-feed-evidence.mjs')
+  const proof={ok:true,verified:true,videos:[{bvid:'BV1234567890',title:'fixture'}]}
+  const args={isCurrent:()=>true,read:async()=>proof,readId:'a'.repeat(24)}
+  assert.deepEqual(await openLifeHomeEpisode({...args,begin:()=>({ok:false})}),{started:false,reason:'adapter-error'})
+  const ok=await openLifeHomeEpisode({...args,begin:()=>({ok:true,id:'b'.repeat(24)})})
+  assert.equal(ok.canonicalReceiptId,'home-read:'+args.readId)
+  assert.match(index,/begin:\(id,proof\)=>lifeOpportunities.beginHomeDiscovery\(id,proof,scopeBefore\)/)
 })
 
 test('read-only feedback availability is independent of video launch cooldown, adapter and video quota',async()=>{
@@ -243,4 +249,25 @@ test('read-only feedback availability is independent of video launch cooldown, a
   assert.ok(noQuota.videoFeedbackEarliestAt>t)
   assert.equal(lifeExperienceReadiness({config:cfg,planner:{runs:2},
     events:{...ev,ok:false},at:t}).videoFeedbackEarliestAt,null)
+})
+
+
+test('native canonical video feedback is bounded anonymous read evidence, not a subprocess or full view',()=>{
+ const rows=[{id:'private-intent',episodeHistory:[
+  {action:'browse-home',homeReceipt:'verified-home-candidates',at:START-1000,bvid:'BV1abcde1234',title:'not exported'},
+  {action:'browse-home',homeReceipt:'verified-home-picks',at:START-900},
+  {action:'browse-home',at:START-800},
+  {action:'inspect-video',at:START-500},
+  {action:'observe-video',at:START-400,frameCount:2},
+  {action:'observe-video',at:START-300},
+  {action:'episode-chapter',at:START-200},
+  {action:'life-write-verified',at:START-100},
+  {action:'search',at:START-49*3600_000},
+  {action:'inspect-video',at:START+1}]},
+ {episodeHistory:[{action:'episode-chapter',at:START}]}]
+ const result=projectLifeVideoEpisodeFeedback(rows,{at:START});assert.equal(result.length,1)
+ assert.deepEqual(result[0],{ageMinutes:0,homeDiscoverySteps:1,legacyHomeSelectionSteps:1,unknownHomeSteps:1,publicSearchSteps:0,metadataSteps:1,creatorSteps:0,discussionSteps:0,visualObservationSteps:1,proof:'canonical-episode-steps-not-tool-totals-or-full-viewing'})
+ assert.doesNotMatch(JSON.stringify(result),/private-intent|BV1abcde1234|not exported|exitCode|pickedCount/)
+ assert.equal(projectLifeVideoEpisodeFeedback([...rows,...rows,...rows,...rows],{at:START}).length,3)
+ assert.deepEqual(projectLifeVideoEpisodeFeedback(rows,{at:START,limit:0}),[])
 })

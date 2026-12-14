@@ -106,7 +106,7 @@ test('反思只能使用衰减证据，并要求领悟 + 行为变化，不会�
  const dir=home();let clock=t0,usedPrompt='',committed=[]
  try{
   const gate=createLifeMemoryGateway({getAccountTag:()=>ACCOUNT_TAG,dataDir:dir,getConfig:config,now:()=>clock})
-  gate.recordEvents([event()]);const reflect=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:gate,now:()=>clock,
+  gate.recordEvents([event()]);const reflect=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:gate,getAccountTag:()=>ACCOUNT_TAG,now:()=>clock,
    invokeModel:async prompt=>{usedPrompt=prompt;return JSON.stringify({memories:[{candidate_ids:[reflect.list('pending')[0].id],insight:'我发现真实交流比重复流水账更有意义。',behavior:'以后我希望更珍惜新的共同经历。',importance:.7,tags:['理解']}],note:'形成了认识'})},
    commitMemories:items=>{committed=items;return {added:1,rows:items.map((i,n)=>({id:'m'+n,candidateIds:i.candidateIds}))}}})
   reflect.addEvents([event()])

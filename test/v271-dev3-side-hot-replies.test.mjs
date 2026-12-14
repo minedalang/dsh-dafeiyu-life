@@ -7,7 +7,7 @@ import {createCommentInteract} from '../lib/comment-interact.mjs'
 const BV='BV1abcdEFG12'
 const home=async fn=>{const dir=mkdtempSync(join(tmpdir(),'legacy-side-hot-retired-'));try{return await fn(dir)}finally{rmSync(dir,{recursive:true,force:true})}}
 async function scenario(dir){
- const now=Date.now(),sent=[],incoming=[],cfg={watchReplies:true,watchTop:false,watchAt:false,allowGeneralReplies:true,
+ const now=Date.now(),sent=[],incoming=[],cfg={watchReplies:true,watchTop:false,watchAt:false,allowGeneralReplies:true,allowLifeSelectedDiscussion:true,
    sideHotEnabled:true,replyPerPoll:1,replyPerDay:5,globalDailyLimit:20,topCount:12}
  let readHot=0
  const event=id=>({user:{mid:123,uname:'观众'},item:{business_id:1,subject_id:987,source_id:id,root_id:777,
@@ -35,7 +35,7 @@ test('old toggle cannot authorize side replies; only Life-selected same-BV comme
  const x=await scenario(dir)
  await x.create().poll()
  x.cfg.sideHotEnabled=false
- const result=await x.create().offerLifeSelectedDiscussion({bvid:BV,accountUid:'900',sourceId:'intention:'+'a'.repeat(24)+':discussion',
+ const result=await x.create().offerLifeSelectedDiscussion({bvid:BV,accountUid:'900',sourceId:'intention:'+'a'.repeat(24)+':discussion',isCurrent:()=>true,selectedRpid:'800',
    comments:[{rpid:'800',mid:'333',content:'感觉音乐很舒服',time:Math.floor(Date.now()/1000)}]})
  assert.equal(result.ok,true)
  assert.equal(result.queued,1)

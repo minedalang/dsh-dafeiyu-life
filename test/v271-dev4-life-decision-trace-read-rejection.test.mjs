@@ -70,6 +70,8 @@ test('model error traces retain its safe error class rather than raw response',(
   assert.equal(result.result,'invalid-decision')
   const run=trace.get(result.traceId).run
   assert.ok(run.steps.some(x=>x.type==='model-choice'&&x.code==='model-json-invalid'))
+  const choice=run.steps.find(x=>x.type==='model-choice');assert.equal(choice.reasonProvided,false);assert.equal(choice.reasonChars,0)
+  assert.equal(run.steps.find(x=>x.type==='execution-plan').kind,'invalid-decision')
   assert.doesNotMatch(JSON.stringify(run),/unparsed private text/)
 }))
 

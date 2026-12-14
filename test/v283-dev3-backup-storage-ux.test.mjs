@@ -145,7 +145,7 @@ test('production wait script and native maintenance branch render the same real 
  row=job('waiting','wait-exit');await tick();assert.equal($('cancel').disabled,false);await $('cancel').click();assert.equal(posted,true);assert.match($('heading').textContent,/预约已取消/)
  row=job('completed','done');await tick();assert.ok($('restore-stages').children.every(x=>x.dataset.state==='done'))
  const client=source('client.js'),branch=client.slice(client.indexOf('      if (maintenance && !cfg) {'),client.indexOf('      if (!cfg) {',client.indexOf('      if (maintenance && !cfg) {')))
- const h=(type,props,...children)=>({type,props,children}),render=maintenance=>runInNewContext('(function(){'+branch+'})()',{maintenance,cfg:null,h,busy:'',API:'/api/bili-duty'})
+ const h=(type,props,...children)=>({type,props,children}),render=maintenance=>runInNewContext('(function(){'+branch+'})()',{maintenance,cfg:null,h,busy:'',API:'/api/bili-duty',DeveloperAnnouncements:()=>null,announcementPageRef:{current:null}})
  const flatten=node=>node==null?'':typeof node==='object'?node.children.map(flatten).join(' '):String(node)
  const running=flatten(render(job('running','stage')));assert.match(running,/正在恢复肥鱼资料/);assert.match(running,/构建恢复临时目录 执行中/)
  const failed=flatten(render({...job('failed','inventory'),reason:'测试失败路径'}));assert.match(failed,/核验待保留原资料 未通过/);assert.match(failed,/测试失败路径/)
@@ -170,6 +170,7 @@ test('same-character rollback replaces changed and new memories, retains unrelat
  const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
  const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs')
  const {restorePortableMemoryRollback}=await import('../lib/cold-state-snapshot.mjs')
+ const {createMainSessionRecovery,MAIN_SESSION_RECOVERY_FILE}=await import('../lib/main-session-recovery.mjs')
  const {portableDisasterPreview,queuePortableDisaster,runPortableDisasterJob,readPortableDisasterJob}=await import('../lib/portable-disaster-queue.mjs')
  const {queueDomainMigration}=await import('../lib/storage-migration-queue.mjs')
  const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-memory-revert-')),root=join(tmp,'live'),file=join(tmp,'backup.json'),id='11111111-1111-4111-8111-111111111111'
@@ -178,6 +179,7 @@ test('same-character rollback replaces changed and new memories, retains unrelat
  try{
   put('character-identity.json',{version:1,id,createdAt:1000});put('life-memory/episodic.json',ep('correct'));const backup=createLifeMemoryBackup(root);fs.writeFileSync(file,JSON.stringify(backup))
   put('life-memory/episodic.json',ep('incorrect',true));put('life-memory/archive/2026-11.jsonl',JSON.stringify({version:1,id:'new-event',event:{kind:'watch',text:'wrong'}})+'\n');put('embedding-memory-index/manifest.json','stale index');put('config.json',{masterEnabled:false,personaPrompt:'current settings'});put('duty.md','keep business');put('accounts/123/receipt.json','keep receipt');
+  const recovery=createMainSessionRecovery({dataDir:root}),key={policy:'a'.repeat(64),scope:'b'.repeat(64)};recovery.bind(key,6)
   const args={root,memory:file,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})}
   assert.throws(()=>restorePortableMemoryRollback({...args,progress:s=>{if(s==='verify-live')throw Error('injected')}}),/已恢复原资料/)
   assert.equal(JSON.parse(fs.readFileSync(join(root,'life-memory/episodic.json'))).episodes.length,2)
@@ -191,6 +193,7 @@ test('same-character rollback replaces changed and new memories, retains unrelat
   assert.equal(fs.existsSync(join(root,'embedding-memory-index/manifest.json')),false);assert.equal(fs.existsSync(join(root,'life-memory/archive/2026-11.jsonl')),false)
   assert.equal(fs.readFileSync(join(root,'duty.md'),'utf8'),'keep business');assert.equal(fs.readFileSync(join(root,'accounts/123/receipt.json'),'utf8'),'keep receipt');assert.equal(JSON.parse(fs.readFileSync(join(root,'config.json'))).personaPrompt,'current settings');assert.equal(JSON.parse(fs.readFileSync(join(root,'config.json'))).masterEnabled,false)
   assert.equal(JSON.parse(fs.readFileSync(join(result.safeguardPaths[0],'life-memory/episodic.json'))).episodes.length,2)
+  assert.equal(JSON.parse(fs.readFileSync(join(root,MAIN_SESSION_RECOVERY_FILE))).scope,null);assert.equal(recovery.bind(key,12).floor,12)
  }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 })
 
@@ -218,7 +221,7 @@ test('restore and file-selection UI exposes pending cancel, shared styling and s
  assert.match(html,/input\[type="file"\]::file-selector-button/);assert.match(html,/class="model-import-row"><input id="embedding-import-file"/);assert.doesNotMatch(html,/魔搭下载/)
  assert.match(html,/#disaster-restore-dialog\{width:min\(760px/);assert.match(html,/#disaster-source-form>label:not\(\.disaster-confirm-row\)/);assert.match(html,/class="disaster-confirm-row"/)
  assert.match(source('lib/management-console.js'),/job\.canCancel===true/);assert.match(source('lib/management-console.js'),/后悔 · 停止恢复/)
- assert.match(html,/后悔 · 取消预约/);assert.match(html,/id="restore-reservation-banner"/);assert.match(ui,/const payload=\{\.\.\.disasterBasePayload\(source\),scope:'memory'\}/);assert.match(ui,/request\('\/disaster-restore\/schedule',\{\.\.\.payload,revision:preview.revision,confirmed:true\}\)/);assert.match(ui,/master.disabled=state.disasterPending===true/)
+ assert.match(html,/后悔 · 取消预约/);assert.match(html,/id="restore-reservation-banner"/);assert.match(ui,/const payload=\{\.\.\.disasterBasePayload\(source\),scope:'memory'\}/);assert.match(ui,/request\('\/disaster-restore\/schedule',\{\.\.\.payload,revision:preview.revision,confirmed:true,clearMissingLongTerm:preview.clearMissingLongTerm===true\}\)/);assert.match(ui,/master.disabled=state.disasterPending===true/)
  assert.match(host,/portableDisasterNeedsMaintenance\(bootRoot\).*registerMigrationMaintenance/);assert.match(source('lib/migration-wait.js'),/row.kind==='restore'/);assert.match(source('client.js'),/disabled: st\?\.disasterPending===true/)
 })
 
@@ -535,12 +538,13 @@ test('独立恢复助手提供仅限本机、一次性凭据的安全停止控�
  const {portableDisasterPreview,queuePortableDisaster,cancelPortableDisaster,runPortableDisasterJob,openPortableDisasterStatus,readPortableDisasterJob}=await import('../lib/portable-disaster-queue.mjs')
  const temp=fs.mkdtempSync(join(tmpdir(),'dsh-offline-control-')),root=join(temp,'live'),id='11111111-1111-4111-8111-111111111111'
  let releasePause,enteredPause;const entered=new Promise(resolve=>{enteredPause=resolve})
+ let conflictPid=99,secondPause;const secondEntered=new Promise(resolve=>{secondPause=resolve})
  let running
  try{
   fs.mkdirSync(root);fs.writeFileSync(join(root,'character-identity.json'),JSON.stringify({version:1,id,createdAt:1000}));fs.writeFileSync(join(root,'original.txt'),'original bytes')
   const memory=createLifeMemoryBackup(root),preview=portableDisasterPreview(root,null,memory)
   const queued=queuePortableDisaster({root,memory,revision:preview.revision,confirmed:true,workerScript:'fake',parentPid:91231,spawnImpl:()=>({pid:91232,unref(){}})})
-  running=runPortableDisasterJob({root,jobId:queued.id,isAlive:()=>false,inspectProcesses:()=>({ok:false,conflicts:['python.exe'],conflictProcesses:[{name:'python.exe',pid:99}]}),pause:()=>{enteredPause();return new Promise(resolve=>{releasePause=resolve})}})
+  running=runPortableDisasterJob({root,jobId:queued.id,isAlive:()=>false,inspectProcesses:()=>({ok:false,conflicts:['python.exe'],conflictProcesses:[{name:'python.exe',pid:conflictPid}]}),pause:()=>{if(conflictPid===99)enteredPause();else secondPause();return new Promise(resolve=>{releasePause=resolve})}})
   await entered
   const sidecar=JSON.parse(fs.readFileSync(root+'.portable-disaster-control.json','utf8'))
   assert.equal(sidecar.id,queued.id);assert.equal(Object.hasOwn(sidecar,'token'),false)
@@ -555,6 +559,10 @@ test('独立恢复助手提供仅限本机、一次性凭据的安全停止控�
   const {EventEmitter}=await import('node:events');let opened
   await openPortableDisasterStatus(root,{platform:'win32',spawnImpl:(exe,args,opts)=>{opened={exe,args,opts};const child=new EventEmitter();child.unref=()=>{};queueMicrotask(()=>child.emit('spawn'));return child}})
   assert.match(opened.args[0],/^http:\/\/127\.0\.0\.1:/)
+  conflictPid=100;releasePause();await secondEntered
+  const latest=await (await fetch(base+'status')).json()
+  assert.deepEqual(latest.conflicts,[{name:'python.exe',pid:100}])
+  assert.match(fs.readFileSync(queued.offlineStatusPath,'utf8'),/python\.exe \(PID 100\)/)
   const wrongOrigin=await fetch(base+'stop',{method:'POST',headers:{origin:'https://evil.example','content-type':'application/json','x-dsh-offline-control':control.token},body:JSON.stringify({id:queued.id})})
   assert.equal(wrongOrigin.status,403)
   const wrongToken=await fetch(base+'stop',{method:'POST',headers:{origin:`http://127.0.0.1:${sidecar.port}`,'content-type':'application/json','x-dsh-offline-control':'wrong-token'},body:JSON.stringify({id:queued.id})})
@@ -607,15 +615,35 @@ test('完整业务包可直接预约同角色记忆回退，但不能覆盖其�
  const put=(name,value)=>{const p=join(root,name);fs.mkdirSync(join(p,'..'),{recursive:true});fs.writeFileSync(p,typeof value==='string'?value:JSON.stringify(value))}
  const ep=text=>({version:1,episodes:[{id:'ep-demo',kind:'watch',stage:'clear',text,at:1772450000000}],archiveKeys:[],updatedAt:1772450001000})
  try{
-  put('character-identity.json',{version:1,id,createdAt:1000});put('life-memory/episodic.json',ep('备份'));put('long-term-memory/dafeiyu.json',{version:3,memories:[],traces:[],deleted:[]});const backup=createBackup({root,config:{personaPrompt:'旧配置'}})
+  put('character-identity.json',{version:1,id,createdAt:1000});put('life-memory/episodic.json',ep('备份'));const backup=createBackup({root,config:{personaPrompt:'旧配置'}});assert.equal(fs.existsSync(join(root,'long-term-memory/dafeiyu.json')),false)
   put('life-memory/episodic.json',ep('当前'));put('duty.md','保留当前规则');put('config.json',{masterEnabled:false,personaPrompt:'当前配置'})
   put('life-memory/private-insights.json',{version:1,insights:[{id:'private'}]});assert.throws(()=>portableDisasterPreview(root,backup,null,'memory'),/私密记忆/);fs.rmSync(join(root,'life-memory/private-insights.json'))
   const preview=portableDisasterPreview(root,backup,null,'memory');assert.equal(preview.memorySource,'business');assert.equal(preview.scope,'memory')
   const queued=queuePortableDisaster({root,business:backup,scope:'memory',revision:preview.revision,confirmed:true,workerScript:'fake',parentPid:91231,spawnImpl:()=>({pid:process.pid,unref(){}})})
-  const result=await runPortableDisasterJob({root,jobId:queued.id,isAlive:()=>false,inspectProcesses:()=>({ok:true})});assert.equal(result.ok,true,JSON.stringify(result));assert.equal(JSON.parse(fs.readFileSync(join(root,'life-memory/episodic.json'))).episodes[0].text,'备份');assert.equal(fs.readFileSync(join(root,'duty.md'),'utf8'),'保留当前规则');assert.equal(JSON.parse(fs.readFileSync(join(root,'config.json'))).personaPrompt,'当前配置');assert.equal(JSON.parse(fs.readFileSync(join(result.safeguardPaths[0],'life-memory/episodic.json'))).episodes[0].text,'当前')
+  const result=await runPortableDisasterJob({root,jobId:queued.id,isAlive:()=>false,inspectProcesses:()=>({ok:true})});assert.equal(result.ok,true,JSON.stringify(result));assert.equal(JSON.parse(fs.readFileSync(join(root,'life-memory/episodic.json'))).episodes[0].text,'备份');assert.deepEqual(JSON.parse(fs.readFileSync(join(root,'long-term-memory/dafeiyu.json'))).memories,[]);assert.equal(fs.readFileSync(join(root,'duty.md'),'utf8'),'保留当前规则');assert.equal(JSON.parse(fs.readFileSync(join(root,'config.json'))).personaPrompt,'当前配置');assert.equal(JSON.parse(fs.readFileSync(join(result.safeguardPaths[0],'life-memory/episodic.json'))).episodes[0].text,'当前')
  }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 })
 
+
+test('历史业务包缺少长期层时仅经明确确认置空，停机事务保留原长期记忆',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path');const {createBackup,validateBackup}=await import('../lib/data-backup.mjs');const {portableDisasterPreview,queuePortableDisaster,runPortableDisasterJob}=await import('../lib/portable-disaster-queue.mjs');const {restorePortableMemoryRollback}=await import('../lib/cold-state-snapshot.mjs')
+ const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-legacy-memory-')),root=join(tmp,'live'),id='11111111-1111-4111-8111-111111111111',name='long-term-memory/dafeiyu.json',legacy='long-term-memory/old-session.json'
+ const put=(n,v)=>{const p=join(root,n);fs.mkdirSync(join(p,'..'),{recursive:true});fs.writeFileSync(p,JSON.stringify(v))}
+ const ep=text=>({version:1,episodes:[{id:'ep-demo',kind:'watch',stage:'clear',text,at:1772450000000}],archiveKeys:[],updatedAt:1772450001000})
+ try{
+  put('character-identity.json',{version:1,id,createdAt:1000});put('life-memory/episodic.json',ep('备份'))
+  const backup=createBackup({root,config:{}});delete backup.files[name];delete backup.manifest.files[name];const sealed=JSON.stringify(backup);assert.equal(validateBackup(backup).memoryCore.longTerm,false)
+  put('life-memory/episodic.json',ep('当前'));put('config.json',{masterEnabled:true,personaPrompt:'当前配置'});const current={version:3,scope:'dafeiyu-identity',memories:[{id:'later',text:'新记忆'}],traces:[],deleted:[]};put(name,current);put(legacy,{version:2,memories:[{id:'legacy',text:'旧会话记忆'}],traces:[],deleted:[]})
+  const preview=portableDisasterPreview(root,backup,null,'memory');assert.equal(preview.clearMissingLongTerm,true);assert.equal(JSON.stringify(backup),sealed)
+  const args={root,business:backup,scope:'memory',revision:preview.revision,confirmed:true,workerScript:'fake',parentPid:91231,spawnImpl:()=>({pid:process.pid,unref(){}})}
+  assert.throws(()=>queuePortableDisaster(args),/明确确认清空/);assert.deepEqual(JSON.parse(fs.readFileSync(join(root,name))),current)
+  const snapshot=join(tmp,'source.json');fs.writeFileSync(snapshot,sealed);assert.throws(()=>restorePortableMemoryRollback({root,snapshot,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})}),/请先确认/)
+  put('life-memory/private-insights.json',{version:1,insights:[{id:'private'}]});assert.throws(()=>portableDisasterPreview(root,backup,null,'memory'),/私密记忆/);fs.rmSync(join(root,'life-memory/private-insights.json'))
+  const corrupt=structuredClone(backup);corrupt.files['life-memory/episodic.json']='{}';assert.throws(()=>portableDisasterPreview(root,corrupt,null,'memory'))
+  const queued=queuePortableDisaster({...args,clearMissingLongTerm:true});const result=await runPortableDisasterJob({root,jobId:queued.id,isAlive:()=>false,inspectProcesses:()=>({ok:true})});assert.equal(result.ok,true,JSON.stringify(result));assert.equal(JSON.stringify(backup),sealed);assert.equal(fs.readFileSync(snapshot,'utf8'),sealed)
+  assert.equal(JSON.parse(fs.readFileSync(join(root,'life-memory/episodic.json'))).episodes[0].text,'备份');assert.deepEqual(JSON.parse(fs.readFileSync(join(root,name))).memories,[]);assert.equal(fs.existsSync(join(root,legacy)),false);assert.deepEqual(JSON.parse(fs.readFileSync(join(result.safeguardPaths[0],name))),current);assert.equal(fs.existsSync(join(result.safeguardPaths[0],legacy)),true);assert.equal(JSON.parse(fs.readFileSync(join(root,'config.json'))).masterEnabled,false);assert.equal(JSON.parse(fs.readFileSync(join(root,'config.json'))).personaPrompt,'当前配置')
+ }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+})
 
 test('portable stage reuse requires exact current original and verified stage; altered stage is not activated',async()=>{
  const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path');const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs');const {restorePortableDisaster}=await import('../lib/cold-state-snapshot.mjs')
@@ -731,4 +759,142 @@ test('offline rollback launcher uses installed runtime and publishes verified ro
   const cmd=buildPortableRollbackLauncher("C:\\鱼的资料'夹",job.id,{runtime:'C:\\DSH\\node.exe',script:'C:\\插件\\tools\\cold-maintenance.mjs'});assert.match(cmd,/^[\x00-\x7f]+$/)
   const decoded=Buffer.from(cmd.match(/-EncodedCommand ([A-Za-z0-9+/=]+)/)[1],'base64').toString('utf16le');assert.match(decoded,/rollback-portable-request/);assert.ok(decoded.includes(job.id));assert.ok(decoded.includes("鱼的资料''夹"))
  }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+})
+
+
+test('scoped rollback restores ordinary old experiences without reviving current forgetting or revoked evictions',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
+ const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs'),{restorePortableMemoryRollback}=await import('../lib/cold-state-snapshot.mjs')
+ const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-memory-forgetting-')),root=join(tmp,'live'),file=join(tmp,'backup.json')
+ const put=(name,value)=>{const p=join(root,name);fs.mkdirSync(join(p,'..'),{recursive:true});fs.writeFileSync(p,JSON.stringify(value))}
+ const ids=['e-111111111111111111','e-222222222222222222','e-333333333333333333','e-444444444444444444','e-555555555555555555']
+ const ep=(id,text,stage='clear')=>({id,kind:'watch',stage,text,at:1772450000000})
+ const snap=episodes=>({version:1,episodes,archiveKeys:episodes.map(x=>x.id),updatedAt:1772450001000})
+ try{
+  put('character-identity.json',{version:1,id:'11111111-1111-4111-8111-111111111111',createdAt:1000})
+  const old=snap(ids.slice(0,4).map(id=>ep(id,'old '+id)));put('life-memory/episodic.json',old)
+  const backup=createLifeMemoryBackup(root);fs.writeFileSync(file,JSON.stringify(backup));const original=fs.readFileSync(file)
+  const live=snap([ep(ids[0],'new text'),ep(ids[1],'faded','fuzzy'),ep(ids[2],'','forgotten'),ep(ids[4],'new experience')]);live.archiveKeys.push(ids[3]);put('life-memory/episodic.json',live);put('detail-protection/revocations-v1.json',{version:1,ids:ids.slice(1,4)})
+  const result=restorePortableMemoryRollback({root,memory:file,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})});assert.equal(result.ok,true)
+  const after=JSON.parse(fs.readFileSync(join(root,'life-memory/episodic.json'),'utf8'))
+  assert.deepEqual(after.episodes,[old.episodes[0],live.episodes[1],live.episodes[2]])
+  assert.deepEqual(JSON.parse(fs.readFileSync(join(root,'detail-protection/revocations-v1.json'),'utf8')).ids,ids.slice(1,4))
+  assert.ok(after.archiveKeys.includes(ids[3]));assert.deepEqual(fs.readFileSync(file),original)
+  assert.deepEqual(JSON.parse(fs.readFileSync(join(result.safeguardPaths[0],'life-memory/episodic.json'),'utf8')),live)
+ }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+})
+
+
+test('same-character memory rollback keeps identity deletion history without restoring deleted rows',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
+ const {createLifeMemoryBackup,createBackup}=await import('../lib/data-backup.mjs'),{restorePortableMemoryRollback}=await import('../lib/cold-state-snapshot.mjs')
+ const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-identity-forgetting-')),name='long-term-memory/dafeiyu.json'
+ const row=(id,text)=>({id,text,category:'event',importance:.7,tags:[],at:'2026-12-01T00:00:00.000Z'})
+ const removed=(id,text,deletedAt)=>({...row(id,text),deletedAt})
+ const oldDeleted=removed('old-deleted','historical deletion','2026-12-02T00:00:00.000Z'),newDeleted=removed('removed','same text','2026-12-09T00:00:00.000Z')
+ const snap=(memories,deleted)=>({version:3,scope:'dafeiyu-identity',policy:{},memories,traces:[],deleted,migration:{legacySessionFiles:[]}})
+ try{
+  for(const kind of ['standalone','business']){
+   const root=join(tmp,kind),file=join(tmp,kind+'.json')
+   const put=(name,value)=>{const p=join(root,name);fs.mkdirSync(join(p,'..'),{recursive:true});fs.writeFileSync(p,JSON.stringify(value))}
+   put('character-identity.json',{version:1,id:'11111111-1111-4111-8111-111111111111',createdAt:1000})
+   put('life-memory/episodic.json',{version:1,episodes:[],archiveKeys:[],updatedAt:0})
+   const old=snap([row('removed','same text'),row('keep','same text')],[oldDeleted]);put(name,old)
+   const backup=kind==='standalone'?createLifeMemoryBackup(root):createBackup({root,config:{}})
+   fs.writeFileSync(file,JSON.stringify(backup));const original=fs.readFileSync(file)
+   const live=snap([row('later','later memory')],[newDeleted]);put(name,live)
+   const result=restorePortableMemoryRollback({root,[kind==='standalone'?'memory':'snapshot']:file,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})});assert.equal(result.ok,true)
+   const after=JSON.parse(fs.readFileSync(join(root,name),'utf8'))
+   assert.deepEqual(after.memories,[old.memories[1]]);assert.deepEqual(after.deleted,[oldDeleted,newDeleted])
+   assert.deepEqual(fs.readFileSync(file),original);assert.deepEqual(JSON.parse(fs.readFileSync(join(result.safeguardPaths[0],name),'utf8')),live)
+  }
+ }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+})
+
+
+test('identity rollback retains existing capacity and refuses to discard deletion history',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
+ const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs'),{restorePortableMemoryRollback}=await import('../lib/cold-state-snapshot.mjs')
+ const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-identity-deletion-capacity-')),root=join(tmp,'live'),name='long-term-memory/dafeiyu.json',file=join(tmp,'backup.json')
+ const put=(n,v)=>{const p=join(root,n);fs.mkdirSync(join(p,'..'),{recursive:true});fs.writeFileSync(p,JSON.stringify(v))}
+ const row=id=>({id,text:'history '+id,category:'event',importance:.7,tags:[],deletedAt:'2026-12-01T00:00:00.000Z'})
+ const snap=deleted=>({version:3,scope:'dafeiyu-identity',policy:{},memories:[],traces:[],deleted,migration:{legacySessionFiles:[]}})
+ try{
+  put('character-identity.json',{version:1,id:'11111111-1111-4111-8111-111111111111',createdAt:1000})
+  put('life-memory/episodic.json',{version:1,episodes:[],archiveKeys:[],updatedAt:0})
+  put(name,snap([row('shared'),row('old-only')]))
+  fs.writeFileSync(file,JSON.stringify(createLifeMemoryBackup(root)))
+  const original=fs.readFileSync(file)
+  const live=snap([{...row('shared'),deletedAt:'2026-12-09T00:00:00.000Z'},...Array.from({length:1499},(_,i)=>row('current-'+i))]);put(name,live)
+  const args={root,memory:file,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})}
+  assert.throws(()=>restorePortableMemoryRollback(args),/结构不兼容/)
+  assert.deepEqual(JSON.parse(fs.readFileSync(join(root,name),'utf8')),live);assert.deepEqual(fs.readFileSync(file),original)
+  live.deleted.pop();put(name,live)
+  assert.equal(restorePortableMemoryRollback(args).ok,true)
+  const after=JSON.parse(fs.readFileSync(join(root,name),'utf8'))
+  assert.deepEqual(after.deleted,[row('old-only'),...live.deleted]);assert.equal(after.deleted.length,1500)
+ }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+})
+
+
+test('Windows portable helper selects independently verified Node instead of relaunching branded DSH runtime',async()=>{
+ const {resolvePortableDisasterRuntime,buildPortableRollbackLauncher}=await import('../lib/portable-disaster-queue.mjs')
+ const runtime='C:\\Apps\\DSH NEXT.exe',root='D:\\鱼的资料\\bili-duty',script='C:\\插件\\tools\\cold-maintenance.mjs',node='C:\\Program Files\\nodejs\\node.exe'
+ const env={ProgramFiles:'C:\\Program Files',Path:'D:\\untrusted',ELECTRON_RUN_AS_NODE:'1',NODE_OPTIONS:'--require host-preload.js',NODE_PATH:'host-modules',node_options:'--require other-host-preload.js'}
+ const calls=[]
+ const opts={root,script,platform:'win32',runtime,electron:true,env,exists:p=>p===node,exec:(exe,args,opts)=>{calls.push({exe,args,opts});return {status:0,stdout:'portable-node-ready'}}}
+ const route=resolvePortableDisasterRuntime(opts)
+ assert.equal(route.source,'standalone-node');assert.equal(route.runtime,node);assert.equal(route.electron,false)
+ assert.equal(calls.length,1);assert.equal(calls[0].exe,node);assert.equal(calls[0].args.at(-1),script);assert.equal(calls[0].opts.cwd,'D:\\鱼的资料');assert.equal(calls[0].opts.shell,false);assert.match(calls[0].args[1],/node:sqlite/)
+ for(const key of ['ELECTRON_RUN_AS_NODE','NODE_OPTIONS','NODE_PATH','node_options'])assert.equal(Object.hasOwn(route.env,key),false)
+ assert.equal(env.ELECTRON_RUN_AS_NODE,'1');assert.equal(route.env.Path,env.Path)
+ const cmd=buildPortableRollbackLauncher(root,'11111111-1111-4111-8111-111111111111',{...route,script})
+ const ps=Buffer.from(cmd.match(/-EncodedCommand ([A-Za-z0-9+/=]+)/)[1],'base64').toString('utf16le');assert.ok(ps.includes(node));assert.match(ps,/Remove-Item Env:ELECTRON_RUN_AS_NODE/);assert.doesNotMatch(ps,/DSH NEXT\.exe/)
+ const old=resolvePortableDisasterRuntime({...opts,exec:()=>({status:1,stdout:'portable-node-ready'})});assert.equal(old.runtime,runtime);assert.equal(old.source,'host-runtime');assert.equal(old.env.ELECTRON_RUN_AS_NODE,'1')
+ assert.equal(resolvePortableDisasterRuntime({...opts,exists:()=>false,exec:()=>assert.fail('no arbitrary PATH lookup')}).runtime,runtime)
+ const native=resolvePortableDisasterRuntime({...opts,runtime:node,electron:false,exists:()=>false});assert.equal(native.source,'native-node')
+ assert.equal(resolvePortableDisasterRuntime({...opts,platform:'linux',exec:()=>assert.fail('Windows-only probe')}).runtime,runtime)
+})
+
+test('portable recovery uses the selected executable but still blocks every remaining DSH PID until genuinely stopped',async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join,dirname}=await import('node:path')
+ const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs')
+ const {portableDisasterPreview,queuePortableDisaster,runPortableDisasterJob,readPortableDisasterJob,inspectPortableDisasterProcesses}=await import('../lib/portable-disaster-queue.mjs')
+ const {runtimeProcessesStopped}=await import('../lib/storage-cleanup-queue.mjs')
+ const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-independent-worker-')),root=join(tmp,'live'),id='11111111-1111-4111-8111-111111111111'
+ try{
+  fs.mkdirSync(root);fs.writeFileSync(join(root,'character-identity.json'),JSON.stringify({version:1,id,createdAt:1000}))
+  const memory=createLifeMemoryBackup(root),preview=portableDisasterPreview(root,null,memory,'memory');let launched
+  const runtime='C:\\Program Files\\nodejs\\node.exe',env={Path:'original'},workerScript='C:\\插件\\tools\\cold-maintenance.mjs'
+  const q=queuePortableDisaster({root,memory,scope:'memory',revision:preview.revision,confirmed:true,workerScript,parentPid:91231,resolveRuntime:()=>({runtime,env,source:'standalone-node',electron:false}),spawnImpl:(exe,args,opts)=>{launched={exe,args,opts};return {pid:91232,unref(){}}}})
+  assert.equal(launched.exe,runtime);assert.equal(launched.args[0],workerScript);assert.equal(launched.opts.env,env);assert.equal(launched.opts.cwd,dirname(root));assert.equal(launched.opts.shell,false);assert.equal(readPortableDisasterJob(root).workerRuntime,'standalone-node')
+  let remaining=91233,pauses=0
+  const inspect=()=>inspectPortableDisasterProcesses(root,q.id,{isAlive:()=>false,scan:opts=>runtimeProcessesStopped({...opts,platform:'win32',selfPid:91232,exec:()=>({status:0,stdout:`"node.exe","91232","Console","1"\n"explorer.exe","10","Console","1"${remaining?'\n"DSH NEXT.exe","'+remaining+'","Console","1"':''}`})})})
+  const result=await runPortableDisasterJob({root,jobId:q.id,isAlive:()=>false,inspectProcesses:inspect,pause:async()=>{const job=readPortableDisasterJob(root);assert.equal(job.status,'waiting');assert.deepEqual(job.conflictProcesses,[{name:'DSH NEXT.exe',pid:remaining}]);remaining=++pauses===1?91234:0}})
+  assert.equal(pauses,2);assert.equal(result.ok,true,JSON.stringify(result));assert.equal(readPortableDisasterJob(root).status,'completed')
+ }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+})
+
+test('real independent Node child serves the reserved recovery job and safely exits after cancellation', {timeout:20000},async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path'),{fileURLToPath}=await import('node:url'),{spawn}=await import('node:child_process')
+ const {createLifeMemoryBackup}=await import('../lib/data-backup.mjs')
+ const {portableDisasterPreview,queuePortableDisaster,cancelPortableDisaster,readPortableDisasterJob}=await import('../lib/portable-disaster-queue.mjs')
+ const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-real-independent-worker-')),root=join(tmp,'live'),id='11111111-1111-4111-8111-111111111111'
+ let child,closed,q
+ try{
+  fs.mkdirSync(root);fs.writeFileSync(join(root,'character-identity.json'),JSON.stringify({version:1,id,createdAt:1000}));fs.writeFileSync(join(root,'original.txt'),'keep original')
+  const memory=createLifeMemoryBackup(root),preview=portableDisasterPreview(root,null,memory,'memory')
+  const env={...process.env};delete env.NODE_OPTIONS;delete env.NODE_PATH;delete env.ELECTRON_RUN_AS_NODE
+  q=queuePortableDisaster({root,memory,scope:'memory',revision:preview.revision,confirmed:true,workerScript:fileURLToPath(new URL('../tools/cold-maintenance.mjs',import.meta.url)),parentPid:process.pid,resolveRuntime:()=>({runtime:process.execPath,env,source:'standalone-node',electron:false}),spawnImpl:(exe,args,opts)=>{child=spawn(exe,args,opts);closed=new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve)});return child}})
+  child.ref() // production detaches; this test must wait for the actual exit receipt.
+  const deadline=Date.now()+10000
+  while(Date.now()<deadline){const j=readPortableDisasterJob(root);if(j.conflictProcesses?.some(p=>p.pid===process.pid)&&fs.existsSync(root+'.portable-disaster-control.json'))break;await new Promise(r=>setTimeout(r,50))}
+  const waiting=readPortableDisasterJob(root);assert.equal(waiting.workerPid,child.pid);assert.equal(waiting.workerRuntime,'standalone-node');assert.equal(waiting.status,'waiting');assert.ok(waiting.conflictProcesses?.some(p=>p.pid===process.pid))
+  const control=JSON.parse(fs.readFileSync(root+'.portable-disaster-control.json','utf8'));const health=await (await fetch(`http://127.0.0.1:${control.port}/${control.nonce}/health`)).json();assert.equal(health.id,q.id)
+  const events=JSON.parse(fs.readFileSync(root+'.portable-disaster-events.json','utf8'));assert.equal(events.events.at(-1).workerRuntime,'standalone-node');assert.doesNotMatch(JSON.stringify(events),/NODE_OPTIONS|NODE_PATH|cold-maintenance\.mjs/)
+  assert.equal(cancelPortableDisaster(root,q.id).status,'cancelled');assert.equal(await closed,0);assert.equal(readPortableDisasterJob(root).status,'cancelled');assert.equal(fs.readFileSync(join(root,'original.txt'),'utf8'),'keep original')
+ }finally{
+  if(child&&child.exitCode===null&&child.signalCode===null){try{if(q&&readPortableDisasterJob(root).status==='waiting')cancelPortableDisaster(root,q.id)}catch{};child.kill();await closed.catch(()=>{})}
+  fs.rmSync(tmp,{recursive:true,force:true})
+ }
 })

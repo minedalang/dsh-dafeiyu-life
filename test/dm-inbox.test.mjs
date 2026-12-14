@@ -64,3 +64,5 @@ test('B站分享动态/网页卡片进入普通入站上下文，系统类型不
   assert.deepEqual(rows.map(x => x.messageId), ['101:dynamic','101:card'])
   assert.equal(rows.every(x => x.system === false), true)
 })
+
+ test('已交流联系人有新未读时优先，但历史关系不扩大权限',async()=>{const looked=[];await collectDmInbox({ownUid:'1',sessions:[{uid:2,unread:1,lastTs:1800000001},{uid:3,unread:1,lastTs:1800000000}],knownContactUids:['3'],maxSessions:1,readConversation:async uid=>{looked.push(uid);return []},logger:{warn(){}}});assert.deepEqual(looked,['3'])})

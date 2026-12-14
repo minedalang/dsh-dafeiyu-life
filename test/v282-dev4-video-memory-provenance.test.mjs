@@ -101,11 +101,15 @@ test('dev.4 旧来源不伪造可信视觉凭据，未来深层详情不被当�
  }finally{s.close()}
 })
 
-test('未来设计明确推迟，2.8.4 现行范围与发布门禁分离',()=>{
+test('未来设计与 2.8.5 正式版范围、2.8.6 开发门禁分离',()=>{
  const roadmap=readFileSync(new URL('../docs/ROADMAP.md',import.meta.url),'utf8')
  const proposal=readFileSync(new URL('../docs/architecture/future-layered-memory-progressive-recall-proposal.md',import.meta.url),'utf8')
  assert.match(roadmap,/2\.9\.5[^\n]*本地多记忆档案[^\n]*规划/)
- assert.match(roadmap,/当前 2\.8\.4 范围为更新故障修复、主 Session 自动长度管理/)
+ assert.match(roadmap,/当前 2\.8\.6 正式版源码/)
+ assert.match(roadmap,/\[已批准收口范围和继承台账\]\(release\/2\.8\.6-release-scope\.md\)/)
+ assert.match(roadmap,/\[原 20 dev 计划\]\(architecture\/2\.8\.5-life-memory-execution-plan\.md\) 保留为历史编号映射/)
+ assert.match(readFileSync(new URL('../docs/release/2.8.6-release-checklist.md',import.meta.url),'utf8'),/^\*\*状态：releaseReady:(?:false|true)。\*\*$/m)
+ assert.match(readFileSync(new URL('../docs/release/2.8.5-release-checklist.md',import.meta.url),'utf8'),/releaseReady:false|releaseReady:true/)
  assert.match(readFileSync(new URL('../docs/release/2.8.4-release-checklist.md',import.meta.url),'utf8'),/releaseReady:false|releaseReady:true/)
  for(const name of ['2.9.0','通用深浅分层回忆','仅静态预告页，真实 API 未实施'])assert.ok(roadmap.includes(name))
  for(const name of ['渐进式回忆协议','清晰度','遗忘','隐私','迁移','实施阶段','2.8.2 已有的前置适配与 2.8.3 边界'])assert.ok(proposal.includes(name))
@@ -166,3 +170,18 @@ test('malformed partial event cannot add coverage or a new full proof',()=>{
   assert.ok(!row.text.includes('不应存储'))
  }finally{s.close()}
 })
+
+ test('CID isolates historical recall groups and same-time partial gaps across parts, including legacy unknowns',()=>{
+ const s=setup();try{
+  const partial=(key,cid,describedTimesMs)=>{const e=fake(key);return {...e,autonomousSelected:true,experience:{...e.experience,partialVisualReceipt:{source:'low-resolution-preview',sampledTimesMs:[1000,2000,3000],describedTimesMs,notes:['真实局部画面'],interpretation:'partial-model-observation-not-semantic-proof',...(cid?{cid}:{})}}}};
+  s.gateway.recordEvents([partial('part-one','1001',[1000,3000]),partial('part-two','1002',[2000,3000]),partial('legacy-unknown',null,[2000,3000])]);
+  const rows=s.gateway.recall({query:BV,maxItems:12,maxChars:3000});assert.equal(rows.length,3);assert.deepEqual(rows.map(e=>e.cid||'').sort(),['','1001','1002']);
+  const grouped=s.gateway.videoRecallGroups(s.gateway.semanticCandidates({domain:'main-session',limit:12}));assert.equal(grouped.length,3);
+  const id=rows.find(e=>e.cid==='1001').id,selector={accountTag:A,bvid:BV,memoryId:id,startMs:2000,endMs:2000};
+  assert.equal(s.gateway.partialVideoGapTrace(selector)[0].cid,'1001');assert.ok(s.gateway.partialVideoGapCandidates({accountTag:A}).some(e=>e.memoryId===id&&e.atMs===2000));
+  s.gateway.recordEvents([partial('same-source-filled','1001',[2000,3000])]);assert.deepEqual(s.gateway.partialVideoGapTrace(selector),[]);
+  assert.equal(s.gateway.videoRecallGroups(s.gateway.semanticCandidates({domain:'main-session',limit:12})).length,3);
+  assert.equal(s.gateway.inspectVideoDetails({accountTag:A,bvid:BV,visibility:'public-event',groupMemoryId:id}).sources.length,2);
+  assert.equal(s.gateway.inspectVideoDetails({accountTag:A,bvid:BV,visibility:'public-event',groupMemoryId:id,sourceMemoryId:rows.find(e=>e.cid==='1002').id}).ok,false);
+ }finally{s.close()}
+ });

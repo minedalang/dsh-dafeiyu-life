@@ -92,7 +92,7 @@ test('人生记忆每项设置都有可阅读的浅色效果说明，旧版后�
  assert.ok(controls.length>=15,'固定开启的长期记忆与反思旧开关已删除，剩余可配置项仍需提供说明')
  for(const m of controls){
    const tail=home.slice(m.index+m[0].length,m.index+m[0].length+380)
-   assert.match(tail,/^<small class="setting-note">.{4,}<\/small>/,m[1])
+   assert.match(tail,/^(?:<datalist\b[^>]*><\/datalist>)?<small class="setting-note">.{4,}<\/small>/,m[1])
  }
  assert.match(html,/\.setting-note\{/)
  assert.match(html,/emotion-recall-unlimited/)

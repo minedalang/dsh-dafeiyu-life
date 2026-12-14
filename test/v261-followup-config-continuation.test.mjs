@@ -104,3 +104,13 @@ test('可独立关闭夜间静默，不需要将小时配置成相同值',()=>in
  assert.equal(f.queue({...request('quiet'),sourceKey:'manual:quiet'},{ok:true}).queued,true)
  assert.equal((await f.tick()).status,'sent');assert.equal(count,1)
 }))
+
+test('统一回访入口异步宿主暂停按现有取消回执结算，不调用模型或发送',()=>inSpace(async dir=>{
+ let models=0,sends=0
+ const f=createOwnerTodoFollowup({dataDir:dir,getConfig:conf,now:()=>T,hourOf:()=>12,
+   runAutomatic:async()=>{await Promise.resolve();throw Object.assign(Error('session-integration-paused'),{code:'session-integration-paused'})},
+   chooseReply:async()=>{models++;return {decision:'skip'}},send:async()=>{sends++;return {ok:true}}})
+ f.queue({...request('pause'),sourceKey:'manual:pause'},{ok:true})
+ assert.deepEqual(await f.tick(),{ok:true,skipped:'session-integration-paused'})
+ assert.equal(f.status().pending,1);assert.equal(models,0);assert.equal(sends,0)
+}))

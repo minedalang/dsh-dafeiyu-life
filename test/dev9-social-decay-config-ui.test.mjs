@@ -40,7 +40,7 @@ test('自动继承仅来自默认或上游任务，不强行写入首个已验�
  assert.match(html,/首次配置只需选择一次默认模型；其他任务以后可单独调整。新安装启用 AI 辅助记忆检索/)
  assert.match(js,/if\(!\['model','defaults'\]\.includes\(wizardMounted\)\)previewDefaultModelChange\(\)/)
  assert.match(js,/未单独指定：继承/)
- assert.match(html,/连接测试可能产生费用/)
+ assert.match(html,/手动连接测试会真实调用 AI 模型，可能产生供应商费用/)
  assert.match(html,/模型页统计的是插件任务启动次数，不是 Token 或费用/)
 })
 

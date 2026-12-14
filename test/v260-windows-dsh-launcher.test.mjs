@@ -78,9 +78,9 @@ test('DSH launch calls share the resolved native route and carry its environment
   assert.ok(index.includes('makeSafeDshLaunch(onPath)'))
   assert.match(index,/launch:\s*\(\)=>resolveDsh\(\),spawnTo:\s*\(\.\.\.args\)=>spawnTo\(\.\.\.args\)/) // updater uses the same resolver and runner after extraction
   const spawnCount=(index.match(/spawn\(dsh\.command,\s*args/g)||[]).length
-  assert.equal(spawnCount,6) // new explicit headless provider verification also launches DSH
-  const envCount=(index.match(/\.\.\.\(dsh\.env \|\| \{\}\)|\.\.\.\(dsh\.env\|\|\{\}\)/g)||[]).length
-  assert.ok(envCount>=spawnCount,`All direct DSH spawns must inherit a verified native environment (spawns=${spawnCount}, env spreads=${envCount})`)
+  // The six former Headless launches were retired. The surviving updater
+  // is exercised against the real resolver in the following test.
+  assert.equal(spawnCount,0,'do not resurrect the retired direct Headless launch paths')
 })
 
 // Exercise the extracted updater through the real native-route resolver and the

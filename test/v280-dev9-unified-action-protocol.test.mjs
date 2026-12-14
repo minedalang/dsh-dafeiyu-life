@@ -187,3 +187,21 @@ test('production video bridge receives the trusted account generation provider',
  const bridge=code.slice(code.indexOf('lifeVideoActionBridge=createLifeVideoActionBridge({'),code.indexOf('onVerifiedAction:({kind,target,scope,sourceId,at,episodeId})=>'))
  assert.match(bridge,/getAccountGeneration:\(\)=>accountBinding\.generation\(\)/)
 })
+
+test('approved native exact write seal rejects changed image, folder or relationship source without a second vote',t=>temp(async dir=>{
+ const h=await harness(t,dir)
+ for(const [kind,target,commentText,detail,changed] of [
+  ['video_comment',BV,comment,{type:'meme',name:'分类/图片',sha256:'a'.repeat(64)},{type:'meme',name:'分类/图片',sha256:'b'.repeat(64)}],
+  ['video_folder_delete','12345','',{type:'folder',title:'大肥鱼·主题',createdDay:'2026-12-01'},{type:'folder',title:'大肥鱼·主题',createdDay:'2026-12-02'}],
+  ['video_unfollow','12345','',{type:'unfollow',followedAt:'2026-11-01T12:00:00'},{type:'unfollow',followedAt:'2026-11-02T12:00:00'}]]){
+  const choice=h.will.adoptVideoDecision({sourceKey:'life-episode:exact:'+cryptoRandom(),kind,target,commentText,detail})
+  assert.equal(choice.ok,true,choice.reason)
+  const args={proof:choice.proof,kind,target,commentText,uid:U,scope:ACCOUNT}
+  assert.equal(h.bridge.registerTrustedIntent({...args,detail:changed}).ok,false)
+  assert.equal(h.bridge.registerTrustedIntent(args).ok,false)
+  const registration=h.bridge.registerTrustedIntent({...args,detail})
+  assert.equal(registration.ok,true,registration.code)
+  assert.equal(h.bridge.cancelTrustedIntent(registration.ticket).ok,true)
+ }
+ assert.equal(h.choices(),0)
+}))

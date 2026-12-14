@@ -36,8 +36,9 @@ const tmp=async fn=>{const folder=mkdtempSync(join(tmpdir(),'dev36-episode-'));t
     assert.equal(got.ok,true)
   }
   const end=x.list({includeClosed:true})[0]
-  assert.equal(end.steps,5);assert.equal(end.status,'completed');assert.equal(x.due({eligibleSources:['intention:BV1abcde1234']}),false)
+  assert.equal(end.steps,5);assert.equal(end.status,'active');assert.equal(x.due({eligibleSources:['intention:BV1abcde1234']}),false)
   time+=121_000
+  assert.equal(x.due({eligibleSources:['intention:BV1abcde1234']}),true)
   const next=x.record({accountTag:A,sourceRef:'intention:BV1abcde1234',receiptId:'step-6',action:'inspect_exploration',kind:'video',outcome:'verified'})
   assert.equal(next.episode.segment,2);assert.equal(next.episode.seriesId,root.episode.seriesId)
   assert.equal(next.episode.steps,1)
@@ -189,4 +190,31 @@ test('stalled first-step Episode is observable without forcing a model call or g
  life.pauseLatest({delayMs:60*60_000})
  assert.equal(life.health().staleFirstStep,0,'voluntary rest must not look like a blocked first step')
  assert.equal(life.health().paused,1)
+}))
+
+test('explicit abandon closes canonical intention and its causal ledger through both planner entry paths',()=>tmp(async dir=>{
+ for(const nested of [false,true]){
+  const folder=join(dir,String(nested)),time=T
+  const life=createLifeOpportunities({stateDir:folder,getCredential:()=>CRED,now:()=>time})
+  const context=createUniversalLifeEpisodes({stateDir:folder,getAccountTag:()=>A,now:()=>time})
+  const first=life.beginHomeExploration(ROUND,[{bvid:BV,title:'首页视频 1',picked:true},{bvid:BV2,title:'首页视频 2',picked:true}],A)
+  assert.equal(first.ok,true)
+  const ref='intention:'+first.id
+  context.record({accountTag:A,sourceRef:ref,receiptId:'initial',action:'browse_home',kind:'exploration',outcome:'verified'})
+  const replies=[...(nested?[{action:'resume_episode',id:first.id}]:[]),{action:'abandon_exploration',...(nested?{}:{id:first.id})}]
+  let reads=0,calls=0;const journals=[]
+  const planner=createAutonomousPlanner({dataDir:folder,now:()=>time,getConfig:()=>config,getTodos:()=>[],
+   getLifeAccountTag:()=>A,getLifeEpisodeContext:()=>context.list(),getLifeEpisodeSourceState:ref=>context.sourceState(ref),onEpisodeAction:x=>context.record(x),
+   getLifeIntentions:()=>life.continuations(),getActiveLifeIntentionReservations:()=>life.intentions({includeClosed:true,limit:20}),
+   abandonLifeExploration:(...args)=>life.abandonExploration(...args),getLifeOpportunities:()=>[],getLifeIntentionCues:()=>[],recordLifeDecision:r=>journals.push(r),
+   executeOpportunityRead:async()=>{reads++;return {ok:false}},executeRead:async()=>({ok:false}),updateTodo:async()=>({ok:false}),reflect:async()=>({ok:false}),invokeModel:async()=>JSON.stringify(replies[calls++]||{action:'stop'})})
+  const result=await planner.tick({force:true})
+  assert.equal(result.action,nested?'resume_episode':'abandon_exploration')
+  assert.equal(result.result,'fish-chose-to-stop')
+  if(nested){assert.equal(result.continuation.executed,0);assert.equal(result.continuation.abandoned,true);assert.equal(result.continuation.reason,'fish-chose-to-stop');assert.equal(journals[0].continuationState,'completed');assert.equal(journals[0].continuationResultCode,'fish-chose-to-stop');assert.equal(journals[0].verifiedReadKind,'')}
+  assert.equal(reads,0);assert.equal(calls,nested?2:1)
+  assert.equal(life.intentions({includeClosed:true})[0].status,'abandoned')
+  assert.equal(context.sourceState(ref).status,'completed');assert.equal(context.sourceState(ref).lastAction,'abandon_exploration')
+  assert.equal(context.list().length,0)
+ }
 }))

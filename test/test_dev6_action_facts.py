@@ -47,6 +47,7 @@ class ActionFacts(unittest.TestCase):
             '_guard':lambda name:'','_valid_bv':lambda b:b if re.fullmatch(r'BV[0-9A-Za-z]{10}',b) else (_ for _ in ()).throw(ValueError('无效BV')),
             '_safe_line':lambda data,n=80:str(data).strip()[:n], '_read_home':read_home,'_append_home':append_home,
             '_set_comment_review_state': lambda *_: None,
+            '_observe_video_tool': lambda *_: None,
             '_comment_review_recovery_eligible': lambda *_: False,
             '_round_comment_evidence': lambda *_: ''}
         exec(BYTECODE,self.locals)
@@ -141,6 +142,23 @@ class ActionFacts(unittest.TestCase):
         with patch.dict(os.environ,{'BILI_AGENT_FOLLOW_ENABLED':'0'}):
             self.assertFalse(self.call('bili_creator_encounter',BV1)['ok'])
             self.assertTrue(self.call('bili_creator_relation_status',BV1)['ok'])
+    def test_async_creator_metadata_cannot_use_new_account_selection(self):
+        self.mark(BV1,'挑中')
+        class SwitchVideo(Video):
+            async def get_info(inner):
+                self.account='222'
+                self.mark_without_async(BV1)
+                return {'owner':{'mid':777}}
+        # Change the account during the actual metadata await and give the
+        # new account valid selection evidence. Old account must not borrow it.
+        self.mark_without_async=lambda bv:self.locals['_record_owned_selection'](bv)
+        self.locals['video']=SimpleNamespace(Video=SwitchVideo)
+        self.assertFalse(self.call('bili_creator_encounter',BV1)['ok'])
+        con=sqlite3.connect(self.home/'video-actions.sqlite3')
+        try:
+            self.assertIsNone(con.execute("SELECT 1 FROM sqlite_master WHERE name='creator_encounters'").fetchone())
+        finally:con.close()
+
     def test_local_history_stays_history_when_platform_status_changes(self):
         self.mark(BV1,'挑中');self.call('bili_creator_encounter',BV1)
         con=sqlite3.connect(self.home/'video-actions.sqlite3')

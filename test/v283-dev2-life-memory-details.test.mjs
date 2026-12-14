@@ -11,6 +11,7 @@ import {buildVideoExplorationEvent} from '../lib/video-experience.mjs'
 import {createLifeMemoryCoordinator} from '../lib/life-memory-coordinator.mjs'
 import {execFile,execFileSync,spawnSync} from 'node:child_process'
 import {promisify} from 'node:util'
+import {createHash} from 'node:crypto'
 const A='aaaaaaaaaaaaaaaa',B='bbbbbbbbbbbbbbbb',BV='BV1234567890'
 const NOW=Date.parse('2026-11-18T12:00:00Z'),DAY=86_400_000
 const event={kind:'watch',key:'video-explore:dev2-integration',bvid:BV,title:'已观察片段',at:NOW,accountTag:A,
@@ -844,3 +845,56 @@ test('dev130 invalid present detail JSON cannot be mistaken for absent evidence'
  assert.equal(gateway.attachMemoryDetails({memoryId,accountTag:A,fragments,sourceProof:{internalToken:'test-only'}}).ok,false)
  assert.equal(readFileSync(file,'utf8'),'null')
 }))
+
+
+for(const kind of ['standalone','business'])test(`cold rollback keeps revoked real deep attachment absent (${kind})`,async()=>{
+ const {restorePortableMemoryRollback}=await import('../lib/cold-state-snapshot.mjs')
+ const dir=mkdtempSync(join(tmpdir(),'detail-cold-')),root=join(dir,'live'),file=join(dir,'backup.json');mkdirSync(root)
+ try{
+  writeFileSync(join(root,'character-identity.json'),JSON.stringify({version:1,id:'11111111-1111-4111-8111-111111111111',createdAt:1000}))
+  let at=NOW+5000
+  const gate=createLifeMemoryGateway({dataDir:root,now:()=>at,getAccountTag:()=>A,getConfig:()=>({mainSessionMemoryHalfLifeDays:15}),admitMemoryDetails:()=>true,logger:{warn(){}}})
+  let memoryId,backup
+  try{
+   gate.recordEvents([event]);memoryId=gate.videoEvidenceTrace({accountTag:A,bvid:BV})[0].memoryId
+   assert.equal(gate.attachMemoryDetails({memoryId,accountTag:A,fragments,sourceProof:{internalToken:'test-only'}}).ok,true)
+   backup=kind==='standalone'?createLifeMemoryBackup(root):createBackup({root,config:{}})
+   const detailKey=`life-memory/details/v1/${A}/${memoryId}.json`;assert.ok(backup.files[detailKey]);writeFileSync(file,JSON.stringify(backup))
+   at=NOW+14*DAY;assert.equal(gate.expandMemoryDetail({memoryId,accountTag:A}).ok,false)
+  }finally{gate.close()}
+  const before=readFileSync(file),result=restorePortableMemoryRollback({root,...(kind==='standalone'?{memory:file}:{snapshot:file}),stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})})
+  assert.equal(result.ok,true);assert.equal(existsSync(join(root,'life-memory','details','v1',A,memoryId+'.json')),false)
+  assert.ok(JSON.parse(readFileSync(join(root,'detail-protection','revocations-v1.json'),'utf8')).ids.includes(memoryId))
+  assert.notEqual(JSON.parse(readFileSync(join(root,'life-memory','episodic.json'),'utf8')).episodes.find(x=>x.id===memoryId).stage,'clear')
+  assert.deepEqual(readFileSync(file),before)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('known different CID cannot revise a live observation even with admitted focus proof',()=>setup(({gateway})=>{
+ const known={...event,key:'video-explore:cid-parent',experience:{...event.experience,visualReceipt:{...event.experience.visualReceipt,cid:'123'}}}
+ gateway.recordEvents([known]);const id='e-'+createHash('sha256').update(known.key).digest('hex').slice(0,18)
+ const review={reviewStatus:'model-observation-not-independent-semantic-proof',startMs:2000,endMs:8000,frameTimesMs:[2300,5500],description:'这段画面出现写着菜单的桌面。',cid:'456'}
+ const opts={memoryId:id,accountTag:A,bvid:BV,sourceProof:{internalToken:'test-only'},sourceRef:'focus:'+'d'.repeat(32),review}
+ assert.equal(gateway.recordVerifiedFocusRevision(opts).reason,'focus-source-cid-mismatch')
+ assert.equal(gateway.memoryDetailInfo({memoryId:id,accountTag:A}).available,false)
+ assert.equal(gateway.recordVerifiedFocusRevision({...opts,review:{...review,cid:'123'}}).ok,true)
+}))
+
+ test('known CID detail projection separates parts and only admits matching focus evidence',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'cid-recall-'));let g,now=NOW+5000,account=A;const open=()=>createLifeMemoryGateway({dataDir:dir,now:()=>now,getAccountTag:()=>account,getConfig:()=>({mainSessionMemoryHalfLifeDays:15}),admitMemoryDetails:({sourceProof})=>sourceProof?.internalToken==='test-only',logger:{warn(){}}});
+ const make=(cid,key)=>({...event,key:'video-explore:'+key,visualObservationState:'fresh',experience:{...event.experience,visualReceipt:{...event.experience.visualReceipt,cid,frameTimesMs:[1000,9000]}}});
+ try{g=open();g.recordEvents([make('1001','part-a'),make('1002','part-b')]);const rows=g.videoEvidenceTrace({accountTag:A,bvid:BV});const a=rows.find(x=>x.visual.cid==='1001').memoryId,b=rows.find(x=>x.visual.cid==='1002').memoryId;
+ const proof={internalToken:'test-only'};assert.equal(g.attachMemoryDetails({memoryId:a,accountTag:A,fragments,sourceProof:proof}).ok,true);assert.equal(g.attachMemoryDetails({memoryId:b,accountTag:A,fragments:[{...fragments[0],content:'另一分P的实际描述'}],sourceProof:proof}).ok,true);
+ const base={bvid:BV,accountTag:A,visibility:'public-event',maxBytes:8192};const both=g.recallVideoDetails(base);assert.deepEqual(new Set(both.fragments.map(x=>x.cid)),new Set(['1001','1002']));
+ assert.deepEqual(g.recallVideoDetails({...base,sourceMemoryId:a}).fragments.map(x=>x.cid),['1001']);
+ const ref='focus:'+'b'.repeat(32),review={reviewStatus:'model-observation-not-independent-semantic-proof',startMs:10000,endMs:12000,frameTimesMs:[11000],description:'补看的具体画面',cid:'1001'};
+ const focus={fragmentId:'focus-0001',type:'focused-observation',sourceRef:ref,certainty:'model-observation',content:review.description,timeAnchorMs:[11000,11000],uncertainties:[]};
+ assert.equal(g.recordVerifiedFocusRevision({memoryId:a,accountTag:A,bvid:BV,review,sourceRef:ref,verifiedFragments:[{...focus,cid:'1002'}],sourceProof:proof}).reason,'focus-source-cid-mismatch');
+ assert.equal(g.recordVerifiedFocusRevision({memoryId:a,accountTag:A,bvid:BV,review,sourceRef:ref,verifiedFragments:[focus],sourceProof:proof}).ok,true);
+ g.close();g=open();assert.equal(g.recallVideoDetails({...base,sourceMemoryId:a,startMs:11000,endMs:11000}).fragments[0].cid,'1001');
+ const page=g.inspectVideoDetails({bvid:BV,accountTag:A,visibility:'public-event',groupMemoryId:a,sourceMemoryId:a});assert.equal(page.fragments.find(x=>x.fragmentId==='focus-0001').cid,'1001');
+ assert.equal(g.inspectVideoDetails({bvid:BV,accountTag:A,visibility:'public-event',groupMemoryId:a,sourceMemoryId:b}).ok,false);
+ account=B;assert.equal(g.recallVideoDetails({...base,sourceMemoryId:a}).ok,false);account=A;now=NOW+14*DAY;assert.equal(g.recallVideoDetails({...base,sourceMemoryId:a}).ok,false);
+ }finally{g?.close();rmSync(dir,{recursive:true,force:true})}
+ });

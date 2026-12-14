@@ -27,7 +27,7 @@ test('notification sentinels replace idle full-list polling; Life technical cont
    hasDueContinuation:()=>continuationDue,nextFastUid:()=>null,status:()=>({fast:{activeCount:0}})},comments:{poll:async()=>({})}})
  try{
   scheduler.start();await new Promise(r=>setTimeout(r,15));assert.equal(full,1)
-  assert.equal(scheduler.status().dmAdaptive.sentinelIntervalMinutes,5)
+  assert.equal(scheduler.status().dmAdaptive.sentinelIntervalMinutes,10)
   at+=10*60_000;await scheduler.tick();assert.equal(full,1,'unchanged counter does not trigger another full session-list read')
   continuationDue=true;await scheduler.tick();assert.equal(continuation,1);assert.equal(full,1)
   assert.equal(scheduler.status().sentinels.private.pending,false)

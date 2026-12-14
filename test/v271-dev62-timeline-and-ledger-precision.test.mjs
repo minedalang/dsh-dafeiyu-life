@@ -174,7 +174,8 @@ test('verified metadata diary distinguishes execution, voluntary stop, no subseq
   ['life-ended','model-stop-reason-missing',/Life 选择暂时结束探索：选择结束，但模型没有/],
   ['not-started','no-eligible-action',/本轮未进入后续行动选择：本轮没有符合条件/],
   ['blocked','target-not-offered',/本轮后续行动未能执行：模型选择了本轮没有提供/],
-  ['completed','episode-step-limit',/已完成本轮探索，后续遇到新机会时可重新考虑/]
+  ['resource-paused','episode-time-limit',/本轮资源暂停，保留原探索/],
+  ['completed','episode-step-limit',/本段探索达到步骤边界，并非 Life 主动结束/]
  ]
  for(const [continuationState,continuationResultCode,pattern] of cases){
   const rows=buildLifeTimeline({now:t+3000,days:2,lifeDecisions:[{...base,continuationState,continuationResultCode}],explorationEvidence:evidence})
@@ -196,6 +197,12 @@ test('continuation stages survive the actual account-scoped journal, reject unkn
   // An arbitrary unverified action must never be upgraded to a verified video read.
   events.recordDecision({action:'skip',mode:'active',result:'voluntary-rest',verifiedReadKind:'video-metadata',continuationState:'completed'})
   assert.equal(events.status().timeline[0].continuationState,'')
+  for(const [action,result] of [['resume_episode','episode-continued'],['browse_home','verified-home-candidates'],['inspect_creator_space','verified-creator-videos']]){
+   events.recordDecision({action,result,mode:'active',continuationState:'resource-paused',continuationResultCode:'episode-time-limit'})
+   const actual=events.status().timeline[0];assert.equal(actual.continuationState,'resource-paused');assert.equal(actual.continuationResultCode,'episode-time-limit');assert.equal(actual.verifiedReadKind,'');assert.equal(actual.followupQueued,false)
+  }
+  events.recordDecision({action:'resume_episode',result:'fish-chose-to-stop',mode:'active',continuationState:'completed',continuationResultCode:'fish-chose-to-stop'})
+  const ended=events.status().timeline[0];assert.equal(ended.continuationState,'completed');assert.equal(ended.continuationResultCode,'fish-chose-to-stop');assert.equal(ended.verifiedReadKind,'');assert.equal(ended.followupQueued,false)
   account='b'.repeat(16)
   assert.equal(events.status().timeline.length,0,'a different account cannot see the original decision states')
  }finally{rmSync(dir,{recursive:true,force:true})}
@@ -235,5 +242,26 @@ test('focus diary and original watch use separate exact galleries without erasin
  const at=t+1000,day='2026-11-11',base={bvid:BV,day,title:'同一视频'};
  const rows=buildLifeTimeline({now:at+5000,watched:[{...base,status:'主 Session 指定观看',observedAt:at}],ownerWatches:[{...base,observationId:'b'.repeat(32),observationKind:'focus',observedAt:at+100,visualGalleryId:'e'.repeat(32)}]});
  assert.equal(rows.filter(x=>x.label==='主人指定查看视频').length,1);
- const focus=rows.find(x=>x.label==='主人指定补看视频');assert.equal(focus.visualGalleryId,'e'.repeat(32));assert.equal(focus.detail,'主 Session 局部补看 · 本次画面回执已保存');
+ const focus=rows.find(x=>x.label==='主 Session 补看视频');assert.equal(focus.visualGalleryId,'e'.repeat(32));assert.equal(focus.detail,'主 Session 局部补看 · 本次画面回执已保存');
+})
+
+
+test('a real local abandonment after resume is an ended exploration, not a reading receipt',()=>{
+ const rows=buildLifeTimeline({now:t+5000,lifeDecisions:[{at:t+1000,mode:'active',action:'resume_episode',result:'fish-chose-to-stop',continuationState:'completed',continuationResultCode:'fish-chose-to-stop'}]})
+ assert.ok(rows.some(x=>x.label==='结束探索'))
+ assert.ok(!rows.some(x=>x.type==='life-read'||x.type==='life-visual'))
+})
+
+test('resumed episode with unavailable continuation model projects technical interruption, not voluntary stop',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'dsh-life-resume-pause-'))
+ try{
+  const events=createLifeAgentEvents({stateDir:dir,getAccountTag:()=> 'a'.repeat(16),now:()=>t+100})
+  events.recordDecision({action:'resume_episode',mode:'active',result:'episode-considered',continuationState:'blocked',continuationResultCode:'model-unavailable'})
+  const decisions=events.status().timeline
+  const row=buildLifeTimeline({now:t+5000,lifeDecisions:decisions}).find(x=>x.type==='life-consider')
+  assert.equal(row.label,'探索暂停');assert.match(row.title,/模型调用未完成/);assert.match(row.detail,/并非自主结束/)
+  assert.equal(decisions[0].verifiedReadKind,'');assert.equal(decisions[0].followupQueued,false)
+  const legacy=buildLifeTimeline({now:t+5000,lifeDecisions:[{at:t+100,mode:'active',action:'resume_episode',result:'episode-considered'}]}).find(x=>x.type==='life-consider')
+  assert.equal(legacy.label,'探索回顾');assert.doesNotMatch(legacy.detail,/模型不可用/)
+ }finally{rmSync(dir,{recursive:true,force:true})}
 })

@@ -47,7 +47,7 @@ test('AI 规则按钮与模型配置只手动触发，模型更新运行在无�
   assert.match(ui,/request\('\/comment-meme-rules\/ai-update'/)
   assert.match(ui,/request\('\/comment-meme-rules\/ai-restore'/)
   assert.match(server,/path === '\/api\/bili-duty\/comment-meme-rules\/ai-update'/)
-  assert.match(server,/assertSafeHeadlessLaunch\(args,overlay,\{kind:'model-test',stateDir\}\)/)
+  assert.match(server,/return hostText\(native, promptText, custom, 120_000, 90_000,\{debugScene:'memeRules'\}\)/)
   assert.match(server,/recordModelTask\(stateDir,'memeRules'\)/)
   assert.match(tasks,/memeRules/)
 })

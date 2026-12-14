@@ -1,3 +1,6 @@
+"""Historical Headless image-probe contract, against the existing frozen fixture.
+Current host model and fixed-image proof are covered by native Node tests.
+"""
 import importlib.util
 import json
 import subprocess
@@ -7,7 +10,7 @@ import unittest
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
-spec=importlib.util.spec_from_file_location('vision_dsh',ROOT/'lib'/'vision_dsh.py')
+spec=importlib.util.spec_from_file_location('vision_dsh',ROOT/'test'/'fixtures'/'retired-headless'/'vision_dsh.py')
 vision=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(vision)
 

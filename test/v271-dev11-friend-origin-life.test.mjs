@@ -48,3 +48,28 @@ test('无视频的熟人主动外发：只在明确授权时启动一次已审�
   const repeat=await planner.tick({force:true});assert.notEqual(repeat.result,'friend-message-sent');assert.equal(sends,1)
 })
 const DAY=86_400_000
+
+
+test('已有熟人机会的真实共同经历只作可选话题，Life 仍能选择不联系',async t=>{
+ const x=fixture(t);x.settings.lifeProactiveFriendDmEnabled=true;let sends=0,calls=0
+ const planner=createAutonomousPlanner({dataDir:x.dir,now:()=>START,getConfig:()=>x.settings,getTodos:()=>[],getLifeAccountTag:()=>A,
+  getFriendInitiatives:()=>x.engine.eligible().map(row=>({...row,sharedExperience:{title:'共同话题样本',frameCount:2}})),
+  recordFriendInitiative:(id,choice)=>x.engine.mark(id,choice),runFriendInitiative:async()=>{sends++;return {ok:true,confirmed:true}},
+  invokeModel:async prompt=>{calls++;assert.match(prompt,/共同话题样本/);assert.match(prompt,/不是承诺或发送任务/);return JSON.stringify({action:'skip'})},
+  getLifeVoice:()=>'',executeRead:async()=>({ok:true}),updateTodo:async()=>{},reflect:async()=>({ok:true})})
+ await planner.tick({force:true});assert.equal(calls,1);assert.equal(sends,0);assert.equal(x.engine.eligible().length,1)
+})
+
+
+test('经历驱动联系保留真实技术拒绝原因，不把表达失败记作已发送',async t=>{
+ const x=fixture(t);x.settings.lifeProactiveFriendDmEnabled=true;let attempts=0,steps=[]
+ const planner=createAutonomousPlanner({dataDir:x.dir,now:()=>START,getConfig:()=>x.settings,getTodos:()=>[],getLifeAccountTag:()=>A,
+  getFriendInitiatives:()=>x.engine.eligible(),recordFriendInitiative:(id,choice)=>x.engine.mark(id,choice),
+  runFriendInitiative:async()=>{attempts++;return {ok:false,uncertain:false,reason:'friend-expression-unavailable'}},
+  invokeModel:async()=>JSON.stringify({action:'reach_out_friend',id:x.engine.eligible()[0].id}),
+  beginDecisionTrace:()=>({step:(stage,fields)=>steps.push({stage,fields}),finish:()=>{}}),
+  getLifeVoice:()=>'',getLifeCapabilities:()=>[],executeRead:async()=>({ok:true}),updateTodo:async()=>{},reflect:async()=>({ok:true})})
+ const result=await planner.tick({force:true});assert.equal(result.result,'friend-message-not-sent');assert.equal(result.diagnosticCode,'friend-expression-unavailable');
+ assert.ok(steps.some(x=>x.stage==='execution-result'&&x.fields.code==='friend-expression-unavailable'&&x.fields.delivery==='not-proven'))
+ assert.equal(attempts,1);assert.equal(x.engine.eligible().length,0)
+})

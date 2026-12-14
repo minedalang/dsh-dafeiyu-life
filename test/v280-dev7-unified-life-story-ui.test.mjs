@@ -91,7 +91,7 @@ test('existing timeline cards retain identity and animate reordering while memor
 test('background read is quiet, foreground and writes still show communication state',async()=>{
   const body=js.slice(js.indexOf('  const request=async'),js.indexOf('  // A save assistant'));
   const indicator={hidden:true};let resolveFetch;
-  const ctx=vm.createContext({$ :()=>indicator,pendingRequests:0,saveWriteCount:0,mobileViewOnly:false,API:'',setTimeout,clearTimeout,AbortController,fetch:()=>new Promise(r=>{resolveFetch=r})});
+  const ctx=vm.createContext({$ :()=>indicator,pendingRequests:0,saveWriteCount:0,guidePreview:false,mobileViewOnly:false,API:'',setTimeout,clearTimeout,AbortController,fetch:()=>new Promise(r=>{resolveFetch=r})});
   vm.runInContext(body+'\n globalThis.req=request;',ctx);
   const finish=()=>resolveFetch({ok:true,status:200,json:async()=>({ok:true})});
   let p=ctx.req('/live-activity',undefined,{background:true});assert.equal(indicator.hidden,true);finish();await p;

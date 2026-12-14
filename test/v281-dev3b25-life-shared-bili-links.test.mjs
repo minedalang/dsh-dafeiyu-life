@@ -70,10 +70,12 @@ test('自愿延期探索保留在原分享契机：账号/联系人/身份/目�
  }finally{x.close()}
 })
 
-test('陌生人延期仅限公开链接核验，不会从视频链接取得主人视觉权限',()=>{
+test('陌生人可延期观察公开分享视频，保留同源和回执边界',()=>{
  const x=setup();try{
   const id=x.api.offerFromMessage({uid,role:'stranger',text:'https://www.bilibili.com/video/BV1mzso6uEZh',messageId:'interest2'}).ids[0];
-  assert.equal(x.api.recordExplorationIntent(id,{uid,role:'stranger',goal:'observe_video'},scope).ok,false);
+  assert.equal(x.api.recordExplorationIntent(id,{uid,role:'stranger',goal:'observe_video'},scope).ok,true);
+  assert.equal(x.api.get(id,scope).deferredExploration.goal,'observe_video');
+  assert.equal(x.api.recordExplorationIntent(id,{uid,role:'owner',goal:'observe_video'},scope).ok,false);
   assert.equal(x.api.recordDeferral(id,{nextAt:Date.now()+600_000},scope).ok,true);const next=x.api.get(id,scope).nextAt;
   assert.equal(x.api.recordExplorationIntent(id,{uid,role:'stranger',goal:'read_link'},scope).ok,true);
   assert.equal(x.api.get(id,scope).nextAt,next);assert.equal(x.api.list().length,0);
@@ -105,5 +107,33 @@ test('same share retains real visual receipt as history, not an undecided candid
   assert.doesNotMatch(JSON.stringify(x.api.history()),/实际图像观察|真实字幕|senderUid/)
   const next=x.api.offerFromMessage({uid,role:'owner',text:'https://www.bilibili.com/video/'+bvid,messageId:'new-share'}).ids[0]
   assert.notEqual(next,id);assert.equal(x.api.list()[0].id,next);assert.equal(x.api.list()[0].videoObservation,undefined)
+ }finally{x.close()}
+})
+
+
+import {createLifeAgentEvents} from '../lib/life-agent-events.mjs'
+import {buildLifeTimeline} from '../lib/life-timeline.mjs'
+test('existing shared observation diary joins only its own verified public title and link, without sender or model content',()=>{
+ const x=setup();let tag=scope,now=Date.now();try{
+  const ledger=createLifeAgentEvents({stateDir:x.dir,getAccountTag:()=>tag,now:()=>now})
+  const api=createLifeSharedBiliLinks({stateDir:x.dir,getAccountTag:()=>tag,now:()=>now})
+  const bv='BV1mzso6uEZh',other='BV1TxK2zCEir'
+  const create=(bvid,title,messageId)=>{const id=api.offerFromMessage({uid,role:'friend',text:'private sender text https://www.bilibili.com/video/'+bvid,messageId}).ids[0];assert.equal(api.recordRead(id,{ok:true,kind:'video',bvid,title,summary:'DO_NOT_SHOW_SUMMARY',authorUid:uid},scope).ok,true);return id}
+  const id=create(bv,'正确公开标题','PRIVATE_MESSAGE_ONE'),otherId=create(other,'邻近另一视频','PRIVATE_MESSAGE_TWO')
+  for(const code of ['shared-video-visual-observed','shared-video-cached-observation','shared-video-speech-read']){now++;ledger.recordDecision({action:'observe_video',result:code,targetId:id,mode:'active',decisionOrigin:'social',visualGalleryId:'b'.repeat(32)})}
+  now++;ledger.recordDecision({action:'observe_video',result:'shared-video-no-evidence',targetId:otherId,mode:'active'})
+  now++;ledger.recordDecision({action:'observe_video',result:'shared-video-visual-observed',targetId:otherId,mode:'shadow'})
+  now++;ledger.recordDecision({action:'observe_video',result:'shared-video-visual-observed',targetId:otherId,mode:'active',failed:true})
+  assert.ok(ledger.status().timeline.every(r=>!r.sharedVideoRef))
+  const lifeDecisions=ledger.status({includeSharedVideoRefs:true}).timeline,refs=lifeDecisions.map(r=>r.sharedVideoRef).filter(Boolean)
+  assert.equal(refs.length,3);assert.equal(new Set(refs).size,1)
+  const evidence=api.diaryVideoEvidence(refs,scope);assert.deepEqual(evidence,[{ref:refs[0],bvid:bv,title:'正确公开标题'}]);assert.equal(api.diaryVideoEvidence(refs,'f'.repeat(16)).length,0)
+  const build=sharedVideoEvidence=>buildLifeTimeline({lifeDecisions,sharedVideoEvidence,now})
+  const rows=build(evidence);assert.equal(rows.length,3);assert.ok(rows.every(r=>r.bvid===bv&&r.url==='https://www.bilibili.com/video/'+bv&&r.title.includes('正确公开标题')))
+  assert.equal(rows.filter(r=>r.visualGalleryId).length,1);assert.match(rows.find(r=>r.label==='视频文字').detail,/未核验画面/)
+  assert.doesNotMatch(JSON.stringify(rows),/邻近另一视频|DO_NOT_SHOW_SUMMARY|PRIVATE_MESSAGE|senderUid|sharedVideoRef|private sender text/)
+  assert.ok(build([]).every(r=>!r.bvid&&!r.url));assert.ok(build([...evidence,...evidence]).every(r=>!r.bvid&&!r.url))
+  tag='f'.repeat(16);assert.deepEqual(api.diaryVideoEvidence(refs,scope),[]);assert.deepEqual(ledger.status({includeSharedVideoRefs:true}).timeline,[])
+  tag=scope;now+=15*86400000;assert.deepEqual(api.diaryVideoEvidence(refs,scope),[])
  }finally{x.close()}
 })

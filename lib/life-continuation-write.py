@@ -18,6 +18,9 @@ TOOLS = {
     'collect_video': 'bili_video_collect',
     'follow_creator': 'bili_follow_creator',
     'comment_video': 'bili_reply',
+    'comment_meme': 'bili_reply',
+    'unfollow_creator': 'bili_unfollow_creator',
+    'delete_folder': 'bili_favorite_folder_delete',
 }
 BV = re.compile(r'BV[0-9A-Za-z]{10}\Z')
 
@@ -33,7 +36,7 @@ async def main():
         raw = sys.stdin.buffer.read(4097)
         if len(raw)>4096: raise ValueError('请求过大')
         row=json.loads(raw)
-        if not isinstance(row,dict) or set(row)-{'action','bvid','reason','text','folderTitle'}:
+        if not isinstance(row,dict) or set(row)-{'action','bvid','reason','text','folderTitle','target','detail'}:
             raise ValueError('未知写入参数')
         action=row.get('action')
         if action not in TOOLS or not BV.fullmatch(str(row.get('bvid') or '')):
@@ -43,6 +46,18 @@ async def main():
             raise ValueError('必须提供具体意愿理由')
         if os.environ.get('BILI_MCP_TOOLS')!=TOOLS[action]:
             raise ValueError('MCP 写操作白名单不匹配')
+        detail=row.get('detail');target=row.get('target')
+        os.environ.pop('BILI_LIFE_EXACT_DETAIL',None)
+        if action in ('comment_meme','unfollow_creator','delete_folder'):
+            if not os.environ.get('BILI_LIFE_PREAPPROVED_TICKET') or not isinstance(detail,dict):raise ValueError('精确意愿缺失')
+            if action=='comment_meme':
+                if target!=row['bvid'] or set(detail)!={'type','name','sha256'} or detail['type']!='meme' or not isinstance(detail['name'],str) or not re.fullmatch(r'[a-f0-9]{64}',str(detail['sha256'])):raise ValueError('梗图凭据无效')
+            elif not isinstance(target,str) or not re.fullmatch(r'[1-9][0-9]{0,18}',target):raise ValueError('目标无效')
+            elif action=='unfollow_creator':
+                if set(detail)!={'type','followedAt'} or detail['type']!='unfollow' or not isinstance(detail['followedAt'],str):raise ValueError('关系凭据无效')
+            elif set(detail)!={'type','title','createdDay'} or detail['type']!='folder' or not isinstance(detail['title'],str) or not isinstance(detail['createdDay'],str):raise ValueError('收藏夹凭据无效')
+            os.environ['BILI_LIFE_EXACT_DETAIL']=json.dumps(detail,ensure_ascii=False)
+        elif detail is not None or target is not None:raise ValueError('非扩展写入参数')
         home=Path(os.environ.get('BILI_DUTY_HOME','')).resolve()
         if not home.is_dir() or not (home/'bili_credential.json').is_file():
             raise ValueError('当前账号凭据缺失')
@@ -66,6 +81,10 @@ async def main():
             result=await server.bili_video_like(bvid,reason)
         elif action=='follow_creator':
             result=await server.bili_follow_creator(bvid,reason)
+        elif action=='unfollow_creator':
+            result=await server.bili_unfollow_creator(int(target),reason)
+        elif action=='delete_folder':
+            result=await server.bili_favorite_folder_delete(int(target),reason)
         elif action=='collect_video':
             folder=row.get('folderTitle')
             if not isinstance(folder,str) or not re.fullmatch(r'[\w\u4e00-\u9fff _-]{2,14}',folder):
@@ -75,7 +94,7 @@ async def main():
             content=row.get('text')
             if not isinstance(content,str) or not 1<=len(content)<=180 or '@' in content or '\n' in content:
                 raise ValueError('原创评论正文不合规')
-            result=await server.bili_reply(bvid,content,rpid=0,root=0,should_mention=False,mention_mode='off',sync_to_dynamic=False)
+            result=await server.bili_reply(bvid,content,rpid=0,root=0,should_mention=False,mention_mode='off',sync_to_dynamic=False,**({'meme_image_name':detail['name'],'meme_image_reason':reason} if action=='comment_meme' else {}))
         result=json.loads(result) if isinstance(result,str) else result
         if not isinstance(result,dict):raise ValueError('原发送工具未提供结构化回执')
         # Never return raw comment text, nickname, UID, API detail or model reason.

@@ -122,7 +122,7 @@ test('real authenticated update route retires the old receipt only after a succe
  const receiptFile=join(f.stateDir,'plugin-upgrade-desktop.json')
  writeFileSync(receiptFile,JSON.stringify({phase:'restart-required',target:candidate,from:current,instance:'old-host',completed:3,exitCode:0}))
  let remote='',handler,fetches=0;const cleanups=[],originalFetch=globalThis.fetch
- globalThis.fetch=async url=>{assert.equal(String(url),'https://registry.npmjs.org/dsh-dafeiyu-life/latest');fetches++;if(!remote)throw Error('offline');return {ok:true,json:async()=>({version:remote})}}
+ globalThis.fetch=async url=>{assert.ok(['https://registry.npmjs.org/dsh-dafeiyu-life/latest','https://registry.npmmirror.com/dsh-dafeiyu-life/latest'].includes(String(url)));fetches++;if(!remote)throw Error('offline');return {ok:true,json:async()=>({version:remote})}}
  t.after(()=>{for(const fn of cleanups.reverse())try{fn()}catch{};globalThis.fetch=originalFetch})
  const {apply}=await import('../index.js')
  apply({get:k=>k==='dshHomePath'?(...p)=>join(f.home,...p):undefined,agents:{list:()=>[]},logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:fn=>{const r=fn();if(typeof r==='function')cleanups.push(r);else if(r?.dispose)cleanups.push(()=>r.dispose());return r},settings:{describe(){return []}}},{})
@@ -134,4 +134,44 @@ test('real authenticated update route retires the old receipt only after a succe
  remote=old;assert.equal((await call('update?source=npm')).data.hasNew,true,'cached higher version cannot clear receipt');assert.equal((await call('upgrade')).data.phase,'failed')
  assert.equal((await call('update?source=npm&refresh=1')).data.hasNew,false);assert.equal((await call('upgrade')).data.phase,'idle')
  assert.equal(JSON.parse(readFileSync(receiptFile,'utf8')).phase,'dismissed')
+})
+
+// Make the receipt path a directory: unlike permission bits this fails even
+// when the test runs as Administrator/root, without touching real user data.
+test('unwritable first receipt never advertises a transaction or starts installation',t=>{
+ const f=fixture(t),receiptFile=join(f.stateDir,'plugin-upgrade-desktop.json')
+ mkdirSync(receiptFile)
+ const run=f.make(()=>assert.fail('must not start installation without a receipt'))
+ assert.equal(run.start({target,source:'npm'}).ok,false)
+ assert.equal(run.status().phase,'idle')
+ assert.equal(run.status().installed,old)
+})
+test('failed receipt replacement preserves previous failure until durable write succeeds',t=>{
+ const f=fixture(t),receiptFile=join(f.stateDir,'plugin-upgrade-desktop.json')
+ writeFileSync(receiptFile,JSON.stringify({phase:'failed',target,from:old,source:'npm',reason:'cli-exit',instance:'previous',completed:1,exitCode:7}))
+ const run=f.make(()=>assert.fail('must not start installation without a receipt'))
+ rmSync(receiptFile);mkdirSync(receiptFile)
+ const before=run.status()
+ assert.equal(run.reconcileUnavailable({latest:old,hasNew:false,source:'npm'}),false)
+ assert.deepEqual(run.status(),before,'failed dismissal must not hide evidence')
+ assert.equal(run.start({target:'2.8.5',source:'npm'}).ok,false)
+ assert.deepEqual(run.status(),before,'failed preparation must not replace old evidence')
+ rmSync(receiptFile,{recursive:true})
+ assert.equal(run.reconcileUnavailable({latest:old,hasNew:false,source:'npm'}),true)
+ assert.equal(run.status().phase,'idle')
+ assert.equal(JSON.parse(readFileSync(receiptFile,'utf8')).phase,'dismissed')
+})
+
+test('native upgrade presentation requires a real transaction phase and retains confirmed progress on disconnect',()=>{
+ const source=readFileSync(new URL('../client.js',import.meta.url),'utf8')
+ const start=source.indexOf('      const upgradePanel=()=>{'),end=source.indexOf('      // A permanent, diagnosable npm version status.',start)
+ assert.ok(start>=0&&end>start)
+ // Evaluate the actual presentation closure with a minimal element factory;
+ // this is a logic regression, not a React or Chromium render test.
+ const make=new Function('upgradeState','upgradeConnection','h','st','newVer','upgradeActive','busy','upgradeLocked','onCheckUpdate',source.slice(start,end)+'\nreturn upgradePanel()')
+ const render=(state,connection='')=>make(state,connection,(tag,props,...children)=>({tag,props,children}),{version:old},'',state?.phase==='installing','',!!connection,()=>{})
+ for(const phase of [undefined,'idle','applied'])assert.equal(render(phase?{phase,current:old}:null,'升级状态暂时无法读取'),null)
+ const active=render({phase:'installing',target,completed:1,current:old},'正在重新连接')
+ assert.equal(active.props['data-bd-upgrade'],'');assert.ok(JSON.stringify(active).includes('目标：v'+target));assert.ok(JSON.stringify(active).includes('正在重新连接'));assert.ok(active.children.some(n=>n?.tag==='progress'&&n.props.value===1))
+ for(const phase of ['restart-required','failed'])assert.ok(render({phase,target,current:old},'正在重新连接'))
 })

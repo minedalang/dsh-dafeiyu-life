@@ -1,3 +1,4 @@
+import {freshVideoReplayId,freshVideoExperienceObservationId} from '../lib/life-episode-video-visual.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
@@ -138,7 +139,8 @@ test('only trusted same-account inspected share permits actual video observation
  const bvid='BV1rV1FzYEbP',row={senderUid:UID,status:'inspected',resolvedKind:'video',evidenceLevel:'video-metadata-only',bvid}
  const input={row,uid:UID,role:'owner',scope:SCOPE,currentScope:SCOPE,enabled:true,permitted:true,offered:true}
  assert.equal(sharedVideoTargetAllowed(input),true)
- for(const patch of [{role:'stranger'},{uid:'1'},{currentScope:SCOPE2},{enabled:false},{permitted:false},{offered:false},{row:{...row,status:'pending'}}])assert.equal(sharedVideoTargetAllowed({...input,...patch}),false)
+ assert.equal(sharedVideoTargetAllowed({...input,role:'stranger'}),true)
+ for(const patch of [{role:'unknown'},{role:'stranger',permitted:false},{uid:'1'},{currentScope:SCOPE2},{enabled:false},{permitted:false},{offered:false},{row:{...row,status:'pending'}}])assert.equal(sharedVideoTargetAllowed({...input,...patch}),false)
  const result={ok:true,bvid,viewDepth:'standard',info:{duration:30},visual:{ok:true,status:'analyzed'},videoEvidence:{schema:'life-video-evidence/v1',bvid,verifiedContent:true,sources:[{kind:'preview_visual_analysis',status:'analyzed',timePointsMs:[0,1000]},{kind:'subtitle',status:'verified'}]},perceptionHandoff:{schema:'life-video-perception-handoff/v1',bvid,video:{source:'low-resolution-preview',frameCount:2,frameTimesMs:[0,1000],modelDescription:'实际图像观察'},speech:{source:'official-subtitles',textExcerpt:'真实字幕'}}}
  const observed=projectSharedVideoObservation(result,bvid);assert.equal(observed.verified,true);assert.equal(observed.visualObserved,true);assert.equal(observed.speechAvailable,true);assert.equal(observed.fullPlayback,false);assert.equal(observed.visualEvidenceKind,'fresh');assert.equal(projectSharedVideoObservation({...result,visual:{ok:true,status:'cached'}},bvid).visualEvidenceKind,'cached')
  assert.equal(projectSharedVideoObservation({...result,visual:{ok:false}},bvid).visualObserved,false)
@@ -209,25 +211,29 @@ test('production shared video dispatch settles failed lease and revoked account 
  const start=source.indexOf('  const readSharedVideoObservation=async(input)=>{')
  const stop=source.indexOf('  const socialRhythm=',start)
  assert.ok(start>=0&&stop>start)
- for(const scenario of ['busy','revoked','throw','success']){
-  const bvid='BV1rV1FzYEbP',row={id:'a'.repeat(24),bvid},steps=[];let generation=1,calls=0,finished=null
+ for(const scenario of ['busy','revoked','throw','success','partial','partial-speech','partial-foreign','speech']){
+  const bvid='BV1rV1FzYEbP',row={id:'a'.repeat(24),bvid},steps=[];let generation=1,calls=0,finished=null,decision=null
   const verified={ok:true,bvid,viewDepth:'standard',info:{duration:30},visual:{ok:true,status:'analyzed'},
    videoEvidence:{schema:'life-video-evidence/v1',bvid,verifiedContent:true,sources:[{kind:'preview_visual_analysis',status:'analyzed',timePointsMs:[0,1000]}]},
    perceptionHandoff:{schema:'life-video-perception-handoff/v1',bvid,video:{source:'low-resolution-preview',frameCount:2,frameTimesMs:[0,1000],modelDescription:'ACTUAL VERIFIED FRAME'}}}
+  const partial=scenario.startsWith('partial'),speechOnly=scenario==='speech'
+  const partialResult={...verified,visual:{status:'vision_incomplete'},videoEvidence:{...verified.videoEvidence,sources:scenario==='partial-speech'?[{kind:'subtitle',status:'verified'}]:[]},perceptionHandoff:{...verified.perceptionHandoff,video:{partialCellObservations:[{atMs:1000,description:'PARTIAL PRIVATE MODEL TEXT',status:'partial-model-generated-unverified'}]},...(scenario==='partial-speech'?{speech:{source:'official-subtitles',textExcerpt:'真实字幕'}}:{})}}
   const ctx={trustedLifeAccountTag:()=>SCOPE,accountBinding:{generation:()=>generation},getSessionIntegration:()=>({mode:'active',revision:1}),
    lifeSharedBiliLinks:{get:()=>row},currentSharedVideoTarget:()=>true,stateDir:'/not-used',
    lifeDecisionTrace:{begin:()=>({step:(type,fields)=>steps.push({type,...fields}),finish:r=>{finished=r}})},
-   lifeResourceScheduler:{run:async(_opts,fn)=>{if(scenario==='throw')throw Error('PRIVATE RAW');return fn()}},
+   lifeResourceScheduler:{run:async(_opts,fn)=>{if(scenario==='throw')throw Object.assign(Error('PRIVATE RAW'),{name:'LifeResourceAdmissionError',code:'life-resource-wait-timeout'});return fn()}},
    withLifeVideoVisualLease:async(_dir,_target,fn)=>scenario==='busy'?{ok:false,reason:'video-visual-busy'}:fn(),
-   executeWatchVideo:async()=>{calls++;if(scenario==='revoked')generation++;return verified},
-   projectSharedVideoObservation,sharedVideoReadFailure,sharedLinkReadDeferral:()=>({code:'resource-deferred'}),
-   lifeAgentEvents:{recordDecision:()=>{}},log:()=>{}}
+   executeWatchVideo:async(_args,internal)=>{calls++;assert.equal(internal.galleryReadCurrent,undefined,'public replay uses the shared observation admission, not sender role');assert.equal(internal.rawDiagnosticCurrent(),false);assert.equal(internal.onGallerySaved,undefined);if(scenario==='revoked')generation++;return {...(speechOnly?{...verified,visual:{status:'model_unavailable'},videoEvidence:{...verified.videoEvidence,sources:[{kind:'subtitle',status:'verified'}]},perceptionHandoff:{schema:'life-video-perception-handoff/v1',bvid,speech:{source:'official-subtitles',textExcerpt:'真实字幕'}}}:partial?partialResult:verified),observationReceipt:{accountTag:scenario==='partial-foreign'?'f'.repeat(16):SCOPE,bvid,kind:'fresh',phase:speechOnly?'speech':partial?'partial':'global',visualGalleryId:partial||speechOnly?'':'b'.repeat(32),observationId:'c'.repeat(32),memoryStatus:'recorded',...(partial?{proof:{source:'low-resolution-preview',sampledCount:3,describedCount:1}}:{})}}},
+   projectSharedVideoObservation,sharedVideoReadFailure,freshVideoReplayId,freshVideoExperienceObservationId,sharedLinkReadDeferral:()=>({code:'resource-deferred'}),
+   socialPolicyGate:{actor:()=>({role:'stranger'})},lifeAgentEvents:{recordDecision:x=>{decision=x}},log:()=>{}}
   runInNewContext(source.slice(start,stop)+'\nglobalThis.run=readSharedVideoObservation',ctx)
   const observed=await ctx.run({uid:UID,sharedLinkScope:SCOPE,sharedLinkId:row.id})
   const receipt=steps.find(x=>x.type==='execution-result');assert.ok(receipt);assert.equal(finished.state,'finished')
   assert.equal(calls,['busy','throw'].includes(scenario)?0:1)
-  if(scenario==='success'){assert.equal(observed.visualObserved,true);assert.equal(receipt.result,'verified')}
-  else{assert.equal(observed.visualObserved,false);assert.equal(receipt.result,'failed');assert.equal(receipt.visualStatus,scenario==='revoked'?'authorization-changed':'life-vision-resource-unavailable');assert.doesNotMatch(JSON.stringify(observed),/ACTUAL VERIFIED FRAME|PRIVATE RAW/)}
+  if(scenario==='success'){assert.equal(observed.visualObserved,true);assert.equal(receipt.result,'verified');assert.equal(decision.visualGalleryId,'b'.repeat(32));assert.equal(decision.observationId,'c'.repeat(32));assert.equal(observed.observationId,undefined);assert.equal(observed.visualGalleryId,undefined)}
+  else if(speechOnly){assert.equal(observed.visualObserved,false);assert.equal(observed.speechAvailable,true);assert.equal(decision.speechSource,'official-subtitles');assert.equal(decision.observationId,'c'.repeat(32));assert.equal(decision.visualGalleryId,'');assert.equal(receipt.result,'speech-only')}
+  else if(scenario==='partial'||scenario==='partial-speech'){assert.equal(observed.visualObserved,false);assert.equal(observed.verified,scenario==='partial-speech');assert.equal(receipt.result,scenario==='partial-speech'?'speech-only':'failed');assert.equal(decision.result,scenario==='partial-speech'?'shared-video-speech-read':'shared-video-no-evidence');assert.equal(decision.observationId,'c'.repeat(32));assert.equal(decision.visualGalleryId,'');assert.equal(decision.partialObservation.describedCount,1);assert.equal(observed.observationId,undefined);assert.doesNotMatch(JSON.stringify(decision),/PARTIAL PRIVATE/)}
+  else{assert.equal(decision,null);assert.equal(observed.visualObserved,false);assert.equal(receipt.result,'failed');assert.equal(receipt.visualStatus,scenario==='revoked'?'authorization-changed':scenario==='partial-foreign'?'vision_incomplete':'life-vision-resource-unavailable');if(scenario==='busy'||scenario==='throw'){assert.equal(receipt.reason,scenario==='busy'?'video-visual-busy':'life-resource-wait-timeout');assert.equal(receipt.modelRun,'not-invoked')}assert.doesNotMatch(JSON.stringify(observed),/ACTUAL VERIFIED FRAME|PRIVATE RAW/)}
  }
 })
 
@@ -239,4 +245,15 @@ test('partial observations return to same social decision without promoting a wa
  assert.equal(row.verified,false);assert.equal(row.visualObserved,false);assert.equal(row.partialVisual.fullReceipt,false)
  assert.deepEqual(row.partialVisual.cells,[{atMs:1000,description:'可见鸟。'}]);assert.equal(row.visualDescription,undefined)
  assert.equal(projectSharedVideoObservation({...result,visual:{status:'vision_unavailable'}},bvid).partialVisual,undefined)
+})
+
+test('production public observation authorization admits a permitted stranger, not revoked scope or private contexts',async()=>{
+ const {readFileSync}=await import('node:fs'),{runInNewContext}=await import('node:vm');const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const start=source.indexOf('const currentSharedVideoTarget='),end=source.indexOf('const readSharedVideoObservation=',start)
+ let allowed=true,active=true,currentScope=SCOPE,role='stranger',boundary='',strangerEnabled=true
+ const ctx={sharedVideoTargetAllowed,refreshCfg:()=>{},socialPolicyGate:{actor:()=>({role})},dmConfig:()=>({enabled:true,whitelist:[],strangerEnabled}),automaticSession:{current:()=>active},trustedLifeAccountTag:()=>currentScope,sharedLinkPermissionCurrent:()=>allowed,socialPortrait:{contactBoundary:()=>boundary}}
+ runInNewContext(source.slice(start,end)+'\nglobalThis.run=currentSharedVideoTarget',ctx)
+ const input={uid:UID,kind:'dm',sharedVideoOffered:true},row={senderUid:UID,status:'inspected',resolvedKind:'video',evidenceLevel:'video-metadata-only',bvid:'BV1rV1FzYEbP'}
+ assert.equal(ctx.run(input,row,SCOPE),true);assert.equal(ctx.run({...input,privacyGuard:true},row,SCOPE),false);assert.equal(ctx.run({...input,sharedVideoOffered:false},row,SCOPE),false)
+ strangerEnabled=false;assert.equal(ctx.run(input,row,SCOPE),false);strangerEnabled=true;allowed=false;assert.equal(ctx.run(input,row,SCOPE),false);allowed=true;boundary='stop';assert.equal(ctx.run(input,row,SCOPE),false);boundary='';active=false;assert.equal(ctx.run(input,row,SCOPE),false);active=true;currentScope=SCOPE2;assert.equal(ctx.run(input,row,SCOPE),false)
 })

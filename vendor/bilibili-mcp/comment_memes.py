@@ -90,7 +90,7 @@ def list_library(home, category='', limit=100):
             'total':len(items),'shown':min(len(filtered),count),'truncated':len(filtered)>count or len(items)>=MAX_SCAN}
 
 
-def select_image(home, name):
+def select_image(home, name, expected_sha256=None):
     if not _valid_selection(name):
         raise ValueError('必须从梗图库选择完整的分类/名称，不允许扩展名或任意路径')
     folder = folder_of(home)
@@ -109,6 +109,10 @@ def select_image(home, name):
     if not path.resolve().is_relative_to(folder.resolve()):
         raise ValueError('梗图不在安全目录内')
     data = path.read_bytes()
+    if expected_sha256 is not None:
+        import hashlib
+        if hashlib.sha256(data).hexdigest()!=expected_sha256:
+            raise ValueError("已批准的梗图内容发生变化，拒绝发送")
     if not data or len(data) > MAX_BYTES:
         raise ValueError('梗图为空或过大（最大8MB）')
     from PIL import Image, UnidentifiedImageError

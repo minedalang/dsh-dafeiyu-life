@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="420" viewBox="0 0 840 420" role="img" aria-labelledby="title desc">
+<title id="title">2.8.6 从分享走向真实经历</title><desc id="desc">别人分享公开视频后，鱼鱼可以自行决定观看、搁置或不看。真实观察可以成为已有联系许可的熟人交流候选，也可以继续探索或留在记忆。机制示意非实机截图，真实模型回访待验证。</desc>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#607d92"/></marker></defs>
+<rect x="1" y="1" width="838" height="418" rx="20" fill="#f7fafc" stroke="#d4e0e9"/>
+<g font-family="system-ui,Noto Sans CJK SC,Microsoft YaHei,sans-serif" fill="#18344b"><text x="32" y="42" font-size="26" font-weight="700">让真实经历成为新的交流契机</text><text x="32" y="70" font-size="15" fill="#536779">2.8.6 · 机制示意，非实机截图</text>
+<g text-anchor="middle" font-size="17">
+<rect x="32" y="104" width="226" height="90" rx="12" fill="#e9eff5"/><text x="145" y="139" font-weight="700">别人分享公开视频</text><text x="145" y="164" font-size="14">不是任务，也不是授权</text>
+<rect x="307" y="104" width="226" height="90" rx="12" fill="#e7f3ef" stroke="#8ab9a9"/><text x="420" y="139" font-weight="700">鱼鱼自主考虑</text><text x="420" y="164" font-size="14">现在看 · 搁置 · 不看</text>
+<rect x="582" y="104" width="226" height="90" rx="12" fill="#e3eff8" stroke="#92b4cd"/><text x="695" y="139" font-weight="700">真实观察与理解</text><text x="695" y="164" font-size="14">保留原分享者关联</text>
+<rect x="32" y="260" width="226" height="82" rx="12" fill="#fff" stroke="#d4e0e9"/><text x="145" y="292" font-weight="700">继续探索</text><text x="145" y="316" font-size="14">产生新的兴趣</text>
+<rect x="307" y="260" width="226" height="82" rx="12" fill="#f1eaf2" stroke="#c0a7c1"/><text x="420" y="292" font-weight="700">自然再交流</text><text x="420" y="316" font-size="14">须有原联系许可</text>
+<rect x="582" y="260" width="226" height="82" rx="12" fill="#fff" stroke="#d4e0e9"/><text x="695" y="292" font-weight="700">留在记忆中</text><text x="695" y="316" font-size="14">无需汇报经历</text>
+</g><g stroke="#607d92" stroke-width="2" fill="none" marker-end="url(#a)"><path d="M263 149H301"/><path d="M538 149H576"/><path d="M695 199V254"/><path d="M695 218H420V254"/><path d="M420 218H145V254"/></g>
+<text x="420" y="383" text-anchor="middle" font-size="15" fill="#536779">可选话题已接通 · 真实模型自然回访仍待实机验收</text>
+</g></svg>

@@ -198,3 +198,18 @@ test('同账号续登不要求重启；未结算的换号门禁不能通过重�
   a.stage(credential('20002'));const pending=await a.activate({expectedUid:'20002'});assert.equal(pending.restartRequired,true);assert.equal(pending.reviewRequired,true)
   a.acknowledgeRestart();a.stage(credential('20002'));const review=await a.activate({expectedUid:'20002'});assert.equal(review.restartRequired,false);assert.equal(review.reviewRequired,true)
 }))
+
+
+test('explicit local logout removes only current plugin credentials, preserves history and fences subsequent activity',()=>fixture(async dir=>{
+  const a=open(dir),fish=a.characterId(),generation=a.generation()
+  const current=join(dir,'bili_credential.json'),seal=join(dir,'accounts','10001','credential.json'),other=join(dir,'accounts','20002','credential.json')
+  mkdirSync(join(dir,'accounts','10001'),{recursive:true});mkdirSync(join(dir,'accounts','20002'),{recursive:true})
+  writeFileSync(seal,JSON.stringify(credential('10001')));writeFileSync(other,JSON.stringify(credential('20002')))
+  writeFileSync(join(dir,'history-fixture.json'),'preserve')
+  assert.throws(()=>a.logout({expectedUid:'20002'}),/变化/);assert.equal(existsSync(current),true)
+  const release=a.enterPlatformOperation();assert.throws(()=>a.logout({expectedUid:'10001'}),/平台操作/);release()
+  a.stage(credential('20002'));assert.throws(()=>a.logout({expectedUid:'10001'}),/待确认/);a.cancel()
+  const result=a.logout({expectedUid:'10001'});assert.equal(result.credentialUid,'');assert.equal(result.blocked,true);assert.equal(result.reason,'credential-missing');assert.equal(existsSync(current),false);assert.equal(existsSync(seal),false);assert.equal(existsSync(other),true)
+  assert.equal(readFileSync(join(dir,'history-fixture.json'),'utf8'),'preserve');assert.equal(a.characterId(),fish);assert.equal(a.generation(),generation);assert.throws(()=>a.assertReady(),/冻结/)
+  const restarted=binding(dir);assert.equal(restarted.status().blocked,true);restarted.stage(credential('10001'));await restarted.activate({expectedUid:'10001'});assert.equal(restarted.status().reviewRequired,true);assert.throws(()=>restarted.assertReady(),/冻结/);restarted.resume({expectedUid:'10001'});assert.equal(restarted.status().reason,'ready')
+}))

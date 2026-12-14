@@ -1,5 +1,9 @@
 """Offline contract tests for the bounded Python Headless tool observations."""
 import ast
+import asyncio
+import inspect
+from functools import wraps
+from types import SimpleNamespace
 import json
 import os
 import re
@@ -73,6 +77,35 @@ class VideoRoundFunnelPythonTest(unittest.TestCase):
             raw = file.read_text(encoding='utf8')
             self.assertNotIn('从分镜采样中实际识别到了', raw)
             self.assertNotIn('private', raw)
+
+    def test_real_tool_wrapper_records_cancellation_and_reraises(self):
+        observer = load_observer()
+        fn = next(n for n in ast.parse(SOURCE.read_text('utf8')).body if isinstance(n, ast.FunctionDef) and n.name == 'tool')
+        env = dict(os=os, json=json, inspect=inspect, wraps=wraps, asyncio=asyncio,
+            _ALLOWED=set(), _VIDEO_PICK_INTERNAL_TOOLS=set(), _VIDEO_PICK_POST_SELECTION_READS=set(),
+            _LIFE_VIDEO_WRITES=set(), _VIDEO_FUNNEL_TOOLS={'bili_preview_vision'},
+            mcp=SimpleNamespace(tool=lambda:lambda f:f), _observe_video_tool=observer)
+        exec(compile(ast.Module(body=[fn], type_ignores=[]), str(SOURCE), 'exec'), env)
+        async def run():
+            entered = asyncio.Event()
+            @env['tool']()
+            async def bili_preview_vision(bvid):
+                entered.set()
+                await asyncio.Future()
+            task = asyncio.create_task(bili_preview_vision('BV1abcDEF123'))
+            await entered.wait()
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+        with tempfile.TemporaryDirectory() as home:
+            round_id='c'*24
+            with patch.dict(os.environ, {'BILI_DUTY_HOME':home,'BILI_DUTY_LIFE_ROUND_ID':round_id}):
+                asyncio.run(run())
+            rows = [json.loads(x) for x in (Path(home)/'video-round-observations'/(round_id+'.jsonl')).read_text().splitlines()]
+            self.assertEqual(len(rows), 1)
+            self.assertFalse(rows[0]['ok'])
+            self.assertTrue(rows[0]['cancelled'])
+            self.assertFalse(rows[0]['visual'])
 
     def test_invalid_round_does_not_write(self):
         observer = load_observer()

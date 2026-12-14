@@ -112,3 +112,38 @@ test('management console consumes only read-only projected explanation and label
   assert.match(js,/choice\.code\)/)
   assert.match(html,/id="life-decision-traces-section"/)
 })
+
+// Reduced, anonymous replay of the 15:10 automatic Life trace. A valid
+// continuation stop carries its reason code rather than the top-level valid.
+test('valid Episode stop reason is not an invalid model decision; actual failures remain distinct',()=>{
+  const before=[choice('resume_episode'),{type:'preflight',state:'validated'},
+    {...choice('observe_video'),modelScene:'life-continuation'},
+    {type:'action-result',action:'observe_video',result:'visual-read-verified'},
+    {...choice('focus_video'),modelScene:'life-continuation'},
+    {type:'action-result',action:'focus_video',result:'focused-visual-read-verified'},
+    {...choice('inspect_video_discussion'),modelScene:'life-continuation'},
+    {type:'action-result',action:'inspect_video_discussion',result:'verified-discussion-read'}]
+  const after=[{type:'journal',code:'continuation-verified'},exec('episode-continued'),{type:'action-result',action:'resume_episode',result:'episode-continued'},{type:'finish',action:'resume_episode',result:'episode-continued'}]
+  for(const code of ['fish-chose-rest','fish-chose-enough-evidence','fish-chose-prefer-text','fish-chose-not-interested','fish-chose-later','fish-chose-to-stop']){
+    const result=explain([...before,{...choice('stop',code),modelScene:'life-continuation'},...after]);assert.equal(result.category,'local-result-unverified',code)
+  }
+  assert.equal(explain([...before,{...choice('stop','invalid-stop-reason'),modelScene:'life-continuation'},...after]).category,'invalid-decision')
+  assert.equal(explain([...before,{...choice('stop','fish-chose-enough-evidence'),modelScene:'autonomous-life'},...after]).category,'invalid-decision')
+  assert.equal(explain([...before,{...choice('write_bundle','valid-bundle'),modelScene:'life-continuation'},...after]).category,'local-result-unverified')
+  assert.equal(explain([...before,{...choice('write_bundle','valid-bundle'),modelScene:'life-continuation'},exec('uncertain','outcome-unknown')]).category,'result-uncertain')
+  assert.equal(explain([choice('skip','model-action-unknown'),exec('invalid-decision','not-sent')]).category,'invalid-decision')
+})
+
+ test('verified discussion child survives a later invalid decision without inventing platform delivery',()=>{
+  const steps=[choice('resume_episode'),{type:'memory-projection',state:'queued'},{type:'experience-yield',kind:'discussion',observations:3,newEvidence:true},{type:'action-result',action:'inspect_video_discussion',result:'verified-discussion-read'},{type:'blocked',code:'invalid-model-output'},{type:'journal',code:'continuation-verified',reason:'invalid-model-output'},exec('episode-continued')];
+  const x=explain(steps);assert.deepEqual(x.progress,{discussionReads:1,discussionEntries:3,newEvidenceReads:1,memoryQueued:1,continuationError:'invalid-model-output'});assert.notEqual(x.category,'platform-verified');
+  assert.equal(explain(steps.filter(x=>x.result!=='verified-discussion-read')).progress.discussionReads,0);
+ });
+
+test('resume control is not a concrete action, continuation timeout is technical not an unverified platform write',()=>{
+ const steps=[choice('resume_episode'),{type:'execution-plan',action:'resume_episode',actionRef:A},{type:'model-call',action:'life-continuation'}];
+ assert.equal(explain(steps,'running').category,'decision-in-progress');
+ const finished=[...steps,{type:'blocked',code:'life-continuation-model-unavailable'},{type:'journal',code:'continuation-stopped',reason:'model-unavailable'},{...exec('episode-considered'),actionRef:A},{type:'action-result',result:'episode-considered',actionRef:A}];
+ assert.equal(explain(finished).category,'model-unavailable');assert.equal(explain(finished).actor,'system');
+ assert.equal(explain([...finished,{type:'action-result',result:'uncertain',delivery:'outcome-unknown',actionRef:B}]).category,'result-uncertain');
+})

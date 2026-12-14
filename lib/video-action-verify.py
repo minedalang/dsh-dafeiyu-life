@@ -13,14 +13,14 @@ from pathlib import Path
 
 BV = re.compile(r'^BV[0-9A-Za-z]{10}$')
 UID = re.compile(r'^[1-9][0-9]{0,18}$')
-KINDS = {'video_like', 'video_collect', 'video_follow', 'video_unfollow', 'video_comment'}
+KINDS = {'video_like', 'video_collect', 'video_follow', 'video_unfollow', 'video_comment','video_folder_delete'}
 RECEIPT = re.compile(r'^[1-9][0-9]{0,29}$')
 
 
-def verify(credential_path, kind, target, account_uid, *, receipt_id="", expected_text="", opener=None):
+def verify(credential_path, kind, target, account_uid, *, receipt_id="", expected_text="", expected_image_url="", opener=None):
     if kind not in KINDS or not UID.fullmatch(str(account_uid or '')):
         return {'verified': False, 'reason': 'invalid-source'}
-    if not (UID if kind == 'video_unfollow' else BV).fullmatch(str(target or '')):
+    if not (UID if kind in ('video_unfollow','video_folder_delete') else BV).fullmatch(str(target or '')):
         return {'verified': False, 'reason': 'invalid-target'}
     if kind == 'video_comment' and (not RECEIPT.fullmatch(str(receipt_id or '')) or
                                     not isinstance(expected_text, str) or
@@ -67,6 +67,9 @@ def verify(credential_path, kind, target, account_uid, *, receipt_id="", expecte
                            isinstance(content, dict) and
                            content.get('message') == expected_text and
                            row.get('invisible') in (None, False, 0))
+                if matched and expected_image_url:
+                    pics=content.get('pictures')
+                    matched=isinstance(pics,list) and len(pics)==1 and isinstance(pics[0],dict) and (pics[0].get('img_src') or pics[0].get('img_url'))==expected_image_url
                 break
         elif kind == 'video_like':
             data = read('x/web-interface/archive/has/like?bvid=' + urllib.parse.quote(target))
@@ -78,6 +81,12 @@ def verify(credential_path, kind, target, account_uid, *, receipt_id="", expecte
             if not UID.fullmatch(aid):raise ValueError('aid-missing')
             data = read('x/v2/fav/video/favoured?aid=' + aid)
             matched = isinstance(data, dict) and data.get('favoured') is True
+        elif kind == 'video_folder_delete':
+            data=read('x/v3/fav/folder/created/list-all?up_mid='+urllib.parse.quote(str(account_uid)))
+            rows=data.get('list') if isinstance(data,dict) else None
+            # Absence is meaningful only in a complete authoritative listing.
+            matched=(isinstance(rows,list) and type(data.get('count')) is int and data['count']==len(rows) and not data.get('has_more') and
+                all(isinstance(r,dict) and UID.fullmatch(str(r.get('id') or '')) for r in rows) and all(str(r['id'])!=target for r in rows))
         else:
             uid = target
             if kind == 'video_follow':
@@ -97,6 +106,6 @@ if __name__ == '__main__':
         receipt_id = sys.argv[5] if kind == 'video_comment' else ''
         expected_text = sys.stdin.read(8192) if kind == 'video_comment' else ''
         print(json.dumps(verify(cred, kind, target, uid,
-             receipt_id=receipt_id, expected_text=expected_text)))
+             receipt_id=receipt_id, expected_text=expected_text,expected_image_url=sys.argv[6] if kind=='video_comment' and len(sys.argv)>6 else '')))
     except Exception:
         print(json.dumps({'verified': False, 'reason': 'read-unavailable'}))

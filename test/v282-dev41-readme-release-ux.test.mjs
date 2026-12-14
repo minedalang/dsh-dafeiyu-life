@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=n=>readFileSync(new URL('../'+n,import.meta.url),'utf8');
 
-test('2.8.3 release and video-perception optimization are clear in README, DSH settings and relevant management sections',()=>{
+test('2.8.6 preview and existing video-perception optimization are clear in README, DSH settings and relevant management sections',()=>{
   const client=read('client.js'), html=read('lib/management-console.html'), doc=read('README.md'),history=read('docs/近期版本新功能.md');
-  for (const value of ['2.8.3 版本亮点 · 让经历成为记忆','分镜回放、按需补看','神经回忆场、精确搜索','自主联想、反思'])assert.ok(client.includes(value),value);
+  for (const value of ['2.8.6 · 记忆换芯，生活接续，运行减负','情绪印记','主会话记忆接续','经历成为聊天话题'])assert.ok(client.includes(value),value);
   for (const value of ['视频观察方式：先了解全貌','选择看得多细','选择上限 · 非强制观看'])assert.ok(html.includes(value),value);
   for (const value of ['先看全貌，再看细节','看几段，由鱼鱼自己决定','看过什么，有迹可循'])assert.ok(history.includes(value),value);
   for (const value of ['多候选视频探索与分镜核验','可回溯的真实观察经历','Life 自主多选与随时停止'])assert.ok(!client.includes(value),value);

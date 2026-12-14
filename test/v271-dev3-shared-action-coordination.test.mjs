@@ -149,3 +149,17 @@ test('unavailable ongoing-life ledger fails closed for new voluntary reads, not 
   assert.ok(result.coordination.reasons.includes('intention-state-unavailable'))
   assert.doesNotMatch(JSON.stringify(p.status().recent),/private data cannot be read/)
 }))
+
+
+test('统一 Life 考虑已接受待办时说明其真实承诺语义，不把普通机会当成债务',async()=>home(async dir=>{
+ const task=todo('accepted','search_videos',{topic:'game music',source:'recommendation'}),ownerTask=todo('owner-read','watch_video',{bvid:BV,source:'owner'});let prompt='',reads=0;
+ const p=makePlanner(dir,{getTodos:()=>[task,ownerTask],getLifeIntentionCues:()=>[{...lifeCue,topic:'another topic'}],
+  invokeModel:async text=>{prompt=text;return '{"action":"skip"}'},executeLifeSearch:async()=>{reads++;return {ok:true}}});
+ await p.tick({force:true});
+ assert.match(prompt,/readOnlyTodos 是已有具体只读行动候选/);
+ assert.match(prompt,/source=owner 表示主人来源的已有待办，不能仅凭来源就推断自己愿意执行/);
+ assert.match(prompt,/"id":"accepted","type":"search_videos","source":"recommendation"/);
+ assert.match(prompt,/"id":"owner-read","type":"watch_video","source":"owner"/);
+ assert.match(prompt,/普通生活契机不构成承诺/);
+ assert.equal(reads,0);assert.equal(task.status,'open');
+}))

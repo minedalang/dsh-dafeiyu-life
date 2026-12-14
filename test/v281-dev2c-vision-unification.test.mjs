@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {createDshVisionReview} from '../lib/dsh-vision-review.mjs'
-import {HEADLESS_DENY_TOOLS,validateHeadlessOverlayText} from '../lib/headless-security.mjs'
+import {HEADLESS_DENY_TOOLS,validateHeadlessOverlayText} from './fixtures/retired-headless/headless-security.mjs'
 const src=rel=>readFileSync(new URL('../'+rel,import.meta.url),'utf8')
 const route={provider:'dsh-provider',model:'vision-model-1'}
 const disabled=HEADLESS_DENY_TOOLS.map(k=>`- id: ${k}\n  disabled: true\n`).join('')
@@ -21,7 +21,7 @@ test('前端有三种识图方式，旧 Endpoint 的编辑项已删除',()=>{
 test('生产模型配置移除旧视觉 Endpoint、legacy 模式安全退役',()=>{
   const js=src('index.js')
   assert.doesNotMatch(js,/visionEndpoint|BILI_VISION_ENDPOINT/)
-  assert.match(js,/visionMode: z\.string\(\)\.default\('independent_native'\)/)
+  assert.match(js,/visionMode: z\.string\(\)\.default\(defaultVisionMode\(isMobileLocalEngineRuntime\(\)\)\)/)
   assert.match(js,/visionEnabled: false,[^\n]*visionMode: 'independent_native'/)
   assert.match(js,/\.\.\.DEFAULTS, visionMode:'independent_dsh', \.\.\.legacyExperienceDefaults/)
   assert.match(js,/const v = src\?\.\[k\]/) // saved explicit routes are normalized, not overwritten
@@ -59,3 +59,30 @@ test('DSH 模型错误、没有图片答案、重测和拒绝不允许留下旧�
   assert.equal(m.review({reviewId:b.reviewId,accepted:false}).verified,false)
   assert.throws(()=>m.review({reviewId:b.reviewId,accepted:true}),/已失效/)
 })
+
+test('固定图片宿主自检实际传原图且不伪造 CLI/MCP 成功，不自动人工认可',async()=>{
+  const {probeHostVisionImage}=await import('../lib/dsh-vision-review.mjs')
+  const {getLocalVisionTestImage}=await import('../lib/local-vision-model-manager.mjs')
+  const requests=[]
+  const llm={async *stream(req){requests.push(req);yield {type:'text-delta',text:'绿色衣服的卡通人物'};yield {type:'finish',reason:{kind:'stop'}}}}
+  const actual={provider:'p',model:'m',execution:'host',complete:true,headlessVerified:false}
+  const review=createDshVisionReview({getRoute:()=>actual,probe:()=>probeHostVisionImage({llm,custom:actual})})
+  const response=await review.verify()
+  assert.equal(response.awaitingReview,true);assert.equal(review.isVerified(),false)
+  assert.equal(response.diagnostics.cliProcess.status,'not_run');assert.equal(response.diagnostics.mcpImage.status,'not_run')
+  assert.equal(requests.length,1);assert.deepEqual(requests[0].tools,[])
+  assert.equal(requests[0].messages[0].content[1].data,getLocalVisionTestImage().toString('base64'))
+  assert.equal(review.review({reviewId:response.reviewId,accepted:true}).verified,true)
+})
+
+
+test('lost acknowledgement can repeat only the exact committed review without re-running inference',async()=>{
+  let calls=0;const r={provider:'p',model:'m',reasoningEffort:'low'};
+  const m=createDshVisionReview({getRoute:()=>({...r}),probe:async()=>{calls++;return {ok:true,answer:'fixed image answer'}}});
+  const first=await m.verify();assert.equal(m.review({reviewId:first.reviewId,accepted:true}).verified,true);
+  assert.equal(m.review({reviewId:first.reviewId,accepted:true}).verified,true);assert.equal(m.status().status,'approved');assert.equal(calls,1);
+  assert.throws(()=>m.review({reviewId:first.reviewId,accepted:false}),/失效/);
+  r.reasoningEffort='high';assert.throws(()=>m.review({reviewId:first.reviewId,accepted:true}),/失效/);
+  const second=await m.verify();assert.throws(()=>m.review({reviewId:first.reviewId,accepted:true}),/失效/);
+  assert.equal(m.review({reviewId:second.reviewId,accepted:false}).verified,false);assert.equal(m.review({reviewId:second.reviewId,accepted:false}).verified,false);
+});

@@ -40,10 +40,18 @@ jobs:
       - name: Surface impacted test cases for this PR
         if: github.event_name == 'pull_request'
         run: node scripts/test-governance.mjs impact --base=${{ github.event.pull_request.base.sha }}
+      # Node 22 test_runner IPC defect: nodejs/node#64061, #65934.
+      # 24.20.0 LTS includes upstream #64706 and #62704.
+      - name: Use fixed Node LTS for full regression
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.20.0'
       - name: Full Node regression
         run: |
           mkdir -p test-results
-          node --test --test-reporter=./scripts/ci-test-reporter.mjs --test-reporter=tap --test-reporter-destination=stdout --test-reporter-destination=test-results/node-full.tap test/*.test.mjs
+          node --version
+          # Retain all files, process isolation, dual reporters and native exit status.
+          node --test --test-concurrency=2 --test-reporter=./scripts/ci-test-reporter.mjs --test-reporter=tap --test-reporter-destination=stdout --test-reporter-destination=test-results/node-full.tap test/*.test.mjs
       - name: Upload full Node TAP log
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
@@ -52,6 +60,10 @@ jobs:
           path: test-results/node-full.tap
           if-no-files-found: ignore
           retention-days: 14
+      - name: Restore Node 22 for compatibility checks and packaging
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Full Python regression
         run: python -m unittest discover -s test -p 'test*.py'
       - name: Plugin self-check and package manifest

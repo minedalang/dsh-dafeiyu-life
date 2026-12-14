@@ -32,14 +32,14 @@ test('LifeMemoryCoordinator：反思 sink 失败后重启补偿，不重做已�
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
-test('主人聊天每日新增额度只影响新事实：重复强化和事实键更新可继续完成',()=>{
+test('旧主动写入额度不再限制新增：重复强化和事实键更新继续有效',()=>{
  const data={policy:{dailyQuota:2},memories:[],traces:[],deleted:[]}
- const write=(text,opts={})=>memory.addMemoryToStore(data,{text,source:'main-session-ai',...opts})
+ const write=(text,opts={})=>memory.addSemanticMemoryToStore(data,{text,category:'stable_profile',source:'main-session-ai',...opts})
  assert.equal(write('主人最近在学习水彩绘画').ok,true)
  assert.equal(write('主人打算系统学习交互设计').ok,true)
  const quota=write('主人决定每周学习编程课程')
- assert.equal(quota.quotaExceeded,true)
- assert.equal(data.memories.length,2)
+ assert.equal(quota.ok,true);assert.equal(quota.quotaExceeded,undefined)
+ assert.equal(data.memories.length,3)
  const duplicate=write('主人最近在学习水彩绘画')
  assert.equal(duplicate.duplicate,true)
  const latest=write('主人最近改为专注油画练习',{fact_key:'主人.近期绘画项目',supersedes:data.memories[0].id})
@@ -198,4 +198,16 @@ test('dev120 Life periodic compensation coalesces queued ticks without skipping 
   c.start();for(let i=0;i<5;i++)tick();c.stop();release();await locked
   const r=await c.flush();assert.equal(r.pending,1);assert.equal(calls,2,'one periodic attempt plus one explicit flush')
  }finally{release?.();c.stop();rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev.9 durable admission receipt applies to this batch, not the queue-wide completion flag',async()=>{
+ const dir=temp();let fail=true
+ try{
+  const c=createLifeMemoryCoordinator({dataDir:dir,logger:{warn(){}},memoryGateway:{recordEvents:()=>fail?{ok:false}:{ok:true}},lifeReflection:{addEvents:()=>({ok:true})}})
+  const row={kind:'social',key:'dev9-admission',text:'真实观察',at:Date.now()}
+  const accepted=await c.recordEvents([row]);assert.equal(accepted.ok,false);assert.equal(accepted.admitted,true);assert.equal(accepted.pending,1)
+  const invalid=await c.recordEvents([{kind:'private-social',key:'invalid'}]);assert.equal(invalid.ok,false);assert.notEqual(invalid.admitted,true)
+  fail=false;assert.equal((await c.flush()).ok,true);const repeat=await c.recordEvents([row]);assert.equal(repeat.duplicate,true);assert.equal(repeat.admitted,true)
+  c.stop()
+ }finally{rmSync(dir,{recursive:true,force:true})}
 })

@@ -382,3 +382,51 @@ test('dev153 private read settlement and role projection agree on MCP payloads i
   assert.deepEqual(claims,[false,false,false,true,true]);assert.deepEqual(receipts,mode==='life'?['failed','failed','failed','verified','verified']:[])
  }
 })
+
+
+test('DM body errors and missing platform status are distinguishable without exposing body or replaying',async()=>{
+ const original=globalThis.fetch,cred={sessdata:'secret',dedeuserid:1};let calls=0,errors=[],observations=[];const budget={acquire(){},beginHttpObservation(){return v=>observations.push(v)},noteError(e){errors.push(e.message)}};
+ try{
+  globalThis.fetch=async()=>{calls++;return {status:200,json:async()=>{throw new SyntaxError('SECRET_BODY')}}};
+  await assert.rejects(listSessions(cred,{readBudget:budget}),e=>/不是有效 JSON/.test(e.message)&&!e.message.includes('SECRET_BODY'));assert.equal(calls,1);assert.equal(observations[0].status,200);
+  globalThis.fetch=async()=>({status:200,json:async()=>({data:{session_list:[]}})});await assert.rejects(listSessions(cred,{readBudget:budget}),/缺少有效平台状态码/);
+  globalThis.fetch=async()=>({status:429,json:async()=>{throw new SyntaxError('SECRET_BODY')}});await assert.rejects(listSessions(cred,{readBudget:budget}),/HTTP 429/);assert.ok(errors.includes('HTTP 429'));
+  globalThis.fetch=async()=>({status:200,json:async()=>{throw Object.assign(Error('terminated'),{code:'UND_ERR_SOCKET'})}});await assert.rejects(listSessions(cred,{readBudget:budget}),/UND_ERR_SOCKET/);assert.ok(errors.includes('terminated'));
+ }finally{globalThis.fetch=original}
+})
+
+test('DM adapter failure diagnostic retains structured stage only, never raw message or fabricated receipt',async()=>{
+ const {dmSendFailureDiagnostic}=await import('../lib/dm-send-receipt.mjs');assert.equal(dmSendFailureDiagnostic({success:false,failure_stage:'platform-code',platform_code:-509,error:'secret'}),'platform-code code=-509');assert.equal(dmSendFailureDiagnostic({success:false,failure_stage:'send-exception',error_type:'TimeoutError',error:'secret'}),'send-exception type=TimeoutError');assert.equal(dmSendFailureDiagnostic({success:false,failure_stage:'secret',error_type:'secret'}),'adapter-unconfirmed');assert.equal(dmSendFailureDiagnostic({success:true}),'receipt-missing')
+})
+
+
+test('DM SDK wire evidence retains only typed fields; it cannot alter delivery or leak request content',async()=>{
+ const {dmSendWireDiagnostic,dmSendFailureDiagnostic}=await import('../lib/dm-send-receipt.mjs')
+ const result={success:false,failure_stage:'send-exception',platform_code:137014,error_type:'ResponseCodeException',error:'PRIVATE_BODY',send_diagnostic:{wire:'form-observed',sdk_version:'17.4.1',post_count:1,text_utf8_bytes:90,http_status:200,sender_matches:true,receiver_matches:false,content_matches:true,csrf_present:true,csrf_matches:true,credential_session_present:true,private:'SECRET',sender_uid:12345678}}
+ assert.equal(dmSendFailureDiagnostic(result),'send-exception code=137014 type=ResponseCodeException')
+ const diagnostic=dmSendWireDiagnostic(result)
+ assert.match(diagnostic,/wire=form-observed sdk=17.4.1 post_count=1/)
+ assert.match(diagnostic,/receiver_matches=0/)
+ assert.doesNotMatch(diagnostic,/SECRET|PRIVATE_BODY|12345678/)
+ assert.equal(dmSendWireDiagnostic({send_diagnostic:{wire:'SECRET',sdk_version:'SECRET',post_count:'SECRET',receiver_matches:'SECRET'}}),'')
+ assert.equal(dmSendWireDiagnostic({}), '')
+})
+
+
+test('dev13 actual POST error evidence cannot be inferred from SDK exception or leak platform prose',async()=>{
+ const {dmSendFailureEvidence}=await import('../lib/dm-send-receipt.mjs')
+ const r={success:false,platform_code:137014,error:'PRIVATE_BODY',send_diagnostic:{post_count:1,response_platform_code:137014,response_message_present:true}}
+ assert.deepEqual(dmSendFailureEvidence(r),{source:'dm-post',platformCode:137014,messagePresent:true})
+ for(const row of [{...r,success:true},{...r,platform_code:-509},{...r,send_diagnostic:{post_count:0}},{...r,send_diagnostic:{...r.send_diagnostic,post_count:2}}])assert.equal(dmSendFailureEvidence(row),null)
+})
+
+test('dev13 /fishforce owner write receives identity context but preserves scope verifier',async t=>{
+ const home=mkdtempSync(join(tmpdir(),'dev13-work-identity-'));t.after(()=>rmSync(home,{recursive:true,force:true}))
+ let answer=false,calls=0,dispatches=0
+ const actor=createLifeWillingness({dataDir:home,getAccountTag:()=> 'c'.repeat(16),getContext:()=>({}),invokeModel:async prompt=>{
+   calls++;assert.match(prompt,/当前已核验的主人 B 站身份/);assert.match(prompt,/"uid":"42"/);return JSON.stringify({matches:answer})
+ }})
+ const ownerTurn=Object.assign(()=>true,{mode:'work',writeRequest:'给我的私信发一条测试消息，内容你定',workEvidence:()=>[],claimWrite:()=>true,settleWrite:()=>{}})
+ const run=()=>executeMainSessionOwnerWrite({willingness:actor,ownerTurn,isCurrent:()=>true,boundOwnerUid:'42',tool:'bili_send_message_manual',args:{receiver_uid:42,text:'测试',confirm:true},dispatch:async(tool,args,{beforeDispatch})=>{assert.ok(beforeDispatch(tool,args));dispatches++;return {ok:true,receiver_uid:42,receipt:{success:true}}}})
+ assert.equal((await run()).ok,false);assert.equal(dispatches,0);answer=true;assert.equal((await run()).ok,true);assert.equal(dispatches,1);assert.equal(calls,2)
+})

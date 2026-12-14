@@ -82,7 +82,7 @@ test('2.5.3: 变模糊后既不能从标题/BV取回旧细节，也不能绕过�
 test('生产入口：视频经历只写入 Life Memory 协调器并使用统一社交召回',()=>{
  const src=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  assert.match(src,/const event=buildVideoExplorationEvent\(/)
- assert.match(src,/lifeMemoryCoordinator\?\.recordEvents\(\[event\],\{reflect:true\}\)/)
+ assert.match(src,/lifeMemoryCoordinator\?\.recordEvents\(\[event\],\{reflect:true,isCurrent:\(\)=>readCurrent\(\)&&/)
  assert.match(src,/lifeMemoryCoordinator\.start\(\)/)
  assert.match(src,/socialContextAssembler\?\.batch\(batch,\{mode\}\)/)
 })

@@ -205,3 +205,77 @@ test('cursor write failure keeps in-memory scan eligible and does not create a p
   assert.equal(cursor.shouldRead(row),true,'failed commit cannot suppress next retry')
   assert.throws(()=>readFileSync(join(dir,'dm-poll-cursor.json'),'utf8'),/ENOENT/)
 })
+
+test('polling overview retains raw evidence and uses existing status projection; owned dialog motion retains reduced-motion fallback',()=>{
+  const html=readFileSync(join(root,'lib/management-console.html'),'utf8')
+  const js=readFileSync(join(root,'lib/management-console.js'),'utf8')
+  for(const id of ['polling-overview','polling-budget-status','polling-status-list','polling-rate-flow-lanes','net01-diagnostics-details'])assert.equal(html.split(`id="${id}"`).length-1,1,id)
+  assert.match(html,/id="life-health-details" type="button">查看详情/)
+  assert.match(js,/\$\('life-health-details'\)\.addEventListener\('click',async\(\)=>\{[^\n]+await switchTab\('polling'\)[^\n]+revealTarget\(\$\('polling-native-receive-state'\)\)/)
+  assert.match(js,/renderPollingRecent\(scheduler,data\.config\|\|\{\}\)/)
+  assert.match(js,/typeof scheduler\.running!==\x27boolean\x27/)
+  assert.match(html,/@starting-style\{dialog\[open\]/)
+  assert.match(html,/overlay var\(--dfy-exit\) allow-discrete/)
+  assert.match(html,/@media\(prefers-reduced-motion:reduce\)\{dialog,dialog::backdrop/)
+  assert.match(js,/pauseDialog\.open&&pauseDialog\.dataset\.phase==='observed-idle'\)pauseDialog\.close\(\)/)
+  assert.match(js,/pauseDialog\.addEventListener\('close',clearPauseClose\)/)
+})
+
+// Exercise the real console's pure transport/time projection, without any account or network.
+test('notification receive projection keeps non-HTTP lanes free of stale polling dates',()=>{
+  const html=readFileSync(join(root,'lib/management-console.html'),'utf8')
+  const js=readFileSync(join(root,'lib/management-console.js'),'utf8')
+  for(const id of ['polling-receive-status','polling-receive-summary','polling-targeted-mode'])assert.equal(html.split(`id="${id}"`).length-1,1)
+  const start=js.indexOf('  const receiveMode='),end=js.indexOf('  const renderNotificationReceive=',start)
+  const {receiveMode,receiveNext}=new Function(js.slice(start,end)+';return {receiveMode,receiveNext}')()
+  const at=1800000000000
+  for(const mode of ['push','blocked','unknown']){const state={running:true,notificationTransport:{dm:mode,social:mode}};assert.equal(receiveNext(state,'dm',true,at),0);assert.equal(receiveNext(state,'social',true,at),0)}
+  const http={running:true,notificationTransport:{dm:'http'}}
+  assert.equal(receiveNext(http,'dm',true,at),at);assert.equal(receiveNext(http,'dm',false,at),0)
+  assert.equal(receiveMode({...http,running:false},'dm'),'stopped');assert.equal(receiveNext({...http,running:false},'dm',true,at),0)
+  assert.equal(receiveMode({},'dm'),'unknown');assert.equal(receiveNext({},'dm',true,at),0)
+})
+
+test('shared budget bars reconcile live minute and hour totals, remainder and unknown data without adding reads',()=>{
+ const js=readFileSync(join(root,'lib','management-console.js'),'utf8')
+ const start=js.indexOf('  const readBudgetBreakdownRows='),end=js.indexOf('  const renderReadBudgetBreakdown=',start)
+ const rows=new Function(js.slice(start,end)+';return readBudgetBreakdownRows')()
+ let time=1_800_000_000_000
+ const budget=createBiliReadBudget({dataDir:work(),minuteLimit:30,hourLimit:450,now:()=>time})
+ budget.acquire('dm-unread');time+=60_001;budget.acquire('dm-messages');budget.acquire('dm-messages')
+ const b=budget.status()
+ assert.deepEqual(rows(b,'minute'),{limit:30,total:2,rows:[{kind:'dm-messages',count:2}]})
+ assert.deepEqual(rows(b,'hour'),{limit:450,total:3,rows:[{kind:'dm-messages',count:2},{kind:'dm-unread',count:1}]})
+ assert.equal(rows({...b,byKind:[]},'hour').rows[0].count,3)
+ assert.equal(rows({...b,hourUsed:1},'hour'),null)
+ assert.equal(rows({},'hour'),null)
+ assert.deepEqual(rows({...b,hourUsed:0,byKind:[]},'hour').rows,[])
+ assert.equal(budget.status().hourUsed,3)
+})
+
+
+test('each shared meter owns its own classification and ordinary spacing is not network backoff',()=>{
+ const html=readFileSync(join(root,'lib/management-console.html'),'utf8'),js=readFileSync(join(root,'lib/management-console.js'),'utf8')
+ assert.doesNotMatch(html,/id="polling-budget-by-kind"/)
+ assert.match(js,/card.append\(panel\)/)
+ assert.match(js,/renderReadBudgetBreakdown\(card,budget,key\)/)
+ assert.match(js,/readAvailability,nextDm,nextSocial,budget.byKind/,'same total with changed category distribution must update')
+ const start=js.indexOf('  const ordinaryReadInterval='),end=js.indexOf('  const renderPollingBudget=',start)
+ const ordinary=new Function(js.slice(start,end)+';return ordinaryReadInterval')()
+ const interval={code:'dm-unread-interval',source:'endpoint-read-budget',retryAt:1800000000000}
+ assert.equal(ordinary({state:'deferred',blockers:[interval]}),true)
+ assert.equal(ordinary({state:'deferred',blockers:[interval,{code:'network-retry',source:'network-dm'}]}),false)
+ assert.equal(ordinary({state:'deferred',blockers:[{code:'social-rate-protection',source:'endpoint-read-budget'}]}),false)
+ assert.equal(ordinary({state:'ready',blockers:[]}),false)
+ assert.doesNotMatch(js,/runs\.dm\?\.nextAt,budget\.dmUnreadNextAt/)
+})
+
+test('continuous manual Life requests reuse the long management wait without changing model timeouts',()=>{
+ const js=readFileSync(join(root,'lib/management-console.js'),'utf8')
+ const paths=js.match(/const lifeRoundPaths=(\[[^\n]+\]);/)[1]
+ const expression=js.match(/const timeoutMs=([^;]+);/)[1]
+ const timeout=new Function('path','const lifeRoundPaths='+paths+';return '+expression)
+ for(const path of ['/life-agent/wake','/life-opportunities/reconsider','/life-agent/video-agent-test-run','/autonomous-planner/remind'])assert.equal(timeout(path),420000)
+ assert.equal(timeout('/status?view=settings'),120000);assert.equal(timeout('/dsh-vision/verify'),240000)
+ assert.match(js,/lifeRoundPaths.includes\(path\)\?'本轮管理请求等待超时/)
+})

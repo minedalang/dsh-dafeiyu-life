@@ -90,7 +90,7 @@ test('界面只读投影不得误写为当前可读取或解除保护操作',asy
   const {readFileSync}=await import('node:fs')
   const ui=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
   assert.match(ui,/scheduler\.readAvailability\?\.lanes/)
-  assert.match(ui,/各通道仍可能退避/)
+  assert.match(ui,/最小读取间隔与网络退避另计/)
   assert.doesNotMatch(ui,/✓ 当前可读取/)
 })
 

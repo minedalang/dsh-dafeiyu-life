@@ -6,7 +6,7 @@ import {execFileSync,spawnSync} from 'node:child_process'
 import {tmpdir} from 'node:os'
 import {join,delimiter} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {createReadActionExecutionGate} from '../lib/read-action-execution-gate.mjs'
+import {createReadActionExecutionGate,readToolAction} from '../lib/read-action-execution-gate.mjs'
 const BV='BV1abcde1234'
 // A file: URL pathname is /G:/... on Windows and cannot be used as PYTHONPATH.
 const vendor=fileURLToPath(new URL('../vendor/bilibili-mcp/',import.meta.url))
@@ -62,4 +62,36 @@ test('production embedded MCP passes rotating proof only to its child and not to
   assert.match(src,/BILI_JS_READ_GATE_TOKEN:\s*readAdapterToken/)
   assert.match(src,/getAdapterToken:\(\)=>readAdapterToken/)
   assert.doesNotMatch(readFileSync(new URL('../lib/life-decision-trace.mjs',import.meta.url),'utf8'),/adapterToken|adapterProof/)
+})
+
+
+test('native encounter and own-folder lookup reuse the exact existing Python reservation; no write grant', {skip:!hasPython},async()=>{
+ const home=mkdtempSync(join(tmpdir(),'life-encounter-reservation-'))
+ try{
+  const uid='12345678',sessdata='synthetic-test-secret',generation=1
+  const tag=createHmac('sha256',sessdata).update(uid).digest('hex').slice(0,16)
+  const scope=`${uid}:${generation}:${tag}`,token=randomBytes(32).toString('hex')
+  writeFileSync(join(home,'account-binding.json'),JSON.stringify({activeUid:uid,generation,reviewRequired:false,restartRequired:false}))
+  writeFileSync(join(home,'bili_credential.json'),JSON.stringify({dedeuserid:uid,sessdata}))
+  const gate=createReadActionExecutionGate({dataDir:home,getAccountScope:()=>scope,getAdapterToken:()=>token})
+  for(const [tool,args,target] of [['bili_creator_encounter',{bvid:BV},BV],['bili_fish_created_folders',{},'current-account']]){
+   const action=readToolAction(tool,args)
+   assert.deepEqual(action,{operation:tool,target})
+   const script=`import json,sys
+from read_action_gate import public_read_reservation,ReadReservationHeld
+try:
+ with public_read_reservation(sys.argv[2],json.loads(sys.argv[3]),home=sys.argv[1],adapter=True) as reused:
+  print('REUSED' if reused else 'NOT-REUSED')
+except ReadReservationHeld as e:
+ print('HELD:'+e.reason)`
+   const launch=(key)=>execFileSync(python,['-c',script,home,tool,JSON.stringify(args)],{encoding:'utf8',timeout:10000,env:{...process.env,PYTHONPATH:vendor,BILI_JS_READ_GATE_TOKEN:key}}).trim()
+   await gate.run({...action,source:'life-planner'},async()=>{
+    assert.equal(launch(token),'REUSED')
+    assert.equal(launch(randomBytes(32).toString('hex')),'HELD:adapter-proof-mismatch')
+    return {ok:true}
+   })
+  }
+  assert.throws(()=>readToolAction('bili_creator_encounter',{bvid:'guessed'}))
+  for(const tool of ['bili_follow_creator','bili_unfollow_creator','bili_favorite_folder_delete','bili_reply'])assert.equal(readToolAction(tool,{}),null)
+ }finally{rmSync(home,{recursive:true,force:true})}
 })

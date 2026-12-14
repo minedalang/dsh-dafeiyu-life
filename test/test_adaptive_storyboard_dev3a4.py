@@ -63,6 +63,7 @@ class StoryboardTests(unittest.TestCase):
                 out=av.acquire_adaptive_frames(BV,max_frames=plan,depth='deep')
             self.assertTrue(out['ok'])
             self.assertEqual(out['sampling']['frame_plan'],plan)
+            self.assertEqual(out['sampling']['cid'],'12')
             self.assertEqual(len(out['times']),plan)
             self.assertEqual(out['sampling']['frame_target'],plan)
             self.assertEqual(out['sampling']['frame_shortfall_reason'],'none')

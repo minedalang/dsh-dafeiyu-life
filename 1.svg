@@ -1,0 +1,147 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="1030" viewBox="0 0 1240 1030" role="img" aria-labelledby="title description">
+  <title id="title">独立轻量流式语音增强网络</title>
+  <desc id="description">单通道含噪语音经流式 STFT 后配对。全局和共享局部 GRU 给出每对频点的共同增益与短历史权重。候选 Z 对前 31 个低频对的 8 帧功率偏向去均值，并据此分配左右增益差。实掩膜乘原始复频谱后重建语音。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 L8 4.5 L0 9 Z" fill="#64748b"/>
+    </marker>
+    <marker id="arrow-blue" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 L8 4.5 L0 9 Z" fill="#2563a5"/>
+    </marker>
+    <marker id="arrow-green" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 L8 4.5 L0 9 Z" fill="#137663"/>
+    </marker>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif; fill: #17283c; }
+      .title { font-size: 36px; font-weight: 730; }
+      .sub { font-size: 16px; fill: #475a70; }
+      .name { font-size: 19px; font-weight: 700; }
+      .section { font-size: 22px; font-weight: 730; }
+      .note { font-size: 15px; fill: #40536a; }
+      .formula { font-size: 20px; font-weight: 660; }
+      .blue-text { fill: #1e5786; }
+      .green-text { fill: #0e6657; }
+      .edge, .bypass, .blue-edge, .green-edge { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      .edge, .bypass { stroke: #64748b; }
+      .bypass { stroke-dasharray: 5 5; }
+      .blue-edge { stroke: #2563a5; }
+      .green-edge { stroke: #137663; }
+      .step { fill: #ffffff; stroke: #c9d5e4; }
+      .blue-step { fill: #ffffff; stroke: #b6cfe8; }
+      .green-step { fill: #ffffff; stroke: #b5d8cf; }
+    </style>
+  </defs>
+
+  <rect width="1240" height="1030" fill="#f8fafd"/>
+  <text x="48" y="63" class="title">独立轻量流式语音增强网络</text>
+  <text x="48" y="96" class="sub">候选 Z · 最近 8 帧的低频功率偏向去均值 · 34,261 个参数 · 约 9.31 M MAC/s（矩阵与读出估算）</text>
+
+  <g aria-label="从波形到频点对">
+    <rect x="48" y="134" width="207" height="114" rx="12" class="step"/>
+    <text x="69" y="174" class="name">含噪语音</text>
+    <text x="69" y="204" class="note">16 kHz · 单通道</text>
+    <path d="M70 222 h19 l5 -6 l4 11 l7 -13 l6 15 l5 -7 h37" fill="none" stroke="#2563a5" stroke-width="1.6"/>
+
+    <rect x="288" y="134" width="228" height="114" rx="12" class="step"/>
+    <text x="309" y="174" class="name">流式 STFT</text>
+    <text x="309" y="200" class="note">512 点窗 · 256 点一跳</text>
+    <text x="309" y="223" class="note">每帧得到 257 个复频点</text>
+
+    <rect x="548" y="134" width="280" height="114" rx="12" class="step"/>
+    <text x="569" y="174" class="name">固定相邻频点配对</text>
+    <text x="569" y="200" class="note">(1, 2), (3, 4), …, (255, 256)</text>
+    <text x="569" y="223" class="note">128 对，直流频点单独处理</text>
+
+    <rect x="862" y="134" width="330" height="114" rx="12" class="step"/>
+    <text x="884" y="174" class="name">计算每对的功率特征</text>
+    <text x="884" y="200" class="note">总功率 · 左右相对功率偏向 b</text>
+    <text x="884" y="223" class="note">b = (左功率 − 右功率) / 两点总功率</text>
+
+    <path d="M255 190 H284" class="edge" marker-end="url(#arrow)"/>
+    <path d="M516 190 H544" class="edge" marker-end="url(#arrow)"/>
+    <path d="M828 190 H858" class="edge" marker-end="url(#arrow)"/>
+  </g>
+
+  <path d="M402 248 V266 H27 V918 H44" class="bypass" marker-end="url(#arrow)"/>
+  <rect x="68" y="253" width="231" height="27" rx="6" fill="#f8fafd"/>
+  <text x="74" y="272" class="note">原始复频谱 X 保留到重建</text>
+  <path d="M1027 248 V289 H329 V313" class="edge" marker-end="url(#arrow)"/>
+  <path d="M914 289 V313" class="edge" marker-end="url(#arrow)"/>
+  <circle cx="914" cy="289" r="3" fill="#64748b"/>
+
+  <g aria-label="全局与局部递归">
+    <rect x="48" y="317" width="556" height="380" rx="16" fill="#eaf3fd" stroke="#a9cae7"/>
+    <text x="72" y="354" class="section blue-text">递归状态估计共同增益</text>
+
+    <rect x="72" y="379" width="508" height="76" rx="10" class="blue-step"/>
+    <text x="94" y="409" class="name">32 组统计 → 全局 GRU（64 维）</text>
+    <text x="94" y="435" class="note">每组 4 对，汇总对数总功率和 |b|，映射为每组 4 维上下文</text>
+
+    <rect x="72" y="483" width="508" height="76" rx="10" class="blue-step"/>
+    <text x="94" y="513" class="name">组上下文 + 每对的特征 → 局部 GRU（12 维）</text>
+    <text x="94" y="539" class="note">128 对共享权重，每对各自保留时间状态</text>
+
+    <rect x="72" y="587" width="508" height="81" rx="10" class="blue-step"/>
+    <text x="94" y="617" class="name">线性读出</text>
+    <text x="94" y="644" class="note">一个值经 sigmoid 得到 g，另读出 8 个短历史权重</text>
+
+    <path d="M329 455 V479" class="blue-edge" marker-end="url(#arrow-blue)"/>
+    <path d="M329 559 V583" class="blue-edge" marker-end="url(#arrow-blue)"/>
+  </g>
+
+  <g aria-label="短历史与低频去均值">
+    <rect x="636" y="317" width="556" height="380" rx="16" fill="#e8f6f2" stroke="#a9d5c8"/>
+    <text x="660" y="354" class="section green-text">短历史分配左右增益差</text>
+
+    <rect x="660" y="379" width="508" height="76" rx="10" class="green-step"/>
+    <text x="682" y="409" class="name">缓存每对最近 8 帧的偏向 b</text>
+    <text x="682" y="435" class="note">本帧 + 过去 7 帧</text>
+
+    <rect x="660" y="483" width="508" height="76" rx="10" fill="#d4eee5" stroke="#83bfae"/>
+    <text x="682" y="513" class="name green-text">低频前 31 对去除各自的 8 帧均值</text>
+    <text x="682" y="539" class="note">约 31–1,938 Hz · 其余 97 对直接使用原历史</text>
+
+    <rect x="660" y="587" width="508" height="81" rx="10" class="green-step"/>
+    <text x="682" y="617" class="name">与 8 个读出权重点积</text>
+    <text x="682" y="644" class="note">除以 √8，经 tanh，再乘 min(g, 1−g) 得到 d</text>
+
+    <path d="M914 455 V479" class="green-edge" marker-end="url(#arrow-green)"/>
+    <path d="M914 559 V583" class="green-edge" marker-end="url(#arrow-green)"/>
+    <path d="M580 628 H656" class="blue-edge" marker-end="url(#arrow-blue)"/>
+  </g>
+
+  <path d="M329 668 V732" class="blue-edge" marker-end="url(#arrow-blue)"/>
+  <path d="M914 668 V732" class="green-edge" marker-end="url(#arrow-green)"/>
+  <text x="342" y="720" class="note blue-text">共同增益 g</text>
+  <text x="927" y="720" class="note green-text">增益差的一半 d</text>
+
+  <g aria-label="构造掩膜并重建波形">
+    <rect x="48" y="736" width="1144" height="95" rx="12" fill="#f0edfb" stroke="#cfc2ed"/>
+    <text x="72" y="775" class="name">每对频点的实值掩膜</text>
+    <text x="72" y="802" class="note">频点增益限制在 [0, 1]</text>
+    <rect x="383" y="754" width="191" height="58" rx="9" fill="#ffffff"/>
+    <text x="405" y="790" class="formula">左点 · g + d</text>
+    <rect x="592" y="754" width="191" height="58" rx="9" fill="#ffffff"/>
+    <text x="614" y="790" class="formula">右点 · g − d</text>
+    <text x="834" y="775" class="note">一对的平均增益仍为 g</text>
+    <text x="834" y="802" class="note">直流频点复用第一对的 g</text>
+
+    <rect x="48" y="869" width="353" height="96" rx="12" class="step"/>
+    <text x="71" y="904" class="name">掩膜 × 原始复频谱 X</text>
+    <text x="71" y="934" class="note">缩放幅度，沿用混音相位</text>
+
+    <rect x="438" y="869" width="337" height="96" rx="12" class="step"/>
+    <text x="461" y="904" class="name">iSTFT + 加权重叠相加</text>
+    <text x="461" y="934" class="note">逐跳重建，裁回输入长度</text>
+
+    <rect x="812" y="869" width="380" height="96" rx="12" fill="#e8f6f2" stroke="#a9d5c8"/>
+    <text x="836" y="904" class="name green-text">增强语音</text>
+    <text x="836" y="934" class="note">16 kHz · 单通道 · 逐包输出</text>
+
+    <path d="M220 831 V865" class="edge" marker-end="url(#arrow)"/>
+    <path d="M401 918 H434" class="edge" marker-end="url(#arrow)"/>
+    <path d="M775 918 H808" class="edge" marker-end="url(#arrow)"/>
+  </g>
+
+  <text x="48" y="1001" class="sub">图示为候选 Z 的推理路径。四组消融共享骨架与损失，改变短历史处理及局部 GRU 是否接收有符号偏向。</text>
+</svg>

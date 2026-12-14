@@ -50,7 +50,7 @@ test('verified source recovers real comment text before social inbound and AI; n
     getVideoContext:async()=>({usable:true,text:'本轮视频评论上下文已核实'}),
     onIncoming:async x=>{incoming.push(x.text);return {consumed:false}},
     generateReply:async req=>{generated.push(req);return '我想先看看字幕里说了什么呀'},
-    send:async()=>{sendCount++;return {ok:true,rpid:'89232'}}});
+    send:async req=>{assert.equal(req.incomingAt,clock-15000);assert.equal(req.rpid,'45021');sendCount++;return {ok:true,rpid:'89232'}}});
   await engine.poll({notifications:false,top:false,mentions:true}); // first start baselines history
   assert.equal(fetched,0);assert.equal(sendCount,0);
   notices.push(payload(21));

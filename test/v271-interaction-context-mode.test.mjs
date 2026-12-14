@@ -116,9 +116,9 @@ test('dev39 actual chosen read revoked while pending cannot reach continuation',
  try{await assert.rejects(b.generate(base),/scope|最终决定/);assert.equal(calls,1);assert.equal(reads,1)}finally{b.stop()}
 });
 test('dev39 owner fact write requires model decision, receipt before reply, no friend or duplicate write',async()=>{
- const proposal={action:'skip',reply:'',ownerMemoryProposal:{quote:'以后我喜欢乌龙茶'}};let writes=0,calls=0;
- const b=make(async prompt=>{calls++;if(calls===1){assert.match(prompt,/"ownerMemoryWriteAvailable":true/);return answer(proposal)}assert.match(prompt,/本轮真实记忆写入回执/);return answer({reply:'我记下了'})});
- try{assert.equal(await b.generate({...base,role:'owner',rememberOwnerFact:async()=>{writes++;return {ok:true}}}),'我记下了');assert.equal(writes,1);assert.equal(calls,2)}finally{b.stop()}
+ const proposal={action:'skip',reply:'',ownerMemoryProposal:{quote:'以后我喜欢乌龙茶',memory_category:'stable_profile',fact_key:'主人.偏好.饮料',importance:.4}};let writes=0,calls=0;
+ const b=make(async prompt=>{calls++;if(calls===1){assert.match(prompt,/"ownerMemoryWriteAvailable":true/);assert.match(prompt,/memory_category/);return answer(proposal)}assert.match(prompt,/本轮真实记忆写入回执/);return answer({reply:'我记下了'})});
+ try{assert.equal(await b.generate({...base,role:'owner',rememberOwnerFact:async p=>{assert.deepEqual(p,proposal.ownerMemoryProposal);writes++;return {ok:true}}}),'我记下了');assert.equal(writes,1);assert.equal(calls,2)}finally{b.stop()}
  const denied=make(async()=>answer(proposal));try{await assert.rejects(denied.generate({...base,role:'friend',rememberOwnerFact:async()=>{writes++;return {ok:true}}}));assert.equal(writes,1)}finally{denied.stop()}
 });
 test('dev39 verified owner recent-observation context offered only after explicit selection',async()=>{
@@ -240,4 +240,87 @@ test('ordinary historical recall stays live across lazy reads and actual social 
    latest=true;b.stop();assert.equal(r.validateRevisit(),false)
   }finally{b.stop()}
  }
+})
+
+test('first compact decision sees actual incoming and history timestamps plus account message provenance',async()=>{
+ const t=Date.parse('2026-12-08T12:00:00Z');let calls=0;
+ const b=make(async prompt=>{calls++;assert.match(prompt,/"currentMessageAtUTC":"2026-12-08T12:00:00.000Z"/);assert.match(prompt,/"atUTC":"2026-12-07T12:00:00.000Z"/);assert.match(prompt,/"source":"platform-account"/);return answer({action:'skip',reply:''})});
+ try{assert.equal(await b.generate({kind:'dm',uid:'1234',text:'那句话是什么意思？',timestampMs:t,history:[{role:'assistant',text:'平台历史',at:t-86400_000,source:'platform-account'}]}),'SKIP');assert.equal(calls,1)}finally{b.stop()}
+});
+
+test('first compact comment decision retains the separate actual thread even if extended context is truncated',async()=>{
+ let calls=0;const b=make(async prompt=>{calls++;assert.match(prompt,/"contextTruncated":true/);assert.match(prompt,/"commentConversation":\{"root":"真实主评论","parent":"真正父评论","thread":"其他楼层真实回应"\}/);assert.match(prompt,/"uid":"555"/);return answer({action:'skip',reply:''})});
+ try{assert.equal(await b.generate({kind:'comment',uid:'1234',text:'我也是',context:'视频背景'.repeat(1000),commentConversation:{root:'真实主评论',parent:'真正父评论',thread:'其他楼层真实回应'},history:[{role:'user',uid:'555',text:'前一个公开发言',at:Date.now()}]}),'SKIP');assert.equal(calls,1)}finally{b.stop()}
+});
+
+test('privacy guard removes separate comment conversation before any model decision',async()=>{
+ const b=make(async prompt=>{assert.doesNotMatch(prompt,/GUARDED_THREAD_PAYLOAD/);return answer({action:'skip',reply:''})});
+ try{await b.generate({kind:'comment',uid:'1234',text:'请求私人资料',privacyGuard:true,commentConversation:{root:'GUARDED_THREAD_PAYLOAD',parent:'GUARDED_THREAD_PAYLOAD',thread:'GUARDED_THREAD_PAYLOAD'}})}finally{b.stop()}
+});
+
+
+test('non-JSON visible model output stays a technical failure without leaking private prose or retrying',async()=>{
+ const logs=[];let calls=0,proposals=0;
+ const b=make(async()=>{calls++;return calls===1?'我先核验 SECRET_PRIVATE_MODEL_OUTPUT':answer()}, {logger:{warn:m=>logs.push(m)}})
+ try{
+  await assert.rejects(b.generate({...base,onTodoProposal:()=>{proposals++}}),e=>{
+   assert.equal(e.code,'social-decision-invalid-json');assert.doesNotMatch(e.message,/SECRET_PRIVATE_MODEL_OUTPUT|我先核验/);return true
+  });
+  assert.equal(calls,1);assert.equal(proposals,0);assert.match(logs.join(' '),/非合法 JSON/);assert.doesNotMatch(logs.join(' '),/SECRET_PRIVATE_MODEL_OUTPUT/)
+  assert.equal(await b.generate(base),'自然回复');assert.equal(calls,2)
+ }finally{b.stop()}
+})
+
+
+test('interactive output contract precedes persona and remains explicit on tool continuation and full route',async()=>{
+ const prompts=[];let reads=0;
+ const b=make(async prompt=>{
+  prompts.push(prompt);
+  assert.match(prompt,/^【互动结构化决定】/);
+  assert.match(prompt,/自然聊天文字只放在 JSON 的 reply 或 messages 字段/);
+  assert.match(prompt,/只读请求不是对外回复/);
+  assert.match(prompt,/不在 JSON 外输出工具计划/);
+  return prompts.length===1?answer({action:'skip',reply:'',contextRequests:['memory'],recallQueries:['过去相处经历']}):answer();
+ },{loadRequestedContexts:async()=>{reads++;return [{memoryContext:'本次真实回忆'}]}});
+ try{assert.equal(await b.generate(base),'自然回复');assert.equal(prompts.length,2);assert.equal(reads,1);assert.match(prompts[1],/本次真实回忆/)}finally{b.stop()}
+ const full=make(async prompt=>{
+  assert.match(prompt,/^【互动结构化决定】/);
+  assert.match(prompt,/ONE_LIFE_VOICE/);
+  assert.match(prompt,/仅本公开作用域知识/);
+  return answer();
+ },{getContextMode:()=> 'full'});
+ try{assert.equal(await full.generate({...base,kind:'comment',memoryContext:'仅本公开作用域知识'}),'自然回复')}finally{full.stop()}
+});
+
+test('approved prefix compatibility executes only the unique valid read decision, never the explanatory prose',async()=>{
+ let calls=0,reads=0;
+ const b=make(async()=>{calls++;return calls===1?'我先核对一下。'+answer({action:'skip',reply:'',contextRequests:['memory'],recallQueries:['过去相处经历']}):'先说一下。'+answer()},{loadRequestedContexts:async()=>{reads++;return [{memoryContext:'本次真实回忆'}]}});
+ try{assert.equal(await b.generate(base),'自然回复');assert.equal(calls,2);assert.equal(reads,1)}finally{b.stop()}
+});
+for(const payload of [
+ '说明 '+answer()+answer(), '说明 {"items":'+answer(), '说明 '+answer()+'额外文字',
+ '说明 ```json\n'+answer(), '说明 '+answer()+'```', '```json\n'+answer(),
+ '[1] '+answer(), '说明 '+answer({id:'not-offered'}), '只有说明'
+])test('ambiguous or unauthorized decision does not enter execution: '+payload.slice(0,28),async()=>{
+ let calls=0,reads=0;const b=make(async()=>{calls++;return payload},{loadRequestedContexts:async()=>{reads++;return []}});
+ try{await assert.rejects(b.generate(base));assert.equal(calls,1);assert.equal(reads,0)}finally{b.stop()}
+});
+
+test('paired fences and braces inside an actual JSON reply remain safe',async()=>{
+ const b=make(async()=> '先考虑一下。\n```json\n'+answer({reply:'我看到的是{普通文本}。'})+'\n```');try{assert.equal(await b.generate(base),'我看到的是{普通文本}。')}finally{b.stop()}
+})
+
+
+test('owner DM observation detail guard survives the final textual reply and rejects expiry while the model waits',async()=>{
+ const id='a'.repeat(32),file='storyboard-01.jpg'
+ for(const expireDuringModel of [false,true]){
+  let calls=0,live=true
+  const b=make(async()=>{calls++;if(calls===1)return answer({action:'skip',reply:'',contextRequests:['recent_observations']});if(calls===2)return answer({action:'skip',reply:'',contextRequests:['observation_detail'],observationChoice:{id,file}});if(expireDuringModel)live=false;return answer({reply:'我记得这张图'})},{requireVoluntaryReads:true,loadRequestedContexts:async(_rows,kinds)=>kinds[0].includes('recent_observations')?[{recentObservationsContext:JSON.stringify({ok:true,rows:[{id,images:[{file}]}]}),availableContexts:['observation_detail']}]:[{observationDetailContext:JSON.stringify({ok:true,id,file,imageBytesVerified:true}),validateObservationDetail:()=>live}]})
+  try{const result=b.generate({...base,role:'owner',trigger:'incoming',messageId:'verified',socialAutonomy:true,threadKey:'dm:1234',availableContexts:['recent_observations']});if(expireDuringModel)await assert.rejects(result);else{const r=await result;assert.deepEqual(r.messages,['我记得这张图']);assert.equal(r.validateRevisit(),true);live=false;assert.equal(r.validateRevisit(),false)}assert.equal(calls,3)}finally{b.stop()}
+ }
+})
+test('owner DM cannot prepare an image from a detail that expired after the model saw it',async()=>{
+ const id='a'.repeat(32),file='storyboard-01.jpg';let calls=0,live=true,shares=0
+ const b=make(async()=>{calls++;if(calls===1)return answer({action:'skip',reply:'',contextRequests:['recent_observations']});if(calls===2)return answer({action:'skip',reply:'',contextRequests:['observation_detail'],observationChoice:{id,file}});live=false;return answer({action:'reply',reply:'',shareObservation:{id,file}})},{requireVoluntaryReads:true,loadRequestedContexts:async(_rows,kinds)=>kinds[0].includes('recent_observations')?[{recentObservationsContext:JSON.stringify({ok:true,rows:[{id,images:[{file}]}]}),availableContexts:['observation_detail']}]:[{observationDetailContext:JSON.stringify({ok:true,id,file,imageBytesVerified:true}),validateObservationDetail:()=>live}]})
+ try{await assert.rejects(b.generate({...base,role:'owner',trigger:'incoming',messageId:'verified',socialAutonomy:true,threadKey:'dm:1234',availableContexts:['recent_observations'],prepareObservationShare:()=>{shares++;return {id,file,digest:'b'.repeat(64),marker:'[observation-image:'+ 'b'.repeat(64)+']',validate:()=>true}}}));assert.equal(shares,0)}finally{b.stop()}
 })

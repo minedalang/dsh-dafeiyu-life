@@ -49,7 +49,8 @@ class PerBoardVision(unittest.TestCase):
         self.assertLess(save, completeness)
         self.assertIn("if retain_diagnostic_raw and debug_capture and observed.get('debugCapture'):", dsh)
         mcp = (ROOT / 'vendor' / 'bilibili-mcp' / 'mcp_server.py').read_text(encoding='utf-8')
-        self.assertIn('retain_diagnostic_raw=capture_for_gallery is True', mcp)
+        self.assertEqual(mcp.count('retain_diagnostic_raw=capture_for_gallery is True and retain_gallery_diagnostic_raw is True'), 2)
+        self.assertIn('retain_gallery_diagnostic_raw: bool = True', mcp)
 
         capture = {'id': 'b' * 32, 'bvid': 'BV1234567890', 'kind': 'storyboard', 'createdAt': 123}
         raw = 'R1C1：模型返回的完整原始描述。'
@@ -61,6 +62,20 @@ class PerBoardVision(unittest.TestCase):
             pv._save_failed_storyboard_raw(home, capture, attempts)
             saved = json.loads((root / 'failed-storyboard.vision').read_text(encoding='utf-8'))
             self.assertEqual(saved['attempts'][0]['text'], raw)
+
+    def test_model_length_metadata_distinct_from_raw_copy_limit(self):
+        board={'rank':0,'second':10,'tile_count':12,'bytes':b'fixture','tile_times':list(range(10,22)),'grid_cols':4,'grid_rows':3}
+        answer='\n'.join(f'R{i//4+1}C{i%4+1}：画面观察。' for i in range(12))+'\n视觉记忆摘要：'+'部分画面相似，'*300
+        attempts=[]
+        def infer(frames,model):
+            return pv._call_local_ollama(frames,model,_lab_transport=lambda payload,timeout:json.dumps({'message':{'content':answer},'done_reason':'length','done':True,'eval_count':payload['options']['num_predict']}).encode())
+        text,receipts=pv._analyze_local_storyboards([board],'qwen3.5:4b',_lab_infer=infer,_diagnostic_attempts=attempts)
+        self.assertEqual(receipts[0]['status'],'incomplete')
+        self.assertEqual(receipts[0]['errorCode'],'vision_board_truncated')
+        self.assertEqual(attempts[0]['text'],answer)
+        self.assertFalse(attempts[0]['truncated'])
+        self.assertEqual(attempts[0]['modelReceipt']['doneReason'],'length')
+        self.assertEqual(attempts[0]['modelReceipt']['outputTokens'],attempts[0]['modelReceipt']['predictBudget'])
 
     def test_host_binds_exact_cells_to_fractional_sample_clocks(self):
         boards=[{'rank':j,'second':6010.4+j*13,'tile_count':12,'bytes':bytes([65+j]),

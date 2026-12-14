@@ -23,8 +23,11 @@ test('manual and autonomous video subprocesses share a launch cooldown, without 
  const budget=events.status()
  assert.equal(budget.videoStartsToday,0,'manual run must not be relabeled as a Life planner launch')
  assert.equal(lifeVideoGate(cfg,budget,clock).reason,'video-launch-cooldown')
- assert.equal(lifeVideoGate(cfg,budget,T+20*60_000).eligible,false)
- assert.equal(lifeVideoGate(cfg,budget,T+30*60_000).eligible,true)
+ assert.equal(lifeVideoGate(cfg,budget,T+20*60_000-1).eligible,false)
+ assert.equal(lifeVideoGate(cfg,budget,T+20*60_000).eligible,true)
+ const legacy={...cfg,videoAgentMinIntervalMinutes:30}
+ assert.equal(lifeVideoGate(legacy,budget,T+20*60_000).eligible,false)
+ assert.equal(lifeVideoGate(legacy,budget,T+30*60_000).eligible,true)
  assert.equal(lifeVideoGate(cfg,{...budget,lastVideoAt:0,recentVideoRounds:[{state:'completed',startedAt:T+30*60_000}]},clock).eligible,true, 'future-stamped records cannot invent a cooldown')
 }))
 
@@ -92,7 +95,7 @@ test('production video adapter does not repeat the Planner willingness vote; it 
  const end=source.indexOf("const lifeDecisionTrace=createLifeDecisionTrace",start)
  const block=source.slice(start,end)
  const inspect=block.indexOf('const admission=lifeCapabilities.inspect()')
- const spawn=block.indexOf("const launched=await runDuty('life-agent'")
+ const spawn=block.indexOf('await openLifeHomeEpisode(')
  assert.ok(start>=0&&end>start&&inspect>0&&spawn>inspect)
  assert.doesNotMatch(block,/lifeWillingness\?\.decide\(/)
  assert.doesNotMatch(block,/lifeWillingness\?\.verify\(/)

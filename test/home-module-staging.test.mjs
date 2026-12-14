@@ -50,3 +50,30 @@ test('dev146 辅助模块被修改也阻断版本门禁',async()=>{
     for(const name of ['home_recommendations.py','preview_vision.py']){const p=join(dir,name),bytes=readFileSync(p);writeFileSync(p,'# changed');const s=mcpIntegrity({stateDir:dir,pluginDir:root});assert.equal(s.matched,false);assert.equal(s.files.find(x=>x.name===name).matched,false);writeFileSync(p,bytes)}
   })
 })
+
+test('recorded old runtime copy is diagnosed without trust or overwrite, then normal startup upgrades it',async()=>{
+  const {mcpIntegrity}=await import('../lib/mcp-reviewed-repair.mjs')
+  const {createHash}=await import('node:crypto')
+  withStateDir(dir=>{
+    ensureHomeFiles(root,dir)
+    const name='mcp_server.py',p=join(dir,name),marker=join(dir,'.shipped-'+name+'.sha')
+    const approved=readFileSync(p),old=Buffer.from('# old shipped version\n')
+    const sha=bytes=>createHash('sha256').update(bytes).digest('hex')
+    writeFileSync(p,old);writeFileSync(marker,sha(old))
+    const stale=mcpIntegrity({stateDir:dir,pluginDir:root})
+    assert.equal(stale.matched,false)
+    assert.deepEqual(stale.files.filter(x=>!x.matched),[{name,matched:false,present:true,mismatchReason:'matches-recorded-shipped'}])
+    assert.deepEqual(readFileSync(p),old)
+    assert.doesNotMatch(JSON.stringify(stale),new RegExp(sha(old)))
+    ensureHomeFiles(root,dir)
+    assert.equal(mcpIntegrity({stateDir:dir,pluginDir:root}).matched,true)
+    assert.deepEqual(readFileSync(p),approved)
+    // An actual edit must still be preserved, and cannot be executed.
+    const edited=Buffer.from('# user edit\n');writeFileSync(p,edited)
+    assert.equal(mcpIntegrity({stateDir:dir,pluginDir:root}).files.find(x=>x.name===name).mismatchReason,'unverified-local-copy')
+    ensureHomeFiles(root,dir);assert.deepEqual(readFileSync(p),edited)
+    assert.deepEqual(readFileSync(p+'.new'),approved)
+    assert.equal(mcpIntegrity({stateDir:dir,pluginDir:root}).matched,false)
+    rmSync(p);assert.equal(mcpIntegrity({stateDir:dir,pluginDir:root}).files.find(x=>x.name===name).mismatchReason,'missing')
+  })
+})

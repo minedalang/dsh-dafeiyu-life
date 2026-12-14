@@ -6,6 +6,8 @@ import {join} from 'node:path'
 import {continuationMenu,parseContinuationDecision,continuationPrompt,lifeWriteKinds} from '../lib/life-continuation.mjs'
 import {createLifeContinuationWriteExecutor} from '../lib/life-continuation-write.mjs'
 import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
+import {proposeGrowth,updateGrowthSuggestion,reviewGrowth,buildGrowthContext} from '../lib/persona-growth.mjs'
+import {createLifeDecisionTrace} from '../lib/life-decision-trace.mjs'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
 import {discussionAccountTag} from '../lib/video-discussion-diagnostics.mjs'
 const T=Date.parse('2026-11-07T20:00:00Z'), BV='BV1abcde1234',OTHER='BV1abcde1235'
@@ -19,6 +21,8 @@ const home=async fn=>{const dir=mkdtempSync(join(tmpdir(),'dev27-safe-writes-'))
 
 test('write menu requires current verified selected BV, trusted metadata time and enabled flag',()=>{
  assert.deepEqual(lifeWriteKinds(cfg,evidence),['like_video','collect_video','follow_creator','comment_video'])
+ assert.ok(lifeWriteKinds({...cfg,interactionRepliesEnabled:false},evidence).includes('comment_video'))
+ assert.ok(!lifeWriteKinds({...cfg,interactionRepliesEnabled:true,autoComment:false},evidence).includes('comment_video'))
  assert.deepEqual(continuationMenu(selected,{at:T,writeActions:lifeWriteKinds(cfg,evidence)}).map(x=>x.action),
    ['inspect_creator_space','inspect_video_discussion','like_video','collect_video','follow_creator','comment_video','write_bundle','abandon_exploration'])
  assert.equal(continuationMenu({...selected,selectedBvid:''},{at:T,writeActions:['comment_video']}).some(x=>x.action==='comment_video'),false)
@@ -135,6 +139,20 @@ test('real planner can choose a guarded write, then voluntarily rest without aut
  assert.equal(entry.writeAftercare,'resting')
  assert.equal(continuationMenu(entry,{at:T,writeActions:['comment_video']}).some(x=>x.action==='comment_video'),false)
  assert.ok(!JSON.stringify(entry).includes('公开简介中的创作方向值得讨论'),'comment body never enters intention ledger')
+}))
+
+test('Episode receives only other offered Life action categories and may rest without dispatching them',()=>home(async dir=>{
+ let promptSeen='',ownerCalls=0
+ const x=makeLife(dir,[
+  life=>({action:'begin_exploration',id:life.explorationCues()[0].id,goal:'想了解真实公开作品'}),
+  (life,prompt)=>{promptSeen=prompt;return {action:'stop',stopReasonCode:'later'}}],undefined,{
+   getOwnerChatReadiness:()=>({eligible:true,idleEligible:true,mainAvailable:true,explorations:[]}),
+   runOwnerChat:async()=>{ownerCalls++;return {ok:true}}})
+ const result=await x.planner.tick()
+ assert.equal(result.continuation.reason,'fish-chose-later')
+ const line=promptSeen.split('\n').find(line=>line.includes('其他生活方向'))
+ assert.ok(line);assert.match(line,/talk_to_owner/);assert.doesNotMatch(line,/owner-idle|PRIVATE|[a-f0-9]{24}/)
+ assert.match(line,/当前可能已变化/);assert.equal(ownerCalls,0);assert.equal(x.writes,0)
 }))
 
 test('uncertain platform status blocks the same action on later Life ticks, no hidden retry',()=>home(async dir=>{
@@ -292,4 +310,89 @@ test('dev103 Episode selected read cannot commit if a delivered visual associati
  })
  const result=await x.planner.tick();assert.match(seen,/皮影戏舞台/);assert.equal(reads,1);assert.equal(settled,0)
  assert.equal(result.continuation.reason,'video-recall-evidence-changed');assert.equal(result.continuation.executed,1);assert.equal(x.calls,3);assert.equal(x.writes,0)
+}))
+
+
+test('native Episode delivers saved soft targets and approved comment style, then records the actual write denial code',()=>home(async dir=>{
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>discussionAccountTag({dedeuserid:'1020304',sessdata:'dev27-credential'}),now:()=>T})
+ let promptSeen='',styleReads=0
+ const growth=proposeGrowth(dir,{type:'style',text:'已批准的自然表达测试片段'})
+ updateGrowthSuggestion(dir,growth.id,{suggestion:'已批准的自然表达测试片段',origin:'model'})
+ reviewGrowth(dir,growth.id,'approved')
+ proposeGrowth(dir,{type:'style',text:'未批准的表达测试片段'})
+ const x=makeLife(dir,[
+  life=>({action:'begin_exploration',id:life.explorationCues()[0].id,goal:'想了解公开作品'}),
+  life=>({action:'inspect_exploration',id:life.continuations()[0].id,bvid:BV}),
+  (life,prompt)=>{promptSeen=prompt;return {action:'comment_video',id:life.continuations()[0].id,bvid:BV,reason:'想就具体内容自然表达',text:'公开作品的创作方向值得讨论'}}],
+  async()=>({ok:false,status:'blocked',code:'authorization-changed-after-queue',attempted:false}),{
+   getConfig:()=>({...cfg,videoAgentReadTargetPerRound:18,videoAgentPickTargetPerRound:0}),
+   getLifeCommentStyle:({query})=>{styleReads++;return buildGrowthContext(dir,{scene:'comment',query,maxChars:950})},
+   beginDecisionTrace:args=>trace.begin(args)})
+ const result=await x.planner.tick()
+ assert.equal(result.continuation.reason,'write-blocked')
+ assert.match(promptSeen,/"videoAgentReadTargetPerRound":18,"videoAgentPickTargetPerRound":0/)
+ assert.match(promptSeen,/不是强制阅读、入选或评论数量/)
+ assert.match(promptSeen,/已批准的自然表达测试片段/)
+ assert.doesNotMatch(promptSeen,/未批准的表达测试片段/)
+ assert.ok(styleReads>0)
+ const row=trace.list().runs[0]
+ const write=row.steps.find(s=>s.type==='action-result'&&s.action==='comment_video')
+ assert.equal(write.result,'write-blocked')
+ assert.equal(write.code,'authorization-changed-after-queue')
+ assert.doesNotMatch(JSON.stringify(row),/公开作品的创作方向值得讨论|已批准的自然表达测试片段|1020304|BV1abcde1234/)
+ assert.equal(x.writes,1)
+ assert.equal(x.life.status().intentions.find(x=>x.source==='interest-milestone').writeOutcomes?.length||0,0)
+}))
+
+test('reference targets do not change legal menu or compel any read; style is absent without a comment option',()=>home(async dir=>{
+ let reads=0,promptSeen=''
+ const x=makeLife(dir,[
+  life=>({action:'begin_exploration',id:life.explorationCues()[0].id,goal:'想了解公开作品'}),
+  (_life,prompt)=>{promptSeen=prompt;return {action:'stop',stopReasonCode:'rest'}}],undefined,{
+   getConfig:()=>({...cfg,videoAgentReadTargetPerRound:30,videoAgentPickTargetPerRound:12,autoComment:false}),
+   getLifeCommentStyle:()=>{reads++;return '不应进入本轮的评论风格'},executeOpportunityRead:async()=>assert.fail('must not read to meet target')})
+ const result=await x.planner.tick()
+ assert.equal(result.continuation.reason,'fish-chose-rest')
+ assert.match(promptSeen,/"videoAgentReadTargetPerRound":30,"videoAgentPickTargetPerRound":12/)
+ assert.doesNotMatch(promptSeen,/不应进入本轮的评论风格/)
+ assert.equal(reads,0);assert.equal(x.writes,0)
+}))
+
+test('native exact candidates use real categorized files, full-library search and proven own sources',async()=>home(async dir=>{
+ const {collectExtendedVideoWrites,extendedChoices}=await import('../lib/life-extended-write.mjs')
+ const {mkdirSync,writeFileSync}=await import('node:fs')
+ mkdirSync(join(dir,'表情'));writeFileSync(join(dir,'表情','笑.png'),'actual-image-bytes')
+ const settings={...cfg,commentMemesEnabled:true,commentMemesPerDay:2,commentMemesPerRound:1,autoFavoriteDelete:true,commentMemePrompt:'自定义自然选图规则'}
+ let current=true,reads=[]
+ const args={scope,bvid:BV,uid:'1234',config:settings,folder:dir,title:'实际作品',description:'公开内容',isCurrent:()=>current,read:async(name,params)=>{
+   reads.push([name,params]);if(name==='bili_creator_relation_status')return {ok:true,accountUid:'1234',bvid:BV,creatorUidStr:'7654',followCurrent:'following',unfollowOpportunity:true,followHistory:{recordedByPlugin:true,origin:'autonomous',lastConfirmedAction:'follow',followedAt:'2026-10-01T12:00:00'}}
+   if(name==='bili_fish_created_folders')return {ok:true,accountUid:'1234',folders:[{fidStr:'8888',title:'大肥鱼·自主',createdDay:'2026-10-01',count:2,origin:'autonomous'},{fidStr:'9999',title:'大肥鱼·主人',createdDay:'2026-10-01',origin:'owner-requested'},{fidStr:'9998',title:'大肥鱼·历史未知',createdDay:'2026-10-01',origin:'unknown'}]}
+   return {ok:true,matches:[{name:'表情/笑'},{name:'../private'}]}
+ }}
+ const first=await collectExtendedVideoWrites(args)
+ assert.equal(first.extendedWrites.length,3);assert.match(first.memeStrategy,/自定义自然选图规则/)
+ assert.deepEqual(reads[2],['bili_comment_meme_search',{query:'实际作品 公开内容',limit:12}])
+ const e={...evidence,...first},actions=lifeWriteKinds(settings,e),menu=continuationMenu(selected,{at:T,writeActions:actions,writeEvidence:e})
+ for(const action of ['comment_meme','unfollow_creator','delete_folder'])assert.equal(menu.find(x=>x.action===action).choices.length,1)
+ assert.ok(!JSON.stringify(menu).includes('7654'));assert.ok(!JSON.stringify(menu).includes('9999'));assert.ok(!JSON.stringify(menu).includes('createdDay'))
+ assert.equal(continuationMenu(selected,{at:T,writeActions:['comment_meme']}).some(x=>x.action==='comment_meme'),false)
+ assert.doesNotMatch(JSON.stringify(menu.find(x=>x.action==='write_bundle')),/comment_meme|unfollow_creator|delete_folder/)
+ const choiceRef=extendedChoices(e,'comment_meme')[0].ref
+ const p={action:'comment_meme',id:ID,bvid:BV,reason:'这个真实画面与图片情绪相合',text:'这个镜头真有意思',choiceRef}
+ assert.equal(parseContinuationDecision(JSON.stringify(p),menu).action,'comment_meme')
+ for(const bad of [{...p,choiceRef:'f'.repeat(64)},{...p,target:'7654'},{...p,text:'@陌生人'}])assert.equal(parseContinuationDecision(JSON.stringify(bad),menu).action,'stop')
+ let sealed=null,sent=0,latest=e
+ const run=createLifeContinuationWriteExecutor({hasVerifiedVisual:()=>true,getConfig:()=>settings,getAccountTag:()=>scope,getAccountUid:()=> '1234',getIntention:()=>selected,getPublicEvidence:async()=>latest,markSelected:()=>({ok:true}),prepareIntent:(a)=>{sealed=a;return {ok:true,ticket:'12345678-1234-1234-1234-123456789abc'}},cancelIntent:()=>{},runWriter:async (a)=>{sent++;assert.equal(a.detail.name,'表情/笑');assert.equal(a.detail.sha256,sealed.detail.sha256);assert.equal(a.text,p.text);return {ok:true,status:'verified'}},now:()=>T})
+ for(const [flag,value] of [['autoComment',false],['commentDailyLimit',0],['commentPerRound',0],['commentMemesEnabled',false],['commentMemesPerDay',0],['commentMemesPerRound',0]]){
+  const saved=settings[flag];settings[flag]=value
+  assert.equal((await run(p,scope)).code,'authorization-changed',flag)
+  if(['autoComment','commentDailyLimit','commentPerRound'].includes(flag))assert.equal((await run({action:'comment_video',id:ID,bvid:BV,text:p.text,reason:p.reason},scope)).code,'authorization-changed',flag)
+  assert.equal(sent,0);assert.equal(sealed,null)
+  settings[flag]=saved
+ }
+ assert.equal((await run(p,scope)).status,'verified');assert.equal(sent,1);assert.equal(sealed.kind,'video_comment')
+ writeFileSync(join(dir,'表情','笑.png'),'replacement-bytes');latest={...evidence,...await collectExtendedVideoWrites(args)}
+ assert.equal((await run(p,scope)).code,'exact-write-candidate-changed');assert.equal(sent,1)
+ assert.equal(continuationMenu({...selected,writeOutcomes:[{action:'comment_meme',bvid:BV,status:'uncertain'}]},{at:T,writeActions:['comment_video']}).some(x=>x.action==='comment_video'),false)
+ current=false;assert.equal((await collectExtendedVideoWrites(args)).extendedWrites.length,0)
 }))

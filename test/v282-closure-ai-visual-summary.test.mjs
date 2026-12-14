@@ -8,7 +8,9 @@ import {buildFocusSynthesisPrompt,parseFocusSynthesis,synthesizeFocusVisualMemor
 import {buildVideoExplorationEvent,buildFreshVideoDetails} from '../lib/video-experience.mjs'
 import {buildVideoEvidenceBundle} from '../lib/video-evidence-bundle.mjs'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
-import {HEADLESS_DENY_TOOLS,validateHeadlessOverlayText} from '../lib/headless-security.mjs'
+import {HEADLESS_DENY_TOOLS,validateHeadlessOverlayText} from './fixtures/retired-headless/headless-security.mjs'
+import {configuredTaskModelRoute} from '../lib/model-routing.mjs'
+import {runHostModelText} from '../lib/host-model-call.mjs'
 
 const A='a'.repeat(16),BV='BV1234567890'
 const global=['室内画面中出现两位卡通人物，背景是浅蓝色。']
@@ -91,13 +93,29 @@ test('fallback remains valid without synthesis, never invents integrated summary
  assert.equal(event.experience.visualNotesMethod,'extractive-fallback')
 })
 
-test('reuse existing video model config through isolated tool-less summary overlay, no new AI model page item',()=>{
+test('reuse existing video model config through isolated tool-less host summary, no new AI model page item',async()=>{
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
  assert.match(source,/modelRoute:'videoSummary'/)
- assert.match(source,/videoModelProvider\|\|cfg\.pluginDefaultModelProvider/)
- assert.match(source,/summaryRoute\?'video':modelRoute/)
- assert.match(html,/视频 Agent 模型（选片、内容分析与视觉摘要整合）/)
+ assert.match(source,/const custom=configuredTaskModelRoute\(cfg,modelRoute\)/)
+ const defaults={pluginDefaultModelProvider:'default-provider',pluginDefaultModelId:'default-model'}
+ const video={...defaults,videoModelProvider:'video-provider',videoModelId:'video-model',videoReasoningEffort:'medium'}
+ assert.deepEqual(configuredTaskModelRoute(video,'videoSummary'),configuredTaskModelRoute(video,'video'))
+ assert.equal(configuredTaskModelRoute(video,'videoSummary').provider,'video-provider')
+ assert.equal(configuredTaskModelRoute(defaults,'videoSummary').provider,'default-provider')
+ assert.match(source,/recordModelTask\(stateDir,modelRoute==='videoSummary'\?'video':modelRoute\)/)
+ assert.match(source,/return hostText\(native,promptText,actual,maxChars,120_000,\{cancelOnPause:requireMasterEnabled,resolvedRoute:true,debugScene:modelRoute/)
+ assert.match(source,/const invoke=signal=>runHostModelText\(\{/)
+ assert.match(html,/视频内容模型（视觉摘要整合）/)
+ const requests=[]
+ const llm={listProviders:()=>[{id:'video-provider'}],async *stream(req){requests.push(req);yield {type:'text-delta',text:'视觉整合摘要：'+merged};yield {type:'finish',reason:{kind:'stop'}}}}
+ const result=await synthesizeFocusVisualMemory({overviewNotes:global,focusDescription:focused,invokeModel:(prompt,maxChars)=>runHostModelText({llm,custom:configuredTaskModelRoute(video,'videoSummary'),prompt,maxChars})})
+ assert.deepEqual(result.notes,[merged]);assert.equal(requests.length,1)
+ assert.deepEqual(requests[0].tools,[]);assert.equal(requests[0].provider,'video-provider');assert.equal(requests[0].model,'video-model')
+ assert.deepEqual(requests[0].messages[0].content.map(x=>x.type),['text'])
+ const malicious={listProviders:()=>[{id:'video-provider'}],async *stream(){yield {type:'tool-call-delta',name:'bili_send_message'}}}
+ const failed=await synthesizeFocusVisualMemory({overviewNotes:global,focusDescription:focused,invokeModel:(prompt,maxChars)=>runHostModelText({llm:malicious,custom:configuredTaskModelRoute(video,'videoSummary'),prompt,maxChars})})
+ assert.equal(failed.ok,false);assert.deepEqual(failed.notes,[])
  assert.equal((html.match(/id="models-video"/g)||[]).length,1)
  assert.equal((html.match(/id="models-video-usage"/g)||[]).length,1)
  const p=HEADLESS_DENY_TOOLS.map(id=>`- id: ${id}\n  disabled: true\n`).join('')+
@@ -192,4 +210,104 @@ test('production fresh detail adapter preserves main-session visibility and cann
   account='b'.repeat(16);assert.equal((await context.persist(args)).reason,'account-or-permission-changed')
   assert.match(server.slice(end,server.indexOf('const lifePayload=',end)),/args\.record_session!==false\|\|internal\.lifeChoiceVerified===true/)
  }finally{gate.close();rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('fresh visual event revoked while queued cannot admit shallow or deep memory',async()=>{
+ const {runInNewContext}=await import('node:vm'),{createHash}=await import('node:crypto')
+ const {createLifeMemoryCoordinator}=await import('../lib/life-memory-coordinator.mjs')
+ const server=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const start=server.indexOf('  const persistFreshVideoDetail='),end=server.indexOf('  const executeWatchVideo = async',start)
+ const dir=mkdtempSync(join(tmpdir(),'visual-admission-scope-')),proofs=new WeakSet();let current=true,revoke=true
+ const gate=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>A,admitMemoryDetails:({sourceProof})=>proofs.has(sourceProof)&&sourceProof.readCurrent()})
+ try{
+  const coordinator=createLifeMemoryCoordinator({dataDir:dir,memoryGateway:gate,getAccountTag:()=>A,lifeReflection:{addEvents:()=>({ok:true})}})
+  const lifeMemoryCoordinator={recordEvents(events,opts){const queued=coordinator.recordEvents(events,opts);if(revoke)current=false;return queued}}
+  const context={lifeMemory:gate,lifeMemoryCoordinator,refreshCfg(){},trustedLifeAccountTag:()=>A,accountBinding:{status:()=>({blocked:false})},cfg:{masterEnabled:true,visionEnabled:true},hasCredential:()=>true,createHash,buildFreshVideoDetails,admittedOwnerFocusProofs:proofs}
+  runInNewContext(server.slice(start,end)+';globalThis.persist=persistFreshVideoDetail',context)
+  const args={event:buildVideoExplorationEvent({bvid:BV,info,visual,operationId:'revoked-before-admission',accountTag:A,source:'main-session'}),bvid:BV,info,visual,account:A,readCurrent:()=>current}
+  const rejected=await context.persist(args)
+  assert.equal(rejected.eventStatus,'not-recorded');assert.equal(rejected.reason,'source-changed');assert.equal(rejected.memoryId,undefined)
+  assert.equal(gate.semanticCandidates({query:info.title,kinds:['watch']}).length,0)
+  assert.equal(gate.recallVideoDetails({bvid:BV,accountTag:A,ownerSession:true}).ok,false)
+  current=true;revoke=false
+  const accepted=await context.persist({...args,event:buildVideoExplorationEvent({bvid:BV,info,visual,operationId:'fresh-current-admission',accountTag:A,source:'main-session'})})
+  assert.equal(accepted.ok,true);assert.equal(accepted.eventStatus,'recorded')
+  assert.equal(gate.recallVideoDetails({bvid:BV,accountTag:A,ownerSession:true}).ok,true)
+ }finally{gate.close();rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('fresh detail rechecks original policy inside the outbox even when caller source stays current',async()=>{
+ const {runInNewContext}=await import('node:vm'),{createHash}=await import('node:crypto')
+ const {createLifeMemoryCoordinator}=await import('../lib/life-memory-coordinator.mjs')
+ const server=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const start=server.indexOf('  const persistFreshVideoDetail='),end=server.indexOf('  const executeWatchVideo = async',start)
+ for(const mode of ['master','vision','credential','binding','account','busy','pending']){
+  const dir=mkdtempSync(join(tmpdir(),'detail-policy-')),proofs=new WeakSet();let account=A,credential=true,blocked=false
+  const cfg={masterEnabled:true,visionEnabled:true}
+  const gate=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>account,admitMemoryDetails:({sourceProof})=>proofs.has(sourceProof)&&sourceProof.readCurrent()})
+  try{
+   const coordinator=createLifeMemoryCoordinator({dataDir:dir,memoryGateway:gate,getAccountTag:()=>account,lifeReflection:{addEvents:()=>({ok:true})}})
+   const lifeMemoryCoordinator={recordEvents(events,opts){
+    if(mode==='busy')return Promise.resolve({ok:false,reason:'outbox-busy',retryable:true})
+    if(mode==='pending')return Promise.resolve({ok:false,admitted:true,pending:1})
+    const queued=coordinator.recordEvents(events,opts)
+    if(mode==='master')cfg.masterEnabled=false
+    if(mode==='vision')cfg.visionEnabled=false
+    if(mode==='credential')credential=false
+    if(mode==='binding')blocked=true
+    if(mode==='account')account='b'.repeat(16)
+    return queued
+   }}
+   const context={lifeMemory:gate,lifeMemoryCoordinator,refreshCfg(){},trustedLifeAccountTag:()=>account,accountBinding:{status:()=>({blocked})},cfg,hasCredential:()=>credential,createHash,buildFreshVideoDetails,admittedOwnerFocusProofs:proofs}
+   runInNewContext(server.slice(start,end)+';globalThis.persist=persistFreshVideoDetail',context)
+   const result=await context.persist({event:buildVideoExplorationEvent({bvid:BV,info,visual,operationId:'policy-'+mode,accountTag:A,source:'main-session'}),bvid:BV,info,visual,account:A})
+   assert.equal(result.eventStatus,mode==='pending'?'coordination-pending':'not-recorded',mode)
+   if(mode!=='pending'){assert.equal(result.memoryId,undefined,mode);assert.equal(result.reason,mode==='busy'?'outbox-busy':'source-changed',mode)}
+   account=A;assert.equal(gate.semanticCandidates({query:info.title,kinds:['watch']}).length,0,mode)
+  }finally{gate.close();rmSync(dir,{recursive:true,force:true})}
+ }
+})
+
+
+test('actual focus CID stays in review and known different pages do not invoke summary',async()=>{
+ const {verifyVideoFocusReview}=await import('../lib/video-focus-review.mjs')
+ const v={...visual,sampling:{...visual.sampling,cid:'9007199254740993'}}
+ const evidence=buildVideoEvidenceBundle({bvid:BV,info,visual:v})
+ const plan={status:'ready',startSeconds:17,endSeconds:29,networkBudgetBytes:25165824}
+ const proof=verifyVideoFocusReview({bvid:BV,plan,result:v,evidence})
+ assert.equal(proof.cid,'9007199254740993')
+ assert.deepEqual(proof.frameTimesMs,[18000,19000,20000,21000,22000,23000])
+ let calls=0
+ const synth=(overviewCid,focusCid)=>synthesizeFocusVisualMemory({overviewNotes:global,focusDescription:focused,overviewCid,focusCid,invokeModel:async()=>{calls++;return '视觉整合摘要：'+merged}})
+ assert.equal((await synth('1',proof.cid)).ok,false);assert.equal(calls,0)
+ assert.equal((await synth(proof.cid,proof.cid)).ok,true);assert.equal(calls,1)
+ assert.equal((await synth(undefined,proof.cid)).ok,true);assert.equal(calls,2,'legacy unknown is not a known conflict')
+ assert.equal(verifyVideoFocusReview({bvid:BV,plan,result:v,evidence:{...evidence,sources:evidence.sources.map(x=>x.kind==='decoded_visual_analysis'?{...x,cid:'2'}:x)}}),null)
+ const legacy=verifyVideoFocusReview({bvid:BV,plan,result:visual,evidence:buildVideoEvidenceBundle({bvid:BV,info,visual})})
+ assert.equal(legacy.cid,undefined)
+})
+
+test('memory admission and role projection preserve separate source facts, not cross-part merged notes',async()=>{
+ const {buildVideoPerceptionHandoff,projectVideoModelView,projectVideoRevisitModelView}=await import('../lib/video-perception-handoff.mjs')
+ const {buildVideoPerceptionTimeline}=await import('../lib/video-perception-timeline.mjs')
+ const v={...visual,sampling:{...visual.sampling,cid:'123'}}
+ const review={reviewStatus:'model-observation-not-independent-semantic-proof',source:'decoded-public-video-focus',cid:'456',startMs:17000,endMs:29000,frameTimesMs:[18000,19000],description:'另一分P出现了一只红色气球'}
+ const event=buildVideoExplorationEvent({bvid:BV,info,visual:v,operationId:'focus-cid-test',accountTag:A,focusReview:review,integratedVisualNotes:[merged]})
+ assert.equal(event.experience.visualReceipt.cid,'123');assert.equal(event.experience.focusWindow,undefined)
+ assert.notEqual(event.experience.visualNotesMethod,'text-model-focus-merge');assert.doesNotMatch(JSON.stringify(event.experience.visualSceneNotes),/红色气球/)
+ const evidence=buildVideoEvidenceBundle({bvid:BV,info,visual:v})
+ const timeline=buildVideoPerceptionTimeline({bvid:BV,evidence,visual:v})
+ const handoff=buildVideoPerceptionHandoff({bvid:BV,depth:'deep',info,visual:v,evidence,timeline})
+ const projected=projectVideoModelView({ok:true,action:'watch',bvid:BV,info,visual:v,videoEvidence:evidence,perceptionHandoff:handoff,postOverviewFocus:{reviews:[review]}})
+ assert.equal(projected.perceptionHandoff.video.cid,'123')
+ assert.equal(projected.perceptionHandoff.video.focusReviews[0].cid,'456')
+ assert.equal(projected.perceptionHandoff.video.focusReviews[0].sourceAlignment,'different-source-cids-not-time-aligned')
+ assert.equal(projectVideoRevisitModelView({ok:true,bvid:BV,review}).review.cid,'456')
+ const ref='focus:'+'a'.repeat(32)
+ assert.ok(buildFreshVideoDetails({bvid:BV,info,visual:v,event,sourceRef:ref}).length)
+ assert.deepEqual(buildFreshVideoDetails({bvid:BV,info,visual:v,event:{...event,experience:{...event.experience,visualReceipt:{...event.experience.visualReceipt,cid:'456'}}},sourceRef:ref}),[])
+ const changed={...event.experience.visualReceipt,frameTimesMs:[18000,19000,20001,21000,22000,23000]}
+ assert.deepEqual(buildFreshVideoDetails({bvid:BV,info,visual:v,event:{...event,experience:{...event.experience,visualReceipt:changed}},sourceRef:ref}),[])
 })

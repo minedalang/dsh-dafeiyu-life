@@ -16,7 +16,7 @@ const ledger=dir=>JSON.parse(readFileSync(join(dir,'owner-todo-followups.json'),
 test('正常检查遵守延期，DEBUG 单条直接重新询问：选择联系后真实发送一次，重复调试不会重发',()=>space(async dir=>{
  let calls=0,sent=[]
  const f=createOwnerTodoFollowup({dataDir:dir,getConfig:defaults,now:()=>T,hourOf:()=>13,
-   chooseReply:()=>{calls++;return calls===1?{decision:'defer'}:{decision:'reply',text:'我找到了一些和你提到的歌曲有关的公开资料。'}},
+   chooseReply:()=>{calls++;return calls===1?{decision:'defer',voluntary:true}:{decision:'reply',text:'我找到了一些和你提到的歌曲有关的公开资料。'}},
    send:async row=>{sent.push(row);return {ok:true}}})
  assert.equal(f.queue(task('one','msg1'),{ok:true}).queued,true)
  assert.equal((await f.tick()).skipped,'鱼鱼选择延期');assert.equal(calls,1)
@@ -34,7 +34,7 @@ test('正常检查遵守延期，DEBUG 单条直接重新询问：选择联系�
 test('DEBUG 连续延期不增加普通轮次的 attempts，也不永久跳过 pending',()=>space(async dir=>{
  let calls=0
  const f=createOwnerTodoFollowup({dataDir:dir,getConfig:defaults,now:()=>T,hourOf:()=>13,
-   chooseReply:()=>{calls++;return {decision:'defer',modelInvoked:true}},send:()=>{throw Error('no send expected')}})
+   chooseReply:()=>{calls++;return {decision:'defer',modelInvoked:true,voluntary:true}},send:()=>{throw Error('no send expected')}})
  f.queue(task('a','m1'),{ok:true})
  assert.equal((await f.tick()).skipped,'鱼鱼选择延期')
  const before=ledger(dir).items[0].attempts
@@ -158,3 +158,59 @@ test('dev.24 回访明确本地拒绝才可恢复 pending；矛盾及未知回�
    else{mode={mode:'autonomous-life',revision:2};await f.tick();assert.equal(sends,1)}
  })
 })
+
+// Independent budgets keep the original per-category ceiling. Neither a system
+// defer nor a mixed sequence is evidence of repeated voluntary refusal.
+for(const sequence of ['technical','expression','mixed'])test('回访结算：'+sequence+' 不冒充自主拒绝，保留原次数与等待边界',()=>space(async dir=>{
+ let at=T,calls=0,sends=0
+ const f=createOwnerTodoFollowup({dataDir:dir,getConfig:defaults,now:()=>at,hourOf:()=>13,
+  chooseReply:()=>{calls++
+    if(sequence==='expression')return {decision:'defer',voluntary:false,modelInvoked:true,diagnosticReason:'未取得有依据的表达'}
+    if(sequence==='mixed'&&calls===3)return {decision:'defer',voluntary:true,modelInvoked:true}
+    throw Error('fixture-private-text')
+  },send:()=>{sends++;return {ok:true}}})
+ f.queue(task('a','m1'),{ok:true})
+ const total=sequence==='mixed'?4:3
+ for(let i=0;i<total;i++){
+   const result=await f.tick(),row=ledger(dir).items[0]
+   assert.equal(row.attempts,i+1);assert.equal(row.lastDecisionVoluntary,sequence==='mixed'&&i===2)
+   assert.equal(row.technicalAttempts,sequence==='mixed'&&i>=2?i:i+1);assert.equal(row.voluntaryDeferrals||0,sequence==='mixed'&&i>=2?1:0)
+   if(i<2)assert.equal(row.technicalRecovery.retryAt,at+6*3600_000)
+   assert.equal(row.status,i===total-1?'skipped':'pending')
+   assert.doesNotMatch(row.reason,/多次选择不联系|保持沉默|fixture-private-text/)
+   assert.equal(result.voluntary,sequence==='mixed'&&i===2)
+   if(i<total-1){assert.equal(row.nextAt,at+6*3600_000);assert.match((await f.tick()).skipped,sequence==='mixed'&&i===2?/鱼鱼选择延期/:/不代表自主延期/);assert.equal(calls,i+1);at+=6*3600_000}
+   else assert.match(row.reason,/技术恢复次数上限/)
+ }
+ assert.equal((await f.tick()).skipped,'empty');assert.equal(calls,total);assert.equal(sends,0)
+ assert.doesNotMatch(JSON.stringify(ledger(dir)),/fixture-private-text/)
+}))
+
+for(const voluntary of [false,true])test('回访终止事实与自主拒绝来源 '+voluntary,()=>space(async dir=>{
+ const f=createOwnerTodoFollowup({dataDir:dir,getConfig:defaults,now:()=>T,hourOf:()=>13,chooseReply:()=>({decision:'skip',voluntary}),send:()=>{throw Error('no send')}});
+ f.queue(task('a','m1'),{ok:true});const result=await f.tick();const row=ledger(dir).items[0];assert.equal(row.status,'skipped');assert.equal(row.lastDecisionVoluntary,voluntary);assert.equal(result.voluntary,voluntary);assert.equal(row.reason.includes('鱼鱼自主决定'),voluntary);
+}))
+
+test('technical retry survives service restart, uses the original due time and settles only a real receipt',()=>space(async dir=>{
+ let at=T,calls=0,sends=0
+ const make=()=>createOwnerTodoFollowup({dataDir:dir,getConfig:defaults,now:()=>at,hourOf:()=>13,
+   chooseReply:()=>{calls++;return calls===1?{decision:'defer',voluntary:false,modelInvoked:false,diagnosticReason:'model temporarily unavailable'}:{decision:'reply',text:'我找到了一些相关的公开视频资料。'}},
+   send:async()=>{sends++;return {ok:true}}})
+ let f=make();f.queue(task('a','m1'),{ok:true});await f.tick();const retry=ledger(dir).items[0].technicalRecovery.retryAt
+ f=make();assert.equal(f.status().recent[0].technicalRetryAt,retry);assert.equal(f.status().recent[0].voluntaryDeferrals,0)
+ at=retry-1;await f.tick();assert.equal(calls,1);assert.equal(sends,0)
+ at=retry;assert.equal((await f.tick()).status,'sent');assert.equal(calls,2);assert.equal(sends,1)
+ f=make();assert.equal(f.status().recent[0].technicalRetryAt,0);await f.tick();assert.equal(sends,1)
+}))
+
+test('共享 Life 竞争未选中不消耗任一恢复预算',()=>space(async dir=>{
+ const f=createOwnerTodoFollowup({dataDir:dir,getConfig:defaults,now:()=>T,hourOf:()=>13,chooseReply:()=>({decision:'defer',competitionDeferred:true,voluntary:false}),send:()=>{throw Error('no send')}})
+ f.queue(task('a','m1'),{ok:true});const result=await f.tick(),row=ledger(dir).items[0];assert.equal(result.skipped,'life-opportunity-deferred');assert.equal(row.status,'pending');assert.equal(row.attempts||0,0);assert.equal(row.technicalAttempts||0,0);assert.equal(row.voluntaryDeferrals||0,0);assert.equal(row.technicalRecovery,undefined);assert.equal(row.nextAt,T+6*3600_000)
+}))
+
+test('两次自主延期加一次技术失败不会提前耗尽自主预算',()=>space(async dir=>{
+ let at=T,calls=0
+ const f=createOwnerTodoFollowup({dataDir:dir,getConfig:defaults,now:()=>at,hourOf:()=>13,chooseReply:()=>({decision:'defer',voluntary:++calls!==3}),send:()=>{throw Error('no send')}})
+ f.queue(task('a','m1'),{ok:true});for(let i=0;i<4;i++){await f.tick();const row=ledger(dir).items[0];assert.equal(row.status,i===3?'skipped':'pending');assert.equal(row.technicalAttempts||0,i>=2?1:0);assert.equal(row.voluntaryDeferrals||0,i>=2?i:i+1);at+=6*3600_000}
+ assert.match(ledger(dir).items[0].reason,/自主延期次数上限/)
+}))

@@ -63,3 +63,23 @@ test('损坏账本 fail closed，不会自动清空或重新建立零计数基�
     assert.equal(readFileSync(file,'utf8'),'{broken')
   }finally{rmSync(f.dir,{recursive:true,force:true})}
 })
+
+test('receive batch keeps single-lane freshness and persisted hints without replacing the other baseline',()=>{
+ const f=fixture();try{const s=f.create();s.recordDm(dm());s.recordSocial(social());s.markDmDetailSuccess();s.markSocialDetailSuccess(['replies','mentions']);const before=s.status();f.advance(1000)
+  s.recordReceiveBatch({dm:dm(),hints:{mentions:true}})
+  const after=f.create().status();assert.equal(after.dm.lastCheckedAt,f.now);assert.deepEqual(after.social.snapshot,before.social.snapshot);assert.equal(after.social.lastCheckedAt,before.social.lastCheckedAt);assert.deepEqual(after.social.pendingCategories,['mentions']);assert.equal(after.dm.pending,false)
+ }finally{rmSync(f.dir,{recursive:true,force:true})}
+})
+
+test('待核对的业务原因随原账本重启保留，合并义务不伪称单一原因',()=>{
+ const f=fixture();try{const s=f.create();s.recordDm(dm());assert.equal(s.status().dm.pendingReason,'startup-baseline');s.markDmDetailSuccess();s.recordSocial(social());s.markSocialDetailSuccess(['replies','mentions']);f.advance(30*60_000+1);
+ s.requestReconciliation({dmEnabled:true,repliesEnabled:true,mentionsEnabled:true});assert.equal(f.create().status().dm.pendingReason,'periodic-reconciliation');assert.equal(f.create().status().social.pendingReasons.replies,'periodic-reconciliation');s.recordNotificationHints({dm:true,mentions:true});assert.equal(f.create().status().dm.pendingReason,'mixed-discovery');assert.equal(s.status().social.pendingReasons.mentions,'mixed-discovery');s.markDmDetailSuccess();s.markSocialDetailSuccess(['mentions']);assert.equal(s.status().dm.pendingReason,undefined);assert.equal(s.status().social.pendingReasons.mentions,undefined);assert.equal(s.status().social.pendingReasons.replies,'periodic-reconciliation')
+ }finally{rmSync(f.dir,{recursive:true,force:true})}
+})
+
+test('older completed list cannot consume a later hint, even after restart',()=>{
+ const f=fixture();try{const a=f.create();a.recordDm(dm());const revision=a.status().dm.discoveryRevision;
+ a.recordNotificationHints({dm:true});const b=f.create();assert.equal(b.markDmDetailSuccess(revision),false);assert.equal(b.status().dm.pending,true);
+ assert.ok(b.status().dm.discoveryRevision>revision);assert.equal(b.markDmDetailSuccess(b.status().dm.discoveryRevision),true);assert.equal(b.status().dm.pending,false);
+ }finally{rmSync(f.dir,{recursive:true,force:true})}
+})

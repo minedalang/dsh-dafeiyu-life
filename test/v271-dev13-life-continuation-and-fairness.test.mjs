@@ -149,7 +149,8 @@ test('向管理中心输出的只读回执仅来自当前账号现有匿名 Life
  const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  const ui=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
  assert.match(index,/lifeDecisions=ledger\?\.timeline/)
- assert.match(index,/if\(trustedLifeAccountTag\(\)\)\{[\s\S]{0,250}lifeDecisions=ledger\?\.timeline/)
+ assert.match(index,/const timelineScope=trustedLifeAccountTag\(\),timelineGeneration=accountBinding\.generation\(\)/);
+ assert.match(index,/if\(timelineScope&&timelineScope===trustedLifeAccountTag\(\)&&timelineGeneration===accountBinding\.generation\(\)\)\{[\s\S]{0,300}lifeDecisions=ledger\?\.timeline/)
  assert.match(index,/const watchSnapshot=ownedSelectionSnapshot\(\{includeOwnerWatches:true\}\)/)
  assert.match(index,/buildLifeTimeline\(\{watched,ownerWatches:watchSnapshot\.ownerWatches\|\|\[\],videoRounds,lifeDecisions/)
  assert.match(ui,/counts\['life-read'\]/)

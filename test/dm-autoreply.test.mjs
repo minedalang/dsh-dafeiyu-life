@@ -292,3 +292,76 @@ test('dev.74: provider 429 stays a retryable technical failure, never an autonom
   state=JSON.parse(await readFile(join(m.path,'dm-autoreply-state.json'),'utf8'));
   assert.equal(state.people['200'].seen.includes('retry-429'),true);
 });
+
+test('known platform DM restriction retains incoming history without model or send, and does not replay the blocked turn',async()=>{
+  const m=await mk();let blocked=true,observations=0,generated=0
+  const agent=m.make({canSendDm:()=>blocked?{allowed:false,reason:'platform-dm-send-restricted'}:{allowed:true},
+    onIncoming:async()=>{observations++},generateReply:async()=>{generated++;return 'reply'}})
+  await agent.poll();m.inbox.push(msg('200','restriction-test','收到的消息'))
+  assert.equal((await agent.poll()).sent,0)
+  assert.equal(generated,0);assert.equal(m.sent.length,0);assert.equal(observations,1)
+  const state=JSON.parse(await readFile(join(m.path,'dm-autoreply-state.json'),'utf8'))
+  assert.equal(state.people['200'].lastInboundOutcome.status,'send-blocked')
+  assert.equal(state.people['200'].history.at(-1).text,'收到的消息')
+  blocked=false;assert.equal((await agent.poll()).sent,0);assert.equal(generated,0)
+})
+
+test('first detail scan after a reply pause does not baseline away incoming messages during the pause',async()=>{
+ const m=await mk();const pauseAt=m.params.now();m.inbox.push(msg('200','old','旧历史',{timestampMs:pauseAt-1000}),msg('200','new','暂停期间的私信',{timestampMs:pauseAt+1000}));m.clockForward(2000);
+ const result=await m.make().poll({deferredSince:pauseAt});assert.equal(result.sent,1);assert.equal(m.sent.length,1);assert.equal(m.historyCalls[0].text,'暂停期间的私信');
+ assert.equal((await m.make().poll()).sent,0);assert.equal(m.sent.length,1);
+});
+
+test('outcome-only unauthorized contacts remain visible without saving their incoming text', async()=>{
+  const m=await mk({config:{whitelist:[],strangerEnabled:false}});
+  const agent=m.make({canSendDm:()=>({allowed:false,reason:'stranger-dm-not-authorized'})});
+  await agent.poll();m.inbox.push(msg('301','1','private body must not appear'));
+  assert.equal((await agent.poll()).sent,0);
+  assert.equal(m.historyCalls.length,0);
+  const rows=await agent.listRecentConversations();
+  assert.equal(rows.length,1);assert.equal(rows[0].lastInboundOutcome.status,'permission-denied');
+  assert.equal(rows[0].lastInboundOutcome.policyReason,'stranger-dm-not-authorized');
+  assert.deepEqual(rows[0].recent,[]);
+  assert.doesNotMatch(JSON.stringify(rows),/private body/);
+});
+
+test('recent DM diagnostics prioritize latest inbound evidence over an old confirmed reply', async()=>{
+  const m=await mk({config:{whitelist:['200'],strangerEnabled:false}});const agent=m.make();
+  await agent.poll();m.inbox.push(msg('200','1','old permitted'));assert.equal((await agent.poll()).sent,1);
+  m.clockForward(1000);m.inbox.push(msg('300','2','new unauthorized'));assert.equal((await agent.poll()).sent,0);
+  const rows=await agent.listRecentConversations(1);
+  assert.equal(rows[0].uid,'300');assert.equal(rows[0].lastInboundOutcome.status,'permission-denied');
+});
+
+// Real inbox adapter -> DM engine; use the same detail response, never replay
+// platform history as new messages or repopulate the persisted short-term DB.
+test('same-contact platform history reaches first decision, respects expiry and history disabled',async()=>{
+  const {collectDmInbox}=await import('../lib/dm-inbox.mjs');
+  const m=await mk();const t=m.params.now();let reads=0;
+  const remote={200:[{key:'old',ts:t-2000,fromMe:false,text:'之前问过的问题',kind:1},
+    {key:'manual',ts:t-1000,fromMe:true,text:'平台手动发出的回答',kind:1},
+    {key:'expired',ts:t-15*86400_000,fromMe:false,text:'过期原文',kind:1}],
+    300:[{key:'other',ts:t-1000,fromMe:true,text:'另一个联系人的内容',kind:1}]};
+  const engine=m.make({fetchIncoming:async options=>collectDmInbox({sessions:['200','300'].map(uid=>({uid,unread:1,lastTs:m.params.now()})),ownUid:'999',now:m.params.now,
+    onConversation:options.onConversation,readConversation:async uid=>{reads++;return remote[uid]},logger:{warn(){}}}),
+    generateReply:async req=>{m.historyCalls.push(req);return 'SKIP'}});
+  await engine.poll();m.clockForward(3000);
+  remote[200].push({key:'new',ts:m.params.now(),fromMe:false,text:'那你觉得呢？',kind:1});
+  await engine.poll();assert.equal(reads,4);assert.equal(m.historyCalls.length,1);
+  const req=m.historyCalls[0];assert.equal(req.uid,'200');
+  assert.deepEqual(req.history.map(h=>[h.text,h.source]),[['之前问过的问题','platform-contact'],['平台手动发出的回答','platform-account']]);
+  assert.equal(req.text,'那你觉得呢？');assert.equal(m.sent.length,0);
+  const state=JSON.parse(await readFile(join(m.path,'dm-autoreply-state.json'),'utf8'));
+  assert.ok(!JSON.stringify(state.people['200'].history).includes('平台手动发出的回答'));
+  m.config.historyLimit=0;m.clockForward(3000);remote[200].push({key:'next',ts:m.params.now(),fromMe:false,text:'新问题',kind:1});
+  await engine.poll();assert.equal(m.historyCalls.length,2);assert.deepEqual(m.historyCalls[1].history,[]);
+});
+
+for(const historyLimit of [40,0])test('confirmed continuation reuses scoped conversation context; limit='+historyLimit,async()=>{
+ const {collectDmInbox}=await import('../lib/dm-inbox.mjs');const {dmContinuationPrompt}=await import('../lib/dm-progressive-expression.mjs')
+ const m=await mk({config:{historyLimit,p6Enabled:true,p6MaxBubbles:3}}),t=m.params.now();let extra=0
+ const remote={200:[{key:'old',ts:t-2000,fromMe:false,text:'旧话题',kind:1},{key:'manual',ts:t-1000,fromMe:true,text:'账号手动发言',kind:1}],300:[{key:'other',ts:t-1000,fromMe:true,text:'其他联系人私信',kind:1}]}
+ const engine=m.make({reconsiderRandom:()=>0,fetchIncoming:async options=>collectDmInbox({sessions:(options.forceUid?[options.forceUid]:['200','300']).map(uid=>({uid,unread:1,lastTs:m.params.now()})),ownUid:'999',now:m.params.now,onConversation:options.onConversation,readConversation:async uid=>remote[uid],logger:{warn(){}}}),
+  generateReply:async()=>({action:'reply',messages:['已确认回复'],topicState:'open'}),generateContinuation:async req=>{extra++;const prompt=dmContinuationPrompt(req);assert.equal(m.sent.length,1);assert.doesNotMatch(prompt,/其他联系人私信/);if(historyLimit){assert.match(prompt,/账号手动发言/);assert.match(prompt,/platform-account/);assert.match(prompt,/atUTC/);assert.match(prompt,/旧话题/);assert.match(prompt,/已确认回复/)}else{assert.deepEqual(req.history,[]);assert.doesNotMatch(prompt,/账号手动发言|旧话题/)}return '自然补充'}})
+ await engine.poll();m.clockForward(3000);remote[200].push({key:'new',ts:m.params.now(),fromMe:false,text:'新消息',kind:1});await engine.poll();assert.equal(extra,1);assert.equal(m.sent.length,2)
+})

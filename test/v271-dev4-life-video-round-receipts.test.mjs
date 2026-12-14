@@ -87,26 +87,34 @@ test('real life timeline uses only completed/failed video round receipts; no fab
   assert.equal(buildLifeTimeline({videoRounds:[{...rounds[0],endedAt:time-40*86400_000}],now:time+1000}).length,0)
 })
 
-test('production video subprocess wires start, success/failed exit and account-bound timeline',()=>{
+test('production native homepage entry and account-bound timeline retain true candidate receipts, not subprocess or watching claims',()=>{
   const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+  const planner=readFileSync(new URL('../lib/autonomous-planner.mjs',import.meta.url),'utf8')
   const ui=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
-  assert.match(index,/lifeAgentEvents\?\.recordVideoRoundStart\(/)
-  assert.match(index,/lifeAgentEvents\.recordVideoRoundFinish\(videoRoundReceiptId/)
-  assert.match(index,/if\(code===0&&verifiedVideoRoundCompletion&&videoRoundReceiptId&&lifeAgentEvents/,'wake requires a persisted verified subprocess completion, not exit code alone')
-  assert.match(index,/trustedLifeAccountTag\(\)===videoRoundLifeAccountTag/)
+  assert.match(index,/openLifeHomeEpisode\(\{isCurrent:current,read:\(\)=>readLifeHome\(scopeBefore,current\)/)
+  assert.match(index,/trustedLifeAccountTag\(\)===scopeBefore&&accountBinding\.generation\(\)===generation/)
+  assert.match(planner,/if\(!primaryCurrent\(\)\)return discardPrimaryDecision\(\)[\s\S]{0,200}launched\.homeStatus==='candidates'&&launched\.lifeIntentionId/)
+  assert.match(planner,/outcome\.canonicalReceiptId=launched\.canonicalReceiptId/)
   assert.match(index,/videoRounds=ledger\?\.recentVideoRounds/)
-  assert.match(index,/ledger=readLifeDiagnostic\('事件',\(\)=>lifeAgentEvents\?\.status\(\),null\)/)
+  assert.match(index,/ledger=readLifeDiagnostic\('事件',\(\)=>lifeAgentEvents\?\.status\(\{includeSharedVideoRefs:true\}\),null\)/)
+  assert.match(index,/timelineScope===trustedLifeAccountTag\(\)&&timelineGeneration===accountBinding\.generation\(\)/)
   assert.match(index,/episodeRows=readLifeDiagnostic\('经历',/)
   assert.match(index,/explorationEvidence=readLifeDiagnostic\('契机',/)
   assert.match(ui,/const rounds=\(data\.rows\|\|\[\]\)\.filter\(row=>row\.type==='video-round'\)/)
 })
 
-test('视频 Agent 生成提示词时不再引用不存在的旧 kws，启动异常也收口已登记轮次',()=>{
+test('原生首页入口失败不登记虚构候选或观看；退役的旧 kws 不再被使用',async()=>{
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8');
- assert.match(source,/memoryRetriever\.localContext\(baseQueries\.join\(' '\),'video'\)/);
  assert.doesNotMatch(source,/\[\.\.\.baseQueries,\.\.\.kws\]/);
- assert.match(source,/视频启动失败回执收口异常/);
- assert.match(source,/recordVideoRoundFinish\(videoRoundReceiptId,\{exitCode:null\}\)/);
+ const {openLifeHomeEpisode}=await import('../lib/life-home-feed-evidence.mjs');let begins=0,live=true;
+ const begin=()=>{begins++;return {ok:true,id:'verified-intention'}};
+ const input={isCurrent:()=>live,begin,readId:'original-home-read'};
+ assert.deepEqual(await openLifeHomeEpisode({...input,read:async()=>({ok:false})}),{started:false,reason:'adapter-error'});
+ assert.deepEqual(await openLifeHomeEpisode({...input,read:async()=>({ok:true,verified:true,videos:[]})}),{started:true,homeStatus:'empty'});
+ assert.deepEqual(await openLifeHomeEpisode({...input,read:async()=>{live=false;return {ok:true,verified:true,videos:[{bvid:'BV1234567890'}]}}}),{started:false,reason:'disabled'});
+ assert.equal(begins,0);live=true;
+ assert.deepEqual(await openLifeHomeEpisode({...input,read:async()=>({ok:true,verified:true,videos:[{bvid:'BV1234567890'}]})}),{started:true,homeStatus:'candidates',lifeIntentionId:'verified-intention',canonicalReceiptId:'home-read:original-home-read'});
+ assert.equal(begins,1);
 });
 
 
