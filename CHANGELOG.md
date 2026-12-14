@@ -1,7 +1,8 @@
-## 2.8.6-dev.22 · 发行收口汇总（未正式发布）
+## 2.8.6 · 记忆换芯，生活接续，运行减负
 
-相对最近正式版 2.8.5，功能冻结，维护者确认 §70 后 Windows full 通过；尚未签认正式发行。完整用户特性见 [2.8.6 版本说明](docs/release/RELEASE_NOTES_v2.8.6.md)。
+相对 2.8.5 的正式版变更汇总；渠道发布时间以实际发行结果为准。完整用户特性见 [2.8.6 版本说明](docs/release/RELEASE_NOTES_v2.8.6.md)。
 
+- **最终审计**：原生模型目录不再经过旧 Headless Provider 复制校验（Issue #30），单项异常隔离；明确既有可选情绪印记提取格式，不制造分数；修复诊断摘要异常导致全部增强导出中断的可复现缺陷，真实报告者及本机原异常仍待证据。
 - **移动宿主**：Go Linux 容器、DSHA Linux ARM64 受管引擎及原生 Android 识别，已认证同源回环管理；Go 原生详情指南/只读概览、DSHA 网页入口、窄屏导航、Go 手机日志保存与跨平台诊断。Linux/Python/uv、固定 FFmpeg、Go OpenMP 缺件与本地模型诊断；手机新配置推荐远程视觉，原明确选择保留。远程/未知宿主不扩权，真实设备证据按平台分别登记。
 - **原生架构**：后台模型、远程视觉、视频 Episode 和生命周期迁入 DSH 原生宿主，旧生产 Headless 和旧浏览器接收实验退役；原生通知、私信 new_sessions、共享 HTTP 按需补偿，原模型目录、档位及能力校验统一。见 [当前 Life 架构](docs/architecture/life-system-current-view.md)。
 - **记忆**：SQLite 核心经历权威切换、原件封存及备用导入；通用衰减经历、分类/事实、情绪印记、有界真实 Session 历史、逐项结算、压缩来源保护；独立备份与停机恢复、索引异常和重建。保留3200条/8MiB。见 [迁移协议](docs/architecture/episodic-sqlite-migration.md)。
