@@ -77,14 +77,16 @@ test('首页 overlay 禁止搜索，Life 决策 overlay 只能是无 MCP 的安�
   } finally { rmSync(dir,{recursive:true,force:true}) }
 })
 
-test('actual source auto-generates main and DM overlays and fixes automated profile to headless',()=>{
-  const code=readFileSync(new URL('../index.js',import.meta.url),'utf8')
-  assert.match(code,/mainOverlayAtBoot=ensureOverlay\(false\)/)
-  assert.match(code,/dmOverlayAtBoot=ensureOverlay\(true\)/)
-  assert.match(code,/const args = \[\.\.\.dsh\.args, '--profile', 'headless'\]/)
-  assert.match(code,/const args = \[\.\.\.dsh\.args, '--profile', 'headless', '--patch', overlay, promptText\]/)
-  assert.match(code,/assertVerifiedHeadless\(args,overlay,\{kind:homeFirst\?'home':'main',stateDir\},'main'\)/)
-  assert.match(code,/assertVerifiedHeadless\(args,overlay,\{kind:summaryRoute\?'videoSummary':reflectionRoute\?'reflection':dynamicRoute\?'dailyDynamic':ownerAgentRoute\?'ownerDmAgent':behaviorRoute\?'behaviorDecision':'dm',stateDir\},modelRoute\)/)
+test('native background route is tool-free and cannot launch a retired headless session',async()=>{
+ const code=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const {runHostModelText}=await import('../lib/host-model-call.mjs')
+ let calls=0
+ const llm={async *stream(req){calls++;assert.deepEqual(req.tools,[]);assert.equal(req.provider,'fixture');assert.equal(req.model,'native');yield {type:'text-delta',text:'真实返回'};yield {type:'finish',reason:{kind:'stop'}}}}
+ assert.equal(await runHostModelText({llm,selection:{provider:'fixture',model:'native'},prompt:'fixture'}),'真实返回')
+ assert.equal(calls,1)
+ await assert.rejects(runHostModelText({llm:{async *stream(){yield {type:'tool-call-delta'}}},selection:{provider:'fixture',model:'native'},prompt:'fixture'}),/工具调用/)
+ assert.match(code,/return hostText\(native,promptText,actual,maxChars,120_000/)
+ assert.doesNotMatch(code,/mainOverlayAtBoot=ensureOverlay|dmOverlayAtBoot=ensureOverlay|assertVerifiedHeadless\(args,overlay/)
 })
 
 

@@ -41,9 +41,9 @@ test('Life 授权复核状态进入诊断，不再显示为模型生成失败',(
   assert.match(ui,/life_authorization_review_required:'Life 授权账本需要复核/)
   assert.match(ui,/lifeWillingnessStatus\?\.admission/)
   const index=read('../index.js')
-  assert.match(index,/审阅尝试 /)
-  assert.match(index,/自主延期 /)
-  assert.match(index,/Life 授权账本待离线复核/)
+  assert.match(index,/lifeWillingnessStatus:lifeWillingness\?\.status\(\)\|\|null/)
+  assert.match(ui,/admission.needsReview\?'Life 准入需人工核验（不自动解除）'/)
+  assert.match(ui,/待 Life 决策[\s\S]{1,120}技术延期/)
 })
 
 test('dev118 original known or uncertain receipt remains retryable after ledger settlement failure',()=>{

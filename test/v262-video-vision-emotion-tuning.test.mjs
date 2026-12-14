@@ -56,7 +56,9 @@ test('历史已贴顶状态在新事件后自然回落，旧快照不重写或�
 test('视频 Agent 单次选片、入选后自主观看；其他 Life 入口仍按显式视觉深度选择',()=>{
  const idx=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  const charter=readFileSync(new URL('../prompts/duty.md',import.meta.url),'utf8')
- assert.match(idx,/一次选片决策，逐步接触信息/)
+ assert.match(idx,/begin:\(id,proof\)=>lifeOpportunities.beginHomeDiscovery\(id,proof,scopeBefore\)/)
+ const episode=readFileSync(new URL('../lib/autonomous-planner.mjs',import.meta.url),'utf8')
+ assert.match(episode,/recordLifeVideoSelection/);assert.match(episode,/executeLifeVideoObservation/)
  assert.doesNotMatch(idx,/没有可用字幕\/转写文本.*必须优先调用一次 bili_preview_vision/)
  assert.match(idx,/visionDecision\(\{subtitle,enabled:/)
  assert.match(charter,/入选后自由行动[\s\S]*bili_watch_video/)

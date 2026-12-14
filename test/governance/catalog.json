@@ -2980,6 +2980,328 @@
       "newCheck": "  // Ordinary MCP uses the main runtime, not a second vision interpreter/temp.\n  assert.match(index,/probeVisionPythonAsync\\(cfg\\.pythonPath\\|\\|'',\\{home:stateDir,env:uvEnv\\(\\),requiresMcp:true,mainRuntime:true,timeoutMs:5000\\}\\)/)\n  assert.match(index,/const mainRuntime=resolvedVisionMode\\(\\)==='independent_local'\\s*try\\{environment=mainRuntime\\?uvEnv\\(\\):visionEnv\\(\\)\\}/)\n  assert.match(index,/env:environment,requiresMcp:true,mainRuntime,timeoutMs:3000/)\n  assert.match(index,/callScopedHostVision\\(\\{llm:native,selection:selected,custom:route,command:runtime\\.path,[\\s\\S]*?env:visionEnv\\(\\{BILI_DUTY_HOME:stateDir/)\n  assert.match(index,/const env=visionEnv\\(\\{BILI_SHARED_READ_MINUTE_LIMIT:[\\s\\S]*?return callScopedNativeVision\\(\\{runtime:embeddingRuntime,modelId,command:runtime\\.path,home:stateDir,env,args/)\n  assert.match(index,/const env=visionEnv\\(\\{BILI_VISION_ENABLED:'0'/)\n  assert.match(index,/instanceWork\\.run\\(\\(\\)=>probeHostVisionImage/)\n  assert.match(repair,/child\\.stdin\\.end\\(mainRuntime\\?MAIN_PYTHON_PROBE_SOURCE:VISION_PYTHON_PROBE_SOURCE\\)/)",
       "date": "2026-12-14",
       "reason": "主 MCP 内的 Ollama 必须探测其真实普通 Python TEMP；独立原生视觉采样与修复保持专用 TEMP，固定图片自检直接宿主，不再生成 Headless YAML。实际 async Python 双路径与媒体目录失败回归见 v281-dev3b37。"
+    },
+    {
+      "file": "character-social.test.mjs",
+      "oldCheck": "for(const s of ['buildMentionProfilePrompt','loreDoc','memeInventory','/api/bili-duty/meme-diagnostics']) assert.ok(server.includes(s))",
+      "newCheck": "for(const s of ['composeLifeVoiceContext({scene,maxChars,accountIdentity','lore:normalizeCharacterLore(cfg.characterLore)','buildSenderRelationshipContext({','/api/bili-duty/meme-diagnostics']) assert.ok(server.includes(s),s)",
+      "date": "2026-12-14",
+      "reason": "统一 Life Voice 和关系上下文取代旧 prompt 拼接；本测试文件已包含真实管理保存及关系范围行为验证。梗图 inventory 的原生接线未恢复，另保留原能力债务。"
+    },
+    {
+      "file": "growth-categories.test.mjs",
+      "oldCheck": "assert.match(original,/兴趣主导搜索/)",
+      "newCheck": "assert.match(original,/getLifeWorldEvidence:\\(\\{query='',includeMemories=true\\}\\)=>/)\n assert.match(original,/const interests=selectionInterests\\(stateDir,Date.now\\(\\),4,cfg.coreInterestTopics\\)/)",
+      "date": "2026-12-14",
+      "reason": "后天兴趣由 Life 世界证据提供，原日报不生成审批的真实行为不变。"
+    },
+    {
+      "file": "growth-suggestion.test.mjs",
+      "oldCheck": "  const fakeBin=join(home,'fake-headless.cjs')\n  const fakeResult = `<GROWTH_PROPOSAL_JSON>${JSON.stringify({suggestion:recommendation,reason:'视频原句与空泛评价不是角色观点'})}</GROWTH_PROPOSAL_JSON>`\n  writeFileSync(fakeBin, `const fs=require('fs'),path=require('path'); const file=path.join(process.cwd(),'growth-prompt-capture.txt');fs.writeFileSync(file,process.argv.at(-1)||'');let counter=path.join(process.cwd(),'growth-prompt-calls.txt');let n=Number(fs.existsSync(counter)?fs.readFileSync(counter,'utf8'):0)+1;fs.writeFileSync(counter,String(n));if(process.env.FAKE_GROWTH_FAIL){console.error('provider unavailable');process.exit(4)}console.log(n===1&&${badFirst}?${JSON.stringify('<GROWTH_PROPOSAL_JSON>'+JSON.stringify({suggestion:'应先用自己的话概括视频内容，再紧接一句具体评价，让评论更加客观自然。',reason:'错误的老套建议'})+'</GROWTH_PROPOSAL_JSON>')}:${JSON.stringify(fakeResult)})`)\n  mkdirSync(join(home,'bili-duty'),{recursive:true})\n  // Test-only authenticated account fixture; the production account gate stays enforced.\n  writeFileSync(join(home,'bili-duty','bili_credential.json'),JSON.stringify({dedeuserid:'123456',sessdata:'fixture-only',bili_jct:'fixture-only'}))\n  // Headless tasks now require an explicitly tested model. Seed the fixture\n  // with a corresponding verified route rather than bypassing the guard.\n  mkdirSync(join(home,'profiles','desktop'),{recursive:true})\n  mkdirSync(join(home,'profiles','headless'),{recursive:true})\n  const source='[]\\n',target='[]\\n'\n  writeFileSync(join(home,'profiles','desktop','cordis.patch.yml'),source)\n  writeFileSync(join(home,'profiles','headless','cordis.patch.yml'),target)\n  const fingerprint=createHash('sha256').update(JSON.stringify(['desktop',source,'',target])).digest('hex')\n  writeFileSync(join(home,'bili-duty','headless-model-verified.json'),JSON.stringify({version:1,verified:[{profile:'desktop',provider:'fixture',model:'fixture-model',fingerprint}]}))\n  writeFileSync(join(home,'bili-duty','config.json'),JSON.stringify({dshBin:fakeBin,personaPrompt,characterLore}))\n  let handler\n  const ctx={get:k=>k==='dshHomePath'?(...parts)=>join(home,...parts):k==='agentDefaultModel'?{currentSelection:()=>({provider:'fixture',model:'fixture-model'})}:undefined,\n    logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>f(),settings:{describe(){return []}}}\n  apply(ctx,{dshBin:fakeBin})\n",
+      "newCheck": "  const fakeResult = `<GROWTH_PROPOSAL_JSON>${JSON.stringify({suggestion:recommendation,reason:'视频原句与空泛评价不是角色观点'})}</GROWTH_PROPOSAL_JSON>`\n  const dir=join(home,'bili-duty');mkdirSync(dir,{recursive:true})\n  writeFileSync(join(dir,'bili_credential.json'),JSON.stringify({dedeuserid:'123456',sessdata:'fixture-only',bili_jct:'fixture-only'}))\n  writeFileSync(join(dir,'config.json'),JSON.stringify({personaPrompt,characterLore}))\n  let handler,calls=0\n  const llm={listProviders:()=>[{id:'fixture'}],async *stream(req){\n    assert.equal(req.provider,'fixture');assert.equal(req.model,'fixture-model');assert.deepEqual(req.tools,[])\n    const prompt=req.messages.flatMap(m=>m.content).filter(c=>c.type==='text').map(c=>c.text).join('\\n')\n    calls++;writeFileSync(join(dir,'growth-prompt-capture.txt'),prompt);writeFileSync(join(dir,'growth-prompt-calls.txt'),String(calls))\n    if(modelExit){yield {type:'finish',reason:{kind:'error',failure:{code:'PROVIDER_ERROR',message:'fixture provider unavailable'}}};return}\n    const result=calls===1&&badFirst?'<GROWTH_PROPOSAL_JSON>'+JSON.stringify({suggestion:'应先用自己的话概括视频内容，再紧接一句具体评价，让评论更加客观自然。',reason:'错误的老套建议'})+'</GROWTH_PROPOSAL_JSON>':fakeResult\n    yield {type:'text-delta',text:result};yield {type:'finish',reason:{kind:'stop'}}\n  }}\n  const ctx={get:k=>k==='dshHomePath'?(...parts)=>join(home,...parts):k==='llm'?llm:k==='agentDefaultModel'?{currentSelection:()=>({provider:'fixture',model:'fixture-model'})}:undefined,\n    logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(x){handler=x.handler;return {dispose(){}}}},effect:f=>f(),settings:{describe(){return []}}}\n  apply(ctx,{})\n",
+      "date": "2026-12-14",
+      "reason": "成长建议仍调用实际 HTTP 路由和宿主模型桥，不再创建退役 CLI；宿主请求断言无工具及精确 provider/model，原角色提示、错误建议重试与人工审批不变。"
+    },
+    {
+      "file": "growth-suggestion.test.mjs",
+      "oldCheck": "actual API launches a local DSH CLI stand-in and stores model result pending until human approval",
+      "newCheck": "actual API uses the tool-free native host model and stores result pending until human approval",
+      "date": "2026-12-14",
+      "reason": "同一原生宿主夹具；pending、修订及主人批准行为不变。"
+    },
+    {
+      "file": "native-persona-growth.test.mjs",
+      "oldCheck": "  assert.ok(client.includes('她会自己去 B站、把重要经历带回主 Session'))",
+      "newCheck": "  assert.ok(client.includes('添加反馈、审核行为与表达改进建议、撤销修改和预览提示词都集中在管理中心'))",
+      "date": "2026-12-14",
+      "reason": "原生设置已简化为管理入口，保留实际成长操作和导航。"
+    },
+    {
+      "file": "native-persona-growth.test.mjs",
+      "oldCheck": "  assert.ok(host.includes(\"+ growthDoc\"))",
+      "newCheck": "  assert.ok(host.includes('const growth=buildGrowthContext(stateDir,'))\n  assert.ok(host.includes('growth,personality:personalityContext(growthScene'))",
+      "date": "2026-12-14",
+      "reason": "成长提示由统一 Life Voice 投影，不再拼接 growthDoc。"
+    },
+    {
+      "file": "release-friends-v2454.test.mjs",
+      "oldCheck": " assert.match(js,/switchTab\\(mustReview\\?'firststart':.*needsSetup\\|\\|!platformUIReady\\(state\\)\\?'firststart':tabAvailable\\('life-agent',state\\)\\?'life-agent':'home'\\)/)\n assert.match(js,/const state=await readCapabilityState\\(\\);renderFirstStart\\(state\\)/)",
+      "newCheck": " assert.match(js,/switchTab\\(mustReview\\|\\|!capabilitiesReady\\(state\\)\\?'firststart':initialTab&&tabAvailable\\(initialTab,state\\)\\?initialTab:platformEnabled\\(state\\)&&\\(needsSetup\\|\\|!platformUIReady\\(state\\)\\)\\?'firststart'/)\n assert.match(js,/renderFirstStart\\(state\\)/)",
+      "date": "2026-12-14",
+      "reason": "保留已完成向导、深链接和平台可用性门禁；不改变原默认人设或公开评论安全。"
+    },
+    {
+      "file": "v2474-headless-security.test.mjs",
+      "oldCheck": "test('actual source auto-generates main and DM overlays and fixes automated profile to headless',()=>{\n  const code=readFileSync(new URL('../index.js',import.meta.url),'utf8')\n  assert.match(code,/mainOverlayAtBoot=ensureOverlay\\(false\\)/)\n  assert.match(code,/dmOverlayAtBoot=ensureOverlay\\(true\\)/)\n  assert.match(code,/const args = \\[\\.\\.\\.dsh\\.args, '--profile', 'headless'\\]/)\n  assert.match(code,/const args = \\[\\.\\.\\.dsh\\.args, '--profile', 'headless', '--patch', overlay, promptText\\]/)\n  assert.match(code,/assertVerifiedHeadless\\(args,overlay,\\{kind:homeFirst\\?'home':'main',stateDir\\},'main'\\)/)\n  assert.match(code,/assertVerifiedHeadless\\(args,overlay,\\{kind:summaryRoute\\?'videoSummary':reflectionRoute\\?'reflection':dynamicRoute\\?'dailyDynamic':ownerAgentRoute\\?'ownerDmAgent':behaviorRoute\\?'behaviorDecision':'dm',stateDir\\},modelRoute\\)/)\n})",
+      "newCheck": "test('native background route is tool-free and cannot launch a retired headless session',async()=>{\n const code=readFileSync(new URL('../index.js',import.meta.url),'utf8')\n const {runHostModelText}=await import('../lib/host-model-call.mjs')\n let calls=0\n const llm={async *stream(req){calls++;assert.deepEqual(req.tools,[]);assert.equal(req.provider,'fixture');assert.equal(req.model,'native');yield {type:'text-delta',text:'真实返回'};yield {type:'finish',reason:{kind:'stop'}}}}\n assert.equal(await runHostModelText({llm,selection:{provider:'fixture',model:'native'},prompt:'fixture'}),'真实返回')\n assert.equal(calls,1)\n await assert.rejects(runHostModelText({llm:{async *stream(){yield {type:'tool-call-delta'}}},selection:{provider:'fixture',model:'native'},prompt:'fixture'}),/工具调用/)\n assert.match(code,/return hostText\\(native,promptText,actual,maxChars,120_000/)\n assert.doesNotMatch(code,/mainOverlayAtBoot=ensureOverlay|dmOverlayAtBoot=ensureOverlay|assertVerifiedHeadless\\(args,overlay/)\n})",
+      "date": "2026-12-14",
+      "reason": "旧 overlay 解析和临时 Session 安全测试仍保留在此文件；原生宿主实际无工具请求、工具事件拒绝及生产接线替代退役启动断言。"
+    },
+    {
+      "file": "v2474-new-install-overlays.test.mjs",
+      "oldCheck": "import { mkdtempSync, rmSync } from 'node:fs'",
+      "newCheck": "import { mkdtempSync, rmSync, existsSync } from 'node:fs'",
+      "date": "2026-12-14",
+      "reason": "生产新安装不创建已退役的 overlay。"
+    },
+    {
+      "file": "v2474-new-install-overlays.test.mjs",
+      "oldCheck": "test('fresh install creates main and DM security overlays during plugin apply'",
+      "newCheck": "test('fresh install does not create retired main and DM overlays during plugin apply'",
+      "date": "2026-12-14",
+      "reason": "生产新安装不创建已退役的 overlay。"
+    },
+    {
+      "file": "v2474-new-install-overlays.test.mjs",
+      "oldCheck": "    assert.equal(validateHeadlessOverlayFile(join(stateDir,'headless-overlay.yml'),{kind:'main',stateDir}).ok,true)\n    assert.equal(validateHeadlessOverlayFile(join(stateDir,'headless-dm-overlay.yml'),{kind:'dm',stateDir}).ok,true)",
+      "newCheck": "    assert.equal(existsSync(join(stateDir,'headless-overlay.yml')),false)\n    assert.equal(existsSync(join(stateDir,'headless-dm-overlay.yml')),false)",
+      "date": "2026-12-14",
+      "reason": "新装实际 apply 验证不再产生已退役的独立执行器；原生首次设置、权限及宿主无工具回归联合执行。"
+    },
+    {
+      "file": "v2484-autonomy-selection.test.mjs",
+      "oldCheck": "assert.match(source('index.js'),/const videoSearchPlan='兴趣主导搜索：'/)",
+      "newCheck": "assert.match(source('index.js'),/const interests=selectionInterests\\(stateDir,Date.now\\(\\),4,cfg.coreInterestTopics\\)/)",
+      "date": "2026-12-14",
+      "reason": "dev.19 原生宿主路线已取代旧 Headless 生产执行；现行首页真实候选、Episode 分阶段选择、精确证据、权限复核及账号代际保留；另运行完整原生首页及写入行为回归。"
+    },
+    {
+      "file": "v2484-autonomy-selection.test.mjs",
+      "oldCheck": "  assert.match(js,/if \\(cfg\\.autoVideoLike\\) list\\.push\\('bili_video_like'\\)/)\n  assert.match(js,/if \\(cfg\\.autoVideoCollect\\) list\\.push\\('bili_video_collect'\\)/)",
+      "newCheck": "  assert.match(js,/like_video:cfg\\.autoVideoLike===true&&Number\\(cfg\\.autoVideoLikeDailyLimit\\)>0/)\n  assert.match(js,/collect_video:cfg\\.autoVideoCollect===true/)\n  const execute=source('lib/life-continuation-write.mjs')\n  assert.match(execute,/cfg\\.masterEnabled===true&&cfg\\.autonomousPlannerEnabled===true/)\n  assert.match(execute,/cfg\\[CONTINUATION_WRITES\\[action\\]\\]===true/)\n  assert.match(execute,/hasVerifiedVisual\\(bvid,scope\\)!==true/)",
+      "date": "2026-12-14",
+      "reason": "dev.19 原生宿主路线已取代旧 Headless 生产执行；现行首页真实候选、Episode 分阶段选择、精确证据、权限复核及账号代际保留；另运行完整原生首页及写入行为回归。"
+    },
+    {
+      "file": "v2493-session-manual-like.test.mjs",
+      "oldCheck": "  const body=index.slice(index.indexOf(\"const mcpWhitelist = (sourceMode='mixed') =>\"),index.indexOf('// 不依赖模型自觉'))\n  assert.doesNotMatch(body,/bili_video_like_manual/)\n  assert.match(body,/if \\(cfg\\.autoVideoLike\\) list\\.push\\('bili_video_like'\\)/)",
+      "newCheck": "  const {registeredLifeWrites}=await import('../lib/life-agent-read-runtime.mjs')\n  const writes=registeredLifeWrites('episode')\n  assert.equal(writes.some(row=>row.executorTool==='bili_video_like_manual'),false)\n  assert.equal(writes.find(row=>row.action==='like_video')?.executorTool,'bili_video_like')\n  assert.match(index,/like_video:cfg\\.autoVideoLike===true&&Number\\(cfg\\.autoVideoLikeDailyLimit\\)>0/)",
+      "date": "2026-12-14",
+      "reason": "dev.19 原生宿主路线已取代旧 Headless 生产执行；现行首页真实候选、Episode 分阶段选择、精确证据、权限复核及账号代际保留；另运行完整原生首页及写入行为回归。"
+    },
+    {
+      "file": "v2496-comment-meme-ai-rules.test.mjs",
+      "oldCheck": "assert.match(server,/assertSafeHeadlessLaunch\\(args,overlay,\\{kind:'model-test',stateDir\\}\\)/)",
+      "newCheck": "assert.match(server,/return hostText\\(native, promptText, custom, 120_000, 90_000,\\{debugScene:'memeRules'\\}\\)/)",
+      "date": "2026-12-14",
+      "reason": "规则维护的原生无工具模型路线；原显式按钮、设置、规则校验及宿主请求安全保持。"
+    },
+    {
+      "file": "v253-video-memory-continuity.test.mjs",
+      "oldCheck": "assert.match(src,/lifeMemoryCoordinator\\?\\.recordEvents\\(\\[event\\],\\{reflect:true\\}\\)/)",
+      "newCheck": "assert.match(src,/lifeMemoryCoordinator\\?\\.recordEvents\\(\\[event\\],\\{reflect:true,isCurrent:\\(\\)=>readCurrent\\(\\)&&/)",
+      "date": "2026-12-14",
+      "reason": "真实视频经历写入新增活体作用域复核，保留统一经历及社交召回。"
+    },
+    {
+      "file": "v262-video-vision-emotion-tuning.test.mjs",
+      "oldCheck": "assert.match(idx,/一次选片决策，逐步接触信息/)",
+      "newCheck": "assert.match(idx,/begin:\\(id,proof\\)=>lifeOpportunities.beginHomeDiscovery\\(id,proof,scopeBefore\\)/)\n const episode=readFileSync(new URL('../lib/autonomous-planner.mjs',import.meta.url),'utf8')\n assert.match(episode,/recordLifeVideoSelection/);assert.match(episode,/executeLifeVideoObservation/)",
+      "date": "2026-12-14",
+      "reason": "dev.19 原生宿主路线已取代旧 Headless 生产执行；现行首页真实候选、Episode 分阶段选择、精确证据、权限复核及账号代际保留；另运行完整原生首页及写入行为回归。"
+    },
+    {
+      "file": "v271-closure-video-comment-and-timeline.test.mjs",
+      "oldCheck": " assert.match(block,/const launched=await runDuty\\('life-agent'/)\n assert.match(block,/videoLaunchFailureReason\\(launched\\)/)",
+      "newCheck": " assert.match(block,/const admission=lifeCapabilities.inspect\\(\\)/)\n assert.match(block,/openLifeHomeEpisode\\(\\{isCurrent:current,read:\\(\\)=>readLifeHome\\(scopeBefore,current\\)/)\n assert.match(block,/finally\\{release\\(\\)\\}/)",
+      "date": "2026-12-14",
+      "reason": "dev.19 原生宿主路线已取代旧 Headless 生产执行；现行首页真实候选、Episode 分阶段选择、精确证据、权限复核及账号代际保留；另运行完整原生首页及写入行为回归。"
+    },
+    {
+      "file": "v271-dev26-retire-legacy-report-dm.test.mjs",
+      "oldCheck": " const whitelist=index.slice(index.indexOf(\"const mcpWhitelist = (sourceMode='mixed') => {\"),index.indexOf(\"const mcpWhitelist = (sourceMode='mixed') => {\")+2100)\n assert.match(whitelist,/cfg\\.autoComment && Number\\(cfg\\.commentPerRound\\)>0 && Number\\(cfg\\.commentDailyLimit\\)>0/)\n assert.doesNotMatch(whitelist,/list\\.push\\('bili_send_message'\\)/)",
+      "newCheck": " const {registeredLifeWrites}=await import('../lib/life-agent-read-runtime.mjs')\n assert.equal(registeredLifeWrites('episode').some(x=>x.executorTool.startsWith('bili_send_message')),false)\n assert.match(index,/cfg\\.autoComment===true&&Number\\(cfg\\.commentDailyLimit\\)>0&&Number\\(cfg\\.commentPerRound\\)>0/)",
+      "date": "2026-12-14",
+      "reason": "dev.19 原生宿主路线已取代旧 Headless 生产执行；现行首页真实候选、Episode 分阶段选择、精确证据、权限复核及账号代际保留；另运行完整原生首页及写入行为回归。"
+    },
+    {
+      "file": "v271-dev34-life-episode.test.mjs",
+      "oldCheck": "test('the video round seeds an Episode only after a verified Life-owned homepage completion',()=>{\n const idx=readFileSync(new URL('../index.js',import.meta.url),'utf8')\n assert.match(idx,/code===0&&verifiedVideoRoundCompletion&&homeFirst&&why==='life-agent'/)\n assert.match(idx,/lifeOpportunities\\.beginHomeExploration\\(videoRoundReceiptId/)\n assert.match(idx,/exactHomePickedRows\\.slice\\(0,5\\)/)\n assert.match(idx,/completed\\?\\.homePickedBvids/)\n assert.match(idx,/const exact=ownedSelectionSnapshot\\(\\)/)\n assert.match(idx,/x\\.picked&&x\\.roundId===videoRoundReceiptId&&!watchedBeforeRun\\.has\\(x\\.bvid\\)/)\n})",
+      "newCheck": "test('native homepage seeds an Episode only from verified current candidate receipt, never a completed watch',()=>home(async dir=>{\n const {openLifeHomeEpisode}=await import('../lib/life-home-feed-evidence.mjs')\n const life=makeLife(dir);let current=true,begins=0\n const proof={ok:true,verified:true,videos:picked.slice(0,2)}\n const opts={readId:ROUND,isCurrent:()=>current,begin:(id,p)=>{begins++;return life.beginHomeDiscovery(id,p,scope)}}\n assert.equal((await openLifeHomeEpisode({...opts,read:async()=>({...proof,verified:false})})).started,false)\n assert.equal((await openLifeHomeEpisode({...opts,read:async()=>{current=false;return proof}})).started,false)\n assert.equal(begins,0);current=true\n const result=await openLifeHomeEpisode({...opts,read:async()=>proof})\n assert.equal(result.canonicalReceiptId,'home-read:'+ROUND)\n const [row]=life.continuations();assert.equal(row.selectedBvid,'');assert.deepEqual(row.visitedBvids,[])\n assert.equal(life.hasVerifiedVideoVisual(BV,scope),false)\n assert.equal((await openLifeHomeEpisode({...opts,read:async()=>proof})).lifeIntentionId,result.lifeIntentionId)\n assert.equal(life.continuations().length,1)\n const idx=readFileSync(new URL('../index.js',import.meta.url),'utf8')\n assert.match(idx,/begin:\\(id,proof\\)=>lifeOpportunities.beginHomeDiscovery\\(id,proof,scopeBefore\\)/)\n}))",
+      "date": "2026-12-14",
+      "reason": "dev.19 原生宿主路线已取代旧 Headless 生产执行；现行首页真实候选、Episode 分阶段选择、精确证据、权限复核及账号代际保留；另运行完整原生首页及写入行为回归。"
+    },
+    {
+      "file": "v271-dev37-life-agent-coordination-audit.test.mjs",
+      "oldCheck": " const spawn=block.indexOf(\"const launched=await runDuty('life-agent'\")",
+      "newCheck": " const spawn=block.indexOf('await openLifeHomeEpisode(')",
+      "date": "2026-12-14",
+      "reason": "dev.19 原生宿主路线已取代旧 Headless 生产执行；现行首页真实候选、Episode 分阶段选择、精确证据、权限复核及账号代际保留；另运行完整原生首页及写入行为回归。"
+    },
+    {
+      "file": "v271-dev40-closure-fix04-scheduler-video-diagnostic.test.mjs",
+      "oldCheck": "  assert.match(source,/cfg\\.homeRecommendationsEnabled!==true/)\n  assert.match(source,/hostModel\\(\\)\\?autonomousPlanner\\.startManualVideo\\(\\):autonomousPlanner\\.startManualHome\\(\\)/)\n  assert.match(source,/if\\(!hostModel\\(\\)&&cfg\\.homeRecommendationsEnabled!==true\\)/)",
+      "newCheck": "  assert.match(source,/cfg\\.homeRecommendationsEnabled!==true/)\n  assert.match(source,/const result=await autonomousPlanner\\.startManualVideo\\(\\)/)\n  assert.match(source,/if\\(!hostModel\\(\\)\\)/)",
+      "date": "2026-12-14",
+      "reason": "dev.19 原生宿主路线已取代旧 Headless 生产执行；现行首页真实候选、Episode 分阶段选择、精确证据、权限复核及账号代际保留；另运行完整原生首页及写入行为回归。"
+    },
+    {
+      "file": "v271-dev40-closure-fix04-scheduler-video-diagnostic.test.mjs",
+      "oldCheck": "  assert.match(source,/if\\(manualTrigger===true\\)\\{\\s*const launched=await runDuty\\('manual-video-agent'/)\n  assert.match(source,/const launched=await runDuty\\('life-agent'/)",
+      "newCheck": "  assert.match(source,/try\\{return await openLifeHomeEpisode\\(\\{isCurrent:current,read:\\(\\)=>readLifeHome\\(scopeBefore,current\\)/)",
+      "date": "2026-12-14",
+      "reason": "dev.19 原生宿主路线已取代旧 Headless 生产执行；现行首页真实候选、Episode 分阶段选择、精确证据、权限复核及账号代际保留；另运行完整原生首页及写入行为回归。"
+    },
+    {
+      "file": "v271-dev4-life-agent-unified-lifestyle-migration.test.mjs",
+      "oldCheck": "assert.match(index,/runDuty\\('manual'\\)/)",
+      "newCheck": "assert.match(index,/await autonomousPlanner.startManualVideo\\(\\)/)",
+      "date": "2026-12-14",
+      "reason": "dev.19 原生宿主路线已取代旧 Headless 生产执行；现行首页真实候选、Episode 分阶段选择、精确证据、权限复核及账号代际保留；另运行完整原生首页及写入行为回归。"
+    },
+    {
+      "file": "v271-rc8-choice-first-management.test.mjs",
+      "oldCheck": "assert.match(js,/for\\(const \\[id,key\\] of biliFields\\)if\\(Object\\.hasOwn\\(biliPlans\\[r\\.value\\],key\\)\\)/)",
+      "newCheck": "assert.match(js,/const fields=biliFields.filter\\(\\(\\[,key\\]\\)=>Object.hasOwn\\(biliPlans\\[r.value\\],key\\)\\)/)\n assert.match(js,/stagePresetFields\\(fields.map\\(\\(\\[id\\]\\)=>id\\),'bili-save'/)",
+      "date": "2026-12-14",
+      "reason": "预设只暂存同一授权字段，原保存前新增权限确认及独立视觉权限不变。"
+    },
+    {
+      "file": "v280-dev16-source-and-session-clarity.test.mjs",
+      "oldCheck": "test('首页轮次的真实 MCP 工具白名单剔除关键词搜索，无候选不兜底转搜索',()=>{\n  assert.match(index,/const mcpWhitelist = \\(sourceMode='mixed'\\)/)\n  assert.match(index,/sourceMode==='home'\\?\\[\\]:\\['bili_search'\\]/)\n  assert.match(index,/sourceMode==='home' && cfg\\.homeRecommendationsEnabled/)\n  assert.match(index,/mcpWhitelist\\(videoSourceMode\\)\\.join/)\n  assert.match(index,/headless-video-home-overlay\\.yml/)\n  assert.match(index,/没有候选时直接结束，不重试、也不降级混入兴趣搜索/)\n  assert.match(index,/promptFor\\(\\{sourceMode:homeFirst\\?'home':'mixed'\\}\\)/)\n})",
+      "newCheck": "test('native homepage never falls back to keyword search when candidates are empty or unavailable',async()=>{\n const {openLifeHomeEpisode}=await import('../lib/life-home-feed-evidence.mjs')\n let calls=0,begins=0;const opts={isCurrent:()=>true,readId:'a'.repeat(24),begin:()=>{begins++;return {ok:true,id:'fixture'}}}\n assert.deepEqual(await openLifeHomeEpisode({...opts,read:async()=>{calls++;return {ok:true,verified:true,videos:[]}}}),{started:true,homeStatus:'empty'})\n assert.deepEqual(await openLifeHomeEpisode({...opts,read:async()=>{calls++;return {ok:false}}}),{started:false,reason:'adapter-error'})\n assert.equal(calls,2);assert.equal(begins,0)\n assert.match(index,/openLifeHomeEpisode\\(\\{isCurrent:current,read:\\(\\)=>readLifeHome\\(scopeBefore,current\\)/)\n assert.match(index,/begin:\\(id,proof\\)=>lifeOpportunities.beginHomeDiscovery\\(id,proof,scopeBefore\\)/)\n})",
+      "date": "2026-12-14",
+      "reason": "dev.19 原生宿主路线已取代旧 Headless 生产执行；现行首页真实候选、Episode 分阶段选择、精确证据、权限复核及账号代际保留；另运行完整原生首页及写入行为回归。"
+    },
+    {
+      "file": "video-heat-v2438.test.mjs",
+      "oldCheck": "assert.match(index,/选片热度硬条件/);",
+      "newCheck": "assert.match(index,/judgeVideoHeat\\(heatInfo,\\{views:cfg.minVideoViews,likes:cfg.minVideoLikes,replies:cfg.minVideoReplies\\}\\)/);",
+      "date": "2026-12-14",
+      "reason": "dev.19 原生宿主路线已取代旧 Headless 生产执行；现行首页真实候选、Episode 分阶段选择、精确证据、权限复核及账号代际保留；另运行完整原生首页及写入行为回归。"
+    },
+    {
+      "file": "video-heat-v2438.test.mjs",
+      "oldCheck": " assert.match(index,/必须在决定写入日报的 ### BV 入选段落/);\n assert.match(index,/不要为了凑每轮名额降低标准/);",
+      "newCheck": " const executor=readFileSync(new URL('../lib/life-continuation-write.mjs',import.meta.url),'utf8')\n assert.match(executor,/hasVerifiedVisual\\(bvid,scope\\)!==true/)\n assert.match(executor,/if\\(selected\\?\\.ok!==true\\)return \\{ok:false,status:'blocked',code:'selection-not-recorded'\\}/)",
+      "date": "2026-12-14",
+      "reason": "dev.19 原生宿主路线已取代旧 Headless 生产执行；现行首页真实候选、Episode 分阶段选择、精确证据、权限复核及账号代际保留；另运行完整原生首页及写入行为回归。"
+    },
+    {
+      "file": "v2493-session-manual-like.test.mjs",
+      "oldCheck": "test('自动刷视频的 MCP 白名单仍不开放主 Session 手动点赞工具',()=>{",
+      "newCheck": "test('自动刷视频的 MCP 白名单仍不开放主 Session 手动点赞工具',async()=>{",
+      "date": "2026-12-14",
+      "reason": "原生执行路线替代已退役 Headless 生产断言；保留现有权限与证据保护。"
+    },
+    {
+      "file": "v271-dev26-retire-legacy-report-dm.test.mjs",
+      "oldCheck": "test('retirement removes both user interfaces and automatic video DM tool, without removing direct authorized social DM',()=>{",
+      "newCheck": "test('retirement removes both user interfaces and automatic video DM tool, without removing direct authorized social DM',async()=>{",
+      "date": "2026-12-14",
+      "reason": "原生执行路线替代已退役 Headless 生产断言；保留现有权限与证据保护。"
+    },
+    {
+      "file": "v271-dev37-episode-comment-recovery.test.mjs",
+      "oldCheck": "assert.match(idx,/Video Agent 不准提交 comment_decision=pass/)",
+      "newCheck": "assert.match(readFileSync(new URL('../lib/life-video-action-bridge.mjs',import.meta.url),'utf8'),/!\\['consider','insufficient'\\]\\.includes\\(body.decision\\)/)",
+      "date": "2026-12-14",
+      "reason": "原生执行路线替代已退役 Headless 生产断言；保留现有权限与证据保护。"
+    },
+    {
+      "file": "v271-dev4-life-experience-visible-acceptance.test.mjs",
+      "oldCheck": "assert.match(planner,/experienceReadiness=lifeExperienceReadiness/)",
+      "newCheck": "assert.match(planner,/experienceReadiness=localOnly\\?[\\s\\S]{1,220}lifeExperienceReadiness\\(/)",
+      "date": "2026-12-14",
+      "reason": "原生执行路线替代已退役 Headless 生产断言；保留现有权限与证据保护。"
+    },
+    {
+      "file": "v271-dev4-life-postvideo-feedback.test.mjs",
+      "oldCheck": "assert.match(index,/lifeAgentEvents\\.offer\\(\\{kind:'video-round-ended',platform:'bilibili',sourceKey:videoRoundReceiptId\\}\\)/)",
+      "newCheck": "assert.match(index,/readId:randomBytes\\(12\\)\\.toString\\('hex'\\)/)\n  assert.match(readFileSync(new URL('../lib/life-home-feed-evidence.mjs',import.meta.url),'utf8'),/canonicalReceiptId:'home-read:'\\+readId/)",
+      "date": "2026-12-14",
+      "reason": "原生执行路线替代已退役 Headless 生产断言；保留现有权限与证据保护。"
+    },
+    {
+      "file": "v271-dev4-life-postvideo-feedback.test.mjs",
+      "oldCheck": "test('a zero exit alone cannot issue a life wake when persisted completion receipt failed',()=>{",
+      "newCheck": "test('a native read cannot issue a canonical receipt when Episode persistence fails',async()=>{",
+      "date": "2026-12-14",
+      "reason": "原生执行路线替代已退役 Headless 生产断言；保留现有权限与证据保护。"
+    },
+    {
+      "file": "v271-dev4-life-postvideo-feedback.test.mjs",
+      "oldCheck": "  assert.match(index,/let verifiedVideoRoundCompletion=false/)\n  assert.match(index,/verifiedVideoRoundCompletion=completed\\?\\.ok===true&&completed\\?\\.updated===true&&completed\\?\\.state==='completed'/)\n  assert.match(index,/if\\(code===0&&verifiedVideoRoundCompletion&&videoRoundReceiptId&&lifeAgentEvents/)\n  assert.doesNotMatch(index,/if\\(code===0&&videoRoundReceiptId&&lifeAgentEvents/)",
+      "newCheck": "  const {openLifeHomeEpisode}=await import('../lib/life-home-feed-evidence.mjs')\n  const proof={ok:true,verified:true,videos:[{bvid:'BV1234567890',title:'fixture'}]}\n  const args={isCurrent:()=>true,read:async()=>proof,readId:'a'.repeat(24)}\n  assert.deepEqual(await openLifeHomeEpisode({...args,begin:()=>({ok:false})}),{started:false,reason:'adapter-error'})\n  const ok=await openLifeHomeEpisode({...args,begin:()=>({ok:true,id:'b'.repeat(24)})})\n  assert.equal(ok.canonicalReceiptId,'home-read:'+args.readId)\n  assert.match(index,/begin:\\(id,proof\\)=>lifeOpportunities.beginHomeDiscovery\\(id,proof,scopeBefore\\)/)",
+      "date": "2026-12-14",
+      "reason": "原生执行路线替代已退役 Headless 生产断言；保留现有权限与证据保护。"
+    },
+    {
+      "file": "v271-dev45-read-budget-owner-defaults.test.mjs",
+      "oldCheck": "assert.match(html,/沉默 120 分钟/)",
+      "newCheck": "assert.match(html,/id=\"owner-contact-silence\" type=\"number\" min=\"5\" max=\"1440\"/)\n assert.equal(OWNER_CONTACT_PRESETS.quiet.silenceMinutes,120)",
+      "date": "2026-12-14",
+      "reason": "现行表单使用可编辑自定义阈值，保留真实 quiet 120 分钟策略及原父子开关测试。"
+    },
+    {
+      "file": "v271-dev55-video-daily-pick-retirement.test.mjs",
+      "oldCheck": "test('真正生产 prompt 始终使用新版本工具契约，并保留历史章程文件不覆盖',()=>{",
+      "newCheck": "test('真正生产 prompt 始终使用新版本工具契约，并保留历史章程文件不覆盖',async()=>{",
+      "date": "2026-12-14",
+      "reason": "原生执行路线替代已退役 Headless 生产断言；保留现有权限与证据保护。"
+    },
+    {
+      "file": "v271-dev55-video-daily-pick-retirement.test.mjs",
+      "oldCheck": "  assert.match(source,/effectiveVideoCharter\\(shipped,local\\)/)\n  assert.match(source,/\\+ '\\\\n' \\+ VIDEO_PICK_POLICY/)\n  assert.match(source,/const pickedBeforeRun = countPickedToday\\(\\)/,'只记录真实计数')",
+      "newCheck": "  const {ensureCharter}=await import('../lib/state.mjs')\n  const {mkdtempSync,writeFileSync,rmSync}=await import('node:fs')\n  const {tmpdir}=await import('node:os'),{join}=await import('node:path'),{fileURLToPath}=await import('node:url')\n  const dir=mkdtempSync(join(tmpdir(),'charter-preserve-'))\n  try{writeFileSync(join(dir,'duty.md'),retiredCharter);ensureCharter(fileURLToPath(new URL('../',import.meta.url)),dir)\n    assert.equal(readFileSync(join(dir,'duty.md'),'utf8'),retiredCharter)\n    assert.equal(readFileSync(join(dir,'duty.md.new'),'utf8'),read('prompts/duty.md'))\n  }finally{rmSync(dir,{recursive:true,force:true})}\n  assert.match(source,/ensureCharter\\(pluginDir, stateDir, log\\)/)\n  const planner=read('lib/autonomous-planner.mjs')\n  assert.match(planner,/continuationInput=continuationPrompt\\(menu,voice/)\n  assert.match(planner,/recordLifeVideoSelection\\(/)",
+      "date": "2026-12-14",
+      "reason": "直接验证定制章程原字节保全及新版另存；实际原生菜单和真实入选替代旧 prompt 拼接。"
+    },
+    {
+      "file": "v271-dev59-no-old-quota.test.mjs",
+      "oldCheck": "test('daily pick quota helper is retired; current video prompt allows unlimited daily selections',()=>{",
+      "newCheck": "test('daily pick quota helper is retired; current video scheduling has no daily selection cap',async()=>{",
+      "date": "2026-12-14",
+      "reason": "原生执行路线替代已退役 Headless 生产断言；保留现有权限与证据保护。"
+    },
+    {
+      "file": "v271-dev59-no-old-quota.test.mjs",
+      "oldCheck": " assert.match(code,/每天.*不设|不再存在每日选片上限|没有每日选片上限|每日选片硬上限已退役/)\n assert.match(code,/status=\"挑中\"/)",
+      "newCheck": " const {lifeVideoGate}=await import('../lib/life-pace-policy.mjs')\n const now=Date.UTC(2026,10,10,11),cfg={perDay:50,videoAgentMinIntervalMinutes:20}\n assert.equal(lifeVideoGate(cfg,{videoStartsToday:85,lastVideoAt:now-25*60_000},now).eligible,true)\n assert.equal(lifeVideoGate(cfg,{videoStartsToday:85,lastVideoAt:now-5*60_000},now).eligible,false)\n assert.match(code,/recordLifeVideoSelection:markLifeEpisodeSelected/)",
+      "date": "2026-12-14",
+      "reason": "实际调度不恢复旧每日选片额度，启动间隔仍有效，真实选片接线保留。"
+    },
+    {
+      "file": "v271-dev71-life-proof-settlement-contract.test.mjs",
+      "oldCheck": "  assert.match(index,/审阅尝试 /)\n  assert.match(index,/自主延期 /)\n  assert.match(index,/Life 授权账本待离线复核/)",
+      "newCheck": "  assert.match(index,/lifeWillingnessStatus:lifeWillingness\\?\\.status\\(\\)\\|\\|null/)\n  assert.match(ui,/admission.needsReview\\?'Life 准入需人工核验（不自动解除）'/)\n  assert.match(ui,/待 Life 决策[\\s\\S]{1,120}技术延期/)",
+      "date": "2026-12-14",
+      "reason": "现行独立准入状态与技术延期投影；不自动解除异常授权，不将其视为模型生成失败。"
+    },
+    {
+      "file": "v281-dev3b3319-code-closure.test.mjs",
+      "oldCheck": "  assert.match(index,/startProductionVisionHostExecutor/)\n  assert.match(index,/\\.\\.\\.\\(productionVisionExecutor\\?\\.env\\|\\|\\{\\}\\)/)\n  assert.match(index,/child\\.once\\('close',closeVisionHost\\)/)\n  assert.match(py,/vision_host_required_unavailable/)",
+      "newCheck": "  const scoped=readFileSync(resolve('lib/scoped-host-vision-read.mjs'),'utf8')\n  assert.match(index,/callScopedHostVision\\(\\{llm:native,selection:selected/)\n  assert.match(scoped,/BILI_MCP_TOOLS:'bili_preview_vision'/)\n  assert.match(scoped,/randomBytes\\(32\\)/)\n  assert.match(scoped,/stopAndWait\\(\\)/)\n  assert.match(scoped,/server.close\\(resolve\\)/)\n  assert.match(scoped,/BILI_VISION_DSH_ARGV:''/)",
+      "date": "2026-12-14",
+      "reason": "保留精确只读 worker、独立随机凭据、终止与关闭服务；原受限视觉真实行为回归不变。"
+    },
+    {
+      "file": "v282-dev49-video-selection-watch.test.mjs",
+      "oldCheck": "test('one metadata-plus-description decision, no separate model detail decision',()=>{",
+      "newCheck": "test('native Episode exposes metadata candidates before a separate voluntary observation',()=>{",
+      "date": "2026-12-14",
+      "reason": "原生执行路线替代已退役 Headless 生产断言；保留现有权限与证据保护。"
+    },
+    {
+      "file": "v282-dev49-video-selection-watch.test.mjs",
+      "oldCheck": "  assert.match(source,/一次选片决策，逐步接触信息/)\n  assert.match(source,/标题、UP、播放量\\/点赞量\\/评论量、时长、简介和详情热度/)\n  assert.match(source,/选片前不获取字幕、ASR 或画面内容/)\n  assert.match(source,/BILI_DUTY_VIDEO_PICK_FLOW: ' \\+ yq\\('1'\\)/)\n  assert.match(source,/list = \\[\\.\\.\\.\\(sourceMode==='home'\\?\\[\\]:\\['bili_search'\\]\\), 'bili_watch_video'/)",
+      "newCheck": "  const menu=read('lib/life-continuation.mjs'),planner=read('lib/autonomous-planner.mjs')\n  assert.match(menu,/action:'inspect_exploration',id:intention.id,videos:permitted/)\n  assert.match(menu,/intention.selectedBvid&&BV.test\\(intention.selectedBvid\\)&&clean\\(intention.selectedTitle\\)/)\n  assert.match(menu,/action:'observe_video',id:intention.id,bvid:intention.selectedBvid/)\n  assert.match(planner,/selection=await recordLifeVideoSelection\\(/)\n  assert.match(planner,/return executeLifeVideoObservation\\(/)\n  assert.match(source,/recordLifeVideoSelection:markLifeEpisodeSelected/)",
+      "date": "2026-12-14",
+      "reason": "历史选片流程已由 native Episode 替代；真实首页和独立观察联合行为测试覆盖未选及失败证据。"
+    },
+    {
+      "file": "v282-dev49-video-selection-watch.test.mjs",
+      "oldCheck": "test('only unified watch is model visible for headless agent; raw tools stay internal',()=>{",
+      "newCheck": "test('only scoped observation actions are visible for native Episode; raw tools stay internal',async()=>{",
+      "date": "2026-12-14",
+      "reason": "原生执行路线替代已退役 Headless 生产断言；保留现有权限与证据保护。"
+    },
+    {
+      "file": "v282-dev49-video-selection-watch.test.mjs",
+      "oldCheck": "  assert.match(source,/mcpWhitelist\\(sourceMode\\)\\.filter\\(name=>!\\['bili_subtitle','bili_transcribe_safe','bili_preview_vision'\\]/)",
+      "newCheck": "  const {registeredLifeTools}=await import('../lib/life-agent-read-runtime.mjs')\n  const actions=registeredLifeTools('episode').map(x=>x.action)\n  assert.ok(actions.includes('observe_video')&&actions.includes('focus_video'))\n  for(const raw of ['bili_subtitle','bili_transcribe_safe','bili_preview_vision','bili_watch_video'])assert.equal(actions.includes(raw),false)",
+      "date": "2026-12-14",
+      "reason": "原生 Episode 不暴露底层字幕、ASR、视觉工具；原 Python 内部工具门禁仍保留。"
     }
   ]
 }

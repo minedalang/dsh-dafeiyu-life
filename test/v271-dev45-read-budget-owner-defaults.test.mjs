@@ -98,7 +98,8 @@ test('new-install owner contact default on, explicit old-user off preserved; chi
  assert.match(html,/id="owner-contact-options"/)
  assert.match(ui,/\$\('owner-contact-options'\)\.disabled=!enabled/)
  assert.match(ui,/contactConfig\.ownerSpontaneousChatEnabled!==false/)
- assert.match(html,/沉默 120 分钟/)
+ assert.match(html,/id="owner-contact-silence" type="number" min="5" max="1440"/)
+ assert.equal(OWNER_CONTACT_PRESETS.quiet.silenceMinutes,120)
  assert.match(html,/自然表达|多气泡|续聊/)
 })
 

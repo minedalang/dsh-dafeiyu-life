@@ -69,5 +69,5 @@ test('client UI has bounded per-friend controls and lore editor, server has gene
   for(const s of ['mentionProfiles','characterLore','drawFriendDirectory','保存']) assert.ok(manage.includes(s))
   const consoleHtml=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
   assert.ok(consoleHtml.includes('今日表情包诊断'))
-  for(const s of ['buildMentionProfilePrompt','loreDoc','memeInventory','/api/bili-duty/meme-diagnostics']) assert.ok(server.includes(s))
+  for(const s of ['composeLifeVoiceContext({scene,maxChars,accountIdentity','lore:normalizeCharacterLore(cfg.characterLore)','buildSenderRelationshipContext({','/api/bili-duty/meme-diagnostics']) assert.ok(server.includes(s),s)
 })

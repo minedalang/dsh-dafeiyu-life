@@ -154,10 +154,13 @@ test('production visual host requires per-round capability and closes after rele
 })
 test('main video production route binds the per-round capability and never edits manual host whitelist',()=>{
   const index=readFileSync(resolve('index.js'),'utf8'),py=readFileSync(resolve('lib/vision_dsh.py'),'utf8')
-  assert.match(index,/startProductionVisionHostExecutor/)
-  assert.match(index,/\.\.\.\(productionVisionExecutor\?\.env\|\|\{\}\)/)
-  assert.match(index,/child\.once\('close',closeVisionHost\)/)
-  assert.match(py,/vision_host_required_unavailable/)
+  const scoped=readFileSync(resolve('lib/scoped-host-vision-read.mjs'),'utf8')
+  assert.match(index,/callScopedHostVision\(\{llm:native,selection:selected/)
+  assert.match(scoped,/BILI_MCP_TOOLS:'bili_preview_vision'/)
+  assert.match(scoped,/randomBytes\(32\)/)
+  assert.match(scoped,/stopAndWait\(\)/)
+  assert.match(scoped,/server.close\(resolve\)/)
+  assert.match(scoped,/BILI_VISION_DSH_ARGV:''/)
 })
 
 test('every standalone MCP social/public information read has a shared admission gate',()=>{

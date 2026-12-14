@@ -5,17 +5,22 @@ import {summarizeVideoFunnel} from '../lib/video-round-funnel.mjs'
 const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8')
 const BV='BV1234567890'
 
-test('one metadata-plus-description decision, no separate model detail decision',()=>{
+test('native Episode exposes metadata candidates before a separate voluntary observation',()=>{
   const source=read('index.js')
-  assert.match(source,/一次选片决策，逐步接触信息/)
-  assert.match(source,/标题、UP、播放量\/点赞量\/评论量、时长、简介和详情热度/)
-  assert.match(source,/选片前不获取字幕、ASR 或画面内容/)
-  assert.match(source,/BILI_DUTY_VIDEO_PICK_FLOW: ' \+ yq\('1'\)/)
-  assert.match(source,/list = \[\.\.\.\(sourceMode==='home'\?\[\]:\['bili_search'\]\), 'bili_watch_video'/)
+  const menu=read('lib/life-continuation.mjs'),planner=read('lib/autonomous-planner.mjs')
+  assert.match(menu,/action:'inspect_exploration',id:intention.id,videos:permitted/)
+  assert.match(menu,/intention.selectedBvid&&BV.test\(intention.selectedBvid\)&&clean\(intention.selectedTitle\)/)
+  assert.match(menu,/action:'observe_video',id:intention.id,bvid:intention.selectedBvid/)
+  assert.match(planner,/selection=await recordLifeVideoSelection\(/)
+  assert.match(planner,/return executeLifeVideoObservation\(/)
+  assert.match(source,/recordLifeVideoSelection:markLifeEpisodeSelected/)
 })
-test('only unified watch is model visible for headless agent; raw tools stay internal',()=>{
+test('only scoped observation actions are visible for native Episode; raw tools stay internal',async()=>{
   const source=read('index.js'), py=read('vendor/bilibili-mcp/mcp_server.py')
-  assert.match(source,/mcpWhitelist\(sourceMode\)\.filter\(name=>!\['bili_subtitle','bili_transcribe_safe','bili_preview_vision'\]/)
+  const {registeredLifeTools}=await import('../lib/life-agent-read-runtime.mjs')
+  const actions=registeredLifeTools('episode').map(x=>x.action)
+  assert.ok(actions.includes('observe_video')&&actions.includes('focus_video'))
+  for(const raw of ['bili_subtitle','bili_transcribe_safe','bili_preview_vision','bili_watch_video'])assert.equal(actions.includes(raw),false)
   assert.match(py,/_VIDEO_PICK_INTERNAL_TOOLS = frozenset/)
   assert.match(py,/fn\.__name__ in _VIDEO_PICK_INTERNAL_TOOLS/)
   assert.match(py,/fn\.__name__ in _VIDEO_PICK_POST_SELECTION_READS/)

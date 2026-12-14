@@ -162,7 +162,8 @@ test('completed-round signals outrank periodic quiet events, without displacing 
 
 test('true video round end uses stable random round receipt for an account-specific wake, not launch timestamp',()=>{
   const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
-  assert.match(index,/lifeAgentEvents\.offer\(\{kind:'video-round-ended',platform:'bilibili',sourceKey:videoRoundReceiptId\}\)/)
+  assert.match(index,/readId:randomBytes\(12\)\.toString\('hex'\)/)
+  assert.match(readFileSync(new URL('../lib/life-home-feed-evidence.mjs',import.meta.url),'utf8'),/canonicalReceiptId:'home-read:'\+readId/)
   assert.doesNotMatch(index,/const videoRoundLifeEventKey=String\(Date\.now\(\)\)/)
 })
 
@@ -220,12 +221,15 @@ test('capability inspection only exposes allowlisted reasons and keeps execution
   assert.doesNotMatch(JSON.stringify(reg.inspect()),/cookie|uid 123|abc/)
 })
 
-test('a zero exit alone cannot issue a life wake when persisted completion receipt failed',()=>{
+test('a native read cannot issue a canonical receipt when Episode persistence fails',async()=>{
   const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
-  assert.match(index,/let verifiedVideoRoundCompletion=false/)
-  assert.match(index,/verifiedVideoRoundCompletion=completed\?\.ok===true&&completed\?\.updated===true&&completed\?\.state==='completed'/)
-  assert.match(index,/if\(code===0&&verifiedVideoRoundCompletion&&videoRoundReceiptId&&lifeAgentEvents/)
-  assert.doesNotMatch(index,/if\(code===0&&videoRoundReceiptId&&lifeAgentEvents/)
+  const {openLifeHomeEpisode}=await import('../lib/life-home-feed-evidence.mjs')
+  const proof={ok:true,verified:true,videos:[{bvid:'BV1234567890',title:'fixture'}]}
+  const args={isCurrent:()=>true,read:async()=>proof,readId:'a'.repeat(24)}
+  assert.deepEqual(await openLifeHomeEpisode({...args,begin:()=>({ok:false})}),{started:false,reason:'adapter-error'})
+  const ok=await openLifeHomeEpisode({...args,begin:()=>({ok:true,id:'b'.repeat(24)})})
+  assert.equal(ok.canonicalReceiptId,'home-read:'+args.readId)
+  assert.match(index,/begin:\(id,proof\)=>lifeOpportunities.beginHomeDiscovery\(id,proof,scopeBefore\)/)
 })
 
 test('read-only feedback availability is independent of video launch cooldown, adapter and video quota',async()=>{
