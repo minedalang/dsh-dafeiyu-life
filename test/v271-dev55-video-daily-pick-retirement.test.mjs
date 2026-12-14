@@ -36,11 +36,20 @@ test('现代规则明确覆盖旧章程/旧配置里的50条和标题级跳过�
   assert.doesNotMatch(read('prompts/duty.md'),/每天最多挑几条|每天最多几条|宿主数配额用/)
 })
 
-test('真正生产 prompt 始终使用新版本工具契约，并保留历史章程文件不覆盖',()=>{
+test('真正生产 prompt 始终使用新版本工具契约，并保留历史章程文件不覆盖',async()=>{
   const source=read('index.js')
-  assert.match(source,/effectiveVideoCharter\(shipped,local\)/)
-  assert.match(source,/\+ '\\n' \+ VIDEO_PICK_POLICY/)
-  assert.match(source,/const pickedBeforeRun = countPickedToday\(\)/,'只记录真实计数')
+  const {ensureCharter}=await import('../lib/state.mjs')
+  const {mkdtempSync,writeFileSync,rmSync}=await import('node:fs')
+  const {tmpdir}=await import('node:os'),{join}=await import('node:path'),{fileURLToPath}=await import('node:url')
+  const dir=mkdtempSync(join(tmpdir(),'charter-preserve-'))
+  try{writeFileSync(join(dir,'duty.md'),retiredCharter);ensureCharter(fileURLToPath(new URL('../',import.meta.url)),dir)
+    assert.equal(readFileSync(join(dir,'duty.md'),'utf8'),retiredCharter)
+    assert.equal(readFileSync(join(dir,'duty.md.new'),'utf8'),read('prompts/duty.md'))
+  }finally{rmSync(dir,{recursive:true,force:true})}
+  assert.match(source,/ensureCharter\(pluginDir, stateDir, log\)/)
+  const planner=read('lib/autonomous-planner.mjs')
+  assert.match(planner,/continuationInput=continuationPrompt\(menu,voice/)
+  assert.match(planner,/recordLifeVideoSelection\(/)
   assert.doesNotMatch(source,/report-off-one-round/,'关闭日报不应每天只允许一轮')
   assert.doesNotMatch(source,/countPickedToday\(\)\s*>=\s*cfg\.perDay/)
   assert.doesNotMatch(source,/pickedBeforeRun\s*>=\s*cfg\.perDay/)

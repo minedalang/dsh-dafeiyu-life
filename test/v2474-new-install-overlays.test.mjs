@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply } from '../index.js'
 import { validateHeadlessOverlayFile } from './fixtures/retired-headless/headless-security.mjs'
 
-test('fresh install creates main and DM security overlays during plugin apply',()=>{
+test('fresh install does not create retired main and DM overlays during plugin apply',()=>{
   const home=mkdtempSync(join(tmpdir(),'v2474-fresh-home-'))
   const stateDir=join(home,'bili-duty')
   const effects=[]
@@ -24,7 +24,7 @@ test('fresh install creates main and DM security overlays during plugin apply',(
   }
   try {
     apply(ctx,{headlessProfile:'unsafe-custom-profile'})
-    assert.equal(validateHeadlessOverlayFile(join(stateDir,'headless-overlay.yml'),{kind:'main',stateDir}).ok,true)
-    assert.equal(validateHeadlessOverlayFile(join(stateDir,'headless-dm-overlay.yml'),{kind:'dm',stateDir}).ok,true)
+    assert.equal(existsSync(join(stateDir,'headless-overlay.yml')),false)
+    assert.equal(existsSync(join(stateDir,'headless-dm-overlay.yml')),false)
   } finally { rmSync(home,{recursive:true,force:true}) }
 })

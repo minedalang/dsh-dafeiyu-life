@@ -17,14 +17,14 @@ test('首页漫游有独立入口，且只有主页视频选片能力就绪时�
   assert.ok(!plannerActionMenu({...opts,videoEligible:false}).some(x=>x.action==='browse_home'))
 })
 
-test('首页轮次的真实 MCP 工具白名单剔除关键词搜索，无候选不兜底转搜索',()=>{
-  assert.match(index,/const mcpWhitelist = \(sourceMode='mixed'\)/)
-  assert.match(index,/sourceMode==='home'\?\[\]:\['bili_search'\]/)
-  assert.match(index,/sourceMode==='home' && cfg\.homeRecommendationsEnabled/)
-  assert.match(index,/mcpWhitelist\(videoSourceMode\)\.join/)
-  assert.match(index,/headless-video-home-overlay\.yml/)
-  assert.match(index,/没有候选时直接结束，不重试、也不降级混入兴趣搜索/)
-  assert.match(index,/promptFor\(\{sourceMode:homeFirst\?'home':'mixed'\}\)/)
+test('native homepage never falls back to keyword search when candidates are empty or unavailable',async()=>{
+ const {openLifeHomeEpisode}=await import('../lib/life-home-feed-evidence.mjs')
+ let calls=0,begins=0;const opts={isCurrent:()=>true,readId:'a'.repeat(24),begin:()=>{begins++;return {ok:true,id:'fixture'}}}
+ assert.deepEqual(await openLifeHomeEpisode({...opts,read:async()=>{calls++;return {ok:true,verified:true,videos:[]}}}),{started:true,homeStatus:'empty'})
+ assert.deepEqual(await openLifeHomeEpisode({...opts,read:async()=>{calls++;return {ok:false}}}),{started:false,reason:'adapter-error'})
+ assert.equal(calls,2);assert.equal(begins,0)
+ assert.match(index,/openLifeHomeEpisode\(\{isCurrent:current,read:\(\)=>readLifeHome\(scopeBefore,current\)/)
+ assert.match(index,/begin:\(id,proof\)=>lifeOpportunities.beginHomeDiscovery\(id,proof,scopeBefore\)/)
 })
 
 test('会话页不注册大肥鱼足迹；主 Session 已接入的多气泡能力在管理中心明确说明',()=>{

@@ -137,15 +137,23 @@ test('a voluntary stop pauses only this episode; unknown writes freeze it; verif
  const done=life.status().intentions.find(x=>x.id===third.id);assert.equal(done.status,'inspected');assert.equal(done.receipt,'verified-platform-write');assert.equal(done.writeAftercare,'read-or-rest');assert.equal(done.episodeSteps,3)
 }))
 
-test('the video round seeds an Episode only after a verified Life-owned homepage completion',()=>{
+test('native homepage seeds an Episode only from verified current candidate receipt, never a completed watch',()=>home(async dir=>{
+ const {openLifeHomeEpisode}=await import('../lib/life-home-feed-evidence.mjs')
+ const life=makeLife(dir);let current=true,begins=0
+ const proof={ok:true,verified:true,videos:picked.slice(0,2)}
+ const opts={readId:ROUND,isCurrent:()=>current,begin:(id,p)=>{begins++;return life.beginHomeDiscovery(id,p,scope)}}
+ assert.equal((await openLifeHomeEpisode({...opts,read:async()=>({...proof,verified:false})})).started,false)
+ assert.equal((await openLifeHomeEpisode({...opts,read:async()=>{current=false;return proof}})).started,false)
+ assert.equal(begins,0);current=true
+ const result=await openLifeHomeEpisode({...opts,read:async()=>proof})
+ assert.equal(result.canonicalReceiptId,'home-read:'+ROUND)
+ const [row]=life.continuations();assert.equal(row.selectedBvid,'');assert.deepEqual(row.visitedBvids,[])
+ assert.equal(life.hasVerifiedVideoVisual(BV,scope),false)
+ assert.equal((await openLifeHomeEpisode({...opts,read:async()=>proof})).lifeIntentionId,result.lifeIntentionId)
+ assert.equal(life.continuations().length,1)
  const idx=readFileSync(new URL('../index.js',import.meta.url),'utf8')
- assert.match(idx,/code===0&&verifiedVideoRoundCompletion&&homeFirst&&why==='life-agent'/)
- assert.match(idx,/lifeOpportunities\.beginHomeExploration\(videoRoundReceiptId/)
- assert.match(idx,/exactHomePickedRows\.slice\(0,5\)/)
- assert.match(idx,/completed\?\.homePickedBvids/)
- assert.match(idx,/const exact=ownedSelectionSnapshot\(\)/)
- assert.match(idx,/x\.picked&&x\.roundId===videoRoundReceiptId&&!watchedBeforeRun\.has\(x\.bvid\)/)
-})
+ assert.match(idx,/begin:\(id,proof\)=>lifeOpportunities.beginHomeDiscovery\(id,proof,scopeBefore\)/)
+}))
 
 test('technical comment blocks are not misclassified as voluntary refusal',()=>{
  assert.equal(classifyVideoCommentRound({gate:'configured',pickedCount:1,exitCode:0,review:{proposed:1,blocked:1}}).code,'comment-technically-blocked')

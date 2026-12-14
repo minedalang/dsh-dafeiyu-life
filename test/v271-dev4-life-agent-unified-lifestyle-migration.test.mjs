@@ -22,7 +22,7 @@ test('legacy timer is permanently retired on stale persisted configs and cannot 
  const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  assert.doesNotMatch(index,/setInterval\(tick,\s*60_000\)/)
  assert.doesNotMatch(index,/runDuty\(`window:/)
- assert.match(index,/runDuty\('manual'\)/)
+ assert.match(index,/await autonomousPlanner.startManualVideo\(\)/)
 })
 test('simple activation preserves unrelated hours, private data and every outbound consent',()=>{
  const c=old(),before=structuredClone(c)

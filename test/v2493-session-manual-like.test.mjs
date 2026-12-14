@@ -44,9 +44,11 @@ test('主 Session 注册单条手动点赞工具，并要求真实 BV、总开�
   }finally{rmSync(home,{recursive:true,force:true})}
 })
 
-test('自动刷视频的 MCP 白名单仍不开放主 Session 手动点赞工具',()=>{
+test('自动刷视频的 MCP 白名单仍不开放主 Session 手动点赞工具',async()=>{
   const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
-  const body=index.slice(index.indexOf("const mcpWhitelist = (sourceMode='mixed') =>"),index.indexOf('// 不依赖模型自觉'))
-  assert.doesNotMatch(body,/bili_video_like_manual/)
-  assert.match(body,/if \(cfg\.autoVideoLike\) list\.push\('bili_video_like'\)/)
+  const {registeredLifeWrites}=await import('../lib/life-agent-read-runtime.mjs')
+  const writes=registeredLifeWrites('episode')
+  assert.equal(writes.some(row=>row.executorTool==='bili_video_like_manual'),false)
+  assert.equal(writes.find(row=>row.action==='like_video')?.executorTool,'bili_video_like')
+  assert.match(index,/like_video:cfg\.autoVideoLike===true&&Number\(cfg\.autoVideoLikeDailyLimit\)>0/)
 })

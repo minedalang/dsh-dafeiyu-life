@@ -130,8 +130,9 @@ test('Life Planner 已作出 browse_home 意愿选择后，执行层不再发起
  assert.ok(start>=0&&end>start)
  assert.doesNotMatch(block,/lifeWillingness\?\.decide\(/)
  assert.match(block,/technical\/privacy checks/)
- assert.match(block,/const launched=await runDuty\('life-agent'/)
- assert.match(block,/videoLaunchFailureReason\(launched\)/)
+ assert.match(block,/const admission=lifeCapabilities.inspect\(\)/)
+ assert.match(block,/openLifeHomeEpisode\(\{isCurrent:current,read:\(\)=>readLifeHome\(scopeBefore,current\)/)
+ assert.match(block,/finally\{release\(\)\}/)
 })
 
 test('Life timeline includes verified Episode actions that have no legacy event row, without exposing private targets',()=>{

@@ -55,7 +55,7 @@ test('management exposes real status and manual Agent run, without synthetic dev
 test('offline demo remains a backend-only fixture and cannot change outbound ownership',()=>{
  const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  const planner=readFileSync(new URL('../lib/autonomous-planner.mjs',import.meta.url),'utf8')
- assert.match(planner,/experienceReadiness=lifeExperienceReadiness/)
+ assert.match(planner,/experienceReadiness=localOnly\?[\s\S]{1,220}lifeExperienceReadiness\(/)
  assert.match(index,/path==='\/api\/bili-duty\/life-agent\/offline-demo'/)
  assert.match(index,/runLifeExperienceOfflineDemo\(\)/)
  assert.match(index,/path==='\/api\/bili-duty\/life-agent\/wake'/)
