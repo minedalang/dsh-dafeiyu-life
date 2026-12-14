@@ -105,7 +105,17 @@ export async function createSocialSimulator({receiveOnly=false,generateDm=null,g
     }
     async function drop(){if(mode()!=='push')return;const event=waitEvent(ws,'close');peer.destroy();await event}
     async function idle(){for(let i=0;i<1000&&scheduler.status().working;i++)await new Promise(r=>setTimeout(r,5));if(scheduler.status().working)throw Error('synthetic scheduler did not settle')}
-    async function step({advance=true}={}){await idle();if(advance)clock+=300_001;await push();await scheduler.tick();if(mode()==='http'){clock+=15_001;await scheduler.tick()}await idle()}
+    async function step({advance=true}={}){
+      await idle()
+      // Virtual time follows the scheduler's configured HTTP cadence, not the
+      // legacy five-minute fallback. Push retains its original fixture step.
+      const status=scheduler.status()
+      const minutes=mode()==='http'?Math.max(status.sentinels.private.intervalMinutes,status.sentinels.interaction.intervalMinutes):5
+      if(advance)clock+=minutes*60_000+1
+      await push();await scheduler.tick()
+      if(mode()==='http'){clock+=15_001;await scheduler.tick()}
+      await idle()
+    }
     await connect();await push();scheduler.start();await idle();await step({advance:false})
     const run=async(line)=>{
       if(closed)throw Error('simulator closed')

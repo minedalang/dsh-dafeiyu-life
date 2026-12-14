@@ -2749,6 +2749,153 @@
       "newCheck": " for(const req of requests){assert.equal(req.provider,'qwen');assert.deepEqual(req.tools,[]);assert.equal('apiKey' in req,false)}",
       "date": "2026-12-13",
       "reason": "生产旧 Headless 路由已退役；实际 invokeMemoryPromptRaw、hostText、runHostModelText 同链离线验证独立检索档位、继承、显式 off、非法档位、未验证拒绝及无工具请求/拒绝工具结果；保留旧配置解析回归。"
+    },
+    {
+      "file": "dev2-emotion-dynamic-help.test.mjs",
+      "oldCheck": "assert.match(tail,/^<small class=\"setting-note\">.{4,}<\\/small>/,m[1])",
+      "newCheck": "assert.match(tail,/^(?:<datalist\\b[^>]*><\\/datalist>)?<small class=\"setting-note\">.{4,}<\\/small>/,m[1])",
+      "date": "2026-12-14",
+      "reason": "生产输入后可能有空 datalist，仍要求每个设置具有浅色效果说明。"
+    },
+    {
+      "file": "v2453-polling-schedule.test.mjs",
+      "oldCheck": "assert.match(scheduler,/createNotificationSentinelState/);assert.match(scheduler,/reconciliationMinutes:reconciliationMinutes\\(cfg\\.dmReconciliationMinutes\\)/)",
+      "newCheck": "assert.match(scheduler,/createNotificationSentinelState/);assert.match(scheduler,/reconciliationMinutes:dmDiscoveryMinutes\\(cfg\\)/);assert.match(scheduler,/reconciliationMinutes\\(cfg\\.dmReconciliationMinutes\\?\\?60\\)/)",
+      "date": "2026-12-14",
+      "reason": "现行发现补查 helper、强制全量发现标志及展开参数替代旧接线表达式，保留原哨兵、差量补查及预算测试。"
+    },
+    {
+      "file": "v2453-polling-schedule.test.mjs",
+      "oldCheck": "assert.match(scheduler,/dm\\.poll\\(state\\.dm\\.deferredSince\\?/)",
+      "newCheck": "assert.match(scheduler,/dm\\.poll\\(\\{\\.\\.\\.state\\.dm\\.deferredSince\\?/);assert.match(scheduler,/forceFullDiscovery\\?\\{forceFullDiscovery:true\\}/)",
+      "date": "2026-12-14",
+      "reason": "现行发现补查 helper、强制全量发现标志及展开参数替代旧接线表达式，保留原哨兵、差量补查及预算测试。"
+    },
+    {
+      "file": "v2456-diagnostic-quotas-nav.test.mjs",
+      "oldCheck": "assert.ok(index.split(env).length>=3,`${env} must be present in both MCP and headless env`);",
+      "newCheck": "const block=index.slice(index.indexOf('const mcpKeyNow ='),index.indexOf('const guardedCallOptions='));\n  const key={BILI_MENTION_DIAG_ENABLED:'diagMentionEnabled',BILI_DYNAMIC_DIAG_ENABLED:'diagDynamicEnabled',BILI_MEME_DIAG_ENABLED:'diagMemeEnabled',BILI_VISION_DIAG_ENABLED:'diagVisionEnabled'}[env];\n  assert.ok(block.includes(`${env}: cfg.${key}?'1':'0'`)||block.includes(`${env}:cfg.${key}?'1':'0'`),`${env} must follow the actual MCP configuration`);",
+      "date": "2026-12-14",
+      "reason": "旧 Headless 环境注入退役；逐项验证原独立开关映射到实际 MCP 配置。"
+    },
+    {
+      "file": "v260-windows-dsh-launcher.test.mjs",
+      "oldCheck": "assert.equal(spawnCount,6) // new explicit headless provider verification also launches DSH",
+      "newCheck": "// The six former Headless launches were retired. The surviving updater\n  // is exercised against the real resolver in the following test.\n  assert.equal(spawnCount,0,'do not resurrect the retired direct Headless launch paths')",
+      "date": "2026-12-14",
+      "reason": "六个旧 Headless 直接启动入口已退役，原生更新器继续使用同一个解析器和实际受限环境；同文件实际启动回归保留。"
+    },
+    {
+      "file": "v260-windows-dsh-launcher.test.mjs",
+      "oldCheck": "assert.ok(envCount>=spawnCount,`All direct DSH spawns must inherit a verified native environment (spawns=${spawnCount}, env spreads=${envCount})`)",
+      "newCheck": "// The six former Headless launches were retired. The surviving updater\n  // is exercised against the real resolver in the following test.\n  assert.equal(spawnCount,0,'do not resurrect the retired direct Headless launch paths')",
+      "date": "2026-12-14",
+      "reason": "六个旧 Headless 直接启动入口已退役，原生更新器继续使用同一个解析器和实际受限环境；同文件实际启动回归保留。"
+    },
+    {
+      "file": "v271-dev67-life-diary-neural-visuals.test.mjs",
+      "oldCheck": "assert.match(guide,/ZIP 仅为可选便利，不包含完整源码或专用安装器/)",
+      "newCheck": "assert.match(guide,/ZIP 仅含两种基线补丁及对应文案，不包含完整源码、专用安装器或额外说明附件/)",
+      "date": "2026-12-14",
+      "reason": "协作规范已明确两种基线补丁及各自 Commit 文案，保留标准 Git Patch、版本及应用核验。"
+    },
+    {
+      "file": "v271-dev67-life-diary-neural-visuals.test.mjs",
+      "oldCheck": "assert.match(guide,/COMMIT_MESSAGE\\.txt/)",
+      "newCheck": "assert.match(guide,/COMMIT_FROM_LAST_CHECKPOINT\\.txt/)\n assert.match(guide,/COMMIT_FROM_LAST_DELIVERY\\.txt/)",
+      "date": "2026-12-14",
+      "reason": "协作规范已明确两种基线补丁及各自 Commit 文案，保留标准 Git Patch、版本及应用核验。"
+    },
+    {
+      "file": "v280-dev16-fast-lane-production-wiring.test.mjs",
+      "oldCheck": "assert.match(block,/poll:async\\(\\{fastUid='',continuationOnly=false,deferredSince=0\\}=\\{\\}\\)=>\\{/)",
+      "newCheck": "assert.match(block,/poll:async\\(\\{fastUid='',continuationOnly=false,deferredSince=0,discoveryRevision=undefined,forceFullDiscovery=false\\}=\\{\\}\\)=>\\{/)\n  assert.match(block,/dmAutoreply\\.poll\\(fastUid\\?\\{fastUid\\}:continuationOnly\\?\\{continuationOnly:true\\}:\\{\\.\\.\\.\\(deferredSince\\?\\{deferredSince\\}:\\{\\}\\),discoveryRevision,forceFullDiscovery\\}\\)/);assert.match(block,/!continuationOnly&&result&&[^\\n]+scope\\.tag===trustedLifeAccountTag\\(\\)&&scope\\.generation===accountBinding\\.generation\\(\\)/)",
+      "date": "2026-12-14",
+      "reason": "现行调度入口已增加 discoveryRevision、forceFullDiscovery 和账号/代际游标结算复核，保留 fastUid、continuationOnly 及实际 selector。"
+    },
+    {
+      "file": "v280-dev16-fast-lane-production-wiring.test.mjs",
+      "oldCheck": "assert.match(block,/dmAutoreply\\.poll\\(fastUid\\?\\{fastUid\\}:continuationOnly\\?\\{continuationOnly:true\\}:deferredSince\\?\\{deferredSince\\}:\\{\\}\\)/)",
+      "newCheck": "assert.match(block,/poll:async\\(\\{fastUid='',continuationOnly=false,deferredSince=0,discoveryRevision=undefined,forceFullDiscovery=false\\}=\\{\\}\\)=>\\{/)\n  assert.match(block,/dmAutoreply\\.poll\\(fastUid\\?\\{fastUid\\}:continuationOnly\\?\\{continuationOnly:true\\}:\\{\\.\\.\\.\\(deferredSince\\?\\{deferredSince\\}:\\{\\}\\),discoveryRevision,forceFullDiscovery\\}\\)/);assert.match(block,/!continuationOnly&&result&&[^\\n]+scope\\.tag===trustedLifeAccountTag\\(\\)&&scope\\.generation===accountBinding\\.generation\\(\\)/)",
+      "date": "2026-12-14",
+      "reason": "现行调度入口已增加 discoveryRevision、forceFullDiscovery 和账号/代际游标结算复核，保留 fastUid、continuationOnly 及实际 selector。"
+    },
+    {
+      "file": "v280-dev16-model-role-labels.test.mjs",
+      "oldCheck": "assert.match(index,/headless-life-decision-overlay\\.yml/)",
+      "newCheck": "assert.match(index,/return hostText\\(native,promptText,actual,maxChars,120_000,\\{cancelOnPause:requireMasterEnabled,resolvedRoute:true,debugScene:modelRoute/)\n  assert.match(index,/recordModelTask\\(stateDir,modelRoute==='videoSummary'\\?'video':modelRoute\\)/)",
+      "date": "2026-12-14",
+      "reason": "旧 Headless overlay 已退役；现行宿主文字模型真实独立 Life route、解析配置及任务记账保留。"
+    },
+    {
+      "file": "v280-dev16-model-role-labels.test.mjs",
+      "oldCheck": "assert.match(index,/recordModelTask\\(stateDir,summaryRoute\\?'video':modelRoute\\)/)",
+      "newCheck": "assert.match(index,/return hostText\\(native,promptText,actual,maxChars,120_000,\\{cancelOnPause:requireMasterEnabled,resolvedRoute:true,debugScene:modelRoute/)\n  assert.match(index,/recordModelTask\\(stateDir,modelRoute==='videoSummary'\\?'video':modelRoute\\)/)",
+      "date": "2026-12-14",
+      "reason": "旧 Headless overlay 已退役；现行宿主文字模型真实独立 Life route、解析配置及任务记账保留。"
+    },
+    {
+      "file": "v280-dev16-neural-dm-idle-2113.test.mjs",
+      "oldCheck": "assert.equal(scheduler.status().dmAdaptive.sentinelIntervalMinutes,5)",
+      "newCheck": "assert.equal(scheduler.status().dmAdaptive.sentinelIntervalMinutes,10)",
+      "date": "2026-12-14",
+      "reason": "既有生产 HTTP 默认值为10分钟，测试期望同步；保留未变化不重读及定向续传。"
+    },
+    {
+      "file": "v281-dev3b15-video-first-observation.test.mjs",
+      "oldCheck": "assert.match(vision,/CREATE_NO_WINDOW/)",
+      "newCheck": "assert.match(vision,/def infer_via_host\\(prompt, images\\)/)\n assert.doesNotMatch(vision,/subprocess\\.(?:run|Popen)|create_subprocess_exec/)\n assert.match(bridge,/BILI_MCP_TOOLS:'bili_preview_vision'/)\n assert.match(bridge,/BILI_VISION_DSH_ARGV:''/)\n assert.match(mcp,/spawn\\(command, args, \\{[\\s\\S]*?windowsHide: true/)",
+      "date": "2026-12-14",
+      "reason": "真实画面回执增加逐帧采样时间；旧 Python 视觉子进程已退役，现行原生视觉一次性只读桥与 MCP 子进程隐窗保护替代原断言，保留 ffmpeg/ffprobe 门禁。"
+    },
+    {
+      "file": "v281-dev3b15-video-first-observation.test.mjs",
+      "oldCheck": "assert.match(vision,/STARTF_USESHOWWINDOW/)",
+      "newCheck": "assert.match(vision,/def infer_via_host\\(prompt, images\\)/)\n assert.doesNotMatch(vision,/subprocess\\.(?:run|Popen)|create_subprocess_exec/)\n assert.match(bridge,/BILI_MCP_TOOLS:'bili_preview_vision'/)\n assert.match(bridge,/BILI_VISION_DSH_ARGV:''/)\n assert.match(mcp,/spawn\\(command, args, \\{[\\s\\S]*?windowsHide: true/)",
+      "date": "2026-12-14",
+      "reason": "真实画面回执增加逐帧采样时间；旧 Python 视觉子进程已退役，现行原生视觉一次性只读桥与 MCP 子进程隐窗保护替代原断言，保留 ffmpeg/ffprobe 门禁。"
+    },
+    {
+      "file": "v281-dev3b15-video-first-observation.test.mjs",
+      "oldCheck": "assert.ok((vision.match(/\\*\\*_hidden_windows_child\\(\\)/g)||[]).length>=2)",
+      "newCheck": "assert.match(vision,/def infer_via_host\\(prompt, images\\)/)\n assert.doesNotMatch(vision,/subprocess\\.(?:run|Popen)|create_subprocess_exec/)\n assert.match(bridge,/BILI_MCP_TOOLS:'bili_preview_vision'/)\n assert.match(bridge,/BILI_VISION_DSH_ARGV:''/)\n assert.match(mcp,/spawn\\(command, args, \\{[\\s\\S]*?windowsHide: true/)",
+      "date": "2026-12-14",
+      "reason": "真实画面回执增加逐帧采样时间；旧 Python 视觉子进程已退役，现行原生视觉一次性只读桥与 MCP 子进程隐窗保护替代原断言，保留 ffmpeg/ffprobe 门禁。"
+    },
+    {
+      "file": "v281-dev3b15-video-first-observation.test.mjs",
+      "oldCheck": "assert.match(index,/windowsHide:true,\\s*env,stdio/)",
+      "newCheck": "assert.match(vision,/def infer_via_host\\(prompt, images\\)/)\n assert.doesNotMatch(vision,/subprocess\\.(?:run|Popen)|create_subprocess_exec/)\n assert.match(bridge,/BILI_MCP_TOOLS:'bili_preview_vision'/)\n assert.match(bridge,/BILI_VISION_DSH_ARGV:''/)\n assert.match(mcp,/spawn\\(command, args, \\{[\\s\\S]*?windowsHide: true/)",
+      "date": "2026-12-14",
+      "reason": "真实画面回执增加逐帧采样时间；旧 Python 视觉子进程已退役，现行原生视觉一次性只读桥与 MCP 子进程隐窗保护替代原断言，保留 ffmpeg/ffprobe 门禁。"
+    },
+    {
+      "file": "v281-dev3b18-vision-diagnostics.test.mjs",
+      "oldCheck": "for(const file of ['../lib/adaptive_video.py','../lib/vision_dsh.py','../lib/frame_ocr.py','../vendor/bilibili-mcp/mcp_server.py']){",
+      "newCheck": "for(const file of ['../lib/adaptive_video.py','../lib/frame_ocr.py','../vendor/bilibili-mcp/mcp_server.py']){",
+      "date": "2026-12-14",
+      "reason": "视觉 Python 不再启动 Headless 子进程，现行 MCP 隐窗和无直接子进程断言补齐，其他受控 Python 和 uv 子进程保持两类隐窗保护。"
+    },
+    {
+      "file": "v281-dev3b3321-scheduler-live-export.test.mjs",
+      "oldCheck": "const zip=join(dir,'result.zip');writeFileSync(zip,result.bytes);const inspected=spawnSync('python3',['-c','import zipfile,sys,io; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; assert \"_diagnostics/diagnostic-coverage.json\" in z.namelist(); assert \"_diagnostics/live-status-snapshot.json\" in z.namelist(); assert not any(\"life-memory/\" in x or \"sqlite-snapshots/\" in x for x in z.namelist()); assert b\"LOG_TEST\" in zipfile.ZipFile(io.BytesIO(z.read(\"dafeiyu-simple-logs.zip\"))).read(\"duty.log\"); assert all(b\"PRIVATE_TEST\" not in z.read(x) for x in z.namelist())',zip]);assert.equal(inspected.status,0,inspected.stderr?.toString());",
+      "newCheck": "const zip=join(dir,'result.zip');writeFileSync(zip,result.bytes);const inspected=spawnSync(pythonExecutable,['-c','import zipfile,sys,io; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; assert \"_diagnostics/diagnostic-coverage.json\" in z.namelist(); assert \"_diagnostics/live-status-snapshot.json\" in z.namelist(); assert not any(\"life-memory/\" in x or \"sqlite-snapshots/\" in x for x in z.namelist()); assert b\"LOG_TEST\" in zipfile.ZipFile(io.BytesIO(z.read(\"dafeiyu-simple-logs.zip\"))).read(\"duty.log\"); assert all(b\"PRIVATE_TEST\" not in z.read(x) for x in z.namelist())',zip]);assert.equal(inspected.status,0,inspected.stderr?.toString());",
+      "date": "2026-12-14",
+      "reason": "隔离测试夹具兼容修复，保持既有行为及安全断言。"
+    },
+    {
+      "file": "v281-rc-dm-approved-unsettled-and-backlog-509.test.mjs",
+      "oldCheck": "clock+=16*60_000;await scheduler.tick();assert.equal(full,1,'the five-minute counter can remain unchanged without full-list reads')",
+      "newCheck": "clock+=16*60_000;await scheduler.tick();assert.equal(full,1,'the configured counter can remain unchanged without full-list reads')",
+      "date": "2026-12-14",
+      "reason": "既有生产 HTTP 默认值为10分钟，测试期望同步；保留未变化不重读及定向续传。"
+    },
+    {
+      "file": "v281-rc-dm-approved-unsettled-and-backlog-509.test.mjs",
+      "oldCheck": "assert.equal(scheduler.status().dmAdaptive.sentinelIntervalMinutes,5)",
+      "newCheck": "assert.equal(scheduler.status().dmAdaptive.sentinelIntervalMinutes,10)",
+      "date": "2026-12-14",
+      "reason": "既有生产 HTTP 默认值为10分钟，测试期望同步；保留未变化不重读及定向续传。"
     }
   ]
 }

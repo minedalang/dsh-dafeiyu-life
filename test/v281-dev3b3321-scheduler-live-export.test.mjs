@@ -521,9 +521,9 @@ test('migrated private episodic SQLite is excluded from ordinary export and veri
 test('portable business diagnostics reuse collector and retain raw logs without private state or SQLite',async t=>{
  const dir=mkdtempSync(join(tmpdir(),'dafeiyu-portable-export-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
  const script=join(dir,'export.bat');writeFileSync(script,exporter);writeFileSync(join(dir,'duty.log'),'LOG_TEST\n');mkdirSync(join(dir,'life-memory'));writeFileSync(join(dir,'life-memory','private.json'),'PRIVATE_TEST');
- const result=await collectManagementDiagnostics({root:dir,script,platform:'linux',python:'python3',snapshot:{ok:true,schemaVersion:1,observedAt:1800000000000,planner:{},interaction:{}}});
+ const result=await collectManagementDiagnostics({root:dir,script,platform:'linux',python:pythonExecutable,snapshot:{ok:true,schemaVersion:1,observedAt:1800000000000,planner:{},interaction:{}}});
  assert.equal(result.filename,'dafeiyu-portable-diagnostics.zip');assert.equal(result.bytes.readUInt32LE(0),0x04034b50);
- const zip=join(dir,'result.zip');writeFileSync(zip,result.bytes);const inspected=spawnSync('python3',['-c','import zipfile,sys,io; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; assert "_diagnostics/diagnostic-coverage.json" in z.namelist(); assert "_diagnostics/live-status-snapshot.json" in z.namelist(); assert not any("life-memory/" in x or "sqlite-snapshots/" in x for x in z.namelist()); assert b"LOG_TEST" in zipfile.ZipFile(io.BytesIO(z.read("dafeiyu-simple-logs.zip"))).read("duty.log"); assert all(b"PRIVATE_TEST" not in z.read(x) for x in z.namelist())',zip]);assert.equal(inspected.status,0,inspected.stderr?.toString());
+ const zip=join(dir,'result.zip');writeFileSync(zip,result.bytes);const inspected=spawnSync(pythonExecutable,['-c','import zipfile,sys,io; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; assert "_diagnostics/diagnostic-coverage.json" in z.namelist(); assert "_diagnostics/live-status-snapshot.json" in z.namelist(); assert not any("life-memory/" in x or "sqlite-snapshots/" in x for x in z.namelist()); assert b"LOG_TEST" in zipfile.ZipFile(io.BytesIO(z.read("dafeiyu-simple-logs.zip"))).read("duty.log"); assert all(b"PRIVATE_TEST" not in z.read(x) for x in z.namelist())',zip]);assert.equal(inspected.status,0,inspected.stderr?.toString());
 });
 
 

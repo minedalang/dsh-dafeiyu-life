@@ -91,7 +91,7 @@ test('direct Life link accepts same registered route and is not removed by the o
   for(const source of [js.replace(/\r\n/g,'\n'),js.replace(/\r?\n/g,'\r\n')]){
     const normalized=source.replace(/\r\n/g,'\n')
     const from=normalized.indexOf('  let initialTab=null;')
-    const to=normalized.indexOf('  (async()=>{\n    try{\n      const state=await readCapabilityState();renderFirstStart(state);',from)
+    const to=normalized.indexOf('  (async()=>{\n    try{',from)
     assert.ok(from>=0&&to>from,'registered-route parser boundaries must exist')
     const routeSource=normalized.slice(from,to)
     assert.ok(routeSource.includes('let legacySettingsTarget=null'))
