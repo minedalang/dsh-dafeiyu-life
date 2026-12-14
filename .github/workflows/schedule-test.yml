@@ -1,0 +1,15 @@
+name: Schedule Test
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '2-59/5 * * * *'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Test scheduled trigger
+        run: |
+          echo "Event: $GITHUB_EVENT_NAME"
+          date -u
