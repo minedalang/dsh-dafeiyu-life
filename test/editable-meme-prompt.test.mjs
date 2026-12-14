@@ -19,7 +19,7 @@ test('自定义提示词真实进入本轮 Agent 提示词，内置风格不再�
   assert.ok(!out.includes('① 先读视频真实字幕'))
   assert.ok(out.includes('实际次数由程序硬限制'))
   assert.ok(out.includes('不能声称已亲眼看到画面'))
-  assert.match(server,/buildCommentMemePrompt/)
+  assert.match(readFileSync(new URL('../lib/life-extended-write.mjs',import.meta.url),'utf8'),/memeStrategy=buildNativeCommentMemePrompt\(config\.commentMemePrompt\)/)
  assert.match(server,/commentMemePrompt: z\.string\(\)/)
  assert.match(server,/BILI_COMMENT_MEMES_ENABLED/)
 })

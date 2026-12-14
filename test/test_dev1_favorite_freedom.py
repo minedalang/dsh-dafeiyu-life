@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[1]
 SOURCE=(ROOT/'vendor/bilibili-mcp/mcp_server.py').read_text('utf8')
-NEEDED={'_selected_owned','_record_owned_selection','_action_conn','_folder_title','_styled_auto_folder_title','_favorite_new_private','_ensure_ai_folder',
+NEEDED={'_native_exact_detail','_check_native_exact_write','_selected_owned','_record_owned_selection','_action_conn','_folder_title','_styled_auto_folder_title','_favorite_new_private','_ensure_ai_folder',
         '_check_reaction','_selected_for_reaction','_claim_video_action','_finish_video_action',
         'bili_video_collect','bili_fish_created_folders','bili_favorite_folder_delete'}
 tree=ast.parse(SOURCE)
@@ -58,6 +58,8 @@ class FreedomTests(unittest.TestCase):
            '_valid_bv':lambda v:v if re.fullmatch(r'BV[0-9A-Za-z]{10}',v) else (_ for _ in ()).throw(ValueError('bad BV')),
            '_safe_line':lambda v,n=100:str(v).strip()[:n], '_guard':lambda name:'',
            'favorite_list':self.folders,'video':SimpleNamespace(Video=FakeVideo)}
+        self.scope['asyncio']=asyncio
+        self.scope['_EXACT_VIDEO_WRITE']=__import__('contextvars').ContextVar('exact',default=None)
         exec(PROGRAM,self.scope)
     def call(self,name,*args,**kwargs):return json.loads(asyncio.run(self.scope[name](*args,**kwargs)))
     def mark(self,bv=BV):
@@ -113,4 +115,25 @@ class FreedomTests(unittest.TestCase):
         self.folders.folders[-1]['mid']=1234
         self.folders.folders[-1]['attr']=0
         self.assertFalse(self.call('bili_favorite_folder_delete',101,'想删除这个默认收藏夹了')['ok'])
+    def test_native_exact_deletion_needs_own_origin_and_same_record_and_live_grant(self):
+        self.mark();self.call('bili_video_collect',BV,'料理','以后还想看相关食谱')
+        row=self.call('bili_fish_created_folders')['folders'][0]
+        self.assertEqual(row['origin'],'autonomous')
+        detail={'type':'folder','title':row['title'],'createdDay':row['createdDay']}
+        self.scope['_EXACT_VIDEO_WRITE'].set({'detail':detail,'grant':'fixture'})
+        self.scope['_life_video_request']=lambda route,body:{'ok':False}
+        self.assertFalse(self.call('bili_favorite_folder_delete',101,'不再需要这种收藏夹了')['ok'])
+        self.assertEqual(self.folders.deleted,[])
+        self.scope['_life_video_request']=lambda route,body:{'ok':True}
+        con=self.scope['_action_conn']()
+        with con:con.execute("UPDATE created_folders SET origin='owner-requested'")
+        con.close()
+        self.assertFalse(self.call('bili_favorite_folder_delete',101,'不再需要这种收藏夹了')['ok'])
+        self.assertEqual(self.folders.deleted,[])
+        con=self.scope['_action_conn']()
+        with con:con.execute("UPDATE created_folders SET origin='autonomous'")
+        con.close()
+        self.assertTrue(self.call('bili_favorite_folder_delete',101,'不再需要这种收藏夹了')['deleted'])
+        self.assertEqual(self.folders.deleted,[[101]])
+
 if __name__=='__main__':unittest.main()

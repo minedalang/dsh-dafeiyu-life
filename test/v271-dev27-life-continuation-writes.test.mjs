@@ -357,3 +357,35 @@ test('reference targets do not change legal menu or compel any read; style is ab
  assert.doesNotMatch(promptSeen,/不应进入本轮的评论风格/)
  assert.equal(reads,0);assert.equal(x.writes,0)
 }))
+
+test('native exact candidates use real categorized files, full-library search and proven own sources',async()=>home(async dir=>{
+ const {collectExtendedVideoWrites,extendedChoices}=await import('../lib/life-extended-write.mjs')
+ const {mkdirSync,writeFileSync}=await import('node:fs')
+ mkdirSync(join(dir,'表情'));writeFileSync(join(dir,'表情','笑.png'),'actual-image-bytes')
+ const settings={...cfg,commentMemesEnabled:true,commentMemesPerDay:2,commentMemesPerRound:1,autoFavoriteDelete:true,commentMemePrompt:'自定义自然选图规则'}
+ let current=true,reads=[]
+ const args={scope,bvid:BV,uid:'1234',config:settings,folder:dir,title:'实际作品',description:'公开内容',isCurrent:()=>current,read:async(name,params)=>{
+   reads.push([name,params]);if(name==='bili_creator_relation_status')return {ok:true,accountUid:'1234',bvid:BV,creatorUidStr:'7654',followCurrent:'following',unfollowOpportunity:true,followHistory:{recordedByPlugin:true,origin:'autonomous',lastConfirmedAction:'follow',followedAt:'2026-10-01T12:00:00'}}
+   if(name==='bili_fish_created_folders')return {ok:true,accountUid:'1234',folders:[{fidStr:'8888',title:'大肥鱼·自主',createdDay:'2026-10-01',count:2,origin:'autonomous'},{fidStr:'9999',title:'大肥鱼·主人',createdDay:'2026-10-01',origin:'owner-requested'},{fidStr:'9998',title:'大肥鱼·历史未知',createdDay:'2026-10-01',origin:'unknown'}]}
+   return {ok:true,matches:[{name:'表情/笑'},{name:'../private'}]}
+ }}
+ const first=await collectExtendedVideoWrites(args)
+ assert.equal(first.extendedWrites.length,3);assert.match(first.memeStrategy,/自定义自然选图规则/)
+ assert.deepEqual(reads[2],['bili_comment_meme_search',{query:'实际作品 公开内容',limit:12}])
+ const e={...evidence,...first},actions=lifeWriteKinds(settings,e),menu=continuationMenu(selected,{at:T,writeActions:actions,writeEvidence:e})
+ for(const action of ['comment_meme','unfollow_creator','delete_folder'])assert.equal(menu.find(x=>x.action===action).choices.length,1)
+ assert.ok(!JSON.stringify(menu).includes('7654'));assert.ok(!JSON.stringify(menu).includes('9999'));assert.ok(!JSON.stringify(menu).includes('createdDay'))
+ assert.equal(continuationMenu(selected,{at:T,writeActions:['comment_meme']}).some(x=>x.action==='comment_meme'),false)
+ assert.doesNotMatch(JSON.stringify(menu.find(x=>x.action==='write_bundle')),/comment_meme|unfollow_creator|delete_folder/)
+ const choiceRef=extendedChoices(e,'comment_meme')[0].ref
+ const p={action:'comment_meme',id:ID,bvid:BV,reason:'这个真实画面与图片情绪相合',text:'这个镜头真有意思',choiceRef}
+ assert.equal(parseContinuationDecision(JSON.stringify(p),menu).action,'comment_meme')
+ for(const bad of [{...p,choiceRef:'f'.repeat(64)},{...p,target:'7654'},{...p,text:'@陌生人'}])assert.equal(parseContinuationDecision(JSON.stringify(bad),menu).action,'stop')
+ let sealed=null,sent=0,latest=e
+ const run=createLifeContinuationWriteExecutor({hasVerifiedVisual:()=>true,getConfig:()=>settings,getAccountTag:()=>scope,getAccountUid:()=> '1234',getIntention:()=>selected,getPublicEvidence:async()=>latest,markSelected:()=>({ok:true}),prepareIntent:(a)=>{sealed=a;return {ok:true,ticket:'12345678-1234-1234-1234-123456789abc'}},cancelIntent:()=>{},runWriter:async (a)=>{sent++;assert.equal(a.detail.name,'表情/笑');assert.equal(a.detail.sha256,sealed.detail.sha256);assert.equal(a.text,p.text);return {ok:true,status:'verified'}},now:()=>T})
+ assert.equal((await run(p,scope)).status,'verified');assert.equal(sent,1);assert.equal(sealed.kind,'video_comment')
+ writeFileSync(join(dir,'表情','笑.png'),'replacement-bytes');latest={...evidence,...await collectExtendedVideoWrites(args)}
+ assert.equal((await run(p,scope)).code,'exact-write-candidate-changed');assert.equal(sent,1)
+ assert.equal(continuationMenu({...selected,writeOutcomes:[{action:'comment_meme',bvid:BV,status:'uncertain'}]},{at:T,writeActions:['comment_video']}).some(x=>x.action==='comment_video'),false)
+ current=false;assert.equal((await collectExtendedVideoWrites(args)).extendedWrites.length,0)
+}))
