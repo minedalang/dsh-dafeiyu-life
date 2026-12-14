@@ -33,10 +33,10 @@ test('read and pick targets participate in revision and preview, are only option
   assert.throws(()=>planLifeSettingsV2(original,request({videoAgentReadTargetPerRound:0})),/1～30/)
   assert.throws(()=>planLifeSettingsV2(original,request({videoAgentPickTargetPerRound:13})),/0～12/)
   assert.equal(planLifeSettingsV2(original,request({videoAgentPickTargetPerRound:0})).patch.videoAgentPickTargetPerRound,0)
-  const code=source('index.js')
-  assert.match(code,/cfg\.videoAgentReadTargetPerRound/)
-  assert.match(code,/cfg\.videoAgentPickTargetPerRound/)
-  assert.match(code,/不允许降低真实入选门槛/)
+  const planner=source('lib/autonomous-planner.mjs'),prompt=source('lib/life-continuation.mjs')
+  assert.match(planner,/\{videoAgentReadTargetPerRound,videoAgentPickTargetPerRound\}=lifeSettingsV2\(getConfig\(\)\)\.budget/)
+  assert.match(planner,/continuationPrompt\(menu,voice,\{\.\.\.writeEvidence,videoRoundReference,commentStyle,/)
+  assert.match(prompt,/不允许降低真实入选门槛/)
 })
 
 test('the home setup offers owner UID with explicit consent, roster/profile alignment and readback',()=>{

@@ -6,6 +6,8 @@ import {join} from 'node:path'
 import {continuationMenu,parseContinuationDecision,continuationPrompt,lifeWriteKinds} from '../lib/life-continuation.mjs'
 import {createLifeContinuationWriteExecutor} from '../lib/life-continuation-write.mjs'
 import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
+import {proposeGrowth,updateGrowthSuggestion,reviewGrowth,buildGrowthContext} from '../lib/persona-growth.mjs'
+import {createLifeDecisionTrace} from '../lib/life-decision-trace.mjs'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
 import {discussionAccountTag} from '../lib/video-discussion-diagnostics.mjs'
 const T=Date.parse('2026-11-07T20:00:00Z'), BV='BV1abcde1234',OTHER='BV1abcde1235'
@@ -308,4 +310,50 @@ test('dev103 Episode selected read cannot commit if a delivered visual associati
  })
  const result=await x.planner.tick();assert.match(seen,/皮影戏舞台/);assert.equal(reads,1);assert.equal(settled,0)
  assert.equal(result.continuation.reason,'video-recall-evidence-changed');assert.equal(result.continuation.executed,1);assert.equal(x.calls,3);assert.equal(x.writes,0)
+}))
+
+
+test('native Episode delivers saved soft targets and approved comment style, then records the actual write denial code',()=>home(async dir=>{
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>discussionAccountTag({dedeuserid:'1020304',sessdata:'dev27-credential'}),now:()=>T})
+ let promptSeen='',styleReads=0
+ const growth=proposeGrowth(dir,{type:'style',text:'已批准的自然表达测试片段'})
+ updateGrowthSuggestion(dir,growth.id,{suggestion:'已批准的自然表达测试片段',origin:'model'})
+ reviewGrowth(dir,growth.id,'approved')
+ proposeGrowth(dir,{type:'style',text:'未批准的表达测试片段'})
+ const x=makeLife(dir,[
+  life=>({action:'begin_exploration',id:life.explorationCues()[0].id,goal:'想了解公开作品'}),
+  life=>({action:'inspect_exploration',id:life.continuations()[0].id,bvid:BV}),
+  (life,prompt)=>{promptSeen=prompt;return {action:'comment_video',id:life.continuations()[0].id,bvid:BV,reason:'想就具体内容自然表达',text:'公开作品的创作方向值得讨论'}}],
+  async()=>({ok:false,status:'blocked',code:'authorization-changed-after-queue',attempted:false}),{
+   getConfig:()=>({...cfg,videoAgentReadTargetPerRound:18,videoAgentPickTargetPerRound:0}),
+   getLifeCommentStyle:({query})=>{styleReads++;return buildGrowthContext(dir,{scene:'comment',query,maxChars:950})},
+   beginDecisionTrace:args=>trace.begin(args)})
+ const result=await x.planner.tick()
+ assert.equal(result.continuation.reason,'write-blocked')
+ assert.match(promptSeen,/"videoAgentReadTargetPerRound":18,"videoAgentPickTargetPerRound":0/)
+ assert.match(promptSeen,/不是强制阅读、入选或评论数量/)
+ assert.match(promptSeen,/已批准的自然表达测试片段/)
+ assert.doesNotMatch(promptSeen,/未批准的表达测试片段/)
+ assert.ok(styleReads>0)
+ const row=trace.list().runs[0]
+ const write=row.steps.find(s=>s.type==='action-result'&&s.action==='comment_video')
+ assert.equal(write.result,'write-blocked')
+ assert.equal(write.code,'authorization-changed-after-queue')
+ assert.doesNotMatch(JSON.stringify(row),/公开作品的创作方向值得讨论|已批准的自然表达测试片段|1020304|BV1abcde1234/)
+ assert.equal(x.writes,1)
+ assert.equal(x.life.status().intentions.find(x=>x.source==='interest-milestone').writeOutcomes?.length||0,0)
+}))
+
+test('reference targets do not change legal menu or compel any read; style is absent without a comment option',()=>home(async dir=>{
+ let reads=0,promptSeen=''
+ const x=makeLife(dir,[
+  life=>({action:'begin_exploration',id:life.explorationCues()[0].id,goal:'想了解公开作品'}),
+  (_life,prompt)=>{promptSeen=prompt;return {action:'stop',stopReasonCode:'rest'}}],undefined,{
+   getConfig:()=>({...cfg,videoAgentReadTargetPerRound:30,videoAgentPickTargetPerRound:12,autoComment:false}),
+   getLifeCommentStyle:()=>{reads++;return '不应进入本轮的评论风格'},executeOpportunityRead:async()=>assert.fail('must not read to meet target')})
+ const result=await x.planner.tick()
+ assert.equal(result.continuation.reason,'fish-chose-rest')
+ assert.match(promptSeen,/"videoAgentReadTargetPerRound":30,"videoAgentPickTargetPerRound":12/)
+ assert.doesNotMatch(promptSeen,/不应进入本轮的评论风格/)
+ assert.equal(reads,0);assert.equal(x.writes,0)
 }))

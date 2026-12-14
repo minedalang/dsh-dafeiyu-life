@@ -3302,6 +3302,34 @@
       "newCheck": "  const {registeredLifeTools}=await import('../lib/life-agent-read-runtime.mjs')\n  const actions=registeredLifeTools('episode').map(x=>x.action)\n  assert.ok(actions.includes('observe_video')&&actions.includes('focus_video'))\n  for(const raw of ['bili_subtitle','bili_transcribe_safe','bili_preview_vision','bili_watch_video'])assert.equal(actions.includes(raw),false)",
       "date": "2026-12-14",
       "reason": "原生 Episode 不暴露底层字幕、ASR、视觉工具；原 Python 内部工具门禁仍保留。"
+    },
+    {
+      "file": "v271-closure-video-comment-and-timeline.test.mjs",
+      "oldCheck": "const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')\n assert.match(index,/diagnostic\\.blocked>0\\|\\|diagnostic\\.proposed>0/)\n assert.match(index,/reason:commentDiagnostics\\.lastReason/)",
+      "newCheck": "const planner=readFileSync(new URL('../lib/autonomous-planner.mjs',import.meta.url),'utf8')\n assert.match(planner,/traceStep\\('action-result',\\{action:choice\\.action,result:reason,\\.\\.\\.\\(reason!=='write-verified'&&result\\?\\.code/)\n assert.match(planner,/state!=='verified'&&result\\?\\.code/)",
+      "date": "2026-12-14",
+      "reason": "旧视频进程诊断已退役；现行原生单项与组合动作保留原写执行器的脱敏原因，真实 Planner 测试 v271-dev27-life-continuation-writes 验证拒绝、无虚假写回执及隐私。"
+    },
+    {
+      "file": "v271-dev50-owner-video-memory.test.mjs",
+      "oldCheck": "const code=source('index.js')\n  assert.match(code,/cfg\\.videoAgentReadTargetPerRound/)\n  assert.match(code,/cfg\\.videoAgentPickTargetPerRound/)\n  assert.match(code,/不允许降低真实入选门槛/)",
+      "newCheck": "const planner=source('lib/autonomous-planner.mjs'),prompt=source('lib/life-continuation.mjs')\n  assert.match(planner,/\\{videoAgentReadTargetPerRound,videoAgentPickTargetPerRound\\}=lifeSettingsV2\\(getConfig\\(\\)\\)\\.budget/)\n  assert.match(planner,/continuationPrompt\\(menu,voice,\\{\\.\\.\\.writeEvidence,videoRoundReference,commentStyle,/)\n  assert.match(prompt,/不允许降低真实入选门槛/)",
+      "date": "2026-12-14",
+      "reason": "现行原生 Episode 复用 Life 保存设置投影，仅向模型提供非强制参考；保留原修订、合法范围及不可强制入选的真实行为测试。"
+    },
+    {
+      "file": "v2451-approved-style-priority.test.mjs",
+      "oldCheck": "test('主动评论和后台评论均包含禁止泛化填充语的约束',()=>{",
+      "newCheck": "test('主动评论和后台评论均包含禁止泛化填充语的约束',async()=>{",
+      "date": "2026-12-14",
+      "reason": "原有表达约束以统一公共评论风格语义片段恢复，使用真实原生 Episode 和后台评论生成输入测试，不恢复旧执行器。保留禁止虚构与已批准风格优先。"
+    },
+    {
+      "file": "v2451-approved-style-priority.test.mjs",
+      "oldCheck": "const index=readFileSync(new URL('../index.js',import.meta.url),'utf8');\n const batch=readFileSync(new URL('../lib/interaction-batch.mjs',import.meta.url),'utf8');\n assert.match(index,/生成原创主评论时可参考实际读到的热评/);assert.match(index,/不要使用“这个笑死”等泛化情绪填充语/);assert.match(index,/不能虚构热评、画面或字幕/);assert.match(index,/已批准的 style 成长记忆要优先遵守/);\n assert.match(batch,/不要机械插入白饭/);assert.match(batch,/不要用“这个笑死”等空泛的情绪填充语/);assert.match(batch,/勿编造看到的画面/);",
+      "newCheck": "const original=continuationPrompt([{action:'comment_video',id:'a'.repeat(24),bvid:'BV1abcde1234'}],'同一人格',{ok:true,bvid:'BV1abcde1234',title:'已核验作品',commentStyle:'已批准规则：不用重复台词',comments:['真实读到的评论']});\n let reply=''; const batcher=createInteractionBatcher({delayMs:1,invoke:async x=>{reply=x;return JSON.stringify({items:[{id:'0',action:'skip',reply:''}]})},getPersona:()=> '已批准规则：不用重复台词'});\n try{await batcher.generate({kind:'comment',mode:'at',text:'来看看',canSkip:true});}finally{batcher.stop();}\n for(const prompt of [original,reply]){\n   assert.match(prompt,/不要机械插入白饭/);assert.match(prompt,/不要用“这个笑死”等空泛的情绪填充语/);\n   assert.match(prompt,/已批准的成长 style 记忆优先/);assert.match(prompt,/已批准规则：不用重复台词/);\n }\n assert.match(original,/禁止编造音画观看体验、抄热评/);\n assert.match(original,/真实读到的评论/);\n assert.match(reply,/勿编造看到的画面/);",
+      "date": "2026-12-14",
+      "reason": "原有表达约束以统一公共评论风格语义片段恢复，使用真实原生 Episode 和后台评论生成输入测试，不恢复旧执行器。保留禁止虚构与已批准风格优先。"
     }
   ]
 }
