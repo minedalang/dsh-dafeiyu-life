@@ -8,7 +8,7 @@ import {buildLifeTimeline} from '../lib/life-timeline.mjs'
 import {runInNewContext} from 'node:vm'
 import {randomUUID} from 'node:crypto'
 import {verifyLifePublicMetadata} from '../lib/life-public-metadata.mjs'
-import {verifyEpisodeVideoVisual,attachVideoObservationReceipt,carryVideoObservationReceipt} from '../lib/life-episode-video-visual.mjs'
+import {verifyEpisodeVideoVisual,verifyEpisodeVideoSpeech,verifyEpisodeVideoPartial,freshVideoExperienceObservationId,attachVideoObservationReceipt,carryVideoObservationReceipt} from '../lib/life-episode-video-visual.mjs'
 import {settleVideoTodoRead} from '../lib/life-video-episode-evidence.mjs'
 import {explainVideoVisionFailure,videoObservationOutcome,videoReadDiagnostic} from '../lib/video-visual-failure.mjs'
 
@@ -31,7 +31,7 @@ function mockWatch({vision=true,dryRun=true}={}){
     cfg:{masterEnabled:true,visionEnabled:vision,transcribe:false},
     videoVisionState:{epoch:'fixture-epoch'},videoVisionCurrent:epoch=>epoch==='fixture-epoch'&&vision,
     videoDebugJob:currentJob,videoDebugExpiry:1800000,lastLifeVideoDebug:null,stateDir:'/tmp/stub',
-    lastLifeVisionActivity:null,readProductionVisionStatus:()=>null,explainVideoVisionFailure,verifyEpisodeVideoVisual,attachVideoObservationReceipt,carryVideoObservationReceipt,videoObservationOutcome,videoReadDiagnostic,
+    lastLifeVisionActivity:null,readProductionVisionStatus:()=>null,explainVideoVisionFailure,verifyEpisodeVideoVisual,verifyEpisodeVideoSpeech,verifyEpisodeVideoPartial,freshVideoExperienceObservationId,attachVideoObservationReceipt,carryVideoObservationReceipt,videoObservationOutcome,videoReadDiagnostic,
     videoDebugAccount:()=> 'owner',trustedLifeAccountTag:()=> 'account-tag',refreshCfg:()=>{},
     hasCredential:()=>true,validBv:x=>x===bv,
     call:async(name,args)=>{
@@ -158,7 +158,7 @@ test('fresh shared-video receipt is bound to the exact existing Life episode bef
  const proof={ok:true,bvid:m.bv,depth:'standard',source:'low-resolution-preview',frameCount:1}
  m.ctx.verifyEpisodeVideoVisual=()=>proof
  m.ctx.lifeOpportunities={intentions:()=>[{id:'other',sourceId:'friend-shared-bili-link:'+'b'.repeat(24),selectedBvid:m.bv},{id:'correct',sourceId:'friend-shared-bili-link:'+share,selectedBvid:m.bv}],recordVideoVisual:(id,p,scope)=>{writes.push([id,p,scope]);return {ok:true}},rememberVerifiedVideoVisual:()=>{throw Error('should not duplicate exact episode receipt')}}
- const result=await m.run({bvid:m.bv,view_depth:'standard',record_session:false,include_comments:false,include_danmaku:false,explorationPurpose:'shared-video-observation'},{lifeChoiceVerified:true,sharedLinkId:share,readCurrent:()=>true,galleryReadCurrent:()=>false});assert.equal(result.ok,true);assert.deepEqual(writes,[['correct',proof,'account-tag']])
+ const result=await m.run({bvid:m.bv,view_depth:'standard',record_session:false,include_comments:false,include_danmaku:false,explorationPurpose:'shared-video-observation'},{lifeChoiceVerified:true,sharedLinkId:share,readCurrent:()=>true,galleryReadCurrent:()=>false});assert.equal(result.ok,true);assert.deepEqual(structuredClone(writes),[['correct',proof,'account-tag']])
 })
 
 // Actual host watch handler: the gallery returned by this invocation, not the last BV match.

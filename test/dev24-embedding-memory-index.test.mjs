@@ -187,3 +187,17 @@ test('fresh unindexed seed uses exactly one local read-only query without persis
   await index.rankRelatedEpisodesWithQuery([seed],[{...stale,text:'改变后的猫'}]);assert.equal(queries,1);
  }finally{await rm(dir,{recursive:true,force:true})}
 })
+
+test('interrupted synchronization keeps the committed manifest and explicit retry settles the current corpus',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dsh-embedding-interrupted-'))
+ try{
+  let fail=false,calls=0;const provider={...fakeProvider,async embedDocuments(texts){if(fail&&++calls===2)throw Error('fetch failed');return texts.map(makeVector)}}
+  const index=createEmbeddingMemoryIndex({dataDir:dir,provider,logger:{warn(){}}}),old=[{id:'memory:old',text:'旧猫咪经历'}]
+  assert.equal((await index.sync(old)).ok,true)
+  const manifest=join(dir,'embedding-memory-index','manifest.json'),before=await readFile(manifest)
+  const corpus=Array.from({length:30},(_,i)=>({id:'memory:new-'+i,text:'猫咪新经历 '+i}));fail=true
+  const failed=await index.sync(corpus);assert.equal(failed.ok,false);assert.equal(index.status().phase,'error');assert.equal(index.status().indexed,1);assert.deepEqual(await readFile(manifest),before)
+  fail=false;assert.equal((await index.sync(corpus)).ok,true);assert.equal(index.status().phase,'ready');assert.equal(index.status().indexed,30)
+  const fresh=createEmbeddingMemoryIndex({dataDir:dir,provider});assert.equal(await fresh.initialize(),true);assert.equal(fresh.status().indexed,30)
+ }finally{await rm(dir,{recursive:true,force:true})}
+})
