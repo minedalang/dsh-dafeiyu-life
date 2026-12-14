@@ -383,6 +383,13 @@ test('native exact candidates use real categorized files, full-library search an
  for(const bad of [{...p,choiceRef:'f'.repeat(64)},{...p,target:'7654'},{...p,text:'@陌生人'}])assert.equal(parseContinuationDecision(JSON.stringify(bad),menu).action,'stop')
  let sealed=null,sent=0,latest=e
  const run=createLifeContinuationWriteExecutor({hasVerifiedVisual:()=>true,getConfig:()=>settings,getAccountTag:()=>scope,getAccountUid:()=> '1234',getIntention:()=>selected,getPublicEvidence:async()=>latest,markSelected:()=>({ok:true}),prepareIntent:(a)=>{sealed=a;return {ok:true,ticket:'12345678-1234-1234-1234-123456789abc'}},cancelIntent:()=>{},runWriter:async (a)=>{sent++;assert.equal(a.detail.name,'表情/笑');assert.equal(a.detail.sha256,sealed.detail.sha256);assert.equal(a.text,p.text);return {ok:true,status:'verified'}},now:()=>T})
+ for(const [flag,value] of [['autoComment',false],['commentDailyLimit',0],['commentPerRound',0],['commentMemesEnabled',false],['commentMemesPerDay',0],['commentMemesPerRound',0]]){
+  const saved=settings[flag];settings[flag]=value
+  assert.equal((await run(p,scope)).code,'authorization-changed',flag)
+  if(['autoComment','commentDailyLimit','commentPerRound'].includes(flag))assert.equal((await run({action:'comment_video',id:ID,bvid:BV,text:p.text,reason:p.reason},scope)).code,'authorization-changed',flag)
+  assert.equal(sent,0);assert.equal(sealed,null)
+  settings[flag]=saved
+ }
  assert.equal((await run(p,scope)).status,'verified');assert.equal(sent,1);assert.equal(sealed.kind,'video_comment')
  writeFileSync(join(dir,'表情','笑.png'),'replacement-bytes');latest={...evidence,...await collectExtendedVideoWrites(args)}
  assert.equal((await run(p,scope)).code,'exact-write-candidate-changed');assert.equal(sent,1)

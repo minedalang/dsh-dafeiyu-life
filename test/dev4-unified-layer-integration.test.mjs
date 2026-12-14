@@ -84,7 +84,11 @@ test('A07: 所有私密主 Session 读取都必须有统一披露路由，所有
  const guarded=new Set([...source.matchAll(/callOwnerManual\('([^']+)'/g)].map(x=>x[1]))
  assert.deepEqual([...guarded].sort(),sessionOwnerWriteTools().sort(),'every manual owner write adapter must route through callOwnerManual')
  const autonomousWrites=registeredLifeWrites('episode')
- assert.deepEqual(autonomousWrites.map(x=>x.action).sort(),['collect_video','comment_video','follow_creator','like_video'])
+ assert.deepEqual(autonomousWrites.map(x=>x.action).sort(),['collect_video','comment_meme','comment_video','delete_folder','follow_creator','like_video','unfollow_creator'])
+ for(const [action,permissionFlag,executorTool] of [['comment_meme','commentMemesEnabled','bili_reply'],['delete_folder','autoFavoriteDelete','bili_favorite_folder_delete'],['unfollow_creator','agentFollowEnabled','bili_unfollow_creator']]){
+  const row=autonomousWrites.find(x=>x.action===action)
+  assert.equal(row.permissionFlag,permissionFlag);assert.equal(row.executorTool,executorTool)
+ }
  assert.ok(autonomousWrites.every(x=>x.risk==='write'&&typeof x.permissionFlag==='string'&&x.executorTool))
  assert.deepEqual(registeredLifeWrites('main-session'),[],'Episode auto-writes cannot be silently exposed as main-session manual writes')
  const localGate=source.slice(source.indexOf('authorizePrivateRead:({tool,args,ownerTurn,isCurrent,scope,read})=>{'),source.indexOf('dataDir: stateDir,',source.indexOf('authorizePrivateRead:({tool,args,ownerTurn,isCurrent,scope,read})=>{')))
