@@ -295,23 +295,53 @@ async def _life_video_authorize(tool_name, args):
     payload = {'uid': uid, 'tool': tool_name, 'target': str(target or ''), 'reason': str(reason)[:100]}
     if os.environ.get('BILI_LIFE_PREAPPROVED_TICKET'):
         payload['intentTicket'] = os.environ['BILI_LIFE_PREAPPROVED_TICKET']
+    detail=None
+    if os.environ.get('BILI_LIFE_CONTINUATION_RUNNER')=='1':
+        raw_detail=os.environ.get('BILI_LIFE_EXACT_DETAIL')
+        detail=json.loads(raw_detail) if raw_detail else None
+        if detail is not None:
+            expected={'bili_reply':'meme','bili_unfollow_creator':'unfollow','bili_favorite_folder_delete':'folder'}.get(tool_name)
+            if not expected or not isinstance(detail,dict) or detail.get('type')!=expected or not payload.get('intentTicket'):
+                return {'ok':False,'reason':'原生精确凭据不一致'}
+            if expected=='meme' and detail.get('name')!=args.get('meme_image_name'):
+                return {'ok':False,'reason':'原生梗图目标不一致'}
+            payload['detail']=detail
+        elif tool_name in ('bili_unfollow_creator','bili_favorite_folder_delete') or args.get('meme_image_name'):
+            return {'ok':False,'reason':'原生精确凭据缺失'}
     if tool_name == 'bili_reply':
         # Ephemeral proof binding. Only the originating host uses the exact
         # proposed text for a later independent platform GET; it is not logged.
         payload['commentText'] = args.get('text')
         payload['topLevel'] = args.get('rpid', 0) == 0 and args.get('root', 0) == 0
         payload['roundId'] = os.environ.get('BILI_DUTY_LIFE_ROUND_ID', '')
-    return await asyncio.to_thread(_life_video_request, '/life-action', payload)
+    result=await asyncio.to_thread(_life_video_request, '/life-action', payload)
+    if detail is not None and result.get('ok') is True:result={**result,'detail':detail}
+    return result
 
+
+_EXACT_VIDEO_WRITE=ContextVar('exact_video_write',default=None)
+
+def _native_exact_detail(kind):
+    row=_EXACT_VIDEO_WRITE.get()
+    return row['detail'] if row and row['detail'].get('type')==kind else None
+
+async def _check_native_exact_write(tool_name):
+    row=_EXACT_VIDEO_WRITE.get()
+    if row is None:return
+    if _guard(tool_name):raise ValueError('写入权限已变化')
+    uid=str(getattr(get_cred(),'dedeuserid','') or '')
+    result=await asyncio.to_thread(_life_video_request,'/life-action-check',{'grant':row['grant'],'uid':uid})
+    if result.get('ok') is not True:raise ValueError('原生写入意愿已失效')
 
 _LIFE_WRITE_LAST_STATUS = ''  # only an ephemeral, per-process verification response
 
-async def _life_video_result(grant, uid, success, comment_receipt=''):
+async def _life_video_result(grant, uid, success, comment_receipt='', image_url=''):
     global _LIFE_WRITE_LAST_STATUS
     if not isinstance(grant, str) or not grant: return
     payload = {'grant': grant, 'uid': uid, 'ok': success}
     if isinstance(comment_receipt, str) and re.fullmatch(r'[1-9][0-9]{0,29}', comment_receipt):
         payload['receiptId'] = comment_receipt
+    if image_url:payload['imageUrl']=image_url
     response = await asyncio.to_thread(_life_video_request, '/life-action-result', payload)
     _LIFE_WRITE_LAST_STATUS = response.get('status','') if isinstance(response,dict) else ''
     return response
@@ -374,6 +404,7 @@ def tool():
             # Existing Python quotas, provenance checks, platform receipts and
             # account-scoped ledgers remain authoritative after Life approval.
             result = None
+            token=_EXACT_VIDEO_WRITE.set({'detail':approval['detail'],'grant':approval.get('grant')} if approval.get('detail') else None)
             try:
                 # A native Episode ticket is the same final Life decision as
                 # the old Headless comment review. Close its pending review
@@ -398,8 +429,12 @@ def tool():
                         rpid = ''
                         if fn.__name__ == 'bili_reply' and success:
                             rpid = str(reported.get('rpid_str') or reported.get('rpid') or '')
-                        await _life_video_result(approval.get('grant'), str(getattr(get_cred(), 'dedeuserid', '') or ''), success, rpid)
+                        uid=str(getattr(get_cred(), 'dedeuserid', '') or '')
+                        if _native_exact_detail('meme'):
+                            await _life_video_result(approval.get('grant'),uid,success,rpid,(reported.get('meme_image') or {}).get('imageUrl',''))
+                        else:await _life_video_result(approval.get('grant'),uid,success,rpid)
                     except Exception: pass  # Never turn an unknown receipt into a retry grant.
+                _EXACT_VIDEO_WRITE.reset(token)
         return mcp.tool()(guarded)
     return deco
 
@@ -2636,7 +2671,11 @@ def _action_conn():
         con.execute("ALTER TABLE session_watch_receipts ADD COLUMN observation_kind TEXT NOT NULL DEFAULT 'watch'")
     con.execute('''CREATE TABLE IF NOT EXISTS created_folders (
         uid TEXT NOT NULL, title TEXT NOT NULL, fid INTEGER NOT NULL,
-        day TEXT NOT NULL, PRIMARY KEY(uid,title))''')
+        day TEXT NOT NULL, origin TEXT NOT NULL DEFAULT 'unknown', PRIMARY KEY(uid,title))''')
+    if 'origin' not in {r[1] for r in con.execute('PRAGMA table_info(created_folders)')}:
+        try:con.execute("ALTER TABLE created_folders ADD COLUMN origin TEXT NOT NULL DEFAULT 'unknown'")
+        except sqlite3.OperationalError:
+            if 'origin' not in {r[1] for r in con.execute('PRAGMA table_info(created_folders)')}:raise
     return con
 
 
@@ -2776,8 +2815,8 @@ async def _ensure_ai_folder(cred,uid,topic,automatic=False,visibility='private')
     if fid<=0:raise ValueError('B站可能已创建收藏夹但未返回 ID；请检查收藏夹，插件不会重复创建')
     con=_action_conn()
     try:
-        with con:con.execute('''INSERT INTO created_folders(uid,title,fid,day) VALUES(?,?,?,?)
-            ON CONFLICT(uid,title) DO UPDATE SET fid=excluded.fid,day=excluded.day''',(uid,title,fid,datetime.now().strftime('%Y-%m-%d')))
+        with con:con.execute('''INSERT INTO created_folders(uid,title,fid,day,origin) VALUES(?,?,?,?,?)
+            ON CONFLICT(uid,title) DO UPDATE SET fid=excluded.fid,day=excluded.day,origin=excluded.origin''',(uid,title,fid,datetime.now().strftime('%Y-%m-%d'),'autonomous' if automatic else 'owner-requested'))
     finally:con.close()
     return fid,title,True
 
@@ -2799,7 +2838,7 @@ def _single_creator_relation(cred, target):
     return int(data['data'].get('attribute',-1))
 
 
-def _relation_claim(account,target,kind,limit):
+def _relation_claim(account,target,kind,limit,expected_followed_at=None,origin='autonomous'):
     con=_action_conn()
     try:
         today=datetime.now().strftime('%Y-%m-%d')
@@ -2807,7 +2846,11 @@ def _relation_claim(account,target,kind,limit):
             con.execute('''CREATE TABLE IF NOT EXISTS creator_relations (
                 account TEXT NOT NULL,target INTEGER NOT NULL,bvid TEXT NOT NULL,
                 followed_at TEXT NOT NULL,unfollowed_at TEXT NOT NULL DEFAULT '',
-                status TEXT NOT NULL,PRIMARY KEY(account,target))''')
+                status TEXT NOT NULL,origin TEXT NOT NULL DEFAULT 'unknown',PRIMARY KEY(account,target))''')
+            if 'origin' not in {r[1] for r in con.execute('PRAGMA table_info(creator_relations)')}:
+                try:con.execute("ALTER TABLE creator_relations ADD COLUMN origin TEXT NOT NULL DEFAULT 'unknown'")
+                except sqlite3.OperationalError:
+                    if 'origin' not in {r[1] for r in con.execute('PRAGMA table_info(creator_relations)')}:raise
             con.execute('''CREATE TABLE IF NOT EXISTS creator_relation_attempts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,account TEXT NOT NULL,target INTEGER NOT NULL,
                 action TEXT NOT NULL,day TEXT NOT NULL,status TEXT NOT NULL)''')
@@ -2816,13 +2859,14 @@ def _relation_claim(account,target,kind,limit):
             if kind=='follow' and row:raise ValueError('已为此 UP 作过关系决定，不重复关注')
             if kind=='unfollow':
                 if not row or row['status']!='following':raise ValueError('只能取关大肥鱼通过本插件自主关注的 UP 主')
+                if expected_followed_at is not None and (row['followed_at']!=expected_followed_at or row['origin']!='autonomous'):raise ValueError('原关注凭据已变化')
                 age=(datetime.now()-datetime.fromisoformat(row['followed_at'])).total_seconds()
                 if age<7*86400:raise ValueError('自主关注未满 7 天，不允许取关')
             used=con.execute('SELECT COUNT(*) FROM creator_relation_attempts WHERE account=? AND day=? AND action=?', (account,today,kind)).fetchone()[0]
             if used>=limit:raise ValueError('当日关注／取关额度已用完')
             cur=con.execute('INSERT INTO creator_relation_attempts(account,target,action,day,status) VALUES(?,?,?,?,?)', (account,target,kind,today,'pending'))
             if kind=='follow':
-                con.execute('INSERT INTO creator_relations(account,target,bvid,followed_at,status) VALUES(?,?,?,?,?)', (account,target,'',datetime.now().isoformat(),'pending-follow'))
+                con.execute('INSERT INTO creator_relations(account,target,bvid,followed_at,status,origin) VALUES(?,?,?,?,?,?)', (account,target,'',datetime.now().isoformat(),'pending-follow',origin))
             else:con.execute('UPDATE creator_relations SET status=? WHERE account=? AND target=?',('pending-unfollow',account,target))
             return cur.lastrowid
     finally:con.close()
@@ -2872,8 +2916,8 @@ def _creator_encounter_snapshot(account, target, bv, credential, track=False):
                     con.execute('DELETE FROM creator_encounters WHERE day<?',
                                 ((datetime.now()-timedelta(days=90)).strftime('%Y-%m-%d'),))
             if _creator_relation_table_exists(con):
-                local=con.execute('''SELECT status,followed_at,unfollowed_at FROM creator_relations
-                    WHERE account=? AND target=?''',(account,int(target))).fetchone()
+                origin_col='origin' if 'origin' in {r[1] for r in con.execute('PRAGMA table_info(creator_relations)')} else "'unknown' AS origin"
+                local=con.execute('SELECT status,followed_at,unfollowed_at,'+origin_col+' FROM creator_relations WHERE account=? AND target=?',(account,int(target))).fetchone()
             if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='creator_relation_attempts'").fetchone():
                 confirmed=con.execute('''SELECT action FROM creator_relation_attempts
                     WHERE account=? AND target=? AND status='ok' ORDER BY id DESC LIMIT 8''',
@@ -2899,13 +2943,17 @@ def _creator_encounter_snapshot(account, target, bv, credential, track=False):
                     'unfollow' if local and local['status']=='unfollowed' else 'uncertain' if local else 'none')
     has_follow=any(x['action']=='follow' for x in confirmed) or last_confirmed in ('follow','unfollow')
     has_unfollow=any(x['action']=='unfollow' for x in confirmed) or last_confirmed=='unfollow'
-    return {'ok':True,'accountUid':str(account),'creatorUid':int(target),'bvid':bv,'selectedToday':selected,
+    unfollow_opportunity=False
+    try:
+        unfollow_opportunity=bool(local and local['origin']=='autonomous' and local['status']=='following' and current=='following' and (datetime.now()-datetime.fromisoformat(local['followed_at'])).total_seconds()>=7*86400)
+    except (TypeError,ValueError):pass
+    return {'ok':True,'accountUid':str(account),'creatorUid':int(target),'creatorUidStr':str(target),'bvid':bv,'selectedToday':selected,'unfollowOpportunity':unfollow_opportunity,
         'verifiedEncounters':{'videos':videos,'days':days,
                               'meaning':'核验过的入选经历，不等于看完、喜欢或需要关注'},
         'followOpportunity':bool(selected and current=='not-following' and
                                   videos>=2 and days>=2),
         'followCurrent':current,'followHistory':{
-            'recordedByPlugin':bool(local),
+            'recordedByPlugin':bool(local),'origin':local['origin'] if local else 'unknown',
             'lastConfirmedAction':last_confirmed,
             'followedAt':local['followed_at'] if local and has_follow else '',
             'unfollowedAt':local['unfollowed_at'] if local and has_unfollow else ''},
@@ -2929,6 +2977,11 @@ async def bili_creator_encounter(bvid: str) -> str:
         cred=get_cred();account=str(getattr(cred,'dedeuserid','') or '')
         details=await video.Video(bvid=bv,credential=cred).get_info()
         target=int((details.get('owner') or {}).get('mid') or 0)
+        # Metadata was asynchronous. Do not use another account's selected
+        # video to manufacture a creator encounter for the earlier credential.
+        if (e:=_guard('bili_creator_encounter')):return e
+        if _current_account_uid()!=account or not _selected_for_creator_encounter(bv):
+            raise ValueError('账号或原入选来源已变化，不登记创作者相遇')
         return json.dumps(_creator_encounter_snapshot(account,target,bv,cred,track=True),ensure_ascii=False)
     except Exception as exc:return json.dumps({'ok':False,'error':str(exc)[:170]},ensure_ascii=False)
 
@@ -3029,10 +3082,14 @@ async def _unfollow_creator_provenance_checked(uid: int, reason: str) -> str:
         if not row or row['status']!='following':raise ValueError('非本插件主动关注的用户不可取关')
         if (datetime.now()-datetime.fromisoformat(row['followed_at'])).total_seconds()<7*86400:raise ValueError('自主关注尚未满 7 天')
         if _single_creator_relation(cred,target) not in (2,6):return json.dumps({'ok':False,'skipped':'not-currently-following'},ensure_ascii=False)
-        claim=_relation_claim(account,target,'unfollow',1)
+        detail=_native_exact_detail('unfollow')
+        await _check_native_exact_write('bili_unfollow_creator')
+        claim=_relation_claim(account,target,'unfollow',1,detail['followedAt']) if detail else _relation_claim(account,target,'unfollow',1)
+        async def send_unfollow():
+            await _check_native_exact_write('bili_unfollow_creator')
+            return await user.User(uid=target,credential=cred).modify_relation(user.RelationType.UNSUBSCRIBE)
         try:
-            await _coordinated_relation('unfollow', target, cred,
-                lambda: user.User(uid=target,credential=cred).modify_relation(user.RelationType.UNSUBSCRIBE))
+            await _coordinated_relation('unfollow', target, cred,send_unfollow)
         except Exception as exc:
             _relation_finish(account,target,'unfollow',claim,False)
             return json.dumps({'ok':False,'status':'uncertain-no-retry','error':str(exc)[:140]},ensure_ascii=False)
@@ -3169,7 +3226,7 @@ async def bili_follow_creator_manual(bvid: str, reason: str = '', confirm: bool 
         relation=_single_creator_relation(cred,target)
         if relation!=0: return json.dumps({'ok':False,'already':True,'uid':target,'error':'目标当前已关注或关系状态不允许关注'},ensure_ascii=False)
         why=_safe_line(reason,100) or '主人明确要求关注该视频 UP 主'
-        claim=_relation_claim(account,target,'follow',max(0,min(10,int(os.environ.get('BILI_SESSION_FOLLOW_DAILY_LIMIT','3')))))
+        claim=_relation_claim(account,target,'follow',max(0,min(10,int(os.environ.get('BILI_SESSION_FOLLOW_DAILY_LIMIT','3')))),origin='owner-requested')
         try:
             await _coordinated_relation('follow', target, cred,
                 lambda: user.User(uid=target,credential=cred).modify_relation(user.RelationType.SUBSCRIBE))
@@ -3815,9 +3872,9 @@ async def bili_fish_created_folders() -> str:
         cred=get_cred();uid=str(getattr(cred,'dedeuserid','') or '')
         if not uid.isdigit() or int(uid)<=0:raise ValueError('无法核实登录账号 UID')
         con=_action_conn()
-        try:known=con.execute('SELECT fid,title FROM created_folders WHERE uid=?',(uid,)).fetchall()
+        try:known=con.execute('SELECT fid,title,day,origin FROM created_folders WHERE uid=?',(uid,)).fetchall()
         finally:con.close()
-        if not known:return json.dumps({'ok':True,'folders':[]},ensure_ascii=False)
+        if not known:return json.dumps({'ok':True,'accountUid':uid,'folders':[]},ensure_ascii=False)
         data=await favorite_list.get_video_favorite_list(int(uid),credential=cred)
         if not isinstance(data,dict) or not isinstance(data.get('list'),list):raise ValueError('无法核实收藏夹列表')
         by_id={int(x['id']):x for x in data['list'] if isinstance(x,dict) and str(x.get('id') or '').isdigit()}
@@ -3827,8 +3884,8 @@ async def bili_fish_created_folders() -> str:
             if not item or str(item.get('title') or '')!=row['title']:continue
             if str(item.get('mid') or uid)!=uid:continue
             if item.get('attr') is not None and (int(item['attr'])&1)==0:continue
-            result.append({'fid':int(row['fid']),'title':row['title'],'count':max(0,int(item.get('media_count') or 0))})
-        return json.dumps({'ok':True,'folders':result[:12]},ensure_ascii=False)
+            result.append({'fid':int(row['fid']),'fidStr':str(row['fid']),'createdDay':row['day'],'origin':row['origin'],'title':row['title'],'count':max(0,int(item.get('media_count') or 0))})
+        return json.dumps({'ok':True,'accountUid':uid,'folders':result[:12]},ensure_ascii=False)
     except Exception as e:return json.dumps({'ok':False,'error':str(e)[:180]},ensure_ascii=False)
 
 
@@ -3845,17 +3902,20 @@ async def bili_favorite_folder_delete(fid: int, reason: str = '') -> str:
         cred=get_cred();uid=str(getattr(cred,'dedeuserid','') or '')
         if not uid.isdigit() or int(uid)<=0:raise ValueError('无法确认登录账号 UID')
         con=_action_conn()
-        try:record=con.execute('SELECT title FROM created_folders WHERE uid=? AND fid=?',(uid,ident)).fetchone()
+        try:record=con.execute('SELECT title,day,origin FROM created_folders WHERE uid=? AND fid=?',(uid,ident)).fetchone()
         finally:con.close()
         if record is None:raise ValueError('不是有创建记录的鱼鱼收藏夹，拒绝删除')
         title=str(record['title'])
+        detail=_native_exact_detail('folder')
+        if detail and (detail['title']!=title or detail['createdDay']!=record['day'] or record['origin']!='autonomous'):raise ValueError('原创建凭据已变化')
         if not title.startswith('大肥鱼·'):raise ValueError('不是大肥鱼主题收藏夹')
         data=await favorite_list.get_video_favorite_list(int(uid),credential=cred)
         if not isinstance(data,dict) or not isinstance(data.get('list'),list):raise ValueError('无法确认当前账号收藏夹列表')
         existing=next((x for x in data['list'] if isinstance(x,dict) and int(x.get('id') or 0)==ident),None)
         if not existing or str(existing.get('title') or '')!=title:raise ValueError('收藏夹不存在或名称不一致，拒绝删除')
-        if str(existing.get('mid') or uid)!=uid:raise ValueError('收藏夹不属于当前账号')
-        if existing.get('attr') is not None and (int(existing['attr'])&1)==0:raise ValueError('默认收藏夹不能删除')
+        if str(existing.get('mid') or uid)!=uid or (detail and str(existing.get('mid') or '')!=uid):raise ValueError('收藏夹不属于当前账号')
+        if (detail and existing.get('attr') is None) or (existing.get('attr') is not None and (int(existing['attr'])&1)==0):raise ValueError('默认收藏夹不能删除')
+        await _check_native_exact_write('bili_favorite_folder_delete')
         day=datetime.now().strftime('%Y-%m-%d')
         con=_action_conn()
         try:
@@ -3865,6 +3925,9 @@ async def bili_favorite_folder_delete(fid: int, reason: str = '') -> str:
                     status TEXT NOT NULL, reason TEXT NOT NULL,
                     PRIMARY KEY(uid,fid))""")
                 con.execute('BEGIN IMMEDIATE')
+                if detail:
+                    live=con.execute('SELECT title,day,origin FROM created_folders WHERE uid=? AND fid=?',(uid,ident)).fetchone()
+                    if not live or tuple(live)!=(detail['title'],detail['createdDay'],'autonomous'):raise ValueError('原创建凭据已变化')
                 if con.execute('SELECT 1 FROM folder_deletions WHERE uid=? AND fid=?',(uid,ident)).fetchone():
                     raise ValueError('此收藏夹已有删除操作记录，禁止重复尝试')
                 if con.execute('SELECT COUNT(*) FROM folder_deletions WHERE uid=? AND day=?',(uid,day)).fetchone()[0]>=1:
@@ -3873,6 +3936,7 @@ async def bili_favorite_folder_delete(fid: int, reason: str = '') -> str:
         finally:con.close()
         status='uncertain'
         try:
+            await _check_native_exact_write('bili_favorite_folder_delete')
             outcome=await favorite_list.delete_video_favorite_list(media_ids=[ident],credential=cred)
             if isinstance(outcome,dict) and outcome.get('code') not in (None,0):
                 raise ValueError(str(outcome.get('message') or 'B站未确认删除')[:120])
@@ -4882,7 +4946,9 @@ async def bili_reply(bvid: str, text: str, rpid: int = 0, root: int = 0, aid: in
     manual_exact = _MANUAL_COMMENT_EXACT.get()
     if manual_exact is not None:
         life_approved_comment_text = manual_exact
-    if life_approved_comment_text is not None and (sync_to_dynamic or should_mention or meme_image_name):
+    exact_meme=_native_exact_detail('meme')
+    if exact_meme and (meme_image_name!=exact_meme['name'] or rpid or root):return json.dumps({'success':False,'blocked':True,'error':'精确梗图目标不一致'},ensure_ascii=False)
+    if life_approved_comment_text is not None and (sync_to_dynamic or should_mention or (meme_image_name and not exact_meme)):
         return json.dumps({'success':False,'blocked':True,'error':'Life 原创评论不允许顺带动态同步、@ 好友或附图；请只发送已批准的文字'},ensure_ascii=False)
     verified_recipient = None
     def _result(payload, posted_bvid, reply_to_rpid, mention_diag=None):
@@ -4980,7 +5046,8 @@ async def bili_reply(bvid: str, text: str, rpid: int = 0, root: int = 0, aid: in
                 return _result({'success':False,'blocked':True,'error':'评论附梗图开关关闭'},bvid,rpid,mention_diagnostic)
             try:
                 from comment_memes import select_image, reserve_attempt
-                meme_img = select_image(_DUTY_HOME, meme_name)
+                meme_img = select_image(_DUTY_HOME, meme_name,exact_meme['sha256']) if exact_meme else select_image(_DUTY_HOME, meme_name)
+                await _check_native_exact_write('bili_reply')
                 _, cap_day, cap_round = _comment_meme_config()
                 reserved=reserve_attempt(_DUTY_HOME, cap_day, cap_round, _COMMENT_MEME_ROUND_USED)
                 if reserved != 'reserved':
@@ -4993,6 +5060,7 @@ async def bili_reply(bvid: str, text: str, rpid: int = 0, root: int = 0, aid: in
         if meme_img is not None:
             try:
                 from comment_memes import upload_image, send_with_image
+                await _check_native_exact_write('bili_reply')
                 uploaded = await asyncio.to_thread(upload_image, meme_img, cred)
                 # 上传图片只是准备动作，不是公开评论发布；到真正发布前才占用全局额度。
                 quota_ok, quota_error = _reserve_comment_quota()
@@ -5001,9 +5069,10 @@ async def bili_reply(bvid: str, text: str, rpid: int = 0, root: int = 0, aid: in
                                     'meme_image':{'status':'not_posted_quota_blocked'}},bvid,rpid,mention_diagnostic)
                 # 有 UID 的 @ 和图同时带上；缺 UID 时仍可能只有文字 @，不保证通知。
                 use_uid_mapping = mentioned and all(item.get('uid') for item in mentioned)
-                raw = await _coordinated_send('comment', f'{bvid}:{rpid}:{root}', text+'|image:'+meme_name,
-                    lambda: asyncio.to_thread(send_with_image,bvid,aid,text,cred,uploaded,
-                                               mentioned if use_uid_mapping else None), _comment_platform_receipt)
+                async def send_meme():
+                    await _check_native_exact_write('bili_reply')
+                    return await asyncio.to_thread(send_with_image,bvid,aid,text,cred,uploaded,mentioned if use_uid_mapping else None)
+                raw = await _coordinated_send('comment', f'{bvid}:{rpid}:{root}', text+'|image:'+meme_name,send_meme, _comment_platform_receipt)
                 if raw.get('code') != 0:
                     _comment_meme_debug(bvid,meme_name,meme_reason,'comment_rejected')
                     return _result({'success':False,'error':'B站带图评论拒绝：'+str(raw.get('code'))[:24],
@@ -5016,6 +5085,7 @@ async def bili_reply(bvid: str, text: str, rpid: int = 0, root: int = 0, aid: in
                 out={'success':True,'message':'B站接受带图评论（图片展示未核实）',
                      'meme_image':{'name':meme_name,'status':'submitted_unverified'},
                      'mention_delivery':'uid_mapping_submitted_unverified' if use_uid_mapping else ('text_only_unverified' if mentioned else 'none')}
+                if exact_meme:out['meme_image']['imageUrl']=uploaded['img_src']
                 for k in ('rpid','rpid_str','root','parent'):
                     if data.get(k):out[k]=data[k]
                 _comment_meme_debug(bvid,meme_name,meme_reason,'submitted_unverified')

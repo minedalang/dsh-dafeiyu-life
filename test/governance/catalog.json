@@ -3330,6 +3330,62 @@
       "newCheck": "const original=continuationPrompt([{action:'comment_video',id:'a'.repeat(24),bvid:'BV1abcde1234'}],'同一人格',{ok:true,bvid:'BV1abcde1234',title:'已核验作品',commentStyle:'已批准规则：不用重复台词',comments:['真实读到的评论']});\n let reply=''; const batcher=createInteractionBatcher({delayMs:1,invoke:async x=>{reply=x;return JSON.stringify({items:[{id:'0',action:'skip',reply:''}]})},getPersona:()=> '已批准规则：不用重复台词'});\n try{await batcher.generate({kind:'comment',mode:'at',text:'来看看',canSkip:true});}finally{batcher.stop();}\n for(const prompt of [original,reply]){\n   assert.match(prompt,/不要机械插入白饭/);assert.match(prompt,/不要用“这个笑死”等空泛的情绪填充语/);\n   assert.match(prompt,/已批准的成长 style 记忆优先/);assert.match(prompt,/已批准规则：不用重复台词/);\n }\n assert.match(original,/禁止编造音画观看体验、抄热评/);\n assert.match(original,/真实读到的评论/);\n assert.match(reply,/勿编造看到的画面/);",
       "date": "2026-12-14",
       "reason": "原有表达约束以统一公共评论风格语义片段恢复，使用真实原生 Episode 和后台评论生成输入测试，不恢复旧执行器。保留禁止虚构与已批准风格优先。"
+    },
+    {
+      "file": "v270-dev6-social-action-facts.test.mjs",
+      "oldCheck": "assert.match(js,/if \\(cfg\\.agentFollowEnabled\\) list\\.push\\('bili_user_info','bili_creator_encounter'/)",
+      "newCheck": "assert.match(js,/recordLifeVideoSelection:markLifeEpisodeSelected/)\n assert.match(js,/recordSelectedCreatorEncounter\\(\\{receipt:result,bvid,/)\n assert.match(js,/call\\('bili_creator_encounter',\\{bvid:bv\\},\\{isCurrent:guard,beforeDispatch:guard\\}\\)/)",
+      "date": "2026-12-14",
+      "reason": "旧 Headless 工具白名单改为同次原生 Life 真实新入选回执登记，执行能力由 cross-scene、nested-read 及 Python account-race 行为测试覆盖；不恢复原始宽工具白名单或写入许可。"
+    },
+    {
+      "file": "comment-memes.test.mjs",
+      "oldCheck": "assert.match(i,/bili_comment_meme_list/)",
+      "newCheck": "assert.match(i,/collectExtendedVideoWrites\\(\\{scope:expectedScope,bvid,uid,config:cfg/)",
+      "date": "2026-12-14",
+      "reason": "已批准恢复原生精确写入：旧 Headless 裸白名单断言改为真实宿主候选/原执行器绑定；同一测试保留 Python 原权限/额度，额外原生行为与凭据回归覆盖实际候选、拒绝和回执。"
+    },
+    {
+      "file": "dev1-favorite-freedom-wiring.test.mjs",
+      "oldCheck": "assert.match(js,/if \\(cfg\\.autoFavoriteDelete\\) list\\.push\\('bili_fish_created_folders','bili_favorite_folder_delete'\\)/)",
+      "newCheck": "assert.match(read('lib/life-extended-write.mjs'),/if\\(config\\.autoFavoriteDelete===true&&current\\(\\)\\)/)",
+      "date": "2026-12-14",
+      "reason": "已批准恢复原生精确写入：旧 Headless 裸白名单断言改为真实宿主候选/原执行器绑定；同一测试保留 Python 原权限/额度，额外原生行为与凭据回归覆盖实际候选、拒绝和回执。"
+    },
+    {
+      "file": "v2470-sticker-candidate-search.test.mjs",
+      "oldCheck": "assert.match(index,/cfg\\.commentMemesEnabled && cfg\\.autoComment\\) list\\.push\\('bili_comment_meme_list','bili_comment_meme_search'\\)/)",
+      "newCheck": "assert.match(read('lib/life-extended-write.mjs'),/await read\\('bili_comment_meme_search',\\{query:title\\+' '\\+description,limit:12\\}\\)/)",
+      "date": "2026-12-14",
+      "reason": "已批准恢复原生精确写入：旧 Headless 裸白名单断言改为真实宿主候选/原执行器绑定；同一测试保留 Python 原权限/额度，额外原生行为与凭据回归覆盖实际候选、拒绝和回执。"
+    },
+    {
+      "file": "v2489-agent-autonomy.test.mjs",
+      "oldCheck": "assert.match(js,/if \\(cfg\\.agentFollowEnabled\\) list\\.push\\('bili_user_info','bili_creator_encounter','bili_creator_relation_status','bili_follow_creator','bili_unfollow_creator'\\)/)",
+      "newCheck": "assert.match(read('lib/life-extended-write.mjs'),/h\\.origin==='autonomous'.*r\\.unfollowOpportunity===true/)",
+      "date": "2026-12-14",
+      "reason": "已批准恢复原生精确写入：旧 Headless 裸白名单断言改为真实宿主候选/原执行器绑定；同一测试保留 Python 原权限/额度，额外原生行为与凭据回归覆盖实际候选、拒绝和回执。"
+    },
+    {
+      "file": "meme-diagnostics-ui.test.mjs",
+      "oldCheck": "assert.match(server,/listCommentMemes\\(dir,\\{limit:100,balanced:true\\}\\)/)",
+      "newCheck": "assert.match(readFileSync(new URL('../lib/life-extended-write.mjs',import.meta.url),'utf8'),/listCommentMemes\\(folder,\\{limit:45,balanced:true\\}\\)/)",
+      "date": "2026-12-14",
+      "reason": "已批准恢复原生精确写入：旧 Headless 裸白名单断言改为真实宿主候选/原执行器绑定；同一测试保留 Python 原权限/额度，额外原生行为与凭据回归覆盖实际候选、拒绝和回执。"
+    },
+    {
+      "file": "editable-meme-prompt.test.mjs",
+      "oldCheck": "assert.match(server,/buildCommentMemePrompt/)",
+      "newCheck": "assert.match(readFileSync(new URL('../lib/life-extended-write.mjs',import.meta.url),'utf8'),/memeStrategy=buildNativeCommentMemePrompt\\(config\\.commentMemePrompt\\)/)",
+      "date": "2026-12-14",
+      "reason": "已批准恢复原生精确写入：旧 Headless 裸白名单断言改为真实宿主候选/原执行器绑定；同一测试保留 Python 原权限/额度，额外原生行为与凭据回归覆盖实际候选、拒绝和回执。"
+    },
+    {
+      "file": "v271-dev4-life-planner-action-menu-json-compat.test.mjs",
+      "oldCheck": "[24,13,33]",
+      "newCheck": "[24,16,33]",
+      "reason": "Approved three precise native Episode writes; explicit list and social/main read/write scene isolation retained.",
+      "date": "2026-12-14"
     }
   ]
 }

@@ -48,7 +48,7 @@ import {canReadSharedLinkFromSender} from './lib/life-shared-link-policy.mjs'
 import {unifiedOwnerDmCutover} from './lib/unified-dm-cutover.mjs'
 import {resolveBiliShareLink} from './lib/bili-share-link.mjs'
 import {createLifeFriendInitiatives} from './lib/life-friend-initiatives.mjs'
-import {readVerifiedCreatorPortfolio,readVerifiedPublicPersonPortfolio,readVerifiedCommenterPublicVideos} from './lib/life-public-capabilities.mjs'
+import {readVerifiedCreatorPortfolio,readVerifiedPublicPersonPortfolio,readVerifiedCommenterPublicVideos,recordSelectedCreatorEncounter} from './lib/life-public-capabilities.mjs'
 import { loadHostDeps } from './lib/hostdeps.mjs'
 import {createCachedPythonRuntimeProbe,probePythonRuntime,probeSQLitePythonCandidates} from './lib/python-runtime-health.mjs'
 
@@ -248,10 +248,11 @@ import {createDmDetailSingleflight} from './lib/dm-detail-singleflight.mjs'
 import {selectVisionPython,probeVisionPython,visionPythonCandidates,ensureVisionTempDir,visionTempPath,visionPythonTempEnv,productionVisionPython} from './lib/vision-python-runtime.mjs'
 import {createVisionEnvironmentRepair,probeVisionPythonAsync} from './lib/vision-environment-repair.mjs'
 import {dmContinuationPrompt,parseDmContinuationReply} from './lib/dm-progressive-expression.mjs'
+import {collectExtendedVideoWrites} from './lib/life-extended-write.mjs'
 import { listCommentMemes, getCommentMemePreview } from './lib/comment-meme-library.mjs'
 import {readCommentMemeRules,saveCommentMemeRules,validateCommentMemeRules} from './lib/comment-meme-rules.mjs'
 import {DEFAULT_MEME_RULE_AI_PROMPT,buildMemeRuleAIUpdatePrompt,computeMemeInventoryDelta,normalizeMemeRuleAIPrompt,parseMemeRuleAIOutput,readMemeRuleAIIndex,readPreviousMemeRules,saveMemeRuleAIIndex,savePreviousMemeRules,validateAIMemeRules} from './lib/comment-meme-ai-rules.mjs'
-import { DEFAULT_COMMENT_MEME_PROMPT, buildCommentMemePrompt, normalizeCommentMemePrompt } from './lib/comment-meme-prompt.mjs'
+import { DEFAULT_COMMENT_MEME_PROMPT, normalizeCommentMemePrompt } from './lib/comment-meme-prompt.mjs'
 import { DEFAULT_PERSONA_PROMPT, effectivePersonaPrompt } from './lib/persona-default.mjs'
 import { buildBalancedMemeInventory } from './lib/meme-inventory-prompt.mjs'
 import { DEFAULT_VISION_PROMPT, visionObservationFocus, normalizeVisionPrompt, validateVisionPromptUpdate } from './lib/vision-prompt.mjs'
@@ -2174,7 +2175,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   })
   const favoriteStyle=()=>favoriteStyleFromPersona(effectivePersonaPrompt(cfg.personaPrompt))
   const favoriteTopics=()=>{try{return publicFavoriteTopics(cfg.coreInterestTopics,listLifeInterests(stateDir))}catch{return publicFavoriteTopics(cfg.coreInterestTopics)}}
-  const mcpKeyNow = () => `${cfg.pythonPath}|${join(stateDir, 'mcp_server.py')}|${favoriteStyle()}|${favoriteTopics()}|${cfg.commentDailyLimit}|${cfg.autoVideoLikeDailyLimit}|${cfg.diagMentionEnabled}|${cfg.diagDynamicEnabled}|${cfg.diagVisionEnabled}|${cfg.diagMemeEnabled}|${cfg.friendDirectory}|${cfg.visionEnabled}|${cfg.visionMode}|${cfg.visionFrames}|${cfg.visionBoardTiles}|${cfg.visionLocalThinking}|${cfg.ffmpegPath}|${cfg.asrModelPath}|${cfg.visionModelProvider}|${cfg.visionModelId}|${cfg.visionLocalModel}|${cfg.visionReasoningEffort}|${cfg.transcribe}|${cfg.asrModel}|${cfg.asrLanguage}|${cfg.autoFavoriteVisibility}|${cfg.autoFavoriteDelete}|${cfg.dmFollowAutonomyEnabled}|${cfg.agentFollowEnabled}`
+  const mcpKeyNow = () => `${cfg.pythonPath}|${join(stateDir, 'mcp_server.py')}|${favoriteStyle()}|${favoriteTopics()}|${cfg.commentDailyLimit}|${cfg.autoVideoLikeDailyLimit}|${cfg.diagMentionEnabled}|${cfg.diagDynamicEnabled}|${cfg.diagVisionEnabled}|${cfg.diagMemeEnabled}|${cfg.friendDirectory}|${cfg.visionEnabled}|${cfg.visionMode}|${cfg.visionFrames}|${cfg.visionBoardTiles}|${cfg.visionLocalThinking}|${cfg.ffmpegPath}|${cfg.asrModelPath}|${cfg.visionModelProvider}|${cfg.visionModelId}|${cfg.visionLocalModel}|${cfg.visionReasoningEffort}|${cfg.transcribe}|${cfg.asrModel}|${cfg.asrLanguage}|${cfg.autoFavoriteVisibility}|${cfg.autoFavoriteDelete}|${cfg.dmFollowAutonomyEnabled}|${cfg.agentFollowEnabled}|${cfg.commentMemesEnabled}`
 
   const assertSecureMcp = () => {
     // 安全升级必须拒绝继续使用旧/用户自行修改但未经复核的 MCP 副本。
@@ -2207,6 +2208,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         BILI_MENTION_DIAG_ENABLED: cfg.diagMentionEnabled?'1':'0', BILI_DYNAMIC_DIAG_ENABLED: cfg.diagDynamicEnabled?'1':'0',
         BILI_VISION_DIAG_ENABLED: cfg.diagVisionEnabled?'1':'0', BILI_MEME_DIAG_ENABLED: cfg.diagMemeEnabled?'1':'0',
         BILI_SESSION_MANUAL_LIKE_ENABLED: '1', BILI_SESSION_MANUAL_ACTIONS_ENABLED: '1', BILI_SESSION_MANUAL_RELATIONS_ENABLED: '1',
+        BILI_AGENT_FOLLOW_ENABLED: cfg.agentFollowEnabled===true?'1':'0',
+        BILI_COMMENT_MEMES_ENABLED: cfg.commentMemesEnabled===true?'1':'0',
         BILI_DM_FOLLOW_ENABLED: cfg.dmFollowAutonomyEnabled===true&&cfg.agentFollowEnabled===true?'1':'0',
         BILI_SESSION_DM_ALLOWED_UIDS: (()=>{try{return JSON.parse(normalizeFriendDirectory(cfg.friendDirectory)).filter(x=>x.dm===true).map(x=>x.uid).join(',')}catch{return ''}})(),
         BILI_SESSION_MANUAL_EXISTING_DM_REPLY_ENABLED: '1', BILI_SESSION_DM_DAILY_LIMIT: '5', BILI_SESSION_FOLLOW_DAILY_LIMIT: '3', BILI_SESSION_UNFOLLOW_DAILY_LIMIT: '1',
@@ -7758,10 +7761,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       try{const active=lifeOpportunities.continuations({limit:20}).find(x=>x.selectedBvid===target)
         const ref=episodeId?'intention:'+episodeId:active?'intention:'+active.id:'verified-video:'+target
         lifeActionAttribution.verified({accountTag:scope,owner:'life',channel:'video-agent',
-          sourceRef:ref,receiptId:'verified-video:'+sourceId,action:kind,kind:'video',publicBvid:picked?.bvid||target})
+          sourceRef:ref,receiptId:'verified-video:'+sourceId,action:kind,kind:'video',publicBvid:picked?.bvid||(/^BV[0-9A-Za-z]{10}$/.test(String(target||''))?target:'')})
       }catch(e){log('视频写入 Episode 上下文未登记：'+String(e?.message||e).slice(0,70))}
       return rememberVerifiedLifeAction({action:kind,accountTag:scope,sourceId:'video-verified:'+sourceId,
-        bvid:picked?.bvid||target,title:picked?.title||'',at,verified:true})
+        bvid:picked?.bvid||(/^BV[0-9A-Za-z]{10}$/.test(String(target||''))?target:''),title:picked?.title||'',at,verified:true})
         .catch(e=>{log('视频行动记忆待补偿：'+String(e?.message||e).slice(0,100));return {ok:false}})
     },
     onCommentReview:async ({roundId,bvid,decision,checkOnly=false})=>{
@@ -7815,12 +7818,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     },
     // The trusted Python verifier only performs authenticated single-target
     // GET requests. It is independent of the writing tool's claimed success.
-    verifyPlatformState:({kind,target,uid,scope,receiptId='',commentText=''})=>new Promise(resolve=>{
+    verifyPlatformState:({kind,target,uid,scope,receiptId='',commentText='',imageUrl=''})=>new Promise(resolve=>{
       if(scope!==trustedLifeAccountTag()||accountBinding.status().blocked||
          String(accountBinding.status().activeUid)!==uid)return resolve(false)
       let child
       try{child=spawn(cfg.pythonPath||'python',[join(pluginDir,'lib','video-action-verify.py'),
-        join(stateDir,'bili_credential.json'),kind,target,uid,...(kind==='video_comment'?[receiptId]:[])],{
+        join(stateDir,'bili_credential.json'),kind,target,uid,...(kind==='video_comment'?[receiptId,...(imageUrl?[imageUrl]:[])]:[])],{
         cwd:stateDir,env:storagePyEnv(),shell:false,windowsHide:true,
         stdio:[kind==='video_comment'?'pipe':'ignore','pipe','pipe']})}
       catch{return resolve(false)}
@@ -7880,6 +7883,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   const lifeContinuationEvidence=async(bvid,expectedScope)=>{
     if(!/^BV[0-9A-Za-z]{10}$/.test(String(bvid||''))||trustedLifeAccountTag()!==expectedScope||
        accountBinding.status().blocked)return {ok:false}
+    const generation=accountBinding.generation(),uid=String(accountBinding.status().activeUid||'')
+    const current=()=>expectedScope===trustedLifeAccountTag()&&generation===accountBinding.generation()&&!accountBinding.status().blocked&&String(accountBinding.status().activeUid||'')===uid
     return readActionContext.run({source:'life-planner'},async()=>{
       let raw
       try{raw=parseMaybeJson(await call('bili_video_info',{bvid}))}catch{return {ok:false}}
@@ -7900,7 +7905,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       // inspect_video_discussion action; this proof checks ONLY actual metadata.
       const comments=[]
       if(trustedLifeAccountTag()!==expectedScope||accountBinding.status().blocked)return {ok:false}
-      return {ok:true,bvid,title:plain(data.title).slice(0,100),description,comments}
+      const {extendedWrites,memeStrategy}=await collectExtendedVideoWrites({scope:expectedScope,bvid,uid,config:cfg,
+        folder:join(stateDir,'comment-memes'),title:plain(data.title),description,isCurrent:current,
+        read:async(name,args)=>parseMaybeJson(await call(name,args,{isCurrent:current,beforeDispatch:current}))})
+      if(!current())return {ok:false}
+      return {ok:true,bvid,title:plain(data.title).slice(0,100),description,comments,extendedWrites,memeStrategy}
     })
   }
   const readSharedDynamicInfo=async(dynamicId,expectedScope,{includeVision=true}={})=>{
@@ -8063,7 +8072,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     const current=()=>trustedLifeAccountTag()===scope&&accountBinding.generation()===accountGeneration&&
       String(accountBinding.status().activeUid||'')===accountUid&&!accountBinding.status().blocked
     const action=proposal.action,tool=registeredLifeWrite('episode',action)?.executorTool
-    if(!automaticSession.current()||!tool||!current()||lifeVideoActionBridge?.status().ready!==true||!/^[-a-f0-9]{36}$/i.test(String(intentTicket||'')))return resolve({ok:false,status:'unavailable',attempted:false})
+    if(!automaticSession.current()||!tool||!current()||!assertSecureMcp()||lifeVideoActionBridge?.status().ready!==true||!/^[-a-f0-9]{36}$/i.test(String(intentTicket||'')))return resolve({ok:false,status:'unavailable',attempted:false})
     const bridge=lifeVideoActionBridge.env()
     if(!bridge.BILI_LIFE_ACTION_URL||!bridge.BILI_LIFE_ACTION_TOKEN)return resolve({ok:false,status:'unavailable',attempted:false})
     const payload=JSON.stringify(proposal)
@@ -8071,7 +8080,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     const permitted={
       like_video:cfg.autoVideoLike===true&&Number(cfg.autoVideoLikeDailyLimit)>0,
       collect_video:cfg.autoVideoCollect===true,
-      follow_creator:cfg.agentFollowEnabled===true,
+      follow_creator:cfg.agentFollowEnabled===true,unfollow_creator:cfg.agentFollowEnabled===true,delete_folder:cfg.autoFavoriteDelete===true,
+      comment_meme:cfg.autoComment===true&&cfg.commentMemesEnabled===true&&Number(cfg.commentMemesPerDay)>0&&Number(cfg.commentMemesPerRound)>0&&Number(cfg.commentPerRound)>0&&Number(cfg.commentDailyLimit)>0,
       comment_video:cfg.autoComment===true&&Number(cfg.commentPerRound)>0&&Number(cfg.commentDailyLimit)>0
     }
     if(!permitted[action]||cfg.masterEnabled!==true)return resolve({ok:false,status:'unavailable',attempted:false})
@@ -8085,7 +8095,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         BILI_LIFE_PREAPPROVED_TICKET:intentTicket,
         BILI_AUTO_VIDEO_LIKE:cfg.autoVideoLike?'1':'0',BILI_AUTO_VIDEO_LIKE_DAILY_LIMIT:String(cfg.autoVideoLikeDailyLimit),
         BILI_AUTO_VIDEO_COLLECT:cfg.autoVideoCollect?'1':'0',BILI_AGENT_FOLLOW_ENABLED:cfg.agentFollowEnabled?'1':'0',
-        BILI_COMMENT_DAILY_LIMIT:String(cfg.commentDailyLimit),BILI_FISH_FOLDER_VISIBILITY:'private'
+        BILI_COMMENT_DAILY_LIMIT:String(cfg.commentDailyLimit),BILI_FISH_FOLDER_VISIBILITY:'private',BILI_FISH_FOLDER_DELETE:cfg.autoFavoriteDelete?'1':'0',
+        BILI_COMMENT_MEMES_ENABLED:cfg.commentMemesEnabled?'1':'0',BILI_COMMENT_MEMES_PER_DAY:String(cfg.commentMemesPerDay),BILI_COMMENT_MEMES_PER_ROUND:String(cfg.commentMemesPerRound),
+        BILI_COMMENT_MEMES_DEBUG:cfg.commentMemesDebug?'1':'0',BILI_MEME_DIAG_ENABLED:cfg.diagMemeEnabled?'1':'0'
       })})}catch{return resolve({ok:false,status:'unavailable',attempted:false})}
     let done=false,out='',timedOut=false
     const finish=result=>{if(done)return;done=true;clearTimeout(timer);resolve(result)}
@@ -8114,11 +8126,19 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     if(!current())return {ok:false}
     const result=parseMaybeJson(await call('bili_ledger_mark',{bvid,title,up:'',status:'挑中'},
       {isCurrent:current,beforeDispatch:current}))
+    let creatorEncounter=null
     if(current()&&result?.ok===true){
       try{await recordSelectedMemeTitle({receipt:result,bvid,title,isCurrent:current,getConfig:()=>{refreshCfg();return cfg},observe:data=>memeLearningScript('observe',data,current)})}
       catch{log('梗标题线索未记录；不影响已确认视频入选')}
+      // A real new Life selection owns this optional encounter receipt. The
+      // original Python tool verifies the BV owner and writes its own ledger;
+      // this is not a vote or permission to follow/unfollow the creator.
+      creatorEncounter=await recordSelectedCreatorEncounter({receipt:result,bvid,
+        accountUid:String(accountBinding.status().activeUid||''),isCurrent:current,
+        getConfig:()=>{refreshCfg();return cfg},record:(bv,guard)=>readActionContext.run({source:'life-planner'},async()=>
+          parseMaybeJson(await call('bili_creator_encounter',{bvid:bv},{isCurrent:guard,beforeDispatch:guard})))})
     }
-    return current()&&result?.ok===true?{ok:true,recorded:result.recorded_selection===true}:{ok:false}
+    return current()&&result?.ok===true?{ok:true,recorded:result.recorded_selection===true,...(creatorEncounter?{creatorEncounter}:{})}:{ok:false}
   }
   const lifeContinuationWrite=createLifeContinuationWriteExecutor({
     canStart:automaticSession.current,
@@ -8136,20 +8156,20 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         return {ok:false,code:'account-changed'}
       return lifeWillingness.adoptVideoBundleDecisionQueued({sourceKey,actions})
     },
-    prepareIntent:async({sourceKey,kind,target,commentText,bundleProof},{scope,uid,episodeId,isCurrent})=>{
+    prepareIntent:async({sourceKey,kind,target,commentText,detail,bundleProof},{scope,uid,episodeId,isCurrent})=>{
       const policy=automaticSession.capture()
       // The loopback HTTP handler runs outside the Planner's AsyncLocalStorage.
       const current=()=>automaticSession.isCurrent(policy)&&isCurrent()===true&&scope===trustedLifeAccountTag()&&String(accountBinding.status().activeUid||'')===uid
       if(!current())
         return {ok:false,code:'account-changed'}
-      const choice=bundleProof?{ok:true,proof:bundleProof}:await lifeWillingness.adoptVideoDecisionQueued({sourceKey,kind,target,commentText})
+      const choice=bundleProof?{ok:true,proof:bundleProof}:await lifeWillingness.adoptVideoDecisionQueued({sourceKey,kind,target,commentText,detail})
       if(choice?.ok!==true)return choice
       if(!current()){
         lifeWillingness.receipt(choice.proof,{status:'not-sent'});return {ok:false,code:'account-changed'}
       }
       const recoveryReview=lifeOpportunities.continuations({limit:20}).find(x=>x.id===episodeId)?.recoveryReview
       const ticket=lifeVideoActionBridge.registerTrustedIntent({proof:choice.proof,
-        kind,target,commentText,scope,uid,episodeId,isCurrent:current,
+        kind,target,commentText,detail,scope,uid,episodeId,isCurrent:current,
         ...(kind==='video_comment'&&recoveryReview?.bvid===target?{recoveryReview}:{})})
       if(ticket?.ok!==true)lifeWillingness.receipt(choice.proof,{status:'not-sent'})
       return ticket

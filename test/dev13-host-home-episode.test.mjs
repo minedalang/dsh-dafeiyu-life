@@ -27,8 +27,8 @@ const validVisual={ok:true,action:'watch',bvid:BV,viewDepth:'standard',info:{bvi
  {kind:'preview_visual_analysis',status:'analyzed',timePointsMs:[5000,10000]}]},
  perceptionHandoff:{video:{source:'low-resolution-preview',frameCount:2,frameTimesMs:[5000,10000],modelDescription:'真实场景变化'}}}
 const temp=async run=>{const dir=mkdtempSync(join(tmpdir(),'life-host-home-'));try{await run(dir)}finally{rmSync(dir,{recursive:true,force:true})}}
-function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=candidates,changeDuringRead=false,visual=validVisual,selectionMode='ok',native=false,homeEnabled=true,primary='browse_home',searchChoice='search',capabilityUnavailable=false,now=()=>T,primaryChoice=null}={}){
- const cfg={...config(),homeRecommendationsEnabled:homeEnabled},calls=[],prompts=[];let current=true,modelCalls=0,accountGeneration=0
+function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=candidates,changeDuringRead=false,visual=validVisual,selectionMode='ok',native=false,homeEnabled=true,primary='browse_home',searchChoice='search',capabilityUnavailable=false,now=()=>T,primaryChoice=null,encounter=null}={}){
+ const cfg={...config(),homeRecommendationsEnabled:homeEnabled,agentFollowEnabled:Boolean(encounter)},calls=[],prompts=[];let current=true,modelCalls=0,accountGeneration=0
  const store=createLifeOpportunities({stateDir:dir,getCredential:()=>cred,now})
  const events=createLifeAgentEvents({stateDir:dir,getAccountTag:()=>scope,now})
  const episodes=createUniversalLifeEpisodes({stateDir:dir,getAccountTag:()=>scope,now})
@@ -44,7 +44,8 @@ function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=c
   completeLifeExploration:(...a)=>store.completeExploration(...a),failLifeExploration:(...a)=>store.failExplorationRead(...a),pauseLifeExploration:(...a)=>store.pauseExploration(...a),abandonLifeExploration:(...a)=>store.abandonExploration(...a),
   inspectLifeCreatorSpace:(...a)=>store.inspectCreatorSpace(...a),executeCreatorSpace:async bvid=>{calls.push('creator');return {ok:true,bvid,creatorUid:'333',accountUid:cred.dedeuserid,videos:[{bvid:'BV1abcde1259',title:'新的公开作品'}]}},
   executeOpportunityRead:async bvid=>{calls.push('metadata');return {ok:true,bvid,title:'实际核验标题'}},canLifeObserveVideo:()=>true,
-  recordLifeVideoSelection:async args=>{calls.push('selection');assert.equal(args.bvid,BV);assert.equal(args.title,'实际核验标题');assert.equal(args.scope,scope);assert.equal(args.isCurrent(),true);if(selectionMode==='revoked')accountGeneration++;if(selectionMode==='error')throw Error('ledger unavailable');return {ok:selectionMode==='ok'}},
+  recordLifeVideoSelection:async args=>{calls.push('selection');assert.equal(args.bvid,BV);assert.equal(args.title,'实际核验标题');assert.equal(args.scope,scope);assert.equal(args.isCurrent(),true);if(selectionMode==='revoked')accountGeneration++;if(selectionMode==='error')throw Error('ledger unavailable');return {ok:selectionMode==='ok',...(encounter?{creatorEncounter:encounter}:{})}},
+  getLifeWriteEvidence:async bvid=>({ok:true,bvid,title:'实际核验标题'}),
   executeLifeVideoObservation:async args=>{calls.push('visual');assert.equal(args.bvid,BV);assert.equal(args.isCurrent(),true);return visual},
   recordLifeVideoVisual:(...a)=>store.recordVideoVisual(...a),hasVerifiedLifeVideoVisual:(...a)=>store.hasVerifiedVideoVisual(...a),
   canLifeSearchPublicTopic:()=>native,publicTopicAvailable:(...a)=>store.publicTopicAvailable(...a),beginLifePublicTopic:(...a)=>store.beginPublicTopicExploration(...a),
@@ -395,4 +396,15 @@ test('a previous invalid decision cannot overwrite a successful native manual vi
  const status=fresh.planner.status();assert.equal(status.lastError,'');assert.equal(status.lifeRuns,5);assert.equal(status.runs,5);assert.equal(status.lastAt,time)
  assert.equal(status.nextDecisionAt,time+10*60_000);assert.ok(status.recent.some(row=>row.result==='invalid-decision'))
  const before=await fresh.planner.tick();assert.equal(before.skipped,'cooldown');assert.equal(fresh.modelCalls,4)
+}))
+
+
+test('same Episode receives verified creator encounter facts after actual selection, with no added model vote',()=>temp(async dir=>{
+ const encounter={bvid:BV,verifiedEncounters:{videos:2,days:2},followOpportunity:true,followCurrent:'not-following'}
+ const r=rig(dir,{encounter});await r.planner.tick()
+ assert.deepEqual(r.calls,['home','metadata','selection','visual'])
+ assert.equal(r.modelCalls,4)
+ assert.ok(r.prompts.slice(0,3).every(p=>!p.includes('本次入选时核验的创作者相遇')))
+ assert.match(r.prompts[3],/本次入选时核验的创作者相遇/)
+ assert.match(r.prompts[3],/"videos":2,"days":2/)
 }))

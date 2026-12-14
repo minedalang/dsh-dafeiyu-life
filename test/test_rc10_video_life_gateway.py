@@ -16,7 +16,7 @@ from unittest.mock import patch
 
 SRC = Path(__file__).resolve().parents[1] / 'vendor' / 'bilibili-mcp' / 'mcp_server.py'
 TOP = ast.parse(SRC.read_text(encoding='utf-8'))
-NAMES = {'tool', '_life_video_authorize', '_life_video_result', '_settle_native_comment_review',
+NAMES = {'_native_exact_detail','_check_native_exact_write','tool', '_life_video_authorize', '_life_video_result', '_settle_native_comment_review',
          '_action_conn', '_current_account_uid', '_record_owned_selection', '_set_comment_review_state',
          '_comment_review_state', '_comment_review_recovery_eligible', '_owned_comment_exists'}
 FUNCTIONS = []
@@ -54,6 +54,7 @@ class ToolWrapperTest(unittest.IsolatedAsyncioTestCase):
             return self.gateway_result
         async def fake_to_thread(fn, *args):
             return await fake_request(*args)
+        self.ns['_EXACT_VIDEO_WRITE']=__import__('contextvars').ContextVar('exact',default=None)
         self.ns['_life_video_request'] = lambda route, payload: None
         with patch.object(asyncio, 'to_thread', new=fake_to_thread):
             exec(CODE, self.ns)

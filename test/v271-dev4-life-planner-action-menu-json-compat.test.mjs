@@ -223,13 +223,13 @@ test('dev52 main read inventory and gateway isolate scene, writes and stale scop
 
 test('dev53 registry groups shared semantics without granting aliases or autonomous writes in social/main scenes',async()=>{
  const {registeredLifeTool,registeredLifeTools,registeredLifeWrite,registeredLifeRead,executeRegisteredLifeWrite}=await import('../lib/life-agent-read-runtime.mjs')
- assert.deepEqual(['social','episode','main-session'].map(s=>registeredLifeTools(s).length),[24,13,33])
+ assert.deepEqual(['social','episode','main-session'].map(s=>registeredLifeTools(s).length),[24,16,33])
  for(const [social,episode,main] of [['read_memory','recall_public_experience','dafeiyu_life_recall'],['read_video','inspect_exploration','bili_video_info'],['read_hot_comments','inspect_video_discussion','bili_comments'],['read_public_person','inspect_creator_space','bili_user_videos']]){
    assert.equal(registeredLifeTool('social',social).capability,registeredLifeTool('episode',episode).capability)
    assert.equal(registeredLifeTool('social',social).capability,registeredLifeTool('main-session',main).capability)
    assert.equal(registeredLifeTool('social',main),null)
  }
- const names=['like_video','collect_video','follow_creator','comment_video']
+ const names=['like_video','collect_video','follow_creator','comment_video','comment_meme','unfollow_creator','delete_folder']
  assert.deepEqual(registeredLifeTools('episode').filter(x=>x.risk==='write').map(x=>x.action),names)
  for(const action of names){
    assert.equal(registeredLifeRead('episode',action),null)

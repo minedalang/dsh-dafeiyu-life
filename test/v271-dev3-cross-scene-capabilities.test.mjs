@@ -5,7 +5,8 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
 import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
-import {readVerifiedCreatorPortfolio} from '../lib/life-public-capabilities.mjs'
+import {readVerifiedCreatorPortfolio,recordSelectedCreatorEncounter} from '../lib/life-public-capabilities.mjs'
+import {continuationPrompt} from '../lib/life-continuation.mjs'
 import {discussionAccountTag} from '../lib/video-discussion-diagnostics.mjs'
 const BV='BV1abcde1234', OTHER='BV1abcde1235', CRED={dedeuserid:'23456',sessdata:'secret-a'}, NEXT={dedeuserid:'45678',sessdata:'secret-b'}
 const TIME=Date.parse('2026-11-04T08:00:00.000Z'), date=new Date(TIME).toISOString().slice(0,10)
@@ -172,4 +173,35 @@ test('creator portfolio does not dispatch the second public read after the curre
  current=true;calls.length=0
  const result=await readVerifiedCreatorPortfolio({...options,readRelation:async()=>{calls.push('relation');return {ok:true,bvid:BV,accountUid,creatorUid:uid}}})
  assert.equal(result.ok,true);assert.deepEqual(calls,['relation','videos'])
+})
+
+
+test('native selected creator encounter uses the real new selection once, never an unrelated read or old pick',async()=>{
+ const receipt={ok:true,recorded_selection:true}, accountUid=CRED.dedeuserid
+ let current=true, cfg={masterEnabled:true,agentFollowEnabled:true}, calls=[]
+ const row={ok:true,bvid:BV,accountUid,creatorUid:'888',selectedToday:true,followOpportunity:true,verifiedEncounters:{videos:2,days:2},followCurrent:'not-following',note:'do not inject raw fields'}
+ const args={receipt,bvid:BV,accountUid,isCurrent:()=>current,getConfig:()=>cfg,
+  record:async(bv,guard)=>{assert.equal(guard(),true);calls.push(bv);return row}}
+ const snapshot=await recordSelectedCreatorEncounter(args)
+ assert.deepEqual(snapshot,{bvid:BV,verifiedEncounters:{videos:2,days:2},followOpportunity:true,followCurrent:'not-following'})
+ const prompt=continuationPrompt([{action:'follow_creator',bvid:BV}],'',{creatorEncounter:snapshot})
+ assert.match(prompt,/本次入选时核验的创作者相遇/)
+ assert.match(prompt,/"videos":2,"days":2/)
+ assert.doesNotMatch(prompt,/do not inject raw fields|creatorUid|accountUid/)
+ assert.doesNotMatch(continuationPrompt([{action:'follow_creator',bvid:OTHER}],'',{creatorEncounter:snapshot}),/本次入选时核验的创作者相遇/)
+ for(const invalid of [{ok:true,recorded_selection:false},{ok:false,recorded_selection:true},null])
+  assert.equal(await recordSelectedCreatorEncounter({...args,receipt:invalid}),null)
+ cfg.agentFollowEnabled=false
+ assert.equal(await recordSelectedCreatorEncounter(args),null)
+ cfg.agentFollowEnabled=true;cfg.masterEnabled=false
+ assert.equal(await recordSelectedCreatorEncounter(args),null)
+ cfg.masterEnabled=true;current=false
+ assert.equal(await recordSelectedCreatorEncounter(args),null)
+ assert.deepEqual(calls,[BV])
+ current=true
+ for(const invalid of [{...row,bvid:OTHER},{...row,accountUid:NEXT.dedeuserid},{...row,creatorUid:accountUid}, {...row,selectedToday:false}])
+  assert.equal(await recordSelectedCreatorEncounter({...args,record:async()=>invalid}),null)
+ assert.equal(await recordSelectedCreatorEncounter({...args,record:async()=>{current=false;return row}}),null)
+ current=true
+ assert.equal(await recordSelectedCreatorEncounter({...args,record:async()=>{cfg.agentFollowEnabled=false;return row}}),null)
 })

@@ -12,9 +12,10 @@ def only_function():
     tree=ast.parse(FILE.read_text(encoding='utf-8'))
     node=next(x for x in tree.body if isinstance(x,ast.AsyncFunctionDef) and x.name=='bili_reply')
     node.decorator_list=[]
-    code=compile(ast.fix_missing_locations(ast.Module(body=[node],type_ignores=[])),str(FILE),'exec')
+    detail=next(x for x in tree.body if isinstance(x,ast.FunctionDef) and x.name=='_native_exact_detail')
+    code=compile(ast.fix_missing_locations(ast.Module(body=[detail,node],type_ignores=[])),str(FILE),'exec')
     def get_cred(): raise RuntimeError('credential path reached')
-    scope={'os':os,'json':json,'_guard':lambda _: '', 'get_cred':get_cred, '_MANUAL_COMMENT_EXACT':__import__('contextvars').ContextVar('manual',default=None)}
+    scope={'_EXACT_VIDEO_WRITE':__import__('contextvars').ContextVar('exact',default=None),'os':os,'json':json,'_guard':lambda _: '', 'get_cred':get_cred, '_MANUAL_COMMENT_EXACT':__import__('contextvars').ContextVar('manual',default=None)}
     exec(code,scope)
     return scope['bili_reply']
 

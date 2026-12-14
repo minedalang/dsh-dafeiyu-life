@@ -41,7 +41,7 @@ test('界面和Python MCP具备完整附图控制，新装开启而旧配置缺�
   assert.match(i,/commentMemesEnabled: true/)
   assert.match(i,/legacyExperienceDefaults = \{[^}]*commentMemesEnabled:false/)
   assert.match(i,/BILI_COMMENT_MEMES_PER_ROUND/)
-  assert.match(i,/bili_comment_meme_list/)
+  assert.match(i,/collectExtendedVideoWrites\(\{scope:expectedScope,bvid,uid,config:cfg/)
   assert.match(c,/评论附表情包/)
   assert.match(readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8'),/id="comments-meme-settings"/)
   assert.match(m,/meme_image_name/)

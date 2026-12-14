@@ -122,7 +122,7 @@ class ManualActionLedgerTests(unittest.TestCase):
         def relation(cred,target): effects.append(('relation',target));return 0
         async def coordinated(kind,target,cred,action): effects.append(('submit',target))
         self.scope.update(video=SimpleNamespace(Video=Video),get_cred=lambda:SimpleNamespace(dedeuserid='123'),
-            _single_creator_relation=relation,_relation_claim=lambda *args:'claim',_coordinated_relation=coordinated,
+            _single_creator_relation=relation,_relation_claim=lambda *args,**kwargs:'claim',_coordinated_relation=coordinated,
             _relation_finish=lambda *args:effects.append(('finish',args[1])))
         with patch.dict(os.environ,{'BILI_SESSION_MANUAL_RELATIONS_ENABLED':'1'}):
             fn=self.scope['bili_follow_creator_manual']
@@ -152,14 +152,14 @@ class ExactManualCommentTests(unittest.IsolatedAsyncioTestCase):
         from contextvars import ContextVar
         from types import SimpleNamespace
         tree=ast.parse(SOURCE)
-        nodes=[n for n in tree.body if isinstance(n,ast.AsyncFunctionDef) and n.name in {'bili_reply','bili_reply_manual'}]
+        nodes=[n for n in tree.body if isinstance(n,(ast.AsyncFunctionDef,ast.FunctionDef)) and n.name in {'bili_reply','bili_reply_manual','_native_exact_detail'}]
         for node in nodes:node.decorator_list=[]
         exact=ContextVar('exact',default=None);effects=[];settled=[]
         class Video:
             def __init__(self,**kwargs):pass
             async def get_info(self):return {'aid':123}
         def quota():effects.append('quota');raise AssertionError('rewritten text must never enter quota/send')
-        scope={'os':os,'json':json,'_MANUAL_COMMENT_EXACT':exact,'_guard':lambda _: '',
+        scope={'_EXACT_VIDEO_WRITE':ContextVar('native',default=None),'os':os,'json':json,'_MANUAL_COMMENT_EXACT':exact,'_guard':lambda _: '',
                '_valid_bv':lambda v:v,'get_cred':lambda:SimpleNamespace(dedeuserid='123'),
                'video':SimpleNamespace(Video=Video),'_mention_settings':lambda *_:('off',[{'name':'朋友','uid':'42'}]),
                '_decorate_comment':lambda text,*_:(text.replace('@朋友','').strip(),False),
