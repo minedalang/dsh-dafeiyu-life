@@ -8297,6 +8297,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     getLifeState:()=>emotionalState.snapshot({includeHistory:false}),
     getSubagentEpisodeContext:(agent,sourceRef='')=>lifeSubagentHandoff({agent,episodes:universalLifeEpisodes,sourceRef}),
     getLifeVoice:({maxChars=1900}={})=>lifeVoiceContext({scene:'planner',maxChars}),
+    getLifeCommentStyle:({query})=>buildGrowthContext(stateDir,{scene:'comment',query:String(query||'').slice(0,500),maxChars:950}),
     getLifeWorldEvidence:({query='',includeMemories=true})=>{
       // Public read-only memory gateway, after its current forgetting and
       // domain-privacy gates; never query DM/private-social here.

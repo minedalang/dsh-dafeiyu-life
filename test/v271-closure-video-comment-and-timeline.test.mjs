@@ -105,9 +105,9 @@ test('视频写入审批必须使用受支持的 Life 人格场景；评论使�
 
 
 test('视频评论调试回执包含安全的阻断原因码，而非只有总括性 technically-blocked',()=>{
- const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
- assert.match(index,/diagnostic\.blocked>0\|\|diagnostic\.proposed>0/)
- assert.match(index,/reason:commentDiagnostics\.lastReason/)
+ const planner=readFileSync(new URL('../lib/autonomous-planner.mjs',import.meta.url),'utf8')
+ assert.match(planner,/traceStep\('action-result',\{action:choice\.action,result:reason,\.\.\.\(reason!=='write-verified'&&result\?\.code/)
+ assert.match(planner,/state!=='verified'&&result\?\.code/)
 })
 
 test('Life 时间线明确展示自主休息，但不把休息伪装成已执行动作',()=>{
