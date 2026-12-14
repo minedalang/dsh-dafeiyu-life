@@ -3386,6 +3386,27 @@
       "newCheck": "[24,16,33]",
       "reason": "Approved three precise native Episode writes; explicit list and social/main read/write scene isolation retained.",
       "date": "2026-12-14"
+    },
+    {
+      "file": "dev4-unified-layer-integration.test.mjs",
+      "oldCheck": "assert.deepEqual(autonomousWrites.map(x=>x.action).sort(),['collect_video','comment_video','follow_creator','like_video'])",
+      "newCheck": "assert.deepEqual(autonomousWrites.map(x=>x.action).sort(),['collect_video','comment_meme','comment_video','delete_folder','follow_creator','like_video','unfollow_creator'])",
+      "date": "2026-12-14",
+      "reason": "§69 已批准三类精确写入加入原 Episode 专业执行注册表；明确枚举七项及新三项权限和执行器，保留所有私密披露和主 Session 手动写闸门、无自主裸写断言。"
+    },
+    {
+      "file": "nested-comment-memes.test.mjs",
+      "oldCheck": "assert.match(index,/buildCommentMemePrompt/)",
+      "newCheck": "assert.match(index,/collectExtendedVideoWrites\\(\\{scope:expectedScope,bvid,uid,config:cfg/)",
+      "date": "2026-12-14",
+      "reason": "§69 原生宿主候选取代旧 Headless prompt 接线，实际调用现行 prompt 核对完整分类候选、自然情绪、可不附图及不伪造观察，保留旧兼容提示和 UI 断言。"
+    },
+    {
+      "file": "v271-dev33-video-comment-consideration.test.mjs",
+      "oldCheck": "assert.match(writer,/action!=='comment_video'\\|\\|Number\\(cfg.commentDailyLimit\\)>0&&Number\\(cfg.commentPerRound\\)>0/)",
+      "newCheck": "assert.match(writer,/!commentWrite\\(action\\)\\|\\|cfg\\.autoComment===true&&Number\\(cfg.commentDailyLimit\\)>0&&Number\\(cfg.commentPerRound\\)>0/)",
+      "date": "2026-12-14",
+      "reason": "§69 纯文字和附图共用原创评论开关及日/轮额度门禁，附图额外受原图片额度限制；保留实际视觉证据、主人明确确认、兼容评论门禁。"
     }
   ]
 }

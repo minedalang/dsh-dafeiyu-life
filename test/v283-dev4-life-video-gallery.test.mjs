@@ -195,7 +195,9 @@ test('主人私信实际观察详情宿主接线绑定原图，撤权、换轮�
   const saved=addLifeVideoGallery(root,{account:tag,bvid,verified:true,at:now,captures:[{id:captureId,kind:'storyboard',images:[{file:'storyboard-01.jpg',times:[1],resolution:'原画面'}]}]})
   assert.equal(saved.ok,true)
   const projection=recentLifeObservations(root,tag,{now:now+1000}),choice={id:saved.id,file:projection.rows[0].images[0].file}
-  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+  const raw=readFileSync(new URL('../index.js',import.meta.url),'utf8').replace(/\r\n/g,'\n')
+  for(const checkout of [raw,raw.replace(/\n/g,'\r\n')]){
+  const source=checkout.replace(/\r\n/g,'\n')
   const start=source.indexOf("if(requests.includes('observation_detail')){")
   const end=source.indexOf('\n        }\n        const wantsHot',start)
   assert.ok(start>=0&&end>start)
@@ -211,5 +213,6 @@ test('主人私信实际观察详情宿主接线绑定原图，撤权、换轮�
   assert.equal(row.validateObservationDetail(),true)
   assert.equal(JSON.parse(read({...input,observationChoice:{...choice,id:'f'.repeat(32)}}).observationDetailContext).ok,false)
   clock=now+12*3600_000;assert.equal(row.validateObservationDetail(),false)
+  }
  }finally{rmSync(root,{recursive:true,force:true})}
 })
