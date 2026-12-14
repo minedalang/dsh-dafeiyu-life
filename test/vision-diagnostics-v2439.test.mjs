@@ -31,9 +31,12 @@ test('management UI distinguishes debug file saving from tool calls, current tri
  assert.match(html,/预览识图诊断/);assert.match(js,/vision-diagnostics/)
  // Debug file saving is separate from whether Life/Video Agent chose to watch.
  // The current agent exposes one bundled watch choice, not the old direct vision tool.
- assert.match(source,/mcpWhitelist\(sourceMode\)\.filter\(name=>!\['bili_subtitle','bili_transcribe_safe','bili_preview_vision'\]/)
- assert.match(source,/list = \[\.\.\.\(sourceMode==='home'\?\[\]:\['bili_search'\]\), 'bili_watch_video'/)
- assert.match(source,/bili_comments\(bvid,num=10\)/)
+ assert.match(source,/const earlyVisionPlan=visionDecision\(\{enabled:cfg\.visionEnabled===true,/)
+ assert.match(source,/const visualPromise=willInvokeVision\?beginVideoObservationRead/)
+ assert.match(source,/args=>readMedia\('bili_preview_vision',args\)/)
+ assert.match(source,/\.\.\.\(dryRun\?\{capture_for_debug:true\}:galleryCurrent\(\)\?/)
+ assert.match(source,/if\(args\.include_comments!==false\)tasks\.push\(\(async\(\)=>\{try\{comments=await readMedia\('bili_comments',\{bvid,num:10\}\)/)
+ assert.match(source,/if\(!videoVisionCurrent\(visualEpoch\)\)vision=\{ok:false,status:'vision-disabled'/)
  assert.match(js,/本地已保存/)
  assert.match(js,/今日自动识图调用记录/)
 })

@@ -29,7 +29,7 @@ test('视觉模型区统一显示 FFmpeg/Whisper，评论梗图仅在评论页',
   assert.match(ui,/payload=\{transcribe:\$\('models-transcribe'\)/)
 })
 test('Whisper 模型选择必须实际传入 Python 转写，并有不包含正文的实际回执',()=>{
-  assert.match(server,/BILI_ASR_MODEL:.*yq\(cfg.asrModel/)
+  assert.match(server,/BILI_ASR_ENABLED: cfg\.transcribe\?'1':'0', BILI_ASR_MODEL: cfg\.asrModel\|\|'small', BILI_ASR_LANGUAGE:cfg\.asrLanguage\|\|'auto'/)
   assert.match(server,/mcpKeyNow.*\$\{cfg\.asrModel\}/)
   assert.match(mcp,/\[str\(python\), str\(asr\), bv, '--json', '--model', model\]/)
   assert.match(mcp,/asr-last-run\.json/)

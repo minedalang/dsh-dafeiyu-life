@@ -28,9 +28,10 @@ test('管理中心不再出现重复 2.8.2 宣传弹窗，快速设置入口和�
   // back through first installation; real verification failures remain separate.
   assert.match(ui,/const needsSetup=\(state\.welcomeCompleted\?\?state\.completed\)!==true/)
   assert.match(ui,/const needsRepair=unlocked&&!ready/)
-  assert.match(ui,/switchTab\(mustReview\?'firststart':\(needsSetup\|\|wizardOptional\)&&platformEnabled\(state\)&&!explicitTab\?'firststart':initialTab&&tabAvailable\(initialTab,state\)\?initialTab:needsSetup\|\|!platformUIReady\(state\)\?'firststart':tabAvailable\('life-agent',state\)\?'life-agent':'home'\)/)
-  assert.match(ui,/const state=await readCapabilityState\(\);renderFirstStart\(state\)/)
-  assert.match(ui,/if\(!state\.welcomeSeen\)await request\('\/onboarding\/welcome'/)
+  assert.match(ui,/const mustReview=state\.guideRequired===true&&!mobileViewOnly/)
+  assert.match(ui,/switchTab\(mustReview\|\|!capabilitiesReady\(state\)\?'firststart':initialTab&&tabAvailable\(initialTab,state\)\?initialTab:platformEnabled\(state\)&&\(needsSetup\|\|!platformUIReady\(state\)\)\?'firststart':tabAvailable\('life-agent',state\)\?'life-agent':'home'\)/)
+  assert.match(ui,/if\(state\.guideRequired===false\)\{rememberWizard\(''\);setOverallDraft\(null\);wizardPaused=true;\}\s*renderFirstStart\(state\)/)
+  assert.match(ui,/if\(!state\.welcomeSeen&&state\.guideRequired!==false\)await request\('\/onboarding\/welcome'/)
 })
 
 test('删弹窗不影响设置授权、手机只读与首次配置确认',()=>{

@@ -21,9 +21,21 @@ test('quota screen reads measured Python ledger, never estimates total bandwidth
   assert.doesNotMatch(host,/traffic.*secret|traffic.*Cookie/);
 });
 
-test('video traffic script is deployed and deployment consistency is guarded',()=>{
-  assert.match(read('lib/state.mjs'),/video_traffic\.py/);
-  assert.match(read('index.js'),/流量统计脚本版本不一致/);
+test('video traffic script is deployed and deployment consistency is guarded',async()=>{
+  const {mkdtempSync,writeFileSync,rmSync}=await import('node:fs');const {tmpdir}=await import('node:os');const {join}=await import('node:path');const {fileURLToPath}=await import('node:url')
+  const {ensureHomeFiles}=await import('../lib/state.mjs');const {mcpIntegrity}=await import('../lib/mcp-reviewed-repair.mjs')
+  const pluginDir=fileURLToPath(root),stateDir=mkdtempSync(join(tmpdir(),'traffic-integrity-'))
+  try{
+    ensureHomeFiles(pluginDir,stateDir)
+    assert.equal(mcpIntegrity({stateDir,pluginDir}).matched,true)
+    assert.equal(readFileSync(join(stateDir,'video_traffic.py'),'utf8'),read('lib/video_traffic.py'))
+    writeFileSync(join(stateDir,'video_traffic.py'),'# changed fixture')
+    const mismatch=mcpIntegrity({stateDir,pluginDir});assert.equal(mismatch.matched,false)
+    assert.equal(mismatch.files.find(f=>f.name==='video_traffic.py').matched,false)
+    assert.equal(readFileSync(join(stateDir,'video_traffic.py'),'utf8'),'# changed fixture')
+    assert.match(read('index.js'),/const integrity=mcpIntegrity\(\{stateDir,pluginDir\}\)\s*if\(integrity\.matched\)return true/)
+    assert.match(read('index.js'),/if \(!assertSecureMcp\(\)\) throw new Error/)
+  }finally{rmSync(stateDir,{recursive:true,force:true})}
   const python=read('lib/video_traffic.py');
   assert.match(python,/sqlite3\.connect/);
   assert.match(python,/count_bytes/);

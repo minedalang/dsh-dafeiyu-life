@@ -147,3 +147,33 @@ test('ordinary installer selects the main probe; vision selection continues usin
  assert.equal(probeVisionPython(good,{home,execute}).ok,true)
  assert.deepEqual(calls,[MAIN_PYTHON_PROBE_SOURCE,MAIN_PYTHON_PROBE_SOURCE,VISION_PYTHON_PROBE_SOURCE])
 })
+
+// The local Ollama path uses the ordinary MCP's Python/temporary environment.
+// Exercise the actual async probe (not just the synchronous receipt parser).
+test('async local MCP health uses real Python tempfile selection; scoped vision keeps the strict temp check',async()=>{
+ const {probeVisionPythonAsync}=await import('../lib/vision-environment-repair.mjs')
+ const python=process.env.DSH_TEST_PYTHON||(process.platform==='win32'?'python':'python3')
+ const resolved=spawnSync(python,['-c','import os,sys;print(os.path.realpath(sys.executable))'],{encoding:'utf8',timeout:5000})
+ assert.equal(resolved.status,0,resolved.stderr)
+ let exe=resolved.stdout.trim()
+ if(process.platform!=='win32'){
+  const {chmodSync}=await import('node:fs')
+  const actual=exe;exe=join(root,'async-python.exe')
+  writeFileSync(exe,`#!${actual}\nimport os,sys\nos.execv(${JSON.stringify(actual)},[${JSON.stringify(actual)},*sys.argv[1:]])\n`);chmodSync(exe,0o700)
+ }
+ const valid=join(root,'actual-temp');mkdirSync(valid)
+ const missing=join(root,'unused-vision-temp')
+ const env={...process.env,DSH_MEDIA_CACHE_HOME:home}
+ for(const key of Object.keys(env))if(['TEMP','TMP','TMPDIR'].includes(key.toUpperCase()))delete env[key]
+ Object.assign(env,{TMPDIR:valid,TEMP:missing,TMP:valid})
+ const options={home,env,requiresMcp:false}
+ const actual=await probeVisionPythonAsync(exe,{...options,mainRuntime:true})
+ assert.deepEqual(actual,{ok:true,reason:'healthy'})
+ const scoped=await probeVisionPythonAsync(exe,options)
+ assert.deepEqual(scoped,{ok:false,reason:'runtime_permission_error',stage:'temp'})
+ assert.equal(existsSync(missing),false)
+ assert.deepEqual(readdirSync(valid),[]);assert.deepEqual(readdirSync(home),[])
+ const absentMedia=join(root,'actual-temp-missing-media')
+ assert.deepEqual(await probeVisionPythonAsync(exe,{...options,mainRuntime:true,env:{...env,DSH_MEDIA_CACHE_HOME:absentMedia}}),{ok:false,reason:'runtime_permission_error',stage:'media_cache'})
+ assert.equal(existsSync(absentMedia),false)
+})
