@@ -108,7 +108,7 @@ test('未来设计与 2.8.5 正式版范围、2.8.6 开发门禁分离',()=>{
  assert.match(roadmap,/当前 2\.8\.6 正式版源码/)
  assert.match(roadmap,/\[已批准收口范围和继承台账\]\(release\/2\.8\.6-release-scope\.md\)/)
  assert.match(roadmap,/\[原 20 dev 计划\]\(architecture\/2\.8\.5-life-memory-execution-plan\.md\) 保留为历史编号映射/)
- assert.match(readFileSync(new URL('../docs/release/2.8.6-release-checklist.md',import.meta.url),'utf8'),/releaseReady:false/)
+ assert.match(readFileSync(new URL('../docs/release/2.8.6-release-checklist.md',import.meta.url),'utf8'),/^\*\*状态：releaseReady:(?:false|true)。\*\*$/m)
  assert.match(readFileSync(new URL('../docs/release/2.8.5-release-checklist.md',import.meta.url),'utf8'),/releaseReady:false|releaseReady:true/)
  assert.match(readFileSync(new URL('../docs/release/2.8.4-release-checklist.md',import.meta.url),'utf8'),/releaseReady:false|releaseReady:true/)
  for(const name of ['2.9.0','通用深浅分层回忆','仅静态预告页，真实 API 未实施'])assert.ok(roadmap.includes(name))

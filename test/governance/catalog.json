@@ -3407,6 +3407,27 @@
       "newCheck": "assert.match(writer,/!commentWrite\\(action\\)\\|\\|cfg\\.autoComment===true&&Number\\(cfg.commentDailyLimit\\)>0&&Number\\(cfg.commentPerRound\\)>0/)",
       "date": "2026-12-14",
       "reason": "§69 纯文字和附图共用原创评论开关及日/轮额度门禁，附图额外受原图片额度限制；保留实际视觉证据、主人明确确认、兼容评论门禁。"
+    },
+    {
+      "file": "v280-release-package-integrity.test.mjs",
+      "oldCheck": "assert.match(readFileSync(resolve(root,'docs/release/2.8.6-release-checklist.md'),'utf8'),/\\*\\*状态：releaseReady:false。\\*\\*/);",
+      "newCheck": "assert.equal(states.length,1,'exactly one authoritative release acceptance state');",
+      "date": "2026-12-14",
+      "reason": "正式发行阶段唯一签认状态可由维护者按原门禁变更；测试保留未签认拒绝与正式守卫实际验证，不以永久 false 快照阻断已签认的正常发行。"
+    },
+    {
+      "file": "v281-release-welcome-features.test.mjs",
+      "oldCheck": "assert.match(read('docs/release/2.8.6-release-checklist.md'),/releaseReady:false/);",
+      "newCheck": "assert.match(read('docs/release/2.8.6-release-checklist.md'),/^\\*\\*状态：releaseReady:(?:false|true)。\\*\\*$/m);",
+      "date": "2026-12-14",
+      "reason": "正式发行阶段唯一签认状态可由维护者按原门禁变更；测试保留未签认拒绝与正式守卫实际验证，不以永久 false 快照阻断已签认的正常发行。"
+    },
+    {
+      "file": "v282-dev4-video-memory-provenance.test.mjs",
+      "oldCheck": "assert.match(readFileSync(new URL('../docs/release/2.8.6-release-checklist.md',import.meta.url),'utf8'),/releaseReady:false/)",
+      "newCheck": "assert.match(readFileSync(new URL('../docs/release/2.8.6-release-checklist.md',import.meta.url),'utf8'),/^\\*\\*状态：releaseReady:(?:false|true)。\\*\\*$/m)",
+      "date": "2026-12-14",
+      "reason": "正式发行阶段唯一签认状态可由维护者按原门禁变更；测试保留未签认拒绝与正式守卫实际验证，不以永久 false 快照阻断已签认的正常发行。"
     }
   ]
 }
