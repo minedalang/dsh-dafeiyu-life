@@ -2896,6 +2896,90 @@
       "newCheck": "assert.equal(scheduler.status().dmAdaptive.sentinelIntervalMinutes,10)",
       "date": "2026-12-14",
       "reason": "既有生产 HTTP 默认值为10分钟，测试期望同步；保留未变化不重读及定向续传。"
+    },
+    {
+      "file": "preview-vision.test.mjs",
+      "oldCheck": "assert.match(js,/if \\(cfg\\.visionEnabled\\) list\\.push\\('bili_preview_vision'\\)/)",
+      "newCheck": "assert.match(js,/return cfg\\.visionEnabled===true&&videoVisionState\\?\\.epoch===epoch&&actual\\?\\.enabled===true&&actual\\.epoch===epoch/)\n assert.match(js,/if\\(visualCall&&!videoVisionCurrent\\(visualEpoch\\)\\)throw new VideoReadFailure/)\n assert.match(txt('vendor/bilibili-mcp/mcp_server.py'),/if os\\.environ\\.get\\('BILI_VISION_ENABLED'\\) != '1':\\s*return json\\.dumps\\(\\{'ok':False,'error':'视觉识图已关闭'\\}/)",
+      "date": "2026-12-14",
+      "reason": "dev.19 已退役 Headless 生产视觉；现行固定图片使用宿主原生模型、实际视频使用仅采样 MCP 和一次受限宿主调用。保留原视觉开关、精确路线、账号/轮次、失败回执、无工具和隐私保护；联合原生模型桥与真实 Python worker 回归。"
+    },
+    {
+      "file": "v2479-identity-memory-ui.test.mjs",
+      "oldCheck": "assert.match(html,/鱼鱼现在记得什么/)",
+      "newCheck": "assert.match(html,/<h3 id=\"memory-now-title\">此刻还记得的事/);assert.match(html,/id=\"main-session-history-query\" type=\"search\"/);assert.match(html,/id=\"main-session-history\" class=\"records records-scroll memory-search-results\"/)",
+      "date": "2026-12-14",
+      "reason": "记忆页标题已调整为此刻还记得的事；保留真实搜索及经历结果区域、推荐、迁移、架构及隐私断言。"
+    },
+    {
+      "file": "v281-dev3a3-unified-probe-ui.test.mjs",
+      "oldCheck": "test('DSH失败提示不把子会话失败误认为模型无图片能力',()=>{\n  const py=readFileSync(new URL('../lib/vision_dsh.py',import.meta.url),'utf8')\n  assert.match(py,/def _safe_dsh_headless_diagnostic/)\n  assert.match(py,/普通 Session 可识图不代表独立 Headless/)\n  assert.match(py,/result\\.stderr,result\\.stdout,result\\.returncode/)\n  assert.doesNotMatch(py,/DSH 视觉会话异常结束（exit=.*检查模型 Provider \\/ 图片能力/)\n})",
+      "newCheck": "test('宿主视觉传输故障不冒充模型不支持图片，保留真实阶段且不泄漏错误原文',async()=>{\n  const {probeHostVisionImage}=await import('../lib/dsh-vision-review.mjs')\n  const {createDshVisionReview}=await import('../lib/dsh-vision-review.mjs')\n  const route={provider:'fixture',model:'vision',execution:'host',complete:true}\n  let requests=0\n  const llm={async *stream(){requests++;throw Error('ECONNRESET PRIVATE_PROVIDER_PAYLOAD')}}\n  const result=await probeHostVisionImage({llm,custom:route})\n  assert.equal(result.ok,false);assert.equal(result.diagnosticCode,'network')\n  assert.equal(result.diagnostics.providerApi.status,'failed')\n  assert.equal(result.diagnostics.modelAnswer.status,'missing')\n  assert.doesNotMatch(JSON.stringify(result),/PRIVATE_PROVIDER_PAYLOAD|不支持图片/)\n  const review=createDshVisionReview({getRoute:()=>route,probe:()=>probeHostVisionImage({llm,custom:route})})\n  await assert.rejects(review.verify());assert.equal(review.isVerified(),false)\n  assert.equal(review.status().diagnostics.cliProcess.status,'not_run');assert.equal(requests,2)\n})",
+      "date": "2026-12-14",
+      "reason": "dev.19 已退役 Headless 生产视觉；现行固定图片使用宿主原生模型、实际视频使用仅采样 MCP 和一次受限宿主调用。保留原视觉开关、精确路线、账号/轮次、失败回执、无工具和隐私保护；联合原生模型桥与真实 Python worker 回归。"
+    },
+    {
+      "file": "v281-dev3b22-vision-headless-integration.test.mjs",
+      "oldCheck": " assert.match(python,/async def _probe_mcp_stdio_tool/)\n assert.match(python,/await session\\.list_tools\\(\\)/)\n assert.match(python,/await session\\.call_tool\\('bili_vision_selftest',\\{\\}\\)/)\n assert.match(index,/stateFile:join\\(stateDir,'dsh-vision-selftest-last-run\\.json'\\)/)\n assert.match(index,/child\\.stderr\\?\\.resume\\(\\)/)\n assert.match(index,/if\\(parsed&&typeof parsed==='object'&&typeof parsed\\.ok==='boolean'\\)/)",
+      "newCheck": " assert.match(index,/stateFile:join\\(stateDir,'dsh-vision-selftest-last-run\\.json'\\)/)\n assert.match(index,/instanceWork\\.run\\(\\(\\)=>probeHostVisionImage\\(\\{llm:native,selection,custom,attachmentStore:hostAttachmentStore\\(ctx\\)\\}\\)/)\n assert.match(js,/routeReady=actual\\.execution==='host'\\?actual\\.complete===true:!preferHostCatalog\\(\\)&&actual\\.headlessVerified===true/)\n assert.doesNotMatch(python,/async def _probe_mcp_stdio_tool/)\n const review=source('lib/dsh-vision-review.mjs')\n assert.match(review,/await runHostModelText\\(\\{llm,selection,custom,prompt:LOCAL_VISION_TEST_PROMPT/)\n assert.match(review,/images:\\[\\{mimeType:'image\\/png',data:getLocalVisionTestImage\\(\\)\\.toString\\('base64'\\)\\}\\]/)",
+      "date": "2026-12-14",
+      "reason": "dev.19 已退役 Headless 生产视觉；现行固定图片使用宿主原生模型、实际视频使用仅采样 MCP 和一次受限宿主调用。保留原视觉开关、精确路线、账号/轮次、失败回执、无工具和隐私保护；联合原生模型桥与真实 Python worker 回归。"
+    },
+    {
+      "file": "v281-dev3b3-video-dependency-ui.test.mjs",
+      "oldCheck": "assert.match(server,/BILI_ASR_MODEL:.*yq\\(cfg.asrModel/)",
+      "newCheck": "assert.match(server,/BILI_ASR_ENABLED: cfg\\.transcribe\\?'1':'0', BILI_ASR_MODEL: cfg\\.asrModel\\|\\|'small', BILI_ASR_LANGUAGE:cfg\\.asrLanguage\\|\\|'auto'/)",
+      "date": "2026-12-14",
+      "reason": "生产 ASR 改由普通 MCP 的真实环境绑定，不再生成 Headless YAML；保留配置变更重启键、Python 模型参数和无正文回执断言。"
+    },
+    {
+      "file": "v281-dev3b30-electron-vision-launch.test.mjs",
+      "oldCheck": "test('图片自检显式传递 Electron Node 模式，避免 Python 子会话丢失宿主标志', () => {\n  const code = src('index.js')\n  assert.match(code, /const runAsNode=Boolean\\(process\\.versions\\.electron\\|\\|dsh\\.env\\?\\.ELECTRON_RUN_AS_NODE==='1'\\)/)\n  assert.match(code, /BILI_VISION_DSH_RUN_AS_NODE:runAsNode\\?'1':'0'/)\n  assert.match(code, /BILI_VISION_DSH_RUN_AS_NODE: ' \\+ yq\\(independentVisionRunAsNode \\? '1' : '0'\\)/)\n})",
+      "newCheck": "test('固定图片验收直接使用原生宿主，不依赖 Electron 子会话或旧 CLI', async () => {\n  const {probeHostVisionImage}=await import('../lib/dsh-vision-review.mjs')\n  const {getLocalVisionTestImage}=await import('../lib/local-vision-model-manager.mjs')\n  const requests=[]\n  const llm={async *stream(req){requests.push(req);yield {type:'text-delta',text:'真实测试图夹具'};yield {type:'finish',reason:{kind:'stop'}}}}\n  const r=await probeHostVisionImage({llm,custom:{provider:'fixture',model:'vision'}})\n  assert.equal(r.ok,true);assert.equal(requests.length,1);assert.deepEqual(requests[0].tools,[])\n  assert.equal(requests[0].messages[0].content[1].data,getLocalVisionTestImage().toString('base64'))\n  assert.match(src('index.js'),/return instanceWork\\.run\\(\\(\\)=>probeHostVisionImage/)\n  assert.doesNotMatch(src('index.js'),/BILI_VISION_DSH_RUN_AS_NODE:/)\n})",
+      "date": "2026-12-14",
+      "reason": "dev.19 已退役 Headless 生产视觉；现行固定图片使用宿主原生模型、实际视频使用仅采样 MCP 和一次受限宿主调用。保留原视觉开关、精确路线、账号/轮次、失败回执、无工具和隐私保护；联合原生模型桥与真实 Python worker 回归。"
+    },
+    {
+      "file": "v281-dev3b30-electron-vision-launch.test.mjs",
+      "oldCheck": "test('图片验收和生产视频观察都进入隔离后的相同受限 DSH 启动环境', () => {\n  const code = src('lib/vision_dsh.py')\n  assert.match(code, /def _vision_dsh_child_env\\(env\\):/)\n  assert.equal(code.match(/child_env=_vision_dsh_child_env\\(env\\)/g)?.length,2)\n  assert.match(code, /if run_as_node == '1':/)\n  assert.match(code, /child_env\\['ELECTRON_RUN_AS_NODE'\\] = '1'/)\n})",
+      "newCheck": "test('生产视觉 worker 只能使用核验后的宿主路线，不重启 DSH、不向普通 MCP 泄漏临时能力', async () => {\n  const {callScopedHostVision}=await import('../lib/scoped-host-vision-read.mjs')\n  let starts=0,closed=0\n  const opts={custom:{provider:'fixture',model:'vision'},command:'python',script:'mcp_server.py',home:'.',isCurrent:()=>true}\n  await assert.rejects(callScopedHostVision({...opts,makeClient:()=>{starts++}}),/宿主模型服务尚未就绪/)\n  assert.equal(starts,0)\n  const llm={async *stream(){throw Error('no model for failed sampler')}}\n  const result=await callScopedHostVision({...opts,llm,env:{BILI_VISION_DSH_ARGV:'old-cli',BILI_MCP_TOOLS:'untrusted',BILI_JS_READ_GATE_TOKEN:'old-token'},makeClient:cfg=>{\n    starts++\n    assert.equal(cfg.env.BILI_VISION_DSH_ARGV,'');assert.equal(cfg.env.BILI_MCP_TOOLS,'bili_preview_vision');assert.equal(cfg.env.BILI_JS_READ_GATE_TOKEN,'')\n    assert.equal(cfg.env.BILI_VISION_DSH_PROVIDER,'fixture');assert.equal(cfg.env.BILI_VISION_DSH_MODEL,'vision')\n    assert.match(cfg.env.BILI_HOST_VISION_TOKEN,/^[a-f0-9]{64}$/)\n    return {call:async(name,args,guard)=>{assert.equal(name,'bili_preview_vision');assert.equal(guard.beforeRequest(),true);return {ok:false,status:'no_images_confirmed'}},stopAndWait:async()=>closed++}\n  }})\n  assert.deepEqual(result,{ok:false,status:'no_images_confirmed'});assert.equal(starts,1);assert.equal(closed,1)\n  const code=src('lib/vision_dsh.py')\n  assert.match(code,/def infer_via_host\\(prompt, images\\)/);assert.doesNotMatch(code,/subprocess\\.(?:run|Popen)|_vision_dsh_child_env/)\n})",
+      "date": "2026-12-14",
+      "reason": "dev.19 已退役 Headless 生产视觉；现行固定图片使用宿主原生模型、实际视频使用仅采样 MCP 和一次受限宿主调用。保留原视觉开关、精确路线、账号/轮次、失败回执、无工具和隐私保护；联合原生模型桥与真实 Python worker 回归。"
+    },
+    {
+      "file": "v281-release-welcome-features.test.mjs",
+      "oldCheck": "  assert.match(ui,/switchTab\\(mustReview\\?'firststart':\\(needsSetup\\|\\|wizardOptional\\)&&platformEnabled\\(state\\)&&!explicitTab\\?'firststart':initialTab&&tabAvailable\\(initialTab,state\\)\\?initialTab:needsSetup\\|\\|!platformUIReady\\(state\\)\\?'firststart':tabAvailable\\('life-agent',state\\)\\?'life-agent':'home'\\)/)\n  assert.match(ui,/const state=await readCapabilityState\\(\\);renderFirstStart\\(state\\)/)\n  assert.match(ui,/if\\(!state\\.welcomeSeen\\)await request\\('\\/onboarding\\/welcome'/)",
+      "newCheck": "  assert.match(ui,/const mustReview=state\\.guideRequired===true&&!mobileViewOnly/)\n  assert.match(ui,/switchTab\\(mustReview\\|\\|!capabilitiesReady\\(state\\)\\?'firststart':initialTab&&tabAvailable\\(initialTab,state\\)\\?initialTab:platformEnabled\\(state\\)&&\\(needsSetup\\|\\|!platformUIReady\\(state\\)\\)\\?'firststart':tabAvailable\\('life-agent',state\\)\\?'life-agent':'home'\\)/)\n  assert.match(ui,/if\\(state\\.guideRequired===false\\)\\{rememberWizard\\(''\\);setOverallDraft\\(null\\);wizardPaused=true;\\}\\s*renderFirstStart\\(state\\)/)\n  assert.match(ui,/if\\(!state\\.welcomeSeen&&state\\.guideRequired!==false\\)await request\\('\\/onboarding\\/welcome'/)",
+      "date": "2026-12-14",
+      "reason": "已完成向导的用户不应仅因新版本重进引导；现行使用真实能力就绪、guideRequired 和原深链接，保留旧弹窗退役及真正修复入口。"
+    },
+    {
+      "file": "v282-dev19-video-traffic-ui.test.mjs",
+      "oldCheck": "test('video traffic script is deployed and deployment consistency is guarded',()=>{\n  assert.match(read('lib/state.mjs'),/video_traffic\\.py/);\n  assert.match(read('index.js'),/流量统计脚本版本不一致/);",
+      "newCheck": "test('video traffic script is deployed and deployment consistency is guarded',async()=>{\n  const {mkdtempSync,writeFileSync,rmSync}=await import('node:fs');const {tmpdir}=await import('node:os');const {join}=await import('node:path');const {fileURLToPath}=await import('node:url')\n  const {ensureHomeFiles}=await import('../lib/state.mjs');const {mcpIntegrity}=await import('../lib/mcp-reviewed-repair.mjs')\n  const pluginDir=fileURLToPath(root),stateDir=mkdtempSync(join(tmpdir(),'traffic-integrity-'))\n  try{\n    ensureHomeFiles(pluginDir,stateDir)\n    assert.equal(mcpIntegrity({stateDir,pluginDir}).matched,true)\n    assert.equal(readFileSync(join(stateDir,'video_traffic.py'),'utf8'),read('lib/video_traffic.py'))\n    writeFileSync(join(stateDir,'video_traffic.py'),'# changed fixture')\n    const mismatch=mcpIntegrity({stateDir,pluginDir});assert.equal(mismatch.matched,false)\n    assert.equal(mismatch.files.find(f=>f.name==='video_traffic.py').matched,false)\n    assert.equal(readFileSync(join(stateDir,'video_traffic.py'),'utf8'),'# changed fixture')\n    assert.match(read('index.js'),/const integrity=mcpIntegrity\\(\\{stateDir,pluginDir\\}\\)\\s*if\\(integrity\\.matched\\)return true/)\n    assert.match(read('index.js'),/if \\(!assertSecureMcp\\(\\)\\) throw new Error/)\n  }finally{rmSync(stateDir,{recursive:true,force:true})}",
+      "date": "2026-12-14",
+      "reason": "版本检查集中到16文件 mcpIntegrity，不再依赖旧专用错误文案；实际铺设、篡改后拒绝、原件保全及生产拒绝入口均保留。"
+    },
+    {
+      "file": "v283-dev3-storage-vision-runtime-route.test.mjs",
+      "oldCheck": " assert.match(code,/env:visionEnv\\(\\{\\.\\.\\.route\\.env,BILI_DUTY_HOME:stateDir\\}\\)/)\n assert.match(code,/env:visionEnv\\(\\{\\.\\.\\.dsh\\.env,BILI_DUTY_HOME:stateDir\\}\\)/)",
+      "newCheck": " assert.match(code,/const visionEnv=extra=>visionPythonTempEnv\\(\\{home:stateDir,env:storagePyEnv\\(extra\\),create:false\\}\\)/)\n assert.match(code,/callScopedHostVision\\(\\{llm:native,selection:selected,custom:route,command:runtime\\.path,[\\s\\S]*?env:visionEnv\\(\\{BILI_DUTY_HOME:stateDir/)\n assert.match(code,/const env=visionEnv\\(\\{BILI_SHARED_READ_MINUTE_LIMIT:[\\s\\S]*?return callScopedNativeVision\\(\\{runtime:embeddingRuntime,modelId,command:runtime\\.path,home:stateDir,env,args/)\n assert.match(code,/const uvEnv = \\(extra = \\{\\}\\) => storagePyEnv\\(\\{/)\n assert.match(code,/mcp = new McpClient\\(\\{[\\s\\S]*?env: uvEnv\\(\\{ BILI_DUTY_HOME: stateDir/)\n const worker=requireSource('lib/scoped-host-vision-read.mjs')\n assert.match(worker,/makeClient\\(\\{command,args:\\[script\\],cwd:home,env:\\{\\.\\.\\.env,BILI_MCP_TOOLS:'bili_preview_vision'/)",
+      "date": "2026-12-14",
+      "reason": "现行原生宿主、内置视觉、普通 MCP 分别共用 storagePyEnv；旧 DSH CLI env 注入不再存在。保留本文件真实分盘、旧路径拒绝、文件验证及迁移人工验收回归。"
+    },
+    {
+      "file": "vision-diagnostics-v2439.test.mjs",
+      "oldCheck": " assert.match(source,/mcpWhitelist\\(sourceMode\\)\\.filter\\(name=>!\\['bili_subtitle','bili_transcribe_safe','bili_preview_vision'\\]/)\n assert.match(source,/list = \\[\\.\\.\\.\\(sourceMode==='home'\\?\\[\\]:\\['bili_search'\\]\\), 'bili_watch_video'/)\n assert.match(source,/bili_comments\\(bvid,num=10\\)/)",
+      "newCheck": " assert.match(source,/const earlyVisionPlan=visionDecision\\(\\{enabled:cfg\\.visionEnabled===true,/)\n assert.match(source,/const visualPromise=willInvokeVision\\?beginVideoObservationRead/)\n assert.match(source,/args=>readMedia\\('bili_preview_vision',args\\)/)\n assert.match(source,/\\.\\.\\.\\(dryRun\\?\\{capture_for_debug:true\\}:galleryCurrent\\(\\)\\?/)\n assert.match(source,/if\\(args\\.include_comments!==false\\)tasks\\.push\\(\\(async\\(\\)=>\\{try\\{comments=await readMedia\\('bili_comments',\\{bvid,num:10\\}\\)/)\n assert.match(source,/if\\(!videoVisionCurrent\\(visualEpoch\\)\\)vision=\\{ok:false,status:'vision-disabled'/)",
+      "date": "2026-12-14",
+      "reason": "原 Headless 选片白名单已退役；现行 executeWatchVideo 仍在独立意愿/视觉门禁之后采样，Debug 与画廊权限分离，评论独立读取，保留真实诊断与文件记录测试。"
+    },
+    {
+      "file": "v281-dev3b3313-vision-private-temp.test.mjs",
+      "oldCheck": "  assert.match(index,/env:visionEnv\\(\\),requiresMcp:true/)\n  assert.match(index,/env:environment,requiresMcp:true,timeoutMs:3000/)\n  assert.match(index,/const env=visionEnv\\(\\{BILI_DUTY_HOME:stateDir,BILI_VISION_DSH_ARGV:/)\n  assert.match(index,/const env=visionEnv\\(\\{BILI_VISION_ENABLED:'0'/)\n  assert.match(index,/BILI_VISION_PYTHON_REQUIRED/)\n  assert.ok(index.includes(\"'          TMPDIR: '+yq(posix(visionTempPath(stateDir)))\"))",
+      "newCheck": "  // Ordinary MCP uses the main runtime, not a second vision interpreter/temp.\n  assert.match(index,/probeVisionPythonAsync\\(cfg\\.pythonPath\\|\\|'',\\{home:stateDir,env:uvEnv\\(\\),requiresMcp:true,mainRuntime:true,timeoutMs:5000\\}\\)/)\n  assert.match(index,/const mainRuntime=resolvedVisionMode\\(\\)==='independent_local'\\s*try\\{environment=mainRuntime\\?uvEnv\\(\\):visionEnv\\(\\)\\}/)\n  assert.match(index,/env:environment,requiresMcp:true,mainRuntime,timeoutMs:3000/)\n  assert.match(index,/callScopedHostVision\\(\\{llm:native,selection:selected,custom:route,command:runtime\\.path,[\\s\\S]*?env:visionEnv\\(\\{BILI_DUTY_HOME:stateDir/)\n  assert.match(index,/const env=visionEnv\\(\\{BILI_SHARED_READ_MINUTE_LIMIT:[\\s\\S]*?return callScopedNativeVision\\(\\{runtime:embeddingRuntime,modelId,command:runtime\\.path,home:stateDir,env,args/)\n  assert.match(index,/const env=visionEnv\\(\\{BILI_VISION_ENABLED:'0'/)\n  assert.match(index,/instanceWork\\.run\\(\\(\\)=>probeHostVisionImage/)\n  assert.match(repair,/child\\.stdin\\.end\\(mainRuntime\\?MAIN_PYTHON_PROBE_SOURCE:VISION_PYTHON_PROBE_SOURCE\\)/)",
+      "date": "2026-12-14",
+      "reason": "主 MCP 内的 Ollama 必须探测其真实普通 Python TEMP；独立原生视觉采样与修复保持专用 TEMP，固定图片自检直接宿主，不再生成 Headless YAML。实际 async Python 双路径与媒体目录失败回归见 v281-dev3b37。"
     }
   ]
 }

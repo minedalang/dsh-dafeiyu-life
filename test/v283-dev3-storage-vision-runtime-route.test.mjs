@@ -159,8 +159,13 @@ test('visual feature disabled does not require Python inference runtime',()=>run
 test('all spawned video runtimes prioritize the migrated storage route over inherited shell env',()=>{
  const code=requireSource('index.js')
  assert.match(code,/const storagePyEnv = \(extra=\{\}\)=>pyEnv\(\{[\s\S]*?\.\.\.extra,[\s\S]*?HF_HOME:storageDataPath\(stateDir,'\.hf-cache'\),[\s\S]*?DSH_MEDIA_CACHE_HOME:storageDomainRoot\(stateDir,'media'\)/)
- assert.match(code,/env:visionEnv\(\{\.\.\.route\.env,BILI_DUTY_HOME:stateDir\}\)/)
- assert.match(code,/env:visionEnv\(\{\.\.\.dsh\.env,BILI_DUTY_HOME:stateDir\}\)/)
+ assert.match(code,/const visionEnv=extra=>visionPythonTempEnv\(\{home:stateDir,env:storagePyEnv\(extra\),create:false\}\)/)
+ assert.match(code,/callScopedHostVision\(\{llm:native,selection:selected,custom:route,command:runtime\.path,[\s\S]*?env:visionEnv\(\{BILI_DUTY_HOME:stateDir/)
+ assert.match(code,/const env=visionEnv\(\{BILI_SHARED_READ_MINUTE_LIMIT:[\s\S]*?return callScopedNativeVision\(\{runtime:embeddingRuntime,modelId,command:runtime\.path,home:stateDir,env,args/)
+ assert.match(code,/const uvEnv = \(extra = \{\}\) => storagePyEnv\(\{/)
+ assert.match(code,/mcp = new McpClient\(\{[\s\S]*?env: uvEnv\(\{ BILI_DUTY_HOME: stateDir/)
+ const worker=requireSource('lib/scoped-host-vision-read.mjs')
+ assert.match(worker,/makeClient\(\{command,args:\[script\],cwd:home,env:\{\.\.\.env,BILI_MCP_TOOLS:'bili_preview_vision'/)
 })
 function requireSource(name){return readFileSync(new URL('../'+name,import.meta.url),'utf8')}
 

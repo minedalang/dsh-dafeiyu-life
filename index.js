@@ -2261,7 +2261,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
        resolvedVisionMode()==='independent_local'&&process.platform==='win32'&&
        storageLayout.domains.media.configured){
       let check
-      try{check=await probeVisionPythonAsync(cfg.pythonPath||'',{home:stateDir,env:visionEnv(),requiresMcp:true,timeoutMs:5000})}
+      try{check=await probeVisionPythonAsync(cfg.pythonPath||'',{home:stateDir,env:uvEnv(),requiresMcp:true,mainRuntime:true,timeoutMs:5000})}
       catch{check={ok:false,reason:'vision_temp_unavailable'}}
       if(!check.ok)throw new VideoReadFailure('vision-local-python-unavailable','视频实际 MCP Python 未通过外迁目录读写/依赖检查（'+
         String(check.reason||'runtime_execution_failed')+' / '+String(check.stage||'unknown')+
@@ -4258,7 +4258,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     if(visualHealthCheck&&Date.now()-visualHealthCheck.at<30000)return visualHealthCheck.promise
     const promise=(async()=>{
       let environment
-      try{environment=visionEnv()}
+      const mainRuntime=resolvedVisionMode()==='independent_local'
+      try{environment=mainRuntime?uvEnv():visionEnv()}
       catch{return {status:'unhealthy',reason:'vision_temp_unavailable',checked:0}}
       // Ollama executes in cfg.pythonPath inside the primary MCP. A healthy
       // independent vision candidate must not make this production route green.
@@ -4268,7 +4269,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
           home:stateDir,workdir:process.cwd(),env:environment,platform:'win32'}).slice(0,4)
       let reason='missing_runtime',stage='',checked=0
       for(const python of candidates){
-        const check=await probeVisionPythonAsync(python,{home:stateDir,env:environment,requiresMcp:true,timeoutMs:3000})
+        const check=await probeVisionPythonAsync(python,{home:stateDir,env:environment,requiresMcp:true,mainRuntime,timeoutMs:3000})
         checked++
         if(check.ok)return {status:'healthy',reason:'healthy',checked}
         reason=check.reason||reason

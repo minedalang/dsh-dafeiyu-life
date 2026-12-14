@@ -17,10 +17,18 @@ test('本地识图方式禁用DSH模型填写区域而不改变保存值',()=>{
   assert.match(js,/\$\('local-vision-controls'\)\.hidden=!local/)
   assert.match(js,/payload\.visionMode=\$\('models-vision-mode'\)\.value/)
 })
-test('DSH失败提示不把子会话失败误认为模型无图片能力',()=>{
-  const py=readFileSync(new URL('../lib/vision_dsh.py',import.meta.url),'utf8')
-  assert.match(py,/def _safe_dsh_headless_diagnostic/)
-  assert.match(py,/普通 Session 可识图不代表独立 Headless/)
-  assert.match(py,/result\.stderr,result\.stdout,result\.returncode/)
-  assert.doesNotMatch(py,/DSH 视觉会话异常结束（exit=.*检查模型 Provider \/ 图片能力/)
+test('宿主视觉传输故障不冒充模型不支持图片，保留真实阶段且不泄漏错误原文',async()=>{
+  const {probeHostVisionImage}=await import('../lib/dsh-vision-review.mjs')
+  const {createDshVisionReview}=await import('../lib/dsh-vision-review.mjs')
+  const route={provider:'fixture',model:'vision',execution:'host',complete:true}
+  let requests=0
+  const llm={async *stream(){requests++;throw Error('ECONNRESET PRIVATE_PROVIDER_PAYLOAD')}}
+  const result=await probeHostVisionImage({llm,custom:route})
+  assert.equal(result.ok,false);assert.equal(result.diagnosticCode,'network')
+  assert.equal(result.diagnostics.providerApi.status,'failed')
+  assert.equal(result.diagnostics.modelAnswer.status,'missing')
+  assert.doesNotMatch(JSON.stringify(result),/PRIVATE_PROVIDER_PAYLOAD|不支持图片/)
+  const review=createDshVisionReview({getRoute:()=>route,probe:()=>probeHostVisionImage({llm,custom:route})})
+  await assert.rejects(review.verify());assert.equal(review.isVerified(),false)
+  assert.equal(review.status().diagnostics.cliProcess.status,'not_run');assert.equal(requests,2)
 })
