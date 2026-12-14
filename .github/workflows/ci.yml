@@ -43,7 +43,8 @@ jobs:
       - name: Full Node regression
         run: |
           mkdir -p test-results
-          node --test --test-reporter=./scripts/ci-test-reporter.mjs --test-reporter=tap --test-reporter-destination=stdout --test-reporter-destination=test-results/node-full.tap test/*.test.mjs
+          # Match the validated Windows full concurrency; retain all files and native exit status.
+          node --test --test-concurrency=2 --test-reporter=./scripts/ci-test-reporter.mjs --test-reporter=tap --test-reporter-destination=stdout --test-reporter-destination=test-results/node-full.tap test/*.test.mjs
       - name: Upload full Node TAP log
         if: ${{ always() }}
         uses: actions/upload-artifact@v4

@@ -52,7 +52,7 @@ test('user-facing current version and debug explicitly expose per-board outcome'
  const page=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
  const manifest=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'))
- assert.match(client,/aria-label':'2\.8\.6 开发版亮点/)
+ assert.match(client,/aria-label':'2\.8\.6 版本亮点/)
  assert.match(client,/✨ 2\.8\.6 · 记忆换芯，生活接续，运行减负/)
  assert.doesNotMatch(client,/✨ 2\.8\.1 版本亮点/)
  assert.match(page,/视觉模型逐张分镜回执/)
