@@ -53,5 +53,5 @@ test('2.8.6 收口特性在首页、原生设置及发行资料一致，不承�
   const notes=docs[2],guide=read('docs/release/2.8.6-user-upgrade-guide.md');
   for(const phrase of ['同源回环','DSHA 全链路','原生 Android','手机新配置','3200','PR #26','未知'])assert.ok(notes.includes(phrase),phrase);
   for(const phrase of ['双向切换图标','DSHA 本机引擎','手机连接远程 DSH','不以桌面全量代替移动端通过'])assert.ok(guide.includes(phrase),phrase);
-  assert.match(notes,/实际渠道发布时间以发布结果为准/);assert.match(read('docs/release/2.8.6-release-checklist.md'),/releaseReady:false/);
+  assert.match(notes,/实际渠道发布时间以发布结果为准/);assert.match(read('docs/release/2.8.6-release-checklist.md'),/^\*\*状态：releaseReady:(?:false|true)。\*\*$/m);
 });

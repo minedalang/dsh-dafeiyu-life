@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync,readdirSync} from 'node:fs'
 import {resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {validateRelease} from '../scripts/check-release.mjs'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
 const pkg=JSON.parse(readFileSync(resolve(root,'package.json'),'utf8'))
@@ -49,12 +50,21 @@ test('2.8.6 release preparation ships both release notes and publish instruction
 });
 
 
-test('RC maintainer acceptance guide is shipped and stable release remains unsigned',()=>{
+test('RC guide is shipped and stable release guard follows the unique actual acceptance state',()=>{
  const file='docs/release/2.8.6-rc-acceptance.md';
  assert.ok(included.has(file));
  const guide=readFileSync(resolve(root,file),'utf8');
  for(const marker of ['run-tests.bat full','FULL_EXIT','B09','C01','D05','check-market-handoff.mjs','releaseReady:false'])assert.ok(guide.includes(marker),marker);
- assert.match(readFileSync(resolve(root,'docs/release/2.8.6-release-checklist.md'),'utf8'),/\*\*状态：releaseReady:false。\*\*/);
+ const gate='docs/release/2.8.6-release-checklist.md';
+ const read=name=>readFileSync(resolve(root,name),'utf8');
+ const states=[...read(gate).matchAll(/^\*\*状态：releaseReady:(true|false)。\*\*$/gm)];
+ assert.equal(states.length,1,'exactly one authoritative release acceptance state');
+ const lock=JSON.parse(read('package-lock.json'));
+ if(pkg.version==='2.8.6'){
+   if(states[0][1]==='true')assert.doesNotThrow(()=>validateRelease(pkg,lock,'v2.8.6',read));
+   else assert.throws(()=>validateRelease(pkg,lock,'v2.8.6',read),/maintainer acceptance/);
+   assert.throws(()=>validateRelease(pkg,lock,'v2.8.6',name=>name===gate?read(name).replace(states[0][0],'**状态：releaseReady:false。**'):read(name)),/maintainer acceptance/);
+ }
 });
 
 
