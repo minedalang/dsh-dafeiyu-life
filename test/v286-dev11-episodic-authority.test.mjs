@@ -283,3 +283,25 @@ test('selected SQLite replacement binds portable text to the actual snapshot and
  assert.throws(()=>storage.replace(invalid),/身份重复/)
  assert.deepEqual(readFileSync(db),saved)
 })
+
+test('SQLite authority and portable restore preserve exact historical multi-feelings without reviving forgotten source',nativeOnly,t=>{
+ const {root,file,db}=fixture(t);let clock=now,gateway
+ const bvid='BV1234567890',actorUid='202',incomingRpid='901',eventKey=`social:${actorUid}:${bvid}:${incomingRpid}`
+ const reply='我觉得“这些不同的想法”都值得了解',additionalFeelings=[{mood:'warm',intensity:1},{mood:'sad',intensity:2}]
+ const reopen=()=>{gateway?.close();gateway=createLifeMemoryGateway({dataDir:root,getAccountTag:()=>tag,getConfig:()=>({mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:15}),now:()=>clock,logger:{warn(){}}});return gateway}
+ try{
+  select(file,db);reopen();const locator=readFileSync(file)
+  assert.equal(gateway.recordEvents([{kind:'social',key:eventKey,bvid,actorUid,text:'我曾经认真考虑这个讨论',accountTag:tag,at:now-1000}]).added,1)
+  assert.equal(gateway.recordSocialReply({actorUid,bvid,incomingRpid,text:reply,at:now-1000}).ok,true)
+  assert.equal(gateway.recordEpisodeEmotion({accountTag:tag,eventKey,mood:'curious',intensity:2,at:now,additionalFeelings}).ok,true)
+  const expected={mood:'curious',intensity:2,at:now,source:'comment-model',additionalFeelings}
+  const current=()=>gateway.publicSocialEvidence(3,{includeEmotion:true})[0]?.historicalFeeling
+  assert.deepEqual(current(),expected);reopen();assert.deepEqual(current(),expected);assert.equal(gateway.publicSocialEvidence()[0].ownText,reply)
+  const backup=createLifeMemoryBackup(root),snapshot=JSON.parse(backup.files['life-memory/episodic.json'])
+  assert.deepEqual(snapshot.episodes.find(e=>e.key===eventKey).emotionObservation.additionalFeelings,additionalFeelings)
+  assert.equal(snapshot.episodes.find(e=>e.key===eventKey).ownPublicText,reply)
+  gateway.close();gateway=null;restoreLifeMemoryBackup(root,backup);reopen();assert.deepEqual(current(),expected);assert.equal(gateway.publicSocialEvidence()[0].ownText,reply)
+  clock=now+500*86400000;gateway.decay();gateway.close();gateway=null;restoreLifeMemoryBackup(root,backup);reopen()
+  assert.equal(current(),undefined);assert.ok(readAuthoritativeEpisodicSnapshot(file).snapshot.episodes.every(e=>!e.emotionObservation&&!Object.hasOwn(e,'ownPublicText')));assert.deepEqual(readFileSync(file),locator)
+ }finally{gateway?.close()}
+})

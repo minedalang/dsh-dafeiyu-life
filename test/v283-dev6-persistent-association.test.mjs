@@ -589,3 +589,20 @@ test('ordinary owner recall strengthens only a delivered original quote in a com
 test('dev99 old relation discards stale malformed model response on host epoch change independently of tracker',()=>setup(async x=>{
  const f=await reviewedPairFixture(x,(_rows,ctx)=>{ctx.changeHostEpoch();return 'invalid stale response'});const r=await f.life.reflect({force:true});assert.equal(r.skipped,'association-source-changed');assert.equal(x.g.status().associations.active,0);assert.equal(f.life.status().failedRunsToday,0);assert.deepEqual(f.counts(),{calls:2,insights:1,moods:0,traits:1})
 }))
+
+// Per-maintenance endpoint/fingerprint reuse must not trust a previous read.
+test('prune uses exact current endpoint, original first valid edge and cap across repeated shared endpoints',async()=>{
+ const {pruneAssociations,associationText}=await import('../lib/life-memory-associations.mjs')
+ const rows=Array.from({length:3200},(_,i)=>({id:'e-'+i.toString(16).padStart(18,'0'),kind:'watch',visibility:'public-event',stage:'clear',accountTag:A,at:NOW-1000,text:'真实经历 '+i}))
+ const fp=e=>receipt(JSON.stringify([e.id,e.accountTag,e.visibility,e.stage,e.kind,e.at,'',associationText(e.text)]))
+ const edge=(a,b,type='concept')=>({id:receipt([a.id,b.id,type].join('|')).slice(0,32),type,accountTag:A,ends:[a.id,b.id],fingerprints:[fp(a),fp(b)],createdAt:NOW-1000,updatedAt:NOW-1000,receipts:[receipt('test')]})
+ const edges=Array.from({length:514},(_,i)=>edge(rows[0],rows[i+1]))
+ const differentType=edge(rows[0],rows[1],'context'),invalid={...edges[0],fingerprints:[receipt('invalid'),edges[0].fingerprints[1]]}
+ const all=[null,invalid,edges[0],edges[0],differentType,...edges.slice(1)]
+ assert.deepEqual(pruneAssociations(all,rows,NOW),[edges[0],differentType,...edges.slice(1,511)])
+ assert.deepEqual(pruneAssociations(all,[...rows,{...rows[0],text:'已经改变'}],NOW),[])
+ assert.deepEqual(pruneAssociations(all,rows,NOW),[edges[0],differentType,...edges.slice(1,511)])
+ const changed=rows.map((r,i)=>i===1?{...r,stage:'fuzzy'}:r)
+ assert.deepEqual(pruneAssociations(all,changed,NOW),edges.slice(1,513))
+ assert.deepEqual(pruneAssociations(all,rows,NOW+61*DAY),[])
+})

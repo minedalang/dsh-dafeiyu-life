@@ -85,3 +85,35 @@ test('局部覆盖只来自准确当前清晰公开代表经历，不转移旧�
  x.account(B);assert.ok(!projection(x,[],[]).nodes.some(n=>n.partialCoverage),'原账号证据不能继续交付');
  x.account(A);x.clock(NOW+500*DAY);assert.ok(!projection(x,[],[]).nodes.some(n=>n.partialCoverage),'遗忘后无覆盖数据')
 }))
+
+// Actual interaction -> exact receipt -> authoritative memory. No current mood
+// inference and no expansion of the existing emotion-edge matching contract.
+for(const mode of ['multi','invalid','disabled','scope-changed','duplicate','legacy'])test('public historical feeling retains only exact same-event signals: '+mode,()=>setup(async x=>{
+ const e=social(),other=social('9999'),reply='我觉得这个讨论真的很值得继续了解';x.g.recordEvents([e,other]);
+ assert.equal(x.g.recordSocialReply({actorUid:e.actorUid,bvid:e.bvid,incomingRpid:'5678',text:reply,at:e.at}).ok,true)
+ const feelings=[{mood:'warm',intensity:1},{mood:'sad',intensity:2}]
+ const modelFeelings=mode==='legacy'?undefined:mode==='invalid'?[{mood:'joyful',intensity:1}]:[...feelings].reverse()
+ let live=true,calls=0,observations=0
+ const mood=createEmotionalState({dataDir:x.dir,now:()=>NOW,isEnabled:()=>mode!=='disabled'})
+ const batch=createInteractionBatcher({delayMs:1,getPersona:()=>'',captureReadScope:()=>()=>live,logger:{warn(){}},invoke:async()=>{calls++;return JSON.stringify({items:[{id:'0',action:'reply',reply,mood:'joyful',intensity:2,additional_feelings:modelFeelings}]})},onEmotion:o=>{const r=mood.update(o);if(mode==='scope-changed')live=false;return mode==='duplicate'?{...r,duplicate:true}:r},onEmotionContext:o=>{if(o.observation){observations++;assert.equal(x.g.recordEpisodeEmotion(o.observation).ok,true)}}})
+ try{
+  const run=batch.generate({kind:'comment',uid:e.actorUid,bvid:e.bvid,incomingRpid:'5678',text:e.text,verifiedCommentSource:true,emotionAccountTag:A})
+  if(mode==='scope-changed')await assert.rejects(run,/scope-changed/);else await run
+  assert.equal(calls,1)
+  const good=['multi','legacy'].includes(mode);assert.equal(observations,good?1:0)
+  const expected={mood:'joyful',intensity:2,at:NOW,source:'comment-model',...(mode==='multi'?{additionalFeelings:feelings}:{})}
+  const lookup=()=>x.g.publicSocialEvidence(3,{includeEmotion:true}).find(row=>row.ownText===reply)?.historicalFeeling
+  assert.deepEqual(lookup(),good?expected:undefined)
+  assert.ok(x.g.publicSocialEvidence(3).every(row=>!row.historicalFeeling))
+  if(good){
+   // Existing graph/association proof continues to use its original primary signal.
+   assert.deepEqual(proof(x).emotions,[{id:eid(e.key),mood:'joyful',intensity:2,at:NOW,source:'comment-model'}])
+   assert.equal(x.g.recordEpisodeEmotion({accountTag:A,eventKey:e.key,mood:'sad',intensity:2,at:NOW,additionalFeelings:[{mood:'curious',intensity:3}]}).duplicate,true)
+   assert.equal(x.g.recordEpisodeEmotion({accountTag:A,eventKey:other.key,mood:'sad',intensity:2,at:NOW,additionalFeelings:[{mood:'sad',intensity:1}]}).ok,false)
+   assert.equal(x.g.recordEpisodeEmotion({accountTag:B,eventKey:e.key,mood:'joyful',intensity:2,at:NOW,additionalFeelings:feelings}).ok,false)
+   x.reopen();assert.deepEqual(lookup(),expected)
+   x.account(B);assert.equal(lookup(),undefined);x.account(A);assert.deepEqual(lookup(),expected)
+   x.clock(NOW+500*DAY);assert.equal(lookup(),undefined)
+  }
+ }finally{batch.stop()}
+}))
