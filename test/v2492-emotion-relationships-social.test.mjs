@@ -8,7 +8,8 @@ import {recordFriendInteraction,listFriendRelationships,friendRelationshipContex
 import {buildLifeTimeline} from '../lib/life-timeline.mjs'
 import {createSocialIntentEngine} from '../lib/social-intentions.mjs'
 import {createInteractionBatcher} from '../lib/interaction-batch.mjs'
-import {__test as reflectionTest} from '../lib/life-reflection.mjs'
+import {createLifeReflection,__test as reflectionTest} from '../lib/life-reflection.mjs'
+import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
 import {allowedPath,createBackup} from '../lib/data-backup.mjs'
 import {normalizeCoreInterestTopics,selectionInterests,recordInterestEvents} from '../lib/life-interests.mjs'
 const mk=()=>mkdtempSync(join(tmpdir(),'dafeiyu-v2492-'))
@@ -202,4 +203,36 @@ test('full emotion history and 4000 idempotency receipts survive old large snaps
   assert.equal(next.appliedEventKeys.length,4000);assert.equal(next.history.length,100)
   assert.ok(next.appliedEventKeys.includes(keys.at(-1)))
  }finally{rmSync(home,{recursive:true,force:true})}
+})
+
+for(const kind of ['comment','dm'])test(`same ${kind} model decision records multiple feelings atomically, malformed optional data does not block reply`,async()=>{
+ const home=mk(),mood=createEmotionalState({dataDir:home}),seen=[],contexts=[]
+ let additional=[{mood:'sad',intensity:2},{mood:'curious',intensity:1}]
+ const b=createInteractionBatcher({delayMs:1,getPersona:()=>'',invoke:async prompt=>{seen.push(prompt);return JSON.stringify({items:[{id:'0',action:'reply',reply:'自然交流',mood:'joyful',intensity:2,additional_feelings:additional}]})},onEmotion:x=>mood.update(x),onEmotionContext:x=>contexts.push(x)})
+ try{
+  assert.equal(await b.generate({kind,uid:'11111',text:'不应该进入情绪文件的原文'}),'自然交流')
+  assert.match(seen[0],/additional_feelings/)
+  let state=mood.snapshot();assert.equal(state.history.length,1);assert.deepEqual(state.layers.feelings.map(x=>x.mood).sort(),['curious','joyful','sad']);assert.equal(state.history[0].additionalFeelings.length,2)
+  assert.equal(contexts.length,1);assert.doesNotMatch(readFileSync(join(home,'life-memory','emotional-state.json'),'utf8'),/11111|不应该进入情绪文件的原文/)
+  additional=[{mood:'joyful',intensity:1}]
+  assert.equal(await b.generate({kind,uid:'11111',text:'第二条互动'}),'自然交流')
+  assert.equal(mood.snapshot().history.length,1);assert.equal(contexts.length,1);assert.equal(seen.length,2)
+ }finally{b.stop();rmSync(home,{recursive:true,force:true})}
+})
+
+test('public reflection commits one mixed-feeling event via the original batch key; private, partial and malformed input remain excluded',async()=>{
+ const dataDir=mk(),tag='a'.repeat(16),at=Date.parse('2026-11-01T00:00:00Z'),config=()=>({mainSessionMemoryEnabled:true,mainSessionMemoryAutoBili:true,mainSessionReflectionAuto:true,mainSessionReflectionMinCandidates:1,mainSessionMemoryHalfLifeDays:30}),logger={warn(){}}
+ const g=createLifeMemoryGateway({dataDir,getConfig:config,getAccountTag:()=>tag,now:()=>at,logger}),mood=createEmotionalState({dataDir,now:()=>at})
+ const mixed={mood:'warm',intensity:2,additional_feelings:[{mood:'sad',intensity:1}]},raw=JSON.stringify({memories:[],note:'',mood_update:mixed});let calls=0
+ const r=createLifeReflection({dataDir,getConfig:config,getAccountTag:()=>tag,memoryGateway:g,now:()=>at,logger,commitMemories:()=>({added:0,rows:[]}),onEmotion:x=>mood.update(x),invokeModel:async p=>{calls++;assert.match(p,/additional_feelings/);return raw}})
+ try{
+  const event={kind:'watch',key:'watch:mixed-emotion',accountTag:tag,bvid:BV,title:'公开学习经历',at}
+  g.recordEvents([event]);r.addEvents([event]);const result=await r.reflect({force:true});assert.equal(result.ok,true,JSON.stringify(result));assert.equal(calls,1)
+  const s=mood.snapshot();assert.equal(s.history.length,1);assert.deepEqual(s.layers.feelings.map(x=>x.mood).sort(),['sad','warm']);assert.equal(s.history[0].additionalFeelings.length,1)
+  const stored=JSON.parse(readFileSync(join(dataDir,'life-memory','emotional-state.json'),'utf8'));assert.match(stored.history[0].eventKey,/^[a-f0-9]{32}$/)
+  assert.equal(mood.update({mood:'warm',intensity:2,additionalFeelings:[{mood:'sad',intensity:1}],source:'life-reflection',eventKey:stored.history[0].eventKey}).duplicate,true)
+  assert.equal(mood.snapshot().history.length,1)
+  assert.equal(reflectionTest.validateOutput(raw,[{id:'c',kind:'watch',evidenceCoverage:'partial'}]).moodUpdate,null)
+  assert.equal(reflectionTest.validateOutput(JSON.stringify({memories:[],mood_update:{...mixed,additional_feelings:[{mood:'warm',intensity:1}]}}),[{id:'c',kind:'watch',evidenceCoverage:'complete'}]).moodUpdate,null)
+ }finally{r.stop?.();g.close();rmSync(dataDir,{recursive:true,force:true})}
 })

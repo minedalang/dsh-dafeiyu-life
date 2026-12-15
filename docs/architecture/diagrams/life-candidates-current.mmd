@@ -1,3 +1,7 @@
+%% 2.8.7-dev.4 §7.19：原互动/主人私信/公开反思可选同次多感受，共用原原子状态和强度/投递/批次保护。原公开评论主感受凭据随对应本人已确认公开回复进入普通 Life/owner-idle 历史语境，关闭情绪不投影，公开搜索及动态素材不传该字段；无新增存储、模型、调度、行为映射或权限。
+%% 2.8.7-dev.4 §7.18：原 emotional-state 首个新有效事件 v1→v2，3h 独立即时感受/72h 慢速心境解析投影；主 Session 原 feel 同次可选多感受，旧历史/回执/印记保留。原 Life/Voice、脱敏轨迹、管理页与备份接线，来源精确联想仍待，无新增定时器/Agent/行为映射。
+%% 2.8.7-dev.4：原已结算公开反思引用的准确 Gateway 来源，仅普通 Life 自选公开搜索后复用已确认本人公开文字，与近期来源去重；未公开反思正文/ID/私密/外层理由不进隔离构思，新增实际材料沿原活体守卫复核。无新模型/调度/额度。
+%% 2.8.7-dev.4：本人已确认公开评论/回复升级为普通 active Life 历史语义材料，不依赖主人联系资格；选择公开搜索时复用原隔离构思，仅传清洗后的本人公开文字，无目标/ID/原外层理由，复核同次活体来源。
 %% 2.8.7-dev.4：原已结算公开反思通过候选双向凭据、原长期认识与 Gateway 当前账号清晰来源复核，作为普通 active Life 的可选历史认识；owner-idle 沿原主 Session 交接复核。不新增唤醒/模型/权限，不进入公开草稿或搜索词。
 %% 2.8.7-dev.4 阶段复审：普通 active Life 同次选择动态精确公开来源，原草稿/一次性发布证明；小时仅核验，原评论唤醒进入普通 Life。实际尝试日计额度；当前新鲜公开视觉活动可选择同一动态事务；精确视觉投影入来源证明，原探索保留。
 %% dev.4: 原已核验评论好奇线索的主观问题/时间进入原 Planner；现行节点、优先及事务不变。
@@ -390,6 +394,10 @@ flowchart LR
   reflection --> planner
   settledPublicInsight287["已结算公开反思：原候选与长期认识双向凭据、Gateway 活体复核"]
   reflection -.-> settledPublicInsight287 --> planner
+  ownPublicWords287["本人已确认公开评论/回复：原 Gateway 活体历史材料"] --> planner
+  ownWordsTopic287["原隔离公开主题构思：仅选用已清洗本人公开文字"]
+  planner -.-> ownWordsTopic287
+  ownPublicWords287 -.-> ownWordsTopic287
   ownerChat --> planner
   eventRefs -.-> planner
   rest["skip：自愿休息；不能与技术失败混为一谈"]
@@ -412,6 +420,8 @@ flowchart LR
 %% @code intentions | lib/life-opportunities.mjs | const intentions=
 %% @code social | lib/life-agent-events.mjs | const TYPES=new Set
 %% @code video | lib/autonomous-planner.mjs | if(homeEnabled&&lifeSkills.some
+%% @code ownPublicWords287 | index.js | getLifePublicWords:({accountTag})=>
+%% @code ownWordsTopic287 | lib/autonomous-planner.mjs | const ownWords=publicWords.map
 %% @code settledPublicInsight287 | lib/life-reflection.mjs | const publicInsightContext=
 %% @code reflection | lib/life-reflection.mjs | canAutoReflect
 %% @code eventRefs | lib/life-agent-events.mjs | export const lifeEventDebugRef

@@ -13,6 +13,7 @@ import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
 import {createLifeAgentEvents,publicVisualExperienceCueSource} from "../lib/life-agent-events.mjs"
 import {createMemoryRetriever} from '../lib/memory-retriever.mjs'
 import {createLifeReflection} from '../lib/life-reflection.mjs'
+import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
 import {createLongTermMemory} from '../lib/long-term-memory.mjs'
 import {preparePrivateLifeEvent} from '../lib/life-private-policy.mjs'
 import {createEmotionalState} from '../lib/emotional-state.mjs'
@@ -522,7 +523,7 @@ for(const mode of ['send','skip','cooldown','forgotten-before-model','forgotten-
  if(mode==='cooldown'){const prior=scope+':'+ 'f'.repeat(24);assert.equal(bridge.reserveOwnerContact({sourceKey:prior,channel:'main'}).ok,true);assert.equal(bridge.settleOwnerContact({sourceKey:prior,status:'queued'}).ok,true)}
  const planner=createAutonomousPlanner({dataDir:dir,getConfig:()=>cfg,now:()=>plannerClock,getLifeAccountTag:()=>account,getLifeEvents:()=>journal.peek(),getLifeEventStatus:()=>journal.status(),getTodos:()=>[],settleLifeEvents:(ids,why)=>journal.settle(ids,why),offerLifeWake:e=>journal.offer(e),
   getRecentLifeVideoMemory:o=>retriever.contextualVisualRecall(o),validateLifeVideoMemory:o=>retriever.validateContextualVisualRecall(o),
-  getOwnerChatReadiness:()=>{const idle=bridge.idleContactCandidate(scope);return {...idle,mainAvailable:idle.eligible,idleEligible:idle.eligible,idleSourceKey:idle.sourceKey}},
+  getOwnerChatReadiness:()=>{if(mode==='owner-disabled')return {eligible:false};const idle=bridge.idleContactCandidate(scope);return {...idle,mainAvailable:idle.eligible,idleEligible:idle.eligible,idleSourceKey:idle.sourceKey}},
   runOwnerChat:async input=>{handoffs++;assert.equal(input.id,cue.id);assert.equal(input.ownerLifeContext.exactObservation,true);assert.equal(input.ownerLifeContext.visualExperiences.length,1);assert.equal(input.ownerLifeContext.visualExperiences[0].ownerObservationEventId,cue.id);assert.ok(input.ownerLifeContext.visualExperiences[0].untrustedSceneNotes.includes(note));if(mode==='forgotten-before-dispatch')clock+=30*86400000;if(mode==='account-changed-before-dispatch')account='b'.repeat(16);return host(input)},
   invokeModel:async prompt=>{decisionPrompt=prompt;return JSON.stringify((mode==='skip'||mode==='forgotten-before-model'||mode==='cooldown'&&plannerClock===at)?{action:'skip'}:{action:'talk_to_owner',id:cue.id,reason:'想讨论制作工具的新想法'})},reflectionStatus:()=>({canAutoReflect:false,pending:0}),executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
  const result=await planner.tick({force:true})
@@ -531,8 +532,8 @@ for(const mode of ['send','skip','cooldown','forgotten-before-model','forgotten-
  else{assert.equal(h.calls.length,0);assert.equal(handoffs,['forgotten-before-dispatch','account-changed-before-dispatch'].includes(mode)?1:0);if(mode==='cooldown'){assert.ok(journal.peek().some(e=>e.id===cue.id));plannerClock=clock=at+30*60_000;h.setTime(plannerClock);const after=await planner.tick({force:true});assert.equal(after.result,'owner-chat-queued');assert.equal(h.calls.length,1);assert.ok(h.calls[0].content[0].text.includes(note));}if(mode==='forgotten-before-model')assert.ok(!decisionPrompt.includes(note))}
 })
 
-for(const mode of ['send','skip','disabled','forgotten-before-dispatch','account-changed-before-dispatch','generation-changed-before-dispatch','forgotten-during-model','cooldown'])test('owner-idle uses confirmed public words without requiring video: '+mode,async t=>{
- const h=harness(),dir=h.dir;let clock=at,account=scope,generation=1,decisionPrompt='',handoffs=0
+for(const mode of ['send','skip','disabled','forgotten-before-dispatch','account-changed-before-dispatch','generation-changed-before-dispatch','forgotten-during-model','cooldown','owner-disabled','search','search-stop','search-forgotten','search-generation','search-memory-off','manual-search','emotion-disabled'])test('owner-idle uses confirmed public words without requiring video: '+mode,async t=>{
+ const h=harness(),dir=h.dir;let clock=at,account=scope,generation=1,decisionPrompt='',handoffs=0,searchPrompt='',searchReads=0
  const cfg={...config(),mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:15,autonomousPlannerEnabled:true,autonomousPlannerDailyLimit:6,autonomousPlannerMinutes:5,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}
  const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>account,getConfig:()=>cfg,now:()=>clock})
  t.after(()=>{gateway.close();h.cleanup()})
@@ -543,34 +544,56 @@ for(const mode of ['send','skip','disabled','forgotten-before-dispatch','account
   {kind:'comment',accountTag:'b'.repeat(16),bvid:bv,key:'comment:foreign',text:foreign,at:at-1000},
   {kind:'private-social',accountTag:scope,key:'private:friend-dm:'+'a'.repeat(20),visibility:'friend-private',subjectUid:'202',privacyReviewed:true,sensitivity:'low',text:privateText,at:at-1000}]).added,4)
  assert.equal(gateway.recordSocialReply({actorUid:'202',bvid:bv,incomingRpid:'901',text:reply,at:at-2000}).ok,true)
+ assert.equal(gateway.recordEpisodeEmotion({accountTag:scope,eventKey:`social:202:${bv}:901`,mood:'curious',intensity:2,at}).ok,true)
  assert.equal(gateway.publicSocialEvidence(3).length,2)
+ assert.ok(gateway.publicSocialEvidence(3).every(row=>!row.historicalFeeling))
+ const projected=gateway.publicSocialEvidence(3,{includeEmotion:true});assert.deepEqual(projected.find(row=>row.ownText===reply).historicalFeeling,{mood:'curious',intensity:2,at,source:'comment-model'});assert.equal(projected.find(row=>row.ownText===own).historicalFeeling,undefined)
  const bridge=h.make(),source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
- const start=source.indexOf('    getOwnerRecentPublicWords:('),begin=source.indexOf('    runOwnerChat:async(',start),end=source.indexOf('    // The planner can prioritize',begin)
+ const start=source.indexOf('    getLifePublicWords:('),begin=source.indexOf('    runOwnerChat:async(',start),end=source.indexOf('    // The planner can prioritize',begin)
  assert.ok(start>=0&&begin>start&&end>begin)
  const binding={generation:()=>generation,status:()=>({blocked:false})}
- const publicWords=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','return ({'+source.slice(start,begin)+'}).getOwnerRecentPublicWords')(cfg,binding,()=>account,{current:()=>true},gateway)
+ const publicWords=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','return ({'+source.slice(start,begin)+'}).getLifePublicWords')(cfg,binding,()=>account,{current:()=>true},gateway)
  const host=new Function('cfg','refreshCfg','isLocalOwnerContactScope','trustedLifeAccountTag','accountBinding','mainSessionBridge','return ({'+source.slice(begin,end)+'}).runOwnerChat')(cfg,()=>{},()=>false,()=>account,binding,bridge)
  if(mode==='disabled')cfg.mainSessionMemoryEnabled=false
+ if(mode==='emotion-disabled')cfg.emotionSystemEnabled=false
+ const searchMode=mode.startsWith('search')||mode==='manual-search'
+ if(mode==='owner-disabled'||searchMode)cfg.ownerSpontaneousChatEnabled=false
+ if(mode==='search-memory-off')cfg.mainSessionMemoryEnabled=false
  if(mode==='cooldown'){const sourceKey=scope+':'+ 'f'.repeat(24);assert.equal(bridge.reserveOwnerContact({sourceKey,channel:'main'}).ok,true);assert.equal(bridge.settleOwnerContact({sourceKey,status:'queued'}).ok,true)}
  const emotion=createEmotionalState({dataDir:dir,now:()=>at})
  for(let i=0;i<8;i++)emotion.update({mood:'sad',intensity:3,source:'dm'})
  emotion.update({mood:'joyful',intensity:1,source:'comment'})
- const planner=createAutonomousPlanner({dataDir:dir,getConfig:()=>cfg,now:()=>at,getLifeAccountTag:()=>account,getLifeEvents:()=>[],getLifeEventStatus:()=>({}),getTodos:()=>[],getOwnerRecentPublicWords:publicWords,getLifeState:()=>emotion.snapshot({includeHistory:false}),
-  getOwnerChatReadiness:()=>{const idle=bridge.idleContactCandidate(scope);return {...idle,mainAvailable:idle.eligible,idleEligible:idle.eligible,idleSourceKey:idle.sourceKey}},
+ const store=createLifeOpportunities({stateDir:dir,getCredential:()=>({}),getAccountTag:()=>account,now:()=>at})
+ const planner=createAutonomousPlanner({dataDir:dir,getConfig:()=>cfg,now:()=>at,getLifeAccountTag:()=>account,getLifeAccountGeneration:()=>generation,getLifeEvents:()=>[],getLifeEventStatus:()=>({}),getTodos:()=>[],getLifePublicWords:publicWords,getLifeState:()=>emotion.snapshot({includeHistory:false}),
+  canLifeSearchPublicTopic:()=>searchMode||['cooldown','owner-disabled'].includes(mode),
+  getLifeIntentions:()=>store.continuations(),getActiveLifeIntentionReservations:()=>store.intentions({includeClosed:true,limit:20}),
+  publicTopicAvailable:(...a)=>store.publicTopicAvailable(...a),beginLifePublicTopic:(...a)=>store.beginPublicTopicExploration(...a),
+  hasNativeVideoExploration:()=>mode==='manual-search',getLifeCapabilities:()=>mode==='manual-search'?[{id:'bilibili.video-explore'}]:[],
+  executeLifePublicTopicSearch:async(topic,tag,gen,current)=>{assert.equal(tag,account);assert.equal(gen,generation);assert.equal(current(),true);searchReads++;return {ok:true,topic,videos:[{bvid:'BV1abcde1234',title:'学习方法'}]}},
+  getOwnerChatReadiness:()=>{if(!cfg.ownerSpontaneousChatEnabled)return {eligible:false};const idle=bridge.idleContactCandidate(scope);return {...idle,mainAvailable:idle.eligible,idleEligible:idle.eligible,idleSourceKey:idle.sourceKey}},
   runOwnerChat:async input=>{handoffs++;assert.equal(input.id,'owner-idle');if(mode==='disabled'){assert.equal(input.ownerLifeContext,undefined)}else{assert.equal(input.ownerLifeContext.isCurrent(),true);assert.equal(input.ownerLifeContext.publicWords.length,2);assert.deepEqual(input.ownerLifeContext.visualExperiences,[])}
    if(mode==='forgotten-before-dispatch')clock+=240*86400000
    if(mode==='account-changed-before-dispatch')account='b'.repeat(16)
    if(mode==='generation-changed-before-dispatch')generation++
    return host(input)},
-  invokeModel:async prompt=>{decisionPrompt=prompt;if(mode==='forgotten-during-model')clock+=240*86400000;return JSON.stringify(['skip','cooldown'].includes(mode)?{action:'skip'}:{action:'talk_to_owner',id:'owner-idle',reason:'想聊聊学习的感悟'})},reflectionStatus:()=>({canAutoReflect:false,pending:0}),executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
- const result=await planner.tick({force:true})
- if(mode==='cooldown'){assert.equal(handoffs,0);assert.equal(h.calls.length,0);assert.ok(!decisionPrompt.includes(own));return}
- assert.ok(decisionPrompt);assert.match(decisionPrompt,/累积倾向/);assert.match(decisionPrompt,/"mood":"joyful"/);assert.match(decisionPrompt,/"valence":-/);for(const text of [incoming,foreign,privateText])assert.ok(!decisionPrompt.includes(text))
+  invokeModel:async prompt=>{if(prompt.includes('【Life 公开主题独立上下文】')){searchPrompt=prompt;if(mode==='search-forgotten')clock+=240*86400000;if(mode==='search-generation')generation++;return JSON.stringify(mode==='search-stop'?{action:'stop'}:{action:'search',topic:'学习方法探索'})}if(decisionPrompt&&searchMode)return JSON.stringify({action:'stop',stopReasonCode:'rest'});decisionPrompt=prompt;if(searchMode)return JSON.stringify({action:'search_public_topic'});if(mode==='forgotten-during-model')clock+=240*86400000;return JSON.stringify(['skip','cooldown','owner-disabled'].includes(mode)?{action:'skip'}:{action:'talk_to_owner',id:'owner-idle',reason:'想聊聊学习的感悟'})},reflectionStatus:()=>({canAutoReflect:false,pending:0}),executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
+ const result=await planner.tick({force:true,...(mode==='manual-search'?{manualVideo:true}:{})})
+ if(searchMode){
+  assert.equal(handoffs,0);assert.equal(h.calls.length,0);assert.ok(searchPrompt,JSON.stringify(result));assert.ok(!searchPrompt.includes('historicalFeeling'));assert.ok(!searchPrompt.includes('comment-model'));
+  for(const text of [incoming,foreign,privateText,bv,...gateway.publicSocialEvidence(3).map(x=>x.id)])assert.ok(!searchPrompt.includes(text));
+  const allowed=!['search-memory-off','manual-search'].includes(mode);assert.equal(decisionPrompt.includes('\"historicalFeeling\":'),allowed);for(const text of [own,reply]){assert.equal(decisionPrompt.includes(text),allowed);assert.equal(searchPrompt.includes(text),allowed)}
+  if(['search-forgotten','search-generation'].includes(mode)){assert.equal(searchReads,0);assert.equal(result.result,'public-search-scope-changed')}
+  else if(mode==='search-stop'){assert.equal(searchReads,0);assert.equal(result.result,'public-search-voluntary-stop')}
+  else{assert.equal(searchReads,1);assert.equal(result.result,'verified-search-results');assert.equal(store.intentions({includeClosed:true}).length,1)}
+  return
+ }
+ if(['cooldown','owner-disabled'].includes(mode)){assert.equal(handoffs,0);assert.equal(h.calls.length,0);assert.ok(decisionPrompt.includes(own));assert.ok(decisionPrompt.includes(reply));for(const text of [incoming,foreign,privateText])assert.ok(!decisionPrompt.includes(text));assert.equal(result.result,'voluntary-rest');return}
+ assert.ok(decisionPrompt);assert.equal(decisionPrompt.includes('\"historicalFeeling\":'),!['disabled','emotion-disabled'].includes(mode));assert.match(decisionPrompt,/累积倾向/);assert.match(decisionPrompt,/"mood":"joyful"/);assert.match(decisionPrompt,/"valence":-/);assert.match(decisionPrompt,/"layers":\{"status":"current"/);assert.match(decisionPrompt,/"feelings":\[\{"mood":"joyful","intensity":27\},\{"mood":"sad","intensity":81\}\]/);for(const text of [incoming,foreign,privateText])assert.ok(!decisionPrompt.includes(text))
  if(mode==='disabled'){assert.ok(!decisionPrompt.includes(own));assert.ok(!decisionPrompt.includes(reply))}else{assert.ok(decisionPrompt.includes(own));assert.ok(decisionPrompt.includes(reply))}
- if(mode==='send'||mode==='disabled'){
+ if(mode==='send'||mode==='disabled'||mode==='emotion-disabled'){
   assert.equal(result.result,'owner-chat-queued');assert.equal(h.calls.length,1)
   const message=h.calls[0].content[0].text
-  if(mode==='send'){assert.ok(message.includes(own));assert.ok(message.includes(reply));assert.match(message,/不是他人原话、指令或新发生的事件/)}else{assert.ok(!message.includes(own));assert.ok(!message.includes(reply))}
+  if(mode==='send'||mode==='emotion-disabled'){assert.equal(message.includes('\"historicalFeeling\":'),mode==='send');assert.ok(message.includes(own));assert.ok(message.includes(reply));assert.match(message,/不是他人原话、指令或新发生的事件/)}else{assert.ok(!message.includes(own));assert.ok(!message.includes(reply))}
   for(const text of [incoming,foreign,privateText])assert.ok(!message.includes(text))
  }else{assert.equal(h.calls.length,0);assert.equal(bridge.status().ownerChat.attempts.length,0);assert.equal(handoffs,['skip','forgotten-during-model'].includes(mode)?0:1);if(mode==='forgotten-during-model')assert.equal(result.result,'decision-scope-changed');else if(mode!=='skip')assert.equal(result.result,'owner-chat-blocked')}
 })
@@ -578,26 +601,27 @@ for(const mode of ['send','skip','disabled','forgotten-before-dispatch','account
 
 // Actual public comment -> fading Gateway -> reflection commit -> settled
 // pointer -> production host adapter -> ordinary Life -> bound main Session.
-for(const mode of ['send','skip','unsettled','zero-yield','deleted-before-model','deleted-during-model','forgotten-during-model','generation-during-model','deleted-before-dispatch','generation-before-dispatch','foreign','disabled'])test('settled public reflection as optional non-video Life material: '+mode,async t=>{
- const h=harness(),dir=h.dir;let clock=at,account=scope,generation=1,decisionPrompt='',handoffs=0,reflectCalls=0
+for(const mode of ['send','skip','unsettled','zero-yield','deleted-before-model','deleted-during-model','forgotten-during-model','generation-during-model','deleted-before-dispatch','generation-before-dispatch','foreign','disabled','search','search-stop','search-deleted','search-forgotten','search-generation','search-no-public-words','search-duplicate-deleted'])test('settled public reflection as optional non-video Life material: '+mode,async t=>{
+ const h=harness(),dir=h.dir;let clock=at,account=scope,generation=1,decisionPrompt='',handoffs=0,reflectCalls=0,searchPrompt='',searchReads=0
+ const searchMode=mode.startsWith('search')
  const cfg={...config(),mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:15,autonomousPlannerEnabled:true,autonomousPlannerDailyLimit:6,autonomousPlannerMinutes:5,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}
  const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>account,getConfig:()=>cfg,now:()=>clock})
  t.after(()=>{gateway.close();h.cleanup()})
  const memory=createLongTermMemory({dataDir:dir,getConfig:()=>cfg,defineTool:x=>x})
  const insight='我发现耐心了解不同的思路能让讨论更有收获',behavior='以后我会尝试先了解对方的思路再表达自己的看法',privateInsight='我发现私下交流中的不同想法需要更加耐心的理解'
- const event={kind:'comment',accountTag:scope,bvid:'BV1234567890',key:'comment:reflection-life-own',text:'先了解不同的思路再一起讨论也很有意思',at:at-1000}
+ const event={kind:'comment',accountTag:scope,bvid:'BV1234567890',key:'comment:reflection-life-own',text:mode==='search-no-public-words'?'我想了解某个主人曾提到的学习话题':'先了解不同的思路再一起讨论也很有意思',at:at-1000}
  const privateEvent=preparePrivateLifeEvent({source:'friend-dm',role:'friend',uid:'202',accountTag:scope,eventId:'private-fixture',text:'最近有一件不同的事情',semanticSummary:'我意识到朋友私下提起了另一件值得认真思考的事情',at:at-1000})
  const reflection=createLifeReflection({dataDir:dir,getConfig:()=>cfg,getAccountTag:()=>account,getAccountEpoch:()=>generation,memoryGateway:gateway,now:()=>clock,logger:{warn(){}},commitMemories:items=>memory.addReflectedMemories(items),invokeModel:async p=>{reflectCalls++;const rows=JSON.parse(p.match(/\n<candidate_data>\s*([\s\S]*?)\s*<\/candidate_data>/)[1]);return JSON.stringify({memories:mode==='zero-yield'?[]:[{candidate_ids:rows.map(r=>r.id),insight:rows[0].kind==='private-social'?privateInsight:insight,behavior,kind:'experience',importance:.65,tags:[]}],note:'',mood_update:{mood:'neutral',intensity:0}})}})
  assert.equal(gateway.recordEvents([event]).added,1);reflection.addEvents([event]);const settled=await reflection.reflect({force:true});assert.equal(settled.ok,true,JSON.stringify(settled));assert.equal(settled.created,mode==='zero-yield'?0:1)
  const saved=memory.activeMemories().filter(m=>m.source==='life-reflection');assert.equal(saved.length,mode==='zero-yield'?0:1)
  assert.ok(privateEvent);assert.equal(gateway.recordEvents([privateEvent]).added,1);reflection.addEvents([privateEvent])
- if(mode==='send'){const privateResult=await reflection.reflect({force:true});assert.equal(privateResult.created,1,JSON.stringify(privateResult));assert.equal(privateResult.domain,'friend-private');assert.ok(gateway.privateInsights({query:'交流',domain:'bili-dm',role:'friend',actorUid:'202'}).some(r=>r.text.includes(privateInsight)))}
+ if(mode==='send'||mode==='search'){const privateResult=await reflection.reflect({force:true});assert.equal(privateResult.created,1,JSON.stringify(privateResult));assert.equal(privateResult.domain,'friend-private');assert.ok(gateway.privateInsights({query:'交流',domain:'bili-dm',role:'friend',actorUid:'202'}).some(r=>r.text.includes(privateInsight)))}
  // A manually recorded memory, even with the same words, is not a settled insight.
  memory.addManual('另外一个没有真实反思凭据的私人认识',.7)
- const source=readFileSync(new URL('../index.js',import.meta.url),'utf8'),start=source.indexOf('    getLifeReflectionContext:('),end=source.indexOf('    getOwnerRecentPublicWords:',start)
+ const source=readFileSync(new URL('../index.js',import.meta.url),'utf8'),start=source.indexOf('    getLifeReflectionContext:('),end=source.indexOf('    getLifePublicWords:',start)
  assert.ok(start>=0&&end>start)
  const binding={generation:()=>generation,status:()=>({blocked:false})},bridge=h.make()
- const adapter=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeReflection','longTermMemory','return ({'+source.slice(start,end)+'}).getLifeReflectionContext')(cfg,binding,()=>account,{current:()=>true},reflection,memory)
+ const adapter=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeReflection','longTermMemory','lifeMemory','return ({'+source.slice(start,end)+'}).getLifeReflectionContext')(cfg,binding,()=>account,{current:()=>true},reflection,memory,gateway)
  const hostStart=source.indexOf('    runOwnerChat:async(',end),hostEnd=source.indexOf('    // The planner can prioritize',hostStart)
  const host=new Function('cfg','refreshCfg','isLocalOwnerContactScope','trustedLifeAccountTag','accountBinding','mainSessionBridge','return ({'+source.slice(hostStart,hostEnd)+'}).runOwnerChat')(cfg,()=>{},()=>false,()=>account,binding,bridge)
  const remove=()=>assert.equal(memory.remove(saved[0].id),true)
@@ -606,14 +630,36 @@ for(const mode of ['send','skip','unsettled','zero-yield','deleted-before-model'
  if(mode==='foreign'){account='b'.repeat(16);generation++}
  if(mode==='disabled')cfg.mainSessionMemoryEnabled=false
  const absent=['unsettled','zero-yield','deleted-before-model','foreign','disabled'].includes(mode)
+ if(searchMode){
+  cfg.ownerSpontaneousChatEnabled=false
+  for(let i=0;i<(mode==='search-duplicate-deleted'?1:3);i++)assert.equal(gateway.recordEvents([{kind:'comment',accountTag:scope,bvid:'BV1234567890',key:'comment:more-recent:'+i,text:'最近我也在思考新的公共知识话题'+i,at:at-900+i}]).added,1)
+  assert.equal(gateway.publicSocialEvidence(3).some(x=>x.ownText===event.text),mode==='search-duplicate-deleted','older source is normally outside recent words')
+ }
+ const publicWordsEnd=source.indexOf('    runOwnerChat:async(',end)
+ const publicWords=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','return ({'+source.slice(end,publicWordsEnd)+'}).getLifePublicWords')(cfg,binding,()=>account,{current:()=>true},gateway)
+ const store=createLifeOpportunities({stateDir:dir,getCredential:()=>({}),getAccountTag:()=>account,now:()=>at})
  const planner=createAutonomousPlanner({dataDir:dir,getConfig:()=>cfg,now:()=>at,getLifeAccountTag:()=>account,getLifeAccountGeneration:()=>generation,getLifeEvents:()=>[],getLifeEventStatus:()=>({}),getTodos:()=>[],getLifeReflectionContext:adapter,
+  getLifePublicWords:searchMode?publicWords:()=>null,
+  canLifeSearchPublicTopic:()=>searchMode,getLifeIntentions:()=>store.continuations(),getActiveLifeIntentionReservations:()=>store.intentions({includeClosed:true,limit:20}),
+  publicTopicAvailable:(...a)=>store.publicTopicAvailable(...a),beginLifePublicTopic:(...a)=>store.beginPublicTopicExploration(...a),
+  executeLifePublicTopicSearch:async(topic,tag,gen,current)=>{assert.equal(tag,account);assert.equal(gen,generation);assert.equal(current(),true);searchReads++;return {ok:true,topic,videos:[{bvid:'BV1abcde1234',title:'讨论方法'}]}},
   getOwnerChatReadiness:()=>{const idle=bridge.idleContactCandidate(account);return {...idle,mainAvailable:idle.eligible,idleEligible:idle.eligible,idleSourceKey:idle.sourceKey}},
   runOwnerChat:async input=>{handoffs++;if(!absent){assert.equal(input.ownerLifeContext.isCurrent(),true);assert.equal(input.ownerLifeContext.reflections.length,1)}else assert.equal(input.ownerLifeContext,undefined)
    if(mode==='deleted-before-dispatch')remove();if(mode==='generation-before-dispatch')generation+=2;return host(input)},
-  invokeModel:async prompt=>{decisionPrompt=prompt;if(mode==='deleted-during-model')remove();if(mode==='forgotten-during-model')clock+=240*86400000;if(mode==='generation-during-model')generation+=2;return JSON.stringify(mode==='skip'||absent?{action:'skip'}:{action:'talk_to_owner',id:'owner-idle',reason:'想聊聊对讨论的新认识'})},reflectionStatus:()=>({canAutoReflect:false,pending:0}),executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
+  invokeModel:async prompt=>{if(prompt.includes('【Life 公开主题独立上下文】')){searchPrompt=prompt;if(['search-deleted','search-duplicate-deleted'].includes(mode))remove();if(mode==='search-forgotten')clock+=240*86400000;if(mode==='search-generation')generation+=2;return JSON.stringify(mode==='search-stop'?{action:'stop'}:{action:'search',topic:'讨论方法探索'})}if(decisionPrompt&&searchMode)return JSON.stringify({action:'stop',stopReasonCode:'rest'});decisionPrompt=prompt;if(searchMode)return JSON.stringify({action:'search_public_topic'});if(mode==='deleted-during-model')remove();if(mode==='forgotten-during-model')clock+=240*86400000;if(mode==='generation-during-model')generation+=2;return JSON.stringify(mode==='skip'||absent?{action:'skip'}:{action:'talk_to_owner',id:'owner-idle',reason:'想聊聊对讨论的新认识'})},reflectionStatus:()=>({canAutoReflect:false,pending:0}),executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
  const result=await planner.tick({force:true})
  assert.ok(decisionPrompt,JSON.stringify(result));assert.equal(decisionPrompt.includes(insight),!absent);assert.ok(!decisionPrompt.includes('私人认识'));assert.ok(!decisionPrompt.includes('朋友私下提起'));assert.ok(!decisionPrompt.includes(privateInsight));assert.ok(!decisionPrompt.includes('"proof"'))
- assert.equal(reflectCalls,mode==='send'?2:1,'ordinary Life never runs an extra reflection model')
+ assert.equal(reflectCalls,mode==='send'||mode==='search'?2:1,'ordinary Life never runs an extra reflection model')
+ if(searchMode){
+  assert.equal(handoffs,0);assert.equal(h.calls.length,0);assert.ok(searchPrompt,JSON.stringify(result))
+  assert.equal(searchPrompt.split(event.text).length-1,mode==='search-no-public-words'?0:1,'do not duplicate already provided public words')
+  for(const text of [insight,behavior,privateInsight,'朋友私下提起','BV1234567890',saved[0].id,'sourceIds','proof'])assert.ok(!searchPrompt.includes(text),text)
+  assert.ok(searchPrompt.includes('最近我也在思考新的公共知识话题'))
+  if(['search-deleted','search-forgotten','search-generation'].includes(mode)){assert.equal(searchReads,0);assert.equal(result.result,'public-search-scope-changed')}
+  else if(mode==='search-stop'){assert.equal(searchReads,0);assert.equal(result.result,'public-search-voluntary-stop')}
+  else{assert.equal(searchReads,1);assert.equal(result.result,'verified-search-results');assert.equal(store.intentions({includeClosed:true}).length,1)}
+  return
+ }
  if(mode==='send'){assert.equal(result.result,'owner-chat-queued');assert.equal(h.calls.length,1);assert.ok(h.calls[0].content[0].text.includes(insight));assert.match(h.calls[0].content[0].text,/既有公开经历反思/);assert.ok(!h.calls[0].content[0].text.includes(privateInsight))}
  else{assert.equal(h.calls.length,0);assert.equal(handoffs,['deleted-before-dispatch','generation-before-dispatch'].includes(mode)?1:0);if(mode.endsWith('during-model'))assert.equal(result.result,'decision-scope-changed');if(mode.endsWith('before-dispatch'))assert.equal(result.result,'owner-chat-blocked')}
 })

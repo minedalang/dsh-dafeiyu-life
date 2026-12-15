@@ -4930,10 +4930,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       // batch as the incoming evidence. Do not also derive an episode from words
       // in the reply; the existing model decides whether it is worth remembering.
     },
-    onReplyEmotion:({uid,mood,intensity})=>{
+    onReplyEmotion:({uid,mood,intensity,additionalFeelings})=>{
       refreshCfg()
       if(cfg.masterEnabled!==true||cfg.emotionSystemEnabled===false||String(cfg.dmOwnerUid||'')!==String(uid))return {ok:false,skipped:'unauthorized'}
-      return emotionalState.update({mood,intensity,source:'dm'})
+      return emotionalState.update({mood,intensity,additionalFeelings,source:'dm'})
     },
     onConversationSettled:async({uid})=>{
       try{await privateConversationExperiences?.markSettled({uid,role:'owner'})}
@@ -5512,7 +5512,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         return {...row,publicPersonContext:boundedJson(result,900)}
       }))
     },
-    onEmotion:({mood,intensity,source})=>{try{return emotionalState.update({mood,intensity,source})}catch(e){log('情绪状态更新失败：'+String(e?.message||e).slice(0,100))}},
+    onEmotion:({mood,intensity,source,additionalFeelings})=>{try{return emotionalState.update({mood,intensity,source,additionalFeelings})}catch(e){log('情绪状态更新失败：'+String(e?.message||e).slice(0,100))}},
     onEmotionContext:({at,source,incoming,generated,observation})=>{try{emotionalState.attachContext({at,source,incoming,generated})}catch(e){log('情绪来源片段记录失败：'+String(e?.message||e).slice(0,100))}
       if(observation&&!accountBinding.status().blocked)try{lifeMemory?.recordEpisodeEmotion(observation)}catch(e){log('经历情绪证据保存失败：'+String(e?.message||e).slice(0,100))}},
     invoke:prompt=>invokeInteractionPrompt(prompt,24000,{decisionPurpose:'social-decision'}),
@@ -7161,10 +7161,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       return present(await options.execute(...args))
       } finally {leave()}
     }}),
-    onOwnerEmotion:({sessionId,mood,intensity})=>{
+    onOwnerEmotion:({sessionId,mood,intensity,additionalFeelings})=>{
       refreshCfg()
       if(sessionIntegration.getCapabilities()?.persona!==true||cfg.masterEnabled!==true||String(cfg.mainSessionId||'').replace(/^session-/,'')!==sessionId)return {ok:false,skipped:'not-selected'}
-      return emotionalState.update({mood,intensity,source:'main-session'})
+      return emotionalState.update({mood,intensity,additionalFeelings,source:'main-session'})
     },
     // Stable main-session facts still enter the existing validated tool only.
     // Current-turn experience extraction reuses the private extractor; no raw transcript archive.
@@ -7443,7 +7443,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     },
     invokeModel: (prompt,maxChars,opt={}) => invokeInteractionPrompt(prompt,maxChars,{...opt,modelRoute:'reflection'}),
     commitMemories: (items) => longTermMemory.addReflectedMemories(items),
-    onEmotion: ({mood,intensity,source='life-reflection',summary='',eventKey=''})=>{try{const result=emotionalState.update({mood,intensity,source,summary,eventKey});if(result?.duplicate!==true&&emotionRecall){scheduleEmotionRecall()}return result}catch(e){log('人生反思情绪更新失败：'+String(e?.message||e).slice(0,100));return {ok:false}}},
+    onEmotion: ({mood,intensity,additionalFeelings,source='life-reflection',summary='',eventKey=''})=>{try{const result=emotionalState.update({mood,intensity,additionalFeelings,source,summary,eventKey});if(result?.duplicate!==true&&emotionRecall){scheduleEmotionRecall()}return result}catch(e){log('人生反思情绪更新失败：'+String(e?.message||e).slice(0,100));return {ok:false}}},
     logger: {warn:(m)=>log('⚠️ '+m),info:(m)=>log(m)},
   })
   lifeReflection.start()
@@ -8406,21 +8406,34 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const snapshot=read(null)
       if(!snapshot.length||!current())return null
       const ids=snapshot.map(row=>row.id),basis=JSON.stringify(snapshot)
-      return {rows:snapshot.map(({proof,...row})=>row),isCurrent:()=>{try{return current()&&JSON.stringify(read(ids))===basis&&current()}catch{return false}}}
+      const isCurrent=()=>{try{return current()&&JSON.stringify(read(ids))===basis&&current()}catch{return false}}
+      return {rows:snapshot.map(({proof,sourceIds,...row})=>row),isCurrent,
+        // The reflection itself is not published text. Only reuse its exact
+        // original sources that qualify under the existing own-public-words
+        // projection, and only when Life actually selects public search.
+        publicSearchWords:()=>{
+          if(!lifeMemory||!isCurrent())return null
+          const sourceIds=[...new Set(snapshot.flatMap(row=>row.sourceIds))]
+          const rows=lifeMemory.publicSocialEvidence(3,{ids:sourceIds})
+          if(!rows.length||!isCurrent())return null
+          const selected=rows.map(row=>row.id),wordsBasis=JSON.stringify(rows)
+          return {rows,isCurrent:()=>{try{return isCurrent()&&JSON.stringify(lifeMemory.publicSocialEvidence(3,{ids:selected}))===wordsBasis&&current()}catch{return false}}}
+        }}
     },
-    getOwnerRecentPublicWords:({accountTag})=>{
+    getLifePublicWords:({accountTag})=>{
       const epoch=accountBinding.generation()
-      const current=()=>cfg.mainSessionMemoryEnabled===true&&cfg.ownerSpontaneousChatEnabled===true&&
+      const current=()=>cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&
         accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked&&automaticSession.current()
       if(!lifeMemory||!current())return null
       // Reuse the same bounded, privacy-reviewed own-public-words projection
       // as other Life expression. Incoming remarks and private conversations
-      // are not owner-idle background. No archive or new persistent receipt.
-      const rows=lifeMemory.publicSocialEvidence(3)
+      // are not ordinary Life background. No archive or new persistent receipt.
+      const read=ids=>lifeMemory.publicSocialEvidence(3,{ids,includeEmotion:cfg.emotionSystemEnabled!==false})
+      const rows=read(null)
       if(!rows.length||!current())return null
       const ids=rows.map(row=>row.id),basis=JSON.stringify(rows)
       return {rows,isCurrent:()=>{try{
-        return current()&&JSON.stringify(lifeMemory.publicSocialEvidence(3,{ids}))===basis&&current()
+        return current()&&JSON.stringify(read(ids))===basis&&current()
       }catch{return false}}}
     },
     runOwnerChat:async({id,reason,expectedAccount,exploration,text,expectedGeneration,idleSourceKey,silenceSourceKey,ownerLifeContext,ownerContactTestCurrent=()=>true})=>{

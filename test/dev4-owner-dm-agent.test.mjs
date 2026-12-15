@@ -4,6 +4,7 @@ import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createOwnerDmAgent,parseAgentStep,selectSearchVideos,allowAgentStep} from '../lib/owner-dm-agent.mjs'
+import {createEmotionalState} from '../lib/emotional-state.mjs'
 import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
 import {HEADLESS_DENY_TOOLS,writeSecureHeadlessOverlay,assertSafeHeadlessLaunch} from './fixtures/retired-headless/headless-security.mjs'
 const bv='BV1xx411c7mD',other='BV17x411w7KC'
@@ -176,4 +177,16 @@ test('confirmed owner DM AI summary: privacy, failure, permission revocation, of
   if(injected.length)assert.equal(injected[0].summary,'鱼鱼读取了这条视频的资料。');
   assert.equal((await agent.processMessage(incoming)).skipped,'duplicate');
  }
+}))
+
+
+test('owner DM same-event mixed feelings follow confirmed delivery and retain original strength limit',()=>withDir(async dir=>{
+ const emotion=createEmotionalState({dataDir:dir}),events=[];let additional=[{mood:'sad',intensity:2}],ok=true,calls=0
+ const agent=createOwnerDmAgent({dataDir:dir,getConfig:()=>config(),invokeModel:async p=>{calls++;assert.match(p,/additional_feelings/);return JSON.stringify({action:'reply',text:'自然交流',mood:'warm',intensity:1,additional_feelings:additional})},executeRead:async()=>({ok:true}),executeWrite:async()=>({ok:true}),send:async()=>({ok,error:ok?'':'transport unknown'}),onReplyEmotion:x=>{events.push(x);return emotion.update({...x,source:'dm'})}})
+ agent.primeInbox([])
+ assert.equal((await agent.processMessage(row('真实主人来信','mixed-1'))).ok,true)
+ assert.equal(emotion.snapshot().history.length,1);assert.deepEqual(emotion.snapshot().layers.feelings.map(x=>x.mood).sort(),['sad','warm']);assert.deepEqual(events[0].additionalFeelings,additional)
+ additional=[{mood:'sad',intensity:3}];assert.equal((await agent.processMessage(row('另一条真实来信','mixed-2'))).ok,true);assert.equal(events.length,1)
+ additional=[{mood:'curious',intensity:1}];ok=false;assert.equal((await agent.processMessage(row('发送失败来信','mixed-3'))).ok,false);assert.equal(events.length,1);assert.equal(calls,3)
+ assert.equal(emotion.snapshot().history.length,1)
 }))

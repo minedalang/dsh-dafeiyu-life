@@ -49,19 +49,19 @@ test('双层记忆隔离：主人与好友各自可回忆，公开评论/别的�
 })
 
 test('分域反思：私密批次不能与公开混合，不能写入公开长期认识；伪造人格候选不能生效',async()=>{
- const dir=mk();const prompts=[],publicWrites=[],personality=[]
+ const dir=mk();const prompts=[],publicWrites=[],personality=[],emotions=[]
  try{
   const memory=createLifeMemoryGateway({dataDir:dir,getConfig:config,now:()=>at,getAccountTag:()=>ACCOUNT_TAG})
   const reflection=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:memory,now:()=>at,getAccountTag:()=>ACCOUNT_TAG,
     commitMemories:x=>{publicWrites.push(...x);return {added:x.length,rows:[]}},
-    invokeModel:async prompt=>{prompts.push(prompt);return JSON.stringify({memories:[{candidate_ids:[JSON.parse(prompt.match(/<candidate_data>(.*?)<\/candidate_data>/s)[1])[0].id],insight:'我发现倾听对方明确表达的交流边界很重要',behavior:'以后我应该在交流中尊重这些边界',kind:'relationship',importance:.7}],trait_proposals:[{trait:'social_openness',direction:1,candidate_ids:['fake']}],mood_update:{mood:'warm',intensity:2}})},
-    onPersonalityProposals:x=>personality.push(...x),logger:{warn:()=>{}},getPersonalityEnabled:()=>true})
+    invokeModel:async prompt=>{prompts.push(prompt);return JSON.stringify({memories:[{candidate_ids:[JSON.parse(prompt.match(/<candidate_data>(.*?)<\/candidate_data>/s)[1])[0].id],insight:'我发现倾听对方明确表达的交流边界很重要',behavior:'以后我应该在交流中尊重这些边界',kind:'relationship',importance:.7}],trait_proposals:[{trait:'social_openness',direction:1,candidate_ids:['fake']}],mood_update:{mood:'warm',intensity:2,additional_feelings:[{mood:'sad',intensity:1}]}})},
+    onEmotion:x=>emotions.push(x),onPersonalityProposals:x=>personality.push(...x),logger:{warn:()=>{}},getPersonalityEnabled:()=>true})
   const life=createLifeMemoryCoordinator({dataDir:dir,memoryGateway:memory,lifeReflection:reflection,now:()=>at,logger:{warn:()=>{}}})
   const friend=preparePrivateLifeEvent({source:'friend-dm',role:'friend',uid:'456',accountTag:ACCOUNT_TAG,eventId:'a',text:'我不想你主动给我发私信',semanticSummary:'对方明确表达减少主动联系的边界；应尊重这一请求。',at})
   assert.equal((await life.recordEvents([friend],{reflect:true})).ok,true)
   const result=await reflection.reflect({force:true})
   assert.equal(result.ok,true);assert.equal(result.created,1)
-  assert.equal(publicWrites.length,0);assert.equal(personality.length,0)
+  assert.equal(publicWrites.length,0);assert.equal(personality.length,0);assert.equal(emotions.length,0)
   assert.match(prompts[0],/私密经历/)
   assert.equal(memory.privateInsights({domain:'bili-life',role:'friend',actorUid:'456',query:'尊重'}).length,0)
   assert.equal(memory.privateInsights({domain:'bili-dm',role:'friend',actorUid:'999',query:'尊重'}).length,0)
