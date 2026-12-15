@@ -5,7 +5,8 @@
 ## 一、系统全景
 
 ```mermaid
-%% 2.8.7-dev.4 阶段复审：普通 active Life 同次选择动态精确公开来源，原草稿/一次性发布证明；小时仅核验，原评论唤醒进入普通 Life。实际尝试日计额度；活动内动态尚待。
+%% 2.8.7-dev.4：原已结算公开反思通过候选双向凭据、原长期认识与 Gateway 当前账号清晰来源复核，作为普通 active Life 的可选历史认识；owner-idle 沿原主 Session 交接复核。不新增唤醒/模型/权限，不进入公开草稿或搜索词。
+%% 2.8.7-dev.4 阶段复审：普通 active Life 同次选择动态精确公开来源，原草稿/一次性发布证明；小时仅核验，原评论唤醒进入普通 Life。实际尝试日计额度；当前新鲜公开视觉活动可选择同一动态事务；精确视觉投影入来源证明，原探索保留。
 %% dev.4: 原已核验评论好奇线索的主观问题/时间进入原 Planner；现行节点、优先及事务不变。
 %% 2.8.7-dev.4 接续：现有情绪标签与累积正负度分别解释为柔性语义线索，不改变持久状态、衰减或意愿；真正多时间尺度情绪与精确来源契机仍为设计。反思证据仅索引请求别名，原完整维护和首行/隐私语义不变。
 %% 2.8.7-dev.4 接续：owner-idle 可从原 Gateway 复用已确认的本人公开评论/回复；模型前后及选中交流派发前重新核验原记忆 ID/内容、账号代际和授权，不注入他人原话或私密材料，不将历史背景伪装成新事件。精确视频事件及原账本不变；情绪、反思完成契机仍待。
@@ -404,7 +405,7 @@ flowchart TB
   autoSessionScope24 -.-> privateReadRegistry117
   privateReadRegistry117 -.->|统一披露与原代际复核| privateExtract24
   ownerWriteRegistry117 -.->|不新增权限，只检查原写入闸门完整性| socialWrite
-  dynamicScope24["普通 Life 自主动态：精确公开来源→原草稿→一次性证明→发布；小时仅核验；原额度与结算"]
+  dynamicScope24["普通 Life / 当前新鲜公开视觉 Episode：精确公开来源→原草稿→一次性证明→发布；小时仅核验；原额度与结算"]
   invitationScope24["社交邀请：自动只读审阅代际；显式诊断不发起读取"]
   localCollect24["初次/定时经历扫描：原协调器；已完成视频仍结算"]
   autoSessionScope24 -.-> dynamicScope24
@@ -616,6 +617,7 @@ flowchart TB
     socialWrite["私信/评论/分享 → 关系与渠道授权 → 原社交发送事务"]
   end
   registeredWrite53["共享目录四种 Episode 写入｜原授权、代际与一次性票据"]
+  episodeContinuation -.->|同次新鲜公开观察选择动态，原探索独立| dynamicScope24
   episodeContinuation -.-> registeredWrite53
   registeredWrite53 -.->|原写入适配器| videoWrite
   %% @code registeredWrite53 | lib/life-agent-read-runtime.mjs | export async function executeRegisteredLifeWrite
@@ -1053,7 +1055,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 ## 二、八类候选细目
 
 ```mermaid
-%% 2.8.7-dev.4 阶段复审：普通 active Life 同次选择动态精确公开来源，原草稿/一次性发布证明；小时仅核验，原评论唤醒进入普通 Life。实际尝试日计额度；活动内动态尚待。
+%% 2.8.7-dev.4：原已结算公开反思通过候选双向凭据、原长期认识与 Gateway 当前账号清晰来源复核，作为普通 active Life 的可选历史认识；owner-idle 沿原主 Session 交接复核。不新增唤醒/模型/权限，不进入公开草稿或搜索词。
+%% 2.8.7-dev.4 阶段复审：普通 active Life 同次选择动态精确公开来源，原草稿/一次性发布证明；小时仅核验，原评论唤醒进入普通 Life。实际尝试日计额度；当前新鲜公开视觉活动可选择同一动态事务；精确视觉投影入来源证明，原探索保留。
 %% dev.4: 原已核验评论好奇线索的主观问题/时间进入原 Planner；现行节点、优先及事务不变。
 %% 2.8.7-dev.4 接续：现有情绪标签与累积正负度分别解释为柔性语义线索，不改变持久状态、衰减或意愿；真正多时间尺度情绪与精确来源契机仍为设计。反思证据仅索引请求别名，原完整维护和首行/隐私语义不变。
 %% 2.8.7-dev.4 接续：owner-idle 可从原 Gateway 复用已确认的本人公开评论/回复；模型前后及选中交流派发前重新核验原记忆 ID/内容、账号代际和授权，不注入他人原话或私密材料，不将历史背景伪装成新事件。精确视频事件及原账本不变；情绪、反思完成契机仍待。
@@ -1442,6 +1445,8 @@ flowchart LR
   video --> planner
   reviewFeedback --> planner
   reflection --> planner
+  settledPublicInsight287["已结算公开反思：原候选与长期认识双向凭据、Gateway 活体复核"]
+  reflection -.-> settledPublicInsight287 --> planner
   ownerChat --> planner
   eventRefs -.-> planner
   rest["skip：自愿休息；不能与技术失败混为一谈"]
@@ -1464,6 +1469,7 @@ flowchart LR
 %% @code intentions | lib/life-opportunities.mjs | const intentions=
 %% @code social | lib/life-agent-events.mjs | const TYPES=new Set
 %% @code video | lib/autonomous-planner.mjs | if(homeEnabled&&lifeSkills.some
+%% @code settledPublicInsight287 | lib/life-reflection.mjs | const publicInsightContext=
 %% @code reflection | lib/life-reflection.mjs | canAutoReflect
 %% @code eventRefs | lib/life-agent-events.mjs | export const lifeEventDebugRef
 %% @code planner | lib/autonomous-planner.mjs | export function validateOfferedLifeAction
@@ -1689,7 +1695,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 ## 三、可信回执与记忆闭环
 
 ```mermaid
-%% 2.8.7-dev.4 阶段复审：普通 active Life 同次选择动态精确公开来源，原草稿/一次性发布证明；小时仅核验，原评论唤醒进入普通 Life。实际尝试日计额度；活动内动态尚待。
+%% 2.8.7-dev.4：原已结算公开反思通过候选双向凭据、原长期认识与 Gateway 当前账号清晰来源复核，作为普通 active Life 的可选历史认识；owner-idle 沿原主 Session 交接复核。不新增唤醒/模型/权限，不进入公开草稿或搜索词。
+%% 2.8.7-dev.4 阶段复审：普通 active Life 同次选择动态精确公开来源，原草稿/一次性发布证明；小时仅核验，原评论唤醒进入普通 Life。实际尝试日计额度；当前新鲜公开视觉活动可选择同一动态事务；精确视觉投影入来源证明，原探索保留。
 %% dev.4: 原已核验评论好奇线索的主观问题/时间进入原 Planner；现行节点、优先及事务不变。
 %% 2.8.7-dev.4 接续：现有情绪标签与累积正负度分别解释为柔性语义线索，不改变持久状态、衰减或意愿；真正多时间尺度情绪与精确来源契机仍为设计。反思证据仅索引请求别名，原完整维护和首行/隐私语义不变。
 %% 2.8.7-dev.4 接续：owner-idle 可从原 Gateway 复用已确认的本人公开评论/回复；模型前后及选中交流派发前重新核验原记忆 ID/内容、账号代际和授权，不注入他人原话或私密材料，不将历史背景伪装成新事件。精确视频事件及原账本不变；情绪、反思完成契机仍待。
@@ -2103,7 +2110,7 @@ flowchart TB
   publicReplyFence["公开表达边界：可自然熟悉，禁止透露私聊；原发送权限与回执不变"]
   privateMode24["原代际复核：暂停保留原片段和期限；已接受经历照常结算"]
   privateMode24 -.-> privateBatch
-  dynamicReceipt24["动态原预约行独立结算及返回；原账号/正文回查；明确未发与未知区分"]
+  dynamicReceipt24["动态原预约行独立结算；精确视觉来源凭证/兼容旧摘要；明确未发与未知区分"]
   dynamicReceipt24 -.->|独立平台核验及原事实入账| verified
 %% @code dynamicReceipt24 | lib/daily-dynamic.mjs | const verifyPending=async
   verifiedDmInput --> privateBuffer --> privateBatch --> privateFading
@@ -2443,7 +2450,8 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
-%% 2.8.7-dev.4 阶段复审：普通 active Life 同次选择动态精确公开来源，原草稿/一次性发布证明；小时仅核验，原评论唤醒进入普通 Life。实际尝试日计额度；活动内动态尚待。
+%% 2.8.7-dev.4：原已结算公开反思通过候选双向凭据、原长期认识与 Gateway 当前账号清晰来源复核，作为普通 active Life 的可选历史认识；owner-idle 沿原主 Session 交接复核。不新增唤醒/模型/权限，不进入公开草稿或搜索词。
+%% 2.8.7-dev.4 阶段复审：普通 active Life 同次选择动态精确公开来源，原草稿/一次性发布证明；小时仅核验，原评论唤醒进入普通 Life。实际尝试日计额度；当前新鲜公开视觉活动可选择同一动态事务；精确视觉投影入来源证明，原探索保留。
 %% dev.4: 原已核验评论好奇线索的主观问题/时间进入原 Planner；现行节点、优先及事务不变。
 %% 2.8.7-dev.4 接续：现有情绪标签与累积正负度分别解释为柔性语义线索，不改变持久状态、衰减或意愿；真正多时间尺度情绪与精确来源契机仍为设计。反思证据仅索引请求别名，原完整维护和首行/隐私语义不变。
 %% 2.8.7-dev.4 接续：owner-idle 可从原 Gateway 复用已确认的本人公开评论/回复；模型前后及选中交流派发前重新核验原记忆 ID/内容、账号代际和授权，不注入他人原话或私密材料，不将历史背景伪装成新事件。精确视频事件及原账本不变；情绪、反思完成契机仍待。
@@ -2762,7 +2770,7 @@ flowchart TB
   followupPreviewEpisode14["原回访预检只读，不产生 Episode 或外发意愿凭据"]
   followupPreviewEpisode14 -.-> followupMode24
 %% @code followupPreviewEpisode14 | lib/owner-todo-followup.mjs | const listCandidates=
-  dynamicOutcome24["动态原活体来源失效不入菜单或发布；已开始事务仅结算原预约行"]
+  dynamicOutcome24["精确新鲜视觉可转向动态；原来源失效阻断；原探索保留，发布独立结算"]
   dynamicOutcome24 -.->|已核验才归属| attribution
 %% @code dynamicOutcome24 | lib/daily-dynamic.mjs | const sendDraft=async
 %% @code followupMode24 | lib/owner-todo-followup.mjs | isSessionPauseBeforeSend(receipt)

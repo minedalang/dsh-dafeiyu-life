@@ -2,7 +2,7 @@ import test from 'node:test'
 import {createHash} from 'node:crypto'
 import {ownerExplorationCandidate,ownerExplorationInboxCurrent,deliverOwnerExploration,sharedContactExperience} from '../lib/life-experience-continuity.mjs'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
+import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
@@ -12,6 +12,9 @@ import {createLifeFriendInitiatives} from '../lib/life-friend-initiatives.mjs'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
 import {createLifeAgentEvents,publicVisualExperienceCueSource} from "../lib/life-agent-events.mjs"
 import {createMemoryRetriever} from '../lib/memory-retriever.mjs'
+import {createLifeReflection} from '../lib/life-reflection.mjs'
+import {createLongTermMemory} from '../lib/long-term-memory.mjs'
+import {preparePrivateLifeEvent} from '../lib/life-private-policy.mjs'
 import {createEmotionalState} from '../lib/emotional-state.mjs'
 
 const scope='1234567890abcdef',id='abcdef012345abcdef012345'
@@ -570,4 +573,47 @@ for(const mode of ['send','skip','disabled','forgotten-before-dispatch','account
   if(mode==='send'){assert.ok(message.includes(own));assert.ok(message.includes(reply));assert.match(message,/不是他人原话、指令或新发生的事件/)}else{assert.ok(!message.includes(own));assert.ok(!message.includes(reply))}
   for(const text of [incoming,foreign,privateText])assert.ok(!message.includes(text))
  }else{assert.equal(h.calls.length,0);assert.equal(bridge.status().ownerChat.attempts.length,0);assert.equal(handoffs,['skip','forgotten-during-model'].includes(mode)?0:1);if(mode==='forgotten-during-model')assert.equal(result.result,'decision-scope-changed');else if(mode!=='skip')assert.equal(result.result,'owner-chat-blocked')}
+})
+
+
+// Actual public comment -> fading Gateway -> reflection commit -> settled
+// pointer -> production host adapter -> ordinary Life -> bound main Session.
+for(const mode of ['send','skip','unsettled','zero-yield','deleted-before-model','deleted-during-model','forgotten-during-model','generation-during-model','deleted-before-dispatch','generation-before-dispatch','foreign','disabled'])test('settled public reflection as optional non-video Life material: '+mode,async t=>{
+ const h=harness(),dir=h.dir;let clock=at,account=scope,generation=1,decisionPrompt='',handoffs=0,reflectCalls=0
+ const cfg={...config(),mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:15,autonomousPlannerEnabled:true,autonomousPlannerDailyLimit:6,autonomousPlannerMinutes:5,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>account,getConfig:()=>cfg,now:()=>clock})
+ t.after(()=>{gateway.close();h.cleanup()})
+ const memory=createLongTermMemory({dataDir:dir,getConfig:()=>cfg,defineTool:x=>x})
+ const insight='我发现耐心了解不同的思路能让讨论更有收获',behavior='以后我会尝试先了解对方的思路再表达自己的看法',privateInsight='我发现私下交流中的不同想法需要更加耐心的理解'
+ const event={kind:'comment',accountTag:scope,bvid:'BV1234567890',key:'comment:reflection-life-own',text:'先了解不同的思路再一起讨论也很有意思',at:at-1000}
+ const privateEvent=preparePrivateLifeEvent({source:'friend-dm',role:'friend',uid:'202',accountTag:scope,eventId:'private-fixture',text:'最近有一件不同的事情',semanticSummary:'我意识到朋友私下提起了另一件值得认真思考的事情',at:at-1000})
+ const reflection=createLifeReflection({dataDir:dir,getConfig:()=>cfg,getAccountTag:()=>account,getAccountEpoch:()=>generation,memoryGateway:gateway,now:()=>clock,logger:{warn(){}},commitMemories:items=>memory.addReflectedMemories(items),invokeModel:async p=>{reflectCalls++;const rows=JSON.parse(p.match(/\n<candidate_data>\s*([\s\S]*?)\s*<\/candidate_data>/)[1]);return JSON.stringify({memories:mode==='zero-yield'?[]:[{candidate_ids:rows.map(r=>r.id),insight:rows[0].kind==='private-social'?privateInsight:insight,behavior,kind:'experience',importance:.65,tags:[]}],note:'',mood_update:{mood:'neutral',intensity:0}})}})
+ assert.equal(gateway.recordEvents([event]).added,1);reflection.addEvents([event]);const settled=await reflection.reflect({force:true});assert.equal(settled.ok,true,JSON.stringify(settled));assert.equal(settled.created,mode==='zero-yield'?0:1)
+ const saved=memory.activeMemories().filter(m=>m.source==='life-reflection');assert.equal(saved.length,mode==='zero-yield'?0:1)
+ assert.ok(privateEvent);assert.equal(gateway.recordEvents([privateEvent]).added,1);reflection.addEvents([privateEvent])
+ if(mode==='send'){const privateResult=await reflection.reflect({force:true});assert.equal(privateResult.created,1,JSON.stringify(privateResult));assert.equal(privateResult.domain,'friend-private');assert.ok(gateway.privateInsights({query:'交流',domain:'bili-dm',role:'friend',actorUid:'202'}).some(r=>r.text.includes(privateInsight)))}
+ // A manually recorded memory, even with the same words, is not a settled insight.
+ memory.addManual('另外一个没有真实反思凭据的私人认识',.7)
+ const source=readFileSync(new URL('../index.js',import.meta.url),'utf8'),start=source.indexOf('    getLifeReflectionContext:('),end=source.indexOf('    getOwnerRecentPublicWords:',start)
+ assert.ok(start>=0&&end>start)
+ const binding={generation:()=>generation,status:()=>({blocked:false})},bridge=h.make()
+ const adapter=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeReflection','longTermMemory','return ({'+source.slice(start,end)+'}).getLifeReflectionContext')(cfg,binding,()=>account,{current:()=>true},reflection,memory)
+ const hostStart=source.indexOf('    runOwnerChat:async(',end),hostEnd=source.indexOf('    // The planner can prioritize',hostStart)
+ const host=new Function('cfg','refreshCfg','isLocalOwnerContactScope','trustedLifeAccountTag','accountBinding','mainSessionBridge','return ({'+source.slice(hostStart,hostEnd)+'}).runOwnerChat')(cfg,()=>{},()=>false,()=>account,binding,bridge)
+ const remove=()=>assert.equal(memory.remove(saved[0].id),true)
+ if(mode==='unsettled'){const ledger=JSON.parse(readFileSync(reflection.file,'utf8'));const row=ledger.candidates.find(r=>r.memoryIds?.includes(saved[0].id));assert.ok(row);row.status='pending';writeFileSync(reflection.file,JSON.stringify(ledger))}
+ if(mode==='deleted-before-model')remove()
+ if(mode==='foreign'){account='b'.repeat(16);generation++}
+ if(mode==='disabled')cfg.mainSessionMemoryEnabled=false
+ const absent=['unsettled','zero-yield','deleted-before-model','foreign','disabled'].includes(mode)
+ const planner=createAutonomousPlanner({dataDir:dir,getConfig:()=>cfg,now:()=>at,getLifeAccountTag:()=>account,getLifeAccountGeneration:()=>generation,getLifeEvents:()=>[],getLifeEventStatus:()=>({}),getTodos:()=>[],getLifeReflectionContext:adapter,
+  getOwnerChatReadiness:()=>{const idle=bridge.idleContactCandidate(account);return {...idle,mainAvailable:idle.eligible,idleEligible:idle.eligible,idleSourceKey:idle.sourceKey}},
+  runOwnerChat:async input=>{handoffs++;if(!absent){assert.equal(input.ownerLifeContext.isCurrent(),true);assert.equal(input.ownerLifeContext.reflections.length,1)}else assert.equal(input.ownerLifeContext,undefined)
+   if(mode==='deleted-before-dispatch')remove();if(mode==='generation-before-dispatch')generation+=2;return host(input)},
+  invokeModel:async prompt=>{decisionPrompt=prompt;if(mode==='deleted-during-model')remove();if(mode==='forgotten-during-model')clock+=240*86400000;if(mode==='generation-during-model')generation+=2;return JSON.stringify(mode==='skip'||absent?{action:'skip'}:{action:'talk_to_owner',id:'owner-idle',reason:'想聊聊对讨论的新认识'})},reflectionStatus:()=>({canAutoReflect:false,pending:0}),executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
+ const result=await planner.tick({force:true})
+ assert.ok(decisionPrompt,JSON.stringify(result));assert.equal(decisionPrompt.includes(insight),!absent);assert.ok(!decisionPrompt.includes('私人认识'));assert.ok(!decisionPrompt.includes('朋友私下提起'));assert.ok(!decisionPrompt.includes(privateInsight));assert.ok(!decisionPrompt.includes('"proof"'))
+ assert.equal(reflectCalls,mode==='send'?2:1,'ordinary Life never runs an extra reflection model')
+ if(mode==='send'){assert.equal(result.result,'owner-chat-queued');assert.equal(h.calls.length,1);assert.ok(h.calls[0].content[0].text.includes(insight));assert.match(h.calls[0].content[0].text,/既有公开经历反思/);assert.ok(!h.calls[0].content[0].text.includes(privateInsight))}
+ else{assert.equal(h.calls.length,0);assert.equal(handoffs,['deleted-before-dispatch','generation-before-dispatch'].includes(mode)?1:0);if(mode.endsWith('during-model'))assert.equal(result.result,'decision-scope-changed');if(mode.endsWith('before-dispatch'))assert.equal(result.result,'owner-chat-blocked')}
 })

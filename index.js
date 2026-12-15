@@ -8396,7 +8396,18 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const explorations=ownerExplorationReadiness(),mainAvailable=idle.eligible===true||silence.eligible===true
       return {...idle,eligible:mainAvailable||explorations.length>0,mainAvailable,idleEligible:idle.eligible===true,idleSourceKey:idle.sourceKey,silenceEligible:silence.eligible===true,silenceSourceKey:silence.sourceKey,explorations}
     },
-    getDynamicExpression:()=>dailyDynamic?.preparePlannerExpression()||null,
+    getDynamicExpression:options=>dailyDynamic?.preparePlannerExpression(options)||null,
+    getLifeReflectionContext:({accountTag})=>{
+      const epoch=accountBinding.generation()
+      const current=()=>cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&
+        accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked&&automaticSession.current()
+      if(!lifeReflection||!longTermMemory||!current())return null
+      const read=ids=>lifeReflection.publicInsightContext({getMemories:()=>longTermMemory.activeMemories(),ids})
+      const snapshot=read(null)
+      if(!snapshot.length||!current())return null
+      const ids=snapshot.map(row=>row.id),basis=JSON.stringify(snapshot)
+      return {rows:snapshot.map(({proof,...row})=>row),isCurrent:()=>{try{return current()&&JSON.stringify(read(ids))===basis&&current()}catch{return false}}}
+    },
     getOwnerRecentPublicWords:({accountTag})=>{
       const epoch=accountBinding.generation()
       const current=()=>cfg.mainSessionMemoryEnabled===true&&cfg.ownerSpontaneousChatEnabled===true&&
@@ -8926,7 +8937,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     automaticSession,
     getAccountEpoch:()=>accountBinding.generation(),
     dataDir:stateDir,getConfig:()=>{refreshCfg();return {...cfg,accountTag:trustedLifeAccountTag(),masterEnabled:cfg.masterEnabled===true&&platformReady()&&!accountBinding.status().blocked}},
-    getPublicVideos:ids=>lifeMemory?.publicVideoEvidence(40,{ids})||[],
+    getPublicVideos:(ids,{includeVisual=false}={})=>lifeMemory?.publicVideoEvidence(40,{ids,includeVisual})||[],
     getPublicSocial:ids=>lifeMemory?.publicSocialEvidence(24,{ids})||[],
     getEmotion:()=>emotionalState.snapshot(),
     getInterests:()=>lifeReflection?.interests?.()||[],

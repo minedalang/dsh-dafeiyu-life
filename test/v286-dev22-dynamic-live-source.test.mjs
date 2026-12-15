@@ -18,7 +18,7 @@ const fixture=async fn=>{
  const g=createLifeMemoryGateway({dataDir,getConfig,getAccountTag:()=>account,now:()=>now})
  const watch=(key,note,tag=account,source='bili-life')=>g.recordEvents([{kind:'watch',key,bvid:BV,title:'温柔的影像',note,at:now,accountTag:tag,...(source==='main-session'?{experience:{source,metadata:true}}:{})}])
  const engine=(opts={})=>createDailyDynamic({dataDir,getConfig,now:()=>now,getAccountEpoch:()=>epoch,
-   getPublicVideos:ids=>g.publicVideoEvidence(40,{ids}),getPublicSocial:ids=>g.publicSocialEvidence(24,{ids}),
+   getPublicVideos:(ids,options)=>g.publicVideoEvidence(40,{ids,...options}),getPublicSocial:ids=>g.publicSocialEvidence(24,{ids}),
    invokeModel:async()=>JSON.stringify(videoDraft),publish:async()=>{posts++;return {status:'api_accepted_unverified'}},...opts})
  try{await fn({dataDir,g,watch,engine,advance:days=>{now+=days*DAY},switchAccount:a=>{account=a;epoch++},account:()=>account,posts:()=>posts})}
  finally{g.close();rmSync(dataDir,{recursive:true,force:true})}
@@ -188,4 +188,30 @@ test('跨日草稿按实际发布尝试日计入原发布额度',()=>fixture(asy
  f.watch('cross-day','真实感受');const e=f.engine(),{draft}=await e.createDraft();f.advance(1)
  assert.equal(e.status().usedToday,0);assert.equal((await e.sendDraft(draft.id,{manual:true})).status,'published');assert.equal(e.status().usedToday,1)
  f.advance(1);assert.equal(e.status().usedToday,0)
+}))
+
+// Old drafts were sealed without visual notes. New exact Episode drafts seal
+// the actual bounded visual projection and cannot silently fall back to it.
+for(const mode of ['legacy','visual-changed','forgotten','empty-visual'])test('精确视觉动态凭证兼容和失效：'+mode,()=>fixture(async f=>{
+ const scene='画面展示木雕小鸟的制作过程'
+ assert.equal(f.g.recordEvents([{kind:'watch',key:'video-explore:visual-proof',bvid:BV,title:'手工制作片段',at:T0,accountTag:A,visualObservationState:'fresh',experience:{source:'bili-life',metadata:true,vision:true,evidenceSchema:'life-video-evidence/v1',visualReceipt:{source:'low-resolution-preview',frameCount:2},visualSceneNotes:[scene]}}]).added,1)
+ const original=f.g.publicVideoEvidence()[0],visual=f.g.publicVideoEvidence(40,{ids:[original.id],includeVisual:true})[0]
+ assert.deepEqual(visual.visualObservation.sceneNotes,[scene]);assert.equal(original.visualObservation,undefined)
+ let changed=false
+ const life=createLifeWillingness({dataDir:f.dataDir,getAccountTag:f.account,getContext:()=>({}),invokeModel:async()=>assert.fail('second willingness')})
+ const options={plannerIntegrated:true,adoptPlannerDraft:p=>life.adoptOwnerDraftDecision(p),getConfig:()=>({accountTag:f.account(),masterEnabled:true,dailyDynamicEnabled:true,dailyDynamicDraftOnly:true,dailyDynamicDailyLimit:2}),getPublicVideos:(ids,opts)=>f.g.publicVideoEvidence(40,{ids,...opts}).map(row=>changed&&row.visualObservation?{...row,visualObservation:{...row.visualObservation,sceneNotes:['模拟回查的不同视觉投影']}}:row)}
+ const e=f.engine(options)
+ if(mode==='empty-visual'){
+  const withoutNotes=f.engine({...options,getPublicVideos:(ids,opts)=>f.g.publicVideoEvidence(40,{ids,...opts}).map(row=>row.visualObservation?{...row,visualObservation:{...row.visualObservation,sceneNotes:[]}}:row)})
+  assert.equal(withoutNotes.preparePlannerExpression({observation:{memoryId:original.id,bvid:BV}}),null);assert.equal(withoutNotes.status().autoAttemptsToday,0);assert.equal(f.posts(),0);return
+ }
+ if(mode==='legacy'){
+  const {draft}=await e.createDraft();assert.equal((await f.engine(options).sendDraft(draft.id,{manual:true})).ok,true);assert.equal(f.posts(),1);return
+ }
+ const prepared=e.preparePlannerExpression({observation:{memoryId:original.id,bvid:BV}})
+ assert.ok(prepared.isCurrent());assert.deepEqual(prepared.rows[0].visualObservation.sceneNotes,[scene]);assert.equal((await prepared.execute([original.id],'feeling',()=>true)).status,'draft')
+ const draft=e.list()[0];assert.equal(draft.sourceProof.videos[0].episodeId,original.id)
+ if(mode==='visual-changed')changed=true
+ else {f.advance(240);f.watch('same-bv-later','新的同 BV 观察')}
+ assert.equal((await f.engine(options).sendDraft(draft.id,{manual:true})).skipped,'evidence-expired');assert.equal(f.posts(),0)
 }))

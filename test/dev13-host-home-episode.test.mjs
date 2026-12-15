@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {createHash} from 'node:crypto'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
 import {createMemoryRetriever} from '../lib/memory-retriever.mjs'
@@ -485,12 +486,64 @@ for(const mode of ['selected','skip','invalid','stale','dynamic-only'])test('普
   const life=createLifeWillingness({dataDir:dir,getAccountTag:()=>scope,getContext:()=>({}),invokeModel:async()=>assert.fail('no independent willingness')})
   let drafts=0,prompt='',epoch=0
   const d=createDailyDynamic({dataDir:dir,now:()=>T,getAccountEpoch:()=>epoch,getConfig:()=>({accountTag:scope,masterEnabled:true,dailyDynamicEnabled:true,dailyDynamicDraftOnly:true,dailyDynamicDailyLimit:1}),
-   plannerIntegrated:true,adoptPlannerDraft:p=>life.adoptOwnerDraftDecision(p),getPublicVideos:ids=>gateway.publicVideoEvidence(40,{ids}),getPublicSocial:ids=>gateway.publicSocialEvidence(24,{ids}),chooseLife:async()=>assert.fail('no legacy willingness'),
+   plannerIntegrated:true,adoptPlannerDraft:p=>life.adoptOwnerDraftDecision(p),getPublicVideos:(ids,options)=>gateway.publicVideoEvidence(40,{ids,...options}),getPublicSocial:ids=>gateway.publicSocialEvidence(24,{ids}),chooseLife:async()=>assert.fail('no legacy willingness'),
    invokeModel:async p=>{drafts++;prompt=p;return JSON.stringify({should_post:true,text:'今天想到那个温暖的小画面，心里忽然变得软乎乎的，真想把这份温柔留久一点。',source_bvids:[BV],source_memory_ids:[],evidence_claims:[{type:'selected_video',bvid:BV}]})},publish:async()=>assert.fail('offline no publish')})
   const r=rig(dir,{native:mode!=='dynamic-only',homeEnabled:mode!=='dynamic-only',searchMemory:{getDynamicExpression:()=>d.preparePlannerExpression()},primaryChoice:()=>{if(mode==='stale')epoch++;return mode==='skip'?{action:'skip'}:{action:'write_dynamic',sourceIds:[mode==='invalid'?'invented':exact.id],style:'feeling'}}})
   const result=await r.planner.tick()
   assert.match(r.prompts[0],/真实温暖的观察感受/);assert.match(r.prompts[0],/write_dynamic/);assert.equal(r.modelCalls,1)
   if(mode==='selected'||mode==='dynamic-only'){assert.equal(result.result,'dynamic-draft-created',JSON.stringify(result));assert.equal(drafts,1);assert.match(prompt,/真实温暖的观察感受/);assert.equal(d.list()[0].sourceProof.videos[0].episodeId,exact.id);assert.equal(d.status().autoAttemptsToday,1)}
   else {assert.equal(drafts,0);assert.deepEqual(d.list(),[]);assert.equal(d.status().autoAttemptsToday,0)}
+ }finally{gateway.close()}
+}))
+
+// Same Episode, same Life choice, original exact public draft transaction.
+// The actual gateway stores the visual observation; model/platform are fixtures.
+for(const mode of ['draft','confirmed','unknown','skip','wrong-id','forgotten','roundtrip','during-draft','disabled','no-recorded-observation','private-source','silence'])test('自主活动内精确观察转向公开动态：'+mode,()=>temp(async dir=>{
+ const {createDailyDynamic}=await import('../lib/daily-dynamic.mjs')
+ const {createLifeWillingness}=await import('../lib/life-willingness.mjs')
+ let memoryClock=T,epoch=0,account=scope,enabled=mode!=='disabled',freshId='',draftPrompt='',draftCalls=0,publishes=0,verified=0,choicePrompt='',beforeWake=[]
+ const gateway=createLifeMemoryGateway({dataDir:dir,getConfig:()=>({mainSessionMemoryHalfLifeDays:15}),getAccountTag:()=>account,now:()=>memoryClock})
+ const note='画面展示了木材雕刻成小鸟的制作过程',oldNote='画面展示了海边飞行的候鸟',privateNote='不应进入公开动态的私下观察内容'
+ const record=(key,scene,tag=scope,source='bili-life')=>{
+  assert.equal(gateway.recordEvents([{kind:'watch',key,bvid:BV,title:'手工制作片段',at:memoryClock,accountTag:tag,visualObservationState:'fresh',experience:{source,metadata:true,vision:true,evidenceSchema:'life-video-evidence/v1',visualReceipt:{source:'low-resolution-preview',frameCount:2},visualSceneNotes:[scene]}}]).added,1)
+  // Identity derives from the actual event key, not a same-BV lookup.
+  const id='e-'+createHash('sha256').update(key).digest('hex').slice(0,18)
+  return id
+ }
+ try{
+  const oldId=record('video-explore:dynamic-older',oldNote)
+  assert.equal(gateway.publicVideoEvidence(40,{ids:[oldId],includeVisual:true})[0]?.visualObservation?.sceneNotes[0],oldNote)
+  record('video-explore:dynamic-private',privateNote,scope,'main-session')
+  const life=createLifeWillingness({dataDir:dir,getAccountTag:()=>account,getContext:()=>({}),invokeModel:async()=>assert.fail('no second willingness')})
+  const d=createDailyDynamic({dataDir:dir,now:()=>T,getAccountEpoch:()=>epoch,getConfig:()=>({accountTag:account,masterEnabled:true,dailyDynamicEnabled:enabled,dailyDynamicDraftOnly:!['confirmed','unknown'].includes(mode),dailyDynamicDailyLimit:1}),
+   plannerIntegrated:true,adoptPlannerDraft:p=>life.adoptOwnerDraftDecision(p),verifyLife:(...a)=>life.verify(...a),recordLife:(...a)=>life.receipt(...a),
+   getPublicVideos:(ids,options)=>gateway.publicVideoEvidence(40,{ids,...options}),getPublicSocial:ids=>gateway.publicSocialEvidence(24,{ids}),chooseLife:async()=>assert.fail('no legacy willingness'),
+   invokeModel:async p=>{draftCalls++;draftPrompt=p;if(mode==='during-draft'){account='f'.repeat(16);epoch++;account=scope;epoch++}return JSON.stringify(mode==='silence'?{should_post:false}:{should_post:true,text:'小小的木头慢慢有了鸟儿的形状，光是想想这个过程就觉得很有趣呢。',source_bvids:[BV],source_memory_ids:[],evidence_claims:[{type:'selected_video',bvid:BV}]})},
+   publish:async()=>{publishes++;if(mode==='unknown')throw Error('simulated uncertain publication');return {status:'api_accepted_unverified',dynamic_id:'123456789012345'}},
+   verifyPublished:async()=>{verified++;return {verified:true,source:'platform-read-after-write'}},onVerifiedPublished:()=>true})
+  const r=rig(dir,{native:true,choices:['inspect_exploration','observe_video','write_dynamic'],searchMemory:{getDynamicExpression:o=>d.preparePlannerExpression(o)},
+   visual:()=>{const result=structuredClone(validVisual);result.perceptionHandoff.video.modelDescription=note
+    if(mode==='no-recorded-observation')return result
+    freshId=record('video-explore:dynamic-fresh',note,scope,mode==='private-source'?'main-session':'bili-life')
+    return attachVideoObservationReceipt(result,{observationId:'a'.repeat(32),bvid:BV,accountTag:scope,visual:result.visual,proof:verifyEpisodeVideoVisual({result,bvid:BV,depth:'standard'}),memoryWrite:{status:'recorded',memoryId:freshId}})},
+   onContinuationPrompt:(prompt,action,id,revokeGeneration)=>{if(action!=='write_dynamic')return;choicePrompt=prompt;beforeWake=r.events.peek().filter(e=>e.kind==='exploration-ready').map(e=>e.id)
+    const menu=JSON.parse(prompt.split('当前合法行动菜单：').at(-1));const candidate=menu.find(x=>x.action==='write_dynamic')
+    const offered=!['disabled','no-recorded-observation','private-source'].includes(mode)
+    assert.equal(Boolean(candidate),offered)
+    if(offered){assert.equal(candidate.sources.length,1);assert.equal(candidate.sources[0].id,freshId);assert.deepEqual(candidate.sources[0].visualObservation.sceneNotes,[note]);assert.ok(!JSON.stringify(candidate).includes(oldNote));assert.ok(!JSON.stringify(candidate).includes(privateNote))}
+    if(!offered||mode==='skip')return {action:'stop',stopReasonCode:'rest'}
+    if(mode==='forgotten')memoryClock+=240*86400000
+    if(mode==='roundtrip'){revokeGeneration();revokeGeneration()}
+    return {action,id,sourceIds:[mode==='wrong-id'?oldId:freshId],style:'feeling'}
+   }})
+  const result=await r.planner.tick(),original=r.store.intentions({includeClosed:true,limit:20}).find(x=>x.sourceId===READ)
+  assert.ok(choicePrompt);assert.deepEqual(r.calls,['home','metadata','selection','visual']);assert.equal(r.modelCalls,4)
+  assert.ok(original);assert.equal(original.episodeSteps,3);assert.notEqual(original.status,'completed');assert.notEqual(original.status,'abandoned')
+  const expected={draft:'dynamic-draft-created',confirmed:'dynamic-publish-confirmed',unknown:'dynamic-publish-unknown',silence:'dynamic-expression-silence','during-draft':'dynamic-expression-not-sent'}[mode]
+  if(expected){assert.equal(result.continuation.reason,expected,JSON.stringify(result));assert.equal(r.events.status().timeline[0].continuationResultCode,expected);assert.equal(draftCalls,1);assert.equal(d.status().autoAttemptsToday,1);assert.ok(draftPrompt.includes(note));assert.ok(!draftPrompt.includes(oldNote));assert.ok(!draftPrompt.includes(privateNote));assert.deepEqual(r.events.peek().filter(e=>e.kind==='exploration-ready').map(e=>e.id),beforeWake)
+   if(['draft','confirmed','unknown'].includes(mode)){const row=d.list()[0];assert.equal(row.sourceProof.videos[0].episodeId,freshId);assert.equal(row.status,mode==='unknown'?'uncertain':mode)}else assert.deepEqual(d.list(),[])
+   if(mode==='draft'||mode==='confirmed'||mode==='unknown'){const diary=buildLifeTimeline({now:T,lifeDecisions:r.events.status().timeline});assert.ok(diary.some(x=>x.detail.includes(mode==='draft'?'已保存草稿':mode==='confirmed'?'平台核验回执':'发布结果未知')),JSON.stringify(diary))}
+  }else{assert.equal(draftCalls,0);assert.equal(d.status().autoAttemptsToday,0);assert.deepEqual(d.list(),[])}
+  assert.equal(publishes,['confirmed','unknown'].includes(mode)?1:0);assert.equal(verified,mode==='confirmed'?1:0)
  }finally{gateway.close()}
 }))
