@@ -3,8 +3,10 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { makeSafeDshLaunch } from '../lib/dsh-launcher.mjs'
+import { makeSafeDshLaunch, findCurrentDesktopDshCli } from '../lib/dsh-launcher.mjs'
 import { createPluginUpgrade } from '../lib/plugin-upgrade.mjs'
+import { runDshUpgradeProcess } from '../lib/dsh-upgrade-process.mjs'
+import { win32 } from 'node:path'
 import { EventEmitter } from 'node:events'
 
 function fakeDesktop() {
@@ -76,7 +78,8 @@ test('DSH launch calls share the resolved native route and carry its environment
   assert.match(index,/const resolveDsh = \(\) => \{/)
   assert.ok(index.includes('makeSafeDshLaunch(cli)'))
   assert.ok(index.includes('makeSafeDshLaunch(onPath)'))
-  assert.match(index,/launch:\s*\(\)=>resolveDsh\(\),spawnTo:\s*\(\.\.\.args\)=>spawnTo\(\.\.\.args\)/) // updater uses the same resolver and runner after extraction
+  assert.match(index,/launch:\s*\(\)=>resolveDsh\(\),logDiagnostic:/) // updater uses the shared resolver and independent default runner
+  assert.ok(index.indexOf('const currentDesktopCli=findCurrentDesktopDshCli()') < index.indexOf('const req = createRequire(import.meta.url)',index.indexOf('const findDshCli =')))
   const spawnCount=(index.match(/spawn\(dsh\.command,\s*args/g)||[]).length
   // The six former Headless launches were retired. The surviving updater
   // is exercised against the real resolver in the following test.
@@ -84,7 +87,7 @@ test('DSH launch calls share the resolved native route and carry its environment
 })
 
 // Exercise the extracted updater through the real native-route resolver and the
-// production spawnTo implementation. Only the external process is a fixture.
+// production DSH upgrade process implementation. Only the external process is a fixture.
 test('extracted updater forwards the native Electron route, exact profile and environment to spawn',async t=>{
   const fx=fakeDesktop();t.after(()=>rmSync(fx.root,{recursive:true,force:true}))
   const home=join(fx.root,'test-home'),stateDir=join(home,'bili-duty')
@@ -93,9 +96,6 @@ test('extracted updater forwards the native Electron route, exact profile and en
   const web=join(home,'profiles','web','node_modules',name)
   const put=(path,version)=>{mkdirSync(path,{recursive:true});writeFileSync(join(path,'package.json'),JSON.stringify({name,version}))}
   mkdirSync(stateDir,{recursive:true});put(dir,current);put(web,current)
-  const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
-  const source=index.match(/const spawnTo = [\s\S]*?\n  \}\)/)
-  assert.ok(source,'production spawnTo must be exercised')
   const calls=[]
   const spawn=(command,args,options)=>{
     calls.push({command,args,options})
@@ -103,12 +103,10 @@ test('extracted updater forwards the native Electron route, exact profile and en
     setImmediate(()=>{put(dir,target);child.emit('close',0)})
     return child
   }
-  // The isolated fixture provides the surrounding environment, not the
-  // updater's environment or argv; those must be supplied by production code.
-  const spawnTo=new Function('spawn','stateDir','uvEnv','appendInstall','ASR_INSTALL_TIMEOUT_EXIT_CODE',`${source[0]};return spawnTo`)(spawn,stateDir,extra=>({...extra,TEST_INHERITED:'1'}),()=>{},124)
+  const spawnTo=(cmd,args,opts)=>runDshUpgradeProcess(cmd,args,{...opts,spawnImpl:spawn,baseEnv:{TEST_INHERITED:'1'}})
   const run=createPluginUpgrade({home,pluginDir:dir,stateDir,current,launch:()=>makeSafeDshLaunch(fx.shim,{platform:'win32'}),spawnTo})
   assert.equal(run.start({target,source:'npm'}).phase,'installing')
-  await new Promise(resolve=>setImmediate(resolve))
+  await run.closeAndWait()
   assert.equal(calls.length,1)
   assert.equal(calls[0].command,fx.exe)
   assert.deepEqual(calls[0].args,['--expose-internals',fx.entry,'plugin','--profile','desktop','add',name+'@'+target])
@@ -119,4 +117,30 @@ test('extracted updater forwards the native Electron route, exact profile and en
   assert.equal(run.status().phase,'restart-required')
   assert.equal(run.status().installed,target)
   assert.equal(JSON.parse(readFileSync(join(web,'package.json'),'utf8')).version,current)
+})
+
+
+test('NEXT uses its own actual Electron and verified flat archive dispatcher, not RC5 or bare core',()=>{
+ const root='G:\\DshNext\\DSH NEXT',exe=win32.join(root,'DSH NEXT.exe')
+ const archive=win32.join(root,'resources','app.asar'),core=win32.join(archive,'node_modules','@deepseek-ai','dsh','lib','bin.js'),entry=win32.join(archive,'lib','desktop-cli.js')
+ const rc5='G:\\dsh_rc5\\DeepSeek Harness.exe'
+ const files=new Set([exe,core,entry,archive,rc5]),pathExists=x=>files.has(x)
+ assert.equal(findCurrentDesktopDshCli({platform:'win32',nodeExecutable:exe,electron:'43.0.0',pathExists}),core)
+ const launch=makeSafeDshLaunch(core,{platform:'win32',nodeExecutable:exe,pathExists})
+ assert.deepEqual(launch,{command:exe,args:['--expose-internals',entry],shell:false,env:{ELECTRON_RUN_AS_NODE:'1'},source:'desktop-next-native'})
+ assert.equal(makeSafeDshLaunch(core,{platform:'win32',nodeExecutable:rc5,pathExists}).missing,true)
+ files.delete(entry)
+ assert.equal(makeSafeDshLaunch(core,{platform:'win32',nodeExecutable:exe,pathExists}).missing,true,'archive existence is not NEXT dispatcher proof')
+ assert.equal(findCurrentDesktopDshCli({platform:'win32',nodeExecutable:exe,electron:false,pathExists}),'')
+})
+
+test('current official host may have a renamed executable, retaining the official dispatcher',()=>{
+ const fx=fakeDesktop()
+ try{
+  const executable=join(fx.root,'renamed desktop.exe');writeFileSync(executable,'fixture')
+  const core=join(fx.root,'resources','app.asar','dsh','node_modules','@deepseek-ai','dsh','lib','bin.js');mkdirSync(join(core,'..'),{recursive:true});writeFileSync(core,'fixture')
+  assert.equal(findCurrentDesktopDshCli({platform:'win32',nodeExecutable:executable,electron:'43.0.0'}),core)
+  const actual=makeSafeDshLaunch(core,{platform:'win32',nodeExecutable:executable})
+  assert.equal(actual.command,executable);assert.deepEqual(actual.args,['--expose-internals',fx.entry]);assert.equal(actual.shell,false)
+ }finally{rmSync(fx.root,{recursive:true,force:true})}
 })

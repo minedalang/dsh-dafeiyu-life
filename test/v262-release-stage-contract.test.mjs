@@ -103,3 +103,24 @@ test('compact CI reporter exposes real failures, summary, raw TAP and original e
   assert.equal(crash.status,1);assert.match(crash.stdout,/FAIL/);assert.match(crash.stdout,/startup failure/);assert.match(crash.summary,/startup failure/);assert.match(crash.summary,/Failed: 1/);assert.match(crash.tap,/startup failure/);
  } finally {rmSync(dir,{recursive:true,force:true});}
 });
+
+import {renderGitHubReleaseNotes} from '../scripts/render-github-release-notes.mjs'
+
+test('historical real Release body is rendered against the tag, not main, and repository source remains relative',()=>{
+ const noteFile='docs/release/RELEASE_NOTES_v2.8.6.md',source=read(noteFile),tag='v2.8.6-dev.1',repository='minedalang/dsh-dafeiyu-life'
+ const result=renderGitHubReleaseNotes(source,{noteFile,tag,repository})
+ assert.match(result,/https:\/\/raw\.githubusercontent\.com\/minedalang\/dsh-dafeiyu-life\/v2\.8\.6-dev\.1\/assets\/go-guide\/manage-guide\.jpg/)
+ assert.match(result,/https:\/\/github\.com\/minedalang\/dsh-dafeiyu-life\/blob\/v2\.8\.6-dev\.1\/docs\/ROADMAP\.md/)
+ assert.doesNotMatch(result,/\]\(\.\.\/|\/blob\/main\//)
+ assert.equal(read(noteFile),source);assert.match(source,/\]\(\.\.\/\.\.\/assets\/go-guide\/manage-guide\.jpg\)/)
+ const workflow=read('.github/workflows/release.yml');assert.match(workflow,/node scripts\/render-github-release-notes\.mjs "\$note_file" "\$GITHUB_REF_NAME" "\$GITHUB_REPOSITORY" "\$rendered"/);assert.match(workflow,/body_path=\$rendered/)
+})
+
+test('Release renderer preserves code, outside URLs, anchors and titles; resolves encoded names, directories and fragments',()=>{
+ const opts={noteFile:'docs/release/notes.md',tag:'v2.8.7-dev.1',repository:'owner/repo',exists:x=>['docs/my file.md','docs/dir','assets/图.jpg'].includes(x),isDirectory:x=>x==='docs/dir'}
+ const source='[doc](../my%20file.md#hello "title") ![image](../../assets/图.jpg) [dir](../dir) [external](https://example.org/a) [anchor](#here) `![code](x)`\n```md\n![example](does-not-exist)\n```\n'
+ const result=renderGitHubReleaseNotes(source,opts)
+ assert.match(result,/blob\/v2\.8\.7-dev\.1\/docs\/my%20file\.md#hello "title"/);assert.match(result,/tree\/v2\.8\.7-dev\.1\/docs\/dir/);assert.match(result,/raw\.githubusercontent\.com\/owner\/repo\/v2\.8\.7-dev\.1\/assets\/%E5%9B%BE\.jpg/)
+ assert.ok(result.includes('[external](https://example.org/a) [anchor](#here) `![code](x)`'));assert.ok(result.includes('![example](does-not-exist)'))
+ assert.throws(()=>renderGitHubReleaseNotes('[missing](not-found.md)',opts),/Missing repository Release reference/)
+})

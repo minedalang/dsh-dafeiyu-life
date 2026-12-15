@@ -62,7 +62,7 @@ const createUserMessage = hostDeps.createUserMessage
 import { spawn as spawnProcess, spawnSync, execFile } from 'node:child_process'
 import {readOwnedVideoLedger,readOwnedVideoLedgerAsync,readOwnedVideoLedgerForComment,settleRecoveredCommentReview,explainCommentSelection,recoverableCommentCandidates} from './lib/video-owned-ledger.mjs'
 import {resolveExistingDmContact,resolveSessionDmTarget} from './lib/manual-dm-contact.mjs'
-import { makeSafeDshLaunch } from './lib/dsh-launcher.mjs'
+import { makeSafeDshLaunch, findCurrentDesktopDshCli } from './lib/dsh-launcher.mjs'
 import { randomUUID, createHash, randomBytes } from 'node:crypto'
 import {capturePluginBuild} from './lib/plugin-build-identity.mjs'
 import {createMainDependencyUpdateReceipt} from './lib/main-dependency-update.mjs'
@@ -3972,7 +3972,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   let lastUpdateSource = 'github'
   let ghUpdateCache = null
   const pluginUpgrade=createPluginUpgrade({home:dirname(bootRoot),pluginDir,stateDir,current:loadedPluginVersion,
-    launch:()=>resolveDsh(),spawnTo:(...args)=>spawnTo(...args)})
+    launch:()=>resolveDsh(),logDiagnostic:receipt=>log('插件升级诊断：'+JSON.stringify(receipt))})
   instanceShutdown.register('plugin-upgrade',()=>pluginUpgrade.closeAndWait())
 
   /**
@@ -3984,6 +3984,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     // ① 用户显式填的
     const explicit = String(cfg.dshBin || '').trim()
     if (explicit && existsSync(explicit)) return explicit
+    const currentDesktopCli=findCurrentDesktopDshCli()
+    if(currentDesktopCli)return currentDesktopCli
     // ② 让 Node 的解析器替我们找（web profile / 桌面版 app 目录，两条路都可能命中）
     try {
       const req = createRequire(import.meta.url)

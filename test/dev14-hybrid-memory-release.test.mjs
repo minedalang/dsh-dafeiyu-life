@@ -178,3 +178,18 @@ test('精确日期仅能定位清晰经历，变模糊后不能利用隐藏时�
  assert.deepEqual(gate.recall({query:'2026年10月30日',kinds:['watch']}),[])
  assert.ok(gate.recall({query:'',kinds:['watch']}).some(x=>x.stage==='fuzzy'))
 }))
+
+test('unchanged live fingerprint skips projection entirely, but a change removes old entries in both backends',()=>{
+ for(const sqlite of [false,true]){
+  const idx=createHybridIndex({sqlite});try{
+   let projections=0
+   idx.rebuild(()=>{projections++;return [{id:'old',text:'仅测试私密旧材料',at:START}]},'one')
+   const before=idx.search('测试私密旧材料',{now:START})
+   idx.rebuild(()=>{assert.fail('unchanged fingerprint must not materialize projection')},'one')
+   assert.deepEqual(idx.search('测试私密旧材料',{now:START}),before);assert.equal(projections,1)
+   idx.rebuild(()=>{projections++;return [{id:'new',text:'更新后的公开内容',at:START}]},'two')
+   assert.equal(projections,2);assert.equal(idx.status().buildCount,2);assert.ok(!idx.search('测试私密旧材料',{now:START}).some(x=>x.id==='old'))
+   assert.ok(idx.search('公开内容',{now:START}).some(x=>x.id==='new'))
+  }finally{idx.close()}
+ }
+})

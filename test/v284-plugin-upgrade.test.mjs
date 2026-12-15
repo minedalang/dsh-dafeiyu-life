@@ -174,4 +174,38 @@ test('native upgrade presentation requires a real transaction phase and retains 
  const active=render({phase:'installing',target,completed:1,current:old},'正在重新连接')
  assert.equal(active.props['data-bd-upgrade'],'');assert.ok(JSON.stringify(active).includes('目标：v'+target));assert.ok(JSON.stringify(active).includes('正在重新连接'));assert.ok(active.children.some(n=>n?.tag==='progress'&&n.props.value===1))
  for(const phase of ['restart-required','failed'])assert.ok(render({phase,target,current:old},'正在重新连接'))
+ assert.match(JSON.stringify(render({phase:'failed',reason:'cli-launch-failed',target,current:old})),/无法启动.*duty\.log/)
+ assert.match(JSON.stringify(render({phase:'failed',reason:'cli-exit',target,current:old})),/安装命令失败.*duty\.log/)
+})
+
+import {runDshUpgradeProcess} from '../lib/dsh-upgrade-process.mjs'
+import {EventEmitter} from 'node:events'
+
+test('independent DSH process preserves host env, shell-free argv and only projects known diagnostic codes',async t=>{
+ const f=fixture(t),logs=[],secret='https://user:private-token@registry.example/private-chat'
+ const calls=[],spawnImpl=(command,args,opts)=>{
+  calls.push({command,args,opts});const child=new EventEmitter();child.stdout=new EventEmitter();child.stderr=new EventEmitter()
+  setImmediate(()=>{child.stdout.emit('data',Buffer.from(secret));child.stderr.emit('data',Buffer.from('ERR_PNPM_FE'));child.stderr.emit('data',Buffer.from('TCH_403 '+secret+' ENOTFOUND'));child.emit('close',1,null)})
+  return child
+ }
+ const run=f.make((cmd,args,opts)=>runDshUpgradeProcess(cmd,args,{...opts,spawnImpl,baseEnv:{PATH:'host-path',DSH_HOST:'host-value'}}),{logDiagnostic:d=>logs.push(d)})
+ run.start({target,source:'npm'});await run.closeAndWait()
+ const receipt=JSON.parse(readFileSync(join(f.stateDir,'plugin-upgrade-desktop.json'),'utf8'))
+ assert.equal(receipt.reason,'cli-exit');assert.equal(receipt.exitCode,1);assert.deepEqual(receipt.diagnostic.codes,['ERR_PNPM_FETCH_403','ENOTFOUND']);assert.ok(receipt.diagnostic.stderrBytes>0)
+ assert.equal(calls[0].opts.shell,false);assert.equal(calls[0].opts.cwd,f.stateDir);assert.equal(calls[0].opts.env.DSH_HOME,f.home);assert.equal(calls[0].opts.env.PATH,'host-path');assert.equal(calls[0].opts.env.DSH_HOST,'host-value');assert.equal(calls[0].opts.env.UV_CACHE_DIR,undefined)
+ for(const data of [JSON.stringify(receipt),JSON.stringify(logs)]){assert.doesNotMatch(data,/private-token|private-chat|registry\.example|host-value/)}
+ assert.equal(run.status().installed,old)
+})
+
+test('real spawn failure is distinct from child CLI nonzero exit; real child output stays private',async t=>{
+ const f=fixture(t),run=f.make((_,args,opts)=>runDshUpgradeProcess(join(f.home,'nonexistent-command'),args,opts))
+ run.start({target,source:'npm'});await run.closeAndWait();assert.equal(run.status().reason,'cli-launch-failed');assert.equal(run.status().exitCode,null)
+ const receipt=JSON.parse(readFileSync(join(f.stateDir,'plugin-upgrade-desktop.json'),'utf8'));assert.equal(receipt.diagnostic.launchError,'ENOENT')
+ const actual=await runDshUpgradeProcess(process.execPath,['-e',"process.stderr.write('secret=private-content ERR_PNPM_FETCH_404');process.exitCode=7"],{cwd:f.stateDir})
+ assert.equal(actual.exitCode,7);assert.equal(actual.launchError,null);assert.deepEqual(actual.codes,['ERR_PNPM_FETCH_404']);assert.doesNotMatch(JSON.stringify(actual),/private-content/)
+})
+
+test('spawn error cannot become success on close, and an incomplete diagnostic write cannot expose output',async()=>{
+ const out=await runDshUpgradeProcess('fixture',[],{spawnImpl(){const c=new EventEmitter();setImmediate(()=>{c.emit('error',Object.assign(Error('secret message'),{errno:-2}));c.emit('close',0,null)});return c}})
+ assert.equal(out.launchError,'ENOENT');assert.doesNotMatch(JSON.stringify(out),/secret message/)
 })

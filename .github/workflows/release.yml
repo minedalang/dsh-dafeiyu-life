@@ -132,7 +132,9 @@ jobs:
             note_file="docs/release/RELEASE_NOTES_${base_tag}.md"
           fi
           if test -f "$note_file"; then
-            echo "body_path=$note_file" >> "$GITHUB_OUTPUT"
+            rendered="$RUNNER_TEMP/dafeiyu-release-notes.md"
+            node scripts/render-github-release-notes.mjs "$note_file" "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" "$rendered"
+            echo "body_path=$rendered" >> "$GITHUB_OUTPUT"
             echo 'has_notes=true' >> "$GITHUB_OUTPUT"
           else
             echo 'has_notes=false' >> "$GITHUB_OUTPUT"
