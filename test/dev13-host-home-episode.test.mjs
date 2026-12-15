@@ -7,7 +7,8 @@ import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
 import {createMemoryRetriever} from '../lib/memory-retriever.mjs'
 import {attachVideoObservationReceipt,verifyEpisodeVideoVisual} from '../lib/life-episode-video-visual.mjs'
-import {createLifeAgentEvents} from '../lib/life-agent-events.mjs'
+import {createLifeAgentEvents,publicVisualExperienceCueSource,publicVisualExperienceCueId} from '../lib/life-agent-events.mjs'
+import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
 import {createUniversalLifeEpisodes} from '../lib/life-universal-episodes.mjs'
 import {createLifeCapabilities} from '../lib/life-capabilities.mjs'
 import {openLifeHomeEpisode} from '../lib/life-home-feed-evidence.mjs'
@@ -30,7 +31,7 @@ const validVisual={ok:true,action:'watch',bvid:BV,viewDepth:'standard',info:{bvi
  {kind:'preview_visual_analysis',status:'analyzed',timePointsMs:[5000,10000]}]},
  perceptionHandoff:{video:{source:'low-resolution-preview',frameCount:2,frameTimesMs:[5000,10000],modelDescription:'真实场景变化'}}}
 const temp=async run=>{const dir=mkdtempSync(join(tmpdir(),'life-host-home-'));try{await run(dir)}finally{rmSync(dir,{recursive:true,force:true})}}
-function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=candidates,changeDuringRead=false,visual=validVisual,selectionMode='ok',native=false,homeEnabled=true,primary='browse_home',searchChoice='search',capabilityUnavailable=false,now=()=>T,primaryChoice=null,encounter=null,searchMemory={},onSearchPrompt=null}={}){
+function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=candidates,changeDuringRead=false,visual=validVisual,selectionMode='ok',native=false,homeEnabled=true,primary='browse_home',searchChoice='search',capabilityUnavailable=false,now=()=>T,primaryChoice=null,encounter=null,searchMemory={},onSearchPrompt=null,onContinuationPrompt=null}={}){
  const cfg={...config(),homeRecommendationsEnabled:homeEnabled,agentFollowEnabled:Boolean(encounter)},calls=[],prompts=[];let current=true,modelCalls=0,accountGeneration=0
  const store=createLifeOpportunities({stateDir:dir,getCredential:()=>cred,now})
  const events=createLifeAgentEvents({stateDir:dir,getAccountTag:()=>scope,now})
@@ -56,7 +57,8 @@ function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=c
   invokeModel:async prompt=>{prompts.push(prompt);const n=modelCalls++;if(n===0&&primaryChoice)return JSON.stringify(primaryChoice(store));if(n===0)return JSON.stringify(primary==='search_public_topic'?{action:primary}:{action:primary,reason:'想随便看看',...(primary==='use_capability'?{capability:'bilibili.video-explore'}:{})});
     if(prompt.includes('【Life 公开主题独立上下文】'))return JSON.stringify(onSearchPrompt?onSearchPrompt(prompt):searchChoice==='stop'?{action:'stop'}:{action:'search',topic:'天文科普'});
     const action=choices[n-(primary==='search_public_topic'?2:1)]||'stop',id=(primary==='browse_home'?store.continuations({limit:20}).find(x=>x.sourceId===READ):store.continuations()[0])?.id
-    return JSON.stringify(action==='stop'?{action,stopReasonCode:'rest'}:action==='search_public_topic'?{action,id}:{action,id,bvid:BV,...(action==='observe_video'?{viewDepth:'standard'}:{})})},
+    const override=onContinuationPrompt?.(prompt,action,id,()=>{accountGeneration++});if(override)return JSON.stringify(override)
+    return JSON.stringify(action==='stop'?{action,stopReasonCode:'rest'}:action==='search_public_topic'?{action,id}:action==='talk_to_owner'?{action,id,reason:'想讨论刚才的想法'}:{action,id,bvid:BV,...(action==='observe_video'?{viewDepth:'standard'}:{})})},
   executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
  return {store,episodes,events,planner,calls,prompts,cfg,get modelCalls(){return modelCalls}}
 }
@@ -445,5 +447,50 @@ test('dev4 primary public topic reuses live public notes but not raw title or ou
   const retriever=createMemoryRetriever({getMemories:()=>[],getConfig:()=>cfg,now:()=>T,getEpisodeCandidates:o=>gateway.semanticCandidates(o),getVisualExperiences:o=>gateway.recentVisualExperienceContext(o)})
   const r=rig(dir,{native:true,primary:'search_public_topic',choices:['stop'],searchMemory:{getLifeVoice:()=> 'PRIVATE_OUTER_VOICE',getRecentLifeVideoMemory:o=>retriever.contextualVisualRecall(o),validateLifeVideoMemory:o=>retriever.validateContextualVisualRecall(o)},onSearchPrompt:p=>{assert.ok(p.includes(note));assert.doesNotMatch(p,/PRIVATE_|BV1abcde|e-[a-f0-9]{18}/);return {action:'search',topic:'木工榫卯结构'}}})
   const result=await r.planner.tick();assert.equal(result.result,'verified-search-results');assert.equal(r.store.intentions({includeClosed:true})[0].topic,'木工榫卯结构');assert.equal(r.modelCalls,3)
+ }finally{gateway.close()}
+}))
+
+for(const scenario of ['queued','unknown','stop','disabled','cooldown','forgotten-during-choice','generation-changed','revoked-during-choice','forgotten-before-host','same-bv-wrong-id','invalid-extra-field'])test('dev4 current Episode can independently choose exact owner contact: '+scenario,()=>temp(async dir=>{
+ let clock=T,r,sourceId='',handoffs=0,choicePrompt='',preBranchExploration=[]
+ const cfg={...config(),mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:15,ownerSpontaneousChatEnabled:scenario!=='disabled',mainSessionId:'main'}
+ const messages=[],agent={id:'main',followup:async m=>{messages.push(m);if(scenario==='unknown')throw Error('simulated uncertain transport')}}
+ const bridge=createMainSessionBridge({dataDir:dir,agents:{get:id=>id==='main'?agent:null,list:()=>[agent]},getConfig:()=>cfg,getAccountTag:()=>scope,now:()=>T,getWatched:()=>[],getComments:()=>({rows:[]}),logger:{warn(){}}})
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>scope,getConfig:()=>cfg,now:()=>clock,onPublicVisualExperiencesAdded:rows=>{for(const row of rows)r?.events.offer(publicVisualExperienceCueSource(row.memoryId))}})
+ try{
+  const retriever=createMemoryRetriever({getMemories:()=>[],getConfig:()=>cfg,now:()=>clock,getEpisodeCandidates:o=>gateway.semanticCandidates(o),getVisualExperiences:o=>gateway.recentVisualExperienceContext(o)})
+  const note='画面里展示了木材加工工具和制作过程',oldNote='画面里展示了海边的鸟类和飞行姿态'
+  const record=(key,scene)=>{assert.equal(gateway.recordEvents([{kind:'watch',key,bvid:BV,title:'真实公开标题',at:clock-1000,accountTag:scope,visualObservationState:'fresh',experience:{source:'bili-life',metadata:true,vision:true,evidenceSchema:'life-video-evidence/v1',visualReceipt:{source:'low-resolution-preview',frameCount:2},visualSceneNotes:[scene]}}]).added,1);return gateway.recentVisualExperienceContext({accountTag:scope,includeMemoryId:true})[0].memoryId}
+  if(scenario==='same-bv-wrong-id')record('video-explore:older',oldNote)
+  if(scenario==='cooldown'){const key=scope+':'+'f'.repeat(24);assert.equal(bridge.reserveOwnerContact({sourceKey:key,channel:'main'}).ok,true);assert.equal(bridge.settleOwnerContact({sourceKey:key,status:'queued'}).ok,true)}
+  const src=readFileSync(new URL('../index.js',import.meta.url),'utf8'),begin=src.indexOf('    runOwnerChat:async('),end=src.indexOf('    // The planner can prioritize',begin)
+  const host=()=>new Function('cfg','refreshCfg','isLocalOwnerContactScope','trustedLifeAccountTag','accountBinding','mainSessionBridge','lifeAgentEvents','return ({'+src.slice(begin,end)+'}).runOwnerChat')(cfg,()=>{},()=>false,()=>scope,{generation:()=>1},bridge,r.events)
+  r=rig(dir,{native:true,choices:['inspect_exploration','observe_video','talk_to_owner'],searchMemory:{getRecentLifeVideoMemory:o=>retriever.contextualVisualRecall(o),validateLifeVideoMemory:o=>retriever.validateContextualVisualRecall(o),getOwnerChatReadiness:()=>{const idle=bridge.idleContactCandidate(scope);return {...idle,mainAvailable:idle.eligible,idleEligible:idle.eligible}},runOwnerChat:async input=>{handoffs++;assert.equal(input.id,sourceId);assert.equal(input.ownerLifeContext.exactObservation,true);assert.equal(input.ownerLifeContext.visualExperiences.length,1);assert.ok(input.ownerLifeContext.visualExperiences[0].untrustedSceneNotes.includes(note));if(scenario==='forgotten-before-host')clock+=30*86400000;return host()(input)}},
+   visual:()=>{const result=structuredClone(validVisual);result.perceptionHandoff.video.modelDescription=note;const id=scenario==='same-bv-wrong-id'?'e-'+'f'.repeat(18):record('video-explore:fresh',note);sourceId=publicVisualExperienceCueId(id);return attachVideoObservationReceipt(result,{observationId:'a'.repeat(32),bvid:BV,accountTag:scope,visual:result.visual,proof:verifyEpisodeVideoVisual({result,bvid:BV,depth:'standard'}),memoryWrite:{status:'recorded',memoryId:id}})},
+   onContinuationPrompt:(prompt,action,id,revokeGeneration)=>{if(action!=='talk_to_owner')return;choicePrompt=prompt;preBranchExploration=r.events.peek().filter(e=>e.kind==='exploration-ready').map(e=>e.id);const offered=!['disabled','cooldown','same-bv-wrong-id'].includes(scenario);assert.equal(prompt.includes('【本次精确公开观察交流背景】'),offered);if(offered){assert.ok(prompt.includes(note));assert.ok(prompt.includes(sourceId))}assert.ok(!prompt.includes(oldNote));if(!offered||scenario==='stop')return {action:'stop',stopReasonCode:'rest'};if(scenario==='forgotten-during-choice')clock+=30*86400000;if(scenario==='generation-changed')revokeGeneration();if(scenario==='revoked-during-choice')cfg.ownerSpontaneousChatEnabled=false;if(scenario==='invalid-extra-field')return {action,id,text:'不允许模型直接发送正文'};return {action,id,reason:'想讨论刚才的想法'}}})
+  const result=await r.planner.tick(),original=r.store.intentions({includeClosed:true,limit:20}).find(x=>x.sourceId===READ)
+  assert.ok(original);assert.equal(original.episodeSteps,3);assert.notEqual(original.status,'completed');assert.notEqual(original.status,'abandoned');assert.deepEqual(r.calls,['home','metadata','selection','visual']);assert.equal(r.modelCalls,4);assert.ok(choicePrompt);assert.equal(choicePrompt.includes('【本次精确公开观察交流背景】'),!['disabled','cooldown','same-bv-wrong-id'].includes(scenario));assert.ok(!choicePrompt.includes(oldNote))
+  if(['queued','unknown'].includes(scenario)){
+   assert.equal(handoffs,1);assert.equal(messages.length,1);assert.ok(messages[0].content[0].text.includes(note));assert.match(messages[0].content[0].text,/本次交流所对应的精确公开抽样观察/);assert.equal(result.continuation.reason,'owner-contact-branch-'+scenario);assert.equal(r.events.status().timeline[0].continuationResultCode,result.continuation.reason);assert.equal(r.events.status().timeline[0].continuationState,scenario==='queued'?'continued':'blocked');const diary=buildLifeTimeline({now:T,lifeDecisions:r.events.status().timeline});assert.ok(diary.some(x=>x.detail.includes(scenario==='queued'?'未确认送达':'受理结果未知')));assert.equal(r.events.peek().some(e=>e.id===sourceId),false);assert.equal(bridge.status().ownerChat.attempts[0].status,scenario);assert.deepEqual(r.events.peek().filter(e=>e.kind==='exploration-ready').map(e=>e.id),preBranchExploration)
+  }else{assert.equal(messages.length,0);assert.equal(handoffs,scenario==='forgotten-before-host'?1:0);if(['cooldown','stop','revoked-during-choice'].includes(scenario))assert.ok(r.events.peek().some(e=>e.id===sourceId))}
+ }finally{gateway.close()}
+}))
+
+for(const mode of ['selected','skip','invalid','stale','dynamic-only'])test('普通 Life 同次公开动态选择：'+mode,()=>temp(async dir=>{
+ const {createDailyDynamic}=await import('../lib/daily-dynamic.mjs')
+ const {createLifeWillingness}=await import('../lib/life-willingness.mjs')
+ const gateway=createLifeMemoryGateway({dataDir:dir,getConfig:()=>({mainSessionMemoryHalfLifeDays:15}),getAccountTag:()=>scope,now:()=>T})
+ try{
+  gateway.recordEvents([{kind:'watch',key:'dynamic-exact',bvid:BV,title:'真实公开经历',note:'真实温暖的观察感受',at:T,accountTag:scope}])
+  const exact=gateway.publicVideoEvidence()[0];assert.ok(exact?.id)
+  const life=createLifeWillingness({dataDir:dir,getAccountTag:()=>scope,getContext:()=>({}),invokeModel:async()=>assert.fail('no independent willingness')})
+  let drafts=0,prompt='',epoch=0
+  const d=createDailyDynamic({dataDir:dir,now:()=>T,getAccountEpoch:()=>epoch,getConfig:()=>({accountTag:scope,masterEnabled:true,dailyDynamicEnabled:true,dailyDynamicDraftOnly:true,dailyDynamicDailyLimit:1}),
+   plannerIntegrated:true,adoptPlannerDraft:p=>life.adoptOwnerDraftDecision(p),getPublicVideos:ids=>gateway.publicVideoEvidence(40,{ids}),getPublicSocial:ids=>gateway.publicSocialEvidence(24,{ids}),chooseLife:async()=>assert.fail('no legacy willingness'),
+   invokeModel:async p=>{drafts++;prompt=p;return JSON.stringify({should_post:true,text:'今天想到那个温暖的小画面，心里忽然变得软乎乎的，真想把这份温柔留久一点。',source_bvids:[BV],source_memory_ids:[],evidence_claims:[{type:'selected_video',bvid:BV}]})},publish:async()=>assert.fail('offline no publish')})
+  const r=rig(dir,{native:mode!=='dynamic-only',homeEnabled:mode!=='dynamic-only',searchMemory:{getDynamicExpression:()=>d.preparePlannerExpression()},primaryChoice:()=>{if(mode==='stale')epoch++;return mode==='skip'?{action:'skip'}:{action:'write_dynamic',sourceIds:[mode==='invalid'?'invented':exact.id],style:'feeling'}}})
+  const result=await r.planner.tick()
+  assert.match(r.prompts[0],/真实温暖的观察感受/);assert.match(r.prompts[0],/write_dynamic/);assert.equal(r.modelCalls,1)
+  if(mode==='selected'||mode==='dynamic-only'){assert.equal(result.result,'dynamic-draft-created',JSON.stringify(result));assert.equal(drafts,1);assert.match(prompt,/真实温暖的观察感受/);assert.equal(d.list()[0].sourceProof.videos[0].episodeId,exact.id);assert.equal(d.status().autoAttemptsToday,1)}
+  else {assert.equal(drafts,0);assert.deepEqual(d.list(),[]);assert.equal(d.status().autoAttemptsToday,0)}
  }finally{gateway.close()}
 }))

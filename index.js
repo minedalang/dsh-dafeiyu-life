@@ -1927,15 +1927,15 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   let commentDynamicWakeTimer=null
   const wakeDynamicAfterConfirmedComment=()=>{
     const policy=automaticSession.capture()
-    if(!automaticSession.current()||!automaticSession.isCurrent(policy)||cfg.commentSyncDynamic!==true||commentDynamicWakeTimer)return
-    const scope=trustedLifeAccountTag()
+    if(!automaticSession.current()||!automaticSession.isCurrent(policy)||cfg.commentSyncDynamic!==true||cfg.dailyDynamicEnabled!==true||commentDynamicWakeTimer)return
+    const scope=trustedLifeAccountTag(),epoch=accountBinding.generation()
     if(!scope)return
     commentDynamicWakeTimer=setTimeout(()=>{
       commentDynamicWakeTimer=null
       try{
         refreshCfg()
-        if(!automaticSession.isCurrent(policy)||!automaticSession.current()||trustedLifeAccountTag()!==scope||accountBinding.status().blocked||cfg.commentSyncDynamic!==true)return
-        void automaticSession.run(policy,()=>dailyDynamic?.tick({trigger:'confirmed-public-comment'}))?.catch(e=>log('公开回复触发生活动态候选失败：'+String(e?.message||e).slice(0,120)))
+        if(!automaticSession.isCurrent(policy)||!automaticSession.current()||trustedLifeAccountTag()!==scope||accountBinding.generation()!==epoch||accountBinding.status().blocked||cfg.commentSyncDynamic!==true||cfg.dailyDynamicEnabled!==true)return
+        void automaticSession.run(policy,()=>autonomousPlanner.tick())?.catch(e=>log('公开回复触发生活动态候选失败：'+String(e?.message||e).slice(0,120)))
       }catch{}
     },45_000)
     commentDynamicWakeTimer.unref?.()
@@ -8396,6 +8396,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const explorations=ownerExplorationReadiness(),mainAvailable=idle.eligible===true||silence.eligible===true
       return {...idle,eligible:mainAvailable||explorations.length>0,mainAvailable,idleEligible:idle.eligible===true,idleSourceKey:idle.sourceKey,silenceEligible:silence.eligible===true,silenceSourceKey:silence.sourceKey,explorations}
     },
+    getDynamicExpression:()=>dailyDynamic?.preparePlannerExpression()||null,
     getOwnerRecentPublicWords:({accountTag})=>{
       const epoch=accountBinding.generation()
       const current=()=>cfg.mainSessionMemoryEnabled===true&&cfg.ownerSpontaneousChatEnabled===true&&
@@ -8923,14 +8924,16 @@ logger:{warn:m=>log('社交意图：'+m)}
   // 公开发布与模型生成严格分离：生成模型不挂 B站发送工具，实际发布由受限 Python 路径执行。
   dailyDynamic=createDailyDynamic({
     automaticSession,
+    getAccountEpoch:()=>accountBinding.generation(),
     dataDir:stateDir,getConfig:()=>{refreshCfg();return {...cfg,accountTag:trustedLifeAccountTag(),masterEnabled:cfg.masterEnabled===true&&platformReady()&&!accountBinding.status().blocked}},
     getPublicVideos:ids=>lifeMemory?.publicVideoEvidence(40,{ids})||[],
     getPublicSocial:ids=>lifeMemory?.publicSocialEvidence(24,{ids})||[],
     getEmotion:()=>emotionalState.snapshot(),
     getInterests:()=>lifeReflection?.interests?.()||[],
     getVoiceContext:()=>lifeVoiceContext({scene:'dynamic',maxChars:6200}),
-    chooseLife:params=>lifeWillingness.decide({...params,scene:'dynamic'},{queueIfBusy:true}),
-    verifyLife:(proof,kind)=>lifeWillingness.verify(proof,kind),
+    plannerIntegrated:true,
+    adoptPlannerDraft:params=>lifeWillingness.adoptOwnerDraftDecision(params),
+    verifyLife:(proof,kind,payload)=>lifeWillingness.verify(proof,kind,payload),
     recordLife:(proof,row)=>lifeWillingness.receipt(proof,row),
     verifyPublished:({dynamicId,text,accountTag})=>new Promise(resolve=>{
       const scope=trustedLifeAccountTag(),identity=accountBinding.status(),epoch=accountBinding.generation()
