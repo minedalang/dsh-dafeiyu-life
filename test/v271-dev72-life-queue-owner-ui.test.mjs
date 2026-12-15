@@ -48,7 +48,7 @@ test('repeated identical moods do not create a stream of owner diary cards',()=>
  const emotionHistory=[{at:time-20_000,mood:'warm',label:'温暖'}, {at:time-18_000,mood:'warm',label:'温暖'},
   {at:time-12_000,mood:'calm',label:'平静'},{at:time-10_000,mood:'warm',label:'温暖'}, {at:time-5_000,mood:'warm',label:'温暖'}]
  const rows=buildLifeTimeline({emotionHistory,now:time})
- assert.deepEqual(rows.filter(x=>x.type==='emotion').map(x=>x.title),['心情转为温暖','心情转为平静','心情转为温暖'])
+ assert.deepEqual(rows.filter(x=>x.type==='emotion').map(x=>x.title),['记录了温暖的感受','记录了平静的感受','记录了温暖的感受'])
  assert.equal(emotionHistory.length,5,'raw history is never rewritten')
 })
 test('DM rate-limit streak is not reset by unrelated Bilibili success',t=>{
@@ -83,4 +83,17 @@ test('settings search uses existing control, owner editor has a single structure
  assert.match(js,/const editorBody=node\('div','','friend-editor-body'\)/)
  assert.doesNotMatch(js,/target\.appendChild\(node\('h4','连续的生活片段'\)\)/)
  assert.match(ui,/\.friend-editor-body\{padding:/)
+})
+
+test('情绪手账区分同次多感受、重复类别与重置，不宣称整个心境被替换',()=>{
+ const t=Date.parse('2026-11-11T10:17:00Z'),history=[
+  {at:t-4000,mood:'sad',label:'低落'},
+  {at:t-3000,mood:'joyful',additionalFeelings:[{mood:'sad',intensity:1}],preview:'private-marker'},
+  {at:t-2000,mood:'sad',additionalFeelings:[{mood:'joyful',intensity:3}]},
+  {at:t-1000,mood:'neutral',source:'owner-reset'},
+  {at:t,mood:'joyful',additionalFeelings:[{mood:'sad',intensity:2}]}]
+ const rows=buildLifeTimeline({emotionHistory:history,now:t}).filter(x=>x.type==='emotion')
+ assert.deepEqual(rows.map(x=>x.title),['记录了开心、低落的感受','重置了当前情绪状态','记录了开心、低落的感受','记录了低落的感受'])
+ assert.doesNotMatch(JSON.stringify(rows),/private-marker|心情转为/)
+ assert.equal(history.length,5)
 })

@@ -42,7 +42,7 @@ test('短答的上下文和连续聊天依据来自同人已确认回执；当�
  assert.doesNotMatch(x.text,/当前模拟心情：疲惫/);
  assert.doesNotMatch(x.text,/其他用户/);
  const noMood=commentEngagementContext({uid,dynamicId,emotion:{enabled:false,label:'开心',sociality:99},nowMs:clock});
- assert.equal(noMood.moodEnabled,false);
+ assert.deepEqual(noMood.lifeState,{status:'disabled'});
  assert.doesNotMatch(noMood.text,/当前模拟心情：开心/);
 });
 
@@ -68,7 +68,7 @@ test('真实动态评论：首次回答颜色问题时可回复；同一人再�
   assert.doesNotMatch(calls[0].engagementContext,/当前模拟心情：开心/);
   assert.match(calls[0].engagementContext,/近30分钟已确认回复 0 次/);
   assert.equal(sent.length,1);
-  mood={enabled:true,label:'疲惫',intensity:61,energy:29,sociality:33};
+  mood={enabled:true,label:'疲惫',intensity:61,energy:29,sociality:33,layers:{status:'current',longTermMood:-20,shortTermValence:9,feelings:[{mood:'joyful',intensity:54},{mood:'tired',intensity:61}]}};
   entries.push(raw('319068475250',uid,'好耶，那就这样啦'));
   assert.equal((await engine.poll({notifications:true,top:false,mentions:false})).sent,0);
   assert.equal(calls.length,2);
@@ -77,7 +77,7 @@ test('真实动态评论：首次回答颜色问题时可回复；同一人再�
   const diag=engine.status().replyDiagnostics.find(x=>x.rpid==='319068475250');
   assert.equal(diag.reason,'ai_skipped');
   assert.equal(diag.replyDecision.recent30m,1);
-  assert.equal(diag.replyDecision.mood,'疲惫');
+  assert.deepEqual(diag.replyDecision.lifeState,{status:'current',energy:29,sociality:33,layers:{status:'current',longTermMood:-20,shortTermValence:9,feelings:[{mood:'joyful',intensity:54},{mood:'tired',intensity:61}]}});assert.equal(Object.hasOwn(diag.replyDecision,'mood'),false);
   assert.equal(diag.chatWillingness,'allow');
  }finally{await rm(dir,{recursive:true,force:true})}
 });

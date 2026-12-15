@@ -73,7 +73,7 @@ test('视频 Agent 单次选片、入选后自主观看；其他 Life 入口仍�
  assert.match(idx,/getSubtitle:\(bvid\)=>call\('bili_subtitle',\{bvid,auto_vision_on_missing:false\}\)/)
 })
 
-test('近期开心与累积负向状态共存，统一表达保留两种线索且不泄露历史',()=>{
+test('当前统一表达只采用独立新层且不泄露历史',()=>{
  const home=dir();let now=1793700000000
  try{
   const x=createEmotionalState({dataDir:home,now:()=>now})
@@ -83,7 +83,7 @@ test('近期开心与累积负向状态共存，统一表达保留两种线索�
   const before=x.snapshot();assert.equal(before.mood,'joyful');assert.ok(before.valence<0)
   const file=join(home,'life-memory','emotional-state.json'),bytes=readFileSync(file)
   for(const text of [x.ownerContext(),x.agentContext()]){
-   assert.match(text,/开心/);assert.ok(text.includes(String(before.valence)));assert.doesNotMatch(text,/PRIVATE-MARKER|PRIVATE-REPLY/)
+   assert.match(text,/开心/);assert.match(text,/低落/);assert.ok(text.includes('独立长期心境正负度='+before.layers.longTermMood));assert.doesNotMatch(text,/PRIVATE-MARKER|PRIVATE-REPLY|兼容|累积正负度|最近仍有效的情绪标签/)
   }
   assert.match(x.styleHint(),/不必迎合单一标签/)
   assert.deepEqual(readFileSync(file),bytes,'read-only projection must not rewrite state or history')
@@ -184,6 +184,52 @@ test('管理页真实渲染函数区分长期心境、短时综合值和并存�
  const elements={'emotion-status':node('span'),'emotion-current':node('div')},add=(n,...xs)=>xs.forEach(x=>n.appendChild(x)),info=x=>node('p',x),names={joyful:'开心',sad:'低落',neutral:'平稳'}
  const render=new Function('$','node','add','info','moodNames','applyMoodTheme',`let moodCurrentFingerprint='';${src.slice(start,end)}return renderMoodCurrent`)(k=>elements[k],node,add,info,names,()=>{})
  const s={enabled:true,mood:'joyful',label:'开心',intensity:81,valence:-19,energy:56,curiosity:45,sociality:45,layers:{status:'current',longTermMood:-23,shortTermValence:17,feelings:[{mood:'joyful',intensity:81},{mood:'sad',intensity:64}]}}
- const text=()=>JSON.stringify(elements['emotion-current']);render(s);assert.match(text(),/长期心境/);assert.match(text(),/即时综合正负度/);assert.match(text(),/开心 · 81\/100/);assert.match(text(),/低落 · 64\/100/);assert.match(text(),/兼容累积正负度/)
- s.layers.longTermMood=-22;render(s);assert.match(text(),/"text":"-22"/);s.layers={status:'uninitialized'};render(s);assert.match(text(),/尚无新情绪层证据/);assert.doesNotMatch(text(),/低落 · 64/)
+ const text=()=>JSON.stringify(elements['emotion-current']);render(s);assert.match(text(),/长期心境/);assert.match(text(),/即时综合正负度/);assert.match(text(),/开心 · 81\/100/);assert.match(text(),/低落 · 64\/100/);assert.doesNotMatch(text(),/兼容|最近情绪标签/);assert.match(text(),/心境偏低落/)
+ s.layers.longTermMood=-22;render(s);assert.match(text(),/"text":"-22"/);s.layers={status:'uninitialized'};render(s);assert.match(text(),/等待新的生活感受/);assert.doesNotMatch(text(),/低落 · 64/)
+})
+
+
+test('新事件分层历史为原子真实采样，旧 v2 无采样不补造，主 Session 备份可往返',()=>{
+ const home=dir(),target=dir();let now=T
+ try{
+  const e=createEmotionalState({dataDir:home,now:()=>now});e.update({mood:'sad',source:'main-session',eventKey:key});const legacy=stored(home);delete legacy.history[0].layerState;writeFileSync(emotionalFile(home),JSON.stringify(legacy));const bytes=readFileSync(emotionalFile(home));
+  assert.equal(e.snapshot().history[0].layerState,undefined);assert.deepEqual(readFileSync(emotionalFile(home)),bytes)
+  now+=H;e.update({mood:'joyful',source:'main-session',additionalFeelings:[{mood:'sad',intensity:2}]});const captured=e.snapshot();assert.deepEqual(captured.history[0].layerState,captured.layers);assert.deepEqual(stored(home).history[0],legacy.history[0]);
+  now+=2*H;assert.deepEqual(e.snapshot().history[0].layerState,captured.layers);assert.notDeepEqual(e.snapshot().layers,captured.layers)
+  const backup=createBackup({root:home,config:{},sqlite:{}});restoreBackupFiles(target,backup);assert.deepEqual(createEmotionalState({dataDir:target,now:()=>now}).snapshot(),e.snapshot());
+  for(const mutate of [x=>x.history[1].layerState.longTermMood=101,x=>x.history[1].layerState.feelings.push({mood:'joyful',intensity:1}),x=>x.history[1].layerState.feelings[0].cause='private',x=>x.history[1].layerState=null]){
+   const bad=structuredClone(backup),name='life-memory/emotional-state.json',x=JSON.parse(bad.files[name]);mutate(x);bad.files[name]=JSON.stringify(x);bad.manifest.files[name]=createHash('sha256').update(JSON.stringify(bad.files[name])).digest('hex');assert.throws(()=>validateBackup(bad),/情绪状态备份无效/);writeFileSync(emotionalFile(target),bad.files[name]);assert.throws(()=>createEmotionalState({dataDir:target,now:()=>now}).snapshot(),/情绪历史分层快照不合法/)
+  }
+  e.reset();assert.equal(e.snapshot().history[0].layerState,undefined);assert.deepEqual(e.snapshot().history[1].layerState,captured.layers)
+ }finally{for(const d of [home,target])rmSync(d,{recursive:true,force:true})}
+})
+
+test('真实趋势渲染使用有证据的新层，旧记录和重置之间断线，独立生活状态保留',()=>{
+ const src=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8'),start=src.indexOf('  const renderEmotionTrends=s=>'),end=src.indexOf('  const renderEmotion=',start);
+ const node=(tag,text='',className='')=>({tag,text,className,children:[],attrs:{},dataset:{},style:{setProperty(){}},appendChild(x){this.children.push(x)},replaceChildren(){this.children=[]},setAttribute(k,v){this.attrs[k]=v}})
+ const target=node('div'),add=(n,...xs)=>xs.forEach(x=>n.appendChild(x)),info=x=>node('p',x),doc={createElementNS:(ns,tag)=>node(tag)};
+ const render=new Function('$','node','add','info','document',src.slice(start,end)+'return renderEmotionTrends')(()=>target,node,add,info,doc);
+ const at=n=>new Date(T+n*H).toISOString(),state={energy:40,curiosity:52,sociality:45,intensity:90,valence:-88},layerState={status:'current',longTermMood:-10,shortTermValence:20,feelings:[]};
+ const s={enabled:false,...state,history:[{at:at(4),state,layerState:{...layerState,longTermMood:-8}},{at:at(3),source:'owner-reset',state},{at:at(2),state,layerState},{at:at(1),state,layerState},{at:at(0),state}]};
+ const all=(n)=>[n,...n.children.flatMap(all)];render(s);const paths=all(target).filter(n=>n.tag==='path'),metrics=paths.map(n=>n.dataset.metric);assert.deepEqual(metrics,['longTermMood','shortTermValence','energy','curiosity','sociality']);const d=paths[0].attrs.d;assert.equal((d.match(/M/g)||[]).length,2);assert.equal((d.match(/L/g)||[]).length,1);assert.equal(all(target.children[0]).filter(n=>n.tag==='circle').length,6);
+ assert.doesNotMatch(JSON.stringify(target),/兼容|情绪强度|累积正负度/);render({...s,history:[{at:at(0),state}]});assert.match(JSON.stringify(target.children[0]),/暂无真实状态采样/);assert.equal(all(target.children[0]).filter(n=>n.tag==='path').length,0)
+})
+
+test('页面主题只取新层实际即时感受，未初始化不再取旧标签，暂停清除主题',()=>{
+ const src=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8'),start=src.indexOf('  const applyMoodTheme=s=>'),end=src.indexOf('  const refreshMoodTheme=',start),doc={documentElement:{dataset:{}}};
+ const render=new Function('document','moodNames','platformUIReady','onboarding',src.slice(start,end)+'return applyMoodTheme')(doc,{sad:'低落',joyful:'开心',neutral:'平稳'},()=>true,{capabilities:{active:{persona:true}}});
+ render({enabled:true,mood:'sad',layers:{status:'uninitialized'}});assert.equal(doc.documentElement.dataset.fishMood,'neutral');render({enabled:true,mood:'sad',layers:{status:'current',feelings:[{mood:'sad',intensity:10},{mood:'joyful',intensity:81}]}});assert.equal(doc.documentElement.dataset.fishMood,'joyful');render({enabled:false});assert.equal(doc.documentElement.dataset.fishMood,undefined)
+})
+
+test('旧情绪文件仍可读取但不再驱动当前角色提示，缺少新层不伪造感受',()=>{
+ const home=dir();let now=T
+ try{
+  mkdirSync(join(home,'life-memory'));writeFileSync(emotionalFile(home),JSON.stringify({version:1,current:{mood:'irritated',intensity:81,valence:-60,energy:35,curiosity:42,sociality:20,updatedAt:T},history:[],appliedEventKeys:[]}));
+  const e=createEmotionalState({dataDir:home,now:()=>now}),bytes=readFileSync(emotionalFile(home));
+  assert.equal(e.snapshot().mood,'irritated');assert.equal(e.snapshot().valence,-60)
+  for(const text of [e.ownerContext(),e.agentContext()]){assert.match(text,/尚未记录新的即时感受或长期心境/);assert.doesNotMatch(text,/烦躁|兼容|累积正负度|-60/)}
+  assert.equal(e.styleHint(),'');assert.deepEqual(projectLifeDecisionState(e.snapshot()),{status:'current',energy:35,curiosity:42,sociality:20,layers:{status:'uninitialized'}})
+  assert.deepEqual(readFileSync(emotionalFile(home)),bytes)
+  now+=H;e.update({mood:'joyful',intensity:2});assert.match(e.ownerContext(),/开心 54\/100/);assert.doesNotMatch(e.ownerContext(),/烦躁|累积正负度/)
+ }finally{rmSync(home,{recursive:true,force:true})}
 })

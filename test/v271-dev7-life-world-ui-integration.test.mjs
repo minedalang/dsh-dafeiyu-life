@@ -124,11 +124,11 @@ test('dev.7 still preserves previously saved legacy V2 values without implicit m
 
 test('dev54 decision state projects actual current role values, not private history or fabricated defaults',()=>{
  const raw={ok:true,enabled:true,mood:'curious',energy:32,curiosity:70.4,sociality:21,valence:-6,intensity:51,history:[{preview:'secret-private-chat'}]}
- assert.deepEqual(projectLifeDecisionState(raw),{status:'current',energy:32,curiosity:70,sociality:21,valence:-6,intensity:51,mood:'curious'})
+ assert.deepEqual(projectLifeDecisionState(raw),{status:'current',energy:32,curiosity:70,sociality:21})
  assert.deepEqual(projectLifeDecisionState({...raw,enabled:false}),{status:'disabled'})
  assert.deepEqual(projectLifeDecisionState({...raw,ok:false}),{status:'unavailable'})
  assert.deepEqual(projectLifeDecisionState({}),{status:'unavailable'})
- assert.deepEqual(projectLifeDecisionState({energy:120,valence:-150,curiosity:null,mood:'private'}),{status:'current',energy:100,valence:-100})
+ assert.deepEqual(projectLifeDecisionState({energy:120,valence:-150,curiosity:null,mood:'private'}),{status:'current',energy:100})
 })
 
 test('原 Planner 不以已有探索的步骤数压过新线索，暂停和未知保留，Life 可选择休息',()=>withDir(async dir=>{

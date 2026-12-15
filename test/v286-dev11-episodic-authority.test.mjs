@@ -261,3 +261,25 @@ test('SQLite maintenance keeps independent grouped video observations and revoke
   assert.equal(gateway.expandMemoryDetail({memoryId:child.id,accountTag:tag}).ok,true)
  }finally{gateway?.close()}
 })
+
+test('selected SQLite replacement binds portable text to the actual snapshot and rejects compact-only capacity before mutation',nativeOnly,t=>{
+ const {file,db}=fixture(t),snapshot={...empty(),episodes:[{id:'one',text:'原始内容'}]}
+ writeFileSync(file,JSON.stringify(snapshot));select(file,db)
+ const storage=createAuthoritativeEpisodicStorage(file),old=readFileSync(db),next={...snapshot,episodes:[{id:'one',text:'新内容🌙'}]}
+ assert.throws(()=>storage.replace(next,JSON.stringify(snapshot)),/可移植快照不一致/)
+ assert.deepEqual(readFileSync(db),old)
+ const oversized={...snapshot,episodes:Array.from({length:3200},(_,i)=>({id:'size-'+i,stage:'clear',text:'x'.repeat(2555)}))}
+ const compact=JSON.stringify(oversized)
+ assert.ok(Buffer.byteLength(compact)<8*1024*1024)
+ assert.ok(Buffer.byteLength(JSON.stringify(oversized,null,2)+'\n')>8*1024*1024)
+ assert.throws(()=>storage.replace(oversized,compact),/既有文件上限/)
+ assert.deepEqual(readFileSync(db),old)
+ assert.deepEqual(storage.read(),snapshot)
+ assert.deepEqual(storage.replace(next,JSON.stringify(next)),{changed:1,removed:0,count:1})
+ assert.deepEqual(storage.read(),next)
+ assert.deepEqual(storage.replace(next),{changed:0,removed:0,count:1})
+ const invalid={...next,episodes:[next.episodes[0],{...next.episodes[0]}]}
+ const saved=readFileSync(db)
+ assert.throws(()=>storage.replace(invalid),/身份重复/)
+ assert.deepEqual(readFileSync(db),saved)
+})

@@ -156,12 +156,12 @@ test('planner reuses short-section surplus rather than losing core persona insid
 test('Life trace records only the actual structured decision state, never private history, and permits natural rest',()=>sandbox(async dir=>{
  const trace=createLifeDecisionTrace({dataDir:dir,now:()=>NOW,getAccountTag:()=>TAG})
  let prompt='',reads=0
- const planner=make(dir,{getLifeIntentions:()=>[intent],getLifeVoice:()=> '同一角色',getLifeState:()=>{reads++;return {energy:27,curiosity:28,sociality:31,mood:'tired',history:[{preview:'private-marker'}]}},beginDecisionTrace:a=>trace.begin(a),invokeModel:async p=>{prompt=p;return '{"action":"skip","restReasonCode":"not-now"}'}})
+ const planner=make(dir,{getLifeIntentions:()=>[intent],getLifeVoice:()=> '同一角色',getLifeState:()=>{reads++;return {energy:27,curiosity:28,sociality:31,mood:'tired',valence:-99,intensity:90,layers:{status:'current',longTermMood:-20,shortTermValence:10,feelings:[{mood:'joyful',intensity:54},{mood:'sad',intensity:27,cause:'private-marker'}]},history:[{preview:'private-marker'}]}},beginDecisionTrace:a=>trace.begin(a),invokeModel:async p=>{prompt=p;return '{"action":"skip","restReasonCode":"not-now"}'}})
  assert.equal((await planner.tick()).result,'voluntary-rest')
  const step=trace.list().runs[0].steps.find(x=>x.type==='model-input')
- assert.deepEqual(step.lifeState,{status:'current',mood:'tired',energy:27,curiosity:28,sociality:31})
+ assert.deepEqual(step.lifeState,{status:'current',energy:27,curiosity:28,sociality:31,layers:{status:'current',longTermMood:-20,shortTermValence:10,feelings:[{mood:'joyful',intensity:54},{mood:'sad',intensity:27}]}})
  assert.equal(step.voiceChars,4);assert.match(prompt,/"lifeState":\{"status":"current","energy":27,"curiosity":28/)
- assert.doesNotMatch(prompt+JSON.stringify(step),/private-marker/)
+ assert.doesNotMatch(prompt+JSON.stringify(step),/private-marker|"valence":|"mood":"tired"/)
  assert.equal(reads,1)
 }))
 

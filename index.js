@@ -8952,7 +8952,6 @@ logger:{warn:m=>log('社交意图：'+m)}
     dataDir:stateDir,getConfig:()=>{refreshCfg();return {...cfg,accountTag:trustedLifeAccountTag(),masterEnabled:cfg.masterEnabled===true&&platformReady()&&!accountBinding.status().blocked}},
     getPublicVideos:(ids,{includeVisual=false}={})=>lifeMemory?.publicVideoEvidence(40,{ids,includeVisual})||[],
     getPublicSocial:ids=>lifeMemory?.publicSocialEvidence(24,{ids})||[],
-    getEmotion:()=>emotionalState.snapshot(),
     getInterests:()=>lifeReflection?.interests?.()||[],
     getVoiceContext:()=>lifeVoiceContext({scene:'dynamic',maxChars:6200}),
     plannerIntegrated:true,

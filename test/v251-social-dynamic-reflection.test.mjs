@@ -35,7 +35,7 @@ test('只有确认发出的公开回复/评论才提供给动态；未回复来�
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
-test('没有任何视频，也可根据已确认公开交流形成生活感受，模拟情绪只影响风格',async()=>{
+test('没有任何视频也可依据公开交流生成草稿，旧标签不再选择风格',async()=>{
  const dir=makeHome();let prompt='',sent=0
  try{
   const memory=[{id:'e-1234567890abcdefab',day:'2026-10-30',ownText:'我想多听听大家的想法，不必急着得出唯一的答案。'}]
@@ -45,7 +45,7 @@ test('没有任何视频，也可根据已确认公开交流形成生活感受�
   assert.deepEqual(r.draft.source_bvids,[])
   assert.deepEqual(r.draft.source_memory_ids,[memory[0].id])
   assert.match(prompt,/确认发出的公开评论/)
-  assert.match(prompt,/好奇/)
+  assert.equal(r.draft.style,'mumble');assert.match(prompt,/随口碎碎念/)
   assert.doesNotMatch(prompt,/"actorUid"|"uid"|13900123456/)
   assert.equal(r.draft.sourcePool.consideredSocial,1)
   assert.equal((await engine.sendDraft(r.draft.id)).ok,true)
