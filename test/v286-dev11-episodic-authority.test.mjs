@@ -172,3 +172,92 @@ test('Gateway status date histogram preserves local-day counts for the same live
   const after=gateway.status();assert.equal(after.todayAdded,before.todayAdded);assert.equal(after.todayForgotten,before.todayForgotten);assert.deepEqual(after.health,before.health)
  }finally{gateway?.close()}
 })
+
+test('Gateway recall settles an unrelated forgotten row and reuses the exact verified old projection for SQLite maintenance',nativeOnly,t=>{
+ const {root,file,db}=fixture(t),clock=now+1000*86400000
+ let gateway=open(root)
+ const stale=prepareGeneralExperience(record('stale','我曾整理木船制作笔记，记录不同木材的特点。'))
+ const fresh=prepareGeneralExperience({...record('fresh','我刚刚记录了木星观测方法与学习心得。'),at:clock})
+ try{
+  assert.equal(gateway.recordEvents([stale]).added,1);gateway.close();gateway=null
+  // Keep an unrelated live row alongside the old row without triggering
+  // earlier decay in the fixture. Both are admitted real Gateway episodes.
+  const snapshot=JSON.parse(readFileSync(file,'utf8'))
+  const otherRoot=join(root,'fixture-fresh');mkdirSync(otherRoot);const other=open(otherRoot,()=>clock)
+  try{assert.equal(other.recordEvents([fresh]).added,1);const added=JSON.parse(readFileSync(other.file,'utf8'));snapshot.episodes.push(...added.episodes);snapshot.archiveKeys.push(...added.archiveKeys)}finally{other.close()}
+  writeFileSync(file,JSON.stringify(snapshot));select(file,db)
+  const rawBodies=new Map(snapshot.episodes.map(e=>[JSON.stringify(e),0])),parse=JSON.parse,removed=[]
+  gateway=createLifeMemoryGateway({dataDir:root,getAccountTag:()=>tag,now:()=>clock,onEpisodesRemoved:(ids,info)=>removed.push([ids,info]),logger:{warn(){}}})
+  let rows
+  JSON.parse=function(value,...args){if(rawBodies.has(value))rawBodies.set(value,rawBodies.get(value)+1);return parse.call(this,value,...args)}
+  try{rows=gateway.semanticCandidates({ids:[snapshot.episodes[1].id],expectedAccountTag:tag,kinds:['experience']})}finally{JSON.parse=parse}
+  assert.equal(rows.length,1);assert.equal(rows[0].id,snapshot.episodes[1].id)
+  assert.deepEqual([...rawBodies.values()],[1,1],'each raw old row is decoded only once, before maintenance')
+  const saved=readAuthoritativeEpisodicSnapshot(file).snapshot
+  assert.equal(saved.episodes[0].stage,'forgotten');assert.equal(saved.episodes[0].text,'')
+  assert.deepEqual(saved.episodes[1],snapshot.episodes[1]);assert.deepEqual(removed,[[[snapshot.episodes[0].id],{reason:'forgotten'}]])
+ }finally{gateway?.close()}
+})
+
+test('operation-local SQLite read witness cannot bypass changed-row validation or exact post-write rollback',nativeOnly,t=>{
+ const {file,db}=fixture(t),snapshot={...empty(),episodes:[{id:'one',text:'原始正文'},{id:'two',text:'独立正文'}]}
+ writeFileSync(file,JSON.stringify(snapshot));select(file,db)
+ const storage=createAuthoritativeEpisodicStorage(file),next=structuredClone(snapshot);next.episodes[0].text='新正文'
+ const sql=fn=>{const h=new DatabaseSync(db);try{return fn(h)}finally{h.close()}}
+ const writeBody=body=>sql(h=>h.prepare('UPDATE episodic_rows SET body=? WHERE id=?').run(body,'two'))
+ storage.withReadScope(()=>{
+  const source=storage.readExpanded()
+  writeBody(' '+JSON.stringify(snapshot.episodes[1]))
+  const corrupt=readFileSync(db)
+  assert.throws(()=>storage.replace(next,undefined,source),{code:'SQLITE_ROUNDTRIP_MISMATCH'})
+  assert.deepEqual(readFileSync(db),corrupt)
+ })
+ writeBody(JSON.stringify(snapshot.episodes[1]))
+ storage.withReadScope(()=>{
+  const source=storage.readExpanded()
+  sql(h=>h.exec(`CREATE TRIGGER wrong_scope_readback AFTER UPDATE ON episodic_rows WHEN NEW.id='one' BEGIN UPDATE episodic_rows SET body='{}' WHERE id='two'; END;`))
+  assert.throws(()=>storage.replace(next,undefined,source),{code:'SQLITE_ROUNDTRIP_MISMATCH'})
+  assert.deepEqual(storage.read(),snapshot)
+ })
+ sql(h=>h.exec('DROP TRIGGER wrong_scope_readback'))
+ const changed={id:'two',text:'其他实例提交的新正文'}
+ storage.withReadScope(()=>{
+  const source=storage.readExpanded();writeBody(JSON.stringify(changed));next.episodes[1]=changed
+  const parse=JSON.parse;let calls=0
+  JSON.parse=function(value,...args){if(value===JSON.stringify(changed))calls++;return parse.call(this,value,...args)}
+  try{assert.deepEqual(storage.replace(next,undefined,source),{changed:1,removed:0,count:2})}finally{JSON.parse=parse}
+  assert.equal(calls,1,'changed valid row must be decoded again')
+ })
+ assert.deepEqual(storage.read(),next)
+ let escaped
+ assert.throws(()=>storage.withReadScope(()=>{escaped=storage.readExpanded();throw Error('abort scope')}),/abort scope/)
+ const parse=JSON.parse;let calls=0
+ JSON.parse=function(value,...args){if(value===JSON.stringify(changed))calls++;return parse.call(this,value,...args)}
+ try{storage.withReadScope(()=>storage.replace(next,undefined,escaped))}finally{JSON.parse=parse}
+ assert.equal(calls,1,'aborted operation cannot reuse its old witness')
+})
+
+test('SQLite maintenance keeps independent grouped video observations and revokes only the faded root detail',nativeOnly,t=>{
+ const {root,file,db}=fixture(t),day=86400000,bvid='BV1234567890';let clock=now+5000,gateway
+ const openVideo=()=>createLifeMemoryGateway({dataDir:root,getAccountTag:()=>tag,now:()=>clock,getConfig:()=>({mainSessionMemoryHalfLifeDays:15}),admitMemoryDetails:()=>true,logger:{warn(){}}})
+ const event={kind:'watch',key:'video-explore:sqlite-root',bvid,title:'已观察片段',at:now,accountTag:tag,experience:{source:'bili-life',metadata:true,preview:true,vision:true,evidenceSchema:'life-video-evidence/v1',visualReceipt:{source:'low-resolution-preview',frameCount:2,firstAtMs:1000,lastAtMs:9000},visualSceneNotes:['画面里出现两个角色'],purpose:'自主探索'}}
+ const fragment={fragmentId:'frame-root',type:'observed-scene',content:'实际采样出现两个角色，身份不确定。',certainty:'model-observation',sourceRef:'verified:observation:sqlite-root',timeAnchorMs:[1000,9000]}
+ try{
+  gateway=openVideo();assert.equal(gateway.recordEvents([event]).added,1)
+  const rootId=gateway.videoEvidenceTrace({accountTag:tag,bvid})[0].memoryId
+  assert.equal(gateway.attachMemoryDetails({memoryId:rootId,accountTag:tag,fragments:[fragment]}).ok,true)
+  clock=now+10*day;assert.equal(gateway.recordEvents([{...event,key:'video-explore:sqlite-child',at:clock}]).visualAppended,1)
+  const before=JSON.parse(readFileSync(file,'utf8'));assert.equal(before.episodes.length,1)
+  const child=before.episodes[0].visualObservations[0]
+  assert.equal(gateway.attachMemoryDetails({memoryId:child.id,accountTag:tag,fragments:[{...fragment,fragmentId:'frame-child',sourceRef:'verified:observation:sqlite-child'}]}).ok,true)
+  gateway.close();gateway=null;select(file,db)
+  gateway=openVideo();clock=now+14*day
+  const recalled=gateway.recallVideoDetails({bvid,accountTag:tag})
+  assert.equal(recalled.ok,true);assert.deepEqual(recalled.fragments.map(f=>f.memoryId),[child.id])
+  const saved=readAuthoritativeEpisodicSnapshot(file).snapshot
+  assert.equal(saved.episodes.length,2);assert.equal(saved.episodes.find(e=>e.id===rootId).stage,'fuzzy')
+  const live=saved.episodes.find(e=>e.id===child.id);assert.equal(live.bvid,bvid);assert.equal(live.accountTag,tag);assert.equal(live.at,child.at)
+  assert.equal(gateway.expandMemoryDetail({memoryId:rootId,accountTag:tag}).ok,false)
+  assert.equal(gateway.expandMemoryDetail({memoryId:child.id,accountTag:tag}).ok,true)
+ }finally{gateway?.close()}
+})

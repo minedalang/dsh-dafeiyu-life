@@ -11,13 +11,13 @@ const tag='1234567890abcdef'
 const date=(hour,min=0)=>new Date(2026,10,9,hour,min,0,0).getTime()
 const withDir=async callback=>{const dir=mkdtempSync(join(tmpdir(),'dsh-dev44-'));try{await callback(dir)}finally{rmSync(dir,{force:true,recursive:true})}}
 test('contact preset cards express access limits, not compulsory personality',()=>{
- assert.deepEqual(ownerContactPolicy({ownerContactPreset:'quiet'}),{preset:'quiet',startHour:10,endHour:20,cooldownMinutes:480,dailyLimit:1,silenceMinutes:120})
+ assert.deepEqual(ownerContactPolicy({ownerContactPreset:'quiet'}),{preset:'quiet',startHour:8,endHour:23,cooldownMinutes:480,dailyLimit:1,silenceMinutes:120})
  assert.equal(ownerContactPolicy({ownerContactPreset:'lively'}).dailyLimit,4)
  assert.equal(ownerContactPolicy({ownerContactPreset:'custom',ownerContactStartHour:21,ownerContactEndHour:6,ownerContactSilenceMinutes:70}).silenceMinutes,70)
  assert.equal(checkOwnerContact({config:{ownerContactPreset:'natural'},now:date(23)}).reason,'quiet-hours')
  assert.equal(checkOwnerContact({config:{ownerContactPreset:'lively'},now:date(8)}).eligible,true)
  assert.equal(checkOwnerContact({config:{ownerContactPreset:'custom',ownerContactStartHour:22,ownerContactEndHour:6},now:date(23)}).eligible,true)
- assert.equal(checkOwnerContact({config:{ownerContactPreset:'natural'},now:date(12),attempts:[{at:date(11)}]}).reason,'cooldown')
+ assert.equal(checkOwnerContact({config:{ownerContactPreset:'natural'},now:date(12),attempts:[{at:date(11,45)}]}).reason,'cooldown')
  assert.equal(checkOwnerContact({config:{ownerContactPreset:'quiet'},now:date(19),attempts:[{at:date(6)}]}).reason,'daily-limit')
 })
 test('Bilibili failure classification covers -509, DNS, timeout and connection reset',()=>{
@@ -222,4 +222,16 @@ test('missing, empty and boolean daily limits cannot become unlimited by coercio
  assert.equal(ownerContactPolicy({ownerContactPreset:'custom',ownerContactDailyLimit:0}).dailyLimit,0)
  assert.equal(ownerContactPolicy({ownerContactPreset:'custom',ownerContactCooldownMinutes:1}).cooldownMinutes,1)
  assert.equal(ownerContactPolicy({ownerContactPreset:'custom',ownerContactCooldownMinutes:0}).cooldownMinutes,240)
+})
+
+test('approved natural preset permits another consideration after 30 minutes without a daily cap, preserving permission and source gates',()=>{
+ const cfg={ownerContactPreset:'natural'},at=date(12);assert.deepEqual(ownerContactPolicy(cfg),{preset:'natural',startHour:8,endHour:23,cooldownMinutes:30,dailyLimit:0,silenceMinutes:20});
+ const attempts=Array.from({length:5},(_,i)=>({at:date(8+Math.floor(i/2),i%2*30),sourceKey:'old'+i}));attempts.push({at:date(11,30),sourceKey:'last'});
+ assert.equal(checkOwnerContact({config:cfg,now:at,attempts}).eligible,true);
+ assert.equal(checkOwnerContact({config:cfg,now:at-1,attempts}).reason,'cooldown');
+ assert.equal(checkOwnerContact({config:cfg,now:at,attempts,sourceKey:'last'}).reason,'source-used');
+ assert.equal(checkOwnerContact({config:cfg,now:at,attempts,permission:false}).reason,'not-authorized');
+ assert.equal(checkOwnerContact({config:cfg,now:date(7,59)}).reason,'quiet-hours');
+ assert.equal(checkOwnerContact({config:cfg,now:date(23)}).reason,'quiet-hours');
+ assert.equal(checkOwnerContact({config:{ownerContactPreset:'quiet'},now:date(8)}).eligible,true);
 })

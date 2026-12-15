@@ -270,3 +270,11 @@ test('默认档位实时预览、独立档位和异模型隔离：留空不写�
  assert.match($('models-interaction-effective').textContent,/high（继承默认模型）.*已保存有效路线/);
  assert.equal($('model-interactionReasoningEffort').value,'');assert.equal(calls.length,0);
 });
+
+test('a different verified effort is displayed as pending rather than failed or authorized',()=>{
+ const pair={provider:'deepseek-official',model:'flash'},{$,controls}=ui('',true,{verifiedRoutes:[{...pair,reasoningEffort:''}]});
+ controls.renderModelDropdowns({pluginDefaultModelProvider:pair.provider,pluginDefaultModelId:pair.model,pluginDefaultModelReasoningEffort:'off'});
+ const job=controls.overviewJobs().find(x=>x.pair.reasoningEffort==='off');assert.ok(job);assert.equal(controls.overviewJobState(job),'unknown');controls.refreshModelRouteStatus();
+ assert.match($('model-ready-host-routes').children[0].children[2].textContent,/其他档位已验证 · 当前档位待验证/);
+ controls.overviewProbes.set(job.key,'failed');controls.refreshModelRouteStatus();assert.match($('model-ready-host-routes').children[0].children[2].textContent,/连接测试失败/);
+})

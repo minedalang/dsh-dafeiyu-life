@@ -308,3 +308,16 @@ test('runtime registry membership matches catalog IDs without inheriting its pre
  await assert.rejects(runHostModelText({llm,custom:{provider:'custom',model:'m',reasoningEffort:'low'},prompt:'fixture'}),/does not support reasoning effort/)
  assert.deepEqual(llm.requests.map(x=>x.provider),['custom','p44'])
 })
+
+test('current route diagnostic distinguishes other effort receipts without authorizing off from an empty effort',async()=>{
+ const {mkdtempSync,rmSync}=await import('node:fs');const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const {createHostModelVerification}=await import('../lib/host-model-verification.mjs');const {createFirstStart}=await import('../lib/first-start.mjs');
+ const stateDir=mkdtempSync(join(tmpdir(),'fish-other-depth-'));let host={},fingerprint='source-a';const a={provider:'deepseek-official',model:'deepseek-flash',reasoningEffort:''},b={...a,reasoningEffort:'off'};
+ try{const v=createHostModelVerification({stateDir,getHost:()=>host,fingerprint:()=>fingerprint});
+ const status=()=>createFirstStart({stateDir,credentialPath:join(stateDir,'fixture-credential'),hostVerification:()=>({available:!!host,verified:v.has(b),proofStatus:v.describe(b)})}).status();
+ assert.equal(v.describe(b),'unverified');await v.verify(a,async()=>{});assert.equal(v.describe(a),'verified');assert.equal(v.describe(b),'other-effort');assert.equal(status().hostModelProofStatus,'other-effort');assert.equal(status().hostModelVerified,false);assert.throws(()=>v.assertReady(b));
+ await assert.rejects(v.verify(b,async()=>{throw Error('test failure')}));assert.equal(v.describe(b),'other-effort');assert.equal(v.has(b),false);
+ await v.verify(b,async()=>{});assert.equal(status().hostModelProofStatus,'verified');assert.equal(v.has(b),true);
+ fingerprint='source-b';assert.equal(v.describe(b),'unverified');host=null;assert.equal(v.describe(b),'unavailable');assert.equal(status().hostModelProofStatus,'unavailable');
+ }finally{rmSync(stateDir,{recursive:true,force:true})}
+})

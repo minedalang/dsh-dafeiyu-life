@@ -48,3 +48,15 @@ test('production preset staging captures changed controls before mutation and re
  assert.equal(actual.drafts.size,2);assert.equal(actual.drafts.get('saveA').fields.has(fields.a),true);assert.equal(actual.drafts.get('saveB').fields.has(fields.frames),true);
  actual.saved(fields.saveB);assert.equal(actual.drafts.size,1);stage(['a'],'saveA',()=>{fields.a.checked=false});assert.equal(actual.has(),false);assert.equal(updates,3);
 })
+
+test('production view-only controls never acquire a save owner, even when the surrounding page has one save button',async()=>{
+ const {readFileSync}=await import('node:fs'),ui=readFileSync('lib/management-console.js','utf8'),html=readFileSync('lib/management-console.html','utf8');
+ const source=ui.slice(ui.indexOf('const saveForField='),ui.indexOf('const captureSettingBaseline='));
+ const save={id:'life-v2-save-btn'},panel={id:'panel-life',contains:()=>true};let fallback=0;
+ const owner=new Function('settingPanel','isSaveControl','$','wizardMounted','scopeSaveControls',source+'return saveForField')(()=>panel,()=>true,()=>save,'',()=>{fallback++;return [save]});
+ const field=id=>{const tag=html.match(new RegExp('<(?:input|select|textarea)\\b[^>]*\\bid="'+id+'"[^>]*>'))?.[0];assert.ok(tag,id);return {id,matches:selector=>selector==='[data-view-only]'&&tag.includes('data-view-only'),closest:()=>null}};
+ for(const id of ['life-timeline-days','life-journal-filter','neural-node-limit','neural-view-mode','backup-content-filter','comments-limit','growth-filter','meme-search','meme-rule-page-size','sticker-folder-filter','dm-filter'])assert.equal(owner(field(id)),null,id);
+ assert.equal(fallback,0,'no scope fallback or save assignment for read-only controls');
+ const config=field('life-v2-limit');assert.equal(owner(config),save);assert.equal(fallback,1);
+ const tracker=createSettingDraftTracker();tracker.capture(config);config.value='201';tracker.change(config,owner(config),panel);assert.equal(tracker.has(),true,'actual settings remain protected');
+})

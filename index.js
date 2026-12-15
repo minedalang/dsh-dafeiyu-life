@@ -840,7 +840,9 @@ export function apply(ctx, config) {
   const hostTaskRoute=(task,c=cfg)=>resolveHostModelRoute(ctx.get('agentDefaultModel')?.currentSelection?.()||{},
     withDefaultModelEffort(c,task==='vision'?resolveVisionModelRoute(c,ctx.get('agentDefaultModel')?.currentSelection?.()||{}):configuredTaskModelRoute(c,task)))
   const firstStart=createFirstStart({stateDir,credentialPath:join(stateDir,'bili_credential.json'),newInstall:!legacyInstallAtEntry,
-    hostVerification:()=>({available:!!hostLlmService(ctx),verified:!!hostLlmService(ctx)&&(()=>{try{return hostVerification.has(hostDefaultRoute())}catch{return false}})()})})
+    hostVerification:()=>{const available=!!hostLlmService(ctx);let verified=false,proofStatus=available?'unverified':'unavailable';
+      if(available)try{const route=hostDefaultRoute();verified=hostVerification.has(route);proofStatus=verified?'verified':hostVerification.describe(route)}catch{}
+      return {available,verified,proofStatus}}})
   /**
    * uv/pip 下载缓存默认固定在插件数据目录，允许用户安全迁移缓存；
    * uv 工具环境和下载的 Python 解释器只有在用户明确选择高级重建时才切换，
@@ -9392,6 +9394,8 @@ logger:{warn:m=>log('社交意图：'+m)}
           //    免得以后再出现"日志说设好了、实际没生效" ✗
           const r = await persistCfg({ pythonPath: venvPy })
           appendInstall(`已把 pythonPath 设为 ${venvPy}（DSH 那边${r?.host?.ok ? '已同步' : '没写成：' + (r?.host?.error || '未知原因')}）\n`)
+          // Preserve explicit visual interpreter choices; main health is not visual health.
+          appendInstall(cfg.visionPythonPath?'已保留原视觉 Python 路径；主依赖检查不等于视觉验收。可在 AI 模型 → 视频画面理解的高级设置清空视觉路径、保存并重新验收。\n':'视觉 Python 未指定独立路径，继续使用原自动选择机制；请按需进行视觉验收。\n')
         }
         {
           mainPythonRuntimeProbe.clear()
@@ -9416,7 +9420,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       } finally {
         if(installOutcome==='ready')installStage('ready',4)
         else {installStage('failed',installProgress.completed);appendInstall('=== 主依赖安装未完成；已结束本次任务，可查看失败原因后重试 ===\n')}
-        installing = false; visionPythonCache=null; mainPythonRuntimeProbe.clear(); asrPythonRuntimeProbe.clear()
+        installing = false; visionPythonCache=null; visualHealthCheck=null; mainPythonRuntimeProbe.clear(); asrPythonRuntimeProbe.clear()
       }
     },'主依赖安装')
     return { ok: true, started: true, log: installLogFile, hint: '正在后台装依赖 —— 进度就显示在下面（走国内镜像，通常几十秒到一两分钟）' }

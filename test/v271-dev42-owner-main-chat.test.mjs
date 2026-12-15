@@ -92,17 +92,19 @@ test('Life may chat without an event, but cannot reuse idle opportunity on resta
     assert.equal(h.make().ownerChatReadiness({sourceKey:source}).reason,'source-used')
   }finally{h.cleanup()}
 })
-test('4h natural contact spacing and two-attempt daily limit remain durable',async()=>{
+test('natural contact retains durable 30-minute spacing without a daily cap',async()=>{
   const h=harness();try{
     assert.equal((await h.make().initiateOwnerChat({sourceKey:key,eventKind:'experience-ready'})).ok,true)
-    h.setTime(new Date('2026-11-09T15:59:00').getTime())
-    const second=scope+':'+'e'.repeat(24)
+    const second=scope+':'+'e'.repeat(24),third=scope+':'+'f'.repeat(24)
+    h.setTime(new Date('2026-11-09T12:29:00').getTime())
     assert.equal(h.make().ownerChatReadiness({sourceKey:second}).reason,'cooldown')
-    h.setTime(new Date('2026-11-09T21:00:00').getTime())
+    h.setTime(new Date('2026-11-09T12:30:00').getTime())
     assert.equal((await h.make().initiateOwnerChat({sourceKey:second,eventKind:'experience-ready'})).ok,true)
-    const third=scope+':'+'f'.repeat(24)
     assert.equal(h.make().ownerChatReadiness({sourceKey:third}).reason,'cooldown')
-    assert.equal(h.make().status().ownerChat.attempts.length,2)
+    h.setTime(new Date('2026-11-09T13:00:00').getTime())
+    assert.equal((await h.make().initiateOwnerChat({sourceKey:third,eventKind:'experience-ready'})).ok,true)
+    assert.equal(h.make().status().ownerChat.attempts.length,3)
+    assert.equal(h.make().ownerChatReadiness({sourceKey:third}).reason,'source-used')
   }finally{h.cleanup()}
 })
 
@@ -380,7 +382,7 @@ test('actual owner-contact diagnostic route rejects quiet hours before planner o
   assert.ok(from>=0&&to>from)
   const deps={ownerContactLocalDay,cfg,body:{action:'owner-contact'},trustedLifeAccountTag:()=>scope,accountBinding:{generation:()=>1,status:()=>({blocked:false})},refreshCfg(){},disasterPending:()=>false,migrationPending:()=>false,mainSessionBridge:h.make(),autonomousPlanner:{tick:()=>assert.fail('no model or host recovery in quiet hours')},sendJson:(_res,status,data)=>({status,data}),res:{}}
   const run=new Function(...Object.keys(deps),'return (async()=>{'+src.slice(from,to)+'})()')
-  const result=await run(...Object.values(deps));assert.equal(result.status,409);assert.equal(result.data.error,'quiet-hours');assert.equal(result.data.contactDiagnostic.localHour,23);assert.equal(result.data.contactDiagnostic.startHour,9);assert.equal(result.data.contactDiagnostic.endHour,22);assert.equal(h.calls.length,0)
+  const result=await run(...Object.values(deps));assert.equal(result.status,409);assert.equal(result.data.error,'quiet-hours');assert.equal(result.data.contactDiagnostic.localHour,23);assert.equal(result.data.contactDiagnostic.startHour,8);assert.equal(result.data.contactDiagnostic.endHour,23);assert.equal(h.calls.length,0)
  }finally{h.cleanup()}
 })
 

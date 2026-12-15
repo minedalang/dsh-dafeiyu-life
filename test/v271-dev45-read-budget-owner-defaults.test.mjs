@@ -76,9 +76,9 @@ test('scheduler reports observed DM-list/detail requests instead of only the che
   scheduler.stop()
  }finally{globalThis.fetch=old;rmSync(dir,{recursive:true,force:true})}
 })
-test('preset cards match 8/4/2h cooldown and silence means minimum time before considering a new contact',()=>{
+test('preset cards match approved natural contact cooldown and unchanged pending presets and silence means minimum time before considering a new contact',()=>{
  assert.equal(OWNER_CONTACT_PRESETS.quiet.cooldownMinutes,480)
- assert.equal(OWNER_CONTACT_PRESETS.natural.cooldownMinutes,240)
+ assert.equal(OWNER_CONTACT_PRESETS.natural.cooldownMinutes,30)
  assert.equal(OWNER_CONTACT_PRESETS.lively.cooldownMinutes,120)
  assert.deepEqual(ownerContactPolicy({}).preset,'natural')
  assert.equal(OWNER_CONTACT_PRESETS.quiet.silenceMinutes,120)
