@@ -105,13 +105,13 @@ test('SQLite read fast path preserves exact portable text and rejects noncanonic
  const {episodes,...metadata}=snapshot;assert.deepEqual(storage.read(),snapshot);assert.equal(logical.text,JSON.stringify({...metadata,episodes},null,2)+'\n');assert.deepEqual(logical.bytes,Buffer.from(logical.text))
  const h=new DatabaseSync(db)
  try{
-  h.prepare('UPDATE episodic_rows SET position=5 WHERE id=?').run('two');assert.throws(()=>storage.read(),{code:'SQLITE_ROUNDTRIP_MISMATCH'});h.prepare('UPDATE episodic_rows SET position=1 WHERE id=?').run('two')
+  h.prepare('UPDATE episodic_rows SET position=5 WHERE id=?').run('two');assert.throws(()=>storage.read(),{code:'SQLITE_ROUNDTRIP_MISMATCH'});assert.throws(()=>storage.readExpanded(),{code:'SQLITE_ROUNDTRIP_MISMATCH'});h.prepare('UPDATE episodic_rows SET position=1 WHERE id=?').run('two')
   h.prepare('UPDATE episodic_rows SET body=? WHERE id=?').run(' '+JSON.stringify(snapshot.episodes[1]),'two');assert.throws(()=>storage.read(),{code:'SQLITE_ROUNDTRIP_MISMATCH'});h.prepare('UPDATE episodic_rows SET body=? WHERE id=?').run(JSON.stringify(snapshot.episodes[1]),'two')
   const oversized={...snapshot,episodes:Array.from({length:3200},(_,i)=>({id:'size-'+i,stage:'clear',text:'x'.repeat(2555)}))}
   assert.ok(Buffer.byteLength(JSON.stringify(oversized))<8*1024*1024);assert.ok(Buffer.byteLength(JSON.stringify(oversized,null,2)+'\n')>8*1024*1024)
   createCandidateEpisodicStore(h).replace(oversized)
  }finally{h.close()}
- assert.throws(()=>storage.read(),/既有文件上限/);assert.throws(()=>readAuthoritativeEpisodicSnapshot(file),/既有文件上限/)
+ assert.throws(()=>storage.read(),/既有文件上限/);assert.throws(()=>storage.readExpanded(),/既有文件上限/);assert.throws(()=>readAuthoritativeEpisodicSnapshot(file),/既有文件上限/)
 })
 
 
@@ -140,5 +140,35 @@ test('owner-session contextual summaries preserve portable backup, exact receipt
   clock=now+1000*86400000;gateway.decay();gateway.close();gateway=null
   restoreLifeMemoryBackup(root,full);const restored=readAuthoritativeEpisodicSnapshot(file).snapshot.episodes.find(e=>e.id===id);assert.equal(restored.stage,'forgotten');assert.equal(restored.text,'');assert.equal(restored.emotionImprint,undefined);assert.deepEqual(readFileSync(file),locator)
   gateway=openScoped();assert.deepEqual(rows(),[])
+ }finally{gateway?.close()}
+})
+
+test('selected SQLite replacement validates old rows inside the write transaction and rolls back altered post-write projection',nativeOnly,t=>{
+ const {file,db}=fixture(t),snapshot={...empty(),episodes:[{id:'one',text:'原始内容'},{id:'two',text:'不相关内容'}],extension:{note:'根元数据'}}
+ writeFileSync(file,JSON.stringify(snapshot));select(file,db)
+ const storage=createAuthoritativeEpisodicStorage(file),next=structuredClone(snapshot)
+ next.episodes[0].text='新内容';next.extension.note='新元数据'
+ let handle=new DatabaseSync(db)
+ try{handle.prepare('UPDATE episodic_rows SET body=? WHERE id=?').run(' '+JSON.stringify(snapshot.episodes[1]),'two')}finally{handle.close()}
+ const corrupted=readFileSync(db);assert.throws(()=>storage.replace(next),{code:'SQLITE_ROUNDTRIP_MISMATCH'});assert.deepEqual(readFileSync(db),corrupted)
+ handle=new DatabaseSync(db)
+ try{
+  handle.prepare('UPDATE episodic_rows SET body=? WHERE id=?').run(JSON.stringify(snapshot.episodes[1]),'two')
+  handle.exec(`CREATE TRIGGER wrong_readback AFTER UPDATE ON episodic_rows WHEN NEW.id='one' BEGIN UPDATE episodic_rows SET body='{}' WHERE id='two'; END;`)
+ }finally{handle.close()}
+ assert.throws(()=>storage.replace(next),{code:'SQLITE_ROUNDTRIP_MISMATCH'});assert.deepEqual(storage.read(),snapshot)
+ handle=new DatabaseSync(db);try{handle.exec('DROP TRIGGER wrong_readback')}finally{handle.close()}
+ assert.deepEqual(storage.replace(next),{changed:1,removed:0,count:2});assert.deepEqual(storage.read(),next)
+ assert.deepEqual(storage.replace(next),{changed:0,removed:0,count:2});assert.deepEqual(readAuthoritativeEpisodicSnapshot(file).snapshot,next)
+})
+
+test('Gateway status date histogram preserves local-day counts for the same live snapshot in JSON and SQLite',nativeOnly,t=>{
+ const {root,file,db}=fixture(t),clock=new Date(2026,10,8,12).getTime(),day=new Date(2026,10,8).getTime(),prior=new Date(2026,10,7,23,59).getTime(),older=new Date(2026,10,2,12).getTime()
+ let gateway=open(root,()=>clock)
+ try{
+  for(const [index,at] of [day,day+1000,prior,older].entries()){const event=prepareGeneralExperience({...record('day-'+index,'我认真整理了星空观测笔记并记录新的学习方法'+index),at});assert.ok(event);assert.equal(gateway.recordEvents([event]).added,1)}
+  const before=gateway.status();assert.equal(before.todayAdded,2);assert.equal(before.todayForgotten,0);assert.deepEqual(before.health.retainedByDay.map(r=>r.count),[1,0,0,0,0,1,2])
+  gateway.close();gateway=null;select(file,db);gateway=open(root,()=>clock)
+  const after=gateway.status();assert.equal(after.todayAdded,before.todayAdded);assert.equal(after.todayForgotten,before.todayForgotten);assert.deepEqual(after.health,before.health)
  }finally{gateway?.close()}
 })

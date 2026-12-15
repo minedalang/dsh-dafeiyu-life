@@ -136,3 +136,18 @@ test('CLI distinguishes real Python import success from unavailable Node SQLite 
  // 22.x host does. Verify actual runtime result rather than fabricating a skip.
  assert.ok([0,2].includes(child.status),child.stderr);const result=JSON.parse(child.stdout);assert.equal(result.diskValidated,true);assert.equal(child.status,result.runtimeValidated?0:2);assert.equal(result.published,false);assert.deepEqual(readFileSync(file),original)
 })
+
+import {createAuthoritativeEpisodicStorage,EPISODIC_SQLITE_FILE,EPISODIC_SQLITE_LOCATOR} from '../lib/episodic-authority.mjs'
+import {packVideoObservationGroups,expandVideoObservationGroups} from '../lib/video-memory-observation-groups.mjs'
+test('verified expanded authority read preserves nested identity without caching private rows across transactions',nativeOnly,t=>{
+ const {root,file}=isolated(t),snapshot=fixture(),path=join(root,'life-memory',EPISODIC_SQLITE_FILE),db=new DatabaseSync(path)
+ try{createCandidateEpisodicStore(db).replace(snapshot)}finally{db.close()}
+ writeFileSync(file,JSON.stringify(EPISODIC_SQLITE_LOCATOR))
+ const first=createAuthoritativeEpisodicStorage(file),second=createAuthoritativeEpisodicStorage(file)
+ const expected=expandVideoObservationGroups(snapshot.episodes),expanded=first.readExpanded()
+ assert.deepEqual(expanded.episodes,expected);assert.deepEqual(packVideoObservationGroups(expanded.episodes),snapshot.episodes)
+ assert.deepEqual(first.read(),snapshot);expanded.episodes[0].text='未提交变更';assert.deepEqual(first.readExpanded().episodes,expected)
+ const next=structuredClone(snapshot);next.episodes[0].stage='forgotten';next.episodes[0].text='';next.episodes[2].visualObservations=[];delete next.episodes[2].visualObservations
+ assert.deepEqual(second.replace(next),{changed:2,removed:0,count:3})
+ assert.deepEqual(first.readExpanded().episodes,expandVideoObservationGroups(next.episodes));assert.deepEqual(first.read(),next)
+})
