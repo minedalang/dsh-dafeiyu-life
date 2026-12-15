@@ -76,12 +76,12 @@ test('scheduler reports observed DM-list/detail requests instead of only the che
   scheduler.stop()
  }finally{globalThis.fetch=old;rmSync(dir,{recursive:true,force:true})}
 })
-test('preset cards match approved natural contact cooldown and unchanged pending presets and silence means minimum time before considering a new contact',()=>{
- assert.equal(OWNER_CONTACT_PRESETS.quiet.cooldownMinutes,480)
+test('preset cards match revised contact cooldowns in increasing openness and silence means minimum time before considering a new contact',()=>{
+ assert.equal(OWNER_CONTACT_PRESETS.quiet.cooldownMinutes,90)
  assert.equal(OWNER_CONTACT_PRESETS.natural.cooldownMinutes,30)
- assert.equal(OWNER_CONTACT_PRESETS.lively.cooldownMinutes,120)
+ assert.equal(OWNER_CONTACT_PRESETS.lively.cooldownMinutes,15)
  assert.deepEqual(ownerContactPolicy({}).preset,'natural')
- assert.equal(OWNER_CONTACT_PRESETS.quiet.silenceMinutes,120)
+ assert.equal(OWNER_CONTACT_PRESETS.quiet.silenceMinutes,60)
  assert.equal(checkOwnerContact({config:{ownerContactPreset:'natural'},now:t,attempts:[{at:t-60_000}]}).reason,'cooldown')
 })
 test('new-install owner contact default on, explicit old-user off preserved; child controls disabled when parent off',()=>{
@@ -99,7 +99,7 @@ test('new-install owner contact default on, explicit old-user off preserved; chi
  assert.match(ui,/\$\('owner-contact-options'\)\.disabled=!enabled/)
  assert.match(ui,/contactConfig\.ownerSpontaneousChatEnabled!==false/)
  assert.match(html,/id="owner-contact-silence" type="number" min="5" max="1440"/)
- assert.equal(OWNER_CONTACT_PRESETS.quiet.silenceMinutes,120)
+ assert.equal(OWNER_CONTACT_PRESETS.quiet.silenceMinutes,60)
  assert.match(html,/自然表达|多气泡|续聊/)
 })
 

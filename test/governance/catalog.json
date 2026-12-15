@@ -3442,6 +3442,34 @@
       "newCheck": "assert.match(index,/launch:\\s*\\(\\)=>resolveDsh\\(\\),logDiagnostic:/)",
       "date": "2026-12-14",
       "reason": "Independent DSH installation process replaces Python uv spawnTo; native resolver, actual child argv, environment, exact profile and shell-free invariants remain actively exercised."
+    },
+    {
+      "file": "v271-dev45-read-budget-owner-defaults.test.mjs",
+      "oldCheck": "assert.match(html,/id=\"owner-contact-silence\" type=\"number\" min=\"5\" max=\"1440\"/)\n assert.equal(OWNER_CONTACT_PRESETS.quiet.silenceMinutes,120)",
+      "newCheck": "assert.match(html,/id=\"owner-contact-silence\" type=\"number\" min=\"5\" max=\"1440\"/)\n assert.equal(OWNER_CONTACT_PRESETS.quiet.silenceMinutes,60)",
+      "date": "2026-12-15",
+      "reason": "维护者要求三档预设梯度及已有参数迁移；保留自定义范围与原父子授权检查，安静阈值改为60分钟。"
+    },
+    {
+      "file": "v271-dev44-owner-contact-recovery.test.mjs",
+      "oldCheck": "assert.equal(checkOwnerContact({config:{ownerContactPreset:'quiet'},now:date(19),attempts:[{at:date(8)},{at:date(10)},{at:date(12)},{at:date(14)}]}).reason,'daily-limit')",
+      "newCheck": "assert.equal(checkOwnerContact({config:{ownerContactPreset:'quiet'},now:date(19),attempts}).eligible,true)",
+      "date": "2026-12-15",
+      "reason": "维护者明确安静陪伴也取消日上限；同用例保留 90min 冷却、自定义 4 次日上限，新增持久账本第五次合法联系与旧 4 次参数启动迁移。"
+    },
+    {
+      "file": "v271-dev37-episode-comment-recovery.test.mjs",
+      "oldCheck": "assert.deepEqual(ranked.map(x=>x.id),['intent-10','intent-9','intent-0'])",
+      "newCheck": "assert.deepEqual(ranked.map(x=>x.id),['intent-0','intent-1','intent-2'])",
+      "date": "2026-12-15",
+      "reason": "维护者批准退役步骤数优先；同用例增加混合顺序、暂停、review 和读取异常保护。"
+    },
+    {
+      "file": "v2492-emotion-relationships-social.test.mjs",
+      "oldCheck": "assert.notEqual(tomorrow[0].topic,picked[0].topic)",
+      "newCheck": "assert.equal(tomorrow[0].topic,picked[0].topic)",
+      "date": "2026-12-15",
+      "reason": "维护者批准退役日历兴趣轮换；仍保留主人设定、后天兴趣、原额度和拒绝保护。"
     }
   ]
 }

@@ -7,7 +7,9 @@
 
 [dev.13 禁止外发模拟测试模式](dev13-outbound-test-mode.md)：维护者取消完整 Life 分支方案；底层阶段交付：模拟社交记忆隔离、独立私信游标及通知义务保护；生产开关尚未开放，当前生产架构接线未改变。
 
-**2.8.7 新增规划（未实施）：** [真实生活契机驱动的主人主动交流](2.8.7-owner-contact-opportunities-plan.md)，节奏、经历/情绪/反思契机、近期轨迹保底及真实回执。
+**2.8.7 统一动机（首批接线）：** [生活动机与契机语义重构](2.8.7-life-motivation-plan.md)，真实评论疑问恢复到 Life，退役旧步骤数与日期轮换，原活动可转向独立公开主题，公开观察进入隔离构思；主人/动态跨能力转换及动态独立考虑仍待重构。
+
+**2.8.7 开发中（部分实施）：** [真实生活契机驱动的主人主动交流](2.8.7-owner-contact-opportunities-plan.md)，三档迁移、精确公开观察与本人公开表达保底已接线；情绪/反思契机、完整轨迹及真实表达回执仍待；新增多时间尺度情绪设计，当前仅明确已有标签与累积状态的不同语义。
 
 **本版开发方案（分阶段实施）：** [20 dev 统一记忆与执行](2.8.5-life-memory-execution-plan.md) · [dev.1 基线审计](2.8.5-dev1-baseline-audit.md) · [dev.2 测试治理](2.8.5-dev2-test-governance.md) · [dev.3 分类协议基础](2.8.5-dev3-memory-classification.md) · [dev.4 共用模型配置](2.8.5-dev4-memory-reflection-routing.md) · [dev.5 语义分类与修订](2.8.5-dev5-semantic-memory.md) · [dev.6 通用经历内核](2.8.5-dev6-general-experience.md) · [dev.7 主 Session 来源](2.8.5-dev7-main-session-source.md) · [开发台账](../release/2.8.5-development-debt.md)。
 

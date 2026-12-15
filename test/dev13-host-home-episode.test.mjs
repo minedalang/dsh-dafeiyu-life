@@ -4,6 +4,9 @@ import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
+import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
+import {createMemoryRetriever} from '../lib/memory-retriever.mjs'
+import {attachVideoObservationReceipt,verifyEpisodeVideoVisual} from '../lib/life-episode-video-visual.mjs'
 import {createLifeAgentEvents} from '../lib/life-agent-events.mjs'
 import {createUniversalLifeEpisodes} from '../lib/life-universal-episodes.mjs'
 import {createLifeCapabilities} from '../lib/life-capabilities.mjs'
@@ -27,7 +30,7 @@ const validVisual={ok:true,action:'watch',bvid:BV,viewDepth:'standard',info:{bvi
  {kind:'preview_visual_analysis',status:'analyzed',timePointsMs:[5000,10000]}]},
  perceptionHandoff:{video:{source:'low-resolution-preview',frameCount:2,frameTimesMs:[5000,10000],modelDescription:'真实场景变化'}}}
 const temp=async run=>{const dir=mkdtempSync(join(tmpdir(),'life-host-home-'));try{await run(dir)}finally{rmSync(dir,{recursive:true,force:true})}}
-function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=candidates,changeDuringRead=false,visual=validVisual,selectionMode='ok',native=false,homeEnabled=true,primary='browse_home',searchChoice='search',capabilityUnavailable=false,now=()=>T,primaryChoice=null,encounter=null}={}){
+function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=candidates,changeDuringRead=false,visual=validVisual,selectionMode='ok',native=false,homeEnabled=true,primary='browse_home',searchChoice='search',capabilityUnavailable=false,now=()=>T,primaryChoice=null,encounter=null,searchMemory={},onSearchPrompt=null}={}){
  const cfg={...config(),homeRecommendationsEnabled:homeEnabled,agentFollowEnabled:Boolean(encounter)},calls=[],prompts=[];let current=true,modelCalls=0,accountGeneration=0
  const store=createLifeOpportunities({stateDir:dir,getCredential:()=>cred,now})
  const events=createLifeAgentEvents({stateDir:dir,getAccountTag:()=>scope,now})
@@ -40,20 +43,20 @@ function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=c
  const planner=createAutonomousPlanner({dataDir:dir,now,getConfig:()=>cfg,getTodos:()=>[],getLifeAccountTag:()=>scope,getLifeAccountGeneration:()=>accountGeneration,
   getLifeEvents:()=>events.peek(),offerLifeWake:x=>events.offer(x),settleLifeEvents:(...a)=>events.settle(...a),getLifeEventStatus:()=>events.status(),recordVideoStart:()=>events.recordVideoStart(),recordLifeDecision:x=>events.recordDecision(x),
   hasNativeVideoExploration:()=>native,getLifeCapabilities:()=>capabilities.list(),getLifeCapabilityReadiness:()=>capabilities.inspect(),runLifeCapability:(...a)=>capabilities.run(...a),
-  getLifeIntentions:()=>store.continuations({limit:20}),getActiveLifeIntentionReservations:()=>store.intentions({includeClosed:true,limit:20}),getLifeEpisodeSourceState:ref=>episodes.sourceState(ref),onEpisodeAction:p=>episodes.record(p),
+  ...searchMemory,getLifeIntentions:()=>store.continuations({limit:20}),getActiveLifeIntentionReservations:()=>store.intentions({includeClosed:true,limit:20}),getLifeEpisodeSourceState:ref=>episodes.sourceState(ref),onEpisodeAction:p=>episodes.record(p),
   completeLifeExploration:(...a)=>store.completeExploration(...a),failLifeExploration:(...a)=>store.failExplorationRead(...a),pauseLifeExploration:(...a)=>store.pauseExploration(...a),abandonLifeExploration:(...a)=>store.abandonExploration(...a),
   inspectLifeCreatorSpace:(...a)=>store.inspectCreatorSpace(...a),executeCreatorSpace:async bvid=>{calls.push('creator');return {ok:true,bvid,creatorUid:'333',accountUid:cred.dedeuserid,videos:[{bvid:'BV1abcde1259',title:'新的公开作品'}]}},
   executeOpportunityRead:async bvid=>{calls.push('metadata');return {ok:true,bvid,title:'实际核验标题'}},canLifeObserveVideo:()=>true,
   recordLifeVideoSelection:async args=>{calls.push('selection');assert.equal(args.bvid,BV);assert.equal(args.title,'实际核验标题');assert.equal(args.scope,scope);assert.equal(args.isCurrent(),true);if(selectionMode==='revoked')accountGeneration++;if(selectionMode==='error')throw Error('ledger unavailable');return {ok:selectionMode==='ok',...(encounter?{creatorEncounter:encounter}:{})}},
   getLifeWriteEvidence:async bvid=>({ok:true,bvid,title:'实际核验标题'}),
-  executeLifeVideoObservation:async args=>{calls.push('visual');assert.equal(args.bvid,BV);assert.equal(args.isCurrent(),true);return visual},
+  executeLifeVideoObservation:async args=>{calls.push('visual');assert.equal(args.bvid,BV);assert.equal(args.isCurrent(),true);return typeof visual==='function'?visual():visual},
   recordLifeVideoVisual:(...a)=>store.recordVideoVisual(...a),hasVerifiedLifeVideoVisual:(...a)=>store.hasVerifiedVideoVisual(...a),
   canLifeSearchPublicTopic:()=>native,publicTopicAvailable:(...a)=>store.publicTopicAvailable(...a),beginLifePublicTopic:(...a)=>store.beginPublicTopicExploration(...a),
   executeLifePublicTopicSearch:async(topic,tag,generation,isCurrent)=>{assert.equal(tag,scope);assert.equal(isCurrent(),true);calls.push('search');return {ok:true,topic,videos:candidates.videos}},
   invokeModel:async prompt=>{prompts.push(prompt);const n=modelCalls++;if(n===0&&primaryChoice)return JSON.stringify(primaryChoice(store));if(n===0)return JSON.stringify(primary==='search_public_topic'?{action:primary}:{action:primary,reason:'想随便看看',...(primary==='use_capability'?{capability:'bilibili.video-explore'}:{})});
-    if(primary==='search_public_topic'&&n===1)return JSON.stringify(searchChoice==='stop'?{action:'stop'}:{action:'search',topic:'天文科普'});
+    if(prompt.includes('【Life 公开主题独立上下文】'))return JSON.stringify(onSearchPrompt?onSearchPrompt(prompt):searchChoice==='stop'?{action:'stop'}:{action:'search',topic:'天文科普'});
     const action=choices[n-(primary==='search_public_topic'?2:1)]||'stop',id=(primary==='browse_home'?store.continuations({limit:20}).find(x=>x.sourceId===READ):store.continuations()[0])?.id
-    return JSON.stringify(action==='stop'?{action,stopReasonCode:'rest'}:{action,id,bvid:BV,...(action==='observe_video'?{viewDepth:'standard'}:{})})},
+    return JSON.stringify(action==='stop'?{action,stopReasonCode:'rest'}:action==='search_public_topic'?{action,id}:{action,id,bvid:BV,...(action==='observe_video'?{viewDepth:'standard'}:{})})},
   executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
  return {store,episodes,events,planner,calls,prompts,cfg,get modelCalls(){return modelCalls}}
 }
@@ -407,4 +410,40 @@ test('same Episode receives verified creator encounter facts after actual select
  assert.ok(r.prompts.slice(0,3).every(p=>!p.includes('本次入选时核验的创作者相遇')))
  assert.match(r.prompts[3],/本次入选时核验的创作者相遇/)
  assert.match(r.prompts[3],/"videos":2,"days":2/)
+}))
+
+
+for(const scenario of ['branch','forget-during-topic','unrelated-same-bv','voluntary-stop'])test('dev4 verified observation to independent public topic: '+scenario,()=>temp(async dir=>{
+ let clock=T
+ const cfg={mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:15}
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>scope,getConfig:()=>cfg,now:()=>clock})
+ try{
+  const retriever=createMemoryRetriever({getMemories:()=>[],getConfig:()=>cfg,now:()=>clock,getEpisodeCandidates:o=>gateway.semanticCandidates(o),getVisualExperiences:o=>gateway.recentVisualExperienceContext(o)})
+  const note='画面里展示了软件界面和正在编写的代码',oldNote='画面里展示了海边的鸟类和飞行姿态'
+  const record=(key,scene)=>{assert.equal(gateway.recordEvents([{kind:'watch',key,bvid:BV,title:'PRIVATE_RAW_TITLE',at:clock-1000,accountTag:scope,experience:{source:'bili-life',metadata:true,vision:true,evidenceSchema:'life-video-evidence/v1',visualReceipt:{source:'low-resolution-preview',frameCount:2},visualSceneNotes:[scene]}}]).added,1);return gateway.recentVisualExperienceContext({accountTag:scope,includeMemoryId:true})[0].memoryId}
+  if(scenario==='unrelated-same-bv')record('video-explore:older',oldNote)
+  const r=rig(dir,{native:true,choices:['inspect_exploration','observe_video','search_public_topic','stop'],searchMemory:{getLifeVoice:()=> 'PRIVATE_OUTER_VOICE',getRecentLifeVideoMemory:o=>retriever.contextualVisualRecall(o),validateLifeVideoMemory:o=>retriever.validateContextualVisualRecall(o)},
+   visual:()=>{const result=structuredClone(validVisual);result.perceptionHandoff.video.modelDescription=note;const id=scenario==='unrelated-same-bv'?'e-'+'f'.repeat(18):record('video-explore:fresh',note);return attachVideoObservationReceipt(result,{observationId:'a'.repeat(32),bvid:BV,accountTag:scope,visual:result.visual,proof:verifyEpisodeVideoVisual({result,bvid:BV,depth:'standard'}),memoryWrite:{status:'recorded',memoryId:id}})},
+   onSearchPrompt:p=>{assert.doesNotMatch(p,/PRIVATE_|BV1abcde|e-[a-f0-9]{18}/);if(scenario==='unrelated-same-bv'){assert.doesNotMatch(p,/publicObservations|海边的鸟类/)}else{assert.ok(p.includes(note));assert.match(p,/publicObservations/)}if(scenario==='forget-during-topic')clock+=30*86400000;return scenario==='voluntary-stop'?{action:'stop'}:{action:'search',topic:'软件界面设计'}}})
+  const result=await r.planner.tick()
+  const rows=r.store.intentions({includeClosed:true,limit:20}),original=rows.find(x=>x.sourceId===READ),branch=rows.find(x=>x.source==='self-public-search')
+  assert.ok(original);assert.equal(original.episodeSteps,3);assert.equal(original.observedVideoBvids.includes(BV),true)
+  if(['branch','unrelated-same-bv'].includes(scenario)){
+   assert.equal(result.continuation.reason,'branched-to-public-topic');assert.equal(r.calls.filter(x=>x==='search').length,1);assert.ok(branch);assert.notEqual(branch.id,original.id);assert.equal(branch.topic,'软件界面设计');assert.equal(branch.episodeSteps,1);assert.notEqual(original.status,'completed');assert.notEqual(original.status,'abandoned')
+   assert.equal(r.episodes.sourceState('intention:'+original.id).history.some(x=>x.action==='search_public_topic'),false);assert.equal(r.episodes.sourceState('intention:'+branch.id).lastAction,'search_public_topic');assert.equal(r.events.status().timeline[0].continuationResultCode,'branched-to-public-topic')
+  }else{assert.equal(r.calls.includes('search'),false);assert.equal(branch,undefined)}
+ }finally{gateway.close()}
+}))
+
+
+test('dev4 primary public topic reuses live public notes but not raw title or outer voice',()=>temp(async dir=>{
+ const cfg={mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:15}
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>scope,getConfig:()=>cfg,now:()=>T})
+ try{
+  const note='画面里展示了木工工具和木材加工过程'
+  gateway.recordEvents([{kind:'watch',key:'video-explore:wood',bvid:BV,title:'PRIVATE_RAW_TITLE',at:T-1000,accountTag:scope,experience:{source:'bili-life',metadata:true,vision:true,evidenceSchema:'life-video-evidence/v1',visualReceipt:{source:'low-resolution-preview',frameCount:2},visualSceneNotes:[note]}}])
+  const retriever=createMemoryRetriever({getMemories:()=>[],getConfig:()=>cfg,now:()=>T,getEpisodeCandidates:o=>gateway.semanticCandidates(o),getVisualExperiences:o=>gateway.recentVisualExperienceContext(o)})
+  const r=rig(dir,{native:true,primary:'search_public_topic',choices:['stop'],searchMemory:{getLifeVoice:()=> 'PRIVATE_OUTER_VOICE',getRecentLifeVideoMemory:o=>retriever.contextualVisualRecall(o),validateLifeVideoMemory:o=>retriever.validateContextualVisualRecall(o)},onSearchPrompt:p=>{assert.ok(p.includes(note));assert.doesNotMatch(p,/PRIVATE_|BV1abcde|e-[a-f0-9]{18}/);return {action:'search',topic:'木工榫卯结构'}}})
+  const result=await r.planner.tick();assert.equal(result.result,'verified-search-results');assert.equal(r.store.intentions({includeClosed:true})[0].topic,'木工榫卯结构');assert.equal(r.modelCalls,3)
+ }finally{gateway.close()}
 }))

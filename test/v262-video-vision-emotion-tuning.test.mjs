@@ -69,3 +69,23 @@ test('视频 Agent 单次选片、入选后自主观看；其他 Life 入口仍�
  assert.match(mcp,/await bili_preview_vision\(bvid\)/)
  assert.match(idx,/getSubtitle:\(bvid\)=>call\('bili_subtitle',\{bvid,auto_vision_on_missing:false\}\)/)
 })
+
+test('近期开心与累积负向状态共存，统一表达保留两种线索且不泄露历史',()=>{
+ const home=dir();let now=1793700000000
+ try{
+  const x=createEmotionalState({dataDir:home,now:()=>now})
+  for(let i=0;i<8;i++){x.update({mood:'sad',intensity:3,source:'dm'});now+=3600000}
+  x.update({mood:'joyful',intensity:1,source:'comment'});
+  x.attachContext({at:now,source:'comment',incoming:'PRIVATE-MARKER',generated:'PRIVATE-REPLY'})
+  const before=x.snapshot();assert.equal(before.mood,'joyful');assert.ok(before.valence<0)
+  const file=join(home,'life-memory','emotional-state.json'),bytes=readFileSync(file)
+  for(const text of [x.ownerContext(),x.agentContext()]){
+   assert.match(text,/开心/);assert.ok(text.includes(String(before.valence)));assert.doesNotMatch(text,/PRIVATE-MARKER|PRIVATE-REPLY/)
+  }
+  assert.match(x.styleHint(),/不必迎合单一标签/)
+  assert.deepEqual(readFileSync(file),bytes,'read-only projection must not rewrite state or history')
+  assert.deepEqual(x.snapshot(),before)
+  const restarted=createEmotionalState({dataDir:home,now:()=>now});assert.equal(restarted.snapshot().valence,before.valence)
+  const disabled=createEmotionalState({dataDir:home,now:()=>now,isEnabled:()=>false});assert.equal(disabled.agentContext(),'');assert.equal(disabled.styleHint(),'');assert.doesNotMatch(disabled.ownerContext(),/开心/)
+ }finally{rmSync(home,{recursive:true,force:true})}
+})

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
-import {checkOwnerContact,ownerContactPolicy} from '../lib/owner-contact-policy.mjs'
+import {checkOwnerContact,ownerContactPolicy,ownerContactPresetFields,ownerContactPresetUpgrade,resolveOwnerContactPresetPatch} from '../lib/owner-contact-policy.mjs'
 import {classifyPollFailure,createNetworkPollBackoff} from '../lib/network-poll-backoff.mjs'
 import {createInteractionScheduler} from '../lib/interaction-scheduler.mjs'
 import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
@@ -11,14 +11,36 @@ const tag='1234567890abcdef'
 const date=(hour,min=0)=>new Date(2026,10,9,hour,min,0,0).getTime()
 const withDir=async callback=>{const dir=mkdtempSync(join(tmpdir(),'dsh-dev44-'));try{await callback(dir)}finally{rmSync(dir,{force:true,recursive:true})}}
 test('contact preset cards express access limits, not compulsory personality',()=>{
- assert.deepEqual(ownerContactPolicy({ownerContactPreset:'quiet'}),{preset:'quiet',startHour:8,endHour:23,cooldownMinutes:480,dailyLimit:1,silenceMinutes:120})
- assert.equal(ownerContactPolicy({ownerContactPreset:'lively'}).dailyLimit,4)
+ assert.deepEqual(ownerContactPolicy({ownerContactPreset:'quiet'}),{preset:'quiet',startHour:8,endHour:23,cooldownMinutes:90,dailyLimit:0,silenceMinutes:60})
+ assert.equal(ownerContactPolicy({ownerContactPreset:'lively'}).dailyLimit,0)
  assert.equal(ownerContactPolicy({ownerContactPreset:'custom',ownerContactStartHour:21,ownerContactEndHour:6,ownerContactSilenceMinutes:70}).silenceMinutes,70)
  assert.equal(checkOwnerContact({config:{ownerContactPreset:'natural'},now:date(23)}).reason,'quiet-hours')
  assert.equal(checkOwnerContact({config:{ownerContactPreset:'lively'},now:date(8)}).eligible,true)
  assert.equal(checkOwnerContact({config:{ownerContactPreset:'custom',ownerContactStartHour:22,ownerContactEndHour:6},now:date(23)}).eligible,true)
  assert.equal(checkOwnerContact({config:{ownerContactPreset:'natural'},now:date(12),attempts:[{at:date(11,45)}]}).reason,'cooldown')
- assert.equal(checkOwnerContact({config:{ownerContactPreset:'quiet'},now:date(19),attempts:[{at:date(6)}]}).reason,'daily-limit')
+ const attempts=[{at:date(8)},{at:date(10)},{at:date(12)},{at:date(14)}]
+ assert.equal(checkOwnerContact({config:{ownerContactPreset:'quiet'},now:date(19),attempts}).eligible,true)
+ assert.equal(checkOwnerContact({config:{ownerContactPreset:'quiet'},now:date(15,29),attempts}).reason,'cooldown')
+ assert.equal(checkOwnerContact({config:{ownerContactPreset:'quiet'},now:date(15,30),attempts}).eligible,true)
+ assert.equal(checkOwnerContact({config:{ownerContactPreset:'custom',ownerContactStartHour:8,ownerContactEndHour:23,ownerContactDailyLimit:4,ownerContactCooldownMinutes:90},now:date(19),attempts}).reason,'daily-limit')
+})
+test('all three named presets migrate actual stale persisted values, preserving selection and authorization',()=>{
+ const raw={ownerContactStartHour:9,ownerContactEndHour:22,ownerContactCooldownMinutes:240,ownerContactDailyLimit:2,ownerContactSilenceMinutes:45,ownerSpontaneousChatEnabled:false,mainSessionSilenceFollowupEnabled:false,unrelated:'keep',_set:['ownerContactPreset','ownerSpontaneousChatEnabled']}
+ for(const [preset,cooldown,daily,silence] of [['quiet',90,0,60],['natural',30,0,20],['lively',15,0,10]]){
+  const old={...raw,ownerContactPreset:preset},next=ownerContactPresetUpgrade(old,old)
+  assert.deepEqual(next,{...old,ownerContactStartHour:8,ownerContactEndHour:23,ownerContactCooldownMinutes:cooldown,ownerContactDailyLimit:daily,ownerContactSilenceMinutes:silence})
+  assert.equal(ownerContactPresetUpgrade(next,next),null)
+  assert.deepEqual(resolveOwnerContactPresetPatch(old,{ownerContactPreset:preset}),{ownerContactPreset:preset,...ownerContactPresetFields(next)})
+ }
+ const custom={...raw,ownerContactPreset:'custom'};assert.equal(ownerContactPresetUpgrade(custom,custom),null)
+ assert.deepEqual(resolveOwnerContactPresetPatch(custom,{ownerContactCooldownMinutes:12}),{ownerContactCooldownMinutes:12})
+ assert.deepEqual(resolveOwnerContactPresetPatch(raw,{ownerSpontaneousChatEnabled:false}),{ownerSpontaneousChatEnabled:false})
+})
+test('lively contact allows repeated opportunities only after 15 minutes and does not bypass permission',()=>{
+ const config={ownerContactPreset:'lively'},attempts=[{at:date(9)},{at:date(10)},{at:date(11)},{at:date(12)}]
+ assert.equal(checkOwnerContact({config,attempts,now:date(12,14)}).reason,'cooldown')
+ assert.equal(checkOwnerContact({config,attempts,now:date(12,15)}).eligible,true)
+ assert.equal(checkOwnerContact({config,attempts,now:date(12,15),permission:false}).reason,'not-authorized')
 })
 test('Bilibili failure classification covers -509, DNS, timeout and connection reset',()=>{
  for(const message of ['HTTP 200 code=-509 请求过于频繁','HTTP 429 rate limit'])assert.equal(classifyPollFailure(message),'rate-limit')
@@ -124,8 +146,10 @@ test('main and Bstation owner DM share one durable contact quota and ID replay g
  assert.equal(bridge.reserveOwnerContact({channel:'owner-dm',sourceKey:source}).ok,true)
  assert.equal(bridge.settleOwnerContact({sourceKey:source,status:'confirmed'}).ok,true)
  const next=tag+':idle:2026-11-09'
- clock=date(19)
+ clock=date(13,29)
  assert.equal(make().ownerChatReadiness({sourceKey:next}).reason,'cooldown')
+ clock=date(13,30)
+ assert.equal(make().ownerChatReadiness({sourceKey:next}).eligible,true)
  assert.equal(make().reserveOwnerContact({channel:'owner-dm',sourceKey:source}).reason,'source-used')
  const ledger=JSON.parse(readFileSync(join(dir,'main-session-memory.json'),'utf8'))
  assert.equal(ledger.ownerChatAttempts.length,1)

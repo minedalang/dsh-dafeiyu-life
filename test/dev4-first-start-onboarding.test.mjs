@@ -158,6 +158,13 @@ test('服务端初始状态禁止业务 API，保留管理页面、状态、扫�
   for(const body of [{ownerContactCooldownMinutes:0},{ownerContactDailyLimit:-1},{ownerContactDailyLimit:false}])assert.notEqual((await call('POST','config',body)).status,200)
   for(const value of [null,'']){await call('POST','config',{ownerContactDailyLimit:value});assert.equal(JSON.parse(readFileSync(configFile,'utf8')).ownerContactDailyLimit,0)}
   assert.equal(JSON.parse(readFileSync(configFile,'utf8')).ownerContactDailyLimit,0)
+  for(const [preset,cooldown,daily,silence] of [['quiet',90,0,60],['natural',30,0,20],['lively',15,0,10]]){
+    const saved=await call('POST','config',{ownerContactPreset:preset,ownerSpontaneousChatEnabled:false})
+    assert.equal(saved.status,200,saved.payload);assert.equal(saved.json().localVerified,true)
+    for(const target of [saved.json().config,JSON.parse(readFileSync(configFile,'utf8'))]){
+      assert.deepEqual([target.ownerContactPreset,target.ownerContactStartHour,target.ownerContactEndHour,target.ownerContactCooldownMinutes,target.ownerContactDailyLimit,target.ownerContactSilenceMinutes,target.ownerSpontaneousChatEnabled],[preset,8,23,cooldown,daily,silence,false])
+    }
+  }
   const compactSave=await call('POST','config',{mainSessionAutoCompactEnabled:false,mainSessionAutoCompactTokens:64000})
   assert.equal(compactSave.status,200);assert.equal(compactSave.json().localVerified,true)
   assert.equal(compactSave.json().config.mainSessionAutoCompactTokens,64000)
@@ -769,4 +776,17 @@ test('upgrade actual management status: completed independent guide never reopen
   const config=readFileSync(join(dir,'config.json'));const integration=readFileSync(join(dir,SESSION_INTEGRATION_FILE));const old=(await call('status')).result;assert.equal(old.guideRequired,false);assert.equal(old.platformChoiceAvailable,false);assert.equal(old.platformReady,false);assert.deepEqual(old.capabilities.active,caps);assert.equal(old.localMemoryReady,true);assert.equal(old.requiredReady,false);
   const refused=await call('capabilities',{capabilities:{...caps,platform:true},expectedRevision:1,confirm:'REQUEST_CAPABILITIES_RESTART',guidePlatformChoice:true});assert.equal(refused.status,409);assert.deepEqual(readFileSync(join(dir,'config.json')),config);assert.deepEqual(readFileSync(join(dir,SESSION_INTEGRATION_FILE)),integration);assert.equal(readFileSync(join(dir,'first-start-v1.json'),'utf8'),state);
  }finally{rmSync(home,{recursive:true,force:true})}
+})
+
+test('真实宿主启动迁移旧命名联系预设落盘，自定义和关闭授权保留',()=>{
+ for(const [preset,expected] of [['quiet',[8,23,90,0,60]],['natural',[8,23,30,0,20]],['lively',[8,23,15,0,10]],['custom',[9,22,123,2,45]]]){
+  const home=mkdtempSync(join(tmpdir(),'fish-contact-upgrade-')),dir=join(home,'bili-duty'),file=join(dir,'config.json')
+  try{
+   mkdirSync(dir,{recursive:true});writeFileSync(file,JSON.stringify({ownerContactPreset:preset,ownerContactStartHour:9,ownerContactEndHour:22,ownerContactCooldownMinutes:123,ownerContactDailyLimit:preset==='quiet'?4:2,ownerContactSilenceMinutes:45,ownerSpontaneousChatEnabled:false,masterEnabled:false,_set:['ownerContactPreset','ownerSpontaneousChatEnabled','masterEnabled','ownerContactCooldownMinutes']}))
+   apply({get:k=>k==='dshHomePath'?(...p)=>join(home,...p):undefined,logger:{info(){},warn(){}},tools:{register(){}},connection:{requestRejection(){},admit(){return {peer:{principal:{kind:'owner'}}}}},webServer:{register(){return {dispose(){}}}},effect:()=>{},settings:{describe(){return []}}},{})
+   const saved=JSON.parse(readFileSync(file,'utf8'))
+   assert.equal(saved.ownerContactPreset,preset);assert.equal(saved.ownerSpontaneousChatEnabled,false);assert.equal(saved.masterEnabled,false)
+   assert.deepEqual([saved.ownerContactStartHour,saved.ownerContactEndHour,saved.ownerContactCooldownMinutes,saved.ownerContactDailyLimit,saved.ownerContactSilenceMinutes],expected)
+  }finally{rmSync(home,{recursive:true,force:true})}
+ }
 })

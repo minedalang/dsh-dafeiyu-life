@@ -123,3 +123,33 @@ test('malformed model response is an error, not an invented fish decision',async
  assert.equal(p.reads,0)
  assert.equal(op.list()[0].status,'pending')
 }))
+
+test('closed metadata ticket retains the actual subjective question for the independent Life cue',()=>withHome(async dir=>{
+ seed(dir)
+ const life=coordinator(dir),cue=life.explorationCues()[0]
+ assert.equal(cue.question,'为什么大家有不同看法？')
+ assert.equal(cue.verifiedRead,true)
+ assert.equal(cue.subjective,true)
+ assert.equal(Date.parse(cue.at),now-3599_000)
+ assert.equal(life.decide(cue.id,'inspect',{result:'verified-metadata',title:'原公开资料'}).ok,true)
+ assert.equal(life.list().length,0)
+ assert.equal(coordinator(dir,credB).explorationCues().length,0)
+ const prompts=[];let reads=0
+ const agent=createAutonomousPlanner({dataDir:dir,now:()=>now,getLifeAccountTag:()=>discussionAccountTag(credA),
+   getConfig:()=>({masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',autonomousPlannerDailyLimit:5,autonomousPlannerMinutes:5,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}),
+   getTodos:()=>[],getLifeOpportunities:()=>life.list(),getLifeIntentionCues:()=>life.explorationCues(),
+   getLifeIntentions:()=>life.continuations(),getActiveLifeIntentionReservations:()=>life.intentions({includeClosed:true}),
+   invokeModel:async prompt=>{prompts.push(prompt);return JSON.stringify({action:'skip'})},
+   executeOpportunityRead:async()=>{reads++;return {ok:false}},executeRead:async()=>{reads++;return {ok:false}},updateTodo:async()=>{throw Error('not a todo')},reflect:async()=>({ok:false})})
+ const result=await agent.tick({force:true})
+ assert.equal(result.action,'skip');assert.equal(prompts.length,1);assert.equal(reads,0)
+ const context=prompts[0].split('\n').filter(line=>line.startsWith('{')).map(line=>{try{return JSON.parse(line)}catch{return null}}).find(row=>row?.lifeCues)
+ assert.ok(context);assert.deepEqual(context.lifeOpportunities,[])
+ assert.equal(context.lifeCues.length,1)
+ assert.equal(context.lifeCues[0].id,cue.id)
+ assert.equal(context.lifeCues[0].question,cue.question)
+ assert.equal(context.lifeCues[0].observationHoursAgo,0)
+ assert.equal(context.lifeCues[0].verifiedRead,true);assert.equal(context.lifeCues[0].subjective,true)
+ assert.doesNotMatch(prompts[0],/secret-a|secret-b/)
+ assert.equal(life.explorationCues().length,1)
+}))

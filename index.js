@@ -129,7 +129,7 @@ import { loadCred as dmCred, listSessions as dmList, readNewSessions, fetchMsgs 
 import { ensureUv } from './lib/uvfetch.mjs'
 import { createDmAutoReply, ownerPollUpgrade } from './lib/dm-autoreply.mjs'
 import { extractBiliDmReceiptId, dmSendFailureDiagnostic, dmSendWireDiagnostic, dmSendFailureEvidence, dmSendFailureFacts } from './lib/dm-send-receipt.mjs'
-import { checkOwnerContact } from './lib/owner-contact-policy.mjs'
+import { checkOwnerContact,ownerContactPresetFields,ownerContactPresetUpgrade,resolveOwnerContactPresetPatch } from './lib/owner-contact-policy.mjs'
 import { listRecommendationCandidates } from './lib/video-recommendations.mjs'
 import { intakeAiReadProposals } from './lib/social-todo-intake.mjs'
 import {listChosenOwnerTodos,updateChosenOwnerTodo} from './lib/owner-todos.mjs'
@@ -139,7 +139,7 @@ import {normalizeAsrMirrors,installAsrPythonPackages,ASR_INSTALL_TIMEOUT_EXIT_CO
 import {readNpmLatest} from './lib/npm-update-source.mjs'
 import {readLifePlannerDiagnostics} from './lib/life-planner-status.mjs'
 import { projectLifeIntegrationStatus,projectLifeWorldEvidence } from './lib/life-system-integration.mjs'
-import { createLifeAgentEvents } from './lib/life-agent-events.mjs'
+import { createLifeAgentEvents,publicVisualExperienceCueSource } from './lib/life-agent-events.mjs'
 import {summarizeHomeFeedResult,openLifeHomeEpisode} from './lib/life-home-feed-evidence.mjs'
 import {quickMemoryState,quickSocialState,recommendFirstLifeSetup,recommendFirstDmSetup,quickMemoryPlan,quickSocialPlan,overallLifeState,overallLifePlan} from './lib/quick-setup-options.mjs'
 import { createSocialDecisionOwnership } from './lib/social-decision-ownership.mjs'
@@ -1328,7 +1328,7 @@ function reportMeta() {
     }
     // ⭐ 读回来统一过一遍范围：原生设置页那边我们是钳不到写的（见 clampPatch 的注释）
     const applyRuntimeVisionDefault=(target,explicit)=>applyVisionModeDefault(target,{goLocal:isMobileLocalEngineRuntime(),explicit})
-    if (!row) return retireLegacyVisionMode(clampPatch(prepareOwnerPoll(migrateLegacyReflectionDefaults(applyRuntimeVisionDefault({...saved},touchedKeys.has('visionMode')||Object.hasOwn(readOverride(),'visionMode')))),{storedRead:true}))
+    if (!row) return retireLegacyVisionMode(clampPatch(prepareOwnerPoll(migrateLegacyReflectionDefaults(applyRuntimeVisionDefault({...saved,...ownerContactPresetFields(saved)},touchedKeys.has('visionMode')||Object.hasOwn(readOverride(),'visionMode')))),{storedRead:true}))
     const user = row.user || {}
     // ⭐ 2026-10-19（另一位用户的 dsh 给出的更彻底的一招）：**别用闭包里那份 `config` 当宿主基准** ——
     //    桌面版里它是挂载时的快照，之后写进 `cordis.patch.yml` 的值不会热刷新进来 ✗
@@ -1348,7 +1348,7 @@ function reportMeta() {
       //    不会热刷新到正在运行的实例 ⇒ 我们从 ctx 读到的那份 config 一直是挂载时的旧默认值
       //    ⇒ 只要某个键"config.json 里的值和默认值不一样"，就说明有人显式设过它，必须以本地为准，
       //    否则在桌面版上会被那份旧默认值压回（用户看到的就是"开关自己弹回去"）
-      ...Object.keys(DEFAULTS).filter((k) => JSON.stringify(saved[k]) !== JSON.stringify(DEFAULTS[k])),
+      ...Object.keys(DEFAULTS).filter((k) => !Object.hasOwn(ownerContactPresetFields(saved),k) && JSON.stringify(saved[k]) !== JSON.stringify(DEFAULTS[k])),
     ])
     // ⭐ 2026-10-19：把"插件这份和 DSH 原生设置那份不一样、且以插件为准"的键记下来 ——
     //   只记不吵（每台机器每种组合只写一行日志），`/status` 里也能看到，排查时一眼够用
@@ -1367,6 +1367,7 @@ function reportMeta() {
       lastDiffSig = sig
       log(`这些键以插件面板为准（DSH 原生设置里那份不一样）：${sig}`)
     }
+    Object.assign(out,ownerContactPresetFields(out))
     return retireLegacyVisionMode(clampPatch(prepareOwnerPoll(migrateLegacyReflectionDefaults(applyRuntimeVisionDefault(out,touchedKeys.has('visionMode')||Object.hasOwn(ov,'visionMode')||user.visionMode!==undefined),user)),{storedRead:true}))
   }
   // Migrate the effective pre-upgrade preference once under the existing instance owner.
@@ -1378,6 +1379,10 @@ function reportMeta() {
     writeLocalConfig(cfgFile,ownerPollMigration)
     if(Array.isArray(ownerPollMigration._set))touchedKeys=new Set(ownerPollMigration._set)
   }
+  // Persist the new named preset parameters, not merely the effective UI projection.
+  // Never modify the selected preset, explicit authorization, custom or contact ledger.
+  const contactUpgrade=ownerContactPresetUpgrade(readLocalConfig(cfgFile),loadCfg(),touchedKeys)
+  if(contactUpgrade)writeLocalConfig(cfgFile,contactUpgrade)
   const cfg = scopedSocialGrants.effective(loadCfg())
   const socialPolicyGate=createSocialPolicyGate({getConfig:()=>cfg})
   // Familiarity and authority are deliberately different: whitelist remains an
@@ -2035,6 +2040,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     readLocalConfig(cfgFile)
     scopedSocialGrants.saveExplicit(patch)
     const next=normalize(patch,semanticTransientPause&&!Object.hasOwn(patch,'masterEnabled')?{...cfg,masterEnabled:loadCfg().masterEnabled}:cfg)
+    Object.assign(next,ownerContactPresetFields(next))
     // ⭐ 记下"这些键由插件面板说了算"（0.1.11：loadCfg 拿它决定谁赢）
     for (const k of Object.keys(patch || {})) if (k in DEFAULTS) touchedKeys.add(k)
     writeLocalConfig(cfgFile, { ...next, _videoReportRetired:1, _ownerPollDefault80:1, _ownerPollDefault120:1, _set: [...touchedKeys] })
@@ -2090,7 +2096,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       ? {...patch,...directoryToLegacy(patch.friendDirectory)}
       : patch
     const quotaPatch=resolveQuotaPresetPatch(cfg,mergedPatch)
-    const clean = clampPatch('mentionProfiles' in quotaPatch ? {...quotaPatch, mentionTargets: quotaPatch.mentionTargets ?? cfg.mentionTargets, friendDirectory: quotaPatch.friendDirectory ?? cfg.friendDirectory, mentionName: quotaPatch.mentionName ?? cfg.mentionName} : quotaPatch)
+    let clean = clampPatch('mentionProfiles' in quotaPatch ? {...quotaPatch, mentionTargets: quotaPatch.mentionTargets ?? cfg.mentionTargets, friendDirectory: quotaPatch.friendDirectory ?? cfg.friendDirectory, mentionName: quotaPatch.mentionName ?? cfg.mentionName} : quotaPatch)
+    clean=resolveOwnerContactPresetPatch(cfg,clean)
     assertLegacyVideoPatchCompatible(cfg,clean)
     if(clean.mainSessionMemoryEmbeddingEnabled===false)clean.masterEnabled=false
     if(clean.masterEnabled===true&&disasterPending())throw Error('灾难恢复尚未结算，不能开启总开关')
@@ -7243,7 +7250,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     const index=relationshipIndex()
     if(!index)throw Error('relationship-index-unavailable')
     return index.get(uid,relationshipOptions())
-  },getAccountTag:trustedLifeAccountTag,admitMemoryDetails:({episode,fragments,sourceProof})=>{
+  },getAccountTag:trustedLifeAccountTag,onPublicVisualExperiencesAdded:rows=>{
+    if(!lifeAgentEvents||instanceWork.isClosed()||cfg.masterEnabled!==true||cfg.lifeAgentMode!=='active'||cfg.autonomousPlannerEnabled!==true||cfg.ownerSpontaneousChatEnabled!==true||!automaticSession.current()||accountBinding.status().blocked)return
+    for(const row of rows)if(row.accountTag===trustedLifeAccountTag())lifeAgentEvents.offer(publicVisualExperienceCueSource(row.memoryId))
+  },admitMemoryDetails:({episode,fragments,sourceProof})=>{
     refreshCfg()
     if(!sourceProof||typeof sourceProof!=='object'||!admittedOwnerFocusProofs.has(sourceProof)||sourceProof.readCurrent?.()!==true||
        !Array.isArray(fragments)||fragments.length!==(sourceProof.fragmentCount||1)||fragments.length<1||fragments.length>48||
@@ -8386,7 +8396,22 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const explorations=ownerExplorationReadiness(),mainAvailable=idle.eligible===true||silence.eligible===true
       return {...idle,eligible:mainAvailable||explorations.length>0,mainAvailable,idleEligible:idle.eligible===true,idleSourceKey:idle.sourceKey,silenceEligible:silence.eligible===true,silenceSourceKey:silence.sourceKey,explorations}
     },
-    runOwnerChat:async({id,reason,expectedAccount,exploration,text,expectedGeneration,idleSourceKey,silenceSourceKey,ownerContactTestCurrent=()=>true})=>{
+    getOwnerRecentPublicWords:({accountTag})=>{
+      const epoch=accountBinding.generation()
+      const current=()=>cfg.mainSessionMemoryEnabled===true&&cfg.ownerSpontaneousChatEnabled===true&&
+        accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked&&automaticSession.current()
+      if(!lifeMemory||!current())return null
+      // Reuse the same bounded, privacy-reviewed own-public-words projection
+      // as other Life expression. Incoming remarks and private conversations
+      // are not owner-idle background. No archive or new persistent receipt.
+      const rows=lifeMemory.publicSocialEvidence(3)
+      if(!rows.length||!current())return null
+      const ids=rows.map(row=>row.id),basis=JSON.stringify(rows)
+      return {rows,isCurrent:()=>{try{
+        return current()&&JSON.stringify(lifeMemory.publicSocialEvidence(3,{ids}))===basis&&current()
+      }catch{return false}}}
+    },
+    runOwnerChat:async({id,reason,expectedAccount,exploration,text,expectedGeneration,idleSourceKey,silenceSourceKey,ownerLifeContext,ownerContactTestCurrent=()=>true})=>{
       refreshCfg()
       if(isLocalOwnerContactScope(expectedAccount)){
         if(!['owner-idle','owner-silence'].includes(id)||exploration)return {ok:false,reason:'local-owner-contact-source-not-supported'}
@@ -8449,7 +8474,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const epoch=accountBinding.generation()
       const isCurrent=()=>ownerContactTestCurrent()&&epoch===accountBinding.generation()&&trustedLifeAccountTag()===expectedAccount&&
         (e.kind==='experience-ready'?lifeAgentEvents.peek(4).some(row=>row.id===id&&row.kind===e.kind):e.kind==='owner-silence'?mainSessionBridge?.mainSilenceCandidate()?.sourceKey===sourceKey:e.kind==='self-initiated'?mainSessionBridge?.idleContactCandidate(expectedAccount)?.sourceKey===sourceKey:true)
-      return mainSessionBridge?.initiateOwnerChat({sourceKey,eventKind:e.kind,reason,isCurrent})||{ok:false,reason:'session-bridge-unavailable'}
+      return mainSessionBridge?.initiateOwnerChat({sourceKey,eventKind:e.kind,reason,isCurrent,ownerLifeContext})||{ok:false,reason:'session-bridge-unavailable'}
     },
     // The planner can prioritize a real ongoing episode without granting any
     // additional tool. Model calls still use the existing daily Life budget.

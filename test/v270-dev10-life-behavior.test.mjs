@@ -117,9 +117,11 @@ test('兴趣：主人推荐的值得看不是鱼的好奇；不同日自主选�
   const review=listCuriosityReview(home,T+DAY)
   assert.equal(review.candidates.length,1);assert.equal(review.candidates[0].stage,'revisited')
   assert.equal(review.candidates[0].days,2)
-  const selection=selectionInterests(home,T+DAY+(3-Math.floor((T+DAY)/DAY)%3)%3*DAY,3,['美食'])
-  const open=selection.find(x=>x.interestType==='curiosity')
-  if(open)assert.equal(open.stage,'revisited')
+  for(let day=0;day<3;day++){
+   const selection=selectionInterests(home,T+DAY+day*DAY,3,['美食'])
+   const open=selection.find(x=>x.interestType==='curiosity')
+   assert.equal(open?.stage,'revisited')
+  }
  }finally{rmSync(home,{recursive:true,force:true})}
 })
 

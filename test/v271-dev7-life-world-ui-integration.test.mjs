@@ -130,3 +130,26 @@ test('dev54 decision state projects actual current role values, not private hist
  assert.deepEqual(projectLifeDecisionState({}),{status:'unavailable'})
  assert.deepEqual(projectLifeDecisionState({energy:120,valence:-150,curiosity:null,mood:'private'}),{status:'current',energy:100,valence:-100})
 })
+
+test('原 Planner 不以已有探索的步骤数压过新线索，暂停和未知保留，Life 可选择休息',()=>withDir(async dir=>{
+ const cfg={masterEnabled:true,lifeAgentMode:'active',autonomousPlannerEnabled:true,
+  autonomousPlannerMinutes:10,autonomousPlannerDailyLimit:10,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}
+ const rows=['paused','review','new-a','new-b','old-long','expired'].map((id,i)=>({id,source:'home-browse',status:'ready',episodeStatus:'active',expiresAt:id==='expired'?AT-1:AT+3600_000,at:AT-i,goal:'自愿探索 '+id,topic:'公开主题',videos:[]}))
+ const states={paused:{status:'paused',nextAt:AT+1,steps:10},review:{status:'review',steps:12},'old-long':{status:'active',nextAt:AT-1,steps:20}}
+ const events=createLifeAgentEvents({stateDir:dir,now:()=>AT,getAccountTag:()=>ACCOUNT})
+ let prompt='',reads=0
+ const planner=createAutonomousPlanner({dataDir:dir,now:()=>AT,getConfig:()=>cfg,getTodos:()=>[],
+  getLifeAccountTag:()=>ACCOUNT,getLifeEvents:()=>events.peek(4),getLifeEventStatus:()=>events.status(),
+  offerLifeWake:row=>events.offer(row),settleLifeEvents:(ids,reason)=>events.settle(ids,reason),
+  recordLifeDecision:row=>events.recordDecision(row),getLifeIntentions:()=>rows,
+  getLifeEpisodeSourceState:ref=>states[ref.slice('intention:'.length)]||null,
+  getLifeCapabilities:()=>[],invokeModel:async p=>{prompt=p;return '{"action":"skip"}'},
+  executeRead:async()=>{reads++;return {ok:true}},updateTodo:async()=>{},reflect:async()=>({ok:true})})
+ events.offer({kind:'manual-wake',platform:'bilibili',sourceKey:'manual'})
+ const outcome=await planner.tick({force:true})
+ assert.equal(outcome.result,'voluntary-rest')
+ const world=prompt.split('\n').flatMap(line=>{try{return [JSON.parse(line)]}catch{return []}}).find(row=>Array.isArray(row?.lifeIntentions))
+ assert.deepEqual(world.lifeIntentions.map(row=>row.id),['new-a','new-b','old-long'])
+ assert.equal(reads,0)
+ assert.ok(prompt.includes('已有探索的历史长度、候选排列与时钟不代表更值得选择'))
+}))

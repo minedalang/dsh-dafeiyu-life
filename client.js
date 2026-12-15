@@ -1532,7 +1532,7 @@ window.__ModuleLoader__.load({
           upgradeConnection&&(!upgradeState?.phase||['idle','applied'].includes(upgradeState.phase))&&newVer?h('div',{'data-bd-note':'',role:'status'},'暂时无法确认升级状态，正在重新连接；确认后可更新。'):null,
           !fails&&!statusAuthFailure&&st.mainDependencyUpdate?.recommended===true?h('div',{'data-bd-sec':'',role:'status',style:{padding:'12px',borderRadius:'12px',border:'1px solid #d4a453'}},
             h('strong',null,st.installing?'正在更新主依赖':'升级后建议更新主依赖'),
-            h('div',{'data-bd-note':''},'尚未记录本版主依赖安装校验。新版主依赖安装流程包含实时消息接收浏览器的准备（可选）。更新不会要求重新登录 B站或重做模型设置；原有可用功能可以继续使用。'),
+            h('div',{'data-bd-note':''},'请核对主依赖实际运行状态。仅缺少历史安装回执不需要重装；修复不要求重新登录 B站或重做模型设置。'),
             h('button',{type:'button','data-bd-btn':'','data-primary':'',disabled:manageOpening,onClick:()=>onOpenManage('firststart','fs-deps-card')},st.installing?'查看更新进度 ↗':'前往更新主依赖 ↗')):null,
           h(EpisodicMigrationStatus,{receipt:st.episodicMigration,unavailable:fails>0}),
           h(DeveloperAnnouncements,{pageRef:announcementPageRef}),

@@ -5,6 +5,9 @@
 ## 一、系统全景
 
 ```mermaid
+%% dev.4: 原已核验评论好奇线索的主观问题/时间进入原 Planner；现行节点、优先及事务不变。
+%% 2.8.7-dev.4 接续：现有情绪标签与累积正负度分别解释为柔性语义线索，不改变持久状态、衰减或意愿；真正多时间尺度情绪与精确来源契机仍为设计。反思证据仅索引请求别名，原完整维护和首行/隐私语义不变。
+%% 2.8.7-dev.4 接续：owner-idle 可从原 Gateway 复用已确认的本人公开评论/回复；模型前后及选中交流派发前重新核验原记忆 ID/内容、账号代际和授权，不注入他人原话或私密材料，不将历史背景伪装成新事件。精确视频事件及原账本不变；情绪、反思完成契机仍待。
 %% dev.22 §69：原生 Episode 三类精确写入复用原 Life seal、跨语言执行器、账号/权限/额度与独立回执；梗图绑定真实字节摘要和原文，收藏夹/取关绑定原自主来源及创建/关注证据。旧未知来源不准入，不新增批量动作、模型审批或主 Session/社交裸写工具。
 %% 2.8.6 正式版审计：私密经历提取的既有可选 emotion_imprint 示例明确字段，仍由模型独立判断，不补造印记，不改变存储、衰减及遗忘。
 %% dev.22 §68：明确新入选回执复用原相遇账本与共享预约，同 BV Episode 得到脱敏相遇快照；原自主关注配置与收藏夹清单预约恢复，未扩展梗图、删除、取关写入凭据或新增职责节点。
@@ -181,6 +184,7 @@
 %% dev.57：共同认知决策提交边界；不新增模型、权限或账本。
 %% dev.56：原资源协作式注意力让行，三种未核验读取返回有限状态；不新增账本、额度或权限。
 %% dev.55：自主公开主题及同一原 Episode 换主题；原账号、预算、记忆与写许可保持。
+%% 2.8.7-dev.4：原活动可自主转向独立公开主题，原自生主题仍细化一次；隔离构思仅接收经原活体核验的公开浅层印象，不传私密语境。
 %% dev.54：原入口及每次 Episode 决策刷新当前 Life Voice/兴趣/模拟状态；仅原补看提示读取历史；模型可选延期15–360分钟，原暂停账本及实际 nextAt 投影。状态不是权限或固定行为。
 %% dev.53：54 个共享读取路由、4 个 Episode 写入路由；写入原门禁、代际和一次性凭据消费复核、准确原 Episode 回执。
 %% dev.51：原主人延期观察分享/原 Episode/活体证据派生可选回聊，复用原联系及意愿、平台事务，非自动通知。
@@ -327,7 +331,7 @@ flowchart TB
     socialFacts["原 DM／评论／关系来源账本"]
     accountChannels["三维关系证据：自然熟悉度／评论与私信渠道／独立 DM 资格"]
     canonical["原待办／生活意愿／平台事务账本"]
-    eventLedger["Life 匿名唤醒事件｜eventRefs 不是事实正文"]
+    eventLedger["Life 匿名唤醒事件｜新公开观察绑定精确经历 ID 的散列；不是事实正文"]
   end
   world --> adapter
   socialInput --> socialFacts
@@ -363,7 +367,7 @@ flowchart TB
     reflection["reflection｜执行器真实就绪状态 canAutoReflect"]
     events["eventRefs｜匿名提示 / 公平重考虑，非操作授权"]
     feedback["本账号真实视频完成反馈｜只读考虑，不受新视频启动冷却影响"]
-    ownerChat["talk_to_owner｜独立联系许可+原时间/额度+主 Session 在线；真实经历/闲聊/沉默；可 skip"]
+    ownerChat["talk_to_owner｜独立联系许可+原时间/额度+主 Session 在线；真实经历/闲聊/沉默；可 skip；主 Session 接续本轮有效公开画面背景"]
     ownerContactPolicy["主人联系策略｜卡片/自定义窗口和冷却，主 Session 与主人私信共用"]
     networkPollBackoff["B站双通知哨兵与按需详情｜-509/DNS 持久退避"]
   end
@@ -504,7 +508,7 @@ flowchart TB
     willingnessQueue["Life 账号内有界 FIFO 等待：同窗口择一，跨窗口等待证明结算；未知外发仍停机复核"]
     planner["AutonomousPlanner + Life Voice + 当轮动作菜单"]
     universalEpisode["Universal Episode｜账号匿名因果片段：有真实回执才计入已完成动作"]
-    resumeEpisode["resume_episode｜暂停到期可复续；优先旧片段，来源与权限每步重新核验"]
+    resumeEpisode["resume_episode｜暂停到期可复续；不按既往步骤优先，来源与权限每步重新核验"]
     menuGuard["后端再次核对：action/id/BV/capability 必须确在本轮菜单"]
     rest["skip：鱼鱼自由休息；技术失败不得伪装休息"]
   end
@@ -644,8 +648,9 @@ flowchart TB
   verifiedActions --> universalEpisode
   lifeEpisode --> universalEpisode
   gateway --> retriever
+  gateway -.->|新鲜公开视觉经历实际入库且仍有效| eventLedger
   gateway --> growth
-  retriever -.->|仅当前可召回证据| planner
+  retriever -.->|仅当前可召回证据；新观察契机按原记忆ID核验| planner
   growth -.->|仅已核实新线索| cues
   growth -.->|仅已有来源的新机会| opportunities
   decisions -.->|提示下一轮，不证明写入成功| eventLedger
@@ -1044,6 +1049,9 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 ## 二、八类候选细目
 
 ```mermaid
+%% dev.4: 原已核验评论好奇线索的主观问题/时间进入原 Planner；现行节点、优先及事务不变。
+%% 2.8.7-dev.4 接续：现有情绪标签与累积正负度分别解释为柔性语义线索，不改变持久状态、衰减或意愿；真正多时间尺度情绪与精确来源契机仍为设计。反思证据仅索引请求别名，原完整维护和首行/隐私语义不变。
+%% 2.8.7-dev.4 接续：owner-idle 可从原 Gateway 复用已确认的本人公开评论/回复；模型前后及选中交流派发前重新核验原记忆 ID/内容、账号代际和授权，不注入他人原话或私密材料，不将历史背景伪装成新事件。精确视频事件及原账本不变；情绪、反思完成契机仍待。
 %% dev.22 §69：原生 Episode 三类精确写入复用原 Life seal、跨语言执行器、账号/权限/额度与独立回执；梗图绑定真实字节摘要和原文，收藏夹/取关绑定原自主来源及创建/关注证据。旧未知来源不准入，不新增批量动作、模型审批或主 Session/社交裸写工具。
 %% 2.8.6 正式版审计：私密经历提取的既有可选 emotion_imprint 示例明确字段，仍由模型独立判断，不补造印记，不改变存储、衰减及遗忘。
 %% dev.22 §68：明确新入选回执复用原相遇账本与共享预约，同 BV Episode 得到脱敏相遇快照；原自主关注配置与收藏夹清单预约恢复，未扩展梗图、删除、取关写入凭据或新增职责节点。
@@ -1220,6 +1228,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% dev.57：共同认知决策提交边界；不新增模型、权限或账本。
 %% dev.56：原资源协作式注意力让行，三种未核验读取返回有限状态；不新增账本、额度或权限。
 %% dev.55：自主公开主题及同一原 Episode 换主题；原账号、预算、记忆与写许可保持。
+%% 2.8.7-dev.4：原活动可自主转向独立公开主题，原自生主题仍细化一次；隔离构思仅接收经原活体核验的公开浅层印象，不传私密语境。
 %% dev.54：原入口及每次 Episode 决策刷新当前 Life Voice/兴趣/模拟状态；仅原补看提示读取历史；模型可选延期15–360分钟，原暂停账本及实际 nextAt 投影。状态不是权限或固定行为。
 %% dev.53：54 个共享读取路由、4 个 Episode 写入路由；写入原门禁、代际和一次性凭据消费复核、准确原 Episode 回执。
 %% dev.51：原主人延期观察分享/原 Episode/活体证据派生可选回聊，复用原联系及意愿、平台事务，非自动通知。
@@ -1353,7 +1362,7 @@ flowchart LR
     cues["cues：interest-milestone / discussion-read / selection-curiosity"]
     opportunities["opportunities：兴趣/评论/短期好奇的同 BV 核实；或 public-person-observation；分享契机可含延期意愿"]
     intentions["intentions：已有 BV / 作者/公开评论只读及一次额外首页；14 天有效窗"]
-    resume["resume_episode：优先旧片段，但仅重新选择原账号仍可执行的公开探索意愿"]
+    resume["resume_episode：原来源顺序；既往步骤不优先；仅可执行的原账号意愿"]
     social["social：入站关注信号 + 已核验熟人机会；非回复许可"]
     video["video：browse_home 宿主候选／use_capability 遗留轮次；不是已观看数"]
     reviewFeedback["review_video_feedback：读已完成轮次反馈；不会再启动或外发"]
@@ -1363,8 +1372,8 @@ flowchart LR
     emotionReceipt117["emotional-state.appliedEventKeys：持久情绪幂等回执；reset 保留回执"]
     reflection --> reflectionClaim117 --> privateReplay117
     reflectionClaim117 --> emotionReceipt117
-    ownerChat["talk_to_owner：已核验经历或自发谈话意愿；允许跳过、不保证送达"]
-    eventRefs["eventRefs：匿名事件引用 + 公平重考虑；不代表成功回执"]
+    ownerChat["talk_to_owner：已核验经历或自发谈话意愿；新观察契机使用精确原经历；普通闲聊可复用公开视觉回忆及本人公开表达；允许跳过、不保证送达"]
+    eventRefs["eventRefs：匿名事件引用 + 公平重考虑；新公开观察按精确原经历、联系资格核验；不代表成功回执"]
   end
   acceptedDm["刚接受的 DM/评论只读待办｜同一社交模型 now/later"]
   acceptedNow["now：一次性执行原已接受只读动作；不再投第二票"]
@@ -1672,6 +1681,9 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% dev.4: 原已核验评论好奇线索的主观问题/时间进入原 Planner；现行节点、优先及事务不变。
+%% 2.8.7-dev.4 接续：现有情绪标签与累积正负度分别解释为柔性语义线索，不改变持久状态、衰减或意愿；真正多时间尺度情绪与精确来源契机仍为设计。反思证据仅索引请求别名，原完整维护和首行/隐私语义不变。
+%% 2.8.7-dev.4 接续：owner-idle 可从原 Gateway 复用已确认的本人公开评论/回复；模型前后及选中交流派发前重新核验原记忆 ID/内容、账号代际和授权，不注入他人原话或私密材料，不将历史背景伪装成新事件。精确视频事件及原账本不变；情绪、反思完成契机仍待。
 %% dev.22 §69：原生 Episode 三类精确写入复用原 Life seal、跨语言执行器、账号/权限/额度与独立回执；梗图绑定真实字节摘要和原文，收藏夹/取关绑定原自主来源及创建/关注证据。旧未知来源不准入，不新增批量动作、模型审批或主 Session/社交裸写工具。
 %% 2.8.6 正式版审计：私密经历提取的既有可选 emotion_imprint 示例明确字段，仍由模型独立判断，不补造印记，不改变存储、衰减及遗忘。
 %% dev.22 §68：明确新入选回执复用原相遇账本与共享预约，同 BV Episode 得到脱敏相遇快照；原自主关注配置与收藏夹清单预约恢复，未扩展梗图、删除、取关写入凭据或新增职责节点。
@@ -1848,6 +1860,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% dev.57：共同认知决策提交边界；不新增模型、权限或账本。
 %% dev.56：原资源协作式注意力让行，三种未核验读取返回有限状态；不新增账本、额度或权限。
 %% dev.55：自主公开主题及同一原 Episode 换主题；原账号、预算、记忆与写许可保持。
+%% 2.8.7-dev.4：原活动可自主转向独立公开主题，原自生主题仍细化一次；隔离构思仅接收经原活体核验的公开浅层印象，不传私密语境。
 %% dev.54：原入口及每次 Episode 决策刷新当前 Life Voice/兴趣/模拟状态；仅原补看提示读取历史；模型可选延期15–360分钟，原暂停账本及实际 nextAt 投影。状态不是权限或固定行为。
 %% dev.53：54 个共享读取路由、4 个 Episode 写入路由；写入原门禁、代际和一次性凭据消费复核、准确原 Episode 回执。
 %% dev.51：原主人延期观察分享/原 Episode/活体证据派生可选回聊，复用原联系及意愿、平台事务，非自动通知。
@@ -2109,8 +2122,9 @@ flowchart TB
   curiosity --> planner
   videoFeedback -.-> planner
   ownerDiary["大肥鱼的一天｜从现有事件/行动回执生成可读卡片；社交关注≠实际发送，休息类别仅来自模型白名单"]
-  lifeEventJournal["LifeAgentEvents 原账号匿名决策账本｜候选计数/休息类别"]
+  lifeEventJournal["LifeAgentEvents 原账号匿名决策账本｜候选计数/休息类别；新公开观察精确引用"]
   lifeEventJournal -.-> ownerDiary
+  episode -.->|新鲜公开画面经历成功入库| lifeEventJournal
   verified -.->|经核验行为| ownerDiary
   ownerDiary -.->|只读 UI，不产生写权限| planner
   registeredReadGuard49["只读 I/O 前后复核当前账号、会话、契机与目标；失效不入账"]
@@ -2118,7 +2132,7 @@ flowchart TB
   registeredReadGuard49 -.->|仅有效原读取交回专业回执核验| planner
   %% @code registeredReadGuard49 | lib/autonomous-planner.mjs | const runEpisodeRead=async
   planner --> source
-  ownerFollowup["独立授权的 Life talk_to_owner → 必要时宿主恢复并重验 → 原 followup；入队不代表送达"]
+  ownerFollowup["独立授权的 Life talk_to_owner → 必要时宿主恢复并重验（含本轮公开视觉背景或所选事件的精确原观察） → 原 followup；入队不代表送达"]
   planner -.->|独立同意才可选择，允许休息| ownerFollowup
   ownerDmSilence["主人私信自然气泡｜真实入站 + 单轮完整草稿/分段 + 逐气泡回执；不受普通自动私信每日额度限制"]
   ownerContactQuota["主人联系唯一额度池｜主 Session 与主人 B站私信共用本地尝试账本"]
@@ -2417,6 +2431,9 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% dev.4: 原已核验评论好奇线索的主观问题/时间进入原 Planner；现行节点、优先及事务不变。
+%% 2.8.7-dev.4 接续：现有情绪标签与累积正负度分别解释为柔性语义线索，不改变持久状态、衰减或意愿；真正多时间尺度情绪与精确来源契机仍为设计。反思证据仅索引请求别名，原完整维护和首行/隐私语义不变。
+%% 2.8.7-dev.4 接续：owner-idle 可从原 Gateway 复用已确认的本人公开评论/回复；模型前后及选中交流派发前重新核验原记忆 ID/内容、账号代际和授权，不注入他人原话或私密材料，不将历史背景伪装成新事件。精确视频事件及原账本不变；情绪、反思完成契机仍待。
 %% dev.22 §69：原生 Episode 三类精确写入复用原 Life seal、跨语言执行器、账号/权限/额度与独立回执；梗图绑定真实字节摘要和原文，收藏夹/取关绑定原自主来源及创建/关注证据。旧未知来源不准入，不新增批量动作、模型审批或主 Session/社交裸写工具。
 %% 2.8.6 正式版审计：私密经历提取的既有可选 emotion_imprint 示例明确字段，仍由模型独立判断，不补造印记，不改变存储、衰减及遗忘。
 %% dev.22 §68：明确新入选回执复用原相遇账本与共享预约，同 BV Episode 得到脱敏相遇快照；原自主关注配置与收藏夹清单预约恢复，未扩展梗图、删除、取关写入凭据或新增职责节点。
@@ -2593,6 +2610,7 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 %% dev.57：共同认知决策提交边界；不新增模型、权限或账本。
 %% dev.56：原资源协作式注意力让行，三种未核验读取返回有限状态；不新增账本、额度或权限。
 %% dev.55：自主公开主题及同一原 Episode 换主题；原账号、预算、记忆与写许可保持。
+%% 2.8.7-dev.4：原活动可自主转向独立公开主题，原自生主题仍细化一次；隔离构思仅接收经原活体核验的公开浅层印象，不传私密语境。
 %% dev.54：原入口及每次 Episode 决策刷新当前 Life Voice/兴趣/模拟状态；仅原补看提示读取历史；模型可选延期15–360分钟，原暂停账本及实际 nextAt 投影。状态不是权限或固定行为。
 %% dev.53：54 个共享读取路由、4 个 Episode 写入路由；写入原门禁、代际和一次性凭据消费复核、准确原 Episode 回执。
 %% dev.51：原主人延期观察分享/原 Episode/活体证据派生可选回聊，复用原联系及意愿、平台事务，非自动通知。
@@ -2939,7 +2957,7 @@ contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| menu
 
 %% dev.27：公开显式回忆及视觉入口观察；本地路径有界保留、重启重新核验，不备份、不产生模型调用。
 
-  unifiedPublicRead27["跨场景按需公开回忆：只读既有观察，非新经历"]
+  unifiedPublicRead27["跨场景按需公开回忆：只读既有观察，非新经历；精确新观察契机按原ID回读"]
   memory -.-> unifiedPublicRead27
 %% @code unifiedPublicRead27 | lib/memory-retriever.mjs | const readPublicVisualDetail=
 %% dev.27: 主人/好友公开评论主动回忆复用原检索器，主人历史评论原文仍单独查成功回执；主人及好友私信可在原按需回忆预算内展开已提供的同账号清晰公开视觉经历（可选准确毫秒范围，最多2条有界描述，读取及送出前复核），后台 Life 的原单次深层回忆支持时间范围。原创视频评论仅在公开关联完整交付模型时记录真实召回；主人/好友评论按实际交付记录来源。沿用原权限、模型路由、回合及外发门禁，不开放评论补看、不扩大私密权限、不新增观察或持久关系。非视觉通用即时联想、反思通用主动工具、社会场景完整分页与全部自动上下文观察仍待统一。
@@ -3046,6 +3064,7 @@ mainCompact284 --> nativeCompact284
 
 %% dev.16: 原 replay ledger 按语义关联轮次记录 durableOutcomes，retry-single 未决；不提供压缩证明。
 
+%% 2.8.7-dev.4：平台 Life 原视觉回忆在选中 owner-idle/experience-ready 后随原联系事务重验并交付主 Session；旧匿名事件只提供背景；新鲜公开画面入库后经原 experience-ready 保存精确经历散列，在原 Life 决策前核验该经历；选择交流后仅交付原观察，不从旧事件猜测来源。三命名预设每日不限，原冷却、源键、权限不变；无平台仍不注入平台经历。
 %% dev.22 后续：local owner contact 是主人主 Session 的私密交流契机，不创建 B站 Episode 或公开经历；宿主 queued 不是 delivered。平台未就绪时只允许 memory-foundation 本地模型与原主人联系事务。
 subgraph localOwnerEpisodeBoundary286["本地主人联系边界｜不伪造平台 Episode"]
   localOwnerScopeEpisode286["local owner scope + 显式许可"]

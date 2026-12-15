@@ -84,7 +84,7 @@ test('视频标记的附带只读意愿与评论写入仍是独立工具，当�
  assert.match(py,/if route in \('\/life-comment-review', '\/life-action'\) and exc\.code == 409/)
 })
 
-test('上次真实探索排在新首页兴趣之前，且暂停/未知不得冒充可续行',()=>{
+test('既往步骤不再优先，保留原候选顺序且暂停/未知不得冒充可续行',()=>{
  // The canonical source already filtered expired, finished, and cooled-down entries.
  const rows=Array.from({length:12},(_,i)=>({id:'intent-'+i,source:'home-browse'}))
  const states={
@@ -94,6 +94,9 @@ test('上次真实探索排在新首页兴趣之前，且暂停/未知不得冒�
   'intention:intent-7':{status:'review',nextAt:0,steps:4,lastAt:T-5000}
  }
  const ranked=prioritizeLifeContinuationCandidates(rows,id=>states[id],{now:T,limit:3})
- assert.deepEqual(ranked.map(x=>x.id),['intent-10','intent-9','intent-0'])
+ assert.deepEqual(ranked.map(x=>x.id),['intent-0','intent-1','intent-2'])
+ const mixed=[rows[8],rows[7],rows[9],rows[0],rows[10]]
+ assert.deepEqual(prioritizeLifeContinuationCandidates(mixed,id=>states[id],{now:T,limit:3}).map(x=>x.id),['intent-9','intent-0','intent-10'])
+ assert.deepEqual(prioritizeLifeContinuationCandidates(mixed,()=>{throw Error('unavailable')},{now:T,limit:3}),[])
  assert.equal(prioritizeLifeContinuationCandidates(rows,()=>null,{now:T,limit:3})[0].id,'intent-0')
 })

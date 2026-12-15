@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
 import {mkdtempSync,mkdirSync,writeFileSync,rmSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -143,4 +144,28 @@ test('public draft is cancelled if the account switches while model is working; 
  assert.equal(engine.list().length,0,'Other account cannot browse previous account drafts')
  assert.equal((await engine.sendDraft(fresh.draft.id,{manual:true})).skipped,'account-changed')
  assert.equal(sends,0)
+}))
+
+test('reflection evidence indexes exact requested aliases without changing order, duplicates or account boundary',()=>inHome(async dir=>{
+ let account=A
+ const g=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>account,now:()=>NOW})
+ try{
+  g.recordEvents([watch('first',A),watch('second',A),watch('foreign',B)])
+  const [a,b]=g.reflectionEvidence(['first','second']);assert.ok(a&&b)
+  assert.deepEqual(g.reflectionEvidence(['second',a.id,'first','missing','foreign','second']).map(x=>[x.key,x.id]),[['second',b.id],[a.id,a.id],['first',a.id],['second',b.id]])
+  account=B;assert.deepEqual(g.reflectionEvidence([a.id,'first','second']),[])
+  assert.equal(g.reflectionEvidence(['foreign']).length,1)
+ }finally{g.close()}
+}))
+
+test('reflection alias collision preserves earlier authoritative match and never falls through foreign scope',()=>inHome(async dir=>{
+ let account=A
+ const g=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>account,now:()=>NOW})
+ const raw='collision-source',alias='e-'+createHash('sha256').update(raw).digest('hex').slice(0,18)
+ try{
+  g.recordEvents([watch(alias,B),watch(raw,A)])
+  assert.deepEqual(g.reflectionEvidence([raw]),[],'earlier derived alias belongs to another account, no fallback')
+  account=B;const [matched]=g.reflectionEvidence([raw]);assert.ok(matched);assert.equal(matched.key,raw)
+  assert.equal(g.reflectionEvidence([alias])[0].id,matched.id)
+ }finally{g.close()}
 }))
