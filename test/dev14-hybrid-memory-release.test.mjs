@@ -193,3 +193,72 @@ test('unchanged live fingerprint skips projection entirely, but a change removes
   }finally{idx.close()}
  }
 })
+
+test('incremental hybrid index matches a fresh build for unchanged, edited, removed, inserted and reordered rows in both backends',()=>{
+ const initial=Array.from({length:180},(_,i)=>({id:'row-'+i,text:i%3===0?'共同的星空观测笔记':'共同的绘画练习笔记',searchText:i%2===0?'学习资料':'生活记录',nearTitle:i%3===0?'星空观测笔记':'',exactId:'BV'+String(i).padStart(10,'0'),exactDateEligible:true,at:START-(i%4)*DAY,importance:.4}))
+ const changed=initial.map((e,i)=>i===2?{...e,text:'已经模糊的学习印象',searchText:'',nearTitle:'',exactId:'',exactDateEligible:false}:i===4?{...e,searchText:'完全不同的新增标签'}:i===9?{...e,importance:.9,at:START+1}:e)
+ const removed=changed.filter(e=>e.id!=='row-12')
+ const appended=[...removed,{id:'new',text:'共同的星空观测笔记',searchText:'学习资料',at:START,importance:.4}]
+ const reordered=[appended.at(-1),...appended.slice(0,-1).reverse()]
+ const restored=initial.map(e=>({...e}))
+ // Duplicate input IDs are not valid Gateway records, but the index's old
+ // fallback behavior should still agree with a fresh index if called directly.
+ const duplicates=[...restored,{...restored[1],text:'重复标识的新摘要'}]
+ const queries=['共同','星空观测笔记','星空观侧笔记','BV0000000002','新增标签','昨天','2026年10月30日','', '完全不相干的问法']
+ for(const sqlite of [false,true]){
+  const idx=createHybridIndex({sqlite});try{
+   for(const [n,rows] of [initial,changed,removed,appended,reordered,restored,duplicates,restored,[]].entries()){
+    idx.rebuild(rows,'delta-'+n)
+    const fresh=createHybridIndex({sqlite});try{
+     fresh.rebuild(rows,'fresh')
+     assert.equal(idx.status().backend,fresh.status().backend)
+     assert.equal(idx.status().count,fresh.status().count)
+     for(const query of queries)for(const limit of [8,120])for(const filter of [()=>true,e=>!e.id.endsWith('2')]){
+      const options={now:START,limit,filter}
+      assert.deepEqual(idx.search(query,options),fresh.search(query,options),`backend=${sqlite} batch=${n} query=${query} limit=${limit}`)
+     }
+    }finally{fresh.close()}
+   }
+  }finally{idx.close()}
+ }
+})
+
+test('one decay pass reuses a current relationship per UID but the next pass rechecks relationship and config',()=>{
+ const dir=home(),clock={at:START},calls=[],warnings=[]
+ let stage='familiar',broken=false,globalDays=30
+ const gate=createLifeMemoryGateway({dataDir:dir,now:()=>clock.at,getConfig:()=>({...cfg(),mainSessionMemoryHalfLifeDays:globalDays}),getAccountTag:()=>ACCOUNT_TAG,getRelationship:uid=>{
+  calls.push(uid);if(broken&&uid==='202')throw Error('relationship-index-closed');return {stage,permissionRole:'stranger'}
+ },logger:{warn:message=>warnings.push(message)}})
+ try{
+  const events=[...Array.from({length:30},(_,i)=>social('101',String(5000+i),'一次真实的公开互动记录')),social('202','8000','另一个公开交流记录'),social('101','8001','最后一次公开互动记录')]
+  gate.recordEvents(events);assert.deepEqual(calls,['101','202'])
+  calls.length=0;gate.decay();assert.deepEqual(calls,['101','202'])
+  const saved=()=>JSON.parse(readFileSync(gate.file,'utf8')).episodes
+  assert.ok(saved().every(e=>e.relationHalfLifeDays===10))
+  stage='friend';globalDays=60;calls.length=0;gate.decay();assert.deepEqual(calls,['101','202']);assert.ok(saved().every(e=>e.relationHalfLifeDays===48))
+  // An unavailable different UID keeps the existing per-row fallback for
+  // all remaining rows, even for a UID already read successfully this pass.
+  broken=true;stage='known';calls.length=0;gate.decay();assert.deepEqual(calls,['101','202']);assert.equal(saved()[0].relationHalfLifeDays,6);assert.equal(saved().at(-2).relationHalfLifeDays,48);assert.equal(saved().at(-1).relationHalfLifeDays,48);assert.match(warnings.at(-1),/2 条沿用已存半衰期/)
+  broken=false;calls.length=0;gate.decay();assert.deepEqual(calls,['101','202']);assert.ok(saved().every(e=>e.relationHalfLifeDays===6))
+  clock.at+=200*DAY;gate.decay();assert.ok(saved().every(e=>e.stage==='forgotten'))
+  calls.length=0;assert.equal(gate.decay().changed,0);assert.deepEqual(calls,[])
+ }finally{gate.close();rmSync(dir,{recursive:true,force:true})}
+})
+
+const nativeSqlite=await import('node:sqlite').catch(()=>null)
+test('FTS writes only changed positions and a failed insert cannot leave a searchable stale row',{skip:!nativeSqlite},()=>{
+ const idx=createHybridIndex({logger:{warn(){}}}),proto=nativeSqlite.StatementSync.prototype,run=proto.run,writes=[]
+ if(idx.status().backend!=='fts5+ngram'){idx.close();return} // existing optional FTS backend
+ const rows=[{id:'one',text:'旧星空秘密',at:START},{id:'two',text:'另一条资料',at:START}]
+ let failInsert=false
+ try{
+  idx.rebuild(rows,'first')
+  proto.run=function(...args){writes.push(args);if(failInsert&&args.length===3)throw Error('synthetic FTS write failure');return run.apply(this,args)}
+  idx.rebuild([{...rows[0],importance:.7},rows[1]],'metadata');assert.deepEqual(writes,[])
+  idx.rebuild([{...rows[0],text:'模糊印象'},rows[1]],'fade');assert.equal(writes.length,2);assert.equal(writes[0][0],1);assert.deepEqual(writes[1].slice(0,2),[1,'one'])
+  assert.ok(!idx.search('旧星空秘密',{now:START}).some(r=>r.evidence>0))
+  writes.length=0;failInsert=true
+  idx.rebuild([{...rows[0],text:'更新后的新体验'},rows[1]],'failure')
+  assert.equal(idx.status().backend,'ngram');assert.ok(idx.search('更新后的新体验',{now:START}).some(r=>r.id==='one'&&r.evidence===1));assert.ok(!idx.search('模糊印象',{now:START}).some(r=>r.evidence>0))
+ }finally{proto.run=run;idx.close()}
+})
