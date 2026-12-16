@@ -9,14 +9,26 @@ import {createMemoryRetriever,publicVisualAssociationContext} from '../lib/memor
 import {addLifeVideoGallery,readLifeObservationFrame,listLifeVideoGallery} from '../lib/life-video-gallery.mjs'
 import {prepareGeneralExperience} from '../lib/life-general-experience.mjs'
 import {executeMainSessionPrivateRead} from '../lib/life-agent-read-runtime.mjs'
+import {buildVideoExplorationEvent} from '../lib/video-experience.mjs'
+import {attachVideoObservationReceipt,verifyEpisodeVideoVisual} from '../lib/life-episode-video-visual.mjs'
+import {createHash} from 'node:crypto'
 const A='a'.repeat(16),BV='BV1234567890',NOW=Date.parse('2026-11-18T12:00:00Z'),DAY=86400000,MARK='蓝色陶瓷杯'
-function fixture(t,{general=false,fallback=false,detail=false,privateVisual=false,observation=false}={}){
- const dir=mkdtempSync(join(tmpdir(),'main-recall-source-')),tools=new Map();let clock=NOW,rows=[{id:'fact-1',text:'主人喜欢'+MARK,category:'stable_profile',source:'main-session-ai',importance:.9}],afterRead=()=>{},afterReceipt=()=>{},settlements=[]
- const config=()=>({mainSessionId:'main',mainSessionMemoryEnabled:true,mainSessionMemoryMaxItems:6,mainSessionMemoryMaxChars:1800,mainSessionMemoryHalfLifeDays:15})
+function fixture(t,{general=false,fallback=false,detail=false,privateVisual=false,observation=false,privateFeeling=false}={}){
+ const dir=mkdtempSync(join(tmpdir(),'main-recall-source-')),tools=new Map();let clock=NOW,rows=[{id:'fact-1',text:'主人喜欢'+MARK,category:'stable_profile',source:'main-session-ai',importance:.9}],afterRead=()=>{},afterReceipt=()=>{},settlements=[],emotionEnabled=true
+ const config=()=>({mainSessionId:'main',mainSessionMemoryEnabled:true,mainSessionMemoryMaxItems:6,mainSessionMemoryMaxChars:1800,mainSessionMemoryHalfLifeDays:15,emotionSystemEnabled:emotionEnabled})
  const logger={warn(){},info(){}}
  const g=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>A,getConfig:config,now:()=>clock,admitMemoryDetails:()=>true,logger})
  const watch=(key,at=clock)=>g.recordEvents([{kind:'watch',key:'video-explore:'+key,bvid:BV,title:MARK,at,accountTag:A,experience:{source:privateVisual?'main-session':'bili-life',metadata:true,...(detail?{preview:true,vision:true,evidenceSchema:'life-video-evidence/v1',visualReceipt:{source:'low-resolution-preview',frameCount:2,firstAtMs:1000,lastAtMs:9000},visualSceneNotes:[MARK],purpose:'自主探索'}:{})}}])
- if(general){rows=[];g.recordEvents([prepareGeneralExperience({memoryKind:'learning',eventId:'general-1',semanticSummary:'我学习了'+MARK+'的制作过程',importance:.7,at:NOW,accountTag:A})])}else watch('old')
+ if(general){rows=[];g.recordEvents([prepareGeneralExperience({memoryKind:'learning',eventId:'general-1',semanticSummary:'我学习了'+MARK+'的制作过程',importance:.7,at:NOW,accountTag:A})])}else if(privateFeeling){
+  assert.ok(privateVisual&&detail)
+  const observationId='1'.repeat(32),info={ok:true,bvid:BV,title:MARK,duration:30},visual={ok:true,bvid:BV,status:'analyzed',times:[1,9],image_source:'B站低清预览',description:'画面中出现一个'+MARK+'。'}
+  const event=buildVideoExplorationEvent({bvid:BV,info,visual,source:'main-session',accountTag:A,operationId:observationId,at:clock});assert.ok(event);g.recordEvents([event]);clock+=1000
+  const result={ok:true,bvid:BV,viewDepth:'standard',info,visual,videoEvidence:{bvid:BV,verifiedContent:true,sources:[{kind:'preview_frames',status:'sampled',timePointsMs:[1000,9000]},{kind:'preview_visual_analysis',status:'analyzed',timePointsMs:[1000,9000]}]},perceptionHandoff:{video:{source:'low-resolution-preview',frameCount:2,frameTimesMs:[1000,9000],modelDescription:visual.description}}}
+  const proof=verifyEpisodeVideoVisual({result,bvid:BV,depth:'standard'});assert.ok(proof)
+  const memoryId='e-'+createHash('sha256').update(event.key).digest('hex').slice(0,18)
+  const observed=attachVideoObservationReceipt(result,{observationId,bvid:BV,accountTag:A,visual,proof,frameTimesMs:[1000,9000],phase:'global',memoryWrite:{status:'recorded',memoryId}})
+  assert.equal(g.recordVideoObservationEmotion({result:observed,accountTag:A,ownerSession:true,isCurrent:()=>true,mood:'warm',intensity:2,additionalFeelings:[{mood:'curious',intensity:1}]}).ok,true)
+ }else watch('old')
  if(detail){const memoryId=g.videoEvidenceTrace({accountTag:A,bvid:BV,ownerSession:privateVisual})[0].memoryId;assert.equal(g.attachMemoryDetails({memoryId,accountTag:A,ownerSession:privateVisual,fragments:[{fragmentId:'frame-0001',type:'observed-scene',content:'画面中出现一个'+MARK+'。',certainty:'model-observation',sourceRef:'verified:observation:sample1',timeAnchorMs:[1000,9000],uncertainties:[]}],sourceProof:{fixture:true}}).ok,true)}
  const generalRead=({query,kind,limit,maxChars,withReceipt})=>g.recall({query,domain:'main-session',role:'owner',kinds:['experience'],memoryKind:kind,maxItems:limit,maxChars,withReceipt})
  const r=createMemoryRetriever({getMemories:()=>rows,getSelfMemories:()=>[],getConfig:config,now:()=>clock,getEpisodes:(query,o)=>g.recall({query,...o}),getEpisodeCandidates:o=>g.semanticCandidates(o),groupVideoEpisodes:rows=>g.videoRecallGroups(rows),bindEpisodeRecall:rows=>g.bindEpisodeRecall(rows),getOwnerExperienceRecall:generalRead,getVisualExperiences:o=>g.recentVisualExperienceContext(o),getVisualDetailCandidates:o=>g.visualDetailCandidates(o),getOwnerPrivateVisualCandidates:o=>g.ownerPrivateVisualCandidates(o),logger})
@@ -29,7 +41,7 @@ function fixture(t,{general=false,fallback=false,detail=false,privateVisual=fals
  const session=createLongTermMemory({dataDir:dir,dshHome:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:config,defineTool:s=>s,getRetriever:()=>fallback?null:r,captureRecallObservation:()=>({accountTag:A,epoch:1}),getSelfExperienceRecall:generalRead,getExperienceRecall:(query,limit,o)=>g.recall({query,maxItems:limit,maxChars:3000,...o}),bindEpisodeRecall:rows=>g.bindEpisodeRecall(rows),getVideoAssociationRecall,...(observation?{getObservationFrame:args=>readLifeObservationFrame(dir,A,{...args,now:clock})}:{}),getVideoDetailRecall:args=>g.recallVideoDetails({...args,accountTag:A,ownerSession:true,withReceipt:true}),
   authorizePrivateRead:({tool,args,isCurrent,read})=>executeMainSessionPrivateRead({willingness,tool,args,isCurrent,claim:()=>true,request:'想回忆以前的事情',read:async args=>{const result=await read(args);afterRead();return result}}),logger})
  t.after(()=>{session.stop();g.close();rmSync(dir,{recursive:true,force:true})});session.start()
- return {frameArgs,call:(tool,args)=>tools.get(tool).execute(args),afterRead:fn=>{afterRead=fn},afterReceipt:fn=>{afterReceipt=fn},fade:()=>{clock+=1000*DAY},edit:()=>{rows=rows.map(m=>({...m,text:'主人现在喜欢玻璃杯'}))},watch,settlements}
+ return {frameArgs,disableEmotion:()=>{emotionEnabled=false},call:(tool,args)=>tools.get(tool).execute(args),afterRead:fn=>{afterRead=fn},afterReceipt:fn=>{afterReceipt=fn},fade:()=>{clock+=1000*DAY},edit:()=>{rows=rows.map(m=>({...m,text:'主人现在喜欢玻璃杯'}))},watch,settlements}
 }
 const life='dafeiyu_life_recall',memory='dafeiyu_memory_recall'
 function blocked(r){assert.equal(r.ok,false,JSON.stringify(r));assert.doesNotMatch(JSON.stringify(r),new RegExp(MARK))}
@@ -66,4 +78,13 @@ test('mounted dated conversation recall includes private general experience and 
  const h=fixture(t,{general:true}),args={query:MARK,recall_day:'2026-11-18',recall_intent:'conversation_recall'};
  const good=await h.call(life,args);assert.equal(good.ok,true,JSON.stringify(good));assert.match(good.memories,new RegExp(MARK));assert.match(good.memories,/私有经历/);assert.equal(good.experiences.some(x=>x.kind==='experience'),true);
  const other=await h.call(life,{...args,recall_day:'2026-11-17'});assert.doesNotMatch(JSON.stringify(other),new RegExp(MARK));h.afterRead(h.fade);blocked(await h.call(life,args));
+})
+
+
+for(const reverse of [true,false])test(`mounted private historical feeling (${reverse?'reverse':'detail'}): live proof remains bound through authorization receipt`,async t=>{
+ const h=fixture(t,{detail:true,privateVisual:true,privateFeeling:true}),args=reverse?{query:MARK,visual_query:MARK}:{detail_bvid:BV}
+ const result=await h.call(life,args);assert.equal(result.ok,true,JSON.stringify(result));const rows=reverse?result.visualAssociations:result.fragments
+ assert.equal(rows[0].visibility,'private-session');assert.equal(rows[0].historicalFeeling.mood,'warm');assert.deepEqual(rows[0].historicalFeeling.additionalFeelings,[{mood:'curious',intensity:1}]);assert.equal(Object.keys(result).includes('validateRecall'),false)
+ h.afterReceipt(h.disableEmotion);const stale=await h.call(life,args);blocked(stale);assert.doesNotMatch(JSON.stringify(stale),/historicalFeeling/)
+ h.afterReceipt(()=>{});const without=await h.call(life,args);assert.equal(without.ok,true,JSON.stringify(without));assert.doesNotMatch(JSON.stringify(without),/historicalFeeling/)
 })

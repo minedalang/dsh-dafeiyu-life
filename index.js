@@ -161,7 +161,7 @@ import {buildVideoExplorationEvent,buildFreshVideoDetails} from './lib/video-exp
 import {synthesizeFocusVisualMemory} from './lib/video-memory-synthesis.mjs'
 import {hasNewFocusFrameSample} from './lib/video-exploration-budget.mjs'
 import {verifyEpisodeVideoVisual,verifyEpisodeVideoPartial,verifyEpisodeVideoSpeech,freshVideoReplayId,freshVideoExperienceObservationId,attachVideoObservationReceipt,carryVideoObservationReceipt} from './lib/life-episode-video-visual.mjs'
-import {settleVerifiedVideoFeeling} from './lib/life-episode-video-visual.mjs'
+import {settleVerifiedVideoFeeling,mainSessionVideoFeelingSource} from './lib/life-episode-video-visual.mjs'
 import {settleVideoTodoRead} from './lib/life-video-episode-evidence.mjs'
 import {runLifeChosenVideoRead,runLifePostOverviewReview,runLifePostOverviewBatchReview,lifeFocusBatchPrompt} from './lib/life-video-read-admission.mjs'
 import {buildVideoEvidenceBundle,differentVideoSourceCid} from './lib/video-evidence-bundle.mjs'
@@ -2412,6 +2412,18 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       const leave=instanceWork.enter('主 Session 工具')
       if(!leave)return safe({ok:false,blocked:true,error:'大肥鱼正在安全停止'})
       try {
+      const videoFeelingTurn=['bili_watch_video','bili_life_consider_video','bili_video_revisit_moment'].includes(spec.name)?captureManualOwnerTurn(exec):null
+      const presentVideo=value=>{
+        const view=safe(videoModelView(spec.name,value))
+        try{
+          if(!videoFeelingTurn?.()||sessionIntegration.getCapabilities()?.persona!==true||cfg.mainSessionMemoryEnabled!==true||cfg.emotionSystemEnabled===false)return view
+          const accountTag=trustedLifeAccountTag(),source=mainSessionVideoFeelingSource(value,view,accountTag)
+          if(!source)return view
+          const current=()=>videoFeelingTurn()&&sessionIntegration.getCapabilities()?.persona===true&&cfg.mainSessionMemoryEnabled===true&&cfg.emotionSystemEnabled!==false
+          const ref=videoFeelingTurn.ownerTurn?.offerVideoFeeling?.({current,settle:(feeling,isCurrent)=>settleVideoObservationFeeling({result:source,accountTag,ownerSession:true,...feeling,isCurrent:()=>current()&&isCurrent()})})
+          return ref?{...view,observation_ref:ref,observation_ref_scope:source.observationReceipt.phase}:view
+        }catch{return view}
+      }
       const registeredTool=registeredLifeTool('main-session',spec.name)
       // A host adapter added to the private-read inventory must never fall
       // through to its raw executor when the unified main-session route is
@@ -2433,11 +2445,11 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       if(spec.name!=='bili_read_dm'&&registeredLifeRead('main-session',spec.name)){
         const epoch=accountBinding.generation(),account=trustedLifeAccountTag(),policy=getSessionIntegration()
         const result=await executeRegisteredLifeRead({scene:'main-session',actions:[spec.name],isCurrent:()=>{refreshCfg();const next=getSessionIntegration();return !exec?.signal?.aborted&&platformReady()&&integrationAvailable()&&epoch===accountBinding.generation()&&account===trustedLifeAccountTag()&&policy.revision===next.revision&&policy.mode===next.mode},read:()=>spec.execute(args,exec)})
-        return safe(result.ok?videoModelView(spec.name,result.value):{ok:false,reason:result.reason})
+        return result.ok?presentVideo(result.value):safe({ok:false,reason:result.reason})
       }
       const value=await spec.execute(args, exec)
       if(spec.name==='bili_read_dm')return present(value)
-      return safe(videoModelView(spec.name,value))
+      return presentVideo(value)
       } finally {leave()}
     },
   }))
@@ -3433,11 +3445,13 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
               await channel.recordOwnerDiary({bvid,info,galleryId:focusGalleryId,observationId,account,readCurrent:()=>scopeCurrent(true,deepMemory)})
             }catch(e){log('主 Session 补看手账未能登记：'+String(e?.message||e).slice(0,100))}
             if(!scopeCurrent(true,deepMemory))return {ok:false,reason:'video-read-no-longer-authorized'}
-            return attachVideoObservationReceipt({ok:true,bvid,source:'decoded-public-video-focus',status:'observed-new-window',
+            const focusedResult=attachVideoObservationReceipt({ok:true,bvid,source:'decoded-public-video-focus',status:'observed-new-window',
               anchorSeconds:plan.anchorSeconds,origin:plan.origin,review:confirmed,experienceState:memoryState,deepMemory,
               limits:['sampled-window-only','not-full-video-playback','no-audio-perception',
                 'new-observation-does-not-prove-prior-knowledge'],noExternalActions:true},{observationId,bvid,accountTag:account,visual,proof:confirmed,
               visualGalleryId:focusGalleryId,memoryWrite:{status:memoryState,detailStatus:deepMemory.status,memoryId:deepMemory.memoryId},memoryAdmitted:!revisionParent&&memoryState==='coordination-pending',phase:'focus'})
+            Object.defineProperty(focusedResult,'videoFeelingEvidence',{value:{visual,videoEvidence:evidence}})
+            return focusedResult
           })
         }})
     }

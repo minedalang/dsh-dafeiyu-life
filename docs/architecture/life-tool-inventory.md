@@ -153,7 +153,7 @@ dev.53 历史共享目录共 59 个场景路由：55 读取、4 写入；当前 
 | `bili_reply_existing_dm_manual` | 当前账号唯一未回复真实入站、来源消息 ID、正文1–450、confirm；不加入白名单，未知不重发。 |
 | `bili_run` / `bili_setup` / `bili_config` / `bili_login_start` / `bili_login_poll` | 原宿主运行、配置与扫码流程工具，不是后台/社交可任意调用的通用能力；各原适配器及模式门槛。 |
 | `dafeiyu_remember` | 原记忆开关、当前 Session；主人事实需本轮原文证据、分类自主记录为私密自述；写入额度。 |
-| `dafeiyu_feel` | 原绑定主人轮次、模拟情绪枚举与强度1/2，非心理诊断。 |
+| `dafeiyu_feel` | 原绑定主人轮次、模拟情绪枚举；普通聊天强度1/2，本轮真实视频工具可选 observation_ref（视频强度1–3），原精确活体回执、权限和隐私复核；非心理诊断。 |
 | `dafeiyu_chat_burst` | 当前绑定 Session，原多气泡开关，2–3条且原控制器门禁；入队不表示展示成功。 |
 | `dafeiyu_todo_add` | 当前任务账号、原任务类型、真实参数；写入型必须当前主人消息明确预授权。 |
 | `dafeiyu_todo_update` | 原开放任务准确 ID，延期1–8760小时/放弃；运行中、未知或关闭不可改成成功。 |

@@ -294,7 +294,7 @@ test('revisit keeps real observation and cached status but not memory or resourc
  assert.equal(projectVideoRevisitModelView({ok:false,lifeAction:'defer',reason:'life-chose-not-to-read'}).lifeAction,'defer')
  const server=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  assert.match(server,/name==='bili_video_revisit_moment'\?projectVideoRevisitModelView\(value,options\)/)
- assert.match(server,/videoModelView\(spec.name,result.value\)/)
+ assert.match(server,/presentVideo\(result.value\)/)
  assert.match(server,/videoModelView\(spec.name,value\)/)
 })
 

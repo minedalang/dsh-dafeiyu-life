@@ -12,10 +12,13 @@ import {createMemoryRetriever} from '../lib/memory-retriever.mjs'
 import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
 import {createInteractionBatcher} from '../lib/interaction-batch.mjs'
 import {projectSharedVideoObservation,sharedVideoReadFailure} from '../lib/shared-video-observation.mjs'
+import {createLongTermMemory} from '../lib/long-term-memory.mjs'
+import {buildVideoPerceptionHandoff,projectVideoModelView,projectVideoRevisitModelView} from '../lib/video-perception-handoff.mjs'
+import {registeredLifeTool,registeredLifeRead,executeRegisteredLifeRead} from '../lib/life-agent-read-runtime.mjs'
 import {buildVideoEvidenceBundle} from '../lib/video-evidence-bundle.mjs'
 import {verifyVideoFocusReview} from '../lib/video-focus-review.mjs'
 import {buildVideoExplorationEvent} from '../lib/video-experience.mjs'
-import {settleVerifiedVideoFeeling,attachVideoObservationReceipt,verifyEpisodeVideoVisual,freshVideoReplayId,freshVideoExperienceObservationId} from '../lib/life-episode-video-visual.mjs'
+import {settleVerifiedVideoFeeling,attachVideoObservationReceipt,verifyEpisodeVideoVisual,freshVideoReplayId,freshVideoExperienceObservationId,mainSessionVideoFeelingSource,carryVideoObservationReceipt} from '../lib/life-episode-video-visual.mjs'
 import {migrateEpisodicAuthority} from '../lib/episodic-cutover.mjs'
 import {createEmotionalState} from '../lib/emotional-state.mjs'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
@@ -33,7 +36,7 @@ const additional=[{mood:'sad',intensity:1}]
 function fixture(t){
  const dir=mkdtempSync(join(tmpdir(),'video-feeling-review-'));let clock=T,account=A,g;const events=[]
  const cfg={mainSessionMemoryEnabled:true,emotionSystemEnabled:true,masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',autonomousPlannerDailyLimit:24,autonomousPlannerMinutes:5,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}
- const open=()=>createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>account,now:()=>clock,getConfig:()=>cfg,logger:{warn(){}}})
+ const open=()=>createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>account,now:()=>clock,getConfig:()=>cfg,admitMemoryDetails:({sourceProof})=>sourceProof?.testFixture===true,logger:{warn(){}}})
  g=open();t.after(()=>{g.close();rmSync(dir,{recursive:true,force:true})})
  const observation=(n,{source='bili-life',cached=false,metadataOnly=false,phase='global',memoryStatus='recorded',tag=account}={})=>{
   const info={ok:true,bvid:BV,title:'真实公开视频',duration:30},visual={ok:true,bvid:BV,status:cached?'cached':'analyzed',times:[2,8,15],image_source:'B站低清预览',description:'看到了场景变化'}
@@ -342,4 +345,134 @@ for(const engine of ['json','sqlite'])test('strict missing-row repair restores o
  f.reopen();assert.ok(f.recall(1));assert.equal(f.recall(2),undefined);assert.ok(f.recall(3));
  const after=createLifeMemoryBackup(f.dir);for(const path of Object.keys(current.files).filter(p=>p.startsWith('life-memory/archive/')))assert.equal(after.files[path],current.files[path])
  assert.equal(planMissingPublicEpisodes(after,backup,options).rows.length,0)
+})
+
+// The original per-observation receipt is first-write immutable across normal
+// restore, including packed child observations and private Session history.
+for(const engine of ['json','sqlite'])for(const scope of ['public','private'])test('older portable backup preserves existing exact video feeling: '+engine+' '+scope,t=>{
+ const f=fixture(t),opts=scope==='private'?{source:'main-session'}:{},ownerSession=scope==='private'
+ const first=f.observation(1,opts),second=f.observation(2,opts)
+ const backup=createLifeMemoryBackup(f.dir)
+ assert.equal(f.record(first,{ownerSession}).ok,true)
+ assert.equal(f.record(second,{ownerSession,mood:'warm',additionalFeelings:[]}).ok,true)
+ if(engine==='sqlite')f.migrate()
+ const history=()=>f.g.decay().data.episodes.filter(e=>[id(1),id(2)].includes(e.id)).map(e=>[e.id,e.emotionObservation])
+ const expected=history();assert.equal(expected.length,2);assert.ok(expected.every(([,o])=>o?.source==='video-model'))
+ restoreLifeMemoryBackup(f.dir,backup);f.reopen()
+ assert.deepEqual(history(),expected)
+ assert.equal(settleVerifiedVideoFeeling({result:first,accountTag:A,ownerSession,mood:'joyful',intensity:1,isCurrent:()=>true,record:row=>f.g.recordVideoObservationEmotion(row),update:()=>assert.fail('restored receipt must not replay current mood')}).duplicate,true)
+ assert.deepEqual(history(),expected)
+})
+
+test('portable restore never grafts a live feeling onto different visual evidence or a faded row',t=>{
+ const f=fixture(t),first=f.observation(1),second=f.observation(2)
+ const backup=createLifeMemoryBackup(f.dir),name='life-memory/episodic.json',old=JSON.parse(backup.files[name]),rows=expandVideoObservationGroups(old.episodes)
+ assert.equal(f.record(first).ok,true);assert.equal(f.record(second).ok,true)
+ // The exact receipt is absent from the older backup. A different footprint
+ // must not receive it; the already-faded row must not receive it either.
+ rows[0].visualMemo={...rows[0].visualMemo,sceneNotes:'不同的历史画面'}
+ rows[1].stage='fuzzy';rows[1].text=rows[1].fuzzy;delete rows[1].visualMemo;delete rows[1].bvid;delete rows[1].key;delete rows[1].readEvidenceKinds
+ old.episodes=packVideoObservationGroups(rows);backup.files[name]=JSON.stringify(old);backup.hashes[name]=createHash('sha256').update(JSON.stringify(backup.files[name])).digest('hex')
+ restoreLifeMemoryBackup(f.dir,backup);f.reopen()
+ const restored=f.g.decay().data.episodes.filter(e=>[id(1),id(2)].includes(e.id))
+ assert.equal(restored.length,2);assert.ok(restored.every(e=>e.emotionObservation===undefined))
+ assert.equal(restored.find(e=>e.id===id(2)).stage,'fuzzy')
+})
+
+// Actual registered host wrapper, claimed main Session, mounted feeling tool and Gateway.
+function mainFeelingFixture(t,f){
+ const handlers=new Map(),tools=new Map(),hostTools=new Map(),chat=[];let epoch=1,turn=0,persona=true
+ const agent={id:'room1',session:{id:'room1',snapshotEvents:()=>[]},ctx:{on:(n,h)=>{handlers.set(n,h);return()=>handlers.delete(n)},systemPrompt:{section:()=>()=>{},context:()=>()=>{}},tools:{register:s=>{tools.set(s.name,s);return()=>{}}}}}
+ const cfg=Object.assign(f.cfg,{mainSessionId:'room1',dmOwnerUid:'42'})
+ const memory=createLongTermMemory({dataDir:f.dir,agents:{get:()=>agent},getConfig:()=>cfg,defineTool:x=>x,captureRecallObservation:()=>({accountTag:f.account(),epoch}),onOwnerEmotion:x=>{chat.push(x);return {ok:true}}})
+ memory.start();t.after(()=>memory.stop())
+ const state=createEmotionalState({dataDir:f.dir,now:()=>f.clock}),policy={mode:'autonomous-life',revision:1}
+ const ctx={ctx:{tools:{register:s=>hostTools.set(s.name,s)}},defineTool:x=>x,instanceWork:{enter:()=>()=>{}},registeredLifeTool,registeredLifeRead,executeRegisteredLifeRead,isPrivateSessionRead:()=>false,platformReady:()=>true,integrationAvailable:()=>true,sessionIntegration:{getCapabilities:()=>({persona})},getSessionIntegration:()=>policy,accountBinding:{generation:()=>epoch,status:()=>({blocked:false})},trustedLifeAccountTag:f.account,refreshCfg:()=>{},cfg,longTermMemory:memory,projectVideoModelView,projectVideoRevisitModelView,mainSessionVideoFeelingSource,settleVerifiedVideoFeeling,lifeMemory:f.g,emotionalState:state}
+ const source=readFileSync(new URL('../index.js',import.meta.url),'utf8').replaceAll('\r\n','\n'),a=source.indexOf('  const textOutput ='),b=source.indexOf("  tool({\n    name: 'bili_whoami'",a),c=source.indexOf('  const captureManualOwnerTurn='),d=source.indexOf('  const callOwnerManual=',c),e=source.indexOf('  const settleVideoObservationFeeling='),end=source.indexOf('  const readSharedVideoObservation=',e)
+ assert.ok(a>=0&&b>a&&c>=0&&d>c&&e>=0&&end>e)
+ runInNewContext(source.slice(a,b)+source.slice(c,d)+source.slice(e,end)+'\nglobalThis.register=tool',ctx)
+ for(const name of ['bili_watch_video','bili_life_consider_video','bili_video_revisit_moment'])ctx.register({name,execute:args=>args.result})
+ const claim=()=>{const message={role:'user',id:'turn-'+(++turn),content:'看看这段视频吧'};handlers.get('agent/inbox/inserted')({message});handlers.get('agent/inbox/claimed')({message,turn})}
+ const execute=(result,name='bili_watch_video',exec={agent})=>hostTools.get(name).execute({result},exec)
+ const feel=(args,exec={agent})=>tools.get('dafeiyu_feel').execute(args,exec)
+ return {claim,execute,feel,state,chat,agent,bump:()=>epoch++,end:()=>handlers.get('session/event')(agent.session,{type:'turn/end',data:{turn}}),persona:v=>persona=v}
+}
+function mainViewObservation(f,n,options={}){
+ const original=f.observation(n,options),evidence=buildVideoEvidenceBundle({bvid:BV,info:original.info,visual:original.visual})
+ return carryVideoObservationReceipt(original,{...original,action:'watch',videoEvidence:evidence,perceptionHandoff:buildVideoPerceptionHandoff({bvid:BV,depth:'standard',info:original.info,visual:original.visual,evidence,timeline:{schema:'life-video-perception-timeline/v1',bvid:BV,anchors:[]}})})
+}
+test('main Session: direct private watch and two same-BV observations keep independent feelings and ordinary chat',async t=>{
+ const f=fixture(t),m=mainFeelingFixture(t,f);m.claim()
+ const a=await m.execute(mainViewObservation(f,1,{source:'main-session'})),b=await m.execute(mainViewObservation(f,2,{source:'main-session'}))
+ assert.ok(a.observation_ref&&b.observation_ref&&a.observation_ref!==b.observation_ref,JSON.stringify(a));assert.equal(a.observation_ref_scope,'global');assert.ok(!JSON.stringify(a).includes('observationReceipt'))
+ assert.equal((await m.feel({observation_ref:b.observation_ref,mood:'warm',intensity:3})).historyRecorded,true)
+ assert.equal((await m.feel({observation_ref:a.observation_ref,mood:'curious',intensity:2,additional_feelings:[{mood:'sad',intensity:1}]})).currentRecorded,true)
+ assert.equal((await m.feel({observation_ref:a.observation_ref,mood:'joyful',intensity:1})).duplicate,true)
+ assert.equal((await m.feel({mood:'warm',intensity:1})).ok,true);assert.equal(m.chat.length,1);assert.equal(m.state.snapshot().history.length,2)
+ const rows=f.g.decay().data.episodes;assert.equal(rows.find(x=>x.id===id(1)).emotionObservation.mood,'curious');assert.equal(rows.find(x=>x.id===id(2)).emotionObservation.mood,'warm');assert.ok(rows.every(x=>x.visibility==='private-session'))
+ assert.equal(f.g.recentVisualExperienceContext({accountTag:A,includeEmotion:true}).length,0);assert.equal(f.g.reflectionEvidence(f.events.map(x=>x.key),{includeEmotion:true}).length,0)
+ f.reopen();assert.equal(f.g.decay().data.episodes.find(x=>x.id===id(1)).emotionObservation.mood,'curious')
+})
+test('main Session: cache, unclaimed, disabled, unbound, stale references and no fallback to chat',async t=>{
+ const f=fixture(t),m=mainFeelingFixture(t,f)
+ const original=mainViewObservation(f,1,{source:'main-session'});assert.equal((await m.execute(original)).observation_ref,undefined);m.claim()
+ assert.equal((await m.execute(mainViewObservation(f,2,{cached:true}))).observation_ref,undefined)
+ assert.equal((await m.execute(original,'bili_watch_video',{agent:{}})).observation_ref,undefined)
+ m.persona(false);assert.equal((await m.execute(original)).observation_ref,undefined);m.persona(true)
+ const a=await m.execute(original);assert.ok(a.observation_ref)
+ assert.equal((await m.feel({observation_ref:'invented',mood:'warm',intensity:1})).ok,false)
+ assert.equal((await m.feel({observation_ref:a.observation_ref,mood:'warm',intensity:4})).ok,false)
+ f.cfg.emotionSystemEnabled=false;assert.equal((await m.feel({observation_ref:a.observation_ref,mood:'warm',intensity:1})).ok,false);f.cfg.emotionSystemEnabled=true
+ m.bump();assert.equal((await m.feel({observation_ref:a.observation_ref,mood:'warm',intensity:1})).ok,false);m.claim()
+ assert.equal((await m.feel({observation_ref:a.observation_ref,mood:'warm',intensity:1})).ok,false)
+ const b=await m.execute(original);assert.ok(b.observation_ref);m.end();assert.equal((await m.feel({observation_ref:b.observation_ref,mood:'warm',intensity:1})).ok,false);assert.equal(m.chat.length,0);assert.equal(m.state.snapshot().history.length,0)
+})
+test('main Session: independent focus keeps opaque evidence across willingness wrapper',async t=>{
+ const f=fixture(t),m=mainFeelingFixture(t,f);m.claim();const focus=f.focus(1),r=focus.observationReceipt
+ const raw=carryVideoObservationReceipt(focus,{ok:true,bvid:BV,status:'observed-new-window',review:{...r.proof,description:focus.visual.description}})
+ Object.defineProperty(raw,'videoFeelingEvidence',{value:{visual:focus.visual,videoEvidence:focus.videoEvidence}})
+ const wrapped=carryVideoObservationReceipt(raw,{...raw,lifeAction:'act'}),view=await m.execute(wrapped,'bili_video_revisit_moment')
+ assert.ok(view.observation_ref);assert.equal(view.observation_ref_scope,'focus');assert.ok(!JSON.stringify(view).includes('videoFeelingEvidence'))
+ assert.equal((await m.feel({observation_ref:view.observation_ref,mood:'curious',intensity:2})).historyRecorded,true);assert.equal(f.recall(1).historicalFeeling.mood,'curious')
+})
+test('main Session: overview reference not batch focus, forgetting prevents write',async t=>{
+ const f=fixture(t),m=mainFeelingFixture(t,f);m.claim();const overview=mainViewObservation(f,1),focus=f.focus(2)
+ const value=carryVideoObservationReceipt(overview,{...overview,postOverviewFocus:{reviews:[{...focus.observationReceipt.proof,description:'局部窗口'}]}})
+ const v=await m.execute(value,'bili_life_consider_video');assert.ok(v.observation_ref);assert.equal(v.observation_ref_scope,'global');assert.equal(v.perceptionHandoff.video.focusReviews.length,1)
+ assert.equal((await m.feel({observation_ref:v.observation_ref,mood:'warm',intensity:1})).historyRecorded,true);assert.equal(f.recall(1).historicalFeeling.mood,'warm');assert.equal(f.recall(2).historicalFeeling,undefined)
+ const second=await m.execute(mainViewObservation(f,3));assert.ok(second.observation_ref);f.time(T+400*86400000);assert.equal((await m.feel({observation_ref:second.observation_ref,mood:'warm',intensity:1})).ok,false)
+})
+
+
+function privateFeelingDetails(f,n,note){
+ const result=f.observation(n,{source:'main-session'})
+ assert.equal(f.g.attachMemoryDetails({accountTag:A,memoryId:id(n),ownerSession:true,fragments:[{fragmentId:'frame-0001',type:'observed-scene',content:note,certainty:'model-observation',sourceRef:'verified:observation:sample1',timeAnchorMs:[2000,15000],uncertainties:[]}],sourceProof:{testFixture:true}}).ok,true)
+ return result
+}
+test('private reverse recall carries only exact historical feeling and binds it to live receipt',t=>{
+ const f=fixture(t),one=privateFeelingDetails(f,1,'画面中一只朱红雨伞靠在玻璃门旁。'),two=privateFeelingDetails(f,2,'画面中出现蓝色陶瓷杯。')
+ assert.equal(f.record(one,{ownerSession:true}).ok,true);assert.equal(f.record(two,{ownerSession:true,mood:'warm',additionalFeelings:[]}).ok,true)
+ let current=true,remote=0
+ const r=createMemoryRetriever({getMemories:()=>[],getConfig:()=>f.cfg,getOwnerPrivateVisualCandidates:o=>f.g.ownerPrivateVisualCandidates(o),semanticSearch:async()=>{remote++;throw Error('private recall must stay local')}})
+ const lookup=query=>r.ownerPrivateVisualRecall({accountTag:A,query,isCurrent:()=>current})
+ const a=lookup('朱红雨伞'),b=lookup('蓝色陶瓷杯')
+ assert.equal(a.length,1);assert.equal(a[0].memoryId,id(1));assert.equal(a[0].historicalFeeling.mood,'curious');assert.deepEqual(a[0].historicalFeeling.additionalFeelings,additional)
+ assert.equal(b[0].memoryId,id(2));assert.equal(b[0].historicalFeeling.mood,'warm');assert.equal(remote,0);assert.equal(a.validateRecall(),true)
+ assert.deepEqual(f.g.visualDetailCandidates({accountTag:A,visibility:'private-session',ownerSession:true}),[])
+ assert.deepEqual(f.g.recentVisualExperienceContext({accountTag:A,includeEmotion:true}),[]);assert.deepEqual(f.g.reflectionEvidence(f.events.map(e=>e.key),{includeEmotion:true}),[])
+ f.cfg.emotionSystemEnabled=false;assert.equal(a.validateRecall(),false);assert.equal(lookup('朱红雨伞')[0].historicalFeeling,undefined);f.cfg.emotionSystemEnabled=true
+ current=false;assert.equal(a.validateRecall(),false);assert.deepEqual(lookup('朱红雨伞'),[]);current=true
+ f.switch(B);assert.equal(a.validateRecall(),false);f.switch(A);f.time(T+400*86400000);assert.equal(a.validateRecall(),false);assert.deepEqual(lookup('朱红雨伞'),[])
+})
+test('owner exact detail pages carry private feeling within existing byte budget and no public path can read it',t=>{
+ const f=fixture(t),one=privateFeelingDetails(f,1,'画面中一只朱红雨伞靠在玻璃门旁。'.repeat(70));privateFeelingDetails(f,2,'蓝色陶瓷杯。')
+ assert.equal(f.record(one,{ownerSession:true}).ok,true);f.reopen()
+ const args={bvid:BV,memoryId:id(1),accountTag:A,ownerSession:true,withReceipt:true,maxBytes:1024}
+ const page=f.g.recallVideoDetails(args);assert.equal(page.ok,true,JSON.stringify(page));assert.ok(page.bytes<=1024);assert.equal(page.fragments[0].historicalFeeling.mood,'curious');assert.equal(page.validateRecall(),true)
+ assert.equal(f.g.recallVideoDetails({...args,ownerSession:false}).ok,false)
+ const other=f.g.recallVideoDetails({...args,memoryId:id(2)});assert.equal(other.ok,true);assert.equal(other.fragments[0].historicalFeeling,undefined)
+ if(page.hasMore){const next=f.g.recallVideoDetails({...args,cursor:page.nextCursor});assert.equal(next.ok,true);assert.ok(next.bytes<=1024);assert.equal(next.fragments[0].historicalFeeling.mood,'curious')}
+ f.cfg.emotionSystemEnabled=false;assert.equal(page.validateRecall(),false);assert.equal(f.g.recallVideoDetails(args).fragments[0].historicalFeeling,undefined)
+ if(page.hasMore)assert.equal(f.g.recallVideoDetails({...args,cursor:page.nextCursor}).ok,false)
+ f.cfg.emotionSystemEnabled=true;f.cfg.mainSessionMemoryEnabled=false;assert.equal(page.validateRecall(),false)
 })
