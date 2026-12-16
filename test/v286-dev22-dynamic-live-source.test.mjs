@@ -215,3 +215,29 @@ for(const mode of ['legacy','visual-changed','forgotten','empty-visual'])test('�
  else {f.advance(240);f.watch('same-bv-later','新的同 BV 观察')}
  assert.equal((await f.engine(options).sendDraft(draft.id,{manual:true})).skipped,'evidence-expired');assert.equal(f.posts(),0)
 }))
+
+// Planner admission diagnostics use the original policy, never spend budget
+// or create a second willingness vote while merely inspecting opportunities.
+for(const mode of ['disabled','master-or-platform-unavailable','quota-off','account-not-ready','no-public-events','source-read-unavailable','life-admission-unavailable','prepared'])test('普通 Life 动态候选诊断：'+mode,()=>fixture(async f=>{
+ let readFails=mode==='source-read-unavailable',calls=0;const logs=[]
+ if(mode==='prepared')f.watch('diagnostic-source','不应出现在诊断的公开经历正文')
+ const e=f.engine({plannerIntegrated:mode!=='life-admission-unavailable',adoptPlannerDraft:()=>assert.fail('no choice yet'),
+  getConfig:()=>({accountTag:mode==='account-not-ready'?'':f.account(),masterEnabled:mode!=='master-or-platform-unavailable',dailyDynamicEnabled:mode!=='disabled',dailyDynamicDraftOnly:true,dailyDynamicDailyLimit:mode==='quota-off'?0:2}),
+  getPublicVideos:(ids,opts)=>{if(readFails)throw Error('private diagnostic text');return f.g.publicVideoEvidence(40,{ids,...opts})},
+  logger:{info:s=>logs.push(s)},invokeModel:async()=>{calls++;assert.fail('admission must not invoke model')}})
+ const candidate=e.preparePlannerExpression({onDiagnostic:()=>{throw Error('diagnostic unavailable')}});assert.equal(Boolean(candidate),mode==='prepared');if(candidate)assert.ok(candidate.isCurrent())
+ readFails=false;const status=e.status();assert.equal(status.lastAutomaticCheck.code,mode);assert.equal(status.autoAttemptsToday,0);assert.equal(status.lastAutomaticOutcome,null);assert.equal(calls,0);assert.equal(f.posts(),0)
+ assert.doesNotMatch(logs.join('\n'),/private diagnostic text|不应出现在诊断的公开经历正文|BV1234567890|aaaaaaaaaaaaaaaa/)
+ if(mode==='prepared'){assert.equal(status.lastAutomaticCheck.videoCount,1);f.switchAccount(B);assert.equal(e.status().lastAutomaticCheck,null);assert.equal(candidate.isCurrent(),false);assert.equal(e.status().lastAutomaticCheck,null)}
+}))
+
+for(const mode of ['cooldown','decision-quota','publish-quota'])test('普通 Life 动态原额度诊断及既有回执：'+mode,()=>fixture(async f=>{
+ f.watch('diagnostic-budget','真实公开观察');const id=f.g.publicVideoEvidence()[0].id
+ const e=f.engine({plannerIntegrated:true,adoptPlannerDraft:()=>assert.fail('draft only'),getConfig:()=>({accountTag:f.account(),masterEnabled:true,dailyDynamicEnabled:true,dailyDynamicDraftOnly:true,dailyDynamicDailyLimit:mode==='cooldown'?2:1})})
+ if(mode==='publish-quota'){const draft=(await e.createDraft()).draft;assert.equal((await e.sendDraft(draft.id,{manual:true})).ok,true)}
+ else {const candidate=e.preparePlannerExpression();assert.equal((await candidate.execute([id],'feeling',()=>true)).status,'draft')}
+ const old=e.status().lastAutomaticOutcome
+ assert.equal(e.preparePlannerExpression(),null);const status=e.status()
+ assert.equal(status.lastAutomaticCheck.code,mode);assert.deepEqual(status.lastAutomaticOutcome,old)
+ assert.equal(status.autoAttemptsToday,mode==='publish-quota'?0:1);assert.equal(f.posts(),mode==='publish-quota'?1:0)
+}))

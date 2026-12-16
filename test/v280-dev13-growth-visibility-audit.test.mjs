@@ -91,7 +91,7 @@ test('life management center displays real read-only growth evidence without add
 test('real model input provenance only advertises present public interest and memory evidence',()=>{
  const src=readFileSync(new URL('../lib/autonomous-planner.mjs',import.meta.url),'utf8')
  assert.match(src,/world\.publicInterests\?\.length\?\['public-interest-evidence'\]/)
- assert.match(src,/world\.relatedPublicMemories\?\.length\?\['public-memory-evidence'\]/)
+ assert.match(src,/world\.relatedPublicMemories\?\.length\|\|publicWordsContext\|\|publicReflections\|\|completedActionsContext\?\['public-memory-evidence'\]/)
  assert.match(src,/suppliedLifeVoice\?\['life-voice'\]/)
  assert.doesNotMatch(src,/contextSources:socialFast\?\['life-voice'/)
 })

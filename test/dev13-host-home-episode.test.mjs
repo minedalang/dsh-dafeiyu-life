@@ -21,6 +21,7 @@ import {dayKey} from '../lib/state.mjs'
 import {lifeSubagentHandoff} from '../lib/life-subagent-continuity.mjs'
 import {continuationMenu} from '../lib/life-continuation.mjs'
 import {createLifeEpisodeSessions} from '../lib/life-episode-session.mjs'
+import {createLifeDecisionTrace} from '../lib/life-decision-trace.mjs'
 const T=new Date(2026,11,6,12).getTime(), BV='BV1abcde1234', OTHER='BV1abcde1235', READ='a'.repeat(24)
 const cred={dedeuserid:'1234567',sessdata:'home-episode-fixture'}, scope=discussionAccountTag(cred)
 const config=()=>({masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',homeRecommendationsEnabled:true,visionEnabled:true,
@@ -488,12 +489,32 @@ for(const mode of ['selected','skip','invalid','stale','dynamic-only'])test('普
   const d=createDailyDynamic({dataDir:dir,now:()=>T,getAccountEpoch:()=>epoch,getConfig:()=>({accountTag:scope,masterEnabled:true,dailyDynamicEnabled:true,dailyDynamicDraftOnly:true,dailyDynamicDailyLimit:1}),
    plannerIntegrated:true,adoptPlannerDraft:p=>life.adoptOwnerDraftDecision(p),getPublicVideos:(ids,options)=>gateway.publicVideoEvidence(40,{ids,...options}),getPublicSocial:ids=>gateway.publicSocialEvidence(24,{ids}),chooseLife:async()=>assert.fail('no legacy willingness'),
    invokeModel:async p=>{drafts++;prompt=p;return JSON.stringify({should_post:true,text:'今天想到那个温暖的小画面，心里忽然变得软乎乎的，真想把这份温柔留久一点。',source_bvids:[BV],source_memory_ids:[],evidence_claims:[{type:'selected_video',bvid:BV}]})},publish:async()=>assert.fail('offline no publish')})
-  const r=rig(dir,{native:mode!=='dynamic-only',homeEnabled:mode!=='dynamic-only',searchMemory:{getDynamicExpression:()=>d.preparePlannerExpression()},primaryChoice:()=>{if(mode==='stale')epoch++;return mode==='skip'?{action:'skip'}:{action:'write_dynamic',sourceIds:[mode==='invalid'?'invented':exact.id],style:'feeling'}}})
+  const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+  const r=rig(dir,{native:mode!=='dynamic-only',homeEnabled:mode!=='dynamic-only',searchMemory:{getDynamicExpression:options=>d.preparePlannerExpression(options),beginDecisionTrace:opts=>trace.begin(opts)},primaryChoice:()=>{if(mode==='stale')epoch++;return mode==='skip'?{action:'skip'}:{action:'write_dynamic',sourceIds:[mode==='invalid'?'invented':exact.id],style:'feeling'}}})
   const result=await r.planner.tick()
   assert.match(r.prompts[0],/真实温暖的观察感受/);assert.match(r.prompts[0],/write_dynamic/);assert.equal(r.modelCalls,1)
+  const steps=trace.get(result.traceId).run.steps
+  assert.equal(steps.find(x=>x.type==='candidate-scan').dynamic,1)
+  assert.ok(steps.some(x=>x.type==='candidate-detail'&&x.kind==='dynamic-expression'&&x.origin==='life'&&x.code==='prepared'&&x.candidateCount===1))
+  assert.ok(steps.find(x=>x.type==='model-input').menuActions.includes('write_dynamic'))
+  if(mode==='skip'){assert.equal(steps.find(x=>x.type==='model-choice').action,'skip');assert.equal(d.status().lastAutomaticCheck.code,'prepared');assert.equal(d.status().lastAutomaticOutcome,null)}
+  assert.doesNotMatch(JSON.stringify(steps),/真实温暖的观察感受|BV1abcde1234/)
   if(mode==='selected'||mode==='dynamic-only'){assert.equal(result.result,'dynamic-draft-created',JSON.stringify(result));assert.equal(drafts,1);assert.match(prompt,/真实温暖的观察感受/);assert.equal(d.list()[0].sourceProof.videos[0].episodeId,exact.id);assert.equal(d.status().autoAttemptsToday,1)}
   else {assert.equal(drafts,0);assert.deepEqual(d.list(),[]);assert.equal(d.status().autoAttemptsToday,0)}
  }finally{gateway.close()}
+}))
+
+for(const mode of ['disabled','no-public-events','source-read-unavailable'])test('动态未进入普通 Life 菜单仍有同次诊断：'+mode,()=>temp(async dir=>{
+ const {createDailyDynamic}=await import('../lib/daily-dynamic.mjs')
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const d=createDailyDynamic({dataDir:dir,now:()=>T,getConfig:()=>({accountTag:scope,masterEnabled:true,dailyDynamicEnabled:mode!=='disabled',dailyDynamicDailyLimit:1}),plannerIntegrated:true,adoptPlannerDraft:()=>assert.fail('no choice'),
+  getPublicVideos:()=>{if(mode==='source-read-unavailable')throw Error('private source error');return []},invokeModel:async()=>assert.fail('no draft'),publish:async()=>assert.fail('no publish')})
+ const r=rig(dir,{native:true,primaryChoice:()=>({action:'skip'}),searchMemory:{getDynamicExpression:o=>d.preparePlannerExpression(o),beginDecisionTrace:o=>trace.begin(o)}})
+ const result=await r.planner.tick(),steps=trace.get(result.traceId).run.steps
+ assert.equal(steps.find(x=>x.type==='candidate-scan').dynamic,0)
+ assert.ok(steps.some(x=>x.type==='candidate-detail'&&x.kind==='dynamic-expression'&&x.code===mode&&x.origin==='life'))
+ assert.ok(!steps.find(x=>x.type==='model-input').menuActions.includes('write_dynamic'))
+ assert.doesNotMatch(JSON.stringify(steps),/private source error/)
 }))
 
 // Same Episode, same Life choice, original exact public draft transaction.
@@ -521,7 +542,8 @@ for(const mode of ['draft','confirmed','unknown','skip','wrong-id','forgotten','
    invokeModel:async p=>{draftCalls++;draftPrompt=p;if(mode==='during-draft'){account='f'.repeat(16);epoch++;account=scope;epoch++}return JSON.stringify(mode==='silence'?{should_post:false}:{should_post:true,text:'小小的木头慢慢有了鸟儿的形状，光是想想这个过程就觉得很有趣呢。',source_bvids:[BV],source_memory_ids:[],evidence_claims:[{type:'selected_video',bvid:BV}]})},
    publish:async()=>{publishes++;if(mode==='unknown')throw Error('simulated uncertain publication');return {status:'api_accepted_unverified',dynamic_id:'123456789012345'}},
    verifyPublished:async()=>{verified++;return {verified:true,source:'platform-read-after-write'}},onVerifiedPublished:()=>true})
-  const r=rig(dir,{native:true,choices:['inspect_exploration','observe_video','write_dynamic'],searchMemory:{getDynamicExpression:o=>d.preparePlannerExpression(o)},
+  const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+  const r=rig(dir,{native:true,choices:['inspect_exploration','observe_video','write_dynamic'],searchMemory:{getDynamicExpression:o=>d.preparePlannerExpression(o),beginDecisionTrace:o=>trace.begin(o)},
    visual:()=>{const result=structuredClone(validVisual);result.perceptionHandoff.video.modelDescription=note
     if(mode==='no-recorded-observation')return result
     freshId=record('video-explore:dynamic-fresh',note,scope,mode==='private-source'?'main-session':'bili-life')
@@ -538,6 +560,12 @@ for(const mode of ['draft','confirmed','unknown','skip','wrong-id','forgotten','
    }})
   const result=await r.planner.tick(),original=r.store.intentions({includeClosed:true,limit:20}).find(x=>x.sourceId===READ)
   assert.ok(choicePrompt);assert.deepEqual(r.calls,['home','metadata','selection','visual']);assert.equal(r.modelCalls,4)
+  const steps=trace.get(result.traceId).run.steps
+  const episodeDiagnostic=steps.filter(x=>x.type==='candidate-detail'&&x.kind==='dynamic-expression'&&x.origin==='episode')
+  if(mode==='disabled')assert.ok(episodeDiagnostic.some(x=>x.code==='disabled'))
+  else if(mode==='private-source')assert.ok(episodeDiagnostic.some(x=>x.code==='evidence-expired'))
+  else if(mode!=='no-recorded-observation')assert.ok(episodeDiagnostic.some(x=>x.code==='prepared'&&x.candidateCount===1))
+  assert.doesNotMatch(JSON.stringify(episodeDiagnostic),/画面展示了|BV1abcde1234/)
   assert.ok(original);assert.equal(original.episodeSteps,3);assert.notEqual(original.status,'completed');assert.notEqual(original.status,'abandoned')
   const expected={draft:'dynamic-draft-created',confirmed:'dynamic-publish-confirmed',unknown:'dynamic-publish-unknown',silence:'dynamic-expression-silence','during-draft':'dynamic-expression-not-sent'}[mode]
   if(expected){assert.equal(result.continuation.reason,expected,JSON.stringify(result));assert.equal(r.events.status().timeline[0].continuationResultCode,expected);assert.equal(draftCalls,1);assert.equal(d.status().autoAttemptsToday,1);assert.ok(draftPrompt.includes(note));assert.ok(!draftPrompt.includes(oldNote));assert.ok(!draftPrompt.includes(privateNote));assert.deepEqual(r.events.peek().filter(e=>e.kind==='exploration-ready').map(e=>e.id),beforeWake)

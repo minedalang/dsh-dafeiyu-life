@@ -161,6 +161,7 @@ import {buildVideoExplorationEvent,buildFreshVideoDetails} from './lib/video-exp
 import {synthesizeFocusVisualMemory} from './lib/video-memory-synthesis.mjs'
 import {hasNewFocusFrameSample} from './lib/video-exploration-budget.mjs'
 import {verifyEpisodeVideoVisual,verifyEpisodeVideoPartial,verifyEpisodeVideoSpeech,freshVideoReplayId,freshVideoExperienceObservationId,attachVideoObservationReceipt,carryVideoObservationReceipt} from './lib/life-episode-video-visual.mjs'
+import {settleVerifiedVideoFeeling} from './lib/life-episode-video-visual.mjs'
 import {settleVideoTodoRead} from './lib/life-video-episode-evidence.mjs'
 import {runLifeChosenVideoRead,runLifePostOverviewReview,runLifePostOverviewBatchReview,lifeFocusBatchPrompt} from './lib/life-video-read-admission.mjs'
 import {buildVideoEvidenceBundle,differentVideoSourceCid} from './lib/video-evidence-bundle.mjs'
@@ -8397,6 +8398,19 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       return {...idle,eligible:mainAvailable||explorations.length>0,mainAvailable,idleEligible:idle.eligible===true,idleSourceKey:idle.sourceKey,silenceEligible:silence.eligible===true,silenceSourceKey:silence.sourceKey,explorations}
     },
     getDynamicExpression:options=>dailyDynamic?.preparePlannerExpression(options)||null,
+    getLifeCompletedActions:({accountTag})=>{
+      const epoch=accountBinding.generation()
+      const current=()=>cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&
+        accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked&&automaticSession.current()
+      if(!lifeMemory||!current())return null
+      const read=ids=>lifeMemory.recentPublicActionContext({accountTag,ids,limit:3})
+      const rows=read(null)
+      if(!rows.length||!current())return null
+      const ids=rows.map(row=>row.id),basis=JSON.stringify(rows)
+      return {rows:rows.map(({id,...row})=>row),isCurrent:()=>{try{
+        return current()&&JSON.stringify(read(ids))===basis&&current()
+      }catch{return false}}}
+    },
     getLifeReflectionContext:({accountTag})=>{
       const epoch=accountBinding.generation()
       const current=()=>cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&
@@ -8687,6 +8701,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
             lifeGlobalCid:focusWindow?globalVisualCid:undefined,
             previousVerifiedFocusWindows:focusWindow?previousVerifiedFocusWindows:undefined,
             lifeFocusAccountTag:accountTag,lifeGalleryGroupId:galleryGroupId,onVisualDiagnosticRaw,readCurrent:isCurrent,releaseVisionCapacity})}).catch(()=>({ok:false,reason:'life-vision-resource-unavailable'}))
+    },
+    settleVideoObservationFeeling:opts=>{
+      const generation=accountBinding.generation()
+      const current=()=>opts.isCurrent()&&generation===accountBinding.generation()&&trustedLifeAccountTag()===opts.accountTag&&!accountBinding.status().blocked&&cfg.mainSessionMemoryEnabled===true&&cfg.emotionSystemEnabled!==false
+      const result=settleVerifiedVideoFeeling({...opts,isCurrent:current,record:row=>lifeMemory?.recordVideoObservationEmotion(row),update:row=>emotionalState.update(row)})
+      return result
     },
     recordLifeVideoSelection:markLifeEpisodeSelected,
     recordLifeVideoVisual:(id,proof,tag)=>lifeOpportunities.recordVideoVisual(id,proof,tag),

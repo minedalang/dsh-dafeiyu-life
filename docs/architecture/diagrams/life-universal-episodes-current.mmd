@@ -1,3 +1,4 @@
+%% 2.8.7-dev.5 §7.24：普通 Life/新鲜公开视觉 Episode 动态准入失败码及准备计数进入原分段诊断和同次脱敏 trace；实际菜单/选择/回执独立核验；原权限、额度、冷却、调度及记忆保护不变。
 %% 2.8.7-dev.4 §7.23：新本人公开评论/确认回复在原活体经历内保存有界正文，仍核验原尾部和来源，旧拼接文本保守回读；首次淡化清除，不增发布权限。
 %% 2.8.7-dev.4 §7.22：原准确公开评论逐事件情绪凭据保留同次附加感受；仅普通 Life/owner-idle 本人公开回复历史投影可用，原主感受关联指纹不变，旧数据不补造，公开搜索/动态不传感受；social 本人文字须已确认回复及唯一尾部归属；遗忘/账号/关闭复核保持。
 %% 2.8.7-dev.4 §7.19：原互动/主人私信/公开反思可选同次多感受，共用原原子状态和强度/投递/批次保护。原公开评论主感受凭据随对应本人已确认公开回复进入普通 Life/owner-idle 历史语境，关闭情绪不投影，公开搜索及动态素材不传该字段；无新增存储、模型、调度、行为映射或权限。
@@ -316,6 +317,12 @@ flowchart TB
   pause["自愿休息、预算不足、授权变化或未知结果：暂停/冻结"]
   other["其他已核验 Life 待办/反思/社交/人物行动也有关联 Episode"]
   memory["原 Life Memory 与各渠道真实回执仍为事实权威"]
+  lifeHistory287["普通 Life 已完成公开行动背景：仅原活体经历，不重启已关闭 Episode"]
+  memory -.-> lifeHistory287 -.-> menu
+  %% @code lifeHistory287 | index.js | getLifeCompletedActions:({accountTag})=>
+  lifeVideoFeeling287["新鲜公开全局观察：原续章可选感受，精确回执，历史与当前情绪分列"]
+  menu -.-> lifeVideoFeeling287 -.-> memory
+  %% @code lifeVideoFeeling287 | lib/life-episode-video-visual.mjs | export function settleVerifiedVideoFeeling(
   child --> canonical --> attribution --> record
   socialContact -.->|许可仅在原 DM 事务生效| socialReceipt
   socialReceipt --> attribution

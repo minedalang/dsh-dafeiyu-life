@@ -136,3 +136,62 @@ test('跨会话主人回忆经过原 MemoryRetriever：上次推荐的 Deepseek 
   life.close()
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+// The real completed public action → ordinary fading Gateway → production
+// host adapter → real Planner model boundary. The Episode control ledger is
+// intentionally separate, and cannot recreate lost experience text.
+for(const mode of ['normal','memory-off','stale-before-model','forgotten-during-model','generation-during-model','read-failed','foreign-account','todo-only'])test(`completed public life history: ${mode}`,async()=>{
+ const {createAutonomousPlanner}=await import('../lib/autonomous-planner.mjs')
+ const {createUniversalLifeEpisodes}=await import('../lib/life-universal-episodes.mjs')
+ const dir=tmp();let tag=TAG,clock=Date.now(),generation=1,prompt='',calls=0
+ const life=createLifeMemoryGateway({dataDir:dir,now:()=>clock,getAccountTag:()=>tag})
+ try{
+  const coord=createLifeMemoryCoordinator({dataDir:dir,memoryGateway:life,lifeReflection:{addEvents:()=>({ok:true})},getAccountTag:()=>tag})
+  const title='真实公开资料甲',privateTitle='不能透露的私密推荐',otherTitle='其他账号的公开视频'
+  const read=action({action:'read_video_metadata',sourceId:'verified-read-one',title,at:clock-1000})
+  const post=action({action:'dynamic_post',sourceId:'verified-post-one',bvid:'',title:'',at:clock-2000})
+  const privateShare=action({title:privateTitle,at:clock-500})
+  assert.equal((await coord.recordEvents([read,post,privateShare],{reflect:false})).ok,true)
+  assert.equal((await coord.recordEvents([read,post,privateShare],{reflect:false})).duplicate,true)
+  assert.equal(action({verified:false,title:'未确认行为'}),null)
+  tag=OTHER;assert.equal((await coord.recordEvents([action({action:'video_like',accountTag:OTHER,title:otherTitle,sourceId:'other-verified',at:clock-300})],{reflect:false})).ok,true);tag=TAG
+  const episodes=createUniversalLifeEpisodes({stateDir:dir,now:()=>clock,getAccountTag:()=>tag})
+  assert.equal(episodes.record({sourceRef:'intention:closed-life',receiptId:'old-closed-episode',action:'abandon_exploration',outcome:'completed',kind:'exploration'}).ok,true)
+  assert.equal(episodes.list().length,0);assert.equal(episodes.list({includeClosed:true}).length,1)
+  assert.equal(episodes.due({eligibleSources:['intention:closed-life']}),false)
+  const rows=life.recentPublicActionContext({accountTag:TAG});assert.equal(rows.length,2);assert.equal(rows[0].action,'read_video_metadata');assert.match(rows[0].summary,/真实公开资料甲/)
+  assert.deepEqual(life.recentPublicActionContext({accountTag:TAG,ids:[rows[1].id]}),[rows[1]])
+  assert.deepEqual(life.recentPublicActionContext({accountTag:OTHER}),[])
+  const cfg={masterEnabled:true,mainSessionMemoryEnabled:mode!=='memory-off',autonomousPlannerEnabled:true,lifeAgentMode:'active',autonomousPlannerDailyLimit:24,autonomousPlannerMinutes:5,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}
+  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8'),start=source.indexOf('    getLifeCompletedActions:('),end=source.indexOf('    getLifeReflectionContext:',start)
+  assert.ok(start>=0&&end>start)
+  const binding={generation:()=>generation,status:()=>({blocked:false})},automatic={current:()=>true}
+  const gateway=mode==='read-failed'?{recentPublicActionContext:()=>{throw Error('local read unavailable')}}:life
+  const host=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','return ({'+source.slice(start,end)+'}).getLifeCompletedActions')(cfg,binding,()=>tag,automatic,gateway)
+  if(mode==='foreign-account')tag=OTHER
+  const adapter=args=>{const value=host(args);if(mode==='stale-before-model')generation++;return value}
+  const planner=createAutonomousPlanner({dataDir:dir,getConfig:()=>cfg,now:()=>clock,getLifeAccountTag:()=>tag,getLifeAccountGeneration:()=>generation,
+   getTodos:()=>mode==='todo-only'?[{id:'accepted-todo-trajectory',type:'search_videos',title:'公开资料',status:'open',createdAt:clock-1000}]:[],canLifeSearchPublicTopic:()=>true,getLifeEpisodeContext:()=>episodes.list({limit:3}),getLifeCompletedActions:adapter,
+   getLifePublicWords:()=>({rows:[{ownText:'本人真实公开文字',day:'2026-12-15'}],isCurrent:()=>true}),
+   getLifeReflectionContext:()=>({rows:[{insight:'真实反思认识',day:'2026-12-15'}],isCurrent:()=>true}),
+   invokeModel:async p=>{prompt=p;calls++;if(mode==='forgotten-during-model')clock+=400*86400_000;if(mode==='generation-during-model')generation++;return JSON.stringify({action:'skip'})},
+   executeRead:async()=>{throw Error('unexpected read')},updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
+  const result=await planner.tick({force:true,...(mode==='todo-only'?{todosOnly:true}:{})})
+  if(mode==='stale-before-model'){assert.equal(calls,0);return}
+    assert.equal(calls,1,JSON.stringify(result));const line=prompt.split('\n').find(l=>l.startsWith('{"recentLifeEpisodes"'));assert.ok(line)
+  const history=JSON.parse(line)
+  assert.deepEqual(history.recentLifeEpisodes,[])
+  if(['memory-off','read-failed','todo-only'].includes(mode))assert.equal(history.recentCompletedPublicActions,undefined)
+  else{
+   assert.ok(history.recentCompletedPublicActions?.length)
+   assert.equal(history.recentCompletedPublicActions.some(x=>x.summary.includes(title)),mode!=='foreign-account')
+   assert.equal(history.recentCompletedPublicActions.some(x=>x.summary.includes(otherTitle)),mode==='foreign-account')
+   assert.ok(history.recentCompletedPublicActions.every(x=>!Object.hasOwn(x,'id')))
+   assert.equal(history.recentPublicWords[0].ownText,'本人真实公开文字');assert.equal(history.recentPublicReflections[0].insight,'真实反思认识')
+  }
+  assert.ok(!prompt.includes(privateTitle));assert.ok(!prompt.includes('未确认行为'));assert.ok(!prompt.includes(rows[0].id));assert.ok(!prompt.includes(UID))
+  if(['forgotten-during-model','generation-during-model'].includes(mode))assert.equal(result.result,'decision-scope-changed')
+  else assert.equal(result.result,'voluntary-rest')
+  if(mode==='forgotten-during-model'){assert.deepEqual(life.recentPublicActionContext({accountTag:TAG}),[]);assert.equal(life.recordEvents([read]).added,0)}
+ }finally{life.close();rmSync(dir,{recursive:true,force:true})}
+})

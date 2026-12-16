@@ -1,3 +1,4 @@
+%% 2.8.7-dev.5 §7.24：普通 Life/新鲜公开视觉 Episode 动态准入失败码及准备计数进入原分段诊断和同次脱敏 trace；实际菜单/选择/回执独立核验；原权限、额度、冷却、调度及记忆保护不变。
 %% 2.8.7-dev.4 §7.23：新本人公开评论/确认回复在原活体经历内保存有界正文，仍核验原尾部和来源，旧拼接文本保守回读；首次淡化清除，不增发布权限。
 %% 2.8.7-dev.4 §7.22：原准确公开评论逐事件情绪凭据保留同次附加感受；仅普通 Life/owner-idle 本人公开回复历史投影可用，原主感受关联指纹不变，旧数据不补造，公开搜索/动态不传感受；social 本人文字须已确认回复及唯一尾部归属；遗忘/账号/关闭复核保持。
 %% 2.8.7-dev.4 §7.19：原互动/主人私信/公开反思可选同次多感受，共用原原子状态和强度/投递/批次保护。原公开评论主感受凭据随对应本人已确认公开回复进入普通 Life/owner-idle 历史语境，关闭情绪不投影，公开搜索及动态素材不传该字段；无新增存储、模型、调度、行为映射或权限。
@@ -653,6 +654,12 @@ flowchart TB
   verifiedActions --> universalEpisode
   lifeEpisode --> universalEpisode
   gateway --> retriever
+  lifeHistory287["普通 Life 近期生活事实投影：活体公开行动／视觉／本人文字／反思；活动状态分列"]
+  gateway -.-> lifeHistory287 -.-> planner
+  %% @code lifeHistory287 | lib/autonomous-planner.mjs | const lifeHistory=
+  lifeVideoFeeling287["新鲜公开全局观察：原续章可选感受，精确回执，历史与当前情绪分列"]
+  planner -.-> lifeVideoFeeling287 -.-> gateway
+  %% @code lifeVideoFeeling287 | lib/life-episode-video-visual.mjs | export function settleVerifiedVideoFeeling(
   gateway -.->|新鲜公开视觉经历实际入库且仍有效| eventLedger
   gateway --> growth
   retriever -.->|仅当前可召回证据；新观察契机按原记忆ID核验| planner
