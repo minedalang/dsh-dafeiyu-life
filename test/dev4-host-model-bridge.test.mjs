@@ -321,3 +321,45 @@ test('current route diagnostic distinguishes other effort receipts without autho
  fingerprint='source-b';assert.equal(v.describe(b),'unverified');host=null;assert.equal(v.describe(b),'unavailable');assert.equal(status().hostModelProofStatus,'unavailable');
  }finally{rmSync(stateDir,{recursive:true,force:true})}
 })
+
+test('文字验证的总截止时间包含宿主目录等待；迟到的目录不能再发出模型请求',async()=>{
+ const {createHostModelVerification}=await import('../lib/host-model-verification.mjs')
+ const {createInstanceWork}=await import('../lib/instance-shutdown.mjs')
+ const {modelTestFailure}=await import('../lib/model-failure-diagnostics.mjs')
+ const {mkdtempSync,rmSync,existsSync}=await import('node:fs');const {tmpdir}=await import('node:os');const {join}=await import('node:path')
+ const dir=mkdtempSync(join(tmpdir(),'fish-probe-catalog-'));let release,streamCalls=0,modelListCalls=0
+ const wait=new Promise(r=>{release=r}),work=createInstanceWork()
+ const host={listProviders:()=>wait,listModels:()=>{modelListCalls++;return []},async *stream(){streamCalls++;yield {type:'text-delta',text:'DAFEIYU_MODEL_TEST_OK'};yield {type:'finish',reason:{kind:'stop'}}}}
+ const route={provider:'google-fixture',model:'text',reasoningEffort:'high'}
+ const proof=createHostModelVerification({stateDir:dir,getHost:()=>host,fingerprint:()=> 'source',probeTimeoutMs:20})
+ const probe=(llm,custom,signal,probePhase)=>work.run(()=>runHostModelText({llm,custom,signal,probePhase,prompt:'probe'}),'测试')
+ try{
+  await assert.rejects(proof.verify(route,probe),e=>{assert.equal(e.modelTestCode,'host-probe-catalog-timeout');assert.match(modelTestFailure(e).error,/尚未发送文字请求/);return true})
+  assert.equal(streamCalls,0);assert.equal(work.activeCount(),1);assert.equal(proof.has(route),false)
+  assert.equal(existsSync(join(dir,'host-model-verified-v1.json')),false)
+  await assert.rejects(proof.verify({...route,reasoningEffort:'low'},probe),e=>e.modelTestCode==='host-probe-pending')
+  release([{id:route.provider}]);await work.closeAndWait();await new Promise(r=>setImmediate(r))
+  assert.equal(modelListCalls,0,'目录迟到后必须停止，不继续进行能力检查');assert.equal(streamCalls,0);assert.equal(proof.has(route),false)
+ }finally{release([]);rmSync(dir,{recursive:true,force:true})}
+})
+
+test('文字流忽略取消时只释放管理等待，迟到回执不生效，其他路线和结算后的重试可用',async()=>{
+ const {createHostModelVerification}=await import('../lib/host-model-verification.mjs')
+ const {createInstanceWork}=await import('../lib/instance-shutdown.mjs')
+ const {modelTestFailure}=await import('../lib/model-failure-diagnostics.mjs')
+ const {mkdtempSync,rmSync}=await import('node:fs');const {tmpdir}=await import('node:os');const {join}=await import('node:path')
+ const dir=mkdtempSync(join(tmpdir(),'fish-probe-stream-'));let release,request,lateClosed=false,calls=0
+ const wait=new Promise(r=>{release=r}),work=createInstanceWork()
+ const route={provider:'workbuddy-fixture',model:'text'},other={provider:'other-fixture',model:'text'}
+ const host={async *stream(req){calls++;if(req.provider===route.provider){request=req;try{await wait;yield {type:'text-delta',text:'DAFEIYU_MODEL_TEST_OK'};yield {type:'finish',reason:{kind:'stop'}}}finally{lateClosed=true}}else{yield {type:'text-delta',text:'DAFEIYU_MODEL_TEST_OK'};yield {type:'finish',reason:{kind:'stop'}}}}}
+ const proof=createHostModelVerification({stateDir:dir,getHost:()=>host,fingerprint:()=> 'source',probeTimeoutMs:20})
+ const probe=(llm,custom,signal,probePhase)=>work.run(async()=>{const answer=await runHostModelText({llm,custom,signal,probePhase,prompt:'probe'});assert.equal(answer,'DAFEIYU_MODEL_TEST_OK')},'测试')
+ try{
+  await assert.rejects(proof.verify(route,probe),e=>{assert.equal(e.modelTestCode,'host-probe-stream-timeout');assert.match(modelTestFailure(e).error,/供应商可能尚未结束/);return true})
+  assert.equal(request.signal.aborted,true);assert.equal(lateClosed,false);assert.equal(work.activeCount(),1);assert.equal(proof.has(route),false)
+  await assert.rejects(proof.verify(route,probe),e=>e.modelTestCode==='host-probe-pending');assert.equal(calls,1)
+  assert.equal((await proof.verify(other,probe)).verified,true);assert.equal(work.activeCount(),1);assert.equal(calls,2)
+  release();await new Promise(r=>setImmediate(r));assert.equal(lateClosed,true);assert.equal(work.activeCount(),0);assert.equal(proof.has(route),false)
+  assert.equal((await proof.verify(route,probe)).verified,true);assert.equal(proof.has(route),true);assert.equal(calls,3)
+ }finally{release();rmSync(dir,{recursive:true,force:true})}
+})

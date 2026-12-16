@@ -86,3 +86,21 @@ test('Issue 30 missing api and maxTokens coexist with official route and a faile
  assert.ok(result.rows.slice(0,2).every(row=>row.kind==='registered'&&row.modelCatalogState==='ok'))
  assert.doesNotMatch(JSON.stringify(result),/private upstream|private model metadata/)
 })
+
+test('stalled provider directory has a bounded failure without claiming registration',async()=>{
+ const result=await readHostModelCatalog({listProviders:()=>new Promise(()=>{})},{},{timeoutMs:40,lookupTimeoutMs:10})
+ assert.equal(result.status.state,'failed');assert.equal(result.status.code,'provider-list-timeout');assert.deepEqual(result.rows,[])
+})
+
+test('stalled neighbor and exact metadata do not hide already enumerated models or loop through timed-out metadata',async()=>{
+ let exactCalls=0
+ const result=await readHostModelCatalog({listProviders:()=>['slow','good'],listModels:id=>id==='slow'?new Promise(()=>{}):[{id:'one',input:['text']},{id:'two',input:['text']}],resolveModelInfo:()=>{exactCalls++;return new Promise(()=>{})}}, {},{timeoutMs:100,lookupTimeoutMs:10})
+ assert.equal(result.status.state,'partial');assert.equal(result.status.code,'model-list-timeout');assert.deepEqual(result.status.failedProviderIds,['slow','good'])
+ assert.deepEqual(result.rows[1].models,['one','two']);assert.deepEqual(result.rows[1].modelDetails[1].input,['text']);assert.equal(exactCalls,1)
+})
+
+test('directory budget prevents starting further reads once exhausted',async()=>{
+ let calls=0
+ const result=await readHostModelCatalog({listProviders:()=>['slow','other'],listModels:()=>{calls++;return new Promise(()=>{})}}, {},{timeoutMs:15,lookupTimeoutMs:100})
+ assert.equal(result.status.code,'model-list-timeout');assert.equal(calls,1);assert.equal(result.rows.length,2)
+})

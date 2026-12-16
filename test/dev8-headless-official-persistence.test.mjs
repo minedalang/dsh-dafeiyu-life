@@ -137,7 +137,7 @@ test('宿主模型发现与官方直接验证已接入实际 HTTP 和 First Star
   const catalog=readFileSync(new URL('../lib/model-catalog.mjs',import.meta.url),'utf8')
   assert.match(host,/listLiveModels=async/)
   assert.match(host,/readHostModelCatalog\(activeLlm\(\),current\)/)
-  assert.match(catalog,/await llm\.listModels\(id\)/)
+  assert.match(catalog,/await read\(\(\)=>llm\.listModels\(id\)\)/)
   assert.match(host,/catalogStatus:catalog\.status/)
   assert.match(host,/hostVerification\.list\(\)/)
   assert.match(host,/hostVerification\.verify\(route/)

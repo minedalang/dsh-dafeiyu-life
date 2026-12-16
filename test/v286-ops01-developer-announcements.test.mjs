@@ -211,7 +211,7 @@ test('expired Raw deadline is checked against official API, manual refresh bypas
  const old=notice({affectedVersions:{gte:'2.8.6-dev.1',lt:'2.8.6-dev.20'},publishedAt:'2026-12-03T17:22:18.161+08:00',expiresAt:'2026-12-04T17:22:18.161+08:00'})
  const updated={...old,expiresAt:'2026-12-10T17:22:18.161+08:00'}
  const service=createEmergencyAnnouncements({version:'2.8.6-dev.13',now:()=>t,fetchImpl:async(url,opts)=>{calls.push(url);assert.equal(opts.credentials,'omit');assert.equal(opts.redirect,'error');if(url===ANNOUNCEMENT_API){assert.equal(opts.headers.Accept,'application/vnd.github.raw+json');if(!apiOnline)throw Error('offline');return json(doc(updated))}return json(doc(old))}})
- const initial=await service.read();assert.equal(initial.diagnostics.expired,1);assert.equal(initial.diagnostics.revalidationFailed,true)
+ const initial=await service.read();assert.equal(initial.state,'stale');assert.equal(initial.diagnostics.expired,1);assert.equal(initial.diagnostics.revalidationFailed,true)
  apiOnline=true;const result=await service.read({refresh:true});assert.deepEqual(calls,[ANNOUNCEMENT_SOURCE,ANNOUNCEMENT_API,ANNOUNCEMENT_SOURCE+'?refresh='+t,ANNOUNCEMENT_API]);assert.equal(result.notices[0].expiresAt,updated.expiresAt);assert.equal(result.diagnostics.expired,0);assert.equal(result.diagnostics.source,'github-api');assert.equal(result.diagnostics.latestExpiry,Date.parse(updated.expiresAt))
  t+=600000;apiOnline=false;const stale=await service.read();assert.equal(stale.state,'stale');assert.equal(stale.notices[0].expiresAt,updated.expiresAt);assert.equal(calls.at(-1),ANNOUNCEMENT_API);assert.equal(calls.length,5)
  apiOnline=true;t+=600000;assert.equal((await service.read()).state,'fresh');assert.equal(calls.at(-1),ANNOUNCEMENT_API)
@@ -230,7 +230,7 @@ test('official alternate empty document withdraws; CDN is a labeled temporary-on
 test('failed expiry revalidation reports received deadline rather than extending it',async()=>{
  const expired=notice({expiresAt:new Date(now-1).toISOString()})
  const service=createEmergencyAnnouncements({version:'2.8.6-dev.13',now:()=>now,fetchImpl:async url=>{if(url===ANNOUNCEMENT_API)throw Error('offline');return json(doc(expired))}})
- const result=await service.read({refresh:true});assert.equal(result.diagnostics.revalidationFailed,true);assert.equal(result.diagnostics.latestExpiry,now-1);assert.equal(result.diagnostics.evaluatedAt,now);assert.deepEqual(result.notices,[])
+ const result=await service.read({refresh:true});assert.equal(result.state,'stale');assert.equal(result.diagnostics.revalidationFailed,true);assert.equal(result.diagnostics.latestExpiry,now-1);assert.equal(result.diagnostics.evaluatedAt,now);assert.deepEqual(result.notices,[])
 })
 
 

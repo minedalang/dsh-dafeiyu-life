@@ -28,7 +28,7 @@ class FakeElement {
   getAttribute(){return null}
 }
 function ui(wizardMounted='',native=true,opts={}){
-  const {verifiedRoutes:proofs=[{provider:'claude',model:'haiku',reasoningEffort:''},{provider:'claude',model:'haiku',reasoningEffort:'high'}],confirm=true,mobile=false,platform=true}=Array.isArray(opts)?{verifiedRoutes:opts}:opts
+  const {verifiedRoutes:proofs=[{provider:'claude',model:'haiku',reasoningEffort:''},{provider:'claude',model:'haiku',reasoningEffort:'high'}],confirm=true,mobile=false,platform=true,draftProbe=null}=Array.isArray(opts)?{verifiedRoutes:opts}:opts
   const elements=new Map(), $=id=>{if(!elements.has(id))elements.set(id,new FakeElement());return elements.get(id)}
   const modelDefs=[
     ['video','videoModelProvider','videoModelId','videoReasoningEffort'],
@@ -45,13 +45,13 @@ function ui(wizardMounted='',native=true,opts={}){
   ]
   const snippet=js.slice(js.indexOf('  const modelRouteControls='),js.indexOf('  const loadInteractionContextUsage='))
   let feedback='';const calls=[];let controls
-  controls=runInNewContext(`(()=>{${snippet}\nreturn {renderModelDropdowns,updateRouteDescription,previewDefaultModelChange,refreshWizardVerifiedChoices,effectiveModelForm,taskModelTestRoute,backgroundState,refreshModelRouteStatus,overviewJobs,overviewJobState,overviewJobConfig,overviewProbes,probeKey,setVisionState:(value)=>{llamaVisionState=value}}})()`,{
+  controls=runInNewContext(`(()=>{${snippet}\nreturn {renderModelDropdowns,updateRouteDescription,previewDefaultModelChange,refreshWizardVerifiedChoices,effectiveModelForm,taskModelTestRoute,backgroundState,refreshModelRouteStatus,overviewJobs,overviewJobState,overviewJobConfig,overviewProbes,probeKey,verifyEditedHostRoute,defaultModelTestRoute,editedRouteProof,setVisionState:(value)=>{llamaVisionState=value}}})()`,{
     modelDefs,wizardMounted,llamaVisionState:null,hostModelAvailable:native,wizardReflectionFollowsDefault:true,headlessProviders:catalog,hostVerifiedRoutes:proofs,headlessCurrentCatalog:catalog,headlessDefaultModel:{provider:'claude',model:'sonnet'},mobileViewOnly:mobile,platformSettingsUnavailable:()=>!platform,
     $,
     window:{addEventListener:()=>{}}, // The model-page scope now includes the Whisper install poll cleanup.
     document:{createElement:()=>new FakeElement()},
-    message:text=>{feedback=text},run:async fn=>fn(),confirmAction:async()=>confirm,headlessProfile:()=> 'desktop',loadHeadlessModels:async()=>{},
-    request:async(path,body)=>{calls.push({path,body});const job=controls.overviewJobs().find(j=>j.task===body.task)||{pair:body};return {...job.pair,routeKind:native?'host':'headless'}},
+    message:text=>{feedback=text},run:async fn=>fn(),confirmAction:async()=>typeof confirm==='function'?confirm($):confirm,headlessProfile:()=> 'desktop',loadHeadlessModels:async()=>{controls.refreshModelRouteStatus()},
+    request:async(path,body)=>{calls.push({path,body});if(draftProbe&&path==='/headless-model/verify'&&!body.expectedSavedDefault)return draftProbe({body,proofs,$});const job=controls.overviewJobs().find(j=>j.task===body.task)||{pair:body};return {...job.pair,routeKind:native?'host':'headless'}},
   })
   return {controls,$,catalog,calls,feedback:()=>feedback}
 }
@@ -278,3 +278,43 @@ test('a different verified effort is displayed as pending rather than failed or 
  assert.match($('model-ready-host-routes').children[0].children[2].textContent,/其他档位已验证 · 当前档位待验证/);
  controls.overviewProbes.set(job.key,'failed');controls.refreshModelRouteStatus();assert.match($('model-ready-host-routes').children[0].children[2].textContent,/连接测试失败/);
 })
+
+
+test('编辑中的默认档位可直接验证，不先保存，不丢弃独立任务草稿',async()=>{
+ const {$,controls,calls}=ui('',true,{verifiedRoutes:[{provider:'claude',model:'haiku',reasoningEffort:''}],draftProbe:({body,proofs})=>{const r={...body,routeKind:'host',verified:true};proofs.push(r);return r}});
+ controls.renderModelDropdowns({pluginDefaultModelProvider:'claude',pluginDefaultModelId:'haiku'});
+ $('models-default-effort').value='high';$('models-default-effort').trigger('input');
+ $('model-interactionReasoningEffort').value='off';$('model-interactionReasoningEffort').trigger('input');
+ assert.match($('models-default-proof').textContent,/其他档位已验证.*待验证/);
+ await $('models-default-test').trigger('click');
+ assert.equal(calls.length,1);assert.equal(calls[0].path,'/headless-model/verify');assert.equal(calls[0].body.reasoningEffort,'high');assert.equal(calls[0].body.expectedSavedDefault,undefined);
+ assert.match($('models-default-proof').textContent,/当前路线文字连接已验证/);
+ assert.equal($('model-interactionReasoningEffort').value,'off');assert.match($('models-default-summary').textContent,/待保存/);
+ assert.ok(controls.overviewJobs().every(j=>j.pair.reasoningEffort!== 'high'));
+ $('models-default-effort').value='medium';$('models-default-effort').trigger('input');assert.match($('models-default-proof').textContent,/当前档位待验证/);assert.equal(calls.length,1);
+});
+
+test('编辑路线取消或确认期间改变，不发模型请求',async()=>{
+ for(const confirm of [false,$=>{$('models-default-effort').value='off';return true}]){
+  const {$,controls,calls}=ui('',true,{confirm});controls.renderModelDropdowns({pluginDefaultModelProvider:'claude',pluginDefaultModelId:'haiku',pluginDefaultModelReasoningEffort:'high'});
+  const pending=controls.verifyEditedHostRoute(controls.defaultModelTestRoute);
+  if(confirm===false)assert.equal(await pending,null);else await assert.rejects(pending,/本次未发起请求/);
+  assert.equal(calls.length,0);
+ }
+});
+
+test('编辑中验证拒绝不一致回执、失效凭据和执行期间改变的路线',async()=>{
+ for(const mode of ['wrong','missing','changed']){
+  const {$,controls,calls}=ui('',true,{verifiedRoutes:[],draftProbe:({body,proofs,$})=>{const r={...body,routeKind:'host',verified:true};if(mode==='wrong')r.reasoningEffort='other';if(mode==='changed'){proofs.push(r);$('models-default-effort').value='medium'}return r}});
+  controls.renderModelDropdowns({pluginDefaultModelProvider:'claude',pluginDefaultModelId:'haiku',pluginDefaultModelReasoningEffort:'high'});
+  await assert.rejects(controls.verifyEditedHostRoute(controls.defaultModelTestRoute),/不一致|不可核验|已变化/);
+  assert.equal(calls.length,1);assert.doesNotMatch(controls.editedRouteProof(controls.defaultModelTestRoute()),/^当前路线文字连接已验证$/);
+ }
+});
+
+test('只读手机及不可用宿主不发编辑中验证请求',async()=>{
+ for(const [native,mobile] of [[true,true],[false,false]]){
+  const {$,controls,calls}=ui('',native,{mobile});controls.renderModelDropdowns({pluginDefaultModelProvider:'claude',pluginDefaultModelId:'haiku'});controls.refreshModelRouteStatus();
+  assert.equal($('models-default-test').disabled,true);await assert.rejects(controls.verifyEditedHostRoute(controls.defaultModelTestRoute),/不可用/);assert.equal(calls.length,0);
+ }
+});

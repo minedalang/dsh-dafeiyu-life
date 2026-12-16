@@ -5138,12 +5138,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   const hostModel = () => {const llm=hostLlmService(ctx);firstStart.observeHost(Boolean(llm));return llm}
   const hostSelection = () => ctx.get('agentDefaultModel')?.currentSelection?.() ?? null
   const rawModelDebug=createModelRawDebug({dataDir:stateDir,enabled:/-dev(?:\.|$)/.test(loadedPluginVersion),logger:{warn:msg=>log(msg)}})
-  const hostText = (llm, prompt, custom, maxChars, timeoutMs, {cancelOnPause=false,standalone=false,resolvedRoute=false,debugScene='host-text',effortSource='resolved-route'}={}) => {
+  const hostText = (llm, prompt, custom, maxChars, timeoutMs, {cancelOnPause=false,standalone=false,resolvedRoute=false,debugScene='host-text',effortSource='resolved-route',probeSignal,probePhase}={}) => {
     if(!standalone&&!platformReady())throw Error(platformMessage())
     if(cancelOnPause&&cfg.masterEnabled!==true)throw Error('大肥鱼已暂停，不启动后台模型调用')
     const debugObserver=rawModelDebug.observer({scene:debugScene,effortSource,accountScope:trustedLifeAccountTag()})
     const invoke=signal=>runHostModelText({
-      debugObserver,llm, prompt, selection:resolvedRoute?{}:hostSelection(), custom:resolvedRoute?custom:withDefaultModelEffort(cfg,custom), maxChars, timeoutMs, signal,
+      debugObserver,llm, prompt, selection:resolvedRoute?{}:hostSelection(), custom:resolvedRoute?custom:withDefaultModelEffort(cfg,custom), maxChars, timeoutMs, signal:signal??probeSignal, probePhase,
     })
     return instanceWork.run(()=>cancelOnPause?pauseableHostModels.run(invoke):invoke(),'宿主模型调用')
   }
@@ -5181,8 +5181,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         const custom=task==='vision'?resolveVisionModelRoute(cfg,hostSelection()||{}):configuredTaskModelRoute(cfg,task)
         const route=resolveHostModelRoute(hostSelection(),withDefaultModelEffort(cfg,custom))
         if(expectedRoute&&(expectedRoute.provider!==route.provider||expectedRoute.model!==route.model||String(expectedRoute.reasoningEffort||'')!==String(route.reasoningEffort||'')))throw Object.assign(Error('已保存模型路线发生变化，本次未发起请求，请重新读取配置'),{modelTestCode:'host-model-unavailable'})
-        await hostVerification.verify(route,async(llm,actual)=>{
-          const answer=await hostText(llm,'这是一个只读模型连接自检。不要调用任何工具，不要讲解，只回复：DAFEIYU_MODEL_TEST_OK',actual,500,45_000,{standalone:task==='memory'&&localMemoryReady()&&!platformReady(),resolvedRoute:true})
+        await hostVerification.verify(route,async(llm,actual,probeSignal,probePhase)=>{
+          const answer=await hostText(llm,'这是一个只读模型连接自检。不要调用任何工具，不要讲解，只回复：DAFEIYU_MODEL_TEST_OK',actual,500,45_000,{standalone:task==='memory'&&localMemoryReady()&&!platformReady(),resolvedRoute:true,probeSignal,probePhase})
           if(!answer.includes('DAFEIYU_MODEL_TEST_OK'))throw Error('模型已响应，但没有返回预期连接标记')
         })
         firstStart.recordHostMigration()
@@ -12568,17 +12568,16 @@ logger:{warn:m=>log('社交意图：'+m)}
               if(!provider||!model)throw Error('请选择完整的 Provider 和模型')
               const custom={provider,model,reasoningEffort:typeof body?.reasoningEffort==='string'?body.reasoningEffort:withDefaultModelEffort(cfg,{provider,model}).reasoningEffort||''}
               const route=resolveHostModelRoute({},custom)
-              const result=await hostVerification.verify(route,async(llm,actual)=>{
-                try{
-                  const answer=await instanceWork.run(()=>runHostModelText({llm,selection:{},custom:actual,debugObserver:rawModelDebug.observer({scene:'model-test'}),prompt:'这是一个只读模型连接自检。不要调用任何工具，不要讲解，只回复：DAFEIYU_MODEL_TEST_OK',maxChars:500,timeoutMs:45_000}),'宿主模型配置验证')
-                  if(!answer.includes('DAFEIYU_MODEL_TEST_OK'))throw Error('模型已响应，但没有返回预期连接标记')
-                }catch(e){throw Error(modelTestFailure(e).error)}
+              const result=await hostVerification.verify(route,async(llm,actual,probeSignal,probePhase)=>{
+                const answer=await instanceWork.run(()=>runHostModelText({llm,selection:{},custom:actual,debugObserver:rawModelDebug.observer({scene:'model-test'}),prompt:'这是一个只读模型连接自检。不要调用任何工具，不要讲解，只回复：DAFEIYU_MODEL_TEST_OK',maxChars:500,timeoutMs:45_000,signal:probeSignal,probePhase}),'宿主模型配置验证')
+                if(!answer.includes('DAFEIYU_MODEL_TEST_OK'))throw Error('模型已响应，但没有返回预期连接标记')
               })
               firstStart.recordHostMigration()
               syncPauseState(true);return sendJson(res,200,result)
             }
             throw hostUnavailable()
-          } finally {modelTestBusy=false}
+          } catch(e){return sendJson(res,400,{ok:false,...modelTestFailure(e)})}
+          finally {modelTestBusy=false}
         }
         return sendJson(res,404,{ok:false,error:'未知后台模型操作'})
       } catch(e) {return sendJson(res,400,{ok:false,error:String(e?.message||e).slice(0,350)})}

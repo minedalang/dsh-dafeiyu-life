@@ -83,7 +83,7 @@ test('页面每个当前模型都有调用统计和独立测试按钮，旧路�
   const testing=server.slice(start,end)
   assert.doesNotMatch(testing,/recordModelTask\(/)
   assert.doesNotMatch(testing,/modelTestNextAt/)
-  assert.match(testing,/hostVerification\.verify\(route,async\(llm,actual\)=>/)
+  assert.match(testing,/hostVerification\.verify\(route,async\(llm,actual,probeSignal,probePhase\)=>/)
   assert.match(testing,/hostText\(llm,'这是一个只读模型连接自检。不要调用任何工具/)
   assert.match(testing,/throw hostUnavailable\(\)/)
   assert.doesNotMatch(testing,/assertVerifiedHeadless|spawn\(|execFile\(/)
