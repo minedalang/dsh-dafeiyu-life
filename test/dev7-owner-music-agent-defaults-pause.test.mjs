@@ -66,3 +66,25 @@ test('管理中心禁用已暂停的情绪外发控件，仍显示旧诊断',()=
   assert.match(js,/emotion-recall-preview'\]\)\$\(id\)\.disabled=true/)
   assert.match(html,/emotion-recall-diagnostics/)
 })
+
+test('旧回忆暂停兼容实例不依赖模型、记忆读或外发，活动实例仍要求完整依赖',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'dafeiyu-emotion-compat-'))
+  try{
+    const getConfig=()=>({masterEnabled:true,emotionSystemEnabled:true,mainSessionMemoryEnabled:true,emotionRecallEnabled:true,emotionRecallDmEnabled:true,emotionRecallMainEnabled:true})
+    assert.throws(()=>createEmotionRecall({dataDir:dir,getConfig}),/自主回忆依赖缺失/)
+    const instance=createEmotionRecall({dataDir:dir,getConfig,paused:true})
+    instance.start()
+    assert.equal(instance.status().running,false)
+    assert.equal(instance.status().config.enabled,false)
+    assert.equal((await instance.tick()).skipped,'paused-until-2.6.1')
+    assert.equal((await instance.tick({dryRun:true})).skipped,'paused-until-2.6.1')
+    assert.equal(instance.status().checks,0)
+    assert.equal(instance.status().sent,0)
+    assert.equal(await instance.closeAndWait(),true)
+    const index=source('index.js')
+    const wiring=index.split('emotionRecall=createEmotionRecall({')[1].split('\n  })')[0]
+    assert.match(wiring,/paused:true/)
+    assert.doesNotMatch(wiring,/getEmotion:|getRecentEvents:|getMemories:|getEvidenceRows:|invokeModel:|sendDm:|sendMain:|canMain:/)
+    assert.doesNotMatch(index,/scheduleEmotionRecall|emotionWakeTimers|emotionRecall\.start\(/)
+  }finally{rmSync(dir,{recursive:true,force:true})}
+})

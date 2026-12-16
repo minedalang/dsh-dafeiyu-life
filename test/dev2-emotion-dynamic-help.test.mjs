@@ -99,3 +99,28 @@ test('人生记忆每项设置都有可阅读的浅色效果说明，旧版后�
  assert.match(js,/运行中的 DSH 插件后端仍是旧版/)
  assert.match(js,/canDeleteDraft/)
 })
+
+test('真实宿主旧回忆诊断可读，旧授权与预览不能启动已解除生产接线的旧引擎',async()=>{
+  const f=apiFixture()
+  try{
+    const file=join(f.dir,'bili-duty','emotion-recall.json')
+    const historical=JSON.stringify({version:1,day:recallTest.localDay(Date.now()),checks:3,sent:1,lastResult:'历史记录',recentKeys:[]})
+    writeFileSync(file,historical)
+    const config=await f.call('POST','config',{emotionRecallEnabled:true,emotionRecallMainEnabled:true,emotionRecallDmEnabled:true})
+    assert.equal(config.status,200,JSON.stringify(config.json))
+    const status=await f.call('GET','emotion-recall')
+    assert.equal(status.status,200)
+    assert.equal(status.json.config.paused,true)
+    assert.equal(status.json.config.enabled,false)
+    assert.equal(status.json.running,false)
+    assert.equal(status.json.checks,3)
+    assert.equal(status.json.sent,1)
+    assert.equal(status.json.lastResult,'历史记录')
+    const preview=await f.call('POST','emotion-recall',{action:'preview'})
+    assert.equal(preview.status,200)
+    assert.ok(['paused-until-2.6.1','session-integration-paused'].includes(preview.json.skipped),JSON.stringify(preview.json))
+    const denied=await f.call('POST','emotion-recall',{action:'send'})
+    assert.equal(denied.status,400)
+    assert.equal(readFileSync(file,'utf8'),historical)
+  }finally{f.cleanup()}
+})

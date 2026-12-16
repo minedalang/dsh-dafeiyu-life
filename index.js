@@ -282,7 +282,7 @@ import { createMemoryRetriever,publicVisualAssociationContext,offerDeliveredLife
 import {createEmbeddingRuntimeManager} from './lib/embedding-runtime-manager.mjs'
 import {createLocalVisionModelManager,getLocalVisionModel,getLocalVisionTestImage} from './lib/local-vision-model-manager.mjs'
 import {createEmbeddingMemoryIndex,visualParentIndexRows,refreshOwnerExperienceVectors,rankOwnerExperienceReview,rankOwnerExperienceRecall} from './lib/embedding-memory-index.mjs'
-import {verifiedLifeActionEvent} from './lib/life-action-memory.mjs'
+import {verifiedLifeActionEvent,verifiedOwnerDmActionProof,verifiedOwnerPlatformActionProof,verifiedOwnerTodoActionProof,isOwnerExperienceRead,verifiedOwnerDirectReadProof} from './lib/life-action-memory.mjs'
 import {verifiedShareMemoryEvents} from './lib/confirmed-video-share.mjs'
 import { createLifeReflection } from './lib/life-reflection.mjs'
 import {createActivityFeed} from './lib/activity-feed.mjs'
@@ -2248,6 +2248,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     'bili_user_info','bili_creator_relation_status','bili_creator_encounter','bili_fish_created_folders'
   ])
   const call = async (toolName, args, opts) => {
+    // Host-only notification of the actual fresh dispatch. Never forward it
+    // to MCP or disable the original metadata coalescer for an imprint.
+    const onFreshRead=opts?.onFreshRead
+    if(typeof onFreshRead==='function'){const {onFreshRead:_notify,...rest}=opts;opts=Object.keys(rest).length?rest:undefined}
     const release = toolName==='bili_check_credential'?()=>{}:accountBinding.enterPlatformOperation()
     try {
     if(toolName!=='bili_check_credential')accountBinding.assertReady()
@@ -2307,11 +2311,12 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       : monitoredReadTools.has(toolName)
       ? biliReadBudget.guard('mcp:'+toolName,()=>{if(!currentDispatch())throw sessionIntegrationPaused();if(isReplyDispatch(toolName,args)||dispatchGuard||beforeDispatch)checkReplyDispatch();return client.call(toolName,args,guardedCallOptions)})
       : (()=>{if(!currentDispatch())throw sessionIntegrationPaused();checkReplyDispatch();return callCurrentClient()})()
+    const freshDispatch=typeof onFreshRead==='function'?async()=>{const row=await originalDispatch();try{onFreshRead({tool:toolName,args,row})}catch{}return row}:originalDispatch
     const dispatch=()=>toolName==='bili_video_info'&&opts===undefined&&
       /^BV[0-9A-Za-z]{10}$/.test(String(args?.bvid||''))
       ? publicVideoReadCoalescer.run({scope:verifiedActionScope(),bvid:args.bvid,
-        readAllowed:()=>biliReadBudget.status().blocked!==true},originalDispatch)
-      : originalDispatch()
+        readAllowed:()=>biliReadBudget.status().blocked!==true},freshDispatch)
+      : freshDispatch()
     const action=readToolAction(toolName,args)
     const context=readActionContext.getStore()||{}
     const alreadyReserved=action&&context.preReservedAction?.operation===action.operation&&context.preReservedAction?.target===action.target
@@ -2462,8 +2467,32 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       }
       if(spec.name!=='bili_read_dm'&&registeredLifeRead('main-session',spec.name)){
         const epoch=accountBinding.generation(),account=trustedLifeAccountTag(),policy=getSessionIntegration()
-        const result=await executeRegisteredLifeRead({scene:'main-session',actions:[spec.name],isCurrent:()=>{refreshCfg();const next=getSessionIntegration();return !exec?.signal?.aborted&&platformReady()&&integrationAvailable()&&epoch===accountBinding.generation()&&account===trustedLifeAccountTag()&&policy.revision===next.revision&&policy.mode===next.mode},read:()=>spec.execute(args,exec)})
-        return result.ok?presentVideo(result.value):safe({ok:false,reason:result.reason})
+        const current=()=>{refreshCfg();const next=getSessionIntegration();return !exec?.signal?.aborted&&platformReady()&&integrationAvailable()&&epoch===accountBinding.generation()&&account===trustedLifeAccountTag()&&policy.revision===next.revision&&policy.mode===next.mode}
+        const turn=isOwnerExperienceRead(spec.name)?captureManualOwnerTurn(exec):null
+        let fresh
+        const notify=turn?.()?receipt=>{fresh=receipt}:undefined
+        const result=await executeRegisteredLifeRead({scene:'main-session',actions:[spec.name],isCurrent:current,read:()=>spec.execute(args,exec,notify)})
+        if(!result.ok)return safe({ok:false,reason:result.reason})
+        const view=presentVideo(result.value)
+        if(!fresh||fresh.tool!==spec.name||fresh.row!==result.value||!turn?.())return view
+        try{
+          const row=typeof view==='string'?JSON.parse(view):view
+          if(row&&typeof row==='object'&&(Object.hasOwn(row,'observation_ref')||Object.hasOwn(row,'observation_ref_scope')))return view
+          const proof=verifiedOwnerDirectReadProof({tool:fresh.tool,args:fresh.args,row,executionId:randomUUID(),accountTag:account})
+          const ref=await offerOwnerActionImprint(proof,turn)
+          if(!current())return safe({ok:false,reason:'life-read-scope-changed'})
+          if(ref&&turn()){
+            const fields={observation_ref:ref,observation_ref_scope:'action'}
+            // The original MCP JSON may contain decimal platform IDs above
+            // JS's safe-integer range. Preserve every original byte/lexeme.
+            if(typeof view==='string'){
+              const end=view.lastIndexOf('}')
+              return view.slice(0,end)+','+JSON.stringify(fields).slice(1,-1)+view.slice(end)
+            }
+            return {...row,...fields}
+          }
+        }catch{}
+        return current()?view:safe({ok:false,reason:'life-read-scope-changed'})
       }
       const value=await spec.execute(args, exec)
       if(spec.name==='bili_read_dm')return present(value)
@@ -2491,6 +2520,22 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const ownerTurn=longTermMemory?.capturePrivateRead(exec?.agent),account=trustedLifeAccountTag(),epoch=accountBinding.generation(),policy=getSessionIntegration()
     return Object.assign(()=>{refreshCfg();const next=getSessionIntegration();return Boolean(ownerTurn?.()&&account&&account===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!exec?.signal?.aborted&&cfg.masterEnabled===true&&platformReady()&&integrationAvailable()&&policy.mode===next.mode&&policy.revision===next.revision)},{ownerTurn})
   }
+  // Optional action imprint shares the original claimed-turn reference
+  // and Gateway. The platform result remains authoritative if memory is unavailable.
+  const offerOwnerActionImprint=async(proof,turn)=>{
+    const memoryCurrent=()=>turn()&&sessionIntegration.getCapabilities()?.persona===true&&cfg.mainSessionMemoryEnabled===true
+    const current=()=>memoryCurrent()&&cfg.emotionSystemEnabled!==false
+    try{
+      if(!proof||!memoryCurrent())return ''
+      const admitted=await rememberVerifiedLifeAction(proof,{isCurrent:memoryCurrent})
+      const event=Object.getOwnPropertyDescriptor(admitted||{},'actionEvent')
+      if(event?.enumerable!==false||!current()||!lifeMemory?.inspectActionImprintSource({event:event.value,ownerSession:true,isCurrent:current}))return ''
+      return turn.ownerTurn?.offerVideoFeeling?.({current,settle:(feeling,isCurrent)=>{
+        if(feeling.emotionImprint===undefined||feeling.mood!==undefined)return {ok:false,reason:'action-imprint-only'}
+        return lifeMemory.recordActionImprint({event:event.value,ownerSession:true,emotionImprint:feeling.emotionImprint,isCurrent:()=>current()&&isCurrent()})
+      }})||''
+    }catch{return ''}
+  }
   // Explicit main Session TODOs keep the original transaction and compact view.
   // Only a real claimed owner turn may receive the exact fresh watch reference.
   const runMainSessionTodo=async(id,exec,task)=>{
@@ -2499,15 +2544,34 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const view=projectVideoTodoModelView(result,{role:sessionIntegration.getCapabilities()?.persona===true})
     try{
       const current=()=>turn()&&sessionIntegration.getCapabilities()?.persona===true&&cfg.mainSessionMemoryEnabled===true&&cfg.emotionSystemEnabled!==false
-      if(!current()||task?.id!==id||!verifiedCompletedVideoTodo(task,result))return view
+      if(!turn()||task?.id!==id)return view
+      if(task.type==='dm_friend'&&task.ownerAuthorized===true&&result?.ok===true&&result.item?.id===id&&result.item.type===task.type&&result.item.uid===task.uid&&result.item.text===task.text&&result.item.ownerAuthorized===true&&result.item.status==='done'&&result.result?.ok===true){
+        const proof=Object.getOwnPropertyDescriptor(result.result,'ownerDmActionProof')
+        const ref=proof?.enumerable===false&&proof.value?.accountTag===accountTag?await offerOwnerActionImprint(proof.value,turn):''
+        return ref&&current()?{...view,result:{...view.result,data:{...view.result.data,observation_ref:ref,observation_ref_scope:'action'}}}:view
+      }
+      const completedWatch=verifiedCompletedVideoTodo(task,result)
+      if(!completedWatch){
+        const proof=verifiedOwnerTodoActionProof({task,completed:result,accountTag,accountUid:accountBinding.assertReady().activeUid})
+        const ref=await offerOwnerActionImprint(proof,turn)
+        return ref&&current()?{...view,result:{...view.result,data:{...view.result.data,observation_ref:ref,observation_ref_scope:'action'}}}:view
+      }
       const data=result.result.data,projected=view.result.data
+      // A real skim is a read, not a visual observation; retain the original
+      // source classification and the exact completed TODO identity.
+      if(data.viewDepth==='skim'&&result.item.completedAt!==task.completedAt&&result.item.attemptId&&result.item.attemptId!==task.attemptId){
+        const proof={action:'todo_read',accountTag,sourceId:'todo-done:'+task.id+':'+completedWatch.completedAt,at:completedWatch.completedAt,verified:true,visibility:'private-session',bvid:completedWatch.bvid}
+        const ref=await offerOwnerActionImprint(proof,turn)
+        return ref&&current()?{...view,result:{...view.result,data:{...projected,observation_ref:ref,observation_ref_scope:'action'}}}:view
+      }
+      if(!current())return view
       const source=mainSessionVideoFeelingSource(data,projected,accountTag)
       if(!source)return view
       const ref=turn.ownerTurn?.offerVideoFeeling?.({current,settle:(feeling,isCurrent)=>settleVideoObservationFeeling({result:source,accountTag,ownerSession:true,...feeling,isCurrent:()=>current()&&isCurrent()})})
       return ref?{...view,result:{...view.result,data:{...projected,observation_ref:ref,observation_ref_scope:source.observationReceipt.phase}}}:view
     }catch{return view}
   }
-  const callOwnerManual=(tool,args,{isCurrent,recheck=()=>true})=>{
+  const callOwnerManual=async(tool,args,{isCurrent,recheck=()=>true})=>{
     if(['bili_send_message_manual','bili_reply_existing_dm_manual'].includes(tool)){const denied=dmCapabilityDenial();if(denied)return denied}
     const current=()=>{
       if(!isCurrent()||!hasCredential()||!recheck())return false
@@ -2521,7 +2585,17 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     // It is context for semantic matching, not permission to send.
     const boundOwnerUid=['bili_send_message_manual','bili_reply_existing_dm_manual'].includes(tool)&&current()&&socialPolicyGate.actor(cfg.dmOwnerUid).role==='owner'?String(cfg.dmOwnerUid||''):''
     const identityCurrent=()=>current()&&(!boundOwnerUid||String(cfg.dmOwnerUid||'')===boundOwnerUid&&socialPolicyGate.actor(boundOwnerUid).role==='owner')
-    return executeMainSessionOwnerWrite({willingness:lifeWillingness,ownerTurn:isCurrent.ownerTurn,isCurrent:identityCurrent,tool,args,dispatch:call,boundOwnerUid})
+    const accountTag=trustedLifeAccountTag()
+    let verified
+    const result=await executeMainSessionOwnerWrite({willingness:lifeWillingness,ownerTurn:isCurrent.ownerTurn,isCurrent:identityCurrent,tool,args,dispatch:call,boundOwnerUid,onVerified:value=>{verified=value}})
+    const row=parseMaybeJson(result)
+    const dm=['bili_send_message_manual','bili_reply_existing_dm_manual'].includes(tool)
+    const proof=dm?verifiedOwnerDmActionProof({action:tool==='bili_send_message_manual'?'friend_outreach':'dm_reply',accountTag,receiverUid:args.receiver_uid,result:row}):verified&&verifiedOwnerPlatformActionProof({...verified,accountTag})
+    if(!proof)return result
+    const delivered=()=>{try{return identityCurrent()===true}catch{return false}}
+    const ref=delivered()?await offerOwnerActionImprint(proof,isCurrent):''
+    if(!delivered())return {ok:false,submitted:true,no_retry:true,reason:'life-owner-write-scope-changed',receiptStatus:'verified'}
+    return ref?{...row,observation_ref:ref,observation_ref_scope:'action'}:result
   }
   const manualOwnerMissing=()=>({ok:false,blocked:true,needsConfirmation:true,error:'当前真实主人会话未核验或已失效，未提交操作。'})
 
@@ -2547,10 +2621,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       if (Number(cfg.autoVideoLikeDailyLimit) <= 0) return { ok:false, blocked:true, error:'每日点赞上限为 0，未执行点赞。请在管理中心调整每日点赞上限。' }
       const reason=String(args?.reason||'主人明确要求点赞').replace(/[\r\n\0]/g,' ').trim().slice(0,100) || '主人明确要求点赞'
       if(!manualCurrent())return manualOwnerMissing()
-      const result=await callOwnerManual('bili_video_like_manual',{bvid,reason},{isCurrent:manualCurrent})
+      const result=parseMaybeJson(await callOwnerManual('bili_video_like_manual',{bvid,reason},{isCurrent:manualCurrent}))
       if(result?.blocked===true||result?.no_retry===true)return result
       if (result?.ok === true && result?.liked === true && result?.bvid === bvid) {
-        return { ok:true, action:'like', bvid, message:'B站接口已确认点赞成功。' }
+        return { ok:true, action:'like', bvid, message:'B站接口已确认点赞成功。',...(result.observation_ref?{observation_ref:result.observation_ref,observation_ref_scope:'action'}:{}) }
       }
       return { ok:false, action:'like', bvid, error:String(result?.error||'点赞没有成功'), detail:result }
     },
@@ -2576,11 +2650,11 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const {mapArgs, mcpName, project, ...publicSpec} = spec
     return tool({
     ...publicSpec,
-    async execute(args={}) {
+    async execute(args={},_exec,onFreshRead) {
       refreshCfg()
       if (cfg.masterEnabled !== true) return {ok:false,blocked:true,error:'大肥鱼总开关已关闭，暂时不能访问 B站。'}
       if (!hasCredential()) return {ok:false,loggedIn:false,error:'B站尚未登录，请先在「日常」设置中扫码登录。'}
-      try { const raw=await call(mcpName || spec.name, mapArgs ? mapArgs(args) : args)
+      try { const raw=await call(mcpName || spec.name, mapArgs ? mapArgs(args) : args,onFreshRead?{onFreshRead}:undefined)
         return project?project(raw):raw }
       catch (e) { return {ok:false,error:String(e?.message||e).slice(0,240)} }
     },
@@ -3743,7 +3817,12 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       let friends=[];try{friends=JSON.parse(normalizeFriendDirectory(cfg.friendDirectory))}catch{}
       if(!friends.some(x=>String(x.uid)===uid&&x.dm===true))return {ok:false,error:'接收者不在允许私信的白名单中'}
       const result=parseMaybeJson(await lifeSocialWrite('dm',()=>call('bili_send_message_manual',{receiver_uid:Number(uid),text:String(task.text).slice(0,450),confirm:true},writeOptions)))
-      if(result?.ok===true&&result?.action==='dm')return {ok:true,summary:`已确认给白名单好友 UID ${uid} 发送私信。`,data:{ok:true,sent:true,action:'dm'}}
+      if(result?.ok===true&&result?.action==='dm'){
+        const completed={ok:true,summary:`已确认给白名单好友 UID ${uid} 发送私信。`,data:{ok:true,sent:true,action:'dm'}}
+        const proof=currentWrite()?verifiedOwnerDmActionProof({action:'friend_outreach',accountTag:trustedLifeAccountTag(),receiverUid:uid,result}):null
+        if(proof)Object.defineProperty(completed,'ownerDmActionProof',{value:proof})
+        return completed
+      }
       return {ok:false,uncertain:result?.no_retry===true||result?.status==='uncertain-no-retry'||result?.uncertain===true,error:String(result?.error||'B站没有确认私信成功'),data:result}
     }
     return {ok:false,error:'不支持的待办类型'}
@@ -3784,12 +3863,12 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       num: { type: 'number', description: '返回几条（默认 10，最大 50）' },
       order: { type: 'string', description: 'totalrank=综合（默认）/ click=播放 / pubdate=最新 / dm=弹幕' },
     },
-    async execute(args) {
+    async execute(args,_exec,onFreshRead) {
       return call('bili_search', {
         keyword: String(args.keyword ?? ''),
         num: Math.max(1, Math.min(Number(args.num) || 10, 50)),
         order: String(args.order || 'totalrank'),
-      })
+      },onFreshRead?{onFreshRead}:undefined)
     },
   })
 
@@ -3828,8 +3907,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       bvid: { type: 'string', description: 'BV号' },
       num: { type: 'number', description: '取几条（默认 30）' },
     },
-    async execute(args) {
-      return call('bili_comments', { bvid: String(args.bvid ?? ''), num: Math.max(1, Number(args.num) || 30) })
+    async execute(args,_exec,onFreshRead) {
+      return call('bili_comments', { bvid: String(args.bvid ?? ''), num: Math.max(1, Number(args.num) || 30) },onFreshRead?{onFreshRead}:undefined)
     },
   })
 
@@ -7453,14 +7532,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     finally{semanticBootPending=false;refreshCfg()}
   },'语义模型启动与索引同步').catch(error=>{semanticBootPending=false;try{refreshCfg()}catch{};log('语义启动核验失败：'+String(error?.message||error).slice(0,140))})
 
-  const emotionWakeTimers=new Set()
-  instanceShutdown.register('emotion-wake-timers',()=>{for(const timer of emotionWakeTimers)clearTimeout(timer);emotionWakeTimers.clear();return true})
-  const scheduleEmotionRecall=()=>{
-    const policy=automaticSession.capture()
-    if(instanceWork.isClosed()||!automaticSession.current()||!automaticSession.isCurrent(policy))return
-    const wake=setTimeout(()=>{emotionWakeTimers.delete(wake);if(!instanceWork.isClosed()&&automaticSession.isCurrent(policy))void instanceWork.run(()=>automaticSession.run(policy,()=>emotionRecall?.tick()),'情绪回忆').catch(e=>log('情绪回忆唤醒失败：'+String(e?.message||e).slice(0,100)))},8000);emotionWakeTimers.add(wake);wake.unref?.()
-  }
-  let emotionRecall=null // dev.3: receive real event/emotion triggers after recall engine starts
+  let emotionRecall=null // Compatibility status/preview for the paused legacy recall engine.
   lifeReflection = createLifeReflection({
     automaticSession,
     dataDir: stateDir,
@@ -7505,7 +7577,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     },
     invokeModel: (prompt,maxChars,opt={}) => invokeInteractionPrompt(prompt,maxChars,{...opt,modelRoute:'reflection'}),
     commitMemories: (items) => longTermMemory.addReflectedMemories(items),
-    onEmotion: ({mood,intensity,additionalFeelings,source='life-reflection',summary='',eventKey=''})=>{try{const result=emotionalState.update({mood,intensity,additionalFeelings,source,summary,eventKey});if(result?.duplicate!==true&&emotionRecall){scheduleEmotionRecall()}return result}catch(e){log('人生反思情绪更新失败：'+String(e?.message||e).slice(0,100));return {ok:false}}},
+    onEmotion: ({mood,intensity,additionalFeelings,source='life-reflection',summary='',eventKey=''})=>{try{return emotionalState.update({mood,intensity,additionalFeelings,source,summary,eventKey})}catch(e){log('人生反思情绪更新失败：'+String(e?.message||e).slice(0,100));return {ok:false}}},
     logger: {warn:(m)=>log('⚠️ '+m),info:(m)=>log(m)},
   })
   lifeReflection.start()
@@ -7548,10 +7620,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // A trusted source's completion is an ordinary Life memory event.
   // The coordinator performs durable deduplication; archives are NEVER queried
   // to rebuild a forgotten episode. The embedding index follows live memory.
-  const rememberVerifiedLifeAction=async proof=>{
+  const rememberVerifiedLifeAction=async(proof,{isCurrent}={})=>{
     const event=verifiedLifeActionEvent(proof)
     if(!event||event.accountTag!==trustedLifeAccountTag())return {ok:false,reason:'action-memory-scope-invalid'}
-    const result=await lifeMemoryCoordinator.recordEvents([event],{reflect:false})
+    const result=await lifeMemoryCoordinator.recordEvents([event],{reflect:false,isCurrent})
     // Exact admission is distinct from queue-wide success. The Gateway still
     // has to find the live source before the optional same-turn imprint.
     if(result?.admitted===true&&!result.duplicate)Object.defineProperty(result,'actionEvent',{value:event})
@@ -8974,7 +9046,6 @@ logger:{warn:m=>log('社交意图：'+m)}
     getComments: (opt) => recentComments(stateDir,{...opt,recipientMetadataDir:accountRuntimeDir}),
     onNewEvents: (_sid,events) => {
       void lifeMemoryCoordinator?.recordEvents(events,{reflect:true}).catch(e=>log('主 Session 经历同步待补偿：'+String(e?.message||e).slice(0,130)));
-      if(emotionRecall&&events.some(x=>['watch','comment'].includes(x.kind))){scheduleEmotionRecall()}
     },
     logger: {warn:(m)=>log('⚠️ '+m),info:(m)=>log(m)},
   })
@@ -9003,28 +9074,13 @@ logger:{warn:m=>log('社交意图：'+m)}
   mainSessionBridge.start()
   instanceShutdown.register('main-session-bridge',()=>{mainSessionCompactor.stop();return mainSessionBridge.closeAndWait()})
   ctx.effect(() => () => { mainSessionCompactor.stop(); mainSessionBridge.stop() }, 'bili-duty: 主 Session 记忆桥')
-  // 情绪触发自主回忆独立于自主待办：主人分别授权主 Session 和 B站私信。
-  // 决策模型没有写入工具；实际发送只能通过这里固定的主人目标和宿主 Session。
+  // 旧情绪回忆保留暂停状态、配置和诊断；不再连接生产模型、证据读取或外发通道。
   emotionRecall=createEmotionRecall({
     automaticSession,
-    paused:true, // 2.6.0: outgoing emotion/recollection outreach suspended until 2.6.1
-    dataDir:stateDir,getConfig:()=>{refreshCfg();return cfg},getEmotion:()=>emotionalState.snapshot(),
-    getRecentEvents:()=>lifeMemory?.recentEmotionEvents(120)||[],
-    getMemories:()=>longTermMemory.activeMemories(),
-    getEvidenceRows:(rows)=>lifeMemory?.emotionEvidence(rows)||[],
-    invokeModel:(prompt,maxChars)=>invokeInteractionPrompt(prompt,maxChars,{modelRoute:'interaction'}),
-    canMain:()=>mainSessionBridge.canShare(),
-    sendMain:({text})=>mainSessionBridge.shareRecall(text),
-    sendDm:async({uid,text})=>{
-      refreshCfg();if(cfg.masterEnabled!==true||cfg.emotionRecallEnabled!==true||cfg.emotionRecallDmEnabled!==true||String(cfg.dmOwnerUid||'')!==String(uid))return {ok:false,error:'主人私信分享权限已关闭或目标 UID 不匹配'}
-      const r=await lifeSocialWrite('dm',()=>call('bili_send_message',{
-        receiver_uid:Number(uid),text:String(text).slice(0,230)}))
-      return r?.success===true?{ok:true}:{ok:false,error:String(r?.error||r?.message||'B站没有确认私信发送成功')}
-    },logger:{warn:m=>log('情绪回忆：'+m)}
+    paused:true,
+    dataDir:stateDir,getConfig:()=>{refreshCfg();return cfg}
   })
-  emotionRecall.start()
   instanceShutdown.register('emotion-recall-periodic',()=>emotionRecall.closeAndWait())
-  ctx.effect(()=>()=>emotionRecall.stop(),'bili-duty: 情绪驱动自主回忆')
 
   // 生活动态仅使用可衰减的公开经历证据：视频和鱼鱼本人已确认发表的公开文字。
   // 公开发布与模型生成严格分离：生成模型不挂 B站发送工具，实际发布由受限 Python 路径执行。

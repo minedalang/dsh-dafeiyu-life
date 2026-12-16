@@ -5,8 +5,10 @@ import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {createHash} from 'node:crypto'
-import {createLifeMemoryGateway,episodeHalfLife,preserveLiveSocialFeeling} from '../lib/life-memory-gateway.mjs'
+import {createHash,randomUUID} from 'node:crypto'
+import {createRequire} from 'node:module'
+let DatabaseSync;try{({DatabaseSync}=createRequire(import.meta.url)('node:sqlite'))}catch{}
+import {createLifeMemoryGateway,episodeHalfLife,preserveLiveSocialFeeling,publicWatchFeelingUpdateId,originalPublicWatchDigest} from '../lib/life-memory-gateway.mjs'
 import {createLifeReflection} from '../lib/life-reflection.mjs'
 import {createMemoryRetriever} from '../lib/memory-retriever.mjs'
 import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
@@ -14,7 +16,19 @@ import {createInteractionBatcher} from '../lib/interaction-batch.mjs'
 import {projectSharedVideoObservation,sharedVideoReadFailure} from '../lib/shared-video-observation.mjs'
 import {createLongTermMemory} from '../lib/long-term-memory.mjs'
 import {buildVideoPerceptionHandoff,projectVideoModelView,projectVideoRevisitModelView,projectVideoTodoModelView} from '../lib/video-perception-handoff.mjs'
-import {registeredLifeTool,registeredLifeRead,executeRegisteredLifeRead} from '../lib/life-agent-read-runtime.mjs'
+import {registeredLifeTool,registeredLifeRead,executeRegisteredLifeRead,executeMainSessionOwnerWrite} from '../lib/life-agent-read-runtime.mjs'
+import {verifiedLifeActionEvent,verifiedOwnerDmActionProof,verifiedOwnerPlatformActionProof,verifiedOwnerTodoActionProof,isOwnerExperienceRead,verifiedOwnerDirectReadProof} from '../lib/life-action-memory.mjs'
+import {createLifePublicReadCoalescer} from '../lib/life-public-read-coalescer.mjs'
+import {createLifeMemoryCoordinator} from '../lib/life-memory-coordinator.mjs'
+import {createLifeWillingness} from '../lib/life-willingness.mjs'
+import {createOwnerTodoEngine,WRITE_TODO_TYPES,READ_TODO_TYPES} from '../lib/owner-todos.mjs'
+import {normalizeFriendDirectory} from '../lib/friend-directory.mjs'
+import {AsyncLocalStorage} from 'node:async_hooks'
+import {contentRef,validDynamicId,validCommentId} from '../lib/bili-content-ref.mjs'
+import {createReadActionExecutionGate,readToolAction} from '../lib/read-action-execution-gate.mjs'
+import {selectSearchVideos} from '../lib/owner-dm-agent.mjs'
+import {selectRelevantSearchVideos} from '../lib/todo-search-context.mjs'
+import {confirmedOwnerCommentReceipt} from '../lib/owner-comment-receipt.mjs'
 import {buildVideoEvidenceBundle} from '../lib/video-evidence-bundle.mjs'
 import {verifyVideoFocusReview} from '../lib/video-focus-review.mjs'
 import {buildVideoExplorationEvent} from '../lib/video-experience.mjs'
@@ -22,14 +36,14 @@ import {settleVerifiedVideoFeeling,attachVideoObservationReceipt,verifyEpisodeVi
 import {migrateEpisodicAuthority} from '../lib/episodic-cutover.mjs'
 import {createEmotionalState,parseVideoFeelingSignal} from '../lib/emotional-state.mjs'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
-import {verifiedCompletedVideoTodo} from '../lib/life-video-episode-evidence.mjs'
+import {verifiedCompletedVideoTodo,settleVideoTodoRead} from '../lib/life-video-episode-evidence.mjs'
 import {discussionAccountTag} from '../lib/video-discussion-diagnostics.mjs'
 import {parseVideoFeelingDecision} from '../lib/life-continuation.mjs'
 import {createLifeMemoryBackup,inspectLifeMemoryBackup,restoreLifeMemoryBackup,planMissingPublicEpisodes,previewPortableMemoryRepair,repairMissingPublicEpisodes} from '../lib/data-backup.mjs'
 import {createLifeMemoryDetailStore} from '../lib/life-memory-details.mjs'
-import {readAuthoritativeEpisodicSnapshot,createAuthoritativeEpisodicStorage} from '../lib/episodic-authority.mjs'
+import {readAuthoritativeEpisodicSnapshot,createAuthoritativeEpisodicStorage,EPISODIC_SQLITE_FILE} from '../lib/episodic-authority.mjs'
 import {expandVideoObservationGroups,packVideoObservationGroups} from '../lib/video-memory-observation-groups.mjs'
-import {mkdirSync,writeFileSync} from 'node:fs'
+import {mkdirSync,writeFileSync,renameSync} from 'node:fs'
 const A='a'.repeat(16),B='b'.repeat(16),BV='BV1234567890',T=Date.parse('2026-12-15T12:00:00Z')
 const op=n=>n.toString(16).padStart(32,'0')
 const id=n=>'e-'+createHash('sha256').update('video-explore:'+op(n)).digest('hex').slice(0,18)
@@ -334,23 +348,146 @@ for(const engine of ['json','sqlite'])for(const revokedId of [1,2])test('portabl
  assert.equal(f.record(lost).ok,false)
 })
 
-for(const engine of ['json','sqlite'])test('strict missing-row repair restores only the unchanged original observation, not a later feeling: '+engine,t=>{
- const f=fixture(t);f.time(Date.now()-10000)
+// Real archive / backup / authority roundtrip, including packed children.
+const archiveRows=bundle=>Object.entries(bundle.files).filter(([p])=>p.startsWith('life-memory/archive/')).flatMap(([path,text])=>text.trim().split('\n').filter(Boolean).map(line=>({path,row:JSON.parse(line)})))
+const repairSetup=f=>{
+ f.time(Date.now()-10000)
  writeFileSync(join(f.dir,'character-identity.json'),JSON.stringify({version:1,id:'11111111-1111-4111-8111-111111111111',createdAt:1}))
  mkdirSync(join(f.dir,'detail-protection'),{recursive:true});writeFileSync(join(f.dir,'detail-protection','revocations-v1.json'),JSON.stringify({version:1,ids:[]}))
- f.observation(1);assert.equal(f.record(f.observation(2)).ok,true);f.focus(3)
+}
+const backupEdit=(bundle,path,value)=>{const result=structuredClone(bundle);result.files[path]=value;result.hashes[path]=createHash('sha256').update(JSON.stringify(value)).digest('hex');return result}
+const removeEpisode=(f,ids)=>{
+ const file=join(f.dir,'life-memory','episodic.json'),snapshot=readAuthoritativeEpisodicSnapshot(file).snapshot
+ const rows=expandVideoObservationGroups(snapshot.episodes)
+ createAuthoritativeEpisodicStorage(file).replace({...snapshot,episodes:packVideoObservationGroups(rows.filter(e=>!ids.includes(e.id)))})
+ return rows
+}
+for(const engine of ['json','sqlite'])test('strict missing-row repair verifies unchanged and later full feeling / independent zero imprint: '+engine,t=>{
+ const f=fixture(t);repairSetup(f)
+ f.observation(1);const second=f.observation(2),third=f.focus(3);f.observation(4)
  if(engine==='sqlite')f.migrate()
- const backup=createLifeMemoryBackup(f.dir),file=join(f.dir,'life-memory','episodic.json'),snapshot=readAuthoritativeEpisodicSnapshot(file).snapshot
- const rows=expandVideoObservationGroups(snapshot.episodes),original=rows.find(e=>e.id===id(1)),changed=rows.find(e=>e.id===id(2));assert.ok(changed.emotionObservation)
- const next={...snapshot,episodes:packVideoObservationGroups(rows.filter(e=>e.id!==id(1)&&e.id!==id(2)))}
- createAuthoritativeEpisodicStorage(file).replace(next)
+ const originalBackup=createLifeMemoryBackup(f.dir)
+ assert.equal(f.record(second,{emotionImprint:.6}).ok,true)
+ assert.equal(f.record(third,{mood:undefined,intensity:undefined,additionalFeelings:undefined,emotionImprint:0}).ok,true)
+ assert.equal(f.record(second).duplicate,true)
+ const backup=createLifeMemoryBackup(f.dir);assert.doesNotThrow(()=>inspectLifeMemoryBackup(backup,{requireComplete:false}))
+ const receipts=archiveRows(backup),updates=receipts.filter(x=>x.row.event.kind==='watch-feeling-update')
+ assert.equal(updates.length,2)
+ for(const {row} of updates){
+  const original=receipts.find(x=>x.row.id===row.event.parentMemoryId).row
+  assert.equal(row.event.originalSha256,original.originalPublicWatchSha256)
+  assert.equal(row.id,publicWatchFeelingUpdateId(original.id))
+  assert.deepEqual(Object.keys(row.event).sort(),['accountTag','at','kind','originalSha256','parentMemoryId','updatedSha256'])
+ }
+ // Ordinary old portable restore must preserve the live history AND the
+ // compatible locally committed archive suffix, without replaying the signal.
+ restoreLifeMemoryBackup(f.dir,originalBackup);f.reopen()
+ const restored=createLifeMemoryBackup(f.dir)
+ assert.deepEqual(archiveRows(restored),receipts)
+ // The older portable snapshot restores its original metadata clock; a
+ // subsequent real admission advances the original retention history.
+ f.observation(5)
+ const rows=removeEpisode(f,[id(1),id(2),id(3)])
  const current=createLifeMemoryBackup(f.dir),options={sameCharacter:true,accountTag:A,now:Date.now()},plan=planMissingPublicEpisodes(current,backup,options)
- assert.deepEqual(plan.rows.map(e=>e.id),[id(1)],plan.reason);assert.deepEqual({...plan.rows[0]},{...original})
- const preview=previewPortableMemoryRepair(current,backup,'scope',options);assert.equal(preview.missingEpisodes,1)
- assert.equal(repairMissingPublicEpisodes(f.dir,backup,options,preview.revision,'scope'),1)
- f.reopen();assert.ok(f.recall(1));assert.equal(f.recall(2),undefined);assert.ok(f.recall(3));
- const after=createLifeMemoryBackup(f.dir);for(const path of Object.keys(current.files).filter(p=>p.startsWith('life-memory/archive/')))assert.equal(after.files[path],current.files[path])
- assert.equal(planMissingPublicEpisodes(after,backup,options).rows.length,0)
+ assert.deepEqual(plan.rows.map(e=>e.id),[id(1),id(2),id(3)],plan.reason)
+ for(const e of plan.rows)assert.deepEqual({...e},{...rows.find(x=>x.id===e.id)})
+ const changed=plan.rows[1];assert.equal(changed.emotionImprint,.6);assert.ok(changed.emotionObservation);assert.equal(plan.rows[2].emotionImprint,0);assert.equal(plan.rows[2].emotionObservation,undefined)
+ for(const {row} of updates)assert.equal(row.event.updatedSha256,originalPublicWatchDigest(plan.rows.find(e=>e.id===row.event.parentMemoryId)))
+ // Old original backup cannot undo a known later update.
+ assert.deepEqual(planMissingPublicEpisodes(current,originalBackup,options).rows.map(e=>e.id),[id(1)])
+ const preview=previewPortableMemoryRepair(current,backup,'scope',options);assert.equal(preview.missingEpisodes,3)
+ assert.equal(repairMissingPublicEpisodes(f.dir,backup,options,preview.revision,'scope'),3)
+ f.reopen();assert.ok(f.recall(1));assert.ok(f.recall(2).historicalFeeling);assert.ok(f.recall(3));assert.ok(f.recall(4));assert.equal(f.record(second).duplicate,true)
+ const after=createLifeMemoryBackup(f.dir);assert.deepEqual(archiveRows(after),archiveRows(current));assert.equal(planMissingPublicEpisodes(after,backup,options).rows.length,0)
+})
+for(const engine of ['json','sqlite'])test('strict updated row refuses forged, absent, duplicate, conflicting or revoked proof: '+engine,t=>{
+ const f=fixture(t);repairSetup(f);const observation=f.observation(1);f.observation(2)
+ if(engine==='sqlite')f.migrate()
+ assert.equal(f.record(observation,{emotionImprint:.4}).ok,true)
+ const backup=createLifeMemoryBackup(f.dir),name='life-memory/episodic.json',receipt=archiveRows(backup).find(x=>x.row.event.kind==='watch-feeling-update'),path=receipt.path
+ removeEpisode(f,[id(1)])
+ const current=createLifeMemoryBackup(f.dir),options={sameCharacter:true,accountTag:A,now:Date.now()},count=(a,b,o=options)=>planMissingPublicEpisodes(a,b,o).rows.length
+ assert.equal(count(current,backup),1)
+ const mutateArchive=(bundle,fn)=>backupEdit(bundle,path,bundle.files[path].trim().split('\n').map(JSON.parse).flatMap(r=>r.id===receipt.row.id?fn(r):[r]).map(r=>JSON.stringify(r)).join('\n')+'\n')
+ const mutateEpisode=fn=>{const data=JSON.parse(backup.files[name]),rows=expandVideoObservationGroups(data.episodes);fn(rows.find(e=>e.id===id(1)));return backupEdit(backup,name,JSON.stringify({...data,episodes:packVideoObservationGroups(rows)}))}
+ for(const fn of [e=>{e.emotionImprint=.9},e=>{e.emotionObservation.mood='joyful'},e=>{delete e.emotionObservation},e=>{e.text+='篡改'},e=>{e.reinforceCount=2}])assert.equal(count(current,mutateEpisode(fn)),0)
+ const absent=mutateArchive(backup,()=>[]),absentCurrent=mutateArchive(current,()=>[])
+ assert.equal(count(current,absent),0);assert.equal(count(absentCurrent,backup),0);assert.equal(count(absentCurrent,absent),0)
+ const duplicate=mutateArchive(backup,r=>[r,r]),duplicateCurrent=mutateArchive(current,r=>[r,r]);assert.equal(count(duplicateCurrent,duplicate),0)
+ const conflict=r=>[{...r,event:{...r.event,originalSha256:'f'.repeat(64)}}]
+ assert.equal(count(mutateArchive(current,conflict),mutateArchive(backup,conflict)),0)
+ assert.equal(count(current,mutateArchive(backup,conflict)),0)
+ const extra=r=>[{...r,event:{...r.event,emotionImprint:.4}}];const invalid=mutateArchive(backup,extra)
+ assert.throws(()=>inspectLifeMemoryBackup(invalid,{requireComplete:false}),/永久档案备份无效/)
+ assert.equal(count(mutateArchive(current,extra),invalid),0)
+ assert.equal(count(current,backup,{...options,accountTag:B}),0)
+ createLifeMemoryDetailStore({dataDir:f.dir}).purge([id(1)]);assert.equal(count(createLifeMemoryBackup(f.dir),backup),0)
+})
+for(const engine of ['json','sqlite'])test('failed optional archive write never rolls back a committed feeling or fabricates a repair witness: '+engine,t=>{
+ const f=fixture(t);repairSetup(f);const observation=f.observation(1);f.observation(2)
+ if(engine==='sqlite')f.migrate()
+ const prior=createLifeMemoryBackup(f.dir),path=archiveRows(prior)[0].path,target=join(f.dir,path)
+ renameSync(target,target+'.saved');mkdirSync(target)
+ try{assert.equal(f.record(observation).ok,true);assert.ok(f.recall(1).historicalFeeling)}finally{rmSync(target,{recursive:true});renameSync(target+'.saved',target)}
+ assert.equal(f.record(observation).duplicate,true)
+ const backup=createLifeMemoryBackup(f.dir);assert.deepEqual(archiveRows(backup),archiveRows(prior));removeEpisode(f,[id(1)])
+ assert.equal(planMissingPublicEpisodes(createLifeMemoryBackup(f.dir),backup,{sameCharacter:true,accountTag:A,now:Date.now()}).rows.length,0)
+})
+for(const engine of ['json','sqlite'])test('failed authority commit never publishes a feeling update witness: '+engine,t=>{
+ const f=fixture(t);repairSetup(f);const observation=f.observation(1)
+ if(engine==='sqlite')f.migrate()
+ const prior=createLifeMemoryBackup(f.dir),file=join(f.dir,'life-memory','episodic.json');let calls=0,moved=false
+ // At the final existing authorization check, temporarily make the logical
+ // authority path unavailable. The actual engine rejects the write.
+ try{assert.throws(()=>f.record(observation,{isCurrent:()=>{if(++calls===3){renameSync(file,file+'.saved');mkdirSync(file);moved=true}return true}}));assert.equal(moved,true)}
+ finally{if(moved){rmSync(file,{recursive:true});renameSync(file+'.saved',file)}}
+ const after=createLifeMemoryBackup(f.dir);assert.deepEqual(archiveRows(after),archiveRows(prior));assert.equal(f.recall(1).historicalFeeling,undefined)
+ assert.equal(f.record(observation).ok,true);assert.equal(archiveRows(createLifeMemoryBackup(f.dir)).filter(x=>x.row.event.kind==='watch-feeling-update').length,1)
+})
+test('SQLite rollback of a real row update does not publish a recovery witness',{skip:!DatabaseSync},t=>{
+ const f=fixture(t);repairSetup(f);const observation=f.observation(1);f.migrate()
+ const prior=createLifeMemoryBackup(f.dir),db=new DatabaseSync(join(f.dir,'life-memory',EPISODIC_SQLITE_FILE))
+ try{
+  db.exec("CREATE TRIGGER fail_feeling BEFORE UPDATE ON episodic_rows BEGIN SELECT RAISE(ROLLBACK,'intentional feeling rollback'); END;")
+  assert.throws(()=>f.record(observation),/intentional feeling rollback/)
+  assert.deepEqual(archiveRows(createLifeMemoryBackup(f.dir)),archiveRows(prior));assert.equal(f.recall(1).historicalFeeling,undefined)
+ }finally{db.exec('DROP TRIGGER IF EXISTS fail_feeling');db.close()}
+ assert.equal(f.record(observation).ok,true);assert.equal(archiveRows(createLifeMemoryBackup(f.dir)).filter(x=>x.row.event.kind==='watch-feeling-update').length,1)
+})
+test('post-commit archive clock may be later than the logical commit clock, but not later than backup capture',t=>{
+ const f=fixture(t);repairSetup(f);const observation=f.observation(1);let checks=0
+ assert.equal(f.record(observation,{isCurrent:()=>{if(++checks===3)f.time(f.clock+10);return true}}).ok,true)
+ const backup=createLifeMemoryBackup(f.dir),receipt=archiveRows(backup).find(x=>x.row.event.kind==='watch-feeling-update')
+ assert.ok(Date.parse(receipt.row.recordedAt)>JSON.parse(backup.files['life-memory/episodic.json']).updatedAt)
+ removeEpisode(f,[id(1)]);const current=createLifeMemoryBackup(f.dir),options={sameCharacter:true,accountTag:A,now:Date.now()}
+ assert.equal(planMissingPublicEpisodes(current,backup,options).rows.length,1)
+ const earlier={...backup,createdAt:new Date(receipt.row.event.at).toISOString()}
+ assert.equal(planMissingPublicEpisodes(current,earlier,options).rows.length,0)
+})
+test('a post-feeling witness cannot authenticate a different pre-settlement full row',t=>{
+ const f=fixture(t);repairSetup(f);const observation=f.observation(1),file=join(f.dir,'life-memory','episodic.json')
+ const snapshot=readAuthoritativeEpisodicSnapshot(file).snapshot;snapshot.episodes[0].text+='合法后续内容变更'
+ createAuthoritativeEpisodicStorage(file).replace(snapshot)
+ assert.equal(f.record(observation).ok,true)
+ const backup=createLifeMemoryBackup(f.dir),receipts=archiveRows(backup),witness=receipts.find(x=>x.row.event.kind==='watch-feeling-update').row
+ assert.notEqual(witness.event.originalSha256,receipts.find(x=>x.row.id===id(1)).row.originalPublicWatchSha256)
+ removeEpisode(f,[id(1)])
+ assert.equal(planMissingPublicEpisodes(createLifeMemoryBackup(f.dir),backup,{sameCharacter:true,accountTag:A,now:Date.now()}).rows.length,0)
+})
+test('portable archive preservation does not discard new private rows or prevent replacing a damaged archive',t=>{
+ const f=fixture(t);repairSetup(f);assert.equal(f.record(f.observation(1)).ok,true)
+ const old=createLifeMemoryBackup(f.dir),path=archiveRows(old)[0].path,target=join(f.dir,path)
+ f.observation(2,{source:'main-session'});const newer=createLifeMemoryBackup(f.dir)
+ assert.equal(archiveRows(newer).length,3)
+ writeFileSync(target,old.files[path]);restoreLifeMemoryBackup(f.dir,newer)
+ assert.equal(readFileSync(target,'utf8'),newer.files[path])
+ writeFileSync(target,'broken archive');restoreLifeMemoryBackup(f.dir,newer)
+ assert.equal(readFileSync(target,'utf8'),newer.files[path])
+})
+test('private Session feeling never creates a public update witness',t=>{
+ const f=fixture(t);repairSetup(f);const observation=f.observation(1,{source:'main-session'})
+ assert.equal(f.record(observation,{ownerSession:true,emotionImprint:0}).ok,true)
+ assert.equal(archiveRows(createLifeMemoryBackup(f.dir)).filter(x=>x.row.event.kind==='watch-feeling-update').length,0)
 })
 
 // The original per-observation receipt is first-write immutable across normal
@@ -386,7 +523,7 @@ test('portable restore never grafts a live feeling onto different visual evidenc
 })
 
 // Actual registered host wrapper, claimed main Session, mounted feeling tool and Gateway.
-function mainFeelingFixture(t,f,{todoEngine=null,executeTodo}={}){
+function mainFeelingFixture(t,f,{todoEngine=null,executeTodo,dm=null}={}){
  let mountedTodo
  const handlers=new Map(),tools=new Map(),hostTools=new Map(),chat=[];let epoch=1,turn=0,persona=true
  const agent={id:'room1',session:{id:'room1',snapshotEvents:()=>[]},ctx:{on:(n,h)=>{handlers.set(n,h);return()=>handlers.delete(n)},systemPrompt:{section:()=>()=>{},context:()=>()=>{}},tools:{register:s=>{tools.set(s.name,s);return()=>{}}}}}
@@ -394,16 +531,53 @@ function mainFeelingFixture(t,f,{todoEngine=null,executeTodo}={}){
  const memory=createLongTermMemory({dataDir:f.dir,agents:{get:()=>agent},getConfig:()=>cfg,defineTool:x=>x,captureRecallObservation:()=>({accountTag:f.account(),epoch}),getTodoEngine:()=>todoEngine,runTodo:(...args)=>mountedTodo(...args),onOwnerEmotion:x=>{chat.push(x);return {ok:true}}})
  memory.start();t.after(()=>memory.stop())
  const state=createEmotionalState({dataDir:f.dir,now:()=>f.clock}),policy={mode:'autonomous-life',revision:1}
- const ctx={ctx:{tools:{register:s=>hostTools.set(s.name,s)}},defineTool:x=>x,instanceWork:{enter:()=>()=>{}},registeredLifeTool,registeredLifeRead,executeRegisteredLifeRead,isPrivateSessionRead:()=>false,platformReady:()=>true,integrationAvailable:()=>true,sessionIntegration:{getCapabilities:()=>({persona})},getSessionIntegration:()=>policy,accountBinding:{generation:()=>epoch,status:()=>({blocked:false})},trustedLifeAccountTag:f.account,refreshCfg:()=>{},cfg,longTermMemory:memory,projectVideoModelView,projectVideoRevisitModelView,projectVideoTodoModelView,verifiedCompletedVideoTodo,runOwnerTodoWithFollowup:executeTodo,mainSessionVideoFeelingSource,settleVerifiedVideoFeeling,lifeMemory:f.g,emotionalState:state}
+ const ctx={isOwnerExperienceRead,randomUUID,ctx:{tools:{register:s=>hostTools.set(s.name,s)}},defineTool:x=>x,instanceWork:{enter:()=>()=>{}},registeredLifeTool,registeredLifeRead,executeRegisteredLifeRead,isPrivateSessionRead:()=>false,platformReady:()=>true,integrationAvailable:()=>true,sessionIntegration:{getCapabilities:()=>({persona})},getSessionIntegration:()=>policy,accountBinding:{generation:()=>epoch,status:()=>({blocked:false})},trustedLifeAccountTag:f.account,refreshCfg:()=>{},cfg,longTermMemory:memory,projectVideoModelView,projectVideoRevisitModelView,projectVideoTodoModelView,verifiedCompletedVideoTodo,runOwnerTodoWithFollowup:executeTodo,mainSessionVideoFeelingSource,settleVerifiedVideoFeeling,lifeMemory:f.g,emotionalState:state}
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8').replaceAll('\r\n','\n'),a=source.indexOf('  const textOutput ='),b=source.indexOf("  tool({\n    name: 'bili_whoami'",a),c=source.indexOf('  const captureManualOwnerTurn='),d=source.indexOf('  const callOwnerManual=',c),e=source.indexOf('  const settleVideoObservationFeeling='),end=source.indexOf('  const readSharedVideoObservation=',e)
  assert.ok(a>=0&&b>a&&c>=0&&d>c&&e>=0&&end>e)
- runInNewContext(source.slice(a,b)+source.slice(c,d)+source.slice(e,end)+'\nglobalThis.register=tool;globalThis.mountedTodo=runMainSessionTodo',ctx)
+ let code=source.slice(a,b)+source.slice(c,d)+source.slice(e,end)
+ if(dm){
+  const {dispatch,onAdmission,modelDecision,platform,onPublicReflection,watchResult}=dm
+  cfg.friendDirectory=JSON.stringify([{uid:'4242',name:'测试好友',dm:true}])
+  const coordinator=createLifeMemoryCoordinator({dataDir:f.dir,memoryGateway:f.g,lifeReflection:{addEvents:events=>onPublicReflection?onPublicReflection(events):assert.fail('private action cannot enter public reflection')},getAccountTag:f.account,getAccountEpoch:()=>epoch,now:()=>f.clock})
+  const willing=createLifeWillingness({dataDir:f.dir,getAccountTag:f.account,getContext:()=>({voice:'鱼鱼'}),invokeModel:async()=>modelDecision?modelDecision():JSON.stringify({action:'act',candidateId:'owner-write',requestMatches:true,reason:'独立决定'}),now:()=>f.clock})
+  const readActionContext=new AsyncLocalStorage()
+  Object.assign(ctx,{verifiedLifeActionEvent,verifiedOwnerDmActionProof:o=>verifiedOwnerDmActionProof({...o,at:f.clock}),verifiedOwnerPlatformActionProof:o=>verifiedOwnerPlatformActionProof({...o,at:f.clock}),verifiedOwnerTodoActionProof,verifiedOwnerDirectReadProof:o=>verifiedOwnerDirectReadProof({...o,at:f.clock}),lifeMemoryCoordinator:onAdmission?{recordEvents:(...args)=>onAdmission(coordinator,...args)}:coordinator,
+   executeMainSessionOwnerWrite,lifeWillingness:willing,dmCapabilityDenial:()=>null,hasCredential:()=>true,normalizeFriendDirectory,
+   socialPolicyGate:{actor:()=>({role:'owner'})},call:dispatch,accountRuntimeDir:f.dir,resolveExistingDmContact:()=>({ok:true,uid:'4242',nickname:'测试好友',sourceMessageId:'verified-inbound'}),
+   executeWatchVideo:async()=>watchResult,settleVideoTodoRead,ownerTodos:todoEngine,currentLifePlans:o=>todoEngine.list(o),readActionContext,WRITE_TODO_TYPES,READ_TODO_TYPES,lifeSocialWrite:(_kind,execute)=>execute(),
+   ownerTodoFollowup:{queue:()=>{if(!platform)assert.fail('DM must not queue video followup');return {queued:false,reason:'test-no-followup'}}},lifeActionAttribution:{verified:()=>{if(!platform)assert.fail('DM must not become read episode');return {ok:true}}},log:()=>{}})
+  if(platform){Object.assign(cfg,{autoVideoLikeDailyLimit:10,commentDailyLimit:10});Object.assign(ctx,{contentRef,validDynamicId,validCommentId,confirmedOwnerCommentReceipt,readToolAction,readActionGate:createReadActionExecutionGate({dataDir:f.dir,getAccountScope:()=>f.account()+':test'}),selectSearchVideos,selectRelevantSearchVideos,stateDir:f.dir,dmCred:()=>({dedeuserid:'1234'})})}
+  Object.assign(ctx.accountBinding,{assertReady:()=>({activeUid:'1234'}),taskAllowed:()=>true})
+  const r=source.indexOf('  const rememberVerifiedLifeAction='),rEnd=source.indexOf('  // One-time per bound account migration',r)
+  const manualEnd=source.indexOf('  // 主 Session 的显式点赞入口',d),gateStart=source.indexOf('  const sessionManualGate ='),gateEnd=source.indexOf('  // An object identity',gateStart)
+  const dmName=source.indexOf("    name:'bili_send_message_manual',"),dmStart=source.lastIndexOf('  tool({',dmName),dmEnd=source.indexOf('  const parseMaybeJson =',dmStart),parseEnd=source.indexOf('  const executeOwnerTodo =',dmEnd)
+  const todoStart=source.indexOf('  const runOwnerTodoWithFollowup='),todoEnd=source.indexOf('  try{if(accountBinding.generation()===1)ownerTodos.syncRecommendations',todoStart),execEnd=source.indexOf("  tool({\n    name:'bili_growth_recall'",parseEnd)
+  assert.ok([r,rEnd,manualEnd,gateStart,gateEnd,dmStart,dmEnd,parseEnd,todoStart,todoEnd,execEnd].every(x=>x>=0))
+  // When exercising the actual TODO executor, use the original transaction
+  // and the real guarded write attempt; omit only unrelated platform reads.
+  code+=source.slice(r,rEnd)+source.slice(d,manualEnd)+source.slice(gateStart,gateEnd)+source.slice(dmEnd,parseEnd)+source.slice(dmStart,dmEnd)
+  if(platform){const platformName=source.indexOf("    name:'bili_video_collect_manual',"),platformStart=source.lastIndexOf('  tool({',platformName);code+=source.slice(manualEnd,gateStart)+source.slice(platformStart,dmStart)}
+  if(todoEngine){delete ctx.runOwnerTodoWithFollowup;code+=source.slice(todoStart,todoEnd)+source.slice(parseEnd,execEnd)}
+  if(dm.directRead){
+   const client={call:dispatch},readStart=source.indexOf('  // An object identity'),readEnd=source.indexOf('  // Private content is never mounted',readStart),callStart=source.indexOf('  const call = async (toolName, args, opts) => {'),callEnd=source.indexOf('  // Owner-only Debug uses',callStart)
+   assert.ok(readStart>=0&&readEnd>readStart&&callStart>=0&&callEnd>callStart)
+   Object.assign(ctx,{automaticSession:{current:()=>true},videoVisionState:{epoch:1},ensureMcp:async()=>client,mcp:client,mcpKey:'same',mcpKeyNow:()=> 'same',isReplyDispatch:()=>false,monitoredReadTools:new Set(['bili_search','bili_video_info','bili_comments','bili_user_videos','bili_user_dynamics','bili_comment_thread','bili_danmaku']),biliReadBudget:{guard:(_source,fn)=>fn(),status:()=>({blocked:false})},publicVideoReadCoalescer:createLifePublicReadCoalescer({now:()=>f.clock}),verifiedActionScope:()=>f.account()+':'+epoch})
+   ctx.accountBinding.enterPlatformOperation=()=>()=>{}
+   code+=source.slice(callStart,callEnd)+source.slice(readStart,readEnd)
+   for(const name of ['bili_search','bili_comments']){
+    const pos=source.indexOf("    name: '"+name+"',"),start=source.lastIndexOf('  tool({',pos),stop=source.indexOf('  tool({',pos)
+    assert.ok(start>=0&&stop>pos);code+=source.slice(start,stop)
+   }
+  }
+
+ }
+ runInNewContext(code+'\nglobalThis.register=tool;globalThis.mountedTodo=runMainSessionTodo',ctx)
  mountedTodo=ctx.mountedTodo
  for(const name of ['bili_watch_video','bili_life_consider_video','bili_video_revisit_moment'])ctx.register({name,execute:args=>args.result})
- const claim=()=>{const message={role:'user',id:'turn-'+(++turn),content:'看看这段视频吧'};handlers.get('agent/inbox/inserted')({message});handlers.get('agent/inbox/claimed')({message,turn})}
+ const claim=(text='看看这段视频吧')=>{const message={role:'user',id:'turn-'+(++turn),content:text};handlers.get('agent/inbox/inserted')({message});handlers.get('agent/inbox/claimed')({message,turn})}
  const execute=(result,name='bili_watch_video',exec={agent})=>hostTools.get(name).execute({result},exec)
  const feel=(args,exec={agent})=>tools.get('dafeiyu_feel').execute(args,exec)
- return {claim,execute,feel,state,chat,agent,executeTodo:(id,exec={agent})=>tools.get('dafeiyu_todo_execute').execute({id},exec),bump:()=>epoch++,end:()=>handlers.get('session/event')(agent.session,{type:'turn/end',data:{turn}}),persona:v=>persona=v}
+ return {claim,execute,feel,state,chat,agent,manual:(name,args,exec={agent})=>hostTools.get(name).execute(args,exec),executeTodo:(id,exec={agent})=>tools.get('dafeiyu_todo_execute').execute({id},exec),bump:()=>epoch++,end:()=>handlers.get('session/event')(agent.session,{type:'turn/end',data:{turn}}),persona:v=>persona=v}
 }
 function mainViewObservation(f,n,options={}){
  const original=f.observation(n,options),evidence=buildVideoEvidenceBundle({bvid:BV,info:original.info,visual:original.visual})
@@ -585,7 +759,7 @@ for(const mode of ['normal','skim','omit','duplicate','old-ref','cache','no-rece
  const proofs=[]
  const coordinator=createLifeMemoryCoordinator({dataDir:f.dir,memoryGateway:f.g,lifeReflection:{addEvents:()=>({ok:true})},getAccountTag:f.account,getAccountEpoch:()=>generation,now:()=>f.clock})
  const host=readFileSync(new URL('../index.js',import.meta.url),'utf8').replaceAll('\r\n','\n')
- const begin=host.indexOf('  const rememberVerifiedLifeAction=async proof=>{'),end=host.indexOf('  // One-time per bound account migration',begin)
+ const begin=host.indexOf('  const rememberVerifiedLifeAction='),end=host.indexOf('  // One-time per bound account migration',begin)
  assert.ok(begin>=0&&end>begin)
  const remember=runInNewContext(host.slice(begin,end)+'\nrememberVerifiedLifeAction',{verifiedLifeActionEvent,trustedLifeAccountTag:f.account,lifeMemoryCoordinator:coordinator})
  const view=(prompt,marker)=>{const line=prompt.split('\n').find(x=>x.startsWith(marker));return line?JSON.parse(line.slice(marker.length)):null}
@@ -681,4 +855,240 @@ for(const engine of ['json','sqlite'])test('portable restore respects live absen
  const after=f.g.decay().data.episodes
  assert.deepEqual({videoFeeling:after.find(e=>e.id===id(1)).emotionObservation,videoImprint:after.find(e=>e.id===id(1)).emotionImprint,otherImprint:after.find(e=>e.id===id(2)).emotionImprint,commentRestored:after.some(e=>e.id===comment.id),unrevokedRestored:after.some(e=>e.id===unrevoked.id)},
   {videoFeeling:undefined,videoImprint:undefined,otherImprint:0,commentRestored:false,unrevokedRestored:true})
+})
+
+// Public reflection must consume the complete live comment feeling independently
+// of the association projection, without mistaking an independent E for a mood.
+for(const mode of ['normal','imprint-only','emotion-off','disable-during-reflection','forget-during-reflection','account-change','sqlite'])test('public comment and video feelings share the live reflection batch: '+mode,async t=>{
+ const f=fixture(t),one=f.observation(1);assert.equal(f.record(one).ok,true)
+ const comment=(rpid,tag=A)=>({kind:'social',key:`social:1234:${BV}:${rpid}`,actorUid:'1234',bvid:BV,at:f.clock,text:'这段真实评论值得思考',accountTag:tag})
+ const e=comment('5678'),other=comment('5679'),foreign=comment('5680',B)
+ f.g.recordEvents([e,other,foreign]);
+ const imprintOnly=mode==='imprint-only',signal={accountTag:A,eventKey:e.key,at:f.clock,emotionImprint:0,...(imprintOnly?{}:{mood:'warm',intensity:2,additionalFeelings:additional})}
+ assert.equal(f.g.recordEpisodeEmotion(signal).ok,true)
+ const expected={mood:'warm',intensity:2,at:f.clock,source:'comment-model',additionalFeelings:additional}
+ if(mode==='sqlite'){assert.equal(f.migrate().ok,true);f.reopen()}
+ assert.equal(f.g.reflectionEvidence([e.key])[0].historicalFeeling,undefined)
+ if(mode==='emotion-off')f.cfg.emotionSystemEnabled=false
+ const live=f.g.reflectionEvidence([e.key,other.key,foreign.key],{includeEmotion:true})
+ assert.equal(live.length,2);assert.equal(live.find(x=>x.key===other.key).historicalFeeling,undefined)
+ assert.deepEqual(live.find(x=>x.key===e.key).historicalFeeling,imprintOnly||mode==='emotion-off'?undefined:expected)
+ assert.deepEqual(live.find(x=>x.key===e.key).associationEmotion,imprintOnly?undefined:{mood:'warm',intensity:2,at:f.clock,source:'comment-model'})
+ let calls=0,commits=0,payload
+ const reflection=createLifeReflection({dataDir:f.dir,getConfig:()=>f.cfg,getAccountTag:f.account,now:()=>f.clock,memoryGateway:f.g,logger:{warn(){}},commitMemories:()=>{commits++;return {added:0,rows:[]}},invokeModel:async p=>{
+  calls++;payload=JSON.parse(p.match(/^<candidate_data>\s*([\s\S]*?)\s*<\/candidate_data>/m)[1])
+  if(mode==='disable-during-reflection')f.cfg.emotionSystemEnabled=false
+  if(mode==='forget-during-reflection')f.time(T+400*86400000)
+  if(mode==='account-change')f.switch(B)
+  return JSON.stringify({memories:[],note:'没有新的长期认识',mood_update:{mood:'neutral',intensity:0}})
+ }})
+ reflection.addEvents([...f.events,e,other]);const result=await reflection.reflect({force:true});assert.equal(calls,1,JSON.stringify(result))
+ assert.equal(payload.length,3);const comments=payload.filter(row=>row.kind==='social');assert.equal(comments.length,2)
+ const historical=comments.filter(row=>row.historicalFeeling)
+ assert.equal(historical.length,imprintOnly||mode==='emotion-off'?0:1)
+ if(historical.length)assert.deepEqual(historical[0].historicalFeeling,expected)
+ assert.equal(comments.filter(row=>row.associationEmotion).length,imprintOnly?0:1)
+ assert.equal(payload.filter(row=>row.kind==='watch'&&row.historicalFeeling).length,mode==='emotion-off'?0:1)
+ assert.equal(result.ok,!['disable-during-reflection','forget-during-reflection','account-change'].includes(mode),JSON.stringify(result))
+ assert.equal(commits,result.ok?1:0);assert.ok(!readFileSync(reflection.file,'utf8').includes('historicalFeeling'))
+})
+
+// A comment-only batch must also be invalidated if the exact feeling changes;
+// a video in the same batch must not be the reason the guard happens to fire.
+for(const mode of ['disable','settle-during-model'])test('comment-only reflection revalidates full historical feeling: '+mode,async t=>{
+ const f=fixture(t),key=`social:1234:${BV}:5678`,event={kind:'social',key,actorUid:'1234',bvid:BV,at:f.clock,text:'这段真实评论值得思考',accountTag:A}
+ f.g.recordEvents([event]);const signal={accountTag:A,eventKey:key,at:f.clock,mood:'warm',intensity:2,additionalFeelings:additional}
+ if(mode==='disable')assert.equal(f.g.recordEpisodeEmotion(signal).ok,true)
+ let commits=0,calls=0
+ const reflection=createLifeReflection({dataDir:f.dir,getConfig:()=>f.cfg,getAccountTag:f.account,now:()=>f.clock,memoryGateway:f.g,logger:{warn(){}},commitMemories:()=>{commits++;return {added:0,rows:[]}},invokeModel:async p=>{
+  calls++;const [row]=JSON.parse(p.match(/^<candidate_data>\s*([\s\S]*?)\s*<\/candidate_data>/m)[1]);assert.equal(Boolean(row.historicalFeeling),mode==='disable')
+  if(mode==='disable')f.cfg.emotionSystemEnabled=false
+  else assert.equal(f.g.recordEpisodeEmotion(signal).ok,true)
+  return JSON.stringify({memories:[],note:'没有新的长期认识',mood_update:{mood:'neutral',intensity:0}})
+ }})
+ reflection.addEvents([event]);const result=await reflection.reflect({force:true});assert.equal(calls,1);assert.equal(result.ok,false,JSON.stringify(result));assert.equal(commits,0);assert.equal(reflection.status().pending,1)
+})
+
+// Existing private-action categories, actual original owner-write proof and
+// actual accepted TODO transaction. No Bilibili request or model API is used.
+for(const mode of ['send','reply','todo','todo-no-key','todo-wrong-recipient','no-key','wrong-recipient','omitted','duplicate','switch-after-send','switch-during-admission','admission-failure','emotion-off','forgotten','old-turn','memory-off','unclaimed','refused'])test('main Session private DM action imprint: '+mode,async t=>{
+ const f=fixture(t),todos=mode.startsWith('todo')?createOwnerTodoEngine({dataDir:f.dir,now:()=>f.clock}):null
+ const task=todos?.add({type:'dm_friend',uid:'4242',text:'私密测试正文',ownerAuthorized:true,title:'测试私信'},{source:'owner'}).item
+ if(todos)assert.equal(task?.ownerAuthorized,true)
+ let m,sends=0,votes=0
+ const original=()=>({ok:true,action:'dm',receiver_uid:mode.endsWith('wrong-recipient')?9999:4242,receipt:{success:true,data:mode.endsWith('no-key')?{}:{msg_key:'987654321012345678'},body:'私密回执内容'}})
+ m=mainFeelingFixture(t,f,{todoEngine:todos,dm:{modelDecision:()=>{votes++;return JSON.stringify({action:mode==='refused'?'skip':'act',...(mode==='refused'?{}:{candidateId:'owner-write'}),requestMatches:true,reason:'自然选择'})},dispatch:async(tool,args,{beforeDispatch})=>{
+  assert.equal(beforeDispatch(tool,args),true);sends++;if(mode==='switch-after-send')m.bump();return JSON.stringify(original())
+ },onAdmission:async(coordinator,...args)=>{if(mode==='admission-failure')throw Error('memory unavailable');if(mode==='switch-during-admission'){m.bump();return coordinator.recordEvents(...args)}return coordinator.recordEvents(...args)}}})
+ if(mode!=='unclaimed')m.claim('请给测试好友发私信：私密测试正文')
+ if(mode==='emotion-off')f.cfg.emotionSystemEnabled=false
+ if(mode==='memory-off')f.cfg.mainSessionMemoryEnabled=false
+ const send=()=>todos?m.executeTodo(task.id):m.manual(mode==='reply'?'bili_reply_existing_dm_manual':'bili_send_message_manual',mode==='reply'?{receiver_name:'测试好友',receiver_uid:'4242',text:'私密测试正文',confirm:true}:{receiver_uid:4242,text:'私密测试正文',confirm:true})
+ const raw=await send(),result=typeof raw==='string'?JSON.parse(raw):raw,view=todos?result.result?.data:result
+ const denied=['unclaimed','refused','switch-after-send','switch-during-admission','wrong-recipient'].includes(mode),noRef=denied||['no-key','todo-no-key','todo-wrong-recipient','admission-failure','emotion-off','memory-off'].includes(mode)
+ assert.equal(result.ok,!denied,JSON.stringify(result));assert.equal(Boolean(view?.observation_ref),!noRef,JSON.stringify(result))
+ assert.equal(sends,['unclaimed','refused'].includes(mode)?0:1);assert.equal(votes,todos||mode==='unclaimed'?0:1)
+ const rows=()=>f.g.decay().data.episodes.filter(e=>e.kind==='action')
+ assert.equal(rows().length,denied||['no-key','todo-no-key','todo-wrong-recipient','admission-failure','memory-off'].includes(mode)?0:1)
+ if(!rows().length)return
+ assert.equal(rows()[0].visibility,'private-action');assert.equal(rows()[0].action,mode==='reply'?'dm_reply':'friend_outreach')
+ assert.equal(rows()[0].recipientUid,undefined);assert.doesNotMatch(JSON.stringify(rows()),/私密测试正文|私密回执内容|987654321012345678|4242/)
+ assert.equal(f.g.recentPublicActionContext({accountTag:A}).length,0)
+ assert.equal(f.g.recall({domain:'bili-life',role:'owner',actorUid:'42'}).length,0)
+ if(noRef)return
+ assert.equal(view.observation_ref_scope,'action');assert.doesNotMatch(JSON.stringify(view),/ownerDmActionProof|sourceId/)
+ const feel=(E=0)=>m.feel({observation_ref:view.observation_ref,emotion_imprint:E})
+ assert.equal((await m.feel({observation_ref:view.observation_ref,mood:'warm',intensity:1,emotion_imprint:.5})).ok,false)
+ if(mode==='omitted'){assert.equal(rows()[0].emotionImprint,undefined);return}
+ if(mode==='forgotten')f.time(T+400*86400000)
+ if(mode==='old-turn'){m.end();m.claim('新的一轮')}
+ assert.equal((await feel()).ok,!['forgotten','old-turn'].includes(mode))
+ if(['forgotten','old-turn'].includes(mode)){assert.equal(rows()[0].emotionImprint,undefined);return}
+ assert.equal(rows()[0].emotionImprint,0);assert.equal(rows()[0].emotionObservation,undefined);assert.equal(m.chat.length,0);assert.equal(m.state.snapshot().history.length,0)
+ assert.equal((await feel(.8)).duplicate,true);assert.equal(rows()[0].emotionImprint,0)
+ if(mode==='duplicate'){
+  m.end();m.claim('请再次联系测试好友')
+  const repeated=await send(),r=typeof repeated==='string'?JSON.parse(repeated):repeated
+  assert.equal(r.ok,true);assert.equal(r.observation_ref,undefined);assert.equal(rows().length,1)
+ }
+})
+
+for(const engine of ['json','sqlite'])test('owner private action exact imprint survives restart and ordinary restore: '+engine,t=>{
+ const f=fixture(t),result={ok:true,receiver_uid:4242,receipt:{success:true,data:{msg_key:'receipt-12345'}}}
+ const proof=verifiedOwnerDmActionProof({action:'dm_reply',accountTag:A,receiverUid:'4242',result,at:T}),event=verifiedLifeActionEvent(proof)
+ assert.ok(event);assert.equal(f.g.recordEvents([event]).added,1)
+ if(engine==='sqlite')assert.equal(f.migrate().ok,true)
+ const older=createLifeMemoryBackup(f.dir),read=()=>f.g.decay().data.episodes.find(e=>e.key===event.key)
+ const opts={event,isCurrent:()=>true};assert.equal(f.g.inspectActionImprintSource(opts),null);assert.equal(f.g.recordActionImprint({...opts,emotionImprint:.7}).ok,false)
+ assert.equal(f.g.inspectActionImprintSource({...opts,ownerSession:true}).action,'dm_reply');assert.equal(f.g.recordActionImprint({...opts,ownerSession:true,emotionImprint:0}).ok,true)
+ f.reopen();assert.equal(read().emotionImprint,0);restoreLifeMemoryBackup(f.dir,older);f.reopen();assert.equal(read().emotionImprint,0)
+ f.switch(B);assert.equal(f.g.inspectActionImprintSource({...opts,ownerSession:true}),null);assert.equal(f.g.recordActionImprint({...opts,ownerSession:true,emotionImprint:.7}).ok,false)
+ f.switch(A);assert.equal(f.g.recentPublicActionContext({accountTag:A}).length,0);assert.equal(f.g.recall({domain:'bili-life',role:'owner',actorUid:'42'}).length,0)
+ const newer=createLifeMemoryBackup(f.dir),id=read().id;f.time(T+400*86400000);assert.equal(read()?.emotionImprint,undefined)
+ restoreLifeMemoryBackup(f.dir,newer);f.reopen();assert.equal(f.g.decay().data.episodes.find(e=>e.id===id).stage,'forgotten')
+})
+
+// Owner provenance does not change the nature of the experience.
+for(const [tool,args,receipt,action,visibility] of [
+ ['bili_video_like',{bvid:BV},{ok:true,liked:true,bvid:BV},'video_like','private-session'],
+ ['bili_video_collect_manual',{bvid:BV,folder_title:'私有夹'},{ok:true,collected:true,bvid:BV,folder:'私有夹'},'video_collect','private-session'],
+ ['bili_follow_creator_manual',{bvid:BV},{ok:true,action:'follow',bvid:BV,uid:4242},'video_follow','private-session'],
+ ['bili_unfollow_creator_manual',{uid:4242},{ok:true,action:'unfollow',uid:4242},'video_unfollow','private-session'],
+ ['bili_comment_manual',{bvid:BV,text:'已提交文字'},{ok:true,action:'comment',bvid:BV,receipt:{success:true,rpid_str:'987654321012345678'}},'video_comment','public-event'],
+ ['bili_comment_manual',{bvid:BV,text:'已提交文字',rpid:123,root:123},{ok:true,action:'reply',bvid:BV,receipt:{success:true,rpid_str:'987654321012345679'}},'comment_reply','public-event'],
+ ['bili_dynamic_comment_manual',{dynamic_id:'123456789012345678',text:'已提交文字'},{ok:true,dynamicId:'123456789012345678',sentRpid:'987654321012345678',targetRpid:'',root:''},'dynamic_comment','public-event']
+])test('owner verified action retains nature and independent scope: '+action,async t=>{
+ const f=fixture(t);let sends=0
+ const m=mainFeelingFixture(t,f,{dm:{platform:true,onPublicReflection:()=>({ok:true}),dispatch:async(name,args,{beforeDispatch})=>{assert.equal(beforeDispatch(name,args),true);sends++;return JSON.stringify(receipt)}}})
+ m.claim('主人私下委托内容');const raw=await m.manual(tool,{...args,reason:'私下动机',confirm:true}),r=typeof raw==='string'?JSON.parse(raw):raw
+ assert.equal(r.ok,true,JSON.stringify(r));assert.ok(r.observation_ref,JSON.stringify(r));assert.equal(sends,1)
+ const rows=()=>f.g.decay().data.episodes.filter(e=>e.kind==='action');assert.equal(rows().length,1);assert.equal(rows()[0].action,action);assert.equal(rows()[0].visibility,visibility)
+ if(visibility==='public-event')assert.match(rows()[0].text,/提交/)
+ assert.doesNotMatch(JSON.stringify(rows()),/主人私下委托内容|私下动机|已提交文字|私有夹|987654321012345678|4242/)
+ assert.equal((await m.feel({observation_ref:r.observation_ref,emotion_imprint:0})).ok,true);assert.equal(rows()[0].emotionImprint,0);assert.equal(m.state.snapshot().history.length,0)
+ assert.equal(Boolean(f.g.recentPublicActionContext({accountTag:A}).length),visibility==='public-event')
+ assert.equal((await m.feel({observation_ref:r.observation_ref,emotion_imprint:.6})).duplicate,true)
+})
+for(const mode of ['missing-id','wrong-bv','switch','old-turn','unclaimed','admission-failure'])test('owner non-DM source cannot fabricate or replay imprint: '+mode,async t=>{
+ const f=fixture(t);let sends=0,m
+ m=mainFeelingFixture(t,f,{dm:{platform:true,dispatch:async(name,args,{beforeDispatch})=>{assert.equal(beforeDispatch(name,args),true);sends++;if(mode==='switch')m.bump();return {ok:true,action:'comment',bvid:mode==='wrong-bv'?'BV9999999999':BV,receipt:{success:true,...(mode==='missing-id'?{}:{rpid_str:'1234567890'})}}},onAdmission:(coordinator,...args)=>{if(mode==='admission-failure')throw Error('test fault');return coordinator.recordEvents(...args)}}})
+ if(mode!=='unclaimed')m.claim('请发表这条评论');const raw=await m.manual('bili_comment_manual',{bvid:BV,text:'测试内容',confirm:true}),r=typeof raw==='string'?JSON.parse(raw):raw
+ assert.equal(sends,mode==='unclaimed'?0:1);assert.equal(Boolean(r.observation_ref),mode==='old-turn',JSON.stringify(r))
+ if(mode==='old-turn'){m.end();m.claim('下一轮');assert.equal((await m.feel({observation_ref:r.observation_ref,emotion_imprint:0})).ok,false)}
+ const rows=f.g.decay().data.episodes.filter(e=>e.kind==='action');assert.equal(rows.length,mode==='old-turn'?1:0);assert.ok(rows.every(e=>e.emotionImprint===undefined))
+})
+for(const [taskArgs,receipt,action,visibility] of [
+ [{type:'like_video',bvid:BV,ownerAuthorized:true},{ok:true,liked:true,bvid:BV},'video_like','private-session'],
+ [{type:'collect_video',bvid:BV,folderTitle:'私有夹',ownerAuthorized:true},{ok:true,collected:true,bvid:BV,folder:'私有夹'},'video_collect','private-session'],
+ [{type:'follow_creator',bvid:BV,ownerAuthorized:true},{ok:true,action:'follow',bvid:BV,uid:4242},'video_follow','private-session'],
+ [{type:'unfollow_creator',uid:'4242',ownerAuthorized:true},{ok:true,action:'unfollow',uid:4242},'video_unfollow','private-session'],
+ [{type:'comment_video',bvid:BV,text:'委托发表内容',ownerAuthorized:true},{ok:true,action:'comment',bvid:BV,receipt:{success:true,rpid_str:'1234567890'}},'video_comment','public-event'],
+ [{type:'search_videos',topic:'私下搜索主题'},{keyword:'私下搜索主题',count:0,videos:[]},'read_public_search','private-session'],
+ [{type:'inspect_creator_videos',uid:'4242'},{uid:4242,count:0,videos:[]},'todo_read','private-session'],
+ [{type:'inspect_my_space'},{uid:1234,count:0,videos:[]},'todo_read','private-session']
+])test('owner real nonvisual TODO exact completion: '+taskArgs.type,async t=>{
+ const f=fixture(t),todos=createOwnerTodoEngine({dataDir:f.dir,now:()=>f.clock});const task=todos.add({...taskArgs,title:'测试真实待办'},{source:'owner'}).item;assert.ok(task)
+ let calls=0;const m=mainFeelingFixture(t,f,{todoEngine:todos,dm:{platform:true,dispatch:async(name,args,options)=>{if(taskArgs.ownerAuthorized)assert.equal(options.beforeDispatch(name,args),true);calls++;return JSON.stringify(receipt)}}})
+ m.claim('执行待办');const r=await m.executeTodo(task.id),v=r.result?.data;assert.equal(r.ok,true,JSON.stringify(r));assert.ok(v?.observation_ref,JSON.stringify(r));assert.equal(calls,1)
+ const rows=()=>f.g.decay().data.episodes.filter(e=>e.kind==='action');assert.equal(rows().length,1);assert.equal(rows()[0].action,action);assert.equal(rows()[0].visibility,visibility);assert.doesNotMatch(JSON.stringify(rows()),/私下搜索主题|4242|私有夹|委托发表内容/)
+ assert.equal((await m.feel({observation_ref:v.observation_ref,emotion_imprint:0})).ok,true);assert.equal(rows()[0].emotionImprint,0);assert.equal(Boolean(f.g.recentPublicActionContext({accountTag:A}).length),visibility==='public-event')
+})
+for(const engine of ['json','sqlite'])test('owner session-scoped action retains original scope and E over portable restore: '+engine,t=>{
+ const f=fixture(t),proof=verifiedOwnerPlatformActionProof({target:{tool:'bili_video_like_manual',args:{bvid:BV}},row:{ok:true,liked:true,bvid:BV},executionId:'test-execution',accountTag:A,at:T}),event=verifiedLifeActionEvent(proof)
+ assert.equal(f.g.recordEvents([event]).added,1);if(engine==='sqlite')assert.equal(f.migrate().ok,true)
+ const old=createLifeMemoryBackup(f.dir),name='life-memory/episodic.json',data=JSON.parse(old.files[name]),row=data.episodes.find(e=>e.key===event.key);assert.equal(row.visibility,'private-session');row.visibility='public-event'
+ const bad=backupEdit(old,name,JSON.stringify(data)),opts={event,ownerSession:true,isCurrent:()=>true}
+ assert.equal(f.g.inspectActionImprintSource({...opts,ownerSession:false}),null);assert.equal(f.g.recordActionImprint({...opts,emotionImprint:0}).ok,true)
+ restoreLifeMemoryBackup(f.dir,bad);f.reopen();const saved=f.g.decay().data.episodes.find(e=>e.key===event.key);assert.equal(saved.visibility,'private-session');assert.equal(saved.emotionImprint,0);assert.equal(f.g.recentPublicActionContext({accountTag:A}).length,0)
+})
+test('owner skim TODO remains a real read rather than a visual observation',async t=>{
+ const f=fixture(t),todos=createOwnerTodoEngine({dataDir:f.dir,now:()=>f.clock}),task=todos.add({type:'watch_video',bvid:BV,viewDepth:'skim',title:'略看测试'},{source:'owner'}).item
+ const m=mainFeelingFixture(t,f,{todoEngine:todos,dm:{platform:true,watchResult:{ok:true,action:'watch',bvid:BV,viewDepth:'skim',info:{bvid:BV,title:'略看资料'}},dispatch:()=>assert.fail('unexpected external write')}})
+ m.claim('请略看资料');const r=await m.executeTodo(task.id);assert.equal(r.ok,true,JSON.stringify(r));const v=r.result.data;assert.equal(v.observation_ref_scope,'action',JSON.stringify(v));assert.ok(v.observation_ref)
+ assert.equal((await m.feel({observation_ref:v.observation_ref,emotion_imprint:.4})).ok,true);const rows=f.g.decay().data.episodes;assert.equal(rows.filter(e=>e.kind==='watch').length,0);assert.equal(rows.find(e=>e.kind==='action').action,'todo_read')
+})
+
+// Real registered host read, original MCP dispatch/coalescer, Coordinator and
+// same-turn model-facing tool result. The only fake is the external response.
+const directReadCases=[
+ ['bili_search',{keyword:'私下主题'},{keyword:'私下主题',count:0,videos:[]},'read_public_search'],
+ ['bili_video_info',{bvid:BV},{bvid:BV,title:'实际资料'},'read_video_metadata'],
+ ['bili_user_videos',{uid:4242},{uid:4242,page:1,count:0,videos:[]},'inspect_public_person'],
+ ['bili_comments',{bvid:BV},{bvid:BV,count:1,comments:[{content:'讨论正文'}]},'review_public'],
+ ['bili_comment_thread',{bvid:BV,root:123},{bvid:BV,root:'123',root_comment:{rpid:'123',content:'讨论正文'},replies:[],pages_read:1,target_found:false},'review_public'],
+ ['bili_danmaku',{bvid:BV},{bvid:BV,count:1,danmakus:[{text:'讨论正文',time:1}]},'review_public'],
+ ['bili_user_dynamics',{uid:4242},{ok:true,uid:'4242',count:1,visibility:'anonymous-public',dynamics:[{authorUid:'4242',dynamicId:'1234567890',text:'讨论正文'}]},'inspect_public_person']
+]
+const directView=raw=>typeof raw==='string'?JSON.parse(raw):raw
+for(const [tool,args,receipt,action] of directReadCases)test('owner direct fresh registered read: '+tool,async t=>{
+ const f=fixture(t);let reads=0
+ const m=mainFeelingFixture(t,f,{dm:{platform:true,directRead:true,dispatch:async(name,_args,options)=>{assert.equal(name,tool);assert.equal(options?.onFreshRead,undefined);reads++;return JSON.stringify(receipt)}}})
+ m.claim('主人私下请求');const raw=await m.manual(tool,args),r=directView(raw)
+ assert.equal(typeof raw,'string');assert.ok(r.observation_ref,JSON.stringify(r));assert.equal(r.observation_ref_scope,'action');assert.equal(reads,1)
+ const rows=()=>f.g.decay().data.episodes.filter(e=>e.kind==='action');assert.equal(rows().length,1);assert.equal(rows()[0].action,action);assert.equal(rows()[0].visibility,'private-session');assert.doesNotMatch(JSON.stringify(rows()),/私下主题|实际资料|4242|讨论正文|主人私下请求/)
+ assert.equal((await m.feel({observation_ref:r.observation_ref,emotion_imprint:0})).ok,true);assert.equal(rows()[0].emotionImprint,0);assert.equal(m.state.snapshot().history.length,0);assert.equal(f.g.recentPublicActionContext({accountTag:A}).length,0)
+})
+for(const mode of ['cache','failure','partial','mismatch','unclaimed','switch','admission-failure','old-turn','disabled'])test('owner direct read preserves original result and source boundary: '+mode,async t=>{
+ const f=fixture(t);let reads=0,m
+ const receipt=mode==='failure'?{ok:false,error:'读取失败'}:mode==='mismatch'?{bvid:'BV9999999999',title:'不同目标'}:mode==='partial'?{bvid:BV,count:1,comments:[{content:'部分'}],error:'部分读取失败'}:{bvid:BV,title:'实际资料'}
+ const tool=mode==='partial'?'bili_comments':'bili_video_info'
+ m=mainFeelingFixture(t,f,{dm:{platform:true,directRead:true,dispatch:async()=>{reads++;if(mode==='switch')m.bump();return JSON.stringify(receipt)},onAdmission:(coordinator,...args)=>{if(mode==='admission-failure')throw Error('test fault');return coordinator.recordEvents(...args)}}})
+ if(mode!=='unclaimed')m.claim();if(mode==='disabled')f.cfg.emotionSystemEnabled=false
+ const raw=await m.manual(tool,{bvid:BV}),r=directView(raw),hasRef=['cache','old-turn'].includes(mode)
+ assert.equal(Boolean(r.observation_ref),hasRef,JSON.stringify(r));assert.equal(reads,1)
+ if(mode==='switch')assert.equal(r.ok,false);else if(!hasRef)assert.equal(raw,JSON.stringify(receipt))
+ if(mode==='cache'){m.end();m.claim();const second=await m.manual(tool,{bvid:BV});assert.equal(second,JSON.stringify(receipt));assert.equal(reads,1);f.time(f.clock+41000);const third=directView(await m.manual(tool,{bvid:BV}));assert.ok(third.observation_ref);assert.notEqual(third.observation_ref,r.observation_ref);assert.equal(reads,2)}
+ if(mode==='old-turn'){m.end();m.claim();assert.equal((await m.feel({observation_ref:r.observation_ref,emotion_imprint:0})).ok,false)}
+ const rows=f.g.decay().data.episodes.filter(e=>e.kind==='action');assert.equal(rows.length,mode==='cache'?2:mode==='old-turn'||mode==='disabled'?1:0);assert.ok(rows.every(e=>e.emotionImprint===undefined))
+})
+
+for(const [name,args,row] of [
+ ['bili_search',{keyword:'原主题'},{keyword:'不同主题',count:0,videos:[]}],
+ ['bili_user_videos',{uid:4242},{uid:4242,page:2,count:0,videos:[]}],
+ ['bili_user_dynamics',{uid:4242},{ok:true,uid:'4242',count:0,visibility:'anonymous-public',dynamics:[],status:'empty-unverified'}],
+ ['bili_user_dynamics',{uid:4242},{ok:true,uid:'4242',count:1,visibility:'anonymous-public',dynamics:[{authorUid:'4243'}]}],
+ ['bili_comment_thread',{bvid:BV,root:123},{bvid:BV,root:'124',replies:[]}],
+ ['bili_danmaku',{bvid:BV},{bvid:BV,count:2,danmakus:[]}]
+])test('owner direct read preserves result without mismatched proof: '+name,async t=>{
+ const f=fixture(t),m=mainFeelingFixture(t,f,{dm:{platform:true,directRead:true,dispatch:async()=>JSON.stringify(row)}})
+ m.claim();assert.equal(await m.manual(name,args),JSON.stringify(row));assert.equal(f.g.decay().data.episodes.length,0)
+})
+for(const mode of ['switch','new-turn','forgotten'])test('owner direct read rechecks after authority admission: '+mode,async t=>{
+ const f=fixture(t);let m
+ m=mainFeelingFixture(t,f,{dm:{platform:true,directRead:true,dispatch:async()=>JSON.stringify({bvid:BV,title:'实际资料'}),onAdmission:async(coordinator,...args)=>{
+  const result=await coordinator.recordEvents(...args)
+  if(mode==='switch')m.bump();else if(mode==='new-turn'){m.end();m.claim('下一轮')}else f.time(f.clock+400*86400000)
+  return result
+ }}})
+ m.claim();const r=directView(await m.manual('bili_video_info',{bvid:BV}));assert.equal(r.observation_ref,undefined);if(mode==='switch')assert.equal(r.ok,false);else assert.equal(r.bvid,BV)
+ assert.ok(f.g.decay().data.episodes.every(e=>e.emotionImprint===undefined))
+})
+
+test('owner direct read preserves exact decimal IDs and original JSON text',async t=>{
+ const f=fixture(t),raw=' { "bvid": "'+BV+'", "count":1,"comments":[{"rpid":9007199254740993,"mid":9007199254740995,"content":"讨论正文"}] }\n'
+ const m=mainFeelingFixture(t,f,{dm:{platform:true,directRead:true,dispatch:async()=>raw}});m.claim()
+ const view=await m.manual('bili_comments',{bvid:BV}),v=JSON.parse(view)
+ assert.ok(v.observation_ref);assert.equal(view.slice(0,view.lastIndexOf(',"observation_ref":'))+'}\n',raw)
+ assert.ok(view.includes('9007199254740993')&&view.includes('9007199254740995'))
+ assert.equal((await m.feel({observation_ref:v.observation_ref,emotion_imprint:.5})).ok,true)
 })

@@ -5,6 +5,10 @@
 ## 一、系统全景
 
 ```mermaid
+%% 2.8.7-dev.5 §7.47：旧暂停情绪回忆解除生产事件唤醒、模型/证据读取及外发接线，旧配置、状态/预览 API 和历史诊断继续兼容；原反思情绪、经历接纳、新复杂情绪与自然 Life 联系不变。仍存在社会邀请旧好奇度/精力门禁及兼容状态消费者，完整旧计算/API 退役未完成。releaseReady:false。
+%% 2.8.7-dev.5 §7.46：主人主 Session 七种直接探索读取复用原新鲜 MCP 回执、权威 action 及同轮独立 E；缓存/合流复用、空或不可信结果不生成新引用，原 JSON 数字精度与私密会话范围保持。原观看、模型预算和公开权限不变；其他来源、旧情绪 API 仍待收口。releaseReady:false。
+%% 2.8.7-dev.5 §7.45：维护者批准经历性质、发起来源与隐私分开。主人真实非视觉行动及待办使用原 action 类别与精确完成回执；私信仍 private-action，账号操作/读取仅原 private-session，核验公开评论提交事实为 public-event（非当前展示证明）。真实观看仍 watch，原隐私不变；同轮可选 E 不改变心境。releaseReady:false。
+%% 2.8.7-dev.5 §7.43：仅清晰公开视觉观察的成功权威感受/E 结算后追加独立最小原档案更新见证；严格补缺核验双侧唯一见证、原/更新整行摘要及全部原门禁，旧无见证不补造，不进入回忆或改变冷回退。
 %% 2.8.7-dev.5 §7.36：同轮多观察逐窗引用、独立 E（可仅印记）复用原感受与记忆衰减，精确公开入站评论同样支持；原隐私、预算、撤销及严格补缺不变；其他来源仍开放。
 %% 2.8.7-dev.5 §7.34：统一视频感受语法，原各场景授权/观察身份/采样与活体复核保持；普通便携恢复同一清晰原证据时保留已结算感受，原撤销、冷回退及严格补缺边界不变；不自动换算 E。
 %% 2.8.7-dev.5 §7.33：主人主 Session 原私密反向视觉回忆和指定 BV 深层分页随精确活体观察提供历史感受，绑定原片段指纹、分页字节预算及授权交付复核；开关/遗忘/账号仍生效，公开索引、反思、动态、外发和其他联系人读取不扩展。
@@ -667,7 +671,7 @@ flowchart TB
   lifeHistory287["普通 Life 近期生活事实投影：活体公开行动／视觉／本人文字／反思；活动状态分列"]
   gateway -.-> lifeHistory287 -.-> planner
   %% @code lifeHistory287 | lib/autonomous-planner.mjs | const lifeHistory=
-  lifeVideoFeeling287["新鲜全局/逐窗局部/私信分享/待办同轮/主Session：实际交付精确引用、可选感受或独立 E，原私密归属；历史与当前情绪分列，公开反思复用活体感受；精确入站评论 E 同享原衰减；便携恢复保留撤销与同一经历结算，严格补缺不放宽"]
+  lifeVideoFeeling287["新鲜全局/逐窗局部/私信分享/待办同轮/主Session：实际交付精确引用、可选感受或独立 E，原私密归属；历史与当前情绪分列，公开反思复用活体视频/入站评论完整感受（图谱主感受独立）；精确入站评论 E 同享原衰减；便携恢复保留撤销与同一经历结算，严格补缺核验原/更新整行摘要及双侧见证"]
   planner -.-> lifeVideoFeeling287 -.-> gateway
   %% @code lifeVideoFeeling287 | lib/life-episode-video-visual.mjs | export function settleVerifiedVideoFeeling(
   lifeActionImprint287["实际核验单项写入/公开读取/父搜索/子候选略看 → 原同轮后继模型可选独立 E；精确活体 action、原半衰期/撤销，终态不补造"]
@@ -1078,11 +1082,23 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code todoFeeling287 | lib/autonomous-planner.mjs | const considerChildrenCore=
 %% @code todoFeeling287 | lib/life-continuation.mjs | export function parseObservationFeelingSignals(
 %% @code todoFeeling287 | index.js | const runMainSessionTodo=
+  ownerDmFeeling287["主人真实行动/待办/直接探索回执 → 原类别与独立隐私范围 → 同轮 E；私信 private-action，账号操作/读取 private-session，公开提交事实 public-event"]
+  ownerDmFeeling287 -.-> lifeActionImprint287
+  todoFeeling287 -.-> ownerDmFeeling287
+%% @code ownerDmFeeling287 | index.js | const offerOwnerActionImprint=
+%% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDmActionProof(
+%% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerPlatformActionProof(
+%% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerTodoActionProof(
+%% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
 ```
 
 ## 二、八类候选细目
 
 ```mermaid
+%% 2.8.7-dev.5 §7.47：旧暂停情绪回忆解除生产事件唤醒、模型/证据读取及外发接线，旧配置、状态/预览 API 和历史诊断继续兼容；原反思情绪、经历接纳、新复杂情绪与自然 Life 联系不变。仍存在社会邀请旧好奇度/精力门禁及兼容状态消费者，完整旧计算/API 退役未完成。releaseReady:false。
+%% 2.8.7-dev.5 §7.46：主人主 Session 七种直接探索读取复用原新鲜 MCP 回执、权威 action 及同轮独立 E；缓存/合流复用、空或不可信结果不生成新引用，原 JSON 数字精度与私密会话范围保持。原观看、模型预算和公开权限不变；其他来源、旧情绪 API 仍待收口。releaseReady:false。
+%% 2.8.7-dev.5 §7.45：维护者批准经历性质、发起来源与隐私分开。主人真实非视觉行动及待办使用原 action 类别与精确完成回执；私信仍 private-action，账号操作/读取仅原 private-session，核验公开评论提交事实为 public-event（非当前展示证明）。真实观看仍 watch，原隐私不变；同轮可选 E 不改变心境。releaseReady:false。
+%% 2.8.7-dev.5 §7.43：仅清晰公开视觉观察的成功权威感受/E 结算后追加独立最小原档案更新见证；严格补缺核验双侧唯一见证、原/更新整行摘要及全部原门禁，旧无见证不补造，不进入回忆或改变冷回退。
 %% 2.8.7-dev.5 §7.36：同轮多观察逐窗引用、独立 E（可仅印记）复用原感受与记忆衰减，精确公开入站评论同样支持；原隐私、预算、撤销及严格补缺不变；其他来源仍开放。
 %% 2.8.7-dev.5 §7.34：统一视频感受语法，原各场景授权/观察身份/采样与活体复核保持；普通便携恢复同一清晰原证据时保留已结算感受，原撤销、冷回退及严格补缺边界不变；不自动换算 E。
 %% 2.8.7-dev.5 §7.33：主人主 Session 原私密反向视觉回忆和指定 BV 深层分页随精确活体观察提供历史感受，绑定原片段指纹、分页字节预算及授权交付复核；开关/遗忘/账号仍生效，公开索引、反思、动态、外发和其他联系人读取不扩展。
@@ -1491,7 +1507,7 @@ flowchart LR
   completedActions287 --> lifeHistory287 --> planner
   %% @code completedActions287 | index.js | getLifeCompletedActions:({accountTag})=>
   %% @code lifeHistory287 | lib/autonomous-planner.mjs | const lifeHistory=
-  lifeVideoFeeling287["新鲜全局/逐窗局部/私信分享/待办同轮/主Session：实际交付精确引用、可选感受或独立 E，原私密归属；历史与当前情绪分列，公开反思复用活体感受；精确入站评论 E 同享原衰减；便携恢复保留撤销与同一经历结算，严格补缺不放宽"]
+  lifeVideoFeeling287["新鲜全局/逐窗局部/私信分享/待办同轮/主Session：实际交付精确引用、可选感受或独立 E，原私密归属；历史与当前情绪分列，公开反思复用活体视频/入站评论完整感受（图谱主感受独立）；精确入站评论 E 同享原衰减；便携恢复保留撤销与同一经历结算，严格补缺核验原/更新整行摘要及双侧见证"]
   planner -.-> lifeVideoFeeling287 -.-> lifeHistory287
   %% @code lifeVideoFeeling287 | lib/life-episode-video-visual.mjs | export function settleVerifiedVideoFeeling(
   lifeActionImprint287["实际核验单项写入/公开读取/父搜索/子候选略看 → 原同轮后继模型可选独立 E；精确活体 action、原半衰期/撤销，终态不补造"]
@@ -1753,11 +1769,23 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code todoFeeling287 | lib/autonomous-planner.mjs | const considerChildrenCore=
 %% @code todoFeeling287 | lib/life-continuation.mjs | export function parseObservationFeelingSignals(
 %% @code todoFeeling287 | index.js | const runMainSessionTodo=
+  ownerDmFeeling287["主人真实行动/待办/直接探索回执 → 原类别与独立隐私范围 → 同轮 E；私信 private-action，账号操作/读取 private-session，公开提交事实 public-event"]
+  ownerDmFeeling287 -.-> lifeActionImprint287
+  todoFeeling287 -.-> ownerDmFeeling287
+%% @code ownerDmFeeling287 | index.js | const offerOwnerActionImprint=
+%% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDmActionProof(
+%% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerPlatformActionProof(
+%% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerTodoActionProof(
+%% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
 ```
 
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% 2.8.7-dev.5 §7.47：旧暂停情绪回忆解除生产事件唤醒、模型/证据读取及外发接线，旧配置、状态/预览 API 和历史诊断继续兼容；原反思情绪、经历接纳、新复杂情绪与自然 Life 联系不变。仍存在社会邀请旧好奇度/精力门禁及兼容状态消费者，完整旧计算/API 退役未完成。releaseReady:false。
+%% 2.8.7-dev.5 §7.46：主人主 Session 七种直接探索读取复用原新鲜 MCP 回执、权威 action 及同轮独立 E；缓存/合流复用、空或不可信结果不生成新引用，原 JSON 数字精度与私密会话范围保持。原观看、模型预算和公开权限不变；其他来源、旧情绪 API 仍待收口。releaseReady:false。
+%% 2.8.7-dev.5 §7.45：维护者批准经历性质、发起来源与隐私分开。主人真实非视觉行动及待办使用原 action 类别与精确完成回执；私信仍 private-action，账号操作/读取仅原 private-session，核验公开评论提交事实为 public-event（非当前展示证明）。真实观看仍 watch，原隐私不变；同轮可选 E 不改变心境。releaseReady:false。
+%% 2.8.7-dev.5 §7.43：仅清晰公开视觉观察的成功权威感受/E 结算后追加独立最小原档案更新见证；严格补缺核验双侧唯一见证、原/更新整行摘要及全部原门禁，旧无见证不补造，不进入回忆或改变冷回退。
 %% 2.8.7-dev.5 §7.41：普通便携恢复保留同一清晰视频的当前合法感受/独立 E 或缺省；已撤销且缺失的 social 与 watch/action 同走原撤销保护，未撤销缺行正常导入；严格补缺摘要不变。
 %% 2.8.7-dev.5 §7.36：同轮多观察逐窗引用、独立 E（可仅印记）复用原感受与记忆衰减，精确公开入站评论同样支持；原隐私、预算、撤销及严格补缺不变；其他来源仍开放。
 %% 2.8.7-dev.5 §7.34：统一视频感受语法，原各场景授权/观察身份/采样与活体复核保持；普通便携恢复同一清晰原证据时保留已结算感受，原撤销、冷回退及严格补缺边界不变；不自动换算 E。
@@ -2108,7 +2136,7 @@ flowchart TB
   completedActions287["同账号清晰公开行动：仅原核验事件活体投影，无私密或归档"]
   episode -.-> completedActions287 -.-> planner
   %% @code completedActions287 | lib/life-memory-gateway.mjs | function recentPublicActionContext(
-  lifeVideoFeeling287["新鲜全局/逐窗局部/私信分享/待办同轮/主Session：实际交付精确引用、可选感受或独立 E，原私密归属；历史与当前情绪分列，公开反思复用活体感受；精确入站评论 E 同享原衰减；便携恢复保留撤销与同一经历结算，严格补缺不放宽"]
+  lifeVideoFeeling287["新鲜全局/逐窗局部/私信分享/待办同轮/主Session：实际交付精确引用、可选感受或独立 E，原私密归属；历史与当前情绪分列，公开反思复用活体视频/入站评论完整感受（图谱主感受独立）；精确入站评论 E 同享原衰减；便携恢复保留撤销与同一经历结算，严格补缺核验原/更新整行摘要及双侧见证"]
   planner -.-> lifeVideoFeeling287 -.-> episode
   %% @code lifeVideoFeeling287 | lib/life-episode-video-visual.mjs | export function settleVerifiedVideoFeeling(
   lifeActionImprint287["实际核验单项写入/公开读取/父搜索/子候选略看 → 原同轮后继模型可选独立 E；精确活体 action、原半衰期/撤销，终态不补造"]
@@ -2537,11 +2565,23 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 %% @code todoFeeling287 | lib/autonomous-planner.mjs | const considerChildrenCore=
 %% @code todoFeeling287 | lib/life-continuation.mjs | export function parseObservationFeelingSignals(
 %% @code todoFeeling287 | index.js | const runMainSessionTodo=
+  ownerDmFeeling287["主人真实行动/待办/直接探索回执 → 原类别与独立隐私范围 → 同轮 E；私信 private-action，账号操作/读取 private-session，公开提交事实 public-event"]
+  ownerDmFeeling287 -.-> lifeActionImprint287
+  todoFeeling287 -.-> ownerDmFeeling287
+%% @code ownerDmFeeling287 | index.js | const offerOwnerActionImprint=
+%% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDmActionProof(
+%% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerPlatformActionProof(
+%% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerTodoActionProof(
+%% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
 ```
 
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% 2.8.7-dev.5 §7.47：旧暂停情绪回忆解除生产事件唤醒、模型/证据读取及外发接线，旧配置、状态/预览 API 和历史诊断继续兼容；原反思情绪、经历接纳、新复杂情绪与自然 Life 联系不变。仍存在社会邀请旧好奇度/精力门禁及兼容状态消费者，完整旧计算/API 退役未完成。releaseReady:false。
+%% 2.8.7-dev.5 §7.46：主人主 Session 七种直接探索读取复用原新鲜 MCP 回执、权威 action 及同轮独立 E；缓存/合流复用、空或不可信结果不生成新引用，原 JSON 数字精度与私密会话范围保持。原观看、模型预算和公开权限不变；其他来源、旧情绪 API 仍待收口。releaseReady:false。
+%% 2.8.7-dev.5 §7.45：维护者批准经历性质、发起来源与隐私分开。主人真实非视觉行动及待办使用原 action 类别与精确完成回执；私信仍 private-action，账号操作/读取仅原 private-session，核验公开评论提交事实为 public-event（非当前展示证明）。真实观看仍 watch，原隐私不变；同轮可选 E 不改变心境。releaseReady:false。
+%% 2.8.7-dev.5 §7.43：仅清晰公开视觉观察的成功权威感受/E 结算后追加独立最小原档案更新见证；严格补缺核验双侧唯一见证、原/更新整行摘要及全部原门禁，旧无见证不补造，不进入回忆或改变冷回退。
 %% 2.8.7-dev.5 §7.36：同轮多观察逐窗引用、独立 E（可仅印记）复用原感受与记忆衰减，精确公开入站评论同样支持；原隐私、预算、撤销及严格补缺不变；其他来源仍开放。
 %% 2.8.7-dev.5 §7.34：统一视频感受语法，原各场景授权/观察身份/采样与活体复核保持；普通便携恢复同一清晰原证据时保留已结算感受，原撤销、冷回退及严格补缺边界不变；不自动换算 E。
 %% 2.8.7-dev.5 §7.33：主人主 Session 原私密反向视觉回忆和指定 BV 深层分页随精确活体观察提供历史感受，绑定原片段指纹、分页字节预算及授权交付复核；开关/遗忘/账号仍生效，公开索引、反思、动态、外发和其他联系人读取不扩展。
@@ -2867,7 +2907,7 @@ flowchart TB
   lifeHistory287["普通 Life 已完成公开行动背景：仅原活体经历，不重启已关闭 Episode"]
   memory -.-> lifeHistory287 -.-> menu
   %% @code lifeHistory287 | index.js | getLifeCompletedActions:({accountTag})=>
-  lifeVideoFeeling287["新鲜全局/逐窗局部/私信分享/待办同轮/主Session：实际交付精确引用、可选感受或独立 E，原私密归属；历史与当前情绪分列，公开反思复用活体感受；精确入站评论 E 同享原衰减；便携恢复保留撤销与同一经历结算，严格补缺不放宽"]
+  lifeVideoFeeling287["新鲜全局/逐窗局部/私信分享/待办同轮/主Session：实际交付精确引用、可选感受或独立 E，原私密归属；历史与当前情绪分列，公开反思复用活体视频/入站评论完整感受（图谱主感受独立）；精确入站评论 E 同享原衰减；便携恢复保留撤销与同一经历结算，严格补缺核验原/更新整行摘要及双侧见证"]
   menu -.-> lifeVideoFeeling287 -.-> memory
   %% @code lifeVideoFeeling287 | lib/life-episode-video-visual.mjs | export function settleVerifiedVideoFeeling(
   lifeActionImprint287["实际核验单项写入/公开读取/父搜索/子候选略看 → 原同轮后继模型可选独立 E；精确活体 action、原半衰期/撤销，终态不补造"]
@@ -3065,11 +3105,11 @@ contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| menu
   reflectionEpoch24 -.-> reflectionReceipt
 %% @code reflectionEpoch24 | lib/life-reflection.mjs | const reflect=async
 
-  foundationEmotion24["情绪回忆与延迟唤醒：复核代际，既有暂停不变"]
+  foundationEmotion24["旧情绪回忆仅暂停兼容诊断/预览：无延迟唤醒、生产模型/读取/外发接线"]
   foundationMeme24["跨视频梗学习：真实入选标题线索；原证据提交复核；只读状态保留"]
   foundationPolicy24 --> foundationEmotion24
   foundationPolicy24 --> foundationMeme24
-%% @code foundationEmotion24 | index.js | const scheduleEmotionRecall=
+%% @code foundationEmotion24 | index.js | emotionRecall=createEmotionRecall({
 %% @code foundationEmotion24 | lib/emotion-recall.mjs | const deferred=
 %% @code foundationMeme24 | lib/meme-learning.mjs | const deferred=
 %% @code foundationMeme24 | index.js | const memeLearningScript=
@@ -3250,4 +3290,12 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code todoFeeling287 | lib/autonomous-planner.mjs | const considerChildrenCore=
 %% @code todoFeeling287 | lib/life-continuation.mjs | export function parseObservationFeelingSignals(
 %% @code todoFeeling287 | index.js | const runMainSessionTodo=
+  ownerDmFeeling287["主人真实行动/待办/直接探索回执 → 原类别与独立隐私范围 → 同轮 E；私信 private-action，账号操作/读取 private-session，公开提交事实 public-event"]
+  ownerDmFeeling287 -.-> lifeActionImprint287
+  todoFeeling287 -.-> ownerDmFeeling287
+%% @code ownerDmFeeling287 | index.js | const offerOwnerActionImprint=
+%% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDmActionProof(
+%% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerPlatformActionProof(
+%% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerTodoActionProof(
+%% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
 ```

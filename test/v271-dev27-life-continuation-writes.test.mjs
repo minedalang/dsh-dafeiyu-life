@@ -424,7 +424,7 @@ for(const mode of ['valid','zero','omitted','wrong-ref','duplicate-ref','memory-
  const w=createLifeWillingness({dataDir:dir,getAccountTag:()=>account,getContext:()=>({voice:'鱼鱼'}),invokeModel:async()=>{modelVotes++;throw Error('unexpected willingness')},now:()=>T})
  // Exercise the actual host callback body rather than recreating admission logic.
  const host=readFileSync(new URL('../index.js',import.meta.url),'utf8').replaceAll('\r\n','\n')
- const begin=host.indexOf('  const rememberVerifiedLifeAction=async proof=>{'),end=host.indexOf('  // One-time per bound account migration',begin)
+ const begin=host.indexOf('  const rememberVerifiedLifeAction='),end=host.indexOf('  // One-time per bound account migration',begin)
  assert.ok(begin>=0&&end>begin)
  const remember=runInNewContext(host.slice(begin,end)+'\nrememberVerifiedLifeAction',{verifiedLifeActionEvent,trustedLifeAccountTag:()=>account,lifeMemoryCoordinator:mode==='memory-failed'?{recordEvents:async()=>({ok:false,admitted:false})}:coordinator})
  const videoStart=host.indexOf('    onVerifiedAction:({kind,target,scope,sourceId,at,episodeId})=>{'),videoEnd=host.indexOf('    onCommentReview:',videoStart)
@@ -504,7 +504,7 @@ for(const mode of ['valid','omitted','legacy','enumerable','admission-failed','d
  const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>account,getConfig:()=>settings,now:()=>T})
  const coordinator=createLifeMemoryCoordinator({dataDir:dir,memoryGateway:gateway,lifeReflection:{addEvents:()=>({ok:true})},getAccountTag:()=>account,getAccountEpoch:()=>generation,now:()=>T})
  const host=readFileSync(new URL('../index.js',import.meta.url),'utf8').replaceAll('\r\n','\n')
- const begin=host.indexOf('  const rememberVerifiedLifeAction=async proof=>{'),end=host.indexOf('  // One-time per bound account migration',begin)
+ const begin=host.indexOf('  const rememberVerifiedLifeAction='),end=host.indexOf('  // One-time per bound account migration',begin)
  assert.ok(begin>=0&&end>begin)
  const remember=runInNewContext(host.slice(begin,end)+'\nrememberVerifiedLifeAction',{verifiedLifeActionEvent,trustedLifeAccountTag:()=>account,lifeMemoryCoordinator:coordinator})
  const viewOf=prompt=>{const prefix='【本轮已独立核验的实际行动】',line=prompt.split('\n').find(s=>s.startsWith(prefix));return line?JSON.parse(line.slice(prefix.length)):null}
@@ -568,7 +568,7 @@ for(const mode of ['entry','refinement'])test('native public topic same-turn imp
  const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>account,getConfig:()=>settings,now:()=>T})
  const coordinator=createLifeMemoryCoordinator({dataDir:dir,memoryGateway:gateway,lifeReflection:{addEvents:()=>({ok:true})},getAccountTag:()=>account,now:()=>T})
  const host=readFileSync(new URL('../index.js',import.meta.url),'utf8').replaceAll('\r\n','\n')
- const begin=host.indexOf('  const rememberVerifiedLifeAction=async proof=>{'),end=host.indexOf('  // One-time per bound account migration',begin)
+ const begin=host.indexOf('  const rememberVerifiedLifeAction='),end=host.indexOf('  // One-time per bound account migration',begin)
  assert.ok(begin>=0&&end>begin)
  const remember=runInNewContext(host.slice(begin,end)+'\nrememberVerifiedLifeAction',{verifiedLifeActionEvent,trustedLifeAccountTag:()=>account,lifeMemoryCoordinator:coordinator})
  const proofs=[],refs=[],topics=[]
