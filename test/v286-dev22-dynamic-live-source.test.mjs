@@ -231,13 +231,25 @@ for(const mode of ['disabled','master-or-platform-unavailable','quota-off','acco
  if(mode==='prepared'){assert.equal(status.lastAutomaticCheck.videoCount,1);f.switchAccount(B);assert.equal(e.status().lastAutomaticCheck,null);assert.equal(candidate.isCurrent(),false);assert.equal(e.status().lastAutomaticCheck,null)}
 }))
 
-for(const mode of ['cooldown','decision-quota','publish-quota'])test('普通 Life 动态原额度诊断及既有回执：'+mode,()=>fixture(async f=>{
+for(const mode of ['cooldown','decision-quota'])test('普通 Life 动态原额度诊断及既有回执：'+mode,()=>fixture(async f=>{
  f.watch('diagnostic-budget','真实公开观察');const id=f.g.publicVideoEvidence()[0].id
  const e=f.engine({plannerIntegrated:true,adoptPlannerDraft:()=>assert.fail('draft only'),getConfig:()=>({accountTag:f.account(),masterEnabled:true,dailyDynamicEnabled:true,dailyDynamicDraftOnly:true,dailyDynamicDailyLimit:mode==='cooldown'?2:1})})
- if(mode==='publish-quota'){const draft=(await e.createDraft()).draft;assert.equal((await e.sendDraft(draft.id,{manual:true})).ok,true)}
- else {const candidate=e.preparePlannerExpression();assert.equal((await candidate.execute([id],'feeling',()=>true)).status,'draft')}
+ const candidate=e.preparePlannerExpression();assert.equal((await candidate.execute([id],'feeling',()=>true)).status,'draft')
  const old=e.status().lastAutomaticOutcome
  assert.equal(e.preparePlannerExpression(),null);const status=e.status()
  assert.equal(status.lastAutomaticCheck.code,mode);assert.deepEqual(status.lastAutomaticOutcome,old)
- assert.equal(status.autoAttemptsToday,mode==='publish-quota'?0:1);assert.equal(f.posts(),mode==='publish-quota'?1:0)
+ assert.equal(status.autoAttemptsToday,1);assert.equal(f.posts(),0)
+}))
+
+
+test('发布满额仍保留原考虑额度内草稿，不取得发布意愿',()=>fixture(async f=>{
+ const other='BV1234567891'
+ f.g.recordEvents([{kind:'watch',key:'other-public-source',bvid:other,title:'另一段公开视频',at:T0,accountTag:A}]);
+ let calls=0
+ const e=f.engine({plannerIntegrated:true,adoptPlannerDraft:()=>assert.fail('no publishing proof'),invokeModel:async()=>{calls++;return JSON.stringify(calls===1?{...videoDraft,source_bvids:[other],evidence_claims:[{type:'selected_video',bvid:other}]}:{...videoDraft,text:'又遇见了不一样的小画面，好想把此刻的心情慢慢留在心里。'})},getConfig:()=>({accountTag:f.account(),masterEnabled:true,dailyDynamicEnabled:true,dailyDynamicDraftOnly:false,dailyDynamicDailyLimit:1})})
+ const draft=(await e.createDraft()).draft;assert.equal((await e.sendDraft(draft.id,{manual:true})).ok,true)
+ f.watch('draft-without-post','真实公开观察');const id=f.g.publicVideoEvidence().find(x=>x.bvid===BV).id
+ const candidate=e.preparePlannerExpression();assert.ok(candidate);assert.equal(candidate.publishAvailable,false)
+ assert.equal((await candidate.execute([id],'feeling',()=>true)).status,'draft');assert.equal(calls,2);assert.equal(f.posts(),1)
+ assert.equal(e.preparePlannerExpression(),null);assert.equal(e.status().lastAutomaticCheck.code,'decision-quota')
 }))

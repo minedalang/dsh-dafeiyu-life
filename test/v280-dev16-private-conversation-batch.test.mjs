@@ -216,7 +216,7 @@ test('dev.24 排队中的私信提炼捕获入队代际，不会借恢复后的�
  test('主人确认回复由原语义提炼消费，不再独立按感想措辞写经历',async()=>{
  const src=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  const hook=src.slice(src.indexOf('onConfirmedReply:async({uid,text,eventId,at,receiptId='),src.indexOf('onReplyEmotion:',src.indexOf('onConfirmedReply:async({uid,text,eventId,at,receiptId=')))
- assert.ok(hook.length>0);assert.match(hook,/if\(scope\)try\{await privateConversationExperiences\?\.observe/)
+ assert.ok(hook.length>0);assert.match(hook,/confirmedBubbles\).*?privateConversationExperiences\?\.observe/s)
  assert.doesNotMatch(hook,/preparePrivateSelfExperience|recordEvents\(/)
  const s=setup({answer:({prompt})=>replyFor(prompt,{text:'这次我们交流了新作品里的颜色与构图，鱼鱼表达了想继续了解的倾向。'})})
  try{
@@ -402,4 +402,19 @@ test('owner history review is owner-only; duplicate proof must be valid and stil
    else{assert.equal(r.reason,'retry-pending');assert.equal(s.worker.status().pendingMessages,1);assert.equal(s.events.length,0)}
   }finally{s.dispose()}
  }
+})
+
+
+test('物理私信回执跨投影及角色去重，不按正文猜测其他消息',async()=>{
+ const s=setup();try{
+  const row={uid:'123',role:'friend',direction:'outgoing',eventId:'ordinary:1',receiptId:'9007199254740993123',text:'这是真实发出的消息'}
+  assert.equal((await s.worker.observe(row)).ok,true)
+  assert.equal((await s.worker.observe({...row,role:'owner',eventId:'owner:2'})).duplicate,true)
+  assert.equal((await s.worker.observe({...row,eventId:'ordinary:2',receiptId:'9007199254740993124'})).ok,true)
+  assert.equal((await s.worker.observe({...row,uid:'456'})).ok,true)
+  assert.equal(s.worker.status().pendingMessages,3)
+  s.scope(B);assert.equal((await s.worker.observe(row)).duplicate,undefined)
+  assert.equal(s.worker.status().pendingMessages,1)
+  s.scope(A);assert.equal((await s.worker.observe({...row,eventId:'later'})).duplicate,true)
+ }finally{s.dispose()}
 })

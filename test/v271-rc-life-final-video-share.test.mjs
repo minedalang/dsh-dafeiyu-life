@@ -97,7 +97,7 @@ test('actual share host callback sends only the approved bytes and rechecks auth
   getContext:()=>({voice:'自然分享'}),invokeModel:async()=>JSON.stringify({action:'act',candidateId:'share_video',reason:'想分享'})})
  const tx=createSocialSendTransaction({dataDir:x.dir,getAccountTag:()=>scope})
  let current=true,writes=0,revoke=false;const text='这条想分享给你\nhttps://www.bilibili.com/video/'+bv
- const deps={lifeProofSettler:proof=>(status,receiptId)=>actor.receipt(proof,{status,receiptId}),trustedLifeAccountTag:()=>scope,accountBinding:{status:()=>({blocked:false})},
+ const deps={lifeProofSettler:proof=>(status,receiptId)=>actor.receipt(proof,{status,receiptId}),trustedLifeAccountTag:()=>scope,accountBinding:{status:()=>({blocked:false}),generation:()=>1},
   parseSeenTable:()=>[{picked:true,bvid:bv}],lifeFactFromReceipt:()=>({}),outboundFactCheck:()=>({ok:true}),refreshCfg(){},cfg:{masterEnabled:true},lifeWillingness:actor,
   lifeSocialWrite:async(_channel,fn)=>fn(),socialSendTransaction:tx,call:async(_tool,args,opts)=>{await Promise.resolve();if(revoke)current=false;if(opts?.beforeDispatch&&opts.beforeDispatch()!==true)throw Error('guard denied before request');assert.equal(args.text,text);writes++;return {success:true}},
   extractBiliDmReceiptId:()=> 'verified-share-receipt',socialInteractionCoordinator:null,log(){}}

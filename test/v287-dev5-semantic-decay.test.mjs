@@ -12,6 +12,11 @@ import {readAuthoritativeEpisodicSnapshot,createAuthoritativeEpisodicStorage} fr
 import {migrateEpisodicAuthority} from '../lib/episodic-cutover.mjs'
 import {expandVideoObservationGroups,packVideoObservationGroups} from '../lib/video-memory-observation-groups.mjs'
 import {fitDecayOffer,parseDecayCandidates} from '../lib/life-semantic-decay.mjs'
+import {createPrivateConversationExperiences} from '../lib/private-conversation-experiences.mjs'
+import {createLongTermMemory} from '../lib/long-term-memory.mjs'
+import {prepareGeneralExperience,validGeneralExperienceEpisode} from '../lib/life-general-experience.mjs'
+import {verifiedLifeActionEvent} from '../lib/life-action-memory.mjs'
+import {createBackup} from '../lib/data-backup.mjs'
 import {createMemoryRetriever} from '../lib/memory-retriever.mjs'
 const DAY=86400000,T=Date.parse('2026-09-01T00:00:00Z'),A='a'.repeat(16),B='b'.repeat(16),BV='BV1234567890',name='life-memory/episodic.json'
 const fuzzy='我好像接触过手工创作，对逐渐成形的过程仍有些印象。',trace='隐约记得有过手工创作的体验。'
@@ -19,18 +24,19 @@ const config=()=>({masterEnabled:true,mainSessionMemoryEnabled:true,mainSessionR
 const oldEvent=(kind,extra={})=>({kind,key:'semantic-old-'+kind,bvid:BV,at:T,accountTag:A,title:'木制飞鸟雕刻',text:'木材雕刻的学习过程非常有趣，慢慢打磨翅膀的边缘',...(kind==='watch'?{experience:{metadata:true,source:'bili-life',evidenceSchema:'life-video-evidence/v1',vision:true,visualReceipt:{source:'decoded-public-video',frameCount:3},visualSceneNotes:['用木材雕刻飞鸟的翅膀并打磨边缘。']}}:{}),...(kind==='social'?{actorUid:'1234',key:'social:1234:'+BV+':5678'}:{}),...extra})
 const offerFrom=prompt=>{const m=prompt.match(/<decay_data>(.*?)<\/decay_data>/s);return m?JSON.parse(m[1]):[]}
 const candidatesFrom=prompt=>JSON.parse(prompt.match(/\n<candidate_data>\s*(.*?)\s*<\/candidate_data>/s)[1])
-function setup(t,engine='json'){
+function setup(t,engine='json',{realMemory=false,privateScope=false}={}){
  const root=mkdtempSync(join(tmpdir(),'dsh-semantic-'));let clock=T,account=A,epoch=1,revision=1,conf=config(),g,reflection,coord,modelCalls=0,commits=[],stageChanges=[],lastPrompt='',sequence=0,respond=async prompt=>({memories:[],decay_candidates:offerFrom(prompt).map(e=>({ref:e.ref,summary:e.target==='fuzzy'?fuzzy:trace}))})
  const automaticSession=createAutomaticSessionScope(()=>({mode:'autonomous-life',revision}))
  const open=()=>createLifeMemoryGateway({dataDir:root,now:()=>clock,getAccountTag:()=>account,getConfig:()=>conf,getRelationship:()=>({stage:'friend'}),onEpisodeStageChanged:ids=>stageChanges.push(...ids),logger:{warn(){}}})
  g=open();if(engine==='sqlite'){g.close();assert.equal(migrateEpisodicAuthority({dataDir:root,checkExclusive:()=>true}).ok,true);g=open()}
- const makeReflection=()=>{reflection=createLifeReflection({dataDir:root,now:()=>clock,getAccountTag:()=>account,getAccountEpoch:()=>epoch,getConfig:()=>conf,automaticSession,memoryGateway:g,invokeModel:async(prompt,limit)=>{modelCalls++;lastPrompt=prompt;assert.equal(limit,14000);return JSON.stringify(await respond(prompt))},commitMemories:rows=>{commits.push(...rows);return {ok:true,added:rows.length,rows:rows.map((r,i)=>({...r,id:'insight-'+i}))}},logger:{warn(){}}});coord=createLifeMemoryCoordinator({dataDir:root,memoryGateway:g,lifeReflection:reflection,getAccountTag:()=>account,getAccountEpoch:()=>epoch,now:()=>clock,logger:{warn(){}}})}
+ const memory=realMemory?createLongTermMemory({dataDir:root,dshHome:root,getConfig:()=>({...conf,mainSessionId:'main'}),defineTool:x=>x}):null
+ const makeReflection=()=>{reflection=createLifeReflection({dataDir:root,now:()=>clock,getAccountTag:()=>account,getAccountEpoch:()=>epoch,getConfig:()=>conf,automaticSession,memoryGateway:g,preparePrivateDecayScope:privateScope?({visibility,subjectUid,accountTag})=>{const e=epoch,r=revision;return {scopes:[{visibility,subjectUid,accountTag}],canAdopt:()=>account===accountTag&&epoch===e&&revision===r}}:null,invokeModel:async(prompt,limit)=>{modelCalls++;lastPrompt=prompt;assert.equal(limit,14000);return JSON.stringify(await respond(prompt))},commitMemories:rows=>{commits.push(...rows);if(memory)return memory.addReflectedMemories(rows);return {ok:true,added:rows.length,rows:rows.map((r,i)=>({...r,id:'insight-'+i}))}},logger:{warn(){}}});coord=createLifeMemoryCoordinator({dataDir:root,memoryGateway:g,lifeReflection:reflection,getAccountTag:()=>account,getAccountEpoch:()=>epoch,now:()=>clock,logger:{warn(){}}})}
  makeReflection();t.after(()=>{coord.stop();reflection.stop();g.close();rmSync(root,{recursive:true,force:true})})
  const file=join(root,name),read=()=>readAuthoritativeEpisodicSnapshot(file).snapshot,rows=()=>expandVideoObservationGroups(read().episodes),find=event=>rows().find(e=>e.id===gatewayTest.asEpisode(event,T).id)
  const atStage=(e,stage)=>Math.ceil(Math.max(e.at,e.reinforcedAt||e.at)+episodeHalfLife(e,e.relationHalfLifeDays||30)*({fuzzy:.6,trace:1.35,forgotten:2.6}[stage])*DAY)+1
  const add=async(event,{reflect=false}={})=>{assert.equal((await coord.recordEvents([event],{reflect})).ok,true);return find(event)}
  const run=async({force=false}={})=>{for(let i=0;i<2;i++){const n=++sequence;await add({kind:'comment',key:'normal-reflection-'+n,bvid:'BV'+String(n).padStart(10,'0'),at:clock,accountTag:account,text:'普通新鲜经历中有人讨论如何练习绘画'},{reflect:true})}return reflection.reflect({force})}
- return {root,file,rows,find,read,atStage,add,run,get g(){return g},get reflection(){return reflection},get calls(){return modelCalls},get prompt(){return lastPrompt},commits,stageChanges,conf,advance:t=>clock=t,reply:f=>respond=f,switchAccount:tag=>{account=tag;epoch++},switchPolicy:()=>revision++,reopen:()=>{coord.stop();reflection.stop();g.close();g=open();makeReflection()},replace(next){const storage=createAuthoritativeEpisodicStorage(file);try{storage.replace({...read(),episodes:packVideoObservationGroups(next)})}finally{storage.close?.()}},now:()=>clock}
+ return {root,file,rows,find,read,atStage,add,run,memory,record:(events,opts)=>coord.recordEvents(events,opts),get g(){return g},get reflection(){return reflection},get calls(){return modelCalls},get prompt(){return lastPrompt},commits,stageChanges,conf,advance:t=>clock=t,reply:f=>respond=f,switchAccount:tag=>{account=tag;epoch++},switchPolicy:()=>revision++,reopen:()=>{coord.stop();reflection.stop();g.close();g=open();makeReflection()},replace(next){const storage=createAuthoritativeEpisodicStorage(file);try{storage.replace({...read(),episodes:packVideoObservationGroups(next)})}finally{storage.close?.()}},now:()=>clock}
 }
 for(const engine of ['json','sqlite'])for(const kind of ['watch','comment','social'])test(`${engine} ${kind}: real reflection -> adjacent stages -> recall -> restore -> terminal forgetting`,async t=>{
  const f=setup(t,engine),event=oldEvent(kind),initial=await f.add(event)
@@ -125,4 +131,54 @@ test('an account round trip inside model inference cannot commit the optional im
  const f=setup(t),event=oldEvent('comment'),initial=await f.add(event),due=f.atStage(initial,'fuzzy');f.advance(due-DAY/2)
  f.reply(async prompt=>{const offered=offerFrom(prompt);assert.equal(offered.length,1);f.switchAccount(B);f.switchAccount(A);return {memories:[],decay_candidates:[{ref:offered[0].ref,summary:fuzzy}]}})
  assert.equal((await f.run()).ok,false);f.advance(due);f.g.decay();assert.equal(f.find(event).text,initial.fuzzy);assert.equal(f.g.status().semanticDecay.applied,0);assert.equal(f.calls,1)
+})
+
+const privateEvent=(uid='123',extra={})=>({kind:'private-social',key:'private:friend-dm:'+uid.padStart(20,'0'),source:'friend-dm',visibility:'friend-private',subjectUid:uid,accountTag:A,sensitivity:'low',privacyReviewed:true,text:'我记得这次和对方聊到手工创作以及逐渐成形的具体方法和实际学习过程',at:T,...extra})
+for(const engine of ['json','sqlite'])for(const revoke of [false,true])test(`${engine} DM original claim settles before semantic adoption; contact revoke=${revoke}`,async t=>{
+ const f=setup(t,engine),event=privateEvent(),initial=await f.add(event);await f.add(privateEvent('456',{text:'我和另一位熟人讨论了独立的天文观测话题'}))
+ const due=f.atStage(initial,'fuzzy');f.advance(due-DAY/2);let permitted=true,calls=0
+ const worker=createPrivateConversationExperiences({dataDir:f.root,getAccountTag:()=>A,now:f.now,getConfig:()=>f.conf,recordEvents:f.record,prepareDecay:({accountTag,uid,role,isCurrent,maxChars})=>{
+  assert.equal(role,'friend');assert.equal(uid,'123');assert.equal(isCurrent(),true)
+  const offer=f.g.prepareSemanticDecay({scopes:[{visibility:'friend-private',subjectUid:uid,accountTag}],canAdopt:()=>permitted,isCurrent,maxChars})
+  return {prompt:offer.prompt,accept:value=>f.g.acceptSemanticDecay(offer,value)}
+ },invokeModel:async(prompt,limit)=>{calls++;assert.equal(limit,1700);const rows=offerFrom(prompt);assert.equal(rows.length,1);assert.equal(rows[0].text,initial.text);assert.ok(!prompt.includes('天文观测'));return JSON.stringify({experiences:[],decay_candidates:[{ref:rows[0].ref,summary:fuzzy}]})},logger:{warn(){}}})
+ t.after(()=>worker.closeAndWait());await worker.observe({uid:'123',eventId:'new',text:'聊一聊新的手工制作',at:f.now()});await worker.markSettled({uid:'123'});assert.equal((await worker.tick()).ok,true);assert.equal(worker.status().pendingSegments,0);assert.equal(calls,1);assert.equal(f.g.status().semanticDecay.accepted,1)
+ if(revoke)permitted=false
+ f.advance(due);f.g.decay();assert.equal(f.find(event).stage,'fuzzy');assert.equal(f.find(event).text,revoke?initial.fuzzy:fuzzy)
+ assert.equal(f.g.semanticCandidates({domain:'bili-dm',role:'friend',actorUid:'456',ids:[initial.id]}).length,0)
+})
+for(const engine of ['json','sqlite'])test(`${engine} general local experience and private action use original stages and backup boundaries`,async t=>{
+ const f=setup(t,engine);f.switchAccount('')
+ const event=prepareGeneralExperience({memoryKind:'learning',eventId:'local-experience',sourceText:'本次自报学习经历',semanticSummary:'我尝试整理手工创作笔记并思考逐渐成形的方法',accountTag:'',at:T,importance:.65});assert.ok(event)
+ const initial=await f.add(event),due=f.atStage(initial,'fuzzy');f.advance(due-DAY/2)
+ const offer=f.g.prepareSemanticDecay({scopes:[{visibility:'private-session',accountTag:''}],isCurrent:()=>true,canAdopt:()=>true});assert.equal(offer.refs.length,1);assert.equal(f.g.acceptSemanticDecay(offer,[{ref:offer.refs[0],summary:fuzzy}]),1)
+ f.advance(due);f.g.decay();const live=f.find(event);assert.equal(live.text,fuzzy);assert.equal(validGeneralExperienceEpisode(live),true);assert.equal(f.g.semanticCandidates({domain:'main-session',role:'owner',kinds:['experience']})[0].summary,fuzzy)
+ const full=createLifeMemoryBackup(f.root);assert.ok(JSON.stringify(full).includes(fuzzy));assert.ok(!JSON.stringify(createBackup({root:f.root,config:{}})).includes(fuzzy))
+ f.switchAccount(A);const action=verifiedLifeActionEvent({action:'dm_reply',verified:true,accountTag:A,sourceId:'actual-send-identity',at:f.now()});assert.ok(action)
+ const a=await f.add(action),dueA=f.atStage(a,'fuzzy');f.advance(dueA-DAY/2)
+ const o=f.g.prepareSemanticDecay({scopes:[{visibility:'private-action',accountTag:A}],isCurrent:()=>true,canAdopt:()=>true});assert.equal(o.refs.length,1);assert.ok(!o.prompt.includes('actual-send-identity'));const note='我记得曾经有过一次私下交流'
+ assert.equal(f.g.acceptSemanticDecay(o,[{ref:o.refs[0],summary:note}]),1);f.advance(dueA);f.g.decay();assert.equal(f.find(action).text,note)
+ const ordinary=createBackup({root:f.root,config:{}}),complete=createLifeMemoryBackup(f.root);assert.ok(!JSON.stringify(ordinary).includes(note));assert.ok(JSON.stringify(complete).includes(note))
+})
+test('public action candidates do not enter the original reflection facts or trigger their own request',async t=>{
+ const f=setup(t),event=verifiedLifeActionEvent({action:'video_like',bvid:BV,title:'手工创作过程',verified:true,accountTag:A,sourceId:'verified-like-source',at:T}),initial=await f.add(event)
+ f.advance(f.atStage(initial,'fuzzy')-DAY/2);f.reply(async prompt=>{const rows=offerFrom(prompt);assert.equal(rows.length,1);assert.equal(rows[0].kind,'action');assert.ok(candidatesFrom(prompt).every(x=>x.kind!=='action'));return {memories:[],decay_candidates:[{ref:rows[0].ref,summary:'我还记得曾对一个手工创作作品表达喜欢'}]}})
+ assert.equal((await f.run()).ok,true);f.advance(f.atStage(initial,'fuzzy'));f.g.decay();assert.equal(f.find(event).text,'我还记得曾对一个手工创作作品表达喜欢');assert.equal(f.calls,1)
+})
+test('new settled recognition uses an independent internal projection only while its exact faded source remains live',async t=>{
+ const f=setup(t,'json',{realMemory:true}),insight='我体会到安静观察也能带来细微的乐趣'
+ f.reply(async prompt=>{const row=candidatesFrom(prompt)[0];return {memories:[{candidate_ids:[row.id],kind:'recognition',insight,evidence_quote:'讨论如何练习绘画',retention_reason:'这样的认识值得在日常观察中记住'}]}})
+ assert.equal((await f.run()).ok,true);const rows=f.memory.activeRecognitions();assert.equal(rows.length,1);assert.deepEqual(rows[0].reflectionContinuity,{kind:'recognition',accountTag:A})
+ const publicRead=()=>f.reflection.publicInsightContext({getMemories:f.memory.activeMemories}),privateRead=()=>f.reflection.recognitionContext({getMemories:f.memory.activeRecognitions})
+ assert.equal(publicRead().length,1);assert.deepEqual(privateRead(),[])
+ const source=f.rows().find(e=>e.id===publicRead()[0].sourceIds[0]);f.advance(f.atStage(source,'fuzzy'));f.g.decay();assert.deepEqual(publicRead(),[]);const context=privateRead();assert.equal(context.length,1);assert.equal(context[0].insight,insight);assert.ok(!Object.hasOwn(context[0],'sourceIds'))
+ f.switchAccount(B);assert.deepEqual(privateRead(),[]);f.switchAccount(A);assert.equal(privateRead().length,1)
+ f.advance(f.atStage(source,'forgotten'));f.g.decay();assert.deepEqual(privateRead(),[]);assert.equal(f.memory.activeRecognitions().length,1)
+})
+test('same-contact private reflection adopts an impression without borrowing another contact or making it a new fact',async t=>{
+ const f=setup(t,'json',{privateScope:true}),event=privateEvent(),initial=await f.add(event);await f.add(privateEvent('456'))
+ const due=f.atStage(initial,'fuzzy');f.advance(due-DAY/2)
+ for(let i=0;i<2;i++)await f.add(privateEvent('123',{key:'private:friend-dm:'+String(i+900).padStart(20,'0'),at:f.now(),text:'我和对方讨论了新的观察和学习方法'}),{reflect:true})
+ f.reply(async prompt=>{const offered=offerFrom(prompt);assert.equal(offered.length,1);assert.equal(offered[0].kind,'private-social');assert.ok(candidatesFrom(prompt).every(r=>r.text!==initial.text));return {memories:[],decay_candidates:[{ref:offered[0].ref,summary:fuzzy}]}})
+ const result=await f.reflection.reflect();assert.equal(result.ok,true,JSON.stringify(result));assert.equal(f.calls,1);assert.equal(f.g.status().semanticDecay.accepted,1);f.advance(due);f.g.decay();assert.equal(f.find(event).text,fuzzy);assert.equal(f.g.reflectionEvidence([event.key],{visibility:'friend-private',subjectUid:'456'}).length,0)
 })

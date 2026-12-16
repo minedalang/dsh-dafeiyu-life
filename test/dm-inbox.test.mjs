@@ -66,3 +66,12 @@ test('B站分享动态/网页卡片进入普通入站上下文，系统类型不
 })
 
  test('已交流联系人有新未读时优先，但历史关系不扩大权限',async()=>{const looked=[];await collectDmInbox({ownUid:'1',sessions:[{uid:2,unread:1,lastTs:1800000001},{uid:3,unread:1,lastTs:1800000000}],knownContactUids:['3'],maxSessions:1,readConversation:async uid=>{looked.push(uid);return []},logger:{warn(){}}});assert.deepEqual(looked,['3'])})
+
+
+test('详情窗口不能证明停机历史完整，己方消息不能抵消未读入站缺口',async()=>{
+ const observed=[],warnings=[]
+ const rows=await collectDmInbox({ownUid:'1',sessions:[{uid:2,unread:2},{uid:3,unread:1}],now:()=>1800000000000,
+ readConversation:async uid=>uid==='2'?[{fromMe:true,key:'a',ts:1800000000,text:'outgoing'},{fromMe:false,key:'b',ts:1800000000,text:'incoming'}]:Array.from({length:50},(_,i)=>({fromMe:false,key:String(i+1),ts:1800000000,text:'in'})),
+ onRead:(s,coverage)=>observed.push([s.uid,coverage]),logger:{warn:m=>warnings.push(m)}})
+ assert.equal(rows.length,51);assert.deepEqual(observed,[[3,{historyCoverage:'window-limit'}]]);assert.match(warnings.join(' '),/未推进游标/)
+})

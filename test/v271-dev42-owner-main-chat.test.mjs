@@ -56,7 +56,7 @@ test('opt-in, quiet time and exact online main session gate proactive messages',
     assert.equal((await h.make().initiateOwnerChat({sourceKey:key,eventKind:'experience-ready'})).reason,'source-used')
     assert.equal(h.calls.length,1)
     const state=JSON.parse(readFileSync(join(h.dir,'main-session-memory.json'),'utf8'))
-    assert.equal(state.ownerChatAttempts.length,1);assert.equal(state.ownerChatAttempts[0].status,'queued')
+    assert.equal(state.ownerChatAttempts.length,1);assert.equal(state.ownerChatAttempts[0].status,'queued');assert.match(state.ownerChatAttempts[0].notificationId,/^[a-f0-9-]{36}$/)
   }finally{h.cleanup()}
 })
 test('host transport uncertainty is never retried or described as delivered',async()=>{
@@ -83,7 +83,7 @@ test('main session spontaneous communication does not override EmotionRecall sus
   const src=readFileSync(new URL('../index.js',import.meta.url),'utf8')
   const bridge=readFileSync(new URL('../lib/main-session-bridge.mjs',import.meta.url),'utf8')
   const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
-  assert.match(src,/paused:true, \/\/ 2\.6\.0:/)
+  assert.match(src,/emotionRecall=createEmotionRecall\(\{\s*automaticSession,\s*paused:true,\s*dataDir:/)
   assert.match(src,/runOwnerChat:async/)
   assert.match(src,/ownerSpontaneousChatEnabled: z\.boolean\(\)\.default\(true\)/)
   assert.match(html,/owner-spontaneous-chat-enabled/)
@@ -164,15 +164,16 @@ const message={incoming:true,system:false,senderUid:ownerUid,messageId:ownerUid+
 function explorationFixture(){
  const shareId=createHash('sha256').update([scope,ownerUid,message.messageId,JSON.stringify({kind:'video',bvid:video})].join('\0')).digest('hex').slice(0,24)
  const share={id:shareId,at:sharedAt,senderRole:'owner',senderUid:ownerUid,bvid:video,status:'inspected',resolvedKind:'video',title:'原分享视频',deferredExploration:{goal:'observe_video',at:sharedAt+1}}
- const episode={id:'episode-1',source:'inspected-opportunity',sourceId:'friend-shared-bili-link:'+shareId,expiresAt:at+60_000,status:'inspected',observedVideoBvids:[video],episodeHistory:[{action:'observe-video',bvid:video,at:at-1000,frameCount:3,visualSource:'decoded-public-video'}]}
+ const episode={id:'episode-1',source:'inspected-opportunity',sourceId:'friend-shared-bili-link:'+shareId,expiresAt:at+60_000,status:'inspected',observedVideoBvids:[video],episodeHistory:[{action:'observe-video',bvid:video,at:at-1000,frameCount:3,visualSource:'decoded-public-video',experienceMemoryId:'e-'+'a'.repeat(18)}]}
  const evidence={readOnly:true,visibility:'public-event',memoryId:'e-'+'a'.repeat(18),bvid:video,at:at-2000,sources:['visual-model-observation'],visual:{source:'decoded-public-video',frameCount:3}}
  return {uid:ownerUid,now:at,share,episodes:[episode],visualEvidence:[evidence]}
 }
 test('owner voluntary exploration candidate needs its own visual receipt and current public memory',()=>{
  const f=explorationFixture(),c=ownerExplorationCandidate(f)
  assert.equal(c.bvid,video);assert.equal(c.frameCount,3)
+ assert.equal(ownerExplorationCandidate({...f,visualEvidence:[{...f.visualEvidence[0],memoryId:'e-'+'b'.repeat(18)},...f.visualEvidence]}).memoryId,c.memoryId)
  for(const change of [x=>x.share.senderRole='friend',x=>x.share.senderUid='12346',x=>delete x.share.deferredExploration,
-  x=>x.episodes[0].sourceId='friend-shared-bili-link:'+id,x=>x.episodes[0].episodeHistory[0].action='inspect-video',
+  x=>x.episodes[0].sourceId='friend-shared-bili-link:'+id,x=>x.episodes[0].episodeHistory[0].action='inspect-video',x=>delete x.episodes[0].episodeHistory[0].experienceMemoryId,x=>x.episodes[0].episodeHistory[0].experienceMemoryId='e-'+'b'.repeat(18),
   x=>x.episodes[0].episodeStatus='review',x=>x.visualEvidence=[],x=>x.visualEvidence[0].visibility='owner-private',
   x=>x.visualEvidence[0].at=sharedAt-1,x=>x.now=sharedAt+25*3600_000]){
   const copy=structuredClone(f);change(copy);assert.equal(ownerExplorationCandidate(copy),null)
@@ -283,7 +284,7 @@ test('real shared-link, voluntary Episode and live Gateway agree before offering
  const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>scope,now:()=>clock,getConfig:()=>({mainSessionMemoryHalfLifeDays:1})})
  try{
   const shareId=links.offerFromMessage({uid:ownerUid,role:'owner',text:message.text,messageId:message.messageId,at:clock}).ids[0]
-  const input=()=>({uid:ownerUid,now:clock,share:links.get(shareId,scope),episodes:opportunities.intentions({includeClosed:true,limit:20}),visualEvidence:gateway.videoEvidenceTrace({accountTag:scope,bvid:video,visualOnly:true})})
+  const input=()=>({uid:ownerUid,now:clock,share:links.get(shareId,scope),episodes:opportunities.intentions({includeClosed:true,limit:20,fullHistory:true}),visualEvidence:gateway.videoEvidenceTrace({accountTag:scope,bvid:video,visualOnly:true})})
   assert.equal(links.recordExplorationIntent(shareId,{uid:ownerUid,role:'owner',goal:'observe_video'},scope).ok,true)
   clock+=1000
   assert.equal(links.recordRead(shareId,{ok:true,kind:'video',bvid:video,title:'原分享视频'},scope).ok,true)
@@ -294,7 +295,7 @@ test('real shared-link, voluntary Episode and live Gateway agree before offering
    experience:{source:'bili-life',metadata:true,preview:true,vision:true,evidenceSchema:'life-video-evidence/v1',visualReceipt:{source:'low-resolution-preview',frameCount:2,firstAtMs:1000,lastAtMs:9000},visualSceneNotes:['出现两个角色'],purpose:'自主探索'}}])
   assert.equal(ownerExplorationCandidate(input()),null,'memory alone does not prove original episode observed')
   clock+=1000
-  assert.equal(opportunities.recordVideoVisual(opportunities.intentions()[0].id,{ok:true,bvid:video,depth:'standard',source:'low-resolution-preview',frameCount:2},scope).ok,true)
+  assert.equal(opportunities.recordVideoVisual(opportunities.intentions()[0].id,{ok:true,bvid:video,depth:'standard',source:'low-resolution-preview',frameCount:2,experienceMemoryId:gateway.videoEvidenceTrace({accountTag:scope,bvid:video,visualOnly:true})[0].memoryId},scope).ok,true)
   const candidate=ownerExplorationCandidate(input());assert.equal(candidate.shareId,shareId)
   assert.equal(gateway.recentVisualExperienceContext({accountTag:scope,memoryIds:[candidate.memoryId],limit:1})[0].memoryId,candidate.memoryId)
   assert.equal(ownerExplorationInboxCurrent({scope,uid:ownerUid,candidate,rows:[message]}),true)

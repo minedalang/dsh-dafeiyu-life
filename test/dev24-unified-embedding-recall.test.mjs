@@ -165,3 +165,12 @@ test('普通显式通用经历读取等待期间账号变更则丢弃整个旧�
  const result=await r.retrieve('旧身份经历','manual',{includeSelf:true})
  assert.equal(result.reason,'disabled');assert.equal(result.context,'');assert.deepEqual(result.episodeIds,[])
 })
+
+
+test('私密向量排名等待期间同一 ID 阶段和正文改变，不使用旧排名',async()=>{
+ let rows=[{id:'private-old',summary:'清晰旧私密内容',stage:'clear',kind:'private-social'},{id:'private-live',summary:'真实当前内容',stage:'clear',kind:'private-social'}]
+ const retriever=createMemoryRetriever({getMemories:()=>[],getEpisodes:()=>[],getConfig:()=>({mainSessionMemoryEnabled:true,mainSessionMemoryEmbeddingEnabled:true}),getEpisodeCandidates:()=>rows,
+  getPrivateInsights:()=>[],getPrivateInsightCandidates:()=>[],semanticSearch:async()=>{rows=[{...rows[0],stage:'fuzzy',summary:'模糊新印象'},rows[1]];return {ready:true,items:[{id:'episode:private-old',score:.99},{id:'episode:private-live',score:.8}]}}})
+ const result=await retriever.privateContextAsync({uid:'123',role:'friend',query:'私密经历'})
+ assert.match(result,/真实当前内容/);assert.doesNotMatch(result,/旧私密内容|模糊新印象/)
+})

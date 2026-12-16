@@ -529,3 +529,17 @@ test('same grouped owner review settles earlier queued proposal after later writ
   assert.equal((await consumer.tick()).skipped,'no-new-turn');assert.equal(models,1);assert.equal(writes,2)
  }finally{source.stop();memory.stop();coordinator.stop();gateway.close();rmSync(root,{recursive:true,force:true})}
 })
+
+for(const tag of ['0123456789abcdef',''])test(`single owner extraction adopts a legal semantic impression after source settlement (${tag||'offline'})`,async()=>{
+ const root=mkdtempSync(join(tmpdir(),'dsh-owner-decay-')), {h,p,source}=fixture();p.accountTag=tag;source.refresh();observedConversation(h)
+ let clock=stamp,offered,accepted=0,calls=0;const config=()=>({mainSessionId:'main',mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:30}),logger={warn(){},info(){}}
+ const gateway=createLifeMemoryGateway({dataDir:root,getAccountTag:()=>p.accountTag,now:()=>clock,getConfig:config,logger})
+ const coordinator=createLifeMemoryCoordinator({dataDir:root,getAccountTag:()=>p.accountTag,getAccountEpoch:()=>p.epoch,now:()=>clock,memoryGateway:gateway,lifeReflection:{addEvents:()=>assert.fail("private only")},logger})
+ try{
+  assert.equal((await coordinator.recordExperience({memoryKind:'learning',eventId:'old-owner-local',sourceText:'本次整理关于手工创作和耐心学习的真实经历',semanticSummary:'我认真整理了手工创作的学习笔记并逐渐理解从基础开始练习的过程',importance:.65})).ok,true)
+  const row=JSON.parse(readFileSync(join(root,'life-memory','episodic.json'),'utf8')).episodes[0],due=Math.ceil(row.at+30*(.6+.65*1.35)*.6*86400000)+1;clock=due-43200000
+  const summary='我还记得手工创作需要慢慢练习的体会',revision=p.revision,epoch=p.epoch
+  const consumer=createMainSessionExperienceConsumer({source,prepareDecay:({isCurrent,maxChars})=>{offered=gateway.prepareSemanticDecay({scopes:[{visibility:'private-session',accountTag:tag}],isCurrent,canAdopt:()=>p.allowed&&p.accountTag===tag&&p.revision===revision&&p.epoch===epoch,maxChars});return {...offered,accept:raw=>{accepted+=gateway.acceptSemanticDecay(offered,raw)}}},invokeModel:async prompt=>{calls++;const data=JSON.parse(prompt.match(/<decay_data>(.*?)<\/decay_data>/s)[1]);assert.equal(data.length,1);return JSON.stringify({experiences:[],decay_candidates:[{ref:data[0].ref,summary}]})},remember:()=>assert.fail('no new experience'),logger})
+  const result=await consumer.tick();assert.equal(result.ok,true,JSON.stringify(result));assert.equal(calls,1);assert.equal(accepted,1);clock=due;gateway.decay();const live=gateway.semanticCandidates({domain:'main-session',role:'owner',kinds:['experience']})[0];assert.equal(live.summary,summary)
+ }finally{source.stop();coordinator.stop();gateway.close();rmSync(root,{recursive:true,force:true})}
+})

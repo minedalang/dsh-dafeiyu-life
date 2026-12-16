@@ -1490,10 +1490,10 @@ function reportMeta() {
     const facts=lifeFactsFromCompletedTodos(currentLifePlans({includeClosed:true}),{uid,at:Date.now()})
       .filter(e=>e.channel===channel)
     if(channel==='dm'){
-      const shared=socialIntentEngine?.recentSharedVideo({uid,text:'把刚才推荐视频的链接给我'})
-      if(shared&&!shared.ambiguous){
+      const shared=socialIntentEngine?.recentSharedVideo({uid,text:''})
+      for(const choice of shared?.liveCandidates?shared.items.filter(row=>shared.validate(row.id)):shared&&!shared.ambiguous?[shared]:[]){
         const fact=lifeFactFromReceipt({type:'video_selected',operation:'public-video-selection',ok:true,
-          sourceId:'shared:'+shared.sourceId,at:Date.now(),bvid:shared.bvid,scope:'public',channel:'dm'})
+          sourceId:'shared:'+(choice.id||choice.sourceId),at:Date.now(),bvid:choice.bvid,scope:'recipient-private',uid:String(uid),channel:'dm'})
         if(fact)facts.push(fact)
       }
     }
@@ -1665,7 +1665,7 @@ function reportMeta() {
         const stored=ownerDmAgent.rememberConfirmedOutbound({uid,text,at})
         if(stored?.ok!==true)log('回访已发送，主人短期对话未能归档到当前 UID')
         if(sentReceiptId&&accountTag===scope&&accountEpoch===accountBinding.generation()&&!accountBinding.status().blocked)
-          await privateConversationExperiences?.observe({uid,role:'owner',direction:'outgoing',eventId:'bili-dm:'+sentReceiptId,text,at,expectedAccountTag:accountTag})
+          await privateConversationExperiences?.observe({uid,role:'owner',direction:'outgoing',eventId:'bili-dm:'+sentReceiptId,receiptId:sentReceiptId,text,at,expectedAccountTag:accountTag})
       }else if(channel==='comment'&&/^BV[0-9A-Za-z]{10}$/.test(String(commentBvid||''))&&/^[1-9]\d+$/.test(String(sentRpid||''))){
         await lifeMemoryCoordinator?.recordEvents([{
           kind:'comment',key:'todo-followup-comment:'+commentBvid+':'+sentRpid,bvid:commentBvid,
@@ -2023,7 +2023,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   try { syncVideoVisionState() } catch(e) { log('视频感知状态文件同步失败：'+String(e?.message||e)) }
   // ⭐ 配置是"随时可能被设置页就地改掉"的东西 ⇒ 每个入口用之前重算一遍（cfg 这个对象要一直指向同一份）
   // Optional decay candidates must not outlive a configuration transition.
-  const decayConfigBasis=()=>JSON.stringify([cfg.masterEnabled,cfg.mainSessionMemoryEnabled,cfg.mainSessionReflectionAuto,cfg.lifeAgentMode,cfg.autonomousPlannerEnabled,cfg.mainSessionMemoryHalfLifeDays,cfg.socialMemoryHalfLifeNewDays,cfg.socialMemoryHalfLifeKnownDays,cfg.socialMemoryHalfLifeFamiliarDays,cfg.socialMemoryHalfLifeFriendDays,cfg.socialMemoryHalfLifeWhitelistDays,cfg.socialMemoryHalfLifeOwnerDays])
+  const decayConfigBasis=()=>JSON.stringify([cfg.masterEnabled,cfg.mainSessionMemoryEnabled,cfg.mainSessionMemorySemanticEnabled,cfg.mainSessionId,cfg.dmWatch,cfg.dmOwnerUid,cfg.dmWhitelist,cfg.friendDirectory,cfg.mainSessionReflectionModelProvider,cfg.mainSessionReflectionModelId,cfg.pluginDefaultModelProvider,cfg.pluginDefaultModelId,cfg.mainSessionReflectionAuto,cfg.lifeAgentMode,cfg.autonomousPlannerEnabled,cfg.mainSessionMemoryHalfLifeDays,cfg.socialMemoryHalfLifeNewDays,cfg.socialMemoryHalfLifeKnownDays,cfg.socialMemoryHalfLifeFamiliarDays,cfg.socialMemoryHalfLifeFriendDays,cfg.socialMemoryHalfLifeWhitelistDays,cfg.socialMemoryHalfLifeOwnerDays])
   const refreshCfg = () => {
     const previousDecayConfig=decayConfigBasis()
     // Late asynchronous readers must not mistake normal teardown for a missing model.
@@ -5064,14 +5064,17 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         note:'主人私信经 AI 识别的未来只读建议；尚未实际执行，不代表已经听过或看过。',
         origin:{kind:'owner-dm',uid,messageId,quotedText:'',at},ownerAuthorized:false},{source:'owner'})
     },
-    onConfirmedReply:async({uid,text,eventId,at,receiptId=''})=>{
+    onConfirmedReply:async({uid,text,eventId,at,receiptId='',confirmedBubbles=[],accountTag,accountEpoch})=>{
       // Never treat a model reply or a transport ACK as an Episode. The DM
       // channel must return a real Bilibili message receipt, same owner/scope.
-      if(receiptId&&String(uid)===String(cfg.dmOwnerUid||'')&&!accountBinding.status().blocked){
+      if(receiptId&&accountTag===trustedLifeAccountTag()&&accountEpoch===accountBinding.generation()&&String(uid)===String(cfg.dmOwnerUid||'')&&!accountBinding.status().blocked){
         const scope=trustedLifeAccountTag()
         if(scope)lifeActionAttribution.verified({accountTag:scope,channel:'owner-dm',owner:'owner',
           sourceRef:'owner-dm-conversation:'+String(uid),receiptId:'bili-owner-dm:'+receiptId,action:'owner_dm_reply',kind:'social'})
-        if(scope)try{await privateConversationExperiences?.observe({uid,role:'owner',direction:'outgoing',eventId,at,text,expectedAccountTag:scope})}
+        if(scope)try{for(const bubble of confirmedBubbles){
+          if(scope!==trustedLifeAccountTag()||accountEpoch!==accountBinding.generation()||String(cfg.dmOwnerUid||'')!==String(uid)||accountBinding.status().blocked)break
+          await privateConversationExperiences?.observe({uid,role:'owner',direction:'outgoing',eventId:'bili-dm:'+bubble.receiptId,receiptId:bubble.receiptId,at:bubble.at,text:bubble.text,expectedAccountTag:scope})
+        }}
         catch{log('主人私信确认表达暂存失败（不记录正文）')}
       }
       // The confirmed outgoing turn already enters the same private conversation
@@ -5877,10 +5880,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(['owner','friend'].includes(role))try{await privateConversationExperiences?.markSettled({uid,role})}
       catch{log('私信收尾片段标记失败（不记录正文）')}
     },
-    onConfirmedMessage:async({uid,text,eventId,time})=>{
+    onConfirmedMessage:async({uid,text,eventId,time,receiptId='',accountTag,accountEpoch})=>{
+      if(accountTag!==trustedLifeAccountTag()||accountEpoch!==accountBinding.generation()||accountBinding.status().blocked)return
       const role=socialPolicyGate.actor(uid).role
       if(['owner','friend'].includes(role))try{
-        await privateConversationExperiences?.observe({uid,role,direction:'outgoing',eventId,text,at:time})
+        await privateConversationExperiences?.observe({uid,role,direction:'outgoing',eventId,receiptId,text,at:time,expectedAccountTag:accountTag})
       }catch{log('私信确认回复暂存失败（不记录正文）')}
     },
     onIncoming:async({uid,text,messageId,time})=>{
@@ -6214,7 +6218,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
             if(guarded?.ok!==true)return guarded
             try{activityFeed.publish('social',{count:1})}catch{}
             try{await socialInteractionCoordinator?.record({type:'outgoing-dm',source:'dm',role:socialPolicyGate.actor(uid).role,actorUid:uid,eventKey:'dm-reply:'+String(eventId),at:Date.now()})}catch(e){log('私信关系投影待补偿：'+String(e?.message||e))}
-            return guarded
+            return {...guarded,accountTag:owner.scope,accountEpoch:owner.generation}
           })
         })
         if(result?.localPreflight==='social-cadence'&&result.notAttempted===true)log('私信发送前延期：社交节奏门禁未放行（未调用平台）'+(result.reason==='prior-outcome-unresolved'?' [prior-outcome-unresolved]':''))
@@ -7537,12 +7541,34 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     finally{semanticBootPending=false;refreshCfg()}
   },'语义模型启动与索引同步').catch(error=>{semanticBootPending=false;try{refreshCfg()}catch{};log('语义启动核验失败：'+String(error?.message||error).slice(0,140))})
 
+  // Stable contact authorization survives normal extraction settlement, not
+  // account, integration, owner or friend consent changes. Never infer a UID
+  // from model output or an unbound historical row.
+  const privateDecayScope=({visibility,subjectUid,accountTag,uid}={})=>{
+    const epoch=accountBinding.generation(),generation=automaticSession.capture(),owner=visibility==='owner-private'
+    if(!owner&&visibility!=='friend-private')return null
+    const contact=String(uid||(owner?cfg.dmOwnerUid:subjectUid)||'')
+    const canAdopt=()=>{
+      if(instanceWork.isClosed()||semanticRuntimeClosing||disasterPending()||migrationPending()||!integrationAvailable()||!automaticSession.isCurrent(generation)||epoch!==accountBinding.generation()||!accountTag||accountTag!==trustedLifeAccountTag())return false
+      const dm=dmConfig(),role=socialPolicyGate.actor(contact).role
+      return cfg.mainSessionMemoryEnabled===true&&dm.enabled===true&&dm.whitelist.includes(contact)&&
+        (owner?subjectUid==='owner'&&role==='owner'&&String(cfg.dmOwnerUid||'')===contact:subjectUid===contact&&role==='friend'&&socialPolicyGate.canLearn({uid:contact,kind:'dm'})===true)&&
+        socialPortrait?.contactBoundary?.(contact)!=='stop'&&!!reflectionModelConfig().provider&&!!reflectionModelConfig().model
+    }
+    return canAdopt()?{scopes:[{visibility,subjectUid,accountTag}],canAdopt}:null
+  }
+  const extractionDecayOffer=({scope,isCurrent,maxChars})=>{
+    if(!scope||!lifeMemory||!isCurrent())return null
+    const offer=lifeMemory.prepareSemanticDecay({...scope,isCurrent,maxChars})
+    return offer?.refs?.length?{prompt:offer.prompt,accept:value=>lifeMemory.acceptSemanticDecay(offer,value)}:null
+  }
   let emotionRecall=null // Compatibility status/preview for the paused legacy recall engine.
   lifeReflection = createLifeReflection({
     automaticSession,
     dataDir: stateDir,
     getConfig:()=>{refreshCfg();return {...cfg,mainSessionReflectionAuto:cfg.lifeAgentMode==='active'&&cfg.autonomousPlannerEnabled===true&&cfg.mainSessionReflectionAuto!==false}},
     memoryGateway:lifeMemory,
+    preparePrivateDecayScope:privateDecayScope,
     getAssociationHints:()=>neuralActivationTracker?.reflectionHints(trustedLifeAccountTag())||[],
     claimAssociationHint:(tag,hint)=>neuralActivationTracker?.claimReflectionHint(tag,hint)||null,
     validateAssociationClaim:claim=>neuralActivationTracker?.validateReflectionClaim(claim)===true,
@@ -7596,6 +7622,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     getSessionIntegration,runAutomatic:automaticSession.run,dataDir:stateDir,getAccountTag:trustedLifeAccountTag,getAccountEpoch:()=>accountBinding.generation(),getConfig:()=>cfg,
     invokeModel:(prompt,maxChars)=>invokeInteractionPrompt(prompt,maxChars,{modelRoute:'reflection'}),
     recordEvents:(events,options)=>lifeMemoryCoordinator.recordEvents(events,options),
+    prepareDecay:({accountTag,uid,role,isCurrent,maxChars})=>extractionDecayOffer({scope:privateDecayScope({accountTag,uid,visibility:role==='owner'?'owner-private':'friend-private',subjectUid:role==='owner'?'owner':uid}),isCurrent,maxChars}),
     // Only this owner-only background extraction consumes private summaries;
     // ordinary DM reply/recall paths and friend extraction remain unchanged.
     lookupPriorOwner:({accountTag,ownerUid,query,ids})=>{
@@ -8409,6 +8436,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     catch{return {ok:false,uncertain:true,reason:'friend-send-outcome-unknown'}}
     if(sent?.ok===true){
       if(accountBinding.generation()===expectedGeneration&&trustedLifeAccountTag()===expectedScope)try{await socialInteractionCoordinator?.record({type:'outgoing-dm',source:'dm',role:'friend',actorUid:uid,eventKey:'friend-initiative:'+id,at:Date.now()})}catch{}
+      if(sent.receiptId&&accountBinding.generation()===expectedGeneration&&trustedLifeAccountTag()===expectedScope&&!accountBinding.status().blocked&&socialPolicyGate.actor(uid).role==='friend')try{await privateConversationExperiences?.observe({uid,role:'friend',direction:'outgoing',eventId:'friend-initiative:'+id,receiptId:sent.receiptId,text:message,expectedAccountTag:expectedScope})}catch{}
       return {ok:true,confirmed:true}
     }
     return {ok:false,uncertain:sent?.no_retry===true||sent?.uncertain===true,
@@ -8430,8 +8458,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     if(latest?.id!==shareId)return null
     const share=lifeSharedBiliLinks.get(shareId,scope)
     if(!share||!sharedLinkPermissionCurrent(share,scope))return null
-    const candidate=ownerExplorationCandidate({uid,share,episodes:lifeOpportunities.intentions({includeClosed:true,limit:20}),
-      visualEvidence:lifeMemory?.videoEvidenceTrace({accountTag:scope,bvid:share.bvid,visualOnly:true,limit:12})||[]})
+    const episodes=lifeOpportunities.intentions({includeClosed:true,limit:20,fullHistory:true})
+    const exactIds=[...new Set(episodes.filter(e=>e.source==='inspected-opportunity'&&e.sourceId==='friend-shared-bili-link:'+share.id)
+      .flatMap(e=>(e.episodeHistory||[]).filter(s=>s.action==='observe-video'&&s.bvid===share.bvid).map(s=>s.experienceMemoryId)).filter(Boolean))]
+    const candidate=ownerExplorationCandidate({uid,share,episodes,
+      visualEvidence:exactIds.flatMap(memoryId=>lifeMemory?.videoEvidenceTrace({accountTag:scope,bvid:share.bvid,memoryId,visualOnly:true,limit:1})||[])})
     if(!candidate)return null
     const memory=lifeMemory?.recentVisualExperienceContext({accountTag:scope,memoryIds:[candidate.memoryId],limit:1})?.[0]
     if(memory?.memoryId!==candidate.memoryId||memory.bvid!==candidate.bvid)return null
@@ -8556,6 +8587,14 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         return current()&&JSON.stringify(read(ids))===basis&&current()
       }catch{return false}}}
     },
+    getLifeRecognitionContext:({accountTag,limit})=>{
+      const epoch=accountBinding.generation(),current=()=>cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked&&automaticSession.current()
+      if(!lifeReflection||!longTermMemory||!current()||limit<=0)return null
+      const read=ids=>lifeReflection.recognitionContext({getMemories:()=>longTermMemory.activeRecognitions(),ids,limit})
+      const rows=read(null),ids=rows.map(row=>row.id),basis=JSON.stringify(rows)
+      if(!rows.length||!current())return null
+      return {rows:rows.map(({proof,...row})=>row),isCurrent:()=>{try{return current()&&JSON.stringify(read(ids))===basis&&current()}catch{return false}}}
+    },
     getLifeReflectionContext:({accountTag})=>{
       const epoch=accountBinding.generation()
       const current=()=>cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&
@@ -8643,7 +8682,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
             lifeActionAttribution.verified({accountTag:scope,channel:'owner-dm',owner:'life',sourceRef:'intention:'+exploration.episodeId,
               receiptId:'bili-owner-exploration:'+receiptId,action:'followup',kind:'social'})
             if(receiptId&&current()&&scope===trustedLifeAccountTag()&&!accountBinding.status().blocked)
-              await privateConversationExperiences?.observe({uid,role:'owner',direction:'outgoing',eventId:'bili-dm:'+receiptId,text:body,at:Date.now(),expectedAccountTag:scope})
+              await privateConversationExperiences?.observe({uid,role:'owner',direction:'outgoing',eventId:'bili-dm:'+receiptId,receiptId,text:body,at:Date.now(),expectedAccountTag:scope})
           }})
       }
       const e=id==='owner-idle'?{kind:'self-initiated'}:id==='owner-silence'?{kind:'owner-silence'}:
@@ -8918,6 +8957,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     getVoiceContext:({uid,query})=>lifeVoiceContext({scene:'social-share',uid,query,maxChars:6500}),
     getSelectedVideos:()=>parseSeenTable().filter(x=>x.picked===true),
     getAccountScope:()=>trustedLifeAccountTag(),
+    inspectLiveShare:(event,uid)=>{
+      const current=()=>{refreshCfg();return cfg.masterEnabled===true&&dmConfig().enabled&&!accountBinding.status().blocked&&['owner','friend'].includes(socialPolicyGate.actor(uid).role)&&event.accountTag===trustedLifeAccountTag()}
+      return lifeMemory?.inspectConfirmedShare({event,recipientUid:String(uid),isCurrent:current})||null
+    },
     invokeModel:(prompt,maxChars,opt)=>invokeInteractionPrompt(prompt,maxChars,opt),
     onConfirmedSend:proof=>rememberVerifiedLifeAction(proof),
     authorizeDraft:async ({uid,text,bvid,itemId,automatic})=>{
@@ -8942,13 +8985,13 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         if(!factCheck.ok){settleProof('not-sent');return {ok:false,error:'主动分享事实未经核实：'+factCheck.reason}}
         refreshCfg()
         if(cfg.masterEnabled!==true){settleProof('not-sent');return {ok:false,notAttempted:true,error:'总开关关闭'}}
-        const scope=trustedLifeAccountTag()
+        const scope=trustedLifeAccountTag(),epoch=accountBinding.generation()
         if(!/^[a-f0-9]{16}$/.test(String(scope||''))||!/^[1-9]\d{0,18}$/.test(String(uid||''))||
           typeof eventId!=='string'||!/^social-intent:[a-zA-Z0-9:_-]{3,160}$/.test(eventId)){
           settleProof('not-sent');return {ok:false,no_retry:true,error:'主动视频私信缺少可信账号或稳定来源，未发送'}
         }
         const current=()=>{try{return typeof validateSend==='function'&&validateSend()===true&&
-          scope===trustedLifeAccountTag()&&!accountBinding.status().blocked}catch{return false}}
+          scope===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked}catch{return false}}
         const beforeDispatch=()=>{try{return current()&&typeof validateSource==='function'&&validateSource()===true}catch{return false}}
         if(!current()||automatic&&lifeWillingness?.verify(lifeWillingnessProof,'share_video',{
           uid:String(uid),targetKey:'share:'+uid+':'+bvid+':'+eventId.slice('social-intent:'.length),text
@@ -8967,10 +9010,14 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         const receiptId=sent?.ok===true&&sent?.receiptId?'bili-dm:'+sent.receiptId:''
         settleProof(sent?.ok===true?'verified':sent?.notAttempted===true?'not-sent':'uncertain',receiptId)
         if(sent?.ok===true){
-          try{await socialInteractionCoordinator?.record({type:'outgoing-dm',source:'dm',
+          if(scope===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked)try{await socialInteractionCoordinator?.record({type:'outgoing-dm',source:'dm',
             role:socialPolicyGate.actor(uid).role,actorUid:uid,eventKey:eventId,at:Date.now()})}
           catch(e){log('主动私信投影待补偿：'+String(e?.message||e))}
-          return {ok:true}
+          if(sent.receiptId&&scope===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked)try{
+            const role=socialPolicyGate.actor(uid).role
+            if(['owner','friend'].includes(role))await privateConversationExperiences?.observe({uid,role,direction:'outgoing',eventId,receiptId:sent.receiptId,text,expectedAccountTag:scope})
+          }catch{log('主动分享确认表达暂存失败（不记录正文）')}
+          return {ok:true,receiptId:sent.receiptId}
         }
         return {ok:false,no_retry:true,error:String(sent?.error||'主动视频私信结果不确定，不允许重试')}
       }catch(e){settleProof('uncertain');throw e}
@@ -9059,6 +9106,20 @@ logger:{warn:m=>log('社交意图：'+m)}
     logger: {warn:(m)=>log('⚠️ '+m),info:(m)=>log(m)},
   })
   mainSessionExperienceConsumer=createMainSessionExperienceConsumer({source:mainSessionSource,groupPendingTurns:true,
+    prepareDecay:({sources,isCurrent,maxChars})=>{
+      const accountTag=trustedLifeAccountTag(),epoch=accountBinding.generation(),policy=getSessionIntegration(),character=accountBinding.characterId(),agent=mainSessionBridge?.boundLiveAgent(),sessionId=String(cfg.mainSessionId||'').replace(/^session-/,'')
+      const standalone=!platformReady()
+      if(!agent||!sources.length||!sources.every(ref=>ref.kind==='user'&&ref.accountTag===accountTag&&ref.epoch===epoch&&ref.revision===policy.revision&&ref.sessionId===sessionId))return null
+      const canAdopt=()=>{
+        refreshCfg()
+        const livePolicy=getSessionIntegration(),account=accountBinding.status()
+        return !instanceWork.isClosed()&&!semanticRuntimeClosing&&!disasterPending()&&!migrationPending()&&integrationAvailable()&&cfg.masterEnabled===true&&cfg.mainSessionMemoryEnabled===true&&cfg.mainSessionMemorySemanticEnabled===true&&sessionIntegration.getCapabilities()?.automaticMemory===true&&
+          (account.blocked===false&&!!accountTag||account.reason==='unbound'&&!accountTag)&&accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&character===accountBinding.characterId()&&livePolicy.mode===policy.mode&&livePolicy.revision===policy.revision&&agent===mainSessionBridge?.boundLiveAgent()&&sessionId===String(cfg.mainSessionId||'').replace(/^session-/,'')&&mainSessionSource.status().phase==='observing'&&standalone===!platformReady()&&
+          (standalone?standaloneMemoryModelReady():!!reflectionModelConfig().provider&&!!reflectionModelConfig().model)
+      }
+      const scopes=[{visibility:'private-session',accountTag},...(accountTag?[{visibility:'private-action',accountTag}]:[])]
+      return extractionDecayOffer({scope:{scopes,canAdopt},isCurrent,maxChars})
+    },
     canStart:()=>!mainSessionCompactor.nativeActive(),
     invokeModel:(prompt,maxChars)=>invokeInteractionPrompt(prompt,maxChars,{modelRoute:'reflection'}),
     lookupExisting:sources=>{

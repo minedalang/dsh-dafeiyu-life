@@ -3,10 +3,12 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {attachVerifiedBiliVideoUrl,confirmedRecentVideoShare,confirmedSharePromptContext,confirmedShareReplyMatches} from '../lib/confirmed-video-share.mjs'
+import {attachVerifiedBiliVideoUrl,confirmedRecentVideoShare,confirmedSharePromptContext,confirmedShareReplyMatches,liveConfirmedVideoShares} from '../lib/confirmed-video-share.mjs'
 import {createSocialIntentEngine} from '../lib/social-intentions.mjs'
 import {createInteractionBatcher} from '../lib/interaction-batch.mjs'
 import {createOwnerDmAgent} from '../lib/owner-dm-agent.mjs'
+import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
+import {verifiedLifeActionEvent} from '../lib/life-action-memory.mjs'
 import {verifyOutboundVideoLinks} from '../lib/outbound-video-link-evidence.mjs'
 const BV='BV1abc234567',OTHER='BV1abc234568',UID='22334455',OTHER_UID='33445566'
 const TAG='0123456789abcdef',OTHER_TAG='fedcba9876543210'
@@ -149,5 +151,40 @@ for(const mode of ['legacy','burst-cap','legacy-truncation','valid'])test('confi
   const result=await helper.generate({kind:'dm',uid:UID,role:'friend',text:'之前那条链接呢',trigger:'incoming',socialAutonomy:mode==='burst-cap',p6MaxBubbles:1,canSkip:true,verifiedSharedVideoContext:confirmedSharePromptContext(shared),sharedVideoEvidence:shared})
   assert.equal(calls,mode==='valid'?1:2)
   const delivered=typeof result==='string'?result:result.messages.join('\n');assert.equal(delivered,VIDEO_URL)
+ }finally{helper.stop()}
+})
+
+
+test('真实推荐回执与原权威记忆共同提供可选历史分享；同收件人及遗忘保护',()=>withDir(async dir=>{
+ let clock=NOW,scope=TAG,allowed=true
+ const config=()=>({mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:1,masterEnabled:true,socialOutreachEnabled:true,socialLifeIntentEnabled:true,socialAutoSend:true,socialVideoRecommendationsAuthorizedV2:true,dmOwnerUid:UID,friendDirectory:JSON.stringify([{uid:UID,dm:true,recommend:'both'}])})
+ const gateway=createLifeMemoryGateway({dataDir:dir,now:()=>clock,getAccountTag:()=>scope,getConfig:config})
+ try{
+  record(dir,[{...recorded(),status:'draft',sentAt:undefined,text:'刚发现这条视频挺有趣'}])
+  const engine=createSocialIntentEngine({dataDir:dir,getConfig:config,getAccountScope:()=>scope,getSelectedVideos:()=>[{picked:true,bvid:BV,day:'2026-11-07'}],now:()=>clock,invokeModel:async()=>assert.fail('no recall model'),
+   authorizeDraft:async()=>({ok:true,proof:{id:'test-life'}}),sendMessage:async()=>({ok:true,receiptId:'9007199254740993123'}),videoRecommendationsOnly:true,
+   onConfirmedSend:proof=>gateway.recordEvents([verifiedLifeActionEvent(proof)]),inspectLiveShare:(event,uid)=>gateway.inspectConfirmedShare({event,recipientUid:uid,isCurrent:()=>allowed})})
+  assert.equal((await engine.send('life-share:'+UID+':'+BV,{automatic:true})).ok,true)
+  const share=engine.recentSharedVideo({uid:UID,text:'晚饭吃啥'});assert.ok(share.liveCandidates);const id=share.items[0].id
+  assert.equal(confirmedShareReplyMatches('聊聊别的话题',share),true)
+  assert.equal(confirmedShareReplyMatches('可以呀，'+VIDEO_URL,share,id),true)
+  assert.equal(confirmedShareReplyMatches('可以呀，'+VIDEO_URL,share),false)
+  assert.equal(confirmedShareReplyMatches('https://www.bilibili.com/video/'+OTHER,share,id),false)
+  assert.equal(engine.recentSharedVideo({uid:OTHER_UID,text:'链接'}),null)
+  const disk=readFileSync(join(dir,'social-intentions.json'),'utf8');assert.doesNotMatch(disk,/9007199254740993123/)
+  allowed=false;assert.equal(share.validate(id),false);allowed=true
+  scope=OTHER_TAG;assert.equal(share.validate(id),false);scope=TAG
+  clock+=200*86400000;assert.equal(share.validate(id),false);assert.equal(engine.recentSharedVideo({uid:UID,text:'链接'}),null)
+ }finally{gateway.close()}
+}))
+
+test('普通对话自然省略历史分享；实际选择后保留到真实发送前的活体校验',async()=>{
+ const id='e-'+'a'.repeat(18);let current=true,choice=false,calls=0
+ const share={liveCandidates:true,items:[{id,bvid:BV,url:VIDEO_URL,title:'创作视频'}],validate:()=>current}
+ const helper=createInteractionBatcher({delayMs:1,getPersona:()=> '鱼鱼',invoke:async()=>{calls++;return JSON.stringify({items:[{id:'0',action:'reply',messages:[choice?VIDEO_URL:'今天想聊点别的'],...(choice?{sharedVideoChoiceId:id}:{})}]})},logger:{warn(){}}})
+ try{
+  const req={kind:'dm',uid:UID,role:'friend',text:'聊聊吧',trigger:'incoming',socialAutonomy:true,canSkip:true,verifiedSharedVideoContext:confirmedSharePromptContext(share),sharedVideoEvidence:share}
+  assert.deepEqual((await helper.generate(req)).messages,['今天想聊点别的']);choice=true
+  const selected=await helper.generate(req);assert.deepEqual(selected.messages,[VIDEO_URL]);assert.equal(selected.validateRevisit(),true);current=false;assert.equal(selected.validateRevisit(),false);assert.equal(calls,2)
  }finally{helper.stop()}
 })
