@@ -162,7 +162,7 @@ import {synthesizeFocusVisualMemory} from './lib/video-memory-synthesis.mjs'
 import {hasNewFocusFrameSample} from './lib/video-exploration-budget.mjs'
 import {verifyEpisodeVideoVisual,verifyEpisodeVideoPartial,verifyEpisodeVideoSpeech,freshVideoReplayId,freshVideoExperienceObservationId,attachVideoObservationReceipt,carryVideoObservationReceipt} from './lib/life-episode-video-visual.mjs'
 import {settleVerifiedVideoFeeling,mainSessionVideoFeelingSource} from './lib/life-episode-video-visual.mjs'
-import {settleVideoTodoRead} from './lib/life-video-episode-evidence.mjs'
+import {settleVideoTodoRead,verifiedCompletedVideoTodo} from './lib/life-video-episode-evidence.mjs'
 import {runLifeChosenVideoRead,runLifePostOverviewReview,runLifePostOverviewBatchReview,lifeFocusBatchPrompt} from './lib/life-video-read-admission.mjs'
 import {buildVideoEvidenceBundle,differentVideoSourceCid} from './lib/video-evidence-bundle.mjs'
 import {buildVideoPerceptionTimeline} from './lib/video-perception-timeline.mjs'
@@ -2490,6 +2490,22 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   const captureManualOwnerTurn=exec=>{
     const ownerTurn=longTermMemory?.capturePrivateRead(exec?.agent),account=trustedLifeAccountTag(),epoch=accountBinding.generation(),policy=getSessionIntegration()
     return Object.assign(()=>{refreshCfg();const next=getSessionIntegration();return Boolean(ownerTurn?.()&&account&&account===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!exec?.signal?.aborted&&cfg.masterEnabled===true&&platformReady()&&integrationAvailable()&&policy.mode===next.mode&&policy.revision===next.revision)},{ownerTurn})
+  }
+  // Explicit main Session TODOs keep the original transaction and compact view.
+  // Only a real claimed owner turn may receive the exact fresh watch reference.
+  const runMainSessionTodo=async(id,exec,task)=>{
+    const turn=captureManualOwnerTurn(exec),accountTag=trustedLifeAccountTag()
+    const result=await runOwnerTodoWithFollowup(id)
+    const view=projectVideoTodoModelView(result,{role:sessionIntegration.getCapabilities()?.persona===true})
+    try{
+      const current=()=>turn()&&sessionIntegration.getCapabilities()?.persona===true&&cfg.mainSessionMemoryEnabled===true&&cfg.emotionSystemEnabled!==false
+      if(!current()||task?.id!==id||!verifiedCompletedVideoTodo(task,result))return view
+      const data=result.result.data,projected=view.result.data
+      const source=mainSessionVideoFeelingSource(data,projected,accountTag)
+      if(!source)return view
+      const ref=turn.ownerTurn?.offerVideoFeeling?.({current,settle:(feeling,isCurrent)=>settleVideoObservationFeeling({result:source,accountTag,ownerSession:true,...feeling,isCurrent:()=>current()&&isCurrent()})})
+      return ref?{...view,result:{...view.result,data:{...projected,observation_ref:ref,observation_ref_scope:source.observationReceipt.phase}}}:view
+    }catch{return view}
   }
   const callOwnerManual=(tool,args,{isCurrent,recheck=()=>true})=>{
     if(['bili_send_message_manual','bili_reply_existing_dm_manual'].includes(tool)){const denied=dmCapabilityDenial();if(denied)return denied}
@@ -7286,7 +7302,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       return revisitCandidate?{...result,revisitCandidate}:result;
     },
     getTodoEngine: () => ownerTodos,
-    runTodo: async (id) => projectVideoTodoModelView(await runOwnerTodoWithFollowup(id),{role:sessionIntegration.getCapabilities()?.persona===true}),
+    runTodo: runMainSessionTodo,
     logger: {warn:(m)=>log('⚠️ '+m),info:(m)=>log(m)},
   })
   lifeMemory=createLifeMemoryGateway({dataDir:stateDir,getConfig:()=>cfg,getRelationship:uid=>{
@@ -7535,7 +7551,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   const rememberVerifiedLifeAction=async proof=>{
     const event=verifiedLifeActionEvent(proof)
     if(!event||event.accountTag!==trustedLifeAccountTag())return {ok:false,reason:'action-memory-scope-invalid'}
-    return lifeMemoryCoordinator.recordEvents([event],{reflect:false})
+    const result=await lifeMemoryCoordinator.recordEvents([event],{reflect:false})
+    // Exact admission is distinct from queue-wide success. The Gateway still
+    // has to find the live source before the optional same-turn imprint.
+    if(result?.admitted===true&&!result.duplicate)Object.defineProperty(result,'actionEvent',{value:event})
+    return result
   }
   // One-time per bound account migration of previously verified dev.29 shares.
   // Reuse their exact event keys; duplicates and forgotten copies stay closed.
@@ -8216,7 +8236,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         return {ok:false,code:'account-changed'}
       return lifeWillingness.adoptVideoBundleDecisionQueued({sourceKey,actions})
     },
-    prepareIntent:async({sourceKey,kind,target,commentText,detail,bundleProof},{scope,uid,episodeId,isCurrent})=>{
+    prepareIntent:async({sourceKey,kind,target,commentText,detail,bundleProof},{scope,uid,episodeId,isCurrent,onActionEvent})=>{
       const policy=automaticSession.capture()
       // The loopback HTTP handler runs outside the Planner's AsyncLocalStorage.
       const current=()=>automaticSession.isCurrent(policy)&&isCurrent()===true&&scope===trustedLifeAccountTag()&&String(accountBinding.status().activeUid||'')===uid
@@ -8229,7 +8249,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       }
       const recoveryReview=lifeOpportunities.continuations({limit:20}).find(x=>x.id===episodeId)?.recoveryReview
       const ticket=lifeVideoActionBridge.registerTrustedIntent({proof:choice.proof,
-        kind,target,commentText,detail,scope,uid,episodeId,isCurrent:current,
+        kind,target,commentText,detail,scope,uid,episodeId,isCurrent:current,onActionEvent,
         ...(kind==='video_comment'&&recoveryReview?.bvid===target?{recoveryReview}:{})})
       if(ticket?.ok!==true)lifeWillingness.receipt(choice.proof,{status:'not-sent'})
       return ticket
@@ -8748,6 +8768,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
             lifeFocusAccountTag:accountTag,lifeGalleryGroupId:galleryGroupId,onVisualDiagnosticRaw,readCurrent:isCurrent,releaseVisionCapacity})}).catch(()=>({ok:false,reason:'life-vision-resource-unavailable'}))
     },
     settleVideoObservationFeeling,
+    inspectActionImprintSource:opts=>lifeMemory?.inspectActionImprintSource(opts),
+    recordActionImprint:opts=>lifeMemory?.recordActionImprint(opts),
     recordLifeVideoSelection:markLifeEpisodeSelected,
     recordLifeVideoVisual:(id,proof,tag)=>lifeOpportunities.recordVideoVisual(id,proof,tag),
     recordLifeVideoFocus:(id,proof,tag)=>lifeOpportunities.recordVideoFocus(id,proof,tag),

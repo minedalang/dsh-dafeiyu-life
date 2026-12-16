@@ -409,6 +409,9 @@ flowchart LR
   lifeVideoFeeling287["新鲜全局/逐窗局部/私信分享/待办同轮/主Session：实际交付精确引用、可选感受或独立 E，原私密归属；历史与当前情绪分列，公开反思复用活体感受；精确入站评论 E 同享原衰减；便携恢复保留撤销与同一经历结算，严格补缺不放宽"]
   planner -.-> lifeVideoFeeling287 -.-> lifeHistory287
   %% @code lifeVideoFeeling287 | lib/life-episode-video-visual.mjs | export function settleVerifiedVideoFeeling(
+  lifeActionImprint287["实际核验单项写入/公开读取/父搜索/子候选略看 → 原同轮后继模型可选独立 E；精确活体 action、原半衰期/撤销，终态不补造"]
+  planner -.-> lifeActionImprint287
+  %% @code lifeActionImprint287 | lib/life-memory-gateway.mjs | function recordActionImprint(
   ownWordsTopic287["原隔离公开主题构思：仅选用已清洗本人公开文字"]
   planner -.-> ownWordsTopic287
   ownPublicWords287 -.-> ownWordsTopic287
@@ -657,3 +660,11 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% dev.22 主人私信公开工具续行：同次已核验作者投稿可提供新 BV；仅未尝试候选在原读取预算内重复资料核验。真实全局采样锚点复用原局部规划、视觉租约和 CID 回执，异源/未知不声称同分P；无新写入授权。
 
 %% dev.22 主人私信有限写入首批：原统一终止选择、当前来信明确委托及已核验 BV -> 原 Life 接纳/原私信领取 -> 原 MCP 精确一次性提交与真实回执；点赞/指定已有收藏夹/核验作者关注，未知不重试；正文类跨渠道外发尚未接通。
+
+%% dev.5 §7.40：待办同轮引用复用原事务、感受及 E 结算，终态不补造。
+  todoFeeling287["父搜索/子候选已完成读取；真实视觉或略看精确来源 → 原后继决定；主 Session 显式观看待办 → 原领取轮次引用"]
+  todoFeeling287 -.-> lifeVideoFeeling287
+  todoFeeling287 -.-> lifeActionImprint287
+%% @code todoFeeling287 | lib/autonomous-planner.mjs | const considerChildrenCore=
+%% @code todoFeeling287 | lib/life-continuation.mjs | export function parseObservationFeelingSignals(
+%% @code todoFeeling287 | index.js | const runMainSessionTodo=

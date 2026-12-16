@@ -13,7 +13,7 @@ import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
 import {createInteractionBatcher} from '../lib/interaction-batch.mjs'
 import {projectSharedVideoObservation,sharedVideoReadFailure} from '../lib/shared-video-observation.mjs'
 import {createLongTermMemory} from '../lib/long-term-memory.mjs'
-import {buildVideoPerceptionHandoff,projectVideoModelView,projectVideoRevisitModelView} from '../lib/video-perception-handoff.mjs'
+import {buildVideoPerceptionHandoff,projectVideoModelView,projectVideoRevisitModelView,projectVideoTodoModelView} from '../lib/video-perception-handoff.mjs'
 import {registeredLifeTool,registeredLifeRead,executeRegisteredLifeRead} from '../lib/life-agent-read-runtime.mjs'
 import {buildVideoEvidenceBundle} from '../lib/video-evidence-bundle.mjs'
 import {verifyVideoFocusReview} from '../lib/video-focus-review.mjs'
@@ -22,6 +22,7 @@ import {settleVerifiedVideoFeeling,attachVideoObservationReceipt,verifyEpisodeVi
 import {migrateEpisodicAuthority} from '../lib/episodic-cutover.mjs'
 import {createEmotionalState,parseVideoFeelingSignal} from '../lib/emotional-state.mjs'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
+import {verifiedCompletedVideoTodo} from '../lib/life-video-episode-evidence.mjs'
 import {discussionAccountTag} from '../lib/video-discussion-diagnostics.mjs'
 import {parseVideoFeelingDecision} from '../lib/life-continuation.mjs'
 import {createLifeMemoryBackup,inspectLifeMemoryBackup,restoreLifeMemoryBackup,planMissingPublicEpisodes,previewPortableMemoryRepair,repairMissingPublicEpisodes} from '../lib/data-backup.mjs'
@@ -385,22 +386,24 @@ test('portable restore never grafts a live feeling onto different visual evidenc
 })
 
 // Actual registered host wrapper, claimed main Session, mounted feeling tool and Gateway.
-function mainFeelingFixture(t,f){
+function mainFeelingFixture(t,f,{todoEngine=null,executeTodo}={}){
+ let mountedTodo
  const handlers=new Map(),tools=new Map(),hostTools=new Map(),chat=[];let epoch=1,turn=0,persona=true
  const agent={id:'room1',session:{id:'room1',snapshotEvents:()=>[]},ctx:{on:(n,h)=>{handlers.set(n,h);return()=>handlers.delete(n)},systemPrompt:{section:()=>()=>{},context:()=>()=>{}},tools:{register:s=>{tools.set(s.name,s);return()=>{}}}}}
  const cfg=Object.assign(f.cfg,{mainSessionId:'room1',dmOwnerUid:'42'})
- const memory=createLongTermMemory({dataDir:f.dir,agents:{get:()=>agent},getConfig:()=>cfg,defineTool:x=>x,captureRecallObservation:()=>({accountTag:f.account(),epoch}),onOwnerEmotion:x=>{chat.push(x);return {ok:true}}})
+ const memory=createLongTermMemory({dataDir:f.dir,agents:{get:()=>agent},getConfig:()=>cfg,defineTool:x=>x,captureRecallObservation:()=>({accountTag:f.account(),epoch}),getTodoEngine:()=>todoEngine,runTodo:(...args)=>mountedTodo(...args),onOwnerEmotion:x=>{chat.push(x);return {ok:true}}})
  memory.start();t.after(()=>memory.stop())
  const state=createEmotionalState({dataDir:f.dir,now:()=>f.clock}),policy={mode:'autonomous-life',revision:1}
- const ctx={ctx:{tools:{register:s=>hostTools.set(s.name,s)}},defineTool:x=>x,instanceWork:{enter:()=>()=>{}},registeredLifeTool,registeredLifeRead,executeRegisteredLifeRead,isPrivateSessionRead:()=>false,platformReady:()=>true,integrationAvailable:()=>true,sessionIntegration:{getCapabilities:()=>({persona})},getSessionIntegration:()=>policy,accountBinding:{generation:()=>epoch,status:()=>({blocked:false})},trustedLifeAccountTag:f.account,refreshCfg:()=>{},cfg,longTermMemory:memory,projectVideoModelView,projectVideoRevisitModelView,mainSessionVideoFeelingSource,settleVerifiedVideoFeeling,lifeMemory:f.g,emotionalState:state}
+ const ctx={ctx:{tools:{register:s=>hostTools.set(s.name,s)}},defineTool:x=>x,instanceWork:{enter:()=>()=>{}},registeredLifeTool,registeredLifeRead,executeRegisteredLifeRead,isPrivateSessionRead:()=>false,platformReady:()=>true,integrationAvailable:()=>true,sessionIntegration:{getCapabilities:()=>({persona})},getSessionIntegration:()=>policy,accountBinding:{generation:()=>epoch,status:()=>({blocked:false})},trustedLifeAccountTag:f.account,refreshCfg:()=>{},cfg,longTermMemory:memory,projectVideoModelView,projectVideoRevisitModelView,projectVideoTodoModelView,verifiedCompletedVideoTodo,runOwnerTodoWithFollowup:executeTodo,mainSessionVideoFeelingSource,settleVerifiedVideoFeeling,lifeMemory:f.g,emotionalState:state}
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8').replaceAll('\r\n','\n'),a=source.indexOf('  const textOutput ='),b=source.indexOf("  tool({\n    name: 'bili_whoami'",a),c=source.indexOf('  const captureManualOwnerTurn='),d=source.indexOf('  const callOwnerManual=',c),e=source.indexOf('  const settleVideoObservationFeeling='),end=source.indexOf('  const readSharedVideoObservation=',e)
  assert.ok(a>=0&&b>a&&c>=0&&d>c&&e>=0&&end>e)
- runInNewContext(source.slice(a,b)+source.slice(c,d)+source.slice(e,end)+'\nglobalThis.register=tool',ctx)
+ runInNewContext(source.slice(a,b)+source.slice(c,d)+source.slice(e,end)+'\nglobalThis.register=tool;globalThis.mountedTodo=runMainSessionTodo',ctx)
+ mountedTodo=ctx.mountedTodo
  for(const name of ['bili_watch_video','bili_life_consider_video','bili_video_revisit_moment'])ctx.register({name,execute:args=>args.result})
  const claim=()=>{const message={role:'user',id:'turn-'+(++turn),content:'看看这段视频吧'};handlers.get('agent/inbox/inserted')({message});handlers.get('agent/inbox/claimed')({message,turn})}
  const execute=(result,name='bili_watch_video',exec={agent})=>hostTools.get(name).execute({result},exec)
  const feel=(args,exec={agent})=>tools.get('dafeiyu_feel').execute(args,exec)
- return {claim,execute,feel,state,chat,agent,bump:()=>epoch++,end:()=>handlers.get('session/event')(agent.session,{type:'turn/end',data:{turn}}),persona:v=>persona=v}
+ return {claim,execute,feel,state,chat,agent,executeTodo:(id,exec={agent})=>tools.get('dafeiyu_todo_execute').execute({id},exec),bump:()=>epoch++,end:()=>handlers.get('session/event')(agent.session,{type:'turn/end',data:{turn}}),persona:v=>persona=v}
 }
 function mainViewObservation(f,n,options={}){
  const original=f.observation(n,options),evidence=buildVideoEvidenceBundle({bvid:BV,info:original.info,visual:original.visual})
@@ -539,4 +542,143 @@ test('public comment recovery never transfers a live signal to different source 
  }
  const stale={...incoming,emotionObservation:live.emotionObservation,emotionImprint:.8};assert.deepEqual(preserveLiveSocialFeeling(stale,incoming,f.clock),incoming)
  const imprintOnly={...incoming,emotionImprint:0};const preserved=preserveLiveSocialFeeling(stale,imprintOnly,f.clock);assert.equal(preserved.emotionImprint,0);assert.equal(preserved.emotionObservation,undefined)
+})
+
+for(const engine of ['json','sqlite'])for(const imprint of [0,.8])test(`verified action imprint persists, fades and respects portable recovery: ${engine} ${imprint}`,async t=>{
+ const {verifiedLifeActionEvent}=await import('../lib/life-action-memory.mjs')
+ const f=fixture(t),event=verifiedLifeActionEvent({action:'video_like',accountTag:A,sourceId:'verified-like:unique',bvid:BV,title:'真实公开视频',at:f.clock,verified:true})
+ const other=verifiedLifeActionEvent({...event,sourceId:'verified-like:other',verified:true});assert.ok(other)
+ assert.equal(f.g.recordEvents([event,other]).added,2)
+ if(engine==='sqlite')assert.equal(f.migrate().ok,true)
+ const old=createLifeMemoryBackup(f.dir),read=()=>f.g.decay().data.episodes.find(e=>e.key===event.key)
+ const memoryId=read().id,base=episodeHalfLife(read(),30),record=(e=event,value=imprint,isCurrent=()=>true)=>f.g.recordActionImprint({event:e,emotionImprint:value,isCurrent})
+ const view=f.g.inspectActionImprintSource({event,isCurrent:()=>true});assert.equal(view.action,'video_like');assert.equal(view.bvid,BV)
+ for(const wrong of [{...event,key:other.key,at:event.at-1},{...event,bvid:'BV0000000001'},{...event,verified:false},{...event,title:'别的视频'}])assert.equal(record(wrong).ok,false)
+ assert.equal(record(event,1.1).ok,false);assert.equal(record(event,imprint,()=>false).ok,false)
+ f.switch(B);assert.equal(record().ok,false);f.switch(A)
+ f.cfg.emotionSystemEnabled=false;assert.equal(record().ok,false);f.cfg.emotionSystemEnabled=true
+ assert.equal(record().ok,true);assert.equal(read().emotionImprint,imprint);assert.equal(episodeHalfLife(read(),30),base*(1+.6*imprint))
+ assert.equal(record(event,.1).duplicate,true);assert.equal(read().emotionObservation,undefined)
+ assert.equal(f.g.decay().data.episodes.find(e=>e.key===other.key).emotionImprint,undefined)
+ const newer=createLifeMemoryBackup(f.dir);inspectLifeMemoryBackup(newer)
+ f.reopen();assert.equal(read().emotionImprint,imprint)
+ restoreLifeMemoryBackup(f.dir,old);f.reopen();assert.equal(read().emotionImprint,imprint)
+ f.time(T+1000*86400000);const faded=f.g.decay().data.episodes.find(e=>e.id===memoryId);assert.equal(faded.stage,'forgotten');assert.equal(faded.emotionImprint,undefined);assert.equal(record().ok,false)
+ restoreLifeMemoryBackup(f.dir,newer);f.reopen();assert.equal(f.g.decay().data.episodes.find(e=>e.id===memoryId).stage,'forgotten')
+ const file=join(f.dir,'life-memory','episodic.json'),snapshot=readAuthoritativeEpisodicSnapshot(file).snapshot,storage=createAuthoritativeEpisodicStorage(file)
+ try{storage.replace({...snapshot,episodes:snapshot.episodes.filter(e=>e.id!==memoryId)})}finally{storage.close?.()}
+ restoreLifeMemoryBackup(f.dir,old);f.reopen();assert.equal(f.g.decay().data.episodes.some(e=>e.id===memoryId),false);assert.equal(record().ok,false)
+})
+
+// The actual OwnerTodos transaction creates the children, and the real host
+// admission callback + coordinator + Gateway settle only the model-delivered
+// exact experience. The second child is a candidate, never a forced read.
+for(const mode of ['normal','skim','omit','duplicate','old-ref','cache','no-receipt','switch','emotion-off','forgotten','settlement-failure','terminal','legacy-parent','switch-parent-admission'])test('same-cycle search children exact feeling: '+mode,async t=>{
+ const {createOwnerTodoEngine}=await import('../lib/owner-todos.mjs')
+ const {createLifeMemoryCoordinator}=await import('../lib/life-memory-coordinator.mjs')
+ const {verifiedLifeActionEvent}=await import('../lib/life-action-memory.mjs')
+ const f=fixture(t),cred={dedeuserid:'1234567',sessdata:'test'},account=discussionAccountTag(cred);f.switch(account);f.cfg.visionEnabled=true
+ const todos=createOwnerTodoEngine({dataDir:f.dir,now:()=>f.clock}),store=createLifeOpportunities({stateDir:f.dir,getCredential:()=>cred,now:()=>f.clock})
+ const state=createEmotionalState({dataDir:f.dir,now:()=>f.clock,isEnabled:()=>f.cfg.emotionSystemEnabled})
+ const parent=todos.add({type:'search_videos',topic:'公开音乐',title:'了解公开音乐'},{source:'owner'}).item
+ assert.ok(parent);let children=[],calls=0,reads=0,videoSettles=0,actionSettles=0,generation=1,parentRef='',childRef=''
+ const proofs=[]
+ const coordinator=createLifeMemoryCoordinator({dataDir:f.dir,memoryGateway:f.g,lifeReflection:{addEvents:()=>({ok:true})},getAccountTag:f.account,getAccountEpoch:()=>generation,now:()=>f.clock})
+ const host=readFileSync(new URL('../index.js',import.meta.url),'utf8').replaceAll('\r\n','\n')
+ const begin=host.indexOf('  const rememberVerifiedLifeAction=async proof=>{'),end=host.indexOf('  // One-time per bound account migration',begin)
+ assert.ok(begin>=0&&end>begin)
+ const remember=runInNewContext(host.slice(begin,end)+'\nrememberVerifiedLifeAction',{verifiedLifeActionEvent,trustedLifeAccountTag:f.account,lifeMemoryCoordinator:coordinator})
+ const view=(prompt,marker)=>{const line=prompt.split('\n').find(x=>x.startsWith(marker));return line?JSON.parse(line.slice(marker.length)):null}
+ f.observation(99)
+ const planner=createAutonomousPlanner({dataDir:f.dir,now:()=>f.clock,getConfig:()=>f.cfg,getTodos:()=>todos.list({includeClosed:true,limit:500}),getLifeAccountTag:f.account,getLifeAccountGeneration:()=>generation,
+  getLifeIntentions:()=>store.continuations(),beginCompletedVideoTodo:(...a)=>store.beginCompletedVideoTodo(...a),recordLifeVideoVisual:(...a)=>store.recordVideoVisual(...a),hasVerifiedLifeVideoVisual:(...a)=>store.hasVerifiedVideoVisual(...a),
+  onVerifiedRead:async proof=>{proofs.push(verifiedLifeActionEvent(proof));const admitted=await remember(proof);if(mode==='switch-parent-admission'&&proofs.length===1){generation++;f.switch(B);f.switch(account)}return mode==='legacy-parent'&&proofs.length===1?{ok:true}:admitted},
+  inspectActionImprintSource:opts=>f.g.inspectActionImprintSource(opts),recordActionImprint:opts=>{actionSettles++;return f.g.recordActionImprint(opts)},
+  settleVideoObservationFeeling:opts=>{videoSettles++;if(mode==='settlement-failure')throw Error('storage unavailable');return settleVerifiedVideoFeeling({...opts,record:row=>f.g.recordVideoObservationEmotion(row),update:row=>state.update(row)})},
+  recheckWillingness:()=>({decision:'allow'}),executeRead:(id,opts)=>todos.run(id,async row=>{
+    reads++
+    if(id===parent.id){children=[BV,...(mode==='terminal'?[]:['BV1234567891'])].map(bvid=>todos.add({type:'watch_video',bvid,topic:'公开音乐',title:'公开音乐作品',parentTodoId:parent.id,sourceKey:`explore-watch:${parent.id}:${bvid}`},{source:'owner'}).item);assert.ok(children.every(Boolean));return {ok:true,data:{videos:children.map(x=>({bvid:x.bvid,title:x.title}))}}}
+    assert.equal(id,children[0].id)
+    if(mode==='skim')return {ok:true,data:{ok:true,bvid:BV,viewDepth:'skim',info:{bvid:BV,title:'真实公开视频'}}}
+    const observed=f.observation(1,{source:'owner-todo',cached:mode==='cache'})
+    return {ok:true,data:mode==='no-receipt'?{...observed}:observed}
+  },opts),updateTodo:(...args)=>todos.update(...args),reflect:async()=>({ok:false}),
+  invokeModel:async prompt=>{
+    calls++
+    const action=view(prompt,'【本轮已独立核验的实际行动】'),video=view(prompt,'【本轮新鲜视频观察】')
+    if(calls===1){assert.equal(action,null);assert.equal(video,null);return JSON.stringify({action:'execute_read',id:parent.id})}
+    if(calls===2){assert.equal(Boolean(action),mode!=='legacy-parent');assert.equal(video,null);parentRef=action?.observation_ref||'';return JSON.stringify({action:'execute_read',id:children[0].id,viewDepth:mode==='skim'?'skim':'standard',...(parentRef?{observation_feelings:[{observation_ref:parentRef,emotion_imprint:0}]}:{})})}
+    assert.equal(calls,3)
+    assert.equal(Boolean(video),!['skim','cache','no-receipt'].includes(mode));assert.equal(Boolean(action),mode==='skim')
+    childRef=(video||action)?.observation_ref||''
+    if(video){assert.equal(video.bvid,BV);assert.ok(video.untrustedObservationNotes.join('').includes('场景变化'));assert.notEqual(childRef,parentRef);assert.ok(!JSON.stringify(video).includes(op(1)))}
+    if(mode==='switch'){generation++;f.switch(B);f.switch(account)}
+    if(mode==='emotion-off')f.cfg.emotionSystemEnabled=false
+    if(mode==='forgotten')f.time(T+400*86400000)
+    const signal={observation_ref:childRef,emotion_imprint:.7,...(mode==='normal'?{mood:'curious',intensity:2}:{})}
+    const observation_feelings=mode==='omit'?[]:mode==='old-ref'?[{observation_ref:parentRef,emotion_imprint:.9}]:mode==='duplicate'?[signal,signal]:childRef?[signal]:[]
+    return JSON.stringify({action:'skip',observation_feelings})
+  }})
+ const result=await planner.tick({force:true});assert.equal(result.result,'done',JSON.stringify(result))
+ if(mode==='switch-parent-admission'){assert.equal(result.diagnosticCode,'life-account-changed');assert.equal(calls,1);assert.equal(reads,1);assert.equal(actionSettles,0);assert.equal(videoSettles,0);assert.equal(todos.list({includeClosed:true,limit:500}).find(x=>x.id===parent.id)?.status,'done');assert.equal(f.g.decay().data.episodes.find(e=>e.key===proofs[0]?.key)?.emotionImprint,undefined);return}
+ assert.equal(calls,mode==='terminal'?2:3,JSON.stringify(result));assert.equal(reads,2)
+ assert.equal(todos.list({includeClosed:true,limit:500}).find(x=>x.id===children[0].id)?.status,'done')
+ const rows=f.g.decay().data.episodes
+ const parentMemory=rows.find(e=>e.key===proofs[0]?.key),childMemory=rows.find(e=>e.key===proofs[1]?.key)
+ if(mode!=='forgotten')assert.equal(parentMemory?.emotionImprint,mode==='legacy-parent'?undefined:0)
+ assert.equal(rows.find(e=>e.id===id(99))?.emotionImprint,undefined)
+ assert.equal(rows.find(e=>e.id===id(1))?.emotionImprint,['normal','legacy-parent'].includes(mode)?.7:undefined)
+ assert.equal(childMemory?.emotionImprint,mode==='skim'?.7:undefined)
+ assert.equal(actionSettles,mode==='legacy-parent'?0:mode==='skim'?2:1)
+ assert.equal(videoSettles,['normal','legacy-parent','forgotten','settlement-failure'].includes(mode)?1:0)
+ assert.equal(state.snapshot().history.some(x=>x.source==='video-model'),mode==='normal')
+})
+
+for(const mode of ['normal','cached','unclaimed','switch-during-read','wrong-result','emotion-off','non-role'])test('main Session explicit TODO exact observation: '+mode,async t=>{
+ const {createOwnerTodoEngine}=await import('../lib/owner-todos.mjs')
+ const f=fixture(t),todos=createOwnerTodoEngine({dataDir:f.dir,now:()=>f.clock}),task=todos.add({type:'watch_video',title:'观看公开视频',bvid:BV},{source:'owner'}).item
+ let m,reads=0
+ m=mainFeelingFixture(t,f,{todoEngine:todos,executeTodo:id=>todos.run(id,async()=>{
+  reads++;const data=mainViewObservation(f,1,{source:'owner-todo',cached:mode==='cached'})
+  if(mode==='switch-during-read')m.bump()
+  return {ok:true,data:mode==='wrong-result'?{...data,bvid:'BV1234567891'}:data}
+ })})
+ if(mode!=='unclaimed')m.claim()
+ if(mode==='emotion-off')f.cfg.emotionSystemEnabled=false
+ if(mode==='non-role')m.persona(false)
+ const result=await m.executeTodo(task.id),view=result.result?.data
+ assert.equal(result.ok,true,JSON.stringify(result));assert.equal(reads,1);assert.equal(result.item.status,'done')
+ assert.equal(Boolean(view?.observation_ref),mode==='normal',JSON.stringify(view))
+ assert.ok(!JSON.stringify(result).includes('observationReceipt'))
+ if(mode==='normal'){
+  assert.equal(view.observation_ref_scope,'global')
+  assert.equal((await m.feel({observation_ref:view.observation_ref,emotion_imprint:0})).historyRecorded,true)
+  assert.equal(f.g.decay().data.episodes.find(x=>x.id===id(1)).emotionImprint,0)
+  m.end();assert.equal((await m.feel({observation_ref:view.observation_ref,emotion_imprint:.9})).ok,false)
+ }
+})
+
+// Ordinary restore keeps the live exact observation's settled state, including
+// a legitimate absence after a cold rollback. It is not missing-row repair.
+for(const engine of ['json','sqlite'])test('portable restore respects live absence of video feeling and revoked comment: '+engine,t=>{
+ const f=fixture(t),key=`social:1234:${BV}:5678`,event={kind:'social',key,actorUid:'1234',bvid:BV,at:f.clock,text:'真实入站评论',accountTag:A}
+ const ordinary={...event,key:`social:1234:${BV}:5679`,text:'另一次真实入站评论'}
+ f.g.recordEvents([event,ordinary]);const video=f.observation(1),other=f.observation(2)
+ if(engine==='sqlite')assert.equal(f.migrate().ok,true)
+ const pre=createLifeMemoryBackup(f.dir)
+ assert.equal(f.record(video).ok,true)
+ assert.equal(f.record(other,{emotionImprint:0}).ok,true)
+ assert.equal(f.g.recordEpisodeEmotion({accountTag:A,eventKey:key,mood:'warm',intensity:2,emotionImprint:.8,at:f.clock}).ok,true)
+ const post=createLifeMemoryBackup(f.dir),file=join(f.dir,'life-memory','episodic.json'),snapshot=readAuthoritativeEpisodicSnapshot(file).snapshot,rows=expandVideoObservationGroups(snapshot.episodes),comment=rows.find(e=>e.key===key),unrevoked=rows.find(e=>e.key===ordinary.key)
+ assert.ok(comment.emotionObservation);assert.ok(unrevoked)
+ // Model an existing pre-settlement live row and a genuinely revoked absent
+ // public comment. The backup is an actual Gateway-generated later snapshot.
+ const before=expandVideoObservationGroups(JSON.parse(pre.files['life-memory/episodic.json']).episodes)
+ createLifeMemoryDetailStore({dataDir:f.dir}).purge([comment.id])
+ const storage=createAuthoritativeEpisodicStorage(file)
+ try{storage.replace({...snapshot,episodes:packVideoObservationGroups(rows.filter(e=>e.id!==comment.id&&e.id!==unrevoked.id).map(e=>e.id===id(1)?before.find(x=>x.id===e.id):e))})}finally{storage.close?.()}
+ f.reopen();restoreLifeMemoryBackup(f.dir,post);f.reopen()
+ const after=f.g.decay().data.episodes
+ assert.deepEqual({videoFeeling:after.find(e=>e.id===id(1)).emotionObservation,videoImprint:after.find(e=>e.id===id(1)).emotionImprint,otherImprint:after.find(e=>e.id===id(2)).emotionImprint,commentRestored:after.some(e=>e.id===comment.id),unrevokedRestored:after.some(e=>e.id===unrevoked.id)},
+  {videoFeeling:undefined,videoImprint:undefined,otherImprint:0,commentRestored:false,unrevokedRestored:true})
 })

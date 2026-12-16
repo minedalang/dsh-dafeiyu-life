@@ -396,3 +396,196 @@ test('native exact candidates use real categorized files, full-library search an
  assert.equal(continuationMenu({...selected,writeOutcomes:[{action:'comment_meme',bvid:BV,status:'uncertain'}]},{at:T,writeActions:['comment_video']}).some(x=>x.action==='comment_video'),false)
  current=false;assert.equal((await collectExtendedVideoWrites(args)).extendedWrites.length,0)
 }))
+
+// Original Planner -> exact Life seal -> actual HTTP bridge -> original
+// Coordinator/Gateway -> the already budgeted next model request. Only the
+// external writer/verification and model provider are offline fixtures.
+for(const mode of ['valid','zero','omitted','wrong-ref','duplicate-ref','memory-disabled','generation-changed','memory-failed','unverified','permission-revoked','forgotten','settlement-failed','invalid-imprint','emotion-disabled','reselection-forgotten','like','collect','follow','unfollow','delete','meme'])test('verified action same-turn imprint: '+mode,()=>home(async dir=>{
+ const {createLifeVideoActionBridge}=await import('../lib/life-video-action-bridge.mjs')
+ const {createLifeWillingness}=await import('../lib/life-willingness.mjs')
+ const {verifiedLifeActionEvent}=await import('../lib/life-action-memory.mjs')
+ const {createLifeMemoryGateway}=await import('../lib/life-memory-gateway.mjs')
+ const {createLifeMemoryCoordinator}=await import('../lib/life-memory-coordinator.mjs')
+ const {createEmotionalState}=await import('../lib/emotional-state.mjs')
+ const {createLifeMemoryDetailStore}=await import('../lib/life-memory-details.mjs')
+ const {readFileSync}=await import('node:fs')
+ const {runInNewContext}=await import('node:vm')
+ const uid='1020304',account=discussionAccountTag({dedeuserid:uid,sessdata:'dev27-credential'})
+ let generation=0,platformWrites=0,modelVotes=0,settlementCalls=0,source,view
+ const settings={...cfg,mainSessionMemoryEnabled:true,emotionSystemEnabled:true,autoFavoriteDelete:true,commentMemesEnabled:true,commentMemesPerDay:2,commentMemesPerRound:2}
+ const {extendedWriteCandidate}=await import('../lib/life-extended-write.mjs')
+ const variants={like:['like_video','video_like','bili_video_like'],collect:['collect_video','video_collect','bili_video_collect'],follow:['follow_creator','video_follow','bili_follow_creator'],unfollow:['unfollow_creator','video_unfollow','bili_unfollow_creator','7654',{type:'unfollow',followedAt:'2026-10-01T12:00:00'}],delete:['delete_folder','video_folder_delete','bili_favorite_folder_delete','8888',{type:'folder',title:'自主收藏夹',createdDay:'2026-10-01'}],meme:['comment_meme','video_comment','bili_reply',BV,{type:'meme',name:'笑',sha256:'a'.repeat(64)}]}
+ const [action,kind,tool,target=BV,detail]=variants[mode]||['comment_video','video_comment','bili_reply']
+ const candidate=detail?extendedWriteCandidate({scope:account,bvid:BV,action,target,detail,label:'实际候选'}):null
+ const writeEvidence={...evidence,extendedWrites:candidate?[candidate]:[]}
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>account,getConfig:()=>settings,now:()=>T})
+ const coordinator=createLifeMemoryCoordinator({dataDir:dir,memoryGateway:gateway,lifeReflection:{addEvents:()=>({ok:true})},getAccountTag:()=>account,now:()=>T})
+ const state=createEmotionalState({dataDir:dir,now:()=>T})
+ const w=createLifeWillingness({dataDir:dir,getAccountTag:()=>account,getContext:()=>({voice:'鱼鱼'}),invokeModel:async()=>{modelVotes++;throw Error('unexpected willingness')},now:()=>T})
+ // Exercise the actual host callback body rather than recreating admission logic.
+ const host=readFileSync(new URL('../index.js',import.meta.url),'utf8').replaceAll('\r\n','\n')
+ const begin=host.indexOf('  const rememberVerifiedLifeAction=async proof=>{'),end=host.indexOf('  // One-time per bound account migration',begin)
+ assert.ok(begin>=0&&end>begin)
+ const remember=runInNewContext(host.slice(begin,end)+'\nrememberVerifiedLifeAction',{verifiedLifeActionEvent,trustedLifeAccountTag:()=>account,lifeMemoryCoordinator:mode==='memory-failed'?{recordEvents:async()=>({ok:false,admitted:false})}:coordinator})
+ const videoStart=host.indexOf('    onVerifiedAction:({kind,target,scope,sourceId,at,episodeId})=>{'),videoEnd=host.indexOf('    onCommentReview:',videoStart)
+ assert.ok(videoStart>=0&&videoEnd>videoStart)
+ const hostVideoReceipt=runInNewContext('({'+host.slice(videoStart,videoEnd)+'}).onVerifiedAction',{trustedLifeAccountTag:()=>account,parseSeenTable:()=>[{picked:true,bvid:BV,title:evidence.title}],lifeOpportunities:{continuations:()=>[]},lifeActionAttribution:{verified:()=>{}},rememberVerifiedLifeAction:remember,log:()=>{}})
+ const bridge=createLifeVideoActionBridge({getAccountUid:()=>uid,getAccountTag:()=>account,getAccountGeneration:()=>generation,now:()=>T,
+  choose:async()=>{modelVotes++;throw Error('unexpected choice')},verify:(...a)=>w.verify(...a),receipt:(...a)=>w.receipt(...a),
+  verifyPlatformState:async()=>{if(mode==='permission-revoked')settings.autoComment=false;return mode!=='unverified'},onVerifiedAction:async row=>{
+   // Execute the actual host video projection, including numeric targets
+   // which must not be re-labelled as the current Episode's BV.
+   const result=await hostVideoReceipt(row)
+   source=result.actionEvent;return result
+  }})
+ try{
+  await bridge.start()
+  const post=async(path,body)=>{const env=bridge.env(),r=await fetch(env.BILI_LIFE_ACTION_URL+path,{method:'POST',headers:{authorization:'Bearer '+env.BILI_LIFE_ACTION_TOKEN,'content-type':'application/json'},body:JSON.stringify(body)});return r.json()}
+  const other=verifiedLifeActionEvent({action:'video_comment',accountTag:account,sourceId:'old-action-same-bv',bvid:BV,title:evidence.title,at:T-1000,verified:true})
+  assert.equal(gateway.recordEvents([other]).added,1)
+  const x=makeLife(dir,[
+   life=>({action:'begin_exploration',id:life.explorationCues()[0].id,goal:'想了解真实公开作品'}),
+   life=>({action:'inspect_exploration',id:life.continuations()[0].id,bvid:BV,reason:'愿意核实作品'}),
+   life=>({action,id:life.continuations()[0].id,bvid:BV,reason:'想对已核实作品做出自主选择',...(kind==='video_comment'?{text:'公开简介中的创作方向值得讨论'}:{}),...(action==='collect_video'?{folderTitle:'公开作品'}:{}),...(candidate?{choiceRef:candidate.ref}:{})}),
+   (life,prompt)=>{
+    const line=prompt.split('\n').find(s=>s.startsWith('【本轮已独立核验的实际行动】'))
+    if(line)view=JSON.parse(line.slice('【本轮已独立核验的实际行动】'.length))
+    if(mode==='memory-disabled')settings.mainSessionMemoryEnabled=false
+    if(mode==='generation-changed')generation++
+    if(mode==='emotion-disabled')settings.emotionSystemEnabled=false
+    if(['forgotten','reselection-forgotten'].includes(mode))createLifeMemoryDetailStore({dataDir:dir}).purge([gateway.decay().data.episodes.find(e=>e.key===source.key).id])
+    if(mode==='reselection-forgotten')return {action:'inspect_creator_space',id:'b'.repeat(24),bvid:BV,reason:'选择错误的目标后重新决定'}
+    const out={action:'stop',stopReasonCode:'rest'}
+    if(view&&mode!=='omitted')out.observation_feelings=[{observation_ref:mode==='wrong-ref'?'wrong':view.observation_ref,emotion_imprint:mode==='zero'?0:mode==='invalid-imprint'?1.1:.7}]
+    if(mode==='duplicate-ref'&&view)out.observation_feelings.push({...out.observation_feelings[0]})
+    return out
+   },(life,prompt)=>{assert.equal(mode,'reselection-forgotten');assert.ok(!prompt.includes('【本轮已独立核验的实际行动】'));return {action:'stop',stopReasonCode:'rest',observation_feelings:[{observation_ref:view.observation_ref,emotion_imprint:.7}]}}],(...a)=>executor(...a),{getConfig:()=>settings,getLifeAccountGeneration:()=>generation,getLifeWriteEvidence:async()=>writeEvidence,
+    inspectActionImprintSource:opts=>gateway.inspectActionImprintSource(opts),recordActionImprint:opts=>{settlementCalls++;if(mode==='settlement-failed')throw Error('injected settlement failure');return gateway.recordActionImprint(opts)}})
+  const executor=createLifeContinuationWriteExecutor({getConfig:()=>settings,getAccountTag:()=>account,getAccountUid:()=>uid,getAccountGeneration:()=>generation,now:()=>T,
+   getIntention:id=>x.life.continuations().find(r=>r.id===id),hasVerifiedVisual:(bvid,tag)=>x.life.hasVerifiedVideoVisual(bvid,tag),getPublicEvidence:async()=>writeEvidence,markSelected:async()=>({ok:true}),
+   prepareIntent:async({sourceKey,kind,target,commentText,detail},{scope,uid,episodeId,isCurrent,onActionEvent})=>{
+    const choice=await w.adoptVideoDecisionQueued({sourceKey,kind,target,commentText,detail});assert.equal(choice.ok,true,choice.reason)
+    return bridge.registerTrustedIntent({proof:choice.proof,kind,target,commentText,detail,scope,uid,episodeId,isCurrent,onActionEvent})
+   },cancelIntent:ticket=>bridge.cancelTrustedIntent(ticket),runWriter:async({bvid,text,target:exactTarget,detail:exactDetail},{intentTicket})=>{
+    const grant=await post('/life-action',{tool,target:exactTarget||bvid,uid,...(kind==='video_comment'?{commentText:text,topLevel:true}:{}),...(exactDetail?{detail:exactDetail}:{}),intentTicket});assert.equal(grant.ok,true,grant.reason)
+    platformWrites++
+    const result=await post('/life-action-result',{grant:grant.grant,uid,ok:true,receiptId:'12345678',...(mode==='meme'?{imageUrl:'https://i0.hdslb.com/bfs/abc.png'}:{})});assert.equal(result.ok,true,result.reason)
+    assert.equal(Object.hasOwn(result,'actionEvent'),false,'private action identity never crosses loopback')
+    return {ok:result.status==='verified',status:result.status}
+   }})
+  const result=await x.planner.tick()
+  assert.equal(platformWrites,1);assert.equal(modelVotes,0);assert.equal(x.writes,1)
+  assert.equal(x.calls,mode==='unverified'?3:mode==='reselection-forgotten'?5:4)
+  const rows=gateway.decay().data.episodes,old=rows.find(e=>e.key===other.key),actual=rows.find(e=>e.key===source?.key)
+  assert.equal(old.emotionImprint,undefined)
+  if(['memory-failed','unverified'].includes(mode)){assert.equal(view,undefined);assert.equal(actual,undefined)}
+  else if(mode==='permission-revoked'){assert.equal(view,undefined);assert.ok(actual);assert.equal(actual.emotionImprint,undefined)}
+  else if(['forgotten','reselection-forgotten'].includes(mode)){assert.ok(view);assert.equal(actual?.emotionImprint,undefined)}
+  else{assert.ok(view);assert.equal(view.action,kind);assert.equal(view.bvid,target===BV?BV:undefined);assert.equal(view.summary,actual.text);assert.ok(!JSON.stringify(view).includes(source.key));assert.equal(actual.emotionImprint,(mode==='valid'||variants[mode]) ? .7 : mode==='zero'?0:undefined);assert.equal(actual.emotionObservation,undefined)}
+  assert.equal(settlementCalls,(['valid','zero','forgotten','settlement-failed'].includes(mode)||variants[mode])?1:0)
+  assert.equal(state.snapshot().history.length,0)
+  const entry=x.life.status().intentions.find(r=>r.source==='interest-milestone')
+  assert.equal(entry.writeOutcomes[0].status,mode==='unverified'?'uncertain':'verified',JSON.stringify(result))
+ }finally{await bridge.closeAndWait();gateway.close()}
+}))
+
+// Real canonical search/metadata/creator/discussion receipt producers share the
+// original action event admission with the writer. No new model or recall.
+for(const mode of ['valid','omitted','legacy','enumerable','admission-failed','duplicate','generation-during-admission','forgotten','disabled','metadata-failed','creator','discussion'])test('verified public read same-turn imprint: '+mode,()=>home(async dir=>{
+ const {createLifeMemoryGateway}=await import('../lib/life-memory-gateway.mjs')
+ const {createLifeMemoryCoordinator}=await import('../lib/life-memory-coordinator.mjs')
+ const {verifiedLifeActionEvent}=await import('../lib/life-action-memory.mjs')
+ const {createLifeMemoryDetailStore}=await import('../lib/life-memory-details.mjs')
+ const {readFileSync}=await import('node:fs')
+ const {runInNewContext}=await import('node:vm')
+ const uid='1020304',account=discussionAccountTag({dedeuserid:uid,sessdata:'dev27-credential'})
+ const settings={...cfg,mainSessionMemoryEnabled:true,emotionSystemEnabled:true}
+ let generation=0,reads=0,settled=0,searchRef='',metaRef='',memoryProofs=[]
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>account,getConfig:()=>settings,now:()=>T})
+ const coordinator=createLifeMemoryCoordinator({dataDir:dir,memoryGateway:gateway,lifeReflection:{addEvents:()=>({ok:true})},getAccountTag:()=>account,getAccountEpoch:()=>generation,now:()=>T})
+ const host=readFileSync(new URL('../index.js',import.meta.url),'utf8').replaceAll('\r\n','\n')
+ const begin=host.indexOf('  const rememberVerifiedLifeAction=async proof=>{'),end=host.indexOf('  // One-time per bound account migration',begin)
+ assert.ok(begin>=0&&end>begin)
+ const remember=runInNewContext(host.slice(begin,end)+'\nrememberVerifiedLifeAction',{verifiedLifeActionEvent,trustedLifeAccountTag:()=>account,lifeMemoryCoordinator:coordinator})
+ const viewOf=prompt=>{const prefix='【本轮已独立核验的实际行动】',line=prompt.split('\n').find(s=>s.startsWith(prefix));return line?JSON.parse(line.slice(prefix.length)):null}
+ const noSource=['legacy','enumerable','admission-failed','duplicate'].includes(mode)
+ const choose=(view,E)=>view?{observation_feelings:[{observation_ref:view.observation_ref,emotion_imprint:E}]}:{}
+ const endAction=mode==='creator'?'inspect_creator_space':'inspect_video_discussion'
+ const further=['creator','discussion'].includes(mode)
+ try{
+  const old=verifiedLifeActionEvent({action:'read_video_metadata',accountTag:account,sourceId:'old-read-same-bv',bvid:BV,title:evidence.title,at:T-1000,verified:true})
+  assert.equal(gateway.recordEvents([old]).added,1)
+  const x=makeLife(dir,[
+   life=>({action:'begin_exploration',id:life.explorationCues()[0].id,goal:'想了解真实公开作品'}),
+   (life,prompt)=>{
+    const view=viewOf(prompt);assert.equal(Boolean(view),!noSource);if(view){assert.equal(view.action,'read_public_search');assert.equal(view.bvid,undefined);searchRef=view.observation_ref;assert.ok(!JSON.stringify(view).includes('life-action:'))}
+    if(mode==='forgotten'){const event=memoryProofs[0];const row=gateway.decay().data.episodes.find(e=>e.key===event.key);createLifeMemoryDetailStore({dataDir:dir}).purge([row.id])}
+    if(mode==='disabled')settings.emotionSystemEnabled=false
+    return {action:'inspect_exploration',id:life.continuations()[0].id,bvid:BV,...(mode==='omitted'?{}:choose(view,0))}
+   },(life,prompt)=>{
+    const view=viewOf(prompt);assert.equal(Boolean(view),!noSource&&mode!=='disabled');if(view){assert.equal(view.action,'read_video_metadata');assert.equal(view.bvid,BV);metaRef=view.observation_ref;assert.notEqual(metaRef,searchRef)}
+    if(further)return {action:endAction,id:life.continuations()[0].id,...choose(view,.4)}
+    // A reference from the previous call must never settle the latest read.
+    return {action:'stop',stopReasonCode:'rest',observation_feelings:[...(mode==='omitted'?[]:choose(view,.4).observation_feelings||[]),...(searchRef?[{observation_ref:searchRef,emotion_imprint:.9}]:[])]}
+   },(life,prompt)=>{
+    assert.ok(further);const view=viewOf(prompt);assert.ok(view);assert.equal(view.action,mode==='creator'?'inspect_creator_space':'review_public');assert.equal(view.bvid,BV);assert.notEqual(view.observation_ref,metaRef)
+    return {action:'stop',stopReasonCode:'rest',...choose(view,.8)}
+   }],undefined,{getConfig:()=>settings,getLifeAccountGeneration:()=>generation,
+    executeOpportunityRead:async bvid=>{reads++;return mode==='metadata-failed'?{ok:false}:{ok:true,bvid,title:evidence.title}},
+    inspectLifeCreatorSpace:(...a)=>x.life.inspectCreatorSpace(...a),executeCreatorSpace:async bvid=>({ok:true,bvid,accountUid:uid,creatorUid:'7654',videos:[{bvid:OTHER,title:'公开投稿'}]}),
+    inspectLifeVideoDiscussion:(...a)=>x.life.inspectVideoDiscussion(...a),executeVideoDiscussion:async bvid=>({ok:true,verified:true,bvid,count:1,comments:[{text:'公开作品的讨论'}]}),
+    onVerifiedRead:async proof=>{
+     const event=verifiedLifeActionEvent(proof);memoryProofs.push(event)
+     if(mode==='admission-failed')return {ok:false,admitted:false}
+     if(mode==='duplicate')await remember(proof)
+     const result=await remember(proof)
+     if(mode==='generation-during-admission')generation++
+     if(mode==='legacy')return {ok:true}
+     if(mode==='enumerable')return {ok:true,actionEvent:event}
+     return result
+    },inspectActionImprintSource:opts=>gateway.inspectActionImprintSource(opts),recordActionImprint:opts=>{settled++;return gateway.recordActionImprint(opts)}})
+  const result=await x.planner.tick()
+  assert.equal(x.writes,0)
+  assert.equal(x.calls,mode==='generation-during-admission'?1:mode==='metadata-failed'?2:further?4:3,JSON.stringify(result))
+  assert.equal(reads,mode==='generation-during-admission'?0:1)
+  const rows=gateway.decay().data.episodes,search=rows.find(e=>e.key===memoryProofs[0]?.key),metadata=rows.find(e=>e.key===memoryProofs[1]?.key),third=rows.find(e=>e.key===memoryProofs[2]?.key)
+  assert.equal(rows.find(e=>e.key===old.key).emotionImprint,undefined)
+  assert.equal(search?.emotionImprint,['valid','metadata-failed','creator','discussion'].includes(mode)?0:undefined)
+  assert.equal(metadata?.emotionImprint,['valid','forgotten','creator','discussion'].includes(mode)?.4:undefined)
+  if(further)assert.equal(third?.emotionImprint,.8)
+  assert.equal(settled,mode==='forgotten'?2:further?3:mode==='valid'?2:mode==='metadata-failed'?1:0)
+ }finally{gateway.close()}
+}))
+
+for(const mode of ['entry','refinement'])test('native public topic same-turn imprint: '+mode,()=>home(async dir=>{
+ const {createLifeMemoryGateway}=await import('../lib/life-memory-gateway.mjs')
+ const {createLifeMemoryCoordinator}=await import('../lib/life-memory-coordinator.mjs')
+ const {verifiedLifeActionEvent}=await import('../lib/life-action-memory.mjs')
+ const {readFileSync}=await import('node:fs')
+ const {runInNewContext}=await import('node:vm')
+ const account=discussionAccountTag({dedeuserid:'1020304',sessdata:'dev27-credential'})
+ const settings={...cfg,mainSessionMemoryEnabled:true,emotionSystemEnabled:true}
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>account,getConfig:()=>settings,now:()=>T})
+ const coordinator=createLifeMemoryCoordinator({dataDir:dir,memoryGateway:gateway,lifeReflection:{addEvents:()=>({ok:true})},getAccountTag:()=>account,now:()=>T})
+ const host=readFileSync(new URL('../index.js',import.meta.url),'utf8').replaceAll('\r\n','\n')
+ const begin=host.indexOf('  const rememberVerifiedLifeAction=async proof=>{'),end=host.indexOf('  // One-time per bound account migration',begin)
+ assert.ok(begin>=0&&end>begin)
+ const remember=runInNewContext(host.slice(begin,end)+'\nrememberVerifiedLifeAction',{verifiedLifeActionEvent,trustedLifeAccountTag:()=>account,lifeMemoryCoordinator:coordinator})
+ const proofs=[],refs=[],topics=[]
+ const viewOf=prompt=>{const prefix='【本轮已独立核验的实际行动】',line=prompt.split('\n').find(s=>s.startsWith(prefix));assert.ok(line);const view=JSON.parse(line.slice(prefix.length));assert.equal(view.action,'read_public_search');refs.push(view.observation_ref);return view.observation_ref}
+ try{
+  const x=makeLife(dir,[
+   ()=>({action:'search_public_topic'}),
+   (_,prompt)=>{assert.match(prompt,/Life 公开主题独立上下文/);assert.doesNotMatch(prompt,/observation_ref/);return {action:'search',topic:'天文科普'}},
+   (life,prompt)=>{const observation_ref=viewOf(prompt);return {action:mode==='refinement'?'search_public_topic':'stop',...(mode==='refinement'?{id:life.continuations()[0].id}:{stopReasonCode:'rest'}),observation_feelings:[{observation_ref,emotion_imprint:0}]}},
+   (_,prompt)=>{assert.match(prompt,/Life 公开主题独立上下文/);assert.doesNotMatch(prompt,/observation_ref/);return {action:'search',topic:'建筑结构'}},
+   (_,prompt)=>{const observation_ref=viewOf(prompt);return {action:'stop',stopReasonCode:'rest',observation_feelings:[{observation_ref,emotion_imprint:.6},{observation_ref:refs[0],emotion_imprint:.9}]}}
+  ],undefined,{getConfig:()=>settings,hasNativeVideoExploration:()=>true,canLifeSearchPublicTopic:()=>true,publicTopicAvailable:(...args)=>x.life.publicTopicAvailable(...args),beginLifePublicTopic:(...args)=>x.life.beginPublicTopicExploration(...args),refineLifePublicTopic:(...args)=>x.life.refinePublicTopicExploration(...args),
+    executeLifePublicTopicSearch:async(topic,tag,generation,current)=>{assert.equal(tag,account);assert.equal(current(),true);topics.push(topic);return {ok:true,topic,videos:[{bvid:topics.length===1?BV:OTHER,title:'真实公开作品'}]}},
+    onVerifiedRead:async proof=>{proofs.push(verifiedLifeActionEvent(proof));return remember(proof)},inspectActionImprintSource:opts=>gateway.inspectActionImprintSource(opts),recordActionImprint:opts=>gateway.recordActionImprint(opts)})
+  const result=await x.planner.tick();assert.equal(x.calls,mode==='refinement'?5:3,JSON.stringify(result));assert.equal(x.writes,0)
+  const rows=gateway.decay().data.episodes
+  assert.equal(rows.find(e=>e.key===proofs[0]?.key)?.emotionImprint,0)
+  if(mode==='refinement'){assert.equal(topics.length,2);assert.notEqual(refs[0],refs[1]);assert.notEqual(proofs[0].key,proofs[1].key);assert.equal(rows.find(e=>e.key===proofs[1].key)?.emotionImprint,.6)}else assert.equal(topics.length,1)
+ }finally{gateway.close()}
+}))

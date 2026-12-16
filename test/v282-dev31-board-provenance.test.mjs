@@ -197,7 +197,8 @@ test('mounted TODO watch result uses the same compact view after settlement; oth
  assert.equal(view.item,task.item)
  const other={ok:true,result:{ok:true,data:{ok:true,action:'like'}}};assert.equal(projectVideoTodoModelView(other),other)
  const server=readFileSync(new URL('../index.js',import.meta.url),'utf8')
- assert.match(server,/runTodo: async \(id\) => projectVideoTodoModelView\(await runOwnerTodoWithFollowup\(id\),\{role:sessionIntegration.getCapabilities\(\)\?\.persona===true\}\)/)
+ assert.match(server,/runTodo: runMainSessionTodo,/)
+ assert.match(server,/const result=await runOwnerTodoWithFollowup\(id\)[\s\S]*?const view=projectVideoTodoModelView\(result,\{role:sessionIntegration.getCapabilities\(\)\?\.persona===true\}\)/)
 })
 
 
