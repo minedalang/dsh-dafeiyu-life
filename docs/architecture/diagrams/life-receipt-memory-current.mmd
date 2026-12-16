@@ -1,4 +1,5 @@
-%% 2.8.7-dev.5 §7.47：旧暂停情绪回忆解除生产事件唤醒、模型/证据读取及外发接线，旧配置、状态/预览 API 和历史诊断继续兼容；原反思情绪、经历接纳、新复杂情绪与自然 Life 联系不变。仍存在社会邀请旧好奇度/精力门禁及兼容状态消费者，完整旧计算/API 退役未完成。releaseReady:false。
+%% 2.8.7-dev.5 §7.50：已批准首期公开语义衰减复用原反思，无新增请求；权威相邻转换、恢复与向量一致，其他域及真实模型待验。releaseReady:false。
+%% 2.8.7-dev.5 §7.48：维护者批准社会邀请回归原统一 Life 自主决定，退役旧 curiosity/energy 固定门禁和独立每小时审阅任务；新鲜可信同账号邀请进入原候选，保留开关、原4小时读取冷却、精确目标及权限。核实资料不等于观看或发送许可，后继观看沿原自主续章；旧未绑定账号邀请仅保留诊断，旧情绪兼容状态/API 仍保留。releaseReady:false。
 %% 2.8.7-dev.5 §7.46：主人主 Session 七种直接探索读取复用原新鲜 MCP 回执、权威 action 及同轮独立 E；缓存/合流复用、空或不可信结果不生成新引用，原 JSON 数字精度与私密会话范围保持。原观看、模型预算和公开权限不变；其他来源、旧情绪 API 仍待收口。releaseReady:false。
 %% 2.8.7-dev.5 §7.45：维护者批准经历性质、发起来源与隐私分开。主人真实非视觉行动及待办使用原 action 类别与精确完成回执；私信仍 private-action，账号操作/读取仅原 private-session，核验公开评论提交事实为 public-event（非当前展示证明）。真实观看仍 watch，原隐私不变；同轮可选 E 不改变心境。releaseReady:false。
 %% 2.8.7-dev.5 §7.43：仅清晰公开视觉观察的成功权威感受/E 结算后追加独立最小原档案更新见证；严格补缺核验双侧唯一见证、原/更新整行摘要及全部原门禁，旧无见证不补造，不进入回忆或改变冷回退。
@@ -344,6 +345,10 @@ flowchart TB
   outbox --> outboxLock117 --> replay117
   socialOutboxLock117 --> replay117
   episode["可衰减情节｜唯一视频槽与独立观察｜通用经历内核（内部入口）｜私密来源摘要｜账号/私密/删除边界"]
+  semanticDecay287["原公开普通反思可选邻阶降质｜活体临时候选、原权威到期才采用｜回退不等待、原回忆/索引与恢复"]
+  episode -.-> semanticDecay287
+  %% @code semanticDecay287 | lib/life-memory-gateway.mjs | function prepareSemanticDecay(
+  %% @code semanticDecay287 | lib/life-semantic-decay.mjs | export function fitDecayOffer(
   pending["可补偿；诊断不伪装已写入"]
   recall["实时账号/权限/遗忘过滤，再词法/向量检索"]
   growth["真实已选片证据可形成兴趣候选"]

@@ -3605,10 +3605,10 @@ dialog[open]::backdrop{opacity:1}
 <div class="friend-directory-banner"><span class="friend-directory-banner-mark">👥</span><div><span class="page-eyebrow">CONTACTS · 关系与授权</span><h4>特别联系人的权限</h4><p class="muted">像通讯录一样管理少数特殊授权。与鱼鱼自然结识的朋友不同，这里只决定能使用哪些渠道。</p></div></div>
 <p class="muted">这里只管理白名单用户的私信、主动推荐和 @ 特殊许可；自然产生的友情请前往「生活与成长 → 逐渐熟悉的人」查看，关系成长本身不取决于这份名册。<strong>默认推荐渠道为私信</strong>，主动 @ 视频推荐仍需该好友的独立授权；接收别人 @ 鱼鱼不看好友白名单。原有的三套名单会兼容合并，不会自动替已有好友增加权限。昵称只是备注；勾选唯一授权主人会直接更改主人 UID，具体点赞与公开发布仍需单独开启权限。</p>
 <details class="inset social-advanced"><summary>🌱 社会认知 · 候选灵感与好友邀请</summary>
-<p class="muted">陌生人的私信视频心愿只是短期探索灵感，不回信、不建陌生人画像、不产生任务或公开 @；好友分享 BV / 通过 @ 请求“有空看看”，会形成可到期的只读观看邀请。大肥鱼好奇心充足时可选择审阅，<strong>默认不自动查看，不保证已观看</strong>。</p>
+<p class="muted">陌生人的私信视频心愿只是短期探索灵感，不回信、不建陌生人画像、不产生任务或公开 @；好友分享 BV / 通过 @ 请求“有空看看”，会形成可到期的只读观看邀请。由原 Life 自主决定是否了解，<strong>默认不自动查看，不保证已观看</strong>。</p>
 <label class="checkline"><input role="switch" class="ui-toggle" id="social-stranger-inspiration" type="checkbox">允许读取陌生人私信里的短期视频灵感（默认关闭）</label>
 <label class="checkline"><input role="switch" class="ui-toggle" id="social-friend-invitations" type="checkbox">允许记录可信好友的只读视频邀请（默认关闭）</label>
-<label class="checkline"><input role="switch" class="ui-toggle" id="social-invitation-auto" type="checkbox">当好奇心充足时，最多每 4 小时考虑自动只读查看一条（默认关闭）</label>
+<label class="checkline"><input role="switch" class="ui-toggle" id="social-invitation-auto" type="checkbox">允许 Life 自主考虑只读邀请（实际读取沿用 4 小时冷却）（默认关闭）</label>
 <div class="toolbar"><button id="social-dev5-save" type="button" class="primary">保存社会认知权限</button><button id="social-dev5-refresh" type="button">刷新意愿状态</button><span id="social-dev5-status" class="muted">尚未加载</span></div>
 <div id="social-dev5-records" class="records records-scroll"></div></details>
 <div class="inset"><h4>好友意愿监听</h4>

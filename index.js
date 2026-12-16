@@ -2022,12 +2022,16 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   try { syncPauseState(true) } catch (e) { log('⚠️ 总开关状态文件同步失败：' + String(e?.message || e)) }
   try { syncVideoVisionState() } catch(e) { log('视频感知状态文件同步失败：'+String(e?.message||e)) }
   // ⭐ 配置是"随时可能被设置页就地改掉"的东西 ⇒ 每个入口用之前重算一遍（cfg 这个对象要一直指向同一份）
+  // Optional decay candidates must not outlive a configuration transition.
+  const decayConfigBasis=()=>JSON.stringify([cfg.masterEnabled,cfg.mainSessionMemoryEnabled,cfg.mainSessionReflectionAuto,cfg.lifeAgentMode,cfg.autonomousPlannerEnabled,cfg.mainSessionMemoryHalfLifeDays,cfg.socialMemoryHalfLifeNewDays,cfg.socialMemoryHalfLifeKnownDays,cfg.socialMemoryHalfLifeFamiliarDays,cfg.socialMemoryHalfLifeFriendDays,cfg.socialMemoryHalfLifeWhitelistDays,cfg.socialMemoryHalfLifeOwnerDays])
   const refreshCfg = () => {
+    const previousDecayConfig=decayConfigBasis()
     // Late asynchronous readers must not mistake normal teardown for a missing model.
-    if(semanticRuntimeClosing){cfg.masterEnabled=false;return}
+    if(semanticRuntimeClosing){cfg.masterEnabled=false;lifeMemory?.clearSemanticDecay();return}
     try{Object.assign(cfg, scopedSocialGrants.effective(loadCfg()))}
     catch(error){
       cfg.masterEnabled=false;cfg.visionEnabled=false
+      lifeMemory?.clearSemanticDecay()
       try{syncPauseState(true)}catch{}
       try{syncVideoVisionState(false)}catch{}
       throw error
@@ -2036,8 +2040,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     try { enforceSemanticPause() } catch (e) { cfg.masterEnabled=false;semanticPauseReason='embedding-model-storage-unavailable';log('本地语义模型保护检查失败：'+String(e?.message||e).slice(0,120)) }
     try { syncPauseState();if(cfg.masterEnabled!==true)cancelActiveDuty() } catch (e) { log('总开关文件同步失败：' + String(e?.message || e)) }
     try { syncVideoVisionState() } catch(e) { log('视频感知状态文件同步失败：'+String(e?.message||e)) }
+    if(previousDecayConfig!==decayConfigBasis())lifeMemory?.clearSemanticDecay()
   }
   const saveCfg = (patch) => {
+    const previousDecayConfig=decayConfigBasis()
     readLocalConfig(cfgFile)
     scopedSocialGrants.saveExplicit(patch)
     const next=normalize(patch,semanticTransientPause&&!Object.hasOwn(patch,'masterEnabled')?{...cfg,masterEnabled:loadCfg().masterEnabled}:cfg)
@@ -2048,6 +2054,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     Object.assign(cfg,next)
     if(semanticTransientPause)cfg.masterEnabled=false
     if(Object.hasOwn(patch,'visionEnabled'))syncVideoVisionState()
+    if(previousDecayConfig!==decayConfigBasis())lifeMemory?.clearSemanticDecay()
   }
   /**
    * ⭐ 同时写一份到宿主：不写的话会出现死结 —— 某个键一旦在原生设置页设过就由宿主说了算，
@@ -4321,6 +4328,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       [...scopedInterestOpportunityEvidence(stateDir,tag),...scopedCuriosityOpportunityEvidence(stateDir,tag)]:[],
     getPublicPersonEvidence:()=>lifeOpportunityAccountReady()?socialPortrait.publicOpportunitySignals():[],
     getCurrentVisualMemoryEvidence:query=>lifeMemory?.videoEvidenceTrace(query)||[],
+    getFriendInvitationReceipt:id=>socialCognition.invitationReceipt(id),
     onChange:()=>lifeManagementEvents.publish('plans')})
   // A verified-owner or approved-friend share is a Life opportunity, never an instruction.
   // Only a bounded safe reference is persisted; redirect resolution/content reads
@@ -5664,8 +5672,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
 
   const socialCognition=createSocialCognition({
     automaticSession,
-    dataDir:stateDir,getConfig:()=>{refreshCfg();return cfg},getEmotion:()=>emotionalState.snapshot(),
-    inspectVideo:async(bvid)=>executeOwnerTodo({type:'watch_video',bvid}),
+    dataDir:stateDir,getConfig:()=>{refreshCfg();return {...cfg,masterEnabled:cfg.masterEnabled===true&&platformReady()&&!accountBinding.status().blocked}},
+    getAccountTag:trustedLifeAccountTag,getAccountGeneration:()=>accountBinding.generation(),
+    inspectVideo:(bvid,isCurrent)=>readLifeVideoMetadata(bvid,isCurrent),
     logger:{warn:m=>log('社会意愿：'+m)}
   })
   socialInteractionCoordinator=createSocialInteractionCoordinator({dataDir:stateDir,
@@ -5695,10 +5704,6 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       return {ok:true} // original candidate reads updated life evidence; do not submit incomplete social event
     },logger:{warn:m=>log('社交同步：'+m)},
   })
-  // Start recovery only after the Life Memory sink is fully constructed.
-  const socialCognitionTimer=setInterval(()=>{if(!platformReady()||accountBinding.status().blocked)return;if(instanceWork.isClosed())return;void instanceWork.run(()=>socialCognition.tick().catch(e=>log('社会邀请检查失败：'+String(e?.message||e).slice(0,120))),'社会邀请检查')},60*60_000)
-  socialCognitionTimer.unref?.()
-  ctx.effect(()=>()=>clearInterval(socialCognitionTimer),'bili-duty: dev5 社会邀请只读审阅')
   const dmVideoRecommendationContext=createDmVideoRecommendationContext({stateDir})
   const dmTodoProgressContext=createDmTodoProgressContext({todos:ownerTodos,taskAllowed:task=>accountBinding.taskAllowed(task)})
 
@@ -7406,7 +7411,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
        accountBinding.status().blocked)return false
     admittedOwnerFocusProofs.delete(sourceProof)
     return true
-  },onEpisodesRemoved:ids=>{void Promise.resolve(embeddingIndex?.removeVisualParents?.(ids,{includeEpisode:true})).catch(error=>log('遗忘向量清理失败：'+String(error?.message||error).slice(0,140)))},onDetailsInvalidated:ids=>{void Promise.resolve(embeddingIndex?.removeVisualParents?.(ids)).catch(error=>log('深层向量清理失败：'+String(error?.message||error).slice(0,140)))},
+  },onEpisodesRemoved:ids=>{void Promise.resolve(embeddingIndex?.removeVisualParents?.(ids,{includeEpisode:true})).catch(error=>log('遗忘向量清理失败：'+String(error?.message||error).slice(0,140)))},onEpisodeStageChanged:ids=>{void Promise.resolve(embeddingIndex?.removeVisualParents?.(ids,{includeEpisode:true})).catch(error=>log('阶段向量清理失败：'+String(error?.message||error).slice(0,140)))},onDetailsInvalidated:ids=>{void Promise.resolve(embeddingIndex?.removeVisualParents?.(ids)).catch(error=>log('深层向量清理失败：'+String(error?.message||error).slice(0,140)))},
   onGeneralExperiencesChanged:ids=>{
     if(!embeddingIndex||instanceWork.isClosed())return
     const scope=managementExperienceScope(),epoch=accountBinding.generation()
@@ -8515,7 +8520,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         cfg.lifeAgentMode!=='active'||cfg.autoComment!==true||!platformReady())return {ok:false}
       return settleRecoveredCommentReview({home:stateDir,uid,bvid,selectedAt,decision:'pass',python:cfg.pythonPath||'python'})
     },
-    getLifeOpportunities:({recoverySnapshot=null}={})=>[...lifeSharedBiliLinks.list({limit:6}),...lifeOpportunities.list({limit:20,recoverySnapshot})].slice(0,20),
+    getLifeOpportunities:({recoverySnapshot=null}={})=>{
+      let invitations=[];try{invitations=socialCognition.listInvitations()}catch{log('好友邀请记录不可读，保留其他 Life 候选')}
+      return [...lifeSharedBiliLinks.list({limit:6}),...[...invitations,...lifeOpportunities.list({limit:20,recoverySnapshot})].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))].slice(0,20)
+    },
     beginPublicPersonExploration:(...args)=>lifeOpportunities.beginPublicPersonExploration(...args),
     getFriendInitiatives:currentFriendInitiatives,
     recordFriendInitiative:(id,choice)=>lifeFriendInitiatives.mark(id,choice),
@@ -8783,7 +8791,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         try{lifeSharedBiliLinks.offerVerifiedPublicVideos({accountUid,origin:'creator-portfolio',videos:proof.videos})}catch{}
       return proof
     }),
-    recordOpportunityDecision:(id,action,opts)=>lifeSharedBiliLinks.get(id,trustedLifeAccountTag())?lifeSharedBiliLinks.decide(id,action,opts):lifeOpportunities.decide(id,action,opts),
+    recordOpportunityDecision:(id,action,opts)=>opts?.source==='friend-watch-invitation'?socialCognition.decideInvitation(id,action):lifeSharedBiliLinks.get(id,trustedLifeAccountTag())?lifeSharedBiliLinks.decide(id,action,opts):lifeOpportunities.decide(id,action,opts),
     executeSharedBiliLinkRead:(id,scope)=>executeSharedBiliLinkRead(id,scope),
     recordSharedBiliLinkRead:(id,proof,scope)=>recordSharedBiliLinkRead(id,proof,scope),
     recordSharedBiliLinkFailure:(id,code,scope)=>recordSharedBiliLinkFailure(id,code,scope),
@@ -8816,6 +8824,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     }),
     inspectLifeVideoDiscussion:(id,proof,scope)=>lifeOpportunities.inspectVideoDiscussion(id,proof,scope),
     executeOpportunityRead:readLifeVideoMetadata,
+    executeFriendInvitationRead:(id,bvid,isCurrent)=>socialCognition.readInvitation(id,bvid,isCurrent),
     canLifeObserveVideo:()=>{refreshCfg();return cfg.masterEnabled===true&&cfg.visionEnabled===true&&
       ['independent_dsh','independent_local','independent_native'].includes(resolvedVisionMode())&&
       lifeOpportunityAccountReady()&&!accountBinding.status().blocked},
@@ -10361,6 +10370,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         const safeguardPath = saveBackupJson(folder, safeguard, 'pre-restore')
         let restoredFiles=0,configTouched=false
         try {
+          lifeMemory?.clearSemanticDecay()
           restoredFiles=restorePortableSettingsFiles(stateDir,plan.restore,{expected:plan.rollback})
           configTouched=Object.keys(patch).length>0
           // All configuration changes go through the same durable save/readback
@@ -12265,12 +12275,14 @@ logger:{warn:m=>log('社交意图：'+m)}
           if(!explicitManagementIntent(req)||body.restoreRevision!==currentPreview.revision||!currentPreview.missingEpisodes)throw Error('缺失经历尚未获得明确确认或修复资格已变化')
           if((lifeMemoryCoordinator?.status()?.pending||0)||(socialInteractionCoordinator?.status()?.pending||0))throw Error('仍有业务回执等待同步，请先修复后重新预览')
           const folder=requireBackupDirectory(cfg.backupDirectory),safeguardPath=saveBackupJson(folder,safeguard,'pre-memory-restore')
+          lifeMemory?.clearSemanticDecay()
           const restoredEpisodes=repairMissingPublicEpisodes(stateDir,backup,repairOptions(),currentPreview.revision,scope())
           return sendJson(res,200,{ok:true,summary:{...summary,restoredFiles:0,restoredEpisodes},safeguardPath,unchanged:false,restartRequired:true})
         }
         const plan=planPortableMemoryRepair(safeguard,backup)
         if(!plan.repairs.length)return sendJson(res,200,{ok:true,summary:{...summary,restoredFiles:0},retainedRecords:plan.retainedRecords,unchanged:true,restartRequired:false})
         const folder=requireBackupDirectory(cfg.backupDirectory),safeguardPath=saveBackupJson(folder,safeguard,'pre-memory-restore')
+        lifeMemory?.clearSemanticDecay()
         const restoredFiles=repairPortableMemoryDetails(stateDir,plan)
         return sendJson(res,200,{ok:true,summary:{...summary,restoredFiles},retainedRecords:plan.retainedRecords+plan.repairs.length-restoredFiles,safeguardPath,unchanged:restoredFiles===0,restartRequired:restoredFiles>0})
         })

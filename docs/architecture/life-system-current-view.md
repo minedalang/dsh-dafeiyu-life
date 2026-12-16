@@ -5,7 +5,8 @@
 ## 一、系统全景
 
 ```mermaid
-%% 2.8.7-dev.5 §7.47：旧暂停情绪回忆解除生产事件唤醒、模型/证据读取及外发接线，旧配置、状态/预览 API 和历史诊断继续兼容；原反思情绪、经历接纳、新复杂情绪与自然 Life 联系不变。仍存在社会邀请旧好奇度/精力门禁及兼容状态消费者，完整旧计算/API 退役未完成。releaseReady:false。
+%% 2.8.7-dev.5 §7.50：已批准首期公开语义衰减复用原反思，无新增请求；权威相邻转换、恢复与向量一致，其他域及真实模型待验。releaseReady:false。
+%% 2.8.7-dev.5 §7.48：维护者批准社会邀请回归原统一 Life 自主决定，退役旧 curiosity/energy 固定门禁和独立每小时审阅任务；新鲜可信同账号邀请进入原候选，保留开关、原4小时读取冷却、精确目标及权限。核实资料不等于观看或发送许可，后继观看沿原自主续章；旧未绑定账号邀请仅保留诊断，旧情绪兼容状态/API 仍保留。releaseReady:false。
 %% 2.8.7-dev.5 §7.46：主人主 Session 七种直接探索读取复用原新鲜 MCP 回执、权威 action 及同轮独立 E；缓存/合流复用、空或不可信结果不生成新引用，原 JSON 数字精度与私密会话范围保持。原观看、模型预算和公开权限不变；其他来源、旧情绪 API 仍待收口。releaseReady:false。
 %% 2.8.7-dev.5 §7.45：维护者批准经历性质、发起来源与隐私分开。主人真实非视觉行动及待办使用原 action 类别与精确完成回执；私信仍 private-action，账号操作/读取仅原 private-session，核验公开评论提交事实为 public-event（非当前展示证明）。真实观看仍 watch，原隐私不变；同轮可选 E 不改变心境。releaseReady:false。
 %% 2.8.7-dev.5 §7.43：仅清晰公开视觉观察的成功权威感受/E 结算后追加独立最小原档案更新见证；严格补缺核验双侧唯一见证、原/更新整行摘要及全部原门禁，旧无见证不补造，不进入回忆或改变冷回退。
@@ -384,6 +385,10 @@ flowchart TB
     friends["friends/social｜已证实的好友机会与匿名入站社交唤醒"]
     video["video｜原视频能力及无兴趣也可选 browse_home"]
     reflection["reflection｜执行器真实就绪状态 canAutoReflect"]
+    semanticDecay287["原公开普通反思可选邻阶降质｜活体临时候选、原权威到期才采用｜回退不等待、原回忆/索引与恢复"]
+    reflection -.-> semanticDecay287
+    %% @code semanticDecay287 | lib/life-memory-gateway.mjs | function prepareSemanticDecay(
+    %% @code semanticDecay287 | lib/life-semantic-decay.mjs | export function fitDecayOffer(
     events["eventRefs｜匿名提示 / 公平重考虑，非操作授权"]
     feedback["本账号真实视频完成反馈｜只读考虑，不受新视频启动冷却影响"]
     ownerChat["talk_to_owner｜独立联系许可+原时间/额度+主 Session 在线；真实经历/闲聊/沉默；可 skip；主 Session 接续本轮有效公开画面背景"]
@@ -420,13 +425,13 @@ flowchart TB
   privateReadRegistry117 -.->|统一披露与原代际复核| privateExtract24
   ownerWriteRegistry117 -.->|不新增权限，只检查原写入闸门完整性| socialWrite
   dynamicScope24["普通 Life / 当前新鲜公开视觉 Episode：精确公开来源→原草稿→一次性证明→发布；小时仅核验；原额度与结算"]
-  invitationScope24["社交邀请：自动只读审阅代际；显式诊断不发起读取"]
+  invitationScope24["社交邀请：原 Life 只读候选及实际读取代际；诊断不派发"]
   localCollect24["初次/定时经历扫描：原协调器；已完成视频仍结算"]
   autoSessionScope24 -.-> dynamicScope24
   autoSessionScope24 -.-> invitationScope24
   autoSessionScope24 -.-> localCollect24
 %% @code dynamicScope24 | lib/daily-dynamic.mjs | const tickScoped=async
-%% @code invitationScope24 | lib/social-cognition.mjs | async function tickScoped
+%% @code invitationScope24 | lib/social-cognition.mjs | async function readInvitation
 %% @code localCollect24 | index.js | const collectAutomaticLife=async
   todoFollowup24 -.->|仅当前代际可发起；已发送照常结算| socialWrite
 %% @code todoFollowup24 | lib/owner-todo-followup.mjs | const tickScoped=async
@@ -1095,7 +1100,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 ## 二、八类候选细目
 
 ```mermaid
-%% 2.8.7-dev.5 §7.47：旧暂停情绪回忆解除生产事件唤醒、模型/证据读取及外发接线，旧配置、状态/预览 API 和历史诊断继续兼容；原反思情绪、经历接纳、新复杂情绪与自然 Life 联系不变。仍存在社会邀请旧好奇度/精力门禁及兼容状态消费者，完整旧计算/API 退役未完成。releaseReady:false。
+%% 2.8.7-dev.5 §7.50：已批准首期公开语义衰减复用原反思，无新增请求；权威相邻转换、恢复与向量一致，其他域及真实模型待验。releaseReady:false。
+%% 2.8.7-dev.5 §7.48：维护者批准社会邀请回归原统一 Life 自主决定，退役旧 curiosity/energy 固定门禁和独立每小时审阅任务；新鲜可信同账号邀请进入原候选，保留开关、原4小时读取冷却、精确目标及权限。核实资料不等于观看或发送许可，后继观看沿原自主续章；旧未绑定账号邀请仅保留诊断，旧情绪兼容状态/API 仍保留。releaseReady:false。
 %% 2.8.7-dev.5 §7.46：主人主 Session 七种直接探索读取复用原新鲜 MCP 回执、权威 action 及同轮独立 E；缓存/合流复用、空或不可信结果不生成新引用，原 JSON 数字精度与私密会话范围保持。原观看、模型预算和公开权限不变；其他来源、旧情绪 API 仍待收口。releaseReady:false。
 %% 2.8.7-dev.5 §7.45：维护者批准经历性质、发起来源与隐私分开。主人真实非视觉行动及待办使用原 action 类别与精确完成回执；私信仍 private-action，账号操作/读取仅原 private-session，核验公开评论提交事实为 public-event（非当前展示证明）。真实观看仍 watch，原隐私不变；同轮可选 E 不改变心境。releaseReady:false。
 %% 2.8.7-dev.5 §7.43：仅清晰公开视觉观察的成功权威感受/E 结算后追加独立最小原档案更新见证；严格补缺核验双侧唯一见证、原/更新整行摘要及全部原门禁，旧无见证不补造，不进入回忆或改变冷回退。
@@ -1418,8 +1424,8 @@ flowchart LR
   followupPreview14["同源只读候选预检：摘要 ID；原锁内精确重验；未接 Planner 菜单"]
   todoFollowupCandidate24 -.-> followupPreview14
 %% @code followupPreview14 | lib/owner-todo-followup.mjs | const listCandidates=
-  inviteCandidate24["好友邀请：协作暂停自动审阅；原候选与实际读取冷却保留"]
-  sourceSocial -.->|独立审阅，不是发送许可| inviteCandidate24
+  inviteCandidate24["好友邀请：同账号精确候选；原 Life 自主选择；原读取冷却保留"]
+  sourceSocial -.->|真实邀请，不是发送许可| inviteCandidate24
 %% @code inviteCandidate24 | lib/social-cognition.mjs | return automaticSession.dispatch
 %% @code todoFollowupCandidate24 | lib/owner-todo-followup.mjs | const tickScoped=async
   subgraph candidates["本轮实际类型 / 内容边界"]
@@ -1432,6 +1438,10 @@ flowchart LR
     video["video：browse_home 宿主候选／use_capability 遗留轮次；不是已观看数"]
     reviewFeedback["review_video_feedback：读已完成轮次反馈；不会再启动或外发"]
     reflection["reflection：真实可执行反思；不是 pending 大于阈值"]
+    semanticDecay287["原公开普通反思可选邻阶降质｜活体临时候选、原权威到期才采用｜回退不等待、原回忆/索引与恢复"]
+    reflection -.-> semanticDecay287
+    %% @code semanticDecay287 | lib/life-memory-gateway.mjs | function prepareSemanticDecay(
+    %% @code semanticDecay287 | lib/life-semantic-decay.mjs | export function fitDecayOffer(
     reflectionClaim117["反思跨进程 claim + 候选文件短锁；同一批只允许一个模型调用"]
     privateReplay117["私密认识 reflectionKey=batch/slot；进程重启重放不重复写入"]
     emotionReceipt117["emotional-state.appliedEventKeys：持久情绪幂等回执；reset 保留回执"]
@@ -1451,6 +1461,7 @@ flowchart LR
   sourceTodo --> todos
   sourceInterest --> cues
   sourceDiscussion --> cues
+  inviteCandidate24 -->|原 inspect_opportunity| opportunities
   sourceInterest --> opportunities
   sourceDiscussion --> opportunities
   legacyReview13 -->|异步复核账号与原权限；明确 dismiss 复用原 pass| opportunities
@@ -1782,7 +1793,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 ## 三、可信回执与记忆闭环
 
 ```mermaid
-%% 2.8.7-dev.5 §7.47：旧暂停情绪回忆解除生产事件唤醒、模型/证据读取及外发接线，旧配置、状态/预览 API 和历史诊断继续兼容；原反思情绪、经历接纳、新复杂情绪与自然 Life 联系不变。仍存在社会邀请旧好奇度/精力门禁及兼容状态消费者，完整旧计算/API 退役未完成。releaseReady:false。
+%% 2.8.7-dev.5 §7.50：已批准首期公开语义衰减复用原反思，无新增请求；权威相邻转换、恢复与向量一致，其他域及真实模型待验。releaseReady:false。
+%% 2.8.7-dev.5 §7.48：维护者批准社会邀请回归原统一 Life 自主决定，退役旧 curiosity/energy 固定门禁和独立每小时审阅任务；新鲜可信同账号邀请进入原候选，保留开关、原4小时读取冷却、精确目标及权限。核实资料不等于观看或发送许可，后继观看沿原自主续章；旧未绑定账号邀请仅保留诊断，旧情绪兼容状态/API 仍保留。releaseReady:false。
 %% 2.8.7-dev.5 §7.46：主人主 Session 七种直接探索读取复用原新鲜 MCP 回执、权威 action 及同轮独立 E；缓存/合流复用、空或不可信结果不生成新引用，原 JSON 数字精度与私密会话范围保持。原观看、模型预算和公开权限不变；其他来源、旧情绪 API 仍待收口。releaseReady:false。
 %% 2.8.7-dev.5 §7.45：维护者批准经历性质、发起来源与隐私分开。主人真实非视觉行动及待办使用原 action 类别与精确完成回执；私信仍 private-action，账号操作/读取仅原 private-session，核验公开评论提交事实为 public-event（非当前展示证明）。真实观看仍 watch，原隐私不变；同轮可选 E 不改变心境。releaseReady:false。
 %% 2.8.7-dev.5 §7.43：仅清晰公开视觉观察的成功权威感受/E 结算后追加独立最小原档案更新见证；严格补缺核验双侧唯一见证、原/更新整行摘要及全部原门禁，旧无见证不补造，不进入回忆或改变冷回退。
@@ -2128,6 +2140,10 @@ flowchart TB
   outbox --> outboxLock117 --> replay117
   socialOutboxLock117 --> replay117
   episode["可衰减情节｜唯一视频槽与独立观察｜通用经历内核（内部入口）｜私密来源摘要｜账号/私密/删除边界"]
+  semanticDecay287["原公开普通反思可选邻阶降质｜活体临时候选、原权威到期才采用｜回退不等待、原回忆/索引与恢复"]
+  episode -.-> semanticDecay287
+  %% @code semanticDecay287 | lib/life-memory-gateway.mjs | function prepareSemanticDecay(
+  %% @code semanticDecay287 | lib/life-semantic-decay.mjs | export function fitDecayOffer(
   pending["可补偿；诊断不伪装已写入"]
   recall["实时账号/权限/遗忘过滤，再词法/向量检索"]
   growth["真实已选片证据可形成兴趣候选"]
@@ -2578,7 +2594,8 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
-%% 2.8.7-dev.5 §7.47：旧暂停情绪回忆解除生产事件唤醒、模型/证据读取及外发接线，旧配置、状态/预览 API 和历史诊断继续兼容；原反思情绪、经历接纳、新复杂情绪与自然 Life 联系不变。仍存在社会邀请旧好奇度/精力门禁及兼容状态消费者，完整旧计算/API 退役未完成。releaseReady:false。
+%% 2.8.7-dev.5 §7.50：已批准首期公开语义衰减复用原反思，无新增请求；权威相邻转换、恢复与向量一致，其他域及真实模型待验。releaseReady:false。
+%% 2.8.7-dev.5 §7.48：维护者批准社会邀请回归原统一 Life 自主决定，退役旧 curiosity/energy 固定门禁和独立每小时审阅任务；新鲜可信同账号邀请进入原候选，保留开关、原4小时读取冷却、精确目标及权限。核实资料不等于观看或发送许可，后继观看沿原自主续章；旧未绑定账号邀请仅保留诊断，旧情绪兼容状态/API 仍保留。releaseReady:false。
 %% 2.8.7-dev.5 §7.46：主人主 Session 七种直接探索读取复用原新鲜 MCP 回执、权威 action 及同轮独立 E；缓存/合流复用、空或不可信结果不生成新引用，原 JSON 数字精度与私密会话范围保持。原观看、模型预算和公开权限不变；其他来源、旧情绪 API 仍待收口。releaseReady:false。
 %% 2.8.7-dev.5 §7.45：维护者批准经历性质、发起来源与隐私分开。主人真实非视觉行动及待办使用原 action 类别与精确完成回执；私信仍 private-action，账号操作/读取仅原 private-session，核验公开评论提交事实为 public-event（非当前展示证明）。真实观看仍 watch，原隐私不变；同轮可选 E 不改变心境。releaseReady:false。
 %% 2.8.7-dev.5 §7.43：仅清晰公开视觉观察的成功权威感受/E 结算后追加独立最小原档案更新见证；严格补缺核验双侧唯一见证、原/更新整行摘要及全部原门禁，旧无见证不补造，不进入回忆或改变冷回退。
@@ -2904,6 +2921,10 @@ flowchart TB
   pause["自愿休息、预算不足、授权变化或未知结果：暂停/冻结"]
   other["其他已核验 Life 待办/反思/社交/人物行动也有关联 Episode"]
   memory["原 Life Memory 与各渠道真实回执仍为事实权威"]
+  semanticDecay287["原公开普通反思可选邻阶降质｜活体临时候选、原权威到期才采用｜回退不等待、原回忆/索引与恢复"]
+  memory -.-> semanticDecay287
+  %% @code semanticDecay287 | lib/life-memory-gateway.mjs | function prepareSemanticDecay(
+  %% @code semanticDecay287 | lib/life-semantic-decay.mjs | export function fitDecayOffer(
   lifeHistory287["普通 Life 已完成公开行动背景：仅原活体经历，不重启已关闭 Episode"]
   memory -.-> lifeHistory287 -.-> menu
   %% @code lifeHistory287 | index.js | getLifeCompletedActions:({accountTag})=>
