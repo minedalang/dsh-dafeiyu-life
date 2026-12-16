@@ -162,9 +162,11 @@
 
 [工具、使用场景及权限说明](docs/architecture/life-tool-inventory.md)
 
-### 💜 支持项目
+### 💜 陪伴与支持
 
-如果你喜欢大肥鱼，欢迎通过爱发电自愿支持项目的后续开发与维护。
+感谢每一位陪伴大肥鱼成长的朋友，也感谢通过爱发电等方式自愿支持项目持续开发与维护的伙伴。无论是否打赏，每一份陪伴、建议和心意都值得珍惜。
+
+愿意留下名字的项目支持者，见 [同行者致谢](SUPPORTERS.md)。不展示金额、不设等级或排名；源码与技术贡献另见 [贡献者](CONTRIBUTORS.md)。
 
 <p align="center">
   <a href="https://ifdian.net/a/minedalang">

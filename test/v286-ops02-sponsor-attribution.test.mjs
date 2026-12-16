@@ -36,8 +36,21 @@ test('README 底部分享图与原生设置内嵌素材逐字节一致，npm 包
   assert.ok(data);assert.deepEqual(Buffer.from(data[1],'base64'),raw)
   assert.deepEqual([...raw.subarray(0,3)],[255,216,255])
   assert.ok(client.includes("const SPONSOR_URL = '"+url+"'"))
-  const readme=read('README.md'), section=readme.slice(readme.indexOf('### 💜 支持项目'))
-  assert.ok(readme.indexOf('### 💜 支持项目')>readme.indexOf('## ❤️ 致谢'))
+  const readme=read('README.md'), section=readme.slice(readme.indexOf('### 💜 陪伴与支持'))
+  assert.ok(readme.indexOf('### 💜 陪伴与支持')>readme.indexOf('## ❤️ 致谢'))
   assert.ok(section.includes('src="'+asset+'"') && section.includes('href="'+url+'"'))
   assert.ok(JSON.parse(read('package.json')).files.includes(asset))
+})
+
+
+test('同行者独立于技术贡献者，保留自愿支持及匿名选择',()=>{
+ const readme=read('README.md'),support=read('SUPPORTERS.md'),contributors=read('CONTRIBUTORS.md')
+ assert.ok(readme.includes('[同行者致谢](SUPPORTERS.md)'))
+ assert.ok(support.split(/\r?\n/).includes('- 爱发电用户_eb57f'))
+ assert.deepEqual(support.split(/\r?\n/).filter(line=>line.includes('爱发电用户_eb57f')),['- 爱发电用户_eb57f'])
+ assert.match(support,/经同意公开的用户名可附主页链接/)
+ assert.ok(!contributors.includes('爱发电用户_eb57f'))
+ assert.match(support,/不分金额、不设等级或排名/);assert.match(support,/没有留下名字的朋友，也同样感谢/)
+ assert.doesNotMatch(support,/第一位|首位|[￥¥$]\s*\d|\d+元/)
+ assert.ok(JSON.parse(read('package.json')).files.includes('SUPPORTERS.md'))
 })

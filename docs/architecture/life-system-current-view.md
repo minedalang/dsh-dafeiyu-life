@@ -664,7 +664,7 @@ flowchart TB
   lifeHistory287["普通 Life 近期生活事实投影：活体公开行动／视觉／本人文字／反思；活动状态分列"]
   gateway -.-> lifeHistory287 -.-> planner
   %% @code lifeHistory287 | lib/autonomous-planner.mjs | const lifeHistory=
-  lifeVideoFeeling287["新鲜公开全局观察：原续章可选感受，精确回执，历史与当前情绪分列"]
+  lifeVideoFeeling287["新鲜公开全局/单窗口局部/私信分享/待办同轮观察：原角色模型可选感受，精确回执，历史与当前情绪分列；原公开反思批次复用活体历史感受；便携恢复保留撤销，补缺仍核验完整原始摘要"]
   planner -.-> lifeVideoFeeling287 -.-> gateway
   %% @code lifeVideoFeeling287 | lib/life-episode-video-visual.mjs | export function settleVerifiedVideoFeeling(
   gateway -.->|新鲜公开视觉经历实际入库且仍有效| eventLedger
@@ -714,7 +714,7 @@ flowchart TB
 %% @code menuGuard | lib/autonomous-planner.mjs | export function validateOfferedLifeAction
 %% @code home | lib/life-agent-events.mjs | homePickedCount
 %% @code lifeEpisode | lib/life-opportunities.mjs | const beginHomeExploration=
-%% @code episodeContinuation | lib/autonomous-planner.mjs | const continueLifeRead=async (intentionId,lifeActionMenu)
+%% @code episodeContinuation | lib/autonomous-planner.mjs | const continueLifeRead=async (intentionId,lifeActionMenu,initialObservation=null)
 %% @code homeEpisode | index.js | begin:(id,proof)=>lifeOpportunities.beginHomeDiscovery
 %% @code homeEpisode | lib/life-opportunities.mjs | const beginHomeDiscovery=
 %% @code homeCandidateMatch | lib/life-agent-events.mjs | let transientHomePickedBvids=null
@@ -1473,7 +1473,7 @@ flowchart LR
   completedActions287 --> lifeHistory287 --> planner
   %% @code completedActions287 | index.js | getLifeCompletedActions:({accountTag})=>
   %% @code lifeHistory287 | lib/autonomous-planner.mjs | const lifeHistory=
-  lifeVideoFeeling287["新鲜公开全局观察：原续章可选感受，精确回执，历史与当前情绪分列"]
+  lifeVideoFeeling287["新鲜公开全局/单窗口局部/私信分享/待办同轮观察：原角色模型可选感受，精确回执，历史与当前情绪分列；原公开反思批次复用活体历史感受；便携恢复保留撤销，补缺仍核验完整原始摘要"]
   planner -.-> lifeVideoFeeling287 -.-> lifeHistory287
   %% @code lifeVideoFeeling287 | lib/life-episode-video-visual.mjs | export function settleVerifiedVideoFeeling(
   ownWordsTopic287["原隔离公开主题构思：仅选用已清洗本人公开文字"]
@@ -2075,7 +2075,7 @@ flowchart TB
   completedActions287["同账号清晰公开行动：仅原核验事件活体投影，无私密或归档"]
   episode -.-> completedActions287 -.-> planner
   %% @code completedActions287 | lib/life-memory-gateway.mjs | function recentPublicActionContext(
-  lifeVideoFeeling287["新鲜公开全局观察：原续章可选感受，精确回执，历史与当前情绪分列"]
+  lifeVideoFeeling287["新鲜公开全局/单窗口局部/私信分享/待办同轮观察：原角色模型可选感受，精确回执，历史与当前情绪分列；原公开反思批次复用活体历史感受；便携恢复保留撤销，补缺仍核验完整原始摘要"]
   planner -.-> lifeVideoFeeling287 -.-> episode
   %% @code lifeVideoFeeling287 | lib/life-episode-video-visual.mjs | export function settleVerifiedVideoFeeling(
   videoFeedback["已完成轮次只读反馈：Life 可在新视频冷却期间 review_video_feedback"]
@@ -2819,7 +2819,7 @@ flowchart TB
   lifeHistory287["普通 Life 已完成公开行动背景：仅原活体经历，不重启已关闭 Episode"]
   memory -.-> lifeHistory287 -.-> menu
   %% @code lifeHistory287 | index.js | getLifeCompletedActions:({accountTag})=>
-  lifeVideoFeeling287["新鲜公开全局观察：原续章可选感受，精确回执，历史与当前情绪分列"]
+  lifeVideoFeeling287["新鲜公开全局/单窗口局部/私信分享/待办同轮观察：原角色模型可选感受，精确回执，历史与当前情绪分列；原公开反思批次复用活体历史感受；便携恢复保留撤销，补缺仍核验完整原始摘要"]
   menu -.-> lifeVideoFeeling287 -.-> memory
   %% @code lifeVideoFeeling287 | lib/life-episode-video-visual.mjs | export function settleVerifiedVideoFeeling(
   child --> canonical --> attribution --> record

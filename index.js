@@ -4666,6 +4666,12 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       permitted:sharedLinkPermissionCurrent(row,scope)&&socialPortrait?.contactBoundary?.(input.uid)!=='stop',
       offered:input.sharedVideoOffered===true&&input.kind==='dm'&&!input.privacyGuard})
   }
+  const settleVideoObservationFeeling=opts=>{
+      const generation=accountBinding.generation()
+      const current=()=>opts.isCurrent()&&generation===accountBinding.generation()&&trustedLifeAccountTag()===opts.accountTag&&!accountBinding.status().blocked&&cfg.mainSessionMemoryEnabled===true&&cfg.emotionSystemEnabled!==false
+      const result=settleVerifiedVideoFeeling({...opts,isCurrent:current,record:row=>lifeMemory?.recordVideoObservationEmotion(row),update:row=>emotionalState.update(row)})
+      return result
+    }
   const readSharedVideoObservation=async(input)=>{
     const scope=trustedLifeAccountTag(),epoch=accountBinding.generation(),policy=getSessionIntegration()
     const row=scope===input.sharedLinkScope&&input.sharedLinkId?lifeSharedBiliLinks.get(input.sharedLinkId,scope):null
@@ -4686,6 +4692,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         sharedGalleryId=freshVideoReplayId(result,row.bvid,scope)
         sharedObservationId=freshVideoExperienceObservationId(result,row.bvid,scope)
         const receipt=result.observationReceipt
+        if(observed.visualObserved&&observed.visualEvidenceKind==='fresh'&&observed.visualDescription&&
+          Object.getOwnPropertyDescriptor(result,'observationReceipt')?.enumerable===false&&receipt?.phase==='global'&&receipt.memoryStatus==='recorded'&&sharedObservationId&&current()&&cfg.mainSessionMemoryEnabled===true&&cfg.emotionSystemEnabled!==false){
+          Object.defineProperty(observed,'settleFeeling',{value:({feeling,isCurrent})=>settleVideoObservationFeeling({result,accountTag:scope,...feeling,isCurrent:()=>current()&&isCurrent()})})
+        }
         if(sharedObservationId&&receipt?.phase==='speech'&&observed.speechAvailable)sharedSpeechSource=observed.speechSource
         if(!observed.visualObserved&&observed.partialVisual&&receipt?.phase==='partial'&&receipt.kind==='fresh'&&receipt.accountTag===scope&&receipt.bvid===row.bvid)
           sharedPartial=receipt.proof
@@ -5477,7 +5487,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         }
         if(requestedByIndex?.[i]?.includes('shared_video')&&batch[i]?.kind==='dm'){
           if(!turnCurrent())return stale();
-          const observed=await readSharedVideoObservation(batch[i]);row={...row,sharedVideoContext:JSON.stringify(observed)}
+          const observed=await readSharedVideoObservation(batch[i]);row={...row,sharedVideoContext:JSON.stringify(observed),
+            ...(typeof observed.settleFeeling==='function'?{settleSharedVideoFeeling:observed.settleFeeling}:{})}
         }
         if(!turnCurrent())return stale();
         if(!wantsPerson&&!wantsHot)return row
@@ -8702,12 +8713,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
             previousVerifiedFocusWindows:focusWindow?previousVerifiedFocusWindows:undefined,
             lifeFocusAccountTag:accountTag,lifeGalleryGroupId:galleryGroupId,onVisualDiagnosticRaw,readCurrent:isCurrent,releaseVisionCapacity})}).catch(()=>({ok:false,reason:'life-vision-resource-unavailable'}))
     },
-    settleVideoObservationFeeling:opts=>{
-      const generation=accountBinding.generation()
-      const current=()=>opts.isCurrent()&&generation===accountBinding.generation()&&trustedLifeAccountTag()===opts.accountTag&&!accountBinding.status().blocked&&cfg.mainSessionMemoryEnabled===true&&cfg.emotionSystemEnabled!==false
-      const result=settleVerifiedVideoFeeling({...opts,isCurrent:current,record:row=>lifeMemory?.recordVideoObservationEmotion(row),update:row=>emotionalState.update(row)})
-      return result
-    },
+    settleVideoObservationFeeling,
     recordLifeVideoSelection:markLifeEpisodeSelected,
     recordLifeVideoVisual:(id,proof,tag)=>lifeOpportunities.recordVideoVisual(id,proof,tag),
     recordLifeVideoFocus:(id,proof,tag)=>lifeOpportunities.recordVideoFocus(id,proof,tag),
