@@ -2417,11 +2417,29 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         const view=safe(videoModelView(spec.name,value))
         try{
           if(!videoFeelingTurn?.()||sessionIntegration.getCapabilities()?.persona!==true||cfg.mainSessionMemoryEnabled!==true||cfg.emotionSystemEnabled===false)return view
-          const accountTag=trustedLifeAccountTag(),source=mainSessionVideoFeelingSource(value,view,accountTag)
-          if(!source)return view
+          const accountTag=trustedLifeAccountTag()
           const current=()=>videoFeelingTurn()&&sessionIntegration.getCapabilities()?.persona===true&&cfg.mainSessionMemoryEnabled===true&&cfg.emotionSystemEnabled!==false
-          const ref=videoFeelingTurn.ownerTurn?.offerVideoFeeling?.({current,settle:(feeling,isCurrent)=>settleVideoObservationFeeling({result:source,accountTag,ownerSession:true,...feeling,isCurrent:()=>current()&&isCurrent()})})
-          return ref?{...view,observation_ref:ref,observation_ref_scope:source.observationReceipt.phase}:view
+          const offer=source=>source&&videoFeelingTurn.ownerTurn?.offerVideoFeeling?.({current,settle:(feeling,isCurrent)=>settleVideoObservationFeeling({result:source,accountTag,ownerSession:true,...feeling,isCurrent:()=>current()&&isCurrent()})})
+          const source=mainSessionVideoFeelingSource(value,view,accountTag),ref=offer(source)
+          const result=ref?{...view,observation_ref:ref,observation_ref_scope:source.observationReceipt.phase}:view
+          // Batch reviews have their own opaque receipt and evidence. Match
+          // only the exact projected review; an overview ref never covers these.
+          const reviews=value?.postOverviewFocus?.reviews,windows=value?.postOverviewFocus?.focusWindows,projected=result.perceptionHandoff?.video?.focusReviews
+          if(Array.isArray(reviews)&&Array.isArray(windows)&&reviews.length===windows.length&&Array.isArray(projected)){
+            const matches=(a,b)=>a?.startMs===b?.startMs&&a?.endMs===b?.endMs&&a?.source===b?.source&&(a?.cid||'')===(b?.cid||'')&&a?.description===b?.description&&JSON.stringify(a?.frameTimesMs)===JSON.stringify(b?.frameTimesMs)
+            for(let i=0;i<reviews.length;i++){
+              const review=reviews[i],window=windows[i],receipt=Object.getOwnPropertyDescriptor(window||{},'observationReceipt'),evidence=Object.getOwnPropertyDescriptor(window||{},'videoFeelingEvidence')
+              if(!receipt||receipt.enumerable||!evidence||evidence.enumerable||review.startMs!==receipt.value.proof.startMs||review.endMs!==receipt.value.proof.endMs||review.source!==receipt.value.proof.source||(review.cid||'')!==(receipt.value.proof.cid||'')||JSON.stringify(review.frameTimesMs)!==JSON.stringify(receipt.value.frameTimesMs))continue
+              const targets=projected.filter(row=>matches(row,review))
+              if(targets.length!==1||reviews.filter(row=>matches(row,review)).length!==1)continue
+              const candidate={ok:true,bvid:value.bvid,review}
+              Object.defineProperty(candidate,'observationReceipt',{value:receipt.value})
+              Object.defineProperty(candidate,'videoFeelingEvidence',{value:evidence.value})
+              const batchSource=mainSessionVideoFeelingSource(candidate,{ok:true,bvid:value.bvid,review:targets[0]},accountTag),batchRef=offer(batchSource)
+              if(batchRef){targets[0].observation_ref=batchRef;targets[0].observation_ref_scope='focus'}
+            }
+          }
+          return result
         }catch{return view}
       }
       const registeredTool=registeredLifeTool('main-session',spec.name)
@@ -3232,8 +3250,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
             else log('Life 局部回放未保存：'+saved.reason)
           }catch(e){log('Life 局部图片展示副本保存失败：'+String(e?.message||e).slice(0,100))}
           if(!focusCurrent())return {ok:false,reason:'account-or-vision-changed'}
-          return attachVideoObservationReceipt({ok:true,review},{observationId,bvid,accountTag:account,visual,proof:review,
+          const observed=attachVideoObservationReceipt({ok:true,review},{observationId,bvid,accountTag:account,visual,proof:review,
             visualGalleryId,memoryWrite,memoryAdmitted:memoryWrite.status==='coordination-pending',phase:'focus'})
+          Object.defineProperty(observed,'videoFeelingEvidence',{value:{visual,videoEvidence:focusedEvidence}})
+          return observed
         }})
       if(!readCurrent())return {ok:false,reason:'authorization-changed'}
       return carryVideoObservationReceipt(overview,{...overview,postOverviewFocus,
@@ -5539,7 +5559,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       }))
     },
     onEmotion:({mood,intensity,source,additionalFeelings})=>{try{return emotionalState.update({mood,intensity,source,additionalFeelings})}catch(e){log('情绪状态更新失败：'+String(e?.message||e).slice(0,100))}},
-    onEmotionContext:({at,source,incoming,generated,observation})=>{try{emotionalState.attachContext({at,source,incoming,generated})}catch(e){log('情绪来源片段记录失败：'+String(e?.message||e).slice(0,100))}
+    onEmotionContext:({at,source,incoming,generated,observation})=>{try{if(!observation||observation.mood)emotionalState.attachContext({at,source,incoming,generated})}catch(e){log('情绪来源片段记录失败：'+String(e?.message||e).slice(0,100))}
       if(observation&&!accountBinding.status().blocked)try{lifeMemory?.recordEpisodeEmotion(observation)}catch(e){log('经历情绪证据保存失败：'+String(e?.message||e).slice(0,100))}},
     invoke:prompt=>invokeInteractionPrompt(prompt,24000,{decisionPurpose:'social-decision'}),
     reviewPrivacy:prompt=>invokeInteractionPrompt(prompt,2600,{modelRoute:'interaction',decisionPurpose:'expression-review'}),

@@ -6,7 +6,7 @@ import {runInNewContext} from 'node:vm'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createHash} from 'node:crypto'
-import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
+import {createLifeMemoryGateway,episodeHalfLife,preserveLiveSocialFeeling} from '../lib/life-memory-gateway.mjs'
 import {createLifeReflection} from '../lib/life-reflection.mjs'
 import {createMemoryRetriever} from '../lib/memory-retriever.mjs'
 import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
@@ -20,7 +20,7 @@ import {verifyVideoFocusReview} from '../lib/video-focus-review.mjs'
 import {buildVideoExplorationEvent} from '../lib/video-experience.mjs'
 import {settleVerifiedVideoFeeling,attachVideoObservationReceipt,verifyEpisodeVideoVisual,freshVideoReplayId,freshVideoExperienceObservationId,mainSessionVideoFeelingSource,carryVideoObservationReceipt} from '../lib/life-episode-video-visual.mjs'
 import {migrateEpisodicAuthority} from '../lib/episodic-cutover.mjs'
-import {createEmotionalState} from '../lib/emotional-state.mjs'
+import {createEmotionalState,parseVideoFeelingSignal} from '../lib/emotional-state.mjs'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
 import {discussionAccountTag} from '../lib/video-discussion-diagnostics.mjs'
 import {parseVideoFeelingDecision} from '../lib/life-continuation.mjs'
@@ -168,7 +168,7 @@ test('fresh focus settles only its own live observation; rejects cache and wrong
  assert.equal(f.recall(4).historicalFeeling,undefined);f.reopen();assert.equal(f.recall(2).historicalFeeling.mood,'curious')
  f.time(T+400*86400000);assert.equal(f.recall(2),undefined);assert.equal(f.record(local).ok,false)
 })
-for(const mode of ['single','multiple','cache','forget','wrong-account'])test('actual Episode focus model to precise feeling: '+mode,async t=>{
+for(const mode of ['single','multiple','multiple-independent','multiple-invalid','cache','forget','wrong-account'])test('actual Episode focus model to precise feeling: '+mode,async t=>{
  const f=fixture(t),cred={dedeuserid:'1234567',sessdata:'test'},account=discussionAccountTag(cred);f.switch(account);Object.assign(f.cfg,{visionEnabled:true,visionFrames:24})
  const state=createEmotionalState({dataDir:f.dir,now:()=>f.clock,isEnabled:()=>f.cfg.emotionSystemEnabled})
  const store=createLifeOpportunities({stateDir:f.dir,getCredential:()=>cred,getInterestEvidence:()=>[{source:'interest-milestone',topic:'视频创意',stage:'growing',bvid:BV,at:new Date(T-60000).toISOString(),evidenceCount:4,evidenceDays:3}],now:()=>f.clock})
@@ -181,21 +181,26 @@ for(const mode of ['single','multiple','cache','forget','wrong-account'])test('a
   invokeModel:async prompt=>{calls++;if(prompt.includes('【可选同次观察感受】'))offers.push(calls)
    if(calls===1)return JSON.stringify({action:'inspect_opportunity',id:store.list()[0].id})
    if(calls===2)return JSON.stringify({action:'observe_video',id:store.continuations()[0].id,bvid:BV,viewDepth:'standard'})
-   if(calls===3){const menu=JSON.parse(prompt.split('当前合法行动菜单：').at(-1).split('\n')[0]),tool=menu.find(x=>x.action==='focus_video');assert.ok(tool);const targets=mode==='multiple'?[tool.candidates[0],tool.candidates.at(-1)]:[tool.candidates[1]||tool.candidates[0]];return JSON.stringify({action:'focus_video',id:tool.id,bvid:BV,focusTargets:targets.map(c=>({atSeconds:c.atSeconds,durationSeconds:5}))})}
-   const offered=prompt.includes('【可选同次观察感受】');if(offered){assert.match(prompt,/新鲜局部画面/);assert.match(prompt,/局部画面中出现了新的手工纸飞机/)}
+   if(calls===3){const menu=JSON.parse(prompt.split('当前合法行动菜单：').at(-1).split('\n')[0]),tool=menu.find(x=>x.action==='focus_video');assert.ok(tool);const targets=mode.startsWith('multiple')?[tool.candidates[0],tool.candidates.at(-1)]:[tool.candidates[1]||tool.candidates[0]];return JSON.stringify({action:'focus_video',id:tool.id,bvid:BV,focusTargets:targets.map(c=>({atSeconds:c.atSeconds,durationSeconds:5}))})}
+   const offered=prompt.includes('【可选同次观察感受】');if(mode.startsWith('multiple')){
+    assert.match(prompt,/【可选多观察感受】/);const refs=[...prompt.matchAll(/"observation_ref":"([a-f0-9]{32})"/g)].map(x=>x[1]);assert.equal(refs.length,2);
+    if(mode==='multiple-independent')return JSON.stringify({action:'stop',observation_feelings:[{observation_ref:refs[1],mood:'warm',intensity:1,emotion_imprint:.8},{observation_ref:refs[0],emotion_imprint:.4}]});
+    if(mode==='multiple-invalid')return JSON.stringify({action:'stop',observation_feelings:[{observation_ref:refs[0],mood:'warm',intensity:1},{observation_ref:refs[0],emotion_imprint:.3},{observation_ref:'stale',emotion_imprint:1},{observation_ref:refs[1],emotion_imprint:2}]});
+   }if(offered){assert.match(prompt,/新鲜局部画面/);assert.match(prompt,/局部画面中出现了新的手工纸飞机/)}
    if(mode==='forget')f.time(T+400*86400000);if(mode==='wrong-account')f.switch(B)
    return JSON.stringify({action:'stop',...(offered?{mood_update:feelingSignal}:{})})},executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
- const result=await planner.tick({force:true});assert.equal(calls,4,JSON.stringify(result));assert.equal(reads,mode==='multiple'?3:2,JSON.stringify(result))
- assert.deepEqual(offers,['single','forget','wrong-account'].includes(mode)?[3,4]:[3]);assert.deepEqual(settled,mode==='single'?[op(2)]:[])
+ const result=await planner.tick({force:true});assert.equal(calls,4,JSON.stringify(result));assert.equal(reads,mode.startsWith('multiple')?3:2,JSON.stringify(result))
+ if(mode.startsWith('multiple'))assert.match(result.continuation.reason,/^fish-chose-rest/);assert.deepEqual(offers,['single','forget','wrong-account'].includes(mode)?[3,4]:[3]);assert.deepEqual(settled,mode==='single'?[op(2)]:mode==='multiple-independent'?[op(2),op(3)]:[])
  if(mode==='wrong-account')f.switch(account)
- assert.equal(Boolean(f.recall(1)?.historicalFeeling),false);assert.equal(Boolean(f.recall(2)?.historicalFeeling),mode==='single');assert.equal(Boolean(f.recall(3)?.historicalFeeling),false)
- assert.equal(state.snapshot().history.some(x=>x.source==='video-model'),mode==='single')
+ assert.equal(Boolean(f.recall(1)?.historicalFeeling),false);assert.equal(Boolean(f.recall(2)?.historicalFeeling),mode==='single');assert.equal(Boolean(f.recall(3)?.historicalFeeling),mode==='multiple-independent')
+ if(mode==='multiple-independent'){const rows=f.g.decay().data.episodes;assert.equal(rows.find(x=>x.id===id(2)).emotionImprint,.4);assert.equal(rows.find(x=>x.id===id(3)).emotionImprint,.8);assert.equal(state.snapshot().history.length,1)}
+ assert.equal(state.snapshot().history.some(x=>x.source==='video-model'),mode==='single'||mode==='multiple-independent')
 })
 
 
 // The actual interaction runtime (not an injected Gateway-only signal) binds
 // the already approved mood_update to the exact item and delivered fresh view.
-for(const mode of ['owner','friend','stranger','omit','invalid','cache','unoffered','revoked','forgotten','invalid-action','separate-mood','extra-read','no-visual','write-failed'])test('shared video role decision: '+mode,async t=>{
+for(const mode of ['owner','friend','stranger','omit','invalid','cache','unoffered','revoked','forgotten','invalid-action','separate-mood','extra-read','no-visual','write-failed','past-share-silence'])test('shared video role decision: '+mode,async t=>{
  const f=fixture(t),result=f.observation(1,{cached:mode==='cache'});f.observation(2)
  result.videoEvidence.schema='life-video-evidence/v1';result.perceptionHandoff.schema='life-video-perception-handoff/v1';result.perceptionHandoff.bvid=BV
  const projection=projectSharedVideoObservation(result,BV);assert.equal(projection.visualObserved,true)
@@ -213,11 +218,11 @@ for(const mode of ['owner','friend','stranger','omit','invalid','cache','unoffer
     return JSON.stringify({items:[{id:'0',reply:'',todoDisposition:'none',futureReadCommitment:false,...choice}]})
   },logger:{warn(){}}})
  t.after(()=>b.stop())
- const req={kind:'dm',uid:'123456',role:['owner','friend','stranger'].includes(mode)?mode:'owner',text:'想和你分享这段公开视频',socialAutonomy:true,availableContexts:['shared_video','history'],trigger:'incoming',messageId:'one'}
+ const req={kind:'dm',uid:'123456',role:['owner','friend','stranger'].includes(mode)?mode:'owner',text:'想和你分享这段公开视频',socialAutonomy:true,availableContexts:['shared_video','history'],trigger:'incoming',messageId:'one',...(mode==='past-share-silence'?{sharedVideoEvidence:{bvid:'BV0987654321',ambiguous:false}}:{})}
  if(mode==='revoked')await assert.rejects(b.generate(req),/life-read-scope-changed/);else await b.generate(req)
  assert.equal(calls,mode==='extra-read'?3:2);assert.equal(reads,mode==='extra-read'?2:1)
  assert.equal(offers,['cache','unoffered','no-visual'].includes(mode)?0:mode==='extra-read'?2:1)
- const historical=['owner','friend','stranger','separate-mood','extra-read'].includes(mode)
+ const historical=['owner','friend','stranger','separate-mood','extra-read','past-share-silence'].includes(mode)
  assert.equal(Boolean(f.recall(1)?.historicalFeeling),historical);assert.equal(f.recall(2)?.historicalFeeling,undefined)
  assert.equal(state.snapshot().history.some(x=>x.source==='video-model'),historical)
  assert.equal(ordinary,mode==='separate-mood'?1:0)
@@ -261,7 +266,7 @@ test('shared feeling offer remains per-item after a mixed same-contact batch',as
 // Completed plan uses the same already scheduled continuation, not another
 // decision request or the closed plan journal. The real Gateway settles only
 // this operation, and the generic model result is never a completion receipt.
-for(const mode of ['normal','omit','cache','no-receipt','switch','emotion-off','history-failure'])test('completed video plan same-cycle feeling: '+mode,async t=>{
+for(const mode of ['normal','imprint-only','omit','cache','no-receipt','switch','emotion-off','history-failure'])test('completed video plan same-cycle feeling: '+mode,async t=>{
  const f=fixture(t),cred={dedeuserid:'1234567',sessdata:'test'},account=discussionAccountTag(cred);f.switch(account);f.cfg.visionEnabled=true
  const state=createEmotionalState({dataDir:f.dir,now:()=>f.clock,isEnabled:()=>f.cfg.emotionSystemEnabled})
  const store=createLifeOpportunities({stateDir:f.dir,getCredential:()=>cred,now:()=>f.clock})
@@ -276,11 +281,11 @@ for(const mode of ['normal','omit','cache','no-receipt','switch','emotion-off','
   invokeModel:async prompt=>{calls++;if(calls===1)return JSON.stringify({action:'execute_read',id:task.id,viewDepth:'standard'});
     if(prompt.includes('【可选同次观察感受】')){offers++;assert.ok(prompt.includes('看到了实际的场景变化'));assert.ok(!prompt.includes(op(1)));assert.ok(!prompt.includes(id(1)))}
     if(mode==='switch')f.switch(B)
-    return JSON.stringify({action:'stop',...(['normal','switch','history-failure'].includes(mode)?{mood_update:feelingSignal}:{})})},updateTodo:()=>({ok:true}),reflect:async()=>({ok:false})})
+    return JSON.stringify({action:'stop',...(mode==='imprint-only'?{mood_update:{emotion_imprint:.7}}:['normal','switch','history-failure'].includes(mode)?{mood_update:feelingSignal}:{})})},updateTodo:()=>({ok:true}),reflect:async()=>({ok:false})})
  const result=await planner.tick({force:true});assert.equal(reads,1);assert.equal(calls,2,JSON.stringify(result));assert.equal(result.result,'done')
  assert.equal(offers,['cache','no-receipt','emotion-off'].includes(mode)?0:1)
- assert.equal(settled,['normal','history-failure'].includes(mode)?1:0)
- assert.equal(Boolean(f.recall(1)?.historicalFeeling),mode==='normal');assert.equal(state.snapshot().history.some(x=>x.source==='video-model'),mode==='normal')
+ assert.equal(settled,['normal','imprint-only','history-failure'].includes(mode)?1:0)
+ assert.equal(Boolean(f.recall(1)?.historicalFeeling),mode==='normal');assert.equal(state.snapshot().history.some(x=>x.source==='video-model'),mode==='normal');assert.equal(f.g.decay().data.episodes.find(e=>e.id===id(1))?.emotionImprint,mode==='imprint-only'?.7:undefined)
 })
 
 // Real Gateway + existing reflection scheduler/model boundary, not a fabricated
@@ -475,4 +480,63 @@ test('owner exact detail pages carry private feeling within existing byte budget
  f.cfg.emotionSystemEnabled=false;assert.equal(page.validateRecall(),false);assert.equal(f.g.recallVideoDetails(args).fragments[0].historicalFeeling,undefined)
  if(page.hasMore)assert.equal(f.g.recallVideoDetails({...args,cursor:page.nextCursor}).ok,false)
  f.cfg.emotionSystemEnabled=true;f.cfg.mainSessionMemoryEnabled=false;assert.equal(page.validateRecall(),false)
+})
+
+// The approved independent imprint is not a mood or a second current-state update.
+test('independent signal validates zero and imprint-only, rejects inferred or malformed values',()=>{
+ assert.deepEqual(parseVideoFeelingSignal({emotion_imprint:0}),{emotionImprint:0})
+ assert.deepEqual(parseVideoFeelingSignal({mood:'warm',intensity:1,emotion_imprint:.8}),{mood:'warm',intensity:1,additionalFeelings:[],emotionImprint:.8})
+ for(const invalid of [{emotion_imprint:-1},{emotion_imprint:1.1},{emotion_imprint:'0.4'},{emotion_imprint:null},{emotion_imprint:.4,intensity:1},{emotion_imprint:.4,additional_feelings:[]},{}])assert.equal(parseVideoFeelingSignal(invalid),null)
+ const multiple=parseVideoFeelingDecision(JSON.stringify({action:'stop',observation_feelings:[{observation_ref:'b',emotion_imprint:.8},{observation_ref:'a',mood:'warm',intensity:1}]}),[],['a','b'])
+ assert.deepEqual(multiple.feelings.map(x=>x.observationRef),['a','b'])
+ assert.equal(parseVideoFeelingDecision(JSON.stringify({action:'stop',mood_update:{emotion_imprint:.4},observation_feelings:[{observation_ref:'a',emotion_imprint:.4}]}),[],['a']).feelings.length,0)
+})
+for(const ownerSession of [false,true])for(const sqlite of [false,true])test(`imprint-only exact observation survives restore and decay: ${ownerSession?'private':'public'} ${sqlite?'sqlite':'json'}`,t=>{
+ const f=fixture(t),result=f.observation(1,{source:ownerSession?'main-session':'bili-life'});if(sqlite)assert.equal(f.migrate().ok,true)
+ const name='life-memory/episodic.json',old=createLifeMemoryBackup(f.dir),state=createEmotionalState({dataDir:f.dir,now:()=>f.clock})
+ const before=f.g.decay().data.episodes.find(x=>x.id===id(1));const base=episodeHalfLife(before,30)
+ const settle=(imprint)=>settleVerifiedVideoFeeling({result,accountTag:A,ownerSession,emotionImprint:imprint,isCurrent:()=>true,record:x=>f.g.recordVideoObservationEmotion(x),update:()=>assert.fail('imprint-only cannot change mood')})
+ assert.equal(settle(.8).historyRecorded,true);assert.equal(settle(.1).duplicate,true);assert.equal(state.snapshot().history.length,0)
+ let row=f.g.decay().data.episodes.find(x=>x.id===id(1));assert.equal(row.emotionImprint,.8);assert.equal(episodeHalfLife(row,30),base*1.48);assert.equal(row.emotionObservation,undefined)
+ f.reopen();restoreLifeMemoryBackup(f.dir,old);f.reopen();row=f.g.decay().data.episodes.find(x=>x.id===id(1));assert.equal(row.emotionImprint,.8);assert.equal(settle(.9).duplicate,true)
+ f.time(T+1000*86400000);row=f.g.decay().data.episodes.find(x=>x.id===id(1));assert.equal(row.stage,'forgotten');assert.equal(row.emotionImprint,undefined);assert.equal(settle(.9).ok,false)
+})
+test('main Session batch windows expose separate exact references and allow independent imprint',async t=>{
+ const f=fixture(t),m=mainFeelingFixture(t,f);m.claim();const overview=mainViewObservation(f,1),focusA=f.focus(2),focusB=f.focus(3,{startSeconds:12,endSeconds:17})
+ const focuses=[focusA,focusB],reviews=focuses.map(x=>({...x.observationReceipt.proof,description:x.visual.description})),focusWindows=focuses.map(x=>{
+  const w=carryVideoObservationReceipt(x,{});Object.defineProperty(w,'videoFeelingEvidence',{value:{visual:x.visual,videoEvidence:x.videoEvidence}});return w})
+ const raw=carryVideoObservationReceipt(overview,{...overview,postOverviewFocus:{reviews,focusWindows}})
+ const view=await m.execute(raw,'bili_life_consider_video'),rows=view.perceptionHandoff.video.focusReviews
+ assert.equal(rows.length,2);assert.ok(rows.every(r=>r.observation_ref&&r.observation_ref_scope==='focus'));assert.equal(new Set([view.observation_ref,...rows.map(r=>r.observation_ref)]).size,3)
+ assert.equal((await m.feel({observation_ref:rows[0].observation_ref,emotion_imprint:.6})).historyRecorded,true)
+ assert.equal((await m.feel({observation_ref:rows[1].observation_ref,mood:'warm',intensity:1,emotion_imprint:.2})).currentRecorded,true)
+ const stored=f.g.decay().data.episodes;assert.equal(stored.find(e=>e.id===id(1)).emotionImprint,undefined);assert.equal(stored.find(e=>e.id===id(2)).emotionImprint,.6);assert.equal(stored.find(e=>e.id===id(3)).emotionImprint,.2);assert.equal(m.state.snapshot().history.length,1)
+ m.end();assert.equal((await m.feel({observation_ref:view.observation_ref,emotion_imprint:1})).ok,false)
+})
+
+// Ordinary restore must preserve both halves of an exact public comment
+// settlement; a restored pre-settlement row must not erase the graph receipt.
+for(const sqlite of [false,true])for(const imprint of [undefined,0,.7])test(`public comment historical feeling survives pre-settlement portable restore: ${sqlite?'sqlite':'json'} ${imprint}`,t=>{
+ const f=fixture(t),key=`social:1234:${BV}:5678`,e={kind:'social',key,actorUid:'1234',bvid:BV,at:f.clock,text:'这段真实评论很有意思',accountTag:A}
+ f.g.recordEvents([e]);if(sqlite)assert.equal(f.migrate().ok,true)
+ const backup=createLifeMemoryBackup(f.dir)
+ assert.equal(f.g.recordEpisodeEmotion({accountTag:A,eventKey:key,mood:'warm',intensity:2,additionalFeelings:additional,at:f.clock,...(imprint!==undefined?{emotionImprint:imprint}:{})}).ok,true)
+ const read=()=>f.g.decay().data.episodes.find(x=>x.key===key)
+ const before=structuredClone(read().emotionObservation);assert.ok(before)
+ f.reopen();restoreLifeMemoryBackup(f.dir,backup);f.reopen()
+ assert.deepEqual(read().emotionObservation,before);assert.equal(read().emotionImprint,imprint)
+ assert.equal(f.g.recordEpisodeEmotion({accountTag:A,eventKey:key,mood:'sad',intensity:1,at:f.clock}).duplicate,true)
+ assert.equal(f.g.reflectionEvidence([key])[0].associationEmotion.mood,'warm')
+})
+
+test('public comment recovery never transfers a live signal to different source evidence or restores it onto a faded row',t=>{
+ const f=fixture(t),key=`social:1234:${BV}:5678`,e={kind:'social',key,actorUid:'1234',bvid:BV,at:f.clock,text:'这段真实评论很有意思',accountTag:A}
+ f.g.recordEvents([e]);const incoming=structuredClone(f.g.decay().data.episodes.find(x=>x.key===key));
+ assert.equal(f.g.recordEpisodeEmotion({accountTag:A,eventKey:key,mood:'warm',intensity:2,emotionImprint:.8,at:f.clock}).ok,true)
+ const live=f.g.decay().data.episodes.find(x=>x.key===key);
+ for(const changed of [{accountTag:B},{incomingText:'不同评论'},{at:incoming.at-1},{actorUid:'9999'},{bvid:'BV0000000001'},{visibility:'private-session'},{stage:'fuzzy'}]){
+  const row={...incoming,...changed};assert.deepEqual(preserveLiveSocialFeeling(row,live,f.clock),row)
+ }
+ const stale={...incoming,emotionObservation:live.emotionObservation,emotionImprint:.8};assert.deepEqual(preserveLiveSocialFeeling(stale,incoming,f.clock),incoming)
+ const imprintOnly={...incoming,emotionImprint:0};const preserved=preserveLiveSocialFeeling(stale,imprintOnly,f.clock);assert.equal(preserved.emotionImprint,0);assert.equal(preserved.emotionObservation,undefined)
 })

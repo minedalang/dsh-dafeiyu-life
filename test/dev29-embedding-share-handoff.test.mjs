@@ -122,3 +122,32 @@ test('主人私信：不用重新搜索，也能答出自己刚发的 BV 链接'
  assert.equal(verifyOutboundVideoLinks(sent,{readRecords:[{action:'shared_video',ok:true,bvid:BV,title:'Deepseek'}]}).ok,true)
  assert.equal(verifyOutboundVideoLinks('https://www.bilibili.com/video/'+OTHER,{readRecords:[{action:'shared_video',ok:true,bvid:BV}]}).ok,false)
 }))
+
+// A verified past recommendation constrains delivered replies, not the choice
+// to send one. Exercise the same real batcher that handles ordinary DMs.
+for(const action of ['skip','defer','close','legacy-skip','suppressed'])test('confirmed share preserves non-sending decision: '+action,async()=>{
+ let calls=0
+ const shared={...recorded(),url:VIDEO_URL,ambiguous:false}
+ const first=action==='legacy-skip'?{reply:'SKIP'}:action==='suppressed'?{action:'reply',reply:'今天先休息一下'}:{action,reply:''}
+ const helper=createInteractionBatcher({delayMs:1,getPersona:()=> '鱼鱼',invoke:async()=>{
+  calls++;return JSON.stringify({items:[{id:'0',...first}]})
+ },logger:{warn(){}}})
+ try{
+  const result=await helper.generate({kind:'dm',uid:UID,role:'friend',text:'之前那条链接呢',trigger:'incoming',socialAutonomy:action!=='legacy-skip',canSkip:true,canReply:action!=='suppressed',verifiedSharedVideoContext:confirmedSharePromptContext(shared),sharedVideoEvidence:shared})
+  assert.equal(calls,1,'non-sending choice must not trigger a link rewrite')
+  assert.equal(typeof result==='string'?result:result.action, ['legacy-skip','suppressed'].includes(action)?'SKIP':action)
+ }finally{helper.stop()}
+})
+for(const mode of ['legacy','burst-cap','legacy-truncation','valid'])test('confirmed share verifies actual delivered text: '+mode,async()=>{
+ let calls=0
+ const shared={...recorded(),url:VIDEO_URL,ambiguous:false}
+ const first=mode==='legacy'?{reply:'另一条视频',messages:[VIDEO_URL]}:mode==='burst-cap'?{reply:'看看这个',messages:['看看这个',VIDEO_URL]}:mode==='legacy-truncation'?{reply:'甲'.repeat(445)+VIDEO_URL}: {reply:VIDEO_URL,messages:[VIDEO_URL]}
+ const helper=createInteractionBatcher({delayMs:1,getPersona:()=> '鱼鱼',invoke:async()=>{
+  calls++;return JSON.stringify({items:[{id:'0',action:'reply',...(calls===1?first:{reply:VIDEO_URL,messages:[VIDEO_URL]})}]})
+ },logger:{warn(){}}})
+ try{
+  const result=await helper.generate({kind:'dm',uid:UID,role:'friend',text:'之前那条链接呢',trigger:'incoming',socialAutonomy:mode==='burst-cap',p6MaxBubbles:1,canSkip:true,verifiedSharedVideoContext:confirmedSharePromptContext(shared),sharedVideoEvidence:shared})
+  assert.equal(calls,mode==='valid'?1:2)
+  const delivered=typeof result==='string'?result:result.messages.join('\n');assert.equal(delivered,VIDEO_URL)
+ }finally{helper.stop()}
+})

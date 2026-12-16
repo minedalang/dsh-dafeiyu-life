@@ -117,3 +117,29 @@ for(const mode of ['multi','invalid','disabled','scope-changed','duplicate','leg
   }
  }finally{batch.stop()}
 }))
+
+// An independent imprint is the exact incoming comment's retention evidence,
+// not a second mood update or an emotion-association edge.
+for(const mode of ['only','both','unverified','wrong-account','disabled'])test('public comment independent imprint: '+mode,()=>setup(async x=>{
+ const e=social();x.g.recordEvents([e]);let calls=0,observations=0
+ const mood=createEmotionalState({dataDir:x.dir,now:()=>NOW})
+ const batch=createInteractionBatcher({delayMs:1,now:()=>NOW,getPersona:()=>'',invoke:async prompt=>{calls++;assert.equal(prompt.includes('【公开交流独立印记】'),mode!=='unverified');return JSON.stringify({items:[{id:'0',action:'skip',emotion_imprint:.75,...(mode==='both'?{mood:'warm',intensity:1}:{})}]})},onEmotion:o=>mood.update(o),onEmotionContext:o=>{if(o.observation){observations++;assert.equal(x.g.recordEpisodeEmotion(o.observation).ok,['only','both'].includes(mode))}}})
+ if(mode==='disabled')cfg.emotionSystemEnabled=false
+ try{await batch.generate({kind:'comment',uid:e.actorUid,bvid:e.bvid,incomingRpid:'5678',text:e.text,verifiedCommentSource:mode!=='unverified',emotionAccountTag:mode==='wrong-account'?B:A});assert.equal(calls,1)
+ const row=x.g.decay().data.episodes.find(r=>r.id===eid(e.key));assert.equal(row.emotionImprint,['only','both'].includes(mode)?.75:undefined);assert.equal(observations,mode==='unverified'?0:1)
+ assert.equal(mood.snapshot().history.length,mode==='both'?1:0);assert.equal(proof(x).emotions.length,mode==='both'?1:0)
+ if(['only','both'].includes(mode)){x.reopen();assert.equal(x.g.decay().data.episodes.find(r=>r.id===eid(e.key)).emotionImprint,.75)}
+ }finally{delete cfg.emotionSystemEnabled;batch.stop()}
+}))
+
+for(const mode of ['failed','throws','scope-changed','invalid-mood'])test('public comment independent imprint does not depend on current mood storage: '+mode,()=>setup(async x=>{
+ const e=social();x.g.recordEvents([e]);let live=true,observations=0,calls=0
+ const batch=createInteractionBatcher({delayMs:1,now:()=>NOW,getPersona:()=>'',captureReadScope:()=>()=>live,logger:{warn(){}},invoke:async()=>{calls++;return JSON.stringify({items:[{id:'0',action:'skip',mood:mode==='invalid-mood'?'unknown':'warm',intensity:1,emotion_imprint:.7}]})},onEmotion:()=>{
+ if(mode==='scope-changed')live=false
+ if(mode==='throws')throw Error('current state unavailable')
+ return {ok:false,reason:'current state unavailable'}
+ },onEmotionContext:o=>{if(o.observation){observations++;assert.equal(o.observation.mood,undefined);assert.equal(x.g.recordEpisodeEmotion(o.observation).ok,true)}}})
+ try{const run=batch.generate({kind:'comment',uid:e.actorUid,bvid:e.bvid,incomingRpid:'5678',text:e.text,verifiedCommentSource:true,emotionAccountTag:A});if(mode==='scope-changed')await assert.rejects(run,/scope-changed/);else await run
+ const row=x.g.decay().data.episodes.find(r=>r.id===eid(e.key));assert.equal(row.emotionImprint,['failed','throws'].includes(mode)?.7:undefined);assert.equal(row.emotionObservation,undefined);assert.equal(observations,['failed','throws'].includes(mode)?1:0);assert.equal(calls,1)
+ }finally{batch.stop()}
+}))
