@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os'
 import {createRequire} from 'node:module'
 import {spawnSync} from 'node:child_process'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
+import {createLifeMemoryDetailStore} from '../lib/life-memory-details.mjs'
 import {createLifeMemoryCoordinator} from '../lib/life-memory-coordinator.mjs'
 import {prepareGeneralExperience,mainSessionExperienceEventId,mainSessionSettlementFingerprint} from '../lib/life-general-experience.mjs'
 import {memoryNeuralProjection} from '../lib/memory-neural-projection.mjs'
@@ -494,4 +495,221 @@ test('SQLite health observations are bound to the actual scoped source and never
   assert.equal(storage.healthSnapshot(source),null)
  })
  assert.deepEqual(readAuthoritativeEpisodicSnapshot(file).snapshot,original)
+})
+
+// Measure the production statement paths, not just JSON.parse counts (which
+// can also include unrelated configuration and authorization reads).
+function countExactSql(t,db){
+ const h=new DatabaseSync(db),prototype=Object.getPrototypeOf(h.prepare('SELECT 1'));h.close()
+ const iterate=prototype.iterate,get=prototype.get,counts={full:0,point:0}
+ prototype.iterate=function(...args){if(this.sourceSQL==='SELECT id,position,body FROM episodic_rows ORDER BY position')counts.full++;return iterate.apply(this,args)}
+ prototype.get=function(...args){if(this.sourceSQL==='SELECT id,position,body FROM episodic_rows WHERE id=?')counts.point++;return get.apply(this,args)}
+ t.after(()=>{prototype.iterate=iterate;prototype.get=get})
+ return counts
+}
+const exactWatch=(key,at=now)=>({kind:'watch',key:'video-explore:'+key,bvid:'BV1234567890',title:'合成精确观察',at,accountTag:tag,experience:{source:'bili-life',metadata:true,preview:true,vision:true,evidenceSchema:'life-video-evidence/v1',visualReceipt:{source:'low-resolution-preview',frameCount:2,firstAtMs:1000,lastAtMs:9000},visualSceneNotes:['画面中两个角色交流'],purpose:'自主探索'}})
+const exactQuery=(ids,extra={})=>({ids,kinds:['experience','watch'],expectedAccountTag:tag,withReceipt:true,...extra})
+
+test('production exact revalidation reads only requested packed parents, preserving logical order, group identities and private scope',nativeOnly,t=>{
+ const {root,file,db}=fixture(t);let g=open(root);try{
+ const entry=prepareGeneralExperience(record('exact-private','我认真完成了星图整理，并记录了观察心得。'))
+ g.recordEvents([exactWatch('exact-root'),exactWatch('exact-child',now-1),entry])
+ const snapshot=readAuthoritativeEpisodicSnapshot(file).snapshot,rootRow=snapshot.episodes.find(e=>e.visualObservations),child=rootRow.visualObservations[0],privateId=g.inspectGeneralExperience(entry).id
+ const ids=[privateId,child.id,rootRow.id],expected=g.semanticCandidates(exactQuery(ids))
+ assert.equal(expected.length,3);g.close();select(file,db);g=open(root)
+ const stats=countExactSql(t,db)
+ assert.deepEqual(g.semanticCandidates(exactQuery(ids)),expected);assert.equal(stats.full,1)
+ // Root and child share one actual packed row, irrespective of request order.
+ const selected=g.semanticCandidates(exactQuery(ids));assert.deepEqual(selected,expected)
+ assert.deepEqual(stats,{full:1,point:2})
+ assert.equal(g.bindEpisodeRecall(selected)(),true);assert.deepEqual(stats,{full:1,point:4})
+ assert.equal(g.inspectGeneralExperience(entry).id,privateId);assert.deepEqual(stats,{full:1,point:5})
+ assert.deepEqual(g.semanticCandidates(exactQuery(['absent'])),[]);assert.deepEqual(stats,{full:1,point:5})
+ assert.deepEqual(g.semanticCandidates(exactQuery([privateId],{domain:'bili-explore'})),[])
+ // Unrestricted search/health still uses the complete authority, and close
+ // releases the reader. The optimization must never make a subset a write.
+ const beforeFull=stats.full;assert.equal(g.status().total,3);assert.ok(stats.full>beforeFull)
+ assert.deepEqual(readAuthoritativeEpisodicSnapshot(file).snapshot,snapshot)
+ }finally{g.close()}
+})
+
+test('exact recall locally fades an unrelated expired episode and invalidates prior recall receipts',nativeOnly,t=>{
+ const {root,file,db}=fixture(t),day=86400000;let clock=now,g=open(root,()=>clock);try{
+ const earlier=prepareGeneralExperience({...record('exact-earlier','过去我认真整理了合成星图，并记下观察心得。'),at:now-20*day}),fresh=prepareGeneralExperience(record('exact-fresh','我重新整理了合成星图，并记录了新的观察心得。'))
+ g.recordEvents([earlier,fresh]);const oldId=g.inspectGeneralExperience(earlier).id,id=g.inspectGeneralExperience(fresh).id
+ g.close();select(file,db);g=open(root,()=>clock)
+ const stats=countExactSql(t,db),old=g.semanticCandidates(exactQuery([oldId]));assert.equal(old[0].stage,'clear')
+ const stillCurrent=g.bindEpisodeRecall(old);assert.equal(stillCurrent(),true);assert.equal(stats.full,1)
+ assert.equal(g.semanticCandidates(exactQuery([id]))[0].stage,'clear');assert.equal(stats.full,1)
+ clock+=5*day
+ assert.equal(g.semanticCandidates(exactQuery([id]))[0].stage,'clear');assert.equal(stats.full,1)
+ assert.equal(stillCurrent(),false);assert.equal(stats.full,1)
+ const saved=readAuthoritativeEpisodicSnapshot(file).snapshot;assert.equal(saved.episodes.find(e=>e.id===oldId).stage,'fuzzy')
+ assert.equal(saved.episodes.find(e=>e.id===id).stage,'clear')
+ }finally{g.close()}
+})
+
+test('exact recall honors config changes and independent revocation without a SQLite commit',nativeOnly,t=>{
+ const {root,file,db}=fixture(t),day=86400000;let h=30,clock=now,g
+ const make=()=>createLifeMemoryGateway({dataDir:root,getAccountTag:()=>tag,now:()=>clock,getConfig:()=>({mainSessionMemoryHalfLifeDays:h}),logger:{warn(){}}})
+ g=make();try{
+ const old=prepareGeneralExperience({...record('exact-config','过去我认真整理了合成学习笔记和练习心得。'),at:now-14*day}),fresh=prepareGeneralExperience(record('exact-revoke','我刚刚整理了合成学习笔记并记录练习心得。'))
+ g.recordEvents([old,fresh]);const oldId=g.inspectGeneralExperience(old).id,id=g.inspectGeneralExperience(fresh).id
+ g.close();select(file,db);g=make()
+ const stats=countExactSql(t,db);assert.equal(g.semanticCandidates(exactQuery([oldId]))[0].stage,'clear');assert.equal(g.semanticCandidates(exactQuery([id]))[0].stage,'clear');assert.equal(stats.full,1)
+ h=15;assert.equal(g.semanticCandidates(exactQuery([id]))[0].stage,'clear');assert.equal(stats.full,1)
+ assert.equal(readAuthoritativeEpisodicSnapshot(file).snapshot.episodes.find(e=>e.id===oldId).stage,'fuzzy')
+ const current=g.bindEpisodeRecall(g.semanticCandidates(exactQuery([id])));assert.equal(current(),true)
+ // The original detail authority is a separate file; SQLite data_version
+ // alone must never certify that a general experience remains recallable.
+ createLifeMemoryDetailStore({dataDir:root}).purge([id])
+ assert.equal(current(),false)
+ assert.equal(readAuthoritativeEpisodicSnapshot(file).snapshot.episodes.find(e=>e.id===id).stage,'fuzzy')
+ }finally{g.close()}
+})
+
+test('external SQLite commit invalidates the exact locator and cannot hide corruption in an unrequested row',nativeOnly,t=>{
+ const {root,file,db}=fixture(t);let g=open(root);try{
+ const a=prepareGeneralExperience(record('exact-external-a','我曾经认真整理合成星图观察与学习笔记。')),b=prepareGeneralExperience(record('exact-external-b','我曾经认真整理合成月亮观察与学习笔记。'))
+ g.recordEvents([a,b]);const id=g.inspectGeneralExperience(a).id,other=g.inspectGeneralExperience(b).id
+ g.close();select(file,db);g=open(root)
+ const stats=countExactSql(t,db),before=g.semanticCandidates(exactQuery([id]));const current=g.bindEpisodeRecall(before);assert.equal(current(),true);assert.equal(stats.full,1)
+ const sql=fn=>{const h=new DatabaseSync(db);try{return fn(h)}finally{h.close()}}
+ const old=sql(h=>h.prepare('SELECT body FROM episodic_rows WHERE id=?').get(id).body)
+ const changed={...JSON.parse(old),text:'自主记录（未经独立核验）·技能学习：我重新整理合成星图并记下新的学习笔记。'}
+ sql(h=>h.prepare('UPDATE episodic_rows SET body=? WHERE id=?').run(JSON.stringify(changed),id))
+ assert.equal(current(),false);assert.equal(g.semanticCandidates(exactQuery([id]))[0].summary,changed.text)
+ assert.equal(g.semanticCandidates(exactQuery([id]))[0].summary,changed.text)
+ const corrupt=' '+sql(h=>h.prepare('SELECT body FROM episodic_rows WHERE id=?').get(other).body)
+ sql(h=>h.prepare('UPDATE episodic_rows SET body=? WHERE id=?').run(corrupt,other))
+ assert.throws(()=>g.semanticCandidates(exactQuery([id])),{code:'SQLITE_ROUNDTRIP_MISMATCH'})
+ assert.equal(sql(h=>h.prepare('SELECT body FROM episodic_rows WHERE id=?').get(other).body),corrupt)
+ }finally{g.close()}
+})
+
+test('stable exact reads preserve live associations and prune expired edges even when neither endpoint is requested',nativeOnly,t=>{
+ const {root,file,db}=fixture(t),day=86400000;let clock=now,g
+ const make=()=>createLifeMemoryGateway({dataDir:root,getAccountTag:()=>tag,now:()=>clock,getConfig:()=>({mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:120}),logger:{warn(){}}})
+ g=make();try{
+  const first={...exactWatch('exact-assoc-a'),title:'星空摄影与长时间观察'},second={...exactWatch('exact-assoc-b'),bvid:'BV1234567891',title:'星图绘制与细心观察'},third=prepareGeneralExperience(record('exact-assoc-c','我认真整理了第三份合成学习笔记。'))
+  g.recordEvents([first,second,third]);const id=g.inspectGeneralExperience(third).id
+  const sources=g.reflectionEvidence([first.key,second.key]).map((e,i)=>({...e,quote:[first.title,second.title][i]}))
+  assert.equal(g.recordAssociations({accountTag:tag,batchId:'1'.repeat(64),proposals:[{type:'concept',sources}]}).added,1)
+  g.close();select(file,db);g=make()
+  const stats=countExactSql(t,db);assert.equal(g.semanticCandidates(exactQuery([id])).length,1);assert.equal(g.semanticCandidates(exactQuery([id])).length,1);assert.equal(stats.full,1)
+  clock+=61*day
+  assert.equal(g.semanticCandidates(exactQuery([id])).length,1);assert.ok(stats.full>1)
+  const saved=readAuthoritativeEpisodicSnapshot(file).snapshot
+  assert.deepEqual(saved.associations,[]);assert.equal(saved.episodes.every(e=>e.stage==='clear'),true)
+ }finally{g.close()}
+})
+
+test('relationship-adaptive clear episodes use live relationship changes without scanning unrelated bodies',nativeOnly,t=>{
+ const {root,file,db}=fixture(t);let stage='friend',g
+ const make=()=>createLifeMemoryGateway({dataDir:root,getAccountTag:()=>tag,now:()=>now,getConfig:()=>({mainSessionMemoryHalfLifeDays:30}),getRelationship:()=>({stage,permissionRole:'stranger',whitelisted:false}),logger:{warn(){}}})
+ g=make();try{
+  const event={kind:'social',key:'social:101:BV1234567890:1234',actorUid:'101',bvid:'BV1234567890',text:'关于星空观察的公开讨论',at:now,accountTag:tag}
+  const entry=prepareGeneralExperience(record('exact-relation','我认真整理了合成天文观察与学习笔记。'));g.recordEvents([event,entry]);const id=g.inspectGeneralExperience(entry).id
+  g.close();select(file,db);g=make()
+  const stats=countExactSql(t,db);assert.equal(g.semanticCandidates(exactQuery([id])).length,1);assert.equal(stats.full,1)
+  assert.equal(readAuthoritativeEpisodicSnapshot(file).snapshot.episodes.find(e=>e.kind==='social').relationHalfLifeDays,24)
+  stage='known';const before=stats.full;assert.equal(g.semanticCandidates(exactQuery([id])).length,1);assert.equal(stats.full,before)
+  assert.equal(readAuthoritativeEpisodicSnapshot(file).snapshot.episodes.find(e=>e.kind==='social').relationHalfLifeDays,3)
+ }finally{g.close()}
+})
+
+test('warm local mixed admission and maintenance equal the original full Gateway snapshot, archive and health',nativeOnly,t=>{
+ const left=fixture(t),right=fixture(t),day=86400000;let clock=now,rel='friend'
+ const create=(f,indexed)=>{const storage=createAuthoritativeEpisodicStorage(f.file);if(!indexed){delete storage.readExact;delete storage.appendIndexed}
+  return createLifeMemoryGateway({dataDir:f.root,episodicStorage:storage,getAccountTag:()=>tag,now:()=>clock,getRelationship:()=>({stage:rel}),logger:{warn(){}}})}
+ const old=prepareGeneralExperience({...record('mixed-due','以前我整理过星空的学习记录。'),at:now-20*day}),fresh=prepareGeneralExperience(record('mixed-fresh','我刚学习了天文的新方法。'))
+ const social={kind:'social',key:'social:101:BV1234567890:1234',actorUid:'101',bvid:'BV1234567890',text:'公开讨论里的真实观测心得',at:now,accountTag:tag}
+ const seed=[old,fresh,social]
+ for(const f of [left,right]){const g=open(f.root);try{g.recordEvents(seed)}finally{g.close()}select(f.file,f.db)}
+ const fast=create(left,true),oracle=create(right,false)
+ try{
+  const id=prepareGeneralExperience(record('mixed-fresh','我刚学习了天文的新方法。'))
+  const row=fast.inspectGeneralExperience(id);assert.ok(row?.id)
+  const stats=countExactSql(t,left.db),query=exactQuery([row.id])
+  const expected=oracle.semanticCandidates(query);assert.deepEqual(fast.semanticCandidates(query),expected)
+  const newEvents=[prepareGeneralExperience(record('mixed-new','新学习笔记记录摄影方法与实际经验。')),
+   {...social,key:'social:101:BV1234567890:5678',text:'第二次公开讨论的内容'}]
+  const fullBefore=stats.full
+  const fastResult=fast.recordEvents(newEvents);assert.equal(stats.full,fullBefore)
+  assert.deepEqual(fastResult,oracle.recordEvents(newEvents))
+  assert.deepEqual(fast.semanticCandidates(query),oracle.semanticCandidates(query))
+  clock+=5*day;rel='known'
+  assert.deepEqual(fast.semanticCandidates(query),oracle.semanticCandidates(query))
+  const a=readAuthoritativeEpisodicSnapshot(left.file),b=readAuthoritativeEpisodicSnapshot(right.file);assert.deepEqual(a.snapshot,b.snapshot);assert.equal(a.text,b.text)
+  const physical=new DatabaseSync(left.db);try{
+   const derived=physical.prepare('SELECT id,body FROM episodic_lifecycle_projection_v1').all()
+   assert.equal(derived.length,a.snapshot.episodes.length)
+   assert.ok(derived.every(r=>!r.body.includes('公开讨论')&&!r.body.includes('学习笔记')))
+  }finally{physical.close()}
+  assert.equal(fast.status().storageHealth.logicalBytes,Buffer.byteLength(a.text))
+ }finally{fast.close();oracle.close()}
+})
+
+test('local append rollback keeps authoritative rows and projection consistent; next attempt recovers',nativeOnly,t=>{
+ const f=fixture(t);select(f.file,f.db);const g=open(f.root)
+ try{
+  const one=prepareGeneralExperience(record('local-first','我收集了合成学习笔记并记下练习心得。')),two=prepareGeneralExperience(record('local-second','我又记录了一批新学习心得。'))
+  assert.equal(g.recordEvents([one]).added,1);const previous=readAuthoritativeEpisodicSnapshot(f.file).snapshot
+  const h=new DatabaseSync(f.db),proto=Object.getPrototypeOf(h.prepare('SELECT 1'));h.close()
+  const run=proto.run;let injected=false
+  proto.run=function(...args){if(this.sourceSQL.startsWith('INSERT INTO episodic_lifecycle_projection_v1(')&&!injected){injected=true;throw Error('local index write injected failure')}return run.apply(this,args)}
+  try{assert.throws(()=>g.recordEvents([two]),/local index write injected failure/)}finally{proto.run=run}
+  assert.ok(injected);assert.deepEqual(readAuthoritativeEpisodicSnapshot(f.file).snapshot,previous)
+  assert.equal(g.recordEvents([two]).added,1)
+  const saved=readAuthoritativeEpisodicSnapshot(f.file).snapshot;assert.equal(saved.episodes.length,2);assert.equal(saved.archiveKeys.length,2)
+  assert.equal(g.inspectGeneralExperience(two).stage,'clear')
+ }finally{g.close()}
+})
+
+test('local maintenance uses the original grouped visual fallback when a parent fades',nativeOnly,t=>{
+ const f=fixture(t),day=86400000;let clock=now;let g=open(f.root,()=>clock)
+ try{
+  const oldest=exactWatch('local-group-root',now-20*day),child=exactWatch('local-group-child',now)
+  g.recordEvents([oldest,child]);const input=readAuthoritativeEpisodicSnapshot(f.file).snapshot
+  assert.ok(input.episodes.some(e=>e.visualObservations?.length===1))
+  const first=input.episodes.find(e=>e.visualObservations),id=first.visualObservations[0].id
+  g.close();select(f.file,f.db);g=open(f.root,()=>clock)
+  const stats=countExactSql(t,f.db);assert.equal(g.semanticCandidates(exactQuery([id])).length,1);assert.equal(stats.full,1)
+  clock+=20*day;g.semanticCandidates(exactQuery([id]));assert.ok(stats.full>1)
+  const saved=readAuthoritativeEpisodicSnapshot(f.file).snapshot
+  assert.equal(saved.episodes.find(e=>e.id===first.id).stage==='clear',false)
+  assert.equal(saved.episodes.some(e=>e.id===id||e.visualObservations?.some(c=>c.id===id)),true)
+ }finally{g.close()}
+})
+
+test('ordinary retrieval settles due rows in one full materialization and preserves keyword result and health',nativeOnly,t=>{
+ const f=fixture(t),day=86400000;let clock=now,g=open(f.root,()=>clock)
+ try{
+  const old=prepareGeneralExperience({...record('ordinary-old','以前我整理过星空摄影观察心得。'),at:now-20*day}),fresh=prepareGeneralExperience(record('ordinary-new','我刚整理了星空摄影学习心得。'))
+  g.recordEvents([old,fresh]);g.close();select(f.file,f.db);g=open(f.root,()=>clock)
+  const stats=countExactSql(t,f.db),query={query:'星空摄影',kinds:['experience'],expectedAccountTag:tag}
+  assert.equal(g.semanticCandidates(query).length,2);assert.equal(stats.full,1)
+  clock+=5*day
+  const before=stats.full,rows=g.semanticCandidates(query);assert.equal(stats.full,before+1)
+  assert.ok(rows.some(r=>r.stage==='fuzzy'));assert.ok(rows.some(r=>r.stage==='clear'))
+  const saved=readAuthoritativeEpisodicSnapshot(f.file);assert.equal(g.status().storageHealth.logicalBytes,saved.bytes.length)
+ }finally{g.close()}
+})
+
+test('full replacement invalidates derived rows and a subsequent exact recall rebuilds from authority',nativeOnly,t=>{
+ const f=fixture(t);select(f.file,f.db);const g=open(f.root)
+ try{
+  const first=prepareGeneralExperience(record('local-rebuild-a','我整理了星图学习记录与观察方法。')),second=prepareGeneralExperience(record('local-rebuild-b','我认真完成了新的观察笔记整理。'))
+  assert.equal(g.recordEvents([first,second]).added,2)
+  const id=g.inspectGeneralExperience(first).id,original=readAuthoritativeEpisodicSnapshot(f.file).snapshot
+  const query=exactQuery([id]),prior=g.semanticCandidates(query),valid=g.bindEpisodeRecall(prior)
+  assert.equal(valid(),true)
+  const changed={...original,episodes:original.episodes.map(e=>e.id===id?{...e,text:e.text+' 新证据'}:e)}
+  replaceCandidateEpisodicSnapshot(f.db,changed)
+  const sql=new DatabaseSync(f.db);try{assert.equal(sql.prepare("SELECT 1 FROM sqlite_master WHERE name='episodic_lifecycle_projection_v1'").get(),undefined)}finally{sql.close()}
+  assert.equal(valid(),false);assert.ok(g.semanticCandidates(query)[0].summary.includes('新证据'))
+  const third=prepareGeneralExperience(record('local-rebuild-c','我重新学习了摄影记录方法并记录体验。'))
+  assert.equal(g.recordEvents([third]).added,1)
+  assert.equal(readAuthoritativeEpisodicSnapshot(f.file).snapshot.episodes.length,3)
+ }finally{g.close()}
 })
