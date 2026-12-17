@@ -8590,6 +8590,21 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       return {...idle,eligible:mainAvailable||explorations.length>0,mainAvailable,idleEligible:idle.eligible===true,idleSourceKey:idle.sourceKey,silenceEligible:silence.eligible===true,silenceSourceKey:silence.sourceKey,explorations}
     },
     getDynamicExpression:options=>dailyDynamic?.preparePlannerExpression(options)||null,
+    getLifeQuietOwnerExperiences:({accountTag})=>{
+      // Only the planner's private-only ordinary window requests this existing
+      // low-sensitivity owner review projection. Never use it for public wording.
+      const epoch=accountBinding.generation()
+      const current=()=>cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&
+        /^[a-f0-9]{16}$/.test(accountTag)&&accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked&&automaticSession.current()
+      if(!lifeMemory||!current())return null
+      const read=ids=>lifeMemory.ownerExperienceReviewCandidates({accountTag,ids})
+      const rows=read(null)
+      if(!rows.length||!current())return null
+      const ids=rows.map(row=>row.id),basis=JSON.stringify([...rows].sort((a,b)=>a.id.localeCompare(b.id)))
+      return {rows:rows.map(({id,...row})=>row),isCurrent:()=>{try{
+        return current()&&JSON.stringify([...read(ids)].sort((a,b)=>a.id.localeCompare(b.id)))===basis&&current()
+      }catch{return false}}}
+    },
     getLifeCompletedActions:({accountTag})=>{
       const epoch=accountBinding.generation()
       const current=()=>cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&

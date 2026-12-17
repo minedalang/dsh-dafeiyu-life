@@ -1119,11 +1119,16 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
   retainedThoughts64 -.->|按最近修改投影完整条目，限 2400 字符，工具前呈现（原隐私隔离）| planner
   planner -.->|可选意愿更新，精确账号及引用复核| retainedThoughts64
-  innerLife82["普通 active Life：主选择与已准入普通续章可转向独处；已有想法独立支撑原到期窗口，无工具、无新事实或发送"]
-  retainedThoughts64 -.->|无其他候选时，仅实际已有想法| innerLife82
+  innerLife82["普通 active Life：主选择与已准入普通续章可转向独处；已有想法或活体经历独立支撑原到期窗口，无工具、无新事实或发送"]
+  retainedThoughts64 -.->|无其他候选时，已有想法| innerLife82
   innerLife82 -.->|复用原准入和同一主选择| planner
   planner -.->|consider_inner_life：可选保留、修改、放下或无更新| innerLife82
 %% @code innerLife82 | lib/autonomous-planner.mjs | const ordinaryInnerLife=
+  quietOwner84["仅普通内在窗口：活体低敏主人及主 Session 摘要；独处或休息，无外发"]
+  lifeHistory287 -.->|无外部候选时，活体公开历史与认识| innerLife82
+  gateway -.-> quietOwner84
+  quietOwner84 -.-> innerLife82
+  %% @code quietOwner84 | index.js | getLifeQuietOwnerExperiences:({accountTag})=>
 %% @code retainedThoughts64 | lib/life-opportunities.mjs | const updateThoughts=
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
 
@@ -1845,11 +1850,15 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
   retainedThoughts64 -.->|按最近修改投影完整条目，限 2400 字符，工具前呈现（原隐私隔离）| planner
   planner -.->|可选意愿更新，精确账号及引用复核| retainedThoughts64
-  innerLife82["普通 active Life：主选择与已准入普通续章可转向独处；已有想法独立支撑原到期窗口，无工具、无新事实或发送"]
-  retainedThoughts64 -.->|无其他候选时，仅实际已有想法| innerLife82
+  innerLife82["普通 active Life：主选择与已准入普通续章可转向独处；已有想法或活体经历独立支撑原到期窗口，无工具、无新事实或发送"]
+  retainedThoughts64 -.->|无其他候选时，已有想法| innerLife82
   innerLife82 -.->|复用原准入和同一主选择| planner
   planner -.->|consider_inner_life：可选保留、修改、放下或无更新| innerLife82
 %% @code innerLife82 | lib/autonomous-planner.mjs | const ordinaryInnerLife=
+  quietOwner84["仅普通内在窗口：活体低敏主人及主 Session 摘要；独处或休息，无外发"]
+  lifeHistory287 -.->|无外部候选时，活体公开历史与认识| innerLife82
+  quietOwner84 -.-> innerLife82
+  %% @code quietOwner84 | index.js | getLifeQuietOwnerExperiences:({accountTag})=>
 %% @code retainedThoughts64 | lib/life-opportunities.mjs | const updateThoughts=
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
 
@@ -2677,6 +2686,10 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerTodoActionProof(
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
+
+  quietOwner84["仅普通内在窗口：活体低敏主人及主 Session 摘要；独处或休息，无外发"]
+  episode -.-> quietOwner84 -.-> planner
+  %% @code quietOwner84 | index.js | getLifeQuietOwnerExperiences:({accountTag})=>
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -3423,4 +3436,8 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerTodoActionProof(
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
+
+  quietOwner84["仅普通内在窗口：活体低敏主人及主 Session 摘要；独处或休息，无外发"]
+  memory -.-> quietOwner84 -.-> menu
+  %% @code quietOwner84 | index.js | getLifeQuietOwnerExperiences:({accountTag})=>
 ```

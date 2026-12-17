@@ -1124,3 +1124,56 @@ for(const mode of ['public-history','forgotten','mixed-comment','budget'])test('
   else{assert.equal(priorChoice,true);assert.equal(out.continuation.reason,mode==='forgotten'?'life-read-scope-changed':'inner-life-considered');assert.equal(r.store.retainedThoughts(scope).length,mode==='forgotten'?0:1);assert.deepEqual(r.calls,['home','metadata'])}
  }finally{gateway.close()}
 }))
+
+// §7.84: existing history, without any retained thought or external candidate.
+for(const mode of ['owner','owner-session','public','public-action','visual','visual-unverified','empty','foreign','friend','memory-off','forget-before','forget-during','account-during','mixed','skip','unoffered','next-window','recognition'])test('quiet life from live experience: '+mode,()=>temp(async dir=>{
+ let clock=T,tag=scope,generation=0,r,ownerReads=0,n=0
+ const cfg={...config(),mainSessionMemoryEnabled:mode!=='memory-off',mainSessionMemoryHalfLifeDays:15}
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>tag,getConfig:()=>cfg,now:()=>clock})
+ const secret='我和主人交流过星空观测笔记与学习方法。',words='我以前公开讨论过慢慢学习的体会',thought='想继续理解耐心学习的意义'
+ try{
+  const owner={kind:'private-social',key:'private:owner-dm:'+'1'.repeat(20),source:'owner-dm',visibility:'owner-private',subjectUid:'owner',accountTag:scope,sensitivity:'low',privacyReviewed:true,text:secret,at:T-1000}
+  if(!['owner-session','public','public-action','visual','visual-unverified','empty','recognition'].includes(mode))assert.equal(gateway.recordEvents([mode==='foreign'?{...owner,accountTag:'f'.repeat(16)}:mode==='friend'?{...owner,key:'private:friend-dm:'+'2'.repeat(20),source:'friend-dm',visibility:'friend-private',subjectUid:'123'}:owner]).added,1)
+  if(mode==='owner-session'){
+   const {prepareGeneralExperience}=await import('../lib/life-general-experience.mjs')
+   const event=prepareGeneralExperience({memoryKind:'learning',eventId:'host-source-1',sourceText:'原始记录仅用于提炼',semanticSummary:secret,importance:.8,at:T-1000,accountTag:scope});assert.ok(event);assert.equal(gateway.recordEvents([event]).added,1)
+  }
+  if(mode==='public-action'){
+   const {verifiedLifeActionEvent}=await import('../lib/life-action-memory.mjs');assert.equal(gateway.recordEvents([verifiedLifeActionEvent({action:'dynamic_post',sourceId:'cp6c-public-action',accountTag:scope,at:T-1000,verified:true})]).added,1)
+  }
+  const visualNote='画面里展示了海边的鸟类和飞行姿态'
+  if(['visual','visual-unverified'].includes(mode))assert.equal(gateway.recordEvents([{kind:'watch',key:'video-explore:cp6c',bvid:BV,title:'真实公开经历',at:T-1000,accountTag:scope,experience:{source:'bili-life',metadata:true,vision:true,evidenceSchema:'life-video-evidence/v1',visualReceipt:{source:'low-resolution-preview',frameCount:2},visualSceneNotes:[visualNote]}}]).added,1)
+  const retriever=createMemoryRetriever({getMemories:()=>[],getConfig:()=>cfg,now:()=>clock,getEpisodeCandidates:o=>gateway.semanticCandidates(o),getVisualExperiences:o=>gateway.recentVisualExperienceContext(o)})
+  if(mode==='public')assert.equal(gateway.recordEvents([{kind:'comment',accountTag:scope,bvid:BV,key:'comment:public:cp6c',text:words,at:T-1000}]).added,1)
+  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8'),start=source.indexOf('    getLifeQuietOwnerExperiences:('),end=source.indexOf('    runOwnerChat:async(',start)
+  const adapters=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','return ({'+source.slice(start,end)+'})')(cfg,{generation:()=>generation,status:()=>({blocked:false})},()=>tag,{current:()=>true},gateway)
+  const opportunity={id:'a'.repeat(24),source:'related-public-content',status:'inspected',kind:'dynamic',authorVerified:true,summary:'真实公开动态',commentable:true,at:new Date(T).toISOString(),eligible:true}
+  r=innerLifeRig(dir,{seed:false,extra:{getLifeQuietOwnerExperiences:args=>{ownerReads++;const context=adapters.getLifeQuietOwnerExperiences(args);if(mode==='forget-before'&&context)return {...context,isCurrent:()=>{if(n++>0)clock+=200*86400000;return context.isCurrent()}};return context},getLifePublicWords:adapters.getLifePublicWords,getLifeCompletedActions:adapters.getLifeCompletedActions,
+    ...(['visual','visual-unverified'].includes(mode)?{getRecentLifeVideoMemory:o=>retriever.contextualVisualRecall(o),...(mode==='visual'?{validateLifeVideoMemory:o=>retriever.validateContextualVisualRecall(o)}:{})}:{}),
+    ...(mode==='recognition'?{getLifeRecognitionContext:()=>({rows:[{insight:'已有主观认识'}],isCurrent:()=>true})}:{}),...(mode==='mixed'?{getLifeOpportunities:()=>[opportunity]}:{})},reply:({p,switchAccount})=>{
+    const history=JSON.parse(p.split('\n').find(l=>l.startsWith('{"recentLifeEpisodes"')))
+    if(mode==='mixed'){assert.equal(history.privateInnerExperiences,undefined);assert.ok(!p.includes(secret));assert.match(p,/"action":"comment_shared_dynamic"/);return {action:'skip'}}
+    assert.match(p,/"action":"consider_inner_life"/);assert.doesNotMatch(p,/"action":"(?:browse_home|search_public_topic|reflect|talk_to_owner|comment_shared_dynamic)"/)
+    if(mode==='public'){assert.equal(history.recentPublicWords[0].ownText,words);assert.equal(history.privateInnerExperiences,undefined)}
+    else if(mode==='public-action'){assert.equal(history.recentCompletedPublicActions[0].action,'dynamic_post');assert.equal(history.privateInnerExperiences,undefined)}
+    else if(mode==='visual'){assert.ok(history.recentVisualExperiences[0].untrustedSceneNotes.includes(visualNote));assert.equal(history.privateInnerExperiences,undefined)}
+    else if(mode==='recognition'){assert.equal(history.subjectiveRecognitions[0].insight,'已有主观认识')}
+    else{assert.equal(history.privateInnerExperiences[0].summary,secret);assert.ok(!Object.hasOwn(history.privateInnerExperiences[0],'id'))}
+    if(mode==='forget-during')clock+=200*86400000
+    if(mode==='account-during'){generation++;tag='f'.repeat(16);switchAccount()}
+    if(mode==='skip')return {action:'skip',reason:secret}
+    if(mode==='unoffered')return {action:'comment_shared_dynamic',id:opportunity.id,text:secret,intention_updates:[{op:'retain',text:thought}]}
+    if(mode==='next-window'&&r.store.retainedThoughts(scope).length){assert.ok(p.includes(thought));return {action:'consider_inner_life'}}
+    return {action:'consider_inner_life',intention_updates:[{op:'retain',text:thought}]}
+  }})
+  if(mode==='mixed'){r.cfg.lifePublicInteractionEnabled=true;r.cfg.commentDailyLimit=5}
+  const result=await r.planner.tick()
+  if(['empty','foreign','friend','memory-off','forget-before','visual-unverified'].includes(mode)){assert.equal(r.calls,0,JSON.stringify(result));assert.equal(r.planner.status().runs,0);assert.equal(r.store.retainedThoughts(scope).length,0)}
+  else if(['forget-during','account-during','unoffered'].includes(mode)){assert.equal(result.ok,false,JSON.stringify(result));assert.equal(r.calls,1);assert.equal(r.store.retainedThoughts(scope).length,0)}
+  else if(['mixed','skip'].includes(mode)){assert.equal(result.result,'voluntary-rest');assert.equal(r.calls,1);assert.equal(r.store.retainedThoughts(scope).length,0)}
+  else{assert.equal(result.result,'inner-life-considered',JSON.stringify(result));assert.equal(r.calls,1);assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),[thought])}
+  if(mode==='mixed')assert.equal(ownerReads,0)
+  if(mode==='next-window'){r.advance();assert.equal((await r.planner.tick()).result,'inner-life-considered');assert.equal(r.calls,2)}
+  assert.equal(r.external,0);assert.ok(!JSON.stringify(r.planner.status()).includes(secret));assert.ok(!JSON.stringify(r.events.status()).includes(secret))
+ }finally{gateway.close()}
+}))
