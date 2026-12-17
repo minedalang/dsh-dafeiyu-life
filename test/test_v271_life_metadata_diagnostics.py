@@ -19,13 +19,15 @@ class FakeBiliError(Exception):
 class LifeMetadataDiagnosticsTests(unittest.TestCase):
     def test_video_metadata_preserves_actual_creator_uid_as_string(self):
         source = Path(__file__).resolve().parent.parent / 'vendor' / 'bilibili-mcp' / 'mcp_server.py'
-        fn = next(n for n in ast.parse(source.read_text(encoding='utf-8')).body if isinstance(n, ast.AsyncFunctionDef) and n.name == 'bili_video_info')
+        functions = [n for n in ast.parse(source.read_text(encoding='utf-8')).body if isinstance(n, ast.AsyncFunctionDef)]
+        fn = next(n for n in functions if n.name == 'bili_video_info')
+        reader = next(n for n in functions if n.name == '_read_video_metadata')
         fn.decorator_list = []
         info = {'bvid': 'BV1abcdefghJ', 'title': '公开作品', 'owner': {'name': '作者', 'mid': 9007199254740993}}
         async def get_info():
             return info
         env = {'json': json, 'video': types.SimpleNamespace(Video=lambda **kw: types.SimpleNamespace(get_info=get_info)), 'get_cred': lambda: None, '_remember_video_context': lambda *args: None, 'public_metadata_failure': public_metadata_failure}
-        exec(compile(ast.Module(body=[fn], type_ignores=[]), str(source), 'exec'), env)
+        exec(compile(ast.Module(body=[reader,fn], type_ignores=[]), str(source), 'exec'), env)
         result = json.loads(asyncio.run(env['bili_video_info'](info['bvid'])))
         self.assertEqual(result['author_uid'], '9007199254740993')
         info['owner']['mid'] = True

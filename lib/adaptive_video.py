@@ -329,13 +329,20 @@ def _playurl(bvid, *, force_dash=False, expected_cid=None):
     Never derive a CDN URL from the video title, model output or a third-party URL.
     The legacy DURL tuple stays stable for existing callers and tests.
     """
-    from preview_vision import _json_api
+    from preview_vision import _json_api, read_video_metadata, _VIDEO_METADATA_SCOPE
     try:
-        info = _json_api('https://api.bilibili.com/x/web-interface/view?' + parse.urlencode({'bvid': bvid}))
+        info = read_video_metadata(bvid)
     except ValueError as exc:
-        if getattr(exc,'code',None)=='platform_rate_limited' or '-509' in str(exc) or '-412' in str(exc):
-            raise AdaptiveUnavailable('platform_rate_limited', fallback=False) from None
-        raise AdaptiveUnavailable('public_video_metadata_unavailable') from None
+        if getattr(exc,'code',None)=='video_identity_mismatch':
+            failure = AdaptiveUnavailable('video_identity_mismatch', fallback=False)
+        elif getattr(exc,'code',None)=='platform_rate_limited' or '-509' in str(exc) or '-412' in str(exc):
+            failure = AdaptiveUnavailable('platform_rate_limited', fallback=False)
+        else:
+            # Both production sampling paths share this source; do not retry a
+            # failed metadata request through a different visual route.
+            failure = AdaptiveUnavailable('public_video_metadata_unavailable', fallback=_VIDEO_METADATA_SCOPE.get() is None)
+        failure.metadata_failure = True
+        raise failure from None
     if info.get('bvid') and info['bvid'] != bvid:
         raise AdaptiveUnavailable('video_identity_mismatch', fallback=False)
     pages = info.get('pages') or []

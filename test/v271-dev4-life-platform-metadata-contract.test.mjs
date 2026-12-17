@@ -133,3 +133,17 @@ test('native Episode metadata dispatch rechecks the existing scope inside the qu
  generation++;assert.equal(optsSeen.isCurrent(),false)
  assert.equal((await reader(BV)).ok,true);assert.equal(optsSeen,undefined,'unscoped read keeps existing coalescing path')
 })
+
+test('typed visual rate limits without raw error prose reach the existing cooldown',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'vision-budget-'))
+  try{
+    const guard=createBiliReadBudget({dataDir:dir,logger:{warn(){}}})
+    const row={ok:false,status:'platform_rate_limited',previewFailureStage:'metadata'}
+    assert.equal(classifyReadFailure(row).code,'platform-rate-limit')
+    for(const platformCode of [412,-509,-352,-412,429])assert.equal(classifyLifeMetadataFailure({ok:false,platformCode}),'metadata-rate-limited')
+    await guard.guard('mcp:bili_preview_frames',async()=>row)
+    assert.equal(guard.status().reason,'platform-cooldown')
+    assert.equal(guard.status().backoffCount,1)
+    await assert.rejects(()=>guard.guard('mcp:bili_video_info',async()=>assert.fail('must not dispatch')),BiliReadDeferredError)
+  }finally{rmSync(dir,{force:true,recursive:true})}
+})

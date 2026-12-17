@@ -30,7 +30,7 @@ import re
 import subprocess
 import sqlite3
 import uuid
-from contextlib import closing
+from contextlib import closing, contextmanager
 from contextvars import ContextVar
 import hashlib
 import hmac
@@ -1574,6 +1574,59 @@ async def bili_danmaku(bvid: str, num: int = 100) -> str:
 
 # ========== Tool 5: 视频详情 ==========
 
+async def _read_video_metadata(bvid, credential=None):
+    # Same SDK and credential authority for ordinary details and visual reads.
+    cred = get_cred() if credential is None else credential
+    return await video.Video(bvid=bvid, credential=cred).get_info()
+
+
+@contextmanager
+def _vision_sdk_metadata_scope():
+    from preview_vision import video_metadata_scope, video_vision_checkpoint, PreviewSourceFailure
+    loop = asyncio.get_running_loop()
+    # Pin the account/credential generation before handing control to a worker.
+    try:
+        scope = _account_scope(_DUTY_HOME)
+        credential = get_cred()
+        if _account_scope(_DUTY_HOME) != scope:
+            raise ValueError('account-changed')
+    except Exception:
+        raise PreviewSourceFailure('preview_api_failed', '视频读取账号或凭据不可用') from None
+    active = True
+    def assert_current():
+        video_vision_checkpoint()
+        try:
+            current = active and _host_session_current(_DUTY_HOME) and _account_scope(_DUTY_HOME) == scope
+        except (ValueError, OSError):
+            current = False
+        if not current:
+            raise PreviewSourceFailure('preview_api_failed', '视频读取账号或会话已变化')
+    async def read(bvid):
+        assert_current()
+        try:
+            with sdk_read_http_observation():
+                info = await _read_video_metadata(bvid, credential)
+        except Exception as exc:
+            failure = public_metadata_failure(exc)
+            status = 'platform_rate_limited' if failure['failureCode'] == 'metadata-rate-limited' else 'preview_api_failed'
+            raise PreviewSourceFailure(status, 'B站视频元数据读取失败（'+failure['failureCode']+'，'+str(failure['platformCode'])+'）') from None
+        assert_current()
+        return info
+    def reader(bvid):
+        # SDK clients stay on the MCP event loop, not a second worker loop.
+        future = asyncio.run_coroutine_threadsafe(read(bvid), loop)
+        try:
+            return future.result(timeout=10)
+        except TimeoutError:
+            future.cancel()
+            raise PreviewSourceFailure('preview_network_error', 'B站视频元数据读取超时') from None
+    try:
+        with video_metadata_scope(reader, assert_current):
+            yield
+    finally:
+        active = False
+
+
 @tool()
 @_gate_read('bili_video_info')
 async def bili_video_info(bvid: str) -> str:
@@ -1587,9 +1640,7 @@ async def bili_video_info(bvid: str) -> str:
         视频标题、描述、UP主、播放量、评论数、收藏数等详细数据
     """
     try:
-        cred = get_cred()
-        v = video.Video(bvid=bvid, credential=cred)
-        info = await v.get_info()
+        info = await _read_video_metadata(bvid)
     except Exception as exc:
         # MCP otherwise turns this exception into unstructured isError text.
         # Only bounded, non-sensitive error facts leave this boundary.
@@ -1786,7 +1837,7 @@ async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focu
     except ValueError as exc:
         return json.dumps({'ok':False,'status':'invalid_focus_window','error':str(exc)},ensure_ascii=False)
     try:
-        with video_vision_scope(_DUTY_HOME) as vision_epoch:
+        with video_vision_scope(_DUTY_HOME) as vision_epoch, _vision_sdk_metadata_scope():
             if bvid not in _VISION_BVS_PER_RUN:
                 _VISION_BVS_PER_RUN.add(bvid)
             try:
@@ -1926,15 +1977,27 @@ async def bili_preview_vision(bvid: str, focus_start_seconds: float = -1.0, focu
                                                    data=base64.b64encode(frame['bytes']).decode('ascii')))
                     record_vision_event(_DUTY_HOME,bvid,'frames_ready',source='mcp_image_blocks',ok=True,times=result.get('times'),payload_metrics=payload,mcp_source_sha256=_MCP_SOURCE_SHA256)
                     return CallToolResult(content=blocks)
-                result=await asyncio.to_thread(analyze_perception,bvid,_DUTY_HOME,perception_source=perception_source)
+                def run_legacy_vision():
+                    with shared_read_budget(_DUTY_HOME,'bili_preview_frames') as receipt:
+                        with public_read_reservation('bili_preview_frames', {'bvid': bvid}, home=_DUTY_HOME):
+                            result = analyze_perception(bvid,_DUTY_HOME,perception_source=perception_source)
+                            receipt(result)
+                            return result
+                result=await asyncio.to_thread(run_legacy_vision)
                 video_vision_checkpoint()
                 return json.dumps(result,ensure_ascii=False)
             except VideoVisionPaused:
                 return json.dumps(video_vision_paused_result(),ensure_ascii=False)
-            except Exception as e:
-                return json.dumps({'ok':False,'status':'vision_execution_failed','error':'预览视觉分析失败：'+str(e)[:180]},ensure_ascii=False)
+            except ReadBudgetDeferred as exc:
+                return json.dumps({'ok':False,'status':'shared-budget-deferred','reason':exc.reason,'error':'共享读取预算暂不可用'},ensure_ascii=False)
+            except ReadReservationHeld as exc:
+                return json.dumps({'ok':False,'status':'reservation-held','reservationReason':exc.reason,'error':'相同的视觉读取仍在处理'},ensure_ascii=False)
+            except Exception:
+                return json.dumps({'ok':False,'status':'vision_execution_failed','error':'预览视觉分析失败，未完成观察'},ensure_ascii=False)
     except VideoVisionPaused:
         return json.dumps(video_vision_paused_result(),ensure_ascii=False)
+    except ValueError:
+        return json.dumps({'ok':False,'status':'preview_api_failed','previewFailureStage':'metadata','error':'视频读取账号或凭据不可用'},ensure_ascii=False)
 
 
 @tool()
@@ -6048,5 +6111,33 @@ async def bili_received_at_and_likes() -> str:
 
 # ========== 启动 ==========
 
+async def _manual_preview(bvid):
+    from preview_vision import analyze_preview, video_vision_scope, VideoVisionPaused, video_vision_paused_result
+    if not re.fullmatch(r'BV[0-9A-Za-z]{10}', bvid):
+        return {'ok':False,'status':'invalid_bvid'}
+    try:
+        # The owner diagnostic remains usable while automatic tasks are paused.
+        # It still requires the original verified account and vision scope.
+        with video_vision_scope(_DUTY_HOME), _vision_sdk_metadata_scope():
+            def run():
+                with shared_read_budget(_DUTY_HOME,'bili_preview_frames') as receipt:
+                    with public_read_reservation('bili_preview_frames', {'bvid':bvid}, home=_DUTY_HOME):
+                        result = analyze_preview(bvid,_DUTY_HOME,enabled=False,prefetch_only=True)
+                        receipt(result)
+                        return result
+            return await asyncio.to_thread(run)
+    except VideoVisionPaused:
+        return video_vision_paused_result()
+    except ReadBudgetDeferred as exc:
+        return {'ok':False,'status':'shared-budget-deferred','reason':exc.reason,'error':'共享读取预算暂不可用'}
+    except ReadReservationHeld as exc:
+        return {'ok':False,'status':'reservation-held','reservationReason':exc.reason,'error':'相同的视觉读取仍在处理'}
+    except Exception:
+        return {'ok':False,'status':'preview_api_failed','error':'预览测试未取得有效账号或读取条件'}
+
+
 if __name__ == "__main__":
-    mcp.run(transport="stdio")
+    if len(sys.argv) == 3 and sys.argv[1] == '--preview-only':
+        print(json.dumps(asyncio.run(_manual_preview(sys.argv[2])),ensure_ascii=False))
+    else:
+        mcp.run(transport="stdio")

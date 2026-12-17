@@ -6,7 +6,7 @@ for a second platform request.
 """
 import re
 
-_LIMIT = {-352, -412, 429}
+_LIMIT = {-509, -352, -412, 412, 429}
 _AUTH = {-101, -111, -401, -403}
 _NOT_FOUND = {-404, 404}
 
@@ -26,6 +26,8 @@ def public_metadata_failure(error):
     code = _integer(getattr(error, 'code', None))
     if code is None:
         code = _integer(getattr(error, 'status_code', None))
+    if code is None:
+        code = _integer(getattr(error, 'status', None))
     if code is None:
         # Some bilibili-api releases embed the numeric response code only in
         # exception prose. Extract just the integer; discard ALL other content.

@@ -11053,12 +11053,14 @@ logger:{warn:m=>log('社交意图：'+m)}
       const body = await readBody(req)
       const bv = String(body?.bvid || '').trim()
       if (!/^BV[0-9A-Za-z]{10}$/.test(bv)) return sendJson(res, 400, {ok:false,error:'请输入正确的 BV 号'})
-      const script = join(pluginDir, 'lib', 'preview_vision.py')
-      const env=visionEnv({BILI_VISION_ENABLED:'0',BILI_VISION_MODE:resolvedVisionMode(),BILI_VISION_DEBUG:cfg.visionDebug?'1':'0',BILI_VISION_DIAG_ENABLED:cfg.diagVisionEnabled?'1':'0',
+      if (!assertSecureMcp()) return sendJson(res,200,{ok:false,status:'preview_api_failed',error:'Python MCP 与当前插件版本不一致，请在运行诊断中核对并修复后重启'})
+      const script = join(stateDir, 'mcp_server.py')
+      const env=visionEnv({BILI_SHARED_READ_MINUTE_LIMIT:String(cfg.biliReadMinuteLimit),BILI_SHARED_READ_HOUR_LIMIT:String(cfg.biliReadHourLimit),
+        BILI_JS_MCP_ADAPTER:'0',BILI_JS_READ_GATE_TOKEN:'',BILI_VISION_ENABLED:'0',BILI_VISION_MODE:resolvedVisionMode(),BILI_VISION_DEBUG:cfg.visionDebug?'1':'0',BILI_VISION_DIAG_ENABLED:cfg.diagVisionEnabled?'1':'0',
         BILI_VISION_PROVIDER:resolvedVisionMode()==='independent_local'?'ollama':cfg.visionModelProvider,BILI_VISION_MODEL:resolvedVisionMode()==='independent_local'?(getLocalVisionModel(cfg.visionLocalModel)?.ollama||''):cfg.visionModelId,
         BILI_VISION_FRAMES:String(cfg.visionFrames),BILI_VISION_BOARD_TILES:String(cfg.visionBoardTiles),BILI_VISION_LOCAL_THINKING:String(cfg.visionLocalThinking),BILI_FFMPEG_PATH:cfg.ffmpegPath||'',BILI_ASR_MODEL_PATH:cfg.asrModelPath||'',BILI_DUTY_HOME:stateDir})
       const result = await new Promise(resolve=>{
-        const child=spawn(cfg.pythonPath||'python',[script,'--bvid',bv,'--home',stateDir,'--preview-only'],{cwd:stateDir,env,stdio:['ignore','pipe','pipe'],windowsHide:true,shell:false})
+        const child=spawn(cfg.pythonPath||'python',[script,'--preview-only',bv],{cwd:stateDir,env,stdio:['ignore','pipe','pipe'],windowsHide:true,shell:false})
         let buf='',done=false
         const finish=v=>{if(done)return;done=true;clearTimeout(timer);resolve(v)}
         const timer=setTimeout(()=>{try{child.kill()}catch{};finish({ok:false,error:'预览测试超时'})},95000)

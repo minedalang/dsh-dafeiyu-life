@@ -384,7 +384,9 @@ def _note_limit(file,kind):
 
 def _limited(result):
     if isinstance(result,dict):
-        return result.get('code') in (-509,-412,-352,429) or result.get('status') in (403,412,429)
+        return (result.get('code') in (-509,-412,-352,429)
+                or result.get('status') in (403,412,429,'platform_rate_limited')
+                or result.get('failureCode') == 'metadata-rate-limited')
     if isinstance(result,str):
         try:return _limited(json.loads(result))
         except (TypeError,ValueError):return bool(re.search(r'code\s*[=:：]\s*-(?:509|412|352)|请求过于频繁|rate.?limit',result[:500],re.I))

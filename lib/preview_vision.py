@@ -247,9 +247,46 @@ def _json_api(url):
     obj = json.loads(_safe_api_get(url, max_bytes=600_000))
     if obj.get('code') != 0:
         code=obj.get('code')
-        raise PreviewSourceFailure('platform_rate_limited' if code in (-509,-412) else 'preview_api_failed',
+        raise PreviewSourceFailure('platform_rate_limited' if code in (-509,-412,-352,429) else 'preview_api_failed',
                                    'B站接口拒绝: '+(str(code) if type(code) is int else 'unknown'))
     return obj.get('data') or {}
+
+
+# The production MCP binds a credentialed reader to this exact observation.
+# A ContextVar follows asyncio.to_thread without sharing metadata across tasks.
+_VIDEO_METADATA_SCOPE = ContextVar('video_metadata_scope', default=None)
+
+@contextmanager
+def video_metadata_scope(reader, assert_current):
+    token = _VIDEO_METADATA_SCOPE.set((reader, assert_current, {}))
+    try:
+        yield
+    finally:
+        _VIDEO_METADATA_SCOPE.reset(token)
+
+
+def read_video_metadata(bvid):
+    video_vision_checkpoint()
+    scope = _VIDEO_METADATA_SCOPE.get()
+    if scope is None:
+        # Source-only fixtures/legacy standalone probes have no SDK host. A
+        # real host worker must never silently switch to anonymous metadata.
+        if os.environ.get('BILI_VIDEO_VISION_GUARD_REQUIRED') == '1':
+            raise PreviewSourceFailure('preview_api_failed', '未取得本次合法视频元数据读取能力')
+        return _json_api('https://api.bilibili.com/x/web-interface/view?'+urllib.parse.urlencode({'bvid':bvid}))
+    reader, assert_current, cache = scope
+    assert_current()
+    if bvid not in cache:
+        info = reader(bvid)
+        assert_current()
+        if not isinstance(info, dict) or info.get('bvid') != bvid:
+            raise PreviewSourceFailure('video_identity_mismatch', '视频身份不一致')
+        # Preserve the original metadata size boundary for decoded SDK data;
+        # the SDK owns transport and its actual response bytes are not exposed.
+        if len(json.dumps(info, ensure_ascii=False).encode('utf8')) > 600_000:
+            raise PreviewSourceFailure('preview_api_failed', '视频元数据超过大小限制')
+        cache[bvid] = info
+    return cache[bvid]
 
 
 def _asset_url(s, *, kind):
@@ -1415,7 +1452,7 @@ def _analyze_preview_core(bvid, home, *, enabled=None, debug=None, max_frames=No
     host_hash=_preview_host_hash('https://api.bilibili.com/')
     try:
         from PIL import Image
-        details=_json_api('https://api.bilibili.com/x/web-interface/view?'+urllib.parse.urlencode({'bvid':bvid}))
+        details=read_video_metadata(bvid)
         cid=(details.get('pages') or [{}])[0].get('cid') or details.get('cid')
         if not cid:raise PreviewSourceFailure('preview_api_failed','没有获得视频 CID')
         if details.get('bvid') and details['bvid']!=bvid:
@@ -1891,6 +1928,7 @@ def _analyze_perception_impl(bvid, home, *, perception_source='preview', enabled
                 'dash_indexed_video_unavailable':'B站未提供受支持的、可验证索引的 DASH 视频轨。',
             }
             return {'ok':False,'bvid':bvid,'status':exc.code,
+                    **({'previewFailureStage':'metadata'} if getattr(exc,'metadata_failure',False) else {}),
                     'error':explanations.get(exc.code,'真实视频分段未完成（'+exc.code+'）；未改用三张低清预览冒充深入探索。')}
         # No fake real-video receipt: the actual sampling is ordinary videoshot.
         preview=analyze_preview(bvid, home, enabled=enabled, debug=debug,

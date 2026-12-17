@@ -1,3 +1,4 @@
+%% 2.8.7-dev.5 §7.87：生产视频资料与视觉元数据复用同账号 SDK；一次观察内复用，平台拒绝停止并结算共享冷却；手动预览复用预算和预约，无模型调用。
 %% 2.8.7-dev.5 §7.86 CP5-B 第一批：活体私人认识仅内在；公开措辞可延续本人已公开文字，原预算、证据与权限不变。
 %% 2.8.7-dev.5 §7.85 CP5-A：原普通 Life 私密考虑与必要公开参数分离，原预算、同一人格、目标、回执与权限不变；直接写入隔离迁移仅限定普通入口。
 %% 2.8.7-dev.5 §7.81 CP4 第二阶段：实际视觉区字段精确核验、重复候选去重、处境先于工具、可选停止原因、同账号临时会话技术暂停、脱敏诊断；不增调用或授权。
@@ -314,6 +315,8 @@ flowchart LR
   videoRecovery["明确观看后先完整 DURL，失败按预算重试 MP4 / DASH"]
   video -.-> videoRecovery
   %% @code videoRecovery | lib/adaptive_video.py | def _acquire_adaptive_frames_impl
+  %% @code videoRecovery | vendor/bilibili-mcp/mcp_server.py | async def _read_video_metadata
+  %% @code videoRecovery | vendor/bilibili-mcp/mcp_server.py | def _vision_sdk_metadata_scope
   storageOptions["Life 候选不因数据分盘获得新权限；只改变资源的可信路径"]
   %% @code storageOptions | lib/storage-layout.mjs | export function storageDataPath
   video -.-> storageOptions
