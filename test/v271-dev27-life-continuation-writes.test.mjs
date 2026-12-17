@@ -589,3 +589,16 @@ for(const mode of ['entry','refinement'])test('native public topic same-turn imp
   if(mode==='refinement'){assert.equal(topics.length,2);assert.notEqual(refs[0],refs[1]);assert.notEqual(proofs[0].key,proofs[1].key);assert.equal(rows.find(e=>e.key===proofs[1].key)?.emotionImprint,.6)}else assert.equal(topics.length,1)
  }finally{gateway.close()}
 }))
+
+
+test('writer preflight unavailable cancels unused ticket and leaves real Episode without uncertain write',()=>home(async dir=>{
+ let cancelled=0,entries=0;
+ const executor=createLifeContinuationWriteExecutor({hasVerifiedVisual:()=>true,getConfig:()=>cfg,getAccountTag:()=>scope,getAccountUid:()=> '1234',getIntention:()=>selected,getPublicEvidence:async()=>evidence,markSelected:()=>({ok:true}),prepareIntent:()=>({ok:true,ticket:'12345678-1234-1234-1234-123456789abc'}),cancelIntent:()=>{cancelled++},runWriter:async()=>{entries++;return {ok:false,attempted:false,status:'unavailable'}},now:()=>T});
+ const x=makeLife(dir,[
+  life=>({action:'begin_exploration',id:life.explorationCues()[0].id,goal:'想了解真实公开作品'}),
+  life=>({action:'inspect_exploration',id:life.continuations()[0].id,bvid:BV}),
+  life=>({action:'comment_video',id:life.continuations()[0].id,bvid:BV,reason:'想对实际看过的作品表达观点',text:'作品的表现形式挺有意思'})],
+  async proposal=>executor({...proposal,id:ID},scope));
+ const result=await x.planner.tick();assert.equal(result.continuation.reason,'write-blocked');assert.equal(entries,1);assert.equal(cancelled,1);
+ const entry=x.life.status().intentions.find(x=>x.source==='interest-milestone');assert.notEqual(entry.episodeStatus,'review');assert.equal((entry.writeOutcomes||[]).length,0);
+}))

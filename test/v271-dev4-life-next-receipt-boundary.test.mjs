@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,readFileSync,writeFileSync,mkdirSync,symlinkSync,existsSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {createColdSnapshot} from '../lib/cold-state-snapshot.mjs'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
 import {withLifeOpportunityLedgerLock,recoverPlannerLockOffline} from '../lib/life-planner-atomic.mjs'
 import {createLifeAgentEvents} from '../lib/life-agent-events.mjs'
@@ -238,24 +239,39 @@ test('opportunity oversized or malformed originals fail safely and are not repla
   }
 }))
 
-test('full intention window preserves review and in-flight records and prefers closed entries over live exploration',()=>makeHome(dir=>{
-  const clock={value:T},store=opportunities(dir,clock),path=join(dir,'life-opportunities',ACCOUNT+'.json')
+test('ordinary intention window excludes protected review and in-flight records across restart',()=>makeHome(dir=>{
+  const home=join(dir,'runtime');mkdirSync(home);const clock={value:T},store=opportunities(home,clock),path=join(home,'life-opportunities',ACCOUNT+'.json')
   const videos=[{bvid:BV,title:'可信标题',picked:true}]
-  for(let i=0;i<20;i++)assert.equal(store.beginHomeExploration(String(i+1).padStart(24,'0'),videos,ACCOUNT).ok,true)
-  const raw=JSON.parse(readFileSync(path,'utf8')),ids=raw.intentions.map(x=>x.id)
-  raw.intentions[0].status='review';raw.intentions[0].episodeStatus='review'
-  raw.intentions[1].writeBundle={id:'unsettled'}
-  raw.intentions[10].status='completed';raw.intentions[10].episodeStatus='completed'
-  writeFileSync(path,JSON.stringify(raw))
-  assert.equal(store.beginHomeExploration('a'.repeat(24),videos,ACCOUNT).ok,true)
-  const next=JSON.parse(readFileSync(path,'utf8'))
-  assert.equal(next.intentions.length,20)
-  for(const id of ids.filter((_,i)=>i!==10))assert.ok(next.intentions.some(x=>x.id===id))
-  assert.ok(!next.intentions.some(x=>x.id===ids[10]))
-  for(const entry of next.intentions){entry.status='review';entry.episodeStatus='review'}
-  const original=JSON.stringify(next);writeFileSync(path,original)
-  assert.equal(store.beginHomeExploration('b'.repeat(24),videos,ACCOUNT).ok,false)
-  assert.equal(readFileSync(path,'utf8'),original)
+  const ids=[]
+  for(let i=0;i<20;i++){
+    const entry=store.beginHomeDiscovery(String(i+1).padStart(24,'0'),{ok:true,verified:true,videos},ACCOUNT)
+    assert.equal(entry.ok,true);ids.push(entry.id)
+    assert.equal(store.completeExploration(entry.id,BV,{ok:true,bvid:BV,title:'可信标题'},ACCOUNT).ok,true)
+    if(i===1)assert.equal(store.startWriteBundle(entry.id,BV,['like_video','comment_video'],ACCOUNT).ok,true)
+    else assert.equal(store.recordExplorationWrite(entry.id,'comment_video',BV,'uncertain',ACCOUNT).ok,true)
+  }
+  const raw=JSON.parse(readFileSync(path,'utf8'));assert.equal(raw.version,1)
+  const protectedRows=JSON.parse(JSON.stringify(raw.intentions))
+  for(let i=0;i<20;i++)assert.equal(store.beginHomeExploration(String(100+i).padStart(24,'0'),videos,ACCOUNT).ok,true)
+  const next=JSON.parse(readFileSync(path,'utf8'));assert.equal(next.version,2);assert.equal(next.intentions.length,40)
+  assert.deepEqual(next.intentions.slice(0,20),protectedRows)
+  const snapshot=join(dir,'snapshot');assert.equal(createColdSnapshot({root:home,destination:snapshot,stoppedConfirmed:true,checkStopped:()=>({ok:true})}).ok,true)
+  assert.equal(readFileSync(join(snapshot,'payload','life-opportunities',ACCOUNT+'.json'),'utf8'),readFileSync(path,'utf8'))
+  const reopened=opportunities(home,clock);assert.equal(reopened.reservationIntentions().length,40)
+  assert.equal(opportunities(home,clock,()=>({dedeuserid:'9281505'})).reservationIntentions().length,0)
+  assert.equal(reopened.beginHomeDiscovery('1'.padStart(24,'0'),{ok:true,verified:true,videos},ACCOUNT).created,false)
+  assert.equal(reopened.continuations({limit:20}).length,20)
+  assert.ok(reopened.continuations({limit:20}).every(x=>!x.writeBundle&&x.status!=='review'))
+  next.intentions[25].status='completed';next.intentions[25].episodeStatus='completed';writeFileSync(path,JSON.stringify(next))
+  assert.equal(reopened.beginHomeExploration('a'.repeat(24),videos,ACCOUNT).ok,true)
+  const final=JSON.parse(readFileSync(path,'utf8'));assert.equal(final.intentions.length,40)
+  assert.deepEqual(final.intentions.slice(0,20),protectedRows)
+  assert.ok(!final.intentions.some(x=>x.id===next.intentions[25].id))
+  const protectedBundle=final.intentions[1].writeBundle
+  assert.equal(reopened.recordWriteBundleChild(ids[1],protectedBundle.id,'like_video',BV,'verified',ACCOUNT).ok,true)
+  assert.equal(reopened.recordWriteBundleChild(ids[1],protectedBundle.id,'comment_video',BV,'blocked',ACCOUNT).ok,true)
+  const settled=JSON.parse(readFileSync(path,'utf8'));assert.equal(settled.version,2)
+  assert.deepEqual(settled.intentions.filter(x=>x.status==='review'),protectedRows.filter(x=>x.status==='review'))
 }))
 
 test('UTF-8 write budget refuses growth beyond readable bytes without touching valid old ledger',()=>makeHome(dir=>{

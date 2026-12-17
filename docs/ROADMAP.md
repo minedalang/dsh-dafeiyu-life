@@ -1,5 +1,9 @@
 # 大肥鱼 · 未来版本路线图
 
+> §7.62：维护者批准本次可信未发送占位释放与活动账本保护记录独立保留。评论原子配额竞争和普通20条/保护记录并存生产接线完成离线专项；原统一 Life 动机、未知/成功防重、1 MiB 不变。跨旧窗口账本 v2，旧版不能直接读取；旧未知及实机、03/04/05、容量/向量等仍开放。[集中复核](architecture/2.8.7-inherited-life-feedback-review.md)。8000 条 / 12 MiB，releaseReady:false。
+
+> §7.61：原评论配额在新事务占位及 Episode 评论工具入场前复核，明确未发送按原技术拒绝结算；真实未知保护不变。20 条待复核堵塞已复现，完整发送结果协议与保护记录容量分离待批准。[继承缺陷集中复核](architecture/2.8.7-inherited-life-feedback-review.md)，非正式交付；8000 条 / 12 MiB 不变，releaseReady:false。
+
 > §7.60（CP2-A）：维护者授权 dev 实际扩容，权威/迁移/观察组/恢复/检索共享 8000 条 / 12 MiB；8000 档生产契约综合探针通过。原归档、向量、备份独立门禁不变；16000/32000、向量真实变更、复杂生命周期及真实宿主仍开放。详见[容量复核](architecture/2.8.7-capacity-continuity-review.md)；[继承缺陷反馈复核](architecture/2.8.7-inherited-life-feedback-review.md)纳入 2.8.7 收口（未修复）。releaseReady:false。
 
 > §7.59（CP1）：[容量与生活连续性集中实施复核](architecture/2.8.7-capacity-continuity-review.md)，四档混合合成探针识别真实向量写放大、独立覆盖/归档限额及 32000 条备份门禁；普通恢复私密经历 ID 合并去除重复线性扫描。生产3200条/8 MiB不变；CP2–CP4、长时及实机未收口，不正式交付。releaseReady:false。

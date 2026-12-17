@@ -76,6 +76,17 @@ async def main():
         if str(getattr(creds,'dedeuserid','') or '')!=os.environ.get('BILI_LIFE_EXPECT_UID'):
             raise ValueError('当前登录账号变化')
         bvid=row['bvid']
+        # The existing read-only quota check can reject before the original
+        # tool consumes the host's one-time Life ticket. This is not another
+        # quota authority: bili_reply still reserves atomically before POST.
+        # Missing/older helper falls through to the original tool, as before.
+        if action in ('comment_video','comment_meme'):
+            preflight=getattr(server,'_comment_quota_preflight',None)
+            if callable(preflight):
+                ready,_=preflight()
+                if ready is False:
+                    print(json.dumps({'ok':False,'attempted':False,'status':'unavailable'},ensure_ascii=False))
+                    return
         attempted=True  # Any exception from here may follow a platform send.
         if action=='like_video':
             result=await server.bili_video_like(bvid,reason)
@@ -97,6 +108,16 @@ async def main():
             result=await server.bili_reply(bvid,content,rpid=0,root=0,should_mention=False,mention_mode='off',sync_to_dynamic=False,**({'meme_image_name':detail['name'],'meme_image_reason':reason} if action=='comment_meme' else {}))
         result=json.loads(result) if isinstance(result,str) else result
         if not isinstance(result,dict):raise ValueError('原发送工具未提供结构化回执')
+        # Only the current trusted comment tool's explicit pre-POST quota
+        # result can distinguish the final atomic reservation race from unknown.
+        if (action in ('comment_video','comment_meme') and result.get('success') is False
+            and result.get('notAttempted') is True and result.get('platformAttempted') is False
+            and result.get('reason')=='comment-quota-not-reserved' and not result.get('no_retry')
+            and result.get('ok') is not True and result.get('attempted') is not True
+            and not any(result.get(k) for k in ('rpid','rpid_str','receipt','receiptId','data'))
+            and getattr(server,'_LIFE_WRITE_LAST_STATUS','')=='not-sent'):
+            print(json.dumps({'ok':False,'attempted':False,'status':'unavailable'},ensure_ascii=False))
+            return
         # Never return raw comment text, nickname, UID, API detail or model reason.
         print(json.dumps({'ok':result.get('ok') is True or result.get('success') is True,
             'attempted':True,'status':'verified' if getattr(server,'_LIFE_WRITE_LAST_STATUS','')=='verified' and (result.get('ok') is True or result.get('success') is True) else 'unconfirmed'},ensure_ascii=False))

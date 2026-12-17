@@ -1,3 +1,4 @@
+%% 2.8.7-dev.5 §7.62：统一 Life 动机与原菜单不变；本次可信评论额度未 POST 精确释放占位、真实未知保留；同一活动账本普通20条与受保护行独立计量，v1/v2、原1 MiB与账号边界。
 %% 2.8.7-dev.5 §7.58：原权威维护见证与既有 hybrid 投影按 packed 摘要同步，原权限/排序后点读候选并复核；原主 Session 结算指纹及来源点读复核，向量无变化且原提交文件未变时免重写；不确定回退原完整路径，未扩容。
 %% 2.8.7-dev.5 §7.57：原局部权威事务覆盖视频同域分组/根接替、图谱端点、语义候选、精确感受/印记及确认强化；提交前复核权威身份、原撤销/通知与不确定完整回退，普通检索仍完整物化，未扩容。
 %% 2.8.7-dev.5 §7.56：同一 SQLite 权威连接支持普通未分组批量接纳、简单到期与关系变化局部提交；原撤销/容量/回执、可重建无正文投影及不兼容全量回退；普通检索仍一次完整物化。releaseReady:false。
@@ -383,10 +384,11 @@ flowchart TB
   recoveredReviewSettlement13 -.->|仅意愿结算，外发仍须原门禁| commentOutcome
 %% @code recoveredReviewSettlement13 | index.js | claimRecoveredReview:async(
   dmQualify -.->|仅在允许后进入原 DM 事务| source
-  sessionSendGate24["自动事务入场复核模式代际；明确未调用平台可延期"]
+  sessionSendGate24["自动事务入场复核模式代际；评论已知满额在新占位前拒绝；已有事务优先；明确未调用平台可延期"]
   sessionSendGate24 -.-> source
   sessionSendGate24 -.->|已启动仍按原结果结算| receipt
 %% @code sessionSendGate24 | lib/social-send-transaction.mjs | canStart()===true
+%% @code sessionSendGate24 | lib/social-send-transaction.mjs | function knownCommentQuotaDenial
   dmRestriction13["明确平台私信处罚：原外发门禁按稳定账号持久暂停；已知处罚在模型前阻断外发；预计时间不自动解锁"]
   dmRestriction13 -.-> sessionSendGate24
   receipt -.->|实际 POST 明确处罚说明| dmRestriction13

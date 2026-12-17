@@ -55,7 +55,7 @@ test('paused Life cannot create approvals even for a valid source',async t=>{
 // Real loopback grant and the real one-shot Python runner, authorization
 // decorator and SQLite ledger. Credentials, proof verification, platform
 // guard and sender are isolated fixtures, not a real Bilibili session.
-test('native comment ticket settles the old pending ledger before an uncertain send; ticket replay is denied',async t=>{
+for(const quotaRace of [false,true])test(quotaRace?'native comment final quota race settles not-sent via the real loopback; ticket stays one-shot':'native comment ticket settles the old pending ledger before an uncertain send; ticket replay is denied',async t=>{
  const dir=mkdtempSync(join(tmpdir(),'life-native-comment-'))
  t.after(()=>rmSync(dir,{recursive:true,force:true}))
  const x=fixture(t);await x.bridge.start()
@@ -66,7 +66,8 @@ test('native comment ticket settles the old pending ledger before an uncertain s
  const runner=fileURLToPath(new URL('../lib/life-continuation-write.py',import.meta.url))
  const reader=fileURLToPath(new URL('../lib/video-owned-ledger-read.py',import.meta.url))
  writeFileSync(join(dir,'bili_credential.json'),'{}')
- writeFileSync(join(dir,'mcp_server.py'),`import ast, asyncio, inspect, json, os, re, sqlite3, urllib.request, urllib.error
+ writeFileSync(join(dir,'mcp_server.py'),`import ast, asyncio, inspect, json, os, re, sqlite3, urllib.request, urllib.error, uuid
+from contextlib import closing
 from pathlib import Path
 from datetime import datetime
 from functools import wraps
@@ -81,30 +82,36 @@ _LIFE_WRITE_LAST_STATUS=''
 mcp=SimpleNamespace(tool=lambda:lambda f:f)
 def _guard(name):return ''
 def get_cred():return SimpleNamespace(dedeuserid='${U}')
-names={'_native_exact_detail','_check_native_exact_write','tool','_life_video_request','_life_video_authorize','_life_video_result','_settle_native_comment_review','_action_conn','_current_account_uid','_record_owned_selection','_set_comment_review_state','_comment_review_state'}
+names={'_native_exact_detail','_check_native_exact_write','tool','_life_video_request','_life_video_authorize','_life_video_result','_settle_native_comment_review','_action_conn','_current_account_uid','_record_owned_selection','_set_comment_review_state','_comment_review_state','_is_unposted_comment_quota_result','_reserve_comment_quota','_comment_quota_preflight'}
 functions=[n for n in ast.parse(Path(os.environ['FIXTURE_MCP_SOURCE']).read_text(encoding='utf8')).body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and n.name in names]
 exec(compile(ast.Module(body=functions,type_ignores=[]),'<production-wrapper>','exec'),globals())
 if _record_owned_selection('${BV}'):_set_comment_review_state('${BV}','pending')
 @tool()
 async def bili_reply(bvid,text,rpid=0,root=0,should_mention=False,mention_mode='off',sync_to_dynamic=False):
+    if os.environ.get('FIXTURE_QUOTA_RACE')=='1':
+        assert _reserve_comment_quota()[0] # competing writer consumes final slot
+        ok,error=_reserve_comment_quota()
+        assert not ok
+        return json.dumps({'success':False,'notAttempted':True,'platformAttempted':False,'reason':'comment-quota-not-reserved','error':error})
     with (_DUTY_HOME/'simulated-send.log').open('a',encoding='utf8') as f:f.write(_comment_review_state(bvid)+'\\n')
     raise TimeoutError('offline simulated platform uncertainty')
 `)
  const python=process.env.DSH_PYTHON||'python',run=promisify(execFile)
  const env={...process.env,...x.bridge.env(),FIXTURE_MCP_SOURCE:source,BILI_DUTY_HOME:dir,
    BILI_LIFE_CONTINUATION_RUNNER:'1',BILI_LIFE_EXPECT_UID:U,BILI_JS_MCP_ADAPTER:'0',
-   BILI_MCP_TOOLS:'bili_reply',BILI_LIFE_PREAPPROVED_TICKET:intent.ticket}
+   BILI_MCP_TOOLS:'bili_reply',BILI_LIFE_PREAPPROVED_TICKET:intent.ticket,FIXTURE_QUOTA_RACE:quotaRace?'1':'0',BILI_COMMENT_DAILY_LIMIT:'1'}
  const payload=JSON.stringify({action:'comment_video',bvid:BV,reason:'合成测试里的独立评论意愿',text})
  const invoke=async()=>JSON.parse((await run(python,['-c',
    'import subprocess,sys; p=subprocess.run([sys.executable,sys.argv[1]],input=sys.argv[2].encode("utf8"),capture_output=True,check=True);sys.stdout.buffer.write(p.stdout)',runner,payload],{env,timeout:12000,windowsHide:true})).stdout)
- assert.equal((await invoke()).status,'unconfirmed')
+ assert.equal((await invoke()).status,quotaRace?'unavailable':'unconfirmed')
  const snapshot=JSON.parse((await run(python,[reader,dir,U],{timeout:5000,windowsHide:true})).stdout)
  assert.equal(snapshot.rows[0].reviewState,'approved');assert.equal(snapshot.rows[0].delivered,false)
- assert.deepEqual(x.receipt,['uncertain']);assert.equal(x.called(),0)
+ assert.deepEqual(x.receipt,[quotaRace?'not-sent':'uncertain']);assert.equal(x.called(),0)
  assert.equal((await invoke()).ok,false)
- const {readFileSync}=await import('node:fs')
- assert.equal(readFileSync(join(dir,'simulated-send.log'),'utf8').trim(),'approved')
- assert.deepEqual(x.receipt,['uncertain']);assert.equal(x.called(),0)
+ const {readFileSync,existsSync}=await import('node:fs')
+ if(quotaRace)assert.equal(existsSync(join(dir,'simulated-send.log')),false)
+ else assert.equal(readFileSync(join(dir,'simulated-send.log'),'utf8').trim(),'approved')
+ assert.deepEqual(x.receipt,[quotaRace?'not-sent':'uncertain']);assert.equal(x.called(),0)
 })
 
 test('exact native image, folder and unfollow grants are one-shot and independently verified',async t=>{

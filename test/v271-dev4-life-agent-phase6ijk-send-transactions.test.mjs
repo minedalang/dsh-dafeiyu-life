@@ -4,6 +4,7 @@ import {mkdtempSync,rmSync,readdirSync,readFileSync,writeFileSync,mkdirSync} fro
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {spawnSync} from 'node:child_process'
+import {createRequire} from 'node:module'
 import {createSocialSendTransaction} from '../lib/social-send-transaction.mjs'
 import {createUnsafeDirectoryLinkOrSkip} from './helpers/unsafe-directory-link.mjs'
 const A='a'.repeat(16),B='b'.repeat(16)
@@ -11,9 +12,9 @@ const key='dm:12345:msg-id:1'
 function setup(t){
   const dir=mkdtempSync(join(tmpdir(),'dsh-sendtx-'))
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
-  let s=A
-  const make=()=>createSocialSendTransaction({dataDir:dir,getAccountTag:()=>s,now:()=>1000000})
-  return {dir,make,account:v=>{s=v}}
+  let s=A,generation=0
+  const make=()=>createSocialSendTransaction({dataDir:dir,getAccountTag:()=>s,getAccountGeneration:()=>generation,now:()=>1000000})
+  return {dir,make,account:v=>{s=v;generation++}}
 }
 test('durable confirmed DM receipt blocks duplicate even in a new instance',async t=>{
   const x=setup(t);let calls=0
@@ -182,4 +183,64 @@ test('management health uses current account durable DM failures, not raw except
  assert.equal((await x.make().execute({channel:'dm',eventKey:key},async()=>{calls++;return {ok:true,receiptId:'duplicate'}})).ok,false);assert.equal(calls,1)
  x.account(B);assert.equal(systemHealthSnapshot({send:x.make().inspect()}).issues.some(i=>i.id==='send'),false)
  x.account(A);assert.equal(systemHealthSnapshot({send:x.make().inspect()}).issues.some(i=>i.id==='send'),true)
+})
+
+
+test('known daily quota denial never creates a new per-source transaction; old reservations still win',async t=>{
+  const x=setup(t),at=new Date(2026,11,17,12).getTime();let now=at,limit=1,calls=0
+  let DatabaseSync;try{({DatabaseSync}=createRequire(import.meta.url)('node:sqlite'))}catch{t.skip('node:sqlite unavailable');return}
+  const db=new DatabaseSync(join(x.dir,'public-comment-quota.sqlite3'))
+  db.exec('CREATE TABLE public_comment_attempt(day TEXT NOT NULL, nonce TEXT PRIMARY KEY)')
+  db.prepare('INSERT INTO public_comment_attempt VALUES(?,?)').run('2026-12-17','first');db.close()
+  const tx=()=>createSocialSendTransaction({dataDir:x.dir,getAccountTag:()=>A,now:()=>now,getCommentDailyLimit:()=>limit})
+  const params={channel:'comment',eventKey:'source:quota:1'},send=async()=>{calls++;return {ok:true,rpid:'123'}}
+  assert.equal((await tx().execute(params,send)).notAttempted,true);assert.equal(calls,0)
+  assert.equal(tx().inspectEvent(params),null)
+  assert.equal((await tx().execute({channel:'dm',eventKey:key},async()=>({ok:true,receiptId:'dm'}))).ok,true)
+  limit=2;assert.equal((await tx().execute(params,send)).ok,true)
+  const unknown={...params,eventKey:'source:quota:2'}
+  assert.equal((await tx().execute(unknown,async()=>({ok:false,notAttempted:true,reason:'global-quota-exhausted'}))).no_retry,true)
+  limit=1
+  for(const previous of [params,unknown])assert.equal((await tx().execute(previous,send)).reason,'social-send-already-reserved')
+  now=new Date(2026,11,18,12).getTime();assert.equal((await tx().execute({...params,eventKey:'source:quota:3'},send)).ok,true)
+  assert.equal(calls,2);assert.equal(tx().inspect().channels.comment.uncertain,1)
+})
+
+test('disabled quota is pre-reservation; unreadable quota is not evidence of no platform attempt',async t=>{
+  const x=setup(t);let limit=0,calls=0
+  const tx=createSocialSendTransaction({dataDir:x.dir,getAccountTag:()=>A,getCommentDailyLimit:()=>limit})
+  const params={channel:'comment',eventKey:'source:quota:disabled'}
+  const send=async()=>{calls++;return {ok:false}}
+  assert.equal((await tx.execute(params,send)).notAttempted,true);assert.equal(tx.inspectEvent(params),null);assert.equal(calls,0)
+  limit=1;writeFileSync(join(x.dir,'public-comment-quota.sqlite3'),'not sqlite')
+  assert.equal((await tx.execute(params,send)).reason,'social-send-result-uncertain');assert.equal(calls,1)
+  assert.equal((await tx.execute(params,send)).reason,'social-send-already-reserved')
+})
+
+const quotaDenied={ok:false,notAttempted:true,platformAttempted:false,reason:'comment-quota-not-reserved',error:'本日公开评论/回复已达到硬上限 10'}
+test('current atomic quota denial releases only its own comment reservation',async t=>{
+  const x=setup(t),tx=x.make(),event={channel:'comment',eventKey:'source:quota-race'}
+  let calls=0
+  const result=await tx.execute(event,async()=>{
+    assert.equal((await x.make().execute(event,async()=>{calls++;return {ok:true,rpid:'12'}})).reason,'social-send-already-reserved')
+    return quotaDenied
+  })
+  assert.equal(result.notAttempted,true);assert.equal(tx.inspectEvent(event),null);assert.equal(calls,0)
+  assert.equal((await x.make().execute(event,async()=>({ok:true,rpid:'12'}))).ok,true)
+  assert.equal((await tx.execute(event,async()=>{calls++;return quotaDenied})).reason,'social-send-already-reserved');assert.equal(calls,0)
+})
+test('ambiguous, contradictory, other channel and account-changed results remain reserved',async t=>{
+  const x=setup(t),tx=x.make()
+  for(const [i,result] of [{...quotaDenied,receiptId:'123'},{...quotaDenied,platformAttempted:true},{ok:false,error:quotaDenied.error},{...quotaDenied,no_retry:true}].entries()){
+    const event={channel:'comment',eventKey:'source:bad:'+i}
+    assert.equal((await tx.execute(event,async()=>result)).no_retry,true)
+    assert.equal((await tx.execute(event,async()=>quotaDenied)).reason,'social-send-already-reserved')
+  }
+  assert.equal((await tx.execute({channel:'dm',eventKey:'source:dm'},async()=>quotaDenied)).no_retry,true)
+  const event={channel:'comment',eventKey:'source:account'}
+  assert.equal((await tx.execute(event,async()=>{x.account(B);return quotaDenied})).no_retry,true)
+  x.account(A);assert.equal((await tx.execute(event,async()=>quotaDenied)).reason,'social-send-already-reserved')
+  const switchedBack={channel:'comment',eventKey:'source:account-roundtrip'}
+  assert.equal((await tx.execute(switchedBack,async()=>{x.account(B);x.account(A);return quotaDenied})).no_retry,true)
+  assert.equal((await tx.execute(switchedBack,async()=>quotaDenied)).reason,'social-send-already-reserved')
 })

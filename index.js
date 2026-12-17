@@ -145,7 +145,7 @@ import {summarizeHomeFeedResult,openLifeHomeEpisode} from './lib/life-home-feed-
 import {quickMemoryState,quickSocialState,recommendFirstLifeSetup,recommendFirstDmSetup,quickMemoryPlan,quickSocialPlan,overallLifeState,overallLifePlan} from './lib/quick-setup-options.mjs'
 import { createSocialDecisionOwnership } from './lib/social-decision-ownership.mjs'
 import { createSocialHandoffFence } from './lib/social-handoff-fence.mjs'
-import { createSocialSendTransaction } from './lib/social-send-transaction.mjs'
+import { createSocialSendTransaction, commentQuotaNotSent } from './lib/social-send-transaction.mjs'
 import { createLifeSocialShadow } from './lib/life-social-shadow.mjs'
 import { runLifeExperienceOfflineDemo } from './lib/life-experience-demo.mjs'
 import { createLifeCapabilities } from './lib/life-capabilities.mjs'
@@ -1703,7 +1703,7 @@ function reportMeta() {
               bvid:commentBvid,text,rpid:Number(commentRpid),root:Number(commentRoot)||0,
               should_mention:false,mention_mode:'off',mention_targets:[],mention_names:[],sync_to_dynamic:false},{isCurrent:current,beforeDispatch:()=>current()}))
             const rpid=String(raw?.rpid_str||raw?.rpid||raw?.data?.rpid||'')
-            return raw?.success===true&&/^[1-9]\d{0,19}$/.test(rpid)?{ok:true,rpid}:{ok:false}
+            return raw?.success===true&&/^[1-9]\d{0,19}$/.test(rpid)?{ok:true,rpid}:commentQuotaNotSent(raw)||{ok:false}
           }))
           const receiptId=result?.ok===true&&result?.rpid?'bili-followup-comment:'+result.rpid:
             result?.ok===true&&result?.receiptId?'bili-followup-dm:'+result.receiptId:''
@@ -4590,7 +4590,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   }
   ctx.effect(()=>()=>{if(socialWakeTimer)clearTimeout(socialWakeTimer);if(socialTodoWakeTimer)clearTimeout(socialTodoWakeTimer)},'bili-duty: Life 社交快速通知清理')
   const socialHandoffFence=createSocialHandoffFence({dataDir:stateDir,getAccountTag:trustedLifeAccountTag})
-  const socialSendTransaction=createSocialSendTransaction({dataDir:stateDir,getAccountTag:trustedLifeAccountTag,canStart:()=>{refreshCfg();return platformReady()&&automaticSession.current()&&interactionRepliesAllowed(cfg)}})
+  const socialSendTransaction=createSocialSendTransaction({dataDir:stateDir,getAccountTag:trustedLifeAccountTag,getAccountGeneration:()=>accountBinding.generation(),getCommentDailyLimit:()=>cfg.commentDailyLimit,canStart:()=>{refreshCfg();return platformReady()&&automaticSession.current()&&interactionRepliesAllowed(cfg)}})
   const socialDecisionOwnership=createSocialDecisionOwnership({
     handoffFence:socialHandoffFence,
     getAccountTag:trustedLifeAccountTag,getLifeAgentMode:()=>cfg.lifeAgentMode,
@@ -6040,7 +6040,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         const goals=pending?['read_link']:[]
         if(deferredExplorationCurrent()&&(row.resolvedKind||row.ref.kind)==='video'&&
           !lifeOpportunities.hasVerifiedVideoVisual(row.bvid||row.ref.bvid,linkScope)&&
-          (pending||lifeOpportunities.intentions({includeClosed:true,limit:20}).some(x=>x.sourceId==='friend-shared-bili-link:'+row.id&&
+          (pending||lifeOpportunities.reservationIntentions().some(x=>x.sourceId==='friend-shared-bili-link:'+row.id&&
             x.selectedBvid===row.bvid&&isReadyLifeIntention(x,Date.now())&&x.episodeStatus==='active'&&!x.observedVideoBvids?.includes(row.bvid))))goals.push('observe_video')
         return goals
       }
@@ -6333,7 +6333,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     if(!scope||accountBinding.status().blocked||String(accountBinding.status().activeUid||'')!==String(accountUid)||
       !/^BV[0-9A-Za-z]{10}$/.test(String(bvid||''))||!/^[1-9]\d{0,19}$/.test(String(receiptId||'')))return
     const voluntarySource=createHash('sha256').update('verified-video:'+scope+':comment-interest:'+commentExplorationSource(bvid,sourceId)).digest('hex').slice(0,24)
-    if(lifeOpportunities.intentions({includeClosed:true,limit:20}).some(x=>x.source==='comment-interest'&&x.sourceId===voluntarySource))return
+    if(lifeOpportunities.reservationIntentions().some(x=>x.source==='comment-interest'&&x.sourceId===voluntarySource))return
     const observation=verifiedVideoObservation({source:'comment-reply-receipt',
       sourceId:'reply:'+receiptId+':'+sourceId,bvid,title,accountTag:scope})
     if(observation.ok!==true)return
@@ -6560,12 +6560,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
           const r=parseMaybeJson(await call('bili_reply_manual',{
             bvid,rpid:Number(rpid),root:Number(root)||0,text,confirm:true}))
           const ack=confirmedOwnerCommentReceipt(r,'reply')
-          return ack.ok&&ack.rpid?{ok:true,rpid:ack.rpid}:{ok:false}
+          return ack.ok&&ack.rpid?{ok:true,rpid:ack.rpid}:commentQuotaNotSent(r)||{ok:false}
         })
         const confirmed=receipt?.ok===true&&/^[1-9]\d{0,19}$/.test(String(receipt.rpid||''))
         const preflightDenied=['social-send-already-reserved','social-transaction-storage-unsafe',
           'missing-stable-social-source','account-changed','social-transaction-preflight-incomplete'].includes(receipt?.reason)
-        settle(confirmed?'verified':preflightDenied?'not-sent':'uncertain',
+        settle(confirmed?'verified':receipt?.notAttempted===true||preflightDenied?'not-sent':'uncertain',
           confirmed?'bili-comment:'+receipt.rpid:'')
         if(receipt?.ok===true)try{
           const sync=await socialInteractionCoordinator?.record({type:'reply',source:'comment',role:tier,eventKey:`${actorUid}:${bvid}:${rpid}:reply`,actorUid,bvid,rpid,text,at:Date.now()})
@@ -6881,7 +6881,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
                   root:String(req.root||''),text:String(req.text||'').slice(0,130),
                   expected_uid:String(req.uid||''),is_at:req.kind==='at'},evidenceOptions))
                 return r?.ok===true&&String(r.dynamicId)===String(req.dynamicId)&&validCommentId(r.rpid)
-                  ?{ok:true,rpid:String(r.rpid)}:{ok:false}
+                  ?{ok:true,rpid:String(r.rpid)}:commentQuotaNotSent(r)||{ok:false}
               })
               const receiptId=ack?.ok===true&&/^[1-9]\d{0,19}$/.test(String(ack.rpid||''))?'bili-comment:'+ack.rpid:''
               settleProof(ack?.ok===true?'verified':ack?.notAttempted===true?'not-sent':'uncertain',receiptId)
@@ -6922,7 +6922,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
               expectedScope:owner.scope},async()=>{
               const r=await call('bili_reply',{bvid:req.bvid||'',aid:Number(req.aid)||0,
                 rpid:Number(req.rpid),root:Number(req.root)||0,text:String(req.text).slice(0,130)},evidenceOptions)
-              return r?.success===true?{ok:true,rpid:String(r?.rpid_str||r?.rpid||'')}:{ok:false}
+              return r?.success===true?{ok:true,rpid:String(r?.rpid_str||r?.rpid||'')}:commentQuotaNotSent(r)||{ok:false}
             })
             const receiptId=ack?.ok===true&&/^[1-9]\d{0,19}$/.test(String(ack.rpid||''))?'bili-comment:'+ack.rpid:''
             settleProof(ack?.ok===true?'verified':ack?.notAttempted===true?'not-sent':'uncertain',receiptId)
@@ -8762,7 +8762,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     recordLifeWriteBundleChild:(id,bundleId,action,bvid,status,tag)=>lifeOpportunities.recordWriteBundleChild(id,bundleId,action,bvid,status,tag),
     // Include temporarily cooled-down intentions for duplicate-read checks;
     // they are NOT offered to the model until their scheduled time.
-    getActiveLifeIntentionReservations:()=>lifeOpportunities.intentions({includeClosed:true,limit:20,fullHistory:true}),
+    getActiveLifeIntentionReservations:()=>lifeOpportunities.reservationIntentions(),
     getLifeAccountTag:()=>platformReady()?trustedLifeAccountTag():localOwnerContactScope(),getLifeAccountGeneration:()=>accountBinding.generation(),
     isLocalOwnerMode:()=>!platformReady()&&Boolean(localOwnerContactScope()),getLocalOwnerScope:localOwnerContactScope,
     isLocalOwnerSessionCurrent:scope=>!platformReady()&&getSessionIntegration().mode==='memory-foundation'&&localOwnerContactScope()===scope,

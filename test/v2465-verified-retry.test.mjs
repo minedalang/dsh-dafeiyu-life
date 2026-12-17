@@ -129,3 +129,17 @@ test('旧版本无草稿且视频上下文临时失败时，仍保留人工确�
   assert.equal(ack.ok,true);assert.equal(ack.reusedDraft,false);
  });
 });
+
+test('人工核对后的本次配额拒绝保留历史未知状态、原草稿和重试资格',async()=>{
+ await scenario(async({dir,items})=>{
+  const engine=make(dir,()=>items,async()=>{throw Error('不得再次生成')},async()=>({ok:false,notAttempted:true,platformAttempted:false,reason:'comment-quota-not-reserved',error:'本日公开评论/回复已达到硬上限 100'}));
+  const before=engine.status().replyDiagnostics[0];
+  await assert.rejects(()=>engine.forceReply({id:'comment:900001',confirmedMissing:true}),/硬上限/);
+  const after=engine.status().replyDiagnostics[0];
+  assert.equal(after.reason,before.reason);assert.equal(after.generatedReply,before.generatedReply);
+  assert.equal(after.manualRetryAllowed,true);assert.equal(after.manualRetryRemaining,3);
+  const db=JSON.parse(await readFile(statePath(dir),'utf8'));
+  assert.equal(db.sendAttempts.at(-1).outcome,'blocked_quota');assert.equal(db.seen['comment:900001'],'uncertain');
+  assert.equal(db.manualVerifiedRetries['source:'+AID+':900001'].length,0);
+ });
+});

@@ -7,7 +7,7 @@ from unittest.mock import patch
 ROOT=Path(__file__).resolve().parents[1]
 SOURCE=(ROOT/'vendor/bilibili-mcp/mcp_server.py').read_text('utf8')
 TREE=ast.parse(SOURCE)
-NAMES={'_action_conn','_claim_session_manual_action','_finish_session_manual_action','bili_session_watch_mark','bili_video_collect_manual','_claim_video_action','_finish_video_action','_folder_title','bili_follow_creator_manual'}
+NAMES={'_action_conn','_claim_session_manual_action','_finish_session_manual_action','_release_unposted_comment_claim','_is_unposted_comment_quota_result','bili_session_watch_mark','bili_video_collect_manual','_claim_video_action','_finish_video_action','_folder_title','bili_follow_creator_manual'}
 BODY=[]
 for node in TREE.body:
     if isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef)) and node.name in NAMES:
@@ -28,6 +28,25 @@ class ManualActionLedgerTests(unittest.TestCase):
     def test_duplicate_same_day_is_blocked(self):
         first=self.claim();self.assertTrue(first['ok'])
         second=self.claim();self.assertFalse(second['ok']);self.assertTrue(second['already'])
+    def test_quota_race_releases_current_pending_comment_only(self):
+        release=self.scope['_release_unposted_comment_claim'];finish=self.scope['_finish_session_manual_action']
+        row=self.claim('comment','target','body',1);self.assertTrue(row['ok'])
+        self.assertFalse(release('456','comment','target',row))
+        self.assertFalse(release('123','dm','target',row))
+        self.assertFalse(release('123','comment','other',row))
+        self.assertTrue(release('123','comment','target',row))
+        fresh=self.claim('comment','target','body',1);self.assertTrue(fresh['ok'])
+        self.assertFalse(release('123','comment','target',row))
+        finish('123','comment','target',fresh['body_hash'],fresh['day'],'uncertain')
+        self.assertFalse(release('123','comment','target',fresh))
+        self.assertTrue(self.claim('comment','target','body',1)['already'])
+    def test_only_typed_quota_denial_counts(self):
+        check=self.scope['_is_unposted_comment_quota_result']
+        row={'success':False,'notAttempted':True,'platformAttempted':False,'reason':'comment-quota-not-reserved'}
+        self.assertTrue(check(row))
+        for extra in ({'ok':True},{'attempted':True},{'rpid':'123'},{'data':{'rpid':'123'}},{'no_retry':True}):
+            self.assertFalse(check({**row,**extra}))
+
     def test_daily_limit_is_atomic_and_separated_by_action(self):
         self.assertTrue(self.claim(body='one',limit=1)['ok'])
         self.assertTrue(self.claim(kind='comment',target='BV1pXHK6mE6z:0:0',body='one',limit=1)['ok'])

@@ -335,13 +335,15 @@ async def _check_native_exact_write(tool_name):
 
 _LIFE_WRITE_LAST_STATUS = ''  # only an ephemeral, per-process verification response
 
-async def _life_video_result(grant, uid, success, comment_receipt='', image_url=''):
+async def _life_video_result(grant, uid, success, comment_receipt='', image_url='', *, quota_not_sent=False):
     global _LIFE_WRITE_LAST_STATUS
     if not isinstance(grant, str) or not grant: return
     payload = {'grant': grant, 'uid': uid, 'ok': success}
     if isinstance(comment_receipt, str) and re.fullmatch(r'[1-9][0-9]{0,29}', comment_receipt):
         payload['receiptId'] = comment_receipt
     if image_url:payload['imageUrl']=image_url
+    if quota_not_sent and success is False and not comment_receipt and not image_url:
+        payload.update(notAttempted=True,platformAttempted=False,reason='comment-quota-not-reserved')
     response = await asyncio.to_thread(_life_video_request, '/life-action-result', payload)
     _LIFE_WRITE_LAST_STATUS = response.get('status','') if isinstance(response,dict) else ''
     return response
@@ -430,7 +432,9 @@ def tool():
                         if fn.__name__ == 'bili_reply' and success:
                             rpid = str(reported.get('rpid_str') or reported.get('rpid') or '')
                         uid=str(getattr(get_cred(), 'dedeuserid', '') or '')
-                        if _native_exact_detail('meme'):
+                        if fn.__name__=='bili_reply' and isinstance(reported,dict) and reported.get('reason')=='comment-quota-not-reserved' and _is_unposted_comment_quota_result(reported):
+                            await _life_video_result(approval.get('grant'),uid,False,quota_not_sent=True)
+                        elif _native_exact_detail('meme'):
                             await _life_video_result(approval.get('grant'),uid,success,rpid,(reported.get('meme_image') or {}).get('imageUrl',''))
                         else:await _life_video_result(approval.get('grant'),uid,success,rpid)
                     except Exception: pass  # Never turn an unknown receipt into a retry grant.
@@ -2727,8 +2731,9 @@ def _claim_session_manual_action(uid: str, kind: str, target: str, body: str, da
             used=con.execute('SELECT COUNT(*) FROM session_manual_actions WHERE uid=? AND kind=? AND day=?',(uid,kind,day)).fetchone()[0]
             if used>=max(0,int(daily_limit)):
                 return {'ok':False,'limit':True,'error':f'今日主 Session {kind}额度 {daily_limit} 次已用完'}
-            con.execute('INSERT INTO session_manual_actions(uid,kind,target,body_hash,day,status,created_at) VALUES(?,?,?,?,?,?,?)',(uid,kind,target,digest,day,'pending',datetime.now().astimezone().isoformat()))
-        return {'ok':True,'body_hash':digest,'day':day}
+            created_at=datetime.now().astimezone().isoformat()
+            con.execute('INSERT INTO session_manual_actions(uid,kind,target,body_hash,day,status,created_at) VALUES(?,?,?,?,?,?,?)',(uid,kind,target,digest,day,'pending',created_at))
+        return {'ok':True,'body_hash':digest,'day':day,'created_at':created_at}
     finally:con.close()
 
 
@@ -2737,6 +2742,26 @@ def _finish_session_manual_action(uid: str,kind: str,target: str,body_hash: str,
     try:
         with con:
             con.execute('UPDATE session_manual_actions SET status=?,detail=? WHERE uid=? AND kind=? AND target=? AND body_hash=? AND day=?',(status,str(detail or '')[:180],uid,kind,target,body_hash,day))
+    finally:con.close()
+
+
+def _is_unposted_comment_quota_result(result):
+    if not isinstance(result,dict):return False
+    return (result.get('success') is False and result.get('ok') is not True
+        and result.get('notAttempted') is True and result.get('platformAttempted') is False
+        and result.get('reason')=='comment-quota-not-reserved' and not result.get('no_retry')
+        and result.get('attempted') is not True and not any(result.get(k) for k in ('rpid','rpid_str','receipt','receiptId','data')))
+
+
+def _release_unposted_comment_claim(uid,kind,target,claim):
+    """Only the current caller's pending comment claim, after proven pre-POST quota denial."""
+    if kind not in ('comment','auto-dynamic-reply') or claim.get('ok') is not True or not claim.get('created_at'):
+        return False
+    con=_action_conn()
+    try:
+        with con:
+            cur=con.execute("DELETE FROM session_manual_actions WHERE uid=? AND kind=? AND target=? AND body_hash=? AND day=? AND created_at=? AND status='pending'",(uid,kind,target,claim['body_hash'],claim['day'],claim['created_at']))
+            return cur.rowcount==1
     finally:con.close()
 
 
@@ -3528,7 +3553,8 @@ async def bili_dynamic_comment_life(dynamic_id: str, expected_author_uid: str, t
         if not claim.get('ok'): return json.dumps({'ok':False,'attempted':False,'status':'not-sent','already':claim.get('already') is True,'limit':claim.get('limit') is True},ensure_ascii=False)
         quota_ok,quota_error=_reserve_comment_quota()
         if not quota_ok:
-            _finish_session_manual_action(uid,'comment',target,claim['body_hash'],claim['day'],'blocked',quota_error)
+            if not _release_unposted_comment_claim(uid,'comment',target,claim):
+                raise ValueError('本次未发送的占位未能释放')
             return json.dumps({'ok':False,'attempted':False,'status':'not-sent','limit':True},ensure_ascii=False)
         attempted=True
         response=await _coordinated_send('dynamic-comment',target,body,
@@ -3602,15 +3628,16 @@ async def bili_dynamic_reply_inbox(dynamic_id: str, target_rpid: str, root: str 
         if str(expected_uid)==uid:raise ValueError('禁止后台回复自己')
         if (e:=_guard('bili_dynamic_reply_inbox')):return e
         ready,reason=_comment_quota_preflight()
-        if not ready:return json.dumps({'ok':False,'error':reason,'blocked':True},ensure_ascii=False)
+        if not ready:return json.dumps({'ok':False,'error':reason,'blocked':True,'notAttempted':True,'platformAttempted':False,'reason':'comment-quota-not-reserved'},ensure_ascii=False)
         target_key='dynamic-notice:'+did+':'+area['oid']+':'+rid
         claim=_claim_session_manual_action(uid,'auto-dynamic-reply',target_key,'once',1000000)
         if not claim.get('ok'):return json.dumps(claim,ensure_ascii=False)
         try:
             ok,reason=_reserve_comment_quota()
             if not ok:
-                _finish_session_manual_action(uid,'auto-dynamic-reply',target_key,claim['body_hash'],claim['day'],'blocked',reason)
-                return json.dumps({'ok':False,'error':reason,'blocked':True},ensure_ascii=False)
+                if not _release_unposted_comment_claim(uid,'auto-dynamic-reply',target_key,claim):
+                    raise ValueError('本次未发送的占位未能释放')
+                return json.dumps({'ok':False,'error':reason,'blocked':True,'notAttempted':True,'platformAttempted':False,'reason':'comment-quota-not-reserved'},ensure_ascii=False)
             response=await comment.send_comment(text=body,oid=int(area['oid']),type_=area['resource_type'],
                 root=int(target['root']),
                 parent=int(rid) if target['root']!=rid else None,credential=cred)
@@ -3653,7 +3680,8 @@ async def bili_dynamic_comment_manual(dynamic_id: str, text: str, target_rpid: s
         if not claim.get('ok'):return json.dumps(claim,ensure_ascii=False)
         quota_ok, quota_error = _reserve_comment_quota()
         if not quota_ok:
-            _finish_session_manual_action(uid,'comment',target_key,claim['body_hash'],claim['day'],'blocked',quota_error)
+            if not _release_unposted_comment_claim(uid,'comment',target_key,claim):
+                raise ValueError('本次未发送的占位未能释放')
             return json.dumps({'ok':False,'limit':True,'error':quota_error},ensure_ascii=False)
         try:
             response=await _coordinated_send('dynamic-comment', target_key, body,
@@ -3715,6 +3743,9 @@ async def bili_reply_manual(bvid: str, text: str, rpid: int = 0, root: int = 0, 
                     result['rpid_str'] = str(result['rpid'])
                 _finish_session_manual_action(uid,'comment',target,claim['body_hash'],claim['day'],'ok','B站接口接受评论')
                 return json.dumps({'ok':True,'action':'comment' if not target_rpid else 'reply','bvid':bv,'receipt':result,'message':'B站接口已接受请求；公开可见性仍需以实际页面核实。'},ensure_ascii=False)
+            if _is_unposted_comment_quota_result(result):
+                if _release_unposted_comment_claim(uid,'comment',target,claim):
+                    return json.dumps({'ok':False,'notAttempted':True,'platformAttempted':False,'reason':'comment-quota-not-reserved','error':str(result.get('error') or '')[:180]},ensure_ascii=False)
             _finish_session_manual_action(uid,'comment',target,claim['body_hash'],claim['day'],'uncertain',str(result.get('error') or result)[:160])
             return json.dumps({'ok':False,'action':'comment','error':str(result.get('error') or '未获得成功回执')[:180],'no_retry':True,'detail':result},ensure_ascii=False)
         except Exception as exc:
@@ -5033,7 +5064,7 @@ async def bili_reply(bvid: str, text: str, rpid: int = 0, root: int = 0, aid: in
         # 这不是名额预留；真正的原子占位仍在每条发布 API 调用前执行。
         quota_ready, quota_error = _comment_quota_preflight()
         if not quota_ready:
-            return _result({"success": False, "blocked": True, "error": quota_error}, bvid, rpid, mention_diagnostic)
+            return _result({"success": False, "blocked": True, "error": quota_error, "notAttempted": True, "platformAttempted": False, "reason": "comment-quota-not-reserved"}, bvid, rpid, mention_diagnostic)
         # 全局公开评论额度在每条真实发布 API 调用前原子占位。
         # 不在本地图片/配置校验之前占位，避免“根本没发起发布”也消耗名额。
         # 图片上传必须是用户启用、AI 指名、顶层评论三者同时满足。
@@ -5065,7 +5096,7 @@ async def bili_reply(bvid: str, text: str, rpid: int = 0, root: int = 0, aid: in
                 # 上传图片只是准备动作，不是公开评论发布；到真正发布前才占用全局额度。
                 quota_ok, quota_error = _reserve_comment_quota()
                 if not quota_ok:
-                    return _result({'success':False,'blocked':True,'error':quota_error,
+                    return _result({'success':False,'blocked':True,'error':quota_error,'notAttempted':True,'platformAttempted':False,'reason':'comment-quota-not-reserved',
                                     'meme_image':{'status':'not_posted_quota_blocked'}},bvid,rpid,mention_diagnostic)
                 # 有 UID 的 @ 和图同时带上；缺 UID 时仍可能只有文字 @，不保证通知。
                 use_uid_mapping = mentioned and all(item.get('uid') for item in mentioned)
@@ -5101,7 +5132,7 @@ async def bili_reply(bvid: str, text: str, rpid: int = 0, root: int = 0, aid: in
         if rpid == 0 and mentioned and all(item["uid"] for item in mentioned):
             quota_ok, quota_error = _reserve_comment_quota()
             if not quota_ok:
-                return _result({"success": False, "blocked": True, "error": quota_error}, bvid, rpid, mention_diagnostic)
+                return _result({"success": False, "blocked": True, "error": quota_error, "notAttempted": True, "platformAttempted": False, "reason": "comment-quota-not-reserved"}, bvid, rpid, mention_diagnostic)
             raw = await _coordinated_send('comment', f'{bvid}:{rpid}:{root}', text,
                 lambda: _send_video_comment_with_mentions(bvid, aid, text, cred, mentioned), _comment_platform_receipt)
             if raw.get("code") != 0:
@@ -5120,7 +5151,7 @@ async def bili_reply(bvid: str, text: str, rpid: int = 0, root: int = 0, aid: in
             return _result(out, bvid, rpid, mention_diagnostic)
         quota_ok, quota_error = _reserve_comment_quota()
         if not quota_ok:
-            return _result({"success": False, "blocked": True, "error": quota_error}, bvid, rpid, mention_diagnostic)
+            return _result({"success": False, "blocked": True, "error": quota_error, "notAttempted": True, "platformAttempted": False, "reason": "comment-quota-not-reserved"}, bvid, rpid, mention_diagnostic)
         async def send_plain_comment():
             if rpid == 0:
                 return await comment.send_comment(

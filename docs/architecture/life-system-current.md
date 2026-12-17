@@ -1338,3 +1338,13 @@ Life 原已供决策的有界公开视觉回忆（同账号、活体、非完整
 ## 2.8.7-dev.5 §7.60 · 共享记忆容量契约
 
 dev 已启用 `lib/episodic-limits.mjs` 的 8000 逻辑经历 / 12 MiB 快照容量；Gateway、SQLite、观察组展开、备份恢复、检索、健康统一消费。两项上限同时约束；归档、向量、模型上下文和备份独立限额与原自然淘汰、隐私权限、撤销协议不变。架构接线未变。8000 档离线验证完成，其他容量档与长时真实宿主仍待验收，详见 [容量复核](2.8.7-capacity-continuity-review.md)。
+
+
+## 2.8.7-dev.5 §7.61 · 评论前置配额与意愿结算
+
+原跨进程发送事务在已完成授权/账号/来源校验、单来源新占位之前读取原 Python 评论配额 SQLite，已知满额按原 notAttempted 与每日暂停/未发送意愿结算；已有事务优先，缺读能力或读失败仍走原 gate。Episode Python writer 进入评论及梗图原工具前复用原只读预检，明确拒绝按原 unavailable/attempted:false 取消未消费 ticket，原 planner 不记虚假未知。最终 Python 原子 reserve 和任何在途未知的保护不变；未释放历史原件，不增加第二份额度账本。20 条保护记录阻断新生活契机已离线复现；原占位释放及保护记录容量规则待明确批准，详见 [集中复核 §7.61](2.8.7-inherited-life-feedback-review.md)。
+
+
+## 2.8.7-dev.5 §7.62 · 评论事务与活动连续性联合结算
+
+原 Python 评论 preflight/reserve → 可信本次未公开 POST 结果 → 原 host 发送事务/一次性视频 grant → 原每日暂停、Life 回执、Episode blocked（组合保留实际已验证子行动）。账号代际、已成功/真实未知、冲突及异常冻结不变，不自动重发。原 `life-opportunities` 同一账本普通 20 条与 review/在途 bundle 独立计量，v1/v2兼容、跨旧窗口启用 v2 回退保护、1 MiB 不变；原 `reservationIntentions` 提供完整未过期技术精确查询，原可执行续章及模型语义预算仍有界。统一动机职责未变，不新增候选驱动或独立存储。[集中复核](2.8.7-inherited-life-feedback-review.md)。

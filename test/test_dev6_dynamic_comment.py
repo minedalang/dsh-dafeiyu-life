@@ -5,6 +5,9 @@ import json
 import os
 import re
 import types
+import hashlib, sqlite3, tempfile, uuid
+from datetime import datetime
+from contextlib import closing
 from contextlib import contextmanager
 import unittest
 from pathlib import Path
@@ -13,7 +16,7 @@ from unittest.mock import patch
 SERVER = Path(__file__).resolve().parents[1] / 'vendor' / 'bilibili-mcp' / 'mcp_server.py'
 FUNC = {'_coordinated_send','_comment_platform_receipt','_checked_dynamic_id', '_dynamic_comment_area', '_get_dynamic_comment_area',
         '_safe_dynamic_reply','_find_dynamic_target','bili_dynamic_comment_context',
-        'bili_dynamic_comment_manual'}
+        'bili_dynamic_comment_manual','bili_dynamic_reply_inbox'}
 
 
 def make_env(info=None, rows=None, response=None):
@@ -103,6 +106,28 @@ class DynamicTests(unittest.TestCase):
         self.assertFalse(result['ok']);self.assertTrue(result['no_retry'])
         self.assertEqual(len(writes),1)
         self.assertEqual(finished[0][5],'uncertain')
+
+    def test_inbox_final_quota_race_releases_only_current_claim(self):
+        did='1264976926524571648';rid='1234567890123456789'
+        info={'item':{'id_str':did,'type':'DYNAMIC_TYPE_WORD','basic':{'comment_type':17,'comment_id_str':'1264976926524000000'},'modules':{'module_author':{'mid':'12345'}}}}
+        env,writes,*_=make_env(info=info)
+        with tempfile.TemporaryDirectory() as home, patch.dict(os.environ,{'BILI_DYNAMIC_INBOX_REPLY_ENABLED':'1','BILI_COMMENT_DAILY_LIMIT':'1'}):
+            env.update(_DUTY_HOME=Path(home),_ACTION_DB_NAME='video-actions.sqlite3',sqlite3=sqlite3,datetime=datetime,hashlib=hashlib,uuid=uuid,closing=closing)
+            names={'_action_conn','_claim_session_manual_action','_finish_session_manual_action','_release_unposted_comment_claim','_reserve_comment_quota','_comment_quota_preflight'}
+            nodes=[n for n in ast.parse(SERVER.read_text('utf8')).body if isinstance(n,ast.FunctionDef) and n.name in names]
+            exec(compile(ast.Module(body=nodes,type_ignores=[]),str(SERVER),'exec'),env)
+            reserve=env['_reserve_comment_quota']
+            def race():
+                self.assertTrue(reserve()[0]) # another writer wins after preflight
+                return reserve()
+            env['_reserve_comment_quota']=race
+            def send():return json.loads(asyncio.run(env['bili_dynamic_reply_inbox'](did,rid,text='合成回复',expected_uid='900')))
+            first=send();self.assertEqual(first.get('reason'),'comment-quota-not-reserved',first);self.assertIs(first['platformAttempted'],False);self.assertEqual(writes,[])
+            with closing(env['_action_conn']()) as db:self.assertEqual(db.execute('SELECT COUNT(*) FROM session_manual_actions').fetchone()[0],0)
+            env['_reserve_comment_quota']=reserve;os.environ['BILI_COMMENT_DAILY_LIMIT']='2'
+            self.assertTrue(send()['ok']);self.assertEqual(len(writes),1)
+            os.environ['BILI_COMMENT_DAILY_LIMIT']='3'
+            self.assertTrue(send()['already']);self.assertEqual(len(writes),1)
 
     def test_nested_dynamic_target_on_later_page_keeps_exact_parent_author(self):
         env,*_=make_env()

@@ -1,5 +1,9 @@
 """Offline protocol tests. Stub server NEVER contacts Bilibili or a real Life bridge."""
+import ast
 import json
+import sqlite3
+from datetime import datetime
+from unittest.mock import patch
 import os
 from pathlib import Path
 import subprocess
@@ -48,6 +52,35 @@ class LifeContinuationWriter(unittest.TestCase):
         self.assertEqual(self.run_writer(uid='6789')['attempted'],False)
     def test_comment_target_is_root_only(self):
         self.assertEqual(self.run_writer(rpid=123)['attempted'],False)
+
+    def test_real_read_only_quota_preflight_precedes_tool_entry(self):
+        vendor=SCRIPT.parents[1]/'vendor'/'bilibili-mcp'/'mcp_server.py'
+        source=vendor.read_text(encoding='utf8')
+        helper=next(node for node in ast.parse(source).body if isinstance(node,ast.FunctionDef) and node.name=='_comment_quota_preflight')
+        marker=self.home/'called'
+        with (self.home/'mcp_server.py').open('a',encoding='utf8') as f:
+            f.write("\nimport sqlite3, os\nfrom datetime import datetime\nfrom contextlib import closing\nfrom pathlib import Path\n_DUTY_HOME=Path(os.environ['BILI_DUTY_HOME'])\n"+ast.get_source_segment(source,helper)+"\n_original_reply=bili_reply\nasync def bili_reply(*args,**kwargs):\n (_DUTY_HOME/'called').write_text('called')\n return await _original_reply(*args,**kwargs)\n")
+        with sqlite3.connect(self.home/'public-comment-quota.sqlite3') as conn:
+            conn.execute('CREATE TABLE public_comment_attempt(day TEXT NOT NULL, nonce TEXT PRIMARY KEY)')
+            conn.execute('INSERT INTO public_comment_attempt VALUES(?,?)',(datetime.now().strftime('%Y-%m-%d'),'first'))
+        with patch.dict(os.environ,{'BILI_COMMENT_DAILY_LIMIT':'1'}):
+            for action,extra in [('comment_video',{}),('comment_meme',{'target':BV,'detail':{'type':'meme','name':'分类/笑','sha256':'a'*64}})]:
+                with self.subTest(action=action):
+                    self.assertEqual(self.run_writer(action,**extra),{'ok':False,'attempted':False,'status':'unavailable'})
+                    self.assertFalse(marker.exists())
+            self.assertEqual(self.run_writer('like_video')['status'],'verified')
+        with patch.dict(os.environ,{'BILI_COMMENT_DAILY_LIMIT':'2'}):
+            self.assertEqual(self.run_writer()['status'],'verified')
+            self.assertTrue(marker.exists())
+        with sqlite3.connect(self.home/'public-comment-quota.sqlite3') as conn:
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM public_comment_attempt').fetchone()[0],1)
+
+    def test_final_quota_denial_requires_bridge_settlement(self):
+        marker={'success':False,'notAttempted':True,'platformAttempted':False,'reason':'comment-quota-not-reserved'}
+        for status,extra,expected in [('not-sent',{},'unavailable'),('uncertain',{},'unconfirmed'),('not-sent',{'rpid':'123'},'unconfirmed')]:
+            with self.subTest(status=status,extra=extra):
+                (self.home/'mcp_server.py').write_text(STUB+"\n_LIFE_WRITE_LAST_STATUS="+repr(status)+"\nasync def bili_reply(*args,**kwargs):return "+repr({**marker,**extra})+"\n",encoding='utf8')
+                self.assertEqual(self.run_writer()['status'],expected)
 
     def test_native_exact_writer_requires_bound_shape(self):
         for action,target,detail in [('comment_meme',BV,{'type':'meme','name':'分类/笑','sha256':'a'*64}),('delete_folder','7654',{'type':'folder','title':'大肥鱼·主题','createdDay':'2026-12-01'}),('unfollow_creator','4567',{'type':'unfollow','followedAt':'2026-11-01T10:00:00'})]:
