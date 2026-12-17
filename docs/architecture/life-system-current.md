@@ -1371,3 +1371,7 @@ dev 已启用 `lib/episodic-limits.mjs` 的 8000 逻辑经历 / 12 MiB 快照容
 ## 2.8.7-dev.5 §7.70 · 自主意愿到公开知识主题
 
 普通主决策/合适 Episode 续章原合法搜索选择 → `splitPublicTopicProposal` 单独校验可选 `public_topic_proposal` → `runPublicTopicSearch` 原公开隔离 JSON 只投影 `publicTopicProposal` 独立知识候选及原活体公开材料 → 原公开构思自主采用、改写或取消 → 原权限/额度/精确平台查询及结果回执 → 原 `self-public-search` 建立或一次细化。原私密想法正文/ID、原因及上下文不直接交接；同一规范化全文复制拒绝，不保证阻止语义泄漏。未获提供/非法候选拒绝，旧无候选路径不变；不新增调用、账本、权限、UI 或自动完成规则。详见 [统一生活动机 §7.70](2.8.7-life-motivation-plan.md)。
+
+## 2.8.7-dev.5 §7.71 · 反思结果身份与主 Session 工具兼容
+
+原公开反思模型 → 已核验批次及结果槽 → 长键复用原账号/批次摘要加槽位 → 原身份记忆提交、真实候选回执与旧截断键保守去重；不补写历史、不复活已删记录。主 Session `dafeiyu_feel` 嵌套数组参数描述适配宿主，不变更执行层标签/强度/精确轮次及独立 E 校验。管理中心 reports 展示「系统状态与日志」，仍为原只读状态和安全日志/授权导出入口。详见 [现行设计 §7.71](2.8.7-life-motivation-plan.md)。

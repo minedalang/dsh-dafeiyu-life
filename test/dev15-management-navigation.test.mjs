@@ -72,3 +72,12 @@ test('评论/私信提供记录、审批、规则分区；模型输入框只搬�
   assert.match(js,/for\(const id of \['main-memory-model-provider','main-memory-model-id','main-memory-model-effort'\]\)/);
   assert.match(html,/data-tab="diagnostics" aria-selected="false">开发者工具/);
 });
+
+test('系统状态与日志使用原 reports 路由、状态和日志控件',()=>{
+  assert.match(html,/data-tab="reports"[^>]*>系统状态与日志<\/button>/);
+  assert.match(panel('reports'),/<h2>系统状态与日志<\/h2>/);
+  assert.match(panel('reports'),/<h2>运行日志<\/h2>/);
+  for(const id of ['plugin-refresh','report-load','report-level','report-export-full'])assert.ok(panel('reports').includes(`id="${id}"`),id);
+  assert.doesNotMatch(html,/data-tab="reports"[^>]*>系统状态<\/button>/);
+  assert.match(js,/请检查「系统状态与日志」/);
+});

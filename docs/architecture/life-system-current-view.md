@@ -1112,6 +1112,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   retainedThoughts64 -.->|合适的原内部决策，有限上下文| planner
   planner -.->|可选意愿更新，精确账号及引用复核| retainedThoughts64
 %% @code retainedThoughts64 | lib/life-opportunities.mjs | const updateThoughts=
+%% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
 ```
 
 ## 二、八类候选细目
@@ -1824,6 +1825,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   retainedThoughts64 -.->|合适的原内部决策，有限上下文| planner
   planner -.->|可选意愿更新，精确账号及引用复核| retainedThoughts64
 %% @code retainedThoughts64 | lib/life-opportunities.mjs | const updateThoughts=
+%% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
 ```
 
 ## 三、可信回执与记忆闭环
@@ -2638,6 +2640,7 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerPlatformActionProof(
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerTodoActionProof(
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
+%% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -3378,4 +3381,5 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerPlatformActionProof(
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerTodoActionProof(
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
+%% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
 ```

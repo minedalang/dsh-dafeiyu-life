@@ -74,7 +74,10 @@ test('dev.4 main Session optional mood tool needs a genuine new user turn, is bo
   on:(event,handler)=>{handlers.set(event,handler);return()=>handlers.delete(event)},
   systemPrompt:{section:()=>()=>{},context:()=>()=>{}},tools:{register:spec=>{tools.push(spec);return()=>{}}}
  }}
- const m=createLongTermMemory({dataDir:dir,agents:{get:()=>agent},getConfig:()=>({mainSessionId:'room1',mainSessionMemoryEnabled:false}),defineTool:x=>x,
+ const m=createLongTermMemory({dataDir:dir,agents:{get:()=>agent},getConfig:()=>({mainSessionId:'room1',mainSessionMemoryEnabled:false}),defineTool:x=>{
+  if(x.parameters?.additional_feelings?.items?.required)throw Error('unsupported JSON schema: parameters.additional_feelings.items.required is not supported by the value schema DSL')
+  return x
+ },
   onOwnerEmotion:x=>{observed.push(x);return {ok:true}},onOwnerMessage:x=>{observed.push({incoming:x.text})}})
  m.start()
  const feel=tools.find(x=>x.name==='dafeiyu_feel');assert.ok(feel)
@@ -90,6 +93,8 @@ test('dev.4 main Session optional mood tool needs a genuine new user turn, is bo
  assert.equal((await feel.execute({mood:'joyful',intensity:1})).ok,false)
  inbox({message:{id:'real2',role:'user',content:'今天做什么呢？'}})
  assert.equal((await feel.execute({mood:'curious',intensity:2,additional_feelings:[{mood:'warm',intensity:3}]})).ok,false)
+ assert.equal((await feel.execute({mood:'curious',intensity:2,additional_feelings:[{mood:'warm'}]})).ok,false)
+ assert.equal((await feel.execute({mood:'curious',intensity:2,additional_feelings:[{intensity:1}]})).ok,false)
  assert.equal((await feel.execute({mood:'curious',intensity:2,additional_feelings:[{mood:'sad',intensity:1},{mood:'warm',intensity:2}]})).ok,true)
  assert.deepEqual(observed.find(x=>x.mood==='curious').additionalFeelings,[{mood:'warm',intensity:2},{mood:'sad',intensity:1}])
  assert.equal(observed.filter(x=>x.mood).length,2)

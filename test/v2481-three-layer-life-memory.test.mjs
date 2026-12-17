@@ -173,3 +173,29 @@ test('dev116: delayed candidate settlement cannot release the previous account r
   writeFileSync(life.file,original);tag='b'.repeat(16);const recovered=await life.reflect({force:true});assert.equal(recovered.ok,false);assert.equal(recovered.memoryIds,undefined);assert.equal(recovered.note,undefined);assert.equal(calls,1);assert.equal(writes,1);assert.equal(reports,0);assert.equal(life.status().pending,0);assert.equal(mem.list().length,1)
  }finally{gateway.close();rmSync(dir,{recursive:true,force:true})}
 })
+
+// Public reflection must preserve a distinct identity for each accepted slot,
+// even when the selected batch is longer than the identity store's key limit.
+test('long public reflection batch stores all distinct slots and preserves replay/deletion guards',async()=>{
+ const dir=temp();let gateway;try{
+  const mem=memoryAt(dir);gateway=createLifeMemoryGateway({dataDir:dir,now:fixtureNow,getConfig:config,getAccountTag:()=>ACCOUNT_TAG})
+  const batch=Array.from({length:14},(_,i)=>({kind:'watch',accountTag:ACCOUNT_TAG,at:fixtureNow()-60000-i,bvid:'BV'+String(i+100).padStart(10,'0'),title:'真实公开作品 '+i,key:'watch:long-batch:'+i}))
+  gateway.recordEvents(batch);let submitted=[]
+  const life=createLifeReflection({dataDir:dir,now:fixtureNow,getConfig:config,memoryGateway:gateway,getAccountTag:()=>ACCOUNT_TAG,logger:{warn(){}},invokeModel:async prompt=>{
+   const candidates=JSON.parse(prompt.match(/\n<candidate_data>\s*([\s\S]*?)\s*<\/candidate_data>/)[1]);assert.ok(candidates.length>=11)
+   return JSON.stringify({memories:[
+    {candidate_ids:[candidates[0].id],insight:'我发现绘画可以借助不同色彩表达复杂感受',behavior:'以后遇到绘画作品我会留意色彩搭配'},
+    {candidate_ids:[candidates[1].id],insight:'我理解了音乐节奏能让作品产生不同的空间感',behavior:'下次欣赏音乐时我会关注节奏变化'},
+    {candidate_ids:[candidates[2].id],insight:'我意识到纪录片需要尊重被记录者的真实生活',behavior:'今后观看纪录片我会注意叙事角度'}]})
+  },commitMemories:items=>{submitted=items;return mem.addReflectedMemories(items)}})
+  life.addEvents(batch);const r=await life.reflect({force:true});assert.equal(r.qualityAccepted,3,JSON.stringify(r));assert.equal(r.created,3);assert.equal(r.storageDuplicates,0)
+  assert.equal(new Set(submitted.map(x=>x.sourceKey)).size,3);assert.ok(submitted.every(x=>x.sourceKey.length<220&&x.legacySourceKey.length===220));assert.equal(new Set(submitted.map(x=>x.legacySourceKey)).size,1)
+  assert.equal(mem.addReflectedMemories(submitted).added,0);assert.equal(mem.addReflectedMemories(submitted).rows.length,3)
+  const row=mem.list('',20).find(x=>x.sourceKey===submitted[0].sourceKey);assert.ok(row);assert.equal(mem.remove(row.id),true);assert.equal(mem.addReflectedMemories(submitted).added,0);assert.equal(mem.list('',20).some(x=>x.sourceKey===submitted[0].sourceKey),false)
+  // Old truncated key in the same store must not be retroactively expanded
+  // into several different new memories, or gain new evidence pointers.
+  const legacy={...submitted[0],text:'我发现不同的材料各有自己的表达价值；今后会尝试理解材料本身',sourceKey:submitted[0].legacySourceKey,legacySourceKey:undefined};assert.equal(mem.addReflectedMemories([legacy]).added,1)
+  const old=mem.list('',20).find(x=>x.sourceKey===legacy.sourceKey);assert.ok(old);assert.equal(mem.addReflectedMemories(submitted).rows.length,0)
+  assert.deepEqual(mem.list('',20).find(x=>x.id===old.id).evidenceKeys,old.evidenceKeys);assert.equal(mem.remove(old.id),true);assert.equal(mem.addReflectedMemories(submitted).rows.length,0)
+ }finally{gateway?.close();rmSync(dir,{recursive:true,force:true})}
+})
