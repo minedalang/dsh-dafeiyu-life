@@ -139,7 +139,14 @@ test('non-visual Life choice carries only a bounded enum when video observation 
  assert.equal(missing.action,'inspect_creator_space')
  assert.equal(missing.nonVisualReasonCode,'model-nonvisual-reason-missing')
  assert.equal(parseContinuationDecision(JSON.stringify({action:'observe_video',id,bvid:BV,viewDepth:'standard'}),menu).nonVisualReasonCode,undefined)
- assert.match(continuationPrompt(menu),/必须额外返回 nonVisualReasonCode/)
+ const mixed=[...menu,{action:'write_dynamic',id,sources:[{id:'source'}]},{action:'write_bundle',id},{action:'focus_video',id},{action:'stop'}]
+ const hint=continuationPrompt(mixed).split('\n').find(line=>line.includes('nonVisualReasonCode'))
+ assert.match(hint,/inspect_creator_space.*可选.*nonVisualReasonCode/)
+ assert.doesNotMatch(hint,/write_dynamic|write_bundle|focus_video|必须/)
+ assert.doesNotMatch(continuationPrompt(mixed.filter(x=>x.action!=='inspect_creator_space')),/nonVisualReasonCode/)
+ const draft={action:'write_dynamic',id,sourceIds:['source']}
+ assert.equal(parseContinuationDecision(JSON.stringify(draft),mixed).action,'write_dynamic')
+ assert.equal(parseContinuationDecision(JSON.stringify({...draft,nonVisualReasonCode:'other_action'}),mixed).reason,'invalid-model-output')
 })
 
 test('a verified search can lead to a verified video and creator read in one Life turn; no outbound writes',()=>home(async dir=>{
@@ -326,7 +333,7 @@ test('continuation instructions describe offered actions without unavailable out
  const stop={id:'choice-1',action:'stop'}
  const plain=continuationPrompt([stop]);
  assert.doesNotMatch(plain,/"action":"(?:focus_video|write_bundle)"/)
- assert.doesNotMatch(plain,/必须额外返回 nonVisualReasonCode/)
+ assert.doesNotMatch(plain,/nonVisualReasonCode/)
  assert.match(plain,/stopReasonCode/)
  const focus=continuationPrompt([stop,{id:'choice-2',action:'focus_video',bvid:BV}]);
  assert.match(focus,/"action":"focus_video"/)

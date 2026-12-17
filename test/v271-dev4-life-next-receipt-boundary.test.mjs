@@ -347,3 +347,27 @@ test('ordinary Life model can retain, revise and release independently of rest, 
   phase=1;clock.value+=6*60_000;assert.equal((await agent.tick()).action,'skip');assert.match(promptSeen,/我想了解星星的光/);assert.equal(calls,2);assert.equal(store.retainedThoughts(ACCOUNT)[0].text,'想了解星星的颜色')
   phase=2;clock.value+=6*60_000;await agent.tick();assert.equal(calls,3);assert.equal(store.retainedThoughts(ACCOUNT).length,1)
 }))
+
+test('CP4 recently revised thought stays offered without changing ledger order or scope',()=>makeHome(async dir=>{
+ const clock={value:T},store=opportunities(dir,clock),text=i=>String(i)+'星'.repeat(479)
+ const update=updates=>assert.ok(store.updateThoughts({accountTag:ACCOUNT,offered:store.retainedThoughts(ACCOUNT),updates,isCurrent:()=>true}).ok)
+ update(Array.from({length:8},(_,i)=>({op:'retain',text:text(i+1)})))
+ const original=store.retainedThoughts(ACCOUNT)
+ clock.value+=1000
+ update([{op:'revise',id:original[4].id,text:text(0)}])
+ clock.value+=1000
+ update([{op:'retain',text:text(9)}])
+ const all=store.retainedThoughts(ACCOUNT)
+ let prompt=''
+ const agent=createAutonomousPlanner({dataDir:dir,now:()=>clock.value,getConfig:()=>({...cfg,homeRecommendationsEnabled:true}),getLifeAccountTag:()=>ACCOUNT,
+  getTodos:()=>[],getLifeOpportunities:()=>store.list(),getRetainedThoughts:s=>store.retainedThoughts(s),updateRetainedThoughts:req=>store.updateThoughts(req),
+  getLifeCapabilities:()=>[{id:'bilibili.video-explore',risk:'read'}],
+  invokeModel:async p=>{prompt=p;return JSON.stringify({action:'skip',intention_updates:[{op:'release',id:original[0].id}]})},
+  executeRead:async()=>assert.fail(),updateTodo:async()=>assert.fail(),reflect:async()=>assert.fail()})
+ await agent.tick()
+ const offered=prompt.split('【自己选择保留的想法，仅内部生活理解】')[1].split('。')[0]
+ assert.ok(offered.length<=2400)
+ assert.deepEqual(JSON.parse(offered),[all[8],all[4],all[7],all[6]])
+ assert.deepEqual(store.retainedThoughts(ACCOUNT),all)
+ assert.deepEqual(all.slice(0,8).map(x=>x.id),original.map(x=>x.id))
+}))

@@ -5,6 +5,7 @@
 ## 一、系统全景
 
 ```mermaid
+%% 2.8.7-dev.5 §7.80 自主生活 CP4，续章状态 512，兼容动作可省略非视觉原因。提供想法协议时主决策与子选择限 4096，续章限 3600，超限整份拒绝。
 %% 2.8.7-dev.5 §7.78：批准正式启用16000逻辑经历/24 MiB，便携仅 life-memory/episodic.json 单文件上限联动；原其他文件16 MiB、总192 MiB、私密反思读取12 MiB、归档30000、向量32000/旧10000及自然衰减、隐私、恢复不变。架构接线不变。
 %% 2.8.7-dev.5 §7.76：原共享实例/维护门禁后、权威经历启动前只读协议检查；未知拒绝业务运行；已知单向迁移及原可信恢复保留；主 Session 桥状态读取错误暂停本实例自动桥任务；不改变 Life 选择与预算。
 %% 2.8.7-dev.5 §7.75：派生向量 schema2 SQLite 行级事务、旧件自动无损迁移及原权威复核；32000 dev 向量（旧格式无 SQLite 仍10000），经历8000/12 MiB；不回读已切换旧索引，分盘/停机备份/诊断隐私同步。
@@ -594,7 +595,7 @@ flowchart TB
     homeCandidateMatch["首页候选 BV 与本轮新入选 BV 精确匹配；原始 BV 只瞬时返回宿主"]
     homeEpisode["可信首页候选回执 → home-browse intention"]
     inspectedSource["Life inspect_opportunity 同 BV 核实成功／execute_read 可信 watch_video 完成"]
-    episodeContinuation["Life 自选续行：先 observe_video standard 全局缩略图或休息；实际观察后才可能 focus_video · 原资源窗口内持续选择；resume_episode 可转向其他既有活动；原分域反思及合法历史表达可自主转向"]
+    episodeContinuation["Life 续行保留七种感受｜可休息、转向其他活动、反思或按原权限使用公开来源形成草稿｜observe_video 全局概览后才可 focus_video，原资源预算不变"]
     episodeVisualFirst["Life 已选择首次全局：Python 资源受限扫描 videoshot · 主人档位最多12/24/48帧分镜"]
     episodeVisualModel["视觉模型首次概览：最多8条真实采样时间的语义待核实建议；不声称完整观看"]
     hostScopedVision["宿主单次远程视觉：原 Python 采样→受限本机通道→宿主无工具推理→原分镜校验"]
@@ -1100,7 +1101,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% dev.22 主人私信有限写入首批：原统一终止选择、当前来信明确委托及已核验 BV -> 原 Life 接纳/原私信领取 -> 原 MCP 精确一次性提交与真实回执；点赞/指定已有收藏夹/核验作者关注，未知不重试；正文类跨渠道外发尚未接通。
 
 %% dev.5 §7.40：待办同轮引用复用原事务、感受及 E 结算，终态不补造。
-  todoFeeling287["父搜索/子候选已完成读取；精确视觉/略看 → 原后继决定；普通已核验父搜索可选 CP2 想法；主 Session 观看待办 → 原领取轮次引用"]
+  todoFeeling287["父搜索/子候选已完成读取；精确视觉/略看 → 原后继决定；已核验父搜索的子选择可附想法，超限保留父回执；主 Session 观看待办 → 原领取轮次引用"]
   todoFeeling287 -.-> lifeVideoFeeling287
   todoFeeling287 -.-> lifeActionImprint287
 %% @code todoFeeling287 | lib/autonomous-planner.mjs | const considerChildrenCore=
@@ -1115,7 +1116,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerTodoActionProof(
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
 
-  retainedThoughts64 -.->|合适的原内部决策，有限上下文| planner
+  retainedThoughts64 -.->|按最近修改投影完整条目，限 2400 字符| planner
   planner -.->|可选意愿更新，精确账号及引用复核| retainedThoughts64
 %% @code retainedThoughts64 | lib/life-opportunities.mjs | const updateThoughts=
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
@@ -1124,6 +1125,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 ## 二、八类候选细目
 
 ```mermaid
+%% 2.8.7-dev.5 §7.80 自主生活 CP4，续章状态 512，兼容动作可省略非视觉原因。提供想法协议时主决策与子选择限 4096，续章限 3600，超限整份拒绝。
 %% 2.8.7-dev.5 §7.78：批准正式启用16000逻辑经历/24 MiB，便携仅 life-memory/episodic.json 单文件上限联动；原其他文件16 MiB、总192 MiB、私密反思读取12 MiB、归档30000、向量32000/旧10000及自然衰减、隐私、恢复不变。架构接线不变。
 %% 2.8.7-dev.5 §7.76：原共享实例/维护门禁后、权威经历启动前只读协议检查；未知拒绝业务运行；已知单向迁移及原可信恢复保留；主 Session 桥状态读取错误暂停本实例自动桥任务；不改变 Life 选择与预算。
 %% 2.8.7-dev.5 §7.75：派生向量 schema2 SQLite 行级事务、旧件自动无损迁移及原权威复核；32000 dev 向量（旧格式无 SQLite 仍10000），经历8000/12 MiB；不回读已切换旧索引，分盘/停机备份/诊断隐私同步。
@@ -1816,7 +1818,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% dev.22 主人私信有限写入首批：原统一终止选择、当前来信明确委托及已核验 BV -> 原 Life 接纳/原私信领取 -> 原 MCP 精确一次性提交与真实回执；点赞/指定已有收藏夹/核验作者关注，未知不重试；正文类跨渠道外发尚未接通。
 
 %% dev.5 §7.40：待办同轮引用复用原事务、感受及 E 结算，终态不补造。
-  todoFeeling287["父搜索/子候选已完成读取；精确视觉/略看 → 原后继决定；普通已核验父搜索可选 CP2 想法；主 Session 观看待办 → 原领取轮次引用"]
+  todoFeeling287["父搜索/子候选已完成读取；精确视觉/略看 → 原后继决定；已核验父搜索的子选择可附想法，超限保留父回执；主 Session 观看待办 → 原领取轮次引用"]
   todoFeeling287 -.-> lifeVideoFeeling287
   todoFeeling287 -.-> lifeActionImprint287
 %% @code todoFeeling287 | lib/autonomous-planner.mjs | const considerChildrenCore=
@@ -1831,7 +1833,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerTodoActionProof(
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
 
-  retainedThoughts64 -.->|合适的原内部决策，有限上下文| planner
+  retainedThoughts64 -.->|按最近修改投影完整条目，限 2400 字符| planner
   planner -.->|可选意愿更新，精确账号及引用复核| retainedThoughts64
 %% @code retainedThoughts64 | lib/life-opportunities.mjs | const updateThoughts=
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
@@ -1840,6 +1842,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% 2.8.7-dev.5 §7.80 自主生活 CP4，续章状态 512，兼容动作可省略非视觉原因。提供想法协议时主决策与子选择限 4096，续章限 3600，超限整份拒绝。
 %% 2.8.7-dev.5 §7.78：批准正式启用16000逻辑经历/24 MiB，便携仅 life-memory/episodic.json 单文件上限联动；原其他文件16 MiB、总192 MiB、私密反思读取12 MiB、归档30000、向量32000/旧10000及自然衰减、隐私、恢复不变。架构接线不变。
 %% 2.8.7-dev.5 §7.76：原共享实例/维护门禁后、权威经历启动前只读协议检查；未知拒绝业务运行；已知单向迁移及原可信恢复保留；主 Session 桥状态读取错误暂停本实例自动桥任务；不改变 Life 选择与预算。
 %% 2.8.7-dev.5 §7.75：派生向量 schema2 SQLite 行级事务、旧件自动无损迁移及原权威复核；32000 dev 向量（旧格式无 SQLite 仍10000），经历8000/12 MiB；不回读已切换旧索引，分盘/停机备份/诊断隐私同步。
@@ -2641,7 +2644,7 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 %% dev.22 主人私信有限写入首批：原统一终止选择、当前来信明确委托及已核验 BV -> 原 Life 接纳/原私信领取 -> 原 MCP 精确一次性提交与真实回执；点赞/指定已有收藏夹/核验作者关注，未知不重试；正文类跨渠道外发尚未接通。
 
 %% dev.5 §7.40：待办同轮引用复用原事务、感受及 E 结算，终态不补造。
-  todoFeeling287["父搜索/子候选已完成读取；精确视觉/略看 → 原后继决定；普通已核验父搜索可选 CP2 想法；主 Session 观看待办 → 原领取轮次引用"]
+  todoFeeling287["父搜索/子候选已完成读取；精确视觉/略看 → 原后继决定；已核验父搜索的子选择可附想法，超限保留父回执；主 Session 观看待办 → 原领取轮次引用"]
   todoFeeling287 -.-> lifeVideoFeeling287
   todoFeeling287 -.-> lifeActionImprint287
 %% @code todoFeeling287 | lib/autonomous-planner.mjs | const considerChildrenCore=
@@ -2661,6 +2664,7 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% 2.8.7-dev.5 §7.80 自主生活 CP4，续章状态 512，兼容动作可省略非视觉原因。提供想法协议时主决策与子选择限 4096，续章限 3600，超限整份拒绝。
 %% 2.8.7-dev.5 §7.78：批准正式启用16000逻辑经历/24 MiB，便携仅 life-memory/episodic.json 单文件上限联动；原其他文件16 MiB、总192 MiB、私密反思读取12 MiB、归档30000、向量32000/旧10000及自然衰减、隐私、恢复不变。架构接线不变。
 %% 2.8.7-dev.5 §7.76：原共享实例/维护门禁后、权威经历启动前只读协议检查；未知拒绝业务运行；已知单向迁移及原可信恢复保留；主 Session 桥状态读取错误暂停本实例自动桥任务；不改变 Life 选择与预算。
 %% 2.8.7-dev.5 §7.75：派生向量 schema2 SQLite 行级事务、旧件自动无损迁移及原权威复核；32000 dev 向量（旧格式无 SQLite 仍10000），经历8000/12 MiB；不回读已切换旧索引，分盘/停机备份/诊断隐私同步。
@@ -3385,7 +3389,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% dev.22 主人私信有限写入首批：原统一终止选择、当前来信明确委托及已核验 BV -> 原 Life 接纳/原私信领取 -> 原 MCP 精确一次性提交与真实回执；点赞/指定已有收藏夹/核验作者关注，未知不重试；正文类跨渠道外发尚未接通。
 
 %% dev.5 §7.40：待办同轮引用复用原事务、感受及 E 结算，终态不补造。
-  todoFeeling287["父搜索/子候选已完成读取；精确视觉/略看 → 原后继决定；普通已核验父搜索可选 CP2 想法；主 Session 观看待办 → 原领取轮次引用"]
+  todoFeeling287["父搜索/子候选已完成读取；精确视觉/略看 → 原后继决定；已核验父搜索的子选择可附想法，超限保留父回执；主 Session 观看待办 → 原领取轮次引用"]
   todoFeeling287 -.-> lifeVideoFeeling287
   todoFeeling287 -.-> lifeActionImprint287
 %% @code todoFeeling287 | lib/autonomous-planner.mjs | const considerChildrenCore=

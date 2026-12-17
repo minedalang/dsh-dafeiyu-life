@@ -33,7 +33,7 @@ const validVisual={ok:true,action:'watch',bvid:BV,viewDepth:'standard',info:{bvi
  {kind:'preview_visual_analysis',status:'analyzed',timePointsMs:[5000,10000]}]},
  perceptionHandoff:{video:{source:'low-resolution-preview',frameCount:2,frameTimesMs:[5000,10000],modelDescription:'真实场景变化'}}}
 const temp=async run=>{const dir=mkdtempSync(join(tmpdir(),'life-host-home-'));try{await run(dir)}finally{rmSync(dir,{recursive:true,force:true})}}
-function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=candidates,changeDuringRead=false,visual=validVisual,selectionMode='ok',native=false,homeEnabled=true,primary='browse_home',searchChoice='search',capabilityUnavailable=false,now=()=>T,primaryChoice=null,encounter=null,searchMemory={},onSearchPrompt=null,onContinuationPrompt=null}={}){
+function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=candidates,changeDuringRead=false,visual=validVisual,selectionMode='ok',native=false,homeEnabled=true,primary='browse_home',searchChoice='search',capabilityUnavailable=false,now=()=>T,primaryChoice=null,hostReply=null,encounter=null,searchMemory={},onSearchPrompt=null,onContinuationPrompt=null}={}){
  const cfg={...config(),homeRecommendationsEnabled:homeEnabled,agentFollowEnabled:Boolean(encounter)},calls=[],prompts=[];let current=true,modelCalls=0,accountGeneration=0
  const store=createLifeOpportunities({stateDir:dir,getCredential:()=>cred,now})
  const events=createLifeAgentEvents({stateDir:dir,getAccountTag:()=>scope,now})
@@ -56,7 +56,7 @@ function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=c
   recordLifeVideoVisual:(...a)=>store.recordVideoVisual(...a),hasVerifiedLifeVideoVisual:(...a)=>store.hasVerifiedVideoVisual(...a),
   canLifeSearchPublicTopic:()=>native,publicTopicAvailable:(...a)=>store.publicTopicAvailable(...a),beginLifePublicTopic:(...a)=>store.beginPublicTopicExploration(...a),
   executeLifePublicTopicSearch:async(topic,tag,generation,isCurrent)=>{assert.equal(tag,scope);assert.equal(isCurrent(),true);calls.push('search');return {ok:true,topic,videos:candidates.videos}},
-  invokeModel:async prompt=>{prompts.push(prompt);const n=modelCalls++;if(n===0&&primaryChoice)return JSON.stringify(primaryChoice(store));if(n===0)return JSON.stringify(primary==='search_public_topic'?{action:primary}:{action:primary,reason:'想随便看看',...(primary==='use_capability'?{capability:'bilibili.video-explore'}:{})});
+  invokeModel:async (prompt,maxChars)=>{prompts.push(prompt);const n=modelCalls++;if(hostReply)return hostReply(prompt,maxChars,n);if(n===0&&primaryChoice)return JSON.stringify(primaryChoice(store));if(n===0)return JSON.stringify(primary==='search_public_topic'?{action:primary}:{action:primary,reason:'想随便看看',...(primary==='use_capability'?{capability:'bilibili.video-explore'}:{})});
     if(prompt.includes('【Life 公开主题独立上下文】'))return JSON.stringify(onSearchPrompt?onSearchPrompt(prompt):searchChoice==='stop'?{action:'stop'}:{action:'search',topic:'天文科普'});
     const action=choices[n-(primary==='search_public_topic'?2:1)]||'stop',id=(primary==='browse_home'?store.continuations({limit:20}).find(x=>x.sourceId===READ):store.continuations()[0])?.id
     const override=onContinuationPrompt?.(prompt,action,id,()=>{accountGeneration++});if(override)return JSON.stringify(override)
@@ -754,10 +754,11 @@ for(const mode of ['completed','after-metadata','not-ready','revoked','roundtrip
  }finally{gateway.close()}
 }))
 
-for(const mode of ['draft','confirmed','unknown','silence','expired','during-draft','wrong-id','disabled','manual'])test('CP3 nonvisual attention: historical public words '+mode,()=>temp(async dir=>{
+for(const mode of ['draft','confirmed','unknown','silence','expired','during-draft','wrong-id','disabled','manual','after-metadata','invalid-reason'])test('CP3 nonvisual attention: historical public words '+mode,()=>temp(async dir=>{
  const {createDailyDynamic}=await import('../lib/daily-dynamic.mjs')
  const {createLifeWillingness}=await import('../lib/life-willingness.mjs')
  let clock=T,draftCalls=0,draftPrompt='',publishes=0,verified=0,r
+ const afterRead=['after-metadata','invalid-reason'].includes(mode),nextThought='下次想再听听别的看法'
  const thought='以后想整理自己在公开讨论里的认识',publicWords='我觉得慢慢讨论比急着给标准答案更有意思，这个话题我还想继续想想。',incoming='未回复的外界私人联系方式不应进入公开表达',foreign='其他账号自己的公开评论'
  const gateway=createLifeMemoryGateway({dataDir:dir,getConfig:()=>({mainSessionMemoryHalfLifeDays:15}),getAccountTag:()=>scope,now:()=>clock})
  try{
@@ -765,18 +766,26 @@ for(const mode of ['draft','confirmed','unknown','silence','expired','during-dra
   const sources=gateway.publicSocialEvidence();assert.equal(sources.length,1);const exact=sources[0];assert.equal(exact.ownText,publicWords)
   const life=createLifeWillingness({dataDir:dir,getConfig:()=>({masterEnabled:true,lifeAgentMode:'active'}),getAccountTag:()=>scope,getContext:()=>({}),now:()=>T,invokeModel:async()=>assert.fail('no separate willingness vote')})
   const engine=createDailyDynamic({dataDir:dir,now:()=>T,getConfig:()=>({accountTag:scope,masterEnabled:true,dailyDynamicEnabled:mode!=='disabled',dailyDynamicDraftOnly:!['confirmed','unknown'].includes(mode),dailyDynamicDailyLimit:2}),plannerIntegrated:true,adoptPlannerDraft:p=>life.adoptOwnerDraftDecision(p),verifyLife:(...a)=>life.verify(...a),recordLife:(...a)=>life.receipt(...a),getPublicVideos:(ids,options)=>gateway.publicVideoEvidence(40,{ids,...options}),getPublicSocial:ids=>gateway.publicSocialEvidence(24,{ids}),chooseLife:async()=>assert.fail('no additional Life decision'),invokeModel:async p=>{draftCalls++;draftPrompt=p;if(mode==='during-draft')clock+=240*86400000;return JSON.stringify(mode==='silence'?{should_post:false}:{should_post:true,text:'认真倾听不同的意见，或许比急着找到唯一答案更有意思。我想以后还能慢慢和大家讨论。',source_bvids:[],source_memory_ids:[exact.id],evidence_claims:[{type:'public_conversation',id:exact.id}]})},publish:async()=>{publishes++;if(mode==='unknown')throw Error('simulated uncertain publication');return {status:'api_accepted_unverified',dynamic_id:'123456789012345'}},verifyPublished:async()=>{verified++;return {verified:true,source:'platform-read-after-write'}},onVerifiedPublished:()=>true})
-  r=rig(dir,{native:true,choices:['write_dynamic'],primaryChoice:()=>({action:'browse_home',intention_updates:[{op:'retain',text:thought}]}),searchMemory:{getDynamicExpression:o=>engine.preparePlannerExpression(o),getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req)},onContinuationPrompt:(prompt,action,id)=>{
+  r=rig(dir,{native:true,choices:afterRead?['inspect_exploration','write_dynamic']:['write_dynamic'],primaryChoice:()=>({action:'browse_home',intention_updates:[{op:'retain',text:thought}]}),searchMemory:{getDynamicExpression:o=>engine.preparePlannerExpression(o),getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req)},onContinuationPrompt:(prompt,action,id)=>{
+   if(action==='inspect_exploration')return {action,id,bvid:BV}
    const menu=JSON.parse(prompt.split('当前合法行动菜单：').at(-1).split('\n【自己选择保留的想法')[0]),offer=menu.find(x=>x.action==='write_dynamic')
    assert.equal(Boolean(offer),!['manual','disabled'].includes(mode));if(!offer)return {action:'stop',stopReasonCode:'rest'}
    assert.match(prompt,new RegExp(thought));assert.match(offer.note,/不是本次新观察/);assert.equal(offer.sources.length,1);assert.equal(offer.sources[0].id,exact.id);assert.equal(offer.sources[0].kind,'public-speech');assert.equal(offer.sources[0].fishText,publicWords);assert.ok(!prompt.includes(incoming));assert.ok(!prompt.includes(foreign))
+   if(afterRead){
+    assert.ok(menu.some(x=>x.action==='observe_video'))
+    assert.doesNotMatch(prompt,/必须额外返回 nonVisualReasonCode/)
+    return {action:'write_dynamic',id,sourceIds:[exact.id],intention_updates:[{op:'retain',text:nextThought}],...(mode==='invalid-reason'?{nonVisualReasonCode:'other_action'}:{})}
+   }
    if(mode==='expired')clock+=240*86400000
    return {action:'write_dynamic',id,sourceIds:[mode==='wrong-id'?'e-000000000000000000':exact.id]}
   }})
   const result=mode==='manual'?await r.planner.startManualVideo():await r.planner.tick()
-  assert.deepEqual(r.calls,['home']);const original=r.store.intentions({includeClosed:true,limit:20}).find(x=>x.sourceId===READ);assert.ok(original);assert.equal(original.episodeSteps,1);assert.notEqual(original.status,'completed')
-  assert.equal(draftCalls,['draft','confirmed','unknown','silence','during-draft'].includes(mode)?1:0)
-  if(draftCalls){assert.ok(draftPrompt.includes(publicWords));assert.ok(!draftPrompt.includes(thought));assert.ok(!draftPrompt.includes(incoming));assert.ok(!draftPrompt.includes(foreign))}
-  if(['draft','confirmed','unknown'].includes(mode)){assert.equal(result.continuation.reason,{draft:'dynamic-draft-created',confirmed:'dynamic-publish-confirmed',unknown:'dynamic-publish-unknown'}[mode],JSON.stringify(result));assert.equal(result.continuation.executed,0);assert.equal(engine.list()[0].status,mode==='unknown'?'uncertain':mode);assert.equal(engine.list()[0].sourceProof.social[0].id,exact.id);assert.deepEqual(engine.list()[0].source_bvids,[]);assert.equal(engine.status().autoAttemptsToday,1)}
+  if(mode==='invalid-reason')assert.equal(result.continuation.reason,'invalid-model-output')
+  if(afterRead)assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),mode==='after-metadata'?[thought,nextThought]:[thought])
+  assert.deepEqual(r.calls,afterRead?['home','metadata']:['home']);const original=r.store.intentions({includeClosed:true,limit:20}).find(x=>x.sourceId===READ);assert.ok(original);assert.equal(original.episodeSteps,afterRead?2:1);assert.notEqual(original.status,'completed')
+  assert.equal(draftCalls,['after-metadata','draft','confirmed','unknown','silence','during-draft'].includes(mode)?1:0)
+  if(draftCalls){assert.ok(!draftPrompt.includes(nextThought));assert.ok(draftPrompt.includes(publicWords));assert.ok(!draftPrompt.includes(thought));assert.ok(!draftPrompt.includes(incoming));assert.ok(!draftPrompt.includes(foreign))}
+  if(['after-metadata','draft','confirmed','unknown'].includes(mode)){assert.equal(result.continuation.reason,{'after-metadata':'dynamic-draft-created',draft:'dynamic-draft-created',confirmed:'dynamic-publish-confirmed',unknown:'dynamic-publish-unknown'}[mode],JSON.stringify(result));assert.equal(result.continuation.executed,afterRead?1:0);assert.equal(engine.list()[0].status,mode==='unknown'?'uncertain':afterRead?'draft':mode);assert.equal(engine.list()[0].sourceProof.social[0].id,exact.id);assert.deepEqual(engine.list()[0].source_bvids,[]);assert.equal(engine.status().autoAttemptsToday,1)}
   else {assert.deepEqual(engine.list(),[]);if(!draftCalls)assert.equal(engine.status().autoAttemptsToday,0)}
   assert.equal(publishes,['confirmed','unknown'].includes(mode)?1:0);assert.equal(verified,mode==='confirmed'?1:0)
  }finally{gateway.close()}
@@ -845,4 +854,99 @@ for(const mode of ['new-activity','rewrite','cancel','invalid','manual','generat
  if(success){assert.equal(branch.topic,final);assert.equal(branch.episodeSteps,1);assert.equal(r.modelCalls,3);assert.equal(out.continuation.reason,'branched-to-public-topic')}
  else if(['invalid','manual'].includes(mode))assert.equal(out.continuation.reason,'invalid-public-search-parameters')
  else if(['generation','time-window'].includes(mode))assert.equal(out.continuation.reason,'public-search-scope-changed')
+}))
+
+test('CP4 same seven current feelings reach primary and continuation without history',()=>temp(async dir=>{
+ const {createEmotionalState}=await import('../lib/emotional-state.mjs')
+ const {projectLifeDecisionState}=await import('../lib/life-system-integration.mjs')
+ const emotions=createEmotionalState({dataDir:dir,now:()=>T})
+ const additionalFeelings=['curious','warm','calm','tired','sad','irritated'].map(mood=>({mood,intensity:1}))
+ assert.ok(emotions.update({mood:'joyful',intensity:3,additionalFeelings,summary:'PRIVATE_EMOTION_HISTORY'}).ok)
+ const getLifeState=()=>emotions.snapshot({includeHistory:false})
+ const state=projectLifeDecisionState(getLifeState())
+ assert.equal(state.layers.feelings.length,7)
+ const r=rig(dir,{choices:['stop'],searchMemory:{getLifeState}})
+ await r.planner.tick()
+ assert.equal(r.prompts.length,2)
+ for(const p of r.prompts){
+  assert.ok(p.includes('"lifeState":'+JSON.stringify(state)))
+  assert.ok(!p.includes('PRIVATE_EMOTION_HISTORY'))
+ }
+ const {continuationPrompt}=await import('../lib/life-continuation.mjs')
+ const max={...state,energy:100,curiosity:100,sociality:100,layers:{...state.layers,longTermMood:-100,shortTermValence:-100,feelings:state.layers.feelings.map(f=>({...f,intensity:100}))}}
+ for(const lifeState of [max,{status:'disabled'},{status:'unavailable'},{status:'current',layers:{status:'uninitialized'}}]){
+  const world={publicInterests:['海'.repeat(1000)]}
+  const p=continuationPrompt([],'',{lifeSituation:{lifeState,...world}})
+  assert.ok(p.includes(JSON.stringify({lifeState})))
+  assert.ok(p.includes(JSON.stringify(world)))
+ }
+}))
+
+// Stream through the real host adapter, including its trim-then-slice boundary.
+for(const stage of ['primary','continuation'])for(const mode of ['long','exact','over','two-objects','legacy'])
+test('CP4 decision boundary '+stage+' '+mode,()=>temp(async dir=>{
+ const {runHostModelText}=await import('../lib/host-model-call.mjs')
+ const limit=stage==='primary'?4096:3600
+ const thoughts=['星'.repeat(480),'海'.repeat(480)]
+ const updates=thoughts.map(text=>({op:'retain',text}))
+ const limits=[]
+ const r=rig(dir,{searchMemory:mode==='legacy'?{}:{getRetainedThoughts:s=>r.store.retainedThoughts(s),updateRetainedThoughts:req=>r.store.updateThoughts(req)},
+  hostReply:(prompt,maxChars,n)=>{
+   if(stage==='continuation'&&n===0)return '{"action":"browse_home"}'
+   limits.push(maxChars)
+   const invalid=mode==='two-objects'
+   const action=invalid?(stage==='primary'?{action:'browse_home'}:{action:'inspect_exploration',bvid:BV}):
+    stage==='primary'?{action:'skip'}:{action:'stop',stopReasonCode:'rest'}
+   let text=JSON.stringify({...action,...(mode==='legacy'?{}:{intention_updates:updates})})
+   if(invalid)text=text.padEnd(limit)+'{}'
+   if(mode==='over'||mode==='exact')text=text.slice(0,-1).padEnd(limit-(mode==='exact'?1:0))+'}'
+   const llm={listProviders:()=>[{id:'local'}],async *stream(){
+    yield {type:'text-delta',text}
+    yield {type:'finish',reason:{kind:'stop'}}
+   }}
+   return runHostModelText({llm,selection:{provider:'local',model:'test'},prompt,maxChars})
+  }})
+ const result=await r.planner.tick()
+ assert.deepEqual(r.calls,stage==='primary'?[]:['home'])
+ assert.deepEqual(limits,[mode==='legacy'?(stage==='primary'?1000:1100):limit+1])
+ const accepted=['long','exact'].includes(mode)
+ assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),accepted?thoughts:[])
+ if(stage==='continuation'){
+  assert.equal(result.result,'verified-home-candidates')
+  assert.equal(result.continuation.reason,accepted||mode==='legacy'?'fish-chose-rest':'invalid-model-output')
+ }else if(accepted)assert.equal(result.action,'skip')
+ else if(mode!=='legacy')assert.equal(result.diagnosticCode,'model-json-invalid')
+}))
+
+test('CP4 direct public comment menu still withholds private thoughts and keeps the original cap',()=>temp(async dir=>{
+ const marker='想私下和主人聊聊这本书',limits=[]
+ const r=rig(dir,{native:true,searchMemory:{
+  getLifeOpportunities:()=>[{id:'a'.repeat(24),source:'friend-shared-bili-link',kind:'dynamic',status:'inspected',eligible:true,authorVerified:true,commentable:true,summary:'家常菜'}],
+  getRetainedThoughts:t=>r.store.retainedThoughts(t),updateRetainedThoughts:req=>r.store.updateThoughts(req)
+ },hostReply:(p,max)=>{limits.push(max);return '{"action":"skip"}'}})
+ Object.assign(r.cfg,{lifePublicInteractionEnabled:true,commentDailyLimit:1})
+ assert.ok(r.store.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text:marker}],isCurrent:()=>true}).ok)
+ const result=await r.planner.tick()
+ assert.equal(result.action,'skip')
+ assert.deepEqual(limits,[1000])
+ assert.match(r.prompts[0],/"action":"comment_shared_dynamic"/)
+ assert.doesNotMatch(r.prompts[0],/intention_updates|public_topic_proposal/)
+ assert.ok(!r.prompts[0].includes(marker))
+ assert.deepEqual(r.calls,[])
+}))
+
+test('CP4 continuation reselection uses the same complete response boundary and discards the first proposal',()=>temp(async dir=>{
+ const limits=[],thoughts=['星'.repeat(480),'海'.repeat(480),'月'.repeat(480)]
+ const r=rig(dir,{searchMemory:{getRetainedThoughts:t=>r.store.retainedThoughts(t),updateRetainedThoughts:req=>r.store.updateThoughts(req)},
+  hostReply:(p,max,n)=>{
+   limits.push(max)
+   if(!n)return '{"action":"browse_home"}'
+   if(n===1)return JSON.stringify({action:'inspect_exploration',bvid:'BV1234567890',intention_updates:[{op:'retain',text:'无效目标不应留下这条想法'}]})
+   return JSON.stringify({action:'stop',stopReasonCode:'rest',intention_updates:thoughts.map(text=>({op:'retain',text}))}).slice(0,max)
+  }})
+ const result=await r.planner.tick()
+ assert.deepEqual(limits,[4097,3601,3601])
+ assert.equal(result.continuation.reason,'fish-chose-rest')
+ assert.deepEqual(r.calls,['home'])
+ assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),thoughts)
 }))

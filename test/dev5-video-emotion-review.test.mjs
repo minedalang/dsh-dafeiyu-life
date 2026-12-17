@@ -747,7 +747,7 @@ for(const engine of ['json','sqlite'])for(const imprint of [0,.8])test(`verified
 // The actual OwnerTodos transaction creates the children, and the real host
 // admission callback + coordinator + Gateway settle only the model-delivered
 // exact experience. The second child is a candidate, never a forced read.
-for(const mode of ['normal','skim','omit','duplicate','old-ref','cache','no-receipt','switch','emotion-off','forgotten','settlement-failure','terminal','legacy-parent','switch-parent-admission'])test('same-cycle search children exact feeling: '+mode,async t=>{
+for(const mode of ['normal','skim','omit','duplicate','old-ref','cache','no-receipt','switch','emotion-off','forgotten','settlement-failure','terminal','overflow','legacy-parent','switch-parent-admission'])test('same-cycle search children exact feeling: '+mode,async t=>{
  const {createOwnerTodoEngine}=await import('../lib/owner-todos.mjs')
  const {createLifeMemoryCoordinator}=await import('../lib/life-memory-coordinator.mjs')
  const {verifiedLifeActionEvent}=await import('../lib/life-action-memory.mjs')
@@ -756,7 +756,7 @@ for(const mode of ['normal','skim','omit','duplicate','old-ref','cache','no-rece
  const state=createEmotionalState({dataDir:f.dir,now:()=>f.clock,isEnabled:()=>f.cfg.emotionSystemEnabled})
  const parent=todos.add({type:'search_videos',topic:'公开音乐',title:'了解公开音乐'},{source:'owner'}).item
  assert.ok(parent);let children=[],calls=0,reads=0,videoSettles=0,actionSettles=0,generation=1,parentRef='',childRef=''
- const thought='以后想了解画面背后的故事',thoughtPrompts=[]
+ const thought='以后想了解画面背后的故事'.padEnd(480,'星'),otherThought='海'.repeat(480),thoughtPrompts=[],limits=[]
  const proofs=[]
  const coordinator=createLifeMemoryCoordinator({dataDir:f.dir,memoryGateway:f.g,lifeReflection:{addEvents:()=>({ok:true})},getAccountTag:f.account,getAccountEpoch:()=>generation,now:()=>f.clock})
  const host=readFileSync(new URL('../index.js',import.meta.url),'utf8').replaceAll('\r\n','\n')
@@ -766,7 +766,7 @@ for(const mode of ['normal','skim','omit','duplicate','old-ref','cache','no-rece
  const view=(prompt,marker)=>{const line=prompt.split('\n').find(x=>x.startsWith(marker));return line?JSON.parse(line.slice(marker.length)):null}
  f.observation(99)
  const planner=createAutonomousPlanner({dataDir:f.dir,now:()=>f.clock,getConfig:()=>f.cfg,getTodos:()=>todos.list({includeClosed:true,limit:500}),getLifeAccountTag:f.account,getLifeAccountGeneration:()=>generation,
-  ...(mode==='normal'?{getRetainedThoughts:scope=>store.retainedThoughts(scope),updateRetainedThoughts:request=>store.updateThoughts(request)}:{}),
+  ...(['normal','overflow'].includes(mode)?{getRetainedThoughts:scope=>store.retainedThoughts(scope),updateRetainedThoughts:request=>store.updateThoughts(request)}:{}),
   getLifeIntentions:()=>store.continuations(),beginCompletedVideoTodo:(...a)=>store.beginCompletedVideoTodo(...a),recordLifeVideoVisual:(...a)=>store.recordVideoVisual(...a),hasVerifiedLifeVideoVisual:(...a)=>store.hasVerifiedVideoVisual(...a),
   onVerifiedRead:async proof=>{proofs.push(verifiedLifeActionEvent(proof));const admitted=await remember(proof);if(mode==='switch-parent-admission'&&proofs.length===1){generation++;f.switch(B);f.switch(account)}return mode==='legacy-parent'&&proofs.length===1?{ok:true}:admitted},
   inspectActionImprintSource:opts=>f.g.inspectActionImprintSource(opts),recordActionImprint:opts=>{actionSettles++;return f.g.recordActionImprint(opts)},
@@ -779,11 +779,15 @@ for(const mode of ['normal','skim','omit','duplicate','old-ref','cache','no-rece
     const observed=f.observation(1,{source:'owner-todo',cached:mode==='cache'})
     return {ok:true,data:mode==='no-receipt'?{...observed}:observed}
   },opts),updateTodo:(...args)=>todos.update(...args),reflect:async()=>({ok:false}),
-  invokeModel:async prompt=>{
-    calls++;thoughtPrompts.push(prompt)
+  invokeModel:async (prompt,maxChars)=>{
+    calls++;thoughtPrompts.push(prompt);limits.push(maxChars)
     const action=view(prompt,'【本轮已独立核验的实际行动】'),video=view(prompt,'【本轮新鲜视频观察】')
     if(calls===1){assert.equal(action,null);assert.equal(video,null);return JSON.stringify({action:'execute_read',id:parent.id})}
-    if(calls===2){assert.equal(Boolean(action),mode!=='legacy-parent');assert.equal(video,null);parentRef=action?.observation_ref||'';return JSON.stringify({action:'execute_read',id:children[0].id,viewDepth:mode==='skim'?'skim':'standard',...(mode==='normal'?{intention_updates:[{op:'retain',text:thought}]}:{}),...(parentRef?{observation_feelings:[{observation_ref:parentRef,emotion_imprint:0}]}:{})})}
+    if(calls===2&&mode==='overflow'){
+     const prefix=JSON.stringify({action:'execute_read',id:children[0].id,intention_updates:[{op:'retain',text:thought}]})
+     return (prefix.padEnd(4096)+'{}').slice(0,maxChars)
+    }
+    if(calls===2){assert.equal(Boolean(action),mode!=='legacy-parent');assert.equal(video,null);parentRef=action?.observation_ref||'';return JSON.stringify({action:'execute_read',id:children[0].id,viewDepth:mode==='skim'?'skim':'standard',...(mode==='normal'?{intention_updates:[{op:'retain',text:thought},{op:'retain',text:otherThought}]}:{}),...(parentRef?{observation_feelings:[{observation_ref:parentRef,emotion_imprint:0}]}:{})}).slice(0,maxChars)}
     assert.equal(calls,3)
     assert.equal(Boolean(video),!['skim','cache','no-receipt'].includes(mode));assert.equal(Boolean(action),mode==='skim')
     childRef=(video||action)?.observation_ref||''
@@ -796,6 +800,17 @@ for(const mode of ['normal','skim','omit','duplicate','old-ref','cache','no-rece
     return JSON.stringify({action:'skip',observation_feelings,...(mode==='normal'?{intention_updates:[{op:'revise',id:store.retainedThoughts(account)[0]?.id,text:'以后想继续了解这个故事'}]}:{})})
   }})
  const result=await planner.tick({force:true});assert.equal(result.result,'done',JSON.stringify(result))
+ if(mode==='overflow'){
+  assert.equal(reads,1)
+  assert.deepEqual(limits,[4097,4097])
+  assert.equal(todos.list({includeClosed:true,limit:500}).find(x=>x.id===parent.id)?.status,'done')
+  assert.equal(todos.list({includeClosed:true,limit:500}).find(x=>x.id===children[0].id)?.status,'open')
+  assert.deepEqual(store.retainedThoughts(account),[])
+  assert.equal(actionSettles+videoSettles,0)
+  return
+ }
+ if(mode==='normal')assert.deepEqual(limits,[4097,4097,4097])
+ if(mode==='skim')assert.deepEqual(limits,[1000,800,800])
  if(mode==='switch-parent-admission'){assert.equal(result.diagnosticCode,'life-account-changed');assert.equal(calls,1);assert.equal(reads,1);assert.equal(actionSettles,0);assert.equal(videoSettles,0);assert.equal(todos.list({includeClosed:true,limit:500}).find(x=>x.id===parent.id)?.status,'done');assert.equal(f.g.decay().data.episodes.find(e=>e.key===proofs[0]?.key)?.emotionImprint,undefined);return}
  assert.equal(calls,mode==='terminal'?2:3,JSON.stringify(result));assert.equal(reads,2)
  assert.equal(todos.list({includeClosed:true,limit:500}).find(x=>x.id===children[0].id)?.status,'done')
@@ -808,7 +823,7 @@ for(const mode of ['normal','skim','omit','duplicate','old-ref','cache','no-rece
  assert.equal(actionSettles,mode==='legacy-parent'?0:mode==='skim'?2:1)
  assert.equal(videoSettles,['normal','legacy-parent','forgotten','settlement-failure'].includes(mode)?1:0)
  assert.equal(state.snapshot().history.some(x=>x.source==='video-model'),mode==='normal')
- if(mode==='normal'){assert.match(thoughtPrompts[1],/intention_updates/);assert.ok(thoughtPrompts[2].includes(thought));assert.deepEqual(store.retainedThoughts(account).map(x=>x.text),['以后想继续了解这个故事'])}
+ if(mode==='normal'){assert.match(thoughtPrompts[1],/intention_updates/);assert.ok(thoughtPrompts[2].includes(thought));assert.deepEqual(store.retainedThoughts(account).map(x=>x.text),['以后想继续了解这个故事',otherThought])}
 })
 
 for(const mode of ['normal','cached','unclaimed','switch-during-read','wrong-result','emotion-off','non-role'])test('main Session explicit TODO exact observation: '+mode,async t=>{

@@ -104,7 +104,7 @@ test('metadata-only diary renders actual voluntary and technical continuation re
  for(const [code,label] of [['fish-chose-prefer-text','想先阅读文字'],['fish-chose-enough-evidence','现有资料已足够'],
    ['no-eligible-action','没有符合条件'],['continuation-not-started','未进入后续画面观察选择'],
    ['target-not-offered','选择了本轮没有提供'],['model-stop-reason-missing','模型没有按要求返回'],
-   ['model-nonvisual-reason-missing','没有按要求返回不看画面的原因'],['fish-chose-other-action','更想先做其他探索动作']]){
+   ['model-nonvisual-reason-missing','未附带不看画面的原因'],['fish-chose-other-action','更想先做其他探索动作']]){
   const row=buildLifeTimeline({now:t+20000,days:3,lifeDecisions:[{...base,continuationResultCode:code}],
    explorationEvidence:evidence}).find(x=>x.type==='life-read')
   assert.match(row.detail,new RegExp(label))
