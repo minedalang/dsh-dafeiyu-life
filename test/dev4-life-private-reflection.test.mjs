@@ -157,3 +157,26 @@ test('dev147 原始否定、引用或偏好句子不能触发固定私人认知�
  assert.equal(preparePrivateLifeEvent({...base,text:'我的验证码是123456',semanticSummary}),null)
  assert.equal(preparePrivateLifeEvent({...base,role:'stranger',text,semanticSummary}),null)
 })
+
+
+test('CP5-B actual owner reflection is recalled from exact live same-account sources only',async()=>{
+ const dir=mk();let clock=at+10,tag=ACCOUNT_TAG,modelCalls=0
+ const memory=createLifeMemoryGateway({dataDir:dir,getConfig:config,now:()=>clock,getAccountTag:()=>tag})
+ const one=preparePrivateLifeEvent({source:'owner-dm',role:'owner',uid:'123',accountTag:ACCOUNT_TAG,eventId:'owner-reflection-one',text:'我想慢慢学习',semanticSummary:'主人提到学习时希望保留耐心和自由。',at})
+ const two=preparePrivateLifeEvent({source:'owner-session',role:'owner',accountTag:ACCOUNT_TAG,eventId:'owner-reflection-two',text:'可以慢慢理解',semanticSummary:'主人交流中提到理解复杂问题需要时间。',at:at+1})
+ const friend=preparePrivateLifeEvent({source:'friend-dm',role:'friend',uid:'456',accountTag:ACCOUNT_TAG,eventId:'friend-reflection',text:'我喜欢游戏',semanticSummary:'对方提及游戏相关兴趣与交流。',at})
+ const recognition='我发现耐心倾听比急着得出结论更重要'
+ const reflection=createLifeReflection({dataDir:dir,getConfig:config,memoryGateway:memory,now:()=>clock,getAccountTag:()=>tag,commitMemories:()=>{throw Error('private must not be public')},
+  invokeModel:async prompt=>{modelCalls++;const rows=JSON.parse(prompt.match(/<candidate_data>(.*?)<\/candidate_data>/s)[1]);return JSON.stringify({memories:[{candidate_ids:rows.map(x=>x.id),kind:'relationship',insight:recognition,behavior:'以后我会多留意交流中的真实感受',importance:.7}],mood_update:{mood:'neutral',intensity:0}})},logger:{warn(){}}})
+ try{
+  assert.ok(one&&two&&friend);assert.equal(memory.recordEvents([one,two,friend]).added,3)
+  reflection.addEvents([one,two],{accountTag:tag});const result=await reflection.reflect({force:true});assert.equal(result.created,1,JSON.stringify(result));assert.equal(modelCalls,1)
+  const rows=memory.ownerInnerRecognitionContext({accountTag:tag});assert.equal(rows.length,1);assert.match(rows[0].summary,new RegExp(recognition));assert.equal(rows[0].source,'owner-reflection')
+  assert.deepEqual(memory.ownerInnerRecognitionContext({accountTag:tag,ids:[rows[0].id]}),rows)
+  assert.equal(memory.publicSocialEvidence().length,0)
+  assert.equal(memory.recordPrivateInsights([{text:'我记得对方讨论游戏中的一些问题',visibility:'friend-private',subjectUid:'456',sourceKey:friend.key}]).added,1)
+  assert.deepEqual(memory.ownerInnerRecognitionContext({accountTag:tag}),rows)
+  tag='b'.repeat(16);assert.deepEqual(memory.ownerInnerRecognitionContext({accountTag:tag}),[]);assert.deepEqual(memory.ownerInnerRecognitionContext({accountTag:ACCOUNT_TAG}),[])
+  tag=ACCOUNT_TAG;clock+=200*86400000;assert.deepEqual(memory.ownerInnerRecognitionContext({accountTag:tag,ids:[rows[0].id]}),[])
+ }finally{memory.close();rmSync(dir,{recursive:true,force:true})}
+})

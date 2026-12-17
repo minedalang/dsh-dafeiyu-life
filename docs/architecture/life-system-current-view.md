@@ -5,6 +5,7 @@
 ## 一、系统全景
 
 ```mermaid
+%% 2.8.7-dev.5 §7.86 CP5-B 第一批：活体私人认识仅内在；公开措辞可延续本人已公开文字，原预算、证据与权限不变。
 %% 2.8.7-dev.5 §7.85 CP5-A：原普通 Life 私密考虑与必要公开参数分离，原预算、同一人格、目标、回执与权限不变；直接写入隔离迁移仅限定普通入口。
 %% 2.8.7-dev.5 §7.81 CP4 第二阶段：实际视觉区字段精确核验、重复候选去重、处境先于工具、可选停止原因、同账号临时会话技术暂停、脱敏诊断；不增调用或授权。
 %% 2.8.7-dev.5 §7.80 自主生活 CP4，续章状态 512，兼容动作可省略非视觉原因。提供想法协议时主决策与子选择限 4096，续章限 3600，超限整份拒绝。
@@ -1125,22 +1126,24 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   innerLife82 -.->|复用原准入和同一主选择| planner
   planner -.->|consider_inner_life：可选保留、修改、放下或无更新| innerLife82
 %% @code innerLife82 | lib/autonomous-planner.mjs | const ordinaryInnerLife=
-  quietOwner84["仅普通内在窗口：活体低敏主人及主 Session 摘要；独处或休息，无外发"]
+  quietOwner84["仅普通内在窗口：活体低敏主人及主 Session 摘要、本人主人域反思认识；独处或休息，无外发"]
   lifeHistory287 -.->|无外部候选时，活体公开历史与认识| innerLife82
   gateway -.-> quietOwner84
   quietOwner84 -.-> innerLife82
   %% @code quietOwner84 | index.js | getLifeQuietOwnerExperiences:({accountTag})=>
+  %% @code quietOwner84 | lib/life-memory-gateway.mjs | function ownerInnerRecognitionContext(
 %% @code retainedThoughts64 | lib/life-opportunities.mjs | const updateThoughts=
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
 
 %% §7.83：原普通续章可选 consider_inner_life；原活动保留、不再唤醒，原公开评论隔离不变。历史本人公开行动/词源在原 1100 字符预算内逐条完整交付，当前性复验。
   episodeContinuation -.->|原续章的私密选择，无新增调用| innerLife82
 
-  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度；无私密原文，无新意愿投票，失败不发"]
+  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度、本人已公开文字；无私密原文，无新意愿投票，失败不发"]
   planner -.->|精确选择，非正文| publicWording85
   episodeContinuation -.->|原续章已选写入| publicWording85
   publicWording85 -.->|原写入门禁与回执| videoWrite
 %% @code publicWording85 | lib/life-continuation.mjs | export function publicWritePrompt(
+%% @code publicWording85 | lib/life-continuation.mjs | function publicExpressionEvidence(
 %% @code publicWording85 | lib/life-continuation.mjs | export function publicSharedDynamicPrompt(
 %% @code publicWording85 | lib/autonomous-planner.mjs | const privateWriteSelection=
 %% @code publicWording85 | lib/autonomous-planner.mjs | const privateSharedWrites=
@@ -1150,6 +1153,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 ## 二、八类候选细目
 
 ```mermaid
+%% 2.8.7-dev.5 §7.86 CP5-B 第一批：活体私人认识仅内在；公开措辞可延续本人已公开文字，原预算、证据与权限不变。
 %% 2.8.7-dev.5 §7.85 CP5-A：原普通 Life 私密考虑与必要公开参数分离，原预算、同一人格、目标、回执与权限不变；直接写入隔离迁移仅限定普通入口。
 %% 2.8.7-dev.5 §7.81 CP4 第二阶段：实际视觉区字段精确核验、重复候选去重、处境先于工具、可选停止原因、同账号临时会话技术暂停、脱敏诊断；不增调用或授权。
 %% 2.8.7-dev.5 §7.80 自主生活 CP4，续章状态 512，兼容动作可省略非视觉原因。提供想法协议时主决策与子选择限 4096，续章限 3600，超限整份拒绝。
@@ -1867,19 +1871,21 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   innerLife82 -.->|复用原准入和同一主选择| planner
   planner -.->|consider_inner_life：可选保留、修改、放下或无更新| innerLife82
 %% @code innerLife82 | lib/autonomous-planner.mjs | const ordinaryInnerLife=
-  quietOwner84["仅普通内在窗口：活体低敏主人及主 Session 摘要；独处或休息，无外发"]
+  quietOwner84["仅普通内在窗口：活体低敏主人及主 Session 摘要、本人主人域反思认识；独处或休息，无外发"]
   lifeHistory287 -.->|无外部候选时，活体公开历史与认识| innerLife82
   quietOwner84 -.-> innerLife82
   %% @code quietOwner84 | index.js | getLifeQuietOwnerExperiences:({accountTag})=>
+  %% @code quietOwner84 | lib/life-memory-gateway.mjs | function ownerInnerRecognitionContext(
 %% @code retainedThoughts64 | lib/life-opportunities.mjs | const updateThoughts=
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
 
 %% §7.83：原普通续章可选 consider_inner_life；原活动保留、不再唤醒，原公开评论隔离不变。历史本人公开行动/词源在原 1100 字符预算内逐条完整交付，当前性复验。
 
-  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度；无私密原文，无新意愿投票，失败不发"]
+  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度、本人已公开文字；无私密原文，无新意愿投票，失败不发"]
   planner -.->|私密想法仍可见；确切选择| publicWording85
   publicWording85 -.->|原预算内必要文字| planner
 %% @code publicWording85 | lib/life-continuation.mjs | export function publicWritePrompt(
+%% @code publicWording85 | lib/life-continuation.mjs | function publicExpressionEvidence(
 %% @code publicWording85 | lib/life-continuation.mjs | export function publicSharedDynamicPrompt(
 %% @code publicWording85 | lib/autonomous-planner.mjs | const privateWriteSelection=
 %% @code publicWording85 | lib/autonomous-planner.mjs | const privateSharedWrites=
@@ -1889,6 +1895,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% 2.8.7-dev.5 §7.86 CP5-B 第一批：活体私人认识仅内在；公开措辞可延续本人已公开文字，原预算、证据与权限不变。
 %% 2.8.7-dev.5 §7.85 CP5-A：原普通 Life 私密考虑与必要公开参数分离，原预算、同一人格、目标、回执与权限不变；直接写入隔离迁移仅限定普通入口。
 %% 2.8.7-dev.5 §7.81 CP4 第二阶段：实际视觉区字段精确核验、重复候选去重、处境先于工具、可选停止原因、同账号临时会话技术暂停、脱敏诊断；不增调用或授权。
 %% 2.8.7-dev.5 §7.80 自主生活 CP4，续章状态 512，兼容动作可省略非视觉原因。提供想法协议时主决策与子选择限 4096，续章限 3600，超限整份拒绝。
@@ -2709,14 +2716,16 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
 
-  quietOwner84["仅普通内在窗口：活体低敏主人及主 Session 摘要；独处或休息，无外发"]
+  quietOwner84["仅普通内在窗口：活体低敏主人及主 Session 摘要、本人主人域反思认识；独处或休息，无外发"]
   episode -.-> quietOwner84 -.-> planner
   %% @code quietOwner84 | index.js | getLifeQuietOwnerExperiences:({accountTag})=>
+  %% @code quietOwner84 | lib/life-memory-gateway.mjs | function ownerInnerRecognitionContext(
 
-  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度；无私密原文，无新意愿投票，失败不发"]
+  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度、本人已公开文字；无私密原文，无新意愿投票，失败不发"]
   planner -.-> publicWording85
   publicWording85 -.->|校验完整参数，原写入后才有真实回执| writeReceipt53
 %% @code publicWording85 | lib/life-continuation.mjs | export function publicWritePrompt(
+%% @code publicWording85 | lib/life-continuation.mjs | function publicExpressionEvidence(
 %% @code publicWording85 | lib/life-continuation.mjs | export function publicSharedDynamicPrompt(
 %% @code publicWording85 | lib/autonomous-planner.mjs | const privateWriteSelection=
 %% @code publicWording85 | lib/autonomous-planner.mjs | const privateSharedWrites=
@@ -2726,6 +2735,7 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% 2.8.7-dev.5 §7.86 CP5-B 第一批：活体私人认识仅内在；公开措辞可延续本人已公开文字，原预算、证据与权限不变。
 %% 2.8.7-dev.5 §7.85 CP5-A：原普通 Life 私密考虑与必要公开参数分离，原预算、同一人格、目标、回执与权限不变；直接写入隔离迁移仅限定普通入口。
 %% 2.8.7-dev.5 §7.81 CP4 第二阶段：实际视觉区字段精确核验、重复候选去重、处境先于工具、可选停止原因、同账号临时会话技术暂停、脱敏诊断；不增调用或授权。
 %% 2.8.7-dev.5 §7.80 自主生活 CP4，续章状态 512，兼容动作可省略非视觉原因。提供想法协议时主决策与子选择限 4096，续章限 3600，超限整份拒绝。
@@ -3469,14 +3479,16 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
 
-  quietOwner84["仅普通内在窗口：活体低敏主人及主 Session 摘要；独处或休息，无外发"]
+  quietOwner84["仅普通内在窗口：活体低敏主人及主 Session 摘要、本人主人域反思认识；独处或休息，无外发"]
   memory -.-> quietOwner84 -.-> menu
   %% @code quietOwner84 | index.js | getLifeQuietOwnerExperiences:({accountTag})=>
+  %% @code quietOwner84 | lib/life-memory-gateway.mjs | function ownerInnerRecognitionContext(
 
-  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度；无私密原文，无新意愿投票，失败不发"]
+  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度、本人已公开文字；无私密原文，无新意愿投票，失败不发"]
   menu -.->|原普通主选择或续章已选择| publicWording85
   publicWording85 -.->|原精确目标与授权| write
 %% @code publicWording85 | lib/life-continuation.mjs | export function publicWritePrompt(
+%% @code publicWording85 | lib/life-continuation.mjs | function publicExpressionEvidence(
 %% @code publicWording85 | lib/life-continuation.mjs | export function publicSharedDynamicPrompt(
 %% @code publicWording85 | lib/autonomous-planner.mjs | const privateWriteSelection=
 %% @code publicWording85 | lib/autonomous-planner.mjs | const privateSharedWrites=

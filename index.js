@@ -8601,12 +8601,21 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const current=()=>cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&
         /^[a-f0-9]{16}$/.test(accountTag)&&accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked&&automaticSession.current()
       if(!lifeMemory||!current())return null
-      const read=ids=>lifeMemory.ownerExperienceReviewCandidates({accountTag,ids})
+      const read=selected=>{
+        const experienceIds=selected===null?null:selected.filter(row=>row.source!=='owner-reflection').map(row=>row.id)
+        const recognitionIds=selected===null?null:selected.filter(row=>row.source==='owner-reflection').map(row=>row.id)
+        const experiences=experienceIds?.length===0?[]:lifeMemory.ownerExperienceReviewCandidates({accountTag,ids:experienceIds})
+        let recognitions=[]
+        if(recognitionIds?.length!==0)try{recognitions=lifeMemory.ownerInnerRecognitionContext({accountTag,ids:recognitionIds})}catch{}
+        // Share the existing four-row quiet owner budget; do not add another
+        // wake, extra model call or an independent recognition store.
+        return [...experiences,...recognitions].sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id)).slice(0,4)
+      }
       const rows=read(null)
       if(!rows.length||!current())return null
-      const ids=rows.map(row=>row.id),basis=JSON.stringify([...rows].sort((a,b)=>a.id.localeCompare(b.id)))
-      return {rows:rows.map(({id,...row})=>row),isCurrent:()=>{try{
-        return current()&&JSON.stringify([...read(ids)].sort((a,b)=>a.id.localeCompare(b.id)))===basis&&current()
+      const basis=JSON.stringify(rows)
+      return {rows:rows.map(({id,proof,...row})=>row),isCurrent:()=>{try{
+        return current()&&JSON.stringify(read(rows))===basis&&current()
       }catch{return false}}}
     },
     getLifeCompletedActions:({accountTag})=>{

@@ -620,3 +620,18 @@ for(const mode of ['collection','bundle','bundle-incomplete','bundle-reordered',
  assert.equal(result.ok,!['bundle-incomplete','bundle-reordered','extra-payload'].includes(mode))
  if(result.ok){const children=result.choice.actions||[result.choice];assert.ok(children.every(x=>x.id===ID&&x.bvid===BV&&!('expressionStyle' in x)));if(mode==='meme')assert.equal(children[0].choiceRef,ref)}
 })
+
+
+test('CP5-B optional earlier public wording never evicts current public evidence',async()=>{
+ const {publicWritePrompt,publicSharedDynamicPrompt}=await import('../lib/life-continuation.mjs')
+ const previous='已实际公开说过的历史观点',choice={action:'comment_video'}
+ const parse=(p,label)=>JSON.parse(p.split(label).at(-1))
+ const small={title:'当前标题',description:'实际公开说明'}
+ const base=parse(publicWritePrompt(choice,[],small),'公开证据：')
+ const extended=parse(publicWritePrompt(choice,[],{...small,ownPublicWords:[previous]}),'公开证据：')
+ assert.deepEqual(extended,{...base,earlierOwnPublicWords:[previous]})
+ const large={...small,description:'很长的公开描述'.repeat(150),comments:Array(4).fill('评论摘录'.repeat(60)),observationNotes:Array(6).fill('当前画面'.repeat(80))}
+ assert.deepEqual(parse(publicWritePrompt(choice,[],{...large,ownPublicWords:[previous]}),'公开证据：'),parse(publicWritePrompt(choice,[],large),'公开证据：'))
+ const dynamic={summary:'公开动态',imageObservations:['当前抽样']}
+ assert.deepEqual(parse(publicSharedDynamicPrompt({action:'comment_shared_dynamic'},dynamic,{ownPublicWords:[previous]}),'公开动态证据：'),{...dynamic,earlierOwnPublicWords:[previous]})
+})

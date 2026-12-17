@@ -1126,7 +1126,7 @@ for(const mode of ['public-history','forgotten','mixed-comment','budget'])test('
 }))
 
 // §7.84: existing history, without any retained thought or external candidate.
-for(const mode of ['owner','owner-session','public','public-action','visual','visual-unverified','empty','foreign','friend','memory-off','forget-before','forget-during','account-during','mixed','skip','unoffered','next-window','recognition'])test('quiet life from live experience: '+mode,()=>temp(async dir=>{
+for(const mode of ['owner','owner-session','public','public-action','visual','visual-unverified','empty','foreign','friend','memory-off','forget-before','forget-during','account-during','mixed','skip','unoffered','next-window','recognition','private-recognition','private-recognition-forgotten','private-recognition-revoked','private-recognition-mixed'])test('quiet life from live experience: '+mode,()=>temp(async dir=>{
  let clock=T,tag=scope,generation=0,r,ownerReads=0,n=0
  const cfg={...config(),mainSessionMemoryEnabled:mode!=='memory-off',mainSessionMemoryHalfLifeDays:15}
  const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>tag,getConfig:()=>cfg,now:()=>clock})
@@ -1134,6 +1134,13 @@ for(const mode of ['owner','owner-session','public','public-action','visual','vi
  try{
   const owner={kind:'private-social',key:'private:owner-dm:'+'1'.repeat(20),source:'owner-dm',visibility:'owner-private',subjectUid:'owner',accountTag:scope,sensitivity:'low',privacyReviewed:true,text:secret,at:T-1000}
   if(!['owner-session','public','public-action','visual','visual-unverified','empty','recognition'].includes(mode))assert.equal(gateway.recordEvents([mode==='foreign'?{...owner,accountTag:'f'.repeat(16)}:mode==='friend'?{...owner,key:'private:friend-dm:'+'2'.repeat(20),source:'friend-dm',visibility:'friend-private',subjectUid:'123'}:owner]).added,1)
+  const insight='我逐渐认识到耐心倾听比急着得出结论更重要。'
+  if(mode.startsWith('private-recognition')){
+   const stored=gateway.recordPrivateInsights([{text:insight,visibility:'owner-private',subjectUid:'owner',sourceKey:owner.key,evidenceKeys:[owner.key]}])
+   assert.equal(stored.added,1)
+   const rows=gateway.ownerInnerRecognitionContext({accountTag:scope});assert.equal(rows.length,1);assert.equal(rows[0].summary,insight)
+   if(mode==='private-recognition-forgotten'){clock+=200*86400000;assert.deepEqual(gateway.ownerInnerRecognitionContext({accountTag:scope}),[])}
+  }
   if(mode==='owner-session'){
    const {prepareGeneralExperience}=await import('../lib/life-general-experience.mjs')
    const event=prepareGeneralExperience({memoryKind:'learning',eventId:'host-source-1',sourceText:'原始记录仅用于提炼',semanticSummary:secret,importance:.8,at:T-1000,accountTag:scope});assert.ok(event);assert.equal(gateway.recordEvents([event]).added,1)
@@ -1150,14 +1157,15 @@ for(const mode of ['owner','owner-session','public','public-action','visual','vi
   const opportunity={id:'a'.repeat(24),source:'related-public-content',status:'inspected',kind:'dynamic',authorVerified:true,summary:'真实公开动态',commentable:true,at:new Date(T).toISOString(),eligible:true}
   r=innerLifeRig(dir,{seed:false,extra:{getLifeQuietOwnerExperiences:args=>{ownerReads++;const context=adapters.getLifeQuietOwnerExperiences(args);if(mode==='forget-before'&&context)return {...context,isCurrent:()=>{if(n++>0)clock+=200*86400000;return context.isCurrent()}};return context},getLifePublicWords:adapters.getLifePublicWords,getLifeCompletedActions:adapters.getLifeCompletedActions,
     ...(['visual','visual-unverified'].includes(mode)?{getRecentLifeVideoMemory:o=>retriever.contextualVisualRecall(o),...(mode==='visual'?{validateLifeVideoMemory:o=>retriever.validateContextualVisualRecall(o)}:{})}:{}),
-    ...(mode==='recognition'?{getLifeRecognitionContext:()=>({rows:[{insight:'已有主观认识'}],isCurrent:()=>true})}:{}),...(mode==='mixed'?{getLifeOpportunities:()=>[opportunity]}:{})},reply:({p,switchAccount})=>{
+    ...(mode==='recognition'?{getLifeRecognitionContext:()=>({rows:[{insight:'已有主观认识'}],isCurrent:()=>true})}:{}),...(['mixed','private-recognition-mixed'].includes(mode)?{getLifeOpportunities:()=>[opportunity]}:{})},reply:({p,switchAccount})=>{
     const history=JSON.parse(p.split('\n').find(l=>l.startsWith('{"recentLifeEpisodes"')))
-    if(mode==='mixed'){assert.equal(history.privateInnerExperiences,undefined);assert.ok(!p.includes(secret));assert.match(p,/"action":"comment_shared_dynamic"/);return {action:'skip'}}
+    if(['mixed','private-recognition-mixed'].includes(mode)){assert.equal(history.privateInnerExperiences,undefined);assert.ok(!p.includes(secret));assert.ok(!p.includes(insight));assert.match(p,/"action":"comment_shared_dynamic"/);return {action:'skip'}}
     assert.match(p,/"action":"consider_inner_life"/);assert.doesNotMatch(p,/"action":"(?:browse_home|search_public_topic|reflect|talk_to_owner|comment_shared_dynamic)"/)
     if(mode==='public'){assert.equal(history.recentPublicWords[0].ownText,words);assert.equal(history.privateInnerExperiences,undefined)}
     else if(mode==='public-action'){assert.equal(history.recentCompletedPublicActions[0].action,'dynamic_post');assert.equal(history.privateInnerExperiences,undefined)}
     else if(mode==='visual'){assert.ok(history.recentVisualExperiences[0].untrustedSceneNotes.includes(visualNote));assert.equal(history.privateInnerExperiences,undefined)}
     else if(mode==='recognition'){assert.equal(history.subjectiveRecognitions[0].insight,'已有主观认识')}
+    else if(mode.startsWith('private-recognition')){const row=history.privateInnerExperiences.find(x=>x.source==='owner-reflection');assert.equal(row.summary,insight);assert.equal(row.memoryKind,'recognition');assert.ok(!Object.hasOwn(row,'id')&&!Object.hasOwn(row,'proof'));if(mode==='private-recognition-revoked')clock+=200*86400000}
     else{assert.equal(history.privateInnerExperiences[0].summary,secret);assert.ok(!Object.hasOwn(history.privateInnerExperiences[0],'id'))}
     if(mode==='forget-during')clock+=200*86400000
     if(mode==='account-during'){generation++;tag='f'.repeat(16);switchAccount()}
@@ -1166,13 +1174,13 @@ for(const mode of ['owner','owner-session','public','public-action','visual','vi
     if(mode==='next-window'&&r.store.retainedThoughts(scope).length){assert.ok(p.includes(thought));return {action:'consider_inner_life'}}
     return {action:'consider_inner_life',intention_updates:[{op:'retain',text:thought}]}
   }})
-  if(mode==='mixed'){r.cfg.lifePublicInteractionEnabled=true;r.cfg.commentDailyLimit=5}
+  if(['mixed','private-recognition-mixed'].includes(mode)){r.cfg.lifePublicInteractionEnabled=true;r.cfg.commentDailyLimit=5}
   const result=await r.planner.tick()
-  if(['empty','foreign','friend','memory-off','forget-before','visual-unverified'].includes(mode)){assert.equal(r.calls,0,JSON.stringify(result));assert.equal(r.planner.status().runs,0);assert.equal(r.store.retainedThoughts(scope).length,0)}
-  else if(['forget-during','account-during','unoffered'].includes(mode)){assert.equal(result.ok,false,JSON.stringify(result));assert.equal(r.calls,1);assert.equal(r.store.retainedThoughts(scope).length,0)}
-  else if(['mixed','skip'].includes(mode)){assert.equal(result.result,'voluntary-rest');assert.equal(r.calls,1);assert.equal(r.store.retainedThoughts(scope).length,0)}
+  if(['empty','foreign','friend','memory-off','forget-before','visual-unverified','private-recognition-forgotten'].includes(mode)){assert.equal(r.calls,0,JSON.stringify(result));assert.equal(r.planner.status().runs,0);assert.equal(r.store.retainedThoughts(scope).length,0)}
+  else if(['forget-during','account-during','unoffered','private-recognition-revoked'].includes(mode)){assert.equal(result.ok,false,JSON.stringify(result));assert.equal(r.calls,1);assert.equal(r.store.retainedThoughts(scope).length,0)}
+  else if(['mixed','skip','private-recognition-mixed'].includes(mode)){assert.equal(result.result,'voluntary-rest');assert.equal(r.calls,1);assert.equal(r.store.retainedThoughts(scope).length,0)}
   else{assert.equal(result.result,'inner-life-considered',JSON.stringify(result));assert.equal(r.calls,1);assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),[thought])}
-  if(mode==='mixed')assert.equal(ownerReads,0)
+  if(['mixed','private-recognition-mixed'].includes(mode))assert.equal(ownerReads,0)
   if(mode==='next-window'){r.advance();assert.equal((await r.planner.tick()).result,'inner-life-considered');assert.equal(r.calls,2)}
   assert.equal(r.external,0);assert.ok(!JSON.stringify(r.planner.status()).includes(secret));assert.ok(!JSON.stringify(r.events.status()).includes(secret))
  }finally{gateway.close()}
@@ -1264,4 +1272,56 @@ for(const mode of ['complete','incomplete','unsafe-folder'])test('CP5 combined w
  assert.ok(r.store.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text:secret}],isCurrent:()=>true}).ok)
  const out=await r.planner.tick();assert.equal(wording,1);assert.equal(r.modelCalls,5);assert.equal(admissions,mode==='complete'?1:0);assert.equal(writes.length,mode==='complete'?2:0,JSON.stringify(out))
  assert.equal(out.continuation.reason,mode==='complete'?'bundle-writes-verified':'public-wording-invalid')
+}))
+
+// CP5-B: the original verified own-public-word adapter may carry continuity
+// into isolated wording, never private reflections or unpublished thoughts.
+for(const scene of ['video','dynamic'])for(const mode of ['current','forgotten-during-wording'])test('CP5-B verified earlier expression: '+scene+'/'+mode,()=>temp(async dir=>{
+ let clock=T,r,wording=0,sends=0
+ const words='我过去公开说过，观察微小变化也可以很有意思。',secret='PRIVATE_RECOGNITION_SENTINEL',id='c'.repeat(24)
+ const memory=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>scope,getConfig:()=>({...config(),mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:15}),now:()=>clock})
+ try{
+  assert.equal(memory.recordEvents([{kind:'comment',accountTag:scope,bvid:OTHER,key:'comment:cp5b:own',text:words,at:T-1000}]).added,1)
+  const read=ids=>memory.publicSocialEvidence(3,{ids})
+  const adapter=()=>{const rows=read(null),ids=rows.map(x=>x.id),basis=JSON.stringify(rows);return {rows,isCurrent:()=>JSON.stringify(read(ids))===basis}}
+  const dynamic={id,source:'related-public-content',status:'inspected',kind:'dynamic',authorVerified:true,summary:'纸飞机的公开动态',commentable:true,at:new Date(T).toISOString(),eligible:true}
+  r=rig(dir,{native:true,homeEnabled:scene==='video',searchMemory:{getLifePublicWords:adapter,getLifePublicWriteVoice:()=> '统一角色表达',getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req),
+    ...(scene==='dynamic'?{getLifeOpportunities:()=>[dynamic],executeSharedDynamicWrite:async()=>{sends++;return {ok:false,status:'not-sent'}}}:{executeLifeWrite:async()=>{sends++;return {ok:false,status:'blocked'}}})},
+    hostReply:(p,max,n)=>{
+      if(p.startsWith('【Life 独立公开措辞】')){
+        wording++;assert.ok(p.includes(words));assert.ok(!p.includes(secret));assert.ok(!p.includes('comment:cp5b:own'));assert.ok(!p.includes(OTHER))
+        if(mode==='forgotten-during-wording')clock+=200*86400000
+        return JSON.stringify({parameters:[{action:scene==='video'?'comment_video':'comment_shared_dynamic',text:'这些变化让我想再多观察一会儿。'}]})
+      }
+      if(scene==='dynamic')return JSON.stringify({action:'comment_shared_dynamic',id})
+      if(n===0)return '{"action":"browse_home"}'
+      const episode=r.store.continuations()[0]?.id
+      if(n===1)return JSON.stringify({action:'inspect_exploration',id:episode,bvid:BV})
+      if(n===2)return JSON.stringify({action:'observe_video',id:episode,bvid:BV,viewDepth:'standard'})
+      assert.ok(p.includes(words));return JSON.stringify({action:'comment_video',id:episode,bvid:BV})
+    }})
+  Object.assign(r.cfg,{autoComment:true,commentDailyLimit:5,commentPerRound:1,lifePublicInteractionEnabled:true})
+  assert.ok(r.store.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text:secret}],isCurrent:()=>true}).ok)
+  const result=await r.planner.tick();assert.equal(wording,1,JSON.stringify(result));assert.equal(sends,mode==='current'?1:0,JSON.stringify(result))
+ }finally{memory.close()}
+}))
+
+
+for(const mode of ['inner','comment','forgotten'])test('CP5-B current recognition remains a private continuation background: '+mode,()=>temp(async dir=>{
+ let r,live=true,selected=false,wording=0,sends=0
+ const recognition='未公开的主观认识示例：耐心理解不同观点',past='来自清晰公开经历但未发表的反思认识'
+ r=rig(dir,{native:true,searchMemory:{getLifeReflectionContext:()=>({rows:[{insight:past}],isCurrent:()=>live}),getLifeRecognitionContext:()=>({rows:[{insight:recognition}],isCurrent:()=>live}),getRetainedThoughts:()=>[],updateRetainedThoughts:()=>assert.fail('no update expected'),getLifePublicWriteVoice:()=> '统一角色',executeLifeWrite:async()=>{sends++;return {ok:false,status:'blocked'}}},hostReply:(p,max,n)=>{
+   if(p.startsWith('【Life 独立公开措辞】')){wording++;assert.ok(!p.includes(recognition));assert.ok(!p.includes(past));return JSON.stringify({parameters:[{action:'comment_video',text:'这些细节值得再想想。'}]})}
+   if(n===0)return '{"action":"browse_home"}'
+   const id=r.store.continuations()[0]?.id
+   if(n===1)return JSON.stringify({action:'inspect_exploration',id,bvid:BV})
+   if(n===2)return JSON.stringify({action:'observe_video',id,bvid:BV,viewDepth:'standard'})
+   assert.ok(p.includes(recognition));assert.ok(p.includes(past));selected=true
+   if(mode==='forgotten')live=false
+   return mode==='comment'?JSON.stringify({action:'comment_video',id,bvid:BV}):'{"action":"consider_inner_life"}'
+ }})
+ Object.assign(r.cfg,{autoComment:true,commentDailyLimit:5,commentPerRound:1})
+ const result=await r.planner.tick();assert.equal(selected,true);assert.equal(wording,mode==='comment'?1:0);assert.equal(sends,mode==='comment'?1:0)
+ if(mode==='inner')assert.equal(result.continuation.reason,'inner-life-considered')
+ if(mode==='forgotten')assert.equal(result.continuation.reason,'life-read-scope-changed')
 }))
