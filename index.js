@@ -4274,7 +4274,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const current=()=>isCurrent()&&cfg.masterEnabled===true&&cfg.mainSessionMemoryEnabled===true&&accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!semanticRuntimeClosing&&!disasterPending()&&!migrationPending()
     const review=ids=>current()?lifeMemory.ownerExperienceReviewCandidates({accountTag,query,ids}):[]
     if(!accountTag||cfg.mainSessionMemoryEmbeddingEnabled!==true||accountBinding.status().blocked)return review(null)
-    return rankOwnerExperienceReview({index:embeddingIndex,query,isCurrent:current,getCorpus:()=>current()?ownerExperienceCandidates({scope:accountTag}):[],review})
+    return rankOwnerExperienceReview({index:embeddingIndex,query,isCurrent:current,getCorpus:ids=>current()?ownerExperienceCandidates({scope:accountTag,ids}):[],review})
   }
   const readProtectionScope=()=>{try{
     if(!platformReady()||!integrationAvailable()||disasterPending()||migrationPending()||accountBinding.generation()!==net01RuntimeGeneration||accountBinding.status().blocked)return null

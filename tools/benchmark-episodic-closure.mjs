@@ -38,13 +38,14 @@ function measured(fn){
 }
 const stats=values=>Object.fromEntries(['ms','fullScans','scannedRows','pointReads','rowWrites'].map(key=>{const sorted=values.map(x=>x[key]).sort((a,b)=>a-b);return [key,+sorted[Math.floor(sorted.length/2)].toFixed(2)]}))
 try{
- const results={full:{},indexed:{}};let expected
- for(const mode of ['full','indexed'])for(let sample=0;sample<5;sample++){
+ const results={full:{},previous:{},indexed:{}};let expected
+ for(const mode of ['full','previous','indexed'])for(let sample=0;sample<5;sample++){
   const dir=join(root,mode+'-'+sample),mem=join(dir,'life-memory');mkdirSync(mem,{recursive:true})
   const path=join(mem,EPISODIC_SQLITE_FILE),db=new DatabaseSync(path),file=join(mem,'episodic.json')
   try{createCandidateEpisodicStore(db).replace(seed)}finally{db.close()}
   writeFileSync(file,JSON.stringify(EPISODIC_SQLITE_LOCATOR))
   const storage=createAuthoritativeEpisodicStorage(file)
+  if(mode!=='indexed')delete storage.selectIndexed
   if(mode==='full'){delete storage.readExact;delete storage.readMaintained;delete storage.appendIndexed;delete storage.editIndexed}
   let clock=initial,stage='friend'
   const gateway=createLifeMemoryGateway({dataDir:dir,episodicStorage:storage,now:()=>clock,getAccountTag:()=>tag,getRelationship:()=>({stage}),getConfig:()=>({mainSessionMemoryEnabled:true}),logger:{warn(){}}})
@@ -63,15 +64,19 @@ try{
    run('afterAppendExact',exact)
    run('firstSearch',search)
    run('warmSearch',search)
+   run('appendAfterSearch',()=>gateway.recordEvents([experience('append-after-search',clock)]))
+   run('searchAfterAppend',search)
+   run('ordinaryRecall',()=>gateway.recall({query:'摄影笔记',maxItems:8,kinds:['experience']}))
+   run('exactBvRecall',()=>gateway.recall({query:'BV1234567890',maxItems:8,kinds:['watch']}))
    clock+=5*day;run('groupPromotionAndDue',exact)
    stage='known';run('relationshipChangedExact',exact)
-   if(mode==='indexed')for(const name of ['stableRelationExact','firstAppend','warmAppend','afterAppendExact','groupPromotionAndDue','relationshipChangedExact','groupAdmission','socialFeeling','exactReinforcement'])assert.equal(metrics[name].fullScans,0,name)
+   if(mode==='indexed')for(const name of ['stableRelationExact','firstAppend','warmAppend','afterAppendExact','groupPromotionAndDue','relationshipChangedExact','groupAdmission','socialFeeling','exactReinforcement','warmSearch','searchAfterAppend','ordinaryRecall','exactBvRecall'])assert.equal(metrics[name].fullScans,0,name)
    const snapshot=readAuthoritativeEpisodicSnapshot(file).snapshot
    assert.equal(snapshot.episodes.find(e=>e.id===source[0].id).stage,'fuzzy')
-   assert.equal(snapshot.episodes.reduce((n,e)=>n+1+(e.visualObservations?.length||0),0),count+3)
+   assert.equal(snapshot.episodes.reduce((n,e)=>n+1+(e.visualObservations?.length||0),0),count+4)
    assert.ok(snapshot.episodes.find(e=>e.id===legacyWatch.id)?.visualObservations?.some(e=>e.id===childWatch.id))
    const hash=sha({snapshot,output});if(expected)assert.equal(hash,expected);else expected=hash
   }finally{gateway.close();rmSync(dir,{recursive:true,force:true})}
  }
- console.log(JSON.stringify({node:process.version,platform:process.platform,count,samples:5,outcomeSha256:expected,full:Object.fromEntries(Object.entries(results.full).map(([k,v])=>[k,stats(v)])),indexed:Object.fromEntries(Object.entries(results.indexed).map(([k,v])=>[k,stats(v)]))},null,2))
+ console.log(JSON.stringify({node:process.version,platform:process.platform,count,samples:5,outcomeSha256:expected,full:Object.fromEntries(Object.entries(results.full).map(([k,v])=>[k,stats(v)])),previous:Object.fromEntries(Object.entries(results.previous).map(([k,v])=>[k,stats(v)])),indexed:Object.fromEntries(Object.entries(results.indexed).map(([k,v])=>[k,stats(v)]))},null,2))
 }finally{rmSync(root,{recursive:true,force:true})}

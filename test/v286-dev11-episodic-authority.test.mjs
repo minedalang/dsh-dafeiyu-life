@@ -682,7 +682,7 @@ test('local maintenance uses the original grouped visual promotion without a ful
  }finally{g.close()}
 })
 
-test('ordinary retrieval settles due rows in one full materialization and preserves keyword result and health',nativeOnly,t=>{
+test('ordinary retrieval settles due rows without full materialization and preserves keyword result and health',nativeOnly,t=>{
  const f=fixture(t),day=86400000;let clock=now,g=open(f.root,()=>clock)
  try{
   const old=prepareGeneralExperience({...record('ordinary-old','以前我整理过星空摄影观察心得。'),at:now-20*day}),fresh=prepareGeneralExperience(record('ordinary-new','我刚整理了星空摄影学习心得。'))
@@ -690,7 +690,7 @@ test('ordinary retrieval settles due rows in one full materialization and preser
   const stats=countExactSql(t,f.db),query={query:'星空摄影',kinds:['experience'],expectedAccountTag:tag}
   assert.equal(g.semanticCandidates(query).length,2);assert.equal(stats.full,1)
   clock+=5*day
-  const before=stats.full,rows=g.semanticCandidates(query);assert.equal(stats.full,before+1)
+  const before=stats.full,rows=g.semanticCandidates(query);assert.equal(stats.full,before)
   assert.ok(rows.some(r=>r.stage==='fuzzy'));assert.ok(rows.some(r=>r.stage==='clear'))
   const saved=readAuthoritativeEpisodicSnapshot(f.file);assert.equal(g.status().storageHealth.logicalBytes,saved.bytes.length)
  }finally{g.close()}
@@ -735,4 +735,68 @@ test('local visual admission, same-scope root replacement and exact reinforcemen
   assert.ok(a.snapshot.episodes.find(e=>e.id===legacyId).visualObservations?.some(e=>e.id===childId))
   assert.deepEqual(fast.semanticCandidates({query:'合成精确观察',expectedAccountTag:tag}),full.semanticCandidates({query:'合成精确观察',expectedAccountTag:tag}))
  }finally{fast.close();full.close()}
+})
+
+test('indexed ordinary and exact BV recall preserve all channel rankings, current ACL, candidate order and receipts through mutation and external replacement',nativeOnly,t=>{
+ const left=fixture(t),right=fixture(t),day=86400000;let clock=now,scope=tag,relation='friend'
+ const otherScope='b'.repeat(16),privateRow=(source,key,subjectUid,text,accountTag=tag)=>({kind:'private-social',key:`private:${source}:${key.repeat(20)}`,source,privacyReviewed:true,sensitivity:'low',visibility:source==='friend-dm'?'friend-private':'owner-private',subjectUid,text,at:now,accountTag})
+ const seed=[...Array.from({length:80},(_,i)=>prepareGeneralExperience({...record('rank-'+i,`我在天文摄影中学习并整理了观察心得，第${i}次。`),at:now-i*1000})),
+  exactWatch('rank-root',now-20*day),exactWatch('rank-child',now),{...exactWatch('rank-other'),bvid:'BV1234567891'},
+  {kind:'social',key:'social:101:BV1234567890:1234',actorUid:'101',bvid:'BV1234567890',text:'公开交流里讨论了摄影观察和星图',at:now,accountTag:tag},
+  privateRow('owner-dm','a','owner','主人和我讨论过一段摄影创作中的个人心得'),privateRow('friend-dm','b','101','这位朋友和我交流过自己学习摄影的个人体会'),privateRow('friend-dm','c','102','另一位朋友和我交流过独立的摄影练习心得')]
+ const openBoth=(f,indexed)=>{const storage=createAuthoritativeEpisodicStorage(f.file);if(!indexed){delete storage.selectIndexed;delete storage.readExact;delete storage.readMaintained;delete storage.appendIndexed;delete storage.editIndexed}
+  return createLifeMemoryGateway({dataDir:f.root,episodicStorage:storage,now:()=>clock,getAccountTag:()=>scope,getRelationship:()=>({stage:relation}),logger:{warn(){}}})}
+ for(const f of [left,right]){const g=openBoth(f,false);try{assert.equal(g.recordEvents(seed).added,seed.length);scope=otherScope;assert.equal(g.recordEvents([privateRow('owner-dm','d','owner','另一个账号的独立摄影心得不可串用',otherScope)]).added,1)}finally{g.close();scope=tag}select(f.file,f.db)}
+ const fast=openBoth(left,true),full=openBoth(right,false),stats=countExactSql(t,left.db)
+ const query={query:'摄影观察',kinds:['experience','watch','social','private-social'],limit:7,withReceipt:true},own={...query,maxItems:5,maxChars:900}
+ const compare=(method,options,{noScan=true,maxPoints=null}={})=>{const b={...stats};const got=fast[method](options);if(noScan)assert.equal(stats.full,b.full,method+JSON.stringify(options));if(maxPoints!==null)assert.ok(stats.point-b.point<=maxPoints,`point reads: ${stats.point-b.point}`);assert.deepEqual(got,full[method](options));return got}
+ try{
+  compare('semanticCandidates',query,{noScan:false});const warm=compare('semanticCandidates',query,{maxPoints:7});assert.ok(warm.length);const still=fast.bindEpisodeRecall(warm);assert.equal(still(),true)
+  for(const scene of [{domain:'main-session',role:'owner'},{domain:'bili-explore',role:'owner'},{domain:'bili-life',role:'friend',actorUid:'101'},{domain:'bili-dm',role:'friend',actorUid:'101'},{domain:'bili-dm',role:'friend',actorUid:'102'},{domain:'bili-dm',role:'stranger',actorUid:'101'},{domain:'bili-public-understanding',role:'owner',actorUid:'101'}]){
+   for(const term of ['摄影观察','','昨天','合成精确观查']){compare('semanticCandidates',{...query,...scene,query:term});compare('recall',{...own,...scene,query:term})}
+  }
+  compare('semanticCandidates',{...query,visualOnly:true})
+  const exact=compare('recall',{...own,query:'BV1234567890'},{maxPoints:2});assert.ok(exact.length)
+  const append=prepareGeneralExperience(record('rank-fresh','我这次系统学习了摄影观察中的全新星图内容。'))
+  assert.deepEqual(fast.recordEvents([append]),full.recordEvents([append]));compare('semanticCandidates',query,{maxPoints:8})
+  scope=otherScope;const other=compare('semanticCandidates',query);assert.ok(other.every(r=>r.kind!=='experience'));assert.ok(other.some(r=>r.summary.includes('另一个账号')));assert.equal(still(),false);scope=tag
+  clock+=5*day;relation='known';compare('semanticCandidates',query,{noScan:false});compare('recall',own,{noScan:false});compare('recall',own);assert.deepEqual(readAuthoritativeEpisodicSnapshot(left.file).text,readAuthoritativeEpisodicSnapshot(right.file).text)
+  // Old connection replacement/deletion must never preserve cached tokens or
+  // resurrect an unauthorized row. Also check restart-independent ordering.
+  for(const f of [left,right]){const snapshot=readAuthoritativeEpisodicSnapshot(f.file).snapshot;const changed={...snapshot,episodes:snapshot.episodes.filter(e=>e.kind!=='experience')};replaceCandidateEpisodicSnapshot(f.db,changed)}
+  const fresh=compare('semanticCandidates',query,{noScan:false});assert.ok(fresh.every(r=>r.kind!=='experience'));compare('recall',own,{noScan:false});compare('recall',own)
+ }finally{fast.close();full.close()}
+})
+
+test('current clear settlement fingerprint and host source use exact authority points, not search cache or archive history',nativeOnly,t=>{
+ const f=fixture(t),day=86400000;let clock=now,scope=tag,g=createLifeMemoryGateway({dataDir:f.root,getAccountTag:()=>scope,now:()=>clock,logger:{warn(){}}})
+ const ref={sessionId:'source-fixture',messageId:'message-fixture'},summary='主人和我一起整理了本次星图学习的具体心得。'
+ const event=prepareGeneralExperience({...record(mainSessionExperienceEventId(ref.sessionId,ref.messageId,'learning',summary),summary),mainSessionSource:ref})
+ try{
+  assert.ok(event);assert.equal(g.recordEvents([event,...Array.from({length:40},(_,i)=>prepareGeneralExperience(record('settlement-other-'+i,'我曾独立整理了一次摄影学习和实际观察。')))]).added,41)
+  g.close();select(f.file,f.db);g=createLifeMemoryGateway({dataDir:f.root,getAccountTag:()=>scope,now:()=>clock,logger:{warn(){}}})
+  const stats=countExactSql(t,f.db),fingerprint=mainSessionSettlementFingerprint(event),input={accountTag:tag,fingerprints:[fingerprint,'f'.repeat(64)]},source={...ref,accountTag:tag}
+  assert.deepEqual(g.confirmMainSessionSettlements(input),[fingerprint]);assert.equal(stats.full,1)
+  const before={...stats};assert.deepEqual(g.confirmMainSessionSettlements(input),[fingerprint]);assert.deepEqual(g.inspectMainSessionSource(source),{coverage:'matching-episodes',counts:{clear:1,fuzzy:0,trace:0,forgotten:0}});assert.equal(stats.full,before.full);assert.equal(stats.point-before.point,2)
+  scope='b'.repeat(16);assert.deepEqual(g.confirmMainSessionSettlements(input),[]);assert.equal(g.inspectMainSessionSource(source),null);scope=tag
+  clock+=2000*day;assert.deepEqual(g.confirmMainSessionSettlements(input),[]);assert.deepEqual(g.inspectMainSessionSource(source),{coverage:'matching-episodes',counts:{clear:0,fuzzy:0,trace:0,forgotten:1}})
+  assert.deepEqual(g.confirmMainSessionSettlements(input),[])
+ }finally{g.close()}
+})
+
+test('failed indexed candidate read after local decay never publishes an uncommitted projection or stale recall proof',nativeOnly,t=>{
+ const f=fixture(t),day=86400000;let clock=now,g=open(f.root,()=>clock),notice=[]
+ const old=prepareGeneralExperience({...record('rank-fail-old','我之前认真记录了天文摄影观察的学习心得。'),at:now-20*day}),fresh=prepareGeneralExperience(record('rank-fail-fresh','我又重新整理了星空摄影中的实践心得。'))
+ try{
+  g.recordEvents([old,fresh]);const oldId=g.inspectGeneralExperience(old).id;g.close();select(f.file,f.db)
+  g=createLifeMemoryGateway({dataDir:f.root,getAccountTag:()=>tag,now:()=>clock,onGeneralExperiencesChanged:ids=>notice.push(...ids),logger:{warn(){}}})
+  const q={query:'摄影观察',kinds:['experience'],withReceipt:true,limit:2},before=g.semanticCandidates(q),valid=g.bindEpisodeRecall(before),snapshot=readAuthoritativeEpisodicSnapshot(f.file).text
+  assert.equal(valid(),true);clock+=5*day
+  const h=new DatabaseSync(f.db),proto=Object.getPrototypeOf(h.prepare('SELECT 1'));h.close()
+  const get=proto.get;let reads=0,injected=false
+  proto.get=function(...args){if(this.sourceSQL==='SELECT id,position,body FROM episodic_rows WHERE id=?'&&args[0]===oldId&&++reads===4){injected=true;throw Error('candidate verification injected failure')}return get.apply(this,args)}
+  try{assert.throws(()=>g.semanticCandidates(q),/candidate verification injected failure/)}finally{proto.get=get}
+  assert.equal(injected,true);assert.deepEqual(notice,[]);assert.equal(readAuthoritativeEpisodicSnapshot(f.file).text,snapshot)
+  const after=g.semanticCandidates(q);assert.ok(after.some(r=>r.id===oldId&&r.stage==='fuzzy'));assert.equal(valid(),false);assert.ok(notice.includes(oldId))
+ }finally{g.close()}
 })

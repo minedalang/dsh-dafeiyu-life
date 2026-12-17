@@ -201,3 +201,18 @@ test('interrupted synchronization keeps the committed manifest and explicit retr
   const fresh=createEmbeddingMemoryIndex({dataDir:dir,provider});assert.equal(await fresh.initialize(),true);assert.equal(fresh.status().indexed,30)
  }finally{await rm(dir,{recursive:true,force:true})}
 })
+
+test('unchanged corpus sync preserves committed vector generation; missing files still use the original repair protocol',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dsh-embedding-noop-'));let clock=1700000000000,calls=0
+ const provider={embedDocuments:async texts=>{calls+=texts.length;return texts.map(()=>[1,0])},embedQuery:async()=>[1,0]}
+ const options={dataDir:dir,provider,dimension:2,now:()=>clock,logger:{warn(){}}},corpus=[{id:'memory:one',text:'一段合成记忆'},{id:'memory:two',text:'另外一段合成记忆'}]
+ try{
+  let index=createEmbeddingMemoryIndex(options);assert.equal((await index.sync(corpus)).ok,true);assert.equal(calls,2)
+  const root=join(dir,'embedding-memory-index'),path=join(root,'manifest.json'),before=await readFile(path),first=JSON.parse(before),time=index.status().lastIndexedAt
+  clock+=1000;assert.deepEqual(await index.sync(corpus),{ok:true,indexed:2,embedded:0,removed:0});assert.deepEqual(await readFile(path),before);assert.equal(index.status().lastIndexedAt,time);assert.equal(calls,2)
+  index=createEmbeddingMemoryIndex(options);assert.equal(await index.initialize(),true);assert.equal((await index.sync(corpus)).ok,true);assert.deepEqual(await readFile(path),before)
+  await rm(join(root,first.vectorFile));clock+=1000;assert.equal((await index.sync(corpus)).ok,true);const repaired=JSON.parse(await readFile(path));assert.notEqual(repaired.vectorFile,first.vectorFile);assert.equal(calls,2)
+  assert.equal((await readFile(join(root,repaired.vectorFile))).length,16)
+  clock+=1000;const updated=await index.sync(corpus.slice(0,1));assert.equal(updated.removed,1);assert.equal(JSON.parse(await readFile(path)).entries.length,1)
+ }finally{await rm(dir,{recursive:true,force:true})}
+})
