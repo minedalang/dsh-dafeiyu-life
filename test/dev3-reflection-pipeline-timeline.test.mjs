@@ -182,3 +182,14 @@ test('dev.30 independent public recognition requires exact clear evidence and no
  for(const p of [{...proposal,evidence_quote:'伪造的画面连续描述'},{...proposal,behavior:'以后我一定每天去看雨'},{...proposal,retention_reason:''},{...proposal,candidate_ids:[row.id,'fake']},{...proposal,kind:'experience'}])assert.equal(check(p).memories.length,0)
  assert.equal(check(proposal,{...row,associationStage:'fuzzy'}).memories.length,0);assert.equal(check(proposal,{...row,evidenceCoverage:'partial'}).memories.length,0);assert.equal(check(proposal,{...row,kind:'private-social'}).memories.length,0)
 })
+
+test('explicit Life reflection guard is checked inside the original durable lock before model or batch mutation',async()=>{
+ const dir=temp();let calls=0;try{
+  const life=createLife(dir,{invokeModel:async()=>{calls++;return JSON.stringify({memories:[],note:'已考虑'})}})
+  life.addEvents(events(901,2));const before=life.list('pending')
+  for(const isCurrent of [()=>false,()=>{throw Error('old scope')}]){
+   const result=await life.reflect({origin:'life',isCurrent});assert.equal(result.skipped,'life-decision-scope-changed');assert.equal(calls,0);assert.deepEqual(life.list('pending'),before);assert.equal(life.status().runsToday,0)
+  }
+  const result=await life.reflect({origin:'life',isCurrent:()=>true});assert.equal(result.ok,true);assert.equal(calls,1);assert.match(result.receiptId,/^reflection-run:/)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})

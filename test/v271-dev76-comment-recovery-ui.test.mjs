@@ -29,7 +29,7 @@ test('UI 是同源聚合而非旧三区硬搬；行动树由真实决策与回�
  const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
  assert.match(html,/id="life-plan-hub-grid"/)
- assert.match(html,/data-life-plan-filter="cue"/)
+ assert.match(html,/data-life-plan-filter="materials"/)
  assert.match(html,/id="life-plan-admin"/)
  assert.match(js,/lastOwnerTodos\?\.allItems/)
  assert.match(js,/lifePlansSource\?\.opportunities/)

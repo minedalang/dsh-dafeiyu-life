@@ -276,10 +276,11 @@ test('dev54 disabled state is not projected as actual emotion in initial or cont
 
 // dev.55: real planner + original opportunity ledger, no synthetic TODOs.
 const {createLifeOpportunities,normalizeLifePublicTopic}=await import('../lib/life-opportunities.mjs')
-function topicRig(dir,{answers=[],scenario='',rows=[],daily=12,mode='active',shouldYieldContinuation=()=>false,onSearch=()=>{}}={}){
+function topicRig(dir,{answers=[],scenario='',rows=[],daily=12,mode='active',shouldYieldContinuation=()=>false,onSearch=()=>{},thoughts=false}={}){
  let clock=NOW,gen=0,allowed=true;const prompts=[],reads=[],memories=[],episodes=[],updates=[]
  const life=createLifeOpportunities({stateDir:dir,getCredential:()=>({}),getAccountTag:()=>TAG,now:()=>clock})
  const planner=createAutonomousPlanner({dataDir:dir,now:()=>clock,getConfig:()=>({...config(),autonomousPlannerDailyLimit:daily,lifeAgentMode:mode}),getTodos:()=>rows,getLifeAccountTag:()=>TAG,getLifeAccountGeneration:()=>gen,
+   ...(thoughts?{getRetainedThoughts:scope=>life.retainedThoughts(scope),updateRetainedThoughts:request=>life.updateThoughts(request)}:{}),
    shouldYieldContinuation,getLifeVoice:()=> 'PRIVATE_OUTER_MARKER',getLifeState:()=>({energy:33,mood:'curious',private:'PRIVATE_STATE_MARKER'}),getLifeIntentions:()=>life.continuations(),getActiveLifeIntentionReservations:()=>life.intentions({includeClosed:true,limit:20}),getLifeIntentionCues:()=>life.explorationCues(),
    canLifeSearchPublicTopic:()=>allowed,publicTopicAvailable:(...a)=>life.publicTopicAvailable(...a),beginLifePublicTopic:(...a)=>life.beginPublicTopicExploration(...a),refineLifePublicTopic:(...a)=>life.refinePublicTopicExploration(...a),pauseLifeExploration:(...a)=>life.pauseExploration(...a),
    executeLifePublicTopicSearch:async(topic,scope,generation,current)=>{assert.equal(scope,TAG);assert.equal(generation,gen);assert.equal(current(),true);reads.push(topic);await onSearch();if(scenario==='read-revoked')allowed=false;if(scenario==='read-generation')gen++;return {ok:scenario!=='api-error',topic:scenario==='mismatched'?'不匹配主题':topic,videos:(scenario==='empty'||scenario==='refine-empty'&&reads.length===2)?[]:[{bvid:reads.length===1?'BV1abcde1234':'BV1abcde5678',title:'真实公开候选'+reads.length}]}},
@@ -469,4 +470,20 @@ for(const scenario of ['unique','ambiguous','mismatch','budget','still-invalid',
  if(scenario==='skip'){assert.equal(out.result,'voluntary-rest');assert.equal(prompts.length,1);assert.equal(pauses,0)}
  else if(['budget','still-invalid'].includes(scenario)){assert.equal(out.result,'invalid-decision');assert.equal(prompts.length,scenario==='budget'?1:2);assert.equal(pauses,0)}
  else{assert.equal(out.action,'resume_episode');assert.equal(out.continuation.reason,'fish-chose-later');assert.equal(prompts.length,scenario==='unique'?2:3);assert.equal(pauses,1)}
+}))
+
+// One original outer decision, one isolated search decision, one original continuation.
+test('CP2 thoughts are delivered to original Life decisions but never to isolated public search',()=>inDir(async dir=>{
+ const marker='我想以后慢慢理解那件难以描述的事'
+ const x=topicRig(dir,{thoughts:true,answers:[{...entryChoice,intention_updates:[{op:'retain',text:marker}]},(life,prompt)=>{assert.doesNotMatch(prompt,new RegExp(marker));assert.doesNotMatch(prompt,/intention_updates/);return newTopic},(life,prompt)=>{
+   const [row]=life.retainedThoughts(TAG);assert.match(prompt,new RegExp(marker));assert.ok(prompt.includes(row.id));return {...later,intention_updates:[{op:'revise',id:row.id,text:'现在想先安静一会儿'},{op:'retain',text:'以后再了解另外一个问题'}]}
+ }]})
+ const result=await x.planner.tick();assert.equal(result.action,'search_public_topic');assert.equal(result.result,'verified-search-results');assert.match(result.continuation.reason,/fish-chose-later/)
+ assert.equal(x.prompts.length,3);assert.equal(x.planner.status().runs,3);assert.deepEqual(x.reads,[newTopic.topic]);assert.equal(x.updates.length,0)
+ assert.deepEqual(x.life.retainedThoughts(TAG).map(row=>row.text),['现在想先安静一会儿','以后再了解另外一个问题'])
+}))
+test('CP2 invalid outer action cannot retain and an invalid sidecar cannot widen a valid action',()=>inDir(async dir=>{
+ const x=topicRig(dir,{thoughts:true,answers:[{action:'search_public_topic',topic:'unoffered',intention_updates:[{op:'retain',text:'不能保存这个想法'}]}]})
+ await x.planner.tick();assert.deepEqual(x.life.retainedThoughts(TAG),[]);assert.equal(x.reads.length,0)
+ x.advance(60*60_000);x.answers.push({action:'skip',intention_updates:[{op:'retain',text:'先保留一个疑问'},{op:'release',id:'forged'}]});const result=await x.planner.tick();assert.equal(result.action,'skip');assert.deepEqual(x.life.retainedThoughts(TAG),[])
 }))

@@ -257,7 +257,16 @@ test('ordinary intention window excludes protected review and in-flight records 
   assert.deepEqual(next.intentions.slice(0,20),protectedRows)
   const snapshot=join(dir,'snapshot');assert.equal(createColdSnapshot({root:home,destination:snapshot,stoppedConfirmed:true,checkStopped:()=>({ok:true})}).ok,true)
   assert.equal(readFileSync(join(snapshot,'payload','life-opportunities',ACCOUNT+'.json'),'utf8'),readFileSync(path,'utf8'))
+  // The 12-row history is filled by earlier protected rows with the same
+  // clock. Use only production-created records; status must not modify them.
+  const beforeView=readFileSync(path,'utf8')
   const reopened=opportunities(home,clock);assert.equal(reopened.reservationIntentions().length,40)
+  const view=reopened.status();assert.equal(view.intentions.length,12)
+  assert.ok(view.intentions.every(x=>x.episodeStatus==='review'||x.writeBundle))
+  assert.equal(view.currentIntentions.length,20)
+  assert.ok(view.currentIntentions.every(x=>!x.writeBundle&&x.episodeStatus!=='review'&&x.creatorUid===undefined))
+  assert.deepEqual(opportunities(home,clock,()=>({dedeuserid:'9281505'})).status().currentIntentions,[])
+  assert.equal(readFileSync(path,'utf8'),beforeView)
   assert.equal(opportunities(home,clock,()=>({dedeuserid:'9281505'})).reservationIntentions().length,0)
   assert.equal(reopened.beginHomeDiscovery('1'.padStart(24,'0'),{ok:true,verified:true,videos},ACCOUNT).created,false)
   assert.equal(reopened.continuations({limit:20}).length,20)
@@ -272,6 +281,8 @@ test('ordinary intention window excludes protected review and in-flight records 
   assert.equal(reopened.recordWriteBundleChild(ids[1],protectedBundle.id,'comment_video',BV,'blocked',ACCOUNT).ok,true)
   const settled=JSON.parse(readFileSync(path,'utf8'));assert.equal(settled.version,2)
   assert.deepEqual(settled.intentions.filter(x=>x.status==='review'),protectedRows.filter(x=>x.status==='review'))
+  assert.equal(reopened.updateThoughts({accountTag:ACCOUNT,offered:[],updates:[{op:'retain',text:'想了解另一件事'}],isCurrent:()=>true}).ok,true)
+  const v3=JSON.parse(readFileSync(path,'utf8'));assert.equal(v3.version,3);assert.deepEqual(v3.intentions,settled.intentions);assert.equal(v3.thoughts.length,1)
 }))
 
 test('UTF-8 write budget refuses growth beyond readable bytes without touching valid old ledger',()=>makeHome(dir=>{
@@ -286,6 +297,53 @@ test('UTF-8 write budget refuses growth beyond readable bytes without touching v
   assert.ok(Buffer.byteLength(original)<=1024*1024)
   assert.equal(store.intentions({includeClosed:true,limit:20}).length,1)
   assert.throws(()=>store.beginHomeExploration('b'.repeat(24),videos,ACCOUNT),/写入超过安全容量/)
+  assert.throws(()=>store.updateThoughts({accountTag:ACCOUNT,offered:[],updates:[{op:'retain',text:'以后想了解这个问题'}],isCurrent:()=>true}),/写入超过安全容量/)
   assert.equal(readFileSync(path,'utf8'),original)
   assert.equal(store.intentions({includeClosed:true,limit:20}).length,1)
+}))
+
+// CP2: the model owns thoughts, the host owns identity, scope and persistence.
+test('open thoughts are independent of activity history, use v3 only on write and survive cold snapshot',()=>makeHome(dir=>{
+  const root=join(dir,'runtime');mkdirSync(root);const clock={value:T},store=opportunities(root,clock),path=join(root,'life-opportunities',ACCOUNT+'.json');
+  const source=store.list()[0];assert.equal(store.decide(source.id,'inspect',{result:'verified-metadata',title:'真实标题'}).ok,true)
+  const before=JSON.parse(readFileSync(path,'utf8'));assert.equal(before.version,1)
+  const update=(updates,offered=store.retainedThoughts(ACCOUNT),isCurrent=()=>true)=>store.updateThoughts({accountTag:ACCOUNT,offered,updates,isCurrent})
+  assert.deepEqual(update([]),{ok:true,changed:0});assert.equal(JSON.parse(readFileSync(path,'utf8')).version,1)
+  assert.equal(update([{op:'retain',text:'以后想了解黑洞里的时间'},{op:'retain',text:'也想找主人聊聊刚才的疑问'}]).ok,true)
+  const original=store.retainedThoughts(ACCOUNT);assert.equal(original.length,2);assert.notEqual(original[0].id,original[1].id)
+  assert.equal(JSON.parse(readFileSync(path,'utf8')).version,3);assert.deepEqual(store.reservationIntentions(),before.intentions)
+  clock.value+=1;assert.equal(update([{op:'revise',id:original[0].id,text:'想先弄懂引力'},{op:'release',id:original[1].id}]).ok,true)
+  const reopened=opportunities(root,clock);const retained=reopened.retainedThoughts(ACCOUNT);assert.equal(retained.length,1);assert.equal(retained[0].text,'想先弄懂引力');assert.equal(retained[0].createdAt,T)
+  const bytes=readFileSync(path,'utf8');assert.equal(update([{op:'release',id:original[0].id}],original).ok,false);assert.equal(readFileSync(path,'utf8'),bytes)
+  assert.equal(store.beginHomeExploration('c'.repeat(24),[{bvid:BV,title:'真实标题',picked:true}],ACCOUNT).ok,true);assert.deepEqual(reopened.status().retainedThoughts,retained)
+  assert.equal(createColdSnapshot({root,destination:join(dir,'snap'),stoppedConfirmed:true,checkStopped:()=>({ok:true})}).ok,true)
+  assert.equal(readFileSync(join(dir,'snap','payload','life-opportunities',ACCOUNT+'.json'),'utf8'),readFileSync(path,'utf8'))
+  assert.equal(update([{op:'release',id:retained[0].id}],retained).ok,true);assert.deepEqual(store.retainedThoughts(ACCOUNT),[]);assert.equal(JSON.parse(readFileSync(path,'utf8')).version,3)
+}))
+
+test('thought batch is atomic: unknown references, secret text, switch, lock and stale revision cannot partially modify',()=>makeHome(dir=>{
+  const clock={value:T};let currentCred=credential;const store=opportunities(dir,clock,()=>currentCred)
+  const update=(updates,offered=store.retainedThoughts(ACCOUNT),isCurrent=()=>true)=>store.updateThoughts({accountTag:ACCOUNT,offered,updates,isCurrent})
+  assert.equal(update([{op:'retain',text:'留着这个小小的疑问'}]).ok,true)
+  const old=store.retainedThoughts(ACCOUNT),path=join(dir,'life-opportunities',ACCOUNT+'.json'),before=readFileSync(path,'utf8')
+  for(const bad of [{op:'retain',text:'access_token=synthetic-secret'},{op:'retain',text:'不合法',id:old[0].id},{op:'release',id:'fabricated'},{op:'revise',id:old[0].id,text:'\u0000控制字符'},{op:'unknown'}]){
+    assert.equal(update([{op:'retain',text:'也许以后了解另一个问题'},bad],old).ok,false);assert.equal(readFileSync(path,'utf8'),before)
+  }
+  assert.equal(update([{op:'release',id:old[0].id}],[],()=>true).ok,false)
+  assert.equal(update([{op:'release',id:old[0].id}],old,()=>false).ok,false)
+  assert.equal(withLifeOpportunityLedgerLock(dir,()=>update([{op:'release',id:old[0].id}],old)).ok,false)
+  currentCred={dedeuserid:'9281505',sessdata:'other'};assert.equal(store.retainedThoughts(ACCOUNT),null);assert.equal(update([{op:'release',id:old[0].id}],old).ok,false);assert.deepEqual(store.status().retainedThoughts,[])
+  assert.equal(readFileSync(path,'utf8'),before)
+}))
+
+test('ordinary Life model can retain, revise and release independently of rest, with no extra call or tool',()=>makeHome(async dir=>{
+  const clock={value:T};const store=opportunities(dir,clock);let calls=0,phase=0,promptSeen='',generation=0
+  const agent=createAutonomousPlanner({dataDir:dir,now:()=>clock.value,getConfig:()=>({...cfg,homeRecommendationsEnabled:true}),getLifeAccountTag:()=>ACCOUNT,getLifeAccountGeneration:()=>generation,
+    getTodos:()=>[],getLifeOpportunities:()=>store.list(),getRetainedThoughts:x=>store.retainedThoughts(x),updateRetainedThoughts:x=>store.updateThoughts(x),
+    getLifeCapabilities:()=>[{id:'bilibili.video-explore',risk:'read'}],
+    invokeModel:async prompt=>{calls++;promptSeen=prompt;const old=store.retainedThoughts(ACCOUNT);if(phase===0)return JSON.stringify({action:'skip',intention_updates:[{op:'retain',text:'我想了解星星的光'},{op:'retain',text:'以后想和主人聊聊'}]});if(phase===1)return JSON.stringify({action:'skip',intention_updates:[{op:'revise',id:old[0].id,text:'想了解星星的颜色'},{op:'release',id:old[1].id}]});if(phase===2){generation++;return JSON.stringify({action:'skip',intention_updates:[{op:'release',id:old[0].id}]})}return JSON.stringify({action:'skip'})},
+    executeRead:async()=>{assert.fail('not a read')},updateTodo:async()=>{assert.fail('not a todo')},reflect:async()=>{assert.fail('not reflection')}})
+  assert.equal((await agent.tick()).action,'skip');assert.match(promptSeen,/intention_updates/);assert.equal(calls,1);assert.equal(store.retainedThoughts(ACCOUNT).length,2)
+  phase=1;clock.value+=6*60_000;assert.equal((await agent.tick()).action,'skip');assert.match(promptSeen,/我想了解星星的光/);assert.equal(calls,2);assert.equal(store.retainedThoughts(ACCOUNT)[0].text,'想了解星星的颜色')
+  phase=2;clock.value+=6*60_000;await agent.tick();assert.equal(calls,3);assert.equal(store.retainedThoughts(ACCOUNT).length,1)
 }))

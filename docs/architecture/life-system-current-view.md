@@ -5,6 +5,9 @@
 ## 一、系统全景
 
 ```mermaid
+%% 2.8.7-dev.5 §7.67：CP3-C 普通探索可自主转向原分域反思及同轮已备好的合法历史公开表达，复核当前活动、账号及原服务准入；不移交私密想法，不将历史冒充新观察，不重复唤醒或伪造回执。显式意愿关联与专用场景仍开放。
+%% 2.8.7-dev.5 §7.66：CP3-B 复用原 resume_episode 活动转向，同轮预算继承、活动证据隔离；不写虚假回执，不自动完成原活动。
+%% 2.8.7-dev.5 §7.65：CP3-A 复用普通 Life 主人闲聊/静默续聊原准入与精确来源，探索无需新增视觉观察即可自主转向主 Session；旧活动保留供以后原 resume_episode 自主选择，不增加模型、调度、账本格式或行动权限。精确视觉交流仍独立；全域转向与意愿关联未收口。
 %% 2.8.7-dev.5 §7.62：统一 Life 动机与原菜单不变；本次可信评论额度未 POST 精确释放占位、真实未知保留；同一活动账本普通20条与受保护行独立计量，v1/v2、原1 MiB与账号边界。
 %% 2.8.7-dev.5 §7.58：原权威维护见证与既有 hybrid 投影按 packed 摘要同步，原权限/排序后点读候选并复核；原主 Session 结算指纹及来源点读复核，向量无变化且原提交文件未变时免重写；不确定回退原完整路径，未扩容。
 %% 2.8.7-dev.5 §7.57：原局部权威事务覆盖视频同域分组/根接替、图谱端点、语义候选、精确感受/印记及确认强化；提交前复核权威身份、原撤销/通知与不确定完整回退，普通检索仍完整物化，未扩容。
@@ -387,6 +390,7 @@ flowchart TB
     todos["todos｜已接受待办中可执行的只读类型"]
     cues["cues｜跨日兴趣／真实评论阅读／本账号已选片的开放式好奇"]
     intentions["intentions｜经核验的跨轮公开探索意愿"]
+    retainedThoughts64["同账号账本 v3：自主保留想法（非执行候选）"]
     opportunities["opportunities｜明确 BV 或公开人物证据的具体机会；原分享契机可含自主延期目标"]
     friends["friends/social｜已证实的好友机会与匿名入站社交唤醒"]
     video["video｜原视频能力及无兴趣也可选 browse_home"]
@@ -583,7 +587,7 @@ flowchart TB
     homeCandidateMatch["首页候选 BV 与本轮新入选 BV 精确匹配；原始 BV 只瞬时返回宿主"]
     homeEpisode["可信首页候选回执 → home-browse intention"]
     inspectedSource["Life inspect_opportunity 同 BV 核实成功／execute_read 可信 watch_video 完成"]
-    episodeContinuation["Life 自选续行：先 observe_video standard 全局缩略图或休息；实际观察后才可能 focus_video · 原资源窗口内持续选择"]
+    episodeContinuation["Life 自选续行：先 observe_video standard 全局缩略图或休息；实际观察后才可能 focus_video · 原资源窗口内持续选择；resume_episode 可转向其他既有活动；原分域反思及合法历史表达可自主转向"]
     episodeVisualFirst["Life 已选择首次全局：Python 资源受限扫描 videoshot · 主人档位最多12/24/48帧分镜"]
     episodeVisualModel["视觉模型首次概览：最多8条真实采样时间的语义待核实建议；不声称完整观看"]
     hostScopedVision["宿主单次远程视觉：原 Python 采样→受限本机通道→宿主无工具推理→原分镜校验"]
@@ -1103,11 +1107,18 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerPlatformActionProof(
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerTodoActionProof(
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
+
+  retainedThoughts64 -.->|合适的原内部决策，有限上下文| planner
+  planner -.->|可选意愿更新，精确账号及引用复核| retainedThoughts64
+%% @code retainedThoughts64 | lib/life-opportunities.mjs | const updateThoughts=
 ```
 
 ## 二、八类候选细目
 
 ```mermaid
+%% 2.8.7-dev.5 §7.67：CP3-C 普通探索可自主转向原分域反思及同轮已备好的合法历史公开表达，复核当前活动、账号及原服务准入；不移交私密想法，不将历史冒充新观察，不重复唤醒或伪造回执。显式意愿关联与专用场景仍开放。
+%% 2.8.7-dev.5 §7.66：CP3-B 复用原 resume_episode 活动转向，同轮预算继承、活动证据隔离；不写虚假回执，不自动完成原活动。
+%% 2.8.7-dev.5 §7.65：CP3-A 复用普通 Life 主人闲聊/静默续聊原准入与精确来源，探索无需新增视觉观察即可自主转向主 Session；旧活动保留供以后原 resume_episode 自主选择，不增加模型、调度、账本格式或行动权限。精确视觉交流仍独立；全域转向与意愿关联未收口。
 %% 2.8.7-dev.5 §7.62：统一 Life 动机与原菜单不变；本次可信评论额度未 POST 精确释放占位、真实未知保留；同一活动账本普通20条与受保护行独立计量，v1/v2、原1 MiB与账号边界。
 %% 2.8.7-dev.5 §7.58：原权威维护见证与既有 hybrid 投影按 packed 摘要同步，原权限/排序后点读候选并复核；原主 Session 结算指纹及来源点读复核，向量无变化且原提交文件未变时免重写；不确定回退原完整路径，未扩容。
 %% 2.8.7-dev.5 §7.57：原局部权威事务覆盖视频同域分组/根接替、图谱端点、语义候选、精确感受/印记及确认强化；提交前复核权威身份、原撤销/通知与不确定完整回退，普通检索仍完整物化，未扩容。
@@ -1447,6 +1458,7 @@ flowchart LR
     cues["cues：interest-milestone / discussion-read / selection-curiosity"]
     opportunities["opportunities：兴趣/评论/短期好奇的同 BV 核实；或 public-person-observation；分享契机可含延期意愿"]
     intentions["intentions：已有 BV / 作者/公开评论只读及一次额外首页；14 天有效窗"]
+    retainedThoughts64["同账号账本 v3：自主保留想法（非执行候选）"]
     resume["resume_episode：原来源顺序；既往步骤不优先；仅可执行的原账号意愿"]
     social["social：入站关注信号 + 已核验熟人机会；非回复许可"]
     video["video：browse_home 宿主候选／use_capability 遗留轮次；不是已观看数"]
@@ -1806,11 +1818,18 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerPlatformActionProof(
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerTodoActionProof(
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
+
+  retainedThoughts64 -.->|合适的原内部决策，有限上下文| planner
+  planner -.->|可选意愿更新，精确账号及引用复核| retainedThoughts64
+%% @code retainedThoughts64 | lib/life-opportunities.mjs | const updateThoughts=
 ```
 
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% 2.8.7-dev.5 §7.67：CP3-C 普通探索可自主转向原分域反思及同轮已备好的合法历史公开表达，复核当前活动、账号及原服务准入；不移交私密想法，不将历史冒充新观察，不重复唤醒或伪造回执。显式意愿关联与专用场景仍开放。
+%% 2.8.7-dev.5 §7.66：CP3-B 复用原 resume_episode 活动转向，同轮预算继承、活动证据隔离；不写虚假回执，不自动完成原活动。
+%% 2.8.7-dev.5 §7.65：CP3-A 复用普通 Life 主人闲聊/静默续聊原准入与精确来源，探索无需新增视觉观察即可自主转向主 Session；旧活动保留供以后原 resume_episode 自主选择，不增加模型、调度、账本格式或行动权限。精确视觉交流仍独立；全域转向与意愿关联未收口。
 %% 2.8.7-dev.5 §7.62：统一 Life 动机与原菜单不变；本次可信评论额度未 POST 精确释放占位、真实未知保留；同一活动账本普通20条与受保护行独立计量，v1/v2、原1 MiB与账号边界。
 %% 2.8.7-dev.5 §7.58：原权威维护见证与既有 hybrid 投影按 packed 摘要同步，原权限/排序后点读候选并复核；原主 Session 结算指纹及来源点读复核，向量无变化且原提交文件未变时免重写；不确定回退原完整路径，未扩容。
 %% 2.8.7-dev.5 §7.57：原局部权威事务覆盖视频同域分组/根接替、图谱端点、语义候选、精确感受/印记及确认强化；提交前复核权威身份、原撤销/通知与不确定完整回退，普通检索仍完整物化，未扩容。
@@ -2621,6 +2640,9 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% 2.8.7-dev.5 §7.67：CP3-C 普通探索可自主转向原分域反思及同轮已备好的合法历史公开表达，复核当前活动、账号及原服务准入；不移交私密想法，不将历史冒充新观察，不重复唤醒或伪造回执。显式意愿关联与专用场景仍开放。
+%% 2.8.7-dev.5 §7.66：CP3-B 复用原 resume_episode 活动转向，同轮预算继承、活动证据隔离；不写虚假回执，不自动完成原活动。
+%% 2.8.7-dev.5 §7.65：CP3-A 复用普通 Life 主人闲聊/静默续聊原准入与精确来源，探索无需新增视觉观察即可自主转向主 Session；旧活动保留供以后原 resume_episode 自主选择，不增加模型、调度、账本格式或行动权限。精确视觉交流仍独立；全域转向与意愿关联未收口。
 %% 2.8.7-dev.5 §7.62：统一 Life 动机与原菜单不变；本次可信评论额度未 POST 精确释放占位、真实未知保留；同一活动账本普通20条与受保护行独立计量，v1/v2、原1 MiB与账号边界。
 %% 2.8.7-dev.5 §7.58：原权威维护见证与既有 hybrid 投影按 packed 摘要同步，原权限/排序后点读候选并复核；原主 Session 结算指纹及来源点读复核，向量无变化且原提交文件未变时免重写；不确定回退原完整路径，未扩容。
 %% 2.8.7-dev.5 §7.57：原局部权威事务覆盖视频同域分组/根接替、图谱端点、语义候选、精确感受/印记及确认强化；提交前复核权威身份、原撤销/通知与不确定完整回退，普通检索仍完整物化，未扩容。
@@ -3120,7 +3142,7 @@ contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| menu
 
   episodeAssoc283["原创评论可参考其他视频的真实印象；不强制引用"]
   episodeAssoc283 -.->|只读思考素材| menu
-%% @code episodeAssoc283 | lib/autonomous-planner.mjs | let choice,associationSources=[],pastVideoAssociations=[]
+%% @code episodeAssoc283 | lib/autonomous-planner.mjs | let choice,continuationThoughtOffer=null,continuationThoughtProposal=null,associationSources=[],pastVideoAssociations=[]
   episodeDelivery27["原创评论续答：完整关联输入才观察；不推断采用"]
   episodeAssoc283 -.-> episodeDelivery27
 %% @code episodeDelivery27 | lib/autonomous-planner.mjs | continuationInput.includes(JSON.stringify(pastVideoAssociations))

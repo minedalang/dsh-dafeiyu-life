@@ -8734,6 +8734,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     pauseLifeEpisode:opts=>universalLifeEpisodes.pauseLatest(opts),
     getLifeIntentionCues:({limit=4}={})=>lifeOpportunities.explorationCues({limit}),
     getPrivateLifeAffinity:cues=>privateLifeAffinity.forCues(cues),
+    getRetainedThoughts:scope=>lifeOpportunities.retainedThoughts(scope),
+    updateRetainedThoughts:request=>lifeOpportunities.updateThoughts(request),
     getLifeIntentions:()=>lifeOpportunities.continuations({limit:20}).map(x=>{
         const match=/^friend-shared-bili-link:([a-f0-9]{24})$/.exec(x.sourceId||'')
         if(!match||x.observedVideoBvids?.includes(x.selectedBvid)||lifeOpportunities.hasVerifiedVideoVisual(x.selectedBvid,trustedLifeAccountTag()))return x
@@ -8905,7 +8907,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       return runOwnerTodoWithFollowup(id,{initiator:'life',viewDepth,guard})
     },
     updateTodo:(id,action,opts)=>ownerTodos.update(id,action,opts),
-    reflectionStatus:()=>lifeReflection.status(),reflect:()=>lifeReflection.reflect({force:false,origin:'life'}),
+    reflectionStatus:()=>lifeReflection.status(),reflect:options=>lifeReflection.reflect({force:false,origin:'life',isCurrent:options?.isCurrent}),
     logger:{warn:m=>log('⚠️ '+m)},
   })
   wakeSocialLife=()=>{autonomousPlanner.ensureStarted();return autonomousPlanner.tick({socialWake:true})}

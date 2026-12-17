@@ -40,7 +40,7 @@ test('life records are parallel, compact selectable categories, not a funnel',()
   assert.match(plans,/class="life-plan-overview" role="group"/)
   assert.doesNotMatch(plans,/<svg class="life-plan-flow-svg"/)
   assert.doesNotMatch(plans,/0[123] · (生活线索|生活契机|已接待办)/)
-  for(const kind of ['cue','opportunity','todo']){
+  for(const kind of ['thought','intention','materials','todo']){
     assert.match(plans,new RegExp('data-life-plan-overview="'+kind+'"[^>]*aria-controls="life-plan-hub-grid"'))
     assert.match(plans,new RegExp('data-life-plan-filter="'+kind+'"'))
   }
@@ -50,9 +50,9 @@ test('life records are parallel, compact selectable categories, not a funnel',()
   assert.match(html,/#panel-plans \.life-plan-overview-card::before\{display:none!important\}/)
   assert.match(html,/#panel-plans \.life-plan-overview-card\{min-height:0/)
 
-  for(const id of ['life-flow-cues','life-flow-opportunities','life-flow-todos'])assert.equal(count(id),1)
+  for(const id of ['life-flow-thoughts','life-flow-intentions','life-flow-materials','life-flow-todos'])assert.equal(count(id),1)
   assert.match(js,/button\.dataset\.lifePlanOverview/)
-  assert.match(js,/overviewCounts=\{cue:'life-flow-cues',opportunity:'life-flow-opportunities',todo:'life-flow-todos'\}/)
+  assert.match(js,/life-flow-intentions',available,current\.filter/);assert.match(js,/life-flow-materials',available,items\.filter\(material\)/)
   assert.match(html,/#panel-plans \.life-plan-overview-card\[aria-pressed="true"\]/)
   assert.match(html,/@media\(prefers-reduced-motion:reduce\)/)
 })

@@ -59,7 +59,7 @@ test('意愿判断批准后未结算应显示等待回执，超时不伪称中�
   assert.equal(trace.list().runs[0].presentation,'platform-verified')
   assert.equal(lifeTracePresentation({state:'running',updatedAt:T,at:T,steps:[{type:'model-call'}]},T+11*60_000),'decision-unsettled')
 })
-test('生活页使用真实只读状态展示三类生活记录，解释额度与事件差异',()=>{
+test('生活页使用真实只读状态区分活动、待办与生活材料，解释额度与事件差异',()=>{
   const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
   const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
   // The dev.73 duplicate counters retired in 2.8.0; use one unified board.
@@ -67,7 +67,7 @@ test('生活页使用真实只读状态展示三类生活记录，解释额度�
     assert.match(html,new RegExp('id="'+id+'"'))
     assert.ok(js.includes("$('"+id+"')"))
   }
-  for(const kind of ['cue','opportunity','todo'])assert.match(html,new RegExp('data-life-plan-filter="'+kind+'"'))
+  for(const kind of ['current','intention','todo','materials','history'])assert.match(html,new RegExp('data-life-plan-filter="'+kind+'"'))
   assert.doesNotMatch(html,/class="life-source-flow"/)
   for(const pace of ['30 分 / 160 次','15 分 / 200 次','10 分 / 250 次'])assert.ok(html.includes(pace))
   assert.match(js,/approval-pending':'Life 已同意/)
