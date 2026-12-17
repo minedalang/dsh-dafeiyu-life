@@ -1,3 +1,4 @@
+%% 2.8.7-dev.5 §7.85 CP5-A：原普通 Life 私密考虑与必要公开参数分离，原预算、同一人格、目标、回执与权限不变；直接写入隔离迁移仅限定普通入口。
 %% 2.8.7-dev.5 §7.81 CP4 第二阶段：实际视觉区字段精确核验、重复候选去重、处境先于工具、可选停止原因、同账号临时会话技术暂停、脱敏诊断；不增调用或授权。
 %% 2.8.7-dev.5 §7.80 自主生活 CP4，续章状态 512，兼容动作可省略非视觉原因。提供想法协议时主决策与子选择限 4096，续章限 3600，超限整份拒绝。
 %% 2.8.7-dev.5 §7.78：批准正式启用16000逻辑经历/24 MiB，便携仅 life-memory/episodic.json 单文件上限联动；原其他文件16 MiB、总192 MiB、私密反思读取12 MiB、归档30000、向量32000/旧10000及自然衰减、隐私、恢复不变。架构接线不变。
@@ -722,3 +723,12 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
 
 %% §7.83：原普通续章可选 consider_inner_life；原活动保留、不再唤醒，原公开评论隔离不变。历史本人公开行动/词源在原 1100 字符预算内逐条完整交付，当前性复验。
+
+  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度；无私密原文，无新意愿投票，失败不发"]
+  planner -.->|私密想法仍可见；确切选择| publicWording85
+  publicWording85 -.->|原预算内必要文字| planner
+%% @code publicWording85 | lib/life-continuation.mjs | export function publicWritePrompt(
+%% @code publicWording85 | lib/life-continuation.mjs | export function publicSharedDynamicPrompt(
+%% @code publicWording85 | lib/autonomous-planner.mjs | const privateWriteSelection=
+%% @code publicWording85 | lib/autonomous-planner.mjs | const privateSharedWrites=
+%% @code publicWording85 | index.js | getLifePublicWriteVoice:({query,maxChars=2700}={})=>

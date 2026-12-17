@@ -8197,11 +8197,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   const recordSharedBiliLinkFailure=(id,code,expectedScope)=>lifeSharedBiliLinks.recordFailure(id,code,expectedScope)
   const recordSharedBiliLinkDeferral=(id,retryAt,expectedScope,reason='read-budget-blocked')=>
     lifeSharedBiliLinks.recordDeferral(id,{nextAt:Number(retryAt)||Number(biliReadBudget.status().retryAt)||0,reason},expectedScope)
-  const executeSharedDynamicWrite=async({id,action,reason,text='',expectedAccount}={})=>{
+  const executeSharedDynamicWrite=async({id,action,reason,text='',expectedAccount,decisionCurrent=()=>true}={})=>{
     refreshCfg()
     const scope=trustedLifeAccountTag(),row=lifeSharedBiliLinks.get(id,scope),uid=String(accountBinding.status().activeUid||'')
     const like=action==='like_shared_dynamic',comment=action==='comment_shared_dynamic'
-    if(!row||row.status!=='inspected'||row.resolvedKind!=='dynamic'||
+    const epoch=accountBinding.generation(),current=()=>{try{return decisionCurrent()===true&&automaticSession.current()&&trustedLifeAccountTag()===scope&&accountBinding.generation()===epoch&&!accountBinding.status().blocked&&cfg.masterEnabled===true&&cfg.lifeAgentMode==='active'&&cfg.lifePublicInteractionEnabled===true&&(!comment||Number(cfg.commentDailyLimit)>0)}catch{return false}}
+    if((!like&&!comment)||!current()||!row||row.status!=='inspected'||row.resolvedKind!=='dynamic'||
       !row.dynamicId||!/^[1-9]\d{0,18}$/.test(String(row.authorUid||''))||
       !String(row.summary||'').trim()&&!row.imageObservations?.length||comment&&row.commentable!==true||comment&&Number(cfg.commentDailyLimit)<=0||expectedAccount!==scope||
       accountBinding.status().blocked||cfg.masterEnabled!==true||cfg.lifeAgentMode!=='active'||
@@ -8210,7 +8211,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       row.interactions?.some(a=>a.action===action&&['verified','accepted-unverified','uncertain'].includes(a.status)))
       return {ok:false,status:'not-sent',attempted:false,reason:'dynamic-action-not-authorized'}
     const fresh=await readSharedDynamicInfo(row.dynamicId,scope,{includeVision:false})
-    if(fresh?.ok!==true||fresh.authorUid!==row.authorUid||comment&&fresh.commentable!==true)return {ok:false,status:'not-sent',attempted:false,reason:'dynamic-author-or-type-changed'}
+    if(!current()||fresh?.ok!==true||fresh.authorUid!==row.authorUid||comment&&fresh.commentable!==true)return {ok:false,status:'not-sent',attempted:false,reason:'dynamic-author-or-type-changed'}
     const kind=like?'dynamic_like':'dynamic_comment',commentText=comment?String(text||''):''
     const exactReason=String(reason||'').trim()
     if(exactReason.length<8||exactReason.length>100||/[\u0000-\u001f\u007f]|https?:\/\/|www\.|@/i.test(exactReason)||
@@ -8220,9 +8221,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       kind,target:row.dynamicId,commentText})
     if(choice?.ok!==true)return {ok:false,status:'not-sent',attempted:false,reason:choice?.reason||'life-choice-unavailable'}
     const proof=choice.proof,payload={target:row.dynamicId,commentText}
-    if(!automaticSession.current()){lifeWillingness.receipt(proof,{status:'not-sent',kind});return {ok:false,status:'not-sent',attempted:false,reason:'session-integration-paused'}}
+    if(!current()){lifeWillingness.receipt(proof,{status:'not-sent',kind});return {ok:false,status:'not-sent',attempted:false,reason:'session-integration-paused'}}
     const sealed=lifeWillingness.verify(proof,kind,payload,{requireSealed:true})
     if(sealed?.ok!==true){lifeWillingness.receipt(proof,{status:'not-sent',kind});return {ok:false,status:'not-sent',attempted:false,reason:'life-proof-invalid'}}
+    if(!current()){lifeWillingness.receipt(proof,{status:'not-sent',kind});return {ok:false,status:'not-sent',attempted:false,reason:'dynamic-action-not-authorized'}}
     const tool=like?'bili_dynamic_like_life':'bili_dynamic_comment_life'
     const body=JSON.stringify({action,dynamicId:row.dynamicId,expectedAuthorUid:row.authorUid,reason:exactReason,...(comment?{text:commentText}:{})})
     let child,out='',done=false,timedOut=false
@@ -8521,6 +8523,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     getLifeState:()=>emotionalState.snapshot({includeHistory:false}),
     getSubagentEpisodeContext:(agent,sourceRef='')=>lifeSubagentHandoff({agent,episodes:universalLifeEpisodes,sourceRef}),
     getLifeVoice:({maxChars=1900}={})=>lifeVoiceContext({scene:'planner',maxChars}),
+    // Same public voice as other comment channels; never resolve private histories here.
+    getLifePublicWriteVoice:({query,maxChars=2700}={})=>lifeVoiceContext({scene:'comment',query,maxChars}),
     getLifeCommentStyle:({query})=>buildGrowthContext(stateDir,{scene:'comment',query:String(query||'').slice(0,500),maxChars:950}),
     getLifeWorldEvidence:({query='',includeMemories=true})=>{
       // Public read-only memory gateway, after its current forgetting and

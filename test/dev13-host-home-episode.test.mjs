@@ -1177,3 +1177,91 @@ for(const mode of ['owner','owner-session','public','public-action','visual','vi
   assert.equal(r.external,0);assert.ok(!JSON.stringify(r.planner.status()).includes(secret));assert.ok(!JSON.stringify(r.events.status()).includes(secret))
  }finally{gateway.close()}
 }))
+
+// CP5-A: the real ordinary planner keeps private thoughts on the choice side;
+// only after an exact write choice may a fresh public-only request run.
+for(const mode of ['inner','comment','like','quota','revoked','invalid-choice','invalid-payload','decline','provider-error'])test('CP5 ordinary video expression boundary: '+mode,()=>temp(async dir=>{
+ const secret='PRIVATE_THOUGHT_CP5_SENTINEL',voice='同一角色自然表达风格',sent=[];let r,wording=0,selected=false
+ r=rig(dir,{native:true,searchMemory:{getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req),
+  getLifePublicWriteVoice:()=>voice,executeLifeWrite:async (choice,tag,{decisionCurrent})=>{assert.equal(tag,scope);assert.equal(decisionCurrent(),true);sent.push(choice);return {ok:false,status:'blocked'}}},
+  hostReply:(p,max,n)=>{
+   if(p.startsWith('【Life 独立公开措辞】')){
+    wording++;assert.equal(selected,true);assert.ok(p.includes(voice));assert.ok(p.includes('实际核验标题'));assert.ok(!p.includes(secret));assert.ok(!p.includes('intention_updates'));assert.ok(!p.includes('当前合法行动菜单'))
+    if(mode==='revoked')r.cfg.autoComment=false
+    if(mode==='provider-error')throw Error('fixture provider failure')
+    if(mode==='decline')return '{"action":"stop"}'
+    if(mode==='invalid-payload')return JSON.stringify({parameters:[{action:'comment_video',text:'原创评论',bvid:OTHER}]})
+    return JSON.stringify({parameters:[{action:'comment_video',text:'看这个作品时想多留意那些细节。'}]})
+   }
+   if(n===0)return '{"action":"browse_home"}'
+   const id=r.store.continuations()[0]?.id
+   if(n===1)return JSON.stringify({action:'inspect_exploration',id,bvid:BV})
+   if(n===2)return JSON.stringify({action:'observe_video',id,bvid:BV,viewDepth:'standard'})
+   const menu=JSON.parse(p.split('当前合法行动菜单：').at(-1).split('\n')[0]);assert.ok(menu.some(x=>x.action==='comment_video'));assert.ok(menu.some(x=>x.action==='consider_inner_life'));assert.ok(p.includes(secret));assert.ok(p.includes('【私密生活选择与公开措辞分离】'))
+   selected=true
+   if(mode==='inner')return '{"action":"consider_inner_life"}'
+   if(mode==='like')return JSON.stringify({action:'like_video',id,bvid:BV})
+   return JSON.stringify({action:'comment_video',id,bvid:BV,expressionStyle:'reflective',...(mode==='invalid-choice'?{text:secret}:{})})
+ }})
+ Object.assign(r.cfg,{autoComment:true,commentDailyLimit:5,commentPerRound:1,autoVideoLike:true,autoVideoLikeDailyLimit:5,...(mode==='quota'?{autonomousPlannerDailyLimit:4}:{})})
+ assert.ok(r.store.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text:secret}],isCurrent:()=>true}).ok)
+ const out=await r.planner.tick();assert.equal(selected,true)
+ const expectedWording=['comment','revoked','invalid-payload','decline','provider-error'].includes(mode)?1:0
+ assert.equal(wording,expectedWording,JSON.stringify(out));assert.equal(sent.length,['comment','like'].includes(mode)?1:0,JSON.stringify(out))
+ assert.equal(r.modelCalls,4+expectedWording);assert.equal(r.store.retainedThoughts(scope)[0].text,secret)
+ if(mode==='comment'){assert.equal(sent[0].text,'看这个作品时想多留意那些细节。');assert.equal(sent[0].bvid,BV);assert.ok(!JSON.stringify(sent).includes(secret));assert.ok(!('expressionStyle' in sent[0]))}
+ if(mode==='inner')assert.equal(out.continuation.reason,'inner-life-considered')
+ if(mode==='quota')assert.match(out.continuation.reason,/public-wording-model/)
+ if(mode==='revoked')assert.equal(out.continuation.reason,'public-wording-scope-changed')
+}))
+
+for(const mode of ['inner','comment','like','quota','revoked','changed','invalid-choice','invalid-payload','decline'])test('CP5 ordinary shared dynamic expression boundary: '+mode,()=>temp(async dir=>{
+ const id='c'.repeat(24),secret='PRIVATE_DYNAMIC_THOUGHT_SENTINEL',voice='同一角色的公开表达风格',sent=[];let r,wording=0,selected=false
+ let row={id,source:'related-public-content',status:'inspected',kind:'dynamic',authorVerified:true,summary:'真实公开动态，关于纸飞机',imageObservations:['纸飞机的抽样图像'],commentable:true,at:new Date(T).toISOString(),eligible:true}
+ r=rig(dir,{homeEnabled:false,searchMemory:{getLifeOpportunities:()=>[row],getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req),
+  getLifePublicWriteVoice:()=>voice,executeSharedDynamicWrite:async args=>{assert.equal(args.expectedAccount,scope);assert.equal(args.decisionCurrent(),true);sent.push(args);return {ok:false,status:'not-sent'}}},
+  hostReply:(p,max,n)=>{
+   if(p.startsWith('【Life 独立公开措辞】')){
+    wording++;assert.equal(selected,true);assert.ok(p.includes(voice));assert.ok(p.includes(row.summary));assert.ok(!p.includes(secret));assert.ok(!p.includes(id));assert.ok(!p.includes('intention_updates'))
+    if(mode==='revoked')r.cfg.lifePublicInteractionEnabled=false
+    if(mode==='changed')row={...row,summary:'另一个公开内容'}
+    if(mode==='decline')return '{"action":"stop"}'
+    if(mode==='invalid-payload')return '{"parameters":[{"action":"comment_shared_dynamic","text":"@another"}]}'
+    return '{"parameters":[{"action":"comment_shared_dynamic","text":"原来纸飞机也有这么多值得留意的细节。"}]}'
+   }
+   assert.equal(n,0);assert.ok(p.includes(secret));assert.match(p,/"action":"consider_inner_life"/);assert.match(p,/【私密生活选择与公开措辞分离】/)
+   selected=true
+   if(mode==='inner')return '{"action":"consider_inner_life"}'
+   if(mode==='like')return JSON.stringify({action:'like_shared_dynamic',id})
+   return JSON.stringify({action:'comment_shared_dynamic',id,expressionStyle:'curious',...(mode==='invalid-choice'?{text:secret}:{})})
+ }})
+ Object.assign(r.cfg,{lifePublicInteractionEnabled:true,commentDailyLimit:5,...(mode==='quota'?{autonomousPlannerDailyLimit:1}:{})})
+ assert.ok(r.store.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text:secret}],isCurrent:()=>true}).ok)
+ const out=await r.planner.tick();assert.equal(selected,true)
+ const expectedWording=['comment','revoked','changed','invalid-payload','decline'].includes(mode)?1:0
+ assert.equal(wording,expectedWording,JSON.stringify(out));assert.equal(sent.length,['comment','like'].includes(mode)?1:0,JSON.stringify(out));assert.equal(r.modelCalls,1+expectedWording)
+ assert.equal(r.store.retainedThoughts(scope)[0].text,secret)
+ if(mode==='comment'){assert.equal(sent[0].text,'原来纸飞机也有这么多值得留意的细节。');assert.equal(sent[0].id,id);assert.ok(!JSON.stringify(sent).includes(secret))}
+ if(mode==='inner')assert.equal(out.result,'inner-life-considered')
+ if(mode==='quota')assert.match(out.diagnosticCode,/public-wording-model/)
+ if(['revoked','changed'].includes(mode))assert.equal(out.diagnosticCode,'public-wording-scope-changed')
+}))
+
+for(const mode of ['complete','incomplete','unsafe-folder'])test('CP5 combined write is materialized before original bundle admission: '+mode,()=>temp(async dir=>{
+ let r,wording=0,admissions=0,writes=[];const secret='PRIVATE_BUNDLE_THOUGHT_SENTINEL'
+ const writer=async (sub,tag,{decisionCurrent})=>{assert.equal(tag,scope);assert.equal(decisionCurrent(),true);writes.push(sub);return {ok:true,status:'verified'}}
+ writer.prepareBundle=async (actions,tag,{decisionCurrent})=>{admissions++;assert.equal(tag,scope);assert.equal(decisionCurrent(),true);assert.deepEqual(actions.map(x=>x.action),['collect_video','comment_video']);assert.equal(actions[0].folderTitle,'纸飞机');assert.equal(actions[1].text,'这些细节真有意思');assert.ok(!JSON.stringify(actions).includes(secret));return {ok:true,proof:{id:'proof'}}}
+ writer.cancelBundle=()=>{}
+ r=rig(dir,{native:true,searchMemory:{getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req),getLifePublicWriteVoice:()=> '同一角色',executeLifeWrite:writer,startLifeWriteBundle:(...a)=>r.store.startWriteBundle(...a),recordLifeWriteBundleChild:(...a)=>r.store.recordWriteBundleChild(...a)},hostReply:(p,max,n)=>{
+  if(p.startsWith('【Life 独立公开措辞】')){wording++;assert.ok(!p.includes(secret));return JSON.stringify({parameters:[{action:'collect_video',folderTitle:mode==='unsafe-folder'?'../private':'纸飞机'},...(mode==='incomplete'?[]:[{action:'comment_video',text:'这些细节真有意思'}])]})}
+  if(n===0)return '{"action":"browse_home"}'
+  const id=r.store.continuations()[0]?.id
+  if(n===1)return JSON.stringify({action:'inspect_exploration',id,bvid:BV})
+  if(n===2)return JSON.stringify({action:'observe_video',id,bvid:BV,viewDepth:'standard'})
+  assert.ok(p.includes(secret));return JSON.stringify({action:'write_bundle',id,bvid:BV,actions:[{action:'collect_video'},{action:'comment_video',expressionStyle:'curious'}]})
+ }})
+ Object.assign(r.cfg,{autoVideoCollect:true,autoComment:true,commentDailyLimit:5,commentPerRound:1})
+ assert.ok(r.store.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text:secret}],isCurrent:()=>true}).ok)
+ const out=await r.planner.tick();assert.equal(wording,1);assert.equal(r.modelCalls,5);assert.equal(admissions,mode==='complete'?1:0);assert.equal(writes.length,mode==='complete'?2:0,JSON.stringify(out))
+ assert.equal(out.continuation.reason,mode==='complete'?'bundle-writes-verified':'public-wording-invalid')
+}))

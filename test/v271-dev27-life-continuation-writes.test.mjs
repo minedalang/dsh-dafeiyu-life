@@ -602,3 +602,21 @@ test('writer preflight unavailable cancels unused ticket and leaves real Episode
  const result=await x.planner.tick();assert.equal(result.continuation.reason,'write-blocked');assert.equal(entries,1);assert.equal(cancelled,1);
  const entry=x.life.status().intentions.find(x=>x.source==='interest-milestone');assert.notEqual(entry.episodeStatus,'review');assert.equal((entry.writeOutcomes||[]).length,0);
 }))
+
+// CP5: payload formation is a pure typed boundary before the existing writer.
+for(const mode of ['collection','bundle','bundle-incomplete','bundle-reordered','meme','meme-forged','private-reason','extra-payload'])test('CP5 exact public payload contract: '+mode,async()=>{
+ const {publicWritePrompt,materializePrivateWrite,privateWriteNeedsModel}=await import('../lib/life-continuation.mjs')
+ const ref='c'.repeat(64),secret='PRIVATE_LOCAL_IMAGE_LABEL_SENTINEL',menu=[...continuationMenu(selected,{at:T,writeActions:['like_video','collect_video','comment_video']}),{action:'comment_meme',id:ID,bvid:BV,choices:[{ref,label:secret}]}]
+ const root={id:ID,bvid:BV},bundle={...root,action:'write_bundle',actions:[{action:'collect_video'},{action:'comment_video',expressionStyle:'warm'}]}
+ const proposed=mode.startsWith('bundle')?bundle:mode.startsWith('meme')?{...root,action:'comment_meme',choiceRef:mode==='meme'?ref:'d'.repeat(64)}:mode==='collection'?{...root,action:'collect_video'}:{...root,action:'comment_video',...(mode==='private-reason'?{reason:secret}:{})}
+ const choice=parseContinuationDecision(JSON.stringify(proposed),menu,{privateWrites:true})
+ if(['meme-forged','private-reason'].includes(mode)){assert.equal(choice.action,'stop');return}
+ assert.equal(choice.action,proposed.action);assert.equal(privateWriteNeedsModel(choice),true)
+ const p=publicWritePrompt(choice,menu,{voice:'统一角色风格',title:'公开作品',pastAssociations:[{title:'旧公开作品',untrustedSceneNotes:['旧画面'],privateExtra:secret}]})
+ assert.ok(p.includes('统一角色风格'));assert.ok(p.includes('旧画面'));assert.ok(!p.includes(secret));assert.ok(!p.includes(ref));assert.ok(!p.includes(ID))
+ let parameters=mode.startsWith('bundle')?[{action:'collect_video',folderTitle:'纸飞机'},{action:'comment_video',text:'很有意思的细节'}]:mode==='collection'?[{action:'collect_video',folderTitle:'纸飞机'}]:[{action:choice.action,text:'很有意思的细节'}]
+ if(mode==='bundle-incomplete')parameters.pop();if(mode==='bundle-reordered')parameters.reverse();if(mode==='extra-payload')parameters[0].target='different'
+ const result=materializePrivateWrite(choice,menu,JSON.stringify({parameters}))
+ assert.equal(result.ok,!['bundle-incomplete','bundle-reordered','extra-payload'].includes(mode))
+ if(result.ok){const children=result.choice.actions||[result.choice];assert.ok(children.every(x=>x.id===ID&&x.bvid===BV&&!('expressionStyle' in x)));if(mode==='meme')assert.equal(children[0].choiceRef,ref)}
+})
