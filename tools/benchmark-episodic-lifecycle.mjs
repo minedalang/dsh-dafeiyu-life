@@ -40,7 +40,7 @@ try{
   try{createCandidateEpisodicStore(db).replace(seed)}finally{db.close()}
   writeFileSync(file,JSON.stringify(EPISODIC_SQLITE_LOCATOR))
   const storage=createAuthoritativeEpisodicStorage(file)
-  if(mode==='full'){delete storage.readExact;delete storage.readMaintained;delete storage.appendIndexed}
+  if(mode==='full'){delete storage.readExact;delete storage.readMaintained;delete storage.appendIndexed;delete storage.editIndexed}
   let clock=initial,stage='friend'
   const gateway=createLifeMemoryGateway({dataDir:dir,episodicStorage:storage,now:()=>clock,getAccountTag:()=>tag,getRelationship:()=>({stage}),logger:{warn(){}}})
   const exact=()=>gateway.semanticCandidates({ids:[source[1].id],kinds:['experience'],expectedAccountTag:tag})

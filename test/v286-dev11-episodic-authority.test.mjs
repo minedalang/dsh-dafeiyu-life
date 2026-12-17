@@ -598,7 +598,7 @@ test('stable exact reads preserve live associations and prune expired edges even
   g.close();select(file,db);g=make()
   const stats=countExactSql(t,db);assert.equal(g.semanticCandidates(exactQuery([id])).length,1);assert.equal(g.semanticCandidates(exactQuery([id])).length,1);assert.equal(stats.full,1)
   clock+=61*day
-  assert.equal(g.semanticCandidates(exactQuery([id])).length,1);assert.ok(stats.full>1)
+  assert.equal(g.semanticCandidates(exactQuery([id])).length,1);assert.equal(stats.full,1)
   const saved=readAuthoritativeEpisodicSnapshot(file).snapshot
   assert.deepEqual(saved.associations,[]);assert.equal(saved.episodes.every(e=>e.stage==='clear'),true)
  }finally{g.close()}
@@ -666,7 +666,7 @@ test('local append rollback keeps authoritative rows and projection consistent; 
  }finally{g.close()}
 })
 
-test('local maintenance uses the original grouped visual fallback when a parent fades',nativeOnly,t=>{
+test('local maintenance uses the original grouped visual promotion without a full scan',nativeOnly,t=>{
  const f=fixture(t),day=86400000;let clock=now;let g=open(f.root,()=>clock)
  try{
   const oldest=exactWatch('local-group-root',now-20*day),child=exactWatch('local-group-child',now)
@@ -675,7 +675,7 @@ test('local maintenance uses the original grouped visual fallback when a parent 
   const first=input.episodes.find(e=>e.visualObservations),id=first.visualObservations[0].id
   g.close();select(f.file,f.db);g=open(f.root,()=>clock)
   const stats=countExactSql(t,f.db);assert.equal(g.semanticCandidates(exactQuery([id])).length,1);assert.equal(stats.full,1)
-  clock+=20*day;g.semanticCandidates(exactQuery([id]));assert.ok(stats.full>1)
+  clock+=20*day;g.semanticCandidates(exactQuery([id]));assert.equal(stats.full,1)
   const saved=readAuthoritativeEpisodicSnapshot(f.file).snapshot
   assert.equal(saved.episodes.find(e=>e.id===first.id).stage==='clear',false)
   assert.equal(saved.episodes.some(e=>e.id===id||e.visualObservations?.some(c=>c.id===id)),true)
@@ -712,4 +712,27 @@ test('full replacement invalidates derived rows and a subsequent exact recall re
   assert.equal(g.recordEvents([third]).added,1)
   assert.equal(readAuthoritativeEpisodicSnapshot(f.file).snapshot.episodes.length,3)
  }finally{g.close()}
+})
+
+test('local visual admission, same-scope root replacement and exact reinforcement match full Gateway byte for byte',nativeOnly,t=>{
+ const left=fixture(t),right=fixture(t),day=86400000;let clock=now
+ const root=exactWatch('closure-root',now-20*day),child=exactWatch('closure-child',now-2*day),legacy=exactWatch('closure-legacy',now-day),other={...exactWatch('closure-other'),bvid:'BV1234567891'},unrelated=prepareGeneralExperience(record('closure-unrelated','我整理了独立天文学习记录。'))
+ for(const f of [left,right]){const g=open(f.root);try{g.recordEvents([root,child,other,unrelated]);g.recordEvents([legacy],{migration:true})}finally{g.close()}select(f.file,f.db)}
+ const create=(f,indexed)=>{const storage=createAuthoritativeEpisodicStorage(f.file);if(!indexed){delete storage.readExact;delete storage.readMaintained;delete storage.appendIndexed;delete storage.editIndexed}
+  return createLifeMemoryGateway({dataDir:f.root,episodicStorage:storage,now:()=>clock,getAccountTag:()=>tag,getConfig:()=>({mainSessionMemoryEnabled:true}),logger:{warn(){}}})}
+ const fast=create(left,true),full=create(right,false),id=key=>readAuthoritativeEpisodicSnapshot(right.file).snapshot.episodes.find(e=>e.key===key)?.id
+ try{
+  const rootId=id(root.key),legacyId=id(legacy.key),otherId=id(other.key),childId=readAuthoritativeEpisodicSnapshot(right.file).snapshot.episodes.find(e=>e.id===rootId).visualObservations[0].id
+  const query=exactQuery([rootId,childId,legacyId,otherId]),stats=countExactSql(t,left.db)
+  assert.deepEqual(fast.semanticCandidates(query),full.semanticCandidates(query));const scans=stats.full
+  const added=exactWatch('closure-new',now)
+  const admission=fast.recordEvents([added]);assert.equal(stats.full,scans);assert.deepEqual(admission,full.recordEvents([added]))
+  const beforeReinforce=stats.full,reinforced=fast.reinforceConfirmedPublicEpisodes({accountTag:tag,ids:[legacyId,otherId]});assert.equal(stats.full,beforeReinforce);assert.deepEqual(reinforced,full.reinforceConfirmedPublicEpisodes({accountTag:tag,ids:[legacyId,otherId]}))
+  clock+=5*day
+  const beforeFade=stats.full,faded=fast.semanticCandidates(query);assert.equal(stats.full,beforeFade);assert.deepEqual(faded,full.semanticCandidates(query))
+  const a=readAuthoritativeEpisodicSnapshot(left.file),b=readAuthoritativeEpisodicSnapshot(right.file)
+  assert.equal(a.text,b.text);assert.equal(a.snapshot.episodes.find(e=>e.id===rootId).stage,'fuzzy')
+  assert.ok(a.snapshot.episodes.find(e=>e.id===legacyId).visualObservations?.some(e=>e.id===childId))
+  assert.deepEqual(fast.semanticCandidates({query:'合成精确观察',expectedAccountTag:tag}),full.semanticCandidates({query:'合成精确观察',expectedAccountTag:tag}))
+ }finally{fast.close();full.close()}
 })

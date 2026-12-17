@@ -1092,3 +1092,21 @@ test('owner direct read preserves exact decimal IDs and original JSON text',asyn
  assert.ok(view.includes('9007199254740993')&&view.includes('9007199254740995'))
  assert.equal((await m.feel({observation_ref:v.observation_ref,emotion_imprint:.5})).ok,true)
 })
+
+test('SQLite grouped actual observation admission and exact zero imprint use the local writer without mixing receipts',{skip:!DatabaseSync},t=>{
+ const f=fixture(t);const first=f.observation(1);assert.equal(f.migrate().ok,true)
+ const q={domain:'main-session',role:'owner',ids:[id(1)]};assert.equal(f.g.semanticCandidates(q).length,1)
+ const db=new DatabaseSync(join(f.dir,'life-memory',EPISODIC_SQLITE_FILE)),proto=Object.getPrototypeOf(db.prepare('SELECT 1'));db.close();const iterate=proto.iterate;let scans=0
+ proto.iterate=function(...args){if(this.sourceSQL==='SELECT id,position,body FROM episodic_rows ORDER BY position')scans++;return iterate.apply(this,args)}
+ try{
+  const second=f.observation(2);assert.equal(scans,0)
+  assert.equal(f.record(second,{emotionImprint:0}).ok,true);assert.equal(scans,0)
+  assert.equal(f.record(second,{emotionImprint:.9}).duplicate,true);assert.equal(scans,0)
+  assert.equal(f.record(first,{emotionImprint:.4,isCurrent:()=>false}).ok,false);assert.equal(scans,0)
+ }finally{proto.iterate=iterate}
+ const saved=readAuthoritativeEpisodicSnapshot(join(f.dir,'life-memory','episodic.json')).snapshot
+ assert.equal(saved.episodes.length,1);const [root,child]=expandVideoObservationGroups(saved.episodes)
+ assert.equal(root.id,id(1));assert.equal(root.emotionImprint,undefined);assert.equal(root.emotionObservation,undefined)
+ assert.equal(child.id,id(2));assert.equal(child.emotionImprint,0);assert.equal(child.emotionObservation.mood,'curious')
+ f.reopen();assert.equal(f.recall(2).historicalFeeling.mood,'curious');assert.equal(f.recall(1).historicalFeeling,undefined)
+})

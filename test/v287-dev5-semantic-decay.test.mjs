@@ -182,3 +182,19 @@ test('same-contact private reflection adopts an impression without borrowing ano
  f.reply(async prompt=>{const offered=offerFrom(prompt);assert.equal(offered.length,1);assert.equal(offered[0].kind,'private-social');assert.ok(candidatesFrom(prompt).every(r=>r.text!==initial.text));return {memories:[],decay_candidates:[{ref:offered[0].ref,summary:fuzzy}]}})
  const result=await f.reflection.reflect();assert.equal(result.ok,true,JSON.stringify(result));assert.equal(f.calls,1);assert.equal(f.g.status().semanticDecay.accepted,1);f.advance(due);f.g.decay();assert.equal(f.find(event).text,fuzzy);assert.equal(f.g.reflectionEvidence([event.key],{visibility:'friend-private',subjectUid:'456'}).length,0)
 })
+
+test('warm SQLite grouped semantic fading rolls back the local transaction and never publishes a failed impression',async t=>{
+ const {DatabaseSync}=await import('node:sqlite'),{EPISODIC_SQLITE_FILE}=await import('../lib/episodic-authority.mjs')
+ const f=setup(t,'sqlite'),event=oldEvent('watch',{key:'video-explore:indexed-semantic-root'}),initial=await f.add(event)
+ f.advance(T+DAY/8);const child=oldEvent('watch',{key:'video-explore:indexed-semantic-child',at:T+DAY/8,title:'第二次木雕观察'}),second=await f.add(child),due=f.atStage(initial,'fuzzy')
+ f.advance(due-DAY/2);f.reply(async prompt=>({memories:[],decay_candidates:offerFrom(prompt).filter(e=>e.text===initial.text).map(e=>({ref:e.ref,summary:fuzzy}))}))
+ assert.equal((await f.run()).ok,true);assert.equal(f.g.status().semanticDecay.accepted,1)
+ const query={domain:'main-session',role:'owner',ids:[initial.id,second.id]};assert.equal(f.g.semanticCandidates(query).length,2)
+ const previous=f.read(),db=new DatabaseSync(join(f.root,'life-memory',EPISODIC_SQLITE_FILE)),proto=Object.getPrototypeOf(db.prepare('SELECT 1'));db.close()
+ const run=proto.run,iterate=proto.iterate;let injected=false,scans=0
+ proto.run=function(...args){if(!injected&&/^UPDATE episodic_rows SET body=/.test(this.sourceSQL)){injected=true;throw Error('local semantic transaction failure')}return run.apply(this,args)}
+ proto.iterate=function(...args){if(this.sourceSQL==='SELECT id,position,body FROM episodic_rows ORDER BY position')scans++;return iterate.apply(this,args)}
+ try{f.advance(due);assert.throws(()=>f.g.semanticCandidates(query),/local semantic transaction failure/);assert.equal(injected,true);assert.equal(scans,0)}finally{proto.run=run;proto.iterate=iterate}
+ assert.deepEqual(f.read(),previous);assert.equal(f.stageChanges.includes(initial.id),false)
+ f.g.semanticCandidates(query);assert.equal(f.find(event).text,initial.fuzzy);assert.equal(f.find(child).text,second.text);assert.equal(f.g.status().semanticDecay.applied,0)
+})
