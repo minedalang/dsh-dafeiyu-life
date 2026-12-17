@@ -203,7 +203,7 @@ MEDIA_ROOTS = {'life-video-gallery', 'vision-perception-captures', 'comment-meme
 def optional_binary_reason(relative):
     parts = relative.casefold().split('/')
     suffix = Path(parts[-1]).suffix
-    if len(parts) > 1 and parts[0] == 'embedding-memory-index' and suffix == '.f32':
+    if len(parts) > 1 and parts[0] == 'embedding-memory-index' and (suffix == '.f32' or re.fullmatch(r'vectors-v2(?:-[a-f0-9-]{36})?\.sqlite3(?:\.part)?(?:-journal|-wal|-shm)?', parts[-1])):
         return 'rebuildable-embedding-vectors'
     if len(parts) > 1 and suffix in MEDIA_EXTS:
         if parts[0] in MEDIA_ROOTS:
@@ -1185,7 +1185,7 @@ else:
         for filename in filenames:
             if not filename.lower().endswith(('.sqlite','.sqlite3','.db')):continue
             # A new private memory engine must not silently enter the old generic DB export.
-            if filename.casefold() == EPISODIC_DB:continue
+            if filename.casefold() in (EPISODIC_DB, 'vectors-v2.sqlite3'):continue
             path=Path(base)/filename
             if excluded_private_export_path(path):continue
             if not path.is_symlink():files.append(path)

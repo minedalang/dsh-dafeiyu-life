@@ -255,7 +255,7 @@ test('trusted upstream fallback requires failed pin and explicit revision, prese
     const index=createEmbeddingMemoryIndex({dataDir,provider:manager})
     const corpus=[{id:'memory:keep',text:'保留已有记忆向量'}]
     assert.equal((await index.rebuild(corpus)).ok,true)
-    const indexDir=join(dataDir,'embedding-memory-index'),manifestPath=join(indexDir,'manifest.json'),manifestBefore=await readFile(manifestPath),vectorPath=join(indexDir,JSON.parse(manifestBefore).vectorFile),vectorsBefore=await readFile(vectorPath)
+    const indexDir=join(dataDir,'embedding-memory-index'),manifestPath=join(indexDir,'manifest.json'),manifestBefore=await readFile(manifestPath),vectorPath=join(indexDir,JSON.parse(manifestBefore).database),vectorsBefore=await readFile(vectorPath)
     await manager.stopAndWait()
     await assert.rejects(manager.discoverVisionFallback(model.id),/固定版本/);assert.equal(calls.length,0)
     await assert.rejects(manager.runVision('install',model.id));assert.equal((await manager.visionStatus()).models[0].upstreamFallbackAvailable,true)

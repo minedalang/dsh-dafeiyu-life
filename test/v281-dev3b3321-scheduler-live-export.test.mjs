@@ -228,6 +228,8 @@ test('explicit full memory export follows verified relocated core and memory par
   json(join(mem,'long-term-memory','dafeiyu.json'),{memories:[{text:'owner-only fixture'}]})
   json(join(mem,'detail-protection','revocations-v1.json'),{revoked:['test']})
   writeFileSync(join(mem,'embedding-memory-index','vectors-test.f32'),Buffer.from([1,2,3,4]))
+  writeFileSync(join(mem,'embedding-memory-index','vectors-v2.sqlite3'),Buffer.from([1,2,3,4]))
+  writeFileSync(join(mem,'embedding-memory-index','vectors-v2.sqlite3-journal'),Buffer.from([1,2,3,4]))
   json(join(mem,'embedding-memory-index','manifest.json'),{vectorFile:'vectors-test.f32',entries:[{id:'memory'}]})
   writeFileSync(join(mem,'life-memory','details','v1','test','evidence.jpg'),'actual memory attachment')
   for(const [folder,file] of [['life-video-gallery/test','storyboard-00.jpg'],['vision-perception-captures/test','storyboard-01.JPG'],['comment-memes/test','meme.png'],['dafeiyu-scene-test','public-video.mp4']]){
@@ -256,14 +258,14 @@ test('explicit full memory export follows verified relocated core and memory par
  assert.equal(load('config.json').apiKey,'[credential excluded]');assert.equal(load('config.json').nested.password,'[credential excluded]');assert.equal(load('config.json').name,'fish')
  assert.equal(existsSync(join(raw,'bili_credential.json')),false);assert.equal(existsSync(join(raw,'account-login-pending.json')),false);assert.equal(existsSync(join(raw,'disaster-history','source-1.json')),false);assert.equal(existsSync(join(raw,'model.gguf')),false)
  assert.equal(existsSync(join(raw,'embedding-memory-index','vectors-test.f32')),false)
- assert.equal(load('embedding-memory-index/manifest.json').vectorFile,'vectors-test.f32')
+ assert.equal(load('embedding-memory-index/manifest.json').vectorFile,'vectors-test.f32');assert.equal(existsSync(join(out,'sqlite-snapshots/embedding-memory-index/vectors-v2.sqlite3')),false);assert.equal(existsSync(join(raw,'embedding-memory-index/vectors-v2.sqlite3-journal')),false)
  assert.equal(readFileSync(join(raw,'life-memory/details/v1/test/evidence.jpg'),'utf8'),'actual memory attachment')
  for(const [folder,file] of [['life-video-gallery/test','storyboard-00.jpg'],['vision-perception-captures/test','storyboard-01.JPG'],['comment-memes/test','meme.png'],['dafeiyu-scene-test','public-video.mp4']]){
   assert.equal(existsSync(join(raw,folder,file)),false);assert.equal(load(folder+'/manifest.json').evidence,'retained metadata')
   assert.ok(coverage.skipped.some(row=>row.path===folder+'/'+file&&row.bytes===5&&row.reason.startsWith('optional-')))
  }
- assert.equal(coverage.binaryEvidence.includedByRequest,false);assert.equal(coverage.binaryEvidence.omittedFiles,5);assert.equal(coverage.binaryEvidence.omittedRawBytes,24)
- assert.deepEqual(coverage.binaryEvidence.byReason['rebuildable-embedding-vectors'],{files:1,rawBytes:4})
+ assert.equal(coverage.binaryEvidence.includedByRequest,false);assert.equal(coverage.binaryEvidence.omittedFiles,7);assert.equal(coverage.binaryEvidence.omittedRawBytes,32)
+ assert.deepEqual(coverage.binaryEvidence.byReason['rebuildable-embedding-vectors'],{files:3,rawBytes:12})
  assert.equal(existsSync(join(raw,'.vision-retired-old/package.py')),false);assert.equal(existsSync(join(raw,'.vision-env-old/package.py')),false);assert.equal(existsSync(join(raw,'__pycache__/test.pyc')),false);assert.equal(existsSync(join(raw,'bili-duty-logs-old.zip')),false)
  assert.equal(existsSync(join(raw,'life-memory/example.db')),false);assert.equal(existsSync(join(out,'sqlite-snapshots/life-memory/example.db')),true)
  assert.equal(coverage.sqliteSnapshots[0].integrityCheck,'ok')
@@ -365,13 +367,14 @@ test('runtime log page shows only the latest 80 events inside a bounded internal
 
 test('binary evidence opt-in retains resource files without enabling auth or cache export',async t=>{
  assert.match(exporter,/--include-binary-evidence" \(\n  set "BILI_EXPORT_FULL_MEMORY=1"\n  set "BILI_EXPORT_BINARY_EVIDENCE=1"/)
- const {out,read}=await helper(t,'',{full:true,binary:true,prepare:({duty})=>{
+ const {out,read}=await helper(t,'',{full:true,binary:true,prepare:async({duty})=>{
   for(const folder of ['life-memory','embedding-memory-index','life-video-gallery','vision-perception-captures','vision-attempt-diagnostics','comment-memes','dafeiyu-scene-test','__pycache__'])mkdirSync(join(duty,folder))
   writeFileSync(join(duty,'life-memory','episodic.json'),'{}')
+  const {DatabaseSync}=await import('node:sqlite');const db=new DatabaseSync(join(duty,'embedding-memory-index','vectors-v2.sqlite3'));try{db.exec('CREATE TABLE fixture(v BLOB); INSERT INTO fixture VALUES (x\'0102\')')}finally{db.close()}
   for(const path of ['embedding-memory-index/vectors-test.f32','life-video-gallery/storyboard.jpg','vision-perception-captures/storyboard.jpg','comment-memes/meme.png','dafeiyu-scene-test/public-video.mp4','comment-memes/cookie.png','__pycache__/test.pyc','model.gguf','vision-attempt-diagnostics/private.vision','vision-perception-captures/failed-storyboard.vision'])writeFileSync(join(duty,path),'fixture')
  }})
  const raw=join(out,'_expanded-state'),coverage=read('memory-export-coverage.json')
- assert.equal(coverage.complete,true,JSON.stringify(coverage.errors));assert.equal(coverage.binaryEvidence.includedByRequest,true);assert.equal(coverage.binaryEvidence.omittedFiles,0)
+ assert.equal(coverage.complete,true,JSON.stringify(coverage.errors));assert.equal(coverage.binaryEvidence.includedByRequest,true);assert.equal(coverage.binaryEvidence.omittedFiles,0);assert.equal(existsSync(join(out,'sqlite-snapshots/embedding-memory-index/vectors-v2.sqlite3')),true);assert.ok(coverage.sqliteSnapshots.some(row=>row.path==='embedding-memory-index/vectors-v2.sqlite3'&&row.integrityCheck==='ok'))
  for(const path of ['embedding-memory-index/vectors-test.f32','life-video-gallery/storyboard.jpg','vision-perception-captures/storyboard.jpg','comment-memes/meme.png','dafeiyu-scene-test/public-video.mp4'])assert.equal(readFileSync(join(raw,path),'utf8'),'fixture')
  for(const path of ['comment-memes/cookie.png','__pycache__/test.pyc','model.gguf','vision-attempt-diagnostics/private.vision','vision-perception-captures/failed-storyboard.vision'])assert.equal(existsSync(join(raw,path)),false)
 })

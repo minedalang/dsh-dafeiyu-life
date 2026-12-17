@@ -1,11 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtemp,readFile,readdir,rm} from 'node:fs/promises'
+import {mkdtemp,readFile,readdir,rm,mkdir,writeFile,stat} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {createEmbeddingMemoryIndex,visualParentIndexRows,visualCorpusRows} from '../lib/embedding-memory-index.mjs'
-import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
+import {DatabaseSync} from 'node:sqlite'
+import {readVectorDatabase,VECTOR_DB} from '../lib/embedding-vector-store.mjs'
+import {createEmbeddingMemoryIndex,visualParentIndexRows,visualCorpusRows,__test} from '../lib/embedding-memory-index.mjs'
+import {createLifeMemoryGateway,__test as gatewayTest} from '../lib/life-memory-gateway.mjs'
 
+const persisted=async root=>{
+ const marker=JSON.parse(await readFile(join(root,'manifest.json'),'utf8'))
+ assert.equal(marker.schema,2);assert.equal(marker.database,VECTOR_DB)
+ const {rows,meta}=readVectorDatabase(join(root,VECTOR_DB))
+ return {entries:[...rows].map(([id,item])=>({id,hash:item.hash})),updatedAt:meta.updated}
+}
+const dbPath=root=>join(root,VECTOR_DB)
 const makeVector=text=>{
   const v=new Float32Array(1024),s=String(text)
   if(/猫|cat|小猫/.test(s))v[0]=1
@@ -45,7 +54,7 @@ test('向量索引清单不保存记忆原文；sync 会增量更新并移除已
   try{
     const index=createEmbeddingMemoryIndex({dataDir:dir,provider:fakeProvider})
     await index.rebuild([{id:'memory:secret',text:'主人不想公开的私人细节'},{id:'memory:old',text:'以前的一段旧经历'}])
-    const root=join(dir,'embedding-memory-index'),manifest=JSON.parse(await readFile(join(root,'manifest.json'),'utf8'))
+    const root=join(dir,'embedding-memory-index'),manifest=await persisted(root)
     const raw=JSON.stringify(manifest)
     assert.equal(raw.includes('主人不想公开的私人细节'),false)
     assert.equal(raw.includes('以前的一段旧经历'),false)
@@ -54,14 +63,14 @@ test('向量索引清单不保存记忆原文；sync 会增量更新并移除已
     assert.equal(result.ok,true)
     assert.equal(result.indexed,2)
     assert.equal(result.embedded,2)
-    const after=JSON.parse(await readFile(join(root,'manifest.json'),'utf8'))
+    const after=await persisted(root)
     assert.deepEqual(after.entries.map(x=>x.id).sort(),['memory:new','memory:secret'])
     assert.equal(JSON.stringify(after).includes('主人不想公开的私人细节已经更新'),false)
     const files=await readdir(root)
     assert.equal(files.some(x=>x==='manifest.json'),true)
     const removed=await index.remove(['memory:secret'])
     assert.equal(removed.removed,1)
-    const finalManifest=JSON.parse(await readFile(join(root,'manifest.json'),'utf8'))
+    const finalManifest=await persisted(root)
     assert.deepEqual(finalManifest.entries.map(x=>x.id),['memory:new'])
   }finally{await rm(dir,{recursive:true,force:true})}
 })
@@ -160,12 +169,12 @@ test('existing index capacity protects ordinary memory; unindexed visual fragmen
  try{
   const provider={embedDocuments:async texts=>texts.map(()=>[1,0]),embedQuery:async()=>[1,0]}
   const index=createEmbeddingMemoryIndex({dataDir:dir,dimension:2,provider}),a='e-'+'a'.repeat(18)
-  const base=Array.from({length:9999},(_,i)=>({id:'episode:'+i,text:'普通经历'+i})),frag={id:'visual-fragment:'+a+':frame-01',text:'猫咪'}
-  assert.equal((await index.sync([...base,frag])).ok,true);assert.equal(index.status().indexed,10000)
-  const next={id:'episode:next',text:'新普通经历'};assert.equal((await index.upsert([next])).ok,true);assert.equal(index.status().indexed,10000);assert.equal(index.status().visualFragmentsIndexed,0)
-  const unindexed=Array.from({length:10002},(_,i)=>({id:'visual-fragment:'+a+':missing-'+i,text:'不存在的向量'}))
+  const base=Array.from({length:__test.MAX_ENTRIES-1},(_,i)=>({id:'episode:'+i,text:'普通经历'+i})),frag={id:'visual-fragment:'+a+':frame-01',text:'猫咪'}
+  assert.equal((await index.sync([...base,frag])).ok,true);assert.equal(index.status().indexed,__test.MAX_ENTRIES)
+  const next={id:'episode:next',text:'新普通经历'};assert.equal((await index.upsert([next])).ok,true);assert.equal(index.status().indexed,__test.MAX_ENTRIES);assert.equal(index.status().visualFragmentsIndexed,0)
+  const unindexed=Array.from({length:__test.MAX_ENTRIES+2},(_,i)=>({id:'visual-fragment:'+a+':missing-'+i,text:'不存在的向量'}))
   const result=await index.search('经历',[...unindexed,next],{minScore:.1,readOnly:true})
-  assert.deepEqual(result.items.map(x=>x.id),[next.id]);assert.equal(index.status().indexed,10000)
+  assert.deepEqual(result.items.map(x=>x.id),[next.id]);assert.equal(index.status().indexed,__test.MAX_ENTRIES)
  }finally{await rm(dir,{recursive:true,force:true})}
 })
 
@@ -202,17 +211,130 @@ test('interrupted synchronization keeps the committed manifest and explicit retr
  }finally{await rm(dir,{recursive:true,force:true})}
 })
 
-test('unchanged corpus sync preserves committed vector generation; missing files still use the original repair protocol',async()=>{
+test('unchanged corpus sync preserves database bytes; missing database still repairs from current corpus',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'dsh-embedding-noop-'));let clock=1700000000000,calls=0
  const provider={embedDocuments:async texts=>{calls+=texts.length;return texts.map(()=>[1,0])},embedQuery:async()=>[1,0]}
  const options={dataDir:dir,provider,dimension:2,now:()=>clock,logger:{warn(){}}},corpus=[{id:'memory:one',text:'一段合成记忆'},{id:'memory:two',text:'另外一段合成记忆'}]
  try{
   let index=createEmbeddingMemoryIndex(options);assert.equal((await index.sync(corpus)).ok,true);assert.equal(calls,2)
-  const root=join(dir,'embedding-memory-index'),path=join(root,'manifest.json'),before=await readFile(path),first=JSON.parse(before),time=index.status().lastIndexedAt
+  const root=join(dir,'embedding-memory-index'),path=dbPath(root),before=await readFile(path),time=index.status().lastIndexedAt
   clock+=1000;assert.deepEqual(await index.sync(corpus),{ok:true,indexed:2,embedded:0,removed:0});assert.deepEqual(await readFile(path),before);assert.equal(index.status().lastIndexedAt,time);assert.equal(calls,2)
   index=createEmbeddingMemoryIndex(options);assert.equal(await index.initialize(),true);assert.equal((await index.sync(corpus)).ok,true);assert.deepEqual(await readFile(path),before)
-  await rm(join(root,first.vectorFile));clock+=1000;assert.equal((await index.sync(corpus)).ok,true);const repaired=JSON.parse(await readFile(path));assert.notEqual(repaired.vectorFile,first.vectorFile);assert.equal(calls,2)
-  assert.equal((await readFile(join(root,repaired.vectorFile))).length,16)
-  clock+=1000;const updated=await index.sync(corpus.slice(0,1));assert.equal(updated.removed,1);assert.equal(JSON.parse(await readFile(path)).entries.length,1)
+  await rm(path);clock+=1000;assert.equal((await index.sync(corpus)).ok,true);assert.equal(calls,2);assert.equal((await persisted(root)).entries.length,2)
+  clock+=1000;const updated=await index.sync(corpus.slice(0,1));assert.equal(updated.removed,1);assert.equal((await persisted(root)).entries.length,1)
+ }finally{await rm(dir,{recursive:true,force:true})}
+})
+
+test('consecutive lifecycle removals share one durable generation and preserve each removal count',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dsh-vector-removal-batch-'))
+ try{
+  const p1='e-'+'1'.repeat(18),p2='e-'+'2'.repeat(18),p3='e-'+'3'.repeat(18)
+  const rows=[{id:'episode:'+p1,text:'猫'},{id:'visual-detail:'+p1,text:'猫'},{id:'visual-fragment:'+p1+':scene',text:'猫'},
+   {id:'episode:'+p2,text:'音乐'},{id:'visual-detail:'+p2,text:'音乐'},{id:'episode:'+p3,text:'计划'},{id:'memory:keep',text:'音乐'}]
+  const index=createEmbeddingMemoryIndex({dataDir:dir,provider:fakeProvider}),path=join(dir,'embedding-memory-index','manifest.json')
+  assert.equal((await index.sync(rows)).ok,true);const root=join(dir,'embedding-memory-index'),before=await readFile(dbPath(root)),inode=(await stat(dbPath(root))).ino
+  const stage=index.removeVisualParents([p1],{includeEpisode:true}),detail=index.removeVisualParents([p1,p2]),forgotten=index.removeVisualParents([p2],{includeEpisode:true}),exact=index.remove(['episode:'+p3,'visual-detail:'+p2])
+  assert.deepEqual(await stage,{ok:true,removed:3})
+  const first=await persisted(join(dir,'embedding-memory-index'))
+  assert.deepEqual(first.entries.map(x=>x.id),['memory:keep'],'all consecutive removals are already durable at the first receipt')
+  assert.deepEqual(await detail,{ok:true,removed:1});assert.deepEqual(await forgotten,{ok:true,removed:1});assert.deepEqual(await exact,{ok:true,removed:1})
+  assert.notDeepEqual(await readFile(dbPath(root)),before);assert.equal((await stat(dbPath(root))).ino,inode);assert.deepEqual(await persisted(root),first)
+  const fresh=createEmbeddingMemoryIndex({dataDir:dir,provider:fakeProvider});assert.equal(await fresh.initialize(),true);assert.equal(fresh.status().indexed,1)
+  assert.deepEqual((await fresh.search('音乐',rows,{readOnly:true})).items.map(x=>x.id),['memory:keep'])
+ }finally{await rm(dir,{recursive:true,force:true})}
+})
+
+test('removal batching never crosses a queued upsert or clear',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dsh-vector-removal-order-'))
+ try{
+  const index=createEmbeddingMemoryIndex({dataDir:dir,provider:fakeProvider}),row={id:'memory:one',text:'猫'}
+  await index.sync([row]);const a=index.remove([row.id]),b=index.upsert([row]),c=index.remove([row.id]),d=index.clear(),e=index.remove([row.id])
+  assert.deepEqual(await a,{ok:true,removed:1});assert.equal((await b).updated,1);assert.deepEqual(await c,{ok:true,removed:1});assert.equal(await d,true);assert.deepEqual(await e,{ok:true,removed:0})
+  assert.deepEqual(await readdir(join(dir,'embedding-memory-index')),[])
+ }finally{await rm(dir,{recursive:true,force:true})}
+})
+
+test('failed shared deletion transaction preserves previous commit and rejects every receipt until explicit retry',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dsh-vector-removal-failure-'))
+ try{
+  const index=createEmbeddingMemoryIndex({dataDir:dir,provider:fakeProvider}),rows=[{id:'memory:one',text:'猫'},{id:'memory:two',text:'音乐'},{id:'memory:keep',text:'计划'}]
+  await index.sync(rows);const root=join(dir,'embedding-memory-index'),path=dbPath(root),before=await readFile(path),files=await readdir(root)
+  const blocker=new DatabaseSync(path);blocker.exec('BEGIN IMMEDIATE')
+  try{
+   const failed=await Promise.allSettled([index.remove(['memory:one']),index.remove(['memory:two'])]);assert.deepEqual(failed.map(r=>r.status),['rejected','rejected'])
+   assert.deepEqual(await readFile(path),before);assert.equal(index.status().indexed,3)
+  }finally{blocker.exec('ROLLBACK');blocker.close()}
+  assert.deepEqual((await readdir(root)).sort(),files.sort())
+  const fresh=createEmbeddingMemoryIndex({dataDir:dir,provider:fakeProvider});assert.equal(await fresh.initialize(),true);assert.equal(fresh.status().indexed,3)
+  assert.deepEqual(await Promise.all([index.remove(['memory:one']),index.remove(['memory:two'])]),[{ok:true,removed:1},{ok:true,removed:1}]);assert.equal(index.status().indexed,1)
+ }finally{await rm(dir,{recursive:true,force:true})}
+})
+
+test('real Gateway maintenance batches stage and forgotten invalidations without reviving old candidates',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dsh-vector-gateway-batch-')),DAY=86400000,T=Date.UTC(2026,0,1),accountTag='a'.repeat(16)
+ let clock=T,index,gate;const jobs=[]
+ try{
+  const notify=(ids,includeEpisode)=>{if(index)jobs.push(index.removeVisualParents(ids,{includeEpisode}))}
+  gate=createLifeMemoryGateway({dataDir:dir,now:()=>clock,getAccountTag:()=>accountTag,getConfig:()=>({mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:30}),onEpisodeStageChanged:ids=>notify(ids,true),onDetailsInvalidated:ids=>notify(ids,false),onEpisodesRemoved:ids=>notify(ids,true),logger:{warn(){}}})
+  const make=(key,at)=>({kind:'comment',key,bvid:'BV1234567890',accountTag,at,text:'猫咪摄影讨论 '+key})
+  const old=make('vector-older',clock);assert.equal(gate.recordEvents([old]).added,1)
+  clock+=10*DAY;const recent=make('vector-recent',clock);assert.equal(gate.recordEvents([recent]).added,1)
+  const olderId=gatewayTest.asEpisode(old,T).id,recentId=gatewayTest.asEpisode(recent,clock).id
+  const rows=[{id:'episode:'+olderId,text:'猫咪摄影讨论'},{id:'episode:'+recentId,text:'猫咪摄影讨论'},{id:'memory:keep',text:'音乐'}]
+  index=createEmbeddingMemoryIndex({dataDir:dir,provider:fakeProvider});assert.equal((await index.sync(rows)).ok,true)
+  clock=T+110*DAY;gate.decay();assert.ok(jobs.length>=2,'actual maintenance must notify more than one removal group')
+  await jobs[0];const root=join(dir,'embedding-memory-index'),first=await persisted(root)
+  assert.deepEqual(first.entries.map(e=>e.id),['memory:keep']);await Promise.all(jobs)
+  assert.deepEqual(await persisted(root),first)
+  const fresh=createEmbeddingMemoryIndex({dataDir:dir,provider:fakeProvider});assert.equal(await fresh.initialize(),true)
+  assert.deepEqual((await fresh.search('猫',rows,{readOnly:true})).items,[])
+ }finally{await Promise.allSettled(jobs);gate?.close();await rm(dir,{recursive:true,force:true})}
+})
+
+// Construct the exact historical production file, without calling the new writer.
+async function legacyFixture(dir,rows,modelId='migration-fixture'){
+ const root=join(dir,'embedding-memory-index');await mkdir(root,{recursive:true})
+ const vectorFile='vectors-12345678-1234-1234-1234-123456789abc.f32',bytes=Buffer.alloc(rows.length*8)
+ rows.forEach((r,i)=>{bytes.writeFloatLE(i+.125,i*8);bytes.writeFloatLE(-i-.25,i*8+4)})
+ const marker=JSON.stringify({schema:1,modelId,dimension:2,vectorFile,entries:rows.map(r=>({id:r.id,hash:__test.hashText(r.text)})),updatedAt:'2026-01-01T00:00:00.000Z'})
+ await writeFile(join(root,vectorFile),bytes);await writeFile(join(root,'manifest.json'),marker)
+ return {root,vectorFile,bytes,marker}
+}
+test('old v1 automatically migrates byte-exactly without embedding, restart and forgetting remain durable',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dsh-vector-migrate-'))
+ try{
+  const rows=[{id:'memory:one',text:'私密合成经历'},{id:'memory:two',text:'另一段经历'}],old=await legacyFixture(dir,rows)
+  const options={dataDir:dir,modelId:'migration-fixture',dimension:2,provider:{embedDocuments:async()=>assert.fail('migration must not embed'),embedQuery:async()=>[1,0]}}
+  const index=createEmbeddingMemoryIndex(options);assert.equal(await index.initialize(),true)
+  const stored=readVectorDatabase(dbPath(old.root),{integrity:true});assert.equal(stored.meta.updated,'2026-01-01T00:00:00.000Z')
+  assert.deepEqual(Buffer.concat([...stored.rows.values()].map(r=>Buffer.from(r.vector.buffer))),old.bytes)
+  assert.equal((await readdir(old.root)).includes(old.vectorFile),false)
+  assert.equal((await index.remove(['memory:one'])).removed,1)
+  // Deliberately reintroduce an obsolete legacy binary. It must not be read.
+  await writeFile(join(old.root,old.vectorFile),old.bytes)
+  const fresh=createEmbeddingMemoryIndex(options);assert.equal(await fresh.initialize(),true);assert.equal(fresh.status().indexed,1)
+  assert.deepEqual((await persisted(old.root)).entries.map(r=>r.id),['memory:two']);assert.equal((await readdir(old.root)).includes(old.vectorFile),false)
+ }finally{await rm(dir,{recursive:true,force:true})}
+})
+test('migration failure leaves old marker and bytes readable; next restart migrates automatically',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dsh-vector-migrate-fail-'))
+ try{
+  const rows=[{id:'memory:one',text:'旧经历'}],old=await legacyFixture(dir,rows),blocked=dbPath(old.root)
+  await mkdir(blocked)
+  const options={dataDir:dir,modelId:'migration-fixture',dimension:2,provider:{embedDocuments:async()=>assert.fail('migration must not embed'),embedQuery:async()=>[1,0]},logger:{warn(){}}}
+  let index=createEmbeddingMemoryIndex(options);assert.equal(await index.initialize(),true);assert.equal(index.status().indexed,1)
+  assert.equal(await readFile(join(old.root,'manifest.json'),'utf8'),old.marker);assert.deepEqual(await readFile(join(old.root,old.vectorFile)),old.bytes)
+  await rm(blocked,{recursive:true});index=createEmbeddingMemoryIndex(options);assert.equal(await index.initialize(),true);assert.equal((await persisted(old.root)).entries.length,1)
+ }finally{await rm(dir,{recursive:true,force:true})}
+})
+test('corrupt v2 never falls back to obsolete v1 binary; live sync rebuilds only current corpus',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dsh-vector-migrate-corrupt-'))
+ try{
+  const rows=[{id:'memory:old',text:'旧经历'}],old=await legacyFixture(dir,rows),options={dataDir:dir,modelId:'migration-fixture',dimension:2,provider:{embedDocuments:async texts=>texts.map(()=>[1,0]),embedQuery:async()=>[1,0]}}
+  let index=createEmbeddingMemoryIndex(options);assert.equal(await index.initialize(),true)
+  await writeFile(join(old.root,old.vectorFile),old.bytes);await writeFile(dbPath(old.root),'broken')
+  index=createEmbeddingMemoryIndex(options);assert.equal(await index.initialize(),false);assert.equal(index.status().indexed,0)
+  assert.equal((await index.sync([{id:'memory:new',text:'当前真实经历'}])).ok,true)
+  assert.deepEqual((await persisted(old.root)).entries.map(r=>r.id),['memory:new'])
  }finally{await rm(dir,{recursive:true,force:true})}
 })

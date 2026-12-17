@@ -14,6 +14,6 @@ try{
   }
   if(command==='restore-portable-overwrite')args.progress=stage=>console.error('灾难恢复阶段：'+stage)
   if(command==='cancel-portable-overwrite-request'&&args.confirm!=='STOP_PORTABLE_RESTORE')throw Error('缺少明确取消确认')
-  const result=command==='rollback-portable-request'?rollbackPortableDisasterJob(args):command==='cancel-portable-overwrite-request'?cancelPortableDisaster(args.root,args.jobId):command==='run-portable-overwrite-request'?await runPortableDisasterJob(args):runColdMaintenance(command,args)
+  const result=command==='rollback-portable-request'?rollbackPortableDisasterJob(args):command==='cancel-portable-overwrite-request'?cancelPortableDisaster(args.root,args.jobId):command==='run-portable-overwrite-request'?await runPortableDisasterJob(args):await runColdMaintenance(command,args)
   console.log(JSON.stringify(result))
 }catch(error){console.error('停机维护未完成：'+String(error?.message||error));process.exitCode=1}

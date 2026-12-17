@@ -1,0 +1,75 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,existsSync} from 'node:fs'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+import {spawnSync} from 'node:child_process'
+import {createEmbeddingMemoryIndex,__test} from '../lib/embedding-memory-index.mjs'
+import {VECTOR_DB,readVectorDatabase} from '../lib/embedding-vector-store.mjs'
+import {migrateDomainOffline,storageDataPath} from '../lib/storage-layout.mjs'
+import {verifyRelocatedLifeMemory} from '../lib/storage-life-runtime-check.mjs'
+import {createSplitColdSnapshot,verifySplitColdSnapshot,restoreSplitColdSnapshot} from '../lib/cold-state-snapshot.mjs'
+import {runColdMaintenance} from '../lib/cold-maintenance.mjs'
+import {createLifeMemoryBackup} from '../lib/data-backup.mjs'
+const provider={embedDocuments:async rows=>rows.map(()=>[1,0]),embedQuery:async()=>[1,0]}
+const stop=()=>({ok:true})
+const put=(file,value)=>writeFileSync(file,JSON.stringify(value))
+const fixture=async fn=>{const tmp=mkdtempSync(join(tmpdir(),'dsh-vector-split-')),root=join(tmp,'core');mkdirSync(root);try{await fn({tmp,root})}finally{rmSync(tmp,{recursive:true,force:true})}}
+const seedV1=(root,rows)=>{
+ const dir=join(root,'embedding-memory-index'),vectorFile='vectors-12345678-1234-1234-1234-123456789abc.f32';mkdirSync(dir)
+ const buffer=Buffer.alloc(rows.length*8);rows.forEach((r,i)=>buffer.writeFloatLE(1,i*8))
+ writeFileSync(join(dir,vectorFile),buffer);put(join(dir,'manifest.json'),{schema:1,modelId:'fixture',dimension:2,vectorFile,entries:rows.map(r=>({id:r.id,hash:__test.hashText(r.text)})),updatedAt:'2026-01-01T00:00:00Z'})
+ return dir
+}
+test('split old user migrates in active memory partition; cold backup and exact restore reopen without embedding',()=>fixture(async({tmp,root})=>{
+ const rows=[{id:'memory:one',text:'合成记忆'}],old=seedV1(root,rows)
+ mkdirSync(join(root,'life-memory'));put(join(root,'life-memory','episodic.json'),{version:1,episodes:[],archiveKeys:[],updatedAt:0})
+ put(join(root,'character-identity.json'),{version:1,id:'11111111-1111-1111-1111-111111111111',createdAt:1})
+ const oldMarker=readFileSync(join(old,'manifest.json')),target=join(tmp,'memory')
+ migrateDomainOffline({root,domain:'memory',target,confirmedStopped:true})
+ const index=createEmbeddingMemoryIndex({dataDir:root,dimension:2,modelId:'fixture',provider:{...provider,embedDocuments:async()=>assert.fail('no embedding for migration')}})
+ assert.equal(await index.initialize(),true);assert.equal(index.status().storageSchema,2);assert.deepEqual(readFileSync(join(old,'manifest.json')),oldMarker)
+ const path=storageDataPath(root,'embedding-memory-index',VECTOR_DB);assert.equal(path,join(target,'embedding-memory-index',VECTOR_DB));assert.equal(readVectorDatabase(path).rows.size,1)
+ const verified=verifyRelocatedLifeMemory({root});assert.equal(verified.ready,true,JSON.stringify(verified));assert.equal(verified.checks.vectors.files,1)
+ const snapshot=join(tmp,'cold');createSplitColdSnapshot({root,destination:snapshot,stoppedConfirmed:true,checkStopped:stop});assert.equal(verifySplitColdSnapshot(snapshot).partitions,2)
+ assert.deepEqual(readFileSync(join(snapshot,'partitions','v1-memory','embedding-memory-index',VECTOR_DB)),readFileSync(path))
+ const portable=createLifeMemoryBackup(root);assert.ok(Object.keys(portable.files).every(k=>!k.startsWith('embedding-memory-index/')))
+ assert.equal(restoreSplitColdSnapshot({root,snapshot,stoppedConfirmed:true,confirm:'RESTORE_FULL_DSH_STATE',checkStopped:stop}).restored,true)
+ const reopened=createEmbeddingMemoryIndex({dataDir:root,dimension:2,modelId:'fixture',provider});assert.equal(await reopened.initialize(),true);assert.deepEqual((await reopened.search('合成',rows,{readOnly:true})).items.map(x=>x.id),['memory:one'])
+}))
+test('relocation validates derived IDs against actual forgetting; fuzzy episode is not revoked with visual detail',()=>fixture(async({tmp,root})=>{
+ const id='e-'+'a'.repeat(18),tag='a'.repeat(16)
+ mkdirSync(join(root,'life-memory'));put(join(root,'life-memory','episodic.json'),{version:1,episodes:[{id,stage:'fuzzy',accountTag:tag,kind:'watch',text:'模糊印象',at:1,importance:.5}],archiveKeys:[],updatedAt:1})
+ mkdirSync(join(root,'detail-protection'));put(join(root,'detail-protection','revocations-v1.json'),{version:1,ids:[id]})
+ migrateDomainOffline({root,domain:'memory',target:join(tmp,'memory'),confirmedStopped:true})
+ const index=createEmbeddingMemoryIndex({dataDir:root,dimension:2,modelId:'fixture',provider})
+ assert.equal((await index.sync([{id:'episode:'+id,text:'模糊印象'}])).ok,true)
+ assert.equal(verifyRelocatedLifeMemory({root}).checks.vectors.ok,true)
+ await index.upsert([{id:'visual-detail:'+id,text:'被撤销的详情'}]);assert.equal(verifyRelocatedLifeMemory({root}).checks.vectors.ok,false)
+ await index.removeVisualParents([id]);assert.equal(verifyRelocatedLifeMemory({root}).checks.vectors.ok,true)
+ const file=storageDataPath(root,'life-memory','episodic.json');put(file,{version:1,episodes:[{id,stage:'forgotten',accountTag:tag,kind:'watch',at:1}],archiveKeys:[],updatedAt:1})
+ assert.equal(verifyRelocatedLifeMemory({root}).checks.vectors.ok,false)
+}))
+test('hot rollback journal from interrupted child process does not revive a deleted row or commit a partial deletion',()=>fixture(async({root})=>{
+ const index=createEmbeddingMemoryIndex({dataDir:root,dimension:2,modelId:'fixture',provider}),rows=[{id:'memory:keep',text:'保留'},{id:'memory:forgotten',text:'遗忘'}]
+ await index.sync(rows);await index.remove(['memory:forgotten']);const path=join(root,'embedding-memory-index',VECTOR_DB)
+ const child=spawnSync(process.execPath,['--input-type=module','-e',"import {DatabaseSync} from 'node:sqlite';const db=new DatabaseSync(process.argv[1]);db.exec('PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; BEGIN IMMEDIATE; DELETE FROM vectors');process.kill(process.pid,'SIGKILL')",path],{encoding:'utf8'})
+ assert.equal(child.signal,'SIGKILL');assert.equal(existsSync(path+'-journal'),true)
+ const reopened=createEmbeddingMemoryIndex({dataDir:root,dimension:2,modelId:'fixture',provider});assert.equal(await reopened.initialize(),true);assert.deepEqual([...readVectorDatabase(path).rows.keys()],['memory:keep'])
+}))
+test('host without native SQLite keeps the old valid index and 10000 cap without user migration',()=>fixture(async({root})=>{
+ const rows=[{id:'memory:one',text:'合成记忆'}],old=seedV1(root,rows),before=readFileSync(join(old,'manifest.json'))
+ const script=`import {createEmbeddingMemoryIndex} from ${JSON.stringify(new URL('../lib/embedding-memory-index.mjs',import.meta.url).href)};const index=createEmbeddingMemoryIndex({dataDir:process.argv[1],dimension:2,modelId:'fixture',provider:{embedDocuments:async()=>{throw Error('no embedding')},embedQuery:async()=>[1,0]}});const loaded=await index.initialize();console.log(JSON.stringify({loaded,status:index.status()}))`
+ const child=spawnSync(process.execPath,['--no-experimental-sqlite','--input-type=module','-e',script,root],{encoding:'utf8'})
+ assert.equal(child.status,0,child.stderr);const result=JSON.parse(child.stdout);assert.equal(result.loaded,true);assert.equal(result.status.storageSchema,1);assert.equal(result.status.capacity,10000);assert.deepEqual(readFileSync(join(old,'manifest.json')),before);assert.equal(existsSync(join(old,VECTOR_DB)),false)
+}))
+
+test('optional stopped retry uses the same migration, never embeds, requires stopped confirmation',()=>fixture(async({root})=>{
+ const old=seedV1(root,[{id:'memory:one',text:'合成记忆'}]);put(join(root,'character-identity.json'),{version:1,id:'11111111-1111-1111-1111-111111111111',createdAt:1})
+ const args={root,stoppedConfirmed:true,confirm:'MIGRATE_DERIVED_VECTOR_INDEX'}
+ assert.throws(()=>runColdMaintenance('migrate-vector-index',{root},{checkStopped:stop}),/停机/)
+ await assert.rejects(runColdMaintenance('migrate-vector-index',args,{checkStopped:()=>({ok:false})}),/退出/)
+ assert.equal(JSON.parse(readFileSync(join(old,'manifest.json'),'utf8')).schema,1)
+ assert.deepEqual(await runColdMaintenance('migrate-vector-index',args,{checkStopped:stop}),{ok:true,indexed:1,capacity:32000,storageSchema:2,alreadyMigrated:false})
+ assert.deepEqual(await runColdMaintenance('migrate-vector-index',args,{checkStopped:stop}),{ok:true,indexed:1,storageSchema:2,alreadyMigrated:true})
+}))

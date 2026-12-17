@@ -49,7 +49,7 @@ test('通用经历复用真实索引：同义查询余弦、重启、私密候�
   assert.deepEqual((await index.search(q,[original],{readOnly:true,minScore:.30})).items,[],'旧清晰摘要不得继续命中')
   assert.deepEqual(revalidateOwnerExperienceCorpus(graphCorpus,[row],[faded]),[],'异步查询完成后不能复用已衰减的节点分数')
   assert.deepEqual(revalidateOwnerExperienceCorpus(graphCorpus,[row],[]),[],'已撤销的节点不得保留旧坐标')
-  const manifest=JSON.parse(await readFile(join(dir,'embedding-memory-index','manifest.json'),'utf8'))
+  const {readVectorDatabase,VECTOR_DB}=await import('../lib/embedding-vector-store.mjs');const {rows:stored}=readVectorDatabase(join(dir,'embedding-memory-index',VECTOR_DB)),manifest={entries:[...stored].map(([id,item])=>({id,hash:item.hash}))}
   assert.equal(manifest.entries.length,2);assert.doesNotMatch(JSON.stringify(manifest),/星河七号|另一账号/)
   clock+=200*DAY;gate.decay();await drain();assert.equal(index.status().indexed,0)
   assert.deepEqual(ownerExperienceIndexRows(scopeRows(gate,A)),[])

@@ -7447,7 +7447,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const current=largeDataStatus(stateDir)
       if(current.target!==managedModelStorage.target||current.verifiedAt!==managedModelStorage.verifiedAt)throw Error('大型模型位置已变化，请完整重启 DSH')
     },logger:{warn:m=>log('本地语义运行时：'+m)}})
-  embeddingIndex=createEmbeddingMemoryIndex({dataDir:stateDir,provider:embeddingRuntime,logger:{warn:m=>log('本地语义索引：'+m)}})
+  embeddingIndex=createEmbeddingMemoryIndex({dataDir:stateDir,provider:embeddingRuntime,logger:{warn:m=>log('本地语义索引：'+m),info:m=>log(m)}})
   // Independent of browser visibility and Life cadence; reuse the same refresh
   // guard used immediately before work and platform dispatch.
   refreshCfg()

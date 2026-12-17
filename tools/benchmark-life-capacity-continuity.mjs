@@ -41,7 +41,7 @@ async function worker(count){
   const {createCandidateEpisodicStore}=await load('episodic-sqlite-migration.mjs')
   const {createAuthoritativeEpisodicStorage,readAuthoritativeEpisodicSnapshot,EPISODIC_SQLITE_FILE,EPISODIC_SQLITE_LOCATOR}=await load('episodic-authority.mjs')
   const {createLifeMemoryBackup,restoreLifeMemoryBackup,collectBackupFiles}=await load('data-backup.mjs')
-  const {createEmbeddingMemoryIndex}=await load('embedding-memory-index.mjs')
+  const {createEmbeddingMemoryIndex,__test:vectorLimits}=await load('embedding-memory-index.mjs')
   const initial=Date.parse('2026-11-01T00:00:00Z'),day=86400000,tag='a'.repeat(16),other='b'.repeat(16),bvid='BV1234567890'
   let clock=initial,scope=tag,relation='friend'
   const experience=(i,at=initial,accountTag=tag)=>prepareGeneralExperience({memoryKind:'learning',eventId:'capacity-'+i,semanticSummary:`我在星图摄影学习中整理第${i}份观察笔记和实际心得。`,importance:.55,at,accountTag})
@@ -109,16 +109,16 @@ async function worker(count){
      const vector=new Float32Array(1024);vector[0]=1
      const provider={embedDocuments:async texts=>{embedded+=texts.length;return texts.map(()=>vector)},embedQuery:async()=>vector}
      const opts={dataDir:dir,provider,now:()=>clock,logger};index=createEmbeddingMemoryIndex(opts)
-     const all=corpus();assert.equal((await measure('vector.rebuild',()=>index.rebuild(all))).indexed,Math.min(10000,all.length))
-     const manifest=join(dir,'embedding-memory-index','manifest.json'),before=readFileSync(manifest,'utf8')
-     assert.equal((await measure('vector.noChange',()=>index.sync(all))).embedded,0);assert.equal(readFileSync(manifest,'utf8'),before)
+     const all=corpus();assert.equal((await measure('vector.rebuild',()=>index.rebuild(all))).indexed,Math.min(vectorLimits.MAX_ENTRIES,all.length))
+     const manifest=join(dir,'embedding-memory-index','manifest.json'),before=readFileSync(manifest,'utf8'),database=join(dirname(manifest),JSON.parse(before).database),beforeDB=createHash("sha256").update(readFileSync(database)).digest("hex")
+     assert.equal((await measure('vector.noChange',()=>index.sync(all))).embedded,0);assert.equal(readFileSync(manifest,'utf8'),before);assert.equal(createHash("sha256").update(readFileSync(database)).digest("hex"),beforeDB)
      const changed=[{...all[0],text:all[0].text+' 新的合成文本'},...all.slice(1)]
      assert.equal((await measure('vector.changedOne',()=>index.sync(changed))).embedded,1)
-     const committed=JSON.parse(readFileSync(manifest,'utf8'));assert.notEqual(committed.vectorFile,JSON.parse(before).vectorFile)
+     assert.equal(readFileSync(manifest,'utf8'),before);assert.notEqual(createHash("sha256").update(readFileSync(database)).digest("hex"),beforeDB)
      assert.equal((await index.search('星图',[all[0]],{readOnly:true})).items.length,0)
      index=createEmbeddingMemoryIndex(opts);assert.equal(await measure('vector.reopen',()=>index.initialize()),true)
      assert.equal((await index.search('星图',[changed[0]],{readOnly:true})).items[0].id,changed[0].id)
-     outcomes.vector={requested:all.length,indexed:index.status().indexed,embedded,oneChangeVectorBytes:statSync(join(dirname(manifest),committed.vectorFile)).size}
+     outcomes.vector={requested:all.length,indexed:index.status().indexed,embedded,databaseBytes:statSync(database).size}
     }
     clock+=2000*day;relation='known'
     assert.deepEqual(await probe('forgetSettlement',()=>gateway.confirmMainSessionSettlements(settle)),[])
