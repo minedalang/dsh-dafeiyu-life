@@ -246,7 +246,7 @@ test('production remember routes new experiences to the real fading store withou
  const host=readFileSync(new URL('../index.js',import.meta.url),'utf8'),expression=host.slice(host.indexOf('writeSelfExperience:')+'writeSelfExperience:'.length,host.indexOf('    getSelfExperienceRecall:',host.indexOf('writeSelfExperience:'))).trim().replace(/,$/,'')
  const fences=[]
  const adapter=new Function('refreshCfg','accountBinding','trustedLifeAccountTag','lifeMemoryCoordinator','integrationAvailable','mainSessionRecoveryObserver','return ('+expression+')')(()=>{}, {status:()=>({blocked:false,reason:'ready'})},()=>A,f.coordinator,()=>true,{guardExplicitExperience:source=>{fences.push(source);return true}})
- const claim=id=>{const message={id,role:'user',source:{kind:'user'},content:'今天可以聊聊你的学习经历并自行记录'};listeners.get('agent/inbox/inserted')?.({message});listeners.get('agent/inbox/claimed')?.({message,turn:++turn})}
+ const claim=(id,content='今天可以聊聊你的学习经历并自行记录')=>{const message={id,role:'user',source:{kind:'user'},content};listeners.get('agent/inbox/inserted')?.({message});listeners.get('agent/inbox/claimed')?.({message,turn:++turn})}
  try{
   memory=createLongTermMemory({dataDir:root,dshHome:root,agents:{get:id=>id==='main'?agent:null,list:()=>[agent]},getConfig:()=>({mainSessionId:'main',mainSessionMemoryEnabled:true,mainSessionMemoryDailyQuota:1}),defineTool:x=>x,captureRecallObservation:()=>({accountTag:A,epoch:0}),writeSelfExperience:adapter,logger:{warn(){}}});memory.start()
   const remember=tools.get('dafeiyu_remember'),proposal={memory_kind:'learning',text:'我尝试整理星空观测笔记并思考新的学习方法',tags:['独特木星术语'],importance:.8,emotion_imprint:.5},exec={agent}
@@ -269,6 +269,21 @@ test('production remember routes new experiences to the real fading store withou
   const before=generic(f).length
   assert.equal((await remember.execute({memory_category:'stable_profile',text:'主人明确表示自己喜欢安静的阅读环境',fact_key:'主人.偏好.阅读环境'},exec)).ok,true)
   assert.equal(generic(f).length,before,'stable fact does not enter fading store')
+  // The exact live owner claim can use the same semantic correction evidence.
+  // This does not permit a stable-fact update or a synthetic legacy source.
+  claim('correction','你怎么又忘了，我现在更喜欢纯音乐了呀？')
+  const correction={memory_kind:'experience',text:'主人这次纠正了我对音乐偏好的理解，表达了更喜欢纯音乐的想法。'}
+  const proof='我现在更喜欢纯音乐了'
+  assert.equal((await remember.execute(correction,exec)).ok,false)
+  assert.equal((await remember.execute({...correction,new_fact_basis:'我现在更喜欢摇滚乐'},exec)).ok,false)
+  assert.equal((await remember.execute({memory_category:'stable_profile',text:'主人更喜欢纯音乐',fact_key:'主人.偏好.音乐',new_fact_basis:proof},exec)).ok,false)
+  const corrected=await remember.execute({...correction,new_fact_basis:proof},exec);assert.equal(corrected.ok,true,JSON.stringify(corrected))
+  assert.equal((await remember.execute({memory_category:'event',text:'我和主人交流了纠正音乐偏好时的感受。',new_fact_basis:proof},exec)).ok,true)
+  const source={kind:'user',sessionId:'main',messageId:'correction',time:Date.now(),revision:0,accountTag:A,epoch:0}
+  const same=await memory.rememberCompletedExperience({source,sourceText:'你怎么又忘了，我现在更喜欢纯音乐了呀？',newFactBasis:proof,proposal:correction,isCurrent:()=>true});assert.equal(same.id,corrected.id);assert.equal(same.duplicate,true)
+  claim('pure-query','你还记得我最喜欢什么音乐吗？')
+  assert.equal((await remember.execute({...correction,new_fact_basis:proof},exec)).ok,false)
+  assert.equal((await remember.execute({...correction,new_fact_basis:'我最喜欢什么音乐'},exec)).ok,false)
   f.clock(Date.now()+1000*DAY);f.gateway.decay();assert.deepEqual(generic(f),[])
   assert.equal((await remember.execute(proposal,exec)).ok,false,'old source must not resurrect faded episode')
   const oldAutomatic=await memory.rememberCompletedExperience(autoInput);assert.equal(oldAutomatic.ok,false);assert.deepEqual(generic(f),[],'automatic retry must not resurrect faded episode')

@@ -567,7 +567,7 @@ flowchart TB
   ownerBridge -.->|共用维护生命周期；独立自动记忆准入| mainSessionSource285
 %% @code mainSessionSource285 | lib/main-session-source.mjs | export function createMainSessionSource
 %% @code mainSessionSource285 | index.js | sourceObserver:mainSessionSource
-  mainSessionExtract29["连续待整理轮次有界语义整理｜真实主人/助手语境；清晰同源及主人历史候选与证据复核；原模型路线；非结算"]
+  mainSessionExtract29["连续待整理轮次有界语义整理｜真实主人/助手语境；清晰同源及主人历史候选与证据复核；原模型路线；当前原文纠错证据、批量预检、独立明确拒绝及未知保护；非结算"]
   mainSessionRecovery10["主 Session 持久最小恢复凭据：基线、来源摘要、尝试与撤销；未知不重放"]
 %% @code mainSessionRecovery10 | lib/main-session-recovery.mjs | export function createMainSessionRecovery
 %% @code mainSessionRecovery10 | lib/main-session-recovery.mjs | export async function readMainSessionRecovery
@@ -577,6 +577,9 @@ flowchart TB
   mainSessionSource285 --> mainSessionExtract29
   privateExtract24 -.->|原提炼时段（独立能力不读 DM）| mainSessionExtract29
 %% @code mainSessionExtract29 | lib/private-conversation-experiences.mjs | export function createMainSessionExperienceConsumer
+%% @code mainSessionExtract29 | lib/long-term-memory.mjs | const reviewCompletedExperience=
+%% @code mainSessionExtract29 | lib/long-term-memory.mjs | function validNewFactBasis(
+%% @code mainSessionExtract29 | lib/private-conversation-experiences.mjs | reviewedReceipts.set(review,'rejected')
 %% @code mainSessionExtract29 | index.js | remember:input=>longTermMemory.rememberCompletedExperience(input)
 
   subgraph readlane["受控读取｜真实读取不等于完整观看"]
@@ -2291,7 +2294,7 @@ flowchart TB
   dynamicReceipt24 -.->|独立平台核验及原事实入账| verified
 %% @code dynamicReceipt24 | lib/daily-dynamic.mjs | const verifyPending=async
   verifiedDmInput --> privateBuffer --> privateBatch --> privateFading
-  mainSessionExtract29["连续待整理轮次有界语义整理：真实主人/助手语境；同源及主人历史活体候选、证据复核、独立能力亦可用"]
+  mainSessionExtract29["连续待整理轮次有界语义整理：真实主人/助手语境；同源及主人历史活体候选、证据复核、当前原文纠错证据、批量预检、独立明确拒绝及未知保护、独立能力亦可用"]
   mainSessionRecovery10["主 Session 持久最小恢复凭据：基线、来源摘要、尝试与撤销；未知不重放"]
 %% @code mainSessionRecovery10 | lib/main-session-recovery.mjs | export function createMainSessionRecovery
 %% @code mainSessionRecovery10 | lib/main-session-recovery.mjs | export async function readMainSessionRecovery
@@ -2302,6 +2305,9 @@ flowchart TB
   mainSessionExtract29 -.-> semanticDecay287
   mainSessionExtract29 --> outbox
   %% @code mainSessionExtract29 | lib/long-term-memory.mjs | const rememberCompletedExperience=async
+%% @code mainSessionExtract29 | lib/long-term-memory.mjs | const reviewCompletedExperience=
+%% @code mainSessionExtract29 | lib/long-term-memory.mjs | function validNewFactBasis(
+%% @code mainSessionExtract29 | lib/private-conversation-experiences.mjs | reviewedReceipts.set(review,'rejected')
 %% @code privateMode24 | lib/private-conversation-experiences.mjs | const releasePaused=
   privateFading -.-> privateReflection
   privateFading -.->|未遗忘且可访问| privateUnderstanding

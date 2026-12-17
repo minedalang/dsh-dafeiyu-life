@@ -4270,10 +4270,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   const ownerExperienceCandidates=({scope=managementExperienceScope(),query='',ids=null,withReceipt=false}={})=>scope&&scope===managementExperienceScope()?
     lifeMemory?.semanticCandidates({query,domain:'main-session',role:'owner',kinds:['experience'],expectedAccountTag:scope,ids,limit:EPISODIC_MAX_EPISODES,...(withReceipt?{withReceipt:true}:{})})||[]:[]
   // Background owner-only candidate ranking; no expansion of disclosure or write authority.
-  const semanticOwnerReview=({accountTag,query,isCurrent})=>{
+  const semanticOwnerReview=({accountTag,query,isCurrent,mainSession=false})=>{
     const epoch=accountBinding.generation()
     const current=()=>isCurrent()&&cfg.masterEnabled===true&&cfg.mainSessionMemoryEnabled===true&&accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!semanticRuntimeClosing&&!disasterPending()&&!migrationPending()
-    const review=ids=>current()?lifeMemory.ownerExperienceReviewCandidates({accountTag,query,ids}):[]
+    const review=ids=>current()?lifeMemory.ownerExperienceReviewCandidates({accountTag,query,ids,mainSession}):[]
     if(!accountTag||cfg.mainSessionMemoryEmbeddingEnabled!==true||accountBinding.status().blocked)return review(null)
     return rankOwnerExperienceReview({index:embeddingIndex,query,isCurrent:current,getCorpus:ids=>current()?ownerExperienceCandidates({scope:accountTag,ids}):[],review})
   }
@@ -9134,13 +9134,14 @@ logger:{warn:m=>log('社交意图：'+m)}
     lookupPriorOwner:({sources,query,ids})=>{
       const accountTag=trustedLifeAccountTag(),epoch=accountBinding.generation()
       if(!sources.length||!sources.every(ref=>ref.kind==='user'&&ref.accountTag===accountTag&&ref.epoch===epoch)||!lifeMemory)return []
-      const rows=lifeMemory.ownerExperienceReviewCandidates({accountTag,query,ids})
+      const rows=lifeMemory.ownerExperienceReviewCandidates({accountTag,query,ids,mainSession:true})
       return accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()?rows:[]
     },
     lookupPriorOwnerSemantic:({sources,query,isCurrent})=>{
       const accountTag=trustedLifeAccountTag(),epoch=accountBinding.generation()
-      return semanticOwnerReview({accountTag,query,isCurrent:()=>isCurrent()&&sources.length>0&&sources.every(ref=>ref.kind==='user'&&ref.accountTag===accountTag&&ref.epoch===epoch)})
+      return semanticOwnerReview({accountTag,query,mainSession:true,isCurrent:()=>isCurrent()&&sources.length>0&&sources.every(ref=>ref.kind==='user'&&ref.accountTag===accountTag&&ref.epoch===epoch)})
     },
+    reviewCompletedExperience:input=>longTermMemory.reviewCompletedExperience(input),
     remember:input=>longTermMemory.rememberCompletedExperience(input),
     logger:{warn:m=>log('主 Session 经历：'+m)},
   })

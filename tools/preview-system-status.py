@@ -2,7 +2,7 @@
 # python tools/preview-system-status.py /tmp/status-preview
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
-import os, sys, time
+import os, sys, time, json, subprocess
 root = Path(__file__).resolve().parents[1] / 'lib'
 out = Path(sys.argv[1] if len(sys.argv)>1 else '/tmp/status-preview'); out.mkdir(parents=True,exist_ok=True)
 now=int(time.time()*1000)
@@ -10,6 +10,9 @@ cap={k:True for k in ['platform','autonomous','persona','automaticMemory','bridg
 base={'ok':True,'localMemoryReady':True,'requiredReady':True,'welcomeCompleted':True,'completed':True,'welcomeSeen':True,'guideRequired':False,'runtimeReady':True,'capabilities':{'ok':True,'available':True,'restartRequired':False,'active':cap,'requested':cap}}
 status={'ok':True,'at':now,'pluginBuild':{'version':'2.8.7-dev.5','fingerprint':'0'*64,'observedAt':now},'life':{'running':True,'nextDecisionReason':'model-retry','nextDecisionAt':now+60000},'health':{'state':'degraded','issues':[{'title':'离线测试：模型暂不可用'}]},'bridge':{'live':True,'bound':True},'platform':{'enabled':True,'ready':True},'resources':{'cpu':17,'ram':{'used':8*2**30,'total':16*2**30}},'runtime':{'requested':'auto','effective':'auto'},'models':{'embedding':{'state':'ready','name':'Qwen3-Embedding','enabled':True,'indexReady':True}},'backup':{'enabled':False}}
 rows=[{'time':now,'level':'error','category':'model','message':'离线测试：模型暂不可用','source':'fixture','detail':'合成事件，非真实运行日志。'},{'time':now-60000,'level':'info','category':'memory','message':'离线测试：语义索引就绪','source':'fixture'}]
+# Exercise the real log classifier and the existing count renderer together.
+receipt=json.loads(subprocess.check_output(['node','--input-type=module','-e',"import {classifyRuntimeLine} from './lib/runtime-log-view.mjs'; console.log(JSON.stringify(classifyRuntimeLine('主 Session 当前轮次经历未完整受理：experience-not-admitted；受理 2 条（已知重复 0 条），确认保存 2 条，等待补偿 0 条，未确认保存 0 条，明确未写入 1 条',{source:'fixture'})))"],cwd=root.parent,text=True))
+rows.append({**receipt,'time':now-30000})
 with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
     for theme,width,height in [('light',1440,1050),('dark',1440,1050),('light',390,844),('dark',390,844)]:
@@ -22,6 +25,7 @@ with sync_playwright() as p:
         page.add_script_tag(content=(root/'management-console.js').read_text());page.wait_for_timeout(600)
         favorite=page.locator('[data-favorite-tab="reports"]');expect(favorite).to_have_text('系统状态与日志');favorite.click()
         expect(page.locator('#panel-reports')).to_be_visible();expect(page.locator('#plugin-status h2')).to_have_text('系统状态与日志');expect(page.locator('[data-tab="reports"]')).to_have_text('系统状态与日志');expect(page.locator('[data-tab="reports"]')).to_have_attribute('aria-selected','true');expect(page.locator('#report-content')).to_contain_text('离线测试：语义索引就绪');expect(page.locator('#plugin-life-detail')).to_contain_text('等待模型退避结束')
+        expect(page.locator('#report-content')).to_contain_text('明确未写入 1');expect(page.locator('#report-content')).to_contain_text('确认保存 2')
         # Selected favorite must remain legible while hovered (desktop mouse).
         favorite.hover();colors=favorite.evaluate("e=>[getComputedStyle(e).color,getComputedStyle(e).backgroundColor]")
         assert colors[0]!=colors[1],colors

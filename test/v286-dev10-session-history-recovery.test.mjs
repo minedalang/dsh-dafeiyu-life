@@ -20,7 +20,7 @@ function fixture(t){
  let source,readPage,confirmQueuedReceipts,requests=[]
  const send=(type,data,surfaceOp)=>{const e={type,data,seq:session.seq++,time:stamp+session.seq,surfaceOp};log.push(structuredClone(e));for(const fn of listeners)fn(session,e);return e}
  const begin=n=>send('turn/start',{turn:n})
- const user=(n,principal)=>{const m={id:'u'+n,role:'user',source:{kind:'user',...(principal?{principal}:{})},content:[{type:'text',text:'观察夜空的星星 '+n}]};rows.push(m);return send('user/message',m,'append')}
+ const user=(n,principal,text='观察夜空的星星 '+n)=>{const m={id:'u'+n,role:'user',source:{kind:'user',...(principal?{principal}:{})},content:[{type:'text',text}]};rows.push(m);return send('user/message',m,'append')}
  const end=n=>{send('step/start',{turn:n,step:0});const m={id:'a'+n,role:'assistant',source:{kind:'model'},content:[{type:'text',text:'我也喜欢观测星星 '+n}]};rows.push(m);send('assistant/message',{turn:n,step:0,message:m},'append');send('step/end',{turn:n,step:0});return send('turn/end',{turn:n,reason:{kind:'completed'}})}
  const turn=(n,principal)=>{begin(n);user(n,principal);end(n)}
  const defaultPage=async(req,signal)=>{requests.push(req);assert.equal(req.address.sessionId,'main');assert.ok(!signal.aborted);const start=Math.max(0,req.beforeSeq-3);return {cursor:req.throughSeq,hasMore:start>0,records:log.filter(e=>e.seq>=start&&e.seq<req.beforeSeq).map(event=>({type:'event',event}))}}
@@ -505,4 +505,121 @@ test('technical context alone, delegated known kinds and unknown plugin sources 
   if(!historical)await f.tick(()=>assert.fail('not owner evidence'))
   assert.equal((await f.tick(prompt=>{assert.match(prompt,/星星 2/);assert.doesNotMatch(prompt,/NOT HUMAN EVIDENCE|星星 1/);return '{"experiences":[]}' })).empty,true);assert.equal(f.ledger().uncertain,1)
  }
+})
+
+// The original group fallback must run before the first durable writer, even
+// when a later proposal only fails the writer's existing deterministic review.
+for(const invalidFirst of [true,false])test(`group writer preflight preserves independent valid turn (invalidFirst=${invalidFirst})`,async t=>{
+ const f=fixture(t),m=realMemory(f,t);f.restart();f.turn(1);f.turn(2)
+ const invalid=invalidFirst?1:2,valid=invalidFirst?2:1
+ const proposal=n=>({kind:'mutual',text:summary,memory_kind:'learning',evidence:n===1?['1','3']:['7','9'],...(n===invalid?{tags:['token=fixture-secret']}: {})})
+ let calls=0,writes=0
+ const consumer=createMainSessionExperienceConsumer({source:f.source,groupPendingTurns:true,logger:{warn(){}},reviewCompletedExperience:input=>m.memory.reviewCompletedExperience(input),remember:input=>{writes++;return m.memory.rememberCompletedExperience(input)},invokeModel:async prompt=>{
+  calls++;const turns=JSON.parse(prompt.match(/<conversation_data>(\[.*?\])<\/conversation_data>/s)[1]);const n=turns[0].id==='1'?1:2
+  return JSON.stringify(calls===1?{groupComplete:true,experiences:[proposal(1),proposal(2)]}:{experiences:[proposal(n)]})
+ }})
+ const first=await consumer.tick();assert.equal(first.reason,'invalid-private-summary');assert.equal(writes,0);assert.equal(m.coordinator.status().pending,0);assert.equal(m.coordinator.status().completed,0);assert.equal(f.source.status().pendingCompletedTurns,2)
+ const second=await consumer.tick(),third=await consumer.tick();assert.equal(second.ok,!invalidFirst);assert.equal(third.ok,invalidFirst);assert.equal(calls,3)
+ assert.equal(m.gateway.inspectMainSessionSource({accountTag:tag,sessionId:'main',messageId:'u'+valid}).counts.clear,1)
+ assert.equal(m.gateway.inspectMainSessionSource({accountTag:tag,sessionId:'main',messageId:'u'+invalid}).counts.clear,0)
+ assert.equal(f.ledger().closedAdmitted,1);assert.equal(f.ledger().uncertain,1)
+ f.restart();assert.equal((await f.tick(()=>assert.fail('closed turns cannot replay'))).skipped,'no-new-turn')
+})
+test('preflight source loss cannot reopen a grouped decision or invoke a writer',async t=>{
+ const f=fixture(t),m=realMemory(f,t);f.restart();f.turn(1);f.turn(2)
+ let reviews=0
+ const consumer=createMainSessionExperienceConsumer({source:f.source,groupPendingTurns:true,logger:{warn(){}},reviewCompletedExperience:input=>{reviews++;const checked=m.memory.reviewCompletedExperience(input);f.p.epoch++;return checked},remember:()=>assert.fail('stale source cannot write'),invokeModel:()=>JSON.stringify({groupComplete:true,experiences:[{kind:'mutual',text:summary,evidence:['1','3']}]})})
+ assert.equal((await consumer.tick()).reason,'source-changed');assert.equal(reviews,1);assert.equal(m.coordinator.status().completed,0);assert.equal(f.source.nextPendingTurn(),null)
+})
+
+for(const fail of [false,true])test(`valid grouped writer review preserves real ${fail?'queued':'saved'} receipts without a second model`,async t=>{
+ const f=fixture(t),m=realMemory(f,t,{fail});f.setConfirm(input=>m.gateway.confirmMainSessionSettlements(input));f.restart();f.turn(1);f.turn(2)
+ let models=0,writes=0
+ const consumer=createMainSessionExperienceConsumer({source:f.source,groupPendingTurns:true,logger:{warn(){}},reviewCompletedExperience:input=>m.memory.reviewCompletedExperience(input),remember:input=>{writes++;return m.memory.rememberCompletedExperience(input)},invokeModel:()=>{models++;return JSON.stringify({groupComplete:true,experiences:[{kind:'mutual',text:summary,evidence:['1','3']},{kind:'mutual',text:summary,evidence:['7','9']}]})}})
+ const result=await consumer.tick();assert.equal(result.ok,true);assert.equal(result.admitted,2);assert.equal(result.persistence[fail?'queued':'saved'],2);assert.equal(models,1);assert.equal(writes,2)
+ assert.equal(f.ledger().closedAdmitted,fail?0:2);assert.equal(f.ledger().uncertain,fail?2:0)
+ if(fail){assert.equal(f.ledger().closedQueued.length,2);m.unblock();assert.equal((await m.coordinator.flush()).ok,true)}
+ f.restart();assert.equal((await f.tick(()=>assert.fail('confirmed or queued writes must not replay'))).skipped,'no-new-turn');assert.equal(f.ledger().closedAdmitted,2);assert.equal(f.ledger().uncertain,0)
+})
+
+// §7.73: use the real owner projection, original model call, exact writer and
+// durable authority. The quoted basis is transient evidence, not a new fact key.
+for(const [mode,ownerText,basis,expected] of [
+ ['correction','你怎么又忘了，我现在更喜欢纯音乐了呀？',{owner_id:'1',text:'我现在更喜欢纯音乐了'},true],
+ ['old-wire','你怎么又忘了，我现在更喜欢纯音乐了呀？',undefined,false],
+ ['pure-question','你还记得我最喜欢什么音乐吗？',{owner_id:'1',text:'我最喜欢什么音乐'},false],
+ ['invented-quote','你还记得我最喜欢什么音乐吗？',{owner_id:'1',text:'我现在更喜欢纯音乐了'},false],
+ ['assistant-quote','你怎么又忘了，我现在更喜欢纯音乐了呀？',{owner_id:'3',text:'我现在更喜欢纯音乐了'},false],
+])test(`owner correction evidence is source-bound, not a question-shaped automatic veto (${mode})`,async t=>{
+ const f=fixture(t),m=realMemory(f,t);f.restart();f.begin(1);f.user(1,undefined,ownerText);f.end(1)
+ const note='主人这次纠正了我对音乐偏好的理解，明确表达了更喜欢纯音乐的想法。';let models=0,writes=0
+ const consumer=createMainSessionExperienceConsumer({source:f.source,groupPendingTurns:true,logger:{warn(){}},reviewCompletedExperience:input=>m.memory.reviewCompletedExperience(input),remember:input=>{writes++;return m.memory.rememberCompletedExperience(input)},invokeModel:prompt=>{models++;assert.match(prompt,/new_fact_basis/);return JSON.stringify({experiences:[{kind:'reported',text:note,evidence:['1'],...(basis?{new_fact_basis:basis}:{})}]})}})
+ const r=await consumer.tick();assert.equal(r.ok,expected,JSON.stringify(r));assert.equal(models,1);assert.equal(writes,expected?1:0)
+ const stored=m.gateway.inspectMainSessionSource({accountTag:tag,sessionId:'main',messageId:'u1'});assert.equal(stored.counts.clear,expected?1:0)
+ const ledger=JSON.stringify(f.ledger());assert.doesNotMatch(ledger,/new_fact_basis|纯音乐/)
+ if(expected){const row=JSON.parse(readFileSync(join(f.root,'life-memory','episodic.json'),'utf8')).episodes[0];assert.match(row.text,/更喜欢纯音乐/);assert.equal(Object.hasOwn(row,'newFactBasis'),false);assert.doesNotMatch(JSON.stringify(row),/你怎么又忘了/)}
+ f.restart();assert.equal((await f.tick(()=>assert.fail('closed turn must not replay'))).skipped,'no-new-turn')
+})
+
+test('ordinary token discussion survives real extraction, storage, recall and private backup without expanding other domains',async t=>{
+ const f=fixture(t),m=realMemory(f,t);f.restart();f.begin(1);f.user(1,undefined,'我们讨论了大模型十亿 token 的计算成本与用量');f.end(1)
+ const note='主人和我讨论了大模型 token 用量与计算成本之间的关系。';let models=0
+ const r=await f.tick(prompt=>{models++;assert.match(prompt,/普通技术概念/);assert.match(prompt,/十亿 token/);return JSON.stringify({experiences:[{kind:'reported',text:note,evidence:['1'],tags:['token']}]})},input=>m.memory.rememberCompletedExperience(input))
+ assert.equal(r.ok,true,JSON.stringify(r));assert.equal(models,1);assert.equal(r.persistence.saved,1)
+ const rows=m.gateway.semanticCandidates({domain:'main-session',role:'owner',kinds:['experience'],limit:5});assert.equal(rows.length,1);assert.match(rows[0].summary,/token 用量/)
+ assert.equal(m.gateway.ownerExperienceReviewCandidates({accountTag:tag,query:'token',mainSession:true}).length,1)
+ assert.equal(m.gateway.ownerExperienceReviewCandidates({accountTag:tag,query:'token'}).length,0)
+ assert.deepEqual(m.gateway.semanticCandidates({domain:'bili-explore',kinds:['experience']}),[])
+ const backup=createLifeMemoryBackup(f.root);assert.match(backup.files['life-memory/episodic.json'],/token 用量/);restoreLifeMemoryBackup(f.root,backup)
+ assert.equal(m.gateway.inspectMainSessionSource({accountTag:tag,sessionId:'main',messageId:'u1'}).counts.clear,1)
+ f.restart();assert.equal((await f.tick(()=>assert.fail('saved technical experience must not replay'))).skipped,'no-new-turn')
+})
+
+for(const raw of ['access_token=fixture-secret','token：fixture-secret','Bearer fixture-only-secret','sk-fixture-0123456789','eyJfixture.payload.signature'])test(`credential-shaped owner input is rejected before model (${raw.split(/[=： ]/)[0]})`,async t=>{
+ const f=fixture(t),m=realMemory(f,t);f.restart();f.begin(1);f.user(1,undefined,'这是测试用凭据 '+raw);f.end(1)
+ const r=await f.tick(()=>assert.fail('credentials must not reach model'),()=>assert.fail('must not write'));assert.equal(r.reason,'sensitive-turn');assert.equal(m.coordinator.status().pending,0);assert.equal(m.gateway.inspectMainSessionSource({accountTag:tag,sessionId:'main',messageId:'u1'}).counts.clear,0)
+})
+
+test('same-turn known-invalid summary does not discard independently reviewed valid proposal',async t=>{
+ const f=fixture(t),m=realMemory(f,t);f.restart();f.turn(1);let writes=0
+ const consumer=createMainSessionExperienceConsumer({source:f.source,groupPendingTurns:true,logger:{warn(){}},reviewCompletedExperience:input=>m.memory.reviewCompletedExperience(input),remember:input=>{writes++;return m.memory.rememberCompletedExperience(input)},invokeModel:()=>JSON.stringify({experiences:[{kind:'reported',text:'我保存了 token=fixture-secret 供以后使用。',evidence:['1']},{kind:'mutual',text:summary,evidence:['1','3']}]})})
+ const r=await consumer.tick();assert.equal(r.reason,'experience-not-admitted');assert.equal(r.rejected,1);assert.equal(r.persistence.saved,1);assert.equal(writes,1);assert.equal(f.ledger().closedAdmitted,0);assert.equal(f.ledger().uncertain,1)
+ assert.equal(m.gateway.inspectMainSessionSource({accountTag:tag,sessionId:'main',messageId:'u1'}).counts.clear,1)
+ f.restart();assert.equal((await f.tick(()=>assert.fail('partial turn must not replay'))).skipped,'no-new-turn')
+})
+
+test('real writer legacy deletion rejects only its proposal after first write; later valid experience still persists',async t=>{
+ const f=fixture(t),m=realMemory(f,t);f.restart();f.turn(1)
+ const blocked='主人和我讨论了星星的观测记录方式和以前的学习体会。',last='主人和我交流了观察夜空时整理笔记的不同方式。'
+ const old=m.memory.addManual(blocked);assert.equal(old.ok,true);assert.equal(m.memory.remove(old.id),true)
+ let writes=0,models=0
+ const consumer=createMainSessionExperienceConsumer({source:f.source,groupPendingTurns:true,logger:{warn(){}},reviewCompletedExperience:input=>m.memory.reviewCompletedExperience(input),remember:input=>{writes++;return m.memory.rememberCompletedExperience(input)},invokeModel:()=>{models++;return JSON.stringify({experiences:[summary,blocked,last].map(text=>({kind:'mutual',text,evidence:['1','3']}))})}})
+ const r=await consumer.tick();assert.equal(r.reason,'experience-not-admitted',JSON.stringify(r));assert.equal(r.rejected,1);assert.equal(r.persistence.saved,2);assert.equal(writes,3);assert.equal(models,1)
+ const rows=m.gateway.semanticCandidates({domain:'main-session',role:'owner',kinds:['experience'],limit:5});assert.equal(rows.length,2);assert.ok(rows.every(row=>!row.summary.includes(blocked)));assert.equal(f.ledger().uncertain,1)
+ f.restart();assert.equal((await f.tick(()=>assert.fail('partial turn never replays'))).skipped,'no-new-turn')
+})
+
+test('independent grouped legacy rejection preserves later source, but does not settle the rejected source as complete',async t=>{
+ const f=fixture(t),m=realMemory(f,t);f.restart();f.turn(1);f.turn(2)
+ const blocked='主人和我讨论了观测星星的学习经历，后来改变了自己的看法。';const old=m.memory.addManual(blocked);assert.equal(m.memory.remove(old.id),true)
+ const consumer=createMainSessionExperienceConsumer({source:f.source,groupPendingTurns:true,logger:{warn(){}},reviewCompletedExperience:input=>m.memory.reviewCompletedExperience(input),remember:input=>m.memory.rememberCompletedExperience(input),invokeModel:()=>JSON.stringify({groupComplete:true,experiences:[{kind:'mutual',text:blocked,evidence:['1','3']},{kind:'mutual',text:summary,evidence:['7','9']}]})})
+ const r=await consumer.tick();assert.equal(r.rejected,1);assert.equal(r.persistence.saved,1);assert.equal(f.ledger().closedAdmitted,1);assert.equal(f.ledger().uncertain,1)
+ assert.equal(m.gateway.inspectMainSessionSource({accountTag:tag,sessionId:'main',messageId:'u1'}).counts.clear,0);assert.equal(m.gateway.inspectMainSessionSource({accountTag:tag,sessionId:'main',messageId:'u2'}).counts.clear,1)
+ f.restart();assert.equal((await f.tick(()=>assert.fail('closed group never replays'))).skipped,'no-new-turn')
+})
+
+test('ambiguous writer refusal never authorizes remaining independent writes or retries',async t=>{
+ const f=fixture(t);f.restart();f.turn(1);let writes=0
+ const r=await f.tick(()=>JSON.stringify({experiences:[{kind:'mutual',text:summary,evidence:['1','3']},{kind:'mutual',text:'我和主人进一步交流了夜空观测的心得。',evidence:['1','3']}]}),()=>{writes++;return {ok:false,admitted:false}})
+ assert.equal(r.reason,'experience-not-admitted');assert.equal(writes,1);assert.equal(f.ledger().uncertain,1)
+ f.restart();assert.equal((await f.tick(()=>assert.fail('unknown receipt never replays'))).skipped,'no-new-turn')
+})
+
+test('independent rejection cannot settle its turn when another exact queued source is later confirmed',async t=>{
+ const f=fixture(t),m=realMemory(f,t,{fail:true});f.setConfirm(input=>m.gateway.confirmMainSessionSettlements(input));f.restart();f.turn(1);f.turn(2)
+ const blocked='主人和我讨论了观测星星的学习经历，后来改变了自己的看法。';const old=m.memory.addManual(blocked);assert.equal(m.memory.remove(old.id),true)
+ const consumer=createMainSessionExperienceConsumer({source:f.source,groupPendingTurns:true,logger:{warn(){}},reviewCompletedExperience:input=>m.memory.reviewCompletedExperience(input),remember:input=>m.memory.rememberCompletedExperience(input),invokeModel:()=>JSON.stringify({groupComplete:true,experiences:[{kind:'mutual',text:blocked,evidence:['1','3']},{kind:'mutual',text:summary,evidence:['7','9']}]})})
+ const r=await consumer.tick();assert.equal(r.rejected,1);assert.equal(r.persistence.queued,1);assert.equal(f.ledger().uncertain,2);assert.equal(f.ledger().closedQueued.length,1)
+ f.restart();assert.equal((await f.tick(()=>assert.fail('never replay partial group'))).skipped,'no-new-turn');m.unblock();assert.equal((await m.coordinator.flush()).ok,true);assert.equal((await f.tick(()=>assert.fail('never replay compensated group'))).skipped,'no-new-turn');assert.equal(f.ledger().uncertain,1);assert.equal(f.ledger().closedAdmitted,1);assert.equal(f.ledger().closedQueued.length,0)
+ assert.equal(m.gateway.inspectMainSessionSource({accountTag:tag,sessionId:'main',messageId:'u1'}).counts.clear,0);assert.equal(m.gateway.inspectMainSessionSource({accountTag:tag,sessionId:'main',messageId:'u2'}).counts.clear,1)
 })

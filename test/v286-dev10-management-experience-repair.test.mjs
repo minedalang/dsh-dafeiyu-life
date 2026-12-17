@@ -51,5 +51,6 @@ test('历史与新整理日志仅投影已知结构化计数，不推断保存�
  const current=classify('主 Session 当前轮次经历整理：受理 4 条（已知重复 1 条），确认保存 1 条，等待补偿 1 条，未确认保存 1 条');assert.deepEqual(current.counts.map(c=>c.value),[4,1,1,1,1])
  const empty=classify('主 Session 当前轮次经历整理：无需保存');assert.match(empty.message,/无需保存/);assert.equal(empty.counts,undefined)
  const partial=classify('私密经历整理：主 Session 当前轮次经历未完整受理：experience-not-admitted；受理 1 条（已知重复 0 条），确认保存 0 条，等待补偿 1 条，未确认保存 0 条');assert.equal(partial.level,'warning');assert.equal(partial.category,'memory');assert.deepEqual(partial.counts.map(c=>c.value),[1,0,0,1,0])
+ const independent=classify('主 Session 当前轮次经历未完整受理：experience-not-admitted；受理 2 条（已知重复 0 条），确认保存 2 条，等待补偿 0 条，未确认保存 0 条，明确未写入 1 条');assert.equal(independent.level,'warning');assert.deepEqual(independent.counts.map(c=>c.value),[2,0,2,0,0,1]);assert.equal(independent.counts.at(-1).label,'明确未写入')
  const privateLine=classify('主 Session 当前轮次经历整理：受理 1 条（已知重复 0 条）私人聊天正文SECRET');assert.equal(privateLine.counts,undefined);assert.doesNotMatch(JSON.stringify(privateLine),/SECRET|私人聊天正文/)
 })
