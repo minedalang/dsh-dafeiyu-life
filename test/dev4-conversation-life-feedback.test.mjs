@@ -76,6 +76,8 @@ test('dev.4 main Session optional mood tool needs a genuine new user turn, is bo
  }}
  const m=createLongTermMemory({dataDir:dir,agents:{get:()=>agent},getConfig:()=>({mainSessionId:'room1',mainSessionMemoryEnabled:false}),defineTool:x=>{
   if(x.parameters?.additional_feelings?.items?.required)throw Error('unsupported JSON schema: parameters.additional_feelings.items.required is not supported by the value schema DSL')
+  const nested=x.parameters?.additional_feelings?.items
+  if(nested&&typeof nested.additionalProperties!=='boolean')throw Error('unsupported JSON schema: parameters.additional_feelings.items.additionalProperties must be explicitly true or false')
   return x
  },
   onOwnerEmotion:x=>{observed.push(x);return {ok:true}},onOwnerMessage:x=>{observed.push({incoming:x.text})}})

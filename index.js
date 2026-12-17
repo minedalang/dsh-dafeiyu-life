@@ -42,7 +42,7 @@ import { growthSuggestionPrompt, parseGrowthSuggestion, growthSuggestionIssue } 
 import {readVideoDiscussionDiagnostics,discussionAccountTag} from './lib/video-discussion-diagnostics.mjs'
 import {currentLifeAccountScope} from './lib/account-life-scope.mjs'
 import {createAccountSocialGrants} from './lib/account-social-grants.mjs'
-import {createLifeOpportunities,normalizeLifePublicTopic} from './lib/life-opportunities.mjs'
+import {createLifeOpportunities,normalizeLifePublicTopic,assertLifeOpportunityStorageReadable} from './lib/life-opportunities.mjs'
 import {withLifeVideoVisualLease} from './lib/life-planner-atomic.mjs'
 import {createLifeSharedBiliLinks} from './lib/life-shared-bili-links.mjs'
 import {canReadSharedLinkFromSender} from './lib/life-shared-link-policy.mjs'
@@ -98,6 +98,7 @@ import {queueModelCleanup,readCleanupJob} from './lib/storage-cleanup-queue.mjs'
 import {queueDomainMigration,readMigrationJob,readMigrationCancellation,requestMigrationCancellation,assertMigrationStartupSafe} from './lib/storage-migration-queue.mjs'
 import {claimSharedInstance,registerSharedInstanceBlocked} from './lib/shared-instance.mjs'
 import {runEpisodicStartup,episodicStartupReceipt,episodicBlockedReceipt} from './lib/episodic-startup.mjs'
+import {assertVectorStorageProtocol} from './lib/embedding-vector-store.mjs'
 import {createEmergencyAnnouncements,serveEmergencyAnnouncements} from './lib/emergency-announcements.mjs'
 import {trackChildClose,createInstanceWork,createInstanceChildObserver} from './lib/instance-shutdown.mjs'
 import {withDurableFileLockAsync} from './lib/durable-file-lock.mjs'
@@ -194,7 +195,7 @@ import { summarizeOwnerVideoExploration } from './lib/owner-social-exploration.m
 import { confirmedOwnerCommentReceipt } from './lib/owner-comment-receipt.mjs'
 import { composeLifeVoiceContext } from './lib/life-voice-context.mjs'
 import { createSocialIntentEngine } from './lib/social-intentions.mjs'
-import { createEmotionalState } from './lib/emotional-state.mjs'
+import { createEmotionalState, assertEmotionStorageReadable } from './lib/emotional-state.mjs'
 import {visionDecision} from './lib/video-vision-policy.mjs'
 import {beginVideoObservationRead} from './lib/video-observation-read.mjs'
 import {ownerDebugLocalVision,ownerDebugTimeoutMessage,ownerDebugOllamaSummary} from './lib/owner-video-debug-local-vision.mjs'
@@ -203,7 +204,7 @@ import { createSocialCognition } from './lib/social-cognition.mjs'
 import { createSocialPolicyGate, currentDmConsent } from './lib/social-policy-gate.mjs'
 import { createSocialContextAssembler } from './lib/social-context-assembler.mjs'
 import { createSocialInteractionCoordinator } from './lib/social-interaction-coordinator.mjs'
-import { createLifeMemoryCoordinator } from './lib/life-memory-coordinator.mjs'
+import { createLifeMemoryCoordinator, assertLifeOutboxReadable } from './lib/life-memory-coordinator.mjs'
 import {createUniversalLifeEpisodes} from './lib/life-universal-episodes.mjs'
 import {lifeSubagentHandoff,dmContactFollowCandidates,validateSubagentNextAction,subagentActionMenu} from './lib/life-subagent-continuity.mjs'
 import {lifeVideoGate} from './lib/life-pace-policy.mjs'
@@ -273,7 +274,7 @@ import {callScopedHostVision} from './lib/scoped-host-vision-read.mjs'
 import {callScopedNativeVision,startNativeVisionRoundHost} from './lib/scoped-native-vision-read.mjs'
 import {getLlamaVisionModel,visionAssetSizeMatches} from './lib/llama-vision-catalog.mjs'
 import { mergeWatchedRows } from './lib/watched.mjs'
-import { createMainSessionBridge } from './lib/main-session-bridge.mjs'
+import { createMainSessionBridge, assertMainSessionStorageReadable } from './lib/main-session-bridge.mjs'
 import { createMainSessionCompactor, resolveMainSessionCompactionServices, mainSessionCompactThreshold } from './lib/main-session-compaction.mjs'
 import { createMainSessionSource } from './lib/main-session-source.mjs'
 import {createMainSessionRecovery} from './lib/main-session-recovery.mjs'
@@ -721,6 +722,20 @@ export function apply(ctx, config) {
   assertMigrationStartupSafe(stateDir)
   // Verify every configured storage domain before any write/identity creation.
   const storageLayout = storageLayoutStatus(stateDir)
+  // Reject an unrecognized vector format before any episodic cutover or
+  // business initialization. The normal known-format recovery stays intact.
+  for(const [domain,check] of [
+    ['向量索引',()=>assertVectorStorageProtocol(storageDataPath(stateDir,'embedding-memory-index'))],
+    ['情绪状态',()=>assertEmotionStorageReadable(stateDir)],
+    ['自主活动与想法',()=>assertLifeOpportunityStorageReadable(stateDir)],
+    ['人生经历待结算记录',()=>assertLifeOutboxReadable(stateDir)],
+    ['主 Session 记忆桥',()=>assertMainSessionStorageReadable(stateDir)],
+  ]){
+    try{check()}catch{
+      registerSharedInstanceBlocked(ctx,{error:domain+'数据格式不受支持或无法安全读取；业务已暂停，原资料保留。请安装支持当前数据协议的版本；如仍失败，停机核验原资料，不要清空。'},announcements)
+      return
+    }
+  }
   // Reconcile any interrupted cutover before the Gateway can initialize.
   // The automatic path is enabled in the unshipped developer candidate.
   // Real Windows/DSH acceptance remains a release gate.

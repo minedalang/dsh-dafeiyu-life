@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
+import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
@@ -260,4 +260,19 @@ for(const scenario of ['native','changed-content','changed-incarnation','generic
   if(scenario==='native'){assert.equal(settled.sent,1);assert.equal(bridge.status().pending,0);assert.equal((await bridge.deliver({silent:true})).sent,0)}
   else {assert.equal(settled.skipped,'delivery-unknown');assert.equal(bridge.status().pending,1)}
  }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('corrupt live bridge pauses automatic work once and preserves original bytes',async t=>{
+  t.mock.timers.enable({apis:['setInterval','setTimeout']})
+  const dir=tmp(),warnings=[],calls=[],rows={value:[]}
+  const bridge=createMainSessionBridge({dataDir:dir,agents:{get:()=>({id:'abc',inject:async x=>calls.push(x)}),list:()=>[]},getConfig:cfg,getWatched:()=>rows.value,getComments:()=>({rows:[]}),logger:{info(){},warn:x=>warnings.push(x)},now:()=>Date.parse('2026-10-31T11:00:00+08:00')})
+  try{
+    bridge.collect();const file=join(dir,'main-session-memory.json'),broken=Buffer.from('\0corrupt-state')
+    writeFileSync(file,broken);rows.value=[watched('BV1234567890')];bridge.start()
+    for(const ms of [5000,15000,15000]){t.mock.timers.tick(ms);await new Promise(resolve=>setImmediate(resolve))}
+    assert.equal(warnings.filter(x=>x.includes('状态无法安全读取')).length,1)
+    assert.deepEqual(readFileSync(file),broken);assert.equal(calls.length,0)
+    assert.throws(()=>bridge.collect(),{code:'MAIN_SESSION_STATE_UNREADABLE'})
+  }finally{await bridge.closeAndWait();rmSync(dir,{recursive:true,force:true})}
 })

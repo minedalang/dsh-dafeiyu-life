@@ -320,3 +320,27 @@ test('cold rollback reads forgetting from SQLite authority and preserves it thro
  assert.deepEqual(readAuthoritativeEpisodicSnapshot(file).snapshot,current)
  assert.equal(offline('migrate',root).prepared,true);assert.equal(activatePrepared(root).published,true);assert.deepEqual(readAuthoritativeEpisodicSnapshot(file).snapshot,current)
 })
+
+// The real host must pause before even a valid legacy episodic source is
+// migrated when another committed core data protocol is unsupported.
+for(const [label,path,content] of [
+ ['向量索引','embedding-memory-index/manifest.json','{"schema":3}'],
+ ['向量索引','embedding-memory-index/manifest.json','{"schema":2,"database":"vectors-v3.sqlite3"}'],
+ ['向量索引','embedding-memory-index/vectors-v3.sqlite3','unrecognized derived store'],
+ ['情绪状态','life-memory/emotional-state.json','{"version":3,"current":{},"history":[]}'],
+ ['自主活动与想法','life-opportunities/aaaaaaaaaaaaaaaa.json','{"version":4,"decisions":[]}'],
+ ['人生经历待结算记录','life-memory/event-outbox.json','{"schema":2,"pending":[],"complete":[]}'],
+ ['主 Session 记忆桥','main-session-memory.json','\u0000\u0000\u0000'],
+ ['主 Session 记忆桥','main-session-memory.json','{"version":2,"queue":[],"history":[]}'],
+])test('actual Host blocks incompatible '+label+' before migrating existing memory: '+path+' '+content.length,async t=>{
+ const {root,file,db}=fixture(t),{apply}=await import('../index.js'),disposers=[];let handler
+ const blockedFile=join(root,path);mkdirSync(dirname(blockedFile),{recursive:true});writeFileSync(blockedFile,content)
+ const before=readFileSync(file),blockedBefore=readFileSync(blockedFile)
+ const ctx={get(name){if(name==='dshHomePath')return ()=>root},webServer:{register(s){handler=s.handler;return ()=>{}}},effect(fn){disposers.push(fn())}}
+ try{
+  apply(ctx,{});assert.equal(typeof handler,'function')
+  const call=async(method,path)=>{const out={status:0,body:'',writeHead(status){this.status=status},end(body){this.body=String(body)}};await handler({method,url:'/api/bili-duty/'+path,socket:{remoteAddress:'127.0.0.1'},headers:{host:'localhost:3322'}},out,{principal:{kind:'owner'}});return out}
+  const status=await call('GET','status');assert.equal(status.status,200);assert.equal(JSON.parse(status.body).instanceBlocked,true);assert.ok(JSON.parse(status.body).error.includes(label));assert.equal((await call('POST','runtime-controls')).status,423)
+  assert.deepEqual(readFileSync(file),before);assert.deepEqual(readFileSync(blockedFile),blockedBefore);assert.equal(existsSync(db),false);assert.equal(existsSync(join(root,'config.json')),false)
+ }finally{for(const dispose of disposers.reverse())await dispose?.()}
+})

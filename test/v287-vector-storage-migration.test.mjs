@@ -73,3 +73,20 @@ test('optional stopped retry uses the same migration, never embeds, requires sto
  assert.deepEqual(await runColdMaintenance('migrate-vector-index',args,{checkStopped:stop}),{ok:true,indexed:1,capacity:32000,storageSchema:2,alreadyMigrated:false})
  assert.deepEqual(await runColdMaintenance('migrate-vector-index',args,{checkStopped:stop}),{ok:true,indexed:1,storageSchema:2,alreadyMigrated:true})
 }))
+
+test('future vector protocol is never treated as missing or overwritten by standalone index operations',()=>fixture(async({root})=>{
+ const index=createEmbeddingMemoryIndex({dataDir:root,dimension:2,modelId:'fixture',provider}),dir=join(root,'embedding-memory-index');mkdirSync(dir)
+ const path=join(dir,'manifest.json'),marker=Buffer.from('{"schema":3,"database":"future.sqlite3"}');writeFileSync(path,marker)
+ await assert.rejects(index.initialize(),{code:'VECTOR_PROTOCOL_UNSUPPORTED'});await assert.rejects(index.clear(),{code:'VECTOR_PROTOCOL_UNSUPPORTED'})
+ assert.equal((await index.sync([{id:'memory:one',text:'合成记忆'}])).ok,false)
+ assert.throws(()=>createEmbeddingMemoryIndex({dataDir:root,dimension:2,modelId:'fixture',provider}),{code:'VECTOR_PROTOCOL_UNSUPPORTED'})
+ assert.deepEqual(readFileSync(path),marker);assert.equal(existsSync(join(dir,VECTOR_DB)),false)
+}))
+
+test('host without SQLite rejects an already migrated vector protocol without modifying it',()=>fixture(async({root})=>{
+ const dir=seedV1(root,[{id:'memory:one',text:'合成记忆'}]),index=createEmbeddingMemoryIndex({dataDir:root,dimension:2,modelId:'fixture',provider});assert.equal(await index.initialize(),true)
+ const before=readFileSync(join(dir,'manifest.json')),db=readFileSync(join(dir,VECTOR_DB))
+ const script=`import {createEmbeddingMemoryIndex} from ${JSON.stringify(new URL('../lib/embedding-memory-index.mjs',import.meta.url).href)};try{createEmbeddingMemoryIndex({dataDir:process.argv[1],dimension:2,modelId:'fixture',provider:{embedDocuments:async()=>[],embedQuery:async()=>[]}});process.exitCode=1}catch(e){console.log(e.code)}`
+ const child=spawnSync(process.execPath,['--no-experimental-sqlite','--input-type=module','-e',script,root],{encoding:'utf8'});assert.equal(child.status,0,child.stderr);assert.equal(child.stdout.trim(),'VECTOR_PROTOCOL_UNSUPPORTED')
+ assert.deepEqual(readFileSync(join(dir,'manifest.json')),before);assert.deepEqual(readFileSync(join(dir,VECTOR_DB)),db)
+}))
