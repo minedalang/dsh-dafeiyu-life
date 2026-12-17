@@ -104,3 +104,53 @@ for(const scenario of ['model-edit','admission-edit','late-failure','ordinary-fa
  if(scenario==='late-failure')assert.equal(live.status,'dismissed')
  if(scenario==='ordinary-failure')assert.equal(live.status,'deferred')
 }))
+
+// Ordinary Life's accepted search has an existing internal, read-only child
+// decision. It must not lose the independently retained thoughts of its fish.
+for(const scenario of ['normal','generation','changed-child','invalid','bad-thought','stale-thought','legacy-reflect','disabled','restricted','legacy-receipt'])test('open thoughts in verified search child loop: '+scenario,()=>withDir(async dir=>{
+ const {createLifeOpportunities}=await import('../lib/life-opportunities.mjs')
+ const {discussionAccountTag}=await import('../lib/video-discussion-diagnostics.mjs')
+ const cred={dedeuserid:'1234567',sessdata:'test'},account=discussionAccountTag(cred)
+ const store=createLifeOpportunities({stateDir:dir,getCredential:()=>cred,now:()=>at})
+ const original='我想了解不同乐器的音色',marker='以后想听听低音提琴'
+ assert.equal(store.updateThoughts({accountTag:account,offered:[],updates:[{op:'retain',text:original}],isCurrent:()=>true}).ok,true)
+ const old=store.retainedThoughts(account)[0]
+ const todos=createOwnerTodoEngine({dataDir:dir,now:()=>at}),parent=todos.add({type:'search_videos',topic:'音乐',title:'了解音乐'},{source:'owner'}).item
+ const config={masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',autonomousPlannerDailyLimit:8,autonomousPlannerMinutes:5,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}
+ let children=[],calls=0,reads=0,generation=1
+ const prompts=[]
+ const planner=createAutonomousPlanner({dataDir:dir,now:()=>at,getConfig:()=>config,getLifeAccountTag:()=>account,getLifeAccountGeneration:()=>generation,getTodos:()=>todos.list({includeClosed:true,limit:500}),
+  getRetainedThoughts:scope=>store.retainedThoughts(scope),updateRetainedThoughts:request=>store.updateThoughts(request),
+  executeRead:async(id,options)=>{const result=await todos.run(id,async()=>{
+   reads++
+   if(id===parent.id){children=BV.slice(0,2).map(bvid=>todos.add({type:'watch_video',bvid,topic:'音乐',title:'音乐作品',parentTodoId:parent.id,sourceKey:`explore-watch:${parent.id}:${bvid}`},{source:'owner'}).item);return {ok:true,data:{videos:children.map(x=>({bvid:x.bvid,title:x.title}))}}}
+   assert.equal(id,children[0].id);return {ok:true,data:{bvid:children[0].bvid,viewDepth:'skim',info:{bvid:children[0].bvid,title:'音乐作品'}}}
+  },options);return scenario==='legacy-receipt'&&id===parent.id?{ok:true}:result},updateTodo:(...args)=>todos.update(...args),recheckWillingness:()=>({decision:'allow'}),reflect:async()=>({ok:false}),
+  invokeModel:async prompt=>{
+   calls++;prompts.push(prompt)
+   if(calls===1)return JSON.stringify({action:'execute_read',id:parent.id})
+   if(['restricted','legacy-receipt'].includes(scenario)){return JSON.stringify({action:'skip',intention_updates:[{op:'release',id:old.id}]})}
+   if(calls===2){const updates=[{op:'retain',text:marker}]
+    if(scenario==='generation')generation++
+    if(scenario==='disabled')config.lifeAgentMode='shadow'
+    if(scenario==='changed-child')todos.update(children[0].id,'dismiss')
+    if(scenario==='bad-thought')updates.push({op:'release',id:'unoffered'})
+    if(scenario==='stale-thought')store.updateThoughts({accountTag:account,offered:[old],updates:[{op:'revise',id:old.id,text:'暂时想了解木管乐器'}],isCurrent:()=>true})
+    if(scenario==='legacy-reflect')return JSON.stringify({action:'reflect',intention_updates:updates})
+    return JSON.stringify({action:'execute_read',id:scenario==='invalid'?'unoffered':children[0].id,intention_updates:updates})
+   }
+   assert.equal(calls,3)
+   if(scenario==='normal'){return JSON.stringify({action:'skip',intention_updates:[{op:'revise',id:old.id,text:'我想先了解弦乐的声音'},{op:'release',id:store.retainedThoughts(account).find(x=>x.text===marker).id}]})}
+   return JSON.stringify({action:'skip'})
+  }})
+ const result=await planner.tick({force:true,...(scenario==='restricted'?{todosOnly:true}:{})})
+ assert.equal(result.result,'done',JSON.stringify(result))
+ const saved=store.retainedThoughts(account)
+ assert.ok(prompts.length>=2)
+ if(['restricted','legacy-receipt'].includes(scenario)){assert.ok(!prompts[1].includes(original));assert.ok(!prompts[1].includes('intention_updates'))}
+ else{assert.match(prompts[1],/intention_updates/);assert.ok(prompts[1].includes(original));assert.ok(prompts[1].includes(old.id))}
+ if(scenario==='normal')assert.ok(prompts[2]?.includes(marker))
+ if(scenario==='disabled'){assert.equal(calls,3);assert.equal(reads,2);assert.ok(!prompts[2].includes('intention_updates'))}
+ if(scenario==='normal'){assert.equal(calls,3);assert.equal(reads,2);assert.deepEqual(saved.map(x=>x.text),['我想先了解弦乐的声音']);assert.deepEqual(createLifeOpportunities({stateDir:dir,getCredential:()=>cred,now:()=>at}).retainedThoughts(account),saved)}
+ else{assert.deepEqual(saved.map(x=>x.text),[scenario==='stale-thought'?'暂时想了解木管乐器':original]);if(['generation','changed-child','invalid','restricted','legacy-receipt','legacy-reflect'].includes(scenario)){assert.equal(calls,2);assert.equal(reads,1)}else if(['bad-thought','stale-thought'].includes(scenario)){assert.equal(calls,3);assert.equal(reads,2)}}
+}))

@@ -781,3 +781,68 @@ for(const mode of ['draft','confirmed','unknown','silence','expired','during-dra
   assert.equal(publishes,['confirmed','unknown'].includes(mode)?1:0);assert.equal(verified,mode==='confirmed'?1:0)
  }finally{gateway.close()}
 }))
+
+// The existing public-only search projection must work in a continuation too.
+// Real Gateway and host public-words adapter; no private thought declassification.
+for(const mode of ['words','forgotten','stop','manual','recall','recall-forgotten','recall-switch','time-window'])test('CP3 new public activity from lawful history: '+mode,()=>temp(async dir=>{
+ let r,clock=T,memoryClock=T,searchPrompt='',recallDelivered=false,searchCalls=0,targetId='',switched=false
+ const cfg={...config(),mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:15}
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>scope,getConfig:()=>cfg,now:()=>memoryClock})
+ const words='我以前公开讨论过潮汐与月球引力的问题',thought='以后想和主人私下讨论未公开的计划',note='画面里展示了潮水涨落与沿岸岩石',otherNote='画面里展示了不同海岸地形'
+ const recall=mode.startsWith('recall')
+ try{
+  assert.equal(gateway.recordEvents([{kind:'comment',accountTag:scope,bvid:BV,key:'comment:public:cp368',text:words,at:T-1000},{kind:'social',accountTag:scope,bvid:BV,actorUid:'202',key:`social:202:${BV}:903`,text:'PRIVATE_INCOMING',at:T-1000},{kind:'comment',accountTag:'f'.repeat(16),bvid:BV,key:'comment:foreign:cp368',text:'PRIVATE_FOREIGN',at:T-1000}]).added,3)
+  if(recall)assert.equal(gateway.recordEvents([{kind:'watch',key:'video-explore:cp368',bvid:OTHER,title:'潮水涨落 PRIVATE_RAW_TITLE',at:T-1000,accountTag:scope,experience:{source:'bili-life',metadata:true,vision:true,evidenceSchema:'life-video-evidence/v1',visualReceipt:{source:'low-resolution-preview',frameCount:2},visualSceneNotes:[note,otherNote]}}]).added,1)
+  const retriever=createMemoryRetriever({getMemories:()=>[],getConfig:()=>cfg,now:()=>memoryClock,getEpisodes:(query,options)=>gateway.recall({query,...options}),getEpisodeCandidates:o=>gateway.semanticCandidates(o),getVisualExperiences:o=>gateway.recentVisualExperienceContext(o)})
+  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8'),start=source.indexOf('    getLifePublicWords:('),end=source.indexOf('    runOwnerChat:async(',start)
+  assert.ok(start>=0&&end>start)
+  const publicWords=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','return ({'+source.slice(start,end)+'}).getLifePublicWords')(cfg,{generation:()=>0,status:()=>({blocked:false})},()=>scope,{current:()=>true},gateway)
+  r=rig(dir,{native:true,now:()=>clock,primaryChoice:()=>({action:'browse_home',...(mode==='manual'?{}:{intention_updates:[{op:'retain',text:thought}]})}),searchMemory:{getLifePublicWords:recall?()=>null:publicWords,getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req),canLifeRecallPublicVideo:()=>recall,getRecentLifeVideoMemory:o=>retriever.contextualVisualRecall(o),validateLifeVideoMemory:o=>retriever.validateContextualVisualRecall(o)},onContinuationPrompt:(p,action,id)=>{
+    if(recall&&!recallDelivered){recallDelivered=true;return {action:'recall_public_experience',id,recallQueries:['潮水涨落']}}
+    if(recall&&!searchCalls){
+      if(mode==='recall-switch'&&switched){assert.ok(!p.includes(note));return {action:'search_public_topic',id:targetId}}
+      assert.ok(p.includes(note),p);assert.ok(!p.includes(otherNote))
+      if(mode==='recall-switch'){switched=true;return {action:'resume_episode',id:targetId}}
+    }
+    if(searchCalls)return {action:'stop',stopReasonCode:'rest'}
+    return {action:'search_public_topic',id}
+  },onSearchPrompt:p=>{searchPrompt=p;searchCalls++
+    assert.equal(p.includes(words),mode!=='manual'&&!recall);assert.ok(!p.includes(thought));assert.doesNotMatch(p,/PRIVATE_|BV1abcde|e-[a-f0-9]{18}/)
+    if(recall){assert.equal(p.includes(note),mode!=='recall-switch');assert.ok(!p.includes(otherNote))}
+    if(mode==='forgotten'||mode==='recall-forgotten')memoryClock+=240*86400000
+    if(mode==='time-window')clock+=195001
+    return mode==='stop'?{action:'stop'}:{action:'search',topic:'潮汐规律研究'}
+  }})
+  if(mode==='recall-switch'){const seed=r.store.beginHomeDiscovery('b'.repeat(24),candidates,scope);assert.equal(seed.ok,true);targetId=seed.id}
+  const out=mode==='manual'?await r.planner.startManualVideo():await r.planner.tick()
+  assert.ok(searchPrompt,JSON.stringify({out,lastPrompt:r.prompts.at(-1)}));assert.equal(searchCalls,1)
+  const rows=r.store.intentions({includeClosed:true,limit:20}),original=rows.find(x=>x.sourceId===READ),branch=rows.find(x=>x.source==='self-public-search')
+  assert.ok(original);assert.equal(original.episodeSteps,1)
+  if(['words','manual','recall','recall-switch'].includes(mode)){
+   assert.equal(out.continuation.reason,'branched-to-public-topic');assert.equal(branch.topic,'潮汐规律研究');assert.equal(branch.episodeSteps,1);assert.deepEqual(r.calls,['home','search']);assert.equal(r.modelCalls,mode==='recall-switch'?5:recall?4:3)
+   assert.equal(r.episodes.sourceState('intention:'+original.id).history.some(x=>x.action==='search_public_topic'),false);if(mode==='recall-switch'){assert.equal(out.continuation.attentionSwitches,1);assert.equal(rows.find(x=>x.id===targetId).episodeSteps,1)}
+  }else{assert.equal(branch,undefined);assert.deepEqual(r.calls,['home']);if(mode.includes('forgotten')||mode==='time-window')assert.equal(out.continuation.reason,'public-search-scope-changed')}
+ }finally{gateway.close()}
+}))
+
+// The explicitly proposed knowledge direction can start a NEW exploration
+// from an existing Episode. Private thought text and IDs never cross as fields.
+for(const mode of ['new-activity','rewrite','cancel','invalid','manual','generation','time-window'])test('CP3-D proposed public knowledge from existing Episode: '+mode,()=>temp(async dir=>{
+ let r,clock=T,searchCalls=0,selected=false,revoke=()=>{}
+ const thought='以后想了解深海发光现象，想起主人私下说过的事情',proposal='深海生物发光原理',final=mode==='rewrite'?'海洋生物冷光现象':proposal
+ r=rig(dir,{native:true,now:()=>clock,primaryChoice:()=>({action:'browse_home'}),searchMemory:{getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req)},onContinuationPrompt:(p,action,id,changeGeneration)=>{
+   revoke=changeGeneration
+   if(selected)return {action:'stop',stopReasonCode:'rest'}
+   selected=true;assert.equal(p.includes('public_topic_proposal'),mode!=='manual');if(mode!=='manual')assert.ok(p.includes(thought))
+   return {action:'search_public_topic',id,public_topic_proposal:mode==='invalid'?'https://example.test':proposal,reason:'PRIVATE_INTERNAL_REASON'}
+ },onSearchPrompt:p=>{searchCalls++;assert.equal(JSON.parse(p.split('\n').at(-1)).publicTopicProposal,proposal);assert.ok(!p.includes(thought)&&!p.includes(r.store.retainedThoughts(scope)[0].id));assert.doesNotMatch(p,/PRIVATE_INTERNAL_REASON|intention_updates/);if(mode==='generation')revoke();if(mode==='time-window')clock+=195001;return mode==='cancel'?{action:'stop'}:{action:'search',topic:final}}})
+ assert.equal(r.store.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text:thought}],isCurrent:()=>true}).ok,true)
+ const out=mode==='manual'?await r.planner.startManualVideo():await r.planner.tick()
+ const rows=r.store.intentions({includeClosed:true,limit:20}),original=rows.find(x=>x.sourceId===READ),branch=rows.find(x=>x.source==='self-public-search'),success=['new-activity','rewrite'].includes(mode)
+ assert.ok(original,JSON.stringify(out));assert.equal(original.episodeSteps,1);assert.equal(r.episodes.sourceState('intention:'+original.id).history.some(x=>x.action==='search_public_topic'),false)
+ const isolated=r.prompts.filter(p=>p.includes('【Life 公开主题独立上下文】'));assert.equal(isolated.length,['manual','invalid'].includes(mode)?0:1);for(const p of isolated){assert.equal(JSON.parse(p.split('\n').at(-1)).publicTopicProposal,proposal);assert.ok(!p.includes(thought)&&!p.includes(r.store.retainedThoughts(scope)[0].id));assert.doesNotMatch(p,/PRIVATE_INTERNAL_REASON|intention_updates/)}
+ assert.equal(searchCalls,['manual','invalid'].includes(mode)?0:1);assert.deepEqual(r.calls,success?['home','search']:['home']);assert.equal(Boolean(branch),success);assert.equal(r.store.retainedThoughts(scope)[0].text,thought)
+ if(success){assert.equal(branch.topic,final);assert.equal(branch.episodeSteps,1);assert.equal(r.modelCalls,3);assert.equal(out.continuation.reason,'branched-to-public-topic')}
+ else if(['invalid','manual'].includes(mode))assert.equal(out.continuation.reason,'invalid-public-search-parameters')
+ else if(['generation','time-window'].includes(mode))assert.equal(out.continuation.reason,'public-search-scope-changed')
+}))

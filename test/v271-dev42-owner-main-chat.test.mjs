@@ -603,7 +603,7 @@ for(const mode of ['send','skip','disabled','forgotten-before-dispatch','account
 
 // Actual public comment -> fading Gateway -> reflection commit -> settled
 // pointer -> production host adapter -> ordinary Life -> bound main Session.
-for(const mode of ['send','skip','unsettled','zero-yield','deleted-before-model','deleted-during-model','forgotten-during-model','generation-during-model','deleted-before-dispatch','generation-before-dispatch','foreign','disabled','search','search-stop','search-deleted','search-forgotten','search-generation','search-no-public-words','search-duplicate-deleted'])test('settled public reflection as optional non-video Life material: '+mode,async t=>{
+for(const [mode,branch] of [...['send','skip','unsettled','zero-yield','deleted-before-model','deleted-during-model','forgotten-during-model','generation-during-model','deleted-before-dispatch','generation-before-dispatch','foreign','disabled','search','search-stop','search-deleted','search-forgotten','search-generation','search-no-public-words','search-duplicate-deleted'].map(mode=>[mode,false]),...['search','search-stop','search-deleted','search-forgotten','search-generation','search-no-public-words','search-duplicate-deleted'].map(mode=>[mode,true])])test('settled public reflection as optional non-video Life material: '+mode+(branch?' (continuation)':''),async t=>{
  const h=harness(),dir=h.dir;let clock=at,account=scope,generation=1,decisionPrompt='',handoffs=0,reflectCalls=0,searchPrompt='',searchReads=0
  const searchMode=mode.startsWith('search')
  const cfg={...config(),mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:15,autonomousPlannerEnabled:true,autonomousPlannerDailyLimit:6,autonomousPlannerMinutes:5,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}
@@ -640,6 +640,8 @@ for(const mode of ['send','skip','unsettled','zero-yield','deleted-before-model'
  const publicWordsEnd=source.indexOf('    runOwnerChat:async(',end)
  const publicWords=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','return ({'+source.slice(end,publicWordsEnd)+'}).getLifePublicWords')(cfg,binding,()=>account,{current:()=>true},gateway)
  const store=createLifeOpportunities({stateDir:dir,getCredential:()=>({}),getAccountTag:()=>account,now:()=>at})
+ let originalId='',continuationChosen=false
+ if(branch){const seed=store.beginHomeDiscovery('a'.repeat(24),{ok:true,verified:true,videos:[{bvid:'BV1abcde1234',title:'原首页候选'}]},scope);assert.equal(seed.ok,true);originalId=seed.id}
  const planner=createAutonomousPlanner({dataDir:dir,getConfig:()=>cfg,now:()=>at,getLifeAccountTag:()=>account,getLifeAccountGeneration:()=>generation,getLifeEvents:()=>[],getLifeEventStatus:()=>({}),getTodos:()=>[],getLifeReflectionContext:adapter,
   getLifePublicWords:searchMode?publicWords:()=>null,
   canLifeSearchPublicTopic:()=>searchMode,getLifeIntentions:()=>store.continuations(),getActiveLifeIntentionReservations:()=>store.intentions({includeClosed:true,limit:20}),
@@ -648,7 +650,7 @@ for(const mode of ['send','skip','unsettled','zero-yield','deleted-before-model'
   getOwnerChatReadiness:()=>{const idle=bridge.idleContactCandidate(account);return {...idle,mainAvailable:idle.eligible,idleEligible:idle.eligible,idleSourceKey:idle.sourceKey}},
   runOwnerChat:async input=>{handoffs++;if(!absent){assert.equal(input.ownerLifeContext.isCurrent(),true);assert.equal(input.ownerLifeContext.reflections.length,1)}else assert.equal(input.ownerLifeContext,undefined)
    if(mode==='deleted-before-dispatch')remove();if(mode==='generation-before-dispatch')generation+=2;return host(input)},
-  invokeModel:async prompt=>{if(prompt.includes('【Life 公开主题独立上下文】')){searchPrompt=prompt;if(['search-deleted','search-duplicate-deleted'].includes(mode))remove();if(mode==='search-forgotten')clock+=240*86400000;if(mode==='search-generation')generation+=2;return JSON.stringify(mode==='search-stop'?{action:'stop'}:{action:'search',topic:'讨论方法探索'})}if(decisionPrompt&&searchMode)return JSON.stringify({action:'stop',stopReasonCode:'rest'});decisionPrompt=prompt;if(searchMode)return JSON.stringify({action:'search_public_topic'});if(mode==='deleted-during-model')remove();if(mode==='forgotten-during-model')clock+=240*86400000;if(mode==='generation-during-model')generation+=2;return JSON.stringify(mode==='skip'||absent?{action:'skip'}:{action:'talk_to_owner',id:'owner-idle',reason:'想聊聊对讨论的新认识'})},reflectionStatus:()=>({canAutoReflect:false,pending:0}),executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
+  invokeModel:async prompt=>{if(prompt.includes('【Life 公开主题独立上下文】')){searchPrompt=prompt;if(['search-deleted','search-duplicate-deleted'].includes(mode))remove();if(mode==='search-forgotten')clock+=240*86400000;if(mode==='search-generation')generation+=2;return JSON.stringify(mode==='search-stop'?{action:'stop'}:{action:'search',topic:'讨论方法探索'})}if(decisionPrompt&&searchMode){if(branch&&!continuationChosen){continuationChosen=true;return JSON.stringify({action:'search_public_topic',id:originalId})}return JSON.stringify({action:'stop',stopReasonCode:'rest'})}decisionPrompt=prompt;if(searchMode)return JSON.stringify(branch?{action:'resume_episode',id:originalId}:{action:'search_public_topic'});if(mode==='deleted-during-model')remove();if(mode==='forgotten-during-model')clock+=240*86400000;if(mode==='generation-during-model')generation+=2;return JSON.stringify(mode==='skip'||absent?{action:'skip'}:{action:'talk_to_owner',id:'owner-idle',reason:'想聊聊对讨论的新认识'})},reflectionStatus:()=>({canAutoReflect:false,pending:0}),executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
  const result=await planner.tick({force:true})
  assert.ok(decisionPrompt,JSON.stringify(result));assert.equal(decisionPrompt.includes(insight),!absent);assert.ok(!decisionPrompt.includes('私人认识'));assert.ok(!decisionPrompt.includes('朋友私下提起'));assert.ok(!decisionPrompt.includes(privateInsight));assert.ok(!decisionPrompt.includes('"proof"'))
  assert.equal(reflectCalls,mode==='send'||mode==='search'?2:1,'ordinary Life never runs an extra reflection model')
@@ -657,9 +659,10 @@ for(const mode of ['send','skip','unsettled','zero-yield','deleted-before-model'
   assert.equal(searchPrompt.split(event.text).length-1,mode==='search-no-public-words'?0:1,'do not duplicate already provided public words')
   for(const text of [insight,behavior,privateInsight,'朋友私下提起','BV1234567890',saved[0].id,'sourceIds','proof'])assert.ok(!searchPrompt.includes(text),text)
   assert.ok(searchPrompt.includes('最近我也在思考新的公共知识话题'))
-  if(['search-deleted','search-forgotten','search-generation'].includes(mode)){assert.equal(searchReads,0);assert.equal(result.result,'public-search-scope-changed')}
-  else if(mode==='search-stop'){assert.equal(searchReads,0);assert.equal(result.result,'public-search-voluntary-stop')}
-  else{assert.equal(searchReads,1);assert.equal(result.result,'verified-search-results');assert.equal(store.intentions({includeClosed:true}).length,1)}
+  if(['search-deleted','search-forgotten','search-generation'].includes(mode)){assert.equal(searchReads,0);assert.equal(branch?result.continuation.reason:result.result,'public-search-scope-changed')}
+  else if(mode==='search-stop'){assert.equal(searchReads,0);if(!branch)assert.equal(result.result,'public-search-voluntary-stop')}
+  else{assert.equal(searchReads,1);assert.equal(branch?result.continuation.reason:result.result,branch?'branched-to-public-topic':'verified-search-results');assert.equal(store.intentions({includeClosed:true}).length,branch?2:1)}
+  if(branch){const original=store.intentions({includeClosed:true}).find(r=>r.id===originalId);assert.ok(original);assert.equal(original.episodeSteps,1)}
   return
  }
  if(mode==='send'){assert.equal(result.result,'owner-chat-queued');assert.equal(h.calls.length,1);assert.ok(h.calls[0].content[0].text.includes(insight));assert.match(h.calls[0].content[0].text,/既有公开经历反思/);assert.ok(!h.calls[0].content[0].text.includes(privateInsight))}

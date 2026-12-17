@@ -5,6 +5,7 @@
 ## 一、系统全景
 
 ```mermaid
+%% 2.8.7-dev.5 §7.70：原普通主决策/合适续章可选独立公开知识候选 public_topic_proposal → 原隔离构思可改写/取消 → 原匹配查询回执；不直接移交私密上下文，不新增模型/权限/持久字段，不自动完成想法；语义隐私残余风险与实机仍开放。
 %% 2.8.7-dev.5 §7.67：CP3-C 普通探索可自主转向原分域反思及同轮已备好的合法历史公开表达，复核当前活动、账号及原服务准入；不移交私密想法，不将历史冒充新观察，不重复唤醒或伪造回执。显式意愿关联与专用场景仍开放。
 %% 2.8.7-dev.5 §7.66：CP3-B 复用原 resume_episode 活动转向，同轮预算继承、活动证据隔离；不写虚假回执，不自动完成原活动。
 %% 2.8.7-dev.5 §7.65：CP3-A 复用普通 Life 主人闲聊/静默续聊原准入与精确来源，探索无需新增视觉观察即可自主转向主 Session；旧活动保留供以后原 resume_episode 自主选择，不增加模型、调度、账本格式或行动权限。精确视觉交流仍独立；全域转向与意愿关联未收口。
@@ -960,7 +961,7 @@ contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| planne
 %% @code ownerExplore51 | lib/life-experience-continuity.mjs | export function ownerExplorationCandidate
 %% @code ownerExplore51 | lib/life-willingness.mjs | function adoptOwnerExplorationDecision
 
-selfTopic55["自主公开主题：无旧契机也可选择；同模型隔离构思，原预算"]
+selfTopic55["自主公开主题：无旧契机也可选择；可选公开知识候选 → 同模型隔离构思，原预算"]
 planner --> selfTopic55 --> registeredRead49
 selfTopic55 -.->|真实搜索回执才入原契机| lifeEpisode
 %% @code selfTopic55 | lib/life-opportunities.mjs | const beginPublicTopicExploration=
@@ -1093,7 +1094,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% dev.22 主人私信有限写入首批：原统一终止选择、当前来信明确委托及已核验 BV -> 原 Life 接纳/原私信领取 -> 原 MCP 精确一次性提交与真实回执；点赞/指定已有收藏夹/核验作者关注，未知不重试；正文类跨渠道外发尚未接通。
 
 %% dev.5 §7.40：待办同轮引用复用原事务、感受及 E 结算，终态不补造。
-  todoFeeling287["父搜索/子候选已完成读取；真实视觉或略看精确来源 → 原后继决定；主 Session 显式观看待办 → 原领取轮次引用"]
+  todoFeeling287["父搜索/子候选已完成读取；精确视觉/略看 → 原后继决定；普通已核验父搜索可选 CP2 想法；主 Session 观看待办 → 原领取轮次引用"]
   todoFeeling287 -.-> lifeVideoFeeling287
   todoFeeling287 -.-> lifeActionImprint287
 %% @code todoFeeling287 | lib/autonomous-planner.mjs | const considerChildrenCore=
@@ -1116,6 +1117,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 ## 二、八类候选细目
 
 ```mermaid
+%% 2.8.7-dev.5 §7.70：原普通主决策/合适续章可选独立公开知识候选 public_topic_proposal → 原隔离构思可改写/取消 → 原匹配查询回执；不直接移交私密上下文，不新增模型/权限/持久字段，不自动完成想法；语义隐私残余风险与实机仍开放。
 %% 2.8.7-dev.5 §7.67：CP3-C 普通探索可自主转向原分域反思及同轮已备好的合法历史公开表达，复核当前活动、账号及原服务准入；不移交私密想法，不将历史冒充新观察，不重复唤醒或伪造回执。显式意愿关联与专用场景仍开放。
 %% 2.8.7-dev.5 §7.66：CP3-B 复用原 resume_episode 活动转向，同轮预算继承、活动证据隔离；不写虚假回执，不自动完成原活动。
 %% 2.8.7-dev.5 §7.65：CP3-A 复用普通 Life 主人闲聊/静默续聊原准入与精确来源，探索无需新增视觉观察即可自主转向主 Session；旧活动保留供以后原 resume_episode 自主选择，不增加模型、调度、账本格式或行动权限。精确视觉交流仍独立；全域转向与意愿关联未收口。
@@ -1554,7 +1556,7 @@ flowchart LR
   lifeActionImprint287["实际核验单项写入/公开读取/父搜索/子候选略看 → 原同轮后继模型可选独立 E；精确活体 action、原半衰期/撤销，终态不补造"]
   planner -.-> lifeActionImprint287
   %% @code lifeActionImprint287 | lib/life-memory-gateway.mjs | function recordActionImprint(
-  ownWordsTopic287["原隔离公开主题构思：仅选用已清洗本人公开文字"]
+  ownWordsTopic287["主决策/续章共用公开隔离构思：本人公开文字及已交付的活体公开浅层印象"]
   planner -.-> ownWordsTopic287
   ownPublicWords287 -.-> ownWordsTopic287
   ownerChat --> planner
@@ -1691,7 +1693,7 @@ contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| planne
 %% @code ownerExplore51 | lib/life-experience-continuity.mjs | export function ownerExplorationCandidate
 %% @code ownerExplore51 | lib/life-willingness.mjs | function adoptOwnerExplorationDecision
 
-selfTopic55["无既有契机：正常 Life 自主公开主题或休息｜同模型公开隔离构思"]
+selfTopic55["无既有契机：正常 Life 自主公开主题或休息｜可选公开知识候选 → 同模型公开隔离构思"]
 selfTopic55 --> planner
 %% @code selfTopic55 | lib/autonomous-planner.mjs | const runPublicTopicSearch=async
 attention56["原契机保留：技术让行不是 Life 拒绝/休息；合法候选重新选择"]
@@ -1804,7 +1806,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% dev.22 主人私信有限写入首批：原统一终止选择、当前来信明确委托及已核验 BV -> 原 Life 接纳/原私信领取 -> 原 MCP 精确一次性提交与真实回执；点赞/指定已有收藏夹/核验作者关注，未知不重试；正文类跨渠道外发尚未接通。
 
 %% dev.5 §7.40：待办同轮引用复用原事务、感受及 E 结算，终态不补造。
-  todoFeeling287["父搜索/子候选已完成读取；真实视觉或略看精确来源 → 原后继决定；主 Session 显式观看待办 → 原领取轮次引用"]
+  todoFeeling287["父搜索/子候选已完成读取；精确视觉/略看 → 原后继决定；普通已核验父搜索可选 CP2 想法；主 Session 观看待办 → 原领取轮次引用"]
   todoFeeling287 -.-> lifeVideoFeeling287
   todoFeeling287 -.-> lifeActionImprint287
 %% @code todoFeeling287 | lib/autonomous-planner.mjs | const considerChildrenCore=
@@ -1827,6 +1829,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% 2.8.7-dev.5 §7.70：原普通主决策/合适续章可选独立公开知识候选 public_topic_proposal → 原隔离构思可改写/取消 → 原匹配查询回执；不直接移交私密上下文，不新增模型/权限/持久字段，不自动完成想法；语义隐私残余风险与实机仍开放。
 %% 2.8.7-dev.5 §7.67：CP3-C 普通探索可自主转向原分域反思及同轮已备好的合法历史公开表达，复核当前活动、账号及原服务准入；不移交私密想法，不将历史冒充新观察，不重复唤醒或伪造回执。显式意愿关联与专用场景仍开放。
 %% 2.8.7-dev.5 §7.66：CP3-B 复用原 resume_episode 活动转向，同轮预算继承、活动证据隔离；不写虚假回执，不自动完成原活动。
 %% 2.8.7-dev.5 §7.65：CP3-A 复用普通 Life 主人闲聊/静默续聊原准入与精确来源，探索无需新增视觉观察即可自主转向主 Session；旧活动保留供以后原 resume_episode 自主选择，不增加模型、调度、账本格式或行动权限。精确视觉交流仍独立；全域转向与意愿关联未收口。
@@ -2621,7 +2624,7 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 %% dev.22 主人私信有限写入首批：原统一终止选择、当前来信明确委托及已核验 BV -> 原 Life 接纳/原私信领取 -> 原 MCP 精确一次性提交与真实回执；点赞/指定已有收藏夹/核验作者关注，未知不重试；正文类跨渠道外发尚未接通。
 
 %% dev.5 §7.40：待办同轮引用复用原事务、感受及 E 结算，终态不补造。
-  todoFeeling287["父搜索/子候选已完成读取；真实视觉或略看精确来源 → 原后继决定；主 Session 显式观看待办 → 原领取轮次引用"]
+  todoFeeling287["父搜索/子候选已完成读取；精确视觉/略看 → 原后继决定；普通已核验父搜索可选 CP2 想法；主 Session 观看待办 → 原领取轮次引用"]
   todoFeeling287 -.-> lifeVideoFeeling287
   todoFeeling287 -.-> lifeActionImprint287
 %% @code todoFeeling287 | lib/autonomous-planner.mjs | const considerChildrenCore=
@@ -2640,6 +2643,7 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% 2.8.7-dev.5 §7.70：原普通主决策/合适续章可选独立公开知识候选 public_topic_proposal → 原隔离构思可改写/取消 → 原匹配查询回执；不直接移交私密上下文，不新增模型/权限/持久字段，不自动完成想法；语义隐私残余风险与实机仍开放。
 %% 2.8.7-dev.5 §7.67：CP3-C 普通探索可自主转向原分域反思及同轮已备好的合法历史公开表达，复核当前活动、账号及原服务准入；不移交私密想法，不将历史冒充新观察，不重复唤醒或伪造回执。显式意愿关联与专用场景仍开放。
 %% 2.8.7-dev.5 §7.66：CP3-B 复用原 resume_episode 活动转向，同轮预算继承、活动证据隔离；不写虚假回执，不自动完成原活动。
 %% 2.8.7-dev.5 §7.65：CP3-A 复用普通 Life 主人闲聊/静默续聊原准入与精确来源，探索无需新增视觉观察即可自主转向主 Session；旧活动保留供以后原 resume_episode 自主选择，不增加模型、调度、账本格式或行动权限。精确视觉交流仍独立；全域转向与意愿关联未收口。
@@ -3142,7 +3146,7 @@ contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| menu
 
   episodeAssoc283["原创评论可参考其他视频的真实印象；不强制引用"]
   episodeAssoc283 -.->|只读思考素材| menu
-%% @code episodeAssoc283 | lib/autonomous-planner.mjs | let choice,continuationThoughtOffer=null,continuationThoughtProposal=null,associationSources=[],pastVideoAssociations=[]
+%% @code episodeAssoc283 | lib/autonomous-planner.mjs | let choice,continuationThoughtOffer=null,continuationThoughtProposal=null,continuationTopicProposal=null,associationSources=[],pastVideoAssociations=[]
   episodeDelivery27["原创评论续答：完整关联输入才观察；不推断采用"]
   episodeAssoc283 -.-> episodeDelivery27
 %% @code episodeDelivery27 | lib/autonomous-planner.mjs | continuationInput.includes(JSON.stringify(pastVideoAssociations))
@@ -3360,7 +3364,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% dev.22 主人私信有限写入首批：原统一终止选择、当前来信明确委托及已核验 BV -> 原 Life 接纳/原私信领取 -> 原 MCP 精确一次性提交与真实回执；点赞/指定已有收藏夹/核验作者关注，未知不重试；正文类跨渠道外发尚未接通。
 
 %% dev.5 §7.40：待办同轮引用复用原事务、感受及 E 结算，终态不补造。
-  todoFeeling287["父搜索/子候选已完成读取；真实视觉或略看精确来源 → 原后继决定；主 Session 显式观看待办 → 原领取轮次引用"]
+  todoFeeling287["父搜索/子候选已完成读取；精确视觉/略看 → 原后继决定；普通已核验父搜索可选 CP2 想法；主 Session 观看待办 → 原领取轮次引用"]
   todoFeeling287 -.-> lifeVideoFeeling287
   todoFeeling287 -.-> lifeActionImprint287
 %% @code todoFeeling287 | lib/autonomous-planner.mjs | const considerChildrenCore=
