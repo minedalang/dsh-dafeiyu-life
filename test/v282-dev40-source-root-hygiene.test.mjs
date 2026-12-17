@@ -22,3 +22,10 @@ test('future root delivery files are blocked from Git and npm packaging',()=>{
   const packageFiles=JSON.parse(readFileSync(join(root,'package.json'),'utf8')).files
   assert.ok(!packageFiles.some(name=>artifact.test(name)))
 })
+
+// These local filenames are excluded without inspecting their contents.
+test('known local private scratch paths are ignored and excluded from package allowlist',()=>{
+ for(const file of ['.gitignore','.npmignore']){const rules=readFileSync(join(root,file),'utf8').split(/\r?\n/);assert.ok(rules.includes('/1.svg'));assert.ok(rules.includes('/test.md'))}
+ const files=JSON.parse(readFileSync(join(root,'package.json'),'utf8')).files
+ assert.ok(!files.includes('1.svg')&&!files.includes('test.md'))
+})

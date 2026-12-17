@@ -43,3 +43,7 @@ lib/tmp/
 /APPLY.md
 /README-交付说明.md
 /README-#U*.md
+
+# Local private scratch files must never enter source or release packages.
+/1.svg
+/test.md

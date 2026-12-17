@@ -25,3 +25,7 @@ lib/tmp/**
 # Retired broad cold-snapshot CLI and historical documentation (not shipped).
 /tools/dev4-cold-state-backup.mjs
 /docs/architecture/2.8.3-dev26-split-cold-backup.md
+
+# Local private scratch files must never enter source or release packages.
+/1.svg
+/test.md

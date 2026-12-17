@@ -1218,6 +1218,8 @@ dev.14 视觉连续理解：每张分镜保留经原格号/时间核验的可选
 ### dev.22 主 Session 原生压缩与有界记忆结算闭环
 
 - 现行 `main-session-compaction` 仍由宿主原生服务执行、读取实际 Token，不自造摘要。自动记忆开启时，`index.js` 接 `mainSessionSource.verifyCompactionHistory` 到现有前置证明：原 replay floor 到固定 cut 的有界连续历史，完整轮次与既有 owner/model 来源、内容及宿主附件身份复核；期间原绑定、代际、账本必须仍一致。原压缩空闲/阈值/冷却/记忆事务互斥及 DSH 自身策略不改。
+- §7.53 原历史页核验在等待期间同时复核本次 controller、Session、当前恢复阻塞及待补偿结算，不能仅凭磁盘账本未变确认；原恢复、压缩及外部事务权限不变。SQLite 精确 locator 仍是隔离探针，生产 Gateway 保留完整核验。Embedding 与内置视觉共用受管 Windows CI 精确退出诊断；无签名资产，不宣称运行时恢复。
+- §7.54 原 Gateway status 在现有读取作用域内绑定实际权威快照/提交的逻辑字节及维护耗时；原 outbox 的批次检查点统计与主 Session 待补偿状态进入既有管理页。无新权威或事务，未知不作成功或零；SQLite 仍为原全库维护，界面实机待验。
 - 原 native checkpoint 精确遮蔽可恢复未尝试原文，配对工具引用及附件指纹仅保留最小来源证据，普通编辑不得冒充原历史，不读取通用工具正文或附件字节，不新增模型调用或长期记忆内容。
 - 原 `main-session-recovery` 仍负责防重放与精确 queued 指纹，短锁竞争仅等待当前原回执补结算；同 scope 状态 `recoveryEvidence.scopedSettlement` 独立于 Token 压缩结果，未证实保持 pending/uncertain/unavailable。实际旧未知事务不自动重放；不恢复遗忘正文。原 `main-session-bridge` 待核验非唤醒注入保存原 Session incarnation 和原起始序号，同固定切面唯一正向核验 native shadowed 原报告才结算；无证据不重发。
 - 本次只收口现行 dev.19 授权区间，不宣称宿主原子选区或所有通用工具/附件的正文结算；真实 DSH、长会话分页、Windows full 和 CI 待验。

@@ -660,6 +660,29 @@ test('dev13 semantic process diagnostics distinguish ARM instruction, loader and
  assert.equal(reason(null,null,'https://example.invalid/?token=private'),'运行时启动或连接失败')
 })
 
+test('Windows integrity policy process status is exact, signed or unsigned, and UNKNOWN is not proof',async()=>{
+ const reason=__test.embeddingExitReason
+ const {llamaWindowsPolicyExitReason}=await import('../lib/llama-vision-experiment.mjs')
+ for(const code of [3236495362,-1058471934]){
+  const diagnostic=reason(code,null,undefined,'win32');assert.match(diagnostic,/代码完整性策略/);assert.match(diagnostic,/不需要关闭系统安全保护/)
+  assert.equal(diagnostic,llamaWindowsPolicyExitReason(code,'win32'))
+  assert.equal(reason(code,null,undefined,'linux'),'运行时退出码 '+code)
+  assert.equal(reason(null,null,code,'win32'),diagnostic)
+ }
+ assert.equal(reason(null,null,'UNKNOWN','win32'),'运行时启动或连接失败')
+ assert.equal(llamaWindowsPolicyExitReason('3236495362','win32'),'')
+ assert.equal(llamaWindowsPolicyExitReason(3236495363,'win32'),'')
+})
+
+test('managed vision startup reports verified Windows policy exit, not model corruption',async()=>{
+ const {withLlamaVisionRuntime}=await import('../lib/llama-vision-experiment.mjs');const {EventEmitter}=await import('node:events');const {PassThrough}=await import('node:stream')
+ const f=await dev123RuntimeFixture()
+ for(const code of [3236495362,-1058471934]){
+  const opts={...f.options,platform:'win32',spawnImpl:()=>{const child=new EventEmitter();child.stderr=new PassThrough();queueMicrotask(()=>{child.stderr.write('/private/path --api-key private-secret');child.emit('exit',code);child.emit('close',code)});return child},fetchImpl:async()=>new Response('{}')}
+  await assert.rejects(withLlamaVisionRuntime(opts,()=>assert.fail('blocked consumer')),error=>error.code==='vision-native-start-failed'&&/代码完整性策略/.test(error.message)&&!/private-secret|private\/path/.test(error.message))
+ }
+})
+
 test('shared llama loader diagnostic retains only missing library or ABI version, even with split chunks',async()=>{
  const {createLlamaLoaderDiagnostic}=await import('../lib/llama-vision-experiment.mjs')
  const missing=createLlamaLoaderDiagnostic();missing.observe('/private/path/llama-server: error while loading shared libraries: libgo');missing.observe('mp.so.1: cannot open shared object file: No such file or directory\n--api-key private-secret')

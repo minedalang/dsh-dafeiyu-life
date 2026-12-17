@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync} from 'node:fs'
+import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {LIFE_ACTION_NAMES,LIFE_VERIFIED_WRITE_ACTIONS,LIFE_PRIVATE_ACTIONS,verifiedLifeActionEvent} from '../lib/life-action-memory.mjs'
@@ -52,6 +52,7 @@ test('the existing coordinator replays after a failed memory sink without repeat
   const failed=await coordinator.recordEvents([event],{reflect:false})
   assert.equal(failed.ok,false)
   assert.equal(coordinator.status().pending,1)
+  assert.deepEqual(coordinator.status().pendingStages,{episodeUnconfirmed:1,projectionPending:0,checkpointPending:0,unknown:0})
   rejects=false
   const flushed=await coordinator.flush()
   assert.equal(flushed.ok,true)
@@ -117,4 +118,25 @@ test('accepted TODO read cannot be projected as a new account after an async cre
   const outcome=await planner.tick({force:true})
   assert.equal(outcome.result,'done')
   assert.equal(projected,0,'account A action must never be remembered under B after await')
+}))
+
+test('outbox health distinguishes durable episode checkpoint, projection compensation and final checkpoint without replay',()=>withHome(async dir=>{
+ let writes=0,reflectionOffline=true
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>A,now:()=>NOW})
+ const coordinator=createLifeMemoryCoordinator({dataDir:dir,getAccountTag:()=>A,now:()=>NOW,logger:{warn(){}},
+  memoryGateway:{recordEvents(events){writes++;return gateway.recordEvents(events)}},lifeReflection:{addEvents(){if(reflectionOffline)throw Error('offline');return {ok:true}}}})
+ try{
+  const result=await coordinator.recordEvents([proof('video_like','health-projection')]);assert.equal(result.ok,false)
+  assert.deepEqual(coordinator.status().pendingStages,{episodeUnconfirmed:0,projectionPending:1,checkpointPending:0,unknown:0})
+  assert.equal(gateway.semanticCandidates({domain:'main-session'}).length,1)
+  const raw=readFileSync(coordinator.file,'utf8'),state=JSON.parse(raw)
+  // Model the durable flags after the remaining sinks but before final removal.
+  state.pending[0].candidate=true;state.pending[0].interest=true;writeFileSync(coordinator.file,JSON.stringify(state))
+  assert.deepEqual(coordinator.status().pendingStages,{episodeUnconfirmed:0,projectionPending:0,checkpointPending:1,unknown:0})
+  state.pending[0].episode=false;writeFileSync(coordinator.file,JSON.stringify(state))
+  assert.deepEqual(coordinator.status().pendingStages,{episodeUnconfirmed:0,projectionPending:0,checkpointPending:0,unknown:1})
+  writeFileSync(coordinator.file,raw);reflectionOffline=false
+  assert.equal((await coordinator.flush()).ok,true);assert.equal(writes,1)
+  assert.deepEqual(coordinator.status().pendingStages,{episodeUnconfirmed:0,projectionPending:0,checkpointPending:0,unknown:0})
+ }finally{coordinator.stop();gateway.close()}
 }))

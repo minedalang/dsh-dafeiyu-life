@@ -454,3 +454,44 @@ test('routine selected SQLite writes skip physical integrity scan; opening and e
   readVerifiedCandidateEpisodicSnapshot(db,{integrityCheck:true});assert.equal(checks,2)
  }finally{DatabaseSync.prototype.prepare=prepare}
 })
+
+// The health page reports the actual selected snapshot, not the small SQLite
+// locator, and observes a fading replacement only after its successful commit.
+for(const authority of ['json','sqlite'])test(`health uses exact logical byte occupancy before and after natural fading (${authority})`,authority==='sqlite'?nativeOnly:{},t=>{
+ const {root,file,db}=fixture(t);let clock=now;let gateway=open(root,()=>clock)
+ try{
+  if(authority==='sqlite'){gateway.close();select(file,db);gateway=open(root,()=>clock)}
+  const check=()=>{const state=gateway.status(),actual=readAuthoritativeEpisodicSnapshot(file)
+   assert.deepEqual(state.storageHealth,{authority,logicalBytes:actual.bytes.length,byteLimit:8*1024*1024})
+   assert.ok(Number.isFinite(state.maintenance.elapsedMs)&&state.maintenance.elapsedMs>=0)
+   return state
+  }
+  assert.equal(check().total,0)
+  gateway.recordEvents([prepareGeneralExperience(record('health','我曾认真整理了星空观测记录'))])
+  const before=check();assert.equal(before.counts.clear,1)
+  clock+=2000*86400000
+  const after=check();assert.equal(after.counts.forgotten,1);assert.ok(after.maintenance.changed>0)
+  assert.equal(check().maintenance.changed,0)
+ }finally{gateway.close()}
+})
+test('SQLite health observations are bound to the actual scoped source and never survive a failed replacement or scope exit',nativeOnly,t=>{
+ const {file,db}=fixture(t);const original=select(file,db),storage=createAuthoritativeEpisodicStorage(file)
+ let escaped;storage.withReadScope(()=>{
+  storage.requestHealthSnapshot();escaped=storage.readExpanded()
+  assert.equal(storage.healthSnapshot(escaped).authority,'sqlite')
+  assert.equal(storage.healthSnapshot({...escaped}),null)
+  assert.throws(()=>storage.replace({...original,episodes:[{id:'duplicate'},{id:'duplicate'}]},undefined,escaped))
+  assert.equal(storage.healthSnapshot(escaped),null)
+ })
+ assert.equal(storage.healthSnapshot(escaped),null)
+ assert.deepEqual(readAuthoritativeEpisodicSnapshot(file).snapshot,original)
+ const h=new DatabaseSync(db)
+ try{h.exec("CREATE TRIGGER health_rollback BEFORE UPDATE ON episodic_meta BEGIN SELECT RAISE(ROLLBACK,'health write failed'); END") }finally{h.close()}
+ storage.withReadScope(()=>{
+  storage.requestHealthSnapshot();const source=storage.readExpanded()
+  assert.ok(storage.healthSnapshot(source))
+  assert.throws(()=>storage.replace({...original,updatedAt:1},undefined,source),/health write failed/)
+  assert.equal(storage.healthSnapshot(source),null)
+ })
+ assert.deepEqual(readAuthoritativeEpisodicSnapshot(file).snapshot,original)
+})

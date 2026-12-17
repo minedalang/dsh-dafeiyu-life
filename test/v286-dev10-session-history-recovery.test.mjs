@@ -432,12 +432,25 @@ test('preflight rejects a changed ledger/session incarnation while awaiting the 
  const check=f.source.verifyCompactionHistory(f.session,new AbortController().signal);await ready;f.session.header.createdAt++;release();assert.equal(await check,false)
  f.setReader(f.defaultPage);f.source.refresh();assert.equal(f.ledger().floor,6);assert.equal(f.source.pendingTurns().length,0)
 })
+test('compaction history preflight rejects a newly pending settlement despite unchanged durable ledger',async t=>{
+ const f=fixture(t);f.restart();f.turn(1);const batch=f.source.nextPendingTurn();assert.ok(f.source.markPendingAttempt([batch]))
+ const original=f.ledger(),lock=join(f.root,MAIN_SESSION_RECOVERY_FILE+'.lock')
+ let entered,release;const ready=new Promise(r=>entered=r),gate=new Promise(r=>release=r)
+ f.setReader(async(req,signal)=>{entered();await gate;return f.defaultPage(req,signal)})
+ const check=f.source.verifyCompactionHistory(f.session,new AbortController().signal);await ready
+ writeFileSync(lock,JSON.stringify({pid:process.pid,token:'a'.repeat(32),at:Date.now()}))
+ try{assert.equal(f.source.finishPendingTurn(batch,'no-memory'),false)}finally{rmSync(lock)}
+ assert.deepEqual(f.ledger(),original);release();assert.equal(await check,false)
+ f.setReader(f.defaultPage);await f.source.recoverPending();assert.equal(f.ledger().closedNoMemory,1)
+ assert.equal(await f.source.verifyCompactionHistory(f.session,new AbortController().signal),true)
+})
+
 test('completed original write survives a transient recovery ledger lock; settle only bookkeeping, no duplicate model/writer',async t=>{
  const f=fixture(t),m=realMemory(f,t);f.restart();f.turn(1);const lock=join(f.root,MAIN_SESSION_RECOVERY_FILE+'.lock');let models=0,writes=0
  const result=await f.tick(()=>{models++;return JSON.stringify({experiences:[{kind:'mutual',text:summary,memory_kind:'learning',evidence:['1','3']}]})},async input=>{writes++;const receipt=await m.memory.rememberCompletedExperience(input);assert.equal(receipt.ok,true);writeFileSync(lock,JSON.stringify({pid:process.pid,token:'a'.repeat(32),at:Date.now()}));return receipt})
- assert.equal(result.admitted,1);assert.equal(f.ledger().turns[0].state,'attempted');assert.equal(f.source.status().pendingCompletedTurns,1)
+ assert.equal(result.admitted,1);assert.equal(f.ledger().turns[0].state,'attempted');assert.equal(f.source.status().pendingCompletedTurns,1);assert.equal(f.source.status().recoveryEvidence.checkpointPending,true)
  assert.equal((await f.tick(()=>assert.fail('no duplicate model'))).skipped,'no-new-turn');rmSync(lock)
- assert.equal((await f.tick(()=>assert.fail('only settle original bookkeeping'))).skipped,'no-new-turn');assert.equal(f.ledger().closedAdmitted,1);assert.equal(f.ledger().uncertain,0);assert.equal(models,1);assert.equal(writes,1);assert.equal(m.gateway.inspectMainSessionSource({accountTag:tag,sessionId:'main',messageId:'u1'}).counts.clear,1);assert.equal(f.source.status().recoveryEvidence.scopedSettlement,'settled')
+ assert.equal((await f.tick(()=>assert.fail('only settle original bookkeeping'))).skipped,'no-new-turn');assert.equal(f.ledger().closedAdmitted,1);assert.equal(f.ledger().uncertain,0);assert.equal(models,1);assert.equal(writes,1);assert.equal(m.gateway.inspectMainSessionSource({accountTag:tag,sessionId:'main',messageId:'u1'}).counts.clear,1);assert.equal(f.source.status().recoveryEvidence.scopedSettlement,'settled');assert.equal(f.source.status().recoveryEvidence.checkpointPending,false)
  f.restart();assert.equal((await f.tick(()=>assert.fail('no restart replay'))).skipped,'no-new-turn')
 })
 test('verified native compaction retains paired tool and attachment source references without raw payload',async t=>{
