@@ -1119,8 +1119,16 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
   retainedThoughts64 -.->|按最近修改投影完整条目，限 2400 字符，工具前呈现（原隐私隔离）| planner
   planner -.->|可选意愿更新，精确账号及引用复核| retainedThoughts64
+  innerLife82["普通 active Life：主选择与已准入普通续章可转向独处；已有想法独立支撑原到期窗口，无工具、无新事实或发送"]
+  retainedThoughts64 -.->|无其他候选时，仅实际已有想法| innerLife82
+  innerLife82 -.->|复用原准入和同一主选择| planner
+  planner -.->|consider_inner_life：可选保留、修改、放下或无更新| innerLife82
+%% @code innerLife82 | lib/autonomous-planner.mjs | const ordinaryInnerLife=
 %% @code retainedThoughts64 | lib/life-opportunities.mjs | const updateThoughts=
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
+
+%% §7.83：原普通续章可选 consider_inner_life；原活动保留、不再唤醒，原公开评论隔离不变。历史本人公开行动/词源在原 1100 字符预算内逐条完整交付，当前性复验。
+  episodeContinuation -.->|原续章的私密选择，无新增调用| innerLife82
 ```
 
 ## 二、八类候选细目
@@ -1837,8 +1845,15 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
   retainedThoughts64 -.->|按最近修改投影完整条目，限 2400 字符，工具前呈现（原隐私隔离）| planner
   planner -.->|可选意愿更新，精确账号及引用复核| retainedThoughts64
+  innerLife82["普通 active Life：主选择与已准入普通续章可转向独处；已有想法独立支撑原到期窗口，无工具、无新事实或发送"]
+  retainedThoughts64 -.->|无其他候选时，仅实际已有想法| innerLife82
+  innerLife82 -.->|复用原准入和同一主选择| planner
+  planner -.->|consider_inner_life：可选保留、修改、放下或无更新| innerLife82
+%% @code innerLife82 | lib/autonomous-planner.mjs | const ordinaryInnerLife=
 %% @code retainedThoughts64 | lib/life-opportunities.mjs | const updateThoughts=
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
+
+%% §7.83：原普通续章可选 consider_inner_life；原活动保留、不再唤醒，原公开评论隔离不变。历史本人公开行动/词源在原 1100 字符预算内逐条完整交付，当前性复验。
 ```
 
 ## 三、可信回执与记忆闭环
