@@ -1,3 +1,4 @@
+import {EPISODIC_MAX_EPISODES} from '../lib/episodic-limits.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
@@ -261,4 +262,17 @@ test('FTS writes only changed positions and a failed insert cannot leave a searc
   idx.rebuild([{...rows[0],text:'更新后的新体验'},rows[1]],'failure')
   assert.equal(idx.status().backend,'ngram');assert.ok(idx.search('更新后的新体验',{now:START}).some(r=>r.id==='one'&&r.evidence===1));assert.ok(!idx.search('模糊印象',{now:START}).some(r=>r.evidence>0))
  }finally{proto.run=run;idx.close()}
+})
+
+test('full expanded candidate window keeps older authorized evidence beyond the former 3200-row cap',()=>{
+ const rows=Array.from({length:EPISODIC_MAX_EPISODES},(_,i)=>({id:'full-'+i,text:i===0?'唯一旧星图线索':'日常记录',at:START+i,importance:.5}))
+ for(const sqlite of [false,true]){
+  const idx=createHybridIndex({sqlite});try{
+   idx.rebuild(rows,'expanded')
+   const allowed=r=>r.id!=='full-1'
+   const recent=idx.search('',{limit:EPISODIC_MAX_EPISODES,now:START+EPISODIC_MAX_EPISODES,filter:allowed})
+   assert.equal(recent.length,EPISODIC_MAX_EPISODES-1);assert.equal(recent.at(-1).id,'full-0');assert.ok(!recent.some(x=>x.id==='full-1'))
+   assert.equal(idx.search('唯一旧星图线索',{limit:8,filter:allowed,now:START+EPISODIC_MAX_EPISODES})[0].id,'full-0')
+  }finally{idx.close()}
+ }
 })

@@ -1,3 +1,4 @@
+import {EPISODIC_MAX_EPISODES} from '../lib/episodic-limits.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,mkdirSync,rmSync,writeFileSync,readFileSync} from 'node:fs'
@@ -137,9 +138,9 @@ test('life-memory status exposes capacity and occupancy health metrics',()=>{
   ])
   const status=f.gateway.status()
   assert.equal(status.ok,true)
-  assert.equal(status.health.capacity.limit,3200)
+  assert.equal(status.health.capacity.limit,EPISODIC_MAX_EPISODES)
   assert.equal(status.health.capacity.used,4)
-  assert.equal(status.health.capacity.remaining,3196)
+  assert.equal(status.health.capacity.remaining,EPISODIC_MAX_EPISODES-4)
   assert.equal(status.health.byKind.find(x=>x.key==='watch')?.count,1)
   assert.equal(status.health.byKind.find(x=>x.key==='action')?.count,1)
   assert.equal(status.health.byVisibility.find(x=>x.key==='public-event')?.count,4)
@@ -157,7 +158,7 @@ test('capacity trimming preserves meaningful clear experiences before routine ac
   const anchorBvid='BV1Q541167Qp'
   f.gateway.recordEvents([{accountTag:ACCOUNT_TAG,kind:'watch',key:`watch:2026-11-01:${anchorBvid}`,bvid:anchorBvid,day:'2026-11-01',title:'要保留的重要视频'}])
   const actions=[]
-  for(let i=0;i<3200;i++)actions.push({
+  for(let i=0;i<EPISODIC_MAX_EPISODES;i++)actions.push({
    accountTag:ACCOUNT_TAG,
    kind:'action',
    verified:true,
@@ -169,11 +170,11 @@ test('capacity trimming preserves meaningful clear experiences before routine ac
   })
   f.gateway.recordEvents(actions)
   const status=f.gateway.status()
-  assert.equal(status.total,3200)
-  assert.equal(status.health.capacity.used,3200)
+  assert.equal(status.total,EPISODIC_MAX_EPISODES)
+  assert.equal(status.health.capacity.used,EPISODIC_MAX_EPISODES)
   assert.equal(status.health.byKind.find(x=>x.key==='watch')?.count,1)
-  assert.equal(status.health.byKind.find(x=>x.key==='action')?.count,3199)
-  const days=status.health.eventsByDay;assert.equal(days.reduce((n,x)=>n+x.added,0),3201);assert.equal(days.reduce((n,x)=>n+x.evicted,0),1);assert.equal(days.reduce((n,x)=>n+x.byKind.action,0),1);assert.equal(days.reduce((n,x)=>n+x.naturallyForgotten,0),0);assert.equal(days.reduce((n,x)=>n+x.evictedByStage.clear,0),1);assert.equal(days.reduce((n,x)=>n+x.evictedByStage.unknown,0),0)
+  assert.equal(status.health.byKind.find(x=>x.key==='action')?.count,EPISODIC_MAX_EPISODES-1)
+  const days=status.health.eventsByDay;assert.equal(days.reduce((n,x)=>n+x.added,0),EPISODIC_MAX_EPISODES+1);assert.equal(days.reduce((n,x)=>n+x.evicted,0),1);assert.equal(days.reduce((n,x)=>n+x.byKind.action,0),1);assert.equal(days.reduce((n,x)=>n+x.naturallyForgotten,0),0);assert.equal(days.reduce((n,x)=>n+x.evictedByStage.clear,0),1);assert.equal(days.reduce((n,x)=>n+x.evictedByStage.unknown,0),0)
   const recalled=f.gateway.recall({query:anchorBvid,domain:'main-session',maxItems:4,maxChars:1200})
   assert.ok(recalled.some(row=>row.bvid===anchorBvid&&row.kind==='watch'))
  }
@@ -206,7 +207,7 @@ test('capacity stage diagnostics record actual fuzzy eviction without modifying 
   const at=Date.parse('2026-11-01T12:00:00Z'),key='watch:eviction-fuzzy'
   f.gateway.recordEvents([{accountTag:ACCOUNT_TAG,kind:'watch',key,bvid:video,title:'旧视频',at}]);f.setTime(at+35*86400000)
   assert.equal(f.gateway.status().counts.fuzzy,1)
-  const freshAt=at+35*86400000;f.gateway.recordEvents(Array.from({length:3200},(_,i)=>({accountTag:ACCOUNT_TAG,kind:'action',verified:true,action:'video_like',bvid:second,title:'新动作',key:`life-action:${ACCOUNT_TAG}:video_like:${i}`,at:freshAt})))
-  const status=f.gateway.status();assert.equal(status.total,3200);assert.equal(status.counts.fuzzy,0);assert.equal(status.health.eventsByDay.reduce((n,row)=>n+row.evictedByStage.fuzzy,0),1);assert.equal(status.health.eventsByDay.reduce((n,row)=>n+row.evictedByStage.clear,0),0)
+  const freshAt=at+35*86400000;f.gateway.recordEvents(Array.from({length:EPISODIC_MAX_EPISODES},(_,i)=>({accountTag:ACCOUNT_TAG,kind:'action',verified:true,action:'video_like',bvid:second,title:'新动作',key:`life-action:${ACCOUNT_TAG}:video_like:${i}`,at:freshAt})))
+  const status=f.gateway.status();assert.equal(status.total,EPISODIC_MAX_EPISODES);assert.equal(status.counts.fuzzy,0);assert.equal(status.health.eventsByDay.reduce((n,row)=>n+row.evictedByStage.fuzzy,0),1);assert.equal(status.health.eventsByDay.reduce((n,row)=>n+row.evictedByStage.clear,0),0)
  }finally{f.cleanup()}
 })

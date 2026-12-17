@@ -1,3 +1,4 @@
+import {EPISODIC_MAX_EPISODES} from './lib/episodic-limits.mjs'
 import {createHostModelVerification,hostSourceFingerprint,createHostSourceIdentity} from './lib/host-model-verification.mjs'
 import {registerGoNativeManagement} from './lib/go-native-management.mjs'
 import {boundedJson,boundedTranscript,boundedText} from './lib/context-budget.mjs'
@@ -4267,7 +4268,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   // This is the same authenticated management scope, not a new model grant.
   const managementExperienceScope=()=>platformReady()&&cfg.mainSessionMemoryEnabled===true&&!accountBinding.status().blocked?trustedLifeAccountTag():''
   const ownerExperienceCandidates=({scope=managementExperienceScope(),query='',ids=null,withReceipt=false}={})=>scope&&scope===managementExperienceScope()?
-    lifeMemory?.semanticCandidates({query,domain:'main-session',role:'owner',kinds:['experience'],expectedAccountTag:scope,ids,limit:3200,...(withReceipt?{withReceipt:true}:{})})||[]:[]
+    lifeMemory?.semanticCandidates({query,domain:'main-session',role:'owner',kinds:['experience'],expectedAccountTag:scope,ids,limit:EPISODIC_MAX_EPISODES,...(withReceipt?{withReceipt:true}:{})})||[]:[]
   // Background owner-only candidate ranking; no expansion of disclosure or write authority.
   const semanticOwnerReview=({accountTag,query,isCurrent})=>{
     const epoch=accountBinding.generation()
@@ -11794,7 +11795,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         const epoch=accountBinding.generation(),{receipt,...recent}=neuralActivationTracker.snapshot(scope,selected)
         if(scope!==trustedLifeAccountTag()||epoch!==accountBinding.generation()||accountBinding.status().blocked)return sendJson(res,409,{ok:false,reason:'account-changed'})
         if(!receipt){const diagnostic=neuralActivationTracker.diagnostic(scope);return sendJson(res,200,{ok:true,activation:null,diagnostic,...recent,reason:selected?'selection-unavailable':diagnostic.state})}
-        const episodes=lifeMemory.videoRecallGroups(lifeMemory.semanticCandidates({query:'',domain:'main-session',kinds:['watch','comment','social'],limit:3200})||[])
+        const episodes=lifeMemory.videoRecallGroups(lifeMemory.semanticCandidates({query:'',domain:'main-session',kinds:['watch','comment','social'],limit:EPISODIC_MAX_EPISODES})||[])
         const steps=lifeMemory.associationActivationSteps({accountTag:scope,receipt,episodeRows:episodes})
         const activation=receipt.mode==='immediate'&&!memoryRetriever.validateImmediateRecall(receipt)?null:projectNeuralActivation(receipt,steps,episodes)
         if(scope!==trustedLifeAccountTag()||epoch!==accountBinding.generation()||accountBinding.status().blocked)return sendJson(res,409,{ok:false,reason:'account-changed'})
@@ -11817,7 +11818,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       // Same current-fading-memory projection as the neural map. Limit is
       // bounded and no unbounded search or external retrieval is performed.
       const candidates=lifeMemory.videoRecallGroups(lifeMemory.semanticCandidates({query:'',domain:'main-session',
-        kinds:['watch'],limit:3200})||[])
+        kinds:['watch'],limit:EPISODIC_MAX_EPISODES})||[])
       const matches=candidates.filter(m=>m.stage==='clear'&&m.kind==='watch'&&validBv(String(m.bvid||''))&&
         neuralProjectionKey({...m,gardenKind:'experience',gardenEvidence:'fading-life-episode'})===nodeId)
       if(matches.length!==1)return sendJson(res,404,{ok:false,reason:'memory-unavailable'})
@@ -11889,7 +11890,7 @@ logger:{warn:m=>log('社交意图：'+m)}
           const graphAccount=platformView?trustedLifeAccountTag():''
           const graphEpoch=accountBinding.generation(),ownerScope=managementExperienceScope()
           const rawEpisodes=platformView?(lifeMemory?.semanticCandidates({query:exactVideoQuery,domain:'main-session',
-            kinds:['watch','comment','social'],limit:3200})||[]):[]
+            kinds:['watch','comment','social'],limit:EPISODIC_MAX_EPISODES})||[]):[]
           const episodes=platformView?(lifeMemory?.videoRecallGroups(rawEpisodes)||rawEpisodes):[]
           const ownerInitial=ownerExperienceCandidates({scope:ownerScope,query:exactVideoQuery?'':q})
           const allRows=[...result.rows,...[...episodes,...ownerInitial].map(m=>({...m,gardenKind:'experience',gardenEvidence:'fading-life-episode'}))]

@@ -1,5 +1,11 @@
 # 大肥鱼 · 未来版本路线图
 
+> §7.60（CP2-A）：维护者授权 dev 实际扩容，权威/迁移/观察组/恢复/检索共享 8000 条 / 12 MiB；8000 档生产契约综合探针通过。原归档、向量、备份独立门禁不变；16000/32000、向量真实变更、复杂生命周期及真实宿主仍开放。详见[容量复核](architecture/2.8.7-capacity-continuity-review.md)；[继承缺陷反馈复核](architecture/2.8.7-inherited-life-feedback-review.md)纳入 2.8.7 收口（未修复）。releaseReady:false。
+
+> §7.59（CP1）：[容量与生活连续性集中实施复核](architecture/2.8.7-capacity-continuity-review.md)，四档混合合成探针识别真实向量写放大、独立覆盖/归档限额及 32000 条备份门禁；普通恢复私密经历 ID 合并去除重复线性扫描。生产3200条/8 MiB不变；CP2–CP4、长时及实机未收口，不正式交付。releaseReady:false。
+
+> §7.58：权威候选按需读取、向量免重复提交与主 Session 精确结算复核阶段交付；真实向量变化、全域消费和容量压力仍开放。详见[实施复核](architecture/2.8.7-indexed-search-settlement-review.md)。
+
 > §7.57：分组观察接纳/根接替、图谱端点裁剪、合法语义候选及精确感受/印记/确认强化接入原局部权威事务；保持原依赖闭包及完整兜底。普通搜索仍全正文读取，复杂附件/容量淘汰、P3/P4与实机未收口；3200条/8 MiB不变，releaseReady:false。详见 [实施复核](architecture/2.8.7-local-lifecycle-closure-review.md)。
 
 > §7.56：已批准统一权威事务/渐进式兼容/P1–P4。原 Gateway 的普通未分组经历批量写入、简单到期与关系变化的局部维护、精确/普通检索均接入原 SQLite 权威链，派生标量投影可重建；复杂依赖继续完整维护。完整检索增量、结算/压缩、容量扩展及实机仍开放，3200条/8 MiB 不变，releaseReady:false。

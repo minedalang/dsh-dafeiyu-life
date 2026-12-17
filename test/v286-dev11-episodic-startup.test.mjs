@@ -1,3 +1,4 @@
+import {EPISODIC_MAX_EPISODES} from '../lib/episodic-limits.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,rmSync,existsSync} from 'node:fs'
@@ -115,21 +116,22 @@ test('explicit offline recover cancels prepared candidate without committing it'
  assert.deepEqual(readFileSync(file),before);assert.equal(existsSync(db),false);assert.equal(existsSync(journal),false)
 })
 
-test('first automatic startup migrates full 3200 logical episodes with 3143 packed records and truthful receipt',native,async t=>{
+for(const capacity of [3200,EPISODIC_MAX_EPISODES])test('first automatic startup migrates full logical capacity '+capacity+' with packed observations and truthful receipt',native,async t=>{
+ const children=capacity===3200?57:3200,packed=capacity-children
  const {root,file,db}=fixture(t),instance=boot(t,root),clock=Date.parse('2026-11-18T12:00:00Z'),tag='a'.repeat(16)
  const {__test}=await import('../lib/life-memory-gateway.mjs')
  const {prepareGeneralExperience}=await import('../lib/life-general-experience.mjs')
  const {episodicStartupReceipt}=await import('../lib/episodic-startup.mjs')
  const makeWatch=i=>__test.asEpisode({kind:'watch',key:'video-explore:synthetic-'+i,bvid:'BV1234567890',title:'测试观察',at:clock-i*1000,accountTag:tag,experience:{source:'bili-life',metadata:true,preview:true,vision:true,evidenceSchema:'life-video-evidence/v1',visualReceipt:{source:'low-resolution-preview',frameCount:2,firstAtMs:1000,lastAtMs:9000},visualSceneNotes:['合成画面'],purpose:'自主探索'}},clock)
- const rootWatch=makeWatch(0);rootWatch.visualObservations=Array.from({length:57},(_,i)=>{const {bvid,kind,accountTag,visibility,...child}=makeWatch(i+1);return child})
- const rows=Array.from({length:3142},(_,i)=>__test.asEpisode(prepareGeneralExperience({memoryKind:'learning',eventId:'auto-test-'+i,semanticSummary:'我整理了第'+i+'份学习笔记，记录了学习方法和后续练习。',importance:.55,at:clock-i*1000,accountTag:tag,tags:['学习']}),clock))
+ const rootWatch=makeWatch(0);rootWatch.visualObservations=Array.from({length:children},(_,i)=>{const {bvid,kind,accountTag,visibility,...child}=makeWatch(i+1);return child})
+ const rows=Array.from({length:packed-1},(_,i)=>__test.asEpisode(prepareGeneralExperience({memoryKind:'learning',eventId:'auto-test-'+i,semanticSummary:'我整理了第'+i+'份学习笔记，记录了学习方法和后续练习。',importance:.55,at:clock-i*1000,accountTag:tag,tags:['学习']}),clock))
  const snapshot={version:1,episodes:[rootWatch,...rows],archiveKeys:[],updatedAt:clock},raw=JSON.stringify(snapshot,null,2)+'\n';writeFileSync(file,raw)
  const args={bootRoot:root,dataDir:root,isCurrent:instance.isCurrent,activate:true},stages=[]
  const result=runEpisodicStartup(args,{progress:stage=>stages.push(stage)})
- assert.equal(result.published,true,JSON.stringify(result));assert.equal(result.verifiedEpisodes,3200);assert.equal(result.verifiedPackedRows,3143)
+ assert.equal(result.published,true,JSON.stringify(result));assert.equal(result.verifiedEpisodes,capacity);assert.equal(result.verifiedPackedRows,packed)
  assert.deepEqual(stages,['validate','seal','import','verify','publish','done']);assert.deepEqual(readAuthoritativeEpisodicSnapshot(file).snapshot,snapshot)
  assert.equal(readFileSync(join(result.rescue,'episodic.json'),'utf8'),raw);assert.ok(existsSync(db))
- const receipt=episodicStartupReceipt(result);assert.equal(receipt.state,'migrated');assert.equal(receipt.verifiedEpisodes,3200);assert.equal(receipt.verifiedPackedRows,3143);assert.ok(!JSON.stringify(receipt).includes(result.rescue))
+ const receipt=episodicStartupReceipt(result);assert.equal(receipt.state,'migrated');assert.equal(receipt.verifiedEpisodes,capacity);assert.equal(receipt.verifiedPackedRows,packed);assert.ok(!JSON.stringify(receipt).includes(result.rescue))
  const next=runEpisodicStartup(args);assert.equal(next.already,true);assert.equal(episodicStartupReceipt(next).state,'ready')
 })
 test('failure receipt is bounded and does not leak raw errors or claim migration',async()=>{
@@ -270,7 +272,7 @@ test('offline status verifies actual closed SQLite content without modifying aut
 test('offline status checks the existing legacy Gateway observation constraints without repairing or rewriting JSON',t=>{
  const {root,file,snapshot}=fixture(t)
  const original=readFileSync(file);assert.equal(offline('status',root).authority,'json');assert.deepEqual(readFileSync(file),original)
- for(const episodes of [[{id:'duplicate'},{id:'duplicate'}],Array.from({length:3201},(_,i)=>({id:'over-'+i}))]){
+ for(const episodes of [[{id:'duplicate'},{id:'duplicate'}],Array.from({length:EPISODIC_MAX_EPISODES+1},(_,i)=>({id:'over-'+i}))]){
   const invalid=Buffer.from(JSON.stringify({...snapshot,episodes}));writeFileSync(file,invalid)
   assert.throws(()=>offline('status',root),/视频记忆身份重复|视频观察经历总量超出上限/)
   assert.deepEqual(readFileSync(file),invalid);assert.equal(existsSync(root+'.instance.lock'),false)

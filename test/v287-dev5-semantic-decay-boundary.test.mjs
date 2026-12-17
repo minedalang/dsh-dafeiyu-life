@@ -1,3 +1,4 @@
+import {EPISODIC_MAX_EPISODES} from '../lib/episodic-limits.mjs'
 // Synthetic baseline for the approved existing fading rules, not AI semantic decay.
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -48,8 +49,8 @@ for(const engine of ['json','sqlite'])test('existing all-source decay and restor
  // records. The actual Gateway recordEvents/trimEpisodes evicts the old rows.
  const at=T+1000*DAY;f.advance(at)
  const filler=i=>({kind:'watch',key:'baseline-filler-'+i,bvid:'BV'+String(i).padStart(10,'0'),title:'合成测试记录',at,accountTag:A})
- const current=f.rows(),seed=Array.from({length:3200-current.length},(_,i)=>__test.asEpisode(filler(i),at))
- f.replace([...current,...seed]);assert.equal(f.g.recordEvents(Array.from({length:current.length},(_,i)=>filler(4000+i))).added,current.length)
+ const current=f.rows(),seed=Array.from({length:EPISODIC_MAX_EPISODES-current.length},(_,i)=>__test.asEpisode(filler(i),at))
+ f.replace([...current,...seed]);assert.equal(f.g.recordEvents(Array.from({length:current.length},(_,i)=>filler(EPISODIC_MAX_EPISODES+i))).added,current.length)
  const lost=new Set(initial.map(e=>e.id)),revoked=createLifeMemoryDetailStore({dataDir:f.root}).revokedIds()
  assert.ok(initial.every(e=>revoked.has(e.id)));assert.ok(f.rows().every(e=>!lost.has(e.id)))
  // Cold rollback already consumes all revocations. Ordinary restore must

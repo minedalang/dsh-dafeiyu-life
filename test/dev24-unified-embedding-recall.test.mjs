@@ -1,3 +1,4 @@
+import {EPISODIC_MAX_EPISODES} from '../lib/episodic-limits.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createMemoryRetriever} from '../lib/memory-retriever.mjs'
@@ -49,7 +50,7 @@ test('主 Session 先用当前授权候选做本地向量召回，并在异步�
  assert.equal(result.usedEmbedding,true)
  assert.equal(result.reason,'embedding')
  assert.match(result.context,/小猫/)
- assert.ok(calls.some(x=>x.domain==='main-session'&&x.limit===3200))
+ assert.ok(calls.some(x=>x.domain==='main-session'&&x.limit===EPISODIC_MAX_EPISODES))
 })
 
 test('主人私信的异步主动回忆使用本地 Embedding，并仍只返回实时账本中的 ID',async()=>{
