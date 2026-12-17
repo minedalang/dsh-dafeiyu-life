@@ -1,4 +1,4 @@
-import {EPISODIC_MAX_EPISODES} from '../lib/episodic-limits.mjs'
+import {EPISODIC_MAX_EPISODES,EPISODIC_MAX_FILE_BYTES} from '../lib/episodic-limits.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,rmSync,existsSync} from 'node:fs'
@@ -342,5 +342,41 @@ for(const [label,path,content] of [
   const call=async(method,path)=>{const out={status:0,body:'',writeHead(status){this.status=status},end(body){this.body=String(body)}};await handler({method,url:'/api/bili-duty/'+path,socket:{remoteAddress:'127.0.0.1'},headers:{host:'localhost:3322'}},out,{principal:{kind:'owner'}});return out}
   const status=await call('GET','status');assert.equal(status.status,200);assert.equal(JSON.parse(status.body).instanceBlocked,true);assert.ok(JSON.parse(status.body).error.includes(label));assert.equal((await call('POST','runtime-controls')).status,423)
   assert.deepEqual(readFileSync(file),before);assert.deepEqual(readFileSync(blockedFile),blockedBefore);assert.equal(existsSync(db),false);assert.equal(existsSync(join(root,'config.json')),false)
+ }finally{for(const dispose of disposers.reverse())await dispose?.()}
+})
+
+// A compatible format number does not prove the authority fits this build.
+// Exercise both the legacy-retained path and the actual Host's stop gate.
+test('startup refuses same-schema legacy count overflow and duplicate identities instead of treating them as usable JSON',t=>{
+ const {root,file,db,journal,snapshot}=fixture(t),instance=boot(t,root)
+ for(const episodes of [Array.from({length:EPISODIC_MAX_EPISODES+1},(_,i)=>({id:'overflow-'+i})),[{id:'same'},{id:'same'}]]){
+  const raw=Buffer.from(JSON.stringify({...snapshot,episodes}));assert.ok(raw.length<EPISODIC_MAX_FILE_BYTES);writeFileSync(file,raw)
+  for(const activate of [true,false])assert.throws(()=>runEpisodicStartup({bootRoot:root,dataDir:root,isCurrent:instance.isCurrent,activate}),/视频观察经历总量超出上限|视频记忆身份重复/)
+  assert.deepEqual(readFileSync(file),raw);assert.equal(existsSync(db),false);assert.equal(existsSync(journal),false)
+ }
+})
+test('compact legacy bytes within the limit but canonical envelope over it cannot start or report a usable offline source',t=>{
+ const {root,file,db,journal,snapshot}=fixture(t),payload={...snapshot,episodes:[{id:'valid'}],probe:''}
+ payload.probe='x'.repeat(EPISODIC_MAX_FILE_BYTES-Buffer.byteLength(JSON.stringify(payload)))
+ const raw=Buffer.from(JSON.stringify(payload));assert.equal(raw.length,EPISODIC_MAX_FILE_BYTES);assert.ok(Buffer.byteLength(JSON.stringify(payload,null,2)+'\n')>EPISODIC_MAX_FILE_BYTES);writeFileSync(file,raw)
+ assert.throws(()=>offline('status',root),/活体记忆写入超出既有文件上限/)
+ const instance=boot(t,root)
+ assert.throws(()=>runEpisodicStartup({bootRoot:root,dataDir:root,isCurrent:instance.isCurrent,activate:true}),/活体记忆写入超出既有文件上限/)
+ assert.deepEqual(readFileSync(file),raw);assert.equal(existsSync(db),false);assert.equal(existsSync(journal),false)
+})
+test('compatible legacy source still continues on a known candidate construction failure',t=>{
+ const {root,file,db,journal,snapshot}=fixture(t),instance=boot(t,root),raw=Buffer.from(JSON.stringify({...snapshot,episodes:[{id:'valid'}]}))
+ writeFileSync(file,raw);const result=runEpisodicStartup({bootRoot:root,dataDir:root,isCurrent:instance.isCurrent,activate:true},{buildCandidate(){throw Error('test candidate failure')}})
+ assert.equal(result.ok,false);assert.equal(result.authority,'json');assert.equal(result.published,false);assert.deepEqual(readFileSync(file),raw);assert.equal(existsSync(db),false);assert.equal(existsSync(journal),false)
+})
+test('actual Host refuses a same-schema legacy snapshot over current count before business initialization',async t=>{
+ const {root,file,db,snapshot}=fixture(t),{apply}=await import('../index.js'),disposers=[];let handler
+ const raw=Buffer.from(JSON.stringify({...snapshot,episodes:Array.from({length:EPISODIC_MAX_EPISODES+1},(_,i)=>({id:'overflow-'+i}))}));writeFileSync(file,raw)
+ const ctx={get(name){if(name==='dshHomePath')return ()=>root},webServer:{register(s){handler=s.handler;return ()=>{}}},effect(fn){disposers.push(fn())}}
+ try{
+  apply(ctx,{});assert.equal(typeof handler,'function')
+  const call=async(method,path)=>{const out={status:0,body:'',writeHead(status){this.status=status},end(body){this.body=String(body)}};await handler({method,url:'/api/bili-duty/'+path,socket:{remoteAddress:'127.0.0.1'},headers:{host:'localhost:3322'}},out,{principal:{kind:'owner'}});return out}
+  const status=await call('GET','status');assert.equal(status.status,200);assert.equal(JSON.parse(status.body).episodicBlocked,true);assert.equal(JSON.parse(status.body).episodicMigration.state,'blocked');assert.equal((await call('POST','runtime-controls')).status,423)
+  assert.deepEqual(readFileSync(file),raw);assert.equal(existsSync(db),false);assert.equal(existsSync(join(root,'config.json')),false)
  }finally{for(const dispose of disposers.reverse())await dispose?.()}
 })

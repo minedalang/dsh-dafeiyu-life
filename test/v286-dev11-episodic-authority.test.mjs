@@ -109,7 +109,7 @@ test('SQLite read fast path preserves exact portable text and rejects noncanonic
  try{
   h.prepare('UPDATE episodic_rows SET position=5 WHERE id=?').run('two');assert.throws(()=>storage.read(),{code:'SQLITE_ROUNDTRIP_MISMATCH'});assert.throws(()=>storage.readExpanded(),{code:'SQLITE_ROUNDTRIP_MISMATCH'});h.prepare('UPDATE episodic_rows SET position=1 WHERE id=?').run('two')
   h.prepare('UPDATE episodic_rows SET body=? WHERE id=?').run(' '+JSON.stringify(snapshot.episodes[1]),'two');assert.throws(()=>storage.read(),{code:'SQLITE_ROUNDTRIP_MISMATCH'});h.prepare('UPDATE episodic_rows SET body=? WHERE id=?').run(JSON.stringify(snapshot.episodes[1]),'two')
-  const oversized={...snapshot,episodes:Array.from({length:4800},(_,i)=>({id:'size-'+i,stage:'clear',text:'x'.repeat(2555)}))}
+  const oversized={...snapshot,episodes:Array.from({length:EPISODIC_MAX_FILE_BYTES/1048576*400},(_,i)=>({id:'size-'+i,stage:'clear',text:'x'.repeat(2555)}))}
   assert.ok(Buffer.byteLength(JSON.stringify(oversized))<EPISODIC_MAX_FILE_BYTES);assert.ok(Buffer.byteLength(JSON.stringify(oversized,null,2)+'\n')>EPISODIC_MAX_FILE_BYTES)
   createCandidateEpisodicStore(h).replace(oversized)
  }finally{h.close()}
@@ -276,7 +276,7 @@ test('selected SQLite replacement binds portable text to the actual snapshot and
  const storage=createAuthoritativeEpisodicStorage(file),old=readFileSync(db),next={...snapshot,episodes:[{id:'one',text:'新内容🌙'}]}
  assert.throws(()=>storage.replace(next,JSON.stringify(snapshot)),/可移植快照不一致/)
  assert.deepEqual(readFileSync(db),old)
- const oversized={...snapshot,episodes:Array.from({length:4800},(_,i)=>({id:'size-'+i,stage:'clear',text:'x'.repeat(2555)}))}
+ const oversized={...snapshot,episodes:Array.from({length:EPISODIC_MAX_FILE_BYTES/1048576*400},(_,i)=>({id:'size-'+i,stage:'clear',text:'x'.repeat(2555)}))}
  const compact=JSON.stringify(oversized)
  assert.ok(Buffer.byteLength(compact)<EPISODIC_MAX_FILE_BYTES)
  assert.ok(Buffer.byteLength(JSON.stringify(oversized,null,2)+'\n')>EPISODIC_MAX_FILE_BYTES)

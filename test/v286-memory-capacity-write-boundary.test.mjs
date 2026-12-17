@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {createHash} from 'node:crypto'
 import {createLifeMemoryGateway,__test} from '../lib/life-memory-gateway.mjs'
 import {createLifeMemoryCoordinator} from '../lib/life-memory-coordinator.mjs'
 const now=Date.parse('2026-11-01T00:00:00Z'),tag='a'.repeat(16),limit=EPISODIC_MAX_FILE_BYTES
@@ -29,7 +30,7 @@ test('ordinary writes cannot publish a snapshot that the existing reader will re
 
 // A portable backup and local private history can each fit the existing
 // capacity yet their union may not. Reject before committing *any* file.
-import {createLifeMemoryBackup,restoreLifeMemoryBackup} from '../lib/data-backup.mjs'
+import {createBackup,validateBackup,createLifeMemoryBackup,inspectLifeMemoryBackup,restoreLifeMemoryBackup} from '../lib/data-backup.mjs'
 import {prepareGeneralExperience} from '../lib/life-general-experience.mjs'
 test('merged old backup cannot exceed the readable live count, nor alter the original snapshot on failure',()=>{
  const root=mkdtempSync(join(tmpdir(),'dsh-restore-capacity-')),other=mkdtempSync(join(tmpdir(),'dsh-backup-capacity-'))
@@ -55,4 +56,39 @@ test('merged old backup cannot exceed the readable live count, nor alter the ori
   assert.equal(new Set(restored.map(e=>e.id)).size,EPISODIC_MAX_EPISODES)
   assert.equal(g.status().total,EPISODIC_MAX_EPISODES)
  }finally{g.close();source.close();rmSync(root,{recursive:true,force:true});rmSync(other,{recursive:true,force:true})}
+})
+
+
+test('approved 16000/24 MiB authority and both portable validators accept the exact episodic byte ceiling only',()=>{
+ assert.equal(EPISODIC_MAX_EPISODES,16000);assert.equal(limit,24*1024*1024)
+ const root=mkdtempSync(join(tmpdir(),'dsh-capacity-portable-'))
+ const gateway=createLifeMemoryGateway({dataDir:root,now:()=>now,getAccountTag:()=>tag})
+ const name='life-memory/episodic.json',hash=text=>createHash('sha256').update(JSON.stringify(text)).digest('hex')
+ try{
+  const row=__test.asEpisode(event(0),now),snapshot={version:1,episodes:[row],archiveKeys:[row.id],updatedAt:now,probe:''}
+  const serialize=()=>JSON.stringify(snapshot,null,2)+'\n'
+  snapshot.probe='x'.repeat(limit-Buffer.byteLength(serialize()))
+  const exact=serialize();assert.equal(Buffer.byteLength(exact),limit);writeFileSync(gateway.file,exact)
+  const ordinary=createBackup({root,config:{}}),memory=createLifeMemoryBackup(root)
+  assert.equal(Buffer.byteLength(ordinary.files[name]),limit);assert.equal(memory.files[name],exact)
+  assert.doesNotThrow(()=>validateBackup(ordinary));assert.doesNotThrow(()=>inspectLifeMemoryBackup(memory))
+  // A valid hash is not permission to exceed the ceiling.
+  const excessive=exact+' ';ordinary.files[name]=excessive;ordinary.manifest.files[name]=hash(excessive)
+  memory.files[name]=excessive;memory.hashes[name]=hash(excessive)
+  assert.throws(()=>validateBackup(ordinary),/备份文件内容超过安全限制/)
+  assert.throws(()=>inspectLifeMemoryBackup(memory),/记忆备份文件过大/)
+  assert.throws(()=>restoreLifeMemoryBackup(root,memory),/记忆备份文件过大/)
+  assert.equal(readFileSync(gateway.file,'utf8'),exact)
+  writeFileSync(gateway.file,excessive);assert.throws(()=>createLifeMemoryBackup(root),/数据文件过大/)
+  assert.throws(()=>createBackup({root,config:{}}),/数据文件过大/)
+  // The same expansion must not affect other portable files or private insights.
+  writeFileSync(gateway.file,JSON.stringify({version:1,episodes:[],archiveKeys:[]}))
+  const other='life-memory/private-insights.json',insights={schema:1,rows:[],probe:''}
+  insights.probe='x'.repeat(12*1024*1024);writeFileSync(join(root,other),JSON.stringify(insights))
+  assert.throws(()=>gateway.privateInsightCandidates(),/不安全或过大/)
+  insights.probe='x'.repeat(16*1024*1024);writeFileSync(join(root,other),JSON.stringify(insights))
+  assert.throws(()=>createLifeMemoryBackup(root),/数据文件过大/)
+  writeFileSync(join(root,'duty.md'),'x'.repeat(16*1024*1024+1))
+  assert.throws(()=>createBackup({root,config:{}}),/数据文件过大/)
+ }finally{gateway.close();rmSync(root,{recursive:true,force:true})}
 })
