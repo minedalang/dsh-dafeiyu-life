@@ -950,3 +950,25 @@ test('CP4 continuation reselection uses the same complete response boundary and 
  assert.deepEqual(r.calls,['home'])
  assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),thoughts)
 }))
+
+
+test('CP4 technical pause after verified visual persists without extra choice or replay',()=>temp(async dir=>{
+ let clock=T
+ const r=rig(dir,{now:()=>clock,visual:()=>{clock+=195001;return validVisual}})
+ const first=await r.planner.tick()
+ assert.equal(first.continuation.reason,'episode-time-limit')
+ assert.equal(r.modelCalls,3);assert.deepEqual(r.calls,['home','metadata','selection','visual'])
+ const row=r.store.continuations({limit:20})[0];assert.ok(row)
+ const sessions=createLifeEpisodeSessions({stateDir:dir,getAccountTag:()=>scope,now:()=>clock})
+ assert.equal(sessions.context({episodeId:row.id}).events.at(-1).technicalReason,'episode-time-limit')
+ const other=createLifeEpisodeSessions({stateDir:dir,getAccountTag:()=> 'b'.repeat(16),now:()=>clock})
+ assert.deepEqual(other.context({episodeId:row.id}).events,[])
+ clock+=20*60000
+ const resumed=rig(dir,{now:()=>clock,primaryChoice:()=>({action:'resume_episode',id:row.id}),choices:['stop'],onContinuationPrompt:()=>({action:'stop'})})
+ const next=await resumed.planner.tick({force:true})
+ assert.match(resumed.prompts[0],/仍可选择的历史技术暂停/)
+ assert.match(resumed.prompts[1],/technicalReason.*episode-time-limit/)
+ assert.doesNotMatch(resumed.prompts[1],/【可选同次观察感受】/)
+ assert.deepEqual(resumed.calls,[]);assert.equal(resumed.modelCalls,2)
+ assert.match(next.continuation.reason,/^fish-chose-rest/)
+}))

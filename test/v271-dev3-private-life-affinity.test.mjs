@@ -93,7 +93,7 @@ test('same life-planner model call can choose real PUBLIC search using anonymous
  assert.deepEqual([result.action,result.result],['begin_exploration','verified-search-results'])
  assert.equal(calls,1);assert.equal(query,'游戏音乐')
  assert.equal(p.status().recent.at(-1).affinityMatched,true)
- const parsed=JSON.parse(prompt.slice(prompt.indexOf('{"lifeState"')))
+ const parsed=JSON.parse(prompt.split('\n').find(line=>line.startsWith('{"lifeState"')))
  assert.deepEqual(parsed.sharedInterestAffinity,[{cueId:CUE.id,relationshipStage:'familiar-or-friend',evidence:'same-public-interest-confirmed-by-current-account-private-self-reports'}])
  assert.doesNotMatch(prompt,/11111|小林|dm-event|private-1|private-2|我喜欢游戏音乐/)
 }))

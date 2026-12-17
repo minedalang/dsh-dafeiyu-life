@@ -28,7 +28,7 @@ function fixture(dir,{model=()=>'{"action":"skip"}',todos=()=>[],read=async()=>(
 
 test('choosing one verified DM signal preserves an unrelated comment for a later bounded choice',()=>inHome(async dir=>{
   const x=fixture(dir,{model:p=>{
-    const e=JSON.parse(p.split('\n').at(-1)).lifeCapabilityOpportunities.events
+    const e=JSON.parse(p.split('\n').find(line=>line.startsWith('{')&&line.includes('"lifeCapabilityOpportunities"'))).lifeCapabilityOpportunities.events
     return JSON.stringify({action:'consider_social',id:e.find(x=>x.kind==='dm-received')?.id||e[0].id})
   }})
   const dm=x.events.offer({kind:'dm-received',platform:'bilibili',sourceKey:'private-person-765:msg-abc'})

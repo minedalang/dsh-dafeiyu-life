@@ -10,7 +10,7 @@ const A='a'.repeat(16), B='b'.repeat(16)
 const CLOCK=Date.parse('2026-11-05T12:00:00.000Z')
 const withDir=async fn=>{const d=mkdtempSync(join(tmpdir(),'fish-life-social-'));try{await fn(d)}finally{rmSync(d,{recursive:true,force:true})}}
 function make(dir,{mode='active',model=(prompt)=>{
-  const options=JSON.parse(prompt.split('\n').at(-1)).lifeCapabilityOpportunities
+  const options=JSON.parse(prompt.split('\n').find(line=>line.startsWith('{')&&line.includes('"lifeCapabilityOpportunities"'))).lifeCapabilityOpportunities
   return JSON.stringify({action:'consider_social',id:options.events.find(x=>x.kind==='dm-received'||x.kind==='comment-received')?.id,reason:'本轮注意到了一个交流事件'})
 },noVideo=true}={}){
   let tag=A, calls=0, time=CLOCK, writes=0

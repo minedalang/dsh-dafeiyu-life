@@ -249,7 +249,7 @@ test('dense seven-day event and video round history survives repeated restarts w
 
 test('RC4 actual planner prompt surfaces exact home browsing option early; model may choose it or rest',()=>withHome(async dir=>{
  let choose='skip';const r=rig(dir,{model:async prompt=>{
- const menu=JSON.parse(prompt.split('\n')[2]);assert.ok(menu.some(x=>x.action==='browse_home'));
+ const menu=JSON.parse(prompt.split('【本轮真正允许的动作和精确目标（这些只是候选，执行仍要后端重新核验）】\n')[1].split('\n')[0]);assert.ok(menu.some(x=>x.action==='browse_home'));
  assert.ok(prompt.indexOf('browse_home')<prompt.indexOf('生活不需要先有任务'));
  return JSON.stringify({action:choose})
  }});r.cfg.homeRecommendationsEnabled=true;

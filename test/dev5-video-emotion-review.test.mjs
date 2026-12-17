@@ -53,11 +53,11 @@ function fixture(t){
  const cfg={mainSessionMemoryEnabled:true,emotionSystemEnabled:true,masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',autonomousPlannerDailyLimit:24,autonomousPlannerMinutes:5,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}
  const open=()=>createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>account,now:()=>clock,getConfig:()=>cfg,admitMemoryDetails:({sourceProof})=>sourceProof?.testFixture===true,logger:{warn(){}}})
  g=open();t.after(()=>{g.close();rmSync(dir,{recursive:true,force:true})})
- const observation=(n,{source='bili-life',cached=false,metadataOnly=false,phase='global',memoryStatus='recorded',tag=account}={})=>{
-  const info={ok:true,bvid:BV,title:'真实公开视频',duration:30},visual={ok:true,bvid:BV,status:cached?'cached':'analyzed',times:[2,8,15],image_source:'B站低清预览',description:'看到了场景变化'}
+ const observation=(n,{source='bili-life',cached=false,metadataOnly=false,phase='global',memoryStatus='recorded',tag=account,description=''}={})=>{
+  const info={ok:true,bvid:BV,title:'真实公开视频',duration:30},visual={ok:true,bvid:BV,status:cached?'cached':'analyzed',times:[2,8,15],image_source:'B站低清预览',description:description||'看到了场景变化'}
   const event=buildVideoExplorationEvent({bvid:BV,info,visual:metadataOnly?undefined:visual,source,accountTag:tag,operationId:op(n),at:clock})
   assert.ok(event);g.recordEvents([event]);events.push(event);clock+=1000
-  const result={ok:true,bvid:BV,viewDepth:'standard',info,visual,videoEvidence:{bvid:BV,verifiedContent:true,sources:[{kind:'preview_frames',status:'sampled',timePointsMs:[2000,8000,15000]},{kind:'preview_visual_analysis',status:visual.status,timePointsMs:[2000,8000,15000]}]},perceptionHandoff:{video:{source:'low-resolution-preview',frameCount:3,frameTimesMs:[2000,8000,15000],modelDescription:'看到了实际的场景变化'}}}
+  const result={ok:true,bvid:BV,viewDepth:'standard',info,visual,videoEvidence:{bvid:BV,verifiedContent:true,sources:[{kind:'preview_frames',status:'sampled',timePointsMs:[2000,8000,15000]},{kind:'preview_visual_analysis',status:visual.status,timePointsMs:[2000,8000,15000]}]},perceptionHandoff:{video:{source:'low-resolution-preview',frameCount:3,frameTimesMs:[2000,8000,15000],modelDescription:description||'看到了实际的场景变化'}}}
   const proof=verifyEpisodeVideoVisual({result,bvid:BV,depth:'standard'});assert.ok(proof)
   return attachVideoObservationReceipt(result,{observationId:op(n),bvid:BV,accountTag:tag,visual,proof,frameTimesMs:[2000,8000,15000],phase,memoryWrite:{status:memoryStatus,memoryId:id(n)}})
  }
@@ -129,15 +129,17 @@ for(const mode of ['normal','emotion-off','forget-during-decision'])test('ordina
 })
 
 const feelingSignal={mood:'curious',intensity:2,additional_feelings:[{mood:'sad',intensity:1}]}
-for(const mode of ['normal','omit','malformed','switch','disabled-during','history-failure','current-failure','cache'])test('actual Episode model to exact history and current mood: '+mode,async t=>{
+for(const mode of ['normal','long-notes','omit','malformed','switch','disabled-during','history-failure','current-failure','cache'])test('actual Episode model to exact history and current mood: '+mode,async t=>{
  const f=fixture(t),cred={dedeuserid:'1234567',sessdata:'test'},account=discussionAccountTag(cred);f.switch(account);f.cfg.visionEnabled=true
  const state=createEmotionalState({dataDir:f.dir,now:()=>f.clock,isEnabled:()=>f.cfg.emotionSystemEnabled})
  const store=createLifeOpportunities({stateDir:f.dir,getCredential:()=>cred,getInterestEvidence:()=>[{source:'interest-milestone',topic:'视频创意',stage:'growing',bvid:BV,at:new Date(T-60000).toISOString(),evidenceCount:4,evidenceDays:3}],now:()=>f.clock})
  let calls=0,offers=0,updates=0,settles=0
+ const note='木桌上的一架纸飞机慢慢地穿过橘色的灯光落到蓝色的布帘后面，小猫从门边探出脑袋看着它。'
+ const description=mode==='long-notes'?'视觉记忆摘要：'+note+'\n'+['02','08','15'].map(n=>'[00:'+n+'] '+note+n).join('\n'):''
  const planner=createAutonomousPlanner({dataDir:f.dir,now:()=>f.clock,getConfig:()=>f.cfg,getTodos:()=>[],getLifeAccountTag:f.account,
   getLifeOpportunities:()=>store.list(),getLifeIntentions:()=>store.continuations(),getActiveLifeIntentionReservations:()=>store.intentions({includeClosed:true,limit:20}),
   recordOpportunityDecision:(...a)=>store.decide(...a),beginInspectedOpportunity:(...a)=>store.beginInspectedOpportunity(...a),executeOpportunityRead:async()=>({ok:true,bvid:BV,title:'真实公开视频'}),
-  canLifeObserveVideo:()=>true,executeLifeVideoObservation:async()=>f.observation(1,{cached:mode==='cache'}),recordLifeVideoVisual:(...a)=>store.recordVideoVisual(...a),hasVerifiedLifeVideoVisual:(...a)=>store.hasVerifiedVideoVisual(...a),
+  canLifeObserveVideo:()=>true,executeLifeVideoObservation:async()=>f.observation(1,{cached:mode==='cache',description}),recordLifeVideoVisual:(...a)=>store.recordVideoVisual(...a),hasVerifiedLifeVideoVisual:(...a)=>store.hasVerifiedVideoVisual(...a),
   settleVideoObservationFeeling:opts=>{settles++;return settleVerifiedVideoFeeling({...opts,record:row=>mode==='history-failure'?{ok:false}:f.g.recordVideoObservationEmotion(row),update:row=>{updates++;if(mode==='current-failure')throw Error('test');return state.update(row)}})},
   invokeModel:async prompt=>{calls++;if(prompt.includes('【可选同次观察感受】'))offers++;
     if(calls===1)return JSON.stringify({action:'inspect_opportunity',id:store.list()[0].id})
@@ -147,10 +149,10 @@ for(const mode of ['normal','omit','malformed','switch','disabled-during','histo
     return JSON.stringify({action:'stop',...(mode==='omit'||mode==='cache'?{}:{mood_update:mode==='malformed'?{mood:'curious',intensity:99}:feelingSignal})})},
   executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
  const result=await planner.tick({force:true});assert.equal(calls,3,JSON.stringify(result));assert.equal(offers,mode==='cache'?0:1)
- const history=['normal','current-failure'].includes(mode),current=mode==='normal'
+ const history=['normal','long-notes','current-failure'].includes(mode),current=['normal','long-notes'].includes(mode)
  assert.equal(Boolean(f.recall(1)?.historicalFeeling),history)
  assert.equal(state.snapshot().history.some(x=>x.source==='video-model'),current)
- assert.equal(updates,history?1:0);assert.equal(settles,['normal','disabled-during','history-failure','current-failure'].includes(mode)?1:0)
+ assert.equal(updates,history?1:0);assert.equal(settles,['normal','long-notes','disabled-during','history-failure','current-failure'].includes(mode)?1:0)
  if(mode!=='switch')assert.match(result.continuation.reason,/^fish-chose-rest/)
  if(current){assert.deepEqual(f.recall(1).historicalFeeling.additionalFeelings,additional);assert.deepEqual(state.snapshot().history[0].additionalFeelings,additional)}
 })

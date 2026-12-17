@@ -103,7 +103,7 @@ test('metadata-only diary renders actual voluntary and technical continuation re
  const evidence=[{at:t+80,action:'inspect-video',episodeRef:ref,bvid:BV,title:'只读资料'}]
  for(const [code,label] of [['fish-chose-prefer-text','想先阅读文字'],['fish-chose-enough-evidence','现有资料已足够'],
    ['no-eligible-action','没有符合条件'],['continuation-not-started','未进入后续画面观察选择'],
-   ['target-not-offered','选择了本轮没有提供'],['model-stop-reason-missing','模型没有按要求返回'],
+   ['target-not-offered','选择了本轮没有提供'],['model-stop-reason-missing','未附具体原因'],
    ['model-nonvisual-reason-missing','未附带不看画面的原因'],['fish-chose-other-action','更想先做其他探索动作']]){
   const row=buildLifeTimeline({now:t+20000,days:3,lifeDecisions:[{...base,continuationResultCode:code}],
    explorationEvidence:evidence}).find(x=>x.type==='life-read')
@@ -171,7 +171,7 @@ test('verified metadata diary distinguishes execution, voluntary stop, no subseq
  const cases=[
   ['continued','step-verified',/核验资料后，Life 继续探索了其他内容/],
   ['life-ended','fish-chose-enough-evidence',/Life 选择暂时结束探索：认为现有资料已足够/],
-  ['life-ended','model-stop-reason-missing',/Life 选择暂时结束探索：选择结束，但模型没有/],
+  ['life-ended','model-stop-reason-missing',/Life 选择暂时结束探索：选择结束，未附/],
   ['not-started','no-eligible-action',/本轮未进入后续行动选择：本轮没有符合条件/],
   ['blocked','target-not-offered',/本轮后续行动未能执行：模型选择了本轮没有提供/],
   ['resource-paused','episode-time-limit',/本轮资源暂停，保留原探索/],

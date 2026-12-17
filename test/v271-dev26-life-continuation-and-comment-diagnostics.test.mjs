@@ -59,7 +59,7 @@ test('Life may give a bounded true stop category without storing its unconstrain
  for(const minutes of [15,35,360])assert.deepEqual(parseContinuationDecision(JSON.stringify({action:'skip',stopReasonCode:'later',resumeAfterMinutes:minutes}),menu),{action:'stop',reason:'fish-chose-later',resumeAfterMinutes:minutes})
  for(const minutes of [14,361,'35',20.5,null])assert.equal(parseContinuationDecision(JSON.stringify({action:'stop',resumeAfterMinutes:minutes}),menu).reason,'invalid-resume-delay')
  assert.equal(parseContinuationDecision(JSON.stringify({action:'inspect_exploration',resumeAfterMinutes:35}),menu).reason,'unexpected-resume-delay')
- assert.match(continuationPrompt(menu),/必须额外返回一个短枚举字段 stopReasonCode/)
+ assert.match(continuationPrompt(menu),/也可附加短枚举字段 stopReasonCode/)
  assert.equal(parseContinuationDecision(JSON.stringify({action:'observe_video',stopReasonCode:'rest'}),menu).reason,'unexpected-stop-reason')
  assert.match(continuationPrompt(menu),/stopReasonCode/)
 })

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {deliverJsonContext,deliverTextContext,contextDeliveryNotice} from '../lib/context-delivery.mjs'
-import {continuationPrompt} from '../lib/life-continuation.mjs'
+import {continuationPrompt,deliveredObservation,deliveredFocusFeeling,parseContinuationDecision} from '../lib/life-continuation.mjs'
 import {createLifeWillingness} from '../lib/life-willingness.mjs'
 import {mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -80,4 +80,26 @@ test('real Life willingness model receives delivery warning while exact candidat
   assert.ok(modelInput.includes('未进入本轮模型的内容未知'),'model prompt should include 未进入本轮模型的内容未知')
   assert.ok(trace.some(s=>s.kind==='journal'&&s.data.code==='life-context-partial'))
   assert.ok(trace.every(s=>!JSON.stringify(s).includes('历史更正')),'no model prose in trace')
+})
+
+
+test('CP4 exact delivered observation survives duplicate menu candidates; cross-section text is not proof',()=>{
+ const notes=['木桌上的一架纸飞机慢慢地穿过橘色的灯光落到蓝色的布帘后面，小猫从门边探出脑袋看着它。']
+ const candidates=[2,8,15].map(n=>({startSeconds:n,endSeconds:n+5,reason:notes[0].repeat(4)}))
+ const source={bvid:BV,untrustedObservationNotes:notes,focusCandidates:candidates,initialFocusCandidates:candidates}
+ const menu=[{action:'focus_video',id:ID,bvid:BV,candidates},{action:'abandon_exploration',id:ID}]
+ const fields={},prompt=continuationPrompt(menu,'',{visualObservation:source},fields)
+ assert.ok(prompt.includes(JSON.stringify(menu)))
+ assert.ok(deliveredObservation(fields.visualObservation,source,'untrustedObservationNotes'))
+ assert.equal(source.focusCandidates.length,3)
+ assert.equal(deliveredObservation({...fields.visualObservation,bvid:'BV0000000000'},source,'untrustedObservationNotes'),false)
+ const large={bvid:BV,untrustedObservationNotes:['观察摘要'.repeat(1000)]}
+ const cross=continuationPrompt([...menu,{action:'write_dynamic',sources:[large]}],'',{visualObservation:large},fields)
+ assert.ok(cross.includes(JSON.stringify(large.untrustedObservationNotes)))
+ assert.equal(deliveredObservation(fields.visualObservation,large,'untrustedObservationNotes'),false)
+ const view={observation_ref:'focus-one',untrustedObservationNotes:notes}
+ assert.equal(deliveredFocusFeeling({bvid:BV,focusFeelingWindows:[view]},BV,view),true)
+ assert.equal(deliveredFocusFeeling({bvid:BV,focusFeelingWindows:[{...view,untrustedObservationNotes:[]}]},BV,view),false)
+ assert.equal(deliveredFocusFeeling({bvid:BV,focusFeelingWindows:[view]},'BV0000000000',view),false)
+ assert.equal(parseContinuationDecision('{"action":"stop"}',menu).action,'stop')
 })

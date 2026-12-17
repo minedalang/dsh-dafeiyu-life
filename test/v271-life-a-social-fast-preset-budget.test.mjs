@@ -49,7 +49,7 @@ function make(dir,{lifeLimit=1,mode='active',result=null,tag=TAG_A,video=false}=
     runLifeCapability:()=>{videoCalls++;return {started:true}},recordVideoStart:()=>{videoCalls++;return {ok:true}},
     offerLifeWake:e=>events.offer(e),settleLifeEvents:(ids,reason)=>events.settle(ids,reason),
     recordLifeDecision:e=>events.recordDecision(e),now:()=>current,
-    invokeModel:async prompt=>{modelCalls++;const options=JSON.parse(prompt.split('\n').at(-1)).lifeCapabilityOpportunities
+    invokeModel:async prompt=>{modelCalls++;const options=JSON.parse(prompt.split('\n').find(line=>line.startsWith('{')&&line.includes('"lifeCapabilityOpportunities"'))).lifeCapabilityOpportunities
       assert.equal(options.capabilities.length,0,'social fast lane cannot offer a video launch')
       if(result)return result
       return JSON.stringify({action:'consider_social',id:options.events.find(x=>x.kind==='dm-received'||x.kind==='comment-received')?.id})},

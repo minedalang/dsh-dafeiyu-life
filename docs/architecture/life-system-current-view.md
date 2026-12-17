@@ -5,6 +5,7 @@
 ## 一、系统全景
 
 ```mermaid
+%% 2.8.7-dev.5 §7.81 CP4 第二阶段：实际视觉区字段精确核验、重复候选去重、处境先于工具、可选停止原因、同账号临时会话技术暂停、脱敏诊断；不增调用或授权。
 %% 2.8.7-dev.5 §7.80 自主生活 CP4，续章状态 512，兼容动作可省略非视觉原因。提供想法协议时主决策与子选择限 4096，续章限 3600，超限整份拒绝。
 %% 2.8.7-dev.5 §7.78：批准正式启用16000逻辑经历/24 MiB，便携仅 life-memory/episodic.json 单文件上限联动；原其他文件16 MiB、总192 MiB、私密反思读取12 MiB、归档30000、向量32000/旧10000及自然衰减、隐私、恢复不变。架构接线不变。
 %% 2.8.7-dev.5 §7.76：原共享实例/维护门禁后、权威经历启动前只读协议检查；未知拒绝业务运行；已知单向迁移及原可信恢复保留；主 Session 桥状态读取错误暂停本实例自动桥任务；不改变 Life 选择与预算。
@@ -868,7 +869,7 @@ planner -.->|仅节省重复调用，不代替模型决定喜恶| localNovelty
 %% @code localNovelty | lib/autonomous-planner.mjs | no-new-public-evidence
 %% 2.8.2 PR-1A: bounded *prompt-only* context delivery; never a permission,
 %% receipt, memory fact or autonomous decision. The original Life route stays.
-contextDelivery282["模型实收上下文｜Episode/字幕/反思/记忆标记覆盖与缺失；只读、不存原文"]
+contextDelivery282["模型实收上下文｜视觉区精确字段核验、候选去重、Episode/字幕/反思/记忆覆盖；只读、不存原文"]
 contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| planner
 %% @code contextDelivery282 | lib/context-delivery.mjs | export function deliverJsonContext
 
@@ -1116,7 +1117,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerTodoActionProof(
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
 
-  retainedThoughts64 -.->|按最近修改投影完整条目，限 2400 字符| planner
+  retainedThoughts64 -.->|按最近修改投影完整条目，限 2400 字符，工具前呈现（原隐私隔离）| planner
   planner -.->|可选意愿更新，精确账号及引用复核| retainedThoughts64
 %% @code retainedThoughts64 | lib/life-opportunities.mjs | const updateThoughts=
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
@@ -1125,6 +1126,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 ## 二、八类候选细目
 
 ```mermaid
+%% 2.8.7-dev.5 §7.81 CP4 第二阶段：实际视觉区字段精确核验、重复候选去重、处境先于工具、可选停止原因、同账号临时会话技术暂停、脱敏诊断；不增调用或授权。
 %% 2.8.7-dev.5 §7.80 自主生活 CP4，续章状态 512，兼容动作可省略非视觉原因。提供想法协议时主决策与子选择限 4096，续章限 3600，超限整份拒绝。
 %% 2.8.7-dev.5 §7.78：批准正式启用16000逻辑经历/24 MiB，便携仅 life-memory/episodic.json 单文件上限联动；原其他文件16 MiB、总192 MiB、私密反思读取12 MiB、归档30000、向量32000/旧10000及自然衰减、隐私、恢复不变。架构接线不变。
 %% 2.8.7-dev.5 §7.76：原共享实例/维护门禁后、权威经历启动前只读协议检查；未知拒绝业务运行；已知单向迁移及原可信恢复保留；主 Session 桥状态读取错误暂停本实例自动桥任务；不改变 Life 选择与预算。
@@ -1636,7 +1638,7 @@ dmFollowCandidate -.->|同一社交模型已明确愿意 + 人物/授权核验�
 %% @code todos | lib/life-video-episode-evidence.mjs | export function verifiedCompletedVideoTodo
 %% 2.8.2 PR-1A: bounded *prompt-only* context delivery; never a permission,
 %% receipt, memory fact or autonomous decision. The original Life route stays.
-contextDelivery282["模型实收上下文｜Episode/字幕/反思/记忆标记覆盖与缺失；只读、不存原文"]
+contextDelivery282["模型实收上下文｜视觉区精确字段核验、候选去重、Episode/字幕/反思/记忆覆盖；只读、不存原文"]
 contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| planner
 %% @code contextDelivery282 | lib/context-delivery.mjs | export function deliverJsonContext
 
@@ -1833,7 +1835,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerTodoActionProof(
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
 
-  retainedThoughts64 -.->|按最近修改投影完整条目，限 2400 字符| planner
+  retainedThoughts64 -.->|按最近修改投影完整条目，限 2400 字符，工具前呈现（原隐私隔离）| planner
   planner -.->|可选意愿更新，精确账号及引用复核| retainedThoughts64
 %% @code retainedThoughts64 | lib/life-opportunities.mjs | const updateThoughts=
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
@@ -1842,6 +1844,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% 2.8.7-dev.5 §7.81 CP4 第二阶段：实际视觉区字段精确核验、重复候选去重、处境先于工具、可选停止原因、同账号临时会话技术暂停、脱敏诊断；不增调用或授权。
 %% 2.8.7-dev.5 §7.80 自主生活 CP4，续章状态 512，兼容动作可省略非视觉原因。提供想法协议时主决策与子选择限 4096，续章限 3600，超限整份拒绝。
 %% 2.8.7-dev.5 §7.78：批准正式启用16000逻辑经历/24 MiB，便携仅 life-memory/episodic.json 单文件上限联动；原其他文件16 MiB、总192 MiB、私密反思读取12 MiB、归档30000、向量32000/旧10000及自然衰减、隐私、恢复不变。架构接线不变。
 %% 2.8.7-dev.5 §7.76：原共享实例/维护门禁后、权威经历启动前只读协议检查；未知拒绝业务运行；已知单向迁移及原可信恢复保留；主 Session 桥状态读取错误暂停本实例自动桥任务；不改变 Life 选择与预算。
@@ -2431,7 +2434,7 @@ verified -.->|事实归因，而非新兴趣证明| growthReadOnly
 %% @code growthReadOnly | lib/life-growth-attribution.mjs | export function projectLifeGrowthAttribution
 %% 2.8.2 PR-1A: bounded *prompt-only* context delivery; never a permission,
 %% receipt, memory fact or autonomous decision. The original Life route stays.
-contextDelivery282["模型实收上下文｜Episode/字幕/反思/记忆标记覆盖与缺失；只读、不存原文"]
+contextDelivery282["模型实收上下文｜视觉区精确字段核验、候选去重、Episode/字幕/反思/记忆覆盖；只读、不存原文"]
 contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| planner
 %% @code contextDelivery282 | lib/context-delivery.mjs | export function deliverJsonContext
 
@@ -2664,6 +2667,7 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% 2.8.7-dev.5 §7.81 CP4 第二阶段：实际视觉区字段精确核验、重复候选去重、处境先于工具、可选停止原因、同账号临时会话技术暂停、脱敏诊断；不增调用或授权。
 %% 2.8.7-dev.5 §7.80 自主生活 CP4，续章状态 512，兼容动作可省略非视觉原因。提供想法协议时主决策与子选择限 4096，续章限 3600，超限整份拒绝。
 %% 2.8.7-dev.5 §7.78：批准正式启用16000逻辑经历/24 MiB，便携仅 life-memory/episodic.json 单文件上限联动；原其他文件16 MiB、总192 MiB、私密反思读取12 MiB、归档30000、向量32000/旧10000及自然衰减、隐私、恢复不变。架构接线不变。
 %% 2.8.7-dev.5 §7.76：原共享实例/维护门禁后、权威经历启动前只读协议检查；未知拒绝业务运行；已知单向迁移及原可信恢复保留；主 Session 桥状态读取错误暂停本实例自动桥任务；不改变 Life 选择与预算。
@@ -2992,7 +2996,7 @@ flowchart TB
   videoFeedback["新视频启动冷却中：Life 仍可只读考虑已完成轮次反馈"]
   record["createUniversalLifeEpisodes｜只保存当前账号匿名摘要/因果步骤 + 允许的归属枚举"]
   strictStepValidation117["Episode row/step 严格结构校验；损坏行不静默过滤或覆盖"]
-  episodeSessionPrune117["临时 Episode session：同轮／顶层读取边界／重新选择子段时核验原父子关系，迁移已有上下文；每小时清理过期文件"]
+  episodeSessionPrune117["临时 Episode session：同轮／顶层读取边界／重新选择子段时核验原父子关系，迁移已有上下文、历史技术暂停；每小时清理过期文件"]
   record --> strictStepValidation117 --> context
   menu -.-> episodeSessionPrune117
   context["当前片段最多五个已核验步骤；历史可跨段关联"]
@@ -3160,7 +3164,7 @@ commenterChoice -.->|候选非强制动作| menu
 %% @code commenterChoice | lib/life-continuation.mjs | inspect_commenter_works
 %% 2.8.2 PR-1A: bounded *prompt-only* context delivery; never a permission,
 %% receipt, memory fact or autonomous decision. The original Life route stays.
-contextDelivery282["模型实收上下文｜Episode/字幕/反思/记忆标记覆盖与缺失；只读、不存原文"]
+contextDelivery282["模型实收上下文｜视觉区精确字段核验、候选去重、Episode/字幕/反思/记忆覆盖；只读、不存原文"]
 contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| menu
 %% @code contextDelivery282 | lib/context-delivery.mjs | export function deliverJsonContext
 
@@ -3174,7 +3178,7 @@ contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| menu
 %% @code episodeAssoc283 | lib/autonomous-planner.mjs | let choice,continuationThoughtOffer=null,continuationThoughtProposal=null,continuationTopicProposal=null,associationSources=[],pastVideoAssociations=[]
   episodeDelivery27["原创评论续答：完整关联输入才观察；不推断采用"]
   episodeAssoc283 -.-> episodeDelivery27
-%% @code episodeDelivery27 | lib/autonomous-planner.mjs | continuationInput.includes(JSON.stringify(pastVideoAssociations))
+%% @code episodeDelivery27 | lib/autonomous-planner.mjs | JSON.stringify(deliveredContext.pastVideoAssociations)===JSON.stringify(pastVideoAssociations)
 
   persistentAssoc283["模型提议关系；当前源核验，非事实或授权"]
   memory -.-> persistentAssoc283
