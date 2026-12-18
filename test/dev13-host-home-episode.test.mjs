@@ -989,7 +989,7 @@ function innerLifeRig(dir,{seed=true,mode='active',limit=24,reply,extra={},start
   getRetainedThoughts:s=>store.retainedThoughts(s),updateRetainedThoughts:r=>store.updateThoughts(r),
   executeRead:forbidden,updateTodo:forbidden,reflect:forbidden,runLifeCapability:forbidden,executeLifePublicTopicSearch:forbidden,runOwnerChat:forbidden,onEpisodeAction:forbidden,
   ...extra,invokeModel:async(p,max)=>{prompts.push(p);calls++;return JSON.stringify(reply?reply({p,max,store,advance:()=>{clock+=360000},switchAccount:()=>{account='f'.repeat(16);generation++},revokeGeneration:()=>generation++}):{action:'consider_inner_life'})}})
- return {planner,store,events,marker,cfg,prompts,advance:()=>{clock+=360000},get calls(){return calls},get external(){return external},get clock(){return clock}}
+ return {planner,store,events,marker,cfg,prompts,advance:(minutes=6)=>{clock+=minutes*60_000},get calls(){return calls},get external(){return external},get clock(){return clock}}
 }
 test('ordinary inner-life-only decision revises, sees revised thought next window, releases, then returns to no-model silence',()=>temp(async dir=>{
  let n=0;const revised='下次想起纸飞机时可以先想想气流',r=innerLifeRig(dir,{reply:({p,store})=>{
@@ -1871,5 +1871,142 @@ for(const mode of ['verified','unknown'])test('CP6 fresh public write reaches af
    assert.ok(aftercare.includes('"action":"video_comment"')&&aftercare.includes(ownWords),JSON.stringify(result))
    assert.ok(privatePrompt.includes('"action":"video_comment"')&&privatePrompt.includes(ownWords));assert.equal(r.modelCalls,7);assert.equal(result.continuation.reason,'inner-life-considered')
   }
+ }finally{gateway.close()}
+}))
+
+// A fully explored but still valid Episode must not make independent solitude
+// depend on another platform tool being available. Its existing ordinary
+// decision is free to rest/abandon/choose solitude without a fake new read.
+for(const mode of ['revise','release','rest','budget','revoked','unsupported'])test('CP6 exhausted ordinary Episode retains independent solitude: '+mode,()=>temp(async dir=>{
+ const original='我觉得理解不同观点需要留出耐心。',revised='我想把不同观点当作慢慢理解的机会。',thought='保留给自己独处的想法'
+ const cfg={...config(),mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:15}
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>scope,getConfig:()=>cfg,now:()=>T})
+ try{
+  const source={kind:'private-social',key:'private:owner-session:'+'8'.repeat(20),source:'owner-session',visibility:'owner-private',subjectUid:'owner',accountTag:scope,sensitivity:'low',privacyReviewed:true,text:'与主人有过关于学习与理解的交流。',at:T-1000}
+  assert.equal(gateway.recordEvents([source]).added,1)
+  const stored=gateway.recordPrivateInsights([{text:original,visibility:'owner-private',subjectUid:'owner',sourceKey:source.key}]).rows[0]
+  const index=readFileSync(new URL('../index.js',import.meta.url),'utf8'),start=index.indexOf('    getLifeQuietOwnerExperiences:('),end=index.indexOf('    getLifeCompletedActions:',start)
+  const adapter=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','return ({'+index.slice(start,end)+'})')(cfg,{generation:()=>0,status:()=>({blocked:false})},()=>scope,{current:()=>true},gateway)
+  let r,id,ownerReads=0,thoughtReads=0,privateCalls=0,choiceCalls=0
+  r=rig(dir,{native:false,homeEnabled:false,primaryChoice:()=>({action:'resume_episode',id}),choices:['inner'],seedThoughts:[thought],searchMemory:{
+   getLifeQuietOwnerExperiences:req=>{ownerReads++;return adapter.getLifeQuietOwnerExperiences(req)},
+   ...(mode==='unsupported'?{}:{getRetainedThoughts:tag=>{thoughtReads++;return r.store.retainedThoughts(tag)},updateRetainedThoughts:req=>r.store.updateThoughts(req)})
+  },onContinuationPrompt:(p,action,ignored,revoke)=>{
+   if(p.startsWith('【Life 自主选择后的私域独处】')){
+    privateCalls++
+    if(mode==='revoked')revoke()
+    return {action:'consider_inner_life',recognition_update:mode==='release'?{op:'release',id:stored.id}:{op:'revise',id:stored.id,text:revised},intention_updates:[{op:'retain',text:'想慢慢理解这次经历'}]}
+   }
+   choiceCalls++
+   return mode==='rest'?{action:'stop',stopReasonCode:'rest'}:{action:'consider_inner_life'}
+  }})
+  // Real ledger: visit the only candidate, inspect the author (only the
+  // already-visited work), verify visual and finish a real discussion read.
+  id=r.store.beginHomeDiscovery(READ,{ok:true,verified:true,videos:[candidates.videos[0]]},scope).id
+  assert.equal(r.store.completeExploration(id,BV,{ok:true,bvid:BV,title:'实际核验标题'},scope).ok,true)
+  assert.equal(r.store.inspectCreatorSpace(id,{ok:true,bvid:BV,creatorUid:'333',accountUid:cred.dedeuserid,videos:[candidates.videos[0]]},scope).ok,true)
+  assert.equal(r.store.recordVideoVisual(id,{ok:true,bvid:BV,depth:'standard',source:'decoded-public-video',frameCount:2},scope).ok,true)
+  assert.equal(r.store.inspectVideoDiscussion(id,{ok:true,verified:true,bvid:BV,count:1},scope).ok,true)
+  const before=r.store.continuations()[0]
+  assert.deepEqual(continuationMenu(before,{at:T,previouslyObservedBvids:[BV]}).map(x=>x.action),['abandon_exploration'])
+  if(mode==='budget')r.cfg.autonomousPlannerDailyLimit=2
+  const result=await r.planner.tick()
+  assert.deepEqual(r.calls,[]);assert.equal(result.action,'resume_episode')
+  assert.equal(choiceCalls,mode==='unsupported'?0:1,JSON.stringify(result))
+  assert.equal(privateCalls,['revise','release','revoked'].includes(mode)?1:0)
+  assert.equal(ownerReads,privateCalls);assert.equal(thoughtReads>=privateCalls,true)
+  assert.ok(r.prompts.slice(0,2).every(p=>!p.includes(original)&&!p.includes(stored.id)&&!p.includes(thought)&&!p.includes(source.key)))
+  if(choiceCalls){
+   const menu=JSON.parse(r.prompts[1].split('当前合法行动菜单：').at(-1).split('\n')[0])
+   assert.deepEqual(menu.map(x=>x.action),['abandon_exploration','consider_inner_life'])
+  }
+  if(privateCalls){const p=r.prompts[2];assert.ok(p.includes(original)&&p.includes(stored.id)&&p.includes(thought));assert.ok(!p.includes(source.key))}
+  const actual=gateway.ownerInnerRecognitionContext({accountTag:scope})
+  assert.deepEqual(actual.map(x=>x.summary),mode==='release'?[]:[mode==='revise'?revised:original])
+  assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text).sort(),[thought,...(['revise','release'].includes(mode)?['想慢慢理解这次经历']:[])].sort())
+  assert.equal(result.continuation.executed,0)
+  if(mode==='budget')assert.equal(result.continuation.thoughtReceipt.status,'not-attempted')
+  if(mode==='rest')assert.equal(result.continuation.reason,'fish-chose-rest')
+  if(mode==='unsupported')assert.equal(result.continuation.reason,'no-new-exploration-option')
+  if(['revise','release'].includes(mode))assert.equal(result.continuation.reason,'inner-life-considered')
+  assert.equal(r.modelCalls,mode==='unsupported'?1:privateCalls?3:2)
+  const after=r.store.intentions({includeClosed:true}).find(x=>x.id===id)
+  assert.equal(after.episodeSteps,before.episodeSteps);assert.notEqual(after.status,'abandoned')
+ }finally{gateway.close()}
+}))
+
+// Same turn, not just resumption: after the final actual visual read there
+// is no public read/write candidate left. The just-delivered observation
+// remains available if Life chooses solitude (or it can simply rest).
+for(const mode of ['inner','rest','no-budget'])test('CP6 final verified observation can end in independent solitude: '+mode,()=>temp(async dir=>{
+ const note='画面中纸飞机越过木桌后落下',thought='想继续理解这次飞行的原因'
+ let r,id,innerCalls=0,afterRead=''
+ r=rig(dir,{native:false,homeEnabled:false,primaryChoice:()=>({action:'resume_episode',id}),choices:['observe_video','inner'],visual:{...validVisual,info:{bvid:BV,title:'真实视频',duration:6},visual:{...validVisual.visual,times:[1,5],sampling:{sprite_bytes:4000}},videoEvidence:{...validVisual.videoEvidence,sources:validVisual.videoEvidence.sources.map(source=>({...source,timePointsMs:[1000,5000]}))},perceptionHandoff:{video:{...validVisual.perceptionHandoff.video,frameTimesMs:[1000,5000],modelDescription:note}}},searchMemory:{
+  getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req)
+ },onContinuationPrompt:(p,action)=>{
+  if(p.startsWith('【Life 自主选择后的私域独处】')){innerCalls++;return {action:'consider_inner_life',intention_updates:[{op:'retain',text:thought}]}}
+  if(action==='observe_video')return {action,id,bvid:BV,viewDepth:'standard'}
+  afterRead=p
+  return mode==='rest'?{action:'stop',stopReasonCode:'rest'}:{action:'consider_inner_life'}
+ }})
+ id=r.store.beginHomeDiscovery(READ,{ok:true,verified:true,videos:[candidates.videos[0]]},scope).id
+ assert.equal(r.store.completeExploration(id,BV,{ok:true,bvid:BV,title:'实际核验标题'},scope).ok,true)
+ assert.equal(r.store.inspectCreatorSpace(id,{ok:true,bvid:BV,creatorUid:'333',accountUid:cred.dedeuserid,videos:[candidates.videos[0]]},scope).ok,true)
+ assert.equal(r.store.inspectVideoDiscussion(id,{ok:true,verified:true,bvid:BV,count:1},scope).ok,true)
+ if(mode==='no-budget')r.cfg.autonomousPlannerDailyLimit=2
+ const before=r.store.continuations()[0],out=await r.planner.tick()
+ assert.equal(out.continuation.executed,1);assert.deepEqual(r.calls,['selection','visual'])
+ assert.equal(r.store.hasVerifiedVideoVisual(BV,scope),true)
+ assert.equal(r.store.intentions({includeClosed:true}).find(x=>x.id===id).episodeSteps,before.episodeSteps+1)
+ if(mode==='no-budget'){
+  assert.equal(out.continuation.reason,'model-quota');assert.equal(afterRead,'');assert.equal(innerCalls,0);assert.equal(r.modelCalls,2)
+ }else{
+  assert.ok(afterRead.includes(note),JSON.stringify(out))
+  assert.deepEqual(JSON.parse(afterRead.split('当前合法行动菜单：').at(-1).split('\n')[0]).map(x=>x.action),['abandon_exploration','consider_inner_life'])
+  assert.equal(out.continuation.reason,mode==='inner'?'inner-life-considered':'fish-chose-rest')
+  assert.equal(innerCalls,mode==='inner'?1:0);assert.equal(r.modelCalls,mode==='inner'?4:3)
+  if(innerCalls)assert.ok(r.prompts.at(-1).includes(note))
+ }
+ assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),mode==='inner'?[thought]:[])
+}))
+
+// Reproduce Astra A2b's 09:00–23:00, 15-minute, 200-call-day fixture
+// with the actual owner recognition store and host projection. The model
+// is deliberately scripted to choose solitude, not a claim of real behavior.
+for(const search of [false,true])test('Astra A2b 56 ordinary windows preserve actual recognition revision, search='+search,()=>temp(async dir=>{
+ const start=new Date(2026,11,6,9).getTime(),first='我想给不同的观点留出耐心。',second='我愿意在交流中慢慢理解不同看法。',secret='我和主人聊过不同观点的理解过程。'
+ const cfg={...config(),mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:15}
+ let r,reads=0,selected=0,privateCalls=0,expected=first
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>scope,getConfig:()=>cfg,now:()=>r?.clock||start})
+ try{
+  const source={kind:'private-social',key:'private:owner-session:'+'7'.repeat(20),source:'owner-session',visibility:'owner-private',subjectUid:'owner',accountTag:scope,sensitivity:'low',privacyReviewed:true,text:secret,at:start-1000}
+  assert.equal(gateway.recordEvents([source]).added,1)
+  const row=gateway.recordPrivateInsights([{text:first,visibility:'owner-private',subjectUid:'owner',sourceKey:source.key}]).rows[0]
+  const host=readFileSync(new URL('../index.js',import.meta.url),'utf8'),a=host.indexOf('    getLifeQuietOwnerExperiences:('),b=host.indexOf('    getLifeCompletedActions:',a)
+  const adapter=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','return ({'+host.slice(a,b)+'})')(cfg,{generation:()=>0,status:()=>({blocked:false})},()=>scope,{current:()=>true},gateway)
+  r=innerLifeRig(dir,{seed:false,start,limit:200,extra:{canLifeSearchPublicTopic:()=>search,getLifeQuietOwnerExperiences:req=>{reads++;return adapter.getLifeQuietOwnerExperiences(req)}},reply:({p})=>{
+   const isolated=p.startsWith('【Life 自主选择后的私域独处】')
+   if(search&&!isolated){
+    assert.equal(reads,selected);selected++
+    assert.ok(!p.includes(row.id)&&!p.includes(first)&&!p.includes(second)&&!p.includes(secret))
+    assert.match(p,/"action":"search_public_topic"/);assert.match(p,/"action":"consider_inner_life"/)
+    return {action:'consider_inner_life'}
+   }
+   assert.equal(isolated,search)
+   if(!search)selected++
+   privateCalls++;assert.equal(reads,privateCalls)
+   assert.ok(p.includes(expected)&&p.includes(row.id)&&!p.includes(source.key))
+   expected=expected===first?second:first
+   return {action:'consider_inner_life',recognition_update:{op:'revise',id:row.id,text:expected}}
+  }})
+  Object.assign(r.cfg,{autonomousPlannerMinutes:15,autonomousPlannerStartHour:9,autonomousPlannerEndHour:23})
+  for(let i=0;i<56;i++){
+   const out=await r.planner.tick();assert.equal(out.result,'inner-life-considered',JSON.stringify(out))
+   assert.equal(gateway.ownerInnerRecognitionContext({accountTag:scope,ids:[row.id]})[0]?.summary,expected)
+   assert.equal(reads,i+1);assert.equal(privateCalls,i+1);assert.equal(selected,i+1)
+   assert.equal(r.calls,(i+1)*(search?2:1));r.advance(15)
+  }
+  assert.equal((await r.planner.tick()).skipped,'outside-hours')
+  assert.equal(r.external,0);assert.equal(r.planner.status().lifeRuns,search?112:56)
  }finally{gateway.close()}
 }))

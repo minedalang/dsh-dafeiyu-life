@@ -5,6 +5,7 @@
 ## 一、系统全景
 
 ```mermaid
+%% §7.112：普通合法续章把原独处方向纳入菜单后再判断是否无进一步探索选项；原已准入 Episode 即使只剩放弃也可自主转向独处/休息，后置私域读取、原预算与权限不变；手动与不支持私域的入口原早停不变。
 %% §7.111：原同账号 Gateway 已核验公开行动/本人公开词源随每次已有普通续章重新读取；原有界交付及活体复核→已选独处/普通主人交流；独立搜索和措辞仅本人已公开词源。待补偿未入库、未知、私域和外账号不作公开经历。
 %% §7.109：普通混合 Life 已交付浅/深视觉及补看只接续已选独处；现有独立人生记忆备份携带精确 scope 的保留想法，旧/同角色回退不复活，业务备份不含。
 %% §7.108 恢复检查点：当轮同 BV 已完整提供的视觉/局部/字幕投影只进入已选独处或获准主人交流；无私域侧写、跨轮重放、新事实、额度或外发许可。
@@ -1151,11 +1152,12 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   privateInner101 -.->|原账号/精确引用/当前性及写入回执| retainedThoughts64
   %% @code privateInner101 | lib/autonomous-planner.mjs | const expandPrivateInnerLife=
   %% @code privateInner101 | lib/life-opportunities.mjs | const hasRetainedThoughts=
-  innerLife82["普通 active Life：主选择与已准入普通续章可转向独处；已有想法或活体经历独立支撑原到期窗口，无工具、无新事实或发送"]
+  innerLife82["普通 active Life：主选择与合法普通续章可转向独处（追加原方向后再查工具耗尽）；已有想法或活体经历支撑原窗口，无新事实或发送"]
   retainedThoughts64 -.->|无其他候选时，已有想法| innerLife82
   innerLife82 -.->|复用原准入和同一主选择| planner
   planner -.->|consider_inner_life：独处方向，不强制写想法| innerLife82
 %% @code innerLife82 | lib/autonomous-planner.mjs | const ordinaryInnerLife=
+%% @code innerLife82 | lib/autonomous-planner.mjs | if(ordinaryInnerLife&&ordinaryBranchAllowed()&&thoughtSupport(scope)){
   quietOwner84["纯独处或已选混合独处：活体低敏主人及主 Session 摘要、本人主人域反思认识；独处时可修正或放下精确认识，无外发"]
   lifeHistory287 -.->|无外部候选时，活体公开历史与认识| innerLife82
   gateway -.-> quietOwner84
@@ -1215,6 +1217,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 ## 二、八类候选细目
 
 ```mermaid
+%% §7.112：普通合法续章把原独处方向纳入菜单后再判断是否无进一步探索选项；原已准入 Episode 即使只剩放弃也可自主转向独处/休息，后置私域读取、原预算与权限不变；手动与不支持私域的入口原早停不变。
 %% §7.111：原同账号 Gateway 已核验公开行动/本人公开词源随每次已有普通续章重新读取；原有界交付及活体复核→已选独处/普通主人交流；独立搜索和措辞仅本人已公开词源。待补偿未入库、未知、私域和外账号不作公开经历。
 %% §7.109：普通混合 Life 已交付浅/深视觉及补看只接续已选独处；现有独立人生记忆备份携带精确 scope 的保留想法，旧/同角色回退不复活，业务备份不含。
 %% §7.108 恢复检查点：当轮同 BV 已完整提供的视觉/局部/字幕投影只进入已选独处或获准主人交流；无私域侧写、跨轮重放、新事实、额度或外发许可。
@@ -1949,11 +1952,12 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   privateInner101 -.->|原账号/精确引用/当前性及写入回执| retainedThoughts64
   %% @code privateInner101 | lib/autonomous-planner.mjs | const expandPrivateInnerLife=
   %% @code privateInner101 | lib/life-opportunities.mjs | const hasRetainedThoughts=
-  innerLife82["普通 active Life：主选择与已准入普通续章可转向独处；已有想法或活体经历独立支撑原到期窗口，无工具、无新事实或发送"]
+  innerLife82["普通 active Life：主选择与合法普通续章可转向独处（追加原方向后再查工具耗尽）；已有想法或活体经历支撑原窗口，无新事实或发送"]
   retainedThoughts64 -.->|无其他候选时，已有想法| innerLife82
   innerLife82 -.->|复用原准入和同一主选择| planner
   planner -.->|consider_inner_life：独处方向，不强制写想法| innerLife82
 %% @code innerLife82 | lib/autonomous-planner.mjs | const ordinaryInnerLife=
+%% @code innerLife82 | lib/autonomous-planner.mjs | if(ordinaryInnerLife&&ordinaryBranchAllowed()&&thoughtSupport(scope)){
   quietOwner84["纯独处或已选混合独处：活体低敏主人及主 Session 摘要、本人主人域反思认识；独处时可修正或放下精确认识，无外发"]
   lifeHistory287 -.->|无外部候选时，活体公开历史与认识| innerLife82
   quietOwner84 -.->|纯独处| innerLife82
@@ -2005,6 +2009,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% §7.112：普通合法续章把原独处方向纳入菜单后再判断是否无进一步探索选项；原已准入 Episode 即使只剩放弃也可自主转向独处/休息，后置私域读取、原预算与权限不变；手动与不支持私域的入口原早停不变。
 %% §7.111：原同账号 Gateway 已核验公开行动/本人公开词源随每次已有普通续章重新读取；原有界交付及活体复核→已选独处/普通主人交流；独立搜索和措辞仅本人已公开词源。待补偿未入库、未知、私域和外账号不作公开经历。
 %% §7.109：普通混合 Life 已交付浅/深视觉及补看只接续已选独处；现有独立人生记忆备份携带精确 scope 的保留想法，旧/同角色回退不复活，业务备份不含。
 %% §7.108 恢复检查点：当轮同 BV 已完整提供的视觉/局部/字幕投影只进入已选独处或获准主人交流；无私域侧写、跨轮重放、新事实、额度或外发许可。
@@ -2841,7 +2846,7 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
 
   quietOwner84["纯独处或已选混合独处：活体低敏主人及主 Session 摘要、本人主人域反思认识；独处时可修正或放下精确认识，无外发"]
-  privateInner101["仅已选择混合独处后展开；纯独处首轮可用"]
+  privateInner101["仅已选择混合独处后展开（普通探索工具耗尽仍可选）；纯独处首轮可用"]
   planner -.-> privateInner101
   episode -.-> quietOwner84 -.-> privateInner101
   %% @code privateInner101 | lib/autonomous-planner.mjs | const expandPrivateInnerLife=
@@ -2888,6 +2893,7 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% §7.112：普通合法续章把原独处方向纳入菜单后再判断是否无进一步探索选项；原已准入 Episode 即使只剩放弃也可自主转向独处/休息，后置私域读取、原预算与权限不变；手动与不支持私域的入口原早停不变。
 %% §7.111：原同账号 Gateway 已核验公开行动/本人公开词源随每次已有普通续章重新读取；原有界交付及活体复核→已选独处/普通主人交流；独立搜索和措辞仅本人已公开词源。待补偿未入库、未知、私域和外账号不作公开经历。
 %% §7.109：普通混合 Life 已交付浅/深视觉及补看只接续已选独处；现有独立人生记忆备份携带精确 scope 的保留想法，旧/同角色回退不复活，业务备份不含。
 %% §7.108 恢复检查点：当轮同 BV 已完整提供的视觉/局部/字幕投影只进入已选独处或获准主人交流；无私域侧写、跨轮重放、新事实、额度或外发许可。
@@ -3666,7 +3672,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 
   episodeBranch108["当轮公开观察/主动回忆交付投影：原 2400/1100/4200 字符交付核对；新观察同 BV、历史回忆完整组；当前 Episode，无私域想法或新回执"]
   menu -.-> episodeBranch108
-  episodeBranch108 -.->|独处后置展开| quietOwner84
+  episodeBranch108 -.->|合法普通续章工具耗尽仍可选独处，原预算内后置展开| quietOwner84
   episodeBranch108 -.->|普通闲聊或精确交流走原桥| ownerHandoff108
   ownerHandoff108["Main Session 原联系回执：受理不等于送达；未知不重放"]
 %% @code ownerHandoff108 | lib/main-session-bridge.mjs | const initiateOwnerChatAdmitted =
