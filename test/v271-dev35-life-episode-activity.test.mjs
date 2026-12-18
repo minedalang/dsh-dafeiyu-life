@@ -103,7 +103,7 @@ test('without an explicit compatible bundle, a Life tick does not chain unrelate
   hasVerifiedLifeVideoVisual:(bvid,scope)=>life.hasVerifiedVideoVisual(bvid,scope),
   completeLifeExploration:(...a)=>life.completeExploration(...a),failLifeExploration:()=>({ok:false}),
   inspectLifeCreatorSpace:()=>({ok:false}),inspectLifeVideoDiscussion:(...a)=>life.inspectVideoDiscussion(...a),
-  recordLifeExplorationWrite:(...a)=>life.recordExplorationWrite(...a),
+  startLifeSingleWrite:(...a)=>life.startSingleWrite(...a),getLifeWriteIntention:(...a)=>life.writeIntention(...a),recordLifeExplorationWrite:(...a)=>life.recordExplorationWrite(...a),
   executeOpportunityRead:async bvid=>({ok:true,bvid,title:'可信作品 '+bvid}),
   executeVideoDiscussion:async bvid=>({ok:true,verified:true,bvid,count:2}),
   getLifeWriteEvidence:async bvid=>({ok:true,bvid,commentReady:true,description:'真实公开资料'}),

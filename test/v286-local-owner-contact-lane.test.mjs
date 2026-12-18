@@ -220,3 +220,29 @@ test('local private context never enters owner followup reason; changed source c
  const y=plannerFixture(t,{extra:{getLocalInnerExperiences:()=>({rows:[{summary}],isCurrent:()=>live})},answer:JSON.stringify({action:'talk_to_owner',id:'owner-idle',reason:summary})})
  assert.equal((await y.planner.tick()).result,'owner-chat-queued');assert.equal(y.traces.find(r=>r.id==='owner-idle').reason,'')
 })
+
+test('local control eligibility is prospective and never enables Bilibili replies or vision',async()=>{
+ const {runtimeControls,planRuntimeControl}=await import('../lib/runtime-controls.mjs')
+ const cfg=baseConfig(),options={localScope:SCOPE}
+ const state=runtimeControls(cfg,'local',false,false,options)
+ assert.equal(state.lifeRunning,true);assert.equal(state.localReady,true);assert.equal(state.platformReady,false)
+ assert.equal(state.repliesAvailable,false);assert.equal(state.visionAvailable,false)
+ const pause=planRuntimeControl(cfg,{control:'master',enabled:false,revision:state.revision},'local',false,false,options)
+ const off={...cfg,...pause},paused=runtimeControls(off,'local',false,false,options)
+ assert.equal(paused.lifeRunning,false);assert.equal(paused.masterAvailable,true)
+ assert.deepEqual(planRuntimeControl(off,{control:'master',enabled:true,revision:paused.revision},'local',false,false,options),{masterEnabled:true})
+ assert.throws(()=>planRuntimeControl(off,{control:'master',enabled:true,revision:paused.revision},'local',false,false,{localScope:''}),/状态已变化/)
+ assert.throws(()=>planRuntimeControl(cfg,{control:'replies',enabled:true,revision:state.revision},'local',false,false,options),/先完成/)
+ const stopped={...cfg,lifeAgentMode:'off',autonomousPlannerEnabled:false}
+ assert.deepEqual(planRuntimeControl(stopped,{control:'life',enabled:true,revision:runtimeControls(stopped,'local',false,false,options).revision},'local',false,false,options),{lifeAgentMode:'active',autonomousPlannerEnabled:true,peakValley:false})
+})
+test('local thought status is only the current local scope, even while master is paused',async t=>{
+ const dir=temp();t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ let active=SCOPE,readScope=SCOPE
+ const store=createLifeOpportunities({stateDir:dir,getCredential:()=>null,getAccountTag:()=>'',getThoughtScope:()=>active,getThoughtReadScope:()=>readScope})
+ assert.equal(store.updateThoughts({accountTag:SCOPE,offered:[],updates:[{op:'retain',text:'想学习星空观察'}],isCurrent:()=>true}).ok,true)
+ assert.equal(store.status().retainedThoughts.length,1)
+ active=''
+ const state=store.status({localOnly:true});assert.equal(state.retainedThoughts.length,1);assert.deepEqual(state.intentions,[]);assert.deepEqual(state.opportunities,[]);assert.equal(state.accountReady,false)
+ readScope='';assert.deepEqual(store.status({localOnly:true}).retainedThoughts,[])
+})

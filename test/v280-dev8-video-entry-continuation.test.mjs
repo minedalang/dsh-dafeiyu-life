@@ -36,7 +36,7 @@ function fixture(dir,{answers=[],withOpportunity=true,task=null,read=null,config
    beginInspectedOpportunity:(...a)=>store.beginInspectedOpportunity(...a),
    beginCompletedVideoTodo:(...a)=>store.beginCompletedVideoTodo(...a),
    recordLifeVideoVisual:(...a)=>store.recordVideoVisual(...a),
-   recordLifeExplorationWrite:(...a)=>store.recordExplorationWrite(...a),
+   startLifeSingleWrite:(...a)=>store.startSingleWrite(...a),getLifeWriteIntention:(...a)=>store.writeIntention(...a),recordLifeExplorationWrite:(...a)=>store.recordExplorationWrite(...a),
    getLifeWriteEvidence:async()=>facts,
    executeLifeWrite:async choice=>{writes.push(choice);return {ok:true,status:'verified'}},
    executeOpportunityRead:async bvid=>{readCalls++;return read?read(bvid):{ok:true,bvid,title:'真实公开作品'}},

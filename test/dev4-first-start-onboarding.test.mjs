@@ -47,7 +47,17 @@ test('新用户和老用户第一次都必须看到欢迎引导；只验证凭�
  }finally{rmSync(home,{recursive:true,force:true})}
 })
 
-test('服务端初始状态禁止业务 API，保留管理页面、状态、扫码及安全检查',async()=>{
+test('服务端初始状态禁止业务 API，保留管理页面、状态、扫码及安全检查',async(t)=>{
+ const loginRequests=[]
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  const parsed=new URL(url)
+  assert.equal(parsed.origin,'https://passport.bilibili.com')
+  assert.equal(parsed.pathname,'/x/passport-login/web/qrcode/poll')
+  assert.equal(parsed.searchParams.get('qrcode_key'),'fake')
+  assert.equal(options.redirect,'manual')
+  loginRequests.push(parsed.pathname)
+  return new Response(JSON.stringify({data:{code:86101}}),{headers:{'content-type':'application/json'}})
+ })
  const home=mkdtempSync(join(tmpdir(),'fish-firststart-http-'))
  let handler,stopBridge
  try{
@@ -96,7 +106,10 @@ test('服务端初始状态禁止业务 API，保留管理页面、状态、扫�
   const guide=await call('GET','go-management-guide.jpg');assert.equal(guide.status,200);assert.equal(guide.headers['content-type'],'image/jpeg');assert.ok(guide.payload.length>1000)
   assert.equal((await call('GET','status')).status,200)
   const receive=await call('GET','account/notification-receive/status');assert.equal(receive.status,200);assert.equal(receive.json().receiveSource,'native');assert.equal(receive.json().nativeReceive.connected,false)
-  assert.equal((await call('POST','login/poll',{key:'fake'})).status!==423,true)
+  const login=await call('POST','login/poll',{key:'fake'})
+  assert.equal(login.status,200)
+  assert.deepEqual(login.json(),{ok:true,state:'waiting',code:86101,message:''})
+  assert.deepEqual(loginRequests,['/x/passport-login/web/qrcode/poll'])
   // Config-only setup route is allowed before unlock. Executing anything
   // from the target Session is still disallowed (no early business actions).
   const mainSetup=await call('GET','main-session')

@@ -623,3 +623,39 @@ test('independent rejection cannot settle its turn when another exact queued sou
  f.restart();assert.equal((await f.tick(()=>assert.fail('never replay partial group'))).skipped,'no-new-turn');m.unblock();assert.equal((await m.coordinator.flush()).ok,true);assert.equal((await f.tick(()=>assert.fail('never replay compensated group'))).skipped,'no-new-turn');assert.equal(f.ledger().uncertain,1);assert.equal(f.ledger().closedAdmitted,1);assert.equal(f.ledger().closedQueued.length,0)
  assert.equal(m.gateway.inspectMainSessionSource({accountTag:tag,sessionId:'main',messageId:'u1'}).counts.clear,0);assert.equal(m.gateway.inspectMainSessionSource({accountTag:tag,sessionId:'main',messageId:'u2'}).counts.clear,1)
 })
+
+test('119/120/121 complete turns: transport-page bound does not cap whole verified history; restart and live arrival preserve replay cursor',async t=>{
+ for(const count of [119,120,121]){
+  const f=fixture(t);f.restart();f.pause()
+  for(let n=1;n<=count;n++)f.turn(n)
+  const pages=async(req,signal)=>{
+   assert.equal(req.address.sessionId,'main');assert.equal(signal.aborted,false)
+   const start=Math.max(0,req.beforeSeq-48)
+   return {cursor:req.throughSeq,hasMore:start>0,records:f.log.filter(e=>e.seq>=start&&e.seq<req.beforeSeq).map(event=>({type:'event',event}))}
+  }
+  f.setReader(pages);f.resume()
+  const wanted=n=>async prompt=>{assert.match(prompt,new RegExp('星星 '+n+'(?![0-9])'));return '{"experiences":[]}'}
+  assert.equal((await f.tick(wanted(1))).empty,true);assert.equal(f.ledger().floor,6)
+  assert.equal(f.source.status().pendingCompletedTurns,count-1)
+  assert.equal(await f.source.verifyCompactionHistory(f.session,new AbortController().signal),true)
+  assert.equal((await f.tick(wanted(2))).empty,true);assert.equal(f.ledger().floor,12)
+  f.restart();assert.equal((await f.tick(wanted(3))).empty,true);assert.equal(f.ledger().floor,18)
+  f.turn(count+1);assert.equal((await f.tick(wanted(4))).empty,true);assert.equal(f.ledger().floor,24)
+  assert.equal((await f.tick(wanted(5))).empty,true);assert.equal(f.ledger().floor,30)
+ }
+})
+
+test('replacement in a newer page suppresses an older turn before large-backlog replay',async t=>{
+ const f=fixture(t);f.restart();f.pause()
+ for(let n=1;n<=121;n++)f.turn(n)
+ // The later replacement invalidates the first owner message; no stale text admitted.
+ f.send('system/message',{message:{id:'replace-first'}},{op:'replace',startSeq:1,endSeq:1})
+ f.setReader(async(req,signal)=>{
+  assert.equal(signal.aborted,false);const start=Math.max(0,req.beforeSeq-48)
+  return {cursor:req.throughSeq,hasMore:start>0,records:f.log.filter(e=>e.seq>=start&&e.seq<req.beforeSeq).map(event=>({type:'event',event}))}
+ })
+ f.resume()
+ const result=await f.tick(async prompt=>{assert.doesNotMatch(prompt,/星星 1(?![0-9])/);assert.match(prompt,/星星 2(?![0-9])/);return '{"experiences":[]}'})
+ assert.equal(result.empty,true);assert.equal(f.ledger().floor,12)
+ assert.equal(f.ledger().uncertain,1)
+})

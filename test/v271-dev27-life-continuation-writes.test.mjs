@@ -117,7 +117,7 @@ function makeLife(dir,answers,writer=async()=>({ok:true,status:'verified'}),memo
   executeOpportunityRead:async bvid=>({ok:true,bvid,title:'公开视频标题'}),
   getLifeWriteEvidence:async()=>evidence,executeLifeWrite:async(...args)=>{writeCalls++;return writer(...args)},
   ...memory,
-  recordLifeExplorationWrite:(...args)=>life.recordExplorationWrite(...args),
+  startLifeSingleWrite:(...a)=>life.startSingleWrite(...a),getLifeWriteIntention:(...a)=>life.writeIntention(...a),recordLifeExplorationWrite:(...args)=>life.recordExplorationWrite(...args),
   invokeModel:async prompt=>JSON.stringify(answers[modelCalls++]?.(life,prompt)||{action:'stop'}),
   executeRead:async()=>({ok:false}),updateTodo:async()=>({ok:false}),reflect:async()=>({ok:false})})
  return {planner,life,get calls(){return modelCalls},get writes(){return writeCalls}}
@@ -462,7 +462,7 @@ for(const mode of ['valid','zero','omitted','wrong-ref','duplicate-ref','memory-
    },(life,prompt)=>{assert.equal(mode,'reselection-forgotten');assert.ok(!prompt.includes('【本轮已独立核验的实际行动】'));return {action:'stop',stopReasonCode:'rest',observation_feelings:[{observation_ref:view.observation_ref,emotion_imprint:.7}]}}],(...a)=>executor(...a),{getConfig:()=>settings,getLifeAccountGeneration:()=>generation,getLifeWriteEvidence:async()=>writeEvidence,
     inspectActionImprintSource:opts=>gateway.inspectActionImprintSource(opts),recordActionImprint:opts=>{settlementCalls++;if(mode==='settlement-failed')throw Error('injected settlement failure');return gateway.recordActionImprint(opts)}})
   const executor=createLifeContinuationWriteExecutor({getConfig:()=>settings,getAccountTag:()=>account,getAccountUid:()=>uid,getAccountGeneration:()=>generation,now:()=>T,
-   getIntention:id=>x.life.continuations().find(r=>r.id===id),hasVerifiedVisual:(bvid,tag)=>x.life.hasVerifiedVideoVisual(bvid,tag),getPublicEvidence:async()=>writeEvidence,markSelected:async()=>({ok:true}),
+   getIntention:(id,reservation)=>reservation?x.life.writeIntention(id,reservation):x.life.continuations().find(r=>r.id===id),hasVerifiedVisual:(bvid,tag)=>x.life.hasVerifiedVideoVisual(bvid,tag),getPublicEvidence:async()=>writeEvidence,markSelected:async()=>({ok:true}),
    prepareIntent:async({sourceKey,kind,target,commentText,detail},{scope,uid,episodeId,isCurrent,onActionEvent})=>{
     const choice=await w.adoptVideoDecisionQueued({sourceKey,kind,target,commentText,detail});assert.equal(choice.ok,true,choice.reason)
     return bridge.registerTrustedIntent({proof:choice.proof,kind,target,commentText,detail,scope,uid,episodeId,isCurrent,onActionEvent})
@@ -635,3 +635,85 @@ test('CP5-B optional earlier public wording never evicts current public evidence
  const dynamic={summary:'公开动态',imageObservations:['当前抽样']}
  assert.deepEqual(parse(publicSharedDynamicPrompt({action:'comment_shared_dynamic'},dynamic,{ownPublicWords:[previous]}),'公开动态证据：'),{...dynamic,earlierOwnPublicWords:[previous]})
 })
+
+// Fill with real thought operations (UTF-8 text), not a fabricated ledger.
+async function fillThoughtLedger(life,dir,account,headroom){
+ const {statSync}=await import('node:fs')
+ const file=join(dir,'life-opportunities',account+'.json'),limit=1024*1024
+ const put=updates=>life.updateThoughts({accountTag:account,offered:life.retainedThoughts(account),updates,isCurrent:()=>true})
+ const size=()=>statSync(file).size
+ const text='想了解星空'.repeat(96)
+ assert.equal(put([{op:'retain',text}]).ok,true)
+ const one=size()
+ assert.equal(put([{op:'retain',text}]).ok,true)
+ const cost=size()-one
+ const count=Math.floor((limit-headroom-size())/cost)
+ if(count>0)assert.equal(put(Array.from({length:count},()=>({op:'retain',text}))).ok,true)
+ // A short final thought or revision fits the residual exactly; ASCII
+ // characters allow a byte-granular test even alongside Chinese thoughts.
+ const left=limit-headroom-size()
+ if(left>cost-Buffer.byteLength(text)){
+  const overhead=cost-Buffer.byteLength(text),available=left-overhead
+  const body='鱼'.repeat(Math.min(480,Math.floor(available/3)))+'a'.repeat(available%3)
+  if(body.length&&body.length<=480)assert.equal(put([{op:'retain',text:body}]).ok,true)
+ }
+ // Shrink/regrow a short retained thought if needed; leave at most 24 bytes.
+ const remaining=limit-headroom-size()
+ if(remaining>0){
+  const short=life.retainedThoughts(account).at(-1)
+  const extra='a'.repeat(remaining)
+  if(short.text.length+extra.length<=480)assert.equal(put([{op:'revise',id:short.id,text:short.text+extra}]).ok,true)
+  else{
+   // Replace one full-length row with equal-length characters? A final
+   // small retain fits in the remaining bytes when there is record overhead.
+   const overhead=cost-Buffer.byteLength(text)
+   if(remaining>overhead){const body='鱼'.repeat(Math.floor((remaining-overhead)/3))+'a'.repeat((remaining-overhead)%3)
+    if(body.length<=480)assert.equal(put([{op:'retain',text:body}]).ok,true)}
+  }
+ }
+ return {size,put,limit}
+}
+test('full thought ledger denies real Planner write BEFORE invoking the external adapter',()=>home(async dir=>{
+ const account=discussionAccountTag({dedeuserid:'1020304',sessdata:'dev27-credential'})
+ const x=makeLife(dir,[
+  life=>({action:'begin_exploration',id:life.explorationCues()[0].id,goal:'想了解真实公开作品'}),
+  life=>({action:'inspect_exploration',id:life.continuations()[0].id,bvid:BV}),
+  life=>({action:'like_video',id:life.continuations()[0].id,bvid:BV,reason:'欣赏公开作品的创作方式'})])
+ // Prepare the same selected Episode through its normal storage entrances;
+ // then fill after verified metadata, before model selection.
+ const cue=x.life.explorationCues()[0]
+ const start=x.life.beginExploration(cue.id,'想了解真实公开作品',{ok:true,topic:cue.topic,videos:[{bvid:BV,title:'公开资料'}]},account)
+ assert.equal(start.ok,true)
+ assert.equal(x.life.completeExploration(start.id,BV,{ok:true,bvid:BV,title:'公开资料'},account).ok,true)
+ const filled=await fillThoughtLedger(x.life,dir,account,16)
+ assert.ok(filled.limit-filled.size()<200)
+ // Resume the already verified Episode in a fresh planner with the real store.
+ let calls=0
+ const planner=createAutonomousPlanner({dataDir:dir,now:()=>T,getConfig:()=>cfg,getLifeAccountTag:()=>account,getTodos:()=>[],
+  getLifeIntentions:()=>x.life.continuations(),getLifeWriteEvidence:async()=>evidence,hasVerifiedLifeVideoVisual:(...a)=>x.life.hasVerifiedVideoVisual(...a),
+  startLifeSingleWrite:(...a)=>x.life.startSingleWrite(...a),getLifeWriteIntention:(...a)=>x.life.writeIntention(...a),recordLifeExplorationWrite:(...a)=>x.life.recordExplorationWrite(...a),
+  invokeModel:async prompt=>{if(calls++===0)return JSON.stringify({action:'resume_episode',id:start.id});assert.match(prompt,/like_video/);return JSON.stringify({action:'like_video',id:start.id,bvid:BV,reason:'欣赏公开作品的创作方式'})},
+  executeLifeWrite:async()=>assert.fail('must not start external action'),executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
+ const result=await planner.tick()
+ assert.equal(result.continuation?.reason,'write-receipt-unavailable',JSON.stringify(result))
+ assert.equal(x.life.status().intentions[0].status,'inspected')
+}))
+test('durable single reservation protects unknown receipt against concurrent thought fill and survives reopen',()=>home(async dir=>{
+ const account=discussionAccountTag({dedeuserid:'1020304',sessdata:'dev27-credential'})
+ const x=makeLife(dir,[]),cue=x.life.explorationCues()[0]
+ const start=x.life.beginExploration(cue.id,'想了解真实公开作品',{ok:true,topic:cue.topic,videos:[{bvid:BV,title:'公开资料'}]},account)
+ assert.equal(start.ok,true);assert.equal(x.life.completeExploration(start.id,BV,{ok:true,bvid:BV,title:'公开资料'},account).ok,true)
+ const reserved=x.life.startSingleWrite(start.id,BV,'like_video',account)
+ assert.equal(reserved.ok,true);assert.equal(x.life.continuations().length,0)
+ assert.equal(x.life.writeIntention(start.id,reserved.bundleId).selectedBvid,BV)
+ assert.equal(x.life.startSingleWrite(start.id,BV,'like_video',account).ok,false)
+ const reopened=createLifeOpportunities({stateDir:dir,getCredential:()=>({dedeuserid:'1020304',sessdata:'dev27-credential'}),now:()=>T})
+ assert.equal(reopened.continuations().length,0)
+ // Capacity is enforced on every mutation. No arbitrarily large thought
+ // commit may erase or borrow the persisted reservation's headroom.
+ const full=Array.from({length:900},()=>({op:'retain',text:'想了解星空'.repeat(96)}))
+ assert.throws(()=>reopened.updateThoughts({accountTag:account,offered:[],updates:full,isCurrent:()=>true}),/安全容量/)
+ assert.equal(reopened.recordExplorationWrite(start.id,'like_video',BV,'uncertain',account,reserved.bundleId).ok,true)
+ const row=reopened.status().intentions[0];assert.equal(row.status,'review');assert.equal(row.writeOutcomes[0].status,'uncertain')
+ assert.equal(reopened.continuations().length,0)
+}))

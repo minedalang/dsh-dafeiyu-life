@@ -4,9 +4,10 @@ import {mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
+import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
 import {createEmotionalState} from '../lib/emotional-state.mjs'
 import {preparePrivateLifeEvent} from '../lib/life-private-policy.mjs'
-import {createBackup,createLifeMemoryBackup,restoreBackupFiles,restoreLifeMemoryBackup} from '../lib/data-backup.mjs'
+import {createBackup,createLifeMemoryBackup,inspectLifeMemoryBackup,restoreBackupFiles,restoreLifeMemoryBackup} from '../lib/data-backup.mjs'
 
 const at=Date.parse('2026-11-01T00:00:00Z')
 const fixture=()=>{
@@ -79,4 +80,20 @@ test('released private recognition survives explicit cold backup without exposin
   const restored=createLifeMemoryGateway({dataDir:target,getConfig:cfg,now:()=>at,getAccountTag:()=>account})
   try{assert.deepEqual(restored.ownerInnerRecognitionContext({accountTag:account}),[]);assert.equal(restored.recordPrivateInsights([item]).added,0);assert.deepEqual(restored.privateInsightCandidates({domain:'main-session',role:'owner'}),[])}finally{restored.close()}
  }finally{memory.close();rmSync(source,{recursive:true,force:true});rmSync(target,{recursive:true,force:true})}
+})
+
+test('independent life memory backup accurately declares retained thoughts are not included',()=>{
+ const {root,memory}=fixture(),target=mkdtempSync(join(tmpdir(),'dsh-thought-backup-target-')),scope='a'.repeat(16)
+ const ledger=dir=>createLifeOpportunities({stateDir:dir,getCredential:()=>null,getAccountTag:()=>scope,getThoughtScope:()=>scope,now:()=>at})
+ try{
+  const source=ledger(root)
+  assert.equal(source.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text:'想了解不同种类的纸飞机'}],isCurrent:()=>true}).ok,true)
+  const backup=createLifeMemoryBackup(root)
+  assert.equal(inspectLifeMemoryBackup(backup).retainedThoughtsIncluded,false)
+  assert.equal(Object.keys(backup.files).some(k=>k.startsWith('life-opportunities/')),false)
+  restoreLifeMemoryBackup(target,backup)
+  assert.equal(source.retainedThoughts(scope).length,1)
+  assert.equal(ledger(target).retainedThoughts(scope).length,0)
+  assert.ok(backup.files['life-memory/private-insights.json'])
+ }finally{memory.close();rmSync(root,{recursive:true,force:true});rmSync(target,{recursive:true,force:true})}
 })

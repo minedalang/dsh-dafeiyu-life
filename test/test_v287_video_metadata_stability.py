@@ -57,12 +57,12 @@ class MetadataStability(unittest.TestCase):
         # Execute the actual production helpers without importing the unavailable
         # third-party MCP server/SDK. All transport effects use deterministic fixtures.
         source=ROOT/'vendor'/'bilibili-mcp'/'mcp_server.py'
-        names={'_read_video_metadata','_vision_sdk_metadata_scope','bili_video_info','_fetch_preview_frames_reserved','_manual_preview'}
+        names={'_gate_read','_read_video_metadata','_vision_sdk_metadata_scope','bili_video_info','_fetch_preview_frames_reserved','_manual_preview'}
         body=[n for n in ast.parse(source.read_text(encoding='utf8')).body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and n.name in names]
         for n in body:
             if n.name=='bili_video_info': n.decorator_list=[]
         self.module={'asyncio':asyncio,'contextmanager':contextlib.contextmanager,'json':json,'re':__import__('re'),
-            '_DUTY_HOME':self.home,'get_cred':credential,'video':types.SimpleNamespace(Video=video),
+            'os':os,'Path':Path,'__file__':str(source),'_DUTY_HOME':self.home,'get_cred':credential,'video':types.SimpleNamespace(Video=video),
             '_account_scope':gate._account_scope,'_host_session_current':lambda home:True,
             'sdk_read_http_observation':budget.sdk_read_http_observation,'public_metadata_failure':public_metadata_failure,
             '_remember_video_context':lambda *args:self.remembered.append(args),'shared_read_budget':budget.shared_read_budget,
@@ -144,6 +144,49 @@ class MetadataStability(unittest.TestCase):
         row=json.loads((self.home/'accounts/42/runtime/bili-read-budget.json').read_text())
         self.assertEqual(row['backoffCount'],1)
         self.assertEqual(len(row['attempts']),1)
+
+    def test_412_shapes_share_budget_across_metadata_and_visual(self):
+        def errors():
+            nested=Exception('private URL not diagnostic')
+            nested.response=types.SimpleNamespace(status_code=412)
+            chained=Exception('outer')
+            chained.__cause__=nested
+            return [FakeSDKError(412), Exception('HTTP 412'),
+                    Exception('HTTP Error 412: Precondition Failed'), nested, chained]
+        for error in errors():
+            with self.subTest(error=type(error).__name__, shape=str(error)):
+                # Independently reset only the synthetic test budget.
+                file=self.home/'accounts/42/runtime/bili-read-budget.json'
+                file.unlink(missing_ok=True)
+                self.calls.clear()
+                self.error=error
+                read=self.module['_gate_read']('bili_video_info')(self.module['bili_video_info'])
+                async def details():return json.loads(await read(BV))
+                first=self.run_async(details)
+                self.assertEqual(first['failureCode'],'metadata-rate-limited')
+                self.assertEqual(first['httpStatus'],412)
+                self.assertEqual(first['platformCode'],0)
+                self.assertNotIn('private URL',json.dumps(first))
+                with patch.object(pv,'_json_api',side_effect=AssertionError('no media')):
+                    with self.assertRaises(budget.ReadBudgetDeferred):self.sample()
+                self.assertEqual(len(self.calls),1)
+                ledger=json.loads(file.read_text())
+                self.assertEqual(ledger['backoffCount'],1)
+                self.assertEqual(len(ledger['attempts']),1)
+
+    def test_http_and_business_codes_remain_separate_and_bare_numbers_not_limits(self):
+        explicit=FakeSDKError(412)
+        explicit.code=-404
+        row=public_metadata_failure(explicit)
+        self.assertEqual((row['httpStatus'],row['platformCode'],row['failureCode']),
+                         (412,-404,'metadata-rate-limited'))
+        for error in (Exception('video 412'), Exception('HTTP 4123'), TimeoutError('412 seconds'),
+                      FakeSDKError(404), Exception('code=-404')):
+            with self.subTest(error=error):
+                self.assertFalse(budget._limited(public_metadata_failure(error)))
+        loop=Exception('cycle')
+        loop.__cause__=loop
+        self.assertFalse(budget._limited(public_metadata_failure(loop)))
 
     def test_adaptive_sdk_rejection_never_switches_to_videoshot(self):
         self.error=FakeSDKError(-352)

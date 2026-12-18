@@ -1609,7 +1609,7 @@ def _vision_sdk_metadata_scope():
         except Exception as exc:
             failure = public_metadata_failure(exc)
             status = 'platform_rate_limited' if failure['failureCode'] == 'metadata-rate-limited' else 'preview_api_failed'
-            raise PreviewSourceFailure(status, 'B站视频元数据读取失败（'+failure['failureCode']+'，'+str(failure['platformCode'])+'）') from None
+            raise PreviewSourceFailure(status, 'B站视频元数据读取失败（'+failure['failureCode']+'，'+str(failure['httpStatus'] or failure['platformCode'])+'）') from None
         assert_current()
         return info
     def reader(bvid):

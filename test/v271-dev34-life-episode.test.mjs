@@ -45,7 +45,7 @@ function makePlanner(dir,life,answers,{now=()=>T,newCreatorVideo=false,config=ac
   executeRead:async()=>({ok:false}),updateTodo:async()=>({ok:false}),reflect:async()=>({ok:false}),
   getLifeEvents:()=>[],offerLifeWake:event=>{wakes.push(event);return {ok:true}},settleLifeEvents:()=>({ok:true}),
   getLifeEventStatus:()=>({pending:0,videoStartsToday:0,lastVideoAt:0}),getLifeWriteEvidence:async()=>({ok:false}),
-  executeLifeWrite:async()=>({ok:false,status:'blocked'}),recordLifeExplorationWrite:(...a)=>life.recordExplorationWrite(...a)})
+  executeLifeWrite:async()=>({ok:false,status:'blocked'}),startLifeSingleWrite:(...a)=>life.startSingleWrite(...a),getLifeWriteIntention:(...a)=>life.writeIntention(...a),recordLifeExplorationWrite:(...a)=>life.recordExplorationWrite(...a)})
  return {planner,life,get calls(){return calls},get reads(){return reads},get creators(){return creators},wakes}
 }
 
