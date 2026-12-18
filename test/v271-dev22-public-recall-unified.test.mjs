@@ -9,7 +9,8 @@ import {createOwnerDmAgent} from '../lib/owner-dm-agent.mjs'
 
 const BV='BV1SqHK6oE2i',OTHER='BV1234567890',owner='210228238'
 const now=Date.parse('2026-11-07T19:00:00Z')
-const old=Date.parse('2026-11-03T12:41:35Z')
+// Legacy ledger rows have local timestamps without an offset; derive the cutoff in the same local zone.
+const old=new Date(2026,10,3,12,41,35).getTime()
 const fixture=async fn=>{
  const dir=mkdtempSync(join(tmpdir(),'dsh-dev22-recall-'))
  try{

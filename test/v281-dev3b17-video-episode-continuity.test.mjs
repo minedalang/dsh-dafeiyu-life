@@ -9,6 +9,7 @@ import {createEmbeddingMemoryIndex} from '../lib/embedding-memory-index.mjs'
 import {createMemoryRetriever} from '../lib/memory-retriever.mjs'
 import {createLifeMemoryCoordinator} from '../lib/life-memory-coordinator.mjs'
 import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
+import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
 import {deriveVideoObservationNotes,safeVideoObservationNotes} from '../lib/video-scene-cues.mjs'
 
@@ -449,5 +450,47 @@ for(const mode of ['shallow','detail','revisit','forget-before','forget-during',
   assert.equal(revisits,mode==='revisit'?1:0);assert.equal(external,0)
   assert.equal(ledger.retainedThoughts(A)[0].text,['forget-before','forget-during','detail-changed','budget'].includes(mode)?prior:'现在想留意画面和声音各自能说明什么')
   if(!skipped)assert.equal(result.result,'inner-life-considered',JSON.stringify(result))
+ }finally{gateway.close()}
+}))
+
+// The same actually delivered deep/revisit evidence should reach the original
+// main Session contact, not a second recall in the host. Real Gateway/bridge.
+for(const mode of ['detail','revisit','forget','host-forget','rest'])test('CP6 ordinary owner contact carries live expanded recall: '+mode,()=>tmp(async dir=>{
+ let clock=T+2000,reads=0,revisits=0,handed=0
+ const prompts=[],messages=[],secret='仅独处保留的私人想法',detail='桌面左侧红色耳机旁有黑色收纳盒',fresh='这次补看到收纳盒边缘'
+ const cfg={masterEnabled:true,lifeAgentMode:'active',autonomousPlannerEnabled:true,autonomousPlannerDailyLimit:10,autonomousPlannerMinutes:1,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24,ownerSpontaneousChatEnabled:true,mainSessionId:'main',mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:15}
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>A,now:()=>clock,getConfig:()=>cfg,admitMemoryDetails:()=>true})
+ try{
+  gateway.recordEvents([vid()])
+  const id=gateway.videoEvidenceTrace({accountTag:A,bvid:BV})[0].memoryId
+  assert.ok(gateway.attachMemoryDetails({memoryId:id,accountTag:A,sourceProof:{},fragments:[{fragmentId:'actual-0001',type:'observed-scene',content:detail,certainty:'model-observation',sourceRef:'verified:observation:sample1',timeAnchorMs:[8000,8000],uncertainties:[]}]}).ok)
+  const retriever=createMemoryRetriever({getMemories:()=>[],getConfig:()=>cfg,getVisualExperiences:o=>gateway.recentVisualExperienceContext(o)})
+  const ledger=createLifeOpportunities({stateDir:dir,getCredential:()=>({}),getAccountTag:()=>A,now:()=>clock})
+  assert.ok(ledger.updateThoughts({accountTag:A,offered:[],updates:[{op:'retain',text:secret}],isCurrent:()=>true}).ok)
+  const agent={id:'main',followup:async m=>messages.push(m)}
+  const bridge=createMainSessionBridge({dataDir:dir,agents:{get:k=>k==='main'?agent:null,list:()=>[agent]},getConfig:()=>cfg,getAccountTag:()=>A,now:()=>clock,getWatched:()=>[],getComments:()=>({rows:[]}),logger:{warn(){}}})
+  const planner=createAutonomousPlanner({dataDir:dir,now:()=>clock,getConfig:()=>cfg,getLifeAccountTag:()=>A,
+   getLifeOpportunities:()=>[{id:'op-1',source:'interest-milestone',bvid:BV,eligible:true}],
+   getRecentLifeVideoMemory:o=>retriever.contextualVisualRecall(o),validateLifeVideoMemory:o=>retriever.validateContextualVisualRecall(o),
+   getLifeVideoDetailRecall:o=>{if(!o.memoryId)reads++;return gateway.recallVideoDetails(o)},
+   ...(mode==='revisit'?{revisitVideo:async({isCurrent})=>{revisits++;return {evidence:{ok:true,description:fresh},validate:isCurrent}}}:{}),
+   getRetainedThoughts:tag=>ledger.retainedThoughts(tag),hasRetainedThoughts:tag=>ledger.hasRetainedThoughts(tag),
+   getOwnerChatReadiness:()=>{const idle=bridge.idleContactCandidate(A);return {...idle,mainAvailable:idle.eligible,idleEligible:idle.eligible,idleSourceKey:idle.sourceKey}},
+   runOwnerChat:async input=>{handed++;assert.equal(input.id,'owner-idle');assert.ok(input.ownerContactTestCurrent());if(mode==='host-forget')clock+=14*86400000;return bridge.initiateOwnerChat({sourceKey:input.idleSourceKey,eventKind:'self-initiated',reason:input.reason,isCurrent:input.ownerContactTestCurrent,ownerLifeContext:input.ownerLifeContext})},
+   getTodos:()=>[],executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false}),
+   invokeModel:async p=>{
+    prompts.push(p);assert.ok(!p.includes(secret))
+    if(prompts.length===1)return JSON.stringify({recallVideoBvid:BV})
+    assert.ok(p.includes(detail))
+    if(mode==='revisit'&&prompts.length===2)return JSON.stringify({videoRevisit:{bvid:BV,startMs:12000,endMs:14000}})
+    if(mode==='forget')clock+=14*86400000
+    return JSON.stringify(mode==='rest'?{action:'skip'}:{action:'talk_to_owner',id:'owner-idle',reason:'想聊聊这次回想'})
+   }})
+  const result=await planner.tick()
+  assert.equal(handed,['detail','revisit','host-forget'].includes(mode)?1:0,JSON.stringify(result))
+  assert.equal(messages.length,['detail','revisit'].includes(mode)?1:0)
+  if(messages.length){const text=messages[0].content[0].text;assert.ok(text.includes(detail));assert.equal(text.includes(fresh),mode==='revisit');assert.ok(!text.includes(secret));assert.equal(result.result,'owner-chat-queued');assert.doesNotMatch(text,/本次交流所对应的精确公开抽样观察/)}
+  assert.equal(prompts.length,mode==='revisit'?3:2);assert.equal(revisits,mode==='revisit'?1:0)
+  assert.equal(ledger.retainedThoughts(A)[0].text,secret)
  }finally{gateway.close()}
 }))

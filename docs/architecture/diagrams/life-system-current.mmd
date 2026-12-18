@@ -1160,7 +1160,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
 %% §7.83：原普通续章可选 consider_inner_life；原活动保留、不再唤醒，原公开评论隔离不变。历史本人公开行动/词源在原 1100 字符预算内逐条完整交付，当前性复验。
   episodeContinuation -.->|原续章的独处选择，展开占原剩余额度| innerLife82
-  ownerHistory89["普通续章 owner-idle：实际交付且仍有效的公开文字与反思，原账号代际复验"]
+  ownerHistory89["普通续章 owner-idle：实际交付且仍有效的公开文字、反思及主动回忆，原账号代际复验"]
   episodeContinuation -.-> ownerHistory89 -.-> ownerChat
 %% @code ownerHistory89 | lib/autonomous-planner.mjs | const deliveredReflections=exactHistoryRows(
 %% @code ownerHistory89 | lib/autonomous-planner.mjs | deliveredOwnerHistory?{ownerLifeContext:
@@ -1178,17 +1178,20 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code publicWording85 | lib/autonomous-planner.mjs | const splitPublicTopicProposal=
 %% @code publicWording85 | index.js | getLifePublicWriteVoice:({query,maxChars=2700}={})=>
 
-  episodeBranch108["当轮公开观察交付投影：原 2400/1100 字符字段核对；同 BV、完整字段、当前 Episode；无私域想法或新回执"]
+  episodeBranch108["当轮公开观察/主动回忆交付投影：原 2400/1100/4200 字符交付核对；新观察同 BV、历史回忆完整组；当前 Episode，无私域想法或新回执"]
   episodeContinuation -.-> episodeBranch108
   episodeBranch108 -.->|选择独处| privateInner101
   episodeBranch108 -.->|owner-idle 或精确观察契机| ownerHistory89
 %% @code episodeBranch108 | lib/life-continuation.mjs | export function deliveredEpisodeObservation(
 %% @code episodeBranch108 | lib/autonomous-planner.mjs | episodeObservation=deliveredEpisodeObservation(
+%% @code episodeBranch108 | lib/life-continuation.mjs | export function deliveredPublicRecallHistory(
 
-  chosenVisual109["普通主选择已交付的活体浅/深回忆及补看：沿原当前性/剩余额度，只供已选独处，不重复回忆、不跨轮重放"]
+  chosenVisual109["普通主选择已交付的活体浅/深回忆及补看：沿原当前性/剩余额度，已选独处或普通主人交流；不重复回忆、不跨轮重放"]
   planner -.-> chosenVisual109
   chosenVisual109 -.-> privateInner101
+  chosenVisual109 -.->|历史背景，非精确契机| ownerChat
 %% @code chosenVisual109 | lib/autonomous-planner.mjs | const deliveredVisualHistory=
+%% @code chosenVisual109 | lib/main-session-bridge.mjs | ownerLifeContext?.visualHistory?
   thoughtBackup109["现有独立人生记忆备份：只投影原 scope/想法 ID/修订时间/正文（非活动账本）；SHA-256 原验证"]
   thoughtRestore109["停机恢复：新根/其他角色迁移恢复备份时想法；同角色保留现存想法，局部回退完全保留原账本；普通业务包不含"]
   privateInner101 -.->|真实保存后的想法，原账本锁| thoughtBackup109

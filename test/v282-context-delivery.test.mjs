@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {deliverJsonContext,deliverTextContext,contextDeliveryNotice} from '../lib/context-delivery.mjs'
-import {continuationPrompt,deliveredObservation,deliveredFocusFeeling,deliveredEpisodeObservation,parseContinuationDecision} from '../lib/life-continuation.mjs'
+import {continuationPrompt,deliveredObservation,deliveredFocusFeeling,deliveredEpisodeObservation,deliveredPublicRecallHistory,parseContinuationDecision} from '../lib/life-continuation.mjs'
 import {createLifeWillingness} from '../lib/life-willingness.mjs'
 import {mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -129,4 +129,18 @@ test('CP6 branch evidence contains only the complete actually delivered observat
  continuationPrompt(menu,'',null,fields)
  assert.equal(fields.visualObservation,null);assert.equal(fields.speechObservation,null);assert.equal(fields.lifeSituationWorld,null)
  assert.equal(deliveredEpisodeObservation(BV,fields,visual,speech),null)
+})
+
+test('CP6 complete recall group delivery, not clipped text, previous groups or misses',()=>{
+ const found={status:'found',rows:[{memoryId:'internal-memory-id'}],evidence:[{bvid:BV,untrustedSceneNotes:['核验范围之内的完整观察']}]}
+ const clipped={status:'found',rows:[{memoryId:'other-internal-id'}],evidence:[{bvid:'BV0000000000',untrustedSceneNotes:['需要截断的长观察'.repeat(700)]}]}
+ const miss={status:'not-found',rows:[],evidence:[]}
+ const menu=[{action:'consider_inner_life'}],fields={}
+ continuationPrompt(menu,'',{publicRecallResults:[found,clipped,miss].map(({status,evidence})=>({status,evidence}))},fields)
+ assert.ok(Array.isArray(fields.publicRecallResults))
+ assert.deepEqual(deliveredPublicRecallHistory(fields.publicRecallResults,[found,clipped,miss]),[found])
+ // A source row matching a different section or a previous model request
+ // cannot count as delivery in this choice.
+ continuationPrompt(menu,'',null,fields)
+ assert.deepEqual(deliveredPublicRecallHistory(fields.publicRecallResults,[found]),[])
 })

@@ -1725,3 +1725,46 @@ test('CP6 real owner recognition evolves across ordinary windows without replayi
   assert.equal(r.calls,2);assert.equal(r.external,0)
  }finally{gateway.close()}
 }))
+
+// Explicit recall inside an Episode is historical background, never a new
+// verified step. Exercise real memory retrieval, private ledger and host route.
+for(const mode of ['inner','owner','revoke','inner-forget','host-forget','rest','miss','switch'])test('CP6 continuation hands off only its own delivered public recall: '+mode,()=>temp(async dir=>{
+ let r,clock=T,recallCalls=0,privateCalls=0,handed=0,turn=0,targetId
+ const messages=[],secret='私人想法不要进入交谈',note='画面里展示了潮水涨落与沿岸岩石',omitted='另一处没有交付的独立画面'
+ const cfg={...config(),ownerSpontaneousChatEnabled:true,mainSessionId:'main',mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:15}
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>scope,getConfig:()=>cfg,now:()=>clock})
+ try{
+  assert.equal(gateway.recordEvents([{kind:'watch',key:'video-explore:cp6-public-recall',bvid:OTHER,title:'潮水涨落',at:T-1000,accountTag:scope,experience:{source:'bili-life',metadata:true,vision:true,evidenceSchema:'life-video-evidence/v1',visualReceipt:{source:'low-resolution-preview',frameCount:2},visualSceneNotes:[note,omitted]}}]).added,1)
+  const retriever=createMemoryRetriever({getMemories:()=>[],getConfig:()=>cfg,now:()=>clock,getEpisodes:(q,o)=>gateway.recall({query:q,...o}),getEpisodeCandidates:o=>gateway.semanticCandidates(o),getVisualExperiences:o=>gateway.recentVisualExperienceContext(o)})
+  const agent={id:'main',followup:async m=>messages.push(m)}
+  const bridge=createMainSessionBridge({dataDir:dir,agents:{get:id=>id==='main'?agent:null,list:()=>[agent]},getConfig:()=>cfg,getAccountTag:()=>scope,now:()=>clock,getWatched:()=>[],getComments:()=>({rows:[]}),logger:{warn(){}}})
+  const src=readFileSync(new URL('../index.js',import.meta.url),'utf8'),begin=src.indexOf('    runOwnerChat:async('),end=src.indexOf('    // The planner can prioritize',begin)
+  const host=()=>new Function('cfg','refreshCfg','isLocalOwnerContactScope','trustedLifeAccountTag','accountBinding','mainSessionBridge','lifeAgentEvents','return ({'+src.slice(begin,end)+'}).runOwnerChat')(cfg,()=>{},()=>false,()=>scope,{generation:()=>0},bridge,r.events)
+  r=rig(dir,{native:true,now:()=>clock,seedThoughts:[secret],searchMemory:{
+   getRecentLifeVideoMemory:o=>{if(o.recentFallback===false&&o.queries?.length){recallCalls++;if(mode==='miss')return []}return retriever.contextualVisualRecall(o)},
+   validateLifeVideoMemory:o=>retriever.validateContextualVisualRecall(o),canLifeRecallPublicVideo:()=>true,
+   getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req),
+   getOwnerChatReadiness:()=>{const idle=bridge.idleContactCandidate(scope);return {...idle,mainAvailable:idle.eligible,idleEligible:idle.eligible,idleSourceKey:idle.sourceKey}},
+   runOwnerChat:async input=>{handed++;assert.ok(input.ownerContactTestCurrent());if(mode==='host-forget')clock+=14*86400000;return host()(input)}
+  },onContinuationPrompt:(p,action,id,revoke)=>{
+   if(p.startsWith('【Life 自主选择后的私域独处】')){
+    privateCalls++;assert.ok(p.includes(secret))
+    if(mode==='inner-forget')clock+=14*86400000
+    return {action:'consider_inner_life',intention_updates:[{op:'retain',text:'想继续理解潮水的规律'}]}
+   }
+   assert.ok(!p.includes(secret))
+   if(++turn===1)return {action:'recall_public_experience',id,recallQueries:['潮水涨落']}
+   if(turn===2){assert.equal(p.includes(note),mode!=='miss');assert.ok(!p.includes(omitted));if(mode==='revoke')revoke();if(mode==='switch')return {action:'resume_episode',id:targetId}}
+   if(mode==='switch')assert.ok(!p.includes(note))
+   return mode==='rest'?{action:'stop',stopReasonCode:'rest'}:['owner','host-forget','revoke'].includes(mode)?{action:'talk_to_owner',id:'owner-idle',reason:'想聊聊旧画面'}:{action:'consider_inner_life'}
+  }})
+  if(mode==='switch')targetId=r.store.beginHomeDiscovery('b'.repeat(24),candidates,scope).id
+  const result=await r.planner.tick()
+  assert.equal(recallCalls,1);assert.deepEqual(r.calls,['home'])
+  assert.equal(privateCalls,['inner','inner-forget','miss','switch'].includes(mode)?1:0,JSON.stringify(result))
+  assert.equal(handed,['owner','host-forget'].includes(mode)?1:0,JSON.stringify(result));assert.equal(messages.length,mode==='owner'?1:0)
+  if(privateCalls){const p=r.prompts.at(-1);assert.equal(p.includes(note),['inner','inner-forget'].includes(mode));assert.ok(!p.includes(omitted))}
+  if(messages.length){const p=messages[0].content[0].text;assert.ok(p.includes(note));assert.ok(!p.includes(secret)&&!p.includes(omitted));assert.equal(result.continuation.reason,'owner-contact-branch-queued')}
+  assert.equal(r.store.retainedThoughts(scope).length,['inner','miss','switch'].includes(mode)?2:1)
+ }finally{gateway.close()}
+}))

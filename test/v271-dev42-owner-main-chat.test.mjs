@@ -496,15 +496,15 @@ for(const mode of ['send','skip','forgotten-before-dispatch','account-changed-be
  }
 })
 
-for(const mode of ['send','skip','cooldown','forgotten-before-model','forgotten-before-dispatch','account-changed-before-dispatch'])test('fresh committed public observation becomes an exact optional owner contact cue: '+mode,async t=>{
- const h=harness(),dir=h.dir;let clock=at,plannerClock=at,account=scope,decisionPrompt='',handoffs=0
+for(const mode of ['send','expanded-exact','skip','cooldown','forgotten-before-model','forgotten-before-dispatch','account-changed-before-dispatch'])test('fresh committed public observation becomes an exact optional owner contact cue: '+mode,async t=>{
+ const h=harness(),dir=h.dir;let clock=at,plannerClock=at,account=scope,decisionPrompt='',handoffs=0,modelCalls=0
  const cfg={...config(),mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:15,autonomousPlannerEnabled:true,autonomousPlannerDailyLimit:6,autonomousPlannerMinutes:5,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}
  const journal=createLifeAgentEvents({stateDir:dir,getAccountTag:()=>account,now:()=>plannerClock})
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  const hookStart=source.indexOf('onPublicVisualExperiencesAdded:rows=>{'),hookEnd=source.indexOf(',admitMemoryDetails:',hookStart)
  assert.ok(hookStart>=0&&hookEnd>hookStart)
  const offer=new Function('lifeAgentEvents','instanceWork','cfg','automaticSession','accountBinding','trustedLifeAccountTag','publicVisualExperienceCueSource','return ({'+source.slice(hookStart,hookEnd)+'}).onPublicVisualExperiencesAdded')(journal,{isClosed:()=>false},cfg,{current:()=>true},{status:()=>({blocked:false})},()=>account,publicVisualExperienceCueSource)
- const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>account,getConfig:()=>cfg,now:()=>clock,onPublicVisualExperiencesAdded:offer})
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>account,getConfig:()=>cfg,now:()=>clock,onPublicVisualExperiencesAdded:offer,admitMemoryDetails:()=>true})
  t.after(()=>{gateway.close();h.cleanup()})
  const title='生活中的制作过程',note='亲手绘制小工具的界面并演示怎样使用',later='完全不同的后来画面，不是原交流契机'
  const event={kind:'watch',key:'video-explore:exact-fresh',bvid:'BV1234567890',title,at:at-2000,accountTag:scope,visualObservationState:'fresh',experience:{source:'bili-life',metadata:true,vision:true,evidenceSchema:'life-video-evidence/v1',visualReceipt:{source:'low-resolution-preview',frameCount:2},visualSceneNotes:[note]}}
@@ -517,6 +517,11 @@ for(const mode of ['send','skip','cooldown','forgotten-before-model','forgotten-
   {...event,key:'video-explore:metadata',experience:{source:'bili-life',metadata:true,evidenceSchema:'life-video-evidence/v1'}},
   {...event,key:'video-explore:other-account',accountTag:'b'.repeat(16)}])
  assert.deepEqual(journal.peek().map(x=>x.id),[cue.id])
+ const expandedNote='已展开的深层历史画面，与精确来源分开'
+ if(mode==='expanded-exact'){
+  const parent=gateway.videoEvidenceTrace({accountTag:scope,bvid:event.bvid})[0].memoryId
+  assert.ok(gateway.attachMemoryDetails({memoryId:parent,accountTag:scope,sourceProof:{},fragments:[{fragmentId:'expanded-0001',type:'observed-scene',content:expandedNote,certainty:'model-observation',sourceRef:'verified:observation:sample1',timeAnchorMs:[8000,8000],uncertainties:[]}]}).ok)
+ }
  if(mode==='forgotten-before-model'){clock+=30*86400000;assert.ok(journal.peek().some(e=>e.id===cue.id))}
  const retriever=createMemoryRetriever({getMemories:()=>[],getConfig:()=>cfg,now:()=>clock,getEpisodeCandidates:o=>gateway.semanticCandidates(o),getVisualExperiences:o=>gateway.recentVisualExperienceContext(o)})
  const bridge=h.make(),begin=source.indexOf('    runOwnerChat:async('),end=source.indexOf('    // The planner can prioritize',begin)
@@ -524,12 +529,13 @@ for(const mode of ['send','skip','cooldown','forgotten-before-model','forgotten-
  if(mode==='cooldown'){const prior=scope+':'+ 'f'.repeat(24);assert.equal(bridge.reserveOwnerContact({sourceKey:prior,channel:'main'}).ok,true);assert.equal(bridge.settleOwnerContact({sourceKey:prior,status:'queued'}).ok,true)}
  const planner=createAutonomousPlanner({dataDir:dir,getConfig:()=>cfg,now:()=>plannerClock,getLifeAccountTag:()=>account,getLifeEvents:()=>journal.peek(),getLifeEventStatus:()=>journal.status(),getTodos:()=>[],settleLifeEvents:(ids,why)=>journal.settle(ids,why),offerLifeWake:e=>journal.offer(e),
   getRecentLifeVideoMemory:o=>retriever.contextualVisualRecall(o),validateLifeVideoMemory:o=>retriever.validateContextualVisualRecall(o),
+  ...(mode==='expanded-exact'?{getLifeVideoDetailRecall:o=>gateway.recallVideoDetails(o)}:{}),
   getOwnerChatReadiness:()=>{if(mode==='owner-disabled')return {eligible:false};const idle=bridge.idleContactCandidate(scope);return {...idle,mainAvailable:idle.eligible,idleEligible:idle.eligible,idleSourceKey:idle.sourceKey}},
-  runOwnerChat:async input=>{handoffs++;assert.equal(input.id,cue.id);assert.equal(input.ownerLifeContext.exactObservation,true);assert.equal(input.ownerLifeContext.visualExperiences.length,1);assert.equal(input.ownerLifeContext.visualExperiences[0].ownerObservationEventId,cue.id);assert.ok(input.ownerLifeContext.visualExperiences[0].untrustedSceneNotes.includes(note));if(mode==='forgotten-before-dispatch')clock+=30*86400000;if(mode==='account-changed-before-dispatch')account='b'.repeat(16);return host(input)},
-  invokeModel:async prompt=>{decisionPrompt=prompt;return JSON.stringify((mode==='skip'||mode==='forgotten-before-model'||mode==='cooldown'&&plannerClock===at)?{action:'skip'}:{action:'talk_to_owner',id:cue.id,reason:'想讨论制作工具的新想法'})},reflectionStatus:()=>({canAutoReflect:false,pending:0}),executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
+  runOwnerChat:async input=>{handoffs++;assert.equal(input.id,cue.id);assert.equal(input.ownerLifeContext.exactObservation,true);assert.equal(input.ownerLifeContext.visualHistory,undefined);assert.equal(input.ownerLifeContext.visualExperiences.length,1);assert.equal(input.ownerLifeContext.visualExperiences[0].ownerObservationEventId,cue.id);assert.ok(input.ownerLifeContext.visualExperiences[0].untrustedSceneNotes.includes(note));if(mode==='forgotten-before-dispatch')clock+=30*86400000;if(mode==='account-changed-before-dispatch')account='b'.repeat(16);return host(input)},
+  invokeModel:async prompt=>{decisionPrompt=prompt;if(mode==='expanded-exact'&&modelCalls++===0)return JSON.stringify({recallVideoBvid:event.bvid});return JSON.stringify((mode==='skip'||mode==='forgotten-before-model'||mode==='cooldown'&&plannerClock===at)?{action:'skip'}:{action:'talk_to_owner',id:cue.id,reason:'想讨论制作工具的新想法'})},reflectionStatus:()=>({canAutoReflect:false,pending:0}),executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
  const result=await planner.tick({force:true})
  if(!['cooldown','forgotten-before-model'].includes(mode)){assert.ok(decisionPrompt.includes(note));assert.ok(decisionPrompt.includes(cue.id));assert.ok(!decisionPrompt.includes(later))}
- if(mode==='send'){assert.equal(result.result,'owner-chat-queued');assert.equal(h.calls.length,1);const message=h.calls[0].content[0].text;assert.match(message,/本次交流所对应的精确公开抽样观察/);assert.ok(message.includes(note));assert.ok(!message.includes(later));assert.ok(!journal.peek().some(e=>e.id===cue.id))}
+ if(['send','expanded-exact'].includes(mode)){if(mode==='expanded-exact')assert.ok(decisionPrompt.includes(expandedNote));assert.equal(result.result,'owner-chat-queued');assert.equal(h.calls.length,1);const message=h.calls[0].content[0].text;assert.match(message,/本次交流所对应的精确公开抽样观察/);assert.ok(message.includes(note));assert.ok(!message.includes(later));assert.ok(!message.includes(expandedNote));assert.ok(!journal.peek().some(e=>e.id===cue.id))}
  else{assert.equal(h.calls.length,0);assert.equal(handoffs,['forgotten-before-dispatch','account-changed-before-dispatch'].includes(mode)?1:0);if(mode==='cooldown'){assert.ok(journal.peek().some(e=>e.id===cue.id));plannerClock=clock=at+30*60_000;h.setTime(plannerClock);const after=await planner.tick({force:true});assert.equal(after.result,'owner-chat-queued');assert.equal(h.calls.length,1);assert.ok(h.calls[0].content[0].text.includes(note));}if(mode==='forgotten-before-model')assert.ok(!decisionPrompt.includes(note))}
 })
 
