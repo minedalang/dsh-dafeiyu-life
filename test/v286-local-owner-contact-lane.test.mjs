@@ -32,7 +32,8 @@ function plannerFixture(t,{answer='{"action":"talk_to_owner","id":"owner-idle","
     getLifeEvents:()=>{throw Error('local-only lane must not read platform events')},
     getLifeEventStatus:()=>{throw Error('local-only lane must not read platform status')},
     getLifeCapabilities:()=>{throw Error('local-only lane must not inspect platform capabilities')},
-    getLifeVoice:()=> '本地角色语境',getRetainedThoughts:s=>ledger.retainedThoughts(s),updateRetainedThoughts:r=>ledger.updateThoughts(r),...extra,
+    getLifeVoice:()=> '本地角色语境',getRetainedThoughts:s=>ledger.retainedThoughts(s),hasRetainedThoughts:s=>ledger.hasRetainedThoughts(s),updateRetainedThoughts:r=>ledger.updateThoughts(r),...extra,
+    getLocalInnerExperiences:options=>{const x=extra.getLocalInnerExperiences?.(options);return options.availabilityOnly?Boolean(x?.rows?.length&&x.isCurrent()):x},
     invokeModel:async prompt=>{modelCalls++;calls.push(prompt);onModel({setScope:v=>scope=v,setGeneration:v=>generation=v});return typeof answer==='function'?answer(prompt):answer},
     runOwnerChat:async args=>{ownerCalls++;traces.push(args);return {ok:true,queued:true,delivered:false,reason:'host-followup-accepted'}},
     beginDecisionTrace:()=>({id:'trace-local',step:(stage,fields)=>traces.push({stage,...fields}),finish:row=>traces.push({finish:row})}),
@@ -282,4 +283,31 @@ for(const mode of ['revise','release','retain','skip','contact','budget','source
  const out=await x.planner.tick();assert.equal(out.result,mode==='skip'?'voluntary-rest':mode==='contact'?'owner-chat-queued':['source-revoked','thought-revoked','generation'].includes(mode)?'local-scope-changed':'inner-life-considered',JSON.stringify(out))
  const expanded=!['skip','contact','budget'].includes(mode);assert.equal(privateCalls,expanded?1:0);assert.equal(x.modelCalls,expanded?2:1);assert.equal(x.planner.status().runs,expanded?2:1)
  assert.equal(x.ownerCalls,mode==='contact'?1:0);assert.deepEqual(x.ledger.retainedThoughts(SCOPE).map(r=>r.text),['release','thought-revoked'].includes(mode)?[]:['revise','retain'].includes(mode)?[revised]:[thought]);assert.ok(!JSON.stringify(x.planner.status()).includes(summary))
+})
+
+for(const action of ['talk_to_owner','skip','consider_inner_life','budget'])test('A2b local mixed admission projects availability, not private rows: '+action,async t=>{
+ const thought='只供独处的私密想法：以后继续想想风',summary='只供独处的真实本地经历';let x,thoughtReads=0,experienceReads=0,presenceReads=0
+ x=plannerFixture(t,{extra:{
+  getLocalInnerExperiences:({availabilityOnly})=>{
+   if(availabilityOnly){presenceReads++;return {rows:[{summary}],isCurrent:()=>true}}
+   experienceReads++;return {rows:[{summary}],isCurrent:()=>true}
+  },
+  getRetainedThoughts:tag=>{thoughtReads++;return x.ledger.retainedThoughts(tag)},
+ },answer:p=>{
+  if(p.startsWith('【Life 自主选择后的私域独处】')){
+   assert.ok(thoughtReads>0&&experienceReads>0);assert.ok(p.includes(thought)&&p.includes(summary));assert.ok(p.includes('本地角色语境'))
+   return JSON.stringify({action:'consider_inner_life'})
+  }
+  assert.ok(presenceReads>0);assert.equal(thoughtReads,0);assert.equal(experienceReads,0)
+  assert.ok(!p.includes(thought)&&!p.includes(summary));assert.doesNotMatch(p,/intention_updates/)
+  return JSON.stringify(action==='talk_to_owner'?{action,id:'owner-idle'}:{action:action==='budget'?'consider_inner_life':action})
+ }})
+ assert.ok(x.ledger.updateThoughts({accountTag:SCOPE,offered:[],updates:[{op:'retain',text:thought}],isCurrent:()=>true}).ok)
+ assert.equal(x.ledger.hasRetainedThoughts(SCOPE),true);assert.equal(x.ledger.hasRetainedThoughts('c'.repeat(16)),false)
+ if(action==='budget')x.cfg.autonomousPlannerDailyLimit=1
+ const result=await x.planner.tick()
+ assert.equal(result.result,action==='talk_to_owner'?'owner-chat-queued':action==='skip'?'voluntary-rest':'inner-life-considered')
+ assert.equal(x.modelCalls,action==='consider_inner_life'?2:1)
+ if(action!=='consider_inner_life'){assert.equal(thoughtReads,0);assert.equal(experienceReads,0)}
+ assert.deepEqual(x.ledger.retainedThoughts(SCOPE).map(row=>row.text),[thought])
 })

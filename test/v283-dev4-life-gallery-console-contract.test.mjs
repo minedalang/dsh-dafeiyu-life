@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 import {neuralProjectionKey} from '../lib/memory-neural-projection.mjs'
+import {EPISODIC_MAX_EPISODES} from '../lib/episodic-limits.mjs'
 const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
 const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
 const server=readFileSync(new URL('../index.js',import.meta.url),'utf8')
@@ -86,7 +87,7 @@ test('neural deep endpoint binds opaque current node to the Life Gateway rather 
     const ctx={req:{method:'GET',socket:{remoteAddress:peer},headers:{host:'127.0.0.1:8000',origin:'http://127.0.0.1:8000'}},
       path:'/api/bili-duty/main-session/memory/neural/deep',url:new URL('http://127.0.0.1:8000/x?node='+node+'&source='+record.id),
       res:{setHeader(){}},trustedLifeAccountTag:()=> 'a'.repeat(16),hasCredential:()=>true,
-      accountBinding:{status:()=>({blocked:false})},lifeMemory,neuralProjectionKey,validBv:x=>/^BV[A-Za-z0-9]{10}$/.test(x),
+      accountBinding:{status:()=>({blocked:false})},lifeMemory,neuralProjectionKey,EPISODIC_MAX_EPISODES,validBv:x=>/^BV[A-Za-z0-9]{10}$/.test(x),
       sendJson:(_res,status,payload)=>({status,payload})}
     runInNewContext('async function invoke(){'+server.slice(start,end)+'} globalThis.invoke=invoke',ctx)
     return ctx.invoke()

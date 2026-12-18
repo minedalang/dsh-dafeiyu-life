@@ -337,16 +337,21 @@ test('thought batch is atomic: unknown references, secret text, switch, lock and
   assert.equal(readFileSync(path,'utf8'),before)
 }))
 
-test('ordinary Life model can retain, revise and release independently of rest, with no extra call or tool',()=>makeHome(async dir=>{
+test('ordinary Life retains, revises and releases only in its chosen private step, with no tool',()=>makeHome(async dir=>{
   const clock={value:T};const store=opportunities(dir,clock);let calls=0,phase=0,promptSeen='',generation=0
   const agent=createAutonomousPlanner({dataDir:dir,now:()=>clock.value,getConfig:()=>({...cfg,homeRecommendationsEnabled:true}),getLifeAccountTag:()=>ACCOUNT,getLifeAccountGeneration:()=>generation,
     getTodos:()=>[],getLifeOpportunities:()=>store.list(),getRetainedThoughts:x=>store.retainedThoughts(x),updateRetainedThoughts:x=>store.updateThoughts(x),
     getLifeCapabilities:()=>[{id:'bilibili.video-explore',risk:'read'}],
-    invokeModel:async prompt=>{calls++;promptSeen=prompt;const old=store.retainedThoughts(ACCOUNT);if(phase===0)return JSON.stringify({action:'skip',intention_updates:[{op:'retain',text:'我想了解星星的光'},{op:'retain',text:'以后想和主人聊聊'}]});if(phase===1)return JSON.stringify({action:'skip',intention_updates:[{op:'revise',id:old[0].id,text:'想了解星星的颜色'},{op:'release',id:old[1].id}]});if(phase===2){generation++;return JSON.stringify({action:'skip',intention_updates:[{op:'release',id:old[0].id}]})}return JSON.stringify({action:'skip'})},
+    invokeModel:async prompt=>{calls++;promptSeen=prompt;const old=store.retainedThoughts(ACCOUNT);
+      if(!prompt.startsWith('【Life 自主选择后的私域独处】')){assert.doesNotMatch(prompt,/intention_updates/);return JSON.stringify({action:'consider_inner_life'})}
+      if(phase===0)return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'retain',text:'我想了解星星的光'},{op:'retain',text:'以后想和主人聊聊'}]});
+      if(phase===1)return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'revise',id:old[0].id,text:'想了解星星的颜色'},{op:'release',id:old[1].id}]});
+      if(phase===2){generation++;return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'release',id:old[0].id}]})}
+      return JSON.stringify({action:'consider_inner_life'})},
     executeRead:async()=>{assert.fail('not a read')},updateTodo:async()=>{assert.fail('not a todo')},reflect:async()=>{assert.fail('not reflection')}})
-  assert.equal((await agent.tick()).action,'skip');assert.match(promptSeen,/intention_updates/);assert.equal(calls,1);assert.equal(store.retainedThoughts(ACCOUNT).length,2)
-  phase=1;clock.value+=6*60_000;assert.equal((await agent.tick()).action,'skip');assert.match(promptSeen,/我想了解星星的光/);assert.equal(calls,2);assert.equal(store.retainedThoughts(ACCOUNT)[0].text,'想了解星星的颜色')
-  phase=2;clock.value+=6*60_000;await agent.tick();assert.equal(calls,3);assert.equal(store.retainedThoughts(ACCOUNT).length,1)
+  assert.equal((await agent.tick()).action,'consider_inner_life');assert.match(promptSeen,/intention_updates/);assert.equal(calls,2);assert.equal(store.retainedThoughts(ACCOUNT).length,2)
+  phase=1;clock.value+=6*60_000;assert.equal((await agent.tick()).action,'consider_inner_life');assert.match(promptSeen,/我想了解星星的光/);assert.equal(calls,4);assert.equal(store.retainedThoughts(ACCOUNT)[0].text,'想了解星星的颜色')
+  phase=2;clock.value+=6*60_000;await agent.tick();assert.equal(calls,6);assert.equal(store.retainedThoughts(ACCOUNT).length,1)
 }))
 
 test('CP4 recently revised thought stays offered without changing ledger order or scope',()=>makeHome(async dir=>{
@@ -363,7 +368,7 @@ test('CP4 recently revised thought stays offered without changing ledger order o
  const agent=createAutonomousPlanner({dataDir:dir,now:()=>clock.value,getConfig:()=>({...cfg,homeRecommendationsEnabled:true}),getLifeAccountTag:()=>ACCOUNT,
   getTodos:()=>[],getLifeOpportunities:()=>store.list(),getRetainedThoughts:s=>store.retainedThoughts(s),updateRetainedThoughts:req=>store.updateThoughts(req),
   getLifeCapabilities:()=>[{id:'bilibili.video-explore',risk:'read'}],
-  invokeModel:async p=>{prompt=p;return JSON.stringify({action:'skip',intention_updates:[{op:'release',id:original[0].id}]})},
+  invokeModel:async p=>{prompt=p;if(!p.startsWith('【Life 自主选择后的私域独处】'))return JSON.stringify({action:'consider_inner_life'});return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'release',id:original[0].id}]})},
   executeRead:async()=>assert.fail(),updateTodo:async()=>assert.fail(),reflect:async()=>assert.fail()})
  await agent.tick()
  const offered=prompt.split('【自己选择保留的想法，仅内部生活理解】')[1].split('。')[0]

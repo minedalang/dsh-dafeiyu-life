@@ -78,7 +78,7 @@ test('内置长期记忆随大肥鱼业务备份恢复，外部 fish-memory 不�
   const dir=temp(),dst=temp();try{
     mkdirSync(join(dir,'long-term-memory'));writeFileSync(join(dir,'long-term-memory','dafeiyu.json'),JSON.stringify({version:3,scope:'dafeiyu-identity',policy:{},memories:[],traces:[],deleted:[]}))
     assert.equal(allowedPath('long-term-memory/dafeiyu.json'),true);assert.equal(allowedPath('fish-memory/abc.json'),false)
-    const b=createBackup({root:dir,config:{mainSessionMemoryEnabled:true},sqlite:{},version:'2.4.79'});assert.ok(b.files['long-term-memory/dafeiyu.json']);restoreBackupFiles(dst,b);assert.match(readFileSync(join(dst,'long-term-memory','dafeiyu.json'),'utf8'),/"version":3/)
+    const b=createBackup({root:dir,config:{mainSessionMemoryEnabled:true},sqlite:{},version:'2.4.79'});assert.ok(b.files['long-term-memory/dafeiyu.json']);restoreBackupFiles(dst,b);assert.equal(JSON.parse(readFileSync(join(dst,'long-term-memory','dafeiyu.json'),'utf8')).version,3)
   }finally{rmSync(dir,{recursive:true,force:true});rmSync(dst,{recursive:true,force:true})}
 })
 

@@ -363,3 +363,15 @@ test('copied video menu is rejected, then corrected only via existing bounded ch
  assert.equal(parseContinuationDecision(raw,menu).reason,'invalid-model-output');assert.equal(continuationTargetDiagnostic(raw,menu),'unexpected-video-list');assert.match(continuationReselectionFeedback(raw,menu),/单个 bvid/);
  const write=[{action:'like_video',id:'a'.repeat(24),bvid:BV}];assert.notEqual(continuationTargetDiagnostic(JSON.stringify({action:'like_video',videos:[{bvid:BV}]}),write),'unexpected-video-list');
 }));
+
+test('A4 continuation final prompt never replays old raw public-search queries from the history adapter',()=>{
+ const legacy='合成旧私域搜索词蓝瓷窗',verified='海岸地貌'
+ const history=[{action:'search',at:123,publicTopic:legacy},{action:'inspect-video',at:124,bvid:BV},{action:'search',at:125,publicTopic:verified}]
+ const original=structuredClone(history)
+ const prompt=continuationPrompt([{action:'stop',id:'stop'}],'',{episodeHistory:history,publicSearchTopics:[verified]})
+ assert.ok(!prompt.includes(legacy))
+ assert.ok(prompt.includes(verified))
+ assert.ok(prompt.includes(BV))
+ assert.match(prompt,/"action":"search"/)
+ assert.deepEqual(history,original)
+})

@@ -473,14 +473,15 @@ for(const scenario of ['unique','ambiguous','mismatch','budget','still-invalid',
 }))
 
 // One original outer decision, one isolated search decision, one original continuation.
-test('CP2 thoughts are delivered to original Life decisions but never to isolated public search',()=>inDir(async dir=>{
+test('A2b retained thoughts stay out of the original mixed Life and isolated public search decisions',()=>inDir(async dir=>{
  const marker='我想以后慢慢理解那件难以描述的事'
- const x=topicRig(dir,{thoughts:true,answers:[{...entryChoice,intention_updates:[{op:'retain',text:marker}]},(life,prompt)=>{assert.doesNotMatch(prompt,new RegExp(marker));assert.doesNotMatch(prompt,/intention_updates|publicTopicProposal/);return newTopic},(life,prompt)=>{
-   const [row]=life.retainedThoughts(TAG);assert.match(prompt,new RegExp(marker));assert.ok(prompt.includes(row.id));return {...later,intention_updates:[{op:'revise',id:row.id,text:'现在想先安静一会儿'},{op:'retain',text:'以后再了解另外一个问题'}]}
+ const x=topicRig(dir,{thoughts:true,answers:[(life,p)=>{assert.ok(!p.includes(marker));assert.doesNotMatch(p,/intention_updates/);return entryChoice},(life,prompt)=>{assert.doesNotMatch(prompt,new RegExp(marker));assert.doesNotMatch(prompt,/intention_updates|publicTopicProposal/);return newTopic},(life,prompt)=>{
+   const [row]=life.retainedThoughts(TAG);assert.ok(!prompt.includes(marker)&&!prompt.includes(row.id));return later
  }]})
+ assert.ok(x.life.updateThoughts({accountTag:TAG,offered:[],updates:[{op:'retain',text:marker}],isCurrent:()=>true}).ok)
  const result=await x.planner.tick();assert.equal(result.action,'search_public_topic');assert.equal(result.result,'verified-search-results');assert.match(result.continuation.reason,/fish-chose-later/)
  assert.equal(x.prompts.length,3);assert.equal(x.planner.status().runs,3);assert.deepEqual(x.reads,[newTopic.topic]);assert.equal(x.updates.length,0)
- assert.deepEqual(x.life.retainedThoughts(TAG).map(row=>row.text),['现在想先安静一会儿','以后再了解另外一个问题'])
+ assert.deepEqual(x.life.retainedThoughts(TAG).map(row=>row.text),[marker])
 }))
 test('CP2 invalid outer action cannot retain and an invalid sidecar cannot widen a valid action',()=>inDir(async dir=>{
  const x=topicRig(dir,{thoughts:true,answers:[{action:'search_public_topic',topic:'unoffered',intention_updates:[{op:'retain',text:'不能保存这个想法'}]}]})
@@ -494,7 +495,7 @@ for(const mode of ['accept','rewrite','stop','model-generation','read-generation
  const thought='和主人私下聊过之后想了解深海生物发光的原理',newThought='以后想和主人讨论这次私人交流',proposal='深海生物发光原理',rewritten='海洋生物冷光现象'
  const final=mode==='rewrite'?rewritten:proposal
  const x=topicRig(dir,{thoughts:true,daily:mode==='budget'?1:12,scenario:mode,rows:mode==='accepted'?[{id:'todo-promise',type:'search_videos',topic:proposal,status:'deferred',title:'已接受待办',createdAt:NOW-1000,nextAt:NOW+3600000}]:[],answers:[
-  (life,p)=>{assert.ok(p.includes(thought));assert.ok(p.includes(life.retainedThoughts(TAG)[0].id));if(mode==='budget'){assert.doesNotMatch(p,/public_topic_proposal|"action":"search_public_topic"/);assert.match(p,/"action":"consider_inner_life"/);return {action:'consider_inner_life'}}assert.doesNotMatch(p,/public_topic_proposal/);return {...entryChoice,public_topic_proposal:'合成私人展览代号与计划',intention_updates:[{op:'retain',text:newThought}]}},
+  (life,p)=>{assert.equal(p.includes(thought),mode==='budget');assert.equal(p.includes(life.retainedThoughts(TAG)[0].id),mode==='budget');if(mode==='budget'){assert.doesNotMatch(p,/public_topic_proposal|"action":"search_public_topic"/);assert.match(p,/"action":"consider_inner_life"/);return {action:'consider_inner_life'}}assert.doesNotMatch(p,/public_topic_proposal/);return {...entryChoice,public_topic_proposal:'合成私人展览代号与计划'}},
   (life,p)=>{const data=JSON.parse(p.split('\n').at(-1));assert.equal(data.publicTopicProposal,undefined);assert.ok(!p.includes('合成私人展览代号与计划'));assert.ok(!p.includes(thought)&&!p.includes(newThought));for(const row of life.retainedThoughts(TAG))assert.ok(!p.includes(row.id));assert.doesNotMatch(p,/PRIVATE_|intention_updates/);return mode==='stop'?{action:'stop'}:{action:'search',topic:final}},later]})
  assert.equal(x.life.updateThoughts({accountTag:TAG,offered:[],updates:[{op:'retain',text:thought}],isCurrent:()=>true}).ok,true)
  if(mode==='duplicate')assert.equal(x.life.beginPublicTopicExploration(proposal,{ok:true,topic:proposal,videos:[{bvid:'BV1abcde5678',title:'既有公开活动'}]},TAG).ok,true)
@@ -504,7 +505,7 @@ for(const mode of ['accept','rewrite','stop','model-generation','read-generation
  const success=['accept','rewrite'].includes(mode),read=['accept','rewrite','read-generation','read-revoked','empty','mismatched'].includes(mode)
  assert.deepEqual(x.reads,read?[final]:[]);assert.equal(x.memories.length,success?1:0);assert.equal(x.episodes.filter(e=>e.action==='search_public_topic').length,success?1:0)
  if(mode==='budget'){assert.equal(out.result,'inner-life-considered');assert.equal(x.planner.status().runs,1)}
- assert.equal(x.prompts.length,success?3:mode==='budget'?1:2,JSON.stringify(out));assert.deepEqual(x.life.retainedThoughts(TAG).map(x=>x.text),mode==='budget'?[thought]:[thought,newThought]);assert.equal(x.updates.length,0)
+ assert.equal(x.prompts.length,success?3:mode==='budget'?1:2,JSON.stringify(out));assert.deepEqual(x.life.retainedThoughts(TAG).map(x=>x.text),[thought]);assert.equal(x.updates.length,0)
  if(success){assert.equal(out.result,'verified-search-results');assert.deepEqual(x.life.intentions({includeClosed:true})[0].publicSearchTopics,[final]);assert.match(out.continuation.reason,/fish-chose-later/)}
  else assert.equal(x.life.intentions({includeClosed:true}).length,mode==='duplicate'?1:0)
 }))
@@ -514,13 +515,13 @@ for(const mode of ['copy','same-turn-copy','bad-shape','link','identity','secret
  const decision={action:mode==='wrong-action'?'skip':'search_public_topic',public_topic_proposal:proposal,...(mode==='wrong-extra'?{reason:'不应通过的理由'}:{}),...(mode==='same-turn-copy'?{intention_updates:[{op:'retain',text:proposal}]}:{})}
  const x=topicRig(dir,{thoughts:mode!=='unoffered',mode:mode==='shadow'?'shadow':'active',answers:[decision,(life,p)=>{assert.ok(!Object.hasOwn(JSON.parse(p.split('\n').at(-1)),'publicTopicProposal'));assert.ok(!p.includes(thought));return {action:'stop'}}]})
  assert.equal(x.life.updateThoughts({accountTag:TAG,offered:[],updates:[{op:'retain',text:thought}],isCurrent:()=>true}).ok,true)
- await x.planner.tick();assert.equal(x.prompts.filter(p=>p.includes('【Life 公开主题独立上下文】')).length,['shadow','wrong-action','wrong-extra'].includes(mode)?0:1);assert.deepEqual(x.reads,[]);assert.deepEqual(x.memories,[]);assert.deepEqual(x.life.retainedThoughts(TAG).map(x=>x.text),mode==='same-turn-copy'?[thought,proposal]:[thought]);assert.equal(x.life.intentions({includeClosed:true}).length,0)
+ await x.planner.tick();assert.equal(x.prompts.filter(p=>p.includes('【Life 公开主题独立上下文】')).length,['shadow','wrong-action','wrong-extra','same-turn-copy'].includes(mode)?0:1);assert.deepEqual(x.reads,[]);assert.deepEqual(x.memories,[]);assert.deepEqual(x.life.retainedThoughts(TAG).map(x=>x.text),[thought]);assert.equal(x.life.intentions({includeClosed:true}).length,0)
 }))
 
 for(const mode of ['refine','stop','bad-copy','time-window','invalid-final'])test('CP3-D public knowledge proposal continuation refinement: '+mode,()=>inDir(async dir=>{
  const thought='鸟类飞行结构',proposal='鸟翼空气动力学',final='鸟类滑翔的物理原理'
  let x
- x=topicRig(dir,{thoughts:true,answers:[entryChoice,newTopic,(life,p)=>{assert.doesNotMatch(p,/public_topic_proposal/);assert.ok(p.includes(thought));return {action:'search_public_topic',id:life.continuations()[0].id,public_topic_proposal:mode==='bad-copy'?thought:proposal}},(life,p)=>{
+ x=topicRig(dir,{thoughts:true,answers:[entryChoice,newTopic,(life,p)=>{assert.doesNotMatch(p,/public_topic_proposal/);assert.ok(!p.includes(thought));return {action:'search_public_topic',id:life.continuations()[0].id,public_topic_proposal:mode==='bad-copy'?thought:proposal}},(life,p)=>{
    assert.equal(JSON.parse(p.split('\n').at(-1)).publicTopicProposal,undefined);assert.ok(!p.includes(thought));assert.ok(!p.includes(life.retainedThoughts(TAG)[0].id));if(mode==='time-window')x.advance(195001);return mode==='stop'?{action:'stop'}:mode==='invalid-final'?{action:'search',topic:'https://example.test'}:{action:'search',topic:final}},later]})
  assert.equal(x.life.updateThoughts({accountTag:TAG,offered:[],updates:[{op:'retain',text:thought}],isCurrent:()=>true}).ok,true)
  const out=await x.planner.tick();assert.equal(out.result,'verified-search-results');assert.deepEqual(x.reads,['refine','bad-copy'].includes(mode)?[newTopic.topic,final]:[newTopic.topic]);assert.equal(x.memories.length,['refine','bad-copy'].includes(mode)?2:1);assert.equal(x.life.intentions({includeClosed:true}).length,1)
@@ -533,7 +534,7 @@ for(const mode of ['refine','stop','bad-copy','time-window','invalid-final'])tes
 test('A4 retained private topic removed during isolated query cannot enter adapter or search ledger',()=>inDir(async dir=>{
  const secret='合成展览蓝瓷窗的未公开时间安排',thought='我私下记得'+secret+'，想先把这件事放下',independent='潮汐与海岸地貌'
  const x=topicRig(dir,{thoughts:true,answers:[(life,p)=>{
-  assert.ok(p.includes(thought))
+  assert.ok(!p.includes(thought))
   return {...entryChoice,public_topic_proposal:secret}
  },(life,p)=>{
   assert.ok(!p.includes(secret));assert.doesNotMatch(p,/publicTopicProposal|intention_updates/)

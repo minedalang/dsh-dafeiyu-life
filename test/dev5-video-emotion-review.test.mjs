@@ -786,7 +786,7 @@ for(const mode of ['normal','skim','omit','duplicate','old-ref','cache','no-rece
     const action=view(prompt,'【本轮已独立核验的实际行动】'),video=view(prompt,'【本轮新鲜视频观察】')
     if(calls===1){assert.equal(action,null);assert.equal(video,null);return JSON.stringify({action:'execute_read',id:parent.id})}
     if(calls===2&&mode==='overflow'){
-     const prefix=JSON.stringify({action:'execute_read',id:children[0].id,intention_updates:[{op:'retain',text:thought}]})
+     const prefix=JSON.stringify({action:'execute_read',id:children[0].id})
      return (prefix.padEnd(4096)+'{}').slice(0,maxChars)
     }
     if(calls===2){assert.equal(Boolean(action),mode!=='legacy-parent');assert.equal(video,null);parentRef=action?.observation_ref||'';return JSON.stringify({action:'execute_read',id:children[0].id,viewDepth:mode==='skim'?'skim':'standard',...(mode==='normal'?{intention_updates:[{op:'retain',text:thought},{op:'retain',text:otherThought}]}:{}),...(parentRef?{observation_feelings:[{observation_ref:parentRef,emotion_imprint:0}]}:{})}).slice(0,maxChars)}
@@ -825,7 +825,7 @@ for(const mode of ['normal','skim','omit','duplicate','old-ref','cache','no-rece
  assert.equal(actionSettles,mode==='legacy-parent'?0:mode==='skim'?2:1)
  assert.equal(videoSettles,['normal','legacy-parent','forgotten','settlement-failure'].includes(mode)?1:0)
  assert.equal(state.snapshot().history.some(x=>x.source==='video-model'),mode==='normal')
- if(mode==='normal'){assert.match(thoughtPrompts[1],/intention_updates/);assert.ok(thoughtPrompts[2].includes(thought));assert.deepEqual(store.retainedThoughts(account).map(x=>x.text),['以后想继续了解这个故事',otherThought])}
+ if(mode==='normal'){for(const prompt of thoughtPrompts){assert.doesNotMatch(prompt,/intention_updates/);assert.ok(!prompt.includes(thought)&&!prompt.includes(otherThought))}assert.deepEqual(store.retainedThoughts(account),[])}
 })
 
 for(const mode of ['normal','cached','unclaimed','switch-during-read','wrong-result','emotion-off','non-role'])test('main Session explicit TODO exact observation: '+mode,async t=>{

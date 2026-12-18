@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync} from 'node:fs'
+import {mkdtempSync,rmSync,mkdirSync,writeFileSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
@@ -123,4 +123,49 @@ test('A7 ordinary backup restore preserves a restricted live revision and does n
   assert.deepEqual(long.activeRecognitions(),[])
   assert.equal(long.list().find(row=>row.id===id).text,secret)
  }finally{memory.close();rmSync(root,{recursive:true,force:true})}
+})
+
+test('A7 ordinary backup and legacy import cannot resurrect a restricted reflection under a different row ID',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'dsh-revision-live-')),oldRoot=mkdtempSync(join(tmpdir(),'dsh-revision-old-'))
+ const {createLongTermMemory}=await import('../lib/long-term-memory.mjs')
+ const accountTag='a'.repeat(16),getConfig=()=>({mainSessionMemoryEnabled:true,mainSessionId:'main'})
+ const live=createLongTermMemory({dataDir:root,dshHome:oldRoot,getConfig,defineTool:x=>x})
+ const old=createLongTermMemory({dataDir:oldRoot,getConfig,defineTool:x=>x})
+ const item={text:'我逐渐理解耐心观察海岸本身也有意义。',sourceKey:'life-reflection:fixture-exact-origin',candidateIds:['c-abc123'],kind:'recognition',reflectionContinuity:{kind:'recognition',accountTag}}
+ try{
+  const local=live.addReflectedMemories([item]).rows[0]
+  const alias=old.addReflectedMemories([item]).rows[0]
+  const other=old.addReflectedMemories([{...item,text:'我认为持续比较不同画面很有意思。',sourceKey:'life-reflection:fixture-unrelated'}]).rows[0]
+  assert.notEqual(local.id,alias.id)
+  const snapshot=createBackup({root:oldRoot,config:{}})
+  const secret='私下合成认识：我想起尚未公开的蓝瓷窗安排。'
+  assert.equal(live.updateRecognition({accountTag,id:local.id,op:'revise',text:secret,isCurrent:()=>true}).ok,true)
+  restoreBackupFiles(root,snapshot)
+  assert.equal(live.activeRecognitions().find(x=>x.id===local.id).text,secret)
+  assert.equal(live.list().some(x=>x.id===alias.id),false)
+  assert.equal(live.activeMemories().some(x=>x.id===other.id),true)
+  assert.equal(live.updateRecognition({accountTag,id:local.id,op:'release',isCurrent:()=>true}).ok,true)
+  assert.equal(live.remove(local.id),true)
+  restoreBackupFiles(root,snapshot)
+  assert.equal(live.list().some(x=>x.id===alias.id||x.id===local.id),false)
+  const authority=JSON.parse(createLifeMemoryBackup(root).files['long-term-memory/dafeiyu.json'])
+  assert.equal(authority.deleted.find(x=>x.id===local.id).text,secret)
+  assert.equal(old.remove(alias.id),true)
+  restoreBackupFiles(root,createBackup({root:oldRoot,config:{}}))
+  const restored=JSON.parse(createLifeMemoryBackup(root).files['long-term-memory/dafeiyu.json'])
+  assert.equal(restored.deleted.some(x=>x.id===alias.id),false)
+  assert.equal(restored.deleted.find(x=>x.id===local.id).text,secret)
+  const dir=join(oldRoot,'fish-memory');mkdirSync(dir)
+  const file=join(dir,'main.json'),oldRows=JSON.parse(snapshot.files['long-term-memory/dafeiyu.json']).memories
+  const legacy=JSON.stringify({memories:oldRows})
+  writeFileSync(file,legacy)
+  assert.equal(live.importExternal().added,0)
+  assert.equal(live.activeMemories().some(x=>x.sourceKey===item.sourceKey),false)
+  assert.equal(readFileSync(file,'utf8'),legacy)
+  const privateSource=JSON.stringify({memories:[authority.deleted.find(x=>x.id===local.id)]})
+  writeFileSync(file,privateSource)
+  assert.equal(live.importExternal().ok,false)
+  assert.equal(readFileSync(file,'utf8'),privateSource)
+  assert.equal(live.activeMemories().some(x=>x.sourceKey===item.sourceKey),false)
+ }finally{rmSync(root,{recursive:true,force:true});rmSync(oldRoot,{recursive:true,force:true})}
 })

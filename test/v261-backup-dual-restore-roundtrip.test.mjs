@@ -606,5 +606,6 @@ test('dev14 new character-bound business exports capture an empty identity layer
   put(root,name,{version:3,memories:[],traces:[],deleted:[{id:'deleted',text:'已经删除'}]});
   const stored=readFileSync(join(root,name),'utf8');assert.equal(createBackup(args).files[name],stored);
   put(root,name,'broken');assert.throws(()=>createBackup(args),/长期记忆备份无效/);
+  await assert.rejects(createBackupWithProgress(args,async()=>{}),/长期记忆备份无效/);
  }finally{rmSync(root,{recursive:true,force:true})}
 });

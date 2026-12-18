@@ -8610,7 +8610,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       return {...idle,eligible:mainAvailable||explorations.length>0,mainAvailable,idleEligible:idle.eligible===true,idleSourceKey:idle.sourceKey,silenceEligible:silence.eligible===true,silenceSourceKey:silence.sourceKey,explorations}
     },
     getDynamicExpression:options=>dailyDynamic?.preparePlannerExpression(options)||null,
-    getLocalInnerExperiences:({scope})=>{
+    getLocalInnerExperiences:({scope,availabilityOnly=false})=>{
       // Empty account is NOT a Session identity. Only exact trusted owner
       // source references from this bound local Session can locate experiences.
       const epoch=accountBinding.generation()
@@ -8623,7 +8623,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         .filter(r=>r.kind==='user'&&r.accountTag===''&&r.sessionId===sessionId).map(r=>[r.messageId,r])).values()].slice(-14)
       if(!refs.length)return null
       const read=()=>lifeMemory.sameSourceExperienceCandidates({accountTag:'',sources:refs})
-      const rows=read(),basis=JSON.stringify(rows)
+      const rows=read()
+      if(availabilityOnly)return rows.length>0&&current()
+      const basis=JSON.stringify(rows)
       if(!rows.length||!current())return null
       return {rows:rows.map(({memoryKind,summary})=>({memoryKind,summary,source:'owner-session'})),
         isCurrent:()=>{try{return current()&&JSON.stringify(read())===basis&&current()}catch{return false}}}
@@ -8822,6 +8824,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     getLifeIntentionCues:({limit=4}={})=>lifeOpportunities.explorationCues({limit}),
     getPrivateLifeAffinity:cues=>privateLifeAffinity.forCues(cues),
     getRetainedThoughts:scope=>lifeOpportunities.retainedThoughts(scope),
+    hasRetainedThoughts:scope=>lifeOpportunities.hasRetainedThoughts(scope),
     updateRetainedThoughts:request=>lifeOpportunities.updateThoughts(request),
     getLifeIntentions:()=>lifeOpportunities.continuations({limit:20}).map(x=>{
         const match=/^friend-shared-bili-link:([a-f0-9]{24})$/.exec(x.sourceId||'')
