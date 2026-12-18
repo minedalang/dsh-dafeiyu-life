@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {dirname,join} from 'node:path'
 import {createLifeMemoryCoordinator} from '../lib/life-memory-coordinator.mjs'
 import {createLongTermMemory,__test as memory} from '../lib/long-term-memory.mjs'
 import {createMemoryConsolidator} from '../lib/memory-consolidation.mjs'
@@ -208,6 +208,29 @@ test('dev.9 durable admission receipt applies to this batch, not the queue-wide 
   const accepted=await c.recordEvents([row]);assert.equal(accepted.ok,false);assert.equal(accepted.admitted,true);assert.equal(accepted.pending,1)
   const invalid=await c.recordEvents([{kind:'private-social',key:'invalid'}]);assert.equal(invalid.ok,false);assert.notEqual(invalid.admitted,true)
   fail=false;assert.equal((await c.flush()).ok,true);const repeat=await c.recordEvents([row]);assert.equal(repeat.duplicate,true);assert.equal(repeat.admitted,true)
+  c.stop()
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('dev116 Life outbox enforces its readable byte ceiling before admission and recovers existing work',async()=>{
+ const dir=temp();let writes=0
+ try{
+  const c=createLifeMemoryCoordinator({dataDir:dir,memoryGateway:{recordEvents:()=>{writes++;return {ok:true}}},lifeReflection:{addEvents:()=>({ok:true})},logger:{warn(){}}})
+  mkdirSync(dirname(c.file),{recursive:true})
+  const max=2*1024*1024
+  const prior={schema:1,pending:[{id:'a'.repeat(32),events:[{kind:'social',key:'prior-large-row',text:'x'.repeat(max-700)}],reflect:false,accountTag:'',episode:false,candidate:false,interest:false}],complete:[],lastError:'',updatedAt:1}
+  const original=JSON.stringify(prior,null,2)+'\n'
+  const originalBytes=Buffer.byteLength(original,'utf8')
+  assert.ok(originalBytes<max&&originalBytes>max-1100,`fixture bytes ${originalBytes}`)
+  writeFileSync(c.file,original,{mode:0o600})
+  const rejected=await c.recordEvents([{kind:'social',key:'new-event',text:'small new event'}],{reflect:false})
+  assert.deepEqual({ok:rejected.ok,reason:rejected.reason,notWritten:rejected.notWritten},{ok:false,reason:'outbox-full',notWritten:true})
+  assert.equal(writes,0,'no downstream sink runs when durable admission is refused')
+  assert.equal(readFileSync(c.file,'utf8'),original,'capacity refusal preserves the original pending row byte-for-byte')
+  assert.equal(c.status().pending,1,'the existing near-limit ledger remains readable')
+  const recovered=await c.flush()
+  assert.equal(recovered.ok,true);assert.equal(recovered.pending,0);assert.equal(writes,1)
+  assert.equal(c.status().pending,0,'settlement frees capacity without dropping the existing event')
   c.stop()
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
