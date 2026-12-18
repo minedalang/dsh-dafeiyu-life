@@ -1,7 +1,10 @@
+"""Historical Headless contract; current production uses host-owned inference.
+Keep original assertions on the frozen implementation, not the retired API on production.
+"""
 import importlib.util
 from pathlib import Path
 from types import SimpleNamespace
-spec=importlib.util.spec_from_file_location('vision_dsh_dev3335',Path(__file__).resolve().parents[1]/'lib'/'vision_dsh.py')
+spec=importlib.util.spec_from_file_location('vision_dsh_dev3335',Path(__file__).resolve().parents[1]/'test'/'fixtures'/'retired-headless'/'vision_dsh.py')
 v=importlib.util.module_from_spec(spec);spec.loader.exec_module(v)
 
 def test_headless_cwd_probe_uses_only_successfully_validated_overlay(tmp_path):

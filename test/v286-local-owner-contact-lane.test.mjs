@@ -5,6 +5,9 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
 import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
+import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
+import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
+import {prepareGeneralExperience,mainSessionExperienceEventId} from '../lib/life-general-experience.mjs'
 import {resolveLocalOwnerContactScope} from '../lib/local-owner-contact-scope.mjs'
 
 const SCOPE='b'.repeat(16)
@@ -16,11 +19,12 @@ const baseConfig=()=>({masterEnabled:true,autonomousPlannerEnabled:true,lifeAgen
   ownerContactStartHour:0,ownerContactEndHour:24,ownerContactCooldownMinutes:1,ownerContactDailyLimit:0,
   mainSessionId:'owner-session'})
 
-function plannerFixture(t,{answer='{"action":"talk_to_owner","id":"owner-idle","reason":"想和主人聊聊"}',onModel=()=>{},ready=true}={}){
+function plannerFixture(t,{answer='{"action":"talk_to_owner","id":"owner-idle","reason":"想和主人聊聊"}',onModel=()=>{},ready=true,extra={}}={}){
   const dir=temp();t.after(()=>rmSync(dir,{recursive:true,force:true}))
   const cfg=baseConfig(),calls=[],traces=[]
-  let scope=SCOPE,generation=4,modelCalls=0,ownerCalls=0
-  const planner=createAutonomousPlanner({dataDir:dir,now:()=>NOW,getConfig:()=>cfg,getTodos:()=>{throw Error('local-only lane must not read platform TODOs')},
+  let scope=SCOPE,generation=4,modelCalls=0,ownerCalls=0,clock=NOW
+  const ledger=createLifeOpportunities({stateDir:dir,getCredential:()=>null,getAccountTag:()=>'',getThoughtScope:()=>scope,now:()=>clock})
+  const planner=createAutonomousPlanner({dataDir:dir,now:()=>clock,getConfig:()=>cfg,getTodos:()=>{throw Error('local-only lane must not read platform TODOs')},
     getLifeAccountTag:()=>scope,getLifeAccountGeneration:()=>generation,
     isLocalOwnerMode:()=>Boolean(scope),getLocalOwnerScope:()=>scope,
     isLocalOwnerSessionCurrent:expected=>Boolean(scope)&&scope===expected,
@@ -28,13 +32,13 @@ function plannerFixture(t,{answer='{"action":"talk_to_owner","id":"owner-idle","
     getLifeEvents:()=>{throw Error('local-only lane must not read platform events')},
     getLifeEventStatus:()=>{throw Error('local-only lane must not read platform status')},
     getLifeCapabilities:()=>{throw Error('local-only lane must not inspect platform capabilities')},
-    getLifeVoice:()=> '本地角色语境',
+    getLifeVoice:()=> '本地角色语境',getRetainedThoughts:s=>ledger.retainedThoughts(s),updateRetainedThoughts:r=>ledger.updateThoughts(r),...extra,
     invokeModel:async prompt=>{modelCalls++;calls.push(prompt);onModel({setScope:v=>scope=v,setGeneration:v=>generation=v});return typeof answer==='function'?answer(prompt):answer},
     runOwnerChat:async args=>{ownerCalls++;traces.push(args);return {ok:true,queued:true,delivered:false,reason:'host-followup-accepted'}},
     beginDecisionTrace:()=>({id:'trace-local',step:(stage,fields)=>traces.push({stage,...fields}),finish:row=>traces.push({finish:row})}),
     executeRead:async()=>{throw Error('not used')},updateTodo:async()=>{throw Error('not used')},reflect:async()=>{throw Error('not used')},
   })
-  return {planner,cfg,calls,traces,get modelCalls(){return modelCalls},get ownerCalls(){return ownerCalls},setScope:v=>scope=v,setGeneration:v=>generation=v}
+  return {planner,cfg,calls,traces,ledger,dir,advance:()=>{clock+=360000},get modelCalls(){return modelCalls},get ownerCalls(){return ownerCalls},setScope:v=>scope=v,setGeneration:v=>generation=v}
 }
 
 
@@ -180,4 +184,39 @@ test('local bridge observes only real completed dialogue, cancels old silence af
  handlers.get('agent/inbox/inserted')({message:{...userMessage,id:'new-turn'}});assert.equal(bridge.mainSilenceCandidate().eligible,false)
  assert.equal((await bridge.initiateOwnerChat({sourceKey:candidate.sourceKey,eventKind:'owner-silence'})).ok,false);assert.equal(messages.length,0)
  scope='';assert.equal(bridge.mainSilenceCandidate().eligible,false)
+})
+
+test('local inner life uses exact bound Session experience then its own durable thought, and returns to silence',async t=>{
+ const summary='我尝试整理纸飞机的折叠技巧并发现了新的学习方法。',thought='以后想多理解纸飞机为什么飞得远'
+ const gatewayDir=temp();t.after(()=>rmSync(gatewayDir,{recursive:true,force:true}))
+ const gateway=createLifeMemoryGateway({dataDir:gatewayDir,getAccountTag:()=>'',getConfig:()=>({mainSessionMemoryEnabled:true}),now:()=>NOW})
+ t.after(()=>gateway.close())
+ const ref={kind:'user',accountTag:'',sessionId:'owner-session',messageId:'m1',seq:10,time:NOW-1000}
+ const event=prepareGeneralExperience({memoryKind:'learning',eventId:mainSessionExperienceEventId(ref.sessionId,ref.messageId,'learning',summary),semanticSummary:summary,accountTag:'',at:ref.time,mainSessionSource:{sessionId:ref.sessionId,messageId:ref.messageId}})
+ assert.ok(event);assert.equal(gateway.recordEvents([event]).added,1)
+ assert.deepEqual(gateway.sameSourceExperienceCandidates({accountTag:'',sources:[{...ref,sessionId:'another-room'}]}),[])
+ const read=()=>gateway.sameSourceExperienceCandidates({accountTag:'',sources:[ref]})
+ const snapshot=read();assert.equal(snapshot.length,1)
+ let eligible=true,round=0,x
+ x=plannerFixture(t,{ready:false,extra:{getLocalInnerExperiences:()=>eligible?{rows:snapshot,isCurrent:()=>eligible&&JSON.stringify(read())===JSON.stringify(snapshot)}:null},answer:p=>{
+   assert.match(p,/"action":"consider_inner_life"/);assert.doesNotMatch(p,/"action":"talk_to_owner"/)
+   if(round++===0){assert.ok(p.includes(summary));return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'retain',text:thought}]})}
+   assert.ok(p.includes(thought));assert.ok(!p.includes(summary));return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'release',id:x.ledger.retainedThoughts(SCOPE)[0].id}]})
+ }})
+ assert.equal((await x.planner.tick()).result,'inner-life-considered')
+ assert.equal(x.ledger.retainedThoughts(SCOPE)[0].text,thought)
+ const reopened=createLifeOpportunities({stateDir:x.dir,getCredential:()=>null,getAccountTag:()=>'',getThoughtScope:()=>SCOPE})
+ assert.equal(reopened.retainedThoughts(SCOPE)[0].text,thought)
+ assert.equal(reopened.retainedThoughts('a'.repeat(16)),null)
+ eligible=false;x.advance();assert.equal((await x.planner.tick()).result,'inner-life-considered')
+ x.advance();assert.equal((await x.planner.tick()).modelCalled,false);assert.equal(x.ownerCalls,0);assert.equal(x.modelCalls,2)
+})
+test('local private context never enters owner followup reason; changed source cannot commit thought',async t=>{
+ const summary='这是本地独处时才能使用的私人经历摘要。'
+ let live=true
+ const x=plannerFixture(t,{extra:{getLocalInnerExperiences:()=>({rows:[{summary}],isCurrent:()=>live})},answer:JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'retain',text:'还想思考一个问题'}]}),onModel:()=>{live=false}})
+ assert.equal((await x.planner.tick()).result,'local-scope-changed');assert.deepEqual(x.ledger.retainedThoughts(SCOPE),[]);assert.equal(x.ownerCalls,0)
+ live=true
+ const y=plannerFixture(t,{extra:{getLocalInnerExperiences:()=>({rows:[{summary}],isCurrent:()=>live})},answer:JSON.stringify({action:'talk_to_owner',id:'owner-idle',reason:summary})})
+ assert.equal((await y.planner.tick()).result,'owner-chat-queued');assert.equal(y.traces.find(r=>r.id==='owner-idle').reason,'')
 })

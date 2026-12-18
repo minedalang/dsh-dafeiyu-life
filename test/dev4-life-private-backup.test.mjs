@@ -60,3 +60,23 @@ test('dev117 private reflection and mood idempotency receipts survive an explici
   try{assert.equal(restoredMemory.privateInsights({domain:'main-session',role:'owner',query:'交流'}).length,1)}finally{restoredMemory.close()}
  }finally{memory.close();rmSync(source,{recursive:true,force:true});rmSync(target,{recursive:true,force:true})}
 })
+
+test('released private recognition survives explicit cold backup without exposing it in portable business backup',()=>{
+ const source=mkdtempSync(join(tmpdir(),'dsh-recognition-release-source-')),target=mkdtempSync(join(tmpdir(),'dsh-recognition-release-target-'))
+ const account='a'.repeat(16),cfg=()=>({mainSessionMemoryEnabled:true}),key='pr-'+'e'.repeat(64)+'-0'
+ const memory=createLifeMemoryGateway({dataDir:source,getConfig:cfg,now:()=>at,getAccountTag:()=>account})
+ try{
+  const event=preparePrivateLifeEvent({source:'owner-session',role:'owner',accountTag:account,eventId:'release-backup',text:'一起讨论交流方法',semanticSummary:'我和主人交流过如何耐心理解不同想法。',at})
+  assert.equal(memory.recordEvents([event]).added,1)
+  const item={sourceKey:event.key,evidenceKeys:[event.key],visibility:event.visibility,subjectUid:event.subjectUid,text:'我认识到耐心理解他人的想法十分重要。',reflectionKey:key}
+  memory.recordPrivateInsights([item])
+  const row=memory.ownerInnerRecognitionContext({accountTag:account})[0]
+  assert.equal(memory.updateOwnerRecognition({accountTag:account,id:row.id,proof:row.proof,op:'release',isCurrent:()=>true}).ok,true)
+  assert.equal(createBackup({root:source,config:{},sqlite:{}}).files['life-memory/private-insights.json'],undefined)
+  const backup=createLifeMemoryBackup(source)
+  assert.equal(JSON.parse(backup.files['life-memory/private-insights.json']).schema,2)
+  restoreLifeMemoryBackup(target,backup)
+  const restored=createLifeMemoryGateway({dataDir:target,getConfig:cfg,now:()=>at,getAccountTag:()=>account})
+  try{assert.deepEqual(restored.ownerInnerRecognitionContext({accountTag:account}),[]);assert.equal(restored.recordPrivateInsights([item]).added,0);assert.deepEqual(restored.privateInsightCandidates({domain:'main-session',role:'owner'}),[])}finally{restored.close()}
+ }finally{memory.close();rmSync(source,{recursive:true,force:true});rmSync(target,{recursive:true,force:true})}
+})

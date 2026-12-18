@@ -974,8 +974,8 @@ test('CP4 technical pause after verified visual persists without extra choice or
 }))
 
 // §7.82: ordinary private life does not require any platform action candidate.
-function innerLifeRig(dir,{seed=true,mode='active',limit=24,reply,extra={}}={}){
- let clock=T,generation=0,account=scope,calls=0,external=0,prompts=[]
+function innerLifeRig(dir,{seed=true,mode='active',limit=24,reply,extra={},start=T}={}){
+ let clock=start,generation=0,account=scope,calls=0,external=0,prompts=[]
  const cfg={...config(),homeRecommendationsEnabled:false,lifeAgentMode:mode,autonomousPlannerDailyLimit:limit}
  const store=createLifeOpportunities({stateDir:dir,getCredential:()=>cred,now:()=>clock})
  const events=createLifeAgentEvents({stateDir:dir,getAccountTag:()=>account,now:()=>clock})
@@ -1186,6 +1186,46 @@ for(const mode of ['owner','owner-session','public','public-action','visual','vi
  }finally{gateway.close()}
 }))
 
+// Trial-readiness cross-check: use the original startup cutover, actual Gateway
+// and ordinary Life ledgers, then reconstruct them at a later natural window.
+test('migrated owner experience supports independent Life across restart without platform or embedding',()=>temp(async dir=>{
+ const {runEpisodicStartup}=await import('../lib/episodic-startup.mjs')
+ const {reserveDurableInstanceLease}=await import('../lib/durable-file-lock.mjs')
+ const {resolveEpisodicAuthority}=await import('../lib/episodic-authority.mjs')
+ const {prepareGeneralExperience}=await import('../lib/life-general-experience.mjs')
+ const cfg={...config(),mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:15},file=join(dir,'life-memory','episodic.json')
+ const summary='曾经认真整理星空观测的方法，逐渐喜欢慢慢理解复杂的问题。',thought='以后想想耐心观察给自己的启发'
+ let clock=T,gateway
+ const open=()=>createLifeMemoryGateway({dataDir:dir,getConfig:()=>cfg,getAccountTag:()=>scope,now:()=>clock})
+ const start=()=>{
+  const lease=reserveDurableInstanceLease(dir+'.instance.lock')
+  try{return runEpisodicStartup({bootRoot:dir,dataDir:dir,isCurrent:lease.isCurrent,activate:true})}finally{lease()}
+ }
+ try{
+  gateway=open()
+  const event=prepareGeneralExperience({memoryKind:'learning',eventId:'trial-legacy-experience',sourceText:'合成旧经历原文',semanticSummary:summary,importance:.8,at:T-1000,accountTag:scope})
+  assert.ok(event);assert.equal(gateway.recordEvents([event]).added,1);gateway.close();gateway=null
+  assert.equal(resolveEpisodicAuthority(file).kind,'json')
+  assert.equal(start().published,true);assert.equal(resolveEpisodicAuthority(file).kind,'sqlite')
+  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8'),from=source.indexOf('    getLifeQuietOwnerExperiences:('),end=source.indexOf('    runOwnerChat:async(',from)
+  for(const round of [0,1]){
+   if(round){clock+=360000;assert.equal(start().already,true)}
+   gateway=open()
+   const adapters=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','return ({'+source.slice(from,end)+'})')(cfg,{generation:()=>0,status:()=>({blocked:false})},()=>scope,{current:()=>true},gateway)
+   const r=innerLifeRig(dir,{seed:false,start:clock,extra:{getLifeQuietOwnerExperiences:adapters.getLifeQuietOwnerExperiences},reply:({p,store})=>{
+    assert.ok(p.includes(summary));assert.doesNotMatch(p,/"action":"(?:browse_home|search_public_topic|talk_to_owner|comment_shared_dynamic)"/)
+    const rows=store.retainedThoughts(scope)
+    if(!round){assert.equal(rows.length,0);return {action:'consider_inner_life',intention_updates:[{op:'retain',text:thought}]}}
+    assert.equal(rows[0].text,thought);assert.ok(p.includes(thought));return {action:'consider_inner_life',intention_updates:[{op:'release',id:rows[0].id}]}
+   }})
+   assert.equal((await r.planner.tick()).result,'inner-life-considered');assert.equal(r.calls,1);assert.equal(r.external,0)
+   assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),round?[]:[thought]);assert.ok(!r.events.peek().some(e=>e.kind==='experience-ready'))
+   gateway.close();gateway=null
+  }
+  assert.equal(resolveEpisodicAuthority(file).kind,'sqlite')
+ }finally{gateway?.close()}
+}))
+
 // CP5-A: the real ordinary planner keeps private thoughts on the choice side;
 // only after an exact write choice may a fresh public-only request run.
 for(const mode of ['inner','comment','like','quota','revoked','invalid-choice','invalid-payload','decline','provider-error'])test('CP5 ordinary video expression boundary: '+mode,()=>temp(async dir=>{
@@ -1324,4 +1364,107 @@ for(const mode of ['inner','comment','forgotten'])test('CP5-B current recognitio
  const result=await r.planner.tick();assert.equal(selected,true);assert.equal(wording,mode==='comment'?1:0);assert.equal(sends,mode==='comment'?1:0)
  if(mode==='inner')assert.equal(result.continuation.reason,'inner-life-considered')
  if(mode==='forgotten')assert.equal(result.continuation.reason,'life-read-scope-changed')
+}))
+
+// Ordinary mixed menus must apply the same thought snapshot guard as quiet-only Life.
+test('mixed ordinary inner choice refuses concurrently released or revised thought',()=>temp(async dir=>{
+ for(const op of ['release','revise']){
+  const r=innerLifeRig(mkdtempSync(join(dir,op+'-')),{extra:{getOwnerChatReadiness:()=>({eligible:true,idleEligible:true})},reply:({p,store})=>{
+   assert.match(p,/"action":"talk_to_owner"/);assert.match(p,/"action":"consider_inner_life"/)
+   const row=store.retainedThoughts(scope)[0]
+   assert.ok(store.updateThoughts({accountTag:scope,offered:[row],updates:[{op,id:row.id,...(op==='revise'?{text:'在另一处改变了原想法'}:{})}],isCurrent:()=>true}).ok)
+   return {action:'consider_inner_life',intention_updates:[{op:'retain',text:'失效决定不应产生的新想法'}]}
+  }})
+  const result=await r.planner.tick();assert.equal(result.ok,false,JSON.stringify(result));assert.equal(result.result,'decision-scope-changed');assert.equal(r.calls,1);assert.equal(r.external,0)
+  assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),op==='revise'?['在另一处改变了原想法']:[])
+ }
+}))
+
+
+for(const mode of ['allowed','disabled','copied','withdraw-during-projection','withdraw-during-wording','low-quota'])test('CP5 authorized general recognition is isolated and optional: '+mode,()=>temp(async dir=>{
+ const id='c'.repeat(24),secret='我跟主人谈及某个没有公开的安排后，形成了独特的个人理解。',general='我觉得理解事物时留一点探索的余地很重要。',sent=[]
+ let r,projection=0,wording=0,live=true,reads=0
+ const row={id,source:'related-public-content',status:'inspected',kind:'dynamic',authorVerified:true,summary:'纸飞机公开动态',commentable:true,at:new Date(T).toISOString(),eligible:true}
+ r=rig(dir,{homeEnabled:false,searchMemory:{getLifeOpportunities:()=>[row],getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req),getLifePublicWriteVoice:()=> '公开表达风格',
+  getAuthorizedPublicRecognitionContext:()=>{reads++;return {rows:[secret],isCurrent:()=>live}},
+  executeSharedDynamicWrite:async args=>{assert.equal(args.decisionCurrent(),true);sent.push(args);return {ok:false,status:'not-sent'}}},hostReply:(p,max,n)=>{
+   if(p.startsWith('你仍是大肥鱼。已自主选择一项公开评论')){
+     projection++;assert.ok(p.includes(secret));assert.ok(!p.includes(row.summary));assert.ok(!p.includes(id))
+     if(mode==='withdraw-during-projection')live=false
+     return JSON.stringify({generalRecognition:mode==='copied'?secret:general})
+   }
+   if(p.startsWith('【Life 独立公开措辞】')){
+     wording++;assert.ok(!p.includes(secret));assert.equal(p.includes(general),['allowed','withdraw-during-wording'].includes(mode))
+     if(mode==='withdraw-during-wording')live=false
+     return '{"parameters":[{"action":"comment_shared_dynamic","text":"纸飞机的设计很有趣。"}]}'
+   }
+   assert.equal(n,0);assert.ok(!p.includes(secret));return JSON.stringify({action:'comment_shared_dynamic',id})
+ }})
+ Object.assign(r.cfg,{lifePublicInteractionEnabled:true,commentDailyLimit:5,lifeOwnerRecognitionExpressionEnabled:mode!=='disabled',...(mode==='low-quota'?{autonomousPlannerDailyLimit:2}:{})})
+ const out=await r.planner.tick();assert.equal(wording,1,JSON.stringify(out))
+ assert.equal(projection,['disabled','low-quota'].includes(mode)?0:1);assert.equal(reads,projection)
+ assert.equal(sent.length,mode==='withdraw-during-wording'?0:1,JSON.stringify(out))
+ assert.ok(sent.every(x=>!JSON.stringify(x).includes(secret)))
+}))
+test('CP5 video wording uses authorized abstraction only after exact comment choice and guards original writer',()=>temp(async dir=>{
+ const secret='私下讨论过一个独特的学习计划之后形成的主观认识。',general='我愿意在学习时给自己留下试错和观察的空间。';let r,projection=0,wording=0,sent=0,live=true
+ r=rig(dir,{native:true,searchMemory:{getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req),getLifePublicWriteVoice:()=> '公开角色表达',
+ getAuthorizedPublicRecognitionContext:()=>({rows:[secret],isCurrent:()=>live}),executeLifeWrite:async()=>{sent++;return {ok:true,status:'verified'}}},hostReply:(p,max,n)=>{
+  if(p.startsWith('你仍是大肥鱼。已自主选择一项公开评论')){projection++;assert.ok(p.includes(secret));assert.ok(!p.includes(BV));return JSON.stringify({generalRecognition:general})}
+  if(p.startsWith('【Life 独立公开措辞】')){wording++;assert.ok(p.includes(general));assert.ok(!p.includes(secret));live=false;return '{"parameters":[{"action":"comment_video","text":"这些细节很值得观察。"}]}'}
+  assert.ok(!p.includes(secret));if(n===0)return '{"action":"browse_home"}'
+  const id=r.store.continuations()[0].id
+  if(n===1)return JSON.stringify({action:'inspect_exploration',id,bvid:BV})
+  if(n===2)return JSON.stringify({action:'observe_video',id,bvid:BV,viewDepth:'standard'})
+  return JSON.stringify({action:'comment_video',id,bvid:BV})
+ }})
+ Object.assign(r.cfg,{autoComment:true,commentDailyLimit:5,commentPerRound:1,lifeOwnerRecognitionExpressionEnabled:true})
+ const out=await r.planner.tick();assert.equal(projection,1);assert.equal(wording,1);assert.equal(sent,0);assert.equal(out.continuation.reason,'public-wording-scope-changed')
+}))
+
+for(const mode of ['revise','release','stale','wrong-id'])test('ordinary quiet Planner settles only an offered private recognition via production adapter: '+mode,()=>temp(async dir=>{
+ const original='我觉得认真倾听能够帮助彼此理解新的想法。',revised='我现在更愿意给不同观点留下思考的空间。',thought='想慢慢理解交流时的不同感受'
+ const cfg={...config(),mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:15}
+ let clock=T,generation=0
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>scope,getConfig:()=>cfg,now:()=>clock})
+ try{
+  const source={kind:'private-social',key:'private:owner-session:'+'5'.repeat(20),source:'owner-session',visibility:'owner-private',subjectUid:'owner',accountTag:scope,sensitivity:'low',privacyReviewed:true,text:'我和主人交流过学习与理解不同想法的体验。',at:T-1000}
+  assert.equal(gateway.recordEvents([source]).added,1)
+  const stored=gateway.recordPrivateInsights([{text:original,visibility:'owner-private',subjectUid:'owner',sourceKey:source.key}]).rows[0]
+  const index=readFileSync(new URL('../index.js',import.meta.url),'utf8'),start=index.indexOf('    getLifeQuietOwnerExperiences:('),end=index.indexOf('    getLifeCompletedActions:',start)
+  const adapter=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','return ({'+index.slice(start,end)+'})')(cfg,{generation:()=>generation,status:()=>({blocked:false})},()=>scope,{current:()=>true},gateway)
+  const r=innerLifeRig(dir,{seed:false,extra:adapter,reply:({p})=>{
+   assert.ok(p.includes(original));assert.ok(p.includes(stored.id));assert.ok(!p.includes(source.key))
+   if(mode==='stale')clock+=200*86400000
+   return {action:'consider_inner_life',recognition_update:mode==='release'?{op:'release',id:stored.id}:{op:'revise',id:mode==='wrong-id'?'pi-not-offered':stored.id,text:revised},intention_updates:[{op:'retain',text:thought}]}
+  }})
+  const result=await r.planner.tick()
+  if(mode==='stale'){assert.equal(result.ok,false);assert.deepEqual(r.store.retainedThoughts(scope),[]);return}
+  assert.equal(result.result,'inner-life-considered',JSON.stringify(result));assert.equal(r.external,0);assert.equal(r.calls,1)
+  assert.equal(r.store.retainedThoughts(scope)[0].text,thought)
+  const rows=gateway.ownerInnerRecognitionContext({accountTag:scope})
+  if(mode==='release')assert.deepEqual(rows,[])
+  else assert.equal(rows[0].summary,mode==='revise'?revised:original)
+ }finally{gateway.close()}
+}))
+
+test('CP5 authorized host adapter uses current same-account main-Session general experience, never owner DM or friend source',()=>temp(async dir=>{
+ const cfg={...config(),mainSessionMemoryEnabled:true,lifeOwnerRecognitionExpressionEnabled:true,masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active'}
+ let clock=T,generation=0,grantRevision=0,platform=true,tag=scope
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>tag,getConfig:()=>cfg,now:()=>clock})
+ try{
+  const {prepareGeneralExperience}=await import('../lib/life-general-experience.mjs')
+  const text='我和主人讨论了不同学习方法，并尝试理解学习过程。'
+  const event=prepareGeneralExperience({memoryKind:'learning',eventId:'cp5-active-general-source',semanticSummary:text,accountTag:scope,at:T-1000})
+  const dm={kind:'private-social',key:'private:owner-dm:'+'6'.repeat(20),source:'owner-dm',visibility:'owner-private',subjectUid:'owner',accountTag:scope,sensitivity:'low',privacyReviewed:true,text:'私人私信里的学习经历不允许公开使用。',at:T-500}
+  assert.equal(gateway.recordEvents([event,dm]).added,2)
+  const index=readFileSync(new URL('../index.js',import.meta.url),'utf8'),start=index.indexOf('    getAuthorizedPublicRecognitionContext:('),end=index.indexOf('    getLifeQuietOwnerExperiences:',start)
+  const make=()=>new Function('cfg','refreshCfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','platformReady','ownerRecognitionGrantRevision','return ({'+index.slice(start,end)+'})')(cfg,()=>{}, {generation:()=>generation,status:()=>({blocked:false})},()=>tag,{current:()=>true},gateway,()=>platform,grantRevision)
+  const read=make().getAuthorizedPublicRecognitionContext
+  assert.deepEqual(read({accountTag:scope}).rows,[text])
+  const context=read({accountTag:scope});cfg.lifeOwnerRecognitionExpressionEnabled=false;assert.equal(context.isCurrent(),false);assert.equal(read({accountTag:scope}),null)
+  cfg.lifeOwnerRecognitionExpressionEnabled=true;const next=read({accountTag:scope});generation++;assert.equal(next.isCurrent(),false)
+  tag='f'.repeat(16);assert.equal(read({accountTag:scope}),null)
+  tag=scope;platform=false;assert.equal(read({accountTag:scope}),null)
+ }finally{gateway.close()}
 }))

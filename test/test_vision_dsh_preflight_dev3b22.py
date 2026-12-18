@@ -1,10 +1,13 @@
+"""Historical Headless contract; current production uses host-owned inference.
+Keep original assertions on the frozen implementation, not the retired API on production.
+"""
 import importlib.util
 from pathlib import Path
 from unittest.mock import patch
 import json
 
 ROOT=Path(__file__).resolve().parents[1]
-spec=importlib.util.spec_from_file_location('vision_dsh_dev3b22',ROOT/'lib'/'vision_dsh.py')
+spec=importlib.util.spec_from_file_location('vision_dsh_dev3b22',ROOT/'test'/'fixtures'/'retired-headless'/'vision_dsh.py')
 vision=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(vision)
 

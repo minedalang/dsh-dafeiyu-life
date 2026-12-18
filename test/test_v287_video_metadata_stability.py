@@ -39,6 +39,7 @@ class MetadataStability(unittest.TestCase):
         self.env = patch.dict(os.environ, {'BILI_DUTY_HOME':str(self.home),'BILI_VIDEO_VISION_GUARD_REQUIRED':'1','BILI_VISION_ENABLED':'0','BILI_VISION_DEBUG':'0','BILI_VISION_PROVIDER':'ollama','BILI_VISION_FRAMES':'2'})
         self.env.start(); self.addCleanup(self.env.stop)
         self.calls = []
+        self.remembered = []
         self.info = {'bvid':BV,'aid':23,'title':'sample','pages':[{'cid':12,'duration':60}]}
         self.error = None
         self.switch = False
@@ -64,7 +65,7 @@ class MetadataStability(unittest.TestCase):
             '_DUTY_HOME':self.home,'get_cred':credential,'video':types.SimpleNamespace(Video=video),
             '_account_scope':gate._account_scope,'_host_session_current':lambda home:True,
             'sdk_read_http_observation':budget.sdk_read_http_observation,'public_metadata_failure':public_metadata_failure,
-            '_remember_video_context':lambda *args:None,'shared_read_budget':budget.shared_read_budget,
+            '_remember_video_context':lambda *args:self.remembered.append(args),'shared_read_budget':budget.shared_read_budget,
             'ReadBudgetDeferred':budget.ReadBudgetDeferred,'public_read_reservation':gate.public_read_reservation,
             'ReadReservationHeld':gate.ReadReservationHeld}
         exec(compile(ast.Module(body=body,type_ignores=[]),str(source),'exec'),self.module)
@@ -166,6 +167,15 @@ class MetadataStability(unittest.TestCase):
         with patch.object(pv,'_json_api',side_effect=AssertionError('no media')):
             result=self.sample()
         self.assertEqual(result['status'],'video_identity_mismatch')
+
+    def test_wrong_identity_never_populates_ordinary_comment_context(self):
+        self.info['bvid']='BV0000000000'
+        async def run():return json.loads(await self.module['bili_video_info'](BV))
+        result=self.run_async(run)
+        self.assertFalse(result['ok'],result)
+        self.assertEqual(result['failureCode'],'metadata-bvid-mismatch')
+        self.assertEqual(self.remembered,[])
+        self.assertEqual(self.calls,[(BV,'42')])
 
     def test_host_missing_scoped_reader_does_not_use_anonymous_transport(self):
         with patch.object(pv,'_json_api',side_effect=AssertionError('no anonymous fallback')):

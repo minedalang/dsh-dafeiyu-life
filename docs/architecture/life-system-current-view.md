@@ -5,6 +5,8 @@
 ## 一、系统全景
 
 ```mermaid
+%% §7.90：同一 Planner 本地内在选择与 scope 想法、原权威认识可选修正/放下、默认关闭且当前账号授权的主人主 Session 一般认识隔离投影；无新平台能力或调度。
+%% §7.89：普通主决策及续章 owner-idle 交付有效本人公开文字与公开反思；来源复验、旧想法快照、原账号代际，不扩大 owner-silence、精确观察或本地权限。queued 不等于 delivered。
 %% 2.8.7-dev.5 §7.87：生产视频资料与视觉元数据复用同账号 SDK；一次观察内复用，平台拒绝停止并结算共享冷却；手动预览复用预算和预约，无模型调用。
 %% 2.8.7-dev.5 §7.86 CP5-B 第一批：活体私人认识仅内在；公开措辞可延续本人已公开文字，原预算、证据与权限不变。
 %% 2.8.7-dev.5 §7.85 CP5-A：原普通 Life 私密考虑与必要公开参数分离，原预算、同一人格、目标、回执与权限不变；直接写入隔离迁移仅限定普通入口。
@@ -1051,7 +1053,7 @@ mainCompact284 --> nativeCompact284
 subgraph localOwnerLane286["无 B站本地主人联系｜memory-foundation，不开放平台工具"]
   localOwnerScope286["主 Session local scope + 明确保存的主人联系许可"]
   localMemoryRoute286["standalone memory host route｜精确模式/修订/绑定代际"]
-  localPlannerLane286["同一 AutonomousPlanner｜owner-idle / owner-silence / skip"]
+  localPlannerLane286["同一 AutonomousPlanner｜owner-idle / owner-silence / consider_inner_life（有材料）/ skip"]
   localContactScope286["Main Session Bridge contactScope｜不使用 B站 UID"]
   localHostRecovery286["原生工作区登记的精确 Session ID 恢复"]
   localPlatformFence286["B站 collect/deliver、DM、评论、视频仍关闭"]
@@ -1064,6 +1066,7 @@ localPlannerLane286 --> ownerQueue
 %% @code localOwnerScope286 | lib/local-owner-contact-scope.mjs | export function resolveLocalOwnerContactScope
 %% @code localMemoryRoute286 | index.js | async function invokeMemoryPrompt(
 %% @code localPlannerLane286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async
+%% @code localPlannerLane286| index.js | getLocalInnerExperiences:({scope})=>
 %% @code localContactScope286 | lib/main-session-bridge.mjs | const contactScope=()=>
 %% @code localHostRecovery286 | lib/main-session-bridge.mjs | const recoverBound=async
 %% @code localPlatformFence286 | lib/main-session-bridge.mjs | const autonomousLife=()=>
@@ -1127,19 +1130,24 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   innerLife82 -.->|复用原准入和同一主选择| planner
   planner -.->|consider_inner_life：可选保留、修改、放下或无更新| innerLife82
 %% @code innerLife82 | lib/autonomous-planner.mjs | const ordinaryInnerLife=
-  quietOwner84["仅普通内在窗口：活体低敏主人及主 Session 摘要、本人主人域反思认识；独处或休息，无外发"]
+  quietOwner84["仅普通内在窗口：活体低敏主人及主 Session 摘要、本人主人域反思认识；独处时可修正或放下精确认识，无外发"]
   lifeHistory287 -.->|无外部候选时，活体公开历史与认识| innerLife82
   gateway -.-> quietOwner84
   quietOwner84 -.-> innerLife82
   %% @code quietOwner84 | index.js | getLifeQuietOwnerExperiences:({accountTag})=>
+  %% @code quietOwner84 | lib/life-memory-gateway.mjs | function updateOwnerRecognition(
   %% @code quietOwner84 | lib/life-memory-gateway.mjs | function ownerInnerRecognitionContext(
 %% @code retainedThoughts64 | lib/life-opportunities.mjs | const updateThoughts=
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
 
 %% §7.83：原普通续章可选 consider_inner_life；原活动保留、不再唤醒，原公开评论隔离不变。历史本人公开行动/词源在原 1100 字符预算内逐条完整交付，当前性复验。
   episodeContinuation -.->|原续章的私密选择，无新增调用| innerLife82
+  ownerHistory89["普通续章 owner-idle：实际交付且仍有效的公开文字与反思，原账号代际复验"]
+  episodeContinuation -.-> ownerHistory89 -.-> ownerChat
+%% @code ownerHistory89 | lib/autonomous-planner.mjs | const deliveredReflections=exactHistoryRows(
+%% @code ownerHistory89 | lib/autonomous-planner.mjs | deliveredOwnerHistory?{ownerLifeContext:
 
-  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度、本人已公开文字；无私密原文，无新意愿投票，失败不发"]
+  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度、本人已公开文字；可选授权一般认识投影，无私密原文，无新意愿投票，失败不发"]
   planner -.->|精确选择，非正文| publicWording85
   episodeContinuation -.->|原续章已选写入| publicWording85
   publicWording85 -.->|原写入门禁与回执| videoWrite
@@ -1148,12 +1156,16 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code publicWording85 | lib/life-continuation.mjs | export function publicSharedDynamicPrompt(
 %% @code publicWording85 | lib/autonomous-planner.mjs | const privateWriteSelection=
 %% @code publicWording85 | lib/autonomous-planner.mjs | const privateSharedWrites=
+%% @code publicWording85 | lib/autonomous-planner.mjs | const prepareGeneralRecognition=
+%% @code publicWording85 | index.js | getAuthorizedPublicRecognitionContext:({accountTag})=>
 %% @code publicWording85 | index.js | getLifePublicWriteVoice:({query,maxChars=2700}={})=>
 ```
 
 ## 二、八类候选细目
 
 ```mermaid
+%% §7.90：同一 Planner 本地内在选择与 scope 想法、原权威认识可选修正/放下、默认关闭且当前账号授权的主人主 Session 一般认识隔离投影；无新平台能力或调度。
+%% §7.89：普通主决策及续章 owner-idle 交付有效本人公开文字与公开反思；来源复验、旧想法快照、原账号代际，不扩大 owner-silence、精确观察或本地权限。queued 不等于 delivered。
 %% 2.8.7-dev.5 §7.87：生产视频资料与视觉元数据复用同账号 SDK；一次观察内复用，平台拒绝停止并结算共享冷却；手动预览复用预算和预约，无模型调用。
 %% 2.8.7-dev.5 §7.86 CP5-B 第一批：活体私人认识仅内在；公开措辞可延续本人已公开文字，原预算、证据与权限不变。
 %% 2.8.7-dev.5 §7.85 CP5-A：原普通 Life 私密考虑与必要公开参数分离，原预算、同一人格、目标、回执与权限不变；直接写入隔离迁移仅限定普通入口。
@@ -1806,10 +1818,10 @@ mainCompact284 --> nativeCompact284
 
 %% dev.16: 原 replay ledger 按语义关联轮次记录 durableOutcomes，retry-single 未决；不提供压缩证明。
 
-%% dev.22 后续：无 B站时仍使用同一 Planner；本地菜单只出现 owner-idle、真实主 Session owner-silence 与 skip，不读取平台事件、好友、视频、待办或社交候选。主人联系许可必须有显式保存证据，模型返回后重新核验 local scope 和候选来源。
+%% dev.22 后续：无 B站时仍使用同一 Planner；本地菜单可出现 owner-idle、真实主 Session owner-silence、真实材料支持的 consider_inner_life 与 skip，不读取平台事件、好友、视频、待办或社交候选。主人联系许可必须有显式保存证据，模型返回后重新核验 local scope 和候选来源。
 subgraph localOwnerCandidates286["无 B站本地候选｜不混入平台机会"]
-  localOwnerMenu286["当前唯一候选：主人主 Session idle contact"]
-  localOwnerDecision286["同一 Planner 本地分支：owner-idle / owner-silence / skip"]
+  localOwnerMenu286["当前可选：主人联系、精确本地经历/本地 scope 想法、休息"]
+  localOwnerDecision286["同一 Planner 本地分支：owner-idle / owner-silence / consider_inner_life（有材料）/ skip"]
   localOwnerFence286["无 B站事件、视频、好友、DM、评论、平台待办"]
 end
 localOwnerMenu286 --> localOwnerDecision286
@@ -1817,7 +1829,9 @@ localOwnerDecision286 --> planner
 localOwnerMenu286 -.-> localOwnerFence286
 %% @code localOwnerMenu286 | index.js | const localOwnerContactScope=()=>
 %% @code localOwnerDecision286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async
+%% @code localOwnerDecision286| index.js | getLocalInnerExperiences:({scope})=>
 %% @code localOwnerFence286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async
+%% @code localOwnerFence286| index.js | getLocalInnerExperiences:({scope})=>
 
 %% dev.23：回访候选只含匿名 ID/原渠道/收件人类别；普通 Planner 与其他 Life 机会同次选择。仅精确选中后才加载该联系人原语境用于表达。
 subgraph unifiedTodoFollowupCandidates286["dev.23｜同一 Life 菜单中的完成回访候选"]
@@ -1875,17 +1889,18 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   innerLife82 -.->|复用原准入和同一主选择| planner
   planner -.->|consider_inner_life：可选保留、修改、放下或无更新| innerLife82
 %% @code innerLife82 | lib/autonomous-planner.mjs | const ordinaryInnerLife=
-  quietOwner84["仅普通内在窗口：活体低敏主人及主 Session 摘要、本人主人域反思认识；独处或休息，无外发"]
+  quietOwner84["仅普通内在窗口：活体低敏主人及主 Session 摘要、本人主人域反思认识；独处时可修正或放下精确认识，无外发"]
   lifeHistory287 -.->|无外部候选时，活体公开历史与认识| innerLife82
   quietOwner84 -.-> innerLife82
   %% @code quietOwner84 | index.js | getLifeQuietOwnerExperiences:({accountTag})=>
+  %% @code quietOwner84 | lib/life-memory-gateway.mjs | function updateOwnerRecognition(
   %% @code quietOwner84 | lib/life-memory-gateway.mjs | function ownerInnerRecognitionContext(
 %% @code retainedThoughts64 | lib/life-opportunities.mjs | const updateThoughts=
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
 
 %% §7.83：原普通续章可选 consider_inner_life；原活动保留、不再唤醒，原公开评论隔离不变。历史本人公开行动/词源在原 1100 字符预算内逐条完整交付，当前性复验。
 
-  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度、本人已公开文字；无私密原文，无新意愿投票，失败不发"]
+  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度、本人已公开文字；可选授权一般认识投影，无私密原文，无新意愿投票，失败不发"]
   planner -.->|私密想法仍可见；确切选择| publicWording85
   publicWording85 -.->|原预算内必要文字| planner
 %% @code publicWording85 | lib/life-continuation.mjs | export function publicWritePrompt(
@@ -1893,12 +1908,16 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code publicWording85 | lib/life-continuation.mjs | export function publicSharedDynamicPrompt(
 %% @code publicWording85 | lib/autonomous-planner.mjs | const privateWriteSelection=
 %% @code publicWording85 | lib/autonomous-planner.mjs | const privateSharedWrites=
+%% @code publicWording85 | lib/autonomous-planner.mjs | const prepareGeneralRecognition=
+%% @code publicWording85 | index.js | getAuthorizedPublicRecognitionContext:({accountTag})=>
 %% @code publicWording85 | index.js | getLifePublicWriteVoice:({query,maxChars=2700}={})=>
 ```
 
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% §7.90：同一 Planner 本地内在选择与 scope 想法、原权威认识可选修正/放下、默认关闭且当前账号授权的主人主 Session 一般认识隔离投影；无新平台能力或调度。
+%% §7.89：普通主决策及续章 owner-idle 交付有效本人公开文字与公开反思；来源复验、旧想法快照、原账号代际，不扩大 owner-silence、精确观察或本地权限。queued 不等于 delivered。
 %% 2.8.7-dev.5 §7.87：生产视频资料与视觉元数据复用同账号 SDK；一次观察内复用，平台拒绝停止并结算共享冷却；手动预览复用预算和预约，无模型调用。
 %% 2.8.7-dev.5 §7.86 CP5-B 第一批：活体私人认识仅内在；公开措辞可延续本人已公开文字，原预算、证据与权限不变。
 %% 2.8.7-dev.5 §7.85 CP5-A：原普通 Life 私密考虑与必要公开参数分离，原预算、同一人格、目标、回执与权限不变；直接写入隔离迁移仅限定普通入口。
@@ -2661,7 +2680,7 @@ mainCompact284 --> nativeCompact284
 %% dev.22 后续：memory-foundation standalone memory route 只为本地主人 Life 决策提供已验证模型；本地联系回执复用 Main Session 原账本，queued 不代表送达；平台账号账本、B站收集/投递不接收 local scope。
 subgraph localOwnerReceipt286["无 B站本地记忆与联系回执"]
   localMemoryReceipt286["standalone memory route｜memory-foundation 精确代际"]
-  localOwnerDecisionReceipt286["AutonomousPlanner｜owner-idle / owner-silence / skip"]
+  localOwnerDecisionReceipt286["AutonomousPlanner｜owner-idle / owner-silence / consider_inner_life（有材料）/ skip"]
   localOwnerContactReceipt286["Main Session contactScope｜原主人联系账本"]
   localOwnerPlatformFence286["B站 account tag 与平台 collect/deliver 独立"]
 end
@@ -2669,6 +2688,7 @@ localMemoryReceipt286 --> localOwnerDecisionReceipt286 --> localOwnerContactRece
 localOwnerContactReceipt286 -.-> localOwnerPlatformFence286
 %% @code localMemoryReceipt286 | index.js | async function invokeMemoryPrompt(
 %% @code localOwnerDecisionReceipt286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async
+%% @code localOwnerDecisionReceipt286| index.js | getLocalInnerExperiences:({scope})=>
 %% @code localOwnerContactReceipt286 | lib/main-session-bridge.mjs | const contactScope=()=>
 %% @code localOwnerPlatformFence286 | lib/main-session-bridge.mjs | const autonomousLife=()=>
 
@@ -2721,12 +2741,13 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
 
-  quietOwner84["仅普通内在窗口：活体低敏主人及主 Session 摘要、本人主人域反思认识；独处或休息，无外发"]
+  quietOwner84["仅普通内在窗口：活体低敏主人及主 Session 摘要、本人主人域反思认识；独处时可修正或放下精确认识，无外发"]
   episode -.-> quietOwner84 -.-> planner
   %% @code quietOwner84 | index.js | getLifeQuietOwnerExperiences:({accountTag})=>
+  %% @code quietOwner84 | lib/life-memory-gateway.mjs | function updateOwnerRecognition(
   %% @code quietOwner84 | lib/life-memory-gateway.mjs | function ownerInnerRecognitionContext(
 
-  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度、本人已公开文字；无私密原文，无新意愿投票，失败不发"]
+  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度、本人已公开文字；可选授权一般认识投影，无私密原文，无新意愿投票，失败不发"]
   planner -.-> publicWording85
   publicWording85 -.->|校验完整参数，原写入后才有真实回执| writeReceipt53
 %% @code publicWording85 | lib/life-continuation.mjs | export function publicWritePrompt(
@@ -2734,12 +2755,16 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 %% @code publicWording85 | lib/life-continuation.mjs | export function publicSharedDynamicPrompt(
 %% @code publicWording85 | lib/autonomous-planner.mjs | const privateWriteSelection=
 %% @code publicWording85 | lib/autonomous-planner.mjs | const privateSharedWrites=
+%% @code publicWording85 | lib/autonomous-planner.mjs | const prepareGeneralRecognition=
+%% @code publicWording85 | index.js | getAuthorizedPublicRecognitionContext:({accountTag})=>
 %% @code publicWording85 | index.js | getLifePublicWriteVoice:({query,maxChars=2700}={})=>
 ```
 
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% §7.90：同一 Planner 本地内在选择与 scope 想法、原权威认识可选修正/放下、默认关闭且当前账号授权的主人主 Session 一般认识隔离投影；无新平台能力或调度。
+%% §7.89：普通主决策及续章 owner-idle 交付有效本人公开文字与公开反思；来源复验、旧想法快照、原账号代际，不扩大 owner-silence、精确观察或本地权限。queued 不等于 delivered。
 %% 2.8.7-dev.5 §7.87：生产视频资料与视觉元数据复用同账号 SDK；一次观察内复用，平台拒绝停止并结算共享冷却；手动预览复用预算和预约，无模型调用。
 %% 2.8.7-dev.5 §7.86 CP5-B 第一批：活体私人认识仅内在；公开措辞可延续本人已公开文字，原预算、证据与权限不变。
 %% 2.8.7-dev.5 §7.85 CP5-A：原普通 Life 私密考虑与必要公开参数分离，原预算、同一人格、目标、回执与权限不变；直接写入隔离迁移仅限定普通入口。
@@ -3428,7 +3453,7 @@ mainCompact284 --> nativeCompact284
 %% dev.22 后续：local owner contact 是主人主 Session 的私密交流契机，不创建 B站 Episode 或公开经历；宿主 queued 不是 delivered。平台未就绪时只允许 memory-foundation 本地模型与原主人联系事务。
 subgraph localOwnerEpisodeBoundary286["本地主人联系边界｜不伪造平台 Episode"]
   localOwnerScopeEpisode286["local owner scope + 显式许可"]
-  localOwnerChoiceEpisode286["同一 Planner：owner-idle / owner-silence / skip"]
+  localOwnerChoiceEpisode286["同一 Planner：owner-idle / owner-silence / consider_inner_life（有材料）/ skip"]
   localOwnerReceiptEpisode286["原主人联系账本：queued / unknown / partial"]
   localOwnerNoEpisode286["不写 B站公开 Episode／不计 delivered"]
 end
@@ -3436,6 +3461,7 @@ localOwnerScopeEpisode286 --> localOwnerChoiceEpisode286 --> localOwnerReceiptEp
 localOwnerReceiptEpisode286 --> localOwnerNoEpisode286
 %% @code localOwnerScopeEpisode286 | index.js | const localOwnerContactScope=()=>
 %% @code localOwnerChoiceEpisode286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async
+%% @code localOwnerChoiceEpisode286| index.js | getLocalInnerExperiences:({scope})=>
 %% @code localOwnerReceiptEpisode286 | lib/main-session-bridge.mjs | const initiateOwnerChatAdmitted = async
 %% @code localOwnerNoEpisode286 | lib/main-session-bridge.mjs | const contactScope=()=>
 
@@ -3485,12 +3511,13 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
 
-  quietOwner84["仅普通内在窗口：活体低敏主人及主 Session 摘要、本人主人域反思认识；独处或休息，无外发"]
+  quietOwner84["仅普通内在窗口：活体低敏主人及主 Session 摘要、本人主人域反思认识；独处时可修正或放下精确认识，无外发"]
   memory -.-> quietOwner84 -.-> menu
   %% @code quietOwner84 | index.js | getLifeQuietOwnerExperiences:({accountTag})=>
+  %% @code quietOwner84 | lib/life-memory-gateway.mjs | function updateOwnerRecognition(
   %% @code quietOwner84 | lib/life-memory-gateway.mjs | function ownerInnerRecognitionContext(
 
-  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度、本人已公开文字；无私密原文，无新意愿投票，失败不发"]
+  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度、本人已公开文字；可选授权一般认识投影，无私密原文，无新意愿投票，失败不发"]
   menu -.->|原普通主选择或续章已选择| publicWording85
   publicWording85 -.->|原精确目标与授权| write
 %% @code publicWording85 | lib/life-continuation.mjs | export function publicWritePrompt(
@@ -3498,5 +3525,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code publicWording85 | lib/life-continuation.mjs | export function publicSharedDynamicPrompt(
 %% @code publicWording85 | lib/autonomous-planner.mjs | const privateWriteSelection=
 %% @code publicWording85 | lib/autonomous-planner.mjs | const privateSharedWrites=
+%% @code publicWording85 | lib/autonomous-planner.mjs | const prepareGeneralRecognition=
+%% @code publicWording85 | index.js | getAuthorizedPublicRecognitionContext:({accountTag})=>
 %% @code publicWording85 | index.js | getLifePublicWriteVoice:({query,maxChars=2700}={})=>
 ```

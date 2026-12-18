@@ -517,6 +517,7 @@ export const Config = !z ? undefined : z.object({
   lifeProactiveFriendDmEnabled: z.boolean().default(true).extra('volatile', true),
   lifeNaturalDmOutreachEnabled: z.boolean().default(true).extra('volatile', true),
   lifePublicInteractionEnabled: z.boolean().default(true).extra('volatile', true),
+  lifeOwnerRecognitionExpressionEnabled: z.boolean().default(false).extra('volatile', true),
   commentOwnTopPerUser: z.natural().default(5).extra('volatile', true),
   commentOwnNestedPerUser: z.natural().default(3).extra('volatile', true),
   /** 把重要 B站经历安全同步回主人明确选择的长期 DSH Session；不扫描其它 Session 文件。 */
@@ -1028,6 +1029,7 @@ function reportMeta() {
     commentWatchReplies: true, commentWatchTop: false, commentAtEnabled: true, socialRhythmCrossChannelMinutes: 30, socialRhythmDailyPerPerson: 0, friendAtFeedbackEnabled:false, strangerInspirationEnabled:false, socialInvitationEnabled:false, socialInvitationAutoInspectEnabled:false, ownerCommentAgentEnabled: true, ownerCommentLikeEnabled: true, ownerCommentDraftEnabled:false, ownerCommentPublishEnabled:false, ownerCommentSocialPublishEnabled: true, ownerCommentNaturalAckEnabled:false, commentAtMode:'whitelist', commentAtWhitelist:'', commentTopCount: 5, commentTopVideoCount: 3, commentReplyHotCount: 12, backupDirectory: '', backupAutoEnabled: true,
     commentAllowGeneralTop: false, commentReplyPerPoll: 12, commentReplyPerDay: 1000, commentOwnTopPerUser: 5, commentOwnNestedPerUser: 3,
     mainSessionAutoCompactEnabled: true, mainSessionAutoCompactTokens: 100000,
+    lifeOwnerRecognitionExpressionEnabled:false,
     mainSessionBridgeEnabled: true, mainSessionBackgroundResumeEnabled:true, ownerSpontaneousChatEnabled:true, ownerContactPreset:'natural', ownerContactStartHour:9,ownerContactEndHour:22,ownerContactCooldownMinutes:240,ownerContactDailyLimit:2,ownerContactSilenceMinutes:45,mainSessionSilenceFollowupEnabled:true,mainSessionShortPauseEnabled:true,mainSessionShortPauseSeconds:90,ownerDmSilenceFollowupEnabled:true, mainSessionId: '', mainSessionAutoSync: true, mainSessionSyncMinutes: 60, mainSessionDailyBatches: 4, mainSessionBatchSize: 8, mainSessionIncludeComments: true,
     mainSessionMemoryEnabled: true, mainSessionMemoryAutoBili: true, mainSessionMemorySemanticEnabled: false, mainSessionMemoryEmbeddingEnabled: false, mainSessionMemoryModelProvider: '', mainSessionMemoryModelId: '', mainSessionMemoryReasoningEffort: '', mainSessionMemoryCandidates: RECOMMENDED_EXPERIENCE_GROUPS.retrieval.mainSessionMemoryCandidates, mainSessionMemorySearchDailyLimit: RECOMMENDED_EXPERIENCE_GROUPS.retrieval.mainSessionMemorySearchDailyLimit, socialOutreachEnabled:true, socialLifeIntentEnabled:true, lifeProactiveFriendDmEnabled: true, lifeNaturalDmOutreachEnabled: true, lifePublicInteractionEnabled: true, socialVideoRecommendationsAuthorizedV2:true, emotionSystemEnabled:true, socialAutoSend:true, socialOutreachDailyLimit:0, ownerTodoAutoReviewEnabled:false, ownerTodoReviewMinutes:60, ownerTodoCompletionFollowupEnabled:false, socialTodoCompletionFollowupEnabled:false, ownerTodoFollowupCooldownMinutes:60, ownerTodoFollowupDailyLimit:12, ownerTodoFollowupMinIntervalMinutes:5, ownerTodoFollowupPollMinutes:2, ownerTodoFollowupQuietEnabled:true, ownerTodoFollowupQuietStartHour:22, ownerTodoFollowupQuietEndHour:9, autonomousPlannerEnabled:true, emotionRecallEnabled:false, emotionRecallMainEnabled:false, emotionRecallDmEnabled:false, emotionRecallUnlimited:false, emotionRecallDailyLimit:1, emotionRecallCooldownHours:24, emotionRecallStartHour:9, emotionRecallEndHour:22, ownerDmAgentEnabled:true, ownerDmAgentReadMainContext: true, ownerDmAgentSyncMain: true, ownerDmAgentContextTurns:6, ownerDmAgentContextChars:1500, ownerDmAgentModelProvider:'', ownerDmAgentModelId:'', ownerDmAgentReasoningEffort:'', ownerDmReadCommandsEnabled:true, ownerDmActionsEnabled:true, ownerDmLikeEnabled:true, ownerDmCollectEnabled:true, ownerDmFollowEnabled:true, ownerDmCommentDraftEnabled:true, ownerDmCommentPublishEnabled:true, ownerDmDynamicDraftEnabled:true, ownerDmDynamicPublishEnabled:true, ownerDmFriendMessageEnabled:true, emotionRecallCandidateLimit:12, emotionRecallHistoryLimit:300, emotionRecallRecentDays:3, emotionRecallMinAgeDays:2, emotionRecallEmotionMinIntensity:30, emotionRecallEmotionMaxAgeHours:12, autonomousPlannerMinutes:DEFAULT_LIFE_PACE.minutes, autonomousPlannerDailyLimit:DEFAULT_LIFE_PACE.dailyLimit, autonomousPlannerStartHour:9, autonomousPlannerEndHour:23, autonomousPlannerActivityWindows:'[]', mainSessionReflectionAuto: true, mainSessionReflectionModelProvider: '', mainSessionReflectionModelId: '', mainSessionReflectionReasoningEffort: '', mainSessionReflectionMinCandidates: RECOMMENDED_EXPERIENCE_GROUPS.reflection.mainSessionReflectionMinCandidates, mainSessionReflectionBatchSize: RECOMMENDED_EXPERIENCE_GROUPS.reflection.mainSessionReflectionBatchSize, mainSessionReflectionIntervalHours: RECOMMENDED_EXPERIENCE_GROUPS.reflection.mainSessionReflectionIntervalHours, mainSessionReflectionDailyBatches: RECOMMENDED_EXPERIENCE_GROUPS.reflection.mainSessionReflectionDailyBatches, mainSessionMemoryHalfLifeDays: RECOMMENDED_EXPERIENCE_GROUPS.recall.mainSessionMemoryHalfLifeDays, socialMemoryHalfLifeNewDays:1.3, socialMemoryHalfLifeKnownDays:3, socialMemoryHalfLifeFamiliarDays:10, socialMemoryHalfLifeFriendDays:24, socialMemoryHalfLifeWhitelistDays:30, socialMemoryHalfLifeOwnerDays:50, mainSessionMemoryThreshold: RECOMMENDED_EXPERIENCE_GROUPS.recall.mainSessionMemoryThreshold, mainSessionMemoryMaxItems: RECOMMENDED_EXPERIENCE_GROUPS.recall.mainSessionMemoryMaxItems, mainSessionMemoryMaxChars: RECOMMENDED_EXPERIENCE_GROUPS.recall.mainSessionMemoryMaxChars, mainSessionMemoryConsolidationEnabled:true, mainSessionMemoryFactsMax: RECOMMENDED_EXPERIENCE_GROUPS.recall.mainSessionMemoryFactsMax,
     dmStrangerText: '',
@@ -1115,6 +1117,7 @@ function reportMeta() {
     if ('mainSessionAutoCompactTokens' in p) p.mainSessionAutoCompactTokens = mainSessionCompactThreshold(Number(p.mainSessionAutoCompactTokens))
     if ('mainSessionBridgeEnabled' in p) p.mainSessionBridgeEnabled = p.mainSessionBridgeEnabled === true
     if ('mainSessionBackgroundResumeEnabled' in p) p.mainSessionBackgroundResumeEnabled = p.mainSessionBackgroundResumeEnabled === true
+    if ('lifeOwnerRecognitionExpressionEnabled' in p) p.lifeOwnerRecognitionExpressionEnabled = p.lifeOwnerRecognitionExpressionEnabled === true
     if ('ownerSpontaneousChatEnabled' in p) p.ownerSpontaneousChatEnabled = p.ownerSpontaneousChatEnabled === true
     for(const key of ['mainSessionSilenceFollowupEnabled','mainSessionShortPauseEnabled','ownerDmSilenceFollowupEnabled'])if(key in p)p[key]=p[key]===true
     if('ownerContactPreset' in p){if(!['quiet','natural','lively','custom'].includes(p.ownerContactPreset))throw Error('主人联系卡片方案不合法')}
@@ -2058,7 +2061,9 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     try { syncVideoVisionState() } catch(e) { log('视频感知状态文件同步失败：'+String(e?.message||e)) }
     if(previousDecayConfig!==decayConfigBasis())lifeMemory?.clearSemanticDecay()
   }
+  let ownerRecognitionGrantRevision=0
   const saveCfg = (patch) => {
+    if(Object.hasOwn(patch||{},'lifeOwnerRecognitionExpressionEnabled'))ownerRecognitionGrantRevision++
     const previousDecayConfig=decayConfigBasis()
     readLocalConfig(cfgFile)
     scopedSocialGrants.saveExplicit(patch)
@@ -4340,6 +4345,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   const lifeActionRecords=createLifeActionRecords({dataDir:stateDir,getAccountTag:lifeWillingnessScope})
   const lifeOpportunities=createLifeOpportunities({stateDir,getCredential:()=>lifeOpportunityAccountReady()?dmCred(stateDir):null,
     getAccountTag:trustedLifeAccountTag,
+    getThoughtScope:()=>platformReady()?trustedLifeAccountTag():cfg.mainSessionMemoryEnabled===true?localOwnerContactScope():'',
     getInterestEvidence:tag=>lifeOpportunityAccountReady()?
       [...scopedInterestOpportunityEvidence(stateDir,tag),...scopedCuriosityOpportunityEvidence(stateDir,tag)]:[],
     getPublicPersonEvidence:()=>lifeOpportunityAccountReady()?socialPortrait.publicOpportunitySignals():[],
@@ -8594,6 +8600,45 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       return {...idle,eligible:mainAvailable||explorations.length>0,mainAvailable,idleEligible:idle.eligible===true,idleSourceKey:idle.sourceKey,silenceEligible:silence.eligible===true,silenceSourceKey:silence.sourceKey,explorations}
     },
     getDynamicExpression:options=>dailyDynamic?.preparePlannerExpression(options)||null,
+    getLocalInnerExperiences:({scope})=>{
+      // Empty account is NOT a Session identity. Only exact trusted owner
+      // source references from this bound local Session can locate experiences.
+      const epoch=accountBinding.generation()
+      const sessionId=String(cfg.mainSessionId||'').replace(/^session-/,'')
+      const current=()=>cfg.mainSessionMemoryEnabled===true&&cfg.mainSessionMemorySemanticEnabled===true&&
+        !trustedLifeAccountTag()&&isLocalOwnerContactScope(scope)&&epoch===accountBinding.generation()&&
+        sessionId===String(cfg.mainSessionId||'').replace(/^session-/,'')&&mainSessionSource.status().phase==='observing'
+      if(!lifeMemory||!current())return null
+      const refs=[...new Map([...(mainSessionSource.latestCompletedTurn()?.sources||[]),...mainSessionSource.latestSources()]
+        .filter(r=>r.kind==='user'&&r.accountTag===''&&r.sessionId===sessionId).map(r=>[r.messageId,r])).values()].slice(-14)
+      if(!refs.length)return null
+      const read=()=>lifeMemory.sameSourceExperienceCandidates({accountTag:'',sources:refs})
+      const rows=read(),basis=JSON.stringify(rows)
+      if(!rows.length||!current())return null
+      return {rows:rows.map(({memoryKind,summary})=>({memoryKind,summary,source:'owner-session'})),
+        isCurrent:()=>{try{return current()&&JSON.stringify(read())===basis&&current()}catch{return false}}}
+    },
+    getAuthorizedPublicRecognitionContext:({accountTag})=>{
+      const epoch=accountBinding.generation(),grantRevision=ownerRecognitionGrantRevision
+      const current=()=>{refreshCfg();return cfg.lifeOwnerRecognitionExpressionEnabled===true&&cfg.mainSessionMemoryEnabled===true&&
+        cfg.masterEnabled===true&&cfg.lifeAgentMode==='active'&&cfg.autonomousPlannerEnabled===true&&platformReady()&&automaticSession.current()&&
+        !accountBinding.status().blocked&&accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&grantRevision===ownerRecognitionGrantRevision}
+      if(!lifeMemory||!current())return null
+      // The active main-Session writer now stores reviewed general
+      // experiences rather than legacy private-social events. Let the same
+      // internal abstraction form a new subjective view from that legitimate
+      // domain, not pretend a reflection has already been saved.
+      const read=selected=>{
+        const recognitionIds=selected===null?null:selected.filter(r=>r.source==='owner-reflection').map(r=>r.id)
+        const experienceIds=selected===null?null:selected.filter(r=>r.source==='owner-session').map(r=>r.id)
+        return [...(recognitionIds?.length===0?[]:lifeMemory.ownerInnerRecognitionContext({accountTag,ids:recognitionIds,ownerSessionOnly:true})),
+          ...(experienceIds?.length===0?[]:lifeMemory.ownerExperienceReviewCandidates({accountTag,ids:experienceIds,ownerSessionOnly:true}))]
+          .sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id)).slice(0,4)
+      }
+      const rows=read(null),basis=JSON.stringify(rows)
+      if(!rows.length||!current())return null
+      return {rows:rows.map(({summary})=>summary),isCurrent:()=>{try{return current()&&JSON.stringify(read(rows))===basis&&current()}catch{return false}}}
+    },
     getLifeQuietOwnerExperiences:({accountTag})=>{
       // Only the planner's private-only ordinary window requests this existing
       // low-sensitivity owner review projection. Never use it for public wording.
@@ -8614,9 +8659,13 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const rows=read(null)
       if(!rows.length||!current())return null
       const basis=JSON.stringify(rows)
-      return {rows:rows.map(({id,proof,...row})=>row),isCurrent:()=>{try{
-        return current()&&JSON.stringify(read(rows))===basis&&current()
-      }catch{return false}}}
+      const isCurrent=()=>{try{return current()&&JSON.stringify(read(rows))===basis&&current()}catch{return false}}
+      return {rows:rows.map(({id,proof,...row})=>row),isCurrent,
+        recognitionOffers:rows.filter(row=>row.source==='owner-reflection').map(({id,summary})=>({id,text:summary})),
+        updateRecognition:({id,op,text},guard)=>{
+          const row=rows.find(r=>r.id===id&&r.source==='owner-reflection')
+          return row?lifeMemory.updateOwnerRecognition({accountTag,id,op,text,proof:row.proof,isCurrent:()=>guard()&&isCurrent()}):{ok:false}
+        }}
     },
     getLifeCompletedActions:({accountTag})=>{
       const epoch=accountBinding.generation()
@@ -8637,7 +8686,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const read=ids=>lifeReflection.recognitionContext({getMemories:()=>longTermMemory.activeRecognitions(),ids,limit})
       const rows=read(null),ids=rows.map(row=>row.id),basis=JSON.stringify(rows)
       if(!rows.length||!current())return null
-      return {rows:rows.map(({proof,...row})=>row),isCurrent:()=>{try{return current()&&JSON.stringify(read(ids))===basis&&current()}catch{return false}}}
+      const isCurrent=()=>{try{return current()&&JSON.stringify(read(ids))===basis&&current()}catch{return false}}
+      return {rows:rows.map(({proof,...row})=>row),isCurrent,
+        recognitionOffers:rows.map(({id,insight})=>({id,text:insight})),
+        updateRecognition:({id,op,text},guard)=>ids.includes(id)?longTermMemory.updateRecognition({accountTag,id,op,text,isCurrent:()=>guard()&&isCurrent()}):{ok:false}}
     },
     getLifeReflectionContext:({accountTag})=>{
       const epoch=accountBinding.generation()
@@ -8649,7 +8701,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(!snapshot.length||!current())return null
       const ids=snapshot.map(row=>row.id),basis=JSON.stringify(snapshot)
       const isCurrent=()=>{try{return current()&&JSON.stringify(read(ids))===basis&&current()}catch{return false}}
-      return {rows:snapshot.map(({proof,sourceIds,...row})=>row),isCurrent,
+      const recognized=new Set((longTermMemory.activeRecognitions?.()||[]).filter(row=>row.reflectionContinuity?.accountTag===accountTag).map(row=>row.id))
+      const recognitionOffers=snapshot.filter(row=>recognized.has(row.id)).map(({id,insight})=>({id,text:insight}))
+      return {rows:snapshot.map(({proof,sourceIds,...row})=>row),isCurrent,recognitionOffers,
+        updateRecognition:({id,op,text},guard)=>recognized.has(id)&&ids.includes(id)?longTermMemory.updateRecognition({accountTag,id,op,text,isCurrent:()=>guard()&&isCurrent()}):{ok:false},
         // The reflection itself is not published text. Only reuse its exact
         // original sources that qualify under the existing own-public-words
         // projection, and only when Life actually selects public search.
@@ -13200,6 +13255,10 @@ logger:{warn:m=>log('社交意图：'+m)}
         if(body?.confirmPublicInteraction!=='ENABLE_LIFE_PUBLIC_INTERACTION'||!platformReady()||accountBinding.status().blocked)
           return sendJson(res,409,{ok:false,error:'开启统一公开互动需要当前账号核验及明确确认；旧分享动态开关不会迁移为授权'})
       }
+      if(body?.lifeOwnerRecognitionExpressionEnabled===true&&cfg.lifeOwnerRecognitionExpressionEnabled!==true){
+        if(body?.confirmOwnerRecognition!=='ENABLE_OWNER_SESSION_GENERAL_INSIGHTS'||!platformReady()||accountBinding.status().blocked||!trustedLifeAccountTag())
+          return sendJson(res,409,{ok:false,error:'一般认识表达须当前账号核验及独立明确授权'})
+      }
       if(body?.lifeAgentSocialContextOptIn===true&&cfg.lifeAgentSocialContextOptIn!==true&&
         body?.lifeSocialShadowConfirm!=='ENABLE_READ_ONLY_SHADOW')
         return sendJson(res,400,{ok:false,error:'开启社交上下文影子读取必须进行单独确认'})
@@ -13215,7 +13274,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         'diagMentionEnabled','diagDynamicEnabled','diagVisionEnabled','diagMemeEnabled','diagAtInviteEnabled','diagReplyInboxEnabled','commentMemesEnabled','commentMemesDebug','commentMemesPerDay','commentMemesPerRound','commentMemePrompt','visionPrompt','memeMemoryEnabled', 'memeMemoryMaxEntries', 'visionEnabled', 'visionDebug', 'visionMode', 'visionModelProvider', 'visionModelId', 'visionLocalModel', 'visionLocalThinking', 'visionReasoningEffort', 'visionFrames', 'visionBoardTiles', 'commentPerRound', 'mentionName', 'mentionTargets', 'mentionProfiles', 'friendDirectory', 'mentionMode', 'commentSyncDynamic', 'dynamicDailyLimit', 'commentDailyLimit',
         'pluginDefaultModelProvider','pluginDefaultModelId','pluginDefaultModelReasoningEffort','videoModelProvider','videoModelId','videoReasoningEffort','behaviorDecisionModelProvider','behaviorDecisionModelId','behaviorDecisionReasoningEffort','interactionModelProvider','interactionModelId','interactionReasoningEffort','interactionContextMode','memeRulesModelProvider','memeRulesModelId','memeRulesReasoningEffort','memeRulesPrompt',
         'keywords', 'coreInterestTopics', 'pythonPath', 'visionPythonPath', 'dshBin', 'headlessProfile', 'workspace', 'reportLevel', 'personaPrompt', 'characterLore', 'dmWatch', 'dmSentinelMinutes', 'socialSentinelMinutes', 'dmReconciliationMinutes', 'socialReconciliationMinutes', 'dmWatchMinutes', 'dmQuietMaxMinutes', 'dmActivePollEnabled', 'dmActivePollSeconds', 'dmOwnerPollEnabled', 'dmOwnerPollSeconds', 'dmOwnerActivePollSeconds', 'dmDetailMaxSessions', 'dmDetailSpacingMs', 'dmActiveWindowSeconds', 'commentReplyWatchMinutes', 'commentAtWatchMinutes', 'commentTopWatchMinutes', 'dmReplyPerDay', 'quotaPreset', 'dmContextMessages', 'dmOwnerUid', 'dmWhitelist', 'dmStrangerOnce', 'dmStrangerAutonomyEnabled', 'dmP6Enabled', 'dmP6MaxBubbles', 'naturalThoughtOwnerMinutes','naturalThoughtIntimateMinutes','naturalThoughtFamiliarMinutes','naturalThoughtStrangerMinutes','naturalThoughtChancePercent', 'dmStrangerText', 'dmStrangerMaxReplies', 'dmStrangerFirstFixed', 'dmApprovalEnabled','dmApprovalPhrase',
-        'commentWatchReplies', 'commentWatchTop', 'commentAtEnabled', 'socialRhythmCrossChannelMinutes', 'socialRhythmDailyPerPerson', 'friendAtFeedbackEnabled', 'strangerInspirationEnabled','socialInvitationEnabled','socialInvitationAutoInspectEnabled','ownerCommentAgentEnabled','ownerCommentLikeEnabled','ownerCommentDraftEnabled','ownerCommentPublishEnabled','ownerCommentSocialPublishEnabled','ownerCommentNaturalAckEnabled', 'commentAtMode', 'commentAtWhitelist', 'commentTopCount', 'commentTopVideoCount', 'commentReplyHotCount', 'commentAllowGeneralTop', 'commentReplyPerPoll', 'commentReplyPerDay', 'commentOwnTopPerUser', 'commentOwnNestedPerUser', 'mainSessionBridgeEnabled','mainSessionBackgroundResumeEnabled','mainSessionAutoCompactEnabled','mainSessionAutoCompactTokens', 'ownerSpontaneousChatEnabled', 'ownerContactPreset','ownerContactStartHour','ownerContactEndHour','ownerContactCooldownMinutes','ownerContactDailyLimit','ownerContactSilenceMinutes','mainSessionSilenceFollowupEnabled','mainSessionShortPauseEnabled','mainSessionShortPauseSeconds','ownerDmSilenceFollowupEnabled','mainSessionId', 'mainSessionAutoSync', 'mainSessionSyncMinutes', 'mainSessionDailyBatches', 'mainSessionBatchSize', 'mainSessionIncludeComments', 'mainSessionMemoryEnabled', 'mainSessionMemoryAutoBili', 'mainSessionMemorySemanticEnabled', 'mainSessionMemoryEmbeddingEnabled', 'mainSessionMemoryModelProvider', 'mainSessionMemoryModelId', 'mainSessionMemoryReasoningEffort', 'mainSessionMemoryCandidates', 'mainSessionMemorySearchDailyLimit', 'socialOutreachEnabled', 'socialLifeIntentEnabled', 'lifeProactiveFriendDmEnabled','lifeNaturalDmOutreachEnabled','lifePublicInteractionEnabled', 'socialVideoRecommendationsAuthorizedV2', 'emotionSystemEnabled', 'socialAutoSend', 'socialOutreachDailyLimit', 'ownerTodoAutoReviewEnabled','ownerTodoReviewMinutes','ownerTodoCompletionFollowupEnabled','socialTodoCompletionFollowupEnabled','ownerTodoFollowupCooldownMinutes','ownerTodoFollowupDailyLimit','ownerTodoFollowupMinIntervalMinutes','ownerTodoFollowupQuietEnabled','ownerTodoFollowupQuietStartHour','ownerTodoFollowupQuietEndHour','autonomousPlannerEnabled','videoAgentMinIntervalMinutes','videoAgentReadTargetPerRound','videoAgentPickTargetPerRound','emotionRecallEnabled','emotionRecallMainEnabled','emotionRecallDmEnabled','emotionRecallUnlimited','emotionRecallDailyLimit','emotionRecallCooldownHours','emotionRecallStartHour','emotionRecallEndHour','emotionRecallCandidateLimit','emotionRecallHistoryLimit','emotionRecallRecentDays','emotionRecallMinAgeDays','emotionRecallEmotionMinIntensity','emotionRecallEmotionMaxAgeHours','ownerDmAgentEnabled','ownerDmAgentReadMainContext','ownerDmAgentSyncMain','ownerDmAgentContextTurns','ownerDmAgentContextChars','ownerDmAgentModelProvider','ownerDmAgentModelId','ownerDmAgentReasoningEffort','ownerDmReadCommandsEnabled','ownerDmActionsEnabled','ownerDmLikeEnabled','ownerDmCollectEnabled','ownerDmFollowEnabled','ownerDmCommentDraftEnabled','ownerDmCommentPublishEnabled','ownerDmDynamicDraftEnabled','ownerDmDynamicPublishEnabled','ownerDmFriendMessageEnabled','dailyDynamicModelProvider','dailyDynamicModelId','dailyDynamicReasoningEffort','autonomousPlannerMinutes','autonomousPlannerDailyLimit','autonomousPlannerStartHour','autonomousPlannerEndHour','autonomousPlannerActivityWindows', 'mainSessionReflectionAuto', 'mainSessionReflectionModelProvider', 'mainSessionReflectionModelId', 'mainSessionReflectionReasoningEffort', 'mainSessionReflectionMinCandidates', 'mainSessionReflectionBatchSize', 'mainSessionReflectionIntervalHours', 'mainSessionReflectionDailyBatches', 'mainSessionMemoryHalfLifeDays', 'socialMemoryHalfLifeNewDays', 'socialMemoryHalfLifeKnownDays', 'socialMemoryHalfLifeFamiliarDays', 'socialMemoryHalfLifeFriendDays', 'socialMemoryHalfLifeWhitelistDays', 'socialMemoryHalfLifeOwnerDays', 'mainSessionMemoryThreshold', 'mainSessionMemoryMaxItems', 'mainSessionMemoryMaxChars', 'mainSessionMemoryDailyQuota', 'mainSessionMemoryConsolidationEnabled', 'mainSessionMemoryFactsMax', 'favFolderId','autoVideoLike','autoVideoLikeDailyLimit','autoVideoCollect','autoFavoriteVisibility','autoFavoriteDelete','agentFollowEnabled','dmFollowAutonomyEnabled','incomingImageRecognitionEnabled','dailyDynamicEnabled','dailyDynamicDailyLimit','dailyDynamicDraftOnly']) {
+        'commentWatchReplies', 'commentWatchTop', 'commentAtEnabled', 'socialRhythmCrossChannelMinutes', 'socialRhythmDailyPerPerson', 'friendAtFeedbackEnabled', 'strangerInspirationEnabled','socialInvitationEnabled','socialInvitationAutoInspectEnabled','ownerCommentAgentEnabled','ownerCommentLikeEnabled','ownerCommentDraftEnabled','ownerCommentPublishEnabled','ownerCommentSocialPublishEnabled','ownerCommentNaturalAckEnabled', 'commentAtMode', 'commentAtWhitelist', 'commentTopCount', 'commentTopVideoCount', 'commentReplyHotCount', 'commentAllowGeneralTop', 'commentReplyPerPoll', 'commentReplyPerDay', 'commentOwnTopPerUser', 'commentOwnNestedPerUser', 'mainSessionBridgeEnabled','mainSessionBackgroundResumeEnabled','mainSessionAutoCompactEnabled','mainSessionAutoCompactTokens', 'ownerSpontaneousChatEnabled', 'ownerContactPreset','ownerContactStartHour','ownerContactEndHour','ownerContactCooldownMinutes','ownerContactDailyLimit','ownerContactSilenceMinutes','mainSessionSilenceFollowupEnabled','mainSessionShortPauseEnabled','mainSessionShortPauseSeconds','ownerDmSilenceFollowupEnabled','mainSessionId', 'mainSessionAutoSync', 'mainSessionSyncMinutes', 'mainSessionDailyBatches', 'mainSessionBatchSize', 'mainSessionIncludeComments', 'mainSessionMemoryEnabled', 'mainSessionMemoryAutoBili', 'mainSessionMemorySemanticEnabled', 'mainSessionMemoryEmbeddingEnabled', 'mainSessionMemoryModelProvider', 'mainSessionMemoryModelId', 'mainSessionMemoryReasoningEffort', 'mainSessionMemoryCandidates', 'mainSessionMemorySearchDailyLimit', 'socialOutreachEnabled', 'socialLifeIntentEnabled', 'lifeProactiveFriendDmEnabled','lifeNaturalDmOutreachEnabled','lifePublicInteractionEnabled', 'lifeOwnerRecognitionExpressionEnabled', 'socialVideoRecommendationsAuthorizedV2', 'emotionSystemEnabled', 'socialAutoSend', 'socialOutreachDailyLimit', 'ownerTodoAutoReviewEnabled','ownerTodoReviewMinutes','ownerTodoCompletionFollowupEnabled','socialTodoCompletionFollowupEnabled','ownerTodoFollowupCooldownMinutes','ownerTodoFollowupDailyLimit','ownerTodoFollowupMinIntervalMinutes','ownerTodoFollowupQuietEnabled','ownerTodoFollowupQuietStartHour','ownerTodoFollowupQuietEndHour','autonomousPlannerEnabled','videoAgentMinIntervalMinutes','videoAgentReadTargetPerRound','videoAgentPickTargetPerRound','emotionRecallEnabled','emotionRecallMainEnabled','emotionRecallDmEnabled','emotionRecallUnlimited','emotionRecallDailyLimit','emotionRecallCooldownHours','emotionRecallStartHour','emotionRecallEndHour','emotionRecallCandidateLimit','emotionRecallHistoryLimit','emotionRecallRecentDays','emotionRecallMinAgeDays','emotionRecallEmotionMinIntensity','emotionRecallEmotionMaxAgeHours','ownerDmAgentEnabled','ownerDmAgentReadMainContext','ownerDmAgentSyncMain','ownerDmAgentContextTurns','ownerDmAgentContextChars','ownerDmAgentModelProvider','ownerDmAgentModelId','ownerDmAgentReasoningEffort','ownerDmReadCommandsEnabled','ownerDmActionsEnabled','ownerDmLikeEnabled','ownerDmCollectEnabled','ownerDmFollowEnabled','ownerDmCommentDraftEnabled','ownerDmCommentPublishEnabled','ownerDmDynamicDraftEnabled','ownerDmDynamicPublishEnabled','ownerDmFriendMessageEnabled','dailyDynamicModelProvider','dailyDynamicModelId','dailyDynamicReasoningEffort','autonomousPlannerMinutes','autonomousPlannerDailyLimit','autonomousPlannerStartHour','autonomousPlannerEndHour','autonomousPlannerActivityWindows', 'mainSessionReflectionAuto', 'mainSessionReflectionModelProvider', 'mainSessionReflectionModelId', 'mainSessionReflectionReasoningEffort', 'mainSessionReflectionMinCandidates', 'mainSessionReflectionBatchSize', 'mainSessionReflectionIntervalHours', 'mainSessionReflectionDailyBatches', 'mainSessionMemoryHalfLifeDays', 'socialMemoryHalfLifeNewDays', 'socialMemoryHalfLifeKnownDays', 'socialMemoryHalfLifeFamiliarDays', 'socialMemoryHalfLifeFriendDays', 'socialMemoryHalfLifeWhitelistDays', 'socialMemoryHalfLifeOwnerDays', 'mainSessionMemoryThreshold', 'mainSessionMemoryMaxItems', 'mainSessionMemoryMaxChars', 'mainSessionMemoryDailyQuota', 'mainSessionMemoryConsolidationEnabled', 'mainSessionMemoryFactsMax', 'favFolderId','autoVideoLike','autoVideoLikeDailyLimit','autoVideoCollect','autoFavoriteVisibility','autoFavoriteDelete','agentFollowEnabled','dmFollowAutonomyEnabled','incomingImageRecognitionEnabled','dailyDynamicEnabled','dailyDynamicDailyLimit','dailyDynamicDraftOnly']) {
         if (k in body) patch[k] = body[k]
       }
       // The review already binds its approval to the *resolved* DSH route.

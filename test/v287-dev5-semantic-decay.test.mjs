@@ -198,3 +198,20 @@ test('warm SQLite grouped semantic fading rolls back the local transaction and n
  assert.deepEqual(f.read(),previous);assert.equal(f.stageChanges.includes(initial.id),false)
  f.g.semanticCandidates(query);assert.equal(f.find(event).text,initial.fuzzy);assert.equal(f.find(child).text,second.text);assert.equal(f.g.status().semanticDecay.applied,0)
 })
+
+test('long-term subjective recognition is revised and released against exact current reflection proof without rewriting experiences',async t=>{
+ const f=setup(t,'json',{realMemory:true}),insight='我体会到安静观察也能带来细微的乐趣',revised='我越来越觉得从不同角度观察能够发现新的意义'
+ f.reply(async prompt=>{const row=candidatesFrom(prompt)[0];return {memories:[{candidate_ids:[row.id],kind:'recognition',insight,evidence_quote:'讨论如何练习绘画',retention_reason:'这样的认识值得在日常观察中记住'}]}})
+ assert.equal((await f.run()).ok,true)
+ const read=()=>f.reflection.publicInsightContext({getMemories:f.memory.activeMemories})
+ const first=read()[0],stored=f.memory.activeRecognitions()[0],before=f.rows()
+ const update=(op,text,proof)=>f.memory.updateRecognition({accountTag:A,id:first.id,op,text,isCurrent:()=>read().some(r=>r.id===first.id&&r.proof===proof)})
+ assert.equal(update('revise',revised,first.proof).ok,true)
+ const next=read()[0];assert.equal(next.insight,revised);assert.notEqual(next.proof,first.proof)
+ const live=f.memory.activeRecognitions()[0];assert.deepEqual(live.evidenceKeys,stored.evidenceKeys);assert.equal(live.sourceKey,stored.sourceKey);assert.equal(live.activationAnchor,stored.activationAnchor)
+ assert.deepEqual(f.rows(),before);assert.equal(update('release',undefined,first.proof).ok,false)
+ assert.equal(update('release',undefined,next.proof).ok,true)
+ assert.deepEqual(read(),[]);assert.deepEqual(f.memory.activeRecognitions(),[])
+ assert.equal(f.memory.addReflectedMemories([{text:insight,sourceKey:stored.sourceKey,candidateIds:stored.evidenceKeys,kind:'recognition',reflectionContinuity:stored.reflectionContinuity}]).added,0)
+ assert.deepEqual(f.memory.activeRecognitions(),[]);assert.deepEqual(f.rows(),before)
+})

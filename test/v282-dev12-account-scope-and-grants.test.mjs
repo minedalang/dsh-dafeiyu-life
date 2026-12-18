@@ -185,6 +185,14 @@ test('real management GET and POST reflect current UID grants, not the global pr
  assert.equal(before.status,200)
  assert.equal(before.content.config.friendDirectory,'[]')
  assert.equal(before.content.config.lifeNaturalDmOutreachEnabled,false)
+ assert.equal(before.content.config.lifeOwnerRecognitionExpressionEnabled,false)
+ assert.equal((await call('POST','/api/bili-duty/config',{lifeOwnerRecognitionExpressionEnabled:true})).status,409)
+ const grant=await call('POST','/api/bili-duty/config',{lifeOwnerRecognitionExpressionEnabled:true,confirmOwnerRecognition:'ENABLE_OWNER_SESSION_GENERAL_INSIGHTS'})
+ // The management fixture has no ready live platform/first-start capability. Confirmation alone cannot authorize exposure.
+ assert.equal(grant.status,409,JSON.stringify(grant.content))
+ assert.equal((await call('GET','/api/bili-duty/config')).content.config.lifeOwnerRecognitionExpressionEnabled,false)
+ assert.equal((await call('POST','/api/bili-duty/config',{lifeOwnerRecognitionExpressionEnabled:false})).status,200)
+ assert.equal((await call('GET','/api/bili-duty/config')).content.config.lifeOwnerRecognitionExpressionEnabled,false)
  const custom=JSON.stringify([{uid:'99999',name:'B的联系人',dm:true,recommend:'dm'}])
  const updated=await call('POST','/api/bili-duty/config',{friendDirectory:custom,commentAtEnabled:false})
  assert.equal(updated.status,200,JSON.stringify(updated.content))
@@ -217,4 +225,21 @@ test('fresh first UID receives only individual explicit grants, no inherited ros
  assert.equal(g.effective(saved).commentAtEnabled,false);assert.equal(g.effective(saved).lifePublicInteractionEnabled,false);g.saveExplicit({lifePublicInteractionEnabled:true});assert.equal(g.effective(saved).commentAtEnabled,false);
  assert.equal(g.effective(saved).lifePublicInteractionEnabled,true);assert.equal(g.effective(saved).dmWhitelist,'');assert.equal(g.effective(saved).dmStrangerAutonomyEnabled,false);
  const b=await switchAccount(dir,a,'30003');const next=createAccountSocialGrants({dataDir:dir,accountBinding:b});assert.equal(next.effective(saved).lifePublicInteractionEnabled,false);
+}))
+
+
+test('general owner recognition disclosure grant is not migrated from raw settings and remains account-specific',()=>home(async dir=>{
+ let account=seed(dir)
+ let grants=createAccountSocialGrants({dataDir:dir,accountBinding:account})
+ assert.equal(grants.effective({...saved,lifeOwnerRecognitionExpressionEnabled:true}).lifeOwnerRecognitionExpressionEnabled,false)
+ assert.equal(grants.saveExplicit({lifeOwnerRecognitionExpressionEnabled:true}),true)
+ assert.equal(grants.effective({}).lifeOwnerRecognitionExpressionEnabled,true)
+ account=await switchAccount(dir,account,'20002')
+ grants=createAccountSocialGrants({dataDir:dir,accountBinding:account})
+ assert.equal(grants.effective({lifeOwnerRecognitionExpressionEnabled:true}).lifeOwnerRecognitionExpressionEnabled,false)
+ account=await switchAccount(dir,account,'10001')
+ grants=createAccountSocialGrants({dataDir:dir,accountBinding:account})
+ assert.equal(grants.effective({}).lifeOwnerRecognitionExpressionEnabled,true)
+ grants.saveExplicit({lifeOwnerRecognitionExpressionEnabled:false})
+ assert.equal(grants.effective({lifeOwnerRecognitionExpressionEnabled:true}).lifeOwnerRecognitionExpressionEnabled,false)
 }))

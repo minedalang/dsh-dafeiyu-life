@@ -1648,6 +1648,10 @@ async def bili_video_info(bvid: str) -> str:
     if not isinstance(info, dict) or not isinstance(info.get('bvid'), str) or not isinstance(info.get('title'), str):
         return json.dumps({'ok': False, 'failureCode': 'metadata-response-invalid',
                            'failureLayer': 'python-response', 'diagnosticOrigin': 'python-bili-video-info'}, ensure_ascii=False)
+    # Match the existing Life/visual identity gate before projecting or caching.
+    if info['bvid'] != bvid:
+        return json.dumps({'ok': False, 'failureCode': 'metadata-bvid-mismatch',
+                           'failureLayer': 'python-response', 'diagnosticOrigin': 'python-bili-video-info'}, ensure_ascii=False)
     stat = info.get('stat') if isinstance(info.get('stat'), dict) else {}
     owner = info.get('owner') if isinstance(info.get('owner'), dict) else {}
     pages = info.get('pages') if isinstance(info.get('pages'), list) else []

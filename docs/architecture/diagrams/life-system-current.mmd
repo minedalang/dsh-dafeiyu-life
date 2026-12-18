@@ -1,3 +1,5 @@
+%% §7.90：同一 Planner 本地内在选择与 scope 想法、原权威认识可选修正/放下、默认关闭且当前账号授权的主人主 Session 一般认识隔离投影；无新平台能力或调度。
+%% §7.89：普通主决策及续章 owner-idle 交付有效本人公开文字与公开反思；来源复验、旧想法快照、原账号代际，不扩大 owner-silence、精确观察或本地权限。queued 不等于 delivered。
 %% 2.8.7-dev.5 §7.87：生产视频资料与视觉元数据复用同账号 SDK；一次观察内复用，平台拒绝停止并结算共享冷却；手动预览复用预算和预约，无模型调用。
 %% 2.8.7-dev.5 §7.86 CP5-B 第一批：活体私人认识仅内在；公开措辞可延续本人已公开文字，原预算、证据与权限不变。
 %% 2.8.7-dev.5 §7.85 CP5-A：原普通 Life 私密考虑与必要公开参数分离，原预算、同一人格、目标、回执与权限不变；直接写入隔离迁移仅限定普通入口。
@@ -1044,7 +1046,7 @@ mainCompact284 --> nativeCompact284
 subgraph localOwnerLane286["无 B站本地主人联系｜memory-foundation，不开放平台工具"]
   localOwnerScope286["主 Session local scope + 明确保存的主人联系许可"]
   localMemoryRoute286["standalone memory host route｜精确模式/修订/绑定代际"]
-  localPlannerLane286["同一 AutonomousPlanner｜owner-idle / owner-silence / skip"]
+  localPlannerLane286["同一 AutonomousPlanner｜owner-idle / owner-silence / consider_inner_life（有材料）/ skip"]
   localContactScope286["Main Session Bridge contactScope｜不使用 B站 UID"]
   localHostRecovery286["原生工作区登记的精确 Session ID 恢复"]
   localPlatformFence286["B站 collect/deliver、DM、评论、视频仍关闭"]
@@ -1057,6 +1059,7 @@ localPlannerLane286 --> ownerQueue
 %% @code localOwnerScope286 | lib/local-owner-contact-scope.mjs | export function resolveLocalOwnerContactScope
 %% @code localMemoryRoute286 | index.js | async function invokeMemoryPrompt(
 %% @code localPlannerLane286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async
+%% @code localPlannerLane286| index.js | getLocalInnerExperiences:({scope})=>
 %% @code localContactScope286 | lib/main-session-bridge.mjs | const contactScope=()=>
 %% @code localHostRecovery286 | lib/main-session-bridge.mjs | const recoverBound=async
 %% @code localPlatformFence286 | lib/main-session-bridge.mjs | const autonomousLife=()=>
@@ -1120,19 +1123,24 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   innerLife82 -.->|复用原准入和同一主选择| planner
   planner -.->|consider_inner_life：可选保留、修改、放下或无更新| innerLife82
 %% @code innerLife82 | lib/autonomous-planner.mjs | const ordinaryInnerLife=
-  quietOwner84["仅普通内在窗口：活体低敏主人及主 Session 摘要、本人主人域反思认识；独处或休息，无外发"]
+  quietOwner84["仅普通内在窗口：活体低敏主人及主 Session 摘要、本人主人域反思认识；独处时可修正或放下精确认识，无外发"]
   lifeHistory287 -.->|无外部候选时，活体公开历史与认识| innerLife82
   gateway -.-> quietOwner84
   quietOwner84 -.-> innerLife82
   %% @code quietOwner84 | index.js | getLifeQuietOwnerExperiences:({accountTag})=>
+  %% @code quietOwner84 | lib/life-memory-gateway.mjs | function updateOwnerRecognition(
   %% @code quietOwner84 | lib/life-memory-gateway.mjs | function ownerInnerRecognitionContext(
 %% @code retainedThoughts64 | lib/life-opportunities.mjs | const updateThoughts=
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
 
 %% §7.83：原普通续章可选 consider_inner_life；原活动保留、不再唤醒，原公开评论隔离不变。历史本人公开行动/词源在原 1100 字符预算内逐条完整交付，当前性复验。
   episodeContinuation -.->|原续章的私密选择，无新增调用| innerLife82
+  ownerHistory89["普通续章 owner-idle：实际交付且仍有效的公开文字与反思，原账号代际复验"]
+  episodeContinuation -.-> ownerHistory89 -.-> ownerChat
+%% @code ownerHistory89 | lib/autonomous-planner.mjs | const deliveredReflections=exactHistoryRows(
+%% @code ownerHistory89 | lib/autonomous-planner.mjs | deliveredOwnerHistory?{ownerLifeContext:
 
-  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度、本人已公开文字；无私密原文，无新意愿投票，失败不发"]
+  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度、本人已公开文字；可选授权一般认识投影，无私密原文，无新意愿投票，失败不发"]
   planner -.->|精确选择，非正文| publicWording85
   episodeContinuation -.->|原续章已选写入| publicWording85
   publicWording85 -.->|原写入门禁与回执| videoWrite
@@ -1141,4 +1149,6 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code publicWording85 | lib/life-continuation.mjs | export function publicSharedDynamicPrompt(
 %% @code publicWording85 | lib/autonomous-planner.mjs | const privateWriteSelection=
 %% @code publicWording85 | lib/autonomous-planner.mjs | const privateSharedWrites=
+%% @code publicWording85 | lib/autonomous-planner.mjs | const prepareGeneralRecognition=
+%% @code publicWording85 | index.js | getAuthorizedPublicRecognitionContext:({accountTag})=>
 %% @code publicWording85 | index.js | getLifePublicWriteVoice:({query,maxChars=2700}={})=>

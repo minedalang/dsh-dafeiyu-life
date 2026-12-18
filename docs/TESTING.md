@@ -19,6 +19,10 @@
 
 `-PythonTests` 仅限 regression，必须是 `test/` 下真实根目录文件名；拒绝不存在的文件、通配符及路径，不因 `Ran 0 tests` 的文件名错误而误判通过。Node 覆盖不按影响报告自动缩减。四项关键 Python 文件仍使用既有前置及末尾运行次序；重复选择前置文件不会再次运行。回归模式不是正式放行；Windows 普通及管理员 full、PR/main 和 Tag CI 仍为双全量。云端仅执行相关定向测试。
 
+## 2.8.7-dev.5 §7.88 历史视觉测试与现行试用回归
+
+`test_vision_dsh_node_bridge_dev3336.py`、`test_vision_dsh_preflight_dev3b22.py`、`test_vision_dsh_workdir_dev3335.py` 的原断言保留，改用仓库中既有 `test/fixtures/retired-headless/vision_dsh.py` 冻结实现。这三个文件验证历史接口，不代表当前生产通过。现行视觉链路另跑 `test_vision_host_owned_dev33314.py`、`test_v287_video_metadata_stability.py`、`test_v271_life_metadata_diagnostics.py`，保留真实本机回环或合成 SDK 与预算账本，不访问 B站、收费模型或真实用户数据。`test/dev13-host-home-episode.test.mjs` 新增旧经历原启动切换 SQLite → 普通独处 → 保存想法 → 重建网关与规划器 → 回想并放下的跨模块场景。当前原有程序门禁和调用额度不改。
+
 ## 2.8.6-dev.13 · 受限账号期间的离线社交验收
 
 在源码根目录执行下列定向测试，不需要启动 DSH、扫码或访问真实 B站，不使用真实账号目录，也不调用收费模型。测试使用独立临时目录、合成来信、虚拟时间、合成回执和受控注入的推送快照；用真实通知调度器、私信引擎、原事务门禁与健康状态投影验证相应行为。评论这里只验证调度派发，不是完整评论执行器；不是产品级模拟模式，也不是实际投递证明。

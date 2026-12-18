@@ -180,3 +180,37 @@ test('CP5-B actual owner reflection is recalled from exact live same-account sou
   tag=ACCOUNT_TAG;clock+=200*86400000;assert.deepEqual(memory.ownerInnerRecognitionContext({accountTag:tag,ids:[rows[0].id]}),[])
  }finally{memory.close();rmSync(dir,{recursive:true,force:true})}
 })
+
+
+test('authorized owner-Session recognition source filter and private lifecycle preserve source/replay identity',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'life-private-recognition-revision-'))
+ let tag=ACCOUNT_TAG,clock=Date.now(),allowed=true
+ const memory=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>tag,getConfig:()=>({mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:15}),now:()=>clock})
+ const text='我逐渐意识到认真倾听能让讨论变得更有意义。',revised='我重新体会到理解一个观点需要留出思考空间。'
+ function source(kind,id){return {kind:'private-social',key:'private:'+kind+':'+String(id).padStart(20,'0'),source:kind,visibility:'owner-private',subjectUid:'owner',accountTag:tag,sensitivity:'low',privacyReviewed:true,text:'我与主人交流过学习方法和讨论经验。',at:clock}}
+ const session=source('owner-session',1),dm=source('owner-dm',2)
+ try{
+  assert.equal(memory.recordEvents([session,dm]).added,2)
+  const item={text,visibility:'owner-private',subjectUid:'owner',sourceKey:session.key,evidenceKeys:[session.key],reflectionKey:'pr-'+'a'.repeat(64)+'-0'}
+  const id=memory.recordPrivateInsights([item]).rows[0].id
+  assert.equal(memory.recordPrivateInsights([{...item,sourceKey:dm.key,evidenceKeys:[dm.key],reflectionKey:'pr-'+'b'.repeat(64)+'-0'}, {...item,text:revised,evidenceKeys:[session.key,dm.key],reflectionKey:'pr-'+'c'.repeat(64)+'-0'}]).added,2)
+  const read=()=>memory.ownerInnerRecognitionContext({accountTag:tag,ownerSessionOnly:true})
+  const first=read();assert.equal(first.length,1);assert.equal(first[0].id,id)
+  const update=(op,text,proof=first[0].proof)=>memory.updateOwnerRecognition({accountTag:tag,id,op,text,proof,isCurrent:()=>allowed})
+  allowed=false;assert.equal(update('revise',revised).ok,false);allowed=true
+  assert.equal(update('revise',revised).ok,true)
+  assert.equal(read()[0].summary,revised);assert.notEqual(read()[0].proof,first[0].proof)
+  assert.equal(update('release',undefined).ok,false)
+  assert.equal(memory.recordPrivateInsights([item]).added,0)
+  const current=read()[0];assert.equal(update('release',undefined,current.proof).ok,true)
+  assert.deepEqual(read(),[])
+  assert.ok(memory.privateInsightCandidates({domain:'main-session',role:'owner'}).every(r=>r.id!==id))
+  assert.equal(memory.recordPrivateInsights([item]).added,0)
+  const ledger=JSON.parse(readFileSync(join(dir,'life-memory','private-insights.json'),'utf8'))
+  assert.equal(ledger.schema,2);assert.equal(ledger.rows.find(r=>r.id===id).released,true)
+  assert.deepEqual(ledger.rows.find(r=>r.id===id).evidenceKeys,[session.key])
+  memory.close()
+  const reopened=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>tag,getConfig:()=>({mainSessionMemoryEnabled:true}),now:()=>clock})
+  try{assert.deepEqual(reopened.ownerInnerRecognitionContext({accountTag:tag,ownerSessionOnly:true}),[]);assert.equal(reopened.recordPrivateInsights([item]).added,0)}finally{reopened.close()}
+ }finally{memory.close();rmSync(dir,{recursive:true,force:true})}
+})

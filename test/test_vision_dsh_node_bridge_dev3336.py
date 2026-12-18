@@ -1,3 +1,6 @@
+"""Historical Headless contract; current production uses host-owned inference.
+Keep original assertions on the frozen implementation, not the retired API on production.
+"""
 import importlib.util
 import json
 from pathlib import Path
@@ -6,7 +9,7 @@ import subprocess
 from types import SimpleNamespace
 
 SRC=Path(__file__).resolve().parents[1]
-spec=importlib.util.spec_from_file_location('vision_dsh_bridge',SRC/'lib'/'vision_dsh.py')
+spec=importlib.util.spec_from_file_location('vision_dsh_bridge',SRC/'test'/'fixtures'/'retired-headless'/'vision_dsh.py')
 v=importlib.util.module_from_spec(spec);spec.loader.exec_module(v)
 
 
