@@ -82,3 +82,62 @@ test('legacy vector snapshot validation streams values and marks malformed known
  const bytes=Buffer.alloc(8);bytes.writeFloatLE(Number.NaN,0);bytes.writeFloatLE(1,4);writeFileSync(join(root,vectorFile),bytes)
  assert.deepEqual(verifyColdVectorImage(root),{state:'rebuild-required',schema:1,entries:1,reason:'derived-index-invalid'})
 })
+
+test('dual SQLite stopped restore preserves current authority and stale derived rows cannot revive forgotten or other-account experiences',native,async t=>{
+ const {createSplitColdSnapshot,verifySplitColdSnapshot,restoreSplitColdSnapshot}=await import('../lib/cold-state-snapshot.mjs')
+ const {createLifeMemoryGateway}=await import('../lib/life-memory-gateway.mjs')
+ const {createMemoryRetriever}=await import('../lib/memory-retriever.mjs')
+ const {createEmbeddingMemoryIndex}=await import('../lib/embedding-memory-index.mjs')
+ const {readVectorDatabase}=await import('../lib/embedding-vector-store.mjs')
+ const f=fixture(t),A='a'.repeat(16),B='b'.repeat(16)
+ let scope=A,clock=Date.parse('2026-12-18T12:00:00Z')
+ const config=()=>({mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:30})
+ const logger={warn(){},info(){}}
+ const provider={embedDocuments:async rows=>rows.map(()=>[1,0]),embedQuery:async()=>[1,0]}
+ const open=()=>createLifeMemoryGateway({dataDir:f.root,getConfig:config,getAccountTag:()=>scope,now:()=>clock,logger})
+ const retriever=life=>createMemoryRetriever({getMemories:()=>[],getConfig:config,getEpisodeCandidates:options=>life.semanticCandidates(options),now:()=>clock,logger})
+ const makeIndex=()=>createEmbeddingMemoryIndex({dataDir:f.root,provider,modelId:'fixture-model',dimension:2,logger,now:()=>clock})
+ const watch=(key,bvid,title)=>({kind:'watch',key,bvid,title,at:clock,accountTag:scope,experience:{metadata:true,source:'bili-life',evidenceSchema:'life-video-evidence/v1'}})
+ let life=open();t.after(()=>life?.close())
+ const first=makeIndex();assert.equal(await first.initialize(),true)
+ assert.equal(life.recordEvents([watch('watch-old','BV1234567890','已经遗忘的夜空观察')]).added,1)
+ const oldRows=retriever(life).embeddingCorpus()
+ assert.equal(oldRows.length,1);assert.equal((await first.sync(oldRows)).ok,true)
+ clock+=2000*86400000;life.decay()
+ assert.equal(retriever(life).embeddingCorpus().length,0)
+ assert.equal(life.recordEvents([watch('watch-A','BV1234567891','当前账号的木雕观察')]).added,1)
+ const aRows=retriever(life).embeddingCorpus();assert.equal(aRows.length,1)
+ scope=B
+ assert.equal(life.recordEvents([watch('watch-B','BV1234567892','另一账号的园艺观察')]).added,1)
+ const bRows=retriever(life).embeddingCorpus();assert.equal(bRows.length,1)
+ // Simulate a still-valid derived file left ahead of deferred cleanup. The
+ // cold snapshot proves physical structure, not current recall eligibility.
+ assert.equal((await first.upsert([...aRows,...bRows])).ok,true)
+ life.close();life=null
+ const authorityBefore=readFileSync(f.episodicDb),vectorBefore=readFileSync(f.vectorDb)
+ const args={root:f.root,stoppedConfirmed:true,checkStopped:stop}
+ assert.equal(createSplitColdSnapshot({...args,destination:f.destination}).ok,true)
+ assert.equal(verifySplitColdSnapshot(f.destination).vectorIndex.entries,3)
+ const restored=restoreSplitColdSnapshot({...args,snapshot:f.destination,confirm:'RESTORE_FULL_DSH_STATE'})
+ assert.equal(restored.restored,true);assert.equal(restored.vectorIndex.entries,3)
+ assert.deepEqual(readFileSync(f.episodicDb),authorityBefore)
+ assert.deepEqual(readFileSync(f.vectorDb),vectorBefore)
+ const index=makeIndex();assert.equal(await index.initialize(),true)
+ scope=A;life=open()
+ const actualA=retriever(life).embeddingCorpus()
+ assert.deepEqual(actualA,aRows)
+ assert.deepEqual((await index.search('观察',actualA,{readOnly:true})).items.map(x=>x.id),[aRows[0].id])
+ scope=B
+ const actualB=retriever(life).embeddingCorpus()
+ assert.deepEqual(actualB,bRows)
+ assert.deepEqual((await index.search('观察',actualB,{readOnly:true})).items.map(x=>x.id),[bRows[0].id])
+ assert.equal(actualA.concat(actualB).some(r=>r.id===oldRows[0].id),false)
+ scope=A
+ assert.equal((await index.sync(retriever(life).embeddingCorpus())).ok,true)
+ assert.deepEqual([...readVectorDatabase(f.vectorDb,{integrity:true}).rows.keys()],[aRows[0].id])
+ life.close();life=null
+ // The original restore gate still rejects a rollback to an older physical
+ // image after the active derived state has changed; no automatic overwrite.
+ assert.throws(()=>restoreSplitColdSnapshot({...args,snapshot:f.destination,confirm:'RESTORE_FULL_DSH_STATE'}),/不能安全回退历史状态/)
+ assert.deepEqual([...readVectorDatabase(f.vectorDb,{integrity:true}).rows.keys()],[aRows[0].id])
+})

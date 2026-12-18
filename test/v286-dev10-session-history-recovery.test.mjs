@@ -841,3 +841,88 @@ test('replacement in a newer page suppresses an older turn before large-backlog 
  assert.equal(result.empty,true);assert.equal(f.ledger().floor,12)
  assert.equal(f.ledger().uncertain,1)
 })
+
+test('A9 compaction preflight accepts a verified live tail on a page straddling the saved cut, then settles original text across repeated native compactions',async t=>{
+ const f=fixture(t),m=realMemory(f,t);f.restart();f.pause()
+ for(let i=0;i<142;i++)f.turn(i)
+ f.resume()
+ f.setReader(async(req,signal)=>{f.requests.push(req);assert.equal(signal.aborted,false);const start=Math.max(0,req.beforeSeq-7);return {cursor:req.throughSeq,hasMore:start>0,records:f.log.slice(start,req.beforeSeq).map(event=>({type:'event',event}))}})
+ await f.source.recoverPending()
+ const fixedCut=f.ledger().scan.cut
+ f.turn(142)
+ await f.source.recoverPending()
+ assert.equal(f.ledger().scan.complete,true);assert.equal(f.source.pendingTurns().length,143)
+ assert.equal(f.source.pendingTurns().at(-1).fromSeq,fixedCut+1)
+ assert.equal(f.source.nextPendingTurn().fromSeq,0)
+ // The final host page includes one old event, already covered by the
+ // checkpoint. It must not be mistaken for part of the new tail page.
+ const tailOwner=f.log.find(e=>e.seq===fixedCut+2),tailData=structuredClone(tailOwner.data)
+ tailOwner.data.content=[{type:'text',text:'tampered tail owner text'}]
+ assert.equal(await f.source.verifyCompactionHistory(f.session,new AbortController().signal),false)
+ tailOwner.data=tailData
+ assert.equal(await f.source.verifyCompactionHistory(f.session,new AbortController().signal),true)
+ const compact=(seqs,id)=>{
+  const range={start:seqs[0],end:seqs.at(-1)}
+  f.send('compaction/start',{compactionId:id,turn:null})
+  f.send('compaction/summary',{compactionId:id,shadowedRange:range,shadowedSeqs:seqs})
+  const message={id,role:'user',source:{kind:'compact-checkpoint',compactionId:id},content:[{type:'text',text:'SUMMARY NOT ORIGINAL'}]}
+  const event=f.send('user/message',message,{op:'replace',startSeq:range.start,endSeq:range.end})
+  f.send('compaction/end',{compactionId:id,turn:null});f.rows.splice(0,f.rows.length,message)
+  return event.seq
+ }
+ const {createMainSessionCompactor}=await import('../lib/main-session-compaction.mjs')
+ f.agent.id='main';f.agent.status='idle'
+ let first,nativeCalls=0,tokens=240000,clock=stamp
+ const compactor=createMainSessionCompactor({now:()=>clock,getPolicy:()=>({id:'main',allowed:true,historyRequired:true}),getAgent:()=>f.agent,getServices:()=>({
+  verifyHistory:(session,signal)=>f.source.verifyCompactionHistory(session,signal),tokenMeter:{measure:()=>({totalTokens:tokens})},
+  compaction:{compactNow:()=>{nativeCalls++;if(nativeCalls===1)first=compact(f.log.filter(e=>e.surfaceOp==='append').map(e=>e.seq),'native-first')
+   else compact([first,f.session.seq-5,f.session.seq-3],'native-second')
+   tokens=29000;return {summary:'native'}}}
+ })})
+ t.after(()=>compactor.stop())
+ await compactor.check();assert.equal(compactor.status().phase,'settled');assert.equal(nativeCalls,1)
+ f.restart();await f.source.recoverPending()
+ let models=0,writes=0
+ const settle=async n=>f.tick(prompt=>{
+  models++;assert.match(prompt,new RegExp('星星 '+n+'(?![0-9])'));assert.doesNotMatch(prompt,/SUMMARY NOT ORIGINAL/)
+  return JSON.stringify({experiences:[{kind:'mutual',text:summary+' '+n,memory_kind:'learning',evidence:[String(6*n+1),String(6*n+3)]}]})
+ },input=>{writes++;return m.memory.rememberCompletedExperience(input)})
+ assert.equal((await settle(0)).admitted,1);assert.equal(f.ledger().floor,6)
+ f.turn(143)
+ assert.equal(await f.source.verifyCompactionHistory(f.session,new AbortController().signal),true)
+ clock+=301000;tokens=240000
+ await compactor.check();assert.equal(compactor.status().phase,'settled');assert.equal(nativeCalls,2)
+ f.restart();await f.source.recoverPending()
+ assert.equal((await settle(1)).admitted,1);assert.equal(f.ledger().floor,12)
+ assert.equal(models,2);assert.equal(writes,2);assert.equal(f.ledger().closedAdmitted,2)
+ assert.equal(m.gateway.inspectMainSessionSource({accountTag:tag,sessionId:'main',messageId:'u0'}).counts.clear,1)
+ assert.equal(m.gateway.inspectMainSessionSource({accountTag:tag,sessionId:'main',messageId:'u1'}).counts.clear,1)
+ assert.doesNotMatch(JSON.stringify(f.ledger()),/SUMMARY NOT ORIGINAL|观察夜空的星星/)
+})
+
+
+test('A9 grouped automatic settlement closes the last verified prefix before admitting a post-cut live turn',async t=>{
+ const f=fixture(t);f.restart();f.pause()
+ for(let i=0;i<61;i++)f.turn(i)
+ f.resume()
+ await f.source.recoverPending()
+ const cut=f.ledger().scan.cut
+ assert.equal(f.source.status().historyRecovery,'history-scan-pending')
+ f.turn(61)
+ await f.source.recoverPending()
+ assert.equal(f.ledger().scan.complete,true)
+ // Advance the already validated test prefix, leaving the last two old turns
+ // and one live turn. The rest exercises the actual grouped consumer.
+ const prior=f.source.pendingTurns().slice(0,59)
+ assert.equal(f.source.finishPendingTurns(prior,prior.map(()=> 'no-memory')),true)
+ assert.deepEqual(f.source.pendingTurns().map(b=>b.turn),[59,60,61])
+ let models=0
+ const old=await f.tick(prompt=>{models++;assert.match(prompt,/星星 59/);assert.match(prompt,/星星 60/);assert.doesNotMatch(prompt,/星星 61/);return '{"groupComplete":true,"experiences":[]}'},undefined,true)
+ assert.equal(old.empty,true,JSON.stringify(old))
+ assert.equal(f.ledger().floor,cut+1)
+ assert.equal(f.source.nextPendingTurn(),null,'the new tail still requires its own verification')
+ const live=await f.tick(prompt=>{models++;assert.match(prompt,/星星 61/);assert.doesNotMatch(prompt,/星星 59|星星 60/);return '{"experiences":[]}'},undefined,true)
+ assert.equal(live.empty,true,JSON.stringify(live));assert.equal(models,2);assert.equal(f.ledger().floor,f.session.seq)
+ assert.equal(f.ledger().closedNoMemory,62);assert.equal(f.ledger().uncertain,0)
+ f.restart();assert.equal((await f.tick(()=>assert.fail('no settled turn may replay'))).skipped,'no-new-turn')
+})
