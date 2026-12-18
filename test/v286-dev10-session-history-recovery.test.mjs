@@ -17,7 +17,7 @@ function fixture(t){
  const log=[],rows=[],listeners=new Set(),session={id:'main',seq:0,header:{id:'main',createdAt:stamp,isSeeded:false},inheritedEventCount:0,deriveMessages:async()=>rows}
  const agent={session,ctx:{on:(name,fn)=>{assert.equal(name,'session/event');listeners.add(fn);return ()=>listeners.delete(fn)}}}
  const p={id:'main',characterId:'test-role',allowed:true,pausedByMaster:false,revision:2,epoch:1,accountTag:tag}
- let source,readPage,confirmQueuedReceipts,requests=[]
+ let source,readPage,confirmQueuedReceipts,discoverQueuedReceipts,requests=[]
  const send=(type,data,surfaceOp)=>{const e={type,data,seq:session.seq++,time:stamp+session.seq,surfaceOp};log.push(structuredClone(e));for(const fn of listeners)fn(session,e);return e}
  const begin=n=>send('turn/start',{turn:n})
  const user=(n,principal,text='观察夜空的星星 '+n)=>{const m={id:'u'+n,role:'user',source:{kind:'user',...(principal?{principal}:{})},content:[{type:'text',text}]};rows.push(m);return send('user/message',m,'append')}
@@ -26,11 +26,11 @@ function fixture(t){
  const defaultPage=async(req,signal)=>{requests.push(req);assert.equal(req.address.sessionId,'main');assert.ok(!signal.aborted);const start=Math.max(0,req.beforeSeq-3);return {cursor:req.throughSeq,hasMore:start>0,records:log.filter(e=>e.seq>=start&&e.seq<req.beforeSeq).map(event=>({type:'event',event}))}}
  readPage=defaultPage
  const ledger=()=>JSON.parse(readFileSync(join(root,MAIN_SESSION_RECOVERY_FILE),'utf8'))
- const restart=()=>{source?.stop();source=createMainSessionSource({getPolicy:()=>p,getAgent:()=>agent,recovery:createMainSessionRecovery({dataDir:root}),readHistoryPage:(...args)=>readPage(...args),confirmQueuedReceipts:input=>confirmQueuedReceipts?.(input)||[]});source.refresh();return source}
+ const restart=()=>{source?.stop();source=createMainSessionSource({getPolicy:()=>p,getAgent:()=>agent,recovery:createMainSessionRecovery({dataDir:root}),readHistoryPage:(...args)=>readPage(...args),confirmQueuedReceipts:input=>confirmQueuedReceipts?.(input)||[],discoverQueuedReceipts:input=>discoverQueuedReceipts?.(input)||[]});source.refresh();return source}
  const pause=()=>{p.allowed=false;p.pausedByMaster=true;source.refresh()}
  const resume=()=>{p.allowed=true;p.pausedByMaster=false;source.refresh()}
  const tick=(invokeModel=async()=>'{"experiences":[]}',remember=()=>assert.fail('unexpected write'),groupPendingTurns=false)=>createMainSessionExperienceConsumer({source,invokeModel,remember,groupPendingTurns,logger:{warn(){}}}).tick()
- return {root,log,rows,session,agent,p,send,turn,begin,user,end,requests,defaultPage,setReader:v=>{readPage=v},setConfirm:v=>{confirmQueuedReceipts=v},ledger,restart,pause,resume,tick,get source(){return source}}
+ return {root,log,rows,session,agent,p,send,turn,begin,user,end,requests,defaultPage,setReader:v=>{readPage=v},setConfirm:v=>{confirmQueuedReceipts=v},setDiscover:v=>{discoverQueuedReceipts=v},ledger,restart,pause,resume,tick,get source(){return source}}
 }
 
 test('baseline never sweeps pre-upgrade chat; pause and restart recover only verified new pages, with no history while off',async t=>{
@@ -95,6 +95,43 @@ test('real history consumer uses original outbox for queued writes, never repeat
  f.restart();m.unblock();assert.equal((await m.coordinator.flush()).ok,true);assert.equal(m.coordinator.status().pending,0);assert.equal(m.gateway.inspectMainSessionSource({accountTag:tag,sessionId:'main',messageId:'u1'}).counts.clear,1)
  assert.equal((await f.tick(()=>assert.fail('no second model'))).skipped,'no-new-turn');assert.equal(f.ledger().uncertain,1) // aggregate unknown history is not a settlement proof
 })
+test('crash after durable outbox admission but before turn checkpoint recovers exact partial receipt without replay',async t=>{
+ const f=fixture(t),m=realMemory(f,t,{fail:true})
+ f.setConfirm(input=>m.gateway.confirmMainSessionSettlements(input))
+ f.setDiscover(async input=>[...m.gateway.discoverMainSessionSettlementReceipts(input),...await m.coordinator.discoverPendingMainSessionSettlementReceipts(input)])
+ f.restart();f.turn(1)
+ const model=()=>JSON.stringify({experiences:[{kind:'mutual',text:summary,memory_kind:'learning',evidence:['1','3']}]})
+ // Simulate process loss after the shared outbox has durably queued the exact
+ // experience but before the independent history ledger can save its outcome.
+ const finish=f.source.finishPendingTurn
+ f.source.finishPendingTurn=()=>false
+ const result=await f.tick(model,input=>m.memory.rememberCompletedExperience(input))
+ assert.equal(result.persistence.queued,1);assert.equal(f.ledger().turns[0].state,'attempted');assert.equal(f.ledger().turns[0].receipts,undefined)
+ f.source.finishPendingTurn=finish;f.restart();await f.source.recoverPending()
+ let ledger=f.ledger();assert.equal(ledger.turns.length,0);assert.equal(ledger.closedReceipts.length,1);assert.equal(ledger.closedReceipts[0].proofs.length,1);assert.equal(ledger.uncertain,1)
+ // Queue discovery is not a success receipt. It remains pending until the
+ // original outbox completes, then the exact committed fingerprint is cleared.
+ assert.equal(f.source.status().recoveryEvidence.queuedReceiptProofsPending,1)
+ m.unblock();assert.equal((await m.coordinator.flush()).ok,true)
+ await f.source.recoverPending();ledger=f.ledger();assert.equal(ledger.closedReceipts.length,0);assert.equal(ledger.uncertain,1);assert.equal(f.source.status().recoveryEvidence.queuedReceiptProofsPending,0)
+ assert.equal((await f.tick(()=>assert.fail('attempted turn must never replay'))).skipped,'no-new-turn')
+})
+
+test('crash-window receipt is also recovered when the outbox completed before replay-ledger restart',async t=>{
+ const f=fixture(t),m=realMemory(f,t,{fail:true})
+ f.setConfirm(input=>m.gateway.confirmMainSessionSettlements(input))
+ f.setDiscover(async input=>[...m.gateway.discoverMainSessionSettlementReceipts(input),...await m.coordinator.discoverPendingMainSessionSettlementReceipts(input)])
+ f.restart();f.turn(1)
+ const model=()=>JSON.stringify({experiences:[{kind:'mutual',text:summary,memory_kind:'learning',evidence:['1','3']}]})
+ f.source.finishPendingTurn=()=>false
+ const result=await f.tick(model,input=>m.memory.rememberCompletedExperience(input));assert.equal(result.persistence.queued,1)
+ m.unblock();assert.equal((await m.coordinator.flush()).ok,true);assert.equal(m.coordinator.status().pending,0)
+ f.restart();await f.source.recoverPending()
+ const ledger=f.ledger();assert.equal(ledger.turns.length,0);assert.equal(ledger.closedReceipts?.length||0,0);assert.equal(ledger.uncertain,1)
+ assert.equal(f.source.status().recoveryEvidence.queuedReceiptProofsPending,0)
+ assert.equal((await f.tick(()=>assert.fail('attempted turn must never replay'))).skipped,'no-new-turn')
+})
+
 test('actual explicit writer, four-stage fading and capacity eviction cannot re-open a still eligible historical source; backup does not export ledger',async t=>{
  const f=fixture(t),m=realMemory(f,t);f.restart();f.pause();f.begin(1);f.user(1);const source={sessionId:'main',messageId:'u1'}
  assert.equal(f.source.guardExplicitExperience(source),true)

@@ -1454,3 +1454,7 @@ A3 维护者明确选择保留当前公开词源隔离；逐具体认识/版本/
 活体、合法、经原时间窗口与剩余额度准入的 ordinary Episode → 构造原合法工具候选 → 以原 ordinaryInnerLife / ordinaryBranchAllowed / thoughtSupport 条件补入已有 consider_inner_life → 再判断是否仅有 abandon_exploration。独处不依赖公开搜索、下一次读写或新观察；原工具耗尽不能提前屏蔽已有自主选择。真实失效 Episode（空合法菜单）、账号/代际变化、未知事务、手动视频/主人专项、TODO/快速社交、无私域能力仍沿用原合同，不扩大入口。额度不足保留方向选择及未展开回执，不读取私域材料；若尚有余量，Life 已选独处才按原私域步骤读取和结算精确认识/想法，休息不读。最后一次真实观察的完整当轮投影可继续供此次独处联想，不重复观察、伪造 Episode 步骤或主动唤醒。该修复可能实际使用此前因提前结束而未使用的原预算（一次续章选择、已选独处的一次展开），不扩大模型总额度、时间窗、调度或权限。
 
 Astra A2b 离线对照沿 09–23 时 15 分钟 56 个窗口、日额度 200，搜索关闭时纯独处单调用，搜索打开时先选择后展开两调用；实际 Gateway 认识连续修订、无外部调用，非真实模型选择率或长时运行认证。A3 仍按维护者已确认的公开词源隔离。
+
+## §7.117 主 Session queued 回执的跨账本崩溃恢复
+
+Main Session replay recovery ledger 与 Life Memory Coordinator outbox 保持两个原有权威，不合并为新数据库。对“outbox 已持久入队、recovery ledger 尚未保存 queued proof”的崩溃窗口，重启时只按原账号 scope 和来源 SHA identity 从 pending outbox 或仍为 clear 的权威经历找回 opaque settlement fingerprint。原 recovery ledger 保存可选 partial receipt；确认只清理该精确回执，**不**把 attempted/unknown turn 变为 admitted，不解除 no-replay fence，也不把部分提案推定为整轮完成。完整实现与限制见 `docs/release/2.8.7-development-scope.md` §7.117。

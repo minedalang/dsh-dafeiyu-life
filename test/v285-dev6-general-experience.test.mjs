@@ -129,6 +129,22 @@ test('generic write receipt distinguishes its own pending row from unrelated fai
  }finally{f.close();rmSync(root,{recursive:true,force:true})}
 })
 
+test('pending main-session settlement receipt discovery preserves the explicit local/no-platform scope',async()=>{
+ const root=temp(),f=fixture(root,{tag:'',fail:true}),sessionId='local-main',messageId='local-user-1',summary=input().semanticSummary
+ try{
+  const sourceIdentity=mainSessionSourceIdentity('',sessionId,messageId);assert.match(sourceIdentity,/^[a-f0-9]{64}$/)
+  const eventId=mainSessionExperienceEventId(sessionId,messageId,'learning',summary)
+  const result=await f.coordinator.recordExperience({...input(),eventId,mainSessionSource:{sessionId,messageId}})
+  assert.equal(result.experienceReceipt.queued,true)
+  const discovered=await f.coordinator.discoverPendingMainSessionSettlementReceipts({accountTag:'',sourceIdentities:[sourceIdentity]})
+  assert.equal(discovered.length,1);assert.equal(discovered[0].sourceIdentity,sourceIdentity);assert.match(discovered[0].fingerprint,/^[a-f0-9]{64}$/)
+  f.unblock();assert.equal((await f.coordinator.flush()).ok,true)
+  const committed=f.gateway.discoverMainSessionSettlementReceipts({accountTag:'',sourceIdentities:[sourceIdentity]})
+  assert.deepEqual(committed,discovered)
+  f.scope(A);assert.deepEqual(await f.coordinator.discoverPendingMainSessionSettlementReceipts({accountTag:'',sourceIdentities:[sourceIdentity]}),[])
+ }finally{f.close();rmSync(root,{recursive:true,force:true})}
+})
+
 test('duplicate receipt cannot claim different summary, restore faded text, or expose another account',async()=>{
  const root=temp(),f=fixture(root),proposal=input()
  try{

@@ -1040,13 +1040,19 @@ semanticAdmission170 -.-> modelHealthUi
 %% @code semanticAdmission170 | index.js | const semanticIssue=
 
 %% 2.8.4: 绑定主 Session 的空闲维护独立于 Life 自主选择与记忆写入。
-mainCompact284["绑定主 Session｜open/closed queued 逐项精确确认；重放拦截未覆盖范围／空来源及无效来源保留 unknown；完整待整理原始范围及同次来源核验／原事务互斥／Token 与有界记忆结算分离／native 遮蔽汇报核验"]
+mainCompact284["绑定主 Session｜open/closed queued 逐项精确确认；崩溃窗口按不透明来源指纹补回部分回执；部分回执不结算整轮，attempted/unknown 永不重放；原始历史证明与记忆结算分离"]
 nativeCompact284["DSH preset 压缩服务｜原生事务、保留尾部和历史证据"]
 mainCompact284 --> nativeCompact284
 %% @code mainCompact284 | lib/main-session-compaction.mjs | export function createMainSessionCompactor
 %% @code mainCompact284 | lib/main-session-source.mjs | async function recoverPending
 %% @code mainCompact284 | lib/main-session-source.mjs | async function verifyCompactionHistory
 %% @code mainCompact284 | lib/main-session-recovery.mjs | const confirmClosedQueued=
+%% §7.117：outbox 已持久入队、主 Session recovery ledger 尚未写入 queued proof 时，重启按同一 accountTag/sourceIdentity 从 pending outbox 或清晰权威经历发现 fingerprint；只恢复部分回执，不把 attempted turn 改为 admitted、不开放重放。
+%% @code mainCompact284 | lib/main-session-recovery.mjs | const attachReceipts=
+%% @code mainCompact284 | lib/main-session-source.mjs | const attempted=d.turns.filter
+%% @code mainCompact284 | lib/life-memory-coordinator.mjs | const discoverPendingMainSessionSettlementReceipts=
+%% @code mainCompact284 | lib/life-memory-gateway.mjs | function discoverMainSessionSettlementReceipts(
+
 %% @code nativeCompact284 | lib/main-session-compaction.mjs | services.compaction.compactNow
 
 %% dev.10 NET-02：主人确认手动结束限流后降频，仅共享账本私信档位/互动观察；强制冷却、独立通道恢复、预算及历史保留；模型/连接恢复分别原入口，不主动派发。

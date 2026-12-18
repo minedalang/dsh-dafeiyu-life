@@ -9192,6 +9192,11 @@ logger:{warn:m=>log('社交意图：'+m)}
     getAgent:()=>mainSessionBridge?.boundLiveAgent(),
     recovery:createMainSessionRecovery({dataDir:stateDir}),
     confirmQueuedReceipts:input=>lifeMemory?.confirmMainSessionSettlements(input)||[],
+    discoverQueuedReceipts:async input=>{
+      const committed=lifeMemory?.discoverMainSessionSettlementReceipts(input)||[]
+      const pending=await lifeMemoryCoordinator?.discoverPendingMainSessionSettlementReceipts(input)||[]
+      return [...new Map([...committed,...pending].map(row=>[row.sourceIdentity+'|'+row.fingerprint,row])).values()]
+    },
     readHistoryPage:(request,signal)=>{const controller=ctx.get('sessionController');if(typeof controller?.events!=='function')throw Error('history-unavailable');return controller.events(request,signal)},
   })
   mainSessionRecoveryObserver=mainSessionSource
