@@ -1,4 +1,6 @@
-# 2.8.6 Life 现行生产架构
+# 2.8.7-dev.5 Life 现行生产架构
+
+> **§7.103 Astra CP5/CP6 同一主体回忆 + A9 固定切面续扫**　主 Session、Life 插件与 B站执行通道明确为同一 Life；身份/兴趣由同一 MemoryRetriever，情绪由同一 emotionalState，生活经历/认识由同一 LifeMemoryGateway。主人主 Session 可按需读取已核验字幕及最多五条已读公开评论的有界来源文字附件（`retrieved-source-text`，不是画面观察），只在 ownerSession 深层回忆返回，跟随父经历遗忘；插件独处认识仅显式 `include_private_recognition:true` 且通过原私密门禁后返回。A9 超 120 页历史扫描在原预算内持久续扫，仅保存引用与 digest、不存正文，完整检查点保留至 replay floor 裁剪；固定 cut 期间的新 live turn 排在已核验前缀后，旧前缀结算后只扫描新尾段；损坏/缺页/容量不足停止。真实 B站、Windows/DSH/NEXT 与长期运行仍待验，`releaseReady:false`。
 
 > **§7.102 Astra A2/A4/A7（正式开发交付）**　累计 §7.101 的混合方向选择与独处后置私域展开。本轮独处模型返回时账号/代际或自动会话已变化，保留原方向和已预约额度，不把失效响应写为当前调度结果或结算唤醒。续章模型终端只用已隔离的公开主题字段，不重复引入原历史搜索词；原账本/回执保留。普通业务恢复和旧 fish-memory 导入按已有反思来源键及 ID 识别受限认识，不复活同源旧公开版本；明确独立记忆恢复不变。无新增调度、schema、授权或预算；releaseReady:false。详见计划 §7.102。
 

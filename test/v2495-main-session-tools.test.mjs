@@ -91,6 +91,46 @@ test('选定主 Session 即使关闭身份长期记忆，也能回忆真实经�
  }finally{memory.stop();rmSync(home,{recursive:true,force:true})}
 })
 
+test('main identity prompt explicitly unifies Session and Life while surfacing the shared current interest ledger',()=>{
+ const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const memory=readFileSync(new URL('../lib/long-term-memory.mjs',import.meta.url),'utf8')
+ assert.match(source,/主 Session、Life 插件和 B站各执行通道不是几条不同的鱼/)
+ assert.match(source,/normalizeCoreInterestTopics\(cfg\.coreInterestTopics\)/)
+ assert.match(source,/【同一主体的当前兴趣】/)
+ assert.match(source,/include_private_recognition=true/)
+ assert.match(memory,/应主动调用 dafeiyu_memory_recall/)
+})
+
+test('主 Session 只在显式选择时读取插件独处形成的同一份私域认识，且与深层经历可在同一读取中交付',async()=>{
+ const home=mkdtempSync(join(tmpdir(),'dafeiyu-shared-private-recognition-'))
+ const tools=[],listeners=new Map(),account='a'.repeat(16);let recognitionReads=0,querySeen='',stale=false
+ const agent={id:'main-private',sessionId:'main-private',session:{snapshotEvents:()=>[{type:'user/message',data:{message:{content:'DeepSeek / DSH'} }}]},ctx:{
+  on(name,fn){listeners.set(name,fn);return ()=>listeners.delete(name)},
+  systemPrompt:{section(){return ()=>{}},context(){return ()=>{}}},tools:{register(spec){tools.push(spec);return ()=>{}}}
+ }}
+ const memory=createLongTermMemory({dataDir:home,dshHome:home,agents:{get:id=>id==='main-private'?agent:null,list:()=>[agent]},getConfig:()=>({mainSessionId:'main-private',mainSessionMemoryEnabled:true}),defineTool:x=>x,
+  captureRecallObservation:()=>({accountTag:account,epoch:7}),
+  getRetriever:()=>({retrieve:async()=>({context:'同一身份长期记忆：DeepSeek / DSH 是持续兴趣线索。',episodes:[],validateLongTermRecall:()=>true})}),
+  getOwnerPrivateRecognitionRecall:async({query,isCurrent})=>{recognitionReads++;querySeen=query;assert.equal(isCurrent(),true);const rows=[{id:'pi-'+ 'b'.repeat(64),summary:'我逐渐认识到需要把模型能力与工具可靠性分开判断。',at:'2026-12-17',source:'owner-reflection',proof:'private-proof'}];Object.defineProperty(rows,'validateRecall',{value:()=>!stale&&isCurrent()});return rows},
+  getVideoDetailRecall:async({bvid})=>({ok:true,recallPage:true,bvid,fragments:[{type:'source-transcript',content:'171字字幕原文'}],validateRecall:()=>true}),
+  logger:{warn(){},info(){}}
+ })
+ try{
+  memory.start();const tool=tools.find(x=>x.name==='dafeiyu_life_recall');assert.ok(tool)
+  const bind=fn=>typeof fn==='function'&&fn()===true
+  const ordinary=await tool.execute({query:'DeepSeek DSH'},undefined,bind)
+  assert.equal(ordinary.ok,true);assert.equal(ordinary.privateRecognitions,undefined);assert.equal(recognitionReads,0,'private recognition is not auto-injected')
+  const selected=await tool.execute({query:'DeepSeek DSH',include_private_recognition:true},undefined,bind)
+  assert.equal(selected.ok,true);assert.equal(recognitionReads,1);assert.equal(querySeen,'DeepSeek DSH');assert.equal(selected.privateRecognitions[0].summary,'我逐渐认识到需要把模型能力与工具可靠性分开判断。')
+  const combined=await tool.execute({query:'DeepSeek DSH',detail_bvid:BV,include_private_recognition:true},undefined,bind)
+  assert.equal(combined.ok,true);assert.equal(combined.fragments[0].content,'171字字幕原文');assert.equal(combined.privateRecognitions[0].source,'owner-private-recognition')
+  stale=true
+  const expired=await tool.execute({query:'DeepSeek DSH',include_private_recognition:true},undefined,bind)
+  assert.equal(expired.reason,'session-not-current');assert.equal(expired.privateRecognitions,undefined)
+  assert.ok(tool.parameters.include_private_recognition);assert.match(tool.description,/include_private_recognition=true/)
+ }finally{memory.stop();rmSync(home,{recursive:true,force:true})}
+})
+
 // Use actual registered tool handlers + identity store, not a fabricated write receipt.
 function selfRecordFixture(home,{quota=30}={}){
  const tools=new Map();let selected='typed-main',ownerText='今天自由探索一下',ownerWrites=0,retrievals=0,blockRecall=false,packed={context:'原有长期记忆',reason:'local',ids:['old'],episodeIds:[],episodes:[]}

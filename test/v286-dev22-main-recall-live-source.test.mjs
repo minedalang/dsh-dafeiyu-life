@@ -13,8 +13,8 @@ import {buildVideoExplorationEvent} from '../lib/video-experience.mjs'
 import {attachVideoObservationReceipt,verifyEpisodeVideoVisual} from '../lib/life-episode-video-visual.mjs'
 import {createHash} from 'node:crypto'
 const A='a'.repeat(16),BV='BV1234567890',NOW=Date.parse('2026-11-18T12:00:00Z'),DAY=86400000,MARK='蓝色陶瓷杯'
-function fixture(t,{general=false,fallback=false,detail=false,privateVisual=false,observation=false,privateFeeling=false}={}){
- const dir=mkdtempSync(join(tmpdir(),'main-recall-source-')),tools=new Map();let clock=NOW,rows=[{id:'fact-1',text:'主人喜欢'+MARK,category:'stable_profile',source:'main-session-ai',importance:.9}],afterRead=()=>{},afterReceipt=()=>{},settlements=[],emotionEnabled=true
+function fixture(t,{general=false,fallback=false,detail=false,privateVisual=false,observation=false,privateFeeling=false,privateRecognition=false,invalidateRecognitionOnRead=false,sourceText=false}={}){
+ const dir=mkdtempSync(join(tmpdir(),'main-recall-source-')),tools=new Map();let clock=NOW,recognitionLive=true,recognitionReads=0,rows=[{id:'fact-1',text:'主人喜欢'+MARK,category:'stable_profile',source:'main-session-ai',importance:.9}],afterRead=()=>{},afterReceipt=()=>{},settlements=[],emotionEnabled=true
  const config=()=>({mainSessionId:'main',mainSessionMemoryEnabled:true,mainSessionMemoryMaxItems:6,mainSessionMemoryMaxChars:1800,mainSessionMemoryHalfLifeDays:15,emotionSystemEnabled:emotionEnabled})
  const logger={warn(){},info(){}}
  const g=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>A,getConfig:config,now:()=>clock,admitMemoryDetails:()=>true,logger})
@@ -29,7 +29,7 @@ function fixture(t,{general=false,fallback=false,detail=false,privateVisual=fals
   const observed=attachVideoObservationReceipt(result,{observationId,bvid:BV,accountTag:A,visual,proof,frameTimesMs:[1000,9000],phase:'global',memoryWrite:{status:'recorded',memoryId}})
   assert.equal(g.recordVideoObservationEmotion({result:observed,accountTag:A,ownerSession:true,isCurrent:()=>true,mood:'warm',intensity:2,additionalFeelings:[{mood:'curious',intensity:1}]}).ok,true)
  }else watch('old')
- if(detail){const memoryId=g.videoEvidenceTrace({accountTag:A,bvid:BV,ownerSession:privateVisual})[0].memoryId;assert.equal(g.attachMemoryDetails({memoryId,accountTag:A,ownerSession:privateVisual,fragments:[{fragmentId:'frame-0001',type:'observed-scene',content:'画面中出现一个'+MARK+'。',certainty:'model-observation',sourceRef:'verified:observation:sample1',timeAnchorMs:[1000,9000],uncertainties:[]}],sourceProof:{fixture:true}}).ok,true)}
+ if(detail){const memoryId=g.videoEvidenceTrace({accountTag:A,bvid:BV,ownerSession:privateVisual})[0].memoryId;const fragments=[{fragmentId:'frame-0001',type:'observed-scene',content:'画面中出现一个'+MARK+'。',certainty:'model-observation',sourceRef:'verified:observation:sample1',timeAnchorMs:[1000,9000],uncertainties:[]}];if(sourceText)fragments.push({fragmentId:'transcript-aaaaaaaaaaaaaaaaaaaaaaaa',type:'source-transcript',sourceRef:'observation:'+'a'.repeat(32),certainty:'retrieved-source-text',sourceKind:'official-subtitles',content:'字幕原文：角色停下来解释自己的想法。',uncertainties:['当时实际读取的公开文字，不是画面观察']},{fragmentId:'comment-aaaaaaaaaaaaaaaaaaaa-1',type:'source-comment',sourceRef:'observation:'+'a'.repeat(32),certainty:'retrieved-source-text',sourceKind:'public-comment',ordinal:1,content:'评论原文：这段讨论很有意思。',uncertainties:['第三方评论，仅为外部内容']});assert.equal(g.attachMemoryDetails({memoryId,accountTag:A,ownerSession:privateVisual,fragments,sourceProof:{fixture:true}}).ok,true)}
  const generalRead=({query,kind,limit,maxChars,withReceipt})=>g.recall({query,domain:'main-session',role:'owner',kinds:['experience'],memoryKind:kind,maxItems:limit,maxChars,withReceipt})
  const r=createMemoryRetriever({getMemories:()=>rows,getSelfMemories:()=>[],getConfig:config,now:()=>clock,getEpisodes:(query,o)=>g.recall({query,...o}),getEpisodeCandidates:o=>g.semanticCandidates(o),groupVideoEpisodes:rows=>g.videoRecallGroups(rows),bindEpisodeRecall:rows=>g.bindEpisodeRecall(rows),getOwnerExperienceRecall:generalRead,getVisualExperiences:o=>g.recentVisualExperienceContext(o),getVisualDetailCandidates:o=>g.visualDetailCandidates(o),getOwnerPrivateVisualCandidates:o=>g.ownerPrivateVisualCandidates(o),logger})
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8').split('getVideoAssociationRecall:async (query')[1].split('getVideoDetailRecall:')[0].trim().replace(/,$/,'')
@@ -39,12 +39,60 @@ function fixture(t,{general=false,fallback=false,detail=false,privateVisual=fals
  const agent={id:'main',sessionId:'main',session:{snapshotEvents:()=>[]},ctx:{on(){return ()=>{}},systemPrompt:{section(){return ()=>{}},context(){return ()=>{}}},tools:{register(s){tools.set(s.name,s);return ()=>{}}}}}
  const willingness={decide:async()=>({ok:true,candidateId:'private-read',proof:{}}),verify:()=>({ok:true}),receipt:(_proof,receipt)=>{settlements.push(receipt.status);afterReceipt();return {ok:true}}}
  const session=createLongTermMemory({dataDir:dir,dshHome:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:config,defineTool:s=>s,getRetriever:()=>fallback?null:r,captureRecallObservation:()=>({accountTag:A,epoch:1}),getSelfExperienceRecall:generalRead,getExperienceRecall:(query,limit,o)=>g.recall({query,maxItems:limit,maxChars:3000,...o}),bindEpisodeRecall:rows=>g.bindEpisodeRecall(rows),getVideoAssociationRecall,...(observation?{getObservationFrame:args=>readLifeObservationFrame(dir,A,{...args,now:clock})}:{}),getVideoDetailRecall:args=>g.recallVideoDetails({...args,accountTag:A,ownerSession:true,withReceipt:true}),
+  ...(privateRecognition?{getOwnerPrivateRecognitionRecall:({query,isCurrent})=>{recognitionReads++;if(!isCurrent())return [];const out=[{id:'pi-owner-current',summary:'我在插件独处中形成的私域认识：理解需要给彼此留出时间。',at:new Date(clock).toISOString(),source:'owner-reflection'}];Object.defineProperty(out,'validateRecall',{value:()=>recognitionLive&&isCurrent()});if(invalidateRecognitionOnRead)recognitionLive=false;return out}}:{}),
   authorizePrivateRead:({tool,args,isCurrent,read})=>executeMainSessionPrivateRead({willingness,tool,args,isCurrent,claim:()=>true,request:'想回忆以前的事情',read:async args=>{const result=await read(args);afterRead();return result}}),logger})
  t.after(()=>{session.stop();g.close();rmSync(dir,{recursive:true,force:true})});session.start()
- return {frameArgs,disableEmotion:()=>{emotionEnabled=false},call:(tool,args)=>tools.get(tool).execute(args),afterRead:fn=>{afterRead=fn},afterReceipt:fn=>{afterReceipt=fn},fade:()=>{clock+=1000*DAY},edit:()=>{rows=rows.map(m=>({...m,text:'主人现在喜欢玻璃杯'}))},watch,settlements}
+ return {frameArgs,disableEmotion:()=>{emotionEnabled=false},invalidateRecognition:()=>{recognitionLive=false},recognitionReads:()=>recognitionReads,call:(tool,args,bind=()=>true)=>tools.get(tool).execute(args,undefined,bind),afterRead:fn=>{afterRead=fn},afterReceipt:fn=>{afterReceipt=fn},fade:()=>{clock+=1000*DAY},edit:()=>{rows=rows.map(m=>({...m,text:'主人现在喜欢玻璃杯'}))},watch,settlements}
 }
 const life='dafeiyu_life_recall',memory='dafeiyu_memory_recall'
 function blocked(r){assert.equal(r.ok,false,JSON.stringify(r));assert.doesNotMatch(JSON.stringify(r),new RegExp(MARK))}
+
+test('owner main Session can explicitly recall the same current private recognition, but default and public paths do not read it',async t=>{
+ const h=fixture(t,{privateRecognition:true})
+ const ordinary=await h.call(life,{query:MARK})
+ assert.equal(ordinary.ok,true,JSON.stringify(ordinary))
+ assert.equal(ordinary.privateRecognitions,undefined)
+ assert.equal(h.recognitionReads(),0,'private recognition is not automatically injected')
+ const selected=await h.call(life,{query:MARK,include_private_recognition:true})
+ assert.equal(selected.ok,true,JSON.stringify(selected))
+ assert.equal(h.recognitionReads(),1)
+ assert.match(selected.privateRecognitions[0].summary,/插件独处中形成/)
+ assert.equal(selected.privateRecognitions[0].source,'owner-private-recognition')
+ assert.doesNotMatch(JSON.stringify(selected),/public-comment|bili-public-understanding/)
+})
+
+test('owner private recognition recall fails closed if its live source changes before delivery',async t=>{
+ const h=fixture(t,{privateRecognition:true,invalidateRecognitionOnRead:true})
+ const result=await h.call(life,{query:MARK,include_private_recognition:true})
+ assert.equal(result.ok,false,JSON.stringify(result))
+ assert.equal(result.reason,'session-not-current')
+ assert.doesNotMatch(JSON.stringify(result),/插件独处中形成/)
+})
+
+
+test('main Session deep recall unifies original subtitle, comment and frame evidence without claiming full playback',async t=>{
+ const h=fixture(t,{detail:true,sourceText:true})
+ const result=await h.call(life,{detail_bvid:BV})
+ assert.equal(result.ok,true,JSON.stringify(result))
+ assert.ok(result.fragments.some(x=>x.type==='observed-scene'&&x.content.includes(MARK)))
+ assert.ok(result.fragments.some(x=>x.type==='source-transcript'&&x.content.includes('字幕原文')))
+ assert.ok(result.fragments.some(x=>x.type==='source-comment'&&x.content.includes('评论原文')))
+ assert.match(result.sourceTextNote,/不证明完整播放/)
+ assert.equal(result.certainty,'model-observation-not-independent-semantic-proof')
+})
+
+test('main Session can request same private recognition alongside deep video recall, only when explicitly selected',async t=>{
+ const h=fixture(t,{detail:true,sourceText:true,privateRecognition:true})
+ const ordinary=await h.call(life,{detail_bvid:BV})
+ assert.equal(ordinary.ok,true,JSON.stringify(ordinary))
+ assert.equal(ordinary.privateRecognitions,undefined)
+ assert.equal(h.recognitionReads(),0)
+ const selected=await h.call(life,{detail_bvid:BV,include_private_recognition:true})
+ assert.equal(selected.ok,true,JSON.stringify(selected))
+ assert.match(selected.privateRecognitions[0].summary,/插件独处中形成/)
+ assert.ok(selected.fragments.some(x=>x.type==='source-transcript'))
+})
+
 test('mounted ordinary long-term recall: original fact changes before private receipt; old text is not delivered',async t=>{
  const h=fixture(t);const good=await h.call(memory,{query:MARK});assert.equal(good.ok,true);assert.match(good.context,new RegExp(MARK));h.afterRead(h.edit);blocked(await h.call(memory,{query:MARK}));assert.equal(h.settlements.at(-1),'not-sent')
 })

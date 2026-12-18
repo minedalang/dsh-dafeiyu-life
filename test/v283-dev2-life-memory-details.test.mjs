@@ -7,7 +7,7 @@ import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
 import {createLifeReflection} from '../lib/life-reflection.mjs'
 import {createMemoryRetriever,publicVisualAssociationContext} from '../lib/memory-retriever.mjs'
 import {createLifeMemoryBackup,restoreLifeMemoryBackup,collectBackupFiles,createBackup,restoreBackupFiles} from '../lib/data-backup.mjs'
-import {buildVideoExplorationEvent} from '../lib/video-experience.mjs'
+import {buildVideoExplorationEvent,buildFreshVideoSourceTextDetails} from '../lib/video-experience.mjs'
 import {createLifeMemoryCoordinator} from '../lib/life-memory-coordinator.mjs'
 import {execFile,execFileSync,spawnSync} from 'node:child_process'
 import {promisify} from 'node:util'
@@ -94,6 +94,62 @@ test('standalone memory backup includes detail attachments and does not resurrec
   assert.equal(gateway.status().details.attachments,0)
  }finally{rmSync(destination,{recursive:true,force:true})}
 }))
+
+
+test('owner recall retains bounded subtitle and five public-comment excerpts as source text, never visual proof',()=>setup(({gateway,memoryId})=>{
+ const info={ok:true,bvid:BV,title:'测试视频',duration:300}
+ const subtitle={bvid:BV,text:'字幕原文：角色先停顿，然后解释了自己的想法。'}
+ const comments={bvid:BV,comments:Array.from({length:7},(_,i)=>({content:`第${i+1}条公开评论原文。`}))}
+ const sourceEvent=buildVideoExplorationEvent({bvid:BV,info,subtitle,comments,source:'bili-life',operationId:'dev2-integration',accountTag:A,at:NOW})
+ assert.ok(sourceEvent)
+ const sourceRef='observation:'+'a'.repeat(32)
+ const sourceFragments=buildFreshVideoSourceTextDetails({bvid:BV,info,subtitle,comments,event:sourceEvent,sourceRef})
+ assert.equal(sourceFragments.length,6)
+ assert.equal(sourceFragments[0].type,'source-transcript')
+ assert.equal(sourceFragments[0].certainty,'retrieved-source-text')
+ assert.equal(sourceFragments[0].timeAnchorMs,undefined)
+ assert.deepEqual(sourceFragments.slice(1).map(x=>x.ordinal),[1,2,3,4,5])
+ assert.ok(sourceFragments.every(x=>x.uncertainties.some(y=>/不是画面观察/.test(y))))
+ assert.equal(gateway.attachMemoryDetails({memoryId,accountTag:A,fragments:sourceFragments,sourceProof:{internalToken:'test-only'}}).ok,true)
+ const shallow=JSON.stringify(gateway.recall({query:BV,maxItems:4,maxChars:3000}))
+ assert.doesNotMatch(shallow,/字幕原文|第1条公开评论原文/,'source text belongs only in the owner-gated detail attachment, not shallow identity/life summaries')
+ const episodic=readFileSync(join(gateway.file),'utf8')
+ assert.doesNotMatch(episodic,/字幕原文|第1条公开评论原文/,'raw source text must not be copied into the shallow episode ledger')
+ const publicRecall=gateway.recallVideoDetails({bvid:BV,accountTag:A,ownerSession:false})
+ assert.equal(publicRecall.reason,'no-detail','public Life recall must not receive source text')
+ const ownerRecall=gateway.recallVideoDetails({bvid:BV,accountTag:A,ownerSession:true})
+ assert.equal(ownerRecall.ok,true,JSON.stringify(ownerRecall))
+ assert.equal(ownerRecall.fragments.length,6)
+ assert.match(ownerRecall.fragments[0].content,/字幕原文/)
+ assert.deepEqual(ownerRecall.fragments.filter(x=>x.type==='source-comment').map(x=>x.content),comments.comments.slice(0,5).map(x=>x.content))
+ assert.match(ownerRecall.sourceTextNote,/不证明完整播放/)
+ assert.equal(ownerRecall.fragments.some(x=>x.timeAnchorMs),false)
+}))
+
+
+test('subtitle/comment source excerpts fade with their parent and an older backup cannot resurrect them',()=>setup(({dir,gateway,memoryId,setTime})=>{
+ const info={ok:true,bvid:BV,title:'测试视频'}
+ const subtitle={bvid:BV,text:'只在主人回忆时可读的字幕原文。'}
+ const comments={bvid:BV,comments:[{content:'只在主人回忆时可读的评论原文。'}]}
+ const sourceEvent=buildVideoExplorationEvent({bvid:BV,info,subtitle,comments,source:'bili-life',operationId:'dev2-integration',accountTag:A,at:NOW})
+ const fragments=buildFreshVideoSourceTextDetails({bvid:BV,info,subtitle,comments,event:sourceEvent,sourceRef:'observation:'+'c'.repeat(32)})
+ assert.equal(gateway.attachMemoryDetails({memoryId,accountTag:A,fragments,sourceProof:{internalToken:'test-only'}}).ok,true)
+ const backup=createLifeMemoryBackup(dir)
+ assert.equal(gateway.recallVideoDetails({bvid:BV,accountTag:A,ownerSession:true}).ok,true)
+ setTime(NOW+14*DAY)
+ assert.equal(gateway.recallVideoDetails({bvid:BV,accountTag:A,ownerSession:true}).ok,false)
+ restoreLifeMemoryBackup(dir,backup)
+ assert.equal(gateway.recallVideoDetails({bvid:BV,accountTag:A,ownerSession:true}).ok,false,'older backups must not restore faded source text')
+}))
+
+test('source text detail builder rejects unverified or cross-video subtitle and comment material',()=>{
+ const info={ok:true,bvid:BV,title:'测试视频'}
+ const event=buildVideoExplorationEvent({bvid:BV,info,source:'bili-life',operationId:'owner-source-text-02',at:NOW+100})
+ assert.ok(event)
+ const sourceRef='observation:'+'b'.repeat(32)
+ assert.deepEqual(buildFreshVideoSourceTextDetails({bvid:BV,info,subtitle:{bvid:'BV0987654321',text:'串视频字幕'},comments:{bvid:'BV0987654321',comments:[{content:'串视频评论'}]},event,sourceRef}),[])
+ assert.deepEqual(buildFreshVideoSourceTextDetails({bvid:BV,info,subtitle:{bvid:BV,error:'subtitle unavailable'},comments:{bvid:BV,error:'comments unavailable'},event,sourceRef}),[])
+})
 
 test('dev.6 verified owner focus appends deep fragments and publishes bounded shallow revisions',()=>setup(({gateway,memoryId})=>{
  const sourceProof={internalToken:'test-only'}

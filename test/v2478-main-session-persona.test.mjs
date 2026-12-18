@@ -89,3 +89,18 @@ test('主 Session 人格来源直接使用现有 personaPrompt、characterLore �
   assert.match(index,/不是通用 AI 助手/)
   assert.match(index,/不要用“有什么需要我帮忙的吗”/)
 })
+
+test('主 Session 与 Life 插件明确属于同一主体，并能按需读取同一身份记忆、生活细节和私域认识',()=>{
+  const index=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+  const memory=readFileSync(new URL('../lib/long-term-memory.mjs',import.meta.url),'utf8')
+  assert.match(index,/主 Session、Life 插件和 B站各执行通道不是几条不同的鱼/)
+  assert.match(index,/共享同一人格、当前情绪、兴趣、长期身份记忆和可衰减生活经历/)
+  assert.match(index,/主动调用 dafeiyu_memory_recall/)
+  assert.match(index,/按需调用 dafeiyu_life_recall/)
+  assert.match(index,/getOwnerPrivateRecognitionRecall:/)
+  assert.match(index,/getMemories:\(\)=>\[\.\.\.longTermMemory\.activeMemories\(\),\.\.\.listLegacyLifeFacts\(stateDir\),\.\.\.interestMemoryRows\(stateDir\)\]/,'identity memories and Life interests share the same main-session retriever')
+  assert.match(index,/getEmotion:\(\)=>emotionalState\.snapshot\(\)/,'Life and main Session read the same emotional-state authority')
+  assert.match(index,/emotionalState\.ownerContext\(\)/,'the main Session receives the current shared emotional context')
+  assert.match(memory,/include_private_recognition/)
+  assert.match(memory,/仅本主人主 Session 可返回私密历史观察/)
+})

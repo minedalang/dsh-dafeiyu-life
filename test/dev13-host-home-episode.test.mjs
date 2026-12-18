@@ -1184,6 +1184,8 @@ for(const mode of ['owner','owner-session','public','public-action','visual','vi
    const stored=gateway.recordPrivateInsights([{text:insight,visibility:'owner-private',subjectUid:'owner',sourceKey:owner.key,evidenceKeys:[owner.key]}])
    assert.equal(stored.added,1)
    const rows=gateway.ownerInnerRecognitionContext({accountTag:scope});assert.equal(rows.length,1);assert.equal(rows[0].summary,insight)
+   assert.equal(gateway.ownerInnerRecognitionContext({accountTag:scope,query:'耐心'}).length,1,'the owner main Session can retrieve the same live recognition by topic')
+   assert.deepEqual(gateway.ownerInnerRecognitionContext({accountTag:scope,query:'unrelated-needle-947'}),[],'unrelated private recognitions are not injected')
    if(mode==='private-recognition-forgotten'){clock+=200*86400000;assert.deepEqual(gateway.ownerInnerRecognitionContext({accountTag:scope}),[])}
   }
   if(mode==='owner-session'){

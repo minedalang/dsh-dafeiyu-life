@@ -72,7 +72,7 @@ test('pause during history page aborts and rejects late response, no model or cu
 })
 test('corrupt ledger cannot be reset to a new replay permission; old host without API degrades to live',async t=>{
  const f=fixture(t);f.restart();f.pause();f.turn(1);f.resume();writeFileSync(join(f.root,MAIN_SESSION_RECOVERY_FILE),'bad');f.restart();assert.equal((await f.tick(()=>assert.fail('corrupt'))).skipped,'no-new-turn');assert.equal(f.source.status().historyRecovery,'history-ledger-unavailable');assert.equal(readFileSync(join(f.root,MAIN_SESSION_RECOVERY_FILE),'utf8'),'bad')
- const g=fixture(t);g.restart();g.pause();g.turn(1);g.resume();g.setReader(()=>{throw Error('unsupported')});assert.equal((await g.tick()).skipped,'no-new-turn');g.turn(2);assert.equal((await g.tick(async prompt=>{assert.doesNotMatch(prompt,/星星 1/);return '{"experiences":[]}' })).empty,true)
+ const g=fixture(t);g.restart();g.pause();g.turn(1);g.resume();g.setReader(()=>{throw Error('unsupported')});assert.equal((await g.tick()).skipped,'no-new-turn');assert.equal(g.source.status().historyRecovery,'history-unavailable','legacy host remains live-only without claiming historical coverage');g.turn(2);assert.equal((await g.tick(async prompt=>{assert.doesNotMatch(prompt,/星星 1/);return '{"experiences":[]}'})).empty,true)
 })
 test('group fallback releases only pre-write attempt and allows individual after same scope pause',async t=>{
  const f=fixture(t);f.restart();f.turn(1);f.turn(2);assert.equal((await f.tick(async()=>'{"groupComplete":false,"experiences":[]}',undefined,true)).reason,'group-incomplete');assert.equal(f.ledger().turns[0].state,'retry-single');f.pause();f.restart();f.resume();assert.equal((await f.tick(async prompt=>{assert.doesNotMatch(prompt,/星星 2/);return '{"experiences":[]}'},undefined,true)).empty,true);assert.equal(f.ledger().floor,6)
@@ -643,6 +643,83 @@ test('119/120/121 complete turns: transport-page bound does not cap whole verifi
   f.turn(count+1);assert.equal((await f.tick(wanted(4))).empty,true);assert.equal(f.ledger().floor,24)
   assert.equal((await f.tick(wanted(5))).empty,true);assert.equal(f.ledger().floor,30)
  }
+})
+
+test('A9 fixed-cut history scan persists only reference fingerprints and resumes across restarts within the original page budget',async t=>{
+ const f=fixture(t);f.restart();f.pause()
+ for(let i=0;i<1010;i++)f.turn(i)
+ f.resume()
+ f.setReader(async(req,signal)=>{f.requests.push(req);assert.equal(req.address.sessionId,'main');assert.ok(!signal.aborted);const start=Math.max(0,req.beforeSeq-50);return {cursor:req.throughSeq,hasMore:start>0,records:f.log.filter(e=>e.seq>=start&&e.seq<req.beforeSeq).map(event=>({type:'event',event}))}})
+ await f.source.recoverPending()
+ assert.equal(f.requests.length,120,'the first run uses the existing 120-page ceiling, not a larger scan')
+ assert.equal(f.source.status().historyRecovery,'history-scan-pending')
+ const first=f.ledger(),scan=first.scan
+ assert.ok(scan);assert.equal(scan.cut,f.session.seq-1);assert.equal(scan.before,60);assert.equal(scan.events.length,6000);assert.equal(scan.pages.length,120)
+ const checkpointText=JSON.stringify(scan)
+ assert.match(checkpointText,/textDigest/);assert.doesNotMatch(checkpointText,/观察夜空的星星|我也喜欢观测星星/,'checkpoint stores digests and exact event references, never conversation bodies')
+ f.restart();await f.source.recoverPending()
+ assert.deepEqual(f.requests.slice(120).map(x=>x.beforeSeq),[60,10],'resume begins at the persisted cursor, not at the original cut')
+ assert.equal(f.ledger().scan.complete,true,'the completed reference-only scan is durable until its replay floor advances')
+ assert.equal(f.ledger().scan.before,0);assert.equal(f.source.status().historyRecovery,'covered');assert.equal(f.source.status().pendingCompletedTurns,1010)
+ const reads=f.requests.length;f.restart();await f.source.recoverPending();assert.equal(f.requests.length,reads,'a restart after scan completion reuses the completed checkpoint without rescanning')
+ const firstTurn=f.source.nextPendingTurn();assert.equal(firstTurn.fromSeq,0)
+ const projected=await f.source.readPendingTurn(firstTurn);assert.match(projected.messages[0].text,/观察夜空的星星 0/);assert.match(projected.messages[1].text,/喜欢观测星星 0/)
+ assert.equal(f.ledger().floor,0,'the floor does not advance across recovered, still-unsettled turns')
+ assert.equal((await f.tick(async prompt=>{assert.match(prompt,/星星 0/);return '{"experiences":[]}'})).empty,true)
+ assert.equal(f.ledger().floor,6,'the replay floor advances only after the first exact turn settles')
+ assert.equal(f.ledger().scan.complete,true);assert.equal(f.ledger().scan.before,6);assert.equal(f.ledger().scan.events[0].seq,6,'the durable checkpoint trims only the settled prefix')
+ const afterSettle=f.requests.length;f.restart();await f.source.recoverPending();assert.equal(f.requests.length,afterSettle,'settled-prefix trimming remains restartable without rereading older pages')
+ assert.equal(f.ledger().scan.before,6);assert.equal(f.source.status().pendingCompletedTurns,1009)
+})
+
+
+
+test('A9 resumes pre-§7.103 partial checkpoint schema without resetting its saved cursor',async t=>{
+ const f=fixture(t);f.restart();f.pause();for(let i=0;i<1010;i++)f.turn(i);f.resume()
+ f.setReader(async(req,signal)=>{f.requests.push(req);assert.equal(signal.aborted,false);const start=Math.max(0,req.beforeSeq-50);return {cursor:req.throughSeq,hasMore:start>0,records:f.log.filter(e=>e.seq>=start&&e.seq<req.beforeSeq).map(event=>({type:'event',event}))}})
+ await f.source.recoverPending();const before=f.ledger().scan.before,legacy=f.ledger();delete legacy.scan.complete
+ const {createHash}=await import('node:crypto');legacy.scan.digest=createHash('sha256').update(JSON.stringify([legacy.scan.policy,legacy.scan.scope,legacy.scan.floor,legacy.scan.cut,legacy.scan.before,legacy.scan.events,legacy.scan.pages])).digest('hex')
+ writeFileSync(join(f.root,MAIN_SESSION_RECOVERY_FILE),JSON.stringify(legacy))
+ f.restart();await f.source.recoverPending()
+ assert.equal(f.requests[120].beforeSeq,before,'legacy checkpoint resumes from its exact prior beforeSeq')
+ assert.equal(f.ledger().scan.complete,true,'the resumed legacy checkpoint is upgraded to the new complete reference-only format')
+ assert.equal(f.source.status().historyRecovery,'covered')
+})
+
+test('A9 live arrivals after the fixed cut wait behind the recovered prefix, then scan only the uncovered tail',async t=>{
+ const f=fixture(t);f.restart();f.pause();for(let i=0;i<1010;i++)f.turn(i);f.resume()
+ f.setReader(async(req,signal)=>{f.requests.push(req);assert.equal(signal.aborted,false);const start=Math.max(0,req.beforeSeq-50);return {cursor:req.throughSeq,hasMore:start>0,records:f.log.filter(e=>e.seq>=start&&e.seq<req.beforeSeq).map(event=>({type:'event',event}))}})
+ await f.source.recoverPending();const fixedCut=f.ledger().scan.cut
+ assert.equal(f.source.status().historyRecovery,'history-scan-pending')
+ f.turn(1010)
+ assert.equal(f.source.nextPendingTurn(),null,'a live post-cut turn cannot overtake an incomplete historical scan')
+ await f.source.recoverPending()
+ assert.equal(f.ledger().scan.complete,true);assert.equal(f.ledger().scan.cut,fixedCut)
+ assert.equal(f.source.nextPendingTurn().fromSeq,0,'the oldest verified historical turn is first')
+ assert.ok(f.source.pendingTurns().some(x=>x.fromSeq>fixedCut),'the live turn remains queued behind the fixed cut')
+ while(f.source.pendingTurns().some(x=>x.throughSeq<=fixedCut)){
+  const batch=f.source.pendingTurns().filter(x=>x.throughSeq<=fixedCut).slice(0,100)
+  assert.ok(batch.length>0);assert.equal(f.source.finishPendingTurns(batch,batch.map(()=> 'no-memory')),true)
+ }
+ assert.equal(f.ledger().floor,fixedCut+1)
+ assert.equal(f.source.nextPendingTurn(),null,'post-cut live turn waits for its own history slice')
+ const requestsBeforeTail=f.requests.length
+ await f.source.recoverPending()
+ assert.equal(f.requests.length,requestsBeforeTail+1,'only the uncovered tail page is read; old 120 pages are not rescanned')
+ const live=f.source.nextPendingTurn();assert.ok(live);const projected=await f.source.readPendingTurn(live)
+ assert.match(projected.messages[0].text,/观察夜空的星星 1010/)
+})
+
+test('A9 checkpoint fingerprint corruption remains fail-closed and never resets the saved floor',async t=>{
+ const f=fixture(t);f.restart();f.pause();for(let i=0;i<1010;i++)f.turn(i);f.resume()
+ f.setReader(async(req,signal)=>{f.requests.push(req);assert.ok(!signal.aborted);const start=Math.max(0,req.beforeSeq-50);return {cursor:req.throughSeq,hasMore:start>0,records:f.log.filter(e=>e.seq>=start&&e.seq<req.beforeSeq).map(event=>({type:'event',event}))}})
+ await f.source.recoverPending();const before=f.ledger();assert.ok(before.scan);const corrupted={...before,scan:{...before.scan,digest:'f'.repeat(64)}}
+ writeFileSync(join(f.root,MAIN_SESSION_RECOVERY_FILE),JSON.stringify(corrupted))
+ const reads=f.requests.length;f.restart();await f.source.recoverPending()
+ assert.equal(f.requests.length,reads,'invalid checkpoint is rejected before another host page is requested')
+ assert.equal(f.source.status().historyRecovery,'history-ledger-unavailable')
+ assert.equal(f.ledger().floor,before.floor,'the old floor is not advanced or reset')
+ assert.equal(f.ledger().scan.digest,'f'.repeat(64),'corrupt evidence is not silently overwritten')
 })
 
 test('replacement in a newer page suppresses an older turn before large-backlog replay',async t=>{

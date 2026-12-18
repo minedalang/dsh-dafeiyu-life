@@ -3,11 +3,13 @@ import assert from 'node:assert/strict'
 import {readFileSync,mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {createHash} from 'node:crypto'
 import {deriveAIVideoSummaryNotes,deriveVideoObservationNotes} from '../lib/video-scene-cues.mjs'
 import {buildFocusSynthesisPrompt,parseFocusSynthesis,synthesizeFocusVisualMemory} from '../lib/video-memory-synthesis.mjs'
-import {buildVideoExplorationEvent,buildFreshVideoDetails} from '../lib/video-experience.mjs'
+import {buildVideoExplorationEvent,buildFreshVideoDetails,buildFreshVideoSourceTextDetails} from '../lib/video-experience.mjs'
 import {buildVideoEvidenceBundle} from '../lib/video-evidence-bundle.mjs'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
+import {createLifeMemoryCoordinator} from '../lib/life-memory-coordinator.mjs'
 import {HEADLESS_DENY_TOOLS,validateHeadlessOverlayText} from './fixtures/retired-headless/headless-security.mjs'
 import {configuredTaskModelRoute} from '../lib/model-routing.mjs'
 import {runHostModelText} from '../lib/host-model-call.mjs'
@@ -83,6 +85,71 @@ test('integrated note persists as one already verified focus experience in fadin
   assert.deepEqual(memory.recentVisualExperienceContext({accountTag:A}),[])
   const archive=readFileSync(join(dir,'life-memory','archive',new Date().toISOString().slice(0,7)+'.jsonl'),'utf8')
   assert.doesNotMatch(archive,/蓝到橙的变化/)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('text-only watch retains bounded subtitle and five public comments as owner-only fading source attachments',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'video-source-text-memory-'));let clock=Date.now();const account=A
+ try{
+  const subtitle={bvid:BV,source:'local-asr',text:'当时实际取得的171字字幕原文，只有文字材料，没有画面观察。'}
+  const comments={bvid:BV,comments:Array.from({length:6},(_,i)=>({content:`当时公开评论${i+1}`}))}
+  const event=buildVideoExplorationEvent({bvid:BV,info,subtitle,comments,source:'bili-life',accountTag:account,operationId:'source-text-171',at:clock})
+  assert.ok(event);assert.equal(event.visualObservationState,undefined);assert.equal(event.experience.vision,false)
+  Object.defineProperty(event,'sourceSubtitle',{value:subtitle,enumerable:false})
+  Object.defineProperty(event,'sourceComments',{value:comments,enumerable:false})
+  const sourceRef='observation:'+'a'.repeat(32)
+  const fragments=buildFreshVideoSourceTextDetails({bvid:BV,info,subtitle,comments,event,sourceRef})
+  assert.equal(fragments.length,6);assert.equal(fragments[0].type,'source-transcript');assert.equal(fragments[0].sourceKind,'machine-asr')
+  assert.deepEqual(fragments.slice(1).map(x=>x.content),['当时公开评论1','当时公开评论2','当时公开评论3','当时公开评论4','当时公开评论5'])
+  assert.ok(fragments.every(x=>x.uncertainties.some(note=>note.includes('不是画面观察'))))
+  const segmented=buildFreshVideoSourceTextDetails({bvid:BV,info,subtitle:{bvid:BV,source:'official-subtitles',segments:[{text:'字幕第一段'},{text:'字幕第二段'}]},comments:{bvid:BV,comments:[]},event,sourceRef:'observation:'+'b'.repeat(32)})
+  assert.equal(segmented[0].content,'字幕第一段\n字幕第二段','official subtitle segment payloads remain recallable too')
+  assert.equal(Object.keys(event).some(k=>['sourceSubtitle','sourceComments'].includes(k)),false,'raw source text must not enter the shallow episode or archive')
+  const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>account,getConfig:()=>({mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:20,emotionSystemEnabled:true}),now:()=>clock,admitMemoryDetails:()=>true})
+  const memoryId='e-'+createHash('sha256').update(event.key).digest('hex').slice(0,18)
+  const sourceProof={memoryId,accountTag:account,bvid:BV,sourceRef,fragmentCount:fragments.length,requiresVision:false,visibility:'public-event',at:clock,readCurrent:()=>true}
+  const stored=gateway.recordEvents([event],{detailAdmission:{fragments,sourceProof,sourceRef}})
+  assert.equal(stored.detailWrite.ok,true);assert.equal(stored.detailWrite.fragmentCount,6)
+  const socialKey=`social:202:${BV}:901`,socialAt=clock-30_000
+  assert.equal(gateway.recordEvents([{kind:'social',accountTag:account,bvid:BV,actorUid:'202',key:socialKey,text:'别人当时的公开评论',incomingText:'别人当时的公开评论',at:socialAt}]).added,1)
+  assert.equal(gateway.recordSocialReply({actorUid:'202',bvid:BV,incomingRpid:'901',text:'我们当时的公开回复',at:socialAt}).ok,true)
+  assert.equal(gateway.recordEpisodeEmotion({accountTag:account,eventKey:socialKey,mood:'warm',intensity:2,at:socialAt,additionalFeelings:[{mood:'curious',intensity:1}]}).ok,true)
+  const owner=gateway.recallVideoDetails({bvid:BV,accountTag:account,ownerSession:true,maxBytes:12288,withReceipt:true})
+  assert.equal(owner.ok,true);assert.deepEqual(owner.fragments.map(x=>x.type),['source-transcript','source-comment','source-comment','source-comment','source-comment','source-comment'])
+  assert.match(owner.sourceTextNote,/不证明完整播放/);assert.doesNotMatch(JSON.stringify(owner.fragments),/看过画面/)
+  assert.deepEqual(owner.fragments[0].relatedSocialFeelings[0],{mood:'warm',intensity:2,at:socialAt,source:'comment-model',additionalFeelings:[{mood:'curious',intensity:1}],replyText:'我们当时的公开回复',relation:'same-video-nearby-public-reply',causality:'not-established'})
+  const nonOwner=gateway.recallVideoDetails({bvid:BV,accountTag:account,ownerSession:false,maxBytes:12288})
+  assert.equal(nonOwner.ok,false);assert.equal(nonOwner.reason,'no-detail')
+  const archive=readFileSync(join(dir,'life-memory','archive',new Date(clock).toISOString().slice(0,7)+'.jsonl'),'utf8')
+  assert.doesNotMatch(archive,/171字字幕原文|当时公开评论1/,'raw text belongs only to the fading detail attachment, not permanent archive')
+  clock+=200*86400000
+  assert.equal(gateway.recallVideoDetails({bvid:BV,accountTag:account,ownerSession:true}).ok,false,'source text fades with its parent Life episode')
+  gateway.close()
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('production adapter persists text-only public evidence without vision permission and exposes it only to owner recall',async()=>{
+ const {runInNewContext}=await import('node:vm')
+ const server=readFileSync(new URL('../index.js',import.meta.url),'utf8'),start=server.indexOf('  const persistFreshVideoDetail='),end=server.indexOf('  const executeWatchVideo = async',start)
+ assert.ok(start>0&&end>start)
+ const dir=mkdtempSync(join(tmpdir(),'video-source-text-production-')),proofs=new WeakSet()
+ try{
+  const gate=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>A,getConfig:()=>({mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:20}),admitMemoryDetails:({sourceProof})=>proofs.has(sourceProof)&&sourceProof.requiresVision===false&&sourceProof.readCurrent()})
+  const coordinator=createLifeMemoryCoordinator({dataDir:dir,memoryGateway:gate,getAccountTag:()=>A,lifeReflection:{addEvents:()=>({ok:true})}})
+  const context={lifeMemory:gate,lifeMemoryCoordinator:coordinator,refreshCfg(){},trustedLifeAccountTag:()=>A,accountBinding:{status:()=>({blocked:false})},
+   cfg:{masterEnabled:true,visionEnabled:false},hasCredential:()=>true,createHash,buildFreshVideoDetails,buildFreshVideoSourceTextDetails,admittedOwnerFocusProofs:proofs,
+   args:{record_session:false},initialLifeAccountTag:A,internal:{lifeChoiceVerified:true,planReadCurrent:()=>true},focusIsVerifiedAndNovel:false,episodeFocusProof:null,focusReview:null,integratedVisualNotes:[],observationId:'source-text-production'}
+  runInNewContext(server.slice(start,end)+';globalThis.persist=persistFreshVideoDetail',context)
+  const subtitle={bvid:BV,source:'local-asr',text:'只读取到的字幕原文；并没有看过视频画面。'}
+  const comments={bvid:BV,comments:Array.from({length:5},(_,i)=>({content:`已读取评论 ${i+1}`}))}
+  const event=buildVideoExplorationEvent({bvid:BV,info,subtitle,comments,source:'bili-life',accountTag:A,operationId:'source-text-production'})
+  Object.defineProperty(event,'sourceSubtitle',{value:subtitle,enumerable:false});Object.defineProperty(event,'sourceComments',{value:comments,enumerable:false})
+  const result=await context.persist({event,bvid:BV,info,visual:null,account:A})
+  assert.equal(result.ok,true,JSON.stringify(result));assert.equal(result.eventStatus,'recorded');assert.equal(result.fragmentCount,6)
+  const owner=gate.recallVideoDetails({bvid:BV,accountTag:A,ownerSession:true,maxBytes:12288})
+  assert.equal(owner.ok,true);assert.equal(owner.fragments.length,6);assert.equal(owner.fragments[0].content,subtitle.text)
+  assert.equal(gate.recallVideoDetails({bvid:BV,accountTag:A,ownerSession:false}).ok,false)
+  gate.close()
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
@@ -199,7 +266,7 @@ test('production fresh detail adapter preserves main-session visibility and cann
  try{
   const {createLifeMemoryCoordinator}=await import('../lib/life-memory-coordinator.mjs')
   const lifeMemoryCoordinator=createLifeMemoryCoordinator({dataDir:dir,memoryGateway:gate,getAccountTag:()=>account,lifeReflection:{addEvents:()=>({ok:true})}})
-  const context={lifeMemory:gate,lifeMemoryCoordinator,refreshCfg(){},trustedLifeAccountTag:()=>account,accountBinding:{status:()=>({blocked:false})},cfg:{masterEnabled:true,visionEnabled:true},hasCredential:()=>true,createHash,buildFreshVideoDetails,admittedOwnerFocusProofs:proofs}
+  const context={lifeMemory:gate,lifeMemoryCoordinator,refreshCfg(){},trustedLifeAccountTag:()=>account,accountBinding:{status:()=>({blocked:false})},cfg:{masterEnabled:true,visionEnabled:true},hasCredential:()=>true,createHash,buildFreshVideoDetails,buildFreshVideoSourceTextDetails:()=>[],admittedOwnerFocusProofs:proofs}
   runInNewContext(server.slice(start,end)+';globalThis.persist=persistFreshVideoDetail',context)
   const event=buildVideoExplorationEvent({bvid:BV,info,visual,operationId:'owner-fresh-adapter',accountTag:A,source:'main-session'})
   const args={event,bvid:BV,info,visual,account:A}
@@ -223,7 +290,7 @@ test('fresh visual event revoked while queued cannot admit shallow or deep memor
  try{
   const coordinator=createLifeMemoryCoordinator({dataDir:dir,memoryGateway:gate,getAccountTag:()=>A,lifeReflection:{addEvents:()=>({ok:true})}})
   const lifeMemoryCoordinator={recordEvents(events,opts){const queued=coordinator.recordEvents(events,opts);if(revoke)current=false;return queued}}
-  const context={lifeMemory:gate,lifeMemoryCoordinator,refreshCfg(){},trustedLifeAccountTag:()=>A,accountBinding:{status:()=>({blocked:false})},cfg:{masterEnabled:true,visionEnabled:true},hasCredential:()=>true,createHash,buildFreshVideoDetails,admittedOwnerFocusProofs:proofs}
+  const context={lifeMemory:gate,lifeMemoryCoordinator,refreshCfg(){},trustedLifeAccountTag:()=>A,accountBinding:{status:()=>({blocked:false})},cfg:{masterEnabled:true,visionEnabled:true},hasCredential:()=>true,createHash,buildFreshVideoDetails,buildFreshVideoSourceTextDetails:()=>[],admittedOwnerFocusProofs:proofs}
   runInNewContext(server.slice(start,end)+';globalThis.persist=persistFreshVideoDetail',context)
   const args={event:buildVideoExplorationEvent({bvid:BV,info,visual,operationId:'revoked-before-admission',accountTag:A,source:'main-session'}),bvid:BV,info,visual,account:A,readCurrent:()=>current}
   const rejected=await context.persist(args)
@@ -260,7 +327,7 @@ test('fresh detail rechecks original policy inside the outbox even when caller s
     if(mode==='account')account='b'.repeat(16)
     return queued
    }}
-   const context={lifeMemory:gate,lifeMemoryCoordinator,refreshCfg(){},trustedLifeAccountTag:()=>account,accountBinding:{status:()=>({blocked})},cfg,hasCredential:()=>credential,createHash,buildFreshVideoDetails,admittedOwnerFocusProofs:proofs}
+   const context={lifeMemory:gate,lifeMemoryCoordinator,refreshCfg(){},trustedLifeAccountTag:()=>account,accountBinding:{status:()=>({blocked})},cfg,hasCredential:()=>credential,createHash,buildFreshVideoDetails,buildFreshVideoSourceTextDetails:()=>[],admittedOwnerFocusProofs:proofs}
    runInNewContext(server.slice(start,end)+';globalThis.persist=persistFreshVideoDetail',context)
    const result=await context.persist({event:buildVideoExplorationEvent({bvid:BV,info,visual,operationId:'policy-'+mode,accountTag:A,source:'main-session'}),bvid:BV,info,visual,account:A})
    assert.equal(result.eventStatus,mode==='pending'?'coordination-pending':'not-recorded',mode)
