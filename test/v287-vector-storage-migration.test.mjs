@@ -4,13 +4,17 @@ import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,existsSync} from
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {spawnSync} from 'node:child_process'
+import {createRequire} from 'node:module'
 import {createEmbeddingMemoryIndex,__test} from '../lib/embedding-memory-index.mjs'
 import {VECTOR_DB,readVectorDatabase} from '../lib/embedding-vector-store.mjs'
 import {migrateDomainOffline,storageDataPath} from '../lib/storage-layout.mjs'
+import {createCandidateEpisodicStore,EPISODIC_SQLITE_FILE,EPISODIC_SQLITE_LOCATOR} from '../lib/episodic-sqlite-migration.mjs'
 import {verifyRelocatedLifeMemory} from '../lib/storage-life-runtime-check.mjs'
 import {createSplitColdSnapshot,verifySplitColdSnapshot,restoreSplitColdSnapshot} from '../lib/cold-state-snapshot.mjs'
 import {runColdMaintenance} from '../lib/cold-maintenance.mjs'
 import {createLifeMemoryBackup} from '../lib/data-backup.mjs'
+let DatabaseSync;try{({DatabaseSync}=createRequire(import.meta.url)('node:sqlite'))}catch{}
+const nativeOnly={skip:DatabaseSync?false:'当前宿主未提供 node:sqlite'}
 const provider={embedDocuments:async rows=>rows.map(()=>[1,0]),embedQuery:async()=>[1,0]}
 const stop=()=>({ok:true})
 const put=(file,value)=>writeFileSync(file,JSON.stringify(value))
@@ -37,6 +41,29 @@ test('split old user migrates in active memory partition; cold backup and exact 
  const restored=restoreSplitColdSnapshot({root,snapshot,stoppedConfirmed:true,confirm:'RESTORE_FULL_DSH_STATE',checkStopped:stop});assert.equal(restored.restored,true);assert.deepEqual(restored.vectorIndex,coldCheck.vectorIndex)
  const reopened=createEmbeddingMemoryIndex({dataDir:root,dimension:2,modelId:'fixture',provider});assert.equal(await reopened.initialize(),true);assert.deepEqual((await reopened.search('合成',rows,{readOnly:true})).items.map(x=>x.id),['memory:one'])
 }))
+
+test('a damaged known search index is clearly marked, blocks partial updates, and rebuilds only from the current authoritative corpus',nativeOnly,()=>fixture(async({root})=>{
+ const memory=join(root,'life-memory');mkdirSync(memory,{recursive:true})
+ const locator=join(memory,'episodic.json'),authority=join(memory,EPISODIC_SQLITE_FILE),episode={id:'e-'+'b'.repeat(18),kind:'experience',stage:'clear',text:'我真实记录的一段经历',at:1700000000000,accountTag:'a'.repeat(16),visibility:'private-session'}
+ const db=new DatabaseSync(authority)
+ try{createCandidateEpisodicStore(db).replace({version:1,episodes:[episode],archiveKeys:[],updatedAt:episode.at,migrated:false})}finally{db.close()}
+ writeFileSync(locator,JSON.stringify(EPISODIC_SQLITE_LOCATOR)+'\n')
+ const authorityBefore=readFileSync(authority),locatorBefore=readFileSync(locator),corpus=[{id:'episode:'+episode.id,text:episode.text}]
+ const initial=createEmbeddingMemoryIndex({dataDir:root,dimension:2,modelId:'fixture',provider})
+ assert.equal((await initial.sync(corpus)).ok,true)
+ const vectorPath=join(root,'embedding-memory-index',VECTOR_DB);writeFileSync(vectorPath,Buffer.from('known schema, damaged derived index'))
+ const reopened=createEmbeddingMemoryIndex({dataDir:root,dimension:2,modelId:'fixture',provider})
+ assert.equal(await reopened.initialize(),false)
+ assert.equal(reopened.status().ready,false);assert.equal(reopened.status().rebuildRequired,true)
+ assert.equal((await reopened.upsert([{id:'memory:partial',text:'不能用局部更新冒充完整重建'}])).ok,false)
+ assert.equal(reopened.status().ready,false);assert.equal(reopened.status().rebuildRequired,true)
+ const rebuilt=await reopened.sync(corpus)
+ assert.equal(rebuilt.ok,true);assert.equal(reopened.status().ready,true);assert.equal(reopened.status().rebuildRequired,false)
+ assert.deepEqual([...readVectorDatabase(vectorPath,{modelId:'fixture',dimension:2,integrity:true}).rows.keys()],['episode:'+episode.id])
+ assert.deepEqual(readFileSync(authority),authorityBefore)
+ assert.deepEqual(readFileSync(locator),locatorBefore)
+}))
+
 test('relocation validates derived IDs against actual forgetting; fuzzy episode is not revoked with visual detail',()=>fixture(async({tmp,root})=>{
  const id='e-'+'a'.repeat(18),tag='a'.repeat(16)
  mkdirSync(join(root,'life-memory'));put(join(root,'life-memory','episodic.json'),{version:1,episodes:[{id,stage:'fuzzy',accountTag:tag,kind:'watch',text:'模糊印象',at:1,importance:.5}],archiveKeys:[],updatedAt:1})
