@@ -1,3 +1,4 @@
+%% §7.109：普通混合 Life 已交付浅/深视觉及补看只接续已选独处；现有独立人生记忆备份携带精确 scope 的保留想法，旧/同角色回退不复活，业务备份不含。
 %% §7.108 恢复检查点：当轮同 BV 已完整提供的视觉/局部/字幕投影只进入已选独处或获准主人交流；无私域侧写、跨轮重放、新事实、额度或外发许可。
 %% §7.102 Astra A2/A4/A7：独处迟到的失效账号响应不结算当前调度；续章历史不回放原搜索词，独立来源核验主题仍可用；普通恢复/旧记忆导入按 ID 与既有反思来源精确防复活，私域独立恢复不变。releaseReady:false。
 
@@ -764,3 +765,16 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   episodeBranch108 -.->|选择普通闲聊或精确观察交流| ownerChat
 %% @code episodeBranch108 | lib/life-continuation.mjs | export function deliveredEpisodeObservation(
 %% @code episodeBranch108 | lib/autonomous-planner.mjs | episodeObservation=deliveredEpisodeObservation(
+
+  chosenVisual109["普通主选择已交付的活体浅/深回忆及补看：沿原当前性/剩余额度，只供已选独处，不重复回忆、不跨轮重放"]
+  planner -.-> chosenVisual109
+  chosenVisual109 -.-> privateInner101
+%% @code chosenVisual109 | lib/autonomous-planner.mjs | const deliveredVisualHistory=
+  thoughtBackup109["现有独立人生记忆备份：只投影原 scope/想法 ID/修订时间/正文（非活动账本）；SHA-256 原验证"]
+  thoughtRestore109["停机恢复：新根/其他角色迁移恢复备份时想法；同角色保留现存想法，局部回退完全保留原账本；普通业务包不含"]
+  privateInner101 -.->|真实保存后的想法，原账本锁| thoughtBackup109
+  thoughtBackup109 -.-> thoughtRestore109
+%% @code thoughtBackup109 | lib/life-opportunities.mjs | export function exportRetainedThoughtBackup(
+%% @code thoughtBackup109 | lib/data-backup.mjs | export function inspectLifeMemoryBackup(
+%% @code thoughtRestore109 | lib/life-opportunities.mjs | export function retainedThoughtLedgerFiles(
+%% @code thoughtRestore109 | lib/cold-state-snapshot.mjs | export function restorePortableDisaster(

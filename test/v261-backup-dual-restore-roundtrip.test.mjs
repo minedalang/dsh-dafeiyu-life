@@ -79,7 +79,8 @@ test('专项人生记忆：当前数据含动态评论候选时，导出→落�
     const parsed=await postBody(buf,little)
     const snapshot=saveBackupJson(folder,createLifeMemoryBackup(dest),'pre-memory-restore')
     assert.ok(existsSync(snapshot))
-    assert.equal(restoreLifeMemoryBackup(dest,parsed.backup),Object.keys(bundle.files).length)
+    assert.equal(restoreLifeMemoryBackup(dest,parsed.backup),Object.keys(bundle.files).length-1) // export-only empty thought projection is not a live file
+    assert.equal(existsSync(join(dest,'life-memory/retained-thoughts-v1.json')),false)
     assert.deepEqual(JSON.parse(readFileSync(join(dest,'life-memory/candidates.json'),'utf8')).candidates,original.candidates)
     assert.equal(readFileSync(join(dest,'life-memory/candidates.json'),'utf8'),bundle.files['life-memory/candidates.json'])
     assert.equal(readFileSync(join(dest,'life-memory/archive/2026-11.jsonl'),'utf8'),bundle.files['life-memory/archive/2026-11.jsonl'])

@@ -141,6 +141,14 @@ test('统一选择器以实际校验类型展示操作，旧异步结果不得�
   assert.equal(api.current(),memory);assert.equal($('backup-business-mode').hidden,true);assert.equal($('backup-restore').disabled,true)
   assert.equal($('backup-memory-repair').disabled,false);assert.equal($('backup-memory-rollback').disabled,false);assert.equal($('backup-disaster-selected').disabled,false)
   assert.equal($('backup-recovery-tools').open,true);assert.match($('backup-inspect').textContent,/独立人生记忆备份/)
+  assert.match($('backup-inspect').textContent,/旧备份未包含保留想法/);assert.match($('backup-inspect').textContent,/不会清空同角色现存想法/)
+  for(const n of [0,2]){
+    await api.selectBackupSource(async()=>({...memory,summary:{...memory.summary,retainedThoughtsIncluded:true,retainedThoughtsCount:n}}))
+    assert.ok($('backup-inspect').textContent.includes('包含备份当时的保留想法（'+n+' 条）'))
+    assert.match($('backup-inspect').textContent,/无法知悉备份后的放下或修订/)
+    assert.equal($('backup-memory-rollback').disabled,false);assert.equal($('backup-disaster-selected').disabled,false)
+  }
+
   await api.selectBackupSource(async()=>business);assert.equal($('backup-business-mode').hidden,false);assert.equal($('backup-restore').disabled,false)
   const partial={...business,summary:{...business.summary,memoryCore:{episodic:true,longTerm:false}}};
   await api.selectBackupSource(async()=>partial);assert.equal($('backup-memory-rollback').disabled,false);assert.equal($('backup-memory-repair').disabled,false);assert.equal($('backup-restore').disabled,false);assert.match($('backup-inspect').textContent,/完整性通过不等于完整人生记忆/);assert.match($('backup-rollback-scope-note').textContent,/清空当前内置长期记忆/);

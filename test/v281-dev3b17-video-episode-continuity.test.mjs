@@ -9,6 +9,7 @@ import {createEmbeddingMemoryIndex} from '../lib/embedding-memory-index.mjs'
 import {createMemoryRetriever} from '../lib/memory-retriever.mjs'
 import {createLifeMemoryCoordinator} from '../lib/life-memory-coordinator.mjs'
 import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
+import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
 import {deriveVideoObservationNotes,safeVideoObservationNotes} from '../lib/video-scene-cues.mjs'
 
 const T=Date.parse('2026-11-15T06:08:00Z'),A='a'.repeat(16),B='b'.repeat(16)
@@ -387,3 +388,66 @@ test('background Life may choose a live public partial gap through original reca
 
 
 test('background deep recall rejects a changed source projection even when fragment text remains identical',()=>progressiveScenario({mode:'source-after'}))
+
+
+// The ordinary mixed choice and the chosen private step are one living
+// decision, not two unrelated prompts. Use actual Gateway/Retriever and
+// thought persistence; only the model and optional external revisit are mocked.
+for(const mode of ['shallow','detail','revisit','forget-before','forget-during','detail-changed','budget','no-validator'])test('chosen ordinary solitude carries only delivered live visual history: '+mode,()=>tmp(async dir=>{
+ let clock=T+2000,account=A,sourceChanged=false,external=0,reads=0,revisits=0,historyReads=0
+ const prompts=[],gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>account,now:()=>clock,getConfig:()=>({mainSessionMemoryHalfLifeDays:15}),admitMemoryDetails:()=>true})
+ try{
+  gateway.recordEvents([vid()])
+  const id=gateway.videoEvidenceTrace({accountTag:A,bvid:BV})[0].memoryId
+  assert.equal(gateway.attachMemoryDetails({memoryId:id,accountTag:A,sourceProof:{},fragments:[{fragmentId:'actual-0001',type:'observed-scene',content:'桌面左侧有一副红色耳机，旁边摆放黑色收纳盒。',certainty:'model-observation',sourceRef:'verified:observation:sample1',timeAnchorMs:[8000,8000],uncertainties:[]}]}).ok,true)
+  const retriever=createMemoryRetriever({getMemories:()=>[],getConfig:()=>({mainSessionMemoryEnabled:true,mainSessionMemoryEmbeddingEnabled:false}),getEpisodes:(q,o)=>gateway.recall({query:q,...o}),getVisualExperiences:o=>gateway.recentVisualExperienceContext(o)})
+  const ledger=createLifeOpportunities({stateDir:dir,getCredential:()=>({}),getAccountTag:()=>account,now:()=>clock})
+  const prior='我想慢慢理解声音与观察的不同'
+  assert.ok(ledger.updateThoughts({accountTag:A,offered:[],updates:[{op:'retain',text:prior}],isCurrent:()=>true}).ok)
+  const forbidden=()=>{external++;return {ok:false}}
+  const planner=createAutonomousPlanner({dataDir:dir,now:()=>clock,getConfig:()=>({masterEnabled:true,lifeAgentMode:'active',autonomousPlannerEnabled:true,autonomousPlannerDailyLimit:mode==='budget'?1:10,autonomousPlannerMinutes:1,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}),
+   getLifeAccountTag:()=>account,getLifeOpportunities:()=>[{id:'op-1',source:'interest-milestone',bvid:BV,eligible:true}],
+   getRecentLifeVideoMemory:opts=>{historyReads++;return retriever.contextualVisualRecall(opts)},
+   ...(mode==='no-validator'?{}:{validateLifeVideoMemory:opts=>retriever.validateContextualVisualRecall(opts)}),
+   getLifeVideoDetailRecall:opts=>{if(!opts.memoryId)reads++;const result=gateway.recallVideoDetails(opts);return sourceChanged&&result.ok?{...result,sources:result.sources.map(row=>({...row,source:'changed-source'}))}:result},
+   ...(mode==='revisit'?{revisitVideo:async({isCurrent})=>{revisits++;return {evidence:{ok:true,description:'新取样的另一处局部'},validate:isCurrent}}}:{}),
+   getRetainedThoughts:scope=>ledger.retainedThoughts(scope),hasRetainedThoughts:scope=>ledger.hasRetainedThoughts(scope),updateRetainedThoughts:req=>ledger.updateThoughts(req),
+   getTodos:()=>[],executeRead:forbidden,updateTodo:forbidden,reflect:forbidden,runOwnerChat:forbidden,executeLifeVideoObservation:forbidden,
+   invokeModel:async p=>{
+    prompts.push(p)
+    if(p.startsWith('【Life 自主选择后的私域独处】')){
+     assert.ok(p.includes(prior))
+     if(mode==='no-validator')assert.doesNotMatch(p,/不同产品评测比较/)
+     else assert.match(p,/不同产品评测比较/)
+     if(['detail','revisit','detail-changed'].includes(mode))assert.match(p,/红色耳机/)
+     else assert.doesNotMatch(p,/红色耳机/)
+     assert.equal(p.includes('新取样的另一处局部'),mode==='revisit')
+     if(mode==='forget-during')clock+=14*86400000
+     if(mode==='detail-changed')sourceChanged=true
+     return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'revise',id:ledger.retainedThoughts(A)[0].id,text:'现在想留意画面和声音各自能说明什么'}]})
+    }
+    assert.ok(!p.includes(prior))
+    if(prompts.length===1){
+     assert.match(p,/不同产品评测比较/);assert.doesNotMatch(p,/红色耳机/)
+     if(mode==='forget-before')clock+=14*86400000
+     if(['detail','revisit','detail-changed'].includes(mode))return JSON.stringify({recallVideoBvid:BV})
+    }
+    if(mode==='revisit'&&prompts.length===2)return JSON.stringify({videoRevisit:{bvid:BV,startMs:12000,endMs:14000}})
+    return '{"action":"consider_inner_life"}'
+   }})
+  const result=await planner.tick()
+  const skipped=mode==='forget-before'||mode==='budget'
+  assert.equal(prompts.length,skipped?1:mode==='revisit'?4:['detail','detail-changed'].includes(mode)?3:2,JSON.stringify(result))
+  const privatePrompt=prompts.find(p=>p.startsWith('【Life 自主选择后的私域独处】'))
+  if(!skipped){
+   assert.ok(privatePrompt);assert.ok(privatePrompt.includes(prior))
+   assert.equal(privatePrompt.includes('不同产品评测比较'),mode!=='no-validator')
+   assert.equal(privatePrompt.includes('红色耳机'),['detail','revisit','detail-changed'].includes(mode))
+   assert.equal(privatePrompt.includes('新取样的另一处局部'),mode==='revisit')
+  }else assert.equal(privatePrompt,undefined)
+  assert.equal(historyReads,1,'no repeated history retrieval after choosing solitude')
+  assert.equal(revisits,mode==='revisit'?1:0);assert.equal(external,0)
+  assert.equal(ledger.retainedThoughts(A)[0].text,['forget-before','forget-during','detail-changed','budget'].includes(mode)?prior:'现在想留意画面和声音各自能说明什么')
+  if(!skipped)assert.equal(result.result,'inner-life-considered',JSON.stringify(result))
+ }finally{gateway.close()}
+}))

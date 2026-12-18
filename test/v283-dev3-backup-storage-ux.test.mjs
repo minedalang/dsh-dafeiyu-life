@@ -898,3 +898,57 @@ test('real independent Node child serves the reserved recovery job and safely ex
   fs.rmSync(tmp,{recursive:true,force:true})
  }
 })
+
+
+for(const mode of ['fresh-role','same-role','old-backup','memory-rollback','scope-conflict'])test('A6 cold production restore preserves current choices or migrates only scoped thoughts: '+mode,async()=>{
+ const fs=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
+ const {createLifeMemoryBackup,inspectLifeMemoryBackup}=await import('../lib/data-backup.mjs')
+ const {createLifeOpportunities,RETAINED_THOUGHT_BACKUP_FILE}=await import('../lib/life-opportunities.mjs')
+ const {restorePortableDisaster,restorePortableMemoryRollback}=await import('../lib/cold-state-snapshot.mjs')
+ const tmp=fs.mkdtempSync(join(tmpdir(),'dsh-cold-thought-')),src=join(tmp,'source'),root=join(tmp,'target'),file=join(tmp,'memory.json')
+ const id='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222',tag='a'.repeat(16),otherTag='b'.repeat(16)
+ const put=(base,name,data)=>{const p=join(base,name);fs.mkdirSync(join(p,'..'),{recursive:true});fs.writeFileSync(p,JSON.stringify(data))}
+ const thoughtLedger=(base,accountTag=tag)=>createLifeOpportunities({stateDir:base,getCredential:()=>null,getAccountTag:()=>accountTag,now:()=>10000})
+ const add=(base,accountTag,text)=>{const l=thoughtLedger(base,accountTag);assert.ok(l.updateThoughts({accountTag,offered:[],updates:[{op:'retain',text}],isCurrent:()=>true}).ok);return l.retainedThoughts(accountTag)}
+ try{
+  put(src,'character-identity.json',{version:1,id,createdAt:1000})
+  put(src,'account-binding.json',{version:1,characterId:id,accounts:[{uid:'123'}]})
+  put(src,'accounts/123/life-account-scope.json',{version:1,uid:'123',tag})
+  const old=add(src,tag,'备份时还想了解纸飞机')
+  const source=thoughtLedger(src)
+  const backup=createLifeMemoryBackup(src)
+  if(mode==='old-backup'){delete backup.files[RETAINED_THOUGHT_BACKUP_FILE];delete backup.hashes[RETAINED_THOUGHT_BACKUP_FILE]}
+  assert.equal(inspectLifeMemoryBackup(backup).retainedThoughtsIncluded,mode!=='old-backup')
+  put(tmp,'memory.json',backup)
+  put(root,'character-identity.json',{version:1,id:mode==='fresh-role'?other:id,createdAt:mode==='fresh-role'?2000:1000})
+  if(mode!=='fresh-role'){
+   put(root,'account-binding.json',{version:1,characterId:id,accounts:[{uid:'123'},{uid:'456'}]})
+   put(root,'accounts/123/life-account-scope.json',{version:1,uid:'123',tag:mode==='scope-conflict'?'c'.repeat(16):tag})
+   put(root,'accounts/456/life-account-scope.json',{version:1,uid:'456',tag:otherTag})
+  }
+  const current=add(root,tag,'现在我想留意纸张厚度'),currentOther=add(root,otherTag,'另一个作用域现在的想法')
+  const currentLedger=thoughtLedger(root)
+  if(mode!=='fresh-role')assert.ok(currentLedger.updateThoughts({accountTag:tag,offered:current,updates:[{op:'release',id:current[0].id}],isCurrent:()=>true}).ok)
+  const nativeName='life-opportunities/'+tag+'.json',native=JSON.parse(fs.readFileSync(join(root,nativeName),'utf8'))
+  native.intentions=[{id:'current-unknown-receipt',status:'review',episodeStatus:'review'}];put(root,nativeName,native)
+  const bytes=fs.readFileSync(join(root,nativeName),'utf8')
+  const args={root,memory:file,stoppedConfirmed:true,confirm:'OVERWRITE_PORTABLE_DSH_STATE',checkStopped:()=>({ok:true})}
+  const run=mode==='memory-rollback'?restorePortableMemoryRollback:restorePortableDisaster
+  if(mode==='scope-conflict'){
+   assert.throws(()=>run(args),/账号归属.*冲突/)
+   assert.equal(fs.readFileSync(join(root,nativeName),'utf8'),bytes);return
+  }
+  assert.throws(()=>run({...args,progress:s=>{if(s==='verify-live')throw Error('injected thought restore failure')}}),/回退原资料|恢复原资料/)
+  assert.equal(fs.readFileSync(join(root,nativeName),'utf8'),bytes)
+  const result=run(args);assert.ok(result.ok)
+  assert.equal(fs.existsSync(join(root,RETAINED_THOUGHT_BACKUP_FILE)),false)
+  assert.deepEqual(thoughtLedger(root).retainedThoughts(tag),mode==='fresh-role'?old:[])
+  assert.deepEqual(thoughtLedger(root,otherTag).retainedThoughts(otherTag),mode==='fresh-role'?[]:currentOther)
+  if(mode!=='fresh-role')assert.equal(JSON.parse(fs.readFileSync(join(root,'accounts/456/life-account-scope.json'),'utf8')).tag,otherTag)
+  if(mode==='memory-rollback')assert.equal(fs.readFileSync(join(root,nativeName),'utf8'),bytes)
+  else assert.deepEqual(JSON.parse(fs.readFileSync(join(root,nativeName),'utf8')).intentions,[])
+  if(mode==='memory-rollback')assert.equal(fs.existsSync(join(result.safeguardPaths[0],nativeName)),false)
+  else assert.equal(fs.readFileSync(join(result.safeguardPaths[0],nativeName),'utf8'),bytes)
+  assert.deepEqual(source.retainedThoughts(tag),old)
+ }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+})

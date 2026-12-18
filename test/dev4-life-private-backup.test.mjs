@@ -1,13 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync,mkdirSync,writeFileSync,readFileSync} from 'node:fs'
+import {mkdtempSync,rmSync,mkdirSync,writeFileSync,readFileSync,existsSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
-import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
+import {createHash} from 'node:crypto'
+import {createLifeOpportunities,RETAINED_THOUGHT_BACKUP_FILE} from '../lib/life-opportunities.mjs'
 import {createEmotionalState} from '../lib/emotional-state.mjs'
 import {preparePrivateLifeEvent} from '../lib/life-private-policy.mjs'
-import {createBackup,createLifeMemoryBackup,inspectLifeMemoryBackup,restoreBackupFiles,restoreLifeMemoryBackup} from '../lib/data-backup.mjs'
+import {createBackup,createLifeMemoryBackup,createLifeMemoryBackupWithProgress,inspectLifeMemoryBackup,restoreBackupFiles,restoreLifeMemoryBackup,validateBackup,portableDisasterPlan} from '../lib/data-backup.mjs'
 
 const at=Date.parse('2026-11-01T00:00:00Z')
 const fixture=()=>{
@@ -82,19 +83,57 @@ test('released private recognition survives explicit cold backup without exposin
  }finally{memory.close();rmSync(source,{recursive:true,force:true});rmSync(target,{recursive:true,force:true})}
 })
 
-test('independent life memory backup accurately declares retained thoughts are not included',()=>{
- const {root,memory}=fixture(),target=mkdtempSync(join(tmpdir(),'dsh-thought-backup-target-')),scope='a'.repeat(16)
- const ledger=dir=>createLifeOpportunities({stateDir:dir,getCredential:()=>null,getAccountTag:()=>scope,getThoughtScope:()=>scope,now:()=>at})
+test('A6 existing independent backup includes only exact scoped private thoughts, restores fresh roots and preserves current choices',async()=>{
+ const {root,memory}=fixture(),target=mkdtempSync(join(tmpdir(),'dsh-thought-backup-target-')),scope='a'.repeat(16),other='b'.repeat(16)
+ const ledger=(dir,tag=scope)=>createLifeOpportunities({stateDir:dir,getCredential:()=>null,getAccountTag:()=>tag,getThoughtScope:()=>tag,now:()=>at})
+ const name=RETAINED_THOUGHT_BACKUP_FILE,oldText='想了解不同种类的纸飞机',newText='我现在想研究不同的气流'
+ const sha=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
  try{
-  const source=ledger(root)
-  assert.equal(source.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text:'想了解不同种类的纸飞机'}],isCurrent:()=>true}).ok,true)
-  const backup=createLifeMemoryBackup(root)
-  assert.equal(inspectLifeMemoryBackup(backup).retainedThoughtsIncluded,false)
+  const source=ledger(root),foreign=ledger(root,other)
+  assert.ok(source.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text:oldText}],isCurrent:()=>true}).ok)
+  assert.ok(foreign.updateThoughts({accountTag:other,offered:[],updates:[{op:'retain',text:'另一个作用域的合成想法'}],isCurrent:()=>true}).ok)
+  const rows=source.retainedThoughts(scope),foreignRows=foreign.retainedThoughts(other)
+  const ledgerPath=join(root,'life-opportunities',scope+'.json'),raw=JSON.parse(readFileSync(ledgerPath,'utf8'))
+  // A technical receipt is not a thought. The source ledger must not travel.
+  raw.intentions=[{id:'forbidden-pending-transaction',status:'review',episodeStatus:'review',goal:'不得进入便携想法备份'}]
+  raw.decisions=[{id:'forbidden-activity-receipt'}];writeFileSync(ledgerPath,JSON.stringify(raw))
+  const original=readFileSync(ledgerPath,'utf8')
+  const ordinary=createBackup({root,config:{}})
+  assert.equal(ordinary.files[name],undefined);assert.ok(!JSON.stringify(ordinary).includes(oldText))
+  const backup=createLifeMemoryBackup(root),progressBackup=await createLifeMemoryBackupWithProgress(root,()=>{})
+  assert.equal(backup.files[name],progressBackup.files[name])
+  assert.equal(inspectLifeMemoryBackup(backup).retainedThoughtsIncluded,true)
+  assert.equal(inspectLifeMemoryBackup(backup).retainedThoughtsCount,2)
+  assert.deepEqual(JSON.parse(backup.files[name]),{version:1,scopes:[{accountTag:scope,thoughts:rows},{accountTag:other,thoughts:foreignRows}]})
+  assert.equal(readFileSync(ledgerPath,'utf8'),original)
   assert.equal(Object.keys(backup.files).some(k=>k.startsWith('life-opportunities/')),false)
-  restoreLifeMemoryBackup(target,backup)
-  assert.equal(source.retainedThoughts(scope).length,1)
-  assert.equal(ledger(target).retainedThoughts(scope).length,0)
+  assert.ok(!JSON.stringify(backup).includes('forbidden-pending-transaction')&&!JSON.stringify(backup).includes('forbidden-activity-receipt'))
   assert.ok(backup.files['life-memory/private-insights.json'])
+  restoreLifeMemoryBackup(target,backup)
+  const restored=ledger(target)
+  assert.deepEqual(restored.retainedThoughts(scope),rows)
+  assert.deepEqual(ledger(target,other).retainedThoughts(other),foreignRows)
+  assert.equal(restored.retainedThoughts(other),null)
+  assert.equal(existsSync(join(target,name)),false)
+  const installed=JSON.parse(readFileSync(join(target,'life-opportunities',scope+'.json'),'utf8'))
+  for(const key of ['intentions','decisions','cueFailures','visualReads'])assert.deepEqual(installed[key],[])
+  assert.ok(restored.updateThoughts({accountTag:scope,offered:rows,updates:[{op:'revise',id:rows[0].id,text:newText}],isCurrent:()=>true}).ok)
+  assert.ok(ledger(target,other).updateThoughts({accountTag:other,offered:foreignRows,updates:[{op:'release',id:foreignRows[0].id}],isCurrent:()=>true}).ok)
+  const now=restored.retainedThoughts(scope)
+  restoreLifeMemoryBackup(target,backup)
+  assert.deepEqual(restored.retainedThoughts(scope),now);assert.deepEqual(ledger(target,other).retainedThoughts(other),[])
+  const old=structuredClone(backup);delete old.files[name];delete old.hashes[name]
+  assert.equal(inspectLifeMemoryBackup(old).retainedThoughtsIncluded,false)
+  restoreLifeMemoryBackup(target,old);assert.deepEqual(restored.retainedThoughts(scope),now);assert.deepEqual(ledger(target,other).retainedThoughts(other),[])
+  const contaminated=structuredClone(ordinary);contaminated.files[name]=backup.files[name];contaminated.manifest.files[name]=sha(backup.files[name])
+  assert.throws(()=>validateBackup(contaminated),/仅属于独立人生记忆/)
+  for(const mutate of [x=>x.scopes[0].thoughts[0].action='send',x=>x.scopes[0].accountTag='../escape',x=>x.scopes.push(x.scopes[0]),x=>x.scopes[0].thoughts.push(x.scopes[0].thoughts[0]),x=>x.scopes[0].thoughts[0].updatedAt=0]){
+   const corrupt=structuredClone(backup),value=JSON.parse(corrupt.files[name]);mutate(value);corrupt.files[name]=JSON.stringify(value);corrupt.hashes[name]=sha(corrupt.files[name])
+   assert.throws(()=>inspectLifeMemoryBackup(corrupt),/自主想法/)
+   assert.throws(()=>restoreLifeMemoryBackup(target,corrupt),/自主想法/)
+   assert.deepEqual(restored.retainedThoughts(scope),now)
+  }
+  const plan=portableDisasterPlan(null,backup);assert.equal(plan.active[name],undefined);assert.deepEqual(JSON.parse(plan.active['life-opportunities/'+scope+'.json']).thoughts,rows)
  }finally{memory.close();rmSync(root,{recursive:true,force:true});rmSync(target,{recursive:true,force:true})}
 })
 
