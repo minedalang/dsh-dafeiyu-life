@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {gunzipSync} from 'node:zlib'
 import {createMainSessionSource} from '../lib/main-session-source.mjs'
 import {createMainSessionRecovery,MAIN_SESSION_RECOVERY_FILE} from '../lib/main-session-recovery.mjs'
 import {createMainSessionExperienceConsumer} from '../lib/private-conversation-experiences.mjs'
@@ -25,7 +26,7 @@ function fixture(t){
  const turn=(n,principal)=>{begin(n);user(n,principal);end(n)}
  const defaultPage=async(req,signal)=>{requests.push(req);assert.equal(req.address.sessionId,'main');assert.ok(!signal.aborted);const start=Math.max(0,req.beforeSeq-3);return {cursor:req.throughSeq,hasMore:start>0,records:log.filter(e=>e.seq>=start&&e.seq<req.beforeSeq).map(event=>({type:'event',event}))}}
  readPage=defaultPage
- const ledger=()=>JSON.parse(readFileSync(join(root,MAIN_SESSION_RECOVERY_FILE),'utf8'))
+ const ledger=()=>{const raw=JSON.parse(readFileSync(join(root,MAIN_SESSION_RECOVERY_FILE),'utf8'));if(raw.scanStorage?.encoding==='gzip-json-v1'){const scan=JSON.parse(gunzipSync(Buffer.from(raw.scanStorage.data,'base64')).toString('utf8'));delete raw.scanStorage;raw.scan=scan}return raw}
  const restart=()=>{source?.stop();source=createMainSessionSource({getPolicy:()=>p,getAgent:()=>agent,recovery:createMainSessionRecovery({dataDir:root}),readHistoryPage:(...args)=>readPage(...args),confirmQueuedReceipts:input=>confirmQueuedReceipts?.(input)||[],discoverQueuedReceipts:input=>discoverQueuedReceipts?.(input)||[]});source.refresh();return source}
  const pause=()=>{p.allowed=false;p.pausedByMaster=true;source.refresh()}
  const resume=()=>{p.allowed=true;p.pausedByMaster=false;source.refresh()}
@@ -710,6 +711,42 @@ test('A9 fixed-cut history scan persists only reference fingerprints and resumes
 })
 
 
+
+test('multi-thousand-turn history checkpoints stay compressed, bounded, and resume over repeated restarts',async t=>{
+ const f=fixture(t);f.restart();f.pause();for(let i=0;i<10000;i++)f.turn(i);f.resume()
+ f.setReader(async(req,signal)=>{f.requests.push(req);assert.equal(signal.aborted,false);const start=Math.max(0,req.beforeSeq-50);return {cursor:req.throughSeq,hasMore:start>0,records:f.log.slice(start,req.beforeSeq).map(event=>({type:'event',event}))}})
+ await f.source.recoverPending()
+ const path=join(f.root,MAIN_SESSION_RECOVERY_FILE),stored=JSON.parse(readFileSync(path,'utf8'))
+ assert.deepEqual(stored.scan,{encoding:'gzip-json-v1'},'the marker makes older readers fail closed instead of silently dropping the checkpoint')
+ assert.equal(stored.scanStorage.encoding,'gzip-json-v1')
+ assert.ok(readFileSync(path).length<4*1024*1024)
+ assert.equal(f.ledger().scan.events.length,6000)
+ assert.doesNotMatch(JSON.stringify(f.ledger()),/观察夜空的星星|我也喜欢观测星星/,'decompressed checkpoint still contains only digests and references')
+ f.restart();await f.source.recoverPending();assert.equal(f.ledger().scan.complete,false);assert.equal(f.ledger().scan.events.length,12000)
+ for(const expected of [18000,24000,30000,36000,42000,48000,54000]){f.restart();await f.source.recoverPending();assert.equal(f.ledger().scan.complete,false);assert.equal(f.ledger().scan.events.length,expected)}
+ f.restart();await f.source.recoverPending();assert.equal(f.ledger().scan.complete,true);assert.equal(f.ledger().scan.events.length,60000);assert.equal(f.source.status().pendingCompletedTurns,10000)
+ const finalStored=JSON.parse(readFileSync(path,'utf8')),expandedBytes=Buffer.byteLength(JSON.stringify(f.ledger().scan),'utf8')
+ assert.ok(expandedBytes>3*1024*1024,'the completed history exceeds the former 3 MiB scan ceiling')
+ assert.ok(Buffer.byteLength(finalStored.scanStorage.data,'utf8')<expandedBytes)
+ assert.ok(readFileSync(path).length<4*1024*1024,'the compressed recovery file remains within its original 4 MiB file ceiling')
+})
+
+test('legacy plain checkpoints remain readable and are rewritten in bounded compressed form on the next ledger update',async t=>{
+ const f=fixture(t);f.restart();f.pause();for(let i=0;i<1010;i++)f.turn(i);f.resume()
+ f.setReader(async(req,signal)=>{f.requests.push(req);assert.equal(signal.aborted,false);const start=Math.max(0,req.beforeSeq-50);return {cursor:req.throughSeq,hasMore:start>0,records:f.log.filter(e=>e.seq>=start&&e.seq<req.beforeSeq).map(event=>({type:'event',event}))}})
+ await f.source.recoverPending();f.restart();await f.source.recoverPending();assert.equal(f.ledger().scan.complete,true)
+ const path=join(f.root,MAIN_SESSION_RECOVERY_FILE),legacy=f.ledger();writeFileSync(path,JSON.stringify(legacy))
+ f.restart();await f.source.recoverPending();const batch=f.source.nextPendingTurn();assert.ok(batch);assert.equal(f.source.finishPendingTurns([batch],['no-memory']),true)
+ const stored=JSON.parse(readFileSync(path,'utf8'));assert.equal(stored.scanStorage.encoding,'gzip-json-v1');assert.deepEqual(stored.scan,{encoding:'gzip-json-v1'});assert.equal(f.ledger().floor,6)
+})
+
+test('corrupt compressed history checkpoint fails closed without rescanning or resetting the replay floor',async t=>{
+ const f=fixture(t);f.restart();f.pause();for(let i=0;i<1010;i++)f.turn(i);f.resume()
+ f.setReader(async(req,signal)=>{f.requests.push(req);assert.equal(signal.aborted,false);const start=Math.max(0,req.beforeSeq-50);return {cursor:req.throughSeq,hasMore:start>0,records:f.log.filter(e=>e.seq>=start&&e.seq<req.beforeSeq).map(event=>({type:'event',event}))}})
+ await f.source.recoverPending();const path=join(f.root,MAIN_SESSION_RECOVERY_FILE),raw=JSON.parse(readFileSync(path,'utf8')),before=f.requests.length
+ raw.scanStorage.data=raw.scanStorage.data.slice(0,-4)+'AAAA';writeFileSync(path,JSON.stringify(raw))
+ f.restart();await f.source.recoverPending();assert.equal(f.source.status().historyRecovery,'history-ledger-unavailable');assert.equal(f.requests.length,before);assert.equal(JSON.parse(readFileSync(path,'utf8')).scanStorage.data,raw.scanStorage.data)
+})
 
 test('A9 completed long-history checkpoint supports native compaction and exact post-compaction settlement without a full rescan',async t=>{
  const f=fixture(t);f.restart();f.pause();for(let i=0;i<1010;i++)f.turn(i);f.resume()
