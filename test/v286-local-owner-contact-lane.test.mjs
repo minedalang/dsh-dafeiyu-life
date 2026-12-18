@@ -214,7 +214,7 @@ test('local inner life uses exact bound Session experience then its own durable 
 test('local private context never enters owner followup reason; changed source cannot commit thought',async t=>{
  const summary='这是本地独处时才能使用的私人经历摘要。'
  let live=true
- const x=plannerFixture(t,{extra:{getLocalInnerExperiences:()=>({rows:[{summary}],isCurrent:()=>live})},answer:JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'retain',text:'还想思考一个问题'}]}),onModel:()=>{live=false}})
+ const x=plannerFixture(t,{extra:{getLocalInnerExperiences:()=>({rows:[{summary}],isCurrent:()=>live})},answer:JSON.stringify({action:'consider_inner_life'}),onModel:()=>{live=false}})
  assert.equal((await x.planner.tick()).result,'local-scope-changed');assert.deepEqual(x.ledger.retainedThoughts(SCOPE),[]);assert.equal(x.ownerCalls,0)
  live=true
  const y=plannerFixture(t,{extra:{getLocalInnerExperiences:()=>({rows:[{summary}],isCurrent:()=>live})},answer:JSON.stringify({action:'talk_to_owner',id:'owner-idle',reason:summary})})
@@ -245,4 +245,26 @@ test('local thought status is only the current local scope, even while master is
  active=''
  const state=store.status({localOnly:true});assert.equal(state.retainedThoughts.length,1);assert.deepEqual(state.intentions,[]);assert.deepEqual(state.opportunities,[]);assert.equal(state.accountReady,false)
  readScope='';assert.deepEqual(store.status({localOnly:true}).retainedThoughts,[])
+})
+
+for(const mode of ['revise','release','retain','skip','contact','budget','source-revoked','thought-revoked','generation'])test('local mixed contact and solitude separates private content: '+mode,async t=>{
+ const summary='合成主人本地经历：想研究纸飞机的气流。',thought='合成本地私密想法：想慢慢理解风的方向',revised='准备换一个角度继续思考气流';let x,live=true,privateCalls=0
+ x=plannerFixture(t,{extra:{getLocalInnerExperiences:()=>({rows:[{summary}],isCurrent:()=>live})},answer:p=>{
+  if(!p.startsWith('【Life 自主选择后的私域独处】')){
+   assert.ok(!p.includes(summary));assert.ok(!p.includes(thought));assert.doesNotMatch(p,/intention_updates/);assert.match(p,/"action":"talk_to_owner"/);assert.match(p,/"action":"consider_inner_life"/)
+   return JSON.stringify(mode==='skip'?{action:'skip'}:mode==='contact'?{action:'talk_to_owner',id:'owner-idle',reason:'想聊一会儿'}:{action:'consider_inner_life'})
+  }
+  privateCalls++;assert.ok(p.includes(summary));assert.doesNotMatch(p,/"action":"(?:talk_to_owner|search_public_topic|comment_shared_dynamic)"/)
+  const row=x.ledger.retainedThoughts(SCOPE)[0]
+  if(mode!=='retain'){assert.ok(p.includes(thought));assert.ok(p.includes(row.id))}
+  if(mode==='source-revoked')live=false
+  if(mode==='thought-revoked')assert.ok(x.ledger.updateThoughts({accountTag:SCOPE,offered:[row],updates:[{op:'release',id:row.id}],isCurrent:()=>true}).ok)
+  if(mode==='generation')x.setGeneration(5)
+  return JSON.stringify({action:'consider_inner_life',intention_updates:[mode==='retain'?{op:'retain',text:revised}:mode==='release'?{op:'release',id:row.id}:{op:'revise',id:row.id,text:revised}]})
+ }})
+ if(mode!=='retain')assert.ok(x.ledger.updateThoughts({accountTag:SCOPE,offered:[],updates:[{op:'retain',text:thought}],isCurrent:()=>true}).ok)
+ if(mode==='budget')x.cfg.autonomousPlannerDailyLimit=1
+ const out=await x.planner.tick();assert.equal(out.result,mode==='skip'?'voluntary-rest':mode==='contact'?'owner-chat-queued':['source-revoked','thought-revoked','generation'].includes(mode)?'local-scope-changed':'inner-life-considered',JSON.stringify(out))
+ const expanded=!['skip','contact','budget'].includes(mode);assert.equal(privateCalls,expanded?1:0);assert.equal(x.modelCalls,expanded?2:1);assert.equal(x.planner.status().runs,expanded?2:1)
+ assert.equal(x.ownerCalls,mode==='contact'?1:0);assert.deepEqual(x.ledger.retainedThoughts(SCOPE).map(r=>r.text),['release','thought-revoked'].includes(mode)?[]:['revise','retain'].includes(mode)?[revised]:[thought]);assert.ok(!JSON.stringify(x.planner.status()).includes(summary))
 })

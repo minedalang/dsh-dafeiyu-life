@@ -18,7 +18,7 @@ test('life plans retain real todo/source tools without the obsolete duplicate fl
   assert.match(html,/data-life-plan-tool="source"/)
   assert.match(js,/showLifePlanTool/)
   assert.match(js,/if\(tab==='todos'\)tab='plans'/)
-  assert.match(js,/plans:s=>Promise\.all\(\[loadOwnerTodos\(undefined,s\),loadLifeOpportunities\(undefined,s\)\]\)/)
+  assert.match(js,/plans:s=>localPlansAvailable\(onboarding\)\?loadLocalLifePlans\(undefined,s\):Promise\.all\(\[loadOwnerTodos\(undefined,s\),loadLifeOpportunities\(undefined,s\)\]\)/)
 })
 test('life timeline is contained in behavior map and pace remains collapsed by default',()=>{
   once('life-now-settings');once('life-timeline-section');once('life-behavior-tree')

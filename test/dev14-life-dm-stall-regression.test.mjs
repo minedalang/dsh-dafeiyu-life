@@ -99,11 +99,11 @@ test('held cues do not occupy the four model slots; original sixth-row lookup st
 test('public search sees existing public topics but never private share goals; held topic diagnosed without a read',()=>sandbox(async dir=>{
  const trace=createLifeDecisionTrace({dataDir:dir,now:()=>NOW,getAccountTag:()=>TAG})
  const prompts=[];let reads=0
- const planner=make(dir,{getLifeIntentions:()=>[intent],getActiveLifeIntentionReservations:()=>[intent,{...intent,id:'private',source:'friend-shared-bili-link',topic:'private marker',goal:'secret goal'}],
+ const planner=make(dir,{getLifeIntentions:()=>[intent],getActiveLifeIntentionReservations:()=>[{...intent,publicSearchTopics:[intent.topic],publicSearchVerifiedTopics:[intent.topic]},{...intent,id:'legacy',topic:'旧私域主题合成代号',publicSearchTopics:['旧私域主题合成代号']},{...intent,id:'private',source:'friend-shared-bili-link',topic:'private marker',goal:'secret goal'}],
   canLifeSearchPublicTopic:()=>true,publicTopicAvailable:()=>false,executeLifePublicTopicSearch:async()=>{reads++;return {ok:true}},
   beginDecisionTrace:a=>trace.begin(a),invokeModel:async p=>{prompts.push(p);return prompts.length===1?' {"action":"search_public_topic"}':JSON.stringify({action:'search',topic:intent.topic})}})
  const out=await planner.tick();assert.equal(out.result,'public-search-held-or-revoked');assert.equal(reads,0)
- assert.match(prompts[1],/"activePublicTopics":\["公开游戏音乐"\]/);assert.doesNotMatch(prompts[1],/private marker|secret goal/)
+ assert.match(prompts[1],/"activePublicTopics":\["公开游戏音乐"\]/);assert.doesNotMatch(prompts[1],/private marker|secret goal|旧私域主题合成代号/)
  assert.ok(trace.list().runs[0].steps.some(x=>x.type==='preflight'&&x.code==='public-search-topic-unavailable'))
 }))
 

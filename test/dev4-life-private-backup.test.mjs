@@ -97,3 +97,30 @@ test('independent life memory backup accurately declares retained thoughts are n
   assert.ok(backup.files['life-memory/private-insights.json'])
  }finally{memory.close();rmSync(root,{recursive:true,force:true});rmSync(target,{recursive:true,force:true})}
 })
+
+test('A7 ordinary backup restore preserves a restricted live revision and does not revive its released original',async()=>{
+ const {root,memory}=fixture()
+ const {createLongTermMemory}=await import('../lib/long-term-memory.mjs')
+ const accountTag='a'.repeat(16),config=()=>({mainSessionMemoryEnabled:true,mainSessionId:'main'})
+ const long=createLongTermMemory({dataDir:root,getConfig:config,defineTool:x=>x})
+ const text='我逐渐理解安静观察本身也有意义。',secret='我想起合成私人展览蓝瓷窗和没有公开的安排。'
+ try{
+  const add=long.addReflectedMemories([{text,sourceKey:'life-reflection:fixture-source',candidateIds:['c-abc123'],kind:'recognition',reflectionContinuity:{kind:'recognition',accountTag}}])
+  assert.equal(add.added,1)
+  const id=add.rows[0].id,old=createBackup({root,config:{}})
+  assert.equal(long.updateRecognition({accountTag,id,op:'revise',text:secret,isCurrent:()=>true}).ok,true)
+  const portable=createBackup({root,config:{}})
+  assert.ok(!JSON.stringify(portable).includes(secret))
+  assert.ok(JSON.stringify(createLifeMemoryBackup(root)).includes(secret))
+  memory.close()
+  restoreBackupFiles(root,portable)
+  assert.equal(long.activeRecognitions()[0].text,secret)
+  assert.ok(!long.activeMemories().some(row=>row.id===id))
+  restoreBackupFiles(root,old)
+  assert.equal(long.activeRecognitions()[0].text,secret)
+  assert.equal(long.updateRecognition({accountTag,id,op:'release',isCurrent:()=>true}).ok,true)
+  restoreBackupFiles(root,old)
+  assert.deepEqual(long.activeRecognitions(),[])
+  assert.equal(long.list().find(row=>row.id===id).text,secret)
+ }finally{memory.close();rmSync(root,{recursive:true,force:true})}
+})

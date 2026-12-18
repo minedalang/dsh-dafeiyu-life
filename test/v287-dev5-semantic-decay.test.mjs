@@ -199,15 +199,27 @@ test('warm SQLite grouped semantic fading rolls back the local transaction and n
  f.g.semanticCandidates(query);assert.equal(f.find(event).text,initial.fuzzy);assert.equal(f.find(child).text,second.text);assert.equal(f.g.status().semanticDecay.applied,0)
 })
 
-test('long-term subjective recognition is revised and released against exact current reflection proof without rewriting experiences',async t=>{
- const f=setup(t,'json',{realMemory:true}),insight='我体会到安静观察也能带来细微的乐趣',revised='我越来越觉得从不同角度观察能够发现新的意义'
+for(const engine of ['json','sqlite'])test(engine+' long-term subjective recognition remains private after revision, preserves evidence and original lifecycle',async t=>{
+ const f=setup(t,engine,{realMemory:true}),insight='我体会到安静观察也能带来细微的乐趣',revised='我越来越觉得从不同角度观察能够发现新的意义'
  f.reply(async prompt=>{const row=candidatesFrom(prompt)[0];return {memories:[{candidate_ids:[row.id],kind:'recognition',insight,evidence_quote:'讨论如何练习绘画',retention_reason:'这样的认识值得在日常观察中记住'}]}})
  assert.equal((await f.run()).ok,true)
- const read=()=>f.reflection.publicInsightContext({getMemories:f.memory.activeMemories})
+ const publicRead=()=>f.reflection.publicInsightContext({getMemories:f.memory.activeMemories})
+ const privateRead=()=>f.reflection.recognitionContext({getMemories:f.memory.activeRecognitions,includeRestricted:true})
+ const read=()=>[...publicRead(),...privateRead()]
  const first=read()[0],stored=f.memory.activeRecognitions()[0],before=f.rows()
  const update=(op,text,proof)=>f.memory.updateRecognition({accountTag:A,id:first.id,op,text,isCurrent:()=>read().some(r=>r.id===first.id&&r.proof===proof)})
  assert.equal(update('revise',revised,first.proof).ok,true)
- const next=read()[0];assert.equal(next.insight,revised);assert.notEqual(next.proof,first.proof)
+ const next=privateRead()[0];assert.equal(next.insight,revised);assert.notEqual(next.proof,first.proof)
+ assert.deepEqual(publicRead(),[]);assert.deepEqual(f.reflection.recognitionContext({getMemories:f.memory.activeRecognitions}),[])
+ assert.ok(!f.memory.activeMemories().some(row=>row.id===first.id))
+ const business=createBackup({root:f.root,config:{}})
+ assert.ok(!JSON.stringify(business).includes(revised))
+ // Use the detached business file snapshot on the same authority; it must not
+ // overwrite the restricted local row just because that row was not exported.
+ assert.ok(!JSON.parse(business.files['long-term-memory/dafeiyu.json']).memories.some(row=>row.id===first.id))
+ assert.ok(JSON.stringify(createLifeMemoryBackup(f.root)).includes(revised))
+ f.reopen();assert.equal(privateRead()[0].insight,revised);assert.deepEqual(publicRead(),[])
+ f.switchAccount(B);assert.deepEqual(privateRead(),[]);f.switchAccount(A)
  const live=f.memory.activeRecognitions()[0];assert.deepEqual(live.evidenceKeys,stored.evidenceKeys);assert.equal(live.sourceKey,stored.sourceKey);assert.equal(live.activationAnchor,stored.activationAnchor)
  assert.deepEqual(f.rows(),before);assert.equal(update('release',undefined,first.proof).ok,false)
  assert.equal(update('release',undefined,next.proof).ok,true)

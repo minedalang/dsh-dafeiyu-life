@@ -3470,6 +3470,13 @@
       "newCheck": "assert.equal(tomorrow[0].topic,picked[0].topic)",
       "date": "2026-12-15",
       "reason": "维护者批准退役日历兴趣轮换；仍保留主人设定、后天兴趣、原额度和拒绝保护。"
+    },
+    {
+      "file": "v271-dev75-owner-life-ui-and-tree.test.mjs",
+      "oldCheck": "assert.match(js,/plans:s=>Promise\\.all\\(\\[loadOwnerTodos\\(undefined,s\\),loadLifeOpportunities\\(undefined,s\\)\\]\\)/)",
+      "newCheck": "assert.match(js,/plans:s=>localPlansAvailable\\(onboarding\\)\\?loadLocalLifePlans\\(undefined,s\\):Promise\\.all\\(\\[loadOwnerTodos\\(undefined,s\\),loadLifeOpportunities\\(undefined,s\\)\\]\\)/)",
+      "date": "2026-12-17",
+      "reason": "A10 本地计划页使用原只读想法契约，分离平台待办与来源读取；保留平台原双 loader 断言并补本地独立读取、切换与撤权回归。"
     }
   ]
 }

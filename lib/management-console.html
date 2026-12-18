@@ -2156,6 +2156,8 @@ body{background:color-mix(in srgb,var(--page) 88%,#e6f3f9)}
 #panel-plans .todo-page-hero .muted{color:#eaf7fc;max-width:700px}
 #panel-plans .life-plan-hub{border-radius:25px;background:linear-gradient(180deg,color-mix(in srgb,var(--panel) 94%,#d8f0f8),var(--panel));border:1px solid var(--stroke);box-shadow:0 15px 36px #24476616;padding:clamp(16px,2.2vw,27px)}
 #panel-plans .life-plan-hub-top{display:flex;justify-content:space-between;gap:20px;align-items:center}
+#panel-plans[data-local-only="true"]>:not(#local-life-plans){display:none!important}
+#panel-plans[data-local-only="false"]>#local-life-plans{display:none!important}
 #panel-plans .life-plan-meaning{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin:18px 0}
 #panel-plans .life-plan-meaning p{margin:0;border-radius:15px;padding:15px;background:color-mix(in srgb,var(--tint) 75%,var(--panel));border:1px solid var(--stroke);display:flex;flex-direction:column;gap:8px}
 #panel-plans .life-plan-meaning p strong{font-size:14px}#panel-plans .life-plan-meaning p span{font-size:12px;color:var(--muted);line-height:1.65}
@@ -3349,7 +3351,12 @@ dialog[open]::backdrop{opacity:1}
 
 
 </section>
-<section id="panel-plans" hidden class="life-plans-page">
+<section id="panel-plans" hidden class="life-plans-page" data-local-only="false">
+<div id="local-life-plans" class="life-plan-hub" hidden aria-label="本地自主想法">
+  <div class="life-plan-hub-top"><div><h2>✦ 鱼鱼的本地想法</h2><p>只显示当前已绑定本地主 Session 中鱼鱼自主保留的想法。它可以改变、放下或暂不行动；这里不包含 B站探索、待办或外部操作。</p></div><button id="local-life-plans-refresh" type="button" class="life-action life-sky">刷新想法</button></div>
+  <p id="local-life-plans-status" class="muted" role="status">尚未读取</p>
+  <div id="local-life-plans-list" class="life-plan-hub-grid" aria-live="polite"></div>
+</div>
 <div class="life-hero todo-page-hero"><div><span class="page-eyebrow">LIFE INTENTIONS · 真实的自主选择</span><h2>🧭 鱼鱼想做</h2><p class="muted">看看鱼鱼自己保留的想法、已选择探索的方向、接下的事情，以及生活材料。不把线索当成意愿，也不把活动记录当成此刻正在执行。</p></div><button type="button" data-open-tab="life-agent" class="life-action life-indigo">看看鱼鱼正在做什么</button></div>
 <div class="life-plan-hub" id="life-plan-hub" aria-label="统一生活意向面板">
   <div class="life-plan-hub-top"><div><span class="page-eyebrow">MY LIFE · 已有的选择</span><h3>尚可延续的生活</h3><p>想法可以保留、改变或放下，活动也可以继续或暂停。这里只展示实际保存的记录，不代表完整的内心想法。</p></div><div id="life-plan-hub-total" class="life-plan-count" role="status">正在读取…</div></div>
@@ -3663,7 +3670,7 @@ dialog[open]::backdrop{opacity:1}
 <p class="muted">这是统一的公开写入授权，不再区分“好友本人动态”与“转发第三方动态”。开启后仍须 Life 独立决定、核验真实作者与目标、遵守全局评论额度和平台读写预算，未知回执绝不重发。旧版两个专属开关不会自动升级为此授权。关闭时只读探索仍可运行。</p>
 <div class="toolbar"><button type="button" id="life-public-interaction-save" class="primary">保存统一公开互动授权</button><span id="life-public-interaction-status" class="muted">尚未读取</span></div>
 <label class="checkline"><input role="switch" class="ui-toggle" id="life-owner-recognition-expression-enabled" type="checkbox">允许从本账号主人主 Session 经历形成的一般认识影响公开评论（默认关闭）</label>
-<p class="muted">只允许自愿提出可独立理解的一般观点，不公开具体私人事实、身份、原话、朋友私信或未公开计划。语义概括不能保证完全匿名；可随时撤销，不改变原公开写入授权。</p>
+<p class="muted">可保存或撤销当前账号许可；审计修复期间，在具体来源披露授权可核验前，仅使用已核验公开材料独立措辞，不将私域认识的模型概括作为公开材料。不改变原公开写入授权。</p>
 <div class="toolbar"><button type="button" id="life-owner-recognition-expression-save">保存一般认识表达授权</button><span id="life-owner-recognition-expression-status" class="muted">尚未读取</span></div>
 </div>
 <div class="card" id="life-friend-outreach-card" style="margin-top:12px">

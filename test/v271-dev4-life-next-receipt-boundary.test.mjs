@@ -371,3 +371,27 @@ test('CP4 recently revised thought stays offered without changing ledger order o
  assert.deepEqual(store.retainedThoughts(ACCOUNT),all)
  assert.deepEqual(all.slice(0,8).map(x=>x.id),original.map(x=>x.id))
 }))
+
+// A5/A5b: expiry limits ordinary motivation, not owner access to unresolved receipts.
+test('expired protected single and bundle receipts stay visible to their owner, never become candidates',()=>makeHome(dir=>{
+ const clock={value:T},store=opportunities(dir,clock),videos=[{bvid:BV,title:'可信标题',picked:true}]
+ const entries=[]
+ for(const id of ['1','2','3']){
+  const row=store.beginHomeDiscovery(id.padStart(24,'0'),{ok:true,verified:true,videos},ACCOUNT);assert.ok(row.ok);assert.ok(store.completeExploration(row.id,BV,{ok:true,bvid:BV,title:'可信标题'},ACCOUNT).ok);entries.push(row.id)
+ }
+ const single=store.startSingleWrite(entries[0],BV,'comment_video',ACCOUNT),bundle=store.startWriteBundle(entries[1],BV,['like_video','comment_video'],ACCOUNT)
+ assert.ok(single.ok&&bundle.ok);assert.ok(store.recordWriteBundleChild(entries[1],bundle.bundleId,'like_video',BV,'verified',ACCOUNT).ok)
+ assert.ok(store.recordExplorationWrite(entries[2],'comment_video',BV,'uncertain',ACCOUNT).ok)
+ clock.value+=15*86400000
+ const path=join(dir,'life-opportunities',ACCOUNT+'.json'),before=readFileSync(path,'utf8'),reopened=opportunities(dir,clock),view=reopened.status()
+ assert.equal(view.intentions.length,0);assert.equal(view.currentIntentions.length,0);assert.equal(reopened.continuations({limit:20}).length,0)
+ assert.deepEqual(new Set(view.protectedIntentions.map(x=>x.id)),new Set(entries))
+ const a=view.protectedIntentions.find(x=>x.id===entries[0]),b=view.protectedIntentions.find(x=>x.id===entries[1]),c=view.protectedIntentions.find(x=>x.id===entries[2]);assert.equal(a.writeBundle.single,true);assert.equal(b.writeBundle.next,1);assert.equal(b.writeOutcomes[0].status,'verified');assert.equal(c.status,'review')
+ assert.ok(!JSON.stringify(view.protectedIntentions).includes(single.bundleId));assert.ok(!JSON.stringify(view.protectedIntentions).includes(bundle.bundleId));assert.equal(readFileSync(path,'utf8'),before)
+ assert.deepEqual(opportunities(dir,clock,()=>({dedeuserid:'9281505'})).status().protectedIntentions,[])
+ // The original exact late receipt, and ONLY it, can settle despite expiry.
+ assert.equal(reopened.recordExplorationWrite(entries[0],'comment_video',BV,'verified',ACCOUNT,'forged').ok,false)
+ assert.ok(reopened.recordExplorationWrite(entries[0],'comment_video',BV,'verified',ACCOUNT,single.bundleId).ok)
+ assert.ok(reopened.recordWriteBundleChild(entries[1],bundle.bundleId,'comment_video',BV,'uncertain',ACCOUNT).ok)
+ assert.equal(reopened.continuations({limit:20}).length,0);assert.deepEqual(new Set(reopened.status().protectedIntentions.map(x=>x.id)),new Set(entries.slice(1)))
+}))

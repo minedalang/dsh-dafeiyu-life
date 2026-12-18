@@ -4339,6 +4339,9 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   }
   const localOwnerContactScope=()=>{try{refreshCfg();return localOwnerScopeForConfig(cfg)}catch{return ''}}
   const localOwnerResumeScope=(config=cfg)=>localOwnerScopeForConfig({...config,masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active'})
+  // One read-only local scope for both discovery and the actual private ledger.
+  const localOwnerThoughtReadScope=()=>!platformReady()&&!disasterPending()&&!migrationPending()&&cfg.mainSessionMemoryEnabled===true?localOwnerResumeScope():''
+  const localOwnerThoughtReadiness=(scope=localOwnerThoughtReadScope())=>({localLifePlansReady:Boolean(scope),localLifePlansRevision:scope?createHash('sha256').update('local-life-plan:'+scope).digest('hex').slice(0,24):''})
 
   const isLocalOwnerContactScope=scope=>Boolean(scope&&scope===localOwnerContactScope()&&!platformReady())
   // Cross-activity causal context; the existing memories and platform ledgers
@@ -4351,7 +4354,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   const lifeOpportunities=createLifeOpportunities({stateDir,getCredential:()=>lifeOpportunityAccountReady()?dmCred(stateDir):null,
     getAccountTag:trustedLifeAccountTag,
     getThoughtScope:()=>platformReady()?trustedLifeAccountTag():cfg.mainSessionMemoryEnabled===true?localOwnerContactScope():'',
-    getThoughtReadScope:()=>!platformReady()&&!disasterPending()&&!migrationPending()&&cfg.mainSessionMemoryEnabled===true?localOwnerResumeScope():'',
+    getThoughtReadScope:localOwnerThoughtReadScope,
     getInterestEvidence:tag=>lifeOpportunityAccountReady()?
       [...scopedInterestOpportunityEvidence(stateDir,tag),...scopedCuriosityOpportunityEvidence(stateDir,tag)]:[],
     getPublicPersonEvidence:()=>lifeOpportunityAccountReady()?socialPortrait.publicOpportunitySignals():[],
@@ -8625,27 +8628,6 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       return {rows:rows.map(({memoryKind,summary})=>({memoryKind,summary,source:'owner-session'})),
         isCurrent:()=>{try{return current()&&JSON.stringify(read())===basis&&current()}catch{return false}}}
     },
-    getAuthorizedPublicRecognitionContext:({accountTag})=>{
-      const epoch=accountBinding.generation(),grantRevision=ownerRecognitionGrantRevision
-      const current=()=>{refreshCfg();return cfg.lifeOwnerRecognitionExpressionEnabled===true&&cfg.mainSessionMemoryEnabled===true&&
-        cfg.masterEnabled===true&&cfg.lifeAgentMode==='active'&&cfg.autonomousPlannerEnabled===true&&platformReady()&&automaticSession.current()&&
-        !accountBinding.status().blocked&&accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&grantRevision===ownerRecognitionGrantRevision}
-      if(!lifeMemory||!current())return null
-      // The active main-Session writer now stores reviewed general
-      // experiences rather than legacy private-social events. Let the same
-      // internal abstraction form a new subjective view from that legitimate
-      // domain, not pretend a reflection has already been saved.
-      const read=selected=>{
-        const recognitionIds=selected===null?null:selected.filter(r=>r.source==='owner-reflection').map(r=>r.id)
-        const experienceIds=selected===null?null:selected.filter(r=>r.source==='owner-session').map(r=>r.id)
-        return [...(recognitionIds?.length===0?[]:lifeMemory.ownerInnerRecognitionContext({accountTag,ids:recognitionIds,ownerSessionOnly:true})),
-          ...(experienceIds?.length===0?[]:lifeMemory.ownerExperienceReviewCandidates({accountTag,ids:experienceIds,ownerSessionOnly:true}))]
-          .sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id)).slice(0,4)
-      }
-      const rows=read(null),basis=JSON.stringify(rows)
-      if(!rows.length||!current())return null
-      return {rows:rows.map(({summary})=>summary),isCurrent:()=>{try{return current()&&JSON.stringify(read(rows))===basis&&current()}catch{return false}}}
-    },
     getLifeQuietOwnerExperiences:({accountTag})=>{
       // Only the planner's private-only ordinary window requests this existing
       // low-sensitivity owner review projection. Never use it for public wording.
@@ -8687,10 +8669,10 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         return current()&&JSON.stringify(read(ids))===basis&&current()
       }catch{return false}}}
     },
-    getLifeRecognitionContext:({accountTag,limit})=>{
+    getLifeRecognitionContext:({accountTag,limit,includeRestricted=false})=>{
       const epoch=accountBinding.generation(),current=()=>cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked&&automaticSession.current()
       if(!lifeReflection||!longTermMemory||!current()||limit<=0)return null
-      const read=ids=>lifeReflection.recognitionContext({getMemories:()=>longTermMemory.activeRecognitions(),ids,limit})
+      const read=ids=>lifeReflection.recognitionContext({getMemories:()=>longTermMemory.activeRecognitions(),ids,limit,includeRestricted})
       const rows=read(null),ids=rows.map(row=>row.id),basis=JSON.stringify(rows)
       if(!rows.length||!current())return null
       const isCurrent=()=>{try{return current()&&JSON.stringify(read(ids))===basis&&current()}catch{return false}}
@@ -8887,8 +8869,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     abandonLifeExploration:(id,reason,tag)=>lifeOpportunities.abandonExploration(id,reason,tag),
     canLifeSearchPublicTopic:()=>{refreshCfg();return cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&platformReady()&&automaticSession.current()&&lifeOpportunityAccountReady()&&!!trustedLifeAccountTag()},
     publicTopicAvailable:(topic,tag)=>lifeOpportunities.publicTopicAvailable(topic,tag),
-    beginLifePublicTopic:(topic,result,tag)=>lifeOpportunities.beginPublicTopicExploration(topic,result,tag),
-    refineLifePublicTopic:(id,topic,result,tag)=>lifeOpportunities.refinePublicTopicExploration(id,topic,result,tag),
+    beginLifePublicTopic:(topic,result,tag,isolated)=>lifeOpportunities.beginPublicTopicExploration(topic,result,tag,isolated),
+    refineLifePublicTopic:(id,topic,result,tag,isolated)=>lifeOpportunities.refinePublicTopicExploration(id,topic,result,tag,isolated),
     executeLifePublicTopicSearch:async(topic,tag,generation,isCurrent)=>readActionContext.run({source:'life-planner'},async()=>{
       const current=()=>{refreshCfg();return typeof isCurrent==='function'&&isCurrent()===true&&platformReady()&&automaticSession.current()&&cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&lifeOpportunityAccountReady()&&tag===trustedLifeAccountTag()&&generation===accountBinding.generation()}
       if(!current()||!topic||normalizeLifePublicTopic(topic)!==topic)return {ok:false}
@@ -10186,7 +10168,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       (req.method==='POST'&&['/api/bili-duty/local-vision/install','/api/bili-duty/local-vision/cancel','/api/bili-duty/local-vision/verify','/api/bili-duty/local-vision/review','/api/bili-duty/local-vision/select','/api/bili-duty/local-vision/delete','/api/bili-duty/embedding/install','/api/bili-duty/embedding/cancel','/api/bili-duty/embedding/rebuild'].includes(path)))
     const localMemoryAccess=localMemoryReady()&&((req.method==='GET'&&['/api/bili-duty/main-session/memory','/api/bili-duty/main-session/memory/garden','/api/bili-duty/main-session/memory/neural'].includes(path))||(req.method==='POST'&&['/api/bili-duty/main-session/memory/recall','/api/bili-duty/main-session/memory/add','/api/bili-duty/main-session/memory/delete','/api/bili-duty/main-session/memory/consolidate','/api/bili-duty/embedding/install','/api/bili-duty/embedding/disable','/api/bili-duty/embedding/rebuild','/api/bili-duty/embedding/cancel','/api/bili-duty/embedding/delete','/api/bili-duty/embedding/import-model'].includes(path)))
     const localModelTestAccess=localMemoryReady()&&Boolean(hostModel())&&req.method==='POST'&&path==='/api/bili-duty/model-test'
-    const localThoughtAccess=req.method==='GET'&&path==='/api/bili-duty/life-opportunities'&&!platformReady()&&!disasterPending()&&!migrationPending()&&Boolean(localOwnerResumeScope())&&cfg.mainSessionMemoryEnabled===true&&explicitManagementIntent(req)
+    const localThoughtAccess=req.method==='GET'&&path==='/api/bili-duty/life-opportunities'&&Boolean(localOwnerThoughtReadScope())&&explicitManagementIntent(req)
     if(!platformReady() && !setupAccess&&!firstGuideSetupAccess&&!localMemoryAccess&&!localModelTestAccess&&!localThoughtAccess)return sendJson(res,423,{ok:false,blocked:true,error:platformMessage()})
     if(!integrationAvailable()&&!setupAccess)return sendJson(res,423,{ok:false,blocked:true,error:'模式切换待重启或不可用'})
     if(path==='/api/bili-duty/runtime-development-social'){
@@ -11635,7 +11617,9 @@ logger:{warn:m=>log('社交意图：'+m)}
     if(req.method==='GET'&&path==='/api/bili-duty/life-opportunities'){
       if(!platformReady()){
         if(!localThoughtAccess)return sendJson(res,423,{ok:false,blocked:true,error:platformMessage()})
-        try{return sendJson(res,200,lifeOpportunities.status({localOnly:true}),{'cache-control':'no-store'})}
+        try{const scope=localOwnerThoughtReadScope(),data=lifeOpportunities.status({localOnly:true})
+          if(!scope||localOwnerThoughtReadScope()!==scope)return sendJson(res,409,{ok:false,error:'本地 Session 作用域已改变，请刷新'})
+          return sendJson(res,200,{...data,...localOwnerThoughtReadiness(scope)},{'cache-control':'no-store'})}
         catch{return sendJson(res,500,{ok:false,error:'本地自主想法读取失败'})}
       }
       try{const data=lifeOpportunities.status(),privateEvidence=privateLifeAffinity.inspect(lifeOpportunities.explorationCues({limit:4}));return sendJson(res,200,{...data,
@@ -12686,7 +12670,7 @@ logger:{warn:m=>log('社交意图：'+m)}
 
     if(req.method==='GET' && path==='/api/bili-duty/onboarding/status'){
       refreshCfg()
-      return sendJson(res,200,{...firstStart.status(),sessionIntegration:sessionIntegration.status(),capabilities:sessionIntegration.capabilityStatus(),mainDependencyUpdate:mainDependencyUpdateStatus(),localMemoryReady:localMemoryReady(),platformReady:platformReady(),memoryFoundationReady:memoryFoundation(),standaloneMemoryModelReady:standaloneMemoryModelReady(),memoryModelEnabled:cfg.mainSessionMemorySemanticEnabled===true,memoryModelReady:sessionMemoryCapabilityReady()})
+      return sendJson(res,200,{...firstStart.status(),sessionIntegration:sessionIntegration.status(),capabilities:sessionIntegration.capabilityStatus(),mainDependencyUpdate:mainDependencyUpdateStatus(),localMemoryReady:localMemoryReady(),platformReady:platformReady(),...localOwnerThoughtReadiness(),memoryFoundationReady:memoryFoundation(),standaloneMemoryModelReady:standaloneMemoryModelReady(),memoryModelEnabled:cfg.mainSessionMemorySemanticEnabled===true,memoryModelReady:sessionMemoryCapabilityReady()})
     }
     if(req.method==='GET' && path==='/api/bili-duty/onboarding/capabilities'){
       refreshCfg()
@@ -13189,7 +13173,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         const localScope=!issue&&!pending?localOwnerResumeScope():''
         return {issue,ready,masterAvailable,localScope,scope:String(accountBinding.generation())+':'+trustedLifeAccountTag()}
       }
-      const state=(context=controlContext())=>({...runtimeControls(cfg,context.scope,context.ready,context.masterAvailable,{localScope:context.localScope}),semanticIssue:firstStart.status().firstGuidePending?'':context.issue,disasterPending:disasterPending(),pauseStatus:masterPauseStatus(),episodicMigration})
+      const state=(context=controlContext())=>({...runtimeControls(cfg,context.scope,context.ready,context.masterAvailable,{localScope:context.localScope}),semanticIssue:firstStart.status().firstGuidePending?'':context.issue,disasterPending:disasterPending(),...localOwnerThoughtReadiness(),pauseStatus:masterPauseStatus(),episodicMigration})
       if(req.method==='GET')return sendJson(res,200,{ok:true,...state()})
       try{
         const body=await readBackupBody(req,2048),context=controlContext(),current=state(context)

@@ -5,6 +5,8 @@
 ## 一、系统全景
 
 ```mermaid
+%% §7.93 Astra：普通直接措辞/续章/本地混合选择独处后隔离展开；保留原 sidecar/准入快照及预算；本地计划只读精确 scope，过期保护预约主人待核对、不自动执行。真实验收待完成。
+%% §7.92 Astra：无可核实来源的认识修订仅私域/主人管理和私密备份；公开措辞仅核验公开词源；旧自由搜索提议剥离，独立公开查询精确主题回执标记；普通混合选择独处后按原额度读取私域材料。releaseReady:false。
 %% §7.90：同一 Planner 本地内在选择与 scope 想法、原权威认识可选修正/放下、默认关闭且当前账号授权的主人主 Session 一般认识隔离投影；无新平台能力或调度。
 %% §7.89：普通主决策及续章 owner-idle 交付有效本人公开文字与公开反思；来源复验、旧想法快照、原账号代际，不扩大 owner-silence、精确观察或本地权限。queued 不等于 delivered。
 %% 2.8.7-dev.5 §7.87：生产视频资料与视觉元数据复用同账号 SDK；一次观察内复用，平台拒绝停止并结算共享冷却；手动预览复用预算和预约，无模型调用。
@@ -1147,7 +1149,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code ownerHistory89 | lib/autonomous-planner.mjs | const deliveredReflections=exactHistoryRows(
 %% @code ownerHistory89 | lib/autonomous-planner.mjs | deliveredOwnerHistory?{ownerLifeContext:
 
-  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度、本人已公开文字；可选授权一般认识投影，无私密原文，无新意愿投票，失败不发"]
+  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度、本人已公开文字；不使用未核验私域认识修订或模型概括，无新意愿投票，失败不发"]
   planner -.->|精确选择，非正文| publicWording85
   episodeContinuation -.->|原续章已选写入| publicWording85
   publicWording85 -.->|原写入门禁与回执| videoWrite
@@ -1156,14 +1158,16 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code publicWording85 | lib/life-continuation.mjs | export function publicSharedDynamicPrompt(
 %% @code publicWording85 | lib/autonomous-planner.mjs | const privateWriteSelection=
 %% @code publicWording85 | lib/autonomous-planner.mjs | const privateSharedWrites=
-%% @code publicWording85 | lib/autonomous-planner.mjs | const prepareGeneralRecognition=
-%% @code publicWording85 | index.js | getAuthorizedPublicRecognitionContext:({accountTag})=>
+%% @code publicWording85 | lib/life-semantic-decay.mjs | export const restrictedRecognitionRevision=
+%% @code publicWording85 | lib/autonomous-planner.mjs | const splitPublicTopicProposal=
 %% @code publicWording85 | index.js | getLifePublicWriteVoice:({query,maxChars=2700}={})=>
 ```
 
 ## 二、八类候选细目
 
 ```mermaid
+%% §7.93 Astra：普通直接措辞/续章/本地混合选择独处后隔离展开；保留原 sidecar/准入快照及预算；本地计划只读精确 scope，过期保护预约主人待核对、不自动执行。真实验收待完成。
+%% §7.92 Astra：无可核实来源的认识修订仅私域/主人管理和私密备份；公开措辞仅核验公开词源；旧自由搜索提议剥离，独立公开查询精确主题回执标记；普通混合选择独处后按原额度读取私域材料。releaseReady:false。
 %% §7.90：同一 Planner 本地内在选择与 scope 想法、原权威认识可选修正/放下、默认关闭且当前账号授权的主人主 Session 一般认识隔离投影；无新平台能力或调度。
 %% §7.89：普通主决策及续章 owner-idle 交付有效本人公开文字与公开反思；来源复验、旧想法快照、原账号代际，不扩大 owner-silence、精确观察或本地权限。queued 不等于 delivered。
 %% 2.8.7-dev.5 §7.87：生产视频资料与视觉元数据复用同账号 SDK；一次观察内复用，平台拒绝停止并结算共享冷却；手动预览复用预算和预约，无模型调用。
@@ -1900,7 +1904,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
 %% §7.83：原普通续章可选 consider_inner_life；原活动保留、不再唤醒，原公开评论隔离不变。历史本人公开行动/词源在原 1100 字符预算内逐条完整交付，当前性复验。
 
-  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度、本人已公开文字；可选授权一般认识投影，无私密原文，无新意愿投票，失败不发"]
+  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度、本人已公开文字；不使用未核验私域认识修订或模型概括，无新意愿投票，失败不发"]
   planner -.->|私密想法仍可见；确切选择| publicWording85
   publicWording85 -.->|原预算内必要文字| planner
 %% @code publicWording85 | lib/life-continuation.mjs | export function publicWritePrompt(
@@ -1908,14 +1912,16 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code publicWording85 | lib/life-continuation.mjs | export function publicSharedDynamicPrompt(
 %% @code publicWording85 | lib/autonomous-planner.mjs | const privateWriteSelection=
 %% @code publicWording85 | lib/autonomous-planner.mjs | const privateSharedWrites=
-%% @code publicWording85 | lib/autonomous-planner.mjs | const prepareGeneralRecognition=
-%% @code publicWording85 | index.js | getAuthorizedPublicRecognitionContext:({accountTag})=>
+%% @code publicWording85 | lib/life-semantic-decay.mjs | export const restrictedRecognitionRevision=
+%% @code publicWording85 | lib/autonomous-planner.mjs | const splitPublicTopicProposal=
 %% @code publicWording85 | index.js | getLifePublicWriteVoice:({query,maxChars=2700}={})=>
 ```
 
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% §7.93 Astra：普通直接措辞/续章/本地混合选择独处后隔离展开；保留原 sidecar/准入快照及预算；本地计划只读精确 scope，过期保护预约主人待核对、不自动执行。真实验收待完成。
+%% §7.92 Astra：无可核实来源的认识修订仅私域/主人管理和私密备份；公开措辞仅核验公开词源；旧自由搜索提议剥离，独立公开查询精确主题回执标记；普通混合选择独处后按原额度读取私域材料。releaseReady:false。
 %% §7.90：同一 Planner 本地内在选择与 scope 想法、原权威认识可选修正/放下、默认关闭且当前账号授权的主人主 Session 一般认识隔离投影；无新平台能力或调度。
 %% §7.89：普通主决策及续章 owner-idle 交付有效本人公开文字与公开反思；来源复验、旧想法快照、原账号代际，不扩大 owner-silence、精确观察或本地权限。queued 不等于 delivered。
 %% 2.8.7-dev.5 §7.87：生产视频资料与视觉元数据复用同账号 SDK；一次观察内复用，平台拒绝停止并结算共享冷却；手动预览复用预算和预约，无模型调用。
@@ -2747,7 +2753,7 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
   %% @code quietOwner84 | lib/life-memory-gateway.mjs | function updateOwnerRecognition(
   %% @code quietOwner84 | lib/life-memory-gateway.mjs | function ownerInnerRecognitionContext(
 
-  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度、本人已公开文字；可选授权一般认识投影，无私密原文，无新意愿投票，失败不发"]
+  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度、本人已公开文字；不使用未核验私域认识修订或模型概括，无新意愿投票，失败不发"]
   planner -.-> publicWording85
   publicWording85 -.->|校验完整参数，原写入后才有真实回执| writeReceipt53
 %% @code publicWording85 | lib/life-continuation.mjs | export function publicWritePrompt(
@@ -2755,14 +2761,16 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 %% @code publicWording85 | lib/life-continuation.mjs | export function publicSharedDynamicPrompt(
 %% @code publicWording85 | lib/autonomous-planner.mjs | const privateWriteSelection=
 %% @code publicWording85 | lib/autonomous-planner.mjs | const privateSharedWrites=
-%% @code publicWording85 | lib/autonomous-planner.mjs | const prepareGeneralRecognition=
-%% @code publicWording85 | index.js | getAuthorizedPublicRecognitionContext:({accountTag})=>
+%% @code publicWording85 | lib/life-semantic-decay.mjs | export const restrictedRecognitionRevision=
+%% @code publicWording85 | lib/autonomous-planner.mjs | const splitPublicTopicProposal=
 %% @code publicWording85 | index.js | getLifePublicWriteVoice:({query,maxChars=2700}={})=>
 ```
 
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% §7.93 Astra：普通直接措辞/续章/本地混合选择独处后隔离展开；保留原 sidecar/准入快照及预算；本地计划只读精确 scope，过期保护预约主人待核对、不自动执行。真实验收待完成。
+%% §7.92 Astra：无可核实来源的认识修订仅私域/主人管理和私密备份；公开措辞仅核验公开词源；旧自由搜索提议剥离，独立公开查询精确主题回执标记；普通混合选择独处后按原额度读取私域材料。releaseReady:false。
 %% §7.90：同一 Planner 本地内在选择与 scope 想法、原权威认识可选修正/放下、默认关闭且当前账号授权的主人主 Session 一般认识隔离投影；无新平台能力或调度。
 %% §7.89：普通主决策及续章 owner-idle 交付有效本人公开文字与公开反思；来源复验、旧想法快照、原账号代际，不扩大 owner-silence、精确观察或本地权限。queued 不等于 delivered。
 %% 2.8.7-dev.5 §7.87：生产视频资料与视觉元数据复用同账号 SDK；一次观察内复用，平台拒绝停止并结算共享冷却；手动预览复用预算和预约，无模型调用。
@@ -3517,7 +3525,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   %% @code quietOwner84 | lib/life-memory-gateway.mjs | function updateOwnerRecognition(
   %% @code quietOwner84 | lib/life-memory-gateway.mjs | function ownerInnerRecognitionContext(
 
-  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度、本人已公开文字；可选授权一般认识投影，无私密原文，无新意愿投票，失败不发"]
+  publicWording85["已选表达的独立参数准备：统一公开 Voice、精确公开材料、可选态度、本人已公开文字；不使用未核验私域认识修订或模型概括，无新意愿投票，失败不发"]
   menu -.->|原普通主选择或续章已选择| publicWording85
   publicWording85 -.->|原精确目标与授权| write
 %% @code publicWording85 | lib/life-continuation.mjs | export function publicWritePrompt(
@@ -3525,7 +3533,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code publicWording85 | lib/life-continuation.mjs | export function publicSharedDynamicPrompt(
 %% @code publicWording85 | lib/autonomous-planner.mjs | const privateWriteSelection=
 %% @code publicWording85 | lib/autonomous-planner.mjs | const privateSharedWrites=
-%% @code publicWording85 | lib/autonomous-planner.mjs | const prepareGeneralRecognition=
-%% @code publicWording85 | index.js | getAuthorizedPublicRecognitionContext:({accountTag})=>
+%% @code publicWording85 | lib/life-semantic-decay.mjs | export const restrictedRecognitionRevision=
+%% @code publicWording85 | lib/autonomous-planner.mjs | const splitPublicTopicProposal=
 %% @code publicWording85 | index.js | getLifePublicWriteVoice:({query,maxChars=2700}={})=>
 ```
