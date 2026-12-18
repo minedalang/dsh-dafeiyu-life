@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {deliverJsonContext,deliverTextContext,contextDeliveryNotice} from '../lib/context-delivery.mjs'
-import {continuationPrompt,deliveredObservation,deliveredFocusFeeling,parseContinuationDecision} from '../lib/life-continuation.mjs'
+import {continuationPrompt,deliveredObservation,deliveredFocusFeeling,deliveredEpisodeObservation,parseContinuationDecision} from '../lib/life-continuation.mjs'
 import {createLifeWillingness} from '../lib/life-willingness.mjs'
 import {mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -102,4 +102,31 @@ test('CP4 exact delivered observation survives duplicate menu candidates; cross-
  assert.equal(deliveredFocusFeeling({bvid:BV,focusFeelingWindows:[{...view,untrustedObservationNotes:[]}]},BV,view),false)
  assert.equal(deliveredFocusFeeling({bvid:BV,focusFeelingWindows:[view]},'BV0000000000',view),false)
  assert.equal(parseContinuationDecision('{"action":"stop"}',menu).action,'stop')
+})
+
+
+test('CP6 branch evidence contains only the complete actually delivered observation, never previous projections',()=>{
+ const notes=['木桌上有纸飞机缓慢滑过蓝色布帘']
+ const focusWindow={startMs:5000,endMs:10000,frameCount:2,source:'decoded-public-video-focus',cid:'456',sourceAlignment:'different-source-cids-not-time-aligned',untrustedObservationNotes:['局部画面里纸飞机从左侧进入']},
+   another={observation_ref:'focus-two',...focusWindow,startMs:15000,endMs:20000,untrustedObservationNotes:['独立局部画面中的窗户']},
+   visual={bvid:BV,source:'low-resolution-preview',frameCount:2,fromMs:5000,toMs:10000,cid:'123',untrustedObservationNotes:notes,focusWindow,focusFeelingWindows:[another],focusCandidates:[{private:'DO_NOT_COPY_CANDIDATE'}]},
+   speech={bvid:BV,source:'official-subtitles',textExcerpt:'这是一段独立字幕摘录'}
+ const fields={},menu=[{action:'consider_inner_life'}]
+ continuationPrompt(menu,'',{visualObservation:visual,speechObservation:speech,lifeSituation:{lifeState:{status:'unavailable'},private:'DO_NOT_COPY_HISTORY'}},fields)
+ const next=deliveredEpisodeObservation(BV,fields,visual,speech)
+ assert.deepEqual(next.visual.untrustedObservationNotes,notes);assert.equal(next.visual.overview.cid,'123')
+ assert.deepEqual(next.focusWindow,focusWindow);const {observation_ref,...publicFocus}=another;assert.deepEqual(next.focusWindows,[publicFocus]);assert.deepEqual(next.speech,speech)
+ assert.doesNotMatch(JSON.stringify(next),/DO_NOT_COPY|focusCandidates/)
+ assert.equal(deliveredEpisodeObservation('BV0000000000',fields,visual,speech),null)
+ next.focusWindow.untrustedObservationNotes[0]='mutation';assert.notEqual(next.focusWindow.untrustedObservationNotes[0],visual.focusWindow.untrustedObservationNotes[0])
+ const focusOnly={...visual,untrustedObservationNotes:[],focusFeelingWindows:[]}
+ continuationPrompt(menu,'',{visualObservation:focusOnly},fields)
+ assert.deepEqual(deliveredEpisodeObservation(BV,fields,focusOnly,null).focusWindow,focusWindow)
+ const largeSpeech={...speech,textExcerpt:'需保留但未完整交付的文字'.repeat(250)}
+ const largeVisual={...visual,untrustedObservationNotes:['不完整视觉'.repeat(650)],focusWindow:null,focusFeelingWindows:[]}
+ continuationPrompt(menu,'',{visualObservation:largeVisual,speechObservation:largeSpeech},fields)
+ assert.equal(deliveredEpisodeObservation(BV,fields,largeVisual,largeSpeech),null)
+ continuationPrompt(menu,'',null,fields)
+ assert.equal(fields.visualObservation,null);assert.equal(fields.speechObservation,null);assert.equal(fields.lifeSituationWorld,null)
+ assert.equal(deliveredEpisodeObservation(BV,fields,visual,speech),null)
 })

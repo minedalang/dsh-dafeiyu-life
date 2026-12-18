@@ -5,6 +5,7 @@
 ## 一、系统全景
 
 ```mermaid
+%% §7.108 恢复检查点：当轮同 BV 已完整提供的视觉/局部/字幕投影只进入已选独处或获准主人交流；无私域侧写、跨轮重放、新事实、额度或外发许可。
 %% §7.102 Astra A2/A4/A7：独处迟到的失效账号响应不结算当前调度；续章历史不回放原搜索词，独立来源核验主题仍可用；普通恢复/旧记忆导入按 ID 与既有反思来源精确防复活，私域独立恢复不变。releaseReady:false。
 
 %% §7.103 CP5/CP6：主 Session/Life 插件/B站通道同一主体；共享身份记忆、兴趣、情绪与 LifeMemoryGateway；字幕/已读评论有界来源文字只供主人深层回忆，私域认识显式选择；A9 固定 cut 的引用/digest 续扫，原 120 页/轮及 4 MiB 恢复账本不变。
@@ -1182,11 +1183,19 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code publicWording85 | lib/life-semantic-decay.mjs | export const restrictedRecognitionRevision=
 %% @code publicWording85 | lib/autonomous-planner.mjs | const splitPublicTopicProposal=
 %% @code publicWording85 | index.js | getLifePublicWriteVoice:({query,maxChars=2700}={})=>
+
+  episodeBranch108["当轮公开观察交付投影：原 2400/1100 字符字段核对；同 BV、完整字段、当前 Episode；无私域想法或新回执"]
+  episodeContinuation -.-> episodeBranch108
+  episodeBranch108 -.->|选择独处| privateInner101
+  episodeBranch108 -.->|owner-idle 或精确观察契机| ownerHistory89
+%% @code episodeBranch108 | lib/life-continuation.mjs | export function deliveredEpisodeObservation(
+%% @code episodeBranch108 | lib/autonomous-planner.mjs | episodeObservation=deliveredEpisodeObservation(
 ```
 
 ## 二、八类候选细目
 
 ```mermaid
+%% §7.108 恢复检查点：当轮同 BV 已完整提供的视觉/局部/字幕投影只进入已选独处或获准主人交流；无私域侧写、跨轮重放、新事实、额度或外发许可。
 %% §7.102 Astra A2/A4/A7：独处迟到的失效账号响应不结算当前调度；续章历史不回放原搜索词，独立来源核验主题仍可用；普通恢复/旧记忆导入按 ID 与既有反思来源精确防复活，私域独立恢复不变。releaseReady:false。
 
 %% §7.103 CP5/CP6：主 Session/Life 插件/B站通道同一主体；共享身份记忆、兴趣、情绪与 LifeMemoryGateway；字幕/已读评论有界来源文字只供主人深层回忆，私域认识显式选择；A9 固定 cut 的引用/digest 续扫，原 120 页/轮及 4 MiB 恢复账本不变。
@@ -1945,11 +1954,19 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code publicWording85 | lib/life-semantic-decay.mjs | export const restrictedRecognitionRevision=
 %% @code publicWording85 | lib/autonomous-planner.mjs | const splitPublicTopicProposal=
 %% @code publicWording85 | index.js | getLifePublicWriteVoice:({query,maxChars=2700}={})=>
+
+  episodeBranch108["当轮公开观察交付投影：原 2400/1100 字符字段核对；同 BV、完整字段、当前 Episode；无私域想法或新回执"]
+  planner -.-> episodeBranch108
+  episodeBranch108 -.->|选择独处| privateInner101
+  episodeBranch108 -.->|选择普通闲聊或精确观察交流| ownerChat
+%% @code episodeBranch108 | lib/life-continuation.mjs | export function deliveredEpisodeObservation(
+%% @code episodeBranch108 | lib/autonomous-planner.mjs | episodeObservation=deliveredEpisodeObservation(
 ```
 
 ## 三、可信回执与记忆闭环
 
 ```mermaid
+%% §7.108 恢复检查点：当轮同 BV 已完整提供的视觉/局部/字幕投影只进入已选独处或获准主人交流；无私域侧写、跨轮重放、新事实、额度或外发许可。
 %% §7.102 Astra A2/A4/A7：独处迟到的失效账号响应不结算当前调度；续章历史不回放原搜索词，独立来源核验主题仍可用；普通恢复/旧记忆导入按 ID 与既有反思来源精确防复活，私域独立恢复不变。releaseReady:false。
 
 %% §7.103 CP5/CP6：主 Session/Life 插件/B站通道同一主体；共享身份记忆、兴趣、情绪与 LifeMemoryGateway；字幕/已读评论有界来源文字只供主人深层回忆，私域认识显式选择；A9 固定 cut 的引用/digest 续扫，原 120 页/轮及 4 MiB 恢复账本不变。
@@ -2801,11 +2818,19 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 %% @code publicWording85 | lib/life-semantic-decay.mjs | export const restrictedRecognitionRevision=
 %% @code publicWording85 | lib/autonomous-planner.mjs | const splitPublicTopicProposal=
 %% @code publicWording85 | index.js | getLifePublicWriteVoice:({query,maxChars=2700}={})=>
+
+  episodeBranch108["当轮公开观察交付投影：原 2400/1100 字符字段核对；同 BV、完整字段、当前 Episode；无私域想法或新回执"]
+  planner -.-> episodeBranch108
+  episodeBranch108 -.->|当轮独处背景，不写新经历| privateInner101
+  episodeBranch108 -.->|主人交流仍走唯一联系事务| ownerContactQuota
+%% @code episodeBranch108 | lib/life-continuation.mjs | export function deliveredEpisodeObservation(
+%% @code episodeBranch108 | lib/autonomous-planner.mjs | episodeObservation=deliveredEpisodeObservation(
 ```
 
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% §7.108 恢复检查点：当轮同 BV 已完整提供的视觉/局部/字幕投影只进入已选独处或获准主人交流；无私域侧写、跨轮重放、新事实、额度或外发许可。
 %% §7.102 Astra A2/A4/A7：独处迟到的失效账号响应不结算当前调度；续章历史不回放原搜索词，独立来源核验主题仍可用；普通恢复/旧记忆导入按 ID 与既有反思来源精确防复活，私域独立恢复不变。releaseReady:false。
 
 %% §7.103 CP5/CP6：主 Session/Life 插件/B站通道同一主体；共享身份记忆、兴趣、情绪与 LifeMemoryGateway；字幕/已读评论有界来源文字只供主人深层回忆，私域认识显式选择；A9 固定 cut 的引用/digest 续扫，原 120 页/轮及 4 MiB 恢复账本不变。
@@ -3577,4 +3602,13 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code publicWording85 | lib/life-semantic-decay.mjs | export const restrictedRecognitionRevision=
 %% @code publicWording85 | lib/autonomous-planner.mjs | const splitPublicTopicProposal=
 %% @code publicWording85 | index.js | getLifePublicWriteVoice:({query,maxChars=2700}={})=>
+
+  episodeBranch108["当轮公开观察交付投影：原 2400/1100 字符字段核对；同 BV、完整字段、当前 Episode；无私域想法或新回执"]
+  menu -.-> episodeBranch108
+  episodeBranch108 -.->|独处后置展开| quietOwner84
+  episodeBranch108 -.->|普通闲聊或精确交流走原桥| ownerHandoff108
+  ownerHandoff108["Main Session 原联系回执：受理不等于送达；未知不重放"]
+%% @code ownerHandoff108 | lib/main-session-bridge.mjs | const initiateOwnerChatAdmitted =
+%% @code episodeBranch108 | lib/life-continuation.mjs | export function deliveredEpisodeObservation(
+%% @code episodeBranch108 | lib/autonomous-planner.mjs | episodeObservation=deliveredEpisodeObservation(
 ```

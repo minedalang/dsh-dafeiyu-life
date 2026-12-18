@@ -605,7 +605,10 @@ test('dev14 new character-bound business exports capture an empty identity layer
   assert.equal(prior.files[name],undefined);assert.deepEqual(JSON.parse(prior.files[legacy]),raw);assert.deepEqual(validateBackup(prior).memoryCore,{episodic:true,longTerm:true});
   put(root,name,{version:3,memories:[],traces:[],deleted:[{id:'deleted',text:'已经删除'}]});
   const stored=readFileSync(join(root,name),'utf8');assert.equal(createBackup(args).files[name],stored);
-  put(root,name,'broken');assert.throws(()=>createBackup(args),/长期记忆备份无效/);
-  await assert.rejects(createBackupWithProgress(args,async()=>{}),/长期记忆备份无效/);
+  const malformed='PRIVATE_IDENTITY_TEXT_MUST_NOT_APPEAR_IN_ERROR';put(root,name,malformed);
+  const safeError=error=>{assert.match(error.message,/长期记忆备份无效/);assert.ok(!error.message.includes(malformed));return true};
+  assert.throws(()=>createBackup(args),safeError);
+  await assert.rejects(createBackupWithProgress(args,async()=>{}),safeError);
+  assert.throws(()=>createLifeMemoryBackup(root),safeError);
  }finally{rmSync(root,{recursive:true,force:true})}
 });

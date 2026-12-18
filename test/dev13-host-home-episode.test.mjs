@@ -467,7 +467,7 @@ for(const scenario of ['queued','unknown','stop','disabled','cooldown','forgotte
   if(scenario==='cooldown'){const key=scope+':'+'f'.repeat(24);assert.equal(bridge.reserveOwnerContact({sourceKey:key,channel:'main'}).ok,true);assert.equal(bridge.settleOwnerContact({sourceKey:key,status:'queued'}).ok,true)}
   const src=readFileSync(new URL('../index.js',import.meta.url),'utf8'),begin=src.indexOf('    runOwnerChat:async('),end=src.indexOf('    // The planner can prioritize',begin)
   const host=()=>new Function('cfg','refreshCfg','isLocalOwnerContactScope','trustedLifeAccountTag','accountBinding','mainSessionBridge','lifeAgentEvents','return ({'+src.slice(begin,end)+'}).runOwnerChat')(cfg,()=>{},()=>false,()=>scope,{generation:()=>1},bridge,r.events)
-  r=rig(dir,{native:true,choices:['inspect_exploration','observe_video','talk_to_owner'],searchMemory:{getRecentLifeVideoMemory:o=>retriever.contextualVisualRecall(o),validateLifeVideoMemory:o=>retriever.validateContextualVisualRecall(o),getOwnerChatReadiness:()=>{const idle=bridge.idleContactCandidate(scope);return {...idle,mainAvailable:idle.eligible,idleEligible:idle.eligible,idleSourceKey:idle.sourceKey}},runOwnerChat:async input=>{handoffs++;assert.equal(input.id,sourceId);assert.equal(input.ownerLifeContext.exactObservation,true);assert.equal(input.ownerLifeContext.visualExperiences.length,1);assert.ok(input.ownerLifeContext.visualExperiences[0].untrustedSceneNotes.includes(note));if(scenario==='forgotten-before-host')clock+=30*86400000;return host()(input)}},
+  r=rig(dir,{native:true,choices:['inspect_exploration','observe_video','talk_to_owner'],searchMemory:{getRecentLifeVideoMemory:o=>retriever.contextualVisualRecall(o),validateLifeVideoMemory:o=>retriever.validateContextualVisualRecall(o),getOwnerChatReadiness:()=>{const idle=bridge.idleContactCandidate(scope);return {...idle,mainAvailable:idle.eligible,idleEligible:idle.eligible,idleSourceKey:idle.sourceKey}},runOwnerChat:async input=>{handoffs++;assert.equal(input.id,sourceId);assert.equal(input.ownerLifeContext.exactObservation,true);assert.equal(input.ownerLifeContext.visualExperiences.length,1);assert.ok(input.ownerLifeContext.visualExperiences[0].untrustedSceneNotes.includes(note));assert.ok(input.ownerLifeContext.episodeObservation.visual.untrustedObservationNotes.includes(note));if(scenario==='forgotten-before-host')clock+=30*86400000;return host()(input)}},
    visual:()=>{const result=structuredClone(validVisual);result.perceptionHandoff.video.modelDescription=note;const id=scenario==='same-bv-wrong-id'?'e-'+'f'.repeat(18):record('video-explore:fresh',note);sourceId=publicVisualExperienceCueId(id);return attachVideoObservationReceipt(result,{observationId:'a'.repeat(32),bvid:BV,accountTag:scope,visual:result.visual,proof:verifyEpisodeVideoVisual({result,bvid:BV,depth:'standard'}),memoryWrite:{status:'recorded',memoryId:id}})},
    onContinuationPrompt:(prompt,action,id,revokeGeneration)=>{if(action!=='talk_to_owner')return;choicePrompt=prompt;preBranchExploration=r.events.peek().filter(e=>e.kind==='exploration-ready').map(e=>e.id);const offered=!['disabled','cooldown','same-bv-wrong-id'].includes(scenario);assert.equal(prompt.includes('【本次精确公开观察交流背景】'),offered);const menu=JSON.parse(prompt.split('当前合法行动菜单：').at(-1).split('\n')[0]);assert.equal(menu.some(x=>x.action==='talk_to_owner'&&x.id==='owner-idle'),!['disabled','cooldown'].includes(scenario));if(offered){assert.ok(prompt.includes(note));assert.ok(prompt.includes(sourceId))}assert.ok(!prompt.includes(oldNote));if(!offered||scenario==='stop')return {action:'stop',stopReasonCode:'rest'};if(scenario==='forgotten-during-choice')clock+=30*86400000;if(scenario==='generation-changed')revokeGeneration();if(scenario==='revoked-during-choice')cfg.ownerSpontaneousChatEnabled=false;if(scenario==='invalid-extra-field')return {action,id,text:'不允许模型直接发送正文'};return {action,id,reason:'想讨论刚才的想法'}}})
   const result=await r.planner.tick(),original=r.store.intentions({includeClosed:true,limit:20}).find(x=>x.sourceId===READ)
@@ -1101,9 +1101,10 @@ test('inner-life-only admission refunds the original reservation if its thought 
 for(const mode of ['after-visual','after-metadata','quiet','revoked','deleted','invalid','manual'])test('inner life continuation '+mode,()=>temp(async dir=>{
  const thought='想慢慢理解刚才看到的纸飞机',revised='下次想起纸飞机时再想想气流';let r,priorWake=[]
  const choices=mode==='after-visual'?['inspect_exploration','observe_video','inner']:mode==='after-metadata'?['inspect_exploration','inner']:['inner']
- r=rig(dir,{native:true,choices,searchMemory:{getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req)},onContinuationPrompt:(p,action,id,revoke)=>{
+ r=rig(dir,{native:true,choices,visual:{...validVisual,perceptionHandoff:{video:{...validVisual.perceptionHandoff.video,modelDescription:'真实场景中纸飞机飞过木桌'}}},searchMemory:{getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req)},onContinuationPrompt:(p,action,id,revoke)=>{
   if(p.startsWith('【Life 自主选择后的私域独处】')){
    const row=r.store.retainedThoughts(scope)[0];assert.ok(p.includes(row.text)&&p.includes(row.id))
+   if(mode==='after-visual')assert.ok(p.includes('真实场景中纸飞机飞过木桌'),'the actual delivered observation must survive the private branch')
    if(mode==='deleted')assert.ok(r.store.updateThoughts({accountTag:scope,offered:[row],updates:[{op:'release',id:row.id}],isCurrent:()=>true}).ok)
    return {action:'consider_inner_life',...(mode==='quiet'?{}:{intention_updates:[{op:'revise',id:row.id,text:revised}]})}
   }
@@ -1127,7 +1128,7 @@ for(const mode of ['after-visual','after-metadata','quiet','revoked','deleted','
   const decision=r.events.status().timeline.find(x=>x.action==='browse_home');assert.equal(decision.continuationState,'continued');assert.equal(decision.continuationResultCode,'inner-life-considered')
   assert.ok(buildLifeTimeline({now:T,lifeDecisions:r.events.status().timeline}).some(x=>x.label==='自主探索'&&x.detail.includes('独处与思考')))
   assert.equal(r.store.hasVerifiedVideoVisual(BV,scope),mode==='after-visual')
-  const resumed=rig(dir,{native:true,now:()=>T+20*60000,homeEnabled:false,searchMemory:{getRetainedThoughts:tag=>resumed.store.retainedThoughts(tag),updateRetainedThoughts:req=>resumed.store.updateThoughts(req)},primaryChoice:()=>({action:'consider_inner_life'}),hostReply:(p)=>{assert.equal(p.includes(mode==='quiet'?thought:revised),p.startsWith('【Life 自主选择后的私域独处】'));return '{"action":"consider_inner_life"}'}})
+  const resumed=rig(dir,{native:true,now:()=>T+20*60000,homeEnabled:false,searchMemory:{getRetainedThoughts:tag=>resumed.store.retainedThoughts(tag),updateRetainedThoughts:req=>resumed.store.updateThoughts(req)},primaryChoice:()=>({action:'consider_inner_life'}),hostReply:(p)=>{assert.equal(p.includes(mode==='quiet'?thought:revised),p.startsWith('【Life 自主选择后的私域独处】'));assert.ok(!p.includes('真实场景中纸飞机飞过木桌'),'transient observation is not replayed on a later window');return '{"action":"consider_inner_life"}'}})
   assert.equal((await resumed.planner.tick()).result,'inner-life-considered');assert.deepEqual(resumed.calls,[]);assert.equal(resumed.modelCalls,2)
  }else{
   if(mode==='deleted')assert.equal(result.continuation.thoughtReceipt.status,'not-attempted');else assert.notEqual(result.continuation?.reason,'inner-life-considered');assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),mode==='deleted'?[]:[thought])
@@ -1657,4 +1658,70 @@ for(const mode of ['saved','no-update','invalid-output','unknown'])test('continu
  assert.equal(r.store.retainedThoughts(scope)[0].text,mode==='saved'?changed:thought)
  assert.equal(attempts,['saved','unknown'].includes(mode)?1:0);assert.equal(privateCalls,1)
  assert.equal(r.modelCalls,3);assert.deepEqual(r.calls,['home'])
+}))
+
+
+for(const kind of ['official-subtitles','machine-asr'])test('CP6 speech-only exploration carries verified text into chosen solitude: '+kind,()=>temp(async dir=>{
+ const excerpt='纸飞机飞行受到空气阻力与升力的影响'
+ const result={ok:true,bvid:BV,visual:{status:'model_unavailable'},videoEvidence:{schema:'life-video-evidence/v1',bvid:BV,sources:[{kind:kind==='official-subtitles'?'subtitle':'asr_transcript',status:'verified'}]},perceptionHandoff:{schema:'life-video-perception-handoff/v1',bvid:BV,speech:{source:kind,textExcerpt:excerpt}}}
+ let r,privateCalls=0
+ r=rig(dir,{native:true,visual:result,choices:['inspect_exploration','observe_video','inner'],searchMemory:{getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req)},onContinuationPrompt:(p,action,id)=>{
+  if(p.startsWith('【Life 自主选择后的私域独处】')){privateCalls++;assert.ok(p.includes(excerpt));assert.ok(p.includes(kind));assert.ok(!p.includes('真实场景变化'));return {action:'consider_inner_life',intention_updates:[{op:'retain',text:'想进一步理解纸飞机的升力'}]}}
+  if(action==='inspect_exploration')return {action,id,bvid:BV}
+  if(action==='observe_video')return {action,id,bvid:BV,viewDepth:'standard'}
+  assert.ok(p.includes(excerpt));return {action:'consider_inner_life'}
+ }})
+ const out=await r.planner.tick();assert.equal(out.continuation.reason,'inner-life-considered');assert.equal(privateCalls,1);assert.equal(out.continuation.thoughtReceipt.status,'saved')
+ assert.equal(r.store.hasVerifiedVideoVisual(BV,scope),false);assert.deepEqual(r.calls,['home','metadata','selection','visual']);assert.equal(r.modelCalls,5)
+}))
+
+for(const scenario of ['idle','revoked','private-revoked'])test('CP6 fresh exploration to owner chat or revoked solitude: '+scenario,()=>temp(async dir=>{
+ const messages=[],secret='只属于独处的既有私人想法',note='真实场景中纸飞机飞过木桌'
+ const cfg={...config(),ownerSpontaneousChatEnabled:true,mainSessionId:'main'}
+ const agent={id:'main',followup:async m=>messages.push(m)}
+ const bridge=createMainSessionBridge({dataDir:dir,agents:{get:id=>id==='main'?agent:null,list:()=>[agent]},getConfig:()=>cfg,getAccountTag:()=>scope,now:()=>T,getWatched:()=>[],getComments:()=>({rows:[]}),logger:{warn(){}}})
+ let r,attempted=0,privateCalls=0
+ const src=readFileSync(new URL('../index.js',import.meta.url),'utf8'),begin=src.indexOf('    runOwnerChat:async('),end=src.indexOf('    // The planner can prioritize',begin)
+ const host=()=>new Function('cfg','refreshCfg','isLocalOwnerContactScope','trustedLifeAccountTag','accountBinding','mainSessionBridge','lifeAgentEvents','return ({'+src.slice(begin,end)+'}).runOwnerChat')(cfg,()=>{},()=>false,()=>scope,{generation:()=>1},bridge,r.events)
+ r=rig(dir,{native:true,seedThoughts:[secret],visual:{...validVisual,perceptionHandoff:{video:{...validVisual.perceptionHandoff.video,modelDescription:note}}},choices:['inspect_exploration','observe_video','inner'],searchMemory:{
+  getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req),
+  getOwnerChatReadiness:()=>{const idle=bridge.idleContactCandidate(scope);return {...idle,mainAvailable:idle.eligible,idleEligible:idle.eligible,idleSourceKey:idle.sourceKey}},
+  runOwnerChat:async input=>{attempted++;assert.ok(input.ownerContactTestCurrent());assert.equal(input.id,'owner-idle');assert.ok(JSON.stringify(input.ownerLifeContext).includes(note));assert.ok(!JSON.stringify(input.ownerLifeContext).includes(secret));return host()(input)}
+ },onContinuationPrompt:(p,action,id,revoke)=>{
+  if(p.startsWith('【Life 自主选择后的私域独处】')){privateCalls++;assert.ok(p.includes(note)&&p.includes(secret));r.cfg.masterEnabled=false;return {action:'consider_inner_life',intention_updates:[{op:'retain',text:'撤销以后不能保存的新想法'}]}}
+  if(action==='inspect_exploration')return {action,id,bvid:BV}
+  if(action==='observe_video')return {action,id,bvid:BV,viewDepth:'standard'}
+  assert.ok(p.includes(note));assert.ok(!p.includes(secret));if(scenario==='revoked')revoke()
+  return scenario==='private-revoked'?{action:'consider_inner_life'}:{action:'talk_to_owner',id:'owner-idle',reason:'想和主人聊聊刚刚观察的作品'}
+ }})
+ const out=await r.planner.tick()
+ assert.deepEqual(r.calls,['home','metadata','selection','visual']);assert.equal(r.modelCalls,scenario==='private-revoked'?5:4)
+ assert.equal(attempted,scenario==='idle'?1:0);assert.equal(messages.length,scenario==='idle'?1:0)
+ if(scenario==='idle'){assert.equal(out.continuation.reason,'owner-contact-branch-queued');assert.ok(messages[0].content[0].text.includes(note));assert.ok(!messages[0].content[0].text.includes(secret));assert.doesNotMatch(messages[0].content[0].text,/本次交流所对应的精确公开抽样观察/)}
+ if(scenario==='private-revoked'){assert.equal(privateCalls,1);assert.equal(r.cfg.masterEnabled,false);assert.equal(out.continuation.thoughtReceipt.status,'not-attempted')}
+ assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),[secret])
+}))
+
+
+test('CP6 real owner recognition evolves across ordinary windows without replaying the old recognition',()=>temp(async dir=>{
+ const original='我觉得应该耐心倾听不同的交流观点。',revised='我更愿意给不同理解留出自由思考的空间。'
+ const cfg={...config(),mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:15}
+ let r,round=0
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>scope,getConfig:()=>cfg,now:()=>r?.clock||T})
+ try{
+  const source={kind:'private-social',key:'private:owner-session:'+'6'.repeat(20),source:'owner-session',visibility:'owner-private',subjectUid:'owner',accountTag:scope,sensitivity:'low',privacyReviewed:true,text:'我与主人有过关于相互理解和学习的交流。',at:T-1000}
+  assert.equal(gateway.recordEvents([source]).added,1)
+  const stored=gateway.recordPrivateInsights([{text:original,visibility:'owner-private',subjectUid:'owner',sourceKey:source.key}]).rows[0]
+  const index=readFileSync(new URL('../index.js',import.meta.url),'utf8'),start=index.indexOf('    getLifeQuietOwnerExperiences:('),end=index.indexOf('    getLifeCompletedActions:',start)
+  const adapter=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','return ({'+index.slice(start,end)+'})')(cfg,{generation:()=>0,status:()=>({blocked:false})},()=>scope,{current:()=>true},gateway)
+  r=innerLifeRig(dir,{seed:false,extra:adapter,reply:({p})=>{
+   assert.doesNotMatch(p,/"action":"(?:browse_home|search_public_topic|talk_to_owner)"/);assert.ok(!p.includes(source.key))
+   if(round++===0){assert.ok(p.includes(original));return {action:'consider_inner_life',recognition_update:{op:'revise',id:stored.id,text:revised}}}
+   assert.ok(!p.includes(original));assert.ok(p.includes(revised));return {action:'consider_inner_life',recognition_update:{op:'release',id:stored.id}}
+  }})
+  assert.equal((await r.planner.tick()).result,'inner-life-considered');assert.equal(gateway.ownerInnerRecognitionContext({accountTag:scope})[0].summary,revised)
+  r.advance();assert.equal((await r.planner.tick()).result,'inner-life-considered');assert.deepEqual(gateway.ownerInnerRecognitionContext({accountTag:scope}),[])
+  r.advance();assert.equal((await r.planner.tick()).skipped,'nothing-to-do')
+  assert.equal(r.calls,2);assert.equal(r.external,0)
+ }finally{gateway.close()}
 }))
