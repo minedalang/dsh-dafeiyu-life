@@ -711,6 +711,37 @@ test('A9 fixed-cut history scan persists only reference fingerprints and resumes
 
 
 
+test('A9 completed long-history checkpoint supports native compaction and exact post-compaction settlement without a full rescan',async t=>{
+ const f=fixture(t);f.restart();f.pause();for(let i=0;i<1010;i++)f.turn(i);f.resume()
+ f.setReader(async(req,signal)=>{f.requests.push(req);assert.equal(signal.aborted,false);const start=Math.max(0,req.beforeSeq-50);return {cursor:req.throughSeq,hasMore:start>0,records:f.log.filter(e=>e.seq>=start&&e.seq<req.beforeSeq).map(event=>({type:'event',event}))}})
+ await f.source.recoverPending();assert.equal(f.source.status().historyRecovery,'history-scan-pending')
+ f.restart();await f.source.recoverPending()
+ assert.equal(f.ledger().scan.complete,true);assert.equal(f.ledger().scan.pages.length,122);assert.equal(f.source.status().pendingCompletedTurns,1010)
+ const ownerEvent=f.log.find(event=>event.seq===1),originalOwnerData=structuredClone(ownerEvent.data)
+ ownerEvent.data={...ownerEvent.data,content:[{type:'text',text:'tampered after the durable scan'}]}
+ assert.equal(await f.source.verifyCompactionHistory(f.session,new AbortController().signal),false,'a changed original host page invalidates the saved proof')
+ ownerEvent.data=originalOwnerData
+ const beforePreflight=f.requests.length
+ assert.equal(await f.source.verifyCompactionHistory(f.session,new AbortController().signal),true,'native compaction can reuse the complete durable scan and verify the exact original message pages')
+ assert.equal(f.requests.length-beforePreflight,122,'preflight rechecks only the pages containing pending owner/model messages, not a second full chronological scan')
+ const oldCut=f.ledger().scan.cut,compactionId='large-native-compaction',shadowedSeqs=f.log.filter(event=>event.surfaceOp==='append').map(event=>event.seq),shadowedRange={start:shadowedSeqs[0],end:shadowedSeqs.at(-1)}
+ f.send('compaction/start',{compactionId,turn:null})
+ f.send('compaction/summary',{compactionId,shadowedRange,shadowedSeqs})
+ const summary={id:compactionId,role:'user',source:{kind:'compact-checkpoint',compactionId},content:[{type:'text',text:'SUMMARY MUST NOT REPLACE ORIGINAL OWNER WORDS'}]}
+ f.send('user/message',summary,{op:'replace',startSeq:shadowedRange.start,endSeq:shadowedRange.end})
+ f.send('compaction/end',{compactionId,turn:null});f.rows.splice(0,f.rows.length,summary)
+ f.restart();await f.source.recoverPending()
+ assert.equal(f.source.status().pendingCompletedTurns,1010,'restart reconstructs all pending turns from the durable scan')
+ const requestsBeforeRead=f.requests.length,batch=f.source.nextPendingTurn(),projection=await f.source.readPendingTurn(batch)
+ assert.equal(projection.ok,true,projection.reason);assert.match(projection.messages[0].text,/观察夜空的星星 0/);assert.match(projection.messages[1].text,/我也喜欢观测星星 0/)
+ assert.doesNotMatch(JSON.stringify(projection),/SUMMARY MUST NOT REPLACE/)
+ assert.ok(f.requests.length-requestsBeforeRead<=2,'only the compaction tail and exact original source page are read')
+ assert.doesNotMatch(JSON.stringify(f.ledger()),/观察夜空的星星|喜欢观测星星/,'durable recovery still stores references and digests, not transcript text')
+ let modelCalls=0
+ assert.equal((await f.tick(prompt=>{modelCalls++;assert.match(prompt,/观察夜空的星星 0/);assert.match(prompt,/我也喜欢观测星星 0/);assert.doesNotMatch(prompt,/SUMMARY MUST NOT REPLACE/);return '{"experiences":[]}'})).empty,true)
+ assert.equal(modelCalls,1);assert.equal(f.ledger().floor,6,'the first exact original turn settles after native compaction')
+})
+
 test('A9 resumes pre-§7.103 partial checkpoint schema without resetting its saved cursor',async t=>{
  const f=fixture(t);f.restart();f.pause();for(let i=0;i<1010;i++)f.turn(i);f.resume()
  f.setReader(async(req,signal)=>{f.requests.push(req);assert.equal(signal.aborted,false);const start=Math.max(0,req.beforeSeq-50);return {cursor:req.throughSeq,hasMore:start>0,records:f.log.filter(e=>e.seq>=start&&e.seq<req.beforeSeq).map(event=>({type:'event',event}))}})
