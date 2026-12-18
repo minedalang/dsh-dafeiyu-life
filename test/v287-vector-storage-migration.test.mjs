@@ -31,10 +31,10 @@ test('split old user migrates in active memory partition; cold backup and exact 
  assert.equal(await index.initialize(),true);assert.equal(index.status().storageSchema,2);assert.deepEqual(readFileSync(join(old,'manifest.json')),oldMarker)
  const path=storageDataPath(root,'embedding-memory-index',VECTOR_DB);assert.equal(path,join(target,'embedding-memory-index',VECTOR_DB));assert.equal(readVectorDatabase(path).rows.size,1)
  const verified=verifyRelocatedLifeMemory({root});assert.equal(verified.ready,true,JSON.stringify(verified));assert.equal(verified.checks.vectors.files,1)
- const snapshot=join(tmp,'cold');createSplitColdSnapshot({root,destination:snapshot,stoppedConfirmed:true,checkStopped:stop});assert.equal(verifySplitColdSnapshot(snapshot).partitions,2)
+ const snapshot=join(tmp,'cold');createSplitColdSnapshot({root,destination:snapshot,stoppedConfirmed:true,checkStopped:stop});const coldCheck=verifySplitColdSnapshot(snapshot);assert.equal(coldCheck.partitions,2);assert.deepEqual(coldCheck.vectorIndex,{state:'ready',schema:2,entries:1,dimension:2})
  assert.deepEqual(readFileSync(join(snapshot,'partitions','v1-memory','embedding-memory-index',VECTOR_DB)),readFileSync(path))
  const portable=createLifeMemoryBackup(root);assert.ok(Object.keys(portable.files).every(k=>!k.startsWith('embedding-memory-index/')))
- assert.equal(restoreSplitColdSnapshot({root,snapshot,stoppedConfirmed:true,confirm:'RESTORE_FULL_DSH_STATE',checkStopped:stop}).restored,true)
+ const restored=restoreSplitColdSnapshot({root,snapshot,stoppedConfirmed:true,confirm:'RESTORE_FULL_DSH_STATE',checkStopped:stop});assert.equal(restored.restored,true);assert.deepEqual(restored.vectorIndex,coldCheck.vectorIndex)
  const reopened=createEmbeddingMemoryIndex({dataDir:root,dimension:2,modelId:'fixture',provider});assert.equal(await reopened.initialize(),true);assert.deepEqual((await reopened.search('合成',rows,{readOnly:true})).items.map(x=>x.id),['memory:one'])
 }))
 test('relocation validates derived IDs against actual forgetting; fuzzy episode is not revoked with visual detail',()=>fixture(async({tmp,root})=>{
