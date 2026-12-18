@@ -1768,3 +1768,108 @@ for(const mode of ['inner','owner','revoke','inner-forget','host-forget','rest',
   assert.equal(r.store.retainedThoughts(scope).length,['inner','miss','switch'].includes(mode)?2:1)
  }finally{gateway.close()}
 }))
+
+// CP6: do not freeze memory at the beginning of a Life window. The real host
+// outbox/Gateway projection, not a read intention or a pending receipt, decides
+// what the next existing choice and selected owner/private branch may recall.
+for(const mode of ['inner','owner','primary-owner','pending','forget-before-choice','inner-forget','host-forget','rest','search','search-forget'])test('CP6 fresh public action continuity: '+mode,()=>temp(async dir=>{
+ const {verifiedLifeActionEvent}=await import('../lib/life-action-memory.mjs')
+ const {createLifeMemoryCoordinator}=await import('../lib/life-memory-coordinator.mjs')
+ const secret='PRIVATE_ACTION_HISTORY_SENTINEL',foreign='FOREIGN_ACTION_HISTORY_SENTINEL',words='本轮新进入记忆的已公开本人表达'
+ let r,clock=T,privateCalls=0,handed=0,reads=0,choicePrompt='',searchPrompt='',turn=0
+ const messages=[],cfg={...config(),ownerSpontaneousChatEnabled:true,mainSessionId:'main',mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:15}
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>scope,getConfig:()=>cfg,now:()=>clock})
+ try{
+  const coordinator=createLifeMemoryCoordinator({dataDir:dir,memoryGateway:gateway,lifeReflection:{addEvents:()=>({ok:true})},getAccountTag:()=>scope,now:()=>clock})
+  const proof=(action,accountTag,sourceId,extra={})=>verifiedLifeActionEvent({action,accountTag,sourceId,at:T-1000,verified:true,...extra})
+  assert.equal(gateway.recordEvents([proof('share_video',scope,'cp6-private',{bvid:BV,title:secret,recipientUid:'12345'}),proof('read_video_metadata','f'.repeat(16),'cp6-foreign',{bvid:OTHER,title:foreign})]).added,2)
+  if(mode==='primary-owner')assert.equal(gateway.recordEvents([proof('dynamic_post',scope,'cp6-primary')]).added,1)
+  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8'),start=source.indexOf('    getLifeCompletedActions:('),end=source.indexOf('    runOwnerChat:async(',start)
+  const adapters=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','return ({'+source.slice(start,end)+'})')(cfg,{generation:()=>0,status:()=>({blocked:false})},()=>scope,{current:()=>true},gateway)
+  const rs=source.indexOf('  const rememberVerifiedLifeAction='),re=source.indexOf('  // One-time per bound account migration',rs)
+  const remember=new Function('verifiedLifeActionEvent','trustedLifeAccountTag','lifeMemoryCoordinator',source.slice(rs,re)+'\nreturn rememberVerifiedLifeAction')(verifiedLifeActionEvent,()=>scope,coordinator)
+  const agent={id:'main',followup:async m=>messages.push(m)}
+  const bridge=createMainSessionBridge({dataDir:dir,agents:{get:id=>id==='main'?agent:null,list:()=>[agent]},getConfig:()=>cfg,getAccountTag:()=>scope,now:()=>T,getWatched:()=>[],getComments:()=>({rows:[]}),logger:{warn(){}}})
+  const begin=source.indexOf('    runOwnerChat:async('),finish=source.indexOf('    // The planner can prioritize',begin)
+  const host=()=>new Function('cfg','refreshCfg','isLocalOwnerContactScope','trustedLifeAccountTag','accountBinding','mainSessionBridge','lifeAgentEvents','return ({'+source.slice(begin,finish)+'}).runOwnerChat')(cfg,()=>{},()=>false,()=>scope,{generation:()=>0},bridge,r.events)
+  r=rig(dir,{native:true,seedThoughts:[secret],homeEnabled:mode!=='primary-owner',primaryChoice:mode==='primary-owner'?()=>({action:'talk_to_owner',id:'owner-idle',reason:'想交流之前的经历'}):null,choices:['inspect_exploration','inner'],onSearchPrompt:p=>{searchPrompt=p;if(mode==='search-forget'){clock+=400*86400000;return {action:'search',topic:'纸飞机的飞行原理'}}return {action:'stop'}},searchMemory:{
+   getLifeCompletedActions:adapters.getLifeCompletedActions,getLifePublicWords:adapters.getLifePublicWords,
+   onVerifiedRead:async p=>{reads++;if(mode==='pending')return {ok:false,pending:1};const result=await remember(p);assert.equal(result.ok,true);assert.equal(gateway.recordEvents([{kind:'comment',accountTag:scope,bvid:OTHER,key:'comment:cp6-fresh',text:words,at:T}]).added,1);return result},
+   getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req),
+   getOwnerChatReadiness:()=>{const idle=bridge.idleContactCandidate(scope);return {...idle,mainAvailable:idle.eligible,idleEligible:idle.eligible,idleSourceKey:idle.sourceKey}},
+   runOwnerChat:async input=>{handed++;if(mode==='host-forget')clock+=400*86400000;return host()(input)}
+  },onContinuationPrompt:(p,action,id)=>{
+   if(p.startsWith('【Life 自主选择后的私域独处】')){privateCalls++;if(mode==='inner-forget')clock+=400*86400000;return {action:'consider_inner_life',intention_updates:[{op:'retain',text:'想继续了解刚才的公开作品'}]}}
+   if(action==='inspect_exploration')return {action,id,bvid:BV}
+   if(++turn>1)return {action:'stop',stopReasonCode:'rest'}
+   choicePrompt=p
+   if(['search','search-forget'].includes(mode))return {action:'search_public_topic',id}
+   if(mode==='forget-before-choice')clock+=400*86400000
+   if(mode==='rest')return {action:'stop',stopReasonCode:'rest'}
+   return ['owner','host-forget','forget-before-choice'].includes(mode)?{action:'talk_to_owner',id:'owner-idle',reason:'想自然聊聊浏览的经历'}:{action:'consider_inner_life'}
+  }})
+  const result=await r.planner.tick()
+  if(mode==='primary-owner'){
+   assert.equal(result.result,'owner-chat-queued');assert.equal(reads,0);assert.equal(messages.length,1)
+   assert.match(messages[0].content[0].text,/"action":"dynamic_post"/);assert.ok(!messages[0].content[0].text.includes(secret));return
+  }
+  assert.equal(reads,1);assert.deepEqual(r.calls,['home','metadata'])
+  const stateLine=choicePrompt.split('\n').find(l=>l.startsWith('【Life 当前状态与兴趣证据】'))
+  assert.ok(stateLine,JSON.stringify(result))
+  const world=JSON.parse(stateLine.slice(stateLine.indexOf('；{')+1))
+  assert.equal(world.recentCompletedPublicActions?.[0]?.action,mode==='pending'?undefined:'read_video_metadata')
+  assert.equal(world.recentPublicWords?.[0]?.ownText,mode==='pending'?undefined:words)
+  assert.ok(!choicePrompt.includes(secret)&&!choicePrompt.includes(foreign))
+  if(['search','search-forget'].includes(mode)){
+   assert.ok(searchPrompt.includes(words));assert.ok(!searchPrompt.includes(secret)&&!searchPrompt.includes(foreign)&&!searchPrompt.includes('"action":"read_video_metadata"'))
+   assert.equal(r.modelCalls,mode==='search'?5:4);assert.equal(handed,0);assert.equal(privateCalls,0);if(mode==='search-forget')assert.equal(result.continuation.reason,'public-search-scope-changed');return
+  }
+  assert.equal(privateCalls,['inner','pending','inner-forget'].includes(mode)?1:0)
+  if(privateCalls){const p=r.prompts.at(-1);assert.equal(p.includes('"action":"read_video_metadata"'),mode!=='pending');assert.equal(p.includes(words),mode!=='pending');assert.ok(p.includes(secret)&&!p.includes(foreign))}
+  assert.equal(handed,['owner','host-forget'].includes(mode)?1:0);assert.equal(messages.length,mode==='owner'?1:0)
+  if(messages.length){const p=messages[0].content[0].text;assert.match(p,/"action":"read_video_metadata"/);assert.ok(p.includes(words)&&!p.includes(secret)&&!p.includes(foreign));assert.equal(result.continuation.reason,'owner-contact-branch-queued')}
+  assert.equal(r.store.retainedThoughts(scope).length,['inner','pending'].includes(mode)?2:1)
+  assert.equal(r.modelCalls,privateCalls?4:3)
+ }finally{gateway.close()}
+}))
+
+for(const mode of ['verified','unknown'])test('CP6 fresh public write reaches aftercare only with verified Gateway evidence: '+mode,()=>temp(async dir=>{
+ const {verifiedLifeActionEvent}=await import('../lib/life-action-memory.mjs')
+ let r,writes=0,aftercare='',privatePrompt=''
+ const ownWords='这段公开作品让我想继续观察纸飞机的飞行。'
+ const cfg={...config(),mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:15}
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>scope,getConfig:()=>cfg,now:()=>T})
+ try{
+  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8'),start=source.indexOf('    getLifeCompletedActions:('),end=source.indexOf('    runOwnerChat:async(',start)
+  const adapters=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','return ({'+source.slice(start,end)+'})')(cfg,{generation:()=>0,status:()=>({blocked:false})},()=>scope,{current:()=>true},gateway)
+  r=rig(dir,{native:true,searchMemory:{getLifeCompletedActions:adapters.getLifeCompletedActions,getLifePublicWords:adapters.getLifePublicWords,getLifePublicWriteVoice:()=> '统一角色公开表达',getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req),
+   executeLifeWrite:async(choice,tag,{decisionCurrent})=>{
+    writes++;assert.equal(decisionCurrent(),true);assert.equal(tag,scope);assert.equal(choice.action,'comment_video');assert.equal(choice.text,ownWords)
+    if(mode==='unknown')return {ok:false,status:'uncertain'}
+    // The offline sender substitutes the platform receipt, as in other
+    // continuation tests; only its verified result writes the original Gateway.
+    const event=verifiedLifeActionEvent({action:'video_comment',accountTag:scope,sourceId:'cp6-write-confirmed',bvid:BV,title:'实际核验标题',at:T,verified:true})
+    assert.equal(gateway.recordEvents([event,{kind:'comment',key:'comment:cp6-write-confirmed',accountTag:scope,bvid:BV,text:choice.text,at:T}]).added,2)
+    return {ok:true,status:'verified'}
+   }
+  },hostReply:(p,max,n)=>{
+   if(p.startsWith('【Life 独立公开措辞】'))return JSON.stringify({parameters:[{action:'comment_video',text:ownWords}]})
+   if(p.startsWith('【Life 自主选择后的私域独处】')){privatePrompt=p;return '{"action":"consider_inner_life"}'}
+   if(n===0)return '{"action":"browse_home"}'
+   const id=r.store.continuations()[0]?.id
+   if(n===1)return JSON.stringify({action:'inspect_exploration',id,bvid:BV})
+   if(n===2)return JSON.stringify({action:'observe_video',id,bvid:BV,viewDepth:'standard'})
+   if(n===3)return JSON.stringify({action:'comment_video',id,bvid:BV})
+   aftercare=p;return '{"action":"consider_inner_life"}'
+  }})
+  Object.assign(r.cfg,{autoComment:true,commentDailyLimit:5,commentPerRound:1})
+  const result=await r.planner.tick()
+  assert.equal(writes,1);assert.deepEqual(r.calls,['home','metadata','selection','visual'])
+  if(mode==='unknown'){
+   assert.equal(result.continuation.reason,'write-unverified');assert.equal(aftercare,'');assert.equal(privatePrompt,'');assert.equal(gateway.recentPublicActionContext({accountTag:scope}).length,0);assert.equal(r.modelCalls,5)
+  }else{
+   assert.ok(aftercare.includes('"action":"video_comment"')&&aftercare.includes(ownWords),JSON.stringify(result))
+   assert.ok(privatePrompt.includes('"action":"video_comment"')&&privatePrompt.includes(ownWords));assert.equal(r.modelCalls,7);assert.equal(result.continuation.reason,'inner-life-considered')
+  }
+ }finally{gateway.close()}
+}))
