@@ -158,7 +158,7 @@ test('a verified search can lead to a verified video and creator read in one Lif
  const result=await x.planner.tick()
  assert.equal(result.action,'begin_exploration')
  assert.equal(result.result,'verified-search-results')
- assert.deepEqual(result.continuation,{considered:3,executed:2,reason:'fish-chose-rest',stopReasonMissing:true})
+ assert.deepEqual(result.continuation,{considered:3,executed:2,reason:'fish-chose-rest',stopReasonMissing:true,thoughtReceipt:{status:'not-applicable',code:'no-offered-thoughts',changed:0}})
  assert.equal(x.calls,4);assert.equal(x.reads,1);assert.equal(x.creators,1)
  assert.equal(x.life.status().intentions.find(row=>row.source==='interest-milestone').receipt,'model-stop-reason-missing')
  const state=x.planner.status()

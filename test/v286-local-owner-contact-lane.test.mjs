@@ -247,6 +247,21 @@ test('local thought status is only the current local scope, even while master is
  readScope='';assert.deepEqual(store.status({localOnly:true}).retainedThoughts,[])
 })
 
+
+test('local mixed solitude exposes a rejected thought write without misreporting the solitude choice',async t=>{
+ const summary='本地经历：想研究纸飞机的气流',thought='本地私密想法：想慢慢理解风的方向'
+ const x=plannerFixture(t,{extra:{getLocalInnerExperiences:()=>({rows:[{summary}],isCurrent:()=>true}),
+  updateRetainedThoughts:()=>({ok:false,error:'life-opportunities-ledger-busy'})},answer:p=>p.startsWith('【Life 自主选择后的私域独处】')?
+  JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'retain',text:'下次继续想想风的方向'}]}):'{"action":"consider_inner_life"}'})
+ assert.equal(x.ledger.updateThoughts({accountTag:SCOPE,offered:[],updates:[{op:'retain',text:thought}],isCurrent:()=>true}).ok,true)
+ const result=await x.planner.tick()
+ assert.equal(result.ok,true)
+ assert.equal(result.result,'inner-life-considered')
+ assert.deepEqual(result.thoughtReceipt,{status:'rejected',code:'storage-busy',changed:0})
+ assert.deepEqual(x.ledger.retainedThoughts(SCOPE).map(row=>row.text),[thought])
+ assert.equal(x.modelCalls,2)
+})
+
 for(const mode of ['revise','release','retain','skip','contact','budget','source-revoked','thought-revoked','generation'])test('local mixed contact and solitude separates private content: '+mode,async t=>{
  const summary='合成主人本地经历：想研究纸飞机的气流。',thought='合成本地私密想法：想慢慢理解风的方向',revised='准备换一个角度继续思考气流';let x,live=true,privateCalls=0
  x=plannerFixture(t,{extra:{getLocalInnerExperiences:()=>({rows:[{summary}],isCurrent:()=>live})},answer:p=>{

@@ -244,3 +244,63 @@ test('ambiguous, contradictory, other channel and account-changed results remain
   assert.equal((await tx.execute(switchedBack,async()=>{x.account(B);x.account(A);return quotaDenied})).no_retry,true)
   assert.equal((await tx.execute(switchedBack,async()=>quotaDenied)).reason,'social-send-already-reserved')
 })
+
+
+test('directory-sync failure after platform success leaves an uncertain non-replayable transaction',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'dsh-sendtx-durability-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  let fail=false,calls=0
+  const tx=createSocialSendTransaction({dataDir:dir,getAccountTag:()=>A,now:()=>1000000,
+    syncDirectory:()=>{if(fail)throw Error('injected directory fsync failure')}})
+  const result=await tx.execute({channel:'dm',eventKey:'dm:durability:1'},async()=>{
+    calls++;fail=true
+    return {ok:true,receiptId:'platform-receipt-secret'}
+  })
+  assert.equal(result.ok,false)
+  assert.equal(result.no_retry,true)
+  assert.equal(result.reason,'social-send-result-uncertain')
+  assert.equal(calls,1)
+  assert.equal(tx.inspect().channels.dm.uncertain,1,
+    'the post-send state remains visibly uncertain after the atomic replacement')
+  fail=false
+  const retry=await tx.execute({channel:'dm',eventKey:'dm:durability:1'},async()=>{
+    calls++;return {ok:true,receiptId:'duplicate'}
+  })
+  assert.equal(retry.reason,'social-send-already-reserved')
+  assert.equal(calls,1,'directory durability uncertainty cannot cause a second platform send')
+})
+
+
+test('pre-send directory-sync failure keeps the opaque reservation and never enters the platform adapter',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'dsh-sendtx-preflight-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  let syncs=0,calls=0
+  const tx=createSocialSendTransaction({dataDir:dir,getAccountTag:()=>A,now:()=>1000000,
+    syncDirectory:()=>{syncs++;if(syncs===5)throw Error('injected prepared-record directory sync failure')}})
+  const params={channel:'dm',eventKey:'dm:preflight-durability:1'}
+  const result=await tx.execute(params,async()=>{calls++;return {ok:true,receiptId:'must-not-send'}})
+  assert.equal(result.ok,false)
+  assert.equal(result.no_retry,true)
+  assert.equal(result.reason,'social-transaction-preflight-incomplete')
+  assert.equal(calls,0,'the platform adapter is entered only after durable reservation and attempted state')
+  assert.equal((await tx.execute(params,async()=>{calls++;return {ok:true,receiptId:'duplicate'}})).reason,
+    'social-send-already-reserved')
+  assert.equal(calls,0)
+})
+
+
+test('a failed parent-directory sync is retried even when the directory is already visible',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'dsh-sendtx-parent-retry-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  let syncs=0,calls=0
+  const tx=createSocialSendTransaction({dataDir:dir,getAccountTag:()=>A,now:()=>1000000,
+    syncDirectory:()=>{syncs++;if(syncs===1)throw Error('injected parent directory sync failure')}})
+  const params={channel:'dm',eventKey:'dm:parent-sync-retry:1'}
+  const first=await tx.execute(params,async()=>{calls++;return {ok:true,receiptId:'first'}})
+  assert.equal(first.reason,'social-transaction-storage-unsafe')
+  assert.equal(calls,0,'the first attempt fails before creating a per-message transaction or calling the platform')
+  const second=await tx.execute(params,async()=>{calls++;return {ok:true,receiptId:'second'}})
+  assert.equal(second.ok,true)
+  assert.equal(calls,1)
+  assert.ok(syncs>=7,'existing parent entries are synchronized again before the send')
+})

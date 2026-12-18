@@ -995,7 +995,7 @@ test('ordinary inner-life-only decision revises, sees revised thought next windo
   assert.doesNotMatch(p,/"action":"(?:browse_home|search_public_topic|reflect|talk_to_owner)"/)
   return {action:'consider_inner_life',intention_updates:[n++===0?{op:'revise',id:row.id,text:revised}:{op:'release',id:row.id}]}
  }})
- const first=await r.planner.tick();assert.equal(first.result,'inner-life-considered');assert.equal(r.calls,1);assert.equal(r.external,0)
+ const first=await r.planner.tick();assert.equal(first.result,'inner-life-considered');assert.equal(first.thoughtReceipt.status,'saved');assert.equal(first.thoughtReceipt.changed,1);assert.equal(r.calls,1);assert.equal(r.external,0)
  assert.equal(r.store.retainedThoughts(scope)[0].text,revised)
  assert.equal(r.events.status().timeline[0].action,'consider_inner_life')
  assert.equal(r.events.status().timeline[0].result,'inner-life-considered')
@@ -1005,6 +1005,44 @@ test('ordinary inner-life-only decision revises, sees revised thought next windo
  r.advance();assert.equal((await r.planner.tick()).result,'inner-life-considered');assert.deepEqual(r.store.retainedThoughts(scope),[])
  r.advance();assert.equal((await r.planner.tick()).skipped,'nothing-to-do');assert.equal(r.calls,2);assert.equal(r.external,0)
 }))
+
+test('inner-life completion and thought persistence are reported independently when the write is rejected',()=>temp(async dir=>{
+ const original='想慢慢理解纸飞机为什么绕过木桌',revised='下次想起纸飞机时再想想气流'
+ const r=innerLifeRig(dir,{reply:({p,store})=>{
+  const row=store.retainedThoughts(scope)[0]
+  assert.ok(p.includes(row.text))
+  return {action:'consider_inner_life',intention_updates:[{op:'revise',id:row.id,text:revised}]}
+ },extra:{updateRetainedThoughts:()=>({ok:false,error:'life-opportunities-ledger-busy'})}})
+ const result=await r.planner.tick()
+ assert.equal(result.ok,true,'the voluntary inner-life choice completed even though its optional write did not')
+ assert.equal(result.result,'inner-life-considered')
+ assert.deepEqual(result.thoughtReceipt,{status:'rejected',code:'storage-busy',changed:0})
+ assert.equal(r.store.retainedThoughts(scope)[0].text,r.marker,'a failed persistence receipt must not pretend the revision was saved')
+ const recent=JSON.parse(readFileSync(join(dir,'autonomous-planner.json'),'utf8')).recent.at(-1)
+ assert.equal(recent.thoughtPersistence,'rejected')
+ assert.doesNotMatch(JSON.stringify(recent),/纸飞机|气流/)
+}))
+
+
+test('inner-life persistence exception is reported as unknown and is never retried automatically',()=>temp(async dir=>{
+ let writes=0
+ const r=innerLifeRig(dir,{reply:({store})=>({action:'consider_inner_life',intention_updates:[{op:'revise',id:store.retainedThoughts(scope)[0].id,text:'另一个角度继续思考'}]}),
+  extra:{updateRetainedThoughts:()=>{writes++;throw Error('post-rename durability result unknown')}}})
+ const result=await r.planner.tick()
+ assert.equal(result.result,'inner-life-considered')
+ assert.deepEqual(result.thoughtReceipt,{status:'unknown',code:'write-outcome-unknown',changed:0})
+ assert.equal(writes,1)
+ assert.equal(r.calls,1)
+}))
+
+test('inner-life without a requested thought update reports no write attempt rather than persistence success',()=>temp(async dir=>{
+ const r=innerLifeRig(dir,{reply:()=>({action:'consider_inner_life'})})
+ const result=await r.planner.tick()
+ assert.equal(result.result,'inner-life-considered')
+ assert.deepEqual(result.thoughtReceipt,{status:'not-requested',code:'not-proposed',changed:0})
+ assert.equal(r.store.retainedThoughts(scope).length,1)
+}))
+
 test('inner life is optional: skip remains rest, omission preserves thought, no empty-account model call',()=>temp(async dir=>{
  for(const [name,seed,action,result] of [['rest',true,'skip','voluntary-rest'],['quiet',true,'consider_inner_life','inner-life-considered'],['empty',false,'skip','no-actionable-options']]){
   const r=innerLifeRig(mkdtempSync(join(dir,name+'-')),{seed,reply:()=>({action})})

@@ -8,9 +8,9 @@ import {createLifeWillingness} from '../lib/life-willingness.mjs'
 import {createLifeWillingnessAdmission,inspectLifeWillingnessAdmissionOffline,recoverLifeWillingnessOffline} from '../lib/life-willingness-admission.mjs'
 const ACCOUNT='a'.repeat(16),OTHER='b'.repeat(16)
 const offer=(id='observation')=>({sourceKey:'verified-public-data:1',scene:'main',candidates:[{id,kind:'reflect',label:'反思已记录的经历'}]})
-const build=(dir,{scope=ACCOUNT,clock=Date.now,invoke=async()=>JSON.stringify({action:'act',candidateId:'observation',reason:'想要反思'})}={})=>createLifeWillingness({
+const build=(dir,{scope=ACCOUNT,clock=Date.now,invoke=async()=>JSON.stringify({action:'act',candidateId:'observation',reason:'想要反思'}),syncDirectory}={})=>createLifeWillingness({
   dataDir:dir,getAccountTag:()=>scope,now:clock,enabled:()=>true,beginTrace:()=>({step(){},finish(){}}),
-  getContext:()=>({voice:'身份语境',world:{}}),invokeModel:invoke,opportunityWindowMs:0
+  getContext:()=>({voice:'身份语境',world:{}}),invokeModel:invoke,opportunityWindowMs:0,...(syncDirectory?{syncDirectory}:{})
 })
 const temp=t=>{const dir=mkdtempSync(join(tmpdir(),'dsh-life-dev9-'));t.after(()=>rmSync(dir,{force:true,recursive:true}));return dir}
 
@@ -179,4 +179,42 @@ test('dev130 repeated approval cannot reset an already consumed durable proof',t
  at+=11*60_000
  assert.equal(a.acquire(ACCOUNT).reason,'life-choice-review-required')
  assert.equal(a.acquire(OTHER).ok,true)
+})
+
+
+test('directory-sync uncertainty after admission rename never frees an approved-used claim',t=>{
+  const dir=temp(t);let fail=false,at=Date.now()
+  const admission=createLifeWillingnessAdmission({dataDir:dir,now:()=>at,syncDirectory:()=>{if(fail)throw Error('injected directory sync failure')}})
+  const acquired=admission.acquire(ACCOUNT)
+  assert.equal(acquired.ok,true)
+  assert.equal(admission.approve(ACCOUNT,acquired.token).ok,true)
+  fail=true
+  assert.deepEqual(admission.markUsed(ACCOUNT,acquired.token),{ok:false,reason:'life-admission-durability-unknown'})
+  const raw=JSON.parse(readFileSync(join(dir,'life-willingness-admission.json'),'utf8'))
+  const claim=Object.values(raw.claims)[0]
+  assert.equal(claim.used,true,'rename-visible consumption is conservatively retained')
+  at+=11*60_000
+  assert.equal(admission.acquire(ACCOUNT).reason,'life-choice-review-required',
+    'unknown durability must not turn an approved/used decision into a fresh choice')
+})
+
+
+test('Life never enters an action adapter when used-claim directory durability is unknown',async t=>{
+  const dir=temp(t);let fail=false,adapterCalls=0,syncs=0
+  const actor=build(dir,{syncDirectory:fd=>{syncs++;if(fail)throw Error('injected markUsed directory sync failure')}})
+  const choice=await actor.decide(offer())
+  assert.equal(choice.ok,true)
+  fail=true
+  const verified=actor.verify(choice.proof,'reflect')
+  assert.deepEqual(verified,{ok:false,reason:'life-admission-durability-unknown'})
+  if(verified.ok){adapterCalls++}
+  assert.equal(adapterCalls,0)
+  const visible=JSON.parse(readFileSync(join(dir,'life-willingness-admission.json'),'utf8'))
+  assert.equal(Object.values(visible.claims)[0].used,true,
+    'the visible used claim is not mistaken for an unused approval')
+  fail=false
+  assert.equal(actor.receipt(choice.proof,{status:'not-sent'}).ok,true,
+    'the same live process can safely settle not-sent because verify never granted the adapter')
+  assert.equal(actor.status().admission.held,false)
+  assert.ok(syncs>=4)
 })
