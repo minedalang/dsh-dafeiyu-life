@@ -9271,6 +9271,7 @@ logger:{warn:m=>log('社交意图：'+m)}
         allowed:trusted&&cfg.masterEnabled===true,pausedByMaster:trusted&&cfg.masterEnabled!==true}
     },
     getAgent:()=>mainSessionBridge?.boundLiveAgent(),
+    onOwnerExpression:proof=>mainSessionBridge?.observeOwnerExpression(proof),
     recovery:createMainSessionRecovery({dataDir:stateDir}),
     confirmQueuedReceipts:input=>lifeMemory?.confirmMainSessionSettlements(input)||[],
     discoverQueuedReceipts:async input=>{

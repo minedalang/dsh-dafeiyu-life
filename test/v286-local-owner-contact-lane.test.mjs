@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {projectInnerLifeReceipt} from '../lib/life-decision-trace.mjs'
 import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
 import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
@@ -283,6 +284,14 @@ for(const mode of ['revise','release','retain','skip','contact','budget','source
  if(mode!=='retain')assert.ok(x.ledger.updateThoughts({accountTag:SCOPE,offered:[],updates:[{op:'retain',text:thought}],isCurrent:()=>true}).ok)
  if(mode==='budget')x.cfg.autonomousPlannerDailyLimit=1
  const out=await x.planner.tick();assert.equal(out.result,mode==='skip'?'voluntary-rest':mode==='contact'?'owner-chat-queued':['source-revoked','thought-revoked','generation'].includes(mode)?'local-scope-changed':'inner-life-considered',JSON.stringify(out))
+ const trace=x.traces.filter(row=>row.stage).map(({stage,...row})=>({type:stage,...row}))
+ const menu=trace.find(row=>row.type==='model-input');assert.ok(menu.menuActions.includes('consider_inner_life'))
+ if(!['skip','contact'].includes(mode)){
+  const receipt=projectInnerLifeReceipt({steps:trace})
+  assert.ok(receipt)
+  assert.equal(trace.filter(row=>row.type==='model-choice'&&row.action==='consider_inner_life').length,1)
+  assert.equal(receipt.state,['source-revoked','thought-revoked','generation'].includes(mode)?'interrupted':'considered')
+ }
  const expanded=!['skip','contact','budget'].includes(mode);assert.equal(privateCalls,expanded?1:0);assert.equal(x.modelCalls,expanded?2:1);assert.equal(x.planner.status().runs,expanded?2:1)
  assert.equal(x.ownerCalls,mode==='contact'?1:0);assert.deepEqual(x.ledger.retainedThoughts(SCOPE).map(r=>r.text),['release','thought-revoked'].includes(mode)?[]:['revise','retain'].includes(mode)?[revised]:[thought]);assert.ok(!JSON.stringify(x.planner.status()).includes(summary))
 })

@@ -138,7 +138,7 @@ out.mkdir(parents=True, exist_ok=True)
 
 
 PRIVATE_DIAGNOSTIC_OUTPUTS = {'dm-expression-overview.json','dm-inbound-outcomes.json',
-    'dm-life-queue-summary.json','natural-chat-diagnostics.json'}
+    'dm-life-queue-summary.json','natural-chat-diagnostics.json','life-continuity-diagnostics.json'}
 
 def dump(name, obj):
     if exclude_private and name in PRIVATE_DIAGNOSTIC_OUTPUTS:
@@ -630,6 +630,9 @@ video_diag={'roundsRecorded':len(rounds),
 dump('video-agent-rounds.json',video_diag)
 
 trace_rows=[]
+inner_menus=collections.Counter()
+inner_choices=collections.Counter()
+inner_evidence=collections.Counter()
 recall_trace=collections.Counter()
 recall_totals=collections.Counter()
 video_home_offered=0
@@ -658,6 +661,20 @@ if trace_root.is_dir():
             for key in ('provided','observations'):
                 value=s.get(key)
                 if isinstance(value,int) and not isinstance(value,bool) and value>=0:recall_totals[kind+'/'+label+'/'+key]+=value
+        for s in steps:
+            if not isinstance(s,dict):continue
+            if s.get('type')=='model-input' or s.get('type')=='model-call' and s.get('action')=='life-continuation':
+                menu=summary_menu(s)
+                if 'consider_inner_life' in menu:inner_menus['inner-life']+=1
+                if 'talk_to_owner' in menu:inner_menus['owner-contact']+=1
+            if s.get('type')=='model-choice' and s.get('code') in ('valid','model-accepted'):
+                if s.get('action') in ('consider_inner_life','talk_to_owner','skip'):
+                    inner_choices[s['action']]+=1
+            if s.get('type')=='context-evidence' and s.get('kind') in ('private-inner-experiences','inner-life-persistence','retained-thoughts','recognition-update'):
+                # Only original finite diagnostic codes, never model text.
+                label=s.get('code')
+                if label in ('offered-after-choice','not-expanded-budget-or-scope','not-delivered','response-unavailable','format-rejected','scope-changed','saved','rejected','unknown','not-requested','not-applicable','not-attempted','offered','offered-empty','recorded','not-proposed','empty-updates','reference-changed','scope-or-format-rejected','storage-busy','storage-unavailable','write-rejected','write-outcome-unknown'):
+                    inner_evidence[s['kind']+'/'+label]+=1
         row['stepKinds']=dict(collections.Counter(s.get('type') for s in steps
                          if isinstance(s,dict) and code(s.get('type'))))
         row['offeredVideoAgent']=any('browse_home' in summary_menu(s) or
@@ -969,6 +986,41 @@ dump('natural-chat-diagnostics.json',{
     'notProofOf':['Naturalness or coherence of reply text','Model privately considered a new topic',
                   'A post-send bubble was generated on older builds lacking stage fields'],
     'source':'Per-account runtime records, not separate DM permission or platform send receipts'})
+
+# Aggregate source/claim coverage only. No host IDs, session names, account
+# tags, thought text, timestamps of individual contacts or model words.
+bridge_ledger=read_json(root/'main-session-memory.json',2*1024*1024)
+host_claims=collections.Counter()
+host_expression=collections.Counter()
+if isinstance(bridge_ledger,dict) and bridge_ledger.get('version')==1:
+    for field,lane in (('ownerChatAttempts','owner-contact'),('shortPauseAttempts','short-pause')):
+        rows=bridge_ledger.get(field,[])
+        if not isinstance(rows,list):continue
+        for item in rows:
+            if not isinstance(item,dict) or field=='ownerChatAttempts' and item.get('channel')!='main':continue
+            status=item.get('status')
+            host_claims[lane+'/'+(status if status in ('reserved','queued','confirmed','unknown','blocked','partial','skipped') else 'unknown-status')]+=1
+            expression=item.get('expression')
+            evidence=expression.get('status') if isinstance(expression,dict) else None
+            coverage=evidence if evidence in ('text-observed','no-text-observed') else 'notification-bound-no-observation' if item.get('notificationId') and item.get('observationScope') else 'legacy-or-no-bound-notification'
+            host_expression[lane+'/'+coverage]+=1
+thought_coverage=collections.Counter()
+thought_count=0
+thought_root=root/'life-opportunities'
+if thought_root.is_dir():
+    for path in thought_root.glob('*.json'):
+        ledger=read_json(path,1024*1024)
+        if not isinstance(ledger,dict):thought_coverage['unavailable']+=1;continue
+        if ledger.get('version')==3 and isinstance(ledger.get('thoughts'),list):
+            thought_coverage['thought-ledger-present']+=1
+            thought_count+=len(ledger['thoughts'])
+        else:thought_coverage['legacy-or-unsupported']+=1
+dump('life-continuity-diagnostics.json',{
+    'traceFiles':len(trace_rows),'menuOccurrences':dict(inner_menus),'actualChoiceOccurrences':dict(inner_choices),
+    'privateEvidenceOccurrences':dict(inner_evidence),'retainedThoughtLedgerCoverage':dict(thought_coverage),
+    'retainedThoughtRows':thought_count,'hostClaimLedgerAvailable':isinstance(bridge_ledger,dict) and bridge_ledger.get('version')==1,
+    'hostClaims':dict(host_claims),'hostExpressionCoverage':dict(host_expression),
+    'note':'Bounded recorded occurrences, not decision rates or lifetime totals. Queued is host acceptance, not delivery. No text observed is not evidence of voluntary silence. Older or unbound rows remain unproven.'})
 
 # Model usage counts and polling can be influenced by rest, budgets, network and backoff.
 model_files=list((root/'model-invocations').glob('*.jsonl')) if (root/'model-invocations').is_dir() else []
@@ -1678,7 +1730,7 @@ sys.exit(0)
     $extra = Get-ChildItem -LiteralPath $generated -Recurse -Force -File -ErrorAction Stop
     foreach ($file in $extra) {
       $rel = $file.FullName.Substring($generated.Length + 1).Replace('\','/')
-      if ($env:BILI_EXPORT_EXCLUDE_PRIVATE -eq '1' -and $rel -match '(^|/)(dm-[^/]*|owner-dm-[^/]*|unified-life-dm-[^/]*|dm-expression-overview\.json|dm-inbound-outcomes\.json|dm-life-queue-summary\.json|natural-chat-diagnostics\.json)$') { continue }
+      if ($env:BILI_EXPORT_EXCLUDE_PRIVATE -eq '1' -and $rel -match '(^|/)(dm-[^/]*|owner-dm-[^/]*|unified-life-dm-[^/]*|dm-expression-overview\.json|dm-inbound-outcomes\.json|dm-life-queue-summary\.json|natural-chat-diagnostics\.json|life-continuity-diagnostics\.json)$') { continue }
       if ($rel.StartsWith('sqlite-snapshots/')) { $rel = $rel.Substring('sqlite-snapshots/'.Length) }
       if ($rel.StartsWith('_expanded-state/')) { $rel = $rel.Substring('_expanded-state/'.Length) }
       try {

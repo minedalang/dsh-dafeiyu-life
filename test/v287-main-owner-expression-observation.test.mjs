@@ -1,0 +1,140 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync,rmSync,readFileSync,writeFileSync,renameSync,mkdirSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {createMainSessionRecovery} from '../lib/main-session-recovery.mjs'
+import {createMainSessionSource} from '../lib/main-session-source.mjs'
+import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
+
+const stamp=new Date(2026,11,18,12).getTime(),scope='0123456789abcdef',local='fedcba9876543210'
+const make=({mode='autonomous-life',followup,legacy=false,shortPause=false}={})=>{
+ const dir=mkdtempSync(join(tmpdir(),'owner-expression-')),session={id:'home',seq:20,header:{id:'home',createdAt:stamp,origin:'human',isSeeded:false},inheritedEventCount:0}
+ if(legacy)delete session.header
+ let account=mode==='autonomous-life'?scope:'',epoch=1,currentMode=mode,clock=stamp
+ const listeners=new Set(),inboxListeners=new Set(),messages=[],surface=[]
+ session.deriveMessages=async()=>surface
+ const config={masterEnabled:true,lifeAgentMode:'active',ownerSpontaneousChatEnabled:true,mainSessionId:'home',mainSessionShortPauseEnabled:shortPause,mainSessionShortPauseSeconds:60}
+ const agent={id:'session-home',status:'idle',session,ctx:{on(event,handler){const set=event==='session/event'?listeners:inboxListeners;set.add(handler);return ()=>set.delete(handler)}},
+  followup:async msg=>{messages.push(msg);if(followup)await followup(msg,emit)}}
+ const emit=(type,data,surfaceOp)=>{const e={type,data,seq:session.seq++,time:clock+session.seq,...(surfaceOp===undefined?{}:{surfaceOp})};if(surfaceOp==='append'&&type==='user/message')surface.push(data);if(surfaceOp==='append'&&type==='assistant/message')surface.push(data.message);for(const l of listeners)l(session,e);return e}
+ let bridge
+ const source=createMainSessionSource({getPolicy:()=>({id:'home',allowed:true,revision:0,epoch,accountTag:account,characterId:'fixture-character'}),recovery:createMainSessionRecovery({dataDir:dir}),getAgent:()=>agent,onOwnerExpression:proof=>bridge.observeOwnerExpression(proof)})
+ bridge=createMainSessionBridge({sourceObserver:source,dataDir:dir,agents:{list:()=>[agent]},getConfig:()=>config,getWatched:()=>[],getComments:()=>[],
+  getAccountTag:()=>account,getLocalOwnerContactScope:()=>local,getRecoveryGeneration:()=>epoch,getCharacterId:()=> 'fixture-character',getSessionIntegration:()=>({mode:currentMode,revision:0}),now:()=>clock,shouldShortPause:async()=>({ok:true,action:'act',settle:()=>{}}),logger:{}})
+ const request=()=>bridge.initiateOwnerChat({sourceKey:bridge.idleContactCandidate(mode==='autonomous-life'?scope:local).sourceKey,eventKind:'self-initiated'})
+ const ledger=()=>JSON.parse(readFileSync(join(dir,'main-session-memory.json'),'utf8'))
+ return {dir,source,bridge,session,emit,messages,request,ledger,advance:()=>{clock+=120000},inbox:message=>{for(const l of inboxListeners)l({message})},change:()=>{account='aaaaaaaaaaaaaaaa';epoch++},close:()=>{source.stop();bridge.stop();rmSync(dir,{recursive:true,force:true})}}
+}
+const begin=(emit,msg)=>{emit('turn/start',{turn:4});emit('user/message',msg,'append');emit('step/start',{turn:4,step:2})}
+const assistant=(emit,text='真实的自主表达',interrupted=false)=>emit('assistant/message',{turn:4,step:2,interrupted,message:{id:'reply-'+text,role:'assistant',source:{kind:'model'},content:[{type:'text',text}]}},'append')
+const end=emit=>{emit('step/end',{turn:4,step:2});emit('turn/end',{turn:4,reason:{kind:'completed'}})}
+
+for(const mode of ['autonomous-life','memory-foundation'])test('exact live host expression joins the original claim without delivery or owner-memory promotion: '+mode,async()=>{
+ const x=make({mode,followup:(msg,emit)=>{begin(emit,msg);assistant(emit);end(emit)}})
+ try{
+  const r=await x.request();assert.equal(r.queued,true,JSON.stringify(r));assert.equal(r.delivered,false)
+  const row=x.ledger().ownerChatAttempts[0];assert.equal(row.status,'queued');assert.equal(row.expression.status,'text-observed')
+  assert.equal(row.notificationId,x.messages[0].id);assert.ok(!JSON.stringify(x.ledger()).includes('真实的自主表达'))
+  assert.equal(x.bridge.status().ownerChat.attempts[0].expression,'text-observed')
+  assert.equal(x.source.nextPendingTurn()?.sources.some(s=>s.kind==='user')??false,false)
+  assert.equal(x.messages.length,1)
+ }finally{x.close()}
+})
+for(const variant of ['no-text','wrong-notification','human-mixed','two-notices','gap','interruption','replacement','aborted','account-change','legacy','unrelated'])test('observation is conservative, leaves original no-retry classification: '+variant,async()=>{
+ const x=make({legacy:variant==='legacy'})
+ try{
+  const r=await x.request();assert.equal(r.queued,true,JSON.stringify(r))
+  const msg=x.messages[0],e=x.emit
+  begin(e,variant==='wrong-notification'?{...msg,id:'other'}:variant==='unrelated'?{...msg,source:{kind:'user'}}:msg)
+  if(variant==='human-mixed')e('user/message',{id:'human',role:'user',source:{kind:'user'},content:[{type:'text',text:'owner'}]},'append')
+  if(variant==='two-notices')e('user/message',{...msg,id:'other'},'append')
+  if(variant==='gap')x.session.seq++
+  if(variant==='replacement')e('user/message',msg,{op:'replace',startSeq:0,endSeq:1})
+  if(variant==='account-change')x.change()
+  assistant(e,variant==='no-text'?'   ':undefined,variant==='interruption')
+  if(variant==='aborted')e('turn/end',{turn:4,reason:{kind:'aborted'}});else end(e)
+  const row=x.ledger().ownerChatAttempts[0];assert.equal(row.status,'queued')
+  assert.equal(row.expression?.status,variant==='no-text'?'no-text-observed':undefined)
+  assert.equal(x.messages.length,1)
+ }finally{x.close()}
+})
+test('unknown transport after a proven live model expression never upgrades delivery or repeats',async()=>{
+ const x=make({followup:(msg,emit)=>{begin(emit,msg);assistant(emit);end(emit);throw Error('unknown')}})
+ try{const r=await x.request();assert.equal(r.uncertain,true);const row=x.ledger().ownerChatAttempts[0];assert.equal(row.status,'unknown');assert.equal(row.expression.status,'text-observed')
+  assert.equal((await x.request()).ok,false);assert.equal(x.messages.length,1)
+ }finally{x.close()}
+})
+test('legacy accepted rows have no inferred expression or mutation',async()=>{
+ const x=make()
+ try{await x.request();const before=x.ledger();delete before.ownerChatAttempts[0].notificationId;delete before.ownerChatAttempts[0].observationScope;writeFileSync(join(x.dir,'main-session-memory.json'),JSON.stringify(before))
+  begin(x.emit,x.messages[0]);assistant(x.emit);end(x.emit)
+  assert.deepEqual(x.ledger(),before)
+ }finally{x.close()}
+})
+
+test('BAT diagnostic helper summarizes recorded choices and bound expression only, omits private details and honors export exclusion',async()=>{
+ const {mkdirSync,existsSync}=await import('node:fs')
+ const {spawnSync}=await import('node:child_process')
+ const root=mkdtempSync(join(tmpdir(),'life-continuity-export-'))
+ try{
+  const duty=join(root,'duty'),trace=join(duty,'life-decision-traces','opaque'),opinions=join(duty,'life-opportunities')
+  mkdirSync(trace,{recursive:true});mkdirSync(opinions,{recursive:true})
+  writeFileSync(join(trace,'fixture.json'),JSON.stringify({at:stamp,state:'finished',steps:[
+   {type:'model-input',menuActions:['consider_inner_life','talk_to_owner']},
+   {type:'model-choice',action:'consider_inner_life',code:'valid'},
+   {type:'context-evidence',kind:'private-inner-experiences',code:'offered-after-choice',text:'PRIVATE NOTE'},
+   {type:'context-evidence',kind:'inner-life-persistence',code:'saved',observations:1},
+   {type:'context-evidence',kind:'retained-thoughts',code:'PRIVATE_IDENTIFIER'}]}))
+  writeFileSync(join(opinions,'private-scope.json'),JSON.stringify({version:3,thoughts:[{text:'PRIVATE NOTE'}]}))
+  writeFileSync(join(duty,'main-session-memory.json'),JSON.stringify({version:1,ownerChatAttempts:[
+   {channel:'main',status:'queued',notificationId:'PRIVATE ID',observationScope:'PRIVATE SCOPE',expression:{status:'text-observed'}},
+   {channel:'main',status:'queued',notificationId:'PRIVATE ID',observationScope:'PRIVATE SCOPE'},
+   {channel:'main',status:'queued'},{channel:'owner-dm',status:'confirmed'}],shortPauseAttempts:[{status:'unknown',notificationId:'PRIVATE ID',observationScope:'PRIVATE SCOPE',expression:{status:'no-text-observed'}}]}))
+  const bat=readFileSync(new URL('../tools/导出B站日志.bat',import.meta.url),'utf8').replace(/\r\n/g,'\n')
+  const start=bat.indexOf("  $pythonBody = @'\n")+"  $pythonBody = @'\n".length,end=bat.indexOf("\n'@\n  [System.IO.File]::WriteAllText($helper",start)
+  assert.ok(start>0&&end>start)
+  const script=join(root,'helper.py');writeFileSync(script,bat.slice(start,end))
+  for(const privateExcluded of [false,true]){
+   const out=join(root,privateExcluded?'excluded':'full')
+   const result=spawnSync(process.env.PYTHON||'python3',[script,duty,out,''],{env:{...process.env,BILI_EXPORT_EXCLUDE_PRIVATE:privateExcluded?'1':'0',BILI_EXPORT_FULL_MEMORY:'0',BILI_EXPORT_PORTABLE_SUMMARY:'0',BILI_EXPORT_LIVE_SNAPSHOT_FILE:''},encoding:'utf8'})
+   assert.equal(result.status,0,result.stderr)
+   const file=join(out,'_diagnostics','life-continuity-diagnostics.json')
+   if(privateExcluded){assert.equal(existsSync(file),false);continue}
+   const summary=JSON.parse(readFileSync(file,'utf8'))
+   assert.deepEqual(summary.menuOccurrences,{'inner-life':1,'owner-contact':1})
+   assert.deepEqual(summary.actualChoiceOccurrences,{consider_inner_life:1})
+   assert.equal(summary.privateEvidenceOccurrences['inner-life-persistence/saved'],1)
+   assert.equal(summary.retainedThoughtRows,1)
+   assert.equal(summary.hostClaims['owner-contact/queued'],3)
+   assert.equal(summary.hostExpressionCoverage['owner-contact/text-observed'],1)
+   assert.equal(summary.hostExpressionCoverage['owner-contact/notification-bound-no-observation'],1)
+   assert.equal(summary.hostExpressionCoverage['owner-contact/legacy-or-no-bound-notification'],1)
+   assert.equal(summary.hostExpressionCoverage['short-pause/no-text-observed'],1)
+   assert.doesNotMatch(JSON.stringify(summary),/PRIVATE|private-scope/)
+  }
+ }finally{rmSync(root,{recursive:true,force:true})}
+})
+
+test('actual short-pause consent and host observation reuse its original claim without changing the independent contact quota',async()=>{
+ const x=make({shortPause:true,followup:(msg,emit)=>{begin(emit,msg);assistant(emit);end(emit)}})
+ try{
+  x.bridge.shortPauseReadiness()
+  const human={id:'human',role:'user',source:{kind:'user'},content:[{type:'text',text:'hello'}]}
+  x.inbox(human);begin(x.emit,human);assistant(x.emit,'response');end(x.emit)
+  x.advance()
+  const r=await x.bridge.considerShortPause();assert.equal(r.queued,true,JSON.stringify(r));assert.equal(r.delivered,false)
+  const row=x.ledger().shortPauseAttempts[0];assert.equal(row.status,'queued');assert.equal(row.expression.status,'text-observed')
+  assert.equal(x.ledger().ownerChatAttempts.length,0)
+ }finally{x.close()}
+})
+test('a failure while writing post-host settlement preserves the durable original reservation and returns unknown',async()=>{
+ let x
+ x=make({followup:()=>{const file=join(x.dir,'main-session-memory.json');renameSync(file,file+'.saved');mkdirSync(file);throw Error('transport unknown')}})
+ try{
+  const r=await x.request();assert.equal(r.uncertain,true)
+  const file=join(x.dir,'main-session-memory.json');rmSync(file,{recursive:true});renameSync(file+'.saved',file)
+  assert.equal(x.ledger().ownerChatAttempts[0].status,'reserved')
+  assert.equal((await x.request()).ok,false);assert.equal(x.messages.length,1)
+ }finally{x.close()}
+})

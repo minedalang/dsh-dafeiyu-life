@@ -1232,6 +1232,11 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code thoughtLedger135 | lib/life-opportunities.mjs | const retainedThoughts=expectedAccount=>
 %% @code thoughtHome135 | index.js | url.searchParams.get('view')==='thoughts'
 %% @code thoughtHome135 | lib/management-console.js | const renderLifeInnerThoughts=
+  ownerExpression136["原通知 ID + 同绑定连续完整宿主轮次 → 表达有文字 / 未见文字；原尝试账本独立观察，不等于送达或记忆"]
+  mainSessionSource285 -.->|仅实际宿主事件；不新增唤醒| ownerExpression136
+%% @code ownerExpression136 | lib/main-session-source.mjs | onOwnerExpression?.
+%% @code ownerExpression136 | lib/main-session-bridge.mjs | const observeOwnerExpression=proof=>
+%% @code ownerExpression136 | index.js | onOwnerExpression:proof=>
 ```
 
 ## 二、八类候选细目
@@ -2044,6 +2049,11 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code thoughtLedger135 | lib/life-opportunities.mjs | const retainedThoughts=expectedAccount=>
 %% @code thoughtHome135 | index.js | url.searchParams.get('view')==='thoughts'
 %% @code thoughtHome135 | lib/management-console.js | const renderLifeInnerThoughts=
+  ownerExpression136["原通知 ID + 同绑定连续完整宿主轮次 → 表达有文字 / 未见文字；原尝试账本独立观察，不等于送达或记忆"]
+  ownerChat -.->|仅实际宿主事件；不新增唤醒| ownerExpression136
+%% @code ownerExpression136 | lib/main-session-source.mjs | onOwnerExpression?.
+%% @code ownerExpression136 | lib/main-session-bridge.mjs | const observeOwnerExpression=proof=>
+%% @code ownerExpression136 | index.js | onOwnerExpression:proof=>
 ```
 
 ## 三、可信回执与记忆闭环
@@ -3013,6 +3023,11 @@ scopedWatch134 --> outbox
 %% @code thoughtLedger135 | lib/life-opportunities.mjs | const retainedThoughts=expectedAccount=>
 %% @code thoughtHome135 | index.js | url.searchParams.get('view')==='thoughts'
 %% @code thoughtHome135 | lib/management-console.js | const renderLifeInnerThoughts=
+  ownerExpression136["原通知 ID + 同绑定连续完整宿主轮次 → 表达有文字 / 未见文字；原尝试账本独立观察，不等于送达或记忆"]
+  mainSessionSource285 -.->|仅实际宿主事件；不新增唤醒| ownerExpression136
+%% @code ownerExpression136 | lib/main-session-source.mjs | onOwnerExpression?.
+%% @code ownerExpression136 | lib/main-session-bridge.mjs | const observeOwnerExpression=proof=>
+%% @code ownerExpression136 | index.js | onOwnerExpression:proof=>
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -3839,4 +3854,9 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code thoughtLedger135 | lib/life-opportunities.mjs | const retainedThoughts=expectedAccount=>
 %% @code thoughtHome135 | index.js | url.searchParams.get('view')==='thoughts'
 %% @code thoughtHome135 | lib/management-console.js | const renderLifeInnerThoughts=
+  ownerExpression136["原通知 ID + 同绑定连续完整宿主轮次 → 表达有文字 / 未见文字；原尝试账本独立观察，不等于送达或记忆"]
+  ownerHandoff108 -.->|仅实际宿主事件；不新增唤醒| ownerExpression136
+%% @code ownerExpression136 | lib/main-session-source.mjs | onOwnerExpression?.
+%% @code ownerExpression136 | lib/main-session-bridge.mjs | const observeOwnerExpression=proof=>
+%% @code ownerExpression136 | index.js | onOwnerExpression:proof=>
 ```
