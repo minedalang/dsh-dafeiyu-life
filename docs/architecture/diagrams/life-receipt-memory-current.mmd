@@ -778,7 +778,7 @@ mainCompact284 --> nativeCompact284
 
 %% dev.22 后续：memory-foundation standalone memory route 只为本地主人 Life 决策提供已验证模型；本地联系回执复用 Main Session 原账本，queued 不代表送达；平台账号账本、B站收集/投递不接收 local scope。
 subgraph localOwnerReceipt286["无 B站本地记忆与联系回执"]
-  localMemoryReceipt286["standalone memory route｜memory-foundation 精确代际"]
+  localMemoryReceipt286["standalone memory route｜memory-foundation 精确代际；已结算历史来源复用同源回忆"]
   localOwnerDecisionReceipt286["AutonomousPlanner｜owner-idle / owner-silence / consider_inner_life（有材料）/ skip"]
   localOwnerContactReceipt286["Main Session contactScope｜原主人联系账本"]
   localOwnerPlatformFence286["B站 account tag 与平台 collect/deliver 独立"]
@@ -967,3 +967,4 @@ scopedWatch134 --> outbox
 %% @code ownerExpression136 | lib/main-session-source.mjs | onOwnerExpression?.
 %% @code ownerExpression136 | lib/main-session-bridge.mjs | const observeOwnerExpression=proof=>
 %% @code ownerExpression136 | index.js | onOwnerExpression:proof=>
+%% @code localMemoryReceipt286 | lib/main-session-source.mjs | const recoveredOwnerSources=()=>

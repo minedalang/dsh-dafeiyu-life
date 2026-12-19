@@ -1081,7 +1081,7 @@ mainCompact284 --> nativeCompact284
 %% dev.22 后续：B站不可用时不伪装 autonomous-life。已验证的 memory-foundation standalone model → 同一 AutonomousPlanner 的 owner-idle/skip 本地分支 → 独立 local contactScope → 原主人联系账本/宿主精确恢复；B站 collect/deliver 与平台工具保持关闭。schema 默认值不构成主人联系同意，必须有显式保存证据。
 subgraph localOwnerLane286["无 B站本地主人联系｜memory-foundation，不开放平台工具"]
   localOwnerScope286["主 Session local scope + 明确保存的主人联系许可"]
-  localMemoryRoute286["standalone memory host route｜精确模式/修订/绑定代际"]
+  localMemoryRoute286["standalone memory host route｜精确模式/修订/绑定代际；已结算历史来源复用同源回忆"]
   localPlannerLane286["同一 AutonomousPlanner｜owner-idle / owner-silence / consider_inner_life（有材料）/ skip"]
   localContactScope286["Main Session Bridge contactScope｜不使用 B站 UID"]
   localHostRecovery286["原生工作区登记的精确 Session ID 恢复"]
@@ -1237,6 +1237,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code ownerExpression136 | lib/main-session-source.mjs | onOwnerExpression?.
 %% @code ownerExpression136 | lib/main-session-bridge.mjs | const observeOwnerExpression=proof=>
 %% @code ownerExpression136 | index.js | onOwnerExpression:proof=>
+%% @code localMemoryRoute286 | lib/main-session-source.mjs | const recoveredOwnerSources=()=>
 ```
 
 ## 二、八类候选细目
@@ -1915,7 +1916,7 @@ mainCompact284 --> nativeCompact284
 
 %% dev.22 后续：无 B站时仍使用同一 Planner；本地菜单可出现 owner-idle、真实主 Session owner-silence、真实材料支持的 consider_inner_life 与 skip，不读取平台事件、好友、视频、待办或社交候选。主人联系许可必须有显式保存证据，模型返回后重新核验 local scope 和候选来源。
 subgraph localOwnerCandidates286["无 B站本地候选｜不混入平台机会"]
-  localOwnerMenu286["当前可选：主人联系、精确本地经历/本地 scope 想法、休息"]
+  localOwnerMenu286["当前可选：主人联系、精确本地经历/本地 scope 想法、休息；已结算历史来源复用同源回忆"]
   localOwnerDecision286["同一 Planner 本地分支：owner-idle / owner-silence / consider_inner_life（有材料）/ skip"]
   localOwnerFence286["无 B站事件、视频、好友、DM、评论、平台待办"]
 end
@@ -2054,6 +2055,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code ownerExpression136 | lib/main-session-source.mjs | onOwnerExpression?.
 %% @code ownerExpression136 | lib/main-session-bridge.mjs | const observeOwnerExpression=proof=>
 %% @code ownerExpression136 | index.js | onOwnerExpression:proof=>
+%% @code localOwnerMenu286 | lib/main-session-source.mjs | const recoveredOwnerSources=()=>
 ```
 
 ## 三、可信回执与记忆闭环
@@ -2839,7 +2841,7 @@ mainCompact284 --> nativeCompact284
 
 %% dev.22 后续：memory-foundation standalone memory route 只为本地主人 Life 决策提供已验证模型；本地联系回执复用 Main Session 原账本，queued 不代表送达；平台账号账本、B站收集/投递不接收 local scope。
 subgraph localOwnerReceipt286["无 B站本地记忆与联系回执"]
-  localMemoryReceipt286["standalone memory route｜memory-foundation 精确代际"]
+  localMemoryReceipt286["standalone memory route｜memory-foundation 精确代际；已结算历史来源复用同源回忆"]
   localOwnerDecisionReceipt286["AutonomousPlanner｜owner-idle / owner-silence / consider_inner_life（有材料）/ skip"]
   localOwnerContactReceipt286["Main Session contactScope｜原主人联系账本"]
   localOwnerPlatformFence286["B站 account tag 与平台 collect/deliver 独立"]
@@ -3028,6 +3030,7 @@ scopedWatch134 --> outbox
 %% @code ownerExpression136 | lib/main-session-source.mjs | onOwnerExpression?.
 %% @code ownerExpression136 | lib/main-session-bridge.mjs | const observeOwnerExpression=proof=>
 %% @code ownerExpression136 | index.js | onOwnerExpression:proof=>
+%% @code localMemoryReceipt286 | lib/main-session-source.mjs | const recoveredOwnerSources=()=>
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -3740,7 +3743,7 @@ mainCompact284 --> nativeCompact284
 %% dev.22 后续：local owner contact 是主人主 Session 的私密交流契机，不创建 B站 Episode 或公开经历；宿主 queued 不是 delivered。平台未就绪时只允许 memory-foundation 本地模型与原主人联系事务。
 subgraph localOwnerEpisodeBoundary286["本地主人联系边界｜不伪造平台 Episode"]
   localOwnerScopeEpisode286["local owner scope + 显式许可"]
-  localOwnerChoiceEpisode286["同一 Planner：owner-idle / owner-silence / consider_inner_life（有材料）/ skip"]
+  localOwnerChoiceEpisode286["同一 Planner：owner-idle / owner-silence / consider_inner_life（有材料）/ skip；已结算历史来源复用同源回忆"]
   localOwnerReceiptEpisode286["原主人联系账本：queued / unknown / partial"]
   localOwnerNoEpisode286["不写 B站公开 Episode／不计 delivered"]
 end
@@ -3859,4 +3862,5 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code ownerExpression136 | lib/main-session-source.mjs | onOwnerExpression?.
 %% @code ownerExpression136 | lib/main-session-bridge.mjs | const observeOwnerExpression=proof=>
 %% @code ownerExpression136 | index.js | onOwnerExpression:proof=>
+%% @code localOwnerChoiceEpisode286 | lib/main-session-source.mjs | const recoveredOwnerSources=()=>
 ```

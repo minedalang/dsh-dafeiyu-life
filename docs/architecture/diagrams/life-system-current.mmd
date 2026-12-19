@@ -1074,7 +1074,7 @@ mainCompact284 --> nativeCompact284
 %% dev.22 后续：B站不可用时不伪装 autonomous-life。已验证的 memory-foundation standalone model → 同一 AutonomousPlanner 的 owner-idle/skip 本地分支 → 独立 local contactScope → 原主人联系账本/宿主精确恢复；B站 collect/deliver 与平台工具保持关闭。schema 默认值不构成主人联系同意，必须有显式保存证据。
 subgraph localOwnerLane286["无 B站本地主人联系｜memory-foundation，不开放平台工具"]
   localOwnerScope286["主 Session local scope + 明确保存的主人联系许可"]
-  localMemoryRoute286["standalone memory host route｜精确模式/修订/绑定代际"]
+  localMemoryRoute286["standalone memory host route｜精确模式/修订/绑定代际；已结算历史来源复用同源回忆"]
   localPlannerLane286["同一 AutonomousPlanner｜owner-idle / owner-silence / consider_inner_life（有材料）/ skip"]
   localContactScope286["Main Session Bridge contactScope｜不使用 B站 UID"]
   localHostRecovery286["原生工作区登记的精确 Session ID 恢复"]
@@ -1230,3 +1230,4 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code ownerExpression136 | lib/main-session-source.mjs | onOwnerExpression?.
 %% @code ownerExpression136 | lib/main-session-bridge.mjs | const observeOwnerExpression=proof=>
 %% @code ownerExpression136 | index.js | onOwnerExpression:proof=>
+%% @code localMemoryRoute286 | lib/main-session-source.mjs | const recoveredOwnerSources=()=>

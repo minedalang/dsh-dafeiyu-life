@@ -2046,3 +2046,16 @@ test('the same retained thought survives a new day and planner restart, with pri
  const empty=await reopened.planner.tick();assert.equal(empty.modelCalled,false,JSON.stringify(empty));assert.equal(empty.result,'no-actionable-options');assert.equal(reopened.calls,0);assert.equal(reopened.external,0)
  assert.deepEqual(reopened.store.retainedThoughts(scope),[])
 }))
+
+test('mixed solitude records actual private model invocation and output without private text',()=>temp(async dir=>{
+ let r
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>r?.clock??T})
+ r=innerLifeRig(dir,{extra:{beginDecisionTrace:o=>trace.begin(o),canLifeSearchPublicTopic:()=>true},reply:({p})=>({action:'consider_inner_life'})})
+ const out=await r.planner.tick()
+ assert.equal(out.result,'inner-life-considered');assert.equal(r.calls,2);assert.equal(r.external,0)
+ const run=trace.list().runs[0],steps=run.steps.filter(x=>x.action==='consider_inner_life')
+ assert.ok(steps.some(x=>x.type==='model-call'&&x.state==='requested'))
+ assert.ok(steps.some(x=>x.type==='model-input'&&x.inputChars>0))
+ assert.ok(steps.some(x=>x.type==='model-output'&&x.outputChars>0))
+ assert.ok(!JSON.stringify(run).includes(r.marker))
+}))

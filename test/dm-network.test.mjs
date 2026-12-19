@@ -430,3 +430,19 @@ test('dev13 /fishforce owner write receives identity context but preserves scope
  const run=()=>executeMainSessionOwnerWrite({willingness:actor,ownerTurn,isCurrent:()=>true,boundOwnerUid:'42',tool:'bili_send_message_manual',args:{receiver_uid:42,text:'测试',confirm:true},dispatch:async(tool,args,{beforeDispatch})=>{assert.ok(beforeDispatch(tool,args));dispatches++;return {ok:true,receiver_uid:42,receipt:{success:true}}}})
  assert.equal((await run()).ok,false);assert.equal(dispatches,0);answer=true;assert.equal((await run()).ok,true);assert.equal(dispatches,1);assert.equal(calls,2)
 })
+
+test('完整发现失败仅报告字段类别，不结算读取或推进游标', async()=>{
+ const original=globalThis.fetch,valid={talker_id:42,unread_count:0,session_ts:123,last_msg:{timestamp:1,content:'PRIVATE'}}
+ try{
+  for(const [rows,field] of [[[{...valid,talker_id:'PRIVATE_UID'}],'talker_id'],[[{...valid,unread_count:'0'}],'unread_count'],[[valid,valid],'duplicate_talker_id'],[[{...valid,last_msg:{timestamp:'PRIVATE_TS'}}],'last_msg.timestamp']]){
+   let success=0,cursor=0
+   globalThis.fetch=async()=>({status:200,json:async()=>({code:0,data:{session_list:rows}})})
+   await assert.rejects(listSessions({sessdata:'PRIVATE_COOKIE'},{readBudget:{acquire(){},noteSuccess(){success++}},onSessionCursor(){cursor++}}),e=>e.message.endsWith('校验失败='+field)&&!e.message.includes('PRIVATE'))
+   assert.equal(success,0);assert.equal(cursor,0)
+  }
+  let success=0,cursor=0
+  globalThis.fetch=async()=>({status:200,json:async()=>({code:0,data:{session_list:[valid]}})})
+  assert.equal((await listSessions({sessdata:'PRIVATE_COOKIE'},{readBudget:{acquire(){},noteSuccess(){success++}},onSessionCursor(ts){cursor=ts}})).length,1)
+  assert.equal(success,1);assert.equal(cursor,123)
+ }finally{globalThis.fetch=original}
+})

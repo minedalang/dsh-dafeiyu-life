@@ -8728,7 +8728,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         !trustedLifeAccountTag()&&isLocalOwnerContactScope(scope)&&epoch===accountBinding.generation()&&
         sessionId===String(cfg.mainSessionId||'').replace(/^session-/,'')&&mainSessionSource.status().phase==='observing'
       if(!lifeMemory||!current())return null
-      const refs=[...new Map([...(mainSessionSource.latestCompletedTurn()?.sources||[]),...mainSessionSource.latestSources()]
+      const refs=[...new Map([...mainSessionSource.recoveredOwnerSources(),...(mainSessionSource.latestCompletedTurn()?.sources||[]),...mainSessionSource.latestSources()]
         .filter(r=>r.kind==='user'&&r.accountTag===''&&r.sessionId===sessionId).map(r=>[r.messageId,r])).values()].slice(-14)
       if(!refs.length)return null
       const read=()=>lifeMemory.sameSourceExperienceCandidates({accountTag:'',sources:refs})

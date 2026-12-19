@@ -1139,3 +1139,18 @@ test('A9 grouped automatic settlement closes the last verified prefix before adm
  assert.equal(f.ledger().closedNoMemory,62);assert.equal(f.ledger().uncertain,0)
  f.restart();assert.equal((await f.tick(()=>assert.fail('no settled turn may replay'))).skipped,'no-new-turn')
 })
+
+test('settled recovered owner references reach original same-source memory lookup without replacing live observation',async t=>{
+ const f=fixture(t);f.p.accountTag='';const m=realMemory(f,t);f.restart();f.pause();f.turn(1);f.resume()
+ assert.deepEqual(f.source.recoveredOwnerSources(),[])
+ const r=await f.tick(()=>JSON.stringify({experiences:[{kind:'mutual',text:summary,memory_kind:'learning',evidence:['1','3']}]}),input=>m.memory.rememberCompletedExperience(input))
+ assert.equal(r.persistence.saved,1,JSON.stringify(r));const refs=f.source.recoveredOwnerSources();assert.equal(refs.length,1)
+ assert.equal(m.gateway.sameSourceExperienceCandidates({accountTag:'',sources:refs})[0].summary,summary)
+ f.turn(2);assert.deepEqual(f.source.recoveredOwnerSources(),refs);assert.ok(f.source.latestSources().some(x=>x.messageId==='u2'))
+ f.p.epoch++;assert.deepEqual(f.source.recoveredOwnerSources(),[])
+})
+test('queued recovered owner references are not exposed as settled',async t=>{
+ const f=fixture(t);f.p.accountTag='';const m=realMemory(f,t,{fail:true});f.restart();f.pause();f.turn(1);f.resume()
+ const r=await f.tick(()=>JSON.stringify({experiences:[{kind:'mutual',text:summary,memory_kind:'learning',evidence:['1','3']}]}),input=>m.memory.rememberCompletedExperience(input))
+ assert.equal(r.persistence.queued,1);assert.deepEqual(f.source.recoveredOwnerSources(),[])
+})
