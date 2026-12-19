@@ -11,7 +11,7 @@ const stamp=new Date(2026,11,18,12).getTime(),scope='0123456789abcdef',local='fe
 const make=({mode='autonomous-life',followup,legacy=false,shortPause=false}={})=>{
  const dir=mkdtempSync(join(tmpdir(),'owner-expression-')),session={id:'home',seq:20,header:{id:'home',createdAt:stamp,origin:'human',isSeeded:false},inheritedEventCount:0}
  if(legacy)delete session.header
- let account=mode==='autonomous-life'?scope:'',epoch=1,currentMode=mode,clock=stamp
+ let account=mode==='autonomous-life'?scope:'',epoch=1,currentMode=mode,clock=stamp,sourceAllowed=true
  const listeners=new Set(),inboxListeners=new Set(),messages=[],surface=[]
  session.deriveMessages=async()=>surface
  const config={masterEnabled:true,lifeAgentMode:'active',ownerSpontaneousChatEnabled:true,mainSessionId:'home',mainSessionShortPauseEnabled:shortPause,mainSessionShortPauseSeconds:60}
@@ -19,12 +19,12 @@ const make=({mode='autonomous-life',followup,legacy=false,shortPause=false}={})=
   followup:async msg=>{messages.push(msg);if(followup)await followup(msg,emit)}}
  const emit=(type,data,surfaceOp)=>{const e={type,data,seq:session.seq++,time:clock+session.seq,...(surfaceOp===undefined?{}:{surfaceOp})};if(surfaceOp==='append'&&type==='user/message')surface.push(data);if(surfaceOp==='append'&&type==='assistant/message')surface.push(data.message);for(const l of listeners)l(session,e);return e}
  let bridge
- const source=createMainSessionSource({getPolicy:()=>({id:'home',allowed:true,revision:0,epoch,accountTag:account,characterId:'fixture-character'}),recovery:createMainSessionRecovery({dataDir:dir}),getAgent:()=>agent,onOwnerExpression:proof=>bridge.observeOwnerExpression(proof)})
+ const source=createMainSessionSource({getPolicy:()=>({id:'home',allowed:sourceAllowed,revision:0,epoch,accountTag:account,characterId:'fixture-character'}),recovery:createMainSessionRecovery({dataDir:dir}),getAgent:()=>agent,onOwnerExpression:proof=>bridge.observeOwnerExpression(proof)})
  bridge=createMainSessionBridge({sourceObserver:source,dataDir:dir,agents:{list:()=>[agent]},getConfig:()=>config,getWatched:()=>[],getComments:()=>[],
   getAccountTag:()=>account,getLocalOwnerContactScope:()=>local,getRecoveryGeneration:()=>epoch,getCharacterId:()=> 'fixture-character',getSessionIntegration:()=>({mode:currentMode,revision:0}),now:()=>clock,shouldShortPause:async()=>({ok:true,action:'act',settle:()=>{}}),logger:{}})
  const request=()=>bridge.initiateOwnerChat({sourceKey:bridge.idleContactCandidate(mode==='autonomous-life'?scope:local).sourceKey,eventKind:'self-initiated'})
  const ledger=()=>JSON.parse(readFileSync(join(dir,'main-session-memory.json'),'utf8'))
- return {dir,source,bridge,session,emit,messages,request,ledger,advance:()=>{clock+=120000},inbox:message=>{for(const l of inboxListeners)l({message})},change:()=>{account='aaaaaaaaaaaaaaaa';epoch++},close:()=>{source.stop();bridge.stop();rmSync(dir,{recursive:true,force:true})}}
+ return {dir,source,bridge,session,agent,emit,messages,surface,config,request,ledger,disableSource:()=>{sourceAllowed=false},advance:()=>{clock+=120000},inbox:message=>{for(const l of inboxListeners)l({message})},change:()=>{account='aaaaaaaaaaaaaaaa';epoch++},close:()=>{source.stop();bridge.stop();rmSync(dir,{recursive:true,force:true})}}
 }
 const begin=(emit,msg)=>{emit('turn/start',{turn:4});emit('user/message',msg,'append');emit('step/start',{turn:4,step:2})}
 const assistant=(emit,text='真实的自主表达',interrupted=false)=>emit('assistant/message',{turn:4,step:2,interrupted,message:{id:'reply-'+text,role:'assistant',source:{kind:'model'},content:[{type:'text',text}]}},'append')
@@ -62,6 +62,7 @@ for(const variant of ['no-text','wrong-notification','human-mixed','two-notices'
 test('unknown transport after a proven live model expression never upgrades delivery or repeats',async()=>{
  const x=make({followup:(msg,emit)=>{begin(emit,msg);assistant(emit);end(emit);throw Error('unknown')}})
  try{const r=await x.request();assert.equal(r.uncertain,true);const row=x.ledger().ownerChatAttempts[0];assert.equal(row.status,'unknown');assert.equal(row.expression.status,'text-observed')
+  assert.deepEqual(await readExpression(x),{ok:true,messages:['真实的自主表达']})
   assert.equal((await x.request()).ok,false);assert.equal(x.messages.length,1)
  }finally{x.close()}
 })
@@ -70,6 +71,109 @@ test('legacy accepted rows have no inferred expression or mutation',async()=>{
  try{await x.request();const before=x.ledger();delete before.ownerChatAttempts[0].notificationId;delete before.ownerChatAttempts[0].observationScope;writeFileSync(join(x.dir,'main-session-memory.json'),JSON.stringify(before))
   begin(x.emit,x.messages[0]);assistant(x.emit);end(x.emit)
   assert.deepEqual(x.ledger(),before)
+ }finally{x.close()}
+})
+
+const readExpression=(x,overrides={})=>x.bridge.readOwnerExpression({
+ sourceKey:x.ledger().ownerChatAttempts[0].sourceKey,
+ scope:x.ledger().ownerChatAttempts[0].sourceKey.split(':')[0],isCurrent:()=>true,...overrides})
+for(const mode of ['autonomous-life','memory-foundation'])test('private exact expression readback is source-scoped, text-only and never rewrites the attempt: '+mode,async()=>{
+ const x=make({mode,followup:(msg,emit)=>{
+  begin(emit,msg)
+  assistant(emit,'FIRST PRIVATE EXPRESSION')
+  emit('assistant/message',{turn:4,step:2,message:{id:'SECOND PRIVATE ID',role:'assistant',source:{kind:'model'},
+   content:[{type:'reasoning',text:'HIDDEN REASONING'},{type:'text',text:'SECOND PRIVATE EXPRESSION'},{type:'tool-call',arguments:'HIDDEN ARGUMENTS'}]}},'append')
+  end(emit)
+ }})
+ try{
+  await x.request()
+  const before=x.ledger(),expr=before.ownerChatAttempts[0].expression
+  assert.equal(expr.refs.length,2)
+  assert.deepEqual(Object.keys(expr.refs[0]).sort(),['idDigest','seq','textDigest'])
+  assert.doesNotMatch(JSON.stringify(before),/PRIVATE EXPRESSION|PRIVATE ID|HIDDEN REASONING|HIDDEN ARGUMENTS/)
+  assert.deepEqual(await readExpression(x),{ok:true,messages:['FIRST PRIVATE EXPRESSION','SECOND PRIVATE EXPRESSION']})
+  assert.deepEqual(x.ledger(),before)
+  assert.equal(x.messages.length,1)
+  assert.doesNotMatch(JSON.stringify(x.bridge.status()),/PRIVATE EXPRESSION|idDigest|textDigest/)
+  assert.equal(x.source.nextPendingTurn()?.sources.some(s=>s.kind==='user')??false,false)
+ }finally{x.close()}
+})
+for(const variant of ['wrong-scope','wrong-key','no-caller-proof','revoked','master-off','source-revoked','account-change','new-incarnation','missing-assistant','missing-notification','mutated-text','duplicate-id','reordered','legacy-observation','duplicate-claim','read-failure','late-revocation','late-ledger-change','late-surface-replacement'])test('expression readback does not guess or disclose when proof is unavailable: '+variant,async()=>{
+ const x=make({followup:(msg,emit)=>{begin(emit,msg);assistant(emit,'PRIVATE EXPRESSION');assistant(emit,'NEXT PRIVATE EXPRESSION');end(emit)}})
+ try{
+  await x.request()
+  let reads=0,overrides={},expectedReads=1
+  const read=x.session.deriveMessages
+  x.session.deriveMessages=async()=>{reads++;return read()}
+  const state=x.ledger(),row=state.ownerChatAttempts[0],save=()=>writeFileSync(join(x.dir,'main-session-memory.json'),JSON.stringify(state))
+  if(variant==='wrong-scope'){overrides.scope='aaaaaaaaaaaaaaaa';expectedReads=0}
+  if(variant==='wrong-key'){overrides.sourceKey=scope+':wrong';expectedReads=0}
+  if(variant==='no-caller-proof'){overrides.isCurrent=undefined;expectedReads=0}
+  if(variant==='revoked'){x.config.ownerSpontaneousChatEnabled=false;expectedReads=0}
+  if(variant==='master-off'){x.config.masterEnabled=false;expectedReads=0}
+  if(variant==='source-revoked'){x.disableSource();expectedReads=0}
+  if(variant==='account-change'){x.change();expectedReads=0}
+  if(variant==='new-incarnation'){x.session.header.createdAt++;expectedReads=0}
+  if(variant==='missing-assistant')x.surface.pop()
+  if(variant==='missing-notification')x.surface.shift()
+  if(variant==='mutated-text')x.surface[1].content[0].text='unrelated text'
+  if(variant==='duplicate-id')x.surface.push({...x.surface[1]})
+  if(variant==='reordered')x.surface.reverse()
+  if(variant==='legacy-observation'){delete row.expression.refs;save();expectedReads=0}
+  if(variant==='duplicate-claim'){state.ownerChatAttempts.push({...row,sourceKey:scope+':other'});save();expectedReads=0}
+  if(variant==='read-failure')x.session.deriveMessages=async()=>{reads++;throw Error('PRIVATE ERROR')}
+  if(variant==='late-revocation')x.session.deriveMessages=async()=>{reads++;x.config.ownerSpontaneousChatEnabled=false;return read()}
+  if(variant==='late-ledger-change')x.session.deriveMessages=async()=>{reads++;delete row.expression.refs;save();return read()}
+  if(variant==='late-surface-replacement')x.session.deriveMessages=async()=>{reads++;x.emit('user/message',x.messages[0],{op:'replace',startSeq:0,endSeq:1});return read()}
+  assert.deepEqual(await readExpression(x,overrides),{ok:false,reason:'expression-unavailable'})
+  assert.equal(reads,expectedReads)
+  assert.equal(x.messages.length,1)
+  assert.equal(x.ledger().ownerChatAttempts[0].status,'queued')
+ }finally{x.close()}
+})
+test('a new observer and bridge can resolve the same incarnation from durable refs without contacting the owner again',async()=>{
+ const x=make({followup:(msg,emit)=>{begin(emit,msg);assistant(emit,'RESTART PRIVATE EXPRESSION');end(emit)}})
+ let replacementSource,replacementBridge
+ try{
+  await x.request()
+  const before=x.ledger(),key=before.ownerChatAttempts[0].sourceKey
+  x.source.stop();x.bridge.stop()
+  replacementSource=createMainSessionSource({getPolicy:()=>({id:'home',allowed:true,revision:0,epoch:1,accountTag:scope,characterId:'fixture-character'}),
+   getAgent:()=>x.agent,recovery:createMainSessionRecovery({dataDir:x.dir})})
+  replacementBridge=createMainSessionBridge({sourceObserver:replacementSource,dataDir:x.dir,agents:{list:()=>[x.agent]},getConfig:()=>x.config,getWatched:()=>[],getComments:()=>[],
+   getAccountTag:()=>scope,getRecoveryGeneration:()=>1,getCharacterId:()=> 'fixture-character',getSessionIntegration:()=>({mode:'autonomous-life',revision:0}),now:()=>stamp,logger:{}})
+  replacementSource.refresh()
+  assert.deepEqual(await replacementBridge.readOwnerExpression({sourceKey:key,scope,isCurrent:()=>true}),{ok:true,messages:['RESTART PRIVATE EXPRESSION']})
+  assert.deepEqual(x.ledger(),before)
+  assert.equal(x.messages.length,1)
+ }finally{replacementSource?.stop();replacementBridge?.stop();x.close()}
+})
+
+test('oversized expression remains observed, without storing a partial recollection or extra delivery',async()=>{
+ const x=make({followup:(msg,emit)=>{begin(emit,msg);assistant(emit,'x'.repeat(4001));end(emit)}})
+ try{
+  await x.request()
+  const row=x.ledger().ownerChatAttempts[0]
+  assert.equal(row.expression.status,'text-observed')
+  assert.equal(row.expression.refs,undefined)
+  assert.equal(row.status,'queued')
+  assert.equal((await readExpression(x)).ok,false)
+ }finally{x.close()}
+})
+
+test('ledger capacity preflight preserves the old observation when optional refs do not fit',async()=>{
+ const x=make()
+ try{
+  await x.request()
+  const state=x.ledger();state.padding=''
+  const cap=2*1024*1024
+  state.padding='x'.repeat(cap-Buffer.byteLength(JSON.stringify(state,null,2)+'\n')-220)
+  writeFileSync(join(x.dir,'main-session-memory.json'),JSON.stringify(state,null,2)+'\n')
+  begin(x.emit,x.messages[0]);assistant(x.emit);end(x.emit)
+  const row=x.ledger().ownerChatAttempts[0]
+  assert.equal(row.expression.status,'text-observed')
+  assert.equal(row.expression.refs,undefined)
+  assert.equal(row.status,'queued')
  }finally{x.close()}
 })
 
