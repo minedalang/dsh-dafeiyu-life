@@ -8737,6 +8737,19 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       return {...idle,eligible:mainAvailable||explorations.length>0,mainAvailable,idleEligible:idle.eligible===true,idleSourceKey:idle.sourceKey,silenceEligible:silence.eligible===true,silenceReason:silence.reason,silenceSourceKey:silence.sourceKey,explorations}
     },
     getDynamicExpression:options=>dailyDynamic?.preparePlannerExpression(options)||null,
+    // Optional only in an already selected private Life step. Never used to
+    // make the step eligible or as a source of owner/public memory.
+    getLifeOwnerExpressionRecall:({scope,isCurrent})=>{
+      const epoch=accountBinding.generation()
+      const current=()=>{try{
+        refreshCfg()
+        return isCurrent()===true&&epoch===accountBinding.generation()&&cfg.masterEnabled===true&&
+          cfg.mainSessionMemoryEnabled===true&&cfg.mainSessionMemorySemanticEnabled===true&&
+          cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&
+          (platformReady()?scope===trustedLifeAccountTag()&&!accountBinding.status().blocked&&automaticSession.current():isLocalOwnerContactScope(scope))
+      }catch{return false}}
+      return current()?mainSessionBridge?.offerOwnerExpressionRecall({scope,isCurrent:current}):null
+    },
     getLocalInnerExperiences:({scope,availabilityOnly=false})=>{
       // Empty account is NOT a Session identity. Only exact trusted owner
       // source references from this bound local Session can locate experiences.

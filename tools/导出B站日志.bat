@@ -675,7 +675,7 @@ if trace_root.is_dir():
             if s.get('type')=='model-choice' and s.get('code') in ('valid','model-accepted'):
                 if s.get('action') in ('consider_inner_life','talk_to_owner','skip'):
                     inner_choices[s['action']]+=1
-            if s.get('type')=='context-evidence' and s.get('kind') in ('private-inner-experiences','inner-life-persistence','retained-thoughts','recognition-update'):
+            if s.get('type')=='context-evidence' and s.get('kind') in ('private-inner-experiences','inner-life-persistence','retained-thoughts','recognition-update','owner-expression-recall'):
                 # Only original finite diagnostic codes, never model text.
                 label=s.get('code')
                 if label in ('offered-after-choice','not-expanded-budget-or-scope','not-delivered','response-unavailable','format-rejected','scope-changed','saved','rejected','unknown','not-requested','not-applicable','not-attempted','offered','offered-empty','recorded','not-proposed','empty-updates','reference-changed','scope-or-format-rejected','storage-busy','storage-unavailable','write-rejected','write-outcome-unknown'):

@@ -1099,16 +1099,17 @@ test('inner-life-only admission refunds the original reservation if its thought 
 // CP6-B: the same optional inner-life choice is available in already admitted
 // ordinary continuations, without a new model call or a public action.
 for(const mode of ['after-visual','after-metadata','quiet','revoked','deleted','invalid','manual'])test('inner life continuation '+mode,()=>temp(async dir=>{
- const thought='想慢慢理解刚才看到的纸飞机',revised='下次想起纸飞机时再想想气流';let r,priorWake=[]
+ const thought='想慢慢理解刚才看到的纸飞机',revised='下次想起纸飞机时再想想气流',recalled='此前在主 Session 表达过的私域原文';let r,priorWake=[],recallCalls=0
  const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
  const choices=mode==='after-visual'?['inspect_exploration','observe_video','inner']:mode==='after-metadata'?['inspect_exploration','inner']:['inner']
- r=rig(dir,{native:true,choices,visual:{...validVisual,perceptionHandoff:{video:{...validVisual.perceptionHandoff.video,modelDescription:'真实场景中纸飞机飞过木桌'}}},searchMemory:{beginDecisionTrace:opts=>trace.begin(opts),getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req)},onContinuationPrompt:(p,action,id,revoke)=>{
+ r=rig(dir,{native:true,choices,visual:{...validVisual,perceptionHandoff:{video:{...validVisual.perceptionHandoff.video,modelDescription:'真实场景中纸飞机飞过木桌'}}},searchMemory:{beginDecisionTrace:opts=>trace.begin(opts),getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req),getLifeOwnerExpressionRecall:async({scope:tag,isCurrent})=>{assert.equal(tag,scope);assert.ok(isCurrent());recallCalls++;return {messages:[recalled],isCurrent}}},onContinuationPrompt:(p,action,id,revoke)=>{
   if(p.startsWith('【Life 自主选择后的私域独处】')){
-   const row=r.store.retainedThoughts(scope)[0];assert.ok(p.includes(row.text)&&p.includes(row.id))
+   const row=r.store.retainedThoughts(scope)[0];assert.ok(p.includes(row.text)&&p.includes(row.id));assert.ok(p.includes(recalled));assert.equal(recallCalls,1)
    if(mode==='after-visual')assert.ok(p.includes('真实场景中纸飞机飞过木桌'),'the actual delivered observation must survive the private branch')
    if(mode==='deleted')assert.ok(r.store.updateThoughts({accountTag:scope,offered:[row],updates:[{op:'release',id:row.id}],isCurrent:()=>true}).ok)
    return {action:'consider_inner_life',...(mode==='quiet'?{}:{intention_updates:[{op:'revise',id:row.id,text:revised}]})}
   }
+  assert.ok(!p.includes(recalled));assert.equal(recallCalls,0)
   const menu=JSON.parse(p.split('当前合法行动菜单：').at(-1).split('\n')[0]);assert.equal(menu.some(x=>x.action==='consider_inner_life'),mode!=='manual')
   if(action==='inspect_exploration')return {action,id,bvid:BV}
   if(action==='observe_video')return {action,id,bvid:BV,viewDepth:'standard'}
@@ -1119,6 +1120,7 @@ for(const mode of ['after-visual','after-metadata','quiet','revoked','deleted','
  }})
  assert.ok(r.store.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text:thought}],isCurrent:()=>true}).ok)
  const result=mode==='manual'?await r.planner.startManualVideo():await r.planner.tick()
+ assert.equal(recallCalls,['after-visual','after-metadata','quiet','deleted'].includes(mode)?1:0)
  const original=r.store.intentions({includeClosed:true,limit:20}).find(x=>x.sourceId===READ)
  assert.ok(original);assert.notEqual(original.status,'completed');assert.notEqual(original.status,'abandoned')
  const success=['after-visual','after-metadata','quiet'].includes(mode)

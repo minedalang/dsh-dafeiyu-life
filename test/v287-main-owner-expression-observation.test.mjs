@@ -6,6 +6,8 @@ import {join} from 'node:path'
 import {createMainSessionRecovery} from '../lib/main-session-recovery.mjs'
 import {createMainSessionSource} from '../lib/main-session-source.mjs'
 import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
+import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
+import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
 
 const stamp=new Date(2026,11,18,12).getTime(),scope='0123456789abcdef',local='fedcba9876543210'
 const make=({mode='autonomous-life',followup,legacy=false,shortPause=false}={})=>{
@@ -24,7 +26,7 @@ const make=({mode='autonomous-life',followup,legacy=false,shortPause=false}={})=
   getAccountTag:()=>account,getLocalOwnerContactScope:()=>local,getRecoveryGeneration:()=>epoch,getCharacterId:()=> 'fixture-character',getSessionIntegration:()=>({mode:currentMode,revision:0}),now:()=>clock,shouldShortPause:async()=>({ok:true,action:'act',settle:()=>{}}),logger:{}})
  const request=()=>bridge.initiateOwnerChat({sourceKey:bridge.idleContactCandidate(mode==='autonomous-life'?scope:local).sourceKey,eventKind:'self-initiated'})
  const ledger=()=>JSON.parse(readFileSync(join(dir,'main-session-memory.json'),'utf8'))
- return {dir,source,bridge,session,agent,emit,messages,surface,config,request,ledger,disableSource:()=>{sourceAllowed=false},advance:()=>{clock+=120000},inbox:message=>{for(const l of inboxListeners)l({message})},change:()=>{account='aaaaaaaaaaaaaaaa';epoch++},close:()=>{source.stop();bridge.stop();rmSync(dir,{recursive:true,force:true})}}
+ return {dir,source,bridge,session,agent,emit,messages,surface,config,request,ledger,getEpoch:()=>epoch,getAccount:()=>account,disableSource:()=>{sourceAllowed=false},advance:()=>{clock+=120000},inbox:message=>{for(const l of inboxListeners)l({message})},change:()=>{account='aaaaaaaaaaaaaaaa';epoch++},close:()=>{source.stop();bridge.stop();rmSync(dir,{recursive:true,force:true})}}
 }
 const begin=(emit,msg)=>{emit('turn/start',{turn:4});emit('user/message',msg,'append');emit('step/start',{turn:4,step:2})}
 const assistant=(emit,text='真实的自主表达',interrupted=false)=>emit('assistant/message',{turn:4,step:2,interrupted,message:{id:'reply-'+text,role:'assistant',source:{kind:'model'},content:[{type:'text',text}]}},'append')
@@ -131,6 +133,25 @@ for(const variant of ['wrong-scope','wrong-key','no-caller-proof','revoked','mas
   assert.equal(x.ledger().ownerChatAttempts[0].status,'queued')
  }finally{x.close()}
 })
+for(const variant of ['account','surface','permission','ledger','caller'])test('guarded private read rechecks after host projection before a later consumer commits: '+variant,async()=>{
+ const x=make({followup:(msg,emit)=>{begin(emit,msg);assistant(emit,'GUARDED PRIVATE EXPRESSION');end(emit)}})
+ let live=true
+ try{
+  await x.request()
+  const result=await readExpression(x,{guarded:true,isCurrent:()=>live})
+  assert.equal(result.ok,true)
+  assert.deepEqual(result.messages,['GUARDED PRIVATE EXPRESSION'])
+  assert.equal(result.isCurrent(),true)
+  if(variant==='account')x.change()
+  if(variant==='surface')x.emit('user/message',x.messages[0],{op:'replace',startSeq:0,endSeq:1})
+  if(variant==='permission')x.config.ownerSpontaneousChatEnabled=false
+  if(variant==='ledger'){const st=x.ledger();delete st.ownerChatAttempts[0].expression.refs;writeFileSync(join(x.dir,'main-session-memory.json'),JSON.stringify(st))}
+  if(variant==='caller')live=false
+  assert.equal(result.isCurrent(),false)
+  assert.equal(x.messages.length,1)
+ }finally{x.close()}
+})
+
 test('a new observer and bridge can resolve the same incarnation from durable refs without contacting the owner again',async()=>{
  const x=make({followup:(msg,emit)=>{begin(emit,msg);assistant(emit,'RESTART PRIVATE EXPRESSION');end(emit)}})
  let replacementSource,replacementBridge
@@ -177,6 +198,88 @@ test('ledger capacity preflight preserves the old observation when optional refs
  }finally{x.close()}
 })
 
+test('latest exact expression can be recalled again without changing the original claim',async()=>{
+ const x=make()
+ try{
+  await x.request();begin(x.emit,x.messages[0]);assistant(x.emit,'FIRST EXPRESSION');end(x.emit)
+  Object.assign(x.config,{ownerContactPreset:'custom',ownerContactCooldownMinutes:1,ownerContactStartHour:0,ownerContactEndHour:24})
+  x.advance();await x.request();begin(x.emit,x.messages[1]);assistant(x.emit,'SECOND EXPRESSION');end(x.emit)
+  const before=x.ledger()
+  for(let i=0;i<2;i++){
+   const offer=await x.bridge.offerOwnerExpressionRecall({scope,isCurrent:()=>true})
+   assert.deepEqual(offer?.messages,['SECOND EXPRESSION']);assert.equal(offer.isCurrent(),true)
+  }
+  assert.deepEqual(x.ledger(),before);assert.equal(x.messages.length,2)
+ }finally{x.close()}
+})
+
+// Real observer -> durable reference -> the actual host adapter -> real
+// Planner and original retained-thought store. Model/host events are isolated.
+for(const mode of ['autonomous-life','memory-foundation'])for(const variant of ['retain-repeat','skip','contact','budget','no-source','late-revoked','late-replaced','quiet',...(mode==='autonomous-life'?['recognition']:[])])test('owner expression in an existing private Planner step: '+mode+'/'+variant,async()=>{
+ const secret='我以前自主表达过一个蓝色雨伞的奇思，想着慢慢理解雨中的声音。',summary='有空继续留意雨声的变化。'
+ const x=make({mode,followup:(msg,emit)=>{begin(emit,msg);assistant(emit,secret);end(emit)}})
+ try{
+  await x.request()
+  const tag=mode==='autonomous-life'?scope:local,original=x.ledger(),cfg=x.config
+  Object.assign(cfg,{autonomousPlannerEnabled:true,mainSessionMemoryEnabled:true,mainSessionMemorySemanticEnabled:true,autonomousPlannerMinutes:5,
+   autonomousPlannerDailyLimit:variant==='budget'?1:24,autonomousSocialAttentionDailyLimit:0,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24,
+   interactionRepliesEnabled:false,homeRecommendationsEnabled:false,ownerContactPreset:'custom',ownerContactCooldownMinutes:1,ownerContactStartHour:0,ownerContactEndHour:24})
+  x.advance()
+  let clock=stamp+120000,reads=0,modelCount=0,privateCount=0,external=0,ownerCalls=0,recognitionWrites=0
+  const originalRead=x.session.deriveMessages
+  x.session.deriveMessages=async()=>{reads++;if(variant==='no-source')throw Error('unavailable');return originalRead()}
+  const store=createLifeOpportunities({stateDir:x.dir,getCredential:()=>null,getAccountTag:()=>mode==='autonomous-life'?x.getAccount():'',getThoughtScope:()=>tag,now:()=>clock})
+  const seed='原来就有的独处想法。'
+  assert.ok(store.updateThoughts({accountTag:tag,offered:[],updates:[{op:'retain',text:seed}],isCurrent:()=>true}).ok)
+  const host=readFileSync(new URL('../index.js',import.meta.url),'utf8'),a=host.indexOf('    getLifeOwnerExpressionRecall:'),b=host.indexOf('    getLocalInnerExperiences:',a)
+  assert.ok(a>=0&&b>a)
+  const adapter=new Function('accountBinding','cfg','refreshCfg','platformReady','trustedLifeAccountTag','automaticSession','isLocalOwnerContactScope','mainSessionBridge','return ({'+host.slice(a,b)+'})')(
+   {generation:x.getEpoch,status:()=>({blocked:false})},cfg,()=>{},()=>mode==='autonomous-life',x.getAccount,{current:()=>true},s=>s===local&&mode==='memory-foundation',x.bridge)
+  const forbidden=()=>{external++;throw Error('unexpected external action')}
+  const traces=[]
+  const planner=createAutonomousPlanner({dataDir:x.dir,getConfig:()=>cfg,now:()=>clock,getTodos:()=>[],
+   getLifeAccountTag:()=>tag,getLifeAccountGeneration:x.getEpoch,
+   isLocalOwnerMode:()=>mode==='memory-foundation',getLocalOwnerScope:()=>local,isLocalOwnerSessionCurrent:s=>s===local&&mode==='memory-foundation',
+   getOwnerChatReadiness:()=>variant==='quiet'?{eligible:false}:{eligible:true,idleEligible:true,mainAvailable:true,idleSourceKey:x.bridge.idleContactCandidate(tag).sourceKey},
+   canLifeSearchPublicTopic:()=>mode==='autonomous-life'&&variant!=='quiet',
+   getRetainedThoughts:s=>store.retainedThoughts(s),hasRetainedThoughts:s=>store.hasRetainedThoughts(s),updateRetainedThoughts:r=>store.updateThoughts(r),
+   ...adapter,executeRead:forbidden,updateTodo:forbidden,reflect:forbidden,
+   runOwnerChat:async()=>{ownerCalls++;return {ok:true,queued:true,delivered:false}},runLifeCapability:forbidden,
+   ...(variant==='recognition'?{getLifeQuietOwnerExperiences:()=>({rows:[{summary:'原来获准的认识'}],recognitionOffers:[{id:'existing-recognition',text:'原来获准的认识'}],isCurrent:()=>true,
+     updateRecognition:({id},guard)=>{assert.equal(id,'existing-recognition');assert.ok(guard());recognitionWrites++;return {ok:true,changed:1}}})}:{}),
+   beginDecisionTrace:()=>({id:'recall-trace',step:(type,fields)=>traces.push({type,...fields}),finish:()=>{}}),
+   invokeModel:async prompt=>{
+    modelCount++
+    const privateStep=prompt.startsWith('【Life 自主选择后的私域独处】')
+    if(!privateStep){assert.ok(!prompt.includes(secret));return JSON.stringify(variant==='contact'?{action:'talk_to_owner',id:'owner-idle'}:{action:variant==='skip'?'skip':'consider_inner_life'})}
+    privateCount++
+    assert.equal(prompt.includes(secret),!['no-source','recognition'].includes(variant))
+    if(variant==='late-revoked')cfg.ownerSpontaneousChatEnabled=false
+    if(variant==='late-replaced')x.emit('user/message',x.messages[0],{op:'replace',startSeq:0,endSeq:1})
+    return JSON.stringify({action:'consider_inner_life',...(variant==='recognition'?{recognition_update:{op:'revise',id:'existing-recognition',text:'自己的新理解'}}:{}),...(privateCount===1?{intention_updates:[{op:'retain',text:summary}]}:{})})
+   }})
+  const first=await planner.tick()
+  const expanded=!['skip','contact','budget','quiet'].includes(variant)
+  assert.equal(privateCount,expanded?1:0,JSON.stringify(first))
+  assert.equal(modelCount,expanded?2:1)
+  assert.equal(reads,expanded&&variant!=='recognition'?1:0)
+  assert.equal(ownerCalls,variant==='contact'?1:0);assert.equal(recognitionWrites,variant==='recognition'?1:0)
+  assert.equal(external,0)
+  assert.equal(store.retainedThoughts(tag).some(r=>r.text===summary),expanded&&!['late-revoked','late-replaced'].includes(variant))
+  if(variant==='retain-repeat'){
+   clock+=600000
+   const second=await planner.tick()
+   assert.equal(second.result,'inner-life-considered',JSON.stringify(second))
+   assert.equal(privateCount,2);assert.equal(modelCount,4);assert.equal(reads,2)
+  }
+  assert.deepEqual(x.ledger(),original)
+  assert.equal(x.messages.length,1)
+  assert.doesNotMatch(JSON.stringify(store.retainedThoughts(tag)),/蓝色雨伞/)
+  assert.doesNotMatch(JSON.stringify(traces),/蓝色雨伞/)
+  assert.doesNotMatch(JSON.stringify(planner.status()),/蓝色雨伞/)
+ }finally{x.close()}
+})
+
 test('BAT diagnostic helper summarizes recorded choices and bound expression only, omits private details and honors export exclusion',async()=>{
  const {mkdirSync,existsSync}=await import('node:fs')
  const {spawnSync}=await import('node:child_process')
@@ -196,6 +299,7 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
    {type:'model-input',menuActions:['consider_inner_life','talk_to_owner'],ownerIdleGate:'cooldown',ownerSilenceGate:'PRIVATE_ID'},
    {type:'model-choice',action:'consider_inner_life',code:'valid'},
    {type:'context-evidence',kind:'private-inner-experiences',code:'offered-after-choice',text:'PRIVATE NOTE'},
+   {type:'context-evidence',kind:'owner-expression-recall',code:'offered-after-choice',text:'PRIVATE EXPRESSION'},
    {type:'context-evidence',kind:'inner-life-persistence',code:'saved',observations:1},
    {type:'context-evidence',kind:'retained-thoughts',code:'PRIVATE_IDENTIFIER'}]}))
   writeFileSync(join(opinions,'private-scope.json'),JSON.stringify({version:3,thoughts:[{text:'PRIVATE NOTE'}]}))
@@ -218,6 +322,8 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
    assert.deepEqual(observations.dmListValidationFailures,{total:4,partial:1,talker_id:2,unread_count:1,duplicate_talker_id:1})
    assert.doesNotMatch(JSON.stringify(observations),/PRIVATE_ID|talker_id类型/)
    const summary=JSON.parse(readFileSync(file,'utf8'))
+   assert.equal(summary.privateEvidenceOccurrences['owner-expression-recall/offered-after-choice'],1)
+   assert.doesNotMatch(JSON.stringify(summary),/PRIVATE EXPRESSION/)
    assert.deepEqual(summary.menuOccurrences,{'inner-life':1,'owner-contact':1})
    assert.deepEqual(summary.actualChoiceOccurrences,{consider_inner_life:1})
    assert.deepEqual(summary.ownerContactGateOccurrences,{'idle/cooldown':1})

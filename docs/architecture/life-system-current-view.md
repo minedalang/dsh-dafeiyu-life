@@ -1232,13 +1232,17 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code thoughtLedger135 | lib/life-opportunities.mjs | const retainedThoughts=expectedAccount=>
 %% @code thoughtHome135 | index.js | url.searchParams.get('view')==='thoughts'
 %% @code thoughtHome135 | lib/management-console.js | const renderLifeInnerThoughts=
-  ownerExpression136["原通知 ID + 同绑定连续完整宿主轮次 → 表达观察；主动交流原尝试行有界摘要引用，内部按原宿主当前消息精确回读（尚未入模 / 不等于送达或记忆）"]
+  ownerExpression136["原通知 ID + 同绑定连续完整宿主轮次 → 表达观察及原尝试行有界摘要引用；当前原消息精确私域回读，不等于送达或主人事实"]
   mainSessionSource285 -.->|仅实际宿主事件；不新增唤醒| ownerExpression136
 %% @code ownerExpression136 | lib/main-session-source.mjs | onOwnerExpression?.
 %% @code ownerExpression136 | lib/main-session-bridge.mjs | const observeOwnerExpression=proof=>
 %% @code ownerExpression136 | lib/main-session-bridge.mjs | const readOwnerExpression=async
 %% @code ownerExpression136 | lib/main-session-source.mjs | const readOwnerExpression=async
 %% @code ownerExpression136 | index.js | onOwnerExpression:proof=>
+%% @code ownerExpression136 | lib/main-session-bridge.mjs | const offerOwnerExpressionRecall=async
+%% @code ownerExpression136 | index.js | getLifeOwnerExpressionRecall:({scope,isCurrent})=>
+%% @code ownerExpression136 | lib/autonomous-planner.mjs | const offer=await getLifeOwnerExpressionRecall(
+  ownerExpression136 -.->|已选择且已预约的私域独处，仅想法侧车；可重复回想| privateInner101
 %% @code localMemoryRoute286 | lib/main-session-source.mjs | const recoveredOwnerSources=()=>
 ```
 
@@ -2052,13 +2056,17 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code thoughtLedger135 | lib/life-opportunities.mjs | const retainedThoughts=expectedAccount=>
 %% @code thoughtHome135 | index.js | url.searchParams.get('view')==='thoughts'
 %% @code thoughtHome135 | lib/management-console.js | const renderLifeInnerThoughts=
-  ownerExpression136["原通知 ID + 同绑定连续完整宿主轮次 → 表达观察；主动交流原尝试行有界摘要引用，内部按原宿主当前消息精确回读（尚未入模 / 不等于送达或记忆）"]
+  ownerExpression136["原通知 ID + 同绑定连续完整宿主轮次 → 表达观察及原尝试行有界摘要引用；当前原消息精确私域回读，不等于送达或主人事实"]
   ownerChat -.->|仅实际宿主事件；不新增唤醒| ownerExpression136
 %% @code ownerExpression136 | lib/main-session-source.mjs | onOwnerExpression?.
 %% @code ownerExpression136 | lib/main-session-bridge.mjs | const observeOwnerExpression=proof=>
 %% @code ownerExpression136 | lib/main-session-bridge.mjs | const readOwnerExpression=async
 %% @code ownerExpression136 | lib/main-session-source.mjs | const readOwnerExpression=async
 %% @code ownerExpression136 | index.js | onOwnerExpression:proof=>
+%% @code ownerExpression136 | lib/main-session-bridge.mjs | const offerOwnerExpressionRecall=async
+%% @code ownerExpression136 | index.js | getLifeOwnerExpressionRecall:({scope,isCurrent})=>
+%% @code ownerExpression136 | lib/autonomous-planner.mjs | const offer=await getLifeOwnerExpressionRecall(
+  ownerExpression136 -.->|已选择且已预约的私域独处，仅想法侧车；可重复回想| privateInner101
 %% @code localOwnerMenu286 | lib/main-session-source.mjs | const recoveredOwnerSources=()=>
 ```
 
@@ -3029,13 +3037,17 @@ scopedWatch134 --> outbox
 %% @code thoughtLedger135 | lib/life-opportunities.mjs | const retainedThoughts=expectedAccount=>
 %% @code thoughtHome135 | index.js | url.searchParams.get('view')==='thoughts'
 %% @code thoughtHome135 | lib/management-console.js | const renderLifeInnerThoughts=
-  ownerExpression136["原通知 ID + 同绑定连续完整宿主轮次 → 表达观察；主动交流原尝试行有界摘要引用，内部按原宿主当前消息精确回读（尚未入模 / 不等于送达或记忆）"]
+  ownerExpression136["原通知 ID + 同绑定连续完整宿主轮次 → 表达观察及原尝试行有界摘要引用；当前原消息精确私域回读，不等于送达或主人事实"]
   mainSessionSource285 -.->|仅实际宿主事件；不新增唤醒| ownerExpression136
 %% @code ownerExpression136 | lib/main-session-source.mjs | onOwnerExpression?.
 %% @code ownerExpression136 | lib/main-session-bridge.mjs | const observeOwnerExpression=proof=>
 %% @code ownerExpression136 | lib/main-session-bridge.mjs | const readOwnerExpression=async
 %% @code ownerExpression136 | lib/main-session-source.mjs | const readOwnerExpression=async
 %% @code ownerExpression136 | index.js | onOwnerExpression:proof=>
+%% @code ownerExpression136 | lib/main-session-bridge.mjs | const offerOwnerExpressionRecall=async
+%% @code ownerExpression136 | index.js | getLifeOwnerExpressionRecall:({scope,isCurrent})=>
+%% @code ownerExpression136 | lib/autonomous-planner.mjs | const offer=await getLifeOwnerExpressionRecall(
+  ownerExpression136 -.->|已选择且已预约的私域独处，仅想法侧车；可重复回想| privateInner101
 %% @code localMemoryReceipt286 | lib/main-session-source.mjs | const recoveredOwnerSources=()=>
 ```
 
@@ -3863,12 +3875,16 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code thoughtLedger135 | lib/life-opportunities.mjs | const retainedThoughts=expectedAccount=>
 %% @code thoughtHome135 | index.js | url.searchParams.get('view')==='thoughts'
 %% @code thoughtHome135 | lib/management-console.js | const renderLifeInnerThoughts=
-  ownerExpression136["原通知 ID + 同绑定连续完整宿主轮次 → 表达观察；主动交流原尝试行有界摘要引用，内部按原宿主当前消息精确回读（尚未入模 / 不等于送达或记忆）"]
+  ownerExpression136["原通知 ID + 同绑定连续完整宿主轮次 → 表达观察及原尝试行有界摘要引用；当前原消息精确私域回读，不等于送达或主人事实"]
   ownerHandoff108 -.->|仅实际宿主事件；不新增唤醒| ownerExpression136
 %% @code ownerExpression136 | lib/main-session-source.mjs | onOwnerExpression?.
 %% @code ownerExpression136 | lib/main-session-bridge.mjs | const observeOwnerExpression=proof=>
 %% @code ownerExpression136 | lib/main-session-bridge.mjs | const readOwnerExpression=async
 %% @code ownerExpression136 | lib/main-session-source.mjs | const readOwnerExpression=async
 %% @code ownerExpression136 | index.js | onOwnerExpression:proof=>
+%% @code ownerExpression136 | lib/main-session-bridge.mjs | const offerOwnerExpressionRecall=async
+%% @code ownerExpression136 | index.js | getLifeOwnerExpressionRecall:({scope,isCurrent})=>
+%% @code ownerExpression136 | lib/autonomous-planner.mjs | const offer=await getLifeOwnerExpressionRecall(
+  ownerExpression136 -.->|已选择且已预约的私域独处，仅想法侧车；可重复回想| quietOwner84
 %% @code localOwnerChoiceEpisode286 | lib/main-session-source.mjs | const recoveredOwnerSources=()=>
 ```
