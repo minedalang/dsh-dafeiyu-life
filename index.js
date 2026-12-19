@@ -5898,6 +5898,13 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     },
     // The same account-scoped read budget guards normal scans, fast checks
     // and authenticated Life continuation reads. No independent -509 lane.
+    getAutomaticSendCheckReadGate:()=>{
+      try{
+        const pause=biliReadBudget.status(),network=dmRecoveryNetworkGate()
+        return {allowed:automaticSession.current()&&!pause.blocked&&network.allowed===true,
+          retryAt:Math.max(Number(pause.retryAt)||0,Number(network.retryAt)||0)}
+      }catch{return {allowed:false,retryAt:0}}
+    },
     getRecoveryReadGate:()=>{
       try{
         const pause=biliReadBudget.status(),network=dmRecoveryNetworkGate()
