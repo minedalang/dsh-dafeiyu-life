@@ -2239,7 +2239,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       if(integrity.matched)return true
       mismatchSummary=integrity.files.filter(file=>!file.matched).map(file=>file.name+':'+file.mismatchReason).join(',')
     } catch { /* 任一脚本未就绪都禁止启动 */ }
-    log('🔒 安全保护：家目录 Python MCP 与当前安装包的已审脚本不同，已拒绝执行。请到电脑管理中心「运行诊断」确认备份并修复；用户自定义代码不会被静默覆盖。 ['+mismatchSummary+']')
+    log('🔒 安全保护：家目录 Python MCP 与当前安装包的已审脚本不同，已拒绝执行。若刚更新插件，请先正常退出并重启宿主；仍不一致时到电脑管理中心「运行诊断」确认备份并修复。用户自定义代码不会被静默覆盖。 ['+mismatchSummary+']')
     return false
   }
 
@@ -5257,14 +5257,16 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       accountBinding.assertReady()
       const cred=dmCred(stateDir),scope={tag:trustedLifeAccountTag(),generation:accountBinding.generation()}
       const beginTs=dmDetailQueue.readDiscoveryCursor(scope)
+      if(dmDetailQueue.hasFullDiscoveryGap(scope))return {skipped:'full-discovery-gap'}
       if(!beginTs||!cred)return {skipped:'incremental-cursor-unavailable'}
       const isCurrent=captureDmReadCurrent(cred,{notification:true})
       if(!isCurrent())throw Error('session-or-account-not-current')
       const result=await readNewSessions(cred,beginTs,{readBudget:biliReadBudget,isCurrent})
       if(!isCurrent()||scope.tag!==trustedLifeAccountTag()||String(dmCred(stateDir)?.dedeuserid||'')!==String(cred.dedeuserid))throw Error('session-or-account-not-current')
       dmDetailQueue.mergeIncremental(scope,result.rows.filter(row=>dmPollCursor.shouldRead(row,{initializing:true})))
-      if(result.complete)dmDetailQueue.commitDiscoveryCursor(scope,result.nextTs)
-      return {ok:true,complete:result.complete,identified:result.rows.length}
+      const complete=result.complete&&!dmDetailQueue.hasFullDiscoveryGap(scope)
+      if(complete)dmDetailQueue.commitDiscoveryCursor(scope,result.nextTs)
+      return {ok:true,complete,identified:result.rows.length}
     }finally{release()}
   }
 
@@ -5299,11 +5301,19 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const reuse=!fastUid&&!testReadState&&Number.isSafeInteger(discoveryRevision)
     let snapshot=reuse?detailQueue.getSnapshot(discoveryScope):null
     const refreshSnapshot=snapshot&&((initializing||forceFullDiscovery)&&snapshot.incremental||!snapshot.incremental&&snapshot.revision<discoveryRevision&&!(biliReadBudget.status().dmListNextAt>Date.now()))
-    let listCursor=null
-    let sessions=fastUid?[]:snapshot&&!refreshSnapshot?snapshot.sessions:await dmList(cred,{readBudget:biliReadBudget,isCurrent:listCurrent,onSessionCursor:ts=>{listCursor=ts}})
+    let listCursor=null,listCoverage=null
+    let sessions=fastUid?[]:snapshot&&!refreshSnapshot?snapshot.sessions:await dmList(cred,{readBudget:biliReadBudget,isCurrent:listCurrent,onSessionCursor:ts=>{listCursor=ts},
+      ...(!testReadState?{onListCoverage:coverage=>{
+        if(!listCurrent())throw Error('私信列表账号已切换')
+        listCoverage=coverage
+        if(!coverage.complete){
+          detailQueue.markFullDiscoveryGap(discoveryScope)
+          log('私信会话列表部分覆盖：隔离 '+coverage.rejectedRows+' 行，保留全量发现缺口；'+coverage.diagnostic)
+        }
+      }}:{})})
     if(reuse&&(!snapshot||refreshSnapshot)){
       if(!listCurrent())throw Error('私信列表账号已切换')
-      snapshot=detailQueue.setSnapshot(discoveryScope,discoveryRevision,sessions)
+      snapshot=detailQueue.setSnapshot(discoveryScope,discoveryRevision,sessions,{incomplete:listCoverage?.complete===false,excludedUids:listCoverage?.excludedUids})
       snapshot.listCursor=listCursor
       sessions=snapshot.sessions
     }
@@ -5327,7 +5337,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       maxSessions: reuse?1:Number(cfg.dmDetailMaxSessions)||3,
       spacingMs: Number(cfg.dmDetailSpacingMs)||1500,
       detailQueue,discoveryScope,stageQueueCompletion:!testReadState,onScanProgress:progress=>{
-        onScanProgress?.({...progress,...(snapshot?{discoveryRevision:snapshot.revision,snapshotVersion:snapshot.version,incrementalDiscovery:snapshot.incremental===true}:{})})
+        onScanProgress?.({...progress,listIncomplete:snapshot?.incomplete===true||listCoverage?.complete===false,...(snapshot?{discoveryRevision:snapshot.revision,snapshotVersion:snapshot.version,incrementalDiscovery:snapshot.incremental===true}:{})})
       },onConversation,
       logger: { warn: (msg) => log(msg) },
     })
@@ -7073,7 +7083,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         if(!fastUid&&!continuationOnly&&result&&!result.error&&!result.skipped&&result.ok!==false&&!result.scanRemaining&&Number.isSafeInteger(result.discoveryRevision)&&scope.tag===trustedLifeAccountTag()&&scope.generation===accountBinding.generation()){
           const snapshot=dmDetailQueue.getSnapshot(scope)
           if(snapshot?.revision===result.discoveryRevision&&snapshot.version===result.snapshotVersion){
-            if(!snapshot.incremental&&snapshot.listCursor)dmDetailQueue.commitDiscoveryCursor(scope,snapshot.listCursor)
+            if(!snapshot.incremental&&!snapshot.incomplete&&!result.listIncomplete){
+              if(!dmDetailQueue.finishFullDiscovery(scope,result.discoveryRevision,result.snapshotVersion))return {...result,listIncomplete:true}
+            }
             dmDetailQueue.clearSnapshot()
           }
           else if(snapshot?.incremental)return {...result,incrementalDiscovery:true}
@@ -7085,6 +7097,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         return result
       },
       readIncremental:readHostDmIncremental,
+      hasFullDiscoveryGap:()=>dmDetailQueue.hasFullDiscoveryGap({tag:trustedLifeAccountTag(),generation:accountBinding.generation()}),
       hasIncrementalCursor:()=>Boolean(dmDetailQueue.readDiscoveryCursor({tag:trustedLifeAccountTag(),generation:accountBinding.generation()})),
       hasHostIncrementalSnapshot:()=>dmDetailQueue.getSnapshot({tag:trustedLifeAccountTag(),generation:accountBinding.generation()})?.incremental===true,
       latestContactHintAt:()=>dmDetailQueue.latestContactHintAt({tag:trustedLifeAccountTag(),generation:accountBinding.generation()}),
@@ -10181,12 +10194,12 @@ logger:{warn:m=>log('社交意图：'+m)}
         const asMs=value=>Number.isSafeInteger(value)&&value>=0?value:0
         const safeCode=value=>/^[a-zA-Z0-9._-]{1,64}$/.test(String(value||''))?String(value):'unclassified'
         const checks={}
-        for(const key of ['dm','dmFast','dmOwner','replies','mentions']){
+        for(const key of ['dm','dmDetails','dmDelta','dmFast','dmOwner','replies','mentions']){
           const check=scheduler?.checks?.[key]
           if(check&&typeof check==='object')checks[key]={
             enabled:check.enabled===true,polling:check.polling===true,
             lastStartedAt:asMs(check.lastStartedAt),lastFinishedAt:asMs(check.lastFinishedAt),
-            lastResult:safeCode(check.lastResult),intervalMinutes:asMs(check.intervalMinutes),
+            lastResult:safeCode(check.lastResult),...(key==='dmDetails'?{fullDiscoveryGap:check.fullDiscoveryGap===true}:{}),intervalMinutes:asMs(check.intervalMinutes),
             intervalSeconds:asMs(key==='dmOwner'?scheduler.ownerPriority?.intervalSeconds:check.intervalSeconds),nextAt:asMs(check.nextAt)}
         }
         const loadedVersion=myVersion()

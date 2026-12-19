@@ -77,6 +77,21 @@ test('verified discovery survives uncertain directory durability before advancin
  const reopened=createDmDetailQueue({dataDir:d,now:()=>clock})
  assert.deepEqual(reopened.getSnapshot(scope).sessions,[row]);assert.equal(reopened.readDiscoveryCursor(scope),clock/1000)
 })
+test('partial discovery gap survives uncertain directory durability and cannot advance the old cursor',{skip:process.platform==='win32'},t=>{
+ const d=dir(t),q=createDmDetailQueue({dataDir:d,now:()=>clock})
+ q.commitDiscoveryCursor(scope,100)
+ const io=faultIO(t,p=>p===d)
+ io.enable();assert.throws(()=>q.markFullDiscoveryGap(scope),/fixture fsync failure/)
+ assert.equal(createDmDetailQueue({dataDir:d}).hasFullDiscoveryGap(scope),true)
+ assert.throws(()=>q.commitDiscoveryCursor(scope,200),/fixture fsync failure/)
+ assert.equal(createDmDetailQueue({dataDir:d}).readDiscoveryCursor(scope),100)
+ io.disable();assert.equal(q.hasFullDiscoveryGap(scope),true)
+ assert.equal(q.commitDiscoveryCursor(scope,200),false)
+ const snapshot=q.setSnapshot(scope,2,[]);snapshot.listCursor=200
+ assert.equal(q.finishFullDiscovery(scope,2,snapshot.version),true)
+ assert.equal(createDmDetailQueue({dataDir:d}).hasFullDiscoveryGap(scope),false)
+ assert.equal(createDmDetailQueue({dataDir:d}).readDiscoveryCursor(scope),200)
+})
 test('cursor failure does not drop durable discovery; restart reconciles the same inbound without a second decision',async t=>{
  const d=dir(t),io=faultIO(t,p=>p.includes('dm-poll-cursor.json.')&&p.endsWith('.tmp'))
  let q,c,engine,decisions=0,settles=0,rows=[]

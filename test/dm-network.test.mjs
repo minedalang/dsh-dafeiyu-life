@@ -440,6 +440,17 @@ test('完整发现失败仅报告字段类别，不结算读取或推进游标',
    await assert.rejects(listSessions({sessdata:'PRIVATE_COOKIE'},{readBudget:{acquire(){},noteSuccess(){success++}},onSessionCursor(){cursor++}}),e=>e.message.endsWith('校验失败='+field)&&!e.message.includes('PRIVATE'))
    assert.equal(success,0);assert.equal(cursor,0)
   }
+  for(const [wire,shape,format,precision] of [[undefined,'undefined',false,true],[null,'null',false,true],[0,'number',false,true],['PRIVATE_UID','string',false,false],[9007199254740992,'number',true,false],['9007199254740992','string',true,false]]){
+   let success=0,cursor=0
+   globalThis.fetch=async()=>({status:200,json:async()=>({code:0,data:{session_list:[{...valid,talker_id:wire},valid]}})})
+   await assert.rejects(listSessions({sessdata:'PRIVATE_COOKIE'},{readBudget:{acquire(){},noteSuccess(){success++}},onSessionCursor(){cursor++}}),e=>{
+    assert.ok(e.message.includes('talker_id类型='+shape+', 格式有效='+format+', 安全整数='+precision))
+    assert.ok(e.message.endsWith('校验失败=talker_id'))
+    assert.doesNotMatch(e.message,/PRIVATE|9007199254740992/)
+    return true
+   })
+   assert.equal(success,0);assert.equal(cursor,0)
+  }
   let success=0,cursor=0
   globalThis.fetch=async()=>({status:200,json:async()=>({code:0,data:{session_list:[valid]}})})
   assert.equal((await listSessions({sessdata:'PRIVATE_COOKIE'},{readBudget:{acquire(){},noteSuccess(){success++}},onSessionCursor(ts){cursor=ts}})).length,1)

@@ -62,6 +62,8 @@ test('recorded old runtime copy is diagnosed without trust or overwrite, then no
     writeFileSync(p,old);writeFileSync(marker,sha(old))
     const stale=mcpIntegrity({stateDir:dir,pluginDir:root})
     assert.equal(stale.matched,false)
+    assert.match(stale.message,/先正常退出并重启宿主/)
+    assert.match(stale.message,/仍不一致时需由电脑端人工确认备份并修复/)
     assert.deepEqual(stale.files.filter(x=>!x.matched),[{name,matched:false,present:true,mismatchReason:'matches-recorded-shipped'}])
     assert.deepEqual(readFileSync(p),old)
     assert.doesNotMatch(JSON.stringify(stale),new RegExp(sha(old)))

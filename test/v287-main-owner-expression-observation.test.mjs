@@ -80,6 +80,14 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
  try{
   const duty=join(root,'duty'),trace=join(duty,'life-decision-traces','opaque'),opinions=join(duty,'life-opportunities')
   mkdirSync(trace,{recursive:true});mkdirSync(opinions,{recursive:true})
+  writeFileSync(join(duty,'duty.log'),[
+    'DM poll failed: 私信会话列表结构不完整，保留上次发现位置',
+    'DM poll failed: 私信会话列表结构不完整，保留上次发现位置; talker_id类型=number, 格式有效=true, 安全整数=false；校验失败=talker_id [scanSource=discovery]',
+    'DM poll failed: 私信会话列表结构不完整，保留上次发现位置；校验失败=talker_id,unread_count,PRIVATE_ID',
+    '私信会话列表部分覆盖：隔离 2 行，保留全量发现缺口；私信会话列表结构不完整，保留上次发现位置；校验失败=duplicate_talker_id',
+    '安全保护：家目录 Python MCP 与当前安装包的已审脚本不同 [mcp_server.py:matches-recorded-shipped]',
+    '评论互动错误：评论监听失败：Python MCP 不符合安全版本要求',
+  ].join('\n'))
   writeFileSync(join(trace,'fixture.json'),JSON.stringify({at:stamp,state:'finished',steps:[
    {type:'model-input',menuActions:['consider_inner_life','talk_to_owner']},
    {type:'model-choice',action:'consider_inner_life',code:'valid'},
@@ -99,8 +107,12 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
    const out=join(root,privateExcluded?'excluded':'full')
    const result=spawnSync(process.env.PYTHON||'python3',[script,duty,out,''],{env:{...process.env,BILI_EXPORT_EXCLUDE_PRIVATE:privateExcluded?'1':'0',BILI_EXPORT_FULL_MEMORY:'0',BILI_EXPORT_PORTABLE_SUMMARY:'0',BILI_EXPORT_LIVE_SNAPSHOT_FILE:''},encoding:'utf8'})
    assert.equal(result.status,0,result.stderr)
+   const observations=JSON.parse(readFileSync(join(out,'_diagnostics','log-observation-counts.json'),'utf8'))
+   assert.deepEqual(observations.mcpIntegrityObservations,{'gate-refused':1,'recorded-shipped-mismatch':1,'comment-listener-blocked':1})
    const file=join(out,'_diagnostics','life-continuity-diagnostics.json')
-   if(privateExcluded){assert.equal(existsSync(file),false);continue}
+   if(privateExcluded){assert.equal(existsSync(file),false);assert.equal(observations.dmListValidationFailures,undefined);continue}
+   assert.deepEqual(observations.dmListValidationFailures,{total:4,partial:1,talker_id:2,unread_count:1,duplicate_talker_id:1})
+   assert.doesNotMatch(JSON.stringify(observations),/PRIVATE_ID|talker_id类型/)
    const summary=JSON.parse(readFileSync(file,'utf8'))
    assert.deepEqual(summary.menuOccurrences,{'inner-life':1,'owner-contact':1})
    assert.deepEqual(summary.actualChoiceOccurrences,{consider_inner_life:1})

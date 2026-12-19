@@ -1,0 +1,164 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync,readFileSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {listSessions} from '../lib/dm.mjs'
+import {createDmDetailQueue} from '../lib/dm-detail-queue.mjs'
+import {createDmPollCursor} from '../lib/dm-poll-cursor.mjs'
+import {collectDmInbox} from '../lib/dm-inbox.mjs'
+import {createDmAutoReply} from '../lib/dm-autoreply.mjs'
+import {createInteractionScheduler} from '../lib/interaction-scheduler.mjs'
+import {createBiliReadBudget} from '../lib/bili-read-budget.mjs'
+
+const scope={tag:'0123456789abcdef',generation:1},own='999',stamp=Date.now()
+const row=(id,ts=stamp,unread=1)=>({talker_id:id,unread_count:unread,session_ts:ts*1000,last_msg:{timestamp:Math.floor(ts/1000),content:'PRIVATE_BODY'}})
+const credential={sessdata:'PRIVATE_COOKIE',dedeuserid:own}
+const root=t=>{const d=mkdtempSync(join(tmpdir(),'partial-dm-list-'));t.after(()=>rmSync(d,{recursive:true,force:true}));return d}
+const quiet={warn(){},error(){}}
+function endpoint(t,read){
+ const prior=globalThis.fetch
+ globalThis.fetch=async url=>{assert.match(String(url),/get_sessions/);return {status:200,json:async()=>({code:0,data:read()})}}
+ t.after(()=>{globalThis.fetch=prior})
+}
+
+test('partial list isolates malformed/unsafe and both duplicate UIDs; legacy strict caller still fails',async t=>{
+ let data={session_list:[row(42),row(43),row('42'),row(44),{...row(44),unread_count:'1'},row(0),row(9007199254740992),row(['45']),row({toString:null}),{...row(46),last_msg:{timestamp:{toString:null}}},row('47')]}
+ endpoint(t,()=>data)
+ let coverage,success=0,cursor=0
+ const options={readBudget:{acquire(){},noteSuccess(){success++}},onSessionCursor(ts){cursor=ts}}
+ const rows=await listSessions(credential,{...options,onListCoverage:c=>coverage=c})
+ assert.deepEqual(rows.map(r=>r.uid),[43,47])
+ assert.equal(coverage.complete,false);assert.equal(coverage.rejectedRows,9)
+ assert.deepEqual(new Set(coverage.excludedUids),new Set(['42','44','46']))
+ assert.doesNotMatch(coverage.diagnostic,/PRIVATE|9007199254740992/)
+ assert.equal(success,0);assert.equal(cursor,0)
+ await assert.rejects(listSessions(credential,options),/duplicate_talker_id/)
+ data={session_list:[row(43),row('47')]}
+ assert.equal((await listSessions(credential,{...options,onListCoverage:c=>coverage=c})).length,2)
+ assert.deepEqual(coverage,{complete:true,rejectedRows:0,excludedUids:[],diagnostic:''})
+ assert.equal(success,1);assert.equal(cursor,stamp*1000)
+ data={session_list:[row(0)]}
+ assert.deepEqual(await listSessions(credential,{...options,onListCoverage:c=>coverage=c}),[])
+ assert.equal(coverage.complete,false);assert.equal(success,1)
+ data={};coverage=null
+ await assert.rejects(listSessions(credential,{...options,onListCoverage:c=>coverage=c}),/未将缺失列表解释为空/)
+ assert.equal(coverage,null)
+ data={session_list:null}
+ assert.deepEqual(await listSessions(credential,{...options,onListCoverage:c=>coverage=c}),[])
+ assert.equal(coverage.complete,true);assert.equal(success,2)
+})
+
+test('account revocation during a partial response prevents coverage callback and any success',async t=>{
+ let current=true,coverage=0,success=0
+ endpoint(t,()=>{current=false;return {session_list:[row(43),row(0)]}})
+ await assert.rejects(listSessions(credential,{isCurrent:()=>current,readBudget:{acquire(){},noteSuccess(){success++}},onListCoverage(){coverage++}}),/session-or-account-not-current/)
+ assert.equal(coverage,0);assert.equal(success,0)
+})
+test('original queue preserves gap across reload, refuses delta settlement, and clears only exact complete snapshot',t=>{
+ const d=root(t),q=createDmDetailQueue({dataDir:d})
+ q.commitDiscoveryCursor(scope,123)
+ q.mergeIncremental(scope,[{uid:'42',lastTs:1,unread:1}])
+ q.markFullDiscoveryGap(scope)
+ const partial=q.setSnapshot(scope,1,[{uid:43,lastTs:2,unread:0}],{incomplete:true,excludedUids:['42']})
+ partial.listCursor=456
+ assert.deepEqual(partial.sessions.map(s=>String(s.uid)),['43'])
+ assert.equal(q.hasPending('42'),true,'older durable obligation is not deleted')
+ assert.equal(q.finishFullDiscovery(scope,1,partial.version),false)
+ assert.equal(q.commitDiscoveryCursor(scope,456),false)
+ const reopened=createDmDetailQueue({dataDir:d})
+ assert.equal(reopened.hasFullDiscoveryGap({...scope,generation:2}),true)
+ assert.equal(reopened.hasFullDiscoveryGap({tag:'fedcba9876543210',generation:2}),false)
+ assert.equal(reopened.readDiscoveryCursor(scope),123)
+ const complete=reopened.setSnapshot(scope,2,[{uid:43,lastTs:2,unread:0}]);complete.listCursor=456
+ assert.equal(reopened.finishFullDiscovery(scope,1,complete.version),false)
+ assert.equal(reopened.finishFullDiscovery(scope,2,complete.version+1),false)
+ assert.equal(reopened.finishFullDiscovery(scope,2,complete.version),false,'pending exact contact cannot settle discovery')
+ assert.equal(reopened.complete('42',complete.sessions.find(s=>String(s.uid)==='42'),reopened.readToken('42')),true)
+ assert.equal(reopened.finishFullDiscovery(scope,2,complete.version),true)
+ assert.equal(reopened.hasFullDiscoveryGap(scope),false)
+ assert.equal(createDmDetailQueue({dataDir:d}).readDiscoveryCursor(scope),456)
+})
+
+const host=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+const readCode=host.slice(host.indexOf('async function getNewDmMessages('),host.indexOf('function dmChatPrompt('))
+const wrapperStart=host.indexOf('poll:async({fastUid=',host.indexOf('const interactionScheduler = createInteractionScheduler('))
+const wrapperCode=host.slice(wrapperStart,host.indexOf('readIncremental:readHostDmIncremental',wrapperStart))
+function bindRead(deps){return new Function(...Object.keys(deps),readCode+'\nreturn getNewDmMessages')(...Object.values(deps))}
+function bindPoll(deps){return new Function(...Object.keys(deps),'return ({'+wrapperCode+'}).poll')(...Object.values(deps))}
+
+test('production host discovery + original queue, cursor, Life reply and scheduler: partial baseline, valid reply, restart, complete recovery',async t=>{
+ const d=root(t)
+ let clock=stamp,wire=[],q,c,engine,scheduler,models=0,lists=0,deltaReads=0
+ const remote=new Map(),reads=[],sent=[],logs=[]
+ const cfg={enabled:true,masterEnabled:true,dmWatch:true,dmSentinelMinutes:10,dmReconciliationMinutes:60,dmActivePollEnabled:false,dmOwnerPollEnabled:false,whitelist:['43','47','48'],whitelistCooldownSeconds:0,p6Enabled:false,commentWatchReplies:false,commentAtEnabled:false,dmDetailSpacingMs:1}
+ const now=()=>clock,budget=createBiliReadBudget({dataDir:d,now,logger:quiet})
+ endpoint(t,()=>{lists++;return {session_list:wire}})
+ const accountBinding={generation:()=>scope.generation,enterPlatformOperation:()=>()=>{},assertReady(){}}
+ function setup(){
+  q=createDmDetailQueue({dataDir:d,now});c=createDmPollCursor({dataDir:d,now})
+  const data={dmPollCursor:c,dmDetailQueue:q,accountRuntimeDir:d,automaticSession:{current:()=>true},accountBinding,
+   dmCred:()=>credential,stateDir:d,trustedLifeAccountTag:()=>scope.tag,dmList:listSessions,biliReadBudget:budget,
+   captureDmReadCurrent:()=>()=>true,dmConfig:()=>({whitelist:new Set(cfg.whitelist)}),collectDmInbox,cfg,
+   readDmDetail:async(_cred,uid)=>{budget.acquire('dm-messages');reads.push(String(uid));return remote.get(String(uid))||[]},
+   unifiedOwnerDmCutover:()=>0,log:m=>logs.push(m),withReadReason:(_reason,task)=>task(),currentReadReason:()=>''}
+  const fetchIncoming=bindRead(data)
+  engine=createDmAutoReply({dataDir:d,selfUid:own,now,getConfig:()=>cfg,fetchIncoming,
+    canSendDm:({uid})=>({allowed:uid!=='48',reason:uid==='48'?'policy-denied':'trusted-dm'}),
+    generateReply:async()=>{models++;return {action:'reply',messages:['收到']}},
+    send:async req=>{sent.push(req.uid);return {ok:true,receiptId:'fixture-'+sent.length}},
+    onScanSettled:()=>{c.commit();q.commitCompleted(scope)},logger:quiet})
+  const poll=bindPoll({dmAutoreply:engine,dmDetailQueue:q,accountBinding,trustedLifeAccountTag:()=>scope.tag})
+  scheduler=createInteractionScheduler({dataDir:d,getAccountTag:()=>scope.tag,getAccountGeneration:()=>scope.generation,
+    now,getConfig:()=>cfg,readBudget:budget,comments:{poll:async()=>({ok:true})},
+    dm:{poll,needsBootstrap:()=>engine.needsBootstrap(),status:()=>engine.status(),
+      hasFullDiscoveryGap:()=>q.hasFullDiscoveryGap(scope),hasDiscoverySnapshot:()=>Boolean(q.getSnapshot(scope)),
+      hasIncrementalDiscoverySnapshot:()=>q.getSnapshot(scope)?.incremental===true,
+      hasHostIncrementalSnapshot:()=>q.getSnapshot(scope)?.incremental===true,hasIncrementalCursor:()=>Boolean(q.readDiscoveryCursor(scope)),
+      readIncremental:async()=>{deltaReads++;return {ok:true,complete:true,identified:0}}},
+    notificationSource:({tag,generation})=>({accountTag:tag,generation,dm:{mode:'push',snapshot:{followUnread:2,unfollowUnread:0,dustbinUnread:0}},social:{mode:'push'},acknowledge(){return true}}),
+    logger:quiet})
+ }
+ const waitIdle=async()=>{for(let i=0;i<200&&scheduler.status().working;i++)await new Promise(r=>setTimeout(r,5));assert.equal(scheduler.status().working,false)}
+ const add=(uid,key,ts=clock)=>remote.set(uid,[{fromMe:false,key,ts,text:'真实来信',kind:1}])
+ try{
+  add('43','baseline');wire=[row(43,clock),row(0)]
+  setup();scheduler.start();await waitIdle()
+  assert.deepEqual(reads,['43']);assert.equal(await engine.needsBootstrap(),true);assert.equal(models,0)
+  assert.equal(q.hasFullDiscoveryGap(scope),true);assert.equal(q.readDiscoveryCursor(scope),null)
+  assert.equal(scheduler.status().checks.dmDetails.lastResult,'partial')
+  assert.equal(scheduler.status().sentinels.private.pending,true)
+  assert.equal(scheduler.status().sentinels.private.bootstrapped,false)
+  await scheduler.tick();assert.equal(lists,1,'no bypass of original list floor')
+  // A valid full response completes the baseline; no old message is replayed.
+  clock+=61*60_000;wire=[row(43,stamp)]
+  await scheduler.tick();assert.equal(await engine.needsBootstrap(),false)
+  assert.equal(q.hasFullDiscoveryGap(scope),false);const baselineCursor=q.readDiscoveryCursor(scope)
+  assert.equal(baselineCursor,stamp*1000);assert.equal(models,0)
+  // A corrupt row can no longer prevent a valid, authorized fresh contact.
+  clock+=61*60_000;add('47','fresh');add('48','denied',clock-1000);wire=[row(47,clock),row(48,clock-1000),row(0),row(43,stamp)]
+  await scheduler.tick();assert.deepEqual(sent,['47']);assert.equal(models,1)
+  assert.equal(q.hasFullDiscoveryGap(scope),true);assert.equal(q.readDiscoveryCursor(scope),baselineCursor)
+  assert.equal(scheduler.status().checks.dmDetails.lastResult,'partial')
+  assert.equal(scheduler.status().checks.dmDetails.lastDetails.listIncomplete,true)
+  assert.equal(deltaReads,0)
+  const freshAt=clock
+  for(let i=0;i<2;i++){clock+=10*60_000+1;await scheduler.tick()}
+  assert.ok(reads.includes('48'),'a valid but not authorized contact is read through the original policy')
+  assert.deepEqual(sent,['47']);assert.equal(models,1)
+  assert.ok(reads.every(uid=>['43','47','48'].includes(uid)))
+  await scheduler.closeAndWait();setup();assert.equal(q.hasFullDiscoveryGap(scope),true)
+  // Existing floor continues across restart and incremental cannot settle the gap.
+  scheduler.start();await waitIdle();assert.equal(q.readDiscoveryCursor(scope),baselineCursor);assert.equal(deltaReads,0)
+  clock+=61*60_000;wire=[row(47,freshAt),row(48,freshAt-1000),row(43,stamp)]
+  const listCount=lists
+  await scheduler.tick()
+  for(let i=0;i<3&&q.hasFullDiscoveryGap(scope);i++){clock+=10*60_000+1;await scheduler.tick()}
+  assert.equal(q.hasFullDiscoveryGap(scope),false)
+  assert.equal(lists,listCount+1,'one complete list and bounded detail drain, not repeated list requests')
+  assert.ok(q.readDiscoveryCursor(scope)>baselineCursor);assert.equal(models,1);assert.deepEqual(sent,['47'])
+  assert.equal(scheduler.status().sentinels.private.pending,false)
+  assert.ok(logs.some(x=>x.includes('私信会话列表部分覆盖')))
+  assert.doesNotMatch(logs.filter(x=>x.includes('私信会话列表部分覆盖')).join('\n'),/PRIVATE_BODY|PRIVATE_COOKIE/)
+ }finally{await scheduler?.closeAndWait()}
+})

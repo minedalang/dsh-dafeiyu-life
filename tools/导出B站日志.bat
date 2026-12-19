@@ -767,12 +767,27 @@ patterns={'video-agent-stop-or-off':'总开关关闭.*视频|视频.*启动.*暂
           'dm-dns-error':r'(?i)(私信|DM poll).*ENOTFOUND',
           'dm-lock':'DM poll skipped: lock exists'}
 counts=collections.Counter();comment_counts=collections.Counter()
+dm_list_validation=collections.Counter();mcp_integrity_counts=collections.Counter()
 for f in [root/'duty.log',root/'duty.log.1']:
     if not f.is_file():continue
     log_stats['coveredFiles'].append(f.name)
     try:
         with f.open(encoding='utf-8',errors='replace') as h:
             for line in h:
+                # Track the existing operational errors separately from network
+                # errors; never echo the matched line, UID or private message.
+                if 'DM poll failed: 私信会话列表结构不完整，保留上次发现位置' in line or '私信会话列表部分覆盖：隔离 ' in line:
+                    dm_list_validation['total']+=1
+                    if '私信会话列表部分覆盖：隔离 ' in line:dm_list_validation['partial']+=1
+                    field_match=re.search(r'校验失败=([a-z_.]+(?:,[a-z_.]+)*)',line)
+                    if field_match:
+                        for field in set(field_match.group(1).split(',')) & {'talker_id','unread_count','duplicate_talker_id','last_msg.timestamp'}:
+                            dm_list_validation[field]+=1
+                if '安全保护：家目录 Python MCP 与当前安装包的已审脚本不同' in line:
+                    mcp_integrity_counts['gate-refused']+=1
+                    if ':matches-recorded-shipped' in line:mcp_integrity_counts['recorded-shipped-mismatch']+=1
+                if '评论互动错误：评论监听失败：Python MCP 不符合安全版本要求' in line:
+                    mcp_integrity_counts['comment-listener-blocked']+=1
                 for key,pat in patterns.items():
                     m=re.search(pat,line)
                     if not m:continue
@@ -783,8 +798,10 @@ for f in [root/'duty.log',root/'duty.log.1']:
     except OSError:pass
 log_stats['videoLaunchClues']={k:v for k,v in counts.items() if k.startswith('video-')}
 log_stats['commentReviewRoundOutcomes']=dict(comment_counts)
+log_stats['mcpIntegrityObservations']=dict(mcp_integrity_counts)
 if not exclude_private:
     log_stats['dmNetworkErrors']={k:v for k,v in counts.items() if k.startswith('dm-')}
+    log_stats['dmListValidationFailures']=dict(dm_list_validation)
 dump('log-observation-counts.json',log_stats)
 
 # Actual per-turn model generation stages are not persisted in dev16.
@@ -1148,7 +1165,7 @@ if status_url or snapshot_file or local_exists:
               'serverObservedAt':number(d.get('observedAt')),
               'serverProcessUptimeSeconds':number(d.get('processUptimeSeconds')),
               'scheduler':safe_planner,
-              'pollChecks':{k:dict(pick(v,['lastStartedAt','lastFinishedAt','enabled','polling','intervalMinutes','intervalSeconds','nextAt']),
+              'pollChecks':{k:dict(pick(v,['lastStartedAt','lastFinishedAt','enabled','polling','intervalMinutes','intervalSeconds','nextAt']+(['fullDiscoveryGap'] if k=='dmDetails' else [])),
                          lastResult=code(v.get('lastResult')) or 'unclassified')
                             for k,v in checks.items() if k in (('replies','mentions') if exclude_private else ('dm','dmDetails','dmDelta','dmFast','dmOwner','replies','mentions')) and isinstance(v,dict)},
               'ownerPriority':pick(interaction.get('ownerPriority') if isinstance(interaction.get('ownerPriority'),dict) else {},['enabled','checks','lastCheckedAt','lastFinishedAt','durationMs','idleSeconds','activeSeconds','intervalSeconds','nextAt']),

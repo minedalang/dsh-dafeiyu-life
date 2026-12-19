@@ -207,6 +207,24 @@ test('owner priority uses 150s idle and 60s active, filters unrelated and pre-ac
  cfg.dmOwnerPollEnabled=false;clock+=300_000;assert.equal(engine.nextOwnerUid(),'');assert.equal(engine.status().ownerPriority.enabled,false)
 }))
 
+test('ordinary discovery failures and owner-priority results are independently attributable in logs',async()=>mk(async dataDir=>{
+ let clock=t0,ordinaryFailed=false,ownerFailed=false,logs=[]
+ const cfg={enabled:true,ownerUid:person,dmOwnerPollEnabled:true,dmOwnerPollSeconds:150}
+ const engine=createDmAutoReply({dataDir,getConfig:()=>cfg,selfUid:'999',now:()=>clock,
+  fetchIncoming:async opt=>{if(opt.fastUid?ownerFailed:ordinaryFailed)throw Error('fixture-read-failure');return []},
+  send:async()=>assert.fail('must not send'),logger:{warn(){},error:m=>logs.push(m)}})
+ assert.equal((await engine.poll()).initialized,true)
+ assert.equal(engine.nextOwnerUid(),'')
+ ordinaryFailed=true
+ assert.equal((await engine.poll()).error,'fixture-read-failure')
+ clock+=150_000
+ assert.equal((await engine.poll({fastUid:person,ownerPriority:true})).sent,0)
+ assert.deepEqual(logs,['DM poll failed: fixture-read-failure [scanSource=discovery]'])
+ clock+=150_000;ownerFailed=true
+ assert.equal((await engine.poll({fastUid:person,ownerPriority:true})).error,'fixture-read-failure')
+ assert.equal(logs.at(-1),'DM poll failed: fixture-read-failure [scanSource=owner-priority]')
+}))
+
 test('owner priority cannot establish DM baseline, and protected reads defer without scanning another target',async()=>mk(async dataDir=>{
  let clock=t0,protect=false,calls=0
  const cfg={enabled:true,ownerUid:person,dmOwnerPollEnabled:true,dmOwnerPollSeconds:150}
