@@ -41,6 +41,7 @@ test('首进 Life 页面即读取时间线，展开和切换范围可再次加�
   assert.doesNotMatch(js,/lifeNowTimelineDetails\?\.addEventListener\('toggle'/);
   assert.match(js,/reconcileVisibleLife/);
   assert.match(js,/tasks\.push\(loadLifeBehaviorTree\(\{background:true\},scope\),loadLifeNowTimeline\(\{background:true\},scope\)\)/);
+  assert.match(js,/tasks\.push\(loadLifeInnerThoughts\(\{background:true\},scope\)\)/);
   assert.match(js,/life-timeline-days'\)\.addEventListener\('change'/);
   assert.match(js,/时间线读取失败，将随行动树自动重试/);
   assert.match(js,/renderLifeTimeline=async\(\{background=false\}=\{\},pageScope=null\)=>/);

@@ -51,6 +51,7 @@ test('clicking real Life tab runs the production switchTab path and reveals its 
     'const clearEpisodeReport=()=>{}',
     'const loadRuntimeControls=()=>{loads.push("runtime-controls");return Promise.resolve()}',
     'const syncSharedLifeBanner=()=>{liveUpdates.push("banner")}',
+    'let lifeInnerRead=0;const renderLifeInnerThoughts=()=>{};const renderLifeInnerReceipt=()=>{}',
     'const reconcileVisibleLife=()=>{liveUpdates.push("live-sync");return Promise.resolve()}',
     'const restoreWizardControls=()=>{loads.push("restore-wizard")}',
     'const message=()=>{}',

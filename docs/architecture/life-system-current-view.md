@@ -1218,6 +1218,20 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code thoughtBackup109 | lib/data-backup.mjs | export function inspectLifeMemoryBackup(
 %% @code thoughtRestore109 | lib/life-opportunities.mjs | export function retainedThoughtLedgerFiles(
 %% @code thoughtRestore109 | lib/cold-state-snapshot.mjs | export function restorePortableDisaster(
+
+%% §7.135：只读管理投影，不新增 Life 候选、持久权威或调度器。
+  innerReceipt135["实际独处选择及保存状态/数量（匿名原诊断）"]
+  thoughtLedger135["原账号想法账本：保留、修订或放下，当前活体行"]
+  thoughtHome135["管理中心鱼鱼正在做：独处回执 + 当前保留想法正文，分别读取、不强造因果"]
+  privateInner101 -.->|本轮真实选择和保存回执| innerReceipt135
+  privateInner101 -.->|原唯一持久账本写入| thoughtLedger135
+  innerReceipt135 -.-> thoughtHome135
+  thoughtLedger135 -.->|主人同源、账号代际、只读| thoughtHome135
+%% @code innerReceipt135 | lib/life-decision-trace.mjs | export function projectInnerLifeReceipt(
+%% @code innerReceipt135 | lib/autonomous-planner.mjs | const traceInnerLifePersistence=
+%% @code thoughtLedger135 | lib/life-opportunities.mjs | const retainedThoughts=expectedAccount=>
+%% @code thoughtHome135 | index.js | url.searchParams.get('view')==='thoughts'
+%% @code thoughtHome135 | lib/management-console.js | const renderLifeInnerThoughts=
 ```
 
 ## 二、八类候选细目
@@ -2016,6 +2030,20 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code thoughtBackup109 | lib/data-backup.mjs | export function inspectLifeMemoryBackup(
 %% @code thoughtRestore109 | lib/life-opportunities.mjs | export function retainedThoughtLedgerFiles(
 %% @code thoughtRestore109 | lib/cold-state-snapshot.mjs | export function restorePortableDisaster(
+
+%% §7.135：只读管理投影，不新增 Life 候选、持久权威或调度器。
+  innerReceipt135["实际独处选择及保存状态/数量（匿名原诊断）"]
+  thoughtLedger135["原账号想法账本：保留、修订或放下，当前活体行"]
+  thoughtHome135["管理中心鱼鱼正在做：独处回执 + 当前保留想法正文，分别读取、不强造因果"]
+  privateInner101 -.->|本轮真实选择和保存回执| innerReceipt135
+  privateInner101 -.->|原唯一持久账本写入| thoughtLedger135
+  innerReceipt135 -.-> thoughtHome135
+  thoughtLedger135 -.->|主人同源、账号代际、只读| thoughtHome135
+%% @code innerReceipt135 | lib/life-decision-trace.mjs | export function projectInnerLifeReceipt(
+%% @code innerReceipt135 | lib/autonomous-planner.mjs | const traceInnerLifePersistence=
+%% @code thoughtLedger135 | lib/life-opportunities.mjs | const retainedThoughts=expectedAccount=>
+%% @code thoughtHome135 | index.js | url.searchParams.get('view')==='thoughts'
+%% @code thoughtHome135 | lib/management-console.js | const renderLifeInnerThoughts=
 ```
 
 ## 三、可信回执与记忆闭环
@@ -2971,6 +2999,20 @@ scopedWatch134 --> outbox
 %% @code liveLink134 | lib/confirmed-video-share.mjs | export function liveConfirmedVideoShares
 %% @code scopedWatch134 | lib/local-life-source.mjs | export function collectLocalLifeEvents
 %% @code scopedWatch134 | index.js | const collectRealLife=
+
+%% §7.135：只读管理投影，不新增 Life 候选、持久权威或调度器。
+  innerReceipt135["实际独处选择及保存状态/数量（匿名原诊断）"]
+  thoughtLedger135["原账号想法账本：保留、修订或放下，当前活体行"]
+  thoughtHome135["管理中心鱼鱼正在做：独处回执 + 当前保留想法正文，分别读取、不强造因果"]
+  privateInner101 -.->|本轮真实选择和保存回执| innerReceipt135
+  privateInner101 -.->|原唯一持久账本写入| thoughtLedger135
+  innerReceipt135 -.-> thoughtHome135
+  thoughtLedger135 -.->|主人同源、账号代际、只读| thoughtHome135
+%% @code innerReceipt135 | lib/life-decision-trace.mjs | export function projectInnerLifeReceipt(
+%% @code innerReceipt135 | lib/autonomous-planner.mjs | const traceInnerLifePersistence=
+%% @code thoughtLedger135 | lib/life-opportunities.mjs | const retainedThoughts=expectedAccount=>
+%% @code thoughtHome135 | index.js | url.searchParams.get('view')==='thoughts'
+%% @code thoughtHome135 | lib/management-console.js | const renderLifeInnerThoughts=
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -3783,4 +3825,18 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code thoughtBackup109 | lib/data-backup.mjs | export function inspectLifeMemoryBackup(
 %% @code thoughtRestore109 | lib/life-opportunities.mjs | export function retainedThoughtLedgerFiles(
 %% @code thoughtRestore109 | lib/cold-state-snapshot.mjs | export function restorePortableDisaster(
+
+%% §7.135：只读管理投影，不新增 Life 候选、持久权威或调度器。
+  innerReceipt135["实际独处选择及保存状态/数量（匿名原诊断）"]
+  thoughtLedger135["原账号想法账本：保留、修订或放下，当前活体行"]
+  thoughtHome135["管理中心鱼鱼正在做：独处回执 + 当前保留想法正文，分别读取、不强造因果"]
+  quietOwner84 -.->|本轮真实选择和保存回执| innerReceipt135
+  quietOwner84 -.->|原唯一持久账本写入| thoughtLedger135
+  innerReceipt135 -.-> thoughtHome135
+  thoughtLedger135 -.->|主人同源、账号代际、只读| thoughtHome135
+%% @code innerReceipt135 | lib/life-decision-trace.mjs | export function projectInnerLifeReceipt(
+%% @code innerReceipt135 | lib/autonomous-planner.mjs | const traceInnerLifePersistence=
+%% @code thoughtLedger135 | lib/life-opportunities.mjs | const retainedThoughts=expectedAccount=>
+%% @code thoughtHome135 | index.js | url.searchParams.get('view')==='thoughts'
+%% @code thoughtHome135 | lib/management-console.js | const renderLifeInnerThoughts=
 ```

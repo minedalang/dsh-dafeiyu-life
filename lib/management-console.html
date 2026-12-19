@@ -1863,6 +1863,13 @@ body{background:color-mix(in srgb,var(--page) 88%,#e6f3f9)}
 #panel-life-agent #life-behavior-tree .life-tree-node.is-running{animation:life-tree-pulse 1.2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
 #panel-life-agent #life-behavior-tree .life-tree-text{fill:#ecf7fa;font-size:14px;pointer-events:none;font-weight:620}
 #panel-life-agent #life-behavior-tree .life-tree-subtext{fill:#b3d4db;font-size:11px;pointer-events:none}
+#panel-life-agent .life-inner-thoughts{border-top:1px solid var(--stroke);margin-top:18px;padding-top:16px;min-width:0}
+#panel-life-agent .life-inner-thoughts h4{margin:0 0 5px}
+#panel-life-agent .life-inner-thoughts p{margin:6px 0;font-size:12px;color:var(--muted)}
+#panel-life-agent .life-inner-thoughts-list{display:grid;gap:8px;max-height:22rem;overflow:auto;margin-top:9px}
+#panel-life-agent .life-inner-thought-row{border:1px solid var(--stroke);border-radius:12px;padding:10px 12px;min-width:0}
+#panel-life-agent .life-inner-thought-row div{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+#panel-life-agent .life-inner-thought-row small{display:block;margin-top:4px;color:var(--muted)}
 #panel-life-agent .life-tree-legend{display:flex;flex-wrap:wrap;gap:16px;margin-top:13px;font-size:12px;color:var(--muted)}
 @keyframes life-tree-flow{to{stroke-dashoffset:-38}}
 @keyframes life-tree-pulse{50%{filter:drop-shadow(0 0 14px #69ecdc);stroke-width:5}}
@@ -3281,7 +3288,14 @@ dialog[open]::backdrop{opacity:1}
 </div>
 <div class="life-gallery-dialog-footer"><span>拼图与局部图保存 12 小时 · 只读回放</span><span>补看须实际重新解码并通过核验，模型解释不是客观事实；旧记忆不会直接覆盖</span></div></div>
 </div>
-<div class="life-tree-legend"><span>◎ 五类常驻行为</span><span>◉ 真正发生的动作才显示分支</span><span>≈ 运行中动态</span><span>✓ 结果须有真实回执</span></div>
+<div class="life-tree-legend"><span>◎ 五类常驻行为</span><span>◉ 真实选择与动作</span><span>≈ 运行中动态</span><span>✓ 结果须有真实回执</span></div>
+<div class="life-inner-thoughts" aria-label="鱼鱼的独处与想法">
+  <h4>鱼鱼的独处与想法</h4>
+  <p id="life-inner-receipt">正在读取最近独处记录…</p>
+  <p id="life-inner-thought-status" role="status">正在读取鱼鱼主动保留的想法…</p>
+  <div id="life-inner-thought-list" class="life-inner-thoughts-list"></div>
+  <p>这里只展示鱼鱼主动保留、尚未放下的想法；不是模型内部推理，也不推断这些想法是上方行动的原因。</p>
+</div>
 
 </section>
 <section class="life-now-emotion" aria-label="现在的心情">

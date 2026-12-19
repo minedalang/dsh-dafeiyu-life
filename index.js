@@ -11745,6 +11745,18 @@ logger:{warn:m=>log('社交意图：'+m)}
       catch(e){return sendJson(res,500,{ok:false,error:'中断动作复核失败：'+String(e?.message||e).slice(0,100)})}
     }
     if(req.method==='GET'&&path==='/api/bili-duty/life-opportunities'){
+      if(url.searchParams.get('view')==='thoughts'){
+        if(!explicitManagementIntent(req))return sendJson(res,403,{ok:false,error:'仅允许管理中心同源读取自主想法'})
+        try{
+          refreshCfg()
+          const scope=trustedLifeAccountTag(),generation=accountBinding.generation()
+          const current=()=>platformReady()&&scope&&scope===trustedLifeAccountTag()&&generation===accountBinding.generation()&&!accountBinding.status().blocked
+          if(!current())return sendJson(res,409,{ok:false,error:'当前平台生活作用域不可用'},{'cache-control':'no-store'})
+          const rows=lifeOpportunities.retainedThoughts(scope)
+          if(!current()||!Array.isArray(rows))return sendJson(res,409,{ok:false,error:'自主想法作用域已改变，请刷新'},{'cache-control':'no-store'})
+          return sendJson(res,200,{ok:true,retainedThoughts:rows.map(({id,text,createdAt,updatedAt})=>({id,text,createdAt,updatedAt}))},{'cache-control':'no-store'})
+        }catch{return sendJson(res,500,{ok:false,error:'自主想法暂时无法读取'},{'cache-control':'no-store'})}
+      }
       if(!platformReady()){
         if(!localThoughtAccess)return sendJson(res,423,{ok:false,blocked:true,error:platformMessage()})
         try{const scope=localOwnerThoughtReadScope(),data=lifeOpportunities.status({localOnly:true})

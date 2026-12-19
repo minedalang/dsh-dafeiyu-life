@@ -1458,3 +1458,9 @@ Astra A2b 离线对照沿 09–23 时 15 分钟 56 个窗口、日额度 200，�
 ## §7.117 主 Session queued 回执的跨账本崩溃恢复
 
 Main Session replay recovery ledger 与 Life Memory Coordinator outbox 保持两个原有权威，不合并为新数据库。对“outbox 已持久入队、recovery ledger 尚未保存 queued proof”的崩溃窗口，重启时只按原账号 scope 和来源 SHA identity 从 pending outbox 或仍为 clear 的权威经历找回 opaque settlement fingerprint。原 recovery ledger 保存可选 partial receipt；确认只清理该精确回执，**不**把 attempted/unknown turn 变为 admitted，不解除 no-replay fence，也不把部分提案推定为整轮完成。完整实现与限制见 `docs/release/2.8.7-development-scope.md` §7.117。
+
+### 2.8.7-dev.5 §7.135 独处、保留想法及生活行动同屏观察
+
+原 Life 普通主选择/合法续章及本地主人 Session lane 在既有准入、活动时窗、剩余额度与私域快照内自己选择独处；模型可保留、修订、放下想法，也可不提出任何更新。原 `life-opportunities` v3 是唯一持久权威，跨日重启以同一 ID、创建时间及最新修订内容供原选择后的上下文消费；未保留的内容、已放下的想法、隐含推理不成为管理记录。不是常驻意识或无限模型循环。
+
+原管理中心行动树补入真实 `consider_inner_life`，嵌套选择优先早期已执行动作，真实在途视觉覆盖不变。原诊断增加仅状态/数量的保存回执，和本轮动作回执分别呈现；不拼接私密正文与决策轨迹、不把局部选择冒充平台回执。当前平台账号原账本经同源窄读取投影到“鱼鱼正在做”，并继续保留“鱼鱼想做”中的原入口。写门禁、外发权限、原预算、模型、调度与数据格式均不变；刷新只读，失败清空旧投影。在无平台模式原本地 Session 想法页职责不变。宿主实际输出来源标识/接收证据与独立实机仍待补齐。

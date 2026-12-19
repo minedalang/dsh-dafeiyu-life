@@ -206,10 +206,12 @@ test('local inner life uses exact bound Session experience then its own durable 
  }})
  assert.equal((await x.planner.tick()).result,'inner-life-considered')
  assert.equal(x.ledger.retainedThoughts(SCOPE)[0].text,thought)
+ assert.equal(x.traces.findLast(row=>row.kind==='inner-life-persistence')?.code,'saved');assert.equal(x.traces.findLast(row=>row.kind==='inner-life-persistence')?.observations,1)
  const reopened=createLifeOpportunities({stateDir:x.dir,getCredential:()=>null,getAccountTag:()=>'',getThoughtScope:()=>SCOPE})
  assert.equal(reopened.retainedThoughts(SCOPE)[0].text,thought)
  assert.equal(reopened.retainedThoughts('a'.repeat(16)),null)
  eligible=false;x.advance();assert.equal((await x.planner.tick()).result,'inner-life-considered')
+ assert.equal(x.traces.findLast(row=>row.kind==='inner-life-persistence')?.code,'saved');assert.deepEqual(x.ledger.retainedThoughts(SCOPE),[])
  x.advance();assert.equal((await x.planner.tick()).modelCalled,false);assert.equal(x.ownerCalls,0);assert.equal(x.modelCalls,2)
 })
 test('local private context never enters owner followup reason; changed source cannot commit thought',async t=>{

@@ -70,7 +70,7 @@ test('safe diagnosis is exported through existing reports/ without modifying own
 test('Life action tree prioritizes recent real executed video step above parent plan',()=>{
  const ui=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
  assert.match(ui,/const startedActions=steps\.filter\(x=>x\.type==='action-start'\)/)
- assert.match(ui,/const actions=\[actionStep\?\.action,actionStep\?\.kind,plan\?\.action/)
+ assert.match(ui,/const actions=\[showInner\?'consider_inner_life':null,actionStep\?\.action,actionStep\?\.kind,plan\?\.action/)
  assert.match(ui,/x\.action===selected/)
  const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
  assert.match(html,/<details id="life-video-attempt-panel"[^>]*><summary>最近视觉尝试/)
@@ -89,16 +89,16 @@ test('Life action tree selects newest executed video step, preserving live overr
  const end=ui.indexOf('      const result=steps.slice().reverse()',start)
  assert.ok(start>0&&end>start,'missing runtime Life action selection block')
  const logic=ui.slice(start,end)
- const choose=vm.runInNewContext(`(steps,plan,lifeTreeGroups,liveVideoObserve)=>{
+ const choose=vm.runInNewContext(`(steps,plan,lifeTreeGroups,liveVideoObserve,innerLife=null)=>{
    let selected='';
-   const latest={origin:'self-choice'};
+   const latest={origin:'self-choice',innerLife};
    const liveOwnerVideoDebug=null;
    const $=()=>null;
    const lifeOriginLabel=()=>'';
    ${logic}
    return selected;
  }`)
- const groups=[{items:[['inspect_exploration','核实视频'],['observe_video','观看视频画面'],['focus_video','局部复查视频画面']]}]
+ const groups=[{items:[['inspect_exploration','核实视频'],['observe_video','观看视频画面'],['focus_video','局部复查视频画面'],['consider_inner_life','独处与思考']]}]
  const plan={action:'inspect_exploration'}
  const one=[{type:'action-start',action:'inspect_exploration'},
             {type:'action-start',action:'observe_video'}]
@@ -106,4 +106,9 @@ test('Life action tree selects newest executed video step, preserving live overr
  assert.equal(choose([...one,{type:'action-start',action:'focus_video'}],plan,groups,null),'focus_video')
  assert.equal(choose([one[0]],plan,groups,null),'inspect_exploration')
  assert.equal(choose([one[0]],plan,groups,{kind:'video-observe'}),'observe_video')
+ const inner={type:'model-choice',action:'consider_inner_life',code:'valid'}
+ assert.equal(choose([...one,inner],plan,groups,null,{latestChoice:true}),'consider_inner_life')
+ assert.equal(choose([...one,inner],plan,groups,{kind:'video-observe'},{latestChoice:true}),'observe_video')
+ assert.equal(choose([...one,inner,{type:'action-start',action:'focus_video'}],plan,groups,null,{latestChoice:true}),'focus_video')
+ assert.equal(choose([...one,{...inner,code:'invalid'}],plan,groups,null),'observe_video')
 })

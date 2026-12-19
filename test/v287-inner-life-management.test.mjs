@@ -1,0 +1,87 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import vm from 'node:vm'
+import {createLifeDecisionTrace,projectInnerLifeReceipt} from '../lib/life-decision-trace.mjs'
+import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
+const A='a'.repeat(16),B='b'.repeat(16),T=Date.UTC(2026,11,18,12)
+const temp=async(fn)=>{const dir=mkdtempSync(join(tmpdir(),'inner-life-management-'));try{await fn(dir)}finally{rmSync(dir,{recursive:true,force:true})}}
+const choice={type:'model-choice',action:'consider_inner_life',code:'valid',modelScene:'life-continuation',at:T}
+const result={type:'action-result',action:'consider_inner_life',result:'inner-life-considered',delivery:'none'}
+const evidence=(kind,code,observations)=>({type:'context-evidence',kind,code,observations})
+test('solitude projection is local, distinguishes real choice, current attempt, optional persistence and interrupted private stage',()=>{
+ const previous={type:'action-start',action:'observe_video'}
+ assert.equal(projectInnerLifeReceipt({steps:[previous,{...choice,code:'invalid-decision'}]}),null)
+ assert.deepEqual(projectInnerLifeReceipt({steps:[previous,choice]}),{at:T,latestChoice:true,state:'chosen',persistence:'unrecorded'})
+ const earlier=evidence('retained-thoughts','recorded',3)
+ assert.deepEqual(projectInnerLifeReceipt({steps:[earlier,previous,choice,evidence('inner-life-persistence','not-requested'),result]}),
+  {at:T,latestChoice:true,state:'considered',persistence:'not-requested'})
+ for(const [code,expected] of [['saved','saved'],['rejected','rejected'],['unknown','unknown'],['not-attempted','not-attempted']]){
+  const r=projectInnerLifeReceipt({steps:[choice,evidence('inner-life-persistence',code,1),result]})
+  assert.equal(r.persistence,expected);assert.equal(r.state,'considered');assert.equal(r.changed,code==='saved'?1:undefined)
+ }
+ const interrupted=projectInnerLifeReceipt({steps:[choice,evidence('private-inner-experiences','scope-changed'),evidence('inner-life-persistence','not-attempted'),result]})
+ assert.equal(interrupted.state,'interrupted');assert.equal(interrupted.persistence,'not-attempted')
+ assert.equal(projectInnerLifeReceipt({steps:[choice,result,{type:'model-choice',action:'skip',code:'valid'}]}).latestChoice,false)
+ // Old primary quiet traces settled the sidecar just before recording choice.
+ assert.equal(projectInnerLifeReceipt({steps:[earlier,{...choice,modelScene:undefined},result]}).changed,3)
+})
+test('actual trace list preserves scope isolation and does not carry retained prose',()=>temp(dir=>{
+ let account=A
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>account,now:()=>T})
+ const run=trace.begin({mode:'active'});run.step('model-choice',{...choice,text:'私密想法原文'})
+ run.step('context-evidence',{kind:'inner-life-persistence',code:'saved',observations:1,text:'私密想法原文'})
+ run.step('action-result',result);run.finish({state:'finished'})
+ const data=trace.list();assert.equal(data.runs[0].innerLife.state,'considered')
+ assert.equal(data.runs[0].innerLife.changed,1);assert.doesNotMatch(JSON.stringify(data),/私密想法原文/)
+ account=B;assert.deepEqual(trace.list().runs,[])
+}))
+test('narrow management route reads the same ledger, does not mutate it, is same-origin and fences scope changes',()=>temp(dir=>{
+ let account=A,generation=0,allowed=true,ready=true,changeDuringRead=false
+ const store=createLifeOpportunities({stateDir:dir,getCredential:()=>null,getAccountTag:()=>account,getThoughtScope:()=>account,now:()=>T})
+ assert.equal(store.updateThoughts({accountTag:A,offered:[],updates:[{op:'retain',text:'<img onerror=alert(1)>几天后仍想思考'}],isCurrent:()=>true}).ok,true)
+ const file=join(dir,'life-opportunities',A+'.json'),before=readFileSync(file)
+ const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const start=source.indexOf("      if(url.searchParams.get('view')==='thoughts'){"),end=source.indexOf('      if(!platformReady()){',start)
+ assert.ok(start>0&&end>start)
+ const read=vm.runInNewContext('(url,req,res)=>{'+source.slice(start,end)+'}',{
+  explicitManagementIntent:()=>allowed,refreshCfg:()=>{},trustedLifeAccountTag:()=>account,platformReady:()=>ready,
+  accountBinding:{generation:()=>generation,status:()=>({blocked:false})},
+  lifeOpportunities:{retainedThoughts:scope=>{const rows=store.retainedThoughts(scope);if(changeDuringRead){account=B;generation++}return rows}},
+  sendJson:(_res,status,body,headers)=>({status,body,headers})
+ })
+ const request=()=>read(new URL('http://localhost/life-opportunities?view=thoughts'),{},{}),first=request()
+ assert.equal(first.status,200);assert.equal(first.headers['cache-control'],'no-store')
+ assert.equal(first.body.retainedThoughts[0].text,store.retainedThoughts(A)[0].text)
+ assert.deepEqual(readFileSync(file),before)
+ allowed=false;assert.equal(request().status,403);allowed=true
+ ready=false;assert.equal(request().status,409);ready=true
+ changeDuringRead=true;assert.equal(request().status,409);changeDuringRead=false
+ assert.equal(request().body.retainedThoughts.length,0)
+ account=A;writeFileSync(file,'broken');const failed=request();assert.equal(failed.status,500);assert.equal(failed.body.retainedThoughts,undefined)
+}))
+test('real console projection renders plain private text, revised times, clears on failure and ignores superseded requests',async()=>{
+ const src=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
+ const start=src.indexOf('  let lifeInnerRead=0,'),end=src.indexOf('  const loadLifeBehaviorTree=',start)
+ assert.ok(start>0&&end>start)
+ const make=()=>({textContent:'',className:'',children:[],replaceChildren(){this.children=[]},append(...rows){this.children.push(...rows)},appendChild(row){this.children.push(row)}})
+ const elems=Object.fromEntries(['life-inner-thought-status','life-inner-thought-list','life-inner-receipt'].map(x=>[x,make()]))
+ const pending=[]
+ const ctx={document:{createElement:make},$:id=>elems[id],active:'life-agent',onboarding:{},platformUIReady:()=>true,request:(path)=>new Promise((resolve,reject)=>pending.push({path,resolve,reject}))}
+ const {loadLifeInnerThoughts,renderLifeInnerReceipt}=vm.runInNewContext(src.slice(start,end)+'\n;({loadLifeInnerThoughts,renderLifeInnerReceipt})',ctx)
+ const scope={check(){}},row={id:'r',text:'<img onerror=alert(1)>原始想法',createdAt:T,updatedAt:T+1000}
+ const first=loadLifeInnerThoughts({},scope);assert.equal(pending[0].path,'/life-opportunities?view=thoughts')
+ pending[0].resolve({retainedThoughts:[row]});await first
+ assert.equal(elems['life-inner-thought-list'].children[0].children[0].textContent,row.text)
+ assert.match(elems['life-inner-thought-list'].children[0].children[1].textContent,/最近修订/)
+ const old=loadLifeInnerThoughts({},scope),latest=loadLifeInnerThoughts({},scope)
+ pending[2].resolve({retainedThoughts:[]});await latest;pending[1].resolve({retainedThoughts:[row]});await old
+ assert.equal(elems['life-inner-thought-list'].children.length,0)
+ const again=loadLifeInnerThoughts({},scope);pending[3].resolve({retainedThoughts:[row]});await again
+ const failure=loadLifeInnerThoughts({},scope);pending[4].reject(Error('unavailable'));await failure
+ assert.equal(elems['life-inner-thought-list'].children.length,0);assert.match(elems['life-inner-thought-status'].textContent,/暂时无法读取/)
+ renderLifeInnerReceipt([{innerLife:{at:T,state:'considered',persistence:'saved',changed:1}}]);assert.match(elems['life-inner-receipt'].textContent,/已保存 1 项变更/)
+ renderLifeInnerReceipt([],true);assert.match(elems['life-inner-receipt'].textContent,/暂不可用/)
+})

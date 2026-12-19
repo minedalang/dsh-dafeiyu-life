@@ -1100,8 +1100,9 @@ test('inner-life-only admission refunds the original reservation if its thought 
 // ordinary continuations, without a new model call or a public action.
 for(const mode of ['after-visual','after-metadata','quiet','revoked','deleted','invalid','manual'])test('inner life continuation '+mode,()=>temp(async dir=>{
  const thought='想慢慢理解刚才看到的纸飞机',revised='下次想起纸飞机时再想想气流';let r,priorWake=[]
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
  const choices=mode==='after-visual'?['inspect_exploration','observe_video','inner']:mode==='after-metadata'?['inspect_exploration','inner']:['inner']
- r=rig(dir,{native:true,choices,visual:{...validVisual,perceptionHandoff:{video:{...validVisual.perceptionHandoff.video,modelDescription:'真实场景中纸飞机飞过木桌'}}},searchMemory:{getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req)},onContinuationPrompt:(p,action,id,revoke)=>{
+ r=rig(dir,{native:true,choices,visual:{...validVisual,perceptionHandoff:{video:{...validVisual.perceptionHandoff.video,modelDescription:'真实场景中纸飞机飞过木桌'}}},searchMemory:{beginDecisionTrace:opts=>trace.begin(opts),getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req)},onContinuationPrompt:(p,action,id,revoke)=>{
   if(p.startsWith('【Life 自主选择后的私域独处】')){
    const row=r.store.retainedThoughts(scope)[0];assert.ok(p.includes(row.text)&&p.includes(row.id))
    if(mode==='after-visual')assert.ok(p.includes('真实场景中纸飞机飞过木桌'),'the actual delivered observation must survive the private branch')
@@ -1123,6 +1124,7 @@ for(const mode of ['after-visual','after-metadata','quiet','revoked','deleted','
  const success=['after-visual','after-metadata','quiet'].includes(mode)
  if(success){
   assert.equal(result.continuation.reason,'inner-life-considered');assert.equal(result.continuation.executed,mode==='after-visual'?2:mode==='after-metadata'?1:0)
+  const solitude=trace.list().runs[0].innerLife;assert.equal(solitude.state,'considered');assert.equal(solitude.latestChoice,true);assert.equal(solitude.persistence,mode==='quiet'?'not-requested':'saved');assert.equal(solitude.changed,mode==='quiet'?undefined:1)
   assert.equal(r.modelCalls,choices.length+2);assert.deepEqual(r.events.peek().filter(e=>e.kind==='exploration-ready').map(e=>e.id),priorWake)
   assert.equal(r.store.retainedThoughts(scope)[0].text,mode==='quiet'?thought:revised)
   const decision=r.events.status().timeline.find(x=>x.action==='browse_home');assert.equal(decision.continuationState,'continued');assert.equal(decision.continuationResultCode,'inner-life-considered')
@@ -1131,7 +1133,7 @@ for(const mode of ['after-visual','after-metadata','quiet','revoked','deleted','
   const resumed=rig(dir,{native:true,now:()=>T+20*60000,homeEnabled:false,searchMemory:{getRetainedThoughts:tag=>resumed.store.retainedThoughts(tag),updateRetainedThoughts:req=>resumed.store.updateThoughts(req)},primaryChoice:()=>({action:'consider_inner_life'}),hostReply:(p)=>{assert.equal(p.includes(mode==='quiet'?thought:revised),p.startsWith('【Life 自主选择后的私域独处】'));assert.ok(!p.includes('真实场景中纸飞机飞过木桌'),'transient observation is not replayed on a later window');return '{"action":"consider_inner_life"}'}})
   assert.equal((await resumed.planner.tick()).result,'inner-life-considered');assert.deepEqual(resumed.calls,[]);assert.equal(resumed.modelCalls,2)
  }else{
-  if(mode==='deleted')assert.equal(result.continuation.thoughtReceipt.status,'not-attempted');else assert.notEqual(result.continuation?.reason,'inner-life-considered');assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),mode==='deleted'?[]:[thought])
+  if(mode==='deleted'){assert.equal(result.continuation.thoughtReceipt.status,'not-attempted');const solitude=trace.list().runs[0].innerLife;assert.equal(solitude.state,'interrupted');assert.equal(solitude.persistence,'not-attempted')}else assert.notEqual(result.continuation?.reason,'inner-life-considered');assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),mode==='deleted'?[]:[thought])
  }
  assert.deepEqual(r.calls,mode==='after-visual'?['home','metadata','selection','visual']:mode==='after-metadata'?['home','metadata']:['home'])
 }))
@@ -2009,4 +2011,38 @@ for(const search of [false,true])test('Astra A2b 56 ordinary windows preserve ac
   assert.equal((await r.planner.tick()).skipped,'outside-hours')
   assert.equal(r.external,0);assert.equal(r.planner.status().lifeRuns,search?112:56)
  }finally{gateway.close()}
+}))
+
+test('the same retained thought survives a new day and planner restart, with private save receipt distinct from the trace',()=>temp(async dir=>{
+ const day=24*60*60*1000,firstText='想理解纸飞机的气流',nextText='再想想窗边气流和机翼角度'
+ const setup=(start,reply)=>{
+  let r
+  const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>r?.clock??start})
+  r=innerLifeRig(dir,{seed:false,start,extra:{beginDecisionTrace:o=>trace.begin(o)},reply})
+  return Object.assign(r,{trace})
+ }
+ // Seed a real existing private thought; only Life can revise or release it.
+ const store=createLifeOpportunities({stateDir:dir,getCredential:()=>cred,now:()=>T})
+ assert.equal(store.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text:firstText}],isCurrent:()=>true}).ok,true)
+ const original=store.retainedThoughts(scope)[0]
+ let r=setup(T+day,({p,store})=>{
+  const row=store.retainedThoughts(scope)[0];assert.equal(row.id,original.id);assert.ok(p.includes(firstText))
+  return {action:'consider_inner_life',intention_updates:[{op:'revise',id:row.id,text:nextText}]}
+ })
+ assert.equal((await r.planner.tick()).thoughtReceipt.status,'saved');assert.equal(r.calls,1);assert.equal(r.external,0)
+ let row=r.store.retainedThoughts(scope)[0]
+ assert.equal(row.id,original.id);assert.equal(row.createdAt,original.createdAt);assert.equal(row.updatedAt,T+day);assert.equal(row.text,nextText)
+ let receipt=r.trace.list().runs[0].innerLife
+ assert.deepEqual(receipt,{at:T+day,latestChoice:true,state:'considered',persistence:'saved',changed:1})
+ assert.doesNotMatch(JSON.stringify(r.trace.list()),/纸飞机|窗边气流/)
+ r=setup(T+2*day,({p,store})=>{
+  const row=store.retainedThoughts(scope)[0];assert.equal(row.id,original.id);assert.ok(p.includes(nextText));assert.ok(!p.includes(firstText))
+  return {action:'consider_inner_life',intention_updates:[{op:'release',id:row.id}]}
+ })
+ assert.equal((await r.planner.tick()).thoughtReceipt.status,'saved')
+ assert.deepEqual(r.store.retainedThoughts(scope),[])
+ assert.equal(r.trace.list().runs[0].innerLife.persistence,'saved')
+ const reopened=setup(T+3*day,()=>assert.fail('no reason to manufacture a thought after release'))
+ const empty=await reopened.planner.tick();assert.equal(empty.modelCalled,false,JSON.stringify(empty));assert.equal(empty.result,'no-actionable-options');assert.equal(reopened.calls,0);assert.equal(reopened.external,0)
+ assert.deepEqual(reopened.store.retainedThoughts(scope),[])
 }))
