@@ -83,7 +83,7 @@ test('DM overflow never commits the unread cursor but still surfaces retrieved m
   const session={uid:'10203',unread:80,lastTs:1_800_000_000}
   const warnings=[];let observed=0,reads=0
   const received=await collectDmInbox({sessions:[session],ownUid:'999',now:()=>1_800_000_000_001,
-    readConversation:async()=>{reads++;return Array.from({length:50},(_,i)=>({fromMe:false,key:String(i),ts:1_800_000_000,text:'你好',kind:1}))},
+    readConversation:async()=>{reads++;return Array.from({length:50},(_,i)=>({fromMe:false,key:String(i+1),ts:1_800_000_000,text:'你好',kind:1}))},
     onRead:()=>{observed++},logger:{warn:msg=>warnings.push(msg)}})
   assert.equal(received.length,50)
   assert.equal(reads,1)
@@ -95,7 +95,7 @@ test('DM complete window commits the conversation cursor normally',async()=>{
   const {collectDmInbox}=await import('../lib/dm-inbox.mjs')
   let observed=0
   const rows=await collectDmInbox({sessions:[{uid:'10203',unread:3,lastTs:1_800_000_000}],ownUid:'999',now:()=>1_800_000_000_001,
-    readConversation:async()=>Array.from({length:3},(_,i)=>({fromMe:false,key:String(i),ts:1_800_000_000,text:'你好',kind:1})),
+    readConversation:async()=>Array.from({length:3},(_,i)=>({fromMe:false,key:String(i+1),ts:1_800_000_000,text:'你好',kind:1})),
     onRead:()=>{observed++}})
   assert.equal(rows.length,3)
   assert.equal(observed,1)

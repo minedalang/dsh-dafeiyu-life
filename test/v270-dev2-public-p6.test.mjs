@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {readFileSync} from 'node:fs';
+import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
 import {createCommentInteract} from '../lib/comment-interact.mjs';
 import {createSocialInteractionRhythm} from '../lib/social-interaction-rhythm.mjs';
 import {createInteractionBatcher} from '../lib/interaction-batch.mjs';
@@ -89,3 +89,22 @@ test('public comments and @ cannot burst despite persisted legacy P6 switches',a
   assert.deepEqual(h.sends.map(x=>x.text),['第一条可以独立回答']);
   assert.equal(h.sends[0].replyIndex,0);
 },{p6At:true,p6Comment:true,p6MaxBubbles:3,replyPerPoll:5}));
+
+test('DM 节奏账本只结算原 eventKey，不解冻其他未知事务或旧无关联记录',t=>{
+ const dataDir=mkdtempSync(join(tmpdir(),'dsh-dm-cadence-reconcile-'));t.after(()=>rmSync(dataDir,{recursive:true,force:true}))
+ const account='7777777',peer='123456',other='234567',event='dm:123456:source:bubble:1'
+ let clock=1800000000000
+ let rhythm=createSocialInteractionRhythm({dataDir,getAccountUid:()=>account,now:()=>clock,crossChannelMinutes:30})
+ const original=rhythm.reserve({uid:peer,channel:'dm',dmEventKey:event});assert.ok(original.ok)
+ assert.ok(rhythm.settle(original.id,{outcome:'uncertain'}).ok)
+ const legacy=rhythm.reserve({uid:other,channel:'dm'});assert.ok(legacy.ok)
+ assert.ok(rhythm.settle(legacy.id,{outcome:'uncertain'}).ok)
+ rhythm=createSocialInteractionRhythm({dataDir,getAccountUid:()=>account,now:()=>++clock,crossChannelMinutes:30})
+ assert.equal(rhythm.reserve({uid:peer,channel:'dm'}).reason,'prior-outcome-unresolved')
+ assert.equal(rhythm.reconcileDm({uid:peer,eventKey:event+'-wrong',resolution:'reviewed-not-sent'}).ok,false)
+ assert.equal(rhythm.reconcileDm({uid:other,eventKey:event,resolution:'reviewed-not-sent'}).ok,false)
+ assert.equal(rhythm.reconcileDm({uid:peer,eventKey:event,resolution:'reviewed-not-sent'}).ok,true)
+ assert.equal(rhythm.reconcileDm({uid:peer,eventKey:event,resolution:'reviewed-not-sent'}).already,true)
+ assert.ok(rhythm.reserve({uid:peer,channel:'dm',dmEventKey:event+'-retry'}).ok)
+ assert.equal(rhythm.reserve({uid:other,channel:'dm'}).reason,'prior-outcome-unresolved')
+})

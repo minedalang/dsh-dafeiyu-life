@@ -111,3 +111,11 @@ test('DM discovery accepts an explicit empty list but does not clear obligations
   assert.deepEqual(budget.calls.filter(x=>x[0]==='success'),[['success','dm-list']])
  }
 })
+
+test('full DM discovery refuses malformed contact identities and missing unread before cursor success',async()=>{
+ for(const s of [{talker_id:0,unread_count:0},{talker_id:42},{talker_id:42,unread_count:-1}]){
+  const budget=budgetSpy()
+  await withFetch(async()=>response({code:0,data:{session_list:[s]}}),()=>assert.rejects(()=>listSessions(cred,{readBudget:budget}),/结构不完整/))
+  assert.deepEqual(budget.calls.filter(x=>x[0]==='success'),[])
+ }
+})

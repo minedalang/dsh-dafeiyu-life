@@ -145,3 +145,17 @@ test('real DM engine settles staged discovery after durable inbound decision, no
  q.mergeIncremental(scope,[row]);remote=[{fromMe:false,key:'fixture',ts:time,text:'fixture message',kind:1}]
  const result=await engine.poll();assert.equal(result.ok,true);assert.equal(result.sent,0);assert.equal(decisions,1);assert.equal(settlements,2);assert.equal(q.hasPending(row.uid),false)
 })
+
+test('full-list durable pending hints survive restart without a new unread notification',t=>{
+ const dir=mkdtempSync(join(tmpdir(),'dsh-full-detail-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const scope={tag:'fixture',generation:1},row={uid:'222',lastTs:time/1000-3*86400,unread:0}
+ let q=createDmDetailQueue({dataDir:dir,now:()=>time})
+ q.setSnapshot(scope,1,[row]);q.select([row],1,{scope});q.defer(row.uid,{coverage:'read-failed'})
+ q=createDmDetailQueue({dataDir:dir,now:()=>time})
+ assert.equal(q.getSnapshot({...scope,generation:2}),null)
+ assert.deepEqual(q.getSnapshot(scope).sessions,[row]);assert.equal(q.status().readFailed,1)
+ q.defer(row.uid,{coverage:'window-gap'})
+ q=createDmDetailQueue({dataDir:dir,now:()=>time});assert.equal(q.status().windowGaps,1);q.getSnapshot(scope)
+ q.beginCompletionBatch(scope);assert.equal(q.stageComplete(row.uid,row,q.readToken(row.uid)),true)
+ assert.equal(q.status().pending,1);q.commitCompleted(scope);assert.equal(q.status().pending,0)
+})

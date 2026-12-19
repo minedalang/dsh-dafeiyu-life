@@ -75,3 +75,27 @@ test('详情窗口不能证明停机历史完整，己方消息不能抵消未�
  onRead:(s,coverage)=>observed.push([s.uid,coverage]),logger:{warn:m=>warnings.push(m)}})
  assert.equal(rows.length,51);assert.deepEqual(observed,[[3,{historyCoverage:'window-limit'}]]);assert.match(warnings.join(' '),/未推进游标/)
 })
+
+test('正常停机后，即使其他设备清空未读，旧会话变化仍进入原详情队列',async()=>{
+ const at=1800000000000,looked=[]
+ const rows=await collectDmInbox({ownUid:'1',now:()=>at,sessions:[{uid:2,unread:0,lastTs:at/1000-3*86400},{uid:3,unread:0,lastTs:at/1000-4*86400}],
+   isDiscovered:s=>s.uid===2,readConversation:async uid=>{looked.push(uid);return [{fromMe:false,key:'offline-new',ts:at/1000-3*86400,text:'new'}]}})
+ assert.deepEqual(looked,['2']);assert.equal(rows[0].messageId,'2:offline-new')
+})
+
+test('50条窗口比持久游标更新且无重叠，即使未读为零也留历史缺口',async()=>{
+ const at=1800000000000,observed=[],deferred=[]
+ const queue={hasPending:()=>true,select:rows=>rows,defer:(uid,reason)=>deferred.push([uid,reason]),complete:()=>assert.fail('不得完成缺口')}
+ const rows=await collectDmInbox({ownUid:'1',now:()=>at,sessions:[{uid:2,unread:0,lastTs:at/1000}],coverageBoundary:()=>at/1000-100,
+  detailQueue:queue,readConversation:async()=>Array.from({length:50},(_,i)=>({fromMe:false,key:'valid-'+i,ts:at/1000-i,text:'in'})),
+  onRead:s=>observed.push(s),logger:{warn(){}}})
+ assert.equal(rows.length,50);assert.deepEqual(observed,[]);assert.deepEqual(deferred,[['2',{coverage:'window-gap'}]])
+})
+test('重复消息身份的详情窗口不得提交游标或进入 Life',async()=>{
+ const observed=[],deferred=[]
+ const queue={hasPending:()=>true,select:rows=>rows,defer:(uid,reason)=>deferred.push([uid,reason])}
+ const rows=await collectDmInbox({ownUid:'1',sessions:[{uid:2,unread:1}],detailQueue:queue,readConversation:async()=>[
+  {fromMe:false,key:'same',ts:1800000000,text:'one'},{fromMe:false,key:'same',ts:1800000001,text:'two'}],
+  onRead:s=>observed.push(s),logger:{warn(){}}})
+ assert.deepEqual(rows,[]);assert.deepEqual(observed,[]);assert.deepEqual(deferred,[['2',{coverage:'invalid-window'}]])
+})

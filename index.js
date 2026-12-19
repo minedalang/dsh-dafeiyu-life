@@ -4911,11 +4911,11 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     getPolicy:()=>({crossChannelMinutes:cfg.socialRhythmCrossChannelMinutes})});
   // One real-send cadence for DM, received comments and received @. This is
   // additional to (never a replacement for) each channel's authorization.
-  const cadenceSend=async({uid,channel,verifiedReply=false,ownerIncoming=null},run)=>{
+  const cadenceSend=async({uid,channel,verifiedReply=false,ownerIncoming=null,dmEventKey=''},run)=>{
     // Owner identity is resolved again from the current verified account, not
     // from the model, draft, or public message text.
     const ownerReply=socialPolicyGate.actor(uid).role==='owner'&&Array.isArray(ownerIncoming)?{verified:true,sources:ownerIncoming}:null
-    let held;try{held=socialRhythm.reserve({uid:String(uid||''),channel,verifiedReply,ownerReply});}
+    let held;try{held=socialRhythm.reserve({uid:String(uid||''),channel,verifiedReply,ownerReply,dmEventKey});}
     catch(e){return {ok:false,notAttempted:true,localPreflight:'social-cadence',reason:'social-cadence-ledger-unavailable',error:'社交发送节奏账本暂不可用，未向平台请求：'+String(e?.message||e).slice(0,100)}}
     if(!held?.ok)return {ok:false,notAttempted:true,localPreflight:'social-cadence',reason:held?.reason||'social-cadence-blocked',
       retryAt:Number(held?.retryAt)||Date.now()+15*60_000,
@@ -5275,6 +5275,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const discoveryScope={tag:trustedLifeAccountTag(),generation:accountBinding.generation()}
     if(!fastUid&&!testReadState)detailQueue.beginCompletionBatch(discoveryScope)
     const listCurrent=captureDmReadCurrent(cred,{notification:true})
+    const previousDiscovery=detailQueue.readDiscoveryCursor(discoveryScope)
     const reuse=!fastUid&&!testReadState&&Number.isSafeInteger(discoveryRevision)
     let snapshot=reuse?detailQueue.getSnapshot(discoveryScope):null
     const refreshSnapshot=snapshot&&((initializing||forceFullDiscovery)&&snapshot.incremental||!snapshot.incremental&&snapshot.revision<discoveryRevision&&!(biliReadBudget.status().dmListNextAt>Date.now()))
@@ -5296,13 +5297,16 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       :await collectDmInbox({
       sessions, ownUid: Number(cred.dedeuserid), whitelist,knownContactUids,preferKnown:true,priorityTried:snapshot?.priorityTried,
       readConversation: (uid) => {accountBinding.assertReady();return readDmDetail(cred,uid,50,{notification:true})},
+      coverageBoundary:cursor.coverageBoundary,
+      isDiscovered:session=>!initializing&&(cursor.hasChanged(session)||
+        Number.isSafeInteger(previousDiscovery)&&Number.isSafeInteger(session.sessionTs)&&session.sessionTs>previousDiscovery),
       shouldRead: (session,{continuing,queued})=>queued||cursor.shouldRead(session,{initializing:initializing||continuing||snapshot?.incremental===true}),
       onRead: cursor.observed,priorityUid:String(cfg.dmOwnerUid||''),
       // Only a bounded, serial set of details per normal round. The durable
       // FIFO keeps every other eligible conversation pending across restarts.
       maxSessions: reuse?1:Number(cfg.dmDetailMaxSessions)||3,
       spacingMs: Number(cfg.dmDetailSpacingMs)||1500,
-      detailQueue,stageQueueCompletion:!testReadState,onScanProgress:progress=>{
+      detailQueue,discoveryScope,stageQueueCompletion:!testReadState,onScanProgress:progress=>{
         onScanProgress?.({...progress,...(snapshot?{discoveryRevision:snapshot.revision,snapshotVersion:snapshot.version,incrementalDiscovery:snapshot.incremental===true}:{})})
       },onConversation,
       logger: { warn: (msg) => log(msg) },
@@ -5891,10 +5895,19 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const current=()=>Boolean(scope&&scope===trustedLifeAccountTag()&&generation===accountBinding.generation()&&String(accountBinding.status().activeUid||'')===accountUid)
       if(!current())return null
       const key=({uid,eventBase})=>`dm:${uid}:${eventBase}:bubble:1`
+      const settle=(args,automatic=false)=>{
+        if(!current())return null
+        const result=(automatic?socialSendTransaction.reconcileDmEvent:socialSendTransaction.reviewEvent)({channel:'dm',eventKey:key(args),expectedScope:scope,
+          expectedFinishedAt:args.expectedFinishedAt,resolution:args.resolution,platformMessageKey:args.platformMessageKey,
+          platformText:args.platformText,confirmed:args.confirmed})
+        if(result?.ok!==true||!current())return result
+        let cadence;try{cadence=socialRhythm.reconcileDm({uid:args.uid,eventKey:key(args),resolution:args.resolution,receiptId:args.platformMessageKey})}catch{}
+        return {...result,cadenceReconciled:cadence?.ok===true}
+      }
       return {revision:generation,
         inspect:args=>current()?socialSendTransaction.inspectEvent({channel:'dm',eventKey:key(args),expectedScope:scope}):null,
-        settle:args=>current()?socialSendTransaction.reviewEvent({channel:'dm',eventKey:key(args),expectedScope:scope,
-          expectedFinishedAt:args.expectedFinishedAt,resolution:args.resolution,platformMessageKey:args.platformMessageKey,confirmed:args.confirmed}):null}
+        settle:args=>settle(args),
+        settleAutomatic:args=>settle(args,true)}
     },
     // The same account-scoped read budget guards normal scans, fast checks
     // and authenticated Life continuation reads. No independent -509 lane.
@@ -6247,14 +6260,15 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         const result=await runLifeSocialOperation({channel:'dm',expectedScope:owner.scope,phase:'send',requester:owner.owner,expectedGeneration:owner.generation},async()=>{
           if(cfg.masterEnabled!==true){settleProof('not-sent');return {ok:false,notAttempted:true,error:'总开关已关闭，私信发送已暂停'}}
           const denied=dmCapabilityDenial();if(denied)return {...denied,localPreflight:'platform-capability'}
-          return await cadenceSend({uid,channel:'dm',ownerIncoming},async()=>{
+          return await cadenceSend({uid,channel:'dm',ownerIncoming,dmEventKey:`dm:${uid}:${eventId}`},async()=>{
             const checked=socialDecisionOwnership.route({channel:'dm',requester:owner.owner,expectedScope:owner.scope,expectedGeneration:owner.generation})
             if(!checked.ok){settleProof('not-sent');return {ok:false,notAttempted:true,error:'私信发送前账号或归属已变化：'+checked.reason}}
             if(!evidenceCurrent()){settleProof('not-sent');return {ok:false,notAttempted:true,reason:'video-recall-evidence-changed'}}
             const denied=dmCapabilityDenial();if(denied)return {...denied,localPreflight:'platform-capability'}
             const guarded=await socialSendTransaction.execute({channel:'dm',
               eventKey:/^[1-9]\d{0,18}$/.test(String(uid))&&typeof eventId==='string'&&eventId.length>2
-                ?`dm:${uid}:${eventId}`:'',expectedScope:owner.scope},async()=>{
+                ?`dm:${uid}:${eventId}`:'',expectedScope:owner.scope,
+              ...(!observationShare?{dmBody:String(text).slice(0,450)}:{})},async()=>{
               if(!evidenceCurrent())return {ok:false,notAttempted:true,reason:'video-recall-evidence-changed'}
               // Preserve the original memory guard and carry the engine's current
               // per-bubble permission through MCP startup to its actual request.
