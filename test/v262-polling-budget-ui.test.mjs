@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,readFileSync,writeFileSync,mkdirSync} from 'node:fs'
+import fs,{mkdtempSync,readFileSync,writeFileSync} from 'node:fs'
+import {syncBuiltinESMExports} from 'node:module'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {createBiliReadBudget,BiliReadDeferredError} from '../lib/bili-read-budget.mjs'
@@ -200,10 +201,15 @@ test('cursor write failure keeps in-memory scan eligible and does not create a p
   const dir=work(),cursor=createDmPollCursor({dataDir:dir})
   const row={uid:'11223',unread:0,lastTs:1_800_000_000}
   cursor.observed(row)
-  mkdirSync(join(dir,`dm-poll-cursor.json.${process.pid}.tmp`))
-  assert.throws(()=>cursor.commit(),/EISDIR|directory/i)
+  const flush=fs.fsyncSync
+  try{
+    fs.fsyncSync=()=>{throw Object.assign(Error('injected cursor file flush failure'),{code:'EIO'})}
+    syncBuiltinESMExports()
+    assert.throws(()=>cursor.commit(),/injected cursor file flush failure/)
+  }finally{fs.fsyncSync=flush;syncBuiltinESMExports()}
   assert.equal(cursor.shouldRead(row),true,'failed commit cannot suppress next retry')
   assert.throws(()=>readFileSync(join(dir,'dm-poll-cursor.json'),'utf8'),/ENOENT/)
+  cursor.commit();assert.equal(createDmPollCursor({dataDir:dir}).shouldRead(row),false)
 })
 
 test('polling overview retains raw evidence and uses existing status projection; owned dialog motion retains reduced-motion fallback',()=>{
