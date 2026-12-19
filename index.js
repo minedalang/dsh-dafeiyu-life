@@ -7685,6 +7685,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     getSessionIntegration,runAutomatic:automaticSession.run,dataDir:stateDir,getAccountTag:trustedLifeAccountTag,getAccountEpoch:()=>accountBinding.generation(),getConfig:()=>cfg,
     invokeModel:(prompt,maxChars)=>invokeInteractionPrompt(prompt,maxChars,{modelRoute:'reflection'}),
     recordEvents:(events,options)=>lifeMemoryCoordinator.recordEvents(events,options),
+    confirmPrivateBatch:request=>lifeMemoryCoordinator.confirmPrivateBatch(request),
     prepareDecay:({accountTag,uid,role,isCurrent,maxChars})=>extractionDecayOffer({scope:privateDecayScope({accountTag,uid,visibility:role==='owner'?'owner-private':'friend-private',subjectUid:role==='owner'?'owner':uid}),isCurrent,maxChars}),
     // Only this owner-only background extraction consumes private summaries;
     // ordinary DM reply/recall paths and friend extraction remain unchanged.

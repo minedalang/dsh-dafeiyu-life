@@ -5,7 +5,7 @@ import {syncBuiltinESMExports} from 'node:module'
 import {tmpdir} from 'node:os'
 import {join,dirname} from 'node:path'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
-import {createLifeMemoryCoordinator} from '../lib/life-memory-coordinator.mjs'
+import {createLifeMemoryCoordinator,eventBatchId} from '../lib/life-memory-coordinator.mjs'
 import {createLifeReflection} from '../lib/life-reflection.mjs'
 import {mainSessionSourceIdentity,mainSessionExperienceEventId,prepareGeneralExperience,mainSessionSettlementFingerprint} from '../lib/life-general-experience.mjs'
 
@@ -100,4 +100,17 @@ test('source discovery rejects wrong batch, account, reflecting or multi-event r
  }
  fs.writeFileSync(c.file,JSON.stringify(original))
  assert.deepEqual(await c.discoverPendingMainSessionSettlementReceipts(args),f.discover())
+})
+
+test('private batch proof survives coordinator recreation, confirms pending and completed without writing again',async t=>{
+ const f=fixture(t),event={kind:'private-social',key:'private:friend-dm:'+'a'.repeat(20),source:'friend-dm',visibility:'friend-private',subjectUid:'123',accountTag:A,sensitivity:'low',privacyReviewed:true,text:'对方在本次交流中提到了关于绘画的个人兴趣。',at:T}
+ const request={accountTag:A,id:eventBatchId([event],true),isCurrent:()=>true}
+ assert.equal(await f.c.confirmPrivateBatch(request),false)
+ assert.equal((await f.c.recordEvents([event])).admitted,true)
+ const c=f.create(),before=f.writes()
+ assert.equal(await c.confirmPrivateBatch(request),true)
+ assert.equal(f.writes(),before)
+ f.unblock();await c.flush();assert.equal(await f.create().confirmPrivateBatch(request),true)
+ assert.equal(await c.confirmPrivateBatch({...request,id:'b'.repeat(32)}),false)
+ f.scope(B);assert.equal(await c.confirmPrivateBatch(request),false)
 })

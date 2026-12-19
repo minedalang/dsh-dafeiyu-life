@@ -1,3 +1,5 @@
+import {spawnSync} from "node:child_process"
+import {createLifeMemoryCoordinator} from "../lib/life-memory-coordinator.mjs"
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,readFileSync,rmSync,writeFileSync,mkdirSync} from 'node:fs'
@@ -417,4 +419,48 @@ test('物理私信回执跨投影及角色去重，不按正文猜测其他消�
   assert.equal(s.worker.status().pendingMessages,1)
   s.scope(A);assert.equal((await s.worker.observe({...row,eventId:'later'})).duplicate,true)
  }finally{s.dispose()}
+})
+
+test('已批准方案 A：重启只核验原批次，缺失回执不重新提炼，原文仍按原期限过期',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'fish-private-proof-'))
+ let clock=1_800_000_000_000, calls=0,writes=0,proof=false,request
+ const options={dataDir:dir,now:()=>clock,getAccountTag:()=>A,getConfig:()=>({mainSessionMemoryEnabled:true}),logger:{warn:()=>{}},
+  invokeModel:async prompt=>{calls++;return replyFor(prompt,{kind:'reported',text:'对方在本次交流中提到了关于绘画的个人兴趣。'})},
+  recordEvents:async()=>{writes++;throw Error('uncertain')},confirmPrivateBatch:async r=>{request=r;return proof}}
+ try{
+  let w=createPrivateConversationExperiences(options)
+  await w.observe({uid:'123',eventId:'x',text:'我最近喜欢画画'})
+  await w.markSettled({uid:'123'})
+  assert.equal((await w.tick()).reason,'retry-pending')
+  const intent=JSON.parse(readFileSync(w.file,'utf8')).rows[0].submission
+  assert.match(intent.id,/^[a-f0-9]{32}$/)
+  w=createPrivateConversationExperiences(options);clock+=6*60_000
+  assert.equal((await w.tick()).reason,'receipt-pending');assert.equal(request.id,intent.id)
+  assert.equal(calls,1);assert.equal(writes,1)
+  proof=true;clock+=20*60_000
+  assert.equal((await w.tick()).created,1);assert.equal(w.status().pendingMessages,0)
+  assert.equal(calls,1);assert.equal(writes,1)
+  proof=false;await w.observe({uid:'123',eventId:'y',text:'我最近喜欢画画'});await w.markSettled({uid:'123'});await w.tick()
+  clock+=49*60*60_000;await w.tick();assert.equal(w.status().pendingMessages,0);assert.equal(calls,2);assert.equal(writes,2)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('真实子进程在原批次接纳后退出：待补偿和已完成均只核验原回执',async()=>{
+ for(const blocked of [true,false]){
+  const dir=mkdtempSync(join(tmpdir(),'fish-private-crash-')),t=1_800_000_000_000
+  try{
+   const code=`import {createPrivateConversationExperiences} from ${JSON.stringify(new URL('../lib/private-conversation-experiences.mjs',import.meta.url).href)};
+import {createLifeMemoryCoordinator} from ${JSON.stringify(new URL('../lib/life-memory-coordinator.mjs',import.meta.url).href)};
+const deps={dataDir:${JSON.stringify(dir)},getAccountTag:()=>${JSON.stringify(A)},now:()=>${t},logger:{warn(){}}};
+const c=createLifeMemoryCoordinator({...deps,memoryGateway:{recordEvents(){return {ok:!${blocked}}}},lifeReflection:{addEvents(){return {ok:true}}}});
+const w=createPrivateConversationExperiences({...deps,invokeModel:async p=>JSON.stringify({experiences:[{kind:'reported',text:'对方在本次交流中提到了关于绘画的个人兴趣。',evidence:JSON.parse(p.match(/<conversation_data>(\\[.*?\\])<\\/conversation_data>/s)[1]).map(x=>x.id)}]}),confirmPrivateBatch:r=>c.confirmPrivateBatch(r),recordEvents:async(e,o)=>{const r=await c.recordEvents(e,o);if(r.admitted)process.exit(73);throw Error('not admitted')}});
+await w.observe({uid:'123',eventId:'x',text:'我最近喜欢画画'});await w.markSettled({uid:'123'});console.error(await w.tick());`
+   const child=spawnSync(process.execPath,['--input-type=module','-e',code],{encoding:'utf8',timeout:15000});assert.equal(child.status,73,child.stderr)
+   const deps={dataDir:dir,getAccountTag:()=>A,now:()=>t+6*60_000,logger:{warn(){}}}
+   const c=createLifeMemoryCoordinator({...deps,memoryGateway:{recordEvents(){assert.fail('no write')}},lifeReflection:{addEvents(){assert.fail('no reflection')}}})
+   const w=createPrivateConversationExperiences({...deps,invokeModel:async()=>assert.fail('no model'),recordEvents:async()=>assert.fail('no replay'),confirmPrivateBatch:r=>c.confirmPrivateBatch(r)})
+   await w.observe({uid:'123',eventId:'new',text:'今天有新的画作'})
+   assert.equal((await w.tick()).created,1);assert.equal(w.status().pendingMessages,1)
+  }finally{rmSync(dir,{recursive:true,force:true})}
+ }
 })
