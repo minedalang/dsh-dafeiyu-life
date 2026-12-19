@@ -1152,7 +1152,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerTodoActionProof(
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
 
-  privateInner101["已选独处：原时窗/额度内，统一 Life Voice、活体材料与保留想法；可选更新或保持安静"]
+  privateInner101["已选独处：原时窗/额度内，统一 Life Voice、当前模拟状态、活体材料与保留想法；可选更新或保持安静"]
   planner -.->|混合选择独处后才展开| privateInner101
   retainedThoughts64 -.->|纯独处首轮或已选混合独处，限 2400 字符| privateInner101
   privateInner101 -.->|原账号/精确引用/当前性及写入回执| retainedThoughts64
@@ -1261,6 +1261,9 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code retainOnly149 | lib/autonomous-planner.mjs | const retainOnlyThoughtOffer=
 %% @code retainOnly149 | lib/autonomous-planner.mjs | const localThoughtOffer=
 %% @code retainOnly149 | lib/life-opportunities.mjs | const updateThoughts=
+
+%% §7.150：已选混合独处在原私域模型实际派发前读取同一当前模拟状态投影，区别历史感受；disabled/unavailable 不制造数据。自愿跨日回想、修订或放下不重写情绪、人格、来源、账本协议或增加模型。
+%% @code privateInner101 | lib/life-system-integration.mjs | export function projectLifeDecisionState(
 ```
 
 ## 二、八类候选细目
@@ -2001,7 +2004,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerTodoActionProof(
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
 
-  privateInner101["已选独处：原时窗/额度内，统一 Life Voice、活体材料与保留想法；可选更新或保持安静"]
+  privateInner101["已选独处：原时窗/额度内，统一 Life Voice、当前模拟状态、活体材料与保留想法；可选更新或保持安静"]
   planner -.->|混合选择独处后才展开| privateInner101
   retainedThoughts64 -.->|纯独处首轮或已选混合独处，限 2400 字符| privateInner101
   privateInner101 -.->|原账号/精确引用/当前性及写入回执| retainedThoughts64
@@ -2102,6 +2105,9 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code retainOnly149 | lib/autonomous-planner.mjs | const retainOnlyThoughtOffer=
 %% @code retainOnly149 | lib/autonomous-planner.mjs | const localThoughtOffer=
 %% @code retainOnly149 | lib/life-opportunities.mjs | const updateThoughts=
+
+%% §7.150：已选混合独处在原私域模型实际派发前读取同一当前模拟状态投影，区别历史感受；disabled/unavailable 不制造数据。自愿跨日回想、修订或放下不重写情绪、人格、来源、账本协议或增加模型。
+%% @code privateInner101 | lib/life-system-integration.mjs | export function projectLifeDecisionState(
 ```
 
 ## 三、可信回执与记忆闭环
@@ -2950,7 +2956,7 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
 
   quietOwner84["纯独处或已选混合独处：活体低敏主人及主 Session 摘要、本人主人域反思认识；原到期空窗可无材料；可自愿修正或放下精确认识，无外发"]
-  privateInner101["仅已选择混合独处后展开（原剩余额度）；原到期纯独处可无材料"]
+  privateInner101["仅已选择混合独处后展开（原剩余额度）；沿原情绪状态只读投影；原到期纯独处可无材料"]
   planner -.-> privateInner101
   episode -.-> quietOwner84 -.-> privateInner101
   %% @code privateInner101 | lib/autonomous-planner.mjs | const expandPrivateInnerLife=
@@ -3100,6 +3106,9 @@ scopedWatch134 --> outbox
 %% @code retainOnly149 | lib/autonomous-planner.mjs | const retainOnlyThoughtOffer=
 %% @code retainOnly149 | lib/autonomous-planner.mjs | const localThoughtOffer=
 %% @code retainOnly149 | lib/life-opportunities.mjs | const updateThoughts=
+
+%% §7.150：已选混合独处在原私域模型实际派发前读取同一当前模拟状态投影，区别历史感受；disabled/unavailable 不制造数据。自愿跨日回想、修订或放下不重写情绪、人格、来源、账本协议或增加模型。
+%% @code privateInner101 | lib/life-system-integration.mjs | export function projectLifeDecisionState(
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -3870,7 +3879,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
 
-  quietOwner84["纯独处或已选混合独处：活体低敏主人及主 Session 摘要、本人主人域反思认识；原到期空窗可无材料；可自愿修正或放下精确认识，无外发"]
+  quietOwner84["纯独处或已选混合独处：活体低敏主人及主 Session 摘要、本人主人域反思认识；原到期空窗可无材料；当前模拟状态只读；可自愿修正或放下精确认识，无外发"]
   memory -.-> quietOwner84 -.-> menu
   %% @code quietOwner84 | index.js | getLifeQuietOwnerExperiences:({accountTag})=>
   %% @code quietOwner84 | lib/life-memory-gateway.mjs | function updateOwnerRecognition(
@@ -3955,4 +3964,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code retainOnly149 | lib/autonomous-planner.mjs | const retainOnlyThoughtOffer=
 %% @code retainOnly149 | lib/autonomous-planner.mjs | const localThoughtOffer=
 %% @code retainOnly149 | lib/life-opportunities.mjs | const updateThoughts=
+
+%% §7.150：已选混合独处在原私域模型实际派发前读取同一当前模拟状态投影，区别历史感受；disabled/unavailable 不制造数据。自愿跨日回想、修订或放下不重写情绪、人格、来源、账本协议或增加模型。
+%% @code quietOwner84 | lib/life-system-integration.mjs | export function projectLifeDecisionState(
 ```

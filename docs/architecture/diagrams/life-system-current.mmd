@@ -1145,7 +1145,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerTodoActionProof(
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
 
-  privateInner101["已选独处：原时窗/额度内，统一 Life Voice、活体材料与保留想法；可选更新或保持安静"]
+  privateInner101["已选独处：原时窗/额度内，统一 Life Voice、当前模拟状态、活体材料与保留想法；可选更新或保持安静"]
   planner -.->|混合选择独处后才展开| privateInner101
   retainedThoughts64 -.->|纯独处首轮或已选混合独处，限 2400 字符| privateInner101
   privateInner101 -.->|原账号/精确引用/当前性及写入回执| retainedThoughts64
@@ -1254,3 +1254,6 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code retainOnly149 | lib/autonomous-planner.mjs | const retainOnlyThoughtOffer=
 %% @code retainOnly149 | lib/autonomous-planner.mjs | const localThoughtOffer=
 %% @code retainOnly149 | lib/life-opportunities.mjs | const updateThoughts=
+
+%% §7.150：已选混合独处在原私域模型实际派发前读取同一当前模拟状态投影，区别历史感受；disabled/unavailable 不制造数据。自愿跨日回想、修订或放下不重写情绪、人格、来源、账本协议或增加模型。
+%% @code privateInner101 | lib/life-system-integration.mjs | export function projectLifeDecisionState(

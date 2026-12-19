@@ -8,6 +8,9 @@ import {createMainSessionSource} from '../lib/main-session-source.mjs'
 import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
 import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
+import {createLifeDecisionTrace} from '../lib/life-decision-trace.mjs'
+import {createEmotionalState} from '../lib/emotional-state.mjs'
+import {projectLifeDecisionState} from '../lib/life-system-integration.mjs'
 
 const stamp=new Date(2026,11,18,12).getTime(),scope='0123456789abcdef',local='fedcba9876543210'
 const make=({mode='autonomous-life',followup,legacy=false,shortPause=false}={})=>{
@@ -26,7 +29,7 @@ const make=({mode='autonomous-life',followup,legacy=false,shortPause=false}={})=
   getAccountTag:()=>account,getLocalOwnerContactScope:()=>local,getRecoveryGeneration:()=>epoch,getCharacterId:()=> 'fixture-character',getSessionIntegration:()=>({mode:currentMode,revision:0}),now:()=>clock,shouldShortPause:async()=>({ok:true,action:'act',settle:()=>{}}),logger:{}})
  const request=()=>bridge.initiateOwnerChat({sourceKey:bridge.idleContactCandidate(mode==='autonomous-life'?scope:local).sourceKey,eventKind:'self-initiated'})
  const ledger=()=>JSON.parse(readFileSync(join(dir,'main-session-memory.json'),'utf8'))
- return {dir,source,bridge,session,agent,emit,messages,surface,config,request,ledger,getEpoch:()=>epoch,getAccount:()=>account,disableSource:()=>{sourceAllowed=false},advance:()=>{clock+=120000},inbox:message=>{for(const l of inboxListeners)l({message})},change:()=>{account='aaaaaaaaaaaaaaaa';epoch++},close:()=>{source.stop();bridge.stop();rmSync(dir,{recursive:true,force:true})}}
+ return {dir,source,bridge,session,agent,emit,messages,surface,config,request,ledger,getEpoch:()=>epoch,getAccount:()=>account,disableSource:()=>{sourceAllowed=false},advance:(ms=120000)=>{clock+=ms},inbox:message=>{for(const l of inboxListeners)l({message})},change:()=>{account='aaaaaaaaaaaaaaaa';epoch++},close:()=>{source.stop();bridge.stop();rmSync(dir,{recursive:true,force:true})}}
 }
 const begin=(emit,msg)=>{emit('turn/start',{turn:4});emit('user/message',msg,'append');emit('step/start',{turn:4,step:2})}
 const assistant=(emit,text='真实的自主表达',interrupted=false)=>emit('assistant/message',{turn:4,step:2,interrupted,message:{id:'reply-'+text,role:'assistant',source:{kind:'model'},content:[{type:'text',text}]}},'append')
@@ -278,6 +281,106 @@ for(const mode of ['autonomous-life','memory-foundation'])for(const variant of [
   assert.doesNotMatch(JSON.stringify(traces),/蓝色雨伞/)
   assert.doesNotMatch(JSON.stringify(planner.status()),/蓝色雨伞/)
  }finally{x.close()}
+})
+
+// A real ordinary decision creates the first thought, the bound host emits
+// its own text, then fresh planners/ledgers on later days may freely revise,
+// keep or release the thought. Only the provider and host events are fixtures.
+for(const mode of ['autonomous-life','memory-foundation'])test('ordinary retained thought survives cross-day private recollection and voluntary revision/release: '+mode,async()=>{
+ const firstText='想继续理解雨声为何让自己感到安静。',revised='想起雨声时也会想到别人的不同体验。',secret='合成主人交流表达：那天我提到蓝色雨伞与屋檐。'
+ const x=make({mode,followup:(msg,emit)=>{begin(emit,msg);assistant(emit,secret);end(emit)}})
+ const tag=mode==='autonomous-life'?scope:local,cfg=x.config
+ let clock=stamp,bridge=x.bridge,restartedSource,restartedBridge,external=0,reads=0,enabled=true,stateUnavailable=false,onRecall=()=>{}
+ const beforeRead=x.session.deriveMessages
+ x.session.deriveMessages=async()=>{reads++;onRecall();return beforeRead()}
+ const forbidden=()=>{external++;throw Error('unexpected external action')}
+ Object.assign(cfg,{autonomousPlannerEnabled:true,mainSessionMemoryEnabled:true,mainSessionMemorySemanticEnabled:true,autonomousPlannerMinutes:5,
+  autonomousPlannerDailyLimit:24,autonomousSocialAttentionDailyLimit:0,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24,
+  interactionRepliesEnabled:false,homeRecommendationsEnabled:false,ownerContactPreset:'custom',ownerContactCooldownMinutes:1,ownerContactStartHour:0,ownerContactEndHour:24})
+ const host=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const slice=(a,b)=>host.slice(host.indexOf(a),host.indexOf(b,host.indexOf(a)))
+ const recallCode=slice('    getLifeOwnerExpressionRecall:','    getLocalInnerExperiences:')
+ const contactCode=slice('    runOwnerChat:async','    // The planner can prioritize a real ongoing episode')
+ const accountBinding={generation:x.getEpoch,status:()=>({blocked:false})},isLocal=s=>s===local&&mode==='memory-foundation'
+ const makeLedger=()=>createLifeOpportunities({stateDir:x.dir,getCredential:()=>null,getAccountTag:x.getAccount,getThoughtScope:()=>tag,now:()=>clock})
+ const emotion=()=>createEmotionalState({dataDir:x.dir,isEnabled:()=>enabled,now:()=>clock})
+ const trace=()=>createLifeDecisionTrace({dataDir:x.dir,getAccountTag:()=>tag,now:()=>clock})
+ const advance=()=>{clock+=86400000;x.advance(86400000)}
+ const makePlanner=(answer,{contact=true}={})=>{
+  const store=makeLedger(),state=emotion(),traces=trace(),prompts=[]
+  const adapter=new Function('accountBinding','cfg','refreshCfg','platformReady','trustedLifeAccountTag','automaticSession','isLocalOwnerContactScope','localOwnerContactScope','mainSessionBridge','return ({'+recallCode+contactCode+'})')(
+    accountBinding,cfg,()=>{},()=>mode==='autonomous-life',x.getAccount,{current:()=>true},isLocal,()=>mode==='memory-foundation'?local:'',bridge)
+  const planner=createAutonomousPlanner({dataDir:x.dir,getConfig:()=>cfg,now:()=>clock,getTodos:()=>[],
+   getLifeAccountTag:()=>tag,getLifeAccountGeneration:x.getEpoch,isLocalOwnerMode:()=>mode==='memory-foundation',getLocalOwnerScope:()=>local,isLocalOwnerSessionCurrent:isLocal,
+   getOwnerChatReadiness:()=>{const idle=bridge.idleContactCandidate(tag);return contact?{...idle,eligible:idle.eligible,mainAvailable:idle.eligible,idleEligible:idle.eligible,idleSourceKey:idle.sourceKey}:{eligible:false}},
+   getLifeVoice:()=> '同一角色语境',getLifeState:()=>{if(stateUnavailable)throw Error('历史原文不应出现');return state.snapshot({includeHistory:true})},
+   getRetainedThoughts:s=>store.retainedThoughts(s),hasRetainedThoughts:s=>store.hasRetainedThoughts(s),updateRetainedThoughts:r=>store.updateThoughts(r),
+   ...adapter,executeRead:forbidden,updateTodo:forbidden,reflect:forbidden,runLifeCapability:forbidden,
+   beginDecisionTrace:args=>traces.begin(args),invokeModel:async prompt=>{prompts.push(prompt);return JSON.stringify(answer(prompt,store,state))}})
+  return {planner,store,traces,prompts}
+ }
+ try{
+  assert.equal(emotion().update({mood:'warm',intensity:2,source:'life-reflection',additionalFeelings:[{mood:'curious',intensity:1}],summary:'合成私域情绪来源，不应进入结构化状态'}).ok,true)
+  let round=makePlanner(p=>{
+   assert.match(p,/仅新增，不提供已有想法或引用/);assert.ok(!p.includes(secret))
+   return {action:'talk_to_owner',id:'owner-idle',intention_updates:[{op:'retain',text:firstText}]}
+  })
+  const first=await round.planner.tick()
+  assert.equal(first.result,'owner-chat-queued',JSON.stringify(first));assert.equal(first.thoughtReceipt.status,'saved');assert.equal(round.prompts.length,1)
+  const saved=makeLedger().retainedThoughts(tag)[0]
+  assert.equal(saved.text,firstText);assert.equal(saved.createdAt,stamp);assert.equal(saved.updatedAt,stamp)
+  const original=x.ledger();assert.equal(original.ownerChatAttempts[0].expression.status,'text-observed')
+  assert.equal(original.ownerChatAttempts[0].status,'queued');assert.equal(x.messages.length,1)
+  assert.ok(!JSON.stringify(x.messages).includes(firstText));assert.equal(reads,0)
+  // Recreate the exact same bound host incarnation, not a new contact or
+  // a historical reconstruction. Each subsequent round uses a fresh Planner.
+  x.source.stop();x.bridge.stop()
+  restartedSource=createMainSessionSource({getPolicy:()=>({id:'home',allowed:true,revision:0,epoch:x.getEpoch(),accountTag:x.getAccount(),characterId:'fixture-character'}),
+   getAgent:()=>x.agent,recovery:createMainSessionRecovery({dataDir:x.dir})})
+  restartedBridge=createMainSessionBridge({sourceObserver:restartedSource,dataDir:x.dir,agents:{list:()=>[x.agent]},getConfig:()=>cfg,getWatched:()=>[],getComments:()=>[],
+   getAccountTag:x.getAccount,getLocalOwnerContactScope:()=>local,getRecoveryGeneration:x.getEpoch,getCharacterId:()=> 'fixture-character',getSessionIntegration:()=>({mode,revision:0}),now:()=>clock,logger:{}})
+  bridge=restartedBridge;restartedSource.refresh()
+  for(const phase of ['revise','keep','release']){
+   advance()
+   enabled=phase!=='keep';stateUnavailable=phase==='release'
+   // The private step must receive a fresh rather than a cached main
+   // decision state, and the original disabled/unavailable states degrade.
+   onRecall=phase==='revise'?()=>{assert.equal(emotion().update({mood:'sad',intensity:2,source:'life-reflection',additionalFeelings:[{mood:'warm',intensity:3}],summary:'新状态的合成私域来源'}).ok,true)}:()=>{}
+   let privateState
+   round=makePlanner((p,store,state)=>{
+    const privateStep=p.startsWith('【Life 自主选择后的私域独处】')
+    const row=store.retainedThoughts(tag)[0]
+    assert.ok(row)
+    if(!privateStep){
+     assert.ok(!p.includes(secret)&&!p.includes(row.text)&&!p.includes(row.id))
+     return {action:'consider_inner_life'}
+    }
+    assert.ok(p.includes(secret)&&p.includes(row.text)&&p.includes(row.id))
+    privateState=stateUnavailable?{status:'unavailable'}:projectLifeDecisionState(state.snapshot({includeHistory:true}))
+    assert.doesNotMatch(p,/合成私域情绪来源|新状态的合成私域来源|历史原文不应出现/)
+    return {action:'consider_inner_life',...(phase==='keep'?{}:{intention_updates:[phase==='revise'?{op:'revise',id:row.id,text:revised}:{op:'release',id:row.id}]})}
+   })
+   const result=await round.planner.tick()
+   assert.equal(result.result,'inner-life-considered',JSON.stringify(result))
+   assert.equal(round.prompts.length,2)
+   assert.ok(round.prompts[1].includes('当前模拟状态（不是行为指标）：'+JSON.stringify({lifeState:privateState})),'private model should receive the same current-state projection as the ordinary planner')
+   assert.equal(result.thoughtReceipt.status,phase==='keep'?'not-requested':'saved')
+   const run=round.traces.list().runs[0],input=run.steps.find(step=>step.type==='model-input'&&step.action==='consider_inner_life')
+   assert.deepEqual(input?.lifeState,privateState);assert.equal(input?.inputChars,round.prompts[1].length)
+   assert.equal(run.innerLife.persistence,phase==='keep'?'not-requested':'saved')
+   const rows=makeLedger().retainedThoughts(tag)
+   if(phase==='release')assert.deepEqual(rows,[])
+   else{assert.equal(rows[0].id,saved.id);assert.equal(rows[0].createdAt,saved.createdAt);assert.equal(rows[0].text,revised);assert.equal(rows[0].updatedAt,stamp+86400000)}
+   assert.doesNotMatch(JSON.stringify(run),/蓝色雨伞|雨声|合成私域情绪来源|新状态的合成私域来源/)
+  }
+  // One further ordinary rest must not read the old expression or turn a
+  // released thought into a task, action, or restored memory.
+  advance();stateUnavailable=false;enabled=true
+  round=makePlanner(p=>{assert.ok(!p.includes(firstText)&&!p.includes(revised)&&!p.includes(secret));return {action:'skip'}})
+  assert.equal((await round.planner.tick()).result,'voluntary-rest');assert.equal(round.prompts.length,1)
+  assert.equal(reads,3);assert.equal(x.messages.length,1);assert.deepEqual(x.ledger(),original)
+  assert.deepEqual(makeLedger().retainedThoughts(tag),[]);assert.equal(external,0)
+ }finally{restartedSource?.stop();restartedBridge?.stop();x.close()}
 })
 
 test('BAT diagnostic helper summarizes recorded choices and bound expression only, omits private details and honors export exclusion',async()=>{
