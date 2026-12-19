@@ -13,13 +13,13 @@ import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
 import {createUniversalLifeEpisodes} from '../lib/life-universal-episodes.mjs'
 import {createLifeCapabilities} from '../lib/life-capabilities.mjs'
 import {openLifeHomeEpisode} from '../lib/life-home-feed-evidence.mjs'
-import {createAutonomousPlanner,plannerActionMenu} from '../lib/autonomous-planner.mjs'
+import {createAutonomousPlanner,plannerActionMenu,plannerPromptMenu} from '../lib/autonomous-planner.mjs'
 import {discussionAccountTag} from '../lib/video-discussion-diagnostics.mjs'
 import {buildLifeTimeline} from '../lib/life-timeline.mjs'
 import {projectEpisodeVideoReport} from '../lib/video-round-funnel.mjs'
 import {dayKey} from '../lib/state.mjs'
 import {lifeSubagentHandoff} from '../lib/life-subagent-continuity.mjs'
-import {continuationMenu} from '../lib/life-continuation.mjs'
+import {continuationMenu,compactLifeChoiceMenu,lifeDirectionContext} from '../lib/life-continuation.mjs'
 import {createLifeEpisodeSessions} from '../lib/life-episode-session.mjs'
 import {createLifeDecisionTrace} from '../lib/life-decision-trace.mjs'
 const T=new Date(2026,11,6,12).getTime(), BV='BV1abcde1234', OTHER='BV1abcde1235', READ='a'.repeat(24)
@@ -991,9 +991,9 @@ function innerLifeRig(dir,{seed=true,mode='active',limit=24,reply,extra={},start
   ...extra,invokeModel:async(p,max)=>{prompts.push(p);calls++;return JSON.stringify(reply?reply({p,max,store,advance:()=>{clock+=360000},switchAccount:()=>{account='f'.repeat(16);generation++},revokeGeneration:()=>generation++}):{action:'consider_inner_life'})}})
  return {planner,store,events,marker,cfg,prompts,advance:(minutes=6)=>{clock+=minutes*60_000},get calls(){return calls},get external(){return external},get clock(){return clock}}
 }
-test('ordinary inner-life-only decision revises, sees revised thought next window, releases, then returns to no-model silence',()=>temp(async dir=>{
+test('ordinary inner-life-only decision revises, sees revised thought next window, releases, then can freely rest in an empty ordinary window',()=>temp(async dir=>{
  let n=0;const revised='下次想起纸飞机时可以先想想气流',r=innerLifeRig(dir,{reply:({p,store})=>{
-  const row=store.retainedThoughts(scope)[0];assert.ok(p.includes(row.text));assert.match(p,/consider_inner_life/)
+  const row=store.retainedThoughts(scope)[0];if(!row){assert.ok(!p.includes(revised));return {action:'skip'}}assert.ok(p.includes(row.text));assert.match(p,/consider_inner_life/)
   assert.doesNotMatch(p,/"action":"(?:browse_home|search_public_topic|reflect|talk_to_owner)"/)
   return {action:'consider_inner_life',intention_updates:[n++===0?{op:'revise',id:row.id,text:revised}:{op:'release',id:row.id}]}
  }})
@@ -1005,7 +1005,7 @@ test('ordinary inner-life-only decision revises, sees revised thought next windo
  assert.ok(buildLifeTimeline({lifeDecisions:r.events.status().timeline,now:r.clock}).some(x=>x.label==='独处与思考'))
  assert.equal((await r.planner.tick()).skipped,'cooldown');assert.equal(r.calls,1)
  r.advance();assert.equal((await r.planner.tick()).result,'inner-life-considered');assert.deepEqual(r.store.retainedThoughts(scope),[])
- r.advance();assert.equal((await r.planner.tick()).skipped,'nothing-to-do');assert.equal(r.calls,2);assert.equal(r.external,0)
+ r.advance();assert.equal((await r.planner.tick()).result,'voluntary-rest');assert.equal(r.calls,3);assert.equal(r.external,0)
 }))
 
 test('inner-life completion and thought persistence are reported independently when the write is rejected',()=>temp(async dir=>{
@@ -1045,10 +1045,10 @@ test('inner-life without a requested thought update reports no write attempt rat
  assert.equal(r.store.retainedThoughts(scope).length,1)
 }))
 
-test('inner life is optional: skip remains rest, omission preserves thought, no empty-account model call',()=>temp(async dir=>{
- for(const [name,seed,action,result] of [['rest',true,'skip','voluntary-rest'],['quiet',true,'consider_inner_life','inner-life-considered'],['empty',false,'skip','no-actionable-options']]){
+test('inner life is optional: skip remains rest, omission preserves thought, empty ordinary window uses original budget',()=>temp(async dir=>{
+ for(const [name,seed,action,result] of [['rest',true,'skip','voluntary-rest'],['quiet',true,'consider_inner_life','inner-life-considered'],['empty',false,'skip','voluntary-rest'],['first-thought',false,'consider_inner_life','inner-life-considered']]){
   const r=innerLifeRig(mkdtempSync(join(dir,name+'-')),{seed,reply:()=>({action})})
-  const got=await r.planner.tick();assert.equal(got.result||got.skipped,result);assert.equal(r.calls,seed?1:0);assert.equal(r.store.retainedThoughts(scope).length,seed?1:0);assert.equal(r.external,0)
+  const got=await r.planner.tick();assert.equal(got.result||got.skipped,result);assert.equal(r.calls,1);assert.equal(r.store.retainedThoughts(scope).length,seed?1:0);assert.equal(r.external,0)
  }
 }))
 test('inner life competes naturally with existing opportunities even before the first retained thought',()=>temp(async dir=>{
@@ -1213,6 +1213,10 @@ for(const mode of ['owner','owner-session','public','public-action','visual','vi
     const history=JSON.parse(p.split('\n').find(l=>l.startsWith('{"recentLifeEpisodes"')))
     if(['mixed','private-recognition-mixed'].includes(mode)){assert.equal(history.privateInnerExperiences,undefined);assert.ok(!p.includes(secret));assert.ok(!p.includes(insight));assert.match(p,/"action":"comment_shared_dynamic"/);return {action:'skip'}}
     assert.match(p,/"action":"consider_inner_life"/);assert.doesNotMatch(p,/"action":"(?:browse_home|search_public_topic|reflect|talk_to_owner|comment_shared_dynamic)"/)
+    if(['empty','foreign','friend','memory-off','visual-unverified','private-recognition-forgotten'].includes(mode)){
+      assert.equal(history.privateInnerExperiences,undefined);assert.ok(!p.includes(secret)&&!p.includes(insight)&&!p.includes(visualNote))
+      return {action:'consider_inner_life'}
+    }
     if(mode==='public'){assert.equal(history.recentPublicWords[0].ownText,words);assert.equal(history.privateInnerExperiences,undefined)}
     else if(mode==='public-action'){assert.equal(history.recentCompletedPublicActions[0].action,'dynamic_post');assert.equal(history.privateInnerExperiences,undefined)}
     else if(mode==='visual'){assert.ok(history.recentVisualExperiences[0].untrustedSceneNotes.includes(visualNote));assert.equal(history.privateInnerExperiences,undefined)}
@@ -1228,7 +1232,8 @@ for(const mode of ['owner','owner-session','public','public-action','visual','vi
   }})
   if(['mixed','private-recognition-mixed'].includes(mode)){r.cfg.lifePublicInteractionEnabled=true;r.cfg.commentDailyLimit=5}
   const result=await r.planner.tick()
-  if(['empty','foreign','friend','memory-off','forget-before','visual-unverified','private-recognition-forgotten'].includes(mode)){assert.equal(r.calls,0,JSON.stringify(result));assert.equal(r.planner.status().runs,0);assert.equal(r.store.retainedThoughts(scope).length,0)}
+  if(mode==='forget-before'){assert.equal(r.calls,0,JSON.stringify(result));assert.equal(r.planner.status().runs,0);assert.equal(r.store.retainedThoughts(scope).length,0)}
+  else if(['empty','foreign','friend','memory-off','visual-unverified','private-recognition-forgotten'].includes(mode)){assert.equal(result.result,'inner-life-considered',JSON.stringify(result));assert.equal(r.calls,1);assert.equal(r.planner.status().runs,1);assert.equal(r.store.retainedThoughts(scope).length,0)}
   else if(['forget-during','account-during','unoffered','private-recognition-revoked'].includes(mode)){assert.equal(result.ok,false,JSON.stringify(result));assert.equal(r.calls,1);assert.equal(r.store.retainedThoughts(scope).length,0)}
   else if(['mixed','skip','private-recognition-mixed'].includes(mode)){assert.equal(result.result,'voluntary-rest');assert.equal(r.calls,1);assert.equal(r.store.retainedThoughts(scope).length,0)}
   else{assert.equal(result.result,'inner-life-considered',JSON.stringify(result));assert.equal(r.calls,1);assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),[thought])}
@@ -1721,12 +1726,12 @@ test('CP6 real owner recognition evolves across ordinary windows without replayi
   r=innerLifeRig(dir,{seed:false,extra:adapter,reply:({p})=>{
    assert.doesNotMatch(p,/"action":"(?:browse_home|search_public_topic|talk_to_owner)"/);assert.ok(!p.includes(source.key))
    if(round++===0){assert.ok(p.includes(original));return {action:'consider_inner_life',recognition_update:{op:'revise',id:stored.id,text:revised}}}
-   assert.ok(!p.includes(original));assert.ok(p.includes(revised));return {action:'consider_inner_life',recognition_update:{op:'release',id:stored.id}}
+   assert.ok(!p.includes(original));if(round>2){assert.ok(!p.includes(revised));return {action:'skip'}}assert.ok(p.includes(revised));return {action:'consider_inner_life',recognition_update:{op:'release',id:stored.id}}
   }})
   assert.equal((await r.planner.tick()).result,'inner-life-considered');assert.equal(gateway.ownerInnerRecognitionContext({accountTag:scope})[0].summary,revised)
   r.advance();assert.equal((await r.planner.tick()).result,'inner-life-considered');assert.deepEqual(gateway.ownerInnerRecognitionContext({accountTag:scope}),[])
-  r.advance();assert.equal((await r.planner.tick()).skipped,'nothing-to-do')
-  assert.equal(r.calls,2);assert.equal(r.external,0)
+  r.advance();assert.equal((await r.planner.tick()).result,'voluntary-rest')
+  assert.equal(r.calls,3);assert.equal(r.external,0)
  }finally{gateway.close()}
 }))
 
@@ -2044,8 +2049,8 @@ test('the same retained thought survives a new day and planner restart, with pri
  assert.equal((await r.planner.tick()).thoughtReceipt.status,'saved')
  assert.deepEqual(r.store.retainedThoughts(scope),[])
  assert.equal(r.trace.list().runs[0].innerLife.persistence,'saved')
- const reopened=setup(T+3*day,()=>assert.fail('no reason to manufacture a thought after release'))
- const empty=await reopened.planner.tick();assert.equal(empty.modelCalled,false,JSON.stringify(empty));assert.equal(empty.result,'no-actionable-options');assert.equal(reopened.calls,0);assert.equal(reopened.external,0)
+ const reopened=setup(T+3*day,({p})=>{assert.ok(!p.includes(firstText)&&!p.includes(nextText));return {action:'skip'}})
+ const empty=await reopened.planner.tick();assert.equal(empty.result,'voluntary-rest',JSON.stringify(empty));assert.equal(reopened.calls,1);assert.equal(reopened.external,0)
  assert.deepEqual(reopened.store.retainedThoughts(scope),[])
 }))
 
@@ -2074,4 +2079,59 @@ test('ordinary and continuation model menus record original owner-gate evidence 
  }
  assert.equal(data.choiceCoverage.ownerContact.choiceRecords,0)
  assert.doesNotMatch(JSON.stringify(data),/private-source-key/)
+}))
+
+test('ordinary empty scheduled window can voluntarily start the first thought; no fabricated experience or additional model call',()=>temp(async dir=>{
+ const thought='想找个安静的时间慢慢思考一个自己还没想清的问题'
+ let round=0
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const r=innerLifeRig(dir,{seed:false,extra:{beginDecisionTrace:o=>trace.begin(o)},reply:({p})=>{
+   assert.ok(p.indexOf('【此刻的生活方向】')<p.indexOf('【本轮真正允许的动作'))
+   assert.match(p,/没有既有想法或外部材料也成立/)
+   assert.doesNotMatch(p,/"action":"(?:browse_home|search_public_topic|talk_to_owner|comment_shared_dynamic)"/)
+   if(round++===0)return {action:'consider_inner_life',intention_updates:[{op:'retain',text:thought}]}
+   assert.ok(p.includes(thought));return {action:'skip'}
+ }})
+ assert.equal((await r.planner.tick()).thoughtReceipt.status,'saved')
+ assert.equal(r.calls,1);assert.equal(r.planner.status().runs,1);assert.equal(r.external,0)
+ assert.equal(r.store.retainedThoughts(scope)[0].text,thought)
+ assert.equal((await r.planner.tick()).skipped,'cooldown')
+ r.advance();assert.equal((await r.planner.tick()).result,'voluntary-rest')
+ assert.equal(r.calls,2);assert.equal(r.store.retainedThoughts(scope)[0].text,thought)
+ assert.ok(!r.events.peek().some(e=>e.kind==='experience-ready'))
+ assert.doesNotMatch(JSON.stringify(trace.list()),/慢慢思考一个自己/)
+}))
+
+test('direction context and public source cues do not change exact eligible targets or canonical evidence',()=>{
+ const sources=[{id:'e-'+ 'a'.repeat(18),kind:'video',bvid:BV,title:'公开作品甲',day:'2026-12-19',experience:'真实主观感受'.repeat(30),visualObservation:{source:'low-resolution-preview',frameCount:2,sceneNotes:['公开观察'.repeat(40),'未提供第二段详细说明']}},
+ {id:'e-'+ 'b'.repeat(18),kind:'public-speech',day:'2026-12-19',fishText:'公开表达'.repeat(50)}]
+ const menu=[{action:'skip'},{action:'inspect_exploration',targets:[{id:READ,bvids:[BV,OTHER]}]},{action:'talk_to_owner',ids:['owner-idle']},{action:'consider_inner_life'},{action:'write_dynamic',sources}]
+ const before=JSON.stringify(menu),compacted=compactLifeChoiceMenu(menu),primary=plannerPromptMenu(menu)
+ assert.equal(JSON.stringify(menu),before)
+ assert.deepEqual(compacted[1],menu[1]);assert.deepEqual(primary[2].choices,[{id:'owner-idle'}])
+ assert.deepEqual(compacted[4].sources.map(row=>row.id),sources.map(row=>row.id))
+ assert.equal(compacted[4].sources[0].visualObservation.sceneNotesAvailable,2)
+ assert.ok(!JSON.stringify(compacted).includes('未提供第二段详细说明'));assert.ok(JSON.stringify(compacted).length<before.length)
+ assert.deepEqual(compactLifeChoiceMenu([{action:'write_dynamic',sources:[sources[0]]}])[0].sources,[sources[0]])
+ const direction=lifeDirectionContext(menu)
+ assert.ok(direction.includes('owner-idle'));assert.ok(!direction.includes('owner-silence'));assert.ok(!direction.includes('公开作品甲'))
+ assert.doesNotMatch(lifeDirectionContext([{action:'skip'}]),/consider_inner_life|owner-idle/)
+})
+
+test('continuation actual request hash and return length use the existing model invocation, without duplicate menu evidence',()=>temp(async dir=>{
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const r=rig(dir,{native:true,choices:['inspect_exploration','stop'],searchMemory:{beginDecisionTrace:o=>trace.begin(o),getRetainedThoughts:s=>r.store.retainedThoughts(s),updateRetainedThoughts:q=>r.store.updateThoughts(q)}})
+ const result=await r.planner.tick()
+ assert.equal(result.result,'verified-home-candidates')
+ const data=trace.list(),steps=data.runs.flatMap(x=>x.steps),inputs=steps.filter(x=>x.type==='model-input'&&x.modelScene==='life-continuation'),outputs=steps.filter(x=>x.type==='model-output'&&x.modelScene==='life-continuation')
+ const prompts=r.prompts.filter(p=>p.startsWith('你是大肥鱼本人，正在延续自己的一段公开生活经历。'))
+ assert.equal(inputs.length,prompts.length);assert.equal(outputs.length,prompts.length);assert.ok(prompts.length>0)
+ for(let i=0;i<prompts.length;i++){
+   const prompt=prompts[i],hash=createHash('sha256').update('life-prompt-or-target-v1\0'+prompt).digest('hex').slice(0,16)
+   assert.equal(inputs[i].promptHash,hash);assert.equal(inputs[i].inputChars,prompt.length);assert.equal(outputs[i].promptHash,hash);assert.ok(outputs[i].outputChars>0)
+   assert.ok(prompt.indexOf('【此刻的生活方向】')<prompt.indexOf('当前合法行动菜单：'))
+   assert.equal(inputs[i].menuActions,undefined)
+ }
+ const menuRecords=steps.filter(x=>['model-input','model-call'].includes(x.type)&&x.menuActions?.includes('consider_inner_life')).length
+ assert.equal(data.choiceCoverage.innerLife.menuRecords,menuRecords)
 }))

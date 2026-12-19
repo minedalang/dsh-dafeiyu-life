@@ -190,7 +190,7 @@ test('local bridge observes only real completed dialogue, cancels old silence af
  scope='';assert.equal(bridge.mainSilenceCandidate().eligible,false)
 })
 
-test('local inner life uses exact bound Session experience then its own durable thought, and returns to silence',async t=>{
+test('local inner life uses exact bound Session experience then its own durable thought, and can rest with no remaining material',async t=>{
  const summary='我尝试整理纸飞机的折叠技巧并发现了新的学习方法。',thought='以后想多理解纸飞机为什么飞得远'
  const gatewayDir=temp();t.after(()=>rmSync(gatewayDir,{recursive:true,force:true}))
  const gateway=createLifeMemoryGateway({dataDir:gatewayDir,getAccountTag:()=>'',getConfig:()=>({mainSessionMemoryEnabled:true}),now:()=>NOW})
@@ -205,7 +205,7 @@ test('local inner life uses exact bound Session experience then its own durable 
  x=plannerFixture(t,{ready:false,extra:{getLocalInnerExperiences:()=>eligible?{rows:snapshot,isCurrent:()=>eligible&&JSON.stringify(read())===JSON.stringify(snapshot)}:null},answer:p=>{
    assert.match(p,/"action":"consider_inner_life"/);assert.doesNotMatch(p,/"action":"talk_to_owner"/)
    if(round++===0){assert.ok(p.includes(summary));return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'retain',text:thought}]})}
-   assert.ok(p.includes(thought));assert.ok(!p.includes(summary));return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'release',id:x.ledger.retainedThoughts(SCOPE)[0].id}]})
+   assert.ok(!p.includes(summary));if(round>2){assert.ok(!p.includes(thought));return JSON.stringify({action:'skip'})}assert.ok(p.includes(thought));return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'release',id:x.ledger.retainedThoughts(SCOPE)[0].id}]})
  }})
  assert.equal((await x.planner.tick()).result,'inner-life-considered')
  assert.equal(x.ledger.retainedThoughts(SCOPE)[0].text,thought)
@@ -215,7 +215,7 @@ test('local inner life uses exact bound Session experience then its own durable 
  assert.equal(reopened.retainedThoughts('a'.repeat(16)),null)
  eligible=false;x.advance();assert.equal((await x.planner.tick()).result,'inner-life-considered')
  assert.equal(x.traces.findLast(row=>row.kind==='inner-life-persistence')?.code,'saved');assert.deepEqual(x.ledger.retainedThoughts(SCOPE),[])
- x.advance();assert.equal((await x.planner.tick()).modelCalled,false);assert.equal(x.ownerCalls,0);assert.equal(x.modelCalls,2)
+ x.advance();assert.equal((await x.planner.tick()).result,'voluntary-rest');assert.equal(x.ownerCalls,0);assert.equal(x.modelCalls,3)
 })
 test('local private context never enters owner followup reason; changed source cannot commit thought',async t=>{
  const summary='这是本地独处时才能使用的私人经历摘要。'
@@ -323,4 +323,28 @@ for(const action of ['talk_to_owner','skip','consider_inner_life','budget'])test
  assert.equal(x.modelCalls,action==='consider_inner_life'?2:1)
  if(action!=='consider_inner_life'){assert.equal(thoughtReads,0);assert.equal(experienceReads,0)}
  assert.deepEqual(x.ledger.retainedThoughts(SCOPE).map(row=>row.text),[thought])
+})
+
+test('empty local scheduled window can independently retain the first thought within one existing call',async t=>{
+ const thought='即使没有现成经历，也可以慢慢整理自己的想法'
+ const x=plannerFixture(t,{ready:false,answer:p=>{
+   assert.match(p,/没有既有想法或外部材料也成立/);assert.doesNotMatch(p,/"action":"talk_to_owner"/)
+   return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'retain',text:thought}]})
+ }})
+ const result=await x.planner.tick()
+ assert.equal(result.result,'inner-life-considered');assert.equal(x.modelCalls,1);assert.equal(x.ownerCalls,0)
+ assert.equal(x.ledger.retainedThoughts(SCOPE)[0].text,thought)
+ assert.equal((await x.planner.tick()).skipped,'cooldown')
+})
+test('empty local mixed menu admits solitude but reads thought protocol only after its actual choice',async t=>{
+ let x,reads=0
+ const thought='我想独自安静想一会'
+ x=plannerFixture(t,{extra:{getRetainedThoughts:s=>{reads++;return x.ledger.retainedThoughts(s)}},answer:p=>{
+   if(p.startsWith('【Life 自主选择后的私域独处】')){assert.ok(reads>0);return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'retain',text:thought}]})}
+   assert.equal(reads,0);assert.match(p,/owner-idle/);assert.match(p,/"action":"consider_inner_life"/);assert.doesNotMatch(p,/intention_updates/)
+   return JSON.stringify({action:'consider_inner_life'})
+ }})
+ const result=await x.planner.tick()
+ assert.equal(result.result,'inner-life-considered');assert.equal(x.modelCalls,2);assert.equal(x.ownerCalls,0)
+ assert.equal(x.ledger.retainedThoughts(SCOPE)[0].text,thought)
 })

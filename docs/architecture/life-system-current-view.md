@@ -1158,13 +1158,13 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   privateInner101 -.->|原账号/精确引用/当前性及写入回执| retainedThoughts64
   %% @code privateInner101 | lib/autonomous-planner.mjs | const expandPrivateInnerLife=
   %% @code privateInner101 | lib/life-opportunities.mjs | const hasRetainedThoughts=
-  innerLife82["普通 active Life：主选择与合法普通续章可转向独处（追加原方向后再查工具耗尽）；已有想法或活体经历支撑原窗口，无新事实或发送"]
+  innerLife82["普通 active Life：主选择与合法普通续章可转向独处（追加原方向后再查工具耗尽）；原到期授权安静窗口可无材料；平等生活方向，无新事实或发送"]
   retainedThoughts64 -.->|无其他候选时，已有想法| innerLife82
   innerLife82 -.->|复用原准入和同一主选择| planner
   planner -.->|consider_inner_life：独处方向，不强制写想法| innerLife82
 %% @code innerLife82 | lib/autonomous-planner.mjs | const ordinaryInnerLife=
 %% @code innerLife82 | lib/autonomous-planner.mjs | if(ordinaryInnerLife&&ordinaryBranchAllowed()&&thoughtSupport(scope)){
-  quietOwner84["纯独处或已选混合独处：活体低敏主人及主 Session 摘要、本人主人域反思认识；独处时可修正或放下精确认识，无外发"]
+  quietOwner84["纯独处或已选混合独处：活体低敏主人及主 Session 摘要、本人主人域反思认识；原到期空窗可无材料；可自愿修正或放下精确认识，无外发"]
   lifeHistory287 -.->|无外部候选时，活体公开历史与认识| innerLife82
   gateway -.-> quietOwner84
   quietOwner84 -.->|纯独处| innerLife82
@@ -1196,7 +1196,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code publicWording85 | lib/autonomous-planner.mjs | const splitPublicTopicProposal=
 %% @code publicWording85 | index.js | getLifePublicWriteVoice:({query,maxChars=2700}={})=>
 
-  episodeBranch108["当轮公开观察/主动回忆交付投影：原 2400/1100/4200 字符交付核对；新观察同 BV、历史回忆完整组；当前 Episode，无私域想法或新回执"]
+  episodeBranch108["平等生活方向与精确菜单（多公开表达来源仅显示有限线索）；当轮公开观察/主动回忆原 2400/1100/4200 字符交付核对；新观察同 BV、历史回忆完整组；当前 Episode，无私域想法或新回执"]
   episodeContinuation -.-> episodeBranch108
   episodeBranch108 -.->|选择独处| privateInner101
   episodeBranch108 -.->|owner-idle 或精确观察契机| ownerHistory89
@@ -1244,6 +1244,11 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code ownerExpression136 | lib/autonomous-planner.mjs | const offer=await getLifeOwnerExpressionRecall(
   ownerExpression136 -.->|已选择且已预约的私域独处，仅想法侧车；可重复回想| privateInner101
 %% @code localMemoryRoute286 | lib/main-session-source.mjs | const recoveredOwnerSources=()=>
+
+%% §7.145：同一 Life 普通/续章/本地提示共享生活方向，精确目标不删减；原到期授权空窗可自主独处，混合先选后读。
+%% @code quietOwner84 | lib/autonomous-planner.mjs | const emptyQuietWindow=
+%% @code episodeBranch108 | lib/life-continuation.mjs | export function lifeDirectionContext(
+%% @code episodeBranch108 | lib/life-continuation.mjs | export function compactLifeChoiceMenu(
 ```
 
 ## 二、八类候选细目
@@ -1990,13 +1995,13 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   privateInner101 -.->|原账号/精确引用/当前性及写入回执| retainedThoughts64
   %% @code privateInner101 | lib/autonomous-planner.mjs | const expandPrivateInnerLife=
   %% @code privateInner101 | lib/life-opportunities.mjs | const hasRetainedThoughts=
-  innerLife82["普通 active Life：主选择与合法普通续章可转向独处（追加原方向后再查工具耗尽）；已有想法或活体经历支撑原窗口，无新事实或发送"]
+  innerLife82["普通 active Life：主选择与合法普通续章可转向独处（追加原方向后再查工具耗尽）；原到期授权安静窗口可无材料；平等生活方向，无新事实或发送"]
   retainedThoughts64 -.->|无其他候选时，已有想法| innerLife82
   innerLife82 -.->|复用原准入和同一主选择| planner
   planner -.->|consider_inner_life：独处方向，不强制写想法| innerLife82
 %% @code innerLife82 | lib/autonomous-planner.mjs | const ordinaryInnerLife=
 %% @code innerLife82 | lib/autonomous-planner.mjs | if(ordinaryInnerLife&&ordinaryBranchAllowed()&&thoughtSupport(scope)){
-  quietOwner84["纯独处或已选混合独处：活体低敏主人及主 Session 摘要、本人主人域反思认识；独处时可修正或放下精确认识，无外发"]
+  quietOwner84["纯独处或已选混合独处：活体低敏主人及主 Session 摘要、本人主人域反思认识；原到期空窗可无材料；可自愿修正或放下精确认识，无外发"]
   lifeHistory287 -.->|无外部候选时，活体公开历史与认识| innerLife82
   quietOwner84 -.->|纯独处| innerLife82
   quietOwner84 -.->|已选混合独处| privateInner101
@@ -2020,7 +2025,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code publicWording85 | lib/autonomous-planner.mjs | const splitPublicTopicProposal=
 %% @code publicWording85 | index.js | getLifePublicWriteVoice:({query,maxChars=2700}={})=>
 
-  episodeBranch108["当轮公开观察/主动回忆交付投影：原 2400/1100/4200 字符交付核对；新观察同 BV、历史回忆完整组；当前 Episode，无私域想法或新回执"]
+  episodeBranch108["平等生活方向与精确菜单（多公开表达来源仅显示有限线索）；当轮公开观察/主动回忆原 2400/1100/4200 字符交付核对；新观察同 BV、历史回忆完整组；当前 Episode，无私域想法或新回执"]
   planner -.-> episodeBranch108
   episodeBranch108 -.->|选择独处| privateInner101
   episodeBranch108 -.->|选择普通闲聊或精确观察交流| ownerChat
@@ -2068,6 +2073,11 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code ownerExpression136 | lib/autonomous-planner.mjs | const offer=await getLifeOwnerExpressionRecall(
   ownerExpression136 -.->|已选择且已预约的私域独处，仅想法侧车；可重复回想| privateInner101
 %% @code localOwnerMenu286 | lib/main-session-source.mjs | const recoveredOwnerSources=()=>
+
+%% §7.145：同一 Life 普通/续章/本地提示共享生活方向，精确目标不删减；原到期授权空窗可自主独处，混合先选后读。
+%% @code quietOwner84 | lib/autonomous-planner.mjs | const emptyQuietWindow=
+%% @code episodeBranch108 | lib/life-continuation.mjs | export function lifeDirectionContext(
+%% @code episodeBranch108 | lib/life-continuation.mjs | export function compactLifeChoiceMenu(
 ```
 
 ## 三、可信回执与记忆闭环
@@ -2915,8 +2925,8 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
 
-  quietOwner84["纯独处或已选混合独处：活体低敏主人及主 Session 摘要、本人主人域反思认识；独处时可修正或放下精确认识，无外发"]
-  privateInner101["仅已选择混合独处后展开（普通探索工具耗尽仍可选）；纯独处首轮可用"]
+  quietOwner84["纯独处或已选混合独处：活体低敏主人及主 Session 摘要、本人主人域反思认识；原到期空窗可无材料；可自愿修正或放下精确认识，无外发"]
+  privateInner101["仅已选择混合独处后展开（原剩余额度）；原到期纯独处可无材料"]
   planner -.-> privateInner101
   episode -.-> quietOwner84 -.-> privateInner101
   %% @code privateInner101 | lib/autonomous-planner.mjs | const expandPrivateInnerLife=
@@ -2936,7 +2946,7 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 %% @code publicWording85 | lib/autonomous-planner.mjs | const splitPublicTopicProposal=
 %% @code publicWording85 | index.js | getLifePublicWriteVoice:({query,maxChars=2700}={})=>
 
-  episodeBranch108["当轮公开观察/主动回忆交付投影：原 2400/1100/4200 字符交付核对；新观察同 BV、历史回忆完整组；当前 Episode，无私域想法或新回执"]
+  episodeBranch108["平等生活方向与精确菜单（多公开表达来源仅显示有限线索）；当轮公开观察/主动回忆原 2400/1100/4200 字符交付核对；新观察同 BV、历史回忆完整组；当前 Episode，无私域想法或新回执"]
   planner -.-> episodeBranch108
   episodeBranch108 -.->|当轮独处背景，不写新经历| privateInner101
   episodeBranch108 -.->|主人交流仍走唯一联系事务| ownerContactQuota
@@ -3049,6 +3059,11 @@ scopedWatch134 --> outbox
 %% @code ownerExpression136 | lib/autonomous-planner.mjs | const offer=await getLifeOwnerExpressionRecall(
   ownerExpression136 -.->|已选择且已预约的私域独处，仅想法侧车；可重复回想| privateInner101
 %% @code localMemoryReceipt286 | lib/main-session-source.mjs | const recoveredOwnerSources=()=>
+
+%% §7.145：同一 Life 普通/续章/本地提示共享生活方向，精确目标不删减；原到期授权空窗可自主独处，混合先选后读。
+%% @code quietOwner84 | lib/autonomous-planner.mjs | const emptyQuietWindow=
+%% @code episodeBranch108 | lib/life-continuation.mjs | export function lifeDirectionContext(
+%% @code episodeBranch108 | lib/life-continuation.mjs | export function compactLifeChoiceMenu(
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -3819,7 +3834,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
 
-  quietOwner84["纯独处或已选混合独处：活体低敏主人及主 Session 摘要、本人主人域反思认识；独处时可修正或放下精确认识，无外发"]
+  quietOwner84["纯独处或已选混合独处：活体低敏主人及主 Session 摘要、本人主人域反思认识；原到期空窗可无材料；可自愿修正或放下精确认识，无外发"]
   memory -.-> quietOwner84 -.-> menu
   %% @code quietOwner84 | index.js | getLifeQuietOwnerExperiences:({accountTag})=>
   %% @code quietOwner84 | lib/life-memory-gateway.mjs | function updateOwnerRecognition(
@@ -3837,7 +3852,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code publicWording85 | lib/autonomous-planner.mjs | const splitPublicTopicProposal=
 %% @code publicWording85 | index.js | getLifePublicWriteVoice:({query,maxChars=2700}={})=>
 
-  episodeBranch108["当轮公开观察/主动回忆交付投影：原 2400/1100/4200 字符交付核对；新观察同 BV、历史回忆完整组；当前 Episode，无私域想法或新回执"]
+  episodeBranch108["平等生活方向与精确菜单（多公开表达来源仅显示有限线索）；当轮公开观察/主动回忆原 2400/1100/4200 字符交付核对；新观察同 BV、历史回忆完整组；当前 Episode，无私域想法或新回执"]
   menu -.-> episodeBranch108
   episodeBranch108 -.->|合法普通续章工具耗尽仍可选独处，原预算内后置展开| quietOwner84
   episodeBranch108 -.->|普通闲聊或精确交流走原桥| ownerHandoff108
@@ -3887,4 +3902,9 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code ownerExpression136 | lib/autonomous-planner.mjs | const offer=await getLifeOwnerExpressionRecall(
   ownerExpression136 -.->|已选择且已预约的私域独处，仅想法侧车；可重复回想| quietOwner84
 %% @code localOwnerChoiceEpisode286 | lib/main-session-source.mjs | const recoveredOwnerSources=()=>
+
+%% §7.145：同一 Life 普通/续章/本地提示共享生活方向，精确目标不删减；原到期授权空窗可自主独处，混合先选后读。
+%% @code quietOwner84 | lib/autonomous-planner.mjs | const emptyQuietWindow=
+%% @code episodeBranch108 | lib/life-continuation.mjs | export function lifeDirectionContext(
+%% @code episodeBranch108 | lib/life-continuation.mjs | export function compactLifeChoiceMenu(
 ```
