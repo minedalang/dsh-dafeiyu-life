@@ -12,13 +12,13 @@ const T=Date.UTC(2026,11,19,10,56),IN=T-60_000,ATT=T-30_000,FIN=ATT+5_000;
 const incoming={key:'source-123',fromMe:false,ts:IN/1000,kind:1,text:'PRIVATE_INCOMING'};
 const outgoing={key:'platform-reply-key',fromMe:true,ts:(ATT+1000)/1000,kind:1,text:'PRIVATE_OUTGOING'};
 const eventKey=`dm:${PEER}:${SOURCE}:bubble:1`;
-const failed={ok:false,failureEvidence:{source:'dm-post',platformCode:137014,messagePresent:true},failureDiagnostic:{failure_stage:'send-exception',platform_code:137014,error_type:'ResponseCodeException'}};
+const failed={ok:false,failureEvidence:{source:'dm-post',platformCode:12345,messagePresent:true},failureDiagnostic:{failure_stage:'send-exception',platform_code:12345,error_type:'ResponseCodeException'}};
 
-async function fixture(t,{withPost=true,remoteRows=[incoming],gate=true,fetchFails=false,cacheSnapshot=false,cacheIncompleteSnapshot=false,multipleUnknown=false,twoContacts=false,assertMarkerBeforeRead=false,automatic=false,dmBody,replyAction="reply",independent=false,reservationCrash=false,confirmedTx=false}={}){
+async function fixture(t,{withPost=true,remoteRows=[incoming],gate=true,fetchFails=false,cacheSnapshot=false,cacheIncompleteSnapshot=false,multipleUnknown=false,twoContacts=false,assertMarkerBeforeRead=false,automatic=false,dmBody,replyAction="reply",independent=false,reservationCrash=false,confirmedTx=false,banFailure=false}={}){
  const dir=mkdtempSync(join(tmpdir(),'dsh-auto-unknown-check-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
  let clock=ATT,account=ME,revision=1,reads=0,models=0,sends=0,gateAllowed=gate,enabled=true;const sentEvents=[];
  const tx=createSocialSendTransaction({dataDir:dir,getAccountTag:()=>A,now:()=>clock});
- await tx.execute({channel:'dm',eventKey,expectedScope:A,dmBody},async()=>{clock=FIN;return confirmedTx?{ok:true,receiptId:'platform-stable-receipt'}:withPost?failed:{ok:false}});clock=T;
+ await tx.execute({channel:'dm',eventKey,expectedScope:A,dmBody},async()=>{clock=FIN;return confirmedTx?{ok:true,receiptId:'platform-stable-receipt'}:withPost?(banFailure?{...failed,failureEvidence:{...failed.failureEvidence,platformCode:137014}}:failed):{ok:false}});clock=T;
  const stateFile=join(dir,'dm-autoreply-state.json'),inboxFile=join(dir,'dm-life-inbox.json');
  const person={seen:[SOURCE],history:[],olderContext:[],lastRepliedAt:0,
    seenDispositions:[{id:SOURCE,status:'send-unknown',at:FIN+10,inboundAt:IN}],
@@ -209,4 +209,13 @@ test('事务已记录确切失败而入站仍是发送占位：重启修复并�
  await x.make().poll();
  assert.equal(readPerson(x).automaticSendCheck.status,'auto-not-sent-recovery');
  assert.equal(readPerson(x).automaticRecovery.status,'pending');assert.equal(x.stats().sends,0);
+});
+
+test('historical platform ban is settled without Life continuation or resend',async t=>{
+ const x=await fixture(t,{automatic:true,banFailure:true});
+ await x.make().poll();
+ assert.equal(readPerson(x).automaticSendCheck.status,'auto-not-sent');
+ assert.equal(readPerson(x).automaticRecovery,undefined);
+ x.advance(91000);await x.make().poll();
+ assert.deepEqual(x.stats(),{reads:1,models:0,sends:0});
 });
