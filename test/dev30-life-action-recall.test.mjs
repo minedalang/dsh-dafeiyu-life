@@ -10,6 +10,7 @@ import {confirmedRecentVideoShare,verifiedShareMemoryEvents} from '../lib/confir
 import {createSocialIntentEngine} from '../lib/social-intentions.mjs'
 import {normalizeRecallRequest} from '../lib/recall-request.mjs'
 import {createMemoryRetriever} from '../lib/memory-retriever.mjs'
+import {dayKey} from '../lib/state.mjs'
 const TAG='0123456789abcdef',OTHER='fedcba9876543210',UID='22334455',BV='BV1abc234567',NOW=Date.now()-86400_000
 const tmp=()=>mkdtempSync(join(tmpdir(),'dsh-dev30-'))
 const action=(more={})=>verifiedLifeActionEvent({action:'share_video',accountTag:TAG,sourceId:'social-intent:life-share-1',bvid:BV,
@@ -84,7 +85,7 @@ test('真实主动分享回执之后通过原 Life Memory Coordinator 入记忆�
   let callbackCount=0
   const onConfirmedSend=async proof=>{callbackCount++;assert.equal(proof.verified,true);await coord.recordEvents([verifiedLifeActionEvent(proof)],{reflect:false})}
   const eng=createSocialIntentEngine({dataDir:dir,getConfig:()=>cfg,getAccountScope:()=>TAG,
-   getSelectedVideos:()=>[{picked:true,bvid:BV,day:new Date(NOW).toISOString().slice(0,10)}],now:()=>NOW,
+   getSelectedVideos:()=>[{picked:true,bvid:BV,day:dayKey(new Date(NOW))}],now:()=>NOW,
    invokeModel:async()=>'',sendMessage:async()=>({ok:true}),authorizeDraft:async()=>({ok:true,proof:{id:'test'}}),
    videoRecommendationsOnly:true,onConfirmedSend})
   assert.equal((await eng.send(item.id,{automatic:true})).ok,true)

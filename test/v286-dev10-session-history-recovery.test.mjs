@@ -586,6 +586,124 @@ test('completed original write survives a transient recovery ledger lock; settle
  assert.equal((await f.tick(()=>assert.fail('only settle original bookkeeping'))).skipped,'no-new-turn');assert.equal(f.ledger().closedAdmitted,1);assert.equal(f.ledger().uncertain,0);assert.equal(models,1);assert.equal(writes,1);assert.equal(m.gateway.inspectMainSessionSource({accountTag:tag,sessionId:'main',messageId:'u1'}).counts.clear,1);assert.equal(f.source.status().recoveryEvidence.scopedSettlement,'settled');assert.equal(f.source.status().recoveryEvidence.checkpointPending,false)
  f.restart();assert.equal((await f.tick(()=>assert.fail('no restart replay'))).skipped,'no-new-turn')
 })
+// Actual file descriptor faults on the existing recovery authority. Only
+// test-local IO is changed; production source, consumer and outbox stay real.
+function recoveryFlushFault(t,f,{stage='file',select=()=>true}={}){
+ const path=join(f.root,MAIN_SESSION_RECOVERY_FILE),open=fs.openSync,close=fs.closeSync,sync=fs.fsyncSync,rename=fs.renameSync
+ const opened=new Map();let enabled=false,failures=0,replacements=0,selected=false
+ fs.openSync=function(name,...args){const fd=open.call(this,name,...args);opened.set(fd,String(name));return fd}
+ fs.closeSync=function(fd){opened.delete(fd);return close.call(this,fd)}
+ fs.renameSync=function(a,b){const r=rename.call(this,a,b);if(String(b)===path){replacements++;selected=select(JSON.parse(readFileSync(path,'utf8')))}return r}
+ fs.fsyncSync=function(fd){
+  const name=opened.get(fd)
+  const tmp=name?.startsWith(path+'.')&&name.endsWith('.tmp')
+  if(enabled&&((stage==='file'&&tmp&&select(JSON.parse(readFileSync(name,'utf8'))))||
+    (stage==='directory'&&name===f.root&&selected)||(stage==='readback'&&name===path))){
+   failures++;throw Object.assign(Error('fixture recovery flush failure'),{code:'EIO'})
+  }
+  return sync.call(this,fd)
+ }
+ syncBuiltinESMExports()
+ t.after(()=>{fs.openSync=open;fs.closeSync=close;fs.fsyncSync=sync;fs.renameSync=rename;syncBuiltinESMExports()})
+ return {enable:()=>enabled=true,disable:()=>enabled=false,failures:()=>failures,replacements:()=>replacements}
+}
+for(const stage of ['file','directory'])test('recovery '+stage+' fault after a real memory writer keeps original settlement, continues without model replay',{skip:stage==='directory'&&process.platform==='win32'},async t=>{
+ const f=fixture(t),m=realMemory(f,t);f.restart();f.turn(1)
+ const io=recoveryFlushFault(t,f,{stage,select:d=>d.turns?.some(r=>r.state==='admitted')})
+ let models=0,writes=0
+ const result=await f.tick(()=>{models++;return JSON.stringify({experiences:[{kind:'mutual',text:summary,memory_kind:'learning',evidence:['1','3']}]})},
+  async input=>{writes++;const receipt=await m.memory.rememberCompletedExperience(input);assert.equal(receipt.ok,true);io.enable();return receipt})
+ assert.equal(result.admitted,1);assert.ok(io.failures()>0)
+ assert.equal(f.ledger().turns[0].state,stage==='file'?'attempted':'admitted')
+ assert.equal(await f.source.verifyCompactionHistory(f.session,new AbortController().signal),false)
+ assert.equal((await f.tick(()=>assert.fail('no repeated model'))).skipped,'no-new-turn')
+ const before=io.replacements();io.disable()
+ assert.equal((await f.tick(()=>assert.fail('only original settlement'))).skipped,'no-new-turn')
+ assert.equal(io.replacements()-before,stage==='file'?2:1,'already visible result is reconfirmed, not rewritten')
+ assert.equal(f.ledger().closedAdmitted,1);assert.equal(f.ledger().uncertain,0);assert.equal(f.ledger().floor,6)
+ assert.equal(f.source.status().recoveryEvidence.scopedSettlement,'settled')
+ assert.equal(models,1);assert.equal(writes,1);assert.equal(m.gateway.inspectMainSessionSource({accountTag:tag,sessionId:'main',messageId:'u1'}).counts.clear,1)
+ assert.equal(await f.source.verifyCompactionHistory(f.session,new AbortController().signal),true)
+ f.turn(2);assert.equal((await f.tick(prompt=>{assert.match(prompt,/星星 2/);assert.doesNotMatch(prompt,/星星 1/);return '{"experiences":[]}'})).empty,true)
+ f.restart();assert.equal((await f.tick(()=>assert.fail('no restart replay'))).skipped,'no-new-turn');assert.equal(f.ledger().closedNoMemory,1)
+})
+for(const stage of ['file','directory'])test('recovery '+stage+' fault confirming exact queued receipt is retried without recreating experience',{skip:stage==='directory'&&process.platform==='win32'},async t=>{
+ const f=fixture(t),m=realMemory(f,t,{fail:true});f.restart();f.turn(1)
+ f.setConfirm(input=>m.gateway.confirmMainSessionSettlements(input))
+ let models=0
+ const result=await f.tick(()=>{models++;return JSON.stringify({experiences:[{kind:'mutual',text:summary,memory_kind:'learning',evidence:['1','3']}]})},input=>m.memory.rememberCompletedExperience(input))
+ assert.equal(result.persistence.queued,1);assert.equal(f.ledger().closedQueued.length,1)
+ m.unblock();assert.equal((await m.coordinator.flush()).ok,true)
+ const io=recoveryFlushFault(t,f,{stage,select:d=>d.closedAdmitted===1})
+ io.enable();await f.source.recoverPending();assert.ok(io.failures()>0)
+ assert.equal(f.source.status().historyRecovery,'history-ledger-unavailable')
+ assert.notEqual(f.source.status().recoveryEvidence?.scopedSettlement,'settled')
+ io.disable();await f.source.recoverPending()
+ assert.equal(f.ledger().uncertain,0);assert.equal(f.ledger().closedAdmitted,1);assert.equal(f.ledger().closedQueued.length,0)
+ assert.equal(f.source.status().recoveryEvidence.scopedSettlement,'settled')
+ assert.equal((await f.tick(()=>assert.fail('no repeated model'))).skipped,'no-new-turn');assert.equal(models,1)
+ f.turn(2);assert.equal((await f.tick()).empty,true);assert.equal(f.ledger().floor,12)
+})
+for(const stage of ['file','directory'])test('recovery '+stage+' fault advancing completed prefix does not permanently disable later turns',{skip:stage==='directory'&&process.platform==='win32'},async t=>{
+ const f=fixture(t);f.restart();f.turn(1)
+ const io=recoveryFlushFault(t,f,{stage,select:d=>d.floor===6});let models=0
+ io.enable();assert.equal((await f.tick(()=>{models++;return '{"experiences":[]}'})).empty,true)
+ assert.ok(io.failures()>0);assert.equal(f.ledger().floor,stage==='file'?0:6)
+ assert.notEqual(f.source.status().recoveryEvidence?.scopedSettlement,'settled')
+ io.disable();await f.source.recoverPending()
+ assert.equal(f.ledger().closedNoMemory,1);assert.equal(f.ledger().floor,6)
+ f.turn(2);assert.equal((await f.tick(prompt=>{models++;assert.match(prompt,/星星 2/);assert.doesNotMatch(prompt,/星星 1/);return '{"experiences":[]}'})).empty,true)
+ assert.equal(models,2);assert.equal(f.ledger().closedNoMemory,2);assert.equal(f.ledger().floor,12)
+})
+test('initial recovery binding file fault retries the original baseline, including turns arriving during failure',async t=>{
+ const f=fixture(t);f.turn(0)
+ const io=recoveryFlushFault(t,f);io.enable();f.restart();f.turn(1)
+ assert.ok(io.failures()>0);assert.equal((await f.tick(()=>assert.fail('unconfirmed binding'))).skipped,'no-new-turn')
+ assert.equal(await f.source.verifyCompactionHistory(f.session,new AbortController().signal),false)
+ io.disable();let models=0
+ assert.equal((await f.tick(prompt=>{models++;assert.match(prompt,/星星 1/);assert.doesNotMatch(prompt,/星星 0/);return '{"experiences":[]}'})).empty,true)
+ assert.equal(models,1);assert.equal(f.ledger().closedNoMemory,1);assert.equal(f.ledger().floor,12)
+})
+test('initial recovery binding survives same-scope pause and explicit source fence without losing intervening turns',async t=>{
+ const f=fixture(t);f.turn(0)
+ const io=recoveryFlushFault(t,f);io.enable();f.restart();f.turn(1);f.pause();f.begin(2);f.user(2)
+ assert.equal(f.source.guardExplicitExperience({sessionId:'main',messageId:'u2'}),false)
+ io.disable();assert.equal(f.source.guardExplicitExperience({sessionId:'main',messageId:'u2'}),true)
+ assert.equal(f.ledger().floor,6);assert.equal(f.ledger().fences.length,1);f.end(2);f.resume()
+ let models=0
+ assert.equal((await f.tick(prompt=>{models++;assert.match(prompt,/星星 1/);assert.doesNotMatch(prompt,/星星 [02]/);return '{"experiences":[]}'})).empty,true)
+ assert.equal((await f.tick(()=>assert.fail('explicit fence is not a replay permission'))).skipped,'no-new-turn')
+ assert.equal(models,1);assert.equal(f.ledger().floor,18)
+})
+test('initial recovery binding fault does not allow explicit fence to move live baseline',async t=>{
+ const f=fixture(t);f.turn(0)
+ const io=recoveryFlushFault(t,f);io.enable();f.restart();f.turn(1);f.begin(2);f.user(2)
+ assert.equal(f.source.guardExplicitExperience({sessionId:'main',messageId:'u2'}),false)
+ io.disable();assert.equal(f.source.guardExplicitExperience({sessionId:'main',messageId:'u2'}),true)
+ assert.equal(f.ledger().floor,6);f.end(2)
+ assert.equal((await f.tick(prompt=>{assert.match(prompt,/星星 1/);assert.doesNotMatch(prompt,/星星 [02]/);return '{"experiences":[]}'})).empty,true)
+ assert.equal((await f.tick(()=>assert.fail('explicit fence is not a replay permission'))).skipped,'no-new-turn')
+ assert.equal(f.ledger().floor,18)
+})
+test('reopened recovery ledger must reconfirm original snapshot before model or compaction',async t=>{
+ const f=fixture(t);f.restart();f.turn(1)
+ const io=recoveryFlushFault(t,f,{stage:'readback'});io.enable();f.restart()
+ assert.ok(io.failures()>0);assert.equal(f.ledger().floor,0)
+ f.turn(2);assert.equal((await f.tick(()=>assert.fail('unconfirmed existing ledger'))).skipped,'no-new-turn')
+ assert.equal(await f.source.verifyCompactionHistory(f.session,new AbortController().signal),false)
+ io.disable();let models=0
+ for(let i=1;i<=2;i++)assert.equal((await f.tick(prompt=>{models++;assert.match(prompt,new RegExp('星星 '+i));return '{"experiences":[]}'})).empty,true)
+ assert.equal(models,2);assert.equal(f.ledger().closedNoMemory,2);assert.equal(f.ledger().floor,12)
+})
+test('visible pre-model no-conversation claim failure only resumes original unknown finish',{skip:process.platform==='win32'},async t=>{
+ const f=fixture(t);f.restart();f.begin(1);f.user(1,undefined,'');f.end(1)
+ const io=recoveryFlushFault(t,f,{stage:'directory',select:d=>d.turns?.some(r=>r.state==='attempted')});io.enable()
+ assert.equal((await f.tick(()=>assert.fail('no conversation model'))).skipped,'no-conversation')
+ assert.ok(io.failures()>0);assert.equal(f.ledger().turns[0].state,'attempted')
+ io.disable();assert.equal((await f.tick(()=>assert.fail('only original unknown finish'))).skipped,'no-new-turn')
+ assert.equal(f.ledger().floor,6);assert.equal(f.ledger().uncertain,1)
+ f.turn(2);assert.equal((await f.tick()).empty,true);assert.equal(f.ledger().floor,12)
+})
 test('verified native compaction retains paired tool and attachment source references without raw payload',async t=>{
  const f=fixture(t);f.restart();f.begin(1);f.user(1);f.send('step/start',{turn:1,step:2});const call=f.send('tool/call',{turn:1,step:2,callId:'paired',name:'fixture_tool',arguments:'PRIVATE-ARGS'})
  const result=f.send('tool/result',{turn:1,step:2,message:{id:'image-result',role:'tool',source:{kind:'tool',callId:'paired'},toolCallId:'paired',isError:false,content:[{type:'image',attachment:{attachmentId:'PRIVATE-ATTACHMENT',mediaType:'image/png',bytes:22,width:2,height:2}},{type:'text',text:'PRIVATE-RESULT'}]}},'append')
