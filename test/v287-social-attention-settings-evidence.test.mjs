@@ -42,11 +42,12 @@ test('existing social attention setting is projected, independently previewed an
  assert.deepEqual(planBackupLifeSettings(cfg,{...saved,autonomousSocialAttentionDailyLimit:1200}).patch,{autonomousSocialAttentionDailyLimit:1200})
  assert.throws(()=>planBackupLifeSettings(cfg,{...saved,autonomousSocialAttentionDailyLimit:-1}),/非负安全整数/)
 })
-test('social attention budget lives below the pace cards and uses preview/confirmation; blank is not zero',async()=>{
+test('social attention budget lives beside the daily decision budget and uses preview/confirmation; blank is not zero',async()=>{
  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
  const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
  const pace=html.indexOf('class="life-pace-cards"'),social=html.indexOf('id="life-social-attention-setting"'),hours=html.indexOf('id="life-hours-card"')
- assert.ok(pace>=0&&pace<social&&social<hours,'social budget follows the plans and precedes the independent hours')
+ const daily=html.indexOf('id="life-v2-limit"'),video=html.indexOf('id="life-video-agent-interval-setting"')
+ assert.ok(pace>=0&&pace<hours&&hours<daily&&daily<social&&social<video,'social budget follows daily decisions in advanced settings')
  const field=html.match(/<input[^>]+id="life-v2-social-limit"[^>]*>/g)
  assert.equal(field.length,1);assert.doesNotMatch(field[0],/\bmax=/)
  assert.doesNotMatch(html,/life-v2-social-recommended|设为 288（待保存）/)

@@ -157,3 +157,14 @@ test('capped continuation summary preserves original receipt semantics and legac
  assert.equal(trace.list().choiceCoverage.possiblyTruncatedRuns,1)
  assert.equal(trace.list().runs[0].innerLife,null)
 }))
+
+test('owner intent projection distinguishes valid choice from missing reason and clears on unavailable scope',()=>{
+ const src=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
+ const el={textContent:''}
+ const render=vm.runInNewContext(src.slice(src.indexOf('  const renderLifeOwnerIntent='),src.indexOf('  const renderLifeInnerReceipt='))+'\n;renderLifeOwnerIntent',{$:()=>el})
+ const step={type:'model-choice',action:'talk_to_owner',code:'valid',at:T,reasonProvided:false}
+ render([{steps:[step,{...step,at:T+1,code:'invalid-decision'}]}]);assert.match(el.textContent,/未填写具体缘由/)
+ render([{steps:[{...step,reasonProvided:true}]}]);assert.match(el.textContent,/不展示正文/)
+ render([],true);assert.match(el.textContent,/暂不可核验/)
+ render([]);assert.match(el.textContent,/未观察到/)
+})
