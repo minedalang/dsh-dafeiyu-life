@@ -138,3 +138,23 @@ test('a due ordinary Life turn keeps its own clock even with pending social remi
   assert.equal(r.planner.status().lifeRuns,2)
   assert.equal(r.planner.status().socialRuns,1)
 }))
+
+test('explicit Life setting raises existing 24 cap without refunding existing reservations or changing ordinary cadence',()=>withDir(async dir=>{
+ const r=make(dir,{lifeLimit:1})
+ r.cfg.autonomousSocialAttentionDailyLimit=24
+ r.events.offer({kind:'dm-received',platform:'bilibili',sourceKey:'incoming-a'})
+ writeFileSync(join(dir,'autonomous-planner.json'),JSON.stringify({version:1,day:'2026-11-06',runs:25,lifeRuns:1,socialRuns:24,lastAt:AT,recent:[]}))
+ assert.equal((await r.planner.tick({socialWake:true})).skipped,'social-quota')
+ assert.equal(r.modelCalls,0)
+ const patch=planLifeSettingsV2(r.cfg,{schemaVersion:2,revision:lifeSettingsV2(r.cfg).revision,mode:'active',pace:'custom',advanced:{minutes:120,dailyLimit:1,startHour:0,endHour:24},socialAttentionDailyLimit:288,confirm:'APPLY_LIFE_SETTINGS_V2'}).patch
+ Object.assign(r.cfg,patch)
+ assert.equal(r.planner.status().socialDailyLimit,288)
+ assert.equal((await r.planner.tick({socialWake:true})).result,'social-signal-considered')
+ assert.deepEqual([r.planner.status().lifeRuns,r.planner.status().socialRuns,r.planner.status().runs],[1,25,26])
+ assert.equal(r.planner.status().lastAt,AT)
+ assert.equal(r.modelCalls,1);assert.equal(r.videoCalls,0)
+ r.cfg.autonomousSocialAttentionDailyLimit=0
+ r.events.offer({kind:'comment-received',platform:'bilibili',sourceKey:'incoming-b'})
+ assert.equal((await r.planner.tick({socialWake:true})).skipped,'social-quota')
+ assert.equal(r.modelCalls,1)
+}))

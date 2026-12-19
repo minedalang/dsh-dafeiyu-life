@@ -66,6 +66,8 @@ test('local-only Life planner makes one voluntary owner choice without reading p
   assert.equal(x.modelCalls,1)
   assert.equal(x.ownerCalls,1)
   assert.equal(x.traces.find(row=>row?.id===undefined&&row?.stage==='execution-result')?.delivery,'host-queued-not-delivered')
+  assert.equal(x.traces.find(row=>row.stage==='model-input')?.ownerIdleGate,'eligible')
+  assert.equal(x.traces.find(row=>row.stage==='model-input')?.ownerSilenceGate,'not-checked')
   assert.match(x.calls[0],/本地 DSH 主 Session 模式/)
   assert.match(x.calls[0],/不提供 B站账号、联系人、私信、评论、视频/)
   assert.doesNotMatch(x.calls[0],/B站 UID|BV1[A-Za-z0-9]{9,}/)

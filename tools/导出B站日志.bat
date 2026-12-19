@@ -457,7 +457,7 @@ def pick(obj, keys):
 
 # Only names/counts/codes, never the prompt, private text, UID, video ID or full config.
 config_keys = ['masterEnabled', 'autonomousPlannerEnabled', 'lifeAgentMode',
-    'autonomousPlannerMinutes', 'autonomousPlannerDailyLimit', 'autonomousPlannerStartHour',
+    'autonomousPlannerMinutes', 'autonomousPlannerDailyLimit', 'autonomousSocialAttentionDailyLimit', 'autonomousPlannerStartHour',
     'autonomousPlannerEndHour', 'videoAgentMinIntervalMinutes',
     'videoAgentReadTargetPerRound', 'videoAgentPickTargetPerRound',
     'homeRecommendationsEnabled', 'autoVideoLike', 'autoVideoCollect',
@@ -633,6 +633,8 @@ trace_rows=[]
 inner_menus=collections.Counter()
 inner_choices=collections.Counter()
 inner_evidence=collections.Counter()
+owner_contact_gates=collections.Counter()
+owner_gate_codes=('eligible','not-checked','unknown','integration-paused','not-authorized','quiet-hours','cooldown','daily-limit','source-used','disabled-or-offline','no-confirmed-chat-turn','owner-not-silent-long-enough')
 recall_trace=collections.Counter()
 recall_totals=collections.Counter()
 video_home_offered=0
@@ -667,6 +669,9 @@ if trace_root.is_dir():
                 menu=summary_menu(s)
                 if 'consider_inner_life' in menu:inner_menus['inner-life']+=1
                 if 'talk_to_owner' in menu:inner_menus['owner-contact']+=1
+                for field,lane in (('ownerIdleGate','idle'),('ownerSilenceGate','silence')):
+                    gate=s.get(field)
+                    if gate in owner_gate_codes:owner_contact_gates[lane+'/'+gate]+=1
             if s.get('type')=='model-choice' and s.get('code') in ('valid','model-accepted'):
                 if s.get('action') in ('consider_inner_life','talk_to_owner','skip'):
                     inner_choices[s['action']]+=1
@@ -1034,7 +1039,7 @@ if thought_root.is_dir():
         else:thought_coverage['legacy-or-unsupported']+=1
 dump('life-continuity-diagnostics.json',{
     'traceFiles':len(trace_rows),'menuOccurrences':dict(inner_menus),'actualChoiceOccurrences':dict(inner_choices),
-    'privateEvidenceOccurrences':dict(inner_evidence),'retainedThoughtLedgerCoverage':dict(thought_coverage),
+    'privateEvidenceOccurrences':dict(inner_evidence),'ownerContactGateOccurrences':dict(owner_contact_gates),'retainedThoughtLedgerCoverage':dict(thought_coverage),
     'retainedThoughtRows':thought_count,'hostClaimLedgerAvailable':isinstance(bridge_ledger,dict) and bridge_ledger.get('version')==1,
     'hostClaims':dict(host_claims),'hostExpressionCoverage':dict(host_expression),
     'note':'Bounded recorded occurrences, not decision rates or lifetime totals. Queued is host acceptance, not delivery. No text observed is not evidence of voluntary silence. Older or unbound rows remain unproven.'})

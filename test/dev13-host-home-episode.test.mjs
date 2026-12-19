@@ -2059,3 +2059,17 @@ test('mixed solitude records actual private model invocation and output without 
  assert.ok(steps.some(x=>x.type==='model-output'&&x.outputChars>0))
  assert.ok(!JSON.stringify(run).includes(r.marker))
 }))
+
+test('ordinary and continuation model menus record original owner-gate evidence without choosing or exposing a source key',()=>temp(async dir=>{
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const r=rig(dir,{native:true,choices:['stop'],searchMemory:{beginDecisionTrace:o=>trace.begin(o),getOwnerChatReadiness:()=>({eligible:false,mainAvailable:false,idleEligible:false,reason:'cooldown',silenceEligible:false,silenceReason:'no-confirmed-chat-turn',idleSourceKey:'private-source-key'}),runOwnerChat:async()=>{throw Error('must not contact')}}})
+ const result=await r.planner.tick()
+ assert.equal(result.result,'verified-home-candidates')
+ assert.equal(r.modelCalls,2)
+ const data=trace.list(),steps=data.runs.flatMap(x=>x.steps)
+ for(const menu of [steps.find(x=>x.type==='model-input'&&x.modelScene==='autonomous-life'),steps.find(x=>x.type==='model-call'&&x.action==='life-continuation')]){
+  assert.ok(menu);assert.equal(menu.ownerIdleGate,'cooldown');assert.equal(menu.ownerSilenceGate,'no-confirmed-chat-turn')
+ }
+ assert.equal(data.choiceCoverage.ownerContact.choiceRecords,0)
+ assert.doesNotMatch(JSON.stringify(data),/private-source-key/)
+}))

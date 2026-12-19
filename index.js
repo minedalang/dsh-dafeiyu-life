@@ -8723,13 +8723,13 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         const idle=mainSessionBridge?.idleContactCandidate(localScope)||{eligible:false}
         const silence=mainSessionBridge?.mainSilenceCandidate()||{eligible:false},mainAvailable=idle.eligible===true||silence.eligible===true
         return {...idle,eligible:mainAvailable,mainAvailable,idleEligible:idle.eligible===true,
-          idleSourceKey:idle.sourceKey,silenceEligible:silence.eligible===true,silenceSourceKey:silence.sourceKey,explorations:[]}
+          idleSourceKey:idle.sourceKey,silenceEligible:silence.eligible===true,silenceReason:silence.reason,silenceSourceKey:silence.sourceKey,explorations:[]}
       }
       const scope=trustedLifeAccountTag()
       const idle=mainSessionBridge?.idleContactCandidate(scope)||{eligible:false}
       const silence=mainSessionBridge?.mainSilenceCandidate()||{eligible:false}
       const explorations=ownerExplorationReadiness(),mainAvailable=idle.eligible===true||silence.eligible===true
-      return {...idle,eligible:mainAvailable||explorations.length>0,mainAvailable,idleEligible:idle.eligible===true,idleSourceKey:idle.sourceKey,silenceEligible:silence.eligible===true,silenceSourceKey:silence.sourceKey,explorations}
+      return {...idle,eligible:mainAvailable||explorations.length>0,mainAvailable,idleEligible:idle.eligible===true,idleSourceKey:idle.sourceKey,silenceEligible:silence.eligible===true,silenceReason:silence.reason,silenceSourceKey:silence.sourceKey,explorations}
     },
     getDynamicExpression:options=>dailyDynamic?.preparePlannerExpression(options)||null,
     getLocalInnerExperiences:({scope,availabilityOnly=false})=>{
@@ -13361,7 +13361,7 @@ logger:{warn:m=>log('社交意图：'+m)}
       const persisted=await persistCfg(plan.patch)
       if(persisted.localVerified===true)firstStart.finishLifeSetup()
       if(plan.patch.lifeAgentMode==='off')lifeSocialShadow.revoke()
-      return sendJson(res,200,{ok:true,settings:lifeSettingsV2(cfg),changed:plan.changed,host:persisted.host,
+      return sendJson(res,200,{ok:true,settings:lifeSettingsV2(cfg),changed:plan.changed,localVerified:persisted.localVerified,host:persisted.host,
         warning:persisted.host.ok||persisted.host.skipped?'':'原生 DSH 设置未同步；插件 config.json 已保存，建议重启后核对'})
     }
 

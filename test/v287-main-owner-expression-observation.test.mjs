@@ -89,7 +89,7 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
     '评论互动错误：评论监听失败：Python MCP 不符合安全版本要求',
   ].join('\n'))
   writeFileSync(join(trace,'fixture.json'),JSON.stringify({at:stamp,state:'finished',steps:[
-   {type:'model-input',menuActions:['consider_inner_life','talk_to_owner']},
+   {type:'model-input',menuActions:['consider_inner_life','talk_to_owner'],ownerIdleGate:'cooldown',ownerSilenceGate:'PRIVATE_ID'},
    {type:'model-choice',action:'consider_inner_life',code:'valid'},
    {type:'context-evidence',kind:'private-inner-experiences',code:'offered-after-choice',text:'PRIVATE NOTE'},
    {type:'context-evidence',kind:'inner-life-persistence',code:'saved',observations:1},
@@ -116,6 +116,7 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
    const summary=JSON.parse(readFileSync(file,'utf8'))
    assert.deepEqual(summary.menuOccurrences,{'inner-life':1,'owner-contact':1})
    assert.deepEqual(summary.actualChoiceOccurrences,{consider_inner_life:1})
+   assert.deepEqual(summary.ownerContactGateOccurrences,{'idle/cooldown':1})
    assert.equal(summary.privateEvidenceOccurrences['inner-life-persistence/saved'],1)
    assert.equal(summary.retainedThoughtRows,1)
    assert.equal(summary.hostClaims['owner-contact/queued'],3)
@@ -148,5 +149,25 @@ test('a failure while writing post-host settlement preserves the durable origina
   const file=join(x.dir,'main-session-memory.json');rmSync(file,{recursive:true});renameSync(file+'.saved',file)
   assert.equal(x.ledger().ownerChatAttempts[0].status,'reserved')
   assert.equal((await x.request()).ok,false);assert.equal(x.messages.length,1)
+ }finally{x.close()}
+})
+
+test('existing bridge status separates exact scoped host acceptance from expression and legacy/unbound attempts; never creates a new contact',async()=>{
+ const x=make({followup:(msg,emit)=>{begin(emit,msg);assistant(emit);end(emit)}})
+ try{
+  assert.equal(x.bridge.status().ownerChat.contactEvidence.idleEligible,true)
+  assert.equal(x.bridge.status().ownerChat.contactEvidence.scopedAttempts,0)
+  await x.request()
+  const state=x.ledger(),row=state.ownerChatAttempts[0]
+  state.ownerChatAttempts.push({...row,sourceKey:scope+':legacy',sessionId:undefined,expression:undefined},{...row,sourceKey:scope+':another',sessionId:'other'},{...row,sourceKey:'a'.repeat(16)+':other',sessionId:'home',expression:undefined},{...row,sourceKey:scope+':dm',channel:'owner-dm'})
+  writeFileSync(join(x.dir,'main-session-memory.json'),JSON.stringify(state))
+  const before=x.ledger(),e=x.bridge.status().ownerChat.contactEvidence
+  assert.equal(e.idleEligible,false);assert.equal(e.scopedAttempts,1);assert.equal(e.legacyUnbound,1)
+  assert.equal(e.queued,1);assert.equal(e.textObserved,1);assert.equal(e.expressionUnverified,0)
+  assert.doesNotMatch(JSON.stringify(e),/fixture-character|notificationId|sourceKey|真实的自主表达/)
+  assert.deepEqual(x.ledger(),before);assert.equal(x.messages.length,1)
+  x.change()
+  assert.equal(x.bridge.status().ownerChat.contactEvidence.textObserved,0)
+  assert.equal(x.messages.length,1)
  }finally{x.close()}
 })
