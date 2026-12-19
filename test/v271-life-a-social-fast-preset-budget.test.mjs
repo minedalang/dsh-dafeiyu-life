@@ -10,7 +10,7 @@ import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
 const TAG_A='a'.repeat(16),TAG_B='b'.repeat(16),AT=Date.parse('2026-11-06T12:00:00.000Z')
 const withDir=async fn=>{const dir=mkdtempSync(join(tmpdir(),'dsh-life-a-'));try{return await fn(dir)}finally{rmSync(dir,{recursive:true,force:true})}}
 const settings=(config,pace,confirm=false)=>planLifeSettingsV2(config,{schemaVersion:2,
-  revision:lifeSettingsV2(config).revision,mode:'active',pace,previewOnly:!confirm,
+  revision:lifeSettingsV2(config).revision,mode:'active',pace,paceSelected:['quiet','natural','lively'].includes(pace),previewOnly:!confirm,
   ...(confirm?{confirm:'APPLY_LIFE_SETTINGS_V2'}:{})})
 
 test('new pace values are explicit and saved legacy presets are never silently migrated',()=>{
@@ -18,9 +18,9 @@ test('new pace values are explicit and saved legacy presets are never silently m
     autonomousPlannerMinutes:30,autonomousPlannerDailyLimit:20,autonomousPlannerStartHour:9,autonomousPlannerEndHour:23,peakValley:false}
   assert.equal(lifeSettingsV2(config).pace,'legacy-lively')
   assert.deepEqual(settings(config,'legacy-lively',true).patch,{})
-  assert.deepEqual(settings(config,'lively',false).patch,{autonomousPlannerMinutes:10,autonomousPlannerDailyLimit:250,videoAgentMinIntervalMinutes:15,videoAgentReadTargetPerRound:8,videoAgentPickTargetPerRound:5})
-  assert.deepEqual(settings(config,'natural').patch,{autonomousPlannerMinutes:15,autonomousPlannerDailyLimit:200,videoAgentMinIntervalMinutes:20,videoAgentReadTargetPerRound:5,videoAgentPickTargetPerRound:5})
-  assert.deepEqual(settings(config,'quiet').patch,{autonomousPlannerDailyLimit:160,videoAgentMinIntervalMinutes:30,videoAgentReadTargetPerRound:3,videoAgentPickTargetPerRound:3})
+  assert.deepEqual(settings(config,'lively',false).patch,{autonomousPlannerMinutes:10,autonomousPlannerDailyLimit:250,autonomousSocialAttentionDailyLimit:240,videoAgentMinIntervalMinutes:15,videoAgentReadTargetPerRound:8,videoAgentPickTargetPerRound:5})
+  assert.deepEqual(settings(config,'natural').patch,{autonomousPlannerMinutes:15,autonomousPlannerDailyLimit:200,autonomousSocialAttentionDailyLimit:150,videoAgentMinIntervalMinutes:20,videoAgentReadTargetPerRound:5,videoAgentPickTargetPerRound:5})
+  assert.deepEqual(settings(config,'quiet').patch,{autonomousPlannerDailyLimit:160,autonomousSocialAttentionDailyLimit:60,videoAgentMinIntervalMinutes:30,videoAgentReadTargetPerRound:3,videoAgentPickTargetPerRound:3})
   assert.throws(()=>settings(config,'legacy-quiet'),/只允许保留/)
   assert.equal(config.autonomousPlannerDailyLimit,20)
 })
@@ -42,7 +42,7 @@ function make(dir,{lifeLimit=1,mode='active',result=null,tag=TAG_A,video=false}=
   const events=createLifeAgentEvents({stateDir:dir,now:()=>current,getAccountTag:()=>scope})
   const cfg={masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:mode,
     autonomousPlannerMinutes:120,autonomousPlannerDailyLimit:lifeLimit,
-    autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}
+    autonomousPlannerStartHour:0,autonomousPlannerEndHour:24,autonomousSocialAttentionDailyLimit:24}
   const planner=createAutonomousPlanner({dataDir:dir,getConfig:()=>cfg,getTodos:()=>[],
     getLifeAccountTag:()=>scope,getLifeEvents:()=>events.peek(4),getLifeEventStatus:()=>events.status(),
     getLifeCapabilities:()=>video?[{id:'bilibili.video-explore'}]:[],
@@ -146,13 +146,16 @@ test('explicit Life setting raises existing 24 cap without refunding existing re
  writeFileSync(join(dir,'autonomous-planner.json'),JSON.stringify({version:1,day:'2026-11-06',runs:25,lifeRuns:1,socialRuns:24,lastAt:AT,recent:[]}))
  assert.equal((await r.planner.tick({socialWake:true})).skipped,'social-quota')
  assert.equal(r.modelCalls,0)
- const patch=planLifeSettingsV2(r.cfg,{schemaVersion:2,revision:lifeSettingsV2(r.cfg).revision,mode:'active',pace:'custom',advanced:{minutes:120,dailyLimit:1,startHour:0,endHour:24},socialAttentionDailyLimit:288,confirm:'APPLY_LIFE_SETTINGS_V2'}).patch
+ const patch=planLifeSettingsV2(r.cfg,{schemaVersion:2,revision:lifeSettingsV2(r.cfg).revision,mode:'active',pace:'custom',advanced:{minutes:120,dailyLimit:1,startHour:0,endHour:24},socialAttentionDailyLimit:1200,confirm:'APPLY_LIFE_SETTINGS_V2'}).patch
  Object.assign(r.cfg,patch)
- assert.equal(r.planner.status().socialDailyLimit,288)
+ assert.equal(r.planner.status().socialDailyLimit,1200)
+ assert.equal(r.planner.status().dailyGlobalLimit,1201)
  assert.equal((await r.planner.tick({socialWake:true})).result,'social-signal-considered')
  assert.deepEqual([r.planner.status().lifeRuns,r.planner.status().socialRuns,r.planner.status().runs],[1,25,26])
  assert.equal(r.planner.status().lastAt,AT)
  assert.equal(r.modelCalls,1);assert.equal(r.videoCalls,0)
+ r.cfg.autonomousSocialAttentionDailyLimit=Number.MAX_SAFE_INTEGER
+ assert.equal(r.planner.status().dailyGlobalLimit,Number.MAX_SAFE_INTEGER)
  r.cfg.autonomousSocialAttentionDailyLimit=0
  r.events.offer({kind:'comment-received',platform:'bilibili',sourceKey:'incoming-b'})
  assert.equal((await r.planner.tick({socialWake:true})).skipped,'social-quota')

@@ -4,11 +4,16 @@ import {readFileSync,mkdtempSync,rmSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import vm from 'node:vm'
-import {lifeSettingsV2,planLifeSettingsV2,planBackupLifeSettings} from '../lib/life-settings-control.mjs'
+import {DEFAULT_LIFE_PACE,lifeSettingsV2,planLifeSettingsV2,planBackupLifeSettings} from '../lib/life-settings-control.mjs'
+import {overallLifePlan,overallLifeState,recommendFirstLifeSetup} from '../lib/quick-setup-options.mjs'
 import {projectLifeSettings} from '../lib/life-settings-projection.mjs'
 import {createLifeDecisionTrace,projectLifeChoiceCoverage,ownerContactGateEvidence} from '../lib/life-decision-trace.mjs'
 const cfg={masterEnabled:true,lifeAgentMode:'active',autonomousPlannerEnabled:true,peakValley:false,autonomousPlannerMinutes:15,autonomousPlannerDailyLimit:200,autonomousPlannerStartHour:9,autonomousPlannerEndHour:23,videoAgentMinIntervalMinutes:20,videoAgentReadTargetPerRound:5,videoAgentPickTargetPerRound:5,autonomousSocialAttentionDailyLimit:24,socialAutoSend:false}
-const plan=(c,extra={})=>planLifeSettingsV2(c,{schemaVersion:2,revision:lifeSettingsV2(c).revision,mode:c.lifeAgentMode,pace:lifeSettingsV2(c).pace,previewOnly:true,...extra})
+const plan=(c,extra={})=>{
+ const {revision,pace,budget}=lifeSettingsV2(c)
+ return planLifeSettingsV2(c,{schemaVersion:2,revision,mode:c.lifeAgentMode,pace,previewOnly:true,
+  advanced:{minutes:budget.minutes,dailyLimit:budget.dailyLimit},schedule:{windows:budget.windows},...extra})
+}
 test('existing social attention setting is projected, independently previewed and explicitly confirmed without changing old saved value',()=>{
  const before=structuredClone(cfg)
  assert.equal(lifeSettingsV2(cfg).budget.socialAttentionDailyLimit,24)
@@ -17,28 +22,33 @@ test('existing social attention setting is projected, independently previewed an
  const preview=plan(cfg,{socialAttentionDailyLimit:288})
  assert.deepEqual(preview.patch,{autonomousSocialAttentionDailyLimit:288})
  assert.equal(preview.after.budget.socialAttentionDailyLimit,288)
- assert.equal(preview.after.pace,'natural')
+ assert.equal(preview.after.pace,'custom')
  assert.deepEqual(cfg,before)
  assert.throws(()=>plan(cfg,{socialAttentionDailyLimit:288,previewOnly:false}),/明确确认/)
  assert.deepEqual(plan(cfg,{socialAttentionDailyLimit:288,previewOnly:false,confirm:'APPLY_LIFE_SETTINGS_V2'}).patch,preview.patch)
  const saved={...cfg,...preview.patch}
  assert.notEqual(lifeSettingsV2(cfg).revision,lifeSettingsV2(saved).revision)
  assert.throws(()=>plan(saved,{revision:lifeSettingsV2(cfg).revision,socialAttentionDailyLimit:0}),/旧设置已变化/)
- for(const value of [-1,289,2.5,'288',null])assert.throws(()=>plan(cfg,{socialAttentionDailyLimit:value}),/0～288/)
+ for(const value of [-1,2.5,'288',null,Number.MAX_SAFE_INTEGER+1])assert.throws(()=>plan(cfg,{socialAttentionDailyLimit:value}),/非负安全整数/)
+ assert.equal(plan(cfg,{socialAttentionDailyLimit:Number.MAX_SAFE_INTEGER}).after.budget.socialAttentionDailyLimit,Number.MAX_SAFE_INTEGER)
  assert.deepEqual(plan(cfg,{socialAttentionDailyLimit:0}).patch,{autonomousSocialAttentionDailyLimit:0})
  assert.deepEqual(plan({...cfg,lifeAgentMode:'off',autonomousPlannerEnabled:false},{socialAttentionDailyLimit:288}).patch,{autonomousSocialAttentionDailyLimit:288})
  const {autonomousSocialAttentionDailyLimit,...legacy}=cfg
- assert.equal(lifeSettingsV2(legacy).budget.socialAttentionDailyLimit,24)
+ assert.equal(DEFAULT_LIFE_PACE.socialAttentionDailyLimit,150)
+ assert.equal(lifeSettingsV2(legacy).budget.socialAttentionDailyLimit,150)
  assert.deepEqual(plan(legacy).patch,{})
  assert.deepEqual(planBackupLifeSettings(cfg,saved).patch,{autonomousSocialAttentionDailyLimit:288})
  assert.deepEqual(planBackupLifeSettings(cfg,legacy).patch,{})
- assert.throws(()=>planBackupLifeSettings(cfg,{...saved,autonomousSocialAttentionDailyLimit:289}),/0～288/)
+ assert.deepEqual(planBackupLifeSettings(cfg,{...saved,autonomousSocialAttentionDailyLimit:1200}).patch,{autonomousSocialAttentionDailyLimit:1200})
+ assert.throws(()=>planBackupLifeSettings(cfg,{...saved,autonomousSocialAttentionDailyLimit:-1}),/非负安全整数/)
 })
-test('social attention budget is edited in advanced life settings and saved through the existing preview/confirmation flow; blank is not zero',async()=>{
+test('social attention budget lives below the pace cards and uses preview/confirmation; blank is not zero',async()=>{
  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
  const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
- const advanced=html.indexOf('id="life-settings-advanced"'),social=html.indexOf('id="life-social-attention-setting"'),runtime=html.indexOf('class="life-runtime-meter"')
- assert.ok(advanced>=0&&social>advanced&&runtime<social,'social budget belongs in advanced life settings, outside the runtime meter')
+ const pace=html.indexOf('class="life-pace-cards"'),social=html.indexOf('id="life-social-attention-setting"'),hours=html.indexOf('id="life-hours-card"')
+ assert.ok(pace>=0&&pace<social&&social<hours,'social budget follows the plans and precedes the independent hours')
+ const field=html.match(/<input[^>]+id="life-v2-social-limit"[^>]*>/g)
+ assert.equal(field.length,1);assert.doesNotMatch(field[0],/\bmax=/)
  assert.doesNotMatch(html,/life-v2-social-recommended|设为 288（待保存）/)
  assert.doesNotMatch(js,/life-v2-social-recommended/)
  const start=js.indexOf('  const proposedLifeSettings='),end=js.indexOf('  const describeLifeDiff=',start)
@@ -56,6 +66,8 @@ test('social attention budget is edited in advanced life settings and saved thro
  assert.equal(requests,2)
  $('life-v2-social-limit').value='0'
  assert.deepEqual((await result(true)).plan.patch,{autonomousSocialAttentionDailyLimit:0})
+ $('life-v2-social-limit').value='1200'
+ assert.deepEqual((await result(true)).plan.patch,{autonomousSocialAttentionDailyLimit:1200})
 })
 test('coverage is trace evidence, not inferred decision; actual trace list applies account scope and return-window limits',()=>{
  const dir=mkdtempSync(join(tmpdir(),'choice-coverage-'))
@@ -87,4 +99,58 @@ test('coverage is trace evidence, not inferred decision; actual trace list appli
   assert.match(elems['life-owner-coverage'].textContent,/未观察到有效选择，不代表拒绝/)
   render(null);assert.match(elems['life-owner-coverage'].textContent,/暂不可核验/)
  }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('only explicit preset selection replaces saved budget; paused and legacy callers stay compatible',()=>{
+ assert.equal(lifeSettingsV2(cfg).pace,'custom')
+ assert.equal(plan(cfg,{pace:'natural'}).after.budget.socialAttentionDailyLimit,24)
+ for(const [pace,expected] of [['quiet',60],['natural',150],['lively',240]]){
+  for(const config of [cfg,{...cfg,lifeAgentMode:'off',autonomousPlannerEnabled:false}]){
+   const preview=plan(config,{pace,paceSelected:true})
+   assert.equal(preview.after.pace,pace)
+   assert.equal(preview.patch.autonomousSocialAttentionDailyLimit,expected)
+   assert.equal(preview.after.mode,config.lifeAgentMode)
+   assert.deepEqual(plan(config,{pace,paceSelected:true,previewOnly:false,confirm:'APPLY_LIFE_SETTINGS_V2'}).patch,preview.patch)
+  }
+ }
+})
+
+test('overall platform and local selections use the same preset, while keep and pause preserve the budget',()=>{
+ for(const context of [{platform:true,autonomous:true,scope:'test-account',ready:true},{}]){
+  const revision=overallLifeState(cfg,context).revision
+  const body={profile:'natural',revision,previewOnly:true,allowLocalOwnerContact:false}
+  assert.equal(overallLifePlan(cfg,body,context).patch.autonomousSocialAttentionDailyLimit,150)
+  for(const life of ['keep','off'])assert.equal(overallLifePlan(cfg,{...body,selections:{life}},context).patch.autonomousSocialAttentionDailyLimit,undefined)
+ }
+ assert.equal(recommendFirstLifeSetup({pending:true,config:{lifeAgentMode:'off'},nativeUser:{autonomousSocialAttentionDailyLimit:24}}),false)
+})
+
+test('production pace control prefills a draft, then manual edit switches to custom without folding away the field',async()=>{
+ const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
+ const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
+ const radios=[...html.matchAll(/<input type="radio" name="life-pace-card" value="(quiet|natural|lively)" data-social-limit="(\d+)">/g)]
+ const map=Object.fromEntries(radios.map(([,value,socialLimit])=>[value,{value,dataset:{socialLimit}}]))
+ const elements={};const $=id=>elements[id]??={value:'',dataset:{},addEventListener(name,fn){this[name]=fn}}
+ $('life-v2-mode').value='active';$('life-v2-mode').dataset.revision=lifeSettingsV2(cfg).revision
+ const start=js.indexOf('  const proposedLifeSettings=')
+ const end=js.indexOf("  for(const id of ['life-v2-minutes'",start)
+ const {chooseLifePace,proposedLifeSettings,describeLifeDiff}=vm.runInNewContext('let lifePaceExplicitlySelected=false;\n'+js.slice(start,end)+'\n;({chooseLifePace,proposedLifeSettings,describeLifeDiff})',{
+  $,document:{querySelector(selector){return map[selector.match(/value="([a-z]+)"/)[1]]},querySelectorAll(){return []}},
+  boundedInt:id=>Number($(id).value),readLifeHours:()=>[{startHour:9,endHour:23}],paintLifeHours:()=>true,
+  request:(path,body)=>{assert.equal(path,'/life-agent/settings-v2');return {body,plan:planLifeSettingsV2(cfg,body)}}})
+ for(const [pace,amount] of [['quiet',60],['natural',150],['lively',240]]){
+  chooseLifePace(pace)
+  assert.equal($('life-v2-social-limit').value,String(amount))
+  const result=await proposedLifeSettings(true)
+  assert.equal(result.body.socialAttentionDailyLimit,undefined,'preset values are chosen by the server')
+  assert.equal(result.plan.patch.autonomousSocialAttentionDailyLimit,amount)
+ }
+ $('life-v2-social-limit').value='1200';$('life-v2-social-limit').input()
+ assert.equal($('life-v2-pace').value,'custom')
+ assert.equal($('life-settings-advanced').open,false)
+ const {body,plan}=await proposedLifeSettings(false)
+ assert.equal(body.confirm,'APPLY_LIFE_SETTINGS_V2')
+ assert.equal(plan.after.budget.socialAttentionDailyLimit,1200)
+ assert.match(describeLifeDiff(plan.changed),/社交契机考虑预算：24 → 1200 次\/日/)
 })

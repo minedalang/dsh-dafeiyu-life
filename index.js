@@ -16,7 +16,7 @@ import {publishSchedulerSample} from './lib/runtime-scheduler-snapshot.mjs'
 import {createRuntimeLogArchive,saveGoRuntimeReport} from './lib/runtime-log-archive.mjs'
 import {appendRuntimeLog,pruneRuntimeLogs,RUNTIME_LOG_RETENTION} from './lib/runtime-log-retention.mjs'
 import {collectManagementDiagnostics} from './lib/management-diagnostics.mjs'
-import {DEFAULT_LIFE_PACE,lifeSettingsV2,planLifeSettingsV2,assertLegacyVideoPatchCompatible,assertLegacyLifeSettingsPatchCompatible} from './lib/life-settings-control.mjs'
+import {DEFAULT_LIFE_PACE,lifeSettingsV2,planLifeSettingsV2,lifeSocialAttentionLimit,assertLegacyVideoPatchCompatible,assertLegacyLifeSettingsPatchCompatible} from './lib/life-settings-control.mjs'
 import {lifeTransitionReadiness} from './lib/life-transition-readiness.mjs'
 import {releaseAcceptanceEvidence} from './lib/release-acceptance-evidence.mjs'
 import {RECOMMENDED_EXPERIENCE_SETTINGS,RECOMMENDED_EXPERIENCE_GROUPS} from './lib/recommended-experience-settings.mjs'
@@ -617,7 +617,7 @@ export const Config = !z ? undefined : z.object({
   videoAgentReadTargetPerRound: z.natural().default(5).extra('volatile',true),
   videoAgentPickTargetPerRound: z.natural().default(5).extra('volatile',true),
   autonomousPlannerDailyLimit: z.natural().default(DEFAULT_LIFE_PACE.dailyLimit).extra('volatile',true),
-  autonomousSocialAttentionDailyLimit: z.natural().default(288).extra('volatile',true),
+  autonomousSocialAttentionDailyLimit: z.natural().default(DEFAULT_LIFE_PACE.socialAttentionDailyLimit).extra('volatile',true),
   autonomousPlannerStartHour: z.natural().default(9).extra('volatile',true),
   autonomousPlannerEndHour: z.natural().default(23).extra('volatile',true),
   autonomousPlannerActivityWindows: z.string().default('[]').extra('volatile',true),
@@ -1013,7 +1013,7 @@ function reportMeta() {
    *     ② **定时器回调里绝不让异常外冒**（见 tick）—— 未捕获异常会杀掉整个宿主进程。
    */
   const DEFAULTS = {
-    autonomousSocialAttentionDailyLimit: 288,
+    autonomousSocialAttentionDailyLimit: DEFAULT_LIFE_PACE.socialAttentionDailyLimit,
     videoAgentMinIntervalMinutes:DEFAULT_LIFE_PACE.videoAgentMinIntervalMinutes, videoAgentReadTargetPerRound:DEFAULT_LIFE_PACE.videoAgentReadTargetPerRound, videoAgentPickTargetPerRound:DEFAULT_LIFE_PACE.videoAgentPickTargetPerRound,
     mainSessionMemoryDailyQuota:30,
     // §46: maintainer approved default-on candidate preference; saved false remains false.
@@ -1259,7 +1259,7 @@ function reportMeta() {
     if ('autoFavoriteVisibility' in p && !['auto','private','public'].includes(p.autoFavoriteVisibility)) delete p.autoFavoriteVisibility
     if ('favFolderId' in p) p.favFolderId = Math.max(0, Math.floor(Number(p.favFolderId) || 0))
     if ('commentPerRound' in p) p.commentPerRound = Math.max(0, Math.floor(Number(p.commentPerRound) || 0))
-    if ('autonomousSocialAttentionDailyLimit' in p) p.autonomousSocialAttentionDailyLimit = Math.max(0,Math.min(288,Math.floor(Number(p.autonomousSocialAttentionDailyLimit)||0)))
+    if ('autonomousSocialAttentionDailyLimit' in p) p.autonomousSocialAttentionDailyLimit=lifeSocialAttentionLimit(p)
     if ('biliReadMinuteLimit' in p) p.biliReadMinuteLimit=Math.max(5,Math.min(180,Math.floor(Number(p.biliReadMinuteLimit)||30)))
     if ('biliReadHourLimit' in p) p.biliReadHourLimit=Math.max(30,Math.min(6000,Math.floor(Number(p.biliReadHourLimit)||450)))
     return p
@@ -12933,7 +12933,7 @@ logger:{warn:m=>log('社交意图：'+m)}
             if(enableMaster&&!firstStart.status().requiredReady)throw Error('先完成 B站登录与模型验证，才能开启自主生活')
             const effective=enableMaster?{...cfg,masterEnabled:true}:cfg
             plan=planLifeSettingsV2(effective,{schemaVersion:2,mode:body.mode,pace:body.pace,
-              revision:lifeSettingsV2(effective).revision,previewOnly:body.previewOnly===true,
+              revision:lifeSettingsV2(effective).revision,previewOnly:body.previewOnly===true,paceSelected:body.mode==='active',
               confirm:body.confirm==='APPLY_QUICK_LIFE'?'APPLY_LIFE_SETTINGS_V2':''})
             const patch={...(enableMaster&&cfg.masterEnabled!==true?{masterEnabled:true}:{}),...plan.patch}
             if(body.previewOnly===true)return sendJson(res,200,{ok:true,changed:{...plan.changed,...(enableMaster&&cfg.masterEnabled!==true?{masterEnabled:{before:false,after:true}}:{})},preview:true})

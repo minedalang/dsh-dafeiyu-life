@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {lifeSettingsV2,planLifeSettingsV2,inLifeActivityWindow,nextLifeActivityWindow,planBackupLifeSettings,assertLegacyLifeSettingsPatchCompatible} from '../lib/life-settings-control.mjs'
 const config=()=>({masterEnabled:true,lifeAgentMode:'active',peakValley:false,autonomousPlannerEnabled:true,
   autonomousPlannerMinutes:10,autonomousPlannerDailyLimit:250,autonomousPlannerStartHour:9,autonomousPlannerEndHour:23,
-  videoAgentMinIntervalMinutes:15,videoAgentReadTargetPerRound:8,videoAgentPickTargetPerRound:5,socialAutoSend:true})
+  videoAgentMinIntervalMinutes:15,videoAgentReadTargetPerRound:8,videoAgentPickTargetPerRound:5,autonomousSocialAttentionDailyLimit:240,socialAutoSend:true})
 const plan=(cfg,rest={})=>planLifeSettingsV2(cfg,{schemaVersion:2,mode:'active',pace:'lively',revision:lifeSettingsV2(cfg).revision,previewOnly:true,...rest})
 test('independent hours change leaves lively pace and Video Agent unchanged',()=>{
  const c=config(),before=structuredClone(c)
@@ -16,7 +16,7 @@ test('independent hours change leaves lively pace and Video Agent unchanged',()=
 test('quiet/natural/lively preset changes never overwrite the owner-chosen hours',()=>{
  const c=config()
  for(const pace of ['quiet','natural','lively']){
-   const r=plan(c,{pace,schedule:{startHour:7,endHour:21}})
+   const r=plan(c,{pace,paceSelected:true,schedule:{startHour:7,endHour:21}})
    assert.equal(r.patch.autonomousPlannerStartHour,7)
    assert.equal(r.patch.autonomousPlannerEndHour,21)
    assert.equal(r.after.pace,pace)
