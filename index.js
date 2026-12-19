@@ -5958,6 +5958,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       }catch{log('私信确认回复暂存失败（不记录正文）')}
     },
     onIncoming:async({uid,text,messageId,time})=>{
+      const accountTag=trustedLifeAccountTag(),accountEpoch=accountBinding.generation()
+      const current=()=>accountTag===trustedLifeAccountTag()&&accountEpoch===accountBinding.generation()&&!accountBinding.status().blocked
+      if(!current())return {ok:false,reason:'account-changed'}
       const role=socialPolicyGate.actor(uid).role
       // Verified incoming owner DM preferences must be observed before the
       // unified Life reply/owner action branch. Never infer consent from a
@@ -5979,11 +5982,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       // Existing social cognition and relationship receipts remain separate;
       // private fading experiences are now batched from the verified dialogue.
       const recorded=await socialInteractionCoordinator?.record({type:'incoming',source:'dm',eventKey:messageId,actorUid:uid,role,at:time,cognition,interest})
-      if(['owner','friend'].includes(role))try{
-        const result=await privateConversationExperiences?.observe({uid,role,direction:'incoming',eventId:messageId,text,at:time})
+      if(!current())return recorded
+      if(['owner','friend'].includes(role)&&socialPolicyGate.actor(uid).role===role)try{
+        const result=await privateConversationExperiences?.observe({uid,role,direction:'incoming',eventId:messageId,text,at:time,expectedAccountTag:accountTag})
         if(result?.reason==='buffer-full')log('私信经历临时缓冲已达到安全容量，未收录本条（不记录正文）')
       }catch{log('私信对话片段暂存失败（不记录正文）')}
-      if(recorded?.ok===true){
+      if(recorded?.ok===true&&current()){
         const id=offerSocialLifeWake({kind:'dm-received',uid,eventId:messageId,verified:true})
         // Retired phase-5 shadow sampling: the social event itself is already
         // recorded, while the DM agent owns any real reply decision.
@@ -6298,7 +6302,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
             }
             if(guarded?.ok!==true)return guarded
             try{activityFeed.publish('social',{count:1})}catch{}
-            try{await socialInteractionCoordinator?.record({type:'outgoing-dm',source:'dm',role:socialPolicyGate.actor(uid).role,actorUid:uid,eventKey:'dm-reply:'+String(eventId),at:Date.now()})}catch(e){log('私信关系投影待补偿：'+String(e?.message||e))}
+            if(owner.scope===trustedLifeAccountTag()&&owner.generation===accountBinding.generation()&&!accountBinding.status().blocked)try{await socialInteractionCoordinator?.record({type:'outgoing-dm',source:'dm',role:socialPolicyGate.actor(uid).role,actorUid:uid,eventKey:'dm-reply:'+String(eventId),at:Date.now()})}catch(e){log('私信关系投影待补偿：'+String(e?.message||e))}
             return {...guarded,accountTag:owner.scope,accountEpoch:owner.generation}
           })
         })
