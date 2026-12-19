@@ -9209,6 +9209,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     getWorkspaceRegistry:()=>ctx.get('workspaceRegistry'),
     getSessionController:()=>ctx.get('sessionController'),
     getRecoveryGeneration:()=>{refreshCfg();return accountBinding.generation()},
+    getCharacterId:()=>accountBinding.characterId(),
     bindSession:async(id,expectedId)=>{
       refreshCfg()
       if(String(cfg.mainSessionId||'').replace(/^session-/,'')!==expectedId)throw Error('主 Session 已改变')

@@ -8,7 +8,8 @@ import {watchedEvent} from '../lib/main-session-bridge.mjs'
 import {explainCommentSelection} from '../lib/video-owned-ledger.mjs'
 
 const BV='BV14kWt6DE6H',ROUND='0123456789abcdef01234567',DAY='2026-11-11'
-const stamp=new Date('2026-11-11T10:03:11+08:00').getTime()
+// The ledger day is host-local; use the same local calendar day in any TZ.
+const stamp=new Date(2026,10,11,10,3,11).getTime()
 
 test('评论登记细分账本异常、旧选片、跨轮次，不通过猜测绕过发送门禁',()=>{
   const good={ok:true,rows:[{bvid:BV,picked:true,roundId:ROUND}]}

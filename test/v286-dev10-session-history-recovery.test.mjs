@@ -133,6 +133,61 @@ test('crash-window receipt is also recovered when the outbox completed before re
  assert.equal((await f.tick(()=>assert.fail('attempted turn must never replay'))).skipped,'no-new-turn')
 })
 
+// The original writer already returns an exact queued fingerprint. A normal
+// mixed result must keep that partial evidence just like the crash window.
+for(const failure of ['unknown','throws','rejected'])test('mixed turn preserves real partial queued receipt without admitting an unfinished proposal: '+failure,async t=>{
+ const f=fixture(t),m=realMemory(f,t,{fail:true})
+ f.setConfirm(input=>m.gateway.confirmMainSessionSettlements(input))
+ f.setDiscover(async input=>[...m.gateway.discoverMainSessionSettlementReceipts(input),...await m.coordinator.discoverPendingMainSessionSettlementReceipts(input)])
+ f.restart();f.turn(1);f.turn(2)
+ let models=0,writes=0,first
+ const model=()=>{models++;return JSON.stringify({groupComplete:true,experiences:[
+  {kind:'mutual',text:summary,memory_kind:'learning',evidence:['1','3','7','9']},
+  {kind:'mutual',text:'我与主人交流了观察星空的感受，对天文学产生好奇。',memory_kind:'experience',evidence:['1','3']}]})}
+ const result=await f.tick(model,async input=>{
+  if(++writes===1){first=await m.memory.rememberCompletedExperience(input);return first}
+  if(failure==='throws')throw Error('writer result unavailable')
+  if(failure==='rejected')return {ok:false,admitted:false}
+  return {ok:false,admitted:true}
+ },true)
+ assert.equal(models,1);assert.equal(writes,2);assert.equal(first.queued,true);assert.match(first.settlementFingerprint,/^[a-f0-9]{64}$/)
+ assert.equal(result.ok,failure==='unknown')
+ let d=f.ledger();assert.equal(d.floor,12);assert.equal(d.uncertain,2);assert.equal(d.closedAdmitted,0)
+ // Shared proposal covers both turns, but only the second has no unresolved
+ // independent proposal. The first keeps a partial receipt, not a certificate.
+ assert.deepEqual(d.closedReceipts?.map(r=>r.proofs),[[first.settlementFingerprint]])
+ assert.deepEqual(d.closedQueued?.map(r=>r.proofs),[[first.settlementFingerprint]])
+ f.restart();assert.equal(f.source.status().recoveryEvidence.queuedReceiptProofsPending,2)
+ await f.source.recoverPending();assert.equal(f.ledger().uncertain,2)
+ m.unblock();assert.equal((await m.coordinator.flush()).ok,true)
+ await f.source.recoverPending();d=f.ledger();assert.equal(d.closedReceipts.length,0);assert.equal(d.closedQueued.length,0)
+ assert.equal(d.uncertain,1);assert.equal(d.closedAdmitted,1);assert.equal(d.floor,12)
+ f.restart();assert.equal((await f.tick(()=>assert.fail('no model replay'),()=>assert.fail('no writer replay'),true)).skipped,'no-new-turn')
+ assert.equal(m.gateway.inspectMainSessionSource({accountTag:tag,sessionId:'main',messageId:'u2'}).counts.clear,1)
+})
+
+test('single turn with a real queued receipt and another queued result without a fingerprint remains uncertain after compensation',async t=>{
+ const f=fixture(t),m=realMemory(f,t,{fail:true});f.setConfirm(input=>m.gateway.confirmMainSessionSettlements(input))
+ f.restart();f.turn(1);let writes=0,first
+ const model=()=>JSON.stringify({experiences:[
+  {kind:'mutual',text:summary,memory_kind:'learning',evidence:['1','3']},
+  {kind:'mutual',text:'我与主人交流了观察星空的感受，对天文学产生好奇。',memory_kind:'experience',evidence:['1','3']}]})
+ const result=await f.tick(model,async input=>{if(++writes===1){first=await m.memory.rememberCompletedExperience(input);return first}return {admitted:true,queued:true}})
+ assert.equal(result.persistence.queued,2);assert.equal(writes,2)
+ const before=f.ledger();assert.equal(before.uncertain,1);assert.equal(before.closedQueued?.length||0,0);assert.deepEqual(before.closedReceipts[0].proofs,[first.settlementFingerprint])
+ f.restart();m.unblock();await m.coordinator.flush()
+ await f.source.recoverPending();const after=f.ledger();assert.equal(after.closedReceipts.length,0);assert.equal(after.uncertain,1);assert.equal(after.closedAdmitted,0)
+ assert.equal((await f.tick(()=>assert.fail('no repeated model'))).skipped,'no-new-turn')
+})
+
+test('finish of an already attached partial receipt keeps the partial set and never certifies unknown',t=>{
+ const f=fixture(t);f.restart();f.turn(1);const batch=f.source.nextPendingTurn(),d=f.ledger(),key={policy:d.policy,scope:d.scope}
+ const r=createMainSessionRecovery({dataDir:f.root}),a='a'.repeat(64),z='b'.repeat(64)
+ r.claim(key,[batch]);r.attachReceipts(key,f.ledger().turns[0].key,[a]);r.finish(key,[batch],['unknown'],[[z]])
+ assert.equal(f.ledger().turns[0].state,'attempted');assert.deepEqual(f.ledger().turns[0].receipts,[a,z])
+ r.advance(key,6);r.confirmClosedQueued(key,[a,z]);assert.equal(f.ledger().closedReceipts.length,0);assert.equal(f.ledger().uncertain,1);assert.equal(f.ledger().closedAdmitted,0)
+})
+
 test('actual explicit writer, four-stage fading and capacity eviction cannot re-open a still eligible historical source; backup does not export ledger',async t=>{
  const f=fixture(t),m=realMemory(f,t);f.restart();f.pause();f.begin(1);f.user(1);const source={sessionId:'main',messageId:'u1'}
  assert.equal(f.source.guardExplicitExperience(source),true)

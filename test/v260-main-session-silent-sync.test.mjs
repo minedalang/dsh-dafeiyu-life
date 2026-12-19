@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {createHash} from 'node:crypto'
+import fs from 'node:fs'
+import {syncBuiltinESMExports} from 'node:module'
 import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
 
 const tmp=()=>mkdtempSync(join(tmpdir(),'dafeiyu-silent-sync-'))
@@ -241,27 +244,87 @@ test('legacy collect-only preference stays off; reporting on/off does not erase 
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
-for(const scenario of ['native','changed-content','changed-incarnation','generic-edit'])test(`unknown inject history proof (${scenario}) never resends`,async()=>{
- const dir=tmp(),rows={value:[]},surface=[],events=[];let calls=0,at=Date.parse('2026-10-31T11:00:00+08:00')
+for(const scenario of ['native','native-twice','legacy-native','changed-character','changed-content','changed-incarnation','changed-account','changed-generation','changed-revision','changed-character-during-read','changed-principal','changed-attachment','duplicate','gap','generic-edit','visible-changed-incarnation','visible-changed-principal','visible-changed-attachment','visible'])test(`unknown inject history proof (${scenario}) never resends`,async()=>{
+ const dir=tmp(),rows={value:[]},surface=[],events=[];let calls=0,reads=0,epoch=1,revision=0,account='account-A',character='character-A',at=Date.parse('2026-10-31T11:00:00+08:00')
  const session={id:'abc',seq:0,header:{id:'abc',createdAt:at,isSeeded:false},inheritedEventCount:0,deriveMessages:()=>surface}
  const append=(type,data,surfaceOp)=>{const event={seq:session.seq++,time:at,type,data,surfaceOp};events.push(event);return event}
  const agent={id:'abc',session,followup:async()=>assert.fail('no wake or resend'),inject:async m=>{calls++;append('user/message',m,'append');surface.push(m);throw Error('host accepted then transport lost')}}
- const create=()=>createMainSessionBridge({dataDir:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:cfg,getWatched:()=>rows.value,getComments:()=>({rows:[]}),getSessionController:()=>({events:async req=>{const from=Math.max(0,req.beforeSeq-2);return {cursor:req.throughSeq,hasMore:from>0,records:events.slice(from,req.beforeSeq).map(event=>({type:'event',event}))}}}),now:()=>at})
+ const create=()=>createMainSessionBridge({dataDir:dir,agents:{get:()=>agent,list:()=>[agent]},getConfig:cfg,getWatched:()=>rows.value,getComments:()=>({rows:[]}),getAccountTag:()=>account,getRecoveryGeneration:()=>epoch,getCharacterId:()=>character,getSessionIntegration:()=>({mode:'autonomous-life',revision}),getSessionController:()=>({events:async req=>{reads++;const from=Math.max(0,req.beforeSeq-2);const records=events.slice(from,req.beforeSeq).map(event=>({type:'event',event}));if(scenario==='changed-character-during-read'&&events.at(-1).type==='compaction/end')character='character-B';if(scenario==='gap'&&events.at(-1).type==='compaction/end')records.pop();return {cursor:req.throughSeq,hasMore:from>0,records}}}),now:()=>at})
  try{
   let bridge=create();bridge.collect();rows.value=[watched('BV1234567890')];assert.equal((await bridge.deliver({silent:true})).ok,false)
+  const pendingFile=join(dir,'main-session-memory.json'),original=JSON.parse(readFileSync(pendingFile)).pendingReport
+  assert.ok(original.historyScope);assert.equal(original.historyFromSeq,0)
+  if(scenario==='legacy-native'){
+   // Restore the exact originally persisted pre-character-scope hash.
+   original.historyScope=createHash('sha256').update(JSON.stringify([session.id,session.header.createdAt,session.header.isSeeded,session.inheritedEventCount,epoch,revision])).digest('hex')
+   const state=JSON.parse(readFileSync(pendingFile));state.pendingReport=original;writeFileSync(pendingFile,JSON.stringify(state))
+  }
+  if(scenario.startsWith('visible')){
+   if(scenario==='visible-changed-incarnation')session.header.createdAt++
+   if(scenario==='visible-changed-principal')surface[0]={...surface[0],source:{...surface[0].source,principal:'other'}}
+   if(scenario==='visible-changed-attachment')surface[0]={...surface[0],content:[...surface[0].content,{type:'image',attachment:{attachmentId:'other',mediaType:'image/png'}}]}
+   bridge=create();const visible=await bridge.deliver({silent:true})
+   assert.equal(calls,1);assert.equal(reads,0)
+   if(scenario==='visible')assert.equal(visible.sent,1)
+   else {assert.equal(visible.skipped,'delivery-unknown');assert.deepEqual(JSON.parse(readFileSync(pendingFile)).pendingReport,original)}
+   return
+  }
   const id='compaction-1',checkpoint={id:'checkpoint',role:'user',source:{kind:'compact-checkpoint',compactionId:id},content:[{type:'text',text:'summary'}]};append('compaction/start',{compactionId:id,turn:null});append('compaction/summary',{compactionId:id,shadowedRange:{start:0,end:0},shadowedSeqs:[0]});append('user/message',checkpoint,{op:'replace',startSeq:0,endSeq:0});surface.splice(0,1,checkpoint)
   // An incomplete compaction cannot prove delivery and must not resend.
   bridge=create();assert.equal((await bridge.deliver({silent:true})).skipped,'delivery-unknown');assert.equal(calls,1)
   append('compaction/end',{compactionId:id,turn:null})
+  if(scenario==='native-twice'){
+   const id2='compaction-2',next={id:'checkpoint2',role:'user',source:{kind:'compact-checkpoint',compactionId:id2},content:[{type:'text',text:'summary2'}]}
+   append('compaction/start',{compactionId:id2,turn:null});append('compaction/summary',{compactionId:id2,shadowedRange:{start:3,end:3},shadowedSeqs:[3]});append('user/message',next,{op:'replace',startSeq:3,endSeq:3});surface.splice(0,1,next);append('compaction/end',{compactionId:id2,turn:null})
+  }
+  if(scenario==='changed-account')account='account-B'
+  if(scenario==='changed-character')character='character-B'
+  if(scenario==='changed-generation')epoch++
+  if(scenario==='changed-revision')revision++
+  if(scenario==='changed-principal')events[0].data={...events[0].data,source:{...events[0].data.source,principal:'other'}}
+  if(scenario==='changed-attachment')events[0].data={...events[0].data,content:[...events[0].data.content,{type:'image',attachment:{attachmentId:'other',mediaType:'image/png'}}]}
+  if(scenario==='duplicate')append('user/message',events[0].data,'append')
   if(scenario==='changed-content')events[0].data={...events[0].data,content:[{type:'text',text:'edited original'}]}
   if(scenario==='changed-incarnation')session.header.createdAt++
   if(scenario==='generic-edit'){append('fixture-replace',{}, {op:'replace',startSeq:3,endSeq:3});surface.length=0}
   bridge=create();const settled=await bridge.deliver({silent:true});assert.equal(calls,1)
-  if(scenario==='native'){assert.equal(settled.sent,1);assert.equal(bridge.status().pending,0);assert.equal((await bridge.deliver({silent:true})).sent,0)}
-  else {assert.equal(settled.skipped,'delivery-unknown');assert.equal(bridge.status().pending,1)}
+  if(['native','native-twice','legacy-native'].includes(scenario)){
+   assert.equal(settled.sent,1);assert.equal(bridge.status().pending,0);assert.equal((await bridge.deliver({silent:true})).sent,0)
+   const state=JSON.parse(readFileSync(pendingFile));assert.equal(state.pendingReport,undefined);assert.deepEqual(state.deliveredKeys,original.keys)
+   bridge=create();assert.equal((await bridge.deliver({silent:true})).sent,0);assert.equal(calls,1)
+  }else {assert.equal(settled.skipped,'delivery-unknown');assert.equal(bridge.status().pending,1);assert.deepEqual(JSON.parse(readFileSync(pendingFile)).pendingReport,original)}
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
+
+for(const mode of ['normal','file-failure',...(process.platform==='win32'?[]:['directory-failure'])])test('silent report reserves and flushes its original receipt before host admission: '+mode,async()=>{
+ const dir=tmp(),rows={value:[]},file=join(dir,'main-session-memory.json')
+ let fileFlush=0,directoryFlush=0,calls=0
+ const agent={id:'abc',inject:async m=>{
+  calls++
+  // The claim and its queue were both flushed before the external call.
+  assert.ok(fileFlush>=2);if(process.platform!=='win32')assert.ok(directoryFlush>=2)
+  assert.equal(JSON.parse(readFileSync(file,'utf8')).pendingReport.id,m.id)
+ },followup:async()=>assert.fail('never wake the model')}
+ const bridge=create(dir,rows,agent);bridge.collect();rows.value=[watched('BV1234567890')]
+ const original=fs.fsyncSync
+ try{
+  fs.fsyncSync=fd=>{
+   if(fs.fstatSync(fd).isDirectory()){
+    if(++directoryFlush===2&&mode==='directory-failure')throw Error('synthetic directory flush failure')
+   }else if(++fileFlush===2&&mode==='file-failure')throw Error('synthetic file flush failure')
+   return original(fd)
+  };syncBuiltinESMExports()
+  const result=await bridge.deliver({silent:true}),state=JSON.parse(readFileSync(file,'utf8'))
+  if(mode==='normal'){assert.equal(result.sent,1);assert.equal(calls,1);assert.equal(state.pendingReport,undefined)}
+  else{
+   assert.equal(result.ok,false);assert.equal(calls,0);assert.equal(state.queue.length,1)
+   if(mode==='file-failure')assert.equal(state.pendingReport,undefined)
+   else{assert.ok(state.pendingReport);assert.equal((await create(dir,rows,agent).deliver({silent:true})).skipped,'delivery-unknown');assert.equal(calls,0)}
+  }
+  assert.ok(!fs.readdirSync(dir).some(name=>name.endsWith('.tmp')))
+ }finally{fs.fsyncSync=original;syncBuiltinESMExports();rmSync(dir,{recursive:true,force:true})}
+})
 
 test('corrupt live bridge pauses automatic work once and preserves original bytes',async t=>{
   t.mock.timers.enable({apis:['setInterval','setTimeout']})
