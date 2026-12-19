@@ -8822,6 +8822,24 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         recognitionOffers:rows.map(({id,insight})=>({id,text:insight})),
         updateRecognition:({id,op,text},guard)=>ids.includes(id)?longTermMemory.updateRecognition({accountTag,id,op,text,isCurrent:()=>guard()&&isCurrent()}):{ok:false}}
     },
+    getLifePrivateRecognitionContexts:({accountTag})=>{
+      const epoch=accountBinding.generation()
+      const current=()=>cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked&&automaticSession.current()
+      if(!lifeReflection||!longTermMemory||!current())return null
+      const read=ids=>lifeReflection.privateInsightContext({getMemories:()=>longTermMemory.activeMemories(),getRecognitions:()=>longTermMemory.activeRecognitions(),ids})
+      const snapshot=read(null)
+      if(!snapshot.length||!current())return null
+      const ids=snapshot.map(row=>row.id),basis=JSON.stringify(snapshot)
+      const isCurrent=()=>{try{return current()&&JSON.stringify(read(ids))===basis&&current()}catch{return false}}
+      const recognized=new Set((longTermMemory.activeRecognitions()||[]).filter(row=>row.reflectionContinuity?.accountTag===accountTag).map(row=>row.id))
+      // The two display categories retain their existing meaning; only the
+      // private selection shares the original two-row budget and live proof.
+      const context=rows=>rows.length?{rows:rows.map(({proof,sourceIds,...row})=>row),isCurrent,
+        recognitionOffers:rows.filter(row=>recognized.has(row.id)).map(({id,insight})=>({id,text:insight})),
+        updateRecognition:({id,op,text},guard)=>recognized.has(id)&&rows.some(row=>row.id===id)?longTermMemory.updateRecognition({accountTag,id,op,text,isCurrent:()=>guard()&&isCurrent()}):{ok:false}}:null
+      return {publicReflections:context(snapshot.filter(row=>Array.isArray(row.sourceIds))),
+        subjectiveRecognitions:context(snapshot.filter(row=>!Array.isArray(row.sourceIds)))}
+    },
     getLifeReflectionContext:({accountTag})=>{
       const epoch=accountBinding.generation()
       const current=()=>cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&

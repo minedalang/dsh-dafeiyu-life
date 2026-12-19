@@ -1264,6 +1264,14 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
 %% §7.150：已选混合独处在原私域模型实际派发前读取同一当前模拟状态投影，区别历史感受；disabled/unavailable 不制造数据。自愿跨日回想、修订或放下不重写情绪、人格、来源、账本协议或增加模型。
 %% @code privateInner101 | lib/life-system-integration.mjs | export function projectLifeDecisionState(
+
+%% §7.151：维护者明确批准仅原纯/已选独处中共享原两条认识预算；按原反思时间/ID，不增唤醒、模型、私域配额；普通混合与公开措辞隔离不变。
+  privateRecognition151["原两条认识：各自原证据/隐私门禁，合并按原 reviewedAt 与 ID；精确活体证明"]
+  reflection -.-> privateRecognition151
+  privateRecognition151 -.->|纯私域或已选独处；自然理解，可不更新| privateInner101
+%% @code privateRecognition151 | lib/life-reflection.mjs | const privateInsightContext=
+%% @code privateRecognition151 | index.js | getLifePrivateRecognitionContexts:(
+%% @code privateRecognition151 | lib/autonomous-planner.mjs | const readPrivateRecognitionHistory=
 ```
 
 ## 二、八类候选细目
@@ -2108,6 +2116,14 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
 %% §7.150：已选混合独处在原私域模型实际派发前读取同一当前模拟状态投影，区别历史感受；disabled/unavailable 不制造数据。自愿跨日回想、修订或放下不重写情绪、人格、来源、账本协议或增加模型。
 %% @code privateInner101 | lib/life-system-integration.mjs | export function projectLifeDecisionState(
+
+%% §7.151：维护者明确批准仅原纯/已选独处中共享原两条认识预算；按原反思时间/ID，不增唤醒、模型、私域配额；普通混合与公开措辞隔离不变。
+  privateRecognition151["原两条认识：各自原证据/隐私门禁，合并按原 reviewedAt 与 ID；精确活体证明"]
+  reflection -.-> privateRecognition151
+  privateRecognition151 -.->|纯私域或已选独处；自然理解，可不更新| privateInner101
+%% @code privateRecognition151 | lib/life-reflection.mjs | const privateInsightContext=
+%% @code privateRecognition151 | index.js | getLifePrivateRecognitionContexts:(
+%% @code privateRecognition151 | lib/autonomous-planner.mjs | const readPrivateRecognitionHistory=
 ```
 
 ## 三、可信回执与记忆闭环
@@ -3109,6 +3125,14 @@ scopedWatch134 --> outbox
 
 %% §7.150：已选混合独处在原私域模型实际派发前读取同一当前模拟状态投影，区别历史感受；disabled/unavailable 不制造数据。自愿跨日回想、修订或放下不重写情绪、人格、来源、账本协议或增加模型。
 %% @code privateInner101 | lib/life-system-integration.mjs | export function projectLifeDecisionState(
+
+%% §7.151：维护者明确批准仅原纯/已选独处中共享原两条认识预算；按原反思时间/ID，不增唤醒、模型、私域配额；普通混合与公开措辞隔离不变。
+  privateRecognition151["原两条认识：各自原证据/隐私门禁，合并按原 reviewedAt 与 ID；精确活体证明"]
+  reflection -.-> privateRecognition151
+  privateRecognition151 -.->|纯私域或已选独处；自然理解，可不更新| privateInner101
+%% @code privateRecognition151 | lib/life-reflection.mjs | const privateInsightContext=
+%% @code privateRecognition151 | index.js | getLifePrivateRecognitionContexts:(
+%% @code privateRecognition151 | lib/autonomous-planner.mjs | const readPrivateRecognitionHistory=
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -3967,4 +3991,12 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 
 %% §7.150：已选混合独处在原私域模型实际派发前读取同一当前模拟状态投影，区别历史感受；disabled/unavailable 不制造数据。自愿跨日回想、修订或放下不重写情绪、人格、来源、账本协议或增加模型。
 %% @code quietOwner84 | lib/life-system-integration.mjs | export function projectLifeDecisionState(
+
+%% §7.151：维护者明确批准仅原纯/已选独处中共享原两条认识预算；按原反思时间/ID，不增唤醒、模型、私域配额；普通混合与公开措辞隔离不变。
+  privateRecognition151["原两条认识：各自原证据/隐私门禁，合并按原 reviewedAt 与 ID；精确活体证明"]
+  reflection -.-> privateRecognition151
+  privateRecognition151 -.->|纯私域或已选独处；自然理解，可不更新| quietOwner84
+%% @code privateRecognition151 | lib/life-reflection.mjs | const privateInsightContext=
+%% @code privateRecognition151 | index.js | getLifePrivateRecognitionContexts:(
+%% @code privateRecognition151 | lib/autonomous-planner.mjs | const readPrivateRecognitionHistory=
 ```

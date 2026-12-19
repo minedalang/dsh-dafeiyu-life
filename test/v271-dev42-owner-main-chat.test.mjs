@@ -627,10 +627,10 @@ for(const [mode,branch] of [...['send','skip','unsettled','zero-yield','deleted-
  if(mode==='send'||mode==='search'){const privateResult=await reflection.reflect({force:true});assert.equal(privateResult.created,1,JSON.stringify(privateResult));assert.equal(privateResult.domain,'friend-private');assert.ok(gateway.privateInsights({query:'交流',domain:'bili-dm',role:'friend',actorUid:'202'}).some(r=>r.text.includes(privateInsight)))}
  // A manually recorded memory, even with the same words, is not a settled insight.
  memory.addManual('另外一个没有真实反思凭据的私人认识',.7)
- const source=readFileSync(new URL('../index.js',import.meta.url),'utf8'),start=source.indexOf('    getLifeReflectionContext:('),end=source.indexOf('    getLifePublicWords:',start)
+ const source=readFileSync(new URL('../index.js',import.meta.url),'utf8'),start=source.indexOf('    getLifePrivateRecognitionContexts:('),end=source.indexOf('    getLifePublicWords:',start)
  assert.ok(start>=0&&end>start)
  const binding={generation:()=>generation,status:()=>({blocked:false})},bridge=h.make()
- const adapter=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeReflection','longTermMemory','lifeMemory','return ({'+source.slice(start,end)+'}).getLifeReflectionContext')(cfg,binding,()=>account,{current:()=>true},reflection,memory,gateway)
+ const {getLifeReflectionContext:adapter,getLifePrivateRecognitionContexts:privateAdapter}=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeReflection','longTermMemory','lifeMemory','return ({'+source.slice(start,end)+'})')(cfg,binding,()=>account,{current:()=>true},reflection,memory,gateway)
  const hostStart=source.indexOf('    runOwnerChat:async(',end),hostEnd=source.indexOf('    // The planner can prioritize',hostStart)
  const host=new Function('cfg','refreshCfg','isLocalOwnerContactScope','trustedLifeAccountTag','accountBinding','mainSessionBridge','return ({'+source.slice(hostStart,hostEnd)+'}).runOwnerChat')(cfg,()=>{},()=>false,()=>account,binding,bridge)
  const remove=()=>assert.equal(memory.remove(saved[0].id),true)
@@ -682,7 +682,7 @@ for(const [mode,branch] of [...['send','skip','unsettled','zero-yield','deleted-
   for(const op of ['retain','release']){
    clock+=45*60_000
    const nextStore=createLifeOpportunities({stateDir:dir,getCredential:()=>({}),getAccountTag:()=>account,now:()=>clock})
-   const next=createAutonomousPlanner({dataDir:dir,getConfig:()=>cfg,now:()=>clock,getLifeAccountTag:()=>account,getLifeAccountGeneration:()=>generation,getTodos:()=>[],getLifeReflectionContext:adapter,getLifePublicWords:publicWords,
+   const next=createAutonomousPlanner({dataDir:dir,getConfig:()=>cfg,now:()=>clock,getLifeAccountTag:()=>account,getLifeAccountGeneration:()=>generation,getTodos:()=>[],getLifeReflectionContext:adapter,getLifePrivateRecognitionContexts:privateAdapter,getLifePublicWords:publicWords,
     getRetainedThoughts:s=>nextStore.retainedThoughts(s),updateRetainedThoughts:r=>nextStore.updateThoughts(r),
     invokeModel:async prompt=>{privateCalls++;assert.ok(prompt.includes(insight));assert.ok(!prompt.includes(privateInsight));assert.doesNotMatch(prompt,/"action":"(?:browse_home|talk_to_owner|search_public_topic)"/);const prior=nextStore.retainedThoughts(scope)[0];if(op==='release')assert.ok(prompt.includes(thought));return JSON.stringify({action:'consider_inner_life',intention_updates:[op==='retain'?{op,text:thought}:{op,id:prior.id}]})},
     executeRead:()=>assert.fail('private life cannot read platform'),updateTodo:()=>assert.fail('no task'),reflect:()=>assert.fail('no extra reflection'),runOwnerChat:()=>assert.fail('no extra contact')})

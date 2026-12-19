@@ -14,6 +14,9 @@ import {expandVideoObservationGroups,packVideoObservationGroups} from '../lib/vi
 import {fitDecayOffer,parseDecayCandidates} from '../lib/life-semantic-decay.mjs'
 import {createPrivateConversationExperiences} from '../lib/private-conversation-experiences.mjs'
 import {createLongTermMemory} from '../lib/long-term-memory.mjs'
+import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
+import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
+import {createLifeDecisionTrace} from '../lib/life-decision-trace.mjs'
 import {prepareGeneralExperience,validGeneralExperienceEpisode} from '../lib/life-general-experience.mjs'
 import {verifiedLifeActionEvent} from '../lib/life-action-memory.mjs'
 import {createBackup} from '../lib/data-backup.mjs'
@@ -226,4 +229,165 @@ for(const engine of ['json','sqlite'])test(engine+' long-term subjective recogni
  assert.deepEqual(read(),[]);assert.deepEqual(f.memory.activeRecognitions(),[])
  assert.equal(f.memory.addReflectedMemories([{text:insight,sourceKey:stored.sourceKey,candidateIds:stored.evidenceKeys,kind:'recognition',reflectionContinuity:stored.reflectionContinuity}]).added,0)
  assert.deepEqual(f.memory.activeRecognitions(),[]);assert.deepEqual(f.rows(),before)
+})
+
+for(const engine of ['json','sqlite'])test(engine+' real experience, retained thought and recognition remain distinct through later Life choices',async t=>{
+ const f=setup(t,engine,{realMemory:true}),insight='我体会到慢慢观察也能带来细微的乐趣',thought='想知道熟悉的事物为何有时会带来不同感受',revised='我更愿意保留对熟悉事物的好奇，不急着给体验下结论',nextThought='或许以后可以换个角度观察熟悉的事物'
+ f.reply(async prompt=>{const row=candidatesFrom(prompt)[0];return {memories:[{candidate_ids:[row.id],kind:'recognition',insight,evidence_quote:'讨论如何练习绘画',retention_reason:'这样的认识值得在日常观察中记住'}]}})
+ assert.equal((await f.run()).ok,true)
+ const original=f.memory.activeRecognitions()[0],originalEpisodes=f.rows(),reflectionCalls=f.calls
+ assert.ok(original);assert.equal(original.text,insight)
+ const cfg=Object.assign(f.conf,{lifeAgentMode:'active',autonomousPlannerEnabled:true,mainSessionMemorySemanticEnabled:true,
+  autonomousPlannerMinutes:5,autonomousPlannerDailyLimit:24,autonomousSocialAttentionDailyLimit:0,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24,
+  interactionRepliesEnabled:false,homeRecommendationsEnabled:false})
+ const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const from=source.indexOf('    getLifeRecognitionContext:'),to=source.indexOf('    runOwnerChat:',from)
+ assert.ok(from>0&&to>from)
+ const makeAdapters=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeReflection','longTermMemory','lifeMemory','return ({'+source.slice(from,to)+'})')
+ let external=0,recalled=0
+ const forbidden=()=>{external++;throw Error('unexpected external execution')}
+ const ledger=()=>createLifeOpportunities({stateDir:f.root,getCredential:()=>null,getAccountTag:()=>A,getThoughtScope:()=>A,now:f.now})
+ const generation=1
+ const round=async (answer,{mixed=false,advance=true}={})=>{
+  if(advance)f.advance(f.now()+DAY)
+  const store=ledger(),prompts=[],traces=createLifeDecisionTrace({dataDir:f.root,getAccountTag:()=>A,now:f.now})
+  const adapters=makeAdapters(cfg,{generation:()=>generation,status:()=>({blocked:false})},()=>A,{current:()=>true},f.reflection,f.memory,f.g)
+  const planner=createAutonomousPlanner({dataDir:f.root,getConfig:()=>cfg,now:f.now,getTodos:()=>[],getLifeAccountTag:()=>A,getLifeAccountGeneration:()=>generation,
+   getOwnerChatReadiness:()=>mixed?{eligible:true,mainAvailable:true,idleEligible:true,idleSourceKey:'test-idle'}:{eligible:false},
+   getLifeVoice:()=> '同一角色语境',getRetainedThoughts:s=>store.retainedThoughts(s),hasRetainedThoughts:s=>store.hasRetainedThoughts(s),updateRetainedThoughts:r=>store.updateThoughts(r),
+   ...adapters, getLifeOwnerExpressionRecall:async()=>{recalled++;return null},runOwnerChat:forbidden,executeRead:forbidden,updateTodo:forbidden,reflect:forbidden,runLifeCapability:forbidden,
+   beginDecisionTrace:args=>traces.begin(args),invokeModel:async prompt=>{prompts.push(prompt);return JSON.stringify(answer(prompt,prompts.length))}})
+  const receipt=await planner.tick()
+  return {receipt,prompts,trace:traces.list().runs[0],adapters}
+ }
+ const first=await round(p=>{
+  assert.ok(p.includes(insight));assert.ok(!p.includes(thought))
+  return {action:'skip',intention_updates:[{op:'retain',text:thought}]}
+ },{mixed:true,advance:false})
+ assert.equal(first.receipt.result,'voluntary-rest',JSON.stringify(first.receipt));assert.equal(first.receipt.thoughtReceipt.status,'saved');assert.equal(first.prompts.length,1)
+ const saved=ledger().retainedThoughts(A)[0];assert.equal(saved.text,thought)
+ const second=await round((p,step)=>{
+  if(step===1){assert.ok(p.includes(insight));assert.ok(!p.includes(thought)&&!p.includes(saved.id));return {action:'consider_inner_life'}}
+  assert.ok(p.includes(insight)&&p.includes(thought)&&p.includes(saved.id)&&p.includes(original.id))
+  assert.match(p,/【可重新考虑的主观认识】/)
+  assert.match(p,/不改变原证据/)
+  assert.match(p,/自主想法、真实经历、当前感受与长期主观认识可以自然联系/)
+  return {action:'consider_inner_life',recognition_update:{op:'revise',id:original.id,text:revised}}
+ },{mixed:true})
+ assert.equal(second.receipt.result,'inner-life-considered',JSON.stringify(second.receipt));assert.equal(second.prompts.length,2)
+ assert.ok(second.trace.steps.some(s=>s.kind==='recognition-update'&&s.code==='recorded'))
+ const updated=f.memory.activeRecognitions()[0]
+ assert.equal(updated.id,original.id);assert.equal(updated.text,revised);assert.equal(updated.activationAnchor,original.activationAnchor);assert.deepEqual(updated.evidenceKeys,original.evidenceKeys)
+ assert.deepEqual(ledger().retainedThoughts(A),[saved]);assert.deepEqual(f.rows(),originalEpisodes)
+ assert.equal(second.adapters.getLifeReflectionContext({accountTag:A}),null)
+ assert.equal(second.adapters.getLifeRecognitionContext({accountTag:A,limit:2}),null)
+ assert.ok(!f.memory.activeMemories().some(r=>r.id===original.id))
+ f.reopen()
+ // An ordinary decision after restart cannot use the privately revised
+ // recognition or the old thought, even with an actual activity available.
+ const later=await round(p=>{
+  for(const text of [insight,revised,thought,original.id,saved.id])assert.ok(!p.includes(text))
+  return {action:'skip'}
+ },{mixed:true})
+ assert.equal(later.receipt.result,'voluntary-rest');assert.equal(later.prompts.length,1)
+ // The original unprompted quiet window can reconsider the same recognition
+ // and thought. Neither requires an update; no action arises from recalling.
+ const quiet=await round(p=>{
+  assert.ok(p.includes(revised)&&p.includes(thought)&&p.includes(original.id)&&p.includes(saved.id))
+  assert.match(p,/不改变原证据/)
+  return {action:'consider_inner_life'}
+ })
+ assert.equal(quiet.receipt.result,'inner-life-considered');assert.equal(quiet.prompts.length,1)
+ assert.equal(f.memory.activeRecognitions()[0].text,revised)
+ // A temporary future-facing thought may itself change independently of
+ // the already revised recognition, without turning into a TODO or action.
+ const thoughtRevision=await round(p=>{
+  assert.ok(p.includes(revised)&&p.includes(thought)&&p.includes(saved.id))
+  return {action:'consider_inner_life',intention_updates:[{op:'revise',id:saved.id,text:nextThought}]}
+ })
+ assert.equal(thoughtRevision.receipt.result,'inner-life-considered')
+ assert.equal(thoughtRevision.receipt.thoughtReceipt.status,'saved')
+ const newThought=ledger().retainedThoughts(A)[0]
+ assert.equal(newThought.id,saved.id);assert.equal(newThought.createdAt,saved.createdAt);assert.equal(newThought.text,nextThought)
+ assert.equal(f.memory.activeRecognitions()[0].text,revised)
+ const release=await round(p=>{
+  assert.ok(p.includes(revised)&&p.includes(nextThought)&&!p.includes(thought))
+  return {action:'consider_inner_life',recognition_update:{op:'release',id:original.id}}
+ })
+ assert.equal(release.receipt.result,'inner-life-considered');assert.equal(release.prompts.length,1)
+ assert.ok(release.trace.steps.some(s=>s.kind==='recognition-update'&&s.code==='recorded'))
+ assert.deepEqual(f.memory.activeRecognitions(),[])
+ assert.deepEqual(ledger().retainedThoughts(A),[newThought]);assert.deepEqual(f.rows(),originalEpisodes)
+ assert.equal(external,0);assert.equal(recalled,0);assert.equal(f.calls,reflectionCalls)
+ for(const run of [first,second,later,quiet,thoughtRevision,release])for(const text of [thought,insight,revised,nextThought,saved.id,original.id])assert.ok(!JSON.stringify(run.trace).includes(text))
+})
+
+for(const engine of ['json','sqlite'])test(engine+' private recognition selection shares two live slots by original review time, never public quota or revision time',async t=>{
+ const f=setup(t,engine,{realMemory:true})
+ const texts=['我愿意在独特的手工劳动中留意耐心','我发现分辨不同观点能帮助理解交流','我发现熟悉的学习过程也能唤起新的好奇','我体会到尝试陌生方法也能带来启发']
+ const restricted=['我愿意给缓慢完成的事情更多空间','我想把好奇保留在不急于得到结论的观察中']
+ const cfg=Object.assign(f.conf,{lifeAgentMode:'active',autonomousPlannerEnabled:true,mainSessionMemorySemanticEnabled:true,
+  autonomousPlannerMinutes:5,autonomousPlannerDailyLimit:24,autonomousSocialAttentionDailyLimit:0,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24,
+  interactionRepliesEnabled:false,homeRecommendationsEnabled:false})
+ const src=readFileSync(new URL('../index.js',import.meta.url),'utf8'),from=src.indexOf('    getLifeRecognitionContext:'),to=src.indexOf('    runOwnerChat:',from)
+ const build=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeReflection','longTermMemory','lifeMemory','return ({'+src.slice(from,to)+'})')
+ let account=A,generation=1
+ const adapters=()=>build(cfg,{generation:()=>generation,status:()=>({blocked:false})},()=>account,{current:()=>true},f.reflection,f.memory,f.g)
+ const stored=[]
+ for(let i=0;i<texts.length;i++){
+  f.advance(T+i*DAY)
+  const insight=texts[i]
+  f.reply(async prompt=>{const row=candidatesFrom(prompt)[0];return {memories:[{candidate_ids:[row.id],kind:'recognition',insight,evidence_quote:'讨论如何练习绘画',retention_reason:'这样的认识值得在日常观察中记住'}]}})
+  const settled=await f.run();assert.equal(settled.ok,true)
+  const row=f.memory.activeRecognitions().find(r=>r.text===insight);assert.ok(row,JSON.stringify(settled));stored.push(row)
+  if(i===0){
+   const context=adapters().getLifePrivateRecognitionContexts({accountTag:A}).publicReflections
+   assert.equal(context.updateRecognition({op:'revise',id:row.id,text:restricted[0]},()=>true).ok,true)
+  }
+ }
+ const raw=ids=>f.reflection.privateInsightContext({getMemories:f.memory.activeMemories,getRecognitions:f.memory.activeRecognitions,ids})
+ assert.deepEqual(raw().map(r=>r.id),[stored[3].id,stored[2].id])
+ f.advance(T+4*DAY)
+ const last=adapters().getLifePrivateRecognitionContexts({accountTag:A})
+ assert.equal(last.publicReflections.updateRecognition({op:'revise',id:stored[2].id,text:restricted[1]},()=>true).ok,true)
+ assert.equal(last.publicReflections.isCurrent(),false,'old offered proof cannot be reused after legitimate private revision')
+ const selected=raw();assert.deepEqual(selected.map(r=>r.id),[stored[3].id,stored[2].id])
+ assert.deepEqual(raw(selected.map(r=>r.id)),selected)
+ const before=adapters(),privateView=before.getLifePrivateRecognitionContexts({accountTag:A})
+ assert.deepEqual(privateView.publicReflections.rows.map(r=>r.insight),[texts[3]])
+ assert.deepEqual(privateView.subjectiveRecognitions.rows.map(r=>r.insight),[restricted[1]])
+ assert.deepEqual(before.getLifeReflectionContext({accountTag:A}).rows.map(r=>r.insight),[texts[3],texts[1]])
+ assert.equal(before.getLifeRecognitionContext({accountTag:A,limit:2}),null)
+ let privateReads=0,external=0
+ const forbidden=()=>{external++;throw Error('unexpected outside choice')}
+ for(const mixed of [false,true]){
+  f.advance(f.now()+DAY)
+  const prompts=[],adapter=adapters(),store=createLifeOpportunities({stateDir:f.root,getCredential:()=>null,getAccountTag:()=>A,getThoughtScope:()=>A,now:f.now})
+  const planner=createAutonomousPlanner({dataDir:f.root,getConfig:()=>cfg,now:f.now,getTodos:()=>[],getLifeAccountTag:()=>A,getLifeAccountGeneration:()=>generation,
+   getOwnerChatReadiness:()=>mixed?{eligible:true,mainAvailable:true,idleEligible:true,idleSourceKey:'test-idle'}:{eligible:false},
+   ...adapter,getLifePrivateRecognitionContexts:r=>{privateReads++;return adapter.getLifePrivateRecognitionContexts(r)},
+   getRetainedThoughts:s=>store.retainedThoughts(s),hasRetainedThoughts:s=>store.hasRetainedThoughts(s),updateRetainedThoughts:r=>store.updateThoughts(r),
+   runOwnerChat:forbidden,executeRead:forbidden,updateTodo:forbidden,reflect:forbidden,
+   invokeModel:async p=>{prompts.push(p);return '{"action":"consider_inner_life"}'}})
+  const result=await planner.tick();assert.equal(result.result,'inner-life-considered',JSON.stringify(result));assert.equal(prompts.length,mixed?2:1)
+  if(mixed){
+   assert.ok(prompts[0].includes(texts[3])&&prompts[0].includes(texts[1]))
+   for(const p of restricted)assert.ok(!prompts[0].includes(p))
+  }
+  const inner=prompts.at(-1);assert.ok(inner.includes(texts[3])&&inner.includes(restricted[1]))
+  for(const p of [restricted[0],texts[0],texts[1],texts[2],'selectionAt','sourceIds','proof'])assert.ok(!inner.includes(p),p)
+ }
+ assert.equal(privateReads,2);assert.equal(external,0)
+ // Loss of the exact original evidence invalidates the selected snapshot.
+ const proof=f.reflection.list('all').find(r=>stored[2].evidenceKeys.includes(r.id));assert.ok(proof)
+ // Use the actual evidence gateway to resolve the underlying episode ID.
+ const evidence=f.g.reflectionEvidence([proof.key],{visibility:'public-event'})[0];assert.ok(evidence)
+ f.replace(f.rows().filter(r=>r.id!==evidence.id))
+ assert.equal(privateView.subjectiveRecognitions.isCurrent(),false)
+ assert.deepEqual(raw().map(r=>r.id),[stored[3].id,stored[1].id])
+ assert.equal(privateView.subjectiveRecognitions.updateRecognition({op:'release',id:stored[2].id},()=>true).ok,false)
+ const live=adapters().getLifePrivateRecognitionContexts({accountTag:A});assert.ok(live)
+ account=B;generation++;f.switchAccount(B)
+ assert.equal(live.publicReflections.isCurrent(),false)
+ assert.equal(adapters().getLifePrivateRecognitionContexts({accountTag:A}),null)
 })
