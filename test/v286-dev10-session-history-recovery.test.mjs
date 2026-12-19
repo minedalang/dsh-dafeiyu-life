@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
+import fs,{mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
+import {syncBuiltinESMExports} from 'node:module'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {gunzipSync} from 'node:zlib'
@@ -116,6 +117,45 @@ test('crash after durable outbox admission but before turn checkpoint recovers e
  m.unblock();assert.equal((await m.coordinator.flush()).ok,true)
  await f.source.recoverPending();ledger=f.ledger();assert.equal(ledger.closedReceipts.length,0);assert.equal(ledger.uncertain,1);assert.equal(f.source.status().recoveryEvidence.queuedReceiptProofsPending,0)
  assert.equal((await f.tick(()=>assert.fail('attempted turn must never replay'))).skipped,'no-new-turn')
+})
+
+for(const failedAuthority of ['outbox-readback','receipt-attachment'])test('temporary '+failedAuthority+' failure cannot erase the original attempted source before exact recovery',async t=>{
+ const f=fixture(t),m=realMemory(f,t,{fail:true})
+ f.setConfirm(input=>m.gateway.confirmMainSessionSettlements(input))
+ f.setDiscover(async input=>[...m.gateway.discoverMainSessionSettlementReceipts(input),...await m.coordinator.discoverPendingMainSessionSettlementReceipts(input)])
+ f.restart();f.turn(1);f.source.finishPendingTurn=()=>false
+ const model=()=>JSON.stringify({experiences:[{kind:'mutual',text:summary,memory_kind:'learning',evidence:['1','3']}]})
+ assert.equal((await f.tick(model,input=>m.memory.rememberCompletedExperience(input))).persistence.queued,1)
+ const old=f.ledger().turns[0];assert.equal(old.state,'attempted');assert.equal(old.sources.length,1)
+ const open=fs.openSync,close=fs.closeSync,sync=fs.fsyncSync,opened=new Map()
+ let active=true,failures=0
+ fs.openSync=function(path,...args){const fd=open.call(this,path,...args);opened.set(fd,String(path));return fd}
+ fs.closeSync=function(fd){opened.delete(fd);return close.call(this,fd)}
+ fs.fsyncSync=function(fd){
+  const path=opened.get(fd)
+  const match=failedAuthority==='outbox-readback'?path===m.coordinator.file:
+   path?.startsWith(join(f.root,MAIN_SESSION_RECOVERY_FILE)+'.')&&path.endsWith('.tmp')&&readFileSync(path,'utf8').includes('"receipts"')
+  if(active&&match){failures++;throw Object.assign(Error('fixture receipt flush failure'),{code:'EIO'})}
+  return sync.call(this,fd)
+ }
+ syncBuiltinESMExports()
+ try{
+  f.restart();await f.source.recoverPending()
+  assert.ok(failures>0);assert.equal(f.ledger().floor,old.from);assert.deepEqual(f.ledger().turns[0].sources,old.sources)
+  assert.equal(f.ledger().turns[0].state,'attempted');assert.equal(f.ledger().turns[0].receipts,undefined)
+  f.restart();await f.source.recoverPending()
+  assert.deepEqual(f.ledger().turns[0].sources,old.sources);assert.equal(f.ledger().floor,old.from)
+  f.turn(2)
+  active=false
+  await f.source.recoverPending();let models=0
+  for(let i=0;i<3;i++)await f.tick(async prompt=>{models++;assert.doesNotMatch(prompt,/星星 1/);assert.match(prompt,/星星 2/);return '{"experiences":[]}'})
+  let ledger=f.ledger();assert.equal(models,1);assert.equal(ledger.floor,12)
+  assert.equal(ledger.closedReceipts.length,1);assert.equal(ledger.closedReceipts[0].proofs.length,1);assert.equal(ledger.uncertain,1)
+  assert.equal(f.source.status().recoveryEvidence.queuedReceiptProofsPending,1)
+  m.unblock();assert.equal((await m.coordinator.flush()).ok,true)
+  await f.source.recoverPending();ledger=f.ledger();assert.equal(ledger.closedReceipts.length,0);assert.equal(ledger.uncertain,1)
+  assert.equal((await f.tick(()=>assert.fail('attempted turn must not replay'))).skipped,'no-new-turn')
+ }finally{fs.openSync=open;fs.closeSync=close;fs.fsyncSync=sync;syncBuiltinESMExports()}
 })
 
 test('crash-window receipt is also recovered when the outbox completed before replay-ledger restart',async t=>{
