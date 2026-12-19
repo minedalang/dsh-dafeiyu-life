@@ -120,7 +120,7 @@ test('production host discovery + original queue, cursor, Life reply and schedul
     logger:quiet})
  }
  const waitIdle=async()=>{for(let i=0;i<200&&scheduler.status().working;i++)await new Promise(r=>setTimeout(r,5));assert.equal(scheduler.status().working,false)}
- const add=(uid,key,ts=clock)=>remote.set(uid,[{fromMe:false,key,ts,text:'真实来信',kind:1}])
+ const add=(uid,key,ts=clock)=>remote.set(uid,[{fromMe:false,key,ts:ts>=1e11?Math.floor(ts/1000):ts,text:'真实来信',kind:1}])
  try{
   add('43','baseline');wire=[row(43,clock),row(0)]
   setup();scheduler.start();await waitIdle()
@@ -135,8 +135,10 @@ test('production host discovery + original queue, cursor, Life reply and schedul
   await scheduler.tick();assert.equal(await engine.needsBootstrap(),false)
   assert.equal(q.hasFullDiscoveryGap(scope),false);const baselineCursor=q.readDiscoveryCursor(scope)
   assert.equal(baselineCursor,stamp*1000);assert.equal(models,0)
-  // A corrupt row can no longer prevent a valid, authorized fresh contact.
-  clock+=61*60_000;add('47','fresh');add('48','denied',clock-1000);wire=[row(47,clock),row(48,clock-1000),row(0),row(43,stamp)]
+  // A known contact has a durable earlier boundary; a genuinely newer
+  // inbound turn may pass the strict historical-replay fence.
+  clock+=61*60_000;c.observed({uid:'47',lastTs:Math.floor(clock/1000)-2,unread:0});c.commit()
+  add('47','fresh');add('48','denied',clock-1000);wire=[row(47,clock),row(48,clock-1000),row(0),row(43,stamp)]
   await scheduler.tick();assert.deepEqual(sent,['47']);assert.equal(models,1)
   assert.equal(q.hasFullDiscoveryGap(scope),true);assert.equal(q.readDiscoveryCursor(scope),baselineCursor)
   assert.equal(scheduler.status().checks.dmDetails.lastResult,'partial')

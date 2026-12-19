@@ -86,7 +86,7 @@ test('正常停机后，即使其他设备清空未读，旧会话变化仍进�
 test('50条窗口比持久游标更新且无重叠，即使未读为零也留历史缺口',async()=>{
  const at=1800000000000,observed=[],deferred=[]
  const queue={hasPending:()=>true,select:rows=>rows,defer:(uid,reason)=>deferred.push([uid,reason]),complete:()=>assert.fail('不得完成缺口')}
- const rows=await collectDmInbox({ownUid:'1',now:()=>at,sessions:[{uid:2,unread:0,lastTs:at/1000}],coverageBoundary:()=>at/1000-100,
+ const rows=await collectDmInbox({ownUid:'1',now:()=>at,sessions:[{uid:2,unread:0,lastTs:at/1000}],coverageBoundary:()=>at/1000-50,
   detailQueue:queue,readConversation:async()=>Array.from({length:50},(_,i)=>({fromMe:false,key:'valid-'+i,ts:at/1000-i,text:'in'})),
   onRead:s=>observed.push(s),logger:{warn(){}}})
  assert.equal(rows.length,50);assert.deepEqual(observed,[]);assert.deepEqual(deferred,[['2',{coverage:'window-gap'}]])
@@ -98,4 +98,28 @@ test('重复消息身份的详情窗口不得提交游标或进入 Life',async()
   {fromMe:false,key:'same',ts:1800000000,text:'one'},{fromMe:false,key:'same',ts:1800000001,text:'two'}],
   onRead:s=>observed.push(s),logger:{warn(){}}})
  assert.deepEqual(rows,[]);assert.deepEqual(observed,[]);assert.deepEqual(deferred,[['2',{coverage:'invalid-window'}]])
+})
+
+
+test('持久会话边界之前的历史消息不因消息 ID 变化重新进入 Life',async()=>{
+ const at=1800000000000,looked=[]
+ const rows=await collectDmInbox({ownUid:'1',now:()=>at,sessions:[{uid:2,unread:0,lastTs:at/1000}],
+   coverageBoundary:()=>at/1000-50,
+   readConversation:async uid=>{looked.push(uid);return [
+     {fromMe:false,key:'legacy-key',ts:at/1000-90,text:'旧话题'},
+     {fromMe:false,key:'new-seq-key',ts:at/1000-1,text:'真正的新消息'},
+   ]}})
+ assert.deepEqual(looked,['2'])
+ assert.equal(rows.length,1)
+ assert.equal(rows[0].text,'真正的新消息')
+})
+
+test('没有可信会话边界时首轮详情只建立基线，不把历史窗口当新私信',async()=>{
+ const at=1800000000000,observed=[]
+ const rows=await collectDmInbox({ownUid:'1',now:()=>at,sessions:[{uid:2,unread:0,lastTs:at/1000}],
+   coverageBoundary:()=>0,
+   readConversation:async()=>[{fromMe:false,key:'old-window',ts:at/1000-10,text:'可能是旧历史'}],
+   onRead:s=>observed.push(s.uid)})
+ assert.deepEqual(rows,[])
+ assert.deepEqual(observed,[2])
 })

@@ -5323,7 +5323,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         ownUid:String(cred.dedeuserid),whitelist,readConversation:uid=>{
           accountBinding.assertReady()
           return readDmDetail(cred,uid,50,{notification:true})
-        },maxSessions:1,failClosed:true,onConversation,logger:{warn:msg=>log(msg)}})
+        },maxSessions:1,failClosed:true,coverageBoundary:cursor.coverageBoundary,onConversation,logger:{warn:msg=>log(msg)}})
       :await collectDmInbox({
       sessions, ownUid: Number(cred.dedeuserid), whitelist,knownContactUids,preferKnown:true,priorityTried:snapshot?.priorityTried,
       readConversation: (uid) => {accountBinding.assertReady();return readDmDetail(cred,uid,50,{notification:true})},
@@ -5915,6 +5915,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     getRelationshipStage:uid=>{try{return existingRelationshipIndex()?.get(uid,relationshipOptions())?.stage||'new'}catch{return 'new'}},
     selfUid: () => String(dmCred(stateDir)?.dedeuserid || ''),
     fetchIncoming: getNewDmMessages,
+    getInboundFreshnessBoundary:uid=>{
+      const lastTs=dmPollCursor.coverageBoundary({uid})
+      const timestampMs=Number.isSafeInteger(lastTs)&&lastTs>0?(lastTs<1e11?lastTs*1000:lastTs):0
+      return timestampMs>0?{known:true,timestampMs}:{known:false,timestampMs:0}
+    },
     fetchContactSnapshot:fetchDmContactSnapshot,
     captureSendReceiptInspection:accountUid=>{
       const scope=trustedLifeAccountTag(),generation=accountBinding.generation()

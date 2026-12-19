@@ -457,3 +457,17 @@ test('完整发现失败仅报告字段类别，不结算读取或推进游标',
   assert.equal(success,1);assert.equal(cursor,123)
  }finally{globalThis.fetch=original}
 })
+
+
+test('私信消息身份优先使用稳定 msg_seqno，并与旧 msg_key 命名空间隔离',async()=>{
+ const original=globalThis.fetch
+ globalThis.fetch=async()=>({status:200,json:async()=>({code:0,data:{messages:[
+  {msg_type:1,sender_uid:42,timestamp:1800000001,msg_key:7701519727313144000,msg_seqno:2686738485997569,content:JSON.stringify({content:'seq'})},
+  {msg_type:1,sender_uid:42,timestamp:1800000000,msg_key:'legacy-string-key',content:JSON.stringify({content:'key'})},
+ ]}})})
+ try{
+  const rows=await fetchMsgs({sessdata:'test',dedeuserid:7},42,10)
+  assert.equal(rows.find(r=>r.text==='seq').key,'seq:2686738485997569')
+  assert.equal(rows.find(r=>r.text==='key').key,'key:legacy-string-key')
+ }finally{globalThis.fetch=original}
+})

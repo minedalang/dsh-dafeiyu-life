@@ -53,7 +53,7 @@ test('metadata ledger stores no private content and holds a crashed model lease 
  now+=5*60_000;
  assert.equal(l().eligible('200','m1'),true);
  const raw=await readFile(join(d,'dm-life-inbox.json'),'utf8');assert.equal(raw.includes('THIS_IS_PRIVATE'),false);
- assert.deepEqual(Object.keys(JSON.parse(raw).rows[0]).sort(),['at','attempts','id','retryAt','sourceAt','status','uid']);
+ assert.deepEqual(Object.keys(JSON.parse(raw).rows[0]).sort(),['at','attempts','freshness','id','retryAt','sourceAt','status','uid']);
 });
 
 
