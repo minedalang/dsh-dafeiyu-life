@@ -218,7 +218,7 @@ test('dev.24 排队中的私信提炼捕获入队代际，不会借恢复后的�
  test('主人确认回复由原语义提炼消费，不再独立按感想措辞写经历',async()=>{
  const src=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  const hook=src.slice(src.indexOf('onConfirmedReply:async({uid,text,eventId,at,receiptId='),src.indexOf('onReplyEmotion:',src.indexOf('onConfirmedReply:async({uid,text,eventId,at,receiptId=')))
- assert.ok(hook.length>0);assert.match(hook,/confirmedBubbles\).*?privateConversationExperiences\?\.observe/s)
+ assert.ok(hook.length>0);assert.doesNotMatch(hook,/privateConversationExperiences\?\.observe/);assert.match(src,/privateDmReceiptHandoff\.forTool\(toolName,args\)/);assert.match(src,/await confirmedDmMemory\(result\)/);assert.match(src,/observe:args=>privateConversationExperiences\?\.observe\(args\)/)
  assert.doesNotMatch(hook,/preparePrivateSelfExperience|recordEvents\(/)
  const s=setup({answer:({prompt})=>replyFor(prompt,{text:'这次我们交流了新作品里的颜色与构图，鱼鱼表达了想继续了解的倾向。'})})
  try{

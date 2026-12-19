@@ -14,7 +14,7 @@ const outgoing={key:'platform-reply-key',fromMe:true,ts:(ATT+1000)/1000,kind:1,t
 const eventKey=`dm:${PEER}:${SOURCE}:bubble:1`;
 const failed={ok:false,failureEvidence:{source:'dm-post',platformCode:12345,messagePresent:true},failureDiagnostic:{failure_stage:'send-exception',platform_code:12345,error_type:'ResponseCodeException'}};
 
-async function fixture(t,{withPost=true,remoteRows=[incoming],gate=true,fetchFails=false,cacheSnapshot=false,cacheIncompleteSnapshot=false,multipleUnknown=false,twoContacts=false,assertMarkerBeforeRead=false,automatic=false,dmBody,replyAction="reply",independent=false,reservationCrash=false,confirmedTx=false,banFailure=false}={}){
+async function fixture(t,{withPost=true,remoteRows=[incoming],gate=true,fetchFails=false,cacheSnapshot=false,cacheIncompleteSnapshot=false,multipleUnknown=false,twoContacts=false,assertMarkerBeforeRead=false,automatic=false,dmBody,replyAction="reply",independent=false,reservationCrash=false,confirmedTx=false,banFailure=false,observeDelivered=null}={}){
  const dir=mkdtempSync(join(tmpdir(),'dsh-auto-unknown-check-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
  let clock=ATT,account=ME,revision=1,reads=0,models=0,sends=0,gateAllowed=gate,enabled=true;const sentEvents=[];
  const tx=createSocialSendTransaction({dataDir:dir,getAccountTag:()=>A,now:()=>clock});
@@ -45,6 +45,7 @@ async function fixture(t,{withPost=true,remoteRows=[incoming],gate=true,fetchFai
    fetchContactSnapshot:async()=>{reads++;if(assertMarkerBeforeRead){const current=JSON.parse(readFileSync(stateFile,'utf8')).people[PEER].automaticSendCheck;assert.equal(current.status,'attempted');assert.equal(current.sourceMessageId,SOURCE);assert.equal(current.body,undefined);assert.equal(current.platformMessageKey,undefined)}if(fetchFails)throw Error('private platform failure');return remoteRows},
    captureSendReceiptReview:()=>{const captured=revision,scope=A;const current=()=>captured===revision&&account===ME&&scope===A;return {revision:captured,
      inspect:args=>current()?tx.inspectEvent({channel:'dm',eventKey:key(args),expectedScope:scope}):null,
+     ...(observeDelivered?{observeDelivered:async row=>{assert.equal(tx.inspectEvent({channel:'dm',eventKey,expectedScope:scope}).state,'reviewed-delivered');return observeDelivered(row)}}:{}),
      ...(automatic?{settleAutomatic:args=>current()?tx.reconcileDmEvent({channel:'dm',eventKey:key(args),expectedScope:scope,expectedFinishedAt:args.expectedFinishedAt,resolution:args.resolution,platformMessageKey:args.platformMessageKey,platformText:args.platformText}):null}:{}),
      settle:args=>current()?tx.reviewEvent({channel:'dm',eventKey:key(args),expectedScope:scope,expectedFinishedAt:args.expectedFinishedAt,resolution:args.resolution,platformMessageKey:args.platformMessageKey,confirmed:args.confirmed}):null}},
    getAutomaticSendCheckReadGate:()=>({allowed:gateAllowed}),
@@ -218,4 +219,24 @@ test('historical platform ban is settled without Life continuation or resend',as
  assert.equal(readPerson(x).automaticRecovery,undefined);
  x.advance(91000);await x.make().poll();
  assert.deepEqual(x.stats(),{reads:1,models:0,sends:0});
+});
+
+for(const automatic of [true,false])test('确证送达的原气泡进入经历交接，核实预览和重复启动不重写：'+automatic,async t=>{
+ const handoffs=[],x=await fixture(t,{automatic,withPost:false,remoteRows:[incoming,outgoing],dmBody:outgoing.text,observeDelivered:async row=>handoffs.push(row)});
+ const engine=x.make();
+ if(automatic)await engine.poll()
+ else{
+  const preview=await engine.inspectContact(PEER);assert.equal(handoffs.length,0)
+  assert.equal((await engine.settleContactSend(PEER,preview.manualSendReview.token,preview.manualSendReview.resolution)).ok,true)
+ }
+ assert.deepEqual(handoffs,[{uid:PEER,receiptId:outgoing.key,text:outgoing.text,at:outgoing.ts*1000}])
+ await x.make().poll();assert.equal(handoffs.length,1);assert.equal(x.stats().sends,0);assert.equal(x.stats().models,0)
+});
+test('核实送达后的经历投影异常不改结算、不重发；无确证送达不提供经历',async t=>{
+ let calls=0;
+ const x=await fixture(t,{automatic:true,withPost:false,remoteRows:[incoming,outgoing],dmBody:outgoing.text,observeDelivered:async()=>{calls++;throw Error('buffer unavailable')}})
+ await x.make().poll();assert.equal(calls,1);assert.equal(readPerson(x).automaticSendCheck.status,'auto-delivered')
+ await x.make().poll();assert.equal(calls,1);assert.equal(x.stats().sends,0)
+ const y=await fixture(t,{automatic:true,withPost:false,remoteRows:[incoming,outgoing],dmBody:'wrong body',observeDelivered:async()=>assert.fail('ambiguous evidence must not project')})
+ await y.make().poll();assert.equal(readPerson(y).automaticSendCheck.status,'evidence-delivered')
 });

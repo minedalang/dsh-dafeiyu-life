@@ -62,13 +62,15 @@ test('friend private memory forgotten while model is considering cannot produce 
 test('production reply dispatch rechecks after MCP startup and retains caller request guard',async()=>{
  const {readFileSync}=await import('node:fs');const src=readFileSync(new URL('../index.js',import.meta.url),'utf8');
  const start=src.indexOf('  const call = async (toolName, args, opts) => {'),end=src.indexOf('  // Owner-only Debug uses',start);assert.ok(start>=0&&end>start);
- const cfg={masterEnabled:true,reply:true};let writes=0,mode='normal',during=()=>{};
- const client={call:async(name,args,opts)=>{await Promise.resolve();during();if(opts?.beforeRequest&&opts.beforeRequest(name,args)!==true)throw Error('guard rejected');writes++;return {success:true}}};
- const scope={mode:'normal',revision:1};const deps={accountBinding:{enterPlatformOperation:()=>()=>{},assertReady(){}},platformReady:()=>true,integrationAvailable:()=>true,getSessionIntegration:()=>scope,automaticSession:{current:()=>true},refreshCfg(){},cfg,videoVisionState:{epoch:1},ensureMcp:async()=>client,mcp:client,mcpKey:'same',mcpKeyNow:()=> 'same',isReplyDispatch:()=>true,interactionRepliesAllowed:c=>c.reply,monitoredReadTools:new Set(),readToolAction:()=>null,readActionContext:{getStore:()=>null},dmSendWireDiagnostic:()=>'',log(){}};
+ const cfg={masterEnabled:true,reply:true,mainSessionMemoryEnabled:true};let writes=0,mode='normal',during=()=>{};const observations=[];
+ const {createPrivateDmReceiptHandoff}=await import('../lib/private-conversation-experiences.mjs');
+ const privateDmReceiptHandoff=createPrivateDmReceiptHandoff({getAccountTag:()=> 'a'.repeat(16),getAccountEpoch:()=>1,getRole:()=> 'friend',accountReady:()=>true,observe:async row=>{observations.push(row);return {ok:true}}});
+ const client={call:async(name,args,opts)=>{await Promise.resolve();during();if(opts?.beforeRequest&&opts.beforeRequest(name,args)!==true)throw Error('guard rejected');writes++;return {success:true,msg_key:'actual-dm-key'}}};
+ const scope={mode:'normal',revision:1};const deps={privateDmReceiptHandoff,accountBinding:{enterPlatformOperation:()=>()=>{},assertReady(){}},platformReady:()=>true,integrationAvailable:()=>true,getSessionIntegration:()=>scope,automaticSession:{current:()=>true},refreshCfg(){},cfg,videoVisionState:{epoch:1},ensureMcp:async()=>client,mcp:client,mcpKey:'same',mcpKeyNow:()=> 'same',isReplyDispatch:()=>true,interactionRepliesAllowed:c=>c.reply,monitoredReadTools:new Set(),readToolAction:()=>null,readActionContext:{getStore:()=>null},dmSendWireDiagnostic:()=>'',log(){}};
  const call=new Function(...Object.keys(deps),src.slice(start,end)+'\nreturn call;')(...Object.values(deps));
- await call('bili_send_message',{receiver_uid:456,text:'测试'});assert.equal(writes,1);
+ await call('bili_send_message',{receiver_uid:456,text:'测试'});assert.equal(writes,1);assert.equal(observations.length,1);assert.equal(observations[0].receiptId,'actual-dm-key');assert.equal(observations[0].expectedAccountTag,'a'.repeat(16));
  during=()=>{cfg.reply=false};await assert.rejects(call('bili_send_message',{receiver_uid:456,text:'测试'}));assert.equal(writes,1);
- cfg.reply=true;during=()=>{};await assert.rejects(call('bili_send_message',{receiver_uid:456,text:'测试'},{beforeRequest:()=>false}));assert.equal(writes,1);
+ cfg.reply=true;during=()=>{};await assert.rejects(call('bili_send_message',{receiver_uid:456,text:'测试'},{beforeRequest:()=>false}));assert.equal(writes,1);assert.equal(observations.length,1);
 });
 
 // Exercise the actual host sender, not a replacement implementation. The
@@ -78,7 +80,7 @@ test('production DM sender carries the live bubble guard into the actual request
  const src=readFileSync(new URL('../index.js',import.meta.url),'utf8');const start=src.indexOf('    send: async ({ uid, text, eventId, ownerIncoming, socialOwnerProof, lifeWillingnessProof, observationShare, validateRevisit'),end=src.indexOf('    onPendingAction:',start);assert.ok(start>=0&&end>start);
  const dir=mkdtempSync(join(tmpdir(),'dsh-bubble-host-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
  const socialSendTransaction=createSocialSendTransaction({dataDir:dir,getAccountTag:()=>A});let live=true,writes=0,lateRevoke=false;const settled=[];
- const deps={refreshCfg(){},cfg:{masterEnabled:true},socialSendOwner:()=>({ok:true,scope:A,owner:'life',generation:1}),lifeProofSettler:()=>status=>settled.push(status),lifeWillingness:{verify:()=>({ok:true})},runLifeSocialOperation:async(_opts,fn)=>fn(),dmCapabilityDenial:()=>null,cadenceSend:async(_opts,fn)=>fn(),socialDecisionOwnership:{route:()=>({ok:true})},socialSendTransaction,
+ const deps={refreshCfg(){},cfg:{masterEnabled:true},trustedLifeAccountTag:()=>A,accountBinding:{generation:()=>1,status:()=>({blocked:false})},socialSendOwner:()=>({ok:true,scope:A,owner:'life',generation:1}),lifeProofSettler:()=>status=>settled.push(status),lifeWillingness:{verify:()=>({ok:true})},runLifeSocialOperation:async(_opts,fn)=>fn(),dmCapabilityDenial:()=>null,cadenceSend:async(_opts,fn)=>fn(),socialDecisionOwnership:{route:()=>({ok:true})},socialSendTransaction,
  call:async(_tool,_args,options)=>{await Promise.resolve();if(lateRevoke)live=false;if(options?.beforeDispatch&&options.beforeDispatch()!==true)throw Error('guard refused before request');writes++;return {success:true}},extractBiliDmReceiptId:()=> 'receipt-1',lifeActionAttribution:{verified(){}},activityFeed:{publish(){}},socialInteractionCoordinator:null,log(){}};
  const send=new Function(...Object.keys(deps),'return ({'+src.slice(start,end)+'}).send')(...Object.values(deps));
  const first=await send({uid:'456',text:'原首条',eventId:'message:bubble:1',validateSend:()=>live});assert.equal(first.ok,true);assert.equal(writes,1);

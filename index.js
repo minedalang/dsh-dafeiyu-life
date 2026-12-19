@@ -212,7 +212,7 @@ import {createLifeActionAttribution} from './lib/life-action-attribution.mjs'
 import {createLifeActionRecords} from './lib/life-action-records.mjs'
 import {eligibleLifeEpisodeSources} from './lib/life-episode-entrypoints.mjs'
 import {preparePrivateImageObservation} from './lib/life-private-policy.mjs'
-import {createPrivateConversationExperiences,createMainSessionExperienceConsumer} from './lib/private-conversation-experiences.mjs'
+import {createPrivateDmReceiptHandoff,createPrivateConversationExperiences,createMainSessionExperienceConsumer} from './lib/private-conversation-experiences.mjs'
 import { createMemoryConsolidator } from './lib/memory-consolidation.mjs'
 import { createOwnerCommentAgent } from './lib/owner-comment-agent.mjs'
 import { createEmotionRecall } from './lib/emotion-recall.mjs'
@@ -1683,8 +1683,7 @@ function reportMeta() {
         if(String(cfg.dmOwnerUid||'')!==String(uid))return // 主人身份切换后禁止向新的私密域投影旧会话
         const stored=ownerDmAgent.rememberConfirmedOutbound({uid,text,at})
         if(stored?.ok!==true)log('回访已发送，主人短期对话未能归档到当前 UID')
-        if(sentReceiptId&&accountTag===scope&&accountEpoch===accountBinding.generation()&&!accountBinding.status().blocked)
-          await privateConversationExperiences?.observe({uid,role:'owner',direction:'outgoing',eventId:'bili-dm:'+sentReceiptId,receiptId:sentReceiptId,text,at,expectedAccountTag:accountTag})
+        // Text already entered the common MCP receipt handoff.
       }else if(channel==='comment'&&/^BV[0-9A-Za-z]{10}$/.test(String(commentBvid||''))&&/^[1-9]\d+$/.test(String(sentRpid||''))){
         await lifeMemoryCoordinator?.recordEvents([{
           kind:'comment',key:'todo-followup-comment:'+commentBvid+':'+sentRpid,bvid:commentBvid,
@@ -1873,6 +1872,12 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   const admittedOwnerFocusProofs=new WeakSet()
   let ownerGalleryFocusJob=null,ownerGalleryFocusBusy=false
   let privateConversationExperiences = null
+  const privateDmReceiptHandoff=createPrivateDmReceiptHandoff({
+    getAccountTag:()=>trustedLifeAccountTag(),getAccountEpoch:()=>accountBinding.generation(),
+    getRole:uid=>socialPolicyGate.actor(uid).role,accountReady:()=>{refreshCfg();return cfg.mainSessionMemoryEnabled===true&&!accountBinding.status().blocked},
+    observe:args=>privateConversationExperiences?.observe(args),
+    logger:{warn:message=>log(message)}
+  })
   let mainSessionExperienceConsumer = null
   let mainSessionRecoveryObserver = null
   let socialInteractionCoordinator = null
@@ -2299,6 +2304,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const currentDispatch=()=>{const p=getSessionIntegration();return p.mode===startMode.mode&&p.revision===startMode.revision&&automaticSession.current()}
     refreshCfg()
     if (cfg.masterEnabled !== true) throw new Error('大肥鱼已暂停：请先开启总开关')
+    const confirmedDmMemory=cfg.mainSessionMemoryEnabled===true&&['bili_send_message','bili_send_message_manual','bili_reply_existing_dm_manual'].includes(toolName)
+      ?privateDmReceiptHandoff.forTool(toolName,args):null
     const visualCall=toolName==='bili_preview_vision',visualEpoch=videoVisionState?.epoch
     const checkVision=()=>{if(visualCall&&!videoVisionCurrent(visualEpoch))throw new VideoReadFailure('vision-scope-changed','视频感知已关闭或执行范围已变化')}
     checkVision()
@@ -2360,6 +2367,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const alreadyReserved=action&&context.preReservedAction?.operation===action.operation&&context.preReservedAction?.target===action.target
     const result=action&&!alreadyReserved?await readActionGate.run({...action,source:context.source,sourceId:context.sourceId,obligationId:context.obligationId},dispatch):await dispatch()
     checkVision()
+    // The platform receipt already exists. Await the original durable private
+    // buffer before returning it to the higher-level transaction/turn ledger.
+    // Failure never changes delivery and never retries a platform operation.
+    if(confirmedDmMemory)try{await confirmedDmMemory(result)}catch{log('私信经历交接异常（不含正文）')}
     if(toolName==='bili_user_dynamics'){
       const r=parseMaybeJson(result)
       if(r?.ok===true)try{log('公开动态读取计数（脱敏）：'+JSON.stringify({sourceCount:r.sourceCount??null,count:r.count??null,hasMore:r.hasMore??null,hasOffset:r.hasOffset??null,status:r.status||'read'}))}catch{}
@@ -5121,11 +5132,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         const scope=trustedLifeAccountTag()
         if(scope)lifeActionAttribution.verified({accountTag:scope,channel:'owner-dm',owner:'owner',
           sourceRef:'owner-dm-conversation:'+String(uid),receiptId:'bili-owner-dm:'+receiptId,action:'owner_dm_reply',kind:'social'})
-        if(scope)try{for(const bubble of confirmedBubbles){
-          if(scope!==trustedLifeAccountTag()||accountEpoch!==accountBinding.generation()||String(cfg.dmOwnerUid||'')!==String(uid)||accountBinding.status().blocked)break
-          await privateConversationExperiences?.observe({uid,role:'owner',direction:'outgoing',eventId:'bili-dm:'+bubble.receiptId,receiptId:bubble.receiptId,at:bubble.at,text:bubble.text,expectedAccountTag:scope})
-        }}
-        catch{log('主人私信确认表达暂存失败（不记录正文）')}
+        // Every actually dispatched text bubble is handed off by call(), not this batch ACK.
       }
       // The confirmed outgoing turn already enters the same private conversation
       // batch as the incoming evidence. Do not also derive an episode from words
@@ -5140,7 +5147,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       try{await privateConversationExperiences?.markSettled({uid,role:'owner'})}
       catch{log('主人私信自然收尾标记失败（不记录正文）')}
     },
-    onPrivateExperience:async({uid,text,eventId,at,messages})=>{
+    onPrivateExperience:async({uid,text,eventId,at,messages,accountTag,accountEpoch})=>{
+      const current=()=>accountTag===trustedLifeAccountTag()&&accountEpoch===accountBinding.generation()&&
+        !accountBinding.status().blocked&&String(uid)===String(cfg.dmOwnerUid||'')&&socialPolicyGate.actor(uid).role==='owner'
+      if(!current())return {ok:false,reason:'account-or-role-changed'}
       // The owner Agent is processed before the ordinary DM onIncoming callback.
       // Offer a bounded Life read-only opportunity without running any read here.
       if(String(uid)===String(cfg.dmOwnerUid||'')){
@@ -5153,7 +5163,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       // extraction (rather than keyword filters per incoming line) projects
       // only reviewed summaries into the EXISTING fading Life memory.
       try{for(const row of Array.isArray(messages)&&messages.length?messages:[{eventId,text,at}]){
-        const result=await privateConversationExperiences?.observe({uid,role:'owner',direction:'incoming',eventId:row.eventId,text:row.text,at:row.at})
+        if(!current())break
+        const result=await privateConversationExperiences?.observe({uid,role:'owner',direction:'incoming',eventId:row.eventId,text:row.text,at:row.at,expectedAccountTag:accountTag,isCurrent:current})
         if(result?.reason==='buffer-full')log('主人私信临时缓冲已满，未收录本条（不记录正文）')
       }}catch{log('主人私信临时经历暂存失败（不记录正文）')}
     },
@@ -5907,7 +5918,13 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       return {revision:generation,
         inspect:args=>current()?socialSendTransaction.inspectEvent({channel:'dm',eventKey:key(args),expectedScope:scope}):null,
         settle:args=>settle(args),
-        settleAutomatic:args=>settle(args,true)}
+        settleAutomatic:args=>settle(args,true),
+        // This callback receives only the exact text bubble from the original
+        // authenticated snapshot AFTER the existing review actually settled.
+        observeDelivered:async({uid,receiptId,text,at})=>{
+          if(!current()||accountBinding.status().blocked)return {ok:false,reason:'account-changed'}
+          return privateDmReceiptHandoff.capture({uid,accountTag:scope,accountEpoch:generation}).record({receiptId,text,at})
+        }}
     },
     // The same account-scoped read budget guards normal scans, fast checks
     // and authenticated Life continuation reads. No independent -509 lane.
@@ -5950,11 +5967,13 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(['owner','friend'].includes(role))try{await privateConversationExperiences?.markSettled({uid,role})}
       catch{log('私信收尾片段标记失败（不记录正文）')}
     },
-    onConfirmedMessage:async({uid,text,eventId,time,receiptId='',accountTag,accountEpoch})=>{
-      if(accountTag!==trustedLifeAccountTag()||accountEpoch!==accountBinding.generation()||accountBinding.status().blocked)return
+    onConfirmedMessage:async({uid,text,eventId,time,receiptId='',accountTag,accountEpoch,observationImage=false})=>{
+      // The text handoff is centralized at call(). Images have their original
+      // explicit confirmed-image marker, never an invented text body.
+      if(!observationImage||!receiptId||accountTag!==trustedLifeAccountTag()||accountEpoch!==accountBinding.generation()||accountBinding.status().blocked)return
       const role=socialPolicyGate.actor(uid).role
       if(['owner','friend'].includes(role))try{
-        await privateConversationExperiences?.observe({uid,role,direction:'outgoing',eventId,receiptId,text,at:time,expectedAccountTag:accountTag})
+        await privateConversationExperiences?.observe({uid,role,direction:'outgoing',eventId,receiptId,text,at:time,expectedAccountTag:accountTag,isCurrent:()=>accountTag===trustedLifeAccountTag()&&accountEpoch===accountBinding.generation()&&!accountBinding.status().blocked&&socialPolicyGate.actor(uid).role===role})
       }catch{log('私信确认回复暂存失败（不记录正文）')}
     },
     onIncoming:async({uid,text,messageId,time})=>{
@@ -5984,7 +6003,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const recorded=await socialInteractionCoordinator?.record({type:'incoming',source:'dm',eventKey:messageId,actorUid:uid,role,at:time,cognition,interest})
       if(!current())return recorded
       if(['owner','friend'].includes(role)&&socialPolicyGate.actor(uid).role===role)try{
-        const result=await privateConversationExperiences?.observe({uid,role,direction:'incoming',eventId:messageId,text,at:time,expectedAccountTag:accountTag})
+        const result=await privateConversationExperiences?.observe({uid,role,direction:'incoming',eventId:messageId,text,at:time,expectedAccountTag:accountTag,isCurrent:()=>current()&&socialPolicyGate.actor(uid).role===role})
         if(result?.reason==='buffer-full')log('私信经历临时缓冲已达到安全容量，未收录本条（不记录正文）')
       }catch{log('私信对话片段暂存失败（不记录正文）')}
       if(recorded?.ok===true&&current()){
@@ -6136,15 +6155,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         platformActions:!outboundTestScope(req)?createOwnerDmPlatformActions({source:{uid:String(req.uid),messageId:String(req.messageId||''),timestampMs:Number(req.timestampMs),text:String(req.text||'')},
           allowed:ownerPlatformAllowed,ledger:ownerDmActions,dispatch:(tool,args,opts)=>tool==='bili_reply_manual'?lifeSocialWrite('comment',()=>call(tool,args,opts)):
             tool==='bili_send_message_manual'?lifeSocialWrite('dm',()=>call(tool,args,opts)):call(tool,args,opts),
-          onConfirmedMessage:async({uid,text,receiptId,at})=>{
-            const scope=linkScope
-            if(!ownerPublicCurrent()||scope!==trustedLifeAccountTag()||linkEpoch!==accountBinding.generation()||accountBinding.status().blocked)return
-            const role=socialPolicyGate.actor(uid).role
-            if(!['owner','friend'].includes(role))return
-            try{await privateConversationExperiences?.observe({uid,role,direction:'outgoing',eventId:'bili-dm:'+receiptId,
-              receiptId,text,at,expectedAccountTag:scope})}
-            catch{log('主人私信明确委托的好友消息已发送，但私密经历暂存失败（不记录正文）')}
-          },
+          // The dispatch above uses the common MCP text-receipt handoff.
           friendTargets:()=>JSON.parse(normalizeFriendDirectory(cfg.friendDirectory)).filter(x=>x.dm===true).map(x=>({uid:String(x.uid)})),
           draftTargets:source=>dailyDynamic?.ownerDraftTargets(source)||[],
           publishDraft:(payload,current,consume)=>dailyDynamic?.sendDraft(payload.draftId,{manual:true,ownerDraftAdmission:{text:payload.text,current,consume}}),
@@ -7717,7 +7728,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // reflection model route summarizes closed/idle/capacity-bounded segments;
   // Life Reflection independently decides what becomes long-term knowledge.
   privateConversationExperiences=createPrivateConversationExperiences({
-    getSessionIntegration,runAutomatic:automaticSession.run,dataDir:stateDir,getAccountTag:trustedLifeAccountTag,getAccountEpoch:()=>accountBinding.generation(),getConfig:()=>cfg,
+    getSessionIntegration,runAutomatic:automaticSession.run,dataDir:stateDir,getAccountTag:trustedLifeAccountTag,getAccountEpoch:()=>accountBinding.generation(),getRole:uid=>socialPolicyGate.actor(uid).role,getConfig:()=>cfg,
     invokeModel:(prompt,maxChars)=>invokeInteractionPrompt(prompt,maxChars,{modelRoute:'reflection'}),
     recordEvents:(events,options)=>lifeMemoryCoordinator.recordEvents(events,options),
     confirmPrivateBatch:request=>lifeMemoryCoordinator.confirmPrivateBatch(request),
@@ -8538,7 +8549,6 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     catch{return {ok:false,uncertain:true,reason:'friend-send-outcome-unknown'}}
     if(sent?.ok===true){
       if(accountBinding.generation()===expectedGeneration&&trustedLifeAccountTag()===expectedScope)try{await socialInteractionCoordinator?.record({type:'outgoing-dm',source:'dm',role:'friend',actorUid:uid,eventKey:'friend-initiative:'+id,at:Date.now()})}catch{}
-      if(sent.receiptId&&accountBinding.generation()===expectedGeneration&&trustedLifeAccountTag()===expectedScope&&!accountBinding.status().blocked&&socialPolicyGate.actor(uid).role==='friend')try{await privateConversationExperiences?.observe({uid,role:'friend',direction:'outgoing',eventId:'friend-initiative:'+id,receiptId:sent.receiptId,text:message,expectedAccountTag:expectedScope})}catch{}
       return {ok:true,confirmed:true}
     }
     return {ok:false,uncertain:sent?.no_retry===true||sent?.uncertain===true,
@@ -8839,8 +8849,6 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
             ownerDmAgent.rememberConfirmedOutbound({uid,text:body,at:Date.now()})
             lifeActionAttribution.verified({accountTag:scope,channel:'owner-dm',owner:'life',sourceRef:'intention:'+exploration.episodeId,
               receiptId:'bili-owner-exploration:'+receiptId,action:'followup',kind:'social'})
-            if(receiptId&&current()&&scope===trustedLifeAccountTag()&&!accountBinding.status().blocked)
-              await privateConversationExperiences?.observe({uid,role:'owner',direction:'outgoing',eventId:'bili-dm:'+receiptId,receiptId,text:body,at:Date.now(),expectedAccountTag:scope})
           }})
       }
       const e=id==='owner-idle'?{kind:'self-initiated'}:id==='owner-silence'?{kind:'owner-silence'}:
@@ -9175,10 +9183,6 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
           if(scope===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked)try{await socialInteractionCoordinator?.record({type:'outgoing-dm',source:'dm',
             role:socialPolicyGate.actor(uid).role,actorUid:uid,eventKey:eventId,at:Date.now()})}
           catch(e){log('主动私信投影待补偿：'+String(e?.message||e))}
-          if(sent.receiptId&&scope===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked)try{
-            const role=socialPolicyGate.actor(uid).role
-            if(['owner','friend'].includes(role))await privateConversationExperiences?.observe({uid,role,direction:'outgoing',eventId,receiptId:sent.receiptId,text,expectedAccountTag:scope})
-          }catch{log('主动分享确认表达暂存失败（不记录正文）')}
           return {ok:true,receiptId:sent.receiptId}
         }
         return {ok:false,no_retry:true,error:String(sent?.error||'主动视频私信结果不确定，不允许重试')}

@@ -888,9 +888,34 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 subgraph ownerDmManualReceipt128["主人私信明确委托的好友私信回执"]
   ownerDmManualAction128["原主人私信有限行动：指定好友私信"]
   ownerDmManualReceipt128["真实平台接收者 + msg_key 核验"]
-  ownerDmManualPrivateBuffer128["原私密对话缓冲：按账号/收件人/真实回执去重"]
+  ownerDmManualPrivateBuffer128["MCP 文本回执统一交接：实际收件人/原账号代际与角色/物理消息键"]
 end
 ownerDmManualAction128 --> ownerDmManualReceipt128 --> ownerDmManualPrivateBuffer128
 %% @code ownerDmManualAction128 | lib/owner-dm-public-tools.mjs | async function execute(choice,metadata,isCurrent){
 %% @code ownerDmManualReceipt128 | lib/owner-dm-public-tools.mjs | extractBiliDmReceiptId(raw.receipt)
-%% @code ownerDmManualPrivateBuffer128 | index.js | onConfirmedMessage:async({uid,text,receiptId,at})=>{
+%% @code ownerDmManualPrivateBuffer128 | index.js | privateDmReceiptHandoff.forTool(toolName,args)
+
+%% §7.133：所有原 JS MCP 文本私信请求共用实际回执交接；旧发送入口不再重复投影文本。
+%% 原图片确认标记保持独立，仍非虚构正文。原自动与主人确认核实仅在真实结果已结算后按快照精确气泡交接。
+subgraph dmExperienceHandoff133["统一私信经历交接（不授权、不补发）"]
+  dmTextReceipt133["普通/主人/好友/待办/委托/主动分享：原 MCP 文本回执"]
+  dmReviewedReceipt133["原送达核实已结算：实际详情气泡"]
+  dmBufferAppend133["原私密缓冲短锁；与提炼模型等待解耦，核对原账号、角色、回执"]
+  dmOwnerInbound133["主人认证入站：原消息组、身份代际先于无关主 Session 读取"]
+end
+dmTextReceipt133 --> dmBufferAppend133 --> privateBuffer
+dmReviewedReceipt133 --> dmBufferAppend133
+dmOwnerInbound133 --> privateBuffer
+%% @code dmTextReceipt133 | lib/dm-send-receipt.mjs | export function confirmedDmTextReceipt
+%% @code dmTextReceipt133 | index.js | await confirmedDmMemory(result)
+%% @code dmReviewedReceipt133 | lib/dm-autoreply.mjs | const projectReviewedDelivery=async
+%% @code dmBufferAppend133 | lib/private-conversation-experiences.mjs | export function createPrivateDmReceiptHandoff
+%% @code dmBufferAppend133 | lib/private-conversation-experiences.mjs | const serializeAppend=
+%% @code dmOwnerInbound133 | lib/owner-dm-agent.mjs | await observeInput(visualEvidence)
+
+%% 原匿名完成唤醒本来可选主人交流；本轮传递本次 Life 实际得到的公开历史背景。
+%% 它不是匿名事件的精确来源，现行隐私、遗忘、节奏、撤权及宿主受理边界不变。
+ownerBackground133["原匿名已完成契机 → Life 自愿选择 → 主 Session 可读公开历史背景；受理不等于送达"]
+ownerBackground133 -.-> ownerContactQuota
+%% @code ownerBackground133 | lib/autonomous-planner.mjs | const historyDelivered=
+%% @code ownerBackground133 | lib/main-session-bridge.mjs | const publicBackgroundAllowed=
