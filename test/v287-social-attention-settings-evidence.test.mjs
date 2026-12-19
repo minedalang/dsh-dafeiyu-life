@@ -34,16 +34,21 @@ test('existing social attention setting is projected, independently previewed an
  assert.deepEqual(planBackupLifeSettings(cfg,legacy).patch,{})
  assert.throws(()=>planBackupLifeSettings(cfg,{...saved,autonomousSocialAttentionDailyLimit:289}),/0～288/)
 })
-test('actual console request and recommended button use same server preview/confirmation; blank is not zero',async()=>{
+test('social attention budget is edited in advanced life settings and saved through the existing preview/confirmation flow; blank is not zero',async()=>{
  const js=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
+ const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
+ const advanced=html.indexOf('id="life-settings-advanced"'),social=html.indexOf('id="life-social-attention-setting"'),runtime=html.indexOf('class="life-runtime-meter"')
+ assert.ok(advanced>=0&&social>advanced&&runtime<social,'social budget belongs in advanced life settings, outside the runtime meter')
+ assert.doesNotMatch(html,/life-v2-social-recommended|设为 288（待保存）/)
+ assert.doesNotMatch(js,/life-v2-social-recommended/)
  const start=js.indexOf('  const proposedLifeSettings='),end=js.indexOf('  const describeLifeDiff=',start)
- const ids={'life-v2-mode':'active','life-v2-pace':'natural','life-v2-video-min-interval':'20','life-v2-video-read-target':'5','life-v2-video-pick-target':'5','life-v2-social-limit':'24','life-v2-social-recommended':''}
- const elements=Object.fromEntries(Object.entries(ids).map(([id,value])=>[id,{value,dataset:{revision:lifeSettingsV2(cfg).revision},disabled:false,addEventListener(_name,fn){this.click=fn}}]))
+ const ids={'life-v2-mode':'active','life-v2-pace':'natural','life-v2-video-min-interval':'20','life-v2-video-read-target':'5','life-v2-video-pick-target':'5','life-v2-social-limit':'24'}
+ const elements=Object.fromEntries(Object.entries(ids).map(([id,value])=>[id,{value,dataset:{revision:lifeSettingsV2(cfg).revision},disabled:false}]))
  let requests=0
  const $=id=>elements[id]
  const result=vm.runInNewContext(js.slice(start,end)+'\n;proposedLifeSettings',{$,lifePaceExplicitlySelected:false,boundedInt:(id,min,max)=>{const n=Number($(id).value);assert.ok(n>=min&&n<=max&&Number.isInteger(n));return n},readLifeHours:()=>[{startHour:9,endHour:23}],paintLifeHours:()=>true,request:(path,body)=>{assert.equal(path,'/life-agent/settings-v2');requests++;return {plan:planLifeSettingsV2(cfg,body)}}})
- $('life-v2-social-recommended').click()
- assert.equal($('life-v2-social-limit').value,'288');assert.equal(requests,0)
+ $('life-v2-social-limit').value='288'
+ assert.equal(requests,0)
  assert.deepEqual((await result(true)).plan.patch,{autonomousSocialAttentionDailyLimit:288})
  assert.deepEqual((await result(false)).plan.patch,{autonomousSocialAttentionDailyLimit:288})
  $('life-v2-social-limit').value=''
