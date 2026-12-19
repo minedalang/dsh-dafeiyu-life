@@ -6039,6 +6039,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const linkOffer=offerPrivateBiliLinkToLife({uid:req.uid,role:tier,text:req.text,
         messageId:req.messageId,at:Number(req.timestampMs)||Date.now()})
       const linkScope=trustedLifeAccountTag()
+      const linkEpoch=accountBinding.generation()
       const currentLinks=(linkOffer?.ids||[]).map(id=>lifeSharedBiliLinks.get(id,linkScope))
         .filter(row=>row?.senderUid===String(req.uid))
       // Current-message links are all visible as bounded, opaque choices. The
@@ -6111,6 +6112,15 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         platformActions:!outboundTestScope(req)?createOwnerDmPlatformActions({source:{uid:String(req.uid),messageId:String(req.messageId||''),timestampMs:Number(req.timestampMs),text:String(req.text||'')},
           allowed:ownerPlatformAllowed,ledger:ownerDmActions,dispatch:(tool,args,opts)=>tool==='bili_reply_manual'?lifeSocialWrite('comment',()=>call(tool,args,opts)):
             tool==='bili_send_message_manual'?lifeSocialWrite('dm',()=>call(tool,args,opts)):call(tool,args,opts),
+          onConfirmedMessage:async({uid,text,receiptId,at})=>{
+            const scope=linkScope
+            if(!ownerPublicCurrent()||scope!==trustedLifeAccountTag()||linkEpoch!==accountBinding.generation()||accountBinding.status().blocked)return
+            const role=socialPolicyGate.actor(uid).role
+            if(!['owner','friend'].includes(role))return
+            try{await privateConversationExperiences?.observe({uid,role,direction:'outgoing',eventId:'bili-dm:'+receiptId,
+              receiptId,text,at,expectedAccountTag:scope})}
+            catch{log('主人私信明确委托的好友消息已发送，但私密经历暂存失败（不记录正文）')}
+          },
           friendTargets:()=>JSON.parse(normalizeFriendDirectory(cfg.friendDirectory)).filter(x=>x.dm===true).map(x=>({uid:String(x.uid)})),
           draftTargets:source=>dailyDynamic?.ownerDraftTargets(source)||[],
           publishDraft:(payload,current,consume)=>dailyDynamic?.sendDraft(payload.draftId,{manual:true,ownerDraftAdmission:{text:payload.text,current,consume}}),

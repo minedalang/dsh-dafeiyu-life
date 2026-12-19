@@ -93,7 +93,7 @@ test('friend, privacy guard, nonreply, mixed read and action, and subsequent wri
 })
 test('production host passes real source, existing permission, original ledger, Life admission and transport guards',()=>{
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8');const area=source.slice(source.indexOf('const ownerPlatformAllowed='),source.indexOf('recentActions:current=>',source.indexOf('const ownerPlatformAllowed=')))
- assert.match(area,/ownerPublicCurrent\(\)/);assert.match(area,/interactionRepliesAllowed\(cfg\)/);assert.match(area,/cfg\[OWNER_DM_ACTION_FLAGS\[type\]\]/);assert.match(area,/ledger:ownerDmActions,dispatch:\(tool,args,opts\)=>/);assert.match(area,/lifeSocialWrite\('comment'/);assert.match(area,/lifeSocialWrite\('dm'/);assert.match(area,/ownerDraftAdmission/);assert.match(area,/adoptVideoDecisionQueued/);assert.match(area,/lifeWillingness\.verify/);assert.match(area,/lifeWillingness\.receipt/);assert.match(area,/timestampMs:Number\(req.timestampMs\)/)
+ assert.match(area,/ownerPublicCurrent\(\)/);assert.match(area,/interactionRepliesAllowed\(cfg\)/);assert.match(area,/cfg\[OWNER_DM_ACTION_FLAGS\[type\]\]/);assert.match(area,/ledger:ownerDmActions,dispatch:\(tool,args,opts\)=>/);assert.match(area,/lifeSocialWrite\('comment'/);assert.match(area,/lifeSocialWrite\('dm'/);assert.match(area,/ownerDraftAdmission/);assert.match(area,/adoptVideoDecisionQueued/);assert.match(area,/lifeWillingness\.verify/);assert.match(area,/lifeWillingness\.receipt/);assert.match(area,/timestampMs:Number\(req.timestampMs\)/);assert.match(area,/onConfirmedMessage:async\(\{uid,text,receiptId,at\}\)/);assert.match(area,/privateConversationExperiences\?\.observe/)
 })
 
 
@@ -190,4 +190,44 @@ test('trusted dynamic not-sent after original admission is not an unknown write,
  const result=await create().execute(choices,meta,()=>true)
  assert.equal(result.status,'not-sent');assert.deepEqual(result.actions.map(x=>x.status),['not-sent','not-sent']);assert.deepEqual(settled,['not-sent']);assert.equal(ledger.stats().recent[0].status,'failed')
  await create().execute(choices,meta,()=>true);assert.equal(attempted,1)
+})
+
+test('owner-directed friend DM action records the exact outgoing conversation only after a real platform receipt',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'owner-public-dm-receipt-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const ledger=createOwnerDmActionLedger({dataDir:dir}),confirmed=[],settled=[]
+ const friendUid='222',body='我把刚才找到的资料发给你了。',quote=`请给好友 ${friendUid} 发送这句话：${body}`
+ const source={...SOURCE,text:quote}
+ const platform=toolsModule.createOwnerDmPlatformActions({source,allowed:()=>true,ledger,friendTargets:()=>[{uid:friendUid}],
+  prepare:async(kind,payload)=>{assert.equal(kind,'dm_reply');assert.deepEqual(payload,{uid:friendUid,targetKey:'',text:body});return {ok:true,proof:{id:'proof'}}},
+  verify:(proof,kind,payload)=>proof?.id==='proof'&&kind==='dm_reply'&&payload.text===body,
+  settle:(proof,status)=>{settled.push(status);return true},
+  dispatch:async(tool,args,opts)=>{assert.equal(tool,'bili_send_message_manual');assert.deepEqual(args,{receiver_uid:222,text:body,confirm:true});assert.equal(opts.beforeDispatch(tool,args),true);return {ok:true,action:'dm',receiver_uid:friendUid,receipt:{success:true,msg_key:'987654321'}}},
+  onConfirmedMessage:async event=>confirmed.push(event)})
+ const result=await platform.execute({type:'message',uid:friendUid,text:body,quote,requestMatches:true},null,()=>true)
+ assert.deepEqual(result,{ok:true,status:'verified',type:'message',uid:friendUid})
+ assert.deepEqual(settled,['verified'])
+ assert.equal(confirmed.length,1)
+ assert.deepEqual(confirmed[0],{uid:friendUid,text:body,receiptId:'987654321',sourceMessageId:SOURCE.messageId,at:confirmed[0].at})
+ assert.ok(Number.isFinite(confirmed[0].at))
+})
+
+test('owner-directed friend DM action never records an unverified, wrong-recipient, or callback-failed send as a second transaction',async t=>{
+ for(const mode of ['missing-receipt','wrong-recipient','negative-receipt','callback-failure']){
+  const dir=mkdtempSync(join(tmpdir(),'owner-public-dm-unverified-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const ledger=createOwnerDmActionLedger({dataDir:dir}),confirmed=[]
+  const friendUid='222',body='我把资料发给你。',quote=`给好友 ${friendUid} 发送：${body}`
+  const platform=toolsModule.createOwnerDmPlatformActions({source:{...SOURCE,text:quote},allowed:()=>true,ledger,friendTargets:()=>[{uid:friendUid}],
+   prepare:async()=>({ok:true,proof:{}}),verify:()=>true,settle:()=>true,
+   dispatch:async(tool,args,opts)=>{assert.equal(opts.beforeDispatch(tool,args),true);return mode==='wrong-recipient'?{ok:true,action:'dm',receiver_uid:'333',receipt:{success:true,msg_key:'987654322'}}:
+    mode==='negative-receipt'?{ok:true,action:'dm',receiver_uid:friendUid,receipt:{success:false,msg_key:'987654323'}}:
+    {ok:true,action:'dm',receiver_uid:friendUid,receipt:{success:true,...(mode==='missing-receipt'?{}:{msg_key:'987654324'})}}},
+   onConfirmedMessage:async event=>{confirmed.push(event);if(mode==='callback-failure')throw Error('buffer unavailable')}})
+  const result=await platform.execute({type:'message',uid:friendUid,text:body,quote,requestMatches:true},null,()=>true)
+  if(mode==='missing-receipt'||mode==='wrong-recipient'||mode==='negative-receipt'){
+   assert.equal(result.ok,false);assert.equal(result.status,'uncertain');assert.equal(confirmed.length,0)
+  }else{
+   assert.equal(result.ok,true);assert.equal(result.status,'verified');assert.equal(confirmed.length,1)
+  }
+  assert.equal(ledger.stats().recent[0].status,mode==='missing-receipt'||mode==='wrong-recipient'||mode==='negative-receipt'?'uncertain':'done')
+ }
 })

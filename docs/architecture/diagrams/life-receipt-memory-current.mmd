@@ -883,3 +883,14 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 %% @code thoughtBackup109 | lib/data-backup.mjs | export function inspectLifeMemoryBackup(
 %% @code thoughtRestore109 | lib/life-opportunities.mjs | export function retainedThoughtLedgerFiles(
 %% @code thoughtRestore109 | lib/cold-state-snapshot.mjs | export function restorePortableDisaster(
+
+%% §7.128：主人私信内明确委托的好友私信写入，只有原平台返回真实接收者与 msg_key 回执后，才把该条已发送气泡交给原私密对话缓冲；不以受理、草稿或未知发送结果生成经历。复用现有 Life 意愿、owner-dm-actions 账本、SocialPolicyGate 与 privateConversationExperiences，不增加发送权限或记忆库。
+subgraph ownerDmManualReceipt128["主人私信明确委托的好友私信回执"]
+  ownerDmManualAction128["原主人私信有限行动：指定好友私信"]
+  ownerDmManualReceipt128["真实平台接收者 + msg_key 核验"]
+  ownerDmManualPrivateBuffer128["原私密对话缓冲：按账号/收件人/真实回执去重"]
+end
+ownerDmManualAction128 --> ownerDmManualReceipt128 --> ownerDmManualPrivateBuffer128
+%% @code ownerDmManualAction128 | lib/owner-dm-public-tools.mjs | async function execute(choice,metadata,isCurrent){
+%% @code ownerDmManualReceipt128 | lib/owner-dm-public-tools.mjs | extractBiliDmReceiptId(raw.receipt)
+%% @code ownerDmManualPrivateBuffer128 | index.js | onConfirmedMessage:async({uid,text,receiptId,at})=>{
