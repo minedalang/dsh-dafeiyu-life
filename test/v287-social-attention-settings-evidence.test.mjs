@@ -97,6 +97,7 @@ test('coverage is trace evidence, not inferred decision; actual trace list appli
   render(data.choiceCoverage);assert.match(elems['life-inner-coverage'].textContent,/菜单记录 2 次.*有效选择记录 1 次/);assert.match(elems['life-owner-coverage'].textContent,/自发闲聊 冷却中；自然续聊 原因未记录/)
   render(projectLifeChoiceCoverage([{steps:[{type:'model-input',menuActions:['talk_to_owner']}]}]))
   assert.match(elems['life-owner-coverage'].textContent,/未观察到有效选择，不代表拒绝/)
+  render({...data.choiceCoverage,summarizedRuns:1,possiblyTruncatedRuns:2});assert.match(elems['life-inner-coverage'].textContent,/1 份长记录.*2 份旧记录可能截断/)
   render(null);assert.match(elems['life-owner-coverage'].textContent,/暂不可核验/)
  }finally{rmSync(dir,{recursive:true,force:true})}
 })

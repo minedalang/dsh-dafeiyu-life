@@ -2120,7 +2120,7 @@ test('direction context and public source cues do not change exact eligible targ
 
 test('continuation actual request hash and return length use the existing model invocation, without duplicate menu evidence',()=>temp(async dir=>{
  const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
- const r=rig(dir,{native:true,choices:['inspect_exploration','stop'],searchMemory:{beginDecisionTrace:o=>trace.begin(o),getRetainedThoughts:s=>r.store.retainedThoughts(s),updateRetainedThoughts:q=>r.store.updateThoughts(q)}})
+ const r=rig(dir,{native:true,choices:['inspect_exploration','stop'],searchMemory:{getLifeState:()=>({energy:43,curiosity:58,sociality:64,history:[{preview:'PRIVATE STATE'}]}),beginDecisionTrace:o=>trace.begin(o),getRetainedThoughts:s=>r.store.retainedThoughts(s),updateRetainedThoughts:q=>r.store.updateThoughts(q)}})
  const result=await r.planner.tick()
  assert.equal(result.result,'verified-home-candidates')
  const data=trace.list(),steps=data.runs.flatMap(x=>x.steps),inputs=steps.filter(x=>x.type==='model-input'&&x.modelScene==='life-continuation'),outputs=steps.filter(x=>x.type==='model-output'&&x.modelScene==='life-continuation')
@@ -2131,7 +2131,34 @@ test('continuation actual request hash and return length use the existing model 
    assert.equal(inputs[i].promptHash,hash);assert.equal(inputs[i].inputChars,prompt.length);assert.equal(outputs[i].promptHash,hash);assert.ok(outputs[i].outputChars>0)
    assert.ok(prompt.indexOf('【此刻的生活方向】')<prompt.indexOf('当前合法行动菜单：'))
    assert.equal(inputs[i].menuActions,undefined)
+   assert.deepEqual(inputs[i].lifeState,{status:'current',energy:43,curiosity:58,sociality:64});assert.ok(Number.isSafeInteger(inputs[i].voiceChars));assert.doesNotMatch(prompt+JSON.stringify(inputs[i]),/PRIVATE STATE/)
  }
  const menuRecords=steps.filter(x=>['model-input','model-call'].includes(x.type)&&x.menuActions?.includes('consider_inner_life')).length
  assert.equal(data.choiceCoverage.innerLife.menuRecords,menuRecords)
+}))
+
+test('live Planner continuation can actually choose, retain, and expose the receipt even when the trace is already full',()=>temp(async dir=>{
+ let clock=T,privateCalls=0
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>clock++})
+ const text='想留一段安静时间慢慢理解这件事'
+ const r=rig(dir,{native:true,choices:['inner'],searchMemory:{
+  beginDecisionTrace:o=>{const run=trace.begin(o);for(let i=0;i<96;i++)run.step('candidate-detail',{kind:'video-observation-menu',code:'offered'});return run},
+  getRetainedThoughts:tag=>r.store.retainedThoughts(tag),
+  updateRetainedThoughts:req=>r.store.updateThoughts(req)
+ },onContinuationPrompt:p=>{
+  if(p.startsWith('【Life 自主选择后的私域独处】')){
+   privateCalls++;return {action:'consider_inner_life',intention_updates:[{op:'retain',text}]}
+  }
+  return {action:'consider_inner_life'}
+ }})
+ const result=await r.planner.tick()
+ assert.equal(result.continuation.reason,'inner-life-considered')
+ assert.equal(result.continuation.thoughtReceipt.status,'saved')
+ assert.equal(privateCalls,1);assert.equal(r.modelCalls,3);assert.deepEqual(r.calls,['home'])
+ assert.equal(r.store.retainedThoughts(scope)[0].text,text)
+ const data=trace.list()
+ assert.equal(data.runs[0].steps.length,96);assert.equal(data.choiceCoverage.summarizedRuns,1)
+ assert.equal(data.choiceCoverage.innerLife.choiceRecords,1);assert.ok(data.choiceCoverage.innerLife.menuRecords>=1)
+ assert.equal(data.runs[0].innerLife.state,'considered');assert.equal(data.runs[0].innerLife.persistence,'saved')
+ assert.equal(data.runs[0].innerLife.changed,1);assert.doesNotMatch(JSON.stringify(data),/慢慢理解这件事/)
 }))

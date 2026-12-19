@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
 import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -83,5 +84,76 @@ test('real console projection renders plain private text, revised times, clears 
  const failure=loadLifeInnerThoughts({},scope);pending[4].reject(Error('unavailable'));await failure
  assert.equal(elems['life-inner-thought-list'].children.length,0);assert.match(elems['life-inner-thought-status'].textContent,/暂时无法读取/)
  renderLifeInnerReceipt([{innerLife:{at:T,state:'considered',persistence:'saved',changed:1}}]);assert.match(elems['life-inner-receipt'].textContent,/已保存 1 项变更/)
+ renderLifeInnerReceipt([{detailMayBeIncomplete:true,innerLife:null}]);assert.match(elems['life-inner-receipt'].textContent,/可能截断/)
  renderLifeInnerReceipt([],true);assert.match(elems['life-inner-receipt'].textContent,/暂不可用/)
 })
+
+test('a long real trace preserves exact choice coverage and latest inner receipt after its original detail cap, without private text',()=>temp(dir=>{
+ let account=A,clock=T
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>account,now:()=>clock++})
+ const run=trace.begin({mode:'active'})
+ const all=[]
+ const emit=(type,fields={})=>{const at=clock;run.step(type,fields);all.push({type,at,...fields})}
+ // First solitude before the cap is superseded by an actual later choice.
+ emit('model-input',{menuActions:['consider_inner_life','talk_to_owner'],ownerIdleGate:'cooldown',ownerSilenceGate:'not-checked'})
+ emit('model-choice',{action:'consider_inner_life',code:'valid'})
+ emit('context-evidence',{kind:'inner-life-persistence',code:'not-requested'})
+ emit('action-result',{action:'consider_inner_life',result:'inner-life-considered'})
+ for(let i=0;i<92;i++)emit('candidate-detail',{kind:'video-observation-menu',code:'offered'})
+ const prefix=trace.list()
+ assert.equal(prefix.runs[0].steps.length,96)
+ assert.equal(prefix.choiceCoverage.possiblyTruncatedRuns,1)
+ emit('model-input',{menuActions:['consider_inner_life','talk_to_owner','consider_inner_life'],ownerIdleGate:'eligible',ownerSilenceGate:'unknown',reason:'PRIVATE REASON'})
+ emit('model-choice',{action:'talk_to_owner',code:'invalid-decision'})
+ emit('model-choice',{action:'talk_to_owner',code:'valid'})
+ emit('context-evidence',{kind:'retained-thoughts',code:'recorded',observations:2,text:'PRIVATE THOUGHT'})
+ emit('model-choice',{action:'consider_inner_life',code:'valid',modelScene:'local-owner-only'})
+ emit('context-evidence',{kind:'inner-life-persistence',code:'saved',observations:2})
+ emit('execution-result',{action:'consider_inner_life',result:'inner-life-considered'})
+ const fullExpected=projectInnerLifeReceipt({steps:all})
+ const read=trace.list()
+ assert.equal(read.runs[0].steps.length,96)
+ assert.equal(read.runs[0].detailTruncated,true)
+ assert.equal(read.runs[0].detailMayBeIncomplete,true)
+ assert.equal(read.choiceCoverage.summarizedRuns,1)
+ assert.equal(read.choiceCoverage.possiblyTruncatedRuns,undefined)
+ assert.deepEqual(read.choiceCoverage.innerLife,{menuRecords:2,menuRuns:1,choiceRecords:2,choiceRuns:1})
+ assert.deepEqual(read.choiceCoverage.ownerContact,{menuRecords:2,menuRuns:1,choiceRecords:1,choiceRuns:1})
+ assert.equal(read.choiceCoverage.latestOwnerGate.idle,'eligible')
+ assert.deepEqual(read.runs[0].innerLife,fullExpected)
+ assert.equal(read.runs[0].innerLife.changed,2)
+ assert.doesNotMatch(JSON.stringify(read),/PRIVATE/)
+ emit('model-choice',{action:'skip',code:'valid'})
+ assert.equal(trace.list().runs[0].innerLife.latestChoice,false)
+ run.finish({state:'finished'})
+ const again=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>account,now:()=>clock})
+ assert.deepEqual(again.list().runs[0].innerLife,projectInnerLifeReceipt({steps:all}))
+ assert.equal(again.list().choiceCoverage.innerLife.choiceRecords,2)
+ account=B;assert.deepEqual(again.list().runs,[])
+ assert.throws(()=>run.step('model-choice',{action:'consider_inner_life',code:'valid'}),/账号已切换/)
+}))
+
+test('capped continuation summary preserves original receipt semantics and legacy missing evidence remains explicit',()=>temp(dir=>{
+ let clock=T
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>A,now:()=>clock++})
+ const run=trace.begin({mode:'active'}),all=[]
+ const emit=(type,fields={})=>{const at=clock;run.step(type,fields);all.push({type,at,...fields})}
+ for(let i=0;i<96;i++)emit('candidate-detail',{kind:'video-observation-menu',code:'offered'})
+ // A continuation must not inherit the earlier pre-choice write.
+ emit('context-evidence',{kind:'retained-thoughts',code:'recorded',observations:9})
+ emit('model-choice',{action:'consider_inner_life',code:'valid',modelScene:'life-continuation'})
+ emit('context-evidence',{kind:'private-inner-experiences',code:'not-expanded-budget-or-scope'})
+ assert.deepEqual(trace.list().runs[0].innerLife,projectInnerLifeReceipt({steps:all}))
+ assert.equal(trace.list().runs[0].innerLife.persistence,'not-attempted')
+ emit('blocked',{code:'life-decision-scope-changed'})
+ assert.equal(trace.list().runs[0].innerLife.state,'interrupted')
+ emit('model-choice',{action:'consider_inner_life',code:'invalid-decision'})
+ assert.equal(trace.list().runs[0].innerLife.latestChoice,false)
+ assert.equal(trace.list().choiceCoverage.innerLife.choiceRecords,1)
+ run.finish({state:'finished'})
+ const row=trace.get(run.id).run
+ delete row.choiceSummary;delete row.detailTruncated
+ writeFileSync(join(dir,'life-decision-traces',createHash('sha256').update(A).digest('hex').slice(0,24),run.id+'.json'),JSON.stringify(row))
+ assert.equal(trace.list().choiceCoverage.possiblyTruncatedRuns,1)
+ assert.equal(trace.list().runs[0].innerLife,null)
+}))

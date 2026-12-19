@@ -1220,9 +1220,9 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code thoughtRestore109 | lib/cold-state-snapshot.mjs | export function restorePortableDisaster(
 
 %% §7.135：只读管理投影，不新增 Life 候选、持久权威或调度器。
-  innerReceipt135["实际独处选择及保存状态/数量（匿名原诊断）"]
+  innerReceipt135["实际独处选择及保存状态/数量；原96步详单满后有限匿名摘要"]
   thoughtLedger135["原账号想法账本：保留、修订或放下，当前活体行"]
-  thoughtHome135["管理中心鱼鱼正在做：独处回执 + 当前保留想法正文，分别读取、不强造因果"]
+  thoughtHome135["管理中心鱼鱼正在做：选择摘要 + 独处回执 + 当前保留想法分别读取；旧详单可能截断"]
   privateInner101 -.->|本轮真实选择和保存回执| innerReceipt135
   privateInner101 -.->|原唯一持久账本写入| thoughtLedger135
   innerReceipt135 -.-> thoughtHome135
@@ -1249,6 +1249,10 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code quietOwner84 | lib/autonomous-planner.mjs | const emptyQuietWindow=
 %% @code episodeBranch108 | lib/life-continuation.mjs | export function lifeDirectionContext(
 %% @code episodeBranch108 | lib/life-continuation.mjs | export function compactLifeChoiceMenu(
+
+%% §7.146：保留原详细步骤上限与期限，选择及最新独处回执摘要继续记录；旧已满详单不追补，管理/BAT区分。
+%% @code innerReceipt135 | lib/life-decision-trace.mjs | function createChoiceSummaryTracker(
+%% @code innerReceipt135 | lib/life-decision-trace.mjs | export function projectLifeChoiceCoverage(
 ```
 
 ## 二、八类候选细目
@@ -2049,9 +2053,9 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code thoughtRestore109 | lib/cold-state-snapshot.mjs | export function restorePortableDisaster(
 
 %% §7.135：只读管理投影，不新增 Life 候选、持久权威或调度器。
-  innerReceipt135["实际独处选择及保存状态/数量（匿名原诊断）"]
+  innerReceipt135["实际独处选择及保存状态/数量；原96步详单满后有限匿名摘要"]
   thoughtLedger135["原账号想法账本：保留、修订或放下，当前活体行"]
-  thoughtHome135["管理中心鱼鱼正在做：独处回执 + 当前保留想法正文，分别读取、不强造因果"]
+  thoughtHome135["管理中心鱼鱼正在做：选择摘要 + 独处回执 + 当前保留想法分别读取；旧详单可能截断"]
   privateInner101 -.->|本轮真实选择和保存回执| innerReceipt135
   privateInner101 -.->|原唯一持久账本写入| thoughtLedger135
   innerReceipt135 -.-> thoughtHome135
@@ -2078,6 +2082,10 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code quietOwner84 | lib/autonomous-planner.mjs | const emptyQuietWindow=
 %% @code episodeBranch108 | lib/life-continuation.mjs | export function lifeDirectionContext(
 %% @code episodeBranch108 | lib/life-continuation.mjs | export function compactLifeChoiceMenu(
+
+%% §7.146：保留原详细步骤上限与期限，选择及最新独处回执摘要继续记录；旧已满详单不追补，管理/BAT区分。
+%% @code innerReceipt135 | lib/life-decision-trace.mjs | function createChoiceSummaryTracker(
+%% @code innerReceipt135 | lib/life-decision-trace.mjs | export function projectLifeChoiceCoverage(
 ```
 
 ## 三、可信回执与记忆闭环
@@ -3035,9 +3043,9 @@ scopedWatch134 --> outbox
 %% @code scopedWatch134 | index.js | const collectRealLife=
 
 %% §7.135：只读管理投影，不新增 Life 候选、持久权威或调度器。
-  innerReceipt135["实际独处选择及保存状态/数量（匿名原诊断）"]
+  innerReceipt135["实际独处选择及保存状态/数量；原96步详单满后有限匿名摘要"]
   thoughtLedger135["原账号想法账本：保留、修订或放下，当前活体行"]
-  thoughtHome135["管理中心鱼鱼正在做：独处回执 + 当前保留想法正文，分别读取、不强造因果"]
+  thoughtHome135["管理中心鱼鱼正在做：选择摘要 + 独处回执 + 当前保留想法分别读取；旧详单可能截断"]
   privateInner101 -.->|本轮真实选择和保存回执| innerReceipt135
   privateInner101 -.->|原唯一持久账本写入| thoughtLedger135
   innerReceipt135 -.-> thoughtHome135
@@ -3064,6 +3072,10 @@ scopedWatch134 --> outbox
 %% @code quietOwner84 | lib/autonomous-planner.mjs | const emptyQuietWindow=
 %% @code episodeBranch108 | lib/life-continuation.mjs | export function lifeDirectionContext(
 %% @code episodeBranch108 | lib/life-continuation.mjs | export function compactLifeChoiceMenu(
+
+%% §7.146：保留原详细步骤上限与期限，选择及最新独处回执摘要继续记录；旧已满详单不追补，管理/BAT区分。
+%% @code innerReceipt135 | lib/life-decision-trace.mjs | function createChoiceSummaryTracker(
+%% @code innerReceipt135 | lib/life-decision-trace.mjs | export function projectLifeChoiceCoverage(
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -3878,9 +3890,9 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code thoughtRestore109 | lib/cold-state-snapshot.mjs | export function restorePortableDisaster(
 
 %% §7.135：只读管理投影，不新增 Life 候选、持久权威或调度器。
-  innerReceipt135["实际独处选择及保存状态/数量（匿名原诊断）"]
+  innerReceipt135["实际独处选择及保存状态/数量；原96步详单满后有限匿名摘要"]
   thoughtLedger135["原账号想法账本：保留、修订或放下，当前活体行"]
-  thoughtHome135["管理中心鱼鱼正在做：独处回执 + 当前保留想法正文，分别读取、不强造因果"]
+  thoughtHome135["管理中心鱼鱼正在做：选择摘要 + 独处回执 + 当前保留想法分别读取；旧详单可能截断"]
   quietOwner84 -.->|本轮真实选择和保存回执| innerReceipt135
   quietOwner84 -.->|原唯一持久账本写入| thoughtLedger135
   innerReceipt135 -.-> thoughtHome135
@@ -3907,4 +3919,8 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code quietOwner84 | lib/autonomous-planner.mjs | const emptyQuietWindow=
 %% @code episodeBranch108 | lib/life-continuation.mjs | export function lifeDirectionContext(
 %% @code episodeBranch108 | lib/life-continuation.mjs | export function compactLifeChoiceMenu(
+
+%% §7.146：保留原详细步骤上限与期限，选择及最新独处回执摘要继续记录；旧已满详单不追补，管理/BAT区分。
+%% @code innerReceipt135 | lib/life-decision-trace.mjs | function createChoiceSummaryTracker(
+%% @code innerReceipt135 | lib/life-decision-trace.mjs | export function projectLifeChoiceCoverage(
 ```

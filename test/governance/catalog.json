@@ -3477,6 +3477,13 @@
       "newCheck": "assert.match(js,/plans:s=>localPlansAvailable\\(onboarding\\)\\?loadLocalLifePlans\\(undefined,s\\):Promise\\.all\\(\\[loadOwnerTodos\\(undefined,s\\),loadLifeOpportunities\\(undefined,s\\)\\]\\)/)",
       "date": "2026-12-17",
       "reason": "A10 本地计划页使用原只读想法契约，分离平台待办与来源读取；保留平台原双 loader 断言并补本地独立读取、切换与撤权回归。"
+    },
+    {
+      "file": "v280-dev16-life-action-origin.test.mjs",
+      "oldCheck": "assert.match(js,/liveVideoObserve\\?'Life 自主观看画面（回执待确认）':latest\\?lifeOriginLabel\\(plan\\)/)",
+      "newCheck": "assert.match(js,/liveVideoObserve\\?'Life 自主观看画面（回执待确认）':showInner\\?'鱼鱼自主选择 · 独处与思考':latest\\?lifeOriginLabel\\(plan\\)/)",
+      "reason": "既有独处证据分支应明确展示本人选择的来源；保留实时视觉优先、历史来源不可猜测和原 plan 来源后备，更新过时的实现断言，不减损来源保护。",
+      "date": "2026-12-19"
     }
   ]
 }

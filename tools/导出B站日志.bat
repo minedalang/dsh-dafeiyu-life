@@ -633,6 +633,8 @@ trace_rows=[]
 inner_menus=collections.Counter()
 inner_choices=collections.Counter()
 inner_evidence=collections.Counter()
+choice_summary_coverage=collections.Counter()
+summary_inner_receipts=collections.Counter()
 owner_contact_gates=collections.Counter()
 owner_gate_codes=('eligible','not-checked','unknown','integration-paused','not-authorized','quiet-hours','cooldown','daily-limit','source-used','disabled-or-offline','no-confirmed-chat-turn','owner-not-silent-long-enough')
 recall_trace=collections.Counter()
@@ -663,23 +665,56 @@ if trace_root.is_dir():
             for key in ('provided','observations'):
                 value=s.get(key)
                 if isinstance(value,int) and not isinstance(value,bool) and value>=0:recall_totals[kind+'/'+label+'/'+key]+=value
+        run_inner_menus=collections.Counter()
+        run_inner_choices=collections.Counter()
         for s in steps:
             if not isinstance(s,dict):continue
             if s.get('type')=='model-input' or s.get('type')=='model-call' and s.get('action')=='life-continuation':
                 menu=summary_menu(s)
-                if 'consider_inner_life' in menu:inner_menus['inner-life']+=1
-                if 'talk_to_owner' in menu:inner_menus['owner-contact']+=1
+                if 'consider_inner_life' in menu:run_inner_menus['inner-life']+=1
+                if 'talk_to_owner' in menu:run_inner_menus['owner-contact']+=1
                 for field,lane in (('ownerIdleGate','idle'),('ownerSilenceGate','silence')):
                     gate=s.get(field)
                     if gate in owner_gate_codes:owner_contact_gates[lane+'/'+gate]+=1
             if s.get('type')=='model-choice' and s.get('code') in ('valid','model-accepted'):
                 if s.get('action') in ('consider_inner_life','talk_to_owner','skip'):
-                    inner_choices[s['action']]+=1
+                    run_inner_choices[s['action']]+=1
             if s.get('type')=='context-evidence' and s.get('kind') in ('private-inner-experiences','inner-life-persistence','retained-thoughts','recognition-update','owner-expression-recall'):
                 # Only original finite diagnostic codes, never model text.
                 label=s.get('code')
                 if label in ('offered-after-choice','not-expanded-budget-or-scope','not-delivered','response-unavailable','format-rejected','scope-changed','saved','rejected','unknown','not-requested','not-applicable','not-attempted','offered','offered-empty','recorded','not-proposed','empty-updates','reference-changed','scope-or-format-rejected','storage-busy','storage-unavailable','write-rejected','write-outcome-unknown'):
                     inner_evidence[s['kind']+'/'+label]+=1
+        # A capped trace may have a code-only summary of the actual emitted
+        # menu/choice records. Use complete counts once, not prefix + summary.
+        # Other detailed event/receipt counts remain prefix-only.
+        choice_summary=d.get('choiceSummary')
+        directions=(('innerLife','inner-life','consider_inner_life'),('ownerContact','owner-contact','talk_to_owner'))
+        valid_count=lambda n:isinstance(n,int) and not isinstance(n,bool) and 0<=n<=9007199254740991
+        summary_valid=d.get('detailTruncated') is True and isinstance(choice_summary,dict) and isinstance(choice_summary.get('menuRecorded'),bool)
+        if summary_valid:
+            for key,menu_key,action in directions:
+                part=choice_summary.get(key)
+                if not isinstance(part,dict) or not valid_count(part.get('menuRecords')) or not valid_count(part.get('choiceRecords')) or part['menuRecords']<run_inner_menus[menu_key] or part['choiceRecords']<run_inner_choices[action] or (not choice_summary['menuRecorded'] and part['menuRecords']):
+                    summary_valid=False;break
+        if summary_valid and 'latestOwnerGate' in choice_summary:
+            gate=choice_summary['latestOwnerGate']
+            summary_valid=choice_summary['menuRecorded'] and isinstance(gate,dict) and valid_count(gate.get('at')) and gate.get('idle') in owner_gate_codes and gate.get('silence') in owner_gate_codes
+        if summary_valid:
+            receipt=choice_summary.get('lastInnerLifeReceipt')
+            if choice_summary['innerLife']['choiceRecords']>0:
+                summary_valid=isinstance(receipt,dict) and valid_count(receipt.get('at')) and isinstance(receipt.get('latestChoice'),bool) and receipt.get('state') in ('chosen','considered','interrupted') and receipt.get('persistence') in ('unrecorded','saved','unknown','rejected','not-requested','not-attempted')
+            else:summary_valid=receipt is None
+        if summary_valid:
+            choice_summary_coverage['summarized']+=1
+            for key,menu_key,action in directions:
+                part=choice_summary[key]
+                if part['menuRecords']:run_inner_menus[menu_key]=part['menuRecords']
+                if part['choiceRecords']:run_inner_choices[action]=part['choiceRecords']
+            if receipt is not None:summary_inner_receipts[receipt['state']+'/'+receipt['persistence']]+=1
+        elif d.get('detailTruncated') is True or len(steps)>=96:
+            choice_summary_coverage['possibly-truncated']+=1
+        else:choice_summary_coverage['retained-detail']+=1
+        inner_menus.update(run_inner_menus);inner_choices.update(run_inner_choices)
         row['stepKinds']=dict(collections.Counter(s.get('type') for s in steps
                          if isinstance(s,dict) and code(s.get('type'))))
         row['offeredVideoAgent']=any('browse_home' in summary_menu(s) or
@@ -1039,10 +1074,11 @@ if thought_root.is_dir():
         else:thought_coverage['legacy-or-unsupported']+=1
 dump('life-continuity-diagnostics.json',{
     'traceFiles':len(trace_rows),'menuOccurrences':dict(inner_menus),'actualChoiceOccurrences':dict(inner_choices),
+    'choiceSummaryCoverage':dict(choice_summary_coverage),'summarizedLatestInnerReceiptOccurrences':dict(summary_inner_receipts),
     'privateEvidenceOccurrences':dict(inner_evidence),'ownerContactGateOccurrences':dict(owner_contact_gates),'retainedThoughtLedgerCoverage':dict(thought_coverage),
     'retainedThoughtRows':thought_count,'hostClaimLedgerAvailable':isinstance(bridge_ledger,dict) and bridge_ledger.get('version')==1,
     'hostClaims':dict(host_claims),'hostExpressionCoverage':dict(host_expression),
-    'note':'Bounded recorded occurrences, not decision rates or lifetime totals. Queued is host acceptance, not delivery. No text observed is not evidence of voluntary silence. Older or unbound rows remain unproven.'})
+    'note':'Bounded recorded occurrences, not decision rates or lifetime totals. Inner/owner menu and choice totals include valid long-run summaries; other step counts may be prefix-only. Older capped traces may be incomplete. Queued is host acceptance, not delivery. No text observed is not evidence of voluntary silence. Older or unbound rows remain unproven.'})
 
 # Model usage counts and polling can be influenced by rest, budgets, network and backoff.
 model_files=list((root/'model-invocations').glob('*.jsonl')) if (root/'model-invocations').is_dir() else []

@@ -302,6 +302,13 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
    {type:'context-evidence',kind:'owner-expression-recall',code:'offered-after-choice',text:'PRIVATE EXPRESSION'},
    {type:'context-evidence',kind:'inner-life-persistence',code:'saved',observations:1},
    {type:'context-evidence',kind:'retained-thoughts',code:'PRIVATE_IDENTIFIER'}]}))
+  writeFileSync(join(trace,'long.json'),JSON.stringify({at:stamp,state:'finished',detailTruncated:true,steps:[
+   {type:'model-input',menuActions:['consider_inner_life','talk_to_owner']},
+   {type:'model-choice',action:'consider_inner_life',code:'valid'},
+   ...Array.from({length:94},()=>({type:'candidate-detail',kind:'video-observation-menu'}))],
+   choiceSummary:{menuRecorded:true,innerLife:{menuRecords:3,choiceRecords:2},ownerContact:{menuRecords:2,choiceRecords:1},
+     lastInnerLifeReceipt:{at:stamp,latestChoice:true,state:'considered',persistence:'saved',changed:1,raw:'PRIVATE SUMMARY'}}}))
+  writeFileSync(join(trace,'legacy-capped.json'),JSON.stringify({at:stamp,state:'finished',steps:Array.from({length:96},()=>({type:'candidate-detail'}))}))
   writeFileSync(join(opinions,'private-scope.json'),JSON.stringify({version:3,thoughts:[{text:'PRIVATE NOTE'}]}))
   writeFileSync(join(duty,'main-session-memory.json'),JSON.stringify({version:1,ownerChatAttempts:[
    {channel:'main',status:'queued',notificationId:'PRIVATE ID',observationScope:'PRIVATE SCOPE',expression:{status:'text-observed'}},
@@ -324,8 +331,10 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
    const summary=JSON.parse(readFileSync(file,'utf8'))
    assert.equal(summary.privateEvidenceOccurrences['owner-expression-recall/offered-after-choice'],1)
    assert.doesNotMatch(JSON.stringify(summary),/PRIVATE EXPRESSION/)
-   assert.deepEqual(summary.menuOccurrences,{'inner-life':1,'owner-contact':1})
-   assert.deepEqual(summary.actualChoiceOccurrences,{consider_inner_life:1})
+   assert.deepEqual(summary.menuOccurrences,{'inner-life':4,'owner-contact':3})
+   assert.deepEqual(summary.actualChoiceOccurrences,{consider_inner_life:3,talk_to_owner:1})
+   assert.deepEqual(summary.choiceSummaryCoverage,{'retained-detail':1,summarized:1,'possibly-truncated':1})
+   assert.deepEqual(summary.summarizedLatestInnerReceiptOccurrences,{'considered/saved':1})
    assert.deepEqual(summary.ownerContactGateOccurrences,{'idle/cooldown':1})
    assert.equal(summary.privateEvidenceOccurrences['inner-life-persistence/saved'],1)
    assert.equal(summary.retainedThoughtRows,1)

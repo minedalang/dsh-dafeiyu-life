@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
 import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -347,4 +348,41 @@ test('empty local mixed menu admits solitude but reads thought protocol only aft
  const result=await x.planner.tick()
  assert.equal(result.result,'inner-life-considered');assert.equal(x.modelCalls,2);assert.equal(x.ownerCalls,0)
  assert.equal(x.ledger.retainedThoughts(SCOPE)[0].text,thought)
+})
+
+test('local ordinary choice supplies the same sanitized state and explicit solitude form with request/return evidence',async t=>{
+ let stateReads=0
+ const r=plannerFixture(t,{ready:false,answer:'{"action":"consider_inner_life"}',extra:{getLifeState:()=>{stateReads++;return {energy:34,curiosity:48,sociality:57,layers:{status:'current',longTermMood:4,shortTermValence:-3,feelings:[{mood:'warm',intensity:32,cause:'PRIVATE STATE'}]},history:[{preview:'PRIVATE HISTORY'}]}}}})
+ const result=await r.planner.tick()
+ assert.equal(result.result,'inner-life-considered')
+ assert.equal(stateReads,1)
+ const prompt=r.calls[0],input=r.traces.find(x=>x.stage==='model-input'),output=r.traces.find(x=>x.stage==='model-output')
+ assert.match(prompt,/"lifeState":\{"status":"current","energy":34,"curiosity":48,"sociality":57/)
+ assert.match(prompt,/只返回一个完整 JSON 对象：\{"action":"consider_inner_life"\} 或 \{"action":"skip"/)
+ assert.doesNotMatch(prompt+JSON.stringify(input),/PRIVATE STATE|PRIVATE HISTORY/)
+ assert.equal(input.lifeState.energy,34);assert.equal(input.inputChars,prompt.length)
+ assert.equal(input.promptHash,createHash('sha256').update('life-prompt-or-target-v1\0'+prompt).digest('hex').slice(0,16))
+ assert.equal(output.promptHash,input.promptHash);assert.ok(output.outputChars>0)
+ assert.equal(r.modelCalls,1);assert.equal(r.ownerCalls,0)
+})
+
+test('local owner choice is valid independently of host acceptance or a later source change',async t=>{
+ for(const mode of ['accepted','source-changed','invalid']){
+  let ready=true
+  const r=plannerFixture(t,{ready:()=>ready?{eligible:true,idleEligible:true,idleSourceKey:SCOPE+':idle:original'}:{eligible:false,reason:'cooldown'},
+   answer:mode==='invalid'?'{"action":"talk_to_owner","id":"not-offered"}':'{"action":"talk_to_owner","id":"owner-idle"}',
+   onModel:()=>{if(mode==='source-changed')ready=false}})
+  const out=await r.planner.tick(),choices=r.traces.filter(x=>x.stage==='model-choice')
+  assert.equal(choices.length,1)
+  if(mode==='invalid'){
+   assert.notEqual(choices[0].code,'valid');assert.equal(out.result,'invalid-decision');assert.equal(r.ownerCalls,0)
+  }else{
+   assert.equal(choices[0].action,'talk_to_owner');assert.equal(choices[0].code,'valid')
+   assert.equal(out.result,mode==='accepted'?'owner-chat-queued':'owner-chat-blocked')
+   const receipt=r.traces.find(x=>x.stage==='execution-result')
+   assert.equal(receipt.result,out.result);assert.equal(receipt.delivery,mode==='accepted'?'host-queued-not-delivered':'not-proven')
+   assert.ok(r.traces.indexOf(choices[0])<r.traces.indexOf(receipt))
+   assert.equal(r.ownerCalls,mode==='accepted'?1:0)
+  }
+ }
 })
