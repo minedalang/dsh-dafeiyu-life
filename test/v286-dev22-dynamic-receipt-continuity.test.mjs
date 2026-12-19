@@ -82,7 +82,7 @@ test('owner voluntary recent-life tool actually brings the confirmed dynamic int
 })
 
 test('actual host independent dynamic verification rejects a same-account generation change during the Python read',async t=>{
- const f=fixture(t,[prior]);const code=readFileSync(new URL('../index.js',import.meta.url),'utf8'),a=code.indexOf('verifyPublished:({dynamicId,text,accountTag})=>new Promise'),b=code.indexOf('\n    onVerifiedPublished:',a);
+ const f=fixture(t,[prior]);const code=readFileSync(new URL('../index.js',import.meta.url),'utf8'),a=code.indexOf('verifyPublished:({dynamicId,text,accountTag})=>new Promise'),b=code.indexOf('\n    onVerifiedMemory:',a);
  const expression=code.slice(a+'verifyPublished:'.length,b).trim().replace(/,$/,'');let epoch=1;
  const spawn=()=>{const child=new EventEmitter();child.stdout=new EventEmitter();child.stdin=new EventEmitter();child.stdin.end=()=>{epoch++;child.stdout.emit('data',JSON.stringify({verified:true,source:'platform-read-after-write'}));child.emit('close',0)};return child};
  const verify=new Function('trustedLifeAccountTag','accountBinding','spawn','cfg','join','pluginDir','stateDir','storagePyEnv',`return (${expression})`)(()=>A,{status:()=>({blocked:false,activeUid:'123'}),generation:()=>epoch},spawn,{},join,f.dir,f.dir,()=>({}));
@@ -135,7 +135,7 @@ test('read permission and account scope must survive independent verification; e
  }
 })
 test('actual dynamic readback host handles stdin error without an unhandled event or positive receipt',async()=>{
- const code=readFileSync(new URL('../index.js',import.meta.url),'utf8'),a=code.indexOf('verifyPublished:({dynamicId,text,accountTag})=>new Promise'),b=code.indexOf('\n    onVerifiedPublished:',a)
+ const code=readFileSync(new URL('../index.js',import.meta.url),'utf8'),a=code.indexOf('verifyPublished:({dynamicId,text,accountTag})=>new Promise'),b=code.indexOf('\n    onVerifiedMemory:',a)
  const expression=code.slice(a+'verifyPublished:'.length,b).trim().replace(/,$/,'');let kills=0
  const child=new EventEmitter();child.stdout=new EventEmitter();child.stderr=new EventEmitter();child.stdin=new EventEmitter();child.stdin.end=()=>{child.stdin.emit('error',Error('pipe failed'))};child.kill=()=>{kills++;child.emit('close',1)}
  const verify=new Function('trustedLifeAccountTag','accountBinding','spawn','cfg','join','pluginDir','stateDir','storagePyEnv',`return (${expression})`)(()=>A,{status:()=>({blocked:false,activeUid:'123'}),generation:()=>1},()=>child,{},join,'/fixture','/fixture',()=>({}))

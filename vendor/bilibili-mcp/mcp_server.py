@@ -3714,7 +3714,7 @@ async def bili_dynamic_reply_inbox(dynamic_id: str, target_rpid: str, root: str 
             if not isinstance(response,dict) or response.get('code',0)!=0 or not re.fullmatch(r'[1-9][0-9]{0,29}',sent):
                 raise ValueError('B站未返回可确认的回复 ID')
             _finish_session_manual_action(uid,'auto-dynamic-reply',target_key,claim['body_hash'],claim['day'],'ok',sent)
-            return json.dumps({'ok':True,'rpid':sent,'dynamicId':did,'oid':area['oid']},ensure_ascii=False)
+            return json.dumps({'ok':True,'rpid':sent,'dynamicId':did,'oid':area['oid'],'receipt_text':body},ensure_ascii=False)
         except Exception as exc:
             _finish_session_manual_action(uid,'auto-dynamic-reply',target_key,claim['body_hash'],claim['day'],'uncertain',str(exc)[:160])
             return json.dumps({'ok':False,'no_retry':True,'status':'uncertain',
@@ -3765,7 +3765,7 @@ async def bili_dynamic_comment_manual(dynamic_id: str, text: str, target_rpid: s
             _finish_session_manual_action(uid,'comment',target_key,claim['body_hash'],claim['day'],'ok','动态评论回执 '+sent)
             return json.dumps({'ok':True,'action':'dynamic-reply' if target else 'dynamic-comment',
                 'dynamicId':did,'oid':area['oid'],'commentType':area['comment_type'],
-                'sentRpid':sent,'targetRpid':target['target']['rpid'] if target else '',
+                'sentRpid':sent,'receipt_text':body,'targetRpid':target['target']['rpid'] if target else '',
                 'root':target['root'] if target else '',
                 'url':'https://t.bilibili.com/'+did,
                 'message':'B站接口返回评论 ID；公开显示仍以平台页面为准'},ensure_ascii=False)
@@ -5049,7 +5049,14 @@ async def bili_reply(bvid: str, text: str, rpid: int = 0, root: int = 0, aid: in
     if life_approved_comment_text is not None and (sync_to_dynamic or should_mention or (meme_image_name and not exact_meme)):
         return json.dumps({'success':False,'blocked':True,'error':'Life 原创评论不允许顺带动态同步、@ 好友或附图；请只发送已批准的文字'},ensure_ascii=False)
     verified_recipient = None
+    receipt_bvid = ''
     def _result(payload, posted_bvid, reply_to_rpid, mention_diag=None):
+        if payload.get('success') is True:
+            if receipt_bvid:
+                payload['receipt_bvid'] = receipt_bvid
+                payload['receipt_text'] = text
+            if not payload.get('rpid_str') and type(payload.get('rpid')) is int and payload['rpid'] > 0:
+                payload['rpid_str'] = str(payload['rpid'])
         _record_meme_event(payload, posted_bvid, reply_to_rpid, meme_image_name,
                            meme_image_reason, no_meme_image_reason, text)
         return _comment_result(payload, posted_bvid, reply_to_rpid, mention_diag, text, root, sync_dynamic_ai_decision, sync_to_dynamic, sync_dynamic_reason, recipient=verified_recipient)
@@ -5058,6 +5065,7 @@ async def bili_reply(bvid: str, text: str, rpid: int = 0, root: int = 0, aid: in
         v = video.Video(bvid=bvid, credential=cred)
         info = await v.get_info()
         aid = info['aid']
+        if re.fullmatch(r'BV[0-9A-Za-z]{10}',str(bvid)): receipt_bvid = bvid
 
     try:
         if int(rpid or 0) > 0:
@@ -5068,6 +5076,7 @@ async def bili_reply(bvid: str, text: str, rpid: int = 0, root: int = 0, aid: in
                 # blocked or retryable send attempt: identity is display-only.
                 vinfo = await video.Video(bvid=bvid, credential=cred).get_info()
                 if int(vinfo.get('aid') or 0) == int(aid):
+                    if re.fullmatch(r'BV[0-9A-Za-z]{10}',str(bvid)): receipt_bvid = bvid
                     verified_recipient = await _verified_video_reply_recipient(aid, rpid, root, cred)
             except Exception:
                 verified_recipient = None

@@ -919,3 +919,32 @@ ownerBackground133["原匿名已完成契机 → Life 自愿选择 → 主 Sessi
 ownerBackground133 -.-> ownerContactQuota
 %% @code ownerBackground133 | lib/autonomous-planner.mjs | const historyDelivered=
 %% @code ownerBackground133 | lib/main-session-bridge.mjs | const publicBackgroundAllowed=
+
+%% §7.134：真实公开评论 ID 与同目标绑定；实际发送文字和核验发表才成为原生活经历。原模型及外发权限不变。
+subgraph physicalExperience134["实际回执与原 Life 经历入口（不新增权威）"]
+  publicReceipt134["原 MCP 成功评论回执／Video Agent 独立读回：账号＋目标＋实际出站 ID"]
+  publicWords134["统一评论行动及真实本人文字；独立遭遇保留，公开措辞按出站 ID 归并"]
+  dynamicVerified134["原动态草稿：平台读回核验；确认状态与本地记忆接纳分别结算"]
+  privateLink134["原确认出站消息＋明确 BV URL；仅保存收件人限定的链接事实"]
+  liveLink134["原 Gateway 同账号、同收件人、活体清晰链接；原语义选择与发送前复核"]
+  scopedWatch134["原有归属选片表＋真实观察键；不为无账号旧评论猜测归属"]
+end
+publicReceipt134 --> publicWords134 --> outbox
+publicWords134 -.-> wake
+dynamicVerified134 --> outbox
+dmBufferAppend133 --> privateLink134 --> outbox
+episode --> liveLink134 -.-> planner
+scopedWatch134 --> outbox
+%% @code publicReceipt134 | lib/life-action-memory.mjs | export function confirmedPublicCommentProof
+%% @code publicReceipt134 | index.js | const publicReceiptScope=
+%% @code publicReceipt134 | lib/life-video-action-bridge.mjs | const accepted=await onVerifiedAction
+%% @code publicWords134 | index.js | const rememberPublicCommentReceipt=
+%% @code publicWords134 | lib/life-memory-gateway.mjs | function publicSocialEvidence
+%% @code dynamicVerified134 | lib/daily-dynamic.mjs | if(memoryEnabled&&live.lifeMemoryRecorded!==true
+%% @code dynamicVerified134 | index.js | onVerifiedMemory:async
+%% @code privateLink134 | lib/life-action-memory.mjs | export function confirmedDmLinkProofs
+%% @code privateLink134 | index.js | onConfirmedText:async
+%% @code liveLink134 | lib/life-memory-gateway.mjs | function currentDeliveredVideoLinks
+%% @code liveLink134 | lib/confirmed-video-share.mjs | export function liveConfirmedVideoShares
+%% @code scopedWatch134 | lib/local-life-source.mjs | export function collectLocalLifeEvents
+%% @code scopedWatch134 | index.js | const collectRealLife=

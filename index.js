@@ -284,7 +284,7 @@ import { createMemoryRetriever,publicVisualAssociationContext,offerDeliveredLife
 import {createEmbeddingRuntimeManager} from './lib/embedding-runtime-manager.mjs'
 import {createLocalVisionModelManager,getLocalVisionModel,getLocalVisionTestImage} from './lib/local-vision-model-manager.mjs'
 import {createEmbeddingMemoryIndex,visualParentIndexRows,refreshOwnerExperienceVectors,rankOwnerExperienceReview,rankOwnerExperienceRecall} from './lib/embedding-memory-index.mjs'
-import {verifiedLifeActionEvent,verifiedOwnerDmActionProof,verifiedOwnerPlatformActionProof,verifiedOwnerTodoActionProof,isOwnerExperienceRead,verifiedOwnerDirectReadProof} from './lib/life-action-memory.mjs'
+import {verifiedLifeActionEvent,confirmedPublicCommentProof,publicCommentReceiptProof,publicCommentWordsEvent,confirmedCommentWords,confirmedDmLinkProofs,verifiedDynamicPostProof,verifiedOwnerDmActionProof,verifiedOwnerPlatformActionProof,verifiedOwnerTodoActionProof,isOwnerExperienceRead,verifiedOwnerDirectReadProof} from './lib/life-action-memory.mjs'
 import {verifiedShareMemoryEvents} from './lib/confirmed-video-share.mjs'
 import { createLifeReflection } from './lib/life-reflection.mjs'
 import {createActivityFeed} from './lib/activity-feed.mjs'
@@ -1684,13 +1684,7 @@ function reportMeta() {
         const stored=ownerDmAgent.rememberConfirmedOutbound({uid,text,at})
         if(stored?.ok!==true)log('回访已发送，主人短期对话未能归档到当前 UID')
         // Text already entered the common MCP receipt handoff.
-      }else if(channel==='comment'&&/^BV[0-9A-Za-z]{10}$/.test(String(commentBvid||''))&&/^[1-9]\d+$/.test(String(sentRpid||''))){
-        await lifeMemoryCoordinator?.recordEvents([{
-          kind:'comment',key:'todo-followup-comment:'+commentBvid+':'+sentRpid,bvid:commentBvid,
-          rpid:String(sentRpid),root:String(commentRoot||''),reply:true,text,
-          time:new Date(at).toISOString(),source:'confirmed-todo-followup'
-        }],{reflect:true})
-      }
+      } // Public words use the actual MCP receipt, not this TODO callback's draft.
     },
     send:async({uid,channel,text,bvid,title,commentBvid,commentRpid,commentRoot,social,eventId,taskId,lifeWillingnessProof,isCurrent})=>{
       const settleProof=lifeProofSettler(lifeWillingnessProof)
@@ -1876,6 +1870,12 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     getAccountTag:()=>trustedLifeAccountTag(),getAccountEpoch:()=>accountBinding.generation(),
     getRole:uid=>socialPolicyGate.actor(uid).role,accountReady:()=>{refreshCfg();return cfg.mainSessionMemoryEnabled===true&&!accountBinding.status().blocked},
     observe:args=>privateConversationExperiences?.observe(args),
+    onConfirmedText:async({accountTag,uid,receiptId,text,at,isCurrent})=>{
+      for(const proof of confirmedDmLinkProofs({accountTag,uid,receiptId,text,at})){
+        if(!isCurrent())break
+        await rememberVerifiedLifeAction(proof,{isCurrent})
+      }
+    },
     logger:{warn:message=>log(message)}
   })
   let mainSessionExperienceConsumer = null
@@ -2306,6 +2306,8 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     if (cfg.masterEnabled !== true) throw new Error('大肥鱼已暂停：请先开启总开关')
     const confirmedDmMemory=cfg.mainSessionMemoryEnabled===true&&['bili_send_message','bili_send_message_manual','bili_reply_existing_dm_manual'].includes(toolName)
       ?privateDmReceiptHandoff.forTool(toolName,args):null
+    const publicReceiptScope=['bili_reply','bili_reply_manual','bili_dynamic_reply_inbox','bili_dynamic_comment_manual'].includes(toolName)
+      ?{accountTag:trustedLifeAccountTag(),epoch:accountBinding.generation()}:null
     const visualCall=toolName==='bili_preview_vision',visualEpoch=videoVisionState?.epoch
     const checkVision=()=>{if(visualCall&&!videoVisionCurrent(visualEpoch))throw new VideoReadFailure('vision-scope-changed','视频感知已关闭或执行范围已变化')}
     checkVision()
@@ -2371,6 +2373,13 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     // buffer before returning it to the higher-level transaction/turn ledger.
     // Failure never changes delivery and never retries a platform operation.
     if(confirmedDmMemory)try{await confirmedDmMemory(result)}catch{log('私信经历交接异常（不含正文）')}
+    let commentMemoryPending=false
+    if(publicReceiptScope)try{
+      const {accountTag,epoch}=publicReceiptScope,current=()=>{refreshCfg();return accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked}
+      const proof=current()?confirmedPublicCommentProof({tool:toolName,args,row:result,accountTag}):null
+      const memory=proof?await rememberPublicCommentReceipt(proof,confirmedCommentWords(toolName,result),current):null
+      commentMemoryPending=cfg.mainSessionMemoryEnabled===true&&(memory?.admitted!==true||memory?.publicWordsAdmitted!==true)
+    }catch{commentMemoryPending=cfg.mainSessionMemoryEnabled===true;log('公开评论真实经历交接异常（不含正文）')}
     if(toolName==='bili_user_dynamics'){
       const r=parseMaybeJson(result)
       if(r?.ok===true)try{log('公开动态读取计数（脱敏）：'+JSON.stringify({sourceCount:r.sourceCount??null,count:r.count??null,hasMore:r.hasMore??null,hasOffset:r.hasOffset??null,status:r.status||'read'}))}catch{}
@@ -2378,6 +2387,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     if(toolName==='bili_send_message'){
       const diagnostic=dmSendWireDiagnostic(result)
       if(diagnostic)try{log('私信发送参数核验（脱敏）: '+diagnostic)}catch{}
+    }
+    if(toolName==='bili_dynamic_comment_manual'&&commentMemoryPending){
+      const row=parseMaybeJson(result)
+      if(row?.ok===true){const pending={...row,memoryProjectionPending:true,message:'平台已确认评论，人生记忆投影仍待恢复；请勿再次发送。'};return typeof result==='string'?JSON.stringify(pending):pending}
     }
     return result
     } finally {release()}
@@ -2577,7 +2590,11 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     try{
       if(!proof||!memoryCurrent())return ''
       const admitted=await rememberVerifiedLifeAction(proof,{isCurrent:memoryCurrent})
-      const event=Object.getOwnPropertyDescriptor(admitted||{},'actionEvent')
+      let event=Object.getOwnPropertyDescriptor(admitted||{},'actionEvent')
+      if(!event&&admitted?.admitted===true&&proof.physicalReceipt===true&&current()){
+        const live=lifeMemory?.currentPublicReceiptActionEvent?.(verifiedLifeActionEvent(proof),{isCurrent:current})
+        if(live)event={value:live,enumerable:false}
+      }
       if(event?.enumerable!==false||!current()||!lifeMemory?.inspectActionImprintSource({event:event.value,ownerSession:true,isCurrent:current}))return ''
       return turn.ownerTurn?.offerVideoFeeling?.({current,settle:(feeling,isCurrent)=>{
         if(feeling.emotionImprint===undefined||feeling.mood!==undefined)return {ok:false,reason:'action-imprint-only'}
@@ -3704,14 +3721,6 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       try{
         const raw=await callOwnerManual('bili_dynamic_comment_manual',{dynamic_id:dynamicId,target_rpid:targetRpid,root,text,confirm:true},{isCurrent:manualCurrent})
         const result=typeof raw==='string'?(()=>{try{return JSON.parse(raw)}catch{return {ok:false,error:raw.slice(0,180)}}})():raw
-        if(result?.ok===true&&result.dynamicId===dynamicId&&validCommentId(result.sentRpid)){
-          const e={kind:'comment',contentType:'dynamic',dynamicId,reply:!!targetRpid,
-            text,key:`comment:dynamic:${dynamicId}:${result.sentRpid}`,rpid:String(result.sentRpid),
-            root:String(result.root||''),time:new Date().toISOString(),source:'main-session-confirmed'}
-          try {const synced=await lifeMemoryCoordinator?.recordEvents([e],{reflect:true});
-            if(!synced||synced.ok===false) return {...result,memoryProjectionPending:true,message:'平台已确认评论，人生记忆投影仍待恢复；请勿再次发送。'}
-          } catch(err){log('动态回复确认后记忆投影待恢复：'+String(err?.message||err).slice(0,140));return {...result,memoryProjectionPending:true,message:'平台已确认评论，人生记忆投影异常；请勿再次发送。'}}
-        }
         return result
       }catch(e){return {ok:false,error:String(e?.message||e).slice(0,180),no_retry:true}}
     },
@@ -5759,8 +5768,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       return recorded
     },
     recordLifeEvent:data=>data?lifeMemoryCoordinator.recordEvents([data],{reflect:true}):{ok:true},
-    recordReply:async({uid,bvid,rpid,text,at})=>{
-      const recorded=lifeMemory?.recordSocialReply({actorUid:uid,bvid,incomingRpid:rpid,text,at})
+    recordReply:async({uid,bvid,rpid,sentRpid,accountTag,text,at})=>{
+      if(accountTag&&accountTag!==trustedLifeAccountTag())return {ok:true,skipped:'account-changed'}
+      const recorded=lifeMemory?.recordSocialReply({actorUid:uid,bvid,incomingRpid:rpid,sentRpid,text,at})
       if(recorded?.ok===false&&recorded.reason==='original-episode-unavailable')return {ok:true,skipped:'forgotten'}
       if(!recorded?.ok)return {ok:false,reason:recorded?.reason||'reply-record-failed'}
       return {ok:true} // original candidate reads updated life evidence; do not submit incomplete social event
@@ -6663,7 +6673,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         settle(confirmed?'verified':receipt?.notAttempted===true||preflightDenied?'not-sent':'uncertain',
           confirmed?'bili-comment:'+receipt.rpid:'')
         if(receipt?.ok===true)try{
-          const sync=await socialInteractionCoordinator?.record({type:'reply',source:'comment',role:tier,eventKey:`${actorUid}:${bvid}:${rpid}:reply`,actorUid,bvid,rpid,text,at:Date.now()})
+          const sync=await socialInteractionCoordinator?.record({type:'reply',source:'comment',role:tier,eventKey:`${actorUid}:${bvid}:${rpid}:reply`,actorUid,bvid,rpid,sentRpid:receipt.rpid,accountTag:expectedScope,text,at:Date.now()})
           if(sync?.ok===false)log('可信评论回复投影待补偿：'+String(sync.lastError||sync.reason||''))
         }catch(e){log('可信社交回复经历写入失败：'+String(e?.message||e).slice(0,100))}
         if(confirmed){
@@ -6990,11 +7000,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
                   if(scoped?.observe(observation)?.ok===true)relationshipIndex()?.observe(observation)
                 }catch(e){log('动态回复关系投影失败：'+String(e?.message||e).slice(0,110))}
               }
-              try{await lifeMemoryCoordinator?.recordEvents([{kind:'comment',contentType:'dynamic',
-                dynamicId:String(req.dynamicId),reply:true,text:String(req.text).slice(0,130),
-                rpid:ack.rpid,recipientName:'',time:new Date().toISOString(),
-                key:`comment:dynamic:${req.dynamicId}:${ack.rpid}`}],{reflect:true})}
-              catch(e){log('动态回复记忆投影失败：'+String(e?.message||e).slice(0,110))}
+              // Actual words and submission fact enter the common MCP receipt handoff.
               return ack
             })
           }
@@ -7031,7 +7037,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
             if(ack?.ok!==true)return ack
             try{const role=socialPolicyGate.actor(req.uid).role
               const sync=await socialInteractionCoordinator?.record({type:'reply',source:'comment',role,
-                actorUid:req.uid,bvid:req.bvid,rpid:req.rpid,text:req.text,
+                actorUid:req.uid,bvid:req.bvid,rpid:req.rpid,sentRpid:ack.rpid,accountTag:owner.scope,text:req.text,
                 eventKey:`${req.uid}:${req.bvid}:${req.rpid}:reply`,at:Date.now()})
               if(sync?.ok===false)log('评论回复投影待补偿：'+String(sync.lastError||sync.reason||''))
             }catch(e){log('评论回复投影记录失败：'+String(e?.message||e).slice(0,110))}
@@ -7771,6 +7777,24 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     if(result?.admitted===true&&!result.duplicate)Object.defineProperty(result,'actionEvent',{value:event})
     return result
   }
+  // One-time per bound account migration of previously verified dev.29 shares is below.
+  // Public receipt projection reuses the original action and word consumers.
+  const rememberPublicCommentReceipt=async(proof,actualText,current=()=>true)=>{
+    if(!proof||!current())return {ok:false,reason:'source-changed'}
+    const memoryCurrent=()=>current()&&cfg.mainSessionMemoryEnabled===true
+    let admitted={ok:false,reason:'memory-disabled'}
+    if(memoryCurrent())try{admitted=await rememberVerifiedLifeAction(proof,{isCurrent:memoryCurrent})}catch{log('公开评论行动经历接纳异常')}
+    const words=publicCommentWordsEvent(proof,actualText)
+    let publicWordsAdmitted=false
+    if(words&&memoryCurrent())try{publicWordsAdmitted=(await lifeMemoryCoordinator.recordEvents([words],{reflect:true,isCurrent:memoryCurrent}))?.admitted===true}
+    catch{log('公开评论真实文字经历待补偿（不含正文）')}
+    if(current())try{
+      const sourceRef=createHash('sha256').update(verifiedLifeActionEvent(proof).key).digest('hex').slice(0,16)
+      lifeAgentEvents.recordVerifiedCompletion({kind:proof.action,sourceRef})
+    }catch{log('已核验公开评论完成契机待补偿')}
+    if(admitted&&typeof admitted==='object')Object.defineProperty(admitted,'publicWordsAdmitted',{value:publicWordsAdmitted})
+    return admitted
+  }
   // One-time per bound account migration of previously verified dev.29 shares.
   // Reuse their exact event keys; duplicates and forgotten copies stay closed.
   const shareMemoryBackfilled=new Set()
@@ -8002,7 +8026,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       // Minimal verified operations without public targets still become Life
       // experiences. Video actions and shares use richer, separately verified
       // callbacks so this path cannot duplicate or misdescribe their target.
-      if(!['video_like','video_collect','video_follow','video_unfollow','video_folder_delete','video_comment','share_video'].includes(kind))
+      if(!['video_like','video_collect','video_follow','video_unfollow','video_folder_delete','video_comment','comment_reply','dynamic_comment','share_video','dynamic_post'].includes(kind))
         void rememberVerifiedLifeAction({action:kind,accountTag:scope,sourceId:'life-receipt:'+sourceRef,
           at:Date.now(),verified:true}).catch(e=>log('Life 行动记忆待补偿：'+String(e?.message||e).slice(0,100)))
       // Precise social replies are counted only when the original platform
@@ -8023,7 +8047,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
           action:kind,kind:'social'})
         if(accepted.ok!==true)log('社交 Episode 归属待核对：'+String(accepted.reason||'unavailable'))
       }else lifeActionAttribution.notSent({accountTag:scope,channel:kind==='dm_reply'?'dm':kind==='comment_reply'?'comment':'todo-followup',code:'missing-platform-receipt'})
-      try{const r=lifeAgentEvents.recordVerifiedCompletion({kind,sourceRef})
+      try{const r=['video_comment','comment_reply','dynamic_comment','dynamic_post'].includes(kind)?{ok:true}:lifeAgentEvents.recordVerifiedCompletion({kind,sourceRef})
         if(r?.ok===false)log('Life 可信完成续行未登记：'+String(r.reason||'invalid-source').slice(0,70))
       }catch(e){log('Life 可信完成续行待补偿：'+String(e?.message||e).slice(0,80))}
     },
@@ -8045,7 +8069,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(row?.selectedBvid!==bvid||row.recoveryReview?.bvid!==bvid||row.recoveryReview?.selectedAt!==selectedAt)return {ok:false}
       return settleRecoveredCommentReview({home:stateDir,uid,bvid,selectedAt,decision:'want',python:cfg.pythonPath||'python'})
     },
-    onVerifiedAction:({kind,target,scope,sourceId,at,episodeId})=>{
+    onVerifiedAction:({kind,target,scope,sourceId,at,episodeId,receiptId,commentText})=>{
       if(scope!==trustedLifeAccountTag())return {ok:false,reason:'account-changed'}
       const picked=/^BV[0-9A-Za-z]{10}$/.test(String(target||''))
         ?parseSeenTable().find(v=>v.picked===true&&v.bvid===target):null
@@ -8056,8 +8080,12 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       try{const active=lifeOpportunities.continuations({limit:20}).find(x=>x.selectedBvid===target)
         const ref=episodeId?'intention:'+episodeId:active?'intention:'+active.id:'verified-video:'+target
         lifeActionAttribution.verified({accountTag:scope,owner:'life',channel:'video-agent',
-          sourceRef:ref,receiptId:'verified-video:'+sourceId,action:kind,kind:'video',publicBvid:picked?.bvid||(/^BV[0-9A-Za-z]{10}$/.test(String(target||''))?target:'')})
+          sourceRef:ref,receiptId:kind==='video_comment'&&receiptId?'bili-comment:'+receiptId:'verified-video:'+sourceId,action:kind,kind:'video',publicBvid:picked?.bvid||(/^BV[0-9A-Za-z]{10}$/.test(String(target||''))?target:'')})
       }catch(e){log('视频写入 Episode 上下文未登记：'+String(e?.message||e).slice(0,70))}
+      if(kind==='video_comment'){
+        const proof=publicCommentReceiptProof({accountTag:scope,bvid:target,receiptId,at})
+        return proof&&rememberPublicCommentReceipt(proof,commentText,()=>scope===trustedLifeAccountTag())||Promise.resolve({ok:false,reason:'missing-platform-receipt'})
+      }
       return rememberVerifiedLifeAction({action:kind,accountTag:scope,sourceId:'video-verified:'+sourceId,
         bvid:picked?.bvid||(/^BV[0-9A-Za-z]{10}$/.test(String(target||''))?target:''),title:picked?.title||'',at,verified:true})
         .catch(e=>{log('视频行动记忆待补偿：'+String(e?.message||e).slice(0,100));return {ok:false}})
@@ -8360,6 +8388,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     }
     lifeWillingness.receipt(proof,{status,kind,receiptId:status==='verified'?'bili-dynamic-comment:'+receiptId:''})
     lifeSharedBiliLinks.recordInteraction(id,action,status,scope)
+    if(comment&&status==='verified'&&current())try{
+      await rememberPublicCommentReceipt(publicCommentReceiptProof({accountTag:scope,dynamicId:row.dynamicId,receiptId}),commentText,current)
+    }catch{log('核实动态评论经历交接异常（不含正文）')}
     return {ok:status==='verified'||status==='accepted-unverified',status,attempted:true}
   }
   // A separate, short-lived Python process invokes the SAME autonomous MCP
@@ -9085,9 +9116,14 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   // never suppress real experiences from the long-term reflection candidate pool.
   const collectRealLife=()=>{
     try{
-      const comments=recentComments(stateDir,{limit:200,recipientMetadataDir:accountRuntimeDir})?.rows||[]
+      const accountTag=trustedLifeAccountTag(),epoch=accountBinding.generation()
+      const current=()=>cfg.mainSessionMemoryEnabled===true&&accountTag&&accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked
+      if(!current())return {ok:false,skipped:'account-unavailable'}
       const watched=parseSeenTable()
-      const events=collectLocalLifeEvents({watched,comments,days:14});return lifeMemoryCoordinator.recordEvents(events,{reflect:true})
+      // Root comment history has no authenticated sender proof. Current
+      // comments enter via exact real receipts, not a guessed active account.
+      const events=collectLocalLifeEvents({watched,days:14}).map(e=>({...e,accountTag}))
+      return lifeMemoryCoordinator.recordEvents(events,{reflect:true,isCurrent:current})
     }catch(e){log('本地经历反思收集失败：'+String(e?.message||e).slice(0,120));return {added:0,error:String(e?.message||e)}}
   }
   // Periodic backfill is autonomous; confirmed video completion still uses collectRealLife directly.
@@ -9130,6 +9166,11 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     inspectLiveShare:(event,uid)=>{
       const current=()=>{refreshCfg();return cfg.masterEnabled===true&&dmConfig().enabled&&!accountBinding.status().blocked&&['owner','friend'].includes(socialPolicyGate.actor(uid).role)&&event.accountTag===trustedLifeAccountTag()}
       return lifeMemory?.inspectConfirmedShare({event,recipientUid:String(uid),isCurrent:current})||null
+    },
+    readDeliveredLinks:uid=>{
+      const accountTag=trustedLifeAccountTag(),epoch=accountBinding.generation()
+      const current=()=>{refreshCfg();return cfg.masterEnabled===true&&dmConfig().enabled&&!accountBinding.status().blocked&&epoch===accountBinding.generation()&&accountTag===trustedLifeAccountTag()&&['owner','friend'].includes(socialPolicyGate.actor(uid).role)}
+      return lifeMemory?.currentDeliveredVideoLinks({accountTag,recipientUid:String(uid),isCurrent:current})||[]
     },
     invokeModel:(prompt,maxChars,opt)=>invokeInteractionPrompt(prompt,maxChars,opt),
     onConfirmedSend:proof=>rememberVerifiedLifeAction(proof),
@@ -9273,7 +9314,7 @@ logger:{warn:m=>log('社交意图：'+m)}
     getWatched: () => parseSeenTable(),
     getComments: (opt) => recentComments(stateDir,{...opt,recipientMetadataDir:accountRuntimeDir}),
     onNewEvents: (_sid,events) => {
-      void lifeMemoryCoordinator?.recordEvents(events,{reflect:true}).catch(e=>log('主 Session 经历同步待补偿：'+String(e?.message||e).slice(0,130)));
+      void lifeMemoryCoordinator?.recordEvents(events.filter(e=>e.kind==='watch'||e.accountTag&&e.accountTag===trustedLifeAccountTag()),{reflect:true}).catch(e=>log('主 Session 经历同步待补偿：'+String(e?.message||e).slice(0,130)));
     },
     logger: {warn:(m)=>log('⚠️ '+m),info:(m)=>log(m)},
   })
@@ -9364,6 +9405,14 @@ logger:{warn:m=>log('社交意图：'+m)}
       child.stdin.on('error',pipeFailed)
       try{child.stdin.end(text)}catch{pipeFailed()}
     }),
+    onVerifiedMemory:async({dynamicId,accountTag,text,verifiedAt,isCurrent})=>{
+      const current=()=>cfg.mainSessionMemoryEnabled===true&&isCurrent()===true&&accountTag===trustedLifeAccountTag()&&!accountBinding.status().blocked
+      if(!current())return false
+      const proof=verifiedDynamicPostProof({accountTag,dynamicId,text,verifiedAt})
+      if(!proof)return false
+      const result=await rememberVerifiedLifeAction(proof,{isCurrent:current})
+      return result?.admitted===true
+    },
     onVerifiedPublished:({dynamicId,accountTag})=>{
       if(!accountTag||accountTag!==trustedLifeAccountTag())return false
       const sourceRef=createHash('sha256').update('life-dynamic-confirm\0'+accountTag+'\0'+dynamicId).digest('hex').slice(0,16)

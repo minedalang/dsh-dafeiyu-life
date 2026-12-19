@@ -403,7 +403,7 @@ test('native exact candidates use real categorized files, full-library search an
 for(const mode of ['valid','zero','omitted','wrong-ref','duplicate-ref','memory-disabled','generation-changed','memory-failed','unverified','permission-revoked','forgotten','settlement-failed','invalid-imprint','emotion-disabled','reselection-forgotten','like','collect','follow','unfollow','delete','meme'])test('verified action same-turn imprint: '+mode,()=>home(async dir=>{
  const {createLifeVideoActionBridge}=await import('../lib/life-video-action-bridge.mjs')
  const {createLifeWillingness}=await import('../lib/life-willingness.mjs')
- const {verifiedLifeActionEvent}=await import('../lib/life-action-memory.mjs')
+ const {verifiedLifeActionEvent,publicCommentReceiptProof,publicCommentWordsEvent}=await import('../lib/life-action-memory.mjs')
  const {createLifeMemoryGateway}=await import('../lib/life-memory-gateway.mjs')
  const {createLifeMemoryCoordinator}=await import('../lib/life-memory-coordinator.mjs')
  const {createEmotionalState}=await import('../lib/emotional-state.mjs')
@@ -427,9 +427,11 @@ for(const mode of ['valid','zero','omitted','wrong-ref','duplicate-ref','memory-
  const begin=host.indexOf('  const rememberVerifiedLifeAction='),end=host.indexOf('  // One-time per bound account migration',begin)
  assert.ok(begin>=0&&end>begin)
  const remember=runInNewContext(host.slice(begin,end)+'\nrememberVerifiedLifeAction',{verifiedLifeActionEvent,trustedLifeAccountTag:()=>account,lifeMemoryCoordinator:mode==='memory-failed'?{recordEvents:async()=>({ok:false,admitted:false})}:coordinator})
- const videoStart=host.indexOf('    onVerifiedAction:({kind,target,scope,sourceId,at,episodeId})=>{'),videoEnd=host.indexOf('    onCommentReview:',videoStart)
+ const receiptStart=host.indexOf('  const rememberPublicCommentReceipt='),receiptEnd=host.indexOf('  const shareMemoryBackfilled=',receiptStart)
+ const publicReceipt=runInNewContext(host.slice(receiptStart,receiptEnd)+'\nrememberPublicCommentReceipt',{rememberVerifiedLifeAction:remember,publicCommentWordsEvent,verifiedLifeActionEvent,cfg:settings,lifeMemoryCoordinator:coordinator,lifeAgentEvents:{recordVerifiedCompletion:()=>({ok:true})},log:()=>{}})
+ const videoStart=host.indexOf('    onVerifiedAction:({kind,target,scope,sourceId,at,episodeId,receiptId,commentText})=>{'),videoEnd=host.indexOf('    onCommentReview:',videoStart)
  assert.ok(videoStart>=0&&videoEnd>videoStart)
- const hostVideoReceipt=runInNewContext('({'+host.slice(videoStart,videoEnd)+'}).onVerifiedAction',{trustedLifeAccountTag:()=>account,parseSeenTable:()=>[{picked:true,bvid:BV,title:evidence.title}],lifeOpportunities:{continuations:()=>[]},lifeActionAttribution:{verified:()=>{}},rememberVerifiedLifeAction:remember,log:()=>{}})
+ const hostVideoReceipt=runInNewContext('({'+host.slice(videoStart,videoEnd)+'}).onVerifiedAction',{trustedLifeAccountTag:()=>account,parseSeenTable:()=>[{picked:true,bvid:BV,title:evidence.title}],lifeOpportunities:{continuations:()=>[]},lifeActionAttribution:{verified:()=>{}},rememberVerifiedLifeAction:remember,publicCommentReceiptProof,rememberPublicCommentReceipt:publicReceipt,log:()=>{}})
  const bridge=createLifeVideoActionBridge({getAccountUid:()=>uid,getAccountTag:()=>account,getAccountGeneration:()=>generation,now:()=>T,
   choose:async()=>{modelVotes++;throw Error('unexpected choice')},verify:(...a)=>w.verify(...a),receipt:(...a)=>w.receipt(...a),
   verifyPlatformState:async()=>{if(mode==='permission-revoked')settings.autoComment=false;return mode!=='unverified'},onVerifiedAction:async row=>{
