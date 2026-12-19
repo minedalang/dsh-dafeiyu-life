@@ -825,7 +825,7 @@ for(const mode of ['normal','skim','omit','duplicate','old-ref','cache','no-rece
  assert.equal(actionSettles,mode==='legacy-parent'?0:mode==='skim'?2:1)
  assert.equal(videoSettles,['normal','legacy-parent','forgotten','settlement-failure'].includes(mode)?1:0)
  assert.equal(state.snapshot().history.some(x=>x.source==='video-model'),mode==='normal')
- if(mode==='normal'){for(const prompt of thoughtPrompts){assert.doesNotMatch(prompt,/intention_updates/);assert.ok(!prompt.includes(thought)&&!prompt.includes(otherThought))}assert.deepEqual(store.retainedThoughts(account),[])}
+ if(mode==='normal'){for(const [i,prompt] of thoughtPrompts.entries()){if(i===0)assert.match(prompt,/仅新增，不提供已有想法或引用/);else assert.doesNotMatch(prompt,/intention_updates/);assert.ok(!prompt.includes(thought)&&!prompt.includes(otherThought))}assert.deepEqual(store.retainedThoughts(account),[])}
 })
 
 for(const mode of ['normal','cached','unclaimed','switch-during-read','wrong-result','emotion-off','non-role'])test('main Session explicit TODO exact observation: '+mode,async t=>{

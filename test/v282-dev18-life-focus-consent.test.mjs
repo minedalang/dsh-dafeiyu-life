@@ -34,6 +34,7 @@ test('actual autonomous revisit handler runs without owner job, uses lease, and 
   const {runLifeChosenVideoRead}=await import('../lib/life-video-read-admission.mjs')
   const {attachVideoObservationReceipt}=await import('../lib/life-episode-video-visual.mjs')
   const {differentVideoSourceCid}=await import('../lib/video-evidence-bundle.mjs')
+  const {buildFreshVideoSourceTextDetails}=await import('../lib/video-experience.mjs')
   const {VideoReadFailure,videoReadDiagnostic,explainVideoVisionFailure}=await import('../lib/video-visual-failure.mjs')
   const {planVideoMomentFollowup,resolveLiveVideoCue,validateVideoRecallGap}=await import('../lib/video-moment-followup.mjs')
   const {withLifeVideoVisualLease}=await import('../lib/life-planner-atomic.mjs')
@@ -45,7 +46,7 @@ test('actual autonomous revisit handler runs without owner job, uses lease, and 
   const part={memoryId:recallId,visibility:'public-event',certainty:'model-observation',sourceRef:'verified:sample',fragmentId:'frame-1',content:'画面中有一只红色风筝',timeAnchorMs:[7000,7000]}
   let details={ok:false,reason:'no-detail-in-time-range'},cueDetails={ok:true,bvid,hasMore:false,missingSources:0,totalFragments:1,fragments:[part]}
   const proofSet=new WeakSet(),plan={ok:true,status:'ready',startSeconds:1,endSeconds:13,anchorSeconds:7,origin:'explicit-time'}
-  const context={differentVideoSourceCid,tool:x=>{spec=x},cfg:{masterEnabled:true,visionEnabled:true,visionFrames:12},refreshCfg(){},hasCredential:()=>true,
+  const context={differentVideoSourceCid,buildFreshVideoSourceTextDetails,tool:x=>{spec=x},cfg:{masterEnabled:true,visionEnabled:true,visionFrames:12},refreshCfg(){},hasCredential:()=>true,
     resolvedVisionMode:()=> 'independent_local',validBv:()=>true,accountBinding:{status:()=>({blocked:false}),generation:()=>epoch},trustedLifeAccountTag:()=>activeAccount,
     getSessionIntegration:()=>({mode:'autonomous-life',revision}),videoVisionState:{get epoch(){return String(visualEpoch)}},videoVisionCurrent:e=>e===String(visualEpoch),integrationAvailable:()=>true,platformReady:()=>true,videoDebugAccount:()=> '123',longTermMemory:{isBoundAgent:()=>allowDiary},verifyLifePublicMetadata:()=>({ok:true}),
     parseMaybeJson:x=>x,call:async(name,args,opts)=>{if(name==='bili_video_info'){metadata++;afterMetadata?.();return {duration:60}}if(name==='bili_session_watch_mark'){assert.equal(opts.isCurrent(),true);diary.push(args);return {ok:true}}assert.equal(opts.isCurrent(),true);observations++;afterVisual?.();if(visualError)throw visualError;return {status:visualStatus,errorCode:'vision_board_grid_mismatch'}},videoReadDiagnostic,explainVideoVisionFailure,

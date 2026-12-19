@@ -343,7 +343,7 @@ test('ordinary Life retains, revises and releases only in its chosen private ste
     getTodos:()=>[],getLifeOpportunities:()=>store.list(),getRetainedThoughts:x=>store.retainedThoughts(x),updateRetainedThoughts:x=>store.updateThoughts(x),
     getLifeCapabilities:()=>[{id:'bilibili.video-explore',risk:'read'}],
     invokeModel:async prompt=>{calls++;promptSeen=prompt;const old=store.retainedThoughts(ACCOUNT);
-      if(!prompt.startsWith('【Life 自主选择后的私域独处】')){assert.doesNotMatch(prompt,/intention_updates/);return JSON.stringify({action:'consider_inner_life'})}
+      if(!prompt.startsWith('【Life 自主选择后的私域独处】')){assert.match(prompt,/仅新增，不提供已有想法或引用/);return JSON.stringify({action:'consider_inner_life'})}
       if(phase===0)return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'retain',text:'我想了解星星的光'},{op:'retain',text:'以后想和主人聊聊'}]});
       if(phase===1)return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'revise',id:old[0].id,text:'想了解星星的颜色'},{op:'release',id:old[1].id}]});
       if(phase===2){generation++;return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'release',id:old[0].id}]})}

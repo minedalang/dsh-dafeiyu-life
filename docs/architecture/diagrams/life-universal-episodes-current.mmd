@@ -522,7 +522,7 @@ contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| menu
 
   episodeAssoc283["原创评论可参考其他视频的真实印象；不强制引用"]
   episodeAssoc283 -.->|只读思考素材| menu
-%% @code episodeAssoc283 | lib/autonomous-planner.mjs | let choice,continuationResponseExtended=false,continuationTopicProposal=null,associationSources=[],pastVideoAssociations=[]
+%% @code episodeAssoc283 | lib/autonomous-planner.mjs | let choice,continuationResponseExtended=false,continuationThoughtOffer=null
   episodeDelivery27["原创评论续答：完整关联输入才观察；不推断采用"]
   episodeAssoc283 -.-> episodeDelivery27
 %% @code episodeDelivery27 | lib/autonomous-planner.mjs | JSON.stringify(deliveredContext.pastVideoAssociations)===JSON.stringify(pastVideoAssociations)
@@ -840,3 +840,11 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% §7.146：保留原详细步骤上限与期限，选择及最新独处回执摘要继续记录；旧已满详单不追补，管理/BAT区分。
 %% @code innerReceipt135 | lib/life-decision-trace.mjs | function createChoiceSummaryTracker(
 %% @code innerReceipt135 | lib/life-decision-trace.mjs | export function projectLifeChoiceCoverage(
+
+%% §7.149：原普通生活与合适续章、本地联系可自愿新增想法；不读取旧正文或ID；独立公开表达、搜索与专用任务原隔离不变。
+  retainOnly149["同一已有 Life 选择的可选 retain 侧车：真实合法动作、当前 scope；仅新增，空引用，不要求记录"]
+  menu -.->|普通主选择或合适续章；本地沿同一 Planner| retainOnly149
+  retainOnly149 -.->|原 updateThoughts 原子核验和结算| thoughtLedger135
+%% @code retainOnly149 | lib/autonomous-planner.mjs | const retainOnlyThoughtOffer=
+%% @code retainOnly149 | lib/autonomous-planner.mjs | const localThoughtOffer=
+%% @code retainOnly149 | lib/life-opportunities.mjs | const updateThoughts=

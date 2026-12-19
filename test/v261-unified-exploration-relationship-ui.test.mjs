@@ -148,7 +148,7 @@ for(const scenario of ['normal','generation','changed-child','invalid','bad-thou
  const saved=store.retainedThoughts(account)
  assert.ok(prompts.length>=2)
  assert.equal(thoughtReads,0)
- for(const prompt of prompts){assert.ok(!prompt.includes(original)&&!prompt.includes(old.id)&&!prompt.includes(marker));assert.doesNotMatch(prompt,/intention_updates/)}
+ for(const [i,prompt] of prompts.entries()){assert.ok(!prompt.includes(original)&&!prompt.includes(old.id)&&!prompt.includes(marker));if(i===0&&scenario!=='restricted')assert.match(prompt,/仅新增，不提供已有想法或引用/);else assert.doesNotMatch(prompt,/intention_updates/)}
  if(scenario==='disabled'){assert.equal(calls,3);assert.equal(reads,2)}
  if(scenario==='normal'){assert.equal(calls,3);assert.equal(reads,2);assert.deepEqual(saved.map(x=>x.text),[original]);assert.deepEqual(createLifeOpportunities({stateDir:dir,getCredential:()=>cred,now:()=>at}).retainedThoughts(account),saved)}
  else{assert.deepEqual(saved.map(x=>x.text),[scenario==='stale-thought'?'暂时想了解木管乐器':original]);if(['generation','changed-child','invalid','restricted','legacy-receipt','legacy-reflect'].includes(scenario)){assert.equal(calls,2);assert.equal(reads,1)}else if(['bad-thought','stale-thought'].includes(scenario)){assert.equal(calls,3);assert.equal(reads,2)}}

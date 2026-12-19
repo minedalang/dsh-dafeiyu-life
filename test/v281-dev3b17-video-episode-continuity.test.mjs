@@ -455,7 +455,8 @@ for(const mode of ['shallow','detail','revisit','forget-before','forget-during',
 
 // The same actually delivered deep/revisit evidence should reach the original
 // main Session contact, not a second recall in the host. Real Gateway/bridge.
-for(const mode of ['detail','revisit','forget','host-forget','rest'])test('CP6 ordinary owner contact carries live expanded recall: '+mode,()=>tmp(async dir=>{
+for(const scenario of ['detail','revisit','forget','host-forget','rest','detail-retain','revisit-retain','forget-retain'])test('CP6 ordinary owner contact carries live expanded recall: '+scenario,()=>tmp(async dir=>{
+ const retain=scenario.endsWith('-retain'),mode=scenario.replace(/-retain$/,''),newThought='以后想从另一个角度理解这个画面'
  let clock=T+2000,reads=0,revisits=0,handed=0
  const prompts=[],messages=[],secret='仅独处保留的私人想法',detail='桌面左侧红色耳机旁有黑色收纳盒',fresh='这次补看到收纳盒边缘'
  const cfg={masterEnabled:true,lifeAgentMode:'active',autonomousPlannerEnabled:true,autonomousPlannerDailyLimit:10,autonomousPlannerMinutes:1,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24,ownerSpontaneousChatEnabled:true,mainSessionId:'main',mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:15}
@@ -475,22 +476,25 @@ for(const mode of ['detail','revisit','forget','host-forget','rest'])test('CP6 o
    getLifeVideoDetailRecall:o=>{if(!o.memoryId)reads++;return gateway.recallVideoDetails(o)},
    ...(mode==='revisit'?{revisitVideo:async({isCurrent})=>{revisits++;return {evidence:{ok:true,description:fresh},validate:isCurrent}}}:{}),
    getRetainedThoughts:tag=>ledger.retainedThoughts(tag),hasRetainedThoughts:tag=>ledger.hasRetainedThoughts(tag),
+   ...(retain?{updateRetainedThoughts:request=>ledger.updateThoughts(request)}:{}),
    getOwnerChatReadiness:()=>{const idle=bridge.idleContactCandidate(A);return {...idle,mainAvailable:idle.eligible,idleEligible:idle.eligible,idleSourceKey:idle.sourceKey}},
    runOwnerChat:async input=>{handed++;assert.equal(input.id,'owner-idle');assert.ok(input.ownerContactTestCurrent());if(mode==='host-forget')clock+=14*86400000;return bridge.initiateOwnerChat({sourceKey:input.idleSourceKey,eventKind:'self-initiated',reason:input.reason,isCurrent:input.ownerContactTestCurrent,ownerLifeContext:input.ownerLifeContext})},
    getTodos:()=>[],executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false}),
    invokeModel:async p=>{
-    prompts.push(p);assert.ok(!p.includes(secret))
+    prompts.push(p);assert.ok(!p.includes(secret)&&!p.includes(newThought))
+    if(retain)assert.match(p,/仅新增，不提供已有想法或引用/)
     if(prompts.length===1)return JSON.stringify({recallVideoBvid:BV})
     assert.ok(p.includes(detail))
     if(mode==='revisit'&&prompts.length===2)return JSON.stringify({videoRevisit:{bvid:BV,startMs:12000,endMs:14000}})
     if(mode==='forget')clock+=14*86400000
-    return JSON.stringify(mode==='rest'?{action:'skip'}:{action:'talk_to_owner',id:'owner-idle',reason:'想聊聊这次回想'})
+    return JSON.stringify(mode==='rest'?{action:'skip'}:{action:'talk_to_owner',id:'owner-idle',reason:'想聊聊这次回想',...(retain?{intention_updates:[{op:'retain',text:newThought}]}:{})})
    }})
   const result=await planner.tick()
   assert.equal(handed,['detail','revisit','host-forget'].includes(mode)?1:0,JSON.stringify(result))
   assert.equal(messages.length,['detail','revisit'].includes(mode)?1:0)
-  if(messages.length){const text=messages[0].content[0].text;assert.ok(text.includes(detail));assert.equal(text.includes(fresh),mode==='revisit');assert.ok(!text.includes(secret));assert.equal(result.result,'owner-chat-queued');assert.doesNotMatch(text,/本次交流所对应的精确公开抽样观察/)}
+  if(messages.length){const text=messages[0].content[0].text;assert.ok(text.includes(detail));assert.equal(text.includes(fresh),mode==='revisit');assert.ok(!text.includes(secret)&&!text.includes(newThought));assert.equal(result.result,'owner-chat-queued');assert.doesNotMatch(text,/本次交流所对应的精确公开抽样观察/)}
   assert.equal(prompts.length,mode==='revisit'?3:2);assert.equal(revisits,mode==='revisit'?1:0)
-  assert.equal(ledger.retainedThoughts(A)[0].text,secret)
+  assert.deepEqual(ledger.retainedThoughts(A).map(row=>row.text),retain&&mode!=='forget'?[secret,newThought]:[secret])
+  if(retain&&mode!=='forget')assert.equal(result.thoughtReceipt.status,'saved')
  }finally{gateway.close()}
 }))

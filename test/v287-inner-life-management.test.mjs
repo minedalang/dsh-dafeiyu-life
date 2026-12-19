@@ -168,3 +168,14 @@ test('owner intent projection distinguishes valid choice from missing reason and
  render([],true);assert.match(el.textContent,/暂不可核验/)
  render([]);assert.match(el.textContent,/未观察到/)
 })
+
+test('owner intent distinguishes verified detailed choices from anonymous overflow counts and clears on unavailable',()=>{
+ const src=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
+ const start=src.indexOf('  const renderLifeOwnerIntent='),end=src.indexOf('  const renderLifeInnerReceipt=',start)
+ const el={textContent:''},render=vm.runInNewContext(src.slice(start,end)+'\n;renderLifeOwnerIntent',{$:()=>el})
+ const step={type:'model-choice',action:'talk_to_owner',code:'model-accepted',at:T,reasonProvided:false}
+ render([{steps:[step],choiceSummary:{ownerContact:{choiceRecords:2}}}]);assert.match(el.textContent,/选择联系主人/);assert.match(el.textContent,/匿名摘要确认另有主动联系选择/);assert.match(el.textContent,/不能确定最近一次/)
+ render([{steps:[],choiceSummary:{ownerContact:{choiceRecords:1}}}]);assert.match(el.textContent,/匿名摘要确认另有主动联系选择/);assert.doesNotMatch(el.textContent,/最近有时间的自主意愿/)
+ render([{steps:[{...step,code:'invalid-decision'}],detailMayBeIncomplete:true}]);assert.match(el.textContent,/未观察到主动联系意愿/);assert.match(el.textContent,/旧记录可能截断/)
+ render([],true);assert.equal(el.textContent,'主动联系意愿暂不可核验。')
+})
