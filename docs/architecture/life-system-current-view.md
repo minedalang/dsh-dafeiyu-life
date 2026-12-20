@@ -601,8 +601,9 @@ flowchart TB
 %% @code mainLifeRecall103 | index.js | 主 Session、Life 插件和 B站各执行通道不是几条不同的鱼
 %% @code mainLifeRecall103 | index.js | getMemories:()=>[...longTermMemory.activeMemories(),...listLegacyLifeFacts(stateDir),...interestMemoryRows(stateDir)]
 %% @code mainLifeRecall103 | index.js | getEmotion:()=>emotionalState.snapshot()
-  moodTheme162["实际即时感受配色；平稳/待初始化/暂停/不可读分别呈现；不影响行为"]
+  moodTheme162["长期心境低彩底色；实际最强即时感受主色及强度；浅暗对比度约束；状态缺失明确；不影响行为"]
   mainLifeRecall103 -.->|原情绪快照，仅只读 UI| moodTheme162
+%% @code moodTheme162 | lib/management-console.js | const createMoodThemePalette=
 %% @code moodTheme162 | lib/management-console.js | const applyMoodTheme=s=>
 %% @code moodTheme162 | lib/management-console.js | const refreshMoodTheme=async()=>
 %% @code mainLifeRecall103 | lib/video-experience.mjs | export function buildFreshVideoSourceTextDetails

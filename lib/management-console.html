@@ -4719,22 +4719,15 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 @container(max-width:760px){#panel-life .neural-recall-board:not(.is-expanded):not(:fullscreen) .neural-recall-layout{height:clamp(600px,100dvh,1000px)}}
 
 /* dev.145 · Ocean cabin: one UI projection of existing Life state, no new behavior source. */
-:root{--fish-mood-a:#dfeef3;--fish-mood-b:#e4edf5;--fish-mood-accent:#5b91ad;--fish-mood-deep:#285878;--fish-mood-light:#88bbc9}
-:root[data-fish-mood="joyful"]{--fish-mood-a:#fff1cb;--fish-mood-b:#f9dfd2;--fish-mood-accent:#c18745;--fish-mood-deep:#785024;--fish-mood-light:#e7b87d}
-:root[data-fish-mood="curious"]{--fish-mood-a:#e4efff;--fish-mood-b:#e2dcfa;--fish-mood-accent:#8272be;--fish-mood-deep:#514585;--fish-mood-light:#9b9ed8}
-:root[data-fish-mood="warm"]{--fish-mood-a:#fde5e6;--fish-mood-b:#efe0f5;--fish-mood-accent:#bd7895;--fish-mood-deep:#854461;--fish-mood-light:#d3a2b9}
-:root[data-fish-mood="calm"]{--fish-mood-a:#def1e9;--fish-mood-b:#d9edf0;--fish-mood-accent:#569b91;--fish-mood-deep:#28675e;--fish-mood-light:#83beb3}
-:root[data-fish-mood="tired"]{--fish-mood-a:#e6e6f2;--fish-mood-b:#e5e9ee;--fish-mood-accent:#8b91ac;--fish-mood-deep:#565372;--fish-mood-light:#9aa6ba}
-:root[data-fish-mood="sad"]{--fish-mood-a:#dee7f5;--fish-mood-b:#e2e2f0;--fish-mood-accent:#7899bf;--fish-mood-deep:#455c83;--fish-mood-light:#8ba8cd}
-:root[data-fish-mood="irritated"]{--fish-mood-a:#fae3da;--fish-mood-b:#f3dedf;--fish-mood-accent:#c47d70;--fish-mood-deep:#864741;--fish-mood-light:#d4a097}
-:root[data-fish-mood="neutral"]{--fish-mood-a:#e6eef4;--fish-mood-b:#dfe9ee;--fish-mood-accent:#81a5b8;--fish-mood-deep:#486a82;--fish-mood-light:#a1bccb}
-:root[data-fish-mood] body{background:linear-gradient(135deg,color-mix(in srgb,var(--fish-mood-a) 34%,var(--page)),color-mix(in srgb,var(--fish-mood-b) 28%,var(--page))) fixed}
-:root[data-fish-mood] #management-shell :is(.top,.tabs){background:color-mix(in srgb,var(--fish-mood-a) 9%,var(--panel));border-color:color-mix(in srgb,var(--fish-mood-accent) 23%,var(--stroke))}
-:root[data-fish-mood] #management-shell .tabs [aria-selected="true"]{background:var(--fish-mood-deep);color:#fff;border-color:var(--fish-mood-deep)}
+:root{--fish-ambient-day-a:#e9f2f7;--fish-ambient-day-b:#f1f8fc;--fish-ambient-night-a:#15232b;--fish-ambient-night-b:#222d35;--fish-action-filled:#445c68;--fish-action-filled-end:#526a77;--fish-action-night:#abc6d3;--fish-accent-day:#637c88;--fish-accent-night:#89a3b0;--fish-mood-a:var(--fish-ambient-day-a);--fish-mood-b:var(--fish-ambient-day-b);--fish-mood-accent:var(--fish-accent-day);--fish-mood-deep:var(--fish-action-filled);--fish-mood-light:var(--fish-action-night);--fish-control-bg:var(--fish-action-filled);--fish-control-fg:#fff}
+@media(prefers-color-scheme:dark){:root{--fish-mood-a:var(--fish-ambient-night-a);--fish-mood-b:var(--fish-ambient-night-b);--fish-mood-accent:var(--fish-accent-night);--fish-control-bg:var(--fish-action-night);--fish-control-fg:var(--panel)}}
+:root[data-fish-mood] body{background:linear-gradient(135deg,var(--fish-mood-a),var(--fish-mood-b)) fixed}
+:root[data-fish-mood] #management-shell :is(.top,.tabs){background:color-mix(in srgb,var(--fish-mood-a) 35%,var(--panel));border-color:color-mix(in srgb,var(--fish-mood-accent) 23%,var(--stroke))}
+:root[data-fish-mood] #management-shell .tabs [aria-selected="true"]{background:var(--fish-control-bg);color:var(--fish-control-fg);border-color:var(--fish-control-bg)}
 :root[data-fish-mood] #management-shell :is(.card,.settings-section,.life-behavior-card,.life-now-emotion){border-color:color-mix(in srgb,var(--fish-mood-accent) 16%,var(--stroke))}
 .shared-life-banner{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:102px;padding:15px 20px;margin:0 0 16px;overflow:hidden;border-radius:18px;border:1px solid var(--stroke);background:linear-gradient(115deg,color-mix(in srgb,var(--fish-mood-a) 35%,var(--panel)),color-mix(in srgb,var(--fish-mood-b) 45%,var(--panel)))}
 .shared-life-banner[hidden],#management-shell[data-setup-wizard="true"] .shared-life-banner{display:none!important}.shared-life-banner>div{min-width:0;flex:1}.shared-life-banner strong,.shared-life-banner small{display:block;overflow-wrap:anywhere}.shared-life-banner strong{font-size:19px;margin:4px 0}.shared-life-banner small{font-size:12px;color:var(--muted)}.shared-life-banner .page-eyebrow{color:var(--muted)}.shared-life-banner img{width:78px;height:92px;object-fit:contain;filter:drop-shadow(0 0 15px var(--fish-mood-light));flex:none}
-#panel-life-agent .life-command-hero{min-height:218px;padding:22px 30px;background:linear-gradient(115deg,var(--fish-mood-deep),color-mix(in srgb,var(--fish-mood-deep) 73%,var(--fish-mood-accent)) 58%,var(--fish-mood-accent));transition:background .35s}
+#panel-life-agent .life-command-hero{min-height:218px;padding:22px 30px;background:linear-gradient(115deg,var(--fish-mood-deep),var(--fish-action-filled-end));transition:background .35s}
 #panel-life-agent .life-hero-character{filter:drop-shadow(0 0 24px var(--fish-mood-light));height:205px}
 #panel-life-agent .life-ocean-grid{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(0,1fr);gap:14px;align-items:start;margin:16px 0}
 #panel-life-agent .life-ocean-grid>.life-behavior-card,#panel-life-agent .life-ocean-grid>.life-now-emotion{min-width:0;margin:0;padding:15px;border-radius:20px}
@@ -4767,7 +4760,7 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 #panel-life-agent #life-timeline-list>.record.is-arriving:after{display:none}
 @media(max-width:950px){#panel-life-agent .life-ocean-grid{grid-template-columns:1fr}#panel-life-agent .life-ocean-grid #life-behavior-tree{min-width:560px}}
 @media(max-width:580px){.shared-life-banner{padding:10px 12px;min-height:82px}.shared-life-banner img{height:65px;width:57px}.shared-life-banner strong{font-size:15px}#panel-life-agent .life-command-hero{min-height:205px;padding:18px 17px}#panel-life-agent .life-hero-character{height:175px}#panel-life-agent .life-ocean-grid{gap:10px}#panel-life-agent .life-behavior-timeline{padding:12px}#panel-life-agent #life-timeline-list>.record{padding-left:17px}}
-@media(prefers-color-scheme:dark){:root[data-fish-mood] body{background:linear-gradient(130deg,color-mix(in srgb,var(--fish-mood-deep) 18%,var(--page)),var(--page)) fixed}.shared-life-banner{background:linear-gradient(120deg,color-mix(in srgb,var(--fish-mood-deep) 24%,var(--panel)),var(--panel))}#panel-life-agent .life-now-emotion #emotion-current .mood-atmosphere{background:color-mix(in srgb,var(--fish-mood-deep) 28%,var(--panel))}#panel-life-agent #life-timeline-list>.record:before{color:var(--fish-mood-light)}}
+@media(prefers-color-scheme:dark){#panel-life-agent #life-timeline-list>.record:before{color:var(--fish-mood-light)}}
 @media(prefers-reduced-motion:reduce){#panel-life-agent .life-command-hero,#panel-life-agent #life-timeline-list>.record{animation:none!important;transition:none!important}}
 
 /* Visual pass: compact navigation and role stage; use the existing mascot without recoloring its pixels. */
@@ -4814,7 +4807,7 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 
 /* dev.151: one role stage for every operational tab. Page-specific introductions are headings, not competing banners. */
 :root[data-fish-mood]{--action:var(--fish-mood-deep);--tint:color-mix(in srgb,var(--fish-mood-a) 37%,var(--panel))}
-:root[data-fish-mood] #management-shell .tabs :is(button[aria-selected="true"],button[data-favorite-tab][aria-current="page"]){background:var(--fish-mood-deep);color:#fff;border-color:var(--fish-mood-deep)}
+:root[data-fish-mood] #management-shell .tabs :is(button[aria-selected="true"],button[data-favorite-tab][aria-current="page"]){background:var(--fish-control-bg);color:var(--fish-control-fg);border-color:var(--fish-control-bg)}
 #management-shell .shared-life-banner{box-sizing:border-box;min-height:164px;gap:18px;padding:18px 24px;margin:0 0 16px;border-radius:16px;border:1px solid var(--stroke);background:linear-gradient(115deg,color-mix(in srgb,var(--fish-mood-a) 60%,var(--panel)),color-mix(in srgb,var(--fish-mood-b) 65%,var(--panel)));box-shadow:none;align-items:center}
 #management-shell .shared-life-banner .shared-life-copy{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:3px}
 #management-shell .shared-life-banner .page-eyebrow{font-size:12px;font-weight:750;color:var(--action)}
@@ -4831,13 +4824,15 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 #management-shell #panel-life .life-memory-hero-copy{max-width:100%;width:100%;padding:0;display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px}#management-shell #panel-life .life-memory-hero-copy h2{flex:1 1 65%;order:-1}#management-shell #panel-life .life-memory-hero-copy .page-eyebrow{display:none}#management-shell #panel-life .life-memory-hero-copy p{flex:1 1 65%}#management-shell #panel-life .life-memory-hero-copy .status-line{order:0;margin:0}#management-shell #panel-life .life-memory-hero-copy button{margin:0}
 #management-shell #panel-plans .life-plan-hub-top,#management-shell #panel-social .friend-directory-banner{background:var(--panel);border-color:var(--stroke);box-shadow:none}#management-shell #panel-plans .life-plan-hub{background:var(--panel)}
 #management-shell #panel-plans .life-plan-hub-top h3{font-size:20px}#management-shell #panel-plans .life-plan-hub-top{padding:14px 16px}
-:root[data-fish-mood] #management-shell section[id^="panel-"] button.primary:not(.danger){background:var(--fish-mood-deep);border-color:var(--fish-mood-deep);color:#fff}
-@media(prefers-color-scheme:dark){:root[data-fish-mood]{--action:var(--fish-mood-light);--tint:color-mix(in srgb,var(--fish-mood-deep) 30%,var(--panel))}#management-shell .shared-life-banner{background:linear-gradient(115deg,color-mix(in srgb,var(--fish-mood-deep) 40%,var(--panel)),color-mix(in srgb,var(--fish-mood-accent) 20%,var(--panel)))}}
+:root[data-fish-mood] #management-shell section[id^="panel-"] button.primary:not(.danger){background:var(--fish-control-bg);border-color:var(--fish-control-bg);color:var(--fish-control-fg)}
+/* Keep the verified foreground/background pair during hover; signal interaction at the edge. */
+:root[data-fish-mood] #management-shell section[id^="panel-"] button.primary:not(.danger):not(:disabled):hover{filter:none;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--fish-control-fg) 32%,transparent)}
+@media(prefers-color-scheme:dark){:root[data-fish-mood]{--action:var(--fish-mood-light)}}
 @media(max-width:700px){#management-shell .shared-life-banner{min-height:142px;padding:12px 14px;gap:8px}#management-shell .shared-life-banner img{width:68px;height:96px}#management-shell .shared-life-banner h2{font-size:18px}#management-shell .shared-life-banner p{font-size:12px}#management-shell section[id^="panel-"] :is(.feature-intro,.life-hero,.social-hero,.backup-hero,.openpet-hero,.fs-hero,.ps-hero) :is(h2,h3){font-size:18px}}
 #shared-life-banner :is(#life-now-title,#life-now-detail).is-arriving{animation:life-entry-arrive .55s ease both}
 #management-shell #panel-personality .personality-page-heading{background:none;border:0;border-bottom:1px solid var(--stroke);box-shadow:none;border-radius:0;padding:9px 2px 13px;margin:0 0 12px;color:var(--ink)}
 #management-shell #panel-personality .personality-page-heading::before,#management-shell #panel-personality .personality-page-heading::after{display:none}
-:root[data-fish-mood] #management-shell section[id^="panel-"] :is(button.life-sky,button.life-indigo,button.life-green,button.life-purple):not(.danger):not(.backup-danger-action),:root[data-fish-mood] #management-shell #panel-life .memory-filter-pills button[aria-pressed="true"]{background:var(--fish-mood-deep);border-color:var(--fish-mood-deep);color:#fff;box-shadow:none}
+:root[data-fish-mood] #management-shell section[id^="panel-"] :is(button.life-sky,button.life-indigo,button.life-green,button.life-purple):not(.danger):not(.backup-danger-action),:root[data-fish-mood] #management-shell #panel-life .memory-filter-pills button[aria-pressed="true"]{background:var(--fish-control-bg);border-color:var(--fish-control-bg);color:var(--fish-control-fg);box-shadow:none}
 :root[data-fish-mood] #management-shell section[id^="panel-"] button:focus-visible{outline:2px solid var(--fish-mood-accent);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){#shared-life-banner *{animation:none!important;transition:none!important}}
 </style>
