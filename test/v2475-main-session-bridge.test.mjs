@@ -337,7 +337,7 @@ function backgroundResumeHarness({resume,configPatch={},registryPatch={}}={}){
   const registry={list:()=>[{id:'workspace',sessionIds:['abc']}],archivedSessionIds:[],...registryPatch}
   const agent={id:'abc',status:'idle',followup:async()=>calls.push('followup'),inject:async()=>calls.push('inject')}
   const controller={resolveAgent:async id=>{calls.push('resolve:'+id);if(resume)return resume({cfg,agent,rows,registry,changeAccount:()=>{account='fedcba0987654321';generation++},changeGeneration:()=>generation++});rows.push(agent);return {agent}}}
-  const bridge=createMainSessionBridge({dataDir:dir,agents:{list:()=>rows,get:id=>rows.find(a=>a.id===id)},getConfig:()=>cfg,getWatched:()=>watched,getComments:()=>comments,getAccountTag:()=>account,getRecoveryGeneration:()=>generation,getWorkspaceRegistry:()=>registry,getSessionController:()=>controller,now:()=>clock,logger:{info(){},warn(){}}})
+  const bridge=createMainSessionBridge({dataDir:dir,agents:{list:()=>rows,get:id=>rows.find(a=>a.id===id)},getConfig:()=>cfg,getWatched:()=>watched,getComments:()=>comments,getAccountTag:()=>account,getRecoveryGeneration:()=>generation,getCharacterId:()=> 'fixture-character',getWorkspaceRegistry:()=>registry,getSessionController:()=>controller,now:()=>clock,logger:{info(){},warn(){}}})
   return {dir,bridge,cfg,controller,registry,calls,rows,agent,sourceKey:scope+':idle:2026-10-27',advance:ms=>{clock+=ms},close:()=>rmSync(dir,{recursive:true,force:true})}
 }
 test('cold bound main can enter read-only candidate menu; selected Life contact resumes exact host Agent before original claim',async()=>{
@@ -407,11 +407,21 @@ test('native host resume error is preserved as a safe code, not a private except
 })
 
 
-test('after an accepted online idle contact the next eligible opportunity can resume the cold original session',async()=>{
+test('after exact completion of online idle contact the next eligible opportunity can resume the cold original session',async()=>{
  const h=backgroundResumeHarness({configPatch:{ownerContactPreset:'custom',ownerContactStartHour:0,ownerContactEndHour:24,ownerContactCooldownMinutes:1,ownerContactDailyLimit:0}});try{
+  h.agent.session={id:'abc',seq:20,header:{id:'abc',createdAt:new Date('2026-10-27T11:00:00').getTime(),origin:'human',isSeeded:false},inheritedEventCount:0}
   h.rows.push(h.agent);const first=h.bridge.idleContactCandidate();assert.equal(first.eligible,true)
   assert.equal((await h.bridge.initiateOwnerChat({sourceKey:first.sourceKey,eventKind:'self-initiated'})).queued,true)
   h.rows.length=0;assert.equal(h.bridge.idleContactCandidate().reason,'cooldown');h.advance(60_000)
+  assert.equal(h.bridge.idleContactCandidate().reason,'owner-contact-notification-pending');assert.deepEqual(h.calls,['followup'])
+  // Simulate the existing exact source observer's completed no-text receipt
+  // while the original Session is live. Host queue acceptance alone is not it.
+  h.rows.push(h.agent);h.agent.session.seq=24
+  const claim=JSON.parse(readFileSync(join(h.dir,'main-session-memory.json'),'utf8')).ownerChatAttempts[0]
+  assert.equal(h.bridge.observeOwnerExpression({sourceKind:'dafeiyu-life-owner-chat',session:h.agent.session,sessionId:'abc',
+    accountTag:'1234567890abcdef',epoch:1,revision:0,characterId:'fixture-character',notificationId:claim.notificationId,
+    turn:4,fromSeq:20,throughSeq:23,expression:'no-text-observed'}),true)
+  h.rows.length=0
   const next=h.bridge.idleContactCandidate();assert.equal(next.eligible,true);assert.notEqual(next.sourceKey,first.sourceKey);assert.deepEqual(h.calls,['followup'])
   assert.equal((await h.bridge.initiateOwnerChat({sourceKey:next.sourceKey,eventKind:'self-initiated'})).queued,true);assert.deepEqual(h.calls,['followup','resolve:abc','followup'])
   assert.equal((await h.bridge.initiateOwnerChat({sourceKey:next.sourceKey,eventKind:'self-initiated'})).reason,'source-used')

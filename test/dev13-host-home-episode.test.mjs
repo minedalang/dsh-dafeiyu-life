@@ -2281,3 +2281,21 @@ for(const mode of ['retain','no-proposal','budget','invalid','unknown'])test('so
   r.advance(120);await r.planner.tick();assert.ok(r.prompts.at(-2).includes(fresh))
  }
 }))
+
+for(const variant of ['skip','confirmed'])test('existing exploration can choose ordinary B站 owner contact, then reconsider without ending the episode: '+variant,()=>temp(async dir=>{
+ let r,contacts=0,preparations=0
+ const key=scope+':idle:2026-11-09'
+ r=rig(dir,{native:true,choices:['talk_to_owner'],searchMemory:{
+   getOwnerChatReadiness:()=>({eligible:true,mainAvailable:false,idleEligible:false,dmIdleEligible:true,dmIdleSourceKey:key,channelContext:{ownerDm:{eligible:true,recentUnansweredMessages:1}}}),
+   runOwnerChat:async input=>{contacts++;assert.equal(input.id,'owner-idle-dm');assert.equal(input.idleSourceKey,key);assert.equal(input.ownerContactTestCurrent(),true)
+     const chosen=await input.prepareOwnerContact('【owner channel test】',input.ownerContactTestCurrent);preparations++;assert.equal(chosen.action,variant==='skip'?'skip':'reply')
+     return variant==='skip'?{ok:true,skipped:true}:{ok:true,delivered:true}}
+  },onContinuationPrompt:(p,action)=>{if(p.includes('【owner channel test】'))return {action:variant==='skip'?'skip':'reply'}
+    if(action==='talk_to_owner'){assert.match(p,/owner-idle-dm/);assert.match(p,/recentUnansweredMessages/);return {action,id:'owner-idle-dm'}}}})
+ const result=await r.planner.tick()
+ assert.equal(contacts,1,JSON.stringify(result));assert.equal(preparations,1);assert.equal(r.modelCalls,3)
+ assert.equal(result.continuation.reason,variant==='skip'?'owner-contact-branch-skipped':'owner-contact-branch-confirmed',JSON.stringify(result))
+ const original=r.store.intentions({includeClosed:true,limit:20}).find(x=>x.sourceId===READ)
+ assert.ok(original);assert.notEqual(original.status,'completed');assert.notEqual(original.status,'abandoned')
+ assert.equal(r.events.status().timeline[0].continuationResultCode,result.continuation.reason)
+}))

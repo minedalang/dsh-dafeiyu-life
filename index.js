@@ -131,6 +131,7 @@ import { loadCred as dmCred, listSessions as dmList, readNewSessions, fetchMsgs 
 import { ensureUv } from './lib/uvfetch.mjs'
 import { createDmAutoReply, ownerPollUpgrade } from './lib/dm-autoreply.mjs'
 import { extractBiliDmReceiptId, dmSendFailureDiagnostic, dmSendWireDiagnostic, dmSendFailureEvidence, dmSendFailureFacts } from './lib/dm-send-receipt.mjs'
+import {deliverOrdinaryOwnerDm} from './lib/owner-idle-dm.mjs'
 import { checkOwnerContact,ownerContactPresetFields,ownerContactPresetUpgrade,resolveOwnerContactPresetPatch } from './lib/owner-contact-policy.mjs'
 import { listRecommendationCandidates } from './lib/video-recommendations.mjs'
 import { intakeAiReadProposals } from './lib/social-todo-intake.mjs'
@@ -8611,6 +8612,23 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
   }
   // Process-local provenance only; the account binding owns the generation.
   const lifeRecallGenerations=new WeakMap()
+  // This is the existing owner-only contact consent, not friend outreach or
+  // a reply permission inferred from platform messages.
+  const ordinaryOwnerDmCurrent=(scope,uid,epoch=accountBinding.generation())=>{
+    refreshCfg()
+    return platformReady()&&automaticSession.current()&&!accountBinding.status().blocked&&
+      trustedLifeAccountTag()===scope&&/^[a-f0-9]{16}$/.test(scope)&&epoch===accountBinding.generation()&&
+      cfg.masterEnabled===true&&cfg.lifeAgentMode==='active'&&cfg.autonomousPlannerEnabled===true&&
+      cfg.ownerSpontaneousChatEnabled===true&&cfg.ownerDmSilenceFollowupEnabled===true&&cfg.ownerDmAgentEnabled===true&&
+      cfg.dmWatch===true&&interactionRepliesAllowed(cfg)&&String(cfg.dmOwnerUid||'')===uid&&
+      /^[1-9]\d{0,18}$/.test(uid)&&Number.isSafeInteger(Number(uid))&&uid!==accountBinding.accountUid()&&
+      socialPolicyGate.actor(uid).role==='owner'&&socialPolicyGate.canSendDm({uid,trusted:true}).allowed===true&&!dmCapabilityDenial()
+  }
+  const ownerDmIdleCandidate=scope=>{
+    try{const uid=String(cfg.dmOwnerUid||'')
+      return ordinaryOwnerDmCurrent(scope,uid)?mainSessionBridge?.idleContactCandidate(scope,'owner-dm')||{eligible:false,reason:'disabled-or-offline'}:{eligible:false,reason:'disabled-or-offline'}
+    }catch{return {eligible:false}}
+  }
   const currentOwnerExploration=({scope,uid,shareId}={})=>{
     refreshCfg()
     // Conservative intersection of existing owner contact and explicit completion
@@ -8739,8 +8757,16 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const scope=trustedLifeAccountTag()
       const idle=mainSessionBridge?.idleContactCandidate(scope)||{eligible:false}
       const silence=mainSessionBridge?.mainSilenceCandidate()||{eligible:false}
+      const dmIdle=ownerDmIdleCandidate(scope)
       const explorations=ownerExplorationReadiness(),mainAvailable=idle.eligible===true||silence.eligible===true
-      return {...idle,eligible:mainAvailable||explorations.length>0,mainAvailable,idleEligible:idle.eligible===true,idleSourceKey:idle.sourceKey,silenceEligible:silence.eligible===true,silenceReason:silence.reason,silenceSourceKey:silence.sourceKey,explorations}
+      let channelContext={}
+      // Counts/timestamps only: the selected channel's conversation is opened
+      // later; never mix transcripts in the common candidate prompt.
+      try{channelContext.main={available:idle.eligible===true,...mainSessionBridge?.ownerContactOverview()}}catch{}
+      try{channelContext.ownerDm={eligible:dmIdle.eligible===true,...ownerDmAgent.contactOverview()}}catch{}
+      return {...idle,eligible:mainAvailable||dmIdle.eligible===true||explorations.length>0,mainAvailable,idleEligible:idle.eligible===true,idleSourceKey:idle.sourceKey,
+        dmIdleEligible:dmIdle.eligible===true,dmIdleReason:dmIdle.reason,dmIdleSourceKey:dmIdle.sourceKey,channelContext,
+        silenceEligible:silence.eligible===true,silenceReason:silence.reason,silenceSourceKey:silence.sourceKey,explorations}
     },
     getDynamicExpression:options=>dailyDynamic?.preparePlannerExpression(options)||null,
     // Optional only in an already selected private Life step. Never used to
@@ -8888,7 +8914,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         return current()&&JSON.stringify(read(ids))===basis&&current()
       }catch{return false}}}
     },
-    runOwnerChat:async({id,reason,expectedAccount,exploration,text,expectedGeneration,idleSourceKey,silenceSourceKey,ownerLifeContext,ownerContactTestCurrent=()=>true})=>{
+    runOwnerChat:async({id,reason,expectedAccount,exploration,text,expectedGeneration,idleSourceKey,silenceSourceKey,ownerLifeContext,prepareOwnerContact,ownerContactTestCurrent=()=>true})=>{
       refreshCfg()
       if(isLocalOwnerContactScope(expectedAccount)){
         if(!['owner-idle','owner-silence'].includes(id)||exploration)return {ok:false,reason:'local-owner-contact-source-not-supported'}
@@ -8898,11 +8924,50 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         const isCurrent=()=>ownerContactTestCurrent()&&epoch===accountBinding.generation()&&
           localOwnerContactScope()===expectedAccount&&candidate()?.sourceKey===sourceKey
         if(!sourceKey||expectedGeneration!==epoch||!isCurrent())return {ok:false,reason:'source-not-current'}
-        return mainSessionBridge?.initiateOwnerChat({sourceKey,eventKind:silence?'owner-silence':'self-initiated',reason,isCurrent})||
+        return mainSessionBridge?.initiateOwnerChat({sourceKey,eventKind:silence?'owner-silence':'self-initiated',reason,isCurrent,prepareOwnerContact})||
           {ok:false,reason:'session-bridge-unavailable'}
       }
       if(cfg.masterEnabled!==true||cfg.lifeAgentMode!=='active'||cfg.ownerSpontaneousChatEnabled!==true||
          !/^[a-f0-9]{16}$/.test(expectedAccount)||trustedLifeAccountTag()!==expectedAccount)return {ok:false,reason:'account-or-permission-changed'}
+      if(id==='owner-idle-dm'){
+        const uid=String(cfg.dmOwnerUid||''),scope=expectedAccount,epoch=expectedGeneration,sourceKey=idleSourceKey
+        const isCurrent=()=>{try{return ownerContactTestCurrent()&&ordinaryOwnerDmCurrent(scope,uid,epoch)&&(!ownerLifeContext||ownerLifeContext.isCurrent()===true)}catch{return false}}
+        if(typeof prepareOwnerContact!=='function'||!sourceKey||epoch!==accountBinding.generation()||!isCurrent()||
+          ownerDmIdleCandidate(scope).sourceKey!==sourceKey||ownerDmIdleCandidate(scope).eligible!==true)return {ok:false,reason:'source-not-current'}
+        // Read the current same-owner window via the existing account-bound
+        // singleflight/read budget. No main Session text is passed to DM.
+        const readConversation=()=>withReadReason('direct-contact-probe',async()=>{
+          const cred=dmCred(stateDir)
+          if(!cred||String(cred.dedeuserid)===uid||!isCurrent())throw Error('owner-dm-context-unavailable')
+          return readDmDetail(cred,uid,50,{notification:true})
+        })
+        return deliverOrdinaryOwnerDm({isCurrent,readConversation,prepare:prepareOwnerContact,
+          voice:lifeVoiceContext({scene:'owner-dm',uid,maxChars:1900}),
+          publicContext:ownerLifeContext?{visualExperiences:ownerLifeContext.visualExperiences,completedActions:ownerLifeContext.completedActions,
+            publicWords:ownerLifeContext.publicWords,reflections:ownerLifeContext.reflections}:null,
+          checkText:body=>outboundFactCheck(body,{uid,channel:'dm'}).ok,
+          reserve:()=>mainSessionBridge.reserveOwnerContact({sourceKey,channel:'owner-dm'}),
+          settle:status=>mainSessionBridge.settleOwnerContact({sourceKey,status}),
+          send:async(body,beforeDispatch)=>{
+            const selected=lifeWillingness?.adoptOwnerIdleDecision({uid,sourceKey,text:body})
+            if(selected?.ok!==true)return {ok:false,notAttempted:true}
+            const finish=lifeProofSettler(selected.proof)
+            try{
+              if(!isCurrent()||lifeWillingness.verify(selected.proof,'followup',{uid,targetKey:sourceKey,text:body}).ok!==true)return {ok:false,notAttempted:true}
+              const current=()=>Date.now()<selected.proof.expiresAt&&isCurrent()
+              const result=await lifeDmWithReceipt({uid,text:body,eventKey:'owner-idle:'+sourceKey,isCurrent:current,beforeDispatch})
+              finish(result?.ok===true&&result?.receiptId?'verified':result?.notAttempted===true?'not-sent':'uncertain',result?.receiptId?'bili-dm:'+result.receiptId:'')
+              return result
+            }catch(error){finish('uncertain');throw error}
+            finally{finish('not-sent')}
+          },
+          onConfirmed:(body,receiptId)=>{
+            if(!ordinaryOwnerDmCurrent(scope,uid,epoch))return
+            ownerDmAgent.rememberConfirmedOutbound({uid,text:body,at:Date.now()})
+            lifeActionAttribution.verified({accountTag:scope,channel:'owner-dm',owner:'life',
+              sourceRef:'owner-dm-idle:'+sourceKey,receiptId:'bili-owner-dm:'+receiptId,action:'followup',kind:'social'})
+          }})
+      }
       if(exploration){
         const uid=String(cfg.dmOwnerUid||''),scope=expectedAccount,shareId=exploration.shareId
         if(id!==exploration.id||id!=='owner-exploration:'+shareId||!Number.isSafeInteger(Number(uid))||expectedGeneration!==accountBinding.generation())return {ok:false,reason:'owner-exploration-source-changed'}
@@ -8949,7 +9014,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const epoch=accountBinding.generation()
       const isCurrent=()=>ownerContactTestCurrent()&&epoch===accountBinding.generation()&&trustedLifeAccountTag()===expectedAccount&&
         (e.kind==='experience-ready'?lifeAgentEvents.peek(4).some(row=>row.id===id&&row.kind===e.kind):e.kind==='owner-silence'?mainSessionBridge?.mainSilenceCandidate()?.sourceKey===sourceKey:e.kind==='self-initiated'?mainSessionBridge?.idleContactCandidate(expectedAccount)?.sourceKey===sourceKey:true)
-      return mainSessionBridge?.initiateOwnerChat({sourceKey,eventKind:e.kind,reason,isCurrent,ownerLifeContext})||{ok:false,reason:'session-bridge-unavailable'}
+      return mainSessionBridge?.initiateOwnerChat({sourceKey,eventKind:e.kind,reason,isCurrent,ownerLifeContext,prepareOwnerContact})||{ok:false,reason:'session-bridge-unavailable'}
     },
     // The planner can prioritize a real ongoing episode without granting any
     // additional tool. Model calls still use the existing daily Life budget.

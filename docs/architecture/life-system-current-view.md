@@ -1299,6 +1299,17 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code privateRecognition151 | lib/life-reflection.mjs | const privateInsightContext=
 %% @code privateRecognition151 | index.js | getLifePrivateRecognitionContexts:(
 %% @code privateRecognition151 | lib/autonomous-planner.mjs | const readPrivateRecognitionHistory=
+
+%% §7.164 主人自由联系：普通 Life 与续章同一机会只选一渠道；回读后可停止；不新增调度或额度。
+  ownerChoice164["Life 原菜单：主 Session / B站主人私信 / 不联系｜有界渠道概况"]
+  ownerMain164["主 Session 回读后可自主中断；原 followup + 完整轮次观察，未结算不重复入队"]
+  ownerDm164["B站主人私信：当前会话 → Life skip/reply → 原账本/精确封印/发送事务/平台回执"]
+  episodeBranch108 -.-> ownerChoice164
+  ownerChoice164 --> ownerMain164
+  ownerChoice164 --> ownerDm164
+%% @code ownerChoice164 | lib/autonomous-planner.mjs | ownerDmIdleAvailable
+%% @code ownerMain164 | lib/main-session-bridge.mjs | pendingMainContact
+%% @code ownerDm164 | lib/owner-idle-dm.mjs | export async function deliverOrdinaryOwnerDm
 ```
 
 ## 二、八类候选细目
@@ -2169,6 +2180,17 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code privateRecognition151 | lib/life-reflection.mjs | const privateInsightContext=
 %% @code privateRecognition151 | index.js | getLifePrivateRecognitionContexts:(
 %% @code privateRecognition151 | lib/autonomous-planner.mjs | const readPrivateRecognitionHistory=
+
+%% §7.164 主人自由联系：普通 Life 与续章同一机会只选一渠道；回读后可停止；不新增调度或额度。
+  ownerChoice164["Life 原菜单：主 Session / B站主人私信 / 不联系｜有界渠道概况"]
+  ownerMain164["主 Session 回读后可自主中断；原 followup + 完整轮次观察，未结算不重复入队"]
+  ownerDm164["B站主人私信：当前会话 → Life skip/reply → 原账本/精确封印/发送事务/平台回执"]
+  episodeBranch108 -.-> ownerChoice164
+  ownerChoice164 --> ownerMain164
+  ownerChoice164 --> ownerDm164
+%% @code ownerChoice164 | lib/autonomous-planner.mjs | ownerDmIdleAvailable
+%% @code ownerMain164 | lib/main-session-bridge.mjs | pendingMainContact
+%% @code ownerDm164 | lib/owner-idle-dm.mjs | export async function deliverOrdinaryOwnerDm
 ```
 
 ## 三、可信回执与记忆闭环
@@ -3196,6 +3218,20 @@ scopedWatch134 --> outbox
 %% @code privateRecognition151 | lib/life-reflection.mjs | const privateInsightContext=
 %% @code privateRecognition151 | index.js | getLifePrivateRecognitionContexts:(
 %% @code privateRecognition151 | lib/autonomous-planner.mjs | const readPrivateRecognitionHistory=
+
+%% §7.164 主人自由联系：普通 Life 与续章同一机会只选一渠道；回读后可停止；不新增调度或额度。
+  ownerChoice164["Life 原菜单：主 Session / B站主人私信 / 不联系｜有界渠道概况"]
+  ownerMain164["主 Session 回读后可自主中断；原 followup + 完整轮次观察，未结算不重复入队"]
+  ownerDm164["B站主人私信：当前会话 → Life skip/reply → 原账本/精确封印/发送事务/平台回执"]
+  episodeBranch108 -.-> ownerChoice164
+  ownerChoice164 --> ownerMain164
+  ownerChoice164 --> ownerDm164
+  ownerMain164 -.-> ownerContactQuota
+  ownerDm164 -.-> ownerContactQuota
+  ownerDm164 -.-> receipt
+%% @code ownerChoice164 | lib/autonomous-planner.mjs | ownerDmIdleAvailable
+%% @code ownerMain164 | lib/main-session-bridge.mjs | pendingMainContact
+%% @code ownerDm164 | lib/owner-idle-dm.mjs | export async function deliverOrdinaryOwnerDm
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -4080,4 +4116,15 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code privateRecognition151 | lib/life-reflection.mjs | const privateInsightContext=
 %% @code privateRecognition151 | index.js | getLifePrivateRecognitionContexts:(
 %% @code privateRecognition151 | lib/autonomous-planner.mjs | const readPrivateRecognitionHistory=
+
+%% §7.164 主人自由联系：普通 Life 与续章同一机会只选一渠道；回读后可停止；不新增调度或额度。
+  ownerChoice164["Life 原菜单：主 Session / B站主人私信 / 不联系｜有界渠道概况"]
+  ownerMain164["主 Session 回读后可自主中断；原 followup + 完整轮次观察，未结算不重复入队"]
+  ownerDm164["B站主人私信：当前会话 → Life skip/reply → 原账本/精确封印/发送事务/平台回执"]
+  episodeBranch108 -.-> ownerChoice164
+  ownerChoice164 --> ownerMain164
+  ownerChoice164 --> ownerDm164
+%% @code ownerChoice164 | lib/autonomous-planner.mjs | ownerDmIdleAvailable
+%% @code ownerMain164 | lib/main-session-bridge.mjs | pendingMainContact
+%% @code ownerDm164 | lib/owner-idle-dm.mjs | export async function deliverOrdinaryOwnerDm
 ```

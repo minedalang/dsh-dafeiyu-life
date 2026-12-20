@@ -1197,6 +1197,20 @@
   ],
   "retiredAssertions": [
     {
+      "file": "v2475-main-session-bridge.test.mjs",
+      "oldCheck": "test('after an accepted online idle contact the next eligible opportunity can resume the cold original session'",
+      "newCheck": "test('after exact completion of online idle contact the next eligible opportunity can resume the cold original session'",
+      "date": "2026-12-20",
+      "reason": "已批准未结算通知不重复排队。新增未结算冷 Session 拒绝复苏、精确无文字完成观察和原冷恢复成功断言，保持后续来源防重。"
+    },
+    {
+      "file": "v287-main-owner-expression-observation.test.mjs",
+      "oldCheck": "assert.equal(first.thoughtReceipt.status,'saved');assert.equal(round.prompts.length,1)",
+      "newCheck": "assert.equal(first.thoughtReceipt.status,'saved');assert.equal(round.prompts.length,2)",
+      "date": "2026-12-20",
+      "reason": "维护者批准联系目标会话回读后自主中断。首次联系只增加原绑定会话有界回读；不将私密想法带入主 Session 通知，不改变独处阶段原精确来源与留存行为。"
+    },
+    {
       "file": "v282-dev31-board-provenance.test.mjs",
       "oldCheck": "assert.match(client,/aria-label':'2\\.8\\.6 开发版亮点/)",
       "newCheck": "assert.match(client,/aria-label':'2\\.8\\.6 版本亮点/)",

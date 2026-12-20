@@ -322,16 +322,17 @@ for(const mode of ['autonomous-life','memory-foundation'])test('ordinary retaine
  try{
   assert.equal(emotion().update({mood:'warm',intensity:2,source:'life-reflection',additionalFeelings:[{mood:'curious',intensity:1}],summary:'合成私域情绪来源，不应进入结构化状态'}).ok,true)
   let round=makePlanner(p=>{
+   if(p.includes('【Life 主 Session 自主联系 · 重新考虑】')){assert.ok(!p.includes(firstText)&&!p.includes(secret));return {action:'continue'}}
    assert.match(p,/仅新增，不提供已有想法或引用/);assert.ok(!p.includes(secret))
    return {action:'talk_to_owner',id:'owner-idle',intention_updates:[{op:'retain',text:firstText}]}
   })
   const first=await round.planner.tick()
-  assert.equal(first.result,'owner-chat-queued',JSON.stringify(first));assert.equal(first.thoughtReceipt.status,'saved');assert.equal(round.prompts.length,1)
+  assert.equal(first.result,'owner-chat-queued',JSON.stringify(first));assert.equal(first.thoughtReceipt.status,'saved');assert.equal(round.prompts.length,2)
   const saved=makeLedger().retainedThoughts(tag)[0]
   assert.equal(saved.text,firstText);assert.equal(saved.createdAt,stamp);assert.equal(saved.updatedAt,stamp)
   const original=x.ledger();assert.equal(original.ownerChatAttempts[0].expression.status,'text-observed')
   assert.equal(original.ownerChatAttempts[0].status,'queued');assert.equal(x.messages.length,1)
-  assert.ok(!JSON.stringify(x.messages).includes(firstText));assert.equal(reads,0)
+  assert.ok(!JSON.stringify(x.messages).includes(firstText));assert.equal(reads,1)
   // Recreate the exact same bound host incarnation, not a new contact or
   // a historical reconstruction. Each subsequent round uses a fresh Planner.
   x.source.stop();x.bridge.stop()
@@ -378,7 +379,7 @@ for(const mode of ['autonomous-life','memory-foundation'])test('ordinary retaine
   advance();stateUnavailable=false;enabled=true
   round=makePlanner(p=>{assert.ok(!p.includes(firstText)&&!p.includes(revised)&&!p.includes(secret));return {action:'skip'}})
   assert.equal((await round.planner.tick()).result,'voluntary-rest');assert.equal(round.prompts.length,1)
-  assert.equal(reads,3);assert.equal(x.messages.length,1);assert.deepEqual(x.ledger(),original)
+  assert.equal(reads,4);assert.equal(x.messages.length,1);assert.deepEqual(x.ledger(),original)
   assert.deepEqual(makeLedger().retainedThoughts(tag),[]);assert.equal(external,0)
  }finally{restartedSource?.stop();restartedBridge?.stop();x.close()}
 })
@@ -491,5 +492,41 @@ test('existing bridge status separates exact scoped host acceptance from express
   x.change()
   assert.equal(x.bridge.status().ownerChat.contactEvidence.textObserved,0)
   assert.equal(x.messages.length,1)
+ }finally{x.close()}
+})
+
+test('unsettled ordinary host notification cannot accumulate after original cooldown; exact no-text receipt releases the lane',async()=>{
+ const x=make()
+ try{
+  assert.equal((await x.request()).queued,true)
+  x.advance(31*60_000)
+  const outstanding=x.bridge.idleContactCandidate(scope)
+  assert.equal(outstanding.eligible,false);assert.equal(outstanding.reason,'owner-contact-notification-pending')
+  assert.equal((await x.request()).reason,'owner-contact-notification-pending')
+  assert.equal(x.messages.length,1)
+  // Only the original exact completed host turn can clear processing.
+  begin(x.emit,x.messages[0]);assistant(x.emit,'   ');end(x.emit)
+  assert.equal(x.ledger().ownerChatAttempts[0].expression.status,'no-text-observed')
+  assert.equal(x.bridge.idleContactCandidate(scope).eligible,true)
+  assert.equal((await x.request()).queued,true);assert.equal(x.messages.length,2)
+ }finally{x.close()}
+})
+for(const variant of ['skip','continue','changed','malformed'])test('main Session readback before notification allows new Life decision: '+variant,async()=>{
+ const x=make()
+ try{
+  x.surface.push({role:'user',source:{kind:'user'},content:[{type:'text',text:'主人明确说过的话'}]},
+    {role:'assistant',source:{kind:'model'},content:[{type:'text',text:'肥鱼的上一条消息'}]})
+  let prepared=0
+  const result=await x.bridge.initiateOwnerChat({sourceKey:x.bridge.idleContactCandidate(scope).sourceKey,eventKind:'self-initiated',
+    prepareOwnerContact:async(prompt,current)=>{
+      prepared++;assert.equal(current(),true);assert.match(prompt,/主人明确说过的话/);assert.match(prompt,/肥鱼的上一条消息/)
+      if(variant==='changed')x.session.seq++
+      return variant==='malformed'?{action:'continue',text:'不要发送'}:{action:variant==='continue'?'continue':'skip'}
+    }})
+  assert.equal(prepared,1)
+  assert.equal(x.messages.length,variant==='continue'?1:0)
+  if(variant==='skip'){assert.equal(result.skipped,true);assert.equal(result.ok,true)}
+  else if(variant==='continue')assert.equal(result.queued,true)
+  else assert.equal(result.ok,false)
  }finally{x.close()}
 })
