@@ -668,3 +668,27 @@ test('exporter separates public direction, original comment, reply candidate, ex
  assert.doesNotMatch(JSON.stringify(result),/PRIVATE-ORIGINAL/);assert.match(result.note,/not sends/)
  assert.deepEqual(read('life-decision-overview.json').publicSocialStages,s)
 })
+
+
+test('exporter counts bounded private format and instant thought evidence without copying values',async t=>{
+ const {read}=await helper(t,'',{prepare:({duty})=>{
+  const dir=join(duty,'life-decision-traces','a'.repeat(16));mkdirSync(dir,{recursive:true})
+  writeFileSync(join(dir,'fixture.json'),JSON.stringify({at:1800000000000,state:'completed',steps:[
+   {type:'context-evidence',kind:'instant-thought',code:'accepted',text:'PRIVATE-THOUGHT'},
+   {type:'context-evidence',kind:'instant-thought',code:'offered-next-decision'},
+   {type:'context-evidence',kind:'private-inner-experiences',code:'format-rejected',selection:'missing-action'},
+   {type:'context-evidence',kind:'private-inner-format-recovery',code:'reserved'},
+   {type:'context-evidence',kind:'private-inner-experiences',code:'format-rejected',selection:'unexpected-fields'},
+   {type:'context-evidence',kind:'private-inner-format-recovery',code:'not-available'},
+   {type:'context-evidence',kind:'private-inner-experiences',code:'format-rejected',selection:'PRIVATE-THOUGHT'}
+  ]}))
+ }})
+ const data=read('life-continuity-diagnostics.json'),occurrences=data.privateEvidenceOccurrences
+ assert.equal(occurrences['instant-thought/accepted'],1)
+ assert.equal(occurrences['instant-thought/offered-next-decision'],1)
+ assert.equal(occurrences['private-inner-format/missing-action'],1)
+ assert.equal(occurrences['private-inner-format/unexpected-fields'],1)
+ assert.equal(occurrences['private-inner-format-recovery/reserved'],1)
+ assert.equal(occurrences['private-inner-format-recovery/not-available'],1)
+ assert.doesNotMatch(JSON.stringify(data),/PRIVATE-THOUGHT/)
+})

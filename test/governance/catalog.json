@@ -3701,6 +3701,13 @@
       "newCheck": "assert.ok(p.includes(firstText)&&!p.includes(secret));assert.doesNotMatch(p,/\"createdAt\"|\"updatedAt\"/);return {action:'continue'}",
       "date": "2026-12-20",
       "reason": "§7.166 维护者明确批准只在已选择可信主人渠道后的内部独立模型考虑自己的想法；仍禁止原主人表达/账本 ID 和时间等进入该模型，保留原主 Session 通知不含想法正文和原账本安全断言。"
+    },
+    {
+      "file": "v271-dev50-owner-video-memory.test.mjs",
+      "oldCheck": "const planner=source('lib/autonomous-planner.mjs'),prompt=source('lib/life-continuation.mjs')\n  assert.match(planner,/\\{videoAgentReadTargetPerRound,videoAgentPickTargetPerRound\\}=lifeSettingsV2\\(getConfig\\(\\)\\)\\.budget/)\n  assert.match(planner,/continuationPrompt\\(menu,voice,\\{\\.\\.\\.writeEvidence,videoRoundReference,commentStyle,/)\n  assert.match(prompt,/不允许降低真实入选门槛/)",
+      "newCheck": "const planner=source('lib/autonomous-planner.mjs'),prompt=source('lib/life-continuation.mjs')\n  assert.match(planner,/\\{videoAgentReadTargetPerRound,videoAgentPickTargetPerRound\\}=lifeSettingsV2\\(getConfig\\(\\)\\)\\.budget/)\n  assert.match(planner,/continuationPrompt\\(menu,voice,\\{\\.\\.\\.writeEvidence,[^\\r\\n]*\\bvideoRoundReference,commentStyle,/)\n  assert.match(prompt,/不允许降低真实入选门槛/)",
+      "date": "2026-12-20",
+      "reason": "§7.172 关联回归在 §7.171 实际规范树复现历史源码断言失败；§7.168 插入独立公开交流方向字段，原非强制视频参考与 commentStyle 继续进入同一个 continuationPrompt。保留原设置及入选门槛断言，允许中间已增加的语境字段，不放宽生产行为。"
     }
   ]
 }

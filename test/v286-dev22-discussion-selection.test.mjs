@@ -15,7 +15,7 @@ const CRED={dedeuserid:account,sessdata:'local-discussion-test'},SCOPE=discussio
 const comments=[{rpid:'800',mid:'333',content:'这个音乐很好听',time:T/1000},{rpid:'801',mid:'334',content:'这个画面很有趣',time:T/1000},{rpid:'802',mid:'335',content:'我更喜欢前一段',time:T/1000}]
 const fixture=async f=>{const dir=await mkdtemp(join(tmpdir(),'dsh-discussion-choice-'));try{await f(dir)}finally{await rm(dir,{recursive:true,force:true})}}
 const readDB=async dir=>JSON.parse(await readFile(join(dir,'comment-interact-state.json'),'utf8'))
-function rig(dir){
+function rig(dir,{thoughts=false}={}){
  const cfg={masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',autonomousPlannerDailyLimit:30,autonomousPlannerMinutes:5,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24,watchReplies:true,watchTop:false,watchAt:false,allowGeneralReplies:true,allowLifeSelectedDiscussion:true,replyPerPoll:20,replyPerDay:50,globalDailyLimit:100,topCount:12,p6Comment:true}
  let clock=T
  const now=()=>clock
@@ -28,7 +28,7 @@ function rig(dir){
  let freshComments=comments
  const makeEngine=()=>createCommentInteract({dataDir:dir,selfUid:async()=>account,getConfig:()=>cfg,now,getNotifications:async()=>({data:{items:inbound}}),getOwnComments:async()=>({top:['777'],nested:[]}),getVideos:async()=>[],getComments:async()=>({comments:freshComments}),getVideoContext:async()=>({usable:true,text:'真实公开作品资料',verifiedVideo:{bvid:BV,title:'真实作品'}}),generateReply:async req=>{calls.push(req);return {action:'reply',messages:['很有意思']}},send:async row=>{sent.push(row);return {ok:true,rpid:String(9000+sent.length)}},logger:{warn(){},error(){}}})
  let engine=makeEngine()
- const planner=(decision,primary=null)=>{let step=0;return createAutonomousPlanner({beginDecisionTrace:args=>trace.begin(args),dataDir:dir,now,getConfig:()=>cfg,getTodos:()=>[],getLifeAccountTag:()=>SCOPE,getLifeAccountGeneration:()=>generation,getLifeOpportunities:()=>[],getLifeIntentionCues:()=>[],getLifeIntentions:()=>life.continuations(),getActiveLifeIntentionReservations:()=>life.intentions({includeClosed:true,limit:20}),executeRead:async()=>({ok:false}),updateTodo:async()=>({ok:false}),reflect:async()=>({ok:false}),inspectLifeVideoDiscussion:(...a)=>life.inspectVideoDiscussion(...a),pauseLifeExploration:(...a)=>life.pauseExploration(...a),abandonLifeExploration:(...a)=>life.abandonExploration(...a),executeVideoDiscussion:async bvid=>{reads.push(bvid);return {ok:true,verified:true,bvid,count:freshComments.length,comments:freshComments}},canLifeParticipateDiscussion:()=>cfg.allowLifeSelectedDiscussion,prepareLifeSelectedDiscussion:async args=>engine.prepareLifeSelectedDiscussion({...args,accountUid:account}),onLifeSelectedDiscussion:async args=>{handoffs.push(args.selectedRpid);return engine.offerLifeSelectedDiscussion({...args,accountUid:account})},invokeModel:async prompt=>{step++;if(step===1)return JSON.stringify(primary?await primary(prompt,id):{action:'resume_episode',id});if(step===2){const menu=JSON.parse(prompt.split('当前合法行动菜单：').at(-1).split('\n')[0]);assert.ok(!menu.some(x=>x.action==='participate_discussion'));return JSON.stringify({action:'inspect_video_discussion',id,bvid:BV})}const menu=JSON.parse(prompt.split('当前合法行动菜单：').at(-1).split('\n')[0]);const offer=menu.find(x=>x.action==='participate_discussion');return JSON.stringify(await decision(offer,{id,prompt,step}))}})}
+ const planner=(decision,primary=null)=>{let step=0;return createAutonomousPlanner({beginDecisionTrace:args=>trace.begin(args),dataDir:dir,now,getConfig:()=>cfg,getTodos:()=>[],getLifeAccountTag:()=>SCOPE,getLifeAccountGeneration:()=>generation,...(thoughts?{getRetainedThoughts:tag=>life.retainedThoughts(tag),updateRetainedThoughts:req=>life.updateThoughts(req)}:{}),getLifeOpportunities:()=>[],getLifeIntentionCues:()=>[],getLifeIntentions:()=>life.continuations(),getActiveLifeIntentionReservations:()=>life.intentions({includeClosed:true,limit:20}),executeRead:async()=>({ok:false}),updateTodo:async()=>({ok:false}),reflect:async()=>({ok:false}),inspectLifeVideoDiscussion:(...a)=>life.inspectVideoDiscussion(...a),pauseLifeExploration:(...a)=>life.pauseExploration(...a),abandonLifeExploration:(...a)=>life.abandonExploration(...a),executeVideoDiscussion:async bvid=>{reads.push(bvid);return {ok:true,verified:true,bvid,count:freshComments.length,comments:freshComments}},canLifeParticipateDiscussion:()=>cfg.allowLifeSelectedDiscussion,prepareLifeSelectedDiscussion:async args=>engine.prepareLifeSelectedDiscussion({...args,accountUid:account}),onLifeSelectedDiscussion:async args=>{handoffs.push(args.selectedRpid);return engine.offerLifeSelectedDiscussion({...args,accountUid:account})},invokeModel:async prompt=>{step++;if(step===1)return JSON.stringify(primary?await primary(prompt,id):{action:'resume_episode',id});if(step===2){const menu=JSON.parse(prompt.split('当前合法行动菜单：').at(-1).split('\n')[0]);assert.ok(!menu.some(x=>x.action==='participate_discussion'));return JSON.stringify({action:'inspect_video_discussion',id,bvid:BV})}const menu=JSON.parse(prompt.split('当前合法行动菜单：').at(-1).split('\n')[0]);const offer=menu.find(x=>x.action==='participate_discussion');return JSON.stringify(await decision(offer,{id,prompt,step}))}})}
  return {cfg,get life(){return life},id,planner,get engine(){return engine},sent,calls,handoffs,inbound,get trace(){return trace},reads,
   reopen(at){clock=at;trace=makeTrace();life=makeLife();engine=makeEngine()},bump:()=>generation++,changeComments:x=>{freshComments=x}}
 }
@@ -194,4 +194,20 @@ for(const mode of ['reply','stale-ref','revoked','ordinary','expired'])test('已
   assert.equal((await x.engine.poll()).sent,0)
  }
  assert.equal(x.reads.length,['reply','stale-ref'].includes(mode)?2:1)
+}))
+
+
+test('instant thought can drive public social direction through real selected reply handoff with privacy',()=>fixture(async dir=>{
+ const x=rig(dir,{thoughts:true});await x.engine.poll()
+ const thought='刚才看过作品之后忽然好奇别人为什么更喜欢前一段'
+ const result=await x.planner((offer,{id,prompt})=>{
+  assert.ok(prompt.includes(thought));assert.ok(offer)
+  const chosen=offer.choices.find(row=>row.text===comments[2].content)
+  assert.ok(chosen);return {action:'participate_discussion',id,bvid:BV,discussionRef:chosen.ref}
+ },(prompt,id)=>{assert.match(prompt,/"action":"socialize_public"/);return {action:'socialize_public',id,current_thought:thought}}).tick()
+ assert.equal(result.action,'socialize_public',JSON.stringify(result));assert.equal(result.continuation.reason,'discussion-choice-delegated')
+ assert.deepEqual(x.reads,[BV]);assert.deepEqual(x.handoffs,[comments[2].rpid]);assert.equal(x.sent.length,0)
+ assert.deepEqual(x.life.retainedThoughts(SCOPE),[]);assert.doesNotMatch(JSON.stringify(await readDB(dir)),new RegExp(thought))
+ assert.equal((await x.engine.poll()).sent,1);assert.equal(x.sent[0].rpid,comments[2].rpid)
+ assert.doesNotMatch(JSON.stringify(x.calls),new RegExp(thought));assert.doesNotMatch(JSON.stringify(x.sent),new RegExp(thought))
 }))

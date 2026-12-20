@@ -1668,8 +1668,8 @@ for(const mode of ['saved','no-update','invalid-output','unknown'])test('continu
  assert.equal(result.continuation.reason,'inner-life-considered')
  assert.equal(result.continuation.thoughtReceipt.status,{'saved':'saved','no-update':'not-requested','invalid-output':'not-attempted','unknown':'unknown'}[mode])
  assert.equal(r.store.retainedThoughts(scope)[0].text,mode==='saved'?changed:thought)
- assert.equal(attempts,['saved','unknown'].includes(mode)?1:0);assert.equal(privateCalls,1)
- assert.equal(r.modelCalls,3);assert.deepEqual(r.calls,['home'])
+ assert.equal(attempts,['saved','unknown'].includes(mode)?1:0);assert.equal(privateCalls,mode==='invalid-output'?2:1)
+ assert.equal(r.modelCalls,mode==='invalid-output'?4:3);assert.deepEqual(r.calls,['home'])
 }))
 
 
@@ -2272,7 +2272,8 @@ for(const mode of ['retain','no-proposal','budget','invalid','unknown'])test('so
  assert.deepEqual(row.innerLifeReceipt,receipt)
  const expected={retain:['private-completed','saved'], 'no-proposal':['private-completed','not-requested'],budget:['not-expanded','not-attempted'],invalid:['format-rejected','not-attempted'],unknown:['private-completed','unknown']}[mode]
  assert.equal(receipt.phase,expected[0]);assert.equal(receipt.persistence,expected[1])
- assert.equal(r.calls,mode==='budget'?1:2);assert.equal(r.external,0)
+ assert.equal(r.calls,mode==='budget'?1:mode==='invalid'?3:2);assert.equal(r.external,0)
+ if(mode==='invalid')assert.equal(receipt.formatCode,'unexpected-action')
  assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),mode==='retain'?[fresh]:[])
  const timeline=buildLifeTimeline({lifeDecisions:[row],now:r.clock})
  const solitude=timeline.find(x=>x.label==='独处与思考')
@@ -2327,13 +2328,13 @@ for(const mode of ['keep','rewrite','discard','budget','invalid-private','invali
   return {action:'consider_inner_life'}
  }})
  const result=await r.planner.tick()
- assert.equal(privateCalls,mode==='budget'?0:1,JSON.stringify(result));assert.equal(r.calls,mode==='budget'?1:2)
+ assert.equal(privateCalls,mode==='budget'?0:mode==='invalid-private'?2:1,JSON.stringify(result));assert.equal(r.calls,mode==='budget'?1:mode==='invalid-private'?3:2)
  assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),mode==='keep'?[draft]:mode==='rewrite'?[final]:mode==='no-auto-revise'?[r.marker]:[])
  assert.equal(r.external,0)
  const data=trace.list().runs[0]
  assert.doesNotMatch(JSON.stringify(data),new RegExp(draft+'|'+final))
  assert.equal(data.steps.filter(x=>x.kind==='thought-draft'&&x.code==='prepared').length,mode==='invalid-draft'?0:1)
- assert.equal(data.steps.filter(x=>x.kind==='thought-draft'&&x.code==='offered-after-choice').length,['invalid-draft','budget'].includes(mode)?0:1)
+ assert.equal(data.steps.filter(x=>x.kind==='thought-draft'&&x.code==='offered-after-choice').length,['invalid-draft','budget'].includes(mode)?0:mode==='invalid-private'?2:1)
  if(mode!=='revoked')assert.equal(data.innerLife.persistence,['keep','rewrite'].includes(mode)?'saved':['budget','invalid-private'].includes(mode)?'not-attempted':'not-requested')
 }))
 
@@ -2441,4 +2442,72 @@ test('chosen solitude can naturally change the ephemeral thought without saving 
  assert.deepEqual(r.store.retainedThoughts(scope),[]);assert.ok(!JSON.stringify(trace.list()).includes(initial));assert.ok(!JSON.stringify(trace.list()).includes(changed))
  r.advance(60);await r.planner.tick();assert.equal(phase,3)
  assert.equal(r.external,0);assert.deepEqual(r.store.retainedThoughts(scope),[])
+}))
+
+
+for(const mode of ['missing-action','unexpected-fields','wrong-action','budget','repeat','scope'])test('private solitude repairs only the original format within the approved budget: '+mode,()=>temp(async dir=>{
+ let r,privateCalls=0
+ const invalidText='一份不应被保存或交给重试的私人念头',accepted='后来只是想安静看看水纹'
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>r?.clock||T})
+ r=innerLifeRig(dir,{seed:false,limit:mode==='budget'?2:24,extra:{beginDecisionTrace:o=>trace.begin(o),
+  getOwnerChatReadiness:()=>({eligible:true,idleEligible:true,idleSourceKey:scope+':idle:fixture'})},
+  reply:({p,revokeGeneration})=>{
+   if(!p.startsWith('【Life 自主选择后的私域独处】'))return {action:'consider_inner_life'}
+   privateCalls++;assert.match(p,/唯一必填字段为 action，值必须为 consider_inner_life/)
+   assert.match(p,/完整有效返回就是 \{"action":"consider_inner_life"\}/)
+   assert.ok(!p.includes(invalidText));assert.deepEqual(r.store.retainedThoughts(scope),[])
+   if(privateCalls===1){
+    if(mode==='scope')revokeGeneration()
+    return mode==='missing-action'?{intention_updates:[{op:'retain',text:invalidText}]}:
+      mode==='wrong-action'?{action:'skip',current_thought:invalidText}:
+      {action:'consider_inner_life',unexpected:invalidText,intention_updates:[{op:'retain',text:invalidText}]}
+   }
+   assert.match(p,/上一份返回未通过既有结构核验/)
+   return mode==='repeat'?{action:'consider_inner_life',unexpected:invalidText}:
+      {action:'consider_inner_life',intention_updates:[{op:'retain',text:accepted}]}
+ }})
+ const result=await r.planner.tick()
+ assert.equal(privateCalls,['scope','budget'].includes(mode)?1:2,JSON.stringify(result))
+ assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),['missing-action','unexpected-fields','wrong-action'].includes(mode)?[accepted]:[])
+ assert.ok(!JSON.stringify(trace.list()).includes(invalidText));assert.equal(r.external,0)
+ if(mode!=='scope'){
+   const run=trace.list().runs[0],denied=run.steps.filter(x=>x.kind==='private-inner-experiences'&&x.code==='format-rejected')
+   assert.equal(denied[0].selection,mode==='missing-action'?'missing-action':mode==='wrong-action'?'unexpected-action':'unexpected-fields')
+   assert.equal(denied.length,mode==='repeat'?2:1)
+   assert.equal(run.innerLife.phase,['repeat','budget'].includes(mode)?'format-rejected':'private-completed')
+   if(['repeat','budget'].includes(mode))assert.equal(run.innerLife.formatCode,'unexpected-fields')
+ }
+}))
+
+for(const mode of ['read-then-solitude','change-mind-before-read','invalid-private-twice'])test('public social thought follows actual discussion choice and private turn: '+mode,()=>temp(async dir=>{
+ let r,id,readCalls=0,privateCalls=0,episodeChoices=0
+ const thought='忽然好奇其他观众喜欢什么画面',snippet='纸飞机掠过窗边的那段让我想起小时候'
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ r=rig(dir,{native:true,homeEnabled:false,searchMemory:{
+  beginDecisionTrace:o=>trace.begin(o),getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req),
+  canLifeParticipateDiscussion:()=>true,executeVideoDiscussion:async(bvid,tag,current)=>{assert.equal(bvid,BV);assert.ok(current());readCalls++;return {ok:true,verified:true,bvid,count:1,comments:[{rpid:'123',mid:'321',content:snippet}]}},
+  inspectLifeVideoDiscussion:(...args)=>r.store.inspectVideoDiscussion(...args),prepareLifeSelectedDiscussion:async()=>({ok:true,rows:[],progress:{}}),
+  onLifeSelectedDiscussion:async()=>{assert.fail('no concrete response chosen')}
+ },hostReply:(p,max,n)=>{
+  if(n===0){assert.match(p,/"action":"socialize_public"/);return JSON.stringify({action:'socialize_public',id,current_thought:thought})}
+  if(p.startsWith('【Life 自主选择后的私域独处】')){
+   privateCalls++;assert.ok(p.includes(thought));assert.equal(p.includes(snippet),mode!=='change-mind-before-read')
+   return mode==='invalid-private-twice'?'not-json':JSON.stringify({action:'consider_inner_life'})
+  }
+  episodeChoices++;assert.ok(p.includes(thought));assert.ok(p.includes('此刻想去公开交流'))
+  if(episodeChoices===1&&mode!=='change-mind-before-read')return JSON.stringify({action:'inspect_video_discussion',id,bvid:BV})
+  if(mode!=='change-mind-before-read')assert.ok(p.includes(snippet))
+  return JSON.stringify({action:'consider_inner_life'})
+ }})
+ id=r.store.beginVideoObservation(verifiedVideoObservation({source:'comment-interest',sourceId:'comment:'+READ,bvid:BV,title:'实际核验标题',at:T,accountTag:scope}),scope).id
+ const result=await r.planner.tick();assert.equal(result.action,'socialize_public',JSON.stringify(result));assert.equal(result.continuation.reason,'inner-life-considered')
+ assert.equal(readCalls,mode==='change-mind-before-read'?0:1)
+ assert.equal(privateCalls,mode==='invalid-private-twice'?2:1)
+ assert.deepEqual(r.store.retainedThoughts(scope),[])
+ const row=r.events.status().timeline.find(x=>x.action==='socialize_public');assert.ok(row)
+ const journal=buildLifeTimeline({now:T,lifeDecisions:[row]}).find(x=>x.title==='先考虑公开交流，后来转向独处')
+ assert.ok(journal);assert.equal(journal.label,'独处与思考')
+ assert.match(journal.detail,mode==='invalid-private-twice'?/后续思考尚无有效完成回执/:/已返回有效结果/)
+ if(mode==='invalid-private-twice')assert.match(journal.detail,/不是完整合法 JSON/)
+ assert.ok(!JSON.stringify(journal).includes(thought));assert.ok(!JSON.stringify(journal).includes(snippet))
 }))

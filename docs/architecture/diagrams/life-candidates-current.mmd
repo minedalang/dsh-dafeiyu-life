@@ -936,3 +936,19 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code publicTopics171 | lib/autonomous-planner.mjs | const runPublicTopicSearch=
 %% @code chooseTopic171 | lib/autonomous-planner.mjs | 【Life 私域公开主题选择】
 %% @code publicSearch171 | lib/autonomous-planner.mjs | const available=()=>hintsCurrent()&&!admissionReason()
+%% §7.172 原已选独处协议及实际评论接续；无压力产出念头或外发。
+  discussionPrivate172["本 Episode 实际核验并已交付的有限公开评论摘录"]
+  discussionPrivate172 -.->|同账号同作品同轮；仅主动转独处| privateInner101
+  privateFormat172["明确 action 必填；自愿侧车可省略；原严格核验"]
+  privateInner101 -.-> privateFormat172
+  recovery172["一次有界原私域格式恢复；不带错误正文"]
+  privateFormat172 -.->|仅首个输出格式错误且原作用域、预算、时间窗有效| recovery172
+  recovery172 -.->|原模型；仍可无想法| privateFormat172
+  receipt172["记录实际合法结果或未完成；区分公开交流方向、转独处及真实回执"]
+  privateFormat172 -.-> receipt172
+%% @code discussionPrivate172 | lib/life-continuation.mjs | deliveryFields.discussionExcerpts.push
+%% @code discussionPrivate172 | lib/autonomous-planner.mjs | if(discussionReads.has(live.selectedBvid))
+%% @code privateFormat172 | lib/autonomous-planner.mjs | const responseContract=
+%% @code recovery172 | lib/autonomous-planner.mjs | const requestPrivateResult=
+%% @code receipt172 | lib/life-inner-receipt.mjs | const formatCodes=
+%% @code receipt172 | lib/life-timeline.mjs | 先考虑公开交流，后来转向独处

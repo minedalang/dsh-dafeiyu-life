@@ -691,6 +691,14 @@ if trace_root.is_dir():
                 owner_expression_history[s['code']]+=1
                 count=s.get('provided')
                 if s['code']=='recovered' and isinstance(count,int) and not isinstance(count,bool) and 0<=count<=9007199254740991:owner_expression_recovered+=count
+            if s.get('type')=='context-evidence' and s.get('kind')=='private-inner-experiences' and s.get('code')=='format-rejected':
+                selection=s.get('selection')
+                if selection in ('empty-or-response-limit','model-json-invalid','model-response-shape','missing-action','unexpected-action','unexpected-fields'):
+                    inner_evidence['private-inner-format/'+selection]+=1
+            if s.get('type')=='context-evidence' and s.get('kind')=='instant-thought' and s.get('code') in ('accepted','released','offered-next-decision','format-rejected'):
+                inner_evidence['instant-thought/'+s['code']]+=1
+            if s.get('type')=='context-evidence' and s.get('kind')=='private-inner-format-recovery' and s.get('code') in ('reserved','not-available'):
+                inner_evidence['private-inner-format-recovery/'+s['code']]+=1
             if s.get('type')=='context-evidence' and s.get('kind') in ('private-inner-experiences','inner-life-persistence','retained-thoughts','recognition-update','owner-expression-recall','owner-self-thoughts','owner-private-feeling','inner-private-feeling','thought-draft'):
                 # Only original finite diagnostic codes, never model text.
                 label=s.get('code')
