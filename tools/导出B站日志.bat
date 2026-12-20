@@ -636,7 +636,9 @@ inner_evidence=collections.Counter()
 choice_summary_coverage=collections.Counter()
 summary_inner_receipts=collections.Counter()
 owner_contact_gates=collections.Counter()
-owner_gate_codes=('eligible','not-checked','unknown','integration-paused','not-authorized','quiet-hours','cooldown','daily-limit','source-used','disabled-or-offline','no-confirmed-chat-turn','owner-not-silent-long-enough')
+owner_expression_history=collections.Counter()
+owner_expression_recovered=0
+owner_gate_codes=('eligible','not-checked','unknown','integration-paused','not-authorized','quiet-hours','cooldown','daily-limit','source-used','disabled-or-offline','no-confirmed-chat-turn','owner-not-silent-long-enough','owner-contact-notification-pending')
 recall_trace=collections.Counter()
 recall_totals=collections.Counter()
 video_home_offered=0
@@ -673,12 +675,16 @@ if trace_root.is_dir():
                 menu=summary_menu(s)
                 if 'consider_inner_life' in menu:run_inner_menus['inner-life']+=1
                 if 'talk_to_owner' in menu:run_inner_menus['owner-contact']+=1
-                for field,lane in (('ownerIdleGate','idle'),('ownerSilenceGate','silence')):
+                for field,lane in (('ownerIdleGate','idle'),('ownerSilenceGate','silence'),('ownerDmIdleGate','dm-idle')):
                     gate=s.get(field)
                     if gate in owner_gate_codes:owner_contact_gates[lane+'/'+gate]+=1
             if s.get('type')=='model-choice' and s.get('code') in ('valid','model-accepted'):
                 if s.get('action') in ('consider_inner_life','talk_to_owner','skip'):
                     run_inner_choices[s['action']]+=1
+            if s.get('type')=='context-evidence' and s.get('kind')=='owner-expression-history' and s.get('code') in ('recovered','unavailable','no-exact-proof'):
+                owner_expression_history[s['code']]+=1
+                count=s.get('provided')
+                if s['code']=='recovered' and isinstance(count,int) and not isinstance(count,bool) and 0<=count<=9007199254740991:owner_expression_recovered+=count
             if s.get('type')=='context-evidence' and s.get('kind') in ('private-inner-experiences','inner-life-persistence','retained-thoughts','recognition-update','owner-expression-recall'):
                 # Only original finite diagnostic codes, never model text.
                 label=s.get('code')
@@ -698,7 +704,7 @@ if trace_root.is_dir():
                     summary_valid=False;break
         if summary_valid and 'latestOwnerGate' in choice_summary:
             gate=choice_summary['latestOwnerGate']
-            summary_valid=choice_summary['menuRecorded'] and isinstance(gate,dict) and valid_count(gate.get('at')) and gate.get('idle') in owner_gate_codes and gate.get('silence') in owner_gate_codes
+            summary_valid=choice_summary['menuRecorded'] and isinstance(gate,dict) and valid_count(gate.get('at')) and gate.get('idle') in owner_gate_codes and gate.get('silence') in owner_gate_codes and ('dmIdle' not in gate or gate['dmIdle'] in owner_gate_codes)
         if summary_valid:
             receipt=choice_summary.get('lastInnerLifeReceipt')
             if choice_summary['innerLife']['choiceRecords']>0:
@@ -1078,6 +1084,7 @@ dump('life-continuity-diagnostics.json',{
     'privateEvidenceOccurrences':dict(inner_evidence),'ownerContactGateOccurrences':dict(owner_contact_gates),'retainedThoughtLedgerCoverage':dict(thought_coverage),
     'retainedThoughtRows':thought_count,'hostClaimLedgerAvailable':isinstance(bridge_ledger,dict) and bridge_ledger.get('version')==1,
     'hostClaims':dict(host_claims),'hostExpressionCoverage':dict(host_expression),
+    'ownerExpressionHistoryOccurrences':dict(owner_expression_history),'ownerExpressionRecoveredObservations':owner_expression_recovered,
     'note':'Bounded recorded occurrences, not decision rates or lifetime totals. Inner/owner menu and choice totals include valid long-run summaries; other step counts may be prefix-only. Older capped traces may be incomplete. Queued is host acceptance, not delivery. No text observed is not evidence of voluntary silence. Older or unbound rows remain unproven.'})
 
 # Model usage counts and polling can be influenced by rest, budgets, network and backoff.

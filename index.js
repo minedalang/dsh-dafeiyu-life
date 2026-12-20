@@ -8746,6 +8746,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     getFriendInitiatives:currentFriendInitiatives,
     recordFriendInitiative:(id,choice)=>lifeFriendInitiatives.mark(id,choice),
     runFriendInitiative:runProactiveFriendChat,
+    recoverOwnerContactExpressions:()=>mainSessionBridge?.recoverOwnerContactExpressions(),
     getOwnerChatReadiness:()=>{
       const localScope=localOwnerContactScope()
       if(localScope){

@@ -13,23 +13,23 @@ import {createEmotionalState} from '../lib/emotional-state.mjs'
 import {projectLifeDecisionState} from '../lib/life-system-integration.mjs'
 
 const stamp=new Date(2026,11,18,12).getTime(),scope='0123456789abcdef',local='fedcba9876543210'
-const make=({mode='autonomous-life',followup,legacy=false,shortPause=false}={})=>{
+const make=({mode='autonomous-life',followup,legacy=false,shortPause=false,history=false,historyChange=null}={})=>{
  const dir=mkdtempSync(join(tmpdir(),'owner-expression-')),session={id:'home',seq:20,header:{id:'home',createdAt:stamp,origin:'human',isSeeded:false},inheritedEventCount:0}
  if(legacy)delete session.header
  let account=mode==='autonomous-life'?scope:'',epoch=1,currentMode=mode,clock=stamp,sourceAllowed=true
- const listeners=new Set(),inboxListeners=new Set(),messages=[],surface=[]
+ const listeners=new Set(),inboxListeners=new Set(),messages=[],surface=[],events=[];let muted=false,historyReads=0
  session.deriveMessages=async()=>surface
  const config={masterEnabled:true,lifeAgentMode:'active',ownerSpontaneousChatEnabled:true,mainSessionId:'home',mainSessionShortPauseEnabled:shortPause,mainSessionShortPauseSeconds:60}
  const agent={id:'session-home',status:'idle',session,ctx:{on(event,handler){const set=event==='session/event'?listeners:inboxListeners;set.add(handler);return ()=>set.delete(handler)}},
   followup:async msg=>{messages.push(msg);if(followup)await followup(msg,emit)}}
- const emit=(type,data,surfaceOp)=>{const e={type,data,seq:session.seq++,time:clock+session.seq,...(surfaceOp===undefined?{}:{surfaceOp})};if(surfaceOp==='append'&&type==='user/message')surface.push(data);if(surfaceOp==='append'&&type==='assistant/message')surface.push(data.message);for(const l of listeners)l(session,e);return e}
+ const emit=(type,data,surfaceOp)=>{const e={type,data,seq:session.seq++,time:clock+session.seq,...(surfaceOp===undefined?{}:{surfaceOp})};if(surfaceOp==='append'&&type==='user/message')surface.push(data);if(surfaceOp==='append'&&type==='assistant/message')surface.push(data.message);events.push(e);if(!muted)for(const l of listeners)l(session,e);return e}
  let bridge
- const source=createMainSessionSource({getPolicy:()=>({id:'home',allowed:sourceAllowed,revision:0,epoch,accountTag:account,characterId:'fixture-character'}),recovery:createMainSessionRecovery({dataDir:dir}),getAgent:()=>agent,onOwnerExpression:proof=>bridge.observeOwnerExpression(proof)})
+ const source=createMainSessionSource({getPolicy:()=>({id:'home',allowed:sourceAllowed,revision:0,epoch,accountTag:account,characterId:'fixture-character'}),recovery:createMainSessionRecovery({dataDir:dir}),getAgent:()=>agent,onOwnerExpression:proof=>bridge.observeOwnerExpression(proof),...(history?{readHistoryPage:async request=>{historyReads++;historyChange?.({session,events,config,change:()=>{epoch++}});const rows=events.filter(e=>e.seq<request.beforeSeq&&e.seq<=request.throughSeq).slice(-3);return {cursor:request.throughSeq,hasMore:events.some(e=>e.seq<rows[0]?.seq),records:rows.map(event=>({type:'event',event}))}}}:{})})
  bridge=createMainSessionBridge({sourceObserver:source,dataDir:dir,agents:{list:()=>[agent]},getConfig:()=>config,getWatched:()=>[],getComments:()=>[],
   getAccountTag:()=>account,getLocalOwnerContactScope:()=>local,getRecoveryGeneration:()=>epoch,getCharacterId:()=> 'fixture-character',getSessionIntegration:()=>({mode:currentMode,revision:0}),now:()=>clock,shouldShortPause:async()=>({ok:true,action:'act',settle:()=>{}}),logger:{}})
  const request=()=>bridge.initiateOwnerChat({sourceKey:bridge.idleContactCandidate(mode==='autonomous-life'?scope:local).sourceKey,eventKind:'self-initiated'})
  const ledger=()=>JSON.parse(readFileSync(join(dir,'main-session-memory.json'),'utf8'))
- return {dir,source,bridge,session,agent,emit,messages,surface,config,request,ledger,getEpoch:()=>epoch,getAccount:()=>account,disableSource:()=>{sourceAllowed=false},advance:(ms=120000)=>{clock+=ms},inbox:message=>{for(const l of inboxListeners)l({message})},change:()=>{account='aaaaaaaaaaaaaaaa';epoch++},close:()=>{source.stop();bridge.stop();rmSync(dir,{recursive:true,force:true})}}
+ return {dir,source,bridge,session,agent,emit,messages,surface,config,request,ledger,events,mute:()=>{muted=true},historyReads:()=>historyReads,getEpoch:()=>epoch,getAccount:()=>account,disableSource:()=>{sourceAllowed=false},advance:(ms=120000)=>{clock+=ms},inbox:message=>{for(const l of inboxListeners)l({message})},change:()=>{account='aaaaaaaaaaaaaaaa';epoch++},close:()=>{source.stop();bridge.stop();rmSync(dir,{recursive:true,force:true})}}
 }
 const begin=(emit,msg)=>{emit('turn/start',{turn:4});emit('user/message',msg,'append');emit('step/start',{turn:4,step:2})}
 const assistant=(emit,text='真实的自主表达',interrupted=false)=>emit('assistant/message',{turn:4,step:2,interrupted,message:{id:'reply-'+text,role:'assistant',source:{kind:'model'},content:[{type:'text',text}]}},'append')
@@ -76,6 +76,72 @@ test('legacy accepted rows have no inferred expression or mutation',async()=>{
  try{await x.request();const before=x.ledger();delete before.ownerChatAttempts[0].notificationId;delete before.ownerChatAttempts[0].observationScope;writeFileSync(join(x.dir,'main-session-memory.json'),JSON.stringify(before))
   begin(x.emit,x.messages[0]);assistant(x.emit);end(x.emit)
   assert.deepEqual(x.ledger(),before)
+ }finally{x.close()}
+})
+
+for(const variant of ['text','no-text','tool-only','mixed','interrupted','gap','incomplete','wrong-id','duplicate-id','replacement','revoked','advanced','unsupported','legacy'])test('exact missed host receipt recovery is read-only until proven: '+variant,async()=>{
+ const valid=['text','no-text','tool-only'].includes(variant)
+ const x=make({history:variant!=='unsupported',legacy:variant==='legacy',historyChange:({session,change})=>{if(variant==='revoked')change();if(variant==='advanced')session.seq++}})
+ try{
+  assert.equal((await x.request()).queued,true);x.mute()
+  const msg=x.messages[0];begin(x.emit,variant==='wrong-id'?{...msg,id:'wrong'}:msg)
+  if(variant==='mixed')x.emit('user/message',{id:'human',role:'user',source:{kind:'user'},content:[{type:'text',text:'owner'}]},'append')
+  if(variant==='tool-only')x.emit('tool/call',{turn:4,step:2,callId:'t',name:'tool'})
+  else assistant(x.emit,variant==='no-text'?'   ':'RECOVERED PRIVATE EXPRESSION',variant==='interrupted')
+  if(variant==='gap')x.session.seq++
+  if(variant!=='incomplete')end(x.emit)
+  if(variant==='duplicate-id'){begin(x.emit,msg);end(x.emit)}
+  if(variant==='replacement')x.emit('user/message',{...msg,id:'replacement'},{op:'replace',startSeq:x.events[1].seq,endSeq:x.events[3].seq})
+  const before=x.ledger();assert.equal(before.ownerChatAttempts[0].expression,undefined)
+  x.advance(31*60000)
+  if(variant!=='legacy')assert.equal(x.bridge.idleContactCandidate().reason,'owner-contact-notification-pending')
+  const result=await x.bridge.recoverOwnerContactExpressions()
+  const row=x.ledger().ownerChatAttempts[0]
+  assert.equal(row.status,'queued')
+  assert.equal(row.expression?.status,valid?(variant==='text'?'text-observed':'no-text-observed'):undefined,JSON.stringify(result))
+  assert.equal(x.messages.length,1)
+  if(valid){
+   assert.equal(result.recovered,1);assert.ok(x.historyReads()>1)
+   assert.equal(row.expression.at,x.events.at(-1).time);assert.equal(x.bridge.idleContactCandidate().eligible,true)
+   assert.doesNotMatch(JSON.stringify(x.ledger()),/RECOVERED PRIVATE EXPRESSION/)
+   if(variant==='text')assert.deepEqual(await readExpression(x),{ok:true,messages:['RECOVERED PRIVATE EXPRESSION']})
+   const reads=x.historyReads();assert.equal((await x.bridge.recoverOwnerContactExpressions()).recovered,0);assert.equal(x.historyReads(),reads)
+  }else assert.deepEqual(x.ledger(),before)
+ }finally{x.close()}
+})
+
+test('multiple pending claims share one exact history scan; a retained unknown does not block recovery of proven siblings',async()=>{
+ const x=make({history:true})
+ try{
+  await x.request();x.mute()
+  const first=x.messages[0];begin(x.emit,first);assistant(x.emit,'FIRST EXPRESSION');end(x.emit)
+  const st=x.ledger(),prior=st.ownerChatAttempts[0],nextSeq=x.session.seq
+  // Fixtures model the earlier build's existing multi-claim ledger, not a
+  // new reservation (the current pending gate deliberately prohibits one).
+  for(const [suffix,id] of [['second','next-notice'],['third','unseen-notice']])st.ownerChatAttempts.push({...prior,sourceKey:prior.sourceKey+':'+suffix,notificationId:id,notificationFromSeq:nextSeq})
+  writeFileSync(join(x.dir,'main-session-memory.json'),JSON.stringify(st))
+  begin(x.emit,{...first,id:'next-notice'});end(x.emit)
+  x.advance(31*60_000)
+  const result=await x.bridge.recoverOwnerContactExpressions()
+  assert.deepEqual(result,{ok:true,recovered:2,checked:3})
+  assert.deepEqual(x.ledger().ownerChatAttempts.map(r=>r.expression?.status),['text-observed','no-text-observed',undefined])
+  assert.equal(x.bridge.idleContactCandidate().reason,'owner-contact-notification-pending');assert.equal(x.messages.length,1)
+ }finally{x.close()}
+})
+test('verified native compaction preserves historical observation but cannot replace private expression text',async()=>{
+ const x=make({history:true})
+ try{
+  await x.request();x.mute();begin(x.emit,x.messages[0]);assistant(x.emit,'ORIGINAL EXPRESSION');end(x.emit)
+  const id='native',start=x.events[1].seq,endSeq=x.events[3].seq
+  x.emit('compaction/start',{compactionId:id,turn:null})
+  x.emit('compaction/summary',{compactionId:id,shadowedRange:{start,end:endSeq},shadowedSeqs:[start,endSeq]})
+  const summary={id,role:'user',source:{kind:'compact-checkpoint',compactionId:id},content:[{type:'text',text:'SUMMARY IS NOT EXPRESSION'}]}
+  x.emit('user/message',summary,{op:'replace',startSeq:start,endSeq})
+  x.emit('compaction/end',{compactionId:id,turn:null})
+  x.surface.splice(0,x.surface.length,summary)
+  assert.equal((await x.bridge.recoverOwnerContactExpressions()).recovered,1)
+  assert.equal(x.ledger().ownerChatAttempts[0].expression.status,'text-observed')
+  assert.equal((await readExpression(x)).ok,false);assert.equal(x.messages.length,1)
  }finally{x.close()}
 })
 
@@ -401,9 +467,12 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
   ].join('\n'))
   writeFileSync(join(trace,'fixture.json'),JSON.stringify({at:stamp,state:'finished',steps:[
    {type:'model-input',menuActions:['consider_inner_life','talk_to_owner'],ownerIdleGate:'cooldown',ownerSilenceGate:'PRIVATE_ID'},
+   {type:'model-input',menuActions:[],ownerIdleGate:'owner-contact-notification-pending',ownerDmIdleGate:'eligible'},
    {type:'model-choice',action:'consider_inner_life',code:'valid'},
    {type:'context-evidence',kind:'private-inner-experiences',code:'offered-after-choice',text:'PRIVATE NOTE'},
    {type:'context-evidence',kind:'owner-expression-recall',code:'offered-after-choice',text:'PRIVATE EXPRESSION'},
+   {type:'context-evidence',kind:'owner-expression-history',code:'recovered',provided:2,text:'PRIVATE EXPRESSION'},
+   {type:'context-evidence',kind:'owner-expression-history',code:'unavailable'},
    {type:'context-evidence',kind:'inner-life-persistence',code:'saved',observations:1},
    {type:'context-evidence',kind:'retained-thoughts',code:'PRIVATE_IDENTIFIER'}]}))
   writeFileSync(join(trace,'long.json'),JSON.stringify({at:stamp,state:'finished',detailTruncated:true,steps:[
@@ -439,7 +508,9 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
    assert.deepEqual(summary.actualChoiceOccurrences,{consider_inner_life:3,talk_to_owner:1})
    assert.deepEqual(summary.choiceSummaryCoverage,{'retained-detail':1,summarized:1,'possibly-truncated':1})
    assert.deepEqual(summary.summarizedLatestInnerReceiptOccurrences,{'considered/saved':1})
-   assert.deepEqual(summary.ownerContactGateOccurrences,{'idle/cooldown':1})
+   assert.deepEqual(summary.ownerContactGateOccurrences,{'idle/cooldown':1,'idle/owner-contact-notification-pending':1,'dm-idle/eligible':1})
+   assert.deepEqual(summary.ownerExpressionHistoryOccurrences,{recovered:1,unavailable:1})
+   assert.equal(summary.ownerExpressionRecoveredObservations,2)
    assert.equal(summary.privateEvidenceOccurrences['inner-life-persistence/saved'],1)
    assert.equal(summary.retainedThoughtRows,1)
    assert.equal(summary.hostClaims['owner-contact/queued'],3)

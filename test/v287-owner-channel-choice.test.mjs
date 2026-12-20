@@ -127,3 +127,20 @@ for(const variant of ['confirmed','skip','revoked','unavailable','local','unknow
  else{assert.equal(send,0);assert.equal(observed,0);if(variant==='skip')assert.equal(result.skipped,true);else assert.equal(result.ok,false)}
  if(['local','unavailable'].includes(variant))assert.equal(model,0)
 })
+
+for(const variant of ['recovered','unavailable','revoked'])test('ordinary Life checks existing receipt history before menu without another model or send: '+variant,async t=>{
+ const dir=temp(t),prompts=[],order=[];let ready=false,generation=3
+ const cfg={masterEnabled:true,lifeAgentMode:'active',autonomousPlannerEnabled:true,autonomousPlannerDailyLimit:6,autonomousPlannerMinutes:5,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}
+ const planner=createAutonomousPlanner({dataDir:dir,now:()=>clock,getConfig:()=>cfg,getLifeAccountTag:()=>scope,getLifeAccountGeneration:()=>generation,
+  getLifeEvents:()=>[],getLifeEventStatus:()=>({}),getTodos:()=>[],
+  recoverOwnerContactExpressions:async()=>{order.push('history');if(variant==='revoked')generation++;if(variant==='recovered')ready=true;return {ok:variant==='recovered',recovered:ready?1:0,checked:1}},
+  getOwnerChatReadiness:()=>({eligible:ready,mainAvailable:ready,idleEligible:ready,reason:ready?'eligible':'owner-contact-notification-pending',idleSourceKey:key,dmIdleEligible:false,dmIdleSourceKey:key}),
+  runOwnerChat:async()=>assert.fail('skip must never contact'),
+  invokeModel:async prompt=>{order.push('model');prompts.push(prompt);return JSON.stringify({action:'skip'})},
+  reflectionStatus:()=>({canAutoReflect:false,pending:0}),executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
+ const result=await planner.tick({force:true})
+ assert.equal(order[0],'history')
+ if(variant==='revoked'){assert.equal(result.skipped,'life-decision-scope-changed');assert.equal(prompts.length,0)}
+ else if(variant==='recovered'){assert.equal(prompts.length,1);assert.match(prompts[0],/owner-idle/)}
+ else{assert.equal(prompts.length,0);assert.equal(result.skipped,'nothing-to-do')}
+})

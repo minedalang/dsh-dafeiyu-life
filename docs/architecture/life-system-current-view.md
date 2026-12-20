@@ -1310,6 +1310,15 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code ownerChoice164 | lib/autonomous-planner.mjs | ownerDmIdleAvailable
 %% @code ownerMain164 | lib/main-session-bridge.mjs | pendingMainContact
 %% @code ownerDm164 | lib/owner-idle-dm.mjs | export async function deliverOrdinaryOwnerDm
+
+%% §7.165 原通知漏观察恢复：同一 Life 考虑机会，原 DSH 连续事件，仅补原事实，不发送、不升级送达。
+  ownerHistory165["现有历史分页：绑定通知 ID + 原代际 + 连续完整轮次 → 精确表达观察"]
+  ownerHistory165 -.->|仅原处理事实；仍未知则保留冻结| ownerMain164
+  ownerHistory165 -.->|菜单前，不额外唤醒或扣模型| ownerChoice164
+%% @code ownerHistory165 | lib/main-session-bridge.mjs | const recoverOwnerContactExpressionsAdmitted=
+%% @code ownerHistory165 | lib/main-session-source.mjs | const recoverOwnerExpressions=
+%% @code ownerHistory165 | lib/main-session-recovery.mjs | captureOwnerExpressions
+%% @code ownerHistory165 | lib/autonomous-planner.mjs | await recoverOwnerContactExpressions()
 ```
 
 ## 二、八类候选细目
@@ -2191,6 +2200,15 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code ownerChoice164 | lib/autonomous-planner.mjs | ownerDmIdleAvailable
 %% @code ownerMain164 | lib/main-session-bridge.mjs | pendingMainContact
 %% @code ownerDm164 | lib/owner-idle-dm.mjs | export async function deliverOrdinaryOwnerDm
+
+%% §7.165 原通知漏观察恢复：同一 Life 考虑机会，原 DSH 连续事件，仅补原事实，不发送、不升级送达。
+  ownerHistory165["现有历史分页：绑定通知 ID + 原代际 + 连续完整轮次 → 精确表达观察"]
+  ownerHistory165 -.->|仅原处理事实；仍未知则保留冻结| ownerMain164
+  ownerHistory165 -.->|菜单前，不额外唤醒或扣模型| ownerChoice164
+%% @code ownerHistory165 | lib/main-session-bridge.mjs | const recoverOwnerContactExpressionsAdmitted=
+%% @code ownerHistory165 | lib/main-session-source.mjs | const recoverOwnerExpressions=
+%% @code ownerHistory165 | lib/main-session-recovery.mjs | captureOwnerExpressions
+%% @code ownerHistory165 | lib/autonomous-planner.mjs | await recoverOwnerContactExpressions()
 ```
 
 ## 三、可信回执与记忆闭环
@@ -3232,6 +3250,15 @@ scopedWatch134 --> outbox
 %% @code ownerChoice164 | lib/autonomous-planner.mjs | ownerDmIdleAvailable
 %% @code ownerMain164 | lib/main-session-bridge.mjs | pendingMainContact
 %% @code ownerDm164 | lib/owner-idle-dm.mjs | export async function deliverOrdinaryOwnerDm
+
+%% §7.165 原通知漏观察恢复：同一 Life 考虑机会，原 DSH 连续事件，仅补原事实，不发送、不升级送达。
+  ownerHistory165["现有历史分页：绑定通知 ID + 原代际 + 连续完整轮次 → 精确表达观察"]
+  ownerHistory165 -.->|仅原处理事实；仍未知则保留冻结| ownerMain164
+  ownerHistory165 -.->|菜单前，不额外唤醒或扣模型| ownerChoice164
+%% @code ownerHistory165 | lib/main-session-bridge.mjs | const recoverOwnerContactExpressionsAdmitted=
+%% @code ownerHistory165 | lib/main-session-source.mjs | const recoverOwnerExpressions=
+%% @code ownerHistory165 | lib/main-session-recovery.mjs | captureOwnerExpressions
+%% @code ownerHistory165 | lib/autonomous-planner.mjs | await recoverOwnerContactExpressions()
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -4127,4 +4154,13 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code ownerChoice164 | lib/autonomous-planner.mjs | ownerDmIdleAvailable
 %% @code ownerMain164 | lib/main-session-bridge.mjs | pendingMainContact
 %% @code ownerDm164 | lib/owner-idle-dm.mjs | export async function deliverOrdinaryOwnerDm
+
+%% §7.165 原通知漏观察恢复：同一 Life 考虑机会，原 DSH 连续事件，仅补原事实，不发送、不升级送达。
+  ownerHistory165["现有历史分页：绑定通知 ID + 原代际 + 连续完整轮次 → 精确表达观察"]
+  ownerHistory165 -.->|仅原处理事实；仍未知则保留冻结| ownerMain164
+  ownerHistory165 -.->|菜单前，不额外唤醒或扣模型| ownerChoice164
+%% @code ownerHistory165 | lib/main-session-bridge.mjs | const recoverOwnerContactExpressionsAdmitted=
+%% @code ownerHistory165 | lib/main-session-source.mjs | const recoverOwnerExpressions=
+%% @code ownerHistory165 | lib/main-session-recovery.mjs | captureOwnerExpressions
+%% @code ownerHistory165 | lib/autonomous-planner.mjs | await recoverOwnerContactExpressions()
 ```
