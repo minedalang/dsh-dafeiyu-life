@@ -1,8 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
+import {mkdtempSync,rmSync,readFileSync,writeFileSync,mkdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {join,dirname} from 'node:path'
+import {createRequire} from 'node:module'
+import {createHostModelVerification,hostSourceFingerprint} from '../lib/host-model-verification.mjs'
 import {createMainSessionSource} from '../lib/main-session-source.mjs'
 import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
 import {resolveLocalOwnerContactScope} from '../lib/local-owner-contact-scope.mjs'
@@ -16,7 +18,7 @@ const slice=(a,b)=>{
  return index.slice(start,end)
 }
 const scope='0123456789abcdef',character='fixture-character'
-function fixture(t,mode='autonomous-life'){
+function fixture(t,mode='autonomous-life',{realModel=false}={}){
  const dir=mkdtempSync(join(tmpdir(),'dsh-issue32-'))
  const cfg={mainSessionId:'main',masterEnabled:true,mainSessionMemoryEnabled:true,mainSessionMemorySemanticEnabled:true,
   ownerSpontaneousChatEnabled:true,mainSessionShortPauseEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active'}
@@ -31,9 +33,26 @@ function fixture(t,mode='autonomous-life'){
  const refreshCfg=()=>{refreshes++;if(failRefresh){cfg.masterEnabled=false;throw Error('bad config')}if(nextPatch){Object.assign(cfg,nextPatch);nextPatch=null}}
  const accountBinding={generation:()=>generation,characterId:()=>character,status:()=>({blocked:blocked||!account,reason:blocked?'uid-mismatch':account?'ready':'unbound'})}
  const getSessionIntegration=()=>({mode,revision}),sessionIntegration={getCapabilities:()=>caps}
+ let standaloneMemoryModelReady=()=>true,changeModelSource
+ if(realModel){
+  // Exercise the production index verification adapter and actual memory-ready
+  // function rather than replacing the model gate with a constant.
+  const bootRoot=join(dir,'state'),stateDir=bootRoot,host={},route={provider:'fixture',model:'memory-model',reasoningEffort:''}
+  const modelSource=join(dir,'cordis.patch.yml')
+  const config=value=>`- id: llm-pi-ai\n  config:\n    providers:\n      fixture:\n        endpoint: !!js "${value}"\n`
+  mkdirSync(stateDir)
+  writeFileSync(modelSource,config('fixture-A'))
+  const hostVerification=new Function('createHostModelVerification','stateDir','hostLlmService','ctx','hostSourceFingerprint','dirname','bootRoot',
+   slice('  const hostVerification=createHostModelVerification(', '\n')+';return hostVerification')(createHostModelVerification,stateDir,()=>host,ctx,hostSourceFingerprint,dirname,bootRoot)
+  writeFileSync(join(stateDir,'host-model-verified-v1.json'),JSON.stringify({version:1,verified:[{...route,fingerprint:hostSourceFingerprint(dir,route),checkedAt:'2026-01-01T00:00:00Z'}]}))
+  standaloneMemoryModelReady=new Function('cfg','localMemoryReady','platformReady','hostModel','hostVerification','currentHostMemoryRoute',
+   slice('  function standaloneMemoryModelReady(){','  async function invokeMemoryPrompt(')+';return standaloneMemoryModelReady')(cfg,()=>true,()=>false,()=>host,hostVerification,()=>route)
+  assert.equal(standaloneMemoryModelReady(),true)
+  changeModelSource=()=>writeFileSync(modelSource,config('fixture-B'))
+ }
  const deps={cfg,settingsRow,touchedKeys,refreshCfg,accountBinding,getSessionIntegration,sessionIntegration,
   settingsDesc:()=>{describes++;return settingsRow.row},platformReady:()=>mode==='autonomous-life',
-  standaloneMemoryModelReady:()=>true,localSessionWillingnessScopeForConfig:c=>c.mainSessionId==='main'?scope:'',
+  standaloneMemoryModelReady,localSessionWillingnessScopeForConfig:c=>c.mainSessionId==='main'?scope:'',
   resolveLocalOwnerContactScope:input=>{localChecks++;return resolveLocalOwnerContactScope(input)}}
  const bridgeOptions=new Function(...Object.keys(deps),slice('  const localOwnerContactExplicit=','  const localOwnerResumeScope=')+
   'return ({getLocalOwnerContactScope:localOwnerContactScope,'+slice('    getRecoveryGeneration:','    bindSession:async')+'})')(...Object.values(deps))
@@ -62,7 +81,7 @@ function fixture(t,mode='autonomous-life'){
   emit('assistant/message',{turn:1,step:0,message:{id:'reply',role:'assistant',source:{kind:'model'},content:[{type:'text',text:'real reply'}]}},'append')
   emit('turn/end',{turn:1,reason:{kind:'completed'}})
  }
- return {source,bridge,cfg,caps,session,listeners,begin,end,emit,message,settingsRow,counts:()=>({refreshes,describes,localChecks,observerReceipts}),
+ return {source,bridge,cfg,caps,session,listeners,begin,end,emit,message,settingsRow,changeModelSource,counts:()=>({refreshes,describes,localChecks,observerReceipts}),
   stage:patch=>{nextPatch=patch},fail:()=>{failRefresh=true},changeAccount:()=>{generation++;account='fedcba9876543210'},block:()=>{blocked=true},
   changeRevision:()=>{revision++},advance:()=>{now+=120000}}
 }
@@ -118,4 +137,29 @@ test('Issue 32: local explicit grant removal is observed without describe or ful
  x.end();assert.equal(x.counts().refreshes,before.refreshes);assert.equal(x.counts().describes,before.describes)
  assert.equal(x.listeners.get('session/event').size,1,'local owner observer retired; independent memory remains')
  assert.equal(x.source.status().completedTurns,1)
+})
+
+test('Issue 32: real standalone memory proof parses Cordis !!js scalars without warning throughout 1000 tool events',async t=>{
+ const YAML=createRequire(import.meta.url)('yaml'),parse=YAML.parse
+ const calls=t.mock.method(YAML,'parse',function(...args){return parse.apply(this,args)})
+ const warnings=[]
+ const warning=w=>{if(w.code==='TAG_RESOLVE_FAILED')warnings.push(w)}
+ process.on('warning',warning);t.after(()=>process.off('warning',warning))
+ const x=fixture(t,'memory-foundation',{realModel:true})
+ assert.equal(x.listeners.get('session/event').size,2)
+ assert.ok(calls.mock.callCount()>0,'real source YAML must be parsed')
+ const before=x.counts(),beforeParse=calls.mock.callCount()
+ x.begin()
+ for(let i=0;i<1000;i++)x.emit('tool/call',{turn:1,step:0,callId:'call-'+i,name:'fixture_tool'})
+ x.end()
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.deepEqual(warnings,[])
+ assert.equal(x.counts().refreshes,before.refreshes)
+ assert.equal(x.counts().describes,before.describes)
+ assert.equal(x.counts().localChecks-before.localChecks,1006)
+ assert.equal(x.source.status().completedTurns,1)
+ t.diagnostic('real YAML.parse calls during 1000 tool events plus turn lifecycle: '+(calls.mock.callCount()-beforeParse))
+ x.changeModelSource()
+ x.emit('turn/start',{turn:2})
+ assert.equal(x.listeners.get('session/event').size,1,'changed source invalidates local owner model proof; memory source remains independent')
 })
