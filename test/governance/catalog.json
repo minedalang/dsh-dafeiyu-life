@@ -3659,6 +3659,27 @@
       "newCheck": "assert.ok(reads>0);assert.match(p,/owner-idle/);assert.match(p,/\"action\":\"consider_inner_life\"/);assert.match(p,/仅新增，不提供已有想法或引用/)",
       "date": "2026-12-20",
       "reason": "§7.160 维护者批准保留想法仅进入私域普通选择；保留原外发隔离、作用域门禁及独立公开参数验证，替代历史不预读断言。"
+    },
+    {
+      "file": "v271-dev4-life-planner-action-menu-json-compat.test.mjs",
+      "oldCheck": "const x=topicRig(dir,{thoughts:true,answers:[(life,p)=>{assert.ok(!p.includes(marker));assert.match(p,/仅新增，不提供已有想法或引用/);return entryChoice},(life,prompt)=>{assert.doesNotMatch(prompt,new RegExp(marker));assert.doesNotMatch(prompt,/intention_updates|publicTopicProposal/);return newTopic},(life,prompt)=>{",
+      "newCheck": "const x=topicRig(dir,{thoughts:true,answers:[(life,p)=>{assert.ok(p.includes(marker));assert.match(p,/仅内部生活理解/);return entryChoice},(life,prompt)=>{assert.doesNotMatch(prompt,new RegExp(marker));assert.doesNotMatch(prompt,/intention_updates|publicTopicProposal/);return newTopic},(life,prompt)=>{",
+      "date": "2026-12-20",
+      "reason": "§7.160 已批准保留想法仅进入私域普通选择，§7.161 补齐关联测试；原自由理由丢弃，仍以独立公开构思及真实搜索、作用域和预算断言保护隐私。"
+    },
+    {
+      "file": "v271-dev4-life-planner-action-menu-json-compat.test.mjs",
+      "oldCheck": "await x.planner.tick();assert.equal(x.prompts.filter(p=>p.includes('【Life 公开主题独立上下文】')).length,['shadow','wrong-action','wrong-extra'].includes(mode)?0:1);assert.deepEqual(x.reads,[]);assert.deepEqual(x.memories,[]);assert.deepEqual(x.life.retainedThoughts(TAG).map(x=>x.text),mode==='same-turn-copy'?[thought,proposal]:[thought]);assert.equal(x.life.intentions({includeClosed:true}).length,0)",
+      "newCheck": "await x.planner.tick();assert.equal(x.prompts.filter(p=>p.includes('【Life 公开主题独立上下文】')).length,['shadow','wrong-action'].includes(mode)?0:1);assert.deepEqual(x.reads,[]);assert.deepEqual(x.memories,[]);assert.deepEqual(x.life.retainedThoughts(TAG).map(x=>x.text),mode==='same-turn-copy'?[thought,proposal]:[thought]);assert.equal(x.life.intentions({includeClosed:true}).length,0)",
+      "date": "2026-12-20",
+      "reason": "§7.160 已批准保留想法仅进入私域普通选择，§7.161 补齐关联测试；原自由理由丢弃，仍以独立公开构思及真实搜索、作用域和预算断言保护隐私。"
+    },
+    {
+      "file": "v261-unified-exploration-relationship-ui.test.mjs",
+      "oldCheck": "for(const [i,prompt] of prompts.entries()){assert.ok(!prompt.includes(original)&&!prompt.includes(old.id)&&!prompt.includes(marker));if(i===0&&scenario!=='restricted')assert.match(prompt,/仅新增，不提供已有想法或引用/);else assert.doesNotMatch(prompt,/intention_updates/)}",
+      "newCheck": "for(const [i,prompt] of prompts.entries()){assert.ok(!prompt.includes(marker));if(i===0&&scenario!=='restricted'){assert.ok(prompt.includes(original)&&prompt.includes(old.id));assert.match(prompt,/仅内部生活理解/)}else{assert.ok(!prompt.includes(original)&&!prompt.includes(old.id));assert.doesNotMatch(prompt,/intention_updates/)}}",
+      "date": "2026-12-20",
+      "reason": "§7.160 已批准普通私域选择可读取保留想法；§7.161 补齐漏检的关联回归，专用子任务不读不写、受限认识与外部模型隔离继续严格验证。"
     }
   ]
 }

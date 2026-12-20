@@ -38,7 +38,7 @@ function plannerFixture(t,{answer='{"action":"talk_to_owner","id":"owner-idle","
     getLocalInnerExperiences:options=>{const x=extra.getLocalInnerExperiences?.(options);return options.availabilityOnly?Boolean(x?.rows?.length&&x.isCurrent()):x},
     invokeModel:async prompt=>{modelCalls++;calls.push(prompt);onModel({setScope:v=>scope=v,setGeneration:v=>generation=v});return typeof answer==='function'?answer(prompt):answer},
     runOwnerChat:async args=>{ownerCalls++;traces.push(args);return {ok:true,queued:true,delivered:false,reason:'host-followup-accepted'}},
-    beginDecisionTrace:()=>({id:'trace-local',step:(stage,fields)=>traces.push({stage,...fields}),finish:row=>traces.push({finish:row})}),
+    beginDecisionTrace:()=>({id:'trace-local',step:(stage,fields)=>traces.push({stage,at:clock,...fields}),finish:row=>traces.push({finish:row})}),
     executeRead:async()=>{throw Error('not used')},updateTodo:async()=>{throw Error('not used')},reflect:async()=>{throw Error('not used')},
   })
   return {planner,cfg,calls,traces,ledger,dir,advance:()=>{clock+=360000},get modelCalls(){return modelCalls},get ownerCalls(){return ownerCalls},setScope:v=>scope=v,setGeneration:v=>generation=v}

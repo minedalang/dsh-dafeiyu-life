@@ -2043,7 +2043,7 @@ test('the same retained thought survives a new day and planner restart, with pri
  let row=r.store.retainedThoughts(scope)[0]
  assert.equal(row.id,original.id);assert.equal(row.createdAt,original.createdAt);assert.equal(row.updatedAt,T+day);assert.equal(row.text,nextText)
  let receipt=r.trace.list().runs[0].innerLife
- assert.deepEqual(receipt,{at:T+day,latestChoice:true,state:'considered',persistence:'saved',changed:1})
+ assert.deepEqual(receipt,{at:T+day,latestChoice:true,state:'considered',persistence:'saved',changed:1,phase:'single-completed',thoughtCount:1})
  assert.doesNotMatch(JSON.stringify(r.trace.list()),/纸飞机|窗边气流/)
  r=setup(T+2*day,({p,store})=>{
   const row=store.retainedThoughts(scope)[0];assert.equal(row.id,original.id);assert.ok(p.includes(nextText));assert.ok(!p.includes(firstText))
@@ -2243,4 +2243,38 @@ for(const scenario of ['valid','budget','stale','invalid'])test('private-motivat
  if(scenario==='valid')assert.equal(out.result,'verified-search-results')
  if(['budget','invalid'].includes(scenario))assert.equal(out.result,'public-wording-unavailable')
  assert.ok(!JSON.stringify(r.planner.status()).includes(r.marker))
+}))
+
+for(const mode of ['retain','no-proposal','budget','invalid','unknown'])test('solitude journal carries the exact current private processing and optional persistence receipt: '+mode,()=>temp(async dir=>{
+ let r
+ const fresh='下次想了解飞行时不同形状的纸翼'
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>r?.clock||T})
+ r=innerLifeRig(dir,{seed:false,limit:mode==='budget'?1:24,extra:{
+  beginDecisionTrace:o=>trace.begin(o),
+  getOwnerChatReadiness:()=>({eligible:true,idleEligible:true,idleSourceKey:scope+':idle:fixture'}),
+  ...(mode==='unknown'?{updateRetainedThoughts:()=>{throw Error('test storage unavailable')}}:{})
+ },reply:({p})=>{
+  if(!p.startsWith('【Life 自主选择后的私域独处】'))return {action:'consider_inner_life'}
+  assert.match(p,/【可选的自主想法输出】/)
+  assert.match(p,/"intention_updates":\[\{"op":"retain","text":/)
+  assert.match(p,/两种都有效/)
+  if(mode==='invalid')return {action:'skip'}
+  return {action:'consider_inner_life',...(['retain','unknown'].includes(mode)?{intention_updates:[{op:'retain',text:fresh}]}:{})}
+ }})
+ const outcome=await r.planner.tick()
+ assert.equal(outcome.result,'inner-life-considered')
+ const [row]=r.events.status().timeline
+ const receipt=trace.list().runs[0].innerLife
+ assert.deepEqual(row.innerLifeReceipt,receipt)
+ const expected={retain:['private-completed','saved'], 'no-proposal':['private-completed','not-requested'],budget:['not-expanded','not-attempted'],invalid:['format-rejected','not-attempted'],unknown:['private-completed','unknown']}[mode]
+ assert.equal(receipt.phase,expected[0]);assert.equal(receipt.persistence,expected[1])
+ assert.equal(r.calls,mode==='budget'?1:2);assert.equal(r.external,0)
+ assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),mode==='retain'?[fresh]:[])
+ const timeline=buildLifeTimeline({lifeDecisions:[row],now:r.clock})
+ const solitude=timeline.find(x=>x.label==='独处与思考')
+ assert.ok(solitude);assert.doesNotMatch(JSON.stringify(timeline),new RegExp(fresh))
+ assert.match(solitude.detail,mode==='retain'?/账本已结算 1 项/:mode==='no-proposal'?/未提出想法变更（不是保存失败）/:mode==='budget'?/未展开独处专用模型/:mode==='invalid'?/格式核验/:/保存结果待核实/)
+ if(mode==='retain'){
+  r.advance(120);await r.planner.tick();assert.ok(r.prompts.at(-2).includes(fresh))
+ }
 }))

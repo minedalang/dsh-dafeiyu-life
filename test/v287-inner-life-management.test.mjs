@@ -84,6 +84,8 @@ test('real console projection renders plain private text, revised times, clears 
  const failure=loadLifeInnerThoughts({},scope);pending[4].reject(Error('unavailable'));await failure
  assert.equal(elems['life-inner-thought-list'].children.length,0);assert.match(elems['life-inner-thought-status'].textContent,/暂时无法读取/)
  renderLifeInnerReceipt([{innerLife:{at:T,state:'considered',persistence:'saved',changed:1}}]);assert.match(elems['life-inner-receipt'].textContent,/已保存 1 项变更/)
+ renderLifeInnerReceipt([{innerLife:{at:T,state:'considered',phase:'private-returned',materialCount:10,thoughtCount:0,persistence:'not-requested',persistenceCode:'not-proposed'}}]);assert.match(elems['life-inner-receipt'].textContent,/提供 10 条私域材料.*已有想法 0 条.*未提出想法变更.*未包含想法更新字段/)
+ renderLifeInnerReceipt([{innerLife:{at:T,state:'considered',phase:'not-expanded',persistence:'not-attempted'}}]);assert.match(elems['life-inner-receipt'].textContent,/未展开独处专用模型.*未进入有效保存步骤/)
  renderLifeInnerReceipt([{detailMayBeIncomplete:true,innerLife:null}]);assert.match(elems['life-inner-receipt'].textContent,/可能截断/)
  renderLifeInnerReceipt([],true);assert.match(elems['life-inner-receipt'].textContent,/暂不可用/)
 })
@@ -179,3 +181,30 @@ test('owner intent distinguishes verified detailed choices from anonymous overfl
  render([{steps:[{...step,code:'invalid-decision'}],detailMayBeIncomplete:true}]);assert.match(el.textContent,/未观察到主动联系意愿/);assert.match(el.textContent,/旧记录可能截断/)
  render([],true);assert.equal(el.textContent,'主动联系意愿暂不可核验。')
 })
+
+test('legacy trace reports actual returned private call and provided count without inferring new thought text',()=>{
+ const legacy=projectInnerLifeReceipt({steps:[choice,evidence('private-inner-experiences','offered-after-choice',10),
+  {type:'context-evidence',kind:'private-inner-experiences',code:'offered-after-choice',provided:10},
+  {type:'context-evidence',kind:'owner-expression-recall',code:'offered-after-choice',provided:1},
+  {type:'model-output',action:'consider_inner_life',outputChars:32},
+  evidence('inner-life-persistence','not-requested'),result]})
+ assert.equal(legacy.phase,'private-returned');assert.equal(legacy.materialCount,10);assert.equal(legacy.persistence,'not-requested')
+ assert.equal(legacy.thoughtCount,undefined);assert.equal(legacy.ownerExpressionCount,1)
+})
+
+test('capped trace retains phase, material count and no-proposal evidence without raw thought text',()=>temp(dir=>{
+ let clock=T
+ const traces=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>A,now:()=>clock++})
+ const run=traces.begin({mode:'active'})
+ for(let i=0;i<96;i++)run.step('candidate-scan')
+ run.step('model-choice',{action:'consider_inner_life',code:'valid'})
+ run.step('context-evidence',{kind:'private-inner-experiences',code:'completed',provided:10,candidateCount:0,text:'PRIVATE BODY'})
+ run.step('context-evidence',{kind:'retained-thoughts',code:'not-proposed'})
+ run.step('context-evidence',{kind:'inner-life-persistence',code:'not-requested'})
+ run.step('execution-result',{action:'consider_inner_life',result:'inner-life-considered'})
+ const live=run.innerLifeReceipt(),persisted=traces.list().runs[0].innerLife
+ assert.deepEqual(live,persisted)
+ assert.equal(persisted.phase,'private-completed');assert.equal(persisted.materialCount,10);assert.equal(persisted.thoughtCount,0)
+ assert.equal(persisted.persistenceCode,'not-proposed')
+ assert.doesNotMatch(JSON.stringify(traces.list()),/PRIVATE BODY/)
+}))

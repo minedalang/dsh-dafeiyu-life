@@ -133,3 +133,21 @@ test('management center exposes anonymous life timeline with no raw model reason
   assert.doesNotMatch(html,/life-agent-timeline/)
 })
 function requireFilesystem(){return {readFileSync}}
+
+test('event ledger carries only exact current terminal solitude receipt, scoped and code-only',()=>withDir(root=>{
+ let account=A,clock=T
+ const events=createLifeAgentEvents({stateDir:root,getAccountTag:()=>account,now:()=>clock++})
+ const receipt={at:T-1,latestChoice:true,state:'considered',persistence:'saved',changed:1,phase:'private-completed',materialCount:10,thoughtCount:0,text:'PRIVATE BODY'}
+ events.recordDecision({action:'consider_inner_life',result:'inner-life-considered',mode:'active',innerLifeReceipt:receipt})
+ events.recordDecision({action:'resume_episode',result:'episode-considered',mode:'active',continuationState:'continued',continuationResultCode:'inner-life-considered',innerLifeReceipt:receipt})
+ events.recordDecision({action:'skip',result:'voluntary-rest',mode:'active',innerLifeReceipt:receipt})
+ events.recordDecision({action:'consider_inner_life',result:'inner-life-considered',mode:'shadow',innerLifeReceipt:receipt})
+ events.recordDecision({action:'consider_inner_life',result:'inner-life-considered',mode:'active',innerLifeReceipt:{...receipt,latestChoice:false}})
+ const rows=events.status().timeline
+ assert.equal(rows.filter(r=>r.innerLifeReceipt).length,2)
+ assert.equal(rows[3].innerLifeReceipt.phase,'private-completed')
+ assert.equal(rows[4].innerLifeReceipt.changed,1)
+ assert.doesNotMatch(JSON.stringify(rows),/PRIVATE BODY/)
+ account=B;assert.deepEqual(events.status().timeline,[])
+ account=A;assert.equal(events.status().timeline.filter(r=>r.innerLifeReceipt).length,2)
+}))

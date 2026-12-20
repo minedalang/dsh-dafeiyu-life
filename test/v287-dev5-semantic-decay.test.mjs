@@ -267,7 +267,7 @@ for(const engine of ['json','sqlite'])test(engine+' real experience, retained th
  assert.equal(first.receipt.result,'voluntary-rest',JSON.stringify(first.receipt));assert.equal(first.receipt.thoughtReceipt.status,'saved');assert.equal(first.prompts.length,1)
  const saved=ledger().retainedThoughts(A)[0];assert.equal(saved.text,thought)
  const second=await round((p,step)=>{
-  if(step===1){assert.ok(p.includes(insight));assert.ok(!p.includes(thought)&&!p.includes(saved.id));return {action:'consider_inner_life'}}
+  if(step===1){assert.ok(p.includes(insight));assert.ok(p.includes(thought)&&p.includes(saved.id));return {action:'consider_inner_life'}}
   assert.ok(p.includes(insight)&&p.includes(thought)&&p.includes(saved.id)&&p.includes(original.id))
   assert.match(p,/【可重新考虑的主观认识】/)
   assert.match(p,/不改变原证据/)
@@ -283,10 +283,10 @@ for(const engine of ['json','sqlite'])test(engine+' real experience, retained th
  assert.equal(second.adapters.getLifeRecognitionContext({accountTag:A,limit:2}),null)
  assert.ok(!f.memory.activeMemories().some(r=>r.id===original.id))
  f.reopen()
- // An ordinary decision after restart cannot use the privately revised
- // recognition or the old thought, even with an actual activity available.
+ // An ordinary decision after restart sees its own retained thought, but
+ // cannot use the privately revised recognition outside the private branch.
  const later=await round(p=>{
-  for(const text of [insight,revised,thought,original.id,saved.id])assert.ok(!p.includes(text))
+  for(const text of [insight,revised,original.id])assert.ok(!p.includes(text));assert.ok(p.includes(thought)&&p.includes(saved.id))
   return {action:'skip'}
  },{mixed:true})
  assert.equal(later.receipt.result,'voluntary-rest');assert.equal(later.prompts.length,1)

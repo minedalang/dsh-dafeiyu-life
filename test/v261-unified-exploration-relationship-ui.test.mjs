@@ -107,7 +107,7 @@ for(const scenario of ['model-edit','admission-edit','late-failure','ordinary-fa
 
 // Ordinary Life's accepted search has an existing internal, read-only child
 // decision. It must not lose the independently retained thoughts of its fish.
-for(const scenario of ['normal','generation','changed-child','invalid','bad-thought','stale-thought','legacy-reflect','disabled','restricted','legacy-receipt'])test('A2b verified search child loop never reads or updates private thoughts: '+scenario,()=>withDir(async dir=>{
+for(const scenario of ['normal','generation','changed-child','invalid','bad-thought','stale-thought','legacy-reflect','disabled','restricted','legacy-receipt'])test('ordinary choice may read thoughts but verified search child loop never reads or updates them: '+scenario,()=>withDir(async dir=>{
  const {createLifeOpportunities}=await import('../lib/life-opportunities.mjs')
  const {discussionAccountTag}=await import('../lib/video-discussion-diagnostics.mjs')
  const cred={dedeuserid:'1234567',sessdata:'test'},account=discussionAccountTag(cred)
@@ -117,7 +117,7 @@ for(const scenario of ['normal','generation','changed-child','invalid','bad-thou
  const old=store.retainedThoughts(account)[0]
  const todos=createOwnerTodoEngine({dataDir:dir,now:()=>at}),parent=todos.add({type:'search_videos',topic:'音乐',title:'了解音乐'},{source:'owner'}).item
  const config={masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',autonomousPlannerDailyLimit:8,autonomousPlannerMinutes:5,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}
- let children=[],calls=0,reads=0,generation=1,thoughtReads=0
+ let children=[],calls=0,reads=0,generation=1,thoughtReads=0,childThoughtReads=null
  const prompts=[]
  const planner=createAutonomousPlanner({dataDir:dir,now:()=>at,getConfig:()=>config,getLifeAccountTag:()=>account,getLifeAccountGeneration:()=>generation,getTodos:()=>todos.list({includeClosed:true,limit:500}),
   getRetainedThoughts:scope=>{thoughtReads++;return store.retainedThoughts(scope)},updateRetainedThoughts:request=>store.updateThoughts(request),
@@ -129,6 +129,7 @@ for(const scenario of ['normal','generation','changed-child','invalid','bad-thou
   invokeModel:async prompt=>{
    calls++;prompts.push(prompt)
    if(calls===1)return JSON.stringify({action:'execute_read',id:parent.id})
+   if(calls===2)childThoughtReads=thoughtReads
    if(['restricted','legacy-receipt'].includes(scenario)){return JSON.stringify({action:'skip',intention_updates:[{op:'release',id:old.id}]})}
    if(calls===2){const updates=[{op:'retain',text:marker}]
     if(scenario==='generation')generation++
@@ -147,8 +148,9 @@ for(const scenario of ['normal','generation','changed-child','invalid','bad-thou
  assert.equal(result.result,'done',JSON.stringify(result))
  const saved=store.retainedThoughts(account)
  assert.ok(prompts.length>=2)
- assert.equal(thoughtReads,0)
- for(const [i,prompt] of prompts.entries()){assert.ok(!prompt.includes(original)&&!prompt.includes(old.id)&&!prompt.includes(marker));if(i===0&&scenario!=='restricted')assert.match(prompt,/仅新增，不提供已有想法或引用/);else assert.doesNotMatch(prompt,/intention_updates/)}
+ assert.equal(thoughtReads,childThoughtReads)
+ assert.equal(thoughtReads>0,scenario!=='restricted')
+ for(const [i,prompt] of prompts.entries()){assert.ok(!prompt.includes(marker));if(i===0&&scenario!=='restricted'){assert.ok(prompt.includes(original)&&prompt.includes(old.id));assert.match(prompt,/仅内部生活理解/)}else{assert.ok(!prompt.includes(original)&&!prompt.includes(old.id));assert.doesNotMatch(prompt,/intention_updates/)}}
  if(scenario==='disabled'){assert.equal(calls,3);assert.equal(reads,2)}
  if(scenario==='normal'){assert.equal(calls,3);assert.equal(reads,2);assert.deepEqual(saved.map(x=>x.text),[original]);assert.deepEqual(createLifeOpportunities({stateDir:dir,getCredential:()=>cred,now:()=>at}).retainedThoughts(account),saved)}
  else{assert.deepEqual(saved.map(x=>x.text),[scenario==='stale-thought'?'暂时想了解木管乐器':original]);if(['generation','changed-child','invalid','restricted','legacy-receipt','legacy-reflect'].includes(scenario)){assert.equal(calls,2);assert.equal(reads,1)}else if(['bad-thought','stale-thought'].includes(scenario)){assert.equal(calls,3);assert.equal(reads,2)}}

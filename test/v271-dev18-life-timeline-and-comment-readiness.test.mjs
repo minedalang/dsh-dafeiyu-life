@@ -75,3 +75,15 @@ test('控制台公开区分顶层评论与回复，旧报告投递选项已退�
  assert.match(index,/videoCommentReadiness\(cfg\)/)
  assert.doesNotMatch(html,/id="bili-dm-mode"|id="bili-dm-uid"/)
 })
+
+test('solitude timeline describes only the receipt on the exact event row, not a nearby choice',()=>{
+ const when=at('15:58:17')
+ const current={at:when,mode:'active',action:'consider_inner_life',result:'inner-life-considered'}
+ const receipt={at:when-3000,state:'considered',latestChoice:true,persistence:'saved',changed:1,phase:'private-completed',materialCount:10,thoughtCount:0,privateText:'NOT JOURNAL MATERIAL'}
+ const prior={...current,at:when-2000,innerLifeReceipt:receipt}
+ const rows=buildLifeTimeline({now:when+1,lifeDecisions:[current,prior]})
+ assert.match(rows[0].detail,/旧记录没有关联/)
+ assert.match(rows[1].detail,/提供 10 条私域材料/)
+ assert.match(rows[1].detail,/账本已结算 1 项变更/)
+ assert.doesNotMatch(JSON.stringify(rows),/NOT JOURNAL MATERIAL/)
+})

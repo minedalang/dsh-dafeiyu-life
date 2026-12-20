@@ -852,6 +852,16 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   privateParams160["已选择准确公开或授权来源后独立准备自由文字；原额度；无私域原文、ID 或理由；失败不发"]
   menu -.->|需要自由参数时| privateParams160
 %% @code privateParams160 | lib/autonomous-planner.mjs | const prepareIsolatedChoice=
+  innerClosure161["同轮独处真实处理阶段、材料计数与想法保存回执；无提议不等于失败；未展开/无效另标；不留私域正文"]
+  retainOnly149 -.->|可选想法 JSON 输出协议；原额度和自愿| innerClosure161
+  innerReceipt135 -.->|精确同一决策回执；不按时间猜测| innerClosure161
+  innerDiary161["原事件手账与生活全景详情，最近独处直接可见；旧记录不补造"]
+  innerClosure161 -.->|匿名枚举时间计数| innerDiary161
+%% @code innerClosure161 | lib/life-inner-receipt.mjs | export function sanitizeInnerLifeReceipt(
+%% @code innerClosure161 | lib/autonomous-planner.mjs | const voluntaryThoughtOutput=
+%% @code innerDiary161 | lib/life-agent-events.mjs | const diaryInnerReceipt=
+%% @code innerDiary161 | lib/life-inner-receipt.mjs | export function describeInnerLifeReceipt(
+
 %% @code retainOnly149 | lib/autonomous-planner.mjs | const thoughtOffer=
 %% @code retainOnly149 | lib/autonomous-planner.mjs | const localThoughtOffer=
 %% @code retainOnly149 | lib/life-opportunities.mjs | const updateThoughts=
