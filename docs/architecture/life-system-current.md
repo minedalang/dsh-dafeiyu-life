@@ -1,6 +1,6 @@
 # 2.8.7-dev.5 Life 现行生产架构
 
-> **2.8.7-dev.5 恢复后现行审计：** [源码事实、覆盖缺口与实施前设计](2.8.7-dev5-recovery-source-audit.md)。恢复检查点仅调整可选想法提示和心情 UI；直接措辞隔离仍在，丢失双库及历史分享修复待重建，releaseReady:false。
+> **2.8.7-dev.5 恢复后现行审计：** [源码事实、覆盖缺口与实施前设计](2.8.7-dev5-recovery-source-audit.md)。§7.158 恢复检查点调整可选想法提示和心情 UI；§7.159 重建双库创建回执与历史分享精确核验（非正式检查点）；直接措辞隔离仍在，自主想法覆盖与真实宿主验收待推进，releaseReady:false。
 
 > **§7.103 Astra CP5/CP6 同一主体回忆 + A9 固定切面续扫**　主 Session、Life 插件与 B站执行通道明确为同一 Life；身份/兴趣由同一 MemoryRetriever，情绪由同一 emotionalState，生活经历/认识由同一 LifeMemoryGateway。主人主 Session 可按需读取已核验字幕及最多五条已读公开评论的有界来源文字附件（`retrieved-source-text`，不是画面观察），只在 ownerSession 深层回忆返回，跟随父经历遗忘；插件独处认识仅显式 `include_private_recognition:true` 且通过原私密门禁后返回。A9 超 120 页历史扫描在原预算内持久续扫，仅保存引用与 digest、不存正文，完整检查点保留至 replay floor 裁剪；固定 cut 期间的新 live turn 排在已核验前缀后，旧前缀结算后只扫描新尾段；损坏/缺页/容量不足停止。真实 B站、Windows/DSH/NEXT 与长期运行仍待验，`releaseReady:false`。
 

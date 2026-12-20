@@ -1,6 +1,6 @@
 # 大肥鱼 · 未来版本路线图
 
-> **2.8.7-dev.5 恢复后现行审计：** [源码事实、覆盖缺口与实施前设计](architecture/2.8.7-dev5-recovery-source-audit.md)。恢复检查点仅调整可选想法提示和心情 UI；直接措辞隔离仍在，丢失双库及历史分享修复待重建，releaseReady:false。
+> **2.8.7-dev.5 恢复后现行审计：** [源码事实、覆盖缺口与实施前设计](architecture/2.8.7-dev5-recovery-source-audit.md)。§7.158 恢复检查点调整可选想法提示和心情 UI；§7.159 重建双库创建回执与历史分享精确核验（非正式检查点）；直接措辞隔离仍在，自主想法覆盖与真实宿主验收待推进，releaseReady:false。
 
 > §7.155–7.157 Issue #32 专项回归：普通主 Session 事件复用现行配置、实时身份/作用域校验；沿用原维护周期及业务准入的完整复核。宿主 `!!js` 标量兼容为字符串，不执行 JS；实例内当前内容摘要复用解析结果，独立记忆事件链无变化 YAML 不再反复解析，仍实时读取核验。真实 DSH CPU/YAML 警告复验及 Windows full 仍待。见[技术说明](architecture/2.8.7-issue32-main-session-observation.md)。
 

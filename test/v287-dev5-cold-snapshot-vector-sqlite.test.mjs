@@ -116,8 +116,9 @@ test('dual SQLite stopped restore preserves current authority and stale derived 
  life.close();life=null
  const authorityBefore=readFileSync(f.episodicDb),vectorBefore=readFileSync(f.vectorDb)
  const args={root:f.root,stoppedConfirmed:true,checkStopped:stop}
- assert.equal(createSplitColdSnapshot({...args,destination:f.destination}).ok,true)
- assert.equal(verifySplitColdSnapshot(f.destination).vectorIndex.entries,3)
+ const captured=createSplitColdSnapshot({...args,destination:f.destination})
+ assert.equal(captured.ok,true);assert.equal(captured.vectorIndex.entries,3)
+ assert.deepEqual(verifySplitColdSnapshot(f.destination).vectorIndex,captured.vectorIndex)
  const restored=restoreSplitColdSnapshot({...args,snapshot:f.destination,confirm:'RESTORE_FULL_DSH_STATE'})
  assert.equal(restored.restored,true);assert.equal(restored.vectorIndex.entries,3)
  assert.deepEqual(readFileSync(f.episodicDb),authorityBefore)
@@ -140,4 +141,20 @@ test('dual SQLite stopped restore preserves current authority and stale derived 
  // image after the active derived state has changed; no automatic overwrite.
  assert.throws(()=>restoreSplitColdSnapshot({...args,snapshot:f.destination,confirm:'RESTORE_FULL_DSH_STATE'}),/不能安全回退历史状态/)
  assert.deepEqual([...readVectorDatabase(f.vectorDb,{integrity:true}).rows.keys()],[aRows[0].id])
+})
+
+for(const state of ['ready','rebuild-required','missing'])test('V2 maintenance creation returns the verified index state: '+state,native,async t=>{
+ const {runColdMaintenance}=await import('../lib/cold-maintenance.mjs')
+ const {migrateDomainOffline}=await import('../lib/storage-layout.mjs')
+ const f=fixture(t)
+ writeFileSync(join(f.root,'character-identity.json'),JSON.stringify({version:1,id:'11111111-1111-1111-1111-111111111111',createdAt:1}))
+ if(state==='rebuild-required')writeFileSync(f.vectorDb,'known damaged derived database')
+ if(state==='missing')rmSync(f.vectors,{recursive:true,force:true})
+ if(state==='ready')migrateDomainOffline({root:f.root,domain:'memory',target:join(f.parent,'split-memory'),confirmedStopped:true})
+ const created=runColdMaintenance('backup-full',{root:f.root,destination:f.destination,stoppedConfirmed:true,confirm:'CREATE_LOCAL_DSH_SNAPSHOT'},{checkStopped:stop})
+ const verified=runColdMaintenance('verify-full',{snapshot:f.destination},{checkStopped:stop})
+ assert.equal(created.vectorIndex.state,state)
+ assert.deepEqual(created.vectorIndex,verified.vectorIndex)
+ assert.equal(created.activationAllowed,false)
+ if(state==='ready'){assert.equal(created.partitions,2);assert.equal(created.vectorIndex.entries,1)}
 })

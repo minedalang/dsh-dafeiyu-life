@@ -9217,15 +9217,15 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     getEmotionState:()=>emotionalState.snapshot(),
     getVoiceContext:({uid,query})=>lifeVoiceContext({scene:'social-share',uid,query,maxChars:6500}),
     getSelectedVideos:()=>parseSeenTable().filter(x=>x.picked===true),
-    getAccountScope:()=>trustedLifeAccountTag(),
+    getAccountScope:()=>trustedLifeAccountTag(),getAccountGeneration:()=>accountBinding.generation(),
     inspectLiveShare:(event,uid)=>{
       const current=()=>{refreshCfg();return cfg.masterEnabled===true&&dmConfig().enabled&&!accountBinding.status().blocked&&['owner','friend'].includes(socialPolicyGate.actor(uid).role)&&event.accountTag===trustedLifeAccountTag()}
       return lifeMemory?.inspectConfirmedShare({event,recipientUid:String(uid),isCurrent:current})||null
     },
-    readDeliveredLinks:uid=>{
+    readDeliveredLinks:(uid,memoryId)=>{
       const accountTag=trustedLifeAccountTag(),epoch=accountBinding.generation()
       const current=()=>{refreshCfg();return cfg.masterEnabled===true&&dmConfig().enabled&&!accountBinding.status().blocked&&epoch===accountBinding.generation()&&accountTag===trustedLifeAccountTag()&&['owner','friend'].includes(socialPolicyGate.actor(uid).role)}
-      return lifeMemory?.currentDeliveredVideoLinks({accountTag,recipientUid:String(uid),isCurrent:current})||[]
+      return lifeMemory?.currentDeliveredVideoLinks({accountTag,recipientUid:String(uid),isCurrent:current,memoryId})||[]
     },
     invokeModel:(prompt,maxChars,opt)=>invokeInteractionPrompt(prompt,maxChars,opt),
     onConfirmedSend:proof=>rememberVerifiedLifeAction(proof),

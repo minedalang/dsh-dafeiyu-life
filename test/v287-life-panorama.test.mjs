@@ -51,16 +51,18 @@ class Element{
  querySelectorAll(sel){return this.children.flatMap(c=>[...((sel==='[data-pan-key]'&&c.dataset.panKey||sel==='[data-life-row-key]'&&c.dataset.lifeRowKey||sel.startsWith('.')&&c.className?.split(' ').includes(sel.slice(1))||sel==='button'&&c.tagName==='button')?[c]:[]),...c.querySelectorAll(sel)])}
  querySelector(sel){return this.querySelectorAll(sel)[0]||null}
  showModal(){this.open=true} close(){this.open=false;this.listeners.close?.()}
+ getBoundingClientRect(){return {width:1040}}
  focus(){} scrollIntoView(){}
 }
 test('actual panorama renderer: range, timestamp selection, journal linkage, expiry, evidence failure and clear',()=>{
  const ids=Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(x=>[x[1],new Element('div',x[1])]))
- ids['life-panorama-journal-scope'].value='range'
+ assert.equal(ids['life-panorama-journal-scope'],undefined,'retired range/near control is not part of V8')
  const buttons=[30,120,1440,10080].map(n=>{const el=new Element('button');el.dataset.panoramaSpan=String(n);return el})
  const node=(tag,value='',cls='')=>{const el=new Element(tag);el.className=cls;el.textContent=value;return el}
  let filters=0;let message='';let opened=[];let matching=true
  class Clock extends Date{static now(){return NOW}}
- const ctx={document:{createElementNS:(_,tag)=>new Element(tag),createDocumentFragment:()=>new Element('fragment'),querySelectorAll:()=>buttons,activeElement:null},$:(id)=>ids[id],Date:Clock,node,add:(el,...child)=>{el.append(...child);return el},info:v=>node('p',v),window:{matchMedia:()=>({matches:true})},applyJournalFilter:()=>{filters++},message:s=>message=s,galleryForTimelineButton:b=>matching&&b.dataset.galleryId==='a'.repeat(32)?{id:b.dataset.galleryId,images:[{file:'fixture.jpg'}]}:null,openLifeGallery:r=>opened.push(r.id),closeLifeGallery:()=>opened.push('close')}
+ const body=new Element('body')
+ const ctx={document:{body,querySelector:sel=>body.querySelector(sel),createElementNS:(_,tag)=>new Element(tag),createDocumentFragment:()=>new Element('fragment'),querySelectorAll:()=>buttons,activeElement:null},$:(id)=>ids[id],Date:Clock,node,add:(el,...child)=>{el.append(...child);return el},info:v=>node('p',v),window:{matchMedia:()=>({matches:true})},applyJournalFilter:()=>{filters++},message:s=>message=s,galleryForTimelineButton:b=>matching&&b.dataset.galleryId==='a'.repeat(32)?{id:b.dataset.galleryId,images:[{file:'fixture.jpg'}]}:null,openLifeGallery:r=>opened.push(r.id),closeLifeGallery:()=>opened.push('close')}
  const ui=vm.runInNewContext(src.slice(start,end)+'\nlifePanorama',ctx)
  const chart=ids['life-panorama-chart'],history=ids['life-panorama-thought-history']
  ui.setDiary([{id:'video-a',at:at(10),type:'life-visual',label:'视频观察',title:'精确的观察'},{id:'video-b',at:at(20),type:'life-visual',label:'视频观察',title:'别的观察'},{at:at(60),type:'life-consider',label:'主动交流',title:'主 Session 已受理',detail:'未确认送达'},{at:at(90),type:'life-read',title:'公开资料'},{at:at(45),type:'video',dateOnly:true,title:'不绘制'}])
@@ -72,18 +74,18 @@ test('actual panorama renderer: range, timestamp selection, journal linkage, exp
  const videoCard=new Element('article');videoCard.dataset.lifeRowKey='video-a';const videoButton=new Element('button');videoButton.className='life-timeline-gallery-open';videoButton.dataset.galleryId='a'.repeat(32);videoButton.dataset.replayState='ready';videoButton.disabled=false;videoCard.append(videoButton);ids['life-timeline-list'].append(videoCard)
  const secondCard=new Element('article');secondCard.dataset.lifeRowKey='video-b';const secondButton=new Element('button');secondButton.className='life-timeline-gallery-open';secondButton.disabled=true;secondButton.dataset.replayState='expired';secondButton.textContent='已超过保留期';secondCard.append(secondButton);ids['life-timeline-list'].append(secondCard)
  const clickAt=at=>{const n=chart.querySelectorAll('[data-pan-key]').find(el=>el.dataset.panKey.startsWith('action-'+at+'-'));assert.ok(n);chart.listeners.click({target:{closest:()=>n}})}
- clickAt(at(10));assert.deepEqual(opened,['a'.repeat(32)]);assert.notEqual(modal.open,true)
+ clickAt(at(10));assert.equal(modal.open,true);assert.equal(opened.length,0);content.querySelector('.life-panorama-detail-gallery').listeners.click();assert.deepEqual(opened,['a'.repeat(32)]);assert.notEqual(modal.open,true)
  clickAt(at(20));assert.equal(modal.open,true);assert.match(content.textContent,/别的观察/);assert.match(content.textContent,/已超过保留期/);assert.equal(opened.length,1);modal.close()
- matching=false;clickAt(at(10));assert.equal(modal.open,true);assert.match(content.textContent,/精确的观察/);assert.equal(opened.length,1);modal.close();matching=true
+ matching=false;clickAt(at(10));assert.equal(modal.open,true);assert.match(content.textContent,/精确的观察/);const unavailable=content.querySelector('.life-panorama-detail-gallery');unavailable.listeners.click();assert.equal(unavailable.disabled,true);assert.equal(opened.length,1);modal.close();matching=true
  const target=chart.querySelectorAll('[data-pan-key]').find(el=>el.dataset.panKey.startsWith('action-'+at(60)+'-'))
  assert.ok(target);assert.equal(target.attrs['pointer-events'],'bounding-box')
  const hit=target.children.find(el=>el.tagName==='rect'&&el.attrs.fill==='transparent');assert.ok(hit);assert.equal(hit.attrs['pointer-events'],'all')
- chart.listeners.click({target:{closest:()=>target}});assert.equal(ids['life-panorama-journal-scope'].value,'near');assert.match(ids['life-panorama-snapshot-action'].textContent,/主 Session 已受理/);assert.equal(modal.open,true);assert.match(content.textContent,/未确认送达/);modal.close()
+ chart.listeners.click({target:{closest:()=>target}});assert.equal(ui.isSelected(at(60)),true);assert.match(ids['life-panorama-snapshot-action'].textContent,/主 Session 已受理/);assert.equal(modal.open,true);assert.match(content.textContent,/未确认送达/);modal.close()
  const revised=chart.querySelectorAll('[data-pan-key]').find(el=>el.dataset.panKey==='revised-0');chart.listeners.click({target:{closest:()=>revised}});assert.match(content.textContent,/当前版本/);modal.close();const created=chart.querySelectorAll('[data-pan-key]').find(el=>el.dataset.panKey==='created-0');chart.listeners.click({target:{closest:()=>created}});assert.match(content.textContent,/修订前正文未保留/);assert.doesNotMatch(content.textContent,/当前版本/);modal.close()
- ui.jump(at(60));assert.equal(ids['life-panorama-journal-scope'].value,'near');assert.equal(history.hidden,false);assert.equal(ids['life-inner-thought-list'].hidden,true);assert.match(history.textContent,/修订前正文未保留/);assert.doesNotMatch(history.textContent,/当前版本/)
- assert.match(ids['life-panorama-snapshot-action'].textContent,/未确认送达/);assert.match(ids['life-panorama-snapshot-mood'].textContent,/长期心境 -5/);assert.equal(ui.journalVisible(at(90)),false)
+ ui.jump(at(60));assert.equal(ui.isSelected(at(60)),true);assert.equal(history.hidden,false);assert.equal(ids['life-inner-thought-list'].hidden,true);assert.match(history.textContent,/修订前正文未保留/);assert.doesNotMatch(history.textContent,/当前版本/)
+ assert.match(ids['life-panorama-snapshot-action'].textContent,/未确认送达/);assert.match(ids['life-panorama-snapshot-mood'].textContent,/长期心境 -5/);assert.equal(ui.journalVisible(at(90)),true,'journal keeps full selected time range, not the retired near-only filter')
  ui.jump(at(20));assert.match(history.textContent,/<img onerror=alert\(1\)>当前版本/);assert.match(ids['life-panorama-snapshot-mood'].textContent,/最近样本/)
- buttons[0].listeners.click();assert.equal(ids['life-panorama-cursor'].max,'30')
+ buttons[0].listeners.click();assert.equal(ids['life-panorama-cursor'].max,'30');assert.equal(ui.journalVisible(at(90)),false)
  ui.jump(at(10000));assert.equal(ids['life-panorama-cursor'].max,'10080');ui.jump(at(15000));assert.match(message,/超出了/)
  ui.setThoughts([]);assert.doesNotMatch(chart.textContent,/当前版本/);assert.doesNotMatch(history.textContent,/当前版本/)
  ui.setMood(null);ui.setDiary(null);assert.match(ids['life-panorama-snapshot-action'].textContent,/暂不可读/);assert.equal(ui.journalVisible(at(60)),false)
