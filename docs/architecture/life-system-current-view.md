@@ -1094,6 +1094,10 @@ localOwnerScope286 -.-> localPlatformFence286
 localPlannerLane286 --> ownerQueue
 %% @code localOwnerScope286 | index.js | const localOwnerContactScope=()=>
 %% @code localOwnerScope286 | lib/local-owner-contact-scope.mjs | export function resolveLocalOwnerContactScope
+  hostYamlAudit["实例级宿主来源：实时读取三份 YAML + SHA-256；仅变化文件解析；失败清缓存"]
+  hostYamlAudit -.->|独立记忆模型验证；共享文字与视觉来源| localMemoryRoute286
+%% @code hostYamlAudit | lib/host-model-verification.mjs | export function createHostSourceFingerprint(home){
+%% @code hostYamlAudit | index.js | const hostFingerprint=createHostSourceFingerprint(dirname(bootRoot))
 %% @code localMemoryRoute286 | index.js | async function invokeMemoryPrompt(
 %% @code localPlannerLane286 | lib/autonomous-planner.mjs | const tickLocalOwnerContact=async
 %% @code localPlannerLane286| index.js | getLocalInnerExperiences:({scope,availabilityOnly=false})=>
@@ -1255,9 +1259,10 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code innerReceipt135 | lib/life-decision-trace.mjs | function createChoiceSummaryTracker(
 %% @code innerReceipt135 | lib/life-decision-trace.mjs | export function projectLifeChoiceCoverage(
 
+%% 恢复审计：有自主行动不等于已保存想法；直接措辞菜单仍不开放侧车，旧想法只在私域展开。
 %% §7.149：原普通生活与合适续章、本地联系可自愿新增想法；不读取旧正文或ID；独立公开表达、搜索与专用任务原隔离不变。
-  retainOnly149["同一已有 Life 选择的可选 retain 侧车：真实合法动作、当前 scope；仅新增，空引用，不要求记录"]
-  planner -.->|普通主选择或合适续章；本地沿同一 Planner| retainOnly149
+  retainOnly149["同一已有 Life 选择的可选 retain 侧车：真实合法动作、当前 scope；仅新增，空引用；观察、评论、联系缘由可选保留"]
+  planner -.->|合格普通主选择或续章；直接措辞菜单除外；本地同 Planner| retainOnly149
   retainOnly149 -.->|原 updateThoughts 原子核验和结算| thoughtLedger135
 %% @code retainOnly149 | lib/autonomous-planner.mjs | const retainOnlyThoughtOffer=
 %% @code retainOnly149 | lib/autonomous-planner.mjs | const localThoughtOffer=
@@ -2108,9 +2113,10 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code innerReceipt135 | lib/life-decision-trace.mjs | function createChoiceSummaryTracker(
 %% @code innerReceipt135 | lib/life-decision-trace.mjs | export function projectLifeChoiceCoverage(
 
+%% 恢复审计：有自主行动不等于已保存想法；直接措辞菜单仍不开放侧车，旧想法只在私域展开。
 %% §7.149：原普通生活与合适续章、本地联系可自愿新增想法；不读取旧正文或ID；独立公开表达、搜索与专用任务原隔离不变。
-  retainOnly149["同一已有 Life 选择的可选 retain 侧车：真实合法动作、当前 scope；仅新增，空引用，不要求记录"]
-  planner -.->|普通主选择或合适续章；本地沿同一 Planner| retainOnly149
+  retainOnly149["同一已有 Life 选择的可选 retain 侧车：真实合法动作、当前 scope；仅新增，空引用；观察、评论、联系缘由可选保留"]
+  planner -.->|合格普通主选择或续章；直接措辞菜单除外；本地同 Planner| retainOnly149
   retainOnly149 -.->|原 updateThoughts 原子核验和结算| thoughtLedger135
 %% @code retainOnly149 | lib/autonomous-planner.mjs | const retainOnlyThoughtOffer=
 %% @code retainOnly149 | lib/autonomous-planner.mjs | const localThoughtOffer=
@@ -3118,9 +3124,10 @@ scopedWatch134 --> outbox
 %% @code innerReceipt135 | lib/life-decision-trace.mjs | function createChoiceSummaryTracker(
 %% @code innerReceipt135 | lib/life-decision-trace.mjs | export function projectLifeChoiceCoverage(
 
+%% 恢复审计：有自主行动不等于已保存想法；直接措辞菜单仍不开放侧车，旧想法只在私域展开。
 %% §7.149：原普通生活与合适续章、本地联系可自愿新增想法；不读取旧正文或ID；独立公开表达、搜索与专用任务原隔离不变。
-  retainOnly149["同一已有 Life 选择的可选 retain 侧车：真实合法动作、当前 scope；仅新增，空引用，不要求记录"]
-  planner -.->|普通主选择或合适续章；本地沿同一 Planner| retainOnly149
+  retainOnly149["同一已有 Life 选择的可选 retain 侧车：真实合法动作、当前 scope；仅新增，空引用；观察、评论、联系缘由可选保留"]
+  planner -.->|合格普通主选择或续章；直接措辞菜单除外；本地同 Planner| retainOnly149
   retainOnly149 -.->|原 updateThoughts 原子核验和结算| thoughtLedger135
 %% @code retainOnly149 | lib/autonomous-planner.mjs | const retainOnlyThoughtOffer=
 %% @code retainOnly149 | lib/autonomous-planner.mjs | const localThoughtOffer=
@@ -3985,9 +3992,10 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code innerReceipt135 | lib/life-decision-trace.mjs | function createChoiceSummaryTracker(
 %% @code innerReceipt135 | lib/life-decision-trace.mjs | export function projectLifeChoiceCoverage(
 
+%% 恢复审计：有自主行动不等于已保存想法；直接措辞菜单仍不开放侧车，旧想法只在私域展开。
 %% §7.149：原普通生活与合适续章、本地联系可自愿新增想法；不读取旧正文或ID；独立公开表达、搜索与专用任务原隔离不变。
-  retainOnly149["同一已有 Life 选择的可选 retain 侧车：真实合法动作、当前 scope；仅新增，空引用，不要求记录"]
-  menu -.->|普通主选择或合适续章；本地沿同一 Planner| retainOnly149
+  retainOnly149["同一已有 Life 选择的可选 retain 侧车：真实合法动作、当前 scope；仅新增，空引用；观察、评论、联系缘由可选保留"]
+  menu -.->|合格普通主选择或续章；直接措辞菜单除外；本地同 Planner| retainOnly149
   retainOnly149 -.->|原 updateThoughts 原子核验和结算| thoughtLedger135
 %% @code retainOnly149 | lib/autonomous-planner.mjs | const retainOnlyThoughtOffer=
 %% @code retainOnly149 | lib/autonomous-planner.mjs | const localThoughtOffer=

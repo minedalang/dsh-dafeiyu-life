@@ -1,5 +1,7 @@
 # 2.8.6 技术架构索引
 
+> **2.8.7-dev.5 恢复后现行审计：** [源码事实、覆盖缺口与实施前设计](2.8.7-dev5-recovery-source-audit.md)。恢复检查点仅调整可选想法提示和心情 UI；直接措辞隔离仍在，丢失双库及历史分享修复待重建，releaseReady:false。
+
 **§7.155–7.157 Issue #32（2.8.7-dev.5）**：[主 Session 事件热路径与新鲜业务准入分离、宿主 YAML 标签兼容及内容摘要复用](2.8.7-issue32-main-session-observation.md)。
 
 **§7.103 同一主体回忆与 A9 续扫：** [实现边界、主 Session 回忆路径和验证记录](2.8.7-life-motivation-plan.md#7103-astra-cp5cp6-同一主体回忆原始文字证据与-a9-超分页安全续扫)。
