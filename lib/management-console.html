@@ -3291,6 +3291,7 @@ dialog[open]::backdrop{opacity:1}
 <section class="life-now-emotion" aria-label="现在的心情">
 <div id="life-emotion-section" class="settings-section life-section"><div class="toolbar"><h4 style="margin:0">💗 鱼鱼现在的心情</h4><span id="emotion-status" class="live-badge">● 正在读取情绪状态</span></div>
 
+<p class="muted">角色模拟状态，非生理测量或真实意识。</p>
 <div id="emotion-current" class="grid emotion-grid" aria-live="polite"></div>
 <details class="life-subdetails life-panorama-legacy-trend"><summary>其他生活状态趋势</summary><h4 class="mood-trend-heading">近期心情与生活状态</h4><div id="emotion-trend" class="emotion-trend" role="group" aria-label="近期心境、即时情绪与生活状态变化趋势"></div></details><details class="life-subdetails emotion-history-details"><summary>查看完整情绪记录</summary><div id="emotion-history" class="records records-scroll"></div><div id="emotion-agency-activity" class="emotion-trend" aria-live="polite"><strong>🐟 社交意愿与最近决策</strong><p class="muted">正在读取最近 7 天的意愿评估…</p></div>
 <div class="toolbar"><button id="emotion-reset" class="life-action life-amber">重置为平稳</button></div>
@@ -5042,5 +5043,10 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 #panel-life-agent #life-panorama #emotion-current .emotion-state-heading p{margin:3px 0;font-size:12px}
 #panel-life-agent #life-panorama #emotion-current .emotion-layer-card .muted{position:static;width:auto;height:auto;overflow:visible;clip-path:none;white-space:normal;grid-column:1/-1}
 #panel-life-agent #life-panorama #emotion-current .emotion-layer-card{grid-column:1/-1}
+#panel-life-agent #life-panorama #emotion-current .emotion-layer-card{grid-template-columns:auto minmax(0,1fr) auto;--valence-color:#8793a5;background:color-mix(in srgb,var(--valence-color) 9%,var(--panel));border-color:color-mix(in srgb,var(--valence-color) 40%,var(--stroke))}
+#panel-life-agent #life-panorama #emotion-current .emotion-layer-card[data-valence="positive"]{--valence-color:#d97706}
+#panel-life-agent #life-panorama #emotion-current .emotion-layer-card[data-valence="negative"]{--valence-color:#6487ad}
+#panel-life-agent #life-panorama #emotion-current .emotion-valence-label{justify-self:center;text-align:center;font-size:12px;font-weight:650;color:color-mix(in srgb,var(--valence-color) 65%,var(--text));overflow-wrap:anywhere}
+
 #panel-life-agent #life-panorama #emotion-current .emotion-feeling-card{border:1px solid var(--pan-line);padding:9px}
 </style>
