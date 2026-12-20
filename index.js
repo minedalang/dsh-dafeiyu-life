@@ -9074,7 +9074,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     getLifeWriteEvidence:lifeContinuationEvidence,executeLifeWrite:lifeContinuationWrite,
     canLifeParticipateDiscussion:()=>{refreshCfg();return platformReady()&&automaticSession.current()&&
       cfg.masterEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&
-      cfg.commentWatchReplies===true&&cfg.socialAutoSend===true&&!accountBinding.status().blocked},
+      cfg.commentWatchReplies===true&&cfg.socialAutoSend===true&&interactionRepliesAllowed(cfg)&&!accountBinding.status().blocked},
     prepareLifeSelectedDiscussion:async({accountTag,isCurrent,...args})=>{
       const generation=accountBinding.generation()
       const current=()=>isCurrent()===true&&generation===accountBinding.generation()&&trustedLifeAccountTag()===accountTag&&!accountBinding.status().blocked

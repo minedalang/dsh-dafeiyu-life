@@ -643,3 +643,28 @@ test('standalone BAT validates real expanded episodic SQLite against the current
   else {assert.equal(coverage.episodic.authority,'unverified');assert.ok(coverage.errors.some(e=>e.reason==='episodic-snapshot-unverified'),mode)}
  }
 })
+
+test('exporter separates public direction, original comment, reply candidate, exact choice and handoff, never implies send',async t=>{
+ const {read}=await helper(t,'',{prepare:({duty})=>{
+  const path=join(duty,'life-decision-traces','a'.repeat(16));mkdirSync(path,{recursive:true})
+  writeFileSync(join(path,'fixture.json'),JSON.stringify({at:1800000000000,state:'completed',steps:[
+   {type:'model-input',menuActions:['socialize_public','skip']},{type:'model-choice',action:'socialize_public',code:'valid'},
+   {type:'model-call',action:'life-continuation',menuActions:['comment_video','inspect_video_discussion']},
+   {type:'model-choice',modelScene:'life-continuation',action:'inspect_video_discussion',code:'valid'},
+   {type:'candidate-detail',kind:'life-hot-discussion',code:'candidates-ready',candidateCount:2,text:'PRIVATE-ORIGINAL'},
+   {type:'model-call',action:'life-continuation',menuActions:['participate_discussion','comment_video']},
+   {type:'model-choice',modelScene:'life-continuation',action:'participate_discussion',code:'valid'},
+   {type:'candidate-detail',kind:'life-original-comment',code:'alternative-action-selected'},
+   {type:'action-result',action:'participate_discussion',result:'discussion-choice-delegated'},
+   {type:'candidate-detail',kind:'life-hot-discussion',code:'no-eligible-candidates',candidateCount:0},
+   {type:'candidate-detail',kind:'life-hot-discussion',code:'PRIVATE-ORIGINAL',candidateCount:4}
+  ]}))
+ }})
+ const result=read('life-comment-decision-timeline.json'),s=result.publicSocialStages
+ assert.equal(s.directionMenus,1);assert.equal(s.directionChoices,1);assert.equal(s.originalCommentMenus,2)
+ assert.equal(s.discussionReadMenus,1);assert.equal(s.discussionReadChoices,1);assert.equal(s.replyCandidates,2);assert.equal(s.replyMenus,1)
+ assert.equal(s.replyChoices,1);assert.equal(s.replyHandoffs,1);assert.equal(s.replyPreparationRecords,2)
+ assert.deepEqual(result.discussionPreparationCodes,{'candidates-ready':1,'no-eligible-candidates':1})
+ assert.doesNotMatch(JSON.stringify(result),/PRIVATE-ORIGINAL/);assert.match(result.note,/not sends/)
+ assert.deepEqual(read('life-decision-overview.json').publicSocialStages,s)
+})

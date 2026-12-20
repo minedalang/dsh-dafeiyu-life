@@ -366,6 +366,7 @@ flowchart LR
     intentions["intentions：已有 BV / 作者/公开评论只读及一次额外首页；14 天有效窗"]
     retainedThoughts64["同账号账本 v3：自主保留想法（非执行候选）"]
     resume["resume_episode：原来源顺序；既往步骤不优先；仅可执行的原账号意愿"]
+    publicSocial168["socialize_public：真实可继续的公开片段；原评论候选或先读讨论，再自主决定；独立于视频探索"]
     social["social：入站关注信号 + 已核验熟人机会；非回复许可"]
     video["video：browse_home 宿主候选／use_capability 遗留轮次；不是已观看数"]
     reviewFeedback["review_video_feedback：读已完成轮次反馈；不会再启动或外发"]
@@ -404,6 +405,7 @@ flowchart LR
   todos -.->|Life 自行完成 watch_video 且有同 BV 任务回执→原账本新意愿| intentions
   episodeState -.->|持续性与优先考虑，并非新权限| resume
   intentions --> resume
+  intentions --> publicSocial168
   visibleVisualHistory["清晰视觉回执：当前账号精确 BV，只读、不检索遗忘档案"]
   visibleVisualHistory -.->|仅复核续行视频取帧菜单| resume
   progressiveRecall283["普通 Life：相关浅印象优先，按需一次深层回忆；非行动候选"]
@@ -438,6 +440,9 @@ flowchart LR
   opportunities --> planner
   intentions --> planner
   resume --> planner
+  publicSocial168 --> planner
+%% @code publicSocial168 | lib/life-continuation.mjs | export function publicSocialEpisodeDirections
+%% @code publicSocial168 | lib/autonomous-planner.mjs | action:'socialize_public'
   social --> planner
   video --> planner
   reviewFeedback --> planner

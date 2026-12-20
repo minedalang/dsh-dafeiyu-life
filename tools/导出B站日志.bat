@@ -651,6 +651,8 @@ comment_menu_count=0
 comment_selected_count=0
 comment_non_offer=collections.Counter()
 comment_choice=collections.Counter()
+public_social_stages=collections.Counter()
+discussion_preparation=collections.Counter()
 trace_root=root/'life-decision-traces'
 if trace_root.is_dir():
     for f in trace_root.glob('*/*.json'):
@@ -735,6 +737,35 @@ if trace_root.is_dir():
             for s in steps if isinstance(s,dict))
         comment_calls=[s for s in steps if isinstance(s,dict) and s.get('type')=='model-call'
             and s.get('action')=='life-continuation']
+        # Retained-step evidence only. Never treat a chosen direction, a
+        # read-only discussion, or a handoff as a platform send.
+        social_counts=collections.Counter()
+        social_counts['directionMenus']=sum(s.get('type')=='model-input' and 'socialize_public' in summary_menu(s) for s in steps if isinstance(s,dict))
+        social_counts['discussionReadMenus']=sum('inspect_video_discussion' in summary_menu(s) for s in comment_calls)
+        social_counts['replyMenus']=sum('participate_discussion' in summary_menu(s) for s in comment_calls)
+        social_counts['originalCommentMenus']=sum(any(action in summary_menu(s) for action in ('comment_video','comment_meme')) for s in comment_calls)
+        for s in steps:
+            if not isinstance(s,dict):continue
+            if s.get('type')=='candidate-detail' and s.get('kind')=='life-hot-discussion':
+                label=s.get('code')
+                if label in ('candidates-ready','no-eligible-candidates','choice-unavailable','not-current-or-authorized'):
+                    discussion_preparation[label]+=1
+                    social_counts['replyPreparationRecords']+=1
+                    n=s.get('candidateCount')
+                    if label in ('candidates-ready','no-eligible-candidates') and isinstance(n,int) and not isinstance(n,bool) and 0<=n<=3:
+                        social_counts['replyCandidates']+=n
+            if s.get('type')=='model-choice' and s.get('code')=='valid':
+                if s.get('action')=='socialize_public':social_counts['directionChoices']+=1
+                if s.get('modelScene')=='life-continuation':
+                    if s.get('action')=='inspect_video_discussion':social_counts['discussionReadChoices']+=1
+                    if s.get('action')=='participate_discussion':social_counts['replyChoices']+=1
+            if s.get('type')=='candidate-detail' and s.get('kind')=='life-original-comment' and s.get('code')=='selected':
+                social_counts['originalCommentChoices']+=1
+            if s.get('type')=='action-result' and s.get('action')=='participate_discussion':
+                if s.get('result')=='discussion-choice-delegated':social_counts['replyHandoffs']+=1
+                if s.get('result')=='discussion-choice-not-delegated':social_counts['replyHandoffBlocked']+=1
+        row['publicSocialStages']=dict(social_counts)
+        public_social_stages.update(social_counts)
         row['offeredCommentMenus']=sum('comment_video' in summary_menu(s) for s in comment_calls)
         comment_menu_count += row['offeredCommentMenus']
         comment_selected_count += sum(s.get('type')=='model-choice' and s.get('modelScene')=='life-continuation'
@@ -772,6 +803,7 @@ dump('life-decision-overview.json',{
     'selectedOriginalComment':comment_selected_count,
     'originalCommentNotOfferedReasons':dict(comment_non_offer),
     'originalCommentChoiceOutcomes':dict(comment_choice),
+    'publicSocialStages':dict(public_social_stages),'discussionPreparationCodes':dict(discussion_preparation),
     'offeredOriginalComment':sum(bool(x['offeredOriginalComment']) for x in trace_rows),
     'recentTraces':trace_rows[-60:]})
 
@@ -788,6 +820,7 @@ def clean_timeline_item(row):
         'offeredCommentMenus': row.get('offeredCommentMenus'),
         'commentNotOfferedCodes':row.get('commentNotOfferedCodes'),
         'commentDecisionCodes':row.get('commentDecisionCodes'),
+        'publicSocialStages':row.get('publicSocialStages'),
         'videoDelegationCodes':row.get('videoDelegationCodes'),
         'choices':row.get('choices',[])}
 
@@ -803,9 +836,10 @@ dump('video-agent-decision-timeline.json', {
 dump('life-comment-decision-timeline.json', {
     'counts':{'offeredMenus':comment_menu_count,'chosenComment':comment_selected_count,
       'notOfferedCodes':dict(comment_non_offer),'decisionCodes':dict(comment_choice)},
+    'publicSocialStages':dict(public_social_stages),'discussionPreparationCodes':dict(discussion_preparation),
     'recent':[clean_timeline_item(x) for x in trace_rows[-60:] if
-          x.get('offeredCommentMenus') or x.get('commentDecisionCodes') or x.get('commentNotOfferedCodes')],
-    'note':'Menu exposure alone is not a send. Correlate separately with outbound-action-executions receipts and video-actions ledger.'})
+          x.get('offeredCommentMenus') or x.get('commentDecisionCodes') or x.get('commentNotOfferedCodes') or any(x.get('publicSocialStages',{}).values())],
+    'note':'Retained trace stages only; missing or truncated preparation records are unknown, not a zero-opportunity claim. Menus, choices and handoffs are not sends. Correlate separately with outbound-action-executions receipts and video-actions ledger.'})
 
 # Counts from the real log lines. Never export raw matched lines into summaries.
 log_stats={'coveredFiles':[],'videoLaunchClues':{},'commentReviewRoundOutcomes':{},

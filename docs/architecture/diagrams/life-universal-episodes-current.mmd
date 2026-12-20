@@ -349,8 +349,14 @@ flowchart TB
   context["当前片段最多五个已核验步骤；历史可跨段关联"]
   due["有原账号可执行目标且至少两分钟后才优先唤醒"]
   menu["Life 自选合法原动作/休息；视频可选 observe_video standard/deep，不自动取帧；不增加权限"]
+  socialDirection168["普通 Life 自主选择公开交流 → 同一可继续 Episode；不是发送授权"]
+  socialDirection168 --> menu
+  %% @code socialDirection168 | lib/autonomous-planner.mjs | action:'socialize_public'
   read["查看视频元数据／评论区／作者作品／一次额外首页｜真实只读回执"]
   discussionChoice286["当次续行具体讨论临时菜单；选择一个引用才委托，未选无发送任务"]
+  discussionStage168["匿名诊断：可回复候选形成／菜单开放／选中／交接；非真实发送"]
+  discussionChoice286 -.-> discussionStage168
+  %% @code discussionStage168 | lib/autonomous-planner.mjs | preparationCode='not-current-or-authorized'
   read -.-> discussionChoice286 -.-> menu
   write["原 Life 意愿审批 → 原专业平台发送 → 独立核验｜不强制主评论"]
   pause["自愿休息、预算不足、授权变化或未知结果：暂停/冻结"]

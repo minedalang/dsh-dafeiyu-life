@@ -5,10 +5,11 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
+import {createLifeDecisionTrace} from '../lib/life-decision-trace.mjs'
 import {createCommentInteract} from '../lib/comment-interact.mjs'
 import {discussionAccountTag} from '../lib/video-discussion-diagnostics.mjs'
 import {verifiedVideoObservation} from '../lib/life-action-protocol.mjs'
-import {continuationMenu,parseContinuationDecision} from '../lib/life-continuation.mjs'
+import {continuationMenu,parseContinuationDecision,publicSocialEpisodeDirections,lifeDirectionContext} from '../lib/life-continuation.mjs'
 const T=Date.parse('2026-12-12T12:00:00Z'),BV='BV1abcdEFG12',account='900'
 const CRED={dedeuserid:account,sessdata:'local-discussion-test'},SCOPE=discussionAccountTag(CRED)
 const comments=[{rpid:'800',mid:'333',content:'这个音乐很好听',time:T/1000},{rpid:'801',mid:'334',content:'这个画面很有趣',time:T/1000},{rpid:'802',mid:'335',content:'我更喜欢前一段',time:T/1000}]
@@ -16,13 +17,14 @@ const fixture=async f=>{const dir=await mkdtemp(join(tmpdir(),'dsh-discussion-ch
 const readDB=async dir=>JSON.parse(await readFile(join(dir,'comment-interact-state.json'),'utf8'))
 function rig(dir){
  const cfg={masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',autonomousPlannerDailyLimit:30,autonomousPlannerMinutes:5,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24,watchReplies:true,watchTop:false,watchAt:false,allowGeneralReplies:true,allowLifeSelectedDiscussion:true,replyPerPoll:20,replyPerDay:50,globalDailyLimit:100,topCount:12,p6Comment:true}
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>SCOPE,now:()=>T})
  let generation=1;const sent=[],calls=[],inbound=[],handoffs=[];const life=createLifeOpportunities({stateDir:dir,getCredential:()=>CRED,now:()=>T})
  const entry=life.beginVideoObservation(verifiedVideoObservation({source:'comment-interest',sourceId:'comment:1234567890abcdef12345678',bvid:BV,title:'真实作品',at:T,accountTag:SCOPE}),SCOPE)
  assert.equal(entry.ok,true);const id=entry.id
  let freshComments=comments
  const engine=createCommentInteract({dataDir:dir,selfUid:async()=>account,getConfig:()=>cfg,now:()=>T,getNotifications:async()=>({data:{items:inbound}}),getOwnComments:async()=>({top:['777'],nested:[]}),getVideos:async()=>[],getComments:async()=>({comments:freshComments}),getVideoContext:async()=>({usable:true,text:'真实公开作品资料',verifiedVideo:{bvid:BV,title:'真实作品'}}),generateReply:async req=>{calls.push(req);return {action:'reply',messages:['很有意思']}},send:async row=>{sent.push(row);return {ok:true,rpid:String(9000+sent.length)}},logger:{warn(){},error(){}}})
- const planner=(decision)=>{let step=0;return createAutonomousPlanner({dataDir:dir,now:()=>T,getConfig:()=>cfg,getTodos:()=>[],getLifeAccountTag:()=>SCOPE,getLifeAccountGeneration:()=>generation,getLifeOpportunities:()=>[],getLifeIntentionCues:()=>[],getLifeIntentions:()=>life.continuations(),getActiveLifeIntentionReservations:()=>life.intentions({includeClosed:true,limit:20}),executeRead:async()=>({ok:false}),updateTodo:async()=>({ok:false}),reflect:async()=>({ok:false}),inspectLifeVideoDiscussion:(...a)=>life.inspectVideoDiscussion(...a),pauseLifeExploration:(...a)=>life.pauseExploration(...a),abandonLifeExploration:(...a)=>life.abandonExploration(...a),executeVideoDiscussion:async bvid=>({ok:true,verified:true,bvid,count:comments.length,comments}),canLifeParticipateDiscussion:()=>cfg.allowLifeSelectedDiscussion,prepareLifeSelectedDiscussion:async args=>engine.prepareLifeSelectedDiscussion({...args,accountUid:account}),onLifeSelectedDiscussion:async args=>{handoffs.push(args.selectedRpid);return engine.offerLifeSelectedDiscussion({...args,accountUid:account})},invokeModel:async prompt=>{step++;if(step===1)return JSON.stringify({action:'resume_episode',id});if(step===2){const menu=JSON.parse(prompt.split('当前合法行动菜单：').at(-1).split('\n')[0]);assert.ok(!menu.some(x=>x.action==='participate_discussion'));return JSON.stringify({action:'inspect_video_discussion',id,bvid:BV})}const menu=JSON.parse(prompt.split('当前合法行动菜单：').at(-1).split('\n')[0]);const offer=menu.find(x=>x.action==='participate_discussion');return JSON.stringify(await decision(offer,{id,prompt,step}))}})}
- return {cfg,life,id,planner,engine,sent,calls,handoffs,inbound,bump:()=>generation++,changeComments:x=>{freshComments=x}}
+ const planner=(decision,primary=null)=>{let step=0;return createAutonomousPlanner({beginDecisionTrace:args=>trace.begin(args),dataDir:dir,now:()=>T,getConfig:()=>cfg,getTodos:()=>[],getLifeAccountTag:()=>SCOPE,getLifeAccountGeneration:()=>generation,getLifeOpportunities:()=>[],getLifeIntentionCues:()=>[],getLifeIntentions:()=>life.continuations(),getActiveLifeIntentionReservations:()=>life.intentions({includeClosed:true,limit:20}),executeRead:async()=>({ok:false}),updateTodo:async()=>({ok:false}),reflect:async()=>({ok:false}),inspectLifeVideoDiscussion:(...a)=>life.inspectVideoDiscussion(...a),pauseLifeExploration:(...a)=>life.pauseExploration(...a),abandonLifeExploration:(...a)=>life.abandonExploration(...a),executeVideoDiscussion:async bvid=>({ok:true,verified:true,bvid,count:comments.length,comments}),canLifeParticipateDiscussion:()=>cfg.allowLifeSelectedDiscussion,prepareLifeSelectedDiscussion:async args=>engine.prepareLifeSelectedDiscussion({...args,accountUid:account}),onLifeSelectedDiscussion:async args=>{handoffs.push(args.selectedRpid);return engine.offerLifeSelectedDiscussion({...args,accountUid:account})},invokeModel:async prompt=>{step++;if(step===1)return JSON.stringify(primary?await primary(prompt,id):{action:'resume_episode',id});if(step===2){const menu=JSON.parse(prompt.split('当前合法行动菜单：').at(-1).split('\n')[0]);assert.ok(!menu.some(x=>x.action==='participate_discussion'));return JSON.stringify({action:'inspect_video_discussion',id,bvid:BV})}const menu=JSON.parse(prompt.split('当前合法行动菜单：').at(-1).split('\n')[0]);const offer=menu.find(x=>x.action==='participate_discussion');return JSON.stringify(await decision(offer,{id,prompt,step}))}})}
+ return {cfg,life,id,planner,engine,sent,calls,handoffs,inbound,trace,bump:()=>generation++,changeComments:x=>{freshComments=x}}
 }
 for(const mode of ['read-only','choose','forged','revoked','generation'])test('Life 讨论阅读与具体参与选择 '+mode,()=>fixture(async dir=>{
  const x=rig(dir);await x.engine.poll();let checkedMenu=0
@@ -64,4 +66,50 @@ test('讨论选择只能绑定当前菜单具体引用，不能代替其他写�
  assert.equal(parseContinuationDecision(JSON.stringify(action),menu).action,action.action)
  for(const extra of [{discussionRef:'wrong'},{bvid:'BV1abcdEFG13'},{text:'擅自指定正文'},{discussionRef:['opaque-1']},{action:'comment_video'}])assert.equal(parseContinuationDecision(JSON.stringify({...action,...extra}),menu).action,'stop')
  assert.equal(parseContinuationDecision(JSON.stringify(action),continuationMenu(row,{at:T})).action,'stop')
+})
+
+for(const mode of ['reply','stop','primary-revoked','forged','private-text','skip'])test('独立公开交流入口保持自愿、真实目标和发送前复核 '+mode,()=>fixture(async dir=>{
+ const x=rig(dir);await x.engine.poll();let selected=0
+ const primary=async(prompt,id)=>{
+  const menu=JSON.parse(prompt.split('【本轮真正允许的动作和精确目标（这些只是候选，执行仍要后端重新核验）】\n').at(-1).split('\n')[0])
+  const option=menu.find(row=>row.action==='socialize_public')
+  assert.deepEqual(option.choices,[{id,title:'真实作品',directions:['read-for-possible-reply']}])
+  assert.ok(prompt.includes('公开交流：'));assert.equal(x.sent.length,0);assert.equal((await readDB(dir)).lifeSelectedQueue.length,0)
+  if(mode==='primary-revoked')x.cfg.allowLifeSelectedDiscussion=false
+  if(mode==='skip')return {action:'skip'}
+  return {action:'socialize_public',id:mode==='forged'?'a'.repeat(24):id,...(mode==='private-text'?{text:'禁止直接发送'}:{})}
+ }
+ const out=await x.planner((offer,{id,prompt})=>{
+  selected++;assert.ok(prompt.includes('【此刻想去公开交流】'));assert.equal(offer.choices.length,3)
+  return mode==='stop'?{action:'stop'}:{action:'participate_discussion',id,bvid:BV,discussionRef:offer.choices[0].ref}
+ },primary).tick()
+ assert.equal(x.sent.length,0)
+ if(mode==='reply'){
+  assert.equal(out.action,'socialize_public',JSON.stringify(out));assert.equal(out.continuation.reason,'discussion-choice-delegated')
+  assert.equal(selected,1);assert.deepEqual(x.handoffs,['800']);assert.equal((await x.engine.poll()).sent,1)
+  assert.equal(x.sent[0].rpid,'800')
+  const steps=x.trace.list().runs.flatMap(x=>x.steps),prepared=steps.find(s=>s.type==='candidate-detail'&&s.kind==='life-hot-discussion')
+  assert.equal(prepared.code,'candidates-ready');assert.equal(prepared.candidateCount,3)
+  assert.ok(steps.some(s=>s.type==='model-call'&&s.menuActions?.includes('participate_discussion')))
+  assert.ok(steps.some(s=>s.type==='model-choice'&&s.action==='participate_discussion'))
+  assert.ok(steps.some(s=>s.type==='action-result'&&s.result==='discussion-choice-delegated'))
+  assert.doesNotMatch(JSON.stringify(steps),/这个音乐很好听|这个画面很有趣|真实作品/)
+ }else{
+  assert.equal(x.handoffs.length,0);assert.equal((await readDB(dir)).lifeSelectedQueue.length,0)
+  assert.equal(selected,mode==='stop'?1:0);assert.equal((await x.engine.poll()).sent,0)
+ }
+}))
+test('公开交流预览复用原已读、可写、暂停及证据门禁',()=>{
+ const row={id:'a'.repeat(24),status:'inspected',selectedBvid:BV,selectedTitle:'作品',metadataAt:T,expiresAt:T+10000,nextAt:T}
+ const config={autoComment:true,commentDailyLimit:4,commentPerRound:1}
+ const options={at:T,config,verifiedVisual:true,discussionAllowed:true}
+ assert.deepEqual(publicSocialEpisodeDirections(row,options),['original-comment','read-for-possible-reply'])
+ assert.deepEqual(publicSocialEpisodeDirections(row,{...options,verifiedVisual:false}),['read-for-possible-reply'])
+ assert.deepEqual(publicSocialEpisodeDirections({...row,discussionReadBvids:[BV]},options),['original-comment'])
+ assert.deepEqual(publicSocialEpisodeDirections({...row,writeAftercare:'read-or-rest'},options),['read-for-possible-reply'])
+ assert.deepEqual(publicSocialEpisodeDirections({...row,writeOutcomes:[{action:'comment_video',bvid:BV,status:'uncertain'}]},options),['read-for-possible-reply'])
+ assert.deepEqual(publicSocialEpisodeDirections({...row,nextAt:T+10},options),[])
+ assert.deepEqual(publicSocialEpisodeDirections({...row,episodeStatus:'review'},options),[])
+ assert.deepEqual(publicSocialEpisodeDirections(row,{...options,config:{...config,autoComment:false},discussionAllowed:false}),[])
+ assert.doesNotMatch(lifeDirectionContext([{action:'skip'}]),/公开交流/)
 })

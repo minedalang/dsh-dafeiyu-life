@@ -11,6 +11,7 @@ import {attachVideoObservationReceipt,verifyEpisodeVideoVisual} from '../lib/lif
 import {createLifeAgentEvents,publicVisualExperienceCueSource,publicVisualExperienceCueId} from '../lib/life-agent-events.mjs'
 import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
 import {createUniversalLifeEpisodes} from '../lib/life-universal-episodes.mjs'
+import {verifiedVideoObservation} from '../lib/life-action-protocol.mjs'
 import {createLifeCapabilities} from '../lib/life-capabilities.mjs'
 import {openLifeHomeEpisode} from '../lib/life-home-feed-evidence.mjs'
 import {createAutonomousPlanner,plannerActionMenu,plannerPromptMenu} from '../lib/autonomous-planner.mjs'
@@ -2350,4 +2351,29 @@ test('Episode chooses solitude, gives the unpersisted candidate only to the orig
  const result=await r.planner.tick()
  assert.equal(seen,true,JSON.stringify(result));assert.equal(r.modelCalls,3);assert.deepEqual(r.calls,['home']);assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),[old])
  assert.equal(result.continuation.reason,'inner-life-considered');assert.equal(result.thoughtReceipt.status,'not-requested')
+}))
+
+test('普通公开交流方向从已核验旧生活片段进入原创评论原隔离措辞链，不重新浏览',()=>temp(async dir=>{
+ let r,selectedId='',wording=0;const sent=[],secret='PRIVATE_SOCIAL_DIRECTION_SENTINEL'
+ r=rig(dir,{native:true,searchMemory:{getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req),
+  getLifePublicWriteVoice:()=> '同一角色自然表达',executeLifeWrite:async(choice,tag,{decisionCurrent})=>{assert.equal(tag,scope);assert.equal(decisionCurrent(),true);sent.push(choice);return {ok:false,status:'blocked'}}},
+  hostReply:(prompt,max,n)=>{
+   if(n===0){
+    const menu=JSON.parse(prompt.split('【本轮真正允许的动作和精确目标（这些只是候选，执行仍要后端重新核验）】\n').at(-1).split('\n')[0])
+    assert.deepEqual(menu.find(x=>x.action==='socialize_public').choices,[{id:selectedId,title:'实际核验标题',directions:['original-comment']}]);return JSON.stringify({action:'socialize_public',id:selectedId})
+   }
+   if(prompt.startsWith('【Life 独立公开措辞】')){
+    wording++;assert.ok(!prompt.includes(secret));return JSON.stringify({parameters:[{action:'comment_video',text:'这些细节挺有意思的。'}]})
+   }
+   assert.ok(prompt.includes('【此刻想去公开交流】'));const menu=JSON.parse(prompt.split('当前合法行动菜单：').at(-1).split('\n')[0]);assert.ok(menu.some(x=>x.action==='comment_video'));return JSON.stringify({action:'comment_video',id:selectedId,bvid:BV,expressionStyle:'curious'})
+  }})
+ Object.assign(r.cfg,{autoComment:true,commentDailyLimit:5,commentPerRound:1})
+ const opened=r.store.beginVideoObservation(verifiedVideoObservation({source:'comment-interest',sourceId:'comment:'+READ,bvid:BV,title:'实际核验标题',at:T,accountTag:scope}),scope)
+ assert.equal(opened.ok,true);selectedId=opened.id
+ assert.equal(r.store.rememberVerifiedVideoVisual({ok:true,bvid:BV,depth:'standard',source:'low-resolution-preview',frameCount:2},scope).ok,true)
+ assert.equal(r.store.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text:secret}],isCurrent:()=>true}).ok,true)
+ const result=await r.planner.tick();assert.equal(result.action,'socialize_public',JSON.stringify(result));assert.equal(wording,1);assert.equal(sent.length,1)
+ assert.equal(sent[0].bvid,BV);assert.equal(sent[0].text,'这些细节挺有意思的。');assert.doesNotMatch(JSON.stringify(sent),/PRIVATE_SOCIAL_DIRECTION/)
+ assert.deepEqual(r.calls,[]);assert.equal(r.modelCalls,3)
+ assert.equal(r.events.status().timeline.find(x=>x.action==="socialize_public")?.action,'socialize_public')
 }))

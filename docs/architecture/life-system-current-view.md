@@ -565,12 +565,16 @@ flowchart TB
     planner["AutonomousPlanner + Life Voice + 当轮动作菜单"]
     universalEpisode["Universal Episode｜账号匿名因果片段：有真实回执才计入已完成动作"]
     resumeEpisode["resume_episode｜暂停到期可复续；不按既往步骤优先，来源与权限每步重新核验"]
+    publicSocial168["socialize_public：已有公开经历的自由交流方向｜原许可、真实目标、独立候选窗口"]
     menuGuard["后端再次核对：action/id/BV/capability 必须确在本轮菜单"]
     rest["skip：鱼鱼自由休息；技术失败不得伪装休息"]
   end
   selection --> willingnessQueue --> planner --> menuGuard
   universalEpisode -.->|只提供历史/关联，不授予权限| planner
   menuGuard --> resumeEpisode -.-> lifeEpisode
+  menuGuard --> publicSocial168 -.->|原续章自主选择原创、回应、只读或停止| lifeEpisode
+%% @code publicSocial168 | lib/autonomous-planner.mjs | action:'socialize_public'
+%% @code publicSocial168 | lib/life-continuation.mjs | export function publicSocialEpisodeDirections
   menuGuard --> rest
   ownerBridge["主 Session Bridge｜自主联系原 followup／仅自动静默汇报；原登记可按需恢复"]
   ownerQueue["宿主接收排队或未知｜非实际聊天送达，不计已完成平台回执"]
@@ -785,7 +789,7 @@ flowchart TB
 %% @code menuGuard | lib/autonomous-planner.mjs | export function validateOfferedLifeAction
 %% @code home | lib/life-agent-events.mjs | homePickedCount
 %% @code lifeEpisode | lib/life-opportunities.mjs | const beginHomeExploration=
-%% @code episodeContinuation | lib/autonomous-planner.mjs | const continueLifeRead=async (intentionId,lifeActionMenu,initialObservation=null,initialActionEvent=null)
+%% @code episodeContinuation | lib/autonomous-planner.mjs | const continueLifeRead=async (intentionId,lifeActionMenu,initialObservation=null,initialActionEvent=null,publicSocialDirection=false)
 %% @code homeEpisode | index.js | begin:(id,proof)=>lifeOpportunities.beginHomeDiscovery
 %% @code homeEpisode | lib/life-opportunities.mjs | const beginHomeDiscovery=
 %% @code homeCandidateMatch | lib/life-agent-events.mjs | let transientHomePickedBvids=null
@@ -1716,6 +1720,7 @@ flowchart LR
     intentions["intentions：已有 BV / 作者/公开评论只读及一次额外首页；14 天有效窗"]
     retainedThoughts64["同账号账本 v3：自主保留想法（非执行候选）"]
     resume["resume_episode：原来源顺序；既往步骤不优先；仅可执行的原账号意愿"]
+    publicSocial168["socialize_public：真实可继续的公开片段；原评论候选或先读讨论，再自主决定；独立于视频探索"]
     social["social：入站关注信号 + 已核验熟人机会；非回复许可"]
     video["video：browse_home 宿主候选／use_capability 遗留轮次；不是已观看数"]
     reviewFeedback["review_video_feedback：读已完成轮次反馈；不会再启动或外发"]
@@ -1754,6 +1759,7 @@ flowchart LR
   todos -.->|Life 自行完成 watch_video 且有同 BV 任务回执→原账本新意愿| intentions
   episodeState -.->|持续性与优先考虑，并非新权限| resume
   intentions --> resume
+  intentions --> publicSocial168
   visibleVisualHistory["清晰视觉回执：当前账号精确 BV，只读、不检索遗忘档案"]
   visibleVisualHistory -.->|仅复核续行视频取帧菜单| resume
   progressiveRecall283["普通 Life：相关浅印象优先，按需一次深层回忆；非行动候选"]
@@ -1788,6 +1794,9 @@ flowchart LR
   opportunities --> planner
   intentions --> planner
   resume --> planner
+  publicSocial168 --> planner
+%% @code publicSocial168 | lib/life-continuation.mjs | export function publicSocialEpisodeDirections
+%% @code publicSocial168 | lib/autonomous-planner.mjs | action:'socialize_public'
   social --> planner
   video --> planner
   reviewFeedback --> planner
@@ -2664,6 +2673,10 @@ flowchart TB
   commentReview -.->|自愿提出评论，仍需原外发门禁| source
   discussionChoice286["明确讨论选择仅委托原发送器；不是成功回执"]
   discussionChoice286 -.->|原表达与实际事务| source
+  publicSocialTrace168["公开交流方向、原评论、读讨论、具体回复候选/选择/交接分列；仅真实平台回执进入经历"]
+  planner -.-> publicSocialTrace168
+  discussionChoice286 -.-> publicSocialTrace168
+  %% @code publicSocialTrace168 | lib/autonomous-planner.mjs | preparationCode='not-current-or-authorized'
   commentReview -.-> commentOutcome
   legacyReview13["旧 pending 候选经 Life 自选核实公开元数据并登记原生 Episode；核验不授予外发"]
   legacyReview13 -.-> planner
@@ -3687,8 +3700,14 @@ flowchart TB
   context["当前片段最多五个已核验步骤；历史可跨段关联"]
   due["有原账号可执行目标且至少两分钟后才优先唤醒"]
   menu["Life 自选合法原动作/休息；视频可选 observe_video standard/deep，不自动取帧；不增加权限"]
+  socialDirection168["普通 Life 自主选择公开交流 → 同一可继续 Episode；不是发送授权"]
+  socialDirection168 --> menu
+  %% @code socialDirection168 | lib/autonomous-planner.mjs | action:'socialize_public'
   read["查看视频元数据／评论区／作者作品／一次额外首页｜真实只读回执"]
   discussionChoice286["当次续行具体讨论临时菜单；选择一个引用才委托，未选无发送任务"]
+  discussionStage168["匿名诊断：可回复候选形成／菜单开放／选中／交接；非真实发送"]
+  discussionChoice286 -.-> discussionStage168
+  %% @code discussionStage168 | lib/autonomous-planner.mjs | preparationCode='not-current-or-authorized'
   read -.-> discussionChoice286 -.-> menu
   write["原 Life 意愿审批 → 原专业平台发送 → 独立核验｜不强制主评论"]
   pause["自愿休息、预算不足、授权变化或未知结果：暂停/冻结"]
