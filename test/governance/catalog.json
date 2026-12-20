@@ -3589,6 +3589,76 @@
       "newCheck": "await x.planner.tick();assert.equal(x.prompts.filter(p=>p.includes('【Life 公开主题独立上下文】')).length,['shadow','wrong-action','wrong-extra'].includes(mode)?0:1);assert.deepEqual(x.reads,[]);assert.deepEqual(x.memories,[]);assert.deepEqual(x.life.retainedThoughts(TAG).map(x=>x.text),mode==='same-turn-copy'?[thought,proposal]:[thought]);assert.equal(x.life.intentions({includeClosed:true}).length,0)",
       "date": "2026-12-19",
       "reason": "合法普通选择中的自愿 retain 独立结算；历史 public_topic_proposal 仍丢弃，现同轮私域候选也不得进入独立公开模型，实际搜索适配器无调用。"
+    },
+    {
+      "file": "dev13-host-home-episode.test.mjs",
+      "oldCheck": "assert.equal(Boolean(option),scenario!=='disabled');assert.ok(!prompt.includes(thought));assert.match(prompt,/仅新增，不提供已有想法或引用/);assert.doesNotMatch(prompt,/【本次精确公开观察交流背景】/)",
+      "newCheck": "assert.equal(Boolean(option),scenario!=='disabled');assert.ok(prompt.includes(thought));assert.match(prompt,/仅内部生活理解/);assert.doesNotMatch(prompt,/【本次精确公开观察交流背景】/)",
+      "date": "2026-12-20",
+      "reason": "§7.160 维护者批准保留想法仅进入私域普通选择；保留原外发隔离、作用域门禁及独立公开参数验证，替代历史不预读断言。"
+    },
+    {
+      "file": "dev13-host-home-episode.test.mjs",
+      "oldCheck": "assert.ok(!prompt.includes(thought));assert.match(prompt,/仅新增，不提供已有想法或引用/);const options=menu.filter(x=>x.action==='resume_episode');assert.equal(options.some(x=>x.id===sourceId),false)",
+      "newCheck": "assert.ok(prompt.includes(thought));assert.match(prompt,/仅内部生活理解/);const options=menu.filter(x=>x.action==='resume_episode');assert.equal(options.some(x=>x.id===sourceId),false)",
+      "date": "2026-12-20",
+      "reason": "§7.160 维护者批准保留想法仅进入私域普通选择；保留原外发隔离、作用域门禁及独立公开参数验证，替代历史不预读断言。"
+    },
+    {
+      "file": "dev13-host-home-episode.test.mjs",
+      "oldCheck": "assert.equal(Boolean(option),!['not-ready','manual'].includes(mode));if(mode!=='manual')assert.ok(!prompt.includes(thought));if(mode==='manual')assert.doesNotMatch(prompt,/intention_updates/);else assert.match(prompt,/仅新增，不提供已有想法或引用/)",
+      "newCheck": "assert.equal(Boolean(option),!['not-ready','manual'].includes(mode));if(mode!=='manual')assert.ok(prompt.includes(thought));if(mode==='manual')assert.doesNotMatch(prompt,/intention_updates/);else assert.match(prompt,/仅内部生活理解/)",
+      "date": "2026-12-20",
+      "reason": "§7.160 维护者批准保留想法仅进入私域普通选择；保留原外发隔离、作用域门禁及独立公开参数验证，替代历史不预读断言。"
+    },
+    {
+      "file": "dev13-host-home-episode.test.mjs",
+      "oldCheck": "assert.ok(!prompt.includes(thought));assert.match(prompt,/仅新增，不提供已有想法或引用/);assert.match(offer.note,/不是本次新观察/);assert.equal(offer.sources.length,1);assert.equal(offer.sources[0].id,exact.id);assert.equal(offer.sources[0].kind,'public-speech');assert.equal(offer.sources[0].fishText,publicWords);assert.ok(!prompt.includes(incoming));assert.ok(!prompt.includes(foreign))",
+      "newCheck": "assert.ok(prompt.includes(thought));assert.match(prompt,/仅内部生活理解/);assert.match(offer.note,/不是本次新观察/);assert.equal(offer.sources.length,1);assert.equal(offer.sources[0].id,exact.id);assert.equal(offer.sources[0].kind,'public-speech');assert.equal(offer.sources[0].fishText,publicWords);assert.ok(!prompt.includes(incoming));assert.ok(!prompt.includes(foreign))",
+      "date": "2026-12-20",
+      "reason": "§7.160 维护者批准保留想法仅进入私域普通选择；保留原外发隔离、作用域门禁及独立公开参数验证，替代历史不预读断言。"
+    },
+    {
+      "file": "dev13-host-home-episode.test.mjs",
+      "oldCheck": "selected=true;assert.equal(p.includes('public_topic_proposal'),false);assert.ok(!p.includes(thought));if(mode==='manual')assert.doesNotMatch(p,/intention_updates/);else assert.match(p,/仅新增，不提供已有想法或引用/)",
+      "newCheck": "selected=true;assert.equal(p.includes('public_topic_proposal'),false);assert.equal(p.includes(thought),mode!=='manual');if(mode==='manual')assert.doesNotMatch(p,/intention_updates/);else assert.match(p,/仅内部生活理解/)",
+      "date": "2026-12-20",
+      "reason": "§7.160 维护者批准保留想法仅进入私域普通选择；保留原外发隔离、作用域门禁及独立公开参数验证，替代历史不预读断言。"
+    },
+    {
+      "file": "dev13-host-home-episode.test.mjs",
+      "oldCheck": "assert.ok(!p.includes(thought));assert.match(p,/仅新增，不提供已有想法或引用/);priorWake=r.events.peek().filter(e=>e.kind==='exploration-ready').map(e=>e.id)",
+      "newCheck": "assert.ok(p.includes(thought));assert.match(p,/仅内部生活理解/);priorWake=r.events.peek().filter(e=>e.kind==='exploration-ready').map(e=>e.id)",
+      "date": "2026-12-20",
+      "reason": "§7.160 维护者批准保留想法仅进入私域普通选择；保留原外发隔离、作用域门禁及独立公开参数验证，替代历史不预读断言。"
+    },
+    {
+      "file": "v271-dev4-life-next-receipt-boundary.test.mjs",
+      "oldCheck": "if(!prompt.startsWith('【Life 自主选择后的私域独处】')){assert.match(prompt,/仅新增，不提供已有想法或引用/);return JSON.stringify({action:'consider_inner_life'})}",
+      "newCheck": "if(!prompt.startsWith('【Life 自主选择后的私域独处】')){assert.match(prompt,old.length?/仅内部生活理解/:/仅新增，不提供已有想法或引用/);return JSON.stringify({action:'consider_inner_life'})}",
+      "date": "2026-12-20",
+      "reason": "§7.160 维护者批准保留想法仅进入私域普通选择；保留原外发隔离、作用域门禁及独立公开参数验证，替代历史不预读断言。"
+    },
+    {
+      "file": "v286-local-owner-contact-lane.test.mjs",
+      "oldCheck": "assert.ok(!p.includes(summary));assert.ok(!p.includes(thought));assert.match(p,/仅新增，不提供已有想法或引用/);assert.match(p,/\"action\":\"talk_to_owner\"/);assert.match(p,/\"action\":\"consider_inner_life\"/)",
+      "newCheck": "assert.ok(!p.includes(summary));assert.equal(p.includes(thought),mode!=='retain');assert.match(p,mode==='retain'?/仅新增，不提供已有想法或引用/:/仅内部生活理解/);assert.match(p,/\"action\":\"talk_to_owner\"/);assert.match(p,/\"action\":\"consider_inner_life\"/)",
+      "date": "2026-12-20",
+      "reason": "§7.160 维护者批准保留想法仅进入私域普通选择；保留原外发隔离、作用域门禁及独立公开参数验证，替代历史不预读断言。"
+    },
+    {
+      "file": "v286-local-owner-contact-lane.test.mjs",
+      "oldCheck": "assert.ok(!p.includes(thought)&&!p.includes(summary));assert.match(p,/仅新增，不提供已有想法或引用/)",
+      "newCheck": "assert.ok(p.includes(thought)&&!p.includes(summary));assert.match(p,/仅内部生活理解/)",
+      "date": "2026-12-20",
+      "reason": "§7.160 维护者批准保留想法仅进入私域普通选择；保留原外发隔离、作用域门禁及独立公开参数验证，替代历史不预读断言。"
+    },
+    {
+      "file": "v286-local-owner-contact-lane.test.mjs",
+      "oldCheck": "assert.equal(reads,0);assert.match(p,/owner-idle/);assert.match(p,/\"action\":\"consider_inner_life\"/);assert.match(p,/仅新增，不提供已有想法或引用/)",
+      "newCheck": "assert.ok(reads>0);assert.match(p,/owner-idle/);assert.match(p,/\"action\":\"consider_inner_life\"/);assert.match(p,/仅新增，不提供已有想法或引用/)",
+      "date": "2026-12-20",
+      "reason": "§7.160 维护者批准保留想法仅进入私域普通选择；保留原外发隔离、作用域门禁及独立公开参数验证，替代历史不预读断言。"
     }
   ]
 }

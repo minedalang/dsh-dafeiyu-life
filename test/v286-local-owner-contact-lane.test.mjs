@@ -273,7 +273,7 @@ for(const mode of ['revise','release','retain','skip','contact','budget','source
  const summary='合成主人本地经历：想研究纸飞机的气流。',thought='合成本地私密想法：想慢慢理解风的方向',revised='准备换一个角度继续思考气流';let x,live=true,privateCalls=0
  x=plannerFixture(t,{extra:{getLocalInnerExperiences:()=>({rows:[{summary}],isCurrent:()=>live})},answer:p=>{
   if(!p.startsWith('【Life 自主选择后的私域独处】')){
-   assert.ok(!p.includes(summary));assert.ok(!p.includes(thought));assert.match(p,/仅新增，不提供已有想法或引用/);assert.match(p,/"action":"talk_to_owner"/);assert.match(p,/"action":"consider_inner_life"/)
+   assert.ok(!p.includes(summary));assert.equal(p.includes(thought),mode!=='retain');assert.match(p,mode==='retain'?/仅新增，不提供已有想法或引用/:/仅内部生活理解/);assert.match(p,/"action":"talk_to_owner"/);assert.match(p,/"action":"consider_inner_life"/)
    return JSON.stringify(mode==='skip'?{action:'skip'}:mode==='contact'?{action:'talk_to_owner',id:'owner-idle',reason:'想聊一会儿'}:{action:'consider_inner_life'})
   }
   privateCalls++;assert.ok(p.includes(summary));assert.doesNotMatch(p,/"action":"(?:talk_to_owner|search_public_topic|comment_shared_dynamic)"/)
@@ -299,7 +299,7 @@ for(const mode of ['revise','release','retain','skip','contact','budget','source
  assert.equal(x.ownerCalls,mode==='contact'?1:0);assert.deepEqual(x.ledger.retainedThoughts(SCOPE).map(r=>r.text),['release','thought-revoked'].includes(mode)?[]:['revise','retain'].includes(mode)?[revised]:[thought]);assert.ok(!JSON.stringify(x.planner.status()).includes(summary))
 })
 
-for(const action of ['talk_to_owner','skip','consider_inner_life','budget'])test('A2b local mixed admission projects availability, not private rows: '+action,async t=>{
+for(const action of ['talk_to_owner','skip','consider_inner_life','budget'])test('A2b local mixed admission reads own thoughts but not private experiences: '+action,async t=>{
  const thought='只供独处的私密想法：以后继续想想风',summary='只供独处的真实本地经历';let x,thoughtReads=0,experienceReads=0,presenceReads=0
  x=plannerFixture(t,{extra:{
   getLocalInnerExperiences:({availabilityOnly})=>{
@@ -312,8 +312,8 @@ for(const action of ['talk_to_owner','skip','consider_inner_life','budget'])test
    assert.ok(thoughtReads>0&&experienceReads>0);assert.ok(p.includes(thought)&&p.includes(summary));assert.ok(p.includes('本地角色语境'))
    return JSON.stringify({action:'consider_inner_life'})
   }
-  assert.ok(presenceReads>0);assert.equal(thoughtReads,0);assert.equal(experienceReads,0)
-  assert.ok(!p.includes(thought)&&!p.includes(summary));assert.match(p,/仅新增，不提供已有想法或引用/)
+  assert.ok(presenceReads>0);assert.ok(thoughtReads>0);assert.equal(experienceReads,0)
+  assert.ok(p.includes(thought)&&!p.includes(summary));assert.match(p,/仅内部生活理解/)
   return JSON.stringify(action==='talk_to_owner'?{action,id:'owner-idle'}:{action:action==='budget'?'consider_inner_life':action})
  }})
  assert.ok(x.ledger.updateThoughts({accountTag:SCOPE,offered:[],updates:[{op:'retain',text:thought}],isCurrent:()=>true}).ok)
@@ -322,7 +322,7 @@ for(const action of ['talk_to_owner','skip','consider_inner_life','budget'])test
  const result=await x.planner.tick()
  assert.equal(result.result,action==='talk_to_owner'?'owner-chat-queued':action==='skip'?'voluntary-rest':'inner-life-considered')
  assert.equal(x.modelCalls,action==='consider_inner_life'?2:1)
- if(action!=='consider_inner_life'){assert.equal(thoughtReads,0);assert.equal(experienceReads,0)}
+ if(action!=='consider_inner_life'){assert.ok(thoughtReads>0);assert.equal(experienceReads,0)}
  assert.deepEqual(x.ledger.retainedThoughts(SCOPE).map(row=>row.text),[thought])
 })
 
@@ -337,12 +337,12 @@ test('empty local scheduled window can independently retain the first thought wi
  assert.equal(x.ledger.retainedThoughts(SCOPE)[0].text,thought)
  assert.equal((await x.planner.tick()).skipped,'cooldown')
 })
-test('empty local mixed menu admits solitude but reads existing thoughts only after its actual choice',async t=>{
+test('empty local mixed menu admits solitude but opens an empty thought offer before choice',async t=>{
  let x,reads=0
  const thought='我想独自安静想一会'
  x=plannerFixture(t,{extra:{getRetainedThoughts:s=>{reads++;return x.ledger.retainedThoughts(s)}},answer:p=>{
    if(p.startsWith('【Life 自主选择后的私域独处】')){assert.ok(reads>0);return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'retain',text:thought}]})}
-   assert.equal(reads,0);assert.match(p,/owner-idle/);assert.match(p,/"action":"consider_inner_life"/);assert.match(p,/仅新增，不提供已有想法或引用/)
+   assert.ok(reads>0);assert.match(p,/owner-idle/);assert.match(p,/"action":"consider_inner_life"/);assert.match(p,/仅新增，不提供已有想法或引用/)
    return JSON.stringify({action:'consider_inner_life'})
  }})
  const result=await x.planner.tick()
@@ -387,18 +387,18 @@ test('local owner choice is valid independently of host acceptance or a later so
  }
 })
 
-for(const scenario of ['contact','rest','forged-revise','invalid-action','generation','revoked','omit'])test('ordinary local choice may retain a new thought without pre-reading private rows: '+scenario,async t=>{
+for(const scenario of ['contact','rest','forged-revise','invalid-action','generation','revoked','omit'])test('ordinary local choice may retain a new thought with an isolated private motivation snapshot: '+scenario,async t=>{
  const prior='以前保留的独处想法',fresh='想找主人聊聊海洋里的声音'
  let x,reads=0
  x=plannerFixture(t,{extra:{getRetainedThoughts:tag=>{reads++;return x.ledger.retainedThoughts(tag)}},answer:p=>{
-  assert.equal(reads,0);assert.ok(!p.includes(prior)&&!p.includes(x.ledger.retainedThoughts(SCOPE)[0].id));assert.match(p,/仅新增，不提供已有想法或引用/)
+  assert.ok(reads>0);assert.ok(p.includes(prior)&&p.includes(x.ledger.retainedThoughts(SCOPE)[0].id));assert.match(p,/仅内部生活理解/)
   if(scenario==='generation')x.setGeneration(5)
   if(scenario==='revoked')x.cfg.ownerSpontaneousChatEnabled=false
   return JSON.stringify({action:scenario==='invalid-action'?'reach_out_friend':scenario==='rest'?'skip':'talk_to_owner',...(scenario==='rest'?{}:{id:'owner-idle'}),...(scenario==='omit'?{}:{intention_updates:[{op:'retain',text:fresh},...(scenario==='forged-revise'?[{op:'release',id:x.ledger.retainedThoughts(SCOPE)[0].id}]:[])]})})
  }})
  assert.ok(x.ledger.updateThoughts({accountTag:SCOPE,offered:[],updates:[{op:'retain',text:prior}],isCurrent:()=>true}).ok)
  const result=await x.planner.tick()
- assert.equal(x.modelCalls,1);assert.equal(reads,0)
+ assert.equal(x.modelCalls,1);assert.ok(reads>0)
  assert.deepEqual(x.ledger.retainedThoughts(SCOPE).map(r=>r.text),['contact','rest'].includes(scenario)?[prior,fresh]:[prior])
  if(['contact','rest'].includes(scenario))assert.equal(result.thoughtReceipt.status,'saved')
  if(scenario==='forged-revise')assert.equal(result.thoughtReceipt.status,'rejected')

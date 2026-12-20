@@ -427,7 +427,7 @@ for(const mode of ['shallow','detail','revisit','forget-before','forget-during',
      if(mode==='detail-changed')sourceChanged=true
      return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'revise',id:ledger.retainedThoughts(A)[0].id,text:'现在想留意画面和声音各自能说明什么'}]})
     }
-    assert.ok(!p.includes(prior))
+    assert.ok(p.includes(prior))
     if(prompts.length===1){
      assert.match(p,/不同产品评测比较/);assert.doesNotMatch(p,/红色耳机/)
      if(mode==='forget-before')clock+=14*86400000
@@ -481,8 +481,8 @@ for(const scenario of ['detail','revisit','forget','host-forget','rest','detail-
    runOwnerChat:async input=>{handed++;assert.equal(input.id,'owner-idle');assert.ok(input.ownerContactTestCurrent());if(mode==='host-forget')clock+=14*86400000;return bridge.initiateOwnerChat({sourceKey:input.idleSourceKey,eventKind:'self-initiated',reason:input.reason,isCurrent:input.ownerContactTestCurrent,ownerLifeContext:input.ownerLifeContext})},
    getTodos:()=>[],executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false}),
    invokeModel:async p=>{
-    prompts.push(p);assert.ok(!p.includes(secret)&&!p.includes(newThought))
-    if(retain)assert.match(p,/仅新增，不提供已有想法或引用/)
+    prompts.push(p);assert.ok(p.includes(secret)===retain&&!p.includes(newThought))
+    if(retain)assert.match(p,/仅内部生活理解/)
     if(prompts.length===1)return JSON.stringify({recallVideoBvid:BV})
     assert.ok(p.includes(detail))
     if(mode==='revisit'&&prompts.length===2)return JSON.stringify({videoRevisit:{bvid:BV,startMs:12000,endMs:14000}})

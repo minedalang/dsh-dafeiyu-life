@@ -352,7 +352,7 @@ for(const mode of ['autonomous-life','memory-foundation'])test('ordinary retaine
     const row=store.retainedThoughts(tag)[0]
     assert.ok(row)
     if(!privateStep){
-     assert.ok(!p.includes(secret)&&!p.includes(row.text)&&!p.includes(row.id))
+     assert.ok(!p.includes(secret)&&p.includes(row.text)&&p.includes(row.id))
      return {action:'consider_inner_life'}
     }
     assert.ok(p.includes(secret)&&p.includes(row.text)&&p.includes(row.id))
