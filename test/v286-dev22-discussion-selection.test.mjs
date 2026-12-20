@@ -105,13 +105,14 @@ for(const mode of ['reply','stop','primary-revoked','forged','private-text','ski
   assert.equal(selected,mode==='stop'?1:0);assert.equal((await x.engine.poll()).sent,0)
  }
 }))
-test('公开交流预览复用原已读、可写、暂停及证据门禁',()=>{
+test('公开交流预览允许已读讨论复访但保留普通去重、可写、暂停及证据门禁',()=>{
  const row={id:'a'.repeat(24),status:'inspected',selectedBvid:BV,selectedTitle:'作品',metadataAt:T,expiresAt:T+10000,nextAt:T}
  const config={autoComment:true,commentDailyLimit:4,commentPerRound:1}
  const options={at:T,config,verifiedVisual:true,discussionAllowed:true}
  assert.deepEqual(publicSocialEpisodeDirections(row,options),['original-comment','read-for-possible-reply'])
  assert.deepEqual(publicSocialEpisodeDirections(row,{...options,verifiedVisual:false}),['read-for-possible-reply'])
- assert.deepEqual(publicSocialEpisodeDirections({...row,discussionReadBvids:[BV]},options),['original-comment'])
+ assert.deepEqual(publicSocialEpisodeDirections({...row,discussionReadBvids:[BV]},options),['original-comment','read-for-possible-reply'])
+ assert.equal(continuationMenu({...row,discussionReadBvids:[BV]},{at:T}).some(x=>x.action==='inspect_video_discussion'),false)
  assert.deepEqual(publicSocialEpisodeDirections({...row,writeAftercare:'read-or-rest'},options),['read-for-possible-reply'])
  assert.deepEqual(publicSocialEpisodeDirections({...row,writeOutcomes:[{action:'comment_video',bvid:BV,status:'uncertain'}]},options),['read-for-possible-reply'])
  assert.deepEqual(publicSocialEpisodeDirections({...row,nextAt:T+10},options),[])
@@ -153,4 +154,44 @@ for(const elapsed of [13*3600_000,25*3600_000])test('普通公开社交跨日冷
   assert.equal(result.result,'voluntary-rest')
   assert.deepEqual(x.reads,[]);assert.deepEqual(x.handoffs,[]);assert.deepEqual(x.sent,[])
  }
+}))
+
+for(const mode of ['reply','stale-ref','revoked','ordinary','expired'])test('已读讨论跨日自主复访 '+mode,()=>fixture(async dir=>{
+ const x=rig(dir);await x.engine.poll()
+ const main=(_prompt,id)=>({action:'socialize_public',id})
+ let previousRef
+ const first=await x.planner((offer,{id})=>{
+  previousRef=offer.choices[0].ref
+  return {action:'participate_discussion',id,bvid:BV,discussionRef:previousRef}
+ },main).tick()
+ assert.equal(first.continuation.reason,'discussion-choice-delegated')
+ assert.equal((await x.engine.poll()).sent,1)
+ const next=T+(mode==='expired'?25:13)*3600_000
+ x.reopen(next)
+ const newComment={rpid:'803',mid:'336',content:'今天读到的新评论',time:next/1000}
+ x.changeComments([comments[0],newComment])
+ const result=await x.planner((offer,{id,prompt})=>{
+  assert.equal(mode==='reply'||mode==='stale-ref',true)
+  assert.ok(offer)
+  assert.deepEqual(offer.choices.map(c=>c.text),[newComment.content])
+  const menu=JSON.parse(prompt.split('当前合法行动菜单：').at(-1).split('\n')[0])
+  assert.equal(menu.some(c=>c.action==='inspect_video_discussion'),false,'must not reread the same discussion in this decision')
+  return {action:'participate_discussion',id,bvid:BV,discussionRef:mode==='stale-ref'?previousRef:offer.choices[0].ref}
+ },(prompt,id)=>{
+  const menu=JSON.parse(prompt.split('【本轮真正允许的动作和精确目标（这些只是候选，执行仍要后端重新核验）】\n').at(-1).split('\n')[0])
+  const offered=menu.find(c=>c.action==='socialize_public')
+  if(mode==='expired'){assert.equal(offered,undefined);return {action:'skip'}}
+  assert.ok(offered)
+  if(mode==='revoked')x.cfg.allowLifeSelectedDiscussion=false
+  return {action:mode==='ordinary'?'resume_episode':'socialize_public',id}
+ }).tick()
+ if(mode==='reply'){
+  assert.equal(result.continuation.reason,'discussion-choice-delegated');assert.deepEqual(x.handoffs,['800','803'])
+  assert.equal((await x.engine.poll()).sent,1)
+  assert.deepEqual(x.sent.map(s=>s.rpid),['800','803'])
+ }else{
+  assert.deepEqual(x.handoffs,['800']);assert.equal(x.sent.length,1)
+  assert.equal((await x.engine.poll()).sent,0)
+ }
+ assert.equal(x.reads.length,['reply','stale-ref'].includes(mode)?2:1)
 }))

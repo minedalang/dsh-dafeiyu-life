@@ -5264,7 +5264,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       accountBinding.assertReady()
       const cred=dmCred(stateDir),scope={tag:trustedLifeAccountTag(),generation:accountBinding.generation()}
       const beginTs=dmDetailQueue.readDiscoveryCursor(scope)
-      if(dmDetailQueue.hasFullDiscoveryGap(scope))return {skipped:'full-discovery-gap'}
+      // Only the original scheduler can dispatch this read. Its prior
+      // trusted baseline and list floor remain authoritative; a gap never
+      // becomes a completed incremental or full reconciliation.
+      if(dmDetailQueue.hasFullDiscoveryGap(scope)&&!(biliReadBudget.status().dmListNextAt>Date.now()))return {skipped:'full-discovery-gap'}
       if(!beginTs||!cred)return {skipped:'incremental-cursor-unavailable'}
       const isCurrent=captureDmReadCurrent(cred,{notification:true})
       if(!isCurrent())throw Error('session-or-account-not-current')
@@ -5344,7 +5347,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       maxSessions: reuse?1:Number(cfg.dmDetailMaxSessions)||3,
       spacingMs: Number(cfg.dmDetailSpacingMs)||1500,
       detailQueue,discoveryScope,stageQueueCompletion:!testReadState,onScanProgress:progress=>{
-        onScanProgress?.({...progress,listIncomplete:snapshot?.incomplete===true||listCoverage?.complete===false,...(snapshot?{discoveryRevision:snapshot.revision,snapshotVersion:snapshot.version,incrementalDiscovery:snapshot.incremental===true}:{})})
+        onScanProgress?.({...progress,listIncomplete:snapshot?.incomplete===true||listCoverage?.complete===false||snapshot?.incremental===true&&detailQueue.hasFullDiscoveryGap(discoveryScope),...(snapshot?{discoveryRevision:snapshot.revision,snapshotVersion:snapshot.version,incrementalDiscovery:snapshot.incremental===true}:{})})
       },onConversation,
       logger: { warn: (msg) => log(msg) },
     })
@@ -9193,7 +9196,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         .slice(0,3).map(x=>x.id)
       return {ok:true,verified:true,bvid,count:result.count,comments,publicPersonIds}
     }),
-    inspectLifeVideoDiscussion:(id,proof,scope)=>lifeOpportunities.inspectVideoDiscussion(id,proof,scope),
+    inspectLifeVideoDiscussion:(id,proof,scope,options)=>lifeOpportunities.inspectVideoDiscussion(id,proof,scope,options),
     executeOpportunityRead:readLifeVideoMetadata,
     executeFriendInvitationRead:(id,bvid,isCurrent)=>socialCognition.readInvitation(id,bvid,isCurrent),
     canLifeObserveVideo:()=>{refreshCfg();return cfg.masterEnabled===true&&cfg.visionEnabled===true&&

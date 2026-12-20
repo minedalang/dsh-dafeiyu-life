@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,readFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {listSessions} from '../lib/dm.mjs'
+import {listSessions,readNewSessions} from '../lib/dm.mjs'
 import {createDmDetailQueue} from '../lib/dm-detail-queue.mjs'
 import {createDmPollCursor} from '../lib/dm-poll-cursor.mjs'
 import {collectDmInbox} from '../lib/dm-inbox.mjs'
@@ -93,6 +93,8 @@ test('original queue preserves gap across reload, refuses delta settlement, and 
 })
 
 const host=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+const incrementalCode=host.slice(host.indexOf('async function readHostDmIncremental('),host.indexOf('async function getNewDmMessages('))
+function bindIncremental(deps){return new Function(...Object.keys(deps),incrementalCode+'\nreturn readHostDmIncremental')(...Object.values(deps))}
 const readCode=host.slice(host.indexOf('async function getNewDmMessages('),host.indexOf('function dmChatPrompt('))
 const wrapperStart=host.indexOf('poll:async({fastUid=',host.indexOf('const interactionScheduler = createInteractionScheduler('))
 const wrapperCode=host.slice(wrapperStart,host.indexOf('readIncremental:readHostDmIncremental',wrapperStart))
@@ -101,11 +103,13 @@ function bindPoll(deps){return new Function(...Object.keys(deps),'return ({'+wra
 
 test('production host discovery + original queue, cursor, Life reply and scheduler: partial baseline, valid reply, restart, complete recovery',async t=>{
  const d=root(t)
- let clock=stamp,wire=[],q,c,engine,scheduler,models=0,lists=0,deltaReads=0
+ let clock=stamp,wire=[],deltaWire=[],q,c,engine,scheduler,models=0,lists=0,deltaReads=0
  const remote=new Map(),reads=[],sent=[],logs=[]
- const cfg={enabled:true,masterEnabled:true,dmWatch:true,dmSentinelMinutes:10,dmReconciliationMinutes:60,dmActivePollEnabled:false,dmOwnerPollEnabled:false,whitelist:['43','47','48'],whitelistCooldownSeconds:0,p6Enabled:false,commentWatchReplies:false,commentAtEnabled:false,dmDetailSpacingMs:1}
+ const cfg={enabled:true,masterEnabled:true,dmWatch:true,dmSentinelMinutes:10,dmReconciliationMinutes:60,dmActivePollEnabled:false,dmOwnerPollEnabled:false,whitelist:['43','47','48','49'],whitelistCooldownSeconds:0,p6Enabled:false,commentWatchReplies:false,commentAtEnabled:false,dmDetailSpacingMs:1}
  const now=()=>clock,budget=createBiliReadBudget({dataDir:d,now,logger:quiet})
- endpoint(t,()=>{lists++;return {session_list:wire}})
+ const oldFetch=globalThis.fetch
+ globalThis.fetch=async url=>{const u=new URL(url);const delta=u.pathname.endsWith('/new_sessions');if(delta)deltaReads++;else{assert.match(u.pathname,/get_sessions/);lists++}return {status:200,json:async()=>({code:0,data:delta?{session_list:deltaWire,has_more:0}:{session_list:wire}})}}
+ t.after(()=>{globalThis.fetch=oldFetch})
  const accountBinding={generation:()=>scope.generation,enterPlatformOperation:()=>()=>{},assertReady(){}}
  function setup(){
   q=createDmDetailQueue({dataDir:d,now});c=createDmPollCursor({dataDir:d,now})
@@ -119,7 +123,7 @@ test('production host discovery + original queue, cursor, Life reply and schedul
     canSendDm:({uid})=>({allowed:uid!=='48',reason:uid==='48'?'policy-denied':'trusted-dm'}),
     generateReply:async()=>{models++;return {action:'reply',messages:['收到']}},
     send:async req=>{sent.push(req.uid);return {ok:true,receiptId:'fixture-'+sent.length}},
-    onScanSettled:()=>{c.commit();q.commitCompleted(scope)},logger:quiet})
+    onScanSettled:()=>{c.commit();q.commitCompleted(scope)},logger:{...quiet,info:msg=>logs.push(msg)}})
   const poll=bindPoll({dmAutoreply:engine,dmDetailQueue:q,accountBinding,trustedLifeAccountTag:()=>scope.tag})
   scheduler=createInteractionScheduler({dataDir:d,getAccountTag:()=>scope.tag,getAccountGeneration:()=>scope.generation,
     now,getConfig:()=>cfg,readBudget:budget,comments:{poll:async()=>({ok:true})},
@@ -127,7 +131,7 @@ test('production host discovery + original queue, cursor, Life reply and schedul
       hasFullDiscoveryGap:()=>q.hasFullDiscoveryGap(scope),hasDiscoverySnapshot:()=>Boolean(q.getSnapshot(scope)),
       hasIncrementalDiscoverySnapshot:()=>q.getSnapshot(scope)?.incremental===true,
       hasHostIncrementalSnapshot:()=>q.getSnapshot(scope)?.incremental===true,hasIncrementalCursor:()=>Boolean(q.readDiscoveryCursor(scope)),
-      readIncremental:async()=>{deltaReads++;return {ok:true,complete:true,identified:0}}},
+      readIncremental:bindIncremental({...data,readNewSessions,Date:{now}})},
     notificationSource:({tag,generation})=>({accountTag:tag,generation,dm:{mode:'push',snapshot:{followUnread:2,unfollowUnread:0,dustbinUnread:0}},social:{mode:'push'},acknowledge(){return true}}),
     logger:quiet})
  }
@@ -161,16 +165,36 @@ test('production host discovery + original queue, cursor, Life reply and schedul
   assert.ok(reads.includes('48'),'a valid but not authorized contact is read through the original policy')
   assert.deepEqual(sent,['47']);assert.equal(models,1)
   assert.ok(reads.every(uid=>['43','47','48'].includes(uid)))
+  // When the full snapshot has drained but its list floor is still active,
+  // a genuine unknown-contact hint may identify a valid new correspondent.
+  assert.equal(q.getSnapshot(scope),null)
+  clock=Math.max(clock,budget.status().dmListNextAt)+1
+  wire=[row(0)];const beforeRetry=lists;await scheduler.tick();assert.equal(lists,beforeRetry+1,'due full reconciliation takes priority');assert.equal(q.getSnapshot(scope),null)
+  c.observed({uid:'49',lastTs:Math.floor(clock/1000)-2,unread:0});c.commit()
+  add('49','delta-fresh');deltaWire=[{...row(49,clock),session_type:1,last_msg:{sender_uid:49,receiver_id:999,timestamp:Math.floor(clock/1000)}}]
+  assert.ok(budget.status().dmListNextAt>clock)
+  assert.equal(scheduler.recordVerifiedDmHint(scope),true)
+  await scheduler.tick()
+  assert.equal(deltaReads,1);assert.ok(q.hasPending('49'))
+  assert.equal(q.readDiscoveryCursor(scope),baselineCursor)
+  assert.equal(scheduler.status().checks.dmDelta.lastDetails.incrementalComplete,false)
+  assert.equal(scheduler.status().checks.dmDetails.fullDiscoveryGap,true)
+  assert.equal(scheduler.status().sentinels.private.pending,true)
+  // Durable identified contact survives restart; not a complete baseline.
   await scheduler.closeAndWait();setup();assert.equal(q.hasFullDiscoveryGap(scope),true)
-  // Existing floor continues across restart and incremental cannot settle the gap.
-  scheduler.start();await waitIdle();assert.equal(q.readDiscoveryCursor(scope),baselineCursor);assert.equal(deltaReads,0)
+  scheduler.start();await waitIdle()
+  assert.equal(q.readDiscoveryCursor(scope),baselineCursor)
+  clock+=5_000;await scheduler.tick()
+  assert.deepEqual(sent,['47','49'])
+  assert.equal(q.hasFullDiscoveryGap(scope),true)
+  assert.ok(logs.some(msg=>msg.includes('私信扫描结果')&&msg.includes('"incrementalDiscovery":true')&&msg.includes('"listIncomplete":true')),'delta detail log must not suggest full coverage')
   clock+=61*60_000;wire=[row(47,freshAt),row(48,freshAt-1000),row(43,stamp)]
   const listCount=lists
   await scheduler.tick()
   for(let i=0;i<3&&q.hasFullDiscoveryGap(scope);i++){clock+=10*60_000+1;await scheduler.tick()}
   assert.equal(q.hasFullDiscoveryGap(scope),false)
   assert.equal(lists,listCount+1,'one complete list and bounded detail drain, not repeated list requests')
-  assert.ok(q.readDiscoveryCursor(scope)>baselineCursor);assert.equal(models,1);assert.deepEqual(sent,['47'])
+  assert.ok(q.readDiscoveryCursor(scope)>baselineCursor);assert.equal(models,2);assert.deepEqual(sent,['47','49'])
   assert.equal(scheduler.status().sentinels.private.pending,false)
   assert.ok(logs.some(x=>x.includes('私信会话列表部分覆盖')))
   assert.doesNotMatch(logs.filter(x=>x.includes('私信会话列表部分覆盖')).join('\n'),/PRIVATE_BODY|PRIVATE_COOKIE/)

@@ -353,7 +353,7 @@ flowchart TB
   socialDirection168 --> menu
   %% @code socialDirection168 | lib/autonomous-planner.mjs | action:'socialize_public'
   read["查看视频元数据／评论区／作者作品／一次额外首页｜真实只读回执"]
-  discussionChoice286["当次续行具体讨论临时菜单；选择一个引用才委托，未选无发送任务"]
+  discussionChoice286["当次新鲜讨论回执（含自主复访）临时菜单；选择一个引用才委托，未选无发送任务"]
   discussionStage168["匿名诊断：可回复候选形成／菜单开放／选中／交接；非真实发送"]
   discussionChoice286 -.-> discussionStage168
   %% @code discussionStage168 | lib/autonomous-planner.mjs | preparationCode='not-current-or-authorized'
@@ -928,3 +928,5 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code thoughtDraft167 | lib/life-opportunities.mjs | export const thoughtTextSafe=
 
 %% §7.169 独立公开社交跨日冷恢复：原有效期内新鲜回执，过期不获候选。私信零 UID 仅记录有限匿名协议形态，原全量缺口、发现游标及身份/调度门禁不变。
+
+%% §7.170 仅自主公开交流可复访原有效期内已读讨论，复用原预算、临时引用及发送链。已有可信基线的 DM 在全量列表限流期可按原增量提示发现合法联系人；全量缺口及完整游标不结算。

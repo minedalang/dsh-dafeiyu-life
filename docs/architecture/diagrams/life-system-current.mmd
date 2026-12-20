@@ -424,8 +424,8 @@ flowchart TB
     dmSentinel["私信未读计数 single_unread｜HTTP 备用 5–120 分钟，默认 10"]
     socialSentinel["评论回复/@/点赞计数 msgfeed/unread｜推送触发核对或 HTTP 备用 5–120 分钟，默认 10"]
     notificationSourceDev13["可信推送计数/类别变化与未读刷新提示（登录核验后自动接收、分通道就绪）｜账本成功后确认；原预算补偿；明确阻断不降级"]
-    hostDmDelta["宿主 HTTP new_sessions｜通知触发，服务端游标，共享预算及账号核验"]
-    dmDeltaSnapshot["同账号增量会话｜原持久详情队列保存待处理元数据，独立于未知发现义务"]
+    hostDmDelta["宿主 HTTP new_sessions｜通知触发，原可信游标；全量缺口仅原列表限流期间可增量先行"]
+    dmDeltaSnapshot["同账号增量会话｜原持久详情队列保存待处理元数据；全量缺口及游标保持"]
     counterCompare["账号隔离计数快照｜分类计数、待核对及暂停起点，不存正文"]
     detailsOnChange["按需读取详情｜计数增加/首次基线/独立可调详情核对；回复暂停保留待办，恢复后核对"]
     activeDmSentinel["现有定向读取｜主人日常仅 HTTP；push 事件定向；保留未知发现"]
@@ -558,7 +558,7 @@ flowchart TB
     planner["AutonomousPlanner + Life Voice + 当轮动作菜单"]
     universalEpisode["Universal Episode｜账号匿名因果片段：有真实回执才计入已完成动作"]
     resumeEpisode["resume_episode｜暂停到期可复续；不按既往步骤优先，来源与权限每步重新核验"]
-    publicSocial168["socialize_public：已有公开经历的自由交流方向｜原许可、真实目标、独立候选窗口"]
+    publicSocial168["socialize_public：已有公开经历的自由交流方向｜原许可、真实目标、可自主复访已读讨论"]
     menuGuard["后端再次核对：action/id/BV/capability 必须确在本轮菜单"]
     rest["skip：鱼鱼自由休息；技术失败不得伪装休息"]
   end
@@ -1342,3 +1342,5 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code thoughtDraft167 | lib/life-opportunities.mjs | export const thoughtTextSafe=
 
 %% §7.169 独立公开社交跨日冷恢复：原有效期内新鲜回执，过期不获候选。私信零 UID 仅记录有限匿名协议形态，原全量缺口、发现游标及身份/调度门禁不变。
+
+%% §7.170 仅自主公开交流可复访原有效期内已读讨论，复用原预算、临时引用及发送链。已有可信基线的 DM 在全量列表限流期可按原增量提示发现合法联系人；全量缺口及完整游标不结算。

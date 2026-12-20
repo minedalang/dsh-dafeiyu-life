@@ -431,8 +431,8 @@ flowchart TB
     dmSentinel["私信未读计数 single_unread｜HTTP 备用 5–120 分钟，默认 10"]
     socialSentinel["评论回复/@/点赞计数 msgfeed/unread｜推送触发核对或 HTTP 备用 5–120 分钟，默认 10"]
     notificationSourceDev13["可信推送计数/类别变化与未读刷新提示（登录核验后自动接收、分通道就绪）｜账本成功后确认；原预算补偿；明确阻断不降级"]
-    hostDmDelta["宿主 HTTP new_sessions｜通知触发，服务端游标，共享预算及账号核验"]
-    dmDeltaSnapshot["同账号增量会话｜原持久详情队列保存待处理元数据，独立于未知发现义务"]
+    hostDmDelta["宿主 HTTP new_sessions｜通知触发，原可信游标；全量缺口仅原列表限流期间可增量先行"]
+    dmDeltaSnapshot["同账号增量会话｜原持久详情队列保存待处理元数据；全量缺口及游标保持"]
     counterCompare["账号隔离计数快照｜分类计数、待核对及暂停起点，不存正文"]
     detailsOnChange["按需读取详情｜计数增加/首次基线/独立可调详情核对；回复暂停保留待办，恢复后核对"]
     activeDmSentinel["现有定向读取｜主人日常仅 HTTP；push 事件定向；保留未知发现"]
@@ -565,7 +565,7 @@ flowchart TB
     planner["AutonomousPlanner + Life Voice + 当轮动作菜单"]
     universalEpisode["Universal Episode｜账号匿名因果片段：有真实回执才计入已完成动作"]
     resumeEpisode["resume_episode｜暂停到期可复续；不按既往步骤优先，来源与权限每步重新核验"]
-    publicSocial168["socialize_public：已有公开经历的自由交流方向｜原许可、真实目标、独立候选窗口"]
+    publicSocial168["socialize_public：已有公开经历的自由交流方向｜原许可、真实目标、可自主复访已读讨论"]
     menuGuard["后端再次核对：action/id/BV/capability 必须确在本轮菜单"]
     rest["skip：鱼鱼自由休息；技术失败不得伪装休息"]
   end
@@ -1349,6 +1349,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code thoughtDraft167 | lib/life-opportunities.mjs | export const thoughtTextSafe=
 
 %% §7.169 独立公开社交跨日冷恢复：原有效期内新鲜回执，过期不获候选。私信零 UID 仅记录有限匿名协议形态，原全量缺口、发现游标及身份/调度门禁不变。
+
+%% §7.170 仅自主公开交流可复访原有效期内已读讨论，复用原预算、临时引用及发送链。已有可信基线的 DM 在全量列表限流期可按原增量提示发现合法联系人；全量缺口及完整游标不结算。
 ```
 
 ## 二、八类候选细目
@@ -1722,7 +1724,7 @@ flowchart LR
     intentions["intentions：已有 BV / 作者/公开评论只读及一次额外首页；14 天有效窗"]
     retainedThoughts64["同账号账本 v3：自主保留想法（非执行候选）"]
     resume["resume_episode：原来源顺序；既往步骤不优先；仅可执行的原账号意愿"]
-    publicSocial168["socialize_public：真实可继续的公开片段；原评论候选或先读讨论，再自主决定；独立于视频探索"]
+    publicSocial168["socialize_public：真实可继续的公开片段；原评论候选或自主复访有效讨论；独立于视频探索"]
     social["social：入站关注信号 + 已核验熟人机会；非回复许可"]
     video["video：browse_home 宿主候选／use_capability 遗留轮次；不是已观看数"]
     reviewFeedback["review_video_feedback：读已完成轮次反馈；不会再启动或外发"]
@@ -2270,6 +2272,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code thoughtDraft167 | lib/life-opportunities.mjs | export const thoughtTextSafe=
 
 %% §7.169 独立公开社交跨日冷恢复：原有效期内新鲜回执，过期不获候选。私信零 UID 仅记录有限匿名协议形态，原全量缺口、发现游标及身份/调度门禁不变。
+
+%% §7.170 仅自主公开交流可复访原有效期内已读讨论，复用原预算、临时引用及发送链。已有可信基线的 DM 在全量列表限流期可按原增量提示发现合法联系人；全量缺口及完整游标不结算。
 ```
 
 ## 三、可信回执与记忆闭环
@@ -2675,7 +2679,7 @@ flowchart TB
   %% @code lifeActionImprint287 | lib/life-memory-gateway.mjs | function recordActionImprint(
   videoFeedback["已完成轮次只读反馈：Life 可在新视频冷却期间 review_video_feedback"]
   commentReview -.->|自愿提出评论，仍需原外发门禁| source
-  discussionChoice286["明确讨论选择仅委托原发送器；不是成功回执"]
+  discussionChoice286["当次新鲜讨论（含自主复访）的明确选择仅委托原发送器；不是成功回执"]
   discussionChoice286 -.->|原表达与实际事务| source
   publicSocialTrace168["公开交流方向、原评论、读讨论、具体回复候选/选择/交接分列；仅真实平台回执进入经历"]
   planner -.-> publicSocialTrace168
@@ -3350,6 +3354,8 @@ scopedWatch134 --> outbox
 %% @code thoughtDraft167 | lib/life-opportunities.mjs | export const thoughtTextSafe=
 
 %% §7.169 独立公开社交跨日冷恢复：原有效期内新鲜回执，过期不获候选。私信零 UID 仅记录有限匿名协议形态，原全量缺口、发现游标及身份/调度门禁不变。
+
+%% §7.170 仅自主公开交流可复访原有效期内已读讨论，复用原预算、临时引用及发送链。已有可信基线的 DM 在全量列表限流期可按原增量提示发现合法联系人；全量缺口及完整游标不结算。
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -3710,7 +3716,7 @@ flowchart TB
   socialDirection168 --> menu
   %% @code socialDirection168 | lib/autonomous-planner.mjs | action:'socialize_public'
   read["查看视频元数据／评论区／作者作品／一次额外首页｜真实只读回执"]
-  discussionChoice286["当次续行具体讨论临时菜单；选择一个引用才委托，未选无发送任务"]
+  discussionChoice286["当次新鲜讨论回执（含自主复访）临时菜单；选择一个引用才委托，未选无发送任务"]
   discussionStage168["匿名诊断：可回复候选形成／菜单开放／选中／交接；非真实发送"]
   discussionChoice286 -.-> discussionStage168
   %% @code discussionStage168 | lib/autonomous-planner.mjs | preparationCode='not-current-or-authorized'
@@ -4285,4 +4291,6 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code thoughtDraft167 | lib/life-opportunities.mjs | export const thoughtTextSafe=
 
 %% §7.169 独立公开社交跨日冷恢复：原有效期内新鲜回执，过期不获候选。私信零 UID 仅记录有限匿名协议形态，原全量缺口、发现游标及身份/调度门禁不变。
+
+%% §7.170 仅自主公开交流可复访原有效期内已读讨论，复用原预算、临时引用及发送链。已有可信基线的 DM 在全量列表限流期可按原增量提示发现合法联系人；全量缺口及完整游标不结算。
 ```
