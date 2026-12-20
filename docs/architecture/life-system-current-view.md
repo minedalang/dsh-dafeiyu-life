@@ -1347,6 +1347,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code thoughtDraft167 | lib/autonomous-planner.mjs | const prepareThoughtDraft=
 %% @code thoughtDraft167 | lib/autonomous-planner.mjs | thoughtDraft.isCurrent()
 %% @code thoughtDraft167 | lib/life-opportunities.mjs | export const thoughtTextSafe=
+
+%% §7.169 独立公开社交跨日冷恢复：原有效期内新鲜回执，过期不获候选。私信零 UID 仅记录有限匿名协议形态，原全量缺口、发现游标及身份/调度门禁不变。
 ```
 
 ## 二、八类候选细目
@@ -2266,6 +2268,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code thoughtDraft167 | lib/autonomous-planner.mjs | const prepareThoughtDraft=
 %% @code thoughtDraft167 | lib/autonomous-planner.mjs | thoughtDraft.isCurrent()
 %% @code thoughtDraft167 | lib/life-opportunities.mjs | export const thoughtTextSafe=
+
+%% §7.169 独立公开社交跨日冷恢复：原有效期内新鲜回执，过期不获候选。私信零 UID 仅记录有限匿名协议形态，原全量缺口、发现游标及身份/调度门禁不变。
 ```
 
 ## 三、可信回执与记忆闭环
@@ -3344,6 +3348,8 @@ scopedWatch134 --> outbox
 %% @code thoughtDraft167 | lib/autonomous-planner.mjs | const prepareThoughtDraft=
 %% @code thoughtDraft167 | lib/autonomous-planner.mjs | thoughtDraft.isCurrent()
 %% @code thoughtDraft167 | lib/life-opportunities.mjs | export const thoughtTextSafe=
+
+%% §7.169 独立公开社交跨日冷恢复：原有效期内新鲜回执，过期不获候选。私信零 UID 仅记录有限匿名协议形态，原全量缺口、发现游标及身份/调度门禁不变。
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -4277,4 +4283,6 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code thoughtDraft167 | lib/autonomous-planner.mjs | const prepareThoughtDraft=
 %% @code thoughtDraft167 | lib/autonomous-planner.mjs | thoughtDraft.isCurrent()
 %% @code thoughtDraft167 | lib/life-opportunities.mjs | export const thoughtTextSafe=
+
+%% §7.169 独立公开社交跨日冷恢复：原有效期内新鲜回执，过期不获候选。私信零 UID 仅记录有限匿名协议形态，原全量缺口、发现游标及身份/调度门禁不变。
 ```

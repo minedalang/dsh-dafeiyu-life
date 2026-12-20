@@ -868,8 +868,21 @@ for f in [root/'duty.log',root/'duty.log.1']:
                         for field in set(field_match.group(1).split(',')) & {'talker_id','unread_count','duplicate_talker_id','last_msg.timestamp'}:
                             dm_list_validation[field]+=1
                     # Closed shape enum; never collect a numeric UID or raw payload.
-                    shape=re.search(r'UID形态=(zero-number|negative-number|positive-number)(?:；|,|\s|$)',line)
+                    shape=re.search(r'UID形态=(zero-number|negative-number|positive-number)(?:；|;|,|\s|$)',line)
                     if shape:dm_list_validation['talker_id/'+shape.group(1)]+=1
+                    # Only closed field/value pairs from the zero-UID diagnostic;
+                    # do not retain raw row properties, message content or IDs.
+                    context=re.search(r'零UID结构=([^；\s]+)',line) if shape and shape.group(1)=='zero-number' else None
+                    if context:
+                        allowed={'session_type':{'1','2','missing','null','zero','positive','negative','other'},
+                                 'system_msg_type':{'missing','null','zero','positive','negative','other'},
+                                 'can_fold':{'one','missing','null','zero','positive','negative','other'},
+                                 'unread_count':{'missing','null','zero','positive','negative','other'},
+                                 'last_msg':{'missing','null','object','other'}}
+                        for pair in set(context.group(1).split(',')):
+                            key,sep,value=pair.partition(':')
+                            if sep and value in allowed.get(key,()):
+                                dm_list_validation['zero-context/'+key+'/'+value]+=1
                 if '安全保护：家目录 Python MCP 与当前安装包的已审脚本不同' in line:
                     mcp_integrity_counts['gate-refused']+=1
                     if ':matches-recorded-shipped' in line:mcp_integrity_counts['recorded-shipped-mismatch']+=1

@@ -38,10 +38,17 @@ test('partial list isolates malformed/unsafe and both duplicate UIDs; legacy str
  assert.equal((await listSessions(credential,{...options,onListCoverage:c=>coverage=c})).length,2)
  assert.deepEqual(coverage,{complete:true,rejectedRows:0,excludedUids:[],diagnostic:''})
  assert.equal(success,1);assert.equal(cursor,stamp*1000)
- data={session_list:[row(0)]}
+ data={session_list:[{...row(0),session_type:1,system_msg_type:7,can_fold:1}]}
  assert.deepEqual(await listSessions(credential,{...options,onListCoverage:c=>coverage=c}),[])
  assert.equal(coverage.complete,false);assert.equal(success,1)
  assert.match(coverage.diagnostic,/UID形态=zero-number/)
+ assert.match(coverage.diagnostic,/零UID结构=session_type:1,system_msg_type:positive,can_fold:one,unread_count:positive,last_msg:object/)
+ assert.doesNotMatch(coverage.diagnostic,/PRIVATE_BODY|system_msg_type:7/)
+ data={session_list:[{talker_id:0,unread_count:0,session_type:'PRIVATE_ID',system_msg_type:null,last_msg:null}]}
+ assert.deepEqual(await listSessions(credential,{...options,onListCoverage:c=>coverage=c}),[])
+ assert.match(coverage.diagnostic,/零UID结构=session_type:other,system_msg_type:null,can_fold:missing,unread_count:zero,last_msg:null/)
+ assert.doesNotMatch(coverage.diagnostic,/PRIVATE_ID/)
+ assert.equal(coverage.complete,false);assert.equal(success,1);assert.equal(cursor,stamp*1000)
  data={session_list:[row(-778899),row(43)]}
  assert.deepEqual((await listSessions(credential,{...options,onListCoverage:c=>coverage=c})).map(x=>x.uid),[43])
  assert.match(coverage.diagnostic,/UID形态=negative-number/);assert.doesNotMatch(coverage.diagnostic,/778899/)
