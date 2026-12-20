@@ -3694,6 +3694,13 @@
       "newCheck": "for(const [i,prompt] of prompts.entries()){assert.ok(!prompt.includes(marker));if(i===0&&scenario!=='restricted'){assert.ok(prompt.includes(original)&&prompt.includes(old.id));assert.match(prompt,/仅内部生活理解/)}else{assert.ok(!prompt.includes(original)&&!prompt.includes(old.id));assert.doesNotMatch(prompt,/intention_updates/)}}",
       "date": "2026-12-20",
       "reason": "§7.160 已批准普通私域选择可读取保留想法；§7.161 补齐漏检的关联回归，专用子任务不读不写、受限认识与外部模型隔离继续严格验证。"
+    },
+    {
+      "file": "v287-main-owner-expression-observation.test.mjs",
+      "oldCheck": "assert.ok(!p.includes(firstText)&&!p.includes(secret));return {action:'continue'}",
+      "newCheck": "assert.ok(p.includes(firstText)&&!p.includes(secret));assert.doesNotMatch(p,/\"createdAt\"|\"updatedAt\"/);return {action:'continue'}",
+      "date": "2026-12-20",
+      "reason": "§7.166 维护者明确批准只在已选择可信主人渠道后的内部独立模型考虑自己的想法；仍禁止原主人表达/账本 ID 和时间等进入该模型，保留原主 Session 通知不含想法正文和原账本安全断言。"
     }
   ]
 }

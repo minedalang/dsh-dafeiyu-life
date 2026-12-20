@@ -685,10 +685,10 @@ if trace_root.is_dir():
                 owner_expression_history[s['code']]+=1
                 count=s.get('provided')
                 if s['code']=='recovered' and isinstance(count,int) and not isinstance(count,bool) and 0<=count<=9007199254740991:owner_expression_recovered+=count
-            if s.get('type')=='context-evidence' and s.get('kind') in ('private-inner-experiences','inner-life-persistence','retained-thoughts','recognition-update','owner-expression-recall'):
+            if s.get('type')=='context-evidence' and s.get('kind') in ('private-inner-experiences','inner-life-persistence','retained-thoughts','recognition-update','owner-expression-recall','owner-self-thoughts','owner-private-feeling','inner-private-feeling'):
                 # Only original finite diagnostic codes, never model text.
                 label=s.get('code')
-                if label in ('offered-after-choice','not-expanded-budget-or-scope','not-delivered','response-unavailable','format-rejected','scope-changed','saved','rejected','unknown','not-requested','not-applicable','not-attempted','offered','offered-empty','recorded','not-proposed','empty-updates','reference-changed','scope-or-format-rejected','storage-busy','storage-unavailable','write-rejected','write-outcome-unknown'):
+                if label in ('offered-after-choice','not-expanded-budget-or-scope','not-delivered','response-unavailable','format-rejected','scope-changed','saved','rejected','unknown','not-requested','not-applicable','not-attempted','offered','offered-empty','recorded','not-proposed','empty-updates','reference-changed','scope-or-format-rejected','storage-busy','storage-unavailable','write-rejected','write-outcome-unknown','omitted','duplicate','unavailable','not-offered'):
                     inner_evidence[s['kind']+'/'+label]+=1
         # A capped trace may have a code-only summary of the actual emitted
         # menu/choice records. Use complete counts once, not prefix + summary.

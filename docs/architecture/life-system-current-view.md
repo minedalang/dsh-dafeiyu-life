@@ -1319,6 +1319,20 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code ownerHistory165 | lib/main-session-source.mjs | const recoverOwnerExpressions=
 %% @code ownerHistory165 | lib/main-session-recovery.mjs | captureOwnerExpressions
 %% @code ownerHistory165 | lib/autonomous-planner.mjs | await recoverOwnerContactExpressions()
+
+%% §7.166 原选定主人渠道后的自愿表达和已选私域感受，不增加模型调用、联系次数。
+  ownerPrivate166["选定可信主人渠道后：自己的保留想法＋状态＋目标语境 → 自愿表达或停止"]
+  ownerChoice164 -.->|原精确渠道选择| ownerPrivate166
+  ownerPrivate166 -.->|仅自愿提议，非原账本| ownerMain164
+  ownerPrivate166 -.->|原回读验证及回执| ownerDm164
+  lifeFeeling166["原已选独处或交流：可选 mood_update → 现有情绪账本；未知反应不机械映射"]
+  ownerPrivate166 -.-> lifeFeeling166
+%% @code ownerPrivate166 | lib/autonomous-planner.mjs | const ownerSelfContext=
+%% @code ownerPrivate166 | lib/owner-contact-expression.mjs | export function parseOwnerContactExpression
+%% @code ownerPrivate166 | lib/main-session-bridge.mjs | ownerDraft
+%% @code lifeFeeling166 | index.js | recordLifePrivateFeeling:
+%% @code lifeFeeling166 | lib/autonomous-planner.mjs | const settlePrivateFeeling=
+  privateInner101 -.->|自愿感受，非外发| lifeFeeling166
 ```
 
 ## 二、八类候选细目
@@ -2209,6 +2223,20 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code ownerHistory165 | lib/main-session-source.mjs | const recoverOwnerExpressions=
 %% @code ownerHistory165 | lib/main-session-recovery.mjs | captureOwnerExpressions
 %% @code ownerHistory165 | lib/autonomous-planner.mjs | await recoverOwnerContactExpressions()
+
+%% §7.166 原选定主人渠道后的自愿表达和已选私域感受，不增加模型调用、联系次数。
+  ownerPrivate166["选定可信主人渠道后：自己的保留想法＋状态＋目标语境 → 自愿表达或停止"]
+  ownerChoice164 -.->|原精确渠道选择| ownerPrivate166
+  ownerPrivate166 -.->|仅自愿提议，非原账本| ownerMain164
+  ownerPrivate166 -.->|原回读验证及回执| ownerDm164
+  lifeFeeling166["原已选独处或交流：可选 mood_update → 现有情绪账本；未知反应不机械映射"]
+  ownerPrivate166 -.-> lifeFeeling166
+%% @code ownerPrivate166 | lib/autonomous-planner.mjs | const ownerSelfContext=
+%% @code ownerPrivate166 | lib/owner-contact-expression.mjs | export function parseOwnerContactExpression
+%% @code ownerPrivate166 | lib/main-session-bridge.mjs | ownerDraft
+%% @code lifeFeeling166 | index.js | recordLifePrivateFeeling:
+%% @code lifeFeeling166 | lib/autonomous-planner.mjs | const settlePrivateFeeling=
+  privateInner101 -.->|自愿感受，非外发| lifeFeeling166
 ```
 
 ## 三、可信回执与记忆闭环
@@ -3259,6 +3287,20 @@ scopedWatch134 --> outbox
 %% @code ownerHistory165 | lib/main-session-source.mjs | const recoverOwnerExpressions=
 %% @code ownerHistory165 | lib/main-session-recovery.mjs | captureOwnerExpressions
 %% @code ownerHistory165 | lib/autonomous-planner.mjs | await recoverOwnerContactExpressions()
+
+%% §7.166 原选定主人渠道后的自愿表达和已选私域感受，不增加模型调用、联系次数。
+  ownerPrivate166["选定可信主人渠道后：自己的保留想法＋状态＋目标语境 → 自愿表达或停止"]
+  ownerChoice164 -.->|原精确渠道选择| ownerPrivate166
+  ownerPrivate166 -.->|仅自愿提议，非原账本| ownerMain164
+  ownerPrivate166 -.->|原回读验证及回执| ownerDm164
+  lifeFeeling166["原已选独处或交流：可选 mood_update → 现有情绪账本；未知反应不机械映射"]
+  ownerPrivate166 -.-> lifeFeeling166
+%% @code ownerPrivate166 | lib/autonomous-planner.mjs | const ownerSelfContext=
+%% @code ownerPrivate166 | lib/owner-contact-expression.mjs | export function parseOwnerContactExpression
+%% @code ownerPrivate166 | lib/main-session-bridge.mjs | ownerDraft
+%% @code lifeFeeling166 | index.js | recordLifePrivateFeeling:
+%% @code lifeFeeling166 | lib/autonomous-planner.mjs | const settlePrivateFeeling=
+  privateInner101 -.->|自愿感受，非外发| lifeFeeling166
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -4163,4 +4205,17 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code ownerHistory165 | lib/main-session-source.mjs | const recoverOwnerExpressions=
 %% @code ownerHistory165 | lib/main-session-recovery.mjs | captureOwnerExpressions
 %% @code ownerHistory165 | lib/autonomous-planner.mjs | await recoverOwnerContactExpressions()
+
+%% §7.166 原选定主人渠道后的自愿表达和已选私域感受，不增加模型调用、联系次数。
+  ownerPrivate166["选定可信主人渠道后：自己的保留想法＋状态＋目标语境 → 自愿表达或停止"]
+  ownerChoice164 -.->|原精确渠道选择| ownerPrivate166
+  ownerPrivate166 -.->|仅自愿提议，非原账本| ownerMain164
+  ownerPrivate166 -.->|原回读验证及回执| ownerDm164
+  lifeFeeling166["原已选独处或交流：可选 mood_update → 现有情绪账本；未知反应不机械映射"]
+  ownerPrivate166 -.-> lifeFeeling166
+%% @code ownerPrivate166 | lib/autonomous-planner.mjs | const ownerSelfContext=
+%% @code ownerPrivate166 | lib/owner-contact-expression.mjs | export function parseOwnerContactExpression
+%% @code ownerPrivate166 | lib/main-session-bridge.mjs | ownerDraft
+%% @code lifeFeeling166 | index.js | recordLifePrivateFeeling:
+%% @code lifeFeeling166 | lib/autonomous-planner.mjs | const settlePrivateFeeling=
 ```

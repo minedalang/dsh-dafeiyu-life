@@ -388,7 +388,7 @@ for(const mode of ['autonomous-life','memory-foundation'])test('ordinary retaine
  try{
   assert.equal(emotion().update({mood:'warm',intensity:2,source:'life-reflection',additionalFeelings:[{mood:'curious',intensity:1}],summary:'合成私域情绪来源，不应进入结构化状态'}).ok,true)
   let round=makePlanner(p=>{
-   if(p.includes('【Life 主 Session 自主联系 · 重新考虑】')){assert.ok(!p.includes(firstText)&&!p.includes(secret));return {action:'continue'}}
+   if(p.includes('【Life 主 Session 自主联系 · 重新考虑】')){assert.ok(p.includes(firstText)&&!p.includes(secret));assert.doesNotMatch(p,/"createdAt"|"updatedAt"/);return {action:'continue'}}
    assert.match(p,/仅新增，不提供已有想法或引用/);assert.ok(!p.includes(secret))
    return {action:'talk_to_owner',id:'owner-idle',intention_updates:[{op:'retain',text:firstText}]}
   })
@@ -474,6 +474,9 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
    {type:'context-evidence',kind:'owner-expression-history',code:'recovered',provided:2,text:'PRIVATE EXPRESSION'},
    {type:'context-evidence',kind:'owner-expression-history',code:'unavailable'},
    {type:'context-evidence',kind:'inner-life-persistence',code:'saved',observations:1},
+   {type:'context-evidence',kind:'owner-self-thoughts',code:'offered-after-choice',text:'PRIVATE THOUGHT'},
+   {type:'context-evidence',kind:'owner-private-feeling',code:'recorded',text:'PRIVATE MOOD'},
+   {type:'context-evidence',kind:'inner-private-feeling',code:'omitted'},
    {type:'context-evidence',kind:'retained-thoughts',code:'PRIVATE_IDENTIFIER'}]}))
   writeFileSync(join(trace,'long.json'),JSON.stringify({at:stamp,state:'finished',detailTruncated:true,steps:[
    {type:'model-input',menuActions:['consider_inner_life','talk_to_owner']},
@@ -512,6 +515,9 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
    assert.deepEqual(summary.ownerExpressionHistoryOccurrences,{recovered:1,unavailable:1})
    assert.equal(summary.ownerExpressionRecoveredObservations,2)
    assert.equal(summary.privateEvidenceOccurrences['inner-life-persistence/saved'],1)
+   assert.equal(summary.privateEvidenceOccurrences['owner-self-thoughts/offered-after-choice'],1)
+   assert.equal(summary.privateEvidenceOccurrences['owner-private-feeling/recorded'],1)
+   assert.equal(summary.privateEvidenceOccurrences['inner-private-feeling/omitted'],1)
    assert.equal(summary.retainedThoughtRows,1)
    assert.equal(summary.hostClaims['owner-contact/queued'],3)
    assert.equal(summary.hostExpressionCoverage['owner-contact/text-observed'],1)

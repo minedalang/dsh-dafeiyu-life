@@ -8688,6 +8688,16 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
     getAcceptedActionReservations:()=>currentLifePlans({readOnly:true}),
     getRelationshipHint:uid=>{try{return existingRelationshipIndex()?.preferenceHint(uid,relationshipOptions())||null}catch{return null}},
     getLifeState:()=>emotionalState.snapshot({includeHistory:false}),
+    recordLifePrivateFeeling:({scope,generation,feeling,eventKey,isCurrent})=>{
+      try{
+        refreshCfg()
+        if(isCurrent()!==true||accountBinding.generation()!==generation||cfg.masterEnabled!==true||
+          cfg.lifeAgentMode!=='active'||cfg.autonomousPlannerEnabled!==true||cfg.emotionSystemEnabled===false||
+          !(isLocalOwnerContactScope(scope)?localOwnerContactScope()===scope:
+            platformReady()&&automaticSession.current()&&!accountBinding.status().blocked&&trustedLifeAccountTag()===scope))return {ok:false,reason:'scope-changed'}
+        return emotionalState.update({...feeling,source:'life-reflection',eventKey})
+      }catch{return {ok:false,reason:'emotion-unavailable'}}
+    },
     getSubagentEpisodeContext:(agent,sourceRef='')=>lifeSubagentHandoff({agent,episodes:universalLifeEpisodes,sourceRef}),
     getLifeVoice:({maxChars=1900}={})=>lifeVoiceContext({scene:'planner',maxChars}),
     // Same public voice as other comment channels; never resolve private histories here.
@@ -8753,7 +8763,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         const idle=mainSessionBridge?.idleContactCandidate(localScope)||{eligible:false}
         const silence=mainSessionBridge?.mainSilenceCandidate()||{eligible:false},mainAvailable=idle.eligible===true||silence.eligible===true
         return {...idle,eligible:mainAvailable,mainAvailable,idleEligible:idle.eligible===true,
-          idleSourceKey:idle.sourceKey,silenceEligible:silence.eligible===true,silenceReason:silence.reason,silenceSourceKey:silence.sourceKey,explorations:[]}
+          idleSourceKey:idle.sourceKey,silenceEligible:silence.eligible===true,silenceReason:silence.reason,silenceSourceKey:silence.sourceKey,explorations:[],
+          channelContext:{main:{eligible:idle.eligible===true,...mainSessionBridge?.ownerContactOverview()}}}
       }
       const scope=trustedLifeAccountTag()
       const idle=mainSessionBridge?.idleContactCandidate(scope)||{eligible:false}
@@ -8763,8 +8774,8 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       let channelContext={}
       // Counts/timestamps only: the selected channel's conversation is opened
       // later; never mix transcripts in the common candidate prompt.
-      try{channelContext.main={available:idle.eligible===true,...mainSessionBridge?.ownerContactOverview()}}catch{}
-      try{channelContext.ownerDm={eligible:dmIdle.eligible===true,...ownerDmAgent.contactOverview()}}catch{}
+      try{channelContext.main={eligible:idle.eligible===true,...mainSessionBridge?.ownerContactOverview()}}catch{}
+      try{if(ordinaryOwnerDmCurrent(scope,String(cfg.dmOwnerUid||'')))channelContext.ownerDm={eligible:dmIdle.eligible===true,...ownerDmAgent.contactOverview()}}catch{}
       return {...idle,eligible:mainAvailable||dmIdle.eligible===true||explorations.length>0,mainAvailable,idleEligible:idle.eligible===true,idleSourceKey:idle.sourceKey,
         dmIdleEligible:dmIdle.eligible===true,dmIdleReason:dmIdle.reason,dmIdleSourceKey:dmIdle.sourceKey,channelContext,
         silenceEligible:silence.eligible===true,silenceReason:silence.reason,silenceSourceKey:silence.sourceKey,explorations}
@@ -8915,7 +8926,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         return current()&&JSON.stringify(read(ids))===basis&&current()
       }catch{return false}}}
     },
-    runOwnerChat:async({id,reason,expectedAccount,exploration,text,expectedGeneration,idleSourceKey,silenceSourceKey,ownerLifeContext,prepareOwnerContact,ownerContactTestCurrent=()=>true})=>{
+    runOwnerChat:async({id,reason,expectedAccount,exploration,text,expectedGeneration,idleSourceKey,silenceSourceKey,ownerLifeContext,prepareOwnerContact,onOwnerFeeling,ownerContactTestCurrent=()=>true})=>{
       refreshCfg()
       if(isLocalOwnerContactScope(expectedAccount)){
         if(!['owner-idle','owner-silence'].includes(id)||exploration)return {ok:false,reason:'local-owner-contact-source-not-supported'}
@@ -8925,7 +8936,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         const isCurrent=()=>ownerContactTestCurrent()&&epoch===accountBinding.generation()&&
           localOwnerContactScope()===expectedAccount&&candidate()?.sourceKey===sourceKey
         if(!sourceKey||expectedGeneration!==epoch||!isCurrent())return {ok:false,reason:'source-not-current'}
-        return mainSessionBridge?.initiateOwnerChat({sourceKey,eventKind:silence?'owner-silence':'self-initiated',reason,isCurrent,prepareOwnerContact})||
+        return mainSessionBridge?.initiateOwnerChat({sourceKey,eventKind:silence?'owner-silence':'self-initiated',reason,isCurrent,prepareOwnerContact,onOwnerFeeling})||
           {ok:false,reason:'session-bridge-unavailable'}
       }
       if(cfg.masterEnabled!==true||cfg.lifeAgentMode!=='active'||cfg.ownerSpontaneousChatEnabled!==true||
@@ -8942,10 +8953,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
           if(!cred||String(cred.dedeuserid)===uid||!isCurrent())throw Error('owner-dm-context-unavailable')
           return readDmDetail(cred,uid,50,{notification:true})
         })
-        return deliverOrdinaryOwnerDm({isCurrent,readConversation,prepare:prepareOwnerContact,
+        return deliverOrdinaryOwnerDm({isCurrent,readConversation,prepare:prepareOwnerContact,onOwnerFeeling,
           voice:lifeVoiceContext({scene:'owner-dm',uid,maxChars:1900}),
-          publicContext:ownerLifeContext?{visualExperiences:ownerLifeContext.visualExperiences,completedActions:ownerLifeContext.completedActions,
-            publicWords:ownerLifeContext.publicWords,reflections:ownerLifeContext.reflections}:null,
+          publicContext:ownerLifeContext,
           checkText:body=>outboundFactCheck(body,{uid,channel:'dm'}).ok,
           reserve:()=>mainSessionBridge.reserveOwnerContact({sourceKey,channel:'owner-dm'}),
           settle:status=>mainSessionBridge.settleOwnerContact({sourceKey,status}),
@@ -9015,7 +9025,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       const epoch=accountBinding.generation()
       const isCurrent=()=>ownerContactTestCurrent()&&epoch===accountBinding.generation()&&trustedLifeAccountTag()===expectedAccount&&
         (e.kind==='experience-ready'?lifeAgentEvents.peek(4).some(row=>row.id===id&&row.kind===e.kind):e.kind==='owner-silence'?mainSessionBridge?.mainSilenceCandidate()?.sourceKey===sourceKey:e.kind==='self-initiated'?mainSessionBridge?.idleContactCandidate(expectedAccount)?.sourceKey===sourceKey:true)
-      return mainSessionBridge?.initiateOwnerChat({sourceKey,eventKind:e.kind,reason,isCurrent,ownerLifeContext,prepareOwnerContact})||{ok:false,reason:'session-bridge-unavailable'}
+      return mainSessionBridge?.initiateOwnerChat({sourceKey,eventKind:e.kind,reason,isCurrent,ownerLifeContext,prepareOwnerContact,onOwnerFeeling})||{ok:false,reason:'session-bridge-unavailable'}
     },
     // The planner can prioritize a real ongoing episode without granting any
     // additional tool. Model calls still use the existing daily Life budget.

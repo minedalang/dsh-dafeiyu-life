@@ -6,6 +6,7 @@ import {join} from 'node:path'
 import {deliverOrdinaryOwnerDm} from '../lib/owner-idle-dm.mjs'
 import {createAutonomousPlanner,plannerActionMenu,validateOfferedLifeAction} from '../lib/autonomous-planner.mjs'
 import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
+import {createEmotionalState} from '../lib/emotional-state.mjs'
 import {createLifeWillingness} from '../lib/life-willingness.mjs'
 const scope='a'.repeat(16),clock=new Date(2026,11,20,12).getTime(),key=scope+':idle:2026-12-20'
 const raw=[{key:'message1',ts:clock-10_000,fromMe:false,kind:1,text:'主人刚才的话'},{key:'message2',ts:clock-5_000,fromMe:true,kind:1,text:'鱼的上一条话'}]
@@ -143,4 +144,100 @@ for(const variant of ['recovered','unavailable','revoked'])test('ordinary Life c
  if(variant==='revoked'){assert.equal(result.skipped,'life-decision-scope-changed');assert.equal(prompts.length,0)}
  else if(variant==='recovered'){assert.equal(prompts.length,1);assert.match(prompts[0],/owner-idle/)}
  else{assert.equal(prompts.length,0);assert.equal(result.skipped,'nothing-to-do')}
+})
+
+test('selected ordinary owner channels can share an independent thought and update actual simulated mood, not the raw ledger',async t=>{
+ for(const variant of ['main-reply','main-skip','main-invalid-feeling','main-released','dm-reply','dm-skip','dm-changed']){
+  await t.test(variant,async t=>{
+   const dir=temp(t),dm=variant.startsWith('dm'),messages=[],prompts=[],outbound=[],emotion=createEmotionalState({dataDir:dir,now:()=>clock})
+   let rows=raw.slice(),thoughts=[{id:'PRIVATE_LEDGER_ID',text:'我想弄明白等待和放下之间的区别。',createdAt:clock-100,updatedAt:clock-100}],reads=0,updates=0
+   const privateThought=thoughts[0].text,expression='有时候等待本身也让我想起很多事情，想和你随便聊聊。'
+   const cfg={masterEnabled:true,lifeAgentMode:'active',autonomousPlannerEnabled:true,autonomousPlannerDailyLimit:6,autonomousPlannerMinutes:5,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24,
+     mainSessionId:'home',mainSessionMemoryEnabled:true,mainSessionMemorySemanticEnabled:true,ownerSpontaneousChatEnabled:true,
+     ownerDmAgentEnabled:true,ownerDmSilenceFollowupEnabled:true,dmWatch:true,dmOwnerUid:'123'}
+   const session={id:'home',seq:5,deriveMessages:async()=>[{role:'assistant',source:{kind:'model'},content:[{type:'text',text:'主人还没有再次发来消息时的本人历史表达'}]}]}
+   const agent={id:'home',session,followup:async msg=>messages.push(msg)}
+   const stable=createMainSessionBridge({dataDir:dir,agents:{list:()=>[agent]},getConfig:()=>cfg,getAccountTag:()=>scope,getRecoveryGeneration:()=>3,now:()=>clock,getWatched:()=>[],getComments:()=>[],logger:{}})
+   t.after(()=>stable.stop())
+   const candidate=()=>stable.idleContactCandidate(scope,dm?'owner-dm':'main')
+   const planner=createAutonomousPlanner({dataDir:dir,now:()=>clock,getConfig:()=>cfg,getLifeAccountTag:()=>scope,getLifeAccountGeneration:()=>3,
+    getLifeState:()=>emotion.snapshot({includeHistory:false}),getLifeVoice:()=> '同一个拥有自己生活的鱼',
+    getRetainedThoughts:()=>thoughts.slice(),hasRetainedThoughts:()=>thoughts.length>0,updateRetainedThoughts:()=>({ok:true,changed:0}),
+    getLifeEvents:()=>[],getLifeEventStatus:()=>({}),getTodos:()=>[],
+    getOwnerChatReadiness:()=>{const c=candidate();return {...c,mainAvailable:!dm&&c.eligible,idleEligible:!dm&&c.eligible,idleSourceKey:!dm?c.sourceKey:undefined,
+      dmIdleEligible:dm&&c.eligible,dmIdleSourceKey:dm?c.sourceKey:undefined,channelContext:{main:{pending:false,lastOwnerInputAt:clock-10000,observedUnansweredExpressions:1}}}},
+    recordLifePrivateFeeling:({feeling,eventKey,isCurrent})=>{assert.equal(isCurrent(),true);updates++;return emotion.update({...feeling,eventKey,source:'life-reflection'})},
+    runOwnerChat:async input=>{
+      if(!dm)return stable.initiateOwnerChat({sourceKey:input.idleSourceKey,eventKind:'self-initiated',isCurrent:input.ownerContactTestCurrent,prepareOwnerContact:input.prepareOwnerContact,onOwnerFeeling:input.onOwnerFeeling})
+      return deliverOrdinaryOwnerDm({isCurrent:input.ownerContactTestCurrent,readConversation:async()=>{reads++;return rows},prepare:input.prepareOwnerContact,onOwnerFeeling:input.onOwnerFeeling,now:()=>clock,
+        checkText:()=>true,reserve:()=>stable.reserveOwnerContact({sourceKey:input.idleSourceKey,channel:'owner-dm'}),
+        settle:status=>stable.settleOwnerContact({sourceKey:input.idleSourceKey,status}),send:async(text,beforeDispatch)=>{assert.equal(await beforeDispatch(),true);outbound.push(text);return {ok:true,receiptId:'verified'}}})
+    },
+    invokeModel:async prompt=>{prompts.push(prompt);if(prompts.length===1){assert.match(prompt,/observedUnansweredExpressions/);return JSON.stringify({action:'talk_to_owner',id:dm?'owner-idle-dm':'owner-idle'})}
+      assert.ok(prompt.includes(privateThought));assert.doesNotMatch(prompt,/PRIVATE_LEDGER_ID/);assert.match(prompt,/自己愿意分享/);assert.match(prompt,/mood_update/)
+      if(variant==='main-released')thoughts=[]
+      if(variant==='dm-changed')rows=[...rows,{key:'latest',ts:clock,fromMe:false,kind:1,text:'新的回复'}]
+      const mood_update=variant==='main-invalid-feeling'?{mood:'sad',intensity:99}:{mood:'sad',intensity:2,additional_feelings:[{mood:'warm',intensity:1}]}
+      return JSON.stringify(variant.endsWith('skip')?{action:'skip',mood_update}:{action:'reply',text:expression,mood_update})
+    }, reflectionStatus:()=>({canAutoReflect:false,pending:0}),executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
+   const result=await planner.tick({force:true})
+   assert.equal(prompts.length,2,JSON.stringify(result))
+   const blocked=['main-released','dm-changed'].includes(variant),skip=variant.endsWith('skip')
+   if(blocked)assert.equal(result.result,'owner-chat-blocked',JSON.stringify(result))
+   else if(skip)assert.equal(result.result,'owner-chat-skipped',JSON.stringify(result))
+   else assert.equal(result.result,dm?'owner-chat-confirmed':'owner-chat-queued',JSON.stringify(result))
+   assert.equal(updates,blocked||variant==='main-invalid-feeling'?0:1)
+   assert.equal(emotion.snapshot().history.length,updates)
+   if(updates){assert.equal(emotion.snapshot().history[0].mood,'sad');assert.deepEqual(emotion.snapshot().history[0].additionalFeelings,[{mood:'warm',intensity:1}])}
+   if(blocked||skip){assert.equal(messages.length,0);assert.equal(outbound.length,0)}
+   else if(dm){assert.deepEqual(outbound,[expression]);assert.equal(messages.length,0)}
+   else {assert.equal(messages.length,1);assert.match(JSON.stringify(messages),new RegExp(expression));assert.doesNotMatch(JSON.stringify(messages),/PRIVATE_LEDGER_ID/);assert.ok(!JSON.stringify(messages).includes(privateThought))}
+   assert.equal(JSON.parse(readFileSync(join(dir,'autonomous-planner.json'),'utf8')).lifeRuns,2)
+   if(dm&&skip)assert.equal(reads,2)
+  })
+ }
+})
+
+for(const variant of ['quiet','mixed','disabled','revoked','omitted','invalid'])test('private life may naturally change mood without requiring an owner message: '+variant,async t=>{
+ const dir=temp(t),emotion=createEmotionalState({dataDir:dir,now:()=>clock}),prompts=[]
+ const cfg={masterEnabled:true,lifeAgentMode:'active',autonomousPlannerEnabled:true,autonomousPlannerDailyLimit:6,autonomousPlannerMinutes:5,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24,
+   mainSessionMemoryEnabled:true,mainSessionMemorySemanticEnabled:true,emotionSystemEnabled:variant!=='disabled'}
+ let generation=3,writes=0;const marker='独立想法，要不要再聊一会儿。',thoughts=[{id:'thought1',text:marker,createdAt:clock-100,updatedAt:clock-100}]
+ const planner=createAutonomousPlanner({dataDir:dir,now:()=>clock,getConfig:()=>cfg,getLifeAccountTag:()=>scope,getLifeAccountGeneration:()=>generation,
+  getLifeState:()=>emotion.snapshot({includeHistory:false}),getLifeVoice:()=> '同一个角色',
+  getRetainedThoughts:()=>thoughts,hasRetainedThoughts:()=>true,updateRetainedThoughts:()=>({ok:true,changed:0}),getLifeEvents:()=>[],getLifeEventStatus:()=>({}),getTodos:()=>[],
+  getOwnerChatReadiness:()=>({eligible:variant==='mixed',mainAvailable:variant==='mixed',idleEligible:variant==='mixed',idleSourceKey:key,
+    reason:'owner-contact-notification-pending',channelContext:{main:{pending:true,lastOwnerInputAt:clock-1000,observedUnansweredExpressions:1}}}),
+  recordLifePrivateFeeling:({feeling,eventKey,isCurrent})=>{assert.equal(isCurrent(),true);writes++;return emotion.update({...feeling,eventKey,source:'life-reflection'})},
+  runOwnerChat:async()=>assert.fail('private feeling must not contact owner'),invokeModel:async prompt=>{prompts.push(prompt);assert.match(prompt,/observedUnansweredExpressions/);assert.ok(prompt.includes(marker))
+    if(variant==='mixed'&&prompts.length===1)return JSON.stringify({action:'consider_inner_life'})
+    if(variant==='disabled'){assert.doesNotMatch(prompt,/【可选当前模拟感受】/);return JSON.stringify({action:'consider_inner_life'})}
+    assert.match(prompt,/【可选当前模拟感受】/)
+    if(variant==='revoked')generation++
+    return JSON.stringify({action:'consider_inner_life',...(variant==='omitted'?{}:{mood_update:{mood:'irritated',intensity:variant==='invalid'?4:1}})})
+  },reflectionStatus:()=>({canAutoReflect:false,pending:0}),executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false})})
+ const result=await planner.tick()
+ if(variant!=='revoked')assert.equal(result.result,'inner-life-considered',JSON.stringify(result))
+ assert.equal(writes,['quiet','mixed'].includes(variant)?1:0)
+ if(writes)assert.equal(emotion.snapshot().history[0].mood,'irritated')
+ assert.equal(prompts.length,variant==='mixed'?2:1)
+})
+
+test('production index adapter records only live current owner or solitude feelings using existing emotional ledger',t=>{
+ const dir=temp(t),emotionalState=createEmotionalState({dataDir:dir,now:()=>clock})
+ const cfg={masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',emotionSystemEnabled:true}
+ let generation=3,live=true,blocked=false,platform=true
+ const host=readFileSync(new URL('../index.js',import.meta.url),'utf8'),a=host.indexOf('    recordLifePrivateFeeling:'),b=host.indexOf('    getSubagentEpisodeContext:',a)
+ assert.ok(a>=0&&b>a)
+ const local='local:fixture',adapter=new Function('refreshCfg','accountBinding','cfg','isLocalOwnerContactScope','localOwnerContactScope','platformReady','automaticSession','trustedLifeAccountTag','emotionalState','return ({'+host.slice(a,b)+'})')(()=>{}, {generation:()=>generation,status:()=>({blocked})},cfg,s=>s===local,()=>local,()=>platform,{current:()=>true},()=>scope,emotionalState)
+ const record=(s,seq,eventKey)=>adapter.recordLifePrivateFeeling({scope:s,generation:seq,feeling:{mood:'warm',intensity:1},eventKey:Buffer.from(eventKey).toString('hex').padEnd(32,'0'),isCurrent:()=>live})
+ assert.equal(record(scope,3,'fixture1').ok,true)
+ blocked=true;assert.equal(record(scope,3,'fixture2').ok,false);blocked=false
+ generation++;assert.equal(record(scope,3,'fixture3').ok,false)
+ platform=false;assert.equal(record(scope,4,'fixture4').ok,false)
+ assert.equal(record(local,4,'fixture5').ok,true)
+ live=false;assert.equal(record(local,4,'fixture6').ok,false);live=true
+ cfg.emotionSystemEnabled=false;assert.equal(record(local,4,'fixture7').ok,false)
+ assert.equal(emotionalState.snapshot().history.length,2)
+ assert.ok(emotionalState.snapshot().history.every(x=>x.source==='life-reflection'))
 })
