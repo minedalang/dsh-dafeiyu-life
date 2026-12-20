@@ -3265,25 +3265,69 @@ dialog[open]::backdrop{opacity:1}
 <p class="muted">升级不会清空旧任务、记忆、好友关系或平台回执；旧「谷时刷视频」字段仅为历史兼容保留，无法重新启用。停止新生活决策<strong>不会撤销先前单独开启的社交自动发送授权</strong>，需要在社交页调整。</p>
 </div>
 </details>
-<div class="life-ocean-grid">
+<div class="life-ocean-grid" id="life-panorama" aria-labelledby="life-panorama-title">
+<header class="life-panorama-header"><div><h2 id="life-panorama-title">鱼鱼的生活全景</h2><p class="muted">此刻的行动与心境，以及可以回看的生活记录</p></div><span class="life-panorama-live" id="life-panorama-status" role="status">等待真实记录</span></header>
 <section class="life-behavior-card" aria-labelledby="life-behavior-title">
-<div class="life-behavior-header"><div><span class="page-eyebrow">LIFE ACTION MAP · 真实回执驱动</span><h3 id="life-behavior-title">🌳 鱼鱼的行动树</h3><p>从真实候选到 Life 选择，再到专业执行和回执。点亮路径有证据；流动光线仅在本轮实际进行时出现。</p></div></div>
+<details class="life-subdetails life-stage-details"><summary>查看行动细节</summary><div class="life-behavior-header"><div><span class="page-eyebrow">LIFE ACTION MAP · 真实回执驱动</span><h3 id="life-behavior-title">🌳 鱼鱼的行动树</h3><p>从真实候选到 Life 选择，再到专业执行和回执。点亮路径有证据；流动光线仅在本轮实际进行时出现。</p></div></div>
 <div class="life-behavior-status" id="life-behavior-status" role="status" aria-live="polite">正在读取真实决策记录…</div>
 <div class="life-action-origin" id="life-action-origin" role="status" aria-live="polite"><strong>行动来源</strong><span>等待本轮真实决策与来源证据…</span></div>
-<details class="life-subdetails life-stage-details"><summary>查看行动细节</summary><div class="life-choice-rail" id="life-choice-rail" aria-label="最近一轮决策实际进度">
+<div class="life-choice-rail" id="life-choice-rail" aria-label="最近一轮决策实际进度">
  <div class="life-choice-stage" data-stage="candidate"><small>01 · 发现机会</small><strong>等待可信候选</strong></div>
  <div class="life-choice-stage" data-stage="choice"><small>02 · 鱼鱼决定</small><strong>尚未决定</strong></div>
  <div class="life-choice-stage" data-stage="execute"><small>03 · 执行动作</small><strong>待执行</strong></div>
  <div class="life-choice-stage" data-stage="receipt"><small>04 · 核对结果</small><strong>尚无回执</strong></div>
-</div></details>
-<div class="life-tree-viewport"><svg id="life-behavior-tree" viewBox="0 0 970 400" role="img" aria-label="Life 五类基础行为与当前真实动作，动态入场"></svg></div>
-<div id="life-tree-video-target" class="life-tree-video-target" hidden><span>当前画面观察目标 · </span><a id="life-tree-video-link" target="_blank" rel="noopener noreferrer"></a><small id="life-tree-video-stage">正在等待可信视觉回执</small><button id="life-gallery-open-current" type="button" class="life-action life-sky" disabled>查看已核验画面</button></div>
+</div><div id="life-tree-video-target" class="life-tree-video-target" hidden><span>当前画面观察目标 · </span><a id="life-tree-video-link" target="_blank" rel="noopener noreferrer"></a><small id="life-tree-video-stage">正在等待可信视觉回执</small><button id="life-gallery-open-current" type="button" class="life-action life-sky" disabled>查看已核验画面</button></div>
 <div class="life-gallery-compact" id="life-gallery" aria-label="上一条已核验视频观察">
   <div><strong>最近一次已核验的视频画面</strong><span id="life-gallery-status" role="status">正在读取…</span></div>
   <button type="button" id="life-gallery-open-latest" class="life-action life-sky" disabled>查看拼图与时间线</button>
   <button type="button" id="life-gallery-refresh" class="life-action life-gallery-refresh" aria-label="刷新最近画面" title="刷新最近画面">↻ 刷新</button>
 </div>
+<div class="life-tree-legend"><span>◎ 五类常驻行为</span><span>◉ 真实选择与动作</span><span>≈ 运行中动态</span><span>✓ 结果须有真实回执</span></div>
+</details>
+<div class="life-tree-viewport"><svg id="life-behavior-tree" viewBox="0 0 970 400" role="img" aria-label="Life 五类基础行为与当前真实动作，动态入场"></svg></div>
 <details id="life-video-attempt-panel" class="life-visual-attempt-panel" hidden><summary>最近视觉尝试 <span>诊断记录 · 不代表已看懂</span></summary><div id="life-video-attempt-history" class="muted life-visual-attempt-history" role="status" aria-live="polite"></div></details>
+
+</section>
+<section class="life-now-emotion" aria-label="现在的心情">
+<div id="life-emotion-section" class="settings-section life-section"><div class="toolbar"><h4 style="margin:0">💗 鱼鱼现在的心情</h4><span id="emotion-status" class="live-badge">● 正在读取情绪状态</span></div>
+<p class="muted life-panorama-mood-note" title="角色模拟状态，不是生理测量或真实意识证明；活力、好奇心与社交意愿为生活状态。">心境与即时感受独立演变，均为角色模拟状态。</p>
+<div id="emotion-current" class="grid emotion-grid" aria-live="polite"></div>
+<details class="life-subdetails life-panorama-legacy-trend"><summary>其他生活状态趋势</summary><h4 class="mood-trend-heading">近期心情与生活状态</h4><div id="emotion-trend" class="emotion-trend" role="group" aria-label="近期心境、即时情绪与生活状态变化趋势"></div></details><details class="life-subdetails emotion-history-details"><summary>查看完整情绪记录</summary><div id="emotion-history" class="records records-scroll"></div><div id="emotion-agency-activity" class="emotion-trend" aria-live="polite"><strong>🐟 社交意愿与最近决策</strong><p class="muted">正在读取最近 7 天的意愿评估…</p></div>
+<div class="toolbar"><button id="emotion-reset" class="life-action life-amber">重置为平稳</button></div>
+</details></div>
+
+</section>
+<section class="life-panorama-flow" aria-labelledby="life-panorama-flow-title">
+  <div class="life-panorama-flow-head"><div><h3 id="life-panorama-flow-title">生活流</h3><p class="muted">行为、模拟心境、即时感受和自主想法共享时间坐标</p></div><div class="life-panorama-range" role="group" aria-label="生活全景时间范围"><button type="button" data-panorama-span="30" aria-pressed="false">30 分钟</button><button type="button" data-panorama-span="120" aria-pressed="true">2 小时</button><button type="button" data-panorama-span="1440" aria-pressed="false">24 小时</button><button type="button" data-panorama-span="10080" aria-pressed="false">7 天</button></div></div>
+  <div class="life-panorama-chart-meta"><strong id="life-panorama-range-label">等待真实时间记录</strong><div class="life-panorama-legend"><span style="--track-color:#338f83">探索与观察</span><span style="--track-color:#c67a9e">交流与关系</span><span style="--track-color:#967bbd">自主反思</span><span style="--track-color:#8197a7">生活安排</span></div></div>
+  <div class="life-panorama-chart-scroll" tabindex="0" aria-label="可横向滚动的生活全景"><svg id="life-panorama-chart" viewBox="0 0 1040 340" role="group" aria-label="生活记录时间轴，点击节点查看详情并定位"></svg></div>
+  <div class="life-panorama-scrub"><output id="life-panorama-cursor-label" for="life-panorama-cursor">此刻</output><input id="life-panorama-cursor" type="range" min="0" max="120" step="1" value="120" data-view-only aria-label="选择生活时间"><button type="button" id="life-panorama-now">回到现在</button></div>
+  <div class="life-panorama-caption"><span>● 保留　◇ 最近修订 · 点击节点查看详情 · 情绪连线不代表中间状态 · 日期级记录不绘制</span><button type="button" id="life-panorama-expand" aria-expanded="false" hidden>展开全部想法</button></div>
+<div class="life-now-timeline life-behavior-timeline" aria-label="生活流中的生活手账">
+<div id="life-timeline-section" class="settings-section life-section"><div class="journal-heading"><div><h4>生活手账</h4></div></div><div class="toolbar life-timeline-controls"><span class="life-timeline-live-dot" aria-hidden="true"></span><span class="life-timeline-update-state" id="life-timeline-update-state" role="status">实时同步 · 每 4 秒对账</span><select id="life-timeline-days" data-view-only aria-label="时间线范围"><option value="7">最近 7 天</option><option value="30" selected>最近 30 天</option><option value="90">最近 90 天</option></select><div class="journal-filter-row"><label for="life-panorama-journal-scope">显示</label><select id="life-panorama-journal-scope" data-view-only aria-label="生活手账显示范围"><option value="range">全景范围</option><option value="near">游标附近 ±15 分钟</option><option value="all">全部已读取记录</option></select><label for="life-journal-filter">事件类型</label><select id="life-journal-filter" data-view-only><option value="all">全部</option><option value="explore">探索与观察</option><option value="social">社交与关系</option><option value="emotion">心情变化</option><option value="reflection">自主反思</option><option value="choice">生活安排</option></select><span id="life-journal-filter-empty" class="muted" hidden>当前筛选没有记录</span></div></div>
+<p id="life-timeline-summary" class="muted" role="status" hidden></p>
+
+<div id="life-timeline-list" class="records records-scroll tall" aria-label="真实生活时间线滚动列表" aria-live="polite" aria-relevant="additions"></div></div>
+</div>
+  <details id="life-panorama-snapshot-panel" class="life-subdetails life-panorama-snapshot-panel"><summary><strong>状态快照</strong><span id="life-panorama-snapshot-time" class="life-panorama-snapshot-time">此刻</span></summary>
+  <div class="life-panorama-snapshot">
+    <article class="life-panorama-snapshot-card"><h4><span class="life-panorama-dot" style="--track-color:#338f83"></span>行为与回执</h4><div id="life-panorama-snapshot-action" class="life-panorama-snapshot-content"><p class="muted">正在读取生活记录…</p></div></article>
+    <article class="life-panorama-snapshot-card"><h4><span class="life-panorama-dot" style="--track-color:#bd8a47"></span>模拟心情</h4><div id="life-panorama-snapshot-mood" class="life-panorama-snapshot-content"><p class="muted">正在读取心情记录…</p></div></article>
+    <article class="life-panorama-snapshot-card life-inner-thoughts" aria-label="鱼鱼的自主意愿、独处与想法"><h4><span class="life-panorama-dot" style="--track-color:#967bbd"></span>自主保留的想法</h4>
+  <p id="life-inner-thought-status" role="status">正在读取鱼鱼主动保留的想法…</p>
+  <div id="life-inner-thought-list" class="life-inner-thoughts-list"></div>
+      <div id="life-panorama-thought-history" class="life-inner-thoughts-list" hidden></div>
+      <details class="life-subdetails life-panorama-evidence"><summary>自主意愿与保存证据</summary>
+  <p id="life-inner-receipt">正在读取最近独处记录…</p>
+  <p id="life-inner-coverage" role="status">正在读取独处候选及选择证据…</p>
+  <p id="life-owner-coverage" role="status">正在读取主动联系主人候选及选择证据…</p>
+  <p id="life-owner-intent" role="status">正在读取最近主动联系意愿…</p>
+      <p>只展示当前账本仍保留的内容；历史修订前正文、已放下想法与完整历史总数不可还原。没有记录不代表没有想法。</p></details></article>
+  </div>
+  </details>
+</section>
+
+</div>
 <div id="life-gallery-modal" class="life-gallery-overlay" role="dialog" aria-modal="true" aria-labelledby="life-gallery-modal-title" hidden>
 <div class="life-gallery-dialog"><div class="life-gallery-dialog-header"><div><span class="page-eyebrow">VIDEO OBSERVATION · VISUAL EVIDENCE</span><h3 id="life-gallery-modal-title">画面观察回放</h3><p id="life-gallery-modal-subtitle" class="muted">全局拼图与局部采样</p></div><button type="button" id="life-gallery-close" class="life-gallery-close" aria-label="关闭画面回放">✕</button></div>
 <div class="life-gallery-dialog-body"><div class="life-gallery-view-note">默认按视频时间浏览可点击的真实采样帧，也可切换查看不可点击的全局／局部原始拼图。选中画面的大图显示在下方。</div><div class="life-gallery-browser-head"><strong>画面浏览</strong><div class="life-gallery-mode-switch" role="group" aria-label="画面浏览模式"><button type="button" id="life-gallery-view-frames" aria-pressed="true">单帧时间线</button><button type="button" id="life-gallery-view-boards" aria-pressed="false">原始拼图</button><button type="button" id="life-gallery-view-analysis" aria-pressed="false">视觉结果</button></div></div><div id="life-gallery-grid" class="life-gallery-grid" aria-label="可选择的真实采样帧"></div><div id="life-gallery-boards" class="life-gallery-boards" aria-label="不可点击的原始全局与局部拼图" hidden></div><div id="life-gallery-analysis" class="neural-deep-fragments" hidden></div><div id="life-gallery-zoom" class="life-gallery-zoom" hidden><div class="life-gallery-zoom-tools"><strong>选中画面 · 单帧放大</strong><button type="button" id="life-gallery-back">收起大图</button></div><div class="life-gallery-image-stage"><img id="life-gallery-large-image" alt="选中采样画面的放大预览"/><canvas id="life-gallery-tile-canvas" hidden aria-label="单独放大的已采样视频帧"></canvas></div><p id="life-gallery-image-caption" class="muted"></p><section id="life-gallery-frame-result" class="neural-deep-fragment" aria-live="polite" hidden><div class="neural-deep-fragment-head"><b>本帧视觉结果</b><span>模型观察 · 未独立核实</span></div><p id="life-gallery-frame-result-text"></p></section></div></div>
@@ -3296,36 +3340,7 @@ dialog[open]::backdrop{opacity:1}
 </div>
 <div class="life-gallery-dialog-footer"><span>拼图与局部图保存 12 小时 · 只读回放</span><span>补看须实际重新解码并通过核验，模型解释不是客观事实；旧记忆不会直接覆盖</span></div></div>
 </div>
-<div class="life-tree-legend"><span>◎ 五类常驻行为</span><span>◉ 真实选择与动作</span><span>≈ 运行中动态</span><span>✓ 结果须有真实回执</span></div>
-<div class="life-inner-thoughts" aria-label="鱼鱼的自主意愿、独处与想法">
-  <h4>鱼鱼的自主意愿、独处与想法</h4>
-  <p id="life-inner-receipt">正在读取最近独处记录…</p>
-  <p id="life-inner-coverage" role="status">正在读取独处候选及选择证据…</p>
-  <p id="life-owner-coverage" role="status">正在读取主动联系主人候选及选择证据…</p>
-  <p id="life-owner-intent" role="status">正在读取最近主动联系意愿…</p>
-  <p id="life-inner-thought-status" role="status">正在读取鱼鱼主动保留的想法…</p>
-  <div id="life-inner-thought-list" class="life-inner-thoughts-list"></div>
-  <p>这里展示鱼鱼在自主生活中明确保留、尚未放下的想法，不是模型内部推理、聊天记录或自动日记。交流、探索、独处或休息时都可以自愿保留想法，也可以不留记录。候选、实际选择、想法保存与主人联系受理是不同的证据。</p>
-</div>
-
-</section>
-<section class="life-now-emotion" aria-label="现在的心情">
-<div id="life-emotion-section" class="settings-section life-section"><div class="toolbar"><h4 style="margin:0">💗 鱼鱼现在的心情</h4><span id="emotion-status" class="live-badge">● 正在读取情绪状态</span></div>
-<p class="muted">心情随经历变化；长期心境与多种即时感受可以同时存在、独立演进。活力、好奇心与社交意愿是生活状态。角色模拟状态，不是生理测量或真实意识证明。</p>
-<div id="emotion-current" class="grid emotion-grid" aria-live="polite"></div>
-<h4 class="mood-trend-heading">近期心情与生活状态</h4><div id="emotion-trend" class="emotion-trend" role="group" aria-label="近期心境、即时情绪与生活状态变化趋势"></div><details class="life-subdetails emotion-history-details"><summary>查看完整情绪记录</summary><div id="emotion-history" class="records records-scroll"></div><div id="emotion-agency-activity" class="emotion-trend" aria-live="polite"><strong>🐟 社交意愿与最近决策</strong><p class="muted">正在读取最近 7 天的意愿评估…</p></div>
-<div class="toolbar"><button id="emotion-reset" class="life-action life-amber">重置为平稳</button></div>
-</details></div>
-
-</section>
-</div>
-<div class="life-now-timeline life-behavior-timeline" aria-label="行动树关联的实时生活记录">
-<div id="life-timeline-section" class="settings-section life-section"><div class="journal-heading"><div><span class="page-eyebrow">LIFE JOURNAL · 真实经历</span><h3>鱼鱼的生活手账</h3></div></div><div class="toolbar life-timeline-controls"><span class="life-timeline-live-dot" aria-hidden="true"></span><span class="life-timeline-update-state" id="life-timeline-update-state" role="status">实时同步 · 每 4 秒对账</span><select id="life-timeline-days" data-view-only aria-label="时间线范围"><option value="7">最近 7 天</option><option value="30" selected>最近 30 天</option><option value="90">最近 90 天</option></select><div class="journal-filter-row"><label for="life-journal-filter">事件类型</label><select id="life-journal-filter" data-view-only><option value="all">全部</option><option value="explore">探索与观察</option><option value="social">社交与关系</option><option value="emotion">心情变化</option><option value="reflection">自主反思</option><option value="choice">生活安排</option></select><span id="life-journal-filter-empty" class="muted" hidden>当前筛选没有记录</span></div></div>
-<p id="life-timeline-summary" class="muted" role="status" hidden></p>
-
-<div id="life-timeline-list" class="records records-scroll tall" aria-label="真实生活时间线滚动列表" aria-live="polite" aria-relevant="additions"></div></div>
-</div>
-
+<dialog id="life-panorama-detail-dialog" class="action-confirm-dialog life-panorama-detail-dialog" aria-labelledby="life-panorama-detail-title"><div class="life-panorama-detail-head"><h3 id="life-panorama-detail-title">生活记录详情</h3><button type="button" id="life-panorama-detail-close" aria-label="关闭生活记录详情">关闭</button></div><div id="life-panorama-detail-content" class="life-panorama-detail-content"></div></dialog>
 <div id="life-now-recent" class="life-now-recent" aria-label="最近已确认的活动"></div>
 
 
@@ -4891,4 +4906,136 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
  #panel-plans .life-plan-overview-count{margin-left:0;max-width:100%;padding:3px 5px;white-space:normal;overflow-wrap:anywhere}
  #panel-plans .life-plan-overview-title{font-size:12px;overflow-wrap:anywhere}
 }
+</style>
+
+<style>
+/* Life panorama: one production surface, existing action tree above shared time tracks. */
+#panel-life-agent #life-panorama{--pan-accent:#267f76;--pan-soft:color-mix(in srgb,#4a9f94 7%,var(--panel));--pan-line:color-mix(in srgb,#7ca9a5 25%,var(--stroke));--pan-chart:color-mix(in srgb,#8bb3ad 5%,var(--panel));overflow:visible;min-width:0;border-color:var(--pan-line);border-radius:22px}
+#panel-life-agent .life-panorama-header{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:19px 22px;border-bottom:1px solid var(--pan-line);background:linear-gradient(105deg,color-mix(in srgb,#4a9f94 14%,var(--panel)),var(--panel) 85%);border-radius:21px 21px 0 0}
+#panel-life-agent .life-panorama-header h2{margin:0 0 3px;font-size:23px;color:var(--ink);letter-spacing:-.5px}
+#panel-life-agent .life-panorama-header p{margin:0;font-size:12px}
+#panel-life-agent .life-panorama-live{display:inline-flex;align-items:center;flex:none;gap:6px;font-size:11px;color:var(--muted);max-width:40%;text-align:right}
+#panel-life-agent .life-panorama-live::before{content:"";height:7px;width:7px;border-radius:50%;background:var(--muted);flex:none}
+#panel-life-agent .life-panorama-live[data-state=ready]::before{background:#40a792;box-shadow:0 0 0 4px #40a79220}
+#panel-life-agent #life-panorama>.life-behavior-card,#panel-life-agent #life-panorama>.life-now-emotion{padding:18px 22px;min-width:0;overflow:hidden}
+#panel-life-agent #life-panorama .life-tree-viewport{min-height:0;flex:initial;margin:6px 0;display:block;overflow-x:auto}
+#panel-life-agent #life-panorama .life-behavior-header h3{font-size:17px;margin:0 0 5px}
+#panel-life-agent #life-panorama .life-behavior-header .page-eyebrow{display:none}
+#panel-life-agent #life-panorama .life-behavior-header p{font-size:12px}
+#panel-life-agent .life-panorama-legacy-trend{margin:10px 0}
+#panel-life-agent .life-panorama-flow{grid-column:1/-1;padding:20px 22px;border-top:1px solid var(--pan-line);min-width:0}
+#panel-life-agent .life-panorama-flow-head,.life-panorama-chart-meta,.life-panorama-caption,.life-panorama-snapshot-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#panel-life-agent .life-panorama-flow-head h3,#panel-life-agent .life-panorama-snapshot-head h3{font-size:18px;margin:0}
+#panel-life-agent .life-panorama-flow-head p{font-size:12px;margin:3px 0 0}
+#panel-life-agent .life-panorama-range{display:flex;gap:3px;border:1px solid var(--pan-line);background:var(--pan-soft);border-radius:10px;padding:3px;flex-wrap:wrap}
+#panel-life-agent .life-panorama-range button{border:0;border-radius:7px;background:transparent;color:var(--muted);font-size:12px;padding:7px 10px;box-shadow:none}
+#panel-life-agent .life-panorama-range button[aria-pressed=true]{background:var(--panel);color:var(--pan-accent);font-weight:700;box-shadow:0 2px 8px #243e4512}
+#panel-life-agent .life-panorama-chart-meta{margin:15px 0 9px;font-size:12px}
+#panel-life-agent .life-panorama-legend{display:flex;flex-wrap:wrap;gap:7px 12px;color:var(--muted);font-size:11px}
+#panel-life-agent .life-panorama-legend span{display:flex;align-items:center;gap:5px}
+#panel-life-agent .life-panorama-legend span::before,.life-panorama-dot{content:"";display:inline-block;width:8px;height:8px;border-radius:3px;background:var(--track-color);flex:none}
+#panel-life-agent .life-panorama-chart-scroll{overflow-x:auto;border:1px solid var(--pan-line);border-radius:12px;background:var(--pan-chart);min-width:0;scrollbar-width:thin}
+#panel-life-agent #life-panorama-chart{width:100%;min-width:730px;height:auto;display:block;cursor:crosshair;touch-action:pan-x pan-y}
+#panel-life-agent #life-panorama-chart text{fill:var(--muted);font:11px system-ui,sans-serif;pointer-events:none}
+#panel-life-agent #life-panorama-chart .pan-axis{fill:var(--ink);font-size:12px;font-weight:700}
+#panel-life-agent #life-panorama-chart .pan-label{fill:var(--ink);font-size:10px}
+#panel-life-agent #life-panorama-chart [data-at]{cursor:pointer}
+#panel-life-agent #life-panorama-chart [data-at]:focus-visible{outline:2px solid var(--pan-accent);outline-offset:2px}
+#panel-life-agent .life-panorama-scrub{display:flex;align-items:center;gap:10px;margin-top:12px}
+#panel-life-agent .life-panorama-scrub input{flex:1;min-width:0;accent-color:var(--pan-accent);width:auto}
+#panel-life-agent .life-panorama-scrub output{font-size:12px;font-weight:700;color:var(--pan-accent);min-width:92px;font-variant-numeric:tabular-nums}
+#panel-life-agent .life-panorama-scrub button,.life-panorama-caption button{font-size:12px;padding:6px 10px;flex:none}
+#panel-life-agent .life-panorama-caption{font-size:11px;color:var(--muted);margin-top:8px}
+#panel-life-agent .life-panorama-caption button{border:0;background:transparent;color:var(--pan-accent);box-shadow:none}
+#panel-life-agent .life-panorama-snapshot-head{margin:18px 0 10px}
+#panel-life-agent .life-panorama-snapshot-time{background:var(--pan-soft);color:var(--pan-accent);font-size:12px;padding:4px 10px;border-radius:6px}
+#panel-life-agent .life-panorama-snapshot{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.25fr);gap:10px}
+#panel-life-agent .life-panorama-snapshot-card{border:1px solid var(--pan-line);border-radius:12px;padding:13px 14px;background:var(--panel);min-width:0;overflow-wrap:anywhere;margin:0;box-shadow:none}
+#panel-life-agent .life-panorama-snapshot-card h4{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:var(--muted);margin:0 0 9px}
+#panel-life-agent .life-panorama-snapshot-content strong{font-size:16px;line-height:1.5}
+#panel-life-agent .life-panorama-snapshot-content p{font-size:12px;line-height:1.55;margin:6px 0}
+#panel-life-agent .life-panorama-snapshot-card .life-inner-thoughts-list{max-height:270px;overflow:auto}
+#panel-life-agent .life-panorama-snapshot-card .life-inner-thought-row{padding:9px 10px;border:0;border-left:2px solid #967bbd;border-radius:4px;background:var(--pan-soft);overflow-wrap:anywhere;font-size:12px}
+#panel-life-agent .life-panorama-snapshot-card .life-inner-thought-row small{display:block;color:var(--muted);font-size:11px;margin-top:5px}
+#panel-life-agent #life-panorama :is(#life-inner-thought-list,#life-inner-thought-status,#life-panorama-thought-history,#life-panorama-expand,.record)[hidden]{display:none!important}
+#panel-life-agent #life-panorama-flow-title{scroll-margin-top:calc(var(--management-nav-offset,100px) + 12px)}
+#panel-life-agent .life-panorama-evidence{margin:9px 0 0;font-size:12px}
+#panel-life-agent #life-panorama>.life-now-timeline{grid-column:1/-1;padding:18px 22px;margin:0;border:0;border-top:1px solid var(--pan-line);border-radius:0 0 21px 21px;background:transparent;box-shadow:none}
+#panel-life-agent #life-panorama #life-timeline-section{padding:0;margin:0;border:0;box-shadow:none;background:transparent}
+#panel-life-agent .life-panorama-jump{font-size:11px;padding:4px 8px;margin:6px 0 0;color:var(--pan-accent);border-color:var(--pan-line)}
+#panel-life-agent #life-panorama .record[data-panorama-selected="true"]{border-color:#4aa899;background:var(--pan-soft)}
+@media(prefers-color-scheme:dark){#panel-life-agent #life-panorama{--pan-accent:#94dbcd;--pan-soft:color-mix(in srgb,#4a9f94 12%,var(--panel));--pan-chart:color-mix(in srgb,#4a9f94 6%,var(--panel))}}
+@media(max-width:950px){#panel-life-agent #life-panorama>.life-now-emotion{border-top:1px solid var(--pan-line);border-left:0}#panel-life-agent .life-panorama-snapshot{grid-template-columns:repeat(2,minmax(0,1fr))}#panel-life-agent .life-panorama-snapshot-card:last-child{grid-column:1/-1}}
+@media(max-width:580px){#panel-life-agent #life-panorama>.life-behavior-card,#panel-life-agent #life-panorama>.life-now-emotion,#panel-life-agent .life-panorama-header,#panel-life-agent .life-panorama-flow,#panel-life-agent #life-panorama>.life-now-timeline{padding:12px}#panel-life-agent .life-panorama-header h2{font-size:19px}#panel-life-agent .life-panorama-snapshot{grid-template-columns:1fr}#panel-life-agent .life-panorama-snapshot-card:last-child{grid-column:auto}#panel-life-agent .life-panorama-scrub output{min-width:62px;font-size:11px}#panel-life-agent .life-panorama-range button{padding:6px 8px}#panel-life-agent .life-panorama-live{max-width:37%;font-size:10px}}
+</style>
+<style>
+
+/* Chromium visual review: preserve the live action tree and compact the supporting emotion cards. */
+#panel-life-agent #life-panorama #emotion-current{grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;margin:10px 0}
+#panel-life-agent #life-panorama #emotion-current .emotion-card{grid-column:1/-1;min-width:0}
+#panel-life-agent #life-panorama #emotion-current .mood-atmosphere{min-height:0;padding:11px 13px;display:grid;grid-template-columns:1fr auto;align-items:center;gap:5px 10px}
+#panel-life-agent #life-panorama #emotion-current .mood-atmosphere .emotion-chip{margin:0;justify-self:start}
+#panel-life-agent #life-panorama #emotion-current .mood-atmosphere strong{font-size:19px;margin:0;text-align:right}
+#panel-life-agent #life-panorama #emotion-current .mood-atmosphere p{grid-column:1/-1;margin:0}
+#panel-life-agent #life-panorama #emotion-current .emotion-layer-card{grid-column:span 3;gap:3px 5px;padding:8px;border:1px solid var(--pan-line);background:var(--pan-soft)}
+#panel-life-agent #life-panorama #emotion-current .emotion-layer-card strong{font-size:13px;line-height:1.35;margin:0;overflow-wrap:anywhere}
+#panel-life-agent #life-panorama #emotion-current .emotion-layer-card>div:not(.emotion-meter){font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#panel-life-agent #life-panorama #emotion-current .emotion-feeling-card{padding:8px 9px;gap:4px 7px}
+#panel-life-agent #life-panorama #emotion-current .emotion-feeling-card strong{font-size:14px;margin:0}
+#panel-life-agent #life-panorama #emotion-current .emotion-metric-card{grid-column:span 2;grid-template-columns:1fr;align-content:start;gap:3px;padding:8px 7px;border:1px solid var(--pan-line);border-radius:9px;background:var(--pan-soft)}
+#panel-life-agent #life-panorama #emotion-current .emotion-metric-card strong{font-size:12px;margin:0}
+#panel-life-agent #life-panorama #emotion-current .emotion-metric-card>div:not(.emotion-meter){font-size:12px;font-weight:650;white-space:nowrap}
+#panel-life-agent #life-panorama #emotion-current .emotion-metric-card .muted{line-height:1.4;font-size:11px;overflow-wrap:anywhere}
+#panel-life-agent #life-panorama-chart [data-at]{pointer-events:bounding-box}
+#panel-life-agent #life-panorama-chart [data-at] text{pointer-events:visiblePainted}
+#panel-life-agent .life-panorama-snapshot{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:10px}
+#panel-life-agent .life-panorama-snapshot-card:last-child{grid-column:2;grid-row:1/span 2}
+#panel-life-agent .life-panorama-snapshot-content p{margin:4px 0}
+@media(max-width:580px){#panel-life-agent .life-panorama-snapshot{grid-template-columns:1fr}#panel-life-agent .life-panorama-snapshot-card:last-child{grid-column:auto;grid-row:auto}}
+@media(max-width:420px){#panel-life-agent #life-panorama #emotion-current .emotion-metric-card{grid-column:span 3}#panel-life-agent #life-panorama #emotion-current .emotion-metric-card:last-child{grid-column:1/-1}}
+</style>
+<style>
+/* Final life panorama: the action tree, its two folds and compact state are the upper block. */
+#panel-life-agent #life-panorama>.life-behavior-card,#panel-life-agent #life-panorama>.life-now-emotion{padding:12px 16px}
+#panel-life-agent #life-panorama .life-stage-details{margin:0 0 7px}
+#panel-life-agent #life-panorama .life-behavior-header{margin:8px 0 4px}
+#panel-life-agent #life-panorama .life-tree-viewport{margin:0}
+#panel-life-agent #life-panorama .life-visual-attempt-panel{margin:7px 0 0}
+#panel-life-agent #life-panorama .life-stage-details summary,#panel-life-agent #life-panorama .life-visual-attempt-panel summary{padding:7px 10px;min-height:0;font-size:13px}
+#panel-life-agent #life-panorama .life-panorama-header{padding:12px 16px}
+#panel-life-agent #life-panorama .life-panorama-mood-note{font-size:12px;margin:5px 0;line-height:1.4}
+#panel-life-agent #life-panorama #emotion-current{margin:5px 0;gap:5px}
+#panel-life-agent #life-panorama #emotion-current .mood-atmosphere{padding:7px 10px;gap:1px 6px}
+#panel-life-agent #life-panorama #emotion-current .mood-atmosphere strong{font-size:17px}
+#panel-life-agent #life-panorama #emotion-current .mood-atmosphere p{font-size:11px}
+#panel-life-agent #life-panorama #emotion-current .emotion-layer-card,#panel-life-agent #life-panorama #emotion-current .emotion-metric-card{padding:5px 6px;gap:3px}
+#panel-life-agent #life-panorama #emotion-current .emotion-metric-card{grid-template-columns:1fr auto}
+#panel-life-agent #life-panorama #emotion-current :is(.emotion-layer-card,.emotion-metric-card) .muted{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#panel-life-agent #life-panorama #emotion-current .emotion-feeling-card{padding:4px 6px;gap:2px 7px}
+#panel-life-agent #life-panorama #emotion-current .emotion-card .emotion-meter{height:5px;margin:0}
+#panel-life-agent #life-panorama .life-now-emotion .life-subdetails{margin:4px 0;padding:0}
+#panel-life-agent #life-panorama .life-now-emotion .life-subdetails>summary{padding:7px 10px;font-size:13px}
+#panel-life-agent #life-panorama .life-now-emotion .life-subdetails[open]{padding:0 10px 8px}
+#panel-life-agent #life-panorama .life-now-emotion .life-subdetails[open]>summary{padding-left:0}
+#panel-life-agent #life-panorama .life-panorama-flow{padding:13px 16px}
+#panel-life-agent #life-panorama .life-panorama-flow>.life-now-timeline{padding:12px 0 0;margin:12px 0 0;border:0;border-top:1px solid var(--pan-line);border-radius:0;background:transparent;box-shadow:none}
+#panel-life-agent #life-panorama .life-now-timeline .journal-heading{margin:0 0 4px;padding:0}
+#panel-life-agent #life-panorama .life-now-timeline .journal-heading h4{margin:0;font-size:15px}
+#panel-life-agent #life-panorama .life-now-timeline .life-timeline-controls{margin:3px 0 6px;gap:6px;flex-wrap:wrap}
+#panel-life-agent #life-panorama #life-timeline-list{max-height:360px}
+#panel-life-agent #life-panorama .life-panorama-snapshot-panel{margin:10px 0 0;border-color:var(--pan-line);padding:0}
+#panel-life-agent #life-panorama .life-panorama-snapshot-panel>summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px}
+#panel-life-agent #life-panorama .life-panorama-snapshot-panel>summary::before{content:"▸";color:var(--muted);font-size:13px}
+#panel-life-agent #life-panorama .life-panorama-snapshot-panel[open]>summary::before{content:"▾"}
+#panel-life-agent #life-panorama .life-panorama-snapshot-panel>summary .life-panorama-snapshot-time{margin-left:auto;font-size:11px}
+#panel-life-agent #life-panorama .life-panorama-snapshot-panel>.life-panorama-snapshot{padding:8px}
+#life-panorama-detail-dialog{width:min(520px,94vw);max-height:86vh;border-radius:18px;padding:16px;background:var(--panel);color:var(--ink);border:1px solid var(--stroke);overflow:auto}
+#life-panorama-detail-dialog::backdrop{background:#15283280;backdrop-filter:blur(2px)}
+#life-panorama-detail-dialog .life-panorama-detail-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+#life-panorama-detail-dialog .life-panorama-detail-head h3{margin:0;font-size:18px}
+#life-panorama-detail-dialog .life-panorama-detail-content{display:grid;gap:9px}
+#life-panorama-detail-dialog .life-panorama-detail-record{border:1px solid var(--stroke);border-radius:10px;padding:12px;overflow-wrap:anywhere}
+#life-panorama-detail-dialog .life-panorama-detail-record p{margin:5px 0;line-height:1.5}
+#life-panorama-detail-dialog .life-panorama-detail-record .toolbar{gap:6px;margin:7px 0 0}
+@media(max-width:580px){#panel-life-agent #life-panorama>.life-behavior-card,#panel-life-agent #life-panorama>.life-now-emotion,#panel-life-agent #life-panorama .life-panorama-flow{padding:10px}#panel-life-agent #life-panorama #emotion-current .emotion-metric-card,#panel-life-agent #life-panorama #emotion-current .emotion-metric-card:last-child{grid-template-columns:1fr;grid-column:span 2}#panel-life-agent #life-panorama .life-panorama-snapshot-panel>summary .life-panorama-snapshot-time{margin-left:0}}
 </style>

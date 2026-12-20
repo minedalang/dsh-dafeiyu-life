@@ -1,0 +1,91 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import vm from 'node:vm'
+const src=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8')
+const html=readFileSync(new URL('../lib/management-console.html',import.meta.url),'utf8')
+const start=src.indexOf('  const createLifePanoramaProjection='),mid=src.indexOf('  const lifePanorama=(()=>',start),end=src.indexOf('  let lifeTimelineFirstRead=',mid)
+const NOW=Date.UTC(2026,11,19,13,32),at=m=>NOW-m*60000
+const projection=vm.runInNewContext(src.slice(start,mid)+'\ncreateLifePanoramaProjection()')
+const clone=x=>JSON.parse(JSON.stringify(x))
+test('panorama shares original production surface; no duplicate behavior, emotion, thought or diary components',()=>{
+ const panel=html.slice(html.indexOf('<section id="panel-life-agent"'),html.indexOf('<section id="panel-plans"'))
+ const pos=id=>panel.indexOf('id="'+id+'"')
+ for(const id of ['life-panorama','life-behavior-tree','emotion-current','life-panorama-chart','life-inner-thought-list','life-timeline-list'])assert.equal(panel.match(new RegExp('id="'+id+'"','g'))?.length,1,id)
+ assert.ok(pos('life-panorama')<pos('life-behavior-tree')&&pos('life-behavior-tree')<pos('emotion-current')&&pos('emotion-current')<pos('life-panorama-chart')&&pos('life-panorama-chart')<pos('life-timeline-list')&&pos('life-timeline-list')<pos('life-inner-thought-list'))
+ assert.match(panel,/<div class="life-ocean-grid" id="life-panorama"/)
+ assert.match(panel,/<details id="life-panorama-snapshot-panel" class=/)
+ assert.doesNotMatch(panel,/<details[^>]*id="life-panorama-snapshot-panel"[^>]*\bopen\b/)
+ assert.match(panel,/data-panorama-span="120" aria-pressed="true"/)
+ assert.match(src,/request\(scope\?'\/emotion-state':'\/emotion-state\?view=current'/)
+ assert.match(src,/lifePanorama\.setDiary\(Array\.isArray\(data.rows\)/)
+ assert.match(src,/lifePanorama\.setThoughts\(rows\)/)
+ assert.doesNotMatch(src.slice(start,end),/request\(|fetch\(|localStorage|sessionStorage|innerHTML/)
+})
+test('projection preserves only actual timestamped diary records, original status wording and safe mood fields',()=>{
+ const diary=projection.diary([{at:at(2),type:'life-consider',label:'联系主人',title:'主人联系已受理',detail:'未确认送达',extra:'PRIVATE'},{at:at(3),type:'video',dateOnly:true,title:'DATE ONLY'},{at:at(6),type:'emotion',title:'情绪采样'},{at:'invalid',type:'life-rest',title:'INVALID'},{at:at(9),type:'life-rest',title:'自主选择休息'}])
+ assert.equal(diary.length,2);assert.equal(diary[1].detail,'未确认送达');assert.doesNotMatch(JSON.stringify(diary),/PRIVATE|DATE ONLY|INVALID/)
+ const events=projection.moodHistory([{at:new Date(at(10)).toISOString(),layerState:{status:'current',longTermMood:-12,shortTermValence:37,feelings:[{mood:'curious',intensity:82},{mood:'warm',intensity:51}]},state:{energy:63},preview:{incoming:'SECRET'},summary:'SECRET'},
+ {at:new Date(at(5)).toISOString(),source:'owner-reset',state:{energy:40}},
+ {at:new Date(at(9)).toISOString(),state:{energy:51}}])
+ assert.deepEqual(clone(events[0].feelings),{curious:82,warm:51});assert.equal(events[0].long,-12);assert.equal(events[0].short,37);assert.equal(events[1].long,null);assert.equal(events[2].energy,null);assert.doesNotMatch(JSON.stringify(events),/SECRET/)
+ assert.equal(projection.moodCurrent({enabled:false,layers:{status:'current',longTermMood:100}},NOW),null)
+})
+test('historical thought projection never reconstructs revised or removed content or future choices',()=>{
+ const rows=projection.thoughts([{id:'a',text:'当前修订正文',createdAt:at(60),updatedAt:at(20)},{id:'b',text:'第二条',createdAt:at(8),updatedAt:at(8)}])
+ assert.deepEqual(clone(projection.thoughtAt(rows,at(40))).map(x=>x.text),[null])
+ assert.deepEqual(clone(projection.thoughtAt(rows,at(10))).map(x=>x.text),['当前修订正文'])
+ assert.deepEqual(clone(projection.thoughtAt(rows,NOW)).map(x=>x.text),['第二条','当前修订正文'])
+ assert.equal(projection.thoughtAt(projection.thoughts([]),NOW).length,0)
+})
+class Element{
+ constructor(tag='',id=''){this.tagName=tag;this.id=id;this._text='';this.children=[];this.dataset={};this.attrs={};this.listeners={};this.hidden=false;this.value=''}
+ set textContent(v){this._text=String(v);this.children=[]}
+ get textContent(){return this._text+this.children.map(el=>el.textContent).join('')}
+ setAttribute(k,v){this.attrs[k]=String(v);if(k.startsWith('data-'))this.dataset[k.slice(5).replace(/-([a-z])/g,(_,m)=>m.toUpperCase())]=String(v)}
+ append(...els){for(const el of els){if(el.tagName==='fragment')this.children.push(...el.children);else this.children.push(el)}}
+ appendChild(el){this.append(el);return el}
+ replaceChildren(...els){this._text='';this.children=[];this.append(...els)}
+ addEventListener(k,fn){this.listeners[k]=fn}
+ contains(el){return this===el||this.children.some(c=>c.contains(el))}
+ querySelectorAll(sel){return this.children.flatMap(c=>[...((sel==='[data-pan-key]'&&c.dataset.panKey||sel==='[data-life-row-key]'&&c.dataset.lifeRowKey||sel.startsWith('.')&&c.className?.split(' ').includes(sel.slice(1))||sel==='button'&&c.tagName==='button')?[c]:[]),...c.querySelectorAll(sel)])}
+ querySelector(sel){return this.querySelectorAll(sel)[0]||null}
+ showModal(){this.open=true} close(){this.open=false;this.listeners.close?.()}
+ focus(){} scrollIntoView(){}
+}
+test('actual panorama renderer: range, timestamp selection, journal linkage, expiry, evidence failure and clear',()=>{
+ const ids=Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(x=>[x[1],new Element('div',x[1])]))
+ ids['life-panorama-journal-scope'].value='range'
+ const buttons=[30,120,1440,10080].map(n=>{const el=new Element('button');el.dataset.panoramaSpan=String(n);return el})
+ const node=(tag,value='',cls='')=>{const el=new Element(tag);el.className=cls;el.textContent=value;return el}
+ let filters=0;let message='';let opened=[];let matching=true
+ class Clock extends Date{static now(){return NOW}}
+ const ctx={document:{createElementNS:(_,tag)=>new Element(tag),createDocumentFragment:()=>new Element('fragment'),querySelectorAll:()=>buttons,activeElement:null},$:(id)=>ids[id],Date:Clock,node,add:(el,...child)=>{el.append(...child);return el},info:v=>node('p',v),window:{matchMedia:()=>({matches:true})},applyJournalFilter:()=>{filters++},message:s=>message=s,galleryForTimelineButton:b=>matching&&b.dataset.galleryId==='a'.repeat(32)?{id:b.dataset.galleryId,images:[{file:'fixture.jpg'}]}:null,openLifeGallery:r=>opened.push(r.id),closeLifeGallery:()=>opened.push('close')}
+ const ui=vm.runInNewContext(src.slice(start,end)+'\nlifePanorama',ctx)
+ const chart=ids['life-panorama-chart'],history=ids['life-panorama-thought-history']
+ ui.setDiary([{id:'video-a',at:at(10),type:'life-visual',label:'视频观察',title:'精确的观察'},{id:'video-b',at:at(20),type:'life-visual',label:'视频观察',title:'别的观察'},{at:at(60),type:'life-consider',label:'主动交流',title:'主 Session 已受理',detail:'未确认送达'},{at:at(90),type:'life-read',title:'公开资料'},{at:at(45),type:'video',dateOnly:true,title:'不绘制'}])
+ ui.setMood({enabled:true,layers:{status:'current',longTermMood:10,shortTermValence:32,feelings:[{mood:'curious',intensity:72}]},history:[{at:new Date(at(70)).toISOString(),layerState:{status:'current',longTermMood:-5,shortTermValence:25,feelings:[]},state:{energy:50}}]})
+ ui.setThoughts([{id:'r',createdAt:at(110),updatedAt:at(30),text:'<img onerror=alert(1)>当前版本'}])
+ assert.match(chart.textContent,/行为与回执/);assert.doesNotMatch(chart.textContent,/不绘制/);assert.match(ids['life-panorama-status'].textContent,/已读取/)
+ assert.equal(history.hidden,true)
+ const modal=ids['life-panorama-detail-dialog'],content=ids['life-panorama-detail-content']
+ const videoCard=new Element('article');videoCard.dataset.lifeRowKey='video-a';const videoButton=new Element('button');videoButton.className='life-timeline-gallery-open';videoButton.dataset.galleryId='a'.repeat(32);videoButton.dataset.replayState='ready';videoButton.disabled=false;videoCard.append(videoButton);ids['life-timeline-list'].append(videoCard)
+ const secondCard=new Element('article');secondCard.dataset.lifeRowKey='video-b';const secondButton=new Element('button');secondButton.className='life-timeline-gallery-open';secondButton.disabled=true;secondButton.dataset.replayState='expired';secondButton.textContent='已超过保留期';secondCard.append(secondButton);ids['life-timeline-list'].append(secondCard)
+ const clickAt=at=>{const n=chart.querySelectorAll('[data-pan-key]').find(el=>el.dataset.panKey.startsWith('action-'+at+'-'));assert.ok(n);chart.listeners.click({target:{closest:()=>n}})}
+ clickAt(at(10));assert.deepEqual(opened,['a'.repeat(32)]);assert.notEqual(modal.open,true)
+ clickAt(at(20));assert.equal(modal.open,true);assert.match(content.textContent,/别的观察/);assert.match(content.textContent,/已超过保留期/);assert.equal(opened.length,1);modal.close()
+ matching=false;clickAt(at(10));assert.equal(modal.open,true);assert.match(content.textContent,/精确的观察/);assert.equal(opened.length,1);modal.close();matching=true
+ const target=chart.querySelectorAll('[data-pan-key]').find(el=>el.dataset.panKey.startsWith('action-'+at(60)+'-'))
+ assert.ok(target);assert.equal(target.attrs['pointer-events'],'bounding-box')
+ const hit=target.children.find(el=>el.tagName==='rect'&&el.attrs.fill==='transparent');assert.ok(hit);assert.equal(hit.attrs['pointer-events'],'all')
+ chart.listeners.click({target:{closest:()=>target}});assert.equal(ids['life-panorama-journal-scope'].value,'near');assert.match(ids['life-panorama-snapshot-action'].textContent,/主 Session 已受理/);assert.equal(modal.open,true);assert.match(content.textContent,/未确认送达/);modal.close()
+ const revised=chart.querySelectorAll('[data-pan-key]').find(el=>el.dataset.panKey==='revised-0');chart.listeners.click({target:{closest:()=>revised}});assert.match(content.textContent,/当前版本/);modal.close();const created=chart.querySelectorAll('[data-pan-key]').find(el=>el.dataset.panKey==='created-0');chart.listeners.click({target:{closest:()=>created}});assert.match(content.textContent,/修订前正文未保留/);assert.doesNotMatch(content.textContent,/当前版本/);modal.close()
+ ui.jump(at(60));assert.equal(ids['life-panorama-journal-scope'].value,'near');assert.equal(history.hidden,false);assert.equal(ids['life-inner-thought-list'].hidden,true);assert.match(history.textContent,/修订前正文未保留/);assert.doesNotMatch(history.textContent,/当前版本/)
+ assert.match(ids['life-panorama-snapshot-action'].textContent,/未确认送达/);assert.match(ids['life-panorama-snapshot-mood'].textContent,/长期心境 -5/);assert.equal(ui.journalVisible(at(90)),false)
+ ui.jump(at(20));assert.match(history.textContent,/<img onerror=alert\(1\)>当前版本/);assert.match(ids['life-panorama-snapshot-mood'].textContent,/最近样本/)
+ buttons[0].listeners.click();assert.equal(ids['life-panorama-cursor'].max,'30')
+ ui.jump(at(10000));assert.equal(ids['life-panorama-cursor'].max,'10080');ui.jump(at(15000));assert.match(message,/超出了/)
+ ui.setThoughts([]);assert.doesNotMatch(chart.textContent,/当前版本/);assert.doesNotMatch(history.textContent,/当前版本/)
+ ui.setMood(null);ui.setDiary(null);assert.match(ids['life-panorama-snapshot-action'].textContent,/暂不可读/);assert.equal(ui.journalVisible(at(60)),false)
+ ui.clear();assert.match(ids['life-panorama-status'].textContent,/等待真实记录/);assert.equal(history.hidden,true);assert.ok(filters>0)
+})

@@ -123,7 +123,9 @@ test('顶部提示栏按三种真实用户状态展示正确动作，不让新�
       setAttribute(name,value){this.attributes[name]=String(value)},appendChild(child){child.parentElement=this},after(child){child.parentElement=null},before(child){child.parentElement=null}})
     return nodes.get(id)
   }
+  let panoramaClears=0
   const context={
+    lifePanorama:{clear(){panoramaClears++}},lifeInnerRead:0,renderLifeInnerThoughts(){},renderLifeInnerReceipt(){},renderLifeOwnerIntent(){},renderLifeChoiceCoverage(){},
     syncFavoriteNav:()=>{},syncSharedLifeBanner:()=>{},onboarding:null,quickOptions:null,localEmbeddingEnabled:false,mobileViewOnly:false,firstNavigation:true,active:'firststart',tabNames:['firststart','models','home','life','social','life-agent','plans','backup'],
     guidePreview:false,settingDrafts:new Set(),$:element,document:{documentElement:element('html'),querySelector:selector=>element(selector)}
   }
@@ -191,7 +193,9 @@ test('顶部提示栏按三种真实用户状态展示正确动作，不让新�
   assert.equal(element('fs-quick-ack').hidden,true)
   assert.equal(element('[data-tab="life"]').hidden,false,'独立记忆不受模型验证失效影响')
   const local={...fresh,localMemoryReady:true,capabilities:{ok:true,available:true,active:{platform:false,autonomous:false,persona:false,automaticMemory:false,bridge:false},requested:{platform:false,autonomous:false,persona:false,automaticMemory:false,bridge:false},revision:1,restartRequired:false}}
+  const beforeScopeLoss=panoramaClears
   show({...old,capabilities:local.capabilities})
+  assert.ok(panoramaClears>beforeScopeLoss,'关闭平台生活能力时必须清除全景投影')
   assert.equal(element('management-shell').dataset.platform,'off')
   for(const tab of ['social','life-agent','plans','backup'])assert.equal(element(`[data-tab="${tab}"]`).hidden,true)
   for(const tab of ['home','models','life','firststart'])assert.equal(element(`[data-tab="${tab}"]`).hidden,false)
