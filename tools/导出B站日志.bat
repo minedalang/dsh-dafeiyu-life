@@ -186,6 +186,10 @@ EXCLUDED_DIRS = {'node_modules', '.git', '.cache', '.hf-cache', 'uv-cache', 'uv-
 AUTH_NAME = re.compile(r'(^|[-_.])(cookies?|credentials?|secrets?|passwords?|access[-_]?token|refresh[-_]?token|api[-_]?key|auth[-_]?token|sessdata|bili_jct)([-_.]|$)', re.I)
 AUTH_KEY = re.compile(r'cookie|credential|password|secret|access.?token|refresh.?token|api.?key|authorization|sessdata|bili.?jct|(^|[_.-])token$', re.I)
 DB_FILE = re.compile(r'\.(sqlite3?|db)(-wal|-shm|-journal)?$', re.I)
+# Standalone BAT works without the installed JS package. These are the current
+# lib/episodic-limits.mjs authority limits; the export regression verifies parity.
+EPISODIC_MAX_EPISODES = 16000
+EPISODIC_MAX_FILE_BYTES = 24*1024*1024
 EPISODIC_DB = 'episodic-v1.sqlite3'
 EPISODIC_REL = 'life-memory/' + EPISODIC_DB
 EPISODIC_LOCATOR = {'format':'dafeiyu-episodic-sqlite','version':1,'database':EPISODIC_DB}
@@ -685,10 +689,10 @@ if trace_root.is_dir():
                 owner_expression_history[s['code']]+=1
                 count=s.get('provided')
                 if s['code']=='recovered' and isinstance(count,int) and not isinstance(count,bool) and 0<=count<=9007199254740991:owner_expression_recovered+=count
-            if s.get('type')=='context-evidence' and s.get('kind') in ('private-inner-experiences','inner-life-persistence','retained-thoughts','recognition-update','owner-expression-recall','owner-self-thoughts','owner-private-feeling','inner-private-feeling'):
+            if s.get('type')=='context-evidence' and s.get('kind') in ('private-inner-experiences','inner-life-persistence','retained-thoughts','recognition-update','owner-expression-recall','owner-self-thoughts','owner-private-feeling','inner-private-feeling','thought-draft'):
                 # Only original finite diagnostic codes, never model text.
                 label=s.get('code')
-                if label in ('offered-after-choice','not-expanded-budget-or-scope','not-delivered','response-unavailable','format-rejected','scope-changed','saved','rejected','unknown','not-requested','not-applicable','not-attempted','offered','offered-empty','recorded','not-proposed','empty-updates','reference-changed','scope-or-format-rejected','storage-busy','storage-unavailable','write-rejected','write-outcome-unknown','omitted','duplicate','unavailable','not-offered'):
+                if label in ('offered-after-choice','not-expanded-budget-or-scope','not-delivered','response-unavailable','format-rejected','scope-changed','saved','rejected','unknown','not-requested','not-applicable','not-attempted','offered','offered-empty','recorded','not-proposed','empty-updates','reference-changed','scope-or-format-rejected','storage-busy','storage-unavailable','write-rejected','write-outcome-unknown','omitted','duplicate','unavailable','not-offered','prepared'):
                     inner_evidence[s['kind']+'/'+label]+=1
         # A capped trace may have a code-only summary of the actual emitted
         # menu/choice records. Use complete counts once, not prefix + summary.
@@ -829,6 +833,9 @@ for f in [root/'duty.log',root/'duty.log.1']:
                     if field_match:
                         for field in set(field_match.group(1).split(',')) & {'talker_id','unread_count','duplicate_talker_id','last_msg.timestamp'}:
                             dm_list_validation[field]+=1
+                    # Closed shape enum; never collect a numeric UID or raw payload.
+                    shape=re.search(r'UID形态=(zero-number|negative-number|positive-number)(?:；|,|\s|$)',line)
+                    if shape:dm_list_validation['talker_id/'+shape.group(1)]+=1
                 if '安全保护：家目录 Python MCP 与当前安装包的已审脚本不同' in line:
                     mcp_integrity_counts['gate-refused']+=1
                     if ':matches-recorded-shipped' in line:mcp_integrity_counts['recorded-shipped-mismatch']+=1
@@ -1401,7 +1408,7 @@ if full_memory:
             with closing(sqlite3.connect(archived.resolve().as_uri()+'?mode=ro',uri=True)) as db:
                 count, size = db.execute('SELECT count(*),coalesce(sum(length(CAST(body AS BLOB))),0) FROM episodic_rows').fetchone()
                 meta = db.execute('SELECT length(CAST(body AS BLOB)) FROM episodic_meta WHERE singleton=1').fetchone()
-                if meta is None or count > 3200 or size + meta[0] > 8*1024*1024:
+                if meta is None or count > EPISODIC_MAX_EPISODES or size + meta[0] > EPISODIC_MAX_FILE_BYTES:
                     raise ValueError('snapshot capacity')
                 metadata = json.loads(db.execute('SELECT body FROM episodic_meta WHERE singleton=1').fetchone()[0])
                 if not isinstance(metadata,dict) or metadata.get('version') != 1 or not isinstance(metadata.get('archiveKeys'),list) or 'episodes' in metadata:

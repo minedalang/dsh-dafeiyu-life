@@ -41,6 +41,11 @@ test('partial list isolates malformed/unsafe and both duplicate UIDs; legacy str
  data={session_list:[row(0)]}
  assert.deepEqual(await listSessions(credential,{...options,onListCoverage:c=>coverage=c}),[])
  assert.equal(coverage.complete,false);assert.equal(success,1)
+ assert.match(coverage.diagnostic,/UID形态=zero-number/)
+ data={session_list:[row(-778899),row(43)]}
+ assert.deepEqual((await listSessions(credential,{...options,onListCoverage:c=>coverage=c})).map(x=>x.uid),[43])
+ assert.match(coverage.diagnostic,/UID形态=negative-number/);assert.doesNotMatch(coverage.diagnostic,/778899/)
+ assert.equal(coverage.complete,false);assert.equal(success,1);assert.equal(cursor,stamp*1000)
  data={};coverage=null
  await assert.rejects(listSessions(credential,{...options,onListCoverage:c=>coverage=c}),/未将缺失列表解释为空/)
  assert.equal(coverage,null)

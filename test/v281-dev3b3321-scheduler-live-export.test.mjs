@@ -612,3 +612,34 @@ test('malformed configuration and contact cursor summaries stay partial without 
  assert.equal(read('dm-inbound-outcomes.json').recordedContacts,1);
  assert.ok(existsSync(join(out,'_diagnostics','memory-export-coverage.json')));
 });
+
+test('standalone BAT validates real expanded episodic SQLite against the current authority limit without accepting overflow',async t=>{
+ const {EPISODIC_MAX_EPISODES,EPISODIC_MAX_FILE_BYTES}=await import('../lib/episodic-limits.mjs')
+ const count=python.match(/^EPISODIC_MAX_EPISODES = (\d+)$/m),size=python.match(/^EPISODIC_MAX_FILE_BYTES = (\d+)\*1024\*1024$/m)
+ assert.equal(Number(count?.[1]),EPISODIC_MAX_EPISODES);assert.equal(Number(size?.[1])*1024*1024,EPISODIC_MAX_FILE_BYTES)
+ const {DatabaseSync}=await import('node:sqlite')
+ const {EPISODIC_SQLITE_LOCATOR}=await import('../lib/episodic-sqlite-migration.mjs')
+ for(const mode of ['expanded','count-over','bytes-over','identity-mismatch']){
+  const total=mode==='expanded'?3351:mode==='count-over'?EPISODIC_MAX_EPISODES+1:1
+  const result=await helper(t,'',{full:true,prepare:({duty})=>{
+   const folder=join(duty,'life-memory');mkdirSync(folder)
+   writeFileSync(join(folder,'episodic.json'),JSON.stringify(EPISODIC_SQLITE_LOCATOR))
+   const db=new DatabaseSync(join(folder,EPISODIC_SQLITE_LOCATOR.database))
+   try{
+    db.exec('CREATE TABLE episodic_rows(id TEXT PRIMARY KEY, position INTEGER, body TEXT);CREATE TABLE episodic_meta(singleton INTEGER PRIMARY KEY, body TEXT);')
+    db.prepare('INSERT INTO episodic_meta VALUES(1,?)').run(JSON.stringify({version:1,archiveKeys:[],associations:[],pendingVisualDetails:[]}))
+    const insert=db.prepare('INSERT INTO episodic_rows VALUES(?,?,?)');db.exec('BEGIN')
+    for(let i=0;i<total;i++){
+      const id='synthetic-'+i
+      insert.run(id,i,JSON.stringify({id:mode==='identity-mismatch'?'wrong':id,kind:'experience',text:mode==='bytes-over'?'x'.repeat(EPISODIC_MAX_FILE_BYTES):'synthetic experience'}))
+    }
+    db.exec('COMMIT')
+   }finally{db.close()}
+  }})
+  const coverage=result.read('memory-export-coverage.json'),manifest=result.read('sqlite-snapshot-manifest.json')
+  assert.equal(manifest.databaseStatuses[0].status,'ok',mode)
+  assert.equal(coverage.complete,mode==='expanded',mode)
+  if(mode==='expanded'){assert.equal(coverage.episodic.episodes,total);assert.equal(coverage.episodic.authority,'sqlite')}
+  else {assert.equal(coverage.episodic.authority,'unverified');assert.ok(coverage.errors.some(e=>e.reason==='episodic-snapshot-unverified'),mode)}
+ }
+})

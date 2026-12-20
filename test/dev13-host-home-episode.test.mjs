@@ -2302,3 +2302,52 @@ for(const variant of ['skip','confirmed'])test('existing exploration can choose 
  assert.ok(original);assert.notEqual(original.status,'completed');assert.notEqual(original.status,'abandoned')
  assert.equal(r.events.status().timeline[0].continuationResultCode,result.continuation.reason)
 }))
+
+for(const mode of ['keep','rewrite','discard','budget','invalid-private','invalid-draft','revoked','no-auto-revise'])test('chosen ordinary solitude interprets an unpersisted thought on its own rather than saving the planning reason: '+mode,()=>temp(async dir=>{
+ let r,privateCalls=0,storedBefore
+ const draft='那只纸飞机突然像一只笨笨的鸟。',final='刚才那只纸飞机落下来的样子有点好笑。'
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>r?.clock||T})
+ r=innerLifeRig(dir,{seed:mode==='no-auto-revise',limit:mode==='budget'?1:24,extra:{
+  beginDecisionTrace:o=>trace.begin(o),
+  getOwnerChatReadiness:()=>({eligible:true,idleEligible:true,idleSourceKey:scope+':idle:fixture'})
+ },reply:({p,store,revokeGeneration})=>{
+  if(!p.startsWith('【Life 自主选择后的私域独处】')){
+   assert.match(p,/而非对生活行为的理由/);assert.match(p,/不必把每个念头变成以后要做/)
+   storedBefore=store.retainedThoughts(scope)
+   return {action:'consider_inner_life',intention_updates:mode==='invalid-draft'?[{op:'retain',text:draft,unexpected:true}]:mode==='no-auto-revise'?[{op:'release',id:storedBefore[0].id}]:[{op:'retain',text:draft}]}
+  }
+  privateCalls++;assert.deepEqual(store.retainedThoughts(scope),storedBefore)
+  assert.match(p,/独处是自己的生活时间/);assert.match(p,/不必总结/)
+  if(mode==='invalid-draft')assert.ok(!p.includes(draft))
+  else {assert.match(p,/备选念头（尚未保存）/);if(mode!=='no-auto-revise')assert.ok(p.includes(draft))}
+  if(mode==='revoked')revokeGeneration()
+  if(mode==='invalid-private')return {action:'skip',intention_updates:[{op:'retain',text:final}]}
+  if(mode==='keep'||mode==='rewrite'||mode==='revoked')return {action:'consider_inner_life',intention_updates:[{op:'retain',text:mode==='keep'?draft:final}]}
+  return {action:'consider_inner_life'}
+ }})
+ const result=await r.planner.tick()
+ assert.equal(privateCalls,mode==='budget'?0:1,JSON.stringify(result));assert.equal(r.calls,mode==='budget'?1:2)
+ assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),mode==='keep'?[draft]:mode==='rewrite'?[final]:mode==='no-auto-revise'?[r.marker]:[])
+ assert.equal(r.external,0)
+ const data=trace.list().runs[0]
+ assert.doesNotMatch(JSON.stringify(data),new RegExp(draft+'|'+final))
+ assert.equal(data.steps.filter(x=>x.kind==='thought-draft'&&x.code==='prepared').length,mode==='invalid-draft'?0:1)
+ assert.equal(data.steps.filter(x=>x.kind==='thought-draft'&&x.code==='offered-after-choice').length,['invalid-draft','budget'].includes(mode)?0:1)
+ if(mode!=='revoked')assert.equal(data.innerLife.persistence,['keep','rewrite'].includes(mode)?'saved':['budget','invalid-private'].includes(mode)?'not-attempted':'not-requested')
+}))
+
+test('Episode chooses solitude, gives the unpersisted candidate only to the original private step, and may decline it',()=>temp(async dir=>{
+ const old='以前有一点好奇木头的纹路',draft='木桌那条纹路像一条河。';let r,seen=false
+ r=rig(dir,{native:true,primaryChoice:()=>({action:'browse_home'}),seedThoughts:[old],choices:['consider_inner_life'],searchMemory:{
+  getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req)
+ },onContinuationPrompt:(p,action)=>{
+  if(p.startsWith('【Life 自主选择后的私域独处】')){
+   seen=true;assert.match(p,/备选念头（尚未保存）/);assert.ok(p.includes(draft));assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),[old])
+   return {action:'consider_inner_life'}
+  }
+  assert.match(p,/consider_inner_life/);return {action:'consider_inner_life',intention_updates:[{op:'retain',text:draft}]}
+ }})
+ const result=await r.planner.tick()
+ assert.equal(seen,true,JSON.stringify(result));assert.equal(r.modelCalls,3);assert.deepEqual(r.calls,['home']);assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),[old])
+ assert.equal(result.continuation.reason,'inner-life-considered');assert.equal(result.thoughtReceipt.status,'not-requested')
+}))

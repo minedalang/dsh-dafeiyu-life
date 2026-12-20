@@ -848,7 +848,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   menu -.->|合格普通选择、续章及本地；未隔离直接措辞菜单例外| retainOnly149
   thoughtLedger135 -.->|当前 scope 快照及遗忘核验| retainOnly149
   retainOnly149 -.->|内部动机，仅结构化选择交接| menu
-  retainOnly149 -.->|原 updateThoughts 原子核验和结算| thoughtLedger135
+  retainOnly149 -.->|非混合选独处的合法自愿更新，原 updateThoughts| thoughtLedger135
   privateParams160["已选择准确公开或授权来源后独立准备自由文字；旧想法或本轮第一次提议同样隔离；原额度；失败不发"]
   menu -.->|需要自由参数时| privateParams160
 %% @code privateParams160 | lib/autonomous-planner.mjs | const prepareIsolatedChoice=
@@ -910,3 +910,13 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code ownerPrivate166 | lib/main-session-bridge.mjs | ownerDraft
 %% @code lifeFeeling166 | index.js | recordLifePrivateFeeling:
 %% @code lifeFeeling166 | lib/autonomous-planner.mjs | const settlePrivateFeeling=
+
+%% §7.167 普通混合选择独处后候选不提前保存，只由原私域模型独立决定。
+  thoughtDraft167["选中独处：当轮可选念头仅内存备选｜已有想法引用与当前性再核验"]
+  retainOnly149 -.->|混合选择独处，尚未保存| thoughtDraft167
+  thoughtDraft167 -.->|原私域调用决定留、改或略过；不足不保存| quietOwner84
+  quietOwner84 -.->|最终合法自愿更新，原账本结算| thoughtLedger135
+  thoughtDraft167 -.->|仅有限匿名码，非保存回执| innerClosure161
+%% @code thoughtDraft167 | lib/autonomous-planner.mjs | const prepareThoughtDraft=
+%% @code thoughtDraft167 | lib/autonomous-planner.mjs | thoughtDraft.isCurrent()
+%% @code thoughtDraft167 | lib/life-opportunities.mjs | export const thoughtTextSafe=

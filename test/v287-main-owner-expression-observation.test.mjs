@@ -459,7 +459,7 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
   mkdirSync(trace,{recursive:true});mkdirSync(opinions,{recursive:true})
   writeFileSync(join(duty,'duty.log'),[
     'DM poll failed: 私信会话列表结构不完整，保留上次发现位置',
-    'DM poll failed: 私信会话列表结构不完整，保留上次发现位置; talker_id类型=number, 格式有效=true, 安全整数=false；校验失败=talker_id [scanSource=discovery]',
+    'DM poll failed: 私信会话列表结构不完整，保留上次发现位置; talker_id类型=number, 格式有效=true, 安全整数=true, UID形态=zero-number；校验失败=talker_id [scanSource=discovery]',
     'DM poll failed: 私信会话列表结构不完整，保留上次发现位置；校验失败=talker_id,unread_count,PRIVATE_ID',
     '私信会话列表部分覆盖：隔离 2 行，保留全量发现缺口；私信会话列表结构不完整，保留上次发现位置；校验失败=duplicate_talker_id',
     '安全保护：家目录 Python MCP 与当前安装包的已审脚本不同 [mcp_server.py:matches-recorded-shipped]',
@@ -475,6 +475,8 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
    {type:'context-evidence',kind:'owner-expression-history',code:'unavailable'},
    {type:'context-evidence',kind:'inner-life-persistence',code:'saved',observations:1},
    {type:'context-evidence',kind:'owner-self-thoughts',code:'offered-after-choice',text:'PRIVATE THOUGHT'},
+   {type:'context-evidence',kind:'thought-draft',code:'prepared',text:'PRIVATE DRAFT'},
+   {type:'context-evidence',kind:'thought-draft',code:'offered-after-choice',text:'PRIVATE DRAFT'},
    {type:'context-evidence',kind:'owner-private-feeling',code:'recorded',text:'PRIVATE MOOD'},
    {type:'context-evidence',kind:'inner-private-feeling',code:'omitted'},
    {type:'context-evidence',kind:'retained-thoughts',code:'PRIVATE_IDENTIFIER'}]}))
@@ -502,7 +504,7 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
    assert.deepEqual(observations.mcpIntegrityObservations,{'gate-refused':1,'recorded-shipped-mismatch':1,'comment-listener-blocked':1})
    const file=join(out,'_diagnostics','life-continuity-diagnostics.json')
    if(privateExcluded){assert.equal(existsSync(file),false);assert.equal(observations.dmListValidationFailures,undefined);continue}
-   assert.deepEqual(observations.dmListValidationFailures,{total:4,partial:1,talker_id:2,unread_count:1,duplicate_talker_id:1})
+   assert.deepEqual(observations.dmListValidationFailures,{total:4,partial:1,talker_id:2,unread_count:1,duplicate_talker_id:1,'talker_id/zero-number':1})
    assert.doesNotMatch(JSON.stringify(observations),/PRIVATE_ID|talker_id类型/)
    const summary=JSON.parse(readFileSync(file,'utf8'))
    assert.equal(summary.privateEvidenceOccurrences['owner-expression-recall/offered-after-choice'],1)
@@ -516,6 +518,8 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
    assert.equal(summary.ownerExpressionRecoveredObservations,2)
    assert.equal(summary.privateEvidenceOccurrences['inner-life-persistence/saved'],1)
    assert.equal(summary.privateEvidenceOccurrences['owner-self-thoughts/offered-after-choice'],1)
+   assert.equal(summary.privateEvidenceOccurrences['thought-draft/prepared'],1)
+   assert.equal(summary.privateEvidenceOccurrences['thought-draft/offered-after-choice'],1)
    assert.equal(summary.privateEvidenceOccurrences['owner-private-feeling/recorded'],1)
    assert.equal(summary.privateEvidenceOccurrences['inner-private-feeling/omitted'],1)
    assert.equal(summary.retainedThoughtRows,1)

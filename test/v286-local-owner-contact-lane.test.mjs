@@ -418,3 +418,21 @@ test('first local thought uses the existing full optional response envelope and 
  assert.equal(x.ledger.retainedThoughts(SCOPE)[0].text,fresh);assert.equal(x.modelCalls,1);assert.equal(x.ownerCalls,1)
  assert.ok(!JSON.stringify(x.traces).includes(fresh));assert.ok(!JSON.stringify(x.planner.status()).includes(fresh))
 })
+
+for(const mode of ['retain','drop','budget'])test('local mixed solitude can independently settle or decline a volatile thought without platform access: '+mode,async t=>{
+ let x;const draft='想起那杯茶，凉掉了好像也不错。',final='凉茶好像也挺好喝。'
+ x=plannerFixture(t,{answer:p=>{
+  if(p.startsWith('【Life 自主选择后的私域独处】')){
+   assert.match(p,/备选念头（尚未保存）/);assert.ok(p.includes(draft))
+   assert.deepEqual(x.ledger.retainedThoughts(SCOPE),[])
+   return JSON.stringify({action:'consider_inner_life',...(mode==='retain'?{intention_updates:[{op:'retain',text:final}]}:{})})
+  }
+  return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'retain',text:draft}]})
+ }})
+ if(mode==='budget')x.cfg.autonomousPlannerDailyLimit=1
+ const result=await x.planner.tick()
+ assert.equal(result.result,'inner-life-considered');assert.equal(x.modelCalls,mode==='budget'?1:2);assert.equal(x.ownerCalls,0)
+ assert.deepEqual(x.ledger.retainedThoughts(SCOPE).map(r=>r.text),mode==='retain'?[final]:[])
+ assert.doesNotMatch(JSON.stringify(x.traces),new RegExp(draft+'|'+final))
+ assert.equal(result.thoughtReceipt.status,mode==='retain'?'saved':mode==='drop'?'not-requested':'not-attempted')
+})
