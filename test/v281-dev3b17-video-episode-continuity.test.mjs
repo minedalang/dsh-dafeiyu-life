@@ -434,7 +434,7 @@ for(const mode of ['shallow','detail','revisit','forget-before','forget-during',
      if(['detail','revisit','detail-changed'].includes(mode))return JSON.stringify({recallVideoBvid:BV})
     }
     if(mode==='revisit'&&prompts.length===2)return JSON.stringify({videoRevisit:{bvid:BV,startMs:12000,endMs:14000}})
-    return '{"action":"consider_inner_life"}'
+    return '{"action":"consider_inner_life","deepen_inner_life":true}'
    }})
   const result=await planner.tick()
   const skipped=mode==='forget-before'||mode==='budget'

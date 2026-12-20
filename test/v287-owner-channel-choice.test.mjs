@@ -210,7 +210,7 @@ for(const variant of ['quiet','mixed','disabled','revoked','omitted','invalid'])
     reason:'owner-contact-notification-pending',channelContext:{main:{pending:true,lastOwnerInputAt:clock-1000,observedUnansweredExpressions:1}}}),
   recordLifePrivateFeeling:({feeling,eventKey,isCurrent})=>{assert.equal(isCurrent(),true);writes++;return emotion.update({...feeling,eventKey,source:'life-reflection'})},
   runOwnerChat:async()=>assert.fail('private feeling must not contact owner'),invokeModel:async prompt=>{prompts.push(prompt);assert.match(prompt,/observedUnansweredExpressions/);assert.ok(prompt.includes(marker))
-    if(variant==='mixed'&&prompts.length===1)return JSON.stringify({action:'consider_inner_life'})
+    if(variant==='mixed'&&prompts.length===1)return JSON.stringify({action:'consider_inner_life',deepen_inner_life:true})
     if(variant==='disabled'){assert.doesNotMatch(prompt,/【可选当前模拟感受】/);return JSON.stringify({action:'consider_inner_life'})}
     assert.match(prompt,/【可选当前模拟感受】/)
     if(variant==='revoked')generation++

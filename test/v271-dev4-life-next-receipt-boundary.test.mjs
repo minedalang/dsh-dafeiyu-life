@@ -343,7 +343,7 @@ test('ordinary Life retains, revises and releases only in its chosen private ste
     getTodos:()=>[],getLifeOpportunities:()=>store.list(),getRetainedThoughts:x=>store.retainedThoughts(x),updateRetainedThoughts:x=>store.updateThoughts(x),
     getLifeCapabilities:()=>[{id:'bilibili.video-explore',risk:'read'}],
     invokeModel:async prompt=>{calls++;promptSeen=prompt;const old=store.retainedThoughts(ACCOUNT);
-      if(!prompt.startsWith('【Life 自主选择后的私域独处】')){assert.match(prompt,old.length?/仅内部生活理解/:/仅新增，不提供已有想法或引用/);return JSON.stringify({action:'consider_inner_life'})}
+      if(!prompt.startsWith('【Life 自主选择后的私域独处】')){assert.match(prompt,old.length?/仅内部生活理解/:/仅新增，不提供已有想法或引用/);return JSON.stringify({action:'consider_inner_life',deepen_inner_life:true})}
       if(phase===0)return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'retain',text:'我想了解星星的光'},{op:'retain',text:'以后想和主人聊聊'}]});
       if(phase===1)return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'revise',id:old[0].id,text:'想了解星星的颜色'},{op:'release',id:old[1].id}]});
       if(phase===2){generation++;return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'release',id:old[0].id}]})}
@@ -368,7 +368,7 @@ test('CP4 recently revised thought stays offered without changing ledger order o
  const agent=createAutonomousPlanner({dataDir:dir,now:()=>clock.value,getConfig:()=>({...cfg,homeRecommendationsEnabled:true}),getLifeAccountTag:()=>ACCOUNT,
   getTodos:()=>[],getLifeOpportunities:()=>store.list(),getRetainedThoughts:s=>store.retainedThoughts(s),updateRetainedThoughts:req=>store.updateThoughts(req),
   getLifeCapabilities:()=>[{id:'bilibili.video-explore',risk:'read'}],
-  invokeModel:async p=>{prompt=p;if(!p.startsWith('【Life 自主选择后的私域独处】'))return JSON.stringify({action:'consider_inner_life'});return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'release',id:original[0].id}]})},
+  invokeModel:async p=>{prompt=p;if(!p.startsWith('【Life 自主选择后的私域独处】'))return JSON.stringify({action:'consider_inner_life',deepen_inner_life:true});return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'release',id:original[0].id}]})},
   executeRead:async()=>assert.fail(),updateTodo:async()=>assert.fail(),reflect:async()=>assert.fail()})
  await agent.tick()
  const offered=prompt.split('【自己选择保留的想法，仅内部生活理解】')[1].split('。')[0]

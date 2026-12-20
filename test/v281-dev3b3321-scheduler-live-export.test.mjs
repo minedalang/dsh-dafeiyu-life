@@ -675,6 +675,9 @@ test('exporter counts bounded private format and instant thought evidence withou
   const dir=join(duty,'life-decision-traces','a'.repeat(16));mkdirSync(dir,{recursive:true})
   writeFileSync(join(dir,'fixture.json'),JSON.stringify({at:1800000000000,state:'completed',steps:[
    {type:'context-evidence',kind:'instant-thought',code:'accepted',text:'PRIVATE-THOUGHT'},
+   {type:'context-evidence',kind:'private-inner-experiences',code:'solitude-completed'},
+   {type:'context-evidence',kind:'private-inner-experiences',code:'response-unavailable',selection:'timeout'},
+   {type:'context-evidence',kind:'private-inner-experiences',code:'response-unavailable',selection:'PRIVATE-THOUGHT'},
    {type:'context-evidence',kind:'instant-thought',code:'offered-next-decision'},
    {type:'context-evidence',kind:'private-inner-experiences',code:'format-rejected',selection:'missing-action'},
    {type:'context-evidence',kind:'private-inner-format-recovery',code:'reserved'},
@@ -685,6 +688,8 @@ test('exporter counts bounded private format and instant thought evidence withou
  }})
  const data=read('life-continuity-diagnostics.json'),occurrences=data.privateEvidenceOccurrences
  assert.equal(occurrences['instant-thought/accepted'],1)
+ assert.equal(occurrences['private-inner-experiences/solitude-completed'],1)
+ assert.equal(occurrences['private-inner-response/timeout'],1)
  assert.equal(occurrences['instant-thought/offered-next-decision'],1)
  assert.equal(occurrences['private-inner-format/missing-action'],1)
  assert.equal(occurrences['private-inner-format/unexpected-fields'],1)

@@ -38,7 +38,7 @@ test('clicking real Life tab runs the production switchTab path and reveals its 
     dataset:{tab:t},attributes:{},setAttribute(name,value){this.attributes[name]=value},
     addEventListener(name,fn){this[name]=fn}
   }]))
-  const loads=[],urls=[],liveUpdates=[],coverageResets=[]
+  const loads=[],urls=[],liveUpdates=[],coverageResets=[],panoramaResets=[],intentResets=[]
   const document={
     querySelector(selector){return buttons[selector.match(/data-tab="([^"]+)"/)?.[1]]||null},
     querySelectorAll(selector){assert.equal(selector,'[data-tab]');return Object.values(buttons)}
@@ -52,6 +52,7 @@ test('clicking real Life tab runs the production switchTab path and reveals its 
     'const loadRuntimeControls=()=>{loads.push("runtime-controls");return Promise.resolve()}',
     'const syncSharedLifeBanner=()=>{liveUpdates.push("banner")}',
     'let lifeInnerRead=0;const renderLifeInnerThoughts=()=>{};const renderLifeInnerReceipt=()=>{};const renderLifeChoiceCoverage=v=>{coverageResets.push(v)}',
+    'const lifePanorama={clear:()=>panoramaResets.push(true)};const renderLifeOwnerIntent=(rows,loading)=>intentResets.push(rows.length,loading)',
     'const reconcileVisibleLife=()=>{liveUpdates.push("live-sync");return Promise.resolve()}',
     'const restoreWizardControls=()=>{loads.push("restore-wizard")}',
     'const message=()=>{}',
@@ -62,7 +63,7 @@ test('clicking real Life tab runs the production switchTab path and reveals its 
     'const run=fn=>fn()',
     switchTabSource,"onboarding={ok:true,welcomeCompleted:true,requiredReady:true,localMemoryReady:true,capabilities:{ok:true,available:true,active:{platform:true,autonomous:true,persona:true,automaticMemory:true,bridge:true},requested:{platform:true,autonomous:true,persona:true,automaticMemory:true,bridge:true},revision:0,restartRequired:false}}",registration[0]
   ].join('\n'),{
-    panels,document,loads,liveUpdates,coverageResets,URL,AbortController,setTimeout,
+    panels,document,loads,liveUpdates,coverageResets,panoramaResets,intentResets,URL,AbortController,setTimeout,
     location:{href:'http://localhost/manage?tab=home'},
     history:{state:null,replaceState(_state,_title,url){urls.push(String(url))}}
   })
@@ -75,6 +76,8 @@ test('clicking real Life tab runs the production switchTab path and reveals its 
   await new Promise(r=>setTimeout(r,90));
   assert.deepEqual(loads,['restore-wizard','runtime-controls','life-agent'],'runtime control and Life loaders must be invoked')
   assert.deepEqual(liveUpdates,['banner','live-sync'],'shared banner and real-time read are updated on navigation')
+  assert.deepEqual(panoramaResets,[true],'switching to Life clears the previous panorama')
+  assert.deepEqual(intentResets,[0,true],'switching to Life clears the previous owner intent')
   assert.deepEqual(coverageResets,[null],'switching to Life clears the previous choice coverage before reading the current scope')
   assert.ok(urls.at(-1).includes('tab=life-agent'),'deep link must preserve Life tab')
   buttons.life.click()

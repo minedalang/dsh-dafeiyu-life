@@ -85,7 +85,7 @@ test('real console projection renders plain private text, revised times, clears 
  assert.equal(elems['life-inner-thought-list'].children.length,0);assert.match(elems['life-inner-thought-status'].textContent,/暂时无法读取/)
  renderLifeInnerReceipt([{innerLife:{at:T,state:'considered',persistence:'saved',changed:1}}]);assert.match(elems['life-inner-receipt'].textContent,/已保存 1 项变更/)
  renderLifeInnerReceipt([{innerLife:{at:T,state:'considered',phase:'private-returned',materialCount:10,thoughtCount:0,persistence:'not-requested',persistenceCode:'not-proposed'}}]);assert.match(elems['life-inner-receipt'].textContent,/提供 10 条私域材料.*已有想法 0 条.*未提出想法变更.*未包含想法更新字段/)
- renderLifeInnerReceipt([{innerLife:{at:T,state:'considered',phase:'not-expanded',persistence:'not-attempted'}}]);assert.match(elems['life-inner-receipt'].textContent,/未展开独处专用模型.*未进入有效保存步骤/)
+ renderLifeInnerReceipt([{innerLife:{at:T,state:'considered',phase:'not-expanded',persistence:'not-attempted'}}]);assert.match(elems['life-inner-receipt'].textContent,/进一步私域思考未展开.*未进入有效保存步骤/)
  renderLifeInnerReceipt([{detailMayBeIncomplete:true,innerLife:null}]);assert.match(elems['life-inner-receipt'].textContent,/可能截断/)
  renderLifeInnerReceipt([],true);assert.match(elems['life-inner-receipt'].textContent,/暂不可用/)
 })
@@ -208,3 +208,13 @@ test('capped trace retains phase, material count and no-proposal evidence withou
  assert.equal(persisted.persistenceCode,'not-proposed')
  assert.doesNotMatch(JSON.stringify(traces.list()),/PRIVATE BODY/)
 }))
+
+
+test('solitude receipt and later deep failure remain distinct; unknown response classifications are not copied',()=>{
+ const plain=projectInnerLifeReceipt({steps:[choice,evidence('private-inner-experiences','solitude-completed'),evidence('inner-life-persistence','not-requested'),result]})
+ assert.equal(plain.state,'considered');assert.equal(plain.phase,'solitude-completed')
+ const failure=projectInnerLifeReceipt({steps:[choice,{...evidence('private-inner-experiences','response-unavailable'),selection:'timeout',httpStatus:408},result]})
+ assert.equal(failure.state,'considered');assert.equal(failure.phase,'response-unavailable');assert.equal(failure.responseCode,'timeout');assert.equal(failure.httpStatus,408)
+ const untrusted=projectInnerLifeReceipt({steps:[choice,{...evidence('private-inner-experiences','response-unavailable'),selection:'PRIVATE THOUGHT',httpStatus:900},result]})
+ assert.equal(untrusted.responseCode,undefined);assert.equal(untrusted.httpStatus,undefined)
+})

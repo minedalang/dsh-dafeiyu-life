@@ -267,7 +267,7 @@ for(const engine of ['json','sqlite'])test(engine+' real experience, retained th
  assert.equal(first.receipt.result,'voluntary-rest',JSON.stringify(first.receipt));assert.equal(first.receipt.thoughtReceipt.status,'saved');assert.equal(first.prompts.length,1)
  const saved=ledger().retainedThoughts(A)[0];assert.equal(saved.text,thought)
  const second=await round((p,step)=>{
-  if(step===1){assert.ok(p.includes(insight));assert.ok(p.includes(thought)&&p.includes(saved.id));return {action:'consider_inner_life'}}
+  if(step===1){assert.ok(p.includes(insight));assert.ok(p.includes(thought)&&p.includes(saved.id));return {action:'consider_inner_life',deepen_inner_life:true}}
   assert.ok(p.includes(insight)&&p.includes(thought)&&p.includes(saved.id)&&p.includes(original.id))
   assert.match(p,/【可重新考虑的主观认识】/)
   assert.match(p,/不改变原证据/)
@@ -368,7 +368,7 @@ for(const engine of ['json','sqlite'])test(engine+' private recognition selectio
    ...adapter,getLifePrivateRecognitionContexts:r=>{privateReads++;return adapter.getLifePrivateRecognitionContexts(r)},
    getRetainedThoughts:s=>store.retainedThoughts(s),hasRetainedThoughts:s=>store.hasRetainedThoughts(s),updateRetainedThoughts:r=>store.updateThoughts(r),
    runOwnerChat:forbidden,executeRead:forbidden,updateTodo:forbidden,reflect:forbidden,
-   invokeModel:async p=>{prompts.push(p);return '{"action":"consider_inner_life"}'}})
+   invokeModel:async p=>{prompts.push(p);return JSON.stringify({action:'consider_inner_life',...(mixed&&prompts.length===1?{deepen_inner_life:true}:{})})}})
   const result=await planner.tick();assert.equal(result.result,'inner-life-considered',JSON.stringify(result));assert.equal(prompts.length,mixed?2:1)
   if(mixed){
    assert.ok(prompts[0].includes(texts[3])&&prompts[0].includes(texts[1]))

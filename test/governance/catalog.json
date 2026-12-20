@@ -3708,6 +3708,20 @@
       "newCheck": "const planner=source('lib/autonomous-planner.mjs'),prompt=source('lib/life-continuation.mjs')\n  assert.match(planner,/\\{videoAgentReadTargetPerRound,videoAgentPickTargetPerRound\\}=lifeSettingsV2\\(getConfig\\(\\)\\)\\.budget/)\n  assert.match(planner,/continuationPrompt\\(menu,voice,\\{\\.\\.\\.writeEvidence,[^\\r\\n]*\\bvideoRoundReference,commentStyle,/)\n  assert.match(prompt,/不允许降低真实入选门槛/)",
       "date": "2026-12-20",
       "reason": "§7.172 关联回归在 §7.171 实际规范树复现历史源码断言失败；§7.168 插入独立公开交流方向字段，原非强制视频参考与 commentStyle 继续进入同一个 continuationPrompt。保留原设置及入选门槛断言，允许中间已增加的语境字段，不放宽生产行为。"
+    },
+    {
+      "file": "dev13-host-home-episode.test.mjs",
+      "oldCheck": "assert.match(p,/\"action\":\"talk_to_owner\"/);assert.match(p,/\"action\":\"consider_inner_life\"/);assert.match(p,/仅新增，不提供已有想法或引用/);return {action:'consider_inner_life'}",
+      "newCheck": "assert.match(p,/\"action\":\"talk_to_owner\"/);assert.match(p,/\"action\":\"consider_inner_life\"/);assert.match(p,/仅新增，不提供已有想法或引用/);return {action:'consider_inner_life',deepen_inner_life:true}",
+      "date": "2026-12-20",
+      "reason": "§7.173 维护者明确批准普通独处不再自动展开私域模型；原旧夹具测试真实深度步骤及隐私、记忆权限，明确自愿选择 deepen_inner_life:true，原断言全部保留，不引入默认深入思考。"
+    },
+    {
+      "file": "v271-dev4-life-next-receipt-boundary.test.mjs",
+      "oldCheck": "if(!prompt.startsWith('【Life 自主选择后的私域独处】')){assert.match(prompt,old.length?/仅内部生活理解/:/仅新增，不提供已有想法或引用/);return JSON.stringify({action:'consider_inner_life'})}",
+      "newCheck": "if(!prompt.startsWith('【Life 自主选择后的私域独处】')){assert.match(prompt,old.length?/仅内部生活理解/:/仅新增，不提供已有想法或引用/);return JSON.stringify({action:'consider_inner_life',deepen_inner_life:true})}",
+      "date": "2026-12-20",
+      "reason": "§7.173 维护者明确批准普通独处不再自动展开私域模型；原旧夹具测试真实深度步骤及隐私、记忆权限，明确自愿选择 deepen_inner_life:true，原断言全部保留，不引入默认深入思考。"
     }
   ]
 }

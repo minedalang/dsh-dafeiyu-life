@@ -320,7 +320,7 @@ for(const mode of ['autonomous-life','memory-foundation'])for(const variant of [
    invokeModel:async prompt=>{
     modelCount++
     const privateStep=prompt.startsWith('【Life 自主选择后的私域独处】')
-    if(!privateStep){assert.ok(!prompt.includes(secret));return JSON.stringify(variant==='contact'?{action:'talk_to_owner',id:'owner-idle'}:{action:variant==='skip'?'skip':'consider_inner_life'})}
+    if(!privateStep){assert.ok(!prompt.includes(secret));return JSON.stringify(variant==='contact'?{action:'talk_to_owner',id:'owner-idle'}:{action:variant==='skip'?'skip':'consider_inner_life',...(variant==='skip'?{}:{deepen_inner_life:true})})}
     privateCount++
     assert.equal(prompt.includes(secret),!['no-source','recognition'].includes(variant))
     if(variant==='late-revoked')cfg.ownerSpontaneousChatEnabled=false
@@ -420,7 +420,7 @@ for(const mode of ['autonomous-life','memory-foundation'])test('ordinary retaine
     assert.ok(row)
     if(!privateStep){
      assert.ok(!p.includes(secret)&&p.includes(row.text)&&p.includes(row.id))
-     return {action:'consider_inner_life'}
+     return {action:'consider_inner_life',deepen_inner_life:true}
     }
     assert.ok(p.includes(secret)&&p.includes(row.text)&&p.includes(row.id))
     privateState=stateUnavailable?{status:'unavailable'}:projectLifeDecisionState(state.snapshot({includeHistory:true}))

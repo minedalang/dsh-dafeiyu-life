@@ -259,7 +259,7 @@ test('local mixed solitude exposes a rejected thought write without misreporting
  const summary='本地经历：想研究纸飞机的气流',thought='本地私密想法：想慢慢理解风的方向'
  const x=plannerFixture(t,{extra:{getLocalInnerExperiences:()=>({rows:[{summary}],isCurrent:()=>true}),
   updateRetainedThoughts:()=>({ok:false,error:'life-opportunities-ledger-busy'})},answer:p=>p.startsWith('【Life 自主选择后的私域独处】')?
-  JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'retain',text:'下次继续想想风的方向'}]}):'{"action":"consider_inner_life"}'})
+  JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'retain',text:'下次继续想想风的方向'}]}):'{"action":"consider_inner_life","deepen_inner_life":true}'})
  assert.equal(x.ledger.updateThoughts({accountTag:SCOPE,offered:[],updates:[{op:'retain',text:thought}],isCurrent:()=>true}).ok,true)
  const result=await x.planner.tick()
  assert.equal(result.ok,true)
@@ -274,7 +274,7 @@ for(const mode of ['revise','release','retain','skip','contact','budget','source
  x=plannerFixture(t,{extra:{getLocalInnerExperiences:()=>({rows:[{summary}],isCurrent:()=>live})},answer:p=>{
   if(!p.startsWith('【Life 自主选择后的私域独处】')){
    assert.ok(!p.includes(summary));assert.equal(p.includes(thought),mode!=='retain');assert.match(p,mode==='retain'?/仅新增，不提供已有想法或引用/:/仅内部生活理解/);assert.match(p,/"action":"talk_to_owner"/);assert.match(p,/"action":"consider_inner_life"/)
-   return JSON.stringify(mode==='skip'?{action:'skip'}:mode==='contact'?{action:'talk_to_owner',id:'owner-idle',reason:'想聊一会儿'}:{action:'consider_inner_life'})
+   return JSON.stringify(mode==='skip'?{action:'skip'}:mode==='contact'?{action:'talk_to_owner',id:'owner-idle',reason:'想聊一会儿'}:{action:'consider_inner_life',deepen_inner_life:true})
   }
   privateCalls++;assert.ok(p.includes(summary));assert.doesNotMatch(p,/"action":"(?:talk_to_owner|search_public_topic|comment_shared_dynamic)"/)
   const row=x.ledger.retainedThoughts(SCOPE)[0]
@@ -314,7 +314,7 @@ for(const action of ['talk_to_owner','skip','consider_inner_life','budget'])test
   }
   assert.ok(presenceReads>0);assert.ok(thoughtReads>0);assert.equal(experienceReads,0)
   assert.ok(p.includes(thought)&&!p.includes(summary));assert.match(p,/仅内部生活理解/)
-  return JSON.stringify(action==='talk_to_owner'?{action,id:'owner-idle'}:{action:action==='budget'?'consider_inner_life':action})
+  return JSON.stringify(action==='talk_to_owner'?{action,id:'owner-idle'}:{action:action==='budget'?'consider_inner_life':action,...(['budget','consider_inner_life'].includes(action)?{deepen_inner_life:true}:{})})
  }})
  assert.ok(x.ledger.updateThoughts({accountTag:SCOPE,offered:[],updates:[{op:'retain',text:thought}],isCurrent:()=>true}).ok)
  assert.equal(x.ledger.hasRetainedThoughts(SCOPE),true);assert.equal(x.ledger.hasRetainedThoughts('c'.repeat(16)),false)
@@ -343,7 +343,7 @@ test('empty local mixed menu admits solitude but opens an empty thought offer be
  x=plannerFixture(t,{extra:{getRetainedThoughts:s=>{reads++;return x.ledger.retainedThoughts(s)}},answer:p=>{
    if(p.startsWith('【Life 自主选择后的私域独处】')){assert.ok(reads>0);return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'retain',text:thought}]})}
    assert.ok(reads>0);assert.match(p,/owner-idle/);assert.match(p,/"action":"consider_inner_life"/);assert.match(p,/仅新增，不提供已有想法或引用/)
-   return JSON.stringify({action:'consider_inner_life'})
+   return JSON.stringify({action:'consider_inner_life',deepen_inner_life:true})
  }})
  const result=await x.planner.tick()
  assert.equal(result.result,'inner-life-considered');assert.equal(x.modelCalls,2);assert.equal(x.ownerCalls,0)
@@ -427,7 +427,7 @@ for(const mode of ['retain','drop','budget'])test('local mixed solitude can inde
    assert.deepEqual(x.ledger.retainedThoughts(SCOPE),[])
    return JSON.stringify({action:'consider_inner_life',...(mode==='retain'?{intention_updates:[{op:'retain',text:final}]}:{})})
   }
-  return JSON.stringify({action:'consider_inner_life',intention_updates:[{op:'retain',text:draft}]})
+  return JSON.stringify({action:'consider_inner_life',deepen_inner_life:true,intention_updates:[{op:'retain',text:draft}]})
  }})
  if(mode==='budget')x.cfg.autonomousPlannerDailyLimit=1
  const result=await x.planner.tick()
@@ -435,4 +435,18 @@ for(const mode of ['retain','drop','budget'])test('local mixed solitude can inde
  assert.deepEqual(x.ledger.retainedThoughts(SCOPE).map(r=>r.text),mode==='retain'?[final]:[])
  assert.doesNotMatch(JSON.stringify(x.traces),new RegExp(draft+'|'+final))
  assert.equal(result.thoughtReceipt.status,mode==='retain'?'saved':mode==='drop'?'not-requested':'not-attempted')
+})
+
+
+for(const retain of [false,true])test('local mixed ordinary solitude is valid with one call and no private expansion: '+retain,async t=>{
+ let x,reads=0,privateCalls=0
+ const text='我刚才想多留意窗边的风'
+ x=plannerFixture(t,{extra:{getLocalInnerExperiences:({availabilityOnly})=>{if(availabilityOnly)return true;reads++;return {rows:[{summary:'不应读取的私域经历'}],isCurrent:()=>true}}},answer:p=>{
+  if(p.startsWith('【Life 自主选择后的私域独处】')){privateCalls++;return JSON.stringify({action:'consider_inner_life'})}
+  assert.match(p,/普通独处无需追加模型/);assert.ok(!p.includes('不应读取的私域经历'))
+  return JSON.stringify({action:'consider_inner_life',...(retain?{intention_updates:[{op:'retain',text}]}:{})})
+ }})
+ const result=await x.planner.tick();assert.equal(result.result,'inner-life-considered');assert.equal(x.modelCalls,1);assert.equal(x.ownerCalls,0)
+ assert.equal(reads,0);assert.equal(privateCalls,0);assert.deepEqual(x.ledger.retainedThoughts(SCOPE).map(r=>r.text),retain?[text]:[])
+ assert.ok(x.traces.some(row=>row.kind==='private-inner-experiences'&&row.code==='solitude-completed'))
 })

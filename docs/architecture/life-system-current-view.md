@@ -1166,9 +1166,9 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerTodoActionProof(
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
 
-  privateInner101["已选独处：原时窗/额度内，统一 Life Voice、当前模拟状态、活体材料与保留想法；可选更新或保持安静"]
-  planner -.->|混合选择独处后才展开| privateInner101
-  retainedThoughts64 -.->|纯独处首轮或已选混合独处，限 2400 字符| privateInner101
+  privateInner101["自愿深入思考：原时窗/额度内，统一 Life Voice、当前模拟状态、活体材料与保留想法；可选更新或保持安静"]
+  planner -.-> solitudeChoice173
+  retainedThoughts64 -.->|原私域限 2400 字符；显式进一步思考才再次交付| privateInner101
   privateInner101 -.->|原账号/精确引用/当前性及写入回执| retainedThoughts64
   %% @code privateInner101 | lib/autonomous-planner.mjs | const expandPrivateInnerLife=
   %% @code privateInner101 | lib/life-opportunities.mjs | const hasRetainedThoughts=
@@ -1182,7 +1182,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   lifeHistory287 -.->|无外部候选时，活体公开历史与认识| innerLife82
   gateway -.-> quietOwner84
   quietOwner84 -.->|纯独处| innerLife82
-  quietOwner84 -.->|已选混合独处| privateInner101
+  quietOwner84 -.->|显式进一步思考才交付| privateInner101
   %% @code quietOwner84 | index.js | getLifeQuietOwnerExperiences:({accountTag})=>
   %% @code quietOwner84 | lib/life-memory-gateway.mjs | function updateOwnerRecognition(
   %% @code quietOwner84 | lib/life-memory-gateway.mjs | function ownerInnerRecognitionContext(
@@ -1212,7 +1212,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
   episodeBranch108["平等生活方向与精确菜单（多公开表达来源仅显示有限线索）；当轮公开观察/主动回忆原 2400/1100/4200 字符交付核对；新观察同 BV、历史回忆完整组；当前 Episode，无私域想法或新回执"]
   episodeContinuation -.-> episodeBranch108
-  episodeBranch108 -.->|选择独处| privateInner101
+  episodeBranch108 -.->|选择独处| solitudeChoice173
   episodeBranch108 -.->|owner-idle 或精确观察契机| ownerHistory89
 %% @code episodeBranch108 | lib/life-continuation.mjs | export function deliveredEpisodeObservation(
 %% @code episodeBranch108 | lib/autonomous-planner.mjs | episodeObservation=deliveredEpisodeObservation(
@@ -1299,7 +1299,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% §7.151：维护者明确批准仅原纯/已选独处中共享原两条认识预算；按原反思时间/ID，不增唤醒、模型、私域配额；普通混合与公开措辞隔离不变。
   privateRecognition151["原两条认识：各自原证据/隐私门禁，合并按原 reviewedAt 与 ID；精确活体证明"]
   reflection -.-> privateRecognition151
-  privateRecognition151 -.->|纯私域或已选独处；自然理解，可不更新| privateInner101
+  privateRecognition151 -.->|原纯私域首轮或显式进一步思考；自然理解，可不更新| privateInner101
 %% @code privateRecognition151 | lib/life-reflection.mjs | const privateInsightContext=
 %% @code privateRecognition151 | index.js | getLifePrivateRecognitionContexts:(
 %% @code privateRecognition151 | lib/autonomous-planner.mjs | const readPrivateRecognitionHistory=
@@ -1357,7 +1357,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   retainOnly149 -.->|普通主选择及续章可选 current_thought| instantThought171
   privateInner101 -.->|原独处模型也可自愿产生或修订| instantThought171
   instantThought171 -.->|仅原私域兼容的生活选择语境，不强制续写| retainOnly149
-  instantThought171 -.->|选择独处后的私域理解| privateInner101
+  instantThought171 -.->|显式进一步思考后的私域理解| privateInner101
   publicTopics171["原公开主题隔离准备：仅既有公开语境；可停止"]
   privateParams160 -.->|不交接私域念头| publicTopics171
   chooseTopic171["有即时想法且选择换题：同一 Life 按准确公开候选自主选或停止｜原模型额度"]
@@ -1373,7 +1373,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code publicSearch171 | lib/autonomous-planner.mjs | const available=()=>hintsCurrent()&&!admissionReason()
 %% §7.172 原已选独处协议及实际评论接续；无压力产出念头或外发。
   discussionPrivate172["本 Episode 实际核验并已交付的有限公开评论摘录"]
-  discussionPrivate172 -.->|同账号同作品同轮；仅主动转独处| privateInner101
+  discussionPrivate172 -.->|同账号同作品同轮；仅显式进一步思考| privateInner101
   privateFormat172["明确 action 必填；自愿侧车可省略；原严格核验"]
   privateInner101 -.-> privateFormat172
   recovery172["一次有界原私域格式恢复；不带错误正文"]
@@ -1387,6 +1387,22 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code recovery172 | lib/autonomous-planner.mjs | const requestPrivateResult=
 %% @code receipt172 | lib/life-inner-receipt.mjs | const formatCodes=
 %% @code receipt172 | lib/life-timeline.mjs | 先考虑公开交流，后来转向独处
+%% §7.173 独处是自主方向，不是必须完成的模型任务。
+  solitudeChoice173["普通主选择、实际续章、仅本地混合：自主独处"]
+  solitudePlain173["普通独处直接结算；本轮明确的自愿想法更新按原核验；不追加模型"]
+  solitudeChoice173 -.->|省略深度选项或明确不深入| solitudePlain173
+  solitudeChoice173 -.->|仅本轮明确 deepen_inner_life:true 且实际提供| privateInner101
+  solitudePlain173 -.-> receipt172
+  solitudePlain173 -.-> thoughtHome135
+  receipt173["原独处方向与后续深入思考分别结算；闭集服务异常证据"]
+  privateFormat172 -.-> receipt173
+  solitudePlain173 -.-> receipt173
+  receipt173 -.-> innerReceipt135
+%% @code solitudeChoice173 | lib/life-continuation.mjs | export const isInnerLifeChoice=
+%% @code solitudeChoice173 | lib/autonomous-planner.mjs | const deepenInner=choice.action===
+%% @code solitudePlain173 | lib/autonomous-planner.mjs | code:'solitude-completed'
+%% @code receipt173 | lib/life-inner-receipt.mjs | const responseCodes=
+%% @code receipt173 | lib/management-console.js | 普通独处已成立，无需额外思考调用
 ```
 
 ## 二、八类候选细目
@@ -2133,9 +2149,9 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerTodoActionProof(
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
 
-  privateInner101["已选独处：原时窗/额度内，统一 Life Voice、当前模拟状态、活体材料与保留想法；可选更新或保持安静"]
-  planner -.->|混合选择独处后才展开| privateInner101
-  retainedThoughts64 -.->|纯独处首轮或已选混合独处，限 2400 字符| privateInner101
+  privateInner101["自愿深入思考：原时窗/额度内，统一 Life Voice、当前模拟状态、活体材料与保留想法；可选更新或保持安静"]
+  planner -.-> solitudeChoice173
+  retainedThoughts64 -.->|原私域限 2400 字符；显式进一步思考才再次交付| privateInner101
   privateInner101 -.->|原账号/精确引用/当前性及写入回执| retainedThoughts64
   %% @code privateInner101 | lib/autonomous-planner.mjs | const expandPrivateInnerLife=
   %% @code privateInner101 | lib/life-opportunities.mjs | const hasRetainedThoughts=
@@ -2148,7 +2164,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   quietOwner84["纯独处或已选混合独处：活体低敏主人及主 Session 摘要、本人主人域反思认识；原到期空窗可无材料；可自愿修正或放下精确认识，无外发"]
   lifeHistory287 -.->|无外部候选时，活体公开历史与认识| innerLife82
   quietOwner84 -.->|纯独处| innerLife82
-  quietOwner84 -.->|已选混合独处| privateInner101
+  quietOwner84 -.->|显式进一步思考才交付| privateInner101
   %% @code quietOwner84 | index.js | getLifeQuietOwnerExperiences:({accountTag})=>
   %% @code quietOwner84 | lib/life-memory-gateway.mjs | function updateOwnerRecognition(
   %% @code quietOwner84 | lib/life-memory-gateway.mjs | function ownerInnerRecognitionContext(
@@ -2171,7 +2187,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 
   episodeBranch108["平等生活方向与精确菜单（多公开表达来源仅显示有限线索）；当轮公开观察/主动回忆原 2400/1100/4200 字符交付核对；新观察同 BV、历史回忆完整组；当前 Episode，无私域想法或新回执"]
   planner -.-> episodeBranch108
-  episodeBranch108 -.->|选择独处| privateInner101
+  episodeBranch108 -.->|选择独处| solitudeChoice173
   episodeBranch108 -.->|选择普通闲聊或精确观察交流| ownerChat
 %% @code episodeBranch108 | lib/life-continuation.mjs | export function deliveredEpisodeObservation(
 %% @code episodeBranch108 | lib/autonomous-planner.mjs | episodeObservation=deliveredEpisodeObservation(
@@ -2258,7 +2274,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% §7.151：维护者明确批准仅原纯/已选独处中共享原两条认识预算；按原反思时间/ID，不增唤醒、模型、私域配额；普通混合与公开措辞隔离不变。
   privateRecognition151["原两条认识：各自原证据/隐私门禁，合并按原 reviewedAt 与 ID；精确活体证明"]
   reflection -.-> privateRecognition151
-  privateRecognition151 -.->|纯私域或已选独处；自然理解，可不更新| privateInner101
+  privateRecognition151 -.->|原纯私域首轮或显式进一步思考；自然理解，可不更新| privateInner101
 %% @code privateRecognition151 | lib/life-reflection.mjs | const privateInsightContext=
 %% @code privateRecognition151 | index.js | getLifePrivateRecognitionContexts:(
 %% @code privateRecognition151 | lib/autonomous-planner.mjs | const readPrivateRecognitionHistory=
@@ -2316,7 +2332,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   retainOnly149 -.->|普通主选择及续章可选 current_thought| instantThought171
   privateInner101 -.->|原独处模型也可自愿产生或修订| instantThought171
   instantThought171 -.->|仅原私域兼容的生活选择语境，不强制续写| retainOnly149
-  instantThought171 -.->|选择独处后的私域理解| privateInner101
+  instantThought171 -.->|显式进一步思考后的私域理解| privateInner101
   publicTopics171["原公开主题隔离准备：仅既有公开语境；可停止"]
   privateParams160 -.->|不交接私域念头| publicTopics171
   chooseTopic171["有即时想法且选择换题：同一 Life 按准确公开候选自主选或停止｜原模型额度"]
@@ -2332,7 +2348,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code publicSearch171 | lib/autonomous-planner.mjs | const available=()=>hintsCurrent()&&!admissionReason()
 %% §7.172 原已选独处协议及实际评论接续；无压力产出念头或外发。
   discussionPrivate172["本 Episode 实际核验并已交付的有限公开评论摘录"]
-  discussionPrivate172 -.->|同账号同作品同轮；仅主动转独处| privateInner101
+  discussionPrivate172 -.->|同账号同作品同轮；仅显式进一步思考| privateInner101
   privateFormat172["明确 action 必填；自愿侧车可省略；原严格核验"]
   privateInner101 -.-> privateFormat172
   recovery172["一次有界原私域格式恢复；不带错误正文"]
@@ -2346,6 +2362,22 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code recovery172 | lib/autonomous-planner.mjs | const requestPrivateResult=
 %% @code receipt172 | lib/life-inner-receipt.mjs | const formatCodes=
 %% @code receipt172 | lib/life-timeline.mjs | 先考虑公开交流，后来转向独处
+%% §7.173 独处是自主方向，不是必须完成的模型任务。
+  solitudeChoice173["普通主选择、实际续章、仅本地混合：自主独处"]
+  solitudePlain173["普通独处直接结算；本轮明确的自愿想法更新按原核验；不追加模型"]
+  solitudeChoice173 -.->|省略深度选项或明确不深入| solitudePlain173
+  solitudeChoice173 -.->|仅本轮明确 deepen_inner_life:true 且实际提供| privateInner101
+  solitudePlain173 -.-> receipt172
+  solitudePlain173 -.-> thoughtHome135
+  receipt173["原独处方向与后续深入思考分别结算；闭集服务异常证据"]
+  privateFormat172 -.-> receipt173
+  solitudePlain173 -.-> receipt173
+  receipt173 -.-> innerReceipt135
+%% @code solitudeChoice173 | lib/life-continuation.mjs | export const isInnerLifeChoice=
+%% @code solitudeChoice173 | lib/autonomous-planner.mjs | const deepenInner=choice.action===
+%% @code solitudePlain173 | lib/autonomous-planner.mjs | code:'solitude-completed'
+%% @code receipt173 | lib/life-inner-receipt.mjs | const responseCodes=
+%% @code receipt173 | lib/management-console.js | 普通独处已成立，无需额外思考调用
 ```
 
 ## 三、可信回执与记忆闭环
@@ -3199,9 +3231,10 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
 
   quietOwner84["纯独处或已选混合独处：活体低敏主人及主 Session 摘要、本人主人域反思认识；原到期空窗可无材料；可自愿修正或放下精确认识，无外发"]
-  privateInner101["仅已选择混合独处后展开（原剩余额度）；沿原情绪状态只读投影；原到期纯独处可无材料"]
-  planner -.-> privateInner101
-  episode -.-> quietOwner84 -.-> privateInner101
+  privateInner101["仅明确自选进一步私域思考后展开（原剩余额度）；沿原情绪状态只读投影；原到期纯独处可无材料"]
+  planner -.-> solitudeChoice173
+  episode -.-> solitudeChoice173
+  quietOwner84 -.->|显式进一步思考才交付| privateInner101
   %% @code privateInner101 | lib/autonomous-planner.mjs | const expandPrivateInnerLife=
   %% @code quietOwner84 | index.js | getLifeQuietOwnerExperiences:({accountTag})=>
   %% @code quietOwner84 | lib/life-memory-gateway.mjs | function updateOwnerRecognition(
@@ -3221,7 +3254,7 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 
   episodeBranch108["平等生活方向与精确菜单（多公开表达来源仅显示有限线索）；当轮公开观察/主动回忆原 2400/1100/4200 字符交付核对；新观察同 BV、历史回忆完整组；当前 Episode，无私域想法或新回执"]
   planner -.-> episodeBranch108
-  episodeBranch108 -.->|当轮独处背景，不写新经历| privateInner101
+  episodeBranch108 -.->|当轮明确深入思考的背景，不写新经历| privateInner101
   episodeBranch108 -.->|主人交流仍走唯一联系事务| ownerContactQuota
 %% @code episodeBranch108 | lib/life-continuation.mjs | export function deliveredEpisodeObservation(
 %% @code episodeBranch108 | lib/autonomous-planner.mjs | episodeObservation=deliveredEpisodeObservation(
@@ -3373,7 +3406,7 @@ scopedWatch134 --> outbox
 %% §7.151：维护者明确批准仅原纯/已选独处中共享原两条认识预算；按原反思时间/ID，不增唤醒、模型、私域配额；普通混合与公开措辞隔离不变。
   privateRecognition151["原两条认识：各自原证据/隐私门禁，合并按原 reviewedAt 与 ID；精确活体证明"]
   reflection -.-> privateRecognition151
-  privateRecognition151 -.->|纯私域或已选独处；自然理解，可不更新| privateInner101
+  privateRecognition151 -.->|原纯私域首轮或显式进一步思考；自然理解，可不更新| privateInner101
 %% @code privateRecognition151 | lib/life-reflection.mjs | const privateInsightContext=
 %% @code privateRecognition151 | index.js | getLifePrivateRecognitionContexts:(
 %% @code privateRecognition151 | lib/autonomous-planner.mjs | const readPrivateRecognitionHistory=
@@ -3434,7 +3467,7 @@ scopedWatch134 --> outbox
   retainOnly149 -.->|普通主选择及续章可选 current_thought| instantThought171
   privateInner101 -.->|原独处模型也可自愿产生或修订| instantThought171
   instantThought171 -.->|仅原私域兼容的生活选择语境，不强制续写| retainOnly149
-  instantThought171 -.->|选择独处后的私域理解| privateInner101
+  instantThought171 -.->|显式进一步思考后的私域理解| privateInner101
   publicTopics171["原公开主题隔离准备：仅既有公开语境；可停止"]
   privateParams160 -.->|不交接私域念头| publicTopics171
   chooseTopic171["有即时想法且选择换题：同一 Life 按准确公开候选自主选或停止｜原模型额度"]
@@ -3450,7 +3483,7 @@ scopedWatch134 --> outbox
 %% @code publicSearch171 | lib/autonomous-planner.mjs | const available=()=>hintsCurrent()&&!admissionReason()
 %% §7.172 原已选独处协议及实际评论接续；无压力产出念头或外发。
   discussionPrivate172["本 Episode 实际核验并已交付的有限公开评论摘录"]
-  discussionPrivate172 -.->|同账号同作品同轮；仅主动转独处| privateInner101
+  discussionPrivate172 -.->|同账号同作品同轮；仅显式进一步思考| privateInner101
   privateFormat172["明确 action 必填；自愿侧车可省略；原严格核验"]
   privateInner101 -.-> privateFormat172
   recovery172["一次有界原私域格式恢复；不带错误正文"]
@@ -3464,6 +3497,22 @@ scopedWatch134 --> outbox
 %% @code recovery172 | lib/autonomous-planner.mjs | const requestPrivateResult=
 %% @code receipt172 | lib/life-inner-receipt.mjs | const formatCodes=
 %% @code receipt172 | lib/life-timeline.mjs | 先考虑公开交流，后来转向独处
+%% §7.173 独处是自主方向，不是必须完成的模型任务。
+  solitudeChoice173["普通主选择、实际续章、仅本地混合：自主独处"]
+  solitudePlain173["普通独处直接结算；本轮明确的自愿想法更新按原核验；不追加模型"]
+  solitudeChoice173 -.->|省略深度选项或明确不深入| solitudePlain173
+  solitudeChoice173 -.->|仅本轮明确 deepen_inner_life:true 且实际提供| privateInner101
+  solitudePlain173 -.-> receipt172
+  solitudePlain173 -.-> thoughtHome135
+  receipt173["原独处方向与后续深入思考分别结算；闭集服务异常证据"]
+  privateFormat172 -.-> receipt173
+  solitudePlain173 -.-> receipt173
+  receipt173 -.-> innerReceipt135
+%% @code solitudeChoice173 | lib/life-continuation.mjs | export const isInnerLifeChoice=
+%% @code solitudeChoice173 | lib/autonomous-planner.mjs | const deepenInner=choice.action===
+%% @code solitudePlain173 | lib/autonomous-planner.mjs | code:'solitude-completed'
+%% @code receipt173 | lib/life-inner-receipt.mjs | const responseCodes=
+%% @code receipt173 | lib/management-console.js | 普通独处已成立，无需额外思考调用
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -4350,7 +4399,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% §7.151：维护者明确批准仅原纯/已选独处中共享原两条认识预算；按原反思时间/ID，不增唤醒、模型、私域配额；普通混合与公开措辞隔离不变。
   privateRecognition151["原两条认识：各自原证据/隐私门禁，合并按原 reviewedAt 与 ID；精确活体证明"]
   reflection -.-> privateRecognition151
-  privateRecognition151 -.->|纯私域或已选独处；自然理解，可不更新| quietOwner84
+  privateRecognition151 -.->|原纯私域首轮或显式进一步思考；自然理解，可不更新| quietOwner84
 %% @code privateRecognition151 | lib/life-reflection.mjs | const privateInsightContext=
 %% @code privateRecognition151 | index.js | getLifePrivateRecognitionContexts:(
 %% @code privateRecognition151 | lib/autonomous-planner.mjs | const readPrivateRecognitionHistory=
@@ -4407,7 +4456,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   retainOnly149 -.->|普通主选择及续章可选 current_thought| instantThought171
   privateInner101 -.->|原独处模型也可自愿产生或修订| instantThought171
   instantThought171 -.->|仅原私域兼容的生活选择语境，不强制续写| retainOnly149
-  instantThought171 -.->|选择独处后的私域理解| privateInner101
+  instantThought171 -.->|显式进一步思考后的私域理解| privateInner101
   publicTopics171["原公开主题隔离准备：仅既有公开语境；可停止"]
   privateParams160 -.->|不交接私域念头| publicTopics171
   chooseTopic171["有即时想法且选择换题：同一 Life 按准确公开候选自主选或停止｜原模型额度"]
@@ -4423,7 +4472,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code publicSearch171 | lib/autonomous-planner.mjs | const available=()=>hintsCurrent()&&!admissionReason()
 %% §7.172 原已选独处协议及实际评论接续；无压力产出念头或外发。
   discussionPrivate172["本 Episode 实际核验并已交付的有限公开评论摘录"]
-  discussionPrivate172 -.->|同账号同作品同轮；仅主动转独处| privateInner101
+  discussionPrivate172 -.->|同账号同作品同轮；仅显式进一步思考| privateInner101
   privateFormat172["明确 action 必填；自愿侧车可省略；原严格核验"]
   privateInner101 -.-> privateFormat172
   recovery172["一次有界原私域格式恢复；不带错误正文"]
@@ -4437,4 +4486,22 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code recovery172 | lib/autonomous-planner.mjs | const requestPrivateResult=
 %% @code receipt172 | lib/life-inner-receipt.mjs | const formatCodes=
 %% @code receipt172 | lib/life-timeline.mjs | 先考虑公开交流，后来转向独处
+
+  privateInner101["原私域深度步骤，明确自愿选中且预算有效"]
+%% §7.173 独处是自主方向，不是必须完成的模型任务。
+  solitudeChoice173["普通主选择、实际续章、仅本地混合：自主独处"]
+  solitudePlain173["普通独处直接结算；本轮明确的自愿想法更新按原核验；不追加模型"]
+  solitudeChoice173 -.->|省略深度选项或明确不深入| solitudePlain173
+  solitudeChoice173 -.->|仅本轮明确 deepen_inner_life:true 且实际提供| privateInner101
+  solitudePlain173 -.-> receipt172
+  solitudePlain173 -.-> thoughtHome135
+  receipt173["原独处方向与后续深入思考分别结算；闭集服务异常证据"]
+  privateFormat172 -.-> receipt173
+  solitudePlain173 -.-> receipt173
+  receipt173 -.-> innerReceipt135
+%% @code solitudeChoice173 | lib/life-continuation.mjs | export const isInnerLifeChoice=
+%% @code solitudeChoice173 | lib/autonomous-planner.mjs | const deepenInner=choice.action===
+%% @code solitudePlain173 | lib/autonomous-planner.mjs | code:'solitude-completed'
+%% @code receipt173 | lib/life-inner-receipt.mjs | const responseCodes=
+%% @code receipt173 | lib/management-console.js | 普通独处已成立，无需额外思考调用
 ```

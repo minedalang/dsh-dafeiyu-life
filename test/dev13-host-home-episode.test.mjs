@@ -1056,7 +1056,7 @@ test('inner life is optional: skip remains rest, omission preserves thought, emp
 test('inner life competes naturally with existing opportunities even before the first retained thought',()=>temp(async dir=>{
  const r=innerLifeRig(dir,{seed:false,extra:{getOwnerChatReadiness:()=>({eligible:true,idleEligible:true})},reply:({p})=>{
   if(p.startsWith('【Life 自主选择后的私域独处】'))return {action:'consider_inner_life',intention_updates:[{op:'retain',text:'想起了一个还未想明白的普通问题'}]}
-  assert.match(p,/"action":"talk_to_owner"/);assert.match(p,/"action":"consider_inner_life"/);assert.match(p,/仅新增，不提供已有想法或引用/);return {action:'consider_inner_life'}
+  assert.match(p,/"action":"talk_to_owner"/);assert.match(p,/"action":"consider_inner_life"/);assert.match(p,/仅新增，不提供已有想法或引用/);return {action:'consider_inner_life',deepen_inner_life:true}
  }})
  assert.equal((await r.planner.tick()).result,'inner-life-considered');assert.equal(r.calls,2);assert.equal(r.external,0);assert.equal(r.store.retainedThoughts(scope).length,1)
 }))
@@ -1118,7 +1118,7 @@ for(const mode of ['after-visual','after-metadata','quiet','revoked','deleted','
   if(mode==='manual')return {action:'stop'}
   assert.ok(p.includes(thought));assert.match(p,/仅内部生活理解/);priorWake=r.events.peek().filter(e=>e.kind==='exploration-ready').map(e=>e.id)
   if(mode==='revoked')revoke()
-  return {action:'consider_inner_life',...(mode==='invalid'?{text:'不允许夹带正文'}:{})}
+  return {action:'consider_inner_life',deepen_inner_life:true,...(mode==='invalid'?{text:'不允许夹带正文'}:{})}
  }})
  assert.ok(r.store.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text:thought}],isCurrent:()=>true}).ok)
  const result=mode==='manual'?await r.planner.startManualVideo():await r.planner.tick()
@@ -1134,7 +1134,7 @@ for(const mode of ['after-visual','after-metadata','quiet','revoked','deleted','
   const decision=r.events.status().timeline.find(x=>x.action==='browse_home');assert.equal(decision.continuationState,'continued');assert.equal(decision.continuationResultCode,'inner-life-considered')
   assert.ok(buildLifeTimeline({now:T,lifeDecisions:r.events.status().timeline}).some(x=>x.label==='自主探索'&&x.detail.includes('独处与思考')))
   assert.equal(r.store.hasVerifiedVideoVisual(BV,scope),mode==='after-visual')
-  const resumed=rig(dir,{native:true,now:()=>T+20*60000,homeEnabled:false,searchMemory:{getRetainedThoughts:tag=>resumed.store.retainedThoughts(tag),updateRetainedThoughts:req=>resumed.store.updateThoughts(req)},primaryChoice:()=>({action:'consider_inner_life'}),hostReply:(p)=>{assert.equal(p.includes(mode==='quiet'?thought:revised),true);assert.ok(!p.includes('真实场景中纸飞机飞过木桌'),'transient observation is not replayed on a later window');return '{"action":"consider_inner_life"}'}})
+  const resumed=rig(dir,{native:true,now:()=>T+20*60000,homeEnabled:false,searchMemory:{getRetainedThoughts:tag=>resumed.store.retainedThoughts(tag),updateRetainedThoughts:req=>resumed.store.updateThoughts(req)},primaryChoice:()=>({action:'consider_inner_life'}),hostReply:(p)=>{assert.equal(p.includes(mode==='quiet'?thought:revised),true);assert.ok(!p.includes('真实场景中纸飞机飞过木桌'),'transient observation is not replayed on a later window');return JSON.stringify({action:'consider_inner_life',...(!p.startsWith('【Life 自主选择后的私域独处】')?{deepen_inner_life:true}:{})})}})
   assert.equal((await resumed.planner.tick()).result,'inner-life-considered');assert.deepEqual(resumed.calls,[]);assert.equal(resumed.modelCalls,2)
  }else{
   if(mode==='deleted'){assert.equal(result.continuation.thoughtReceipt.status,'not-attempted');const solitude=trace.list().runs[0].innerLife;assert.equal(solitude.state,'interrupted');assert.equal(solitude.persistence,'not-attempted')}else assert.notEqual(result.continuation?.reason,'inner-life-considered');assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),mode==='deleted'?[]:[thought])
@@ -1168,7 +1168,7 @@ for(const mode of ['public-history','forgotten','mixed-comment','budget'])test('
     }
     assert.ok(menu.some(x=>x.action==='consider_inner_life'));assert.equal(world.recentCompletedPublicActions[0].action,'dynamic_post');assert.equal(world.recentPublicWords[0].ownText,words)
     if(mode==='forgotten')clock+=400*86400000
-    priorChoice=true;return {action:'consider_inner_life'}
+    priorChoice=true;return {action:'consider_inner_life',deepen_inner_life:true}
   }})
   if(mode==='mixed-comment')Object.assign(r.cfg,{autoComment:true,commentDailyLimit:5,commentPerRound:1})
   const out=await r.planner.tick()
@@ -1307,7 +1307,7 @@ for(const mode of ['inner','comment','like','quota','revoked','invalid-choice','
    if(n===2)return JSON.stringify({action:'observe_video',id,bvid:BV,viewDepth:'standard'})
    const menu=JSON.parse(p.split('当前合法行动菜单：').at(-1).split('\n')[0]);assert.ok(menu.some(x=>x.action==='comment_video'));assert.ok(menu.some(x=>x.action==='consider_inner_life'));assert.ok(p.includes(secret));assert.ok(p.includes('【私密生活选择与公开措辞分离】'))
    selected=true
-   if(mode==='inner')return '{"action":"consider_inner_life"}'
+   if(mode==='inner')return '{"action":"consider_inner_life","deepen_inner_life":true}'
    if(mode==='like')return JSON.stringify({action:'like_video',id,bvid:BV})
    return JSON.stringify({action:'comment_video',id,bvid:BV,expressionStyle:'reflective',...(mode==='invalid-choice'?{text:secret}:{})})
  }})
@@ -1340,7 +1340,7 @@ for(const mode of ['inner','comment','like','quota','revoked','changed','invalid
    if(p.startsWith('【Life 自主选择后的私域独处】')){assert.equal(mode,'inner');assert.ok(p.includes(secret));return '{"action":"consider_inner_life"}'}
    assert.equal(n,0);assert.ok(p.includes(secret));assert.match(p,/"action":"consider_inner_life"/);assert.match(p,/【私密生活选择与公开措辞分离】/)
    selected=true
-   if(mode==='inner')return '{"action":"consider_inner_life"}'
+   if(mode==='inner')return '{"action":"consider_inner_life","deepen_inner_life":true}'
    if(mode==='like')return JSON.stringify({action:'like_shared_dynamic',id})
    return JSON.stringify({action:'comment_shared_dynamic',id,expressionStyle:'curious',...(mode==='invalid-choice'?{text:secret}:{})})
  }})
@@ -1434,7 +1434,7 @@ test('mixed ordinary inner choice rechecks thoughts at chosen private step',()=>
    const row=store.retainedThoughts(scope)[0]
    if(!p.startsWith('【Life 自主选择后的私域独处】')){
     assert.match(p,/"action":"talk_to_owner"/);assert.match(p,/"action":"consider_inner_life"/)
-    assert.ok(p.includes(row.text)&&p.includes(row.id));return {action:'consider_inner_life'}
+    assert.ok(p.includes(row.text)&&p.includes(row.id));return {action:'consider_inner_life',deepen_inner_life:true}
    }
    assert.ok(p.includes(row.text)&&p.includes(row.id))
    assert.ok(store.updateThoughts({accountTag:scope,offered:[row],updates:[{op,id:row.id,...(op==='revise'?{text:'在另一处改变了原想法'}:{})}],isCurrent:()=>true}).ok)
@@ -1544,7 +1544,7 @@ for(const mode of ['revise','release','skip','source-revoked','budget'])test('A2
    }
    assert.equal(reads,0);assert.ok(!p.includes(secret)&&!p.includes(original));assert.match(p,/"action":"consider_inner_life"/)
    if(mode!=='budget')assert.match(p,/"action":"search_public_topic"/)
-   return {action:mode==='skip'?'skip':'consider_inner_life'}
+   return {action:mode==='skip'?'skip':'consider_inner_life',...(mode==='skip'?{}:{deepen_inner_life:true})}
   }})
   if(mode==='budget'){r.cfg.lifePublicInteractionEnabled=true;r.cfg.commentDailyLimit=5}
   const result=await r.planner.tick()
@@ -1570,7 +1570,7 @@ for(const mode of ['revise','release','skip','budget','revoked'])test('A2 direct
    return {action:'consider_inner_life',intention_updates:[{op:mode==='release'?'release':'revise',id:row.id,...(mode==='release'?{}:{text:'下次想起时再看看新的理解'})}]}
   }
   assert.ok(!p.includes(row.text)&&!p.includes(row.id));assert.doesNotMatch(p,/intention_updates/);assert.match(p,/"action":"comment_shared_dynamic"/);assert.match(p,/"action":"consider_inner_life"/)
-  return {action:mode==='skip'?'skip':'consider_inner_life'}
+  return {action:mode==='skip'?'skip':'consider_inner_life',...(mode==='skip'?{}:{deepen_inner_life:true})}
  }})
  r.cfg.lifePublicInteractionEnabled=true;r.cfg.commentDailyLimit=5
  const out=await r.planner.tick();assert.equal(out.result,mode==='skip'?'voluntary-rest':'inner-life-considered');assert.equal(r.external,0)
@@ -1591,7 +1591,7 @@ test('A2 direct continuation can choose isolated thought-only solitude instead o
   if(action==='inspect_exploration')return {action,id,bvid:BV}
   if(action==='observe_video')return {action,id,bvid:BV,viewDepth:'standard'}
   const menu=JSON.parse(p.split('当前合法行动菜单：').at(-1).split('\n')[0]);assert.ok(menu.some(x=>x.action==='comment_video'));assert.ok(menu.some(x=>x.action==='consider_inner_life'));assert.ok(!p.includes(thought)&&!p.includes(row.id));assert.doesNotMatch(p,/intention_updates/)
-  return {action:'consider_inner_life'}
+  return {action:'consider_inner_life',deepen_inner_life:true}
  }})
  Object.assign(r.cfg,{autoComment:true,commentDailyLimit:5,commentPerRound:1});assert.ok(r.store.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text:thought}],isCurrent:()=>true}).ok)
  const out=await r.planner.tick();assert.equal(out.continuation.reason,'inner-life-considered');assert.equal(privateCalls,1);assert.equal(r.modelCalls,5);assert.deepEqual(r.calls,['home','metadata','selection','visual']);assert.equal(r.store.retainedThoughts(scope)[0].text,revised)
@@ -1620,7 +1620,7 @@ for(const mode of ['contact','solitude','rest','budget','revoked'])test('owner e
   }
   assert.ok(reads>0);assert.ok(p.includes(row.text)&&p.includes(row.id));assert.match(p,/intention_updates/)
   assert.ok(p.includes(candidate.id));assert.match(p,/"action":"consider_inner_life"/)
-  return mode==='contact'?{action:'talk_to_owner',id:candidate.id,text:body}:mode==='rest'?{action:'skip'}:{action:'consider_inner_life'}
+  return mode==='contact'?{action:'talk_to_owner',id:candidate.id,text:body}:mode==='rest'?{action:'skip'}:{action:'consider_inner_life',deepen_inner_life:true}
  }})
  const result=await r.planner.tick(),expanded=['solitude','revoked'].includes(mode)
  assert.equal(result.result,mode==='contact'?'owner-chat-confirmed':mode==='rest'?'voluntary-rest':'inner-life-considered',JSON.stringify(result))
@@ -1661,7 +1661,7 @@ for(const mode of ['saved','no-update','invalid-output','unknown'])test('continu
    if(mode==='no-update')return {action:'consider_inner_life'}
    return {action:'consider_inner_life',intention_updates:[{op:'revise',id:row.id,text:changed}]}
   }
-  assert.ok(reads>0);assert.ok(p.includes(thought)&&p.includes(row.id));return {action:'consider_inner_life'}
+  assert.ok(reads>0);assert.ok(p.includes(thought)&&p.includes(row.id));return {action:'consider_inner_life',deepen_inner_life:true}
  }})
  assert.equal(r.store.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text:thought}],isCurrent:()=>true}).ok,true)
  const result=await r.planner.tick()
@@ -1681,7 +1681,7 @@ for(const kind of ['official-subtitles','machine-asr'])test('CP6 speech-only exp
   if(p.startsWith('【Life 自主选择后的私域独处】')){privateCalls++;assert.ok(p.includes(excerpt));assert.ok(p.includes(kind));assert.ok(!p.includes('真实场景变化'));return {action:'consider_inner_life',intention_updates:[{op:'retain',text:'想进一步理解纸飞机的升力'}]}}
   if(action==='inspect_exploration')return {action,id,bvid:BV}
   if(action==='observe_video')return {action,id,bvid:BV,viewDepth:'standard'}
-  assert.ok(p.includes(excerpt));return {action:'consider_inner_life'}
+  assert.ok(p.includes(excerpt));return {action:'consider_inner_life',deepen_inner_life:true}
  }})
  const out=await r.planner.tick();assert.equal(out.continuation.reason,'inner-life-considered');assert.equal(privateCalls,1);assert.equal(out.continuation.thoughtReceipt.status,'saved')
  assert.equal(r.store.hasVerifiedVideoVisual(BV,scope),false);assert.deepEqual(r.calls,['home','metadata','selection','visual']);assert.equal(r.modelCalls,5)
@@ -1704,7 +1704,7 @@ for(const scenario of ['idle','revoked','private-revoked'])test('CP6 fresh explo
   if(action==='inspect_exploration')return {action,id,bvid:BV}
   if(action==='observe_video')return {action,id,bvid:BV,viewDepth:'standard'}
   assert.ok(p.includes(note));assert.ok(p.includes(secret));if(scenario==='revoked')revoke()
-  return scenario==='private-revoked'?{action:'consider_inner_life'}:{action:'talk_to_owner',id:'owner-idle',reason:'想和主人聊聊刚刚观察的作品'}
+  return scenario==='private-revoked'?{action:'consider_inner_life',deepen_inner_life:true}:{action:'talk_to_owner',id:'owner-idle',reason:'想和主人聊聊刚刚观察的作品'}
  }})
  const out=await r.planner.tick()
  assert.deepEqual(r.calls,['home','metadata','selection','visual']);assert.equal(r.modelCalls,scenario==='private-revoked'?5:4)
@@ -1769,7 +1769,7 @@ for(const mode of ['inner','owner','revoke','inner-forget','host-forget','rest',
    if(++turn===1)return {action:'recall_public_experience',id,recallQueries:mode==='first-retain'?[secret]:['潮水涨落'],...(mode==='first-retain'?{intention_updates:[{op:'retain',text:secret}]}:{})}
    if(turn===2){assert.equal(p.includes(note),mode!=='miss');assert.ok(!p.includes(omitted));if(mode==='revoke')revoke();if(mode==='switch')return {action:'resume_episode',id:targetId}}
    if(mode==='switch')assert.ok(!p.includes(note))
-   return ['rest','first-retain'].includes(mode)?{action:'stop',stopReasonCode:'rest'}:['owner','host-forget','revoke'].includes(mode)?{action:'talk_to_owner',id:'owner-idle',reason:'想聊聊旧画面'}:{action:'consider_inner_life'}
+   return ['rest','first-retain'].includes(mode)?{action:'stop',stopReasonCode:'rest'}:['owner','host-forget','revoke'].includes(mode)?{action:'talk_to_owner',id:'owner-idle',reason:'想聊聊旧画面'}:{action:'consider_inner_life',deepen_inner_life:true}
   }})
   if(mode==='switch')targetId=r.store.beginHomeDiscovery('b'.repeat(24),candidates,scope).id
   const result=await r.planner.tick()
@@ -1820,7 +1820,7 @@ for(const mode of ['inner','owner','primary-owner','pending','forget-before-choi
    if(['search','search-forget'].includes(mode))return {action:'search_public_topic',id}
    if(mode==='forget-before-choice')clock+=400*86400000
    if(mode==='rest')return {action:'stop',stopReasonCode:'rest'}
-   return ['owner','host-forget','forget-before-choice'].includes(mode)?{action:'talk_to_owner',id:'owner-idle',reason:'想自然聊聊浏览的经历'}:{action:'consider_inner_life'}
+   return ['owner','host-forget','forget-before-choice'].includes(mode)?{action:'talk_to_owner',id:'owner-idle',reason:'想自然聊聊浏览的经历'}:{action:'consider_inner_life',deepen_inner_life:true}
   }})
   const result=await r.planner.tick()
   if(mode==='primary-owner'){
@@ -1874,7 +1874,7 @@ for(const mode of ['verified','unknown'])test('CP6 fresh public write reaches af
    if(n===1)return JSON.stringify({action:'inspect_exploration',id,bvid:BV})
    if(n===2)return JSON.stringify({action:'observe_video',id,bvid:BV,viewDepth:'standard'})
    if(n===3)return JSON.stringify({action:'comment_video',id,bvid:BV})
-   aftercare=p;return '{"action":"consider_inner_life"}'
+   aftercare=p;return '{"action":"consider_inner_life","deepen_inner_life":true}'
   }})
   Object.assign(r.cfg,{autoComment:true,commentDailyLimit:5,commentPerRound:1})
   const result=await r.planner.tick()
@@ -1912,7 +1912,7 @@ for(const mode of ['revise','release','rest','budget','revoked','unsupported'])t
     return {action:'consider_inner_life',recognition_update:mode==='release'?{op:'release',id:stored.id}:{op:'revise',id:stored.id,text:revised},intention_updates:[{op:'retain',text:'想慢慢理解这次经历'}]}
    }
    choiceCalls++
-   return mode==='rest'?{action:'stop',stopReasonCode:'rest'}:{action:'consider_inner_life'}
+   return mode==='rest'?{action:'stop',stopReasonCode:'rest'}:{action:'consider_inner_life',deepen_inner_life:true}
   }})
   // Real ledger: visit the only candidate, inspect the author (only the
   // already-visited work), verify visual and finish a real discussion read.
@@ -1961,7 +1961,7 @@ for(const mode of ['inner','rest','no-budget'])test('CP6 final verified observat
   if(p.startsWith('【Life 自主选择后的私域独处】')){innerCalls++;return {action:'consider_inner_life',intention_updates:[{op:'retain',text:thought}]}}
   if(action==='observe_video')return {action,id,bvid:BV,viewDepth:'standard'}
   afterRead=p
-  return mode==='rest'?{action:'stop',stopReasonCode:'rest'}:{action:'consider_inner_life'}
+  return mode==='rest'?{action:'stop',stopReasonCode:'rest'}:{action:'consider_inner_life',deepen_inner_life:true}
  }})
  id=r.store.beginHomeDiscovery(READ,{ok:true,verified:true,videos:[candidates.videos[0]]},scope).id
  assert.equal(r.store.completeExploration(id,BV,{ok:true,bvid:BV,title:'实际核验标题'},scope).ok,true)
@@ -2004,7 +2004,7 @@ for(const search of [false,true])test('Astra A2b 56 ordinary windows preserve ac
     assert.equal(reads,selected);selected++
     assert.ok(!p.includes(row.id)&&!p.includes(first)&&!p.includes(second)&&!p.includes(secret))
     assert.match(p,/"action":"search_public_topic"/);assert.match(p,/"action":"consider_inner_life"/)
-    return {action:'consider_inner_life'}
+    return {action:'consider_inner_life',deepen_inner_life:true}
    }
    assert.equal(isolated,search)
    if(!search)selected++
@@ -2062,7 +2062,7 @@ test('the same retained thought survives a new day and planner restart, with pri
 test('mixed solitude records actual private model invocation and output without private text',()=>temp(async dir=>{
  let r
  const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>r?.clock??T})
- r=innerLifeRig(dir,{extra:{beginDecisionTrace:o=>trace.begin(o),canLifeSearchPublicTopic:()=>true},reply:({p})=>({action:'consider_inner_life'})})
+ r=innerLifeRig(dir,{extra:{beginDecisionTrace:o=>trace.begin(o),canLifeSearchPublicTopic:()=>true},reply:({p})=>({action:'consider_inner_life',...(!p.startsWith('【Life 自主选择后的私域独处】')?{deepen_inner_life:true}:{})})})
  const out=await r.planner.tick()
  assert.equal(out.result,'inner-life-considered');assert.equal(r.calls,2);assert.equal(r.external,0)
  const run=trace.list().runs[0],steps=run.steps.filter(x=>x.action==='consider_inner_life')
@@ -2154,7 +2154,7 @@ test('live Planner continuation can actually choose, retain, and expose the rece
   if(p.startsWith('【Life 自主选择后的私域独处】')){
    privateCalls++;return {action:'consider_inner_life',intention_updates:[{op:'retain',text}]}
   }
-  return {action:'consider_inner_life'}
+  return {action:'consider_inner_life',deepen_inner_life:true}
  }})
  const result=await r.planner.tick()
  assert.equal(result.continuation.reason,'inner-life-considered')
@@ -2258,7 +2258,7 @@ for(const mode of ['retain','no-proposal','budget','invalid','unknown'])test('so
   getOwnerChatReadiness:()=>({eligible:true,idleEligible:true,idleSourceKey:scope+':idle:fixture'}),
   ...(mode==='unknown'?{updateRetainedThoughts:()=>{throw Error('test storage unavailable')}}:{})
  },reply:({p})=>{
-  if(!p.startsWith('【Life 自主选择后的私域独处】'))return {action:'consider_inner_life'}
+  if(!p.startsWith('【Life 自主选择后的私域独处】'))return {action:'consider_inner_life',deepen_inner_life:true}
   assert.match(p,/【可选的自主想法输出】/)
   assert.match(p,/"intention_updates":\[\{"op":"retain","text":/)
   assert.match(p,/两种都有效/)
@@ -2278,7 +2278,7 @@ for(const mode of ['retain','no-proposal','budget','invalid','unknown'])test('so
  const timeline=buildLifeTimeline({lifeDecisions:[row],now:r.clock})
  const solitude=timeline.find(x=>x.label==='独处与思考')
  assert.ok(solitude);assert.doesNotMatch(JSON.stringify(timeline),new RegExp(fresh))
- assert.match(solitude.detail,mode==='retain'?/账本已结算 1 项/:mode==='no-proposal'?/未提出想法变更（不是保存失败）/:mode==='budget'?/未展开独处专用模型/:mode==='invalid'?/格式核验/:/保存结果待核实/)
+ assert.match(solitude.detail,mode==='retain'?/账本已结算 1 项/:mode==='no-proposal'?/未提出想法变更（不是保存失败）/:mode==='budget'?/进一步私域思考未展开/:mode==='invalid'?/格式核验/:/保存结果待核实/)
  if(mode==='retain'){
   r.advance(120);await r.planner.tick();assert.ok(r.prompts.at(-2).includes(fresh))
  }
@@ -2316,7 +2316,7 @@ for(const mode of ['keep','rewrite','discard','budget','invalid-private','invali
   if(!p.startsWith('【Life 自主选择后的私域独处】')){
    assert.match(p,/而非对生活行为的理由/);assert.match(p,/不必把每个念头变成以后要做/)
    storedBefore=store.retainedThoughts(scope)
-   return {action:'consider_inner_life',intention_updates:mode==='invalid-draft'?[{op:'retain',text:draft,unexpected:true}]:mode==='no-auto-revise'?[{op:'release',id:storedBefore[0].id}]:[{op:'retain',text:draft}]}
+   return {action:'consider_inner_life',deepen_inner_life:true,intention_updates:mode==='invalid-draft'?[{op:'retain',text:draft,unexpected:true}]:mode==='no-auto-revise'?[{op:'release',id:storedBefore[0].id}]:[{op:'retain',text:draft}]}
   }
   privateCalls++;assert.deepEqual(store.retainedThoughts(scope),storedBefore)
   assert.match(p,/独处是自己的生活时间/);assert.match(p,/不必总结/)
@@ -2347,7 +2347,7 @@ test('Episode chooses solitude, gives the unpersisted candidate only to the orig
    seen=true;assert.match(p,/备选念头（尚未保存）/);assert.ok(p.includes(draft));assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),[old])
    return {action:'consider_inner_life'}
   }
-  assert.match(p,/consider_inner_life/);return {action:'consider_inner_life',intention_updates:[{op:'retain',text:draft}]}
+  assert.match(p,/consider_inner_life/);return {action:'consider_inner_life',deepen_inner_life:true,intention_updates:[{op:'retain',text:draft}]}
  }})
  const result=await r.planner.tick()
  assert.equal(seen,true,JSON.stringify(result));assert.equal(r.modelCalls,3);assert.deepEqual(r.calls,['home']);assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),[old])
@@ -2434,7 +2434,7 @@ test('chosen solitude can naturally change the ephemeral thought without saving 
  r=innerLifeRig(dir,{seed:false,extra:{beginDecisionTrace:o=>trace.begin(o),
    getOwnerChatReadiness:()=>({eligible:true,idleEligible:true,idleSourceKey:scope+':idle:fixture'})},
   reply:({p})=>{
-   if(phase++===0)return {action:'consider_inner_life',current_thought:initial}
+   if(phase++===0)return {action:'consider_inner_life',deepen_inner_life:true,current_thought:initial}
    if(phase===2){assert.ok(p.startsWith('【Life 自主选择后的私域独处】'));assert.ok(p.includes(initial));return {action:'consider_inner_life',current_thought:changed}}
    assert.ok(!p.includes(initial));assert.ok(p.includes(changed));return {action:'skip'}
   }})
@@ -2452,7 +2452,7 @@ for(const mode of ['missing-action','unexpected-fields','wrong-action','budget',
  r=innerLifeRig(dir,{seed:false,limit:mode==='budget'?2:24,extra:{beginDecisionTrace:o=>trace.begin(o),
   getOwnerChatReadiness:()=>({eligible:true,idleEligible:true,idleSourceKey:scope+':idle:fixture'})},
   reply:({p,revokeGeneration})=>{
-   if(!p.startsWith('【Life 自主选择后的私域独处】'))return {action:'consider_inner_life'}
+   if(!p.startsWith('【Life 自主选择后的私域独处】'))return {action:'consider_inner_life',deepen_inner_life:true}
    privateCalls++;assert.match(p,/唯一必填字段为 action，值必须为 consider_inner_life/)
    assert.match(p,/完整有效返回就是 \{"action":"consider_inner_life"\}/)
    assert.ok(!p.includes(invalidText));assert.deepEqual(r.store.retainedThoughts(scope),[])
@@ -2479,7 +2479,7 @@ for(const mode of ['missing-action','unexpected-fields','wrong-action','budget',
  }
 }))
 
-for(const mode of ['read-then-solitude','change-mind-before-read','invalid-private-twice'])test('public social thought follows actual discussion choice and private turn: '+mode,()=>temp(async dir=>{
+for(const mode of ['read-then-solitude','change-mind-before-read','invalid-private-twice','plain-read','plain-before-read'])test('public social thought follows actual discussion choice and private turn: '+mode,()=>temp(async dir=>{
  let r,id,readCalls=0,privateCalls=0,episodeChoices=0
  const thought='忽然好奇其他观众喜欢什么画面',snippet='纸飞机掠过窗边的那段让我想起小时候'
  const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
@@ -2495,19 +2495,68 @@ for(const mode of ['read-then-solitude','change-mind-before-read','invalid-priva
    return mode==='invalid-private-twice'?'not-json':JSON.stringify({action:'consider_inner_life'})
   }
   episodeChoices++;assert.ok(p.includes(thought));assert.ok(p.includes('此刻想去公开交流'))
-  if(episodeChoices===1&&mode!=='change-mind-before-read')return JSON.stringify({action:'inspect_video_discussion',id,bvid:BV})
-  if(mode!=='change-mind-before-read')assert.ok(p.includes(snippet))
-  return JSON.stringify({action:'consider_inner_life'})
+  if(episodeChoices===1&&!['change-mind-before-read','plain-before-read'].includes(mode))return JSON.stringify({action:'inspect_video_discussion',id,bvid:BV})
+  if(!['change-mind-before-read','plain-before-read'].includes(mode))assert.ok(p.includes(snippet))
+  return JSON.stringify({action:'consider_inner_life',...(!mode.startsWith('plain-')?{deepen_inner_life:true}:{})})
  }})
  id=r.store.beginVideoObservation(verifiedVideoObservation({source:'comment-interest',sourceId:'comment:'+READ,bvid:BV,title:'实际核验标题',at:T,accountTag:scope}),scope).id
  const result=await r.planner.tick();assert.equal(result.action,'socialize_public',JSON.stringify(result));assert.equal(result.continuation.reason,'inner-life-considered')
- assert.equal(readCalls,mode==='change-mind-before-read'?0:1)
- assert.equal(privateCalls,mode==='invalid-private-twice'?2:1)
+ assert.equal(readCalls,['change-mind-before-read','plain-before-read'].includes(mode)?0:1)
+ assert.equal(privateCalls,mode.startsWith('plain-')?0:mode==='invalid-private-twice'?2:1)
  assert.deepEqual(r.store.retainedThoughts(scope),[])
  const row=r.events.status().timeline.find(x=>x.action==='socialize_public');assert.ok(row)
  const journal=buildLifeTimeline({now:T,lifeDecisions:[row]}).find(x=>x.title==='先考虑公开交流，后来转向独处')
  assert.ok(journal);assert.equal(journal.label,'独处与思考')
- assert.match(journal.detail,mode==='invalid-private-twice'?/后续思考尚无有效完成回执/:/已返回有效结果/)
+ assert.match(journal.detail,mode.startsWith('plain-')?/普通独处已成立/:mode==='invalid-private-twice'?/后续思考尚无有效完成回执/:/已返回有效结果/)
  if(mode==='invalid-private-twice')assert.match(journal.detail,/不是完整合法 JSON/)
  assert.ok(!JSON.stringify(journal).includes(thought));assert.ok(!JSON.stringify(journal).includes(snippet))
+}))
+
+
+for(const mode of ['omit','explicit-no','retain','revise','release','invalid-flag','quiet-unoffered'])test('ordinary solitude is a complete free choice and optional updates do not force depth: '+mode,()=>temp(async dir=>{
+ let r,privateReads=0,privateCalls=0,phase=0
+ const thought='忽然想到海面上飞过的鸟',saved='我想保留这个自然的念头'
+ const quiet=mode==='quiet-unoffered',seed=['revise','release'].includes(mode)
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>r?.clock||T})
+ r=innerLifeRig(dir,{seed,limit:24,extra:{
+  beginDecisionTrace:o=>trace.begin(o),getOwnerChatReadiness:()=>({eligible:!quiet,idleEligible:!quiet,idleSourceKey:scope+':idle:fixture'}),
+  getLifeQuietOwnerExperiences:()=>{privateReads++;return null}
+ },reply:({p,store})=>{
+  if(p.startsWith('【Life 自主选择后的私域独处】')){privateCalls++;return {action:'consider_inner_life'}}
+  if(phase++>0){assert.ok(p.includes(thought));return {action:'skip'}}
+  const known=store.retainedThoughts(scope)[0]
+  if(mode==='retain')return {action:'consider_inner_life',current_thought:thought,intention_updates:[{op:'retain',text:saved}]}
+  if(mode==='revise'||mode==='release')return {action:'consider_inner_life',intention_updates:[{op:mode,id:known.id,...(mode==='revise'?{text:saved}:{})}]}
+  return {action:'consider_inner_life',...(mode==='explicit-no'?{deepen_inner_life:false}:mode==='invalid-flag'?{deepen_inner_life:'true'}:quiet?{deepen_inner_life:true}:{})}
+ }})
+ const result=await r.planner.tick()
+ assert.equal(r.calls,1);assert.equal(privateCalls,0);assert.equal(privateReads,quiet?1:0);assert.equal(r.external,0)
+ if(['invalid-flag','quiet-unoffered'].includes(mode)){assert.equal(result.ok,false);assert.equal(trace.list().runs[0].innerLife,null);return}
+ assert.equal(result.result,'inner-life-considered')
+ const receipt=trace.list().runs[0].innerLife;assert.equal(receipt.state,'considered');assert.equal(receipt.phase,'solitude-completed')
+ assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),['retain','revise'].includes(mode)?[saved]:[])
+ if(['retain','revise','release'].includes(mode))assert.equal(receipt.persistence,'saved')
+ const row=r.events.status().timeline[0];assert.equal(row.innerLifeReceipt.phase,'solitude-completed')
+ assert.match(buildLifeTimeline({now:T,lifeDecisions:[row]}).find(x=>x.label==='独处与思考').detail,/普通独处已成立/)
+ assert.doesNotMatch(JSON.stringify(trace.list()),new RegExp(thought+'|'+saved))
+ if(mode==='retain'){r.advance(60);await r.planner.tick();assert.equal(r.calls,2);assert.equal(privateCalls,0)}
+}))
+
+test('chosen deeper thought provider failure does not undo solitude; bounded error classification only',()=>temp(async dir=>{
+ let r
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const secret='PRIVATE BODY URL https://private.invalid/secret'
+ r=innerLifeRig(dir,{seed:false,extra:{
+  beginDecisionTrace:o=>trace.begin(o),getOwnerChatReadiness:()=>({eligible:true,idleEligible:true,idleSourceKey:scope+':idle:fixture'})
+ },reply:({p})=>{
+  if(!p.startsWith('【Life 自主选择后的私域独处】'))return {action:'consider_inner_life',deepen_inner_life:true,intention_updates:[{op:'retain',text:'这个备选念头不能自动保存'}]}
+  throw Object.assign(Error('request timed out '+secret),{status:408})
+ }})
+ const result=await r.planner.tick()
+ assert.equal(result.result,'inner-life-considered');assert.equal(r.calls,2);assert.equal(r.external,0)
+ assert.deepEqual(r.store.retainedThoughts(scope),[])
+ const run=trace.list().runs[0];assert.equal(run.innerLife.state,'considered');assert.equal(run.innerLife.phase,'response-unavailable');assert.equal(run.innerLife.responseCode,'timeout');assert.equal(run.innerLife.httpStatus,408)
+ assert.doesNotMatch(JSON.stringify(run),/PRIVATE BODY|private.invalid/)
+ const diary=buildLifeTimeline({now:T,lifeDecisions:r.events.status().timeline}).find(x=>x.label==='独处与思考')
+ assert.match(diary.detail,/独处选择已结算/);assert.match(diary.detail,/模型请求超时/);assert.match(diary.detail,/HTTP 408/)
 }))
