@@ -4368,15 +4368,20 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   const localOwnerContactExplicit=()=>touchedKeys.has('ownerSpontaneousChatEnabled')||settingsDesc()?.user?.ownerSpontaneousChatEnabled!==undefined
   // Current scope and prospective resume use the SAME existing authorization.
   // Prospective calculation never changes settings or supplies platform identity.
-  const localOwnerScopeForConfig=(config)=>{
+  const localOwnerScopeForConfig=(config,{explicitPermission}={})=>{
     try{
       if(getSessionIntegration().mode!=='memory-foundation')return ''
       return resolveLocalOwnerContactScope({platformReady:platformReady(),config,capabilities:sessionIntegration.getCapabilities(),
-        standaloneMemoryModelReady:standaloneMemoryModelReady(),explicitPermission:localOwnerContactExplicit(),
+        standaloneMemoryModelReady:standaloneMemoryModelReady(),explicitPermission:explicitPermission??localOwnerContactExplicit(),
         localSessionScope:localSessionWillingnessScopeForConfig(config)})
     }catch{return ''}
   }
   const localOwnerContactScope=()=>{try{refreshCfg();return localOwnerScopeForConfig(cfg)}catch{return ''}}
+  // Observation-only: the existing settings snapshot is refreshed by normal
+  // maintenance/save/admission, never by an incoming event. The local scope
+  // still checks the current capability, model verification and identity.
+  const localOwnerObservationScope=()=>localOwnerScopeForConfig(cfg,{
+    explicitPermission:touchedKeys.has('ownerSpontaneousChatEnabled')||settingsRow.row?.user?.ownerSpontaneousChatEnabled!==undefined})
   const localOwnerResumeScope=(config=cfg)=>localOwnerScopeForConfig({...config,masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active'})
   // One read-only local scope for both discovery and the actual private ledger.
   const localOwnerThoughtReadScope=()=>!platformReady()&&!disasterPending()&&!migrationPending()&&cfg.mainSessionMemoryEnabled===true?localOwnerResumeScope():''
@@ -9340,6 +9345,8 @@ logger:{warn:m=>log('社交意图：'+m)}
     getWorkspaceRegistry:()=>ctx.get('workspaceRegistry'),
     getSessionController:()=>ctx.get('sessionController'),
     getRecoveryGeneration:()=>{refreshCfg();return accountBinding.generation()},
+    getObservationGeneration:()=>accountBinding.generation(),
+    getObservationLocalOwnerContactScope:localOwnerObservationScope,
     getCharacterId:()=>accountBinding.characterId(),
     bindSession:async(id,expectedId)=>{
       refreshCfg()

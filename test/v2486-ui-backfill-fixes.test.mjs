@@ -56,7 +56,8 @@ test('真实模拟打开模型页刷新时不会因缺失 DOM 的 checked 属性
     const tag=html.slice(html.indexOf('id="'+id+'"'))
     registry.get(id).value=tag.match(/value="([^"]+)"/)[1]
   }
-  const document={getElementById:id=>registry.get(id)||null,createElement:()=>new Element(),querySelectorAll:()=>[],querySelector:()=>new Element(),addEventListener(){}}
+  // The existing panorama hover node is mounted on document.body during startup.
+  const document={body:new Element(),getElementById:id=>registry.get(id)||null,createElement:()=>new Element(),querySelectorAll:()=>[],querySelector:()=>new Element(),addEventListener(){}}
   const fetchCalls=[]
   const caps={platform:true,autonomous:true,persona:true,automaticMemory:true,bridge:true}
   const onboarding={ok:true,localMemoryReady:true,requiredReady:true,welcomeCompleted:true,completed:true,quickSetupSeen:true,welcomeSeen:true,biliVerified:true,headlessVerified:true,capabilities:{ok:true,available:true,restartRequired:false,active:caps,requested:caps}}

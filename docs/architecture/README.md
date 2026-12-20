@@ -1,5 +1,7 @@
 # 2.8.6 技术架构索引
 
+**§7.155 Issue #32（2.8.7-dev.5）**：[主 Session 事件热路径与新鲜业务准入分离](2.8.7-issue32-main-session-observation.md)。
+
 **§7.103 同一主体回忆与 A9 续扫：** [实现边界、主 Session 回忆路径和验证记录](2.8.7-life-motivation-plan.md#7103-astra-cp5cp6-同一主体回忆原始文字证据与-a9-超分页安全续扫)。
 
 > **2.8.7-dev.5**：SQLite 正常运行优先；原文件锁和短 SQLite 事务不新增同步等待或自动重试，忙时原待写队列保留、下轮恢复；日常写入不重复 `integrity_check`，启动/迁移/停机检查仍保留，移除初始化时重复逻辑读取。原容量、权限和遗忘维持；不宣称已实现索引直查或扩容。见 [SQLite 专项](episodic-sqlite-migration.md) 与 [现行台账](../release/2.8.7-development-scope.md)。releaseReady:false。
