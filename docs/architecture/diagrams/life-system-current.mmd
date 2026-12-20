@@ -594,6 +594,10 @@ flowchart TB
 %% @code mainLifeRecall103 | index.js | 主 Session、Life 插件和 B站各执行通道不是几条不同的鱼
 %% @code mainLifeRecall103 | index.js | getMemories:()=>[...longTermMemory.activeMemories(),...listLegacyLifeFacts(stateDir),...interestMemoryRows(stateDir)]
 %% @code mainLifeRecall103 | index.js | getEmotion:()=>emotionalState.snapshot()
+  moodTheme162["实际即时感受配色；平稳/待初始化/暂停/不可读分别呈现；不影响行为"]
+  mainLifeRecall103 -.->|原情绪快照，仅只读 UI| moodTheme162
+%% @code moodTheme162 | lib/management-console.js | const applyMoodTheme=s=>
+%% @code moodTheme162 | lib/management-console.js | const refreshMoodTheme=async()=>
 %% @code mainLifeRecall103 | lib/video-experience.mjs | export function buildFreshVideoSourceTextDetails
 %% @code mainLifeRecall103 | lib/life-memory-gateway.mjs | function recallVideoDetails(
 %% @code mainLifeRecall103 | lib/long-term-memory.mjs | include_private_recognition
@@ -1259,9 +1263,10 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   thoughtLedger135 -.->|当前 scope 快照及遗忘核验| retainOnly149
   retainOnly149 -.->|内部动机，仅结构化选择交接| planner
   retainOnly149 -.->|原 updateThoughts 原子核验和结算| thoughtLedger135
-  privateParams160["已选择准确公开或授权来源后独立准备自由文字；原额度；无私域原文、ID 或理由；失败不发"]
+  privateParams160["已选择准确公开或授权来源后独立准备自由文字；旧想法或本轮第一次提议同样隔离；原额度；失败不发"]
   planner -.->|需要自由参数时| privateParams160
 %% @code privateParams160 | lib/autonomous-planner.mjs | const prepareIsolatedChoice=
+%% @code privateParams160 | lib/autonomous-planner.mjs | const privateThoughtProposal=
   innerClosure161["同轮独处真实处理阶段、材料计数与想法保存回执；无提议不等于失败；未展开/无效另标；不留私域正文"]
   retainOnly149 -.->|可选想法 JSON 输出协议；原额度和自愿| innerClosure161
   innerReceipt135 -.->|精确同一决策回执；不按时间猜测| innerClosure161

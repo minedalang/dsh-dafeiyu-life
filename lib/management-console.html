@@ -2480,7 +2480,7 @@ dialog[open]::backdrop{opacity:1}
   <div class="fs-notice-copy"><strong id="fs-warning-title">正在检查快速设置</strong><span id="fs-warning-text">正在读取必需配置与版本引导状态…</span></div>
   <div class="fs-notice-actions"><button type="button" id="fs-warning-open" data-open-tab="firststart">打开快速设置 ↗</button><button type="button" id="fs-quick-ack" class="primary" hidden>我已查看本版快速设置</button><button type="button" id="fs-complete" class="primary" hidden>完成快速设置</button></div>
 </aside>
-<div id="shared-life-banner" class="shared-life-banner" hidden><div class="shared-life-copy"><span class="page-eyebrow" id="shared-life-page">FISH LIFE · 管理中心</span><div id="shared-life-status" role="status" aria-live="polite" aria-atomic="true"><h2 id="life-now-title">正在核对鱼鱼的行动…</h2><p id="life-now-detail" class="muted"></p><small id="life-now-time"></small><small id="shared-life-sync"></small></div><button id="life-integration-refresh" type="button">刷新生活状态</button></div><img src="/api/bili-duty/life-character.png" alt="" decoding="async"></div>
+<div id="shared-life-banner" class="shared-life-banner" hidden><div class="shared-life-copy"><span class="page-eyebrow" id="shared-life-page">FISH LIFE · 管理中心</span><div id="shared-life-status" role="status" aria-live="polite" aria-atomic="true"><h2 id="life-now-title">正在核对鱼鱼的行动…</h2><p id="life-now-detail" class="muted"></p><small id="life-now-time"></small><small id="shared-life-sync"></small></div><small id="shared-life-mood" class="shared-life-mood" hidden></small><button id="life-integration-refresh" type="button">刷新生活状态</button></div><img src="/api/bili-duty/life-character.png" alt="" decoding="async"></div>
 <section id="panel-firststart" hidden>
 <div class="setting-note">已有旧备份？更换电脑或重新安装时可直接恢复原鱼鱼。 <button type="button" id="disaster-open-firststart">灾难恢复（覆盖式）</button></div>
   <div class="fs-hero" id="fs-integration-hero"><h2>快速设置</h2><p>完成必要配置，其他能力随时调整。</p><div class="toolbar"><button id="fs-wizard-launch" type="button">打开逐步配置引导</button><button id="setup-tour-replay" type="button">重新看教程</button></div></div>
@@ -5049,4 +5049,11 @@ html{scroll-padding-top:var(--management-nav-offset,180px)}@media(max-width:700p
 #panel-life-agent #life-panorama #emotion-current .emotion-valence-label{justify-self:center;text-align:center;font-size:12px;font-weight:650;color:color-mix(in srgb,var(--valence-color) 65%,var(--text));overflow-wrap:anywhere}
 
 #panel-life-agent #life-panorama #emotion-current .emotion-feeling-card{border:1px solid var(--pan-line);padding:9px}
+/* Current feeling accent stays visible on the shared shell, including compact navigation. */
+#management-shell #shared-life-mood{display:inline-block;font-size:11px;line-height:1.5;color:var(--muted)}
+#management-shell #shared-life-mood[hidden]{display:none}
+:root[data-fish-mood] #management-shell #shared-life-mood{color:var(--action);font-weight:650;border-inline-start:3px solid var(--fish-mood-accent);padding-inline-start:7px}
+:root[data-fish-mood] #management-shell .shared-life-banner{border-inline-start:4px solid var(--fish-mood-accent)}
+:root[data-fish-mood] #management-shell .tabs[data-mobile-nav="true"] .management-nav-heading{border-block-start:3px solid var(--fish-mood-accent);background:var(--tint)}
+:root[data-fish-mood] #management-shell .top{border-block-end:2px solid var(--fish-mood-accent)}
 </style>

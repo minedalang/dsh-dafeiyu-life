@@ -405,3 +405,16 @@ for(const scenario of ['contact','rest','forged-revise','invalid-action','genera
  assert.equal(x.ownerCalls,['contact','forged-revise','omit'].includes(scenario)?1:0)
  assert.ok(!JSON.stringify(x.traces).includes(fresh));assert.ok(!JSON.stringify(x.planner.status()).includes(fresh))
 })
+
+
+test('first local thought uses the existing full optional response envelope and does not export its reason',async t=>{
+ const fresh='第一次自然保留的私人想法'
+ const x=plannerFixture(t,{answer:p=>{
+  assert.match(p,/可选保留想法/);assert.ok(!p.includes(fresh));
+  return JSON.stringify({action:'talk_to_owner',id:'owner-idle',reason:fresh,intention_updates:[{op:'retain',text:fresh}]})+' '.repeat(800)
+ }})
+ const out=await x.planner.tick()
+ assert.equal(out.action,'talk_to_owner');assert.equal(out.thoughtReceipt.status,'saved')
+ assert.equal(x.ledger.retainedThoughts(SCOPE)[0].text,fresh);assert.equal(x.modelCalls,1);assert.equal(x.ownerCalls,1)
+ assert.ok(!JSON.stringify(x.traces).includes(fresh));assert.ok(!JSON.stringify(x.planner.status()).includes(fresh))
+})

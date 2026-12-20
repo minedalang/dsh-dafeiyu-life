@@ -849,9 +849,10 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   thoughtLedger135 -.->|当前 scope 快照及遗忘核验| retainOnly149
   retainOnly149 -.->|内部动机，仅结构化选择交接| menu
   retainOnly149 -.->|原 updateThoughts 原子核验和结算| thoughtLedger135
-  privateParams160["已选择准确公开或授权来源后独立准备自由文字；原额度；无私域原文、ID 或理由；失败不发"]
+  privateParams160["已选择准确公开或授权来源后独立准备自由文字；旧想法或本轮第一次提议同样隔离；原额度；失败不发"]
   menu -.->|需要自由参数时| privateParams160
 %% @code privateParams160 | lib/autonomous-planner.mjs | const prepareIsolatedChoice=
+%% @code privateParams160 | lib/autonomous-planner.mjs | const privateThoughtProposal=
   innerClosure161["同轮独处真实处理阶段、材料计数与想法保存回执；无提议不等于失败；未展开/无效另标；不留私域正文"]
   retainOnly149 -.->|可选想法 JSON 输出协议；原额度和自愿| innerClosure161
   innerReceipt135 -.->|精确同一决策回执；不按时间猜测| innerClosure161

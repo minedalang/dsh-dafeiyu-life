@@ -1739,7 +1739,7 @@ test('CP6 real owner recognition evolves across ordinary windows without replayi
 
 // Explicit recall inside an Episode is historical background, never a new
 // verified step. Exercise real memory retrieval, private ledger and host route.
-for(const mode of ['inner','owner','revoke','inner-forget','host-forget','rest','miss','switch'])test('CP6 continuation hands off only its own delivered public recall: '+mode,()=>temp(async dir=>{
+for(const mode of ['inner','owner','revoke','inner-forget','host-forget','rest','miss','switch','first-retain'])test('CP6 continuation hands off only its own delivered public recall: '+mode,()=>temp(async dir=>{
  let r,clock=T,recallCalls=0,privateCalls=0,handed=0,turn=0,targetId
  const messages=[],secret='私人想法不要进入交谈',note='画面里展示了潮水涨落与沿岸岩石',omitted='另一处没有交付的独立画面'
  const cfg={...config(),ownerSpontaneousChatEnabled:true,mainSessionId:'main',mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:15}
@@ -1751,7 +1751,7 @@ for(const mode of ['inner','owner','revoke','inner-forget','host-forget','rest',
   const bridge=createMainSessionBridge({dataDir:dir,agents:{get:id=>id==='main'?agent:null,list:()=>[agent]},getConfig:()=>cfg,getAccountTag:()=>scope,now:()=>clock,getWatched:()=>[],getComments:()=>({rows:[]}),logger:{warn(){}}})
   const src=readFileSync(new URL('../index.js',import.meta.url),'utf8'),begin=src.indexOf('    runOwnerChat:async('),end=src.indexOf('    // The planner can prioritize',begin)
   const host=()=>new Function('cfg','refreshCfg','isLocalOwnerContactScope','trustedLifeAccountTag','accountBinding','mainSessionBridge','lifeAgentEvents','return ({'+src.slice(begin,end)+'}).runOwnerChat')(cfg,()=>{},()=>false,()=>scope,{generation:()=>0},bridge,r.events)
-  r=rig(dir,{native:true,now:()=>clock,seedThoughts:[secret],searchMemory:{
+  r=rig(dir,{native:true,now:()=>clock,seedThoughts:mode==='first-retain'?[]:[secret],searchMemory:{
    getRecentLifeVideoMemory:o=>{if(o.recentFallback===false&&o.queries?.length){recallCalls++;if(mode==='miss')return []}return retriever.contextualVisualRecall(o)},
    validateLifeVideoMemory:o=>retriever.validateContextualVisualRecall(o),canLifeRecallPublicVideo:()=>true,
    getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req),
@@ -1764,14 +1764,15 @@ for(const mode of ['inner','owner','revoke','inner-forget','host-forget','rest',
     return {action:'consider_inner_life',intention_updates:[{op:'retain',text:'想继续理解潮水的规律'}]}
    }
    if(p.startsWith('【Life 公开回忆独立准备】')){assert.ok(!p.includes(secret));return {recallQueries:['潮水涨落']}}
-   assert.ok(p.includes(secret))
-   if(++turn===1)return {action:'recall_public_experience',id,recallQueries:['潮水涨落']}
+   assert.equal(p.includes(secret),mode!=='first-retain'||turn>0)
+   if(++turn===1)return {action:'recall_public_experience',id,recallQueries:mode==='first-retain'?[secret]:['潮水涨落'],...(mode==='first-retain'?{intention_updates:[{op:'retain',text:secret}]}:{})}
    if(turn===2){assert.equal(p.includes(note),mode!=='miss');assert.ok(!p.includes(omitted));if(mode==='revoke')revoke();if(mode==='switch')return {action:'resume_episode',id:targetId}}
    if(mode==='switch')assert.ok(!p.includes(note))
-   return mode==='rest'?{action:'stop',stopReasonCode:'rest'}:['owner','host-forget','revoke'].includes(mode)?{action:'talk_to_owner',id:'owner-idle',reason:'想聊聊旧画面'}:{action:'consider_inner_life'}
+   return ['rest','first-retain'].includes(mode)?{action:'stop',stopReasonCode:'rest'}:['owner','host-forget','revoke'].includes(mode)?{action:'talk_to_owner',id:'owner-idle',reason:'想聊聊旧画面'}:{action:'consider_inner_life'}
   }})
   if(mode==='switch')targetId=r.store.beginHomeDiscovery('b'.repeat(24),candidates,scope).id
   const result=await r.planner.tick()
+  if(mode==='first-retain')assert.equal(r.store.retainedThoughts(scope)[0].text,secret)
   assert.equal(recallCalls,1);assert.deepEqual(r.calls,['home'])
   assert.equal(privateCalls,['inner','inner-forget','miss','switch'].includes(mode)?1:0,JSON.stringify(result))
   assert.equal(handed,['owner','host-forget'].includes(mode)?1:0,JSON.stringify(result));assert.equal(messages.length,mode==='owner'?1:0)
@@ -2220,11 +2221,12 @@ test('retained private motivation can change an ordinary choice across windows a
  assert.ok(!r.prompts.at(-1).includes(r.marker))
 }))
 
-for(const scenario of ['valid','budget','stale','invalid'])test('private-motivated exploration goal is independently prepared within the existing quota: '+scenario,()=>temp(async dir=>{
+for(const scenario of ['valid','budget','stale','invalid','first-retain','first-rejected'])test('private-motivated exploration goal is independently prepared within the existing quota: '+scenario,()=>temp(async dir=>{
  let r,reads=0,goals=[]
  const cue={id:'a'.repeat(24),source:'interest-milestone',topic:'纸飞机空气动力'}
  const goal='了解纸飞机公开飞行原理'
- r=innerLifeRig(dir,{limit:scenario==='budget'?1:24,extra:{
+ const first=scenario.startsWith('first-'),valid=['valid','first-retain','first-rejected'].includes(scenario)
+ r=innerLifeRig(dir,{seed:!first,limit:scenario==='budget'?1:24,extra:{
   getLifeIntentionCues:()=>[cue],
   executeLifeSearch:async topic=>{reads++;assert.equal(topic,cue.topic);return {ok:true,topic,videos:[{bvid:'BV1234567890',title:'纸飞机原理'}]}},
   beginLifeExploration:(id,value)=>{assert.equal(id,cue.id);goals.push(value);return {ok:true,receipt:'verified-search-results',id:cue.id}}
@@ -2234,13 +2236,14 @@ for(const scenario of ['valid','budget','stale','invalid'])test('private-motivat
    if(scenario==='stale')revokeGeneration()
    return scenario==='invalid'?{goal:r.marker,unexpected:true}:{goal}
   }
-  assert.ok(p.includes(r.marker));return {action:'begin_exploration',id:cue.id,goal:r.marker,reason:r.marker}
+  assert.equal(p.includes(r.marker),!first);return {action:'begin_exploration',id:cue.id,goal:r.marker,reason:r.marker,...(first?{intention_updates:[scenario==='first-retain'?{op:'retain',text:r.marker}:{op:'release',id:'forged'}]}:{})}
  }})
  const out=await r.planner.tick()
- assert.equal(reads,scenario==='valid'?1:0,JSON.stringify(out))
- assert.deepEqual(goals,scenario==='valid'?[goal]:[])
+ assert.equal(reads,valid?1:0,JSON.stringify(out))
+ assert.deepEqual(goals,valid?[goal]:[])
+ if(first){assert.equal(out.thoughtReceipt.status,scenario==='first-retain'?'saved':'rejected');assert.equal(r.store.retainedThoughts(scope).length,scenario==='first-retain'?1:0)}
  assert.equal(r.calls,scenario==='budget'?1:2)
- if(scenario==='valid')assert.equal(out.result,'verified-search-results')
+ if(valid)assert.equal(out.result,'verified-search-results')
  if(['budget','invalid'].includes(scenario))assert.equal(out.result,'public-wording-unavailable')
  assert.ok(!JSON.stringify(r.planner.status()).includes(r.marker))
 }))

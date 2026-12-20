@@ -180,11 +180,11 @@ test('持续积极感受逐渐改变长期心境；只读频率不影响演进�
 test('管理页真实渲染函数区分长期心境、短时综合值和并存感受，并按新层变化刷新',()=>{
  const src=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8'),start=src.indexOf('  const renderMoodCurrent=s=>'),end=src.indexOf('  const renderEmotion=',start)
  assert.ok(start>=0&&end>start)
- const node=(tag,text='',className='')=>({tag,text,className,children:[],style:{},classList:{add(){}},appendChild(x){this.children.push(x)},replaceChildren(){this.children=[]},setAttribute(){}})
+ const node=(tag,text='',className='')=>({tag,text,className,children:[],style:{},dataset:{},classList:{add(){}},appendChild(x){this.children.push(x)},replaceChildren(){this.children=[]},setAttribute(){}})
  const elements={'emotion-status':node('span'),'emotion-current':node('div')},add=(n,...xs)=>xs.forEach(x=>n.appendChild(x)),info=x=>node('p',x),names={joyful:'开心',sad:'低落',neutral:'平稳'}
  const render=new Function('$','node','add','info','moodNames','applyMoodTheme',`let moodCurrentFingerprint='';${src.slice(start,end)}return renderMoodCurrent`)(k=>elements[k],node,add,info,names,()=>{})
  const s={enabled:true,mood:'joyful',label:'开心',intensity:81,valence:-19,energy:56,curiosity:45,sociality:45,layers:{status:'current',longTermMood:-23,shortTermValence:17,feelings:[{mood:'joyful',intensity:81},{mood:'sad',intensity:64}]}}
- const text=()=>JSON.stringify(elements['emotion-current']);render(s);assert.match(text(),/长期心境/);assert.match(text(),/即时综合正负度/);assert.match(text(),/开心 · 81\/100/);assert.match(text(),/低落 · 64\/100/);assert.doesNotMatch(text(),/兼容|最近情绪标签/);assert.match(text(),/心境偏低落/)
+ const text=()=>JSON.stringify(elements['emotion-current']);render(s);assert.match(text(),/长期心境/);assert.match(text(),/即时综合正负度/);assert.match(text(),/开心 · 81\/100/);assert.match(text(),/低落 · 64\/100/);assert.doesNotMatch(text(),/兼容|最近情绪标签/);assert.match(text(),/心境偏低落/);assert.match(text(),/"valence":"negative"/);assert.match(text(),/"valence":"positive"/)
  s.layers.longTermMood=-22;render(s);assert.match(text(),/"text":"-22"/);s.layers={status:'uninitialized'};render(s);assert.match(text(),/等待新的生活感受/);assert.doesNotMatch(text(),/低落 · 64/)
 })
 
@@ -232,4 +232,37 @@ test('旧情绪文件仍可读取但不再驱动当前角色提示，缺少新�
   assert.deepEqual(readFileSync(emotionalFile(home)),bytes)
   now+=H;e.update({mood:'joyful',intensity:2});assert.match(e.ownerContext(),/开心 54\/100/);assert.doesNotMatch(e.ownerContext(),/烦躁|累积正负度/)
  }finally{rmSync(home,{recursive:true,force:true})}
+})
+
+
+test('management theme shows actual accent, expiry, uninitialized state and paused/unavailable distinctly',()=>{
+ const src=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8'),start=src.indexOf('  const applyMoodTheme=s=>'),end=src.indexOf('  let moodReadEpoch=',start)
+ const label={},doc={documentElement:{dataset:{}},getElementById:()=>label},onboarding={capabilities:{active:{persona:true}}}
+ const apply=new Function('document','moodNames','platformUIReady','onboarding',src.slice(start,end)+'return applyMoodTheme')(doc,{warm:'温暖',curious:'好奇',sad:'低落',neutral:'平稳'},()=>true,onboarding)
+ apply({enabled:true,mood:'sad',layers:{status:'current',longTermMood:20,feelings:[{mood:'warm',intensity:12},{mood:'curious',intensity:25}]}})
+ assert.equal(doc.documentElement.dataset.fishMood,'curious');assert.match(label.textContent,/好奇/)
+ apply({enabled:true,mood:'sad',layers:{status:'current',longTermMood:20,feelings:[{mood:'warm',intensity:12}]}})
+ assert.equal(doc.documentElement.dataset.fishMood,'warm');assert.match(label.textContent,/温暖/)
+ apply({enabled:true,mood:'sad',layers:{status:'current',longTermMood:20,feelings:[]}})
+ assert.equal(doc.documentElement.dataset.fishMood,'neutral');assert.match(label.textContent,/即时感受已平稳/)
+ apply({enabled:true,mood:'sad',layers:{status:'uninitialized'}});assert.match(label.textContent,/等待真实感受/)
+ apply({enabled:false});assert.equal(doc.documentElement.dataset.fishMood,undefined);assert.match(label.textContent,/暂停/)
+ apply(null);assert.match(label.textContent,/暂不可读/)
+ onboarding.capabilities.active.persona=false;apply({enabled:true});assert.equal(label.hidden,true);assert.equal(doc.documentElement.dataset.fishMood,undefined)
+})
+
+test('management theme coalesces only current navigation and never applies an old cancelled or late snapshot',async()=>{
+ const src=readFileSync(new URL('../lib/management-console.js',import.meta.url),'utf8'),start=src.indexOf('  const applyMoodTheme=s=>'),end=src.indexOf('  const syncSharedLifeBanner=',start)
+ const label={},doc={documentElement:{dataset:{}},getElementById:()=>label},onboarding={capabilities:{active:{persona:true}}},requests=[]
+ const request=(url,body,options)=>new Promise((resolve,reject)=>requests.push({url,options,resolve,reject}))
+ const controls=new Function('document','moodNames','platformUIReady','onboarding','request',`let navigationScope={cancelled:false},active='persona',moodSnapshotPending=null;const lifePanorama={setMood(){}},renderMoodCurrent=s=>applyMoodTheme(s);${src.slice(start,end)}return {refreshMoodTheme,nav(tab){navigationScope.cancelled=true;navigationScope={cancelled:false,check(){if(this.cancelled)throw Error('cancelled')}};active=tab},invalidate(){++moodReadEpoch;applyMoodTheme(null)}}`)(doc,{warm:'温暖',curious:'好奇',neutral:'平稳'},()=>true,onboarding,request)
+ const state=mood=>({state:{enabled:true,layers:{status:'current',feelings:[{mood,intensity:10}]}}})
+ const a=controls.refreshMoodTheme(),same=controls.refreshMoodTheme();assert.equal(requests.length,1);assert.equal(requests[0].url,'/emotion-state?view=current')
+ controls.nav('life-agent');const b=controls.refreshMoodTheme();assert.equal(requests.length,2);assert.equal(requests[1].url,'/emotion-state')
+ requests[1].resolve(state('warm'));await b;assert.equal(doc.documentElement.dataset.fishMood,'warm')
+ requests[0].resolve(state('curious'));await Promise.all([a,same]);assert.equal(doc.documentElement.dataset.fishMood,'warm')
+ controls.nav('persona');const c=controls.refreshMoodTheme();assert.equal(requests.length,3)
+ controls.invalidate();requests[2].resolve(state('curious'));await c;assert.equal(doc.documentElement.dataset.fishMood,undefined)
+ controls.nav('home');const d=controls.refreshMoodTheme();requests[3].resolve(state('curious'));await d;assert.equal(doc.documentElement.dataset.fishMood,'curious')
+ const e=controls.refreshMoodTheme();requests[4].reject(Error('offline'));await e;assert.equal(doc.documentElement.dataset.fishMood,undefined);assert.match(label.textContent,/暂不可读/)
 })
