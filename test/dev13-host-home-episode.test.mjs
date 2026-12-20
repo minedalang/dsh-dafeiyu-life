@@ -2377,3 +2377,68 @@ test('普通公开交流方向从已核验旧生活片段进入原创评论原�
  assert.deepEqual(r.calls,[]);assert.equal(r.modelCalls,3)
  assert.equal(r.events.status().timeline.find(x=>x.action==="socialize_public")?.action,'socialize_public')
 }))
+
+for(const mode of ['expire','release','renew','invalid','revoke','restart'])test('instant private thought follows only its chain and next ordinary choice: '+mode,()=>temp(async dir=>{
+ const thought='那段光影忽然让我想起清晨的水雾',changed='现在反而想留神水面的反光'
+ let call=0
+ const r=innerLifeRig(dir,{seed:false,reply:({p,revokeGeneration})=>{
+  if(call++===0){
+   assert.ok(!p.includes(thought));assert.match(p,/current_thought/)
+   if(mode==='revoke')revokeGeneration()
+   return {action:mode==='invalid'?'invented_action':'skip',current_thought:thought}
+  }
+  if(call===2){
+   assert.equal(p.includes(thought),!['invalid','revoke','restart'].includes(mode))
+   return {action:'skip',...(mode==='release'?{current_thought:null}:mode==='renew'?{current_thought:changed}:{})}
+  }
+  assert.ok(!p.includes(thought));assert.equal(p.includes(changed),mode==='renew');return {action:'skip'}
+ }})
+ await r.planner.tick()
+ assert.deepEqual(r.store.retainedThoughts(scope),[])
+ assert.ok(!JSON.stringify(r.planner.status()).includes(thought))
+ if(mode==='restart'){
+  const restarted=innerLifeRig(dir,{seed:false,start:r.clock+60*60_000,reply:({p})=>{assert.ok(!p.includes(thought));return {action:'skip'}}})
+  await restarted.planner.tick();assert.equal(restarted.calls,1);return
+ }
+ for(let i=0;i<2;i++){r.advance(60);await r.planner.tick()}
+ assert.equal(call,3);assert.equal(r.external,0);assert.deepEqual(r.store.retainedThoughts(scope),[])
+}))
+
+test('instant thought crosses primary choice into verified viewing and genuine discussion with no extra thought call',()=>temp(async dir=>{
+ let r,stage=0,discussionReads=0
+ const note='画面中纸飞机越过木桌后落下'
+ const thought='想看看刚刚推荐的作品',revised='看过这个画面后有点好奇其他人不同的见解'
+ r=rig(dir,{native:true,primaryChoice:()=>({action:'browse_home',current_thought:thought}),choices:['stop'],visual:{...validVisual,perceptionHandoff:{video:{...validVisual.perceptionHandoff.video,modelDescription:note}}},
+  searchMemory:{getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req),
+   executeVideoDiscussion:async(bvid,tag,current)=>{assert.equal(bvid,BV);assert.equal(tag,scope);assert.equal(current(),true);discussionReads++;return {ok:true,verified:true,bvid,count:1,comments:[{text:'这两帧的变化很有趣'}]}},
+   inspectLifeVideoDiscussion:(...args)=>r.store.inspectVideoDiscussion(...args)},
+  onContinuationPrompt:(p,action,id)=>{
+   assert.ok(p.includes(stage===3?revised:thought))
+   if(stage++===0)return {action:'inspect_exploration',id,bvid:BV}
+   if(stage===2)return {action:'observe_video',id,bvid:BV,viewDepth:'standard'}
+   if(stage===3){assert.ok(p.includes(note));assert.match(p,/"action":"inspect_video_discussion"/);return {action:'inspect_video_discussion',id,current_thought:revised}}
+   return {action:'stop',current_thought:null}
+  }})
+ const result=await r.planner.tick();assert.equal(result.action,'browse_home')
+ assert.equal(stage,4,JSON.stringify(result));assert.equal(r.modelCalls,5)
+ assert.equal(discussionReads,1);assert.equal(r.store.hasVerifiedVideoVisual(BV,scope),true)
+ assert.ok(r.store.intentions({includeClosed:true})[0].discussionReadBvids.includes(BV))
+ assert.deepEqual(r.store.retainedThoughts(scope),[]);assert.ok(!JSON.stringify(r.planner.status()).includes(thought))
+}))
+
+test('chosen solitude can naturally change the ephemeral thought without saving it or leaking into trace',()=>temp(async dir=>{
+ let r,phase=0
+ const initial='刚才突然有一点挂念那段画面',changed='我现在只是想再安静一会儿'
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>r?.clock||T})
+ r=innerLifeRig(dir,{seed:false,extra:{beginDecisionTrace:o=>trace.begin(o),
+   getOwnerChatReadiness:()=>({eligible:true,idleEligible:true,idleSourceKey:scope+':idle:fixture'})},
+  reply:({p})=>{
+   if(phase++===0)return {action:'consider_inner_life',current_thought:initial}
+   if(phase===2){assert.ok(p.startsWith('【Life 自主选择后的私域独处】'));assert.ok(p.includes(initial));return {action:'consider_inner_life',current_thought:changed}}
+   assert.ok(!p.includes(initial));assert.ok(p.includes(changed));return {action:'skip'}
+  }})
+ const result=await r.planner.tick();assert.equal(result.result,'inner-life-considered');assert.equal(phase,2)
+ assert.deepEqual(r.store.retainedThoughts(scope),[]);assert.ok(!JSON.stringify(trace.list()).includes(initial));assert.ok(!JSON.stringify(trace.list()).includes(changed))
+ r.advance(60);await r.planner.tick();assert.equal(phase,3)
+ assert.equal(r.external,0);assert.deepEqual(r.store.retainedThoughts(scope),[])
+}))

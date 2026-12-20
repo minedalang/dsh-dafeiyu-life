@@ -549,3 +549,40 @@ test('A4 retained private topic removed during isolated query cannot enter adapt
  assert.ok(!JSON.stringify(x.life.intentions({includeClosed:true})).includes(secret))
  assert.deepEqual(x.life.intentions({includeClosed:true})[0].publicSearchVerifiedTopics,[independent])
 }))
+
+// §7.171: the private thought may influence EXACT choice of independently
+// proposed public themes, never the query construction or external payload.
+for(const mode of ['choose','stop','invented','budget','bad-thought','none','generation'])test('instant thought public topic choice: '+mode,()=>inDir(async dir=>{
+ const thought='忽然想弄明白另一种飞行方式的感觉',topics=['鸟翼绘画技法','滑翔机飞行机制']
+ const x=topicRig(dir,{thoughts:true,daily:mode==='budget'?2:12,scenario:mode==='generation'?'model-generation':'',answers:[
+  (life,p)=>{assert.match(p,/current_thought/);return {...entryChoice,...(mode==='none'?{}:{current_thought:mode==='bad-thought'?{text:thought}:thought})}},
+  (life,p)=>{assert.ok(p.startsWith('【Life 公开主题独立上下文】'));assert.ok(!p.includes(thought));assert.doesNotMatch(p,/current_thought|intention_updates|PRIVATE_/);return ['none','bad-thought'].includes(mode)?{action:'search',topic:topics[0]}:{action:'search',topics}},
+  (life,p)=>{if(['none','bad-thought'].includes(mode)){assert.ok(!p.includes(thought));return later}
+    assert.ok(p.startsWith('【Life 私域公开主题选择】'));assert.ok(p.includes(thought));assert.ok(topics.every(t=>p.includes(t)));assert.deepEqual(life.retainedThoughts(TAG),[])
+    return mode==='stop'?{action:'stop'}:{action:'search',topic:mode==='invented'?'自己新写的私人主题':topics[1]}},
+  (life,p)=>{assert.ok(p.includes(thought));return later}
+ ]})
+ const result=await x.planner.tick()
+ assert.deepEqual(x.reads,mode==='choose'?[topics[1]]:['none','bad-thought'].includes(mode)?[topics[0]]:[])
+ assert.equal(x.prompts.length,mode==='choose'?4:['none','bad-thought','stop','invented'].includes(mode)?3:mode==='generation'?2:1,JSON.stringify(result))
+ assert.deepEqual(x.life.retainedThoughts(TAG),[])
+ assert.ok(!JSON.stringify(x.planner.status()).includes(thought))
+ assert.ok(!JSON.stringify(x.memories).includes(thought))
+ if(mode==='choose'){assert.equal(result.result,'verified-search-results');assert.equal(x.planner.status().runs,4)}
+ if(mode==='budget')assert.equal(result.result,'public-search-model-quota')
+}))
+
+test('instant thought may emerge in an ongoing Episode, guide a related topic and naturally disappear',()=>inDir(async dir=>{
+ const thought='忽然对翼尖的细小变化产生了好奇',topics=['鸟类羽毛图鉴','机翼涡流的形成']
+ const x=topicRig(dir,{thoughts:true,answers:[entryChoice,newTopic,
+  (life,p)=>{assert.ok(!p.includes(thought));return {action:'search_public_topic',id:life.continuations()[0].id,current_thought:thought}},
+  (life,p)=>{assert.ok(!p.includes(thought));return {action:'search',topics}},
+  (life,p)=>{assert.ok(p.includes(thought));return {action:'search',topic:topics[1]}},
+  (life,p)=>{assert.ok(p.includes(thought));return {...later,current_thought:null}}
+ ]})
+ const result=await x.planner.tick();assert.equal(result.continuation.reason,'fish-chose-later')
+ assert.deepEqual(x.reads,[newTopic.topic,topics[1]])
+ assert.equal(x.prompts.length,6);assert.equal(x.planner.status().runs,6)
+ x.advance(60*60_000);x.answers.push((life,p)=>{assert.ok(!p.includes(thought));return {action:'skip'}})
+ await x.planner.tick();assert.deepEqual(x.life.retainedThoughts(TAG),[])
+}))

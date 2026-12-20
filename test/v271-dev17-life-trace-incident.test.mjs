@@ -56,7 +56,12 @@ test('video feedback persists as verified diagnostic stage, not anonymous techni
   assert.equal(feedback.latestOutcome,'process-exited-zero')
   assert.equal(feedback.latestPickedKnown,true)
   const i=row.steps.findIndex(s=>s.type==='video-round-feedback')
-  assert.equal(row.steps[i-1].type,'quota-reserved')
+  // Context diagnostics (including retained/instant thought availability) may
+  // legitimately appear after the reservation. Preserve causal ordering,
+  // and allow ONLY candidate/context diagnostics before the feedback.
+  const reserved=row.steps.findLastIndex((s,index)=>index<i&&s.type==='quota-reserved')
+  assert.ok(reserved>=0)
+  assert.ok(row.steps.slice(reserved+1,i).every(s=>['candidate-detail','context-evidence'].includes(s.type)),JSON.stringify(row.steps))
   assert.equal(row.steps[i+1].type,'model-call')
 }))
 

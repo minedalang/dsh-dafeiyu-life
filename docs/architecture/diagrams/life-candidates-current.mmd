@@ -916,3 +916,23 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% §7.169 独立公开社交跨日冷恢复：原有效期内新鲜回执，过期不获候选。私信零 UID 仅记录有限匿名协议形态，原全量缺口、发现游标及身份/调度门禁不变。
 
 %% §7.170 仅自主公开交流可复访原有效期内已读讨论，复用原预算、临时引用及发送链。已有可信基线的 DM 在全量列表限流期可按原增量提示发现合法联系人；全量缺口及完整游标不结算。
+%% §7.171 原普通 Life 主决策与 Episode / 已选独处可选即时念头（不保存，当前链 + 下次普通决策，原语境）；公开搜索无念头沿旧路，有念头仅用独立公开候选 + 私域准确自选/停止，原预算、证据、权限不变。
+
+  instantThought171["即时自主想法：当前链 + 下次普通决策｜进程内｜可无、改或放下｜原账号与私域校验"]
+  retainOnly149 -.->|普通主选择及续章可选 current_thought| instantThought171
+  privateInner101 -.->|原独处模型也可自愿产生或修订| instantThought171
+  instantThought171 -.->|仅原私域兼容的生活选择语境，不强制续写| retainOnly149
+  instantThought171 -.->|选择独处后的私域理解| privateInner101
+  publicTopics171["原公开主题隔离准备：仅既有公开语境；可停止"]
+  privateParams160 -.->|不交接私域念头| publicTopics171
+  chooseTopic171["有即时想法且选择换题：同一 Life 按准确公开候选自主选或停止｜原模型额度"]
+  publicTopics171 -.->|独立公开候选| chooseTopic171
+  instantThought171 -.->|仅内部选择；不参与生成公开词| chooseTopic171
+  publicSearch171["原公开搜索权限、去重、实际读取与回执"]
+  chooseTopic171 -.->|精确已提供公开候选才可检索| publicSearch171
+  publicTopics171 -.->|无即时想法，原单主题路径| publicSearch171
+%% @code instantThought171 | lib/autonomous-planner.mjs | const splitInstantThought=
+%% @code instantThought171 | lib/autonomous-planner.mjs | const acceptInstantThought=
+%% @code publicTopics171 | lib/autonomous-planner.mjs | const runPublicTopicSearch=
+%% @code chooseTopic171 | lib/autonomous-planner.mjs | 【Life 私域公开主题选择】
+%% @code publicSearch171 | lib/autonomous-planner.mjs | const available=()=>hintsCurrent()&&!admissionReason()
