@@ -1,6 +1,6 @@
 # 2.8.6 技术架构索引
 
-**§7.155–7.156 Issue #32（2.8.7-dev.5）**：[主 Session 事件热路径与新鲜业务准入分离、宿主 YAML 标签兼容](2.8.7-issue32-main-session-observation.md)。
+**§7.155–7.157 Issue #32（2.8.7-dev.5）**：[主 Session 事件热路径与新鲜业务准入分离、宿主 YAML 标签兼容及内容摘要复用](2.8.7-issue32-main-session-observation.md)。
 
 **§7.103 同一主体回忆与 A9 续扫：** [实现边界、主 Session 回忆路径和验证记录](2.8.7-life-motivation-plan.md#7103-astra-cp5cp6-同一主体回忆原始文字证据与-a9-超分页安全续扫)。
 

@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
-import {createRequire} from 'node:module'
-import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
+import {createRequire,syncBuiltinESMExports} from 'node:module'
+import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,rmSync,statSync,utimesSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {hostSourceFingerprint,createHostModelVerification,createHostSourceIdentity} from '../lib/host-model-verification.mjs'
+import {hostSourceFingerprint,createHostSourceFingerprint,createHostModelVerification,createHostSourceIdentity} from '../lib/host-model-verification.mjs'
 
 const YAML=createRequire(import.meta.url)('yaml')
 const route={provider:'fixture',model:'text',reasoningEffort:'high'}
@@ -18,13 +18,13 @@ const fixture=t=>{
  for(const dir of [desktop,web,stateDir])mkdirSync(dir,{recursive:true})
  const files=[home,desktop,web].map(dir=>join(dir,'cordis.patch.yml'))
  const host={}
- const fingerprint=r=>hostSourceFingerprint(home,r)
+ const fingerprint=createHostSourceFingerprint(home)
  const verification=createHostModelVerification({stateDir,getHost:()=>host,fingerprint})
  const identity=createHostSourceIdentity({getHost:()=>host,fingerprint})
  const warnings=[]
  const listener=w=>warnings.push(w)
  process.on('warning',listener);t.after(()=>process.off('warning',listener))
- return {files,stateDir,fingerprint,verification,identity,warnings}
+ return {home,files,stateDir,fingerprint,verification,identity,warnings}
 }
 const afterWarnings=()=>new Promise(resolve=>setImmediate(resolve))
 
@@ -111,4 +111,108 @@ test('Issue 32: other unresolved YAML tags still warn; strict parse and malforme
  rmSync(x.files[0],{recursive:true})
  writeFileSync(x.files[0],good)
  assert.equal(x.verification.has(route),true)
+})
+
+
+test('Issue 32: one instance shares three current parsed sources across verification, vision and different routes',async t=>{
+ const x=fixture(t)
+ const global='- id: llm-pi-ai\n  config:\n    providers:\n      fixture: {endpoint: !!js fixture-A}\n      other: {endpoint: !!js other-A}\n'
+ const desktop='- id: fixture\n  config: {endpoint: desktop-A}\n'
+ const web='- id: other\n  config: {endpoint: web-A}\n'
+ ;[global,desktop,web].forEach((raw,i)=>writeFileSync(x.files[i],raw))
+ const routes=[route,{...route,reasoningEffort:'low'},{...route,provider:'other'}]
+ const expected=routes.map(r=>hostSourceFingerprint(x.home,r))
+ const parse=YAML.parse,calls=t.mock.method(YAML,'parse',function(...args){return parse.apply(this,args)})
+ assert.equal(x.fingerprint(route),expected[0])
+ assert.equal(calls.mock.callCount(),3,'cold instance parses each existing profile once')
+ await x.verification.verify(route,async()=>{})
+ for(let i=0;i<100;i++){
+  assert.equal(x.verification.has(route),true)
+  assert.equal(x.identity(route),'source:'+expected[0])
+  for(const [j,r] of routes.entries())assert.equal(x.fingerprint(r),expected[j])
+ }
+ assert.equal(calls.mock.callCount(),3,'alternating providers and depths must reuse same parsed sources')
+ // A second instance with the same home has its own lifetime; no global
+ // configuration cache can leak a previous plugin instance's state.
+ const second=createHostSourceFingerprint(x.home)
+ assert.equal(second(route),expected[0])
+ assert.equal(calls.mock.callCount(),6)
+})
+
+test('Issue 32: same-size same-mtime edits reparse only changed profile and invalidate proof immediately',async t=>{
+ const x=fixture(t)
+ const initial='- id: fixture\n  config: {endpoint: !!js fixture-A}\n- id: dsh-dafeiyu-life\n  config: {label: A}\n'
+ writeFileSync(x.files[0],initial)
+ writeFileSync(x.files[1],'[]\n')
+ writeFileSync(x.files[2],'[]\n')
+ const timestamp=new Date('2026-01-02T00:00:00Z')
+ utimesSync(x.files[0],timestamp,timestamp)
+ const oldStat=statSync(x.files[0])
+ const parse=YAML.parse,calls=t.mock.method(YAML,'parse',function(...args){return parse.apply(this,args)})
+ await x.verification.verify(route,async()=>{})
+ const oldIdentity=x.identity(route)
+ assert.equal(calls.mock.callCount(),3)
+ const update=initial.replace('fixture-A','fixture-B')
+ writeFileSync(x.files[0],update);utimesSync(x.files[0],timestamp,timestamp)
+ const newStat=statSync(x.files[0])
+ assert.equal(newStat.size,oldStat.size)
+ assert.equal(newStat.mtimeMs,oldStat.mtimeMs)
+ assert.equal(x.verification.has(route),false)
+ const newIdentity=x.identity(route)
+ assert.notEqual(newIdentity,oldIdentity)
+ assert.equal(calls.mock.callCount(),4,'only changed bytes are parsed even when metadata is identical')
+ await x.verification.verify(route,async()=>{})
+ writeFileSync(x.files[0],update.replace('label: A','label: B'))
+ utimesSync(x.files[0],timestamp,timestamp)
+ assert.equal(x.verification.has(route),true,'plugin-only edits remain excluded from the proof')
+ assert.equal(x.identity(route),newIdentity)
+ assert.equal(calls.mock.callCount(),5)
+ // Removing and recreating a known source must not resurrect a cached
+ // value without reading/parsing the replacement.
+ rmSync(x.files[0])
+ assert.equal(x.verification.has(route),false)
+ assert.notEqual(x.identity(route),newIdentity)
+ assert.equal(calls.mock.callCount(),5)
+ writeFileSync(x.files[0],update)
+ assert.equal(x.verification.has(route),true,'restored real selected source matches its existing proof')
+ assert.equal(calls.mock.callCount(),6)
+ // A source edit during a real connection probe cannot be acknowledged as
+ // the previously verified route even with matching filesystem metadata.
+ await assert.rejects(x.verification.verify(route,async()=>{
+  writeFileSync(x.files[0],update.replace('fixture-B','fixture-C'))
+  utimesSync(x.files[0],timestamp,timestamp)
+ }),{modelTestCode:'host-proof-source-changed'})
+ assert.equal(x.verification.has(route),false)
+ assert.equal(calls.mock.callCount(),7)
+})
+
+test('Issue 32: failed current file read clears parsed sources and cannot reuse old proof',async t=>{
+ const x=fixture(t),raw='- id: fixture\n  config: {endpoint: !!js fixture-A}\n'
+ writeFileSync(x.files[0],raw)
+ const parse=YAML.parse,calls=t.mock.method(YAML,'parse',function(...args){return parse.apply(this,args)})
+ await x.verification.verify(route,async()=>{})
+ const oldIdentity=x.identity(route)
+ assert.equal(calls.mock.callCount(),1)
+ const fs=createRequire(import.meta.url)('node:fs'),read=fs.readFileSync
+ let unavailable=true
+ const failed=t.mock.method(fs,'readFileSync',function(file,...args){
+  if(unavailable&&file===x.files[0])throw Object.assign(Error('fixture permission denied'),{code:'EACCES'})
+  return read.call(this,file,...args)
+ })
+ syncBuiltinESMExports()
+ t.after(()=>{failed.mock.restore();syncBuiltinESMExports()})
+ assert.throws(()=>x.fingerprint(route),{code:'EACCES'})
+ assert.equal(x.verification.has(route),false)
+ assert.notEqual(x.identity(route),oldIdentity)
+ assert.equal(calls.mock.callCount(),1,'a read error cannot be mistaken for unchanged content')
+ unavailable=false
+ assert.equal(x.verification.has(route),true)
+ assert.equal(x.identity(route),oldIdentity)
+ assert.equal(calls.mock.callCount(),2,'recovery reparses current readable bytes')
+ writeFileSync(x.files[0],'x'.repeat(1024*1024+1))
+ assert.equal(x.verification.has(route),false)
+ assert.throws(()=>x.fingerprint(route),/不可核验/)
+ writeFileSync(x.files[0],raw)
+ assert.equal(x.verification.has(route),true)
+ assert.equal(calls.mock.callCount(),3,'oversized source also discards prior cached parse')
 })

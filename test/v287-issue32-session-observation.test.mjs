@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync,readFileSync,writeFileSync,mkdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,dirname} from 'node:path'
 import {createRequire} from 'node:module'
-import {createHostModelVerification,hostSourceFingerprint} from '../lib/host-model-verification.mjs'
+import {createHostModelVerification,createHostSourceFingerprint,createHostSourceIdentity,hostSourceFingerprint} from '../lib/host-model-verification.mjs'
 import {createMainSessionSource} from '../lib/main-session-source.mjs'
 import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
 import {resolveLocalOwnerContactScope} from '../lib/local-owner-contact-scope.mjs'
@@ -42,12 +42,13 @@ function fixture(t,mode='autonomous-life',{realModel=false}={}){
   const config=value=>`- id: llm-pi-ai\n  config:\n    providers:\n      fixture:\n        endpoint: !!js "${value}"\n`
   mkdirSync(stateDir)
   writeFileSync(modelSource,config('fixture-A'))
-  const hostVerification=new Function('createHostModelVerification','stateDir','hostLlmService','ctx','hostSourceFingerprint','dirname','bootRoot',
-   slice('  const hostVerification=createHostModelVerification(', '\n')+';return hostVerification')(createHostModelVerification,stateDir,()=>host,ctx,hostSourceFingerprint,dirname,bootRoot)
+  const {hostVerification,hostSourceIdentity}=new Function('createHostModelVerification','createHostSourceFingerprint','createHostSourceIdentity','stateDir','hostLlmService','ctx','dirname','bootRoot',
+   slice('  const hostFingerprint=createHostSourceFingerprint(', '  const hostDefaultRoute=')+';return {hostVerification,hostSourceIdentity}')(createHostModelVerification,createHostSourceFingerprint,createHostSourceIdentity,stateDir,()=>host,ctx,dirname,bootRoot)
   writeFileSync(join(stateDir,'host-model-verified-v1.json'),JSON.stringify({version:1,verified:[{...route,fingerprint:hostSourceFingerprint(dir,route),checkedAt:'2026-01-01T00:00:00Z'}]}))
   standaloneMemoryModelReady=new Function('cfg','localMemoryReady','platformReady','hostModel','hostVerification','currentHostMemoryRoute',
    slice('  function standaloneMemoryModelReady(){','  async function invokeMemoryPrompt(')+';return standaloneMemoryModelReady')(cfg,()=>true,()=>false,()=>host,hostVerification,()=>route)
   assert.equal(standaloneMemoryModelReady(),true)
+  assert.equal(hostSourceIdentity(route),'source:'+hostSourceFingerprint(dir,route))
   changeModelSource=()=>writeFileSync(modelSource,config('fixture-B'))
  }
  const deps={cfg,settingsRow,touchedKeys,refreshCfg,accountBinding,getSessionIntegration,sessionIntegration,
@@ -139,7 +140,7 @@ test('Issue 32: local explicit grant removal is observed without describe or ful
  assert.equal(x.source.status().completedTurns,1)
 })
 
-test('Issue 32: real standalone memory proof parses Cordis !!js scalars without warning throughout 1000 tool events',async t=>{
+test('Issue 32: real standalone memory proof does not reparse unchanged Cordis YAML throughout 1000 tool events',async t=>{
  const YAML=createRequire(import.meta.url)('yaml'),parse=YAML.parse
  const calls=t.mock.method(YAML,'parse',function(...args){return parse.apply(this,args)})
  const warnings=[]
@@ -158,8 +159,10 @@ test('Issue 32: real standalone memory proof parses Cordis !!js scalars without 
  assert.equal(x.counts().describes,before.describes)
  assert.equal(x.counts().localChecks-before.localChecks,1006)
  assert.equal(x.source.status().completedTurns,1)
+ assert.equal(calls.mock.callCount(),beforeParse,'1000 events and turn lifecycle must not reparse unchanged YAML')
  t.diagnostic('real YAML.parse calls during 1000 tool events plus turn lifecycle: '+(calls.mock.callCount()-beforeParse))
  x.changeModelSource()
  x.emit('turn/start',{turn:2})
+ assert.equal(calls.mock.callCount(),beforeParse+1,'changed source must be parsed on the very next event')
  assert.equal(x.listeners.get('session/event').size,1,'changed source invalidates local owner model proof; memory source remains independent')
 })

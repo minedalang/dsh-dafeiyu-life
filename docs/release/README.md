@@ -1,6 +1,6 @@
 # 发布说明与升级资料
 
-**Issue #32 专项检查点：** [§7.156 宿主 Cordis YAML 标签兼容](2.8.7-development-scope.md#7156-issue-32-宿主-cordis-yaml-标签兼容) · [§7.155 观察热路径降负与实机验收边界](2.8.7-development-scope.md#7155-issue-32-主-session-事件观察热路径降负)。
+**Issue #32 专项检查点：** [§7.157 独立记忆 YAML 重复解析收口](2.8.7-development-scope.md#7157-issue-32-独立记忆-yaml-重复解析收口) · [§7.156 宿主 Cordis YAML 标签兼容](2.8.7-development-scope.md#7156-issue-32-宿主-cordis-yaml-标签兼容) · [§7.155 观察热路径降负与实机验收边界](2.8.7-development-scope.md#7155-issue-32-主-session-事件观察热路径降负)。
 
 > **现行开发周期：2.8.7-dev.5（releaseReady:false）** · [范围、继承审计和开发台账](2.8.7-development-scope.md) · [§7.151 主观认识与生活连续性](2.8.7-development-scope.md#7151-自主想法真实经历长期认识与未来生活的连续性) · [§7.150 当前模拟状态与跨日想法](2.8.7-development-scope.md#7150-已选独处的当前模拟状态与跨日自主想法接续) · [§7.149 普通生活自愿想法留存](2.8.7-development-scope.md#7149-原自主生活决策内自愿保留想法重建) · [§7.146 自主选择证据连续性](2.8.7-development-scope.md#7146-自主选择证据连续性与自然节奏复核) · [§7.145 自主生活根因审计与平等生活方向](2.8.7-development-scope.md#7145-自主生活根因审计与选择结构恢复) · [专项架构与验收路线](../architecture/2.8.7-life-autonomy-root-audit.md) · [§7.144 已选独处的自主表达回想](2.8.7-development-scope.md#7144-已选独处中的自主表达回想与自愿想法接续) · [§7.143 主 Session 自主表达的精确引用](2.8.7-development-scope.md#7143-主-session-自主表达的精确引用与私域回读阶段性检查点) · [§7.142 社交考虑预算纳入活跃程度方案](2.8.7-development-scope.md#7142-社交考虑预算纳入活跃程度方案重基检查点) · [§7.140 独处、主人交流证据与独立社交考虑预算](2.8.7-development-scope.md#7140-独处主人交流证据与独立社交考虑预算专项检查点)。以下 2.8.6 资料保留本次上传源码中的历史状态（未补写签认）；维护者已报告 npm 正常及官方 DSH 更新成功，不将该报告推定为全部发行渠道或 NEXT 验收。
 

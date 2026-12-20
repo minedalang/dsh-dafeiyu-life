@@ -1,5 +1,5 @@
 import {EPISODIC_MAX_EPISODES} from './lib/episodic-limits.mjs'
-import {createHostModelVerification,hostSourceFingerprint,createHostSourceIdentity} from './lib/host-model-verification.mjs'
+import {createHostModelVerification,createHostSourceFingerprint,createHostSourceIdentity} from './lib/host-model-verification.mjs'
 import {registerGoNativeManagement} from './lib/go-native-management.mjs'
 import {boundedJson,boundedTranscript,boundedText} from './lib/context-budget.mjs'
 import {resolveQuotaPresetPatch} from './lib/quota-preset.mjs'
@@ -851,8 +851,9 @@ export function apply(ctx, config) {
     const current=ctx.get?.('agentDefaultModel')?.currentSelection?.()||{}
     return readHostModelCatalog(activeLlm(),current)
   }
-  const hostSourceIdentity=createHostSourceIdentity({getHost:()=>hostLlmService(ctx),fingerprint:route=>hostSourceFingerprint(dirname(bootRoot),route)})
-  const hostVerification=createHostModelVerification({stateDir,getHost:()=>hostLlmService(ctx),fingerprint:route=>hostSourceFingerprint(dirname(bootRoot),route)})
+  const hostFingerprint=createHostSourceFingerprint(dirname(bootRoot))
+  const hostSourceIdentity=createHostSourceIdentity({getHost:()=>hostLlmService(ctx),fingerprint:hostFingerprint})
+  const hostVerification=createHostModelVerification({stateDir,getHost:()=>hostLlmService(ctx),fingerprint:hostFingerprint})
   const hostDefaultRoute=(c=cfg)=>resolveHostModelRoute(ctx.get('agentDefaultModel')?.currentSelection?.()||{},
     {provider:c.pluginDefaultModelProvider,model:c.pluginDefaultModelId,reasoningEffort:c.pluginDefaultModelReasoningEffort})
   const hostTaskRoute=(task,c=cfg)=>resolveHostModelRoute(ctx.get('agentDefaultModel')?.currentSelection?.()||{},
