@@ -1,5 +1,8 @@
 # 大肥鱼 · 文档导航（2.8.6）
 
+**开发规范入口：** [协作规范](../AGENTS.md) · [开发、交付与 README 维护](development-workflow.md) · [测试与验收](TESTING.md) · [交互与权限技术契约](architecture/interaction-permission-contract.md) · [界面开发](architecture/ui-development-contract.md) · [恢复与数据兼容](architecture/cold-maintenance.md)。
+
+
 未来设计（未实现）：[2.9.0 自主人格成长实施方案](architecture/2.9.0-autonomous-personality-growth-plan.md)；正式版本范围以路线图为准。
 
 

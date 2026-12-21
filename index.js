@@ -5098,19 +5098,19 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         {limit:100,recipientMetadataDir:accountRuntimeDir})?.rows||[],now:Date.now(),accountVerified:true,
         oldestAt:binding.generation>1?binding.cutoverAt:0})
     },
-    getOwnerContinuityContext:({uid,query='',allowMainSession,mainContextAvailable,mainContextSessionId})=>{
+    getOwnerContinuityContext:({uid,query='',allowMainSession,mainContextAvailable,mainContextSessionId,mainContextIsCurrent})=>{
       refreshCfg()
       const scope=trustedLifeAccountTag(),epoch=accountBinding.generation()
       const selectedSession=String(cfg.mainSessionId||'').replace(/^session-/,'')
       const includeMainSession=allowMainSession===true&&mainContextAvailable===true&&
-        cfg.ownerDmAgentReadMainContext===true&&!!selectedSession&&String(mainContextSessionId||'')===selectedSession
+        cfg.ownerDmAgentReadMainContext===true&&!!selectedSession&&String(mainContextSessionId||'')===selectedSession&&mainContextIsCurrent?.()===true
       const current=()=>{try{
         refreshCfg()
         const liveSession=String(cfg.mainSessionId||'').replace(/^session-/,'')
         return cfg.ownerDmAgentEnabled===true&&cfg.mainSessionMemoryEnabled===true&&
           String(uid||'')===String(cfg.dmOwnerUid||'')&&/^[0-9]{1,24}$/.test(String(uid||''))&&
           !!scope&&scope===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked&&
-          (!includeMainSession||cfg.ownerDmAgentReadMainContext===true&&liveSession===String(mainContextSessionId||''))
+          (!includeMainSession||cfg.ownerDmAgentReadMainContext===true&&liveSession===String(mainContextSessionId||'')&&mainContextIsCurrent?.()===true)
       }catch{return false}}
       if(!lifeMemory||!current())return null
       const sources=includeMainSession?['owner-dm','owner-session']:['owner-dm']
@@ -8857,7 +8857,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       return {rows:rows.map(({memoryKind,summary})=>({memoryKind,summary,source:'owner-session'})),
         isCurrent:()=>{try{return current()&&JSON.stringify(read())===basis&&current()}catch{return false}}}
     },
-    getLifeOwnerContinuityContext:({accountTag})=>{
+    getLifeOwnerContinuityContext:({accountTag,query=''})=>{
       // Ordinary Life may recall a tiny, low-sensitivity owner-conversation
       // summary. This projection never exposes raw transcripts, identifiers,
       // credentials, or recognition-edit capabilities.
@@ -8866,7 +8866,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         /^[a-f0-9]{16}$/.test(accountTag)&&accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&
         !accountBinding.status().blocked&&automaticSession.current()
       if(!lifeMemory||!current())return null
-      const read=ids=>lifeMemory.ownerExperienceReviewCandidates({accountTag,ids,limit:2})
+      // Same bounded local relevance ranking as the authenticated owner DM.
+      const localQuery=typeof query==='string'?query.slice(0,6500):''
+      const read=ids=>lifeMemory.ownerExperienceReviewCandidates({accountTag,query:localQuery,ids,limit:2})
       const rows=read(null)
       if(!rows.length||!current())return null
       const ids=rows.map(row=>row.id),basis=JSON.stringify([...rows].sort((a,b)=>a.id.localeCompare(b.id)))

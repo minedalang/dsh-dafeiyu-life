@@ -363,3 +363,24 @@ test('文字流忽略取消时只释放管理等待，迟到回执不生效，�
   assert.equal((await proof.verify(route,probe)).verified,true);assert.equal(proof.has(route),true);assert.equal(calls,3)
  }finally{release();rmSync(dir,{recursive:true,force:true})}
 })
+
+test('宿主 finish 结构化故障经实际 stream 传递脱敏类型及请求 ID，长消息不截断证据',async()=>{
+ const {modelFailureEvidence,modelTestFailure}=await import('../lib/model-failure-diagnostics.mjs')
+ const fixture={code:'TRANSPORT',status:503,type:'server_error',requestId:'req_fixture_abcdef12',message:'fixture-secret '+ 'x'.repeat(400)}
+ const llm=mockLlm({chunks:[{type:'finish',reason:{kind:'error',failure:fixture}}]})
+ await assert.rejects(runHostModelText({llm,custom:{provider:'gpt',model:'model'},prompt:'test'}),error=>{
+  const report=modelTestFailure(error)
+  assert.deepEqual(modelFailureEvidence(error),{category:'upstream-gateway',httpStatus:503,hostCode:'TRANSPORT',transportCode:'',providerErrorType:'server_error',requestId:'req_fixture_abcdef12'})
+  assert.match(report.error,/req_fixture_abcdef12/)
+  assert.doesNotMatch(JSON.stringify(report),/fixture-secret/)
+  assert.equal(error.failure,undefined)
+  return true
+ })
+ const invalid=mockLlm({chunks:[{type:'finish',reason:{kind:'error',failure:{code:'TRANSPORT',type:'https://private.invalid',requestId:'private value',message:'transport failed'}}}]})
+ await assert.rejects(runHostModelText({llm:invalid,custom:{provider:'gpt',model:'model'},prompt:'test'}),error=>{
+  assert.equal(modelFailureEvidence(error).providerErrorType,'')
+  assert.equal(modelFailureEvidence(error).requestId,'')
+  assert.doesNotMatch(JSON.stringify(error),/private.invalid|private value/)
+  return true
+ })
+})

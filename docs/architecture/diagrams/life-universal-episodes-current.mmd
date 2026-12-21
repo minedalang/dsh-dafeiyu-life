@@ -947,6 +947,12 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   publicSearch171["原公开搜索权限、去重、实际读取与回执"]
   chooseTopic171 -.->|精确已提供公开候选才可检索| publicSearch171
   publicTopics171 -.->|无即时及保留想法，原单主题路径| publicSearch171
+  publicSearchFailure["公开主题准备实际模型失败｜原 Life 退避与 Episode 技术暂停；资源未启动退额度；停止/撤权非故障"]
+  publicTopics171 -.->|真实模型失败或资源延期| publicSearchFailure
+  chooseTopic171 -.->|真实模型失败或资源延期| publicSearchFailure
+%% @code publicSearchFailure | lib/autonomous-planner.mjs | const modelUnavailable=error=>
+%% @code publicSearchFailure | lib/autonomous-planner.mjs | if(followupModelFailure)
+%% @code publicSearchFailure | lib/host-model-call.mjs | type:evidence.providerErrorType,requestId:evidence.requestId
 %% @code instantThought171 | lib/autonomous-planner.mjs | const splitInstantThought=
 %% @code instantThought171 | lib/autonomous-planner.mjs | const acceptInstantThought=
 %% @code publicTopics171 | lib/autonomous-planner.mjs | const runPublicTopicSearch=
@@ -1035,12 +1041,15 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 
 %% §7.183：复用 LifeMemoryGateway 的低敏主人摘要；普通 Life Episode 续章刷新；已认证主人 DM 首轮接续；主 Session 来源仍受原跨渠道开关与当前 Session ID 约束。
   lifeMemoryGateway183["同一 LifeMemoryGateway：仅既有低敏 owner-session / owner-dm 摘要"]
-  lifeEpisodeContext183["普通 Life Episode 续章：每次原选择刷新最多两条摘要｜来源活体复核"]
-  ownerDmFirstContext184["已认证主人 DM 首轮：当前来信本地相关性检索｜最多两条低敏摘要｜主 Session 来源受原跨渠道开关"]
+  lifeEpisodeContext183["普通 Life Episode 续章：当前主题与有效想法本地排序｜最多两条｜活体复核｜独立公开回忆/措辞"]
+  ownerDmFirstContext184["已认证主人 DM 首轮：当前来信本地相关性检索｜最多两条低敏摘要｜主 Session 原会话活体、跨渠道开关及代际复核"]
   continuity174 -.-> lifeEpisodeContext183
   lifeMemoryGateway183 --> lifeEpisodeContext183
   ownerDm164 -.-> ownerDmFirstContext184
   lifeMemoryGateway183 --> ownerDmFirstContext184
 %% @code lifeMemoryGateway183 | lib/life-memory-gateway.mjs | function ownerExperienceReviewCandidates({accountTag,query='',ids=null,limit=4,mainSession=false,ownerSessionOnly=false,sources=null}={})
 %% @code lifeEpisodeContext183 | lib/autonomous-planner.mjs | stepOwnerContinuity=context
-%% @code ownerDmFirstContext184 | index.js | getOwnerContinuityContext:({uid,query='',allowMainSession,mainContextAvailable,mainContextSessionId})=>
+%% @code lifeEpisodeContext183 | lib/autonomous-planner.mjs | const continuationPrivateMotivation=
+%% @code ownerDmFirstContext184 | index.js | getOwnerContinuityContext:({uid,query='',allowMainSession,mainContextAvailable,mainContextSessionId,mainContextIsCurrent})=>
+%% @code ownerDmFirstContext184 | lib/main-session-bridge.mjs | return {available:true,lines:projectConversationLines(rows,{turns,maxChars}),sessionId:c.id,isCurrent}
+%% @code ownerDmFirstContext184 | lib/owner-dm-agent.mjs | const mainContextIsCurrent=

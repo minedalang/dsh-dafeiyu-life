@@ -1360,6 +1360,13 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   publicSearch171["原公开搜索权限、去重、实际读取与回执"]
   chooseTopic171 -.->|精确已提供公开候选才可检索| publicSearch171
   publicTopics171 -.->|无即时及保留想法，原单主题路径| publicSearch171
+  publicSearchFailure["公开主题准备实际模型失败｜原 Life 退避与 Episode 技术暂停；资源未启动退额度；停止/撤权非故障"]
+  publicTopics171 -.->|真实模型失败或资源延期| publicSearchFailure
+  chooseTopic171 -.->|真实模型失败或资源延期| publicSearchFailure
+  publicSearchFailure -.->|现行权限仍有效且真实模型失败| modelFailureLedger
+%% @code publicSearchFailure | lib/autonomous-planner.mjs | const modelUnavailable=error=>
+%% @code publicSearchFailure | lib/autonomous-planner.mjs | if(followupModelFailure)
+%% @code publicSearchFailure | lib/host-model-call.mjs | type:evidence.providerErrorType,requestId:evidence.requestId
 %% @code instantThought171 | lib/autonomous-planner.mjs | const splitInstantThought=
 %% @code instantThought171 | lib/autonomous-planner.mjs | const acceptInstantThought=
 %% @code publicTopics171 | lib/autonomous-planner.mjs | const runPublicTopicSearch=
@@ -1415,13 +1422,13 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code dmKey174 | vendor/bilibili-mcp/mcp_server.py | "msg_key": msg_key,
 
 %% §7.179 CP8：普通 Life 仅在原隔离选择协议可用时读取最多两条活体低敏主人交流摘要；独处使用原私域投影。远端 Life 模型仍可见摘要，公开措辞与目标独立准备。即时想法读取不消费，模型失败不删除；原账号代际与 Session revision 隔离。
-  ownerContinuity178["普通 Life 主人交流连续性：原隔离选择｜最多两条低敏摘要｜活体复核"]
+  ownerContinuity178["普通 Life 主人交流连续性：有效即时想法本地排序｜最多两条低敏摘要｜活体复核"]
   gateway -.->|原主 Session 记忆开关 + 可信账号 + 活体来源| ownerContinuity178
   ownerContinuity178 -.->|本轮模型可见；公开目标及措辞隔离| planner
   thoughtContinuity178["进程内想法接续：读取不消费｜模型失败保留｜替换/null/代际变化/重启"]
   instantThought171 -.-> thoughtContinuity178 -.-> planner
-%% @code ownerContinuity178 | index.js | getLifeOwnerContinuityContext:({accountTag})=>
-%% @code ownerContinuity178 | lib/autonomous-planner.mjs | const context=getLifeOwnerContinuityContext({accountTag:diagnosticScope})
+%% @code ownerContinuity178 | index.js | getLifeOwnerContinuityContext:({accountTag,query=''})=>
+%% @code ownerContinuity178 | lib/autonomous-planner.mjs | const context=getLifeOwnerContinuityContext({accountTag:diagnosticScope,query})
 %% @code thoughtContinuity178 | lib/autonomous-planner.mjs | const acceptInstantThought=(proposal,current,carried=null)=>
 
 
@@ -1456,12 +1463,15 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 
 %% §7.183：复用 LifeMemoryGateway 的低敏主人摘要；普通 Life Episode 续章刷新；已认证主人 DM 首轮接续；主 Session 来源仍受原跨渠道开关与当前 Session ID 约束。
   lifeMemoryGateway183["同一 LifeMemoryGateway：仅既有低敏 owner-session / owner-dm 摘要"]
-  lifeEpisodeContext183["普通 Life Episode 续章：每次原选择刷新最多两条摘要｜来源活体复核"]
-  ownerDmFirstContext184["已认证主人 DM 首轮：当前来信本地相关性检索｜最多两条低敏摘要｜主 Session 来源受原跨渠道开关"]
+  lifeEpisodeContext183["普通 Life Episode 续章：当前主题与有效想法本地排序｜最多两条｜活体复核｜独立公开回忆/措辞"]
+  ownerDmFirstContext184["已认证主人 DM 首轮：当前来信本地相关性检索｜最多两条低敏摘要｜主 Session 原会话活体、跨渠道开关及代际复核"]
   continuity174 -.-> lifeEpisodeContext183
   lifeMemoryGateway183 --> lifeEpisodeContext183
   ownerDm164 -.-> ownerDmFirstContext184
   lifeMemoryGateway183 --> ownerDmFirstContext184
 %% @code lifeMemoryGateway183 | lib/life-memory-gateway.mjs | function ownerExperienceReviewCandidates({accountTag,query='',ids=null,limit=4,mainSession=false,ownerSessionOnly=false,sources=null}={})
 %% @code lifeEpisodeContext183 | lib/autonomous-planner.mjs | stepOwnerContinuity=context
-%% @code ownerDmFirstContext184 | index.js | getOwnerContinuityContext:({uid,query='',allowMainSession,mainContextAvailable,mainContextSessionId})=>
+%% @code lifeEpisodeContext183 | lib/autonomous-planner.mjs | const continuationPrivateMotivation=
+%% @code ownerDmFirstContext184 | index.js | getOwnerContinuityContext:({uid,query='',allowMainSession,mainContextAvailable,mainContextSessionId,mainContextIsCurrent})=>
+%% @code ownerDmFirstContext184 | lib/main-session-bridge.mjs | return {available:true,lines:projectConversationLines(rows,{turns,maxChars}),sessionId:c.id,isCurrent}
+%% @code ownerDmFirstContext184 | lib/owner-dm-agent.mjs | const mainContextIsCurrent=

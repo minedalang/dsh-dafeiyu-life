@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 
 const readme=readFileSync(new URL('../README.md',import.meta.url),'utf8')
-const agents=readFileSync(new URL('../AGENTS.md',import.meta.url),'utf8')
+const workflow=readFileSync(new URL('../docs/development-workflow.md',import.meta.url),'utf8')
+const interaction=readFileSync(new URL('../docs/architecture/interaction-permission-contract.md',import.meta.url),'utf8')
 const releasedVersion=readme.match(/最近正式版：(\d+\.\d+\.\d+)/)?.[1]
 const releaseHeading=readme.split(/\r?\n/).find(line=>line.startsWith('## 🆕 '+releasedVersion))
 
@@ -29,13 +30,13 @@ test('README is a complete user homepage, not just this release changelog',()=>{
 })
 
 test('AGENTS retains mandatory user README editorial rule',()=>{
-  assert.match(agents,/README 用户首页长期规范/)
-  assert.match(agents,/长期特色功能/)
-  assert.match(agents,/未来规划须固定在致谢正上方/)
-  assert.match(agents,/README 的读者是安装与使用大肥鱼的人/)
-  assert.match(agents,/DSH 原生 `\/fishforce` 强制模式/)
-  assert.match(agents,/不调用 Life 接受\/拒绝\/延期意愿投票/)
-  assert.match(agents,/旧 `\/fiat`、`\/work` 命令和 `work:` 文本前缀退役/)
+  assert.match(workflow,/README 用户首页长期规范/)
+  assert.match(workflow,/长期特色功能/)
+  assert.match(workflow,/未来规划须固定在致谢正上方/)
+  assert.match(workflow,/README 的读者是安装与使用大肥鱼的人/)
+  assert.match(interaction,/DSH 原生 `\/fishforce` 强制模式/)
+  assert.match(interaction,/不调用 Life 接受\/拒绝\/延期意愿投票/)
+  assert.match(interaction,/旧 `\/fiat`、`\/work` 命令和 `work:` 文本前缀退役/)
 })
 
 
@@ -53,7 +54,7 @@ test('2.8.3 user-facing feature introduction is honest and uses a self-contained
  assert.match(readme,/不宣称真实意识/,'role autonomy must not be framed as literal consciousness')
  assert.match(will,/不再单独决定是否接受、拒绝或延期/,'/fishforce must be documented as force execution')
  assert.doesNotMatch(will,/`\/fiat`|`\/work`|`work:`/);
- assert.match(agents,/最近已发布正式版为比较基线/)
+ assert.match(workflow,/最近已发布正式版为比较基线/)
  assert.match(will,/复杂任务可以先查公开资料，再决定是否读取私人素材或对外发布/,'ordinary mode must use progressive intention decisions');
  const largeTask=will.slice(will.indexOf('目前适合先尝试小任务'));
  assert.ok(largeTask.startsWith('目前适合先尝试小任务'));
@@ -85,7 +86,7 @@ test('next-version direction opens the future roadmap without a separate section
   assert.match(roadmap,/^\*\*下一版本 /);
   assert.doesNotMatch(readme,/^## .*下一版本预告|\]\(#[^)]*下一版本预告/m);
   assert.ok(readme.includes('](#-未来规划让生活更有故事)'));
-  assert.match(agents,/下一版本方向.*未来规划开篇/);
-  assert.match(agents,/不另设独立预告章节或顶部导航入口/);
+  assert.match(workflow,/下一版本方向.*未来规划开篇/);
+  assert.match(workflow,/不另设独立预告章节或顶部导航入口/);
   assert.match(roadmap,/以实际验收为准/);
 })

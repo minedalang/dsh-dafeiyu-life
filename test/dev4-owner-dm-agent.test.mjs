@@ -195,7 +195,7 @@ test('authenticated owner DM receives bounded saved owner summaries on its first
   let prompt='',contextCalls=0,sent=0
   const summary='主人以前说过，喜欢先把不同观点听完，再决定自己的看法。'
   const agent=createOwnerDmAgent({dataDir:dir,getConfig:()=>config({ownerDmAgentReadMainContext:true}),
-    readMainContext:async()=>({available:true,sessionId:'home-session',lines:[]}),
+    readMainContext:async()=>({available:true,sessionId:'home-session',lines:[],isCurrent:()=>true}),
     getOwnerContinuityContext:async args=>{
       contextCalls++;assert.equal(args.uid,'123');assert.equal(args.query,'你还记得我以前说过的习惯吗？');assert.equal(args.allowMainSession,true)
       assert.equal(args.mainContextAvailable,true);assert.equal(args.mainContextSessionId,'home-session')
@@ -252,4 +252,88 @@ test('owner DM summary projection keeps main-session rows behind the existing cr
   assert.equal(result.ok,true)
   assert.equal(requestedMain,false)
   assert.ok(prompt.includes('主人私信中已经保存的低敏经历'))
+}))
+
+
+for(const mode of ['live','revoked-before-model','revoked-during-lookup','revoked-during-model','replaced-agent','replaced-session','generation-changed','summary-only'])test('owner DM live selected Session evidence follows the real bridge across async boundaries: '+mode,()=>withDir(async dir=>{
+ const cfg=config({ownerDmAgentReadMainContext:true,mainSessionId:'home123',dmP6Enabled:false})
+ const secret='只有原主会话才允许读取的星空主题'
+ const summary='只允许当前主会话来源的已保存摘要'
+ let reads=0,calls=0,sends=0,tools=0,epoch=1,prompt=''
+ const session={deriveMessages:()=>{reads++;return mode==='summary-only'?[]:[{role:'user',content:[{type:'text',text:secret}]}]}}
+ let liveAgent={id:'home123',followup:async()=>{},session}
+ const bridge=createMainSessionBridge({dataDir:dir,agents:{get:id=>id==='home123'?liveAgent:null,list:()=>[liveAgent]},getConfig:()=>cfg,getWatched:()=>[],getComments:()=>({rows:[]}),getAccountTag:()=> 'a'.repeat(16),getRecoveryGeneration:()=>epoch})
+ const agent=createOwnerDmAgent({dataDir:dir,getConfig:()=>cfg,getAccountTag:()=> 'a'.repeat(16),getAccountEpoch:()=>1,
+  readMainContext:opt=>bridge.ownerDmContext(opt),
+  getContext:async()=>{if(mode==='revoked-before-model')cfg.ownerDmAgentReadMainContext=false;return {}},
+  getOwnerContinuityContext:args=>{if(mode==='revoked-before-model')assert.equal(args.mainContextAvailable,false);if(mode==='revoked-during-lookup')cfg.ownerDmAgentReadMainContext=false;return mode==='summary-only'?{rows:[{memoryKind:'experience',source:'owner-session',summary}],isCurrent:args.mainContextIsCurrent}:null},
+  invokeModel:async p=>{calls++;prompt=p
+   if(mode==='revoked-during-model')cfg.ownerDmAgentReadMainContext=false
+   if(mode==='replaced-agent'||mode==='summary-only')liveAgent={...liveAgent}
+   if(mode==='replaced-session')liveAgent.session={...session}
+   if(mode==='generation-changed')epoch++
+   return JSON.stringify({action:'reply',text:'自然回复'})
+  },executeRead:async()=>{tools++;return {ok:true}},executeWrite:async()=>{tools++;return {ok:true}},
+  send:async()=>{sends++;return {ok:true,receiptId:'fixture-reply'}},
+ })
+ agent.primeInbox([])
+ const out=await agent.processMessage(row('我们之前聊过什么？','main-context-'+mode))
+ assert.equal(reads,1);assert.equal(calls,1);assert.equal(tools,0)
+ if(['live','revoked-before-model','revoked-during-lookup'].includes(mode)){assert.equal(out.ok,true);assert.equal(sends,1)}else{assert.equal(out.ok,false);assert.equal(sends,0)}
+ assert.equal(prompt.includes(secret),!['revoked-before-model','revoked-during-lookup','summary-only'].includes(mode))
+ assert.equal(prompt.includes(summary),mode==='summary-only')
+}))
+
+test('a revoked main context cannot be submitted again for reply correction',()=>withDir(async dir=>{
+ const cfg=config({ownerDmAgentReadMainContext:true,mainSessionId:'home'})
+ let calls=0,sends=0,live=true
+ const agent=createOwnerDmAgent({dataDir:dir,getConfig:()=>cfg,
+  readMainContext:async()=>({available:true,sessionId:'home',lines:['原主会话内容'],isCurrent:()=>live}),
+  getSharedVideo:()=>({bvid:bv,title:'已经确认的推荐',sourceId:'fixture'}),
+  invokeModel:async()=>{calls++;live=false;return JSON.stringify({action:'reply',text:'错误地换了话题'})},
+  executeRead:async()=>({ok:true}),executeWrite:async()=>({ok:true}),send:async()=>{sends++;return {ok:true}}
+ })
+ agent.primeInbox([])
+ const out=await agent.processMessage(row('把刚刚推荐的视频链接发我','revoked-correction'))
+ assert.equal(out.ok,false);assert.equal(calls,1);assert.equal(sends,0)
+}))
+
+
+test('production owner continuity adapter rechecks selected Session proof only for cross-channel rows',()=>{
+ const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
+ const start=source.indexOf('    getOwnerContinuityContext:('),end=source.indexOf('    getContext:',start)
+ assert.ok(start>=0&&end>start)
+ const account='a'.repeat(16),cfg=config({mainSessionMemoryEnabled:true,ownerDmAgentReadMainContext:true,mainSessionId:'home'})
+ let current=true
+ const requests=[]
+ const lifeMemory={ownerExperienceReviewCandidates:args=>{requests.push(args);return [
+  {id:'dm',source:'owner-dm',memoryKind:'experience',summary:'私信低敏经历',at:1},
+  {id:'main',source:'owner-session',memoryKind:'experience',summary:'主会话低敏经历',at:2},
+ ].filter(r=>args.sources.includes(r.source)&&(!args.ids||args.ids.includes(r.id)))}}
+ const adapter=new Function('cfg','refreshCfg','trustedLifeAccountTag','accountBinding','lifeMemory','return ({'+source.slice(start,end)+'})')(
+  cfg,()=>{},()=>account,{generation:()=>1,status:()=>({blocked:false})},lifeMemory)
+ const args={uid:'123',query:'当前话题',allowMainSession:true,mainContextAvailable:true,mainContextSessionId:'home',mainContextIsCurrent:()=>current}
+ const cross=adapter.getOwnerContinuityContext(args)
+ assert.deepEqual(cross.rows.map(r=>r.source),['owner-dm','owner-session'])
+ assert.equal(cross.isCurrent(),true);assert.equal(requests[0].query,'当前话题')
+ current=false;assert.equal(cross.isCurrent(),false)
+ const local=adapter.getOwnerContinuityContext(args)
+ assert.deepEqual(local.rows.map(r=>r.source),['owner-dm'])
+ assert.equal(local.isCurrent(),true)
+})
+
+
+test('owner DM cannot use revoked main Session context to dispatch a platform read',()=>withDir(async dir=>{
+ const cfg=config({ownerDmAgentReadMainContext:true,mainSessionId:'home'})
+ let calls=0,sends=0,tools=0,live=true
+ const agent=createOwnerDmAgent({dataDir:dir,getConfig:()=>cfg,
+  readMainContext:async()=>({available:true,sessionId:'home',lines:['主会话中的公开主题线索'],isCurrent:()=>live}),
+  invokeModel:async()=>{calls++;return JSON.stringify({action:'search',query:'星空科普'})},
+  decideAgency:()=>{live=false;return {decision:'allow'}},
+  executeRead:async()=>{tools++;return {ok:true}},executeWrite:async()=>{tools++;return {ok:true}},
+  send:async()=>{sends++;return {ok:true}}
+ })
+ agent.primeInbox([])
+ const out=await agent.processMessage(row('帮我搜索视频','revoked-before-tool'))
+ assert.equal(out.ok,false);assert.equal(calls,1);assert.equal(tools,0);assert.equal(sends,0)
 }))

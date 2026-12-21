@@ -7,10 +7,14 @@ import {fileURLToPath} from 'node:url'
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
 const read=relative=>readFileSync(path.join(root,relative),'utf8')
 
-const liveDocs=['AGENTS.md','docs/README.md','docs/architecture/README.md','docs/archive/README.md','docs/architecture/2.6.2-unified-layer-change-gate.md']
+const liveDocs=['AGENTS.md','docs/README.md','docs/architecture/README.md','docs/archive/README.md','docs/architecture/2.6.2-unified-layer-change-gate.md','docs/development-workflow.md','docs/architecture/interaction-permission-contract.md','docs/architecture/ui-development-contract.md']
 
 test('AGENTS 记录文档规则与真实 Life 安全边界',()=>{
- const guide=read('AGENTS.md');assert.match(guide,/README 是用户首页/);assert.match(guide,/统一层/);assert.match(guide,/权限/);
+ const guide=read('AGENTS.md');assert.match(guide,/统一层/);assert.match(guide,/权限/);
+ assert.match(guide,/docs\/development-workflow\.md/);assert.match(guide,/docs\/architecture\/interaction-permission-contract\.md/)
+ assert.doesNotMatch(guide,/^## .*README 用户首页长期规范|^## .*主人交互与自愿读取/m)
+ assert.match(read('docs/development-workflow.md'),/README 是用户首页/)
+ assert.match(read('docs/architecture/interaction-permission-contract.md'),/权限不是意愿，意愿不是执行回执/)
 })
 
 test('架构门禁说明何时可新增公共层，且架构图与文档同提交更新',()=>{

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,readFileSync,rmSync,symlinkSync,statSync,existsSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {runHostModelText} from '../lib/host-model-call.mjs'
 import {createModelInvocationJournal} from '../lib/model-invocation-journal.mjs'
 
 const create=(t)=>{
@@ -27,17 +28,20 @@ test('model journal never stores prompts, credentials, provider error body or ra
   assert.equal(journal.recent().at(-1).provider,'unavailable')
   assert.equal(journal.recent().at(-1).durationMs,0)
 })
-test('model journal retains only typed failure evidence needed to distinguish provider outages',t=>{
+test('model journal retains only typed failure evidence from a host stream',async t=>{
  const {dir,journal}=create(t)
- const error=Object.assign(Error('stream ended unexpectedly secret-cookie private prompt'),{
-  code:'ECONNRESET',status:503,requestId:'req_20261221_abcdef12',failure:{type:'server_error'}
+ const llm={async *stream(){yield {type:'finish',reason:{kind:'error',failure:{
+  code:'ECONNRESET',status:503,requestId:'req_20261221_abcdef12',type:'server_error',message:'stream ended unexpectedly secret-cookie private prompt'
+ }}}}}
+ await assert.rejects(runHostModelText({llm,custom:{provider:'fixture-provider',model:'fixture-model'},prompt:'fixture prompt'}),error=>{
+  assert.equal(journal.record({scene:'behaviorDecision',provider:'fixture-provider',model:'fixture-model',error}),true)
+  return true
  })
- assert.equal(journal.record({scene:'behaviorDecision',provider:'deepseek-official',model:'deepseek-flash',error}),true)
  const row=journal.recent()[0]
  assert.equal(row.errorKind,'gateway-or-upstream')
  assert.deepEqual(row.failureEvidence,{category:'upstream-gateway',httpStatus:503,hostCode:'',transportCode:'ECONNRESET',providerErrorType:'server_error',requestId:'req_20261221_abcdef12'})
  const raw=readFileSync(join(dir,'model-invocations','a'.repeat(16)+'.jsonl'),'utf8')
- assert.doesNotMatch(raw,/secret-cookie|private prompt/)
+ assert.doesNotMatch(raw,/secret-cookie|private prompt|fixture prompt/)
 })
 test('model journal returns only current verified account and fails closed without account',t=>{
   const {journal,setAccount}=create(t)

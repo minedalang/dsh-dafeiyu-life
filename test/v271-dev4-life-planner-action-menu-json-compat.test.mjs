@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {runHostModelText} from '../lib/host-model-call.mjs'
+import {LifeResourceAdmissionError} from '../lib/life-resource-scheduler.mjs'
+import {systemHealthSnapshot} from '../lib/system-health-projection.mjs'
 import {createAutonomousPlanner,parsePlannerDecisionObject,plannerActionMenu,validatePlannerDecision} from '../lib/autonomous-planner.mjs'
 
 const NOW=Date.parse('2026-11-06T10:00:00Z')
@@ -284,7 +287,7 @@ function topicRig(dir,{answers=[],scenario='',rows=[],daily=12,mode='active',sho
    shouldYieldContinuation,getLifeVoice:()=> 'PRIVATE_OUTER_MARKER',getLifeState:()=>({energy:33,mood:'curious',private:'PRIVATE_STATE_MARKER'}),getLifeIntentions:()=>life.continuations(),getActiveLifeIntentionReservations:()=>life.intentions({includeClosed:true,limit:20}),getLifeIntentionCues:()=>life.explorationCues(),
    canLifeSearchPublicTopic:()=>allowed,publicTopicAvailable:(...a)=>life.publicTopicAvailable(...a),beginLifePublicTopic:(...a)=>life.beginPublicTopicExploration(...a),refineLifePublicTopic:(...a)=>life.refinePublicTopicExploration(...a),pauseLifeExploration:(...a)=>life.pauseExploration(...a),
    executeLifePublicTopicSearch:async(topic,scope,generation,current)=>{assert.equal(scope,TAG);assert.equal(generation,gen);assert.equal(current(),true);reads.push(topic);await onSearch();if(scenario==='read-revoked')allowed=false;if(scenario==='read-generation')gen++;return {ok:scenario!=='api-error',topic:scenario==='mismatched'?'不匹配主题':topic,videos:(scenario==='empty'||scenario==='refine-empty'&&reads.length===2)?[]:[{bvid:reads.length===1?'BV1abcde1234':'BV1abcde5678',title:'真实公开候选'+reads.length}]}},
-   invokeModel:async p=>{prompts.push(p);if(scenario==='model-generation'&&prompts.length===2)gen++;const answer=answers.shift();return JSON.stringify(typeof answer==='function'?answer(life,p):answer||{action:'skip',stopReasonCode:'rest'})},
+   invokeModel:async p=>{prompts.push(p);if(scenario==='model-generation'&&prompts.length===2)gen++;const answer=answers.shift();return JSON.stringify(typeof answer==='function'?await answer(life,p):answer||{action:'skip',stopReasonCode:'rest'})},
    onVerifiedRead:proof=>{memories.push(proof);return {ok:true}},onEpisodeAction:proof=>{episodes.push(proof);return {ok:true}},executeRead:async()=>({ok:false}),updateTodo:async(...a)=>{updates.push(a);return {ok:true}},reflect:async()=>({ok:false})})
  return {planner,life,prompts,reads,memories,episodes,updates,advance:ms=>{clock+=ms},clock:()=>clock,answers}
 }
@@ -590,6 +593,7 @@ for(const mode of ['choose','stop','invented','budget','bad-thought','none','gen
  assert.ok(!JSON.stringify(x.memories).includes(thought))
  if(mode==='choose'){assert.equal(result.result,'verified-search-results');assert.equal(x.planner.status().runs,4)}
  if(mode==='budget')assert.equal(result.result,'public-search-model-quota')
+ assert.equal(x.planner.status().modelFailureStreak,0, 'voluntary choice, invalid output, quota and changed scope are not provider failures')
 }))
 
 test('instant thought may emerge in an ongoing Episode, guide a related topic and naturally disappear',()=>inDir(async dir=>{
@@ -605,4 +609,64 @@ test('instant thought may emerge in an ongoing Episode, guide a related topic an
  assert.equal(x.prompts.length,6);assert.equal(x.planner.status().runs,6)
  x.advance(60*60_000);x.answers.push((life,p)=>{assert.ok(!p.includes(thought));return {action:'skip'}})
  await x.planner.tick();assert.deepEqual(x.life.retainedThoughts(TAG),[])
+}))
+
+
+// Exercise the real host stream and the existing Life budget/backoff chain,
+// not merely a manually populated diagnostic object.
+for(const phase of ['primary','continuation'])for(const stage of ['public','private'])test('public topic host failure preserves the established Episode and shared backoff: '+phase+'/'+stage,()=>inDir(async dir=>{
+ const thought='私下想到一段经历',topic='海洋生物发光'
+ const fail=async(life,p)=>{
+  assert.ok(p.startsWith(stage==='public'?'【Life 公开主题独立上下文】':'【Life 私域公开主题选择】'))
+  const llm={async *stream(){yield {type:'finish',reason:{kind:'error',failure:{code:'TRANSPORT',status:503,type:'server_error',requestId:'req_fixture_abcdefgh',message:'PRIVATE_FIXTURE_SECRET'}}}}}
+  return runHostModelText({llm,custom:{provider:'fixture',model:'fixture'},prompt:p})
+ }
+ const start=stage==='private'?{...entryChoice,current_thought:thought}:entryChoice
+ const steps=stage==='private'?[{action:'search',topics:[topic]},fail]:[fail]
+ const answers=phase==='primary'?[start,...steps]:[entryChoice,newTopic,(life)=>({...start,id:life.continuations()[0].id}),...steps]
+ const x=topicRig(dir,{thoughts:true,answers})
+ const out=await x.planner.tick()
+ const status=x.planner.status()
+ assert.equal(phase==='primary'?out.result:out.continuation.reason,phase==='primary'?'public-search-model-unavailable':'model-unavailable')
+ assert.deepEqual(x.reads,phase==='primary'?[]:[newTopic.topic])
+ assert.equal(x.prompts.length,(phase==='primary'?1:3)+steps.length)
+ assert.equal(x.memories.length,phase==='primary'?0:1)
+ assert.equal(x.life.intentions({includeClosed:true}).length,phase==='primary'?0:1)
+ if(phase==='continuation')assert.equal(x.life.intentions({includeClosed:true})[0].episodeSteps,1)
+ assert.equal(status.modelFailureCode,'upstream-gateway')
+ assert.equal(status.modelFailureStreak,1)
+ assert.ok(status.modelRetryAt>NOW)
+ assert.equal(status.modelFailureEvidence.providerErrorType,'server_error')
+ assert.equal(status.modelFailureEvidence.requestId,'req_fixture_abcdefgh')
+ const issue=systemHealthSnapshot({planner:status,now:NOW}).issues.find(x=>x.id==='model')
+ assert.equal(issue.technicalEvidence.requestId,'req_fixture_abcdefgh')
+ assert.doesNotMatch(JSON.stringify(status),/PRIVATE_FIXTURE_SECRET/)
+ const calls=x.prompts.length
+ const blocked=await x.planner.tick()
+ assert.equal(blocked.skipped,'model-backoff');assert.equal(x.prompts.length,calls)
+ x.advance(status.modelRetryAt-NOW+31*60_000)
+ x.answers.push({action:'skip'})
+ await x.planner.tick()
+ assert.equal(x.prompts.length,calls+1)
+ assert.equal(x.planner.status().modelFailureStreak,0)
+}))
+for(const stage of ['public','private'])test('public topic resource deferral refunds only unstarted work and never declares provider outage: '+stage,()=>inDir(async dir=>{
+ const fail=()=>{throw new LifeResourceAdmissionError('life-resource-queue-full')}
+ const x=topicRig(dir,{thoughts:true,answers:stage==='private'?[{...entryChoice,current_thought:'想认识鸟类'},newTopic,fail]:[entryChoice,fail]})
+ const out=await x.planner.tick()
+ assert.equal(out.result,'model-resource-deferred')
+ assert.equal(x.planner.status().modelFailureStreak,0)
+ assert.equal(x.planner.status().modelRetryAt,0)
+ assert.equal(x.planner.status().runs,stage==='private'?2:1)
+ assert.deepEqual(x.reads,[]);assert.deepEqual(x.memories,[])
+}))
+
+
+test('host failure after public-search scope revocation does not create a provider backoff',()=>inDir(async dir=>{
+ const x=topicRig(dir,{scenario:'model-generation',answers:[entryChoice,()=>{throw Object.assign(Error('upstream unavailable'),{status:503})}]})
+ const out=await x.planner.tick()
+ assert.equal(out.result,'public-search-scope-changed')
+ assert.equal(x.planner.status().modelFailureStreak,0)
+ assert.equal(x.planner.status().modelRetryAt,0)
+ assert.deepEqual(x.reads,[]);assert.deepEqual(x.memories,[])
 }))

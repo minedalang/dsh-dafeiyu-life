@@ -51,7 +51,7 @@ test('Life UI removes obsolete provenance atlas and keeps memory near the top',(
  assert.match(html,/id="life-timeline-list"/)
 })
 test('project homepage is user-facing and dev updates are not prepended',()=>{
- const doc=read('README.md').replace(/\r\n/g,'\n'),policy=read('AGENTS.md')
+ const doc=read('README.md').replace(/\r\n/g,'\n'),policy=read('docs/development-workflow.md')
  assert.match(doc,/大肥鱼 · DSH 生活系统/)
  assert.match(doc,/2\.8\.0/)
  assert.match(doc,/神经回忆场/)

@@ -50,7 +50,7 @@ test('同行者独立于技术贡献者，保留自愿支持及匿名选择',()=
  assert.deepEqual(support.split(/\r?\n/).filter(line=>line.includes('爱发电用户_eb57f')),['- 爱发电用户_eb57f'])
  assert.doesNotMatch(support,/经同意公开的用户名可附主页链接|不分金额、不设等级或排名/)
  assert.doesNotMatch(readme,/不展示金额、不设等级或排名/)
- assert.match(read('AGENTS.md'),/仅按支持时间先后顺序记录/)
+ assert.match(read('docs/development-workflow.md'),/仅按支持时间先后顺序记录/)
  assert.ok(!contributors.includes('爱发电用户_eb57f'))
  assert.match(support,/没有留下名字的朋友，也同样感谢/)
  assert.doesNotMatch(support,/第一位|首位|[￥¥$]\s*\d|\d+元/)

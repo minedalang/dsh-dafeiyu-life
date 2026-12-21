@@ -49,7 +49,8 @@ test('neural canvas uses uniform high-DPI geometry and retains invisible SVG int
 })
 
 test('AGENTS fixes the packaging and concise Chinese Conventional Commit contract',()=>{
- const guide=src('AGENTS.md')
+ const guide=src('docs/development-workflow.md')
+ assert.match(src('AGENTS.md'),/docs\/development-workflow\.md/)
  assert.match(guide,/不强制 ZIP、安装器、登记程序或版本升号/)
  assert.match(guide,/ZIP 仅含两种基线补丁及对应文案，不包含完整源码、专用安装器或额外说明附件/)
  assert.match(guide,/先 `git apply --check --index`，再 `git apply --index`/)

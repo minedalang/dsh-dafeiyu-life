@@ -2746,3 +2746,98 @@ for(const mode of ['public-comment','forged-comment','owner-share','owner-share-
  if(sent.length){assert.equal(sent[0].text,body);assert.ok(!JSON.stringify(sent).includes(summary))}
  assert.ok(!JSON.stringify(result).includes(summary));assert.ok(!JSON.stringify(r.planner.status()).includes(summary))
 }))
+
+for(const mode of ['public-recall','revoke-in-preparation','unavailable-summary','owner-contact'])test('owner continuity in Episode uses the same isolated recall and contact contract: '+mode,()=>temp(async dir=>{
+ const secret='主人私下谈过蓝瓷窗的经历。',publicQuery='潮水涨落'
+ let live=mode!=='unavailable-summary',r,source,prepare=0,recalls=[],contacts=[],turn=0,choicePrompt=''
+ r=rig(dir,{native:true,primaryChoice:()=>({action:'resume_episode',id:source}),searchMemory:{
+  getLifeOwnerContinuityContext:()=>({rows:[{memoryKind:'experience',summary:secret,source:'owner-dm',at:T-60000}],isCurrent:()=>live}),
+  canLifeRecallPublicVideo:()=>true,validateLifeVideoMemory:()=>true,
+  getRecentLifeVideoMemory:async opts=>{if(opts.recentFallback===false&&opts.queries?.length)recalls.push(opts.queries);return []},
+  getOwnerChatReadiness:()=>({eligible:true,mainAvailable:true,idleEligible:true,idleSourceKey:'fixture'}),
+  runOwnerChat:async input=>{contacts.push(input.reason);return {ok:true,skipped:true}}
+ },hostReply:(p,max,n)=>JSON.stringify((()=>{
+  if(n===0)return {action:'resume_episode',id:source}
+  if(p.startsWith('【Life 公开回忆独立准备】')){
+   prepare++;assert.ok(!p.includes(secret));assert.ok(p.includes('潮水涨落'))
+   if(mode==='revoke-in-preparation')live=false
+   return {recallQueries:[publicQuery]}
+  }
+  if(++turn>1)return {action:'stop',stopReasonCode:'rest'}
+  assert.equal(p.includes(secret),mode!=='unavailable-summary')
+  if(mode==='owner-contact')return {action:'talk_to_owner',id:'owner-idle',reason:secret}
+  choicePrompt=p
+  return {action:'recall_public_experience',id:source,recallQueries:[mode==='unavailable-summary'?publicQuery:secret],reason:secret}
+ })())})
+ source=r.store.beginHomeDiscovery(READ,candidates,scope).id
+ assert.ok(r.store.completeExploration(source,BV,{ok:true,bvid:BV,title:publicQuery},scope).ok)
+ const result=await r.planner.tick()
+ assert.equal(prepare,['public-recall','revoke-in-preparation'].includes(mode)?1:0,JSON.stringify(result))
+ assert.deepEqual(recalls,['public-recall','unavailable-summary'].includes(mode)?[[publicQuery]]:[])
+ assert.deepEqual(contacts,mode==='owner-contact'?['']:[])
+ if(mode!=='unavailable-summary'&&mode!=='owner-contact')assert.match(choicePrompt,/检索词由独立公开准备步骤生成/)
+ assert.ok(!JSON.stringify(result).includes(secret))
+ assert.ok(!JSON.stringify(r.episodes.sourceState('intention:'+source)).includes(secret))
+}))
+
+for(const mode of ['isolated-writer','revoked-writer','legacy-writer'])test('ordinary Episode shares owner background only with an independent public writer: '+mode,()=>temp(async dir=>{
+ const summary='主人私下说过一些对学习节奏的感受。',body='公开作品中的细节很有意思。';let r,live=true,selected=0,wording=0,sent=[]
+ r=rig(dir,{native:true,searchMemory:{
+  getLifeOwnerContinuityContext:()=>({rows:[{memoryKind:'experience',summary,source:'owner-dm',at:T-60000}],isCurrent:()=>live}),
+  ...(mode!=='legacy-writer'?{getLifePublicWriteVoice:()=> '统一公开表达风格'}:{}),
+  executeLifeWrite:async choice=>{sent.push(choice);return {ok:false,status:'blocked'}}
+ },hostReply:(p,max,n)=>JSON.stringify((()=>{
+  if(p.startsWith('【Life 独立公开措辞】')){
+   wording++;assert.ok(!p.includes(summary))
+   if(mode==='revoked-writer')live=false
+   return {parameters:[{action:'comment_video',text:body}]}
+  }
+  if(n===0)return {action:'browse_home'}
+  const id=r.store.continuations()[0]?.id
+  if(n===1)return {action:'inspect_exploration',id,bvid:BV}
+  if(n===2)return {action:'observe_video',id,bvid:BV,viewDepth:'standard'}
+  const menu=JSON.parse(p.split('当前合法行动菜单：').at(-1).split('\n')[0])
+  if(!menu.some(x=>x.action==='comment_video')||selected)return {action:'stop',stopReasonCode:'rest'}
+  selected++;assert.equal(p.includes(summary),mode!=='legacy-writer')
+  return {action:'comment_video',id,bvid:BV,...(mode==='legacy-writer'?{text:body,reason:'觉得公开作品有意思'}:{expressionStyle:'reflective'})}
+ })())})
+ Object.assign(r.cfg,{autoComment:true,commentDailyLimit:5,commentPerRound:1})
+ const result=await r.planner.tick()
+ assert.equal(selected,1,JSON.stringify(result));assert.equal(wording,mode==='legacy-writer'?0:1,JSON.stringify(result));assert.equal(sent.length,mode==='revoked-writer'?0:1,JSON.stringify(result))
+ if(sent.length)assert.equal(sent[0].text,body)
+ assert.ok(!JSON.stringify(sent).includes(summary))
+}))
+
+test('ordinary Life owner continuity ranks actual live Gateway summaries by the current Episode topic and retains exact-ID proof',()=>temp(async dir=>{
+ const topic='星空观测',older='我和主人讨论过星空观测、星图辨识与天文摄影。',newest='我和主人讨论过厨房收纳、餐具整理与空间规划。',middle='我和主人曾经交流过植物养护与浇水技巧。'
+ const cfg={...config(),mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:30}
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>scope,getConfig:()=>cfg,now:()=>T})
+ try{
+  for(const [i,text] of [older,middle,newest].entries())assert.equal(gateway.recordEvents([{kind:'private-social',key:'private:owner-dm:'+String(i+1).repeat(20),source:'owner-dm',visibility:'owner-private',subjectUid:'owner',accountTag:scope,sensitivity:'low',privacyReviewed:true,text,at:T-(3-i)*60000}]).added,1)
+  const host=readFileSync(new URL('../index.js',import.meta.url),'utf8'),start=host.indexOf('    getLifeOwnerContinuityContext:('),end=host.indexOf('    getLifeQuietOwnerExperiences:',start)
+  const adapter=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','refreshCfg','return ({'+host.slice(start,end)+'})')(cfg,{generation:()=>0,status:()=>({blocked:false})},()=>scope,{current:()=>true},gateway,()=>{}).getLifeOwnerContinuityContext
+  const latest=adapter({accountTag:scope});assert.deepEqual(latest.rows.map(x=>x.summary),[newest,middle]);assert.ok(latest.isCurrent())
+  let r,source,queries=[],selected
+  r=rig(dir,{primaryChoice:()=>({action:'resume_episode',id:source}),searchMemory:{getLifeOwnerContinuityContext:opts=>{queries.push(opts.query);return adapter(opts)}},hostReply:(p,max,n)=>JSON.stringify((()=>{
+   if(n===0){assert.ok(!p.includes(older));return {action:'resume_episode',id:source}}
+   selected=p;return {action:'stop',stopReasonCode:'rest'}
+  })())})
+  source=r.store.beginHomeDiscovery(READ,candidates,scope).id
+  assert.ok(r.store.completeExploration(source,BV,{ok:true,bvid:BV,title:topic},scope).ok)
+  await r.planner.tick()
+  assert.ok(queries.some(q=>q?.includes(topic)));assert.ok(selected.includes(older));assert.ok(selected.includes(newest));assert.ok(!selected.includes(middle))
+  const exact=adapter({accountTag:scope,query:topic});assert.equal(exact.rows[0].summary,older);assert.ok(exact.isCurrent())
+  cfg.mainSessionMemoryEnabled=false;assert.equal(exact.isCurrent(),false)
+ }finally{gateway.close()}
+}))
+
+for(const mode of ['same-session','changed-session'])test('ordinary Life uses the still-current carried thought only for local owner summary ranking: '+mode,()=>temp(async dir=>{
+ let clock=T,queries=[],policy={mode:'autonomous-life',revision:0}
+ const automaticSession=createAutomaticSessionScope(()=>policy)
+ const thought='星空观测和天文摄影',r=rig(dir,{now:()=>clock,thoughtSupport:true,searchMemory:{automaticSession,getLifeOwnerContinuityContext:opts=>{queries.push(opts.query||'');return null}},hostReply:(p,max,n)=>JSON.stringify(n===0?{action:'skip',current_thought:thought}:{action:'skip'})})
+ await r.planner.tick();clock+=360000
+ if(mode==='changed-session')policy={mode:'autonomous-life',revision:1}
+ await r.planner.tick()
+ assert.deepEqual(queries,['',mode==='same-session'?thought:''])
+ assert.equal(r.store.retainedThoughts(scope).length,0)
+}))
