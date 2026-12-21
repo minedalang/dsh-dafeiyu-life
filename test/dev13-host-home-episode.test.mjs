@@ -34,7 +34,7 @@ const validVisual={ok:true,action:'watch',bvid:BV,viewDepth:'standard',info:{bvi
  {kind:'preview_visual_analysis',status:'analyzed',timePointsMs:[5000,10000]}]},
  perceptionHandoff:{video:{source:'low-resolution-preview',frameCount:2,frameTimesMs:[5000,10000],modelDescription:'真实场景变化'}}}
 const temp=async run=>{const dir=mkdtempSync(join(tmpdir(),'life-host-home-'));try{await run(dir)}finally{rmSync(dir,{recursive:true,force:true})}}
-function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=candidates,changeDuringRead=false,visual=validVisual,selectionMode='ok',native=false,homeEnabled=true,primary='browse_home',searchChoice='search',capabilityUnavailable=false,now=()=>T,primaryChoice=null,seedThoughts=[],hostReply=null,encounter=null,searchMemory={},onSearchPrompt=null,onContinuationPrompt=null}={}){
+function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=candidates,changeDuringRead=false,visual=validVisual,selectionMode='ok',native=false,homeEnabled=true,primary='browse_home',searchChoice='search',capabilityUnavailable=false,now=()=>T,primaryChoice=null,seedThoughts=[],hostReply=null,encounter=null,searchMemory={},onSearchPrompt=null,onContinuationPrompt=null,thoughtSupport=false}={}){
  const cfg={...config(),homeRecommendationsEnabled:homeEnabled,agentFollowEnabled:Boolean(encounter)},calls=[],prompts=[];let current=true,modelCalls=0,accountGeneration=0
  const store=createLifeOpportunities({stateDir:dir,getCredential:()=>cred,now})
  if(seedThoughts.length)assert.ok(store.updateThoughts({accountTag:scope,offered:[],updates:seedThoughts.map(text=>({op:'retain',text})),isCurrent:()=>true}).ok)
@@ -48,7 +48,7 @@ function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=c
  const planner=createAutonomousPlanner({dataDir:dir,now,getConfig:()=>cfg,getTodos:()=>[],getLifeAccountTag:()=>scope,getLifeAccountGeneration:()=>accountGeneration,
   getLifeEvents:()=>events.peek(),offerLifeWake:x=>events.offer(x),settleLifeEvents:(...a)=>events.settle(...a),getLifeEventStatus:()=>events.status(),recordVideoStart:()=>events.recordVideoStart(),recordLifeDecision:x=>events.recordDecision(x),
   hasNativeVideoExploration:()=>native,getLifeCapabilities:()=>capabilities.list(),getLifeCapabilityReadiness:()=>capabilities.inspect(),runLifeCapability:(...a)=>capabilities.run(...a),
-  startLifeSingleWrite:(...a)=>store.startSingleWrite(...a),getLifeWriteIntention:(...a)=>store.writeIntention(...a),recordLifeExplorationWrite:(...a)=>store.recordExplorationWrite(...a),...searchMemory,getLifeIntentions:()=>store.continuations({limit:20}),getActiveLifeIntentionReservations:()=>store.intentions({includeClosed:true,limit:20}),getLifeEpisodeSourceState:ref=>episodes.sourceState(ref),onEpisodeAction:p=>episodes.record(p),
+  startLifeSingleWrite:(...a)=>store.startSingleWrite(...a),getLifeWriteIntention:(...a)=>store.writeIntention(...a),recordLifeExplorationWrite:(...a)=>store.recordExplorationWrite(...a),...searchMemory,...(thoughtSupport?{getRetainedThoughts:tag=>store.retainedThoughts(tag),updateRetainedThoughts:req=>store.updateThoughts(req)}:{}),getLifeIntentions:()=>store.continuations({limit:20}),getActiveLifeIntentionReservations:()=>store.intentions({includeClosed:true,limit:20}),getLifeEpisodeSourceState:ref=>episodes.sourceState(ref),onEpisodeAction:p=>episodes.record(p),
   completeLifeExploration:(...a)=>store.completeExploration(...a),failLifeExploration:(...a)=>store.failExplorationRead(...a),pauseLifeExploration:(...a)=>store.pauseExploration(...a),abandonLifeExploration:(...a)=>store.abandonExploration(...a),
   inspectLifeCreatorSpace:(...a)=>store.inspectCreatorSpace(...a),executeCreatorSpace:async bvid=>{calls.push('creator');return {ok:true,bvid,creatorUid:'333',accountUid:cred.dedeuserid,videos:[{bvid:'BV1abcde1259',title:'新的公开作品'}]}},
   executeOpportunityRead:async bvid=>{calls.push('metadata');return {ok:true,bvid,title:'实际核验标题'}},canLifeObserveVideo:()=>true,
@@ -66,6 +66,24 @@ function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=c
   executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:searchMemory.reflect|| (async()=>({ok:false}))})
  return {store,episodes,events,planner,calls,prompts,cfg,get modelCalls(){return modelCalls}}
 }
+test('primary Life prompt explicitly exempts optional private thought sidecars from action-only fields',()=>temp(async dir=>{
+ let captured=''
+ const r=rig(dir,{thoughtSupport:true,hostReply:(prompt)=>{captured=prompt;return {action:'skip'}}})
+ await r.planner.tick()
+ assert.match(captured,/只填所选动作需要的动作字段/)
+ assert.match(captured,/可选私域侧车例外/)
+ assert.match(captured,/current_thought/)
+ assert.match(captured,/intention_updates/)
+ assert.match(captured,/没有想法时只返回动作字段就是完整合法结果/)
+ assert.equal(r.store.retainedThoughts(scope).length,0)
+ const isolated=mkdtempSync(join(dir,'without-thought-support'))
+ try{
+  let plainPrompt=''
+  const plain=rig(isolated,{hostReply:(prompt)=>{plainPrompt=prompt;return {action:'skip'}}})
+  await plain.planner.tick()
+  assert.doesNotMatch(plainPrompt,/可选私域侧车例外/)
+ }finally{rmSync(isolated,{recursive:true,force:true})}
+}))
 test('host homepage candidate receipt is not a picked or visual receipt; exact replay and account scope are preserved',()=>temp(async dir=>{
  const r=rig(dir),s=r.store
  assert.equal(s.beginHomeDiscovery(READ,{...candidates,verified:false},scope).ok,false)
