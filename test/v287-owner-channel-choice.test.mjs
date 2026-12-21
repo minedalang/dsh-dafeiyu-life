@@ -193,6 +193,7 @@ test('selected ordinary owner channels can share an independent thought and upda
    else if(dm){assert.deepEqual(outbound,[expression]);assert.equal(messages.length,0)}
    else {assert.equal(messages.length,1);assert.match(JSON.stringify(messages),new RegExp(expression));assert.doesNotMatch(JSON.stringify(messages),/PRIVATE_LEDGER_ID/);assert.ok(!JSON.stringify(messages).includes(privateThought))}
    assert.equal(JSON.parse(readFileSync(join(dir,'autonomous-planner.json'),'utf8')).lifeRuns,2)
+   if(variant==='main-skip'){assert.equal(candidate().reason,'idle-considered-recently');assert.equal(stable.idleContactCandidate(scope,'main',{manual:true}).eligible,true);assert.deepEqual(JSON.parse(readFileSync(stable.file,'utf8')).ownerChatAttempts,[])}
    if(dm&&skip)assert.equal(reads,2)
   })
  }
@@ -240,4 +241,31 @@ test('production index adapter records only live current owner or solitude feeli
  cfg.emotionSystemEnabled=false;assert.equal(record(local,4,'fixture7').ok,false)
  assert.equal(emotionalState.snapshot().history.length,2)
  assert.ok(emotionalState.snapshot().history.every(x=>x.source==='life-reflection'))
+})
+
+test('declined idle opportunity is durable and distinct from sends; original rhythm and genuine input remain',async t=>{
+ const dir=temp(t);let now=clock
+ const cfg={masterEnabled:true,lifeAgentMode:'active',ownerSpontaneousChatEnabled:true,mainSessionId:'home',ownerDmAgentEnabled:true,dmWatch:true,ownerDmSilenceFollowupEnabled:true,dmOwnerUid:'123',ownerContactCooldownMinutes:30}
+ const make=()=>createMainSessionBridge({dataDir:dir,agents:{list:()=>[{id:'home',followup:async()=>assert.fail('no send')}]},getAccountTag:()=>scope,getConfig:()=>cfg,now:()=>now,getWatched:()=>[],getComments:()=>[],logger:{}})
+ let bridge=make();t.after(()=>bridge.stop())
+ const x=dmRig({decision:{action:'skip'}})
+ const sourceKey=bridge.idleContactCandidate(scope,'owner-dm').sourceKey
+ x.params.onDeclined=(ownerInputAt,isCurrent)=>assert.equal(bridge.recordOwnerIdleDecline({sourceKey,channel:'owner-dm',ownerInputAt,isCurrent}),true)
+ assert.equal((await deliverOrdinaryOwnerDm(x.params)).skipped,true)
+ assert.equal(x.stats().reserves,0);assert.equal(x.stats().sends,0)
+ assert.deepEqual(JSON.parse(readFileSync(bridge.file,'utf8')).ownerChatAttempts,[])
+ bridge.stop();bridge=make()
+ now+=11*60_000
+ assert.equal(bridge.idleContactCandidate(scope,'owner-dm',{ownerInputAt:clock-10_000}).reason,'idle-considered-recently')
+ assert.equal(bridge.idleContactCandidate(scope,'main').reason,'idle-considered-recently')
+ assert.equal(bridge.reserveOwnerContact({sourceKey,channel:'owner-dm'}).ok,false)
+ assert.equal(bridge.idleContactCandidate(scope,'main',{manual:true}).eligible,true)
+ assert.equal(bridge.idleContactCandidate(scope,'owner-dm',{ownerInputAt:clock+1}).eligible,true)
+ assert.equal(bridge.ownerChatReadiness({sourceKey:scope+':dm-silence:'+'b'.repeat(24),channel:'owner-dm'}).eligible,true)
+ cfg.ownerSpontaneousChatEnabled=false
+ assert.equal(bridge.idleContactCandidate(scope,'main',{manual:true}).eligible,false)
+ cfg.ownerSpontaneousChatEnabled=true
+ now=clock+30*60_000
+ assert.equal(bridge.idleContactCandidate(scope,'owner-dm').eligible,true)
+ assert.equal(bridge.idleContactCandidate(scope,'owner-dm').sourceKey,sourceKey)
 })

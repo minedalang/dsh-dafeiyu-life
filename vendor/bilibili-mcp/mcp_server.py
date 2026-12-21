@@ -868,14 +868,19 @@ _HOME_RECOMMEND_REQUESTED = False
 async def bili_home_recommendations() -> str:
     """获取登录账号网页首页的普通视频推荐候选，与关键词搜索混合选片。
 
-    只访问固定 B站 API 域名，不跟随重定向，最多查询一次；失败不影响关键词搜索。
+    只访问固定 B站 API 域名，不跟随重定向；独立视频子进程单轮一次，JS 宿主每次经原读取门禁预约；失败不影响关键词搜索。
     本工具只有读权限，且不写入已读/选片账本。
     """
     global _HOME_RECOMMEND_REQUESTED
     if (e := _guard('bili_home_recommendations')): return e
-    if _HOME_RECOMMEND_REQUESTED:
-        return json.dumps({'ok': False, 'status': 'round_limit', 'error': '本轮首页推荐已抓过一次，不再重复请求；继续关键词搜索'}, ensure_ascii=False)
-    _HOME_RECOMMEND_REQUESTED = True
+    # The verified JS parent's exact reservation and shared read budget already
+    # fence every long-lived host request (see _gate_read). The old lifetime
+    # flag belongs only to the independent single-round child process.
+    native_host = os.environ.get('BILI_JS_MCP_ADAPTER') == '1' and not _ALLOWED
+    if not native_host:
+        if _HOME_RECOMMEND_REQUESTED:
+            return json.dumps({'ok': False, 'status': 'round_limit', 'error': '本轮首页推荐已抓过一次，不再重复请求；继续关键词搜索'}, ensure_ascii=False)
+        _HOME_RECOMMEND_REQUESTED = True
     credential = load_credential()
     if not credential or not getattr(credential, 'sessdata', None):
         return json.dumps({'ok': False, 'status': 'login_required', 'error': '首页推荐需要先在设置页登录B站，继续关键词搜索即可'}, ensure_ascii=False)
@@ -5981,6 +5986,10 @@ async def bili_send_message(receiver_uid: int, text: str) -> str:
         return json.dumps({
             "success": True,
             "message": f"私信已投递（回执 {str(msg_key)[:12]}…）",
+            # Canonical exact string before JS JSON parsing: a Python integer
+            # may exceed Number.MAX_SAFE_INTEGER. The same validated key was
+            # used by the outbound reservation; no key is fabricated.
+            "msg_key": msg_key,
             "send_diagnostic": diagnostic,
             "data": data,
         }, ensure_ascii=False)

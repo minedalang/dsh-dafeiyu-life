@@ -2222,7 +2222,7 @@ test('retained private motivation can change an ordinary choice across windows a
  assert.ok(!r.prompts.at(-1).includes(r.marker))
 }))
 
-for(const scenario of ['valid','budget','stale','invalid','first-retain','first-rejected'])test('private-motivated exploration goal is independently prepared within the existing quota: '+scenario,()=>temp(async dir=>{
+for(const scenario of ['valid','budget','stale','invalid','empty','first-retain','first-rejected'])test('private-motivated exploration goal is independently prepared within the existing quota: '+scenario,()=>temp(async dir=>{
  let r,reads=0,goals=[]
  const cue={id:'a'.repeat(24),source:'interest-milestone',topic:'纸飞机空气动力'}
  const goal='了解纸飞机公开飞行原理'
@@ -2235,17 +2235,16 @@ for(const scenario of ['valid','budget','stale','invalid','first-retain','first-
   if(p.includes('【Life 探索目的独立准备】')){
    assert.ok(!p.includes(r.marker));assert.ok(p.includes(cue.topic))
    if(scenario==='stale')revokeGeneration()
-   return scenario==='invalid'?{goal:r.marker,unexpected:true}:{goal}
+   return scenario==='invalid'?{goal:r.marker,unexpected:true}:scenario==='empty'?{}:{goal}
   }
   assert.equal(p.includes(r.marker),!first);return {action:'begin_exploration',id:cue.id,goal:r.marker,reason:r.marker,...(first?{intention_updates:[scenario==='first-retain'?{op:'retain',text:r.marker}:{op:'release',id:'forged'}]}:{})}
  }})
  const out=await r.planner.tick()
- assert.equal(reads,valid?1:0,JSON.stringify(out))
- assert.deepEqual(goals,valid?[goal]:[])
+ assert.equal(reads,scenario==='stale'?0:1,JSON.stringify(out))
+ assert.deepEqual(goals,scenario==='stale'?[]:valid?[goal]:[undefined])
  if(first){assert.equal(out.thoughtReceipt.status,scenario==='first-retain'?'saved':'rejected');assert.equal(r.store.retainedThoughts(scope).length,scenario==='first-retain'?1:0)}
  assert.equal(r.calls,scenario==='budget'?1:2)
- if(valid)assert.equal(out.result,'verified-search-results')
- if(['budget','invalid'].includes(scenario))assert.equal(out.result,'public-wording-unavailable')
+ if(scenario!=='stale')assert.equal(out.result,'verified-search-results')
  assert.ok(!JSON.stringify(r.planner.status()).includes(r.marker))
 }))
 
@@ -2390,6 +2389,7 @@ for(const mode of ['expire','release','renew','invalid','revoke','restart'])test
   }
   if(call===2){
    assert.equal(p.includes(thought),!['invalid','revoke','restart'].includes(mode))
+   if(['expire','release','renew'].includes(mode)){assert.match(p,/上一次同账号已记录生活选择与结果/);assert.ok(p.indexOf('【即时想法（可选）】')<p.indexOf('【本轮真正允许的动作'))}
    return {action:'skip',...(mode==='release'?{current_thought:null}:mode==='renew'?{current_thought:changed}:{})}
   }
   assert.ok(!p.includes(thought));assert.equal(p.includes(changed),mode==='renew');return {action:'skip'}

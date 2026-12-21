@@ -216,3 +216,13 @@ test('ambiguous, conflicting or unoffered ids cannot become a platform read even
   assert.equal(a.modelCalls,2,'bounded existing correction');assert.equal(life.intentions().length,0)
  })
 })
+
+test('real public cue can be explored without a proposed goal, but malformed explicit goals and mismatched receipts stay rejected',()=>home(async dir=>{
+ const {life}=scope(dir),cue=life.explorationCues()[0],found={ok:true,topic:cue.topic,videos:[{bvid:BV,title:'真实公开结果'}]}
+ assert.equal(life.beginExploration(cue.id,'',found).ok,false)
+ assert.equal(life.beginExploration(cue.id,'私信聊天记录',found).ok,false)
+ assert.equal(life.beginExploration(cue.id,undefined,{...found,topic:'另一个主题'}).ok,false)
+ assert.equal(life.beginExploration(cue.id,undefined,found).ok,true)
+ assert.equal(life.intentions()[0].goal,'')
+ assert.equal(life.intentions()[0].topic,cue.topic)
+}))

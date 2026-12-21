@@ -114,6 +114,7 @@ test('read diagnostics recognize explicit Python adapter errors and avoid raw me
     [{success:false,error:'HTTP 429 rate limit'},'platform-rate-limit'],
     [{isError:true,content:[{type:'text',text:'HTTP 403 forbidden'}]},'platform-permission'],
     [{ok:false,error:'timeout from third-party private user'},'platform-timeout'],
+    [{ok:false,status:'round_limit',error:'private user 123'},'home-round-limit'],
     [{code:0,data:{title:'正常'}},''],
   ]
   for(const [raw,reason] of cases){const classified=classifyReadFailure(raw);assert.equal(classified.code,reason);assert.doesNotMatch(JSON.stringify(classified),/123|private user/)}

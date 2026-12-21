@@ -171,7 +171,7 @@ class DmTransportReceiptSafety(unittest.TestCase):
         import inspect, urllib.parse
         class ResponseCodeException(Exception):
             code=137014
-        replies=[{'code':0,'data':{'msg_key':'12345'}},{'code':0,'data':{'msg_key':'invalid'}},{'code':-509},TimeoutError('private error'),ResponseCodeException('private platform text'),ResponseCodeException('private preflight text')];sent=[]
+        replies=[{'code':0,'data':{'msg_key':9223372036854775807}},{'code':0,'data':{'msg_key':'invalid'}},{'code':-509},TimeoutError('private error'),ResponseCodeException('private platform text'),ResponseCodeException('private preflight text')];sent=[]
         class Client:
             async def request(self, method, url, **kwargs):
                 return SimpleNamespace(status_code=200,raw=json.dumps({'code':getattr(self,'platform_code',0),'message':getattr(self,'platform_message','private platform prose')}).encode())
@@ -196,6 +196,8 @@ class DmTransportReceiptSafety(unittest.TestCase):
             invoke=lambda uid:json.loads(asyncio.run(env['bili_send_message'](uid,'test message')))
             first=invoke(556677)
             self.assertTrue(first['success'])
+            self.assertEqual(first['msg_key'],'9223372036854775807')
+            self.assertEqual(first['data']['data']['msg_key'],9223372036854775807)
             diagnostic=first['send_diagnostic']
             self.assertEqual(diagnostic['wire'],'form-observed')
             self.assertEqual(diagnostic['post_count'],1)

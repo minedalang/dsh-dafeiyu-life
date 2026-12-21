@@ -1128,3 +1128,19 @@ scopedWatch134 --> outbox
 %% @code solitudePlain173 | lib/autonomous-planner.mjs | code:'solitude-completed'
 %% @code receipt173 | lib/life-inner-receipt.mjs | const responseCodes=
 %% @code receipt173 | lib/management-console.js | 普通独处已成立，无需额外思考调用
+%% §7.174 原 Life 自愿连续性、候选与实际回执边界。
+  continuity174["原普通 Life：近期同账号结算事实 + 私人想法与真实经历；想法可无"]
+  idleDecline174["已自主选择不联系：独立同源考虑回执；原节奏冷却，不计发送"]
+  nativeHome174["JS 长驻 MCP：每次原精确读取预约；独立视频子进程仍单轮一次"]
+  publicPurpose174["准确公开候选已选；隔离目标可选，缺省只按可信原主题或 BV 读取"]
+  dmKey174["Python 已核验成功 msg_key 精确字符串；JS 原回执核验；未知事务不重发"]
+  ownerChoice164 -.->|明确 skip| idleDecline174
+  idleDecline174 -.->|近期结算事实，非意愿| continuity174
+  continuity174 -.->|自愿原选择| nativeHome174
+  continuity174 -.->|自愿原选择| publicPurpose174
+  ownerDm164 -.->|已核验成功| dmKey174
+%% @code continuity174 | lib/autonomous-planner.mjs | 上一次同账号已记录生活选择与结果
+%% @code idleDecline174 | lib/main-session-bridge.mjs | const recordOwnerIdleDecline=
+%% @code nativeHome174 | vendor/bilibili-mcp/mcp_server.py | native_host =
+%% @code publicPurpose174 | lib/autonomous-planner.mjs | public-exploration-purpose
+%% @code dmKey174 | vendor/bilibili-mcp/mcp_server.py | "msg_key": msg_key,

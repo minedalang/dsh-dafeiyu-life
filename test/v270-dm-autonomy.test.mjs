@@ -136,6 +136,8 @@ test('B站私信回执提取只接受真实 msg_key，不伪造成功标识',asy
   assert.equal(extractBiliDmReceiptId({success:true,data:{msg_key:{seqno:9,timestamp:123,dev_id:7}}}),'{"dev_id":7,"seqno":9,"timestamp":123}');
   assert.equal(extractBiliDmReceiptId({structuredContent:{data:{data:{msg_key:'platform-key-2'}}}}),'platform-key-2');
   assert.equal(extractBiliDmReceiptId({content:[{type:'text',text:'{"success":true,"data":{"msg_key":"platform-key-3"}}'}]}),'platform-key-3');
+  assert.equal(extractBiliDmReceiptId({success:true,data:{msg_key:9223372036854775807}}),'');
+  assert.equal(extractBiliDmReceiptId({success:true,msg_key:'9223372036854775807',data:{msg_key:9223372036854775807}}),'9223372036854775807');
   assert.equal(extractBiliDmReceiptId({success:true,data:{code:0}}),'');
   assert.equal(extractBiliDmReceiptId({data:{msg_key:'x'.repeat(161)}}),'');
   assert.equal(extractBiliDmReceiptId({data:{msg_key:9007199254740992}}),'');
