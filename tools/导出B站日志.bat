@@ -994,14 +994,38 @@ if accountdir.is_dir():
                     if st in ('pending','deciding','technical-deferred','send-unknown','review-required'):
                         counts[st]+=1
         drows=dq.get('rows',[]) if isinstance(dq,dict) else []
+        # Aggregate the original queue's optional paging evidence, never the
+        # actual list timestamps, contact IDs or historical message sequences.
+        gap=dq.get('fullDiscoveryGap') if isinstance(dq,dict) else None
+        page=gap.get('page') if isinstance(gap,dict) else None
+        pages=page.get('pages') if isinstance(page,dict) else None
+        history_counts=collections.Counter()
+        window_gaps=0
+        if isinstance(drows,list):
+            for detail in drows:
+                if not isinstance(detail,dict):continue
+                if detail.get('coverage')=='window-gap':window_gaps+=1
+                history=detail.get('history')
+                if not isinstance(history,dict) or 'stop' not in history:continue
+                stop=history.get('stop')
+                if stop is None:history_counts['pending']+=1
+                elif stop=='boundary-observed':history_counts['boundary']+=1
+                elif stop=='terminal-observed':history_counts['terminal']+=1
         life_queue_summaries.append({'detailPending':len(drows) if isinstance(drows,list) else 0,
+            'detailFullDiscoveryGap':isinstance(gap,dict) and isinstance(gap.get('tag'),str) and bool(gap.get('tag')),
+            'detailFullListPages':pages if type(pages) is int and 0<pages<=9007199254740991 else 0,
+            'detailFullListTerminalObserved':isinstance(page,dict) and page.get('terminal') is True,
+            'detailWindowGaps':window_gaps,
+            'detailHistoryPending':history_counts['pending'],
+            'detailHistoryBoundaryObserved':history_counts['boundary'],
+            'detailHistoryTerminalObserved':history_counts['terminal'],
             'lifePending':counts['pending']+counts['deciding'],
             'lifeTechnicalDeferred':counts['technical-deferred'],
             'lifeSendUnknown':counts['send-unknown'],
             'lifeReviewRequired':counts['review-required']})
 dump('dm-life-queue-summary.json',{'accountCount':len(life_queue_summaries),
     'accounts':life_queue_summaries,
-    'note':'Privacy-safe counts only. Reading a DM is not a Life decision or send receipt.'})
+    'note':'Privacy-safe persisted counts only. List or history terminal observation is not a completed inbox, Life decision, memory or send receipt.'})
 
 # Life admission is stored in the root stateDir, not the per-account runtime.
 # Closed codes only: never export account hashes, PIDs, claim tokens or source text.

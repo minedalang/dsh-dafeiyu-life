@@ -424,10 +424,12 @@ flowchart TB
     dmSentinel["私信未读计数 single_unread｜HTTP 备用 5–120 分钟，默认 10"]
     socialSentinel["评论回复/@/点赞计数 msgfeed/unread｜推送触发核对或 HTTP 备用 5–120 分钟，默认 10"]
     notificationSourceDev13["可信推送计数/类别变化与未读刷新提示（登录核验后自动接收、分通道就绪）｜账本成功后确认；原预算补偿；明确阻断不降级"]
-    hostDmDelta["宿主 HTTP new_sessions｜通知触发，原可信游标；全量缺口仅原列表限流期间可增量先行"]
+    hostDmDelta["宿主 HTTP new_sessions｜通知触发，原可信游标；全量缺口仅原列表间隔内可增量先行"]
     dmDeltaSnapshot["同账号增量会话｜原持久详情队列优先保留较新待处理元数据；全量缺口及游标保持"]
     counterCompare["账号隔离计数快照｜分类计数、待核对及暂停起点，不存正文"]
     detailsOnChange["按需读取详情｜计数增加/首次基线/独立可调详情核对；回复暂停保留待办，恢复后核对"]
+    dmFullListPage["原完整列表机会｜重叠续页证据、持久断点；终页与详情结算后才提交头游标"]
+    dmHistoryInspect["原 FIFO 历史缺口覆盖核对｜同账号代际序号续页；只存断点，不入消息/记忆"]
     activeDmSentinel["现有定向读取｜主人日常仅 HTTP；push 事件定向；保留未知发现"]
   end
   autoSessionScope24["完整生活代际：通知、普通计划、反思与未开始发送门禁"]
@@ -441,7 +443,7 @@ flowchart TB
   followupReadiness14["只读回访预检/锁内精确候选重验｜尚未并入普通 Life 模型"]
   followupReadiness14 -.-> todoFollowup24
 %% @code followupReadiness14 | lib/owner-todo-followup.mjs | const scanReady=
-  privateExtract24["私信片段提炼：reflection 模型、原代际、短锁认领、本批持久受理"]
+  privateExtract24["私信片段提炼：原短锁跨角色收件证据去重、reflection 模型、同代际与本批持久受理"]
   autoSessionScope24 -.-> todoFollowup24
   autoSessionScope24 -.-> privateExtract24
   privateReadRegistry117["主 Session 私密读取注册表：缺失披露路由时拒绝原始工具回退"]
@@ -469,6 +471,10 @@ flowchart TB
   counterCompare -->|私信计数增加| detailsOnChange
   counterCompare -->|互动类别计数增加| detailsOnChange
   counterCompare -.->|私信默认60/互动默认30分钟核对| detailsOnChange
+  detailsOnChange -->|原列表机会，一次单页| dmFullListPage
+  dmFullListPage -.->|原队列阶段及全量缺口| dmDeltaSnapshot
+  detailsOnChange -->|原被选详情机会，一次只读| dmHistoryInspect
+  dmHistoryInspect -.->|仅断点，原缺口保持| dmDeltaSnapshot
   detailsOnChange --> socialFacts
   detailsOnChange --> adapter
   socialFacts --> activeDmSentinel
@@ -476,6 +482,8 @@ flowchart TB
   sharedReadBudget["原共享 B站只读额度与 -509 冷却｜实际拦截仍由原执行器负责"]
   readAvailability["只读读取状态投影｜当前接收保护 + 共享预算 + DM/互动网络退避；不执行或授予权限"]
   managementReadView["管理中心：分通道延期原因与最早解除；不承诺平台可用"]
+  sharedReadBudget -.-> dmFullListPage
+  sharedReadBudget -.-> dmHistoryInspect
   sharedReadBudget -.-> readAvailability
   networkPollBackoff -.-> readAvailability
   readAvailability -.-> managementReadView
@@ -836,6 +844,8 @@ dmFollow -->|已核实后回执| receipts
 %% @code notificationSourceDev13 | lib/interaction-scheduler.mjs | const activeSource=getNotificationSource()
 %% @code hostDmDelta | lib/dm.mjs | export async function readNewSessions
 %% @code dmDeltaSnapshot | lib/dm-detail-queue.mjs | const mergeIncremental=
+%% @code dmFullListPage | lib/dm-detail-queue.mjs | const stageFullListPage=
+%% @code dmHistoryInspect | lib/dm-detail-queue.mjs | const stageHistory=
 %% @code counterCompare | lib/notification-sentinel-state.mjs | export function createNotificationSentinelState
 %% @code detailsOnChange | lib/interaction-scheduler.mjs | const categories=sentinelState.pendingSocialCategories
 %% @code activeDmSentinel | lib/dm-autoreply.mjs | const nextOwnerUid=()=>
@@ -1230,7 +1240,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   innerReceipt135["实际独处选择及保存状态/数量；原96步详单满后有限匿名摘要"]
   thoughtLedger135["原账号想法账本：保留、修订或放下，当前活体行"]
   thoughtHome135["管理中心鱼鱼正在做：选择摘要 + 独处回执 + 当前保留想法分别读取；旧详单可能截断"]
-  privateInner101 -.->|本轮真实选择和保存回执| innerReceipt135
+  privateInner101 -.->|独处选择与思考结果分别结算| innerReceipt135
+  privateInner101 -.->|真实供应商调用失败；不否定原选择| modelFailureLedger
   privateInner101 -.->|原唯一持久账本写入| thoughtLedger135
   innerReceipt135 -.-> thoughtHome135
   thoughtLedger135 -.->|主人同源、账号代际、只读| thoughtHome135
@@ -1475,4 +1486,6 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code ownerDmFirstContext184 | index.js | getOwnerContinuityContext:({uid,query='',allowMainSession,mainContextAvailable,mainContextSessionId,mainContextIsCurrent})=>
 %% @code ownerDmFirstContext184 | lib/main-session-bridge.mjs | return {available:true,lines:projectConversationLines(rows,{turns,maxChars}),sessionId:c.id,isCurrent}
 %% @code ownerDmFirstContext184 | lib/owner-dm-agent.mjs | const mainContextIsCurrent=
-%% 当前私信恢复：稳定空闲全量核对默认60分钟，无新增轮询或WS请求；合法列表行仍入原详情队列，仅整数 has_more=0 且结构完整允许全量结算。同账号代际较新待处理元数据不被旧刷新覆盖；历史页适配器未接入自动历史补拉。
+%% 当前私信恢复：稳定空闲全量核对默认60分钟，无新增轮询或WS请求；合法列表行仍入原详情队列；完整列表原机会重叠续页，终页证据和原详情结算后才推进头游标及对应修订；列表底线内允许原未知通知增量先行，匿名导出仅聚合。同账号代际较新待处理元数据不被旧刷新覆盖；正常 FIFO 真实续页复用原详情机会、同账号代际与读取预算；可恢复序号断点，历史仅覆盖核对，不入新消息/回执/记忆，不结算窗口缺口；撤回可见性仍待实机。
+%% 当前私域进一步思考：原选择已成立，三入口真实模型失败进入同一既有退避账本；资源延期退款、作用域失效及格式失败不视作供应商故障；独处和已核验经历回执不被技术失败覆盖，私域结果未取得不保存想法。
+%% 已核验来信的跨角色物理证据去重：原普通与主人收件入口共用 v1 临时缓冲；在原账号、UID、方向、当前角色权限校验后查阅既有两个角色摘要键；不改写旧隐私归属，不让历史覆盖页进入新收件或记忆。

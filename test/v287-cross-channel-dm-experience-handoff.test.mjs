@@ -8,6 +8,7 @@ import {createLifeMemoryCoordinator} from '../lib/life-memory-coordinator.mjs'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
 import {createSocialSendTransaction} from '../lib/social-send-transaction.mjs'
 import {createOwnerDmAgent} from '../lib/owner-dm-agent.mjs'
+import {createDmAutoReply} from '../lib/dm-autoreply.mjs'
 
 const A='a'.repeat(16),B='b'.repeat(16),U='123456',V='234567',T=Date.UTC(2026,11,19,10)
 const direct=id=>({success:true,msg_key:id})
@@ -158,4 +159,84 @@ test('historical confirmed delivery uses the actual bubble time and cannot reviv
  assert.equal(f.worker.status().pendingMessages,0)
  assert.equal((await received.record({receiptId:'current-delivery',text:'近期的确认原文',at:f.clock()})).ok,true)
  assert.equal(f.worker.status().pendingMessages,1)
+})
+
+test('one verified inbound message stays one private experience across owner/friend routing, restart and original visibility',async t=>{
+ const f=fixture(t),m={uid:U,eventId:U+':9007199254740993123',direction:'incoming',text:'今天聊到了画作和创作方法',at:T}
+ assert.equal((await f.worker.observe({...m,role:'friend'})).ok,true)
+ await f.worker.markSettled({uid:U,role:'friend'})
+ assert.equal((await f.worker.tick()).created,1)
+ assert.equal(f.calls(),1)
+ await f.restart()
+ f.setRole('owner')
+ // Both production incoming projections use the same authenticated Bilibili
+ // uid:message-key. A role change is not a new physical incoming receipt.
+ assert.equal((await f.worker.observe({...m,role:'friend'})).ok,false)
+ assert.equal((await f.worker.observe({...m,role:'owner'})).duplicate,true)
+ assert.equal(f.worker.status().pendingMessages,0)
+ assert.equal((await f.worker.tick()).processed,0)
+ assert.equal(f.calls(),1)
+ let episodes=JSON.parse(readFileSync(f.gateway.file,'utf8')).episodes
+ assert.equal(episodes.length,1)
+ assert.equal(episodes[0].visibility,'friend-private')
+ assert.equal(episodes[0].subjectUid,U)
+ // The same text in a genuinely distinct receipt must still be admitted.
+ assert.equal((await f.worker.observe({...m,eventId:U+':9007199254740993124',role:'owner'})).ok,true)
+ await f.worker.markSettled({uid:U,role:'owner'})
+ assert.equal((await f.worker.tick()).created,1)
+ episodes=JSON.parse(readFileSync(f.gateway.file,'utf8')).episodes
+ assert.equal(episodes.length,2)
+ assert.equal(episodes.filter(x=>x.visibility==='owner-private').length,1)
+ assert.equal(episodes.filter(x=>x.visibility==='friend-private').length,1)
+})
+
+test('pending inbound receipt cannot be reclassified through a role change; distinct directions, UIDs and accounts stay independent',async t=>{
+ const f=fixture(t),m={uid:U,eventId:U+':exact-old-incoming',direction:'incoming',text:'相同文字不代表相同收件事实',at:T}
+ f.setRole('owner')
+ assert.equal((await f.worker.observe({...m,role:'owner'})).ok,true)
+ f.setRole('friend');await f.restart()
+ assert.equal((await f.worker.observe({...m,role:'friend'})).duplicate,true)
+ const original=f.buffer().rows
+ assert.equal(original.length,1);assert.equal(original[0].role,'owner')
+ await f.worker.markSettled({uid:U,role:'friend'})
+ assert.equal((await f.worker.tick()).processed,0)
+ assert.equal(f.calls(),0)
+ // Exact source identity includes direction, recipient and account. The old
+ // pending record never changes visibility or leaks into a different model.
+ assert.equal((await f.worker.observe({...m,role:'friend',direction:'outgoing'})).ok,true)
+ assert.equal((await f.worker.observe({...m,role:'friend',uid:V})).ok,true)
+ f.setAccount(B)
+ assert.equal((await f.worker.observe({...m,role:'friend'})).ok,true)
+ assert.equal(f.buffer().rows.length,4)
+ assert.equal(new Set(f.buffer().rows.flatMap(r=>r.turns.map(turn=>turn.id))).size,4)
+})
+
+test('actual ordinary inbox and owner-agent callbacks converge on the same existing physical incoming identity',async t=>{
+ const f=fixture(t),inbox=[],result=[]
+ const incoming={senderUid:U,messageId:U+':9007199254740993125',incoming:true,timestampMs:T,text:'今天尝试了不同的绘画方法'}
+ const engine=createDmAutoReply({dataDir:f.dir,now:f.clock,selfUid:'999',logger:quiet,
+  getConfig:()=>({enabled:true,whitelist:[U],strangerEnabled:false}),
+  fetchIncoming:async()=>inbox,
+  canSendDm:()=>({allowed:false,reason:'fixture-read-only'}),
+  onIncoming:async row=>{result.push(await f.worker.observe({uid:row.uid,role:'friend',direction:'incoming',eventId:row.messageId,text:row.text,at:row.time}))},
+  generateReply:async()=>assert.fail('no reply permitted'),send:async()=>assert.fail('no platform send')})
+ assert.equal((await engine.poll()).initialized,true)
+ inbox.push(incoming)
+ assert.equal((await engine.poll()).sent,0)
+ assert.equal(result.length,1);assert.equal(result[0].ok,true)
+ await f.worker.markSettled({uid:U,role:'friend'})
+ assert.equal((await f.worker.tick()).created,1)
+ await f.restart();f.setRole('owner')
+ const agent=createOwnerDmAgent({dataDir:f.dir,now:f.clock,getAccountTag:f.scope,getAccountEpoch:()=>1,
+  getConfig:()=>({masterEnabled:true,dmWatch:true,dmOwnerUid:U,ownerDmAgentEnabled:true,ownerDmAgentReadMainContext:true}),
+  onPrivateExperience:async e=>{for(const m of e.messages)result.push(await f.worker.observe({uid:e.uid,role:'owner',direction:'incoming',eventId:m.eventId,text:m.text,at:m.at,expectedAccountTag:e.accountTag}))},
+  readMainContext:async()=>{throw Error('fixture host not available')},
+  invokeModel:async()=>assert.fail('no host model'),executeRead:async()=>assert.fail('no platform read'),executeWrite:async()=>assert.fail('no platform write'),send:async()=>assert.fail('no platform send'),logger:quiet})
+ agent.primeInbox([])
+ await agent.processMessage(incoming)
+ assert.equal(result.length,2)
+ assert.equal(result[1].duplicate,true)
+ assert.equal(f.worker.status().pendingMessages,0)
+ assert.equal(f.calls(),1)
+ assert.equal(JSON.parse(readFileSync(f.gateway.file,'utf8')).episodes.length,1)
 })

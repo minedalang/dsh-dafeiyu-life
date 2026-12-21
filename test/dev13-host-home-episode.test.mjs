@@ -24,6 +24,8 @@ import {continuationMenu,compactLifeChoiceMenu,lifeDirectionContext} from '../li
 import {createLifeEpisodeSessions} from '../lib/life-episode-session.mjs'
 import {createLifeDecisionTrace} from '../lib/life-decision-trace.mjs'
 import {createAutomaticSessionScope} from '../lib/session-integration-policy.mjs'
+import {LifeResourceAdmissionError} from '../lib/life-resource-scheduler.mjs'
+import {systemHealthSnapshot} from '../lib/system-health-projection.mjs'
 const T=new Date(2026,11,6,12).getTime(), BV='BV1abcde1234', OTHER='BV1abcde1235', READ='a'.repeat(24)
 const cred={dedeuserid:'1234567',sessdata:'home-episode-fixture'}, scope=discussionAccountTag(cred)
 const config=()=>({masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',homeRecommendationsEnabled:true,visionEnabled:true,
@@ -2566,12 +2568,13 @@ for(const mode of ['missing-action','unexpected-fields','wrong-action','budget',
  }
 }))
 
-for(const mode of ['read-then-solitude','change-mind-before-read','invalid-private-twice','plain-read','plain-before-read'])test('public social thought follows actual discussion choice and private turn: '+mode,()=>temp(async dir=>{
- let r,id,readCalls=0,privateCalls=0,episodeChoices=0
+for(const mode of ['read-then-solitude','change-mind-before-read','invalid-private-twice','private-provider-error','private-provider-revoked','plain-read','plain-before-read'])test('public social thought follows actual discussion choice and private turn: '+mode,()=>temp(async dir=>{
+ let r,id,readCalls=0,privateCalls=0,episodeChoices=0,epGeneration=0
  const thought='忽然好奇其他观众喜欢什么画面',snippet='纸飞机掠过窗边的那段让我想起小时候'
  const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
  r=rig(dir,{native:true,homeEnabled:false,searchMemory:{
   beginDecisionTrace:o=>trace.begin(o),getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req),
+  ...(mode==='private-provider-revoked'?{getLifeAccountGeneration:()=>epGeneration}:{}),
   canLifeParticipateDiscussion:()=>true,executeVideoDiscussion:async(bvid,tag,current)=>{assert.equal(bvid,BV);assert.ok(current());readCalls++;return {ok:true,verified:true,bvid,count:1,comments:[{rpid:'123',mid:'321',content:snippet}]}},
   inspectLifeVideoDiscussion:(...args)=>r.store.inspectVideoDiscussion(...args),prepareLifeSelectedDiscussion:async()=>({ok:true,rows:[],progress:{}}),
   onLifeSelectedDiscussion:async()=>{assert.fail('no concrete response chosen')}
@@ -2579,6 +2582,8 @@ for(const mode of ['read-then-solitude','change-mind-before-read','invalid-priva
   if(n===0){assert.match(p,/"action":"socialize_public"/);return JSON.stringify({action:'socialize_public',id,current_thought:thought})}
   if(p.startsWith('【Life 自主选择后的私域独处】')){
    privateCalls++;assert.ok(p.includes(thought));assert.equal(p.includes(snippet),mode!=='change-mind-before-read')
+   if(mode==='private-provider-revoked')epGeneration++
+   if(['private-provider-error','private-provider-revoked'].includes(mode))throw Object.assign(Error('fixture HTTP 503 PRIVATE_EPISODE_ERROR'),{status:503})
    return mode==='invalid-private-twice'?'not-json':JSON.stringify({action:'consider_inner_life'})
   }
   episodeChoices++;assert.ok(p.includes(thought));assert.ok(p.includes('此刻想去公开交流'))
@@ -2591,11 +2596,23 @@ for(const mode of ['read-then-solitude','change-mind-before-read','invalid-priva
  assert.equal(readCalls,['change-mind-before-read','plain-before-read'].includes(mode)?0:1)
  assert.equal(privateCalls,mode.startsWith('plain-')?0:mode==='invalid-private-twice'?2:1)
  assert.deepEqual(r.store.retainedThoughts(scope),[])
- const row=r.events.status().timeline.find(x=>x.action==='socialize_public');assert.ok(row)
+ const row=r.events.status().timeline.find(x=>x.action==='socialize_public')
+ if(mode==='private-provider-revoked'){
+  assert.equal(result.modelFailure,undefined);assert.equal(r.planner.status().modelFailureStreak,0)
+  assert.equal(r.planner.status().modelRetryAt,0);assert.equal(row,undefined);return
+ }
+ assert.ok(row)
  const journal=buildLifeTimeline({now:T,lifeDecisions:[row]}).find(x=>x.title==='先考虑公开交流，后来转向独处')
  assert.ok(journal);assert.equal(journal.label,'独处与思考')
- assert.match(journal.detail,mode.startsWith('plain-')?/普通独处已成立/:mode==='invalid-private-twice'?/后续思考尚无有效完成回执/:/已返回有效结果/)
+ assert.match(journal.detail,mode.startsWith('plain-')?/普通独处已成立/:['invalid-private-twice','private-provider-error'].includes(mode)?/后续思考尚无有效完成回执/:/已返回有效结果/)
  if(mode==='invalid-private-twice')assert.match(journal.detail,/不是完整合法 JSON/)
+ if(mode==='private-provider-error'){
+  assert.equal(result.ok,true);assert.equal(result.modelFailure.category,'upstream-gateway')
+  assert.equal(row.failed,false);assert.equal(row.innerLifeReceipt.phase,'response-unavailable')
+  assert.equal(r.planner.status().modelFailureStreak,1)
+  assert.equal((await r.planner.tick()).skipped,'model-backoff')
+  assert.doesNotMatch(JSON.stringify({journal,result}),/PRIVATE_EPISODE_ERROR/)
+ }
  assert.ok(!JSON.stringify(journal).includes(thought));assert.ok(!JSON.stringify(journal).includes(snippet))
 }))
 
@@ -2840,4 +2857,65 @@ for(const mode of ['same-session','changed-session'])test('ordinary Life uses th
  await r.planner.tick()
  assert.deepEqual(queries,['',mode==='same-session'?thought:''])
  assert.equal(r.store.retainedThoughts(scope).length,0)
+}))
+
+
+for(const kind of ['provider','resource','revoked','format-retry'])test('chosen ordinary solitude keeps the choice separate from private model failure: '+kind,()=>temp(async dir=>{
+ let r,privateCalls=0,recover=false
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>r?.clock||T})
+ const error=()=>Object.assign(Error('PRIVATE_FIXTURE_ERROR'),{failure:{status:503,code:'TRANSPORT',type:'server_error',requestId:'req_private_fixture'}})
+ r=innerLifeRig(dir,{seed:false,extra:{beginDecisionTrace:o=>trace.begin(o),
+  getOwnerChatReadiness:()=>({eligible:true,idleEligible:true,idleSourceKey:scope+':idle:fixture'})},reply:({p,revokeGeneration})=>{
+  if(!p.startsWith('【Life 自主选择后的私域独处】'))return recover?{action:'skip'}:{action:'consider_inner_life',deepen_inner_life:true}
+  privateCalls++
+  if(kind==='resource')throw new LifeResourceAdmissionError('life-resource-queue-full')
+  if(kind==='revoked')revokeGeneration()
+  if(kind==='format-retry'&&privateCalls===1)return {action:'skip'}
+  throw error()
+ }})
+ const out=await r.planner.tick(),status=r.planner.status(),provider=kind==='provider'||kind==='format-retry'
+ assert.equal(out.ok,true);assert.equal(out.result,'inner-life-considered');assert.equal(r.external,0)
+ assert.equal(status.modelFailureStreak,provider?1:0)
+ assert.equal(status.runs,kind==='resource'?1:kind==='format-retry'?3:2)
+ assert.equal(privateCalls,kind==='format-retry'?2:1)
+ if(kind==='revoked'){
+  assert.equal(status.modelRetryAt,0);assert.deepEqual(r.events.status().timeline,[]);return
+ }
+ const row=r.events.status().timeline.find(x=>x.action==='consider_inner_life')
+ assert.ok(row);assert.equal(row.failed,false);assert.equal(row.innerLifeReceipt.phase,'response-unavailable')
+ assert.equal(row.innerLifeReceipt.persistence,'not-attempted')
+ const diary=buildLifeTimeline({lifeDecisions:[row],now:r.clock}).find(x=>x.label==='独处与思考')
+ assert.ok(diary);assert.match(diary.detail,/后续思考尚无有效完成回执/)
+ assert.doesNotMatch(JSON.stringify({diary,status,out}),/PRIVATE_FIXTURE_ERROR/)
+ if(!provider){assert.equal(status.modelRetryAt,0);return}
+ assert.equal(out.modelFailure.category,'upstream-gateway')
+ assert.equal(status.modelFailureEvidence.requestId,'req_private_fixture')
+ assert.equal(status.modelFailureEvidence.providerErrorType,'server_error')
+ assert.ok(status.modelRetryAt>r.clock)
+ const health=systemHealthSnapshot({planner:status,now:r.clock}).issues.find(x=>x.id==='model')
+ assert.equal(health.technicalEvidence.requestId,'req_private_fixture');assert.equal(health.inBackoff,true)
+ assert.equal((await r.planner.tick()).skipped,'model-backoff')
+ recover=true;r.advance(6)
+ assert.equal((await r.planner.tick()).result,'voluntary-rest')
+ assert.equal(r.planner.status().modelFailureStreak,0);assert.equal(r.planner.status().modelRetryAt,0)
+}))
+
+
+test('private model backoff survives a cold planner reopen and subsequent valid solitude clears the same ledger',()=>temp(async dir=>{
+ const readiness=()=>({eligible:true,idleEligible:true,idleSourceKey:scope+':idle:fixture'})
+ const first=innerLifeRig(dir,{seed:false,extra:{getOwnerChatReadiness:readiness},reply:({p})=>{
+  if(p.startsWith('【Life 自主选择后的私域独处】'))throw Object.assign(Error('fixture HTTP 429'),{status:429})
+  return {action:'consider_inner_life',deepen_inner_life:true}
+ }})
+ assert.equal((await first.planner.tick()).result,'inner-life-considered')
+ const retry=first.planner.status().modelRetryAt
+ assert.equal(first.planner.status().modelFailureCode,'rate-limited')
+ assert.equal(retry,T+5*60_000)
+ const second=innerLifeRig(dir,{seed:false,start:T+1000,extra:{getOwnerChatReadiness:readiness},reply:()=>({action:'consider_inner_life'})})
+ assert.equal(second.planner.status().modelRetryAt,retry)
+ assert.equal((await second.planner.tick()).skipped,'model-backoff');assert.equal(second.calls,0)
+ second.advance(6)
+ assert.equal((await second.planner.tick()).result,'inner-life-considered')
+ assert.equal(second.calls,1)
+ assert.equal(second.planner.status().modelFailureStreak,0);assert.equal(second.planner.status().modelRetryAt,0)
 }))

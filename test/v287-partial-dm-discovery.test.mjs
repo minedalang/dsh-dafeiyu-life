@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,readFileSync,rmSync} from 'node:fs'
+import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {listSessions,readNewSessions,fetchMsgsPage,fetchMsgs} from '../lib/dm.mjs'
@@ -291,4 +291,493 @@ test('historical page rejects missing terminal evidence, unsafe sequence, non-pr
  data={messages:[],has_more:0}
  assert.deepEqual(await fetchMsgsPage(credential,43,50,options),{messages:[],complete:true,nextEndSeqno:null,oldestSeqno:null,newestSeqno:null})
  assert.equal(success,1)
+})
+
+test('production detail gap resumes older pages through the same FIFO after settlement and restart, without admitting historical content',async t=>{
+ const d=root(t),base=Math.floor(stamp/1000)-150
+ const session={uid:43,lastTs:base+150,unread:0}
+ let q,c,current=true,requests=[],conversations=[],logs=[],wire
+ const msg=n=>({msg_seqno:n,msg_type:1,sender_uid:43,timestamp:base+n,content:JSON.stringify({content:n<=100?'PRIVATE_OLD_BODY':'new-head-'+n})})
+ const page=(hi,lo,more)=>({messages:Array.from({length:hi-lo+1},(_,i)=>msg(hi-i)),has_more:more})
+ wire=new Map([[null,page(150,101,1)],[101,page(100,51,1)],[51,page(50,1,1)],[1,{messages:[],has_more:0}]])
+ const prior=globalThis.fetch
+ globalThis.fetch=async url=>{
+  const u=new URL(url);assert.match(u.pathname,/fetch_session_msgs/)
+  const end=u.searchParams.has('end_seqno')?Number(u.searchParams.get('end_seqno')):null
+  requests.push(end);assert.ok(wire.has(end),'unexpected historical cursor')
+  return {status:200,json:async()=>({code:0,data:wire.get(end)})}
+ }
+ t.after(()=>{globalThis.fetch=prior})
+ const budget={acquire(kind){assert.equal(kind,'dm-messages')},noteSuccess(){},status:()=>({})}
+ const accountBinding={generation:()=>scope.generation,enterPlatformOperation:()=>()=>{},assertReady(){}}
+ function load(){
+  q=createDmDetailQueue({dataDir:d});c=createDmPollCursor({dataDir:d})
+  return bindRead({dmPollCursor:c,dmDetailQueue:q,accountRuntimeDir:d,stateDir:d,automaticSession:{current:()=>current},accountBinding,dmCred:()=>credential,
+   trustedLifeAccountTag:()=>scope.tag,dmList:async()=>assert.fail('must reuse original snapshot'),biliReadBudget:budget,
+   captureDmReadCurrent:()=>()=>current,dmConfig:()=>({whitelist:new Set(['43'])}),collectDmInbox,cfg:{dmDetailSpacingMs:1},
+   readDmDetail:async(_cred,uid)=>fetchMsgs(credential,uid,50,{readBudget:budget,isCurrent:()=>current}),
+   dmFetchPage:fetchMsgsPage,unifiedOwnerDmCutover:()=>0,log:m=>logs.push(m)})
+ }
+ let read=load()
+ c.observed({uid:'43',lastTs:base,unread:0});c.commit()
+ q.setSnapshot(scope,1,[session])
+ const run=()=>read({discoveryRevision:1,onConversation:(uid,rows)=>conversations.push([uid,rows])})
+ const settle=()=>{c.commit();q.commitCompleted(scope)}
+ const first=await run();assert.equal(first.length,50);assert.deepEqual(requests,[null])
+ // No cursor before the receive ledger and its original settlement have completed.
+ read=load();assert.equal(q.status().historyPending,0)
+ await run();settle();assert.equal(q.status().historyPending,1)
+ assert.equal(c.coverageBoundary(session),base);assert.equal(q.hasPending('43'),true)
+ read=load()
+ const before=conversations.length
+ assert.deepEqual(await run(),[]);settle()
+ assert.deepEqual(requests,[null,null,101]);assert.equal(conversations.length,before)
+ read=load();assert.deepEqual(await run(),[]);settle()
+ assert.deepEqual(requests,[null,null,101,51]);assert.equal(q.status().historyPending,1)
+ read=load();assert.deepEqual(await run(),[]);settle()
+ assert.deepEqual(requests,[null,null,101,51,1]);assert.equal(q.status().historyTerminalObserved,1)
+ assert.equal(q.status().windowGaps,1);assert.equal(q.hasPending('43'),true);assert.equal(c.coverageBoundary(session),base)
+ assert.equal(conversations.length,before);assert.doesNotMatch(readFileSync(join(d,'dm-detail-queue.json'),'utf8'),/PRIVATE_OLD_BODY|new-head-/)
+ // The completed inspection is not repeatedly paged; ordinary live reads remain possible.
+ read=load();await run();settle();assert.deepEqual(requests,[null,null,101,51,1,null]);assert.equal(q.status().historyTerminalObserved,1)
+ assert.doesNotMatch(logs.join('\n'),/PRIVATE_OLD_BODY|new-head-/)
+})
+
+test('historical coverage-only adapter never projects old body, URL or card into memory or inbox data',async t=>{
+ const prior=globalThis.fetch
+ globalThis.fetch=async()=>({status:200,json:async()=>({code:0,data:{messages:[
+  {msg_seqno:9,msg_type:7,sender_uid:43,timestamp:100,content:'{"title":"PRIVATE_OLD_BODY","url":"https://b23.tv/private"}'}
+ ],has_more:0}})})
+ t.after(()=>{globalThis.fetch=prior})
+ const result=await fetchMsgsPage(credential,43,50,{endSeqno:10,coverageOnly:true})
+ assert.deepEqual(result.messages,[{key:'seq:9',ts:100,fromMe:false}])
+ assert.doesNotMatch(JSON.stringify(result),/PRIVATE_OLD_BODY|b23.tv|text|imageUrl/)
+})
+
+const inspectedFixture=(t,{boundaryDelta=150}={})=>{
+ const d=root(t),base=Math.floor(stamp/1000)-boundaryDelta,session={uid:43,lastTs:Math.floor(stamp/1000),unread:0}
+ let q=createDmDetailQueue({dataDir:d}),currentScope=scope,boundary=base,headCalls=0,pageCalls=[],onReads=0,conversations=0,remaining
+ const head=()=>Array.from({length:50},(_,i)=>({key:'seq:'+(101+i),ts:session.lastTs-49+i,fromMe:false,text:'LIVE_HEAD',kind:1}))
+ const request=async(_uid,end)=>{pageCalls.push(end);return {messages:[{key:'seq:'+(end-1),ts:base,fromMe:false,text:'OLD_NEVER_DELIVER'}],complete:false,nextEndSeqno:end-1,oldestSeqno:end-1,newestSeqno:end-1}}
+ let readPage=request
+ q.setSnapshot(scope,1,[session])
+ const run=async({commit=true}={})=>{
+  q.beginCompletionBatch(currentScope)
+  const result=await collectDmInbox({sessions:q.getSnapshot(currentScope)?.sessions||[],ownUid:own,detailQueue:q,discoveryScope:currentScope,
+    stageQueueCompletion:true,coverageBoundary:()=>boundary,readConversation:async()=>{headCalls++;return head()},readHistoryPage:readPage,
+    onRead:()=>{onReads++},onConversation:()=>{conversations++},onScanProgress:p=>remaining=p.remaining,logger:quiet})
+  if(commit)q.commitCompleted(currentScope)
+  return result
+ }
+ return {d,session,base,head,request,run,setPage:fn=>readPage=fn,scope:()=>currentScope,queue:()=>q,
+  reopen:()=>{q=createDmDetailQueue({dataDir:d})},changeScope:value=>{currentScope=value},setBoundary:value=>{boundary=value},
+  stats:()=>({headCalls,pageCalls:[...pageCalls],onReads,conversations,remaining})}
+}
+
+test('history boundary observation is not inbox completion, old content or a new decision',async t=>{
+ const f=inspectedFixture(t)
+ assert.equal((await f.run()).length,50)
+ assert.equal(f.queue().status().historyPending,1)
+ assert.deepEqual(await f.run(),[])
+ assert.equal(f.queue().status().historyBoundaryObserved,1)
+ assert.equal(f.queue().status().historyPending,0)
+ assert.equal(f.queue().status().windowGaps,1)
+ assert.deepEqual(f.stats(),{headCalls:1,pageCalls:[101],onReads:0,conversations:1,remaining:1})
+ f.reopen();await f.run()
+ assert.deepEqual(f.stats().pageCalls,[101]);assert.equal(f.queue().status().historyBoundaryObserved,1)
+ assert.doesNotMatch(readFileSync(join(f.d,'dm-detail-queue.json'),'utf8'),/LIVE_HEAD|OLD_NEVER_DELIVER/)
+})
+
+test('malformed page does not advance; original live head is retried then same historical cursor resumes',async t=>{
+ const f=inspectedFixture(t);await f.run()
+ let bad=0
+ f.setPage(async(_uid,end)=>{bad++;return {messages:[{key:'seq:'+end,ts:f.base,fromMe:false}],complete:false,oldestSeqno:end,newestSeqno:end,nextEndSeqno:end}})
+ assert.deepEqual(await f.run(),[]);assert.equal(bad,1)
+ assert.equal(f.queue().status().invalidWindows,1)
+ assert.equal(f.queue().status().historyPending,1)
+ f.reopen();f.setPage(f.request)
+ assert.equal((await f.run()).length,50,'ordinary recent head is rechecked after invalid page')
+ assert.equal(f.queue().status().invalidWindows,0)
+ assert.deepEqual(await f.run(),[]);assert.deepEqual(f.stats().pageCalls,[101])
+ assert.equal(f.queue().status().historyBoundaryObserved,1)
+})
+
+test('history page settlement races with new exact notification, preserving new head and forgetting the old checkpoint',async t=>{
+ const f=inspectedFixture(t);await f.run()
+ f.setPage(async(uid,end)=>{
+  const result=await f.request(uid,end)
+  f.queue().mergeContactHint(scope,43)
+  return result
+ })
+ assert.deepEqual(await f.run(),[])
+ assert.equal(f.queue().status().historyBoundaryObserved,0)
+ assert.equal(f.queue().status().historyPending,0)
+ f.reopen();f.setPage(f.request);assert.equal((await f.run()).length,50)
+ assert.equal(f.stats().headCalls,2);assert.deepEqual(f.stats().pageCalls,[101])
+ assert.equal(f.queue().status().historyPending,1)
+ // A same-account new generation cannot reuse older scoped history or its metadata.
+ const next={...scope,generation:scope.generation+1}
+ f.changeScope(next);assert.equal(f.queue().getSnapshot(next),null)
+ f.queue().setSnapshot(next,2,[f.session])
+ assert.equal((await f.run()).length,50);assert.deepEqual(f.stats().pageCalls,[101])
+})
+
+test('history page crash before original settlement replays the same read, never an incoming turn',async t=>{
+ const f=inspectedFixture(t);await f.run()
+ assert.deepEqual(await f.run({commit:false}),[])
+ assert.equal(f.queue().status().historyBoundaryObserved,0)
+ f.reopen()
+ assert.deepEqual(await f.run(),[])
+ assert.deepEqual(f.stats().pageCalls,[101,101])
+ assert.equal(f.queue().status().historyBoundaryObserved,1)
+ assert.equal(f.stats().onReads,0)
+})
+
+test('no trusted earlier boundary means baseline window, not historical paging',async t=>{
+ const f=inspectedFixture(t);f.setBoundary(0)
+ assert.deepEqual(await f.run(),[])
+ assert.equal(f.stats().onReads,1)
+ assert.deepEqual(f.stats().pageCalls,[])
+ assert.equal(f.queue().status().historyPending,0)
+ assert.equal(f.queue().hasPending('43'),false)
+})
+
+test('shared read budget deferral leaves the exact historical checkpoint untouched',async t=>{
+ const {BiliReadDeferredError}=await import('../lib/bili-read-budget.mjs')
+ const f=inspectedFixture(t);await f.run()
+ const saved=readFileSync(join(f.d,'dm-detail-queue.json'),'utf8')
+ f.setPage(async()=>{throw new BiliReadDeferredError('rate-limit',stamp+60_000)})
+ await assert.rejects(f.run(),e=>e.name==='BiliReadDeferredError')
+ assert.equal(readFileSync(join(f.d,'dm-detail-queue.json'),'utf8'),saved)
+ f.reopen();f.setPage(f.request);assert.deepEqual(await f.run(),[])
+ assert.deepEqual(f.stats().pageCalls,[101]);assert.equal(f.queue().status().historyBoundaryObserved,1)
+})
+
+test('real private reply engine receives only the ordinary head, not historical inspection turns',async t=>{
+ const d=root(t),base=Math.floor(stamp/1000)-150,q=createDmDetailQueue({dataDir:d}),cursor=createDmPollCursor({dataDir:d})
+ let head=[{key:'seq:1',ts:base,fromMe:false,text:'BASELINE',kind:1}],revision=1,models=0,incoming=[],sends=0,older=0
+ let session={uid:43,lastTs:base,unread:0}
+ q.setSnapshot(scope,revision,[session])
+ const config={enabled:true,whitelist:['43'],whitelistCooldownSeconds:0,dmStrangerOnce:false,dmActivePollEnabled:false}
+ const fetchIncoming=async options=>{
+  q.beginCompletionBatch(scope)
+  const snapshot=q.getSnapshot(scope)
+  return collectDmInbox({sessions:snapshot.sessions,ownUid:own,detailQueue:q,discoveryScope:scope,stageQueueCompletion:true,
+   coverageBoundary:cursor.coverageBoundary,onRead:cursor.observed,readConversation:async()=>head,
+   ...(!options.initializing?{readHistoryPage:async(_uid,end)=>{older++;assert.equal(end,101);return {messages:[{key:'seq:100',ts:base+100,fromMe:false,text:'OLD_STOP_OR_SHARE_NEVER_REPLAY'}],oldestSeqno:100,newestSeqno:100,complete:true,nextEndSeqno:null}}}:{}),
+   onConversation:options.onConversation,onScanProgress:p=>options.onScanProgress?.({...p,discoveryRevision:revision,snapshotVersion:snapshot.version}),logger:quiet})
+ }
+ const engine=createDmAutoReply({dataDir:d,fetchIncoming,selfUid:own,now:()=>stamp,getConfig:()=>config,
+  canSendDm:()=>({allowed:true}),getInboundFreshnessBoundary:uid=>({known:true,timestampMs:cursor.coverageBoundary({uid})*1000}),
+  onIncoming:async row=>{incoming.push(row.messageId);return {ok:true}},
+  generateReply:async()=>{models++;return {action:'skip',reason:'fixture'}},
+  send:async()=>{sends++;return {ok:true,receiptId:'unexpected'}},
+  onScanSettled:()=>{cursor.commit();q.commitCompleted(scope)},logger:quiet})
+ assert.equal((await engine.poll({discoveryRevision:revision})).initialized,true)
+ assert.equal(models,0);assert.equal(cursor.coverageBoundary(session),base)
+ head=Array.from({length:50},(_,i)=>({key:'seq:'+(101+i),ts:base+101+i,fromMe:false,text:'NEW_HEAD',kind:1}))
+ session={uid:43,lastTs:base+150,unread:0};q.setSnapshot(scope,++revision,[session])
+ const first=await engine.poll({discoveryRevision:revision})
+ assert.equal(first.ok,true);assert.equal(first.scanRemaining,1);assert.equal(q.status().historyPending,1)
+ assert.ok(incoming.length>0,'normal new head still enters the real receive engine')
+ assert.ok(models>0,'normal head still reaches Life decision')
+ const before={incoming:[...incoming],models,sends}
+ const inspected=await engine.poll({discoveryRevision:revision})
+ assert.equal(inspected.ok,true);assert.equal(inspected.freshIncomingContacts,0)
+ assert.equal(inspected.scanRemaining,1);assert.equal(older,1)
+ assert.deepEqual({incoming,models,sends},before)
+ assert.equal(cursor.coverageBoundary(session),base);assert.equal(q.status().historyTerminalObserved,1)
+ assert.doesNotMatch(readFileSync(join(d,'dm-detail-queue.json'),'utf8'),/OLD_STOP_OR_SHARE_NEVER_REPLAY/)
+})
+
+test('scope revocation after historical HTTP response rejects coverage before success or body projection',async t=>{
+ const prior=globalThis.fetch
+ let current=true,success=0,requests=0
+ globalThis.fetch=async()=>{requests++;return {status:200,json:async()=>{current=false;return {code:0,data:{messages:[{msg_seqno:9,msg_type:1,sender_uid:43,timestamp:100,content:'PRIVATE_REVOKED'}],has_more:0}}}}}
+ t.after(()=>{globalThis.fetch=prior})
+ await assert.rejects(fetchMsgsPage(credential,43,50,{endSeqno:10,coverageOnly:true,isCurrent:()=>current,readBudget:{acquire(){},noteSuccess(){success++}}}),/session-or-account-not-current/)
+ assert.equal(requests,1);assert.equal(success,0)
+})
+
+test('new delta after a staged historical page cannot commit obsolete progress',async t=>{
+ const f=inspectedFixture(t);await f.run()
+ assert.deepEqual(await f.run({commit:false}),[])
+ f.queue().mergeIncremental(scope,[{...f.session,lastTs:f.session.lastTs+1,unread:1}])
+ f.queue().commitCompleted(scope)
+ assert.equal(f.queue().status().historyBoundaryObserved,0)
+ assert.equal(f.queue().status().historyPending,0)
+ f.reopen();assert.equal((await f.run()).length,50)
+ assert.deepEqual(f.stats().pageCalls,[101])
+})
+
+test('v1 rollback retaining opaque history under a later exact contact hint cannot resume its old cursor',async t=>{
+ const f=inspectedFixture(t);await f.run()
+ const path=join(f.d,'dm-detail-queue.json'),db=JSON.parse(readFileSync(path,'utf8'))
+ // Prior v1 code spreads the existing row and replaces hint without knowing history.
+ db.rows[0].hint={...scope,observedAt:stamp+1}
+ writeFileSync(path,JSON.stringify(db)+'\n')
+ f.reopen()
+ assert.equal((await f.run()).length,50,'new hint forces the ordinary head before older history')
+ assert.deepEqual(f.stats().pageCalls,[])
+ assert.equal(f.queue().status().historyPending,1)
+})
+
+function pagedListFixture(t){
+ const d=root(t),start=Date.now(),minute=60000
+ let clock=start,activeScope=scope,current=true,q,c,read,readDelta,wire,deltaWire=[],requests=[],deltaRequests=[],details=[],logs=[],progress
+ const now=()=>clock,budget=createBiliReadBudget({dataDir:d,now,logger:quiet})
+ const first=[row(43,start-1000,0),row(44,start-2000,0)]
+ const second=[first[1],row(45,start-3000,0)]
+ const third=[second[1],row(46,start-4000,0),row(47,start-5000,0)]
+ const pages=new Map([[null,{session_list:first,has_more:1}],[first[1].session_ts+1,{session_list:second,has_more:1}],[second[1].session_ts+1,{session_list:third,has_more:0}]])
+ const previousFetch=globalThis.fetch
+ globalThis.fetch=async raw=>{
+  const url=new URL(raw)
+  if(url.pathname.endsWith('/new_sessions')){deltaRequests.push(Number(url.searchParams.get('begin_ts')));return {status:200,json:async()=>({code:0,data:{session_list:deltaWire,has_more:0}})}}
+  assert.match(url.pathname,/get_sessions$/)
+  const end=url.searchParams.has('end_ts')?Number(url.searchParams.get('end_ts')):null
+  requests.push(end);assert.ok(pages.has(end),'unexpected list boundary')
+  const data=wire||pages.get(end)
+  return {status:200,json:async()=>data instanceof Function?data():{code:0,data}}
+ }
+ t.after(()=>{globalThis.fetch=previousFetch})
+ const accountBinding={generation:()=>activeScope.generation,enterPlatformOperation:()=>()=>{},assertReady(){}}
+ function open(){
+  q=createDmDetailQueue({dataDir:d,now});c=createDmPollCursor({dataDir:d,now})
+  const deps={dmPollCursor:c,dmDetailQueue:q,accountRuntimeDir:d,stateDir:d,automaticSession:{current:()=>current},accountBinding,dmCred:()=>credential,
+   trustedLifeAccountTag:()=>activeScope.tag,dmList:listSessions,biliReadBudget:budget,captureDmReadCurrent:()=>()=>current,
+   dmConfig:()=>({whitelist:new Set(['43','44','45','46'])}),collectDmInbox,cfg:{dmDetailSpacingMs:1},Date:{now},
+   readDmDetail:async(_cred,uid)=>{budget.acquire('dm-messages');details.push(String(uid));return [{key:'seq:1',ts:Math.floor(start/1000)-1,fromMe:false,text:'BASELINE_PRIVATE',kind:1}]},
+   dmFetchPage:()=>assert.fail('list continuation must not use history page'),unifiedOwnerDmCutover:()=>0,log:m=>logs.push(m)}
+  read=bindRead(deps);readDelta=bindIncremental({...deps,readNewSessions})
+ }
+ open()
+ const scan=async({revision=7,initializing=true,commit=true}={})=>{
+  let result=await read({discoveryRevision:revision,initializing,onScanProgress:p=>progress=p})
+  if(commit){c.commit();q.commitCompleted(activeScope)}
+  return result
+ }
+ return {d,first,second,third,pages,budget,scan,open,now,fetchIncoming:options=>read(options),settle:()=>{c.commit();q.commitCompleted(activeScope)},queue:()=>q,cursor:()=>c,progress:()=>progress,scope:()=>activeScope,
+  requests,deltaRequests,readIncremental:()=>readDelta(),details,logs,advance:(minutes=10)=>{clock=Math.max(clock+minutes*minute+1,budget.status().dmListNextAt+1)},step:()=>{clock+=5_000},setDelta:rows=>{deltaWire=rows},
+  setWire:value=>wire=value,setScope:value=>{activeScope=value;open()},setCurrent:value=>current=value}
+}
+
+test('production complete-list paging persists the exact overlapping boundary, respects list floor, resumes after restart, and settles only after tail details',async t=>{
+ const f=pagedListFixture(t)
+ assert.deepEqual(await f.scan({commit:false}),[])
+ assert.deepEqual(f.requests,[null])
+ // A failed/abandoned receive settlement must not persist list progression.
+ f.open();assert.equal(f.queue().readFullListPage(scope),null)
+ f.advance();await f.scan()
+ assert.deepEqual(f.requests,[null,null]);assert.equal(f.queue().readFullListPage(scope).nextEndTs,f.first[1].session_ts+1)
+ assert.equal(f.queue().readDiscoveryCursor(scope),null)
+ f.open();await f.scan();assert.deepEqual(f.requests,[null,null],'cached details, not another list during its floor')
+ f.advance();f.open();await f.scan({revision:8})
+ assert.deepEqual(f.requests,[null,null,f.first[1].session_ts+1])
+ assert.equal(f.queue().readFullListPage(scope).revision,7,'a new notification cannot be settled by the old head')
+ assert.equal(f.queue().readFullListPage(scope).nextEndTs,f.second[1].session_ts+1)
+ assert.equal(f.queue().hasFullDiscoveryGap(scope),true)
+ f.advance();f.open();await f.scan({revision:8})
+ assert.deepEqual(f.requests,[null,null,f.first[1].session_ts+1,f.second[1].session_ts+1])
+ assert.equal(f.queue().readFullListPage(scope).terminal,true)
+ assert.equal(f.progress().remaining,1);assert.equal(f.queue().finishFullDiscovery(scope,7,f.progress().snapshotVersion),false)
+ // Reopening immediately after the terminal response must not start a new list.
+ f.open();await f.scan({revision:8})
+ assert.equal(f.requests.length,4)
+ const p=f.progress(),snap=f.queue().getSnapshot(scope)
+ assert.equal(p.discoveryRevision,7);assert.equal(p.listIncomplete,false)
+ assert.equal(p.remaining,0);assert.equal(f.queue().finishFullDiscovery(scope,p.discoveryRevision,snap.version),true)
+ assert.equal(f.queue().readDiscoveryCursor(scope),f.first[0].session_ts)
+ assert.equal(f.queue().hasFullDiscoveryGap(scope),false)
+ assert.deepEqual(new Set(f.details),new Set(['43','44','45','46','47']))
+ assert.doesNotMatch(readFileSync(join(f.d,'dm-detail-queue.json'),'utf8'),/PRIVATE_BODY|BASELINE_PRIVATE/)
+})
+
+test('continuation adapter cannot record adaptive success or full cursor from an isolated terminal page',async t=>{
+ let data={session_list:[row(43),row(44,stamp-1000)],has_more:0},coverage,evidence,success=0,cursor=0
+ endpoint(t,()=>data)
+ const options={endTs:stamp*1000+1,onPageEvidence:p=>evidence=p,onListCoverage:c=>coverage=c,onSessionCursor:()=>cursor++,readBudget:{acquire(kind){assert.equal(kind,'dm-list')},noteSuccess(){success++}}}
+ const rows=await listSessions(credential,options)
+ assert.deepEqual(rows.map(r=>r.uid),[43,44])
+ assert.equal(evidence.valid,true);assert.equal(evidence.hasMore,0);assert.equal(coverage.complete,false)
+ assert.equal(success,0);assert.equal(cursor,0)
+ assert.doesNotMatch(JSON.stringify(evidence),/PRIVATE_BODY|nickname|preview/)
+ data={session_list:[row(44,stamp-1000),row(43)],has_more:1}
+ await listSessions(credential,options);assert.equal(evidence.valid,false)
+ data={session_list:[row(43),row(0)],has_more:0}
+ assert.deepEqual((await listSessions(credential,options)).map(r=>r.uid),[43]);assert.equal(evidence.valid,false)
+ await assert.rejects(listSessions(credential,{...options,endTs:String(stamp)}),/分页游标无效/)
+ assert.equal(success,0)
+})
+
+test('non-progressing, missing-overlap, unordered and malformed pages retain full gap and prior cursor',async t=>{
+ const variants=['repeated','missing-boundary','same-time-missing','unknown-upper','order','bad-uid','empty-terminal']
+ for(const variant of variants)await t.test(variant,async st=>{
+  const f=pagedListFixture(st)
+  if(variant==='same-time-missing')f.pages.set(null,{session_list:[f.first[0],f.first[1],{...f.first[1],talker_id:48}],has_more:1})
+  f.queue().commitDiscoveryCursor(scope,100)
+  await f.scan();assert.equal(f.queue().readFullListPage(scope).pages,1)
+  let invalid
+  if(variant==='repeated')invalid={session_list:[f.first[1]],has_more:1}
+  else if(variant==='missing-boundary')invalid={session_list:[f.second[1]],has_more:0}
+  else if(variant==='same-time-missing')invalid={session_list:f.second,has_more:0}
+  else if(variant==='unknown-upper')invalid={session_list:[{...f.first[1],talker_id:55,session_ts:f.first[1].session_ts+1},...f.second],has_more:0}
+  else if(variant==='order')invalid={session_list:[...f.second].reverse(),has_more:0}
+  else if(variant==='bad-uid')invalid={session_list:[f.first[1],row(0)],has_more:0}
+  else invalid={session_list:null,has_more:0}
+  f.advance();f.setWire(invalid);await f.scan()
+  assert.equal(f.requests.at(-1),f.first[1].session_ts+1)
+  assert.equal(f.queue().readFullListPage(scope),null)
+  assert.equal(f.queue().readDiscoveryCursor(scope),100)
+  assert.equal(f.queue().hasFullDiscoveryGap(scope),true);assert.equal(f.progress().listIncomplete,true)
+  f.open();f.advance();f.setWire(null);await f.scan()
+  assert.equal(f.requests.at(-1),null,'invalid chain starts a fresh head only at next admitted list slot')
+  assert.equal(f.queue().readFullListPage(scope).pages,1)
+ })
+})
+
+test('page overlap handles exact ties and the possible inclusive extra timestamp without dropping contacts',async t=>{
+ const f=pagedListFixture(t),boundary=f.first[1].session_ts
+ const upper={...f.first[0],session_ts:boundary+1}
+ const tie={...f.first[1],talker_id:48}
+ f.pages.set(null,{session_list:[upper,f.first[1],tie],has_more:1})
+ f.pages.set(boundary+1,{session_list:[upper,f.first[1],tie,{...tie,talker_id:49},f.second[1]],has_more:1})
+ await f.scan();f.advance();await f.scan()
+ assert.equal(f.queue().readFullListPage(scope).pages,2)
+ assert.equal(f.queue().readFullListPage(scope).nextEndTs,f.second[1].session_ts+1)
+ assert.equal(f.queue().hasPending('48'),true);assert.equal(f.queue().hasPending('49'),true)
+})
+
+test('new account generation and uncommitted terminal response cannot reuse stale list progress',async t=>{
+ const f=pagedListFixture(t);await f.scan()
+ f.advance();await f.scan({commit:false})
+ f.open();assert.equal(f.queue().readFullListPage(scope).pages,1)
+ f.advance();await f.scan()
+ assert.equal(f.queue().readFullListPage(scope).pages,2)
+ f.advance();await f.scan({commit:false})
+ f.open();assert.equal(f.queue().readFullListPage(scope).terminal,false)
+ f.setScope({...scope,generation:2});assert.equal(f.queue().readFullListPage(f.scope()),null)
+ f.advance();await f.scan();assert.equal(f.requests.at(-1),null)
+ assert.equal(f.queue().readFullListPage(f.scope()).generation,2)
+ assert.equal(f.queue().readDiscoveryCursor(f.scope()),null)
+})
+
+test('real scheduler and inbox continue full list across restart, preserve the old head revision and do not reply at baseline',async t=>{
+ const f=pagedListFixture(t)
+ let scheduler,engine,models=0,sends=0
+ const cfg={enabled:true,masterEnabled:true,dmWatch:true,dmSentinelMinutes:10,dmReconciliationMinutes:60,dmActivePollEnabled:false,dmOwnerPollEnabled:false,whitelist:['43','44','45','46','47'],commentWatchReplies:false,commentAtEnabled:false}
+ function setup(){
+  const q=f.queue()
+  engine=createDmAutoReply({dataDir:f.d,selfUid:own,now:f.now,getConfig:()=>cfg,fetchIncoming:f.fetchIncoming,
+   canSendDm:()=>({allowed:true}),generateReply:async()=>{models++;return {action:'skip',reason:'fixture'}},send:async()=>{sends++;return {ok:true,receiptId:'unexpected'}},
+   onScanSettled:f.settle,logger:quiet})
+  const poll=bindPoll({dmAutoreply:engine,dmDetailQueue:q,accountBinding:{generation:()=>scope.generation},trustedLifeAccountTag:()=>scope.tag})
+  scheduler=createInteractionScheduler({dataDir:f.d,getAccountTag:()=>scope.tag,getAccountGeneration:()=>scope.generation,now:f.now,getConfig:()=>cfg,readBudget:f.budget,
+   comments:{poll:async()=>({ok:true})},dm:{poll,needsBootstrap:()=>engine.needsBootstrap(),status:()=>engine.status(),
+    hasFullDiscoveryGap:()=>q.hasFullDiscoveryGap(scope),hasDiscoverySnapshot:()=>Boolean(q.getSnapshot(scope)),
+    hasHostIncrementalSnapshot:()=>q.getSnapshot(scope)?.incremental===true,hasIncrementalDiscoverySnapshot:()=>q.getSnapshot(scope)?.incremental===true},
+   notificationSource:({tag,generation})=>({accountTag:tag,generation,dm:{mode:'push',snapshot:{followUnread:1,unfollowUnread:0,dustbinUnread:0}},social:{mode:'push'},acknowledge(){return true}}),logger:quiet})
+ }
+ const wait=async()=>{for(let i=0;i<200&&scheduler.status().working;i++)await new Promise(r=>setTimeout(r,5));assert.equal(scheduler.status().working,false)}
+ try{
+  setup();scheduler.start();await wait()
+  assert.deepEqual(f.requests,[null]);assert.equal(await engine.needsBootstrap(),true)
+  const origin=f.queue().readFullListPage(scope).revision
+  await scheduler.closeAndWait();f.open();setup();scheduler.start();await wait()
+  assert.equal(f.requests.length,1)
+  assert.equal(scheduler.recordVerifiedDmHint(scope),true)
+  f.advance();await scheduler.tick()
+  assert.equal(f.requests.at(-1),f.first[1].session_ts+1)
+  assert.equal(f.queue().readFullListPage(scope).revision,origin)
+  f.advance();await scheduler.tick()
+  assert.equal(f.requests.at(-1),f.second[1].session_ts+1)
+  assert.equal(f.queue().readFullListPage(scope).terminal,true)
+  // Drain remaining terminal details under the existing floor (the real scheduler
+  // needs its ordinary detail cadence; do not manufacture a second page).
+  f.advance();await scheduler.tick()
+  // A newer unknown notice may require a new head once the floor is due.
+  assert.ok(f.requests.length<=4);assert.equal(models,0);assert.equal(sends,0)
+  assert.equal(scheduler.status().sentinels.private.pending,true)
+ }finally{await scheduler?.closeAndWait()}
+})
+
+test('an unresolved historical detail gap does not starve later list pages',async t=>{
+ const f=pagedListFixture(t)
+ f.pages.set(null,{session_list:[{...f.first[0],unread_count:2},f.first[1]],has_more:1})
+ await f.scan()
+ assert.equal(f.queue().hasPending('43'),true);assert.equal(f.queue().status().windowGaps,1)
+ f.advance();await f.scan()
+ assert.equal(f.requests.at(-1),f.first[1].session_ts+1)
+ assert.equal(f.queue().readFullListPage(scope).pages,2)
+ f.advance();await f.scan()
+ assert.equal(f.requests.at(-1),f.second[1].session_ts+1)
+ assert.equal(f.queue().readFullListPage(scope).terminal,true)
+ assert.equal(f.queue().hasPending('43'),true)
+ assert.equal(f.queue().finishFullDiscovery(scope,7,f.progress().snapshotVersion),false)
+ assert.equal(f.queue().readDiscoveryCursor(scope),null)
+})
+
+test('list continuation -509 keeps the exact prior checkpoint and original protected floor',async t=>{
+ const f=pagedListFixture(t);await f.scan();f.advance()
+ const saved=JSON.parse(readFileSync(join(f.d,'dm-detail-queue.json'),'utf8')).fullDiscoveryGap.page
+ f.setWire(()=>({code:-509,data:{}}));await assert.rejects(f.scan(),/code=-509/)
+ assert.deepEqual(f.queue().readFullListPage(scope),saved)
+ const status=f.budget.status();assert.ok(status.dmListRateLevel>0);assert.ok(status.dmListIntervalMinutes>=30)
+ assert.equal(f.requests.length,2)
+ await assert.rejects(f.scan(),/B站后台读取已暂停/)
+ assert.equal(f.requests.length,2)
+ f.open();f.advance();f.setWire(null);await f.scan()
+ assert.equal(f.requests.at(-1),saved.nextEndTs)
+ assert.equal(f.queue().readFullListPage(scope).pages,2)
+})
+
+test('list page scope is rejected after response and old v1 completion removes its opaque cursor',async t=>{
+ const f=pagedListFixture(t);await f.scan();f.advance()
+ const prior=f.queue().readFullListPage(scope)
+ f.setWire(()=>{f.setCurrent(false);return {code:0,data:{session_list:f.second,has_more:1}}})
+ await assert.rejects(f.scan(),/session-or-account-not-current/)
+ assert.deepEqual(f.queue().readFullListPage(scope),prior)
+ f.setCurrent(true)
+ const path=join(f.d,'dm-detail-queue.json'),db=JSON.parse(readFileSync(path,'utf8'))
+ // Previous v1 deletes the whole fullDiscoveryGap when its list completes.
+ // A subsequent gap is a new object, not an independent stale page.
+ delete db.fullDiscoveryGap;db.fullDiscoveryGap={tag:scope.tag}
+ writeFileSync(path,JSON.stringify(db)+'\n')
+ f.open();assert.equal(f.queue().readFullListPage(scope),null)
+})
+
+test('unknown push can identify a new contact under list floor while a verified partial page remains cached',async t=>{
+ const f=pagedListFixture(t),q=f.queue(),cfg={enabled:true,masterEnabled:true,dmWatch:true,dmSentinelMinutes:10,dmReconciliationMinutes:60,dmActivePollEnabled:false,dmOwnerPollEnabled:false,whitelist:['43','44','45','46','47','48','49'],commentWatchReplies:false,commentAtEnabled:false}
+ f.pages.set(null,{session_list:[f.first[0]],has_more:0})
+ const engine=createDmAutoReply({dataDir:f.d,selfUid:own,now:f.now,getConfig:()=>cfg,fetchIncoming:f.fetchIncoming,
+  canSendDm:()=>({allowed:true}),generateReply:async()=>assert.fail('fixture has no new trusted turn'),send:async()=>assert.fail('no send'),onScanSettled:f.settle,logger:quiet})
+ const poll=bindPoll({dmAutoreply:engine,dmDetailQueue:q,accountBinding:{generation:()=>scope.generation},trustedLifeAccountTag:()=>scope.tag})
+ const scheduler=createInteractionScheduler({dataDir:f.d,getAccountTag:()=>scope.tag,getAccountGeneration:()=>scope.generation,now:f.now,getConfig:()=>cfg,readBudget:f.budget,
+  comments:{poll:async()=>({ok:true})},dm:{poll,needsBootstrap:()=>engine.needsBootstrap(),status:()=>engine.status(),
+   hasFullDiscoveryGap:()=>q.hasFullDiscoveryGap(scope),hasFullListPage:()=>Boolean(q.readFullListPage(scope)),hasDiscoverySnapshot:()=>Boolean(q.getSnapshot(scope)),
+   hasHostIncrementalSnapshot:()=>q.getSnapshot(scope)?.incremental===true,hasIncrementalDiscoverySnapshot:()=>q.getSnapshot(scope)?.incremental===true,
+   hasIncrementalCursor:()=>Boolean(q.readDiscoveryCursor(scope)),latestContactHintAt:()=>q.latestContactHintAt(scope),readIncremental:f.readIncremental},
+  notificationSource:({tag,generation})=>({accountTag:tag,generation,dm:{mode:'push',snapshot:{followUnread:1,unfollowUnread:0,dustbinUnread:0}},social:{mode:'push'},acknowledge(){return true}}),logger:quiet})
+ const wait=async()=>{for(let i=0;i<200&&scheduler.status().working;i++)await new Promise(r=>setTimeout(r,5));assert.equal(scheduler.status().working,false)}
+ try{
+  scheduler.start();await wait()
+  assert.equal(await engine.needsBootstrap(),false)
+  assert.equal(q.readDiscoveryCursor(scope),f.first[0].session_ts)
+  f.pages.set(null,{session_list:[f.first[0],{...f.first[0],talker_id:48,session_ts:f.first[0].session_ts-1},f.first[1]],has_more:1})
+  f.advance(61);await scheduler.tick()
+  assert.equal(f.requests.length,2)
+  const page=q.readFullListPage(scope);assert.equal(page.pages,1);assert.equal(q.getSnapshot(scope).incremental,undefined);assert.ok(q.status().pending>0)
+  const delta={...row(49,f.now()),session_type:1,last_msg:{sender_uid:49,receiver_id:Number(own),timestamp:Math.floor(f.now()/1000)}}
+  f.setDelta([delta]);assert.equal(scheduler.recordVerifiedDmHint(scope),true)
+  assert.ok(f.budget.status().dmListNextAt>f.now())
+  await scheduler.tick()
+  assert.deepEqual(f.deltaRequests,[f.first[0].session_ts])
+  assert.equal(q.hasPending('49'),true)
+  assert.deepEqual(q.readFullListPage(scope),page)
+  assert.equal(q.readDiscoveryCursor(scope),f.first[0].session_ts)
+  assert.equal(scheduler.status().sentinels.private.pending,true)
+  f.step();await scheduler.tick()
+  assert.deepEqual(f.deltaRequests,[f.first[0].session_ts],'same notification revision cannot spin on incrementals')
+  assert.equal(f.requests.length,2)
+ }finally{await scheduler.closeAndWait()}
 })

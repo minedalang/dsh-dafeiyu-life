@@ -1,5 +1,7 @@
 # 2.8.6 技术架构索引
 
+**当前生产接收恢复：** [私信完整列表低频核对与历史缺口恢复](life-system-current.md#私信完整列表低频核对与历史缺口恢复) — 原列表机会持久重叠续页、原 FIFO/共享读取预算中的历史页断点、列表等待期间的原增量通知与匿名日志聚合；[已核验来信跨角色物理证据去重](life-system-current.md#已核验来信的跨角色物理证据去重)；覆盖证据与接收、记忆严格区分，真实平台待验收。
+
 **现行专项规范：** [交互、渠道与权限契约](interaction-permission-contract.md) · [UI 开发与真实验收](ui-development-contract.md) · [停机维护与数据兼容](cold-maintenance.md)。跨版本开发与交付原则见 [AGENTS.md](../../AGENTS.md)，具体实现仍以现行代码及开发台账为准。
 
 

@@ -697,3 +697,23 @@ test('exporter counts bounded private format and instant thought evidence withou
  assert.equal(occurrences['private-inner-format-recovery/not-available'],1)
  assert.doesNotMatch(JSON.stringify(data),/PRIVATE-THOUGHT/)
 })
+
+test('offline private diagnostics aggregate list and historical progress without account, cursor or message identities',async t=>{
+ const {read}=await helper(t,'',{prepare:({duty})=>{
+  const runtime=join(duty,'accounts','PRIVATE_ACCOUNT_TAG','runtime');mkdirSync(runtime,{recursive:true})
+  writeFileSync(join(runtime,'dm-detail-queue.json'),JSON.stringify({version:1,fullDiscoveryGap:{tag:'PRIVATE_ACCOUNT_TAG',page:{pages:3,terminal:true,boundaryUids:['PRIVATE_CONTACT_ID'],headTs:1234567890123456}},rows:[
+   {uid:'PRIVATE_CONTACT_ID',coverage:'window-gap',history:{stop:null,nextEndSeqno:12345678}},
+   {uid:'43',coverage:'window-gap',history:{stop:'boundary-observed'}},
+   {uid:'44',coverage:'window-gap',history:{stop:'terminal-observed'}},
+   {uid:'45',coverage:'invalid-window',body:'PRIVATE_MESSAGE_BODY'}
+  ]}))
+  const old=join(duty,'accounts','OLD_ACCOUNT_TAG','runtime');mkdirSync(old,{recursive:true});writeFileSync(join(old,'dm-detail-queue.json'),JSON.stringify({version:1,rows:[]}))
+ }})
+ const summary=read('dm-life-queue-summary.json')
+ assert.equal(summary.accountCount,2)
+ const current=summary.accounts.find(a=>a.detailPending===4),legacy=summary.accounts.find(a=>a.detailPending===0)
+ assert.equal(current.detailFullDiscoveryGap,true);assert.equal(current.detailFullListPages,3);assert.equal(current.detailFullListTerminalObserved,true)
+ assert.equal(current.detailHistoryPending,1);assert.equal(current.detailHistoryBoundaryObserved,1);assert.equal(current.detailHistoryTerminalObserved,1);assert.equal(current.detailWindowGaps,3)
+ assert.equal(legacy.detailFullDiscoveryGap,false);assert.equal(legacy.detailFullListPages,0)
+ assert.doesNotMatch(JSON.stringify(summary),/PRIVATE_ACCOUNT_TAG|OLD_ACCOUNT_TAG|PRIVATE_CONTACT_ID|PRIVATE_MESSAGE_BODY|1234567890123456|12345678/)
+})

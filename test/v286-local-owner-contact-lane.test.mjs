@@ -5,6 +5,7 @@ import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {projectInnerLifeReceipt} from '../lib/life-decision-trace.mjs'
+import {LifeResourceAdmissionError} from '../lib/life-resource-scheduler.mjs'
 import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
 import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
@@ -449,4 +450,34 @@ for(const retain of [false,true])test('local mixed ordinary solitude is valid wi
  const result=await x.planner.tick();assert.equal(result.result,'inner-life-considered');assert.equal(x.modelCalls,1);assert.equal(x.ownerCalls,0)
  assert.equal(reads,0);assert.equal(privateCalls,0);assert.deepEqual(x.ledger.retainedThoughts(SCOPE).map(r=>r.text),retain?[text]:[])
  assert.ok(x.traces.some(row=>row.kind==='private-inner-experiences'&&row.code==='solitude-completed'))
+})
+
+
+for(const kind of ['provider','resource','revoked'])test('local chosen solitude preserves the choice and records only an actual provider failure: '+kind,async t=>{
+ let x,recover=false,privateCalls=0
+ x=plannerFixture(t,{extra:{getLocalInnerExperiences:()=>({rows:[{summary:'合成经历'}],isCurrent:()=>true})},answer:p=>{
+  if(!p.startsWith('【Life 自主选择后的私域独处】'))return recover?'{"action":"skip"}':'{"action":"consider_inner_life","deepen_inner_life":true}'
+  privateCalls++
+  if(kind==='resource')throw new LifeResourceAdmissionError('life-resource-queue-full')
+  if(kind==='revoked')x.setGeneration(5)
+  throw Object.assign(Error('PRIVATE_LOCAL_ERROR'),{status:503})
+ }})
+ const result=await x.planner.tick(),status=x.planner.status()
+ assert.equal(status.modelFailureStreak,kind==='provider'?1:0)
+ assert.equal(status.runs,kind==='resource'?1:2);assert.equal(privateCalls,1)
+ assert.equal(x.ownerCalls,0)
+ if(kind==='revoked'){assert.equal(status.modelRetryAt,0);return}
+ assert.equal(result.ok,true);assert.equal(result.result,'inner-life-considered')
+ assert.equal(result.thoughtReceipt.code,'model-response-unavailable')
+ assert.equal(status.recent.at(-1).result,'inner-life-considered')
+ assert.doesNotMatch(JSON.stringify({result,status}),/PRIVATE_LOCAL_ERROR/)
+ if(kind==='resource'){assert.equal(status.modelRetryAt,0);return}
+ assert.equal(result.modelFailure.category,'upstream-gateway')
+ assert.equal(status.modelFailureEvidence.httpStatus,503)
+ assert.ok(status.modelRetryAt>NOW)
+ assert.equal((await x.planner.tick()).skipped,'model-backoff');assert.equal(x.modelCalls,2)
+ x.advance();recover=true
+ assert.equal((await x.planner.tick()).result,'voluntary-rest')
+ assert.equal(x.planner.status().modelFailureStreak,0)
+ assert.equal(x.planner.status().modelRetryAt,0)
 })

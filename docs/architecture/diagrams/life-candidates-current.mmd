@@ -803,7 +803,7 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   innerReceipt135["实际独处选择及保存状态/数量；原96步详单满后有限匿名摘要"]
   thoughtLedger135["原账号想法账本：保留、修订或放下，当前活体行"]
   thoughtHome135["管理中心鱼鱼正在做：选择摘要 + 独处回执 + 当前保留想法分别读取；旧详单可能截断"]
-  privateInner101 -.->|本轮真实选择和保存回执| innerReceipt135
+  privateInner101 -.->|独处选择与思考结果分别结算| innerReceipt135
   privateInner101 -.->|原唯一持久账本写入| thoughtLedger135
   innerReceipt135 -.-> thoughtHome135
   thoughtLedger135 -.->|主人同源、账号代际、只读| thoughtHome135
@@ -1037,4 +1037,6 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code ownerDmFirstContext184 | index.js | getOwnerContinuityContext:({uid,query='',allowMainSession,mainContextAvailable,mainContextSessionId,mainContextIsCurrent})=>
 %% @code ownerDmFirstContext184 | lib/main-session-bridge.mjs | return {available:true,lines:projectConversationLines(rows,{turns,maxChars}),sessionId:c.id,isCurrent}
 %% @code ownerDmFirstContext184 | lib/owner-dm-agent.mjs | const mainContextIsCurrent=
-%% 当前私信恢复：稳定空闲全量核对默认60分钟，无新增轮询或WS请求；合法列表行仍入原详情队列，仅整数 has_more=0 且结构完整允许全量结算。同账号代际较新待处理元数据不被旧刷新覆盖；历史页适配器未接入自动历史补拉。
+%% 当前私信恢复：稳定空闲全量核对默认60分钟，无新增轮询或WS请求；合法列表行仍入原详情队列；完整列表原机会重叠续页，终页证据和原详情结算后才推进头游标及对应修订；列表底线内允许原未知通知增量先行，匿名导出仅聚合。同账号代际较新待处理元数据不被旧刷新覆盖；正常 FIFO 真实续页复用原详情机会、同账号代际与读取预算；可恢复序号断点，历史仅覆盖核对，不入新消息/回执/记忆，不结算窗口缺口；撤回可见性仍待实机。
+%% 当前私域进一步思考：原选择已成立，三入口真实模型失败进入同一既有退避账本；资源延期退款、作用域失效及格式失败不视作供应商故障；独处和已核验经历回执不被技术失败覆盖，私域结果未取得不保存想法。
+%% 已核验来信的跨角色物理证据去重：原普通与主人收件入口共用 v1 临时缓冲；在原账号、UID、方向、当前角色权限校验后查阅既有两个角色摘要键；不改写旧隐私归属，不让历史覆盖页进入新收件或记忆。

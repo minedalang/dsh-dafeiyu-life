@@ -127,7 +127,7 @@ import {CONTINUATION_WRITES} from './lib/life-continuation.mjs'
 import { createOutboundActionStatus, readDmCapabilityRestriction, blocksBrowserReceive } from './lib/outbound-action-status.mjs'
 import {AsyncLocalStorage} from 'node:async_hooks'
 import { resolveUid } from './lib/uid.mjs'
-import { loadCred as dmCred, listSessions as dmList, readNewSessions, fetchMsgs as dmFetch, readOwnerConversation, readPrivateUnreadCounts, readInteractionUnreadCounts } from './lib/dm.mjs'
+import { loadCred as dmCred, listSessions as dmList, readNewSessions, fetchMsgs as dmFetch, fetchMsgsPage as dmFetchPage, readOwnerConversation, readPrivateUnreadCounts, readInteractionUnreadCounts } from './lib/dm.mjs'
 import { ensureUv } from './lib/uvfetch.mjs'
 import { createDmAutoReply, ownerPollUpgrade } from './lib/dm-autoreply.mjs'
 import { extractBiliDmReceiptId, dmSendFailureDiagnostic, dmSendWireDiagnostic, dmSendFailureEvidence, dmSendFailureFacts } from './lib/dm-send-receipt.mjs'
@@ -5345,23 +5345,45 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
     const previousDiscovery=detailQueue.readDiscoveryCursor(discoveryScope)
     const reuse=!fastUid&&!testReadState&&Number.isSafeInteger(discoveryRevision)
     let snapshot=reuse?detailQueue.getSnapshot(discoveryScope):null
-    const refreshSnapshot=snapshot&&((initializing||forceFullDiscovery)&&snapshot.incremental||!snapshot.incremental&&snapshot.revision<discoveryRevision&&!(biliReadBudget.status().dmListNextAt>Date.now()))
-    let listCursor=null,listCoverage=null
-    let sessions=fastUid?[]:snapshot&&!refreshSnapshot?snapshot.sessions:await dmList(cred,{readBudget:biliReadBudget,isCurrent:listCurrent,onSessionCursor:ts=>{listCursor=ts},
+    const fullPage=reuse?detailQueue.readFullListPage?.(discoveryScope)??null:null
+    const listSlotDue=()=>!(biliReadBudget.status().dmListNextAt>Date.now())
+    // A pending older list page spends only the next original list slot, even
+    // if a contact's detail gap keeps the in-memory snapshot from draining.
+    // A terminal chain drains normally; a later notification may start a new
+    // head when the same list floor allows it, without settling its revision.
+    const refreshSnapshot=snapshot&&(fullPage?(!fullPage.terminal||discoveryRevision>fullPage.revision)&&listSlotDue():
+      (initializing||forceFullDiscovery)&&snapshot.incremental||!snapshot.incremental&&snapshot.revision<discoveryRevision&&listSlotDue())
+    const readList=!fastUid&&(!snapshot||refreshSnapshot)
+    const continuingPage=readList&&fullPage&&!fullPage.terminal?fullPage:null
+    let listCursor=null,listCoverage=null,pageEvidence=null,nextPage=null,stagePage=false
+    let sessions=fastUid?[]:!readList?snapshot.sessions:await dmList(cred,{readBudget:biliReadBudget,isCurrent:listCurrent,onSessionCursor:ts=>{listCursor=ts},
+      ...(reuse?{...(continuingPage?{endTs:continuingPage.nextEndTs}:{}),onPageEvidence:evidence=>{pageEvidence=evidence}}:{}),
       ...(!testReadState?{onListCoverage:coverage=>{
         if(!listCurrent())throw Error('私信列表账号已切换')
         listCoverage=coverage
-        if(!coverage.complete){
-          detailQueue.markFullDiscoveryGap(discoveryScope)
-          log('私信会话列表部分覆盖：隔离 '+coverage.rejectedRows+' 行，保留全量发现缺口；'+coverage.diagnostic)
-        }
+        if(!coverage.complete)detailQueue.markFullDiscoveryGap(discoveryScope)
       }}:{})})
-    if(reuse&&(!snapshot||refreshSnapshot)){
+    if(reuse&&readList){
       if(!listCurrent())throw Error('私信列表账号已切换')
-      snapshot=detailQueue.setSnapshot(discoveryScope,discoveryRevision,sessions,{incomplete:listCoverage?.complete===false,excludedUids:listCoverage?.excludedUids})
+      if(continuingPage||listCoverage?.complete===false&&pageEvidence?.hasMore===1)
+        nextPage=detailQueue.planFullListPage?.(discoveryScope,discoveryRevision,continuingPage,pageEvidence)??null
+      stagePage=Boolean(fullPage||nextPage)
+      // A local terminal flag is not enough. Only the overlapping chain with
+      // the previously committed head can certify full discovery.
+      if(nextPage?.terminal){
+        listCoverage={...listCoverage,complete:true};listCursor=nextPage.headTs
+        biliReadBudget.noteSuccess?.('dm-list')
+      }
+      snapshot=detailQueue.setSnapshot(discoveryScope,nextPage?.revision??discoveryRevision,sessions,{incomplete:listCoverage?.complete===false,excludedUids:listCoverage?.excludedUids})
       snapshot.listCursor=listCursor
       sessions=snapshot.sessions
+    }else if(fullPage?.terminal&&!readList&&snapshot&&
+        (snapshot.incremental||snapshot.incomplete||snapshot.revision!==fullPage.revision||snapshot.listCursor!==fullPage.headTs)){
+      snapshot=detailQueue.setSnapshot(discoveryScope,fullPage.revision,sessions)
+      snapshot.listCursor=fullPage.headTs;sessions=snapshot.sessions
     }
+    if(listCoverage?.complete===false)log('私信会话列表部分覆盖：隔离 '+listCoverage.rejectedRows+' 行，保留全量发现缺口；'+listCoverage.diagnostic)
+
     const whitelist = [...dmConfig().whitelist]
     const incoming=fastUid
       ?await collectDmInbox({sessions:[{uid:String(fastUid),unread:0,lastTs:Date.now()}],
@@ -5372,6 +5394,16 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       :await collectDmInbox({
       sessions, ownUid: Number(cred.dedeuserid), whitelist,knownContactUids,preferKnown:true,priorityTried:snapshot?.priorityTried,
       readConversation: (uid) => {accountBinding.assertReady();return readDmDetail(cred,uid,50,{notification:true})},
+      // Only the normal production FIFO may spend an existing detail slot on
+      // a historical page. No probes, fast lane, first baseline or outbound test
+      // can use it. The same scoped HTTP lane/budget remains authoritative.
+      ...(!testReadState&&!initializing?{readHistoryPage:async(uid,endSeqno)=>{
+        accountBinding.assertReady()
+        if(!listCurrent())throw Error('session-or-account-not-current')
+        const page=await dmFetchPage(cred,uid,50,{endSeqno,coverageOnly:true,readBudget:biliReadBudget,isCurrent:listCurrent})
+        if(!listCurrent())throw Error('session-or-account-not-current')
+        return page
+      }}:{}),
       coverageBoundary:cursor.coverageBoundary,
       isDiscovered:session=>!initializing&&(cursor.hasChanged(session)||
         Number.isSafeInteger(previousDiscovery)&&Number.isSafeInteger(session.sessionTs)&&session.sessionTs>previousDiscovery),
@@ -5386,6 +5418,9 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       },onConversation,
       logger: { warn: (msg) => log(msg) },
     })
+    // All eligible contacts entered the original durable FIFO. Commit the
+    // page cursor with its existing receipt batch, never on HTTP success alone.
+    if(stagePage&&(!listCurrent()||!detailQueue.stageFullListPage(discoveryScope,fullPage,nextPage)))throw Error('私信列表分页结算已变化')
     // dev.3b.32: every permitted contact, including the owner, goes through
     // the *same* dmAutoreply -> Life interaction model -> send gate. The old
     // owner specialist and keyword parsers no longer consume inbound messages.
@@ -7148,6 +7183,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       },
       readIncremental:readHostDmIncremental,
       hasFullDiscoveryGap:()=>dmDetailQueue.hasFullDiscoveryGap({tag:trustedLifeAccountTag(),generation:accountBinding.generation()}),
+      hasFullListPage:()=>Boolean(dmDetailQueue.readFullListPage({tag:trustedLifeAccountTag(),generation:accountBinding.generation()})),
       hasIncrementalCursor:()=>Boolean(dmDetailQueue.readDiscoveryCursor({tag:trustedLifeAccountTag(),generation:accountBinding.generation()})),
       hasHostIncrementalSnapshot:()=>dmDetailQueue.getSnapshot({tag:trustedLifeAccountTag(),generation:accountBinding.generation()})?.incremental===true,
       latestContactHintAt:()=>dmDetailQueue.latestContactHintAt({tag:trustedLifeAccountTag(),generation:accountBinding.generation()}),

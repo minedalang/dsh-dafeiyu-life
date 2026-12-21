@@ -1583,6 +1583,23 @@ MainSessionBridge 的内部 `readOwnerExpression` 复用原账号/本地主人 s
 
 稳定空闲时 `get_sessions` 完整列表一致性核对新装默认 60 分钟，首次安全基线、未完成发现缺口及恢复仍可按原调度和共享门禁提前执行。默认 10 分钟的是 HTTP 未读计数哨兵，并非列表频率；正常列表最小间隔 10 分钟，限流观察期间至少 30 分钟。WebSocket 收帧、心跳、已核验 UID 提示继续沿原接收及定向详情链，不新增定时器、重连或 `get_session` 调用。
 
-`lib/dm.mjs:listSessions` 只把结构合法且明确返回整数 `has_more=0` 的列表作为完整发现证据，合法部分行仍入原队列，未知/未结束标记不推进游标、不得清除发现缺口或降低自适应保护。原 `dm-detail-queue` 的同账号同代际待处理较新元数据优先于刷新中的旧列表；被隔离的 UID 不恢复，详情回执及原持久结算不变。当前未增加列表翻页请求，未证实完整多页发现。
+`lib/dm.mjs:listSessions` 只把结构合法且明确返回整数 `has_more=0` 的列表作为完整发现证据，合法部分行仍入原队列，未知/未结束标记不推进游标、不得清除发现缺口或降低自适应保护。原 `dm-detail-queue` 的同账号同代际待处理较新元数据优先于刷新中的旧列表；被隔离的 UID 不恢复，详情回执及原持久结算不变。原正常全量链现已接通持久续页：每次仅占用下一次原 get_sessions 列表机会，仍受同一 dm-list 共享预算和最小间隔约束。
 
-`fetchMsgsPage` 仅恢复了历史分页读取适配器：沿用原消息解析、作用域和 dm-messages 预算，验证排除式 end_seqno、整数序号、页序及 has_more；旧 fetchMsgs 数组接口不变。社区接口资料（非官方实机证据）：https://gitea.s1f.ren/shiran/bilibili-API-collect/commit/a93ba99be35ba223d338b8b529df54efeffbe50b 与 https://gitea.s1f.ren/shiran/bilibili-API-collect/src/commit/d0f6de0b4fde3d3cfed49b0a5c5bb423de140ab6/docs/message/private_msg.md 。资料也提示撤回消息可能仍存在于历史响应，生产接线前须确认可见性/撤回语义，不能恢复已撤回或遗忘的正文。未接入自动历史分页、持久断点或记忆；历史不得进入新消息回复/生活唤醒，后续必须通过原经历 Gateway 并保留真实未覆盖范围。
+**完整列表续页证据与断点：** 社区接口资料（非官方实机证据） https://github.com/BACNext/bilibili-API-collect-backup/blob/master/docs/message/private_msg.md 列出微秒会话时间参数 end_ts，未明确边界包含语义。正常生产链验证安全整数会话时间、降序、明确页标记及精确 UID；使用上一页最旧时间 +1 微秒作重叠续页，要求旧边界全部 UID 再出现，拒绝新增越界行、未知标记或非终页无下降等不可证明的覆盖。不能证明时保留全量缺口和游标、原合法行仍走原详情路径，按原列表机会从头恢复，不把局部终页或坏页记为完整成功。原 v1 fullDiscoveryGap 可选 page 随原详情结算持久化头游标、原发现修订和匿名状态所需页数/终页证据及精确续页边界；HTTP 收到不等于结算。跨重启恢复原待查行及页断点；终页观察后仍须等原范围详情义务结算才提交头游标（不是旧页游标），旧修订不覆盖更新通知。撤权、账号代际、损坏断点或旧版本清除原缺口后不恢复旧断点；无独立新账本或调度器。列表冷却期间，已有基线的未知 UID 通知可按原每修订增量机会使用 new_sessions，保留已识别联系人的优先与首次基线/到期全量优先，不用增量结算全量缺口。原匿名日志导出的 dm-life-queue-summary 追加全量缺口、页数/终页、窗口缺口和历史待续/边界/终页计数，不含 UID、时间、原文或具体断点。仍待真实平台验证重叠分页、并列会话时刻及可能的置顶行为；不支持时保持缺口而不虚报完整。
+
+`fetchMsgsPage` 沿用原消息身份解析、作用域和 dm-messages 预算，验证排除式 end_seqno、整数序号、页序及 has_more；旧 fetchMsgs 数组接口不变。社区接口资料（非官方实机证据）：https://gitea.s1f.ren/shiran/bilibili-API-collect/commit/a93ba99be35ba223d338b8b529df54efeffbe50b 与 https://gitea.s1f.ren/shiran/bilibili-API-collect/src/commit/d0f6de0b4fde3d3cfed49b0a5c5bb423de140ab6/docs/message/private_msg.md 。资料也提示撤回消息可能仍存在于历史响应；只有分页结构证据不能证明正文当前可见、允许记忆或尚未遗忘。
+
+**当前生产历史缺口自动续页（覆盖核对，未完成记忆补拉）：** `index.js:getNewDmMessages` 的正常、非首次基线、非定向快速或 probe、非外发测试入口，调用原 `collectDmInbox`。当已提交的同联系人时间边界早于最近50条全窗、且原消息身份为可精确恢复的整数 seq 时，按原接收账本及游标的 onScanSettled 顺序，在原 v1 FIFO 行内原子保存可选 history：账号/代际、待查列表元数据、原时间边界、同代际通知标记、当前窗口首末序号、排除式 nextEndSeqno、已核对页数和停止证据。每次较旧分页占用原被选会话的一次详情机会（不是新增请求或调度器），走同一 dm-messages 共享预算及作用域；多会话仍按原 FIFO 轮转。失败、预算延期或中断不跳页；损坏页重查普通最新窗口，再用相同头窗续接；新 delta/已核验 UID 通知使旧进度失效；代际改变不复用。首次安全基线、无已确认边界及不能精确推出序号的窗口维持原行为。旧 v1 数据无需迁移；旧版本不消费可选 history，只会保留原待查义务；如果回退期间更新了待查元数据或同代际联系提示，再升级时旧断点不匹配、从普通最新窗口恢复。
+
+**证据与安全：** coverageOnly 模式不解析/投影历史正文、卡片、图片或链接，不调用 onConversation、新收件、回复、Life 唤醒、偏好学习或经历写入。到达原时间边界或明确终页只记录 boundary-observed / terminal-observed（不是确认全部消息真实可见或处理）；不清除 window-gap，不推进原会话/全量游标，不停止原正常核对，已结束的相同头窗不重翻同一历史。原 status 的 dmDetailQueueStatus 提供 historyPending / historyBoundaryObserved / historyTerminalObserved 匿名计数（持久队列聚合），不披露序号。暂停原私信监视/生活模式或账号变动仍沿原读取与结算门禁。仍需脱敏实机验证历史页可见性/撤回、遗忘/收件去重，再经原 privateConversationExperiences 和 LifeMemoryGateway 接通允许的历史经历；真实平台全量多页覆盖仍待实机，另有无可信边界的历史恢复和仅未读数缺口的完整补拉。
+
+
+### 已核验来信的跨角色物理证据去重
+
+原普通私信接收 `onIncoming` 与主人 Agent 的 `onPrivateExperience` 已交给同一 `privateConversationExperiences.observe`，两入口使用实际收件事件 ID（正常平台接收为 UID:message-key）。在原临时缓冲短锁及权限、账号、代际、时效和角色检查内，来信去重同时查询原 owner/friend 两种历史摘要键；准确的相同账号、UID、方向与收件事件不是因路由角色切换而产生第二次经历。保留旧 v1 摘要格式、原 seen 生命周期和原区分方向/账号/UID，不新增账本、原文或规则配额。不改写原片段角色或已保存经历的隐私归属，不使失效旧角色获得新读取授权，既有未结算片段仍按原等待/过期规则处理。不同真实收件 ID 即使文字相同仍正常处理。回退旧版维持旧角色键行为；重新升级只依赖仍存在的既有去重证据，不迁移/补造已丢失证据。此修复不授权历史分页正文进入收件、回复或记忆；真实撤回/可见性及遗忘证据仍待实机。
+
+### 自愿深入思考的独立回执与模型故障恢复
+
+原 `expandPrivateInnerLife` 是唯一共享私域进一步思考入口（平台普通混合决策、公开 Episode 续章、本地主人混合窗口）。首次真实 Life 独处选择已成立，后续模型按原作用域、时窗、预算自愿展开。真实模型请求失败且作用域仍有效时，沿 `modelFailureEvidence` 脱敏分类与原 `applyModelBackoff` 记录同一模型健康账本（次数、时间、既有退避、结构化故障证据）；普通/续章及本地共享原退避门禁。未启动的资源延期沿原退款处理、作用域变化拒绝旧结果、格式核验仍仅用此前批准的一次有界格式恢复，均不冒充供应商故障。没有新定时器、限额、调用路由或想法生成规则。
+
+有效独处选择与进一步思考失败分别结算：原动作结果 `inner-life-considered` 和有效的上一阶段公开回执不由技术异常覆盖，私域思考回执为 `response-unavailable` / 无完成和保存，原生活手账可展示真实独处。模型健康账本独立保存真实退避，普通/续章、本地成功轮次沿原持久保存清除；不会为恢复思考强制重投票、重做外部行为或伪造记忆。未取得真实生产模型响应的恢复验收。
