@@ -8823,6 +8823,25 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       return {rows:rows.map(({memoryKind,summary})=>({memoryKind,summary,source:'owner-session'})),
         isCurrent:()=>{try{return current()&&JSON.stringify(read())===basis&&current()}catch{return false}}}
     },
+    getLifeOwnerContinuityContext:({accountTag})=>{
+      // Ordinary Life may recall a tiny, low-sensitivity owner-conversation
+      // summary. This projection never exposes raw transcripts, identifiers,
+      // credentials, or recognition-edit capabilities.
+      const epoch=accountBinding.generation()
+      const current=()=>cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&
+        /^[a-f0-9]{16}$/.test(accountTag)&&accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&
+        !accountBinding.status().blocked&&automaticSession.current()
+      if(!lifeMemory||!current())return null
+      const read=ids=>lifeMemory.ownerExperienceReviewCandidates({accountTag,ids,limit:2})
+      const rows=read(null)
+      if(!rows.length||!current())return null
+      const ids=rows.map(row=>row.id),basis=JSON.stringify([...rows].sort((a,b)=>a.id.localeCompare(b.id)))
+      const isCurrent=()=>{try{
+        const fresh=read(ids)
+        return current()&&fresh.length===ids.length&&JSON.stringify([...fresh].sort((a,b)=>a.id.localeCompare(b.id)))===basis&&current()
+      }catch{return false}}
+      return {rows:rows.map(({id,proof,...row})=>row),isCurrent}
+    },
     getLifeQuietOwnerExperiences:({accountTag})=>{
       // Only the planner's private-only ordinary window requests this existing
       // low-sensitivity owner review projection. Never use it for public wording.

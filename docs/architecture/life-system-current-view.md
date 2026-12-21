@@ -1353,7 +1353,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% §7.170 仅自主公开交流可复访原有效期内已读讨论，复用原预算、临时引用及发送链。已有可信基线的 DM 在全量列表限流期可按原增量提示发现合法联系人；全量缺口及完整游标不结算。
 %% §7.171 原普通 Life 主决策与 Episode / 已选独处可选即时念头（不保存，当前链 + 下次普通决策，原语境）；公开搜索无念头沿旧路，有念头仅用独立公开候选 + 私域准确自选/停止，原预算、证据、权限不变。
 
-  instantThought171["即时自主想法：当前链 + 下次普通决策｜进程内｜可无、改或放下｜原账号与私域校验"]
+  instantThought171["即时自主想法：同进程跨普通决策持续｜新想法替换/null放下｜账号与Session作用域隔离"]
   retainOnly149 -.->|普通主选择及续章可选 current_thought| instantThought171
   privateInner101 -.->|原独处模型也可自愿产生或修订| instantThought171
   instantThought171 -.->|仅原私域兼容的生活选择语境，不强制续写| retainOnly149
@@ -1419,11 +1419,22 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code nativeHome174 | vendor/bilibili-mcp/mcp_server.py | native_host =
 %% @code publicPurpose174 | lib/autonomous-planner.mjs | public-exploration-purpose
 %% @code dmKey174 | vendor/bilibili-mcp/mcp_server.py | "msg_key": msg_key,
+
+%% §7.178 CP8：普通 Life 可在主 Session 记忆开关开启且账号/代际有效时，取得最多两条低敏主人交流摘要用于内部理解；远端 Life 模型会看到摘要，公开搜索/评论/动态/平台参数不继承。即时想法在同一进程内跨普通决策持续，显式放下/替换、作用域变化或重启结束。
+  ownerContinuity178["普通 Life 主人交流连续性：最多两条低敏摘要｜当前账号活体复核｜仅内部理解"]
+  gateway -.->|原主 Session 记忆开关 + 可信账号 + 活体来源| ownerContinuity178
+  ownerContinuity178 -.->|本轮配置的 Life 模型可见；不进入公开子调用| planner
+  thoughtContinuity178["进程内想法接续：无新提议不丢失｜新想法替换｜null 主动放下｜重启清除"]
+  instantThought171 -.-> thoughtContinuity178 -.-> planner
+%% @code ownerContinuity178 | index.js | getLifeOwnerContinuityContext:({accountTag})=>
+%% @code ownerContinuity178 | lib/autonomous-planner.mjs | const context=getLifeOwnerContinuityContext({accountTag:diagnosticScope})
+%% @code thoughtContinuity178 | lib/autonomous-planner.mjs | const acceptInstantThought=(proposal,current,carried=null)=>
 ```
 
 ## 二、八类候选细目
 
 ```mermaid
+%% §7.178 CP8 上下文治理：主人低敏经历摘要只进入普通 Life 内部理解；即时想法同进程连续。候选/回执/统一 Episode 的外部证据与执行权限不因该上下文变化。
 %% §7.112：普通合法续章把原独处方向纳入菜单后再判断是否无进一步探索选项；原已准入 Episode 即使只剩放弃也可自主转向独处/休息，后置私域读取、原预算与权限不变；手动与不支持私域的入口原早停不变。
 %% §7.111：原同账号 Gateway 已核验公开行动/本人公开词源随每次已有普通续章重新读取；原有界交付及活体复核→已选独处/普通主人交流；独立搜索和措辞仅本人已公开词源。待补偿未入库、未知、私域和外账号不作公开经历。
 %% §7.109：普通混合 Life 已交付浅/深视觉及补看只接续已选独处；现有独立人生记忆备份携带精确 scope 的保留想法，旧/同角色回退不复活，业务备份不含。
@@ -3495,7 +3506,7 @@ scopedWatch134 --> outbox
 %% §7.170 仅自主公开交流可复访原有效期内已读讨论，复用原预算、临时引用及发送链。已有可信基线的 DM 在全量列表限流期可按原增量提示发现合法联系人；全量缺口及完整游标不结算。
 %% §7.171 原普通 Life 主决策与 Episode / 已选独处可选即时念头（不保存，当前链 + 下次普通决策，原语境）；公开搜索无念头沿旧路，有念头仅用独立公开候选 + 私域准确自选/停止，原预算、证据、权限不变。
 
-  instantThought171["即时自主想法：当前链 + 下次普通决策｜进程内｜可无、改或放下｜原账号与私域校验"]
+  instantThought171["即时自主想法：同进程跨普通决策持续｜新想法替换/null放下｜账号与Session作用域隔离"]
   retainOnly149 -.->|普通主选择及续章可选 current_thought| instantThought171
   privateInner101 -.->|原独处模型也可自愿产生或修订| instantThought171
   instantThought171 -.->|仅原私域兼容的生活选择语境，不强制续写| retainOnly149
@@ -3561,11 +3572,22 @@ scopedWatch134 --> outbox
 %% @code nativeHome174 | vendor/bilibili-mcp/mcp_server.py | native_host =
 %% @code publicPurpose174 | lib/autonomous-planner.mjs | public-exploration-purpose
 %% @code dmKey174 | vendor/bilibili-mcp/mcp_server.py | "msg_key": msg_key,
+
+%% §7.178 CP8：普通 Life 可在主 Session 记忆开关开启且账号/代际有效时，取得最多两条低敏主人交流摘要用于内部理解；远端 Life 模型会看到摘要，公开搜索/评论/动态/平台参数不继承。即时想法在同一进程内跨普通决策持续，显式放下/替换、作用域变化或重启结束。
+  ownerContinuity178["普通 Life 主人交流连续性：最多两条低敏摘要｜当前账号活体复核｜仅内部理解"]
+  gateway -.->|原主 Session 记忆开关 + 可信账号 + 活体来源| ownerContinuity178
+  ownerContinuity178 -.->|本轮配置的 Life 模型可见；不进入公开子调用| planner
+  thoughtContinuity178["进程内想法接续：无新提议不丢失｜新想法替换｜null 主动放下｜重启清除"]
+  instantThought171 -.-> thoughtContinuity178 -.-> planner
+%% @code ownerContinuity178 | index.js | getLifeOwnerContinuityContext:({accountTag})=>
+%% @code ownerContinuity178 | lib/autonomous-planner.mjs | const context=getLifeOwnerContinuityContext({accountTag:diagnosticScope})
+%% @code thoughtContinuity178 | lib/autonomous-planner.mjs | const acceptInstantThought=(proposal,current,carried=null)=>
 ```
 
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
+%% §7.178 CP8 上下文治理：主人低敏经历摘要只进入普通 Life 内部理解；即时想法同进程连续。候选/回执/统一 Episode 的外部证据与执行权限不因该上下文变化。
 %% §7.112：普通合法续章把原独处方向纳入菜单后再判断是否无进一步探索选项；原已准入 Episode 即使只剩放弃也可自主转向独处/休息，后置私域读取、原预算与权限不变；手动与不支持私域的入口原早停不变。
 %% §7.111：原同账号 Gateway 已核验公开行动/本人公开词源随每次已有普通续章重新读取；原有界交付及活体复核→已选独处/普通主人交流；独立搜索和措辞仅本人已公开词源。待补偿未入库、未知、私域和外账号不作公开经历。
 %% §7.109：普通混合 Life 已交付浅/深视觉及补看只接续已选独处；现有独立人生记忆备份携带精确 scope 的保留想法，旧/同角色回退不复活，业务备份不含。

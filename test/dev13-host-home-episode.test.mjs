@@ -84,6 +84,29 @@ test('primary Life prompt explicitly exempts optional private thought sidecars f
   assert.doesNotMatch(plainPrompt,/可选私域侧车例外/)
  }finally{rmSync(isolated,{recursive:true,force:true})}
 }))
+test('ordinary Life can recall a small low-sensitivity owner conversation summary without treating it as public evidence',()=>temp(async dir=>{
+ const summary='主人以前说过，遇到新鲜事时喜欢先听听不同人的看法。'
+ let captured=''
+ const r=rig(dir,{primary:'skip',searchMemory:{getLifeOwnerContinuityContext:()=>({
+   rows:[{memoryKind:'experience',summary,source:'owner-dm',at:T-60_000}],
+   isCurrent:()=>true
+ })},hostReply:(prompt)=>{captured=prompt;return {action:'skip'}}})
+ await r.planner.tick()
+ assert.ok(captured.includes(summary))
+ assert.match(captured,/ownerConversationContinuity/)
+ assert.match(captured,/仅供肥鱼内部理解/)
+ assert.match(captured,/绝不能把其中私人内容复制、引用或转述到公开搜索词/)
+ assert.equal(r.store.retainedThoughts(scope).length,0)
+ const blockedDir=mkdtempSync(join(dir,'stale-owner-context'))
+ try{
+  const blocked=rig(blockedDir,{primary:'skip',searchMemory:{getLifeOwnerContinuityContext:()=>({
+    rows:[{memoryKind:'experience',summary,source:'owner-dm',at:T-60_000}],
+    isCurrent:()=>false
+  })},hostReply:(prompt)=>{assert.ok(!prompt.includes(summary));return {action:'skip'}}})
+  await blocked.planner.tick()
+ }finally{rmSync(blockedDir,{recursive:true,force:true})}
+}))
+
 test('host homepage candidate receipt is not a picked or visual receipt; exact replay and account scope are preserved',()=>temp(async dir=>{
  const r=rig(dir),s=r.store
  assert.equal(s.beginHomeDiscovery(READ,{...candidates,verified:false},scope).ok,false)
@@ -2396,7 +2419,7 @@ test('普通公开交流方向从已核验旧生活片段进入原创评论原�
  assert.equal(r.events.status().timeline.find(x=>x.action==="socialize_public")?.action,'socialize_public')
 }))
 
-for(const mode of ['expire','release','renew','invalid','revoke','restart'])test('instant private thought follows only its chain and next ordinary choice: '+mode,()=>temp(async dir=>{
+for(const mode of ['expire','release','renew','invalid','invalid-second','revoke','restart'])test('instant private thought follows only its chain and next ordinary choice: '+mode,()=>temp(async dir=>{
  const thought='那段光影忽然让我想起清晨的水雾',changed='现在反而想留神水面的反光'
  let call=0
  const r=innerLifeRig(dir,{seed:false,reply:({p,revokeGeneration})=>{
@@ -2408,9 +2431,9 @@ for(const mode of ['expire','release','renew','invalid','revoke','restart'])test
   if(call===2){
    assert.equal(p.includes(thought),!['invalid','revoke','restart'].includes(mode))
    if(['expire','release','renew'].includes(mode)){assert.match(p,/上一次同账号已记录生活选择与结果/);assert.ok(p.indexOf('【即时想法（可选）】')<p.indexOf('【本轮真正允许的动作'))}
-   return {action:'skip',...(mode==='release'?{current_thought:null}:mode==='renew'?{current_thought:changed}:{})}
+   return {action:mode==='invalid-second'?'invented_action':'skip',...(mode==='release'?{current_thought:null}:mode==='renew'?{current_thought:changed}:{})}
   }
-  assert.ok(!p.includes(thought));assert.equal(p.includes(changed),mode==='renew');return {action:'skip'}
+  assert.equal(p.includes(thought),['expire','invalid-second'].includes(mode));assert.equal(p.includes(changed),mode==='renew');return {action:'skip'}
  }})
  await r.planner.tick()
  assert.deepEqual(r.store.retainedThoughts(scope),[])
