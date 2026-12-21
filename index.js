@@ -5098,7 +5098,7 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         {limit:100,recipientMetadataDir:accountRuntimeDir})?.rows||[],now:Date.now(),accountVerified:true,
         oldestAt:binding.generation>1?binding.cutoverAt:0})
     },
-    getOwnerContinuityContext:({uid,allowMainSession,mainContextAvailable,mainContextSessionId})=>{
+    getOwnerContinuityContext:({uid,query='',allowMainSession,mainContextAvailable,mainContextSessionId})=>{
       refreshCfg()
       const scope=trustedLifeAccountTag(),epoch=accountBinding.generation()
       const selectedSession=String(cfg.mainSessionId||'').replace(/^session-/,'')
@@ -5114,7 +5114,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       }catch{return false}}
       if(!lifeMemory||!current())return null
       const sources=includeMainSession?['owner-dm','owner-session']:['owner-dm']
-      const read=ids=>lifeMemory.ownerExperienceReviewCandidates({accountTag:scope,ids,limit:2,sources})
+      // The current authenticated owner message is used only as a local retrieval query.
+      // It is not persisted, copied into another prompt, or exposed outside this Gateway.
+      const localQuery=typeof query==='string'?query.slice(0,6500):''
+      const read=ids=>lifeMemory.ownerExperienceReviewCandidates({accountTag:scope,query:localQuery,ids,limit:2,sources})
       const rows=read(null)
       if(!rows.length||!current())return null
       const ids=rows.map(row=>row.id)

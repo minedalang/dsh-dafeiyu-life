@@ -365,6 +365,24 @@ test('exact source candidate projection is private, clear-only and compatible wi
  }finally{f.close();rmSync(root,{recursive:true,force:true})}
 })
 
+test('owner continuity retrieval ranks topic-relevant summaries before recent fallback and keeps the same bounded source pool',async()=>{
+ const root=temp(),f=fixture(root)
+ try{
+  assert.equal((await f.coordinator.recordExperience(input('experience',{eventId:'owner-star-topic',semanticSummary:'我和主人讨论过星空观测、星图辨识与天文摄影。'}))).ok,true)
+  f.clock(start+60_000)
+  assert.equal((await f.coordinator.recordExperience(input('experience',{eventId:'owner-kitchen-topic',semanticSummary:'我和主人讨论过厨房收纳、餐具整理与空间规划。'}))).ok,true)
+  const relevant=f.gateway.ownerExperienceReviewCandidates({accountTag:A,query:'星空观测',limit:2,sources:['owner-session']})
+  assert.equal(relevant.length,2)
+  assert.match(relevant[0].summary,/星空观测/)
+  assert.match(relevant[1].summary,/厨房收纳/)
+  const fallback=f.gateway.ownerExperienceReviewCandidates({accountTag:A,query:'完全不相关的量子火星烹饪',limit:2,sources:['owner-session']})
+  assert.equal(fallback.length,2)
+  assert.match(fallback[0].summary,/厨房收纳/)
+  assert.match(fallback[1].summary,/星空观测/)
+  assert.ok(fallback.every(row=>row.source==='owner-session'))
+ }finally{f.close();rmSync(root,{recursive:true,force:true})}
+})
+
 test('owner history review exposes only current clear owner experiences, exact-ID revalidation never reads faded or other-account rows',async()=>{
  const root=temp(),f=fixture(root)
  try{

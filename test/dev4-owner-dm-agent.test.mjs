@@ -197,7 +197,7 @@ test('authenticated owner DM receives bounded saved owner summaries on its first
   const agent=createOwnerDmAgent({dataDir:dir,getConfig:()=>config({ownerDmAgentReadMainContext:true}),
     readMainContext:async()=>({available:true,sessionId:'home-session',lines:[]}),
     getOwnerContinuityContext:async args=>{
-      contextCalls++;assert.equal(args.uid,'123');assert.equal(args.allowMainSession,true)
+      contextCalls++;assert.equal(args.uid,'123');assert.equal(args.query,'你还记得我以前说过的习惯吗？');assert.equal(args.allowMainSession,true)
       assert.equal(args.mainContextAvailable,true);assert.equal(args.mainContextSessionId,'home-session')
       return {rows:[
         {memoryKind:'experience',source:'owner-dm',summary,at:Date.now()},
