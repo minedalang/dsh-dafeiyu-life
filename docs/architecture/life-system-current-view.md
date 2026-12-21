@@ -1429,6 +1429,17 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code ownerContinuity178 | index.js | getLifeOwnerContinuityContext:({accountTag})=>
 %% @code ownerContinuity178 | lib/autonomous-planner.mjs | const context=getLifeOwnerContinuityContext({accountTag:diagnosticScope})
 %% @code thoughtContinuity178 | lib/autonomous-planner.mjs | const acceptInstantThought=(proposal,current,carried=null)=>
+
+
+%% §7.180 CP8：主人显式回忆格式一致；非原文、非默认/公开域、非新增行动；活体 experience 回执及代际校验，空视觉结果不否决独立主人回忆。
+  ownerRecall180["已认证主人本轮自主回忆：主题/无日期 conversation_recall/同轮详情｜原 owner kinds"]
+  ownerProof180["经历摘要精确 ID 活体原回执｜衰减/忘记/账号失效｜下一步/发送前复核"]
+  ownerPage27 -.-> ownerRecall180
+  ownerRecall180 --> ownerProof180
+%% @code ownerRecall180 | lib/memory-retriever.mjs | const ownerRecallKinds=
+%% @code ownerRecall180 | lib/owner-dm-agent.mjs | 不必知道日期
+%% @code ownerProof180 | lib/memory-retriever.mjs | const ownerExperienceReceipt=
+%% @code ownerProof180 | index.js | ownerContextualDetail(id,{isCurrent})
 ```
 
 ## 二、八类候选细目
@@ -2421,6 +2432,17 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code nativeHome174 | vendor/bilibili-mcp/mcp_server.py | native_host =
 %% @code publicPurpose174 | lib/autonomous-planner.mjs | public-exploration-purpose
 %% @code dmKey174 | vendor/bilibili-mcp/mcp_server.py | "msg_key": msg_key,
+
+
+%% §7.180 CP8：主人显式回忆格式一致；非原文、非默认/公开域、非新增行动；活体 experience 回执及代际校验，空视觉结果不否决独立主人回忆。
+  ownerRecall180["已认证主人本轮自主回忆：主题/无日期 conversation_recall/同轮详情｜原 owner kinds"]
+  ownerProof180["经历摘要精确 ID 活体原回执｜衰减/忘记/账号失效｜下一步/发送前复核"]
+  ownerPage27 -.-> ownerRecall180
+  ownerRecall180 --> ownerProof180
+%% @code ownerRecall180 | lib/memory-retriever.mjs | const ownerRecallKinds=
+%% @code ownerRecall180 | lib/owner-dm-agent.mjs | 不必知道日期
+%% @code ownerProof180 | lib/memory-retriever.mjs | const ownerExperienceReceipt=
+%% @code ownerProof180 | index.js | ownerContextualDetail(id,{isCurrent})
 ```
 
 ## 三、可信回执与记忆闭环
@@ -3582,6 +3604,17 @@ scopedWatch134 --> outbox
 %% @code ownerContinuity178 | index.js | getLifeOwnerContinuityContext:({accountTag})=>
 %% @code ownerContinuity178 | lib/autonomous-planner.mjs | const context=getLifeOwnerContinuityContext({accountTag:diagnosticScope})
 %% @code thoughtContinuity178 | lib/autonomous-planner.mjs | const acceptInstantThought=(proposal,current,carried=null)=>
+
+
+%% §7.180 CP8：主人显式回忆格式一致；非原文、非默认/公开域、非新增行动；活体 experience 回执及代际校验，空视觉结果不否决独立主人回忆。
+  ownerRecall180["已认证主人本轮自主回忆：主题/无日期 conversation_recall/同轮详情｜原 owner kinds"]
+  ownerProof180["经历摘要精确 ID 活体原回执｜衰减/忘记/账号失效｜下一步/发送前复核"]
+  ownerPage27 -.-> ownerRecall180
+  ownerRecall180 --> ownerProof180
+%% @code ownerRecall180 | lib/memory-retriever.mjs | const ownerRecallKinds=
+%% @code ownerRecall180 | lib/owner-dm-agent.mjs | 不必知道日期
+%% @code ownerProof180 | lib/memory-retriever.mjs | const ownerExperienceReceipt=
+%% @code ownerProof180 | index.js | ownerContextualDetail(id,{isCurrent})
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -4590,4 +4623,15 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code nativeHome174 | vendor/bilibili-mcp/mcp_server.py | native_host =
 %% @code publicPurpose174 | lib/autonomous-planner.mjs | public-exploration-purpose
 %% @code dmKey174 | vendor/bilibili-mcp/mcp_server.py | "msg_key": msg_key,
+
+
+%% §7.180 CP8：主人显式回忆格式一致；非原文、非默认/公开域、非新增行动；活体 experience 回执及代际校验，空视觉结果不否决独立主人回忆。
+  ownerRecall180["已认证主人本轮自主回忆：主题/无日期 conversation_recall/同轮详情｜原 owner kinds"]
+  ownerProof180["经历摘要精确 ID 活体原回执｜衰减/忘记/账号失效｜下一步/发送前复核"]
+  ownerPage27 -.-> ownerRecall180
+  ownerRecall180 --> ownerProof180
+%% @code ownerRecall180 | lib/memory-retriever.mjs | const ownerRecallKinds=
+%% @code ownerRecall180 | lib/owner-dm-agent.mjs | 不必知道日期
+%% @code ownerProof180 | lib/memory-retriever.mjs | const ownerExperienceReceipt=
+%% @code ownerProof180 | index.js | ownerContextualDetail(id,{isCurrent})
 ```

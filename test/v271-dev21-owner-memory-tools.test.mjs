@@ -6,6 +6,8 @@ import {join} from 'node:path'
 import {createOwnerDmAgent} from '../lib/owner-dm-agent.mjs'
 import {createMemoryRetriever} from '../lib/memory-retriever.mjs'
 import {groundedOwnerAnswer} from '../lib/owner-recall-tools.mjs'
+import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
+import {prepareGeneralExperience} from '../lib/life-general-experience.mjs'
 const owner='12345',now=Date.parse('2026-11-07T16:30:00Z')
 const run=async fn=>{const dir=mkdtempSync(join(tmpdir(),'dev21-owner-memory-'));try{return await fn(dir)}finally{rmSync(dir,{recursive:true,force:true})}}
 const msg=(text,id='one')=>({incoming:true,senderUid:owner,messageId:id,timestampMs:now-100,text})
@@ -91,3 +93,74 @@ test('开发文档、服务端 owner 认证和版本一致',()=>{
  assert.match(index,/trustedLifeAccountTag\(\)/)
  assert.match(JSON.parse(readFileSync(new URL('package.json',base),'utf8')).version,/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:dev|rc)\.[1-9]\d*)?$/)
 })
+
+
+const accountA='a'.repeat(16),accountB='b'.repeat(16),DAY=86400000
+const experienceSummary='主人亲手做了一艘橙色小木船，取名星河七号，期待下次分享成果。'
+function experienceFixture(dir,{semanticSearch=null}={}){
+ let scope=accountA,epoch=1,clock=now-2*DAY
+ const cfg=()=>({...config(),mainSessionMemoryEnabled:false,mainSessionMemoryEmbeddingEnabled:Boolean(semanticSearch),mainSessionMemoryHalfLifeDays:30,dmP6Enabled:false})
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>scope,getConfig:cfg,now:()=>clock})
+ const add=(text,eventId)=>{
+  const event=prepareGeneralExperience({memoryKind:'experience',eventId,sourceText:'主人分享了真实经历',semanticSummary:text,at:clock,accountTag:scope,importance:.65})
+  assert.ok(event);assert.equal(gateway.recordEvents([event]).added,1)
+ }
+ add(experienceSummary,'boat')
+ scope=accountB;add('主人在图书馆制作了一艘蓝色纸船，取名暮光九号。','other-boat');scope=accountA;clock=now
+ const retriever=createMemoryRetriever({getMemories:()=>[],getConfig:cfg,now:()=>clock,getEpisodes:(query,options)=>gateway.recall({query,...options}),getEpisodeCandidates:options=>gateway.semanticCandidates(options),bindEpisodeRecall:rows=>gateway.bindEpisodeRecall(rows),semanticSearch})
+ const search=(query,beforeAt=now)=>{
+  const account=scope,generation=epoch
+  return retriever.ownerContextualSearch(query,{accountTag:account,isCurrent:()=>scope===account&&epoch===generation,beforeAt})
+ }
+ const detail=id=>{const account=scope,generation=epoch;return retriever.ownerContextualDetail(id,{isCurrent:()=>scope===account&&epoch===generation})}
+ return {gateway,retriever,cfg,search,detail,scope:()=>scope,epoch:()=>epoch,switchAccount:()=>{scope=accountB;epoch++},decay:()=>{clock+=200*DAY;gateway.decay()}}
+}
+test('真实 Gateway：普通、结构化和详情主人查询共享已授权经历，默认与公开域仍隔离',()=>run(async dir=>{
+ const f=experienceFixture(dir)
+ try{
+  const id=f.gateway.semanticCandidates({domain:'main-session',role:'owner',kinds:['experience']})[0].id
+  assert.equal(f.gateway.semanticCandidates({domain:'main-session',role:'owner'}).some(row=>row.kind==='experience'),false)
+  assert.deepEqual(f.gateway.semanticCandidates({domain:'bili-dm',role:'friend',actorUid:'6789',kinds:['experience']}),[])
+  assert.deepEqual(f.gateway.semanticCandidates({domain:'bili-life',role:'owner',actorUid:owner,kinds:['experience']}),[])
+  for(const query of ['星河七号',['星河七号'],{queries:['星河七号'],intent:'conversation_recall'}]){
+   const r=await f.search(query)
+   assert.equal(r.ok,true);assert.equal(r.items[0].id,'episode:'+id);assert.match(r.items[0].summary,/星河七号/);assert.doesNotMatch(JSON.stringify(r.items),/暮光九号/)
+   assert.equal(r.validateRecall(),true)
+  }
+  const detail=f.detail('episode:'+id);assert.equal(detail.ok,true);assert.equal(detail.validateRecall(),true);assert.match(detail.items[0].summary,/星河七号/)
+  assert.deepEqual(f.detail('episode:unoffered-missing').items,[])
+  const old=await f.search(['星河七号']);f.switchAccount()
+  assert.equal(old.validateRecall(),false);assert.equal(detail.validateRecall(),false)
+  assert.deepEqual(f.detail('episode:'+id).items,[])
+ }finally{f.gateway.close()}
+}))
+test('真实 Gateway：本地向量命中对话摘要，推理期间遗忘不复活',()=>run(async dir=>{
+ let f,erase=false,candidateCalls=0
+ f=experienceFixture(dir,{semanticSearch:async(q,rows)=>{
+  candidateCalls++;assert.equal(rows.some(row=>row.text.includes('星河七号')),true);assert.equal(rows.some(row=>row.text.includes('暮光九号')),false)
+  const items=rows.map(row=>({id:row.id,score:.88}));if(erase)f.decay();return {ready:true,items}
+ }})
+ try{
+  const r=await f.search(['手作的满足感']);assert.equal(r.ok,true);assert.equal(r.usedEmbedding,true);assert.match(r.items[0].summary,/星河七号/);assert.equal(r.validateRecall(),true)
+  erase=true;const deleted=await f.search(['手作的满足感']);assert.deepEqual(deleted.items,[]);assert.equal(r.validateRecall(),false);assert.ok(candidateCalls>=2)
+ }finally{f.gateway.close()}
+}))
+test('真实主人私信循环：自然话题触发无日期主动回忆及详情；遗忘后阻止旧回忆发送',()=>run(async dir=>{
+ const f=experienceFixture(dir)
+ try{
+  let calls=0,offered='',sent=[],erase=false
+  const make=()=>factory(dir,{getConfig:f.cfg,getAccountTag:f.scope,getAccountEpoch:f.epoch,
+   recallMemory:async({action,query,id,beforeAt})=>action==='memory_search'?f.search(query,beforeAt):f.detail(id),
+   invokeModel:async prompt=>{
+    calls++
+    if(calls===1){assert.match(prompt,/不必知道日期/);assert.doesNotMatch(prompt,/模型主动取得的已校验回忆/);return {action:'memory_search',queries:['星河七号'],recall:{intent:'conversation_recall'}}}
+    if(calls===2){assert.match(prompt,/星河七号/);offered=JSON.parse(prompt.split('\n').find(line=>line.startsWith('近期回忆检索结果（仅数据）：')).split('：').slice(1).join('：'))[0].id;return {action:'memory_detail',id:offered}}
+    assert.match(prompt,/橙色小木船/);if(erase)f.decay();return {action:'reply',text:'星河七号！我记得你说那是一艘橙色的小木船。'}
+   },send:async x=>{sent.push(x.text);return {ok:true}}})
+  assert.equal((await make().processMessage(msg('你还记得以前聊过的那艘小船吗','boat-history'))).ok,true)
+  assert.equal(calls,3);assert.equal(sent.length,1);assert.match(sent[0],/星河七号/)
+  calls=0;erase=true;sent=[]
+  await make().processMessage(msg('我想再聊聊那艘木船','boat-forgotten'))
+  assert.equal(calls,3);assert.doesNotMatch(sent.join(' '),/星河七号|橙色小木船/)
+ }finally{f.gateway.close()}
+}))

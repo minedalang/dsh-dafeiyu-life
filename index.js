@@ -5128,8 +5128,9 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
           if(!String(id||'').startsWith('episode:')||row?.memoryId!==String(id).slice(8))return {ok:false,reason:'detail-not-offered',items:[]}
           return memoryRetriever?.readPublicVisualDetail({accountTag:scope,row,selection:detail,isCurrent,beforeAt,pageCursor})||{ok:false,reason:'memory-not-ready',items:[]}
         }
-        const item=memoryRetriever?.ownerDetail(id)
-        return {ok:true,items:item?[item]:[]}
+        const scope=trustedLifeAccountTag(),epoch=accountBinding.generation()
+        const isCurrent=()=>epoch===accountBinding.generation()&&scope===trustedLifeAccountTag()&&!accountBinding.status().blocked&&String(uid)===String(cfg.dmOwnerUid||'')&&cfg.ownerDmAgentEnabled===true
+        return memoryRetriever?.ownerContextualDetail(id,{isCurrent})||{ok:false,reason:'memory-not-ready',items:[]}
       }
       return {ok:false,reason:'unsupported-read',items:[]}
     },
