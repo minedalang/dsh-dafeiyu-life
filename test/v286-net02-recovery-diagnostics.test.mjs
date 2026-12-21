@@ -28,7 +28,7 @@ test('NET-02 two-hour observation survives restart; each completed list read low
   state=make().status();assert.equal(state.dmListRateLevel,2);assert.equal(state.dmListLastDecayAt,0);assert.equal(state.dmListDecayEligibleAt,now)
   await assert.rejects(()=>listSessions(cred,{readBudget:make()}),e=>e.reason==='dm-list-interval')
   assert.equal(calls,1,'malformed reply still consumes the original request token')
-  now+=30*M;payload={session_list:[]};assert.deepEqual(await listSessions(cred,{readBudget:make()}),[])
+  now+=30*M;payload={session_list:[],has_more:0};assert.deepEqual(await listSessions(cred,{readBudget:make()}),[])
   state=make().status();assert.equal(state.dmListRateLevel,1);assert.equal(state.dmListLastDecayAt,now);assert.equal(state.dmListDecayEligibleAt,latest+2*H)
   make().noteSuccess('dm-messages');assert.equal(make().status().dmListRateLevel,1)
   now+=29*M;await assert.rejects(()=>listSessions(cred,{readBudget:make()}),e=>e.reason==='dm-list-interval')
@@ -47,7 +47,7 @@ test('NET-02 highest level recovers one step per parsed list after two hours; ne
  for(const kind of ['dm-list','dm-unread','dm-messages']){make().noteError(Error('HTTP 200 code=-509'),kind);now+=30*M}
  const latest=now-30*M,eligible=latest+2*H
  const original=globalThis.fetch;let calls=0;let code=0
- globalThis.fetch=async()=>{calls++;return new Response(JSON.stringify({code,data:{session_list:[]}}),{status:200})}
+ globalThis.fetch=async()=>{calls++;return new Response(JSON.stringify({code,data:{session_list:[],has_more:0}}),{status:200})}
  const read=()=>listSessions({sessdata:'fixture'},{readBudget:make()})
  try{
   now=eligible-30*M;await read();assert.equal(make().status().dmListRateLevel,3)

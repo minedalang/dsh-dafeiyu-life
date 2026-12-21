@@ -94,7 +94,7 @@ test('DM HTTP adapter charges each actual request through shared budget; limit n
   let calls=0,time=1_800_000_000_000
   globalThis.fetch=async url=>{
     calls++
-    if(String(url).includes('get_sessions'))return new Response(JSON.stringify({code:0,data:{session_list:[]}}),{status:200})
+    if(String(url).includes('get_sessions'))return new Response(JSON.stringify({code:0,data:{session_list:[],has_more:0}}),{status:200})
     return new Response(JSON.stringify({code:0,data:{messages:[]}}),{status:200})
   }
   try{

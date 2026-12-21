@@ -1053,3 +1053,4 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code ownerDmFirstContext184 | index.js | getOwnerContinuityContext:({uid,query='',allowMainSession,mainContextAvailable,mainContextSessionId,mainContextIsCurrent})=>
 %% @code ownerDmFirstContext184 | lib/main-session-bridge.mjs | return {available:true,lines:projectConversationLines(rows,{turns,maxChars}),sessionId:c.id,isCurrent}
 %% @code ownerDmFirstContext184 | lib/owner-dm-agent.mjs | const mainContextIsCurrent=
+%% 当前私信恢复：稳定空闲全量核对默认60分钟，无新增轮询或WS请求；合法列表行仍入原详情队列，仅整数 has_more=0 且结构完整允许全量结算。同账号代际较新待处理元数据不被旧刷新覆盖；历史页适配器未接入自动历史补拉。

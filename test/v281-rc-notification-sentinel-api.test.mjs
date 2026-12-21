@@ -68,7 +68,7 @@ test('notification and DM readers stop queued, revoked and stale successful read
   const cases=[
     ['dm-unread',opts=>readPrivateUnreadCounts(cred,opts),{follow_unread:1,unfollow_unread:0,dustbin_unread:0}],
     ['social-unread',opts=>readInteractionUnreadCounts(cred,opts),{reply:1,at:0}],
-    ['dm-list',opts=>listSessions(cred,opts),{session_list:[]}],
+    ['dm-list',opts=>listSessions(cred,opts),{session_list:[],has_more:0}],
     ['dm-messages',opts=>fetchMsgs(cred,42,10,opts),{messages:[]}],
   ]
   for(const [kind,read,data] of cases){
@@ -107,7 +107,7 @@ test('DM discovery accepts an explicit empty list but does not clear obligations
  }
  for(const session_list of [null,[]]){
   const budget=budgetSpy()
-  await withFetch(async()=>response({code:0,data:{session_list}}),async()=>assert.deepEqual(await listSessions(cred,{readBudget:budget}),[]))
+  await withFetch(async()=>response({code:0,data:{session_list,has_more:0}}),async()=>assert.deepEqual(await listSessions(cred,{readBudget:budget}),[]))
   assert.deepEqual(budget.calls.filter(x=>x[0]==='success'),[['success','dm-list']])
  }
 })

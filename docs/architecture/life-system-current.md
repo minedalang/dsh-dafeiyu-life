@@ -1577,3 +1577,12 @@ MainSessionBridge 的内部 `readOwnerExpression` 复用原账号/本地主人 s
 ### §7.151 私域认识的统一选择及自然联系
 
 在纯私域到期或已经自主选择独处的原时窗内，既有清晰来源公开反思与独立长期主观认识先各自经原证明、可见性、来源状态与账号检查，再经 `lifeReflection.privateInsightContext` 共用原两条预算，按原 reviewedAt / ID 顺序选择，无私人类别配额、修订加权或额外模型。宿主 `getLifePrivateRecognitionContexts` 使用精确已交付 ID/证明再次读取；原类型语义保持，证明/来源 ID/排序时间不发给模型。只有原私域认识 ID 才可用既有修订/放下协议；私域修改仍受限、不会把原经历变成另一件事实，也不把想法变待办。原普通混合只参考既有合格非受限认识和可选新增想法，不读取旧私域内容；独立公开措辞、搜索、社交、任务及主人私域四条预算不变。自然提示链接经历、独立想法、当前感受与认识，允许什么都不改。详见 [统一 Life 审计 §8](2.8.7-life-autonomy-root-audit.md#8-7151-自主想法来源经历长期认识与未来生活的连续性)。
+
+
+### 私信完整列表低频核对与历史缺口恢复
+
+稳定空闲时 `get_sessions` 完整列表一致性核对新装默认 60 分钟，首次安全基线、未完成发现缺口及恢复仍可按原调度和共享门禁提前执行。默认 10 分钟的是 HTTP 未读计数哨兵，并非列表频率；正常列表最小间隔 10 分钟，限流观察期间至少 30 分钟。WebSocket 收帧、心跳、已核验 UID 提示继续沿原接收及定向详情链，不新增定时器、重连或 `get_session` 调用。
+
+`lib/dm.mjs:listSessions` 只把结构合法且明确返回整数 `has_more=0` 的列表作为完整发现证据，合法部分行仍入原队列，未知/未结束标记不推进游标、不得清除发现缺口或降低自适应保护。原 `dm-detail-queue` 的同账号同代际待处理较新元数据优先于刷新中的旧列表；被隔离的 UID 不恢复，详情回执及原持久结算不变。当前未增加列表翻页请求，未证实完整多页发现。
+
+`fetchMsgsPage` 仅恢复了历史分页读取适配器：沿用原消息解析、作用域和 dm-messages 预算，验证排除式 end_seqno、整数序号、页序及 has_more；旧 fetchMsgs 数组接口不变。社区接口资料（非官方实机证据）：https://gitea.s1f.ren/shiran/bilibili-API-collect/commit/a93ba99be35ba223d338b8b529df54efeffbe50b 与 https://gitea.s1f.ren/shiran/bilibili-API-collect/src/commit/d0f6de0b4fde3d3cfed49b0a5c5bb423de140ab6/docs/message/private_msg.md 。资料也提示撤回消息可能仍存在于历史响应，生产接线前须确认可见性/撤回语义，不能恢复已撤回或遗忘的正文。未接入自动历史分页、持久断点或记忆；历史不得进入新消息回复/生活唤醒，后续必须通过原经历 Gateway 并保留真实未覆盖范围。

@@ -44,7 +44,7 @@ test('DM list cannot be re-polled before 10m across process object restarts; det
 
 test('an actual HTTP adapter list read respects durable gap, manual or auto caller cannot bypass it',async()=>{
   const dir=work(),oldFetch=globalThis.fetch;let now=1_800_000_000_000,calls=0
-  globalThis.fetch=async()=>{calls++;return new Response(JSON.stringify({code:0,data:{session_list:[]}}))}
+  globalThis.fetch=async()=>{calls++;return new Response(JSON.stringify({code:0,data:{session_list:[],has_more:0}}))}
   try{
     const budget=()=>createBiliReadBudget({dataDir:dir,now:()=>now,logger})
     await listSessions(cred,{readBudget:budget()})

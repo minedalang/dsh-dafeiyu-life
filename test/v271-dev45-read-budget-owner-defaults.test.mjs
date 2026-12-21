@@ -59,7 +59,7 @@ test('shared budget cooldown prevents scheduler from starting another DM poll an
 })
 test('scheduler reports observed DM-list/detail requests instead of only the check interval',async()=>{
  const dir=tmp(),old=globalThis.fetch;let now=t
- globalThis.fetch=async url=>String(url).includes('single_unread')?json({code:0,data:{follow_unread:0,unfollow_unread:0,dustbin_unread:0}}):String(url).includes('get_sessions')?json({code:0,data:{session_list:[]}}):json({code:0,data:{messages:[]}})
+ globalThis.fetch=async url=>String(url).includes('single_unread')?json({code:0,data:{follow_unread:0,unfollow_unread:0,dustbin_unread:0}}):String(url).includes('get_sessions')?json({code:0,data:{session_list:[],has_more:0}}):json({code:0,data:{messages:[]}})
  try{
   const budget=makeBudget(dir,()=>now)
   const scheduler=createInteractionScheduler({dataDir:dir,readBudget:budget,now:()=>now,

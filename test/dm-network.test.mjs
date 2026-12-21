@@ -389,7 +389,7 @@ test('DM body errors and missing platform status are distinguishable without exp
  try{
   globalThis.fetch=async()=>{calls++;return {status:200,json:async()=>{throw new SyntaxError('SECRET_BODY')}}};
   await assert.rejects(listSessions(cred,{readBudget:budget}),e=>/不是有效 JSON/.test(e.message)&&!e.message.includes('SECRET_BODY'));assert.equal(calls,1);assert.equal(observations[0].status,200);
-  globalThis.fetch=async()=>({status:200,json:async()=>({data:{session_list:[]}})});await assert.rejects(listSessions(cred,{readBudget:budget}),/缺少有效平台状态码/);
+  globalThis.fetch=async()=>({status:200,json:async()=>({data:{session_list:[],has_more:0}})});await assert.rejects(listSessions(cred,{readBudget:budget}),/缺少有效平台状态码/);
   globalThis.fetch=async()=>({status:429,json:async()=>{throw new SyntaxError('SECRET_BODY')}});await assert.rejects(listSessions(cred,{readBudget:budget}),/HTTP 429/);assert.ok(errors.includes('HTTP 429'));
   globalThis.fetch=async()=>({status:200,json:async()=>{throw Object.assign(Error('terminated'),{code:'UND_ERR_SOCKET'})}});await assert.rejects(listSessions(cred,{readBudget:budget}),/UND_ERR_SOCKET/);assert.ok(errors.includes('terminated'));
  }finally{globalThis.fetch=original}
@@ -452,7 +452,7 @@ test('完整发现失败仅报告字段类别，不结算读取或推进游标',
    assert.equal(success,0);assert.equal(cursor,0)
   }
   let success=0,cursor=0
-  globalThis.fetch=async()=>({status:200,json:async()=>({code:0,data:{session_list:[valid]}})})
+  globalThis.fetch=async()=>({status:200,json:async()=>({code:0,data:{session_list:[valid],has_more:0}})})
   assert.equal((await listSessions({sessdata:'PRIVATE_COOKIE'},{readBudget:{acquire(){},noteSuccess(){success++}},onSessionCursor(ts){cursor=ts}})).length,1)
   assert.equal(success,1);assert.equal(cursor,123)
  }finally{globalThis.fetch=original}

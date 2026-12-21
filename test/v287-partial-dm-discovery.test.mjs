@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,readFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {listSessions,readNewSessions} from '../lib/dm.mjs'
+import {listSessions,readNewSessions,fetchMsgsPage,fetchMsgs} from '../lib/dm.mjs'
 import {createDmDetailQueue} from '../lib/dm-detail-queue.mjs'
 import {createDmPollCursor} from '../lib/dm-poll-cursor.mjs'
 import {collectDmInbox} from '../lib/dm-inbox.mjs'
@@ -34,7 +34,7 @@ test('partial list isolates malformed/unsafe and both duplicate UIDs; legacy str
  assert.doesNotMatch(coverage.diagnostic,/PRIVATE|9007199254740992/)
  assert.equal(success,0);assert.equal(cursor,0)
  await assert.rejects(listSessions(credential,options),/duplicate_talker_id/)
- data={session_list:[row(43),row('47')]}
+ data={session_list:[row(43),row('47')],has_more:0}
  assert.equal((await listSessions(credential,{...options,onListCoverage:c=>coverage=c})).length,2)
  assert.deepEqual(coverage,{complete:true,rejectedRows:0,excludedUids:[],diagnostic:''})
  assert.equal(success,1);assert.equal(cursor,stamp*1000)
@@ -56,7 +56,7 @@ test('partial list isolates malformed/unsafe and both duplicate UIDs; legacy str
  data={};coverage=null
  await assert.rejects(listSessions(credential,{...options,onListCoverage:c=>coverage=c}),/未将缺失列表解释为空/)
  assert.equal(coverage,null)
- data={session_list:null}
+ data={session_list:null,has_more:0}
  assert.deepEqual(await listSessions(credential,{...options,onListCoverage:c=>coverage=c}),[])
  assert.equal(coverage.complete,true);assert.equal(success,2)
 })
@@ -103,12 +103,12 @@ function bindPoll(deps){return new Function(...Object.keys(deps),'return ({'+wra
 
 test('production host discovery + original queue, cursor, Life reply and scheduler: partial baseline, valid reply, restart, complete recovery',async t=>{
  const d=root(t)
- let clock=stamp,wire=[],deltaWire=[],q,c,engine,scheduler,models=0,lists=0,deltaReads=0
+ let clock=stamp,wire=[],listMore=0,deltaWire=[],q,c,engine,scheduler,models=0,lists=0,deltaReads=0
  const remote=new Map(),reads=[],sent=[],logs=[]
  const cfg={enabled:true,masterEnabled:true,dmWatch:true,dmSentinelMinutes:10,dmReconciliationMinutes:60,dmActivePollEnabled:false,dmOwnerPollEnabled:false,whitelist:['43','47','48','49'],whitelistCooldownSeconds:0,p6Enabled:false,commentWatchReplies:false,commentAtEnabled:false,dmDetailSpacingMs:1}
  const now=()=>clock,budget=createBiliReadBudget({dataDir:d,now,logger:quiet})
  const oldFetch=globalThis.fetch
- globalThis.fetch=async url=>{const u=new URL(url);const delta=u.pathname.endsWith('/new_sessions');if(delta)deltaReads++;else{assert.match(u.pathname,/get_sessions/);lists++}return {status:200,json:async()=>({code:0,data:delta?{session_list:deltaWire,has_more:0}:{session_list:wire}})}}
+ globalThis.fetch=async url=>{const u=new URL(url);const delta=u.pathname.endsWith('/new_sessions');if(delta)deltaReads++;else{assert.match(u.pathname,/get_sessions/);lists++}return {status:200,json:async()=>({code:0,data:delta?{session_list:deltaWire,has_more:0}:{session_list:wire,has_more:listMore}})}}
  t.after(()=>{globalThis.fetch=oldFetch})
  const accountBinding={generation:()=>scope.generation,enterPlatformOperation:()=>()=>{},assertReady(){}}
  function setup(){
@@ -138,7 +138,7 @@ test('production host discovery + original queue, cursor, Life reply and schedul
  const waitIdle=async()=>{for(let i=0;i<200&&scheduler.status().working;i++)await new Promise(r=>setTimeout(r,5));assert.equal(scheduler.status().working,false)}
  const add=(uid,key,ts=clock)=>remote.set(uid,[{fromMe:false,key,ts:ts>=1e11?Math.floor(ts/1000):ts,text:'真实来信',kind:1}])
  try{
-  add('43','baseline');wire=[row(43,clock),row(0)]
+  add('43','baseline');wire=[row(43,clock)];listMore=1
   setup();scheduler.start();await waitIdle()
   assert.deepEqual(reads,['43']);assert.equal(await engine.needsBootstrap(),true);assert.equal(models,0)
   assert.equal(q.hasFullDiscoveryGap(scope),true);assert.equal(q.readDiscoveryCursor(scope),null)
@@ -147,7 +147,7 @@ test('production host discovery + original queue, cursor, Life reply and schedul
   assert.equal(scheduler.status().sentinels.private.bootstrapped,false)
   await scheduler.tick();assert.equal(lists,1,'no bypass of original list floor')
   // A valid full response completes the baseline; no old message is replayed.
-  clock+=61*60_000;wire=[row(43,stamp)]
+  clock+=61*60_000;wire=[row(43,stamp)];listMore=0
   await scheduler.tick();assert.equal(await engine.needsBootstrap(),false)
   assert.equal(q.hasFullDiscoveryGap(scope),false);const baselineCursor=q.readDiscoveryCursor(scope)
   assert.equal(baselineCursor,stamp*1000);assert.equal(models,0)
@@ -199,4 +199,96 @@ test('production host discovery + original queue, cursor, Life reply and schedul
   assert.ok(logs.some(x=>x.includes('私信会话列表部分覆盖')))
   assert.doesNotMatch(logs.filter(x=>x.includes('私信会话列表部分覆盖')).join('\n'),/PRIVATE_BODY|PRIVATE_COOKIE/)
  }finally{await scheduler?.closeAndWait()}
+})
+
+
+test('only explicit integer has_more=0 certifies full list coverage; valid rows still flow without extra requests',async t=>{
+ let data,requests=0,coverage,success=0,cursor=0
+ endpoint(t,()=>{requests++;return data})
+ const options={readBudget:{acquire(){},noteSuccess(){success++}},onSessionCursor(ts){cursor=ts},onListCoverage:c=>coverage=c}
+ for(const more of [1,false,'0',null,undefined]){
+  data={session_list:[row(43)],...(more===undefined?{}:{has_more:more})}
+  assert.deepEqual((await listSessions(credential,options)).map(r=>r.uid),[43])
+  assert.equal(coverage.complete,false);assert.equal(coverage.rejectedRows,0)
+  assert.match(coverage.diagnostic,/分页/);assert.equal(success,0);assert.equal(cursor,0)
+ }
+ data={session_list:[row(43)],has_more:0}
+ await listSessions(credential,options)
+ assert.equal(coverage.complete,true);assert.equal(success,1);assert.equal(cursor,stamp*1000)
+ assert.equal(requests,6)
+})
+
+test('older complete list cannot overwrite durable pending metadata from an earlier full list',async t=>{
+ const d=root(t),q=createDmDetailQueue({dataDir:d})
+ const fresh={uid:'43',lastTs:Math.floor(stamp/1000),unread:2}
+ const old={uid:'43',lastTs:fresh.lastTs-1,unread:1}
+ const initial=q.setSnapshot(scope,1,[fresh])
+ q.select(initial.sessions,1,{scope})
+ const stale=q.setSnapshot(scope,2,[old])
+ assert.equal(stale.sessions[0].lastTs,fresh.lastTs)
+ assert.equal(stale.sessions[0].unread,2)
+ q.beginCompletionBatch(scope)
+ const seen=[]
+ await collectDmInbox({sessions:stale.sessions,ownUid:own,detailQueue:q,discoveryScope:scope,stageQueueCompletion:true,
+  readConversation:async()=>[
+   {key:'one',fromMe:false,ts:fresh.lastTs-1,text:'a',kind:1},
+   {key:'two',fromMe:false,ts:fresh.lastTs,text:'b',kind:1}],
+  onRead:s=>seen.push(s.lastTs),logger:quiet})
+ q.commitCompleted(scope)
+ assert.deepEqual(seen,[fresh.lastTs]);assert.equal(q.hasPending('43'),false)
+})
+
+test('restarted queue preserves newer metadata but never imports it into another generation or excluded row',t=>{
+ const d=root(t),q=createDmDetailQueue({dataDir:d})
+ const fresh={uid:'43',lastTs:10,unread:2},old={uid:'43',lastTs:9,unread:1}
+ q.select(q.setSnapshot(scope,1,[fresh]).sessions,1,{scope})
+ const reopened=createDmDetailQueue({dataDir:d})
+ assert.equal(reopened.setSnapshot(scope,2,[old]).sessions[0].lastTs,10)
+ assert.equal(reopened.setSnapshot(scope,3,[old],{incomplete:true,excludedUids:['43']}).sessions.length,0)
+ assert.equal(reopened.setSnapshot({...scope,generation:2},4,[old]).sessions[0].lastTs,9)
+})
+
+
+test('historical detail adapter uses the original read lane and an exclusive numeric sequence boundary',async t=>{
+ const original=globalThis.fetch;let requests=[],success=0
+ const message=n=>({msg_seqno:n,msg_type:1,sender_uid:43,timestamp:Math.floor(stamp/1000),content:'{"content":"fixture"}'})
+ let data={messages:[message(12),message(11)],has_more:1}
+ globalThis.fetch=async url=>{requests.push(new URL(url));return {status:200,json:async()=>({code:0,data})}}
+ t.after(()=>globalThis.fetch=original)
+ const options={readBudget:{acquire(kind){assert.equal(kind,'dm-messages')},noteSuccess(kind){assert.equal(kind,'dm-messages');success++}},isCurrent:()=>true}
+ const first=await fetchMsgsPage(credential,43,50,options)
+ assert.deepEqual(first.messages.map(m=>m.key),['seq:11','seq:12'])
+ assert.deepEqual([first.complete,first.nextEndSeqno,first.oldestSeqno,first.newestSeqno],[false,11,11,12])
+ assert.equal(requests[0].searchParams.has('end_seqno'),false)
+ data={messages:[message(10),message(9)],has_more:0}
+ const last=await fetchMsgsPage(credential,43,50,{...options,endSeqno:first.nextEndSeqno})
+ assert.equal(requests[1].searchParams.get('end_seqno'),'11')
+ assert.deepEqual(last.messages.map(m=>m.key),['seq:9','seq:10'])
+ assert.equal(last.complete,true);assert.equal(last.nextEndSeqno,null)
+ assert.equal(success,2)
+ // Legacy callers retain their array shape and do not require pagination metadata.
+ data={messages:[message(10)]}
+ assert.deepEqual((await fetchMsgs(credential,43,50,options)).map(m=>m.key),['seq:10'])
+ assert.equal(success,3)
+})
+
+test('historical page rejects missing terminal evidence, unsafe sequence, non-progress and wrong wire order',async t=>{
+ const original=globalThis.fetch;let requests=0,success=0
+ const m=n=>({msg_seqno:n,msg_type:1,sender_uid:43,timestamp:Math.floor(stamp/1000),content:'{}'})
+ let data
+ globalThis.fetch=async()=>{requests++;return {status:200,json:async()=>({code:0,data})}}
+ t.after(()=>globalThis.fetch=original)
+ const options={readBudget:{acquire(){},noteSuccess(){success++}},endSeqno:11}
+ for(const fake of [{messages:[m(10)]},{messages:[m(10)],has_more:false},{messages:[],has_more:1},
+  {messages:[m(11)],has_more:1},{messages:[m(9),m(10)],has_more:1},
+  {messages:[m(Number.MAX_SAFE_INTEGER+1)],has_more:0},{messages:[{...m(10),msg_seqno:undefined,msg_key:10}],has_more:0}]){
+  data=fake
+  await assert.rejects(fetchMsgsPage(credential,43,50,options),e=>e.code==='dm-detail-invalid-window')
+  assert.equal(success,0)
+ }
+ await assert.rejects(fetchMsgsPage(credential,43,50,{...options,endSeqno:'11'}),/游标无效/)
+ assert.equal(requests,7)
+ data={messages:[],has_more:0}
+ assert.deepEqual(await fetchMsgsPage(credential,43,50,options),{messages:[],complete:true,nextEndSeqno:null,oldestSeqno:null,newestSeqno:null})
+ assert.equal(success,1)
 })
