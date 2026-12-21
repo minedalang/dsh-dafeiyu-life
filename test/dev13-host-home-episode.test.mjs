@@ -77,7 +77,9 @@ test('primary Life prompt presents one coherent optional thought and action cont
  assert.doesNotMatch(captured,/只填所选动作需要的动作字段|可选私域侧车例外/)
  assert.match(captured,/所选动作的准确字段和本轮可选私人想法字段可以放在同一个对象/)
  assert.match(captured,/【本轮完整回答：生活选择与自己的想法】/)
- assert.match(captured,/完整格式例[^\n]*\{"action":"consider_inner_life","current_thought":/)
+ assert.doesNotMatch(captured,/完整格式例|"action":"[^"]+","(?:current_thought|intention_updates)"/)
+ assert.ok(captured.indexOf('"lifeState":')<captured.indexOf('【此刻的生活方向】'))
+ assert.match(captured,/【即时想法（可选）】[\s\S]*【此刻的生活方向】/)
  assert.equal((captured.match(/"lifeState":/g)||[]).length,1,'当前模拟状态不重复')
  assert.match(captured,/current_thought/)
  assert.match(captured,/intention_updates/)
@@ -942,6 +944,8 @@ test('CP4 same seven current feelings reach primary and continuation without his
  assert.equal(r.prompts.length,2)
  for(const p of r.prompts){
   assert.ok(p.includes('"lifeState":'+JSON.stringify(state)))
+  assert.ok(p.indexOf('"lifeState":')<p.indexOf('【此刻的生活方向】'))
+  assert.equal(p.split('"lifeState":').length,2)
   assert.ok(!p.includes('PRIVATE_EMOTION_HISTORY'))
  }
  const {continuationPrompt}=await import('../lib/life-continuation.mjs')
@@ -963,13 +967,11 @@ test('Episode thought contract is early-context and one optional complete answer
  assert.ok(scoped.indexOf('FIXTURE_THOUGHT')<scoped.indexOf('publicInterests'))
  assert.doesNotMatch(plain,/FIXTURE_THOUGHT|本轮完整回答：生活选择与自己的想法/)
  assert.match(scoped,/两个可选字段可以独立使用或全部省略/)
- const examples=scoped.split('\n').filter(line=>line.startsWith('完整格式例')).map(line=>JSON.parse(line.split('）：')[1]))
- assert.equal(examples.length,2)
- assert.deepEqual(Object.keys(examples[0]),['action','current_thought'])
- assert.deepEqual(Object.keys(examples[1]),['action','intention_updates'])
- assert.ok(examples.every(example=>example.action==='stop'))
- assert.equal(typeof examples[0].current_thought,'string')
- assert.equal(examples[1].intention_updates[0].op,'retain')
+ assert.match(scoped,/FIXTURE_THOUGHT[\s\S]*【此刻的生活方向】/)
+ const contract=scoped.split('【本轮完整回答：生活选择与自己的想法】')[1].split('当前合法行动菜单：')[0]
+ assert.match(contract,/current_thought（可选顶层字段）.*字符串.*省略沿用.*null.*不会自动存档/)
+ assert.match(contract,/intention_updates（可选顶层字段）.*数组.*retain.*text/)
+ assert.doesNotMatch(contract,/完整格式例|"action"|consider_inner_life|stop|skip/)
  assert.deepEqual(JSON.parse(scoped.split('当前合法行动菜单：').at(-1)),menu)
  assert.doesNotMatch(scoped,/独立动作只写该动作实际需要的字段/)
 })
@@ -2402,7 +2404,7 @@ for(const mode of ['keep','rewrite','discard','budget','invalid-private','invali
   getOwnerChatReadiness:()=>({eligible:true,idleEligible:true,idleSourceKey:scope+':idle:fixture'})
  },reply:({p,store,revokeGeneration})=>{
   if(!p.startsWith('【Life 自主选择后的私域独处】')){
-   assert.match(p,/而非对生活行为的理由/);assert.match(p,/不必把每个念头变成以后要做/)
+   assert.match(p,/和这件事相关或无关的念头/);assert.match(p,/不必解释选择、得出结论或变成计划/)
    storedBefore=store.retainedThoughts(scope)
    return {action:'consider_inner_life',deepen_inner_life:true,intention_updates:mode==='invalid-draft'?[{op:'retain',text:draft,unexpected:true}]:mode==='no-auto-revise'?[{op:'release',id:storedBefore[0].id}]:[{op:'retain',text:draft}]}
   }
@@ -2467,7 +2469,7 @@ test('普通公开交流方向从已核验旧生活片段进入原创评论原�
  assert.equal(r.events.status().timeline.find(x=>x.action==="socialize_public")?.action,'socialize_public')
 }))
 
-for(const mode of ['expire','release','renew','invalid','invalid-second','revoke','restart'])test('instant private thought follows only its chain and next ordinary choice: '+mode,()=>temp(async dir=>{
+for(const mode of ['expire','release','renew','invalid','invalid-second','revoke','restart'])test('instant private thought continues across ordinary choices within its active scope: '+mode,()=>temp(async dir=>{
  const thought='那段光影忽然让我想起清晨的水雾',changed='现在反而想留神水面的反光'
  let call=0
  const r=innerLifeRig(dir,{seed:false,reply:({p,revokeGeneration})=>{
@@ -2918,4 +2920,113 @@ test('private model backoff survives a cold planner reopen and subsequent valid 
  assert.equal((await second.planner.tick()).result,'inner-life-considered')
  assert.equal(second.calls,1)
  assert.equal(second.planner.status().modelFailureStreak,0);assert.equal(second.planner.status().modelRetryAt,0)
+}))
+
+test('ordinary Life owner continuity refreshes owner memory permission at the live evidence boundary',()=>temp(async dir=>{
+ const cfg={...config(),mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:30}
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>scope,getConfig:()=>cfg,now:()=>T})
+ try{
+  assert.equal(gateway.recordEvents([{kind:'private-social',key:'private:owner-dm:'+'1'.repeat(20),source:'owner-dm',visibility:'owner-private',subjectUid:'owner',accountTag:scope,sensitivity:'low',privacyReviewed:true,text:'我和主人讨论过星空观测、星图辨识与天文摄影。',at:T-1000}]).added,1)
+  const host=readFileSync(new URL('../index.js',import.meta.url),'utf8'),start=host.indexOf('    getLifeOwnerContinuityContext:('),end=host.indexOf('    getLifeQuietOwnerExperiences:',start)
+  let enabled=true
+  const refreshCfg=()=>{cfg.mainSessionMemoryEnabled=enabled}
+  const adapter=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','refreshCfg','return ({'+host.slice(start,end)+'})')(cfg,{generation:()=>0,status:()=>({blocked:false})},()=>scope,{current:()=>true},gateway,refreshCfg).getLifeOwnerContinuityContext
+  const offer=adapter({accountTag:scope,query:'星空'});assert.ok(offer?.isCurrent())
+  enabled=false
+  assert.equal(offer.isCurrent(),false)
+  assert.equal(adapter({accountTag:scope}),null)
+ }finally{gateway.close()}
+}))
+
+for(const lane of ['primary','episode'])for(const mode of ['first','alongside','stop','forget-before-choice','forget-after-choice','rejected','unknown','budget']){
+ test('same-decision retained thought in private topic selection: '+lane+' '+mode,()=>temp(async dir=>{
+  const thought='我有点惦记梦里那片蓝光',old='还在琢磨旧唱片里的沙沙声',topics=['潮汐规律研究','海洋生物冷光现象']
+  let r,publicPrompt='',privateData,selected=false,forgotten=false,storedId=''
+  const search={action:'search_public_topic',intention_updates:[{op:'retain',text:thought}]}
+  const forget=()=>{
+   const row=r.store.retainedThoughts(scope).find(x=>x.text===thought)
+   if(row)forgotten=r.store.updateThoughts({accountTag:scope,offered:[row],updates:[{op:'release',id:row.id}],isCurrent:()=>true}).ok
+  }
+  const failed=['unknown','rejected'].includes(mode)
+  r=rig(dir,{native:true,thoughtSupport:!failed,seedThoughts:mode==='alongside'?[old]:[],
+   searchMemory:failed?{getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:()=>{
+    if(mode==='unknown')throw Error('persistence unavailable')
+    return {ok:false,reason:'life-opportunities-ledger-busy'}
+   }}:{},
+   primaryChoice:()=>lane==='primary'?search:{action:'browse_home'},
+   onContinuationPrompt:(p,action,id)=>{
+    if(lane==='episode'&&!selected){selected=true;return {...search,id}}
+    return {action:'stop',stopReasonCode:'rest'}
+   },
+   onSearchPrompt:p=>{
+    publicPrompt=p;storedId=r.store.retainedThoughts(scope).find(x=>x.text===thought)?.id
+    if(mode==='forget-before-choice')forget()
+    return failed||mode.startsWith('forget-')?{action:'search',topic:topics[0]}:{action:'search',topics}
+   },
+   onPrivateSearchChoice:(p,data)=>{
+    privateData=data
+    if(mode==='forget-after-choice')forget()
+    return mode==='stop'?{action:'stop'}:{action:'search',topic:mode==='forget-after-choice'?topics[0]:topics[1]}
+   }})
+  if(mode==='budget')r.cfg.autonomousPlannerDailyLimit=lane==='primary'?2:3
+  const out=await r.planner.tick(),branch=r.store.intentions({includeClosed:true,limit:20}).find(x=>x.source==='self-public-search')
+  assert.ok(!JSON.stringify(out).includes(thought))
+  assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),failed||forgotten?[]:mode==='alongside'?[old,thought]:[thought])
+  if(mode==='budget')assert.equal(publicPrompt,'')
+  else{
+   assert.ok(publicPrompt);assert.ok(!publicPrompt.includes(thought)&&!publicPrompt.includes(old))
+   if(!failed){assert.ok(storedId);assert.ok(!publicPrompt.includes(storedId))}
+  }
+  if(mode.startsWith('forget-'))assert.equal(forgotten,true)
+  if(failed||mode==='budget'||mode==='forget-before-choice')assert.equal(privateData,undefined)
+  else{
+   assert.deepEqual(privateData?.retainedThoughts,mode==='alongside'?[{text:thought},{text:old}]:[{text:thought}])
+   assert.deepEqual(privateData.publicTopicCandidates,mode==='forget-after-choice'?[topics[0]]:topics)
+  }
+  const expected=failed?topics[0]:['first','alongside'].includes(mode)?topics[1]:undefined
+  assert.equal(branch?.topic,expected)
+  assert.deepEqual(r.calls,[...(lane==='episode'?['home']:[]),...(expected?['search']:[])])
+ }))
+}
+
+test('omission during chosen deepening records the actual carried thought without writing its text',()=>temp(async dir=>{
+ let r
+ const thought='还想听一会儿窗外的雨声'
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>r?.clock||T})
+ r=innerLifeRig(dir,{seed:false,extra:{beginDecisionTrace:o=>trace.begin(o),
+   getOwnerChatReadiness:()=>({eligible:true,idleEligible:true,idleSourceKey:scope+':idle:fixture'})},
+  reply:({p})=>p.startsWith('【Life 自主选择后的私域独处】')?{action:'consider_inner_life'}:
+   {action:'consider_inner_life',deepen_inner_life:true,current_thought:thought}})
+ assert.equal((await r.planner.tick()).result,'inner-life-considered')
+ const run=trace.list().runs[0]
+ assert.deepEqual(run.steps.filter(x=>x.kind==='instant-thought').map(x=>x.code).filter(x=>x.startsWith('not-proposed')),['not-proposed-carried'])
+ assert.ok(!JSON.stringify(run).includes(thought));assert.deepEqual(r.store.retainedThoughts(scope),[])
+}))
+
+test('private topic selection merges only this committed batch with offered thoughts and keeps the immediate thought independent',()=>temp(async dir=>{
+ const previous='有点惦记老唱片',current='这阵雨听起来很像鼓点',unrelated='另外一轮才想起的木盒',batch=['想知道远处的声音怎么传来','有点怀念在岸边听船鸣笛']
+ let r,selection,writeReceipt,additionalReceipt,publicPrompt
+ r=rig(dir,{native:true,seedThoughts:[previous],
+  primaryChoice:()=>({action:'search_public_topic',current_thought:current,intention_updates:batch.map(text=>({op:'retain',text}))}),
+  searchMemory:{getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>{
+   writeReceipt=r.store.updateThoughts(req)
+   additionalReceipt=r.store.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text:unrelated}],isCurrent:()=>true})
+   return writeReceipt
+  }},
+  onSearchPrompt:p=>{publicPrompt=p;return {action:'search',topics:['声波传播','海洋地貌']}},
+  onPrivateSearchChoice:(p,data)=>{selection=data;return {action:'stop'}}})
+ const out=await r.planner.tick()
+ assert.deepEqual(writeReceipt,{ok:true,changed:2});assert.deepEqual(additionalReceipt,{ok:true,changed:1})
+ assert.deepEqual(r.store.retainedThoughts(scope).map(x=>x.text),[previous,...batch,unrelated])
+ assert.equal(selection.currentThought,current)
+ assert.deepEqual(selection.retainedThoughts,[batch[1],batch[0],previous].map(text=>({text})))
+ for(const text of [previous,current,...batch,unrelated])assert.ok(![publicPrompt,JSON.stringify(out),JSON.stringify(r.planner.status())].some(s=>s.includes(text)))
+ assert.deepEqual(r.calls,[])
+}))
+
+test('rejected thought batch does not hand off an earlier valid row or commit a partial update',()=>temp(async dir=>{
+ const {store}=rig(dir)
+ let delivered=false
+ const result=store.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text:'想起了小时候的花园'},{op:'retain',text:''}],isCurrent:()=>true,onRetained:()=>{delivered=true}})
+ assert.equal(result.ok,false);assert.equal(delivered,false);assert.deepEqual(store.retainedThoughts(scope),[])
 }))

@@ -6,6 +6,8 @@ import {join} from 'node:path'
 import {createOwnerDmAgent,parseAgentStep,selectSearchVideos,allowAgentStep} from '../lib/owner-dm-agent.mjs'
 import {createEmotionalState} from '../lib/emotional-state.mjs'
 import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
+import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
+import {prepareGeneralExperience} from '../lib/life-general-experience.mjs'
 import {HEADLESS_DENY_TOOLS,writeSecureHeadlessOverlay,assertSafeHeadlessLaunch} from './fixtures/retired-headless/headless-security.mjs'
 const bv='BV1xx411c7mD',other='BV17x411w7KC'
 const withDir=(fn)=>{const dir=mkdtempSync(join(tmpdir(),'dafeiyu-dev4-'));return Promise.resolve(fn(dir)).finally(()=>rmSync(dir,{recursive:true,force:true}))}
@@ -299,28 +301,33 @@ test('a revoked main context cannot be submitted again for reply correction',()=
 }))
 
 
-test('production owner continuity adapter rechecks selected Session proof only for cross-channel rows',()=>{
+test('production owner continuity adapter rechecks selected Session proof only for cross-channel rows',()=>withDir(async dir=>{
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  const start=source.indexOf('    getOwnerContinuityContext:('),end=source.indexOf('    getContext:',start)
  assert.ok(start>=0&&end>start)
  const account='a'.repeat(16),cfg=config({mainSessionMemoryEnabled:true,ownerDmAgentReadMainContext:true,mainSessionId:'home'})
+ const time=Date.now()
  let current=true
  const requests=[]
- const lifeMemory={ownerExperienceReviewCandidates:args=>{requests.push(args);return [
-  {id:'dm',source:'owner-dm',memoryKind:'experience',summary:'私信低敏经历',at:1},
-  {id:'main',source:'owner-session',memoryKind:'experience',summary:'主会话低敏经历',at:2},
- ].filter(r=>args.sources.includes(r.source)&&(!args.ids||args.ids.includes(r.id)))}}
- const adapter=new Function('cfg','refreshCfg','trustedLifeAccountTag','accountBinding','lifeMemory','return ({'+source.slice(start,end)+'})')(
-  cfg,()=>{},()=>account,{generation:()=>1,status:()=>({blocked:false})},lifeMemory)
- const args={uid:'123',query:'当前话题',allowMainSession:true,mainContextAvailable:true,mainContextSessionId:'home',mainContextIsCurrent:()=>current}
- const cross=adapter.getOwnerContinuityContext(args)
- assert.deepEqual(cross.rows.map(r=>r.source),['owner-dm','owner-session'])
- assert.equal(cross.isCurrent(),true);assert.equal(requests[0].query,'当前话题')
- current=false;assert.equal(cross.isCurrent(),false)
- const local=adapter.getOwnerContinuityContext(args)
- assert.deepEqual(local.rows.map(r=>r.source),['owner-dm'])
- assert.equal(local.isCurrent(),true)
-})
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>account,getConfig:()=>cfg,now:()=>time})
+ try{
+  assert.equal(gateway.recordEvents([{kind:'private-social',key:'private:owner-dm:'+'1'.repeat(20),source:'owner-dm',visibility:'owner-private',subjectUid:'owner',accountTag:account,sensitivity:'low',privacyReviewed:true,text:'我和主人讨论过星空观测、星图辨识与天文摄影。',at:time}]).added,1)
+  const event=prepareGeneralExperience({memoryKind:'learning',eventId:'host-source-1',sourceText:'主人谈及读书',semanticSummary:'我尝试整理读书笔记并思考新的学习方法',importance:.8,accountTag:account,at:time-1000})
+  assert.ok(event);assert.equal(gateway.recordEvents([event]).added,1)
+  const lifeMemory={offerOwnerExperienceContinuity:args=>{requests.push(args);return gateway.offerOwnerExperienceContinuity(args)}}
+  const adapter=new Function('cfg','refreshCfg','trustedLifeAccountTag','accountBinding','lifeMemory','return ({'+source.slice(start,end)+'})')(
+   cfg,()=>{},()=>account,{generation:()=>1,status:()=>({blocked:false})},lifeMemory)
+  const args={uid:'123',query:'当前话题',allowMainSession:true,mainContextAvailable:true,mainContextSessionId:'home',mainContextIsCurrent:()=>current}
+  const cross=adapter.getOwnerContinuityContext(args)
+  assert.deepEqual(cross.rows.map(r=>r.source),['owner-dm','owner-session'])
+  assert.equal(cross.isCurrent(),true);assert.equal(requests[0].query,'当前话题')
+  assert.ok(cross.rows.every(r=>!Object.hasOwn(r,'id')&&!Object.hasOwn(r,'at')))
+  current=false;assert.equal(cross.isCurrent(),false)
+  const local=adapter.getOwnerContinuityContext(args)
+  assert.deepEqual(local.rows.map(r=>r.source),['owner-dm'])
+  assert.equal(local.isCurrent(),true)
+ }finally{gateway.close()}
+}))
 
 
 test('owner DM cannot use revoked main Session context to dispatch a platform read',()=>withDir(async dir=>{
@@ -336,4 +343,37 @@ test('owner DM cannot use revoked main Session context to dispatch a platform re
  agent.primeInbox([])
  const out=await agent.processMessage(row('帮我搜索视频','revoked-before-tool'))
  assert.equal(out.ok,false);assert.equal(calls,1);assert.equal(tools,0);assert.equal(sends,0)
+}))
+
+test('owner DM discards optional summary invalidated during prompt preparation before the first model call',()=>withDir(async dir=>{
+ const cfg=config({dmP6Enabled:false})
+ let live=true,calls=0,sends=0
+ const summary='已经失效的主人交流经历'
+ const agent=createOwnerDmAgent({dataDir:dir,getConfig:()=>cfg,
+  getOwnerContinuityContext:()=>({rows:[{memoryKind:'experience',source:'owner-dm',summary}],isCurrent:()=>live}),
+  getEpisodeContext:()=>{live=false;return {agent:'owner-dm',source:null,recent:[]}},
+  invokeModel:async p=>{calls++;assert.ok(!p.includes(summary));return JSON.stringify({action:'reply',text:'自然接续当前来信'})},
+  executeRead:async()=>({ok:true}),executeWrite:async()=>({ok:true}),
+  send:async()=>{sends++;return {ok:true,receiptId:'current-dm'}}})
+ agent.primeInbox([])
+ const result=await agent.processMessage(row('今天来聊聊吧','stale-before-prompt'))
+ assert.equal(result.ok,true);assert.equal(calls,1);assert.equal(sends,1)
+}))
+
+for(const phase of ['prepare','model','before-second-send'])test('owner DM applies the existing live owner permission even without a continuity summary: '+phase,()=>withDir(async dir=>{
+ const cfg=config({dmP6Enabled:phase==='before-second-send',dmP6MaxBubbles:2})
+ let calls=0,tools=0,sends=0,probes=0
+ const agent=createOwnerDmAgent({dataDir:dir,getConfig:()=>cfg,
+  getContext:async()=>{if(phase==='prepare')cfg.dmWatch=false;return {}},
+  invokeModel:async()=>{calls++;if(phase==='model'){cfg.ownerDmAgentEnabled=false;return JSON.stringify({action:'search',query:'星空科普'})}
+   return JSON.stringify({action:'reply',messages:['第一条自然回复','还有第二条自然回复']})},
+  executeRead:async()=>{tools++;return {ok:true}},executeWrite:async()=>{tools++;return {ok:true}},
+  probeOwnerIncoming:async()=>{probes++;if(phase==='before-second-send')cfg.dmWatch=false;return []},
+  send:async()=>{sends++;return {ok:true,receiptId:'live-'+sends}}})
+ agent.primeInbox([])
+ await agent.processMessage(row('我们聊聊星空吧','live-permission-'+phase))
+ assert.equal(calls,phase==='prepare'?0:1)
+ assert.equal(tools,0)
+ assert.equal(sends,phase==='before-second-send'?1:0)
+ if(phase==='before-second-send')assert.equal(probes,1)
 }))

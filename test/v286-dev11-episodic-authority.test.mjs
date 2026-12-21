@@ -801,3 +801,28 @@ test('failed indexed candidate read after local decay never publishes an uncommi
   const after=g.semanticCandidates(q);assert.ok(after.some(r=>r.id===oldId&&r.stage==='fuzzy'));assert.equal(valid(),false);assert.ok(notice.includes(oldId))
  }finally{g.close()}
 })
+
+test('continuity receipt uses the live SQLite authority after cutover, never an expired or portable copy',nativeOnly,t=>{
+ const {root,file,db}=fixture(t)
+ let clock=now,gateway
+ const make=()=>createLifeMemoryGateway({dataDir:root,getAccountTag:()=>tag,getConfig:()=>({mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:30}),now:()=>clock,logger:{warn(){}}})
+ try{
+  gateway=make()
+  const prior=record('prior','我曾经认真整理月亮观测笔记并思考观测方法')
+  assert.equal(gateway.recordEvents([prepareGeneralExperience(prior)]).added,1)
+  const jsonOffer=gateway.offerOwnerExperienceContinuity({accountTag:tag,query:'月亮观测',isCurrent:()=>true})
+  assert.ok(jsonOffer?.isCurrent())
+  gateway.close();gateway=null
+  select(file,db);const locator=readFileSync(file)
+  gateway=make()
+  const sqliteOffer=gateway.offerOwnerExperienceContinuity({accountTag:tag,query:'月亮观测',isCurrent:()=>true})
+  assert.deepEqual(sqliteOffer.rows,jsonOffer.rows);assert.equal(sqliteOffer.isCurrent(),true)
+  clock+=1000
+  assert.equal(gateway.recordEvents([prepareGeneralExperience({...record('new','我刚刚学习了木星观测方法'),at:clock})]).added,1)
+  assert.equal(sqliteOffer.isCurrent(),true)
+  clock+=200*86400000
+  assert.equal(sqliteOffer.isCurrent(),false)
+  assert.equal(gateway.offerOwnerExperienceContinuity({accountTag:tag,query:'月亮观测',isCurrent:()=>true}),null)
+  assert.deepEqual(readFileSync(file),locator)
+ }finally{gateway?.close()}
+})

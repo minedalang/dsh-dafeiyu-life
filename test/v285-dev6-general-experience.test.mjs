@@ -515,3 +515,24 @@ test('exact reviewed experience receipt remains observable after compensation wi
   f.clock(start+200*DAY);f.gateway.decay();const forgotten=await f.coordinator.inspectExperienceReceipt(event);assert.equal(forgotten.episode.stage,'forgotten');assert.equal(forgotten.episode.sameSummary,null);assert.equal(forgotten.queued,false);assert.equal(generic(f).length,0)
  }finally{f.close();rmSync(root,{recursive:true,force:true})}
 })
+
+test('shared continuity receipt remains exact across new rankings, denies stale scope and cleared memory',async()=>{
+ const root=temp(),f=fixture(root)
+ try{
+  assert.equal((await f.coordinator.recordExperience(input('learning'))).ok,true)
+  assert.equal(f.gateway.recordEvents([{kind:'private-social',key:'private:owner-dm:'+'1'.repeat(20),source:'owner-dm',visibility:'owner-private',subjectUid:'owner',accountTag:A,sensitivity:'low',privacyReviewed:true,text:'我和主人讨论过星空观测、星图辨识与天文摄影。',at:start}]).added,1)
+  let permission=true
+  const sources=['owner-dm']
+  const offer=f.gateway.offerOwnerExperienceContinuity({accountTag:A,query:'星空观测',sources,isCurrent:()=>permission})
+  assert.equal(offer.rows.length,1);assert.equal(offer.rows[0].source,'owner-dm')
+  assert.ok(!Object.hasOwn(offer.rows[0],'id'));assert.equal(offer.isCurrent(),true)
+  sources.push('owner-session') // the original source filter remains captured
+  f.clock(start+1000)
+  assert.equal(f.gateway.recordEvents([{kind:'private-social',key:'private:owner-dm:'+'2'.repeat(20),source:'owner-dm',visibility:'owner-private',subjectUid:'owner',accountTag:A,sensitivity:'low',privacyReviewed:true,text:'我和主人讨论过厨房收纳、餐具整理与空间规划。',at:start+1000}]).added,1)
+  assert.equal(offer.isCurrent(),true)
+  permission=false;assert.equal(offer.isCurrent(),false)
+  assert.equal(f.gateway.offerOwnerExperienceContinuity({accountTag:A,query:'星空',isCurrent:()=>false}),null)
+  permission=true;f.scope(B);assert.equal(offer.isCurrent(),false)
+  f.scope(A);f.clock(start+200*DAY);assert.equal(offer.isCurrent(),false)
+ }finally{f.close();rmSync(root,{recursive:true,force:true})}
+})

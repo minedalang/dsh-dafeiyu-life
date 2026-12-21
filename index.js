@@ -5114,22 +5114,10 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
       }catch{return false}}
       if(!lifeMemory||!current())return null
       const sources=includeMainSession?['owner-dm','owner-session']:['owner-dm']
-      // The current authenticated owner message is used only as a local retrieval query.
-      // It is not persisted, copied into another prompt, or exposed outside this Gateway.
-      const localQuery=typeof query==='string'?query.slice(0,6500):''
-      const read=ids=>lifeMemory.ownerExperienceReviewCandidates({accountTag:scope,query:localQuery,ids,limit:2,sources})
-      const rows=read(null)
-      if(!rows.length||!current())return null
-      const ids=rows.map(row=>row.id)
-      const basis=JSON.stringify([...rows].sort((a,b)=>a.id.localeCompare(b.id)))
-      return {
-        rows:rows.map(({id,proof,...row})=>({memoryKind:row.memoryKind,source:row.source,summary:row.summary})),
-        isCurrent:()=>{try{
-          if(!current())return false
-          const fresh=read(ids)
-          return fresh.length===ids.length&&JSON.stringify([...fresh].sort((a,b)=>a.id.localeCompare(b.id)))===basis&&current()
-        }catch{return false}}
-      }
+      // The Gateway binds the same exact live receipt used by ordinary Life.
+      // Only the current DM scene can grant cross-Session source access.
+      const offered=lifeMemory.offerOwnerExperienceContinuity({accountTag:scope,query,sources,isCurrent:current})
+      return offered?{rows:offered.rows.map(({memoryKind,source,summary})=>({memoryKind,source,summary})),isCurrent:offered.isCurrent}:null
     },
     getContext:async({uid,text,history})=>socialContextAssembler?.ownerDm({uid,text,history})||{},
     getSharedVideo:({uid,text})=>socialIntentEngine?.recentSharedVideo({uid,text})||null,
@@ -8898,22 +8886,13 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       // summary. This projection never exposes raw transcripts, identifiers,
       // credentials, or recognition-edit capabilities.
       const epoch=accountBinding.generation()
-      const current=()=>cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&
-        /^[a-f0-9]{16}$/.test(accountTag)&&accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&
-        !accountBinding.status().blocked&&automaticSession.current()
-      if(!lifeMemory||!current())return null
-      // Same bounded local relevance ranking as the authenticated owner DM.
-      const localQuery=typeof query==='string'?query.slice(0,6500):''
-      const read=ids=>lifeMemory.ownerExperienceReviewCandidates({accountTag,query:localQuery,ids,limit:2})
-      const rows=read(null)
-      if(!rows.length||!current())return null
-      const ids=rows.map(row=>row.id),basis=JSON.stringify([...rows].sort((a,b)=>a.id.localeCompare(b.id)))
-      const isCurrent=()=>{try{
-        if(!current())return false
-        const fresh=read(ids)
-        return fresh.length===ids.length&&JSON.stringify([...fresh].sort((a,b)=>a.id.localeCompare(b.id)))===basis&&current()
+      const current=()=>{try{
+        refreshCfg()
+        return cfg.mainSessionMemoryEnabled===true&&cfg.autonomousPlannerEnabled===true&&cfg.lifeAgentMode==='active'&&
+          /^[a-f0-9]{16}$/.test(accountTag)&&accountTag===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&
+          !accountBinding.status().blocked&&automaticSession.current()
       }catch{return false}}
-      return {rows:rows.map(({id,proof,...row})=>row),isCurrent}
+      return lifeMemory?.offerOwnerExperienceContinuity({accountTag,query,isCurrent:current})||null
     },
     getLifeQuietOwnerExperiences:({accountTag})=>{
       // Only the planner's private-only ordinary window requests this existing

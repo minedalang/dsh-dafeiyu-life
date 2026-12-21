@@ -931,9 +931,9 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% §7.169 独立公开社交跨日冷恢复：原有效期内新鲜回执，过期不获候选。私信零 UID 仅记录有限匿名协议形态，原全量缺口、发现游标及身份/调度门禁不变。
 
 %% §7.170 仅自主公开交流可复访原有效期内已读讨论，复用原预算、临时引用及发送链。已有可信基线的 DM 在全量列表限流期可按原增量提示发现合法联系人；全量缺口及完整游标不结算。
-%% §7.171 原普通 Life 主决策与 Episode / 已选独处可选即时念头（不保存，当前链 + 下次普通决策，原语境）；公开搜索无念头沿旧路，有念头仅用独立公开候选 + 私域准确自选/停止，原预算、证据、权限不变。
+%% §7.171 原普通 Life 主决策与 Episode / 已选独处可选即时念头（不保存，同作用域跨普通决策接续，原语境）；公开搜索无念头沿旧路，有念头仅用独立公开候选 + 私域准确自选/停止，原预算、证据、权限不变。
 
-  instantThought171["即时自主想法：当前链 + 下次普通决策｜进程内｜可无、改或放下｜原账号与私域校验"]
+  instantThought171["即时自主想法：同作用域跨普通决策接续｜进程内｜可无、改或放下｜原账号与私域校验"]
   retainOnly149 -.->|普通主选择及续章可选 current_thought| instantThought171
   privateInner101 -.->|原独处模型也可自愿产生或修订| instantThought171
   instantThought171 -.->|仅原私域兼容的生活选择语境，不强制续写| retainOnly149
@@ -943,7 +943,8 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   chooseTopic171["有即时或自愿保留想法：同一 Life 按准确公开候选自主选或停止｜原模型额度"]
   publicTopics171 -.->|独立公开候选| chooseTopic171
   instantThought171 -.->|仅内部选择；不参与生成公开词| chooseTopic171
-  retainedThoughts64 -.->|仅内部选择；不参与生成公开词| chooseTopic171
+  retainedThoughts64 -.->|本轮已提供的准确快照| chooseTopic171
+  thoughtRetention182 -.->|仅同次成功新增项，沿原范围和预算复核| chooseTopic171
   publicSearch171["原公开搜索权限、去重、实际读取与回执"]
   chooseTopic171 -.->|精确已提供公开候选才可检索| publicSearch171
   publicTopics171 -.->|无即时及保留想法，原单主题路径| publicSearch171
@@ -957,6 +958,8 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code instantThought171 | lib/autonomous-planner.mjs | const acceptInstantThought=
 %% @code publicTopics171 | lib/autonomous-planner.mjs | const runPublicTopicSearch=
 %% @code chooseTopic171 | lib/autonomous-planner.mjs | 【Life 私域公开主题选择】
+%% @code chooseTopic171 | lib/life-opportunities.mjs | onRetained?.(retained)
+%% @code chooseTopic171 | lib/autonomous-planner.mjs | const privateThoughtsCurrent=()=>liveThoughtOffer(scope,snapshot)
 %% @code publicSearch171 | lib/autonomous-planner.mjs | const available=()=>hintsCurrent()&&!admissionReason()
 %% §7.172 原已选独处协议及实际评论接续；无压力产出念头或外发。
   discussionPrivate172["本 Episode 实际核验并已交付的有限公开评论摘录"]
@@ -1022,7 +1025,7 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 
 
 %% §7.181：原许可内统一选择与可选私人想法输出；主人主动放弃仅观测原保存凭据，未知发送不重试。
-  thoughtContract181["原 Life / Episode：提早接续私域想法｜评论选择前置｜同一个可选想法 JSON｜允许沉默"]
+  thoughtContract181["原 Life / Episode：私域念头在方向前｜评论选择前置｜两字段独立可选，不绑定动作"]
   ownerDecline181["主人自然放弃：原考虑账本保存结果｜recorded / not-recorded｜非发送"]
   instantThought171 -.-> thoughtContract181
   ownerDm164 -.-> ownerDecline181
@@ -1036,23 +1039,28 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   thoughtContract181 -.-> thoughtRetention182
   thoughtContract181 -.-> socialContext182
 %% @code socialContext182 | lib/autonomous-planner.mjs | discussionPreviouslyRead:
-%% @code thoughtRetention182 | lib/life-continuation.mjs | 完整格式例（仅即时念头，未选择存档）
+%% @code thoughtRetention182 | lib/life-continuation.mjs | current_thought（可选顶层字段）
+%% @code thoughtRetention182 | lib/life-continuation.mjs | intention_updates（可选顶层字段）
 
 
 %% §7.183：复用 LifeMemoryGateway 的低敏主人摘要；普通 Life Episode 续章刷新；已认证主人 DM 首轮接续；主 Session 来源仍受原跨渠道开关与当前 Session ID 约束。
-  lifeMemoryGateway183["同一 LifeMemoryGateway：仅既有低敏 owner-session / owner-dm 摘要"]
+  lifeMemoryGateway183["同一 LifeMemoryGateway：低敏摘要临时凭据｜原锁与衰减｜精确 ID 复核"]
   lifeEpisodeContext183["普通 Life Episode 续章：当前主题与有效想法本地排序｜最多两条｜活体复核｜独立公开回忆/措辞"]
-  ownerDmFirstContext184["已认证主人 DM 首轮：当前来信本地相关性检索｜最多两条低敏摘要｜主 Session 原会话活体、跨渠道开关及代际复核"]
+  ownerDmFirstContext184["已认证主人 DM：来信本地检索｜最多两条｜首次模型前丢弃已失效可选摘要｜原许可贯穿模型、工具及气泡"]
   continuity174 -.-> lifeEpisodeContext183
   lifeMemoryGateway183 --> lifeEpisodeContext183
   ownerDm164 -.-> ownerDmFirstContext184
   lifeMemoryGateway183 --> ownerDmFirstContext184
 %% @code lifeMemoryGateway183 | lib/life-memory-gateway.mjs | function ownerExperienceReviewCandidates({accountTag,query='',ids=null,limit=4,mainSession=false,ownerSessionOnly=false,sources=null}={})
+%% @code lifeMemoryGateway183 | lib/life-memory-gateway.mjs | function offerOwnerExperienceContinuity({accountTag,query='',sources=null,isCurrent}={}){
 %% @code lifeEpisodeContext183 | lib/autonomous-planner.mjs | stepOwnerContinuity=context
 %% @code lifeEpisodeContext183 | lib/autonomous-planner.mjs | const continuationPrivateMotivation=
 %% @code ownerDmFirstContext184 | index.js | getOwnerContinuityContext:({uid,query='',allowMainSession,mainContextAvailable,mainContextSessionId,mainContextIsCurrent})=>
 %% @code ownerDmFirstContext184 | lib/main-session-bridge.mjs | return {available:true,lines:projectConversationLines(rows,{turns,maxChars}),sessionId:c.id,isCurrent}
 %% @code ownerDmFirstContext184 | lib/owner-dm-agent.mjs | const mainContextIsCurrent=
+%% @code ownerDmFirstContext184 | lib/owner-dm-agent.mjs | const turnCurrent=()=>{try{
 %% 当前私信恢复：稳定空闲全量核对默认60分钟，无新增轮询或WS请求；合法列表行仍入原详情队列；完整列表原机会重叠续页，终页证据和原详情结算后才推进头游标及对应修订；列表底线内允许原未知通知增量先行，匿名导出仅聚合。同账号代际较新待处理元数据不被旧刷新覆盖；正常 FIFO 真实续页复用原详情机会、同账号代际与读取预算；可恢复序号断点，历史仅覆盖核对，不入新消息/回执/记忆，不结算窗口缺口；撤回可见性仍待实机。
 %% 当前私域进一步思考：原选择已成立，三入口真实模型失败进入同一既有退避账本；资源延期退款、作用域失效及格式失败不视作供应商故障；独处和已核验经历回执不被技术失败覆盖，私域结果未取得不保存想法。
 %% 已核验来信的跨角色物理证据去重：原普通与主人收件入口共用 v1 临时缓冲；在原账号、UID、方向、当前角色权限校验后查阅既有两个角色摘要键；不改写旧隐私归属，不让历史覆盖页进入新收件或记忆。
+
+%% 主人连续性：普通主选择与续章、已认证主人 DM 共用 Gateway 临时凭据；Life 原配置刷新、场景各自权限、账号代际、当前来源；精确 ID 不重新排名，仍完整走原权威衰减。首次模型前可选材料失效只舍弃失效材料；已提交则原撤权阻止后续使用。主人 DM 即便无摘要也复核原收件授权。
