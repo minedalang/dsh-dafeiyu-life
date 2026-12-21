@@ -151,6 +151,7 @@ import { createSocialSendTransaction, commentQuotaNotSent } from './lib/social-s
 import { createLifeSocialShadow } from './lib/life-social-shadow.mjs'
 import { runLifeExperienceOfflineDemo } from './lib/life-experience-demo.mjs'
 import { createLifeCapabilities } from './lib/life-capabilities.mjs'
+import {classifyReadFailure,classifyReadException} from './lib/read-action-diagnostics.mjs'
 import {videoLaunchFailureReason} from './lib/video-launch-reason.mjs'
 import { createOwnerTodoFollowup } from './lib/owner-todo-followup.mjs'
 import { selectSearchVideos } from './lib/owner-dm-agent.mjs'
@@ -7867,10 +7868,15 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(!isCurrent()||cfg.homeRecommendationsEnabled!==true||!lifeOpportunityAccountReady()||
         trustedLifeAccountTag()!==expectedScope)return {ok:false}
       let data
-      try{data=parseMaybeJson(await call('bili_home_recommendations',{},{isCurrent}))}catch{return {ok:false}}
+      try{data=parseMaybeJson(await call('bili_home_recommendations',{},{isCurrent}))}
+      catch(error){return {ok:false,diagnosticCode:classifyReadException(error)}}
       refreshCfg()
-      if(!isCurrent()||!lifeOpportunityAccountReady()||trustedLifeAccountTag()!==expectedScope||cfg.homeRecommendationsEnabled!==true||
-        data?.ok!==true||!Array.isArray(data.videos))return {ok:false}
+      if(!isCurrent()||!lifeOpportunityAccountReady()||trustedLifeAccountTag()!==expectedScope||cfg.homeRecommendationsEnabled!==true)
+        return {ok:false,diagnosticCode:'account-unavailable'}
+      if(data?.ok!==true||!Array.isArray(data.videos)){
+        const failure=classifyReadFailure(data)
+        return {ok:false,diagnosticCode:failure.failed?failure.code:'invalid-response'}
+      }
       // Only Bilibili-supplied public video identifiers and bounded titles.
       const seen=new Set(),videos=[]
       for(const row of data.videos.slice(0,12)){

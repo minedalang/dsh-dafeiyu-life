@@ -226,7 +226,7 @@ test('a native read cannot issue a canonical receipt when Episode persistence fa
   const {openLifeHomeEpisode}=await import('../lib/life-home-feed-evidence.mjs')
   const proof={ok:true,verified:true,videos:[{bvid:'BV1234567890',title:'fixture'}]}
   const args={isCurrent:()=>true,read:async()=>proof,readId:'a'.repeat(24)}
-  assert.deepEqual(await openLifeHomeEpisode({...args,begin:()=>({ok:false})}),{started:false,reason:'adapter-error'})
+  assert.deepEqual(await openLifeHomeEpisode({...args,begin:()=>({ok:false})}),{started:false,reason:'adapter-error',diagnosticCode:'episode-admission-failed'})
   const ok=await openLifeHomeEpisode({...args,begin:()=>({ok:true,id:'b'.repeat(24)})})
   assert.equal(ok.canonicalReceiptId,'home-read:'+args.readId)
   assert.match(index,/begin:\(id,proof\)=>lifeOpportunities.beginHomeDiscovery\(id,proof,scopeBefore\)/)
