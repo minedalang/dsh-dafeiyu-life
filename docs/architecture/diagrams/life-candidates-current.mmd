@@ -996,3 +996,21 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% @code ownerRecall180 | lib/owner-dm-agent.mjs | 不必知道日期
 %% @code ownerProof180 | lib/memory-retriever.mjs | const ownerExperienceReceipt=
 %% @code ownerProof180 | index.js | ownerContextualDetail(id,{isCurrent})
+
+
+%% §7.181：原许可内统一选择与可选私人想法输出；主人主动放弃仅观测原保存凭据，未知发送不重试。
+  thoughtContract181["原 Life / Episode：提早接续私域想法｜评论选择前置｜同一个可选想法 JSON｜允许沉默"]
+  ownerDecline181["主人自然放弃：原考虑账本保存结果｜recorded / not-recorded｜非发送"]
+  instantThought171 -.-> thoughtContract181
+  ownerDm164 -.-> ownerDecline181
+%% @code thoughtContract181 | lib/life-continuation.mjs | export function lifeThoughtChoiceOutput
+%% @code ownerDecline181 | lib/autonomous-planner.mjs | const traceOwnerIdleDecline=
+
+
+%% §7.182：既有公开 Episode 的 BV/已核验历史讨论标记；原 action/id，重新读取具体候选；仅自愿保留跨重启。
+  socialContext182["公开社交候选：同一 BV｜以前读过的事实｜新读新 ref｜不自动发"]
+  thoughtRetention182["即时念头与主动留存分别可选｜只原留存跨重启｜不自动保存"]
+  thoughtContract181 -.-> thoughtRetention182
+  thoughtContract181 -.-> socialContext182
+%% @code socialContext182 | lib/autonomous-planner.mjs | discussionPreviouslyRead:
+%% @code thoughtRetention182 | lib/life-continuation.mjs | 完整格式例（仅即时念头，未选择存档）

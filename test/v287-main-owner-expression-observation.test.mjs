@@ -479,6 +479,11 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
    {type:'context-evidence',kind:'thought-draft',code:'offered-after-choice',text:'PRIVATE DRAFT'},
    {type:'context-evidence',kind:'owner-private-feeling',code:'recorded',text:'PRIVATE MOOD'},
    {type:'context-evidence',kind:'inner-private-feeling',code:'omitted'},
+   {type:'context-evidence',kind:'instant-thought',code:'not-proposed'},
+   {type:'context-evidence',kind:'instant-thought',code:'not-proposed-carried',text:'PRIVATE INSTANT'},
+   {type:'context-evidence',kind:'owner-idle-consideration',code:'recorded',text:'PRIVATE DECLINE'},
+   {type:'context-evidence',kind:'owner-idle-consideration',code:'not-recorded'},
+   {type:'context-evidence',kind:'owner-idle-consideration',code:'PRIVATE_IDENTIFIER'},
    {type:'context-evidence',kind:'retained-thoughts',code:'PRIVATE_IDENTIFIER'}]}))
   writeFileSync(join(trace,'long.json'),JSON.stringify({at:stamp,state:'finished',detailTruncated:true,steps:[
    {type:'model-input',menuActions:['consider_inner_life','talk_to_owner']},
@@ -522,6 +527,12 @@ test('BAT diagnostic helper summarizes recorded choices and bound expression onl
    assert.equal(summary.privateEvidenceOccurrences['thought-draft/offered-after-choice'],1)
    assert.equal(summary.privateEvidenceOccurrences['owner-private-feeling/recorded'],1)
    assert.equal(summary.privateEvidenceOccurrences['inner-private-feeling/omitted'],1)
+   assert.equal(summary.privateEvidenceOccurrences['instant-thought/not-proposed'],1)
+   assert.equal(summary.privateEvidenceOccurrences['instant-thought/not-proposed-carried'],1)
+   assert.equal(summary.privateEvidenceOccurrences['owner-idle-consideration/recorded'],1)
+   assert.equal(summary.privateEvidenceOccurrences['owner-idle-consideration/not-recorded'],1)
+   assert.equal(summary.privateEvidenceOccurrences['owner-idle-consideration/PRIVATE_IDENTIFIER'],undefined)
+   assert.doesNotMatch(JSON.stringify(summary),/PRIVATE INSTANT|PRIVATE DECLINE/)
    assert.equal(summary.retainedThoughtRows,1)
    assert.equal(summary.hostClaims['owner-contact/queued'],3)
    assert.equal(summary.hostExpressionCoverage['owner-contact/text-observed'],1)

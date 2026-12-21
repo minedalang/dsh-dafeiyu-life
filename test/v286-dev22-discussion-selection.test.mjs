@@ -37,6 +37,9 @@ for(const mode of ['read-only','choose','forged','revoked','generation'])test('L
  const out=await x.planner(async (offer,{id,prompt,step})=>{
   assert.equal(step,3);assert.ok(offer);assert.equal(offer.choices.length,3);assert.equal((await readDB(dir)).lifeSelectedQueue.length,0,'read and model input must not enqueue work');assert.equal((await x.engine.poll()).sent,0);assert.equal(x.calls.length,0)
   assert.deepEqual(offer.choices.map(v=>v.text),comments.map(v=>v.content));assert.equal(offer.progress.accountRecent30m,0);assert.ok(offer.choices.every(v=>Object.keys(v).sort().join(',')==='ref,text'));assert.doesNotMatch(JSON.stringify(offer),/"rpid"|"uid"|"mid"/);checkedMenu++
+  assert.match(prompt,/有话可聊就足够，不必先形成成熟结论/)
+  assert.ok(prompt.indexOf('有话可聊就足够')<prompt.indexOf('本 Episode 的临时会话'))
+  assert.equal(JSON.parse(prompt.split('当前合法行动菜单：').at(-1)).find(row=>row.action==='participate_discussion').choices.length,3)
   if(mode==='read-only')return {action:'stop',stopReasonCode:'rest'}
   if(mode==='revoked')x.cfg.allowLifeSelectedDiscussion=false
   if(mode==='generation')x.bump()
@@ -79,7 +82,7 @@ for(const mode of ['reply','stop','primary-revoked','forged','private-text','ski
  const primary=async(prompt,id)=>{
   const menu=JSON.parse(prompt.split('【本轮真正允许的动作和精确目标（这些只是候选，执行仍要后端重新核验）】\n').at(-1).split('\n')[0])
   const option=menu.find(row=>row.action==='socialize_public')
-  assert.deepEqual(option.choices,[{id,title:'真实作品',directions:['read-for-possible-reply']}])
+  assert.deepEqual(option.choices,[{id,title:'真实作品',bvid:BV,directions:['read-for-possible-reply'],discussionPreviouslyRead:false}])
   assert.ok(prompt.includes('公开交流：'));assert.equal(x.sent.length,0);assert.equal((await readDB(dir)).lifeSelectedQueue.length,0)
   if(mode==='primary-revoked')x.cfg.allowLifeSelectedDiscussion=false
   if(mode==='skip')return {action:'skip'}
@@ -142,7 +145,7 @@ for(const elapsed of [13*3600_000,25*3600_000])test('普通公开社交跨日冷
  },(prompt,id)=>{
   const offered=menuFrom(prompt).find(row=>row.action==='socialize_public')
   if(!stillFresh){assert.equal(offered,undefined);return {action:'skip'}}
-  assert.deepEqual(offered.choices,[{id,title:'真实作品',directions:['read-for-possible-reply']}])
+  assert.deepEqual(offered.choices,[{id,title:'真实作品',bvid:BV,directions:['read-for-possible-reply'],discussionPreviouslyRead:false}])
   return {action:'socialize_public',id}
  }).tick()
  if(stillFresh){
@@ -182,6 +185,7 @@ for(const mode of ['reply','stale-ref','revoked','ordinary','expired'])test('已
   const offered=menu.find(c=>c.action==='socialize_public')
   if(mode==='expired'){assert.equal(offered,undefined);return {action:'skip'}}
   assert.ok(offered)
+  assert.deepEqual(offered.choices,[{id,title:'真实作品',bvid:BV,directions:['read-for-possible-reply'],discussionPreviouslyRead:true}])
   if(mode==='revoked')x.cfg.allowLifeSelectedDiscussion=false
   return {action:mode==='ordinary'?'resume_episode':'socialize_public',id}
  }).tick()
@@ -210,4 +214,46 @@ test('instant thought can drive public social direction through real selected re
  assert.deepEqual(x.life.retainedThoughts(SCOPE),[]);assert.doesNotMatch(JSON.stringify(await readDB(dir)),new RegExp(thought))
  assert.equal((await x.engine.poll()).sent,1);assert.equal(x.sent[0].rpid,comments[2].rpid)
  assert.doesNotMatch(JSON.stringify(x.calls),new RegExp(thought));assert.doesNotMatch(JSON.stringify(x.sent),new RegExp(thought))
+}))
+
+
+test('评论生活跨重启仅接续自愿保留的念头和真实历史读取，旧即时想法与旧回复目标都不恢复',()=>fixture(async dir=>{
+ const x=rig(dir,{thoughts:true})
+ await x.engine.poll()
+ const fleeting='刚才一下想到窗外的风',retained='想以后听听别人怎样理解这段音乐'
+ const menuFrom=prompt=>JSON.parse(prompt.split('【本轮真正允许的动作和精确目标（这些只是候选，执行仍要后端重新核验）】\n').at(-1).split('\n')[0])
+ let oldRef
+ const first=await x.planner((offer,{prompt})=>{
+  assert.ok(prompt.includes(fleeting)&&prompt.includes(retained))
+  oldRef=offer.choices[0].ref
+  return {action:'stop',stopReasonCode:'rest'}
+ },(prompt,id)=>{
+  assert.deepEqual(menuFrom(prompt).find(row=>row.action==='socialize_public').choices,[{id,title:'真实作品',bvid:BV,directions:['read-for-possible-reply'],discussionPreviouslyRead:false}])
+  return {action:'socialize_public',id,current_thought:fleeting,intention_updates:[{op:'retain',text:retained}]}
+ }).tick()
+ assert.equal(first.action,'socialize_public')
+ assert.deepEqual(x.life.retainedThoughts(SCOPE).map(row=>row.text),[retained])
+ assert.equal(x.sent.length,0);assert.deepEqual(x.handoffs,[])
+ assert.doesNotMatch(JSON.stringify(x.trace.list()),new RegExp(fleeting+'|'+retained))
+ // A freshly constructed Planner and comment engine reload the same ledger.
+ // Prior reads are descriptive; only the newly verified read offers a ref.
+ const next=T+13*3600_000,newComment={rpid:'803',mid:'336',content:'今天发现另一种理解',time:next/1000}
+ x.reopen(next);x.changeComments([newComment])
+ const resumed=await x.planner((offer,{id,prompt})=>{
+  assert.match(prompt,new RegExp(retained));assert.doesNotMatch(prompt,new RegExp(fleeting))
+  assert.deepEqual(offer.choices.map(row=>row.text),[newComment.content])
+  assert.notEqual(offer.choices[0].ref,oldRef)
+  return {action:'participate_discussion',id,bvid:BV,discussionRef:offer.choices[0].ref}
+ },(prompt,id)=>{
+  assert.match(prompt,new RegExp(retained));assert.doesNotMatch(prompt,new RegExp(fleeting))
+  assert.match(prompt,/仅当选择 consider_inner_life 时，才可用已提供的准确 ID 修订/);assert.match(prompt,/其他选择仍只能自愿新增/)
+  assert.deepEqual(menuFrom(prompt).find(row=>row.action==='socialize_public').choices,[{id,title:'真实作品',bvid:BV,directions:['read-for-possible-reply'],discussionPreviouslyRead:true}])
+  assert.equal(x.reads.length,1);assert.equal(x.sent.length,0)
+  return {action:'socialize_public',id}
+ }).tick()
+ assert.equal(resumed.continuation.reason,'discussion-choice-delegated')
+ assert.deepEqual(x.handoffs,['803'])
+ assert.equal((await x.engine.poll()).sent,1)
+ assert.equal(x.sent[0].rpid,'803');assert.doesNotMatch(JSON.stringify(x.calls),new RegExp(fleeting+'|'+retained))
+ assert.deepEqual(x.life.retainedThoughts(SCOPE).map(row=>row.text),[retained])
 }))

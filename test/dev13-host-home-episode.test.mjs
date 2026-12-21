@@ -67,12 +67,15 @@ function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=c
   executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:searchMemory.reflect|| (async()=>({ok:false}))})
  return {store,episodes,events,planner,calls,prompts,cfg,get modelCalls(){return modelCalls}}
 }
-test('primary Life prompt explicitly exempts optional private thought sidecars from action-only fields',()=>temp(async dir=>{
+test('primary Life prompt presents one coherent optional thought and action contract',()=>temp(async dir=>{
  let captured=''
  const r=rig(dir,{thoughtSupport:true,hostReply:(prompt)=>{captured=prompt;return {action:'skip'}}})
  await r.planner.tick()
- assert.match(captured,/只填所选动作需要的动作字段/)
- assert.match(captured,/可选私域侧车例外/)
+ assert.doesNotMatch(captured,/只填所选动作需要的动作字段|可选私域侧车例外/)
+ assert.match(captured,/所选动作的准确字段和本轮可选私人想法字段可以放在同一个对象/)
+ assert.match(captured,/【本轮完整回答：生活选择与自己的想法】/)
+ assert.match(captured,/完整格式例[^\n]*\{"action":"consider_inner_life","current_thought":/)
+ assert.equal((captured.match(/"lifeState":/g)||[]).length,1,'当前模拟状态不重复')
  assert.match(captured,/current_thought/)
  assert.match(captured,/intention_updates/)
  assert.match(captured,/没有想法时只返回动作字段就是完整合法结果/)
@@ -82,7 +85,8 @@ test('primary Life prompt explicitly exempts optional private thought sidecars f
   let plainPrompt=''
   const plain=rig(isolated,{hostReply:(prompt)=>{plainPrompt=prompt;return {action:'skip'}}})
   await plain.planner.tick()
-  assert.doesNotMatch(plainPrompt,/可选私域侧车例外/)
+  assert.doesNotMatch(plainPrompt,/【本轮完整回答：生活选择与自己的想法】|current_thought/)
+  assert.match(plainPrompt,/只填所选动作需要的动作字段/)
  }finally{rmSync(isolated,{recursive:true,force:true})}
 }))
 test('ordinary Life can recall a small low-sensitivity owner conversation summary without treating it as public evidence',()=>temp(async dir=>{
@@ -927,6 +931,26 @@ test('CP4 same seven current feelings reach primary and continuation without his
   assert.ok(p.includes(JSON.stringify(world)))
  }
 }))
+
+test('Episode thought contract is early-context and one optional complete answer, only inside the existing private scope',async()=>{
+ const {continuationPrompt}=await import('../lib/life-continuation.mjs')
+ const menu=[{action:'stop'}],world={publicInterests:['海'.repeat(500)]}
+ const evidence={lifeSituation:{lifeState:{status:'unavailable'},...world}}
+ const plain=continuationPrompt(menu,'',evidence)
+ const scoped=continuationPrompt(menu,'',{...evidence,retainThoughtPrompt:'当前可接续的私域念头：FIXTURE_THOUGHT'})
+ assert.ok(scoped.indexOf('FIXTURE_THOUGHT')<scoped.indexOf('publicInterests'))
+ assert.doesNotMatch(plain,/FIXTURE_THOUGHT|本轮完整回答：生活选择与自己的想法/)
+ assert.match(scoped,/两个可选字段可以独立使用或全部省略/)
+ const examples=scoped.split('\n').filter(line=>line.startsWith('完整格式例')).map(line=>JSON.parse(line.split('）：')[1]))
+ assert.equal(examples.length,2)
+ assert.deepEqual(Object.keys(examples[0]),['action','current_thought'])
+ assert.deepEqual(Object.keys(examples[1]),['action','intention_updates'])
+ assert.ok(examples.every(example=>example.action==='stop'))
+ assert.equal(typeof examples[0].current_thought,'string')
+ assert.equal(examples[1].intention_updates[0].op,'retain')
+ assert.deepEqual(JSON.parse(scoped.split('当前合法行动菜单：').at(-1)),menu)
+ assert.doesNotMatch(scoped,/独立动作只写该动作实际需要的字段/)
+})
 
 // Stream through the real host adapter, including its trim-then-slice boundary.
 for(const stage of ['primary','continuation'])for(const mode of ['long','exact','over','two-objects','legacy'])
@@ -2403,7 +2427,7 @@ test('普通公开交流方向从已核验旧生活片段进入原创评论原�
   hostReply:(prompt,max,n)=>{
    if(n===0){
     const menu=JSON.parse(prompt.split('【本轮真正允许的动作和精确目标（这些只是候选，执行仍要后端重新核验）】\n').at(-1).split('\n')[0])
-    assert.deepEqual(menu.find(x=>x.action==='socialize_public').choices,[{id:selectedId,title:'实际核验标题',directions:['original-comment']}]);return JSON.stringify({action:'socialize_public',id:selectedId})
+    assert.deepEqual(menu.find(x=>x.action==='socialize_public').choices,[{id:selectedId,title:'实际核验标题',bvid:BV,directions:['original-comment'],discussionPreviouslyRead:false}]);return JSON.stringify({action:'socialize_public',id:selectedId})
    }
    if(prompt.startsWith('【Life 独立公开措辞】')){
     wording++;assert.ok(!prompt.includes(secret));return JSON.stringify({parameters:[{action:'comment_video',text:'这些细节挺有意思的。'}]})

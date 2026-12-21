@@ -38,7 +38,7 @@ for(const mode of ['confirmed','changed','revoked','invalid-text','reserve-rejec
 })
 test('explicit skip is a successful private choice, not an empty message, queue entry or failed send',async()=>{
  const x=dmRig({decision:{action:'skip'}})
- assert.deepEqual(await deliverOrdinaryOwnerDm(x.params),{ok:true,skipped:true,reason:'life-chose-not-to-contact'})
+ assert.deepEqual(await deliverOrdinaryOwnerDm(x.params),{ok:true,skipped:true,reason:'life-chose-not-to-contact',idleConsiderationRecorded:false})
  assert.equal(x.stats().reserves,0);assert.equal(x.stats().sends,0)
 })
 test('no obtainable current conversation is technical unavailable, not simulated silence',async()=>{
@@ -250,8 +250,9 @@ test('declined idle opportunity is durable and distinct from sends; original rhy
  let bridge=make();t.after(()=>bridge.stop())
  const x=dmRig({decision:{action:'skip'}})
  const sourceKey=bridge.idleContactCandidate(scope,'owner-dm').sourceKey
- x.params.onDeclined=(ownerInputAt,isCurrent)=>assert.equal(bridge.recordOwnerIdleDecline({sourceKey,channel:'owner-dm',ownerInputAt,isCurrent}),true)
- assert.equal((await deliverOrdinaryOwnerDm(x.params)).skipped,true)
+ x.params.onDeclined=(ownerInputAt,isCurrent)=>bridge.recordOwnerIdleDecline({sourceKey,channel:'owner-dm',ownerInputAt,isCurrent})
+ const declined=await deliverOrdinaryOwnerDm(x.params)
+ assert.equal(declined.skipped,true);assert.equal(declined.idleConsiderationRecorded,true)
  assert.equal(x.stats().reserves,0);assert.equal(x.stats().sends,0)
  assert.deepEqual(JSON.parse(readFileSync(bridge.file,'utf8')).ownerChatAttempts,[])
  bridge.stop();bridge=make()

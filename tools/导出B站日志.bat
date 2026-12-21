@@ -699,8 +699,10 @@ if trace_root.is_dir():
                 selection=s.get('selection')
                 if selection in ('resource-deferred','rate-limited','authentication','invalid-request','upstream-gateway','timeout','network','provider-unavailable'):
                     inner_evidence['private-inner-response/'+selection]+=1
-            if s.get('type')=='context-evidence' and s.get('kind')=='instant-thought' and s.get('code') in ('accepted','released','offered-next-decision','format-rejected'):
+            if s.get('type')=='context-evidence' and s.get('kind')=='instant-thought' and s.get('code') in ('accepted','released','offered-next-decision','format-rejected','not-proposed','not-proposed-carried'):
                 inner_evidence['instant-thought/'+s['code']]+=1
+            if s.get('type')=='context-evidence' and s.get('kind')=='owner-idle-consideration' and s.get('code') in ('recorded','not-recorded'):
+                inner_evidence['owner-idle-consideration/'+s['code']]+=1
             if s.get('type')=='context-evidence' and s.get('kind')=='private-inner-format-recovery' and s.get('code') in ('reserved','not-available'):
                 inner_evidence['private-inner-format-recovery/'+s['code']]+=1
             if s.get('type')=='context-evidence' and s.get('kind') in ('private-inner-experiences','inner-life-persistence','retained-thoughts','recognition-update','owner-expression-recall','owner-self-thoughts','owner-private-feeling','inner-private-feeling','thought-draft'):
