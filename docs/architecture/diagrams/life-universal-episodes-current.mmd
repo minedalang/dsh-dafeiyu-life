@@ -1030,3 +1030,16 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   thoughtContract181 -.-> socialContext182
 %% @code socialContext182 | lib/autonomous-planner.mjs | discussionPreviouslyRead:
 %% @code thoughtRetention182 | lib/life-continuation.mjs | 完整格式例（仅即时念头，未选择存档）
+
+
+%% §7.183：复用 LifeMemoryGateway 的低敏主人摘要；普通 Life Episode 续章刷新；已认证主人 DM 首轮接续；主 Session 来源仍受原跨渠道开关与当前 Session ID 约束。
+  lifeMemoryGateway183["同一 LifeMemoryGateway：仅既有低敏 owner-session / owner-dm 摘要"]
+  lifeEpisodeContext183["普通 Life Episode 续章：每次原选择刷新最多两条摘要｜来源活体复核"]
+  ownerDmFirstContext183["已认证主人 DM 首轮：最多两条摘要｜主 Session 来源受原跨渠道开关"]
+  continuity174 -.-> lifeEpisodeContext183
+  lifeMemoryGateway183 --> lifeEpisodeContext183
+  ownerDm164 -.-> ownerDmFirstContext183
+  lifeMemoryGateway183 --> ownerDmFirstContext183
+%% @code lifeMemoryGateway183 | lib/life-memory-gateway.mjs | function ownerExperienceReviewCandidates({accountTag,query='',ids=null,limit=4,mainSession=false,ownerSessionOnly=false,sources=null}={})
+%% @code lifeEpisodeContext183 | lib/autonomous-planner.mjs | stepOwnerContinuity=context
+%% @code ownerDmFirstContext183 | index.js | getOwnerContinuityContext:({uid,allowMainSession,mainContextAvailable,mainContextSessionId})=>

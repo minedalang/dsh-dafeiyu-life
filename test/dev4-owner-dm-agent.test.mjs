@@ -190,3 +190,66 @@ test('owner DM same-event mixed feelings follow confirmed delivery and retain or
  additional=[{mood:'curious',intensity:1}];ok=false;assert.equal((await agent.processMessage(row('发送失败来信','mixed-3'))).ok,false);assert.equal(events.length,1);assert.equal(calls,3)
  assert.equal(emotion.snapshot().history.length,1)
 }))
+
+test('authenticated owner DM receives bounded saved owner summaries on its first private model call',()=>withDir(async dir=>{
+  let prompt='',contextCalls=0,sent=0
+  const summary='主人以前说过，喜欢先把不同观点听完，再决定自己的看法。'
+  const agent=createOwnerDmAgent({dataDir:dir,getConfig:()=>config({ownerDmAgentReadMainContext:true}),
+    readMainContext:async()=>({available:true,sessionId:'home-session',lines:[]}),
+    getOwnerContinuityContext:async args=>{
+      contextCalls++;assert.equal(args.uid,'123');assert.equal(args.allowMainSession,true)
+      assert.equal(args.mainContextAvailable,true);assert.equal(args.mainContextSessionId,'home-session')
+      return {rows:[
+        {memoryKind:'experience',source:'owner-dm',summary,at:Date.now()},
+        {memoryKind:'learning',source:'owner-session',summary:'主人曾经分享过星空观测的学习经历。',at:Date.now()-1000},
+        {memoryKind:'experience',source:'owner-dm',summary:'第三条不应超过两条。',at:Date.now()-2000}
+      ],isCurrent:()=>true}
+    },
+    invokeModel:async value=>{prompt=value;return JSON.stringify({action:'reply',text:'我记得你以前提过这件事。'})},
+    executeRead:async()=>({ok:true}),executeWrite:async()=>({ok:true}),
+    send:async()=>{sent++;return {ok:true,receiptId:'owner-continuity-1'}}
+  })
+  agent.primeInbox([])
+  const result=await agent.processMessage(row('你还记得我以前说过的习惯吗？','continuity-1'))
+  assert.equal(result.ok,true)
+  assert.equal(contextCalls,1)
+  assert.equal(sent,1)
+  assert.ok(prompt.includes(summary))
+  assert.ok(prompt.includes('主人曾经分享过星空观测的学习经历'))
+  assert.ok(!prompt.includes('第三条不应超过两条'))
+  assert.match(prompt,/低敏摘要/)
+  assert.match(prompt,/不要把摘要原文复制到公开搜索词/)
+}))
+test('owner continuity revocation during the model call prevents the old summary from being used to send',()=>withDir(async dir=>{
+  let prompt='',sent=0,live=true
+  const agent=createOwnerDmAgent({dataDir:dir,getConfig:()=>config(),
+    getOwnerContinuityContext:async()=>({rows:[{memoryKind:'experience',source:'owner-dm',summary:'撤回后不得继续使用的主人摘要。'}],isCurrent:()=>live}),
+    invokeModel:async value=>{prompt=value;live=false;return JSON.stringify({action:'reply',text:'我记得。'})},
+    executeRead:async()=>({ok:true}),executeWrite:async()=>({ok:true}),
+    send:async()=>{sent++;return {ok:true,receiptId:'should-not-send'}}
+  })
+  agent.primeInbox([])
+  const result=await agent.processMessage(row('你还记得吗？','continuity-revoked'))
+  assert.ok(prompt.includes('撤回后不得继续使用的主人摘要'))
+  assert.equal(sent,0)
+  assert.equal(result.ok,false)
+}))
+
+test('owner DM summary projection keeps main-session rows behind the existing cross-channel switch',()=>withDir(async dir=>{
+  let prompt='',requestedMain=false
+  const agent=createOwnerDmAgent({dataDir:dir,getConfig:()=>config({ownerDmAgentReadMainContext:false}),
+    readMainContext:async()=>({available:false,lines:[]}),
+    getOwnerContinuityContext:async args=>{
+      requestedMain=args.allowMainSession===true||args.mainContextAvailable===true
+      return {rows:[{memoryKind:'experience',source:'owner-dm',summary:'主人私信中已经保存的低敏经历。'}],isCurrent:()=>true}
+    },
+    invokeModel:async value=>{prompt=value;return JSON.stringify({action:'reply',text:'我记得你提过。'})},
+    executeRead:async()=>({ok:true}),executeWrite:async()=>({ok:true}),
+    send:async()=>({ok:true,receiptId:'owner-dm-only-1'})
+  })
+  agent.primeInbox([])
+  const result=await agent.processMessage(row('还记得之前聊的吗？','dm-only-context'))
+  assert.equal(result.ok,true)
+  assert.equal(requestedMain,false)
+  assert.ok(prompt.includes('主人私信中已经保存的低敏经历'))
+}))

@@ -44,6 +44,20 @@ test('five existing activity types enter actual coordinator and fading gateway, 
   assert.deepEqual(f.gateway.recall({query:'星空观测',domain:'main-session',role:'owner'}),[])
  }finally{f.close();rmSync(root,{recursive:true,force:true})}
 })
+test('owner experience projection can select source categories without changing the default review pool',async()=>{
+ const root=temp();const f=fixture(root)
+ try{
+  assert.equal((await f.coordinator.recordExperience(input())).ok,true)
+  const all=f.gateway.ownerExperienceReviewCandidates({accountTag:A,limit:4})
+  assert.equal(all.length,1)
+  assert.equal(all[0].source,'owner-session')
+  assert.equal(f.gateway.ownerExperienceReviewCandidates({accountTag:A,limit:4,sources:['owner-session']}).length,1)
+  assert.deepEqual(f.gateway.ownerExperienceReviewCandidates({accountTag:A,limit:4,sources:['owner-dm']}),[])
+  assert.deepEqual(f.gateway.ownerExperienceReviewCandidates({accountTag:A,limit:4,sources:['unknown']}),[])
+  // Existing callers that omit `sources` retain their original behavior.
+  assert.deepEqual(f.gateway.ownerExperienceReviewCandidates({accountTag:A,limit:4}),all)
+ }finally{f.close();rmSync(root,{recursive:true,force:true})}
+})
 test('admission uses existing reviewed-summary policy and persists only bounded allowed fields, retries under captured account',async()=>{
  const root=temp();let f=fixture(root,{fail:true})
  try{

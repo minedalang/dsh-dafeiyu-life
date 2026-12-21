@@ -5098,6 +5098,36 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
         {limit:100,recipientMetadataDir:accountRuntimeDir})?.rows||[],now:Date.now(),accountVerified:true,
         oldestAt:binding.generation>1?binding.cutoverAt:0})
     },
+    getOwnerContinuityContext:({uid,allowMainSession,mainContextAvailable,mainContextSessionId})=>{
+      refreshCfg()
+      const scope=trustedLifeAccountTag(),epoch=accountBinding.generation()
+      const selectedSession=String(cfg.mainSessionId||'').replace(/^session-/,'')
+      const includeMainSession=allowMainSession===true&&mainContextAvailable===true&&
+        cfg.ownerDmAgentReadMainContext===true&&!!selectedSession&&String(mainContextSessionId||'')===selectedSession
+      const current=()=>{try{
+        refreshCfg()
+        const liveSession=String(cfg.mainSessionId||'').replace(/^session-/,'')
+        return cfg.ownerDmAgentEnabled===true&&cfg.mainSessionMemoryEnabled===true&&
+          String(uid||'')===String(cfg.dmOwnerUid||'')&&/^[0-9]{1,24}$/.test(String(uid||''))&&
+          !!scope&&scope===trustedLifeAccountTag()&&epoch===accountBinding.generation()&&!accountBinding.status().blocked&&
+          (!includeMainSession||cfg.ownerDmAgentReadMainContext===true&&liveSession===String(mainContextSessionId||''))
+      }catch{return false}}
+      if(!lifeMemory||!current())return null
+      const sources=includeMainSession?['owner-dm','owner-session']:['owner-dm']
+      const read=ids=>lifeMemory.ownerExperienceReviewCandidates({accountTag:scope,ids,limit:2,sources})
+      const rows=read(null)
+      if(!rows.length||!current())return null
+      const ids=rows.map(row=>row.id)
+      const basis=JSON.stringify([...rows].sort((a,b)=>a.id.localeCompare(b.id)))
+      return {
+        rows:rows.map(({id,proof,...row})=>({memoryKind:row.memoryKind,source:row.source,summary:row.summary})),
+        isCurrent:()=>{try{
+          if(!current())return false
+          const fresh=read(ids)
+          return fresh.length===ids.length&&JSON.stringify([...fresh].sort((a,b)=>a.id.localeCompare(b.id)))===basis&&current()
+        }catch{return false}}
+      }
+    },
     getContext:async({uid,text,history})=>socialContextAssembler?.ownerDm({uid,text,history})||{},
     getSharedVideo:({uid,text})=>socialIntentEngine?.recentSharedVideo({uid,text})||null,
     getEpisodeContext:({uid})=>String(uid)===String(cfg.dmOwnerUid||'')&&!accountBinding.status().blocked

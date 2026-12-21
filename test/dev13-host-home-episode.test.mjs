@@ -113,6 +113,25 @@ test('ordinary Life can recall a small low-sensitivity owner conversation summar
  }finally{rmSync(blockedDir,{recursive:true,force:true})}
 }))
 
+test('ordinary Life Episode continuation refreshes the same low-sensitivity owner context under its live source guard',()=>temp(async dir=>{
+ const summary='主人以前提到，遇到不同意见时愿意先听完整再判断。'
+ let reads=0,continuationPrompt=''
+ const r=rig(dir,{thoughtSupport:true,searchMemory:{
+   getLifeOwnerContinuityContext:()=>{reads++;return {
+     rows:[{memoryKind:'experience',summary,source:'owner-dm',at:T-60_000}],
+     isCurrent:()=>true
+   }}
+ },onContinuationPrompt:(prompt)=>{
+   continuationPrompt=prompt
+   return {action:'stop',stopReasonCode:'rest'}
+ }})
+ await r.planner.tick()
+ assert.ok(reads>=2,'primary choice and a later ordinary continuation should each refresh the source projection')
+ assert.ok(continuationPrompt.includes(summary))
+ assert.match(continuationPrompt,/已保存的主人交流经历摘要/)
+ assert.match(continuationPrompt,/不得复制到公开搜索词、评论正文、动态/)
+ assert.equal(r.calls.filter(x=>x==='home').length,1)
+}))
 test('host homepage candidate receipt is not a picked or visual receipt; exact replay and account scope are preserved',()=>temp(async dir=>{
  const r=rig(dir),s=r.store
  assert.equal(s.beginHomeDiscovery(READ,{...candidates,verified:false},scope).ok,false)
