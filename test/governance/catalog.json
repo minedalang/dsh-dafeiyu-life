@@ -3677,14 +3677,14 @@
     {
       "file": "v271-dev4-life-planner-action-menu-json-compat.test.mjs",
       "oldCheck": "const x=topicRig(dir,{thoughts:true,answers:[(life,p)=>{assert.ok(!p.includes(marker));assert.match(p,/仅新增，不提供已有想法或引用/);return entryChoice},(life,prompt)=>{assert.doesNotMatch(prompt,new RegExp(marker));assert.doesNotMatch(prompt,/intention_updates|publicTopicProposal/);return newTopic},(life,prompt)=>{",
-      "newCheck": "const x=topicRig(dir,{thoughts:true,answers:[(life,p)=>{assert.ok(p.includes(marker));assert.match(p,/仅内部生活理解/);return entryChoice},(life,prompt)=>{assert.doesNotMatch(prompt,new RegExp(marker));assert.doesNotMatch(prompt,/intention_updates|publicTopicProposal/);return newTopic},(life,prompt)=>{",
+      "newCheck": "test('retained thoughts can guide exact public-topic choice without entering the public query'",
       "date": "2026-12-20",
       "reason": "§7.160 已批准保留想法仅进入私域普通选择，§7.161 补齐关联测试；原自由理由丢弃，仍以独立公开构思及真实搜索、作用域和预算断言保护隐私。"
     },
     {
       "file": "v271-dev4-life-planner-action-menu-json-compat.test.mjs",
       "oldCheck": "await x.planner.tick();assert.equal(x.prompts.filter(p=>p.includes('【Life 公开主题独立上下文】')).length,['shadow','wrong-action','wrong-extra'].includes(mode)?0:1);assert.deepEqual(x.reads,[]);assert.deepEqual(x.memories,[]);assert.deepEqual(x.life.retainedThoughts(TAG).map(x=>x.text),mode==='same-turn-copy'?[thought,proposal]:[thought]);assert.equal(x.life.intentions({includeClosed:true}).length,0)",
-      "newCheck": "await x.planner.tick();assert.equal(x.prompts.filter(p=>p.includes('【Life 公开主题独立上下文】')).length,['shadow','wrong-action'].includes(mode)?0:1);assert.deepEqual(x.reads,[]);assert.deepEqual(x.memories,[]);assert.deepEqual(x.life.retainedThoughts(TAG).map(x=>x.text),mode==='same-turn-copy'?[thought,proposal]:[thought]);assert.equal(x.life.intentions({includeClosed:true}).length,0)",
+      "newCheck": "test('a retained thought released during public candidate preparation cannot guide or authorize the search'",
       "date": "2026-12-20",
       "reason": "§7.160 已批准保留想法仅进入私域普通选择，§7.161 补齐关联测试；原自由理由丢弃，仍以独立公开构思及真实搜索、作用域和预算断言保护隐私。"
     },

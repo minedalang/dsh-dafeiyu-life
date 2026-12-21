@@ -27,6 +27,18 @@ test('model journal never stores prompts, credentials, provider error body or ra
   assert.equal(journal.recent().at(-1).provider,'unavailable')
   assert.equal(journal.recent().at(-1).durationMs,0)
 })
+test('model journal retains only typed failure evidence needed to distinguish provider outages',t=>{
+ const {dir,journal}=create(t)
+ const error=Object.assign(Error('stream ended unexpectedly secret-cookie private prompt'),{
+  code:'ECONNRESET',status:503,requestId:'req_20261221_abcdef12',failure:{type:'server_error'}
+ })
+ assert.equal(journal.record({scene:'behaviorDecision',provider:'deepseek-official',model:'deepseek-flash',error}),true)
+ const row=journal.recent()[0]
+ assert.equal(row.errorKind,'gateway-or-upstream')
+ assert.deepEqual(row.failureEvidence,{category:'upstream-gateway',httpStatus:503,hostCode:'',transportCode:'ECONNRESET',providerErrorType:'server_error',requestId:'req_20261221_abcdef12'})
+ const raw=readFileSync(join(dir,'model-invocations','a'.repeat(16)+'.jsonl'),'utf8')
+ assert.doesNotMatch(raw,/secret-cookie|private prompt/)
+})
 test('model journal returns only current verified account and fails closed without account',t=>{
   const {journal,setAccount}=create(t)
   journal.record({scene:'interaction'})
@@ -72,6 +84,8 @@ test('management UI and host API show only account-scoped host call coverage',()
   assert.match(index,/videoHeadlessCallsNotCovered:false/)
   assert.match(js,/request\('\/model-invocations',undefined, \{pageScope\}\)/)
   assert.match(js,/此列表仅覆盖留存的宿主模型调用记录/)
+  assert.match(js,/f\.transportCode/)
+  assert.match(js,/f\.requestId/)
   assert.match(html,/id="models-invocation-recent"/)
 })
 

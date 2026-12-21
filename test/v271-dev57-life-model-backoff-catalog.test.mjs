@@ -32,6 +32,20 @@ test('502 upstream gateway is identified without lying about local network and w
  assert.doesNotMatch(JSON.stringify(report),/my-secret|myservice\.invalid/)
  assert.match(modelFailureExplanation(diag),/无法仅凭/)
 })
+test('typed host failure fields are retained even when the message omits the provider code',()=>{
+ const typed=Object.assign(Error('stream ended unexpectedly secret-token'),{
+  code:'ECONNRESET',status:503,requestId:'req_20261221_abcdef12',failure:{type:'server_error'}
+ })
+ const evidence=modelFailureEvidence(typed)
+ assert.equal(evidence.category,'upstream-gateway')
+ assert.equal(evidence.httpStatus,503)
+ assert.equal(evidence.transportCode,'ECONNRESET')
+ assert.equal(evidence.providerErrorType,'server_error')
+ assert.equal(evidence.requestId,'req_20261221_abcdef12')
+ assert.doesNotMatch(JSON.stringify(evidence),/secret-token/)
+ const timeout=Object.assign(Error('stream ended'),{code:'ETIMEDOUT'})
+ assert.equal(modelFailureEvidence(timeout).category,'timeout')
+})
 test('auth, rate limit, timeout and transport have distinct codes; 502 cannot be misclassified as user silence',()=>{
  for(const [err,category] of [['429 rate limit','rate-limited'],['401 Unauthorized','authentication'],['ETIMEDOUT','timeout'],['ENOTFOUND DNS','network'],['502 Bad Gateway','upstream-gateway']])
   assert.equal(modelFailureEvidence(Error(err)).category,category,err)

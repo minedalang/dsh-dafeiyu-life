@@ -940,12 +940,13 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
   instantThought171 -.->|显式进一步思考后的私域理解| privateInner101
   publicTopics171["原公开主题隔离准备：仅既有公开语境；可停止"]
   privateParams160 -.->|不交接私域念头| publicTopics171
-  chooseTopic171["有即时想法且选择换题：同一 Life 按准确公开候选自主选或停止｜原模型额度"]
+  chooseTopic171["有即时或自愿保留想法：同一 Life 按准确公开候选自主选或停止｜原模型额度"]
   publicTopics171 -.->|独立公开候选| chooseTopic171
   instantThought171 -.->|仅内部选择；不参与生成公开词| chooseTopic171
+  retainedThoughts64 -.->|仅内部选择；不参与生成公开词| chooseTopic171
   publicSearch171["原公开搜索权限、去重、实际读取与回执"]
   chooseTopic171 -.->|精确已提供公开候选才可检索| publicSearch171
-  publicTopics171 -.->|无即时想法，原单主题路径| publicSearch171
+  publicTopics171 -.->|无即时及保留想法，原单主题路径| publicSearch171
 %% @code instantThought171 | lib/autonomous-planner.mjs | const splitInstantThought=
 %% @code instantThought171 | lib/autonomous-planner.mjs | const acceptInstantThought=
 %% @code publicTopics171 | lib/autonomous-planner.mjs | const runPublicTopicSearch=
