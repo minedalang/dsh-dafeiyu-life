@@ -1420,11 +1420,11 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code publicPurpose174 | lib/autonomous-planner.mjs | public-exploration-purpose
 %% @code dmKey174 | vendor/bilibili-mcp/mcp_server.py | "msg_key": msg_key,
 
-%% §7.178 CP8：普通 Life 可在主 Session 记忆开关开启且账号/代际有效时，取得最多两条低敏主人交流摘要用于内部理解；远端 Life 模型会看到摘要，公开搜索/评论/动态/平台参数不继承。即时想法在同一进程内跨普通决策持续，显式放下/替换、作用域变化或重启结束。
-  ownerContinuity178["普通 Life 主人交流连续性：最多两条低敏摘要｜当前账号活体复核｜仅内部理解"]
+%% §7.179 CP8：普通 Life 仅在原隔离选择协议可用时读取最多两条活体低敏主人交流摘要；独处使用原私域投影。远端 Life 模型仍可见摘要，公开措辞与目标独立准备。即时想法读取不消费，模型失败不删除；原账号代际与 Session revision 隔离。
+  ownerContinuity178["普通 Life 主人交流连续性：原隔离选择｜最多两条低敏摘要｜活体复核"]
   gateway -.->|原主 Session 记忆开关 + 可信账号 + 活体来源| ownerContinuity178
-  ownerContinuity178 -.->|本轮配置的 Life 模型可见；不进入公开子调用| planner
-  thoughtContinuity178["进程内想法接续：无新提议不丢失｜新想法替换｜null 主动放下｜重启清除"]
+  ownerContinuity178 -.->|本轮模型可见；公开目标及措辞隔离| planner
+  thoughtContinuity178["进程内想法接续：读取不消费｜模型失败保留｜替换/null/代际变化/重启"]
   instantThought171 -.-> thoughtContinuity178 -.-> planner
 %% @code ownerContinuity178 | index.js | getLifeOwnerContinuityContext:({accountTag})=>
 %% @code ownerContinuity178 | lib/autonomous-planner.mjs | const context=getLifeOwnerContinuityContext({accountTag:diagnosticScope})
@@ -1434,7 +1434,7 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 ## 二、八类候选细目
 
 ```mermaid
-%% §7.178 CP8 上下文治理：主人低敏经历摘要只进入普通 Life 内部理解；即时想法同进程连续。候选/回执/统一 Episode 的外部证据与执行权限不因该上下文变化。
+%% §7.179 CP8 上下文治理：主人摘要沿原隔离选择协议，公开目标/文字独立准备；即时想法读取不消费，失败不删除，Session revision 隔离。原候选、回执及外部执行权限不变。
 %% §7.112：普通合法续章把原独处方向纳入菜单后再判断是否无进一步探索选项；原已准入 Episode 即使只剩放弃也可自主转向独处/休息，后置私域读取、原预算与权限不变；手动与不支持私域的入口原早停不变。
 %% §7.111：原同账号 Gateway 已核验公开行动/本人公开词源随每次已有普通续章重新读取；原有界交付及活体复核→已选独处/普通主人交流；独立搜索和措辞仅本人已公开词源。待补偿未入库、未知、私域和外账号不作公开经历。
 %% §7.109：普通混合 Life 已交付浅/深视觉及补看只接续已选独处；现有独立人生记忆备份携带精确 scope 的保留想法，旧/同角色回退不复活，业务备份不含。
@@ -3573,11 +3573,11 @@ scopedWatch134 --> outbox
 %% @code publicPurpose174 | lib/autonomous-planner.mjs | public-exploration-purpose
 %% @code dmKey174 | vendor/bilibili-mcp/mcp_server.py | "msg_key": msg_key,
 
-%% §7.178 CP8：普通 Life 可在主 Session 记忆开关开启且账号/代际有效时，取得最多两条低敏主人交流摘要用于内部理解；远端 Life 模型会看到摘要，公开搜索/评论/动态/平台参数不继承。即时想法在同一进程内跨普通决策持续，显式放下/替换、作用域变化或重启结束。
-  ownerContinuity178["普通 Life 主人交流连续性：最多两条低敏摘要｜当前账号活体复核｜仅内部理解"]
+%% §7.179 CP8：普通 Life 仅在原隔离选择协议可用时读取最多两条活体低敏主人交流摘要；独处使用原私域投影。远端 Life 模型仍可见摘要，公开措辞与目标独立准备。即时想法读取不消费，模型失败不删除；原账号代际与 Session revision 隔离。
+  ownerContinuity178["普通 Life 主人交流连续性：原隔离选择｜最多两条低敏摘要｜活体复核"]
   gateway -.->|原主 Session 记忆开关 + 可信账号 + 活体来源| ownerContinuity178
-  ownerContinuity178 -.->|本轮配置的 Life 模型可见；不进入公开子调用| planner
-  thoughtContinuity178["进程内想法接续：无新提议不丢失｜新想法替换｜null 主动放下｜重启清除"]
+  ownerContinuity178 -.->|本轮模型可见；公开目标及措辞隔离| planner
+  thoughtContinuity178["进程内想法接续：读取不消费｜模型失败保留｜替换/null/代际变化/重启"]
   instantThought171 -.-> thoughtContinuity178 -.-> planner
 %% @code ownerContinuity178 | index.js | getLifeOwnerContinuityContext:({accountTag})=>
 %% @code ownerContinuity178 | lib/autonomous-planner.mjs | const context=getLifeOwnerContinuityContext({accountTag:diagnosticScope})
@@ -3587,7 +3587,7 @@ scopedWatch134 --> outbox
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
-%% §7.178 CP8 上下文治理：主人低敏经历摘要只进入普通 Life 内部理解；即时想法同进程连续。候选/回执/统一 Episode 的外部证据与执行权限不因该上下文变化。
+%% §7.179 CP8 上下文治理：主人摘要沿原隔离选择协议，公开目标/文字独立准备；即时想法读取不消费，失败不删除，Session revision 隔离。原候选、回执及外部执行权限不变。
 %% §7.112：普通合法续章把原独处方向纳入菜单后再判断是否无进一步探索选项；原已准入 Episode 即使只剩放弃也可自主转向独处/休息，后置私域读取、原预算与权限不变；手动与不支持私域的入口原早停不变。
 %% §7.111：原同账号 Gateway 已核验公开行动/本人公开词源随每次已有普通续章重新读取；原有界交付及活体复核→已选独处/普通主人交流；独立搜索和措辞仅本人已公开词源。待补偿未入库、未知、私域和外账号不作公开经历。
 %% §7.109：普通混合 Life 已交付浅/深视觉及补看只接续已选独处；现有独立人生记忆备份携带精确 scope 的保留想法，旧/同角色回退不复活，业务备份不含。

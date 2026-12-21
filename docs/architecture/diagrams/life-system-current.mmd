@@ -1413,11 +1413,11 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% @code publicPurpose174 | lib/autonomous-planner.mjs | public-exploration-purpose
 %% @code dmKey174 | vendor/bilibili-mcp/mcp_server.py | "msg_key": msg_key,
 
-%% §7.178 CP8：普通 Life 可在主 Session 记忆开关开启且账号/代际有效时，取得最多两条低敏主人交流摘要用于内部理解；远端 Life 模型会看到摘要，公开搜索/评论/动态/平台参数不继承。即时想法在同一进程内跨普通决策持续，显式放下/替换、作用域变化或重启结束。
-  ownerContinuity178["普通 Life 主人交流连续性：最多两条低敏摘要｜当前账号活体复核｜仅内部理解"]
+%% §7.179 CP8：普通 Life 仅在原隔离选择协议可用时读取最多两条活体低敏主人交流摘要；独处使用原私域投影。远端 Life 模型仍可见摘要，公开措辞与目标独立准备。即时想法读取不消费，模型失败不删除；原账号代际与 Session revision 隔离。
+  ownerContinuity178["普通 Life 主人交流连续性：原隔离选择｜最多两条低敏摘要｜活体复核"]
   gateway -.->|原主 Session 记忆开关 + 可信账号 + 活体来源| ownerContinuity178
-  ownerContinuity178 -.->|本轮配置的 Life 模型可见；不进入公开子调用| planner
-  thoughtContinuity178["进程内想法接续：无新提议不丢失｜新想法替换｜null 主动放下｜重启清除"]
+  ownerContinuity178 -.->|本轮模型可见；公开目标及措辞隔离| planner
+  thoughtContinuity178["进程内想法接续：读取不消费｜模型失败保留｜替换/null/代际变化/重启"]
   instantThought171 -.-> thoughtContinuity178 -.-> planner
 %% @code ownerContinuity178 | index.js | getLifeOwnerContinuityContext:({accountTag})=>
 %% @code ownerContinuity178 | lib/autonomous-planner.mjs | const context=getLifeOwnerContinuityContext({accountTag:diagnosticScope})

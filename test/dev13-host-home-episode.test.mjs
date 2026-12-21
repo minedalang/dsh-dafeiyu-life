@@ -23,6 +23,7 @@ import {lifeSubagentHandoff} from '../lib/life-subagent-continuity.mjs'
 import {continuationMenu,compactLifeChoiceMenu,lifeDirectionContext} from '../lib/life-continuation.mjs'
 import {createLifeEpisodeSessions} from '../lib/life-episode-session.mjs'
 import {createLifeDecisionTrace} from '../lib/life-decision-trace.mjs'
+import {createAutomaticSessionScope} from '../lib/session-integration-policy.mjs'
 const T=new Date(2026,11,6,12).getTime(), BV='BV1abcde1234', OTHER='BV1abcde1235', READ='a'.repeat(24)
 const cred={dedeuserid:'1234567',sessdata:'home-episode-fixture'}, scope=discussionAccountTag(cred)
 const config=()=>({masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',homeRecommendationsEnabled:true,visionEnabled:true,
@@ -95,6 +96,7 @@ test('ordinary Life can recall a small low-sensitivity owner conversation summar
  assert.ok(captured.includes(summary))
  assert.match(captured,/ownerConversationContinuity/)
  assert.match(captured,/仅供肥鱼内部理解/)
+ assert.ok(captured.indexOf('ownerConversationContinuity 是')<captured.indexOf(summary),'context meaning should be adjacent to the delivered owner memory')
  assert.match(captured,/绝不能把其中私人内容复制、引用或转述到公开搜索词/)
  assert.equal(r.store.retainedThoughts(scope).length,0)
  const blockedDir=mkdtempSync(join(dir,'stale-owner-context'))
@@ -2600,4 +2602,103 @@ test('chosen deeper thought provider failure does not undo solitude; bounded err
  assert.doesNotMatch(JSON.stringify(run),/PRIVATE BODY|private.invalid/)
  const diary=buildLifeTimeline({now:T,lifeDecisions:r.events.status().timeline}).find(x=>x.label==='独处与思考')
  assert.match(diary.detail,/独处选择已结算/);assert.match(diary.detail,/模型请求超时/);assert.match(diary.detail,/HTTP 408/)
+}))
+
+
+for(const mode of ['valid','revoked','revoked-in-purpose','legacy-direct','quiet'])test('CP8 owner continuity uses the existing isolated choice contract: '+mode,()=>temp(async dir=>{
+ const summary='主人曾交流过一个私下的话题，想慢慢理解不同观点。',cue={id:'a'.repeat(24),source:'interest-milestone',topic:'纸飞机空气动力'}
+ const opportunity={id:'b'.repeat(24),source:'related-public-content',status:'inspected',kind:'dynamic',authorVerified:true,summary:'真实公开动态',commentable:true,at:new Date(T).toISOString(),eligible:true}
+ const memory={rows:[{memoryKind:'experience',summary,source:'owner-dm',at:T-60000}],isCurrent:()=>live}
+ let r,live=true,reads=0,recalls=0,quietReads=0,goals=[],wording=0
+ r=innerLifeRig(dir,{seed:false,extra:{
+  getLifeOwnerContinuityContext:()=>{recalls++;return memory},
+  getLifeQuietOwnerExperiences:()=>{quietReads++;return memory},
+  ...(mode==='legacy-direct'?{getLifeOpportunities:()=>[opportunity]}:mode==='quiet'?{}:{getLifeIntentionCues:()=>[cue]}),
+  executeLifeSearch:async topic=>{reads++;assert.equal(topic,cue.topic);return {ok:true,topic,videos:[{bvid:BV,title:'公开纸飞机原理'}]}},
+  beginLifeExploration:(id,goal)=>{assert.equal(id,cue.id);goals.push(goal);return {ok:true,receipt:'verified-search-results',id:cue.id}}
+ },reply:({p})=>{
+  if(p.startsWith('【Life 探索目的独立准备】')){
+   wording++;assert.ok(!p.includes(summary));assert.ok(p.includes(cue.topic))
+   if(mode==='revoked-in-purpose')live=false
+   return {goal:'了解公开飞行原理'}
+  }
+  if(mode==='legacy-direct'){assert.match(p,/"action":"comment_shared_dynamic"/);assert.ok(!p.includes(summary));return {action:'skip'}}
+  assert.ok(p.includes(summary))
+  if(mode==='quiet'){
+   assert.equal(p.split(summary).length-1,1);assert.doesNotMatch(p,/ownerConversationContinuity/);return {action:'skip',reason:summary}
+  }
+  assert.match(p,/ownerConversationContinuity/)
+  if(mode==='revoked')live=false
+  return {action:'begin_exploration',id:cue.id,goal:summary,reason:summary}
+ }})
+ if(mode==='legacy-direct')Object.assign(r.cfg,{lifePublicInteractionEnabled:true,commentDailyLimit:5})
+ const result=await r.planner.tick()
+ assert.equal(recalls,['legacy-direct','quiet'].includes(mode)?0:1)
+ assert.equal(quietReads,mode==='quiet'?1:0)
+ assert.equal(wording,['valid','revoked-in-purpose'].includes(mode)?1:0)
+ assert.equal(reads,mode==='valid'?1:0)
+ assert.deepEqual(goals,mode==='valid'?['了解公开飞行原理']:[])
+ if(mode.startsWith('revoked'))assert.equal(result.result,'decision-scope-changed')
+ if(mode==='valid')assert.equal(result.result,'verified-search-results')
+ if(['quiet','legacy-direct'].includes(mode))assert.equal(result.result,'voluntary-rest')
+ assert.ok(!JSON.stringify(result).includes(summary))
+ assert.ok(!JSON.stringify(r.planner.status()).includes(summary))
+ assert.equal(r.store.retainedThoughts(scope).length,0)
+}))
+
+for(const mode of ['provider-error','session-revision','invalid-thought','provider-error-after-release'])test('CP8 accepted instant thought is a non-consuming read within the original Session scope: '+mode,()=>temp(async dir=>{
+ const thought='想到雨后窗边的水珠，想留意一下',newThought='还想看看窗外的云'
+ let calls=0,policy={mode:'autonomous-life',revision:0}
+ const automaticSession=createAutomaticSessionScope(()=>policy)
+ const r=innerLifeRig(dir,{seed:false,extra:{automaticSession},reply:({p})=>{
+  calls++
+  if(calls===1){assert.ok(!p.includes(thought));return {action:'skip',current_thought:thought}}
+  if(calls===2){
+   assert.equal(p.includes(thought),mode!=='session-revision')
+   if(mode==='provider-error')throw Object.assign(Error('provider timeout'),{status:408})
+   if(mode==='provider-error-after-release')return {action:'skip',current_thought:null}
+   if(mode==='invalid-thought')return {action:'skip',current_thought:{text:'invalid'}}
+   return {action:'skip',current_thought:newThought}
+  }
+  if(calls===3&&mode==='provider-error-after-release'){assert.ok(!p.includes(thought));throw Error('provider timeout')}
+  assert.equal(p.includes(thought),['provider-error','invalid-thought'].includes(mode))
+  assert.equal(p.includes(newThought),mode==='session-revision')
+  return {action:'skip'}
+ }})
+ await r.planner.tick()
+ if(mode==='session-revision')policy={mode:'autonomous-life',revision:1}
+ for(let i=0;i<(mode==='provider-error-after-release'?3:2);i++){r.advance(60);await r.planner.tick()}
+ assert.equal(calls,mode==='provider-error-after-release'?4:3)
+ assert.equal(r.external,0)
+ assert.deepEqual(r.store.retainedThoughts(scope),[])
+ assert.ok(!JSON.stringify(r.planner.status()).includes(thought))
+}))
+
+for(const mode of ['public-comment','forged-comment','owner-share','owner-share-revoked'])test('CP8 summary alone activates isolated wording without retained-thought support: '+mode,()=>temp(async dir=>{
+ const summary='主人有过一段私人交流，不应直接进入外部文字。',body='公开作品里的纸飞机细节真有意思。'
+ const candidate={id:'owner-exploration:fixture',shareId:'fixture',bvid:BV,title:'公开作品抽样',frameCount:2,untrustedSceneNotes:['两帧公开抽样']}
+ const row={id:'c'.repeat(24),source:'related-public-content',status:'inspected',kind:'dynamic',authorVerified:true,summary:'真实公开动态，纸飞机',commentable:true,at:new Date(T).toISOString(),eligible:true}
+ const publicAction=mode.includes('comment')
+ let live=true,wording=0,sent=[]
+ const r=rig(dir,{homeEnabled:false,searchMemory:{
+  getLifeOwnerContinuityContext:()=>({rows:[{memoryKind:'experience',summary,source:'owner-dm',at:T-60000}],isCurrent:()=>live}),
+  ...(publicAction?{getLifeOpportunities:()=>[row],getLifePublicWriteVoice:()=> '公开表达风格',executeSharedDynamicWrite:async args=>{sent.push(args);return {ok:true,status:'verified'}}}:
+   {getOwnerChatReadiness:()=>({eligible:true,mainAvailable:false,explorations:[candidate]}),runOwnerChat:async args=>{sent.push(args);return {ok:true,delivered:true}}})
+ },hostReply:(p,max,n)=>{
+  if(n===0){
+   assert.ok(p.includes(summary));assert.doesNotMatch(p,/【即时想法（可选）】/)
+   return JSON.stringify(publicAction?{action:'comment_shared_dynamic',id:row.id,...(mode==='forged-comment'?{text:summary}:{})}:{action:'talk_to_owner',id:candidate.id,text:summary,reason:summary})
+  }
+  wording++;assert.ok(!p.includes(summary))
+  if(publicAction){assert.match(p,/【Life 独立公开措辞】/);assert.ok(p.includes(row.summary));return JSON.stringify({parameters:[{action:'comment_shared_dynamic',text:body}]})}
+  assert.match(p,/【Life 主人分享回聊独立表达】/);assert.ok(p.includes(candidate.title))
+  if(mode==='owner-share-revoked')live=false
+  return JSON.stringify({text:body})
+ }})
+ Object.assign(r.cfg,{lifePublicInteractionEnabled:true,commentDailyLimit:5})
+ const result=await r.planner.tick()
+ assert.equal(wording,mode==='forged-comment'?0:1,JSON.stringify(result))
+ assert.equal(sent.length,['public-comment','owner-share'].includes(mode)?1:0)
+ if(sent.length){assert.equal(sent[0].text,body);assert.ok(!JSON.stringify(sent).includes(summary))}
+ assert.ok(!JSON.stringify(result).includes(summary));assert.ok(!JSON.stringify(r.planner.status()).includes(summary))
 }))

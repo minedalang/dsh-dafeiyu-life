@@ -8837,8 +8837,9 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       if(!rows.length||!current())return null
       const ids=rows.map(row=>row.id),basis=JSON.stringify([...rows].sort((a,b)=>a.id.localeCompare(b.id)))
       const isCurrent=()=>{try{
+        if(!current())return false
         const fresh=read(ids)
-        return current()&&fresh.length===ids.length&&JSON.stringify([...fresh].sort((a,b)=>a.id.localeCompare(b.id)))===basis&&current()
+        return fresh.length===ids.length&&JSON.stringify([...fresh].sort((a,b)=>a.id.localeCompare(b.id)))===basis&&current()
       }catch{return false}}
       return {rows:rows.map(({id,proof,...row})=>row),isCurrent}
     },
