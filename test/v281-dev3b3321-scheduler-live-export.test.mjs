@@ -240,7 +240,7 @@ test('explicit full memory export follows verified relocated core and memory par
   mkdirSync(join(target,'__pycache__'));writeFileSync(join(target,'__pycache__','test.pyc'),'cache')
   writeFileSync(join(target,'bili-duty-logs-old.zip'),'previous export')
   json(join(target,'neural-recall-activity.json'),{paths:[],activities:[{state:'no-association'}]})
-  mkdirSync(join(target,'life-decision-traces','test'),{recursive:true});json(join(target,'life-decision-traces','test','trace.json'),{at:123,steps:[{type:'context-evidence',kind:'ai-visual-association',code:'ai-association-offered',provided:3},{type:'context-evidence',kind:'ai-visual-association',code:'ai-association-confirmed',observations:1}]})
+  mkdirSync(join(target,'life-decision-traces','test'),{recursive:true});json(join(target,'life-decision-traces','test','trace.json'),{at:123,steps:[{type:'context-evidence',kind:'ai-visual-association',code:'ai-association-offered',provided:3},{type:'context-evidence',kind:'ai-visual-association',code:'ai-association-confirmed',observations:1},{type:'context-evidence',kind:'visual-association',code:'original-comment',candidateCount:2,provided:1,observations:0}]})
   json(join(target,'config.json'),{name:'fish',apiKey:'FAKE_AUTH_SECRET',nested:{password:'FAKE_AUTH_SECRET'}})
   json(join(target,'bili_credential.json'),{cookie:'FAKE_AUTH_SECRET'})
   json(join(target,'account-login-pending.json'),{cookie:'FAKE_AUTH_SECRET'})
@@ -249,7 +249,7 @@ test('explicit full memory export follows verified relocated core and memory par
   mkdirSync(join(target,'accounts','test'),{recursive:true});json(join(target,'accounts','test','owner-dm-agent.json'),{messages:['private chat fixture']})
   const child=spawn(pythonExecutable,['-c',"import sqlite3,sys; c=sqlite3.connect(sys.argv[1]);c.execute('create table t(v)');c.execute('insert into t values (1)');c.commit();c.close()",join(mem,'life-memory','example.db')]);assert.equal((await once(child,'close'))[0],0)
  }})
- const diag=read('association-diagnostics.json');assert.equal(diag.eventCounts['ai-visual-association/ai-association-offered'],1);assert.equal(diag.reportedTotals['ai-visual-association/ai-association-confirmed/observations'],1)
+ const diag=read('association-diagnostics.json');assert.equal(diag.eventCounts['ai-visual-association/ai-association-offered'],1);assert.equal(diag.reportedTotals['ai-visual-association/ai-association-confirmed/observations'],1);assert.equal(diag.reportedTotals['visual-association/original-comment/candidateCount'],2);assert.equal(diag.reportedTotals['visual-association/original-comment/provided'],1)
  const coverage=read('memory-export-coverage.json');assert.equal(coverage.complete,true,JSON.stringify(coverage.errors));assert.equal(coverage.coreRoot,target);assert.equal(coverage.memoryRoot,mem)
  assert.equal(coverage.episodic.associations,1);assert.deepEqual(coverage.recallActivity.states,{'no-association':1})
  const raw=join(out,'_expanded-state'),load=name=>JSON.parse(readFileSync(join(raw,name),'utf8'))
@@ -679,11 +679,20 @@ test('exporter counts bounded private format and instant thought evidence withou
    {type:'context-evidence',kind:'private-inner-experiences',code:'response-unavailable',selection:'timeout'},
    {type:'context-evidence',kind:'private-inner-experiences',code:'response-unavailable',selection:'PRIVATE-THOUGHT'},
    {type:'context-evidence',kind:'instant-thought',code:'offered-next-decision'},
+   {type:'context-evidence',kind:'instant-thought',code:'offered-after-choice',text:'PRIVATE-THOUGHT'},
    {type:'context-evidence',kind:'private-inner-experiences',code:'format-rejected',selection:'missing-action'},
    {type:'context-evidence',kind:'private-inner-format-recovery',code:'reserved'},
    {type:'context-evidence',kind:'private-inner-experiences',code:'format-rejected',selection:'unexpected-fields'},
    {type:'context-evidence',kind:'private-inner-format-recovery',code:'not-available'},
-   {type:'context-evidence',kind:'private-inner-experiences',code:'format-rejected',selection:'PRIVATE-THOUGHT'}
+   {type:'context-evidence',kind:'private-inner-experiences',code:'format-rejected',selection:'PRIVATE-THOUGHT'},
+   {type:'context-evidence',kind:'recentPublicWords',code:'complete-row-coverage',candidateCount:4,provided:1,ownText:'PRIVATE-THOUGHT'},
+   {type:'context-evidence',kind:'recentPublicWords',code:'complete-row-coverage',candidateCount:2,provided:0},
+   {type:'context-evidence',kind:'recentPublicWords',code:'offered',provided:1},
+   {type:'context-evidence',kind:'recentPublicWords',code:'offered',candidateCount:2,provided:1},
+   {type:'context-evidence',kind:'recentPublicWords',code:'complete-row-coverage',candidateCount:true,provided:1},
+   {type:'context-evidence',kind:'private-inner-material-projection',code:'complete-row-coverage',candidateCount:3,provided:3},
+   {type:'context-evidence',kind:'local-inner-material-projection',code:'complete-row-coverage',candidateCount:4,provided:0},
+   {type:'context-evidence',kind:'PRIVATE-THOUGHT',code:'offered',candidateCount:5,provided:5}
   ]}))
  }})
  const data=read('life-continuity-diagnostics.json'),occurrences=data.privateEvidenceOccurrences
@@ -691,10 +700,14 @@ test('exporter counts bounded private format and instant thought evidence withou
  assert.equal(occurrences['private-inner-experiences/solitude-completed'],1)
  assert.equal(occurrences['private-inner-response/timeout'],1)
  assert.equal(occurrences['instant-thought/offered-next-decision'],1)
+ assert.equal(occurrences['instant-thought/offered-after-choice'],1)
  assert.equal(occurrences['private-inner-format/missing-action'],1)
  assert.equal(occurrences['private-inner-format/unexpected-fields'],1)
  assert.equal(occurrences['private-inner-format-recovery/reserved'],1)
  assert.equal(occurrences['private-inner-format-recovery/not-available'],1)
+ assert.deepEqual(data.contextRowCoverage.recentPublicWords,{measuredRecords:2,candidateRows:6,completeRows:1,notCompleteRows:5,partialRecords:2,unknownCoverageRecords:3})
+ assert.deepEqual(data.contextRowCoverage['private-inner-material-projection'],{measuredRecords:1,candidateRows:3,completeRows:3,notCompleteRows:0,partialRecords:0})
+ assert.deepEqual(data.contextRowCoverage['local-inner-material-projection'],{measuredRecords:1,candidateRows:4,completeRows:0,notCompleteRows:4,partialRecords:1})
  assert.doesNotMatch(JSON.stringify(data),/PRIVATE-THOUGHT/)
 })
 
@@ -716,4 +729,16 @@ test('offline private diagnostics aggregate list and historical progress without
  assert.equal(current.detailHistoryPending,1);assert.equal(current.detailHistoryBoundaryObserved,1);assert.equal(current.detailHistoryTerminalObserved,1);assert.equal(current.detailWindowGaps,3)
  assert.equal(legacy.detailFullDiscoveryGap,false);assert.equal(legacy.detailFullListPages,0)
  assert.doesNotMatch(JSON.stringify(summary),/PRIVATE_ACCOUNT_TAG|OLD_ACCOUNT_TAG|PRIVATE_CONTACT_ID|PRIVATE_MESSAGE_BODY|1234567890123456|12345678/)
+})
+
+test('offline owner tool delivery exports only latest validated numeric coverage without identities or tool content',async t=>{
+ const {read}=await helper(t,'',{prepare:({duty})=>{
+  for(const [tag,coverage] of [['PRIVATE_ACCOUNT_A',{modelInputs:3,candidateRows:6,completeRows:3,partialInputs:2,secret:'PRIVATE_TOOL_CONTENT'}],['PRIVATE_ACCOUNT_B',undefined],['PRIVATE_ACCOUNT_C',{modelInputs:true,candidateRows:6,completeRows:3,partialInputs:2}]]){
+   const runtime=join(duty,'accounts',tag,'runtime');mkdirSync(runtime,{recursive:true})
+   writeFileSync(join(runtime,'owner-dm-agent.json'),JSON.stringify({version:1,items:[],history:['PRIVATE_DM'],lastToolContextDelivery:coverage}))
+  }
+ }})
+ const data=read('natural-chat-diagnostics.json')
+ assert.deepEqual(data.ownerToolContextCoverage,{unknownAccounts:2,measuredAccounts:1,modelInputs:3,candidateRows:6,completeRows:3,partialInputs:2})
+ assert.doesNotMatch(JSON.stringify(data),/PRIVATE_ACCOUNT|PRIVATE_TOOL_CONTENT|PRIVATE_DM/)
 })

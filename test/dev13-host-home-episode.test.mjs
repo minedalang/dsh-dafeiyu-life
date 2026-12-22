@@ -72,7 +72,7 @@ function rig(dir,{choices=['inspect_exploration','observe_video','stop'],proof=c
 }
 test('primary Life prompt presents one coherent optional thought and action contract',()=>temp(async dir=>{
  let captured=''
- const r=rig(dir,{thoughtSupport:true,hostReply:(prompt)=>{captured=prompt;return {action:'skip'}}})
+ const r=rig(dir,{thoughtSupport:true,searchMemory:{getLifeWorldEvidence:()=>({interests:[{topic:'星空摄影是我的兴趣',stage:'emerging'}]})},hostReply:(prompt)=>{captured=prompt;return {action:'skip'}}})
  await r.planner.tick()
  assert.doesNotMatch(captured,/只填所选动作需要的动作字段|可选私域侧车例外/)
  assert.match(captured,/所选动作的准确字段和本轮可选私人想法字段可以放在同一个对象/)
@@ -80,6 +80,8 @@ test('primary Life prompt presents one coherent optional thought and action cont
  assert.doesNotMatch(captured,/完整格式例|"action":"[^"]+","(?:current_thought|intention_updates)"/)
  assert.ok(captured.indexOf('"lifeState":')<captured.indexOf('【此刻的生活方向】'))
  assert.match(captured,/【即时想法（可选）】[\s\S]*【此刻的生活方向】/)
+ assert.ok(captured.includes('星空摄影是我的兴趣'))
+ assert.ok(captured.indexOf('星空摄影是我的兴趣')<captured.indexOf('【此刻的生活方向】'))
  assert.equal((captured.match(/"lifeState":/g)||[]).length,1,'当前模拟状态不重复')
  assert.match(captured,/current_thought/)
  assert.match(captured,/intention_updates/)
@@ -134,7 +136,20 @@ test('ordinary Life Episode continuation refreshes the same low-sensitivity owne
  assert.ok(reads>=2,'primary choice and a later ordinary continuation should each refresh the source projection')
  assert.ok(continuationPrompt.includes(summary))
  assert.match(continuationPrompt,/已保存的主人交流经历摘要/)
+ assert.ok(continuationPrompt.indexOf(summary)<continuationPrompt.indexOf('【此刻的生活方向】'))
  assert.match(continuationPrompt,/不得复制到公开搜索词、评论正文、动态/)
+ assert.equal(r.calls.filter(x=>x==='home').length,1)
+}))
+test('ordinary Episode reports omitted portions of the already authorized owner summary without changing its capacity',()=>temp(async dir=>{
+ const rows=Array.from({length:4},(_,i)=>({memoryKind:'experience',source:'owner-dm',summary:'主人之前交流'+i+'：'+'真实的交流经历。'.repeat(80),at:T-60_000}))
+ let continuation=''
+ const r=rig(dir,{thoughtSupport:true,searchMemory:{getLifeOwnerContinuityContext:()=>({rows,isCurrent:()=>true})},onContinuationPrompt:p=>{continuation=p;return {action:'stop',stopReasonCode:'rest'}}})
+ await r.planner.tick()
+ const line=continuation.split('\n').find(x=>x.startsWith('【已保存的主人交流经历摘要（仅供本轮 Life 内部理解）】'))
+ assert.ok(line);const raw=line.slice(line.indexOf('】')+1)
+ assert.ok(raw.length<=900);assert.doesNotThrow(()=>JSON.parse(raw))
+ assert.match(continuation,/private-life-material:partial/)
+ assert.match(continuation,/不得复制到公开搜索词、评论正文、动态/)
  assert.equal(r.calls.filter(x=>x==='home').length,1)
 }))
 test('host homepage candidate receipt is not a picked or visual receipt; exact replay and account scope are preserved',()=>temp(async dir=>{
@@ -1813,7 +1828,7 @@ for(const scenario of ['idle','revoked','private-revoked'])test('CP6 fresh explo
 
 
 test('CP6 real owner recognition evolves across ordinary windows without replaying the old recognition',()=>temp(async dir=>{
- const original='我觉得应该耐心倾听不同的交流观点。',revised='我更愿意给不同理解留出自由思考的空间。'
+ const original='我觉得应该耐心倾听不同的交流观点。',revised='我更愿意给不同理解留出自由思考的空间。',fresh='我和主人刚讨论过不同意见也可以暂时并存。'
  const cfg={...config(),mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:15}
  let r,round=0
  const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>scope,getConfig:()=>cfg,now:()=>r?.clock||T})
@@ -1825,9 +1840,10 @@ test('CP6 real owner recognition evolves across ordinary windows without replayi
   const adapter=new Function('refreshCfg','cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','return ({'+index.slice(start,end)+'})')(()=>{},cfg,{generation:()=>0,status:()=>({blocked:false})},()=>scope,{current:()=>true},gateway)
   r=innerLifeRig(dir,{seed:false,extra:adapter,reply:({p})=>{
    assert.doesNotMatch(p,/"action":"(?:browse_home|search_public_topic|talk_to_owner)"/);assert.ok(!p.includes(source.key))
-   if(round++===0){assert.ok(p.includes(original));return {action:'consider_inner_life',recognition_update:{op:'revise',id:stored.id,text:revised}}}
+   if(round++===0){assert.ok(p.includes(original));assert.ok(p.includes(fresh));return {action:'consider_inner_life',recognition_update:{op:'revise',id:stored.id,text:revised}}}
    assert.ok(!p.includes(original));if(round>2){assert.ok(!p.includes(revised));return {action:'skip'}}assert.ok(p.includes(revised));return {action:'consider_inner_life',recognition_update:{op:'release',id:stored.id}}
   }})
+  assert.equal(gateway.recordEvents([{kind:'private-social',key:'private:owner-dm:'+'9'.repeat(20),source:'owner-dm',visibility:'owner-private',subjectUid:'owner',accountTag:scope,sensitivity:'low',privacyReviewed:true,text:fresh,at:T-100}]).added,1)
   assert.equal((await r.planner.tick()).result,'inner-life-considered');assert.equal(gateway.ownerInnerRecognitionContext({accountTag:scope})[0].summary,revised)
   r.advance();assert.equal((await r.planner.tick()).result,'inner-life-considered');assert.deepEqual(gateway.ownerInnerRecognitionContext({accountTag:scope}),[])
   r.advance();assert.equal((await r.planner.tick()).result,'voluntary-rest')
@@ -3006,6 +3022,7 @@ test('omission during chosen deepening records the actual carried thought withou
  assert.equal((await r.planner.tick()).result,'inner-life-considered')
  const run=trace.list().runs[0]
  assert.deepEqual(run.steps.filter(x=>x.kind==='instant-thought').map(x=>x.code).filter(x=>x.startsWith('not-proposed')),['not-proposed-carried'])
+ assert.equal(run.steps.filter(x=>x.kind==='instant-thought'&&x.code==='offered-after-choice').length,1)
  assert.ok(!JSON.stringify(run).includes(thought));assert.deepEqual(r.store.retainedThoughts(scope),[])
 }))
 
@@ -3150,4 +3167,80 @@ test('ordinary quiet recall carries instant and voluntarily retained thought int
  const r=innerLifeRig(dir,{seed:false,extra:{getLifeQuietOwnerExperiences:({query})=>{queries.push(query);return {rows:[{summary:'真实主人经历'}],isCurrent:()=>true}}},reply:()=>++round===1?{action:'consider_inner_life',current_thought:instant,intention_updates:[{op:'retain',text:retained}]}:{action:'skip'}})
  assert.equal((await r.planner.tick()).result,'inner-life-considered');r.advance(60);await r.planner.tick()
  assert.equal(queries[0],'');assert.ok(queries[1].includes(instant));assert.ok(queries[1].includes(retained));assert.equal(r.calls,2);assert.equal(r.external,0)
+}))
+
+for(const mode of ['recognition-full','relevance-full'])test('quiet owner budget keeps a recent real experience alongside prior material: '+mode,()=>temp(async dir=>{
+ const cfg={...config(),mainSessionMemoryEnabled:true,mainSessionMemoryHalfLifeDays:30}
+ const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>scope,getConfig:()=>cfg,now:()=>T})
+ const latest='我和主人最近交流了雨后散步的新感受。'
+ const subjects=['天文摄影的取景','天文摄影的设备','天文摄影的星图','天文摄影的时间']
+ const recognitions=['我原先愿意先理解不同观点。','我原先认为多观察能帮助理解。','我原先觉得耐心比较重要。','我原先喜欢独立整理印象。']
+ try{
+  for(let i=0;i<5;i++){
+   const key='private:owner-dm:'+String(i+1).repeat(20)
+   const summary=i===4?latest:'我和主人讨论过'+subjects[i]+'。'
+   assert.equal(gateway.recordEvents([{kind:'private-social',key,source:'owner-dm',visibility:'owner-private',subjectUid:'owner',accountTag:scope,sensitivity:'low',privacyReviewed:true,text:summary,at:T-10000+i*1000}]).added,1)
+   if(i<4&&mode==='recognition-full')assert.equal(gateway.recordPrivateInsights([{text:recognitions[i],visibility:'owner-private',subjectUid:'owner',sourceKey:key}]).added,1)
+  }
+  const host=readFileSync(new URL('../index.js',import.meta.url),'utf8'),a=host.indexOf('    getLifeQuietOwnerExperiences:('),b=host.indexOf('    getLifeCompletedActions:',a)
+  const adapter=new Function('refreshCfg','cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeMemory','return ({'+host.slice(a,b)+'})')(()=>{},cfg,{generation:()=>0,status:()=>({blocked:false})},()=>scope,{current:()=>true},gateway)
+  const offer=adapter.getLifeQuietOwnerExperiences({accountTag:scope,query:'天文摄影'})
+  assert.equal(offer.rows.length,4)
+  assert.ok(offer.rows.some(row=>row.summary===latest))
+  assert.equal(offer.rows.filter(row=>row.source==='owner-reflection').length,mode==='recognition-full'?3:0)
+  if(mode==='relevance-full')assert.equal(offer.rows.filter(row=>row.summary.includes('天文摄影')).length,3)
+  assert.equal(offer.isCurrent(),true)
+  cfg.mainSessionMemoryEnabled=false;assert.equal(offer.isCurrent(),false)
+ }finally{gateway.close()}
+}))
+
+test('ordinary Episode records delivery of carried instant thought without exporting private text',()=>temp(async dir=>{
+ const thought='还想想风吹过树叶的声音'
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{beginDecisionTrace:o=>trace.begin(o)},
+  primaryChoice:()=>({action:'browse_home',current_thought:thought}),
+  onContinuationPrompt:p=>{assert.ok(p.includes(thought));return {action:'stop',stopReasonCode:'rest'}}})
+ await r.planner.tick()
+ assert.equal(r.modelCalls,2);assert.deepEqual(r.calls,['home'])
+ const run=trace.list().runs[0]
+ assert.equal(run.steps.filter(x=>x.kind==='instant-thought'&&x.code==='offered-next-decision').length,1)
+ assert.ok(!JSON.stringify(run).includes(thought));assert.deepEqual(r.store.retainedThoughts(scope),[])
+}))
+
+test('saturated Episode world traces exact complete rows at dispatch and discloses omitted eligible sources',()=>temp(async dir=>{
+ let r,observed=0
+ const trace=createLifeDecisionTrace({dataDir:dir,getAccountTag:()=>scope,now:()=>T})
+ const interests=Array.from({length:4},(_,i)=>({topic:String(i)+'兴趣'.repeat(27),stage:'stable'}))
+ const actions=Array.from({length:4},(_,i)=>({action:'dynamic_post',summary:String(i)+'真实公开动态经历'.repeat(22)}))
+ const words=[{ownText:'本轮未必能完整提供的公开表达'.repeat(24)},{ownText:'另一条公开表达'}]
+ const reflections=[{insight:'可变更的反思'}],recognitions=[{insight:'仍可考虑的认识'}]
+ const live=rows=>()=>({rows,isCurrent:()=>true})
+ r=rig(dir,{native:true,choices:['stop'],searchMemory:{beginDecisionTrace:o=>trace.begin(o),getLifeWorldEvidence:()=>({interests}),
+  getLifeCompletedActions:live(actions),getLifePublicWords:live(words),getLifeReflectionContext:live(reflections),getLifeRecognitionContext:live(recognitions),
+  getRetainedThoughts:tag=>r.store.retainedThoughts(tag),updateRetainedThoughts:req=>r.store.updateThoughts(req)},
+  onContinuationPrompt:p=>{
+   observed++
+   const line=p.split('\n').find(l=>l.startsWith('【Life 当前状态与兴趣证据】'))
+   const world=JSON.parse(line.slice(line.indexOf('；{')+1))
+   assert.ok(JSON.stringify(world).length<=1100)
+   assert.match(p,/read-only-world:partial/)
+   assert.doesNotMatch(p,/本轮未必能完整提供的公开表达/)
+   // Retain the original live guard and only count rows actually in this call.
+   for(const [kind,rows] of Object.entries({publicInterests:interests,recentCompletedPublicActions:actions,recentPublicWords:words,recentPublicReflections:reflections,subjectiveRecognitions:recognitions})){
+    const delivered=world[kind]||[]
+    assert.ok(delivered.every(row=>rows.some(source=>JSON.stringify(row)===JSON.stringify(source))))
+   }
+   return {action:'stop'}
+  }})
+ const result=await r.planner.tick()
+ assert.equal(observed,1);assert.equal(r.modelCalls,2);assert.deepEqual(r.calls,['home']);assert.equal(result.continuation.reason,'fish-chose-rest')
+ const steps=trace.list().runs.flatMap(x=>x.steps)
+ const summary=kind=>steps.find(s=>s.type==='context-evidence'&&s.kind===kind)
+ assert.equal(summary('publicInterests').candidateCount,4)
+ assert.equal(summary('publicInterests').provided,4)
+ assert.equal(summary('recentCompletedPublicActions').candidateCount,4)
+ assert.ok(summary('recentCompletedPublicActions').provided<4)
+ assert.equal(summary('recentPublicWords').candidateCount,2)
+ assert.equal(summary('recentPublicWords').provided,0)
+ assert.doesNotMatch(JSON.stringify(steps),/本轮未必能完整提供的公开表达|真实公开动态经历/)
 }))

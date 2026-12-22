@@ -71,7 +71,7 @@ test('dev39 公开反思会看到匿名 Episode 节奏，私密反思不能读�
  const dir=temp(ctx),observed=[],cfg={mainSessionMemoryEnabled:true,mainSessionMemoryAutoBili:true,mainSessionReflectionAuto:true,mainSessionReflectionMinCandidates:2}
  const gateway={reflectionEvidence:keys=>keys.map(key=>({key,stage:'clear',text:'经核验的公开生活事实',importance:.5,at:T}))}
  const reflection=createLifeReflection({dataDir:dir,getConfig:()=>cfg,now:()=>T,memoryGateway:gateway,
-  getPublicEpisodeContext:()=>({recent:[{history:[{action:'reflect',outcome:'verified'}]}]}),
+  getPublicEpisodeContext:()=>({recent:[{history:[{action:'reflect',outcome:'verified',detail:'已核验背景。'.repeat(400)}]}]}),
   invokeModel:async prompt=>{observed.push(prompt);return JSON.stringify({memories:[],note:'暂时没有新的领悟'})},
   commitMemories:()=>({added:0,rows:[]}),logger:{warn(){}}})
  reflection.addEvents([{kind:'watch',day:'2026-11-08',bvid:'BV1abcdef123',title:'公开一',key:'watch:1'},
@@ -79,4 +79,7 @@ test('dev39 公开反思会看到匿名 Episode 节奏，私密反思不能读�
  assert.equal((await reflection.reflect({force:true})).ok,true)
  assert.match(observed[0],/公开反思历史中的已核验匿名动作摘要/)
  assert.match(observed[0],/"action":"reflect"/)
+ assert.match(observed[0],/episode-history:partial/)
+ const raw=observed[0].split('\n').find(x=>x.startsWith('公开反思历史中的已核验匿名动作摘要')).split('）：')[1]
+ assert.ok(raw.length<=1100);assert.doesNotThrow(()=>JSON.parse(raw))
 })

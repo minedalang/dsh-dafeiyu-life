@@ -5,7 +5,8 @@
 ## 一、系统全景
 
 ```mermaid
-%% 维护者批准：原私域普通独处、已选深入独处和本地独处以当前即时想法及原已提供的自愿保留想法作为本地相关性线索。Planner 只传给原私域经历适配器；平台沿 Gateway 原相关性检索替换原四条共享预算中的经历位置，保留认识位置；本地仅对原精确同源且不超过四条的完整集合排序，临时复用原混合检索算法，无命中保留原顺序。已选材料按原来源及 ID 活体复核，不因排序改变失效；不扩大来源、公开搜索、对外措辞、持久字段、模型调用或唤醒。
+%% 维护者批准：原私域普通独处、已选深入独处和本地独处以当前即时想法及原已提供的自愿保留想法作为本地相关性线索。Planner 只传给原私域经历适配器；平台沿 Gateway 原相关性检索替换原四条共享预算中的经历位置；维护者进一步批准：若有合格经历，保留其中最新一条，必要时替换最后一条认识或相关旧经历，其余保持原排序与精确复验；本地仅对原精确同源且不超过四条的完整集合排序，临时复用原混合检索算法，无命中保留原顺序。已选材料按原来源及 ID 活体复核，不因排序改变失效；不扩大来源、公开搜索、对外措辞、持久字段、模型调用或唤醒。
+%% 本轮语境顺序：主选择兴趣与历史、本地即时及保留想法、续章低敏主人经历先于方向；已选进一步独处及续章按实际携带即时想法记录匿名提供事件。权限、工具、模型预算与原事实源不变。
 %% 本地主 Session 原普通选择及已选深入独处复用进程内 current_thought；平台/本地、代际与 Session revision 隔离，不进入联系理由或外发。
 %% §7.112：普通合法续章把原独处方向纳入菜单后再判断是否无进一步探索选项；原已准入 Episode 即使只剩放弃也可自主转向独处/休息，后置私域读取、原预算与权限不变；手动与不支持私域的入口原早停不变。
 %% §7.111：原同账号 Gateway 已核验公开行动/本人公开词源随每次已有普通续章重新读取；原有界交付及活体复核→已选独处/普通主人交流；独立搜索和措辞仅本人已公开词源。待补偿未入库、未知、私域和外账号不作公开经历。
@@ -923,9 +924,19 @@ planner -.->|仅节省重复调用，不代替模型决定喜恶| localNovelty
 %% @code localNovelty | lib/autonomous-planner.mjs | no-new-public-evidence
 %% 2.8.2 PR-1A: bounded *prompt-only* context delivery; never a permission,
 %% receipt, memory fact or autonomous decision. The original Life route stays.
-contextDelivery282["模型实收上下文｜视觉区精确字段核验、候选去重、Episode/字幕/反思/记忆覆盖；只读、不存原文"]
+contextDelivery282["模型实际输入｜续章/独处原预算覆盖、主人 DM 最近完整工具结果及匿名覆盖、公开评论/反思范围提示、视觉区精确字段；只读、不保存正文"]
 contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| planner
 %% @code contextDelivery282 | lib/context-delivery.mjs | export function deliverJsonContext
+%% @code contextDelivery282 | lib/context-delivery.mjs | export function completeContextRowCount
+%% @code contextDelivery282 | lib/context-delivery.mjs | export function deliverRecentJsonRows
+%% @code contextDelivery282 | lib/owner-dm-agent.mjs | const recordsDelivery=deliverRecentJsonRows(records,3400)
+%% @code contextDelivery282 | lib/owner-dm-agent.mjs | d.lastToolContextDelivery={...toolContextCoverage}
+%% @code contextDelivery282 | lib/autonomous-planner.mjs | const ownerContinuityDelivery=stepOwnerContinuity
+%% @code contextDelivery282 | lib/comment-social-ai.mjs | const delivery=deliverJsonContext(items,2300
+%% @code contextDelivery282 | lib/life-reflection.mjs | publicEpisodeDelivery=deliverJsonContext
+%% @code contextDelivery282 | lib/owner-contact-expression.mjs | const delivery=deliverJsonContext(data,2400
+%% @code contextDelivery282 | lib/autonomous-planner.mjs | lifeSituationWorldSource[key]=context.rows
+%% 续章 1100 字及本地独处原材料预算/顺序不变，报告明确预投影遗漏和实际截断；仅实际模型派发记录完整行覆盖，既有权限、事实/回执及守卫不变。
 
 %% dev.6: explicit main-session progressive recall; voluntary revisit keeps Life agency.
   focusRecall283["主 Session／后台 Life 按需聚合清晰 BV；主人私密画面仅主 Session 本地反向检索"]
@@ -999,9 +1010,12 @@ contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| planne
   textBridge27["主 Session：公开文字或视觉候选 → AI 自愿提议 → 活体核验"]
   unifiedPublicRead27 -.-> textBridge27
 %% @code textBridge27 | lib/memory-retriever.mjs | const confirmPublicAssociation=
-  visualAi27["Session、私信、公开评论主动回忆：真实公开画面候选 → AI 确认才可回放"]
+  visualAi27["Session、私信、公开评论主动回忆：真实公开画面候选实际投递 → AI 确认才可回放；主人 DM 延后实际投递观察"]
   textBridge27 -.-> visualAi27
 %% @code visualAi27 | lib/memory-retriever.mjs | const offerVisualAssociation=
+%% @code visualAi27 | lib/memory-retriever.mjs | const observeDelivered=actual=>
+%% @code visualAi27 | lib/owner-dm-agent.mjs | observeRecallDelivery(modelRecallItems,modelRecords)
+%% @code visualAi27 | lib/life-willingness.mjs | provided:completeContextRowCount(historical,included)
   socialVisualAi27["社交原模型续答：逐互动候选、实际交付、一次确认"]
   visualAi27 -.-> socialVisualAi27
   lifeAiPairs27["Life 与原创评论｜真实交付候选对、原模型可选确认"]
@@ -1194,12 +1208,12 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
   planner -.->|consider_inner_life：独处方向，不强制写想法| innerLife82
 %% @code innerLife82 | lib/autonomous-planner.mjs | const ordinaryInnerLife=
 %% @code innerLife82 | lib/autonomous-planner.mjs | if(ordinaryInnerLife&&ordinaryBranchAllowed()&&thoughtSupport(scope)){
-  quietOwner84["纯独处或已选混合独处：活体低敏主人及主 Session 摘要、本人主人域反思认识；原到期空窗可无材料；可自愿修正或放下精确认识，无外发"]
+  quietOwner84["纯独处或已选混合独处：活体低敏主人及主 Session 摘要、本人主人域反思认识；四条共享预算保留最新合格经历；原到期空窗可无材料；可自愿修正或放下精确认识，无外发"]
   lifeHistory287 -.->|无外部候选时，活体公开历史与认识| innerLife82
   gateway -.-> quietOwner84
   quietOwner84 -.->|纯独处| innerLife82
   quietOwner84 -.->|显式进一步思考才交付| privateInner101
-  %% @code quietOwner84 | index.js | getLifeQuietOwnerExperiences:({accountTag})=>
+  %% @code quietOwner84 | index.js | getLifeQuietOwnerExperiences:({accountTag,query=''})=>
   %% @code quietOwner84 | lib/life-memory-gateway.mjs | function updateOwnerRecognition(
   %% @code quietOwner84 | lib/life-memory-gateway.mjs | function ownerInnerRecognitionContext(
 %% @code retainedThoughts64 | lib/life-opportunities.mjs | const updateThoughts=
@@ -1543,7 +1557,8 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 ## 二、八类候选细目
 
 ```mermaid
-%% 维护者批准：原私域普通独处、已选深入独处和本地独处以当前即时想法及原已提供的自愿保留想法作为本地相关性线索。Planner 只传给原私域经历适配器；平台沿 Gateway 原相关性检索替换原四条共享预算中的经历位置，保留认识位置；本地仅对原精确同源且不超过四条的完整集合排序，临时复用原混合检索算法，无命中保留原顺序。已选材料按原来源及 ID 活体复核，不因排序改变失效；不扩大来源、公开搜索、对外措辞、持久字段、模型调用或唤醒。
+%% 维护者批准：原私域普通独处、已选深入独处和本地独处以当前即时想法及原已提供的自愿保留想法作为本地相关性线索。Planner 只传给原私域经历适配器；平台沿 Gateway 原相关性检索替换原四条共享预算中的经历位置；维护者进一步批准：若有合格经历，保留其中最新一条，必要时替换最后一条认识或相关旧经历，其余保持原排序与精确复验；本地仅对原精确同源且不超过四条的完整集合排序，临时复用原混合检索算法，无命中保留原顺序。已选材料按原来源及 ID 活体复核，不因排序改变失效；不扩大来源、公开搜索、对外措辞、持久字段、模型调用或唤醒。
+%% 本轮语境顺序：主选择兴趣与历史、本地即时及保留想法、续章低敏主人经历先于方向；已选进一步独处及续章按实际携带即时想法记录匿名提供事件。权限、工具、模型预算与原事实源不变。
 %% 本地主 Session 原普通选择及已选深入独处复用进程内 current_thought；平台/本地、代际与 Session revision 隔离，不进入联系理由或外发。
 %% §7.179 CP8 上下文治理：主人摘要沿原隔离选择协议，公开目标/文字独立准备；即时想法读取不消费，失败不删除，Session revision 隔离。原候选、回执及外部执行权限不变。
 %% §7.112：普通合法续章把原独处方向纳入菜单后再判断是否无进一步探索选项；原已准入 Episode 即使只剩放弃也可自主转向独处/休息，后置私域读取、原预算与权限不变；手动与不支持私域的入口原早停不变。
@@ -2086,9 +2101,19 @@ dmFollowCandidate -.->|同一社交模型已明确愿意 + 人物/授权核验�
 %% @code todos | lib/life-video-episode-evidence.mjs | export function verifiedCompletedVideoTodo
 %% 2.8.2 PR-1A: bounded *prompt-only* context delivery; never a permission,
 %% receipt, memory fact or autonomous decision. The original Life route stays.
-contextDelivery282["模型实收上下文｜视觉区精确字段核验、候选去重、Episode/字幕/反思/记忆覆盖；只读、不存原文"]
+contextDelivery282["模型实际输入｜续章/独处原预算覆盖、主人 DM 最近完整工具结果及匿名覆盖、公开评论/反思范围提示、视觉区精确字段；只读、不保存正文"]
 contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| planner
 %% @code contextDelivery282 | lib/context-delivery.mjs | export function deliverJsonContext
+%% @code contextDelivery282 | lib/context-delivery.mjs | export function completeContextRowCount
+%% @code contextDelivery282 | lib/context-delivery.mjs | export function deliverRecentJsonRows
+%% @code contextDelivery282 | lib/owner-dm-agent.mjs | const recordsDelivery=deliverRecentJsonRows(records,3400)
+%% @code contextDelivery282 | lib/owner-dm-agent.mjs | d.lastToolContextDelivery={...toolContextCoverage}
+%% @code contextDelivery282 | lib/autonomous-planner.mjs | const ownerContinuityDelivery=stepOwnerContinuity
+%% @code contextDelivery282 | lib/comment-social-ai.mjs | const delivery=deliverJsonContext(items,2300
+%% @code contextDelivery282 | lib/life-reflection.mjs | publicEpisodeDelivery=deliverJsonContext
+%% @code contextDelivery282 | lib/owner-contact-expression.mjs | const delivery=deliverJsonContext(data,2400
+%% @code contextDelivery282 | lib/autonomous-planner.mjs | lifeSituationWorldSource[key]=context.rows
+%% 续章 1100 字及本地独处原材料预算/顺序不变，报告明确预投影遗漏和实际截断；仅实际模型派发记录完整行覆盖，既有权限、事实/回执及守卫不变。
 
 %% dev.6: existing explicit revisit tool, no new automatic opportunity.
   revisit283["现行公开深层锚点/精确缺口复核：Life 意愿与同账号同 BV 视觉租约"]
@@ -2130,9 +2155,12 @@ contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| planne
   textBridge27["主 Session：公开文字或视觉候选 → AI 自愿提议 → 活体核验"]
   unifiedPublicRead27 -.-> textBridge27
 %% @code textBridge27 | lib/memory-retriever.mjs | const confirmPublicAssociation=
-  visualAi27["Session、私信、公开评论主动回忆：真实公开画面候选 → AI 确认才可回放"]
+  visualAi27["Session、私信、公开评论主动回忆：真实公开画面候选实际投递 → AI 确认才可回放；主人 DM 延后实际投递观察"]
   textBridge27 -.-> visualAi27
 %% @code visualAi27 | lib/memory-retriever.mjs | const offerVisualAssociation=
+%% @code visualAi27 | lib/memory-retriever.mjs | const observeDelivered=actual=>
+%% @code visualAi27 | lib/owner-dm-agent.mjs | observeRecallDelivery(modelRecallItems,modelRecords)
+%% @code visualAi27 | lib/life-willingness.mjs | provided:completeContextRowCount(historical,included)
   socialVisualAi27["社交原模型续答：逐互动候选、实际交付、一次确认"]
   visualAi27 -.-> socialVisualAi27
   lifeAiPairs27["Life 与原创评论｜真实交付候选对、原模型可选确认"]
@@ -2303,11 +2331,11 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
   planner -.->|consider_inner_life：独处方向，不强制写想法| innerLife82
 %% @code innerLife82 | lib/autonomous-planner.mjs | const ordinaryInnerLife=
 %% @code innerLife82 | lib/autonomous-planner.mjs | if(ordinaryInnerLife&&ordinaryBranchAllowed()&&thoughtSupport(scope)){
-  quietOwner84["纯独处或已选混合独处：活体低敏主人及主 Session 摘要、本人主人域反思认识；原到期空窗可无材料；可自愿修正或放下精确认识，无外发"]
+  quietOwner84["纯独处或已选混合独处：活体低敏主人及主 Session 摘要、本人主人域反思认识；四条共享预算保留最新合格经历；原到期空窗可无材料；可自愿修正或放下精确认识，无外发"]
   lifeHistory287 -.->|无外部候选时，活体公开历史与认识| innerLife82
   quietOwner84 -.->|纯独处| innerLife82
   quietOwner84 -.->|显式进一步思考才交付| privateInner101
-  %% @code quietOwner84 | index.js | getLifeQuietOwnerExperiences:({accountTag})=>
+  %% @code quietOwner84 | index.js | getLifeQuietOwnerExperiences:({accountTag,query=''})=>
   %% @code quietOwner84 | lib/life-memory-gateway.mjs | function updateOwnerRecognition(
   %% @code quietOwner84 | lib/life-memory-gateway.mjs | function ownerInnerRecognitionContext(
 %% @code retainedThoughts64 | lib/life-opportunities.mjs | const updateThoughts=
@@ -2634,7 +2662,8 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 ## 三、可信回执与记忆闭环
 
 ```mermaid
-%% 维护者批准：原私域普通独处、已选深入独处和本地独处以当前即时想法及原已提供的自愿保留想法作为本地相关性线索。Planner 只传给原私域经历适配器；平台沿 Gateway 原相关性检索替换原四条共享预算中的经历位置，保留认识位置；本地仅对原精确同源且不超过四条的完整集合排序，临时复用原混合检索算法，无命中保留原顺序。已选材料按原来源及 ID 活体复核，不因排序改变失效；不扩大来源、公开搜索、对外措辞、持久字段、模型调用或唤醒。
+%% 维护者批准：原私域普通独处、已选深入独处和本地独处以当前即时想法及原已提供的自愿保留想法作为本地相关性线索。Planner 只传给原私域经历适配器；平台沿 Gateway 原相关性检索替换原四条共享预算中的经历位置；维护者进一步批准：若有合格经历，保留其中最新一条，必要时替换最后一条认识或相关旧经历，其余保持原排序与精确复验；本地仅对原精确同源且不超过四条的完整集合排序，临时复用原混合检索算法，无命中保留原顺序。已选材料按原来源及 ID 活体复核，不因排序改变失效；不扩大来源、公开搜索、对外措辞、持久字段、模型调用或唤醒。
+%% 本轮语境顺序：主选择兴趣与历史、本地即时及保留想法、续章低敏主人经历先于方向；已选进一步独处及续章按实际携带即时想法记录匿名提供事件。权限、工具、模型预算与原事实源不变。
 %% 本地主 Session 原普通选择及已选深入独处复用进程内 current_thought；平台/本地、代际与 Session revision 隔离，不进入联系理由或外发。
 %% §7.112：普通合法续章把原独处方向纳入菜单后再判断是否无进一步探索选项；原已准入 Episode 即使只剩放弃也可自主转向独处/休息，后置私域读取、原预算与权限不变；手动与不支持私域的入口原早停不变。
 %% §7.111：原同账号 Gateway 已核验公开行动/本人公开词源随每次已有普通续章重新读取；原有界交付及活体复核→已选独处/普通主人交流；独立搜索和措辞仅本人已公开词源。待补偿未入库、未知、私域和外账号不作公开经历。
@@ -3251,9 +3280,19 @@ verified -.->|事实归因，而非新兴趣证明| growthReadOnly
 %% @code growthReadOnly | lib/life-growth-attribution.mjs | export function projectLifeGrowthAttribution
 %% 2.8.2 PR-1A: bounded *prompt-only* context delivery; never a permission,
 %% receipt, memory fact or autonomous decision. The original Life route stays.
-contextDelivery282["模型实收上下文｜视觉区精确字段核验、候选去重、Episode/字幕/反思/记忆覆盖；只读、不存原文"]
+contextDelivery282["模型实际输入｜续章/独处原预算覆盖、主人 DM 最近完整工具结果及匿名覆盖、公开评论/反思范围提示、视觉区精确字段；只读、不保存正文"]
 contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| planner
 %% @code contextDelivery282 | lib/context-delivery.mjs | export function deliverJsonContext
+%% @code contextDelivery282 | lib/context-delivery.mjs | export function completeContextRowCount
+%% @code contextDelivery282 | lib/context-delivery.mjs | export function deliverRecentJsonRows
+%% @code contextDelivery282 | lib/owner-dm-agent.mjs | const recordsDelivery=deliverRecentJsonRows(records,3400)
+%% @code contextDelivery282 | lib/owner-dm-agent.mjs | d.lastToolContextDelivery={...toolContextCoverage}
+%% @code contextDelivery282 | lib/autonomous-planner.mjs | const ownerContinuityDelivery=stepOwnerContinuity
+%% @code contextDelivery282 | lib/comment-social-ai.mjs | const delivery=deliverJsonContext(items,2300
+%% @code contextDelivery282 | lib/life-reflection.mjs | publicEpisodeDelivery=deliverJsonContext
+%% @code contextDelivery282 | lib/owner-contact-expression.mjs | const delivery=deliverJsonContext(data,2400
+%% @code contextDelivery282 | lib/autonomous-planner.mjs | lifeSituationWorldSource[key]=context.rows
+%% 续章 1100 字及本地独处原材料预算/顺序不变，报告明确预投影遗漏和实际截断；仅实际模型派发记录完整行覆盖，既有权限、事实/回执及守卫不变。
 
 %% @code videoTrace | lib/life-memory-gateway.mjs | function videoEvidenceTrace
 
@@ -3308,9 +3347,12 @@ contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| planne
   textBridge27["主 Session：公开文字或视觉候选 → AI 自愿提议 → 活体核验"]
   unifiedPublicRead27 -.-> textBridge27
 %% @code textBridge27 | lib/memory-retriever.mjs | const confirmPublicAssociation=
-  visualAi27["Session、私信、公开评论主动回忆：真实公开画面候选 → AI 确认才可回放"]
+  visualAi27["Session、私信、公开评论主动回忆：真实公开画面候选实际投递 → AI 确认才可回放；主人 DM 延后实际投递观察"]
   textBridge27 -.-> visualAi27
 %% @code visualAi27 | lib/memory-retriever.mjs | const offerVisualAssociation=
+%% @code visualAi27 | lib/memory-retriever.mjs | const observeDelivered=actual=>
+%% @code visualAi27 | lib/owner-dm-agent.mjs | observeRecallDelivery(modelRecallItems,modelRecords)
+%% @code visualAi27 | lib/life-willingness.mjs | provided:completeContextRowCount(historical,included)
   socialVisualAi27["社交原模型续答：逐互动候选、实际交付、一次确认"]
   visualAi27 -.-> socialVisualAi27
   lifeAiPairs27["Life 与原创评论｜真实交付候选对、原模型可选确认"]
@@ -3487,13 +3529,13 @@ todoFollowupNoSelectionLedger286 -.-> todoFollowupLockedLedger286
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
 
-  quietOwner84["纯独处或已选混合独处：活体低敏主人及主 Session 摘要、本人主人域反思认识；原到期空窗可无材料；可自愿修正或放下精确认识，无外发"]
+  quietOwner84["纯独处或已选混合独处：活体低敏主人及主 Session 摘要、本人主人域反思认识；四条共享预算保留最新合格经历；原到期空窗可无材料；可自愿修正或放下精确认识，无外发"]
   privateInner101["仅明确自选进一步私域思考后展开（原剩余额度）；沿原情绪状态只读投影；原到期纯独处可无材料"]
   planner -.-> solitudeChoice173
   episode -.-> solitudeChoice173
   quietOwner84 -.->|显式进一步思考才交付| privateInner101
   %% @code privateInner101 | lib/autonomous-planner.mjs | const expandPrivateInnerLife=
-  %% @code quietOwner84 | index.js | getLifeQuietOwnerExperiences:({accountTag})=>
+  %% @code quietOwner84 | index.js | getLifeQuietOwnerExperiences:({accountTag,query=''})=>
   %% @code quietOwner84 | lib/life-memory-gateway.mjs | function updateOwnerRecognition(
   %% @code quietOwner84 | lib/life-memory-gateway.mjs | function ownerInnerRecognitionContext(
 
@@ -3892,7 +3934,8 @@ scopedWatch134 --> outbox
 ## 四、统一 Life Episode 因果持续性
 
 ```mermaid
-%% 维护者批准：原私域普通独处、已选深入独处和本地独处以当前即时想法及原已提供的自愿保留想法作为本地相关性线索。Planner 只传给原私域经历适配器；平台沿 Gateway 原相关性检索替换原四条共享预算中的经历位置，保留认识位置；本地仅对原精确同源且不超过四条的完整集合排序，临时复用原混合检索算法，无命中保留原顺序。已选材料按原来源及 ID 活体复核，不因排序改变失效；不扩大来源、公开搜索、对外措辞、持久字段、模型调用或唤醒。
+%% 维护者批准：原私域普通独处、已选深入独处和本地独处以当前即时想法及原已提供的自愿保留想法作为本地相关性线索。Planner 只传给原私域经历适配器；平台沿 Gateway 原相关性检索替换原四条共享预算中的经历位置；维护者进一步批准：若有合格经历，保留其中最新一条，必要时替换最后一条认识或相关旧经历，其余保持原排序与精确复验；本地仅对原精确同源且不超过四条的完整集合排序，临时复用原混合检索算法，无命中保留原顺序。已选材料按原来源及 ID 活体复核，不因排序改变失效；不扩大来源、公开搜索、对外措辞、持久字段、模型调用或唤醒。
+%% 本轮语境顺序：主选择兴趣与历史、本地即时及保留想法、续章低敏主人经历先于方向；已选进一步独处及续章按实际携带即时想法记录匿名提供事件。权限、工具、模型预算与原事实源不变。
 %% 本地主 Session 原普通选择及已选深入独处复用进程内 current_thought；平台/本地、代际与 Session revision 隔离，不进入联系理由或外发。
 %% §7.179 CP8 上下文治理：主人摘要沿原隔离选择协议，公开目标/文字独立准备；即时想法读取不消费，失败不删除，Session revision 隔离。原候选、回执及外部执行权限不变。
 %% §7.112：普通合法续章把原独处方向纳入菜单后再判断是否无进一步探索选项；原已准入 Episode 即使只剩放弃也可自主转向独处/休息，后置私域读取、原预算与权限不变；手动与不支持私域的入口原早停不变。
@@ -4419,9 +4462,19 @@ commenterChoice -.->|候选非强制动作| menu
 %% @code commenterChoice | lib/life-continuation.mjs | inspect_commenter_works
 %% 2.8.2 PR-1A: bounded *prompt-only* context delivery; never a permission,
 %% receipt, memory fact or autonomous decision. The original Life route stays.
-contextDelivery282["模型实收上下文｜视觉区精确字段核验、候选去重、Episode/字幕/反思/记忆覆盖；只读、不存原文"]
+contextDelivery282["模型实际输入｜续章/独处原预算覆盖、主人 DM 最近完整工具结果及匿名覆盖、公开评论/反思范围提示、视觉区精确字段；只读、不保存正文"]
 contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| menu
 %% @code contextDelivery282 | lib/context-delivery.mjs | export function deliverJsonContext
+%% @code contextDelivery282 | lib/context-delivery.mjs | export function completeContextRowCount
+%% @code contextDelivery282 | lib/context-delivery.mjs | export function deliverRecentJsonRows
+%% @code contextDelivery282 | lib/owner-dm-agent.mjs | const recordsDelivery=deliverRecentJsonRows(records,3400)
+%% @code contextDelivery282 | lib/owner-dm-agent.mjs | d.lastToolContextDelivery={...toolContextCoverage}
+%% @code contextDelivery282 | lib/autonomous-planner.mjs | const ownerContinuityDelivery=stepOwnerContinuity
+%% @code contextDelivery282 | lib/comment-social-ai.mjs | const delivery=deliverJsonContext(items,2300
+%% @code contextDelivery282 | lib/life-reflection.mjs | publicEpisodeDelivery=deliverJsonContext
+%% @code contextDelivery282 | lib/owner-contact-expression.mjs | const delivery=deliverJsonContext(data,2400
+%% @code contextDelivery282 | lib/autonomous-planner.mjs | lifeSituationWorldSource[key]=context.rows
+%% 续章 1100 字及本地独处原材料预算/顺序不变，报告明确预投影遗漏和实际截断；仅实际模型派发记录完整行覆盖，既有权限、事实/回执及守卫不变。
 
 %% dev.6: main-session progressive recall is local read only, not an autonomous wake.
   localRecall283["主 Session／后台 Life／受控私信：按需深浅回忆；私密无BV检索仅主 Session"]
@@ -4504,9 +4557,12 @@ contextDelivery282 -.->|仅向当前 Life 模型说明缺失，非授权| menu
   textBridge27["主 Session：公开文字或视觉候选 → AI 自愿提议 → 活体核验"]
   unifiedPublicRead27 -.-> textBridge27
 %% @code textBridge27 | lib/memory-retriever.mjs | const confirmPublicAssociation=
-  visualAi27["Session、私信、公开评论主动回忆：真实公开画面候选 → AI 确认才可回放"]
+  visualAi27["Session、私信、公开评论主动回忆：真实公开画面候选实际投递 → AI 确认才可回放；主人 DM 延后实际投递观察"]
   textBridge27 -.-> visualAi27
 %% @code visualAi27 | lib/memory-retriever.mjs | const offerVisualAssociation=
+%% @code visualAi27 | lib/memory-retriever.mjs | const observeDelivered=actual=>
+%% @code visualAi27 | lib/owner-dm-agent.mjs | observeRecallDelivery(modelRecallItems,modelRecords)
+%% @code visualAi27 | lib/life-willingness.mjs | provided:completeContextRowCount(historical,included)
   socialVisualAi27["社交原模型续答：逐互动候选、实际交付、一次确认"]
   visualAi27 -.-> socialVisualAi27
   lifeAiPairs27["Life 与原创评论｜真实交付候选对、原模型可选确认"]
@@ -4671,9 +4727,9 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% @code ownerDmFeeling287 | lib/life-action-memory.mjs | export function verifiedOwnerDirectReadProof(
 %% 2.8.7-dev.5 §7.71：公开反思过长 sourceKey 复用原账号/批次摘要加结果槽，旧截断键保守防重及删除保护；原认识证据、候选回执不变。主 Session feel 移除宿主不支持的嵌套 required，原执行层感受/引用校验保持。
 
-  quietOwner84["纯独处或已选混合独处：活体低敏主人及主 Session 摘要、本人主人域反思认识；原到期空窗可无材料；当前模拟状态只读；可自愿修正或放下精确认识，无外发"]
+  quietOwner84["纯独处或已选混合独处：活体低敏主人及主 Session 摘要、本人主人域反思认识；四条共享预算保留最新合格经历；原到期空窗可无材料；当前模拟状态只读；可自愿修正或放下精确认识，无外发"]
   memory -.-> quietOwner84 -.-> menu
-  %% @code quietOwner84 | index.js | getLifeQuietOwnerExperiences:({accountTag})=>
+  %% @code quietOwner84 | index.js | getLifeQuietOwnerExperiences:({accountTag,query=''})=>
   %% @code quietOwner84 | lib/life-memory-gateway.mjs | function updateOwnerRecognition(
   %% @code quietOwner84 | lib/life-memory-gateway.mjs | function ownerInnerRecognitionContext(
 

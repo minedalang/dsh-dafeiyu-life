@@ -8916,12 +8916,22 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
         if(recognitionIds?.length!==0)try{recognitions=lifeMemory.ownerInnerRecognitionContext({accountTag,ids:recognitionIds})}catch{}
         // Share the existing four-row quiet owner budget; do not add another
         // wake, extra model call or an independent recognition store.
-        return [...experiences,...recognitions].sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id)).slice(0,4)
+        const rows=[...experiences,...recognitions].sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id)).slice(0,4)
+        // Preserve one latest eligible experience inside the same four rows.
+        // Do not resolve new sources or apply relevance while revalidating IDs.
+        if(selected===null&&experiences.length&&!rows.some(row=>row.source!=='owner-reflection')){
+          rows[rows.length-1]=experiences[0]
+        }
+        return rows
       }
       let rows=read(null)
       if(query&&rows.some(row=>row.source!=='owner-reflection')){
         const ranked=lifeMemory.ownerExperienceReviewCandidates({accountTag,query,limit:rows.filter(row=>row.source!=='owner-reflection').length})
         if(ranked.length===rows.filter(row=>row.source!=='owner-reflection').length){
+          const latest=rows.find(row=>row.source!=='owner-reflection')
+          // Keep the original recognition slots and relative relevance order;
+          // reserve the final experience slot only if relevance omitted latest.
+          if(!ranked.some(row=>row.id===latest.id))ranked[ranked.length-1]=latest
           let i=0
           rows=rows.map(row=>row.source==='owner-reflection'?row:ranked[i++])
         }

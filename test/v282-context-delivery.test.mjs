@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {deliverJsonContext,deliverTextContext,contextDeliveryNotice} from '../lib/context-delivery.mjs'
+import {deliverJsonContext,deliverTextContext,contextDeliveryNotice,completeContextRowCount,deliverRecentJsonRows} from '../lib/context-delivery.mjs'
 import {continuationPrompt,deliveredObservation,deliveredFocusFeeling,deliveredEpisodeObservation,deliveredPublicRecallHistory,parseContinuationDecision} from '../lib/life-continuation.mjs'
+import {ownerPublicMaterial} from '../lib/owner-contact-expression.mjs'
 import {createLifeWillingness} from '../lib/life-willingness.mjs'
 import {mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -143,4 +144,63 @@ test('CP6 complete recall group delivery, not clipped text, previous groups or m
  // cannot count as delivery in this choice.
  continuationPrompt(menu,'',null,fields)
  assert.deepEqual(deliveredPublicRecallHistory(fields.publicRecallResults,[found]),[])
+})
+
+test('pre-projected authorized world reports omitted source while actual model rows stay unchanged',()=>{
+ const row={action:'dynamic_post',summary:'核验过的公开行动'},missing={ownText:'未提供的长公开表达'.repeat(150)}
+ const world={publicInterests:[],relatedPublicMemories:[],recentCompletedPublicActions:[row]}
+ const source={...world,recentPublicWords:[missing]}
+ const d=deliverJsonContext(world,1100,{scene:'read-only-world',source})
+ assert.equal(d.text,JSON.stringify(world))
+ assert.equal(d.report.status,'partial')
+ assert.equal(d.report.sourceChars,JSON.stringify(source).length)
+ assert.equal(d.report.includedChars,JSON.stringify(world).length)
+ assert.doesNotMatch(JSON.stringify(d.report),/未提供的长公开表达/)
+ const fields={},p=continuationPrompt([{action:'stop'}],'',{lifeSituation:world,lifeSituationWorldSource:source},fields)
+ assert.deepEqual(fields.lifeSituationWorld,world)
+ assert.match(p,/read-only-world:partial/)
+ assert.ok(!p.includes(missing.ownText))
+ assert.equal(completeContextRowCount([row,row,missing],[row,{...missing,ownText:'截断'}]),1)
+ assert.equal(completeContextRowCount([row],[row,row]),1)
+ assert.equal(completeContextRowCount([row],null),0)
+ assert.equal(deliverJsonContext(world,1100,{scene:'read-only-world',source:world}).report.status,'complete')
+})
+
+test('owner tool receipts keep the newest whole records, with a valid bounded fallback and explicit omitted source',()=>{
+ const records=[{action:'search',summary:'较早结果'.repeat(200)},{action:'memory_search',items:[{summary:'最近找到的一条完整经历'.repeat(45)}]},{action:'watch',summary:'当轮最后的核验结果'}]
+ const delivery=deliverRecentJsonRows(records,1000)
+ assert.deepEqual(JSON.parse(delivery.text),records.slice(1))
+ assert.equal(delivery.report.status,'partial');assert.equal(delivery.report.sourceCounts.items,3);assert.equal(delivery.report.includedCounts.items,2)
+ assert.match(contextDeliveryNotice([delivery.report]),/owner-tool-results:partial/)
+ const latest={action:'watch',ok:true,summary:'最后单条非常长'.repeat(800)}
+ const clipped=deliverRecentJsonRows([...records,latest],1000)
+ assert.ok(clipped.text.length<=1000);assert.equal(JSON.parse(clipped.text)[0].action,'watch');assert.equal(JSON.parse(clipped.text)[0].ok,true)
+ assert.equal(JSON.parse(clipped.text).length,1);assert.equal(clipped.report.status,'partial')
+ assert.equal(deliverRecentJsonRows(records,12000).text,JSON.stringify(records))
+ assert.doesNotMatch(JSON.stringify(delivery.report),/较早结果|最近找到/)
+})
+
+test('selected owner public material reports clipping without changing the authorized source fields',()=>{
+ const marker='合成私人原话不允许进入公开材料'
+ const context={publicWords:[{ownText:'真实公开表达'.repeat(900)}],privateInnerExperiences:[{summary:marker}]}
+ const p=ownerPublicMaterial(context)
+ assert.match(p,/read-only-world:partial/);assert.doesNotMatch(p,new RegExp(marker))
+ const json=p.split('\n')[0].slice(p.indexOf('：{')+1)
+ assert.ok(json.length<=2400);assert.equal(JSON.parse(json).privateInnerExperiences,undefined)
+ assert.equal(ownerPublicMaterial({privateInnerExperiences:[{summary:marker}]}),'')
+})
+
+test('original video willingness counts complete delivered historical rows only and never observes a clipped pair',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'v282-owner-recall-coverage-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ let observations=0,offers=0,modelCalls=0,trace=[]
+ const historical=[{bvid:BV,route:'association',untrustedSceneNotes:['长历史观察'.repeat(400)]},{bvid:'BV0000000000',route:'recent',untrustedSceneNotes:['短历史观察']}]
+ const life=createLifeWillingness({dataDir:dir,getAccountTag:()=> 'a'.repeat(16),enabled:()=>true,
+  getContext:()=>({voice:'本人',world:{optionalPastVideoAssociations:historical},validateRecall:()=>true,observeRecall:()=>observations++,offerRecallAssociation:()=>{offers++;return null}}),
+  beginTrace:()=>({step:(kind,data)=>trace.push({kind,data}),finish:()=>{}}),
+  invokeModel:async p=>{modelCalls++;assert.match(p,/public-video:partial/);return '{"action":"skip","reason":"暂不留言"}'}})
+ const result=await life.decide({scene:'comment',trigger:'video-comment-consideration',sourceKey:'historical-coverage',candidates:[{id:'comment_video',kind:'video_comment',label:'原创评论'}]})
+ assert.equal(result.action,'skip');assert.equal(modelCalls,1);assert.equal(observations,0);assert.equal(offers,0)
+ const coverage=trace.find(s=>s.kind==='context-evidence'&&s.data.kind==='visual-association')
+ assert.equal(coverage.data.candidateCount,2);assert.ok(coverage.data.provided<2);assert.equal(coverage.data.observations,0)
+ assert.doesNotMatch(JSON.stringify(trace),/长历史观察|短历史观察/)
 })

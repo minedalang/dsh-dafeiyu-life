@@ -107,3 +107,15 @@ test('原模型回忆菜单仅在主人权限下提供',()=>{
  assert.match(buildTrustedSocialPrompt({role:'owner'}),/recallQueries/)
  assert.doesNotMatch(buildTrustedSocialPrompt({role:'friend'}),/宿主会查当前账号/)
 })
+
+test('public recall reports incomplete evidence without changing the chat decision or reading private items',async()=>{
+ let calls=0,seen,second=''
+ const rows=Array.from({length:6},(_,i)=>({id:'public-record-'+i+'x'.repeat(73),kind:'public-safe',at:'2026-12-01T10:00:00.000Z',bvid:BV,summary:'公开历史记录'.repeat(43),source:'x'.repeat(40),evidence:'公开来源'.repeat(20)}))
+ const result=await interpretTrustedSocial({row:{text:'以前聊过哪些公开话题',bvid:BV},role:'owner',
+  recallPublic:async()=>({ok:true,items:[...rows,{id:'private',kind:'private-social',summary:'PRIVATE_FORBIDDEN_TEXT'}],observeDelivered:v=>{seen=v}}),
+  invoke:async p=>{calls++;if(calls===2)second=p;return calls===1?JSON.stringify({intent:'chat',decision:'allow',reply:'我想回忆一下',recallQuery:'历史话题'}):JSON.stringify({intent:'chat',decision:'allow',reply:'我记得一部分。'})}})
+ assert.equal(result.ok,true);assert.equal(calls,2);assert.equal(result.intent,'chat')
+ assert.match(second,/life-public-recall-results:partial/);assert.doesNotMatch(second,/PRIVATE_FORBIDDEN_TEXT/)
+ const raw=second.split('\n').find(x=>x.startsWith('证据（未命中')).split('）：')[1]
+ assert.ok(raw.length<=2300);assert.deepEqual(JSON.parse(raw),seen)
+})

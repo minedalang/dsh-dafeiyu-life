@@ -541,3 +541,45 @@ test('chosen local deepening uses newly accepted instant thought but mixed menu 
  const x=plannerFixture(t,{extra:{getLocalInnerExperiences:({query,availabilityOnly})=>{if(!availabilityOnly)queries.push(query);return {rows:[{summary:'真实经历'}],isCurrent:()=>true}}},answer:()=>{if(++round===1){assert.deepEqual(queries,[]);return JSON.stringify({action:'consider_inner_life',deepen_inner_life:true,current_thought:instant})}assert.deepEqual(queries,[instant]);return '{"action":"consider_inner_life"}'}})
  assert.equal((await x.planner.tick()).result,'inner-life-considered');assert.equal(x.modelCalls,2);assert.equal(x.ownerCalls,0)
 })
+
+test('local private choice presents actual experience, retained and carried thoughts before choosing a direction',async t=>{
+ const instant='想起窗外的雨声',retained='有空再想想风的方向',summary='与主人交流时留下的真实生活经历'
+ let round=0
+ const x=plannerFixture(t,{ready:false,extra:{getLocalInnerExperiences:()=>({rows:[{summary}],isCurrent:()=>true})},answer:p=>{
+  if(++round===1)return JSON.stringify({action:'consider_inner_life',current_thought:instant,intention_updates:[{op:'retain',text:retained}]})
+  const direction=p.indexOf('【此刻的生活方向】')
+  assert.ok(direction>=0)
+  for(const text of [instant,retained,summary]){assert.ok(p.includes(text));assert.ok(p.indexOf(text)<direction,text)}
+  return '{"action":"skip"}'
+ }})
+ assert.equal((await x.planner.tick()).result,'inner-life-considered')
+ x.advance();assert.equal((await x.planner.tick()).result,'voluntary-rest')
+ assert.equal(x.modelCalls,2);assert.equal(x.ownerCalls,0)
+ assert.ok(!JSON.stringify(x.traces).includes(instant));assert.ok(!JSON.stringify(x.traces).includes(retained));assert.ok(!JSON.stringify(x.traces).includes(summary))
+})
+
+for(const mixed of [false,true])test('local solitude reports incomplete material truthfully at actual dispatch: '+(mixed?'chosen deeper':'ordinary private'),async t=>{
+ const rows=[...Array.from({length:3},(_,i)=>({summary:String(i)+'合成私域经历长材料'.repeat(55)})),{summary:'短且完整的私域经历'}]
+ let actual=[]
+ const x=plannerFixture(t,{ready:mixed,extra:{getLocalInnerExperiences:()=>({rows,isCurrent:()=>true})},answer:p=>{
+  if(mixed&&!p.startsWith('【Life 自主选择后的私域独处】')){
+   assert.ok(!p.includes(rows[3].summary))
+   return '{"action":"consider_inner_life","deepen_inner_life":true}'
+  }
+  assert.match(p,/private-life-material:partial/)
+  const line=p.split('\n').find(l=>l.startsWith(mixed?'[{"summary"':'本地经历：[{"summary"')).replace(/^本地经历：/,'')
+  actual=JSON.parse(line)
+  assert.ok(line.length<=1100)
+  return '{"action":"consider_inner_life"}'
+ }})
+ const result=await x.planner.tick()
+ assert.equal(result.result,'inner-life-considered')
+ assert.equal(x.modelCalls,mixed?2:1);assert.equal(x.ownerCalls,0);assert.equal(x.planner.status().runs,mixed?2:1)
+ const coverage=x.traces.find(row=>row.kind===(mixed?'private-inner-material-projection':'local-inner-material-projection'))
+ const full=rows.filter(row=>actual.some(a=>JSON.stringify(a)===JSON.stringify(row))).length
+ assert.ok(full<rows.length&&full>0)
+ assert.equal(coverage.code,'complete-row-coverage');assert.equal(coverage.candidateCount,rows.length);assert.equal(coverage.provided,full)
+ const receipt=projectInnerLifeReceipt({steps:x.traces.filter(row=>row.stage).map(({stage,...row})=>({type:stage,...row}))})
+ assert.equal(receipt.materialCount,full);assert.equal(receipt.state,'considered');assert.equal(receipt.persistence,'not-requested')
+ assert.doesNotMatch(JSON.stringify(x.traces),/合成私域经历长材料|短且完整的私域经历/)
+})

@@ -637,6 +637,7 @@ trace_rows=[]
 inner_menus=collections.Counter()
 inner_choices=collections.Counter()
 inner_evidence=collections.Counter()
+context_row_coverage=collections.defaultdict(collections.Counter)
 choice_summary_coverage=collections.Counter()
 summary_inner_receipts=collections.Counter()
 owner_contact_gates=collections.Counter()
@@ -670,7 +671,7 @@ if trace_root.is_dir():
             if kind not in ('visual-association','ai-visual-association'):continue
             label=code(s.get('code')) or 'unknown'
             recall_trace[kind+'/'+label]+=1
-            for key in ('provided','observations'):
+            for key in ('provided','observations','candidateCount'):
                 value=s.get(key)
                 if isinstance(value,int) and not isinstance(value,bool) and value>=0:recall_totals[kind+'/'+label+'/'+key]+=value
         run_inner_menus=collections.Counter()
@@ -687,6 +688,16 @@ if trace_root.is_dir():
             if s.get('type')=='model-choice' and s.get('code') in ('valid','model-accepted'):
                 if s.get('action') in ('consider_inner_life','talk_to_owner','skip'):
                     run_inner_choices[s['action']]+=1
+            if s.get('type')=='context-evidence' and s.get('kind') in ('publicInterests','relatedPublicMemories','recentCompletedPublicActions','recentPublicWords','recentPublicReflections','subjectiveRecognitions','private-inner-material-projection','local-inner-material-projection') and s.get('code') in ('offered','not-delivered','complete-row-coverage'):
+                coverage=context_row_coverage[s['kind']]
+                source,provided=s.get('candidateCount'),s.get('provided')
+                if s['code']=='complete-row-coverage' and type(source) is int and type(provided) is int and 0<=provided<=source<=10000:
+                    coverage['measuredRecords']+=1
+                    coverage['candidateRows']+=source
+                    coverage['completeRows']+=provided
+                    coverage['notCompleteRows']+=source-provided
+                    coverage['partialRecords']+=int(provided<source)
+                else:coverage['unknownCoverageRecords']+=1
             if s.get('type')=='context-evidence' and s.get('kind')=='owner-expression-history' and s.get('code') in ('recovered','unavailable','no-exact-proof'):
                 owner_expression_history[s['code']]+=1
                 count=s.get('provided')
@@ -699,7 +710,7 @@ if trace_root.is_dir():
                 selection=s.get('selection')
                 if selection in ('resource-deferred','rate-limited','authentication','invalid-request','upstream-gateway','timeout','network','provider-unavailable'):
                     inner_evidence['private-inner-response/'+selection]+=1
-            if s.get('type')=='context-evidence' and s.get('kind')=='instant-thought' and s.get('code') in ('accepted','released','offered-next-decision','format-rejected','not-proposed','not-proposed-carried'):
+            if s.get('type')=='context-evidence' and s.get('kind')=='instant-thought' and s.get('code') in ('accepted','released','offered-next-decision','offered-after-choice','format-rejected','not-proposed','not-proposed-carried'):
                 inner_evidence['instant-thought/'+s['code']]+=1
             if s.get('type')=='context-evidence' and s.get('kind')=='owner-idle-consideration' and s.get('code') in ('recorded','not-recorded'):
                 inner_evidence['owner-idle-consideration/'+s['code']]+=1
@@ -1066,6 +1077,7 @@ owner_comment_stats=collections.Counter();owner_dm_stats=collections.Counter()
 spontaneous_stats=collections.Counter();progressive_phases=collections.Counter()
 normal_turn_states=collections.Counter();normal_progressive=collections.Counter()
 normal_turns=0;owner_turns=0
+owner_tool_coverage=collections.Counter()
 inbox_cursor_count=0;network_backoff_states=collections.Counter()
 if accountdir.is_dir():
     for acct in accountdir.iterdir():
@@ -1073,6 +1085,12 @@ if accountdir.is_dir():
         runtime=acct/'runtime'
         own=read_json(runtime/'owner-dm-agent.json',5_000_000)
         if isinstance(own,dict) and isinstance(own.get('items'),list):
+            coverage=own.get('lastToolContextDelivery')
+            fields=('modelInputs','candidateRows','completeRows','partialInputs')
+            if isinstance(coverage,dict) and all(type(coverage.get(k)) is int and 0<=coverage[k]<=10000 for k in fields) and 0<coverage['modelInputs']<=coverage['candidateRows'] and coverage['completeRows']<=coverage['candidateRows'] and coverage['partialInputs']<=coverage['modelInputs']:
+                owner_tool_coverage['measuredAccounts']+=1
+                for k in fields:owner_tool_coverage[k]+=coverage[k]
+            else:owner_tool_coverage['unknownAccounts']+=1
             for item in own.get('items',[]):
                 if not isinstance(item,dict):continue
                 owner_turns+=1
@@ -1131,6 +1149,8 @@ dump('natural-chat-diagnostics.json',{
     'lifeChoiceCounts':dict(life_actions),
     'ownerSilenceReviewStatus':dict(owner_silence_review),
     'ownerDmRecordCount':owner_turns,'ownerDmStatuses':dict(owner_dm_stats),
+    'ownerToolContextCoverage':dict(owner_tool_coverage),
+    'ownerToolContextCoverageNote':'Latest recorded owner DM turn containing a tool-material model input per account, not all turns. Counts are summed across actual input sections (a record may appear again). Missing/legacy measurements unknown; a model input does not prove understanding or sending.',
     'normalDmLastTurnRecords':normal_turns,'normalDmLastTurnStatuses':dict(normal_turn_states),
     'ownerCommentReplyStatuses':dict(owner_comment_stats),
     'ownerProgressiveStages':dict(progressive_phases),
@@ -1173,11 +1193,12 @@ if thought_root.is_dir():
 dump('life-continuity-diagnostics.json',{
     'traceFiles':len(trace_rows),'menuOccurrences':dict(inner_menus),'actualChoiceOccurrences':dict(inner_choices),
     'choiceSummaryCoverage':dict(choice_summary_coverage),'summarizedLatestInnerReceiptOccurrences':dict(summary_inner_receipts),
+    'contextRowCoverage':{kind:dict(counts) for kind,counts in context_row_coverage.items()},
     'privateEvidenceOccurrences':dict(inner_evidence),'ownerContactGateOccurrences':dict(owner_contact_gates),'retainedThoughtLedgerCoverage':dict(thought_coverage),
     'retainedThoughtRows':thought_count,'hostClaimLedgerAvailable':isinstance(bridge_ledger,dict) and bridge_ledger.get('version')==1,
     'hostClaims':dict(host_claims),'hostExpressionCoverage':dict(host_expression),
     'ownerExpressionHistoryOccurrences':dict(owner_expression_history),'ownerExpressionRecoveredObservations':owner_expression_recovered,
-    'note':'Bounded recorded occurrences, not decision rates or lifetime totals. Inner/owner menu and choice totals include valid long-run summaries; other step counts may be prefix-only. Older capped traces may be incomplete. Queued is host acceptance, not delivery. No text observed is not evidence of voluntary silence. Older or unbound rows remain unproven.'})
+    'note':'Bounded recorded occurrences, not decision rates or lifetime totals. Inner/owner menu and choice totals include valid long-run summaries; other step counts may be prefix-only. Older capped traces may be incomplete. Queued is host acceptance, not delivery. No text observed is not evidence of voluntary silence. Older or unbound rows remain unproven. Context row coverage counts complete rows in actual recorded input; clipped and omitted rows are both not complete. Missing historical counts are unknown, not zero.'})
 
 # Model usage counts and polling can be influenced by rest, budgets, network and backoff.
 model_files=list((root/'model-invocations').glob('*.jsonl')) if (root/'model-invocations').is_dir() else []

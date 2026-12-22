@@ -4,6 +4,7 @@ import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {createHash} from 'node:crypto'
+import {ownerRecallEvidence} from '../lib/owner-recall-tools.mjs'
 import {createLongTermMemory} from '../lib/long-term-memory.mjs'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
 import {createBackup,restoreBackupFiles,createLifeMemoryBackup,restoreLifeMemoryBackup,allowedPath} from '../lib/data-backup.mjs'
@@ -160,8 +161,17 @@ test('owner and friend on-demand public recalls publish the same verified path, 
  const tracker=createNeuralActivationTracker({getAccountTag:()=>tag,getEpoch:()=>epoch,validateRecall:o=>retriever.validateContextualVisualRecall(o),validatePath:o=>x.g.validateAssociationPath(o),now:()=>NOW})
  const q=events[0].title,opts={accountTag:A,isCurrent:()=>tag===A&&epoch===1,limit:6,onVisualRecall:rows=>{calls++;assert.equal(tracker.record({accountTag:A,rows,channel:'owner-dm'}),true)}}
  const owner=await retriever.ownerContextualSearch([q],opts)
- assert.equal(owner.ok,true);assert.ok(owner.items.some(e=>e.summary.includes(bv(3))));assert.equal(calls,1);assert.equal(tracker.read(A).channel,'owner-dm')
- await retriever.ownerContextualSearch([q],{...opts,limit:1});assert.equal(calls,1,'truncated endpoint must not publish')
+ assert.equal(owner.ok,true);assert.ok(owner.items.some(e=>e.summary.includes(bv(3))));assert.equal(calls,0,'fetch alone must not publish')
+ const actual=ownerRecallEvidence(owner.items,{maxItems:6,maxChars:1600})
+ assert.equal(owner.observeDelivered(actual.filter(e=>!e.summary.includes(bv(3)))),false,'omitted endpoint must not publish')
+ assert.equal(owner.observeDelivered(actual.map(e=>e.summary.includes(bv(3))?{...e,summary:e.summary.slice(0,-1)}:e)),false,'clipped endpoint must not publish')
+ assert.equal(owner.observeDelivered(actual),true);assert.equal(owner.observeDelivered(actual),false,'only the actual first dispatch')
+ assert.equal(calls,1);assert.equal(tracker.read(A).channel,'owner-dm')
+ const truncated=await retriever.ownerContextualSearch([q],{...opts,limit:1})
+ assert.equal(truncated.observeDelivered(ownerRecallEvidence(truncated.items)),false);assert.equal(calls,1,'truncated endpoint must not publish')
+ const revoked=await retriever.ownerContextualSearch([q],opts);epoch++
+ assert.equal(revoked.observeDelivered(ownerRecallEvidence(revoked.items,{maxItems:6,maxChars:1600})),false)
+ epoch--;assert.equal(calls,1)
  const policy={actor:()=>({role}),memoryScope:()=> 'public',canViewIdentity:()=>false,canViewRelationship:()=>false}
  let privateRead=async()=> '仅私信上下文文字'
  const assembler=createSocialContextAssembler({policy,memoryRetriever:retriever,getAccountTag:()=>tag,getAccountEpoch:()=>epoch,getPrivateLifeContext:(...args)=>privateRead(...args),onVisualRecall:({accountTag,rows})=>{calls++;assert.equal(tracker.record({accountTag,rows,channel:'friend-dm'}),true)},logger:{warn(){}}})
