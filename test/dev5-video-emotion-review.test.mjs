@@ -48,10 +48,10 @@ const A='a'.repeat(16),B='b'.repeat(16),BV='BV1234567890',T=Date.parse('2026-12-
 const op=n=>n.toString(16).padStart(32,'0')
 const id=n=>'e-'+createHash('sha256').update('video-explore:'+op(n)).digest('hex').slice(0,18)
 const additional=[{mood:'sad',intensity:1}]
-function fixture(t){
+function fixture(t,{onEpisodesRemoved=()=>{}}={}){
  const dir=mkdtempSync(join(tmpdir(),'video-feeling-review-'));let clock=T,account=A,g;const events=[]
  const cfg={mainSessionMemoryEnabled:true,emotionSystemEnabled:true,masterEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',autonomousPlannerDailyLimit:24,autonomousPlannerMinutes:5,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}
- const open=()=>createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>account,now:()=>clock,getConfig:()=>cfg,admitMemoryDetails:({sourceProof})=>sourceProof?.testFixture===true,logger:{warn(){}}})
+ const open=()=>createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>account,now:()=>clock,getConfig:()=>cfg,onEpisodesRemoved,admitMemoryDetails:({sourceProof})=>sourceProof?.testFixture===true,logger:{warn(){}}})
  g=open();t.after(()=>{g.close();rmSync(dir,{recursive:true,force:true})})
  const observation=(n,{source='bili-life',cached=false,metadataOnly=false,phase='global',memoryStatus='recorded',tag=account,description=''}={})=>{
   const info={ok:true,bvid:BV,title:'真实公开视频',duration:30},visual={ok:true,bvid:BV,status:cached?'cached':'analyzed',times:[2,8,15],image_source:'B站低清预览',description:description||'看到了场景变化'}
@@ -102,6 +102,58 @@ test('account and toggles guard both write and recall; stale snapshot rejected',
  f.cfg.emotionSystemEnabled=true;f.switch(B);assert.equal(f.record(one).ok,false);assert.equal(r.validateContextualVisualRecall({accountTag:A,rows}),false)
  f.switch(A);f.cfg.mainSessionMemoryEnabled=false;assert.equal(f.recall(1).historicalFeeling,undefined);assert.equal(f.record(one).ok,false)
 })
+// An empty historical feeling is still part of an authorized snapshot.
+for(const engine of ['json','sqlite'])for(const route of ['exact','recent','owner-cue'])test(`visual feeling projection revalidates initially absent signal: ${engine} ${route}`,async t=>{
+ const f=fixture(t),one=f.observation(1)
+ if(engine==='sqlite')f.migrate()
+ const r=f.retriever(),{publicVisualExperienceCueId}=await import('../lib/life-agent-events.mjs')
+ const opts={accountTag:A,...(route==='exact'?{bvids:[BV]}:route==='owner-cue'?{ownerObservationEventIds:[publicVisualExperienceCueId(id(1))]}:{})}
+ const visible=await r.contextualVisualRecall({...opts,includeEmotion:true}),hidden=await r.contextualVisualRecall({...opts,includeEmotion:false})
+ const valid=rows=>r.validateContextualVisualRecall({accountTag:A,rows})
+ assert.equal(visible.length,1);assert.deepEqual(visible,hidden);assert.equal(visible[0].historicalFeeling,undefined)
+ assert.equal(valid(visible),true);assert.equal(valid(hidden),true)
+ assert.equal(f.record(one).ok,true)
+ assert.equal(valid(visible),false);assert.equal(valid(hidden),true)
+ const fresh=await r.contextualVisualRecall({...opts,includeEmotion:true})
+ assert.ok(fresh[0].historicalFeeling);assert.equal(valid(fresh),true)
+ // Combining original recall rows does not widen the emotion-free projection.
+ assert.equal(valid([fresh[0],hidden[0]]),true)
+ assert.equal(valid([structuredClone(fresh[0]),structuredClone(hidden[0])]),false)
+ assert.equal(JSON.stringify(hidden).includes('emotionProjection'),false)
+ f.cfg.emotionSystemEnabled=false;assert.equal(valid(fresh),false);assert.equal(valid(hidden),true)
+})
+for(const engine of ['json','sqlite'])for(const revoke of ['account','memory','emotion'])test(`comment feeling rechecks original scope during maintenance: ${engine} ${revoke}`,t=>{
+ let armed=false,notifications=0
+ const f=fixture(t,{onEpisodesRemoved:()=>{if(!armed)return;notifications++
+  if(revoke==='account')f.switch(B);else if(revoke==='memory')f.cfg.mainSessionMemoryEnabled=false;else f.cfg.emotionSystemEnabled=false
+ }})
+ f.observation(1)
+ const key=`social:1234:${BV}:5678`
+ // Admit the new comment just before the unrelated observation reaches its
+ // original forgetting deadline. The clock only moves forwards.
+ const old=f.g.decay().data.episodes.find(e=>e.id===id(1))
+ const commentAt=Math.ceil(Math.max(old.at,old.reinforcedAt)+episodeHalfLife(old,30)*2.6*86400000)+1000
+ f.time(commentAt-2000);f.g.recordEvents([{kind:'social',key,actorUid:'1234',bvid:BV,at:f.clock,text:'这段真实评论很有意思',accountTag:A}])
+ if(engine==='sqlite')f.migrate()
+ f.time(commentAt);armed=true
+ const result=f.g.recordEpisodeEmotion({accountTag:A,eventKey:key,mood:'warm',intensity:2,emotionImprint:.5,at:commentAt})
+ assert.ok(notifications>0);assert.equal(result.ok,false)
+ armed=false;f.switch(A);f.cfg.mainSessionMemoryEnabled=true;f.cfg.emotionSystemEnabled=true
+ const row=f.g.decay().data.episodes.find(e=>e.key===key);assert.ok(row);assert.equal(row.emotionObservation,undefined);assert.equal(row.emotionImprint,undefined)
+ assert.equal(f.g.recordEpisodeEmotion({accountTag:A,eventKey:key,mood:'warm',intensity:2,emotionImprint:.5,at:commentAt}).ok,true)
+})
+for(const engine of ['json','sqlite'])test(`public words feeling projection honors live existing switches: ${engine}`,t=>{
+ const f=fixture(t),key=`social:1234:${BV}:5678`
+ f.g.recordEvents([{kind:'social',key,actorUid:'1234',bvid:BV,at:f.clock,text:'观众真实评论',accountTag:A}])
+ assert.equal(f.g.recordSocialReply({actorUid:'1234',bvid:BV,incomingRpid:'5678',text:'这是我真实回复的想法',at:f.clock}).ok,true)
+ if(engine==='sqlite')f.migrate()
+ assert.equal(f.g.recordEpisodeEmotion({accountTag:A,eventKey:key,mood:'warm',intensity:2,at:f.clock}).ok,true)
+ const read=()=>f.g.publicSocialEvidence(3,{includeEmotion:true})[0]
+ assert.ok(read().historicalFeeling)
+ f.cfg.emotionSystemEnabled=false;assert.equal(read().historicalFeeling,undefined);assert.equal(read().ownText,'这是我真实回复的想法')
+ f.cfg.emotionSystemEnabled=true;f.cfg.mainSessionMemoryEnabled=false;assert.equal(read().historicalFeeling,undefined)
+ f.cfg.mainSessionMemoryEnabled=true;assert.ok(read().historicalFeeling)
+})
 test('forgetting removes the historical feeling itself; no archive recovery',async t=>{
  const f=fixture(t),one=f.observation(1);assert.equal(f.record(one).ok,true)
  const r=f.retriever(),rows=await r.contextualVisualRecall({accountTag:A,includeEmotion:true,bvids:[BV]});assert.ok(rows[0].historicalFeeling)
@@ -115,17 +167,17 @@ test('SQLite cutover keeps the exact per-observation historical feeling and orig
  f.migrate();assert.deepEqual(f.recall(1).historicalFeeling,prior)
  f.time(T+400*86400000);assert.equal(f.recall(1),undefined);assert.ok(f.g.decay().data.episodes.every(e=>!e.emotionObservation))
 })
-for(const mode of ['normal','emotion-off','forget-during-decision'])test('ordinary Life actual prompt: '+mode,async t=>{
- const f=fixture(t),one=f.observation(1);assert.equal(f.record(one).ok,true);if(mode==='emotion-off')f.cfg.emotionSystemEnabled=false
+for(const mode of ['normal','emotion-off','forget-during-decision','settle-during-decision'])test('ordinary Life actual prompt: '+mode,async t=>{
+ const f=fixture(t),one=f.observation(1);if(mode!=='settle-during-decision')assert.equal(f.record(one).ok,true);if(mode==='emotion-off')f.cfg.emotionSystemEnabled=false
  const r=f.retriever();let prompt='',calls=0
  const planner=createAutonomousPlanner({dataDir:f.dir,getConfig:()=>f.cfg,now:()=>f.clock,getLifeAccountTag:f.account,getTodos:()=>[],canLifeSearchPublicTopic:()=>true,
   getRecentLifeVideoMemory:o=>r.contextualVisualRecall(o),validateLifeVideoMemory:o=>r.validateContextualVisualRecall(o),
-  invokeModel:async p=>{prompt=p;calls++;if(mode==='forget-during-decision')f.time(T+400*86400000);return JSON.stringify({action:'skip'})},executeRead:async()=>assert.fail('unexpected read'),updateTodo:()=>assert.fail('unexpected write'),reflect:async()=>assert.fail('unexpected reflection')})
+  invokeModel:async p=>{prompt=p;calls++;if(mode==='forget-during-decision')f.time(T+400*86400000);if(mode==='settle-during-decision')assert.equal(f.record(one).ok,true);return JSON.stringify({action:'skip'})},executeRead:async()=>assert.fail('unexpected read'),updateTodo:()=>assert.fail('unexpected write'),reflect:async()=>assert.fail('unexpected reflection')})
  const result=await planner.tick({force:true});assert.equal(calls,1,JSON.stringify(result))
  const line=prompt.split('\n').find(s=>s.startsWith('{"recentLifeEpisodes"'));assert.ok(line)
- const rows=JSON.parse(line).recentVisualExperiences;assert.equal(rows.length,1);assert.equal(Boolean(rows[0].historicalFeeling),mode!=='emotion-off')
- if(mode!=='emotion-off')assert.deepEqual(rows[0].historicalFeeling.additionalFeelings,additional)
- assert.equal(result.result,mode==='forget-during-decision'?'decision-scope-changed':'voluntary-rest')
+ const rows=JSON.parse(line).recentVisualExperiences;assert.equal(rows.length,1);assert.equal(Boolean(rows[0].historicalFeeling),!['emotion-off','settle-during-decision'].includes(mode))
+ if(!['emotion-off','settle-during-decision'].includes(mode))assert.deepEqual(rows[0].historicalFeeling.additionalFeelings,additional)
+ assert.equal(result.result,['forget-during-decision','settle-during-decision'].includes(mode)?'decision-scope-changed':'voluntary-rest')
 })
 
 const feelingSignal={mood:'curious',intensity:2,additional_feelings:[{mood:'sad',intensity:1}]}

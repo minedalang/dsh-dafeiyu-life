@@ -1903,14 +1903,14 @@ logger:{warn:m=>log('统一待办回访：'+m)}})
   // All automatic speech paths share the SAME identity. Only scene-appropriate,
   // currently allowed growth/emotion/relationship projections are provided.
   // This is not a memory retrieval or a permission to message someone.
-  const lifeVoiceContext=({scene='dm',uid='',query='',maxChars=7800,readOnly=false}={})=>{
+  const lifeVoiceContext=({scene='dm',uid='',query='',maxChars=7800,readOnly=false,decisionState}={})=>{
     const growthScene=scene==='comment'?'comment':['main','planner'].includes(scene)?'chat':'dm'
     const growth=buildGrowthContext(stateDir,{scene:growthScene,query:String(query||'').slice(0,500),maxChars:950})
     // Optional simulated state must not erase the whole identity on a read
     // error. The planner already reports unavailable state independently.
     let emotion=''
     if(scene==='planner'){
-      try{emotion=emotionalState.ownerContext()}catch{}
+      try{emotion=emotionalState.ownerContext({decisionState})}catch{}
     }else emotion=[emotionalState.ownerContext(),emotionalState.styleHint()].filter(Boolean).join('\n')
     // A relationship summary is safe only for the authenticated contact on the
     // currently addressed channel. Never turn familiarity into authorization.
@@ -8766,7 +8766,7 @@ ${persona ? '你在这个场景下的角色人格与表达方式（真实性和�
       }catch{return {ok:false,reason:'emotion-unavailable'}}
     },
     getSubagentEpisodeContext:(agent,sourceRef='')=>lifeSubagentHandoff({agent,episodes:universalLifeEpisodes,sourceRef}),
-    getLifeVoice:({maxChars=1900}={})=>lifeVoiceContext({scene:'planner',maxChars}),
+    getLifeVoice:({maxChars=1900,decisionState}={})=>lifeVoiceContext({scene:'planner',maxChars,decisionState}),
     // Same public voice as other comment channels; never resolve private histories here.
     getLifePublicWriteVoice:({query,maxChars=2700}={})=>lifeVoiceContext({scene:'comment',query,maxChars}),
     getLifeCommentStyle:({query})=>buildGrowthContext(stateDir,{scene:'comment',query:String(query||'').slice(0,500),maxChars:950}),

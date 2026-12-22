@@ -18,10 +18,10 @@ test('social quick skip records three specific anonymous event types, offered ac
   const a=events.offer({kind:'dm-received',platform:'bilibili',sourceKey:'private UID=11111 hello there'})
   const b=events.offer({kind:'comment-received',platform:'bilibili',sourceKey:'comment UID=1234567 secret'})
   const c=events.offer({kind:'dm-received',platform:'bilibili',sourceKey:'another-private-UID=99999'})
-  let prompt=''
+  let prompt='',voiceOptions,stateReads=0
   const planner=createAutonomousPlanner({dataDir:dir,now:()=>T,getConfig:()=>cfg,getTodos:()=>[],
     getLifeAccountTag:()=>TAG,getLifeEvents:()=>events.peek(4),getLifeEventStatus:()=>events.status(),
-    getLifeCapabilities:()=>[],getLifeVoice:()=> 'my-private-secret-marker',
+    getLifeCapabilities:()=>[],getLifeVoice:opts=>{voiceOptions=opts;return 'my-private-secret-marker 活力 37/100'},getLifeState:()=>{stateReads++;return {energy:37}},
     invokeModel:async p=>{prompt=p;return JSON.stringify({action:'skip',reason:'私信里说出了私密手机号 18000000000，我现在想休息'})},
     settleLifeEvents:(ids,reason)=>events.settle(ids,reason),recordLifeDecision:v=>events.recordDecision(v),
     executeRead:async()=>({ok:false}),updateTodo:async()=>({ok:false}),reflect:async()=>({ok:false}),
@@ -29,6 +29,8 @@ test('social quick skip records three specific anonymous event types, offered ac
   const result=await planner.tick({socialWake:true})
   assert.equal(result.result,'voluntary-rest')
   assert.match(prompt,/consider_social/)
+  assert.deepEqual(voiceOptions,{maxChars:1100});assert.equal(stateReads,0)
+  assert.match(prompt,/活力 37\/100/);assert.doesNotMatch(prompt,/"lifeState":/)
   const row=trace.list().runs[0]
   assert.equal(row.state,'finished')
   const details=row.steps.filter(x=>x.type==='candidate-detail')

@@ -391,3 +391,61 @@ for(const engine of ['json','sqlite'])test(engine+' private recognition selectio
  assert.equal(live.publicReflections.isCurrent(),false)
  assert.equal(adapters().getLifePrivateRecognitionContexts({accountTag:A}),null)
 })
+
+for(const engine of ['json','sqlite'])for(const mode of ['faded','restricted'])test(engine+' ordinary Episode sees settled recognition in its new live stage: '+mode,async t=>{
+ const f=setup(t,engine,{realMemory:true}),insight='我体会到安静观察也能带来细微的乐趣'
+ f.reply(async prompt=>{const row=candidatesFrom(prompt)[0];return {memories:[{candidate_ids:[row.id],kind:'recognition',insight,evidence_quote:'讨论如何练习绘画',retention_reason:'这样的认识值得在日常观察中记住'}]}})
+ assert.equal((await f.run()).ok,true)
+ const revised='我现在更愿意慢慢体会，也允许自己改变看法'
+ const saved=f.reflection.publicInsightContext({getMemories:f.memory.activeMemories})[0]
+ assert.ok(saved)
+ const source=f.rows().find(e=>e.id===saved.sourceIds[0]),due=f.atStage(source,'fuzzy')
+ f.advance(due-100)
+ f.g.decay()
+ assert.equal(f.reflection.publicInsightContext({getMemories:f.memory.activeMemories})[0]?.insight,insight)
+ const cfg=Object.assign(f.conf,{lifeAgentMode:'active',autonomousPlannerEnabled:true,mainSessionMemorySemanticEnabled:true,autonomousPlannerMinutes:5,autonomousPlannerDailyLimit:24,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24,interactionRepliesEnabled:false,homeRecommendationsEnabled:false})
+ const src=readFileSync(new URL('../index.js',import.meta.url),'utf8'),from=src.indexOf('    getLifeRecognitionContext:'),to=src.indexOf('    runOwnerChat:',from)
+ assert.ok(from>0&&to>from)
+ const adapters=new Function('cfg','accountBinding','trustedLifeAccountTag','automaticSession','lifeReflection','longTermMemory','lifeMemory','return ({'+src.slice(from,to)+'})')(cfg,{generation:()=>1,status:()=>({blocked:false})},()=>A,{current:()=>true},f.reflection,f.memory,f.g)
+ const store=createLifeOpportunities({stateDir:f.root,getCredential:()=>null,getAccountTag:()=>A,getThoughtScope:()=>A,now:f.now})
+ const seed=store.beginHomeDiscovery('a'.repeat(24),{ok:true,verified:true,videos:[{bvid:BV,title:'原首页候选'}]},A)
+ assert.equal(seed.ok,true)
+ const prompts=[]
+ let transitioned=false
+ const planner=createAutonomousPlanner({dataDir:f.root,getConfig:()=>cfg,now:f.now,getTodos:()=>[],getLifeAccountTag:()=>A,getLifeAccountGeneration:()=>1,
+  getLifeIntentions:()=>store.continuations(),getActiveLifeIntentionReservations:()=>store.intentions({includeClosed:true,limit:20}),
+  getRetainedThoughts:s=>store.retainedThoughts(s),updateRetainedThoughts:r=>store.updateThoughts(r),...adapters,
+  pauseLifeExploration:(...args)=>store.pauseExploration(...args),
+  // Real decay runs between two existing decisions, when the next context is assembled.
+  getLifeWorldEvidence:()=>{
+   if(prompts.length===1&&!transitioned){
+    transitioned=true;f.advance(due);f.g.decay()
+    if(mode==='restricted'){
+     const row=f.reflection.recognitionContext({getMemories:f.memory.activeRecognitions})[0]
+     const current=()=>f.reflection.recognitionContext({getMemories:f.memory.activeRecognitions}).some(r=>r.id===row?.id&&r.proof===row.proof)
+     assert.equal(f.memory.updateRecognition({accountTag:A,id:row.id,op:'revise',text:revised,isCurrent:current}).ok,true)
+    }
+   }
+   return {}
+  },
+  executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false}),
+  invokeModel:async p=>{prompts.push(p);return JSON.stringify(prompts.length===1?{action:'resume_episode',id:seed.id,current_thought:'这次想安静看看不同的作品'}:{action:'stop',stopReasonCode:'rest'})}})
+ const result=await planner.tick()
+ assert.equal(result.continuation?.reason,'fish-chose-rest',JSON.stringify(result))
+ assert.equal(transitioned,true)
+ assert.equal(prompts.length,2)
+ const initial=JSON.parse(prompts[0].split('\n').find(line=>line.startsWith('{"recentLifeEpisodes"')))
+ const line=prompts[1].split('\n').find(line=>line.startsWith('【Life 当前状态与兴趣证据】'))
+ const episode=JSON.parse(line.slice(line.indexOf('；{')+1))
+ assert.ok(initial.recentPublicReflections?.some(row=>row.insight===insight))
+ assert.equal(episode.recentPublicReflections,undefined)
+ assert.equal(Boolean(episode.subjectiveRecognitions?.some(row=>row.insight===insight)),mode==='faded')
+ assert.ok(!prompts[1].includes(revised))
+ assert.ok(prompts[1].includes('这次想安静看看不同的作品'))
+ assert.ok(!prompts[1].includes(source.text))
+ assert.ok(!prompts[1].includes(saved.sourceIds[0])&&!prompts[1].includes(saved.proof))
+ assert.equal(f.reflection.publicInsightContext({getMemories:f.memory.activeMemories}).length,0)
+ assert.equal(f.reflection.recognitionContext({getMemories:f.memory.activeRecognitions})[0]?.insight,mode==='faded'?insight:undefined)
+ if(mode==='restricted')assert.equal(f.reflection.recognitionContext({getMemories:f.memory.activeRecognitions,includeRestricted:true})[0]?.insight,revised)
+ assert.equal(f.calls,1,'no additional reflection model call')
+})

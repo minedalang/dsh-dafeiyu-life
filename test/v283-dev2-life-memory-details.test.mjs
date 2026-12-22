@@ -45,6 +45,24 @@ test('detail attachment stores actual bounded fragments, honors read budget and 
  assert.equal(gateway.status().details.attachments,1)
 }))
 
+test('native detail receipt binds actual source metadata, but permits an unrelated appended fragment',()=>setup(({gateway,memoryId})=>{
+ const sourceProof={internalToken:'test-only'}
+ assert.equal(gateway.attachMemoryDetails({memoryId,accountTag:A,fragments,sourceProof}).ok,true)
+ const opts={bvid:BV,accountTag:A,withReceipt:true},prior=gateway.recallVideoDetails(opts)
+ assert.equal(prior.ok,true);assert.equal(prior.validateRecall(),true)
+ assert.equal(Object.getOwnPropertyDescriptor(prior,'validateRecall').enumerable,false)
+ assert.equal(gateway.attachMemoryDetails({memoryId,accountTag:A,sourceProof,fragments:[{...fragments[0],fragmentId:'frame-0002',sourceRef:'verified:observation:sample2',content:'新的独立画面。'}]}).ok,true)
+ assert.equal(prior.validateRecall(),true,'an unrelated append is not a revision of the original delivered source')
+ const snapshot=JSON.parse(readFileSync(gateway.file,'utf8')),row=snapshot.episodes.find(e=>e.id===memoryId)
+ row.visualMemo.source='decoded-public-video'
+ writeFileSync(gateway.file,JSON.stringify(snapshot))
+ const fresh=gateway.recallVideoDetails(opts)
+ assert.equal(fresh.ok,true);assert.equal(fresh.sources[0].source,'decoded-public-video')
+ assert.deepEqual(fresh.fragments[0],prior.fragments[0])
+ assert.equal(prior.validateRecall(),false,'same fragment bytes from a different source projection are stale')
+ assert.equal(fresh.validateRecall(),true)
+}))
+
 test('oversize, no timestamps and duplicate IDs do not enter deep details',()=>setup(({gateway,memoryId})=>{
  const sourceProof={internalToken:'test-only'}
  for(const invalid of [[{...fragments[0],content:'x'.repeat(34*1024)}], [{...fragments[0],timeAnchorMs:undefined}], [...fragments,...fragments]]){

@@ -379,7 +379,7 @@ for(const mode of ['autonomous-life','memory-foundation'])test('ordinary retaine
   const planner=createAutonomousPlanner({dataDir:x.dir,getConfig:()=>cfg,now:()=>clock,getTodos:()=>[],
    getLifeAccountTag:()=>tag,getLifeAccountGeneration:x.getEpoch,isLocalOwnerMode:()=>mode==='memory-foundation',getLocalOwnerScope:()=>local,isLocalOwnerSessionCurrent:isLocal,
    getOwnerChatReadiness:()=>{const idle=bridge.idleContactCandidate(tag);return contact?{...idle,eligible:idle.eligible,mainAvailable:idle.eligible,idleEligible:idle.eligible,idleSourceKey:idle.sourceKey}:{eligible:false}},
-   getLifeVoice:()=> '同一角色语境',getLifeState:()=>{if(stateUnavailable)throw Error('历史原文不应出现');return state.snapshot({includeHistory:true})},
+   getLifeVoice:({decisionState})=> '同一角色语境 '+state.ownerContext({decisionState}),getLifeState:()=>{if(stateUnavailable)throw Error('历史原文不应出现');return state.snapshot({includeHistory:true})},
    getRetainedThoughts:s=>store.retainedThoughts(s),hasRetainedThoughts:s=>store.hasRetainedThoughts(s),updateRetainedThoughts:r=>store.updateThoughts(r),
    ...adapter,executeRead:forbidden,updateTodo:forbidden,reflect:forbidden,runLifeCapability:forbidden,
    beginDecisionTrace:args=>traces.begin(args),invokeModel:async prompt=>{prompts.push(prompt);return JSON.stringify(answer(prompt,store,state))}})
@@ -431,6 +431,9 @@ for(const mode of ['autonomous-life','memory-foundation'])test('ordinary retaine
    assert.equal(result.result,'inner-life-considered',JSON.stringify(result))
    assert.equal(round.prompts.length,2)
    assert.ok(round.prompts[1].includes('当前模拟状态（不是行为指标）：'+JSON.stringify({lifeState:privateState})),'private model should receive the same current-state projection as the ordinary planner')
+   assert.match(round.prompts[1],/同一角色语境/)
+   assert.doesNotMatch(round.prompts[1],/独立长期心境正负度=|活力 \d+\/100/)
+   assert.match(round.prompts[1],privateState.status==='unavailable'?/当前状态不可用，不推测当前心情/:privateState.status==='disabled'?/情绪系统已关闭/:/longTermMood.*shortTermValence/)
    assert.equal(result.thoughtReceipt.status,phase==='keep'?'not-requested':'saved')
    const run=round.traces.list().runs[0],input=run.steps.find(step=>step.type==='model-input'&&step.action==='consider_inner_life')
    assert.deepEqual(input?.lifeState,privateState);assert.equal(input?.inputChars,round.prompts[1].length)

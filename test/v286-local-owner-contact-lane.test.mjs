@@ -352,12 +352,13 @@ test('empty local mixed menu admits solitude but opens an empty thought offer be
 })
 
 test('local ordinary choice supplies the same sanitized state and explicit solitude form with request/return evidence',async t=>{
- let stateReads=0
- const r=plannerFixture(t,{ready:false,answer:'{"action":"consider_inner_life"}',extra:{getLifeState:()=>{stateReads++;return {energy:34,curiosity:48,sociality:57,layers:{status:'current',longTermMood:4,shortTermValence:-3,feelings:[{mood:'warm',intensity:32,cause:'PRIVATE STATE'}]},history:[{preview:'PRIVATE HISTORY'}]}}}})
+ let stateReads=0,offered
+ const r=plannerFixture(t,{ready:false,answer:'{"action":"consider_inner_life"}',extra:{getLifeVoice:({decisionState})=>{offered=decisionState;return '本地角色语境'},getLifeState:()=>{stateReads++;return {energy:34,curiosity:48,sociality:57,layers:{status:'current',longTermMood:4,shortTermValence:-3,feelings:[{mood:'warm',intensity:32,cause:'PRIVATE STATE'}]},history:[{preview:'PRIVATE HISTORY'}]}}}})
  const result=await r.planner.tick()
  assert.equal(result.result,'inner-life-considered')
  assert.equal(stateReads,1)
  const prompt=r.calls[0],input=r.traces.find(x=>x.stage==='model-input'),output=r.traces.find(x=>x.stage==='model-output')
+ assert.deepEqual(offered,input.lifeState)
  assert.match(prompt,/"lifeState":\{"status":"current","energy":34,"curiosity":48,"sociality":57/)
  assert.match(prompt,/只返回一个完整 JSON 对象：\{"action":"consider_inner_life"\} 或 \{"action":"skip"/)
  assert.doesNotMatch(prompt+JSON.stringify(input),/PRIVATE STATE|PRIVATE HISTORY/)

@@ -8,6 +8,7 @@ import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
 import {createEmbeddingMemoryIndex} from '../lib/embedding-memory-index.mjs'
 import {createMemoryRetriever} from '../lib/memory-retriever.mjs'
 import {createLifeMemoryCoordinator} from '../lib/life-memory-coordinator.mjs'
+import {migrateEpisodicAuthority} from '../lib/episodic-cutover.mjs'
 import {createAutonomousPlanner} from '../lib/autonomous-planner.mjs'
 import {createMainSessionBridge} from '../lib/main-session-bridge.mjs'
 import {createLifeOpportunities} from '../lib/life-opportunities.mjs'
@@ -137,25 +138,38 @@ test('real MemoryCoordinator admission persists bounded visual mentions through 
 
 // Progressive recall is a deliberation step, never a new Life action. Use
 // the actual fading Gateway and planner, with no external media or platform.
-async function progressiveScenario({mode='recall',limit=10,hasDetail=true}={}){
+async function progressiveScenario({mode='recall',limit=10,hasDetail=true,authority='json'}={}){
  await tmp(async dir=>{
   let clock=T+2000,account=A,reads=0,executions=0,revisits=0,sourceChanged=false
   const prompts=[],steps=[]
-  const gateway=createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>account,now:()=>clock,
+  const open=()=>createLifeMemoryGateway({dataDir:dir,getAccountTag:()=>account,now:()=>clock,
    getConfig:()=>({mainSessionMemoryHalfLifeDays:15}),admitMemoryDetails:()=>true})
+  let gateway=open()
   try{
    gateway.recordEvents([vid()])
    const memoryId=gateway.videoEvidenceTrace({accountTag:A,bvid:BV})[0].memoryId
-   if(hasDetail)assert.equal(gateway.attachMemoryDetails({memoryId,accountTag:A,sourceProof:{},fragments:[{
-    fragmentId:'actual-0001',type:'observed-scene',content:'桌面左侧有一副红色耳机，旁边摆放黑色收纳盒。',
-    certainty:'model-observation',sourceRef:'verified:observation:sample1',timeAnchorMs:[8000,8000],uncertainties:[]}]}).ok,true)
+   const attach=(fragmentId='actual-0001',at=8000)=>gateway.attachMemoryDetails({memoryId,accountTag:A,sourceProof:{},fragments:[{
+    fragmentId,type:'observed-scene',content:'桌面左侧有一副红色耳机，旁边摆放黑色收纳盒。',
+    certainty:'model-observation',sourceRef:'verified:observation:sample1',timeAnchorMs:[at,at],uncertainties:[]}]})
+   if(hasDetail)assert.equal(attach().ok,true)
+   if(authority==='sqlite'){gateway.close();migrateEpisodicAuthority({dataDir:dir,checkExclusive:()=>true});gateway=open()}
    const planner=createAutonomousPlanner({dataDir:dir,now:()=>clock,getConfig:()=>({masterEnabled:true,
     autonomousPlannerEnabled:true,lifeAgentMode:'active',autonomousPlannerDailyLimit:limit,
     autonomousPlannerMinutes:1,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}),
     getLifeAccountTag:()=>account,getLifeOpportunities:()=>[{id:'op-1',source:'interest-milestone',bvid:BV,eligible:true}],
     getRecentLifeVideoMemory:opts=>gateway.recentVisualExperienceContext(opts),
-    getLifeVideoDetailRecall:opts=>{if(!opts.memoryId)reads++;const detail=gateway.recallVideoDetails(opts);return sourceChanged&&detail.ok?{...detail,sources:detail.sources.map(x=>({...x,source:"changed-source"}))}:detail},
-    ...(mode.startsWith('revisit')?{revisitVideo:async({offeredBvids,isCurrent})=>{revisits++;assert.deepEqual(offeredBvids,[BV]);return {evidence:{ok:true,description:'新的局部观察'},validate:isCurrent}}}:{}),
+    getLifeVideoDetailRecall:opts=>{if(!opts.memoryId)reads++;const detail=gateway.recallVideoDetails(opts);return sourceChanged&&detail.ok?{...detail,sources:detail.sources.map(x=>({...x,source:"changed-source"}))}:mode==='revisit-source-after'?{...detail}:detail},
+    ...(mode.startsWith('revisit')?{revisitVideo:async({offeredBvids,isCurrent})=>{
+      revisits++;assert.deepEqual(offeredBvids,[BV])
+      if(mode==='revisit-new-parent'){
+        // Real newer same-BV observation changes the recent-page ordering,
+        // but must not invalidate the original actually delivered fragment.
+        assert.equal(gateway.recordEvents([vid('新的同视频独立观察',{operationId:'evidence-timeline-later',at:clock})]).added,1)
+        const newer=gateway.videoEvidenceTrace({accountTag:A,bvid:BV}).find(row=>row.memoryId!==memoryId).memoryId
+        assert.equal(gateway.attachMemoryDetails({memoryId:newer,accountTag:A,sourceProof:{},fragments:[{fragmentId:'actual-0002',type:'observed-scene',content:'新采样显示蓝色桌面。',certainty:'model-observation',sourceRef:'verified:observation:sample2',timeAnchorMs:[8000,8000],uncertainties:[]}]}).ok,true)
+        assert.equal(gateway.recallVideoDetails({accountTag:A,bvid:BV}).fragments[0].memoryId,newer)
+      }
+      return {evidence:{ok:true,description:'新的局部观察'},validate:isCurrent}}}:{}),
     getTodos:()=>[],executeRead:async()=>{executions++;return {ok:false}},
     executeLifeVideoObservation:async()=>{executions++;return {ok:false}},updateTodo:()=>({ok:false}),reflect:async()=>({ok:false}),
     beginDecisionTrace:()=>({step:(type,fields)=>steps.push({type,...fields}),finish(){}}),
@@ -167,7 +181,7 @@ async function progressiveScenario({mode='recall',limit=10,hasDetail=true}={}){
       if(mode==='foreign')return '{"recallVideoBvid":"BV0987654321"}'
       if(mode==='mixed')return JSON.stringify({recallVideoBvid:BV,action:'inspect_opportunity',id:'op-1'})
       if(mode==='exact')return JSON.stringify({recallVideoBvid:BV,startMs:7000,endMs:9000})
-      if(mode==='time-miss')return JSON.stringify({recallVideoBvid:BV,startMs:10000,endMs:12000})
+      if(['time-miss','time-miss-settle'].includes(mode))return JSON.stringify({recallVideoBvid:BV,startMs:10000,endMs:12000})
       if(mode==='invalid-time')return JSON.stringify({recallVideoBvid:BV,startMs:7000})
       return JSON.stringify({recallVideoBvid:BV})
      }
@@ -176,6 +190,9 @@ async function progressiveScenario({mode='recall',limit=10,hasDetail=true}={}){
      if(mode==='switch-after')account=B
      if(mode==='forget-after')clock+=14*86400000
      if(mode==='source-after')sourceChanged=true
+     if(mode==='missing-settle')assert.equal(attach().ok,true)
+     if(mode==='time-miss-settle')assert.equal(attach('actual-0002',11000).ok,true)
+     if(mode==='revisit-source-after'&&prompts.length===3)sourceChanged=true
      if(mode==='repeat')return JSON.stringify({recallVideoBvid:BV})
      return '{"action":"skip","reason":"想起来了，暂时不看"}'
     }})
@@ -191,11 +208,12 @@ async function progressiveScenario({mode='recall',limit=10,hasDetail=true}={}){
     if(mode.startsWith('revisit')){assert.equal(revisits,limit>2?1:0);if(limit>2)assert.match(prompts[2],/新的局部观察/)}
     assert.ok(prompts[1].includes('"recalledVideoMemory"'))
     assert.match(prompts[1],/不得再次请求 recallVideoBvid/)
-    if(mode==='time-miss'){assert.match(prompts[1],/no-detail-in-time-range/);assert.doesNotMatch(prompts[1],/红色耳机/)}
+    if(['time-miss','time-miss-settle'].includes(mode)){assert.match(prompts[1],/no-detail-in-time-range/);assert.doesNotMatch(prompts[1],/红色耳机/)}
     else if(hasDetail){assert.match(prompts[1],/红色耳机/);assert.match(prompts[1],/"timeAnchorMs":\[8000,8000\]/)}
     else{assert.match(prompts[1],/"state":"no-detail"/);assert.doesNotMatch(prompts[1],/红色耳机/)}
     if(['switch-after','revisit-stale'].includes(mode)){assert.equal(result.result,'decision-scope-changed');assert.equal(result.diagnosticCode,'life-account-changed');assert.equal(result.ok,false)}
-    else if(['forget-after','source-after'].includes(mode)){assert.equal(result.result,'invalid-decision');assert.equal(result.diagnosticCode,'video-recall-evidence-changed')}
+    else if(['forget-after','source-after','missing-settle','time-miss-settle'].includes(mode)){assert.equal(result.result,'invalid-decision');assert.equal(result.diagnosticCode,'video-recall-evidence-changed')}
+    else if(mode==='revisit-source-after'){assert.equal(result.result,'decision-scope-changed');assert.equal(result.diagnosticCode,'video-recall-evidence-changed')}
     else if(mode==='repeat'||mode.startsWith('revisit')&&limit===2)assert.equal(result.result,'invalid-decision')
     else assert.equal(result.result,'voluntary-rest')
     assert.ok(steps.some(s=>s.type==='quota-reserved'&&s.kind==='video-memory-recall'&&s.charged===1))
@@ -205,6 +223,14 @@ async function progressiveScenario({mode='recall',limit=10,hasDetail=true}={}){
 }
 test('background Life first sees shallow evidence and voluntarily expands one real local deep memory',()=>progressiveScenario())
 test('Life exact time range uses existing one-read budget; missing and malformed ranges do not widen',async()=>{for(const mode of ['exact','time-miss','invalid-time'])await progressiveScenario({mode})})
+test('an actual detail settlement invalidates a previously delivered empty recall',()=>progressiveScenario({mode:'missing-settle',hasDetail:false}))
+test('an actual newly available in-range fragment invalidates the earlier time miss',()=>progressiveScenario({mode:'time-miss-settle'}))
+test('real new observation after revisit preserves the original native Gateway proof',()=>progressiveScenario({mode:'revisit-new-parent'}))
+test('after a chosen revisit, legacy exact-parent revalidation checks the delivered source, not only fragment text',()=>progressiveScenario({mode:'revisit-source-after'}))
+test('SQLite authority follows the same empty recall and exact revisit proof',async()=>{
+ await progressiveScenario({mode:'missing-settle',hasDetail:false,authority:'sqlite'})
+ await progressiveScenario({mode:'revisit-new-parent',authority:'sqlite'})
+})
 test('shallow evidence suffices: no extra model call or deep read',()=>progressiveScenario({mode:'shallow'}))
 test('missing deep attachment remains unknown; never auto-downloads or fabricates',()=>progressiveScenario({hasDetail:false}))
 test('foreign BV, mixed recall and action, and account change before read fail closed',async()=>{
@@ -374,7 +400,13 @@ test('background Life may choose a live public partial gap through original reca
    const gap=gateway.partialVideoGapCandidates({accountTag:A})[0];assert.equal(gap.atMs,8000)
    const planner=createAutonomousPlanner({dataDir:dir,now:()=>clock,getConfig:()=>({masterEnabled:true,visionEnabled:true,autonomousPlannerEnabled:true,lifeAgentMode:'active',autonomousPlannerDailyLimit:10,autonomousPlannerMinutes:1,autonomousPlannerStartHour:0,autonomousPlannerEndHour:24}),
     getLifeAccountTag:()=>A,getLifeOpportunities:()=>[],getRecentLifeVideoMemory:()=>[],getLifePartialVideoGaps:opts=>gateway.partialVideoGapCandidates(opts),
-    getLifeVideoDetailRecall:opts=>{reads++;return gateway.recallVideoDetails(opts)},revisitVideo:async({request,partialGap,isCurrent})=>{revisits++;assert.deepEqual(request,{bvid:BV,startMs:8000,endMs:8000});assert.equal(partialGap.memoryId,gap.memoryId);return {evidence:{ok:true,description:'新的局部观察'},validate:isCurrent}},
+    getLifeVideoDetailRecall:opts=>{
+      assert.equal(opts.accountTag,A);assert.equal(opts.bvid,BV);assert.equal(opts.sourceMemoryId,gap.memoryId)
+      assert.equal(opts.startMs,gap.atMs);assert.equal(opts.endMs,gap.atMs);assert.equal(opts.maxBytes,4096)
+      // Count the model-elected read separately from exact local checks.
+      if(opts.withReceipt)reads++
+      return gateway.recallVideoDetails(opts)
+    },revisitVideo:async({request,partialGap,isCurrent})=>{revisits++;assert.deepEqual(request,{bvid:BV,startMs:8000,endMs:8000});assert.equal(partialGap.memoryId,gap.memoryId);return {evidence:{ok:true,description:'新的局部观察'},validate:isCurrent}},
     getTodos:()=>[],executeRead:async()=>({ok:false}),updateTodo:()=>({ok:false}),reflect:async()=>({ok:false}),invokeModel:async prompt=>{prompts.push(prompt)
       if(prompts.length===1){if(mode==='rest')return '{"action":"skip"}';return JSON.stringify({recallVideoBvid:mode==='foreign'?'BV0987654321':BV,startMs:8000,endMs:8000})}
       if(prompts.length===2){if(mode==='forget')clock+=14*86400000;return JSON.stringify({videoRevisit:{bvid:BV,startMs:mode==='shift'?9000:8000,endMs:mode==='shift'?9000:8000}})}

@@ -7,6 +7,7 @@ import {createAccountBinding} from '../lib/account-binding.mjs'
 import {createEmotionalState} from '../lib/emotional-state.mjs'
 import {createLifeMemoryGateway} from '../lib/life-memory-gateway.mjs'
 import {createMemoryRetriever} from '../lib/memory-retriever.mjs'
+import {projectLifeDecisionState} from '../lib/life-system-integration.mjs'
 import {composeLifeVoiceContext} from '../lib/life-voice-context.mjs'
 
 const A='a'.repeat(16),B='b'.repeat(16),T=Date.parse('2026-12-18T12:00:00Z')
@@ -78,6 +79,32 @@ test('all conversational and Life decision scenes render the same role identity 
  }
 }))
 
+test('paired Voice explains only supplied fields, never reads another state; unpaired voice stays full',()=>fixture(f=>{
+ let reads=0,enabled=true
+ const e=createEmotionalState({dataDir:f.root,isEnabled:()=>enabled,now:()=>{reads++;return T}})
+ let projection=projectLifeDecisionState(e.snapshot({includeHistory:false}))
+ assert.match(e.ownerContext({decisionState:projection}),/尚未记录新的即时感受或长期心境/)
+ assert.ok(e.update({mood:'curious',intensity:2,additionalFeelings:[{mood:'sad',intensity:1}],summary:'PRIVATE-FEELING-SOURCE'}).ok)
+ projection=projectLifeDecisionState(e.snapshot({includeHistory:false}))
+ const before=reads,voice=e.ownerContext({decisionState:projection})
+ assert.equal(reads,before)
+ assert.match(voice,/longTermMood.*shortTermValence.*feelings/)
+ assert.match(voice,/energy\/curiosity\/sociality/)
+ assert.match(voice,/结合当前语境自由表达，可以同时有不同感受，不必迎合单一标签。它是会衰减的角色状态，不是生理测量；不要编造原因，不要把状态归因给某个人，也不要为了符合状态而违背真实内容或隐私边界。/)
+ assert.doesNotMatch(voice,/长期心境正负度=|即时综合正负度=|活力 \d|PRIVATE-FEELING-SOURCE/)
+ for(const state of [{status:'unavailable'},{status:'disabled'},null]){
+  const short=e.ownerContext({decisionState:state})
+  assert.match(short,state?.status==='disabled'?/情绪系统已关闭/:/不可用，不推测当前心情/)
+ }
+ assert.equal(reads,before)
+ const full=e.ownerContext()
+ assert.ok(reads>before)
+ assert.match(full,/独立长期心境正负度=-?\d+.*即时综合正负度=-?\d+/)
+ assert.match(full,/活力 \d+\/100、好奇心 \d+\/100、社交意愿 \d+\/100/)
+ assert.equal(e.ownerContext({decisionState:undefined}),full)
+ enabled=false;assert.equal(e.ownerContext(),'【情绪系统已关闭】')
+}))
+
 test('production composition uses one shared identity/emotion/retrieval/gateway authority, not per-channel copies',()=>{
  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8')
  assert.equal((source.match(/createEmotionalState\(/g)||[]).length,1)
@@ -86,7 +113,8 @@ test('production composition uses one shared identity/emotion/retrieval/gateway 
  assert.match(source,/getHistoryIdentity:\(\)=>accountBinding\.characterId\(\)/)
  assert.match(source,/getRetriever:\s*\(\)\s*=>\s*memoryRetriever/)
  assert.match(source,/getIdentityPrompt:\s*\(\)\s*=>\s*\{\s*const voice=lifeVoiceContext\(\{scene:'main'/)
- assert.match(source,/getLifeVoice:\(\{maxChars=1900\}={\}\)=>lifeVoiceContext\(\{scene:'planner'/)
+ assert.match(source,/getLifeVoice:\(\{maxChars=1900,decisionState\}=\{\}\)=>lifeVoiceContext\(\{scene:'planner',maxChars,decisionState\}\)/)
+ assert.match(source,/if\(scene==='planner'\)\{\s*try\{emotion=emotionalState\.ownerContext\(\{decisionState\}\)/)
  assert.match(source,/getPersona:batch=>buildInteractionPersona\(batch\)/)
  assert.match(source,/const buildInteractionPersona=.*?lifeVoiceContext\(\{scene,uid,query/s)
  assert.match(source,/const lifeVoiceContext=\(/)

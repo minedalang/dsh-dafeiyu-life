@@ -739,10 +739,14 @@ flowchart TB
   verifiedActions --> universalEpisode
   lifeEpisode --> universalEpisode
   gateway --> retriever
-  lifeHistory287["普通 Life 近期生活事实投影：主选择及各既有普通续章刷新活体公开行动／本人文字；视觉／反思原路径，活动状态分列"]
+  lifeHistory287["普通 Life 近期生活事实投影：主选择及各既有普通续章刷新活体公开行动／本人文字；视觉原路径，活动状态分列"]
   gateway -.-> lifeHistory287 -.-> planner
   %% @code lifeHistory287 | lib/autonomous-planner.mjs | const lifeHistory=
   %% @code lifeHistory287 | lib/autonomous-planner.mjs | const readLivePublicHistory=
+  ordinaryRecognitionHistory["原普通主选择与每次合法续章：当前公开来源反思／淡化认识共用两条；限制认识隔离；选题仅准确本人公开词"]
+  gateway -.-> ordinaryRecognitionHistory -.-> lifeHistory287
+  %% @code ordinaryRecognitionHistory | lib/autonomous-planner.mjs | const readOrdinaryRecognitionHistory=
+  %% @code ordinaryRecognitionHistory | lib/autonomous-planner.mjs | const publicSearchWordsContext=
   lifeVideoFeeling287["新鲜全局/逐窗局部/私信分享/待办同轮/主Session：实际交付精确引用、可选感受或独立 E，原私密归属；历史与当前情绪分列，公开反思复用活体视频/入站评论完整感受（图谱主感受独立）；精确入站评论 E 同享原衰减；便携恢复保留撤销与同一经历结算，严格补缺核验原/更新整行摘要及双侧见证"]
   planner -.-> lifeVideoFeeling287 -.-> gateway
   %% @code lifeVideoFeeling287 | lib/life-episode-video-visual.mjs | export function settleVerifiedVideoFeeling(
@@ -1504,6 +1508,34 @@ todoFollowupManual286 -.-> todoFollowupTransaction286
 %% 已核验来信的跨角色物理证据去重：原普通与主人收件入口共用 v1 临时缓冲；在原账号、UID、方向、当前角色权限校验后查阅既有两个角色摘要键；不改写旧隐私归属，不让历史覆盖页进入新收件或记忆。
 
 %% 主人连续性：普通主选择与续章、已认证主人 DM 共用 Gateway 临时凭据；Life 原配置刷新、场景各自权限、账号代际、当前来源；精确 ID 不重新排名，仍完整走原权威衰减。首次模型前可选材料失效只舍弃失效材料；已提交则原撤权阻止后续使用。主人 DM 即便无摘要也复核原收件授权。
+
+
+%% 当前活体感受连续性：原准确读写和配置门禁，不增加模型字段与调度。
+  liveFeelingProjectionNow["Retriever 原选择的感受投影（含当时为空）→ 按原投影精确复验；新结算使旧决策失效，未选择感受的投影不扩张"]
+  liveCommentScopeNow["Gateway 评论同次感受：原账号及配置在维护后与提交前复验；本人已公开文字的历史感受复用原开关"]
+  lifeVideoFeeling287 --> liveFeelingProjectionNow
+  lifeVideoFeeling287 --> liveCommentScopeNow
+%% @code liveFeelingProjectionNow | lib/memory-retriever.mjs | const visualEmotionProjections=new WeakMap()
+%% @code liveFeelingProjectionNow | lib/memory-retriever.mjs | const validateContextualVisualRecall=
+%% @code liveCommentScopeNow | lib/life-memory-gateway.mjs | function recordEpisodeEmotion(
+%% @code liveCommentScopeNow | lib/life-memory-gateway.mjs | function publicSocialEvidence(
+
+
+%% 当前按需深层回忆：原选定读取、空缺与有命中均按原精确范围复验；补看后复用原 Gateway 非持久凭据，不以新排名代替旧经历。
+  liveDeepRecallNow["原普通 Life 已选深层回忆：准确页或真实未命中按同范围复验；技术不可用不构造证据"]
+  liveRevisitProofNow["自愿补看：原深层片段及采样来源活体凭据 + 原新观察凭据；新独立观察改变排序不损失原回忆"]
+  chosenVisual109 --> liveDeepRecallNow --> liveRevisitProofNow
+%% @code liveDeepRecallNow | lib/autonomous-planner.mjs | const detailViewCurrent=
+%% @code liveRevisitProofNow | lib/autonomous-planner.mjs | const exactParentsCurrent=
+%% @code liveRevisitProofNow | lib/life-memory-gateway.mjs | function recallVideoDetails(
+
+%% 现行正式开发交付：只在实际交付 lifeState 的决策中去掉 Voice 独立数值；不改变新感受、想法及行动的原权威。
+  singleStateVoiceNow["同一次当前 lifeState：普通/续段/已选私域/本地决策及已有主人联系重新考虑，Voice 保留语义而不重读数值；匿名关注及无独立状态的表达完整 Voice"]
+  privateInner101 --- singleStateVoiceNow
+%% @code singleStateVoiceNow | lib/autonomous-planner.mjs | const readDecisionLifeState=
+%% @code singleStateVoiceNow | lib/autonomous-planner.mjs | const readDecisionVoice=
+%% @code singleStateVoiceNow | lib/emotional-state.mjs | const ownerContext=
+%% @code singleStateVoiceNow | index.js | getLifeVoice:({maxChars=1900,decisionState}
 ```
 
 ## 二、八类候选细目
@@ -1960,11 +1992,11 @@ flowchart LR
   reviewFeedback --> planner
   reflection --> planner
   settledPublicInsight287["已结算公开反思：原候选与长期认识双向凭据、Gateway 活体复核"]
-  reflection -.-> settledPublicInsight287 --> lifeHistory287
+  reflection -.-> settledPublicInsight287 --> ordinaryRecognitionHistory
   subjectiveRecognition287["新独立长期认识：来源仍活体但已淡化｜原普通 Life 内部槽，不作公开事实或外发授权"]
-  reflection -.-> subjectiveRecognition287
+  reflection -.-> subjectiveRecognition287 --> ordinaryRecognitionHistory
   %% @code subjectiveRecognition287 | lib/life-reflection.mjs | const recognitionContext=
-  %% @code subjectiveRecognition287 | index.js | getLifeRecognitionContext:({accountTag,limit})=>
+  %% @code subjectiveRecognition287 | index.js | getLifeRecognitionContext:({accountTag,limit,includeRestricted=false})=>
   ownPublicWords287["本人已确认公开评论/回复：原 Gateway 活体历史材料"] --> lifeHistory287
   completedActions287["原 Gateway 清晰公开已完成行动，非候选或观看回执"]
   lifeHistory287["普通 Life 统一近期生活背景；每次原普通续章刷新活体公开行动／本人公开词源并复核"]
@@ -1972,6 +2004,10 @@ flowchart LR
   %% @code completedActions287 | index.js | getLifeCompletedActions:({accountTag})=>
   %% @code lifeHistory287 | lib/autonomous-planner.mjs | const lifeHistory=
   %% @code lifeHistory287 | lib/autonomous-planner.mjs | const readLivePublicHistory=
+  ordinaryRecognitionHistory["原普通主选择与每次合法续章：当前公开来源反思／淡化认识共用两条；限制认识隔离；选题仅准确本人公开词"]
+  ordinaryRecognitionHistory -.-> lifeHistory287
+  %% @code ordinaryRecognitionHistory | lib/autonomous-planner.mjs | const readOrdinaryRecognitionHistory=
+  %% @code ordinaryRecognitionHistory | lib/autonomous-planner.mjs | const publicSearchWordsContext=
   lifeVideoFeeling287["新鲜全局/逐窗局部/私信分享/待办同轮/主Session：实际交付精确引用、可选感受或独立 E，原私密归属；历史与当前情绪分列，公开反思复用活体视频/入站评论完整感受（图谱主感受独立）；精确入站评论 E 同享原衰减；便携恢复保留撤销与同一经历结算，严格补缺核验原/更新整行摘要及双侧见证"]
   planner -.-> lifeVideoFeeling287 -.-> lifeHistory287
   %% @code lifeVideoFeeling287 | lib/life-episode-video-visual.mjs | export function settleVerifiedVideoFeeling(
@@ -2559,6 +2595,34 @@ todoFollowupChoice286 -.-> todoFollowupNotSelected286
 %% 已核验来信的跨角色物理证据去重：原普通与主人收件入口共用 v1 临时缓冲；在原账号、UID、方向、当前角色权限校验后查阅既有两个角色摘要键；不改写旧隐私归属，不让历史覆盖页进入新收件或记忆。
 
 %% 主人连续性：普通主选择与续章、已认证主人 DM 共用 Gateway 临时凭据；Life 原配置刷新、场景各自权限、账号代际、当前来源；精确 ID 不重新排名，仍完整走原权威衰减。首次模型前可选材料失效只舍弃失效材料；已提交则原撤权阻止后续使用。主人 DM 即便无摘要也复核原收件授权。
+
+
+%% 当前活体感受连续性：原准确读写和配置门禁，不增加模型字段与调度。
+  liveFeelingProjectionNow["Retriever 原选择的感受投影（含当时为空）→ 按原投影精确复验；新结算使旧决策失效，未选择感受的投影不扩张"]
+  liveCommentScopeNow["Gateway 评论同次感受：原账号及配置在维护后与提交前复验；本人已公开文字的历史感受复用原开关"]
+  lifeVideoFeeling287 --> liveFeelingProjectionNow
+  lifeVideoFeeling287 --> liveCommentScopeNow
+%% @code liveFeelingProjectionNow | lib/memory-retriever.mjs | const visualEmotionProjections=new WeakMap()
+%% @code liveFeelingProjectionNow | lib/memory-retriever.mjs | const validateContextualVisualRecall=
+%% @code liveCommentScopeNow | lib/life-memory-gateway.mjs | function recordEpisodeEmotion(
+%% @code liveCommentScopeNow | lib/life-memory-gateway.mjs | function publicSocialEvidence(
+
+
+%% 当前按需深层回忆：原选定读取、空缺与有命中均按原精确范围复验；补看后复用原 Gateway 非持久凭据，不以新排名代替旧经历。
+  liveDeepRecallNow["原普通 Life 已选深层回忆：准确页或真实未命中按同范围复验；技术不可用不构造证据"]
+  liveRevisitProofNow["自愿补看：原深层片段及采样来源活体凭据 + 原新观察凭据；新独立观察改变排序不损失原回忆"]
+  chosenVisual109 --> liveDeepRecallNow --> liveRevisitProofNow
+%% @code liveDeepRecallNow | lib/autonomous-planner.mjs | const detailViewCurrent=
+%% @code liveRevisitProofNow | lib/autonomous-planner.mjs | const exactParentsCurrent=
+%% @code liveRevisitProofNow | lib/life-memory-gateway.mjs | function recallVideoDetails(
+
+%% 现行正式开发交付：只在实际交付 lifeState 的决策中去掉 Voice 独立数值；不改变新感受、想法及行动的原权威。
+  singleStateVoiceNow["同一次当前 lifeState：普通/续段/已选私域/本地决策及已有主人联系重新考虑，Voice 保留语义而不重读数值；匿名关注及无独立状态的表达完整 Voice"]
+  privateInner101 --- singleStateVoiceNow
+%% @code singleStateVoiceNow | lib/autonomous-planner.mjs | const readDecisionLifeState=
+%% @code singleStateVoiceNow | lib/autonomous-planner.mjs | const readDecisionVoice=
+%% @code singleStateVoiceNow | lib/emotional-state.mjs | const ownerContext=
+%% @code singleStateVoiceNow | index.js | getLifeVoice:({maxChars=1900,decisionState}
 ```
 
 ## 三、可信回执与记忆闭环
@@ -2955,6 +3019,10 @@ flowchart TB
   episode -.-> completedActions287 -.-> planner
   %% @code completedActions287 | lib/life-memory-gateway.mjs | function recentPublicActionContext(
   %% @code completedActions287 | lib/autonomous-planner.mjs | const readLivePublicHistory=
+  ordinaryRecognitionHistory["原普通主选择与每次合法续章：当前公开来源反思／淡化认识共用两条；限制认识隔离；选题仅准确本人公开词"]
+  episode -.-> ordinaryRecognitionHistory -.-> planner
+  %% @code ordinaryRecognitionHistory | lib/autonomous-planner.mjs | const readOrdinaryRecognitionHistory=
+  %% @code ordinaryRecognitionHistory | lib/autonomous-planner.mjs | const publicSearchWordsContext=
   lifeVideoFeeling287["新鲜全局/逐窗局部/私信分享/待办同轮/主Session：实际交付精确引用、可选感受或独立 E，原私密归属；历史与当前情绪分列，公开反思复用活体视频/入站评论完整感受（图谱主感受独立）；精确入站评论 E 同享原衰减；便携恢复保留撤销与同一经历结算，严格补缺核验原/更新整行摘要及双侧见证"]
   planner -.-> lifeVideoFeeling287 -.-> episode
   %% @code lifeVideoFeeling287 | lib/life-episode-video-visual.mjs | export function settleVerifiedVideoFeeling(
@@ -3783,6 +3851,34 @@ scopedWatch134 --> outbox
 %% 已核验来信的跨角色物理证据去重：原普通与主人收件入口共用 v1 临时缓冲；在原账号、UID、方向、当前角色权限校验后查阅既有两个角色摘要键；不改写旧隐私归属，不让历史覆盖页进入新收件或记忆。
 
 %% 主人连续性：普通主选择与续章、已认证主人 DM 共用 Gateway 临时凭据；Life 原配置刷新、场景各自权限、账号代际、当前来源；精确 ID 不重新排名，仍完整走原权威衰减。首次模型前可选材料失效只舍弃失效材料；已提交则原撤权阻止后续使用。主人 DM 即便无摘要也复核原收件授权。
+
+
+%% 当前活体感受连续性：原准确读写和配置门禁，不增加模型字段与调度。
+  liveFeelingProjectionNow["Retriever 原选择的感受投影（含当时为空）→ 按原投影精确复验；新结算使旧决策失效，未选择感受的投影不扩张"]
+  liveCommentScopeNow["Gateway 评论同次感受：原账号及配置在维护后与提交前复验；本人已公开文字的历史感受复用原开关"]
+  lifeVideoFeeling287 --> liveFeelingProjectionNow
+  lifeVideoFeeling287 --> liveCommentScopeNow
+%% @code liveFeelingProjectionNow | lib/memory-retriever.mjs | const visualEmotionProjections=new WeakMap()
+%% @code liveFeelingProjectionNow | lib/memory-retriever.mjs | const validateContextualVisualRecall=
+%% @code liveCommentScopeNow | lib/life-memory-gateway.mjs | function recordEpisodeEmotion(
+%% @code liveCommentScopeNow | lib/life-memory-gateway.mjs | function publicSocialEvidence(
+
+
+%% 当前按需深层回忆：原选定读取、空缺与有命中均按原精确范围复验；补看后复用原 Gateway 非持久凭据，不以新排名代替旧经历。
+  liveDeepRecallNow["原普通 Life 已选深层回忆：准确页或真实未命中按同范围复验；技术不可用不构造证据"]
+  liveRevisitProofNow["自愿补看：原深层片段及采样来源活体凭据 + 原新观察凭据；新独立观察改变排序不损失原回忆"]
+  chosenVisual109 --> liveDeepRecallNow --> liveRevisitProofNow
+%% @code liveDeepRecallNow | lib/autonomous-planner.mjs | const detailViewCurrent=
+%% @code liveRevisitProofNow | lib/autonomous-planner.mjs | const exactParentsCurrent=
+%% @code liveRevisitProofNow | lib/life-memory-gateway.mjs | function recallVideoDetails(
+
+%% 现行正式开发交付：只在实际交付 lifeState 的决策中去掉 Voice 独立数值；不改变新感受、想法及行动的原权威。
+  singleStateVoiceNow["同一次当前 lifeState：普通/续段/已选私域/本地决策及已有主人联系重新考虑，Voice 保留语义而不重读数值；匿名关注及无独立状态的表达完整 Voice"]
+  privateInner101 --- singleStateVoiceNow
+%% @code singleStateVoiceNow | lib/autonomous-planner.mjs | const readDecisionLifeState=
+%% @code singleStateVoiceNow | lib/autonomous-planner.mjs | const readDecisionVoice=
+%% @code singleStateVoiceNow | lib/emotional-state.mjs | const ownerContext=
+%% @code singleStateVoiceNow | index.js | getLifeVoice:({maxChars=1900,decisionState}
 ```
 
 ## 四、统一 Life Episode 因果持续性
@@ -4161,6 +4257,10 @@ flowchart TB
   memory -.-> lifeHistory287 -.-> menu
   %% @code lifeHistory287 | index.js | getLifeCompletedActions:({accountTag})=>
   %% @code lifeHistory287 | lib/autonomous-planner.mjs | const readLivePublicHistory=
+  ordinaryRecognitionHistory["原普通主选择与每次合法续章：当前公开来源反思／淡化认识共用两条；限制认识隔离；选题仅准确本人公开词"]
+  memory -.-> ordinaryRecognitionHistory -.-> lifeHistory287
+  %% @code ordinaryRecognitionHistory | lib/autonomous-planner.mjs | const readOrdinaryRecognitionHistory=
+  %% @code ordinaryRecognitionHistory | lib/autonomous-planner.mjs | const publicSearchWordsContext=
   lifeVideoFeeling287["新鲜全局/逐窗局部/私信分享/待办同轮/主Session：实际交付精确引用、可选感受或独立 E，原私密归属；历史与当前情绪分列，公开反思复用活体视频/入站评论完整感受（图谱主感受独立）；精确入站评论 E 同享原衰减；便携恢复保留撤销与同一经历结算，严格补缺核验原/更新整行摘要及双侧见证"]
   menu -.-> lifeVideoFeeling287 -.-> memory
   %% @code lifeVideoFeeling287 | lib/life-episode-video-visual.mjs | export function settleVerifiedVideoFeeling(
@@ -4854,4 +4954,32 @@ todoFollowupLifeChoice286 -.-> todoFollowupNoDuplicate286
 %% 已核验来信的跨角色物理证据去重：原普通与主人收件入口共用 v1 临时缓冲；在原账号、UID、方向、当前角色权限校验后查阅既有两个角色摘要键；不改写旧隐私归属，不让历史覆盖页进入新收件或记忆。
 
 %% 主人连续性：普通主选择与续章、已认证主人 DM 共用 Gateway 临时凭据；Life 原配置刷新、场景各自权限、账号代际、当前来源；精确 ID 不重新排名，仍完整走原权威衰减。首次模型前可选材料失效只舍弃失效材料；已提交则原撤权阻止后续使用。主人 DM 即便无摘要也复核原收件授权。
+
+
+%% 当前活体感受连续性：原准确读写和配置门禁，不增加模型字段与调度。
+  liveFeelingProjectionNow["Retriever 原选择的感受投影（含当时为空）→ 按原投影精确复验；新结算使旧决策失效，未选择感受的投影不扩张"]
+  liveCommentScopeNow["Gateway 评论同次感受：原账号及配置在维护后与提交前复验；本人已公开文字的历史感受复用原开关"]
+  lifeVideoFeeling287 --> liveFeelingProjectionNow
+  lifeVideoFeeling287 --> liveCommentScopeNow
+%% @code liveFeelingProjectionNow | lib/memory-retriever.mjs | const visualEmotionProjections=new WeakMap()
+%% @code liveFeelingProjectionNow | lib/memory-retriever.mjs | const validateContextualVisualRecall=
+%% @code liveCommentScopeNow | lib/life-memory-gateway.mjs | function recordEpisodeEmotion(
+%% @code liveCommentScopeNow | lib/life-memory-gateway.mjs | function publicSocialEvidence(
+
+
+%% 当前按需深层回忆：原选定读取、空缺与有命中均按原精确范围复验；补看后复用原 Gateway 非持久凭据，不以新排名代替旧经历。
+  liveDeepRecallNow["原普通 Life 已选深层回忆：准确页或真实未命中按同范围复验；技术不可用不构造证据"]
+  liveRevisitProofNow["自愿补看：原深层片段及采样来源活体凭据 + 原新观察凭据；新独立观察改变排序不损失原回忆"]
+  chosenVisual109 --> liveDeepRecallNow --> liveRevisitProofNow
+%% @code liveDeepRecallNow | lib/autonomous-planner.mjs | const detailViewCurrent=
+%% @code liveRevisitProofNow | lib/autonomous-planner.mjs | const exactParentsCurrent=
+%% @code liveRevisitProofNow | lib/life-memory-gateway.mjs | function recallVideoDetails(
+
+%% 现行正式开发交付：只在实际交付 lifeState 的决策中去掉 Voice 独立数值；不改变新感受、想法及行动的原权威。
+  singleStateVoiceNow["同一次当前 lifeState：普通/续段/已选私域/本地决策及已有主人联系重新考虑，Voice 保留语义而不重读数值；匿名关注及无独立状态的表达完整 Voice"]
+  privateInner101 --- singleStateVoiceNow
+%% @code singleStateVoiceNow | lib/autonomous-planner.mjs | const readDecisionLifeState=
+%% @code singleStateVoiceNow | lib/autonomous-planner.mjs | const readDecisionVoice=
+%% @code singleStateVoiceNow | lib/emotional-state.mjs | const ownerContext=
+%% @code singleStateVoiceNow | index.js | getLifeVoice:({maxChars=1900,decisionState}
 ```

@@ -939,14 +939,20 @@ test('CP4 same seven current feelings reach primary and continuation without his
  const getLifeState=()=>emotions.snapshot({includeHistory:false})
  const state=projectLifeDecisionState(getLifeState())
  assert.equal(state.layers.feelings.length,7)
- const r=rig(dir,{choices:['stop'],searchMemory:{getLifeState}})
+ const offered=[]
+ const r=rig(dir,{choices:['stop'],searchMemory:{getLifeState,getLifeVoice:({decisionState,maxChars})=>{
+  offered.push({decisionState,maxChars});return '同一角色语境 '+emotions.ownerContext({decisionState})
+ }}})
  await r.planner.tick()
  assert.equal(r.prompts.length,2)
+ assert.deepEqual(offered,[{decisionState:state,maxChars:1900},{decisionState:state,maxChars:1900}])
  for(const p of r.prompts){
   assert.ok(p.includes('"lifeState":'+JSON.stringify(state)))
   assert.ok(p.indexOf('"lifeState":')<p.indexOf('【此刻的生活方向】'))
   assert.equal(p.split('"lifeState":').length,2)
   assert.ok(!p.includes('PRIVATE_EMOTION_HISTORY'))
+  assert.match(p,/同一角色语境.*longTermMood.*shortTermValence/)
+  assert.doesNotMatch(p,/独立长期心境正负度=|活力 \d+\/100/)
  }
  const {continuationPrompt}=await import('../lib/life-continuation.mjs')
  const max={...state,energy:100,curiosity:100,sociality:100,layers:{...state.layers,longTermMood:-100,shortTermValence:-100,feelings:state.layers.feelings.map(f=>({...f,intensity:100}))}}
@@ -3030,3 +3036,75 @@ test('rejected thought batch does not hand off an earlier valid row or commit a 
  const result=store.updateThoughts({accountTag:scope,offered:[],updates:[{op:'retain',text:'想起了小时候的花园'},{op:'retain',text:''}],isCurrent:()=>true,onRetained:()=>{delivered=true}})
  assert.equal(result.ok,false);assert.equal(delivered,false);assert.deepEqual(store.retainedThoughts(scope),[])
 }))
+
+for(const mode of ['new-ranking','faded','unavailable','released','search','search-revoked','owner','owner-revoked','manual']){
+ test('ordinary continuation refreshes live reflections and recognitions after a verified observation: '+mode,()=>temp(async dir=>{
+  const old='从之前的纸飞机想到缓慢尝试的乐趣',recent='观察细节后觉得不同角度各有意义',faded='隐约记得换个角度往往能有所发现'
+  const oldWords='以前公开说过折纸的乐趣',recentWords='最近公开说过观察光影的变化'
+  let r,ownerHandoff,ownerCurrentBefore,ownerCurrentAfter,revoked=false,primaryPrompt='',afterVisual='',publicPrompt='',recognitionReads=[],reflectionReads=[]
+  const observed=()=>r?.store.hasVerifiedVideoVisual(BV,scope)===true
+  const context=(text,live,words)=>({rows:[{id:'i-'+text.slice(0,5),insight:text}],isCurrent:live,
+    ...(words?{publicSearchWords:()=>live()?{rows:[{id:'w-'+words.slice(0,4),ownText:words}],isCurrent:live}:null}:{})})
+  const getReflection=({accountTag})=>{
+   assert.equal(accountTag,scope);const fresh=observed();reflectionReads.push(fresh)
+   if(!fresh)return context(old,()=>!revoked&&(!observed()||['new-ranking','search','unavailable','owner','owner-revoked'].includes(mode)),oldWords)
+   if(mode==='unavailable')throw Error('reflection authority unavailable')
+   if(mode==='faded')return null
+   return context(recent,()=>!revoked,recentWords)
+  }
+  r=rig(dir,{native:true,thoughtSupport:true,searchMemory:{
+   getLifeReflectionContext:getReflection,
+   ...(mode.startsWith('owner')?{
+    getOwnerChatReadiness:()=>({eligible:true,mainAvailable:true,idleEligible:true,idleSourceKey:scope+':idle:fixture'}),
+    runOwnerChat:async input=>{
+     ownerHandoff=input.ownerLifeContext
+     ownerCurrentBefore=ownerHandoff?.isCurrent()
+     if(mode==='owner-revoked')revoked=true
+     ownerCurrentAfter=ownerHandoff?.isCurrent()
+     return {ok:ownerCurrentAfter,skipped:ownerCurrentAfter}
+    }
+   }:{}),
+   getLifeRecognitionContext:({accountTag,limit,includeRestricted})=>{
+    assert.equal(accountTag,scope);assert.equal(includeRestricted,false);recognitionReads.push({fresh:observed(),limit})
+    return observed()&&mode==='faded'?context(faded,()=>!revoked):null
+   }
+  },primaryChoice:()=>({action:'browse_home'}),
+  onContinuationPrompt:(p,action,id)=>{
+   if(!observed())return {action,id,bvid:BV,...(action==='observe_video'?{viewDepth:'standard'}:{})}
+   afterVisual=p
+   if(mode==='released'){revoked=true;return {action:'consider_inner_life'}}
+   if(mode.startsWith('owner'))return {action:'talk_to_owner',id:'owner-idle'}
+   if(mode==='search'||mode==='search-revoked')return {action:'search_public_topic',id}
+   return {action:'stop',stopReasonCode:'rest'}
+  },
+  onSearchPrompt:p=>{publicPrompt=p;if(mode==='search-revoked')revoked=true;return {action:'search',topic:'光影变化原理'}}
+  })
+  const result=mode==='manual'?await r.planner.startManualVideo():await r.planner.tick()
+  primaryPrompt=r.prompts[0]
+  assert.ok(r.store.hasVerifiedVideoVisual(BV,scope),JSON.stringify(result))
+  assert.ok(afterVisual,JSON.stringify(result))
+  if(mode==='manual'){
+   assert.equal(reflectionReads.length,0);assert.equal(recognitionReads.length,0)
+   for(const text of [old,recent,faded])assert.ok(!r.prompts.some(p=>p.includes(text)))
+   return
+  }
+  assert.ok(primaryPrompt.includes(old))
+  assert.ok(!afterVisual.includes(old))
+  assert.equal(afterVisual.includes(recent),!['faded','unavailable'].includes(mode))
+  assert.equal(afterVisual.includes(faded),mode==='faded')
+  assert.ok(reflectionReads.includes(true))
+  assert.ok(recognitionReads.some(x=>x.fresh&&x.limit===(['faded','unavailable'].includes(mode)?2:1)))
+  if(mode.startsWith('owner')){
+   assert.deepEqual(ownerHandoff?.reflections.map(row=>row.insight),[recent])
+   assert.equal(ownerCurrentBefore,true);assert.equal(ownerCurrentAfter,mode==='owner')
+   assert.equal(result.continuation.reason,mode==='owner'?'owner-contact-branch-skipped':'owner-contact-branch-blocked')
+  }
+  if(mode==='released')assert.equal(result.continuation.reason,'life-read-scope-changed')
+  if(mode==='search'||mode==='search-revoked'){
+   assert.ok(publicPrompt.includes(recentWords));assert.ok(!publicPrompt.includes(oldWords))
+   for(const text of [old,recent,faded])assert.ok(!publicPrompt.includes(text))
+   assert.equal(r.calls.includes('search'),mode==='search')
+   if(mode==='search-revoked')assert.equal(result.continuation.reason,'public-search-scope-changed')
+  }
+ }))
+}
